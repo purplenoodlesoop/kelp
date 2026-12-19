@@ -153,7 +153,7 @@ func (f *fnCtx) goInvoke(b *block, call string, fn *types.GoFunc, what string, a
 		for i := range fn.Results {
 			cs[i] = f.goToKelp(ok, &fn.Results[i], rs[i])
 		}
-		val = pure(f.e.rt("Tuple")+"{"+strings.Join(cs, ", ")+"}", "rt.Tuple")
+		val = pure(f.e.rt("Tuple")+"{"+strings.Join(cs, ", ")+"}", f.e.rt("Tuple"))
 	}
 	if !fn.Error {
 		b.add(ok.stmts...)

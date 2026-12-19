@@ -395,3 +395,56 @@ func TestGolden(t *testing.T) {
 		}
 	}
 }
+
+// TestImportsExactlyNamedPackages is the regression test for an unused
+// import: reading request.URL.Path names no type of net/url (the URL field
+// already has the static type *url.URL), so net/url must not be imported;
+// reading .Path from an untyped value asserts *url.URL, so there it must be.
+func TestImportsExactlyNamedPackages(t *testing.T) {
+	reqT, urlT := gPtr(gNamed("net/http", "Request")), gPtr(gNamed("net/url", "URL"))
+	urlField := &types.GoObject{Kind: types.GoObjField, Pkg: "net/http", Name: "URL", Recv: &reqT,
+		Value: &types.GoValue{Go: urlT, Conv: types.ConvNone, NilCheck: true}}
+	pathField := &types.GoObject{Kind: types.GoObjField, Pkg: "net/url", Name: "Path", Recv: &urlT,
+		Value: &types.GoValue{Go: gString, Conv: types.ConvNone}}
+	id := &ids{}
+	req, u := id.v("request"), id.v("u")
+	m := &core.Module{Name: M, File: "Main.kelp", Imports: []string{P, types.GoModule},
+		GoImports: []core.GoImport{{Path: "net/http", Alias: "Http"}}}
+	m.Defs = []*core.Def{
+		fnDef(M, "path", []*core.Var{req}, goRead(pathField, goRead(urlField, loc(req)))),
+		fnDef(M, "main", nil, unit()),
+	}
+	files, err := Module(m, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src := string(files[0].Content); strings.Contains(src, `"net/url"`) {
+		t.Errorf("net/url imported but not named:\n%s", src)
+	}
+	m.Defs = append(m.Defs, fnDef(M, "path2", []*core.Var{u}, goRead(pathField, loc(u))))
+	files, err = Module(m, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src := string(files[0].Content); !strings.Contains(src, `G_x1 "net/url"`) || !strings.Contains(src, "(*G_x1.URL)") {
+		t.Errorf("net/url not imported where its type is named:\n%s", src)
+	}
+	goTool(t)
+	r := runMain(t, []*core.Module{prelude(), stdGo(), m}, `package main
+
+import (
+	"fmt"
+	"net/http/httptest"
+	"net/url"
+
+	LMain "`+genPath+`/Main"
+)
+
+func main() {
+	fmt.Println(LMain.V_path(nil, httptest.NewRequest("GET", "/a/b?x=1", nil)), LMain.V_path2(nil, &url.URL{Path: "/c"}))
+}
+`)
+	if r.code != 0 || r.stdout != "/a/b /c\n" {
+		t.Fatalf("exit %d stdout %q stderr %s", r.code, r.stdout, r.stderr)
+	}
+}

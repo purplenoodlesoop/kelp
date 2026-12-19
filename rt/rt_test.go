@@ -204,7 +204,11 @@ func TestNatives(t *testing.T) {
 		{string(N_Std_Go_stringToBytes(nil, "hi").([]byte)), "hi"},
 		{Show(N_Std_Go_sliceToArray(nil, []string{"a", "b"})), `["a", "b"]`},
 		{Show(N_Std_Go_sliceToArray(nil, []int{7})), `[7]`},
-		{N_Std_Go_sliceToArray(nil, []int{7}).([]any)[0], int64(7)},
+		{N_Std_Go_sliceToArray(nil, []int{7}).([]any)[0], 7},
+		{N_Std_Go_intToInt64(nil, 7), int64(7)},
+		{N_Std_Go_int64ToInt(nil, int64(7)), 7},
+		{N_Std_Go_intsToArray(nil, []int{1, 2}).([]any)[1], int64(2)},
+		{N_Std_Go_arrayToInts(nil, []any{int64(3)}).([]int)[0], 3},
 		{Show(N_Std_Go_sliceToArray(nil, []float64{0.5})), `[0.5]`},
 		{strings.Join(N_Std_Go_stringsToSlice(nil, []any{"a", "b"}).([]string), ","), "a,b"},
 	}

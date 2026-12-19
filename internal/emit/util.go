@@ -38,6 +38,12 @@ func isIdent(code string) bool {
 	for i := 0; i < len(code); i++ {
 		c := code[i]
 		switch {
+		case c == 0: // a package marker (see marker)
+			j := strings.IndexByte(code[i+1:], 0)
+			if j < 0 {
+				return false
+			}
+			i += j + 1
 		case c == '_' || c == '.' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z':
 		case c >= '0' && c <= '9' && i > 0:
 		default:
@@ -124,11 +130,6 @@ func itoa(i int) string { return strconv.Itoa(i) }
 func formatFloat(f float64) string {
 	s := strconv.FormatFloat(f, 'g', -1, 64)
 	return s
-}
-
-// funcType is the Go type of a Kelp function value of arity n.
-func funcType(n int) string {
-	return "func(*rt.Ctx" + strings.Repeat(", any", n) + ") any"
 }
 
 // cond wraps an if condition in parentheses when it contains a composite

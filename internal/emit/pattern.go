@@ -195,8 +195,7 @@ func (f *fnCtx) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(
 			return
 		}
 		v := e.temp()
-		b.add(v + " := " + assertTo(subj, "rt.Tuple"))
-		e.needRT = true
+		b.add(v + " := " + assertTo(subj, f.e.rt("Tuple")))
 		subs := make([]gexpr, len(p.Elems))
 		for i := range p.Elems {
 			subs[i] = pure(v+"["+itoa(i)+"]", "")
@@ -213,7 +212,7 @@ func (f *fnCtx) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(
 		var subs []gexpr
 		for _, fl := range p.Fields {
 			ps = append(ps, fl.Pat)
-			subs = append(subs, pure(f.field(pure(v, "*rt.Record"), core.TypeOf(p), fl.Label), ""))
+			subs = append(subs, pure(f.field(pure(v, "*"+e.rt("Record")), core.TypeOf(p), fl.Label), ""))
 		}
 		f.pats(b, ps, subs, inner)
 	default:

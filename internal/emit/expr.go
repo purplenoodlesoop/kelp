@@ -290,7 +290,7 @@ func (f *fnCtx) expr(b *block, e core.Expr) gexpr {
 			f.e.fail("tuple of %d elements", len(e.Elems))
 		}
 		vs := f.values(b, e.Elems)
-		return gexpr{code: f.e.rt("Tuple") + "{" + strings.Join(codes(vs), ", ") + "}", typ: "rt.Tuple", pure: allPure(vs)}
+		return gexpr{code: f.e.rt("Tuple") + "{" + strings.Join(codes(vs), ", ") + "}", typ: f.e.rt("Tuple"), pure: allPure(vs)}
 	case *core.Array:
 		vs := f.values(b, e.Elems)
 		return gexpr{code: "[]any{" + strings.Join(codes(vs), ", ") + "}", typ: "[]any", pure: allPure(vs)}
@@ -490,7 +490,7 @@ func (f *fnCtx) perform(b *block, p *core.Perform) gexpr {
 	if p.Effect == types.TestEffect {
 		// The call site travels with every Test operation, so the runner
 		// reports failures where assert or assertEqual was written.
-		args = append(args, pure(f.e.spanCode(p.Span), "rt.Span"))
+		args = append(args, pure(f.e.spanCode(p.Span), f.e.rt("Span")))
 	}
 	key := quote(core.EffectKey(p.Effect))
 	if len(args) <= 3 {
@@ -623,7 +623,7 @@ func (f *fnCtx) record(b *block, r *core.Record) gexpr {
 	}
 	return gexpr{
 		code: "&" + f.e.rt("Record") + "{Labels: " + f.e.labels(ls) + ", Values: []any{" + strings.Join(cs, ", ") + "}}",
-		typ:  "*rt.Record",
+		typ:  "*" + f.e.rt("Record"),
 		pure: allPure(vs),
 	}
 }
@@ -649,7 +649,7 @@ func (f *fnCtx) update(b *block, u *core.Update) gexpr {
 			f.add(b, t+".Set("+quote(fl.Label)+", "+vs[i+1].code+")")
 		}
 	}
-	return pure(t, "*rt.Record")
+	return pure(t, "*"+f.e.rt("Record"))
 }
 
 func (f *fnCtx) handle(b *block, h *core.Handle) gexpr {

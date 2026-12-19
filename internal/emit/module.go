@@ -20,11 +20,8 @@ type emitter struct {
 
 	tmp int
 
-	needRT    bool
-	kelpDeps  map[string]bool   // Kelp modules referenced
 	goNames   map[string]string // Go import path -> import name (from m.GoImports)
 	goExtra   map[string]string // Go import path -> G_x<n> for packages not imported by the module
-	goUsed    map[string]bool
 	labelVars map[string]string // sorted labels joined by "," -> package variable
 
 	decls []string // extra package-level declarations (label tables, lazy cells)
@@ -38,10 +35,8 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 	e := &emitter{
 		m:         m,
 		opt:       opt,
-		kelpDeps:  map[string]bool{},
 		goNames:   map[string]string{},
 		goExtra:   map[string]string{},
-		goUsed:    map[string]bool{},
 		labelVars: map[string]string{},
 		used:      map[*core.Var]bool{},
 		ctors:     map[types.QName]int{},
@@ -67,19 +62,29 @@ func (e *emitter) temp() string {
 	return "T_" + itoa(e.tmp)
 }
 
-// rt returns a qualified runtime identifier and records the import.
-func (e *emitter) rt(name string) string {
-	e.needRT = true
-	return "rt." + name
-}
+// Package qualifiers are emitted as markers, "\x00" kind key "\x00", and
+// resolved when the file is assembled (resolveImports): a package is
+// imported exactly when a marker for it survives into the emitted text.
+// Rendering a type only to compare it (a static type that makes a type
+// assertion unnecessary) therefore never leaves an unused import.
+const (
+	markRT   = 'R' // the runtime; empty key
+	markKelp = 'L' // a Kelp module; key is the module path
+	markGo   = 'G' // a Go package; key is the import path
+)
 
+func marker(kind byte, key string) string { return "\x00" + string(kind) + key + "\x00" }
+
+// rt returns a qualified runtime identifier.
+func (e *emitter) rt(name string) string { return marker(markRT, "") + "." + name }
+
+// funcType is the Go type of a Kelp function value of arity n.
 func (e *emitter) funcType(n int) string {
-	e.needRT = true
-	return funcType(n)
+	return "func(*" + e.rt("Ctx") + strings.Repeat(", any", n) + ") any"
 }
 
-// qual returns the package qualifier ("LStd_Prelude.") for an identifier
-// declared in module, or "" for the module being emitted.
+// qual returns the package qualifier for an identifier declared in
+// module, or "" for the module being emitted.
 func (e *emitter) qual(module string) string {
 	if module == e.m.Name {
 		return ""
@@ -87,22 +92,62 @@ func (e *emitter) qual(module string) string {
 	if module == "" {
 		e.fail("reference to an entity without a module")
 	}
-	e.kelpDeps[module] = true
-	return core.PackageName(module) + "."
+	return marker(markKelp, module) + "."
 }
 
-// goPkg returns the import name of a Go package and records the import.
-func (e *emitter) goPkg(path string) string {
-	e.goUsed[path] = true
-	if n, ok := e.goNames[path]; ok {
-		return n
+// goPkg returns the qualifier of a Go package (without the dot).
+func (e *emitter) goPkg(path string) string { return marker(markGo, path) }
+
+// resolveImports replaces the package markers in src with import names
+// and returns the import specs for exactly the packages that appear. Go
+// packages the module did not import itself are named G_x<n> in order of
+// first appearance.
+func (e *emitter) resolveImports(src string) (string, []string) {
+	var b strings.Builder
+	seen := map[string]bool{}
+	var imports []string
+	extra := 0
+	for {
+		i := strings.IndexByte(src, 0)
+		if i < 0 {
+			b.WriteString(src)
+			break
+		}
+		j := strings.IndexByte(src[i+1:], 0)
+		if j < 0 {
+			e.fail("unterminated package marker")
+		}
+		kind, key := src[i+1], src[i+2:i+1+j]
+		var name, path string
+		switch kind {
+		case markRT:
+			name, path = "rt", core.RuntimePath(e.opt.GenImportPath)
+		case markKelp:
+			name, path = core.PackageName(key), core.PackagePath(e.opt.GenImportPath, key)
+		case markGo:
+			path = key
+			if n, ok := e.goNames[key]; ok {
+				name = n
+			} else if n, ok := e.goExtra[key]; ok {
+				name = n
+			} else {
+				extra++
+				name = "G_x" + itoa(extra)
+				e.goExtra[key] = name
+			}
+		default:
+			e.fail("bad package marker kind %q", kind)
+		}
+		if !seen[path] {
+			seen[path] = true
+			imports = append(imports, name+" "+quote(path))
+		}
+		b.WriteString(src[:i])
+		b.WriteString(name)
+		src = src[i+2+j:]
 	}
-	if n, ok := e.goExtra[path]; ok {
-		return n
-	}
-	n := "G_x" + itoa(len(e.goExtra)+1)
-	e.goExtra[path] = n
-	return n
+	sort.Strings(imports)
+	return b.String(), imports
 }
 
 // local returns the Go identifier of a local variable.
@@ -198,29 +243,21 @@ func (e *emitter) module() []byte {
 		body = append(body, e.tests())
 	}
 
+	var code strings.Builder
+	for _, d := range e.decls {
+		code.WriteString(d + "\n\n")
+	}
+	for _, d := range body {
+		code.WriteString(d + "\n\n")
+	}
+	text, imports := e.resolveImports(code.String())
 	var b strings.Builder
 	b.WriteString(header)
 	b.WriteString("package " + core.PackageName(m.Name) + "\n\n")
-	var imports []string
-	if e.needRT {
-		imports = append(imports, "rt "+quote(core.RuntimePath(e.opt.GenImportPath)))
-	}
-	for dep := range e.kelpDeps {
-		imports = append(imports, core.PackageName(dep)+" "+quote(core.PackagePath(e.opt.GenImportPath, dep)))
-	}
-	for p := range e.goUsed {
-		imports = append(imports, e.goPkg(p)+" "+quote(p))
-	}
-	sort.Strings(imports)
 	if len(imports) > 0 {
 		b.WriteString("import (\n" + strings.Join(imports, "\n") + "\n)\n\n")
 	}
-	for _, d := range e.decls {
-		b.WriteString(d + "\n\n")
-	}
-	for _, d := range body {
-		b.WriteString(d + "\n\n")
-	}
+	b.WriteString(text)
 	return []byte(b.String())
 }
 
