@@ -17,7 +17,7 @@ decide; they also resolve the ambiguities found in this document so far.
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
 | Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types, row-polymorphic records |
 | Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, no semicolons or colons |
-| Type classes | Dictionary passing; specialization is opt-in and not in v0 |
+| Type classes | Dictionary passing in development builds; automatic whole-program specialization in release builds |
 | Modules | One file is one module. Every top-level function states its types |
 | Numbers | `Int` is 32-bit, `Int64` is 64-bit, `Float` is 64-bit |
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
@@ -329,7 +329,7 @@ Type mapping:
 |---|---|
 | `string`, `bool`, `float64` | `String`, `Bool`, `Float` |
 | `int32`, `rune` | `Int` |
-| `int`, `int64` | `Int64` |
+| `int`, `int64` | `Int64`; inside a slice or map, Go's `int` is the distinct type `Go.Int` |
 | `error` | `Go.Error` (opaque) |
 | named type `T` of package `P` | opaque type `P.T` |
 | `*T` | `Go.Ptr<T>` |
@@ -345,6 +345,11 @@ Rules:
 - A trailing `error` result is removed and the call gains `Fail<Go.Error>`:
   `func Open(name string) (*File, error)` becomes
   `{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File>`.
+- Exception: functions that build or transform errors return a plain
+  `Go.Error` value instead of failing. A signature cannot tell these apart
+  from an action such as `db.Ping()`, so they are listed: everything in
+  package `errors`, and `fmt.Errorf`. The per-package override file extends
+  the list.
 - Several results become a tuple; no result becomes `Unit`.
 - Variadic parameters accept zero or more extra arguments.
 - Methods and struct fields are reached with `.`: `db.Ping()`, `req.Method`.
@@ -352,10 +357,18 @@ Rules:
   effect.
 - Whether a Go value may be passed where another Go type is expected (an
   interface, for instance) is decided by Go's own assignability rules.
-- Trusting nil: a result of pointer, interface, slice, map or function type
-  is assumed non-nil. The emitted code checks it immediately after the call
-  (on the success path when there is an `error` result) and stops the program
-  with a message naming the Go function if it is nil.
+- Trusting nil: a result of pointer, interface or function type is assumed
+  non-nil. The emitted code checks it immediately after the call (on the
+  success path when there is an `error` result) and stops the program with a
+  message naming the Go function if it is nil. Slices and maps are not
+  checked, because nil is their valid empty value in Go, and neither are
+  `error` values.
+- A member whose signature uses a Go type Kelp cannot represent (a channel, a
+  generic, an unusual numeric width) stays listed but unavailable: using it
+  is a compile error that names the member and the reason. The rest of the
+  package is unaffected.
+- The Go toolchain is pinned by Nix together with the compiler. Using Kelp
+  with a different toolchain than the one it was built with is unsupported.
 - `Std.Go` provides explicit conversions (`Go.sliceToArray`,
   `Go.arrayToSlice`, `Go.errorMessage`, `Go.bytesToString`, ...) as needed by
   the examples.
@@ -423,6 +436,7 @@ representation once benchmarks exist.
 - A dictionary is a Go struct value passed as an ordinary argument.
 - Go calls convert arguments from and results to the uniform representation
   at the call site, including wrapping Kelp functions as Go functions.
+- This representation is temporary; see "Performance requirements".
 - Emitted code is deterministic, passes `gofmt`, and carries `//line`
   directives pointing back at the `.kelp` source.
 
@@ -474,6 +488,53 @@ come after v0, but purity must already be computed and reported). A failed
 `assert` fails the test and reports the location of the call; `assertEqual`
 also shows both values.
 
+### Build modes
+
+`kelp build` and `kelp test` make a development build; `kelp build --release`
+makes a release build. The two have identical behaviour, which strictness and
+purity guarantee; they differ only in how the program is compiled.
+
+| | Development | Release |
+|---|---|---|
+| Goal | Sub-second incremental builds | Run-time speed |
+| Unit | One module at a time, against interfaces | The whole program |
+| Type classes | Dictionaries | Specialized away |
+| Polymorphism | Go generics where they can express it, boxed values where they cannot (higher kinds, open rows) | One copy per concrete type |
+| Effects | Handler passed as a typed hidden argument | Calls to a statically known handler are direct calls; the rest as in development |
+| Optimizations | Self tail calls to loops | Inlining, specialization, fusion of pure array pipelines, match of known variant, in-place update of values proved unique |
+
+### Performance requirements
+
+The uniform boxed representation of the first milestone is a stepping stone
+and must not survive it. The second milestone replaces it, and is measured.
+
+- Typed representation in both modes: `Int` is `int32`, `Float` is `float64`
+  and so on with no boxing; `Array<Int>` is `[]int32`; closed records are Go
+  structs with typed fields passed by value; tuples are structs; functions
+  have typed parameters and results; pure functions take no hidden context.
+  Monomorphic Kelp must compile to the Go a careful programmer would write.
+- Variants, since Go has no compact tagged union:
+  - all variants without fields: a small integer;
+  - `Option` of a pointer-like type: a nil-able pointer;
+  - small and not recursive: a struct holding a tag and the fields, passed by
+    value, with no heap allocation;
+  - recursive or large: a pointer to such a struct, one allocation per value,
+    with variants that have no fields shared as static values.
+- Allocation, since Go's collector is not generational: values rather than
+  pointers wherever the type allows, so that Go's escape analysis keeps them
+  on the stack; unboxed arrays; fused pipelines that build no intermediate
+  arrays; in-place update where the compiler proves a value is not shared.
+- Optimizer, since Go's is conservative: Kelp does its own inlining,
+  specialization and simplification before emitting, using the licence that
+  purity and tracked effects give it, and leaves only low-level work to Go.
+- Benchmarks are part of the repository and of `nix flake check`. For each, a
+  hand-written idiomatic Go version and a Haskell version (GHC `-O2`) are
+  kept alongside. Targets for release builds: within 1.5x of the Go version
+  on every benchmark, and no slower than the Haskell version on at least the
+  service-shaped ones (parsing, JSON, maps, request handling). A benchmark
+  that misses its target is a defect to be explained in
+  `doc/measurements.md`, not accepted silently.
+
 ## 11. Milestone 1: acceptance
 
 1. `examples/hello/Main.kelp` prints a line using a Go package.
@@ -497,10 +558,16 @@ also shows both values.
    `kelp build` and for a rebuild after a one-line edit of the `users`
    example, split into Kelp's own time and `go build`'s time.
 
-## 12. After milestone 1
+## 12. Milestone 2: performance
+
+The typed representation, the variant layouts, release builds with
+whole-program specialization, the benchmark suite with its Go and Haskell
+counterparts, and the remaining Go import fixes (`Go.Int` in containers).
+It starts as soon as milestone 1 passes.
+
+## 13. Later
 
 Per-module Nix derivations (imports read by Nix from the rigid header,
 `kelp compile-module`, raw `derivation` calls with the compiler as builder),
-structured concurrency, a typed unboxed representation, opt-in
-specialization, the pure-test cache, property testing, the JavaScript
+structured concurrency, the pure-test cache, property testing, the JavaScript
 backend, self-hosting.
