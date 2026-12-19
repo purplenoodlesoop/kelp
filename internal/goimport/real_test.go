@@ -178,6 +178,15 @@ func TestSelectors(t *testing.T) {
 	}
 }
 
+// rowFunc is the Go type of a Kelp function type with the given row.
+func rowFunc(params []types.Type, result types.Type, row *types.EffectRow) types.GoType {
+	g, ok := GoTypeOf(&types.Func{Params: params, Result: result, Effects: row})
+	if !ok {
+		panic("no Go type")
+	}
+	return g
+}
+
 func kelpFunc(params []types.Type, result types.Type) types.GoType {
 	g, ok := GoTypeOf(&types.Func{Params: params, Result: result, Effects: GoRow()})
 	if !ok {
@@ -236,6 +245,11 @@ func TestAssignable(t *testing.T) {
 		{kelpFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "Handler"), false},
 		{kelpFunc([]types.Type{types.Int64, types.Int64}, types.Bool), Func([]types.GoType{Basic("int"), Basic("int")}, []types.GoType{Basic("bool")}, false), true},
 		{kelpFunc(nil, types.Unit), Any(), false},
+		// A pure Kelp function (closed empty row) and one whose row was
+		// opened at instantiation (unsolved meta tail) map to the same Go
+		// func type, so they are accepted where the {Go} one is.
+		{rowFunc([]types.Type{shapeT}, types.Bool, types.PureRow()), sh("Visitor"), true},
+		{rowFunc([]types.Type{rw, req}, types.Unit, &types.EffectRow{Tail: &types.Meta{ID: 7, Kind: types.KEffectRow}}), Named("net/http", "HandlerFunc"), true},
 		{types.GoType{Kind: types.GoUnsupportedType, Why: "x"}, Any(), false},
 	}
 	for _, c := range cases {
