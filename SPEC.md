@@ -16,9 +16,9 @@ decide; they also resolve the ambiguities found in this document so far.
 | Purity | All side effects appear in a function's effect row |
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
 | Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types, row-polymorphic records |
-| Syntax | Braces and commas, newline-terminated steps, no semicolons |
+| Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, no semicolons or colons |
 | Type classes | Dictionary passing; specialization is opt-in and not in v0 |
-| Modules | One file is one module. Exported values must have a type signature |
+| Modules | One file is one module. Every top-level function states its types |
 | Numbers | `Int` is 32-bit, `Int64` is 64-bit, `Float` is 64-bit |
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
@@ -33,30 +33,31 @@ decide; they also resolve the ambiguities found in this document so far.
 - Source is UTF-8. Comments: `// to end of line`.
 - Lower-case identifiers (`[a-z_][A-Za-z0-9_]*`) name values, fields, type
   variables and effect operations. Upper-case identifiers
-  (`[A-Z][A-Za-z0-9_]*`) name types, constructors, classes, effects and modules.
-- Keywords: `import go as export type data effect class instance where let if
-  else match handle abort return test assert
-  deriving`.
+  (`[A-Z][A-Za-z0-9_]*`) name types, variants, classes, effects and modules.
+- Reserved keywords (11): `import as export type effect class instance match
+  if else abort`. `go` and `js` are keywords only directly after `import`.
+- There is no `let`, `where`, `handle`, `return`, `test`, `assert`, `data` or
+  `deriving` keyword, no semicolon and no colon.
 - Literals: integers (`42`, typed by `Num` defaulting to `Int`), floats
   (`1.5`), strings (`"..."` with `\n \t \" \\ \u{...}` escapes), `True`,
   `False`, unit `()`.
 - Operators, lowest to highest precedence: `|>` (left), `||`, `&&`,
   `== != < <= > >=` (non-associative), `++` (right), `+ -`, `* / %`, unary
-  `- !`, then application, field access and calls.
+  `- !`, then calls and field access.
 
-### Newlines
+### Braces, commas and newlines
 
-A newline ends the current step or declaration unless:
-
-- it is inside `(...)` or `[...]`;
-- the line ends with a binary operator, `,`, `=`, `=>`, `->`, `!` or an
-  opening bracket;
-- the next line begins with `.` or `|>`.
-
-A line that begins with `(`, `[` or `-` always starts a new step. Inside
-`{...}` used as a record, match, handler or declaration body, items are
-separated by commas and a trailing comma is allowed; newlines there are
-insignificant.
+- Members are separated by commas, with no trailing comma: record fields,
+  variants, effect operations, class methods, instance methods, match arms,
+  requirements, arguments. Newlines between members are insignificant.
+- Steps of a block are separated by newlines. A newline ends a step unless it
+  is inside `(...)` or `[...]`, the line ends with a binary operator, `,`,
+  `=` or `->`, or the next line begins with `.` or `|>`. A line that begins
+  with `(`, `[` or `-` always starts a new step.
+- A block must end with an expression. So in expression position `{ x = 1 }`
+  and `{ x = 1, y }` are records, and `{ x = 1 \n f(x) }` is a block. A
+  function body is always a block; to return a record literal from one, write
+  it in its own braces.
 
 ## 3. Modules
 
@@ -72,64 +73,118 @@ import Std.Map
 import Std.Map as M
 import Std.Option (Option, Some, None, map)
 import go "net/http" as Http
+import js "preact" as Preact
 ```
 
 `import A.B.C` makes the module available qualified by its last component
 (`C.name`) or by the alias. A parenthesized list also brings those names into
-scope unqualified. `import go "path" as Name` imports a Go package (section 9).
+scope unqualified. `import go "path" as Name` imports a Go package (section 9);
+`import js` is reserved for the JavaScript backend.
 
-Only declarations marked `export` are visible to other modules. Exported
-values need a signature; unexported ones may omit it and are inferred. A type,
-data, effect or class is exported with `export` in front of its declaration;
-exporting a data type exports its constructors. Instances are always exported.
+Only declarations marked `export` are visible to other modules. Exporting a
+type exports its variants. Instances are always exported.
 
 `Std.Prelude` is imported implicitly, unqualified, by every module except
 itself. This is the only implicit import and it never varies.
 
 ## 4. Declarations
 
-```
-// Type alias
-type User = { id: String, name: String }
-type Pair<a, b> = (a, b)
+Names are declared type first: `Type name`. A parameter is `Type` or
+`Type name`; the name is required where there is a body and optional where
+there is none (variants, effect operations, class methods).
 
-// Algebraic data type
-data Option<a> { Some(a), None }
+```
+// Record type: a name for the structural record type with these fields
+type User {
+  String id,
+  String name
+}
+
+// Variants: a new type
+type Option<a> {
+  Some(a),
+  None
+}
+
+type Shape {
+  Circle(Float radius),
+  Rect(Float width, Float height)
+}
+
+// Alias
+type UserId = String
+
+// Constant
+Int answer = 42
 
 // Effect
 effect Users {
-  find: (String) -> Option<User>,
-  save: (User) -> Unit,
+  find(String id) -> Option<User>,
+  save(User) -> Unit
 }
-effect Fail<e> { fail: (e) -> a }
 
-// Type class, with an optional superclass list
-class Functor<f> { map: ((a) -> b ! e, f<a>) -> f<b> ! e }
-class Ord<a>: Eq<a> { compare: (a, a) -> Ordering }
+// Function: requirements, name, parameters, result, body
+export { Users, Fail<String> } rename(String id, String name) -> User {
+  user = match find(id) {
+    Some(u) -> u,
+    None -> fail("not found")
+  }
+  updated = { ...user, name }
+  save(updated)
+  updated
+}
 
-// Instance, with an optional context
+// Pure function, generic over `a`
+first(Array<a> items) -> Option<a> {
+  if length(items) == 0 { None } else { Some(get(items, 0)) }
+}
+
+// Class and instance
+class Functor<f> {
+  map(f<a> value, (a) -> b fn) -> f<b>
+}
+
+{ Eq<a> } class Ord<a> {
+  compare(a left, a right) -> Ordering
+}
+
 instance Functor<Option> {
-  map(f, o) = match o { Some(x) => Some(f(x)), None => None }
+  map(value, fn) {
+    match value {
+      Some(x) -> Some(fn(x)),
+      None -> None
+    }
+  }
 }
-instance Show<Option<a>> where Show<a> { show(o) = ... }
 
-// Value: optional signature, then definition
-export rename: (String, String) -> User ! {Users, Fail<String>}
-rename(id, name) = { ... }
-
-answer: Int
-answer = 42
-
-// Test
-test "name" { ... }
+{ Show<a> } instance Show<Option<a>> {
+  show(value) { ... }
+}
 ```
 
-Type variables in a signature are implicitly universally quantified (rank 1).
-Class constraints follow the type after `where`:
-`showAll: (Array<a>) -> String where Show<a>`.
-
-Definitions in a module may refer to each other in any order and may be
-mutually recursive.
+- A record declaration names a structural type: any record with exactly
+  those fields is a `User`, and two record declarations with the same fields
+  are the same type. For a distinct type, use a single variant:
+  `type User { User(String id, String name) }`.
+- A `type` body is a record when its members are `Type name` and a variant
+  list when its members are capitalized names.
+- Requirements: the braces before a function, class or instance list what it
+  needs from its context, effects and class constraints together, in any
+  order: `{ Users, Show<a> }`. No braces means none: the function is pure and
+  unconstrained. The compiler knows which names are effects and which are
+  classes. On a class, requirements are its superclasses; on an instance, its
+  context.
+- Every top-level function states its parameter and result types; they are
+  not inferred. Lower-case type names are type variables, implicitly
+  universally quantified (rank 1).
+- A class method may have a body, which is its default. Instance methods are
+  written without types, with a block body.
+- A function or constant declared without a body is a native, allowed only
+  in the standard library.
+- Data comes first: a function's primary subject is its first parameter, so
+  that `x |> f(y)` reads naturally.
+- Top-level declarations may refer to each other in any order and may be
+  mutually recursive.
 
 ## 5. Types
 
@@ -140,85 +195,95 @@ Type   ::= Name                       // Int, String, User
          | var<Type, ...>             // f<a>
          | (Type, Type, ...)          // tuple, two or more
          | ()                         // Unit, also written Unit
-         | (Type, ...) -> Type        // pure function
-         | (Type, ...) -> Type ! Row  // function with effects
-         | { field: Type, ... }       // closed record
-         | { field: Type, ... | var } // open record
-Row    ::= { Effect, ... }            // closed row
-         | { Effect, ... | var }      // open row
-         | var                        // row variable alone
-Effect ::= Name | Name<Type, ...>
+         | (Type, ...) -> Type        // function
+         | { Req, ... } (Type, ...) -> Type   // function with stated requirements
+         | { Type name, ... }         // closed record
+         | { Type name, ... | var }   // open record
+Req    ::= Name | Name<Type, ...> | var
 ```
 
 - Built-in types: `Int`, `Int64`, `Float`, `String`, `Bool`, `Unit`,
   `Array<a>`, tuples, functions, records.
-- Functions take an argument list and are not curried. `(a, b) -> c` and
-  `(a) -> (b) -> c` are different types.
-- A function type without `!` is pure: its effect row is empty and closed.
+- Functions take an argument list and are not curried.
+- Effects of a function type: in a parameter position, a function type
+  written without requirements is effect-polymorphic, and the enclosing
+  function performs whatever the argument performs. Everywhere else, a
+  function type without requirements is pure. `{} (a) -> b` states a pure
+  function parameter; `{ Users } (a) -> b` restricts it to that effect; a
+  lower-case name in the braces is an effect row variable.
 - Record rows have no duplicate labels. Effect rows use scoped labels:
-  duplicates are allowed and `handle` removes the outermost matching one.
-- Kinds are inferred. Type class parameters may have higher kinds.
+  duplicates are allowed and a handler removes the innermost matching one.
+- Kinds are inferred. Class parameters may have higher kinds.
 
 ## 6. Expressions
 
 ```
 42   1.5   "text"   True   ()            // literals
-x    Map.insert    Some                  // names, qualified names, constructors
+x    Map.insert    Some                  // names, qualified names, variants
 f(a, b)                                  // call
-(x, y) => x + y                          // lambda
-{ let a = f(x)                           // block: steps, then a final expression
+(x, y) -> x + y                          // lambda
+{ a = f(x)                               // block: steps, then a final expression
   g(a)
   a }
-let (a, b) = pair                        // let with an irrefutable pattern
-if c { a } else { b }                    // an expression; else is required unless the type is Unit
-match e { Some(x) => x, None => 0 }      // pattern matching
-{ id: "1", name }                        // record literal; `name` is short for `name: name`
-{ ...user, name: "Ann" }                 // record update
+user = find(id)                          // binding
+User admin = { id = "1", name = "Ann" }  // binding with a stated type
+(left, right) = pair                     // binding with an irrefutable pattern
+{ id, name } = user
+if c { a } else { b }                    // else is required unless the type is Unit
+match e { Some(x) -> x, None -> 0 }      // pattern matching, section 7 for effects
+{ id = "1", name }                       // record literal; `name` is short for `name = name`
+{ ...user, name = "Anna" }               // record update
 user.name                                // field access
 (a, b)   [1, 2, 3]                       // tuple, array
 x |> f(y)                                // same as f(x, y)
-handle action() { ... }                  // effect handler, section 7
 ```
 
-- A block's value is its last expression. A step that is not last must have
-  type `Unit`; anything else is the error "result discarded" (use
-  `let _ = e` to discard on purpose).
-- Patterns: `_`, variable, literal, constructor `C(p, ...)`, tuple, record
-  `{ field: p, other }`. `match` must be exhaustive; non-exhaustive is an
-  error that names a missing case.
-- `{}` in expression position is the empty record; an empty block is not
-  allowed.
+- There is no mutation. `name = e` introduces a new name; binding a name that
+  is already in scope is an error.
+- A block's value is its last expression. A step that is not last and is not
+  a binding must have type `Unit`; anything else is the error "result
+  discarded" (bind it to `_` to discard on purpose).
+- Patterns: `_`, variable, literal, variant `C(p, ...)`, tuple, record
+  `{ field, other = p }`.
+- Match arms are `pattern -> expression`. The catch-all arm is written with
+  `else`: `else -> e`, or `else name -> e` to name the value. A bare variable
+  or `_` is not allowed as a whole arm. `match` must be exhaustive;
+  non-exhaustive is an error that names a missing case.
 - Operators are class methods: `+ - * / %` and unary `-` from `Num`,
   `== !=` from `Eq`, `< <= > >=` from `Ord`, `++` from `Append`. `&&`, `||`
   and `!` work on `Bool` only and `&&`/`||` short-circuit.
-- An unannotated integer literal whose type is otherwise unconstrained
-  defaults to `Int`; a float literal is always `Float`.
-- Local `let` bindings are not generalized.
+- An integer literal whose type is otherwise unconstrained defaults to `Int`;
+  a float literal is always `Float`.
+- Local bindings are not generalized.
 
 ## 7. Effects and handlers
 
 Calling an effect operation is an ordinary call: `find(id)`. It adds the
-effect to the caller's row. Effect operations are in scope like functions of
-the module that declares the effect.
+effect to the caller's requirements. Effect operations are in scope like
+functions of the module that declares the effect.
+
+Effects are handled with `match`. An arm that names an operation handles it;
+pattern arms and the `else` arm receive the final result:
 
 ```
-handle action() {
-  find(id) => Map.get(users, id),   // the clause's value is returned to the caller of find
-  save(u)  => (),
-  fail(e)  => abort Err(e),         // abandon the handled computation; handle evaluates to Err(e)
-  return(x) => Ok(x),               // optional: transforms the normal result
+result = match rename("1", "Anna") {
+  find(id) -> Map.get(users, id),   // the arm's value is returned to the caller of find
+  save(user) -> (),
+  fail(message) -> abort Err(message),  // abandon the computation; the match evaluates to Err(message)
+  else value -> Ok(value)
 }
 ```
 
-- A `handle` must provide a clause for every operation of each effect it
-  handles, and handles exactly the effects whose operations appear in it.
-- A clause body runs in the scope and effect context where the `handle`
-  expression is written, not where the operation was called.
-- `abort e` is only valid inside a handler clause. The type of `e` is the
-  type of the whole `handle` expression (after `return`, if present).
-- Typing: if `action()` has type `a ! {E | r}` then the `handle` has type
-  `b ! r` plus whatever the clause bodies perform, where `b` is `a` or the
-  result type of `return`.
+- An arm that begins with a lower-case name is an operation arm and always
+  has parentheses, as the operation's declaration and calls do: `now() -> t`.
+- A `match` with operation arms must have an arm for every operation of each
+  effect it handles, and handles exactly the effects whose operations appear.
+  The matched expression is evaluated under the handler.
+- An operation arm's body runs in the scope and effect context where the
+  `match` is written, not where the operation was called.
+- `abort e` is only valid inside an operation arm. The type of `e` is the
+  type of the whole `match`.
+- With no result arms, the match evaluates to the computation's own result.
 - There are no resumptions as values. A handler that needs state uses the
   `State<s>` effect, whose handler `runState` is implemented by the runtime.
 
@@ -227,24 +292,25 @@ Built-in effects:
 | Effect | Meaning | Handler |
 |---|---|---|
 | `Go` | Any call into Go code | None; allowed in `main` and in tests (which then are not cached) |
-| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `try: (() -> a ! {Fail<e> \| r}) -> Result<e, a> ! r`, written in Line |
-| `State<s>` | `get: () -> s`, `put: (s) -> Unit` | `runState: (s, () -> a ! {State<s> \| r}) -> (a, s) ! r`, native |
+| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `try(() -> a action) -> Result<e, a>`, written in Line |
+| `State<s>` | `get() -> s`, `put(s) -> Unit` | `runState(s initial, () -> a action) -> (a, s)`, native |
+| `Test` | `assert(Bool) -> Unit` | The test runner |
 
-A program's entry point is `export main: () -> Unit ! {Go}` in the module
-given to the compiler.
+A program's entry point is `export { Go } main() -> Unit` in the module given
+to the compiler.
 
 ## 8. Type classes
 
 - Single-parameter classes; the parameter may be higher-kinded.
-- Superclasses, instance contexts, and default method definitions.
+- Superclasses and instance contexts are written as requirements. Default
+  method definitions are allowed.
 - Coherence: at most one instance per class and type constructor, and an
   instance must be declared in the module of its class or of its type's
-  head constructor (no orphans).
+  head constructor (no orphans). Instances cannot be declared for record
+  types; wrap the record in a variant.
 - `Std.Prelude` declares at least `Eq`, `Ord`, `Show`, `Num`, `Append`,
   `Functor`, `Applicative`, `Monad`, with instances for the built-in types,
   `Option`, `Result` and `Array` where they make sense.
-- `data T { ... } deriving (Eq, Show)` is desirable but may be left for
-  after v0.
 
 ## 9. Go import
 
@@ -265,7 +331,7 @@ Type mapping:
 | `*T` | `Go.Ptr<T>` |
 | `[]byte` | `Go.Bytes` |
 | `[]T`, `map[K]V` | `Go.Slice<T>`, `Go.Map<K, V>` (opaque) |
-| `func(A) R` | `(A) -> R ! {Go}`; a Line function passed here is wrapped |
+| `func(A) R` | `{ Go } (A) -> R`; a Line function passed here is wrapped |
 | `any` / `interface{}` | accepts any Line value of a primitive or Go type |
 | other numeric types, channels, generics | unsupported in v0: the member is unavailable, with a diagnostic when used |
 
@@ -274,7 +340,7 @@ Rules:
 - Every call into Go has the `Go` effect.
 - A trailing `error` result is removed and the call gains `Fail<Go.Error>`:
   `func Open(name string) (*File, error)` becomes
-  `(String) -> Go.Ptr<Os.File> ! {Go, Fail<Go.Error>}`.
+  `{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File>`.
 - Several results become a tuple; no result becomes `Unit`.
 - Variadic parameters accept zero or more extra arguments.
 - Methods and struct fields are reached with `.`: `db.Ping()`, `req.Method`.
@@ -317,8 +383,8 @@ tests/               end-to-end tests: .ln inputs with expected output or diagno
 A module is checked against the interfaces of its imports, never against
 their source or ASTs. An interface (`internal/iface`) holds the exported
 types, data constructors, effects, classes, instances and value signatures,
-and is derived from the module's parse tree alone for everything with a
-written signature. It serializes to a deterministic file so that a later
+and is derived from the module's parse tree alone, since every top-level
+declaration states its types. It serializes to a deterministic file so that a later
 per-module build (`line compile-module`) can pass interfaces between
 processes. Modules with no dependency between them are checked in parallel.
 
@@ -345,10 +411,10 @@ representation once benchmarks exist.
   switch. Records and tuples use runtime types from `rt`.
 - A function of arity n is `func(ctx *rt.Ctx, a1, ..., an any) any`. Every
   function takes the context.
-- Effects: `rt.Ctx` is an immutable linked list of handler frames. `handle`
+- Effects: `rt.Ctx` is an immutable linked list of handler frames. A handling `match`
   calls the action with a context extended by one frame; an operation call
   looks up its effect's frame and calls the clause. `abort` unwinds to its
-  `handle` frame with a Go panic carrying that frame's identity, recovered
+  handler frame with a Go panic carrying that frame's identity, recovered
   there.
 - A dictionary is a Go struct value passed as an ordinary argument.
 - Go calls convert arguments from and results to the uniform representation
@@ -362,7 +428,7 @@ representation once benchmarks exist.
 line check [--json] <file-or-dir>...     type-check only
 line build [-o binary] <Main.ln>         emit Go and run `go build`
 line run <Main.ln> [-- args]             build and run
-line test [--json] <file-or-dir>...      run `test` blocks
+line test [--json] <file-or-dir>...      run tests
 line emit --out <dir> <Main.ln>          emit Go only
 ```
 
@@ -380,12 +446,13 @@ can find in one run rather than stopping at the first.
 
 ### Tests
 
-`line test` compiles the tests of the given modules and runs them. A test
-whose effect row is empty is pure; its result may be cached by the hash of
-its module and transitive imports (the cache can come after v0, but purity
-must already be computed and reported). `assert e` fails the test with the
-source text and location of `e` when `e` is `False`; `assert a == b` also
-shows both values when a `Show` instance exists.
+A test is a top-level function with no parameters whose requirements include
+`Test`; its name is the test's name. `line test` runs every test of the given
+modules. A test with no requirement other than `Test` is pure; its result may
+be cached by the hash of its module and transitive imports (the cache can
+come after v0, but purity must already be computed and reported). A failed
+`assert` fails the test and reports the location of the call; `assertEqual`
+also shows both values.
 
 ## 11. Milestone 1: acceptance
 
