@@ -341,7 +341,11 @@ Type mapping:
 
 Rules:
 
-- Every call into Go has the `Go` effect.
+- A call into Go has the `Go` effect unless the function is known to be
+  pure. Purity applies only to functions whose parameters and results are
+  immutable values (strings, numbers, booleans), and means no side effects
+  and the same result for the same arguments, so `time.Now` and random
+  numbers are not pure. Until milestone 2 every call has the effect.
 - A trailing `error` result is removed and the call gains `Fail<Go.Error>`:
   `func Open(name string) (*File, error)` becomes
   `{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File>`.
@@ -602,6 +606,14 @@ It starts as soon as milestone 1 passes.
 - Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
   `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
   `Int64` and `Float`, with no implicit conversions between them.
+- Purity of Go functions: the compiler works out from Go source which
+  functions are pure, with a short declared list for those it cannot analyse
+  (assembly, for instance); a project can declare purity for its own
+  dependencies.
+- Checker changes: a Go method call works when the receiver's type is solved
+  later in the function; an exported function that mentions an unexported
+  type is an error; the entry-point signature is checked only for the entry
+  module.
 - A real standard library written in Kelp: persistent `Map` and `Set`,
   `String`, `Array`, `Option` and `Result` helpers, and JSON, calling Go
   underneath where the Go function is pure.
@@ -633,14 +645,10 @@ Approved for now:
 - Instances cannot be declared for record types.
 - Handlers have no state of their own; they use the `State` effect.
 - `assertEqual` compares and prints structurally.
+- An instance head must be a constructor applied to distinct variables.
+- A local binding's type annotation cannot introduce new type variables.
+- A match on numbers or strings always needs an `else` arm.
 
 Awaiting the owner's decision:
 
-- Every Go call has the `Go` effect, including pure functions such as
-  `strings.ToUpper`.
-- An instance head must be a constructor applied to distinct variables.
-- A local binding's type annotation cannot introduce new type variables.
-- `x.f` on a value of not-yet-known type is taken as a record field.
-- Exported functions may mention unexported types.
-- Every module that declares `main` must match the entry-point signature.
-- A match on numbers or strings always needs an `else` arm.
+- The design of derivation from type structure.
