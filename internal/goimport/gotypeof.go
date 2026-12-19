@@ -22,6 +22,8 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 			return Any(), true
 		case types.GoBytes.Name:
 			return Slice(Basic("uint8")), true
+		case types.GoInt.Name:
+			return Basic("int"), true
 		}
 		if pkg, ok := t.Name.GoPackage(); ok && pkg != "" {
 			return Named(pkg, t.Name.Name), true

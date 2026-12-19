@@ -4,7 +4,7 @@ func database/sql.Open: { Fail<Go.Error>, Go } (String, String) -> Go.Ptr<databa
     conv: (assert, assert) -> (-+nil) fail
 func database/sql.Drivers: { Go } () -> Go.Slice<String>
     go:   func() []string
-    conv: () -> (-+nil)
+    conv: () -> (-)
 func database/sql.Register: { Go } (String, database/sql/driver.Driver) -> Unit
     go:   func(string, database/sql/driver.Driver)
     conv: (assert, assert) -> ()
@@ -51,24 +51,35 @@ method (*database/sql.Tx).Commit: { Fail<Go.Error>, Go } () -> Unit
     conv: () -> () fail
 
 == errors (errors)
-func errors.New: { Fail<Go.Error>, Go } (String) -> Unit
+func errors.New: { Go } (String) -> Go.Error
     go:   func(string) error
-    conv: (assert) -> () fail
+    conv: (assert) -> (-)
 func errors.Is: { Go } (Go.Error, Go.Error) -> Bool
     go:   func(error, error) bool
     conv: (assert, assert) -> (-)
 func errors.As: { Go } (Go.Error, any) -> Bool
     go:   func(error, any) bool
     conv: (assert, any) -> (-)
-func errors.Unwrap: { Fail<Go.Error>, Go } (Go.Error) -> Unit
+func errors.Unwrap: { Go } (Go.Error) -> Go.Error
     go:   func(error) error
-    conv: (assert) -> () fail
-func errors.Join: { Fail<Go.Error>, Go } (...Go.Error) -> Unit
+    conv: (assert) -> (-)
+func errors.Join: { Go } (...Go.Error) -> Go.Error
     go:   func(...error) error
-    conv: (...assert) -> () fail
+    conv: (...assert) -> (-)
 var errors.ErrUnsupported: Go.Error
     go:   error
     conv: -
+
+== fmt (fmt)
+func fmt.Errorf: { Go } (String, ...any) -> Go.Error
+    go:   func(string, ...any) error
+    conv: (assert, ...any) -> (-)
+func fmt.Println: { Fail<Go.Error>, Go } (...any) -> Int64
+    go:   func(...any) (int, error)
+    conv: (...any) -> (int>kelp) fail
+func fmt.Sprintf: { Go } (String, ...any) -> String
+    go:   func(string, ...any) string
+    conv: (assert, ...any) -> (-)
 
 == io (io)
 func io.Copy: { Fail<Go.Error>, Go } (io.Writer, io.Reader) -> Int64
@@ -76,7 +87,7 @@ func io.Copy: { Fail<Go.Error>, Go } (io.Writer, io.Reader) -> Int64
     conv: (assert, assert) -> (-) fail
 func io.ReadAll: { Fail<Go.Error>, Go } (io.Reader) -> Go.Bytes
     go:   func(io.Reader) ([]uint8, error)
-    conv: (assert) -> (-+nil) fail
+    conv: (assert) -> (-) fail
 var io.EOF: Go.Error
     go:   error
     conv: -
@@ -143,7 +154,7 @@ field (*net/http.Request).URL: Go.Ptr<net/url.URL>
     conv: -+nil
 field (*net/http.Request).Header: net/http.Header
     go:   net/http.Header
-    conv: -+nil
+    conv: -
 field (*net/http.Request).Body: io.ReadCloser
     go:   io.ReadCloser
     conv: -+nil
@@ -155,10 +166,10 @@ method (*net/http.Request).FormValue: { Go } (String) -> String
     conv: (assert) -> (-)
 method (*net/http.Request).Cookies: { Go } () -> Go.Slice<Go.Ptr<net/http.Cookie>>
     go:   func() []*net/http.Cookie
-    conv: () -> (-+nil)
+    conv: () -> (-)
 method (net/http.ResponseWriter).Header: { Go } () -> net/http.Header
     go:   func() net/http.Header
-    conv: () -> (-+nil)
+    conv: () -> (-)
 method (net/http.ResponseWriter).Write: { Fail<Go.Error>, Go } (Go.Bytes) -> Int64
     go:   func([]uint8) (int, error)
     conv: (assert) -> (int>kelp) fail
@@ -190,13 +201,13 @@ func os.Open: { Fail<Go.Error>, Go } (String) -> Go.Ptr<os.File>
     conv: (assert) -> (-+nil) fail
 func os.ReadFile: { Fail<Go.Error>, Go } (String) -> Go.Bytes
     go:   func(string) ([]uint8, error)
-    conv: (assert) -> (-+nil) fail
+    conv: (assert) -> (-) fail
 func os.WriteFile: { Fail<Go.Error>, Go } (String, Go.Bytes, io/fs.FileMode) -> Unit
     go:   func(string, []uint8, io/fs.FileMode) error
     conv: (assert, assert, assert) -> () fail
 var os.Args: Go.Slice<String>
     go:   []string
-    conv: -+nil
+    conv: -
 var os.Stdout: Go.Ptr<os.File>
     go:   *os.File
     conv: -+nil
@@ -229,7 +240,7 @@ method (*os.File).Name: { Go } () -> String
 method (*os.File).Fd: unavailable: result 1 (uintptr): Go type uintptr has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)
 method (*os.File).ReadDir: { Fail<Go.Error>, Go } (Int64) -> Go.Slice<io/fs.DirEntry>
     go:   func(int) ([]io/fs.DirEntry, error)
-    conv: (int>go) -> (-+nil) fail
+    conv: (int>go) -> (-) fail
 method (*os.File).Close: { Fail<Go.Error>, Go } () -> Unit
     go:   func() error
     conv: () -> () fail
@@ -238,7 +249,9 @@ method (*os.File).Close: { Fail<Go.Error>, Go } () -> Unit
 func sort.Strings: { Go } (Go.Slice<String>) -> Unit
     go:   func([]string)
     conv: (assert) -> ()
-func sort.Ints: unavailable: parameter 1 ([]int): Go type []int: int inside a pointer, slice or map has no Kelp type (Kelp's Int64 is Go's int64, and the two are different Go types)
+func sort.Ints: { Go } (Go.Slice<Go.Int>) -> Unit
+    go:   func([]int)
+    conv: (assert) -> ()
 func sort.Slice: { Go } (any, { Go } (Int64, Int64) -> Bool) -> Unit
     go:   func(any, func(int, int) bool)
     conv: (any, wrap-kelp[(int>kelp, int>kelp) -> (assert)]) -> ()
@@ -270,7 +283,7 @@ func strconv.Quote: { Go } (String) -> String
     conv: (assert) -> (-)
 func strconv.AppendInt: { Go } (Go.Bytes, Int64, Int64) -> Go.Bytes
     go:   func([]uint8, int64, int) []uint8
-    conv: (assert, assert, int>go) -> (-+nil)
+    conv: (assert, assert, int>go) -> (-)
 var strconv.ErrSyntax: Go.Error
     go:   error
     conv: -
@@ -290,10 +303,10 @@ method (*strconv.NumError).Error: { Go } () -> String
 == strings (strings)
 func strings.Split: { Go } (String, String) -> Go.Slice<String>
     go:   func(string, string) []string
-    conv: (assert, assert) -> (-+nil)
+    conv: (assert, assert) -> (-)
 func strings.Fields: { Go } (String) -> Go.Slice<String>
     go:   func(string) []string
-    conv: (assert) -> (-+nil)
+    conv: (assert) -> (-)
 func strings.Join: { Go } (Go.Slice<String>, String) -> String
     go:   func([]string, string) string
     conv: (assert, assert) -> (-)

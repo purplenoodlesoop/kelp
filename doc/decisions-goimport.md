@@ -15,6 +15,8 @@ rewrite history.
 - A `main` package, an internal package of another module and a `vendor/` path of the standard library fail with E0506: generated code could not import them.
 - Packages not loaded beforehand are loaded on first use (`Member`, `Package`, and `Selector` or `AssignableTo` on a named type nobody loaded), with the same cache.
 
+- The Go toolchain is pinned by Nix together with the compiler; using the compiler's go/types on another toolchain's standard library is unsupported, so source loading's coupling of the two is by policy, not a risk.
+
 ## Type mapping
 
 - `types.GoType` is kept exact for everything it can express (all basic types, named types, pointers, slices, maps, func types, any); constructs it cannot express become `GoUnsupportedType` whose `Why` contains the full type in canonical syntax (`uint8`, not `byte`), so `GoType.String()` stays an identity key for assignability.
@@ -29,12 +31,17 @@ rewrite history.
 - Builtins of package `unsafe` are listed as unavailable members.
 - `GoObject.Unsupported` is the reason without the object's name (`parameter 1 ([]int): ...`), because the checker's diagnostic names the object.
 
+- Superseding the `int` entry above: Go's `int` inside a pointer, slice or map is the opaque built-in `Go.Int` (`[]int` is `Go.Slice<Go.Int>`, `sort.Ints` is available), added to `types.Builtins` next to the other `Std.Go` types; a direct `int` parameter or result stays `Int64`, converted at the boundary, and `[]int64` stays `Go.Slice<Int64>`. `KelpType` and `GoTypeOf` round-trip it. Func types inside containers remain unsupported.
+- Error constructors are data, `ErrorValueFuncs` in plan.go: every function of package `errors`, and `fmt.Errorf`. For them the trailing-error rule does not apply and the error is a plain `Go.Error` result. Only package-level functions are listed (methods never are); `Planner.ErrorValues` (with `ErrorValueList.With`) is where a per-package override file will extend the list.
+
 ## Conversions and nil checks
 
 - Values of type `error` are never nil-checked: nil is Go's "no error", and error values that survive the trailing-error rule (callback parameters such as `WalkDir`'s `err`, struct fields such as `NumError.Err`) are legitimately nil. Added to the `GoValue.NilCheck` comment.
 - Every other Go-to-Kelp position of pointer, interface (any included), slice, map or func type, and of a named type with such an underlying type, is nil-checked as SPEC.md says, including callback parameters inside a `ConvWrapKelpFunc` plan (the values arriving from Go there).
 - A parameter of a named func type (`http.HandlerFunc`) is `ConvAssert` to the opaque type, and its `GoValue.Func` carries the plan of the underlying signature, so the emitter can wrap a Kelp function the checker accepted there (Go assigns an unnamed func value to a named func type). Added to the `GoValue.Func` comment.
 - Plans of a wrapped Go func (`ConvWrapGoFunc`) convert their parameters Kelp to Go and results Go to Kelp, like a call; plans of a wrapped Kelp function (`ConvWrapKelpFunc`) the other way round.
+
+- Superseding the nil-check entry above (SPEC.md now says so): slices and maps, named or not, are not nil-checked, because nil is their valid empty value; pointers, interfaces (any included, error excluded) and funcs, named or not, still are. The `GoValue.NilCheck` comment says so.
 
 ## Selectors and assignability
 

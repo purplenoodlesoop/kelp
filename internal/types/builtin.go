@@ -32,13 +32,18 @@ var (
 	GoMap   = &Con{Name: stdGo("Map"), Kind: Arrow(KStar, KStar, KStar)}
 	// GoAny is the Kelp type of a Go result of type any / interface{}.
 	GoAny = &Con{Name: stdGo("Any"), Kind: KStar}
+	// GoInt is Go's int inside a pointer, slice or map ([]int is
+	// Go.Slice<Go.Int>), where Kelp holds the Go value itself and Int64
+	// (Go's int64) would be a different Go type. A direct int parameter
+	// or result is still Int64, converted at the boundary.
+	GoInt = &Con{Name: stdGo("Int"), Kind: KStar}
 )
 
 // Builtins lists, per module, the opaque data descriptors of the built-in
 // types declared by that module.
 var Builtins = map[string][]*DataInfo{
 	PreludeModule: builtinData(Int, Int64, Float, String, Bool, Unit, Array),
-	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny),
+	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt),
 }
 
 func builtinData(cons ...*Con) []*DataInfo {

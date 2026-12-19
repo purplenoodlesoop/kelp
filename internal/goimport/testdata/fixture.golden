@@ -36,7 +36,7 @@ type example.com/fixture/shapes.Box: unavailable: generic types are not supporte
 
 func example.com/fixture/shapes.Bytes: { Go } (Go.Bytes) -> Go.Bytes
     go:   func([]uint8) []uint8
-    conv: (assert) -> (-+nil)
+    conv: (assert) -> (-)
 
 func example.com/fixture/shapes.Chan: unavailable: result 1: channel type chan int is not supported in v0
 
@@ -137,7 +137,9 @@ func example.com/fixture/shapes.Iface: unavailable: result 1: unnamed interface 
 
 type example.com/fixture/shapes.IntBox: unavailable: generic type example.com/fixture/shapes.Box[int] is not supported in v0
 
-func example.com/fixture/shapes.Ints: unavailable: parameter 1 ([]int): Go type []int: int inside a pointer, slice or map has no Kelp type (Kelp's Int64 is Go's int64, and the two are different Go types)
+func example.com/fixture/shapes.Ints: { Go } (Go.Slice<Go.Int>) -> Unit
+    go:   func([]int)
+    conv: (assert) -> ()
 
 func example.com/fixture/shapes.Join: { Go } (String, ...String) -> String
     go:   func(string, ...string) string
@@ -211,7 +213,7 @@ func example.com/fixture/shapes.Ptrs: { Go } (Go.Ptr<Int64>, Go.Ptr<Go.Ptr<examp
 
 var example.com/fixture/shapes.Registry: Go.Map<String, example.com/fixture/shapes.Shape>
     go:   map[string]example.com/fixture/shapes.Shape
-    conv: -+nil
+    conv: -
 
 type example.com/fixture/shapes.Shape: example.com/fixture/shapes.Shape
   method (example.com/fixture/shapes.Shape).Area: { Go } () -> Float
@@ -230,7 +232,7 @@ func example.com/fixture/shapes.Small: unavailable: parameter 1 (int8): Go type 
 
 func example.com/fixture/shapes.Split: { Fail<Go.Error>, Go } (String, Int64) -> Go.Slice<String>
     go:   func(string, int) ([]string, error)
-    conv: (assert, int>go) -> (-+nil) fail
+    conv: (assert, int>go) -> (-) fail
 
 type example.com/fixture/shapes.Square: example.com/fixture/shapes.Square
   method (example.com/fixture/shapes.Square).Area: { Go } () -> Float

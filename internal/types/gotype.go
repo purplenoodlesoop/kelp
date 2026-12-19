@@ -176,10 +176,11 @@ type GoValue struct {
 	// an argument that already is a Go value of the named type is asserted.
 	Func *GoFunc
 	// NilCheck is set on results (and variable or field reads) of pointer,
-	// interface, slice, map or func type: the emitted code checks the value
-	// right after the call and stops the program with a message naming the
-	// Go object when it is nil. Values of type error are never
-	// nil-checked: nil is the normal "no error" value. Inside a
+	// interface or func type, named or not: the emitted code checks the
+	// value right after the call and stops the program with a message
+	// naming the Go object when it is nil. Slices and maps are not checked
+	// (nil is their valid empty value, SPEC.md section 9), nor are values
+	// of type error: nil is the normal "no error" value. Inside a
 	// ConvWrapKelpFunc plan it is set on the callback's parameters, which
 	// are the values arriving from Go there.
 	NilCheck bool

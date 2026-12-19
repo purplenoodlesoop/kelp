@@ -46,6 +46,52 @@ type Underlying struct {
 // building Fake tables may use the zero Planner.
 type Planner struct {
 	Named func(pkg, name string) Underlying
+	// ErrorValues lists the functions whose trailing error result is a
+	// plain value; nil means ErrorValueFuncs.
+	ErrorValues ErrorValueList
+}
+
+func (p *Planner) errorValues() ErrorValueList {
+	if p == nil || p.ErrorValues == nil {
+		return ErrorValueFuncs
+	}
+	return p.ErrorValues
+}
+
+// ErrorValueList names package-level functions that build or transform
+// errors: for them the trailing-error rule does not apply and the error is
+// returned as a plain Go.Error value (SPEC.md section 9). A signature
+// cannot tell errors.New from db.Ping, so this is data. Keys are import
+// paths; a value of {"*"} lists every function of the package.
+type ErrorValueList map[string][]string
+
+// Has reports whether pkg.name is listed.
+func (l ErrorValueList) Has(pkg, name string) bool {
+	for _, n := range l[pkg] {
+		if n == "*" || n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// With returns a copy of l extended by more (for a per-package override
+// file).
+func (l ErrorValueList) With(more ErrorValueList) ErrorValueList {
+	out := ErrorValueList{}
+	for _, m := range []ErrorValueList{l, more} {
+		for pkg, names := range m {
+			out[pkg] = append(append([]string(nil), out[pkg]...), names...)
+		}
+	}
+	return out
+}
+
+// ErrorValueFuncs is the built-in list: every function of package errors,
+// and fmt.Errorf.
+var ErrorValueFuncs = ErrorValueList{
+	"errors": {"*"},
+	"fmt":    {"Errorf"},
 }
 
 func (p *Planner) under(pkg, name string) Underlying {
@@ -172,7 +218,9 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 				}
 			}
 		} else {
-			v.NilCheck = u.Kind != UnderOther
+			// Slices and maps are not checked: nil is their valid empty
+			// value in Go.
+			v.NilCheck = u.Kind == UnderPointer || u.Kind == UnderFunc || u.Kind == UnderInterface
 		}
 		return v, nil
 	case types.GoPointerType, types.GoSliceType, types.GoMapType:
@@ -184,7 +232,7 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 		if dir == toGo {
 			v.Conv = types.ConvAssert
 		} else {
-			v.NilCheck = true
+			v.NilCheck = t.Kind == types.GoPointerType
 		}
 		return v, nil
 	case types.GoFuncType:
@@ -224,15 +272,17 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 
 // container maps a pointer, slice or map type. Their values are held by
 // Kelp as the Go value itself, so the element types must map to Kelp
-// types injectively: int is refused (Int64 is Go's int64, and a Go []int
-// is not a []int64), and so are func types (their Kelp types also merge
-// int and int64).
+// types injectively: Go's int is the opaque Go.Int there (Int64 is Go's
+// int64, and a Go []int is not a []int64), and func types are refused
+// (their Kelp types merge int and int64).
 func (p *Planner) container(t types.GoType) (types.Type, error) {
 	elem := func(e types.GoType) (types.Type, error) {
 		switch e.Kind {
 		case types.GoBasicType:
 			if e.Basic == "int" {
-				return nil, unsupportedErr("Go type %s: int inside a pointer, slice or map has no Kelp type (Kelp's Int64 is Go's int64, and the two are different Go types)", t.String())
+				// Kelp holds the container as the Go value itself, so Go's
+				// int keeps a type of its own there (Int64 is int64).
+				return types.GoInt, nil
 			}
 			lt, ok := basicKelp(e.Basic)
 			if !ok {
@@ -302,6 +352,9 @@ const (
 	// wrapGo: a Go func value wrapped as a Kelp function (ConvWrapGoFunc):
 	// Kelp calls it like a Go function.
 	wrapGo
+	// callErrorValue: a call of a function that builds or transforms
+	// errors (ErrorValueFuncs): its error result is a plain value.
+	callErrorValue
 )
 
 // funcPlan plans a signature. For a call a trailing error result is
@@ -309,7 +362,7 @@ const (
 // callback (a func-typed value passed to or returned from Go) error results
 // stay ordinary values, any is Go.Any, and variadic signatures are refused.
 func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc, error) {
-	callback := mode != call
+	callback := mode == wrapKelp || mode == wrapGo
 	f := &types.GoFunc{}
 	params := sig.Params
 	if sig.Variadic && len(params) > 0 {
@@ -339,7 +392,7 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		f.Params = append(f.Params, v)
 	}
 	results := sig.Results
-	if !callback && len(results) > 0 && IsError(results[len(results)-1]) {
+	if mode == call && len(results) > 0 && IsError(results[len(results)-1]) {
 		f.Error = true
 		results = results[:len(results)-1]
 	}
@@ -419,9 +472,16 @@ func unsupportedReason(_ string, err error) string {
 }
 
 // Func returns the descriptor of package-level function pkg.name.
+//
+// The trailing-error rule applies unless the function is listed as an
+// error constructor (the Planner's ErrorValues, else ErrorValueFuncs).
 func (p *Planner) Func(pkg, name string, sig types.GoSignature) *types.GoObject {
 	o := &types.GoObject{Kind: types.GoObjFunc, Pkg: pkg, Name: name}
-	f, err := p.funcPlan(sig, call)
+	mode := call
+	if p.errorValues().Has(pkg, name) {
+		mode = callErrorValue
+	}
+	f, err := p.funcPlan(sig, mode)
 	if err != nil {
 		o.Unsupported = unsupportedReason("func "+pkg+"."+name, err)
 		return o

@@ -27,6 +27,7 @@ var stdMembers = map[string][]string{
 	"time":         {"Now", "Since", "Sleep", "Parse", "After", "AfterFunc", "NewTicker", "Second", "RFC3339", "Duration", "Duration.String", "Duration.Seconds", "Time.Format", "Time.Unix", "Time.Add", "Time.Month", "*Ticker.C", "*Ticker.Stop"},
 	"sort":         {"Strings", "Ints", "Slice", "Sort", "Search", "Interface", "StringSlice", "StringSlice.Len"},
 	"errors":       {"New", "Is", "As", "Unwrap", "Join", "ErrUnsupported"},
+	"fmt":          {"Errorf", "Println", "Sprintf"},
 }
 
 func stdPaths() []string {
@@ -267,7 +268,6 @@ func TestUnsupported(t *testing.T) {
 		"IntBox":  "generic type example.com/fixture/shapes.Box[int] is not supported in v0",
 		"Chan":    "result 1: channel type chan int is not supported in v0",
 		"Array":   "parameter 1: array type [4]uint8 is not supported in v0",
-		"Ints":    "parameter 1 ([]int): Go type []int: int inside a pointer, slice or map has no Kelp type",
 		"Small":   "parameter 1 (int8): Go type int8 has no Kelp counterpart in v0",
 		"Complex": "complex numbers are not supported in v0",
 		"Hidden":  "unexported Go type example.com/fixture/shapes.unexported cannot be named outside its package",
@@ -289,6 +289,10 @@ func TestUnsupported(t *testing.T) {
 		if o.Func != nil || o.Value != nil || o.Type != nil {
 			t.Errorf("%s: an unavailable member carries a plan", name)
 		}
+	}
+	// []int is Go.Slice<Go.Int>.
+	if o, err := imp.Member(shapes, "Ints"); err != nil || o.Func == nil || types.TypeString(o.Func.Params[0].Kelp) != "Go.Slice<Go.Int>" {
+		t.Errorf("Ints: %v %v", o, err)
 	}
 	// Aliases denote their target.
 	for name, want := range map[string]string{"Writer": "io.Writer", "Strings": "Go.Slice<String>"} {
@@ -451,5 +455,41 @@ func TestDescribe(t *testing.T) {
 			continue
 		}
 		t.Log("\n" + b.String())
+	}
+}
+
+// Error constructors return a plain Go.Error; actions keep the
+// trailing-error rule.
+func TestErrorConstructors(t *testing.T) {
+	imp := newReal(t, fixtureDir(t), "")
+	if errs := imp.Load([]string{"errors", "fmt", "database/sql", "sort"}); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	sig := func(o *types.GoObject, err error) string {
+		if err != nil {
+			return "error: " + err.Error()
+		}
+		if o.Unsupported != "" {
+			return "unavailable: " + o.Unsupported
+		}
+		return KelpSignature(o.Func)
+	}
+	for _, c := range []struct {
+		pkg, name, want string
+	}{
+		{"errors", "New", "{ Go } (String) -> Go.Error"},
+		{"errors", "Unwrap", "{ Go } (Go.Error) -> Go.Error"},
+		{"errors", "Join", "{ Go } (...Go.Error) -> Go.Error"},
+		{"errors", "Is", "{ Go } (Go.Error, Go.Error) -> Bool"},
+		{"fmt", "Errorf", "{ Go } (String, ...any) -> Go.Error"},
+		{"fmt", "Println", "{ Fail<Go.Error>, Go } (...any) -> Int64"},
+		{"sort", "Ints", "{ Go } (Go.Slice<Go.Int>) -> Unit"},
+	} {
+		if got := sig(imp.Member(c.pkg, c.name)); got != c.want {
+			t.Errorf("%s.%s = %s, want %s", c.pkg, c.name, got, c.want)
+		}
+	}
+	if got := sig(imp.Selector(Pointer(Named("database/sql", "DB")), "Ping")); got != "{ Fail<Go.Error>, Go } () -> Unit" {
+		t.Errorf("(*sql.DB).Ping = %s", got)
 	}
 }
