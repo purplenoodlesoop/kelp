@@ -1,7 +1,7 @@
-# Line: language and compiler specification (v0)
+# Kelp: language and compiler specification (v0)
 
-Line is a pure, strict, statically typed functional language that compiles to Go
-source. "Line" and the `.ln` extension are working names. This document is the
+Kelp is a pure, strict, statically typed functional language that compiles to Go
+source. Source files end in `.kelp`. This document is the
 contract for the first milestone, a vertical slice: parse, type-check, emit Go,
 import a real Go package, run a small HTTP service.
 
@@ -62,7 +62,7 @@ decide; they also resolve the ambiguities found in this document so far.
 ## 3. Modules
 
 A module is one file. Its name is its path under a source root with `/`
-replaced by `.` and `.ln` removed: `Std/Map.ln` is `Std.Map`.
+replaced by `.` and `.kelp` removed: `Std/Map.kelp` is `Std.Map`.
 
 The file begins with zero or more imports, one per line, before any other
 declaration. Nothing else can introduce a dependency. This form is rigid so
@@ -292,7 +292,7 @@ Built-in effects:
 | Effect | Meaning | Handler |
 |---|---|---|
 | `Go` | Any call into Go code | None; allowed in `main` and in tests (which then are not cached) |
-| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `try(() -> a action) -> Result<e, a>`, written in Line |
+| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `try(() -> a action) -> Result<e, a>`, written in Kelp |
 | `State<s>` | `get() -> s`, `put(s) -> Unit` | `runState(s initial, () -> a action) -> (a, s)`, native |
 | `Test` | `assert(Bool) -> Unit` | The test runner |
 
@@ -321,7 +321,7 @@ hand-written bindings.
 
 Type mapping:
 
-| Go | Line |
+| Go | Kelp |
 |---|---|
 | `string`, `bool`, `float64` | `String`, `Bool`, `Float` |
 | `int32`, `rune` | `Int` |
@@ -331,8 +331,8 @@ Type mapping:
 | `*T` | `Go.Ptr<T>` |
 | `[]byte` | `Go.Bytes` |
 | `[]T`, `map[K]V` | `Go.Slice<T>`, `Go.Map<K, V>` (opaque) |
-| `func(A) R` | `{ Go } (A) -> R`; a Line function passed here is wrapped |
-| `any` / `interface{}` | accepts any Line value of a primitive or Go type |
+| `func(A) R` | `{ Go } (A) -> R`; a Kelp function passed here is wrapped |
+| `any` / `interface{}` | accepts any Kelp value of a primitive or Go type |
 | other numeric types, channels, generics | unsupported in v0: the member is unavailable, with a diagnostic when used |
 
 Rules:
@@ -358,24 +358,24 @@ Rules:
 
 ## 10. Compiler
 
-Go module `line`, Go 1.23 or newer, standard library plus
+Go module `kelp`, Go 1.23 or newer, standard library plus
 `golang.org/x/tools`. No cgo.
 
 ```
-cmd/line/            the CLI
+cmd/kelp/            the CLI
 internal/syntax/     tokens, lexer, AST, parser
 internal/types/      type, kind, row and scheme representations; unification
 internal/check/      name resolution, inference, classes, effects, exhaustiveness
 internal/iface/      module interfaces: what a module exports, serializable
 internal/core/       typed core IR after elaboration (dictionaries explicit)
-internal/goimport/   Go package type information to Line types
+internal/goimport/   Go package type information to Kelp types
 internal/emit/       core IR to Go source
 internal/diag/       diagnostics
 internal/driver/     module graph, orchestration, build cache
 rt/                  Go runtime support library, embedded and written next to emitted code
-std/                 the Line standard library (Std/*.ln)
+std/                 the Kelp standard library (Std/*.kelp)
 examples/            example programs
-tests/               end-to-end tests: .ln inputs with expected output or diagnostics
+tests/               end-to-end tests: .kelp inputs with expected output or diagnostics
 ```
 
 ### Separate compilation
@@ -385,14 +385,14 @@ their source or ASTs. An interface (`internal/iface`) holds the exported
 types, data constructors, effects, classes, instances and value signatures,
 and is derived from the module's parse tree alone, since every top-level
 declaration states its types. It serializes to a deterministic file so that a later
-per-module build (`line compile-module`) can pass interfaces between
+per-module build (`kelp compile-module`) can pass interfaces between
 processes. Modules with no dependency between them are checked in parallel.
 
 ### Core IR
 
 Elaboration produces a typed core where type class dictionaries are explicit
 arguments, pattern matches are checked for exhaustiveness, operators are
-resolved to method calls, and every call is marked as a Line call, an effect
+resolved to method calls, and every call is marked as a Kelp call, an effect
 operation, or a Go call (with the Go object it refers to).
 
 ### Emitted Go (v0 representation)
@@ -404,7 +404,7 @@ representation once benchmarks exist.
 - One Go package per module, under `<out>/gen/<Module/Path>/`. The runtime is
   written to `<out>/gen/rt/`. The output lives inside the project's own Go
   module, so the project's `go.mod` supplies third-party packages.
-- Uniform representation: a Line value is a Go `any`. `Int` is `int32`,
+- Uniform representation: a Kelp value is a Go `any`. `Int` is `int32`,
   `Int64` is `int64`, `Float` is `float64`, `String` is `string`, `Bool` is
   `bool`, `Unit` is `struct{}{}`, `Array<a>` is `[]any` treated as immutable.
 - A data type is one Go struct type per constructor; `match` is a type
@@ -418,19 +418,19 @@ representation once benchmarks exist.
   there.
 - A dictionary is a Go struct value passed as an ordinary argument.
 - Go calls convert arguments from and results to the uniform representation
-  at the call site, including wrapping Line functions as Go functions.
+  at the call site, including wrapping Kelp functions as Go functions.
 - Emitted code is deterministic, passes `gofmt`, and carries `//line`
-  directives pointing back at the `.ln` source.
+  directives pointing back at the `.kelp` source.
 
 ### CLI
 
 ```
-line check [--json] <file-or-dir>...     type-check only
-line build [-o binary] <Main.ln>         emit Go and run `go build`
-line run <Main.ln> [-- args]             build and run
-line test [--json] <file-or-dir>...      run tests
-line emit --out <dir> <Main.ln>          emit Go only
-line fmt [--check] <file-or-dir>...      rewrite files in canonical form
+kelp check [--json] <file-or-dir>...     type-check only
+kelp build [-o binary] <Main.kelp>         emit Go and run `go build`
+kelp run <Main.kelp> [-- args]             build and run
+kelp test [--json] <file-or-dir>...      run tests
+kelp emit --out <dir> <Main.kelp>          emit Go only
+kelp fmt [--check] <file-or-dir>...      rewrite files in canonical form
 ```
 
 Source roots are the project directory (found by looking upward for
@@ -438,7 +438,7 @@ Source roots are the project directory (found by looking upward for
 
 ### Formatter
 
-`line fmt` rewrites source into one canonical layout, so that layout is never
+`kelp fmt` rewrites source into one canonical layout, so that layout is never
 a decision for the author and diffs contain only real changes. It is
 idempotent, preserves comments, never changes the parse tree, and has no
 options. `--check` exits non-zero and lists the files that would change;
@@ -447,7 +447,7 @@ options. `--check` exits non-zero and lists the files that would change;
 ### Dependencies
 
 There is no package registry. Go packages come from the project's `go.mod`
-and JavaScript packages from `package.json`. Packages written in Line are
+and JavaScript packages from `package.json`. Packages written in Kelp are
 pinned by git revision and content hash in a small manifest, in the manner of
 flake inputs (after milestone 1).
 
@@ -463,7 +463,7 @@ can find in one run rather than stopping at the first.
 ### Tests
 
 A test is a top-level function with no parameters whose requirements include
-`Test`; its name is the test's name. `line test` runs every test of the given
+`Test`; its name is the test's name. `kelp test` runs every test of the given
 modules. A test with no requirement other than `Test` is pure; its result may
 be cached by the hash of its module and transitive imports (the cache can
 come after v0, but purity must already be computed and reported). A failed
@@ -472,12 +472,12 @@ also shows both values.
 
 ## 11. Milestone 1: acceptance
 
-1. `examples/hello/Main.ln` prints a line using a Go package.
+1. `examples/hello/Main.kelp` prints a line using a Go package.
 2. `examples/users/` contains the `Users` effect example: `rename` and
    `create` as in the design discussion, an in-memory handler built on
-   `State`, and tests that pass under `line test`, including a failing-path
+   `State`, and tests that pass under `kelp test`, including a failing-path
    test through `try`.
-3. `examples/http/Main.ln` serves HTTP with Go's `net/http`: a Line function
+3. `examples/http/Main.kelp` serves HTTP with Go's `net/http`: a Kelp function
    registered as a handler, a JSON or plain-text response, and a third-party
    Go package (`github.com/google/uuid`) imported from the project's
    `go.mod`.
@@ -487,16 +487,16 @@ also shows both values.
    Go member each produce a diagnostic with a correct span, in both formats.
 6. `nix flake check` builds the compiler and runs all Go tests and all
    end-to-end tests offline.
-7. `line fmt --check` passes on `std/` and `examples/`, and formatting is
+7. `kelp fmt --check` passes on `std/` and `examples/`, and formatting is
    idempotent on every end-to-end test input.
 8. A measurement, written to `doc/measurements.md`: time for a cold
-   `line build` and for a rebuild after a one-line edit of the `users`
-   example, split into Line's own time and `go build`'s time.
+   `kelp build` and for a rebuild after a one-line edit of the `users`
+   example, split into Kelp's own time and `go build`'s time.
 
 ## 12. After milestone 1
 
 Per-module Nix derivations (imports read by Nix from the rigid header,
-`line compile-module`, raw `derivation` calls with the compiler as builder),
+`kelp compile-module`, raw `derivation` calls with the compiler as builder),
 structured concurrency, a typed unboxed representation, opt-in
 specialization, the pure-test cache, property testing, the JavaScript
 backend, self-hosting.
