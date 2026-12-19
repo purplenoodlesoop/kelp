@@ -12,7 +12,7 @@ decide; they also resolve the ambiguities found in this document so far.
 
 | Area | Decision |
 |---|---|
-| Evaluation | Strict. Laziness only through an explicit `Lazy<a>` type (not in v0) |
+| Evaluation | Strict. Laziness only through an explicit `Lazy<a>` type (milestone 2) |
 | Purity | All side effects appear in a function's effect row |
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
 | Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types, row-polymorphic records |
@@ -590,15 +590,32 @@ It starts as soon as milestone 1 passes.
 - Complete Go coverage, as listed in section 9.
 - Structured concurrency.
 - The pure-test cache and property-based testing.
+- Opt-in laziness (`Lazy<a>`).
+- Derivation from type structure. `Eq`, `Ord` and `Show` are provided
+  automatically for every record, tuple and variant type whose parts have
+  them, with no keyword; a written instance for a variant type takes
+  precedence. Beyond those three, derivation is a general language feature:
+  the author of a class can state how an instance follows from a type's
+  fields and variants, and it must be expressive enough to derive JSON
+  encoders and decoders and database table mappings from a type. The design
+  is proposed to the owner before it is built.
+- Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
+  `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
+  `Int64` and `Float`, with no implicit conversions between them.
+- A real standard library written in Kelp: persistent `Map` and `Set`,
+  `String`, `Array`, `Option` and `Result` helpers, and JSON, calling Go
+  underneath where the Go function is pure.
 
-## 13. Later
+## 13. Milestone 3
 
-Per-module Nix derivations (imports read by Nix from the rigid header,
-`kelp compile-module`, raw `derivation` calls with the compiler as builder),
-opt-in laziness, the manifest for Kelp packages, the JavaScript backend,
-self-hosting.
+Per-module Nix derivations: imports read by Nix from the rigid header,
+`kelp compile-module`, raw `derivation` calls with the compiler as builder.
 
-## 14. Limitations
+## 14. Later
+
+The manifest for Kelp packages, the JavaScript backend, self-hosting.
+
+## 15. Limitations
 
 No limitation, deferral or unsupported case is written into this document,
 the code or an engineer's brief until the owner has approved it. Anything
@@ -607,7 +624,11 @@ take. Every known limitation is listed here.
 
 Approved for now:
 
-- Milestone order: the items of sections 12 and 13 are not built yet.
+- Milestone order: the items of sections 12 to 14 are not built yet.
+- Type classes take one parameter. Associated types or more parameters
+  remain possible if a need shows up.
+- Local bindings are not generalized.
+- Top-level constants must be pure.
 - Functions are not curried.
 - Instances cannot be declared for record types.
 - Handlers have no state of their own; they use the `State` effect.
@@ -615,12 +636,6 @@ Approved for now:
 
 Awaiting the owner's decision:
 
-- Type classes take one parameter.
-- No automatic `Eq`, `Ord` or `Show` for a type.
-- No character type; no unsigned, small-integer or 32-bit float types.
-- Local bindings are not generalized.
-- Top-level constants must be pure.
-- The standard library is a prelude and Go conversions only.
 - Every Go call has the `Go` effect, including pure functions such as
   `strings.ToUpper`.
 - An instance head must be a constructor applied to distinct variables.
