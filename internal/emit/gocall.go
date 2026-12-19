@@ -122,7 +122,7 @@ func (f *fnCtx) goInvoke(b *block, call string, fn *types.GoFunc, what string, a
 			f.add(b, call)
 			return pure("struct{}{}", "struct{}")
 		default:
-			return impure(f.goToKelp(b, &fn.Results[0], call), "")
+			return impure(f.goToKelp(b, &fn.Results[0], call), f.kelpType(&fn.Results[0]))
 		}
 	}
 	rs := make([]string, n)
@@ -147,7 +147,7 @@ func (f *fnCtx) goInvoke(b *block, call string, fn *types.GoFunc, what string, a
 	case 0:
 		val = pure("struct{}{}", "struct{}")
 	case 1:
-		val = pure(f.goToKelp(ok, &fn.Results[0], rs[0]), "")
+		val = pure(f.goToKelp(ok, &fn.Results[0], rs[0]), f.kelpType(&fn.Results[0]))
 	default:
 		cs := make([]string, n)
 		for i := range fn.Results {
@@ -165,6 +165,24 @@ func (f *fnCtx) goInvoke(b *block, call string, fn *types.GoFunc, what string, a
 	fail := out + " = " + f.e.rt("Perform1") + "(ctx, " + quote(core.EffectKey(types.FailEffect)) + ", 0, " + errV + ")"
 	f.add(b, "if "+errV+" != nil {\n"+fail+"\n} else {\n"+ok.String()+"\n}")
 	return pure(out, "")
+}
+
+// kelpType is the static Go type of a Go value converted to Kelp by
+// goToKelp: the Go type itself when no conversion applies.
+func (f *fnCtx) kelpType(v *types.GoValue) string {
+	switch v.Conv {
+	case types.ConvIntFromGo:
+		return "int64"
+	case types.ConvWrapGoFunc:
+		if v.Func != nil {
+			return f.e.funcType(len(v.Func.Params))
+		}
+	case types.ConvNone:
+		if v.Go.Kind != types.GoAnyType {
+			return f.e.goType(&v.Go)
+		}
+	}
+	return ""
 }
 
 // goToKelp converts a Go value (code, of type v.Go) to a Kelp value.
@@ -283,5 +301,5 @@ func (f *fnCtx) goRead(b *block, r *core.GoRead) gexpr {
 		f.add(b, "if "+t+" == nil {\n"+f.e.rt("NilResult")+"("+quote(o.String())+")\n}")
 		code, isPure = t, true
 	}
-	return gexpr{code: f.goToKelp(b, o.Value, code), pure: isPure}
+	return gexpr{code: f.goToKelp(b, o.Value, code), typ: f.kelpType(o.Value), pure: isPure}
 }

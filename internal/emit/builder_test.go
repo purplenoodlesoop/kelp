@@ -292,17 +292,17 @@ func prelude() *core.Module {
 		},
 	}
 	// instance Functor<Option>
-	mf, mo, mx := id.v("f"), id.v("o"), id.v("x")
+	mo, mf, mx := id.v("o"), id.v("f"), id.v("x")
 	fOpt := &core.Instance{
 		Info: instInfo(cFunctor, tOption, P),
-		Methods: []*core.MethodImpl{impl("map", 0, []*core.Var{mf, mo}, match(loc(mo),
+		Methods: []*core.MethodImpl{impl("map", 0, []*core.Var{mo, mf}, match(loc(mo),
 			arm(pcon(tOption, "Some", 0, pvar(mx)), some(call(loc(mf), loc(mx)))),
 			arm(pcon(tOption, "None", 1), none())))},
 	}
-	af, axs := id.v("f"), id.v("xs")
+	axs, af := id.v("xs"), id.v("f")
 	fArr := &core.Instance{
 		Info:    instInfo(cFunctor, tArray, P),
-		Methods: []*core.MethodImpl{impl("map", 0, []*core.Var{af, axs}, call(pre("arrayMap", 2), loc(af), loc(axs)))},
+		Methods: []*core.MethodImpl{impl("map", 0, []*core.Var{axs, af}, call(pre("arrayMap", 2), loc(axs), loc(af)))},
 	}
 	m.Instances = []*core.Instance{
 		{Info: instInfo(cEq, tInt, P), Methods: []*core.MethodImpl{impl("eq", 0, eqP, eqB), dflt("neq", 1)}},

@@ -112,7 +112,8 @@ func Sp(file string, startOffset, startLine, startCol, endOffset, endLine, endCo
 // String renders "file:line:col".
 func (s Span) String() string { return fmt.Sprintf("%s:%d:%d", s.File, s.Start.Line, s.Start.Col) }
 
-// Test is one test block of a module.
+// Test is one test of a module: a function without parameters that
+// requires the Test effect.
 type Test struct {
 	Module string
 	Name   string
@@ -129,18 +130,30 @@ type AssertError struct {
 
 func (e *AssertError) Error() string { return e.Msg }
 
-// AssertFail fails the running test: "assert <source>" was False.
-func AssertFail(source string, span Span) {
-	panic(&AssertError{Msg: "assertion failed: " + source, Span: span})
-}
+// TestEffect is the runtime key of the Test effect.
+const TestEffect = "Std.Prelude.Test"
 
-// AssertEqFail fails the running test: "assert a == b" was False; left and
-// right are both operands rendered with their Show instance.
-func AssertEqFail(source string, span Span, left, right string) {
-	panic(&AssertError{
-		Msg:  "assertion failed: " + source + "\n  left:  " + left + "\n  right: " + right,
-		Span: span,
-	})
+// TestFrame returns the root context of a test: one frame handling Test.
+// Each operation receives the call site as an extra trailing Span argument
+// (added by the emitter); a failure panics with an *AssertError there.
+func TestFrame() *Ctx {
+	return NewFrame(nil).On(TestEffect,
+		func(_ *Ctx, cond, span any) any {
+			if !cond.(bool) {
+				panic(&AssertError{Msg: "assertion failed", Span: span.(Span)})
+			}
+			return Unit
+		},
+		func(_ *Ctx, expected, actual, span any) any {
+			if !Equal(expected, actual) {
+				panic(&AssertError{
+					Msg:  "assertEqual failed\n  expected: " + Show(expected) + "\n  actual:   " + Show(actual),
+					Span: span.(Span),
+				})
+			}
+			return Unit
+		},
+	)
 }
 
 // TestResult is one line of the test binary's output; its fields and their
@@ -154,7 +167,8 @@ type TestResult struct {
 	Span    Span   `json:"span"`
 }
 
-// RunTests runs the tests in order, each isolated with recover, printing
+// RunTests runs the tests in order, each isolated with recover and called
+// under TestFrame, printing
 // one JSON TestResult per test on stdout. It exits with status 1 if any
 // test failed.
 func RunTests(groups ...[]Test) {
@@ -200,7 +214,7 @@ func RunTest(t Test) (r TestResult) {
 			r.Message = "panic: " + r.Message + "\n" + trimStack(debug.Stack())
 		}
 	}()
-	t.Fn(nil)
+	t.Fn(TestFrame())
 	return r
 }
 

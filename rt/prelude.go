@@ -129,7 +129,7 @@ func N_Std_Prelude_arrayAppend(_ *Ctx, a, b any) any {
 	return append(append(out, xs...), ys...)
 }
 
-func N_Std_Prelude_arrayMap(ctx *Ctx, f, xs any) any {
+func N_Std_Prelude_arrayMap(ctx *Ctx, xs, f any) any {
 	fn, in := f.(func(*Ctx, any) any), xs.([]any)
 	out := make([]any, len(in))
 	for i, x := range in {
@@ -138,7 +138,7 @@ func N_Std_Prelude_arrayMap(ctx *Ctx, f, xs any) any {
 	return out
 }
 
-func N_Std_Prelude_arrayFold(ctx *Ctx, init, f, xs any) any {
+func N_Std_Prelude_arrayFold(ctx *Ctx, xs, init, f any) any {
 	fn, acc := f.(func(*Ctx, any, any) any), init
 	for _, x := range xs.([]any) {
 		acc = fn(ctx, acc, x)

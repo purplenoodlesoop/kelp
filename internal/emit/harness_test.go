@@ -15,6 +15,15 @@ import (
 
 const genPath = "example.org/t/_kelp/gen"
 
+// The entry and test packages go to gen/_main and gen/_test, as the driver
+// writes them: on a case-insensitive file system gen/main is gen/Main.
+const (
+	entryPkg  = "_kelp/gen/_main"
+	entryFile = entryPkg + "/main.go"
+	testPkg   = "_kelp/gen/_test"
+	testFile  = testPkg + "/main.go"
+)
+
 func opts() Options { return Options{GenImportPath: genPath, ProjectFromGen: "../.."} }
 
 var (
@@ -157,6 +166,6 @@ func run(t testing.TB, bin string) result {
 func runMain(t testing.TB, mods []*core.Module, mainSrc string) result {
 	t.Helper()
 	goTool(t)
-	dir := project(t, mods, map[string]string{"_kelp/gen/main/main.go": mainSrc})
-	return run(t, build(t, dir, "_kelp/gen/main"))
+	dir := project(t, mods, map[string]string{entryFile: mainSrc})
+	return run(t, build(t, dir, entryPkg))
 }

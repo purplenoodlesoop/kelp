@@ -74,12 +74,21 @@ func (f *fnCtx) bodyOf(e core.Expr) string {
 // closure compiles a Kelp function value with the given dictionary and
 // value parameters.
 func (f *fnCtx) closure(dicts []*core.DictVar, params []*core.Var, body core.Expr) string {
+	return f.closureExtra(dicts, params, 0, body)
+}
+
+// closureExtra is closure with extra trailing parameters that the body
+// ignores (the call site passed to Test operations).
+func (f *fnCtx) closureExtra(dicts []*core.DictVar, params []*core.Var, extra int, body core.Expr) string {
 	ps := []string{"ctx *" + f.e.rt("Ctx")}
 	for _, d := range dicts {
 		ps = append(ps, dictParam(d)+" any")
 	}
 	for _, p := range params {
 		ps = append(ps, f.e.local(p)+" any")
+	}
+	for i := 0; i < extra; i++ {
+		ps = append(ps, "_ any")
 	}
 	return "func(" + strings.Join(ps, ", ") + ") any {\n" + f.sub().bodyOf(body) + "\n}"
 }
@@ -198,10 +207,6 @@ func (f *fnCtx) stmts(b *block, ss []core.Stmt) {
 			f.span = old
 		case *core.Do:
 			f.tail(b, s.X, cont{kind: kDiscard})
-		case *core.Assert:
-			old := f.at(s.Span)
-			f.assert(b, s)
-			f.span = old
 		default:
 			f.e.fail("unknown statement %T", s)
 		}
@@ -482,6 +487,11 @@ func (e *emitter) tempParams(n int) (decls, names []string) {
 
 func (f *fnCtx) perform(b *block, p *core.Perform) gexpr {
 	args := f.values(b, p.Args)
+	if p.Effect == types.TestEffect {
+		// The call site travels with every Test operation, so the runner
+		// reports failures where assert or assertEqual was written.
+		args = append(args, pure(f.e.spanCode(p.Span), "rt.Span"))
+	}
 	key := quote(core.EffectKey(p.Effect))
 	if len(args) <= 3 {
 		return impure(f.e.rt("Perform"+itoa(len(args)))+"(ctx, "+key+", "+itoa(p.Index)+joinPre(codes(args))+")", "")
@@ -653,7 +663,11 @@ func (f *fnCtx) handle(b *block, h *core.Handle) gexpr {
 				f.e.fail("handle #%d: clause %s of %s has index %d", h.ID, c.Op, hd.Effect, c.Index)
 			}
 			old := f.at(c.Span)
-			cl[c.Index] = f.closure(nil, c.Params, c.Body)
+			extra := 0
+			if hd.Effect == types.TestEffect {
+				extra = 1
+			}
+			cl[c.Index] = f.closureExtra(nil, c.Params, extra, c.Body)
 			f.span = old
 		}
 		f.add(b, fr+".On("+quote(core.EffectKey(hd.Effect))+joinPre(cl)+")")
@@ -663,30 +677,6 @@ func (f *fnCtx) handle(b *block, h *core.Handle) gexpr {
 		ret = f.closure(nil, []*core.Var{h.Return.Param}, h.Return.Body)
 	}
 	return impure(fr+".Handle("+f.closure(nil, nil, h.Body)+", "+ret+")", "")
-}
-
-func (f *fnCtx) assert(b *block, a *core.Assert) {
-	sp := f.e.spanCode(a.Span)
-	if a.Eq == nil {
-		if a.Cond == nil {
-			f.e.fail("assert without condition")
-		}
-		c := f.expr(b, a.Cond)
-		f.add(b, "if !"+paren(boolCode(c))+" {\n"+f.e.rt("AssertFail")+"("+quote(a.Source)+", "+sp+")\n}")
-		return
-	}
-	vs := f.values(b, []core.Expr{a.Eq.Left, a.Eq.Right})
-	l, r := f.atom(b, vs[0]), f.atom(b, vs[1])
-	// eq is method 0 of Eq and show method 0 of Show (doc/architecture.md,
-	// "Prelude contract").
-	eq := paren(f.methodField(f.dict(a.Eq.Eq), types.EqClass, 0)) + ".(" + f.e.funcType(2) + ")(ctx, " + l.code + ", " + r.code + ").(bool)"
-	fail := f.e.rt("AssertFail") + "(" + quote(a.Source) + ", " + sp + ")"
-	if a.Eq.Show != nil {
-		show := paren(f.methodField(f.dict(a.Eq.Show), types.ShowClass, 0)) + ".(" + f.e.funcType(1) + ")"
-		fail = f.e.rt("AssertEqFail") + "(" + quote(a.Source) + ", " + sp + ", " +
-			show + "(ctx, " + l.code + ").(string), " + show + "(ctx, " + r.code + ").(string))"
-	}
-	f.add(b, "if !"+eq+" {\n"+fail+"\n}")
 }
 
 // ---------------------------------------------------------------------------
@@ -759,9 +749,6 @@ func (e *emitter) countUses() {
 	for _, d := range m.Defs {
 		e.usesIn(d.Body)
 	}
-	for _, t := range m.Tests {
-		e.usesIn(t.Body)
-	}
 }
 
 func (e *emitter) usesIn(x core.Expr) {
@@ -792,12 +779,6 @@ func (e *emitter) usesIn(x core.Expr) {
 				e.usesIn(s.Value)
 			case *core.Do:
 				e.usesIn(s.X)
-			case *core.Assert:
-				e.usesIn(s.Cond)
-				if s.Eq != nil {
-					e.usesIn(s.Eq.Left)
-					e.usesIn(s.Eq.Right)
-				}
 			}
 		}
 		e.usesIn(x.Result)

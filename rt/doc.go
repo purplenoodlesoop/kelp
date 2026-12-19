@@ -4,41 +4,48 @@
 // core.RuntimePath(genImportPath). It must therefore depend on the Go
 // standard library only, and must stay gofmt-clean and vet-clean.
 //
-// The emitter engineer owns this package. It must provide at least the
-// following; doc/architecture.md fixes the protocols that cross the
-// boundary to emitted code and to the driver.
+// The emitter engineer owns this package. It provides the following;
+// doc/architecture.md fixes the protocols that cross the boundary to
+// emitted code and to the driver, and doc/decisions-emit.md records the
+// representation choices.
 //
 // # Values
 //
 // A Kelp value is a Go any: Int is int32, Int64 is int64, Float is
 // float64, String is string, Bool is bool, Unit is struct{}{}, Array<a> is
-// []any treated as immutable, a data value is a pointer to (or value of)
-// the constructor's generated struct, an opaque Go value is itself. A
+// []any treated as immutable, a variant value is a pointer to its
+// generated struct (C_Some{F0, ...}) or, for a variant without fields, the
+// zero-size struct value itself (C_None{}), an opaque Go value is itself. A
 // function of arity n is func(*Ctx, any, ..., any) any with n value
 // parameters. rt provides:
 //
-//   - Tuple: a tuple of n >= 2 values, with element access;
-//   - Record: an immutable record with labelled fields, construction from
-//     labels in any order, field selection by label, and copy-with-update;
-//   - helpers to call a function value of a given arity, used for unknown
-//     callees.
+//   - Tuple ([]any): a tuple of n >= 2 values;
+//   - Record (*Record): labels sorted and shared per literal, values in
+//     label order; Get by label, Copy and Set for update;
+//   - Lazy: a top-level constant computed on first use;
+//   - Call: calls a function value of any arity (emitted code calls known
+//     arities directly);
+//   - Variant: the interface every generated variant struct implements
+//     (KelpVariant), used by Equal and Show.
 //
 // # Effects and handlers
 //
 //   - Ctx: an immutable linked list of handler frames, passed as the first
 //     argument of every function. The empty context is the root.
-//   - Frame: the handler of one handling match (core.Handle): the set of
-//     effects it handles (keyed by core.EffectKey, the effect's canonical
-//     QName string), one clause function per operation index, the context
-//     the match was written in, and an identity used by abort.
-//   - Perform(ctx, effectKey, opIndex, args...) any: find the innermost
-//     frame handling effectKey and call its clause with the frame's own
-//     outer context; panic with a clear message if none (the checker makes
-//     that unreachable).
-//   - Handle: run a body (the scrutinee of a handling match) under ctx
-//     extended by a frame, recovering the abort panic that carries that
-//     frame's identity (and only that one), and applying the return clause
-//     (the match's result arms) to a normal result.
+//   - A frame is a *Ctx node: NewFrame(outer) creates the frame of one
+//     handling match (core.Handle), On(effectKey, clauses...) registers one
+//     clause function per operation index for each handled effect (keyed
+//     by core.EffectKey, the effect's canonical QName string), and the
+//     node's pointer is the identity used by abort.
+//   - Perform0 ... Perform3(ctx, effectKey, opIndex, args...) and Lookup:
+//     find the innermost frame handling effectKey and call its clause with
+//     the frame's outer context; panic with an *Error if none (the checker
+//     makes that unreachable).
+//   - (*Ctx).Handle(body, ret): run a body (the scrutinee of a handling
+//     match) under the frame, recovering the abort panic that carries that
+//     frame's identity (and only that one; other panics are not even
+//     recovered), and applying the return clause (the match's result arms)
+//     to a normal result.
 //   - Abort(frame, value): unwind to the frame's Handle with a Go panic
 //     carrying the frame identity and the value.
 //   - N_Std_Prelude_runState: the native State<s> handler (SPEC.md section
@@ -54,9 +61,12 @@
 //
 // # Go interop
 //
-//   - NilCheck(v any, what string) any: stop the program with a message
-//     naming the Go function, method, field or variable when a Go result
-//     the checker trusted to be non-nil is nil (SPEC.md "Trusting nil").
+//   - NilResult(what string): stop the program with a message naming the
+//     Go function, method, field or variable when a Go result the checker
+//     trusted to be non-nil is nil (SPEC.md "Trusting nil"). Emitted code
+//     tests the typed Go value (r == nil) before calling it, so a nil
+//     pointer is caught before it is boxed; NilCheck(v any, what) is the
+//     reflective equivalent for values already boxed.
 //   - wrappers used by the conversions of doc/architecture.md "Go calls"
 //     where a direct expression is not enough (wrapping Kelp functions as
 //     Go funcs of a given signature is emitted inline; rt may offer
@@ -69,8 +79,9 @@
 //     panic prints a message and exits with status 1.
 //   - Unreachable(where string): the panic at the end of a compiled match.
 //   - RunTests: run test functions (zero-parameter functions) in order,
-//     each isolated with recover and called with a context whose root frame
-//     handles "Std.Prelude.Test": assert (op 0) and assertEqual (op 1). Each
+//     each isolated with recover and called with TestFrame(), a context
+//     whose root frame handles "Std.Prelude.Test": assert (op 0) and
+//     assertEqual (op 1). Each
 //     operation receives one extra trailing argument from the emitter, the
 //     call site as a Span; a failure ends the test and reports that span.
 //     Report each test as one JSON line on stdout with the fields of

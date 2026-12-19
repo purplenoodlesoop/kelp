@@ -224,16 +224,21 @@ func (e *emitter) module() []byte {
 	return []byte(b.String())
 }
 
+// ctorType declares a variant's struct type and its rt.Variant method.
 func (e *emitter) ctorType(c *types.CtorInfo) string {
 	id := core.CtorIdent(c.Name)
 	if len(c.Fields) == 0 {
-		return "type " + id + " struct{}"
+		return "type " + id + " struct{}\n\n" +
+			"func (" + id + ") KelpVariant() (string, []any) { return " + quote(c.Name) + ", nil }"
 	}
 	fs := make([]string, len(c.Fields))
+	vs := make([]string, len(c.Fields))
 	for i := range c.Fields {
 		fs[i] = "F" + itoa(i) + " any"
+		vs[i] = "v.F" + itoa(i)
 	}
-	return "type " + id + " struct {\n" + strings.Join(fs, "\n") + "\n}"
+	return "type " + id + " struct {\n" + strings.Join(fs, "\n") + "\n}\n\n" +
+		"func (v *" + id + ") KelpVariant() (string, []any) { return " + quote(c.Name) + ", []any{" + strings.Join(vs, ", ") + "} }"
 }
 
 // ---------------------------------------------------------------------------
@@ -339,18 +344,13 @@ func (e *emitter) instance(in *core.Instance) (string, []string) {
 		switch {
 		case mi.Default:
 			late = append(late, field+" = "+self+".Default"+itoa(mi.Index)+"()")
-		case mi.Params != nil:
-			early = append(early, e.directive(mi.Span)+field+" = "+f.closure(mi.Dicts, mi.Params, mi.Body))
 		default:
-			v := "func(ctx *" + e.rt("Ctx") + ") any {\n" + f.bodyOf(mi.Body) + "\n}(nil)"
-			if len(mi.Dicts) > 0 {
-				var ps []string
-				for _, d := range mi.Dicts {
-					ps = append(ps, dictParam(d)+" any")
-				}
-				v = "func(" + strings.Join(ps, ", ") + ") any {\nreturn " + v + "\n}"
+			// Class methods are always functions (doc/architecture.md,
+			// "Dictionaries"); nil Params means arity 0.
+			if mi.Body == nil {
+				e.fail("instance %s: method %s has no body", id, mi.Name)
 			}
-			late = append(late, e.directive(mi.Span)+field+" = "+v)
+			early = append(early, e.directive(mi.Span)+field+" = "+f.closure(mi.Dicts, mi.Params, mi.Body))
 		}
 	}
 	doc := "// " + ident + " is the dictionary of instance " + types.TypeString(in.Info.Type) + " of " + id.Class.String() + ".\n"
@@ -468,12 +468,21 @@ func (e *emitter) def(d *core.Def, ident string) string {
 // Tests
 
 func (e *emitter) tests() string {
+	defs := map[types.QName]*core.Def{}
+	for _, d := range e.m.Defs {
+		defs[d.Name] = d
+	}
 	var items []string
 	for _, t := range e.m.Tests {
-		f := &fnCtx{e: e}
-		fn := "func(ctx *" + e.rt("Ctx") + ") any {\n" + f.bodyOf(t.Body) + "\n}"
+		d := defs[t.Def]
+		if d == nil || d.Native {
+			e.fail("test %s: no definition %s in the module", t.Name, t.Def)
+		}
+		if e.arity(d) != 0 || len(d.Dicts) > 0 {
+			e.fail("test %s is not a function without parameters or dictionaries", t.Name)
+		}
 		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(t.Name)+", Pure: "+fmt.Sprint(t.Pure)+
-			", Span: "+e.spanCode(t.Span)+", Fn: "+fn+"}")
+			", Span: "+e.spanCode(t.Span)+", Fn: "+globalIdent(d.Name)+"}")
 	}
 	return "var " + testsIdent + " = []" + e.rt("Test") + "{\n" + strings.Join(items, ",\n") + ",\n}"
 }

@@ -104,7 +104,7 @@ func (b *mainB) scenarioRec() {
 			call(mg("collect", 2), isub(loc(n3), iLit(1)), call(pre("arrayAppend", 2), loc(acc3), arr(lam(nil, loc(n3))))))))
 	fs, s, f := id.v("fs"), id.v("s"), id.v("f")
 	b.def(fnDef(M, "sumThunks", []*core.Var{fs},
-		call(pre("arrayFold", 3), iLit(0), lam([]*core.Var{s, f}, iadd(loc(s), call(loc(f)))), loc(fs))))
+		call(pre("arrayFold", 3), loc(fs), iLit(0), lam([]*core.Var{s, f}, iadd(loc(s), call(loc(f)))))))
 	b.check("tRec", cat(
 		intShow(call(mg("fact", 1), iLit(10))), sLit(" "),
 		intShow(call(mg("sumTo", 2), iLit(100000), iLit(0))), sLit(" "),
@@ -210,10 +210,10 @@ func (b *mainB) scenarioFunctor() {
 	dF := id.d("dFunctor", cFunctor)
 	xs, x := id.v("xs"), id.v("x")
 	b.def(fnDef(M, "incAll", []*core.Var{xs},
-		call(meth(dref(dF), cFunctor, "map", 0), lam([]*core.Var{x}, iadd(loc(x), iLit(1))), loc(xs)), dF))
+		call(meth(dref(dF), cFunctor, "map", 0), loc(xs), lam([]*core.Var{x}, iadd(loc(x), iLit(1)))), dF))
 	ys, acc, e := id.v("ys"), id.v("acc"), id.v("e")
-	b.def(fnDef(M, "showArr", []*core.Var{ys}, call(pre("arrayFold", 3), sLit(""),
-		lam([]*core.Var{acc, e}, cat(loc(acc), intShow(loc(e)), sLit(";"))), loc(ys))))
+	b.def(fnDef(M, "showArr", []*core.Var{ys}, call(pre("arrayFold", 3), loc(ys), sLit(""),
+		lam([]*core.Var{acc, e}, cat(loc(acc), intShow(loc(e)), sLit(";"))))))
 	showOpt := inst(cShow, tOption, P, showInt())
 	b.check("tFunctor", cat(
 		call(meth(showOpt, cShow, "show", 0), call(dapp(glD(M, "incAll", 1, 1), inst(cFunctor, tOption, P)), some(iLit(41)))), sLit(" "),
@@ -423,7 +423,7 @@ func (b *mainB) scenarioGo() {
 	acc, w := id.v("acc"), id.v("w")
 	sl, swap, u, uv, ue := id.v("sl"), id.v("swap"), id.v("u"), id.v("uv"), id.v("ue")
 	join := func(x core.Expr) core.Expr {
-		return call(pre("arrayFold", 3), sLit(""), lam([]*core.Var{acc, w}, cat(loc(acc), loc(w), sLit("/"))), x)
+		return call(pre("arrayFold", 3), x, sLit(""), lam([]*core.Var{acc, w}, cat(loc(acc), loc(w), sLit("/"))))
 	}
 	b.check("tGo", blk(cat(
 		call(mg("showRes64", 1), call(pre("try", 1), lam(nil, call(mg("atoi", 1), sLit("42"))))), sLit("; "),
