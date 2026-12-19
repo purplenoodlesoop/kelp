@@ -1,0 +1,133 @@
+package types
+
+import "strconv"
+
+// Module paths of the standard modules the compiler knows by name.
+const (
+	PreludeModule = "Std.Prelude"
+	GoModule      = "Std.Go"
+)
+
+func prelude(name string) QName { return QName{Module: PreludeModule, Name: name} }
+func stdGo(name string) QName   { return QName{Module: GoModule, Name: name} }
+
+// Built-in type constructors. They belong to Std.Prelude (Int ... Array)
+// and Std.Go (the Go types of SPEC.md section 9). The checker adds the
+// matching Builtins descriptors to those modules' scopes and interfaces,
+// so they are imported like any other type: unqualified everywhere through
+// the Prelude, and as Go.Ptr etc. after "import Std.Go".
+var (
+	Int    = &Con{Name: prelude("Int"), Kind: KStar}
+	Int64  = &Con{Name: prelude("Int64"), Kind: KStar}
+	Float  = &Con{Name: prelude("Float"), Kind: KStar}
+	String = &Con{Name: prelude("String"), Kind: KStar}
+	Bool   = &Con{Name: prelude("Bool"), Kind: KStar}
+	Unit   = &Con{Name: prelude("Unit"), Kind: KStar}
+	Array  = &Con{Name: prelude("Array"), Kind: Arrow(KStar, KStar)}
+
+	GoError = &Con{Name: stdGo("Error"), Kind: KStar}
+	GoPtr   = &Con{Name: stdGo("Ptr"), Kind: Arrow(KStar, KStar)}
+	GoBytes = &Con{Name: stdGo("Bytes"), Kind: KStar}
+	GoSlice = &Con{Name: stdGo("Slice"), Kind: Arrow(KStar, KStar)}
+	GoMap   = &Con{Name: stdGo("Map"), Kind: Arrow(KStar, KStar, KStar)}
+	// GoAny is the Line type of a Go result of type any / interface{}.
+	GoAny = &Con{Name: stdGo("Any"), Kind: KStar}
+)
+
+// Builtins lists, per module, the opaque data descriptors of the built-in
+// types declared by that module.
+var Builtins = map[string][]*DataInfo{
+	PreludeModule: builtinData(Int, Int64, Float, String, Bool, Unit, Array),
+	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny),
+}
+
+func builtinData(cons ...*Con) []*DataInfo {
+	ds := make([]*DataInfo, len(cons))
+	for i, c := range cons {
+		var params []*Var
+		for k, j := c.Kind, 0; ; j++ {
+			a, ok := k.(*KArrow)
+			if !ok {
+				break
+			}
+			params = append(params, &Var{Name: string(rune('a' + j)), Kind: a.From})
+			k = a.To
+		}
+		ds[i] = &DataInfo{Name: c.Name, Params: params, Builtin: true}
+	}
+	return ds
+}
+
+// Built-in effects. Go is declared "export effect Go {}" in Std.Prelude;
+// Fail and State are declared there in Line. The compiler refers to them by
+// these names: every Go call adds GoEffect, an error result adds
+// Fail<Go.Error>, and runState is the native State handler.
+var (
+	GoEffect    = prelude("Go")
+	FailEffect  = prelude("Fail")
+	StateEffect = prelude("State")
+)
+
+// Prelude classes the compiler refers to by name.
+var (
+	EqClass     = prelude("Eq")
+	OrdClass    = prelude("Ord")
+	ShowClass   = prelude("Show")
+	NumClass    = prelude("Num")
+	AppendClass = prelude("Append")
+)
+
+// MethodRef names a class method.
+type MethodRef struct {
+	Class  QName
+	Method string
+}
+
+// Operators maps the spelling of each overloaded operator to the class
+// method it calls (SPEC.md section 6). Unary minus is "neg". The Prelude
+// must declare these methods with these names. &&, || and ! are not
+// overloaded.
+var Operators = map[string]MethodRef{
+	"+":   {NumClass, "add"},
+	"-":   {NumClass, "sub"},
+	"*":   {NumClass, "mul"},
+	"/":   {NumClass, "div"},
+	"%":   {NumClass, "mod"},
+	"neg": {NumClass, "negate"},
+	"==":  {EqClass, "eq"},
+	"!=":  {EqClass, "neq"},
+	"<":   {OrdClass, "lt"},
+	"<=":  {OrdClass, "le"},
+	">":   {OrdClass, "gt"},
+	">=":  {OrdClass, "ge"},
+	"++":  {AppendClass, "append"},
+}
+
+// FromInt is the Num method an integer literal elaborates to when its type
+// is a type variable constrained by Num: fromInt: (Int64) -> a. At a known
+// type (Int, Int64, Float) the literal is emitted directly.
+var FromInt = MethodRef{NumClass, "fromInt"}
+
+// ShowMethod is the method the test runner uses to print both sides of a
+// failing "assert a == b".
+var ShowMethod = MethodRef{ShowClass, "show"}
+
+// TupleHead is the pseudo constructor name that identifies tuples of n
+// elements as an instance head ("Std.Prelude.Tuple2"). Instances on tuples
+// may only be declared in Std.Prelude.
+func TupleHead(n int) QName { return prelude("Tuple" + strconv.Itoa(n)) }
+
+// Native values are value signatures without a definition, allowed only in
+// standard-library modules. Their implementation lives in the runtime as
+// rt.<NativeName(q)> (doc/architecture.md, "Natives").
+func NativeName(q QName) string {
+	b := []byte("N_")
+	for i := 0; i < len(q.Module); i++ {
+		if q.Module[i] == '.' {
+			b = append(b, '_')
+		} else {
+			b = append(b, q.Module[i])
+		}
+	}
+	return string(append(append(b, '_'), q.Name...))
+}

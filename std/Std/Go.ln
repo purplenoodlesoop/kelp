@@ -1,0 +1,14 @@
+// Std.Go: explicit conversions between Line values and Go values (SPEC.md
+// section 9). Import it as "import Std.Go" to write Go.Ptr<T>, Go.Error and
+// to call the conversions as Go.errorMessage(e) and so on.
+//
+// DRAFT, extended as the examples need. The opaque types Error, Ptr, Bytes,
+// Slice, Map and Any are declared by the compiler (types.Builtins) and
+// exported from here. Every value below is a native implemented in rt as
+// N_Std_Go_<name>.
+
+export errorMessage: (Error) -> String
+export bytesToString: (Bytes) -> String
+export stringToBytes: (String) -> Bytes
+export sliceToArray: (Slice<a>) -> Array<a>
+export stringsToSlice: (Array<String>) -> Slice<String>

@@ -1,0 +1,279 @@
+// Std.Prelude: imported implicitly and unqualified by every other module.
+//
+// DRAFT. This file fixes the names the compiler depends on (see
+// doc/architecture.md, "Prelude contract"): the effects Go, Fail and State,
+// the classes Eq, Ord, Show, Num and Append with the operator methods
+// listed in internal/types/builtin.go, and the natives that rt implements.
+// The checker engineer owns the Line code; the emitter engineer owns the
+// natives in rt.
+//
+// The built-in types Int, Int64, Float, String, Bool, Unit and Array are
+// declared by the compiler (types.Builtins) and exported from here.
+//
+// A value signature without a definition is a native: it is allowed only in
+// the standard library and implemented in rt as N_Std_Prelude_<name>.
+// Natives take and return only built-in types, tuples, records, functions
+// and Go types, never data types declared in Line (rt cannot import the
+// generated Prelude package); the *Cmp natives therefore return -1, 0 or 1.
+
+// Effects
+
+export effect Go {}
+
+export effect Fail<e> { fail: (e) -> a }
+
+export effect State<s> {
+  get: () -> s,
+  put: (s) -> Unit,
+}
+
+export runState: (s, () -> a ! {State<s> | r}) -> (a, s) ! r
+
+// Data
+
+export data Option<a> { Some(a), None }
+
+export data Result<e, a> { Err(e), Ok(a) }
+
+export data Ordering { Less, Equal, Greater }
+
+export try: (() -> a ! {Fail<e> | r}) -> Result<e, a> ! r
+try(action) = handle action() {
+  fail(e) => abort Err(e),
+  return(x) => Ok(x),
+}
+
+// Classes
+
+export class Eq<a> {
+  eq: (a, a) -> Bool,
+  neq: (a, a) -> Bool,
+  neq(x, y) = !eq(x, y),
+}
+
+export class Ord<a>: Eq<a> {
+  compare: (a, a) -> Ordering,
+  lt: (a, a) -> Bool,
+  le: (a, a) -> Bool,
+  gt: (a, a) -> Bool,
+  ge: (a, a) -> Bool,
+  lt(x, y) = match compare(x, y) { Less => True, _ => False },
+  le(x, y) = match compare(x, y) { Greater => False, _ => True },
+  gt(x, y) = match compare(x, y) { Greater => True, _ => False },
+  ge(x, y) = match compare(x, y) { Less => False, _ => True },
+}
+
+export class Show<a> { show: (a) -> String }
+
+export class Num<a> {
+  add: (a, a) -> a,
+  sub: (a, a) -> a,
+  mul: (a, a) -> a,
+  div: (a, a) -> a,
+  mod: (a, a) -> a,
+  negate: (a) -> a,
+  fromInt: (Int64) -> a,
+}
+
+export class Append<a> { append: (a, a) -> a }
+
+export class Functor<f> { map: ((a) -> b ! e, f<a>) -> f<b> ! e }
+
+export class Applicative<f>: Functor<f> {
+  pure: (a) -> f<a>,
+  apply: (f<(a) -> b>, f<a>) -> f<b>,
+}
+
+export class Monad<m>: Applicative<m> {
+  bind: (m<a>, (a) -> m<b> ! e) -> m<b> ! e,
+}
+
+// Helpers
+
+ordering: (Int) -> Ordering
+ordering(c) = match c { -1 => Less, 0 => Equal, _ => Greater }
+
+// Natives
+
+intEq: (Int, Int) -> Bool
+intCmp: (Int, Int) -> Int
+intShow: (Int) -> String
+intAdd: (Int, Int) -> Int
+intSub: (Int, Int) -> Int
+intMul: (Int, Int) -> Int
+intDiv: (Int, Int) -> Int
+intMod: (Int, Int) -> Int
+intNegate: (Int) -> Int
+intFromInt64: (Int64) -> Int
+
+int64Eq: (Int64, Int64) -> Bool
+int64Cmp: (Int64, Int64) -> Int
+int64Show: (Int64) -> String
+int64Add: (Int64, Int64) -> Int64
+int64Sub: (Int64, Int64) -> Int64
+int64Mul: (Int64, Int64) -> Int64
+int64Div: (Int64, Int64) -> Int64
+int64Mod: (Int64, Int64) -> Int64
+int64Negate: (Int64) -> Int64
+
+floatEq: (Float, Float) -> Bool
+floatCmp: (Float, Float) -> Int
+floatShow: (Float) -> String
+floatAdd: (Float, Float) -> Float
+floatSub: (Float, Float) -> Float
+floatMul: (Float, Float) -> Float
+floatDiv: (Float, Float) -> Float
+floatMod: (Float, Float) -> Float
+floatNegate: (Float) -> Float
+floatFromInt64: (Int64) -> Float
+
+stringEq: (String, String) -> Bool
+stringCmp: (String, String) -> Int
+stringQuote: (String) -> String
+stringAppend: (String, String) -> String
+
+export arrayLength: (Array<a>) -> Int
+export arrayGet: (Array<a>, Int) -> a
+arrayAppend: (Array<a>, Array<a>) -> Array<a>
+arrayMap: ((a) -> b ! e, Array<a>) -> Array<b> ! e
+arrayFold: (b, (b, a) -> b ! e, Array<a>) -> b ! e
+arrayFlatMap: (Array<a>, (a) -> Array<b> ! e) -> Array<b> ! e
+
+// Instances for built-in types
+
+instance Eq<Int> { eq(x, y) = intEq(x, y) }
+instance Ord<Int> { compare(x, y) = ordering(intCmp(x, y)) }
+instance Show<Int> { show(x) = intShow(x) }
+instance Num<Int> {
+  add(x, y) = intAdd(x, y),
+  sub(x, y) = intSub(x, y),
+  mul(x, y) = intMul(x, y),
+  div(x, y) = intDiv(x, y),
+  mod(x, y) = intMod(x, y),
+  negate(x) = intNegate(x),
+  fromInt(n) = intFromInt64(n),
+}
+
+instance Eq<Int64> { eq(x, y) = int64Eq(x, y) }
+instance Ord<Int64> { compare(x, y) = ordering(int64Cmp(x, y)) }
+instance Show<Int64> { show(x) = int64Show(x) }
+instance Num<Int64> {
+  add(x, y) = int64Add(x, y),
+  sub(x, y) = int64Sub(x, y),
+  mul(x, y) = int64Mul(x, y),
+  div(x, y) = int64Div(x, y),
+  mod(x, y) = int64Mod(x, y),
+  negate(x) = int64Negate(x),
+  fromInt(n) = n,
+}
+
+instance Eq<Float> { eq(x, y) = floatEq(x, y) }
+instance Ord<Float> { compare(x, y) = ordering(floatCmp(x, y)) }
+instance Show<Float> { show(x) = floatShow(x) }
+instance Num<Float> {
+  add(x, y) = floatAdd(x, y),
+  sub(x, y) = floatSub(x, y),
+  mul(x, y) = floatMul(x, y),
+  div(x, y) = floatDiv(x, y),
+  mod(x, y) = floatMod(x, y),
+  negate(x) = floatNegate(x),
+  fromInt(n) = floatFromInt64(n),
+}
+
+instance Eq<String> { eq(x, y) = stringEq(x, y) }
+instance Ord<String> { compare(x, y) = ordering(stringCmp(x, y)) }
+instance Show<String> { show(x) = stringQuote(x) }
+instance Append<String> { append(x, y) = stringAppend(x, y) }
+
+instance Eq<Bool> { eq(x, y) = if x { y } else { !y } }
+instance Show<Bool> { show(x) = if x { "True" } else { "False" } }
+
+instance Eq<Unit> { eq(x, y) = True }
+instance Show<Unit> { show(x) = "()" }
+
+// Instances for Option, Result and Array
+
+instance Eq<Option<a>> where Eq<a> {
+  eq(x, y) = match (x, y) {
+    (Some(a), Some(b)) => a == b,
+    (None, None) => True,
+    _ => False,
+  },
+}
+
+instance Show<Option<a>> where Show<a> {
+  show(o) = match o {
+    Some(x) => "Some(" ++ show(x) ++ ")",
+    None => "None",
+  },
+}
+
+instance Functor<Option> {
+  map(f, o) = match o { Some(x) => Some(f(x)), None => None },
+}
+
+instance Applicative<Option> {
+  pure(x) = Some(x),
+  apply(of, ox) = match (of, ox) {
+    (Some(f), Some(x)) => Some(f(x)),
+    _ => None,
+  },
+}
+
+instance Monad<Option> {
+  bind(o, f) = match o { Some(x) => f(x), None => None },
+}
+
+instance Eq<Result<e, a>> where Eq<e>, Eq<a> {
+  eq(x, y) = match (x, y) {
+    (Ok(a), Ok(b)) => a == b,
+    (Err(a), Err(b)) => a == b,
+    _ => False,
+  },
+}
+
+instance Show<Result<e, a>> where Show<e>, Show<a> {
+  show(r) = match r {
+    Ok(x) => "Ok(" ++ show(x) ++ ")",
+    Err(e) => "Err(" ++ show(e) ++ ")",
+  },
+}
+
+instance Functor<Result<e>> {
+  map(f, r) = match r { Ok(x) => Ok(f(x)), Err(e) => Err(e) },
+}
+
+instance Applicative<Result<e>> {
+  pure(x) = Ok(x),
+  apply(rf, rx) = match (rf, rx) {
+    (Ok(f), Ok(x)) => Ok(f(x)),
+    (Err(e), _) => Err(e),
+    (_, Err(e)) => Err(e),
+  },
+}
+
+instance Monad<Result<e>> {
+  bind(r, f) = match r { Ok(x) => f(x), Err(e) => Err(e) },
+}
+
+instance Eq<Array<a>> where Eq<a> {
+  eq(xs, ys) = arrayLength(xs) == arrayLength(ys) && arrayEqFrom(xs, ys, 0),
+}
+
+arrayEqFrom(xs, ys, i) =
+  if i >= arrayLength(xs) { True } else { arrayGet(xs, i) == arrayGet(ys, i) && arrayEqFrom(xs, ys, i + 1) }
+
+instance Show<Array<a>> where Show<a> {
+  show(xs) = "[" ++ arrayFold("", (acc, x) => if acc == "" { show(x) } else { acc ++ ", " ++ show(x) }, xs) ++ "]",
+}
+
+instance Append<Array<a>> { append(xs, ys) = arrayAppend(xs, ys) }
+
+instance Functor<Array> { map(f, xs) = arrayMap(f, xs) }
+
+instance Applicative<Array> {
+  pure(x) = [x],
+  apply(fs, xs) = arrayFlatMap(fs, (f) => arrayMap(f, xs)),
+}
+
+instance Monad<Array> { bind(xs, f) = arrayFlatMap(xs, f) }

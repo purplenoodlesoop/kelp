@@ -1,0 +1,450 @@
+package core
+
+import (
+	"line/internal/diag"
+	"line/internal/types"
+)
+
+// Info is embedded in every expression and pattern: its source span (for
+// //line directives and runtime messages) and its zonked type.
+type Info struct {
+	Span diag.Span
+	Type types.Type
+}
+
+func (i *Info) info() *Info { return i }
+
+// Expr is a core expression.
+type Expr interface {
+	info() *Info
+	exprNode()
+}
+
+// SpanOf returns the span of an expression or pattern.
+func SpanOf(n interface{ info() *Info }) diag.Span { return n.info().Span }
+
+// TypeOf returns the type of an expression or pattern.
+func TypeOf(n interface{ info() *Info }) types.Type { return n.info().Type }
+
+// LitKind is the type of a literal, which fixes its Go representation.
+type LitKind uint8
+
+const (
+	LitInt    LitKind = iota // Int: int32, value in Lit.Int
+	LitInt64                 // Int64: int64, value in Lit.Int
+	LitFloat                 // Float: float64, value in Lit.Float
+	LitString                // String: string, value in Lit.Str
+	LitBool                  // Bool: bool, value in Lit.Bool
+	LitUnit                  // Unit: struct{}{}
+)
+
+// Lit is a literal at a known type. An integer literal whose type is a
+// Num-constrained variable is not a Lit but a call of the Num fromInt
+// method on an Int64 Lit.
+type Lit struct {
+	Info
+	Kind  LitKind
+	Int   int64
+	Float float64
+	Str   string
+	Bool  bool
+}
+
+// Local references a local variable.
+type Local struct {
+	Info
+	Var *Var
+}
+
+// Global references a top-level Def of this or another module (including
+// natives and class default methods). If the Def has dictionary
+// parameters, the Global appears only as the Fn of a DictApp.
+type Global struct {
+	Info
+	Name types.QName
+	// Arity is the referenced Def's arity (len(Params)), or -1 when it is
+	// a value. It is copied here because the Def may live in another
+	// module and the instantiated Type cannot tell a function from a value
+	// whose type variable was instantiated to a function.
+	Arity int
+	// Dicts is the number of the Def's dictionary parameters.
+	Dicts int
+}
+
+// DictApp applies dictionaries to a Global or Method that takes them. The
+// result is the function (or value) with its dictionaries supplied. When
+// it is the Fn of a Call, the emitter calls the target directly with the
+// dictionaries prepended to the arguments.
+type DictApp struct {
+	Info
+	Fn    Expr
+	Dicts []Dict
+}
+
+// Method selects a method from a dictionary of class Class. Index is the
+// method's position in the class (types.MethodInfo.Index).
+type Method struct {
+	Info
+	Dict  Dict
+	Class types.QName
+	Name  string
+	Index int
+}
+
+// Call calls a Line function value with exactly as many arguments as its
+// arity. The emitter calls directly when Fn is a Global or a DictApp of a
+// Global, and through the function value otherwise.
+type Call struct {
+	Info
+	Fn   Expr
+	Args []Expr
+}
+
+// Perform calls an effect operation: the emitter looks up the innermost
+// handler frame for Effect and calls clause Index (doc/architecture.md,
+// "Effects at runtime").
+type Perform struct {
+	Info
+	Effect types.QName
+	Op     string
+	Index  int
+	Args   []Expr
+}
+
+// GoCall calls a Go function (Recv nil) or method (Recv set). Obj.Func is
+// the conversion plan: Args holds the fixed arguments followed by the
+// variadic extras, each converted with Obj.Func.Params[i] or
+// Obj.Func.Variadic. Results are converted, nil-checked and, when
+// Obj.Func.Error is set, the error result performs the Fail effect's fail
+// operation.
+type GoCall struct {
+	Info
+	Obj  *types.GoObject
+	Recv Expr
+	Args []Expr
+}
+
+// GoRead reads a Go package variable or constant (Recv nil) or a field
+// (Recv set); Obj.Value is the conversion plan.
+type GoRead struct {
+	Info
+	Obj  *types.GoObject
+	Recv Expr
+}
+
+// Construct builds a data value. Constructors used as function values are
+// eta-expanded into a Lambda around a Construct by the checker.
+type Construct struct {
+	Info
+	Data types.QName
+	Ctor string
+	Tag  int
+	Args []Expr
+}
+
+// Lambda is an anonymous function of arity len(Params).
+type Lambda struct {
+	Info
+	Params []*Var
+	Body   Expr
+}
+
+// Block evaluates Stmts in order, then Result.
+type Block struct {
+	Info
+	Stmts  []Stmt
+	Result Expr
+}
+
+// If is a conditional. Else is never nil: the checker supplies a Unit Lit
+// when the source has no else branch.
+type If struct {
+	Info
+	Cond, Then, Else Expr
+}
+
+// Match tests Arms in order against the value of Scrutinee (evaluated
+// once) and evaluates the body of the first arm whose pattern matches.
+// Patterns stay nested: core does not compile matches into decision trees.
+// The checker has proved the arms exhaustive, so the emitter ends the
+// sequence with an unreachable panic (rt.Unreachable).
+type Match struct {
+	Info
+	Scrutinee Expr
+	Arms      []*Arm
+}
+
+// Arm is one arm of a Match.
+type Arm struct {
+	Span diag.Span
+	Pat  Pattern
+	Body Expr
+}
+
+// BoolOpKind is a Bool operator.
+type BoolOpKind uint8
+
+const (
+	And BoolOpKind = iota // X && Y, short-circuit
+	Or                    // X || Y, short-circuit
+	Not                   // !X; Y is nil
+)
+
+// BoolOp is a built-in Bool operator.
+type BoolOp struct {
+	Info
+	Op   BoolOpKind
+	X, Y Expr
+}
+
+// Tuple builds a tuple of two or more elements.
+type Tuple struct {
+	Info
+	Elems []Expr
+}
+
+// Array builds an array.
+type Array struct {
+	Info
+	Elems []Expr
+}
+
+// Field is a labelled expression of a record literal or update.
+type Field struct {
+	Label string
+	Value Expr
+}
+
+// Record builds a record. Fields are in source order, which is evaluation
+// order; labels are unique.
+type Record struct {
+	Info
+	Fields []Field
+}
+
+// Select reads field Label of a record.
+type Select struct {
+	Info
+	Record Expr
+	Label  string
+}
+
+// Update copies Record with Fields replaced. Every label already exists
+// in the record and keeps its type (doc/decisions.md). Fields are
+// evaluated after Record, in source order.
+type Update struct {
+	Info
+	Record Expr
+	Fields []Field
+}
+
+// Handle evaluates Body under a new handler frame for Effects.
+//
+// ID is unique within the module and identifies this handle expression to
+// the Abort nodes in its clauses. Each clause body runs in the context
+// where the handle is written: the emitter passes the outer context to
+// clause closures, and the value of an operation clause is returned to the
+// operation's caller.
+type Handle struct {
+	Info
+	ID      int
+	Body    Expr
+	Effects []*Handler
+	// Return transforms the body's normal result; nil when absent.
+	Return *ReturnClause
+}
+
+// Handler handles one effect: one clause per operation, in operation
+// index order.
+type Handler struct {
+	Effect  types.QName
+	Clauses []*Clause
+}
+
+// Clause handles one operation.
+type Clause struct {
+	Span   diag.Span
+	Op     string
+	Index  int
+	Params []*Var
+	Body   Expr
+}
+
+// ReturnClause is "return(x) => body".
+type ReturnClause struct {
+	Span  diag.Span
+	Param *Var
+	Body  Expr
+}
+
+// Abort abandons the computation of the Handle with ID Handle, which then
+// evaluates to Value. It appears only inside that handle's clauses
+// (possibly nested in lambdas there).
+type Abort struct {
+	Info
+	Handle int
+	Value  Expr
+}
+
+func (*Lit) exprNode()       {}
+func (*Local) exprNode()     {}
+func (*Global) exprNode()    {}
+func (*DictApp) exprNode()   {}
+func (*Method) exprNode()    {}
+func (*Call) exprNode()      {}
+func (*Perform) exprNode()   {}
+func (*GoCall) exprNode()    {}
+func (*GoRead) exprNode()    {}
+func (*Construct) exprNode() {}
+func (*Lambda) exprNode()    {}
+func (*Block) exprNode()     {}
+func (*If) exprNode()        {}
+func (*Match) exprNode()     {}
+func (*BoolOp) exprNode()    {}
+func (*Tuple) exprNode()     {}
+func (*Array) exprNode()     {}
+func (*Record) exprNode()    {}
+func (*Select) exprNode()    {}
+func (*Update) exprNode()    {}
+func (*Handle) exprNode()    {}
+func (*Abort) exprNode()     {}
+
+// ---------------------------------------------------------------------------
+// Block steps
+
+// Stmt is a step of a Block.
+type Stmt interface {
+	stmtNode()
+}
+
+// Let binds an irrefutable pattern.
+type Let struct {
+	Span  diag.Span
+	Pat   Pattern
+	Value Expr
+}
+
+// Do evaluates a Unit expression for its effects.
+type Do struct {
+	X Expr
+}
+
+// Assert is "assert e" in a test. When the test fails, the runner reports
+// Source (the source text of e) at Span. For "assert a == b", Eq is set and
+// Cond is nil: the emitter evaluates Left and Right once, compares them
+// with the Eq dictionary's eq method and, on failure, shows both with the
+// Show dictionary if there is one.
+type Assert struct {
+	Span   diag.Span
+	Source string
+	Cond   Expr
+	Eq     *AssertEq
+}
+
+// AssertEq is the "a == b" form of an assertion.
+type AssertEq struct {
+	Left, Right Expr
+	Eq          Dict
+	// Show is nil when the operands' type has no Show instance.
+	Show Dict
+}
+
+func (*Let) stmtNode()    {}
+func (*Do) stmtNode()     {}
+func (*Assert) stmtNode() {}
+
+// ---------------------------------------------------------------------------
+// Dictionaries
+
+// Dict is a dictionary expression.
+type Dict interface {
+	dictNode()
+}
+
+// DictRef references a dictionary parameter in scope.
+type DictRef struct {
+	Var *DictVar
+}
+
+// DictInst is the dictionary of an instance, with the dictionaries for its
+// context supplied in the instance's Context order.
+type DictInst struct {
+	ID types.InstanceID
+	// Module declares the instance (types.InstanceInfo.Module); its Go
+	// package holds core.InstanceIdent(ID).
+	Module string
+	Args   []Dict
+}
+
+// DictSuper projects superclass dictionary Index (in the class's Supers
+// order) out of dictionary Of, whose class is Class.
+type DictSuper struct {
+	Of    Dict
+	Class types.QName
+	Index int
+}
+
+func (*DictRef) dictNode()   {}
+func (*DictInst) dictNode()  {}
+func (*DictSuper) dictNode() {}
+
+// ---------------------------------------------------------------------------
+// Patterns
+
+// Pattern is a core pattern. Patterns are nested as written.
+type Pattern interface {
+	info() *Info
+	patternNode()
+}
+
+// PWild matches anything.
+type PWild struct {
+	Info
+}
+
+// PVar matches anything and binds it.
+type PVar struct {
+	Info
+	Var *Var
+}
+
+// PLit matches a literal (Int, Int64, Float, String, Bool or Unit) by
+// equality of the Go values.
+type PLit struct {
+	Info
+	Lit *Lit
+}
+
+// PCtor matches constructor Tag of data type Data, then its fields.
+type PCtor struct {
+	Info
+	Data types.QName
+	Ctor string
+	Tag  int
+	Args []Pattern
+}
+
+// PTuple matches a tuple element-wise.
+type PTuple struct {
+	Info
+	Elems []Pattern
+}
+
+// PField is one field of a record pattern.
+type PField struct {
+	Label string
+	Pat   Pattern
+}
+
+// PRecord matches the named fields of a record; other fields are ignored.
+type PRecord struct {
+	Info
+	Fields []PField
+}
+
+func (*PWild) patternNode()   {}
+func (*PVar) patternNode()    {}
+func (*PLit) patternNode()    {}
+func (*PCtor) patternNode()   {}
+func (*PTuple) patternNode()  {}
+func (*PRecord) patternNode() {}

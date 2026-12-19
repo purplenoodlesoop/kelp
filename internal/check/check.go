@@ -1,0 +1,77 @@
+// Package check is name resolution, kind and type inference, type classes,
+// effects and exhaustiveness (SPEC.md sections 3 to 9). It turns one
+// module's AST plus the interfaces of its dependencies into the module's
+// interface and its typed core.
+//
+// Separate compilation: the checker takes interfaces of imported modules
+// (internal/iface), never their ASTs or cores. Everything it needs to know
+// about another module must be in that module's interface.
+//
+// The checker engineer owns this package and the behaviour of the
+// unification functions in internal/types.
+package check
+
+import (
+	"line/internal/core"
+	"line/internal/diag"
+	"line/internal/goimport"
+	"line/internal/iface"
+	"line/internal/syntax"
+)
+
+// Config is the context of one module check.
+type Config struct {
+	// Module is the module path of the file being checked ("Main",
+	// "Std.Prelude"), derived by the driver from the file's path.
+	Module string
+
+	// Std is set for modules of the embedded standard library. Only they
+	// may declare natives (value signatures without a definition).
+	Std bool
+
+	// Deps holds the interfaces of every module the file depends on,
+	// transitively, keyed by module path. It always contains the direct
+	// imports and, unless Module is Std.Prelude, Std.Prelude. Names are
+	// resolved only through direct imports (and the implicit Prelude);
+	// instances are visible from every module in Deps, because coherence
+	// makes them global.
+	Deps map[string]*iface.Interface
+
+	// Go answers questions about Go packages imported with "import go". It
+	// is shared between parallel checks. It may be nil when the module has
+	// no Go imports.
+	Go goimport.Importer
+}
+
+// Interface computes a module's interface from its AST and its
+// dependencies' interfaces, without checking any definition body: exported
+// types, aliases, data types and constructors, effects, classes (with
+// inferred kinds), instances, and the written signatures of exported
+// values. It is cheap, so the driver can compute interfaces in dependency
+// order and then run Check on all modules in parallel.
+//
+// Diagnostics are reported only for problems visible in declarations
+// (unknown type names, kind errors, an exported value without a
+// signature); Check reports them again identically, so the driver
+// deduplicates by keeping Check's diagnostics when it runs both. The
+// returned interface is never nil; on errors it holds what could be
+// derived.
+func Interface(cfg *Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic) {
+	panic("not implemented: check.Interface")
+}
+
+// Result is the output of Check.
+type Result struct {
+	// Interface equals what Interface returns for the same inputs.
+	Interface *iface.Interface
+	// Core is the typed core of the module. It is nil if any error was
+	// reported; the emitter never sees core from a module with errors.
+	Core *core.Module
+}
+
+// Check fully checks a module: every definition, instance and test body.
+// All errors it can find are reported in one run. The returned Result is
+// never nil.
+func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
+	panic("not implemented: check.Check")
+}
