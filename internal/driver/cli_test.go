@@ -111,7 +111,7 @@ printed by a test
 	}
 	var b bytes.Buffer
 	writeTestResults(&b, out)
-	want := "PASS M \"a\" (pure)\nFAIL M \"b\"\n    M.kelp:3:3\n    assert x == y\n      left: 1\n      right: 2\n1 passed, 1 failed\n"
+	want := "PASS M.a (pure)\nFAIL M.b\n    M.kelp:3:3\n    assert x == y\n      left: 1\n      right: 2\n1 passed, 1 failed\n"
 	if b.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", b.String(), want)
 	}

@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"io"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -21,6 +22,7 @@ import (
 type frontend interface {
 	ParseImports(filename string, src []byte) ([]syntax.Import, []diag.Diagnostic)
 	Parse(filename string, src []byte) (*syntax.Module, []diag.Diagnostic)
+	Format(w io.Writer, m *syntax.Module) error
 	Interface(cfg *check.Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic)
 	Check(cfg *check.Config, m *syntax.Module) (*check.Result, []diag.Diagnostic)
 	NewImporter(cfg goimport.Config) goimport.Importer
@@ -38,6 +40,7 @@ func (realFrontend) ParseImports(f string, src []byte) ([]syntax.Import, []diag.
 func (realFrontend) Parse(f string, src []byte) (*syntax.Module, []diag.Diagnostic) {
 	return syntax.Parse(f, src)
 }
+func (realFrontend) Format(w io.Writer, m *syntax.Module) error { return syntax.Format(w, m) }
 func (realFrontend) Interface(cfg *check.Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic) {
 	return check.Interface(cfg, m)
 }

@@ -1,0 +1,5 @@
+import Lib
+
+export quadruple(Int x) -> Int {
+  Lib.double(Lib.double(x))
+}

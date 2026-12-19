@@ -3,7 +3,7 @@
   "want": {
     "exit": 1,
     "diagnostics": [
-      {"code": "E0450", "file": "Main.kelp", "line": 6, "col": 11, "message": "Blue"}
+      {"code": "E0450", "file": "Main.kelp", "line": 10, "col": 3, "message": "Blue"}
     ]
   }
 }

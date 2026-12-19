@@ -3,8 +3,8 @@
   "want": {
     "exit": 0,
     "tests": [
-      {"module": "Functors", "test": "map over Option and Array", "pure": true, "status": "pass"},
-      {"module": "Functors", "test": "a function generic in the functor", "pure": true, "status": "pass"}
+      {"module": "Functors", "test": "mapOverOptionAndArray", "pure": true, "status": "pass"},
+      {"module": "Functors", "test": "genericInTheFunctor", "pure": true, "status": "pass"}
     ],
     "diagnostics": []
   }

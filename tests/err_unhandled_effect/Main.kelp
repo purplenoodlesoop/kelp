@@ -1,8 +1,9 @@
 // A function declared pure performs the Log effect.
 
 effect Log {
-  log: (String) -> Unit,
+  log(String message) -> Unit
 }
 
-greet: (String) -> Unit
-greet(name) = log("hello " ++ name)
+greet(String name) -> Unit {
+  log("hello " ++ name)
+}

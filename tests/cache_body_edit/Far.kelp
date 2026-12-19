@@ -1,0 +1,3 @@
+import Main
+
+Int sixteen = Main.quadruple(4)

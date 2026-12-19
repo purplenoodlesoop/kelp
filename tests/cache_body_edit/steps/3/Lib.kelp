@@ -1,0 +1,7 @@
+export double(Int x) -> Int {
+  x + x
+}
+
+export triple(Int x) -> Int {
+  x * 3
+}

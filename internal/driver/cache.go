@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 
 	"kelp/internal/diag"
 	"kelp/internal/iface"
@@ -191,7 +193,7 @@ func compilerFingerprint(out string) (string, exeStamp) {
 
 // goEnvKey identifies everything outside Kelp sources that can change
 // what a Go import means: go.mod, go.sum, vendor/modules.txt, the go
-// toolchain binary, and the environment passed to the go command. It is
+// toolchain binary, and the variables of goEnvKeyVars. It is
 // empty when go.mod replaces a module by a local directory, which the key
 // cannot track; modules with Go imports are then never cached.
 func goEnvKey(p *project, env []string) string {
@@ -218,9 +220,18 @@ func goEnvKey(p *project, env []string) string {
 	} else {
 		h.add("no go")
 	}
-	h.add(env...)
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); slices.Contains(goEnvKeyVars, k) {
+			h.add(kv)
+		}
+	}
 	return sum()
 }
+
+// goEnvKeyVars are the variables of the go command's environment that can
+// change what a Go package's API looks like. Others (PATH, TMPDIR, caches,
+// proxies) cannot, and some differ in every shell session.
+var goEnvKeyVars = []string{"GOROOT", "GOTOOLCHAIN", "GOFLAGS", "GOWORK", "GO111MODULE", "CGO_ENABLED", "GOENV"}
 
 // testMainKey identifies the generated test runner: it depends only on
 // the test modules (their keys) and the emit options.

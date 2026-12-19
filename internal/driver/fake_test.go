@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,6 +81,11 @@ func (f *fakeFrontend) ParseImports(file string, src []byte) ([]syntax.Import, [
 			fmt.Sscanf(l, "import go %q as %s", &path, &alias)
 			sp := lineSpan(file, i+1, l)
 			ims = append(ims, syntax.Import{Loc: syntax.Loc{Range: sp}, Kind: syntax.ImportGo, Path: path, PathSpan: sp, Alias: alias})
+		case strings.HasPrefix(l, "import js "):
+			var path, alias string
+			fmt.Sscanf(l, "import js %q as %s", &path, &alias)
+			sp := lineSpan(file, i+1, l)
+			ims = append(ims, syntax.Import{Loc: syntax.Loc{Range: sp}, Kind: syntax.ImportJS, Path: path, PathSpan: sp, Alias: alias})
 		case strings.HasPrefix(l, "import "):
 			p := strings.TrimSpace(strings.TrimPrefix(l, "import "))
 			sp := lineSpan(file, i+1, l)
@@ -115,6 +121,21 @@ func (f *fakeFrontend) Parse(file string, src []byte) (*syntax.Module, []diag.Di
 	return &syntax.Module{File: file, Imports: ims}, ds
 }
 
+// Format trims trailing spaces; a line "unstable" makes it append a line
+// on every run, so formatting is not idempotent.
+func (f *fakeFrontend) Format(w io.Writer, m *syntax.Module) error {
+	var b strings.Builder
+	for _, l := range lines(f.src(m)) {
+		b.WriteString(strings.TrimRight(l, " \t"))
+		b.WriteByte('\n')
+		if l == "unstable" {
+			b.WriteString("unstable\n")
+		}
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
 func (f *fakeFrontend) src(m *syntax.Module) []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -143,7 +164,7 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 	src := f.src(m)
 	f.panicIf("check", m.File, src)
 	for _, im := range m.Imports {
-		if im.Kind != syntax.ImportGo && cfg.Deps[im.Path] == nil {
+		if im.Kind != syntax.ImportGo && im.Kind != syntax.ImportJS && cfg.Deps[im.Path] == nil {
 			panic("missing dependency interface " + im.Path)
 		}
 		if im.Kind == syntax.ImportGo {

@@ -3,24 +3,29 @@
 
 import Users (User, Users, find, save)
 
-export runInMemory: (Array<User>, () -> a ! {Users | r}) -> (a, Array<User>) ! r
-runInMemory(initial, action) = runState(initial, () => handle action() {
-  find(id) => lookup(get(), id),
-  save(user) => put(upsert(get(), user)),
-})
+export { r } runInMemory(Array<User> initial, { Users, r } () -> a action) -> (a, Array<User>) {
+  runState(initial, () -> match action() {
+    find(id) -> lookup(get(), id),
+    save(user) -> put(upsert(get(), user))
+  })
+}
 
-export lookup: (Array<User>, String) -> Option<User>
-lookup(users, id) = lookupFrom(users, id, 0)
+export lookup(Array<User> users, String id) -> Option<User> {
+  lookupFrom(users, id, 0)
+}
 
-lookupFrom: (Array<User>, String, Int) -> Option<User>
-lookupFrom(users, id, i) =
-  if i >= arrayLength(users) { None } else {
-    let user = arrayGet(users, i)
-    if user.id == id { Some(user) } else { lookupFrom(users, id, i + 1) }
+lookupFrom(Array<User> users, String id, Int index) -> Option<User> {
+  if index >= arrayLength(users) {
+    None
+  } else {
+    user = arrayGet(users, index)
+    if user.id == id { Some(user) } else { lookupFrom(users, id, index + 1) }
   }
+}
 
-upsert: (Array<User>, User) -> Array<User>
-upsert(users, user) = match lookup(users, user.id) {
-  Some(_) => map((u) => if u.id == user.id { user } else { u }, users),
-  None => users ++ [user],
+upsert(Array<User> users, User user) -> Array<User> {
+  match lookup(users, user.id) {
+    Some(_) -> map(users, (old) -> if old.id == user.id { user } else { old }),
+    None -> users ++ [user]
+  }
 }

@@ -1,0 +1,22 @@
+// Passing and failing tests; purity is reported for each.
+
+{ Test } additionWorks() -> Unit {
+  assertEqual(4, 2 + 2)
+}
+
+{ Test } arithmeticIsWrong() -> Unit {
+  assertEqual(5, 2 + 2)
+}
+
+{ Test } assertFails() -> Unit {
+  assert(1 > 2)
+}
+
+// A function with a parameter is a helper, not a test.
+{ Test } check(Bool condition) -> Unit {
+  assert(condition)
+}
+
+{ Go, Test } usesGo() -> Unit {
+  check(True)
+}

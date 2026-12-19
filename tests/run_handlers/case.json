@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "42\n11 11\nOk(5)\nErr(\"division by zero\")\n99\ntotal 2\n",
+    "diagnostics": []
+  }
+}

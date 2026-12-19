@@ -1,5 +1,4 @@
 // Users/Store.kelp does not exist.
 import Users.Store
 
-x: Int
-x = 1
+Int x = 1

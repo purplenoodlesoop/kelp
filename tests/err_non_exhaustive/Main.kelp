@@ -1,9 +1,14 @@
 // The match forgets Blue.
 
-data Color { Red, Green, Blue }
+type Color {
+  Red,
+  Green,
+  Blue
+}
 
-name: (Color) -> String
-name(c) = match c {
-  Red => "red",
-  Green => "green",
+name(Color color) -> String {
+  match color {
+    Red -> "red",
+    Green -> "green"
+  }
 }

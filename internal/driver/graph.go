@@ -69,8 +69,13 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 			}
 			for i := range m.imports {
 				im := &m.imports[i]
-				if im.Kind == syntax.ImportGo {
+				switch im.Kind {
+				case syntax.ImportGo:
 					gos[im.Path] = true
+					continue
+				case syntax.ImportJS:
+					// Not a module dependency; the checker reports it as
+					// unsupported in v0.
 					continue
 				}
 				if _, ok := g.mods[im.Path]; ok || deps[im.Path] && !missing[im.Path] {
@@ -249,7 +254,7 @@ func (g *graph) cyclePath(scc []string) []string {
 func (g *graph) importSpan(from, to string) diag.Span {
 	m := g.mods[from]
 	for _, im := range m.imports {
-		if im.Kind != syntax.ImportGo && im.Path == to {
+		if (im.Kind == syntax.ImportModule || im.Kind == syntax.ImportAlias || im.Kind == syntax.ImportNames) && im.Path == to {
 			return im.PathSpan
 		}
 	}

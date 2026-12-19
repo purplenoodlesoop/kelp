@@ -326,3 +326,52 @@ func TestTestRunnerNeedsCoreOfTestModules(t *testing.T) {
 		t.Fatalf("an unchanged test module must come from the cache with its tests")
 	}
 }
+
+func TestFmt(t *testing.T) {
+	fx := newFixture(t, map[string]string{
+		"Clean.kelp":            "sig a\n",
+		"Messy.kelp":            "sig b   \n",
+		"Broken.kelp":           "syntax\n",
+		"Bad.kelp":              "unstable\n",
+		"testdata/Skip.kelp":    "skip   \n",
+		"nested/go.mod":         "module other\n",
+		"nested/Inner.kelp":     "x  \n",
+		"lower/not_module.kelp": "y \n",
+	})
+	opt := fx.options()
+	changed, ds, err := Fmt(context.Background(), opt, []string{"."}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Messy.kelp", "lower/not_module.kelp", "nested/Inner.kelp"}; !slices.Equal(changed, want) {
+		t.Errorf("changed %v, want %v", changed, want)
+	}
+	if got := codes(ds); !slices.Equal(got, []string{"E0009", "E0100"}) || ds[0].Span.File != "Bad.kelp" {
+		t.Errorf("diagnostics %v", ds)
+	}
+	if data, _ := os.ReadFile(filepath.Join(fx.dir, "Messy.kelp")); string(data) != "sig b   \n" {
+		t.Error("--check wrote a file")
+	}
+	changed, _, _ = Fmt(context.Background(), fx.options(), []string{"Messy.kelp"}, false)
+	if data, _ := os.ReadFile(filepath.Join(fx.dir, "Messy.kelp")); string(data) != "sig b\n" || len(changed) != 1 {
+		t.Errorf("not rewritten: %q %v", data, changed)
+	}
+	if data, _ := os.ReadFile(filepath.Join(fx.dir, "Bad.kelp")); string(data) != "unstable\n" {
+		t.Error("a file the formatter mishandles must be left alone")
+	}
+
+	var out, errb bytes.Buffer
+	code := mainWith(context.Background(), []string{"-C", fx.dir, "fmt", "--check", "nested"},
+		&Options{fe: fx.fe, stdFS: fakeStd, exeFP: fx.fp, Stdout: &out, Stderr: &errb})
+	if code != 1 || out.String() != "nested/Inner.kelp\n" {
+		t.Errorf("fmt --check: code %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}
+
+func TestJSImportsAreNotModules(t *testing.T) {
+	fx := newFixture(t, map[string]string{"Main.kelp": "import js \"preact\" as Preact\nsig main\n"})
+	ds, st := fx.check(".")
+	if len(ds) != 0 || !slices.Equal(st.Checked, []string{"Main", "Std.Prelude"}) || fx.fe.count("importer") != 0 {
+		t.Fatalf("got %v, checked %v", ds, st.Checked)
+	}
+}

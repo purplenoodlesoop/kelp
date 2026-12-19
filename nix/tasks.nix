@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
 let
   # The tree is not always a git checkout, so the root is found by walking up
   # to flake.nix instead of asking git.
@@ -10,26 +10,52 @@ let
     done
     cd "$root"
   '';
+  go = "${pkgs.go}/bin/go";
+  # The go command the compiler runs must be the flake's, not the machine's.
+  goPath = "export PATH=${lib.makeBinPath [ pkgs.go ]}:$PATH";
 in
 {
   tasks = {
     fmt = {
-      description = "Format Nix and Go sources";
+      description = "Format Nix, Go and Kelp sources";
       body = ''
         set -euo pipefail
         ${toRoot}
         ${pkgs.nixfmt}/bin/nixfmt flake.nix nix/*.nix
-        ${pkgs.go}/bin/gofmt -w .
+        ${pkgs.findutils}/bin/find . -name '*.go' -not -path '*/vendor/*' -print0 \
+          | ${pkgs.findutils}/bin/xargs -0 ${pkgs.go}/bin/gofmt -w
+        ${go} run ./cmd/kelp fmt std examples
       '';
     };
 
     test = {
-      description = "Vet and test every Go package";
+      description = "Vet and test every Go package, end-to-end cases included";
       body = ''
         set -euo pipefail
         ${toRoot}
-        ${pkgs.go}/bin/go vet ./...
-        ${pkgs.go}/bin/go test ./...
+        ${goPath}
+        ${go} vet ./...
+        ${go} test ./...
+      '';
+    };
+
+    e2e-update = {
+      description = "Rewrite the expectations of the end-to-end cases from the actual output";
+      body = ''
+        set -euo pipefail
+        ${toRoot}
+        ${goPath}
+        ${go} test ./tests/... -update
+      '';
+    };
+
+    measure = {
+      description = "Time a cold build and a one-line-edit rebuild of examples/users into doc/measurements.md";
+      body = ''
+        set -euo pipefail
+        ${toRoot}
+        ${goPath}
+        exec ${pkgs.bash}/bin/bash ${./measure.sh}
       '';
     };
   };

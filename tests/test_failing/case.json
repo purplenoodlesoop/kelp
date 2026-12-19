@@ -1,0 +1,37 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "tests": [
+      {
+        "module": "Checks",
+        "test": "additionWorks",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Checks",
+        "test": "arithmeticIsWrong",
+        "pure": true,
+        "status": "fail",
+        "line": 8,
+        "message": "expected: 5\n  actual:   4"
+      },
+      {
+        "module": "Checks",
+        "test": "assertFails",
+        "pure": true,
+        "status": "fail",
+        "line": 12,
+        "message": "assertion failed"
+      },
+      {
+        "module": "Checks",
+        "test": "usesGo",
+        "pure": false,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

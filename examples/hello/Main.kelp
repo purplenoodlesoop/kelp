@@ -2,11 +2,11 @@
 import go "fmt" as Fmt
 import go "strings" as Strings
 
-export main: () -> Unit ! {Go}
-main() = {
-  let greeting = Strings.Repeat("=", 3) ++ " " ++ Strings.ToUpper("hello from kelp") ++ " " ++ Strings.Repeat("=", 3)
-  match try(() => Fmt.Println(greeting)) {
-    Ok(_) => (),
-    Err(_) => (),
+export { Go } main() -> Unit {
+  banner = Strings.Repeat("=", 3)
+  greeting = banner ++ " " ++ Strings.ToUpper("hello from kelp") ++ " " ++ banner
+  match try(() -> Fmt.Println(greeting)) {
+    Ok(_) -> (),
+    Err(_) -> ()
   }
 }

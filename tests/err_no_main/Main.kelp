@@ -1,2 +1,3 @@
-start: () -> Unit ! {Go}
-start() = ()
+{ Go } start() -> Unit {
+  ()
+}

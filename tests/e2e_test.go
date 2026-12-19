@@ -68,10 +68,13 @@ type wantDiag struct {
 }
 
 type wantTest struct {
-	Module  string `json:"module"`
-	Test    string `json:"test"`
-	Pure    bool   `json:"pure"`
-	Status  string `json:"status"`
+	Module string `json:"module"`
+	Test   string `json:"test"`
+	Pure   bool   `json:"pure"`
+	Status string `json:"status"`
+	// Line is the line of the reported span (the failing call site), if
+	// checked.
+	Line    int    `json:"line,omitempty"`
 	Message string `json:"message,omitempty"`
 }
 
@@ -90,7 +93,7 @@ type serve struct {
 }
 
 type step struct {
-	Files   string   `json:"files"`
+	Files   string   `json:"files,omitempty"`
 	Checked []string `json:"checked"`
 	Want    want     `json:"want"`
 }
@@ -135,6 +138,11 @@ func runCase(t *testing.T, dir string) {
 	if err := dec.Decode(&c); err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}
+	src := dir
+	if c.Project != "" {
+		src = filepath.Join("..", filepath.FromSlash(c.Project))
+	}
+	t.Run("fmt", func(t *testing.T) { checkFormatting(t, src, c.Project != "") })
 	proj := t.TempDir()
 	if c.Project != "" {
 		copyTree(t, filepath.Join("..", filepath.FromSlash(c.Project)), proj, nil)
@@ -145,7 +153,9 @@ func runCase(t *testing.T, dir string) {
 	changed := run(t, proj, &c, c.Command, c.Args, c.Checked, &c.Want)
 	for i := range c.Steps {
 		s := &c.Steps[i]
-		copyTree(t, filepath.Join(dir, filepath.FromSlash(s.Files)), proj, nil)
+		if s.Files != "" {
+			copyTree(t, filepath.Join(dir, filepath.FromSlash(s.Files)), proj, nil)
+		}
 		changed = run(t, proj, &c, c.Command, c.Args, s.Checked, &s.Want) || changed
 	}
 	if *update && changed {
@@ -153,6 +163,47 @@ func runCase(t *testing.T, dir string) {
 		if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// checkFormatting formats a copy of every .kelp file of a case twice: the
+// second pass must change nothing (acceptance item 7), and the formatter
+// must never report an internal error. Examples must already be in the
+// canonical layout. Files with syntax errors are skipped by the formatter.
+func checkFormatting(t *testing.T, src string, canonical bool) {
+	dir := t.TempDir()
+	copyTree(t, src, dir, func(rel string) bool { return rel != "vendor" })
+	pass := func(args ...string) []string {
+		t.Helper()
+		r := line(dir, append([]string{"fmt", "--json"}, args...)...)
+		if why := blockedOn(r.stdout, r.stderr); why != "" {
+			t.Skipf("blocked on %s", why)
+		}
+		var files []string
+		for _, l := range strings.Split(strings.TrimSpace(r.stdout), "\n") {
+			if l == "" {
+				continue
+			}
+			var m map[string]any
+			if err := json.Unmarshal([]byte(l), &m); err != nil {
+				t.Fatalf("fmt --json printed %q", l)
+			}
+			if f, ok := m["file"].(string); ok && m["code"] == nil {
+				files = append(files, f)
+			} else if m["code"] == "E0009" {
+				t.Errorf("formatter bug: %s", l)
+			}
+		}
+		return files
+	}
+	if canonical {
+		if files := pass("--check", "."); len(files) > 0 {
+			t.Errorf("not in canonical layout (run kelp fmt): %v", files)
+		}
+	}
+	pass(".")
+	if files := pass("--check", "."); len(files) > 0 {
+		t.Errorf("formatting is not idempotent on %v", files)
 	}
 }
 
@@ -168,14 +219,14 @@ func line(dir string, args ...string) result {
 	return result{code, out.String(), errb.String()}
 }
 
-var notImplemented = regexp.MustCompile(`not implemented: ([a-z]+)\.`)
+var notImplemented = regexp.MustCompile(`not implemented: ([a-z]+)\.(\w+)`)
 
 // blockedOn returns the package an unimplemented function belongs to, if
 // the compiler hit one.
 func blockedOn(outputs ...string) string {
 	for _, o := range outputs {
 		if m := notImplemented.FindStringSubmatch(o); m != nil {
-			return m[1] + ": not implemented (" + strings.TrimSpace(firstLineWith(o, m[0])) + ")"
+			return m[1] + ": not implemented (" + m[1] + "." + m[2] + ")"
 		}
 	}
 	return ""
@@ -199,15 +250,6 @@ func skipBlocked(t *testing.T, why string, w, g *want) {
 		}
 	}
 	t.Skipf("blocked on %s", why)
-}
-
-func firstLineWith(s, sub string) string {
-	for _, l := range strings.Split(s, "\n") {
-		if strings.Contains(l, sub) {
-			return l
-		}
-	}
-	return ""
 }
 
 // run executes one command of a case and compares it with w; with
@@ -247,14 +289,18 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 		}
 		if command == "test" {
 			for _, r := range results {
-				g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, r.Message})
+				at := 0
+				if r.Status != "pass" {
+					at = r.Span.Start.Line
+				}
+				g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, at, r.Message})
 			}
 			for _, r := range results {
 				status := "PASS"
 				if r.Status != "pass" {
 					status = "FAIL"
 				}
-				if l := fmt.Sprintf("%s %s %q", status, r.Module, r.Test); !strings.Contains(human.stdout, l) {
+				if l := fmt.Sprintf("%s %s.%s", status, r.Module, r.Test); !strings.Contains(human.stdout, l) {
 					t.Errorf("human test output lacks %q:\n%s", l, human.stdout)
 				}
 			}
@@ -312,7 +358,8 @@ func matches(w, g *want) bool {
 	}
 	for i, r := range w.Tests {
 		x := g.Tests[i]
-		if r.Module != x.Module || r.Test != x.Test || r.Pure != x.Pure || r.Status != x.Status || !strings.Contains(x.Message, r.Message) {
+		if r.Module != x.Module || r.Test != x.Test || r.Pure != x.Pure || r.Status != x.Status ||
+			r.Line != 0 && r.Line != x.Line || !strings.Contains(x.Message, r.Message) {
 			return false
 		}
 	}

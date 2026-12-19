@@ -1,0 +1,13 @@
+{
+  "command": "check",
+  "checked": ["Far", "Lib", "Main", "Std.Prelude"],
+  "want": {
+    "exit": 0,
+    "diagnostics": []
+  },
+  "steps": [
+    {"checked": [], "want": {"exit": 0, "diagnostics": []}},
+    {"files": "steps/2", "checked": ["Lib"], "want": {"exit": 0, "diagnostics": []}},
+    {"files": "steps/3", "checked": ["Far", "Lib", "Main"], "want": {"exit": 0, "diagnostics": []}}
+  ]
+}

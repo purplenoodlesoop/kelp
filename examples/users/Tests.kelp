@@ -4,44 +4,39 @@
 import Users (User, create, rename)
 import InMemory (runInMemory, lookup)
 
-ann: User
-ann = { id: "1", name: "Ann" }
+User ann = { id = "1", name = "Ann" }
 
-name: (User) -> String
-name(user) = user.name
+User bob = { id = "2", name = "Bob" }
 
-test "create stores a user" {
-  let (result, users) = runInMemory([], () => try(() => create("1", "Ann")))
-  assert map(name, result) == Ok("Ann")
-  assert map(name, lookup(users, "1")) == Some("Ann")
-  ()
+{ Test } createStoresAUser() -> Unit {
+  (result, users) = runInMemory([], () -> try(() -> create("1", "Ann")))
+  assertEqual(Ok(ann), result)
+  assertEqual(Some(ann), lookup(users, "1"))
 }
 
-test "rename changes the stored name" {
-  let (result, users) = runInMemory([ann], () => try(() => rename("1", "Anna")))
-  assert map(name, result) == Ok("Anna")
-  assert map(name, lookup(users, "1")) == Some("Anna")
-  assert arrayLength(users) == 1
-  ()
+{ Test } renameChangesTheStoredName() -> Unit {
+  (result, users) = runInMemory([ann, bob], () -> try(() -> rename("1", "Anna")))
+  assertEqual(Ok({ ...ann, name = "Anna" }), result)
+  assertEqual([{ ...ann, name = "Anna" }, bob], users)
 }
 
-test "rename fails for a missing user" {
-  let (result, users) = runInMemory([ann], () => try(() => rename("2", "Bob")))
-  assert map(name, result) == Err("no user with id 2")
-  assert map(name, lookup(users, "1")) == Some("Ann")
-  ()
+// The failing path: rename fails through Fail, try turns it into Err, and
+// the store is unchanged.
+{ Test } renameFailsForAMissingUser() -> Unit {
+  (result, users) = runInMemory([ann], () -> try(() -> rename("2", "Bob")))
+  assertEqual(Err("no user with id 2"), result)
+  assertEqual([ann], users)
 }
 
-test "create fails for a taken id" {
-  let (result, users) = runInMemory([ann], () => try(() => create("1", "Bea")))
-  assert map(name, result) == Err("a user with id 1 already exists")
-  assert arrayLength(users) == 1
-  ()
+{ Test } createFailsForATakenId() -> Unit {
+  (result, users) = runInMemory([ann], () -> try(() -> create("1", "Bea")))
+  assertEqual(Err("a user with id 1 already exists"), result)
+  assert(arrayLength(users) == 1)
 }
 
-test "Functor at two instances" {
-  assert map((x) => x + 1, Some(41)) == Some(42)
-  assert map((x) => x * 2, [1, 2, 3]) == [2, 4, 6]
-  assert map(name, [ann, { id: "2", name: "Bob" }]) == ["Ann", "Bob"]
-  ()
+// Functor, a class with a higher-kinded parameter, at Option and at Array.
+{ Test } functorAtTwoInstances() -> Unit {
+  assertEqual(Some(42), map(Some(41), (x) -> x + 1))
+  assertEqual([2, 4, 6], map([1, 2, 3], (x) -> x * 2))
+  assertEqual(["Ann", "Bob"], map([ann, bob], (user) -> user.name))
 }

@@ -29,6 +29,8 @@ Commands:
   run <Main.kelp> [-- args]          build and run a program
   test [--json] <file-or-dir>...     run the test blocks of modules
   emit [--out dir] <Main.kelp>       emit Go without building
+  fmt [--check] <file-or-dir>...     rewrite files in the canonical layout;
+                                     --check only lists files that would change
   version                            print the compiler version
   help [command]                     print this help
 
@@ -60,6 +62,7 @@ type command struct {
 	name    string
 	paths   []string // check, test: files or directories; others: the main file
 	output  string   // build -o
+	check   bool     // fmt --check
 	runArgs []string // run: the program's arguments
 	opt     Options
 }
@@ -107,6 +110,8 @@ func parseArgs(args []string, base Options) (*command, error) {
 	switch c.name {
 	case "build":
 		fs.StringVar(&c.output, "o", "", "")
+	case "fmt":
+		fs.BoolVar(&c.check, "check", false, "")
 	case "check", "test", "run", "emit":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
@@ -196,6 +201,13 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 		status, ds, err = Run(ctx, opt, c.paths[0], c.runArgs)
 	case "test":
 		results, ds, err = Test(ctx, opt, c.paths)
+	case "fmt":
+		var changed []string
+		changed, ds, err = Fmt(ctx, opt, c.paths, c.check)
+		writeChanged(opt, changed)
+		if c.check && len(changed) > 0 {
+			status = 1
+		}
 	}
 	if werr := writeDiags(opt, ds); werr != nil && err == nil {
 		err = werr
@@ -223,6 +235,19 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 		}
 	}
 	return 0
+}
+
+// writeChanged lists the files kelp fmt changed (or would change), one per
+// line; with --json as {"file": ...} objects.
+func writeChanged(opt *Options, files []string) {
+	for _, f := range files {
+		if opt.JSON {
+			data, _ := json.Marshal(map[string]string{"file": f})
+			fmt.Fprintf(opt.Stdout, "%s\n", data)
+		} else {
+			fmt.Fprintln(opt.Stdout, f)
+		}
+	}
 }
 
 func writeDiags(opt *Options, ds []diag.Diagnostic) error {

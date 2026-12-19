@@ -9,32 +9,32 @@ import go "net/http" as Http
 import go "os" as Os
 import go "github.com/google/uuid" as Uuid
 
-serve: (Http.ResponseWriter, Go.Ptr<Http.Request>) -> Unit ! {Go}
-serve(w, req) = {
-  let id = Uuid.NewString()
-  w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-  w.Header().Set("X-Request-Id", id)
-  match try(() => Fmt.Fprintf(w, "hello from Kelp\npath: %s\nrequest id: %s\n", req.URL.Path, id)) {
-    Ok(_) => (),
-    Err(e) => say("writing the response failed: " ++ Go.errorMessage(e)),
+{ Go } serve(Http.ResponseWriter writer, Go.Ptr<Http.Request> request) -> Unit {
+  id = Uuid.NewString()
+  writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
+  writer.Header().Set("X-Request-Id", id)
+  body = "hello from Kelp\npath: %s\nrequest id: %s\n"
+  match try(() -> Fmt.Fprintf(writer, body, request.URL.Path, id)) {
+    Ok(_) -> (),
+    Err(error) -> say("writing the response failed: " ++ Go.errorMessage(error))
   }
 }
 
-export main: () -> Unit ! {Go}
-main() = {
-  let port = Os.Getenv("PORT")
-  let addr = if port == "" { ":8080" } else { ":" ++ port }
-  let mux = Http.NewServeMux()
+export { Go } main() -> Unit {
+  port = Os.Getenv("PORT")
+  address = if port == "" { ":8080" } else { ":" ++ port }
+  mux = Http.NewServeMux()
   mux.HandleFunc("/", serve)
-  say("listening on " ++ addr)
-  match try(() => Http.ListenAndServe(addr, mux)) {
-    Ok(_) => (),
-    Err(e) => say("server stopped: " ++ Go.errorMessage(e)),
+  say("listening on " ++ address)
+  match try(() -> Http.ListenAndServe(address, mux)) {
+    Ok(_) -> (),
+    Err(error) -> say("server stopped: " ++ Go.errorMessage(error))
   }
 }
 
-say: (String) -> Unit ! {Go}
-say(line) = match try(() => Fmt.Println(line)) {
-  Ok(_) => (),
-  Err(_) => (),
+{ Go } say(String line) -> Unit {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
 }

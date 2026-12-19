@@ -1,0 +1,48 @@
+// Handlers written with match: a value returned to the operation's caller,
+// abort, a result arm, State through runState, and Fail through try.
+import go "fmt" as Fmt
+
+effect Ask {
+  ask() -> Int
+}
+
+{ Ask } sumAsks() -> Int {
+  ask() + ask()
+}
+
+{ State<Int> } counter() -> Int {
+  put(get() + 1)
+  put(get() + 10)
+  get()
+}
+
+{ Fail<String> } safeDiv(Int a, Int b) -> Int {
+  if b == 0 { fail("division by zero") } else { a / b }
+}
+
+export { Go } main() -> Unit {
+  answered = match sumAsks() {
+    ask() -> 21
+  }
+  say(show(answered))
+  (result, final) = runState(0, () -> counter())
+  say(show(result) ++ " " ++ show(final))
+  say(show(try(() -> safeDiv(10, 2))))
+  say(show(try(() -> safeDiv(1, 0))))
+  early = match sumAsks() {
+    ask() -> abort 99
+  }
+  say(show(early))
+  described = match sumAsks() {
+    ask() -> 1,
+    else total -> "total " ++ show(total)
+  }
+  say(described)
+}
+
+{ Go } say(String line) -> Unit {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

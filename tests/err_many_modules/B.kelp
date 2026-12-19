@@ -1,3 +1,11 @@
 import A
-export b: (Option<Int>) -> Int
-b(o) = if A.a { match o { Some(x) => x } } else { 0 }
+
+export b(Option<Int> value) -> Int {
+  if A.a {
+    match value {
+      Some(x) -> x
+    }
+  } else {
+    0
+  }
+}

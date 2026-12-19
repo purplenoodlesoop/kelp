@@ -1,26 +1,34 @@
-// A type class with a higher-kinded parameter used at two instances.
+// A class with a higher-kinded parameter used at two instances, also
+// through a function generic in the functor.
 
-data Box<a> { Box(a) }
+type Box<a> {
+  Box(a)
+}
 
 instance Functor<Box> {
-  map(f, b) = match b { Box(x) => Box(f(x)) },
+  map(value, fn) {
+    match value {
+      Box(x) -> Box(fn(x))
+    }
+  }
 }
 
-unbox: (Box<a>) -> a
-unbox(b) = match b { Box(x) => x }
-
-// Generic in the functor f: one definition, used below at Option and Box.
-inc: (f<Int>) -> f<Int> where Functor<f>
-inc(xs) = map((x) => x + 1, xs)
-
-test "map over Option and Array" {
-  assert map((x) => x * 10, Some(4)) == Some(40)
-  assert map((s) => s ++ "!", ["a", "b"]) == ["a!", "b!"]
-  ()
+unbox(Box<a> box) -> a {
+  match box {
+    Box(x) -> x
+  }
 }
 
-test "a function generic in the functor" {
-  assert inc(Some(1)) == Some(2)
-  assert unbox(inc(Box(41))) == 42
-  ()
+{ Functor<f> } increment(f<Int> values) -> f<Int> {
+  map(values, (x) -> x + 1)
+}
+
+{ Test } mapOverOptionAndArray() -> Unit {
+  assertEqual(Some(40), map(Some(4), (x) -> x * 10))
+  assertEqual(["a!", "b!"], map(["a", "b"], (s) -> s ++ "!"))
+}
+
+{ Test } genericInTheFunctor() -> Unit {
+  assertEqual(Some(2), increment(Some(1)))
+  assertEqual(42, unbox(increment(Box(41))))
 }
