@@ -23,7 +23,7 @@ decide; they also resolve the ambiguities found in this document so far.
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
 | Foreign data | Go values stay opaque; conversion is explicit |
-| Concurrency | Structured concurrency as a built-in effect (after v0) |
+| Concurrency | Structured concurrency as a built-in effect (milestone 2) |
 | Compiler | Written in Go first, self-hosted later |
 | Build | Nix-native, one derivation per module (after v0); no import-from-derivation |
 | Tooling | Machine-readable diagnostics, property testing, cached pure tests |
@@ -337,7 +337,7 @@ Type mapping:
 | `[]T`, `map[K]V` | `Go.Slice<T>`, `Go.Map<K, V>` (opaque) |
 | `func(A) R` | `{ Go } (A) -> R`; a Kelp function passed here is wrapped |
 | `any` / `interface{}` | accepts any Kelp value of a primitive or Go type |
-| other numeric types, channels, generics | unsupported in v0: the member is unavailable, with a diagnostic when used |
+| other numeric types, channels, generics | not yet importable; required by milestone 2, see "Complete coverage" |
 
 Rules:
 
@@ -363,15 +363,37 @@ Rules:
   message naming the Go function if it is nil. Slices and maps are not
   checked, because nil is their valid empty value in Go, and neither are
   `error` values.
-- A member whose signature uses a Go type Kelp cannot represent (a channel, a
-  generic, an unusual numeric width) stays listed but unavailable: using it
-  is a compile error that names the member and the reason. The rest of the
-  package is unaffected.
+- Until coverage is complete, a member whose signature uses a Go type Kelp
+  cannot yet represent stays listed but unavailable: using it is a compile
+  error that names the member and the reason. The rest of the package is
+  unaffected.
 - The Go toolchain is pinned by Nix together with the compiler. Using Kelp
   with a different toolchain than the one it was built with is unsupported.
 - `Std.Go` provides explicit conversions (`Go.sliceToArray`,
   `Go.arrayToSlice`, `Go.errorMessage`, `Go.bytesToString`, ...) as needed by
   the examples.
+
+### Complete coverage
+
+Inheriting the Go ecosystem means every exported Go API is usable from Kelp.
+The first milestone does not reach that; milestone 2 must. Required:
+
+- channels, including send, receive and `select`, tied to structured
+  concurrency;
+- generic functions and types, with type arguments inferred or stated;
+- every Go numeric type, including `byte`, the unsigned and small integers,
+  `float32` and complex numbers;
+- fixed-size arrays, anonymous structs and anonymous interfaces with methods;
+- function types inside slices and maps, and variadic callbacks;
+- APIs that expose unexported or internal types, as far as Go itself lets a
+  caller use them;
+- creating a Go struct value and writing to its fields;
+- implementing a Go interface with a Kelp type;
+- type assertions and type switches on Go values;
+- pointer dereference and address-of;
+- starting goroutines, through structured concurrency.
+
+The design of each is proposed to the owner before it is built.
 
 ## 10. Compiler
 
@@ -558,16 +580,52 @@ and must not survive it. The second milestone replaces it, and is measured.
    `kelp build` and for a rebuild after a one-line edit of the `users`
    example, split into Kelp's own time and `go build`'s time.
 
-## 12. Milestone 2: performance
+## 12. Milestone 2: performance and completeness
 
-The typed representation, the variant layouts, release builds with
-whole-program specialization, the benchmark suite with its Go and Haskell
-counterparts, and the remaining Go import fixes (`Go.Int` in containers).
 It starts as soon as milestone 1 passes.
+
+- Performance: the typed representation, the variant layouts, release builds
+  with whole-program specialization, and the benchmark suite with its Go and
+  Haskell counterparts.
+- Complete Go coverage, as listed in section 9.
+- Structured concurrency.
+- The pure-test cache and property-based testing.
 
 ## 13. Later
 
 Per-module Nix derivations (imports read by Nix from the rigid header,
 `kelp compile-module`, raw `derivation` calls with the compiler as builder),
-structured concurrency, the pure-test cache, property testing, the JavaScript
-backend, self-hosting.
+opt-in laziness, the manifest for Kelp packages, the JavaScript backend,
+self-hosting.
+
+## 14. Limitations
+
+No limitation, deferral or unsupported case is written into this document,
+the code or an engineer's brief until the owner has approved it. Anything
+that cannot be supported is reported as an open question with what it would
+take. Every known limitation is listed here.
+
+Approved for now:
+
+- Milestone order: the items of sections 12 and 13 are not built yet.
+- Functions are not curried.
+- Instances cannot be declared for record types.
+- Handlers have no state of their own; they use the `State` effect.
+- `assertEqual` compares and prints structurally.
+
+Awaiting the owner's decision:
+
+- Type classes take one parameter.
+- No automatic `Eq`, `Ord` or `Show` for a type.
+- No character type; no unsigned, small-integer or 32-bit float types.
+- Local bindings are not generalized.
+- Top-level constants must be pure.
+- The standard library is a prelude and Go conversions only.
+- Every Go call has the `Go` effect, including pure functions such as
+  `strings.ToUpper`.
+- An instance head must be a constructor applied to distinct variables.
+- A local binding's type annotation cannot introduce new type variables.
+- `x.f` on a value of not-yet-known type is taken as a record field.
+- Exported functions may mention unexported types.
+- Every module that declares `main` must match the entry-point signature.
+- A match on numbers or strings always needs an `else` arm.
