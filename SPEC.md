@@ -136,7 +136,7 @@ export { Users, Fail<String> } rename(String id, String name) -> User {
 
 // Pure function, generic over `a`
 first(Array<a> items) -> Option<a> {
-  if length(items) == 0 { None } else { Some(get(items, 0)) }
+  if arrayLength(items) == 0 { None } else { Some(arrayGet(items, 0)) }
 }
 
 // Class and instance
@@ -213,6 +213,9 @@ Req    ::= Name | Name<Type, ...> | var
   lower-case name in the braces is an effect row variable.
 - Record rows have no duplicate labels. Effect rows use scoped labels:
   duplicates are allowed and a handler removes the innermost matching one.
+- A handler such as `try` removes an effect, so it states its rows in full:
+  the parameter's row names the handled effect and a row variable, and the
+  function requires only that variable.
 - Kinds are inferred. Class parameters may have higher kinds.
 
 ## 6. Expressions
@@ -239,7 +242,8 @@ x |> f(y)                                // same as f(x, y)
 ```
 
 - There is no mutation. `name = e` introduces a new name; binding a name that
-  is already in scope is an error.
+  is already bound locally is an error. A local may shadow a top-level or
+  imported name.
 - A block's value is its last expression. A step that is not last and is not
   a binding must have type `Unit`; anything else is the error "result
   discarded" (bind it to `_` to discard on purpose).
@@ -292,9 +296,9 @@ Built-in effects:
 | Effect | Meaning | Handler |
 |---|---|---|
 | `Go` | Any call into Go code | None; allowed in `main` and in tests (which then are not cached) |
-| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `try(() -> a action) -> Result<e, a>`, written in Kelp |
-| `State<s>` | `get() -> s`, `put(s) -> Unit` | `runState(s initial, () -> a action) -> (a, s)`, native |
-| `Test` | `assert(Bool) -> Unit` | The test runner |
+| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `{ r } try({ Fail<e>, r } () -> a action) -> Result<e, a>`, written in Kelp |
+| `State<s>` | `get() -> s`, `put(s) -> Unit` | `{ r } runState(s initial, { State<s>, r } () -> a action) -> (a, s)`, native |
+| `Test` | `assert(Bool) -> Unit`, `assertEqual(a, a) -> Unit` (structural comparison) | The test runner |
 
 A program's entry point is `export { Go } main() -> Unit` in the module given
 to the compiler.
