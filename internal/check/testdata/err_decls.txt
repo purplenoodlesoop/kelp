@@ -1,0 +1,65 @@
+Declaration errors: duplicates, instances (orphans, duplicates, records,
+missing and unknown methods), requirements, natives, imports.
+-- Lib.kelp --
+export class Pretty<a> {
+  pretty(a value) -> String
+}
+
+export type Thing {
+  Thing(Int)
+}
+-- Main.kelp --
+import Lib (Pretty, Thing, pretty)
+import Std.Missing
+import js "preact" as Preact
+
+type Point {
+  Int x,
+  Int y
+}
+
+twice() -> Int {
+  1
+}
+
+twice() -> Int {
+  2
+}
+
+instance Show<Int> {
+  show(value) { "int" }
+}
+
+instance Pretty<Int> {
+  pretty(value) { "int" }
+}
+
+instance Show<Point> {
+  show(value) { "point" }
+}
+
+type Box {
+  Box(Int)
+}
+
+instance Show<Box> {
+  shw(value) { "box" }
+}
+
+{ Users } instance Eq<Box> {
+  eq(a, b) { True }
+}
+
+{ Point } usesRecord() -> Int {
+  1
+}
+
+{ e, f } twoRows() -> Int {
+  1
+}
+
+native(Int x) -> Int
+
+{ Show } bareClass(Int x) -> Int {
+  x
+}

@@ -1,0 +1,75 @@
+Classes: user classes with superclasses and defaults, instances with
+contexts, higher-kinded Functor used at two instances, constrained
+functions, literals at a class-constrained type.
+-- Main.kelp --
+type Shape {
+  Circle(Float radius),
+  Rect(Float width, Float height)
+}
+
+class Area<a> {
+  area(a shape) -> Float,
+  describe(a shape) -> String {
+    "an area of " ++ show(area(shape))
+  }
+}
+
+instance Area<Shape> {
+  area(shape) {
+    match shape {
+      Circle(r) -> 3.14 * r * r,
+      Rect(w, h) -> w * h
+    }
+  }
+}
+
+instance Eq<Shape> {
+  eq(left, right) {
+    match (left, right) {
+      (Circle(a), Circle(b)) -> a == b,
+      (Rect(a, b), Rect(c, d)) -> a == c && b == d,
+      else -> False
+    }
+  }
+}
+
+type Box<a> {
+  Box(a)
+}
+
+instance Functor<Box> {
+  map(value, fn) {
+    match value {
+      Box(x) -> Box(fn(x))
+    }
+  }
+}
+
+{ Show<a> } instance Show<Box<a>> {
+  show(value) {
+    match value {
+      Box(x) -> "Box(" ++ show(x) ++ ")"
+    }
+  }
+}
+
+{ Functor<f> } incAll(f<Int> xs) -> f<Int> {
+  map(xs, (x) -> x + 1)
+}
+
+{ Num<a> } sumOf(Array<a> xs) -> a {
+  arrayFold(xs, 0, (acc, x) -> acc + x)
+}
+
+{ Ord<a> } maxOf(a x, a y) -> a {
+  if x > y { x } else { y }
+}
+
+{ Test } functorAtTwoInstances() -> Unit {
+  assertEqual(incAll(Some(1)), Some(2))
+  assertEqual(incAll([1, 2]), [2, 3])
+  assertEqual(incAll(Box(41)), Box(42))
+  assert(maxOf(Rect(1.0, 2.0) |> area, 1.5) == 2.0)
+  assert(show(Box(Some(1))) == "Box(Some(1))")
+  assertEqual(sumOf([1.5, 2.5]), 4.0)
+}

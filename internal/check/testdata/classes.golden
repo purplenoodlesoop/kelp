@@ -1,0 +1,147 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (data Main.Shape () (Circle #0 Float) (Rect #1 Float Float))
+  (data Main.Box (a:Type) (Box #0 a))
+  (class Main.Area a:Type
+    (supers)
+    (method #0 area (a) -> Float)
+    (method #1 describe default (a) -> String)
+    (default Main.Area$default$describe : { Main.Area<a> } (a) -> String
+      (dicts ($darea#11 Main.Area<a>))
+      (shape#12)
+      (call
+        (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+        (lit String "an area of ")
+        (call
+          (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Float))
+          (call (method Main.Area area #0 $darea#11) shape#12)))))
+  (instance Main.Area@Main.Shape Main.Shape
+    (context)
+    (supers)
+    (method #0 area
+      (shape#13)
+      (match shape#13
+        (arm
+          (Circle #0 r#14)
+          (call
+            (method Std.Prelude.Num mul #2 (inst Std.Prelude.Num@Std.Prelude.Float))
+            (call
+              (method Std.Prelude.Num mul #2 (inst Std.Prelude.Num@Std.Prelude.Float))
+              (lit Float 3.14)
+              r#14)
+            r#14))
+        (arm
+          (Rect #1 w#15 h#16)
+          (call (method Std.Prelude.Num mul #2 (inst Std.Prelude.Num@Std.Prelude.Float)) w#15 h#16))))
+    (method #1 describe default))
+  (instance Std.Prelude.Eq@Main.Shape Main.Shape
+    (context)
+    (supers)
+    (method #0 eq
+      (left#17 right#18)
+      (match
+        (tuple left#17 right#18)
+        (arm
+          (tuple (Circle #0 a#19) (Circle #0 b#20))
+          (call (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Float)) a#19 b#20))
+        (arm
+          (tuple (Rect #1 a#21 b#22) (Rect #1 c#23 d#24))
+          (and
+            (call (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Float)) a#21 c#23)
+            (call (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Float)) b#22 d#24)))
+        (arm _ (lit Bool false))))
+    (method #1 neq default))
+  (instance Std.Prelude.Functor@Main.Box Main.Box
+    (context)
+    (supers)
+    (method #0 map
+      (value#25 fn#26)
+      (match value#25 (arm (Box #0 x#27) (con Main.Box Box #0 (call fn#26 x#27))))))
+  (instance Std.Prelude.Show@Main.Box Main.Box<a>
+    (context ($dshow#28 Show<a>))
+    (supers)
+    (method #0 show
+      (value#29)
+      (match value#29
+        (arm
+          (Box #0 x#30)
+          (call
+            (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+            (lit String "Box(")
+            (call
+              (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+              (call (method Std.Prelude.Show show #0 $dshow#28) x#30)
+              (lit String ")")))))))
+  (def Main.incAll : { Functor<f> } (f<Int>) -> f<Int>
+    (dicts ($dfunctor#1 Functor<f>))
+    (xs#2)
+    (call
+      (method Std.Prelude.Functor map #0 $dfunctor#1)
+      xs#2
+      (lambda
+        (x#3)
+        (call
+          (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+          x#3
+          (lit Int 1)))))
+  (def Main.sumOf : { Num<a> } (Array<a>) -> a
+    (dicts ($dnum#4 Num<a>))
+    (xs#5)
+    (call
+      (global Std.Prelude.arrayFold)
+      xs#5
+      (call (method Std.Prelude.Num fromInt #6 $dnum#4) (lit Int64 0))
+      (lambda (acc#6 x#7) (call (method Std.Prelude.Num add #0 $dnum#4) acc#6 x#7))))
+  (def Main.maxOf : { Ord<a> } (a, a) -> a
+    (dicts ($dord#8 Ord<a>))
+    (x#9 y#10)
+    (if (call (method Std.Prelude.Ord gt #3 $dord#8) x#9 y#10) x#9 y#10))
+  (def Main.functorAtTwoInstances : { Test } () -> Unit
+    ()
+    (block
+      (do
+        (perform Std.Prelude.Test assertEqual #1
+          (call
+            (dictapp (global Main.incAll) (inst Std.Prelude.Functor@Std.Prelude.Option))
+            (con Std.Prelude.Option Some #0 (lit Int 1)))
+          (con Std.Prelude.Option Some #0 (lit Int 2))))
+      (do
+        (perform Std.Prelude.Test assertEqual #1
+          (call
+            (dictapp (global Main.incAll) (inst Std.Prelude.Functor@Std.Prelude.Array))
+            (array (lit Int 1) (lit Int 2)))
+          (array (lit Int 2) (lit Int 3))))
+      (do
+        (perform Std.Prelude.Test assertEqual #1
+          (call
+            (dictapp (global Main.incAll) (inst Std.Prelude.Functor@Main.Box))
+            (con Main.Box Box #0 (lit Int 41)))
+          (con Main.Box Box #0 (lit Int 42))))
+      (do
+        (perform Std.Prelude.Test assert #0
+          (call
+            (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Float))
+            (call
+              (dictapp (global Main.maxOf) (inst Std.Prelude.Ord@Std.Prelude.Float))
+              (call
+                (method Main.Area area #0 (inst Main.Area@Main.Shape))
+                (con Main.Shape Rect #1 (lit Float 1) (lit Float 2)))
+              (lit Float 1.5))
+            (lit Float 2))))
+      (do
+        (perform Std.Prelude.Test assert #0
+          (call
+            (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
+            (call
+              (method Std.Prelude.Show show #0
+                (inst Std.Prelude.Show@Main.Box
+                  (inst Std.Prelude.Show@Std.Prelude.Option (inst Std.Prelude.Show@Std.Prelude.Int))))
+              (con Main.Box Box #0 (con Std.Prelude.Option Some #0 (lit Int 1))))
+            (lit String "Box(Some(1))"))))
+      (perform Std.Prelude.Test assertEqual #1
+        (call
+          (dictapp (global Main.sumOf) (inst Std.Prelude.Num@Std.Prelude.Float))
+          (array (lit Float 1.5) (lit Float 2.5)))
+        (lit Float 4))))
+  (test "functorAtTwoInstances" pure Main.functorAtTwoInstances))

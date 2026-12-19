@@ -1,0 +1,64 @@
+The Users effect example of SPEC.md: effects, handling match, abort,
+records, Fail, try, State and runState, tests.
+-- Users.kelp --
+export type User {
+  String id,
+  String name
+}
+
+export effect Users {
+  find(String id) -> Option<User>,
+  save(User) -> Unit
+}
+
+export { Users, Fail<String> } rename(String id, String name) -> User {
+  user = match find(id) {
+    Some(u) -> u,
+    None -> fail("not found")
+  }
+  updated = { ...user, name }
+  save(updated)
+  updated
+}
+
+export { Users, Fail<String> } create(String id, String name) -> User {
+  match find(id) {
+    Some(_) -> fail("exists"),
+    None -> {
+      user = { id, name }
+      save(user)
+      user
+    }
+  }
+}
+-- InMemory.kelp --
+import Users (User, Users, find, save)
+
+export { r } inMemory(Array<User> initial, { Users, r } () -> a action) -> (a, Array<User>) {
+  runState(initial, () -> match action() {
+    find(id) -> findIn(get(), id),
+    save(user) -> put(arrayAppend1(get(), user))
+  })
+}
+
+findIn(Array<User> users, String id) -> Option<User> {
+  arrayFold(users, None, (found, u) -> if u.id == id { Some(u) } else { found })
+}
+
+arrayAppend1(Array<User> users, User user) -> Array<User> {
+  users ++ [user]
+}
+
+{ Test } renameWorks() -> Unit {
+  (result, users) = inMemory([{ id = "1", name = "Ann" }], () -> try(() -> Users.rename("1", "Anna")))
+  assertEqual(arrayLength(users), 2)
+  match result {
+    Ok(u) -> assertEqual(u.name, "Anna"),
+    Err(e) -> assert(False)
+  }
+}
+
+{ Test } renameFails() -> Unit {
+  (result, _) = inMemory([], () -> try(() -> Users.rename("1", "Anna")))
+  assertEqual(result, Err("not found"))
+}

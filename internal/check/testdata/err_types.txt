@@ -1,0 +1,95 @@
+Type errors: one diagnostic each, with precise spans and no cascades.
+-- Main.kelp --
+type Point {
+  Int x,
+  Int y
+}
+
+add(Int a, Int b) -> Int {
+  a + b
+}
+
+wrongArg() -> Int {
+  add(1, "two")
+}
+
+wrongResult(String s) -> Int {
+  s
+}
+
+misspelled() -> Int {
+  ad(1, 2)
+}
+
+tooMany() -> Int {
+  add(1, 2, 3)
+}
+
+noField(Point p) -> Int {
+  p.z
+}
+
+missingField() -> Point {
+  { x = 1 }
+}
+
+discarded() -> Unit {
+  add(1, 2)
+  ()
+}
+
+noElse(Bool b) -> Int {
+  if b { 1 }
+  2
+}
+
+rebind(Int a) -> Int {
+  b = a
+  a = b
+  a
+}
+
+notAFunction(Int a) -> Int {
+  a(1)
+}
+
+kind(Option o) -> Int {
+  1
+}
+
+tooGeneral(a x) -> a {
+  1
+}
+
+needsShow(a x) -> String {
+  show(x)
+}
+
+noInstance(Point p) -> String {
+  show(Some(p))
+}
+
+ambiguous() -> String {
+  show([])
+}
+
+tooBig() -> Int {
+  3000000000
+}
+
+updateNew(Point p) -> Point {
+  { ...p, z = 1 }
+}
+
+cascade() -> Int {
+  x = undefinedThing
+  y = x + 1
+  y
+}
+
+shadowLambda(Int x) -> Int {
+  f = (x) -> x + 1
+  f(x)
+}
+
+Bool literalAsBool = 1 == True

@@ -1,0 +1,86 @@
+Literals, operators and defaulting, blocks, bindings, if, tuples,
+arrays, records, lambdas, pipes, constants.
+-- Main.kelp --
+type Point {
+  Int x,
+  Int y
+}
+
+Int answer = 42
+
+Point origin = { x = 0, y = 0 }
+
+(Int) -> Int double = (n) -> n * 2
+
+add(Int a, Int b) -> Int {
+  a + b
+}
+
+shift(Point p, Int dx) -> Point {
+  { ...p, x = p.x + dx }
+}
+
+norm1(Point p) -> Int {
+  { x, y } = p
+  abs(x) + abs(y)
+}
+
+abs(Int n) -> Int {
+  if n < 0 { -n } else { n }
+}
+
+total(Array<Int> xs) -> Int {
+  arrayFold(xs, 0, (acc, x) -> acc + x)
+}
+
+big() -> Int64 {
+  x = 3000000000
+  Int64 y = 5
+  x + y
+}
+
+halve(Float f) -> Float {
+  f / 2
+}
+
+greet(String name) -> String {
+  "Hello, " ++ name ++ "!"
+}
+
+pipeline(Int n) -> Int {
+  n |> add(1) |> double
+}
+
+swap((a, b) pair) -> (b, a) {
+  (x, y) = pair
+  (y, x)
+}
+
+describe(Int n) -> String {
+  match n {
+    0 -> "zero",
+    1 -> "one",
+    else other -> show(other)
+  }
+}
+
+both(Bool a, Bool b) -> Bool {
+  a && !b || b && !a
+}
+
+unit() -> Unit {
+  _ = add(1, 2)
+  ()
+}
+
+{ Show<a> } showAll(Array<a> xs) -> String {
+  show(xs)
+}
+
+twice((a) -> a fn, a x) -> a {
+  fn(fn(x))
+}
+
+useTwice() -> Int {
+  twice(double, 3)
+}

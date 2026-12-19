@@ -38,12 +38,11 @@ type checker struct {
 	// Declarations of this module.
 	aliases   []*localAlias
 	datas     []*localData
-	effects   []*localEffect
+	effDecls  []*localEffect
 	classes   []*localClass
 	insts     []*localInstance
 	defs      []*topDef
 	defByName map[string]*topDef
-	tests     []*syntax.TestDecl
 
 	iface *iface.Interface
 
@@ -53,19 +52,23 @@ type checker struct {
 	nextHandle int
 
 	qualifyCache map[string]string
+
+	// Literals whose final form depends on their solved type.
+	litCalls map[*core.Call]litInfo
+	litPats  map[*core.Lit]litInfo
 }
 
-// scope is one set of namespaces: types (data, aliases, effects, built-in
-// types), classes and values (definitions, constructors, operations,
-// methods).
+// scope is one set of namespaces: types (variant types, aliases, record
+// types, effects, classes and built-in types share one namespace, so that
+// a requirement can be classified by what its name resolves to) and values
+// (functions, constants, variants, operations, methods).
 type scope struct {
-	types   map[string]*typeEnt
-	classes map[string]*classEnt
-	values  map[string]*valueEnt
+	types  map[string]*typeEnt
+	values map[string]*valueEnt
 }
 
 func newScope() *scope {
-	return &scope{types: map[string]*typeEnt{}, classes: map[string]*classEnt{}, values: map[string]*valueEnt{}}
+	return &scope{types: map[string]*typeEnt{}, values: map[string]*valueEnt{}}
 }
 
 type typeEnt struct {
@@ -75,12 +78,19 @@ type typeEnt struct {
 	effect *types.EffectInfo
 	alias  *types.AliasInfo
 	lalias *localAlias // a local alias, expanded on demand
+	class  *types.ClassInfo
 	span   diag.Span
 }
 
-type classEnt struct {
-	info *types.ClassInfo
-	span diag.Span
+// what names the kind of entity for messages.
+func (t *typeEnt) what() string {
+	switch {
+	case t.class != nil:
+		return "class"
+	case t.effect != nil:
+		return "effect"
+	}
+	return "type"
 }
 
 type valueKind uint8
@@ -154,6 +164,8 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		instances:    map[types.InstanceID]*instEnt{},
 		defByName:    map[string]*topDef{},
 		qualifyCache: map[string]string{},
+		litCalls:     map[*core.Call]litInfo{},
+		litPats:      map[*core.Lit]litInfo{},
 	}
 	if c.file == "" {
 		c.file = m.Span().File
@@ -222,7 +234,7 @@ func scopeOf(i *iface.Interface) *scope {
 		}
 	}
 	for _, cl := range i.Classes {
-		s.classes[cl.Name.Name] = &classEnt{info: cl}
+		s.types[cl.Name.Name] = &typeEnt{q: cl.Name, class: cl}
 		for _, m := range cl.Methods {
 			if _, ok := s.values[m.Name]; !ok {
 				s.values[m.Name] = &valueEnt{kind: valMethod, q: cl.Name, class: cl, method: m}
@@ -248,6 +260,11 @@ func (c *checker) resolveImports() {
 	seenQual := map[string]diag.Span{}
 	for i := range c.mod.Imports {
 		im := &c.mod.Imports[i]
+		if im.Kind == syntax.ImportJS {
+			c.add(diag.Errorf(CodeJSImport, im.Span(), "import js is reserved for the JavaScript backend, which does not exist yet").
+				WithNote("Kelp modules and Go packages (import go) can be imported"))
+			continue
+		}
 		if im.Kind == syntax.ImportGo {
 			info := &goImportInfo{imp: im, path: im.Path}
 			c.goImports = append(c.goImports, info)
@@ -292,7 +309,7 @@ func (c *checker) resolveImports() {
 			info.names = map[string]bool{}
 			for _, n := range im.Names {
 				s := info.scope
-				if s.types[n.Text] == nil && s.classes[n.Text] == nil && s.values[n.Text] == nil {
+				if s.types[n.Text] == nil && s.values[n.Text] == nil {
 					c.errorf(CodeNotExported, n.Span(), "module %s does not export %s", im.Path, n.Text)
 					continue
 				}
@@ -416,10 +433,17 @@ func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {
 		func(s *scope) []string { return keysOf(s.types) })
 }
 
-func (c *checker) lookupClass(q *syntax.QualName) (*classEnt, bool) {
-	return lookupIn(c, q, "class", func(s *scope) *classEnt { return s.classes[q.Name] },
-		func(v *classEnt) bool { return v == nil }, func(t *classEnt) string { return t.info.Name.String() },
-		func(s *scope) []string { return keysOf(s.classes) })
+// lookupClass resolves a class name, reporting names that are not classes.
+func (c *checker) lookupClass(q *syntax.QualName) (*types.ClassInfo, bool) {
+	ent, ok := c.lookupType(q)
+	if !ok {
+		return nil, false
+	}
+	if ent.class == nil {
+		c.errorf(CodeNotEffectOrClass, q.Span(), "%s is a %s, not a class", q.String(), ent.what())
+		return nil, false
+	}
+	return ent.class, true
 }
 
 // qualify renders a canonical name the way the user can write it in this
@@ -460,4 +484,21 @@ func (c *checker) freshVar(name string, t types.Type) *core.Var {
 func (c *checker) freshDictVar(cn types.Constraint) *core.DictVar {
 	c.nextVar++
 	return &core.DictVar{Name: "d" + strings.ToLower(cn.Class.Name), ID: c.nextVar, Constraint: cn}
+}
+
+// valueExists reports, without diagnostics, whether a value name resolves.
+func (c *checker) valueExists(q *syntax.QualName) bool {
+	if q.Qualifier != "" {
+		info := c.quals[q.Qualifier]
+		return info != nil && info.scope.values[q.Name] != nil
+	}
+	if c.local.values[q.Name] != nil {
+		return true
+	}
+	for _, info := range c.imports {
+		if info.names[q.Name] && info.scope.values[q.Name] != nil {
+			return true
+		}
+	}
+	return c.prelude != nil && c.prelude.values[q.Name] != nil
 }

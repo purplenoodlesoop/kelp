@@ -1,0 +1,27 @@
+Go's int inside containers is Go.Int: sort.Ints takes Go.Slice<Go.Int>,
+converted with the Std.Go natives. Error constructors return a plain
+Go.Error without failing.
+-- Main.kelp --
+import Std.Go
+import go "sort" as Sort
+import go "errors" as Errors
+
+export { Go } sorted(Array<Int64> xs) -> Array<Int64> {
+  ints = Go.arrayToInts(xs)
+  Sort.Ints(ints)
+  Go.intsToArray(ints)
+}
+
+export { Go } oops() -> String {
+  Go.errorMessage(Errors.New("oops"))
+}
+
+export one() -> Go.Int {
+  Go.int64ToInt(1)
+}
+-- Bad.kelp --
+import go "sort" as Sort
+
+export { Go } wrong(Array<Int64> xs) -> Unit {
+  Sort.Ints(xs)
+}

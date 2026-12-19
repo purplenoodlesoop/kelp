@@ -2,7 +2,8 @@
 // section 9). Import it as "import Std.Go" to write Go.Ptr<T> and Go.Error
 // and to call the conversions as Go.errorMessage(error) and so on.
 //
-// DRAFT, extended as the examples need. The opaque types Error, Ptr, Bytes,
+// Extended as the examples need; this file is the authoritative list of
+// the natives of Std.Go. The opaque types Error, Ptr, Bytes,
 // Slice, Map and Any are declared by the compiler (types.Builtins) and
 // exported from here. Every function below is a native implemented in rt as
 // N_Std_Go_<name>.
@@ -12,3 +13,10 @@ export bytesToString(Bytes) -> String
 export stringToBytes(String) -> Bytes
 export sliceToArray(Slice<a>) -> Array<a>
 export stringsToSlice(Array<String>) -> Slice<String>
+
+// Go's int inside a slice, map or pointer is the opaque Go.Int
+// ([]int is Slice<Int>); these convert it to and from Kelp's Int64.
+export intToInt64(Int) -> Int64
+export int64ToInt(Int64) -> Int
+export intsToArray(Slice<Int>) -> Array<Int64>
+export arrayToInts(Array<Int64>) -> Slice<Int>

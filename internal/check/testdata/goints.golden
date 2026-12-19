@@ -1,0 +1,21 @@
+== Main.kelp
+(module Main
+  (import Std.Go)
+  (import Std.Prelude)
+  (go-import "sort" Sort)
+  (go-import "errors" Errors)
+  (def Main.sorted : { Go } (Array<Int64>) -> Array<Int64> exported
+    (xs#1)
+    (block
+      (let ints#2 (call (global Std.Go.arrayToInts) xs#1))
+      (do (gocall sort.Ints ints#2))
+      (call (global Std.Go.intsToArray) ints#2)))
+  (def Main.oops : { Go } () -> String exported
+    ()
+    (call (global Std.Go.errorMessage) (gocall errors.New (lit String "oops"))))
+  (def Main.one : () -> Go.Int exported () (call (global Std.Go.int64ToInt) (lit Int64 1))))
+== Bad.kelp
+Bad.kelp:4:13: error[E0300]: type mismatch: expected Go.Slice<Go.Int>, found Array<Int64>
+4 |   Sort.Ints(xs)
+  |             ^~
+    note: Go.Slice does not match Array

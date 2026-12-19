@@ -20,31 +20,39 @@ func (c *checker) bindName(binds map[string]*core.Var, name string, v *core.Var,
 	binds[name] = v
 }
 
-// patternNames lists the variables a pattern binds, in source order.
-func patternNames(p syntax.Pattern) []string {
+type binder struct {
+	name string
+	span diag.Span
+}
+
+// patternBinders lists the variables a pattern binds, in source order.
+func patternBinders(p syntax.Pattern) []binder {
 	switch p := p.(type) {
 	case *syntax.VarPat:
-		return []string{p.Name}
-	case *syntax.CtorPat:
-		var out []string
+		if p.Name == "_" {
+			return nil
+		}
+		return []binder{{p.Name, p.Span()}}
+	case *syntax.VariantPat:
+		var out []binder
 		for _, a := range p.Args {
-			out = append(out, patternNames(a)...)
+			out = append(out, patternBinders(a)...)
 		}
 		return out
 	case *syntax.TuplePat:
-		var out []string
+		var out []binder
 		for _, a := range p.Elems {
-			out = append(out, patternNames(a)...)
+			out = append(out, patternBinders(a)...)
 		}
 		return out
 	case *syntax.RecordPat:
-		var out []string
+		var out []binder
 		for _, f := range p.Fields {
-			out = append(out, patternNames(f.Pattern)...)
+			out = append(out, patternBinders(f.Pattern)...)
 		}
 		return out
 	case *syntax.ParenPat:
-		return patternNames(p.Inner)
+		return patternBinders(p.Inner)
 	}
 	return nil
 }
@@ -116,14 +124,14 @@ func (c *checker) pattern(x *ctx, p syntax.Pattern, t types.Type, binds map[stri
 			out.Fields = append(out.Fields, core.PField{Label: f.Name.Text, Pat: c.pattern(x, f.Pattern, fs[i].Type, binds)})
 		}
 		return out
-	case *syntax.CtorPat:
-		ent, ok := c.lookupValue(p.Ctor)
+	case *syntax.VariantPat:
+		ent, ok := c.lookupValue(p.Variant)
 		if !ok {
 			c.patternArgsAnyway(x, p.Args, binds)
 			return &core.PWild{Info: core.Info{Span: p.Span(), Type: types.ErrorType}}
 		}
 		if ent.kind != valCtor {
-			c.errorf(CodeUnknownName, p.Ctor.Span(), "%s is not a constructor", p.Ctor.String())
+			c.errorf(CodeUnknownName, p.Variant.Span(), "%s is not a variant", p.Variant.String())
 			c.patternArgsAnyway(x, p.Args, binds)
 			return &core.PWild{Info: core.Info{Span: p.Span(), Type: types.ErrorType}}
 		}
@@ -134,7 +142,7 @@ func (c *checker) pattern(x *ctx, p syntax.Pattern, t types.Type, binds map[stri
 			}
 		}
 		if len(p.Args) != len(fields) {
-			c.add(diag.Errorf(CodePatternArity, p.Span(), "the constructor %s has %d field%s, but the pattern has %d",
+			c.add(diag.Errorf(CodePatternArity, p.Span(), "the variant %s has %d field%s, but the pattern has %d",
 				ent.ctor.Name, len(fields), plural(len(fields)), len(p.Args)))
 			c.patternArgsAnyway(x, p.Args, binds)
 			return &core.PWild{Info: core.Info{Span: p.Span(), Type: types.ErrorType}}
@@ -165,7 +173,7 @@ func (c *checker) litPattern(x *ctx, p *syntax.LitPat, t types.Type) core.Patter
 		// (finish); here it must be a Num type.
 		if num := c.classByQ[types.NumClass]; num != nil {
 			var dummy core.Dict
-			x.b.want(types.Constraint{Class: num.Name, Type: t}, &dummy, p.Span())
+			x.b.wanted = append(x.b.wanted, &wanted{c: types.Constraint{Class: num.Name, Type: t}, slot: &dummy, span: p.Span(), literal: true})
 		}
 		lit.Kind = core.LitInt
 		lit.Int = int64(l.Value)

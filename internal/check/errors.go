@@ -257,7 +257,7 @@ func (c *checker) mismatch(span diag.Span, expected, found types.Type, err error
 			if !isRigid(v) {
 				v = ue.Right
 			}
-			d = d.WithNote("%s is a type variable of the signature: the definition must work for every %s", c.show(v)[0], c.show(v)[0])
+			d = d.WithNote("%s is a type variable of the declaration: the body must work for every %s", c.show(v)[0], c.show(v)[0])
 		}
 	}
 	c.add(d)

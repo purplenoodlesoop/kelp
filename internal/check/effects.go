@@ -16,10 +16,37 @@ func (c *checker) effects(x *ctx, span diag.Span, row *types.EffectRow) {
 		return
 	}
 	x.b.sites = append(x.b.sites, effSite{span: span, row: row})
-	err := c.supply.SubRow(row, x.amb)
+	pending, err := c.supply.SubRowDeferred(row, x.amb)
+	if pending {
+		x.b.pending = append(x.b.pending, pendingRow{x: *x, span: span, row: row})
+		return
+	}
 	if err == nil {
 		return
 	}
+	c.effectError(x, span, row, err)
+}
+
+// pendingRow is an inclusion of a rigid row variable in a context row
+// whose tail was still open; it is decided when the body is complete.
+type pendingRow struct {
+	x    ctx
+	span diag.Span
+	row  *types.EffectRow
+}
+
+// settleRows decides the pending inclusions of a body.
+func (c *checker) settleRows(b *body) {
+	for i := 0; i < len(b.pending); i++ {
+		p := b.pending[i]
+		if err := c.supply.SubRow(p.row, p.x.amb); err != nil {
+			c.effectError(&p.x, p.span, p.row, err)
+		}
+	}
+	b.pending = nil
+}
+
+func (c *checker) effectError(x *ctx, span diag.Span, row *types.EffectRow, err error) {
 	ue, ok := err.(*types.UnifyError)
 	if !ok || ue.Kind != types.MissingEffect {
 		c.mismatch(span, x.amb, row, err)
@@ -51,17 +78,14 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 	switch o.kind {
 	case originValue:
 		d = diag.Errorf(CodeEffectfulTopLevel, span, "the top-level value %s cannot perform effects, but this performs %s", o.name, label).
-			WithNote("make it a function, `%s() = ...`, or handle the effect", o.name)
-	case originTest:
-		d = diag.Errorf(CodeEffectfulTest, span, "a test may only perform Go, but this performs %s", label).
-			WithNote("handle the effect inside the test, for example with try or runState")
+			WithNote("a constant must be pure: make it a function, `%s() -> T { ... }`, or handle the effect", o.name)
 	case originSig:
-		d = diag.Errorf(CodeUnhandledEffect, span, "%s: %s does not declare it", what, o.name)
+		d = diag.Errorf(CodeUnhandledEffect, span, "%s: %s does not require it", what, o.name)
 		d = d.WithRelated(o.span, "%s may perform only %s", o.name, amb)
-		d = d.WithNote("handle it with `handle ... { ... }` around this call, or add it to the signature of %s", o.name)
+		d = d.WithNote("handle it with a match that has an arm for each of its operations, or add it to the requirements of %s", o.name)
 		if !isRowVar {
 			if fix := c.addEffectFix(o.fn, label); fix != nil {
-				d = d.WithFix("add "+label+" to the signature", *fix)
+				d = d.WithFix("add "+label+" to the requirements of "+o.name, *fix)
 			}
 		}
 	case originMethod:
@@ -79,73 +103,22 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 	c.add(d)
 }
 
-// addEffectFix inserts an effect label into a signature's row.
-func (c *checker) addEffectFix(fn *syntax.FuncType, label string) *diag.TextEdit {
+// addEffectFix adds an effect to a function's requirement braces.
+func (c *checker) addEffectFix(fn *syntax.FuncDecl, label string) *diag.TextEdit {
 	if fn == nil {
 		return nil
 	}
-	if fn.Effects == nil {
-		end := fn.Span()
-		at := diag.Span{File: end.File, Start: end.End, End: end.End}
-		return &diag.TextEdit{Span: at, NewText: " ! {" + label + "}"}
+	if fn.Reqs == nil {
+		at := fn.Name.Span()
+		at.End = at.Start
+		return &diag.TextEdit{Span: at, NewText: "{ " + label + " } "}
 	}
-	r := fn.Effects
-	if r.Bare {
-		if r.Tail == nil {
-			return nil
-		}
-		return &diag.TextEdit{Span: r.Span(), NewText: "{" + label + " | " + r.Tail.Text + "}"}
-	}
-	end := r.Span().End
-	if end.Col < 2 {
-		return nil
-	}
-	close := diag.Pos{Offset: end.Offset - 1, Line: end.Line, Col: end.Col - 1}
-	text := label
-	if len(r.Effects) > 0 {
-		last := r.Effects[len(r.Effects)-1].Span().End
+	r := fn.Reqs
+	if len(r.Items) > 0 {
+		last := r.Items[len(r.Items)-1].Span().End
 		return &diag.TextEdit{Span: diag.Span{File: r.Span().File, Start: last, End: last}, NewText: ", " + label}
 	}
-	if r.Tail != nil {
-		start := r.Span().Start
-		at := diag.Pos{Offset: start.Offset + 1, Line: start.Line, Col: start.Col + 1}
-		return &diag.TextEdit{Span: diag.Span{File: r.Span().File, Start: at, End: at}, NewText: label + " "}
-	}
-	return &diag.TextEdit{Span: diag.Span{File: r.Span().File, Start: close, End: close}, NewText: text}
-}
-
-// checkTestEffects verifies that a test body performs at most Go and
-// closes its row. It reports at the first site performing each other
-// effect.
-func (c *checker) checkTestEffects(b *body, amb *types.EffectRow, nameSpan diag.Span) *types.EffectRow {
-	z := types.ZonkRow(amb)
-	reported := map[string]bool{}
-	for _, l := range z.Labels {
-		q, _ := labelQName(l)
-		if q == types.GoEffect || reported[q.String()] || types.ContainsError(l) {
-			continue
-		}
-		reported[q.String()] = true
-		span := nameSpan
-		for _, s := range b.sites {
-			found := false
-			for _, sl := range types.ZonkRow(s.row).Labels {
-				if sq, _ := labelQName(sl); sq == q {
-					found = true
-				}
-			}
-			if found {
-				span = s.span
-				break
-			}
-		}
-		c.add(diag.Errorf(CodeEffectfulTest, span, "a test may only perform Go, but this performs %s", c.show(l)[0]).
-			WithNote("handle the effect inside the test, for example with try or runState"))
-	}
-	if m, ok := types.Resolve(z.Tail).(*types.Meta); ok {
-		m.Ref = &types.EffectRow{}
-	}
-	return types.ZonkRow(amb)
+	return &diag.TextEdit{Span: r.Span(), NewText: "{ " + label + " }"}
 }
 
 func labelQName(l types.Type) (types.QName, bool) {
@@ -157,32 +130,46 @@ func labelQName(l types.Type) (types.QName, bool) {
 }
 
 // ---------------------------------------------------------------------------
-// Handlers
+// Handling matches
 
 type handledEffect struct {
-	info    *types.EffectInfo
-	label   types.Type
-	args    map[*types.Var]types.Type
-	clauses map[string]*syntax.OpClause
-	first   *syntax.OpClause
+	info  *types.EffectInfo
+	label types.Type
+	args  map[*types.Var]types.Type
+	arms  map[string]*syntax.OpArm
+	first *syntax.OpArm
 }
 
-func (c *checker) inferHandle(x *ctx, h *syntax.Handle, want types.Type) (core.Expr, types.Type) {
+// inferHandlingMatch checks a match with operation arms (SPEC.md section 7)
+// and elaborates it to core.Handle (doc/architecture.md, "Handling
+// match").
+func (c *checker) inferHandlingMatch(x *ctx, e *syntax.Match, want types.Type) (core.Expr, types.Type) {
 	var effs []*handledEffect
 	byName := map[types.QName]*handledEffect{}
-	for _, cl := range h.Clauses {
-		ent, ok := c.lookupValue(cl.Op)
+	var resultArms []syntax.Arm
+	for _, a := range e.Arms {
+		arm, ok := a.(*syntax.OpArm)
+		if !ok {
+			resultArms = append(resultArms, a)
+			continue
+		}
+		if !c.valueExists(arm.Op) {
+			c.add(diag.Errorf(CodeUnknownOperation, arm.Op.Span(), "%s is not an operation of any effect in scope", arm.Op.String()).
+				WithNote("an arm headed by a lower-case name handles an effect operation; patterns start with a variant, a literal, ( or {"))
+			continue
+		}
+		ent, ok := c.lookupValue(arm.Op)
 		if !ok {
 			continue
 		}
 		if ent.kind != valOp {
-			c.add(diag.Errorf(CodeUnknownOperation, cl.Op.Span(), "%s is not an effect operation", cl.Op.String()).
-				WithNote("a handler clause names an operation of an effect, as in `fail(e) => ...`"))
+			c.add(diag.Errorf(CodeUnknownOperation, arm.Op.Span(), "%s is not an effect operation", arm.Op.String()).
+				WithNote("an arm headed by a lower-case name handles an operation, as in `fail(e) -> ...`; patterns start with a variant, a literal, ( or {"))
 			continue
 		}
 		he := byName[ent.effect.Name]
 		if he == nil {
-			he = &handledEffect{info: ent.effect, args: map[*types.Var]types.Type{}, clauses: map[string]*syntax.OpClause{}, first: cl}
+			he = &handledEffect{info: ent.effect, args: map[*types.Var]types.Type{}, arms: map[string]*syntax.OpArm{}, first: arm}
 			var targs []types.Type
 			for _, p := range ent.effect.Params {
 				m := c.supply.Meta(p.Kind, level)
@@ -193,63 +180,71 @@ func (c *checker) inferHandle(x *ctx, h *syntax.Handle, want types.Type) (core.E
 			byName[ent.effect.Name] = he
 			effs = append(effs, he)
 		}
-		if prev, dup := he.clauses[ent.op.Name]; dup {
-			c.add(diag.Errorf(CodeDuplicateClause, cl.Op.Span(), "the operation %s is handled twice", ent.op.Name).
-				WithRelated(prev.Op.Span(), "first clause"))
+		if prev, dup := he.arms[ent.op.Name]; dup {
+			c.add(diag.Errorf(CodeDuplicateClause, arm.Op.Span(), "the operation %s is handled twice", ent.op.Name).
+				WithRelated(prev.Op.Span(), "first arm"))
 			continue
 		}
-		he.clauses[ent.op.Name] = cl
+		he.arms[ent.op.Name] = arm
 	}
 	for _, he := range effs {
 		var missing []string
 		for _, op := range he.info.Ops {
-			if he.clauses[op.Name] == nil {
+			if he.arms[op.Name] == nil {
 				missing = append(missing, op.Name)
 			}
 		}
 		if len(missing) > 0 {
-			d := diag.Errorf(CodeIncompleteHandler, he.first.Op.Span(), "the handler for %s has no clause for %s",
+			d := diag.Errorf(CodeIncompleteHandler, he.first.Op.Span(), "this match handles %s but has no arm for %s",
 				c.qualify(he.info.Name), strings.Join(missing, ", "))
-			d = d.WithNote("a handle must give a clause for every operation of each effect it handles")
+			d = d.WithNote("a match that handles an effect needs an arm for every operation of it")
+			for _, n := range missing {
+				for _, op := range he.info.Ops {
+					if op.Name == n {
+						d = d.WithNote("add an arm `%s(%s) -> ...`", n, strings.Repeat("_, ", max(len(op.Params)-1, 0))+underscoreIf(len(op.Params) > 0))
+					}
+				}
+			}
 			c.add(d)
 		}
 	}
 
-	// The action runs with the handled effects added to the ambient row.
+	// The handled computation runs with the handled effects added to the
+	// ambient row.
 	labels := make([]types.Type, len(effs))
 	for i, he := range effs {
 		labels[i] = he.label
 	}
-	innerRow := &types.EffectRow{Labels: labels, Tail: x.amb}
 	inner := *x
-	inner.amb = innerRow
-	action, at := c.infer(&inner, h.Action)
+	inner.amb = &types.EffectRow{Labels: labels, Tail: x.amb}
+	action, at := c.infer(&inner, e.Scrutinee)
 
 	c.nextHandle++
 	id := c.nextHandle
-	result := want
-	if result == nil {
-		result = c.meta()
-	}
-	out := &core.Handle{Info: core.Info{Span: h.Span(), Type: result}, ID: id, Body: action}
-	if h.Return != nil {
-		binds := map[string]*core.Var{}
-		pat := c.pattern(x, h.Return.Param, at, binds)
-		c.irrefutable(pat, h.Return.Param.Span(), "return clause")
-		rx := *x
-		rx.env = bindAll(x.env, binds, []syntax.Pattern{h.Return.Param})
-		body := c.check(&rx, h.Return.Body, result)
-		v, lets := patternParam(c, pat, at, h.Return.Param.Span())
-		out.Return = &core.ReturnClause{Span: h.Return.Span(), Param: v, Body: withLets(h.Return.Body.Span(), lets, body)}
+	var result types.Type
+	out := &core.Handle{Info: core.Info{Span: e.Span()}, ID: id, Body: action}
+	if len(resultArms) > 0 {
+		v := c.freshVar("result", at)
+		rt, arms := c.resultArms(x, resultArms, at, want)
+		m := &core.Match{Info: core.Info{Span: e.Span(), Type: rt},
+			Scrutinee: &core.Local{Info: core.Info{Span: e.Scrutinee.Span(), Type: at}, Var: v}, Arms: arms}
+		c.exhaustiveArms(e, resultArms, m, at)
+		out.Return = &core.ReturnClause{Span: e.Span(), Param: v, Body: m}
+		result = rt
 	} else {
-		c.unify(h.Action.Span(), result, at)
+		result = at
+		if want != nil {
+			c.unify(e.Scrutinee.Span(), want, at)
+			result = want
+		}
 	}
+	out.Type = result
 
 	for _, he := range effs {
 		hd := &core.Handler{Effect: he.info.Name}
 		for _, op := range he.info.Ops {
-			cl := he.clauses[op.Name]
-			if cl == nil {
+			arm := he.arms[op.Name]
+			if arm == nil {
 				continue
 			}
 			sub := map[*types.Var]types.Type{}
@@ -264,33 +259,27 @@ func (c *checker) inferHandle(x *ctx, h *syntax.Handle, want types.Type) (core.E
 				ps[i] = types.Subst(p, sub)
 			}
 			res := types.Subst(op.Result, sub)
-			if len(cl.Params) != len(ps) {
-				c.errorf(CodePatternArity, cl.Span(), "the operation %s takes %d argument%s, but the clause has %d",
-					op.Name, len(ps), plural(len(ps)), len(cl.Params))
+			if len(arm.Params) != len(ps) {
+				c.errorf(CodePatternArity, arm.Span(), "the operation %s takes %d argument%s, but the arm has %d",
+					op.Name, len(ps), plural(len(ps)), len(arm.Params))
 				continue
 			}
-			params, en, lets := c.bindParams(x, cl.Params, ps)
+			params, en, lets := c.bindParams(x, arm.Params, ps)
 			cx := *x
 			cx.env = en
 			cx.clause = &clauseCtx{id: id, result: result}
-			body := c.check(&cx, cl.Body, res)
-			hd.Clauses = append(hd.Clauses, &core.Clause{Span: cl.Span(), Op: op.Name, Index: op.Index, Params: params,
-				Body: withLets(cl.Body.Span(), lets, body)})
+			body := c.check(&cx, arm.Body, res)
+			hd.Clauses = append(hd.Clauses, &core.Clause{Span: arm.Span(), Op: op.Name, Index: op.Index, Params: params,
+				Body: withLets(arm.Body.Span(), lets, body)})
 		}
 		out.Effects = append(out.Effects, hd)
 	}
 	return out, result
 }
 
-// patternParam turns an elaborated pattern into a parameter variable and
-// destructuring lets.
-func patternParam(c *checker, pat core.Pattern, t types.Type, span diag.Span) (*core.Var, []core.Stmt) {
-	switch p := pat.(type) {
-	case *core.PVar:
-		return p.Var, nil
-	case *core.PWild:
-		return c.freshVar("_", t), nil
+func underscoreIf(b bool) string {
+	if b {
+		return "_"
 	}
-	v := c.freshVar("p", t)
-	return v, []core.Stmt{&core.Let{Span: span, Pat: pat, Value: &core.Local{Info: core.Info{Span: span, Type: t}, Var: v}}}
+	return ""
 }

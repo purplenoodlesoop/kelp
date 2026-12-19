@@ -67,6 +67,7 @@ type solver struct {
 	stuckSpan []diag.Span
 	residuals []*residual
 	span      diag.Span
+	literal   bool
 	failed    bool
 }
 
@@ -154,14 +155,15 @@ func (s *solver) noInstance(k types.Constraint, t types.Type, top types.Constrai
 		return
 	}
 	c := s.c
-	p := c.printer()
 	shown := c.show(t, top.Type)
-	d := diag.Errorf(CodeNoInstance, s.span, "no instance %s<%s>", p.Constraint(types.Constraint{Class: k.Class, Type: types.ErrorType})[:len(c.qualify(k.Class))], shown[0])
+	d := diag.Errorf(CodeNoInstance, s.span, "no instance %s<%s>", c.qualify(k.Class), shown[0])
 	if top.Class != k.Class || shown[1] != shown[0] {
 		d = d.WithNote("required by %s<%s>", c.qualify(top.Class), shown[1])
 	}
 	if _, isVar := types.Resolve(t).(*types.Var); isVar {
-		d = d.WithNote("add the constraint to the signature: `where %s<%s>`", c.qualify(k.Class), shown[0])
+		d = d.WithNote("add %s<%s> to the requirements of the declaration, as in { %s<%s> }", c.qualify(k.Class), shown[0], c.qualify(k.Class), shown[0])
+	} else if s.literal && k.Class == types.NumClass {
+		d = d.WithNote("an integer literal needs a type with an instance of %s: Int, Int64, Float or another number type", c.qualify(k.Class))
 	} else if op := operatorOf(k.Class); op != "" {
 		d = d.WithNote("the operator %s needs an instance of %s", op, c.qualify(k.Class))
 	}
@@ -253,6 +255,7 @@ func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*type
 	s := &solver{c: c, gs: gs}
 	for _, w := range ws {
 		s.span = w.span
+		s.literal = w.literal
 		if w.optional {
 			try := &solver{c: c, gs: gs, dry: true}
 			try.entail(w.c, w.c, 0)

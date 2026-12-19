@@ -14,13 +14,12 @@ import (
 const level = 1
 
 // body is the state shared by one top-level item being checked (a
-// definition, an instance method, a class default, a test).
+// function, a constant, an instance method, a class default).
 type body struct {
 	owner   *topDef
 	wanted  []*wanted
-	recRefs []*recRef
 	sites   []effSite
-	inTest  bool
+	pending []pendingRow
 }
 
 // wanted is a class constraint to be solved; the dictionary goes to slot.
@@ -29,14 +28,7 @@ type wanted struct {
 	slot     *core.Dict
 	span     diag.Span
 	optional bool
-}
-
-// recRef is a reference to a member of the definition group being
-// inferred; its dictionaries are filled once the group is generalized.
-type recRef struct {
-	app    *core.DictApp
-	target *topDef
-	span   diag.Span
+	literal  bool // the Num constraint of an integer literal
 }
 
 type effSite struct {
@@ -49,18 +41,28 @@ type env struct {
 	parent *env
 	name   string
 	v      *core.Var
+	span   diag.Span
 }
 
-func (e *env) lookup(name string) *core.Var {
+func (e *env) find(name string) *env {
 	for ; e != nil; e = e.parent {
 		if e.name == name {
-			return e.v
+			return e
 		}
 	}
 	return nil
 }
 
-func (e *env) bind(name string, v *core.Var) *env { return &env{parent: e, name: name, v: v} }
+func (e *env) lookup(name string) *core.Var {
+	if f := e.find(name); f != nil {
+		return f.v
+	}
+	return nil
+}
+
+func (e *env) bind(name string, v *core.Var, span diag.Span) *env {
+	return &env{parent: e, name: name, v: v, span: span}
+}
 
 // clauseCtx is the innermost handler clause, the target of abort.
 type clauseCtx struct {
@@ -72,6 +74,7 @@ type clauseCtx struct {
 // effect row (what the enclosing function may perform) and handler clause.
 type ctx struct {
 	b      *body
+	tvs    *tvScope // type variables of the enclosing declaration
 	env    *env
 	amb    *types.EffectRow
 	origin *ambOrigin
@@ -84,7 +87,6 @@ const (
 	originInferred originKind = iota
 	originSig
 	originValue
-	originTest
 	originMethod
 	originExpected
 	originCallback
@@ -95,7 +97,7 @@ type ambOrigin struct {
 	kind originKind
 	name string
 	span diag.Span
-	fn   *syntax.FuncType // the signature's function type, for fixes
+	fn   *syntax.FuncDecl // the declaration, for fixes
 }
 
 func (b *body) want(k types.Constraint, slot *core.Dict, span diag.Span) {
@@ -170,23 +172,41 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 	case *syntax.Match:
 		ce, _ := c.inferMatch(x, e, want)
 		return ce
-	case *syntax.Handle:
-		ce, _ := c.inferHandle(x, e, want)
-		return ce
 	case *syntax.Lambda:
 		if f, ok := types.Resolve(want).(*types.Func); ok && len(f.Params) == len(e.Params) {
 			origin := &ambOrigin{kind: originExpected, span: e.Span()}
 			if x.origin != nil && x.origin.kind == originCallback {
 				origin = x.origin
 			}
-			return c.inferLambda(x, e, f, origin)
+			ce, _ := c.inferLambda(x, e, f, origin)
+			return ce
 		}
 	}
-	ce, got := c.infer(x, e)
-	if !c.unify(e.Span(), want, got) {
+	if isNumberLiteral(e) && !c.numericType(want) {
+		c.add(diag.Errorf(CodeTypeMismatch, e.Span(), "type mismatch: expected %s, found an integer literal", c.show(want)[0]).
+			WithNote("integer literals have a number type: Int, Int64, Float or another type with a Num instance"))
+		ce, _ := c.infer(x, e)
 		return ce
 	}
+	ce, got := c.infer(x, e)
+	c.unify(e.Span(), want, got)
 	return ce
+}
+
+// numericType reports whether t could be the type of an integer literal:
+// anything but a known type constructor without a Num instance.
+func (c *checker) numericType(t types.Type) bool {
+	z := types.Zonk(t)
+	if types.ContainsError(z) {
+		return true
+	}
+	hq, ok := types.HeadName(z)
+	if !ok {
+		_, isRecord := z.(*types.Record)
+		_, isFunc := z.(*types.Func)
+		return !isRecord && !isFunc
+	}
+	return c.instances[types.InstanceID{Class: types.NumClass, Head: hq}] != nil
 }
 
 func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
@@ -244,14 +264,12 @@ func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 		return c.inferBinary(x, e)
 	case *syntax.Unary:
 		return c.inferUnary(x, e)
-	case *syntax.Handle:
-		return c.inferHandle(x, e, nil)
 	case *syntax.Abort:
 		return c.inferAbort(x, e)
 	case *syntax.BadExpr:
 		return errExpr(e.Span()), types.ErrorType
 	}
-	c.errorf(CodeTypeMismatch, e.Span(), "unsupported expression")
+	c.errorf(CodeTypeMismatch, e.Span(), "internal error: the checker does not know this kind of expression")
 	return errExpr(e.Span()), types.ErrorType
 }
 
@@ -283,7 +301,7 @@ func (c *checker) intLit(x *ctx, span diag.Span, v uint64, neg bool) (core.Expr,
 	lit := &core.Lit{Info: core.Info{Span: span, Type: types.Int64}, Kind: core.LitInt64, Int: val}
 	m := &core.Method{Info: core.Info{Span: span, Type: &types.Func{Params: []types.Type{types.Int64}, Result: t, Effects: types.PureRow()}},
 		Class: num.Name, Name: types.FromInt.Method, Index: fi.Index}
-	x.b.want(types.Constraint{Class: num.Name, Type: t}, &m.Dict, span)
+	x.b.wanted = append(x.b.wanted, &wanted{c: types.Constraint{Class: num.Name, Type: t}, slot: &m.Dict, span: span, literal: true})
 	call := &core.Call{Info: core.Info{Span: span, Type: t}, Fn: m, Args: []core.Expr{lit}}
 	c.litCalls[call] = litInfo{value: v, neg: neg}
 	return call, t
@@ -328,16 +346,6 @@ func (c *checker) valueRef(x *ctx, ent *valueEnt, span diag.Span) (core.Expr, ty
 	switch ent.kind {
 	case valGlobal:
 		if td := ent.def; td != nil {
-			if td.scheme == nil {
-				if td.mono == nil {
-					// Only reachable after an earlier error.
-					return errExpr(span), types.ErrorType
-				}
-				g := &core.Global{Info: core.Info{Span: span, Type: td.mono}, Name: td.q}
-				app := &core.DictApp{Info: core.Info{Span: span, Type: td.mono}, Fn: g}
-				x.b.recRefs = append(x.b.recRefs, &recRef{app: app, target: td, span: span})
-				return app, td.mono
-			}
 			return c.instantiateGlobal(x, span, td.q, td.scheme)
 		}
 		return c.instantiateGlobal(x, span, ent.q, ent.scheme)
@@ -531,7 +539,22 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		return c.applyFn(x, e, fc, ft, fn.Name)
 	}
 	fnCore, ft := c.infer(x, e.Fn)
-	return c.applyFn(x, e, fnCore, ft, "")
+	name := ""
+	if id, ok := stripParens(e.Fn).(*syntax.Ident); ok {
+		name = id.Name.String()
+	}
+	return c.applyFn(x, e, fnCore, ft, name)
+}
+
+func isNumberLiteral(e syntax.Expr) bool {
+	switch e := stripParens(e).(type) {
+	case *syntax.IntLit:
+		return true
+	case *syntax.Unary:
+		_, ok := stripParens(e.X).(*syntax.IntLit)
+		return ok && e.Op == syntax.OpNeg
+	}
+	return false
 }
 
 func (c *checker) inferArgs(x *ctx, args []syntax.Expr) {
@@ -641,7 +664,6 @@ func (c *checker) perform(x *ctx, e *syntax.Call, ef *types.EffectInfo, op *type
 func (c *checker) bindParams(x *ctx, pats []syntax.Pattern, ts []types.Type) ([]*core.Var, *env, []core.Stmt) {
 	params := make([]*core.Var, len(pats))
 	var lets []core.Stmt
-	en := x.env
 	binds := map[string]*core.Var{}
 	for i, p := range pats {
 		inner := stripParenPat(p)
@@ -660,11 +682,34 @@ func (c *checker) bindParams(x *ctx, pats []syntax.Pattern, ts []types.Type) ([]
 		lets = append(lets, &core.Let{Span: p.Span(), Pat: cp,
 			Value: &core.Local{Info: core.Info{Span: p.Span(), Type: ts[i]}, Var: params[i]}})
 	}
-	for _, p := range pats {
-		_ = p
+	return params, c.bindAll(x.env, binds, pats), lets
+}
+
+// bindNames binds plain parameter names (function and instance method
+// parameters).
+func (c *checker) bindNames(en *env, names []*syntax.Name, ts []types.Type) ([]*core.Var, *env) {
+	params := make([]*core.Var, len(names))
+	for i, n := range names {
+		var t types.Type = types.ErrorType
+		if i < len(ts) {
+			t = ts[i]
+		}
+		if n == nil {
+			params[i] = c.freshVar("_", t)
+			continue
+		}
+		params[i] = c.freshVar(n.Text, t)
+		if n.Text == "_" {
+			continue
+		}
+		if prev := en.find(n.Text); prev != nil {
+			c.add(diag.Errorf(CodeRebinding, n.Span(), "the name %s is already bound", n.Text).
+				WithRelated(prev.span, "the earlier binding"))
+			continue
+		}
+		en = en.bind(n.Text, params[i], n.Span())
 	}
-	en = bindAll(en, binds, pats)
-	return params, en, lets
+	return params, en
 }
 
 func stripParenPat(p syntax.Pattern) syntax.Pattern {
@@ -677,20 +722,27 @@ func stripParenPat(p syntax.Pattern) syntax.Pattern {
 	}
 }
 
-// bindAll extends a scope with pattern bindings in source order.
-func bindAll(en *env, binds map[string]*core.Var, pats []syntax.Pattern) *env {
-	var names []string
-	for _, p := range pats {
-		names = append(names, patternNames(p)...)
-	}
+// bindAll extends a scope with pattern bindings in source order, reporting
+// names that are already bound locally (doc/architecture.md, "Steps and
+// bindings").
+func (c *checker) bindAll(en *env, binds map[string]*core.Var, pats []syntax.Pattern) *env {
 	seen := map[string]bool{}
-	for _, n := range names {
-		if seen[n] {
-			continue
-		}
-		seen[n] = true
-		if v, ok := binds[n]; ok {
-			en = en.bind(n, v)
+	for _, p := range pats {
+		for _, b := range patternBinders(p) {
+			if seen[b.name] {
+				continue
+			}
+			seen[b.name] = true
+			v, ok := binds[b.name]
+			if !ok {
+				continue
+			}
+			if prev := en.find(b.name); prev != nil {
+				c.add(diag.Errorf(CodeRebinding, b.span, "the name %s is already bound", b.name).
+					WithRelated(prev.span, "the earlier binding").
+					WithNote("there is no mutation: choose a new name for the new value"))
+			}
+			en = en.bind(b.name, v, b.span)
 		}
 	}
 	return en
@@ -723,7 +775,7 @@ func (c *checker) inferLambda(x *ctx, e *syntax.Lambda, want *types.Func, origin
 		origin = &ambOrigin{kind: originInferred}
 	}
 	params, en, lets := c.bindParams(x, e.Params, ps)
-	inner := &ctx{b: x.b, env: en, amb: row, origin: origin, clause: x.clause}
+	inner := &ctx{b: x.b, tvs: x.tvs, env: en, amb: row, origin: origin, clause: x.clause}
 	var bodyCore core.Expr
 	if res != nil {
 		bodyCore = c.check(inner, e.Body, res)
@@ -741,12 +793,23 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 	var stmts []core.Stmt
 	for _, st := range e.Stmts {
 		switch st := st.(type) {
-		case *syntax.LetStmt:
-			val, vt := c.infer(&inner, st.Value)
+		case *syntax.BindStmt:
+			var val core.Expr
+			var vt types.Type
+			if st.Type != nil {
+				sc := x.tvs
+				if sc == nil {
+					sc = newTV(nil, false)
+				}
+				vt = c.convType(st.Type, sc, types.KStar)
+				val = c.check(&inner, st.Value, vt)
+			} else {
+				val, vt = c.infer(&inner, st.Value)
+			}
 			binds := map[string]*core.Var{}
 			pat := c.pattern(&inner, st.Pattern, vt, binds)
-			c.irrefutable(pat, st.Pattern.Span(), "let")
-			inner.env = bindAll(inner.env, binds, []syntax.Pattern{st.Pattern})
+			c.irrefutable(pat, st.Pattern.Span(), "binding")
+			inner.env = c.bindAll(inner.env, binds, []syntax.Pattern{st.Pattern})
 			stmts = append(stmts, &core.Let{Span: st.Span(), Pat: pat, Value: val})
 		case *syntax.ExprStmt:
 			ce, t := c.infer(&inner, st.X)
@@ -754,12 +817,10 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 				s := c.show(t)[0]
 				start := st.X.Span()
 				c.add(diag.Errorf(CodeResultDiscarded, st.X.Span(), "result discarded: this step has type %s, not Unit", s).
-					WithNote("only the last expression of a block is its value; write `let _ = ...` to discard a value on purpose").
-					WithFix("discard the value explicitly", diag.TextEdit{Span: diag.Span{File: start.File, Start: start.Start, End: start.Start}, NewText: "let _ = "}))
+					WithNote("only the last expression of a block is its value; bind it to _ to discard a value on purpose").
+					WithFix("discard the value explicitly", diag.TextEdit{Span: diag.Span{File: start.File, Start: start.Start, End: start.Start}, NewText: "_ = "}))
 			}
 			stmts = append(stmts, &core.Do{X: ce})
-		case *syntax.AssertStmt:
-			stmts = append(stmts, c.assert(&inner, st))
 		}
 	}
 	var res core.Expr
@@ -780,29 +841,6 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 	return &core.Block{Info: core.Info{Span: e.Span(), Type: core.TypeOf(res)}, Stmts: stmts, Result: res}
 }
 
-func (c *checker) assert(x *ctx, st *syntax.AssertStmt) core.Stmt {
-	if !x.b.inTest {
-		c.add(diag.Errorf(CodeAssertOutsideTest, st.Span(), "assert is only allowed in test blocks").
-			WithNote("write the check in a `test \"name\" { ... }` block"))
-	}
-	src := deparse(st.X)
-	if b, ok := stripParens(st.X).(*syntax.Binary); ok && b.Op == syntax.OpEq {
-		left, lt := c.infer(x, b.Left)
-		right := c.check(x, b.Right, lt)
-		ae := &core.AssertEq{Left: left, Right: right}
-		eq := c.classByQ[types.EqClass]
-		if eq != nil {
-			x.b.want(types.Constraint{Class: eq.Name, Type: lt}, &ae.Eq, b.Span())
-		}
-		if show := c.classByQ[types.ShowClass]; show != nil {
-			x.b.wanted = append(x.b.wanted, &wanted{c: types.Constraint{Class: show.Name, Type: lt}, slot: &ae.Show, span: b.Span(), optional: true})
-		}
-		return &core.Assert{Span: st.Span(), Source: src, Eq: ae}
-	}
-	cond := c.check(x, st.X, types.Bool)
-	return &core.Assert{Span: st.Span(), Source: src, Cond: cond}
-}
-
 // ---------------------------------------------------------------------------
 // Conditionals and matches
 
@@ -811,8 +849,19 @@ func (c *checker) inferIf(x *ctx, e *syntax.If, want types.Type) (core.Expr, typ
 	if e.Else == nil {
 		then := c.inferBlock(x, e.Then, nil)
 		tt := core.TypeOf(then)
-		if err := c.supply.Unify(types.Unit, tt); err != nil && !types.ContainsError(tt) {
-			c.add(diag.Errorf(CodeMissingElse, e.Then.Span(), "if without else must have type Unit, but this branch has type %s", c.show(tt)[0]).
+		shown := ""
+		if isNumberLiteral(e.Then.Result) {
+			if _, isMeta := types.Resolve(tt).(*types.Meta); isMeta {
+				shown = "Int"
+			}
+		}
+		if shown == "" {
+			if err := c.supply.Unify(types.Unit, tt); err != nil && !types.ContainsError(tt) {
+				shown = c.show(tt)[0]
+			}
+		}
+		if shown != "" {
+			c.add(diag.Errorf(CodeMissingElse, e.Then.Span(), "if without else must have type Unit, but this branch has type %s", shown).
 				WithNote("add an `else { ... }` branch"))
 		}
 		if want != nil {
@@ -833,30 +882,59 @@ func (c *checker) inferIf(x *ctx, e *syntax.If, want types.Type) (core.Expr, typ
 }
 
 func (c *checker) inferMatch(x *ctx, e *syntax.Match, want types.Type) (core.Expr, types.Type) {
+	for _, a := range e.Arms {
+		if _, ok := a.(*syntax.OpArm); ok {
+			return c.inferHandlingMatch(x, e, want)
+		}
+	}
 	scrut, st := c.infer(x, e.Scrutinee)
+	t, arms := c.resultArms(x, e.Arms, st, want)
+	m := &core.Match{Info: core.Info{Span: e.Span(), Type: t}, Scrutinee: scrut, Arms: arms}
+	c.exhaustive(e, m, st)
+	return m, t
+}
+
+// resultArms checks the pattern and else arms of a match against the type
+// of the matched value; the else arm becomes a final variable or wildcard
+// arm.
+func (c *checker) resultArms(x *ctx, as []syntax.Arm, st types.Type, want types.Type) (types.Type, []*core.Arm) {
 	t := want
 	var arms []*core.Arm
-	for _, a := range e.Arms {
-		binds := map[string]*core.Var{}
-		pat := c.pattern(x, a.Pattern, st, binds)
-		inner := *x
-		inner.env = bindAll(x.env, binds, []syntax.Pattern{a.Pattern})
-		var bodyCore core.Expr
+	body := func(inner *ctx, b syntax.Expr) core.Expr {
 		if t == nil {
-			var bt types.Type
-			bodyCore, bt = c.infer(&inner, a.Body)
+			ce, bt := c.infer(inner, b)
 			t = bt
-		} else {
-			bodyCore = c.check(&inner, a.Body, t)
+			return ce
 		}
-		arms = append(arms, &core.Arm{Span: a.Span(), Pat: pat, Body: bodyCore})
+		return c.check(inner, b, t)
+	}
+	for _, a := range as {
+		switch a := a.(type) {
+		case *syntax.PatternArm:
+			binds := map[string]*core.Var{}
+			pat := c.pattern(x, a.Pattern, st, binds)
+			inner := *x
+			inner.env = c.bindAll(x.env, binds, []syntax.Pattern{a.Pattern})
+			arms = append(arms, &core.Arm{Span: a.Span(), Pat: pat, Body: body(&inner, a.Body)})
+		case *syntax.ElseArm:
+			inner := *x
+			var pat core.Pattern = &core.PWild{Info: core.Info{Span: a.Span(), Type: st}}
+			if a.Name != nil && a.Name.Text != "_" {
+				v := c.freshVar(a.Name.Text, st)
+				pat = &core.PVar{Info: core.Info{Span: a.Name.Span(), Type: st}, Var: v}
+				if prev := x.env.find(a.Name.Text); prev != nil {
+					c.add(diag.Errorf(CodeRebinding, a.Name.Span(), "the name %s is already bound", a.Name.Text).
+						WithRelated(prev.span, "the earlier binding"))
+				}
+				inner.env = x.env.bind(a.Name.Text, v, a.Name.Span())
+			}
+			arms = append(arms, &core.Arm{Span: a.Span(), Pat: pat, Body: body(&inner, a.Body)})
+		}
 	}
 	if t == nil {
 		t = c.meta()
 	}
-	m := &core.Match{Info: core.Info{Span: e.Span(), Type: t}, Scrutinee: scrut, Arms: arms}
-	c.exhaustive(e, m, st)
-	return m, t
+	return t, arms
 }
 
 // ---------------------------------------------------------------------------
@@ -1015,8 +1093,8 @@ func (c *checker) inferUnary(x *ctx, e *syntax.Unary) (core.Expr, types.Type) {
 
 func (c *checker) inferAbort(x *ctx, e *syntax.Abort) (core.Expr, types.Type) {
 	if x.clause == nil {
-		c.add(diag.Errorf(CodeAbortOutsideHandler, e.Span(), "abort is only allowed inside a handler clause").
-			WithNote("abort ends the computation of the enclosing `handle`; it must appear in one of its operation clauses"))
+		c.add(diag.Errorf(CodeAbortOutsideHandler, e.Span(), "abort is only allowed inside an operation arm of a match").
+			WithNote("abort ends the computation that the enclosing handling match runs; write it in an arm such as `fail(e) -> abort Err(e)`"))
 		c.infer(x, e.Value)
 		return errExpr(e.Span()), types.ErrorType
 	}

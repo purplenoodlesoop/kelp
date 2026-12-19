@@ -1,0 +1,40 @@
+Go interop: package members, variadics, any parameters, error results
+becoming Fail, fields and methods, callbacks, constants, assignability.
+-- Main.kelp --
+import Std.Go
+import go "fmt" as Fmt
+import go "strings" as Strings
+import go "os" as Os
+import go "net/http" as Http
+
+export { Go } main() -> Unit {
+  Fmt.Println("hello", 42, Strings.ToUpper("x"))
+  Fmt.Println()
+  s = Fmt.Sprintf("%d-%s", 1, "a")
+  Fmt.Println(s, Strings.Repeat("ab", 3), Http.StatusOK)
+  Http.HandleFunc("/", handle)
+  Http.HandleFunc("/x", (w, req) -> {
+    _ = try(() -> w.Write(Go.stringToBytes(req.Method)))
+    ()
+  })
+  result = try(() -> Os.Open("file.txt"))
+  match result {
+    Ok(f) -> {
+      _ = try(() -> Http.ListenAndServe(":8080", f))
+      ()
+    },
+    Err(e) -> Fmt.Println(Go.errorMessage(e))
+  }
+}
+
+{ Go } handle(Http.ResponseWriter w, Go.Ptr<Http.Request> req) -> Unit {
+  n = try(() -> w.Write(Go.stringToBytes("hello " ++ req.Method)))
+  match n {
+    Ok(count) -> Fmt.Println(count),
+    Err(_) -> ()
+  }
+}
+
+upper() -> (String) -> String {
+  (s) -> s
+}

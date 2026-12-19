@@ -3,70 +3,14 @@ package check
 import (
 	"kelp/internal/core"
 	"kelp/internal/diag"
+	"kelp/internal/goimport"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
 )
 
-// goTypeOf maps a Kelp type to the Go type of its values (SPEC.md section
-// 9, read backwards). It mirrors goimport.GoTypeOf for the types the
-// checker needs: receivers of selectors and arguments whose assignability
-// is asked.
-func goTypeOf(t types.Type) (types.GoType, bool) {
-	t = types.Zonk(t)
-	h, args := types.Spine(t)
-	con, ok := h.(*types.Con)
-	if !ok {
-		return types.GoType{}, false
-	}
-	basic := func(name string) (types.GoType, bool) {
-		return types.GoType{Kind: types.GoBasicType, Basic: name}, true
-	}
-	if pkg, ok := con.Name.GoPackage(); ok && len(args) == 0 {
-		return types.GoType{Kind: types.GoNamedType, Pkg: pkg, Name: con.Name.Name}, true
-	}
-	switch con.Name {
-	case types.Int.Name:
-		return basic("int32")
-	case types.Int64.Name:
-		return basic("int64")
-	case types.Float.Name:
-		return basic("float64")
-	case types.String.Name:
-		return basic("string")
-	case types.Bool.Name:
-		return basic("bool")
-	case types.GoError.Name:
-		return types.GoType{Kind: types.GoNamedType, Name: "error"}, true
-	case types.GoBytes.Name:
-		return types.GoType{Kind: types.GoSliceType, Elem: &types.GoType{Kind: types.GoBasicType, Basic: "uint8"}}, true
-	case types.GoAny.Name:
-		return types.GoType{Kind: types.GoAnyType}, true
-	case types.GoPtr.Name, types.GoSlice.Name:
-		if len(args) != 1 {
-			return types.GoType{}, false
-		}
-		e, ok := goTypeOf(args[0])
-		if !ok {
-			return types.GoType{}, false
-		}
-		k := types.GoPointerType
-		if con.Name == types.GoSlice.Name {
-			k = types.GoSliceType
-		}
-		return types.GoType{Kind: k, Elem: &e}, true
-	case types.GoMap.Name:
-		if len(args) != 2 {
-			return types.GoType{}, false
-		}
-		k, ok1 := goTypeOf(args[0])
-		v, ok2 := goTypeOf(args[1])
-		if !ok1 || !ok2 {
-			return types.GoType{}, false
-		}
-		return types.GoType{Kind: types.GoMapType, Key: &k, Elem: &v}, true
-	}
-	return types.GoType{}, false
-}
+// goTypeOf maps a Kelp type to the Go type of its values, as the importer
+// defines it.
+func goTypeOf(t types.Type) (types.GoType, bool) { return goimport.GoTypeOf(types.Zonk(t)) }
 
 // isGoOpaque reports whether t is an opaque Go type: a Go named type or
 // one of Std.Go's types.
@@ -256,7 +200,18 @@ func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 			return ce
 		}
 		if _, ok := goTypeOf(z); !ok && !types.Equal(z, types.Unit) {
-			c.add(diag.Errorf(codeNotAssignable, a.Span(), "a value of type %s cannot be passed to a Go parameter of type any", c.show(z)[0]).
+			what := "a value of type " + c.show(z)[0]
+			if len(types.FreeMetas(z)) > 0 {
+				switch z.(type) {
+				case *types.Record:
+					what = "a record"
+				case *types.Tuple:
+					what = "a tuple"
+				case *types.Func:
+					what = "a function"
+				}
+			}
+			c.add(diag.Errorf(codeNotAssignable, a.Span(), "%s cannot be passed to a Go parameter of type any", what).
 				WithNote("only primitive values and Go values can be passed as any; convert the value first"))
 		}
 		return ce

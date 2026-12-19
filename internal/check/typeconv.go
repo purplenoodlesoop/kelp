@@ -8,8 +8,8 @@ import (
 
 // tvScope maps type variable names to rigid variables while converting a
 // written type. When allowNew is set, unknown lower-case names introduce
-// new variables (implicit quantification in signatures, operations and
-// methods); otherwise they are errors (data and alias bodies).
+// new variables (implicit quantification in declarations); otherwise they
+// are errors (variant and alias bodies, local annotations).
 type tvScope struct {
 	parent   *tvScope
 	vars     map[string]*types.Var
@@ -35,6 +35,17 @@ func (s *tvScope) add(v *types.Var) {
 	s.order = append(s.order, v)
 }
 
+// names returns every variable name visible in the scope.
+func (s *tvScope) names() map[string]bool {
+	out := map[string]bool{}
+	for ; s != nil; s = s.parent {
+		for n := range s.vars {
+			out[n] = true
+		}
+	}
+	return out
+}
+
 func (c *checker) kmeta() types.Kind { return c.supply.KindMeta() }
 
 // convType converts a written type, checking that its kind is want.
@@ -52,7 +63,7 @@ func (c *checker) convType(t syntax.Type, sc *tvScope, want types.Kind) types.Ty
 			v = &types.Var{Name: t.Name, Kind: c.kmeta()}
 			sc.add(v)
 		}
-		res, k := c.applyArgs(v, v.Kind, t.Name, t.Args, sc, t.Span())
+		res, k := c.applyArgs(v, v.Kind, t.Name, t.Args, sc)
 		return c.expectKind(t.Span(), res, k, want)
 	case *syntax.FuncType:
 		ps := make([]types.Type, len(t.Params))
@@ -61,8 +72,8 @@ func (c *checker) convType(t syntax.Type, sc *tvScope, want types.Kind) types.Ty
 		}
 		r := c.convType(t.Result, sc, types.KStar)
 		eff := types.PureRow()
-		if t.Effects != nil {
-			eff = c.convRow(t.Effects, sc)
+		if t.Reqs != nil {
+			eff = c.convRowReqs(t.Reqs, sc)
 		}
 		return c.expectKind(t.Span(), &types.Func{Params: ps, Result: r, Effects: eff}, types.KStar, want)
 	case *syntax.TupleType:
@@ -79,65 +90,153 @@ func (c *checker) convType(t syntax.Type, sc *tvScope, want types.Kind) types.Ty
 		if len(t.Fields) == 0 && t.Tail == nil && types.ResolveKind(want) == types.KEffectRow {
 			return &types.EffectRow{}
 		}
-		var fs []types.Field
-		seen := map[string]diag.Span{}
-		for _, f := range t.Fields {
-			if prev, dup := seen[f.Name.Text]; dup {
-				c.add(diag.Errorf(CodeDuplicateField, f.Name.Span(), "the field %s appears twice in a record type", f.Name.Text).
-					WithRelated(prev, "first occurrence"))
-				continue
-			}
-			seen[f.Name.Text] = f.Name.Span()
-			fs = append(fs, types.Field{Label: f.Name.Text, Type: c.convType(f.Type, sc, types.KStar)})
-		}
-		var tail types.Type
+		rec := c.convFields(t.Fields, sc)
 		if t.Tail != nil {
-			tail = c.rowVar(t.Tail, sc, types.KFieldRow)
+			rec.Tail = c.rowVar(t.Tail.Text, t.Tail.Span(), sc, types.KFieldRow)
 		}
-		return c.expectKind(t.Span(), types.Zonk(&types.Record{Fields: fs, Tail: tail}), types.KStar, want)
-	case *syntax.RowType:
-		return c.expectKind(t.Span(), c.convRow(t, sc), types.KEffectRow, want)
-	case *syntax.BadType:
-		return types.ErrorType
-	case nil:
+		return c.expectKind(t.Span(), types.Zonk(rec), types.KStar, want)
+	case *syntax.Requirements:
+		return c.expectKind(t.Span(), c.convRowReqs(t, sc), types.KEffectRow, want)
+	case *syntax.BadType, nil:
 		return types.ErrorType
 	}
-	c.errorf(CodeTypeMismatch, t.Span(), "unsupported type syntax")
+	c.errorf(CodeTypeMismatch, t.Span(), "internal error: the checker does not know this kind of type")
 	return types.ErrorType
 }
 
+// convFields converts the fields of a record type, reporting duplicates.
+func (c *checker) convFields(fields []*syntax.FieldType, sc *tvScope) *types.Record {
+	var fs []types.Field
+	seen := map[string]diag.Span{}
+	for _, f := range fields {
+		if f.Name == nil {
+			continue
+		}
+		if prev, dup := seen[f.Name.Text]; dup {
+			c.add(diag.Errorf(CodeDuplicateField, f.Name.Span(), "the field %s appears twice in a record type", f.Name.Text).
+				WithRelated(prev, "first occurrence"))
+			continue
+		}
+		seen[f.Name.Text] = f.Name.Span()
+		fs = append(fs, types.Field{Label: f.Name.Text, Type: c.convType(f.Type, sc, types.KStar)})
+	}
+	return &types.Record{Fields: fs}
+}
+
 // rowVar resolves the tail variable of a record or effect row.
-func (c *checker) rowVar(n *syntax.Name, sc *tvScope, k types.Kind) types.Type {
-	v := sc.lookup(n.Text)
+func (c *checker) rowVar(name string, span diag.Span, sc *tvScope, k types.Kind) types.Type {
+	v := sc.lookup(name)
 	if v == nil {
 		if !sc.allowNew {
-			c.errorf(CodeUnknownName, n.Span(), "unknown type variable %s", n.Text)
+			c.errorf(CodeUnknownName, span, "unknown type variable %s", name)
 			return types.ErrorType
 		}
-		v = &types.Var{Name: n.Text, Kind: k}
+		v = &types.Var{Name: name, Kind: k}
 		sc.add(v)
 	}
 	if err := types.UnifyKinds(v.Kind, k); err != nil {
-		c.errorf(CodeKindMismatch, n.Span(), "kind mismatch: %s is used as a row of kind %s but has kind %s",
-			n.Text, types.KindString(k), types.KindString(types.ZonkKind(v.Kind)))
+		c.errorf(CodeKindMismatch, span, "kind mismatch: %s is used as a row of kind %s but has kind %s",
+			name, types.KindString(k), types.KindString(types.ZonkKind(v.Kind)))
 		return types.ErrorType
 	}
 	return v
 }
 
-func (c *checker) convRow(r *syntax.RowType, sc *tvScope) *types.EffectRow {
-	row := &types.EffectRow{}
-	for _, e := range r.Effects {
-		row.Labels = append(row.Labels, c.convTypeName(e, sc, types.KEffect))
+// reqs is a classified requirement list.
+type reqs struct {
+	labels []types.Type
+	cons   []types.Constraint
+	consAt []diag.Span
+	row    types.Type // the row variable, or nil
+	rowAt  diag.Span
+	hasErr bool
+}
+
+// convReqs classifies and converts a requirement list (doc/architecture.md,
+// "Requirements"): a lower-case name without arguments is the row
+// variable; any other name must resolve to an effect or a class.
+func (c *checker) convReqs(r *syntax.Requirements, sc *tvScope) *reqs {
+	out := &reqs{}
+	if r == nil {
+		return out
 	}
-	if r.Tail != nil {
-		row.Tail = c.rowVar(r.Tail, sc, types.KEffectRow)
+	for _, it := range r.Items {
+		switch it := it.(type) {
+		case *syntax.TypeVar:
+			if len(it.Args) > 0 {
+				c.errorf(CodeBadRequirement, it.Span(), "a row variable in requirements takes no type arguments")
+				out.hasErr = true
+				continue
+			}
+			if out.row != nil {
+				c.add(diag.Errorf(CodeBadRequirement, it.Span(), "a requirement list can name at most one row variable").
+					WithRelated(out.rowAt, "the first row variable").
+					WithNote("a row has a single tail; use one variable for all of it"))
+				continue
+			}
+			out.row = c.rowVar(it.Name, it.Span(), sc, types.KEffectRow)
+			out.rowAt = it.Span()
+		case *syntax.TypeName:
+			q := it.Name
+			if q.Qualifier != "" {
+				if _, isGo := c.goQuals[q.Qualifier]; isGo {
+					c.errorf(CodeNotEffectOrClass, it.Span(), "%s is a Go type, neither an effect nor a class", q.String())
+					out.hasErr = true
+					continue
+				}
+			}
+			ent, ok := c.lookupType(q)
+			if !ok {
+				out.hasErr = true
+				continue
+			}
+			switch {
+			case ent.effect != nil:
+				out.labels = append(out.labels, c.convTypeName(it, sc, types.KEffect))
+			case ent.class != nil:
+				if len(it.Args) != 1 {
+					c.errorf(CodeArityMismatch, it.Span(), "the class constraint %s takes one type argument, as in %s<a>", q.String(), q.String())
+					out.hasErr = true
+					continue
+				}
+				t := c.convType(it.Args[0], sc, ent.class.Param.Kind)
+				if types.IsError(t) {
+					out.hasErr = true
+					continue
+				}
+				out.cons = append(out.cons, types.Constraint{Class: ent.class.Name, Type: t})
+				out.consAt = append(out.consAt, it.Span())
+			default:
+				c.add(diag.Errorf(CodeNotEffectOrClass, it.Span(), "%s is a %s; requirements name effects, classes and a row variable", q.String(), ent.what()))
+				out.hasErr = true
+			}
+		case *syntax.BadType:
+			out.hasErr = true
+		default:
+			c.errorf(CodeNotEffectOrClass, it.Span(), "requirements name effects, classes and a row variable")
+			out.hasErr = true
+		}
+	}
+	return out
+}
+
+// convRowReqs converts the braces of a function type or a row argument:
+// effects and a row variable only.
+func (c *checker) convRowReqs(r *syntax.Requirements, sc *tvScope) *types.EffectRow {
+	rq := c.convReqs(r, sc)
+	for i, k := range rq.cons {
+		c.add(diag.Errorf(CodeBadRequirement, rq.consAt[i], "a class constraint cannot appear in a function type's requirements").
+			WithNote("put %s in the requirements of the enclosing declaration", c.printer().Constraint(k)))
+	}
+	row := &types.EffectRow{Labels: rq.labels, Tail: rq.row}
+	if rq.hasErr {
+		row.Tail = types.ErrorType
 	}
 	return row
 }
 
 // applyArgs applies a head of kind k to written arguments, inferring kinds.
-func (c *checker) applyArgs(head types.Type, k types.Kind, name string, args []syntax.Type, sc *tvScope, span diag.Span) (types.Type, types.Kind) {
+func (c *checker) applyArgs(head types.Type, k types.Kind, name string, args []syntax.Type, sc *tvScope) (types.Type, types.Kind) {
 	res := head
 	for i, a := range args {
 		var from, to types.Kind
@@ -177,7 +276,7 @@ func (c *checker) expectKind(span diag.Span, t types.Type, got, want types.Kind)
 			d = d.WithNote("%s needs type arguments", c.printer().Type(t))
 		}
 		if types.ResolveKind(g) == types.KEffect {
-			d = d.WithNote("%s is an effect; effects belong in a row after `!`", c.printer().Type(t))
+			d = d.WithNote("%s is an effect; effects belong in requirement braces", c.printer().Type(t))
 		}
 		c.add(d)
 		return types.ErrorType
@@ -196,13 +295,18 @@ func (c *checker) convTypeName(t *syntax.TypeName, sc *tvScope, want types.Kind)
 	if !ok {
 		return types.ErrorType
 	}
+	if ent.class != nil {
+		c.add(diag.Errorf(CodeTypeMismatch, t.Span(), "%s is a class, not a type", q.String()).
+			WithNote("a class constraint goes in the requirements: { %s<a> }", q.String()))
+		return types.ErrorType
+	}
 	if ent.lalias != nil || ent.alias != nil {
 		a, k := c.aliasInfo(ent)
 		if a == nil {
 			return types.ErrorType
 		}
 		if len(t.Args) != len(a.Params) {
-			c.errorf(CodeArityMismatch, t.Span(), "the type alias %s takes %d type argument%s, but %d are given",
+			c.errorf(CodeArityMismatch, t.Span(), "the type %s takes %d type argument%s, but %d are given",
 				q.String(), len(a.Params), plural(len(a.Params)), len(t.Args))
 			return types.ErrorType
 		}
@@ -212,7 +316,7 @@ func (c *checker) convTypeName(t *syntax.TypeName, sc *tvScope, want types.Kind)
 		}
 		return c.expectKind(t.Span(), types.ExpandAlias(a, args), k, want)
 	}
-	res, k := c.applyArgs(ent.con, ent.con.Kind, q.String(), t.Args, sc, t.Span())
+	res, k := c.applyArgs(ent.con, ent.con.Kind, q.String(), t.Args, sc)
 	return c.expectKind(t.Span(), res, k, want)
 }
 
@@ -244,7 +348,7 @@ func (c *checker) goNamedType(g *goImportInfo, q *syntax.QualName, t *syntax.Typ
 }
 
 // aliasInfo returns an alias descriptor and the kind of its body,
-// converting a local alias on first use.
+// converting a local alias or record type on first use.
 func (c *checker) aliasInfo(ent *typeEnt) (*types.AliasInfo, types.Kind) {
 	if ent.alias != nil {
 		return ent.alias, types.KindOf(ent.alias.Type)
@@ -254,7 +358,7 @@ func (c *checker) aliasInfo(ent *typeEnt) (*types.AliasInfo, types.Kind) {
 	case aliasDone:
 		return la.info, la.kind
 	case aliasBusy:
-		c.errorf(CodeTypeMismatch, la.decl.Name.Span(), "the type alias %s refers to itself", la.decl.Name.Text)
+		c.errorf(CodeTypeMismatch, la.decl.Name.Span(), "the type %s refers to itself; use a variant type for recursive types", la.decl.Name.Text)
 		la.state = aliasFailed
 		return nil, nil
 	case aliasFailed:
@@ -265,8 +369,14 @@ func (c *checker) aliasInfo(ent *typeEnt) (*types.AliasInfo, types.Kind) {
 	for _, p := range la.info.Params {
 		sc.add(p)
 	}
-	la.kind = c.kmeta()
-	body := c.convType(la.decl.Type, sc, la.kind)
+	var body types.Type
+	if la.decl.Kind == syntax.TypeRecord {
+		la.kind = types.KStar
+		body = types.Zonk(c.convFields(la.decl.Fields, sc))
+	} else {
+		la.kind = c.kmeta()
+		body = c.convType(la.decl.Alias, sc, la.kind)
+	}
 	if la.state == aliasFailed {
 		la.info.Type = types.ErrorType
 		return nil, nil

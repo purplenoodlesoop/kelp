@@ -1,11 +1,12 @@
 // Std.Prelude: imported implicitly and unqualified by every other module.
 //
-// DRAFT. This file fixes the names the compiler depends on (see
+// This file fixes the names the compiler depends on (see
 // doc/architecture.md, "Prelude contract"): the effects Go, Fail, State and
 // Test, the classes Eq, Ord, Show, Num and Append with the operator methods
 // listed in internal/types/builtin.go, and the natives that rt implements.
 // The checker engineer owns the Kelp code; the emitter engineer owns the
-// natives in rt.
+// natives in rt. The section "Natives" below is the authoritative list of
+// the natives of this module.
 //
 // The built-in types Int, Int64, Float, String, Bool, Unit and Array are
 // declared by the compiler (types.Builtins) and exported from here.
@@ -182,12 +183,31 @@ stringCmp(String, String) -> Int
 stringQuote(String) -> String
 stringAppend(String, String) -> String
 
+// Arrays are immutable; arrayGet stops the program when the index is out
+// of range. The function arguments of arrayMap, arrayFold and arrayFlatMap
+// may perform effects (their row is the implicit e), which rt passes the
+// context for.
 export arrayLength(Array<a>) -> Int
 export arrayGet(Array<a>, Int) -> a
-arrayAppend(Array<a>, Array<a>) -> Array<a>
-arrayMap(Array<a>, (a) -> b) -> Array<b>
-arrayFold(Array<a>, b, (b, a) -> b) -> b
-arrayFlatMap(Array<a>, (a) -> Array<b>) -> Array<b>
+export arrayAppend(Array<a>, Array<a>) -> Array<a>
+export arrayMap(Array<a>, (a) -> b) -> Array<b>
+export arrayFold(Array<a>, b, (b, a) -> b) -> b
+export arrayFlatMap(Array<a>, (a) -> Array<b>) -> Array<b>
+
+// Helpers written in Kelp
+
+// The value of an option, or a fallback.
+export getOr(Option<a> option, a fallback) -> a {
+  match option {
+    Some(x) -> x,
+    None -> fallback
+  }
+}
+
+// The elements of an array that satisfy a predicate, in order.
+export arrayFilter(Array<a> items, (a) -> Bool keep) -> Array<a> {
+  arrayFlatMap(items, (x) -> if keep(x) { [x] } else { [] })
+}
 
 // Instances for built-in types
 
@@ -387,9 +407,7 @@ instance Monad<Result<e>> {
 }
 
 { Eq<a> } instance Eq<Array<a>> {
-  eq(left, right) {
-    arrayLength(left) == arrayLength(right) && arrayEqFrom(left, right, 0)
-  }
+  eq(left, right) { arrayLength(left) == arrayLength(right) && arrayEqFrom(left, right, 0) }
 }
 
 { Eq<a> } arrayEqFrom(Array<a> left, Array<a> right, Int index) -> Bool {
@@ -402,8 +420,28 @@ instance Monad<Result<e>> {
 
 { Show<a> } instance Show<Array<a>> {
   show(values) {
-    inner = arrayFold(values, "", (text, x) -> if text == "" { show(x) } else { text ++ ", " ++ show(x) })
+    (_, inner) = arrayFold(values, (True, ""), (acc, x) -> match acc {
+      (True, _) -> (False, show(x)),
+      (False, text) -> (False, text ++ ", " ++ show(x))
+    })
     "[" ++ inner ++ "]"
+  }
+}
+
+// Instances for pairs
+
+{ Eq<a>, Eq<b> } instance Eq<(a, b)> {
+  eq(left, right) {
+    (a1, b1) = left
+    (a2, b2) = right
+    a1 == a2 && b1 == b2
+  }
+}
+
+{ Show<a>, Show<b> } instance Show<(a, b)> {
+  show(value) {
+    (a, b) = value
+    "(" ++ show(a) ++ ", " ++ show(b) ++ ")"
   }
 }
 

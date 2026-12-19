@@ -1,0 +1,37 @@
+Go interop errors: unknown members and selectors, unsupported members,
+callbacks with effects other than Go, assignability, any parameters.
+-- Main.kelp --
+import Std.Go
+import go "fmt" as Fmt
+import go "net/http" as Http
+import go "os" as Os
+
+type Point {
+  Int x,
+  Int y
+}
+
+export { Go } main() -> Unit {
+  Fmt.Printline("hello")
+  Http.Chan()
+  Fmt.Println({ x = 1, y = 2 })
+  Http.HandleFunc("/", (w, req) -> {
+    _ = w.Write(Go.stringToBytes(req.Method))
+    ()
+  })
+  r = try(() -> Os.Open("x"))
+  match r {
+    Ok(f) -> {
+      _ = f.Name()
+      ()
+    },
+    Err(_) -> ()
+  }
+  _ = try(() -> Http.ListenAndServe(":80", "not a handler"))
+  ()
+}
+
+{ Go } bad(Http.ResponseWriter w, Go.Ptr<Http.Request> req) -> Unit {
+  _ = req.Methd
+  ()
+}

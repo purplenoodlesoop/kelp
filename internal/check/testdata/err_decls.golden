@@ -1,0 +1,57 @@
+== Lib.kelp
+(module Lib
+  (import Std.Prelude)
+  (data Lib.Thing () (Thing #0 Int))
+  (class Lib.Pretty a:Type (supers) (method #0 pretty (a) -> String)))
+== Main.kelp
+Main.kelp:2:8: error[E0201]: module Std.Missing is not available
+2 | import Std.Missing
+  |        ^~~~~~~~~~~
+Main.kelp:3:1: error[E0215]: import js is reserved for the JavaScript backend, which does not exist yet
+3 | import js "preact" as Preact
+  | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: Kelp modules and Go packages (import go) can be imported
+Main.kelp:14:1: error[E0202]: twice is defined twice
+14 | twice() -> Int {
+   | ^~~~~
+Main.kelp:10:1: note: first definition
+Main.kelp:18:15: error[E0208]: there is already an instance Show<Int>
+18 | instance Show<Int> {
+   |               ^~~
+    note: the other instance is declared in module Std.Prelude
+    note: there can be at most one instance per class and type constructor
+Main.kelp:22:17: error[E0207]: orphan instance: Pretty<Int> must be declared in module Lib or in module Std.Prelude
+22 | instance Pretty<Int> {
+   |                 ^~~
+    note: an instance lives with its class or with its type, so that it is always visible
+Main.kelp:26:15: error[E0216]: instances cannot be declared for the record type { Int x, Int y }
+26 | instance Show<Point> {
+   |               ^~~~~
+    note: record types are structural; wrap the record in a variant, as in `type User { User(String id, String name) }`
+Main.kelp:34:15: error[E0309]: the instance Show<Box> lacks the method show
+34 | instance Show<Box> {
+   |               ^~~
+    note: show: (a) -> String
+Main.kelp:35:3: error[E0313]: the class Show has no method shw
+35 |   shw(value) { "box" }
+   |   ^~~
+    note: did you mean show?
+    fix: replace with show
+Main.kelp:38:3: error[E0200]: unknown type Users
+38 | { Users } instance Eq<Box> {
+   |   ^~~~~
+Main.kelp:42:3: error[E0213]: Point is a type; requirements name effects, classes and a row variable
+42 | { Point } usesRecord() -> Int {
+   |   ^~~~~
+Main.kelp:46:6: error[E0217]: a requirement list can name at most one row variable
+46 | { e, f } twoRows() -> Int {
+   |      ^
+Main.kelp:46:3: note: the first row variable
+    note: a row has a single tail; use one variable for all of it
+Main.kelp:50:1: error[E0205]: native has no body
+50 | native(Int x) -> Int
+   | ^~~~~~
+    note: only the standard library may declare natives (declarations without a body)
+Main.kelp:52:3: error[E0303]: the class constraint Show takes one type argument, as in Show<a>
+52 | { Show } bareClass(Int x) -> Int {
+   |   ^~~~

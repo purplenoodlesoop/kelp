@@ -1,0 +1,90 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (def Main.answer : Int (lit Int 42))
+  (def Main.origin : { Int x, Int y } (record (x (lit Int 0)) (y (lit Int 0))))
+  (def Main.double : (Int) -> Int
+    (n#1)
+    (call (method Std.Prelude.Num mul #2 (inst Std.Prelude.Num@Std.Prelude.Int)) n#1 (lit Int 2)))
+  (def Main.add : (Int, Int) -> Int
+    (a#2 b#3)
+    (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) a#2 b#3))
+  (def Main.shift : ({ Int x, Int y }, Int) -> { Int x, Int y }
+    (p#4 dx#5)
+    (update p#4
+      (x
+        (call
+          (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+          (select p#4 x)
+          dx#5))))
+  (def Main.norm1 : ({ Int x, Int y }) -> Int
+    (p#6)
+    (block
+      (let (record (x x#7) (y y#8)) p#6)
+      (call
+        (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+        (call (global Main.abs) x#7)
+        (call (global Main.abs) y#8))))
+  (def Main.abs : (Int) -> Int
+    (n#9)
+    (if
+      (call (method Std.Prelude.Ord lt #1 (inst Std.Prelude.Ord@Std.Prelude.Int)) n#9 (lit Int 0))
+      (call (method Std.Prelude.Num negate #5 (inst Std.Prelude.Num@Std.Prelude.Int)) n#9)
+      n#9))
+  (def Main.total : (Array<Int>) -> Int
+    (xs#10)
+    (call
+      (global Std.Prelude.arrayFold)
+      xs#10
+      (lit Int 0)
+      (lambda
+        (acc#11 x#12)
+        (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) acc#11 x#12))))
+  (def Main.big : () -> Int64
+    ()
+    (block
+      (let x#13 (lit Int64 3000000000))
+      (let y#14 (lit Int64 5))
+      (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int64)) x#13 y#14)))
+  (def Main.halve : (Float) -> Float
+    (f#15)
+    (call
+      (method Std.Prelude.Num div #3 (inst Std.Prelude.Num@Std.Prelude.Float))
+      f#15
+      (lit Float 2)))
+  (def Main.greet : (String) -> String
+    (name#16)
+    (call
+      (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+      (lit String "Hello, ")
+      (call
+        (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+        name#16
+        (lit String "!"))))
+  (def Main.pipeline : (Int) -> Int
+    (n#17)
+    (call (global Main.double) (call (global Main.add) n#17 (lit Int 1))))
+  (def Main.swap : ((a, b)) -> (b, a)
+    (pair#18)
+    (block (let (tuple x#19 y#20) pair#18) (tuple y#20 x#19)))
+  (def Main.describe : (Int) -> String
+    (n#21)
+    (match n#21
+      (arm (lit Int 0) (lit String "zero"))
+      (arm (lit Int 1) (lit String "one"))
+      (arm other#22
+        (call (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int)) other#22))))
+  (def Main.both : (Bool, Bool) -> Bool
+    (a#23 b#24)
+    (or (and a#23 (not b#24)) (and b#24 (not a#23))))
+  (def Main.unit : () -> Unit
+    ()
+    (block (let _ (call (global Main.add) (lit Int 1) (lit Int 2))) (lit Unit ())))
+  (def Main.showAll : { Show<a> } (Array<a>) -> String
+    (dicts ($dshow#25 Show<a>))
+    (xs#26)
+    (call
+      (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Array $dshow#25))
+      xs#26))
+  (def Main.twice : { e } ({ e } (a) -> a, a) -> a (fn#27 x#28) (call fn#27 (call fn#27 x#28)))
+  (def Main.useTwice : () -> Int () (call (global Main.twice) (global Main.double) (lit Int 3))))

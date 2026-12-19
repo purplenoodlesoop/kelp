@@ -133,9 +133,22 @@ func (s *Supply) SubRow(sub, sup *EffectRow) error {
 	return u.subRow(sub, sup)
 }
 
+// SubRowDeferred is SubRow, except that when the only obligation left is
+// to include a rigid row variable (the tail of sub) in a meta (the tail of
+// sup), it solves nothing and reports pending: binding the meta now would
+// close it before later effects of the same context are added. The caller
+// retries with SubRow once the context is complete.
+func (s *Supply) SubRowDeferred(sub, sup *EffectRow) (pending bool, err error) {
+	u := &unifier{s: s, expected: sup, actual: sub, deferRigid: true}
+	err = u.subRow(sub, sup)
+	return u.pending, err
+}
+
 type unifier struct {
 	s                *Supply
 	expected, actual Type
+	deferRigid       bool
+	pending          bool
 }
 
 func (u *unifier) fail(k MismatchKind, l, r Type, label string) *UnifyError {
@@ -592,6 +605,10 @@ func (u *unifier) subRow(sub, sup *EffectRow) error {
 	case isMeta(ts):
 		return u.bind(ts.(*Meta), &EffectRow{Labels: rest, Tail: tsup}, true)
 	case isMeta(tsup):
+		if u.deferRigid {
+			u.pending = true
+			return nil
+		}
 		return u.bind(tsup.(*Meta), ts, false)
 	}
 	return u.missingEffect(sup, sub, ts)

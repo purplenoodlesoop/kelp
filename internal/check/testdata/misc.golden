@@ -1,0 +1,81 @@
+== Main.kelp
+  alias Pair [a:Type] record=false = (a, a)
+  effect Log []
+    #0 log [] (String) -> Unit
+  class Container [f:Type -> Type] supers=[]
+    #0 size [a:Type] : (f<a>) -> Int default=false
+    #1 describeAll [a:Type] : { Show<a> } (f<a>) -> String default=false
+  instance Main.Container@Std.Prelude.Array [] Array context=[] module=Main
+  value applyPure [] : (Int, {} (Int) -> Int) -> Int
+  value describeBoth [] : () -> String
+  value empty [a:Type] : Array<a>
+  value firstOr [a:Type] : (Array<a>, a) -> a
+  value logEach [] : { Main.Log } (Option<String>) -> Option<Unit>
+  value swapPair [a:Type] : ((a, a)) -> (a, a)
+  value usesPure [] : { Main.Log } () -> Int
+(module Main
+  (import Std.Prelude)
+  (effect Main.Log () (op #0 log () (String) Unit))
+  (class Main.Container f:Type -> Type
+    (supers)
+    (method #0 size (f<a>) -> Int)
+    (method #1 describeAll { Show<a> } (f<a>) -> String))
+  (instance Main.Container@Std.Prelude.Array Array
+    (context)
+    (supers)
+    (method #0 size (items#12) (call (global Std.Prelude.arrayLength) items#12))
+    (method #1 describeAll
+      (dicts ($dshow#13 Show<a>))
+      (items#14)
+      (call
+        (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Array $dshow#13))
+        items#14)))
+  (def Main.empty : Array<a> exported (array))
+  (def Main.firstOr : (Array<a>, a) -> a exported
+    (xs#1 fallback#2)
+    (block
+      (let ys#3 xs#1)
+      (if
+        (call
+          (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Int))
+          (call (global Std.Prelude.arrayLength) ys#3)
+          (lit Int 0))
+        fallback#2
+        (call (global Std.Prelude.arrayGet) ys#3 (lit Int 0)))))
+  (def Main.logEach : { Main.Log } (Option<String>) -> Option<Unit> exported
+    (o#4)
+    (call
+      (method Std.Prelude.Functor map #0 (inst Std.Prelude.Functor@Std.Prelude.Option))
+      o#4
+      (lambda (s#5) (perform Main.Log log #0 s#5))))
+  (def Main.applyPure : (Int, {} (Int) -> Int) -> Int exported (x#6 fn#7) (call fn#7 x#6))
+  (def Main.usesPure : { Main.Log } () -> Int exported
+    ()
+    (block
+      (do (perform Main.Log log #0 (lit String "outside")))
+      (call
+        (global Main.applyPure)
+        (lit Int 1)
+        (lambda
+          (x#8)
+          (call
+            (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+            x#8
+            (lit Int 1))))))
+  (def Main.describeBoth : () -> String exported
+    ()
+    (call
+      (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+      (call
+        (dictapp
+          (method Main.Container describeAll #1 (inst Main.Container@Std.Prelude.Array))
+          (inst Std.Prelude.Show@Std.Prelude.Int))
+        (array (lit Int 1) (lit Int 2)))
+      (call
+        (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int))
+        (call
+          (method Main.Container size #0 (inst Main.Container@Std.Prelude.Array))
+          (array (lit Bool true))))))
+  (def Main.swapPair : ((a, a)) -> (a, a) exported
+    (p#9)
+    (block (let (tuple x#10 y#11) p#9) (tuple y#11 x#10))))

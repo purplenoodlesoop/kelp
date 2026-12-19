@@ -1,0 +1,86 @@
+Effects: implicit effect polymorphism, handling matches with result
+arms, nested and scoped handlers, parameterized effects, State.
+-- Main.kelp --
+effect Log {
+  log(String line) -> Unit
+}
+
+effect Ask<a> {
+  ask() -> a
+}
+
+// The callback's effects flow into logAll's own row (implicit e).
+{ Log } logAll(Array<String> lines, (String) -> String format) -> Unit {
+  _ = arrayMap(lines, (line) -> log(format(line)))
+  ()
+}
+
+// Calling logAll with an effectful callback adds the callback's effects.
+{ Log, Ask<String> } logWithPrefix(Array<String> lines) -> Unit {
+  logAll(lines, (line) -> ask() ++ line)
+}
+
+// A pure top-level function passes as an effect-polymorphic argument.
+shout(String s) -> String {
+  s ++ "!"
+}
+
+{ Log } logShouted(Array<String> lines) -> Unit {
+  logAll(lines, shout)
+}
+
+// Handling with result arms and abort.
+collect({ Log } () -> Int action) -> (Int, Int) {
+  (n, count) = runState(0, () -> match action() {
+    log(_) -> put(get() + 1)
+  })
+  (n, count)
+}
+
+{ r } answer({ Ask<Int>, r } () -> a action) -> a {
+  match action() {
+    ask() -> 42
+  }
+}
+
+// Scoped labels: inside try the row is { Fail<Int>, Fail<String> }; an
+// operation always goes to the innermost handler, so fail(1) is the
+// Fail<Int> that try removes and the outer Fail<String> remains.
+{ Fail<String> } nested() -> Int {
+  match try(() -> fail(1)) {
+    Ok(n) -> n,
+    Err(code) -> fail("failed with " ++ show(code))
+  }
+}
+
+safeDiv(Int a, Int b) -> Option<Int> {
+  match divide(a, b) {
+    fail(_) -> abort None,
+    else n -> Some(n)
+  }
+}
+
+{ Fail<String> } divide(Int a, Int b) -> Int {
+  if b == 0 { fail("division by zero") } else { a / b }
+}
+
+// Result arms receive the computation's result; operation arms may
+// mention the handled effect's parameter.
+classify(Int a, Int b) -> String {
+  match divide(a, b) {
+    fail(message) -> abort "error: " ++ message,
+    0 -> "zero",
+    else n -> show(n)
+  }
+}
+
+{ Test } effectsWork() -> Unit {
+  assertEqual(safeDiv(4, 2), Some(2))
+  assertEqual(safeDiv(4, 0), None)
+  assertEqual(answer(() -> ask() + 1), 43)
+  assertEqual(collect(() -> {
+    log("a")
+    log("b")
+    7
+  }), (7, 2))
+}

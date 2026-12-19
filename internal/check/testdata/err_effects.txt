@@ -1,0 +1,74 @@
+Effect errors: an effect not handled, effects in constants, incomplete
+handlers, abort outside an operation arm, tests and main.
+-- Main.kelp --
+effect Users {
+  find(String id) -> Option<String>,
+  save(String user) -> Unit
+}
+
+{ Users } lookup(String id) -> String {
+  match find(id) {
+    Some(u) -> u,
+    None -> fail("missing")
+  }
+}
+
+pure(String id) -> Option<String> {
+  find(id)
+}
+
+{} explicitlyPure(String id) -> Option<String> {
+  find(id)
+}
+
+Option<String> constant = find("x")
+
+incomplete() -> Int {
+  match lookup("1") {
+    find(id) -> None,
+    else -> 1
+  }
+}
+
+aborting() -> Int {
+  abort 1
+}
+
+notAnOp() -> Int {
+  match 1 {
+    nothing(x) -> 1
+  }
+}
+
+{ Test, Users } badTest() -> Unit {
+  _ = find("x")
+  ()
+}
+
+{ Test } badResult() -> Int {
+  1
+}
+
+main() -> Unit {
+  ()
+}
+
+callback({ Users } (String) -> Unit f) -> Unit {
+  f("x")
+}
+
+{ Users } callsCallback() -> Unit {
+  callback((s) -> save(s))
+  callback((s) -> fail(s))
+}
+
+applyPure(Int x, {} (Int) -> Int fn) -> Int {
+  fn(x)
+}
+
+{ Users } usesPure() -> Int {
+  applyPure(1, (x) -> {
+    save("inside")
+    x
+  })
+}

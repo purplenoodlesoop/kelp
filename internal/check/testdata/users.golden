@@ -1,0 +1,110 @@
+== Users.kelp
+(module Users
+  (import Std.Prelude)
+  (effect Users.Users
+    ()
+    (op #0 find () (String) Option<{ String id, String name }>)
+    (op #1 save () ({ String id, String name }) Unit))
+  (def Users.rename : { Users.Users, Fail<String> } (String, String) -> { String id, String name } exported
+    (id#1 name#2)
+    (block
+      (let user#4
+        (match
+          (perform Users.Users find #0 id#1)
+          (arm (Some #0 u#3) u#3)
+          (arm (None #1) (perform Std.Prelude.Fail fail #0 (lit String "not found")))))
+      (let updated#5 (update user#4 (name name#2)))
+      (do (perform Users.Users save #1 updated#5))
+      updated#5))
+  (def Users.create : { Users.Users, Fail<String> } (String, String) -> { String id, String name } exported
+    (id#6 name#7)
+    (match
+      (perform Users.Users find #0 id#6)
+      (arm (Some #0 _) (perform Std.Prelude.Fail fail #0 (lit String "exists")))
+      (arm
+        (None #1)
+        (block
+          (let user#8 (record (id id#6) (name name#7)))
+          (do (perform Users.Users save #1 user#8))
+          user#8)))))
+== InMemory.kelp
+(module InMemory
+  (import Std.Prelude)
+  (import Users)
+  (def InMemory.inMemory : { r } (Array<{ String id, String name }>, { Users.Users, r } () -> a) -> (a, Array<{ String id, String name }>) exported
+    (initial#1 action#2)
+    (call
+      (global Std.Prelude.runState)
+      initial#1
+      (lambda
+        ()
+        (handle #1
+          (call action#2)
+          (handler Users.Users
+            (clause find #0
+              (id#3)
+              (call (global InMemory.findIn) (perform Std.Prelude.State get #0) id#3))
+            (clause save #1
+              (user#4)
+              (perform Std.Prelude.State put #1
+                (call (global InMemory.arrayAppend1) (perform Std.Prelude.State get #0) user#4))))))))
+  (def InMemory.findIn : (Array<{ String id, String name }>, String) -> Option<{ String id, String name }>
+    (users#5 id#6)
+    (call
+      (global Std.Prelude.arrayFold)
+      users#5
+      (con Std.Prelude.Option None #1)
+      (lambda
+        (found#7 u#8)
+        (if
+          (call
+            (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
+            (select u#8 id)
+            id#6)
+          (con Std.Prelude.Option Some #0 u#8)
+          found#7))))
+  (def InMemory.arrayAppend1 : (Array<{ String id, String name }>, { String id, String name }) -> Array<{ String id, String name }>
+    (users#9 user#10)
+    (call
+      (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.Array))
+      users#9
+      (array user#10)))
+  (def InMemory.renameWorks : { Test } () -> Unit
+    ()
+    (block
+      (let
+        (tuple result#11 users#12)
+        (call
+          (global InMemory.inMemory)
+          (array (record (id (lit String "1")) (name (lit String "Ann"))))
+          (lambda
+            ()
+            (call
+              (global Std.Prelude.try)
+              (lambda () (call (global Users.rename) (lit String "1") (lit String "Anna")))))))
+      (do
+        (perform Std.Prelude.Test assertEqual #1
+          (call (global Std.Prelude.arrayLength) users#12)
+          (lit Int 2)))
+      (match result#11
+        (arm
+          (Ok #1 u#13)
+          (perform Std.Prelude.Test assertEqual #1 (select u#13 name) (lit String "Anna")))
+        (arm (Err #0 e#14) (perform Std.Prelude.Test assert #0 (lit Bool false))))))
+  (def InMemory.renameFails : { Test } () -> Unit
+    ()
+    (block
+      (let
+        (tuple result#15 _)
+        (call
+          (global InMemory.inMemory)
+          (array)
+          (lambda
+            ()
+            (call
+              (global Std.Prelude.try)
+              (lambda () (call (global Users.rename) (lit String "1") (lit String "Anna")))))))
+      (perform Std.Prelude.Test assertEqual #1 result#15
+        (con Std.Prelude.Result Err #0 (lit String "not found")))))
+  (test "renameWorks" pure InMemory.renameWorks)
+  (test "renameFails" pure InMemory.renameFails))

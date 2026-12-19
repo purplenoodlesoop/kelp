@@ -1,0 +1,81 @@
+== Main.kelp
+Main.kelp:11:10: error[E0300]: type mismatch: expected Int, found String
+11 |   add(1, "two")
+   |          ^~~~~
+Main.kelp:15:3: error[E0300]: type mismatch: expected Int, found String
+15 |   s
+   |   ^
+Main.kelp:19:3: error[E0200]: unknown value ad
+19 |   ad(1, 2)
+   |   ^~
+    note: did you mean add?
+    fix: replace with add
+Main.kelp:23:13: error[E0303]: add takes 2 arguments, but 3 are given
+23 |   add(1, 2, 3)
+   |             ^
+Main.kelp:27:5: error[E0308]: the type { Int x, Int y } has no field z
+27 |   p.z
+   |     ^
+    note: did you mean x?
+    fix: replace with x
+Main.kelp:31:3: error[E0300]: type mismatch: expected { Int x, Int y }, found { Int x }
+31 |   { x = 1 }
+   |   ^~~~~~~~~
+    note: field y is missing
+Main.kelp:35:3: error[E0306]: result discarded: this step has type Int, not Unit
+35 |   add(1, 2)
+   |   ^~~~~~~~~
+    note: only the last expression of a block is its value; bind it to _ to discard a value on purpose
+    fix: discard the value explicitly
+Main.kelp:40:8: error[E0307]: if without else must have type Unit, but this branch has type Int
+40 |   if b { 1 }
+   |        ^~~~~
+    note: add an `else { ... }` branch
+Main.kelp:46:3: error[E0214]: the name a is already bound
+46 |   a = b
+   |   ^
+Main.kelp:44:12: note: the earlier binding
+    note: there is no mutation: choose a new name for the new value
+Main.kelp:51:3: error[E0300]: a is not a function: it has type Int
+51 |   a(1)
+   |   ^
+Main.kelp:54:6: error[E0301]: kind mismatch: expected a type of kind Type, found Option of kind Type -> Type
+54 | kind(Option o) -> Int {
+   |      ^~~~~~
+    note: Option needs type arguments
+Main.kelp:59:3: error[E0304]: no instance Num<a>
+59 |   1
+   |   ^
+    note: add Num<a> to the requirements of the declaration, as in { Num<a> }
+Main.kelp:63:3: error[E0304]: no instance Show<a>
+63 |   show(x)
+   |   ^~~~
+    note: add Show<a> to the requirements of the declaration, as in { Show<a> }
+Main.kelp:67:3: error[E0304]: no instance Show<{ Int x, Int y }>
+67 |   show(Some(p))
+   |   ^~~~
+    note: required by Show<Option<{ Int x, Int y }>>
+Main.kelp:71:3: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
+71 |   show([])
+   |   ^~~~
+    note: the type ?a does not appear in the type of the definition; add a type annotation
+Main.kelp:75:3: error[E0312]: the literal 3000000000 does not fit in Int
+75 |   3000000000
+   |   ^~~~~~~~~~
+    note: Int is 32-bit; use Int64 for larger numbers
+Main.kelp:79:11: error[E0308]: the record type { Int x, Int y } has no field z
+79 |   { ...p, z = 1 }
+   |           ^
+    note: a record update can only replace existing fields
+Main.kelp:83:7: error[E0200]: unknown value undefinedThing
+83 |   x = undefinedThing
+   |       ^~~~~~~~~~~~~~
+Main.kelp:89:8: error[E0214]: the name x is already bound
+89 |   f = (x) -> x + 1
+   |        ^
+Main.kelp:88:18: note: the earlier binding
+    note: there is no mutation: choose a new name for the new value
+Main.kelp:93:22: error[E0304]: no instance Num<Bool>
+93 | Bool literalAsBool = 1 == True
+   |                      ^
+    note: an integer literal needs a type with an instance of Num: Int, Int64, Float or another number type

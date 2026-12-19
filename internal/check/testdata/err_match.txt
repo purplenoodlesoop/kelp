@@ -1,0 +1,66 @@
+Exhaustiveness: missing cases are named; unreachable arms warn;
+refutable bindings are rejected.
+-- Main.kelp --
+type Shape {
+  Circle(Float radius),
+  Rect(Float width, Float height),
+  Dot
+}
+
+area(Shape s) -> Float {
+  match s {
+    Circle(r) -> r * r,
+    Rect(w, h) -> w * h
+  }
+}
+
+nested(Option<Option<Int>> o) -> Int {
+  match o {
+    Some(Some(x)) -> x,
+    None -> 0
+  }
+}
+
+bools(Bool a, Bool b) -> Int {
+  match (a, b) {
+    (True, True) -> 1,
+    (False, _) -> 2
+  }
+}
+
+ints(Int n) -> Int {
+  match n {
+    0 -> 1,
+    1 -> 2
+  }
+}
+
+records({ Bool ok, Int n } r) -> Int {
+  match r {
+    { ok = True, n } -> n
+  }
+}
+
+unreachable(Option<Int> o) -> Int {
+  match o {
+    Some(x) -> x,
+    None -> 0,
+    Some(1) -> 2
+  }
+}
+
+refutable(Option<Int> o) -> Int {
+  Some(x) = o
+  x
+}
+
+arity(Option<Int> o) -> Int {
+  match o {
+    Some(a, b) -> a,
+    None -> 0
+  }
+}
+
+lambdaRefutable() -> (Option<Int>) -> Int {
+  (Some(x)) -> x
+}

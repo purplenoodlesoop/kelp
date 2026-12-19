@@ -1,0 +1,48 @@
+Polymorphic constants, local annotations with the declaration's type
+variables, method requirements, effectful callbacks through class
+methods, explicitly pure parameters, and the interface. [interface]
+-- Main.kelp --
+export effect Log {
+  log(String line) -> Unit
+}
+
+export Array<a> empty = []
+
+export class Container<f> {
+  size(f<a> items) -> Int,
+  { Show<a> } describeAll(f<a> items) -> String
+}
+
+instance Container<Array> {
+  size(items) { arrayLength(items) },
+  describeAll(items) { show(items) }
+}
+
+export firstOr(Array<a> xs, a fallback) -> a {
+  Array<a> ys = xs
+  if arrayLength(ys) == 0 { fallback } else { arrayGet(ys, 0) }
+}
+
+export { Log } logEach(Option<String> o) -> Option<Unit> {
+  map(o, (s) -> log(s))
+}
+
+export applyPure(Int x, {} (Int) -> Int fn) -> Int {
+  fn(x)
+}
+
+export { Log } usesPure() -> Int {
+  log("outside")
+  applyPure(1, (x) -> x + 1)
+}
+
+export describeBoth() -> String {
+  describeAll([1, 2]) ++ show(size([True]))
+}
+
+export type Pair<a> = (a, a)
+
+export swapPair(Pair<a> p) -> Pair<a> {
+  (x, y) = p
+  (y, x)
+}
