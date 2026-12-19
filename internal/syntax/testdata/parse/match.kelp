@@ -1,0 +1,63 @@
+patterns(Value p) -> Int {
+  match p {
+    1 -> 1,
+    -1 -> 2,
+    -1.5 -> 3,
+    "s" -> 4,
+    True -> 5,
+    False -> 6,
+    () -> 7,
+    None -> 8,
+    Some(x) -> 9,
+    M.Some(Some(_)) -> 10,
+    (a, b) -> 11,
+    (a) -> 12,
+    { x = 1, y } -> 13,
+    {} -> 14,
+    Node(Leaf, v, (Leaf)) -> 15,
+    else -> 0
+  }
+}
+
+named(Int n) -> Int {
+  match n {
+    0 -> 0,
+    else other -> other
+  }
+}
+
+handlers() -> Result<String, User> {
+  match rename("1", "Anna") {
+    find(id) -> Map.get(users, id),
+    save(user) -> (),
+    Users.find(id) -> None,
+    fail(message) -> abort Err(message),
+    now() -> 0,
+    else value -> Ok(value)
+  }
+}
+
+resultArms() -> Int {
+  match compute() {
+    ask() -> 1,
+    Some(x) -> x,
+    None -> 0
+  }
+}
+
+nested() -> Int {
+  match match a() {
+    ask() -> 1
+  } {
+    get() -> 2
+  }
+}
+
+blockScrutinee() -> Int {
+  match {
+    x = get()
+    x
+  } {
+    get() -> 1
+  }
+}

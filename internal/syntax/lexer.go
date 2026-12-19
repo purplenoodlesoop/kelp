@@ -9,22 +9,28 @@ import (
 	"kelp/internal/diag"
 )
 
-// The lexer implements SPEC.md section 2 including "Newlines", with one
-// documented exception (doc/decisions-syntax.md): a line that ends in ">"
-// keeps its Newline token, because ">" at the end of a line almost always
-// closes type arguments ("f: Option<Int>"). The parser skips a Newline that
-// follows a binary ">" in an expression, so "a >\n b" still continues.
+// The lexer implements SPEC.md section 2 including "Braces, commas and
+// newlines", with one documented exception (doc/decisions-syntax.md): a
+// line that ends in ">" keeps its Newline token, because ">" at the end of
+// a line almost always closes type arguments ("-> Option<Int>"). The parser
+// skips a Newline that follows a binary ">" in an expression, so "a >\n b"
+// still continues.
 //
 // A newline is significant (emitted as a Newline token) unless
 //   - the innermost open bracket is "(" or "[";
 //   - the last token of the line is a binary operator other than ">", or
-//     ",", "=", "=>", "->", "!", "(", "[" or "{";
+//     ",", "=", "->", "(", "[" or "{";
 //   - the next line's first token is ".", "..." or "|>";
 //   - it is the first line break of the input (nothing to terminate).
 //
 // Consecutive line breaks collapse into one Newline token, whose span is
-// the first line break. A ";" is reported (Kelp has no semicolons) and then
-// treated as a line break, so "let a = 1; a" recovers as intended.
+// the first line break. Comments are not tokens; they are collected in
+// order into comments. A ";" is reported (Kelp has no semicolons) and then
+// treated as a line break, so "a = 1; a" recovers as intended. Two
+// constructs of the earlier syntax are recognised here because they are
+// unambiguous at the character level: ":" (CodeColon, with a fix turning
+// "name: Type" into "Type name" when the shape is simple) and "=>"
+// (CodeOldSyntax, lexed as "->" with a fix).
 type lexer struct {
 	file      string
 	src       string // src[i] is at file offset base+i
@@ -39,6 +45,7 @@ type lexer struct {
 	hasLast   bool
 	nlPending bool
 	nlSpan    diag.Span
+	comments  []*Comment
 }
 
 func newLexer(file, src string, base, line int) *lexer {
@@ -80,9 +87,15 @@ func (l *lexer) run() {
 		case c == ' ' || c == '\t' || c == '\r':
 			l.i++
 		case c == '/' && l.i+1 < len(l.src) && l.src[l.i+1] == '/':
+			start := l.i
 			for l.i < len(l.src) && l.src[l.i] != '\n' {
 				l.i++
 			}
+			end := l.i
+			for end > start && l.src[end-1] == '\r' {
+				end--
+			}
+			l.comments = append(l.comments, &Comment{Loc: Loc{l.span(start, end)}, Text: l.src[start:end]})
 		case c == ';':
 			l.semicolon()
 		case isLetter(c):
@@ -117,7 +130,7 @@ func (l *lexer) lineBreak(s diag.Span) {
 // on the next line.
 func continues(k Kind) bool {
 	switch k {
-	case Comma, Assign, FatArrow, Arrow, Bang, LParen, LBracket, LBrace,
+	case Comma, Assign, Arrow, LParen, LBracket, LBrace,
 		PipeGt, OrOr, AndAnd, EqEq, NotEq, Lt, LtEq, GtEq, PlusPlus,
 		Plus, Minus, Star, Slash, Percent:
 		return true
@@ -398,7 +411,7 @@ func (l *lexer) punct(c byte) {
 	case ',':
 		one(Comma)
 	case ':':
-		one(Colon)
+		l.colon()
 	case '.':
 		if next == '.' && i+2 < len(l.src) && l.src[i+2] == '.' {
 			l.i = i + 3
@@ -411,7 +424,8 @@ func (l *lexer) punct(c byte) {
 		case '=':
 			two(EqEq)
 		case '>':
-			two(FatArrow)
+			l.errorsFix(CodeOldSyntax, i, i+2, "Kelp writes lambdas and match arms with \"->\", not \"=>\"", "replace with ->", "->")
+			two(Arrow)
 		default:
 			one(Assign)
 		}
@@ -488,4 +502,62 @@ func (l *lexer) badChar() {
 	default:
 		l.errorf(CodeBadCharacter, i, i+size, "unexpected character U+%04X", r)
 	}
+}
+
+func (l *lexer) errorsFix(code diag.Code, i, j int, msg, fixMsg, newText string) {
+	l.diags = append(l.diags, diag.Errorf(code, l.span(i, j), "%s", msg).
+		WithFix(fixMsg, diag.TextEdit{Span: l.span(i, j), NewText: newText}))
+}
+
+// colon reports a ":" (Kelp has no colons). When the colon sits in the
+// old "name: Type" shape, with a lower-case name right before it and a
+// simple type after it on the same line (a name, possibly qualified, with
+// balanced "<...>" arguments), the fix rewrites it to "Type name".
+func (l *lexer) colon() {
+	i := l.i
+	l.i++
+	d := diag.Errorf(CodeColon, l.span(i, i+1), "Kelp has no colons; declarations are written type first, as in \"String id\"")
+	// Name before the colon.
+	ns := i
+	for ns > 0 && isIdentByte(l.src[ns-1]) {
+		ns--
+	}
+	lineStart := l.lineStart - l.base
+	if ns < i && ns >= lineStart && l.src[ns] >= 'a' && l.src[ns] <= 'z' && (ns == 0 || !isIdentByte(l.src[ns-1])) {
+		// Simple type after the colon.
+		ts := i + 1
+		for ts < len(l.src) && (l.src[ts] == ' ' || l.src[ts] == '\t') {
+			ts++
+		}
+		te := ts
+		for te < len(l.src) && (isIdentByte(l.src[te]) || l.src[te] == '.') {
+			te++
+		}
+		if te > ts && isLetter(l.src[ts]) {
+			if te < len(l.src) && l.src[te] == '<' {
+				depth := 0
+				k := te
+				for ; k < len(l.src) && l.src[k] != '\n'; k++ {
+					if l.src[k] == '<' {
+						depth++
+					} else if l.src[k] == '>' {
+						depth--
+						if depth == 0 {
+							k++
+							break
+						}
+					}
+				}
+				if depth == 0 {
+					te = k
+				} else {
+					te = -1
+				}
+			}
+			if te > 0 {
+				d = d.WithFix("write the type first", diag.TextEdit{Span: l.span(ns, te), NewText: l.src[ts:te] + " " + l.src[ns:i]})
+			}
+		}
+	}
+	l.diags = append(l.diags, d)
 }

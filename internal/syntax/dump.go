@@ -131,13 +131,22 @@ func (d *dumper) value(v reflect.Value, ind int) {
 	d.w.WriteString(")")
 }
 
-var importKindNames = [...]string{"module", "alias", "names", "go"}
+var importKindNames = [...]string{"module", "alias", "names", "go", "js"}
 
 func scalar(v reflect.Value) string {
 	switch x := v.Interface().(type) {
 	case ImportKind:
 		if int(x) < len(importKindNames) {
 			return importKindNames[x]
+		}
+	case TypeBodyKind:
+		switch x {
+		case TypeRecord:
+			return "record"
+		case TypeVariants:
+			return "variants"
+		case TypeAlias:
+			return "alias"
 		}
 	case BinaryOp:
 		if int(x) < len(binaryOpNames) {

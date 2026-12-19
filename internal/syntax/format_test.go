@@ -1,0 +1,251 @@
+package syntax
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// formatString formats m.
+func formatString(t testing.TB, m *Module) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := Format(&b, m); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+// commentTexts lists the comments of m in order.
+func commentTexts(m *Module) []string {
+	var out []string
+	for _, c := range m.Comments {
+		out = append(out, c.Text)
+	}
+	return out
+}
+
+// checkFormat asserts the formatter's contract on a diagnostic-free
+// module: the output parses without diagnostics, to the same tree (Dump
+// without spans, comments included), with the same comments in the same
+// order, and formatting it again changes nothing. It returns the output.
+func checkFormat(t *testing.T, name string, m *Module) string {
+	t.Helper()
+	out := formatString(t, m)
+	m2, ds := Parse(name, []byte(out))
+	if len(ds) > 0 {
+		t.Errorf("%s: formatted output does not parse:\n%s\n%s", name, formatDiags(ds), out)
+		return out
+	}
+	if a, b := dumpString(t, m, false), dumpString(t, m2, false); a != b {
+		t.Errorf("%s: formatting changed the tree\n%s\nformatted:\n%s", name, firstDiff(a, b), out)
+	}
+	if a, b := strings.Join(commentTexts(m), "\n"), strings.Join(commentTexts(m2), "\n"); a != b {
+		t.Errorf("%s: formatting changed the comments\nbefore:\n%s\nafter:\n%s", name, a, b)
+	}
+	if again := formatString(t, m2); again != out {
+		t.Errorf("%s: formatting is not idempotent\n%s", name, firstDiff(out, again))
+	}
+	return out
+}
+
+// notCanonical lists golden inputs written deliberately in non-canonical
+// layout (to exercise the newline rules); they are checked for tree
+// preservation and idempotence but are not fixed points.
+var notCanonical = map[string]bool{"newlines.kelp": true}
+
+// TestFormatGolden: every diagnostic-free golden input is formatted
+// faithfully, and the canonical ones are fixed points of the formatter.
+func TestFormatGolden(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("testdata", "parse", "*.kelp"))
+	for _, f := range files {
+		name := filepath.Base(f)
+		if strings.HasPrefix(name, "err_") {
+			continue
+		}
+		src, _ := os.ReadFile(f)
+		m, ds := Parse(name, src)
+		if len(ds) > 0 {
+			continue // reported by TestGolden
+		}
+		out := checkFormat(t, name, m)
+		if !notCanonical[name] && out != string(src) {
+			t.Errorf("%s is not in canonical form\n%s", name, firstDiff(string(src), out))
+		}
+	}
+}
+
+// TestFormatStd: the standard library formats faithfully and idempotently.
+func TestFormatStd(t *testing.T) {
+	for _, f := range stdFiles(t) {
+		src, _ := os.ReadFile(f)
+		m, ds := Parse(filepath.Base(f), src)
+		if len(ds) > 0 {
+			t.Fatalf("%s: %v", f, ds)
+		}
+		checkFormat(t, filepath.Base(f), m)
+	}
+}
+
+// TestFormatCases checks specific layout decisions.
+func TestFormatCases(t *testing.T) {
+	cases := []struct{ name, in, want string }{
+		{"blank lines collapse", "Int a = 1\n\n\n\nInt b = 2\n", "Int a = 1\n\nInt b = 2\n"},
+		{"no blank line kept", "Int a = 1\nInt b = 2\n", "Int a = 1\nInt b = 2\n"},
+		{"spacing normalised", "export  {Go}main( )->Unit{\n()}\n", "export { Go } main() -> Unit {\n  ()\n}\n"},
+		{"function body always broken", "f() -> Int { 1 }\n", "f() -> Int {\n  1\n}\n"},
+		{"instance method body inline when short", "instance Show<Int> { show(x) {\n intShow(x)\n} }\n",
+			"instance Show<Int> {\n  show(x) { intShow(x) }\n}\n"},
+		{"type body always broken", "type O<a> { Some(a), None }\n", "type O<a> {\n  Some(a),\n  None\n}\n"},
+		{"empty bodies", "effect Go {  }\ntype E {}\n", "effect Go {}\ntype E {}\n"},
+		{"match always broken", "f(Int x) -> Int {\n  match x { 0 -> 1, else -> 2 }\n}\n",
+			"f(Int x) -> Int {\n  match x {\n    0 -> 1,\n    else -> 2\n  }\n}\n"},
+		{"short if inline", "f(Bool c) -> Int {\n  if c {\n 1\n } else {\n 2\n }\n}\n",
+			"f(Bool c) -> Int {\n  if c { 1 } else { 2 }\n}\n"},
+		{"record literal spacing", "Int r = {a=1,b}\n", "Int r = { a = 1, b }\n"},
+		{"continuation lines joined", "Int x = a +\n  b\n", "Int x = a + b\n"},
+		{"strings re-escaped", "String s = \"\\u{41}\\u{9}\"\n", "String s = \"A\\t\"\n"},
+		{"trailing comment kept on its line", "Int a = 1 // one\nInt b = 2\n", "Int a = 1 // one\nInt b = 2\n"},
+		{"comment inside expression moves to next slot", "f() -> Int {\n  x = a + // why\n    b\n  x\n}\n",
+			"f() -> Int {\n  x = a + b\n  // why\n  x\n}\n"},
+		{"comments only", "// a\n\n// b\n", "// a\n\n// b\n"},
+		{"empty file", "", ""},
+		{"long parameter list breaks one per line",
+			"f(Int aaaaaaaaaaaaaaaaaaaa, Int bbbbbbbbbbbbbbbbbbbbbbbbb, Int cccccccccccccccccccccccc, Int ddddddddddd) -> Int {\n  1\n}\n",
+			"f(\n  Int aaaaaaaaaaaaaaaaaaaa,\n  Int bbbbbbbbbbbbbbbbbbbbbbbbb,\n  Int cccccccccccccccccccccccc,\n  Int ddddddddddd\n) -> Int {\n  1\n}\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m, ds := Parse("c.kelp", []byte(c.in))
+			if len(ds) > 0 {
+				t.Fatalf("input has diagnostics:\n%s", formatDiags(ds))
+			}
+			out := checkFormat(t, "c.kelp", m)
+			if out != c.want {
+				t.Errorf("got:\n%s\nwant:\n%s", out, c.want)
+			}
+		})
+	}
+}
+
+// longLines returns the lines of s longer than the formatting width.
+func longLines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if len(l) > formatWidth {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// TestFormatWidth: every construct that may be printed on one line is
+// printed so only when the line fits in formatWidth (100) columns, and is
+// broken otherwise. Each case has an input whose one-line form is exactly
+// at the limit and one a column over it.
+func TestFormatWidth(t *testing.T) {
+	// pad returns an identifier of n characters.
+	pad := func(n int) string { return "x" + strings.Repeat("y", n-1) }
+	cases := []struct {
+		name  string
+		build func(n int) string // a module whose longest flat line is 100 columns for some n
+		n     int                // n that makes the flat line exactly 100 columns
+	}{
+		{"instance method body", func(n int) string {
+			return "instance Show<Box> {\n  show(value) { " + pad(n) + " }\n}\n"
+		}, 100 - len("  show(value) {  }")},
+		{"if branches", func(n int) string {
+			return "f(Bool c) -> Int {\n  if c { " + pad(n) + " } else { 2 }\n}\n"
+		}, 100 - len("  if c {  } else { 2 }")},
+		{"lambda body block", func(n int) string {
+			return "f() -> Unit {\n  g = (x) -> { " + pad(n) + " }\n  ()\n}\n"
+		}, 100 - len("  g = (x) -> {  }")},
+		{"match arm body block", func(n int) string {
+			return "f(Int v) -> Int {\n  match v {\n    0 -> { " + pad(n) + " },\n    else -> 1\n  }\n}\n"
+		}, 100 - len("    0 -> {  },")},
+		{"arguments", func(n int) string {
+			return "f() -> Unit {\n  g(a, " + pad(n) + ")\n}\n"
+		}, 100 - len("  g(a, )")},
+		{"record literal", func(n int) string {
+			return "f() -> Unit {\n  r = { a = 1, b = " + pad(n) + " }\n  ()\n}\n"
+		}, 100 - len("  r = { a = 1, b =  }")},
+		{"parameters", func(n int) string {
+			return "f(Int a, Int " + pad(n) + ") -> Int\n"
+		}, 100 - len("f(Int a, Int ) -> Int")},
+		{"pipe", func(n int) string {
+			return "f() -> Unit {\n  x |> g |> " + pad(n) + "\n}\n"
+		}, 100 - len("  x |> g |> ")},
+		{"binary chain", func(n int) string {
+			return "f() -> Unit {\n  a && b && " + pad(n) + "\n}\n"
+		}, 100 - len("  a && b && ")},
+		{"requirements", func(n int) string {
+			return "{ Go, " + pad(n) + " } f() -> Unit\n"
+		}, 100 - len("{ Go,  } f() -> Unit")},
+		{"hugged lambda argument", func(n int) string {
+			return "f() -> Unit {\n  g(" + pad(n) + ", (x) -> {\n    y = x\n    y\n  })\n}\n"
+		}, 100 - len("  g(, (x) -> {")},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			for _, n := range []int{c.n, c.n + 1} {
+				src := c.build(n)
+				m, ds := Parse("w.kelp", []byte(src))
+				if len(ds) > 0 {
+					t.Fatalf("n=%d: input has diagnostics:\n%s\n%s", n, formatDiags(ds), src)
+				}
+				out := checkFormat(t, "w.kelp", m)
+				if long := longLines(out); len(long) > 0 {
+					t.Errorf("n=%d: lines over %d columns:\n%s", n, formatWidth, strings.Join(long, "\n"))
+				}
+				flat := strings.Count(out, "\n") == strings.Count(src, "\n")
+				if n == c.n && !flat {
+					t.Errorf("n=%d: a line of exactly %d columns was broken:\n%s", n, formatWidth, out)
+				}
+				if n == c.n+1 && flat {
+					t.Errorf("n=%d: a line over %d columns was not broken:\n%s", n, formatWidth, out)
+				}
+			}
+		})
+	}
+}
+
+// TestFormatNoLongLines: formatted test inputs, std and the benchmark
+// source have no line over the width (none of them has an unbreakable
+// token that long).
+func TestFormatNoLongLines(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("testdata", "parse", "*.kelp"))
+	files = append(files, stdFiles(t)...)
+	for _, f := range files {
+		src, _ := os.ReadFile(f)
+		m, ds := Parse("x.kelp", src)
+		if len(ds) > 0 {
+			continue
+		}
+		if long := longLines(formatString(t, m)); len(long) > 0 {
+			t.Errorf("%s: %s", f, strings.Join(long, "\n"))
+		}
+	}
+	m, _ := Parse("b.kelp", syntheticSource(300))
+	if long := longLines(formatString(t, m)); len(long) > 0 {
+		t.Errorf("synthetic: %s", strings.Join(long, "\n"))
+	}
+}
+
+// TestFormatReproInstanceMethod: the end-to-end report; 95 columns fit the
+// 100-column width, so the body stays on one line, and a longer one breaks.
+func TestFormatReproInstanceMethod(t *testing.T) {
+	src := "type Box {\n  Box(Int)\n}\n\ninstance Show<Box> {\n  show(value) {\n    \"a fairly long string literal\" ++ \"another fairly long string literal\" ++ \"x\"\n  }\n}\n"
+	m, _ := Parse("r.kelp", []byte(src))
+	out := checkFormat(t, "r.kelp", m)
+	if !strings.Contains(out, "  show(value) { \"a fairly") {
+		t.Errorf("95-column body was broken:\n%s", out)
+	}
+	src = strings.Replace(src, `++ "x"`, `++ "xxxxxxx"`, 1)
+	m, _ = Parse("r.kelp", []byte(src))
+	out = checkFormat(t, "r.kelp", m)
+	if long := longLines(out); len(long) > 0 {
+		t.Errorf("101-column body not broken:\n%s", out)
+	}
+}

@@ -1,11 +1,13 @@
-// The four import forms, with comments and blank lines in the header.
+// Every import form, with comments and blank lines in the header.
 import Std.Map
 
-import Std.Map as M   // alias
+import Std.Map as M // an alias
 import Std.Option (Option, Some, None, map)
-import Std.Map as Mp (insert, Map,)
+import Std.Map as Mp (insert, Map)
 import go "net/http" as Http
 import go "github.com/google/uuid" as Uuid
+import js "preact" as Preact
 
-main: () -> Unit ! {Go}
-main() = Http.ListenAndServe(":8080", Http.DefaultServeMux)
+export { Go } main() -> Unit {
+  Http.ListenAndServe(":8080", Http.DefaultServeMux)
+}

@@ -1,0 +1,48 @@
+// A file comment.
+
+// Leading comment of an import.
+import Std.Map // trailing comment of an import
+
+// Leading comment of a type.
+type Option<a> {
+  // Leading comment of a variant.
+  Some(a), // trailing comment of a variant
+  None
+  // dangling comment at the end of a body
+}
+
+effect Users {
+  find(String id) -> Option<User>, // after an operation
+
+  // after a blank line
+  save(User) -> Unit
+}
+
+// Two comments
+// in a row.
+export run(
+  Int a, // after a parameter
+  Int b
+) -> Int {
+  // first step
+  x = a + b // after a step
+
+  // after a blank line
+  match x {
+    0 -> 0, // after an arm
+    // before the else arm
+    else -> call(
+      x, // after an argument
+      y
+    )
+  }
+}
+
+record() -> { Int a, Int b } {
+  {
+    a = 1, // after a field
+    b = 2
+  }
+}
+
+// The last comment of the file.

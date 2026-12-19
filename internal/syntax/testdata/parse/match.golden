@@ -1,0 +1,267 @@
+(Module 1:1-64:1 File="match.kelp"
+  Imports: []
+  Decls: [
+    (FuncDecl 1:1-20:2
+      Name: (Name 1:1-1:9 Text="patterns")
+      Params: [
+        (Param 1:10-1:17
+          Type: (TypeName 1:10-1:15
+            Name: (QualName 1:10-1:15 Name="Value" NameSpan=1:10-1:15))
+          Name: (Name 1:16-1:17 Text="p"))]
+      Result: (TypeName 1:22-1:25
+        Name: (QualName 1:22-1:25 Name="Int" NameSpan=1:22-1:25))
+      Body: (Block 1:26-20:2
+        Stmts: []
+        Result: (Match 2:3-19:4
+          Scrutinee: (Ident 2:9-2:10
+            Name: (QualName 2:9-2:10 Name="p" NameSpan=2:9-2:10))
+          Arms: [
+            (PatternArm 3:5-3:11
+              Pattern: (LitPat 3:5-3:6
+                Lit: (IntLit 3:5-3:6 Text="1" Value=1))
+              Body: (IntLit 3:10-3:11 Text="1" Value=1))
+            (PatternArm 4:5-4:12
+              Pattern: (LitPat 4:5-4:7 Neg=true
+                Lit: (IntLit 4:6-4:7 Text="1" Value=1))
+              Body: (IntLit 4:11-4:12 Text="2" Value=2))
+            (PatternArm 5:5-5:14
+              Pattern: (LitPat 5:5-5:9 Neg=true
+                Lit: (FloatLit 5:6-5:9 Text="1.5" Value=1.5))
+              Body: (IntLit 5:13-5:14 Text="3" Value=3))
+            (PatternArm 6:5-6:13
+              Pattern: (LitPat 6:5-6:8
+                Lit: (StringLit 6:5-6:8 Value="s"))
+              Body: (IntLit 6:12-6:13 Text="4" Value=4))
+            (PatternArm 7:5-7:14
+              Pattern: (LitPat 7:5-7:9
+                Lit: (BoolLit 7:5-7:9 Value=true))
+              Body: (IntLit 7:13-7:14 Text="5" Value=5))
+            (PatternArm 8:5-8:15
+              Pattern: (LitPat 8:5-8:10
+                Lit: (BoolLit 8:5-8:10))
+              Body: (IntLit 8:14-8:15 Text="6" Value=6))
+            (PatternArm 9:5-9:12
+              Pattern: (LitPat 9:5-9:7
+                Lit: (UnitLit 9:5-9:7))
+              Body: (IntLit 9:11-9:12 Text="7" Value=7))
+            (PatternArm 10:5-10:14
+              Pattern: (VariantPat 10:5-10:9
+                Variant: (QualName 10:5-10:9 Name="None" NameSpan=10:5-10:9))
+              Body: (IntLit 10:13-10:14 Text="8" Value=8))
+            (PatternArm 11:5-11:17
+              Pattern: (VariantPat 11:5-11:12
+                Variant: (QualName 11:5-11:9 Name="Some" NameSpan=11:5-11:9)
+                Args: [
+                  (VarPat 11:10-11:11 Name="x")])
+              Body: (IntLit 11:16-11:17 Text="9" Value=9))
+            (PatternArm 12:5-12:26
+              Pattern: (VariantPat 12:5-12:20
+                Variant: (QualName 12:5-12:11 Qualifier="M" QualSpan=12:5-12:6 Name="Some" NameSpan=12:7-12:11)
+                Args: [
+                  (VariantPat 12:12-12:19
+                    Variant: (QualName 12:12-12:16 Name="Some" NameSpan=12:12-12:16)
+                    Args: [
+                      (WildcardPat 12:17-12:18)])])
+              Body: (IntLit 12:24-12:26 Text="10" Value=10))
+            (PatternArm 13:5-13:17
+              Pattern: (TuplePat 13:5-13:11
+                Elems: [
+                  (VarPat 13:6-13:7 Name="a")
+                  (VarPat 13:9-13:10 Name="b")])
+              Body: (IntLit 13:15-13:17 Text="11" Value=11))
+            (PatternArm 14:5-14:14
+              Pattern: (ParenPat 14:5-14:8
+                Inner: (VarPat 14:6-14:7 Name="a"))
+              Body: (IntLit 14:12-14:14 Text="12" Value=12))
+            (PatternArm 15:5-15:23
+              Pattern: (RecordPat 15:5-15:17
+                Fields: [
+                  (FieldPat 15:7-15:12
+                    Name: (Name 15:7-15:8 Text="x")
+                    Pattern: (LitPat 15:11-15:12
+                      Lit: (IntLit 15:11-15:12 Text="1" Value=1)))
+                  (FieldPat 15:14-15:15 Punned=true
+                    Name: (Name 15:14-15:15 Text="y")
+                    Pattern: (VarPat 15:14-15:15 Name="y"))])
+              Body: (IntLit 15:21-15:23 Text="13" Value=13))
+            (PatternArm 16:5-16:13
+              Pattern: (RecordPat 16:5-16:7
+                Fields: [])
+              Body: (IntLit 16:11-16:13 Text="14" Value=14))
+            (PatternArm 17:5-17:32
+              Pattern: (VariantPat 17:5-17:26
+                Variant: (QualName 17:5-17:9 Name="Node" NameSpan=17:5-17:9)
+                Args: [
+                  (VariantPat 17:10-17:14
+                    Variant: (QualName 17:10-17:14 Name="Leaf" NameSpan=17:10-17:14))
+                  (VarPat 17:16-17:17 Name="v")
+                  (ParenPat 17:19-17:25
+                    Inner: (VariantPat 17:20-17:24
+                      Variant: (QualName 17:20-17:24 Name="Leaf" NameSpan=17:20-17:24)))])
+              Body: (IntLit 17:30-17:32 Text="15" Value=15))
+            (ElseArm 18:5-18:14
+              Body: (IntLit 18:13-18:14 Text="0" Value=0))])))
+    (FuncDecl 22:1-27:2
+      Name: (Name 22:1-22:6 Text="named")
+      Params: [
+        (Param 22:7-22:12
+          Type: (TypeName 22:7-22:10
+            Name: (QualName 22:7-22:10 Name="Int" NameSpan=22:7-22:10))
+          Name: (Name 22:11-22:12 Text="n"))]
+      Result: (TypeName 22:17-22:20
+        Name: (QualName 22:17-22:20 Name="Int" NameSpan=22:17-22:20))
+      Body: (Block 22:21-27:2
+        Stmts: []
+        Result: (Match 23:3-26:4
+          Scrutinee: (Ident 23:9-23:10
+            Name: (QualName 23:9-23:10 Name="n" NameSpan=23:9-23:10))
+          Arms: [
+            (PatternArm 24:5-24:11
+              Pattern: (LitPat 24:5-24:6
+                Lit: (IntLit 24:5-24:6 Text="0" Value=0))
+              Body: (IntLit 24:10-24:11 Text="0" Value=0))
+            (ElseArm 25:5-25:24
+              Name: (Name 25:10-25:15 Text="other")
+              Body: (Ident 25:19-25:24
+                Name: (QualName 25:19-25:24 Name="other" NameSpan=25:19-25:24)))])))
+    (FuncDecl 29:1-38:2
+      Name: (Name 29:1-29:9 Text="handlers")
+      Params: []
+      Result: (TypeName 29:15-29:35
+        Name: (QualName 29:15-29:21 Name="Result" NameSpan=29:15-29:21)
+        Args: [
+          (TypeName 29:22-29:28
+            Name: (QualName 29:22-29:28 Name="String" NameSpan=29:22-29:28))
+          (TypeName 29:30-29:34
+            Name: (QualName 29:30-29:34 Name="User" NameSpan=29:30-29:34))])
+      Body: (Block 29:36-38:2
+        Stmts: []
+        Result: (Match 30:3-37:4
+          Scrutinee: (Call 30:9-30:28
+            Fn: (Ident 30:9-30:15
+              Name: (QualName 30:9-30:15 Name="rename" NameSpan=30:9-30:15))
+            Args: [
+              (StringLit 30:16-30:19 Value="1")
+              (StringLit 30:21-30:27 Value="Anna")])
+          Arms: [
+            (OpArm 31:5-31:35
+              Op: (QualName 31:5-31:9 Name="find" NameSpan=31:5-31:9)
+              Params: [
+                (VarPat 31:10-31:12 Name="id")]
+              Body: (Call 31:17-31:35
+                Fn: (Ident 31:17-31:24
+                  Name: (QualName 31:17-31:24 Qualifier="Map" QualSpan=31:17-31:20 Name="get" NameSpan=31:21-31:24))
+                Args: [
+                  (Ident 31:25-31:30
+                    Name: (QualName 31:25-31:30 Name="users" NameSpan=31:25-31:30))
+                  (Ident 31:32-31:34
+                    Name: (QualName 31:32-31:34 Name="id" NameSpan=31:32-31:34))]))
+            (OpArm 32:5-32:21
+              Op: (QualName 32:5-32:9 Name="save" NameSpan=32:5-32:9)
+              Params: [
+                (VarPat 32:10-32:14 Name="user")]
+              Body: (UnitLit 32:19-32:21))
+            (OpArm 33:5-33:27
+              Op: (QualName 33:5-33:15 Qualifier="Users" QualSpan=33:5-33:10 Name="find" NameSpan=33:11-33:15)
+              Params: [
+                (VarPat 33:16-33:18 Name="id")]
+              Body: (Ident 33:23-33:27
+                Name: (QualName 33:23-33:27 Name="None" NameSpan=33:23-33:27)))
+            (OpArm 34:5-34:40
+              Op: (QualName 34:5-34:9 Name="fail" NameSpan=34:5-34:9)
+              Params: [
+                (VarPat 34:10-34:17 Name="message")]
+              Body: (Abort 34:22-34:40
+                Value: (Call 34:28-34:40
+                  Fn: (Ident 34:28-34:31
+                    Name: (QualName 34:28-34:31 Name="Err" NameSpan=34:28-34:31))
+                  Args: [
+                    (Ident 34:32-34:39
+                      Name: (QualName 34:32-34:39 Name="message" NameSpan=34:32-34:39))])))
+            (OpArm 35:5-35:15
+              Op: (QualName 35:5-35:8 Name="now" NameSpan=35:5-35:8)
+              Params: []
+              Body: (IntLit 35:14-35:15 Text="0" Value=0))
+            (ElseArm 36:5-36:28
+              Name: (Name 36:10-36:15 Text="value")
+              Body: (Call 36:19-36:28
+                Fn: (Ident 36:19-36:21
+                  Name: (QualName 36:19-36:21 Name="Ok" NameSpan=36:19-36:21))
+                Args: [
+                  (Ident 36:22-36:27
+                    Name: (QualName 36:22-36:27 Name="value" NameSpan=36:22-36:27))]))])))
+    (FuncDecl 40:1-46:2
+      Name: (Name 40:1-40:11 Text="resultArms")
+      Params: []
+      Result: (TypeName 40:17-40:20
+        Name: (QualName 40:17-40:20 Name="Int" NameSpan=40:17-40:20))
+      Body: (Block 40:21-46:2
+        Stmts: []
+        Result: (Match 41:3-45:4
+          Scrutinee: (Call 41:9-41:18
+            Fn: (Ident 41:9-41:16
+              Name: (QualName 41:9-41:16 Name="compute" NameSpan=41:9-41:16))
+            Args: [])
+          Arms: [
+            (OpArm 42:5-42:15
+              Op: (QualName 42:5-42:8 Name="ask" NameSpan=42:5-42:8)
+              Params: []
+              Body: (IntLit 42:14-42:15 Text="1" Value=1))
+            (PatternArm 43:5-43:17
+              Pattern: (VariantPat 43:5-43:12
+                Variant: (QualName 43:5-43:9 Name="Some" NameSpan=43:5-43:9)
+                Args: [
+                  (VarPat 43:10-43:11 Name="x")])
+              Body: (Ident 43:16-43:17
+                Name: (QualName 43:16-43:17 Name="x" NameSpan=43:16-43:17)))
+            (PatternArm 44:5-44:14
+              Pattern: (VariantPat 44:5-44:9
+                Variant: (QualName 44:5-44:9 Name="None" NameSpan=44:5-44:9))
+              Body: (IntLit 44:13-44:14 Text="0" Value=0))])))
+    (FuncDecl 48:1-54:2
+      Name: (Name 48:1-48:7 Text="nested")
+      Params: []
+      Result: (TypeName 48:13-48:16
+        Name: (QualName 48:13-48:16 Name="Int" NameSpan=48:13-48:16))
+      Body: (Block 48:17-54:2
+        Stmts: []
+        Result: (Match 49:3-53:4
+          Scrutinee: (Match 49:9-51:4
+            Scrutinee: (Call 49:15-49:18
+              Fn: (Ident 49:15-49:16
+                Name: (QualName 49:15-49:16 Name="a" NameSpan=49:15-49:16))
+              Args: [])
+            Arms: [
+              (OpArm 50:5-50:15
+                Op: (QualName 50:5-50:8 Name="ask" NameSpan=50:5-50:8)
+                Params: []
+                Body: (IntLit 50:14-50:15 Text="1" Value=1))])
+          Arms: [
+            (OpArm 52:5-52:15
+              Op: (QualName 52:5-52:8 Name="get" NameSpan=52:5-52:8)
+              Params: []
+              Body: (IntLit 52:14-52:15 Text="2" Value=2))])))
+    (FuncDecl 56:1-63:2
+      Name: (Name 56:1-56:15 Text="blockScrutinee")
+      Params: []
+      Result: (TypeName 56:21-56:24
+        Name: (QualName 56:21-56:24 Name="Int" NameSpan=56:21-56:24))
+      Body: (Block 56:25-63:2
+        Stmts: []
+        Result: (Match 57:3-62:4
+          Scrutinee: (Block 57:9-60:4
+            Stmts: [
+              (BindStmt 58:5-58:14
+                Pattern: (VarPat 58:5-58:6 Name="x")
+                Value: (Call 58:9-58:14
+                  Fn: (Ident 58:9-58:12
+                    Name: (QualName 58:9-58:12 Name="get" NameSpan=58:9-58:12))
+                  Args: []))]
+            Result: (Ident 59:5-59:6
+              Name: (QualName 59:5-59:6 Name="x" NameSpan=59:5-59:6)))
+          Arms: [
+            (OpArm 61:5-61:15
+              Op: (QualName 61:5-61:8 Name="get" NameSpan=61:5-61:8)
+              Params: []
+              Body: (IntLit 61:14-61:15 Text="1" Value=1))])))]
+  Comments: [])

@@ -1,0 +1,13 @@
+bindings(Pair<Int, Int> pair, User user) -> Unit {
+  x = 1
+  User admin = { id = "1", name = "Ann" }
+  (left, right) = pair
+  { id, name = userName } = user
+  _ = log(x)
+  Int _ = 2
+  (Int) -> Int inc = (n) -> n + 1
+  Option<Int> maybe = Some(1)
+  { Int x } point = { x = 1 }
+  Box(inner) = box
+  ()
+}

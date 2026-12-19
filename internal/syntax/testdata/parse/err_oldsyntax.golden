@@ -1,0 +1,140 @@
+(Module 1:1-29:1 File="err_oldsyntax.kelp"
+  Imports: []
+  Decls: [
+    (TypeDecl 1:1-1:26 Kind=variants
+      Name: (Name 1:6-1:11 Text="Color")
+      Variants: [
+        (Variant 1:14-1:17
+          Name: (Name 1:14-1:17 Text="Red"))
+        (Variant 1:19-1:24
+          Name: (Name 1:19-1:24 Text="Green"))])
+    (ConstDecl 3:1-3:12
+      Type: (BadType 3:9-3:9)
+      Name: (Name 3:1-3:7 Text="answer")
+      Value: (IntLit 3:10-3:12 Text="42" Value=42))
+    (FuncDecl 7:1-12:2
+      Name: (Name 7:1-7:4 Text="old")
+      Params: [
+        (Param 7:5-7:10
+          Type: (TypeName 7:5-7:8
+            Name: (QualName 7:5-7:8 Name="Int" NameSpan=7:5-7:8))
+          Name: (Name 7:9-7:10 Text="x"))]
+      Result: (TypeName 7:15-7:18
+        Name: (QualName 7:15-7:18 Name="Int" NameSpan=7:15-7:18))
+      Body: (Block 7:29-12:2
+        Stmts: [
+          (BindStmt 8:3-8:12
+            Pattern: (VarPat 8:7-8:8 Name="y")
+            Value: (Ident 8:11-8:12
+              Name: (QualName 8:11-8:12 Name="x" NameSpan=8:11-8:12)))
+          (BindStmt 9:3-9:15
+            Pattern: (VarPat 9:3-9:4 Name="f")
+            Value: (Lambda 9:7-9:15
+              Params: [
+                (VarPat 9:8-9:9 Name="z")]
+              Body: (Ident 9:14-9:15
+                Name: (QualName 9:14-9:15 Name="z" NameSpan=9:14-9:15))))
+          (ExprStmt 10:3-10:16
+            X: (Call 10:3-10:16
+              Fn: (Ident 10:3-10:9
+                Name: (QualName 10:3-10:9 Name="assert" NameSpan=10:3-10:9))
+              Args: [
+                (Binary 10:10-10:16 Op="==" OpPos=10:12-10:14
+                  Left: (Ident 10:10-10:11
+                    Name: (QualName 10:10-10:11 Name="y" NameSpan=10:10-10:11))
+                  Right: (Ident 10:15-10:16
+                    Name: (QualName 10:15-10:16 Name="x" NameSpan=10:15-10:16)))]))]
+        Result: (Ident 11:3-11:4
+          Name: (QualName 11:3-11:4 Name="y" NameSpan=11:3-11:4))))
+    (FuncDecl 14:1-19:2
+      Reqs: (Requirements 14:1-14:12
+        Items: [
+          (TypeName 14:3-14:10
+            Name: (QualName 14:3-14:7 Name="Show" NameSpan=14:3-14:7)
+            Args: [
+              (TypeVar 14:8-14:9 Name="a")])])
+      Name: (Name 14:13-14:20 Text="showAll")
+      Params: [
+        (Param 14:21-14:35
+          Type: (TypeName 14:21-14:29
+            Name: (QualName 14:21-14:26 Name="Array" NameSpan=14:21-14:26)
+            Args: [
+              (TypeVar 14:27-14:28 Name="a")])
+          Name: (Name 14:30-14:35 Text="items"))]
+      Result: (TypeName 14:40-14:46
+        Name: (QualName 14:40-14:46 Name="String" NameSpan=14:40-14:46))
+      Body: (Block 14:61-19:2
+        Stmts: []
+        Result: (Match 15:3-18:4
+          Scrutinee: (Call 15:10-15:15
+            Fn: (Ident 15:10-15:13
+              Name: (QualName 15:10-15:13 Name="run" NameSpan=15:10-15:13))
+            Args: [])
+          Arms: [
+            (OpArm 16:5-16:17
+              Op: (QualName 16:5-16:9 Name="fail" NameSpan=16:5-16:9)
+              Params: [
+                (VarPat 16:10-16:11 Name="e")]
+              Body: (IntLit 16:16-16:17 Text="0" Value=0))
+            (ElseArm 17:5-17:19
+              Name: (Name 17:12-17:13 Text="v")
+              Body: (Ident 17:18-17:19
+                Name: (QualName 17:18-17:19 Name="v" NameSpan=17:18-17:19)))])))
+    (InstanceDecl 21:1-23:2
+      Class: (QualName 21:10-21:14 Name="Show" NameSpan=21:10-21:14)
+      Type: (TypeName 21:15-21:20
+        Name: (QualName 21:15-21:20 Name="Color" NameSpan=21:15-21:20))
+      Methods: [
+        (InstanceMethod 22:3-22:20
+          Name: (Name 22:3-22:7 Text="show")
+          Params: [
+            (Name 22:8-22:9 Text="c")]
+          Body: (Block 22:13-22:20
+            Stmts: []
+            Result: (StringLit 22:13-22:20 Value="color")))])
+    (TypeDecl 25:1-28:2 Kind=record
+      Name: (Name 25:6-25:11 Text="Point")
+      Fields: [
+        (FieldType 26:3-26:9
+          Type: (TypeName 26:6-26:9
+            Name: (QualName 26:6-26:9 Name="Int" NameSpan=26:6-26:9))
+          Name: (Name 26:3-26:4 Text="x"))
+        (FieldType 27:3-27:9
+          Type: (TypeName 27:6-27:9
+            Name: (QualName 27:6-27:9 Name="Int" NameSpan=27:6-27:9))
+          Name: (Name 27:3-27:4 Text="y"))])]
+  Comments: [])
+-- diagnostics --
+E0123 1:1-1:5 Kelp declares types with "type", not "data"
+  fix: replace with type
+    1:1-1:5 "type"
+E0123 3:1-3:7 a constant states its type first: Type answer = ...
+E0115 5:7-5:8 Kelp has no colons; declarations are written type first, as in "String id"
+E0123 7:19-7:28 effects are requirements, written in braces before the function: { Users } name(...) or { Users } (A) -> B
+E0123 8:3-8:6 Kelp has no let; a binding is written name = value
+  fix: remove let
+    8:3-8:7 ""
+E0123 9:11-9:13 Kelp writes lambdas and match arms with "->", not "=>"
+  fix: replace with ->
+    9:11-9:13 "->"
+E0123 10:3-10:9 assert is an operation of the Test effect and is called like a function: assert(condition)
+  fix: call assert
+    10:9-10:10 "("
+    10:16-10:16 ")"
+E0123 14:47-14:60 class constraints are requirements, written in braces before the function: { Show<a> } name(...)
+E0123 15:3-15:9 effects are handled with match: match action() { op(x) -> ..., else value -> ... }
+  fix: replace with match
+    15:3-15:9 "match"
+E0123 17:5-17:14 the arm receiving the final result is written else value -> ...
+  fix: use else
+    17:5-17:14 "else v"
+E0123 22:11-22:12 an instance method has a block body: show(...) { ... }
+  fix: use a block body
+    22:11-22:13 "{ "
+    22:20-22:20 " }"
+E0115 26:4-26:5 Kelp has no colons; declarations are written type first, as in "String id"
+  fix: write the type first
+    26:3-26:9 "Int x"
+E0115 27:4-27:5 Kelp has no colons; declarations are written type first, as in "String id"
+  fix: write the type first
+    27:3-27:9 "Int y"

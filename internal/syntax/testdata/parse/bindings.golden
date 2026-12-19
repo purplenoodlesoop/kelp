@@ -1,0 +1,118 @@
+(Module 1:1-14:1 File="bindings.kelp"
+  Imports: []
+  Decls: [
+    (FuncDecl 1:1-13:2
+      Name: (Name 1:1-1:9 Text="bindings")
+      Params: [
+        (Param 1:10-1:29
+          Type: (TypeName 1:10-1:24
+            Name: (QualName 1:10-1:14 Name="Pair" NameSpan=1:10-1:14)
+            Args: [
+              (TypeName 1:15-1:18
+                Name: (QualName 1:15-1:18 Name="Int" NameSpan=1:15-1:18))
+              (TypeName 1:20-1:23
+                Name: (QualName 1:20-1:23 Name="Int" NameSpan=1:20-1:23))])
+          Name: (Name 1:25-1:29 Text="pair"))
+        (Param 1:31-1:40
+          Type: (TypeName 1:31-1:35
+            Name: (QualName 1:31-1:35 Name="User" NameSpan=1:31-1:35))
+          Name: (Name 1:36-1:40 Text="user"))]
+      Result: (TypeName 1:45-1:49
+        Name: (QualName 1:45-1:49 Name="Unit" NameSpan=1:45-1:49))
+      Body: (Block 1:50-13:2
+        Stmts: [
+          (BindStmt 2:3-2:8
+            Pattern: (VarPat 2:3-2:4 Name="x")
+            Value: (IntLit 2:7-2:8 Text="1" Value=1))
+          (BindStmt 3:3-3:42
+            Type: (TypeName 3:3-3:7
+              Name: (QualName 3:3-3:7 Name="User" NameSpan=3:3-3:7))
+            Pattern: (VarPat 3:8-3:13 Name="admin")
+            Value: (RecordLit 3:16-3:42
+              Fields: [
+                (FieldInit 3:18-3:26
+                  Name: (Name 3:18-3:20 Text="id")
+                  Value: (StringLit 3:23-3:26 Value="1"))
+                (FieldInit 3:28-3:40
+                  Name: (Name 3:28-3:32 Text="name")
+                  Value: (StringLit 3:35-3:40 Value="Ann"))]))
+          (BindStmt 4:3-4:23
+            Pattern: (TuplePat 4:3-4:16
+              Elems: [
+                (VarPat 4:4-4:8 Name="left")
+                (VarPat 4:10-4:15 Name="right")])
+            Value: (Ident 4:19-4:23
+              Name: (QualName 4:19-4:23 Name="pair" NameSpan=4:19-4:23)))
+          (BindStmt 5:3-5:33
+            Pattern: (RecordPat 5:3-5:26
+              Fields: [
+                (FieldPat 5:5-5:7 Punned=true
+                  Name: (Name 5:5-5:7 Text="id")
+                  Pattern: (VarPat 5:5-5:7 Name="id"))
+                (FieldPat 5:9-5:24
+                  Name: (Name 5:9-5:13 Text="name")
+                  Pattern: (VarPat 5:16-5:24 Name="userName"))])
+            Value: (Ident 5:29-5:33
+              Name: (QualName 5:29-5:33 Name="user" NameSpan=5:29-5:33)))
+          (BindStmt 6:3-6:13
+            Pattern: (WildcardPat 6:3-6:4)
+            Value: (Call 6:7-6:13
+              Fn: (Ident 6:7-6:10
+                Name: (QualName 6:7-6:10 Name="log" NameSpan=6:7-6:10))
+              Args: [
+                (Ident 6:11-6:12
+                  Name: (QualName 6:11-6:12 Name="x" NameSpan=6:11-6:12))]))
+          (BindStmt 7:3-7:12
+            Type: (TypeName 7:3-7:6
+              Name: (QualName 7:3-7:6 Name="Int" NameSpan=7:3-7:6))
+            Pattern: (WildcardPat 7:7-7:8)
+            Value: (IntLit 7:11-7:12 Text="2" Value=2))
+          (BindStmt 8:3-8:34
+            Type: (FuncType 8:3-8:15
+              Params: [
+                (TypeName 8:4-8:7
+                  Name: (QualName 8:4-8:7 Name="Int" NameSpan=8:4-8:7))]
+              Result: (TypeName 8:12-8:15
+                Name: (QualName 8:12-8:15 Name="Int" NameSpan=8:12-8:15)))
+            Pattern: (VarPat 8:16-8:19 Name="inc")
+            Value: (Lambda 8:22-8:34
+              Params: [
+                (VarPat 8:23-8:24 Name="n")]
+              Body: (Binary 8:29-8:34 Op="+" OpPos=8:31-8:32
+                Left: (Ident 8:29-8:30
+                  Name: (QualName 8:29-8:30 Name="n" NameSpan=8:29-8:30))
+                Right: (IntLit 8:33-8:34 Text="1" Value=1))))
+          (BindStmt 9:3-9:30
+            Type: (TypeName 9:3-9:14
+              Name: (QualName 9:3-9:9 Name="Option" NameSpan=9:3-9:9)
+              Args: [
+                (TypeName 9:10-9:13
+                  Name: (QualName 9:10-9:13 Name="Int" NameSpan=9:10-9:13))])
+            Pattern: (VarPat 9:15-9:20 Name="maybe")
+            Value: (Call 9:23-9:30
+              Fn: (Ident 9:23-9:27
+                Name: (QualName 9:23-9:27 Name="Some" NameSpan=9:23-9:27))
+              Args: [
+                (IntLit 9:28-9:29 Text="1" Value=1)]))
+          (BindStmt 10:3-10:30
+            Type: (RecordType 10:3-10:12
+              Fields: [
+                (FieldType 10:5-10:10
+                  Type: (TypeName 10:5-10:8
+                    Name: (QualName 10:5-10:8 Name="Int" NameSpan=10:5-10:8))
+                  Name: (Name 10:9-10:10 Text="x"))])
+            Pattern: (VarPat 10:13-10:18 Name="point")
+            Value: (RecordLit 10:21-10:30
+              Fields: [
+                (FieldInit 10:23-10:28
+                  Name: (Name 10:23-10:24 Text="x")
+                  Value: (IntLit 10:27-10:28 Text="1" Value=1))]))
+          (BindStmt 11:3-11:19
+            Pattern: (VariantPat 11:3-11:13
+              Variant: (QualName 11:3-11:6 Name="Box" NameSpan=11:3-11:6)
+              Args: [
+                (VarPat 11:7-11:12 Name="inner")])
+            Value: (Ident 11:16-11:19
+              Name: (QualName 11:16-11:19 Name="box" NameSpan=11:16-11:19)))]
+        Result: (UnitLit 12:3-12:5)))]
+  Comments: [])

@@ -1,29 +1,35 @@
-a: Int
-b: Option<Int>
-c: Map.Map<String, Array<Int>>
-d: f<a>
-e: (Int, String)
-f: ()
-g: Unit
-h: (Int) -> Int
-i: (Int, Int) -> Int ! {Go}
-j: () -> a ! {State<s> | r}
-k: (a) -> b ! e
-l: (a) -> (b) -> c
-m: { x: Int, y: Float }
-n: { x: Int | r }
-o: {}
-p: (Int)
-q: Option<Option<a>>
-r: Go.Ptr<Http.Request>
-s: Foo<{Go, Fail<String>}>
-t: (() -> a ! {Fail<e> | r}) -> Result<e, a> ! r
-u: { | r }
-v: Map<
-  String,
-  Int
->
-w: Option<(Int) -> Int>
-x: (a) -> b !
-  {Go}
-type Z<a>= Option<a>
+Int a
+Option<Int> b
+Map.Map<String, Array<Int>> c
+f<a> d
+(Int, String) e
+() f
+Unit g
+(Int) -> Int h
+(Int, Int) -> Int i
+{ Go } () -> Unit j
+{} (a) -> b k
+{ State<s>, r } () -> a l
+(a) -> (b) -> c m
+{ Int x, Float y } n
+{ Int x | r } o
+{} p
+{ | r } q
+(Int) r
+Option<Option<a>> s
+Go.Ptr<Http.Request> t
+Comp<{ Users, Fail<String> }, Int> u
+Comp<{ e }, Int> v
+Option<(Int) -> Int> w
+Map<String, Int> x
+{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File> y
+
+type Z<a> = Option<a>
+
+takes(
+  { Go } (Int) -> Unit callback,
+  Map<String, Array<Int>> table,
+  { String name, Int count | r } record
+) -> { Int x, Int y } {
+  { x = 1, y = 2 }
+}

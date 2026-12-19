@@ -1,0 +1,28 @@
+data Color { Red, Green }
+
+answer = 42
+
+rename: (String, String) -> User
+
+old(Int x) -> Int ! {Users} {
+  let y = x
+  f = (z) => z
+  assert y == x
+  y
+}
+
+{ Show<a> } showAll(Array<a> items) -> String where Show<a> {
+  handle run() {
+    fail(e) -> 0,
+    return(v) -> v
+  }
+}
+
+instance Show<Color> {
+  show(c) = "color"
+}
+
+type Point {
+  x: Int,
+  y: Int
+}

@@ -1,23 +1,25 @@
 import Std.Map;
 
-data Shape { Circle(Float) Rect(Float, Float) }
+type Shape { Circle(Float) Rect(Float, Float) }
 
 effect Users {
-  find: (String) -> Option<User>
-  save: (User) -> Unit,
+  find(String id) -> Option<User>
+  save(User) -> Unit,
 }
 
-area(s) = match s {
-  Circle(r) => 3.14 * r * ,
-  Rect(w, h) => w * h,
+area(Shape s) -> Float {
+  match s {
+    Circle(r) -> 3.14 * r * ,
+    Rect(w, h) -> w * h
+  }
 }
 
-broken: (Int -> Int
+broken(Int -> Int
 
-total(xs) = {
-  let a = 1; let b = 2
-  let = 3
+total(Array<Int> xs) -> Int {
+  a = 1; b = 2
+  = 3
   a + b
 }
 
-ok = 1
+Int ok = 1

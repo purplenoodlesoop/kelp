@@ -1,187 +1,186 @@
-(Module 1:1-35:1 File="braces.kelp"
+(Module 1:1-45:1 File="braces.kelp"
   Imports: []
   Decls: [
-    (DefDecl 2:1-2:17
-      Name: (Name 2:1-2:12 Text="emptyRecord")
-      Body: (RecordLit 2:15-2:17
-        Fields: []))
-    (DefDecl 3:1-3:12
-      Name: (Name 3:1-3:4 Text="pun")
-      Body: (RecordLit 3:7-3:12
-        Fields: [
-          (FieldInit 3:9-3:10 Punned=true
-            Name: (Name 3:9-3:10 Text="x")
-            Value: (Ident 3:9-3:10
-              Name: (QualName 3:9-3:10 Name="x" NameSpan=3:9-3:10)))]))
-    (DefDecl 4:1-4:16
-      Name: (Name 4:1-4:5 Text="puns")
-      Body: (RecordLit 4:8-4:16
-        Fields: [
-          (FieldInit 4:10-4:11 Punned=true
-            Name: (Name 4:10-4:11 Text="x")
-            Value: (Ident 4:10-4:11
-              Name: (QualName 4:10-4:11 Name="x" NameSpan=4:10-4:11)))
-          (FieldInit 4:13-4:14 Punned=true
-            Name: (Name 4:13-4:14 Text="y")
-            Value: (Ident 4:13-4:14
-              Name: (QualName 4:13-4:14 Name="y" NameSpan=4:13-4:14)))]))
-    (DefDecl 5:1-5:18
-      Name: (Name 5:1-5:9 Text="punTrail")
-      Body: (RecordLit 5:12-5:18
-        Fields: [
-          (FieldInit 5:14-5:15 Punned=true
-            Name: (Name 5:14-5:15 Text="x")
-            Value: (Ident 5:14-5:15
-              Name: (QualName 5:14-5:15 Name="x" NameSpan=5:14-5:15)))]))
-    (DefDecl 6:1-6:31
-      Name: (Name 6:1-6:7 Text="fields")
-      Body: (RecordLit 6:10-6:31
-        Fields: [
-          (FieldInit 6:12-6:16
-            Name: (Name 6:12-6:13 Text="a")
-            Value: (IntLit 6:15-6:16 Text="1" Value=1))
-          (FieldInit 6:18-6:29
-            Name: (Name 6:18-6:19 Text="b")
-            Value: (RecordLit 6:21-6:29
+    (FuncDecl 2:1-40:2
+      Name: (Name 2:1-2:7 Text="braces")
+      Params: []
+      Result: (TypeName 2:13-2:17
+        Name: (QualName 2:13-2:17 Name="Unit" NameSpan=2:13-2:17))
+      Body: (Block 2:18-40:2
+        Stmts: [
+          (BindStmt 3:3-3:19
+            Pattern: (VarPat 3:3-3:14 Name="emptyRecord")
+            Value: (RecordLit 3:17-3:19
+              Fields: []))
+          (BindStmt 4:3-4:22
+            Pattern: (VarPat 4:3-4:14 Name="blockOfName")
+            Value: (Block 4:17-4:22
+              Stmts: []
+              Result: (Ident 4:19-4:20
+                Name: (QualName 4:19-4:20 Name="x" NameSpan=4:19-4:20))))
+          (BindStmt 5:3-5:20
+            Pattern: (VarPat 5:3-5:9 Name="punned")
+            Value: (RecordLit 5:12-5:20
               Fields: [
-                (FieldInit 6:23-6:27
-                  Name: (Name 6:23-6:24 Text="c")
-                  Value: (IntLit 6:26-6:27 Text="2" Value=2))]))]))
-    (DefDecl 7:1-7:24
-      Name: (Name 7:1-7:7 Text="update")
-      Body: (RecordUpdate 7:10-7:24
-        Base: (Ident 7:15-7:16
-          Name: (QualName 7:15-7:16 Name="r" NameSpan=7:15-7:16))
-        Fields: [
-          (FieldInit 7:18-7:22
-            Name: (Name 7:18-7:19 Text="a")
-            Value: (IntLit 7:21-7:22 Text="1" Value=1))]))
-    (DefDecl 8:1-8:22
-      Name: (Name 8:1-8:11 Text="updateOnly")
-      Body: (RecordUpdate 8:14-8:22
-        Base: (Ident 8:19-8:20
-          Name: (QualName 8:19-8:20 Name="r" NameSpan=8:19-8:20))
-        Fields: []))
-    (DefDecl 9:1-10:6
-      Name: (Name 9:1-9:9 Text="blockLet")
-      Body: (Block 9:12-10:6
-        Stmts: [
-          (LetStmt 9:14-9:23
-            Pattern: (VarPat 9:18-9:19 Name="a")
-            Value: (IntLit 9:22-9:23 Text="1" Value=1))]
-        Result: (Ident 10:3-10:4
-          Name: (QualName 10:3-10:4 Name="a" NameSpan=10:3-10:4))))
-    (DefDecl 11:1-12:6
-      Name: (Name 11:1-11:11 Text="blockSteps")
-      Body: (Block 11:14-12:6
-        Stmts: [
-          (ExprStmt 11:16-11:20
-            X: (Call 11:16-11:20
-              Fn: (Ident 11:16-11:17
-                Name: (QualName 11:16-11:17 Name="f" NameSpan=11:16-11:17))
-              Args: [
-                (Ident 11:18-11:19
-                  Name: (QualName 11:18-11:19 Name="x" NameSpan=11:18-11:19))]))]
-        Result: (Ident 12:3-12:4
-          Name: (QualName 12:3-12:4 Name="y" NameSpan=12:3-12:4))))
-    (DefDecl 13:1-13:18
-      Name: (Name 13:1-13:9 Text="blockOne")
-      Body: (Block 13:12-13:18
-        Stmts: []
-        Result: (IntLit 13:14-13:16 Text="42" Value=42)))
-    (DefDecl 14:1-14:22
-      Name: (Name 14:1-14:10 Text="blockExpr")
-      Body: (Block 14:13-14:22
-        Stmts: []
-        Result: (Binary 14:15-14:20 Op="+" OpPos=14:17-14:18
-          Left: (Ident 14:15-14:16
-            Name: (QualName 14:15-14:16 Name="x" NameSpan=14:15-14:16))
-          Right: (IntLit 14:19-14:20 Text="1" Value=1))))
-    (DefDecl 15:1-15:21
-      Name: (Name 15:1-15:10 Text="blockCall")
-      Body: (Block 15:13-15:21
-        Stmts: []
-        Result: (Call 15:15-15:19
-          Fn: (Ident 15:15-15:16
-            Name: (QualName 15:15-15:16 Name="f" NameSpan=15:15-15:16))
-          Args: [
-            (Ident 15:17-15:18
-              Name: (QualName 15:17-15:18 Name="x" NameSpan=15:17-15:18))])))
-    (DefDecl 16:1-19:2
-      Name: (Name 16:1-16:12 Text="multiRecord")
-      Body: (RecordLit 16:15-19:2
-        Fields: [
-          (FieldInit 17:3-17:10
-            Name: (Name 17:3-17:5 Text="id")
-            Value: (StringLit 17:7-17:10 Value="1"))
-          (FieldInit 18:3-18:10
-            Name: (Name 18:3-18:7 Text="name")
-            Value: (Ident 18:9-18:10
-              Name: (QualName 18:9-18:10 Name="n" NameSpan=18:9-18:10)))]))
-    (DefDecl 20:1-23:2
-      Name: (Name 20:1-20:9 Text="multiPun")
-      Body: (RecordLit 20:12-23:2
-        Fields: [
-          (FieldInit 21:3-21:4 Punned=true
-            Name: (Name 21:3-21:4 Text="x")
-            Value: (Ident 21:3-21:4
-              Name: (QualName 21:3-21:4 Name="x" NameSpan=21:3-21:4)))
-          (FieldInit 22:3-22:4 Punned=true
-            Name: (Name 22:3-22:4 Text="y")
-            Value: (Ident 22:3-22:4
-              Name: (QualName 22:3-22:4 Name="y" NameSpan=22:3-22:4)))]))
-    (DefDecl 24:1-29:2
-      Name: (Name 24:1-24:12 Text="nestedBlock")
-      Body: (Block 24:15-29:2
-        Stmts: [
-          (LetStmt 25:3-25:16
-            Pattern: (VarPat 25:7-25:8 Name="r")
-            Value: (RecordLit 25:11-25:16
+                (FieldInit 5:14-5:15 Punned=true
+                  Name: (Name 5:14-5:15 Text="x")
+                  Value: (Ident 5:14-5:15
+                    Name: (QualName 5:14-5:15 Name="x" NameSpan=5:14-5:15)))
+                (FieldInit 5:17-5:18 Punned=true
+                  Name: (Name 5:17-5:18 Text="y")
+                  Value: (Ident 5:17-5:18
+                    Name: (QualName 5:17-5:18 Name="y" NameSpan=5:17-5:18)))]))
+          (BindStmt 6:3-6:23
+            Pattern: (VarPat 6:3-6:11 Name="oneField")
+            Value: (RecordLit 6:14-6:23
               Fields: [
-                (FieldInit 25:13-25:14 Punned=true
-                  Name: (Name 25:13-25:14 Text="x")
-                  Value: (Ident 25:13-25:14
-                    Name: (QualName 25:13-25:14 Name="x" NameSpan=25:13-25:14)))]))
-          (LetStmt 26:3-27:8
-            Pattern: (VarPat 26:7-26:8 Name="s")
-            Value: (Block 26:11-27:8
+                (FieldInit 6:16-6:21
+                  Name: (Name 6:16-6:17 Text="x")
+                  Value: (IntLit 6:20-6:21 Text="1" Value=1))]))
+          (BindStmt 7:3-7:36
+            Pattern: (VarPat 7:3-7:9 Name="fields")
+            Value: (RecordLit 7:12-7:36
+              Fields: [
+                (FieldInit 7:14-7:19
+                  Name: (Name 7:14-7:15 Text="a")
+                  Value: (IntLit 7:18-7:19 Text="1" Value=1))
+                (FieldInit 7:21-7:34
+                  Name: (Name 7:21-7:22 Text="b")
+                  Value: (RecordLit 7:25-7:34
+                    Fields: [
+                      (FieldInit 7:27-7:32
+                        Name: (Name 7:27-7:28 Text="c")
+                        Value: (IntLit 7:31-7:32 Text="2" Value=2))]))]))
+          (BindStmt 8:3-8:27
+            Pattern: (VarPat 8:3-8:9 Name="update")
+            Value: (RecordUpdate 8:12-8:27
+              Base: (Ident 8:17-8:18
+                Name: (QualName 8:17-8:18 Name="r" NameSpan=8:17-8:18))
+              Fields: [
+                (FieldInit 8:20-8:25
+                  Name: (Name 8:20-8:21 Text="a")
+                  Value: (IntLit 8:24-8:25 Text="1" Value=1))]))
+          (BindStmt 9:3-9:24
+            Pattern: (VarPat 9:3-9:13 Name="updateOnly")
+            Value: (RecordUpdate 9:16-9:24
+              Base: (Ident 9:21-9:22
+                Name: (QualName 9:21-9:22 Name="r" NameSpan=9:21-9:22))
+              Fields: []))
+          (BindStmt 10:3-13:4
+            Pattern: (VarPat 10:3-10:8 Name="block")
+            Value: (Block 10:11-13:4
               Stmts: [
-                (LetStmt 26:13-26:22
-                  Pattern: (VarPat 26:17-26:18 Name="t")
-                  Value: (IntLit 26:21-26:22 Text="1" Value=1))]
-              Result: (Ident 27:5-27:6
-                Name: (QualName 27:5-27:6 Name="t" NameSpan=27:5-27:6))))]
-        Result: (RecordUpdate 28:3-28:17
-          Base: (Ident 28:8-28:9
-            Name: (QualName 28:8-28:9 Name="r" NameSpan=28:8-28:9))
+                (BindStmt 11:5-11:10
+                  Pattern: (VarPat 11:5-11:6 Name="a")
+                  Value: (IntLit 11:9-11:10 Text="1" Value=1))]
+              Result: (Call 12:5-12:9
+                Fn: (Ident 12:5-12:6
+                  Name: (QualName 12:5-12:6 Name="f" NameSpan=12:5-12:6))
+                Args: [
+                  (Ident 12:7-12:8
+                    Name: (QualName 12:7-12:8 Name="a" NameSpan=12:7-12:8))])))
+          (BindStmt 14:3-17:4
+            Pattern: (VarPat 14:3-14:8 Name="steps")
+            Value: (Block 14:11-17:4
+              Stmts: [
+                (ExprStmt 15:5-15:9
+                  X: (Call 15:5-15:9
+                    Fn: (Ident 15:5-15:6
+                      Name: (QualName 15:5-15:6 Name="f" NameSpan=15:5-15:6))
+                    Args: [
+                      (Ident 15:7-15:8
+                        Name: (QualName 15:7-15:8 Name="x" NameSpan=15:7-15:8))]))]
+              Result: (Ident 16:5-16:6
+                Name: (QualName 16:5-16:6 Name="y" NameSpan=16:5-16:6))))
+          (BindStmt 18:3-18:20
+            Pattern: (VarPat 18:3-18:11 Name="blockOne")
+            Value: (Block 18:14-18:20
+              Stmts: []
+              Result: (IntLit 18:16-18:18 Text="42" Value=42)))
+          (BindStmt 19:3-19:23
+            Pattern: (VarPat 19:3-19:12 Name="blockCall")
+            Value: (Block 19:15-19:23
+              Stmts: []
+              Result: (Call 19:17-19:21
+                Fn: (Ident 19:17-19:18
+                  Name: (QualName 19:17-19:18 Name="f" NameSpan=19:17-19:18))
+                Args: [
+                  (Ident 19:19-19:20
+                    Name: (QualName 19:19-19:20 Name="x" NameSpan=19:19-19:20))])))
+          (BindStmt 20:3-23:4
+            Pattern: (VarPat 20:3-20:14 Name="multiRecord")
+            Value: (RecordLit 20:17-23:4
+              Fields: [
+                (FieldInit 21:5-21:50
+                  Name: (Name 21:5-21:15 Text="identifier")
+                  Value: (StringLit 21:18-21:50 Value="a fairly long identifier value"))
+                (FieldInit 22:5-22:50
+                  Name: (Name 22:5-22:9 Text="name")
+                  Value: (StringLit 22:12-22:50 Value="a name that does not fit on one line"))]))
+          (BindStmt 24:3-26:4
+            Pattern: (VarPat 24:3-24:17 Name="oneFieldBroken")
+            Value: (RecordLit 24:20-26:4
+              Fields: [
+                (FieldInit 25:5-25:98
+                  Name: (Name 25:5-25:16 Text="description")
+                  Value: (StringLit 25:19-25:98 Value="a single field whose value is too long to fit on the line with the rest of it"))]))
+          (BindStmt 27:3-34:4
+            Pattern: (VarPat 27:3-27:9 Name="nested")
+            Value: (Block 27:12-34:4
+              Stmts: [
+                (BindStmt 28:5-28:18
+                  Pattern: (VarPat 28:5-28:6 Name="r")
+                  Value: (RecordLit 28:9-28:18
+                    Fields: [
+                      (FieldInit 28:11-28:16
+                        Name: (Name 28:11-28:12 Text="x")
+                        Value: (IntLit 28:15-28:16 Text="1" Value=1))]))
+                (BindStmt 29:5-32:6
+                  Pattern: (VarPat 29:5-29:6 Name="s")
+                  Value: (Block 29:9-32:6
+                    Stmts: [
+                      (BindStmt 30:7-30:12
+                        Pattern: (VarPat 30:7-30:8 Name="t")
+                        Value: (IntLit 30:11-30:12 Text="1" Value=1))]
+                    Result: (Ident 31:7-31:8
+                      Name: (QualName 31:7-31:8 Name="t" NameSpan=31:7-31:8))))]
+              Result: (RecordUpdate 33:5-33:20
+                Base: (Ident 33:10-33:11
+                  Name: (QualName 33:10-33:11 Name="r" NameSpan=33:10-33:11))
+                Fields: [
+                  (FieldInit 33:13-33:18
+                    Name: (Name 33:13-33:14 Text="x")
+                    Value: (Ident 33:17-33:18
+                      Name: (QualName 33:17-33:18 Name="s" NameSpan=33:17-33:18)))])))
+          (BindStmt 35:3-38:4
+            Pattern: (VarPat 35:3-35:14 Name="lambdaBlock")
+            Value: (Lambda 35:17-38:4
+              Params: [
+                (VarPat 35:18-35:19 Name="x")]
+              Body: (Block 35:24-38:4
+                Stmts: [
+                  (BindStmt 36:5-36:10
+                    Pattern: (VarPat 36:5-36:6 Name="y")
+                    Value: (Ident 36:9-36:10
+                      Name: (QualName 36:9-36:10 Name="x" NameSpan=36:9-36:10)))]
+                Result: (Ident 37:5-37:6
+                  Name: (QualName 37:5-37:6 Name="y" NameSpan=37:5-37:6)))))]
+        Result: (UnitLit 39:3-39:5)))
+    (FuncDecl 42:1-44:2
+      Name: (Name 42:1-42:13 Text="recordResult")
+      Params: []
+      Result: (RecordType 42:19-42:28
+        Fields: [
+          (FieldType 42:21-42:26
+            Type: (TypeName 42:21-42:24
+              Name: (QualName 42:21-42:24 Name="Int" NameSpan=42:21-42:24))
+            Name: (Name 42:25-42:26 Text="x"))])
+      Body: (Block 42:29-44:2
+        Stmts: []
+        Result: (RecordLit 43:3-43:12
           Fields: [
-            (FieldInit 28:11-28:15
-              Name: (Name 28:11-28:12 Text="x")
-              Value: (Ident 28:14-28:15
-                Name: (QualName 28:14-28:15 Name="s" NameSpan=28:14-28:15)))])))
-    (DefDecl 30:1-33:2
-      Name: (Name 30:1-30:12 Text="lambdaBlock")
-      Body: (Lambda 30:15-33:2
-        Params: [
-          (VarPat 30:16-30:17 Name="x")]
-        Body: (Block 30:22-33:2
-          Stmts: [
-            (LetStmt 31:3-31:12
-              Pattern: (VarPat 31:7-31:8 Name="y")
-              Value: (Ident 31:11-31:12
-                Name: (QualName 31:11-31:12 Name="x" NameSpan=31:11-31:12)))]
-          Result: (Ident 32:3-32:4
-            Name: (QualName 32:3-32:4 Name="y" NameSpan=32:3-32:4)))))
-    (DefDecl 34:1-34:33
-      Name: (Name 34:1-34:9 Text="forcedIf")
-      Body: (If 34:12-34:33
-        Cond: (Ident 34:15-34:16
-          Name: (QualName 34:15-34:16 Name="c" NameSpan=34:15-34:16))
-        Then: (Block 34:17-34:22
-          Stmts: []
-          Result: (Ident 34:19-34:20
-            Name: (QualName 34:19-34:20 Name="x" NameSpan=34:19-34:20)))
-        Else: (Block 34:28-34:33
-          Stmts: []
-          Result: (Ident 34:30-34:31
-            Name: (QualName 34:30-34:31 Name="y" NameSpan=34:30-34:31)))))])
+            (FieldInit 43:5-43:10
+              Name: (Name 43:5-43:6 Text="x")
+              Value: (IntLit 43:9-43:10 Text="1" Value=1))])))]
+  Comments: [
+    (Comment 1:1-1:47 Text="// Block versus record in expression position.")])

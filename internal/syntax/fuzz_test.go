@@ -62,7 +62,7 @@ func checkInput(t *testing.T, src []byte) {
 		t.Error(err)
 	}
 	if len(ds) == 0 {
-		checkRoundTrip(t, "f.kelp", m)
+		checkFormat(t, "f.kelp", m)
 	}
 	if t.Failed() {
 		t.Logf("input: %q", src)
@@ -80,9 +80,10 @@ func FuzzParse(f *testing.F) {
 var fragments = []string{
 	"(", ")", "[", "]", "{", "}", ",", ":", ".", "...", "=", "=>", "->", "!",
 	"|", "|>", "<", ">", ">=", "-", ";", "\n", "\n\n", " ", "\"", "\\", "//",
-	"x", "Foo", "_", "1", "1.5", "let ", "if ", "else ", "match ", "handle ",
-	"abort ", "return", "import ", "export ", "data ", "effect ", "class ",
-	"instance ", "test ", "where ", "assert ", "deriving", "True", "é", "\xff",
+	"// c\n", "x", "Foo", "_", "1", "1.5", "let ", "if ", "else ", "match ",
+	"handle ", "abort ", "return", "import ", "export ", "data ", "type ",
+	"effect ", "class ", "instance ", "test ", "where ", "assert ", "deriving",
+	"True", "go ", "js ", "{ Go } ", "Int x", "é", "\xff",
 }
 
 // TestFuzzDeterministic runs a short, reproducible mutation fuzz over the

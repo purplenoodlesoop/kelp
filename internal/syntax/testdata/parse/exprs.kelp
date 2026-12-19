@@ -1,35 +1,66 @@
-lits = (42, 1.5, "text", True, False, ())
-escapes = "a\nb\tc\"d\\e\u{1F600}\u{41}"
-names = (x, Map.insert, Some, Http.Get, M.T)
-calls = f(a, b)(c)
-nocall = f()
-lambda = (x, y) => x + y
-lambda0 = () => 1
-nested = (x) => (y) => x
-tuple = (a, b, c)
-array = [1, 2, 3]
-empty = []
-trailing = [1, 2,]
-paren = (a + b) * c
-prec = a + b * c - d / e % f
-cmp = a + 1 < b * 2 && c == d || !e
-append = a ++ b ++ c
-neg = -x + -1 - - y
-select = user.name.first
-method = db.Ping()
-pipe = x |> f(y) |> g
-pipeline = xs
-  |> map((x) => x + 1)
-  .length
-cond = if c { a } else { b }
-elif = if a { 1 } else if b { 2 } else { 3 }
-noelse = if c { log("x") }
-matched = match e { Some(x) => x, None => 0 }
-record = { id: "1", name }
-update = { ...user, name: "Ann" }
-abort1 = abort Err(e)
-gt = a >
-  b
-cont = a +
-  b
-qualSel = M.x.y
+lits() -> Unit {
+  _ = (42, 1.5, "text", True, False, ())
+  _ = "a\nb\tc\"d\\e😀A"
+  _ = (x, Map.insert, Some, Http.Get, M.T)
+  _ = f(a, b)(c)
+  _ = f()
+  _ = (x, y) -> x + y
+  _ = () -> 1
+  _ = (x) -> (y) -> x
+  _ = ((a, b), { c }) -> a
+  _ = [1, 2, 3]
+  _ = []
+  _ = (a + b) * c
+  _ = a + b * c - d / e % f
+  _ = a + 1 < b * 2 && c == d || !e
+  _ = a ++ b ++ c
+  _ = -x + -1 - -y
+  _ = user.name.first
+  _ = db.Ping()
+  _ = x |> f(y) |> g
+  _ = if c { a } else { b }
+  _ = if a { 1 } else if b { 2 } else { 3 }
+  _ = { id = "1", name }
+  _ = { ...user, name = "Ann" }
+  _ = M.x.y
+  _ = 3.0 > 2.5 && a >= b && a <= b && a != b
+  ()
+}
+
+longPipe(Array<Int> numbers) -> Array<Int> {
+  numbers
+    |> arrayMap((n) -> n + 1)
+    |> arrayMap((n) -> n * 2)
+    |> arrayMap((n) -> n - 3)
+    |> arrayFlatMap((n) -> [n, n])
+}
+
+longCall() -> Unit {
+  result = someFunctionWithALongName(
+    firstArgumentWithALongName,
+    secondArgumentWithALongName,
+    thirdArgumentWithALongName
+  )
+  hugged = arrayMap(items, (item) -> {
+    doubled = item * 2
+    doubled + 1
+  })
+  logical = firstConditionWithALongName &&
+    secondConditionWithALongName &&
+    thirdConditionWithALongName &&
+    fourthCondition
+  ()
+}
+
+noElse(Bool c) -> Unit {
+  if c { log("x") }
+}
+
+brokenIf(Bool c) -> Int {
+  if c {
+    x = 1
+    x
+  } else {
+    2
+  }
+}
