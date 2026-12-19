@@ -12,15 +12,15 @@ let
     ../std
   ];
 
-  line = pkgs.buildGoModule {
-    pname = "line";
+  kelp = pkgs.buildGoModule {
+    pname = "kelp";
     version = "0.1.0";
     src = fileset.toSource {
       root = ../.;
       fileset = goSource;
     };
-    vendorHash = "sha256-IbYALklkLjf1pUOwte3CMkzfAhIvwNgi/0MCR3rY/No=";
-    subPackages = [ "cmd/line" ];
+    vendorHash = "sha256-/EMOJw54/i6fSfxTPheLarhDo7CK3YkSPENg8Wf7jtw=";
+    subPackages = [ "cmd/kelp" ];
     env.CGO_ENABLED = "0";
     # The gate vets and tests every package, not only the subPackages that
     # buildGoModule builds.
@@ -30,7 +30,7 @@ let
       go test ./...
       runHook postCheck
     '';
-    meta.mainProgram = "line";
+    meta.mainProgram = "kelp";
   };
 
   fmt-check =
@@ -63,8 +63,8 @@ in
 {
   flake = {
     packages = {
-      inherit line;
-      default = line;
+      inherit kelp;
+      default = kelp;
     };
     shell = [
       pkgs.go
@@ -72,7 +72,7 @@ in
       pkgs.nixfmt
     ];
     output.checks = {
-      inherit line fmt-check;
+      inherit kelp fmt-check;
     };
   };
 }

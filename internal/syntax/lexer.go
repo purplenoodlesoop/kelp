@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 // The lexer implements SPEC.md section 2 including "Newlines", with one
@@ -21,8 +21,9 @@ import (
 //     ",", "=", "=>", "->", "!", "(", "[" or "{";
 //   - the next line's first token is ".", "..." or "|>";
 //   - it is the first line break of the input (nothing to terminate).
+//
 // Consecutive line breaks collapse into one Newline token, whose span is
-// the first line break. A ";" is reported (Line has no semicolons) and then
+// the first line break. A ";" is reported (Kelp has no semicolons) and then
 // treated as a line break, so "let a = 1; a" recovers as intended.
 type lexer struct {
 	file      string
@@ -182,7 +183,7 @@ func (l *lexer) semicolon() {
 		k++
 	}
 	atEnd := k >= len(l.src) || l.src[k] == '\n' || strings.HasPrefix(l.src[k:], "//")
-	d := diag.Errorf(CodeSemicolon, l.span(i, j), "Line has no semicolons")
+	d := diag.Errorf(CodeSemicolon, l.span(i, j), "Kelp has no semicolons")
 	if atEnd {
 		d = d.WithFix("remove the semicolon", diag.TextEdit{Span: l.span(i, j)})
 	} else {

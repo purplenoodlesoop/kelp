@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Error is a failure detected by the runtime of a Line program: an
+// Error is a failure detected by the runtime of a Kelp program: an
 // unhandled effect, a match that fell through, a nil Go result, an escaped
 // abort.
 type Error struct {
@@ -31,7 +31,7 @@ func Unreachable(where string) any {
 // "Trusting nil"). Emitted code tests the typed Go value itself, so that a
 // nil pointer inside an interface is caught too.
 func NilResult(what string) {
-	panic(&Error{Msg: "Go returned nil: " + what + " produced a nil value, which Line assumes cannot happen"})
+	panic(&Error{Msg: "Go returned nil: " + what + " produced a nil value, which Kelp assumes cannot happen"})
 }
 
 // NilCheck returns v, or stops the program like NilResult when v is nil or
@@ -60,9 +60,9 @@ func message(r any) string {
 	return fmt.Sprint(r)
 }
 
-// lineFailure reports whether r is a failure raised by this runtime (as
+// kelpFailure reports whether r is a failure raised by this runtime (as
 // opposed to a foreign Go panic).
-func lineFailure(r any) bool {
+func kelpFailure(r any) bool {
 	switch r.(type) {
 	case *Error, *abortSignal, *AssertError:
 		return true
@@ -80,7 +80,7 @@ func Main(f func(*Ctx) any) {
 		if r == nil {
 			return
 		}
-		if lineFailure(r) {
+		if kelpFailure(r) {
 			fmt.Fprintln(os.Stderr, "error: "+message(r))
 		} else {
 			fmt.Fprintf(os.Stderr, "panic: %s\n\n%s", message(r), debug.Stack())
@@ -196,7 +196,7 @@ func RunTest(t Test) (r TestResult) {
 			return
 		}
 		r.Message = message(x)
-		if !lineFailure(x) {
+		if !kelpFailure(x) {
 			r.Message = "panic: " + r.Message + "\n" + trimStack(debug.Stack())
 		}
 	}()

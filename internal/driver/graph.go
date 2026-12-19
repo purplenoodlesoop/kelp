@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"line/internal/diag"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/diag"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // module is a node of the module graph.
@@ -16,7 +16,7 @@ type module struct {
 	*source
 	imports     []syntax.Import   // from syntax.ParseImports
 	importDiags []diag.Diagnostic // diagnostics of syntax.ParseImports
-	deps        []string          // direct Line dependencies, sorted, including the implicit Prelude
+	deps        []string          // direct Kelp dependencies, sorted, including the implicit Prelude
 	goPaths     []string          // "import go" paths, sorted, unique
 	// broken is set when the module cannot be checked: it imports a
 	// missing module, is on an import cycle, or depends on such a module.
@@ -136,7 +136,7 @@ func notFound(im *syntax.Import) diag.Diagnostic {
 	if isStdModule(im.Path) {
 		where = "the standard library"
 	}
-	file := strings.ReplaceAll(im.Path, ".", "/") + ".ln"
+	file := strings.ReplaceAll(im.Path, ".", "/") + ".kelp"
 	return diag.Errorf(CodeModuleNotFound, im.PathSpan, "module %s not found: there is no file %s in %s", im.Path, file, where)
 }
 

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 func q(name string) types.QName { return types.QName{Module: "Main", Name: name} }
@@ -28,6 +28,7 @@ func sample() *Interface {
 	fa := &types.Var{Name: "a", Kind: star}
 	fb := &types.Var{Name: "b", Kind: star}
 	showA := &types.Var{Name: "a", Kind: star}
+	ie := &types.Var{Name: "e", Kind: types.KEffectRow, Implicit: true}
 	open := &types.Var{Name: "r", Kind: types.KFieldRow}
 	return &Interface{
 		Module: "Main",
@@ -51,22 +52,31 @@ func sample() *Interface {
 				},
 			}},
 		},
-		Aliases: []*types.AliasInfo{{Name: q("Named"), Params: []*types.Var{open},
-			Type: &types.Record{Fields: []types.Field{{Label: "name", Type: types.String}}, Tail: open}}},
-		Data: []*types.DataInfo{{Name: q("Option"), Params: []*types.Var{a}, Ctors: []*types.CtorInfo{
-			{Name: "Some", Tag: 0, Fields: []types.Type{a}},
-			{Name: "None", Tag: 1},
-		}}},
+		Aliases: []*types.AliasInfo{
+			{Name: q("Named"), Params: []*types.Var{open},
+				Type: &types.Record{Fields: []types.Field{{Label: "name", Type: types.String}}, Tail: open}},
+			{Name: q("User"), Type: user, Record: true},
+		},
+		Data: []*types.DataInfo{
+			{Name: q("Option"), Params: []*types.Var{a}, Ctors: []*types.CtorInfo{
+				{Name: "Some", Tag: 0, Fields: []types.Type{a}},
+				{Name: "None", Tag: 1},
+			}},
+			{Name: q("Shape"), Ctors: []*types.CtorInfo{
+				{Name: "Circle", Tag: 0, Fields: []types.Type{types.Float}, FieldNames: []string{"radius"}},
+				{Name: "Rect", Tag: 1, Fields: []types.Type{types.Float, types.Float}, FieldNames: []string{"width", ""}},
+			}},
+		},
 		Effects: []*types.EffectInfo{
 			{Name: q("Users"), Ops: []*types.OpInfo{{Name: "find", Index: 0, Params: []types.Type{types.String}, Result: types.Apply(option, user)}}},
 			{Name: q("Fail"), Params: []*types.Var{failE}, Ops: []*types.OpInfo{{Name: "fail", Index: 0, Vars: []*types.Var{failA}, Params: []types.Type{failE}, Result: failA}}},
 		},
 		Classes: []*types.ClassInfo{{Name: q("Functor"), Param: f, Methods: []*types.MethodInfo{{
 			Name: "map", Index: 0, HasDefault: true,
-			Scheme: &types.Scheme{Vars: []*types.Var{fa, fb, e}, Type: &types.Func{
-				Params:  []types.Type{&types.Func{Params: []types.Type{fa}, Result: fb, Effects: &types.EffectRow{Tail: e}}, types.Apply(f, fa)},
+			Scheme: &types.Scheme{Vars: []*types.Var{fa, fb, ie}, Type: &types.Func{
+				Params:  []types.Type{types.Apply(f, fa), &types.Func{Params: []types.Type{fa}, Result: fb, Effects: &types.EffectRow{Tail: ie}}},
 				Result:  types.Apply(f, fb),
-				Effects: &types.EffectRow{Tail: e},
+				Effects: &types.EffectRow{Tail: ie},
 			}},
 		}}}},
 		Instances: []*types.InstanceInfo{
@@ -99,10 +109,22 @@ func TestRoundTrip(t *testing.T) {
 	if head, _ := types.Spine(fn.Result); head != cl.Param {
 		t.Fatal("class parameter is not shared with its method schemes")
 	}
+	if got := types.SchemeString(cl.Methods[0].Scheme); got != "{ e } (f<a>, { e } (a) -> b) -> f<b>" {
+		t.Fatalf("map decoded as %s", got)
+	}
+	if v := fn.Effects.Tail.(*types.Var); !v.Implicit {
+		t.Fatal("implicit row variable flag lost")
+	}
+	if !back.Alias("User").Record {
+		t.Fatal("record alias flag lost")
+	}
+	if _, c := back.Ctor("Rect"); c.FieldNames[0] != "width" || c.FieldNames[1] != "" {
+		t.Fatalf("field names decoded as %q", c.FieldNames)
+	}
 	if _, c := back.Ctor("None"); c == nil || c.Tag != 1 {
 		t.Fatal("constructor tags not restored")
 	}
-	if got := types.SchemeString(back.Value("showAll").Scheme); got != "(Array<a>) -> String where Show<a>" {
+	if got := types.SchemeString(back.Value("showAll").Scheme); got != "{ Show<a> } (Array<a>) -> String" {
 		t.Fatalf("showAll decoded as %s", got)
 	}
 }

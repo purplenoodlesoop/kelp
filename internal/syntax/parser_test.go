@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files in testdata/")
@@ -33,12 +33,12 @@ func formatDiags(ds []diag.Diagnostic) string {
 	return b.String()
 }
 
-// TestGolden parses every testdata/parse/*.ln file and compares Dump plus
+// TestGolden parses every testdata/parse/*.kelp file and compares Dump plus
 // diagnostics with the .golden file next to it (go test -update rewrites
 // them). Files without diagnostics must also survive a format round trip
 // and agree with ParseImports.
 func TestGolden(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("testdata", "parse", "*.ln"))
+	files, err := filepath.Glob(filepath.Join("testdata", "parse", "*.kelp"))
 	if err != nil || len(files) == 0 {
 		t.Fatal("no golden inputs", err)
 	}
@@ -54,7 +54,7 @@ func TestGolden(t *testing.T) {
 			if len(ds) > 0 {
 				got += "-- diagnostics --\n" + formatDiags(ds)
 			}
-			golden := strings.TrimSuffix(f, ".ln") + ".golden"
+			golden := strings.TrimSuffix(f, ".kelp") + ".golden"
 			if *update {
 				if err := os.WriteFile(golden, []byte(got), 0o644); err != nil {
 					t.Fatal(err)
@@ -102,16 +102,16 @@ func firstDiff(want, got string) string {
 // TestFormatGolden checks that formatting is idempotent on every
 // diagnostic-free golden input: format(parse(format(x))) == format(x).
 func TestFormatGolden(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join("testdata", "parse", "*.ln"))
+	files, _ := filepath.Glob(filepath.Join("testdata", "parse", "*.kelp"))
 	for _, f := range files {
 		if strings.HasPrefix(filepath.Base(f), "err_") {
 			continue
 		}
 		src, _ := os.ReadFile(f)
-		m, _ := Parse("x.ln", src)
+		m, _ := Parse("x.kelp", src)
 		var a, b bytes.Buffer
 		Format(&a, m)
-		m2, _ := Parse("x.ln", a.Bytes())
+		m2, _ := Parse("x.kelp", a.Bytes())
 		Format(&b, m2)
 		if a.String() != b.String() {
 			t.Errorf("%s: format is not idempotent\n%s", f, firstDiff(a.String(), b.String()))

@@ -10,7 +10,7 @@ import (
 // TestStdDrafts checks that the standard-library sources parse without
 // diagnostics and survive a format round trip.
 func TestStdDrafts(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join("..", "..", "std", "Std", "*.ln"))
+	files, _ := filepath.Glob(filepath.Join("..", "..", "std", "Std", "*.kelp"))
 	if len(files) == 0 {
 		t.Skip("no std sources found")
 	}

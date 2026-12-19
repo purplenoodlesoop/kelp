@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // This file turns Go types (types.GoType, already extracted from go/types
-// or written by hand in tests) into Line types and conversion plans
+// or written by hand in tests) into Kelp types and conversion plans
 // (types.GoValue, types.GoFunc, types.GoObject). It is the single place
 // where SPEC.md section 9 and the "Go calls" table of doc/architecture.md
 // are implemented; the real importer, the cache and the exported
@@ -17,7 +17,7 @@ import (
 
 // UnderKind classifies the underlying type of a Go named type, as far as
 // planning needs it: whether its values can be nil and whether it is a
-// named func type that a Line function can be converted to.
+// named func type that a Kelp function can be converted to.
 type UnderKind uint8
 
 const (
@@ -39,7 +39,7 @@ type Underlying struct {
 	Sig *types.GoSignature
 }
 
-// Planner builds Line descriptors from Go types. Named, when set, tells it
+// Planner builds Kelp descriptors from Go types. Named, when set, tells it
 // the underlying type of a named type (needed for nil checks and for named
 // func types); nil, or an answer of UnderOther, makes the named type an
 // opaque, never-nil value. The real importer passes its type index; tests
@@ -59,8 +59,8 @@ func (p *Planner) under(pkg, name string) Underlying {
 type direction uint8
 
 const (
-	toGo   direction = iota // parameter, callback result: Line value converted to Go
-	fromGo                  // result, read, callback parameter: Go value converted to Line
+	toGo   direction = iota // parameter, callback result: Kelp value converted to Go
+	fromGo                  // result, read, callback parameter: Go value converted to Kelp
 )
 
 var (
@@ -79,7 +79,7 @@ func GoFailRow() *types.EffectRow {
 	return &types.EffectRow{Labels: []types.Type{&types.App{Fun: failCon, Arg: types.GoError}, goEffectCon}}
 }
 
-// NamedCon returns the opaque Line type constructor of Go named type
+// NamedCon returns the opaque Kelp type constructor of Go named type
 // pkg.name.
 func NamedCon(pkg, name string) *types.Con {
 	return &types.Con{Name: types.GoQName(pkg, name), Kind: types.KStar}
@@ -98,8 +98,8 @@ func unsupportedErr(format string, args ...any) *Error {
 	return &Error{Code: CodeUnsupportedType, Message: fmt.Sprintf(format, args...)}
 }
 
-// basicLine maps the supported basic types.
-func basicLine(name string) (types.Type, bool) {
+// basicKelp maps the supported basic types.
+func basicKelp(name string) (types.Type, bool) {
 	switch name {
 	case "string":
 		return types.String, true
@@ -122,21 +122,21 @@ func basicReason(name string) string {
 	case name == "unsafe.Pointer":
 		return "Go type unsafe.Pointer is not supported"
 	}
-	return fmt.Sprintf("Go type %s has no Line counterpart in v0 (only int, int32, int64, float64, string and bool map to Line types)", name)
+	return fmt.Sprintf("Go type %s has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)", name)
 }
 
 // value plans one value position. top is set for the direct parameters
 // (and variadic elements) of a called function or method, the only
-// positions where any maps to "any Line value" (Line == nil).
+// positions where any maps to "any Kelp value" (Kelp == nil).
 func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue, error) {
 	v := types.GoValue{Go: t}
 	switch t.Kind {
 	case types.GoBasicType:
-		lt, ok := basicLine(t.Basic)
+		lt, ok := basicKelp(t.Basic)
 		if !ok {
 			return v, unsupportedErr("%s", basicReason(t.Basic))
 		}
-		v.Line = lt
+		v.Kelp = lt
 		switch {
 		case dir == toGo && t.Basic == "int":
 			v.Conv = types.ConvIntToGo
@@ -148,7 +148,7 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 		return v, nil
 	case types.GoNamedType:
 		if IsError(t) {
-			v.Line = types.GoError
+			v.Kelp = types.GoError
 			if dir == toGo {
 				v.Conv = types.ConvAssert
 			}
@@ -157,17 +157,17 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 			return v, nil
 		}
 		if t.Pkg == "" {
-			return v, unsupportedErr("Go type %s has no Line counterpart", t.Name)
+			return v, unsupportedErr("Go type %s has no Kelp counterpart", t.Name)
 		}
-		v.Line = NamedCon(t.Pkg, t.Name)
+		v.Kelp = NamedCon(t.Pkg, t.Name)
 		u := p.under(t.Pkg, t.Name)
 		if dir == toGo {
 			v.Conv = types.ConvAssert
 			if u.Kind == UnderFunc && u.Sig != nil {
-				// A Line function may be passed where a named func type
+				// A Kelp function may be passed where a named func type
 				// is expected (Go assignability of an unnamed func
 				// value); Func tells the emitter how to wrap it.
-				if f, err := p.funcPlan(*u.Sig, wrapLine); err == nil {
+				if f, err := p.funcPlan(*u.Sig, wrapKelp); err == nil {
 					v.Func = f
 				}
 			}
@@ -180,7 +180,7 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 		if err != nil {
 			return v, err
 		}
-		v.Line = lt
+		v.Kelp = lt
 		if dir == toGo {
 			v.Conv = types.ConvAssert
 		} else {
@@ -190,16 +190,16 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 	case types.GoFuncType:
 		mode := wrapGo
 		if dir == toGo {
-			mode = wrapLine
+			mode = wrapKelp
 		}
 		f, err := p.funcPlan(*t.Sig, mode)
 		if err != nil {
 			return v, err
 		}
 		v.Func = f
-		v.Line = funcLineType(f)
+		v.Kelp = funcKelpType(f)
 		if dir == toGo {
-			v.Conv = types.ConvWrapLineFunc
+			v.Conv = types.ConvWrapKelpFunc
 		} else {
 			v.Conv = types.ConvWrapGoFunc
 			v.NilCheck = true
@@ -207,9 +207,9 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 		return v, nil
 	case types.GoAnyType:
 		if top && dir == toGo {
-			return v, nil // Line == nil: any Line value of a primitive or Go type
+			return v, nil // Kelp == nil: any Kelp value of a primitive or Go type
 		}
-		v.Line = types.GoAny
+		v.Kelp = types.GoAny
 		if dir == fromGo {
 			v.NilCheck = true
 		}
@@ -223,18 +223,18 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 }
 
 // container maps a pointer, slice or map type. Their values are held by
-// Line as the Go value itself, so the element types must map to Line
+// Kelp as the Go value itself, so the element types must map to Kelp
 // types injectively: int is refused (Int64 is Go's int64, and a Go []int
-// is not a []int64), and so are func types (their Line types also merge
+// is not a []int64), and so are func types (their Kelp types also merge
 // int and int64).
 func (p *Planner) container(t types.GoType) (types.Type, error) {
 	elem := func(e types.GoType) (types.Type, error) {
 		switch e.Kind {
 		case types.GoBasicType:
 			if e.Basic == "int" {
-				return nil, unsupportedErr("Go type %s: int inside a pointer, slice or map has no Line type (Line's Int64 is Go's int64, and the two are different Go types)", t.String())
+				return nil, unsupportedErr("Go type %s: int inside a pointer, slice or map has no Kelp type (Kelp's Int64 is Go's int64, and the two are different Go types)", t.String())
 			}
-			lt, ok := basicLine(e.Basic)
+			lt, ok := basicKelp(e.Basic)
 			if !ok {
 				return nil, unsupportedErr("Go type %s: %s", t.String(), basicReason(e.Basic))
 			}
@@ -248,7 +248,7 @@ func (p *Planner) container(t types.GoType) (types.Type, error) {
 				return types.GoError, nil
 			}
 			if e.Pkg == "" {
-				return nil, unsupportedErr("Go type %s has no Line counterpart", e.Name)
+				return nil, unsupportedErr("Go type %s has no Kelp counterpart", e.Name)
 			}
 			return NamedCon(e.Pkg, e.Name), nil
 		case types.GoPointerType, types.GoSliceType, types.GoMapType:
@@ -293,19 +293,19 @@ func (p *Planner) container(t types.GoType) (types.Type, error) {
 type planMode uint8
 
 const (
-	// call: a Go function or method called from Line.
+	// call: a Go function or method called from Kelp.
 	call planMode = iota
-	// wrapLine: a Line function wrapped as a Go func (ConvWrapLineFunc):
-	// Go calls it, so its parameters convert Go to Line and its results
-	// Line to Go.
-	wrapLine
-	// wrapGo: a Go func value wrapped as a Line function (ConvWrapGoFunc):
-	// Line calls it like a Go function.
+	// wrapKelp: a Kelp function wrapped as a Go func (ConvWrapKelpFunc):
+	// Go calls it, so its parameters convert Go to Kelp and its results
+	// Kelp to Go.
+	wrapKelp
+	// wrapGo: a Go func value wrapped as a Kelp function (ConvWrapGoFunc):
+	// Kelp calls it like a Go function.
 	wrapGo
 )
 
 // funcPlan plans a signature. For a call a trailing error result is
-// removed and sets Error, and any parameters accept any Line value. For a
+// removed and sets Error, and any parameters accept any Kelp value. For a
 // callback (a func-typed value passed to or returned from Go) error results
 // stay ordinary values, any is Go.Any, and variadic signatures are refused.
 func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc, error) {
@@ -328,7 +328,7 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		f.Variadic = &v
 	}
 	pdir, rdir := toGo, fromGo
-	if mode == wrapLine {
+	if mode == wrapKelp {
 		pdir, rdir = fromGo, toGo
 	}
 	for i, t := range params {
@@ -385,21 +385,21 @@ func resultType(rs []types.GoValue) types.Type {
 	case 0:
 		return types.Unit
 	case 1:
-		return rs[0].Line
+		return rs[0].Kelp
 	}
 	elems := make([]types.Type, len(rs))
 	for i, r := range rs {
-		elems[i] = r.Line
+		elems[i] = r.Kelp
 	}
 	return &types.Tuple{Elems: elems}
 }
 
-// funcLineType is the Line type of a callback plan: (params) -> result !
+// funcKelpType is the Kelp type of a callback plan: (params) -> result !
 // {Go}. Callback plans have no any-typed (nil) parameters.
-func funcLineType(f *types.GoFunc) *types.Func {
+func funcKelpType(f *types.GoFunc) *types.Func {
 	ps := make([]types.Type, len(f.Params))
 	for i, v := range f.Params {
-		ps[i] = v.Line
+		ps[i] = v.Kelp
 	}
 	return &types.Func{Params: ps, Result: f.Result, Effects: GoRow()}
 }
@@ -476,7 +476,7 @@ func (p *Planner) Field(recv types.GoType, pkg, name string, t types.GoType) *ty
 // t: the named type itself, or for an alias the type it denotes.
 func (p *Planner) Type(pkg, name string, t types.GoType) *types.GoObject {
 	o := &types.GoObject{Kind: types.GoObjType, Pkg: pkg, Name: name}
-	lt, err := p.LineType(t)
+	lt, err := p.KelpType(t)
 	if err != nil {
 		o.Unsupported = unsupportedReason("type "+pkg+"."+name, err)
 		return o
@@ -490,14 +490,14 @@ func Unsupported(kind types.GoObjectKind, pkg, name, reason string) *types.GoObj
 	return &types.GoObject{Kind: kind, Pkg: pkg, Name: name, Unsupported: reason}
 }
 
-// LineType maps a Go type to the Line type of its values, with the
+// KelpType maps a Go type to the Kelp type of its values, with the
 // planner's knowledge of named types.
-func (p *Planner) LineType(t types.GoType) (types.Type, error) {
+func (p *Planner) KelpType(t types.GoType) (types.Type, error) {
 	v, err := p.value(t, fromGo, false)
 	if err != nil {
 		return nil, err
 	}
-	return v.Line, nil
+	return v.Kelp, nil
 }
 
 // The zero planner, for the package-level constructors.

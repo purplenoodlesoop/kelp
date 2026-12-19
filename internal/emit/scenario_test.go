@@ -1,8 +1,8 @@
 package emit
 
 import (
-	"line/internal/core"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/types"
 )
 
 const M = "Main"
@@ -20,12 +20,12 @@ type mainB struct {
 type check struct{ fn, want string }
 
 func newMain() *mainB {
-	return &mainB{id: &ids{}, m: &core.Module{Name: M, File: "Main.ln", Imports: []string{P, types.GoModule}}}
+	return &mainB{id: &ids{}, m: &core.Module{Name: M, File: "Main.kelp", Imports: []string{P, types.GoModule}}}
 }
 
 func (b *mainB) def(d *core.Def) *core.Def {
 	if d.Span.File == "" {
-		d.Span = sp("Main.ln", len(b.m.Defs)+1, 1)
+		d.Span = sp("Main.kelp", len(b.m.Defs)+1, 1)
 	}
 	b.m.Defs = append(b.m.Defs, d)
 	return d
@@ -53,7 +53,7 @@ var (
 )
 
 func cons(x, xs core.Expr) core.Expr { return con(tList, "Cons", 0, x, xs) }
-func nilL() core.Expr               { return con(tList, "Nil", 1) }
+func nilL() core.Expr                { return con(tList, "Nil", 1) }
 func list(xs ...int64) core.Expr {
 	e := nilL()
 	for i := len(xs) - 1; i >= 0; i-- {
@@ -326,7 +326,7 @@ var (
 	})
 	goMap = goFunc("strings", "Map", &types.GoFunc{
 		Params: []types.GoValue{
-			{Go: gFunc([]types.GoType{gRune}, []types.GoType{gRune}), Conv: types.ConvWrapLineFunc, Func: &types.GoFunc{
+			{Go: gFunc([]types.GoType{gRune}, []types.GoType{gRune}), Conv: types.ConvWrapKelpFunc, Func: &types.GoFunc{
 				Params:  []types.GoValue{param(gRune, types.ConvNone)},
 				Results: []types.GoValue{param(gRune, types.ConvAssert)},
 			}},
@@ -337,7 +337,7 @@ var (
 	goFieldsFunc = goFunc("strings", "FieldsFunc", &types.GoFunc{
 		Params: []types.GoValue{
 			param(gString, types.ConvAssert),
-			{Go: gFunc([]types.GoType{gRune}, []types.GoType{gBool}), Conv: types.ConvWrapLineFunc, Func: &types.GoFunc{
+			{Go: gFunc([]types.GoType{gRune}, []types.GoType{gBool}), Conv: types.ConvWrapKelpFunc, Func: &types.GoFunc{
 				Params:  []types.GoValue{param(gRune, types.ConvNone)},
 				Results: []types.GoValue{param(gBool, types.ConvAssert)},
 			}},

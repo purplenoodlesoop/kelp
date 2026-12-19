@@ -1,5 +1,5 @@
 // Package driver is the module graph, orchestration and build cache, plus
-// the command line of cmd/line (SPEC.md "CLI").
+// the command line of cmd/kelp (SPEC.md "CLI").
 //
 // Pipeline for one command (doc/architecture.md, "Pipeline"):
 //
@@ -26,7 +26,7 @@
 // A panic in another package is recovered per module and phase and becomes
 // a CodeInternal diagnostic, so one bug does not hide other diagnostics.
 //
-// The driver engineer owns this package and cmd/line.
+// The driver engineer owns this package and cmd/kelp.
 package driver
 
 import (
@@ -34,10 +34,10 @@ import (
 	"io"
 	"io/fs"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
-// Version is the compiler's version, printed by "line version". The cache
+// Version is the compiler's version, printed by "kelp version". The cache
 // key additionally includes a hash of the compiler executable, so a
 // rebuilt compiler never reuses results of another build.
 const Version = "0.1.0"
@@ -49,7 +49,7 @@ type Options struct {
 	// (or Dir itself) that holds a go.mod. Empty means the process's
 	// working directory.
 	Dir string
-	// Out is the output directory; empty means <project>/_line. It must be
+	// Out is the output directory; empty means <project>/_kelp. It must be
 	// inside the project, because the generated packages are part of the
 	// project's Go module. Generated Go goes to <Out>/gen, the build cache
 	// to <Out>/cache and binaries to <Out>/bin.
@@ -77,7 +77,7 @@ type Options struct {
 }
 
 // Check type-checks the modules named by paths (files, or directories
-// searched recursively for .ln files) and their dependencies. It returns
+// searched recursively for .kelp files) and their dependencies. It returns
 // all diagnostics, sorted. The error is for failures that are not
 // diagnostics (I/O on the output, a cancelled context).
 func Check(ctx context.Context, opt *Options, paths []string) ([]diag.Diagnostic, error) {
@@ -138,7 +138,7 @@ func Run(ctx context.Context, opt *Options, mainFile string, args []string) (int
 }
 
 // TestResult is the outcome of one test block. Its JSON encoding is the
-// line the test binary prints and the line "line test --json" prints
+// line the test binary prints and the line "kelp test --json" prints
 // (doc/architecture.md, "Tests").
 type TestResult struct {
 	Module string `json:"module"`

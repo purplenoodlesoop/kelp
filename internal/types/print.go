@@ -5,13 +5,25 @@ import (
 	"strings"
 )
 
-// Printer renders types, schemes and kinds in Line syntax. Its output
-// depends only on its input and Qualify, never on map order or pointers.
+// Printer renders types, schemes and kinds in Kelp's type syntax (SPEC.md
+// section 5). Its output depends only on its input and Qualify, never on
+// map order or pointers.
 //
-// Format: "(String, Int) -> User ! {Users, Fail<String>}",
-// "{ id: String, name: String | r }", "(a, b)", "Option<Int>", "f<a>",
-// "(Array<a>) -> String where Show<a>". A pure function prints without
-// "!". Unsolved metas print as "?N"; solved metas print as their solution.
+// Format:
+//
+//	(String, Int) -> User                       pure function
+//	{ Users, Fail<String> } (String) -> User    function with effects
+//	{ Users, e } (a) -> b                       open row: the tail is listed last
+//	({} (a) -> b, f<a>) -> f<b>                 a pure function in a parameter
+//	                                            position always shows "{}"
+//	{ String id, String name | r }              open record
+//	(a, b)   Option<Int>   f<a>   Unit
+//	{ Show<a> } (Array<a>) -> String            scheme: constraints first in
+//	                                            the function's braces
+//
+// Unsolved metas print as "?N"; solved metas print as their solution. Row
+// variables print by name; the hidden row variable of implicit effect
+// polymorphism is an ordinary variable here (doc/architecture.md).
 type Printer struct {
 	// Qualify renders a QName. Nil means DefaultQualify. The checker passes
 	// one that uses the aliases in scope of the module being checked.
@@ -59,17 +71,25 @@ func (p *Printer) Constraint(c Constraint) string {
 	return p.qualify(c.Class) + "<" + p.Type(c.Type) + ">"
 }
 
-// Scheme renders a scheme as its type followed by "where" and its
-// constraints. Quantifiers are implicit, as in source.
+// Scheme renders a scheme as source would write it: when its type is a
+// function, the constraints join the function's requirement braces before
+// its effects; otherwise they are written in braces before the type.
+// Quantifiers are implicit.
 func (p *Printer) Scheme(s *Scheme) string {
-	if len(s.Constraints) == 0 {
-		return p.Type(s.Type)
-	}
+	var b strings.Builder
 	cs := make([]string, len(s.Constraints))
 	for i, c := range s.Constraints {
 		cs[i] = p.Constraint(c)
 	}
-	return p.Type(s.Type) + " where " + strings.Join(cs, ", ")
+	if f, ok := Resolve(s.Type).(*Func); ok {
+		p.writeFunc(&b, f, cs, false)
+		return b.String()
+	}
+	if len(cs) > 0 {
+		b.WriteString("{ " + strings.Join(cs, ", ") + " } ")
+	}
+	p.write(&b, s.Type)
+	return b.String()
 }
 
 // Kind renders a kind: "Type", "Effect", "EffectRow", "KFieldRow",
@@ -108,26 +128,7 @@ func (p *Printer) write(b *strings.Builder, t Type) {
 		p.list(b, args)
 		b.WriteByte('>')
 	case *Func:
-		b.WriteByte('(')
-		p.list(b, t.Params)
-		b.WriteString(") -> ")
-		labels, tail := flattenEffects(t.Effects)
-		effectful := len(labels) > 0 || tail != nil
-		if _, resultIsFunc := Resolve(t.Result).(*Func); resultIsFunc && effectful {
-			b.WriteByte('(')
-			p.write(b, t.Result)
-			b.WriteByte(')')
-		} else {
-			p.write(b, t.Result)
-		}
-		if effectful {
-			b.WriteString(" ! ")
-			if len(labels) == 0 {
-				p.write(b, tail)
-			} else {
-				p.writeRow(b, labels, tail)
-			}
-		}
+		p.writeFunc(b, t, nil, false)
 	case *Tuple:
 		b.WriteByte('(')
 		p.list(b, t.Elems)
@@ -143,8 +144,8 @@ func (p *Printer) write(b *strings.Builder, t Type) {
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			b.WriteString(f.Label + ": ")
 			p.write(b, f.Type)
+			b.WriteString(" " + f.Label)
 		}
 		if tail != nil {
 			if len(fields) > 0 {
@@ -160,7 +161,7 @@ func (p *Printer) write(b *strings.Builder, t Type) {
 			p.write(b, tail)
 			return
 		}
-		p.writeRow(b, labels, tail)
+		p.writeReqs(b, nil, labels, tail)
 	default:
 		b.WriteString("<unknown type>")
 	}
@@ -174,14 +175,61 @@ func (p *Printer) writeVar(b *strings.Builder, v *Var) {
 	b.WriteString(v.Name)
 }
 
-func (p *Printer) writeRow(b *strings.Builder, labels []Type, tail Type) {
-	b.WriteByte('{')
-	p.list(b, labels)
+// writeFunc renders a function type. constraints are extra leading items
+// for the braces (a scheme's constraints). paramPos is set when the
+// function is itself a parameter of a function type; a pure function there
+// prints "{}" so that it never reads as implicitly effect-polymorphic.
+func (p *Printer) writeFunc(b *strings.Builder, f *Func, constraints []string, paramPos bool) {
+	labels, tail := flattenEffects(f.Effects)
+	switch {
+	case len(constraints) > 0 || len(labels) > 0 || tail != nil:
+		p.writeReqs(b, constraints, labels, tail)
+		b.WriteByte(' ')
+	case paramPos:
+		b.WriteString("{} ")
+	}
+	b.WriteByte('(')
+	for i, t := range f.Params {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		if pf, ok := Resolve(t).(*Func); ok {
+			p.writeFunc(b, pf, nil, true)
+		} else {
+			p.write(b, t)
+		}
+	}
+	b.WriteString(") -> ")
+	p.write(b, f.Result)
+}
+
+// writeReqs renders "{ C<a>, E1, E2<T>, tail }", or "{}" when empty.
+func (p *Printer) writeReqs(b *strings.Builder, constraints []string, labels []Type, tail Type) {
+	if len(constraints) == 0 && len(labels) == 0 && tail == nil {
+		b.WriteString("{}")
+		return
+	}
+	b.WriteString("{ ")
+	n := 0
+	sep := func() {
+		if n > 0 {
+			b.WriteString(", ")
+		}
+		n++
+	}
+	for _, c := range constraints {
+		sep()
+		b.WriteString(c)
+	}
+	for _, l := range labels {
+		sep()
+		p.write(b, l)
+	}
 	if tail != nil {
-		b.WriteString(" | ")
+		sep()
 		p.write(b, tail)
 	}
-	b.WriteByte('}')
+	b.WriteString(" }")
 }
 
 func (p *Printer) list(b *strings.Builder, ts []Type) {

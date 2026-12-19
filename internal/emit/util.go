@@ -126,7 +126,7 @@ func formatFloat(f float64) string {
 	return s
 }
 
-// funcType is the Go type of a Line function value of arity n.
+// funcType is the Go type of a Kelp function value of arity n.
 func funcType(n int) string {
 	return "func(*rt.Ctx" + strings.Repeat(", any", n) + ") any"
 }

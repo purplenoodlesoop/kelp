@@ -1,5 +1,5 @@
-// Command describe prints everything Line sees in Go packages: each
-// exported member's Line type, Go type and conversion plan (or why it is
+// Command describe prints everything Kelp sees in Go packages: each
+// exported member's Kelp type, Go type and conversion plan (or why it is
 // unavailable), and the fields and methods of each type. It is a debugging
 // aid for Go imports:
 //
@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"os"
 
-	"line/internal/goimport"
+	"kelp/internal/goimport"
 )
 
 func main() {

@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/mod/modfile"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 // stdPrefix starts the span file name of every standard-library file
@@ -43,7 +43,7 @@ func findProject(dir, out string, std fs.FS) (*project, *diag.Diagnostic) {
 		}
 		parent := filepath.Dir(d)
 		if parent == d {
-			e := diag.Errorf(CodeNoProject, diag.Span{}, "no go.mod found in %s or any parent directory; a Line project is a Go module (create one with \"go mod init <module path>\")", filepath.Base(dir))
+			e := diag.Errorf(CodeNoProject, diag.Span{}, "no go.mod found in %s or any parent directory; a Kelp project is a Go module (create one with \"go mod init <module path>\")", filepath.Base(dir))
 			return nil, &e
 		}
 		d = parent
@@ -74,7 +74,7 @@ func openProject(root, out string, std fs.FS) (*project, *diag.Diagnostic) {
 		}
 	}
 	if out == "" {
-		out = filepath.Join(root, "_line")
+		out = filepath.Join(root, "_kelp")
 	}
 	rel, err := filepath.Rel(root, out)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
@@ -98,7 +98,7 @@ func (p *project) projectFromGen() string {
 // source is one module's file.
 type source struct {
 	module string // "Users.Store"
-	file   string // span name: "Users/Store.ln" or "$std/Std/Prelude.ln"
+	file   string // span name: "Users/Store.kelp" or "$std/Std/Prelude.kelp"
 	std    bool
 	src    []byte
 }
@@ -122,10 +122,10 @@ func isModuleComponent(s string) bool {
 // slash-separated path relative to the project root, or an explanation of
 // why the path is not a module name.
 func moduleOfFile(rel string) (string, string) {
-	if !strings.HasSuffix(rel, ".ln") {
-		return "", "a Line source file must have the .ln extension"
+	if !strings.HasSuffix(rel, ".kelp") {
+		return "", "a Kelp source file must have the .kelp extension"
 	}
-	parts := strings.Split(strings.TrimSuffix(rel, ".ln"), "/")
+	parts := strings.Split(strings.TrimSuffix(rel, ".kelp"), "/")
 	for _, c := range parts {
 		if !isModuleComponent(c) {
 			return "", "every directory and file name on a module's path must be an upper-case identifier ([A-Z][A-Za-z0-9_]*), but " + quote(c) + " is not"
@@ -160,12 +160,12 @@ func validModulePath(m string) bool {
 // resolve finds the file of a module: "Std.*" in the standard library,
 // anything else under the project root. found is false when no such file
 // exists (with exactly this spelling: case-insensitive file systems must
-// not make "Users.store" open Users/Store.ln).
+// not make "Users.store" open Users/Store.kelp).
 func (p *project) resolve(module string) (s *source, found bool, err error) {
 	if !validModulePath(module) {
 		return nil, false, nil
 	}
-	rel := strings.ReplaceAll(module, ".", "/") + ".ln"
+	rel := strings.ReplaceAll(module, ".", "/") + ".kelp"
 	if isStdModule(module) {
 		data, err := fs.ReadFile(p.std, rel)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -220,7 +220,7 @@ func (p *project) list(dir string) []string {
 }
 
 // rootFiles turns command-line paths into the root modules of a command.
-// A file names one module; a directory names every .ln file below it,
+// A file names one module; a directory names every .kelp file below it,
 // skipping directories Go also skips (names starting with "." or "_",
 // testdata, vendor) and nested Go modules.
 func (p *project) rootFiles(dir string, args []string) ([]*source, []diag.Diagnostic) {
@@ -243,7 +243,7 @@ func (p *project) rootFiles(dir string, args []string) ([]*source, []diag.Diagno
 			why = "the path does not match the spelling of the file on disk"
 		}
 		if why != "" {
-			if !explicit && !strings.HasSuffix(rel, ".ln") {
+			if !explicit && !strings.HasSuffix(rel, ".kelp") {
 				return
 			}
 			ds = append(ds, diag.Errorf(CodeBadModuleName, diag.Span{File: rel}, "%s is not a valid module path: %s", rel, why))
@@ -278,7 +278,7 @@ func (p *project) rootFiles(dir string, args []string) ([]*source, []diag.Diagno
 				}
 				return nil
 			}
-			if strings.HasSuffix(d.Name(), ".ln") {
+			if strings.HasSuffix(d.Name(), ".kelp") {
 				files = append(files, path)
 			}
 			return nil

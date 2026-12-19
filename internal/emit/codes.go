@@ -1,6 +1,6 @@
 package emit
 
-import "line/internal/diag"
+import "kelp/internal/diag"
 
 // Diagnostic codes of the emitter: E0700-E0799. The emitter returns plain
 // errors; the driver reports them with these codes.

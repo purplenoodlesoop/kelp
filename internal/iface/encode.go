@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // The wire format is indented JSON with a fixed key order. Types are
@@ -23,8 +23,9 @@ type wKind struct {
 }
 
 type wVar struct {
-	Name string `json:"name"`
-	Kind wKind  `json:"kind"`
+	Name     string `json:"name"`
+	Kind     wKind  `json:"kind"`
+	Implicit bool   `json:"implicit,omitempty"`
 }
 
 type wCon struct {
@@ -80,11 +81,13 @@ type wAlias struct {
 	Name   string `json:"name"`
 	Params []wVar `json:"params,omitempty"`
 	Type   wType  `json:"type"`
+	Record bool   `json:"record,omitempty"`
 }
 
 type wCtor struct {
-	Name   string  `json:"name"`
-	Fields []wType `json:"fields,omitempty"`
+	Name       string   `json:"name"`
+	Fields     []wType  `json:"fields,omitempty"`
+	FieldNames []string `json:"fieldNames,omitempty"`
 }
 
 type wData struct {
@@ -174,13 +177,16 @@ func Marshal(i *Interface) ([]byte, error) {
 	out := wInterface{Version: Version, Module: c.Module}
 	for _, a := range c.Aliases {
 		sc := e.scope(nil, a.Params)
-		out.Aliases = append(out.Aliases, wAlias{Name: a.Name.Name, Params: e.vars(a.Params), Type: e.typ(sc, a.Type)})
+		out.Aliases = append(out.Aliases, wAlias{Name: a.Name.Name, Params: e.vars(a.Params), Type: e.typ(sc, a.Type), Record: a.Record})
 	}
 	for _, d := range c.Data {
 		sc := e.scope(nil, d.Params)
 		wd := wData{Name: d.Name.Name, Params: e.vars(d.Params), Builtin: d.Builtin}
 		for _, ct := range d.Ctors {
-			wd.Ctors = append(wd.Ctors, wCtor{Name: ct.Name, Fields: e.types(sc, ct.Fields)})
+			if ct.FieldNames != nil && len(ct.FieldNames) != len(ct.Fields) {
+				e.fail("variant %s has %d field names for %d fields", ct.Name, len(ct.FieldNames), len(ct.Fields))
+			}
+			wd.Ctors = append(wd.Ctors, wCtor{Name: ct.Name, Fields: e.types(sc, ct.Fields), FieldNames: ct.FieldNames})
 		}
 		out.Data = append(out.Data, wd)
 	}
@@ -285,7 +291,9 @@ func (e *encoder) kind(k types.Kind) wKind {
 	return wKind{}
 }
 
-func (e *encoder) v(v *types.Var) wVar { return wVar{Name: v.Name, Kind: e.kind(v.Kind)} }
+func (e *encoder) v(v *types.Var) wVar {
+	return wVar{Name: v.Name, Kind: e.kind(v.Kind), Implicit: v.Implicit}
+}
 
 func (e *encoder) vars(vs []*types.Var) []wVar {
 	var out []wVar

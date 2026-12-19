@@ -1,5 +1,5 @@
 // The Users effect and the operations built on it. Nothing here knows how
-// users are stored: that is the handler's business (see InMemory.ln).
+// users are stored: that is the handler's business (see InMemory.kelp).
 
 export type User = { id: String, name: String }
 

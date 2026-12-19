@@ -4,10 +4,10 @@ import (
 	"strconv"
 	"strings"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
-// This file fixes how Line names become Go package paths, package names and
+// This file fixes how Kelp names become Go package paths, package names and
 // identifiers in emitted code (doc/architecture.md, "Names in Go"). The
 // emitter must use these functions rather than inventing names, so that
 // separately emitted modules agree.
@@ -53,7 +53,7 @@ func PackageDir(module string) string { return strings.ReplaceAll(module, ".", "
 
 // PackagePath returns the Go import path of a module's generated package,
 // given the import path of the gen directory (for example
-// "example.org/app/_line/gen").
+// "example.org/app/_kelp/gen").
 func PackagePath(genImportPath, module string) string {
 	return genImportPath + "/" + PackageDir(module)
 }
@@ -68,8 +68,8 @@ func RuntimePath(genImportPath string) string { return genImportPath + "/rt" }
 func PackageName(module string) string { return "L" + Escape(module) }
 
 // GoImportName returns the import name the emitter gives to the Go package
-// imported by a module with the given Line alias, e.g. "G_Http". Using the
-// Line alias keeps emitted code readable; the prefix avoids collisions.
+// imported by a module with the given Kelp alias, e.g. "G_Http". Using the
+// Kelp alias keeps emitted code readable; the prefix avoids collisions.
 func GoImportName(alias string) string { return "G_" + Escape(alias) }
 
 // ValueIdent returns the Go identifier of a top-level value: "V_" + name.
@@ -92,7 +92,7 @@ func InstanceIdent(id types.InstanceID) string {
 		Escape(id.Head.Module) + Sep + Escape(id.Head.Name)
 }
 
-// DefaultMethodName returns the Line-level name of a class's default
+// DefaultMethodName returns the Kelp-level name of a class's default
 // method Def ("Show$default$show"); it cannot clash with a source name.
 func DefaultMethodName(class, method string) string { return class + "$default$" + method }
 

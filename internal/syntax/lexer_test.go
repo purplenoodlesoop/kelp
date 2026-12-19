@@ -42,7 +42,7 @@ func TestLexTokens(t *testing.T) {
 		{"// only a comment", ""},
 	}
 	for _, c := range cases {
-		toks, ds := Lex("t.ln", []byte(c.src))
+		toks, ds := Lex("t.kelp", []byte(c.src))
 		if len(ds) != 0 {
 			t.Errorf("%q: unexpected diagnostics %v", c.src, ds)
 		}
@@ -94,7 +94,7 @@ func TestLexNewlines(t *testing.T) {
 		{"crlf", "a\r\nb\r\n", "a NL b NL"},
 	}
 	for _, c := range cases {
-		toks, _ := Lex("t.ln", []byte(c.src))
+		toks, _ := Lex("t.kelp", []byte(c.src))
 		if got := kinds(toks); got != c.want {
 			t.Errorf("%s: %q\ngot  %s\nwant %s", c.name, c.src, got, c.want)
 		}
@@ -103,13 +103,13 @@ func TestLexNewlines(t *testing.T) {
 
 func TestLexSpans(t *testing.T) {
 	src := "ab = \"é\"\n  cd"
-	toks, _ := Lex("dir/t.ln", []byte(src))
+	toks, _ := Lex("dir/t.kelp", []byte(src))
 	want := []string{"1:1-1:3", "1:4-1:5", "1:6-1:10", "1:10-2:1", "2:3-2:5", "2:5-2:5"}
 	if len(toks) != len(want) {
 		t.Fatalf("got %d tokens: %s", len(toks), kinds(toks))
 	}
 	for i, tk := range toks {
-		if got := fmtSpan(tk.Span); got != want[i] || tk.Span.File != "dir/t.ln" {
+		if got := fmtSpan(tk.Span); got != want[i] || tk.Span.File != "dir/t.kelp" {
 			t.Errorf("token %d (%s): span %s %s, want %s", i, tk.Kind, tk.Span.File, got, want[i])
 		}
 	}
@@ -130,7 +130,7 @@ func TestLexErrors(t *testing.T) {
 		{"\"a\\", "E0103 1:3-1:4\nE0102 1:1-1:4"},
 	}
 	for _, c := range cases {
-		_, ds := Lex("t.ln", []byte(c.src))
+		_, ds := Lex("t.kelp", []byte(c.src))
 		if got := strings.Join(diagKeys(ds), "\n"); got != c.want {
 			t.Errorf("%q:\ngot  %s\nwant %s", c.src, got, c.want)
 		}
@@ -139,12 +139,12 @@ func TestLexErrors(t *testing.T) {
 
 func TestDecodeString(t *testing.T) {
 	cases := map[string]string{
-		`"plain"`:          "plain",
-		`"a\nb\tc"`:        "a\nb\tc",
-		`"q\"b\\"`:         "q\"b\\",
+		`"plain"`:           "plain",
+		`"a\nb\tc"`:         "a\nb\tc",
+		`"q\"b\\"`:          "q\"b\\",
 		`"\u{1F600}\u{41}"`: "\U0001F600A",
-		`"unterminated`:    "unterminated",
-		`"é"`:              "é",
+		`"unterminated`:     "unterminated",
+		`"é"`:               "é",
 	}
 	for in, want := range cases {
 		if got := decodeString(in, nil); got != want {

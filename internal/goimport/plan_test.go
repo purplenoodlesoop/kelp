@@ -5,16 +5,16 @@ import (
 	"strings"
 	"testing"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // These tests need no go command.
 
-func TestLineType(t *testing.T) {
+func TestKelpType(t *testing.T) {
 	http := func(n string) types.GoType { return Named("net/http", n) }
 	cases := []struct {
 		in   types.GoType
-		want string // printed Line type, or "error: <substring>"
+		want string // printed Kelp type, or "error: <substring>"
 	}{
 		{Basic("string"), "String"},
 		{Basic("bool"), "Bool"},
@@ -33,10 +33,10 @@ func TestLineType(t *testing.T) {
 		{Pointer(Basic("int64")), "Go.Ptr<Int64>"},
 		{Slice(Any()), "Go.Slice<Go.Any>"},
 		{Slice(ErrorType()), "Go.Slice<Go.Error>"},
-		{Func([]types.GoType{Basic("string")}, []types.GoType{Basic("int"), ErrorType()}, false), "(String) -> (Int64, Go.Error) ! {Go}"},
-		{Func(nil, nil, false), "() -> Unit ! {Go}"},
-		{Func([]types.GoType{Func([]types.GoType{Basic("int32")}, nil, false)}, nil, false), "((Int) -> Unit ! {Go}) -> Unit ! {Go}"},
-		{Basic("uint16"), "error: uint16 has no Line counterpart"},
+		{Func([]types.GoType{Basic("string")}, []types.GoType{Basic("int"), ErrorType()}, false), "{ Go } (String) -> (Int64, Go.Error)"},
+		{Func(nil, nil, false), "{ Go } () -> Unit"},
+		{Func([]types.GoType{Func([]types.GoType{Basic("int32")}, nil, false)}, nil, false), "{ Go } ({ Go } (Int) -> Unit) -> Unit"},
+		{Basic("uint16"), "error: uint16 has no Kelp counterpart"},
 		{Basic("float32"), "error: float32"},
 		{Basic("complex128"), "error: complex numbers"},
 		{Basic("unsafe.Pointer"), "error: unsafe.Pointer"},
@@ -49,12 +49,12 @@ func TestLineType(t *testing.T) {
 		{Slice(types.GoType{Kind: types.GoUnsupportedType, Why: "array type [4]int"}), "error: array type [4]int"},
 	}
 	for _, c := range cases {
-		lt, err := LineType(c.in)
+		lt, err := KelpType(c.in)
 		got := ""
 		if err != nil {
 			var e *Error
 			if !errors.As(err, &e) || e.Code != CodeUnsupportedType {
-				t.Errorf("LineType(%s): error %v is not an *Error with %s", c.in.String(), err, CodeUnsupportedType)
+				t.Errorf("KelpType(%s): error %v is not an *Error with %s", c.in.String(), err, CodeUnsupportedType)
 			}
 			got = "error: " + err.Error()
 		} else {
@@ -62,10 +62,10 @@ func TestLineType(t *testing.T) {
 		}
 		if strings.HasPrefix(c.want, "error: ") {
 			if !strings.HasPrefix(got, "error: ") || !strings.Contains(got, strings.TrimPrefix(c.want, "error: ")) {
-				t.Errorf("LineType(%s) = %q, want an error containing %q", c.in.String(), got, c.want)
+				t.Errorf("KelpType(%s) = %q, want an error containing %q", c.in.String(), got, c.want)
 			}
 		} else if got != c.want {
-			t.Errorf("LineType(%s) = %q, want %q", c.in.String(), got, c.want)
+			t.Errorf("KelpType(%s) = %q, want %q", c.in.String(), got, c.want)
 		}
 	}
 }
@@ -114,8 +114,8 @@ func TestGoTypeOf(t *testing.T) {
 	}
 }
 
-// LineType and GoTypeOf are inverse on every type whose mapping is
-// injective (everything but int, which LineType merges into Int64).
+// KelpType and GoTypeOf are inverse on every type whose mapping is
+// injective (everything but int, which KelpType merges into Int64).
 func TestRoundTrip(t *testing.T) {
 	for _, g := range []types.GoType{
 		Basic("string"), Basic("int32"), Basic("int64"), Basic("float64"), Basic("bool"),
@@ -123,13 +123,13 @@ func TestRoundTrip(t *testing.T) {
 		Slice(Basic("uint8")), Slice(Pointer(Named("os", "File"))), Map(Basic("string"), Any()),
 		Func([]types.GoType{Basic("string")}, []types.GoType{Basic("bool"), ErrorType()}, false),
 	} {
-		lt, err := LineType(g)
+		lt, err := KelpType(g)
 		if err != nil {
-			t.Fatalf("LineType(%s): %v", g.String(), err)
+			t.Fatalf("KelpType(%s): %v", g.String(), err)
 		}
 		back, ok := GoTypeOf(lt)
 		if !ok || back.String() != g.String() {
-			t.Errorf("GoTypeOf(LineType(%s)) = %s, %v", g.String(), back.String(), ok)
+			t.Errorf("GoTypeOf(KelpType(%s)) = %s, %v", g.String(), back.String(), ok)
 		}
 	}
 }
@@ -154,29 +154,29 @@ func TestPlans(t *testing.T) {
 		want string
 	}{
 		{iface.Func("os", "Open", sig([]types.GoType{Basic("string")}, []types.GoType{Pointer(Named("os", "File")), ErrorType()}, false)),
-			"func os.Open: (String) -> Go.Ptr<os.File> ! {Fail<Go.Error>, Go}\n    go:   func(string) (*os.File, error)\n    conv: (assert) -> (-+nil) fail\n"},
+			"func os.Open: { Fail<Go.Error>, Go } (String) -> Go.Ptr<os.File>\n    go:   func(string) (*os.File, error)\n    conv: (assert) -> (-+nil) fail\n"},
 		{iface.Func("fmt", "Println", sig([]types.GoType{Slice(Any())}, []types.GoType{Basic("int"), ErrorType()}, true)),
-			"func fmt.Println: (...any) -> Int64 ! {Fail<Go.Error>, Go}\n    go:   func(...any) (int, error)\n    conv: (...any) -> (int>line) fail\n"},
+			"func fmt.Println: { Fail<Go.Error>, Go } (...any) -> Int64\n    go:   func(...any) (int, error)\n    conv: (...any) -> (int>kelp) fail\n"},
 		{iface.Func("p", "F", sig(nil, nil, false)),
-			"func p.F: () -> Unit ! {Go}\n    go:   func()\n    conv: () -> ()\n"},
+			"func p.F: { Go } () -> Unit\n    go:   func()\n    conv: () -> ()\n"},
 		{iface.Func("p", "Pair", sig([]types.GoType{Basic("int")}, []types.GoType{Basic("int"), Basic("string")}, false)),
-			"func p.Pair: (Int64) -> (Int64, String) ! {Go}\n    go:   func(int) (int, string)\n    conv: (int>go) -> (int>line, -)\n"},
+			"func p.Pair: { Go } (Int64) -> (Int64, String)\n    go:   func(int) (int, string)\n    conv: (int>go) -> (int>kelp, -)\n"},
 		{iface.Func("net/http", "Handle", sig([]types.GoType{Basic("string"), Named("net/http", "Handler")}, nil, false)),
-			"func net/http.Handle: (String, net/http.Handler) -> Unit ! {Go}\n    go:   func(string, net/http.Handler)\n    conv: (assert, assert) -> ()\n"},
+			"func net/http.Handle: { Go } (String, net/http.Handler) -> Unit\n    go:   func(string, net/http.Handler)\n    conv: (assert, assert) -> ()\n"},
 		{iface.Func("p", "Serve", sig([]types.GoType{Named("net/http", "HandlerFunc")}, []types.GoType{Named("net/http", "Handler")}, false)),
-			"func p.Serve: (net/http.HandlerFunc) -> net/http.Handler ! {Go}\n    go:   func(net/http.HandlerFunc) net/http.Handler\n    conv: (assert[(-, -+nil) -> ()]) -> (-+nil)\n"},
+			"func p.Serve: { Go } (net/http.HandlerFunc) -> net/http.Handler\n    go:   func(net/http.HandlerFunc) net/http.Handler\n    conv: (assert[(-, -+nil) -> ()]) -> (-+nil)\n"},
 		{iface.Func("p", "Err", sig(nil, []types.GoType{ErrorType(), ErrorType()}, false)),
-			"func p.Err: () -> Go.Error ! {Fail<Go.Error>, Go}\n    go:   func() (error, error)\n    conv: () -> (-) fail\n"},
+			"func p.Err: { Fail<Go.Error>, Go } () -> Go.Error\n    go:   func() (error, error)\n    conv: () -> (-) fail\n"},
 		{iface.Func("p", "Cb", sig([]types.GoType{Func([]types.GoType{Basic("int")}, []types.GoType{ErrorType()}, false)}, []types.GoType{Func(nil, []types.GoType{Basic("int")}, false)}, false)),
-			"func p.Cb: ((Int64) -> Go.Error ! {Go}) -> (() -> Int64 ! {Go}) ! {Go}\n    go:   func(func(int) error) func() int\n    conv: (wrap-line[(int>line) -> (assert)]) -> (wrap-go[() -> (int>line)]+nil)\n"},
+			"func p.Cb: { Go } ({ Go } (Int64) -> Go.Error) -> { Go } () -> Int64\n    go:   func(func(int) error) func() int\n    conv: (wrap-kelp[(int>kelp) -> (assert)]) -> (wrap-go[() -> (int>kelp)]+nil)\n"},
 		{iface.Var("net/http", "Hdr", Named("net/http", "Header")),
 			"var net/http.Hdr: net/http.Header\n    go:   net/http.Header\n    conv: -+nil\n"},
 		{iface.Const("net/http", "StatusOK", Basic("int"), "200"),
-			"const net/http.StatusOK: Int64 = 200\n    go:   int\n    conv: int>line\n"},
+			"const net/http.StatusOK: Int64 = 200\n    go:   int\n    conv: int>kelp\n"},
 		{iface.Field(Pointer(Named("net/http", "Request")), "net/http", "Method", Basic("string")),
 			"field (*net/http.Request).Method: String\n    go:   string\n    conv: -\n"},
 		{iface.Func("p", "Bad", sig([]types.GoType{Basic("string"), Basic("uint8")}, nil, false)),
-			"func p.Bad: unavailable: parameter 2 (uint8): Go type uint8 has no Line counterpart in v0 (only int, int32, int64, float64, string and bool map to Line types)\n"},
+			"func p.Bad: unavailable: parameter 2 (uint8): Go type uint8 has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)\n"},
 		{TypeObject("net/http", "Request"), "type net/http.Request: net/http.Request\n"},
 	}
 	for _, c := range cases {
@@ -193,7 +193,7 @@ func TestFakeDefaults(t *testing.T) {
 	}
 	fn := Func(nil, nil, false)
 	if f.AssignableTo(fn, Any()) {
-		t.Error("Fake: a Line function must not be assignable to any")
+		t.Error("Fake: a Kelp function must not be assignable to any")
 	}
 	if !f.AssignableTo(Basic("string"), Any()) || !f.AssignableTo(Named("os", "File"), Named("os", "File")) {
 		t.Error("Fake: identical types and any targets are assignable")

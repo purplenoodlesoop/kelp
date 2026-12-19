@@ -3,8 +3,8 @@ package emit
 import (
 	"strings"
 
-	"line/internal/core"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/types"
 )
 
 // goType renders a Go type with the emitted file's import names.
@@ -97,13 +97,13 @@ func (f *fnCtx) goCall(b *block, c *core.GoCall) gexpr {
 		if i < len(fn.Params) {
 			gv = &fn.Params[i]
 		}
-		args[i] = f.lineToGo(b, gv, v)
+		args[i] = f.kelpToGo(b, gv, v)
 	}
 	return f.goInvoke(b, callee+"("+strings.Join(args, ", ")+")", fn, o.String(), true)
 }
 
 // goInvoke emits a call of a Go function with the plan fn and returns its
-// Line value: the error check (performing Fail when allowed), nil checks,
+// Kelp value: the error check (performing Fail when allowed), nil checks,
 // and result conversions.
 func (f *fnCtx) goInvoke(b *block, call string, fn *types.GoFunc, what string, allowFail bool) gexpr {
 	if fn.Error && !allowFail {
@@ -122,7 +122,7 @@ func (f *fnCtx) goInvoke(b *block, call string, fn *types.GoFunc, what string, a
 			f.add(b, call)
 			return pure("struct{}{}", "struct{}")
 		default:
-			return impure(f.goToLine(b, &fn.Results[0], call), "")
+			return impure(f.goToKelp(b, &fn.Results[0], call), "")
 		}
 	}
 	rs := make([]string, n)
@@ -147,11 +147,11 @@ func (f *fnCtx) goInvoke(b *block, call string, fn *types.GoFunc, what string, a
 	case 0:
 		val = pure("struct{}{}", "struct{}")
 	case 1:
-		val = pure(f.goToLine(ok, &fn.Results[0], rs[0]), "")
+		val = pure(f.goToKelp(ok, &fn.Results[0], rs[0]), "")
 	default:
 		cs := make([]string, n)
 		for i := range fn.Results {
-			cs[i] = f.goToLine(ok, &fn.Results[i], rs[i])
+			cs[i] = f.goToKelp(ok, &fn.Results[i], rs[i])
 		}
 		val = pure(f.e.rt("Tuple")+"{"+strings.Join(cs, ", ")+"}", "rt.Tuple")
 	}
@@ -167,9 +167,9 @@ func (f *fnCtx) goInvoke(b *block, call string, fn *types.GoFunc, what string, a
 	return pure(out, "")
 }
 
-// goToLine converts a Go value (code, of type v.Go) to a Line value.
+// goToKelp converts a Go value (code, of type v.Go) to a Kelp value.
 // Statements it needs go to b.
-func (f *fnCtx) goToLine(b *block, v *types.GoValue, code string) string {
+func (f *fnCtx) goToKelp(b *block, v *types.GoValue, code string) string {
 	switch v.Conv {
 	case types.ConvNone:
 		return code
@@ -188,19 +188,19 @@ func (f *fnCtx) goToLine(b *block, v *types.GoValue, code string) string {
 		args := make([]string, len(names))
 		inner := &block{}
 		for i, n := range names {
-			args[i] = f.lineToGo(inner, &v.Func.Params[i], pure(n, ""))
+			args[i] = f.kelpToGo(inner, &v.Func.Params[i], pure(n, ""))
 		}
 		g := f.goInvoke(inner, code+"("+strings.Join(args, ", ")+")", v.Func, v.Go.String(), false)
 		inner.add("return " + g.code)
 		return "func(ctx *" + f.e.rt("Ctx") + joinPre(ps) + ") any {\n" + inner.String() + "\n}"
 	}
-	f.e.fail("conversion %d cannot convert a Go result to Line", v.Conv)
+	f.e.fail("conversion %d cannot convert a Go result to Kelp", v.Conv)
 	return ""
 }
 
-// lineToGo converts a Line value to the Go type of v. Statements it needs
+// kelpToGo converts a Kelp value to the Go type of v. Statements it needs
 // go to b.
-func (f *fnCtx) lineToGo(b *block, v *types.GoValue, g gexpr) string {
+func (f *fnCtx) kelpToGo(b *block, v *types.GoValue, g gexpr) string {
 	switch v.Conv {
 	case types.ConvNone:
 		return g.code
@@ -208,7 +208,7 @@ func (f *fnCtx) lineToGo(b *block, v *types.GoValue, g gexpr) string {
 		return assertTo(g, f.e.goType(&v.Go))
 	case types.ConvIntToGo:
 		return "int(" + assertTo(g, "int64") + ")"
-	case types.ConvWrapLineFunc:
+	case types.ConvWrapKelpFunc:
 		fn := v.Func
 		if fn == nil {
 			f.e.fail("callback conversion without plan")
@@ -224,7 +224,7 @@ func (f *fnCtx) lineToGo(b *block, v *types.GoValue, g gexpr) string {
 		for i := range fn.Params {
 			p := f.e.temp()
 			ps = append(ps, p+" "+f.e.goType(&fn.Params[i].Go))
-			args = append(args, f.goToLine(inner, &fn.Params[i], p))
+			args = append(args, f.goToKelp(inner, &fn.Params[i], p))
 		}
 		if fn.Variadic != nil {
 			p := f.e.temp()
@@ -244,20 +244,20 @@ func (f *fnCtx) lineToGo(b *block, v *types.GoValue, g gexpr) string {
 			sig += " " + rts[0]
 			r := f.e.temp()
 			inner.add(r + " := " + call)
-			inner.add("return " + f.lineToGo(inner, &fn.Results[0], pure(r, "")))
+			inner.add("return " + f.kelpToGo(inner, &fn.Results[0], pure(r, "")))
 		default:
 			sig += " (" + strings.Join(rts, ", ") + ")"
 			r := f.e.temp()
 			inner.add(r + " := " + call + ".(" + f.e.rt("Tuple") + ")")
 			outs := make([]string, len(rts))
 			for i := range fn.Results {
-				outs[i] = f.lineToGo(inner, &fn.Results[i], pure(r+"["+itoa(i)+"]", ""))
+				outs[i] = f.kelpToGo(inner, &fn.Results[i], pure(r+"["+itoa(i)+"]", ""))
 			}
 			inner.add("return " + strings.Join(outs, ", "))
 		}
 		return sig + " {\n" + inner.String() + "\n}"
 	}
-	f.e.fail("conversion %d cannot convert a Line value to Go", v.Conv)
+	f.e.fail("conversion %d cannot convert a Kelp value to Go", v.Conv)
 	return ""
 }
 
@@ -283,5 +283,5 @@ func (f *fnCtx) goRead(b *block, r *core.GoRead) gexpr {
 		f.add(b, "if "+t+" == nil {\n"+f.e.rt("NilResult")+"("+quote(o.String())+")\n}")
 		code, isPure = t, true
 	}
-	return gexpr{code: f.goToLine(b, o.Value, code), pure: isPure}
+	return gexpr{code: f.goToKelp(b, o.Value, code), pure: isPure}
 }

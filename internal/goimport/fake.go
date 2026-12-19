@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // Fake is an Importer backed by fixed tables, for tests of the checker and
@@ -74,7 +74,7 @@ func (f *Fake) Selector(recv types.GoType, name string) (*types.GoObject, error)
 }
 
 // AssignableTo implements Importer: identical types, any targets (except
-// for func values, which stand for Line functions, as in the real
+// for func values, which stand for Kelp functions, as in the real
 // importer), and the Assignable table.
 func (f *Fake) AssignableTo(value, target types.GoType) bool {
 	v, t := value.String(), target.String()

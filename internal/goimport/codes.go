@@ -1,6 +1,6 @@
 package goimport
 
-import "line/internal/diag"
+import "kelp/internal/diag"
 
 // Diagnostic codes for Go import: range E0500-E0599. The importer returns
 // them in *Error; the checker reports them with spans.
@@ -16,7 +16,7 @@ const (
 	// CodeUnknownSelector: x.name on a Go value whose type has no such field
 	// or method.
 	CodeUnknownSelector diag.Code = "E0503"
-	// CodeUnsupportedType: a Go type with no Line counterpart.
+	// CodeUnsupportedType: a Go type with no Kelp counterpart.
 	CodeUnsupportedType diag.Code = "E0504"
 	// CodeNotAssignable: a Go value passed where Go's assignability rules
 	// reject it.

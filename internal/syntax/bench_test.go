@@ -58,7 +58,7 @@ test "total %[1]d" {
 
 func BenchmarkParse(b *testing.B) {
 	src := syntheticSource(2000)
-	if _, ds := Parse("bench.ln", src); len(ds) != 0 {
+	if _, ds := Parse("bench.kelp", src); len(ds) != 0 {
 		b.Fatalf("synthetic source has diagnostics: %v", ds[0])
 	}
 	b.Logf("%d lines, %d bytes", bytes.Count(src, []byte("\n")), len(src))
@@ -66,7 +66,7 @@ func BenchmarkParse(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		Parse("bench.ln", src)
+		Parse("bench.kelp", src)
 	}
 }
 
@@ -76,7 +76,7 @@ func BenchmarkLex(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		Lex("bench.ln", src)
+		Lex("bench.kelp", src)
 	}
 }
 
@@ -86,15 +86,15 @@ func BenchmarkParseImports(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		ParseImports("bench.ln", src)
+		ParseImports("bench.kelp", src)
 	}
 }
 
 func TestSyntheticSourceParses(t *testing.T) {
 	src := syntheticSource(200)
-	m, ds := Parse("bench.ln", src)
+	m, ds := Parse("bench.kelp", src)
 	if len(ds) != 0 {
 		t.Fatal(formatDiags(ds))
 	}
-	checkRoundTrip(t, "bench.ln", m)
+	checkRoundTrip(t, "bench.kelp", m)
 }

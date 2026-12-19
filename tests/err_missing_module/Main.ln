@@ -1,5 +1,0 @@
-// Users/Store.ln does not exist.
-import Users.Store
-
-x: Int
-x = 1

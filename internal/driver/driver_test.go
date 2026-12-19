@@ -9,32 +9,32 @@ import (
 	"strings"
 	"testing"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 func TestGraphReportsMissingModuleAndCycle(t *testing.T) {
 	fx := newFixture(t, map[string]string{
-		"Main.ln":     "import A\nimport Missing\nsig main\n",
-		"A.ln":        "import B\nsig a\n",
-		"B.ln":        "import C\nsig b\n",
-		"C.ln":        "import A\nsig c\n",
-		"Other.ln":    "sig other\nerror\n",
-		"Unused.ln":   "import Unused\n",
-		"Nested/D.ln": "import C\n",
+		"Main.kelp":     "import A\nimport Missing\nsig main\n",
+		"A.kelp":        "import B\nsig a\n",
+		"B.kelp":        "import C\nsig b\n",
+		"C.kelp":        "import A\nsig c\n",
+		"Other.kelp":    "sig other\nerror\n",
+		"Unused.kelp":   "import Unused\n",
+		"Nested/D.kelp": "import C\n",
 	})
 	ds, st := fx.check(".")
 	byCode := map[diag.Code][]diag.Diagnostic{}
 	for _, d := range ds {
 		byCode[d.Code] = append(byCode[d.Code], d)
 	}
-	if got := byCode[CodeModuleNotFound]; len(got) != 1 || got[0].Span.File != "Main.ln" || got[0].Span.Start.Line != 2 {
+	if got := byCode[CodeModuleNotFound]; len(got) != 1 || got[0].Span.File != "Main.kelp" || got[0].Span.Start.Line != 2 {
 		t.Errorf("missing module: got %v", got)
 	}
 	cycles := byCode[CodeImportCycle]
 	if len(cycles) != 2 {
 		t.Fatalf("want two cycles, got %v", cycles)
 	}
-	if cycles[0].Message != "import cycle: A -> B -> C -> A" || cycles[0].Span.File != "A.ln" || len(cycles[0].Related) != 2 {
+	if cycles[0].Message != "import cycle: A -> B -> C -> A" || cycles[0].Span.File != "A.kelp" || len(cycles[0].Related) != 2 {
 		t.Errorf("cycle diagnostic: %+v", cycles[0])
 	}
 	if cycles[1].Message != "import cycle: Unused -> Unused" {
@@ -52,30 +52,30 @@ func TestGraphReportsMissingModuleAndCycle(t *testing.T) {
 
 func TestBadModulePaths(t *testing.T) {
 	fx := newFixture(t, map[string]string{
-		"lower/X.ln": "sig x\n",
-		"Std/Foo.ln": "sig foo\n",
-		"Good.ln":    "sig good\n",
-		"_skip/Y.ln": "garbage\n",
-		"Sub/go.mod": "module other\n",
-		"Sub/Z.ln":   "garbage\n",
+		"lower/X.kelp": "sig x\n",
+		"Std/Foo.kelp": "sig foo\n",
+		"Good.kelp":    "sig good\n",
+		"_skip/Y.kelp": "garbage\n",
+		"Sub/go.mod":   "module other\n",
+		"Sub/Z.kelp":   "garbage\n",
 	})
 	ds, st := fx.check(".")
 	if got := codes(ds); !slices.Equal(got, []string{"E0004", "E0004"}) {
 		t.Fatalf("got %v", ds)
 	}
-	if ds[0].Span.File != "Std/Foo.ln" || ds[1].Span.File != "lower/X.ln" {
+	if ds[0].Span.File != "Std/Foo.kelp" || ds[1].Span.File != "lower/X.kelp" {
 		t.Errorf("spans: %v", ds)
 	}
 	if !slices.Contains(st.Checked, "Good") {
 		t.Errorf("Good not checked: %v", st.Checked)
 	}
-	ds, _ = fx.check("good.ln")
+	ds, _ = fx.check("good.kelp")
 	// Either the file does not exist (case-sensitive file system) or its
 	// spelling does not match the disk; never module "good".
 	if len(ds) != 1 || ds[0].Code != CodeBadModuleName && ds[0].Code != CodeFileNotFound {
 		t.Errorf("wrong-case path: %v", ds)
 	}
-	ds, _ = fx.check("Nope.ln")
+	ds, _ = fx.check("Nope.kelp")
 	if len(ds) != 1 || ds[0].Code != CodeFileNotFound {
 		t.Errorf("missing path: %v", ds)
 	}
@@ -92,39 +92,39 @@ func TestNoProject(t *testing.T) {
 
 func TestCacheSkipsUnchangedModules(t *testing.T) {
 	fx := newFixture(t, map[string]string{
-		"Lib.ln":  "sig f\nbody 1\n",
-		"Main.ln": "import Lib\nsig main\nbody\n",
-		"Far.ln":  "import Main\nsig far\n",
+		"Lib.kelp":  "sig f\nbody 1\n",
+		"Main.kelp": "import Lib\nsig main\nbody\n",
+		"Far.kelp":  "import Main\nsig far\n",
 	})
-	_, st := fx.check("Far.ln")
+	_, st := fx.check("Far.kelp")
 	if !slices.Equal(st.Checked, []string{"Far", "Lib", "Main", "Std.Prelude"}) {
 		t.Fatalf("cold run checked %v", st.Checked)
 	}
 	parses := fx.fe.count("parse")
 
-	_, st = fx.check("Far.ln")
+	_, st = fx.check("Far.kelp")
 	if len(st.Checked) != 0 || len(st.Cached) != 4 || fx.fe.count("parse") != parses {
 		t.Fatalf("warm run checked %v, parsed %d more", st.Checked, fx.fe.count("parse")-parses)
 	}
 
 	// A body-only edit changes no interface fingerprint: only the edited
 	// module is checked.
-	fx.write("Lib.ln", "sig f\nbody 2\n")
-	_, st = fx.check("Far.ln")
+	fx.write("Lib.kelp", "sig f\nbody 2\n")
+	_, st = fx.check("Far.kelp")
 	if !slices.Equal(st.Checked, []string{"Lib"}) {
 		t.Fatalf("body edit checked %v", st.Checked)
 	}
 
 	// An interface edit re-checks the direct and transitive dependents.
-	fx.write("Lib.ln", "sig f\nsig g\nbody 2\n")
-	_, st = fx.check("Far.ln")
+	fx.write("Lib.kelp", "sig f\nsig g\nbody 2\n")
+	_, st = fx.check("Far.kelp")
 	if !slices.Equal(st.Checked, []string{"Far", "Lib", "Main"}) {
 		t.Fatalf("interface edit checked %v", st.Checked)
 	}
 
 	// A different compiler invalidates everything.
 	fx.fp = "fake-compiler-2"
-	_, st = fx.check("Far.ln")
+	_, st = fx.check("Far.kelp")
 	if len(st.Checked) != 4 {
 		t.Fatalf("new compiler checked %v", st.Checked)
 	}
@@ -132,7 +132,7 @@ func TestCacheSkipsUnchangedModules(t *testing.T) {
 	// --no-cache recomputes everything.
 	opt := fx.options()
 	opt.NoCache = true
-	if _, err := Check(context.Background(), opt, []string{"Far.ln"}); err != nil {
+	if _, err := Check(context.Background(), opt, []string{"Far.kelp"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(opt.Stats.Checked) != 4 {
@@ -141,7 +141,7 @@ func TestCacheSkipsUnchangedModules(t *testing.T) {
 }
 
 func TestCacheNeverStoresErrors(t *testing.T) {
-	fx := newFixture(t, map[string]string{"Main.ln": "sig main\nerror\n"})
+	fx := newFixture(t, map[string]string{"Main.kelp": "sig main\nerror\n"})
 	for range 2 {
 		ds, st := fx.check(".")
 		if len(ds) != 1 || ds[0].Code != "E0300" || !slices.Contains(st.Checked, "Main") {
@@ -151,9 +151,9 @@ func TestCacheNeverStoresErrors(t *testing.T) {
 }
 
 func TestCacheReplaysWarningsAndSurvivesCorruption(t *testing.T) {
-	fx := newFixture(t, map[string]string{"Main.ln": "sig main\n"})
+	fx := newFixture(t, map[string]string{"Main.kelp": "sig main\n"})
 	fx.check(".")
-	idx := filepath.Join(fx.dir, "_line", "cache", "index.json")
+	idx := filepath.Join(fx.dir, "_kelp", "cache", "index.json")
 	if err := os.WriteFile(idx, []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -165,9 +165,9 @@ func TestCacheReplaysWarningsAndSurvivesCorruption(t *testing.T) {
 
 func TestPanicsBecomeInternalErrors(t *testing.T) {
 	fx := newFixture(t, map[string]string{
-		"A.ln": "sig a\npanic check\n",
-		"B.ln": "sig b\nerror\n",
-		"C.ln": "panic parse\n",
+		"A.kelp": "sig a\npanic check\n",
+		"B.kelp": "sig b\nerror\n",
+		"C.kelp": "panic parse\n",
 	})
 	var out, errb bytes.Buffer
 	code := mainWith(context.Background(), []string{"-C", fx.dir, "check", "--json", "."},
@@ -192,29 +192,29 @@ func TestPanicsBecomeInternalErrors(t *testing.T) {
 
 func TestSyntaxErrorsSkipBodiesButKeepDependents(t *testing.T) {
 	fx := newFixture(t, map[string]string{
-		"Lib.ln":  "sig f\nsyntax\nerror\n",
-		"Main.ln": "import Lib\nsig main\nerror\n",
+		"Lib.kelp":  "sig f\nsyntax\nerror\n",
+		"Main.kelp": "import Lib\nsig main\nerror\n",
 	})
 	ds, st := fx.check(".")
 	if got := codes(ds); !slices.Equal(got, []string{"E0100", "E0300"}) {
 		t.Fatalf("got %v", ds)
 	}
-	if ds[1].Span.File != "Main.ln" || slices.Contains(st.Checked, "Lib") {
+	if ds[1].Span.File != "Main.kelp" || slices.Contains(st.Checked, "Lib") {
 		t.Errorf("Lib's body must not be checked: %v, checked %v", ds, st.Checked)
 	}
 }
 
 func TestEmitWritesChangedFilesAndRemovesStale(t *testing.T) {
 	fx := newFixture(t, map[string]string{
-		"Main.ln":     "import Lib\nsig main\n",
-		"Lib.ln":      "import Deep.Mod\nsig f\n",
-		"Deep/Mod.ln": "sig g\n",
+		"Main.kelp":     "import Lib\nsig main\n",
+		"Lib.kelp":      "import Deep.Mod\nsig f\n",
+		"Deep/Mod.kelp": "sig g\n",
 	})
-	ds, _ := fx.emit("Main.ln")
+	ds, _ := fx.emit("Main.kelp")
 	if len(ds) != 0 {
 		t.Fatal(ds)
 	}
-	gen := filepath.Join(fx.dir, "_line", "gen")
+	gen := filepath.Join(fx.dir, "_kelp", "gen")
 	for _, f := range []string{"Main/module.go", "Lib/module.go", "Deep/Mod/module.go", "Std/Prelude/module.go", "rt/rt.go", "_main/main.go"} {
 		if _, err := os.Stat(filepath.Join(gen, f)); err != nil {
 			t.Errorf("missing %s", f)
@@ -230,8 +230,8 @@ func TestEmitWritesChangedFilesAndRemovesStale(t *testing.T) {
 	os.Chtimes(mainGo, old.ModTime().Add(-3600e9), old.ModTime().Add(-3600e9))
 	before, _ := os.Stat(mainGo)
 
-	fx.write("Lib.ln", "import Deep.Mod\nsig f\nbody changed\n")
-	ds, st := fx.emit("Main.ln")
+	fx.write("Lib.kelp", "import Deep.Mod\nsig f\nbody changed\n")
+	ds, st := fx.emit("Main.kelp")
 	if len(ds) != 0 {
 		t.Fatal(ds)
 	}
@@ -248,8 +248,8 @@ func TestEmitWritesChangedFilesAndRemovesStale(t *testing.T) {
 
 	// A module that left the program keeps its files while its source
 	// exists.
-	fx.write("Lib.ln", "sig f\nbody changed\n")
-	fx.emit("Main.ln")
+	fx.write("Lib.kelp", "sig f\nbody changed\n")
+	fx.emit("Main.kelp")
 	if _, err := os.Stat(filepath.Join(gen, "Deep", "Mod", "module.go")); err != nil {
 		t.Errorf("a module that still exists must keep its files: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestEmitWritesChangedFilesAndRemovesStale(t *testing.T) {
 	// Deleting generated code of a cached module forces it to be emitted
 	// again.
 	os.Remove(mainGo)
-	_, st = fx.emit("Main.ln")
+	_, st = fx.emit("Main.kelp")
 	if !slices.Equal(st.Checked, []string{"Main"}) {
 		t.Errorf("checked %v", st.Checked)
 	}
@@ -267,25 +267,25 @@ func TestEmitWritesChangedFilesAndRemovesStale(t *testing.T) {
 }
 
 func TestEmitRequiresExportedMain(t *testing.T) {
-	fx := newFixture(t, map[string]string{"Main.ln": "sig other\n"})
-	ds, _ := fx.emit("Main.ln")
+	fx := newFixture(t, map[string]string{"Main.kelp": "sig other\n"})
+	ds, _ := fx.emit("Main.kelp")
 	if len(ds) != 1 || ds[0].Code != CodeNoMain {
 		t.Fatalf("got %v", ds)
 	}
 }
 
 func TestOutputMustBeInsideProject(t *testing.T) {
-	fx := newFixture(t, map[string]string{"Main.ln": "sig main\n"})
+	fx := newFixture(t, map[string]string{"Main.kelp": "sig main\n"})
 	opt := fx.options()
 	opt.Out = t.TempDir()
-	ds, _ := Emit(context.Background(), opt, "Main.ln")
+	ds, _ := Emit(context.Background(), opt, "Main.kelp")
 	if len(ds) != 1 || ds[0].Code != CodeOutsideProject {
 		t.Fatalf("got %v", ds)
 	}
 }
 
 func TestGoImportsLoadedOnlyWhenChecking(t *testing.T) {
-	fx := newFixture(t, map[string]string{"Main.ln": "import go \"fmt\" as Fmt\nsig main\n"})
+	fx := newFixture(t, map[string]string{"Main.kelp": "import go \"fmt\" as Fmt\nsig main\n"})
 	fx.check(".")
 	if fx.fe.count("importer") != 1 || len(fx.fe.seenGo) != 1 {
 		t.Fatalf("importer created %d times, seen %v", fx.fe.count("importer"), fx.fe.seenGo)
@@ -303,11 +303,11 @@ func TestGoImportsLoadedOnlyWhenChecking(t *testing.T) {
 }
 
 func TestTestRunnerNeedsCoreOfTestModules(t *testing.T) {
-	fx := newFixture(t, map[string]string{"T.ln": "test one\ntest two\n"})
+	fx := newFixture(t, map[string]string{"T.kelp": "test one\ntest two\n"})
 	s := func() *session {
 		opt := fx.options()
 		s, _ := newSession(context.Background(), opt, modeTest)
-		if err := s.compile([]string{"T.ln"}); err != nil {
+		if err := s.compile([]string{"T.kelp"}); err != nil {
 			t.Fatal(err)
 		}
 		s.finish()
@@ -317,7 +317,7 @@ func TestTestRunnerNeedsCoreOfTestModules(t *testing.T) {
 	if got := first.testModules(); !slices.Equal(got, []string{"T"}) {
 		t.Fatalf("test modules %v", got)
 	}
-	data, err := os.ReadFile(filepath.Join(fx.dir, "_line", "gen", "_test", "main.go"))
+	data, err := os.ReadFile(filepath.Join(fx.dir, "_kelp", "gen", "_test", "main.go"))
 	if err != nil || !strings.Contains(string(data), "// T") {
 		t.Fatalf("test main: %q %v", data, err)
 	}

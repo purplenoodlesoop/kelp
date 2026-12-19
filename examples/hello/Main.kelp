@@ -4,7 +4,7 @@ import go "strings" as Strings
 
 export main: () -> Unit ! {Go}
 main() = {
-  let greeting = Strings.Repeat("=", 3) ++ " " ++ Strings.ToUpper("hello from line") ++ " " ++ Strings.Repeat("=", 3)
+  let greeting = Strings.Repeat("=", 3) ++ " " ++ Strings.ToUpper("hello from kelp") ++ " " ++ Strings.Repeat("=", 3)
   match try(() => Fmt.Println(greeting)) {
     Ok(_) => (),
     Err(_) => (),

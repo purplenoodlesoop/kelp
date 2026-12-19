@@ -1,9 +1,9 @@
 package check
 
 import (
-	"line/internal/diag"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/diag"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // tvScope maps type variable names to rigid variables while converting a

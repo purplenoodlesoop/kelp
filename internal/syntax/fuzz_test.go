@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-// seedInputs returns every .ln source the tests know about.
+// seedInputs returns every .kelp source the tests know about.
 func seedInputs(tb testing.TB) [][]byte {
 	var seeds [][]byte
-	files, _ := filepath.Glob(filepath.Join("testdata", "parse", "*.ln"))
-	std, _ := filepath.Glob(filepath.Join("..", "..", "std", "Std", "*.ln"))
+	files, _ := filepath.Glob(filepath.Join("testdata", "parse", "*.kelp"))
+	std, _ := filepath.Glob(filepath.Join("..", "..", "std", "Std", "*.kelp"))
 	for _, f := range append(files, std...) {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -33,17 +33,17 @@ func seedInputs(tb testing.TB) [][]byte {
 // round trip.
 func checkInput(t *testing.T, src []byte) {
 	t.Helper()
-	m, ds := Parse("f.ln", src)
+	m, ds := Parse("f.kelp", src)
 	if m == nil {
 		t.Fatal("nil module")
 	}
-	checkSpans(t, "f.ln", src, m, ds)
-	ims, _ := ParseImports("f.ln", src)
+	checkSpans(t, "f.kelp", src, m, ds)
+	ims, _ := ParseImports("f.kelp", src)
 	if !sameImports(ims, m.Imports) {
 		t.Errorf("ParseImports disagrees with Parse")
 	}
-	toks, lds := Lex("f.ln", src)
-	pc := newPosChecker("f.ln", src)
+	toks, lds := Lex("f.kelp", src)
+	pc := newPosChecker("f.kelp", src)
 	for _, tk := range toks {
 		if !pc.span(tk.Span) {
 			t.Errorf("token %s has bad span %+v", tk.Kind, tk.Span)
@@ -62,7 +62,7 @@ func checkInput(t *testing.T, src []byte) {
 		t.Error(err)
 	}
 	if len(ds) == 0 {
-		checkRoundTrip(t, "f.ln", m)
+		checkRoundTrip(t, "f.kelp", m)
 	}
 	if t.Failed() {
 		t.Logf("input: %q", src)

@@ -13,9 +13,15 @@ type AliasInfo struct {
 	Name   QName
 	Params []*Var
 	Type   Type
+	// Record is set when the alias comes from a record type declaration
+	// ("type User { String id, String name }"), whose Type is a closed
+	// *Record. Record declarations are structural: User is exactly that
+	// record type.
+	Record bool
 }
 
-// DataInfo describes a data type.
+// DataInfo describes a variant type ("type Option<a> { Some(a), None }")
+// or a built-in opaque type.
 type DataInfo struct {
 	Name   QName
 	Params []*Var
@@ -27,7 +33,7 @@ type DataInfo struct {
 	Builtin bool
 }
 
-// CtorInfo describes one constructor.
+// CtorInfo describes one variant (a constructor of a data type).
 type CtorInfo struct {
 	Name string
 	// Tag is the constructor's index in its data type's Ctors.
@@ -35,6 +41,10 @@ type CtorInfo struct {
 	// Fields are the positional field types, in terms of the data type's
 	// Params.
 	Fields []Type
+	// FieldNames holds the written field names ("Circle(Float radius)"),
+	// one per field, "" where none was written; nil when no field is named.
+	// Names are documentary: construction and patterns are positional.
+	FieldNames []string
 }
 
 // Kind returns the kind of the data type's constructor, from its

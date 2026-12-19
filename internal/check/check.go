@@ -31,11 +31,11 @@
 package check
 
 import (
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/goimport"
-	"line/internal/iface"
-	"line/internal/syntax"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/goimport"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
 )
 
 // Config is the context of one module check.

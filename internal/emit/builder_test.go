@@ -4,9 +4,9 @@ package emit
 // concurrently, so the emitter is tested on core built directly.
 
 import (
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/types"
 )
 
 const P = "Std.Prelude"
@@ -96,19 +96,19 @@ func con(data types.QName, ctor string, tag int, args ...core.Expr) *core.Constr
 func pcon(data types.QName, ctor string, tag int, args ...core.Pattern) *core.PCtor {
 	return &core.PCtor{Data: data, Ctor: ctor, Tag: tag, Args: args}
 }
-func pvar(v *core.Var) *core.PVar             { return &core.PVar{Var: v} }
-func pwild() *core.PWild                      { return &core.PWild{} }
-func plit(l *core.Lit) *core.PLit             { return &core.PLit{Lit: l} }
-func ptup(ps ...core.Pattern) *core.PTuple    { return &core.PTuple{Elems: ps} }
-func tup(es ...core.Expr) *core.Tuple         { return &core.Tuple{Elems: es} }
-func arr(es ...core.Expr) *core.Array         { return &core.Array{Elems: es} }
-func and(x, y core.Expr) *core.BoolOp         { return &core.BoolOp{Op: core.And, X: x, Y: y} }
-func or(x, y core.Expr) *core.BoolOp          { return &core.BoolOp{Op: core.Or, X: x, Y: y} }
-func not(x core.Expr) *core.BoolOp            { return &core.BoolOp{Op: core.Not, X: x} }
-func abort(h int, v core.Expr) *core.Abort    { return &core.Abort{Handle: h, Value: v} }
-func sel(r core.Expr, l string) *core.Select  { return &core.Select{Record: r, Label: l} }
-func fld(l string, v core.Expr) core.Field    { return core.Field{Label: l, Value: v} }
-func rec(fs ...core.Field) *core.Record       { return &core.Record{Fields: fs} }
+func pvar(v *core.Var) *core.PVar               { return &core.PVar{Var: v} }
+func pwild() *core.PWild                        { return &core.PWild{} }
+func plit(l *core.Lit) *core.PLit               { return &core.PLit{Lit: l} }
+func ptup(ps ...core.Pattern) *core.PTuple      { return &core.PTuple{Elems: ps} }
+func tup(es ...core.Expr) *core.Tuple           { return &core.Tuple{Elems: es} }
+func arr(es ...core.Expr) *core.Array           { return &core.Array{Elems: es} }
+func and(x, y core.Expr) *core.BoolOp           { return &core.BoolOp{Op: core.And, X: x, Y: y} }
+func or(x, y core.Expr) *core.BoolOp            { return &core.BoolOp{Op: core.Or, X: x, Y: y} }
+func not(x core.Expr) *core.BoolOp              { return &core.BoolOp{Op: core.Not, X: x} }
+func abort(h int, v core.Expr) *core.Abort      { return &core.Abort{Handle: h, Value: v} }
+func sel(r core.Expr, l string) *core.Select    { return &core.Select{Record: r, Label: l} }
+func fld(l string, v core.Expr) core.Field      { return core.Field{Label: l, Value: v} }
+func rec(fs ...core.Field) *core.Record         { return &core.Record{Fields: fs} }
 func pfld(l string, p core.Pattern) core.PField { return core.PField{Label: l, Pat: p} }
 
 func perform(eff types.QName, op string, idx int, args ...core.Expr) *core.Perform {
@@ -185,9 +185,9 @@ func cat(xs ...core.Expr) core.Expr {
 	}
 	return e
 }
-func numInt() *core.DictInst   { return inst(cNum, tInt, P) }
-func showInt() *core.DictInst  { return inst(cShow, tInt, P) }
-func eqInt() *core.DictInst    { return inst(cEq, tInt, P) }
+func numInt() *core.DictInst  { return inst(cNum, tInt, P) }
+func showInt() *core.DictInst { return inst(cShow, tInt, P) }
+func eqInt() *core.DictInst   { return inst(cEq, tInt, P) }
 func intShow(x core.Expr) core.Expr {
 	return call(meth(showInt(), cShow, "show", 0), x)
 }
@@ -211,7 +211,7 @@ func fail(x core.Expr) core.Expr { return perform(eFail, "fail", 0, x) }
 // literal patterns.
 func prelude() *core.Module {
 	id := &ids{}
-	m := &core.Module{Name: P, File: "$std/Std/Prelude.ln"}
+	m := &core.Module{Name: P, File: "$std/Std/Prelude.kelp"}
 	a := &types.Var{Name: "a", Kind: types.KStar}
 	m.Data = []*types.DataInfo{
 		{Name: tOption, Params: []*types.Var{a}, Ctors: []*types.CtorInfo{{Name: "Some", Tag: 0, Fields: []types.Type{a}}, {Name: "None", Tag: 1}}},
@@ -343,7 +343,7 @@ func prelude() *core.Module {
 
 // stdGo builds Std.Go with a few of its natives.
 func stdGo() *core.Module {
-	m := &core.Module{Name: types.GoModule, File: "$std/Std/Go.ln", Imports: []string{P}}
+	m := &core.Module{Name: types.GoModule, File: "$std/Std/Go.kelp", Imports: []string{P}}
 	for _, n := range []string{"errorMessage", "sliceToArray", "stringsToSlice", "bytesToString", "stringToBytes"} {
 		d := nativeDef(types.GoModule, n, 1)
 		d.Exported = true

@@ -8,11 +8,11 @@ import (
 	"sync"
 	"testing"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // stdMembers is the representative set of standard-library members whose
-// Line-facing descriptions are kept in testdata/std.golden. "pkg.T.sel"
+// Kelp-facing descriptions are kept in testdata/std.golden. "pkg.T.sel"
 // entries describe a selector on the named type pkg.T ("*pkg.T.sel" on
 // *pkg.T).
 var stdMembers = map[string][]string{
@@ -115,35 +115,35 @@ func TestSelectors(t *testing.T) {
 	cases := []struct {
 		recv types.GoType
 		name string
-		want string // "<kind> <declaring pkg> <Line type>" or "error E05xx"
+		want string // "<kind> <declaring pkg> <Kelp type>" or "error E05xx"
 	}{
-		{pcircle, "Area", "method example.com/fixture/shapes () -> Float ! {Go}"},
-		{circle, "Area", "method example.com/fixture/shapes () -> Float ! {Go}"}, // pointer method on an addressable value
-		{circle, "Name", "method example.com/fixture/shapes () -> String ! {Go}"}, // hides the promoted field Base.Name
+		{pcircle, "Area", "method example.com/fixture/shapes { Go } () -> Float"},
+		{circle, "Area", "method example.com/fixture/shapes { Go } () -> Float"},  // pointer method on an addressable value
+		{circle, "Name", "method example.com/fixture/shapes { Go } () -> String"}, // hides the promoted field Base.Name
 		{circle, "ID", "field example.com/fixture/shapes Int"},                    // promoted from Base
 		{circle, "X", "field example.com/fixture/shapes Int64"},                   // promoted through *Point
-		{circle, "Move", "method example.com/fixture/shapes (Int64, Int64) -> Unit ! {Go}"},
-		{circle, "Rename", "method example.com/fixture/shapes (String) -> Unit ! {Go}"},
-		{circle, "Describe", "method example.com/fixture/shapes () -> String ! {Go}"},
+		{circle, "Move", "method example.com/fixture/shapes { Go } (Int64, Int64) -> Unit"},
+		{circle, "Rename", "method example.com/fixture/shapes { Go } (String) -> Unit"},
+		{circle, "Describe", "method example.com/fixture/shapes { Go } () -> String"},
 		{circle, "Base", "field example.com/fixture/shapes example.com/fixture/shapes.Base"},
 		{circle, "Point", "field example.com/fixture/shapes Go.Ptr<example.com/fixture/shapes.Point>"},
 		{circle, "Tag", "field example.com/fixture/shapes example.com/fixture/util.Tag"},
 		{circle, "tag", "error E0503"},
 		{circle, "Nope", "error E0503"},
-		{Named(shapes, "Shape"), "Area", "method example.com/fixture/shapes () -> Float ! {Go}"},
+		{Named(shapes, "Shape"), "Area", "method example.com/fixture/shapes { Go } () -> Float"},
 		{Pointer(Named(shapes, "Shape")), "Area", "error E0503"},
-		{Named(shapes, "ShapeKind"), "String", "method example.com/fixture/shapes () -> String ! {Go}"},
-		{Named(shapes, "Handler"), "Serve", "method example.com/fixture/shapes (io.Writer) -> Unit ! {Fail<Go.Error>, Go}"},
-		{Named("example.com/fixture/util", "Tag"), "Upper", "method example.com/fixture/util () -> String ! {Go}"},
+		{Named(shapes, "ShapeKind"), "String", "method example.com/fixture/shapes { Go } () -> String"},
+		{Named(shapes, "Handler"), "Serve", "method example.com/fixture/shapes { Fail<Go.Error>, Go } (io.Writer) -> Unit"},
+		{Named("example.com/fixture/util", "Tag"), "Upper", "method example.com/fixture/util { Go } () -> String"},
 		{Named(shapes, "Names"), "Len", "error E0503"},
-		{ErrorType(), "Error", "method  () -> String ! {Go}"},
+		{ErrorType(), "Error", "method  { Go } () -> String"},
 		{Basic("string"), "Len", "error E0503"},
 		{Pointer(Named("net/http", "Request")), "URL", "field net/http Go.Ptr<net/url.URL>"},
 		// net/url was never loaded: its types come with net/http's.
-		{Pointer(Named("net/url", "URL")), "Query", "method net/url () -> net/url.Values ! {Go}"},
-		{Named("net/url", "Values"), "Get", "method net/url (String) -> String ! {Go}"},
-		{Pointer(Named("os", "File")), "Write", "method os (Go.Bytes) -> Int64 ! {Fail<Go.Error>, Go}"},
-		{Named("os", "File"), "Write", "method os (Go.Bytes) -> Int64 ! {Fail<Go.Error>, Go}"},
+		{Pointer(Named("net/url", "URL")), "Query", "method net/url { Go } () -> net/url.Values"},
+		{Named("net/url", "Values"), "Get", "method net/url { Go } (String) -> String"},
+		{Pointer(Named("os", "File")), "Write", "method os { Fail<Go.Error>, Go } (Go.Bytes) -> Int64"},
+		{Named("os", "File"), "Write", "method os { Fail<Go.Error>, Go } (Go.Bytes) -> Int64"},
 		// os.PathError is an alias: Go types are canonical, so a value
 		// obtained through os has type *io/fs.PathError.
 		{Pointer(Named("io/fs", "PathError")), "Op", "field io/fs String"},
@@ -167,9 +167,9 @@ func TestSelectors(t *testing.T) {
 			case o.Unsupported != "":
 				got += "unavailable: " + o.Unsupported
 			case o.Func != nil:
-				got += LineSignature(o.Func)
+				got += KelpSignature(o.Func)
 			default:
-				got += types.TypeString(o.Value.Line)
+				got += types.TypeString(o.Value.Kelp)
 			}
 		}
 		if got != c.want {
@@ -178,7 +178,7 @@ func TestSelectors(t *testing.T) {
 	}
 }
 
-func lineFunc(params []types.Type, result types.Type) types.GoType {
+func kelpFunc(params []types.Type, result types.Type) types.GoType {
 	g, ok := GoTypeOf(&types.Func{Params: params, Result: result, Effects: GoRow()})
 	if !ok {
 		panic("no Go type")
@@ -228,14 +228,14 @@ func TestAssignable(t *testing.T) {
 		{Map(Basic("string"), Basic("string")), sh("Labels"), true},
 		{Named("net/http", "Header"), Map(Basic("string"), Slice(Basic("string"))), true},
 		{Pointer(Named("net/http", "Request")), Pointer(Named("net/http", "Request")), true},
-		// Line functions: wrappable as unnamed or named func types with the
-		// same Line type; never assignable to interfaces.
-		{lineFunc([]types.Type{shapeT}, types.Bool), sh("Visitor"), true},
-		{lineFunc([]types.Type{shapeT}, types.Int), sh("Visitor"), false},
-		{lineFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "HandlerFunc"), true},
-		{lineFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "Handler"), false},
-		{lineFunc([]types.Type{types.Int64, types.Int64}, types.Bool), Func([]types.GoType{Basic("int"), Basic("int")}, []types.GoType{Basic("bool")}, false), true},
-		{lineFunc(nil, types.Unit), Any(), false},
+		// Kelp functions: wrappable as unnamed or named func types with the
+		// same Kelp type; never assignable to interfaces.
+		{kelpFunc([]types.Type{shapeT}, types.Bool), sh("Visitor"), true},
+		{kelpFunc([]types.Type{shapeT}, types.Int), sh("Visitor"), false},
+		{kelpFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "HandlerFunc"), true},
+		{kelpFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "Handler"), false},
+		{kelpFunc([]types.Type{types.Int64, types.Int64}, types.Bool), Func([]types.GoType{Basic("int"), Basic("int")}, []types.GoType{Basic("bool")}, false), true},
+		{kelpFunc(nil, types.Unit), Any(), false},
 		{types.GoType{Kind: types.GoUnsupportedType, Why: "x"}, Any(), false},
 	}
 	for _, c := range cases {
@@ -253,8 +253,8 @@ func TestUnsupported(t *testing.T) {
 		"IntBox":  "generic type example.com/fixture/shapes.Box[int] is not supported in v0",
 		"Chan":    "result 1: channel type chan int is not supported in v0",
 		"Array":   "parameter 1: array type [4]uint8 is not supported in v0",
-		"Ints":    "parameter 1 ([]int): Go type []int: int inside a pointer, slice or map has no Line type",
-		"Small":   "parameter 1 (int8): Go type int8 has no Line counterpart in v0",
+		"Ints":    "parameter 1 ([]int): Go type []int: int inside a pointer, slice or map has no Kelp type",
+		"Small":   "parameter 1 (int8): Go type int8 has no Kelp counterpart in v0",
 		"Complex": "complex numbers are not supported in v0",
 		"Hidden":  "unexported Go type example.com/fixture/shapes.unexported cannot be named outside its package",
 		"Anon":    "unnamed struct type struct{X int} is not supported in v0",
@@ -423,7 +423,7 @@ func TestConcurrent(t *testing.T) {
 // TestDescribe prints packages given with -describe (a debugging aid).
 func TestDescribe(t *testing.T) {
 	if *describeFlag == "" {
-		t.Skip("use -describe=pkg[,pkg] to print what Line sees in Go packages")
+		t.Skip("use -describe=pkg[,pkg] to print what Kelp sees in Go packages")
 	}
 	dir := *describeDir
 	if dir == "" {

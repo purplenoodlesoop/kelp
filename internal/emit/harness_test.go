@@ -10,10 +10,10 @@ import (
 	"sync"
 	"testing"
 
-	"line/internal/core"
+	"kelp/internal/core"
 )
 
-const genPath = "example.org/t/_line/gen"
+const genPath = "example.org/t/_kelp/gen"
 
 func opts() Options { return Options{GenImportPath: genPath, ProjectFromGen: "../.."} }
 
@@ -51,14 +51,14 @@ func goEnv() []string {
 	env := append(os.Environ(), "GOFLAGS=-mod=mod", "GOPROXY=off", "GOTOOLCHAIN=local", "GOWORK=off", "CGO_ENABLED=0")
 	if os.Getenv("GOCACHE") == "" {
 		if home, err := os.UserHomeDir(); err != nil || home == "" || !writable(home) {
-			env = append(env, "GOCACHE="+filepath.Join(os.TempDir(), "line-emit-test-gocache"))
+			env = append(env, "GOCACHE="+filepath.Join(os.TempDir(), "kelp-emit-test-gocache"))
 		}
 	}
 	return env
 }
 
 func writable(dir string) bool {
-	f, err := os.CreateTemp(dir, ".line-probe-*")
+	f, err := os.CreateTemp(dir, ".kelp-probe-*")
 	if err != nil {
 		return false
 	}
@@ -85,7 +85,7 @@ func project(t testing.TB, mods []*core.Module, extra map[string]string) string 
 	}
 	write("go.mod", []byte("module example.org/t\n\ngo 1.23\n"))
 	for _, f := range Runtime() {
-		write("_line/gen/"+f.Path, f.Content)
+		write("_kelp/gen/"+f.Path, f.Content)
 	}
 	for _, m := range mods {
 		files, err := Module(m, opts())
@@ -93,7 +93,7 @@ func project(t testing.TB, mods []*core.Module, extra map[string]string) string 
 			t.Fatalf("emit: %v", err)
 		}
 		for _, f := range files {
-			write("_line/gen/"+f.Path, f.Content)
+			write("_kelp/gen/"+f.Path, f.Content)
 		}
 	}
 	for rel, src := range extra {
@@ -119,7 +119,7 @@ func build(t testing.TB, dir, pkg string) string {
 // dump returns the emitted sources of a project, for failure messages.
 func dump(dir string) string {
 	var b strings.Builder
-	filepath.WalkDir(filepath.Join(dir, "_line", "gen"), func(p string, d os.DirEntry, err error) error {
+	filepath.WalkDir(filepath.Join(dir, "_kelp", "gen"), func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || strings.Contains(p, string(filepath.Separator)+"rt"+string(filepath.Separator)) {
 			return nil
 		}
@@ -157,6 +157,6 @@ func run(t testing.TB, bin string) result {
 func runMain(t testing.TB, mods []*core.Module, mainSrc string) result {
 	t.Helper()
 	goTool(t)
-	dir := project(t, mods, map[string]string{"_line/gen/main/main.go": mainSrc})
-	return run(t, build(t, dir, "_line/gen/main"))
+	dir := project(t, mods, map[string]string{"_kelp/gen/main/main.go": mainSrc})
+	return run(t, build(t, dir, "_kelp/gen/main"))
 }

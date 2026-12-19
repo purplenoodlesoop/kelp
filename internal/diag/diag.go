@@ -32,7 +32,7 @@ func (p Pos) Before(q Pos) bool { return p.Offset < q.Offset }
 // Span is a half-open range [Start, End) of a source file.
 //
 // File is the path of the file as the driver named it: slash-separated and
-// relative to the project root for project modules, and "$std/<Module/Path>.ln"
+// relative to the project root for project modules, and "$std/<Module/Path>.kelp"
 // for modules of the embedded standard library (doc/architecture.md,
 // "Spans and file names"). A Span with a File and zero positions refers to a
 // whole file.

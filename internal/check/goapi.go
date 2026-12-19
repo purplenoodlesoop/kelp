@@ -1,13 +1,13 @@
 package check
 
 import (
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
-// goTypeOf maps a Line type to the Go type of its values (SPEC.md section
+// goTypeOf maps a Kelp type to the Go type of its values (SPEC.md section
 // 9, read backwards). It mirrors goimport.GoTypeOf for the types the
 // checker needs: receivers of selectors and arguments whose assignability
 // is asked.
@@ -18,7 +18,9 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 	if !ok {
 		return types.GoType{}, false
 	}
-	basic := func(name string) (types.GoType, bool) { return types.GoType{Kind: types.GoBasicType, Basic: name}, true }
+	basic := func(name string) (types.GoType, bool) {
+		return types.GoType{Kind: types.GoBasicType, Basic: name}, true
+	}
 	if pkg, ok := con.Name.GoPackage(); ok && len(args) == 0 {
 		return types.GoType{Kind: types.GoNamedType, Pkg: pkg, Name: con.Name.Name}, true
 	}
@@ -149,13 +151,13 @@ func (c *checker) goMemberValue(x *ctx, g *goImportInfo, q *syntax.QualName, spa
 	case types.GoObjFunc:
 		return c.goFuncValue(x, obj, nil, span, q.String())
 	case types.GoObjVar, types.GoObjConst:
-		if obj.Value == nil || obj.Value.Line == nil {
+		if obj.Value == nil || obj.Value.Kelp == nil {
 			return errExpr(span), types.ErrorType
 		}
 		if obj.Kind == types.GoObjVar {
 			c.effects(x, span, c.goRow(nil))
 		}
-		t := obj.Value.Line
+		t := obj.Value.Kelp
 		return &core.GoRead{Info: core.Info{Span: span, Type: t}, Obj: obj}, t
 	case types.GoObjType:
 		c.errorf(codeNotAFunction, span, "%s is a Go type, not a value", q.String())
@@ -164,7 +166,7 @@ func (c *checker) goMemberValue(x *ctx, g *goImportInfo, q *syntax.QualName, spa
 }
 
 // goFuncValue eta-expands a Go function (or a method on a bound receiver)
-// into a Line function value.
+// into a Kelp function value.
 func (c *checker) goFuncValue(x *ctx, obj *types.GoObject, recv core.Expr, span diag.Span, name string) (core.Expr, types.Type) {
 	fn := obj.Func
 	if fn == nil {
@@ -178,7 +180,7 @@ func (c *checker) goFuncValue(x *ctx, obj *types.GoObject, recv core.Expr, span 
 	params := make([]*core.Var, len(fn.Params))
 	args := make([]core.Expr, len(fn.Params))
 	for i, p := range fn.Params {
-		pt := p.Line
+		pt := p.Kelp
 		if pt == nil {
 			pt = c.meta()
 		}
@@ -201,11 +203,11 @@ func goResult(fn *types.GoFunc) types.Type {
 	case 0:
 		return types.Unit
 	case 1:
-		return fn.Results[0].Line
+		return fn.Results[0].Kelp
 	}
 	es := make([]types.Type, len(fn.Results))
 	for i, r := range fn.Results {
-		es[i] = r.Line
+		es[i] = r.Kelp
 	}
 	return &types.Tuple{Elems: es}
 }
@@ -244,7 +246,7 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 // goArg checks one argument of a Go call against its parameter plan.
 func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 	switch {
-	case gv.Line == nil:
+	case gv.Kelp == nil:
 		ce, t := c.infer(x, a)
 		z := types.Zonk(t)
 		if types.ContainsError(z) {
@@ -258,10 +260,10 @@ func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 				WithNote("only primitive values and Go values can be passed as any; convert the value first"))
 		}
 		return ce
-	case gv.Conv == types.ConvWrapLineFunc:
-		want, ok := gv.Line.(*types.Func)
+	case gv.Conv == types.ConvWrapKelpFunc:
+		want, ok := gv.Kelp.(*types.Func)
 		if !ok {
-			return c.check(x, a, gv.Line)
+			return c.check(x, a, gv.Kelp)
 		}
 		if lam, ok := stripParens(a).(*syntax.Lambda); ok && len(lam.Params) == len(want.Params) {
 			ce, _ := c.inferLambda(x, lam, want, &ambOrigin{kind: originCallback, span: a.Span()})
@@ -283,7 +285,7 @@ func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 			}
 		}
 		return ce
-	case isGoOpaque(gv.Line):
+	case isGoOpaque(gv.Kelp):
 		ce, t := c.infer(x, a)
 		z := types.Zonk(t)
 		if types.ContainsError(z) {
@@ -291,27 +293,27 @@ func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 		}
 		if len(types.FreeMetas(z)) == 0 {
 			if gt, ok := goTypeOf(z); ok && isGoOpaque(z) {
-				if types.Equal(z, gv.Line) || c.cfg.Go.AssignableTo(gt, gv.Go) {
+				if types.Equal(z, gv.Kelp) || c.cfg.Go.AssignableTo(gt, gv.Go) {
 					return ce
 				}
 				c.add(diag.Errorf(codeNotAssignable, a.Span(), "a value of Go type %s cannot be used as %s",
 					gt.String(), gv.Go.String()).
-					WithNote("expected %s, found %s", c.show(gv.Line)[0], c.show(z)[0]))
+					WithNote("expected %s, found %s", c.show(gv.Kelp)[0], c.show(z)[0]))
 				return ce
 			}
 		}
-		c.unify(a.Span(), gv.Line, t)
+		c.unify(a.Span(), gv.Kelp, t)
 		return ce
 	}
-	return c.check(x, a, gv.Line)
+	return c.check(x, a, gv.Kelp)
 }
 
 func (c *checker) goFieldRead(x *ctx, e *syntax.Select, obj *types.GoObject, recv core.Expr) (core.Expr, types.Type) {
-	if obj.Value == nil || obj.Value.Line == nil {
+	if obj.Value == nil || obj.Value.Kelp == nil {
 		return errExpr(e.Span()), types.ErrorType
 	}
 	c.effects(x, e.Span(), c.goRow(nil))
-	t := obj.Value.Line
+	t := obj.Value.Kelp
 	return &core.GoRead{Info: core.Info{Span: e.Span(), Type: t}, Obj: obj, Recv: recv}, t
 }
 

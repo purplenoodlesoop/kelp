@@ -3,7 +3,7 @@
   "want": {
     "exit": 1,
     "diagnostics": [
-      {"code": "E0002", "file": "Main.ln", "line": 2, "col": 8, "message": "module Users.Store not found"}
+      {"code": "E0002", "file": "Main.kelp", "line": 2, "col": 8, "message": "module Users.Store not found"}
     ]
   }
 }

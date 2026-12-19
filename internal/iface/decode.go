@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // Decode reads an interface written by Encode. Type variables become fresh
@@ -27,13 +27,13 @@ func Decode(r io.Reader) (*Interface, error) {
 	q := func(name string) types.QName { return types.QName{Module: in.Module, Name: name} }
 	for _, a := range in.Aliases {
 		params, sc := d.scope(nil, a.Params)
-		out.Aliases = append(out.Aliases, &types.AliasInfo{Name: q(a.Name), Params: params, Type: d.typ(sc, a.Type)})
+		out.Aliases = append(out.Aliases, &types.AliasInfo{Name: q(a.Name), Params: params, Type: d.typ(sc, a.Type), Record: a.Record})
 	}
 	for _, wd := range in.Data {
 		params, sc := d.scope(nil, wd.Params)
 		di := &types.DataInfo{Name: q(wd.Name), Params: params, Builtin: wd.Builtin}
 		for tag, c := range wd.Ctors {
-			di.Ctors = append(di.Ctors, &types.CtorInfo{Name: c.Name, Tag: tag, Fields: d.types(sc, c.Fields)})
+			di.Ctors = append(di.Ctors, &types.CtorInfo{Name: c.Name, Tag: tag, Fields: d.types(sc, c.Fields), FieldNames: c.FieldNames})
 		}
 		out.Data = append(out.Data, di)
 	}
@@ -101,7 +101,7 @@ func (d *decoder) scope(outer *scope, ws []wVar) ([]*types.Var, *scope) {
 	s := &scope{outer: outer, vars: map[string]*types.Var{}}
 	var vs []*types.Var
 	for _, w := range ws {
-		v := &types.Var{Name: w.Name, Kind: d.kind(w.Kind)}
+		v := &types.Var{Name: w.Name, Kind: d.kind(w.Kind), Implicit: w.Implicit}
 		s.vars[w.Name] = v
 		vs = append(vs, v)
 	}

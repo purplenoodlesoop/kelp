@@ -1,5 +1,5 @@
 {
-  description = "Line: a pure, strict, typed functional language compiling to Go";
+  description = "Kelp: a pure, strict, typed functional language compiling to Go";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";

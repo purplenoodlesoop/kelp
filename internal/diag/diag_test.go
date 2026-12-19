@@ -9,7 +9,7 @@ import (
 )
 
 func sample() []Diagnostic {
-	ix := NewLineIndex("Main.ln", []byte("x = 1\n\tanswer = \"one\"\n"))
+	ix := NewLineIndex("Main.kelp", []byte("x = 1\n\tanswer = \"one\"\n"))
 	primary := ix.Span(16, 21)
 	first := ix.Span(0, 1)
 	return []Diagnostic{
@@ -17,7 +17,7 @@ func sample() []Diagnostic {
 			WithNote("the signature says Int").
 			WithRelated(first, "declared here").
 			WithFix("use a number", TextEdit{Span: primary, NewText: "1"}),
-		Warningf("E0201", Span{File: "Other.ln"}, "unused import"),
+		Warningf("E0201", Span{File: "Other.kelp"}, "unused import"),
 	}
 }
 
@@ -27,8 +27,8 @@ func TestJSONFormat(t *testing.T) {
 	if err := WriteJSON(&b, sample()); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"code":"E0300","severity":"error","message":"type mismatch: expected Int, found String","span":{"file":"Main.ln","start":{"offset":16,"line":2,"col":11},"end":{"offset":21,"line":2,"col":16}},"notes":["the signature says Int"],"related":[{"span":{"file":"Main.ln","start":{"offset":0,"line":1,"col":1},"end":{"offset":1,"line":1,"col":2}},"message":"declared here"}],"fix":{"message":"use a number","edits":[{"span":{"file":"Main.ln","start":{"offset":16,"line":2,"col":11},"end":{"offset":21,"line":2,"col":16}},"newText":"1"}]}}
-{"code":"E0201","severity":"warning","message":"unused import","span":{"file":"Other.ln","start":{"offset":0,"line":0,"col":0},"end":{"offset":0,"line":0,"col":0}}}
+	want := `{"code":"E0300","severity":"error","message":"type mismatch: expected Int, found String","span":{"file":"Main.kelp","start":{"offset":16,"line":2,"col":11},"end":{"offset":21,"line":2,"col":16}},"notes":["the signature says Int"],"related":[{"span":{"file":"Main.kelp","start":{"offset":0,"line":1,"col":1},"end":{"offset":1,"line":1,"col":2}},"message":"declared here"}],"fix":{"message":"use a number","edits":[{"span":{"file":"Main.kelp","start":{"offset":16,"line":2,"col":11},"end":{"offset":21,"line":2,"col":16}},"newText":"1"}]}}
+{"code":"E0201","severity":"warning","message":"unused import","span":{"file":"Other.kelp","start":{"offset":0,"line":0,"col":0},"end":{"offset":0,"line":0,"col":0}}}
 `
 	if b.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", b.String(), want)
@@ -47,7 +47,7 @@ func TestHumanFormat(t *testing.T) {
 	src := []byte("x = 1\n\tanswer = \"one\"\n")
 	var b bytes.Buffer
 	err := WriteHuman(&b, sample(), HumanOptions{Source: func(f string) []byte {
-		if f == "Main.ln" {
+		if f == "Main.kelp" {
 			return src
 		}
 		return nil
@@ -55,13 +55,13 @@ func TestHumanFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "Main.ln:2:11: error[E0300]: type mismatch: expected Int, found String\n" +
+	want := "Main.kelp:2:11: error[E0300]: type mismatch: expected Int, found String\n" +
 		"2 | \tanswer = \"one\"\n" +
 		"  | \t         ^~~~~\n" +
-		"Main.ln:1:1: note: declared here\n" +
+		"Main.kelp:1:1: note: declared here\n" +
 		"    note: the signature says Int\n" +
 		"    fix: use a number\n" +
-		"Other.ln: warning[E0201]: unused import\n"
+		"Other.kelp: warning[E0201]: unused import\n"
 	if b.String() != want {
 		t.Fatalf("got\n%q\nwant\n%q", b.String(), want)
 	}
@@ -69,7 +69,7 @@ func TestHumanFormat(t *testing.T) {
 
 func TestSortIsPermutationInvariant(t *testing.T) {
 	var ds []Diagnostic
-	for _, f := range []string{"B.ln", "A.ln"} {
+	for _, f := range []string{"B.kelp", "A.kelp"} {
 		for off := 5; off >= 0; off-- {
 			sp := Span{File: f, Start: Pos{Offset: off, Line: 1, Col: off + 1}, End: Pos{Offset: off + 1, Line: 1, Col: off + 2}}
 			ds = append(ds, Errorf("E0300", sp, "m%d", off), Errorf("E0100", sp, "m%d", off))
@@ -86,7 +86,7 @@ func TestSortIsPermutationInvariant(t *testing.T) {
 			t.Fatal("sort result depends on input order")
 		}
 	}
-	if want[0].Span.File != "A.ln" || want[0].Code != "E0100" || want[0].Span.Start.Offset != 0 {
+	if want[0].Span.File != "A.kelp" || want[0].Code != "E0100" || want[0].Span.Start.Offset != 0 {
 		t.Fatalf("unexpected first diagnostic %v", want[0])
 	}
 }

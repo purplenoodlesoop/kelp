@@ -3,10 +3,10 @@ package check
 import (
 	"math"
 
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // level is the let-level of every meta created while checking a

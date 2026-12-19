@@ -1,4 +1,4 @@
-(Module 1:1-30:1 File="types.ln"
+(Module 1:1-30:1 File="types.kelp"
   Imports: []
   Decls: [
     (SigDecl 1:1-1:7

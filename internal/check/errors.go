@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"line/internal/diag"
-	"line/internal/goimport"
-	"line/internal/types"
+	"kelp/internal/diag"
+	"kelp/internal/goimport"
+	"kelp/internal/types"
 )
 
 func (c *checker) add(d diag.Diagnostic) { c.diags = append(c.diags, d) }

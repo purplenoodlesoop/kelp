@@ -74,7 +74,7 @@ func (l *Lazy) slow(init func(*Ctx) any) any {
 	return l.v
 }
 
-// Call calls the Line function value f with args. Emitted code calls known
+// Call calls the Kelp function value f with args. Emitted code calls known
 // arities directly; Call serves natives and unusual arities.
 func Call(ctx *Ctx, f any, args ...any) any {
 	switch len(args) {

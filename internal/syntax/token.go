@@ -1,54 +1,48 @@
 package syntax
 
-import "line/internal/diag"
+import "kelp/internal/diag"
 
 // Kind is the kind of a token.
 type Kind uint8
 
-// Token kinds. The lexer produces exactly these; nothing else.
+// Token kinds. The lexer produces exactly these; nothing else. Comments
+// are not tokens: Parse collects them into Module.Comments.
 const (
 	EOF Kind = iota
-	// Newline is a significant line break: one that ends a step or a
-	// declaration. The lexer drops line breaks that SPEC.md section 2
-	// "Newlines" makes insignificant by looking only at tokens: inside (...)
-	// or [...], after a line ending in a binary operator, ",", "=", "=>",
-	// "->", "!" or an opening bracket, and before a line beginning with "."
-	// or "|>". Consecutive newlines collapse into one token. The parser skips
-	// Newline tokens inside braces that hold comma-separated items (record,
-	// match, handler and declaration bodies), because only it knows which
-	// kind of brace it is in.
+	// Newline is a significant line break: one that ends a step of a block
+	// or a declaration. The lexer drops line breaks that SPEC.md section 2
+	// "Braces, commas and newlines" makes insignificant by looking only at
+	// tokens: inside (...) or [...], after a line ending in a binary
+	// operator, ",", "=", "->" or an opening bracket, and before a line
+	// beginning with "." or "|>". Consecutive newlines collapse into one
+	// token. The parser skips Newline tokens between the comma-separated
+	// members of braces (records, type bodies, effect, class and instance
+	// bodies, match arms, requirements), because only it knows which kind
+	// of brace it is in (doc/architecture.md, "Braces").
 	Newline
 
 	// Literals and names.
-	LowerIdent // lower-case identifier, including "_": x, map, _tmp, _
+	LowerIdent // lower-case identifier, including "_": x, map, _tmp, _, go, js
 	UpperIdent // upper-case identifier: Option, Some, Std, Http
 	Int        // 42
 	Float      // 1.5
 	String     // "text"; Token.Text is the raw source including quotes
 
-	// Keywords. True and False are not keywords: they are UpperIdent tokens
-	// that the parser turns into boolean literals (and that may not be
-	// declared). "deriving" is contextual: a LowerIdent accepted only after a
-	// data declaration's body.
+	// The 11 reserved keywords. True and False are not keywords: they are
+	// UpperIdent tokens that the parser turns into boolean literals (and
+	// that may not be declared). "go" and "js" are LowerIdent tokens that the
+	// import scanner recognises directly after "import".
 	KwImport
-	KwGo
 	KwAs
 	KwExport
 	KwType
-	KwData
 	KwEffect
 	KwClass
 	KwInstance
-	KwWhere
-	KwLet
+	KwMatch
 	KwIf
 	KwElse
-	KwMatch
-	KwHandle
 	KwAbort
-	KwReturn
-	KwTest
-	KwAssert // not in SPEC.md's keyword list; see doc/decisions.md
 
 	// Punctuation.
 	LParen   // (
@@ -58,14 +52,12 @@ const (
 	LBrace   // {
 	RBrace   // }
 	Comma    // ,
-	Colon    // :
 	Dot      // .
 	Ellipsis // ...
 	Assign   // =
-	FatArrow // =>
-	Arrow    // ->
-	Bang     // !  (effect row marker in types; logical not in expressions)
-	Bar      // |
+	Arrow    // ->  (function types, lambdas, match arms, results)
+	Bang     // !  (logical not)
+	Bar      // |  (open record tail)
 	PipeGt   // |>
 	OrOr     // ||
 	AndAnd   // &&
@@ -88,13 +80,11 @@ var kindNames = [...]string{
 	EOF: "end of file", Newline: "newline",
 	LowerIdent: "identifier", UpperIdent: "upper-case identifier",
 	Int: "integer", Float: "float", String: "string",
-	KwImport: "import", KwGo: "go", KwAs: "as", KwExport: "export", KwType: "type",
-	KwData: "data", KwEffect: "effect", KwClass: "class", KwInstance: "instance",
-	KwWhere: "where", KwLet: "let", KwIf: "if", KwElse: "else", KwMatch: "match",
-	KwHandle: "handle", KwAbort: "abort", KwReturn: "return", KwTest: "test",
-	KwAssert: "assert",
-	LParen:   "(", RParen: ")", LBracket: "[", RBracket: "]", LBrace: "{", RBrace: "}",
-	Comma: ",", Colon: ":", Dot: ".", Ellipsis: "...", Assign: "=", FatArrow: "=>",
+	KwImport: "import", KwAs: "as", KwExport: "export", KwType: "type",
+	KwEffect: "effect", KwClass: "class", KwInstance: "instance",
+	KwMatch: "match", KwIf: "if", KwElse: "else", KwAbort: "abort",
+	LParen: "(", RParen: ")", LBracket: "[", RBracket: "]", LBrace: "{", RBrace: "}",
+	Comma: ",", Dot: ".", Ellipsis: "...", Assign: "=",
 	Arrow: "->", Bang: "!", Bar: "|", PipeGt: "|>", OrOr: "||", AndAnd: "&&",
 	EqEq: "==", NotEq: "!=", Lt: "<", LtEq: "<=", Gt: ">", GtEq: ">=",
 	PlusPlus: "++", Plus: "+", Minus: "-", Star: "*", Slash: "/", Percent: "%",
@@ -109,13 +99,11 @@ func (k Kind) String() string {
 	return "token"
 }
 
-// Keywords maps every keyword spelling to its kind.
+// Keywords maps every reserved keyword spelling to its kind.
 var Keywords = map[string]Kind{
-	"import": KwImport, "go": KwGo, "as": KwAs, "export": KwExport, "type": KwType,
-	"data": KwData, "effect": KwEffect, "class": KwClass, "instance": KwInstance,
-	"where": KwWhere, "let": KwLet, "if": KwIf, "else": KwElse, "match": KwMatch,
-	"handle": KwHandle, "abort": KwAbort, "return": KwReturn, "test": KwTest,
-	"assert": KwAssert,
+	"import": KwImport, "as": KwAs, "export": KwExport, "type": KwType,
+	"effect": KwEffect, "class": KwClass, "instance": KwInstance,
+	"match": KwMatch, "if": KwIf, "else": KwElse, "abort": KwAbort,
 }
 
 // Token is one lexical token.

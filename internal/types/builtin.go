@@ -30,7 +30,7 @@ var (
 	GoBytes = &Con{Name: stdGo("Bytes"), Kind: KStar}
 	GoSlice = &Con{Name: stdGo("Slice"), Kind: Arrow(KStar, KStar)}
 	GoMap   = &Con{Name: stdGo("Map"), Kind: Arrow(KStar, KStar, KStar)}
-	// GoAny is the Line type of a Go result of type any / interface{}.
+	// GoAny is the Kelp type of a Go result of type any / interface{}.
 	GoAny = &Con{Name: stdGo("Any"), Kind: KStar}
 )
 
@@ -59,13 +59,25 @@ func builtinData(cons ...*Con) []*DataInfo {
 }
 
 // Built-in effects. Go is declared "export effect Go {}" in Std.Prelude;
-// Fail and State are declared there in Line. The compiler refers to them by
+// Fail, State and Test are declared there in Kelp. The compiler refers to them by
 // these names: every Go call adds GoEffect, an error result adds
 // Fail<Go.Error>, and runState is the native State handler.
 var (
 	GoEffect    = prelude("Go")
 	FailEffect  = prelude("Fail")
 	StateEffect = prelude("State")
+	// TestEffect marks tests: a top-level function with no parameters whose
+	// requirements include Test is a test. Its operations are assert and
+	// assertEqual (TestAssert, TestAssertEqual); every Perform of them
+	// carries its call site to the runtime (doc/architecture.md, "Tests").
+	TestEffect = prelude("Test")
+)
+
+// Operation indices of the Test effect, fixed by its declaration order in
+// std/Std/Prelude.kelp.
+const (
+	TestAssert      = 0 // assert(Bool condition) -> Unit
+	TestAssertEqual = 1 // assertEqual(a expected, a actual) -> Unit
 )
 
 // Prelude classes the compiler refers to by name.
@@ -108,17 +120,13 @@ var Operators = map[string]MethodRef{
 // type (Int, Int64, Float) the literal is emitted directly.
 var FromInt = MethodRef{NumClass, "fromInt"}
 
-// ShowMethod is the method the test runner uses to print both sides of a
-// failing "assert a == b".
-var ShowMethod = MethodRef{ShowClass, "show"}
-
 // TupleHead is the pseudo constructor name that identifies tuples of n
 // elements as an instance head ("Std.Prelude.Tuple2"). Instances on tuples
 // may only be declared in Std.Prelude.
 func TupleHead(n int) QName { return prelude("Tuple" + strconv.Itoa(n)) }
 
-// Native values are value signatures without a definition, allowed only in
-// standard-library modules. Their implementation lives in the runtime as
+// Natives are functions or constants declared without a body, allowed only
+// in standard-library modules. Their implementation lives in the runtime as
 // rt.<NativeName(q)> (doc/architecture.md, "Natives").
 func NativeName(q QName) string {
 	b := []byte("N_")

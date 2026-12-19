@@ -12,13 +12,13 @@ import (
 	"sync"
 	"sync/atomic"
 
-	line "line"
-	"line/internal/check"
-	"line/internal/diag"
-	"line/internal/emit"
-	"line/internal/goimport"
-	"line/internal/iface"
-	"line/internal/syntax"
+	"kelp"
+	"kelp/internal/check"
+	"kelp/internal/diag"
+	"kelp/internal/emit"
+	"kelp/internal/goimport"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
 )
 
 type mode int
@@ -135,7 +135,7 @@ func (s *session) stdFS() fs.FS {
 	if s.opt.stdFS != nil {
 		return s.opt.stdFS
 	}
-	sub, err := fs.Sub(line.StdFS, "std")
+	sub, err := fs.Sub(kelp.StdFS, "std")
 	if err != nil {
 		panic(err) // the embedded tree always has std/
 	}

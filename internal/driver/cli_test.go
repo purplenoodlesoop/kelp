@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -25,12 +25,12 @@ func TestParseArgs(t *testing.T) {
 		want want
 	}{
 		{[]string{"check"}, want{name: "check", paths: []string{"."}}},
-		{[]string{"check", "A.ln", "--json", "Dir"}, want{name: "check", paths: []string{"A.ln", "Dir"}, json: true}},
+		{[]string{"check", "A.kelp", "--json", "Dir"}, want{name: "check", paths: []string{"A.kelp", "Dir"}, json: true}},
 		{[]string{"test", "-json", "--timings"}, want{name: "test", paths: []string{"."}, json: true, timing: true}},
-		{[]string{"build", "Main.ln", "-o", "bin/app"}, want{name: "build", paths: []string{"Main.ln"}, output: "bin/app"}},
-		{[]string{"run", "--timings", "Main.ln", "-v", "x"}, want{name: "run", paths: []string{"Main.ln"}, args: []string{"-v", "x"}, timing: true}},
-		{[]string{"run", "Main.ln", "--", "--json"}, want{name: "run", paths: []string{"Main.ln"}, args: []string{"--json"}}},
-		{[]string{"emit", "--out", "_line", "Main.ln"}, want{name: "emit", paths: []string{"Main.ln"}}},
+		{[]string{"build", "Main.kelp", "-o", "bin/app"}, want{name: "build", paths: []string{"Main.kelp"}, output: "bin/app"}},
+		{[]string{"run", "--timings", "Main.kelp", "-v", "x"}, want{name: "run", paths: []string{"Main.kelp"}, args: []string{"-v", "x"}, timing: true}},
+		{[]string{"run", "Main.kelp", "--", "--json"}, want{name: "run", paths: []string{"Main.kelp"}, args: []string{"--json"}}},
+		{[]string{"emit", "--out", "_kelp", "Main.kelp"}, want{name: "emit", paths: []string{"Main.kelp"}}},
 		{[]string{"--help"}, want{name: "help"}},
 		{[]string{"version"}, want{name: "version"}},
 	}
@@ -45,12 +45,12 @@ func TestParseArgs(t *testing.T) {
 			t.Errorf("%v: got %+v, want %+v", c.args, g, c.want)
 		}
 	}
-	for _, bad := range [][]string{{}, {"frobnicate"}, {"build"}, {"build", "A.ln", "B.ln"}, {"run"}, {"check", "--bogus"}, {"build", "-o"}} {
+	for _, bad := range [][]string{{}, {"frobnicate"}, {"build"}, {"build", "A.kelp", "B.kelp"}, {"run"}, {"check", "--bogus"}, {"build", "-o"}} {
 		if _, err := parseArgs(bad, Options{}); err == nil {
 			t.Errorf("%v: no usage error", bad)
 		}
 	}
-	c, _ := parseArgs([]string{"-C", "sub", "emit", "--out", "o", "M.ln"}, Options{Dir: "/p"})
+	c, _ := parseArgs([]string{"-C", "sub", "emit", "--out", "o", "M.kelp"}, Options{Dir: "/p"})
 	if c.opt.Dir != filepath.Join("/p", "sub") || c.opt.Out != filepath.Join("/p", "sub", "o") {
 		t.Errorf("-C/--out: %q %q", c.opt.Dir, c.opt.Out)
 	}
@@ -58,8 +58,8 @@ func TestParseArgs(t *testing.T) {
 
 func TestMainExitCodesAndFormats(t *testing.T) {
 	fx := newFixture(t, map[string]string{
-		"Main.ln": "sig main\n\nerror\n",
-		"Ok.ln":   "sig ok\n",
+		"Main.kelp": "sig main\n\nerror\n",
+		"Ok.kelp":   "sig ok\n",
 	})
 	run := func(args ...string) (int, string, string) {
 		var out, errb bytes.Buffer
@@ -80,38 +80,38 @@ func TestMainExitCodesAndFormats(t *testing.T) {
 		}
 	}
 	ds, _ := diag.ReadJSON(strings.NewReader(out))
-	if len(ds) != 1 || ds[0].Span.File != "Main.ln" || ds[0].Span.Start.Line != 3 {
+	if len(ds) != 1 || ds[0].Span.File != "Main.kelp" || ds[0].Span.Start.Line != 3 {
 		t.Fatalf("got %v", ds)
 	}
 
-	code, out, errs = run("check", "Main.ln")
-	if code != 1 || out != "" || !strings.HasPrefix(errs, "Main.ln:3:1: error[E0300]: fake type error\n3 | error\n") {
+	code, out, errs = run("check", "Main.kelp")
+	if code != 1 || out != "" || !strings.HasPrefix(errs, "Main.kelp:3:1: error[E0300]: fake type error\n3 | error\n") {
 		t.Fatalf("human: code %d, stdout %q, stderr %q", code, out, errs)
 	}
 
-	code, _, errs = run("check", "--timings", "Ok.ln")
+	code, _, errs = run("check", "--timings", "Ok.kelp")
 	if code != 0 || !strings.Contains(errs, "  parse ") || !strings.Contains(errs, "\nchecked: ") {
 		t.Fatalf("timings: code %d, %q", code, errs)
 	}
 	if code, _, errs = run("bogus"); code != 2 || !strings.Contains(errs, "unknown command") {
 		t.Fatalf("usage: %d %q", code, errs)
 	}
-	if code, out, _ = run("version"); code != 0 || !strings.HasPrefix(out, "line "+Version) {
+	if code, out, _ = run("version"); code != 0 || !strings.HasPrefix(out, "kelp "+Version) {
 		t.Fatalf("version: %d %q", code, out)
 	}
 }
 
 func TestTestResultFormats(t *testing.T) {
-	out, other := parseTestOutput([]byte(`{"module":"M","test":"a","pure":true,"status":"pass","span":{"file":"M.ln","start":{"offset":0,"line":1,"col":1},"end":{"offset":0,"line":1,"col":1}}}
+	out, other := parseTestOutput([]byte(`{"module":"M","test":"a","pure":true,"status":"pass","span":{"file":"M.kelp","start":{"offset":0,"line":1,"col":1},"end":{"offset":0,"line":1,"col":1}}}
 printed by a test
-{"module":"M","test":"b","pure":false,"status":"fail","message":"assert x == y\n  left: 1\n  right: 2","span":{"file":"M.ln","start":{"offset":0,"line":3,"col":3},"end":{"offset":0,"line":3,"col":9}}}
+{"module":"M","test":"b","pure":false,"status":"fail","message":"assert x == y\n  left: 1\n  right: 2","span":{"file":"M.kelp","start":{"offset":0,"line":3,"col":3},"end":{"offset":0,"line":3,"col":9}}}
 `))
 	if len(out) != 2 || string(other) != "printed by a test\n" {
 		t.Fatalf("got %v %q", out, other)
 	}
 	var b bytes.Buffer
 	writeTestResults(&b, out)
-	want := "PASS M \"a\" (pure)\nFAIL M \"b\"\n    M.ln:3:3\n    assert x == y\n      left: 1\n      right: 2\n1 passed, 1 failed\n"
+	want := "PASS M \"a\" (pure)\nFAIL M \"b\"\n    M.kelp:3:3\n    assert x == y\n      left: 1\n      right: 2\n1 passed, 1 failed\n"
 	if b.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", b.String(), want)
 	}
@@ -124,25 +124,25 @@ printed by a test
 
 func TestGoBuildErrorsInGeneratedCode(t *testing.T) {
 	root := t.TempDir()
-	p := &project{root: root, out: filepath.Join(root, "_line"), outRel: "_line"}
+	p := &project{root: root, out: filepath.Join(root, "_kelp"), outRel: "_kelp"}
 	gen := filepath.Join(p.out, "gen", "Main")
 	os.MkdirAll(gen, 0o755)
-	os.WriteFile(filepath.Join(gen, "module.go"), []byte("package LMain\n\n//line ../../../Main.ln:7:3\nfunc V_f() {\n\tx := 1\n}\n"), 0o644)
-	known := map[string]bool{"Main.ln": true}
+	os.WriteFile(filepath.Join(gen, "module.go"), []byte("package LMain\n\n//line ../../../Main.kelp:7:3\nfunc V_f() {\n\tx := 1\n}\n"), 0o644)
+	known := map[string]bool{"Main.kelp": true}
 
-	ds, bug := goBuildDiags("# example.org/p/_line/gen/Main\n../../../Main.ln:8:2: declared and not used: x\n", p, known)
-	if !bug || len(ds) != 1 || ds[0].Code != CodeGoBuild || ds[0].Span.File != "Main.ln" || ds[0].Span.Start.Line != 8 {
+	ds, bug := goBuildDiags("# example.org/p/_kelp/gen/Main\n../../../Main.kelp:8:2: declared and not used: x\n", p, known)
+	if !bug || len(ds) != 1 || ds[0].Code != CodeGoBuild || ds[0].Span.File != "Main.kelp" || ds[0].Span.Start.Line != 8 {
 		t.Fatalf("got %v", ds)
 	}
-	if len(ds[0].Related) != 1 || ds[0].Related[0].Span.File != "_line/gen/Main/module.go" || ds[0].Related[0].Span.Start.Line != 5 {
+	if len(ds[0].Related) != 1 || ds[0].Related[0].Span.File != "_kelp/gen/Main/module.go" || ds[0].Related[0].Span.Start.Line != 5 {
 		t.Errorf("generated location: %+v", ds[0].Related)
 	}
-	ds, _ = goBuildDiags("_line/gen/Main/module.go:5:2: declared and not used: x\n", p, known)
-	if len(ds) != 1 || ds[0].Span.File != "Main.ln" || ds[0].Span.Start.Line != 8 || ds[0].Related[0].Span.Start.Line != 5 {
+	ds, _ = goBuildDiags("_kelp/gen/Main/module.go:5:2: declared and not used: x\n", p, known)
+	if len(ds) != 1 || ds[0].Span.File != "Main.kelp" || ds[0].Span.Start.Line != 8 || ds[0].Related[0].Span.Start.Line != 5 {
 		t.Fatalf("through //line: %+v", ds)
 	}
-	ds, bug = goBuildDiags("_line/gen/_main/main.go:3:2: no required module provides package github.com/google/uuid\n", p, known)
-	if !bug || ds[0].Span.File != "_line/gen/_main/main.go" {
+	ds, bug = goBuildDiags("_kelp/gen/_main/main.go:3:2: no required module provides package github.com/google/uuid\n", p, known)
+	if !bug || ds[0].Span.File != "_kelp/gen/_main/main.go" {
 		t.Fatalf("generated file without //line: %+v", ds)
 	}
 	ds, bug = goBuildDiags("go: errors parsing go.mod:\ngo.mod:3: unknown directive: frob\n", p, known)
@@ -184,8 +184,8 @@ func TestStaleFiles(t *testing.T) {
 }
 
 func TestModuleKeyDependsOnEveryInput(t *testing.T) {
-	m := &module{source: &source{module: "M", file: "M.ln"}}
-	g := &module{source: &source{module: "M", file: "M.ln"}, goPaths: []string{"fmt"}}
+	m := &module{source: &source{module: "M", file: "M.kelp"}}
+	g := &module{source: &source{module: "M", file: "M.kelp"}, goPaths: []string{"fmt"}}
 	base := moduleKey("c", m, "s", [][2]string{{"A", "1"}}, "go")
 	variants := []string{
 		moduleKey("c2", m, "s", [][2]string{{"A", "1"}}, "go"),
@@ -193,7 +193,7 @@ func TestModuleKeyDependsOnEveryInput(t *testing.T) {
 		moduleKey("c", m, "s", [][2]string{{"A", "2"}}, "go"),
 		moduleKey("c", m, "s", [][2]string{{"A", "1"}, {"B", "1"}}, "go"),
 		moduleKey("c", m, "s", nil, "go"),
-		moduleKey("c", &module{source: &source{module: "M", file: "M.ln", std: true}}, "s", [][2]string{{"A", "1"}}, "go"),
+		moduleKey("c", &module{source: &source{module: "M", file: "M.kelp", std: true}}, "s", [][2]string{{"A", "1"}}, "go"),
 		moduleKey("c", g, "s", [][2]string{{"A", "1"}}, "go"),
 	}
 	seen := map[string]bool{base: true}

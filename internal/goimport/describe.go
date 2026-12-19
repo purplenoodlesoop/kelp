@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // Lister is an Importer that can also enumerate what it knows; both Real
@@ -24,8 +24,8 @@ var (
 	_ Lister = (*Fake)(nil)
 )
 
-// Describe prints everything Line sees in a Go package: every exported
-// member with its Line type, Go type and conversion plan, or the reason it
+// Describe prints everything Kelp sees in a Go package: every exported
+// member with its Kelp type, Go type and conversion plan, or the reason it
 // is unavailable, and under each type the fields and methods of its values.
 // It is how imports are debugged:
 //
@@ -83,8 +83,8 @@ var objKinds = map[types.GoObjectKind]string{
 //	    go:   func(string) (*net/http.Response, error)
 //	    conv: (assert) -> (-+nil) fail
 //
-// Conversions: "-" none, "assert", "int>go", "int>line", "wrap-line[plan]",
-// "wrap-go[plan]", "any" for a parameter accepting any Line value; "+nil"
+// Conversions: "-" none, "assert", "int>go", "int>kelp", "wrap-kelp[plan]",
+// "wrap-go[plan]", "any" for a parameter accepting any Kelp value; "+nil"
 // marks a nil check; "fail" a removed trailing error. A read of a variable
 // or field has the Go effect; a constant read is pure.
 func DescribeObject(o *types.GoObject) string {
@@ -96,11 +96,11 @@ func DescribeObject(o *types.GoObject) string {
 	}
 	switch {
 	case o.Func != nil:
-		b.WriteString(LineSignature(o.Func) + "\n")
+		b.WriteString(KelpSignature(o.Func) + "\n")
 		b.WriteString("    go:   " + goSignature(o.Func) + "\n")
 		b.WriteString("    conv: " + planString(o.Func) + "\n")
 	case o.Value != nil:
-		b.WriteString(types.TypeString(o.Value.Line))
+		b.WriteString(types.TypeString(o.Value.Kelp))
 		if o.Kind == types.GoObjConst {
 			b.WriteString(" = " + o.Const)
 		}
@@ -114,15 +114,15 @@ func DescribeObject(o *types.GoObject) string {
 	return b.String()
 }
 
-// LineSignature renders the Line type of a call: parameters accepting any
-// Line value print as "any", the variadic parameter as "...T".
-func LineSignature(f *types.GoFunc) string {
+// KelpSignature renders the Kelp type of a call: parameters accepting any
+// Kelp value print as "any", the variadic parameter as "...T".
+func KelpSignature(f *types.GoFunc) string {
 	ps := make([]types.Type, 0, len(f.Params)+1)
 	for _, p := range f.Params {
-		ps = append(ps, lineOrAny(p))
+		ps = append(ps, kelpOrAny(p))
 	}
 	if f.Variadic != nil {
-		ps = append(ps, &types.Var{Name: "..." + types.TypeString(lineOrAny(*f.Variadic))})
+		ps = append(ps, &types.Var{Name: "..." + types.TypeString(kelpOrAny(*f.Variadic))})
 	}
 	row := GoRow()
 	if f.Error {
@@ -131,11 +131,11 @@ func LineSignature(f *types.GoFunc) string {
 	return types.TypeString(&types.Func{Params: ps, Result: f.Result, Effects: row})
 }
 
-func lineOrAny(v types.GoValue) types.Type {
-	if v.Line == nil {
+func kelpOrAny(v types.GoValue) types.Type {
+	if v.Kelp == nil {
 		return &types.Var{Name: "any"}
 	}
-	return v.Line
+	return v.Kelp
 }
 
 func goSignature(f *types.GoFunc) string {
@@ -177,12 +177,12 @@ func planString(f *types.GoFunc) string {
 
 var convNames = map[types.GoConv]string{
 	types.ConvNone: "-", types.ConvAssert: "assert", types.ConvIntToGo: "int>go",
-	types.ConvIntFromGo: "int>line", types.ConvWrapLineFunc: "wrap-line", types.ConvWrapGoFunc: "wrap-go",
+	types.ConvIntFromGo: "int>kelp", types.ConvWrapKelpFunc: "wrap-kelp", types.ConvWrapGoFunc: "wrap-go",
 }
 
 func convString(v types.GoValue) string {
 	s := convNames[v.Conv]
-	if v.Line == nil {
+	if v.Kelp == nil {
 		s = "any"
 	}
 	if v.Func != nil {

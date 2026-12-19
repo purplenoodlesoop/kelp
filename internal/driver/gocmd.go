@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 // The go command runs with a clean environment (doc/decisions-driver.md,
@@ -82,7 +82,7 @@ func (s *session) goBuild(pkg, output string) error {
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
 		s.diags.Add(diag.Errorf(CodeGoCommand, diag.Span{}, "cannot run the go command: %v", err).
-			WithNote("Line needs Go 1.23 or newer on PATH to build programs"))
+			WithNote("Kelp needs Go 1.23 or newer on PATH to build programs"))
 		return nil
 	}
 	ds, bug := goBuildDiags(outb.String(), s.proj, s.knownFiles())
@@ -101,15 +101,15 @@ func (s *session) knownFiles() map[string]bool {
 	return r
 }
 
-var goErrLine = regexp.MustCompile(`^(\S+?\.(?:go|ln)):(\d+)(?::(\d+))?: (.*)$`)
+var goErrLine = regexp.MustCompile(`^(\S+?\.(?:go|kelp)):(\d+)(?::(\d+))?: (.*)$`)
 
 // goBuildDiags turns go build's output into diagnostics. An error located
 // in generated code, directly or through a //line directive, means the
 // compiler produced invalid Go: it is reported as a compiler bug
-// (CodeGoBuild) at the Line location, with the generated location as a
+// (CodeGoBuild) at the Kelp location, with the generated location as a
 // related span. Anything else (a missing Go dependency, a broken go.mod)
 // is reported once with go's full output (CodeGoCommand).
-func goBuildDiags(output string, p *project, lnFiles map[string]bool) ([]diag.Diagnostic, bool) {
+func goBuildDiags(output string, p *project, kelpFiles map[string]bool) ([]diag.Diagnostic, bool) {
 	gen := filepath.Join(p.out, "gen")
 	genRel := p.outRel + "/gen/"
 	var ds []diag.Diagnostic
@@ -123,7 +123,7 @@ func goBuildDiags(output string, p *project, lnFiles map[string]bool) ([]diag.Di
 		file, msg := m[1], m[4]
 		ln, _ := strconv.Atoi(m[2])
 		col, _ := strconv.Atoi(m[3])
-		var lnSpan, goSpan diag.Span
+		var kelpSpan, goSpan diag.Span
 		switch {
 		case strings.HasSuffix(file, ".go"):
 			rel := cleanRel(file)
@@ -131,14 +131,14 @@ func goBuildDiags(output string, p *project, lnFiles map[string]bool) ([]diag.Di
 				continue
 			}
 			goSpan = spanAt(rel, ln, col)
-			lnSpan = idx.toLine(strings.TrimPrefix(rel, genRel), ln, col, lnFiles)
-		case strings.HasSuffix(file, ".ln"):
-			lnSpan = spanAt(matchLnFile(file, lnFiles), ln, col)
-			if g, ok := idx.toGo(lnSpan); ok {
+			kelpSpan = idx.toKelp(strings.TrimPrefix(rel, genRel), ln, col, kelpFiles)
+		case strings.HasSuffix(file, ".kelp"):
+			kelpSpan = spanAt(matchKelpFile(file, kelpFiles), ln, col)
+			if g, ok := idx.toGo(kelpSpan); ok {
 				goSpan = spanAt(genRel+g.file, g.line, col)
 			}
 		}
-		primary := lnSpan
+		primary := kelpSpan
 		if primary.File == "" {
 			primary = goSpan
 		}
@@ -164,12 +164,12 @@ func spanAt(file string, line, col int) diag.Span {
 	return diag.Span{File: file, Start: p, End: p}
 }
 
-// cleanRel normalizes a path printed by go ("./_line/gen/Main/x.go").
+// cleanRel normalizes a path printed by go ("./_kelp/gen/Main/x.go").
 func cleanRel(f string) string { return path.Clean(filepath.ToSlash(f)) }
 
-// matchLnFile maps a .ln path printed by go (relative to wherever the
-// //line directive pointed, "../../Main.ln") to a known span file name.
-func matchLnFile(f string, known map[string]bool) string {
+// matchKelpFile maps a .kelp path printed by go (relative to wherever the
+// //line directive pointed, "../../Main.kelp") to a known span file name.
+func matchKelpFile(f string, known map[string]bool) string {
 	f = filepath.ToSlash(f)
 	for strings.HasPrefix(f, "../") || strings.HasPrefix(f, "./") {
 		_, f, _ = strings.Cut(f, "/")
@@ -190,7 +190,7 @@ func matchLnFile(f string, known map[string]bool) string {
 }
 
 // lineMap is one //line directive of a generated file: generated line
-// gen+1 is Line line ln of file.
+// gen+1 is Kelp line ln of file.
 type lineMap struct {
 	gen  int
 	file string
@@ -222,9 +222,9 @@ func (x *lineIndex) maps(rel string) []lineMap {
 	return ms
 }
 
-// toLine maps a generated position to its Line position through the
+// toKelp maps a generated position to its Kelp position through the
 // nearest //line directive above it.
-func (x *lineIndex) toLine(rel string, line, col int, known map[string]bool) diag.Span {
+func (x *lineIndex) toKelp(rel string, line, col int, known map[string]bool) diag.Span {
 	var last *lineMap
 	for i, m := range x.maps(rel) {
 		if m.gen < line {
@@ -234,7 +234,7 @@ func (x *lineIndex) toLine(rel string, line, col int, known map[string]bool) dia
 	if last == nil {
 		return diag.Span{}
 	}
-	return spanAt(matchLnFile(last.file, known), last.line+(line-last.gen-1), col)
+	return spanAt(matchKelpFile(last.file, known), last.line+(line-last.gen-1), col)
 }
 
 type goPos struct {
@@ -242,7 +242,7 @@ type goPos struct {
 	line int
 }
 
-// toGo finds the generated line a Line position was emitted at.
+// toGo finds the generated line a Kelp position was emitted at.
 func (x *lineIndex) toGo(s diag.Span) (goPos, bool) {
 	var files []string
 	_ = filepath.WalkDir(x.gen, func(p string, d os.DirEntry, err error) error {
@@ -258,7 +258,7 @@ func (x *lineIndex) toGo(s diag.Span) (goPos, bool) {
 	for _, f := range files {
 		for _, m := range x.maps(f) {
 			d := s.Start.Line - m.line
-			if d < 0 || found && d >= dist || matchLnFile(m.file, map[string]bool{s.File: true}) != s.File {
+			if d < 0 || found && d >= dist || matchKelpFile(m.file, map[string]bool{s.File: true}) != s.File {
 				continue
 			}
 			best, found, dist = goPos{file: f, line: m.gen + 1 + d}, true, d

@@ -1,8 +1,8 @@
 package core
 
 import (
-	"line/internal/diag"
-	"line/internal/types"
+	"kelp/internal/diag"
+	"kelp/internal/types"
 )
 
 // Info is embedded in every expression and pattern: its source span (for
@@ -91,7 +91,7 @@ type Method struct {
 	Index int
 }
 
-// Call calls a Line function value with exactly as many arguments as its
+// Call calls a Kelp function value with exactly as many arguments as its
 // arity. The emitter calls directly when Fn is a Global or a DictApp of a
 // Global, and through the function value otherwise.
 type Call struct {
@@ -102,7 +102,9 @@ type Call struct {
 
 // Perform calls an effect operation: the emitter looks up the innermost
 // handler frame for Effect and calls clause Index (doc/architecture.md,
-// "Effects at runtime").
+// "Effects at runtime"). For the operations of types.TestEffect the emitter
+// passes the call site (Info.Span) as one extra trailing argument, so the
+// test runner can report where an assert failed.
 type Perform struct {
 	Info
 	Effect types.QName
@@ -238,7 +240,11 @@ type Update struct {
 	Fields []Field
 }
 
-// Handle evaluates Body under a new handler frame for Effects.
+// Handle evaluates Body under a new handler frame for Effects. It is what a
+// handling match (a source match with operation arms) elaborates to: the
+// operation arms become Effects' clauses, and the pattern and else arms
+// become the Return clause, whose body is an ordinary Match on the result.
+// A handling match with no result arms has no Return clause.
 //
 // ID is unique within the module and identifies this handle expression to
 // the Abort nodes in its clauses. Each clause body runs in the context
@@ -270,7 +276,7 @@ type Clause struct {
 	Body   Expr
 }
 
-// ReturnClause is "return(x) => body".
+// ReturnClause receives the handled computation's normal result.
 type ReturnClause struct {
 	Span  diag.Span
 	Param *Var
@@ -317,7 +323,8 @@ type Stmt interface {
 	stmtNode()
 }
 
-// Let binds an irrefutable pattern.
+// Let binds an irrefutable pattern: a source binding "x = e",
+// "Type x = e" or "(a, b) = e".
 type Let struct {
 	Span  diag.Span
 	Pat   Pattern
@@ -329,29 +336,8 @@ type Do struct {
 	X Expr
 }
 
-// Assert is "assert e" in a test. When the test fails, the runner reports
-// Source (the source text of e) at Span. For "assert a == b", Eq is set and
-// Cond is nil: the emitter evaluates Left and Right once, compares them
-// with the Eq dictionary's eq method and, on failure, shows both with the
-// Show dictionary if there is one.
-type Assert struct {
-	Span   diag.Span
-	Source string
-	Cond   Expr
-	Eq     *AssertEq
-}
-
-// AssertEq is the "a == b" form of an assertion.
-type AssertEq struct {
-	Left, Right Expr
-	Eq          Dict
-	// Show is nil when the operands' type has no Show instance.
-	Show Dict
-}
-
-func (*Let) stmtNode()    {}
-func (*Do) stmtNode()     {}
-func (*Assert) stmtNode() {}
+func (*Let) stmtNode() {}
+func (*Do) stmtNode()  {}
 
 // ---------------------------------------------------------------------------
 // Dictionaries

@@ -1,8 +1,8 @@
 package check
 
 import (
-	"line/internal/diag"
-	"line/internal/goimport"
+	"kelp/internal/diag"
+	"kelp/internal/goimport"
 )
 
 // Diagnostic codes of the checker: E0200-E0499.
@@ -19,13 +19,13 @@ const (
 	CodeUnknownImport          diag.Code = "E0201" // an imported module missing from Config.Deps
 	CodeDuplicateDefinition    diag.Code = "E0202" // a name defined twice in one namespace
 	CodeNotExported            diag.Code = "E0203" // an imported name the module does not export
-	CodeExportWithoutSignature diag.Code = "E0204" // "export" on a value without a signature
-	CodeMissingDefinition      diag.Code = "E0205" // a signature without a definition outside the standard library
+	CodeExportWithoutSignature diag.Code = "E0204" // retired: separate signatures no longer exist
+	CodeMissingDefinition      diag.Code = "E0205" // a function or constant without a body (a native) outside the standard library
 	CodeAmbiguousName          diag.Code = "E0206" // an unqualified name brought in by two imports
 	CodeOrphanInstance         diag.Code = "E0207" // an instance outside its class's and its head's modules
 	CodeDuplicateInstance      diag.Code = "E0208" // two instances for one class and head
-	CodeBadMain                diag.Code = "E0209" // main without the type () -> Unit ! {Go}
-	CodeMisplacedSignature     diag.Code = "E0210" // a signature not followed by its definition
+	CodeBadMain                diag.Code = "E0209" // main not declared as export { Go } main() -> Unit
+	CodeMisplacedSignature     diag.Code = "E0210" // retired: separate signatures no longer exist
 
 	CodeTypeMismatch        diag.Code = "E0300" // two types that do not unify
 	CodeKindMismatch        diag.Code = "E0301" // a type used at the wrong kind
@@ -43,15 +43,15 @@ const (
 	CodeUnknownMethod       diag.Code = "E0313" // an instance defines a method its class lacks
 
 	CodeUnhandledEffect     diag.Code = "E0400" // an effect left in a row that must not have it
-	CodeIncompleteHandler   diag.Code = "E0401" // a handle missing a clause for an operation
-	CodeAbortOutsideHandler diag.Code = "E0402" // abort outside a handler clause
-	CodeUnknownOperation    diag.Code = "E0403" // a handler clause for an unknown operation
-	CodeEffectfulTest       diag.Code = "E0404" // a test performing effects other than Go
-	CodeAssertOutsideTest   diag.Code = "E0405" // assert outside a test body
-	CodeEffectfulTopLevel   diag.Code = "E0406" // a top-level value (not a function) with effects
+	CodeIncompleteHandler   diag.Code = "E0401" // a handling match missing an arm for an operation of an effect it handles
+	CodeAbortOutsideHandler diag.Code = "E0402" // abort outside an operation arm
+	CodeUnknownOperation    diag.Code = "E0403" // an operation arm for an unknown operation
+	CodeEffectfulTest       diag.Code = "E0404" // a test requiring anything but Test and Go
+	CodeAssertOutsideTest   diag.Code = "E0405" // retired: assert is now an operation of the Test effect
+	CodeEffectfulTopLevel   diag.Code = "E0406" // a constant whose value performs effects
 
 	CodeNonExhaustive  diag.Code = "E0450" // a match that misses a case (named in the message)
-	CodeRefutable      diag.Code = "E0451" // a refutable pattern in let, a parameter or a clause
+	CodeRefutable      diag.Code = "E0451" // a refutable pattern in a binding, a lambda or an operation arm
 	CodePatternArity   diag.Code = "E0452" // a constructor pattern with the wrong number of fields
 	CodeUnreachableArm diag.Code = "E0453" // a match arm no value can reach (warning)
 )
@@ -60,8 +60,18 @@ const (
 const (
 	CodeBadInstanceHead diag.Code = "E0211" // an instance head that is not a constructor applied to distinct variables
 	CodeBadNative       diag.Code = "E0212" // a native signature with constraints, or a native outside a function type
-	CodeDuplicateClause diag.Code = "E0407" // two handler clauses for one operation
-	CodeBadTestBody     diag.Code = "E0408" // a test body whose value is not Unit
+	CodeDuplicateClause diag.Code = "E0407" // two operation arms for one operation
+	CodeBadTestBody     diag.Code = "E0408" // a test whose result type is not Unit
+)
+
+// Codes added for the redesigned syntax (doc/architecture.md, "Checking
+// conventions").
+const (
+	CodeNotEffectOrClass diag.Code = "E0213" // a requirement naming something that is neither an effect nor a class
+	CodeRebinding        diag.Code = "E0214" // binding a name already bound locally
+	CodeJSImport         diag.Code = "E0215" // import js, reserved for the JavaScript backend
+	CodeInstanceOnRecord diag.Code = "E0216" // an instance for a record type
+	CodeBadRequirement   diag.Code = "E0217" // an effect where only classes are allowed, a class in a function type's braces, or two row variables
 )
 
 // Go-import codes, reported by the checker with spans.

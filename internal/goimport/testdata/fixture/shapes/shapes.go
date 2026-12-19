@@ -183,7 +183,7 @@ func Chan() chan int { return nil }
 // Array takes an array.
 func Array(a [4]byte) {}
 
-// Ints takes []int, which has no injective Line type.
+// Ints takes []int, which has no injective Kelp type.
 func Ints(xs []int) {}
 
 // Small takes an int8.

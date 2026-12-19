@@ -129,33 +129,33 @@ func (s *GoSignature) write(b *strings.Builder) {
 	}
 }
 
-// GoConv says how a value crosses the boundary between Line's uniform
+// GoConv says how a value crosses the boundary between Kelp's uniform
 // representation (a Go any) and a Go value of a specific type. Conversions
-// for parameters run Line to Go; for results, fields, variables and
-// constants they run Go to Line. doc/architecture.md, "Go calls", gives the
+// for parameters run Kelp to Go; for results, fields, variables and
+// constants they run Go to Kelp. doc/architecture.md, "Go calls", gives the
 // Go code the emitter writes for each.
 type GoConv uint8
 
 const (
 	// ConvNone passes the value unchanged: a Go result already is a valid
-	// Line value (string, bool, float64, int32, int64, and every opaque Go
-	// value), and a Line value passed to an any parameter needs nothing.
+	// Kelp value (string, bool, float64, int32, int64, and every opaque Go
+	// value), and a Kelp value passed to an any parameter needs nothing.
 	ConvNone GoConv = iota
-	// ConvAssert converts a Line value to the parameter's Go type with a
+	// ConvAssert converts a Kelp value to the parameter's Go type with a
 	// type assertion, x.(T). Used for basic types that need no numeric
 	// change and for every opaque Go type, interfaces included.
 	ConvAssert
-	// ConvIntToGo converts an Int64 Line value to a Go int parameter:
+	// ConvIntToGo converts an Int64 Kelp value to a Go int parameter:
 	// int(x.(int64)).
 	ConvIntToGo
 	// ConvIntFromGo converts a Go int result to Int64: int64(r).
 	ConvIntFromGo
-	// ConvWrapLineFunc wraps a Line function value as a Go func of the
+	// ConvWrapKelpFunc wraps a Kelp function value as a Go func of the
 	// parameter's type; GoValue.Func describes the callback's own
-	// conversions (its parameters convert Go to Line, its results Line to
+	// conversions (its parameters convert Go to Kelp, its results Kelp to
 	// Go).
-	ConvWrapLineFunc
-	// ConvWrapGoFunc wraps a Go func result as a Line function value;
+	ConvWrapKelpFunc
+	// ConvWrapGoFunc wraps a Go func result as a Kelp function value;
 	// GoValue.Func describes the conversions.
 	ConvWrapGoFunc
 )
@@ -164,14 +164,14 @@ const (
 // result, or the value read from a variable, constant or field.
 type GoValue struct {
 	Go GoType
-	// Line is the Line type of the position. It is nil for a parameter of
-	// type any, which accepts any Line value of a primitive or Go type.
-	Line Type
+	// Kelp is the Kelp type of the position. It is nil for a parameter of
+	// type any, which accepts any Kelp value of a primitive or Go type.
+	Kelp Type
 	Conv GoConv
-	// Func is set for ConvWrapLineFunc and ConvWrapGoFunc. It is also set
+	// Func is set for ConvWrapKelpFunc and ConvWrapGoFunc. It is also set
 	// on a ConvAssert parameter whose Go type is a named func type
-	// (http.HandlerFunc): when the checker accepted a Line function there
-	// (Importer.AssignableTo), the emitter wraps it as for ConvWrapLineFunc
+	// (http.HandlerFunc): when the checker accepted a Kelp function there
+	// (Importer.AssignableTo), the emitter wraps it as for ConvWrapKelpFunc
 	// with this plan and converts the func literal to the named type;
 	// an argument that already is a Go value of the named type is asserted.
 	Func *GoFunc
@@ -180,12 +180,12 @@ type GoValue struct {
 	// right after the call and stops the program with a message naming the
 	// Go object when it is nil. Values of type error are never
 	// nil-checked: nil is the normal "no error" value. Inside a
-	// ConvWrapLineFunc plan it is set on the callback's parameters, which
+	// ConvWrapKelpFunc plan it is set on the callback's parameters, which
 	// are the values arriving from Go there.
 	NilCheck bool
 }
 
-// GoFunc is the Line view of a Go function or method signature.
+// GoFunc is the Kelp view of a Go function or method signature.
 type GoFunc struct {
 	// Params are the fixed parameters, without the receiver and without a
 	// variadic parameter.
@@ -202,10 +202,10 @@ type GoFunc struct {
 	// is never set in the plan of a callback (a func-typed parameter or
 	// result): there an error result is an ordinary Go.Error value.
 	Error bool
-	// Result is the Line result type described by Results: Unit, the single
-	// result's Line type, or a Tuple of them.
+	// Result is the Kelp result type described by Results: Unit, the single
+	// result's Kelp type, or a Tuple of them.
 	//
-	// The Line function type of a call is then (Params[i].Line, ...) ->
+	// The Kelp function type of a call is then (Params[i].Kelp, ...) ->
 	// Result ! {Go} (plus Fail<Go.Error> when Error is set). The checker
 	// builds it per use, substituting a fresh type for each any-typed
 	// parameter and appending the variadic arguments.
@@ -243,7 +243,7 @@ type GoObject struct {
 	Value *GoValue
 	// Const is, for constants, the exact value as go/constant prints it.
 	Const string
-	// Type is set for GoObjType: the Line type the Go type maps to (a *Con
+	// Type is set for GoObjType: the Kelp type the Go type maps to (a *Con
 	// with a "go:" QName).
 	Type Type
 	// Unsupported is non-empty when the member exists but cannot be used in

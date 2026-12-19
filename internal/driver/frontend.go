@@ -7,13 +7,13 @@ import (
 	"strings"
 	"sync"
 
-	"line/internal/check"
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/emit"
-	"line/internal/goimport"
-	"line/internal/iface"
-	"line/internal/syntax"
+	"kelp/internal/check"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/emit"
+	"kelp/internal/goimport"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
 )
 
 // frontend is everything the driver calls in the other compiler packages.

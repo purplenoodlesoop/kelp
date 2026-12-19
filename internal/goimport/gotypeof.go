@@ -1,6 +1,6 @@
 package goimport
 
-import "line/internal/types"
+import "kelp/internal/types"
 
 func goTypeOf(t types.Type) (types.GoType, bool) {
 	switch t := types.Resolve(t).(type) {

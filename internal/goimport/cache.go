@@ -46,7 +46,7 @@ import (
 const cacheSchema = "goimport-cache-1"
 
 // cacheDir decides where the cache lives: Config.CacheDir, else
-// $LINE_GOIMPORT_CACHE, else <user cache dir>/line/goimport. "off" (or
+// $KELP_GOIMPORT_CACHE, else <user cache dir>/kelp/goimport. "off" (or
 // Config.NoCache) disables it.
 func cacheDir(cfg Config, env []string) string {
 	if cfg.NoCache {
@@ -54,7 +54,7 @@ func cacheDir(cfg Config, env []string) string {
 	}
 	dir := cfg.CacheDir
 	if dir == "" {
-		dir, _ = lookupEnv(env, "LINE_GOIMPORT_CACHE")
+		dir, _ = lookupEnv(env, "KELP_GOIMPORT_CACHE")
 	}
 	if dir == "off" {
 		return ""
@@ -64,7 +64,7 @@ func cacheDir(cfg Config, env []string) string {
 		if err != nil {
 			return ""
 		}
-		dir = filepath.Join(base, "line", "goimport")
+		dir = filepath.Join(base, "kelp", "goimport")
 	}
 	return dir
 }

@@ -4,11 +4,11 @@ import (
 	"sort"
 	"strings"
 
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/iface"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // checker is the state of one module check. It is used by one goroutine.
@@ -23,7 +23,7 @@ type checker struct {
 	// Namespaces.
 	local     *scope                 // the module's own declarations
 	prelude   *scope                 // the implicit Prelude, nil inside it
-	imports   []*importInfo          // Line imports in source order
+	imports   []*importInfo          // Kelp imports in source order
 	quals     map[string]*importInfo // qualifier -> import
 	goImports []*goImportInfo
 	goQuals   map[string]*goImportInfo

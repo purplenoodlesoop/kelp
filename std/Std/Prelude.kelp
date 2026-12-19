@@ -1,0 +1,425 @@
+// Std.Prelude: imported implicitly and unqualified by every other module.
+//
+// DRAFT. This file fixes the names the compiler depends on (see
+// doc/architecture.md, "Prelude contract"): the effects Go, Fail, State and
+// Test, the classes Eq, Ord, Show, Num and Append with the operator methods
+// listed in internal/types/builtin.go, and the natives that rt implements.
+// The checker engineer owns the Kelp code; the emitter engineer owns the
+// natives in rt.
+//
+// The built-in types Int, Int64, Float, String, Bool, Unit and Array are
+// declared by the compiler (types.Builtins) and exported from here.
+//
+// A function or constant declared without a body is a native: it is allowed
+// only in the standard library and implemented in rt as
+// N_Std_Prelude_<name>. Natives take and return only built-in types, tuples,
+// records, functions and Go types, never variant types declared in Kelp (rt
+// cannot import the generated Prelude package); the *Cmp natives therefore
+// return -1, 0 or 1.
+
+// Effects
+
+export effect Go {}
+
+export effect Fail<e> {
+  fail(e error) -> a
+}
+
+export effect State<s> {
+  get() -> s,
+  put(s value) -> Unit
+}
+
+// The test runner handles Test. Every call of an operation carries its call
+// site, so a failure is reported where assert or assertEqual was written.
+// assertEqual compares and shows its arguments structurally.
+export effect Test {
+  assert(Bool condition) -> Unit,
+  assertEqual(a expected, a actual) -> Unit
+}
+
+export { r } runState(s initial, { State<s>, r } () -> a action) -> (a, s)
+
+// Types
+
+export type Option<a> {
+  Some(a),
+  None
+}
+
+export type Result<e, a> {
+  Err(e),
+  Ok(a)
+}
+
+export type Ordering {
+  Less,
+  Equal,
+  Greater
+}
+
+export { r } try({ Fail<e>, r } () -> a action) -> Result<e, a> {
+  match action() {
+    fail(error) -> abort Err(error),
+    else value -> Ok(value)
+  }
+}
+
+// Classes
+
+export class Eq<a> {
+  eq(a left, a right) -> Bool,
+  neq(a left, a right) -> Bool {
+    !eq(left, right)
+  }
+}
+
+export { Eq<a> } class Ord<a> {
+  compare(a left, a right) -> Ordering,
+  lt(a left, a right) -> Bool {
+    match compare(left, right) {
+      Less -> True,
+      else -> False
+    }
+  },
+  le(a left, a right) -> Bool {
+    match compare(left, right) {
+      Greater -> False,
+      else -> True
+    }
+  },
+  gt(a left, a right) -> Bool {
+    match compare(left, right) {
+      Greater -> True,
+      else -> False
+    }
+  },
+  ge(a left, a right) -> Bool {
+    match compare(left, right) {
+      Less -> False,
+      else -> True
+    }
+  }
+}
+
+export class Show<a> {
+  show(a value) -> String
+}
+
+export class Num<a> {
+  add(a left, a right) -> a,
+  sub(a left, a right) -> a,
+  mul(a left, a right) -> a,
+  div(a left, a right) -> a,
+  mod(a left, a right) -> a,
+  negate(a value) -> a,
+  fromInt(Int64 value) -> a
+}
+
+export class Append<a> {
+  append(a left, a right) -> a
+}
+
+export class Functor<f> {
+  map(f<a> value, (a) -> b fn) -> f<b>
+}
+
+export { Functor<f> } class Applicative<f> {
+  pure(a value) -> f<a>,
+  apply(f<(a) -> b> fns, f<a> values) -> f<b>
+}
+
+export { Applicative<m> } class Monad<m> {
+  bind(m<a> value, (a) -> m<b> fn) -> m<b>
+}
+
+// Helpers
+
+ordering(Int c) -> Ordering {
+  match c {
+    -1 -> Less,
+    0 -> Equal,
+    else -> Greater
+  }
+}
+
+// Natives
+
+intEq(Int, Int) -> Bool
+intCmp(Int, Int) -> Int
+intShow(Int) -> String
+intAdd(Int, Int) -> Int
+intSub(Int, Int) -> Int
+intMul(Int, Int) -> Int
+intDiv(Int, Int) -> Int
+intMod(Int, Int) -> Int
+intNegate(Int) -> Int
+intFromInt64(Int64) -> Int
+
+int64Eq(Int64, Int64) -> Bool
+int64Cmp(Int64, Int64) -> Int
+int64Show(Int64) -> String
+int64Add(Int64, Int64) -> Int64
+int64Sub(Int64, Int64) -> Int64
+int64Mul(Int64, Int64) -> Int64
+int64Div(Int64, Int64) -> Int64
+int64Mod(Int64, Int64) -> Int64
+int64Negate(Int64) -> Int64
+
+floatEq(Float, Float) -> Bool
+floatCmp(Float, Float) -> Int
+floatShow(Float) -> String
+floatAdd(Float, Float) -> Float
+floatSub(Float, Float) -> Float
+floatMul(Float, Float) -> Float
+floatDiv(Float, Float) -> Float
+floatMod(Float, Float) -> Float
+floatNegate(Float) -> Float
+floatFromInt64(Int64) -> Float
+
+stringEq(String, String) -> Bool
+stringCmp(String, String) -> Int
+stringQuote(String) -> String
+stringAppend(String, String) -> String
+
+export arrayLength(Array<a>) -> Int
+export arrayGet(Array<a>, Int) -> a
+arrayAppend(Array<a>, Array<a>) -> Array<a>
+arrayMap(Array<a>, (a) -> b) -> Array<b>
+arrayFold(Array<a>, b, (b, a) -> b) -> b
+arrayFlatMap(Array<a>, (a) -> Array<b>) -> Array<b>
+
+// Instances for built-in types
+
+instance Eq<Int> {
+  eq(left, right) { intEq(left, right) }
+}
+
+instance Ord<Int> {
+  compare(left, right) { ordering(intCmp(left, right)) }
+}
+
+instance Show<Int> {
+  show(value) { intShow(value) }
+}
+
+instance Num<Int> {
+  add(left, right) { intAdd(left, right) },
+  sub(left, right) { intSub(left, right) },
+  mul(left, right) { intMul(left, right) },
+  div(left, right) { intDiv(left, right) },
+  mod(left, right) { intMod(left, right) },
+  negate(value) { intNegate(value) },
+  fromInt(value) { intFromInt64(value) }
+}
+
+instance Eq<Int64> {
+  eq(left, right) { int64Eq(left, right) }
+}
+
+instance Ord<Int64> {
+  compare(left, right) { ordering(int64Cmp(left, right)) }
+}
+
+instance Show<Int64> {
+  show(value) { int64Show(value) }
+}
+
+instance Num<Int64> {
+  add(left, right) { int64Add(left, right) },
+  sub(left, right) { int64Sub(left, right) },
+  mul(left, right) { int64Mul(left, right) },
+  div(left, right) { int64Div(left, right) },
+  mod(left, right) { int64Mod(left, right) },
+  negate(value) { int64Negate(value) },
+  fromInt(value) { value }
+}
+
+instance Eq<Float> {
+  eq(left, right) { floatEq(left, right) }
+}
+
+instance Ord<Float> {
+  compare(left, right) { ordering(floatCmp(left, right)) }
+}
+
+instance Show<Float> {
+  show(value) { floatShow(value) }
+}
+
+instance Num<Float> {
+  add(left, right) { floatAdd(left, right) },
+  sub(left, right) { floatSub(left, right) },
+  mul(left, right) { floatMul(left, right) },
+  div(left, right) { floatDiv(left, right) },
+  mod(left, right) { floatMod(left, right) },
+  negate(value) { floatNegate(value) },
+  fromInt(value) { floatFromInt64(value) }
+}
+
+instance Eq<String> {
+  eq(left, right) { stringEq(left, right) }
+}
+
+instance Ord<String> {
+  compare(left, right) { ordering(stringCmp(left, right)) }
+}
+
+instance Show<String> {
+  show(value) { stringQuote(value) }
+}
+
+instance Append<String> {
+  append(left, right) { stringAppend(left, right) }
+}
+
+instance Eq<Bool> {
+  eq(left, right) { if left { right } else { !right } }
+}
+
+instance Show<Bool> {
+  show(value) { if value { "True" } else { "False" } }
+}
+
+instance Eq<Unit> {
+  eq(left, right) { True }
+}
+
+instance Show<Unit> {
+  show(value) { "()" }
+}
+
+// Instances for Option, Result and Array
+
+{ Eq<a> } instance Eq<Option<a>> {
+  eq(left, right) {
+    match (left, right) {
+      (Some(x), Some(y)) -> x == y,
+      (None, None) -> True,
+      else -> False
+    }
+  }
+}
+
+{ Show<a> } instance Show<Option<a>> {
+  show(value) {
+    match value {
+      Some(x) -> "Some(" ++ show(x) ++ ")",
+      None -> "None"
+    }
+  }
+}
+
+instance Functor<Option> {
+  map(value, fn) {
+    match value {
+      Some(x) -> Some(fn(x)),
+      None -> None
+    }
+  }
+}
+
+instance Applicative<Option> {
+  pure(value) { Some(value) },
+  apply(fns, values) {
+    match (fns, values) {
+      (Some(fn), Some(x)) -> Some(fn(x)),
+      else -> None
+    }
+  }
+}
+
+instance Monad<Option> {
+  bind(value, fn) {
+    match value {
+      Some(x) -> fn(x),
+      None -> None
+    }
+  }
+}
+
+{ Eq<e>, Eq<a> } instance Eq<Result<e, a>> {
+  eq(left, right) {
+    match (left, right) {
+      (Ok(x), Ok(y)) -> x == y,
+      (Err(x), Err(y)) -> x == y,
+      else -> False
+    }
+  }
+}
+
+{ Show<e>, Show<a> } instance Show<Result<e, a>> {
+  show(value) {
+    match value {
+      Ok(x) -> "Ok(" ++ show(x) ++ ")",
+      Err(x) -> "Err(" ++ show(x) ++ ")"
+    }
+  }
+}
+
+instance Functor<Result<e>> {
+  map(value, fn) {
+    match value {
+      Ok(x) -> Ok(fn(x)),
+      Err(x) -> Err(x)
+    }
+  }
+}
+
+instance Applicative<Result<e>> {
+  pure(value) { Ok(value) },
+  apply(fns, values) {
+    match (fns, values) {
+      (Ok(fn), Ok(x)) -> Ok(fn(x)),
+      (Err(x), _) -> Err(x),
+      (_, Err(x)) -> Err(x)
+    }
+  }
+}
+
+instance Monad<Result<e>> {
+  bind(value, fn) {
+    match value {
+      Ok(x) -> fn(x),
+      Err(x) -> Err(x)
+    }
+  }
+}
+
+{ Eq<a> } instance Eq<Array<a>> {
+  eq(left, right) {
+    arrayLength(left) == arrayLength(right) && arrayEqFrom(left, right, 0)
+  }
+}
+
+{ Eq<a> } arrayEqFrom(Array<a> left, Array<a> right, Int index) -> Bool {
+  if index >= arrayLength(left) {
+    True
+  } else {
+    arrayGet(left, index) == arrayGet(right, index) && arrayEqFrom(left, right, index + 1)
+  }
+}
+
+{ Show<a> } instance Show<Array<a>> {
+  show(values) {
+    inner = arrayFold(values, "", (text, x) -> if text == "" { show(x) } else { text ++ ", " ++ show(x) })
+    "[" ++ inner ++ "]"
+  }
+}
+
+instance Append<Array<a>> {
+  append(left, right) { arrayAppend(left, right) }
+}
+
+instance Functor<Array> {
+  map(value, fn) { arrayMap(value, fn) }
+}
+
+instance Applicative<Array> {
+  pure(value) { [value] },
+  apply(fns, values) { arrayFlatMap(fns, (fn) -> arrayMap(values, fn)) }
+}
+
+instance Monad<Array> {
+  bind(value, fn) { arrayFlatMap(value, fn) }
+}

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // Every Go identifier the emitter writes is built from Escape and Sep, so
@@ -61,7 +61,7 @@ func TestDumpIsDeterministic(t *testing.T) {
 			Params: []*Var{},
 			Body:   body,
 		}},
-		Tests: []*Test{{Name: "t", Pure: true, Body: &Lit{Kind: LitBool, Bool: true}}},
+		Tests: []*Test{{Name: "run", Def: types.QName{Module: "Main", Name: "run"}, Pure: true}},
 	}
 	var a, b bytes.Buffer
 	if err := Dump(&a, m, DumpOptions{Width: 60}); err != nil {
@@ -79,7 +79,7 @@ func TestDumpIsDeterministic(t *testing.T) {
       (handler Std.Prelude.Fail
         (clause fail #0 (e#2) (abort #1 e#2)))
       (return x#1 x#1)))
-  (test "t" pure (lit Bool true)))
+  (test "run" pure Main.run))
 `
 	if a.String() != want || b.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", a.String(), want)

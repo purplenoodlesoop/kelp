@@ -7,7 +7,7 @@
 //     Instance.Context) and explicit arguments (DictApp), and methods are
 //     selected from dictionaries (Method);
 //   - operators are resolved to method calls, or to BoolOp for && || !;
-//   - every call is classified: Call (a Line function value), Perform (an
+//   - every call is classified: Call (a Kelp function value), Perform (an
 //     effect operation) or GoCall (a Go function or method, carrying the Go
 //     object with its full conversion plan);
 //   - pattern matches are exhaustive (checked) and keep nested patterns;
@@ -21,8 +21,8 @@
 package core
 
 import (
-	"line/internal/diag"
-	"line/internal/types"
+	"kelp/internal/diag"
+	"kelp/internal/types"
 )
 
 // Module is the core of one checked module.
@@ -31,7 +31,7 @@ type Module struct {
 	Name string
 	// File is the source file's span name (diag.Span.File).
 	File string
-	// Imports are the direct Line imports, sorted, including Std.Prelude
+	// Imports are the direct Kelp imports, sorted, including Std.Prelude
 	// for every module but itself.
 	Imports []string
 	// GoImports are the module's "import go" lines in source order.
@@ -47,7 +47,7 @@ type Module struct {
 	Instances []*Instance
 	// Defs are the top-level values, in source order, including natives.
 	Defs []*Def
-	// Tests are the test blocks, in source order.
+	// Tests mark the Defs that are tests, in source order.
 	Tests []*Test
 }
 
@@ -129,17 +129,20 @@ type MethodImpl struct {
 	Body   Expr
 }
 
-// Test is a test block.
+// Test is a test: a top-level function with no parameters and result
+// Unit whose requirements include the Test effect (SPEC.md "Tests"). The
+// function itself is an ordinary Def of the module; Test only marks it.
 type Test struct {
-	// Name is the test's string, unique within its module.
+	// Name is the function's name, unique within its module.
 	Name string
+	// Def is the QName of the test's Def.
+	Def  types.QName
 	Span diag.Span
-	// Effects is the body's inferred row; it contains at most Go.
+	// Effects is the function's row without Test; it contains at most Go.
 	Effects *types.EffectRow
 	// Pure is set when Effects is empty: the result may be cached, and
-	// "line test" reports purity either way.
+	// "kelp test" reports purity either way.
 	Pure bool
-	Body Expr
 }
 
 // Var is a local variable: a parameter, a let or pattern binding, a clause

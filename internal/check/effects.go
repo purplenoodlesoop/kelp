@@ -3,10 +3,10 @@ package check
 import (
 	"strings"
 
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // effects records that the expression at span performs row: the row must

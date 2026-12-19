@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 type errCase struct {
@@ -119,7 +119,7 @@ var errCases = []errCase{
 func TestErrors(t *testing.T) {
 	for _, c := range errCases {
 		t.Run(c.name, func(t *testing.T) {
-			m, ds := Parse("e.ln", []byte(c.src))
+			m, ds := Parse("e.kelp", []byte(c.src))
 			got := diagKeys(ds)
 			if strings.Join(got, "\n") != strings.Join(c.want, "\n") {
 				t.Errorf("diagnostics:\ngot:\n%s\nwant:\n%s\nfull:\n%s", strings.Join(got, "\n"), strings.Join(c.want, "\n"), formatDiags(ds))
@@ -135,14 +135,14 @@ func TestErrors(t *testing.T) {
 					t.Errorf("fix = %s, want %s", f, c.fix)
 				}
 			}
-			checkSpans(t, "e.ln", []byte(c.src), m, ds)
+			checkSpans(t, "e.kelp", []byte(c.src), m, ds)
 		})
 	}
 }
 
 func TestSemicolonMessage(t *testing.T) {
-	_, ds := Parse("e.ln", []byte("x = 1;\n"))
-	if len(ds) != 1 || ds[0].Message != "Line has no semicolons" || ds[0].Fix == nil {
+	_, ds := Parse("e.kelp", []byte("x = 1;\n"))
+	if len(ds) != 1 || ds[0].Message != "Kelp has no semicolons" || ds[0].Fix == nil {
 		t.Fatalf("got %v", ds)
 	}
 }
@@ -156,11 +156,11 @@ func TestTooDeep(t *testing.T) {
 		"x = " + strings.Repeat("{ ", 5000) + "\n",
 		"x = " + strings.Repeat("a ++ ", 5000) + "a\n",
 	} {
-		m, ds := Parse("e.ln", []byte(src))
+		m, ds := Parse("e.kelp", []byte(src))
 		if !diag.HasErrors(ds) && strings.Count(src, "++") == 0 {
 			t.Errorf("no error for deep nesting")
 		}
-		checkSpans(t, "e.ln", []byte(src), m, ds)
+		checkSpans(t, "e.kelp", []byte(src), m, ds)
 	}
 }
 
@@ -168,14 +168,14 @@ func TestTooDeep(t *testing.T) {
 // never looks at the rest of the file.
 func TestParseImportsCheap(t *testing.T) {
 	src := "// header\nimport Std.Map\n\nimport go \"fmt\" as Fmt\nx = 1\n" + "\x00\xff ### \"unterminated\n"
-	ims, ds := ParseImports("a.ln", []byte(src))
+	ims, ds := ParseImports("a.kelp", []byte(src))
 	if len(ds) != 0 || len(ims) != 2 {
 		t.Fatalf("imports %d, diagnostics %v", len(ims), ds)
 	}
 	if ims[0].Path != "Std.Map" || ims[1].Path != "fmt" || ims[1].Alias != "Fmt" {
 		t.Fatalf("bad imports %+v", ims)
 	}
-	_, all := Parse("a.ln", []byte(src))
+	_, all := Parse("a.kelp", []byte(src))
 	if len(all) == 0 {
 		t.Fatal("Parse should report the junk")
 	}

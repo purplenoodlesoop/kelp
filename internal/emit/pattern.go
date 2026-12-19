@@ -3,8 +3,8 @@ package emit
 import (
 	"strconv"
 
-	"line/internal/core"
-	"line/internal/diag"
+	"kelp/internal/core"
+	"kelp/internal/diag"
 )
 
 // trivial reports whether p matches anything and binds nothing used.

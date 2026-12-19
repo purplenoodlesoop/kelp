@@ -12,8 +12,8 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"line/internal/diag"
-	"line/internal/iface"
+	"kelp/internal/diag"
+	"kelp/internal/iface"
 )
 
 // The incremental cache (doc/decisions-driver.md, "Cache").
@@ -114,7 +114,7 @@ func (h *hasher) add(fields ...string) {
 // dependency with its interface fingerprint, sorted by module path.
 func moduleKey(compiler string, m *module, srcHash string, deps [][2]string, goEnv string) string {
 	h, sum := newHasher()
-	h.add("line-module", strconv.Itoa(cacheFormat), strconv.Itoa(iface.Version), compiler, m.module, m.file, strconv.FormatBool(m.std), srcHash)
+	h.add("kelp-module", strconv.Itoa(cacheFormat), strconv.Itoa(iface.Version), compiler, m.module, m.file, strconv.FormatBool(m.std), srcHash)
 	h.add("deps", strconv.Itoa(len(deps)))
 	for _, d := range deps {
 		h.add(d[0], d[1])
@@ -189,7 +189,7 @@ func compilerFingerprint(out string) (string, exeStamp) {
 	return Version + "+" + stamp.Hash, stamp
 }
 
-// goEnvKey identifies everything outside Line sources that can change
+// goEnvKey identifies everything outside Kelp sources that can change
 // what a Go import means: go.mod, go.sum, vendor/modules.txt, the go
 // toolchain binary, and the environment passed to the go command. It is
 // empty when go.mod replaces a module by a local directory, which the key
@@ -226,7 +226,7 @@ func goEnvKey(p *project, env []string) string {
 // the test modules (their keys) and the emit options.
 func testMainKey(compiler, emitKey string, modules []string, keys map[string]string) string {
 	h, sum := newHasher()
-	h.add("line-testmain", strconv.Itoa(cacheFormat), compiler, emitKey)
+	h.add("kelp-testmain", strconv.Itoa(cacheFormat), compiler, emitKey)
 	for _, m := range modules {
 		h.add(m, keys[m])
 	}

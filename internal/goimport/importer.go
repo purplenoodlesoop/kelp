@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // Real is the Importer backed by go/packages (New returns one). Besides the
@@ -141,7 +141,7 @@ const LoadMode = packages.NeedName | packages.NeedTypes | packages.NeedImports |
 
 // parseNoBodies parses a Go file and replaces every function body by
 // "for {}" (a terminating statement, so no "missing return"): only
-// declarations matter for the Line-facing API, and type-checking without
+// declarations matter for the Kelp-facing API, and type-checking without
 // bodies is about a third faster.
 func parseNoBodies(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
 	f, err := parser.ParseFile(fset, filename, src, parser.SkipObjectResolution)
@@ -548,12 +548,12 @@ func (r *Real) ListSelectors(recv types.GoType) []*types.GoObject {
 }
 
 // AssignableTo implements Importer with Go's assignability rules, over the
-// exact identities and method sets recorded for named types. Two Line
-// specifics: a Go func type value stands for a Line function (every Line
+// exact identities and method sets recorded for named types. Two Kelp
+// specifics: a Go func type value stands for a Kelp function (every Kelp
 // value of function type is one), which is assignable to an unnamed or
 // named func type exactly when it can be wrapped as one, that is when both
-// have the same Line function type; and it is never assignable to an
-// interface (any included), since a Line function has no Go type there.
+// have the same Kelp function type; and it is never assignable to an
+// interface (any included), since a Kelp function has no Go type there.
 func (r *Real) AssignableTo(value, target types.GoType) bool {
 	if hasUnsupported(value) || hasUnsupported(target) {
 		return false
@@ -573,9 +573,9 @@ func (r *Real) AssignableTo(value, target types.GoType) bool {
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		vf, err1 := r.planner.funcPlan(*value.Sig, wrapLine)
-		tf, err2 := r.planner.funcPlan(*sig, wrapLine)
-		return err1 == nil && err2 == nil && types.TypeString(funcLineType(vf)) == types.TypeString(funcLineType(tf))
+		vf, err1 := r.planner.funcPlan(*value.Sig, wrapKelp)
+		tf, err2 := r.planner.funcPlan(*sig, wrapKelp)
+		return err1 == nil && err2 == nil && types.TypeString(funcKelpType(vf)) == types.TypeString(funcKelpType(tf))
 	}
 	if target.Kind == types.GoAnyType {
 		return true

@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// Natives of Std.Prelude (std/Std/Prelude.ln). Each follows the ordinary
+// Natives of Std.Prelude (std/Std/Prelude.kelp). Each follows the ordinary
 // calling convention: the context, then one any per parameter.
 //
 // Arithmetic wraps on overflow like Go's; division and remainder truncate
@@ -85,7 +85,7 @@ func N_Std_Prelude_stringCmp(_ *Ctx, a, b any) any    { return cmp(a.(string), b
 func N_Std_Prelude_stringQuote(_ *Ctx, a any) any     { return Quote(a.(string)) }
 func N_Std_Prelude_stringAppend(_ *Ctx, a, b any) any { return a.(string) + b.(string) }
 
-// Quote renders s as a Line string literal: \" \\ \n \t are escaped,
+// Quote renders s as a Kelp string literal: \" \\ \n \t are escaped,
 // other non-printable characters and invalid bytes become \u{...}.
 func Quote(s string) string {
 	var b strings.Builder

@@ -2,14 +2,14 @@ package rt
 
 import "reflect"
 
-// Natives of Std.Go (std/Std/Go.ln): explicit conversions between Line
+// Natives of Std.Go (std/Std/Go.kelp): explicit conversions between Kelp
 // values and Go values.
 
 func N_Std_Go_errorMessage(_ *Ctx, e any) any  { return e.(error).Error() }
 func N_Std_Go_bytesToString(_ *Ctx, b any) any { return string(b.([]byte)) }
 func N_Std_Go_stringToBytes(_ *Ctx, s any) any { return []byte(s.(string)) }
 
-// N_Std_Go_sliceToArray copies a Go slice into a Line array, converting
+// N_Std_Go_sliceToArray copies a Go slice into a Kelp array, converting
 // each element as a Go result would be: a Go int becomes an Int64, every
 // other element stays as it is.
 func N_Std_Go_sliceToArray(_ *Ctx, s any) any {

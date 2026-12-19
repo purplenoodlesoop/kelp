@@ -12,14 +12,14 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"line/internal/check"
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/emit"
-	"line/internal/goimport"
-	"line/internal/iface"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/check"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/emit"
+	"kelp/internal/goimport"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // fakeFrontend stands in for the parser, checker and emitter. Its source
@@ -202,8 +202,8 @@ func (f *fakeFrontend) TestMain(ms []*core.Module, opt emit.Options) (emit.File,
 }
 
 var fakeStd = fstest.MapFS{
-	"Std/Prelude.ln": {Data: []byte("sig intAdd\n")},
-	"Std/Go.ln":      {Data: []byte("sig errorMessage\n")},
+	"Std/Prelude.kelp": {Data: []byte("sig intAdd\n")},
+	"Std/Go.kelp":      {Data: []byte("sig errorMessage\n")},
 }
 
 // fixture is a temporary project driven through the fake frontend.

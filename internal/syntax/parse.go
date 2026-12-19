@@ -1,4 +1,4 @@
-// Package syntax holds Line's tokens, lexer, AST and parser (SPEC.md
+// Package syntax holds Kelp's tokens, lexer, AST and parser (SPEC.md
 // sections 2 to 7).
 //
 // The parser engineer owns the behaviour of everything in this package; the
@@ -14,7 +14,7 @@ package syntax
 import (
 	"io"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 // Parse parses one source file. filename becomes Span.File of every node
@@ -61,7 +61,7 @@ func Dump(w io.Writer, n Node) error {
 	return dump(w, n, true)
 }
 
-// Format pretty-prints a module back to Line source in canonical layout.
+// Format pretty-prints a module back to Kelp source in canonical layout.
 // Parse(Format(m)) must produce an AST equal to m up to spans. Optional in
 // v0; used by round-trip tests once implemented.
 func Format(w io.Writer, m *Module) error {

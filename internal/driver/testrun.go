@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 // runTests runs the test binary and reads its results: one JSON object

@@ -1,4 +1,4 @@
-(Module 1:1-16:1 File="tests.ln"
+(Module 1:1-16:1 File="tests.kelp"
   Imports: []
   Decls: [
     (TestDecl 1:1-6:2 Name="arithmetic" NameSpan=1:6-1:18

@@ -7,13 +7,13 @@
 //
 // New returns the real importer (go/packages and go/types, with an on-disk
 // cache of translated packages); Fake is a map-backed Importer for tests of
-// other packages; Describe prints everything Line sees in a Go package.
+// other packages; Describe prints everything Kelp sees in a Go package.
 // doc/decisions-goimport.md records the choices made here.
 package goimport
 
 import (
-	"line/internal/diag"
-	"line/internal/types"
+	"kelp/internal/diag"
+	"kelp/internal/types"
 )
 
 // Config configures a real importer.
@@ -28,8 +28,8 @@ type Config struct {
 	// BuildFlags are passed to the go command.
 	BuildFlags []string
 	// CacheDir is the directory of the on-disk cache of translated
-	// packages. Empty means $LINE_GOIMPORT_CACHE, else
-	// <user cache dir>/line/goimport; "off" disables the cache.
+	// packages. Empty means $KELP_GOIMPORT_CACHE, else
+	// <user cache dir>/kelp/goimport; "off" disables the cache.
 	CacheDir string
 	// NoCache disables the on-disk cache.
 	NoCache bool
@@ -90,7 +90,7 @@ func New(cfg Config) Importer {
 	return NewReal(cfg)
 }
 
-// LineType maps a Go type to its Line type by the table of SPEC.md section
+// KelpType maps a Go type to its Kelp type by the table of SPEC.md section
 // 9: string, bool, float64 to String, Bool, Float; int32 (rune) to Int;
 // int, int64 to Int64; error to Go.Error; a named type P.T to the opaque
 // *types.Con with QName go:P.T; *T to Go.Ptr<T>; []byte to Go.Bytes; []T
@@ -100,20 +100,20 @@ func New(cfg Config) Importer {
 //
 // Named types are treated as opaque values here; the result does not
 // depend on what the named type is. int inside a pointer, slice or map is
-// refused, because Line's Int64 is Go's int64 and a []int is not a
+// refused, because Kelp's Int64 is Go's int64 and a []int is not a
 // []int64; so are func types there. A func type maps with callback rules:
 // an error result stays a Go.Error value.
-func LineType(t types.GoType) (types.Type, error) {
-	return zeroPlanner.LineType(t)
+func KelpType(t types.GoType) (types.Type, error) {
+	return zeroPlanner.KelpType(t)
 }
 
-// GoTypeOf maps a Line type back to the Go type of its values, for
+// GoTypeOf maps a Kelp type back to the Go type of its values, for
 // assignability questions and for the emitter's type assertions. It
-// reports false for Line types with no Go counterpart (data types,
+// reports false for Kelp types with no Go counterpart (data types,
 // records, tuples, Array, functions with effects other than Go).
 //
-// Int is int32, Int64 is int64 (never int: LineType merges the two, so the
-// inverse picks the Line type's own representation), Float float64, String
+// Int is int32, Int64 is int64 (never int: KelpType merges the two, so the
+// inverse picks the Kelp type's own representation), Float float64, String
 // string, Bool bool, Go.Error error, Go.Any any, Go.Bytes []byte, Go.Ptr,
 // Go.Slice and Go.Map their Go counterparts, a go: constructor its named
 // type. A function type maps to a func type when its row has only Go

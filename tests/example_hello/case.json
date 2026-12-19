@@ -3,7 +3,7 @@
   "command": "run",
   "want": {
     "exit": 0,
-    "stdout": "=== HELLO FROM LINE ===\n",
+    "stdout": "=== HELLO FROM KELP ===\n",
     "diagnostics": []
   }
 }

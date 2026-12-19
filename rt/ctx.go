@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 )
 
-// Ctx is the effect context passed as the first argument of every Line
+// Ctx is the effect context passed as the first argument of every Kelp
 // function. It is an immutable linked list of handler frames, innermost
 // first; the nil *Ctx is the root context, which handles nothing.
 //
@@ -38,7 +38,7 @@ type handler struct {
 func NewFrame(outer *Ctx) *Ctx { return &Ctx{parent: outer} }
 
 // On registers the clauses for one effect, identified by its canonical
-// QName string, in operation index order. Each clause is a Line function
+// QName string, in operation index order. Each clause is a Kelp function
 // value whose arity is the operation's; it is called with the frame's
 // outer context. On must be called before Handle and returns the frame.
 func (f *Ctx) On(effect string, clauses ...any) *Ctx {

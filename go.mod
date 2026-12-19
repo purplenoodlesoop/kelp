@@ -1,4 +1,4 @@
-module line
+module kelp
 
 go 1.23.0
 

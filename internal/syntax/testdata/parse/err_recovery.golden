@@ -1,4 +1,4 @@
-(Module 1:1-24:1 File="err_recovery.ln"
+(Module 1:1-24:1 File="err_recovery.kelp"
   Imports: [
     (Import 1:1-1:15 Kind=module Path="Std.Map" PathSpan=1:8-1:15)]
   Decls: [
@@ -102,7 +102,7 @@
       Name: (Name 23:1-23:3 Text="ok")
       Body: (IntLit 23:6-23:7 Text="1" Value=1))])
 -- diagnostics --
-E0110 1:15-1:16 Line has no semicolons
+E0110 1:15-1:16 Kelp has no semicolons
   fix: remove the semicolon
     1:15-1:16 ""
 E0100 3:28-3:32 expected "," between items, found identifier "Rect"
@@ -118,7 +118,7 @@ E0100 15:10-15:13 function parameters are written in parentheses
   fix: add parentheses
     15:10-15:10 "("
     15:13-15:13 ")"
-E0110 18:12-18:13 Line has no semicolons
+E0110 18:12-18:13 Kelp has no semicolons
   fix: start a new line
     18:12-18:14 "\n  "
 E0100 19:7-19:8 expected a pattern, found "="

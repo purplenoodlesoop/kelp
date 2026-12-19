@@ -1,10 +1,10 @@
 package check
 
 import (
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // bindName records a pattern variable, reporting a name bound twice in

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // copyFixture copies the fixture module to a fresh directory, so tests can
@@ -145,7 +145,7 @@ func TestCacheOff(t *testing.T) {
 	for _, cfg := range []Config{
 		{Dir: fixtureDir(t), Env: testEnv(), NoCache: true},
 		{Dir: fixtureDir(t), Env: testEnv(), CacheDir: "off"},
-		{Dir: fixtureDir(t), Env: append(testEnv(), "LINE_GOIMPORT_CACHE=off")},
+		{Dir: fixtureDir(t), Env: append(testEnv(), "KELP_GOIMPORT_CACHE=off")},
 		{Dir: fixtureDir(t), Env: append(testEnv(), "GOFLAGS=-mod=mod -overlay=x.json"), CacheDir: t.TempDir()},
 	} {
 		imp := NewReal(cfg)

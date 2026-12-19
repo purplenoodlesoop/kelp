@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // DumpOptions configures Dump.
@@ -139,7 +139,7 @@ func (d *dumper) module(m *Module) *sx {
 		if t.Pure {
 			purity = "pure"
 		}
-		s.add(head("test", quote(t.Name), atom(purity), d.expr(t.Body)))
+		s.add(head("test", quote(t.Name), atom(purity), qn(t.Def)))
 	}
 	return s
 }
@@ -415,16 +415,6 @@ func (d *dumper) stmt(st Stmt) *sx {
 		return head("let", d.pattern(st.Pat), d.expr(st.Value))
 	case *Do:
 		return head("do", d.expr(st.X))
-	case *Assert:
-		s := head("assert", quote(st.Source))
-		if st.Eq != nil {
-			eq := head("eq", d.expr(st.Eq.Left), d.expr(st.Eq.Right), dict(st.Eq.Eq))
-			if st.Eq.Show != nil {
-				eq.add(dict(st.Eq.Show))
-			}
-			return s.add(eq)
-		}
-		return s.add(d.expr(st.Cond))
 	}
 	return atom("<unknown stmt>")
 }

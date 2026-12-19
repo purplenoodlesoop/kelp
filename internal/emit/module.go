@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/types"
 )
 
 // failure is the panic value of emitter errors; Module turns it into an
@@ -21,7 +21,7 @@ type emitter struct {
 	tmp int
 
 	needRT    bool
-	lineDeps  map[string]bool   // Line modules referenced
+	kelpDeps  map[string]bool   // Kelp modules referenced
 	goNames   map[string]string // Go import path -> import name (from m.GoImports)
 	goExtra   map[string]string // Go import path -> G_x<n> for packages not imported by the module
 	goUsed    map[string]bool
@@ -38,7 +38,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 	e := &emitter{
 		m:         m,
 		opt:       opt,
-		lineDeps:  map[string]bool{},
+		kelpDeps:  map[string]bool{},
 		goNames:   map[string]string{},
 		goExtra:   map[string]string{},
 		goUsed:    map[string]bool{},
@@ -87,7 +87,7 @@ func (e *emitter) qual(module string) string {
 	if module == "" {
 		e.fail("reference to an entity without a module")
 	}
-	e.lineDeps[module] = true
+	e.kelpDeps[module] = true
 	return core.PackageName(module) + "."
 }
 
@@ -205,7 +205,7 @@ func (e *emitter) module() []byte {
 	if e.needRT {
 		imports = append(imports, "rt "+quote(core.RuntimePath(e.opt.GenImportPath)))
 	}
-	for dep := range e.lineDeps {
+	for dep := range e.kelpDeps {
 		imports = append(imports, core.PackageName(dep)+" "+quote(core.PackagePath(e.opt.GenImportPath, dep)))
 	}
 	for p := range e.goUsed {

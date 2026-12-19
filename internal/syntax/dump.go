@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"strconv"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 // The dump format (see Dump): every struct node prints as

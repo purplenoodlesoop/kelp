@@ -1,9 +1,9 @@
 package check
 
 import (
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/types"
 )
 
 // given is a dictionary in scope: a dictionary parameter, or a superclass

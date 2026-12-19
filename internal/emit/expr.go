@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/types"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/types"
 )
 
 // fnCtx compiles expressions inside one Go function body.
@@ -34,9 +34,9 @@ type instCtx struct {
 type contKind int
 
 const (
-	kRet    contKind = iota // return the value
-	kAssign                 // assign the value to name
-	kDiscard                // evaluate for effects only
+	kRet     contKind = iota // return the value
+	kAssign                  // assign the value to name
+	kDiscard                 // evaluate for effects only
 )
 
 // cont says what to do with the value of an expression in tail position
@@ -71,7 +71,7 @@ func (f *fnCtx) bodyOf(e core.Expr) string {
 	return b.String()
 }
 
-// closure compiles a Line function value with the given dictionary and
+// closure compiles a Kelp function value with the given dictionary and
 // value parameters.
 func (f *fnCtx) closure(dicts []*core.DictVar, params []*core.Var, body core.Expr) string {
 	ps := []string{"ctx *" + f.e.rt("Ctx")}

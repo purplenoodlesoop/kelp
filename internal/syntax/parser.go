@@ -3,7 +3,7 @@ package syntax
 import (
 	"strconv"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 // maxDepth bounds the nesting of expressions, types and patterns so that

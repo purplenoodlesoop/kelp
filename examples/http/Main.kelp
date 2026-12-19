@@ -1,4 +1,4 @@
-// An HTTP service: a Line function registered with Go's net/http as a
+// An HTTP service: a Kelp function registered with Go's net/http as a
 // handler, answering every request with a plain-text greeting and a fresh
 // request id from github.com/google/uuid (required by this project's
 // go.mod). The port comes from $PORT, 8080 by default.
@@ -14,7 +14,7 @@ serve(w, req) = {
   let id = Uuid.NewString()
   w.Header().Set("Content-Type", "text/plain; charset=utf-8")
   w.Header().Set("X-Request-Id", id)
-  match try(() => Fmt.Fprintf(w, "hello from Line\npath: %s\nrequest id: %s\n", req.URL.Path, id)) {
+  match try(() => Fmt.Fprintf(w, "hello from Kelp\npath: %s\nrequest id: %s\n", req.URL.Path, id)) {
     Ok(_) => (),
     Err(e) => say("writing the response failed: " ++ Go.errorMessage(e)),
   }

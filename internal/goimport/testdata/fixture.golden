@@ -4,20 +4,20 @@ func example.com/fixture/shapes.Anon: unavailable: result 1: unnamed struct type
 
 const example.com/fixture/shapes.Answer: Int64 = 42
     go:   int
-    conv: int>line
+    conv: int>kelp
 
-func example.com/fixture/shapes.Any: () -> Go.Any ! {Go}
+func example.com/fixture/shapes.Any: { Go } () -> Go.Any
     go:   func() any
     conv: () -> (-+nil)
 
-func example.com/fixture/shapes.Apply: ((String) -> String ! {Go}) -> ((String) -> String ! {Go}) ! {Go}
+func example.com/fixture/shapes.Apply: { Go } ({ Go } (String) -> String) -> { Go } (String) -> String
     go:   func(func(string) string) func(string) string
-    conv: (wrap-line[(-) -> (assert)]) -> (wrap-go[(assert) -> (-)]+nil)
+    conv: (wrap-kelp[(-) -> (assert)]) -> (wrap-go[(assert) -> (-)]+nil)
 
 func example.com/fixture/shapes.Array: unavailable: parameter 1: array type [4]uint8 is not supported in v0
 
 type example.com/fixture/shapes.Base: example.com/fixture/shapes.Base
-  method (example.com/fixture/shapes.Base).Describe: () -> String ! {Go}
+  method (example.com/fixture/shapes.Base).Describe: { Go } () -> String
       go:   func() string
       conv: () -> (-)
   field (example.com/fixture/shapes.Base).ID: Int
@@ -26,7 +26,7 @@ type example.com/fixture/shapes.Base: example.com/fixture/shapes.Base
   field (example.com/fixture/shapes.Base).Name: String
       go:   string
       conv: -
-  method (example.com/fixture/shapes.Base).Rename: (String) -> Unit ! {Go}
+  method (example.com/fixture/shapes.Base).Rename: { Go } (String) -> Unit
       go:   func(string)
       conv: (assert) -> ()
 
@@ -34,20 +34,20 @@ const example.com/fixture/shapes.Big: unavailable: value 1180591620717411303424 
 
 type example.com/fixture/shapes.Box: unavailable: generic types are not supported in v0
 
-func example.com/fixture/shapes.Bytes: (Go.Bytes) -> Go.Bytes ! {Go}
+func example.com/fixture/shapes.Bytes: { Go } (Go.Bytes) -> Go.Bytes
     go:   func([]uint8) []uint8
     conv: (assert) -> (-+nil)
 
 func example.com/fixture/shapes.Chan: unavailable: result 1: channel type chan int is not supported in v0
 
 type example.com/fixture/shapes.Circle: example.com/fixture/shapes.Circle
-  method (example.com/fixture/shapes.Circle).Area: () -> Float ! {Go}
+  method (example.com/fixture/shapes.Circle).Area: { Go } () -> Float
       go:   func() float64
       conv: () -> (-)
   field (example.com/fixture/shapes.Circle).Base: example.com/fixture/shapes.Base
       go:   example.com/fixture/shapes.Base
       conv: -
-  method (example.com/fixture/shapes.Circle).Describe: () -> String ! {Go}
+  method (example.com/fixture/shapes.Circle).Describe: { Go } () -> String
       go:   func() string
       conv: () -> (-)
   field (example.com/fixture/shapes.Circle).ID: Int
@@ -56,10 +56,10 @@ type example.com/fixture/shapes.Circle: example.com/fixture/shapes.Circle
   field (example.com/fixture/shapes.Circle).Label: String
       go:   string
       conv: -
-  method (example.com/fixture/shapes.Circle).Move: (Int64, Int64) -> Unit ! {Go}
+  method (example.com/fixture/shapes.Circle).Move: { Go } (Int64, Int64) -> Unit
       go:   func(int64, int64)
       conv: (assert, assert) -> ()
-  method (example.com/fixture/shapes.Circle).Name: () -> String ! {Go}
+  method (example.com/fixture/shapes.Circle).Name: { Go } () -> String
       go:   func() string
       conv: () -> (-)
   field (example.com/fixture/shapes.Circle).Point: Go.Ptr<example.com/fixture/shapes.Point>
@@ -68,7 +68,7 @@ type example.com/fixture/shapes.Circle: example.com/fixture/shapes.Circle
   field (example.com/fixture/shapes.Circle).Radius: Float
       go:   float64
       conv: -
-  method (example.com/fixture/shapes.Circle).Rename: (String) -> Unit ! {Go}
+  method (example.com/fixture/shapes.Circle).Rename: { Go } (String) -> Unit
       go:   func(string)
       conv: (assert) -> ()
   field (example.com/fixture/shapes.Circle).Tag: example.com/fixture/util.Tag
@@ -83,36 +83,36 @@ type example.com/fixture/shapes.Circle: example.com/fixture/shapes.Circle
 
 func example.com/fixture/shapes.Complex: unavailable: result 1 (complex128): Go type complex128: complex numbers are not supported in v0
 
-func example.com/fixture/shapes.Count: (...Int64) -> Int64 ! {Go}
+func example.com/fixture/shapes.Count: { Go } (...Int64) -> Int64
     go:   func(...int) int
-    conv: (...int>go) -> (int>line)
+    conv: (...int>go) -> (int>kelp)
 
 type example.com/fixture/shapes.Counter: example.com/fixture/shapes.Counter
-  method (example.com/fixture/shapes.Counter).Write: (Go.Bytes) -> Int64 ! {Fail<Go.Error>, Go}
+  method (example.com/fixture/shapes.Counter).Write: { Fail<Go.Error>, Go } (Go.Bytes) -> Int64
       go:   func([]uint8) (int, error)
-      conv: (assert) -> (int>line) fail
+      conv: (assert) -> (int>kelp) fail
 
 var example.com/fixture/shapes.Default: example.com/fixture/shapes.Square
     go:   example.com/fixture/shapes.Square
     conv: -
 
-func example.com/fixture/shapes.Describe: (any) -> String ! {Go}
+func example.com/fixture/shapes.Describe: { Go } (any) -> String
     go:   func(any) string
     conv: (any) -> (-)
 
-func example.com/fixture/shapes.Divide: (Float, Float) -> (Float, Float) ! {Fail<Go.Error>, Go}
+func example.com/fixture/shapes.Divide: { Fail<Go.Error>, Go } (Float, Float) -> (Float, Float)
     go:   func(float64, float64) (float64, float64, error)
     conv: (assert, assert) -> (-, -) fail
 
-func example.com/fixture/shapes.Each: (Go.Slice<String>, (Int64, String) -> Go.Error ! {Go}) -> Unit ! {Fail<Go.Error>, Go}
+func example.com/fixture/shapes.Each: { Fail<Go.Error>, Go } (Go.Slice<String>, { Go } (Int64, String) -> Go.Error) -> Unit
     go:   func([]string, func(int, string) error) error
-    conv: (assert, wrap-line[(int>line, -) -> (assert)]) -> () fail
+    conv: (assert, wrap-kelp[(int>kelp, -) -> (assert)]) -> () fail
 
 var example.com/fixture/shapes.ErrEmpty: Go.Error
     go:   error
     conv: -
 
-func example.com/fixture/shapes.Format: (io.Writer, fmt.Stringer) -> Unit ! {Fail<Go.Error>, Go}
+func example.com/fixture/shapes.Format: { Fail<Go.Error>, Go } (io.Writer, fmt.Stringer) -> Unit
     go:   func(io.Writer, fmt.Stringer) error
     conv: (assert, assert) -> () fail
 
@@ -123,13 +123,13 @@ const example.com/fixture/shapes.Greeting: String = "hello"
     conv: -
 
 type example.com/fixture/shapes.Handler: example.com/fixture/shapes.Handler
-  method (example.com/fixture/shapes.Handler).Serve: (io.Writer) -> Unit ! {Fail<Go.Error>, Go}
+  method (example.com/fixture/shapes.Handler).Serve: { Fail<Go.Error>, Go } (io.Writer) -> Unit
       go:   func(io.Writer) error
       conv: (assert) -> () fail
 
 func example.com/fixture/shapes.Hidden: unavailable: result 1: unexported Go type example.com/fixture/shapes.unexported cannot be named outside its package
 
-var example.com/fixture/shapes.Hook: (String) -> Go.Error ! {Go}
+var example.com/fixture/shapes.Hook: { Go } (String) -> Go.Error
     go:   func(string) error
     conv: wrap-go[(assert) -> (-)]+nil
 
@@ -137,9 +137,9 @@ func example.com/fixture/shapes.Iface: unavailable: result 1: unnamed interface 
 
 type example.com/fixture/shapes.IntBox: unavailable: generic type example.com/fixture/shapes.Box[int] is not supported in v0
 
-func example.com/fixture/shapes.Ints: unavailable: parameter 1 ([]int): Go type []int: int inside a pointer, slice or map has no Line type (Line's Int64 is Go's int64, and the two are different Go types)
+func example.com/fixture/shapes.Ints: unavailable: parameter 1 ([]int): Go type []int: int inside a pointer, slice or map has no Kelp type (Kelp's Int64 is Go's int64, and the two are different Go types)
 
-func example.com/fixture/shapes.Join: (String, ...String) -> String ! {Go}
+func example.com/fixture/shapes.Join: { Go } (String, ...String) -> String
     go:   func(string, ...string) string
     conv: (assert, ...assert) -> (-)
 
@@ -155,31 +155,31 @@ const example.com/fixture/shapes.Letter: Int = 120
 
 func example.com/fixture/shapes.Logf: unavailable: parameter 1 (func(string, ...any)): variadic func type func(string, ...any) is not supported as a callback in v0
 
-func example.com/fixture/shapes.Lookup: (Go.Map<String, Go.Ptr<example.com/fixture/shapes.Point>>, String) -> (Go.Ptr<example.com/fixture/shapes.Point>, Bool) ! {Go}
+func example.com/fixture/shapes.Lookup: { Go } (Go.Map<String, Go.Ptr<example.com/fixture/shapes.Point>>, String) -> (Go.Ptr<example.com/fixture/shapes.Point>, Bool)
     go:   func(map[string]*example.com/fixture/shapes.Point, string) (*example.com/fixture/shapes.Point, bool)
     conv: (assert, assert) -> (-+nil, -)
 
 func example.com/fixture/shapes.Map: unavailable: generic functions are not supported in v0
 
-func example.com/fixture/shapes.MinMax: (Int64, Int64) -> (Int64, Int64) ! {Go}
+func example.com/fixture/shapes.MinMax: { Go } (Int64, Int64) -> (Int64, Int64)
     go:   func(int, int) (int, int)
-    conv: (int>go, int>go) -> (int>line, int>line)
+    conv: (int>go, int>go) -> (int>kelp, int>kelp)
 
 type example.com/fixture/shapes.Names: example.com/fixture/shapes.Names
 
-func example.com/fixture/shapes.NewCircle: (Float) -> Go.Ptr<example.com/fixture/shapes.Circle> ! {Go}
+func example.com/fixture/shapes.NewCircle: { Go } (Float) -> Go.Ptr<example.com/fixture/shapes.Circle>
     go:   func(float64) *example.com/fixture/shapes.Circle
     conv: (assert) -> (-+nil)
 
-func example.com/fixture/shapes.NewToken: () -> Go.Ptr<example.com/fixture/internal/secret.Token> ! {Go}
+func example.com/fixture/shapes.NewToken: { Go } () -> Go.Ptr<example.com/fixture/internal/secret.Token>
     go:   func() *example.com/fixture/internal/secret.Token
     conv: () -> (-+nil)
 
-func example.com/fixture/shapes.Nothing: () -> Unit ! {Go}
+func example.com/fixture/shapes.Nothing: { Go } () -> Unit
     go:   func()
     conv: () -> ()
 
-func example.com/fixture/shapes.Parse: (String) -> example.com/fixture/shapes.Shape ! {Fail<Go.Error>, Go}
+func example.com/fixture/shapes.Parse: { Fail<Go.Error>, Go } (String) -> example.com/fixture/shapes.Shape
     go:   func(string) (example.com/fixture/shapes.Shape, error)
     conv: (assert) -> (-+nil) fail
 
@@ -191,7 +191,7 @@ type example.com/fixture/shapes.Point: example.com/fixture/shapes.Point
   field (example.com/fixture/shapes.Point).Label: String
       go:   string
       conv: -
-  method (example.com/fixture/shapes.Point).Move: (Int64, Int64) -> Unit ! {Go}
+  method (example.com/fixture/shapes.Point).Move: { Go } (Int64, Int64) -> Unit
       go:   func(int64, int64)
       conv: (assert, assert) -> ()
   field (example.com/fixture/shapes.Point).X: Int64
@@ -201,11 +201,11 @@ type example.com/fixture/shapes.Point: example.com/fixture/shapes.Point
       go:   int64
       conv: -
 
-func example.com/fixture/shapes.Printf: (String, ...any) -> Int64 ! {Fail<Go.Error>, Go}
+func example.com/fixture/shapes.Printf: { Fail<Go.Error>, Go } (String, ...any) -> Int64
     go:   func(string, ...any) (int, error)
-    conv: (assert, ...any) -> (int>line) fail
+    conv: (assert, ...any) -> (int>kelp) fail
 
-func example.com/fixture/shapes.Ptrs: (Go.Ptr<Int64>, Go.Ptr<Go.Ptr<example.com/fixture/shapes.Point>>) -> Go.Ptr<String> ! {Go}
+func example.com/fixture/shapes.Ptrs: { Go } (Go.Ptr<Int64>, Go.Ptr<Go.Ptr<example.com/fixture/shapes.Point>>) -> Go.Ptr<String>
     go:   func(*int64, **example.com/fixture/shapes.Point) *string
     conv: (assert, assert) -> (-+nil)
 
@@ -214,29 +214,29 @@ var example.com/fixture/shapes.Registry: Go.Map<String, example.com/fixture/shap
     conv: -+nil
 
 type example.com/fixture/shapes.Shape: example.com/fixture/shapes.Shape
-  method (example.com/fixture/shapes.Shape).Area: () -> Float ! {Go}
+  method (example.com/fixture/shapes.Shape).Area: { Go } () -> Float
       go:   func() float64
       conv: () -> (-)
-  method (example.com/fixture/shapes.Shape).Name: () -> String ! {Go}
+  method (example.com/fixture/shapes.Shape).Name: { Go } () -> String
       go:   func() string
       conv: () -> (-)
 
 type example.com/fixture/shapes.ShapeKind: example.com/fixture/shapes.ShapeKind
-  method (example.com/fixture/shapes.ShapeKind).String: () -> String ! {Go}
+  method (example.com/fixture/shapes.ShapeKind).String: { Go } () -> String
       go:   func() string
       conv: () -> (-)
 
-func example.com/fixture/shapes.Small: unavailable: parameter 1 (int8): Go type int8 has no Line counterpart in v0 (only int, int32, int64, float64, string and bool map to Line types)
+func example.com/fixture/shapes.Small: unavailable: parameter 1 (int8): Go type int8 has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)
 
-func example.com/fixture/shapes.Split: (String, Int64) -> Go.Slice<String> ! {Fail<Go.Error>, Go}
+func example.com/fixture/shapes.Split: { Fail<Go.Error>, Go } (String, Int64) -> Go.Slice<String>
     go:   func(string, int) ([]string, error)
     conv: (assert, int>go) -> (-+nil) fail
 
 type example.com/fixture/shapes.Square: example.com/fixture/shapes.Square
-  method (example.com/fixture/shapes.Square).Area: () -> Float ! {Go}
+  method (example.com/fixture/shapes.Square).Area: { Go } () -> Float
       go:   func() float64
       conv: () -> (-)
-  method (example.com/fixture/shapes.Square).Name: () -> String ! {Go}
+  method (example.com/fixture/shapes.Square).Name: { Go } () -> String
       go:   func() string
       conv: () -> (-)
   field (example.com/fixture/shapes.Square).Side: Float
@@ -245,13 +245,13 @@ type example.com/fixture/shapes.Square: example.com/fixture/shapes.Square
 
 type example.com/fixture/shapes.Strings: Go.Slice<String>
 
-func example.com/fixture/shapes.Sum: (...Int64) -> Int64 ! {Go}
+func example.com/fixture/shapes.Sum: { Go } (...Int64) -> Int64
     go:   func(...int64) int64
     conv: (...assert) -> (-)
 
-func example.com/fixture/shapes.Twice: (((Int) -> Int ! {Go}) -> Int ! {Go}) -> Int ! {Go}
+func example.com/fixture/shapes.Twice: { Go } ({ Go } ({ Go } (Int) -> Int) -> Int) -> Int
     go:   func(func(func(int32) int32) int32) int32
-    conv: (wrap-line[(wrap-go[(assert) -> (-)]+nil) -> (assert)]) -> (-)
+    conv: (wrap-kelp[(wrap-go[(assert) -> (-)]+nil) -> (assert)]) -> (-)
 
 const example.com/fixture/shapes.Typed: Int = 7
     go:   int32
@@ -259,12 +259,12 @@ const example.com/fixture/shapes.Typed: Int = 7
 
 const example.com/fixture/shapes.Version: Int64 = 1
     go:   int
-    conv: int>line
+    conv: int>kelp
 
 type example.com/fixture/shapes.Visitor: example.com/fixture/shapes.Visitor
 
-func example.com/fixture/shapes.Walk: (Go.Slice<example.com/fixture/shapes.Shape>, example.com/fixture/shapes.Visitor) -> Int64 ! {Go}
+func example.com/fixture/shapes.Walk: { Go } (Go.Slice<example.com/fixture/shapes.Shape>, example.com/fixture/shapes.Visitor) -> Int64
     go:   func([]example.com/fixture/shapes.Shape, example.com/fixture/shapes.Visitor) int
-    conv: (assert, assert[(-+nil) -> (assert)]) -> (int>line)
+    conv: (assert, assert[(-+nil) -> (assert)]) -> (int>kelp)
 
 type example.com/fixture/shapes.Writer: io.Writer

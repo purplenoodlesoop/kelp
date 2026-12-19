@@ -27,7 +27,7 @@ type Stats struct {
 }
 
 // phaseGo names the phases that are the go command's time rather than
-// Line's own.
+// Kelp's own.
 var phaseGo = map[string]bool{"go build": true, "run": true, "run tests": true}
 
 // timings records phases in the order they run.
@@ -47,20 +47,20 @@ func (t *timings) stop() {
 }
 
 // writeTimings prints the --timings report: one line per phase, the total
-// split into Line's own time and the go command's, and the cache outcome.
+// split into Kelp's own time and the go command's, and the cache outcome.
 func writeTimings(w io.Writer, st *Stats) {
 	var b strings.Builder
-	var lineT, goT time.Duration
+	var kelpT, goT time.Duration
 	b.WriteString("timings (wall clock):\n")
 	for _, p := range st.Phases {
 		fmt.Fprintf(&b, "  %-10s %9s\n", p.Name, ms(p.Duration))
 		if phaseGo[p.Name] {
 			goT += p.Duration
 		} else {
-			lineT += p.Duration
+			kelpT += p.Duration
 		}
 	}
-	fmt.Fprintf(&b, "  %-10s %9s  (line %s, go %s)\n", "total", ms(lineT+goT), ms(lineT), ms(goT))
+	fmt.Fprintf(&b, "  %-10s %9s  (kelp %s, go %s)\n", "total", ms(kelpT+goT), ms(kelpT), ms(goT))
 	fmt.Fprintf(&b, "modules: %d, checked %d, cached %d\n", st.Modules, len(st.Checked), len(st.Cached))
 	fmt.Fprintf(&b, "checked: %s\n", strings.Join(st.Checked, " "))
 	fmt.Fprintf(&b, "cached: %s\n", strings.Join(st.Cached, " "))

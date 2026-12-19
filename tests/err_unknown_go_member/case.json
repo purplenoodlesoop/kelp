@@ -3,7 +3,7 @@
   "want": {
     "exit": 1,
     "diagnostics": [
-      {"code": "E0501", "file": "Main.ln", "line": 6, "col": 12, "message": "ToUpperCase"}
+      {"code": "E0501", "file": "Main.kelp", "line": 6, "col": 12, "message": "ToUpperCase"}
     ]
   }
 }

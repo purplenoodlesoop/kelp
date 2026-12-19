@@ -5,7 +5,7 @@
 //
 // An interface is derived from a module's parse tree and the interfaces of
 // its imports alone (check.Interface); bodies are not needed, because every
-// exported value has a written signature. The checker never sees another
+// top-level function and constant states its types. The checker never sees another
 // module's AST.
 package iface
 
@@ -13,7 +13,7 @@ import (
 	"cmp"
 	"slices"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // Version is the serialization format version. Decode rejects other
@@ -27,9 +27,10 @@ const Version = 1
 // interface into that form. Order inside descriptors (constructors,
 // operations, methods) is declaration order and significant.
 //
-// Instances are always exported. Data types are exported with their
-// constructors. Std.Prelude and Std.Go also list the built-in opaque types
-// of types.Builtins among their Data.
+// Instances are always exported. Variant types (Data) are exported with
+// their variants. Record type declarations are Aliases with Record set.
+// Exported constants and functions are Values. Std.Prelude and Std.Go also
+// list the built-in opaque types of types.Builtins among their Data.
 type Interface struct {
 	// Module is the module path, "Std.Map".
 	Module    string
@@ -41,9 +42,9 @@ type Interface struct {
 	Values    []*Value
 }
 
-// Value is an exported value with its declared scheme. Effect operations
-// and class methods are not listed here; they are reached through Effects
-// and Classes.
+// Value is an exported function or constant with its declared scheme.
+// Effect operations and class methods are not listed here; they are
+// reached through Effects and Classes.
 type Value struct {
 	Name   string
 	Scheme *types.Scheme

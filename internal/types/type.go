@@ -1,4 +1,4 @@
-// Package types holds the representations of Line kinds, types, rows,
+// Package types holds the representations of Kelp kinds, types, rows,
 // schemes and the descriptors of data types, aliases, effects, classes and
 // instances; the Go type descriptors that carry Go-import information; the
 // unification API; and a deterministic printer.
@@ -18,7 +18,7 @@ import "strings"
 // QName is a canonical, fully qualified name of a top-level entity: a type,
 // constructor-bearing data type, class, effect or value.
 //
-// Module is the dotted Line module path ("Std.Prelude", "Main"), or
+// Module is the dotted Kelp module path ("Std.Prelude", "Main"), or
 // "go:" followed by a Go import path for Go named types ("go:net/http").
 type QName struct {
 	Module string
@@ -110,7 +110,7 @@ func Arrow(result Kind, params ...Kind) Kind {
 // ---------------------------------------------------------------------------
 // Types
 
-// Type is a Line type. The concrete types are *Con, *App, *Var, *Meta,
+// Type is a Kelp type. The concrete types are *Con, *App, *Var, *Meta,
 // *Func, *Tuple, *Record and *EffectRow.
 //
 // Type aliases never appear: the checker expands them when it converts
@@ -143,6 +143,12 @@ type Var struct {
 	Name string
 	ID   int
 	Kind Kind
+	// Implicit marks the hidden effect row variable that a declaration gets
+	// for its function-typed parameters written without requirements
+	// (doc/architecture.md, "Implicit effect polymorphism"). It behaves like
+	// any other row variable; the flag only lets tools print a declaration
+	// back in source form without it.
+	Implicit bool
 }
 
 // Meta is a unification variable. Ref is nil until Unify solves it; a

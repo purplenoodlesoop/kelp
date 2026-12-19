@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"line/internal/types"
+	"kelp/internal/types"
 )
 
 // translator extracts a pkgDesc from a type-checked package.
@@ -22,7 +22,7 @@ type translator struct {
 	queued     map[*gotypes.TypeName]bool
 	pending    []*gotypes.Named
 	// keyOnly suppresses queueing while computing exact keys of types that
-	// Line never sees (unexported methods, underlying struct types).
+	// Kelp never sees (unexported methods, underlying struct types).
 	keyOnly bool
 }
 
@@ -95,13 +95,13 @@ func (tr *translator) member(obj gotypes.Object) memberDesc {
 		m.Type = &t
 	default: // *types.Builtin (package unsafe), *types.Nil
 		m.Kind = types.GoObjFunc
-		m.Unsupported = "builtin functions of package unsafe cannot be used from Line"
+		m.Unsupported = "builtin functions of package unsafe cannot be used from Kelp"
 	}
 	return m
 }
 
 // constString is the exact constant value (go/constant's ExactString),
-// except that floats print as the float64 Line reads ("3.14159", not
+// except that floats print as the float64 Kelp reads ("3.14159", not
 // "314159/100000").
 func constString(v constant.Value) string {
 	if v.Kind() == constant.Float {

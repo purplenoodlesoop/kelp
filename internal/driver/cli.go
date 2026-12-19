@@ -15,27 +15,27 @@ import (
 	"slices"
 	"strings"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
-const usage = `Line compiles Line programs to Go.
+const usage = `Kelp compiles Kelp programs to Go.
 
 Usage:
-  line [-C dir] <command> [flags] [arguments]
+  kelp [-C dir] <command> [flags] [arguments]
 
 Commands:
   check [--json] <file-or-dir>...    type-check modules and their imports
-  build [-o binary] <Main.ln>        emit Go and run "go build"
-  run <Main.ln> [-- args]            build and run a program
+  build [-o binary] <Main.kelp>      emit Go and run "go build"
+  run <Main.kelp> [-- args]          build and run a program
   test [--json] <file-or-dir>...     run the test blocks of modules
-  emit [--out dir] <Main.ln>         emit Go without building
+  emit [--out dir] <Main.kelp>       emit Go without building
   version                            print the compiler version
   help [command]                     print this help
 
 Flags of every command:
   --json        machine-readable output on stdout: one JSON object per
                 diagnostic (and per test result for "test"), nothing else
-  --out dir     output directory, inside the project (default <project>/_line)
+  --out dir     output directory, inside the project (default <project>/_kelp)
   --timings     print the wall time of every phase to stderr
   --no-cache    ignore the incremental cache under <out>/cache
 
@@ -137,12 +137,12 @@ func parseArgs(args []string, base Options) (*command, error) {
 		}
 		c.runArgs = append(c.runArgs, after...)
 		if len(c.paths) != 1 {
-			return nil, &usageError{"run needs exactly one main file: line run <Main.ln> [-- args]"}
+			return nil, &usageError{"run needs exactly one main file: kelp run <Main.kelp> [-- args]"}
 		}
 	case "build", "emit":
 		c.paths = append(c.paths, after...)
 		if len(c.paths) != 1 {
-			return nil, &usageError{fmt.Sprintf("%s needs exactly one main file: line %s <Main.ln>", c.name, c.name)}
+			return nil, &usageError{fmt.Sprintf("%s needs exactly one main file: kelp %s <Main.kelp>", c.name, c.name)}
 		}
 	default:
 		c.paths = append(c.paths, after...)
@@ -167,7 +167,7 @@ func dirOr(d string) string {
 func mainWith(ctx context.Context, args []string, base *Options) int {
 	c, err := parseArgs(args, *base)
 	if err != nil {
-		fmt.Fprintf(base.Stderr, "line: %v\n\n%s", err, usage)
+		fmt.Fprintf(base.Stderr, "kelp: %v\n\n%s", err, usage)
 		return 2
 	}
 	opt := &c.opt
@@ -176,7 +176,7 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 		io.WriteString(opt.Stdout, usage)
 		return 0
 	case "version":
-		fmt.Fprintf(opt.Stdout, "line %s (%s, %s/%s)\n", Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+		fmt.Fprintf(opt.Stdout, "kelp %s (%s, %s/%s)\n", Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 		return 0
 	}
 	stats := &Stats{}
@@ -208,7 +208,7 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	}
 	switch {
 	case err != nil:
-		fmt.Fprintf(opt.Stderr, "line: %v\n", err)
+		fmt.Fprintf(opt.Stderr, "kelp: %v\n", err)
 		return 2
 	case stats.Internal:
 		return 2

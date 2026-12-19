@@ -59,7 +59,7 @@ func (p *printer) nl() {
 	}
 }
 
-// quoteString renders s as a Line string literal.
+// quoteString renders s as a Kelp string literal.
 func quoteString(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')

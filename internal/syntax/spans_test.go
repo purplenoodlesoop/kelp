@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"line/internal/diag"
+	"kelp/internal/diag"
 )
 
 // posChecker validates positions of one source file.

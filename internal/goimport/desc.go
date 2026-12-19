@@ -1,12 +1,12 @@
 package goimport
 
-import "line/internal/types"
+import "kelp/internal/types"
 
-// The package description is the Line-facing summary of a Go package that
+// The package description is the Kelp-facing summary of a Go package that
 // the importer extracts from go/types once and then serves every question
 // from (and stores in the on-disk cache). It holds only Go types
-// (types.GoType); Line types and conversion plans are recomputed from it by
-// the Planner, so the cache never has to encode Line types and cannot drift
+// (types.GoType); Kelp types and conversion plans are recomputed from it by
+// the Planner, so the cache never has to encode Kelp types and cannot drift
 // from the planning rules.
 
 // pkgDesc describes one loaded package.
@@ -16,7 +16,7 @@ type pkgDesc struct {
 	Members []memberDesc `json:"members"` // exported members, sorted by name
 	// Types describes every named type reachable from the package's
 	// exported API (its own and other packages'), sorted by key, so that
-	// selectors and assignability can be answered for any Go value a Line
+	// selectors and assignability can be answered for any Go value a Kelp
 	// program can obtain through this package.
 	Types []typeDesc `json:"types"`
 }

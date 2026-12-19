@@ -9,7 +9,7 @@
 //	                                   // (relative to the repository root)
 //	                                   // instead of the case directory
 //	  "command": "check" | "build" | "run" | "test",
-//	  "args": ["Main.ln"],             // default: Main.ln for build/run, "." otherwise
+//	  "args": ["Main.kelp"],             // default: Main.kelp for build/run, "." otherwise
 //	  "serve": {...},                  // optional, after build: start the binary
 //	  "want": {
 //	    "exit": 0,
@@ -53,8 +53,8 @@ import (
 	"testing"
 	"time"
 
-	"line/internal/diag"
-	"line/internal/driver"
+	"kelp/internal/diag"
+	"kelp/internal/driver"
 )
 
 var update = flag.Bool("update", false, "rewrite the expectations in case.json files from the actual output")
@@ -217,7 +217,7 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 	if len(args) == 0 {
 		args = []string{"."}
 		if command == "run" || command == "build" {
-			args = []string{"Main.ln"}
+			args = []string{"Main.kelp"}
 		}
 	}
 	timed := checked != nil
@@ -448,7 +448,7 @@ func copyTree(t *testing.T, from, to string, keep func(rel string) bool) {
 		if rel == "." {
 			return nil
 		}
-		if keep != nil && !keep(rel) || d.IsDir() && rel == "_line" {
+		if keep != nil && !keep(rel) || d.IsDir() && rel == "_kelp" {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}

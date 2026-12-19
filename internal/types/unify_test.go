@@ -70,7 +70,7 @@ func TestUnifyRecords(t *testing.T) {
 	open := &Record{Fields: []Field{{"name", x}}, Tail: r}
 	closed := &Record{Fields: []Field{{"id", String}, {"name", String}}}
 	mustUnify(t, s, open, closed)
-	if got := TypeString(Zonk(open)); got != "{ id: String, name: String }" {
+	if got := TypeString(Zonk(open)); got != "{ String id, String name }" {
 		t.Errorf("open = %s", got)
 	}
 	ue := mustFail(t, s, &Record{Fields: []Field{{"id", String}}}, closed, ExtraField)
@@ -102,7 +102,7 @@ func TestUnifyEffectRows(t *testing.T) {
 	a := &EffectRow{Labels: []Type{Apply(failC, e)}, Tail: rho}
 	b := &EffectRow{Labels: []Type{users, Apply(failC, String)}}
 	mustUnify(t, s, a, b)
-	if got := TypeString(Zonk(a)); got != "{Main.Users, Fail<String>}" {
+	if got := TypeString(Zonk(a)); got != "{ Main.Users, Fail<String> }" {
 		t.Errorf("a = %s", got)
 	}
 	// A closed row lacking an effect: effect not handled.
@@ -120,7 +120,7 @@ func TestUnifyEffectRows(t *testing.T) {
 	}
 	// Normalization sorts labels stably by QName.
 	z := Zonk(&EffectRow{Labels: []Type{users, Apply(failC, Int), logEff, Apply(failC, String)}})
-	if got := TypeString(z); got != "{Main.Log, Main.Users, Fail<Int>, Fail<String>}" {
+	if got := TypeString(z); got != "{ Main.Log, Main.Users, Fail<Int>, Fail<String> }" {
 		t.Errorf("normalized %s", got)
 	}
 }
@@ -153,7 +153,7 @@ func TestSubRow(t *testing.T) {
 	if err := s.SubRow(&EffectRow{Labels: []Type{users}}, ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := TypeString(Zonk(ctx)); got != "{Main.Log, Main.Users | ?"+itoa(lastMeta(Zonk(ctx)))+"}" {
+	if got := TypeString(Zonk(ctx)); got != "{ Main.Log, Main.Users, ?"+itoa(lastMeta(Zonk(ctx)))+" }" {
 		t.Errorf("ctx = %s", got)
 	}
 	// A callee with an open tail takes the rest of the context.
@@ -161,7 +161,7 @@ func TestSubRow(t *testing.T) {
 	if err := s.SubRow(&EffectRow{Tail: cal}, &EffectRow{Labels: []Type{users}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := TypeString(Zonk(&EffectRow{Tail: cal})); got != "{Main.Users}" {
+	if got := TypeString(Zonk(&EffectRow{Tail: cal})); got != "{ Main.Users }" {
 		t.Errorf("callee = %s", got)
 	}
 	// A rigid callee tail is not included in a closed context.
@@ -194,7 +194,7 @@ func TestGeneralizeInstantiate(t *testing.T) {
 	outer := s.Meta(KStar, 0)
 	ty := fn([]Type{fn([]Type{a}, b, &EffectRow{Tail: e}), Apply(Array, a), outer}, Apply(Array, b), &EffectRow{Tail: e})
 	sc := Generalize(s, ty, []Constraint{{ShowClass, b}, {EqClass, a}, {ShowClass, outer}}, 0)
-	if got, want := SchemeString(sc), "((a) -> b ! e, Array<a>, ?"+itoa(outer.ID)+") -> Array<b> ! e where Eq<a>, Show<b>"; got != want {
+	if got, want := SchemeString(sc), "{ Eq<a>, Show<b>, e } ({ e } (a) -> b, Array<a>, ?"+itoa(outer.ID)+") -> Array<b>"; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 	inst, cs, metas := Instantiate(s, sc, 2)
@@ -202,7 +202,7 @@ func TestGeneralizeInstantiate(t *testing.T) {
 		t.Fatalf("metas %d cs %d", len(metas), len(cs))
 	}
 	mustUnify(t, s, metas[0], Int)
-	if got := TypeString(Zonk(inst)); !strings.HasPrefix(got, "((Int) -> ?") {
+	if got := TypeString(Zonk(inst)); !strings.Contains(got, "} (Int) -> ?") {
 		t.Errorf("inst = %s", got)
 	}
 	if FreeVars(inst) != nil {

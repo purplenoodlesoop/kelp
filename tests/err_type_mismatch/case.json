@@ -3,7 +3,7 @@
   "want": {
     "exit": 1,
     "diagnostics": [
-      {"code": "E0300", "file": "Main.ln", "line": 4, "col": 10, "message": "String"}
+      {"code": "E0300", "file": "Main.kelp", "line": 4, "col": 10, "message": "String"}
     ]
   }
 }

@@ -3,8 +3,8 @@
   "want": {
     "exit": 1,
     "diagnostics": [
-      {"code": "E0004", "file": "Std/Mine.ln", "line": 0, "col": 0, "message": "standard library"},
-      {"code": "E0004", "file": "helpers/Util.ln", "line": 0, "col": 0, "message": "\"helpers\" is not"}
+      {"code": "E0004", "file": "Std/Mine.kelp", "line": 0, "col": 0, "message": "standard library"},
+      {"code": "E0004", "file": "helpers/Util.kelp", "line": 0, "col": 0, "message": "\"helpers\" is not"}
     ]
   }
 }

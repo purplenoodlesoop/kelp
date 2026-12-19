@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"line/internal/core"
-	"line/internal/diag"
-	"line/internal/emit"
-	"line/internal/iface"
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/emit"
+	"kelp/internal/iface"
 )
 
 // decideTestMain forces the test modules to be checked when the cached
@@ -208,10 +208,10 @@ func (s *session) moduleExists(module string) bool {
 		_, found, _ := s.proj.resolve(module)
 		return found
 	}
-	if _, why := moduleOfFile(strings.ReplaceAll(module, ".", "/") + ".ln"); why != "" {
+	if _, why := moduleOfFile(strings.ReplaceAll(module, ".", "/") + ".kelp"); why != "" {
 		return false
 	}
-	return s.proj.existsExact(strings.ReplaceAll(module, ".", "/") + ".ln")
+	return s.proj.existsExact(strings.ReplaceAll(module, ".", "/") + ".kelp")
 }
 
 // saveCache records every module checked without errors in this run.

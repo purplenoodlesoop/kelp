@@ -1,6 +1,6 @@
 package driver
 
-import "line/internal/diag"
+import "kelp/internal/diag"
 
 // Diagnostic codes of the driver: E0001-E0099, and E0600-E0699 for
 // interface files. Add codes at the end of a range; never renumber.

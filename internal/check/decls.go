@@ -1,10 +1,10 @@
 package check
 
 import (
-	"line/internal/diag"
-	"line/internal/iface"
-	"line/internal/syntax"
-	"line/internal/types"
+	"kelp/internal/diag"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 type aliasState uint8
