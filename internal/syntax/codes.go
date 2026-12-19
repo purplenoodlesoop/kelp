@@ -26,3 +26,21 @@ const (
 	// CodeReservedName: True or False declared as a name.
 	CodeReservedName diag.Code = "E0109"
 )
+
+// Codes added with the parser implementation.
+const (
+	// CodeSemicolon: a ";" in the source. Line has no semicolons; the lexer
+	// treats it as a line break so that parsing continues as intended.
+	CodeSemicolon diag.Code = "E0110"
+	// CodeUnclosed: an opening bracket that is never closed.
+	CodeUnclosed diag.Code = "E0111"
+	// CodeTooDeep: expressions, types or patterns nested too deeply to
+	// parse; the rest of the file is skipped.
+	CodeTooDeep diag.Code = "E0112"
+	// CodeImportForm: an import line that is not one of the four forms of
+	// SPEC.md section 3, or that spans more than one line.
+	CodeImportForm diag.Code = "E0113"
+	// CodeElseOnNewLine: "else" at the start of a line, after the "}" of its
+	// "if"; the newline already ended the "if".
+	CodeElseOnNewLine diag.Code = "E0114"
+)

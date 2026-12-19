@@ -5,22 +5,16 @@
 // GoObject, GoFunc, GoValue), which core carries to the emitter, so that
 // neither the checker nor the emitter depends on go/types.
 //
-// The importer engineer owns this package's behaviour: New, LineType and
-// GoTypeOf are stubs to be implemented with golang.org/x/tools/go/packages
-// and go/types. Fake is a ready, map-backed Importer for tests of other
-// packages.
+// New returns the real importer (go/packages and go/types, with an on-disk
+// cache of translated packages); Fake is a map-backed Importer for tests of
+// other packages; Describe prints everything Line sees in a Go package.
+// doc/decisions-goimport.md records the choices made here.
 package goimport
 
 import (
-	"golang.org/x/tools/go/packages"
-
 	"line/internal/diag"
 	"line/internal/types"
 )
-
-// LoadMode is the go/packages load mode the importer starts from: names and
-// type information of the requested packages, read from export data.
-const LoadMode = packages.NeedName | packages.NeedTypes
 
 // Config configures a real importer.
 type Config struct {
@@ -33,6 +27,12 @@ type Config struct {
 	Env []string
 	// BuildFlags are passed to the go command.
 	BuildFlags []string
+	// CacheDir is the directory of the on-disk cache of translated
+	// packages. Empty means $LINE_GOIMPORT_CACHE, else
+	// <user cache dir>/line/goimport; "off" disables the cache.
+	CacheDir string
+	// NoCache disables the on-disk cache.
+	NoCache bool
 }
 
 // Package identifies a loaded Go package.
@@ -79,8 +79,15 @@ type Importer interface {
 }
 
 // New returns an importer that reads package information with go/packages.
+// Environment: the go command runs with Env (or the process
+// environment), plus GOPROXY=off and GOTOOLCHAIN=local when the
+// environment does not set those variables, so the importer never
+// downloads modules or toolchains by itself; packages must be in the
+// module cache, vendored, or in the standard library. GOFLAGS, GOWORK,
+// GOOS, GOARCH, CGO_ENABLED, GOPATH and GOMODCACHE are respected and are
+// part of the cache key.
 func New(cfg Config) Importer {
-	panic("not implemented: goimport.New")
+	return NewReal(cfg)
 }
 
 // LineType maps a Go type to its Line type by the table of SPEC.md section
@@ -90,16 +97,30 @@ func New(cfg Config) Importer {
 // and map[K]V to Go.Slice<T> and Go.Map<K, V>; func(A) R to
 // (A) -> R ! {Go}; any to Go.Any. Anything else is an *Error with
 // CodeUnsupportedType.
+//
+// Named types are treated as opaque values here; the result does not
+// depend on what the named type is. int inside a pointer, slice or map is
+// refused, because Line's Int64 is Go's int64 and a []int is not a
+// []int64; so are func types there. A func type maps with callback rules:
+// an error result stays a Go.Error value.
 func LineType(t types.GoType) (types.Type, error) {
-	panic("not implemented: goimport.LineType")
+	return zeroPlanner.LineType(t)
 }
 
 // GoTypeOf maps a Line type back to the Go type of its values, for
 // assignability questions and for the emitter's type assertions. It
 // reports false for Line types with no Go counterpart (data types,
 // records, tuples, Array, functions with effects other than Go).
+//
+// Int is int32, Int64 is int64 (never int: LineType merges the two, so the
+// inverse picks the Line type's own representation), Float float64, String
+// string, Bool bool, Go.Error error, Go.Any any, Go.Bytes []byte, Go.Ptr,
+// Go.Slice and Go.Map their Go counterparts, a go: constructor its named
+// type. A function type maps to a func type when its row has only Go
+// labels (or none) and no tail other than an unsolved meta; Unit as result
+// means no result and a tuple several.
 func GoTypeOf(t types.Type) (types.GoType, bool) {
-	panic("not implemented: goimport.GoTypeOf")
+	return goTypeOf(t)
 }
 
 // Error is an importer error with a stable diagnostic code.

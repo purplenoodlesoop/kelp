@@ -1,0 +1,26 @@
+// A type class with a higher-kinded parameter used at two instances.
+
+data Box<a> { Box(a) }
+
+instance Functor<Box> {
+  map(f, b) = match b { Box(x) => Box(f(x)) },
+}
+
+unbox: (Box<a>) -> a
+unbox(b) = match b { Box(x) => x }
+
+// Generic in the functor f: one definition, used below at Option and Box.
+inc: (f<Int>) -> f<Int> where Functor<f>
+inc(xs) = map((x) => x + 1, xs)
+
+test "map over Option and Array" {
+  assert map((x) => x * 10, Some(4)) == Some(40)
+  assert map((s) => s ++ "!", ["a", "b"]) == ["a!", "b!"]
+  ()
+}
+
+test "a function generic in the functor" {
+  assert inc(Some(1)) == Some(2)
+  assert unbox(inc(Box(41))) == 42
+  ()
+}

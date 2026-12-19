@@ -1,0 +1,476 @@
+// Package tests holds the end-to-end tests: each directory under tests/
+// with a case.json is one case, run as its own subtest through the real
+// command line (driver.Main) in a temporary copy of the case's project.
+//
+// case.json:
+//
+//	{
+//	  "project": "examples/hello",     // optional: sources from this directory
+//	                                   // (relative to the repository root)
+//	                                   // instead of the case directory
+//	  "command": "check" | "build" | "run" | "test",
+//	  "args": ["Main.ln"],             // default: Main.ln for build/run, "." otherwise
+//	  "serve": {...},                  // optional, after build: start the binary
+//	  "want": {
+//	    "exit": 0,
+//	    "stdout": "...",               // run: the program's exact stdout
+//	    "tests": [...],                // test: results; "message" is a substring
+//	    "diagnostics": [...]           // code, file, line, col and a message substring
+//	  },
+//	  "steps": [                       // optional: edits, each followed by a re-run
+//	    {"files": "steps/1", "checked": ["Lib"], "want": {...}}
+//	  ]
+//	}
+//
+// Diagnostics are compared in both output formats: the command runs once
+// with --json and once with the human format, and both must match "want".
+// "go test ./tests/... -update" rewrites every "want" from the actual
+// output (review the diff: the expectations are the specification).
+//
+// A case that reaches a part of the compiler that is not implemented yet
+// (an internal-error diagnostic "not implemented: <package>.<function>") is
+// skipped with "blocked on <package>: not implemented"; any other
+// mismatch fails.
+package tests
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"line/internal/diag"
+	"line/internal/driver"
+)
+
+var update = flag.Bool("update", false, "rewrite the expectations in case.json files from the actual output")
+
+type wantDiag struct {
+	Code    string `json:"code"`
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Col     int    `json:"col"`
+	Message string `json:"message"`
+}
+
+type wantTest struct {
+	Module  string `json:"module"`
+	Test    string `json:"test"`
+	Pure    bool   `json:"pure"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+}
+
+type want struct {
+	Exit        int        `json:"exit"`
+	Stdout      *string    `json:"stdout,omitempty"`
+	Tests       []wantTest `json:"tests,omitempty"`
+	Diagnostics []wantDiag `json:"diagnostics"`
+}
+
+type serve struct {
+	Path       string            `json:"path"`
+	Status     int               `json:"status"`
+	BodyRegexp string            `json:"bodyRegexp"`
+	Headers    map[string]string `json:"headers,omitempty"` // header -> regexp
+}
+
+type step struct {
+	Files   string   `json:"files"`
+	Checked []string `json:"checked"`
+	Want    want     `json:"want"`
+}
+
+type testCase struct {
+	Project string   `json:"project,omitempty"`
+	Command string   `json:"command"`
+	Args    []string `json:"args,omitempty"`
+	Serve   *serve   `json:"serve,omitempty"`
+	Checked []string `json:"checked,omitempty"`
+	Want    want     `json:"want"`
+	Steps   []step   `json:"steps,omitempty"`
+}
+
+func TestEndToEnd(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	dirs, err := filepath.Glob("*/case.json")
+	if err != nil || len(dirs) == 0 {
+		t.Fatalf("no cases found: %v", err)
+	}
+	slices.Sort(dirs)
+	for _, f := range dirs {
+		dir := filepath.Dir(f)
+		t.Run(dir, func(t *testing.T) {
+			t.Parallel()
+			runCase(t, dir)
+		})
+	}
+}
+
+func runCase(t *testing.T, dir string) {
+	path := filepath.Join(dir, "case.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c testCase
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	proj := t.TempDir()
+	if c.Project != "" {
+		copyTree(t, filepath.Join("..", filepath.FromSlash(c.Project)), proj, nil)
+	} else {
+		copyTree(t, dir, proj, func(rel string) bool { return rel != "case.json" && !strings.HasPrefix(rel, "steps") })
+		write(t, filepath.Join(proj, "go.mod"), "module example.org/e2e/"+dir+"\n\ngo 1.23\n")
+	}
+	changed := run(t, proj, &c, c.Command, c.Args, c.Checked, &c.Want)
+	for i := range c.Steps {
+		s := &c.Steps[i]
+		copyTree(t, filepath.Join(dir, filepath.FromSlash(s.Files)), proj, nil)
+		changed = run(t, proj, &c, c.Command, c.Args, s.Checked, &s.Want) || changed
+	}
+	if *update && changed {
+		out, _ := json.MarshalIndent(c, "", "  ")
+		if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// result is the output of one command.
+type result struct {
+	exit           int
+	stdout, stderr string
+}
+
+func line(dir string, args ...string) result {
+	var out, errb bytes.Buffer
+	code := driver.Main(append([]string{"-C", dir}, args...), &out, &errb)
+	return result{code, out.String(), errb.String()}
+}
+
+var notImplemented = regexp.MustCompile(`not implemented: ([a-z]+)\.`)
+
+// blockedOn returns the package an unimplemented function belongs to, if
+// the compiler hit one.
+func blockedOn(outputs ...string) string {
+	for _, o := range outputs {
+		if m := notImplemented.FindStringSubmatch(o); m != nil {
+			return m[1] + ": not implemented (" + strings.TrimSpace(firstLineWith(o, m[0])) + ")"
+		}
+	}
+	return ""
+}
+
+// skipBlocked skips a case that hit an unimplemented function, but first
+// fails it if it already produced a diagnostic the case does not expect:
+// being blocked never hides a wrong diagnostic.
+func skipBlocked(t *testing.T, why string, w, g *want) {
+	t.Helper()
+	for _, d := range g.Diagnostics {
+		if d.Code == "E0009" && notImplemented.MatchString(d.Message) {
+			continue
+		}
+		ok := false
+		for _, x := range w.Diagnostics {
+			ok = ok || d.Code == x.Code && d.File == x.File && d.Line == x.Line && d.Col == x.Col && strings.Contains(d.Message, x.Message)
+		}
+		if !ok {
+			t.Errorf("unexpected diagnostic before reaching unimplemented code: %+v", d)
+		}
+	}
+	t.Skipf("blocked on %s", why)
+}
+
+func firstLineWith(s, sub string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.Contains(l, sub) {
+			return l
+		}
+	}
+	return ""
+}
+
+// run executes one command of a case and compares it with w; with
+// -update it rewrites w and reports whether it changed.
+func run(t *testing.T, proj string, c *testCase, command string, args, checked []string, w *want) bool {
+	t.Helper()
+	if len(args) == 0 {
+		args = []string{"."}
+		if command == "run" || command == "build" {
+			args = []string{"Main.ln"}
+		}
+	}
+	timed := checked != nil
+	flags := []string{command}
+	if timed {
+		flags = append(flags, "--timings")
+	}
+	var g want
+	var outputs []string
+	switch command {
+	case "check", "build", "test":
+		js := line(proj, append(append(slices.Clone(flags), "--json"), args...)...)
+		human := line(proj, append(slices.Clone(flags), args...)...)
+		outputs = append(outputs, js.stdout, js.stderr, human.stderr, human.stdout)
+		ds, results := splitJSON(t, js.stdout)
+		g.Exit = js.exit
+		g.Diagnostics = toWant(ds)
+		if why := blockedOn(outputs...); why != "" {
+			skipBlocked(t, why, w, &g)
+		}
+		hd := parseHuman(human.stderr)
+		if !*update && !slices.Equal(hd, g.Diagnostics) {
+			t.Errorf("human and JSON diagnostics differ:\nhuman: %v\njson:  %v\n%s", hd, g.Diagnostics, human.stderr)
+		}
+		if human.exit != js.exit {
+			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
+		}
+		if command == "test" {
+			for _, r := range results {
+				g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, r.Message})
+			}
+			for _, r := range results {
+				status := "PASS"
+				if r.Status != "pass" {
+					status = "FAIL"
+				}
+				if l := fmt.Sprintf("%s %s %q", status, r.Module, r.Test); !strings.Contains(human.stdout, l) {
+					t.Errorf("human test output lacks %q:\n%s", l, human.stdout)
+				}
+			}
+		}
+		if timed {
+			if got := checkedModules(js.stderr); !slices.Equal(got, checked) && !*update {
+				t.Errorf("checked modules: got %v, want %v\n%s", got, checked, js.stderr)
+			}
+		}
+		if command == "build" && c.Serve != nil && g.Exit == 0 {
+			serveAndProbe(t, proj, c.Serve)
+		}
+	case "run":
+		r := line(proj, append(flags, args...)...)
+		outputs = append(outputs, r.stdout, r.stderr)
+		g.Exit = r.exit
+		g.Stdout = &r.stdout
+		g.Diagnostics = toWant(parseHumanFull(r.stderr))
+		if why := blockedOn(outputs...); why != "" {
+			skipBlocked(t, why, w, &g)
+		}
+	default:
+		t.Fatalf("unknown command %q", command)
+	}
+	if *update {
+		if !matches(w, &g) {
+			if g.Stdout != nil {
+				w.Stdout = g.Stdout
+			}
+			w.Exit, w.Diagnostics, w.Tests = g.Exit, g.Diagnostics, g.Tests
+			return true
+		}
+		return false
+	}
+	if !matches(w, &g) {
+		gj, _ := json.MarshalIndent(g, "", "  ")
+		wj, _ := json.MarshalIndent(w, "", "  ")
+		t.Errorf("%s %v:\ngot  %s\nwant %s\noutput:\n%s", command, args, gj, wj, strings.Join(outputs, "\n"))
+	}
+	return false
+}
+
+func matches(w, g *want) bool {
+	if w.Exit != g.Exit || len(w.Diagnostics) != len(g.Diagnostics) || len(w.Tests) != len(g.Tests) {
+		return false
+	}
+	if w.Stdout != nil && (g.Stdout == nil || *w.Stdout != *g.Stdout) {
+		return false
+	}
+	for i, d := range w.Diagnostics {
+		x := g.Diagnostics[i]
+		if d.Code != x.Code || d.File != x.File || d.Line != x.Line || d.Col != x.Col || !strings.Contains(x.Message, d.Message) {
+			return false
+		}
+	}
+	for i, r := range w.Tests {
+		x := g.Tests[i]
+		if r.Module != x.Module || r.Test != x.Test || r.Pure != x.Pure || r.Status != x.Status || !strings.Contains(x.Message, r.Message) {
+			return false
+		}
+	}
+	return true
+}
+
+// splitJSON separates diagnostics from test results in --json output and
+// checks that every line is one JSON object.
+func splitJSON(t *testing.T, out string) ([]diag.Diagnostic, []driver.TestResult) {
+	t.Helper()
+	var ds []diag.Diagnostic
+	var rs []driver.TestResult
+	sc := bufio.NewScanner(strings.NewReader(out))
+	sc.Buffer(nil, 1<<24)
+	for sc.Scan() {
+		l := sc.Bytes()
+		var probe map[string]json.RawMessage
+		if err := json.Unmarshal(l, &probe); err != nil {
+			t.Errorf("--json printed a line that is not a JSON object: %q", l)
+			continue
+		}
+		if _, ok := probe["test"]; ok {
+			var r driver.TestResult
+			if err := json.Unmarshal(l, &r); err != nil {
+				t.Errorf("bad test result %q: %v", l, err)
+			}
+			rs = append(rs, r)
+			continue
+		}
+		var d diag.Diagnostic
+		if err := json.Unmarshal(l, &d); err != nil {
+			t.Errorf("bad diagnostic %q: %v", l, err)
+		}
+		ds = append(ds, d)
+	}
+	return ds, rs
+}
+
+func toWant(ds []diag.Diagnostic) []wantDiag {
+	ws := []wantDiag{}
+	for _, d := range ds {
+		ws = append(ws, wantDiag{string(d.Code), d.Span.File, d.Span.Start.Line, d.Span.Start.Col, d.Message})
+	}
+	return ws
+}
+
+var humanHead = regexp.MustCompile(`^(?:(\S+?)(?::(\d+):(\d+))?: )?(error|warning|note)\[(E\d{4})\]: (.*)$`)
+
+// parseHuman reads the first line of every diagnostic of the human format
+// (the line SPEC.md fixes) back into the fields compared by the harness.
+func parseHuman(s string) []wantDiag {
+	return toWant(parseHumanFull(s))
+}
+
+func parseHumanFull(s string) []diag.Diagnostic {
+	var ds []diag.Diagnostic
+	for _, l := range strings.Split(s, "\n") {
+		m := humanHead.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		ln, _ := strconv.Atoi(m[2])
+		col, _ := strconv.Atoi(m[3])
+		ds = append(ds, diag.Diagnostic{Code: diag.Code(m[5]), Message: m[6],
+			Span: diag.Span{File: m[1], Start: diag.Pos{Line: ln, Col: col}}})
+	}
+	return ds
+}
+
+func checkedModules(timings string) []string {
+	for _, l := range strings.Split(timings, "\n") {
+		if rest, ok := strings.CutPrefix(l, "checked:"); ok {
+			return strings.Fields(rest)
+		}
+	}
+	return nil
+}
+
+func serveAndProbe(t *testing.T, proj string, s *serve) {
+	t.Helper()
+	bin := filepath.Join(proj, "main")
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	l.Close()
+	cmd := exec.Command(bin)
+	cmd.Env = append(os.Environ(), "PORT="+port)
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		cmd.Process.Kill()
+		cmd.Wait()
+	}()
+	var resp *http.Response
+	for i := 0; i < 100; i++ {
+		resp, err = http.Get("http://127.0.0.1:" + port + s.Path)
+		if err == nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("the server did not answer: %v\n%s", err, out.String())
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != s.Status {
+		t.Errorf("status %d, want %d", resp.StatusCode, s.Status)
+	}
+	if !regexp.MustCompile(s.BodyRegexp).Match(body) {
+		t.Errorf("body %q does not match %q", body, s.BodyRegexp)
+	}
+	for h, re := range s.Headers {
+		if v := resp.Header.Get(h); !regexp.MustCompile(re).MatchString(v) {
+			t.Errorf("header %s = %q does not match %q", h, v, re)
+		}
+	}
+}
+
+func copyTree(t *testing.T, from, to string, keep func(rel string) bool) {
+	t.Helper()
+	err := filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(from, p)
+		rel = filepath.ToSlash(rel)
+		if rel == "." {
+			return nil
+		}
+		if keep != nil && !keep(rel) || d.IsDir() && rel == "_line" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(to, rel), 0o755)
+		}
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(to, rel), data, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}

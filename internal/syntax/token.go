@@ -131,5 +131,8 @@ type Token struct {
 // unterminated string, stray character) are reported as diagnostics and
 // the lexer continues. Owned by the parser engineer.
 func Lex(filename string, src []byte) ([]Token, []diag.Diagnostic) {
-	panic("not implemented: syntax.Lex")
+	l := newLexer(filename, string(src), 0, 1)
+	l.skipBOM()
+	l.run()
+	return l.toks, l.diags
 }

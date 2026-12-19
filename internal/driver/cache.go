@@ -1,0 +1,234 @@
+package driver
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+
+	"line/internal/diag"
+	"line/internal/iface"
+)
+
+// The incremental cache (doc/decisions-driver.md, "Cache").
+//
+// One record per module is kept in <out>/cache/index.json. A record is
+// valid for a run when its key equals the key computed now:
+//
+//	key = H(cache format, compiler fingerprint, module path, span file name,
+//	        standard-library flag, H(source),
+//	        for every transitive dependency: its path and interface fingerprint,
+//	        for modules with Go imports: the Go environment key)
+//
+// The interface fingerprint (iface.Fingerprint) changes only when what a
+// module exports changes, so a body-only edit re-checks the edited module
+// and no dependent. A record holds what a check produced that later runs
+// need without the check: the interface, its fingerprint, the module's
+// non-error diagnostics, its tests, and (after an emitting command) the
+// generated files with their hashes. Modules with errors are never
+// recorded, so their diagnostics are recomputed and reported every time.
+
+const cacheFormat = 1
+
+type cacheIndex struct {
+	Format   int                     `json:"format"`
+	Compiler string                  `json:"compiler"`
+	Exe      exeStamp                `json:"exe"`
+	Modules  map[string]*cacheRecord `json:"modules"`
+	TestMain *testMainRecord         `json:"testMain,omitempty"`
+}
+
+type cacheRecord struct {
+	Key         string            `json:"key"`
+	SrcHash     string            `json:"srcHash"`
+	Fingerprint string            `json:"fingerprint"`
+	Iface       []byte            `json:"iface"`
+	Diags       []diag.Diagnostic `json:"diags,omitempty"`
+	Tests       []testInfo        `json:"tests,omitempty"`
+	// EmitKey identifies the emit options the files were generated with;
+	// empty when the module has not been emitted.
+	EmitKey string    `json:"emitKey,omitempty"`
+	Files   []genFile `json:"files,omitempty"`
+}
+
+type testMainRecord struct {
+	Key  string  `json:"key"`
+	File genFile `json:"file"`
+}
+
+// testInfo is what the driver needs of a test to tell whether the test
+// binary reported it.
+type testInfo struct {
+	Name string    `json:"name"`
+	Pure bool      `json:"pure"`
+	Span diag.Span `json:"span"`
+}
+
+// genFile is a generated file, slash-separated relative to <out>/gen.
+type genFile struct {
+	Path string `json:"path"`
+	Hash string `json:"hash"`
+}
+
+// exeStamp remembers the hash of the compiler executable by its path,
+// size and modification time, so the executable is hashed once per build
+// of the compiler.
+type exeStamp struct {
+	Path  string `json:"path"`
+	Size  int64  `json:"size"`
+	MTime int64  `json:"mtime"`
+	Hash  string `json:"hash"`
+}
+
+func hashBytes(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+// hasher builds a key from length-prefixed fields, so that no two
+// different field lists produce the same byte stream.
+type hasher struct {
+	h interface{ Write([]byte) (int, error) }
+}
+
+func newHasher() (*hasher, func() string) {
+	h := sha256.New()
+	return &hasher{h}, func() string { return hex.EncodeToString(h.Sum(nil)) }
+}
+
+func (h *hasher) add(fields ...string) {
+	for _, f := range fields {
+		h.h.Write([]byte(strconv.Itoa(len(f))))
+		h.h.Write([]byte{':'})
+		h.h.Write([]byte(f))
+	}
+}
+
+// moduleKey computes a module's cache key. deps lists every transitive
+// dependency with its interface fingerprint, sorted by module path.
+func moduleKey(compiler string, m *module, srcHash string, deps [][2]string, goEnv string) string {
+	h, sum := newHasher()
+	h.add("line-module", strconv.Itoa(cacheFormat), strconv.Itoa(iface.Version), compiler, m.module, m.file, strconv.FormatBool(m.std), srcHash)
+	h.add("deps", strconv.Itoa(len(deps)))
+	for _, d := range deps {
+		h.add(d[0], d[1])
+	}
+	if len(m.goPaths) > 0 {
+		h.add("go", goEnv)
+		h.add(m.goPaths...)
+	}
+	return sum()
+}
+
+func cachePath(out string) string { return filepath.Join(out, "cache", "index.json") }
+
+// loadCache reads the index; a missing, unreadable or foreign index is an
+// empty cache (the safe direction: everything is recomputed).
+func loadCache(out, compiler string) *cacheIndex {
+	empty := &cacheIndex{Format: cacheFormat, Compiler: compiler, Modules: map[string]*cacheRecord{}}
+	data, err := os.ReadFile(cachePath(out))
+	if err != nil {
+		return empty
+	}
+	var c cacheIndex
+	if json.Unmarshal(data, &c) != nil || c.Format != cacheFormat || c.Compiler != compiler || c.Modules == nil {
+		return empty
+	}
+	return &c
+}
+
+// save writes the index atomically, so that a concurrent or interrupted
+// run leaves either the old or the new index.
+func (c *cacheIndex) save(out string) error {
+	data, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(cachePath(out), data)
+}
+
+// compilerFingerprint identifies this build of the compiler: its version
+// and the SHA-256 of its executable (which embeds rt/ and std/). The hash
+// is remembered in the index by the executable's path, size and
+// modification time, so it is computed once per build of the compiler.
+func compilerFingerprint(out string) (string, exeStamp) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", exeStamp{}
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	st, err := os.Stat(exe)
+	if err != nil {
+		return "", exeStamp{}
+	}
+	stamp := exeStamp{Path: exe, Size: st.Size(), MTime: st.ModTime().UnixNano()}
+	var old cacheIndex
+	if data, err := os.ReadFile(cachePath(out)); err == nil && json.Unmarshal(data, &old) == nil {
+		if o := old.Exe; o.Path == stamp.Path && o.Size == stamp.Size && o.MTime == stamp.MTime && o.Hash != "" {
+			return Version + "+" + o.Hash, o
+		}
+	}
+	f, err := os.Open(exe)
+	if err != nil {
+		return "", exeStamp{}
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", exeStamp{}
+	}
+	stamp.Hash = hex.EncodeToString(h.Sum(nil))
+	return Version + "+" + stamp.Hash, stamp
+}
+
+// goEnvKey identifies everything outside Line sources that can change
+// what a Go import means: go.mod, go.sum, vendor/modules.txt, the go
+// toolchain binary, and the environment passed to the go command. It is
+// empty when go.mod replaces a module by a local directory, which the key
+// cannot track; modules with Go imports are then never cached.
+func goEnvKey(p *project, env []string) string {
+	if p.localReplace {
+		return ""
+	}
+	h, sum := newHasher()
+	h.add("go-env", string(p.goMod))
+	for _, f := range []string{"go.sum", "vendor/modules.txt"} {
+		data, err := os.ReadFile(filepath.Join(p.root, filepath.FromSlash(f)))
+		if errors.Is(err, fs.ErrNotExist) {
+			h.add(f, "-")
+			continue
+		}
+		h.add(f, string(data))
+	}
+	if gobin, err := exec.LookPath("go"); err == nil {
+		if r, err := filepath.EvalSymlinks(gobin); err == nil {
+			gobin = r
+		}
+		if st, err := os.Stat(gobin); err == nil {
+			h.add(gobin, strconv.FormatInt(st.Size(), 10), strconv.FormatInt(st.ModTime().UnixNano(), 10))
+		}
+	} else {
+		h.add("no go")
+	}
+	h.add(env...)
+	return sum()
+}
+
+// testMainKey identifies the generated test runner: it depends only on
+// the test modules (their keys) and the emit options.
+func testMainKey(compiler, emitKey string, modules []string, keys map[string]string) string {
+	h, sum := newHasher()
+	h.add("line-testmain", strconv.Itoa(cacheFormat), compiler, emitKey)
+	for _, m := range modules {
+		h.add(m, keys[m])
+	}
+	return sum()
+}

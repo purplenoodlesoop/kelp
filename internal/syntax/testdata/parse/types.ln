@@ -1,0 +1,29 @@
+a: Int
+b: Option<Int>
+c: Map.Map<String, Array<Int>>
+d: f<a>
+e: (Int, String)
+f: ()
+g: Unit
+h: (Int) -> Int
+i: (Int, Int) -> Int ! {Go}
+j: () -> a ! {State<s> | r}
+k: (a) -> b ! e
+l: (a) -> (b) -> c
+m: { x: Int, y: Float }
+n: { x: Int | r }
+o: {}
+p: (Int)
+q: Option<Option<a>>
+r: Go.Ptr<Http.Request>
+s: Foo<{Go, Fail<String>}>
+t: (() -> a ! {Fail<e> | r}) -> Result<e, a> ! r
+u: { | r }
+v: Map<
+  String,
+  Int
+>
+w: Option<(Int) -> Int>
+x: (a) -> b !
+  {Go}
+type Z<a>= Option<a>

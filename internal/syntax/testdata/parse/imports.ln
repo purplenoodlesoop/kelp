@@ -1,0 +1,11 @@
+// The four import forms, with comments and blank lines in the header.
+import Std.Map
+
+import Std.Map as M   // alias
+import Std.Option (Option, Some, None, map)
+import Std.Map as Mp (insert, Map,)
+import go "net/http" as Http
+import go "github.com/google/uuid" as Uuid
+
+main: () -> Unit ! {Go}
+main() = Http.ListenAndServe(":8080", Http.DefaultServeMux)

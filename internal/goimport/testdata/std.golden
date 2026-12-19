@@ -1,0 +1,378 @@
+== database/sql (sql)
+func database/sql.Open: (String, String) -> Go.Ptr<database/sql.DB> ! {Fail<Go.Error>, Go}
+    go:   func(string, string) (*database/sql.DB, error)
+    conv: (assert, assert) -> (-+nil) fail
+func database/sql.Drivers: () -> Go.Slice<String> ! {Go}
+    go:   func() []string
+    conv: () -> (-+nil)
+func database/sql.Register: (String, database/sql/driver.Driver) -> Unit ! {Go}
+    go:   func(string, database/sql/driver.Driver)
+    conv: (assert, assert) -> ()
+var database/sql.ErrNoRows: Go.Error
+    go:   error
+    conv: -
+type database/sql.DB: database/sql.DB
+method (*database/sql.DB).Query: (String, ...any) -> Go.Ptr<database/sql.Rows> ! {Fail<Go.Error>, Go}
+    go:   func(string, ...any) (*database/sql.Rows, error)
+    conv: (assert, ...any) -> (-+nil) fail
+method (*database/sql.DB).QueryRow: (String, ...any) -> Go.Ptr<database/sql.Row> ! {Go}
+    go:   func(string, ...any) *database/sql.Row
+    conv: (assert, ...any) -> (-+nil)
+method (*database/sql.DB).Exec: (String, ...any) -> database/sql.Result ! {Fail<Go.Error>, Go}
+    go:   func(string, ...any) (database/sql.Result, error)
+    conv: (assert, ...any) -> (-+nil) fail
+method (*database/sql.DB).Ping: () -> Unit ! {Fail<Go.Error>, Go}
+    go:   func() error
+    conv: () -> () fail
+method (*database/sql.DB).Close: () -> Unit ! {Fail<Go.Error>, Go}
+    go:   func() error
+    conv: () -> () fail
+method (*database/sql.Rows).Next: () -> Bool ! {Go}
+    go:   func() bool
+    conv: () -> (-)
+method (*database/sql.Rows).Scan: (...any) -> Unit ! {Fail<Go.Error>, Go}
+    go:   func(...any) error
+    conv: (...any) -> () fail
+method (*database/sql.Rows).Err: () -> Unit ! {Fail<Go.Error>, Go}
+    go:   func() error
+    conv: () -> () fail
+method (*database/sql.Row).Scan: (...any) -> Unit ! {Fail<Go.Error>, Go}
+    go:   func(...any) error
+    conv: (...any) -> () fail
+type database/sql.NullString: database/sql.NullString
+field (database/sql.NullString).String: String
+    go:   string
+    conv: -
+field (database/sql.NullString).Valid: Bool
+    go:   bool
+    conv: -
+method (*database/sql.Tx).Commit: () -> Unit ! {Fail<Go.Error>, Go}
+    go:   func() error
+    conv: () -> () fail
+
+== errors (errors)
+func errors.New: (String) -> Unit ! {Fail<Go.Error>, Go}
+    go:   func(string) error
+    conv: (assert) -> () fail
+func errors.Is: (Go.Error, Go.Error) -> Bool ! {Go}
+    go:   func(error, error) bool
+    conv: (assert, assert) -> (-)
+func errors.As: (Go.Error, any) -> Bool ! {Go}
+    go:   func(error, any) bool
+    conv: (assert, any) -> (-)
+func errors.Unwrap: (Go.Error) -> Unit ! {Fail<Go.Error>, Go}
+    go:   func(error) error
+    conv: (assert) -> () fail
+func errors.Join: (...Go.Error) -> Unit ! {Fail<Go.Error>, Go}
+    go:   func(...error) error
+    conv: (...assert) -> () fail
+var errors.ErrUnsupported: Go.Error
+    go:   error
+    conv: -
+
+== io (io)
+func io.Copy: (io.Writer, io.Reader) -> Int64 ! {Fail<Go.Error>, Go}
+    go:   func(io.Writer, io.Reader) (int64, error)
+    conv: (assert, assert) -> (-) fail
+func io.ReadAll: (io.Reader) -> Go.Bytes ! {Fail<Go.Error>, Go}
+    go:   func(io.Reader) ([]uint8, error)
+    conv: (assert) -> (-+nil) fail
+var io.EOF: Go.Error
+    go:   error
+    conv: -
+var io.Discard: io.Writer
+    go:   io.Writer
+    conv: -+nil
+func io.Pipe: () -> (Go.Ptr<io.PipeReader>, Go.Ptr<io.PipeWriter>) ! {Go}
+    go:   func() (*io.PipeReader, *io.PipeWriter)
+    conv: () -> (-+nil, -+nil)
+func io.MultiWriter: (...io.Writer) -> io.Writer ! {Go}
+    go:   func(...io.Writer) io.Writer
+    conv: (...assert) -> (-+nil)
+type io.Writer: io.Writer
+method (io.Writer).Write: (Go.Bytes) -> Int64 ! {Fail<Go.Error>, Go}
+    go:   func([]uint8) (int, error)
+    conv: (assert) -> (int>line) fail
+method (io.ReadCloser).Close: () -> Unit ! {Fail<Go.Error>, Go}
+    go:   func() error
+    conv: () -> () fail
+method (io.ReadCloser).Read: (Go.Bytes) -> Int64 ! {Fail<Go.Error>, Go}
+    go:   func([]uint8) (int, error)
+    conv: (assert) -> (int>line) fail
+
+== net/http (http)
+func net/http.Get: (String) -> Go.Ptr<net/http.Response> ! {Fail<Go.Error>, Go}
+    go:   func(string) (*net/http.Response, error)
+    conv: (assert) -> (-+nil) fail
+func net/http.HandleFunc: (String, (net/http.ResponseWriter, Go.Ptr<net/http.Request>) -> Unit ! {Go}) -> Unit ! {Go}
+    go:   func(string, func(net/http.ResponseWriter, *net/http.Request))
+    conv: (assert, wrap-line[(-+nil, -+nil) -> ()]) -> ()
+func net/http.Handle: (String, net/http.Handler) -> Unit ! {Go}
+    go:   func(string, net/http.Handler)
+    conv: (assert, assert) -> ()
+func net/http.ListenAndServe: (String, net/http.Handler) -> Unit ! {Fail<Go.Error>, Go}
+    go:   func(string, net/http.Handler) error
+    conv: (assert, assert) -> () fail
+func net/http.NewServeMux: () -> Go.Ptr<net/http.ServeMux> ! {Go}
+    go:   func() *net/http.ServeMux
+    conv: () -> (-+nil)
+func net/http.NewRequest: (String, String, io.Reader) -> Go.Ptr<net/http.Request> ! {Fail<Go.Error>, Go}
+    go:   func(string, string, io.Reader) (*net/http.Request, error)
+    conv: (assert, assert, assert) -> (-+nil) fail
+func net/http.Error: (net/http.ResponseWriter, String, Int64) -> Unit ! {Go}
+    go:   func(net/http.ResponseWriter, string, int)
+    conv: (assert, assert, int>go) -> ()
+const net/http.StatusOK: Int64 = 200
+    go:   int
+    conv: int>line
+const net/http.MethodGet: String = "GET"
+    go:   string
+    conv: -
+var net/http.DefaultClient: Go.Ptr<net/http.Client>
+    go:   *net/http.Client
+    conv: -+nil
+type net/http.HandlerFunc: net/http.HandlerFunc
+method (net/http.HandlerFunc).ServeHTTP: (net/http.ResponseWriter, Go.Ptr<net/http.Request>) -> Unit ! {Go}
+    go:   func(net/http.ResponseWriter, *net/http.Request)
+    conv: (assert, assert) -> ()
+field (*net/http.Request).Method: String
+    go:   string
+    conv: -
+field (*net/http.Request).URL: Go.Ptr<net/url.URL>
+    go:   *net/url.URL
+    conv: -+nil
+field (*net/http.Request).Header: net/http.Header
+    go:   net/http.Header
+    conv: -+nil
+field (*net/http.Request).Body: io.ReadCloser
+    go:   io.ReadCloser
+    conv: -+nil
+method (*net/http.Request).Context: () -> context.Context ! {Go}
+    go:   func() context.Context
+    conv: () -> (-+nil)
+method (*net/http.Request).FormValue: (String) -> String ! {Go}
+    go:   func(string) string
+    conv: (assert) -> (-)
+method (*net/http.Request).Cookies: () -> Go.Slice<Go.Ptr<net/http.Cookie>> ! {Go}
+    go:   func() []*net/http.Cookie
+    conv: () -> (-+nil)
+method (net/http.ResponseWriter).Header: () -> net/http.Header ! {Go}
+    go:   func() net/http.Header
+    conv: () -> (-+nil)
+method (net/http.ResponseWriter).Write: (Go.Bytes) -> Int64 ! {Fail<Go.Error>, Go}
+    go:   func([]uint8) (int, error)
+    conv: (assert) -> (int>line) fail
+method (net/http.ResponseWriter).WriteHeader: (Int64) -> Unit ! {Go}
+    go:   func(int)
+    conv: (int>go) -> ()
+method (net/http.Header).Get: (String) -> String ! {Go}
+    go:   func(string) string
+    conv: (assert) -> (-)
+method (net/http.Header).Set: (String, String) -> Unit ! {Go}
+    go:   func(string, string)
+    conv: (assert, assert) -> ()
+method (*net/http.ServeMux).HandleFunc: (String, (net/http.ResponseWriter, Go.Ptr<net/http.Request>) -> Unit ! {Go}) -> Unit ! {Go}
+    go:   func(string, func(net/http.ResponseWriter, *net/http.Request))
+    conv: (assert, wrap-line[(-+nil, -+nil) -> ()]) -> ()
+method (*net/http.Server).ListenAndServe: () -> Unit ! {Fail<Go.Error>, Go}
+    go:   func() error
+    conv: () -> () fail
+field (*net/http.Server).Addr: String
+    go:   string
+    conv: -
+field (*net/http.Server).Handler: net/http.Handler
+    go:   net/http.Handler
+    conv: -+nil
+
+== os (os)
+func os.Open: (String) -> Go.Ptr<os.File> ! {Fail<Go.Error>, Go}
+    go:   func(string) (*os.File, error)
+    conv: (assert) -> (-+nil) fail
+func os.ReadFile: (String) -> Go.Bytes ! {Fail<Go.Error>, Go}
+    go:   func(string) ([]uint8, error)
+    conv: (assert) -> (-+nil) fail
+func os.WriteFile: (String, Go.Bytes, io/fs.FileMode) -> Unit ! {Fail<Go.Error>, Go}
+    go:   func(string, []uint8, io/fs.FileMode) error
+    conv: (assert, assert, assert) -> () fail
+var os.Args: Go.Slice<String>
+    go:   []string
+    conv: -+nil
+var os.Stdout: Go.Ptr<os.File>
+    go:   *os.File
+    conv: -+nil
+func os.Getenv: (String) -> String ! {Go}
+    go:   func(string) string
+    conv: (assert) -> (-)
+func os.LookupEnv: (String) -> (String, Bool) ! {Go}
+    go:   func(string) (string, bool)
+    conv: (assert) -> (-, -)
+func os.Exit: (Int64) -> Unit ! {Go}
+    go:   func(int)
+    conv: (int>go) -> ()
+const os.ModePerm: io/fs.FileMode = 511
+    go:   io/fs.FileMode
+    conv: -
+const os.O_RDONLY: Int64 = 0
+    go:   int
+    conv: int>line
+var os.ErrNotExist: Go.Error
+    go:   error
+    conv: -
+type os.File: os.File
+type os.PathError: io/fs.PathError
+method (*os.File).Write: (Go.Bytes) -> Int64 ! {Fail<Go.Error>, Go}
+    go:   func([]uint8) (int, error)
+    conv: (assert) -> (int>line) fail
+method (*os.File).Name: () -> String ! {Go}
+    go:   func() string
+    conv: () -> (-)
+method (*os.File).Fd: unavailable: result 1 (uintptr): Go type uintptr has no Line counterpart in v0 (only int, int32, int64, float64, string and bool map to Line types)
+method (*os.File).ReadDir: (Int64) -> Go.Slice<io/fs.DirEntry> ! {Fail<Go.Error>, Go}
+    go:   func(int) ([]io/fs.DirEntry, error)
+    conv: (int>go) -> (-+nil) fail
+method (*os.File).Close: () -> Unit ! {Fail<Go.Error>, Go}
+    go:   func() error
+    conv: () -> () fail
+
+== sort (sort)
+func sort.Strings: (Go.Slice<String>) -> Unit ! {Go}
+    go:   func([]string)
+    conv: (assert) -> ()
+func sort.Ints: unavailable: parameter 1 ([]int): Go type []int: int inside a pointer, slice or map has no Line type (Line's Int64 is Go's int64, and the two are different Go types)
+func sort.Slice: (any, (Int64, Int64) -> Bool ! {Go}) -> Unit ! {Go}
+    go:   func(any, func(int, int) bool)
+    conv: (any, wrap-line[(int>line, int>line) -> (assert)]) -> ()
+func sort.Sort: (sort.Interface) -> Unit ! {Go}
+    go:   func(sort.Interface)
+    conv: (assert) -> ()
+func sort.Search: (Int64, (Int64) -> Bool ! {Go}) -> Int64 ! {Go}
+    go:   func(int, func(int) bool) int
+    conv: (int>go, wrap-line[(int>line) -> (assert)]) -> (int>line)
+type sort.Interface: sort.Interface
+type sort.StringSlice: sort.StringSlice
+method (sort.StringSlice).Len: () -> Int64 ! {Go}
+    go:   func() int
+    conv: () -> (int>line)
+
+== strconv (strconv)
+func strconv.Itoa: (Int64) -> String ! {Go}
+    go:   func(int) string
+    conv: (int>go) -> (-)
+func strconv.Atoi: (String) -> Int64 ! {Fail<Go.Error>, Go}
+    go:   func(string) (int, error)
+    conv: (assert) -> (int>line) fail
+func strconv.ParseInt: (String, Int64, Int64) -> Int64 ! {Fail<Go.Error>, Go}
+    go:   func(string, int, int) (int64, error)
+    conv: (assert, int>go, int>go) -> (-) fail
+func strconv.FormatFloat: unavailable: parameter 2 (uint8): Go type uint8 has no Line counterpart in v0 (only int, int32, int64, float64, string and bool map to Line types)
+func strconv.Quote: (String) -> String ! {Go}
+    go:   func(string) string
+    conv: (assert) -> (-)
+func strconv.AppendInt: (Go.Bytes, Int64, Int64) -> Go.Bytes ! {Go}
+    go:   func([]uint8, int64, int) []uint8
+    conv: (assert, assert, int>go) -> (-+nil)
+var strconv.ErrSyntax: Go.Error
+    go:   error
+    conv: -
+const strconv.IntSize: Int64 = 64
+    go:   int
+    conv: int>line
+field (*strconv.NumError).Func: String
+    go:   string
+    conv: -
+field (*strconv.NumError).Err: Go.Error
+    go:   error
+    conv: -
+method (*strconv.NumError).Error: () -> String ! {Go}
+    go:   func() string
+    conv: () -> (-)
+
+== strings (strings)
+func strings.Split: (String, String) -> Go.Slice<String> ! {Go}
+    go:   func(string, string) []string
+    conv: (assert, assert) -> (-+nil)
+func strings.Fields: (String) -> Go.Slice<String> ! {Go}
+    go:   func(string) []string
+    conv: (assert) -> (-+nil)
+func strings.Join: (Go.Slice<String>, String) -> String ! {Go}
+    go:   func([]string, string) string
+    conv: (assert, assert) -> (-)
+func strings.Cut: (String, String) -> (String, String, Bool) ! {Go}
+    go:   func(string, string) (string, string, bool)
+    conv: (assert, assert) -> (-, -, -)
+func strings.Map: ((Int) -> Int ! {Go}, String) -> String ! {Go}
+    go:   func(func(int32) int32, string) string
+    conv: (wrap-line[(-) -> (assert)], assert) -> (-)
+func strings.NewReader: (String) -> Go.Ptr<strings.Reader> ! {Go}
+    go:   func(string) *strings.Reader
+    conv: (assert) -> (-+nil)
+func strings.NewReplacer: (...String) -> Go.Ptr<strings.Replacer> ! {Go}
+    go:   func(...string) *strings.Replacer
+    conv: (...assert) -> (-+nil)
+func strings.Repeat: (String, Int64) -> String ! {Go}
+    go:   func(string, int) string
+    conv: (assert, int>go) -> (-)
+func strings.ToUpper: (String) -> String ! {Go}
+    go:   func(string) string
+    conv: (assert) -> (-)
+type strings.Builder: strings.Builder
+method (*strings.Builder).WriteString: (String) -> Int64 ! {Fail<Go.Error>, Go}
+    go:   func(string) (int, error)
+    conv: (assert) -> (int>line) fail
+method (*strings.Builder).String: () -> String ! {Go}
+    go:   func() string
+    conv: () -> (-)
+method (*strings.Builder).Grow: (Int64) -> Unit ! {Go}
+    go:   func(int)
+    conv: (int>go) -> ()
+
+== time (time)
+func time.Now: () -> time.Time ! {Go}
+    go:   func() time.Time
+    conv: () -> (-)
+func time.Since: (time.Time) -> time.Duration ! {Go}
+    go:   func(time.Time) time.Duration
+    conv: (assert) -> (-)
+func time.Sleep: (time.Duration) -> Unit ! {Go}
+    go:   func(time.Duration)
+    conv: (assert) -> ()
+func time.Parse: (String, String) -> time.Time ! {Fail<Go.Error>, Go}
+    go:   func(string, string) (time.Time, error)
+    conv: (assert, assert) -> (-) fail
+func time.After: unavailable: result 1: channel type <-chan time.Time is not supported in v0
+func time.AfterFunc: (time.Duration, () -> Unit ! {Go}) -> Go.Ptr<time.Timer> ! {Go}
+    go:   func(time.Duration, func()) *time.Timer
+    conv: (assert, wrap-line[() -> ()]) -> (-+nil)
+func time.NewTicker: (time.Duration) -> Go.Ptr<time.Ticker> ! {Go}
+    go:   func(time.Duration) *time.Ticker
+    conv: (assert) -> (-+nil)
+const time.Second: time.Duration = 1000000000
+    go:   time.Duration
+    conv: -
+const time.RFC3339: String = "2006-01-02T15:04:05Z07:00"
+    go:   string
+    conv: -
+type time.Duration: time.Duration
+method (time.Duration).String: () -> String ! {Go}
+    go:   func() string
+    conv: () -> (-)
+method (time.Duration).Seconds: () -> Float ! {Go}
+    go:   func() float64
+    conv: () -> (-)
+method (time.Time).Format: (String) -> String ! {Go}
+    go:   func(string) string
+    conv: (assert) -> (-)
+method (time.Time).Unix: () -> Int64 ! {Go}
+    go:   func() int64
+    conv: () -> (-)
+method (time.Time).Add: (time.Duration) -> time.Time ! {Go}
+    go:   func(time.Duration) time.Time
+    conv: (assert) -> (-)
+method (time.Time).Month: () -> time.Month ! {Go}
+    go:   func() time.Month
+    conv: () -> (-)
+field (*time.Ticker).C: unavailable: channel type <-chan time.Time is not supported in v0
+method (*time.Ticker).Stop: () -> Unit ! {Go}
+    go:   func()
+    conv: () -> ()
+

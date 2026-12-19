@@ -2,6 +2,8 @@ package goimport
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
 	"line/internal/types"
 )
@@ -9,6 +11,12 @@ import (
 // Fake is an Importer backed by fixed tables, for tests of the checker and
 // the driver that must not run the go command. It is safe for concurrent
 // use as long as its maps are not modified after first use.
+//
+// Build its objects with FuncObject, MethodObject, VarObject, ConstObject,
+// FieldObject and TypeObject (or a Planner, to describe named types that
+// are nil-able or func types): they are what the real importer returns for
+// the same Go declarations (TestFakeAgreesWithReal checks this). Like the
+// real importer, Fake answers error.Error without a table entry.
 type Fake struct {
 	// Packages maps import paths to package names.
 	Packages map[string]string
@@ -59,11 +67,52 @@ func (f *Fake) Selector(recv types.GoType, name string) (*types.GoObject, error)
 	if o, ok := f.Selectors[recv.String()+"."+name]; ok {
 		return o, nil
 	}
+	if IsError(recv) && name == "Error" {
+		return zeroPlanner.Method(recv, "", "Error", errorSig), nil
+	}
 	return nil, &Error{Code: CodeUnknownSelector, Message: fmt.Sprintf("Go type %s has no field or method %s", recv.String(), name)}
 }
 
-// AssignableTo implements Importer.
+// AssignableTo implements Importer: identical types, any targets (except
+// for func values, which stand for Line functions, as in the real
+// importer), and the Assignable table.
 func (f *Fake) AssignableTo(value, target types.GoType) bool {
 	v, t := value.String(), target.String()
-	return v == t || target.Kind == types.GoAnyType || f.Assignable[[2]string{v, t}]
+	return v == t || (target.Kind == types.GoAnyType && value.Kind != types.GoFuncType) || f.Assignable[[2]string{v, t}]
+}
+
+// ListMembers implements Lister.
+func (f *Fake) ListMembers(pkgPath string) ([]*types.GoObject, error) {
+	if _, err := f.Package(pkgPath); err != nil {
+		return nil, err
+	}
+	var names []string
+	for k := range f.Members {
+		if name, ok := strings.CutPrefix(k, pkgPath+"."); ok && !strings.Contains(name, ".") {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	out := make([]*types.GoObject, len(names))
+	for i, n := range names {
+		out[i] = f.Members[pkgPath+"."+n]
+	}
+	return out, nil
+}
+
+// ListSelectors implements Lister.
+func (f *Fake) ListSelectors(recv types.GoType) []*types.GoObject {
+	prefix := recv.String() + "."
+	var names []string
+	for k := range f.Selectors {
+		if name, ok := strings.CutPrefix(k, prefix); ok && !strings.Contains(name, ".") {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	out := make([]*types.GoObject, len(names))
+	for i, n := range names {
+		out[i] = f.Selectors[prefix+n]
+	}
+	return out
 }

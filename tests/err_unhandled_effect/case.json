@@ -1,0 +1,9 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {"code": "E0400", "file": "Main.ln", "line": 8, "col": 15, "message": "Log"}
+    ]
+  }
+}

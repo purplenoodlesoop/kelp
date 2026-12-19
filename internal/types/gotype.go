@@ -168,12 +168,20 @@ type GoValue struct {
 	// type any, which accepts any Line value of a primitive or Go type.
 	Line Type
 	Conv GoConv
-	// Func is set for ConvWrapLineFunc and ConvWrapGoFunc.
+	// Func is set for ConvWrapLineFunc and ConvWrapGoFunc. It is also set
+	// on a ConvAssert parameter whose Go type is a named func type
+	// (http.HandlerFunc): when the checker accepted a Line function there
+	// (Importer.AssignableTo), the emitter wraps it as for ConvWrapLineFunc
+	// with this plan and converts the func literal to the named type;
+	// an argument that already is a Go value of the named type is asserted.
 	Func *GoFunc
 	// NilCheck is set on results (and variable or field reads) of pointer,
 	// interface, slice, map or func type: the emitted code checks the value
 	// right after the call and stops the program with a message naming the
-	// Go object when it is nil.
+	// Go object when it is nil. Values of type error are never
+	// nil-checked: nil is the normal "no error" value. Inside a
+	// ConvWrapLineFunc plan it is set on the callback's parameters, which
+	// are the values arriving from Go there.
 	NilCheck bool
 }
 

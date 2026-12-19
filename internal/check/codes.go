@@ -1,6 +1,9 @@
 package check
 
-import "line/internal/diag"
+import (
+	"line/internal/diag"
+	"line/internal/goimport"
+)
 
 // Diagnostic codes of the checker: E0200-E0499.
 //
@@ -51,4 +54,21 @@ const (
 	CodeRefutable      diag.Code = "E0451" // a refutable pattern in let, a parameter or a clause
 	CodePatternArity   diag.Code = "E0452" // a constructor pattern with the wrong number of fields
 	CodeUnreachableArm diag.Code = "E0453" // a match arm no value can reach (warning)
+)
+
+// Codes added by the checker engineer (appended to their sub-ranges).
+const (
+	CodeBadInstanceHead diag.Code = "E0211" // an instance head that is not a constructor applied to distinct variables
+	CodeBadNative       diag.Code = "E0212" // a native signature with constraints, or a native outside a function type
+	CodeDuplicateClause diag.Code = "E0407" // two handler clauses for one operation
+	CodeBadTestBody     diag.Code = "E0408" // a test body whose value is not Unit
+)
+
+// Go-import codes, reported by the checker with spans.
+const (
+	codeUnknownMember     = goimport.CodeUnknownMember
+	codeUnsupportedMember = goimport.CodeUnsupportedMember
+	codeUnknownSelector   = goimport.CodeUnknownSelector
+	codeNotAssignable     = goimport.CodeNotAssignable
+	codeNotAFunction      = goimport.CodeNotAFunction
 )

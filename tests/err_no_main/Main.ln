@@ -1,0 +1,2 @@
+start: () -> Unit ! {Go}
+start() = ()

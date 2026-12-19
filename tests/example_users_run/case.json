@@ -1,0 +1,9 @@
+{
+  "project": "examples/users",
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "ok: 1 is Anna\nusers in the store: 2\nfailed: a user with id 2 already exists\n",
+    "diagnostics": []
+  }
+}

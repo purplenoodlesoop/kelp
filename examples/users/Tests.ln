@@ -1,0 +1,47 @@
+// Tests of the Users operations against the in-memory handler. All of
+// them are pure: State, Users and Fail are handled inside each test.
+
+import Users (User, create, rename)
+import InMemory (runInMemory, lookup)
+
+ann: User
+ann = { id: "1", name: "Ann" }
+
+name: (User) -> String
+name(user) = user.name
+
+test "create stores a user" {
+  let (result, users) = runInMemory([], () => try(() => create("1", "Ann")))
+  assert map(name, result) == Ok("Ann")
+  assert map(name, lookup(users, "1")) == Some("Ann")
+  ()
+}
+
+test "rename changes the stored name" {
+  let (result, users) = runInMemory([ann], () => try(() => rename("1", "Anna")))
+  assert map(name, result) == Ok("Anna")
+  assert map(name, lookup(users, "1")) == Some("Anna")
+  assert arrayLength(users) == 1
+  ()
+}
+
+test "rename fails for a missing user" {
+  let (result, users) = runInMemory([ann], () => try(() => rename("2", "Bob")))
+  assert map(name, result) == Err("no user with id 2")
+  assert map(name, lookup(users, "1")) == Some("Ann")
+  ()
+}
+
+test "create fails for a taken id" {
+  let (result, users) = runInMemory([ann], () => try(() => create("1", "Bea")))
+  assert map(name, result) == Err("a user with id 1 already exists")
+  assert arrayLength(users) == 1
+  ()
+}
+
+test "Functor at two instances" {
+  assert map((x) => x + 1, Some(41)) == Some(42)
+  assert map((x) => x * 2, [1, 2, 3]) == [2, 4, 6]
+  assert map(name, [ann, { id: "2", name: "Bob" }]) == ["Ann", "Bob"]
+  ()
+}

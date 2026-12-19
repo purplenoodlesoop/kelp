@@ -1,0 +1,248 @@
+package types
+
+import (
+	"strings"
+	"testing"
+)
+
+var (
+	users  = &Con{Name: QName{"Main", "Users"}, Kind: KEffect}
+	logEff = &Con{Name: QName{"Main", "Log"}, Kind: KEffect}
+	failC  = &Con{Name: FailEffect, Kind: Arrow(KEffect, KStar)}
+	option = &Con{Name: QName{PreludeModule, "Option"}, Kind: Arrow(KStar, KStar)}
+	result = &Con{Name: QName{PreludeModule, "Result"}, Kind: Arrow(KStar, KStar, KStar)}
+)
+
+func fn(ps []Type, r Type, eff *EffectRow) *Func { return &Func{Params: ps, Result: r, Effects: eff} }
+
+func mustUnify(t *testing.T, s *Supply, a, b Type) {
+	t.Helper()
+	if err := s.Unify(a, b); err != nil {
+		t.Fatalf("unify %s with %s: %v", TypeString(a), TypeString(b), err)
+	}
+}
+
+func mustFail(t *testing.T, s *Supply, a, b Type, k MismatchKind) *UnifyError {
+	t.Helper()
+	err := s.Unify(a, b)
+	if err == nil {
+		t.Fatalf("unify %s with %s: unexpected success", TypeString(a), TypeString(b))
+	}
+	ue := err.(*UnifyError)
+	if ue.Kind != k {
+		t.Fatalf("unify %s with %s: kind %d, want %d", TypeString(a), TypeString(b), ue.Kind, k)
+	}
+	return ue
+}
+
+func TestUnifyBasic(t *testing.T) {
+	s := &Supply{}
+	m := s.Meta(KStar, 1)
+	mustUnify(t, s, Apply(option, m), Apply(option, Int))
+	if got := TypeString(Zonk(m)); got != "Int" {
+		t.Errorf("m = %s", got)
+	}
+	mustFail(t, s, Apply(option, m), Apply(option, String), Mismatch)
+	mustFail(t, s, fn([]Type{Int}, Int, PureRow()), fn(nil, Int, PureRow()), ArityMismatch)
+	m2 := s.Meta(KStar, 1)
+	mustFail(t, s, m2, Apply(option, m2), Occurs)
+	// Partial application: f<a> against Result<String, Int>.
+	f := s.Meta(Arrow(KStar, KStar), 1)
+	a := s.Meta(KStar, 1)
+	mustUnify(t, s, Apply(f, a), Apply(result, String, Int))
+	if got := TypeString(Zonk(f)); got != "Result<String>" {
+		t.Errorf("f = %s", got)
+	}
+	// Kind check: a meta of kind Type cannot be Option.
+	k := s.Meta(KStar, 1)
+	mustFail(t, s, k, option, KindMismatch)
+	// Error type unifies with anything and is absorbed by metas.
+	e := s.Meta(KStar, 1)
+	mustUnify(t, s, e, ErrorType)
+	mustUnify(t, s, e, Int)
+	mustUnify(t, s, Apply(option, ErrorType), Apply(option, String))
+}
+
+func TestUnifyRecords(t *testing.T) {
+	s := &Supply{}
+	r := s.Meta(KFieldRow, 1)
+	x := s.Meta(KStar, 1)
+	open := &Record{Fields: []Field{{"name", x}}, Tail: r}
+	closed := &Record{Fields: []Field{{"id", String}, {"name", String}}}
+	mustUnify(t, s, open, closed)
+	if got := TypeString(Zonk(open)); got != "{ id: String, name: String }" {
+		t.Errorf("open = %s", got)
+	}
+	ue := mustFail(t, s, &Record{Fields: []Field{{"id", String}}}, closed, ExtraField)
+	if ue.Label != "name" {
+		t.Errorf("label %s", ue.Label)
+	}
+	ue = mustFail(t, s, closed, &Record{Fields: []Field{{"id", String}}}, MissingField)
+	if ue.Label != "name" {
+		t.Errorf("label %s", ue.Label)
+	}
+	// Two open records with different fields share a fresh tail.
+	r1, r2 := s.Meta(KFieldRow, 1), s.Meta(KFieldRow, 1)
+	a := &Record{Fields: []Field{{"a", Int}}, Tail: r1}
+	b := &Record{Fields: []Field{{"b", Bool}}, Tail: r2}
+	mustUnify(t, s, a, b)
+	za, zb := TypeString(Zonk(a)), TypeString(Zonk(b))
+	if za != zb {
+		t.Errorf("%s != %s", za, zb)
+	}
+	// The same tail with different fields cannot unify.
+	r3 := s.Meta(KFieldRow, 1)
+	mustFail(t, s, &Record{Fields: []Field{{"a", Int}}, Tail: r3}, &Record{Fields: []Field{{"b", Int}}, Tail: r3}, ExtraField)
+}
+
+func TestUnifyEffectRows(t *testing.T) {
+	s := &Supply{}
+	rho := s.Meta(KEffectRow, 1)
+	e := s.Meta(KStar, 1)
+	a := &EffectRow{Labels: []Type{Apply(failC, e)}, Tail: rho}
+	b := &EffectRow{Labels: []Type{users, Apply(failC, String)}}
+	mustUnify(t, s, a, b)
+	if got := TypeString(Zonk(a)); got != "{Main.Users, Fail<String>}" {
+		t.Errorf("a = %s", got)
+	}
+	// A closed row lacking an effect: effect not handled.
+	ue := mustFail(t, s, &EffectRow{Labels: []Type{users}}, &EffectRow{Labels: []Type{users, logEff}}, MissingEffect)
+	if ue.Label != "Main.Log" {
+		t.Errorf("label %s", ue.Label)
+	}
+	// Scoped labels: duplicates match in order.
+	x, y := s.Meta(KStar, 1), s.Meta(KStar, 1)
+	mustUnify(t, s,
+		&EffectRow{Labels: []Type{Apply(failC, x), Apply(failC, y)}},
+		&EffectRow{Labels: []Type{Apply(failC, Int), Apply(failC, String)}})
+	if TypeString(Zonk(x)) != "Int" || TypeString(Zonk(y)) != "String" {
+		t.Errorf("x = %s, y = %s", TypeString(Zonk(x)), TypeString(Zonk(y)))
+	}
+	// Normalization sorts labels stably by QName.
+	z := Zonk(&EffectRow{Labels: []Type{users, Apply(failC, Int), logEff, Apply(failC, String)}})
+	if got := TypeString(z); got != "{Main.Log, Main.Users, Fail<Int>, Fail<String>}" {
+		t.Errorf("normalized %s", got)
+	}
+}
+
+func TestSubRow(t *testing.T) {
+	s := &Supply{}
+	ev := &Var{Name: "e", Kind: KEffectRow}
+	// Pure callee in any context.
+	if err := s.SubRow(PureRow(), &EffectRow{Labels: []Type{users}}); err != nil {
+		t.Fatal(err)
+	}
+	// Callee row e included in context {Users | e}.
+	if err := s.SubRow(&EffectRow{Tail: ev}, &EffectRow{Labels: []Type{users}, Tail: ev}); err != nil {
+		t.Fatal(err)
+	}
+	// Callee performs Log, context closed {Users}: not handled.
+	err := s.SubRow(&EffectRow{Labels: []Type{logEff}}, &EffectRow{Labels: []Type{users}})
+	if ue, ok := err.(*UnifyError); !ok || ue.Kind != MissingEffect || ue.Label != "Main.Log" {
+		t.Fatalf("got %v", err)
+	}
+	// Open context grows.
+	amb := s.Meta(KEffectRow, 1)
+	ctx := &EffectRow{Tail: amb}
+	if err := s.SubRow(&EffectRow{Labels: []Type{users}}, ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SubRow(&EffectRow{Labels: []Type{logEff}}, ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SubRow(&EffectRow{Labels: []Type{users}}, ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := TypeString(Zonk(ctx)); got != "{Main.Log, Main.Users | ?"+itoa(lastMeta(Zonk(ctx)))+"}" {
+		t.Errorf("ctx = %s", got)
+	}
+	// A callee with an open tail takes the rest of the context.
+	cal := s.Meta(KEffectRow, 1)
+	if err := s.SubRow(&EffectRow{Tail: cal}, &EffectRow{Labels: []Type{users}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := TypeString(Zonk(&EffectRow{Tail: cal})); got != "{Main.Users}" {
+		t.Errorf("callee = %s", got)
+	}
+	// A rigid callee tail is not included in a closed context.
+	if err := s.SubRow(&EffectRow{Tail: ev}, &EffectRow{Labels: []Type{users}}); err == nil {
+		t.Fatal("expected failure")
+	}
+}
+
+func lastMeta(t Type) int {
+	ms := FreeMetas(t)
+	return ms[len(ms)-1].ID
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	for n > 0 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+	return string(b)
+}
+
+func TestGeneralizeInstantiate(t *testing.T) {
+	s := &Supply{}
+	a, b := s.Meta(KStar, 1), s.Meta(KStar, 1)
+	e := s.Meta(KEffectRow, 1)
+	outer := s.Meta(KStar, 0)
+	ty := fn([]Type{fn([]Type{a}, b, &EffectRow{Tail: e}), Apply(Array, a), outer}, Apply(Array, b), &EffectRow{Tail: e})
+	sc := Generalize(s, ty, []Constraint{{ShowClass, b}, {EqClass, a}, {ShowClass, outer}}, 0)
+	if got, want := SchemeString(sc), "((a) -> b ! e, Array<a>, ?"+itoa(outer.ID)+") -> Array<b> ! e where Eq<a>, Show<b>"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+	inst, cs, metas := Instantiate(s, sc, 2)
+	if len(metas) != 3 || len(cs) != 2 {
+		t.Fatalf("metas %d cs %d", len(metas), len(cs))
+	}
+	mustUnify(t, s, metas[0], Int)
+	if got := TypeString(Zonk(inst)); !strings.HasPrefix(got, "((Int) -> ?") {
+		t.Errorf("inst = %s", got)
+	}
+	if FreeVars(inst) != nil {
+		t.Errorf("vars remain in %s", TypeString(inst))
+	}
+}
+
+func TestSubstFlattensRows(t *testing.T) {
+	ev := &Var{Name: "e", Kind: KEffectRow}
+	alias := &AliasInfo{Name: QName{"Main", "Action"}, Params: []*Var{ev},
+		Type: fn(nil, Unit, &EffectRow{Labels: []Type{logEff}, Tail: ev})}
+	got := ExpandAlias(alias, []Type{&EffectRow{Labels: []Type{users}}})
+	f := got.(*Func)
+	if len(f.Effects.Labels) != 2 || f.Effects.Tail != nil {
+		t.Errorf("not flattened: %s", TypeString(got))
+	}
+	if !Equal(got, fn(nil, Unit, &EffectRow{Labels: []Type{users, logEff}})) {
+		t.Errorf("not equal: %s", TypeString(got))
+	}
+	if !IsPure(&EffectRow{Tail: &Meta{ID: 1, Kind: KEffectRow, Ref: &EffectRow{}}}) {
+		t.Error("solved empty row should be pure")
+	}
+}
+
+func TestKinds(t *testing.T) {
+	s := &Supply{}
+	k1, k2 := s.KindMeta(), s.KindMeta()
+	if err := UnifyKinds(&KArrow{From: k1, To: KStar}, Arrow(KStar, Arrow(KStar, KStar))); err != nil {
+		t.Fatal(err)
+	}
+	if got := KindString(ZonkKind(k1)); got != "Type -> Type" {
+		t.Errorf("k1 = %s", got)
+	}
+	if UnifyKinds(KStar, KEffect) == nil {
+		t.Error("Type ~ Effect")
+	}
+	if DefaultKind(k2) != KStar {
+		t.Error("default")
+	}
+	if KindOf(Apply(result, Int)) == nil || KindString(KindOf(Apply(result, Int))) != "Type -> Type" {
+		t.Errorf("KindOf = %s", KindString(KindOf(Apply(result, Int))))
+	}
+}

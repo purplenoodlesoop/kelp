@@ -1,0 +1,212 @@
+package driver
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"line/internal/diag"
+)
+
+func TestParseArgs(t *testing.T) {
+	type want struct {
+		name, output string
+		paths, args  []string
+		json, timing bool
+	}
+	cases := []struct {
+		args []string
+		want want
+	}{
+		{[]string{"check"}, want{name: "check", paths: []string{"."}}},
+		{[]string{"check", "A.ln", "--json", "Dir"}, want{name: "check", paths: []string{"A.ln", "Dir"}, json: true}},
+		{[]string{"test", "-json", "--timings"}, want{name: "test", paths: []string{"."}, json: true, timing: true}},
+		{[]string{"build", "Main.ln", "-o", "bin/app"}, want{name: "build", paths: []string{"Main.ln"}, output: "bin/app"}},
+		{[]string{"run", "--timings", "Main.ln", "-v", "x"}, want{name: "run", paths: []string{"Main.ln"}, args: []string{"-v", "x"}, timing: true}},
+		{[]string{"run", "Main.ln", "--", "--json"}, want{name: "run", paths: []string{"Main.ln"}, args: []string{"--json"}}},
+		{[]string{"emit", "--out", "_line", "Main.ln"}, want{name: "emit", paths: []string{"Main.ln"}}},
+		{[]string{"--help"}, want{name: "help"}},
+		{[]string{"version"}, want{name: "version"}},
+	}
+	for _, c := range cases {
+		got, err := parseArgs(c.args, Options{Dir: "/p"})
+		if err != nil {
+			t.Errorf("%v: %v", c.args, err)
+			continue
+		}
+		g := want{name: got.name, output: got.output, paths: got.paths, args: got.runArgs, json: got.opt.JSON, timing: got.opt.Timings}
+		if !reflect.DeepEqual(g, c.want) {
+			t.Errorf("%v: got %+v, want %+v", c.args, g, c.want)
+		}
+	}
+	for _, bad := range [][]string{{}, {"frobnicate"}, {"build"}, {"build", "A.ln", "B.ln"}, {"run"}, {"check", "--bogus"}, {"build", "-o"}} {
+		if _, err := parseArgs(bad, Options{}); err == nil {
+			t.Errorf("%v: no usage error", bad)
+		}
+	}
+	c, _ := parseArgs([]string{"-C", "sub", "emit", "--out", "o", "M.ln"}, Options{Dir: "/p"})
+	if c.opt.Dir != filepath.Join("/p", "sub") || c.opt.Out != filepath.Join("/p", "sub", "o") {
+		t.Errorf("-C/--out: %q %q", c.opt.Dir, c.opt.Out)
+	}
+}
+
+func TestMainExitCodesAndFormats(t *testing.T) {
+	fx := newFixture(t, map[string]string{
+		"Main.ln": "sig main\n\nerror\n",
+		"Ok.ln":   "sig ok\n",
+	})
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := mainWith(context.Background(), append([]string{"-C", fx.dir}, args...),
+			&Options{fe: fx.fe, stdFS: fakeStd, exeFP: fx.fp, Stdout: &out, Stderr: &errb})
+		return code, out.String(), errb.String()
+	}
+
+	code, out, errs := run("check", "--json", ".")
+	if code != 1 || errs != "" {
+		t.Fatalf("json: code %d, stderr %q", code, errs)
+	}
+	// Exactly one JSON object per line on stdout, nothing else.
+	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("not JSON: %q", l)
+		}
+	}
+	ds, _ := diag.ReadJSON(strings.NewReader(out))
+	if len(ds) != 1 || ds[0].Span.File != "Main.ln" || ds[0].Span.Start.Line != 3 {
+		t.Fatalf("got %v", ds)
+	}
+
+	code, out, errs = run("check", "Main.ln")
+	if code != 1 || out != "" || !strings.HasPrefix(errs, "Main.ln:3:1: error[E0300]: fake type error\n3 | error\n") {
+		t.Fatalf("human: code %d, stdout %q, stderr %q", code, out, errs)
+	}
+
+	code, _, errs = run("check", "--timings", "Ok.ln")
+	if code != 0 || !strings.Contains(errs, "  parse ") || !strings.Contains(errs, "\nchecked: ") {
+		t.Fatalf("timings: code %d, %q", code, errs)
+	}
+	if code, _, errs = run("bogus"); code != 2 || !strings.Contains(errs, "unknown command") {
+		t.Fatalf("usage: %d %q", code, errs)
+	}
+	if code, out, _ = run("version"); code != 0 || !strings.HasPrefix(out, "line "+Version) {
+		t.Fatalf("version: %d %q", code, out)
+	}
+}
+
+func TestTestResultFormats(t *testing.T) {
+	out, other := parseTestOutput([]byte(`{"module":"M","test":"a","pure":true,"status":"pass","span":{"file":"M.ln","start":{"offset":0,"line":1,"col":1},"end":{"offset":0,"line":1,"col":1}}}
+printed by a test
+{"module":"M","test":"b","pure":false,"status":"fail","message":"assert x == y\n  left: 1\n  right: 2","span":{"file":"M.ln","start":{"offset":0,"line":3,"col":3},"end":{"offset":0,"line":3,"col":9}}}
+`))
+	if len(out) != 2 || string(other) != "printed by a test\n" {
+		t.Fatalf("got %v %q", out, other)
+	}
+	var b bytes.Buffer
+	writeTestResults(&b, out)
+	want := "PASS M \"a\" (pure)\nFAIL M \"b\"\n    M.ln:3:3\n    assert x == y\n      left: 1\n      right: 2\n1 passed, 1 failed\n"
+	if b.String() != want {
+		t.Fatalf("got\n%s\nwant\n%s", b.String(), want)
+	}
+	var j bytes.Buffer
+	writeResults(&Options{JSON: true, Stdout: &j}, out[:1])
+	if !strings.HasPrefix(j.String(), `{"module":"M","test":"a","pure":true,"status":"pass","span":`) {
+		t.Fatalf("json result: %s", j.String())
+	}
+}
+
+func TestGoBuildErrorsInGeneratedCode(t *testing.T) {
+	root := t.TempDir()
+	p := &project{root: root, out: filepath.Join(root, "_line"), outRel: "_line"}
+	gen := filepath.Join(p.out, "gen", "Main")
+	os.MkdirAll(gen, 0o755)
+	os.WriteFile(filepath.Join(gen, "module.go"), []byte("package LMain\n\n//line ../../../Main.ln:7:3\nfunc V_f() {\n\tx := 1\n}\n"), 0o644)
+	known := map[string]bool{"Main.ln": true}
+
+	ds, bug := goBuildDiags("# example.org/p/_line/gen/Main\n../../../Main.ln:8:2: declared and not used: x\n", p, known)
+	if !bug || len(ds) != 1 || ds[0].Code != CodeGoBuild || ds[0].Span.File != "Main.ln" || ds[0].Span.Start.Line != 8 {
+		t.Fatalf("got %v", ds)
+	}
+	if len(ds[0].Related) != 1 || ds[0].Related[0].Span.File != "_line/gen/Main/module.go" || ds[0].Related[0].Span.Start.Line != 5 {
+		t.Errorf("generated location: %+v", ds[0].Related)
+	}
+	ds, _ = goBuildDiags("_line/gen/Main/module.go:5:2: declared and not used: x\n", p, known)
+	if len(ds) != 1 || ds[0].Span.File != "Main.ln" || ds[0].Span.Start.Line != 8 || ds[0].Related[0].Span.Start.Line != 5 {
+		t.Fatalf("through //line: %+v", ds)
+	}
+	ds, bug = goBuildDiags("_line/gen/_main/main.go:3:2: no required module provides package github.com/google/uuid\n", p, known)
+	if !bug || ds[0].Span.File != "_line/gen/_main/main.go" {
+		t.Fatalf("generated file without //line: %+v", ds)
+	}
+	ds, bug = goBuildDiags("go: errors parsing go.mod:\ngo.mod:3: unknown directive: frob\n", p, known)
+	if bug || len(ds) != 1 || ds[0].Code != CodeGoCommand {
+		t.Fatalf("environment error: %v", ds)
+	}
+}
+
+func TestCleanGoEnv(t *testing.T) {
+	env := cleanGoEnv([]string{"PATH=/bin", "GOFLAGS=-mod=mod", "GOOS=plan9", "SECRET=x", "GOCACHE=/c"})
+	for _, kv := range []string{"PATH=/bin", "GOCACHE=/c", "GOFLAGS=", "GOENV=off", "CGO_ENABLED=0", "GOWORK=off", "GOTOOLCHAIN=local"} {
+		if !slices.Contains(env, kv) {
+			t.Errorf("missing %s in %v", kv, env)
+		}
+	}
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "SECRET=") || strings.HasPrefix(kv, "GOOS=") || kv == "GOFLAGS=-mod=mod" {
+			t.Errorf("leaked %s", kv)
+		}
+	}
+}
+
+func TestStaleFiles(t *testing.T) {
+	gen := t.TempDir()
+	for _, f := range []string{"rt/old.go", "rt/rt.go", "_main/main.go", "_test/main.go", "A/module.go", "A/old.go", "B/module.go", "Gone/module.go", "junk/x.go"} {
+		os.MkdirAll(filepath.Join(gen, filepath.Dir(f)), 0o755)
+		os.WriteFile(filepath.Join(gen, f), nil, 0o644)
+	}
+	keep := map[string]bool{"rt/rt.go": true, "_main/main.go": true, "A/module.go": true}
+	got := staleFiles(gen, keep, func(m string) bool { return m == "A" }, func(m string) bool { return m != "Gone" })
+	want := []string{"A/old.go", "Gone/module.go", "junk/x.go", "rt/old.go"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	removeFiles(gen, got)
+	if _, err := os.Stat(filepath.Join(gen, "Gone")); !os.IsNotExist(err) {
+		t.Error("empty directory kept")
+	}
+}
+
+func TestModuleKeyDependsOnEveryInput(t *testing.T) {
+	m := &module{source: &source{module: "M", file: "M.ln"}}
+	g := &module{source: &source{module: "M", file: "M.ln"}, goPaths: []string{"fmt"}}
+	base := moduleKey("c", m, "s", [][2]string{{"A", "1"}}, "go")
+	variants := []string{
+		moduleKey("c2", m, "s", [][2]string{{"A", "1"}}, "go"),
+		moduleKey("c", m, "s2", [][2]string{{"A", "1"}}, "go"),
+		moduleKey("c", m, "s", [][2]string{{"A", "2"}}, "go"),
+		moduleKey("c", m, "s", [][2]string{{"A", "1"}, {"B", "1"}}, "go"),
+		moduleKey("c", m, "s", nil, "go"),
+		moduleKey("c", &module{source: &source{module: "M", file: "M.ln", std: true}}, "s", [][2]string{{"A", "1"}}, "go"),
+		moduleKey("c", g, "s", [][2]string{{"A", "1"}}, "go"),
+	}
+	seen := map[string]bool{base: true}
+	for i, v := range variants {
+		if seen[v] {
+			t.Errorf("variant %d collides", i)
+		}
+		seen[v] = true
+	}
+	if moduleKey("c", m, "s", [][2]string{{"A", "1"}}, "other go") != base {
+		t.Error("the Go environment must not affect modules without Go imports")
+	}
+	if moduleKey("c", g, "s", nil, "go") == moduleKey("c", g, "s", nil, "go2") {
+		t.Error("the Go environment must affect modules with Go imports")
+	}
+}

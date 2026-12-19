@@ -1,0 +1,327 @@
+(Module 1:1-36:1 File="exprs.ln"
+  Imports: []
+  Decls: [
+    (DefDecl 1:1-1:42
+      Name: (Name 1:1-1:5 Text="lits")
+      Body: (Tuple 1:8-1:42
+        Elems: [
+          (IntLit 1:9-1:11 Text="42" Value=42)
+          (FloatLit 1:13-1:16 Text="1.5" Value=1.5)
+          (StringLit 1:18-1:24 Value="text")
+          (BoolLit 1:26-1:30 Value=true)
+          (BoolLit 1:32-1:37)
+          (UnitLit 1:39-1:41)]))
+    (DefDecl 2:1-2:41
+      Name: (Name 2:1-2:8 Text="escapes")
+      Body: (StringLit 2:11-2:41 Value="a\nb\tc\"d\\e😀A"))
+    (DefDecl 3:1-3:45
+      Name: (Name 3:1-3:6 Text="names")
+      Body: (Tuple 3:9-3:45
+        Elems: [
+          (Ident 3:10-3:11
+            Name: (QualName 3:10-3:11 Name="x" NameSpan=3:10-3:11))
+          (Ident 3:13-3:23
+            Name: (QualName 3:13-3:23 Qualifier="Map" QualSpan=3:13-3:16 Name="insert" NameSpan=3:17-3:23))
+          (Ident 3:25-3:29
+            Name: (QualName 3:25-3:29 Name="Some" NameSpan=3:25-3:29))
+          (Ident 3:31-3:39
+            Name: (QualName 3:31-3:39 Qualifier="Http" QualSpan=3:31-3:35 Name="Get" NameSpan=3:36-3:39))
+          (Ident 3:41-3:44
+            Name: (QualName 3:41-3:44 Qualifier="M" QualSpan=3:41-3:42 Name="T" NameSpan=3:43-3:44))]))
+    (DefDecl 4:1-4:19
+      Name: (Name 4:1-4:6 Text="calls")
+      Body: (Call 4:9-4:19
+        Fn: (Call 4:9-4:16
+          Fn: (Ident 4:9-4:10
+            Name: (QualName 4:9-4:10 Name="f" NameSpan=4:9-4:10))
+          Args: [
+            (Ident 4:11-4:12
+              Name: (QualName 4:11-4:12 Name="a" NameSpan=4:11-4:12))
+            (Ident 4:14-4:15
+              Name: (QualName 4:14-4:15 Name="b" NameSpan=4:14-4:15))])
+        Args: [
+          (Ident 4:17-4:18
+            Name: (QualName 4:17-4:18 Name="c" NameSpan=4:17-4:18))]))
+    (DefDecl 5:1-5:13
+      Name: (Name 5:1-5:7 Text="nocall")
+      Body: (Call 5:10-5:13
+        Fn: (Ident 5:10-5:11
+          Name: (QualName 5:10-5:11 Name="f" NameSpan=5:10-5:11))
+        Args: []))
+    (DefDecl 6:1-6:25
+      Name: (Name 6:1-6:7 Text="lambda")
+      Body: (Lambda 6:10-6:25
+        Params: [
+          (VarPat 6:11-6:12 Name="x")
+          (VarPat 6:14-6:15 Name="y")]
+        Body: (Binary 6:20-6:25 Op="+" OpPos=6:22-6:23
+          Left: (Ident 6:20-6:21
+            Name: (QualName 6:20-6:21 Name="x" NameSpan=6:20-6:21))
+          Right: (Ident 6:24-6:25
+            Name: (QualName 6:24-6:25 Name="y" NameSpan=6:24-6:25)))))
+    (DefDecl 7:1-7:18
+      Name: (Name 7:1-7:8 Text="lambda0")
+      Body: (Lambda 7:11-7:18
+        Params: []
+        Body: (IntLit 7:17-7:18 Text="1" Value=1)))
+    (DefDecl 8:1-8:25
+      Name: (Name 8:1-8:7 Text="nested")
+      Body: (Lambda 8:10-8:25
+        Params: [
+          (VarPat 8:11-8:12 Name="x")]
+        Body: (Lambda 8:17-8:25
+          Params: [
+            (VarPat 8:18-8:19 Name="y")]
+          Body: (Ident 8:24-8:25
+            Name: (QualName 8:24-8:25 Name="x" NameSpan=8:24-8:25)))))
+    (DefDecl 9:1-9:18
+      Name: (Name 9:1-9:6 Text="tuple")
+      Body: (Tuple 9:9-9:18
+        Elems: [
+          (Ident 9:10-9:11
+            Name: (QualName 9:10-9:11 Name="a" NameSpan=9:10-9:11))
+          (Ident 9:13-9:14
+            Name: (QualName 9:13-9:14 Name="b" NameSpan=9:13-9:14))
+          (Ident 9:16-9:17
+            Name: (QualName 9:16-9:17 Name="c" NameSpan=9:16-9:17))]))
+    (DefDecl 10:1-10:18
+      Name: (Name 10:1-10:6 Text="array")
+      Body: (Array 10:9-10:18
+        Elems: [
+          (IntLit 10:10-10:11 Text="1" Value=1)
+          (IntLit 10:13-10:14 Text="2" Value=2)
+          (IntLit 10:16-10:17 Text="3" Value=3)]))
+    (DefDecl 11:1-11:11
+      Name: (Name 11:1-11:6 Text="empty")
+      Body: (Array 11:9-11:11
+        Elems: []))
+    (DefDecl 12:1-12:19
+      Name: (Name 12:1-12:9 Text="trailing")
+      Body: (Array 12:12-12:19
+        Elems: [
+          (IntLit 12:13-12:14 Text="1" Value=1)
+          (IntLit 12:16-12:17 Text="2" Value=2)]))
+    (DefDecl 13:1-13:20
+      Name: (Name 13:1-13:6 Text="paren")
+      Body: (Binary 13:9-13:20 Op="*" OpPos=13:17-13:18
+        Left: (Paren 13:9-13:16
+          Inner: (Binary 13:10-13:15 Op="+" OpPos=13:12-13:13
+            Left: (Ident 13:10-13:11
+              Name: (QualName 13:10-13:11 Name="a" NameSpan=13:10-13:11))
+            Right: (Ident 13:14-13:15
+              Name: (QualName 13:14-13:15 Name="b" NameSpan=13:14-13:15))))
+        Right: (Ident 13:19-13:20
+          Name: (QualName 13:19-13:20 Name="c" NameSpan=13:19-13:20))))
+    (DefDecl 14:1-14:29
+      Name: (Name 14:1-14:5 Text="prec")
+      Body: (Binary 14:8-14:29 Op="-" OpPos=14:18-14:19
+        Left: (Binary 14:8-14:17 Op="+" OpPos=14:10-14:11
+          Left: (Ident 14:8-14:9
+            Name: (QualName 14:8-14:9 Name="a" NameSpan=14:8-14:9))
+          Right: (Binary 14:12-14:17 Op="*" OpPos=14:14-14:15
+            Left: (Ident 14:12-14:13
+              Name: (QualName 14:12-14:13 Name="b" NameSpan=14:12-14:13))
+            Right: (Ident 14:16-14:17
+              Name: (QualName 14:16-14:17 Name="c" NameSpan=14:16-14:17))))
+        Right: (Binary 14:20-14:29 Op="%" OpPos=14:26-14:27
+          Left: (Binary 14:20-14:25 Op="/" OpPos=14:22-14:23
+            Left: (Ident 14:20-14:21
+              Name: (QualName 14:20-14:21 Name="d" NameSpan=14:20-14:21))
+            Right: (Ident 14:24-14:25
+              Name: (QualName 14:24-14:25 Name="e" NameSpan=14:24-14:25)))
+          Right: (Ident 14:28-14:29
+            Name: (QualName 14:28-14:29 Name="f" NameSpan=14:28-14:29)))))
+    (DefDecl 15:1-15:36
+      Name: (Name 15:1-15:4 Text="cmp")
+      Body: (Binary 15:7-15:36 Op="||" OpPos=15:31-15:33
+        Left: (Binary 15:7-15:30 Op="&&" OpPos=15:21-15:23
+          Left: (Binary 15:7-15:20 Op="<" OpPos=15:13-15:14
+            Left: (Binary 15:7-15:12 Op="+" OpPos=15:9-15:10
+              Left: (Ident 15:7-15:8
+                Name: (QualName 15:7-15:8 Name="a" NameSpan=15:7-15:8))
+              Right: (IntLit 15:11-15:12 Text="1" Value=1))
+            Right: (Binary 15:15-15:20 Op="*" OpPos=15:17-15:18
+              Left: (Ident 15:15-15:16
+                Name: (QualName 15:15-15:16 Name="b" NameSpan=15:15-15:16))
+              Right: (IntLit 15:19-15:20 Text="2" Value=2)))
+          Right: (Binary 15:24-15:30 Op="==" OpPos=15:26-15:28
+            Left: (Ident 15:24-15:25
+              Name: (QualName 15:24-15:25 Name="c" NameSpan=15:24-15:25))
+            Right: (Ident 15:29-15:30
+              Name: (QualName 15:29-15:30 Name="d" NameSpan=15:29-15:30))))
+        Right: (Unary 15:34-15:36 Op="!"
+          X: (Ident 15:35-15:36
+            Name: (QualName 15:35-15:36 Name="e" NameSpan=15:35-15:36)))))
+    (DefDecl 16:1-16:21
+      Name: (Name 16:1-16:7 Text="append")
+      Body: (Binary 16:10-16:21 Op="++" OpPos=16:12-16:14
+        Left: (Ident 16:10-16:11
+          Name: (QualName 16:10-16:11 Name="a" NameSpan=16:10-16:11))
+        Right: (Binary 16:15-16:21 Op="++" OpPos=16:17-16:19
+          Left: (Ident 16:15-16:16
+            Name: (QualName 16:15-16:16 Name="b" NameSpan=16:15-16:16))
+          Right: (Ident 16:20-16:21
+            Name: (QualName 16:20-16:21 Name="c" NameSpan=16:20-16:21)))))
+    (DefDecl 17:1-17:20
+      Name: (Name 17:1-17:4 Text="neg")
+      Body: (Binary 17:7-17:20 Op="-" OpPos=17:15-17:16
+        Left: (Binary 17:7-17:14 Op="+" OpPos=17:10-17:11
+          Left: (Unary 17:7-17:9 Op="-"
+            X: (Ident 17:8-17:9
+              Name: (QualName 17:8-17:9 Name="x" NameSpan=17:8-17:9)))
+          Right: (Unary 17:12-17:14 Op="-"
+            X: (IntLit 17:13-17:14 Text="1" Value=1)))
+        Right: (Unary 17:17-17:20 Op="-"
+          X: (Ident 17:19-17:20
+            Name: (QualName 17:19-17:20 Name="y" NameSpan=17:19-17:20)))))
+    (DefDecl 18:1-18:25
+      Name: (Name 18:1-18:7 Text="select")
+      Body: (Select 18:10-18:25 Name="first" NameSpan=18:20-18:25
+        X: (Select 18:10-18:19 Name="name" NameSpan=18:15-18:19
+          X: (Ident 18:10-18:14
+            Name: (QualName 18:10-18:14 Name="user" NameSpan=18:10-18:14)))))
+    (DefDecl 19:1-19:19
+      Name: (Name 19:1-19:7 Text="method")
+      Body: (Call 19:10-19:19
+        Fn: (Select 19:10-19:17 Name="Ping" NameSpan=19:13-19:17
+          X: (Ident 19:10-19:12
+            Name: (QualName 19:10-19:12 Name="db" NameSpan=19:10-19:12)))
+        Args: []))
+    (DefDecl 20:1-20:22
+      Name: (Name 20:1-20:5 Text="pipe")
+      Body: (Pipe 20:8-20:22
+        Left: (Pipe 20:8-20:17
+          Left: (Ident 20:8-20:9
+            Name: (QualName 20:8-20:9 Name="x" NameSpan=20:8-20:9))
+          Right: (Call 20:13-20:17
+            Fn: (Ident 20:13-20:14
+              Name: (QualName 20:13-20:14 Name="f" NameSpan=20:13-20:14))
+            Args: [
+              (Ident 20:15-20:16
+                Name: (QualName 20:15-20:16 Name="y" NameSpan=20:15-20:16))]))
+        Right: (Ident 20:21-20:22
+          Name: (QualName 20:21-20:22 Name="g" NameSpan=20:21-20:22))))
+    (DefDecl 21:1-23:10
+      Name: (Name 21:1-21:9 Text="pipeline")
+      Body: (Pipe 21:12-23:10
+        Left: (Ident 21:12-21:14
+          Name: (QualName 21:12-21:14 Name="xs" NameSpan=21:12-21:14))
+        Right: (Select 22:6-23:10 Name="length" NameSpan=23:4-23:10
+          X: (Call 22:6-22:23
+            Fn: (Ident 22:6-22:9
+              Name: (QualName 22:6-22:9 Name="map" NameSpan=22:6-22:9))
+            Args: [
+              (Lambda 22:10-22:22
+                Params: [
+                  (VarPat 22:11-22:12 Name="x")]
+                Body: (Binary 22:17-22:22 Op="+" OpPos=22:19-22:20
+                  Left: (Ident 22:17-22:18
+                    Name: (QualName 22:17-22:18 Name="x" NameSpan=22:17-22:18))
+                  Right: (IntLit 22:21-22:22 Text="1" Value=1)))]))))
+    (DefDecl 24:1-24:29
+      Name: (Name 24:1-24:5 Text="cond")
+      Body: (If 24:8-24:29
+        Cond: (Ident 24:11-24:12
+          Name: (QualName 24:11-24:12 Name="c" NameSpan=24:11-24:12))
+        Then: (Block 24:13-24:18
+          Stmts: []
+          Result: (Ident 24:15-24:16
+            Name: (QualName 24:15-24:16 Name="a" NameSpan=24:15-24:16)))
+        Else: (Block 24:24-24:29
+          Stmts: []
+          Result: (Ident 24:26-24:27
+            Name: (QualName 24:26-24:27 Name="b" NameSpan=24:26-24:27)))))
+    (DefDecl 25:1-25:45
+      Name: (Name 25:1-25:5 Text="elif")
+      Body: (If 25:8-25:45
+        Cond: (Ident 25:11-25:12
+          Name: (QualName 25:11-25:12 Name="a" NameSpan=25:11-25:12))
+        Then: (Block 25:13-25:18
+          Stmts: []
+          Result: (IntLit 25:15-25:16 Text="1" Value=1))
+        Else: (If 25:24-25:45
+          Cond: (Ident 25:27-25:28
+            Name: (QualName 25:27-25:28 Name="b" NameSpan=25:27-25:28))
+          Then: (Block 25:29-25:34
+            Stmts: []
+            Result: (IntLit 25:31-25:32 Text="2" Value=2))
+          Else: (Block 25:40-25:45
+            Stmts: []
+            Result: (IntLit 25:42-25:43 Text="3" Value=3)))))
+    (DefDecl 26:1-26:27
+      Name: (Name 26:1-26:7 Text="noelse")
+      Body: (If 26:10-26:27
+        Cond: (Ident 26:13-26:14
+          Name: (QualName 26:13-26:14 Name="c" NameSpan=26:13-26:14))
+        Then: (Block 26:15-26:27
+          Stmts: []
+          Result: (Call 26:17-26:25
+            Fn: (Ident 26:17-26:20
+              Name: (QualName 26:17-26:20 Name="log" NameSpan=26:17-26:20))
+            Args: [
+              (StringLit 26:21-26:24 Value="x")]))))
+    (DefDecl 27:1-27:46
+      Name: (Name 27:1-27:8 Text="matched")
+      Body: (Match 27:11-27:46
+        Scrutinee: (Ident 27:17-27:18
+          Name: (QualName 27:17-27:18 Name="e" NameSpan=27:17-27:18))
+        Arms: [
+          (MatchArm 27:21-27:33
+            Pattern: (CtorPat 27:21-27:28
+              Ctor: (QualName 27:21-27:25 Name="Some" NameSpan=27:21-27:25)
+              Args: [
+                (VarPat 27:26-27:27 Name="x")])
+            Body: (Ident 27:32-27:33
+              Name: (QualName 27:32-27:33 Name="x" NameSpan=27:32-27:33)))
+          (MatchArm 27:35-27:44
+            Pattern: (CtorPat 27:35-27:39
+              Ctor: (QualName 27:35-27:39 Name="None" NameSpan=27:35-27:39))
+            Body: (IntLit 27:43-27:44 Text="0" Value=0))]))
+    (DefDecl 28:1-28:27
+      Name: (Name 28:1-28:7 Text="record")
+      Body: (RecordLit 28:10-28:27
+        Fields: [
+          (FieldInit 28:12-28:19
+            Name: (Name 28:12-28:14 Text="id")
+            Value: (StringLit 28:16-28:19 Value="1"))
+          (FieldInit 28:21-28:25 Punned=true
+            Name: (Name 28:21-28:25 Text="name")
+            Value: (Ident 28:21-28:25
+              Name: (QualName 28:21-28:25 Name="name" NameSpan=28:21-28:25)))]))
+    (DefDecl 29:1-29:34
+      Name: (Name 29:1-29:7 Text="update")
+      Body: (RecordUpdate 29:10-29:34
+        Base: (Ident 29:15-29:19
+          Name: (QualName 29:15-29:19 Name="user" NameSpan=29:15-29:19))
+        Fields: [
+          (FieldInit 29:21-29:32
+            Name: (Name 29:21-29:25 Text="name")
+            Value: (StringLit 29:27-29:32 Value="Ann"))]))
+    (DefDecl 30:1-30:22
+      Name: (Name 30:1-30:7 Text="abort1")
+      Body: (Abort 30:10-30:22
+        Value: (Call 30:16-30:22
+          Fn: (Ident 30:16-30:19
+            Name: (QualName 30:16-30:19 Name="Err" NameSpan=30:16-30:19))
+          Args: [
+            (Ident 30:20-30:21
+              Name: (QualName 30:20-30:21 Name="e" NameSpan=30:20-30:21))])))
+    (DefDecl 31:1-32:4
+      Name: (Name 31:1-31:3 Text="gt")
+      Body: (Binary 31:6-32:4 Op=">" OpPos=31:8-31:9
+        Left: (Ident 31:6-31:7
+          Name: (QualName 31:6-31:7 Name="a" NameSpan=31:6-31:7))
+        Right: (Ident 32:3-32:4
+          Name: (QualName 32:3-32:4 Name="b" NameSpan=32:3-32:4))))
+    (DefDecl 33:1-34:4
+      Name: (Name 33:1-33:5 Text="cont")
+      Body: (Binary 33:8-34:4 Op="+" OpPos=33:10-33:11
+        Left: (Ident 33:8-33:9
+          Name: (QualName 33:8-33:9 Name="a" NameSpan=33:8-33:9))
+        Right: (Ident 34:3-34:4
+          Name: (QualName 34:3-34:4 Name="b" NameSpan=34:3-34:4))))
+    (DefDecl 35:1-35:16
+      Name: (Name 35:1-35:8 Text="qualSel")
+      Body: (Select 35:11-35:16 Name="y" NameSpan=35:15-35:16
+        X: (Ident 35:11-35:14
+          Name: (QualName 35:11-35:14 Qualifier="M" QualSpan=35:11-35:12 Name="x" NameSpan=35:13-35:14))))])

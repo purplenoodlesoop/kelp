@@ -1,0 +1,147 @@
+(Module 1:1-27:1 File="patterns.ln"
+  Imports: []
+  Decls: [
+    (DefDecl 1:1-19:2
+      Name: (Name 1:1-1:2 Text="f")
+      Params: [
+        (VarPat 1:3-1:4 Name="p")]
+      Body: (Match 1:8-19:2
+        Scrutinee: (Ident 1:14-1:15
+          Name: (QualName 1:14-1:15 Name="p" NameSpan=1:14-1:15))
+        Arms: [
+          (MatchArm 2:3-2:9
+            Pattern: (WildcardPat 2:3-2:4)
+            Body: (IntLit 2:8-2:9 Text="0" Value=0))
+          (MatchArm 3:3-3:9
+            Pattern: (VarPat 3:3-3:4 Name="x")
+            Body: (Ident 3:8-3:9
+              Name: (QualName 3:8-3:9 Name="x" NameSpan=3:8-3:9)))
+          (MatchArm 4:3-4:9
+            Pattern: (LitPat 4:3-4:4
+              Lit: (IntLit 4:3-4:4 Text="1" Value=1))
+            Body: (IntLit 4:8-4:9 Text="1" Value=1))
+          (MatchArm 5:3-5:10
+            Pattern: (LitPat 5:3-5:5 Neg=true
+              Lit: (IntLit 5:4-5:5 Text="1" Value=1))
+            Body: (IntLit 5:9-5:10 Text="2" Value=2))
+          (MatchArm 6:3-6:12
+            Pattern: (LitPat 6:3-6:7 Neg=true
+              Lit: (FloatLit 6:4-6:7 Text="1.5" Value=1.5))
+            Body: (IntLit 6:11-6:12 Text="3" Value=3))
+          (MatchArm 7:3-7:11
+            Pattern: (LitPat 7:3-7:6
+              Lit: (StringLit 7:3-7:6 Value="s"))
+            Body: (IntLit 7:10-7:11 Text="4" Value=4))
+          (MatchArm 8:3-8:12
+            Pattern: (LitPat 8:3-8:7
+              Lit: (BoolLit 8:3-8:7 Value=true))
+            Body: (IntLit 8:11-8:12 Text="5" Value=5))
+          (MatchArm 9:3-9:13
+            Pattern: (LitPat 9:3-9:8
+              Lit: (BoolLit 9:3-9:8))
+            Body: (IntLit 9:12-9:13 Text="6" Value=6))
+          (MatchArm 10:3-10:10
+            Pattern: (LitPat 10:3-10:5
+              Lit: (UnitLit 10:3-10:5))
+            Body: (IntLit 10:9-10:10 Text="7" Value=7))
+          (MatchArm 11:3-11:12
+            Pattern: (CtorPat 11:3-11:7
+              Ctor: (QualName 11:3-11:7 Name="None" NameSpan=11:3-11:7))
+            Body: (IntLit 11:11-11:12 Text="8" Value=8))
+          (MatchArm 12:3-12:15
+            Pattern: (CtorPat 12:3-12:10
+              Ctor: (QualName 12:3-12:7 Name="Some" NameSpan=12:3-12:7)
+              Args: [
+                (VarPat 12:8-12:9 Name="x")])
+            Body: (IntLit 12:14-12:15 Text="9" Value=9))
+          (MatchArm 13:3-13:24
+            Pattern: (CtorPat 13:3-13:18
+              Ctor: (QualName 13:3-13:9 Qualifier="M" QualSpan=13:3-13:4 Name="Some" NameSpan=13:5-13:9)
+              Args: [
+                (CtorPat 13:10-13:17
+                  Ctor: (QualName 13:10-13:14 Name="Some" NameSpan=13:10-13:14)
+                  Args: [
+                    (WildcardPat 13:15-13:16)])])
+            Body: (IntLit 13:22-13:24 Text="10" Value=10))
+          (MatchArm 14:3-14:15
+            Pattern: (TuplePat 14:3-14:9
+              Elems: [
+                (VarPat 14:4-14:5 Name="a")
+                (VarPat 14:7-14:8 Name="b")])
+            Body: (IntLit 14:13-14:15 Text="11" Value=11))
+          (MatchArm 15:3-15:12
+            Pattern: (ParenPat 15:3-15:6
+              Inner: (VarPat 15:4-15:5 Name="a"))
+            Body: (IntLit 15:10-15:12 Text="12" Value=12))
+          (MatchArm 16:3-16:20
+            Pattern: (RecordPat 16:3-16:14
+              Fields: [
+                (FieldPat 16:5-16:9
+                  Name: (Name 16:5-16:6 Text="x")
+                  Pattern: (LitPat 16:8-16:9
+                    Lit: (IntLit 16:8-16:9 Text="1" Value=1)))
+                (FieldPat 16:11-16:12 Punned=true
+                  Name: (Name 16:11-16:12 Text="y")
+                  Pattern: (VarPat 16:11-16:12 Name="y"))])
+            Body: (IntLit 16:18-16:20 Text="13" Value=13))
+          (MatchArm 17:3-17:11
+            Pattern: (RecordPat 17:3-17:5
+              Fields: [])
+            Body: (IntLit 17:9-17:11 Text="14" Value=14))
+          (MatchArm 18:3-18:30
+            Pattern: (CtorPat 18:3-18:24
+              Ctor: (QualName 18:3-18:7 Name="Node" NameSpan=18:3-18:7)
+              Args: [
+                (CtorPat 18:8-18:12
+                  Ctor: (QualName 18:8-18:12 Name="Leaf" NameSpan=18:8-18:12))
+                (VarPat 18:14-18:15 Name="v")
+                (ParenPat 18:17-18:23
+                  Inner: (CtorPat 18:18-18:22
+                    Ctor: (QualName 18:18-18:22 Name="Leaf" NameSpan=18:18-18:22)))])
+            Body: (IntLit 18:28-18:30 Text="15" Value=15))]))
+    (DefDecl 20:1-25:2
+      Name: (Name 20:1-20:2 Text="g")
+      Body: (Block 20:5-25:2
+        Stmts: [
+          (LetStmt 21:3-21:20
+            Pattern: (TuplePat 21:7-21:13
+              Elems: [
+                (VarPat 21:8-21:9 Name="a")
+                (VarPat 21:11-21:12 Name="b")])
+            Value: (Ident 21:16-21:20
+              Name: (QualName 21:16-21:20 Name="pair" NameSpan=21:16-21:20)))
+          (LetStmt 22:3-22:29
+            Pattern: (RecordPat 22:7-22:22
+              Fields: [
+                (FieldPat 22:9-22:13 Punned=true
+                  Name: (Name 22:9-22:13 Text="name")
+                  Pattern: (VarPat 22:9-22:13 Name="name"))
+                (FieldPat 22:15-22:20
+                  Name: (Name 22:15-22:17 Text="id")
+                  Pattern: (VarPat 22:19-22:20 Name="i"))])
+            Value: (Ident 22:25-22:29
+              Name: (QualName 22:25-22:29 Name="user" NameSpan=22:25-22:29)))
+          (LetStmt 23:3-23:19
+            Pattern: (WildcardPat 23:7-23:8)
+            Value: (Call 23:11-23:19
+              Fn: (Ident 23:11-23:14
+                Name: (QualName 23:11-23:14 Name="log" NameSpan=23:11-23:14))
+              Args: [
+                (StringLit 23:15-23:18 Value="x")]))]
+        Result: (Ident 24:3-24:4
+          Name: (QualName 24:3-24:4 Name="a" NameSpan=24:3-24:4))))
+    (DefDecl 26:1-26:24
+      Name: (Name 26:1-26:2 Text="h")
+      Params: [
+        (TuplePat 26:3-26:9
+          Elems: [
+            (VarPat 26:4-26:5 Name="a")
+            (VarPat 26:7-26:8 Name="b")])
+        (RecordPat 26:11-26:16
+          Fields: [
+            (FieldPat 26:13-26:14 Punned=true
+              Name: (Name 26:13-26:14 Text="c")
+              Pattern: (VarPat 26:13-26:14 Name="c"))])
+        (WildcardPat 26:18-26:19)]
+      Body: (Ident 26:23-26:24
+        Name: (QualName 26:23-26:24 Name="a" NameSpan=26:23-26:24)))])

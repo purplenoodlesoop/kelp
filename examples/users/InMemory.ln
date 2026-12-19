@@ -1,0 +1,26 @@
+// An in-memory handler for Users, built on the State effect: the store is
+// an array of users threaded through runState.
+
+import Users (User, Users, find, save)
+
+export runInMemory: (Array<User>, () -> a ! {Users | r}) -> (a, Array<User>) ! r
+runInMemory(initial, action) = runState(initial, () => handle action() {
+  find(id) => lookup(get(), id),
+  save(user) => put(upsert(get(), user)),
+})
+
+export lookup: (Array<User>, String) -> Option<User>
+lookup(users, id) = lookupFrom(users, id, 0)
+
+lookupFrom: (Array<User>, String, Int) -> Option<User>
+lookupFrom(users, id, i) =
+  if i >= arrayLength(users) { None } else {
+    let user = arrayGet(users, i)
+    if user.id == id { Some(user) } else { lookupFrom(users, id, i + 1) }
+  }
+
+upsert: (Array<User>, User) -> Array<User>
+upsert(users, user) = match lookup(users, user.id) {
+  Some(_) => map((u) => if u.id == user.id { user } else { u }, users),
+  None => users ++ [user],
+}

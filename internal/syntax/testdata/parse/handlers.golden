@@ -1,0 +1,103 @@
+(Module 1:1-13:1 File="handlers.ln"
+  Imports: []
+  Decls: [
+    (DefDecl 1:1-6:2
+      Name: (Name 1:1-1:4 Text="run")
+      Body: (Handle 1:7-6:2
+        Action: (Call 1:14-1:22
+          Fn: (Ident 1:14-1:20
+            Name: (QualName 1:14-1:20 Name="action" NameSpan=1:14-1:20))
+          Args: [])
+        Clauses: [
+          (OpClause 2:3-2:33
+            Op: (QualName 2:3-2:7 Name="find" NameSpan=2:3-2:7)
+            Params: [
+              (VarPat 2:8-2:10 Name="id")]
+            Body: (Call 2:15-2:33
+              Fn: (Ident 2:15-2:22
+                Name: (QualName 2:15-2:22 Qualifier="Map" QualSpan=2:15-2:18 Name="get" NameSpan=2:19-2:22))
+              Args: [
+                (Ident 2:23-2:28
+                  Name: (QualName 2:23-2:28 Name="users" NameSpan=2:23-2:28))
+                (Ident 2:30-2:32
+                  Name: (QualName 2:30-2:32 Name="id" NameSpan=2:30-2:32))]))
+          (OpClause 3:3-3:16
+            Op: (QualName 3:3-3:7 Name="save" NameSpan=3:3-3:7)
+            Params: [
+              (VarPat 3:8-3:9 Name="u")]
+            Body: (UnitLit 3:14-3:16))
+          (OpClause 4:3-4:26
+            Op: (QualName 4:3-4:7 Name="fail" NameSpan=4:3-4:7)
+            Params: [
+              (VarPat 4:8-4:9 Name="e")]
+            Body: (Abort 4:14-4:26
+              Value: (Call 4:20-4:26
+                Fn: (Ident 4:20-4:23
+                  Name: (QualName 4:20-4:23 Name="Err" NameSpan=4:20-4:23))
+                Args: [
+                  (Ident 4:24-4:25
+                    Name: (QualName 4:24-4:25 Name="e" NameSpan=4:24-4:25))])))]
+        Return: (ReturnClause 5:3-5:21
+          Param: (VarPat 5:10-5:11 Name="x")
+          Body: (Call 5:16-5:21
+            Fn: (Ident 5:16-5:18
+              Name: (QualName 5:16-5:18 Name="Ok" NameSpan=5:16-5:18))
+            Args: [
+              (Ident 5:19-5:20
+                Name: (QualName 5:19-5:20 Name="x" NameSpan=5:19-5:20))]))))
+    (DefDecl 7:1-7:65
+      Name: (Name 7:1-7:10 Text="qualified")
+      Body: (Handle 7:13-7:65
+        Action: (Call 7:20-7:26
+          Fn: (Ident 7:20-7:24
+            Name: (QualName 7:20-7:24 Name="work" NameSpan=7:20-7:24))
+          Args: [])
+        Clauses: [
+          (OpClause 7:29-7:51
+            Op: (QualName 7:29-7:39 Qualifier="Users" QualSpan=7:29-7:34 Name="find" NameSpan=7:35-7:39)
+            Params: [
+              (VarPat 7:40-7:42 Name="id")]
+            Body: (Ident 7:47-7:51
+              Name: (QualName 7:47-7:51 Name="None" NameSpan=7:47-7:51)))
+          (OpClause 7:53-7:63
+            Op: (QualName 7:53-7:56 Name="get" NameSpan=7:53-7:56)
+            Params: []
+            Body: (IntLit 7:62-7:63 Text="0" Value=0))]))
+    (DefDecl 8:1-8:61
+      Name: (Name 8:1-8:7 Text="nested")
+      Body: (Handle 8:10-8:61
+        Action: (Handle 8:17-8:44
+          Action: (Call 8:24-8:27
+            Fn: (Ident 8:24-8:25
+              Name: (QualName 8:24-8:25 Name="a" NameSpan=8:24-8:25))
+            Args: [])
+          Clauses: [
+            (OpClause 8:30-8:42
+              Op: (QualName 8:30-8:34 Name="fail" NameSpan=8:30-8:34)
+              Params: [
+                (VarPat 8:35-8:36 Name="e")]
+              Body: (IntLit 8:41-8:42 Text="0" Value=0))])
+        Clauses: [
+          (OpClause 8:47-8:59
+            Op: (QualName 8:47-8:50 Name="put" NameSpan=8:47-8:50)
+            Params: [
+              (VarPat 8:51-8:52 Name="s")]
+            Body: (UnitLit 8:57-8:59))]))
+    (DefDecl 9:1-12:17
+      Name: (Name 9:1-9:12 Text="blockAction")
+      Body: (Handle 9:15-12:17
+        Action: (Block 9:22-12:2
+          Stmts: [
+            (LetStmt 10:3-10:16
+              Pattern: (VarPat 10:7-10:8 Name="x")
+              Value: (Call 10:11-10:16
+                Fn: (Ident 10:11-10:14
+                  Name: (QualName 10:11-10:14 Name="get" NameSpan=10:11-10:14))
+                Args: []))]
+          Result: (Ident 11:3-11:4
+            Name: (QualName 11:3-11:4 Name="x" NameSpan=11:3-11:4)))
+        Clauses: [
+          (OpClause 12:5-12:15
+            Op: (QualName 12:5-12:8 Name="get" NameSpan=12:5-12:8)
+            Params: []
+            Body: (IntLit 12:14-12:15 Text="1" Value=1))]))])

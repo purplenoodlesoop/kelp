@@ -3,3 +3,7 @@ _line/
 /result
 .direnv/
 example.png
+/examples/*/main
+/examples/*/hello
+/examples/*/users
+/examples/*/http

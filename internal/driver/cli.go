@@ -1,0 +1,276 @@
+package driver
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+
+	"line/internal/diag"
+)
+
+const usage = `Line compiles Line programs to Go.
+
+Usage:
+  line [-C dir] <command> [flags] [arguments]
+
+Commands:
+  check [--json] <file-or-dir>...    type-check modules and their imports
+  build [-o binary] <Main.ln>        emit Go and run "go build"
+  run <Main.ln> [-- args]            build and run a program
+  test [--json] <file-or-dir>...     run the test blocks of modules
+  emit [--out dir] <Main.ln>         emit Go without building
+  version                            print the compiler version
+  help [command]                     print this help
+
+Flags of every command:
+  --json        machine-readable output on stdout: one JSON object per
+                diagnostic (and per test result for "test"), nothing else
+  --out dir     output directory, inside the project (default <project>/_line)
+  --timings     print the wall time of every phase to stderr
+  --no-cache    ignore the incremental cache under <out>/cache
+
+The project is the nearest directory at or above the working directory
+holding a go.mod; check and test default to the whole project. Exit status:
+0 on success, 1 when errors were reported or a test failed, 2 on usage
+errors and internal compiler errors.
+`
+
+// Main runs the command line (args without the program name) and returns
+// the process exit status: 0 on success, 1 when diagnostics with severity
+// error were reported or a test failed, 2 on usage errors and internal
+// compiler errors. For "run" it is the program's own exit status.
+func Main(args []string, stdout, stderr io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return mainWith(ctx, args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr})
+}
+
+// command is a parsed command line.
+type command struct {
+	name    string
+	paths   []string // check, test: files or directories; others: the main file
+	output  string   // build -o
+	runArgs []string // run: the program's arguments
+	opt     Options
+}
+
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
+// parseArgs parses a command line into a command. Flags may appear
+// anywhere before "--" (for run: before the main file).
+func parseArgs(args []string, base Options) (*command, error) {
+	c := &command{opt: base}
+	for len(args) > 0 && (args[0] == "-C" || strings.HasPrefix(args[0], "-C=") || strings.HasPrefix(args[0], "--C=")) {
+		if args[0] == "-C" {
+			if len(args) < 2 {
+				return nil, &usageError{"-C needs a directory"}
+			}
+			c.opt.Dir = absIn(c.opt.Dir, args[1])
+			args = args[2:]
+		} else {
+			_, d, _ := strings.Cut(args[0], "=")
+			c.opt.Dir = absIn(c.opt.Dir, d)
+			args = args[1:]
+		}
+	}
+	if len(args) == 0 {
+		return nil, &usageError{"no command given"}
+	}
+	c.name, args = args[0], args[1:]
+	switch c.name {
+	case "-h", "-help", "--help":
+		c.name = "help"
+	case "-version", "--version":
+		c.name = "version"
+	}
+	if c.name == "help" || c.name == "version" {
+		return c, nil
+	}
+	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.BoolVar(&c.opt.JSON, "json", false, "")
+	fs.BoolVar(&c.opt.Timings, "timings", false, "")
+	fs.BoolVar(&c.opt.NoCache, "no-cache", false, "")
+	fs.StringVar(&c.opt.Out, "out", "", "")
+	switch c.name {
+	case "build":
+		fs.StringVar(&c.output, "o", "", "")
+	case "check", "test", "run", "emit":
+	default:
+		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
+	}
+	var after []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, after = args[:i], args[i+1:]
+	}
+	for len(args) > 0 {
+		if err := fs.Parse(args); err != nil {
+			return nil, &usageError{fmt.Sprintf("%s: %v", c.name, err)}
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			break
+		}
+		c.paths = append(c.paths, args[0])
+		args = args[1:]
+		if c.name == "run" {
+			c.runArgs = append(c.runArgs, args...)
+			args = nil
+		}
+	}
+	switch c.name {
+	case "run":
+		if len(c.paths) == 0 && len(after) > 0 {
+			c.paths, after = after[:1], after[1:]
+		}
+		c.runArgs = append(c.runArgs, after...)
+		if len(c.paths) != 1 {
+			return nil, &usageError{"run needs exactly one main file: line run <Main.ln> [-- args]"}
+		}
+	case "build", "emit":
+		c.paths = append(c.paths, after...)
+		if len(c.paths) != 1 {
+			return nil, &usageError{fmt.Sprintf("%s needs exactly one main file: line %s <Main.ln>", c.name, c.name)}
+		}
+	default:
+		c.paths = append(c.paths, after...)
+		if len(c.paths) == 0 {
+			c.paths = []string{"."}
+		}
+	}
+	if c.opt.Out != "" {
+		c.opt.Out = absIn(dirOr(c.opt.Dir), c.opt.Out)
+	}
+	return c, nil
+}
+
+func dirOr(d string) string {
+	if d != "" {
+		return d
+	}
+	wd, _ := os.Getwd()
+	return wd
+}
+
+func mainWith(ctx context.Context, args []string, base *Options) int {
+	c, err := parseArgs(args, *base)
+	if err != nil {
+		fmt.Fprintf(base.Stderr, "line: %v\n\n%s", err, usage)
+		return 2
+	}
+	opt := &c.opt
+	switch c.name {
+	case "help":
+		io.WriteString(opt.Stdout, usage)
+		return 0
+	case "version":
+		fmt.Fprintf(opt.Stdout, "line %s (%s, %s/%s)\n", Version, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+		return 0
+	}
+	stats := &Stats{}
+	opt.Stats = stats
+	var ds []diag.Diagnostic
+	var results []TestResult
+	status := -1
+	switch c.name {
+	case "check":
+		ds, err = Check(ctx, opt, c.paths)
+	case "emit":
+		ds, err = Emit(ctx, opt, c.paths[0])
+	case "build":
+		ds, err = Build(ctx, opt, c.paths[0], c.output)
+	case "run":
+		// Diagnostics are printed before the program's own output starts.
+		status, ds, err = Run(ctx, opt, c.paths[0], c.runArgs)
+	case "test":
+		results, ds, err = Test(ctx, opt, c.paths)
+	}
+	if werr := writeDiags(opt, ds); werr != nil && err == nil {
+		err = werr
+	}
+	if c.name == "test" {
+		writeResults(opt, results)
+	}
+	if opt.Timings {
+		writeTimings(opt.Stderr, stats)
+	}
+	switch {
+	case err != nil:
+		fmt.Fprintf(opt.Stderr, "line: %v\n", err)
+		return 2
+	case stats.Internal:
+		return 2
+	case diag.HasErrors(ds):
+		return 1
+	case status >= 0:
+		return status
+	}
+	for _, r := range results {
+		if r.Status != "pass" {
+			return 1
+		}
+	}
+	return 0
+}
+
+func writeDiags(opt *Options, ds []diag.Diagnostic) error {
+	if opt.JSON {
+		return diag.WriteJSON(opt.Stdout, ds)
+	}
+	return diag.WriteHuman(opt.Stderr, ds, diag.HumanOptions{Source: sourceLoader(opt)})
+}
+
+func writeResults(opt *Options, results []TestResult) {
+	if !opt.JSON {
+		if len(results) > 0 {
+			writeTestResults(opt.Stdout, results)
+		}
+		return
+	}
+	enc := json.NewEncoder(opt.Stdout)
+	enc.SetEscapeHTML(false)
+	for _, r := range results {
+		enc.Encode(r)
+	}
+}
+
+// sourceLoader returns the contents of span files for quoting: project
+// files from the project root, "$std/..." from the standard library.
+func sourceLoader(opt *Options) func(string) []byte {
+	var std fs.FS
+	if opt.stdFS != nil {
+		std = opt.stdFS
+	} else {
+		std = (&session{opt: opt}).stdFS()
+	}
+	root := ""
+	if p, d := findProject(dirOr(opt.Dir), "", std); d == nil {
+		root = p.root
+	}
+	return func(file string) []byte {
+		if rest, ok := strings.CutPrefix(file, stdPrefix); ok {
+			data, _ := fs.ReadFile(std, rest)
+			return data
+		}
+		if root == "" || file == "" || filepath.IsAbs(file) || strings.HasPrefix(file, "..") {
+			return nil
+		}
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return data
+	}
+}

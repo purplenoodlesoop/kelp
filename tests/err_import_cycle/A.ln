@@ -1,0 +1,4 @@
+import B
+
+export a: Int
+a = 1

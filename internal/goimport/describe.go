@@ -1,0 +1,195 @@
+package goimport
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"line/internal/types"
+)
+
+// Lister is an Importer that can also enumerate what it knows; both Real
+// and Fake implement it.
+type Lister interface {
+	Importer
+	// ListMembers lists a package's exported members, sorted by name.
+	ListMembers(pkgPath string) ([]*types.GoObject, error)
+	// ListSelectors lists the fields and methods selectable on a value of
+	// Go type recv, sorted by name.
+	ListSelectors(recv types.GoType) []*types.GoObject
+}
+
+var (
+	_ Lister = (*Real)(nil)
+	_ Lister = (*Fake)(nil)
+)
+
+// Describe prints everything Line sees in a Go package: every exported
+// member with its Line type, Go type and conversion plan, or the reason it
+// is unavailable, and under each type the fields and methods of its values.
+// It is how imports are debugged:
+//
+//	nix develop -c go run ./internal/goimport/describe net/http
+//	nix develop -c go test ./internal/goimport -run TestDescribe -describe=net/http
+func Describe(w io.Writer, imp Lister, pkgPath string) error {
+	p, err := imp.Package(pkgPath)
+	if err != nil {
+		return err
+	}
+	members, err := imp.ListMembers(pkgPath)
+	if err != nil {
+		return err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "package %s (%s)\n", p.Path, p.Name)
+	for _, o := range members {
+		b.WriteString("\n")
+		b.WriteString(DescribeObject(o))
+		if o.Kind != types.GoObjType || o.Unsupported != "" {
+			continue
+		}
+		recv := Named(o.Pkg, o.Name)
+		if c, ok := o.Type.(*types.Con); !ok || c.Name != types.GoQName(o.Pkg, o.Name) {
+			continue // an alias: its target is described where it is declared
+		}
+		for _, s := range imp.ListSelectors(recv) {
+			b.WriteString(indent(DescribeObject(s)))
+		}
+	}
+	_, err = io.WriteString(w, b.String())
+	return err
+}
+
+func indent(s string) string {
+	lines := strings.SplitAfter(s, "\n")
+	var b strings.Builder
+	for _, l := range lines {
+		if l != "" {
+			b.WriteString("  " + l)
+		}
+	}
+	return b.String()
+}
+
+var objKinds = map[types.GoObjectKind]string{
+	types.GoObjFunc: "func", types.GoObjVar: "var", types.GoObjConst: "const",
+	types.GoObjType: "type", types.GoObjMethod: "method", types.GoObjField: "field",
+}
+
+// DescribeObject renders one member or selector over one or more lines,
+// each ending in a newline:
+//
+//	func net/http.Get: (String) -> Go.Ptr<net/http.Response> ! {Fail<Go.Error>, Go}
+//	    go:   func(string) (*net/http.Response, error)
+//	    conv: (assert) -> (-+nil) fail
+//
+// Conversions: "-" none, "assert", "int>go", "int>line", "wrap-line[plan]",
+// "wrap-go[plan]", "any" for a parameter accepting any Line value; "+nil"
+// marks a nil check; "fail" a removed trailing error. A read of a variable
+// or field has the Go effect; a constant read is pure.
+func DescribeObject(o *types.GoObject) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s %s: ", objKinds[o.Kind], o.String())
+	if o.Unsupported != "" {
+		fmt.Fprintf(&b, "unavailable: %s\n", o.Unsupported)
+		return b.String()
+	}
+	switch {
+	case o.Func != nil:
+		b.WriteString(LineSignature(o.Func) + "\n")
+		b.WriteString("    go:   " + goSignature(o.Func) + "\n")
+		b.WriteString("    conv: " + planString(o.Func) + "\n")
+	case o.Value != nil:
+		b.WriteString(types.TypeString(o.Value.Line))
+		if o.Kind == types.GoObjConst {
+			b.WriteString(" = " + o.Const)
+		}
+		b.WriteString("\n    go:   " + o.Value.Go.String() + "\n")
+		b.WriteString("    conv: " + convString(*o.Value) + "\n")
+	case o.Type != nil:
+		b.WriteString(types.TypeString(o.Type) + "\n")
+	default:
+		b.WriteString("<empty>\n")
+	}
+	return b.String()
+}
+
+// LineSignature renders the Line type of a call: parameters accepting any
+// Line value print as "any", the variadic parameter as "...T".
+func LineSignature(f *types.GoFunc) string {
+	ps := make([]types.Type, 0, len(f.Params)+1)
+	for _, p := range f.Params {
+		ps = append(ps, lineOrAny(p))
+	}
+	if f.Variadic != nil {
+		ps = append(ps, &types.Var{Name: "..." + types.TypeString(lineOrAny(*f.Variadic))})
+	}
+	row := GoRow()
+	if f.Error {
+		row = GoFailRow()
+	}
+	return types.TypeString(&types.Func{Params: ps, Result: f.Result, Effects: row})
+}
+
+func lineOrAny(v types.GoValue) types.Type {
+	if v.Line == nil {
+		return &types.Var{Name: "any"}
+	}
+	return v.Line
+}
+
+func goSignature(f *types.GoFunc) string {
+	sig := types.GoSignature{Variadic: f.Variadic != nil}
+	for _, p := range f.Params {
+		sig.Params = append(sig.Params, p.Go)
+	}
+	if f.Variadic != nil {
+		sig.Params = append(sig.Params, Slice(f.Variadic.Go))
+	}
+	for _, r := range f.Results {
+		sig.Results = append(sig.Results, r.Go)
+	}
+	if f.Error {
+		sig.Results = append(sig.Results, ErrorType())
+	}
+	t := types.GoType{Kind: types.GoFuncType, Sig: &sig}
+	return t.String()
+}
+
+func planString(f *types.GoFunc) string {
+	var ps []string
+	for _, p := range f.Params {
+		ps = append(ps, convString(p))
+	}
+	if f.Variadic != nil {
+		ps = append(ps, "..."+convString(*f.Variadic))
+	}
+	var rs []string
+	for _, r := range f.Results {
+		rs = append(rs, convString(r))
+	}
+	s := "(" + strings.Join(ps, ", ") + ") -> (" + strings.Join(rs, ", ") + ")"
+	if f.Error {
+		s += " fail"
+	}
+	return s
+}
+
+var convNames = map[types.GoConv]string{
+	types.ConvNone: "-", types.ConvAssert: "assert", types.ConvIntToGo: "int>go",
+	types.ConvIntFromGo: "int>line", types.ConvWrapLineFunc: "wrap-line", types.ConvWrapGoFunc: "wrap-go",
+}
+
+func convString(v types.GoValue) string {
+	s := convNames[v.Conv]
+	if v.Line == nil {
+		s = "any"
+	}
+	if v.Func != nil {
+		s += "[" + planString(v.Func) + "]"
+	}
+	if v.NilCheck {
+		s += "+nil"
+	}
+	return s
+}

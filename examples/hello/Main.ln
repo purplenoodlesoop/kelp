@@ -1,0 +1,12 @@
+// Prints a greeting through Go's fmt and strings packages.
+import go "fmt" as Fmt
+import go "strings" as Strings
+
+export main: () -> Unit ! {Go}
+main() = {
+  let greeting = Strings.Repeat("=", 3) ++ " " ++ Strings.ToUpper("hello from line") ++ " " ++ Strings.Repeat("=", 3)
+  match try(() => Fmt.Println(greeting)) {
+    Ok(_) => (),
+    Err(_) => (),
+  }
+}

@@ -9,6 +9,25 @@
 //
 // The checker engineer owns this package and the behaviour of the
 // unification functions in internal/types.
+//
+// Layout of the package:
+//
+//	check.go     entry points and checker state
+//	scope.go     imports, namespaces, name lookup, printing qualifiers
+//	typeconv.go  syntax types to types.Type, with kind inference
+//	decls.go     declarations: aliases, data, effects, classes, instances,
+//	             signatures; the module interface
+//	defs.go      top-level definitions: dependency analysis, generalization,
+//	             instances, class defaults, tests, core assembly
+//	infer.go     expressions
+//	pattern.go   patterns
+//	effects.go   effect rows at call sites, handle
+//	goapi.go     Go interop
+//	solve.go     class constraints and dictionaries
+//	exhaust.go   exhaustiveness and redundancy of matches
+//	finish.go    zonking and final rewriting of core
+//	errors.go    diagnostics helpers
+//	deparse.go   source text of assertions
 package check
 
 import (
@@ -57,7 +76,9 @@ type Config struct {
 // returned interface is never nil; on errors it holds what could be
 // derived.
 func Interface(cfg *Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic) {
-	panic("not implemented: check.Interface")
+	c := newChecker(cfg, m)
+	c.declare()
+	return c.iface, c.sortedDiags()
 }
 
 // Result is the output of Check.
@@ -73,5 +94,13 @@ type Result struct {
 // All errors it can find are reported in one run. The returned Result is
 // never nil.
 func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
-	panic("not implemented: check.Check")
+	c := newChecker(cfg, m)
+	c.declare()
+	mod := c.checkBodies()
+	ds := c.sortedDiags()
+	res := &Result{Interface: c.iface}
+	if !diag.HasErrors(ds) {
+		res.Core = mod
+	}
+	return res, ds
 }

@@ -1,0 +1,9 @@
+// The match forgets Blue.
+
+data Color { Red, Green, Blue }
+
+name: (Color) -> String
+name(c) = match c {
+  Red => "red",
+  Green => "green",
+}

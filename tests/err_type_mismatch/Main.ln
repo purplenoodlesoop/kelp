@@ -1,0 +1,4 @@
+// A String where an Int is declared.
+
+answer: Int
+answer = "forty-two"

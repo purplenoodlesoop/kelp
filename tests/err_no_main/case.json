@@ -1,0 +1,9 @@
+{
+  "command": "build",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {"code": "E0007", "file": "Main.ln", "line": 0, "col": 0, "message": "no exported main"}
+    ]
+  }
+}

@@ -1,10 +1,14 @@
 package types
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // This file is the unification and substitution API. Its signatures are the
-// contract; the checker engineer implements the bodies (everything that
-// panics) and may add unexported helpers and new exported functions.
+// contract; the checker engineer implements the bodies and may add
+// unexported helpers and new exported functions.
 //
 // Model: metas are mutable cells. Unify solves a meta by setting its Ref;
 // there is no separate substitution object. Callers that need a fully
@@ -31,6 +35,30 @@ func (s *Supply) KindMeta() *KMeta { return &KMeta{ID: s.id()} }
 
 // Var returns a fresh rigid variable with the given source name.
 func (s *Supply) Var(name string, k Kind) *Var { return &Var{Name: name, ID: s.id(), Kind: k} }
+
+// ErrorType stands for a type that could not be determined because an
+// error was already reported. It unifies with every type (and absorbs
+// every label when it is the tail of a row), so one mistake does not
+// cascade into many diagnostics. It never appears in the interface or core
+// of a module that checked without errors.
+var ErrorType = &Con{Name: QName{Name: "?error"}, Kind: KStar}
+
+// IsError reports whether t is ErrorType (after resolving metas).
+func IsError(t Type) bool {
+	c, ok := Resolve(t).(*Con)
+	return ok && c.Name == ErrorType.Name
+}
+
+// ContainsError reports whether ErrorType occurs anywhere in t.
+func ContainsError(t Type) bool {
+	found := false
+	walk(t, func(t Type) {
+		if IsError(t) {
+			found = true
+		}
+	})
+	return found
+}
 
 // MismatchKind classifies a unification failure.
 type MismatchKind uint8
@@ -66,6 +94,9 @@ type UnifyError struct {
 	// Label is the record label or the effect QName string for
 	// MissingField, ExtraField and MissingEffect.
 	Label string
+	// LabelType is, for MissingEffect, the effect label itself (Fail<String>),
+	// or the row variable that is not included.
+	LabelType Type
 }
 
 func (e *UnifyError) Error() string {
@@ -77,40 +108,732 @@ func (e *UnifyError) Error() string {
 // with scoped labels; type applications unify structurally, so a meta of
 // kind KStar -> KStar can stand for a partially applied constructor. Kinds
 // are checked. On failure, metas solved before the clash stay solved.
+//
+// Fresh row metas that Unify needs are numbered from a private supply;
+// checkers use Supply.Unify so that numbering stays deterministic.
 func Unify(expected, actual Type) error {
-	panic("not implemented: types.Unify")
+	return (&Supply{next: 1 << 30}).Unify(expected, actual)
 }
+
+// Unify is the package-level Unify with fresh metas drawn from s.
+func (s *Supply) Unify(expected, actual Type) error {
+	u := &unifier{s: s, expected: expected, actual: actual}
+	return u.unify(expected, actual)
+}
+
+// SubRow makes sub included in sup: every label of sub matches a label of
+// sup (the first one with the same effect, which is then used up), and the
+// tail of sub, if any, is included in what remains of sup. Metas in sup's
+// tail are extended with missing labels; a meta tail of sub is bound to the
+// rest of sup. This is the relation between the effects of a callee and the
+// effects of the context that calls it: a function that does less may be
+// called where more is allowed.
+func (s *Supply) SubRow(sub, sup *EffectRow) error {
+	u := &unifier{s: s, expected: sup, actual: sub}
+	return u.subRow(sub, sup)
+}
+
+type unifier struct {
+	s                *Supply
+	expected, actual Type
+}
+
+func (u *unifier) fail(k MismatchKind, l, r Type, label string) *UnifyError {
+	return &UnifyError{Kind: k, Expected: u.expected, Actual: u.actual, Left: l, Right: r, Label: label}
+}
+
+func (u *unifier) unify(a, b Type) error {
+	a, b = Resolve(a), Resolve(b)
+	if a == b {
+		return nil
+	}
+	if IsError(a) || IsError(b) {
+		if m, ok := a.(*Meta); ok {
+			m.Ref = ErrorType
+		}
+		if m, ok := b.(*Meta); ok {
+			m.Ref = ErrorType
+		}
+		return nil
+	}
+	if m, ok := a.(*Meta); ok {
+		return u.bind(m, b, false)
+	}
+	if m, ok := b.(*Meta); ok {
+		return u.bind(m, a, true)
+	}
+	switch a := a.(type) {
+	case *Con:
+		if b, ok := b.(*Con); ok && a.Name == b.Name {
+			return nil
+		}
+	case *App:
+		if b, ok := b.(*App); ok {
+			if err := u.unify(a.Fun, b.Fun); err != nil {
+				return err
+			}
+			return u.unify(a.Arg, b.Arg)
+		}
+	case *Var:
+		if b, ok := b.(*Var); ok && a == b {
+			return nil
+		}
+	case *Func:
+		if b, ok := b.(*Func); ok {
+			if len(a.Params) != len(b.Params) {
+				return u.fail(ArityMismatch, a, b, "")
+			}
+			for i := range a.Params {
+				if err := u.unify(a.Params[i], b.Params[i]); err != nil {
+					return err
+				}
+			}
+			if err := u.unify(a.Result, b.Result); err != nil {
+				return err
+			}
+			return u.unifyRows(rowOrPure(a.Effects), rowOrPure(b.Effects))
+		}
+	case *Tuple:
+		if b, ok := b.(*Tuple); ok {
+			if len(a.Elems) != len(b.Elems) {
+				return u.fail(ArityMismatch, a, b, "")
+			}
+			for i := range a.Elems {
+				if err := u.unify(a.Elems[i], b.Elems[i]); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	case *Record:
+		if b, ok := b.(*Record); ok {
+			return u.unifyRecords(a, b)
+		}
+	case *EffectRow:
+		if b, ok := b.(*EffectRow); ok {
+			return u.unifyRows(a, b)
+		}
+	}
+	return u.fail(Mismatch, a, b, "")
+}
+
+func rowOrPure(r *EffectRow) *EffectRow {
+	if r == nil {
+		return PureRow()
+	}
+	return r
+}
+
+// bind solves m := t. flipped says that m came from the actual side, for
+// the orientation of error reports.
+func (u *unifier) bind(m *Meta, t Type, flipped bool) error {
+	left, right := Type(m), t
+	if flipped {
+		left, right = t, m
+	}
+	if occurs(m, t) {
+		return u.fail(Occurs, left, right, "")
+	}
+	if !kindCompatible(m.Kind, t) {
+		return u.fail(KindMismatch, left, right, "")
+	}
+	adjustLevels(t, m.Level)
+	m.Ref = t
+	return nil
+}
+
+// kindCompatible checks (and unifies) the kind of a meta against the type
+// it is about to be bound to. A record-row meta may be bound to a record
+// (its solution as a row) and an effect-row meta to an effect row.
+func kindCompatible(k Kind, t Type) bool {
+	k = ResolveKind(k)
+	switch t := t.(type) {
+	case *Record:
+		if k == KFieldRow || k == KStar {
+			return true
+		}
+	case *EffectRow:
+		if k == KEffectRow {
+			return true
+		}
+	case *Con:
+		if IsError(t) {
+			return true
+		}
+	}
+	return UnifyKinds(k, KindOf(t)) == nil
+}
+
+func occurs(m *Meta, t Type) bool {
+	found := false
+	walk(t, func(t Type) {
+		if t == Type(m) {
+			found = true
+		}
+	})
+	return found
+}
+
+func adjustLevels(t Type, level int) {
+	walk(t, func(t Type) {
+		if m, ok := t.(*Meta); ok && m.Level > level {
+			m.Level = level
+		}
+	})
+}
+
+// walk calls f on every type node of t, resolving metas (so f sees
+// unsolved metas but never solved ones).
+func walk(t Type, f func(Type)) {
+	t = Resolve(t)
+	if t == nil {
+		return
+	}
+	f(t)
+	switch t := t.(type) {
+	case *App:
+		walk(t.Fun, f)
+		walk(t.Arg, f)
+	case *Func:
+		for _, p := range t.Params {
+			walk(p, f)
+		}
+		walk(t.Result, f)
+		if t.Effects != nil {
+			walk(t.Effects, f)
+		}
+	case *Tuple:
+		for _, e := range t.Elems {
+			walk(e, f)
+		}
+	case *Record:
+		for _, fd := range t.Fields {
+			walk(fd.Type, f)
+		}
+		if t.Tail != nil {
+			walk(t.Tail, f)
+		}
+	case *EffectRow:
+		for _, l := range t.Labels {
+			walk(l, f)
+		}
+		if t.Tail != nil {
+			walk(t.Tail, f)
+		}
+	}
+}
+
+func isMeta(t Type) bool {
+	_, ok := t.(*Meta)
+	return ok
+}
+
+func minLevel(a, b Type) int {
+	l := 1 << 30
+	if m, ok := a.(*Meta); ok && m.Level < l {
+		l = m.Level
+	}
+	if m, ok := b.(*Meta); ok && m.Level < l {
+		l = m.Level
+	}
+	if l == 1<<30 {
+		l = 0
+	}
+	return l
+}
+
+// ---------------------------------------------------------------------------
+// Records
+
+func (u *unifier) unifyRecords(a, b *Record) error {
+	fa, ta := flattenRecord(a)
+	fb, tb := flattenRecord(b)
+	var onlyA, onlyB []Field
+	for _, f := range fa {
+		if g, ok := findField(fb, f.Label); ok {
+			if err := u.unify(f.Type, g.Type); err != nil {
+				return err
+			}
+		} else {
+			onlyA = append(onlyA, f)
+		}
+	}
+	for _, g := range fb {
+		if _, ok := findField(fa, g.Label); !ok {
+			onlyB = append(onlyB, g)
+		}
+	}
+	ta, tb = Resolve(ta), Resolve(tb)
+	if IsError(ta) || IsError(tb) {
+		u.absorbError(ta)
+		u.absorbError(tb)
+		return nil
+	}
+	if len(onlyA) == 0 && len(onlyB) == 0 {
+		return u.unifyTails(ta, tb, false)
+	}
+	if ta == tb {
+		if len(onlyB) > 0 {
+			return u.fail(ExtraField, a, b, onlyB[0].Label)
+		}
+		return u.fail(MissingField, a, b, onlyA[0].Label)
+	}
+	if len(onlyB) > 0 && !isMeta(ta) {
+		return u.fail(ExtraField, a, b, onlyB[0].Label)
+	}
+	if len(onlyA) > 0 && !isMeta(tb) {
+		return u.fail(MissingField, a, b, onlyA[0].Label)
+	}
+	switch {
+	case len(onlyA) == 0:
+		return u.bind(ta.(*Meta), &Record{Fields: onlyB, Tail: tb}, false)
+	case len(onlyB) == 0:
+		return u.bind(tb.(*Meta), &Record{Fields: onlyA, Tail: ta}, true)
+	}
+	r := u.s.Meta(KFieldRow, minLevel(ta, tb))
+	if err := u.bind(ta.(*Meta), &Record{Fields: onlyB, Tail: r}, false); err != nil {
+		return err
+	}
+	return u.bind(tb.(*Meta), &Record{Fields: onlyA, Tail: r}, true)
+}
+
+func (u *unifier) absorbError(t Type) {
+	if m, ok := t.(*Meta); ok {
+		m.Ref = ErrorType
+	}
+}
+
+func findField(fs []Field, label string) (Field, bool) {
+	for _, f := range fs {
+		if f.Label == label {
+			return f, true
+		}
+	}
+	return Field{}, false
+}
+
+// unifyTails unifies two resolved row tails when no labels are left over.
+// A nil tail is a closed row.
+func (u *unifier) unifyTails(ta, tb Type, effects bool) error {
+	empty := func() Type {
+		if effects {
+			return &EffectRow{}
+		}
+		return &Record{}
+	}
+	switch {
+	case ta == nil && tb == nil:
+		return nil
+	case ta == nil:
+		if m, ok := tb.(*Meta); ok {
+			return u.bind(m, empty(), true)
+		}
+	case tb == nil:
+		if m, ok := ta.(*Meta); ok {
+			return u.bind(m, empty(), false)
+		}
+	default:
+		return u.unify(ta, tb)
+	}
+	k := MissingField
+	if effects {
+		k = MissingEffect
+	}
+	e := u.fail(k, ta, tb, "")
+	if ta != nil {
+		e.Label, e.LabelType = TypeString(ta), ta
+	} else {
+		e.Label, e.LabelType = TypeString(tb), tb
+	}
+	return e
+}
+
+// ---------------------------------------------------------------------------
+// Effect rows
+
+// flattenRow returns the labels and the resolved tail of a row. A row with
+// an erroneous label gets ErrorType as its tail, so that it absorbs
+// everything.
+func flattenRow(r *EffectRow) ([]Type, Type) {
+	labels, tail := flattenEffects(r)
+	tail = Resolve(tail)
+	var out []Type
+	for _, l := range labels {
+		if h, _ := Spine(l); IsError(h) {
+			tail = ErrorType
+			continue
+		}
+		out = append(out, l)
+	}
+	return out, tail
+}
+
+func labelHead(l Type) (QName, bool) {
+	h, _ := Spine(l)
+	if c, ok := h.(*Con); ok {
+		return c.Name, true
+	}
+	return QName{}, false
+}
+
+func sameEffect(a, b Type) bool {
+	qa, oka := labelHead(a)
+	qb, okb := labelHead(b)
+	return oka && okb && qa == qb
+}
+
+// matchLabels pairs each label of as with the first unused label of bs of
+// the same effect and unifies them. It returns the labels of as that found
+// no partner and the unused labels of bs.
+func (u *unifier) matchLabels(as, bs []Type) (onlyA, onlyB []Type, err error) {
+	used := make([]bool, len(bs))
+	for _, l := range as {
+		j := -1
+		for k, m := range bs {
+			if !used[k] && sameEffect(l, m) {
+				j = k
+				break
+			}
+		}
+		if j < 0 {
+			onlyA = append(onlyA, l)
+			continue
+		}
+		used[j] = true
+		if err := u.unify(l, bs[j]); err != nil {
+			return nil, nil, err
+		}
+	}
+	for k, m := range bs {
+		if !used[k] {
+			onlyB = append(onlyB, m)
+		}
+	}
+	return onlyA, onlyB, nil
+}
+
+func (u *unifier) missingEffect(a, b Type, label Type) *UnifyError {
+	e := u.fail(MissingEffect, a, b, "")
+	e.LabelType = label
+	if q, ok := labelHead(label); ok {
+		e.Label = q.String()
+	} else {
+		e.Label = TypeString(label)
+	}
+	return e
+}
+
+func (u *unifier) unifyRows(a, b *EffectRow) error {
+	la, ta := flattenRow(a)
+	lb, tb := flattenRow(b)
+	onlyA, onlyB, err := u.matchLabels(la, lb)
+	if err != nil {
+		return err
+	}
+	if IsError(ta) || IsError(tb) {
+		u.absorbError(ta)
+		u.absorbError(tb)
+		return nil
+	}
+	if len(onlyA) == 0 && len(onlyB) == 0 {
+		return u.unifyTails(ta, tb, true)
+	}
+	if ta == tb {
+		if len(onlyB) > 0 {
+			return u.missingEffect(a, b, onlyB[0])
+		}
+		return u.missingEffect(a, b, onlyA[0])
+	}
+	if len(onlyB) > 0 && !isMeta(ta) {
+		return u.missingEffect(a, b, onlyB[0])
+	}
+	if len(onlyA) > 0 && !isMeta(tb) {
+		return u.missingEffect(a, b, onlyA[0])
+	}
+	switch {
+	case len(onlyA) == 0:
+		return u.bind(ta.(*Meta), &EffectRow{Labels: onlyB, Tail: tb}, false)
+	case len(onlyB) == 0:
+		return u.bind(tb.(*Meta), &EffectRow{Labels: onlyA, Tail: ta}, true)
+	}
+	r := u.s.Meta(KEffectRow, minLevel(ta, tb))
+	if err := u.bind(ta.(*Meta), &EffectRow{Labels: onlyB, Tail: r}, false); err != nil {
+		return err
+	}
+	return u.bind(tb.(*Meta), &EffectRow{Labels: onlyA, Tail: r}, true)
+}
+
+func (u *unifier) subRow(sub, sup *EffectRow) error {
+	ls, ts := flattenRow(sub)
+	ms, tsup := flattenRow(sup)
+	missing, rest, err := u.matchLabels(ls, ms)
+	if err != nil {
+		return err
+	}
+	if IsError(ts) || IsError(tsup) {
+		u.absorbError(ts)
+		u.absorbError(tsup)
+		return nil
+	}
+	if len(missing) > 0 {
+		m, ok := tsup.(*Meta)
+		if !ok || m == ts {
+			return u.missingEffect(sup, sub, missing[0])
+		}
+		r := u.s.Meta(KEffectRow, m.Level)
+		if err := u.bind(m, &EffectRow{Labels: missing, Tail: r}, false); err != nil {
+			return err
+		}
+		tsup = r
+	}
+	switch {
+	case ts == nil || ts == tsup:
+		return nil
+	case isMeta(ts):
+		return u.bind(ts.(*Meta), &EffectRow{Labels: rest, Tail: tsup}, true)
+	case isMeta(tsup):
+		return u.bind(tsup.(*Meta), ts, false)
+	}
+	return u.missingEffect(sup, sub, ts)
+}
+
+// ---------------------------------------------------------------------------
+// Kinds
 
 // UnifyKinds makes two kinds equal by solving kind metas.
 func UnifyKinds(a, b Kind) error {
-	panic("not implemented: types.UnifyKinds")
+	a, b = ResolveKind(a), ResolveKind(b)
+	if a == b {
+		return nil
+	}
+	if m, ok := a.(*KMeta); ok {
+		return bindKind(m, b)
+	}
+	if m, ok := b.(*KMeta); ok {
+		return bindKind(m, a)
+	}
+	if x, ok := a.(*KArrow); ok {
+		if y, ok := b.(*KArrow); ok {
+			if err := UnifyKinds(x.From, y.From); err != nil {
+				return err
+			}
+			return UnifyKinds(x.To, y.To)
+		}
+	}
+	return fmt.Errorf("kind %s does not match kind %s", KindString(a), KindString(b))
 }
 
-// Zonk returns t with every solved meta replaced by its solution,
-// recursively, and every row flattened and normalized (record fields
-// sorted by label, effect labels stably sorted by QName, tails that are
-// solved metas merged). Unsolved metas stay.
-func Zonk(t Type) Type {
-	panic("not implemented: types.Zonk")
+func bindKind(m *KMeta, k Kind) error {
+	if kindOccurs(m, k) {
+		return fmt.Errorf("infinite kind")
+	}
+	m.Ref = k
+	return nil
+}
+
+func kindOccurs(m *KMeta, k Kind) bool {
+	switch k := ResolveKind(k).(type) {
+	case *KMeta:
+		return k == m
+	case *KArrow:
+		return kindOccurs(m, k.From) || kindOccurs(m, k.To)
+	}
+	return false
 }
 
 // ZonkKind returns k with solved kind metas replaced. Unsolved kind metas
 // that remain after a declaration group is checked default to KStar; that
 // defaulting is the checker's, not ZonkKind's.
 func ZonkKind(k Kind) Kind {
-	panic("not implemented: types.ZonkKind")
+	switch k := ResolveKind(k).(type) {
+	case *KArrow:
+		return &KArrow{From: ZonkKind(k.From), To: ZonkKind(k.To)}
+	default:
+		return k
+	}
+}
+
+// DefaultKind returns k with solved kind metas replaced and unsolved ones
+// solved to KStar.
+func DefaultKind(k Kind) Kind {
+	switch r := ResolveKind(k).(type) {
+	case *KArrow:
+		return &KArrow{From: DefaultKind(r.From), To: DefaultKind(r.To)}
+	case *KMeta:
+		r.Ref = KStar
+		return KStar
+	case nil:
+		return KStar
+	default:
+		return r
+	}
+}
+
+// HasKindMeta reports whether k contains a kind meta, solved or not.
+func HasKindMeta(k Kind) bool {
+	switch k := k.(type) {
+	case *KMeta:
+		return true
+	case *KArrow:
+		return HasKindMeta(k.From) || HasKindMeta(k.To)
+	}
+	return false
 }
 
 // KindOf returns the kind of a well-kinded type.
 func KindOf(t Type) Kind {
-	panic("not implemented: types.KindOf")
+	switch t := Resolve(t).(type) {
+	case *Con:
+		return t.Kind
+	case *Var:
+		return t.Kind
+	case *Meta:
+		return t.Kind
+	case *App:
+		if IsError(t.Fun) {
+			return KStar
+		}
+		if a, ok := ResolveKind(KindOf(t.Fun)).(*KArrow); ok {
+			return a.To
+		}
+		return KStar
+	case *EffectRow:
+		return KEffectRow
+	}
+	return KStar
+}
+
+// ---------------------------------------------------------------------------
+// Zonking and substitution
+
+// Zonk returns t with every solved meta replaced by its solution,
+// recursively, and every row flattened and normalized (record fields
+// sorted by label, effect labels stably sorted by QName, tails that are
+// solved metas merged). Unsolved metas stay.
+func Zonk(t Type) Type {
+	switch t := Resolve(t).(type) {
+	case *App:
+		return &App{Fun: Zonk(t.Fun), Arg: Zonk(t.Arg)}
+	case *Func:
+		return &Func{Params: zonkList(t.Params), Result: Zonk(t.Result), Effects: ZonkRow(t.Effects)}
+	case *Tuple:
+		return &Tuple{Elems: zonkList(t.Elems)}
+	case *Record:
+		fields, tail := flattenRecord(t)
+		out := make([]Field, len(fields))
+		for i, f := range fields {
+			out[i] = Field{Label: f.Label, Type: Zonk(f.Type)}
+		}
+		slices.SortStableFunc(out, func(a, b Field) int { return strings.Compare(a.Label, b.Label) })
+		var zt Type
+		if tail != nil {
+			zt = Zonk(tail)
+		}
+		return &Record{Fields: out, Tail: zt}
+	case *EffectRow:
+		return ZonkRow(t)
+	default:
+		return t
+	}
+}
+
+// ZonkRow zonks an effect row; a nil row becomes the empty closed row.
+func ZonkRow(r *EffectRow) *EffectRow {
+	if r == nil {
+		return PureRow()
+	}
+	labels, tail := flattenEffects(r)
+	out := zonkList(labels)
+	slices.SortStableFunc(out, func(a, b Type) int {
+		qa, _ := labelHead(a)
+		qb, _ := labelHead(b)
+		return strings.Compare(qa.String(), qb.String())
+	})
+	var zt Type
+	if tail != nil {
+		zt = Zonk(tail)
+		if IsError(zt) {
+			zt = ErrorType
+		}
+	}
+	return &EffectRow{Labels: out, Tail: zt}
+}
+
+func zonkList(ts []Type) []Type {
+	if ts == nil {
+		return nil
+	}
+	out := make([]Type, len(ts))
+	for i, t := range ts {
+		out[i] = Zonk(t)
+	}
+	return out
 }
 
 // Instantiate replaces the scheme's variables with fresh metas at level and
 // returns the instantiated type and constraints. The metas are returned in
 // the order of s.Vars so that callers can record type arguments.
 func Instantiate(s *Supply, sc *Scheme, level int) (Type, []Constraint, []*Meta) {
-	panic("not implemented: types.Instantiate")
+	if len(sc.Vars) == 0 {
+		return sc.Type, sc.Constraints, nil
+	}
+	m := make(map[*Var]Type, len(sc.Vars))
+	metas := make([]*Meta, len(sc.Vars))
+	for i, v := range sc.Vars {
+		metas[i] = s.Meta(v.Kind, level)
+		m[v] = metas[i]
+	}
+	return Subst(sc.Type, m), SubstConstraints(sc.Constraints, m), metas
+}
+
+// VarName returns the conventional name of the i-th generated variable of
+// kind k: a, b, ..., z, a1, ... for types and constructors; e, e1, ... for
+// effect rows; r, r1, ... for record rows.
+func VarName(k Kind, i int) string {
+	switch ResolveKind(k) {
+	case KEffectRow:
+		if i == 0 {
+			return "e"
+		}
+		return fmt.Sprintf("e%d", i)
+	case KFieldRow:
+		if i == 0 {
+			return "r"
+		}
+		return fmt.Sprintf("r%d", i)
+	}
+	if i < 26 {
+		return string(rune('a' + i))
+	}
+	return fmt.Sprintf("%c%d", rune('a'+i%26), i/26)
+}
+
+// GeneralizeMetas binds each meta to a fresh rigid variable named by
+// VarName (skipping names in used), in order, and returns the variables.
+// It mutates the metas: afterwards every type that mentions them mentions
+// the variables instead.
+func GeneralizeMetas(s *Supply, metas []*Meta, used map[string]bool) []*Var {
+	counters := map[Kind]int{}
+	vars := make([]*Var, len(metas))
+	for i, m := range metas {
+		k := DefaultKind(m.Kind)
+		class := Kind(KStar)
+		if k == KEffectRow || k == KFieldRow {
+			class = k
+		}
+		var name string
+		for {
+			name = VarName(class, counters[class])
+			counters[class]++
+			if !used[name] {
+				break
+			}
+		}
+		v := &Var{Name: name, Kind: k}
+		vars[i] = v
+		m.Ref = v
+	}
+	return vars
 }
 
 // Generalize quantifies the unsolved metas of t (and of cs) whose level is
@@ -119,43 +842,274 @@ func Instantiate(s *Supply, sc *Scheme, level int) (Type, []Constraint, []*Meta)
 // constraints in canonical order. Constraints that mention no generalized
 // variable are not included; the caller must have resolved or reported
 // them.
+//
+// Generalize does not solve the metas; the returned scheme is a copy.
+// Row variables are named e, e1, ... and record-row variables r, r1, ...
+// (see VarName).
 func Generalize(s *Supply, t Type, cs []Constraint, level int) *Scheme {
-	panic("not implemented: types.Generalize")
+	t = Zonk(t)
+	var metas []*Meta
+	for _, m := range FreeMetas(t) {
+		if m.Level > level {
+			metas = append(metas, m)
+		}
+	}
+	used := map[string]bool{}
+	for _, v := range FreeVars(t) {
+		used[v.Name] = true
+	}
+	sub := map[*Meta]Type{}
+	counters := map[Kind]int{}
+	var vars []*Var
+	for _, m := range metas {
+		k := ZonkKind(m.Kind)
+		class := Kind(KStar)
+		if k == KEffectRow || k == KFieldRow {
+			class = k
+		}
+		var name string
+		for {
+			name = VarName(class, counters[class])
+			counters[class]++
+			if !used[name] {
+				break
+			}
+		}
+		v := &Var{Name: name, Kind: k}
+		vars = append(vars, v)
+		sub[m] = v
+	}
+	out := &Scheme{Vars: vars, Type: substMetas(t, sub)}
+	for _, c := range cs {
+		ct := Zonk(c.Type)
+		mentions := false
+		for _, m := range FreeMetas(ct) {
+			if _, ok := sub[m]; ok {
+				mentions = true
+			}
+		}
+		if mentions {
+			out.Constraints = append(out.Constraints, Constraint{Class: c.Class, Type: substMetas(ct, sub)})
+		}
+	}
+	SortConstraints(out.Constraints)
+	return out
+}
+
+// SortConstraints puts constraints into canonical order: by class QName,
+// then by printed type. Duplicates are kept.
+func SortConstraints(cs []Constraint) {
+	slices.SortStableFunc(cs, func(a, b Constraint) int {
+		if c := strings.Compare(a.Class.String(), b.Class.String()); c != 0 {
+			return c
+		}
+		return strings.Compare(TypeString(a.Type), TypeString(b.Type))
+	})
+}
+
+func substMetas(t Type, m map[*Meta]Type) Type {
+	return mapType(t, func(t Type) (Type, bool) {
+		if mt, ok := t.(*Meta); ok {
+			if r, ok := m[mt]; ok {
+				return r, true
+			}
+		}
+		return nil, false
+	})
 }
 
 // Subst replaces variables in t by the mapped types.
 func Subst(t Type, m map[*Var]Type) Type {
-	panic("not implemented: types.Subst")
+	if len(m) == 0 {
+		return t
+	}
+	return mapType(t, func(t Type) (Type, bool) {
+		if v, ok := t.(*Var); ok {
+			if r, ok := m[v]; ok {
+				return r, true
+			}
+		}
+		return nil, false
+	})
+}
+
+// mapType rebuilds t bottom-up, replacing every node for which f reports
+// true. Rows whose tail is replaced by a row are flattened.
+func mapType(t Type, f func(Type) (Type, bool)) Type {
+	t = Resolve(t)
+	if t == nil {
+		return nil
+	}
+	if r, ok := f(t); ok {
+		return r
+	}
+	switch t := t.(type) {
+	case *App:
+		return &App{Fun: mapType(t.Fun, f), Arg: mapType(t.Arg, f)}
+	case *Func:
+		var eff *EffectRow
+		if t.Effects != nil {
+			eff = mapRow(t.Effects, f)
+		} else {
+			eff = PureRow()
+		}
+		ps := make([]Type, len(t.Params))
+		for i, p := range t.Params {
+			ps[i] = mapType(p, f)
+		}
+		return &Func{Params: ps, Result: mapType(t.Result, f), Effects: eff}
+	case *Tuple:
+		es := make([]Type, len(t.Elems))
+		for i, e := range t.Elems {
+			es[i] = mapType(e, f)
+		}
+		return &Tuple{Elems: es}
+	case *Record:
+		fs := make([]Field, len(t.Fields))
+		for i, fd := range t.Fields {
+			fs[i] = Field{Label: fd.Label, Type: mapType(fd.Type, f)}
+		}
+		var tail Type
+		if t.Tail != nil {
+			tail = mapType(t.Tail, f)
+			if r, ok := Resolve(tail).(*Record); ok {
+				fs = append(fs, r.Fields...)
+				tail = r.Tail
+			}
+		}
+		return &Record{Fields: fs, Tail: tail}
+	case *EffectRow:
+		return mapRow(t, f)
+	}
+	return t
+}
+
+func mapRow(r *EffectRow, f func(Type) (Type, bool)) *EffectRow {
+	ls := make([]Type, 0, len(r.Labels))
+	for _, l := range r.Labels {
+		ls = append(ls, mapType(l, f))
+	}
+	var tail Type
+	if r.Tail != nil {
+		tail = mapType(r.Tail, f)
+		if sub, ok := Resolve(tail).(*EffectRow); ok {
+			ls = append(ls, sub.Labels...)
+			tail = sub.Tail
+		}
+	}
+	return &EffectRow{Labels: ls, Tail: tail}
 }
 
 // SubstConstraints applies Subst to each constraint's type.
 func SubstConstraints(cs []Constraint, m map[*Var]Type) []Constraint {
-	panic("not implemented: types.SubstConstraints")
+	if cs == nil {
+		return nil
+	}
+	out := make([]Constraint, len(cs))
+	for i, c := range cs {
+		out[i] = Constraint{Class: c.Class, Type: Subst(c.Type, m)}
+	}
+	return out
 }
 
 // ExpandAlias returns the alias body with its parameters replaced by args.
 // len(args) must equal len(a.Params): aliases are always fully applied.
 func ExpandAlias(a *AliasInfo, args []Type) Type {
-	panic("not implemented: types.ExpandAlias")
+	m := make(map[*Var]Type, len(a.Params))
+	for i, p := range a.Params {
+		m[p] = args[i]
+	}
+	return Subst(a.Type, m)
 }
 
 // FreeMetas returns the unsolved metas of t in order of first occurrence.
 func FreeMetas(t Type) []*Meta {
-	panic("not implemented: types.FreeMetas")
+	var out []*Meta
+	seen := map[*Meta]bool{}
+	walk(t, func(t Type) {
+		if m, ok := t.(*Meta); ok && !seen[m] {
+			seen[m] = true
+			out = append(out, m)
+		}
+	})
+	return out
 }
 
 // FreeVars returns the variables of t in order of first occurrence.
 func FreeVars(t Type) []*Var {
-	panic("not implemented: types.FreeVars")
+	var out []*Var
+	seen := map[*Var]bool{}
+	walk(t, func(t Type) {
+		if v, ok := t.(*Var); ok && !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	})
+	return out
 }
 
 // Equal reports whether a and b are the same type after resolving metas,
 // without solving anything. Rows compare in normalized form.
 func Equal(a, b Type) bool {
-	panic("not implemented: types.Equal")
+	return equal(Zonk(a), Zonk(b))
+}
+
+func equal(a, b Type) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	switch a := a.(type) {
+	case *Con:
+		b, ok := b.(*Con)
+		return ok && a.Name == b.Name
+	case *Var:
+		return a == b
+	case *Meta:
+		return a == b
+	case *App:
+		b, ok := b.(*App)
+		return ok && equal(a.Fun, b.Fun) && equal(a.Arg, b.Arg)
+	case *Func:
+		b, ok := b.(*Func)
+		return ok && equalList(a.Params, b.Params) && equal(a.Result, b.Result) && equal(a.Effects, b.Effects)
+	case *Tuple:
+		b, ok := b.(*Tuple)
+		return ok && equalList(a.Elems, b.Elems)
+	case *Record:
+		b, ok := b.(*Record)
+		if !ok || len(a.Fields) != len(b.Fields) || !equal(a.Tail, b.Tail) {
+			return false
+		}
+		for i := range a.Fields {
+			if a.Fields[i].Label != b.Fields[i].Label || !equal(a.Fields[i].Type, b.Fields[i].Type) {
+				return false
+			}
+		}
+		return true
+	case *EffectRow:
+		b, ok := b.(*EffectRow)
+		return ok && equalList(a.Labels, b.Labels) && equal(a.Tail, b.Tail)
+	}
+	return false
+}
+
+func equalList(a, b []Type) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !equal(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // IsPure reports whether a row is empty and closed after resolving metas.
 func IsPure(r *EffectRow) bool {
-	panic("not implemented: types.IsPure")
+	if r == nil {
+		return true
+	}
+	labels, tail := flattenEffects(r)
+	return len(labels) == 0 && Resolve(tail) == nil
 }

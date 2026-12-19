@@ -1,0 +1,291 @@
+package driver
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"line/internal/diag"
+)
+
+// The go command runs with a clean environment (doc/decisions-driver.md,
+// "The go command"): only the variables in goEnvPass are taken from the
+// process environment, and goEnvFixed is always set, so that a user's
+// GOFLAGS, go.work, cgo setup or cross-compilation settings cannot change
+// what the compiler builds.
+var goEnvPass = []string{
+	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP",
+	"SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
+	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTOOLCHAIN",
+	"GOPROXY", "GOSUMDB", "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOVCS", "GOAUTH",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "NIX_SSL_CERT_FILE",
+	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+}
+
+var goEnvFixed = []string{
+	"GOENV=off",  // ignore "go env -w" settings, GOFLAGS among them
+	"GOFLAGS=",   // no extra flags
+	"GOWORK=off", // the project's go.mod alone decides dependencies
+	"GO111MODULE=on",
+	"CGO_ENABLED=0", // SPEC.md: no cgo
+}
+
+// cleanGoEnv builds the go command's environment from environ.
+func cleanGoEnv(environ []string) []string {
+	var env []string
+	toolchain := false
+	for _, kv := range environ {
+		k, _, ok := strings.Cut(kv, "=")
+		if ok && slices.Contains(goEnvPass, k) {
+			env = append(env, kv)
+			toolchain = toolchain || k == "GOTOOLCHAIN"
+		}
+	}
+	env = append(env, goEnvFixed...)
+	if !toolchain {
+		// Never download a toolchain behind the user's back.
+		env = append(env, "GOTOOLCHAIN=local")
+	}
+	slices.Sort(env)
+	return env
+}
+
+// goBuild runs "go build" for gen/<pkg> in the project root.
+func (s *session) goBuild(pkg, output string) error {
+	s.tm.start("go build")
+	defer s.tm.stop()
+	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
+		return err
+	}
+	target := "./" + s.proj.outRel + "/gen/" + pkg
+	cmd := exec.CommandContext(s.ctx, "go", "build", "-buildvcs=false", "-o", output, target)
+	cmd.Dir = s.proj.root
+	cmd.Env = s.goEnv
+	var outb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &outb, &outb
+	err := cmd.Run()
+	if err == nil {
+		return nil
+	}
+	if s.ctx.Err() != nil {
+		return s.ctx.Err()
+	}
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		s.diags.Add(diag.Errorf(CodeGoCommand, diag.Span{}, "cannot run the go command: %v", err).
+			WithNote("Line needs Go 1.23 or newer on PATH to build programs"))
+		return nil
+	}
+	ds, bug := goBuildDiags(outb.String(), s.proj, s.knownFiles())
+	if bug {
+		s.internal.Store(true)
+	}
+	s.diags.Add(ds...)
+	return nil
+}
+
+func (s *session) knownFiles() map[string]bool {
+	r := map[string]bool{}
+	for _, m := range s.g.mods {
+		r[m.file] = true
+	}
+	return r
+}
+
+var goErrLine = regexp.MustCompile(`^(\S+?\.(?:go|ln)):(\d+)(?::(\d+))?: (.*)$`)
+
+// goBuildDiags turns go build's output into diagnostics. An error located
+// in generated code, directly or through a //line directive, means the
+// compiler produced invalid Go: it is reported as a compiler bug
+// (CodeGoBuild) at the Line location, with the generated location as a
+// related span. Anything else (a missing Go dependency, a broken go.mod)
+// is reported once with go's full output (CodeGoCommand).
+func goBuildDiags(output string, p *project, lnFiles map[string]bool) ([]diag.Diagnostic, bool) {
+	gen := filepath.Join(p.out, "gen")
+	genRel := p.outRel + "/gen/"
+	var ds []diag.Diagnostic
+	idx := &lineIndex{gen: gen, cache: map[string][]lineMap{}}
+	sc := bufio.NewScanner(strings.NewReader(output))
+	for sc.Scan() {
+		m := goErrLine.FindStringSubmatch(strings.TrimSpace(sc.Text()))
+		if m == nil {
+			continue
+		}
+		file, msg := m[1], m[4]
+		ln, _ := strconv.Atoi(m[2])
+		col, _ := strconv.Atoi(m[3])
+		var lnSpan, goSpan diag.Span
+		switch {
+		case strings.HasSuffix(file, ".go"):
+			rel := cleanRel(file)
+			if !strings.HasPrefix(rel, genRel) {
+				continue
+			}
+			goSpan = spanAt(rel, ln, col)
+			lnSpan = idx.toLine(strings.TrimPrefix(rel, genRel), ln, col, lnFiles)
+		case strings.HasSuffix(file, ".ln"):
+			lnSpan = spanAt(matchLnFile(file, lnFiles), ln, col)
+			if g, ok := idx.toGo(lnSpan); ok {
+				goSpan = spanAt(genRel+g.file, g.line, col)
+			}
+		}
+		primary := lnSpan
+		if primary.File == "" {
+			primary = goSpan
+		}
+		d := diag.Errorf(CodeGoBuild, primary, "go build rejected the generated code: %s", msg).
+			WithNote("this is a bug in the compiler, not in your program; please report it with this message")
+		if goSpan.File != "" && goSpan != primary {
+			d = d.WithRelated(goSpan, "generated code")
+		}
+		ds = append(ds, d)
+	}
+	if len(ds) > 0 {
+		return ds, true
+	}
+	out := strings.TrimSpace(output)
+	return []diag.Diagnostic{diag.Errorf(CodeGoCommand, diag.Span{File: "go.mod"}, "go build failed:\n%s", out)}, false
+}
+
+func spanAt(file string, line, col int) diag.Span {
+	if col == 0 {
+		col = 1
+	}
+	p := diag.Pos{Line: line, Col: col}
+	return diag.Span{File: file, Start: p, End: p}
+}
+
+// cleanRel normalizes a path printed by go ("./_line/gen/Main/x.go").
+func cleanRel(f string) string { return path.Clean(filepath.ToSlash(f)) }
+
+// matchLnFile maps a .ln path printed by go (relative to wherever the
+// //line directive pointed, "../../Main.ln") to a known span file name.
+func matchLnFile(f string, known map[string]bool) string {
+	f = filepath.ToSlash(f)
+	for strings.HasPrefix(f, "../") || strings.HasPrefix(f, "./") {
+		_, f, _ = strings.Cut(f, "/")
+	}
+	if known[f] {
+		return f
+	}
+	best := ""
+	for k := range known {
+		if strings.HasSuffix(f, "/"+k) && len(k) > len(best) {
+			best = k
+		}
+	}
+	if best != "" {
+		return best
+	}
+	return f
+}
+
+// lineMap is one //line directive of a generated file: generated line
+// gen+1 is Line line ln of file.
+type lineMap struct {
+	gen  int
+	file string
+	line int
+}
+
+type lineIndex struct {
+	gen   string
+	cache map[string][]lineMap
+}
+
+var lineDirective = regexp.MustCompile(`^\s*//line (.+?):(\d+)(?::\d+)?\s*$`)
+
+func (x *lineIndex) maps(rel string) []lineMap {
+	if ms, ok := x.cache[rel]; ok {
+		return ms
+	}
+	var ms []lineMap
+	data, err := os.ReadFile(filepath.Join(x.gen, filepath.FromSlash(rel)))
+	if err == nil {
+		for i, l := range strings.Split(string(data), "\n") {
+			if m := lineDirective.FindStringSubmatch(l); m != nil {
+				n, _ := strconv.Atoi(m[2])
+				ms = append(ms, lineMap{gen: i + 1, file: m[1], line: n})
+			}
+		}
+	}
+	x.cache[rel] = ms
+	return ms
+}
+
+// toLine maps a generated position to its Line position through the
+// nearest //line directive above it.
+func (x *lineIndex) toLine(rel string, line, col int, known map[string]bool) diag.Span {
+	var last *lineMap
+	for i, m := range x.maps(rel) {
+		if m.gen < line {
+			last = &x.maps(rel)[i]
+		}
+	}
+	if last == nil {
+		return diag.Span{}
+	}
+	return spanAt(matchLnFile(last.file, known), last.line+(line-last.gen-1), col)
+}
+
+type goPos struct {
+	file string
+	line int
+}
+
+// toGo finds the generated line a Line position was emitted at.
+func (x *lineIndex) toGo(s diag.Span) (goPos, bool) {
+	var files []string
+	_ = filepath.WalkDir(x.gen, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".go") {
+			if rel, err := filepath.Rel(x.gen, p); err == nil {
+				files = append(files, filepath.ToSlash(rel))
+			}
+		}
+		return nil
+	})
+	slices.Sort(files)
+	best, found, dist := goPos{}, false, 0
+	for _, f := range files {
+		for _, m := range x.maps(f) {
+			d := s.Start.Line - m.line
+			if d < 0 || found && d >= dist || matchLnFile(m.file, map[string]bool{s.File: true}) != s.File {
+				continue
+			}
+			best, found, dist = goPos{file: f, line: m.gen + 1 + d}, true, d
+		}
+	}
+	return best, found
+}
+
+// runProgram runs a built program with the user's own environment and
+// standard streams and returns its exit status.
+func (s *session) runProgram(bin string, args []string) (int, error) {
+	s.tm.start("run")
+	defer s.tm.stop()
+	cmd := exec.CommandContext(s.ctx, bin, args...)
+	cmd.Dir = s.dir
+	cmd.Stdin = s.opt.Stdin
+	cmd.Stdout, cmd.Stderr = s.opt.Stdout, s.opt.Stderr
+	err := cmd.Run()
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return 0, nil
+	case errors.As(err, &ee):
+		if code := ee.ExitCode(); code >= 0 {
+			return code, nil
+		}
+		return 1, nil // killed by a signal
+	}
+	return -1, fmt.Errorf("running %s: %w", filepath.Base(bin), err)
+}

@@ -1,0 +1,15 @@
+{
+  "project": "examples/users",
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {"module": "Tests", "test": "create stores a user", "pure": true, "status": "pass"},
+      {"module": "Tests", "test": "rename changes the stored name", "pure": true, "status": "pass"},
+      {"module": "Tests", "test": "rename fails for a missing user", "pure": true, "status": "pass"},
+      {"module": "Tests", "test": "create fails for a taken id", "pure": true, "status": "pass"},
+      {"module": "Tests", "test": "Functor at two instances", "pure": true, "status": "pass"}
+    ],
+    "diagnostics": []
+  }
+}

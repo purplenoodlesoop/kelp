@@ -1,0 +1,9 @@
+{
+  "project": "examples/hello",
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "=== HELLO FROM LINE ===\n",
+    "diagnostics": []
+  }
+}

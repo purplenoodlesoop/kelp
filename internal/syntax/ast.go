@@ -706,3 +706,33 @@ func (*CtorPat) patternNode()     {}
 func (*TuplePat) patternNode()    {}
 func (*RecordPat) patternNode()   {}
 func (*ParenPat) patternNode()    {}
+
+// ---------------------------------------------------------------------------
+// Error placeholders (added by the parser engineer; additive)
+//
+// A Bad node stands for a required expression, type or pattern that failed
+// to parse. It appears only when Parse also returned at least one error
+// diagnostic, so a consumer that runs on a module without syntax errors
+// never sees one. Its span covers the tokens that were skipped (possibly
+// empty, at the position where the construct was expected). A checker that
+// does run on a partial AST should give a Bad node an error type and report
+// nothing more about it.
+
+// BadExpr is an expression that failed to parse.
+type BadExpr struct {
+	Loc
+}
+
+// BadType is a type that failed to parse.
+type BadType struct {
+	Loc
+}
+
+// BadPattern is a pattern that failed to parse.
+type BadPattern struct {
+	Loc
+}
+
+func (*BadExpr) exprNode()       {}
+func (*BadType) typeNode()       {}
+func (*BadPattern) patternNode() {}

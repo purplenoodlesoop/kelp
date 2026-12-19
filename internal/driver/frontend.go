@@ -1,0 +1,128 @@
+package driver
+
+import (
+	"fmt"
+	"runtime"
+	"runtime/debug"
+	"strings"
+	"sync"
+
+	"line/internal/check"
+	"line/internal/core"
+	"line/internal/diag"
+	"line/internal/emit"
+	"line/internal/goimport"
+	"line/internal/iface"
+	"line/internal/syntax"
+)
+
+// frontend is everything the driver calls in the other compiler packages.
+// The real implementation forwards to them; unit tests substitute fakes.
+type frontend interface {
+	ParseImports(filename string, src []byte) ([]syntax.Import, []diag.Diagnostic)
+	Parse(filename string, src []byte) (*syntax.Module, []diag.Diagnostic)
+	Interface(cfg *check.Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic)
+	Check(cfg *check.Config, m *syntax.Module) (*check.Result, []diag.Diagnostic)
+	NewImporter(cfg goimport.Config) goimport.Importer
+	EmitModule(m *core.Module, opt emit.Options) ([]emit.File, error)
+	Runtime() []emit.File
+	Main(entryModule string, opt emit.Options) (emit.File, error)
+	TestMain(modules []*core.Module, opt emit.Options) (emit.File, error)
+}
+
+type realFrontend struct{}
+
+func (realFrontend) ParseImports(f string, src []byte) ([]syntax.Import, []diag.Diagnostic) {
+	return syntax.ParseImports(f, src)
+}
+func (realFrontend) Parse(f string, src []byte) (*syntax.Module, []diag.Diagnostic) {
+	return syntax.Parse(f, src)
+}
+func (realFrontend) Interface(cfg *check.Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic) {
+	return check.Interface(cfg, m)
+}
+func (realFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result, []diag.Diagnostic) {
+	return check.Check(cfg, m)
+}
+func (realFrontend) NewImporter(cfg goimport.Config) goimport.Importer { return goimport.New(cfg) }
+func (realFrontend) EmitModule(m *core.Module, opt emit.Options) ([]emit.File, error) {
+	return emit.Module(m, opt)
+}
+func (realFrontend) Runtime() []emit.File { return emit.Runtime() }
+func (realFrontend) Main(entry string, opt emit.Options) (emit.File, error) {
+	return emit.Main(entry, opt)
+}
+func (realFrontend) TestMain(ms []*core.Module, opt emit.Options) (emit.File, error) {
+	return emit.TestMain(ms, opt)
+}
+
+// guard runs f and turns a panic into an internal-error diagnostic naming
+// the phase and the module, so that one compiler bug does not hide the
+// diagnostics of every other module.
+func guard(phase, module, file string, f func()) (d *diag.Diagnostic) {
+	defer func() {
+		if r := recover(); r != nil {
+			e := internalError(phase, module, file, fmt.Sprint(r))
+			if where := panicSite(); where != "" {
+				e = e.WithNote("panic in %s", where)
+			}
+			d = &e
+		}
+	}()
+	f()
+	return nil
+}
+
+func internalError(phase, module, file, msg string) diag.Diagnostic {
+	what := phase
+	if module != "" {
+		what += " of module " + module
+	}
+	return diag.Errorf(CodeInternal, diag.Span{File: file}, "internal compiler error in %s: %s", what, msg).
+		WithNote("this is a bug in the compiler, not in your program")
+}
+
+// panicSite returns the function that panicked, read from the stack of
+// the recovering goroutine: the first frame after the runtime's panic.
+func panicSite() string {
+	lines := strings.Split(string(debug.Stack()), "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, "panic(") && i+2 < len(lines) {
+			fn := lines[i+2]
+			if j := strings.LastIndex(fn, "("); j > 0 {
+				fn = fn[:j]
+			}
+			return fn
+		}
+	}
+	return ""
+}
+
+// parallel calls f(0..n-1) on at most par goroutines and waits.
+func parallel(n, par int, f func(i int)) {
+	if par <= 0 {
+		par = runtime.GOMAXPROCS(0)
+	}
+	if n <= 1 || par == 1 {
+		for i := range n {
+			f(i)
+		}
+		return
+	}
+	var wg sync.WaitGroup
+	next := make(chan int)
+	for range min(par, n) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				f(i)
+			}
+		}()
+	}
+	for i := range n {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+}

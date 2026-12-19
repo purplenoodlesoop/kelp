@@ -1,0 +1,17 @@
+{
+  "project": "examples/http",
+  "command": "build",
+  "serve": {
+    "path": "/e2e",
+    "status": 200,
+    "bodyRegexp": "^hello from Line\npath: /e2e\nrequest id: [0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\n$",
+    "headers": {
+      "Content-Type": "^text/plain",
+      "X-Request-Id": "^[0-9a-f-]{36}$"
+    }
+  },
+  "want": {
+    "exit": 0,
+    "diagnostics": []
+  }
+}

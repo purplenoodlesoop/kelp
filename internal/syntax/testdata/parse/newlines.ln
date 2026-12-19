@@ -1,0 +1,48 @@
+// Every line-continuation rule of SPEC.md "Newlines".
+inParens = f(
+  a,
+  b
+)
+inBrackets = [
+  1,
+  2
+]
+endsWithOp = a +
+  b *
+  c
+endsWithComma = (a,
+  b)
+endsWithAssign =
+  42
+endsWithFatArrow = (x) =>
+  x
+endsWithArrow: (Int) ->
+  Int
+endsWithBang: () -> Unit !
+  {Go}
+endsWithPipe = x |>
+  f
+nextLineDot = obj
+  .field
+  .method()
+nextLinePipe = x
+  |> f
+  |> g
+newSteps = {
+  let a = f
+  (a)
+}
+newStepMinus = {
+  let a = 1
+  -a
+}
+newStepBracket = {
+  log("x")
+  [1]
+}
+comments = { // comment after brace
+  let a = 1 // trailing
+  // full line
+
+  a
+}

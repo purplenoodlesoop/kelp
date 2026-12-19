@@ -1,0 +1,6 @@
+// Go's strings package has ToUpper, not ToUpperCase.
+import go "strings" as Strings
+
+shout: (String) -> String ! {Go}
+shout(s) =
+  Strings.ToUpperCase(s)

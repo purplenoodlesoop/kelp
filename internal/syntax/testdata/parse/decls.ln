@@ -1,0 +1,52 @@
+type User = { id: String, name: String }
+type Pair<a, b> = (a, b)
+export type Open<r> = { id: String | r }
+
+data Option<a> { Some(a), None }
+export data Result<e, a> { Err(e), Ok(a) }
+data Void {}
+data Color { Red, Green, Blue } deriving (Eq, Show)
+data Tree<a> {
+  Leaf,
+  Node(Tree<a>, a, Tree<a>),
+}
+
+effect Users {
+  find: (String) -> Option<User>,
+  save: (User) -> Unit,
+}
+export effect Fail<e> { fail: (e) -> a }
+export effect Go {}
+
+class Functor<f> { map: ((a) -> b ! e, f<a>) -> f<b> ! e }
+class Ord<a>: Eq<a> { compare: (a, a) -> Ordering }
+export class Show2<a>: Show<a>, Eq<a> {
+  show2: (a) -> String,
+  pretty: (a, b) -> String where Show<b>, Eq<b>,
+  show2(x) = show(x),
+  pretty(x, y) = show(x) ++ show(y),
+}
+
+instance Functor<Option> {
+  map(f, o) = match o { Some(x) => Some(f(x)), None => None }
+}
+instance Show<Option<a>> where Show<a> { show(o) = "opt" }
+instance Eq<Result<e, a>> where Eq<e>, Eq<a> {}
+instance M.Show<M.Map<k, v>> where Show<k> { show(m) = "map" }
+
+export rename: (String, String) -> User ! {Users, Fail<String>}
+rename(id, name) = {
+  let u = find(id)
+  save(u)
+  u
+}
+
+answer: Int
+answer = 42
+
+showAll: (Array<a>) -> String where Show<a>
+showAll(xs) = "..."
+
+unit() = ()
+export oops = 1
+first((a, _)) = a

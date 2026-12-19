@@ -430,10 +430,26 @@ line build [-o binary] <Main.ln>         emit Go and run `go build`
 line run <Main.ln> [-- args]             build and run
 line test [--json] <file-or-dir>...      run tests
 line emit --out <dir> <Main.ln>          emit Go only
+line fmt [--check] <file-or-dir>...      rewrite files in canonical form
 ```
 
 Source roots are the project directory (found by looking upward for
 `go.mod`) and the embedded standard library.
+
+### Formatter
+
+`line fmt` rewrites source into one canonical layout, so that layout is never
+a decision for the author and diffs contain only real changes. It is
+idempotent, preserves comments, never changes the parse tree, and has no
+options. `--check` exits non-zero and lists the files that would change;
+`nix flake check` runs it over the standard library and the examples.
+
+### Dependencies
+
+There is no package registry. Go packages come from the project's `go.mod`
+and JavaScript packages from `package.json`. Packages written in Line are
+pinned by git revision and content hash in a small manifest, in the manner of
+flake inputs (after milestone 1).
 
 ### Diagnostics
 
@@ -471,7 +487,9 @@ also shows both values.
    Go member each produce a diagnostic with a correct span, in both formats.
 6. `nix flake check` builds the compiler and runs all Go tests and all
    end-to-end tests offline.
-7. A measurement, written to `doc/measurements.md`: time for a cold
+7. `line fmt --check` passes on `std/` and `examples/`, and formatting is
+   idempotent on every end-to-end test input.
+8. A measurement, written to `doc/measurements.md`: time for a cold
    `line build` and for a rebuild after a one-line edit of the `users`
    example, split into Line's own time and `go build`'s time.
 

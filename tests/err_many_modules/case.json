@@ -1,0 +1,11 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {"code": "E0300", "file": "A.ln", "line": 2, "col": 5, "message": ""},
+      {"code": "E0450", "file": "B.ln", "line": 3, "col": 17, "message": "None"},
+      {"code": "E0100", "file": "C.ln", "line": 2, "col": 9, "message": ""}
+    ]
+  }
+}

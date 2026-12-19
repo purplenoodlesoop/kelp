@@ -1,0 +1,30 @@
+// Creates and renames users in memory and prints what happened.
+
+import go "fmt" as Fmt
+import Users (User, create, rename)
+import InMemory (runInMemory)
+
+export main: () -> Unit ! {Go}
+main() = {
+  let (result, users) = runInMemory([], () => try(() => {
+    let _ = create("1", "Ann")
+    let _ = create("2", "Bob")
+    rename("1", "Anna")
+  }))
+  say(describe(result))
+  say("users in the store: " ++ show(arrayLength(users)))
+  let (failed, _) = runInMemory(users, () => try(() => create("2", "Bea")))
+  say(describe(failed))
+}
+
+describe: (Result<String, User>) -> String
+describe(result) = match result {
+  Ok(user) => "ok: " ++ user.id ++ " is " ++ user.name,
+  Err(message) => "failed: " ++ message,
+}
+
+say: (String) -> Unit ! {Go}
+say(line) = match try(() => Fmt.Println(line)) {
+  Ok(_) => (),
+  Err(_) => (),
+}

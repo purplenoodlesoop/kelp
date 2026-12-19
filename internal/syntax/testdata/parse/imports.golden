@@ -1,0 +1,37 @@
+(Module 1:1-12:1 File="imports.ln"
+  Imports: [
+    (Import 2:1-2:15 Kind=module Path="Std.Map" PathSpan=2:8-2:15)
+    (Import 4:1-4:20 Kind=alias Path="Std.Map" PathSpan=4:8-4:15 Alias="M" AliasSpan=4:19-4:20)
+    (Import 5:1-5:44 Kind=names Path="Std.Option" PathSpan=5:8-5:18
+      Names: [
+        (Name 5:20-5:26 Text="Option")
+        (Name 5:28-5:32 Text="Some")
+        (Name 5:34-5:38 Text="None")
+        (Name 5:40-5:43 Text="map")])
+    (Import 6:1-6:36 Kind=names Path="Std.Map" PathSpan=6:8-6:15 Alias="Mp" AliasSpan=6:19-6:21
+      Names: [
+        (Name 6:23-6:29 Text="insert")
+        (Name 6:31-6:34 Text="Map")])
+    (Import 7:1-7:29 Kind=go Path="net/http" PathSpan=7:11-7:21 Alias="Http" AliasSpan=7:25-7:29)
+    (Import 8:1-8:43 Kind=go Path="github.com/google/uuid" PathSpan=8:11-8:35 Alias="Uuid" AliasSpan=8:39-8:43)]
+  Decls: [
+    (SigDecl 10:1-10:24
+      Name: (Name 10:1-10:5 Text="main")
+      Type: (FuncType 10:7-10:24
+        Params: []
+        Result: (TypeName 10:13-10:17
+          Name: (QualName 10:13-10:17 Name="Unit" NameSpan=10:13-10:17))
+        Effects: (RowType 10:20-10:24
+          Effects: [
+            (TypeName 10:21-10:23
+              Name: (QualName 10:21-10:23 Name="Go" NameSpan=10:21-10:23))])))
+    (DefDecl 11:1-11:60
+      Name: (Name 11:1-11:5 Text="main")
+      Params: []
+      Body: (Call 11:10-11:60
+        Fn: (Ident 11:10-11:29
+          Name: (QualName 11:10-11:29 Qualifier="Http" QualSpan=11:10-11:14 Name="ListenAndServe" NameSpan=11:15-11:29))
+        Args: [
+          (StringLit 11:30-11:37 Value=":8080")
+          (Ident 11:39-11:59
+            Name: (QualName 11:39-11:59 Qualifier="Http" QualSpan=11:39-11:43 Name="DefaultServeMux" NameSpan=11:44-11:59))]))])

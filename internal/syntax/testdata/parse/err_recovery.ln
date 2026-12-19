@@ -1,0 +1,23 @@
+import Std.Map;
+
+data Shape { Circle(Float) Rect(Float, Float) }
+
+effect Users {
+  find: (String) -> Option<User>
+  save: (User) -> Unit,
+}
+
+area(s) = match s {
+  Circle(r) => 3.14 * r * ,
+  Rect(w, h) => w * h,
+}
+
+broken: (Int -> Int
+
+total(xs) = {
+  let a = 1; let b = 2
+  let = 3
+  a + b
+}
+
+ok = 1

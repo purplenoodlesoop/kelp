@@ -1,0 +1,4 @@
+import A
+
+c: Int
+c = A.a

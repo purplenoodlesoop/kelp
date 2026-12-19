@@ -21,7 +21,21 @@ import (
 // and diagnostic (doc/architecture.md, "Spans and file names"). The
 // returned Module is never nil.
 func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
-	panic("not implemented: syntax.Parse")
+	imports, diags, rest, line, lineStart := scanHeader(filename, src)
+	l := newLexer(filename, string(src[rest:]), rest, line)
+	l.lineStart = lineStart
+	l.run()
+	diags = append(diags, l.diags...)
+	p := newParser(filename, l.toks)
+	m := &Module{File: filename, Imports: imports, Decls: []Decl{}}
+	p.parseModule(m)
+	diags = append(diags, p.diags...)
+	if imports == nil {
+		m.Imports = []Import{}
+	}
+	m.Range = diag.Span{File: filename, Start: diag.Pos{Line: 1, Col: 1}, End: l.toks[len(l.toks)-1].Span.End}
+	diag.Sort(diags)
+	return m, diags
 }
 
 // ParseImports reads only the import header of a file: it stops at the
@@ -30,7 +44,12 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 // build the module graph before anything is parsed. The Imports it returns
 // are identical to Parse(filename, src).Imports.
 func ParseImports(filename string, src []byte) ([]Import, []diag.Diagnostic) {
-	panic("not implemented: syntax.ParseImports")
+	imports, diags, _, _, _ := scanHeader(filename, src)
+	if imports == nil {
+		imports = []Import{}
+	}
+	diag.Sort(diags)
+	return imports, diags
 }
 
 // Dump writes a deterministic, indented S-expression rendering of an AST
@@ -39,12 +58,12 @@ func ParseImports(filename string, src []byte) ([]Import, []diag.Diagnostic) {
 // optional fields are omitted. The exact format is the parser engineer's to
 // define, but it must not depend on map order or pointer values.
 func Dump(w io.Writer, n Node) error {
-	panic("not implemented: syntax.Dump")
+	return dump(w, n, true)
 }
 
 // Format pretty-prints a module back to Line source in canonical layout.
 // Parse(Format(m)) must produce an AST equal to m up to spans. Optional in
 // v0; used by round-trip tests once implemented.
 func Format(w io.Writer, m *Module) error {
-	panic("not implemented: syntax.Format")
+	return format(w, m)
 }

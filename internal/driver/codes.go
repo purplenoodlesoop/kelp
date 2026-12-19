@@ -13,6 +13,9 @@ const (
 	CodeGoBuild        diag.Code = "E0006" // "go build" failed on emitted code
 	CodeNoMain         diag.Code = "E0007" // the main module does not export main
 	CodeTestCrashed    diag.Code = "E0008" // the test binary exited without reporting every test
+	CodeInternal       diag.Code = "E0009" // a compiler phase panicked or broke its contract (a compiler bug)
+	CodeOutsideProject diag.Code = "E0010" // a path on the command line is outside the project root
+	CodeGoCommand      diag.Code = "E0011" // the go command failed for a reason outside the generated code, or is missing
 
 	CodeBadInterface diag.Code = "E0600" // an interface file that does not decode
 )

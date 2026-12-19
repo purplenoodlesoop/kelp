@@ -1,0 +1,221 @@
+(Module 1:1-30:1 File="types.ln"
+  Imports: []
+  Decls: [
+    (SigDecl 1:1-1:7
+      Name: (Name 1:1-1:2 Text="a")
+      Type: (TypeName 1:4-1:7
+        Name: (QualName 1:4-1:7 Name="Int" NameSpan=1:4-1:7)))
+    (SigDecl 2:1-2:15
+      Name: (Name 2:1-2:2 Text="b")
+      Type: (TypeName 2:4-2:15
+        Name: (QualName 2:4-2:10 Name="Option" NameSpan=2:4-2:10)
+        Args: [
+          (TypeName 2:11-2:14
+            Name: (QualName 2:11-2:14 Name="Int" NameSpan=2:11-2:14))]))
+    (SigDecl 3:1-3:31
+      Name: (Name 3:1-3:2 Text="c")
+      Type: (TypeName 3:4-3:31
+        Name: (QualName 3:4-3:11 Qualifier="Map" QualSpan=3:4-3:7 Name="Map" NameSpan=3:8-3:11)
+        Args: [
+          (TypeName 3:12-3:18
+            Name: (QualName 3:12-3:18 Name="String" NameSpan=3:12-3:18))
+          (TypeName 3:20-3:30
+            Name: (QualName 3:20-3:25 Name="Array" NameSpan=3:20-3:25)
+            Args: [
+              (TypeName 3:26-3:29
+                Name: (QualName 3:26-3:29 Name="Int" NameSpan=3:26-3:29))])]))
+    (SigDecl 4:1-4:8
+      Name: (Name 4:1-4:2 Text="d")
+      Type: (TypeVar 4:4-4:8 Name="f"
+        Args: [
+          (TypeVar 4:6-4:7 Name="a")]))
+    (SigDecl 5:1-5:17
+      Name: (Name 5:1-5:2 Text="e")
+      Type: (TupleType 5:4-5:17
+        Elems: [
+          (TypeName 5:5-5:8
+            Name: (QualName 5:5-5:8 Name="Int" NameSpan=5:5-5:8))
+          (TypeName 5:10-5:16
+            Name: (QualName 5:10-5:16 Name="String" NameSpan=5:10-5:16))]))
+    (SigDecl 6:1-6:6
+      Name: (Name 6:1-6:2 Text="f")
+      Type: (UnitType 6:4-6:6))
+    (SigDecl 7:1-7:8
+      Name: (Name 7:1-7:2 Text="g")
+      Type: (TypeName 7:4-7:8
+        Name: (QualName 7:4-7:8 Name="Unit" NameSpan=7:4-7:8)))
+    (SigDecl 8:1-8:16
+      Name: (Name 8:1-8:2 Text="h")
+      Type: (FuncType 8:4-8:16
+        Params: [
+          (TypeName 8:5-8:8
+            Name: (QualName 8:5-8:8 Name="Int" NameSpan=8:5-8:8))]
+        Result: (TypeName 8:13-8:16
+          Name: (QualName 8:13-8:16 Name="Int" NameSpan=8:13-8:16))))
+    (SigDecl 9:1-9:28
+      Name: (Name 9:1-9:2 Text="i")
+      Type: (FuncType 9:4-9:28
+        Params: [
+          (TypeName 9:5-9:8
+            Name: (QualName 9:5-9:8 Name="Int" NameSpan=9:5-9:8))
+          (TypeName 9:10-9:13
+            Name: (QualName 9:10-9:13 Name="Int" NameSpan=9:10-9:13))]
+        Result: (TypeName 9:18-9:21
+          Name: (QualName 9:18-9:21 Name="Int" NameSpan=9:18-9:21))
+        Effects: (RowType 9:24-9:28
+          Effects: [
+            (TypeName 9:25-9:27
+              Name: (QualName 9:25-9:27 Name="Go" NameSpan=9:25-9:27))])))
+    (SigDecl 10:1-10:28
+      Name: (Name 10:1-10:2 Text="j")
+      Type: (FuncType 10:4-10:28
+        Params: []
+        Result: (TypeVar 10:10-10:11 Name="a")
+        Effects: (RowType 10:14-10:28
+          Effects: [
+            (TypeName 10:15-10:23
+              Name: (QualName 10:15-10:20 Name="State" NameSpan=10:15-10:20)
+              Args: [
+                (TypeVar 10:21-10:22 Name="s")])]
+          Tail: (Name 10:26-10:27 Text="r"))))
+    (SigDecl 11:1-11:16
+      Name: (Name 11:1-11:2 Text="k")
+      Type: (FuncType 11:4-11:16
+        Params: [
+          (TypeVar 11:5-11:6 Name="a")]
+        Result: (TypeVar 11:11-11:12 Name="b")
+        Effects: (RowType 11:15-11:16 Bare=true
+          Tail: (Name 11:15-11:16 Text="e"))))
+    (SigDecl 12:1-12:19
+      Name: (Name 12:1-12:2 Text="l")
+      Type: (FuncType 12:4-12:19
+        Params: [
+          (TypeVar 12:5-12:6 Name="a")]
+        Result: (FuncType 12:11-12:19
+          Params: [
+            (TypeVar 12:12-12:13 Name="b")]
+          Result: (TypeVar 12:18-12:19 Name="c"))))
+    (SigDecl 13:1-13:24
+      Name: (Name 13:1-13:2 Text="m")
+      Type: (RecordType 13:4-13:24
+        Fields: [
+          (FieldType 13:6-13:12
+            Name: (Name 13:6-13:7 Text="x")
+            Type: (TypeName 13:9-13:12
+              Name: (QualName 13:9-13:12 Name="Int" NameSpan=13:9-13:12)))
+          (FieldType 13:14-13:22
+            Name: (Name 13:14-13:15 Text="y")
+            Type: (TypeName 13:17-13:22
+              Name: (QualName 13:17-13:22 Name="Float" NameSpan=13:17-13:22)))]))
+    (SigDecl 14:1-14:18
+      Name: (Name 14:1-14:2 Text="n")
+      Type: (RecordType 14:4-14:18
+        Fields: [
+          (FieldType 14:6-14:12
+            Name: (Name 14:6-14:7 Text="x")
+            Type: (TypeName 14:9-14:12
+              Name: (QualName 14:9-14:12 Name="Int" NameSpan=14:9-14:12)))]
+        Tail: (Name 14:15-14:16 Text="r")))
+    (SigDecl 15:1-15:6
+      Name: (Name 15:1-15:2 Text="o")
+      Type: (RecordType 15:4-15:6
+        Fields: []))
+    (SigDecl 16:1-16:9
+      Name: (Name 16:1-16:2 Text="p")
+      Type: (ParenType 16:4-16:9
+        Inner: (TypeName 16:5-16:8
+          Name: (QualName 16:5-16:8 Name="Int" NameSpan=16:5-16:8))))
+    (SigDecl 17:1-17:21
+      Name: (Name 17:1-17:2 Text="q")
+      Type: (TypeName 17:4-17:21
+        Name: (QualName 17:4-17:10 Name="Option" NameSpan=17:4-17:10)
+        Args: [
+          (TypeName 17:11-17:20
+            Name: (QualName 17:11-17:17 Name="Option" NameSpan=17:11-17:17)
+            Args: [
+              (TypeVar 17:18-17:19 Name="a")])]))
+    (SigDecl 18:1-18:24
+      Name: (Name 18:1-18:2 Text="r")
+      Type: (TypeName 18:4-18:24
+        Name: (QualName 18:4-18:10 Qualifier="Go" QualSpan=18:4-18:6 Name="Ptr" NameSpan=18:7-18:10)
+        Args: [
+          (TypeName 18:11-18:23
+            Name: (QualName 18:11-18:23 Qualifier="Http" QualSpan=18:11-18:15 Name="Request" NameSpan=18:16-18:23))]))
+    (SigDecl 19:1-19:27
+      Name: (Name 19:1-19:2 Text="s")
+      Type: (TypeName 19:4-19:27
+        Name: (QualName 19:4-19:7 Name="Foo" NameSpan=19:4-19:7)
+        Args: [
+          (RowType 19:8-19:26
+            Effects: [
+              (TypeName 19:9-19:11
+                Name: (QualName 19:9-19:11 Name="Go" NameSpan=19:9-19:11))
+              (TypeName 19:13-19:25
+                Name: (QualName 19:13-19:17 Name="Fail" NameSpan=19:13-19:17)
+                Args: [
+                  (TypeName 19:18-19:24
+                    Name: (QualName 19:18-19:24 Name="String" NameSpan=19:18-19:24))])])]))
+    (SigDecl 20:1-20:49
+      Name: (Name 20:1-20:2 Text="t")
+      Type: (FuncType 20:4-20:49
+        Params: [
+          (FuncType 20:5-20:28
+            Params: []
+            Result: (TypeVar 20:11-20:12 Name="a")
+            Effects: (RowType 20:15-20:28
+              Effects: [
+                (TypeName 20:16-20:23
+                  Name: (QualName 20:16-20:20 Name="Fail" NameSpan=20:16-20:20)
+                  Args: [
+                    (TypeVar 20:21-20:22 Name="e")])]
+              Tail: (Name 20:26-20:27 Text="r")))]
+        Result: (TypeName 20:33-20:45
+          Name: (QualName 20:33-20:39 Name="Result" NameSpan=20:33-20:39)
+          Args: [
+            (TypeVar 20:40-20:41 Name="e")
+            (TypeVar 20:43-20:44 Name="a")])
+        Effects: (RowType 20:48-20:49 Bare=true
+          Tail: (Name 20:48-20:49 Text="r"))))
+    (SigDecl 21:1-21:11
+      Name: (Name 21:1-21:2 Text="u")
+      Type: (RecordType 21:4-21:11
+        Fields: []
+        Tail: (Name 21:8-21:9 Text="r")))
+    (SigDecl 22:1-25:2
+      Name: (Name 22:1-22:2 Text="v")
+      Type: (TypeName 22:4-25:2
+        Name: (QualName 22:4-22:7 Name="Map" NameSpan=22:4-22:7)
+        Args: [
+          (TypeName 23:3-23:9
+            Name: (QualName 23:3-23:9 Name="String" NameSpan=23:3-23:9))
+          (TypeName 24:3-24:6
+            Name: (QualName 24:3-24:6 Name="Int" NameSpan=24:3-24:6))]))
+    (SigDecl 26:1-26:24
+      Name: (Name 26:1-26:2 Text="w")
+      Type: (TypeName 26:4-26:24
+        Name: (QualName 26:4-26:10 Name="Option" NameSpan=26:4-26:10)
+        Args: [
+          (FuncType 26:11-26:23
+            Params: [
+              (TypeName 26:12-26:15
+                Name: (QualName 26:12-26:15 Name="Int" NameSpan=26:12-26:15))]
+            Result: (TypeName 26:20-26:23
+              Name: (QualName 26:20-26:23 Name="Int" NameSpan=26:20-26:23)))]))
+    (SigDecl 27:1-28:7
+      Name: (Name 27:1-27:2 Text="x")
+      Type: (FuncType 27:4-28:7
+        Params: [
+          (TypeVar 27:5-27:6 Name="a")]
+        Result: (TypeVar 27:11-27:12 Name="b")
+        Effects: (RowType 28:3-28:7
+          Effects: [
+            (TypeName 28:4-28:6
+              Name: (QualName 28:4-28:6 Name="Go" NameSpan=28:4-28:6))])))
+    (TypeAliasDecl 29:1-29:21
+      Name: (Name 29:6-29:7 Text="Z")
+      Params: [
+        (TypeParam 29:8-29:9 Name="a")]
+      Type: (TypeName 29:12-29:21
+        Name: (QualName 29:12-29:18 Name="Option" NameSpan=29:12-29:18)
+        Args: [
+          (TypeVar 29:19-29:20 Name="a")]))])

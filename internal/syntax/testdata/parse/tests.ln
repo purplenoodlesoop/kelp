@@ -1,0 +1,15 @@
+test "arithmetic" {
+  assert 1 + 1 == 2
+  assert True
+  let x = 3
+  x == 3
+}
+
+test "escapes \"quoted\"" {
+  ()
+}
+
+test "ends with assert" {
+  let y = 2
+  assert y > 1
+}

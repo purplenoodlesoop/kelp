@@ -1,0 +1,133 @@
+(Module 1:1-49:1 File="newlines.ln"
+  Imports: []
+  Decls: [
+    (DefDecl 2:1-5:2
+      Name: (Name 2:1-2:9 Text="inParens")
+      Body: (Call 2:12-5:2
+        Fn: (Ident 2:12-2:13
+          Name: (QualName 2:12-2:13 Name="f" NameSpan=2:12-2:13))
+        Args: [
+          (Ident 3:3-3:4
+            Name: (QualName 3:3-3:4 Name="a" NameSpan=3:3-3:4))
+          (Ident 4:3-4:4
+            Name: (QualName 4:3-4:4 Name="b" NameSpan=4:3-4:4))]))
+    (DefDecl 6:1-9:2
+      Name: (Name 6:1-6:11 Text="inBrackets")
+      Body: (Array 6:14-9:2
+        Elems: [
+          (IntLit 7:3-7:4 Text="1" Value=1)
+          (IntLit 8:3-8:4 Text="2" Value=2)]))
+    (DefDecl 10:1-12:4
+      Name: (Name 10:1-10:11 Text="endsWithOp")
+      Body: (Binary 10:14-12:4 Op="+" OpPos=10:16-10:17
+        Left: (Ident 10:14-10:15
+          Name: (QualName 10:14-10:15 Name="a" NameSpan=10:14-10:15))
+        Right: (Binary 11:3-12:4 Op="*" OpPos=11:5-11:6
+          Left: (Ident 11:3-11:4
+            Name: (QualName 11:3-11:4 Name="b" NameSpan=11:3-11:4))
+          Right: (Ident 12:3-12:4
+            Name: (QualName 12:3-12:4 Name="c" NameSpan=12:3-12:4)))))
+    (DefDecl 13:1-14:5
+      Name: (Name 13:1-13:14 Text="endsWithComma")
+      Body: (Tuple 13:17-14:5
+        Elems: [
+          (Ident 13:18-13:19
+            Name: (QualName 13:18-13:19 Name="a" NameSpan=13:18-13:19))
+          (Ident 14:3-14:4
+            Name: (QualName 14:3-14:4 Name="b" NameSpan=14:3-14:4))]))
+    (DefDecl 15:1-16:5
+      Name: (Name 15:1-15:15 Text="endsWithAssign")
+      Body: (IntLit 16:3-16:5 Text="42" Value=42))
+    (DefDecl 17:1-18:4
+      Name: (Name 17:1-17:17 Text="endsWithFatArrow")
+      Body: (Lambda 17:20-18:4
+        Params: [
+          (VarPat 17:21-17:22 Name="x")]
+        Body: (Ident 18:3-18:4
+          Name: (QualName 18:3-18:4 Name="x" NameSpan=18:3-18:4))))
+    (SigDecl 19:1-20:6
+      Name: (Name 19:1-19:14 Text="endsWithArrow")
+      Type: (FuncType 19:16-20:6
+        Params: [
+          (TypeName 19:17-19:20
+            Name: (QualName 19:17-19:20 Name="Int" NameSpan=19:17-19:20))]
+        Result: (TypeName 20:3-20:6
+          Name: (QualName 20:3-20:6 Name="Int" NameSpan=20:3-20:6))))
+    (SigDecl 21:1-22:7
+      Name: (Name 21:1-21:13 Text="endsWithBang")
+      Type: (FuncType 21:15-22:7
+        Params: []
+        Result: (TypeName 21:21-21:25
+          Name: (QualName 21:21-21:25 Name="Unit" NameSpan=21:21-21:25))
+        Effects: (RowType 22:3-22:7
+          Effects: [
+            (TypeName 22:4-22:6
+              Name: (QualName 22:4-22:6 Name="Go" NameSpan=22:4-22:6))])))
+    (DefDecl 23:1-24:4
+      Name: (Name 23:1-23:13 Text="endsWithPipe")
+      Body: (Pipe 23:16-24:4
+        Left: (Ident 23:16-23:17
+          Name: (QualName 23:16-23:17 Name="x" NameSpan=23:16-23:17))
+        Right: (Ident 24:3-24:4
+          Name: (QualName 24:3-24:4 Name="f" NameSpan=24:3-24:4))))
+    (DefDecl 25:1-27:12
+      Name: (Name 25:1-25:12 Text="nextLineDot")
+      Body: (Call 25:15-27:12
+        Fn: (Select 25:15-27:10 Name="method" NameSpan=27:4-27:10
+          X: (Select 25:15-26:9 Name="field" NameSpan=26:4-26:9
+            X: (Ident 25:15-25:18
+              Name: (QualName 25:15-25:18 Name="obj" NameSpan=25:15-25:18))))
+        Args: []))
+    (DefDecl 28:1-30:7
+      Name: (Name 28:1-28:13 Text="nextLinePipe")
+      Body: (Pipe 28:16-30:7
+        Left: (Pipe 28:16-29:7
+          Left: (Ident 28:16-28:17
+            Name: (QualName 28:16-28:17 Name="x" NameSpan=28:16-28:17))
+          Right: (Ident 29:6-29:7
+            Name: (QualName 29:6-29:7 Name="f" NameSpan=29:6-29:7)))
+        Right: (Ident 30:6-30:7
+          Name: (QualName 30:6-30:7 Name="g" NameSpan=30:6-30:7))))
+    (DefDecl 31:1-34:2
+      Name: (Name 31:1-31:9 Text="newSteps")
+      Body: (Block 31:12-34:2
+        Stmts: [
+          (LetStmt 32:3-32:12
+            Pattern: (VarPat 32:7-32:8 Name="a")
+            Value: (Ident 32:11-32:12
+              Name: (QualName 32:11-32:12 Name="f" NameSpan=32:11-32:12)))]
+        Result: (Paren 33:3-33:6
+          Inner: (Ident 33:4-33:5
+            Name: (QualName 33:4-33:5 Name="a" NameSpan=33:4-33:5)))))
+    (DefDecl 35:1-38:2
+      Name: (Name 35:1-35:13 Text="newStepMinus")
+      Body: (Block 35:16-38:2
+        Stmts: [
+          (LetStmt 36:3-36:12
+            Pattern: (VarPat 36:7-36:8 Name="a")
+            Value: (IntLit 36:11-36:12 Text="1" Value=1))]
+        Result: (Unary 37:3-37:5 Op="-"
+          X: (Ident 37:4-37:5
+            Name: (QualName 37:4-37:5 Name="a" NameSpan=37:4-37:5)))))
+    (DefDecl 39:1-42:2
+      Name: (Name 39:1-39:15 Text="newStepBracket")
+      Body: (Block 39:18-42:2
+        Stmts: [
+          (ExprStmt 40:3-40:11
+            X: (Call 40:3-40:11
+              Fn: (Ident 40:3-40:6
+                Name: (QualName 40:3-40:6 Name="log" NameSpan=40:3-40:6))
+              Args: [
+                (StringLit 40:7-40:10 Value="x")]))]
+        Result: (Array 41:3-41:6
+          Elems: [
+            (IntLit 41:4-41:5 Text="1" Value=1)])))
+    (DefDecl 43:1-48:2
+      Name: (Name 43:1-43:9 Text="comments")
+      Body: (Block 43:12-48:2
+        Stmts: [
+          (LetStmt 44:3-44:12
+            Pattern: (VarPat 44:7-44:8 Name="a")
+            Value: (IntLit 44:11-44:12 Text="1" Value=1))]
+        Result: (Ident 47:3-47:4
+          Name: (QualName 47:3-47:4 Name="a" NameSpan=47:3-47:4))))])

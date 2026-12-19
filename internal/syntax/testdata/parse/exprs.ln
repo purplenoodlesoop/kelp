@@ -1,0 +1,35 @@
+lits = (42, 1.5, "text", True, False, ())
+escapes = "a\nb\tc\"d\\e\u{1F600}\u{41}"
+names = (x, Map.insert, Some, Http.Get, M.T)
+calls = f(a, b)(c)
+nocall = f()
+lambda = (x, y) => x + y
+lambda0 = () => 1
+nested = (x) => (y) => x
+tuple = (a, b, c)
+array = [1, 2, 3]
+empty = []
+trailing = [1, 2,]
+paren = (a + b) * c
+prec = a + b * c - d / e % f
+cmp = a + 1 < b * 2 && c == d || !e
+append = a ++ b ++ c
+neg = -x + -1 - - y
+select = user.name.first
+method = db.Ping()
+pipe = x |> f(y) |> g
+pipeline = xs
+  |> map((x) => x + 1)
+  .length
+cond = if c { a } else { b }
+elif = if a { 1 } else if b { 2 } else { 3 }
+noelse = if c { log("x") }
+matched = match e { Some(x) => x, None => 0 }
+record = { id: "1", name }
+update = { ...user, name: "Ann" }
+abort1 = abort Err(e)
+gt = a >
+  b
+cont = a +
+  b
+qualSel = M.x.y

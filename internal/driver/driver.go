@@ -1,23 +1,30 @@
-// Package driver is the module graph, orchestration, and (after v0) the
-// build cache, plus the command line of cmd/line (SPEC.md "CLI").
+// Package driver is the module graph, orchestration and build cache, plus
+// the command line of cmd/line (SPEC.md "CLI").
 //
 // Pipeline for one command (doc/architecture.md, "Pipeline"):
 //
-//  1. find the project root (nearest ancestor with go.mod) and the source
-//     roots: the project directory and the embedded standard library
-//     (line.StdFS);
-//  2. read every needed file and call syntax.ParseImports to build the
-//     module graph; report missing modules and import cycles;
-//  3. load every "import go" path with one goimport.Importer.Load call;
-//  4. parse modules with syntax.Parse;
-//  5. in dependency order compute check.Interface for each module, then
-//     run check.Check on all modules in parallel, each with the interfaces
-//     of its transitive dependencies;
-//  6. for build, run and emit: emit.Module per module, emit.Runtime,
-//     emit.Main; write files under <out>/gen; run "go build" in the project
-//     root; for test: emit.TestMain, build, run, read results;
-//  7. sort diagnostics with diag.Sort and print them in the requested
-//     format.
+//  1. discover: find the project root (nearest ancestor with go.mod) and
+//     the source roots (the project directory and the embedded standard
+//     library), read every needed file and build the module graph from
+//     syntax.ParseImports alone, reporting missing modules, import cycles
+//     and files whose path is not a module name;
+//  2. parse: syntax.Parse, in parallel, for every module the cache cannot
+//     answer;
+//  3. go import: one goimport.Importer.Load call with every "import go"
+//     path of the modules that may need checking;
+//  4. interface: check.Interface in dependency order (independent modules in
+//     parallel), or the cached interface when the module's source and its
+//     dependencies' interface fingerprints are unchanged;
+//  5. check: check.Check on every module that missed the cache, in
+//     parallel, each with its transitive dependencies' interfaces;
+//  6. emit and write: emit.Module per checked module, emit.Runtime,
+//     emit.Main or emit.TestMain; files under <out>/gen are rewritten only
+//     when their content changed;
+//  7. go build in the project root, then run the program or the tests.
+//
+// Diagnostics of every phase are sorted with diag.Sort and printed once.
+// A panic in another package is recovered per module and phase and becomes
+// a CodeInternal diagnostic, so one bug does not hide other diagnostics.
 //
 // The driver engineer owns this package and cmd/line.
 package driver
@@ -25,31 +32,48 @@ package driver
 import (
 	"context"
 	"io"
+	"io/fs"
 
 	"line/internal/diag"
 )
+
+// Version is the compiler's version, printed by "line version". The cache
+// key additionally includes a hash of the compiler executable, so a
+// rebuilt compiler never reuses results of another build.
+const Version = "0.1.0"
 
 // Options are shared by all commands.
 type Options struct {
 	// Dir is the directory the command runs in; paths on the command line
 	// are relative to it. The project root is the nearest ancestor of Dir
-	// (or Dir itself) that holds a go.mod.
+	// (or Dir itself) that holds a go.mod. Empty means the process's
+	// working directory.
 	Dir string
-	// Out is the output directory; empty means <project>/_line. Generated
-	// Go goes to <Out>/gen.
+	// Out is the output directory; empty means <project>/_line. It must be
+	// inside the project, because the generated packages are part of the
+	// project's Go module. Generated Go goes to <Out>/gen, the build cache
+	// to <Out>/cache and binaries to <Out>/bin.
 	Out string
-	// JSON selects the --json output format for check and test.
+	// JSON selects the --json output format.
 	JSON bool
-	// Stdout and Stderr receive output. Diagnostics go to Stdout with
-	// --json and to Stderr otherwise.
+	// Timings prints the wall time of every phase to Stderr.
+	Timings bool
+	// NoCache ignores the incremental cache (it is still rewritten).
+	NoCache bool
+	// Stdin, Stdout and Stderr are the standard streams. Diagnostics go to
+	// Stdout with --json and to Stderr otherwise; a program started by Run
+	// is connected to all three.
+	Stdin          io.Reader
 	Stdout, Stderr io.Writer
-}
 
-// Main runs the command line (args without the program name) and returns
-// the process exit status: 0 on success, 1 when diagnostics with severity
-// error were reported or a test failed, 2 on usage errors.
-func Main(args []string, stdout, stderr io.Writer) int {
-	panic("not implemented: driver.Main")
+	// Stats, if non-nil, receives what the last command did: phase times
+	// and which modules were checked or taken from the cache.
+	Stats *Stats
+
+	// Test hooks; zero values select the real implementations.
+	fe    frontend // the compiler phases of the other packages
+	stdFS fs.FS    // the standard library source root (holding Std/...)
+	exeFP string   // the compiler fingerprint
 }
 
 // Check type-checks the modules named by paths (files, or directories
@@ -57,27 +81,60 @@ func Main(args []string, stdout, stderr io.Writer) int {
 // all diagnostics, sorted. The error is for failures that are not
 // diagnostics (I/O on the output, a cancelled context).
 func Check(ctx context.Context, opt *Options, paths []string) ([]diag.Diagnostic, error) {
-	panic("not implemented: driver.Check")
+	s, err := newSession(ctx, opt, modeCheck)
+	if err != nil {
+		return nil, err
+	}
+	err = s.compile(paths)
+	return s.finish(), err
 }
 
 // Emit checks the program rooted at mainFile and writes its Go code under
 // <Out>/gen without building it.
 func Emit(ctx context.Context, opt *Options, mainFile string) ([]diag.Diagnostic, error) {
-	panic("not implemented: driver.Emit")
+	s, err := newSession(ctx, opt, modeEmit)
+	if err != nil {
+		return nil, err
+	}
+	err = s.compile([]string{mainFile})
+	return s.finish(), err
 }
 
 // Build emits the program rooted at mainFile and runs "go build" in the
 // project root, writing the binary to output (empty means the main
 // module's last path component, lower-cased, in Dir). A failing go build
-// is reported as a diagnostic with CodeGoBuild carrying go's output.
+// is reported as a diagnostic: CodeGoBuild when the generated code is at
+// fault (a compiler bug), CodeGoCommand otherwise.
 func Build(ctx context.Context, opt *Options, mainFile, output string) ([]diag.Diagnostic, error) {
-	panic("not implemented: driver.Build")
+	s, err := newSession(ctx, opt, modeBuild)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.compile([]string{mainFile}); err == nil && s.ok() {
+		if output == "" {
+			output = defaultBinaryName(s.mainModule)
+		}
+		err = s.goBuild(entryDir, absIn(s.dir, output))
+	}
+	return s.finish(), err
 }
 
-// Run builds the program to a temporary binary and runs it with args,
-// connecting the standard streams. It returns the program's exit status.
+// Run builds the program to <Out>/bin/<name> (so an unchanged program is
+// not relinked) and runs it with args, connecting the standard streams.
+// It returns the program's exit status; -1 when it did not run.
 func Run(ctx context.Context, opt *Options, mainFile string, args []string) (int, []diag.Diagnostic, error) {
-	panic("not implemented: driver.Run")
+	s, err := newSession(ctx, opt, modeBuild)
+	if err != nil {
+		return -1, nil, err
+	}
+	status := -1
+	if err = s.compile([]string{mainFile}); err == nil && s.ok() {
+		bin := s.binPath(defaultBinaryName(s.mainModule))
+		if err = s.goBuild(entryDir, bin); err == nil && s.ok() {
+			status, err = s.runProgram(bin, args)
+		}
+	}
+	return status, s.finish(), err
 }
 
 // TestResult is the outcome of one test block. Its JSON encoding is the
@@ -99,5 +156,16 @@ type TestResult struct {
 // Test checks the modules named by paths, compiles their tests and runs
 // them, returning one result per test in module then source order.
 func Test(ctx context.Context, opt *Options, paths []string) ([]TestResult, []diag.Diagnostic, error) {
-	panic("not implemented: driver.Test")
+	s, err := newSession(ctx, opt, modeTest)
+	if err != nil {
+		return nil, nil, err
+	}
+	var results []TestResult
+	if err = s.compile(paths); err == nil && s.ok() && len(s.testModules()) > 0 {
+		bin := s.binPath("test")
+		if err = s.goBuild(testDir, bin); err == nil && s.ok() {
+			results, err = s.runTests(bin)
+		}
+	}
+	return results, s.finish(), err
 }

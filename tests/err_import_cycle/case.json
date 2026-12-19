@@ -1,0 +1,9 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {"code": "E0003", "file": "A.ln", "line": 1, "col": 8, "message": "import cycle: A -> B -> A"}
+    ]
+  }
+}

@@ -1,0 +1,124 @@
+(Module 1:1-24:1 File="err_recovery.ln"
+  Imports: [
+    (Import 1:1-1:15 Kind=module Path="Std.Map" PathSpan=1:8-1:15)]
+  Decls: [
+    (DataDecl 3:1-3:48
+      Name: (Name 3:6-3:11 Text="Shape")
+      Ctors: [
+        (CtorDecl 3:14-3:27
+          Name: (Name 3:14-3:20 Text="Circle")
+          Fields: [
+            (TypeName 3:21-3:26
+              Name: (QualName 3:21-3:26 Name="Float" NameSpan=3:21-3:26))])
+        (CtorDecl 3:28-3:46
+          Name: (Name 3:28-3:32 Text="Rect")
+          Fields: [
+            (TypeName 3:33-3:38
+              Name: (QualName 3:33-3:38 Name="Float" NameSpan=3:33-3:38))
+            (TypeName 3:40-3:45
+              Name: (QualName 3:40-3:45 Name="Float" NameSpan=3:40-3:45))])])
+    (EffectDecl 5:1-8:2
+      Name: (Name 5:8-5:13 Text="Users")
+      Ops: [
+        (OpDecl 6:3-6:33
+          Name: (Name 6:3-6:7 Text="find")
+          Type: (FuncType 6:9-6:33
+            Params: [
+              (TypeName 6:10-6:16
+                Name: (QualName 6:10-6:16 Name="String" NameSpan=6:10-6:16))]
+            Result: (TypeName 6:21-6:33
+              Name: (QualName 6:21-6:27 Name="Option" NameSpan=6:21-6:27)
+              Args: [
+                (TypeName 6:28-6:32
+                  Name: (QualName 6:28-6:32 Name="User" NameSpan=6:28-6:32))])))
+        (OpDecl 7:3-7:23
+          Name: (Name 7:3-7:7 Text="save")
+          Type: (FuncType 7:9-7:23
+            Params: [
+              (TypeName 7:10-7:14
+                Name: (QualName 7:10-7:14 Name="User" NameSpan=7:10-7:14))]
+            Result: (TypeName 7:19-7:23
+              Name: (QualName 7:19-7:23 Name="Unit" NameSpan=7:19-7:23))))])
+    (DefDecl 10:1-13:2
+      Name: (Name 10:1-10:5 Text="area")
+      Params: [
+        (VarPat 10:6-10:7 Name="s")]
+      Body: (Match 10:11-13:2
+        Scrutinee: (Ident 10:17-10:18
+          Name: (QualName 10:17-10:18 Name="s" NameSpan=10:17-10:18))
+        Arms: [
+          (MatchArm 11:3-11:26
+            Pattern: (CtorPat 11:3-11:12
+              Ctor: (QualName 11:3-11:9 Name="Circle" NameSpan=11:3-11:9)
+              Args: [
+                (VarPat 11:10-11:11 Name="r")])
+            Body: (Binary 11:16-11:26 Op="*" OpPos=11:25-11:26
+              Left: (Binary 11:16-11:24 Op="*" OpPos=11:21-11:22
+                Left: (FloatLit 11:16-11:20 Text="3.14" Value=3.14)
+                Right: (Ident 11:23-11:24
+                  Name: (QualName 11:23-11:24 Name="r" NameSpan=11:23-11:24)))
+              Right: (BadExpr 11:26-11:26)))
+          (MatchArm 12:3-12:22
+            Pattern: (CtorPat 12:3-12:13
+              Ctor: (QualName 12:3-12:7 Name="Rect" NameSpan=12:3-12:7)
+              Args: [
+                (VarPat 12:8-12:9 Name="w")
+                (VarPat 12:11-12:12 Name="h")])
+            Body: (Binary 12:17-12:22 Op="*" OpPos=12:19-12:20
+              Left: (Ident 12:17-12:18
+                Name: (QualName 12:17-12:18 Name="w" NameSpan=12:17-12:18))
+              Right: (Ident 12:21-12:22
+                Name: (QualName 12:21-12:22 Name="h" NameSpan=12:21-12:22))))]))
+    (SigDecl 15:1-15:20
+      Name: (Name 15:1-15:7 Text="broken")
+      Type: (ParenType 15:9-15:20
+        Inner: (FuncType 15:10-15:20
+          Params: [
+            (TypeName 15:10-15:13
+              Name: (QualName 15:10-15:13 Name="Int" NameSpan=15:10-15:13))]
+          Result: (TypeName 15:17-15:20
+            Name: (QualName 15:17-15:20 Name="Int" NameSpan=15:17-15:20)))))
+    (DefDecl 17:1-21:2
+      Name: (Name 17:1-17:6 Text="total")
+      Params: [
+        (VarPat 17:7-17:9 Name="xs")]
+      Body: (Block 17:13-21:2
+        Stmts: [
+          (LetStmt 18:3-18:12
+            Pattern: (VarPat 18:7-18:8 Name="a")
+            Value: (IntLit 18:11-18:12 Text="1" Value=1))
+          (LetStmt 18:14-18:23
+            Pattern: (VarPat 18:18-18:19 Name="b")
+            Value: (IntLit 18:22-18:23 Text="2" Value=2))
+          (LetStmt 19:3-19:10
+            Pattern: (BadPattern 19:6-19:6)
+            Value: (IntLit 19:9-19:10 Text="3" Value=3))]
+        Result: (Binary 20:3-20:8 Op="+" OpPos=20:5-20:6
+          Left: (Ident 20:3-20:4
+            Name: (QualName 20:3-20:4 Name="a" NameSpan=20:3-20:4))
+          Right: (Ident 20:7-20:8
+            Name: (QualName 20:7-20:8 Name="b" NameSpan=20:7-20:8)))))
+    (DefDecl 23:1-23:7
+      Name: (Name 23:1-23:3 Text="ok")
+      Body: (IntLit 23:6-23:7 Text="1" Value=1))])
+-- diagnostics --
+E0110 1:15-1:16 Line has no semicolons
+  fix: remove the semicolon
+    1:15-1:16 ""
+E0100 3:28-3:32 expected "," between items, found identifier "Rect"
+  fix: insert a comma
+    3:27-3:27 ","
+E0100 7:3-7:7 expected "," between items, found identifier "save"
+  fix: insert a comma
+    6:33-6:33 ","
+E0100 11:27-11:28 expected an expression, found ","
+E0111 15:9-15:10 unclosed "("
+  related 17:1-17:6 the next declaration starts here
+E0100 15:10-15:13 function parameters are written in parentheses
+  fix: add parentheses
+    15:10-15:10 "("
+    15:13-15:13 ")"
+E0110 18:12-18:13 Line has no semicolons
+  fix: start a new line
+    18:12-18:14 "\n  "
+E0100 19:7-19:8 expected a pattern, found "="
