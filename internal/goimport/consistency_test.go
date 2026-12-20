@@ -1,6 +1,7 @@
 package goimport
 
 import (
+	"strings"
 	"testing"
 
 	"kelp/internal/types"
@@ -82,7 +83,7 @@ func TestFakeAgreesWithReal(t *testing.T) {
 			t.Errorf("real %s: %v", f.Name, err)
 			continue
 		}
-		if got, want := DescribeObject(f), DescribeObject(r); got != want {
+		if got, want := noPurity(DescribeObject(f)), noPurity(DescribeObject(r)); got != want {
 			t.Errorf("Fake and real importer disagree on %s:\nfake: %sreal: %s", f.Name, got, want)
 		}
 	}
@@ -92,7 +93,7 @@ func TestFakeAgreesWithReal(t *testing.T) {
 			t.Errorf("real %s: %v", key, err)
 			continue
 		}
-		if got, want := DescribeObject(f), DescribeObject(r); got != want {
+		if got, want := noPurity(DescribeObject(f)), noPurity(DescribeObject(r)); got != want {
 			t.Errorf("Fake and real importer disagree on %s:\nfake: %sreal: %s", key, got, want)
 		}
 	}
@@ -107,4 +108,15 @@ func TestFakeAgreesWithReal(t *testing.T) {
 			t.Errorf("AssignableTo(%s, %s): fake %v, real %v", c[0].String(), c[1].String(), f, r)
 		}
 	}
+}
+
+// noPurity drops the purity line: Fake objects carry no analysis.
+func noPurity(s string) string {
+	var out []string
+	for _, l := range strings.SplitAfter(s, "\n") {
+		if !strings.HasPrefix(l, "    pure: ") {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "")
 }

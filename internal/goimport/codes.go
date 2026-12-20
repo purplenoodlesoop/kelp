@@ -26,4 +26,12 @@ const (
 	// CodeNotAFunction: a Go variable, constant or type called like a
 	// function.
 	CodeNotAFunction diag.Code = "E0507"
+	// CodePureFileSyntax: a malformed line in kelp.pure.
+	CodePureFileSyntax diag.Code = "E0508"
+	// CodePureUnknown: a kelp.pure entry names a package, function, method
+	// or variable that does not exist.
+	CodePureUnknown diag.Code = "E0509"
+	// CodePureSignature: a kelp.pure entry's signature differs from the Go
+	// declaration.
+	CodePureSignature diag.Code = "E0510"
 )

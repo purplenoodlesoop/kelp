@@ -43,7 +43,7 @@ import (
 
 // cacheSchema changes whenever the entry format or the translation rules
 // change.
-const cacheSchema = "goimport-cache-1"
+const cacheSchema = "goimport-cache-2"
 
 // cacheDir decides where the cache lives: Config.CacheDir, else
 // $KELP_GOIMPORT_CACHE, else <user cache dir>/kelp/goimport. "off" (or
@@ -376,7 +376,15 @@ func (r *Real) cachePut(fp, path string, vs []validator, d *pkgDesc) error {
 	if err != nil {
 		return err
 	}
-	dst := r.entryPath(fp, path)
+	return r.writeEntry(r.entryPath(fp, path), data)
+}
+
+// writeEntry writes a cache file atomically (write and rename), so that
+// concurrent compilers never read a partial entry.
+func (r *Real) writeEntry(dst string, data []byte) error {
+	if err := os.MkdirAll(r.cacheDir, 0o755); err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp(r.cacheDir, ".tmp-*")
 	if err != nil {
 		return err

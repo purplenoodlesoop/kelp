@@ -48,7 +48,9 @@ func editFile(t *testing.T, path, old, new string) {
 
 func wantStats(t *testing.T, step string, imp *Real, want Stats) {
 	t.Helper()
-	if got := imp.Stats(); got != want {
+	got := imp.Stats()
+	got.PurityRuns, got.PurityHits, got.PurityMisses, got.PurityStores = 0, 0, 0, 0
+	if got != want {
 		t.Errorf("%s: stats %+v, want %+v", step, got, want)
 	}
 }
@@ -175,9 +177,13 @@ func TestTimings(t *testing.T) {
 	}
 	for _, paths := range [][]string{{"fmt"}, {"net/http"}, {"database/sql"}, {"fmt", "net/http", "database/sql"}} {
 		cache := t.TempDir()
-		noCache := measure(newReal(t, fixtureDir(t), ""), paths)
-		cold := measure(newReal(t, fixtureDir(t), cache), paths)
-		warm := measure(newReal(t, fixtureDir(t), cache), paths)
+		// Types only; TestPurityTimings measures the purity analysis.
+		typesOnly := func(cache string) *Real {
+			return NewReal(Config{Dir: fixtureDir(t), Env: testEnv(), CacheDir: cache, NoCache: cache == "", NoPurity: true})
+		}
+		noCache := measure(typesOnly(""), paths)
+		cold := measure(typesOnly(cache), paths)
+		warm := measure(typesOnly(cache), paths)
 		var size int64
 		files, _ := filepath.Glob(filepath.Join(cache, "*.json"))
 		for _, f := range files {

@@ -99,6 +99,7 @@ func DescribeObject(o *types.GoObject) string {
 		b.WriteString(KelpSignature(o.Func) + "\n")
 		b.WriteString("    go:   " + goSignature(o.Func) + "\n")
 		b.WriteString("    conv: " + planString(o.Func) + "\n")
+		b.WriteString("    pure: " + pureString(o.Func) + "\n")
 	case o.Value != nil:
 		b.WriteString(types.TypeString(o.Value.Kelp))
 		if o.Kind == types.GoObjConst {
@@ -112,6 +113,16 @@ func DescribeObject(o *types.GoObject) string {
 		b.WriteString("<empty>\n")
 	}
 	return b.String()
+}
+
+func pureString(f *types.GoFunc) string {
+	switch {
+	case f.Pure:
+		return "yes"
+	case f.ImpureReason == "":
+		return "no (not analysed)"
+	}
+	return "no: " + f.ImpureReason
 }
 
 // KelpSignature renders the Kelp type of a call: parameters accepting any

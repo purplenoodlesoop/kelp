@@ -33,6 +33,8 @@ type Config struct {
 	CacheDir string
 	// NoCache disables the on-disk cache.
 	NoCache bool
+	// NoPurity disables the purity analysis: no function is pure.
+	NoPurity bool
 }
 
 // Package identifies a loaded Go package.

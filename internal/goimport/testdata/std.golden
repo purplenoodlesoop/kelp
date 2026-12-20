@@ -2,12 +2,15 @@
 func database/sql.Open: { Fail<Go.Error>, Go } (String, String) -> Go.Ptr<database/sql.DB>
     go:   func(string, string) (*database/sql.DB, error)
     conv: (assert, assert) -> (-+nil) fail
+    pure: no: calls (*sync.RWMutex).RLock: uses unsafe.Pointer
 func database/sql.Drivers: { Go } () -> Go.Slice<String>
     go:   func() []string
     conv: () -> (-)
+    pure: no: calls (*sync.RWMutex).RLock: uses unsafe.Pointer
 func database/sql.Register: { Go } (String, database/sql/driver.Driver) -> Unit
     go:   func(string, database/sql/driver.Driver)
     conv: (assert, assert) -> ()
+    pure: no: calls (*sync.RWMutex).Lock: uses unsafe.Pointer
 var database/sql.ErrNoRows: Go.Error
     go:   error
     conv: -
@@ -15,30 +18,39 @@ type database/sql.DB: database/sql.DB
 method (*database/sql.DB).Query: { Fail<Go.Error>, Go } (String, ...any) -> Go.Ptr<database/sql.Rows>
     go:   func(string, ...any) (*database/sql.Rows, error)
     conv: (assert, ...any) -> (-+nil) fail
+    pure: no: calls (*database/sql.DB).QueryContext: calls (*database/sql.DB).query: calls ...: calls sync/atomic.CompareAndSwapInt32: has no Go body (assembly or linkname)
 method (*database/sql.DB).QueryRow: { Go } (String, ...any) -> Go.Ptr<database/sql.Row>
     go:   func(string, ...any) *database/sql.Row
     conv: (assert, ...any) -> (-+nil)
+    pure: no: calls (*database/sql.DB).QueryRowContext: calls (*database/sql.DB).QueryContext: calls ...: calls sync/atomic.CompareAndSwapInt32: has no Go body (assembly or linkname)
 method (*database/sql.DB).Exec: { Fail<Go.Error>, Go } (String, ...any) -> database/sql.Result
     go:   func(string, ...any) (database/sql.Result, error)
     conv: (assert, ...any) -> (-+nil) fail
+    pure: no: calls (*database/sql.DB).ExecContext: calls (*database/sql.DB).exec: calls ...: calls sync/atomic.CompareAndSwapInt32: has no Go body (assembly or linkname)
 method (*database/sql.DB).Ping: { Fail<Go.Error>, Go } () -> Unit
     go:   func() error
     conv: () -> () fail
+    pure: no: calls (*database/sql.DB).PingContext: calls (*database/sql.DB).conn: calls ...: calls sync/atomic.CompareAndSwapInt32: has no Go body (assembly or linkname)
 method (*database/sql.DB).Close: { Fail<Go.Error>, Go } () -> Unit
     go:   func() error
     conv: () -> () fail
+    pure: no: calls (*sync.Mutex).Lock: calls (*internal/sync.Mutex).Lock: calls sync/atomic.CompareAndSwapInt32: has no Go body (assembly or linkname)
 method (*database/sql.Rows).Next: { Go } () -> Bool
     go:   func() bool
     conv: () -> (-)
+    pure: no: calls (*database/sql.Rows).closemuRUnlockIfHeldByScan: calls (*database/sql.closingMutex).RUnlock: calls (*sync/atomic.Int64).Load: calls sync/atomic.LoadInt64: has no Go body (assembly or linkname)
 method (*database/sql.Rows).Scan: { Fail<Go.Error>, Go } (...any) -> Unit
     go:   func(...any) error
     conv: (...any) -> () fail
+    pure: no: calls fmt.Errorf: calls fmt.errorf: calls ...: calls sync.runtime_procPin: has no Go body (assembly or linkname)
 method (*database/sql.Rows).Err: { Fail<Go.Error>, Go } () -> Unit
     go:   func() error
     conv: () -> () fail
+    pure: no: calls (*sync/atomic.Pointer[T]).Load: uses unsafe.Pointer
 method (*database/sql.Row).Scan: { Fail<Go.Error>, Go } (...any) -> Unit
     go:   func(...any) error
     conv: (...any) -> () fail
+    pure: no: calls (*database/sql.Rows).Close: calls (*database/sql.Rows).closemuRUnlockIfHeldByScan: calls ...: calls sync/atomic.LoadInt64: has no Go body (assembly or linkname)
 type database/sql.NullString: database/sql.NullString
 field (database/sql.NullString).String: String
     go:   string
@@ -49,23 +61,29 @@ field (database/sql.NullString).Valid: Bool
 method (*database/sql.Tx).Commit: { Fail<Go.Error>, Go } () -> Unit
     go:   func() error
     conv: () -> () fail
+    pure: no: selects on channels
 
 == errors (errors)
 func errors.New: { Go } (String) -> Go.Error
     go:   func(string) error
     conv: (assert) -> (-)
+    pure: no: result 1 has type error (an interface)
 func errors.Is: { Go } (Go.Error, Go.Error) -> Bool
     go:   func(error, error) bool
     conv: (assert, assert) -> (-)
+    pure: no: calls internal/reflectlite.TypeOf: calls internal/abi.TypeOf: uses unsafe.Pointer
 func errors.As: { Go } (Go.Error, any) -> Bool
     go:   func(error, any) bool
     conv: (assert, any) -> (-)
+    pure: no: calls internal/reflectlite.ValueOf: calls internal/reflectlite.unpackEface: uses unsafe.Pointer
 func errors.Unwrap: { Go } (Go.Error) -> Go.Error
     go:   func(error) error
     conv: (assert) -> (-)
+    pure: no: calls interface method (interface).Unwrap (dynamic dispatch)
 func errors.Join: { Go } (...Go.Error) -> Go.Error
     go:   func(...error) error
     conv: (...assert) -> (-)
+    pure: no: parameter 1 has type error (an interface)
 var errors.ErrUnsupported: Go.Error
     go:   error
     conv: -
@@ -74,20 +92,25 @@ var errors.ErrUnsupported: Go.Error
 func fmt.Errorf: { Go } (String, ...any) -> Go.Error
     go:   func(string, ...any) error
     conv: (assert, ...any) -> (-)
+    pure: no: calls fmt.errorf: calls fmt.newPrinter: calls ...: calls sync.runtime_procPin: has no Go body (assembly or linkname)
 func fmt.Println: { Fail<Go.Error>, Go } (...any) -> Int64
     go:   func(...any) (int, error)
     conv: (...any) -> (int>kelp) fail
+    pure: no: calls fmt.Fprintln: calls fmt.newPrinter: calls ...: calls sync.runtime_procPin: has no Go body (assembly or linkname)
 func fmt.Sprintf: { Go } (String, ...any) -> String
     go:   func(string, ...any) string
     conv: (assert, ...any) -> (-)
+    pure: no: calls fmt.newPrinter: calls (*sync.Pool).Get: calls (*sync.Pool).pin: calls sync.runtime_procPin: has no Go body (assembly or linkname)
 
 == io (io)
 func io.Copy: { Fail<Go.Error>, Go } (io.Writer, io.Reader) -> Int64
     go:   func(io.Writer, io.Reader) (int64, error)
     conv: (assert, assert) -> (-) fail
+    pure: no: calls io.copyBuffer: calls interface method (io.WriterTo).WriteTo (dynamic dispatch)
 func io.ReadAll: { Fail<Go.Error>, Go } (io.Reader) -> Go.Bytes
     go:   func(io.Reader) ([]uint8, error)
     conv: (assert) -> (-) fail
+    pure: no: calls interface method (io.Reader).Read (dynamic dispatch)
 var io.EOF: Go.Error
     go:   error
     conv: -
@@ -97,42 +120,54 @@ var io.Discard: io.Writer
 func io.Pipe: { Go } () -> (Go.Ptr<io.PipeReader>, Go.Ptr<io.PipeWriter>)
     go:   func() (*io.PipeReader, *io.PipeWriter)
     conv: () -> (-+nil, -+nil)
+    pure: no: makes a channel
 func io.MultiWriter: { Go } (...io.Writer) -> io.Writer
     go:   func(...io.Writer) io.Writer
     conv: (...assert) -> (-+nil)
+    pure: no: parameter 1 has type io.Writer (an interface)
 type io.Writer: io.Writer
 method (io.Writer).Write: { Fail<Go.Error>, Go } (Go.Bytes) -> Int64
     go:   func([]uint8) (int, error)
     conv: (assert) -> (int>kelp) fail
+    pure: no: is an interface method (dynamic dispatch)
 method (io.ReadCloser).Close: { Fail<Go.Error>, Go } () -> Unit
     go:   func() error
     conv: () -> () fail
+    pure: no: is an interface method (dynamic dispatch)
 method (io.ReadCloser).Read: { Fail<Go.Error>, Go } (Go.Bytes) -> Int64
     go:   func([]uint8) (int, error)
     conv: (assert) -> (int>kelp) fail
+    pure: no: is an interface method (dynamic dispatch)
 
 == net/http (http)
 func net/http.Get: { Fail<Go.Error>, Go } (String) -> Go.Ptr<net/http.Response>
     go:   func(string) (*net/http.Response, error)
     conv: (assert) -> (-+nil) fail
+    pure: no: calls (*net/http.Client).Get: calls net/http.NewRequest: calls ...: calls sync.runtime_procPin: has no Go body (assembly or linkname)
 func net/http.HandleFunc: { Go } (String, { Go } (net/http.ResponseWriter, Go.Ptr<net/http.Request>) -> Unit) -> Unit
     go:   func(string, func(net/http.ResponseWriter, *net/http.Request))
     conv: (assert, wrap-kelp[(-+nil, -+nil) -> ()]) -> ()
+    pure: no: calls (*net/http.serveMux121).handleFunc: calls (*net/http.serveMux121).handle: calls (*sync.RWMutex).Lock: uses unsafe.Pointer
 func net/http.Handle: { Go } (String, net/http.Handler) -> Unit
     go:   func(string, net/http.Handler)
     conv: (assert, assert) -> ()
+    pure: no: calls (*net/http.serveMux121).handle: calls (*sync.RWMutex).Lock: uses unsafe.Pointer
 func net/http.ListenAndServe: { Fail<Go.Error>, Go } (String, net/http.Handler) -> Unit
     go:   func(string, net/http.Handler) error
     conv: (assert, assert) -> () fail
+    pure: no: calls (*net/http.Server).ListenAndServe: calls (*net/http.Server).shuttingDown: calls (*sync/atomic.Bool).Load: calls sync/atomic.LoadUint32: has no Go body (assembly or linkname)
 func net/http.NewServeMux: { Go } () -> Go.Ptr<net/http.ServeMux>
     go:   func() *net/http.ServeMux
     conv: () -> (-+nil)
+    pure: no: result 1 has type *net/http.ServeMux (a pointer)
 func net/http.NewRequest: { Fail<Go.Error>, Go } (String, String, io.Reader) -> Go.Ptr<net/http.Request>
     go:   func(string, string, io.Reader) (*net/http.Request, error)
     conv: (assert, assert, assert) -> (-+nil) fail
+    pure: no: calls net/http.NewRequestWithContext: calls fmt.Errorf: calls ...: calls sync.runtime_procPin: has no Go body (assembly or linkname)
 func net/http.Error: { Go } (net/http.ResponseWriter, String, Int64) -> Unit
     go:   func(net/http.ResponseWriter, string, int)
     conv: (assert, assert, int>go) -> ()
+    pure: no: calls interface method (net/http.ResponseWriter).Header (dynamic dispatch)
 const net/http.StatusOK: Int64 = 200
     go:   int
     conv: int>kelp
@@ -146,6 +181,7 @@ type net/http.HandlerFunc: net/http.HandlerFunc
 method (net/http.HandlerFunc).ServeHTTP: { Go } (net/http.ResponseWriter, Go.Ptr<net/http.Request>) -> Unit
     go:   func(net/http.ResponseWriter, *net/http.Request)
     conv: (assert, assert) -> ()
+    pure: no: the receiver has type net/http.HandlerFunc (a function)
 field (*net/http.Request).Method: String
     go:   string
     conv: -
@@ -161,33 +197,43 @@ field (*net/http.Request).Body: io.ReadCloser
 method (*net/http.Request).Context: { Go } () -> context.Context
     go:   func() context.Context
     conv: () -> (-+nil)
+    pure: no: the receiver has type *net/http.Request (a pointer)
 method (*net/http.Request).FormValue: { Go } (String) -> String
     go:   func(string) string
     conv: (assert) -> (-)
+    pure: no: calls (*net/http.Request).ParseMultipartForm: calls (*net/http.Request).ParseForm: calls ...: calls net/textproto.canonicalMIMEHeaderKey: passes net/textproto.initCommonHeader to (*sync.Once).Do, which calls it: writes package variable net/textproto.commonHeader
 method (*net/http.Request).Cookies: { Go } () -> Go.Slice<Go.Ptr<net/http.Cookie>>
     go:   func() []*net/http.Cookie
     conv: () -> (-)
+    pure: no: calls net/http.readCookies: calls net/http.cookieNumWithinMax: calls ...: calls sync/atomic.LoadUint32: has no Go body (assembly or linkname)
 method (net/http.ResponseWriter).Header: { Go } () -> net/http.Header
     go:   func() net/http.Header
     conv: () -> (-)
+    pure: no: is an interface method (dynamic dispatch)
 method (net/http.ResponseWriter).Write: { Fail<Go.Error>, Go } (Go.Bytes) -> Int64
     go:   func([]uint8) (int, error)
     conv: (assert) -> (int>kelp) fail
+    pure: no: is an interface method (dynamic dispatch)
 method (net/http.ResponseWriter).WriteHeader: { Go } (Int64) -> Unit
     go:   func(int)
     conv: (int>go) -> ()
+    pure: no: is an interface method (dynamic dispatch)
 method (net/http.Header).Get: { Go } (String) -> String
     go:   func(string) string
     conv: (assert) -> (-)
+    pure: no: calls (net/textproto.MIMEHeader).Get: calls net/textproto.CanonicalMIMEHeaderKey: calls net/textproto.canonicalMIMEHeaderKey: passes net/textproto.initCommonHeader to (*sync.Once).Do, which calls it: writes package variable net/textproto.commonHeader
 method (net/http.Header).Set: { Go } (String, String) -> Unit
     go:   func(string, string)
     conv: (assert, assert) -> ()
+    pure: no: calls (net/textproto.MIMEHeader).Set: calls net/textproto.CanonicalMIMEHeaderKey: calls net/textproto.canonicalMIMEHeaderKey: passes net/textproto.initCommonHeader to (*sync.Once).Do, which calls it: writes package variable net/textproto.commonHeader
 method (*net/http.ServeMux).HandleFunc: { Go } (String, { Go } (net/http.ResponseWriter, Go.Ptr<net/http.Request>) -> Unit) -> Unit
     go:   func(string, func(net/http.ResponseWriter, *net/http.Request))
     conv: (assert, wrap-kelp[(-+nil, -+nil) -> ()]) -> ()
+    pure: no: calls (*net/http.serveMux121).handleFunc: calls (*net/http.serveMux121).handle: calls (*sync.RWMutex).Lock: uses unsafe.Pointer
 method (*net/http.Server).ListenAndServe: { Fail<Go.Error>, Go } () -> Unit
     go:   func() error
     conv: () -> () fail
+    pure: no: calls (*net/http.Server).shuttingDown: calls (*sync/atomic.Bool).Load: calls sync/atomic.LoadUint32: has no Go body (assembly or linkname)
 field (*net/http.Server).Addr: String
     go:   string
     conv: -
@@ -199,12 +245,15 @@ field (*net/http.Server).Handler: net/http.Handler
 func os.Open: { Fail<Go.Error>, Go } (String) -> Go.Ptr<os.File>
     go:   func(string) (*os.File, error)
     conv: (assert) -> (-+nil) fail
+    pure: no: calls os.OpenFile: calls internal/testlog.Open: calls internal/testlog.Logger: calls (*sync/atomic.Pointer[T]).Load: uses unsafe.Pointer
 func os.ReadFile: { Fail<Go.Error>, Go } (String) -> Go.Bytes
     go:   func(string) ([]uint8, error)
     conv: (assert) -> (-) fail
+    pure: no: calls os.Open: calls os.OpenFile: calls ...: calls (*sync/atomic.Pointer[T]).Load: uses unsafe.Pointer
 func os.WriteFile: { Fail<Go.Error>, Go } (String, Go.Bytes, io/fs.FileMode) -> Unit
     go:   func(string, []uint8, io/fs.FileMode) error
     conv: (assert, assert, assert) -> () fail
+    pure: no: calls os.OpenFile: calls internal/testlog.Open: calls internal/testlog.Logger: calls (*sync/atomic.Pointer[T]).Load: uses unsafe.Pointer
 var os.Args: Go.Slice<String>
     go:   []string
     conv: -
@@ -214,12 +263,15 @@ var os.Stdout: Go.Ptr<os.File>
 func os.Getenv: { Go } (String) -> String
     go:   func(string) string
     conv: (assert) -> (-)
+    pure: no: calls internal/testlog.Getenv: calls internal/testlog.Logger: calls (*sync/atomic.Pointer[T]).Load: uses unsafe.Pointer
 func os.LookupEnv: { Go } (String) -> (String, Bool)
     go:   func(string) (string, bool)
     conv: (assert) -> (-, -)
+    pure: no: calls internal/testlog.Getenv: calls internal/testlog.Logger: calls (*sync/atomic.Pointer[T]).Load: uses unsafe.Pointer
 func os.Exit: { Go } (Int64) -> Unit
     go:   func(int)
     conv: (int>go) -> ()
+    pure: no: calls internal/testlog.PanicOnExit0: calls (*sync.Mutex).Lock: calls (*internal/sync.Mutex).Lock: calls sync/atomic.CompareAndSwapInt32: has no Go body (assembly or linkname)
 const os.ModePerm: io/fs.FileMode = 511
     go:   io/fs.FileMode
     conv: -
@@ -234,56 +286,71 @@ type os.PathError: io/fs.PathError
 method (*os.File).Write: { Fail<Go.Error>, Go } (Go.Bytes) -> Int64
     go:   func([]uint8) (int, error)
     conv: (assert) -> (int>kelp) fail
+    pure: no: calls (*os.File).checkValid: reads mutable package variable os.ErrInvalid
 method (*os.File).Name: { Go } () -> String
     go:   func() string
     conv: () -> (-)
+    pure: no: the receiver has type *os.File (a pointer)
 method (*os.File).Fd: unavailable: result 1 (uintptr): Go type uintptr has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)
 method (*os.File).ReadDir: { Fail<Go.Error>, Go } (Int64) -> Go.Slice<io/fs.DirEntry>
     go:   func(int) ([]io/fs.DirEntry, error)
     conv: (int>go) -> (-) fail
+    pure: no: calls (*os.File).readdir: calls (*sync/atomic.Pointer[T]).Load: uses unsafe.Pointer
 method (*os.File).Close: { Fail<Go.Error>, Go } () -> Unit
     go:   func() error
     conv: () -> () fail
+    pure: no: calls (*os.file).close: calls (*sync/atomic.Pointer[T]).Swap: uses unsafe.Pointer
 
 == sort (sort)
 func sort.Strings: { Go } (Go.Slice<String>) -> Unit
     go:   func([]string)
     conv: (assert) -> ()
+    pure: no: parameter 1 has type []string (a slice)
 func sort.Ints: { Go } (Go.Slice<Go.Int>) -> Unit
     go:   func([]int)
     conv: (assert) -> ()
+    pure: no: parameter 1 has type []int (a slice)
 func sort.Slice: { Go } (any, { Go } (Int64, Int64) -> Bool) -> Unit
     go:   func(any, func(int, int) bool)
     conv: (any, wrap-kelp[(int>kelp, int>kelp) -> (assert)]) -> ()
+    pure: no: calls internal/reflectlite.ValueOf: calls internal/reflectlite.unpackEface: uses unsafe.Pointer
 func sort.Sort: { Go } (sort.Interface) -> Unit
     go:   func(sort.Interface)
     conv: (assert) -> ()
+    pure: no: calls interface method (sort.Interface).Len (dynamic dispatch)
 func sort.Search: { Go } (Int64, { Go } (Int64) -> Bool) -> Int64
     go:   func(int, func(int) bool) int
     conv: (int>go, wrap-kelp[(int>kelp) -> (assert)]) -> (int>kelp)
+    pure: no: parameter 2 has type func(int) bool (a function)
 type sort.Interface: sort.Interface
 type sort.StringSlice: sort.StringSlice
 method (sort.StringSlice).Len: { Go } () -> Int64
     go:   func() int
     conv: () -> (int>kelp)
+    pure: no: the receiver has type sort.StringSlice (a slice)
 
 == strconv (strconv)
 func strconv.Itoa: { Go } (Int64) -> String
     go:   func(int) string
     conv: (int>go) -> (-)
+    pure: yes
 func strconv.Atoi: { Fail<Go.Error>, Go } (String) -> Int64
     go:   func(string) (int, error)
     conv: (assert) -> (int>kelp) fail
+    pure: no: result 2 has type error (an interface)
 func strconv.ParseInt: { Fail<Go.Error>, Go } (String, Int64, Int64) -> Int64
     go:   func(string, int, int) (int64, error)
     conv: (assert, int>go, int>go) -> (-) fail
+    pure: no: result 2 has type error (an interface)
 func strconv.FormatFloat: unavailable: parameter 2 (uint8): Go type uint8 has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)
 func strconv.Quote: { Go } (String) -> String
     go:   func(string) string
     conv: (assert) -> (-)
+    pure: yes
 func strconv.AppendInt: { Go } (Go.Bytes, Int64, Int64) -> Go.Bytes
     go:   func([]uint8, int64, int) []uint8
     conv: (assert, assert, int>go) -> (-)
+    pure: no: parameter 1 has type []byte (a slice)
 var strconv.ErrSyntax: Go.Error
     go:   error
     conv: -
@@ -299,66 +366,85 @@ field (*strconv.NumError).Err: Go.Error
 method (*strconv.NumError).Error: { Go } () -> String
     go:   func() string
     conv: () -> (-)
+    pure: no: calls interface method (error).Error (dynamic dispatch)
 
 == strings (strings)
 func strings.Split: { Go } (String, String) -> Go.Slice<String>
     go:   func(string, string) []string
     conv: (assert, assert) -> (-)
+    pure: no: result 1 has type []string (a slice)
 func strings.Fields: { Go } (String) -> Go.Slice<String>
     go:   func(string) []string
     conv: (assert) -> (-)
+    pure: no: result 1 has type []string (a slice)
 func strings.Join: { Go } (Go.Slice<String>, String) -> String
     go:   func([]string, string) string
     conv: (assert, assert) -> (-)
+    pure: no: parameter 1 has type []string (a slice)
 func strings.Cut: { Go } (String, String) -> (String, String, Bool)
     go:   func(string, string) (string, string, bool)
     conv: (assert, assert) -> (-, -, -)
+    pure: yes
 func strings.Map: { Go } ({ Go } (Int) -> Int, String) -> String
     go:   func(func(int32) int32, string) string
     conv: (wrap-kelp[(-) -> (assert)], assert) -> (-)
+    pure: no: parameter 1 has type func(rune) rune (a function)
 func strings.NewReader: { Go } (String) -> Go.Ptr<strings.Reader>
     go:   func(string) *strings.Reader
     conv: (assert) -> (-+nil)
+    pure: no: result 1 has type *strings.Reader (a pointer)
 func strings.NewReplacer: { Go } (...String) -> Go.Ptr<strings.Replacer>
     go:   func(...string) *strings.Replacer
     conv: (...assert) -> (-+nil)
+    pure: no: result 1 has type *strings.Replacer (a pointer)
 func strings.Repeat: { Go } (String, Int64) -> String
     go:   func(string, int) string
     conv: (assert, int>go) -> (-)
+    pure: yes
 func strings.ToUpper: { Go } (String) -> String
     go:   func(string) string
     conv: (assert) -> (-)
+    pure: yes
 type strings.Builder: strings.Builder
 method (*strings.Builder).WriteString: { Fail<Go.Error>, Go } (String) -> Int64
     go:   func(string) (int, error)
     conv: (assert) -> (int>kelp) fail
+    pure: no: the receiver has type *strings.Builder (a pointer)
 method (*strings.Builder).String: { Go } () -> String
     go:   func() string
     conv: () -> (-)
+    pure: no: the receiver has type *strings.Builder (a pointer)
 method (*strings.Builder).Grow: { Go } (Int64) -> Unit
     go:   func(int)
     conv: (int>go) -> ()
+    pure: no: the receiver has type *strings.Builder (a pointer)
 
 == time (time)
 func time.Now: { Go } () -> time.Time
     go:   func() time.Time
     conv: () -> (-)
+    pure: no: calls time.runtimeNow: has no Go body (assembly or linkname)
 func time.Since: { Go } (time.Time) -> time.Duration
     go:   func(time.Time) time.Duration
     conv: (assert) -> (-)
+    pure: no: calls time.runtimeIsBubbled: has no Go body (assembly or linkname)
 func time.Sleep: { Go } (time.Duration) -> Unit
     go:   func(time.Duration)
     conv: (assert) -> ()
+    pure: no: has no Go body (assembly or linkname)
 func time.Parse: { Fail<Go.Error>, Go } (String, String) -> time.Time
     go:   func(string, string) (time.Time, error)
     conv: (assert, assert) -> (-) fail
+    pure: no: calls time.parseRFC3339: calls time.parseNanoseconds: calls time.atoi: calls time.leadingInt: reads mutable package variable time.errLeadingInt
 func time.After: unavailable: result 1: channel type <-chan time.Time is not supported in v0
 func time.AfterFunc: { Go } (time.Duration, { Go } () -> Unit) -> Go.Ptr<time.Timer>
     go:   func(time.Duration, func()) *time.Timer
     conv: (assert, wrap-kelp[() -> ()]) -> (-+nil)
+    pure: no: calls time.when: calls time.runtimeNano: has no Go body (assembly or linkname)
 func time.NewTicker: { Go } (time.Duration) -> Go.Ptr<time.Ticker>
     go:   func(time.Duration) *time.Ticker
     conv: (assert) -> (-+nil)
+    pure: no: makes a channel
 const time.Second: time.Duration = 1000000000
     go:   time.Duration
     conv: -
@@ -369,23 +455,30 @@ type time.Duration: time.Duration
 method (time.Duration).String: { Go } () -> String
     go:   func() string
     conv: () -> (-)
+    pure: yes
 method (time.Duration).Seconds: { Go } () -> Float
     go:   func() float64
     conv: () -> (-)
+    pure: yes
 method (time.Time).Format: { Go } (String) -> String
     go:   func(string) string
     conv: (assert) -> (-)
+    pure: no: calls (time.Time).AppendFormat: calls (time.Time).appendFormatRFC3339: calls ...: calls a function value copyenv
 method (time.Time).Unix: { Go } () -> Int64
     go:   func() int64
     conv: () -> (-)
+    pure: no: the receiver has type time.Time (a struct holding mutable data)
 method (time.Time).Add: { Go } (time.Duration) -> time.Time
     go:   func(time.Duration) time.Time
     conv: (assert) -> (-)
+    pure: no: the receiver has type time.Time (a struct holding mutable data)
 method (time.Time).Month: { Go } () -> time.Month
     go:   func() time.Month
     conv: () -> (-)
+    pure: no: calls (time.Time).absSec: calls (*time.Location).get: passes time.initLocal to (*sync.Once).Do, which calls it: calls syscall.Getenv: calls a function value copyenv
 field (*time.Ticker).C: unavailable: channel type <-chan time.Time is not supported in v0
 method (*time.Ticker).Stop: { Go } () -> Unit
     go:   func()
     conv: () -> ()
+    pure: no: uses unsafe.Pointer
 

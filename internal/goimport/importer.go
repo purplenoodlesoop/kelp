@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/tools/go/packages"
 
+	"kelp/internal/diag"
 	"kelp/internal/types"
 )
 
@@ -29,14 +30,23 @@ type Real struct {
 
 	loadMu sync.Mutex // serializes loads
 
+	// Purity list of the project (kelp.pure) and its syntax errors;
+	// listHash identifies its contents for the purity cache.
+	projectPure []PureEntry
+	pureSyntax  []diag.Diagnostic
+	listHash    string
+
 	mu      sync.Mutex // guards everything below
 	pkgs    map[string]*pkgState
 	index   map[string]*typeDesc // every named type known, by "pkg.Name"
+	root    map[string]string    // named type key -> root package whose description holds it
+	pure    map[string]*purityTable
 	sels    map[string]*types.GoObject
 	planner Planner
 
 	stats struct {
-		goRuns, hits, misses, stores atomic.Int64
+		goRuns, hits, misses, stores               atomic.Int64
+		pureRuns, pureHits, pureMisses, pureStores atomic.Int64
 	}
 }
 
@@ -44,7 +54,7 @@ type pkgState struct {
 	pkg     Package
 	err     error
 	desc    *pkgDesc
-	members map[string]*types.GoObject
+	members map[string]*types.GoObject // built on first use, with purity
 	list    []*types.GoObject
 }
 
@@ -56,13 +66,17 @@ type Stats struct {
 	// CacheHits and CacheMisses count packages found or not found in the
 	// on-disk cache; CacheStores counts entries written.
 	CacheHits, CacheMisses, CacheStores int64
+	// PurityRuns counts go/packages loads with function bodies for the
+	// purity analysis; PurityHits, PurityMisses and PurityStores are the
+	// purity cache's counters.
+	PurityRuns, PurityHits, PurityMisses, PurityStores int64
 }
 
 var _ Importer = (*Real)(nil)
 
 // NewReal returns the go/packages importer with its concrete type.
 func NewReal(cfg Config) *Real {
-	r := &Real{cfg: cfg, pkgs: map[string]*pkgState{}, index: map[string]*typeDesc{}, sels: map[string]*types.GoObject{}}
+	r := &Real{cfg: cfg, pkgs: map[string]*pkgState{}, index: map[string]*typeDesc{}, root: map[string]string{}, pure: map[string]*purityTable{}, sels: map[string]*types.GoObject{}}
 	r.planner.Named = r.underlying
 	dir := cfg.Dir
 	if dir == "" {
@@ -75,12 +89,14 @@ func NewReal(cfg Config) *Real {
 	r.env = goEnv(cfg.Env)
 	r.mainModule = moduleLine(filepath.Join(dir, "go.mod"))
 	r.cacheDir = cacheDir(cfg, r.env)
+	r.loadProjectPure()
 	return r
 }
 
 // Stats returns the load statistics.
 func (r *Real) Stats() Stats {
-	return Stats{GoRuns: r.stats.goRuns.Load(), CacheHits: r.stats.hits.Load(), CacheMisses: r.stats.misses.Load(), CacheStores: r.stats.stores.Load()}
+	return Stats{GoRuns: r.stats.goRuns.Load(), CacheHits: r.stats.hits.Load(), CacheMisses: r.stats.misses.Load(), CacheStores: r.stats.stores.Load(),
+		PurityRuns: r.stats.pureRuns.Load(), PurityHits: r.stats.pureHits.Load(), PurityMisses: r.stats.pureMisses.Load(), PurityStores: r.stats.pureStores.Load()}
 }
 
 // goEnv is the go command's environment: the configured one (or the
@@ -372,15 +388,40 @@ func (r *Real) install(path string, d *pkgDesc, err error) {
 		td := &d.Types[i]
 		if _, ok := r.index[td.key()]; !ok {
 			r.index[td.key()] = td
+			r.root[td.key()] = path
 		}
 	}
-	st := &pkgState{pkg: Package{Path: d.Path, Name: d.Name}, desc: d, members: map[string]*types.GoObject{}}
-	for _, m := range d.Members {
-		o := r.memberObject(d.Path, m)
-		st.members[m.Name] = o
-		st.list = append(st.list, o)
+	r.pkgs[path] = &pkgState{pkg: Package{Path: d.Path, Name: d.Name}, desc: d}
+}
+
+// objects builds a package's member objects on first use, after its
+// purity table is available.
+func (r *Real) objects(path string, st *pkgState) {
+	r.mu.Lock()
+	built := st.members != nil
+	r.mu.Unlock()
+	if built {
+		return
 	}
-	r.pkgs[path] = st
+	r.ensurePurity(path)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if st.members != nil {
+		return
+	}
+	t := r.pure[path]
+	members := map[string]*types.GoObject{}
+	var list []*types.GoObject
+	for _, m := range st.desc.Members {
+		o := r.memberObject(st.desc.Path, m)
+		if o.Kind == types.GoObjFunc && t != nil {
+			applyVerdict(o, t.fn(m.Name))
+		}
+		members[m.Name] = o
+		list = append(list, o)
+	}
+	st.list = list
+	st.members = members
 }
 
 func (r *Real) memberObject(pkg string, m memberDesc) *types.GoObject {
@@ -437,6 +478,7 @@ func (r *Real) Member(pkgPath, name string) (*types.GoObject, error) {
 	if st.err != nil {
 		return nil, st.err
 	}
+	r.objects(pkgPath, st)
 	if o := st.members[name]; o != nil {
 		return o, nil
 	}
@@ -449,6 +491,7 @@ func (r *Real) ListMembers(pkgPath string) ([]*types.GoObject, error) {
 	if st.err != nil {
 		return nil, st.err
 	}
+	r.objects(pkgPath, st)
 	return append([]*types.GoObject(nil), st.list...), nil
 }
 
@@ -501,15 +544,30 @@ func (r *Real) Selector(recv types.GoType, name string) (*types.GoObject, error)
 	}
 	if IsError(recv) && name == "Error" {
 		o = r.planner.Method(recv, "", "Error", errorSig)
+		applyVerdict(o, verdict{Why: "is an interface method (dynamic dispatch)"})
 	} else if d := r.selectable(recv); d != nil {
 		i := sort.Search(len(d.Selectors), func(i int) bool { return d.Selectors[i].Name >= name })
 		if i < len(d.Selectors) && d.Selectors[i].Name == name {
 			s := d.Selectors[i]
 			r.mu.Lock()
+			root := r.root[d.key()]
+			r.mu.Unlock()
+			if !s.Field && root != "" {
+				r.ensurePurity(root)
+			}
+			r.mu.Lock()
 			if s.Field {
 				o = r.planner.Field(recv, s.Pkg, name, *s.Type)
 			} else {
 				o = r.planner.Method(recv, s.Pkg, name, *s.Sig)
+				v := verdict{Why: "was not analysed"}
+				if t := r.pure[root]; t != nil {
+					v = t.method(d.key(), name)
+				}
+				if recv.Kind == types.GoPointerType && v.Pure {
+					v = verdict{Why: "the receiver is a pointer (" + recv.String() + "), not an immutable value", BodyPure: true}
+				}
+				applyVerdict(o, v)
 			}
 			r.mu.Unlock()
 		}

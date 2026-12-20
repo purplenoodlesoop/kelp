@@ -211,6 +211,15 @@ type GoFunc struct {
 	// builds it per use, substituting a fresh type for each any-typed
 	// parameter and appending the variadic arguments.
 	Result Type
+	// Pure is set when the Go function is pure (SPEC.md section 9): its
+	// parameters, receiver and results are immutable values and it has no
+	// side effects, so the call needs no Go effect. A pure function may
+	// still panic or not terminate (doc/decisions-goimport.md, "Purity").
+	// Never set in the plan of a callback.
+	Pure bool
+	// ImpureReason says why a function or method is not pure, for
+	// diagnostics and the importer's debug printer; empty when Pure.
+	ImpureReason string
 }
 
 // GoObjectKind classifies a Go package member or selector target.

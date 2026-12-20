@@ -185,7 +185,7 @@ func TestPlans(t *testing.T) {
 		{TypeObject("net/http", "Request"), "type net/http.Request: net/http.Request\n"},
 	}
 	for _, c := range cases {
-		if got := DescribeObject(c.o); got != c.want {
+		if got := noPurity(DescribeObject(c.o)); got != c.want {
 			t.Errorf("got:\n%s\nwant:\n%s", got, c.want)
 		}
 	}
