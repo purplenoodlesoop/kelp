@@ -140,8 +140,9 @@ is an error.
 `Std.Prelude` is imported implicitly, unqualified, by every module except
 itself. This is the only implicit import and it never varies.
 
-A program's entry point is `export { Go } main() -> Unit` in the module given
-to the compiler: `main` is `() -> Unit`. The entry-point signature is checked
+A program's entry point is `main` in the module given to the compiler:
+`export { Go, Async } main() -> Unit`. It is `() -> Unit` and may require
+`Go`, `Async`, both or neither. The entry-point signature is checked
 only for the entry module. `Process.arguments()` and `Process.exit(code)` give
 the program's arguments and exit status.
 
@@ -492,6 +493,7 @@ removes the one it names.
 | `Fail<e>` | Typed failure, declared in `Std.Prelude` | `{ r } try({ Fail<e>, r } () -> a action) -> Result<e, a>`, written in Kelp |
 | `State<s>` | `get() -> s`, `put(s) -> Unit` | `{ r } runState(s initial, { State<s>, r } () -> a action) -> (a, s)`, native |
 | `Test` | `assert(Bool) -> Unit`, `assertEqual(a, a) -> Unit` (structural comparison) | The test runner |
+| `Async` | Starting and awaiting tasks (section 15) | The runtime only: it runs `main`, and each test that requires it, inside a root scope. A program cannot handle it itself. Allowed in `main` and in tests |
 
 The `Async` and `Transaction` effects are described in section 15.
 
@@ -609,7 +611,7 @@ hand-written bindings.
 ```
 server = Http.Server({ Addr = ":8080", Handler = mux })    // create a Go struct
 writer = Io.Writer({ Write = (bytes) -> Bytes.length(bytes) })  // implement a Go interface
-moved = Go.update(server, { Addr = ":9090" })              // a struct by value: a new value
+Go.update(server, { Addr = ":9090" })                      // server is a pointer: changed in place
 message = match err {                                      // type assertion
   Go.Ptr<Os.PathError> pathError -> pathError.Path,
   else -> "other"
@@ -698,9 +700,13 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   They are resolved from the receiver's Go type. A method named without a
   call is a function value.
 - A struct held by value is an immutable snapshot: reading a field is pure
-  and `Go.update` returns a new value. Through a pointer, reads and updates
-  have the `Go` effect. Structs that must not be copied can be held only by
-  pointer.
+  and `Go.update` returns a new value. Through a pointer, reading a field
+  has the `Go` effect, and `Go.update` changes the struct in place, has the
+  `Go` effect and returns `Unit`. A struct that must not be copied, such as
+  one containing a lock (`http.Server`), can be held only by pointer, and
+  creating one with `Type({ ... })` gives a `Go.Ptr<Type>`; creating a struct
+  that may be copied gives a value. The compiler decides which by the rule
+  Go's own vet tool uses for copied locks.
 - A Go type name applied to a record creates a value of that type: for a
   struct the record gives fields (the rest are zero), for an interface it
   gives one function per method.
@@ -739,8 +745,13 @@ not depend on map iteration order; and everything it calls is pure.
 
 - An `error` result that Kelp turns into `Fail` counts as an ordinary result,
   so `strconv.Atoi` is pure.
-- A Kelp array may be passed directly where Go expects a slice; it is
-  converted by copying.
+- A Kelp array may be passed directly where Go expects a slice only when
+  the purity analysis proves the Go function does not write to that
+  parameter; it is then converted by copying. Where the function writes to
+  it, or the analysis cannot tell (an interface method such as `Read`),
+  passing a Kelp array is a compile error, because the function would change
+  a copy that is thrown away (`Sort.Strings(names)`). The error says to make
+  the slice with `Go.arrayToSlice`, keep it, and read it back afterwards.
 - A slice parameter does not prevent purity when the call passes a Kelp
   array, because the conversion copies.
 - The compiler works out from Go source which functions are pure. What it
@@ -915,6 +926,9 @@ A test is a top-level function with no parameters whose requirements include
 `Test`; its name is the test's name. `kelp test` runs every test of the given
 modules. Tests run in source order; pure ones in parallel, ones with the `Go`
 effect one at a time. `kelp test --filter` selects by name.
+
+A test may require `Test`, `Go` and `Async`. One that requires `Async` is
+not cached, because task scheduling is not deterministic.
 
 A test with no requirement other than `Test` is pure; its result may be
 cached (the cache can come after stage 0, but purity must already be computed
