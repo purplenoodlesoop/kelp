@@ -32,6 +32,8 @@ engineer owns this file.
 
 ## Code shape
 
+- Package qualifiers are emitted as markers and resolved when the file is assembled, so a package is imported exactly when its name appears in the emitted text; rendering a type only to compare static types never leaves an unused import.
+
 - Expressions compile to statement lists plus a result expression; control flow (`if`, `match`, blocks, handlers) never uses immediately invoked closures.
 - Evaluation order is kept: when a later argument needs statements, earlier effectful arguments are bound to temporaries first.
 - A match tries arms in order as nested `if` tests. In return position every arm returns. Elsewhere the arms sit in `switch { default: ... }` and a matching arm leaves with `break`. The sequence ends in `rt.Unreachable` unless the last arm cannot fail.
@@ -54,4 +56,4 @@ engineer owns this file.
 - `rt.Main` prints `error: <message>` for runtime failures (unhandled effect, failed nil check, escaped abort). For a foreign panic it prints `panic: <value>` and the stack. It exits with status 1 in both cases.
 - A failed `assert` reports `assertion failed`; a failed `assertEqual` reports both values with `rt.Show`. Both carry the call site's span. A crash reports `panic: <value>` with a trimmed stack and the test's span.
 - `rt.Equal` compares opaque Go values with `==` when their type is comparable and with `reflect.DeepEqual` otherwise; functions are never equal.
-- `Std.Go.sliceToArray` converts Go `int` elements to `Int64` and keeps every other element as it is.
+- `Std.Go.sliceToArray` keeps elements as they are (a Go `int` stays the opaque `Go.Int`); `intsToArray` and `arrayToInts` are the converting forms.
