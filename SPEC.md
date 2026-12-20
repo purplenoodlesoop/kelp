@@ -631,6 +631,17 @@ It starts as soon as milestone 1 passes.
   later in the function; an exported function that mentions an unexported
   type is an error; the entry-point signature is checked only for the entry
   module.
+- Official wrapper libraries live in `lib/` in this repository, as modules
+  under `Lib.*` (`Lib.Sqlite`, `Lib.Telegram`), and ship with the compiler as
+  a source root next to the standard library, so a project needs no manifest
+  to use them. Each wrapper declares the Go modules and versions it needs;
+  `kelp` checks the project's `go.mod` against them and can add what is
+  missing. A wrapper exposes only Kelp types and effects; no Go type appears
+  in its public API.
+- cgo: Go packages that use cgo are supported. `kelp` builds with cgo enabled
+  when a package the program imports needs it, and without it otherwise, so
+  programs that do not need C stay static binaries. Under Nix the C toolchain
+  and libraries are pinned inputs like everything else.
 - A real standard library written in Kelp: persistent `Map` and `Set`,
   `String`, `Array`, `Option` and `Result` helpers, and JSON, calling Go
   underneath where the Go function is pure.
@@ -662,6 +673,7 @@ Approved for now:
 - Instances cannot be declared for record types.
 - Handlers have no state of their own; they use the `State` effect.
 - `assertEqual` compares and prints structurally.
+- Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
 - An instance head must be a constructor applied to distinct variables.
 - A local binding's type annotation cannot introduce new type variables.
 - A match on numbers or strings always needs an `else` arm.
