@@ -412,7 +412,7 @@ Recommendation: design and present before stage 2.
 Behaviour on open records, nested records and aliases is undefined.
 Recommendation: design before stage 2.
 
-## Stage 3
+## Stage 3 — entries 81 to 92 APPROVED as recommended 2026-12-20 (92: module APIs to be drafted as signature files and approved)
 
 ### Semantics
 

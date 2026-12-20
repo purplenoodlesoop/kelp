@@ -75,7 +75,7 @@ that a build system can find a module's imports with a line-based scan:
 ```
 import Std.Map
 import Std.Map as M
-import Std.Option (Option, Some, None, map)
+import Std.Map (Map, insert, get)
 import go "net/http" as Http
 import js "preact" as Preact
 ```
@@ -140,7 +140,7 @@ export { Users, Fail<String> } rename(String id, String name) -> User {
 
 // Pure function, generic over `a`
 first(Array<a> items) -> Option<a> {
-  if arrayLength(items) == 0 { None } else { Some(arrayGet(items, 0)) }
+  Array.get(items, 0)
 }
 
 // Class and instance
@@ -817,12 +817,32 @@ by module (`Array.map`, `Map.insert`, `String.split`); the prelude's
 on integer division by zero, a failed nil check at the Go boundary, a
 literal out of range at run time, or a compiler bug. Modules: `Prelude`,
 `Array`, `Map`, `Set`, `String`, `Char`, `Bytes`, `Json`, `Lazy`, `Task`,
-`Test`, `Go`. Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`,
+`Test`, `Go`, `Bits`, `Debug`, `Process`, and one per numeric type (`Int`,
+`Int64`, `Float` and the rest). Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`,
 `Functor`, `Applicative`, `Monad`, `Foldable`, `Traversable`. `Map` and `Set`
 are hashed and iterate in insertion order, so results are deterministic;
 `SortedMap` and `SortedSet` are ordered by key. `Json.decode` and
 `Json.encode` work on any type through derivation and fail with
 `Fail<JsonError>`.
+
+- Strings: length and indexing count characters, ordering is by character,
+  and there is no normalization. Invalid bytes arriving from Go are replaced
+  with U+FFFD at the boundary.
+- `Int.divide` and `Int.remainder` return `None` only for a zero divisor;
+  every integer type has both.
+- There are no map or set literals; `Map.fromArray([("a", 1)])`.
+- `Debug.log(value)` prints a value and returns it. It is a compile error in
+  a release build.
+- `finally(action, cleanup)` and `using(acquire, release, use)` run the
+  cleanup whether the action finishes, aborts, fails or is cancelled.
+- `main` is `() -> Unit`. `Process.arguments()` and `Process.exit(code)` give
+  the program's arguments and exit status.
+- `Eq`, `Ord` and `Show` exist for every built-in type, for tuples of any
+  size, and for `Option`, `Result` and `Array`.
+- `Map` and `Set` are written in Kelp on one native array primitive; natives
+  never take class dictionaries.
+- The API of each module is drafted as a file of Kelp signatures with
+  documentation comments and approved by the owner before stage 3 is built.
 
 **Go interop.**
 
@@ -952,6 +972,8 @@ Approved for now:
 - No GADTs, type families or higher-rank types.
 - No type holes and no type annotation on an expression; a typed binding
   does that.
+- No local mutable variables or mutable arrays; the compiler's in-place
+  update covers performance.
 - No sequencing sugar for `Monad`; chains use `flatMap` and pipes, and
   effects cover most sequencing.
 - No user-defined operators; the operator set is fixed.
