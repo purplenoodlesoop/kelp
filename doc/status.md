@@ -101,6 +101,13 @@ update keeps the declared type; `Fail` is allowed inside `atomically` and
 discards the writes; declared records may be recursive through a container
 or variant (today the checker rejects any self-reference).
 
+A fourth round added, also unimplemented: `main` and tests may require
+`Async`, which only the runtime handles (today `main` must be exactly
+`{ Go }` and tests may add only `Go`); a Kelp array is passed to a Go slice
+parameter only when the function is proved not to write to it, otherwise a
+compile error; creating a Go struct that must not be copied gives a pointer,
+and `Go.update` on a pointer changes it in place.
+
 ## The spec was consolidated
 
 `SPEC.md` was rewritten on 2026-12-20 so that each subject has one account:
