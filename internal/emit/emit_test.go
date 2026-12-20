@@ -218,18 +218,3 @@ func TestGolden(t *testing.T) {
 		}
 	}
 }
-
-func TestFormatDiff(t *testing.T) {
-	if os.Getenv("KELP_FMTDIFF") == "" {
-		t.Skip()
-	}
-	for _, m := range corpusModules(t) {
-		a, _ := Module(m, opts())
-		f, _ := format.Source(a[0].Content)
-		if !bytes.Equal(f, a[0].Content) {
-			os.WriteFile("/tmp/fmt-a.go", a[0].Content, 0o644)
-			os.WriteFile("/tmp/fmt-b.go", f, 0o644)
-			return
-		}
-	}
-}
