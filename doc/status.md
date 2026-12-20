@@ -44,22 +44,30 @@ done. In short:
 
 ## Owed, in order
 
-1. Finish the typed emitter and delete the boxed one. Besides the design
+1. The three decided changes that alter what is already built, before any
+   more work on the typed emitter, because all three change what it
+   generates: `Int` becomes 64-bit with `Int32` explicit; declared records
+   become distinct types, with `User(record)` to convert and functions on
+   inline record types usable where functions on declared records are
+   expected; trailing commas are accepted and removed by `kelp fmt`. The
+   half-built typed emitter on `wip` assumes a 32-bit `Int`.
+2. Finish the typed emitter and delete the boxed one. Besides the design
    document, it must implement three things the checker now assumes:
    - an effect operation finds the innermost handler frame whose effect name
      and type arguments both match (a lookup by name and position is unsound);
-   - `Num<Int>.fromInt` stops the program when the value is out of range,
-     reporting the literal's location;
+   - `Num<Int>.fromInt` reports an out-of-range value at the literal's
+     location;
    - `floatCmp` is a total order with NaN last.
-2. Small checker follow-ups: a clearer message when `fail(42)` meets only
+3. Small checker follow-ups: a clearer message when `fail(42)` meets only
    `Fail<String>`; remove the unused warning helpers in `internal/diag`.
-3. Draft the API of every standard-library module as a file of Kelp
+4. Draft the API of every standard-library module as a file of Kelp
    signatures with documentation comments under `doc/std-api/`, with a
    numbered list of questions, for the owner to approve before stage 3.
-4. Continuous integration: a workflow running `nix flake check` on Linux and
+5. Continuous integration: a workflow running `nix flake check` on Linux and
    macOS for every pull request. Planned, not set up. Linux has never been
    run, so expect the first run to find something.
-5. Stage 2 onward, as in the plan.
+6. Stage 2 onward, as in the plan. Stage 3 ends with one small real tool
+   written in Kelp in `examples/`.
 
 ## Decided, not implemented
 
@@ -81,6 +89,11 @@ The other four are additions for later stages: crashes fail the task instead
 of the process, with `Task.attempt` (stage 5); `retry()` in transactions
 (stage 5); cleanup runs with cancellation off (stage 5); the syntax freezes
 after the first real rewrite, not at stage 8.
+
+A second round of feedback on the same day added, also unimplemented: two
+crashes that cannot be contained are listed as limitations and decoders get
+a depth limit; `Task.timeout` works inside cleanup; `retry()` in a
+transaction that read nothing is a crash.
 
 ## Working conventions
 
