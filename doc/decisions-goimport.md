@@ -91,7 +91,7 @@ With an empty GOCACHE, the first source load of net/http takes 0.77 s (go list r
 
 ## Purity
 
-The rule is SPEC.md section 12, "Purity of Go functions". The analysis is in `purity.go` (summaries), `puritytable.go` (verdicts, cache, kelp.pure checking), `purelist.go` (list format) and `stdpure.go` (the shipped list).
+The rule is SPEC.md section 9, "Purity". The analysis is in `purity.go` (summaries), `puritytable.go` (verdicts, cache, kelp.pure checking), `purelist.go` (list format) and `stdpure.go` (the shipped list).
 
 - Immutable value: a basic type other than `unsafe.Pointer`, and arrays and structs whose elements and fields are immutable, named or not (`time.Duration`, `[4]int`, `struct{X, Y int}`). Arrays and value structs qualify because Go copies them: the callee gets an independent copy and nothing else can change it. Pointers, slices, maps, channels, funcs, interfaces (so `error` and `any`) and type parameters do not. `time.Time` does not (it holds a `*Location`).
 - A function is pure for Kelp when its receiver, parameters and results are immutable values and its body is free of effects. A variadic `...T` counts as `T`, because Kelp passes a slice it allocates for the call and never shares; writes into it are invisible. This assumes the emitter never passes an existing `Go.Slice` as a variadic argument.
