@@ -1,0 +1,13 @@
+// Uses another module's types, class, instance and effect.
+import Shapes (Shape, Circle, Square, Named, name, Counter, bump, area, twoBumps)
+
+{ Named<a> } names(Array<a> xs) -> String {
+  arrayFold(xs, "", (acc, x) -> acc ++ name(x) ++ " ")
+}
+
+{ Test } acrossModules() -> Unit {
+  assertEqual(4.0, area(Square(2.0)))
+  assertEqual("circle square ", names([Circle(1.0), Square(1.0)]))
+  assertEqual(3, match twoBumps() { bump() -> 1 } + 1)
+  assertEqual(Circle(2.0), Circle(2.0))
+}

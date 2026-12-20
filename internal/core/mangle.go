@@ -92,6 +92,31 @@ func InstanceIdent(id types.InstanceID) string {
 		Escape(id.Head.Module) + Sep + Escape(id.Head.Name)
 }
 
+// DataIdent returns the Go type of a variant type in the typed
+// representation: "A_" + name, declared in the type's module.
+func DataIdent(name string) string { return "A_" + Escape(name) }
+
+// HandlerIdent returns the Go struct type of an effect's handler in the
+// typed representation: "H_" + name, declared in the effect's module.
+func HandlerIdent(effect string) string { return "H_" + Escape(effect) }
+
+// OpField returns the field of a handler struct holding an operation's
+// clause: "O_" + operation name.
+func OpField(op string) string { return "O_" + Escape(op) }
+
+// InstanceMethodIdent returns the Go function implementing one method of
+// an instance in the typed representation, declared in the instance's
+// module next to InstanceIdent(id). It has one fragment more than every
+// InstanceIdent, so the two never collide.
+func InstanceMethodIdent(id types.InstanceID, method string) string {
+	return InstanceIdent(id) + Sep + Escape(method)
+}
+
+// BoxConvIdent returns the generic function converting the type arguments
+// of a variant type, used to box and unbox values at the boundary of
+// higher-kinded code: "B_" + name, declared in the type's module.
+func BoxConvIdent(name string) string { return "B_" + Escape(name) }
+
 // DefaultMethodName returns the Kelp-level name of a class's default
 // method Def ("Show$default$show"); it cannot clash with a source name.
 func DefaultMethodName(class, method string) string { return class + "$default$" + method }

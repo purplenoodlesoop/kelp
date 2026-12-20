@@ -1,0 +1,43 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0219",
+        "file": "Main.kelp",
+        "line": 1,
+        "col": 5,
+        "message": "the constant a depends on itself: a -\u003e b -\u003e a"
+      },
+      {
+        "code": "E0402",
+        "file": "Main.kelp",
+        "line": 7,
+        "col": 28,
+        "message": "abort may not appear inside a lambda"
+      },
+      {
+        "code": "E0454",
+        "file": "Main.kelp",
+        "line": 14,
+        "col": 5,
+        "message": "float literals are not allowed in patterns"
+      },
+      {
+        "code": "E0453",
+        "file": "Main.kelp",
+        "line": 23,
+        "col": 5,
+        "message": "this arm is unreachable: the arms before it match every value it matches"
+      },
+      {
+        "code": "E0409",
+        "file": "Main.kelp",
+        "line": 28,
+        "col": 3,
+        "message": "it is not known which Fail this reaches: Fail\u003cString\u003e or Fail\u003cInt\u003e"
+      }
+    ]
+  }
+}

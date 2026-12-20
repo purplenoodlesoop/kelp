@@ -1,0 +1,73 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (data Main.Option (a:Type) (Nothing #0) (Just #1 a))
+  (def Main.map : (Int) -> Int
+    (x#1)
+    (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) x#1 (lit Int 1)))
+  (def Main.useBoth : () -> Option<Int>
+    ()
+    (call
+      (method Std.Prelude.Functor map #0 <Int, Int, {}>
+        (inst Std.Prelude.Functor@Std.Prelude.Option))
+      (con Std.Prelude.Option Some #0 <Int> (call (global Main.map) (lit Int 1)))
+      (lambda
+        (n#2)
+        (call
+          (method Std.Prelude.Num mul #2 (inst Std.Prelude.Num@Std.Prelude.Int))
+          n#2
+          (lit Int 2)))))
+  (def Main.local : () -> Main.Option<Int> () (con Main.Option Just #1 <Int> (lit Int 1)))
+  (def Main.a : Int (lit Int 1))
+  (def Main.b : Int
+    (call
+      (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+      (global Main.a)
+      (call (global Main.inc) (global Main.a))))
+  (def Main.inc : (Int) -> Int
+    (n#3)
+    (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) n#3 (lit Int 1)))
+  (def Main.countdown : (Int) -> Int
+    (n#4)
+    (if
+      (call (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Int)) n#4 (lit Int 0))
+      (lit Int 0)
+      (call
+        (global Main.countdown)
+        (call
+          (method Std.Prelude.Num sub #1 (inst Std.Prelude.Num@Std.Prelude.Int))
+          n#4
+          (lit Int 1)))))
+  (def Main.safe : { Fail<String> } () -> Int
+    ()
+    (handle #1
+      (perform Std.Prelude.Fail fail #0 <String, Int> (lit String "x"))
+      (handler Std.Prelude.Fail <String> (clause fail #0 (_#7) (abort #1 (lit Int 0))))
+      (return result#5 (match result#5 (arm n#6 n#6)))))
+  (foreign-data Std.Prelude.Option)
+  (foreign-effects Std.Prelude.Fail)
+  (foreign-classes Std.Prelude.Eq Std.Prelude.Functor Std.Prelude.Num))
+== Bad.kelp
+Bad.kelp:3:28: error[E0402]: abort may not appear inside a lambda
+3 |     fail(_) -> abort () -> abort 1,
+  |                            ^~~~~~~
+    note: the lambda could run after the match has finished, when there is nothing left to abort; abort in the operation arm itself
+Bad.kelp:8:5: error[E0219]: the constant x depends on itself: x -> y -> z -> x
+8 | Int x = y + 1
+  |     ^
+    note: a constant is evaluated once, on first use; its value cannot need the constant itself
+Bad.kelp:16:5: error[E0219]: the constant self depends on itself: self -> self
+16 | Int self = self
+   |     ^~~~
+    note: a constant is evaluated once, on first use; its value cannot need the constant itself
+Bad.kelp:20:5: error[E0454]: float literals are not allowed in patterns
+20 |     0.0 -> True,
+   |     ^~~
+    note: floats compare by IEEE rules (NaN is not equal to itself); test the value with an if instead
+Bad.kelp:21:5: error[E0454]: a pattern cannot match a Float: float literals are not allowed in patterns
+21 |     0 -> True,
+   |     ^
+    note: floats compare by IEEE rules (NaN is not equal to itself); test the value with an if instead
+Bad.kelp:27:11: error[E0203]: the prelude does not export a value named nothing
+27 |   Prelude.nothing(1)
+   |           ^~~~~~~

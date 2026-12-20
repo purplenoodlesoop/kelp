@@ -1,0 +1,76 @@
+Several effects of one name in a row (SPEC.md section 6, "Further
+rules"): an operation reaches the effect whose type arguments match the
+call, and a handler removes the one it names.
+-- Main.kelp --
+import Std.Go
+import go "os" as Os
+
+type MyError {
+  NotFound(String),
+  Broken(String)
+}
+
+// A wrapper calls Go (Fail<Go.Error>) and raises its own Fail<MyError>:
+// the handling match takes the Go failure, the outer Fail<MyError> stays.
+{ Go, Fail<MyError> } open(String path) -> Go.Ptr<Os.File> {
+  if path == "" {
+    fail(NotFound("empty path"))
+  } else {
+    match Os.Open(path) {
+      fail(e) -> abort fail(Broken(Go.errorMessage(e))),
+      else f -> f
+    }
+  }
+}
+
+// Both in one row: each call reaches its own label.
+{ Go, Fail<Go.Error>, Fail<MyError> } both(String path) -> Go.Ptr<Os.File> {
+  if path == "" { fail(NotFound("empty")) } else { Os.Open(path) }
+}
+
+// Nested try: the inner one removes Fail<Go.Error>, the outer Fail<MyError>.
+{ Go } useBoth() -> Result<MyError, Result<Go.Error, Go.Ptr<Os.File>>> {
+  try(() -> try(() -> both("x")))
+}
+
+// Two states: literals default to Int, and a typed binding picks a label.
+{ State<Int>, State<String> } counter() -> Unit {
+  put(1)
+  put("x")
+  Int n = get()
+  String s = get()
+  put(n + 1)
+  put(s ++ "!")
+}
+
+runBoth() -> ((Unit, String), Int) {
+  runState(0, () -> runState("", () -> counter()))
+}
+
+// A handler whose type arguments nothing fixes takes the innermost match.
+{ Fail<String> } inner() -> Int {
+  fail("inner")
+}
+
+{ Fail<String> } catches() -> Int {
+  match inner() {
+    fail(_) -> abort 0,
+    else n -> n
+  }
+}
+
+// An integer literal defaults to Int and so reaches Fail<Int>.
+{ Fail<String>, Fail<Int> } code() -> Int {
+  fail(3)
+}
+-- Bad.kelp --
+// The argument's type is never determined: Fail<String> or Fail<Int>?
+{ Fail<String>, Fail<Int> } pick(Array<Int> xs) -> Int {
+  fail(arrayGet([], 0))
+}
+
+// The only label the literal could reach is Fail<String>, so the literal
+// would have to be a String.
+{ Fail<String> } wrongArgs() -> Int {
+  fail(42)
+}

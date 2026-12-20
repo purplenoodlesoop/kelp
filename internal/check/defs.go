@@ -58,6 +58,7 @@ func (c *checker) checkBodies() *core.Module {
 	for _, li := range c.insts {
 		mod.Instances = append(mod.Instances, c.checkInstance(li))
 	}
+	c.checkConstantCycles(mod)
 	c.collectForeign(mod)
 	return mod
 }

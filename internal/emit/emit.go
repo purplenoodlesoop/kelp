@@ -9,6 +9,7 @@
 package emit
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/format"
@@ -72,9 +73,8 @@ func Module(m *core.Module, opt Options) (files []File, err error) {
 			err = fmt.Errorf("emit %s: internal error: %v", m.Name, r)
 		}
 	}()
-	e := newEmitter(m, opt)
-	src := e.module()
-	out, ferr := format.Source(src)
+	src := newTEmitter(m, opt).module()
+	out, ferr := formatStable(src)
 	if ferr != nil {
 		return nil, fmt.Errorf("emit %s: generated Go does not parse (emitter bug): %v\n%s", m.Name, ferr, numbered(src))
 	}
@@ -172,4 +172,19 @@ func lineFile(opt Options, module, spanFile string) string {
 	}
 	ups := strings.Repeat("../", strings.Count(core.PackageDir(module), "/")+1)
 	return path.Join(ups, opt.ProjectFromGen, spanFile)
+}
+
+// formatStable runs go/format until its output no longer changes: one pass
+// is not always idempotent on function literals whose result type is a
+// struct spanning several lines.
+func formatStable(src []byte) ([]byte, error) {
+	out, err := format.Source(src)
+	for i := 0; err == nil && i < 3; i++ {
+		next, ferr := format.Source(out)
+		if ferr != nil || bytes.Equal(next, out) {
+			break
+		}
+		out = next
+	}
+	return out, err
 }

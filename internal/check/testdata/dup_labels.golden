@@ -1,0 +1,97 @@
+== Main.kelp
+(module Main
+  (import Std.Go)
+  (import Std.Prelude)
+  (go-import "os" Os)
+  (data Main.MyError () (NotFound #0 String) (Broken #1 String))
+  (def Main.open : { Go, Fail<Main.MyError> } (String) -> Go.Ptr<os.File>
+    (path#1)
+    (if
+      (call
+        (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
+        path#1
+        (lit String ""))
+      (perform Std.Prelude.Fail fail #0 <Main.MyError, Go.Ptr<os.File>>
+        (con Main.MyError NotFound #0 (lit String "empty path")))
+      (handle #1
+        (gocall (os.Open fail) path#1)
+        (handler Std.Prelude.Fail <Go.Error>
+          (clause fail #0
+            (e#4)
+            (abort #1
+              (perform Std.Prelude.Fail fail #0 <Main.MyError, Go.Ptr<os.File>>
+                (con Main.MyError Broken #1 (call (global Std.Go.errorMessage) e#4))))))
+        (return result#2 (match result#2 (arm f#3 f#3))))))
+  (def Main.both : { Go, Fail<Go.Error>, Fail<Main.MyError> } (String) -> Go.Ptr<os.File>
+    (path#5)
+    (if
+      (call
+        (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
+        path#5
+        (lit String ""))
+      (perform Std.Prelude.Fail fail #0 <Main.MyError, Go.Ptr<os.File>>
+        (con Main.MyError NotFound #0 (lit String "empty")))
+      (gocall (os.Open fail) path#5)))
+  (def Main.useBoth : { Go } () -> Result<Main.MyError, Result<Go.Error, Go.Ptr<os.File>>>
+    ()
+    (call
+      (global Std.Prelude.try <{ Go }, Result<Go.Error, Go.Ptr<os.File>>, Main.MyError>)
+      (lambda
+        ()
+        (call
+          (global Std.Prelude.try <{ Fail<Main.MyError>, Go }, Go.Ptr<os.File>, Go.Error>)
+          (lambda () (call (global Main.both) (lit String "x")))))))
+  (def Main.counter : { State<Int>, State<String> } () -> Unit
+    ()
+    (block
+      (do (perform Std.Prelude.State put #1 <Int> (lit Int 1)))
+      (do (perform Std.Prelude.State put #1 <String> (lit String "x")))
+      (let n#6 (perform Std.Prelude.State get #0 <Int>))
+      (let s#7 (perform Std.Prelude.State get #0 <String>))
+      (do
+        (perform Std.Prelude.State put #1 <Int>
+          (call
+            (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+            n#6
+            (lit Int 1))))
+      (perform Std.Prelude.State put #1 <String>
+        (call
+          (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+          s#7
+          (lit String "!")))))
+  (def Main.runBoth : () -> ((Unit, String), Int)
+    ()
+    (call
+      (global Std.Prelude.runState <{}, Int, (Unit, String)>)
+      (lit Int 0)
+      (lambda
+        ()
+        (call
+          (global Std.Prelude.runState <{ State<Int> }, String, Unit>)
+          (lit String "")
+          (lambda () (call (global Main.counter)))))))
+  (def Main.inner : { Fail<String> } () -> Int
+    ()
+    (perform Std.Prelude.Fail fail #0 <String, Int> (lit String "inner")))
+  (def Main.catches : { Fail<String> } () -> Int
+    ()
+    (handle #2
+      (call (global Main.inner))
+      (handler Std.Prelude.Fail <String> (clause fail #0 (_#10) (abort #2 (lit Int 0))))
+      (return result#8 (match result#8 (arm n#9 n#9)))))
+  (def Main.code : { Fail<String>, Fail<Int> } () -> Int
+    ()
+    (perform Std.Prelude.Fail fail #0 <Int, Int> (lit Int 3)))
+  (foreign-data Std.Prelude.Result)
+  (foreign-effects Std.Prelude.Fail Std.Prelude.Go Std.Prelude.State)
+  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Num))
+== Bad.kelp
+Bad.kelp:3:3: error[E0409]: it is not known which Fail this reaches: Fail<String> or Fail<Int>
+3 |   fail(arrayGet([], 0))
+  |   ^~~~~~~~~~~~~~~~~~~~~
+    note: an operation reaches the effect whose type arguments match the call; here they are never determined
+    note: state the type with a binding before the call, for example `String value = ...`, and pass that value
+Bad.kelp:9:8: error[E0304]: no instance Num<String>
+9 |   fail(42)
+  |        ^~
+    note: an integer literal needs a type with an instance of Num: Int, Int64, Float or another number type

@@ -1,0 +1,37 @@
+// A row holding one effect with different type arguments: an operation
+// reaches the label whose name and type arguments match, whatever the
+// order of the handlers.
+
+{ Fail<Int>, Fail<String> } code(Int n) -> Int {
+  if n == 0 { fail(-1) } else if n == 1 { fail("one") } else { n }
+}
+
+{ State<Int>, State<String> } both() -> String {
+  Int n = get()
+  put(n + 1)
+  String s = get()
+  put(s ++ "!")
+  Int m = get()
+  String t = get()
+  show(m) ++ t
+}
+
+{ Test } innerTryCatchesItsOwnLabel() -> Unit {
+  assertEqual(Ok(Err(-1)), try(() -> try(() -> code(0))))
+  assertEqual(Err("one"), try(() -> try(() -> code(1))))
+  assertEqual(Ok(Ok(5)), try(() -> try(() -> code(5))))
+}
+
+{ Test } handlersInEitherOrder() -> Unit {
+  (inner, s) = runState("a", () -> runState(1, () -> both()))
+  (text, n) = inner
+  assertEqual("2a!", text)
+  assertEqual(2, n)
+  assertEqual("a!", s)
+}
+
+// Through a function value whose row has both labels.
+{ Test } throughFunctionValues() -> Unit {
+  f = (n) -> code(n)
+  assertEqual(Ok(Err(-1)), try(() -> try(() -> f(0))))
+}

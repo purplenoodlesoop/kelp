@@ -155,6 +155,9 @@ intMul(Int, Int) -> Int
 intDiv(Int, Int) -> Int
 intMod(Int, Int) -> Int
 intNegate(Int) -> Int
+// Stops the program when the value does not fit in Int: Num<Int>.fromInt
+// is how an integer literal becomes an Int when its type is known only at
+// run time (SPEC.md section 6, "Further rules").
 intFromInt64(Int64) -> Int
 
 int64Eq(Int64, Int64) -> Bool
@@ -167,6 +170,8 @@ int64Div(Int64, Int64) -> Int64
 int64Mod(Int64, Int64) -> Int64
 int64Negate(Int64) -> Int64
 
+// floatEq is IEEE equality (NaN equals nothing); floatCmp is a total order
+// with NaN after every other value and equal to itself, -0.0 equal to 0.0.
 floatEq(Float, Float) -> Bool
 floatCmp(Float, Float) -> Int
 floatShow(Float) -> String
@@ -259,8 +264,20 @@ instance Eq<Float> {
   eq(left, right) { floatEq(left, right) }
 }
 
+// compare is a total order with NaN last (floatCmp); lt, le, gt and ge
+// follow IEEE 754 and are false when either side is NaN (SPEC.md
+// section 6, "Further rules").
 instance Ord<Float> {
-  compare(left, right) { ordering(floatCmp(left, right)) }
+  compare(left, right) { ordering(floatCmp(left, right)) },
+  lt(left, right) { notNaN(left, right) && floatCmp(left, right) < 0 },
+  le(left, right) { notNaN(left, right) && floatCmp(left, right) <= 0 },
+  gt(left, right) { notNaN(left, right) && floatCmp(left, right) > 0 },
+  ge(left, right) { notNaN(left, right) && floatCmp(left, right) >= 0 }
+}
+
+// Neither value is NaN: NaN is the only float not equal to itself.
+notNaN(Float left, Float right) -> Bool {
+  floatEq(left, left) && floatEq(right, right)
 }
 
 instance Show<Float> {

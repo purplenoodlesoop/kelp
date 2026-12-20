@@ -1,0 +1,26 @@
+// Option/Result pipeline (bench/pipeline).
+
+import Std.Go
+import go "strconv" as Strconv
+import go "kelpbench/pipeline/acct" as Acct
+
+{ Go } parse(String s) -> Result<String, Int> {
+  match try(() -> Strconv.Atoi(s)) {
+    Ok(n) -> Ok(fromInt(n)),
+    Err(_) -> Err(s)
+  }
+}
+
+find(Array<Go.Ptr<Acct.Acct>> table, Int id) -> Option<Go.Ptr<Acct.Acct>> {
+  if id >= 0 && id < arrayLength(table) { Some(arrayGet(table, id)) } else { None }
+}
+
+export { Go } total(Array<String> inputs, Array<Go.Ptr<Acct.Acct>> table) -> Int64 {
+  arrayFold(inputs, 0, (acc, s) -> match parse(s) {
+    Ok(id) -> match find(table, id) {
+      Some(a) -> acc + a.Balance,
+      None -> acc
+    },
+    Err(_) -> acc
+  })
+}

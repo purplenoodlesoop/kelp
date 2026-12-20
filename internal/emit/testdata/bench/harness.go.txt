@@ -1,0 +1,302 @@
+package harness
+
+// Benchmarks of the code emitted by the typed emitter (L* packages) next
+// to the hand-written development forms (bench/*/dev) and idiomatic Go
+// (bench/*) of the measurement prototype. See internal/emit/bench_test.go.
+
+import (
+	"fmt"
+	"testing"
+
+	LEffects "example.org/t/_kelp/gen/Effects"
+	LList "example.org/t/_kelp/gen/List"
+	LPipeline "example.org/t/_kelp/gen/Pipeline"
+	LPoly "example.org/t/_kelp/gen/Poly"
+	LRecords "example.org/t/_kelp/gen/Records"
+	LService "example.org/t/_kelp/gen/Service"
+	LPrelude "example.org/t/_kelp/gen/Std/Prelude"
+	LTree "example.org/t/_kelp/gen/Tree"
+
+	"kelpbench/effects"
+	effdev "kelpbench/effects/dev"
+	"kelpbench/list"
+	listdev "kelpbench/list/dev"
+	"kelpbench/pipeline"
+	pipedev "kelpbench/pipeline/dev"
+	"kelpbench/poly"
+	polydev "kelpbench/poly/dev"
+	"kelpbench/records"
+	recdev "kelpbench/records/dev"
+	"kelpbench/service"
+	servdev "kelpbench/service/dev"
+	"kelpbench/service/prices"
+	"kelpbench/std"
+	"kelpbench/tree"
+	treedev "kelpbench/tree/dev"
+)
+
+type item = struct {
+	F_active bool
+	F_id     int32
+	F_price  float64
+	F_qty    float64
+}
+
+var (
+	listN        = int32(1000000)
+	pipeInputs   = pipeline.Inputs(10000, 1000)
+	pipeTable    = pipeline.Table(1000)
+	recItems     = records.Items(10000)
+	kelpItems    = toKelpItems(recItems)
+	treeIns      = tree.Keys(100000, 1)
+	treeLook     = append(tree.Keys(50000, 1), tree.Keys(50000, 2)...)
+	polyInts     = func() []int32 { x := make([]int32, 10000); for i := range x { x[i] = int32(i) }; return x }()
+	polyFloats   = func() []float64 { x := make([]float64, 10000); for i := range x { x[i] = float64(i) / 2 }; return x }()
+	body, priceM = service.Input(1000)
+	priceTable   = prices.New(priceM)
+
+	sinkI32 int32
+	sinkI64 int64
+	sinkF   float64
+	sinkS   string
+	sinkA   any
+)
+
+func toKelpItems(xs []records.Item) []item {
+	out := make([]item, len(xs))
+	for i, x := range xs {
+		out[i] = item{F_active: x.F_active, F_id: x.F_id, F_price: x.F_price, F_qty: float64(x.F_qty)}
+	}
+	return out
+}
+
+func TestAgree(t *testing.T) {
+	if LList.V_listBench(listN) != list.SumSlice(listN) {
+		t.Error("list")
+	}
+	if LPipeline.V_total(pipeInputs, pipeTable) != pipeline.Total(pipeInputs, pipeTable) {
+		t.Error("pipeline")
+	}
+	if got, want := LRecords.V_pipeline(kelpItems), records.Pipeline(recItems); got != want {
+		t.Errorf("records: %v, want %v", got, want)
+	}
+	if LTree.V_workload(treeIns, treeLook) != tree.Workload(treeIns, treeLook) {
+		t.Error("tree")
+	}
+	if LPoly.V_sumInts(polyInts) != poly.Sum(polyInts) || LPoly.V_sumFloats(polyFloats) != poly.Sum(polyFloats) {
+		t.Error("poly sum")
+	}
+	for _, d := range []int32{1, 5, 20} {
+		if LEffects.V_effectBench(d, 1000) != 1000 {
+			t.Error("effects")
+		}
+	}
+	if LEffects.V_tryAll(100000) != effects.TryAll(100000) {
+		t.Error("tryAll")
+	}
+	if got, want := LService.V_respond(body, priceTable), service.Respond(body, priceM); got != want {
+		t.Errorf("service:\n%.200s\nwant\n%.200s", got, want)
+	}
+}
+
+func BenchmarkList(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = LList.V_listBench(listN)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = listdev.V_listBench(listN)
+		}
+	})
+	b.Run("golinked", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = list.SumLinked(listN)
+		}
+	})
+}
+
+func BenchmarkPipeline(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LPipeline.V_total(pipeInputs, pipeTable)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = pipedev.V_total(pipeInputs, pipeTable)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = pipeline.Total(pipeInputs, pipeTable)
+		}
+	})
+}
+
+func BenchmarkRecordsPipeline(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkF = LRecords.V_pipeline(kelpItems)
+		}
+	})
+	b.Run("emitted-openrow", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkF = LRecords.V_pipelineRow(kelpItems)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkF = recdev.V_pipeline(recItems)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkF = records.Pipeline(recItems)
+		}
+	})
+}
+
+func BenchmarkRecordsSimulate(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = LRecords.V_simulate(toKelpItems(recItems), 10)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = recdev.V_simulate(records.Items(10000), 10)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = records.Simulate(records.Items(10000), 10)
+		}
+	})
+}
+
+func BenchmarkTree(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = LTree.V_workload(treeIns, treeLook)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = treedev.V_count(treedev.V_build(treeIns), treeLook)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = tree.Workload(treeIns, treeLook)
+		}
+	})
+}
+
+func BenchmarkPolySumInt(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = LPoly.V_sumInts(polyInts)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = polydev.V_sumInts(polyInts)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = poly.Sum(polyInts)
+		}
+	})
+}
+
+func BenchmarkPolyMapArray(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = LPoly.V_incArray(polyInts)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = polydev.V_incArray(polyInts)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = poly.IncAll(polyInts)
+		}
+	})
+}
+
+func BenchmarkPolyMapOption(b *testing.B) {
+	ko := LPrelude.A_Option[int32]{Tag: 0, Some_0: 41}
+	ho := std.Option[int32]{Tag: 0, Some_0: 41}
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = LPoly.V_incOption(ko)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = polydev.V_incOption(ho)
+		}
+	})
+}
+
+func BenchmarkEffects(b *testing.B) {
+	for _, d := range []int32{1, 5, 20} {
+		b.Run(fmt.Sprintf("depth%d/emitted", d), func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				sinkI32 = LEffects.V_effectBench(d, 10000000)
+			}
+		})
+		b.Run(fmt.Sprintf("depth%d/handdev", d), func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				sinkI32 = effdev.V_effectBench(d, 10000000)
+			}
+		})
+		b.Run(fmt.Sprintf("depth%d/go", d), func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				sinkI32 = effects.Bench(d, 10000000)
+			}
+		})
+	}
+}
+
+func BenchmarkTry(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = LEffects.V_tryAll(100000)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = effdev.V_tryAll(100000)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI32 = effects.TryAll(100000)
+		}
+	})
+}
+
+func BenchmarkService(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkS = LService.V_respond(body, priceTable)
+		}
+	})
+	b.Run("handdev", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkS = servdev.V_respond(body, priceM)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkS = service.Respond(body, priceM)
+		}
+	})
+}

@@ -4,57 +4,21 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
-	"regexp"
-	"strings"
 	"testing"
 
-	"kelp"
 	"kelp/internal/types"
 )
 
-// nativeDecl matches a top-level function or constant declared without a
-// body: "[export] [{ reqs }] name(params) -> Result" or "[export] Type name"
-// on one line, not followed by a block or "=".
-var nativeFunc = regexp.MustCompile(`^(?:export\s+)?(?:\{[^}]*\}\s*)?([a-z_][A-Za-z0-9_]*)\(.*\)\s*->\s*[^{=]*$`)
-
-// stdNatives lists the natives declared in the embedded standard library,
-// as rt function names.
-func stdNatives(t *testing.T) []string {
-	var out []string
-	err := fs.WalkDir(kelp.StdFS, "std", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".kelp") {
-			return err
-		}
-		data, err := fs.ReadFile(kelp.StdFS, p)
-		if err != nil {
-			return err
-		}
-		module := strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(p, "std/"), ".kelp"), "/", ".")
-		depth := 0
-		for _, line := range strings.Split(string(data), "\n") {
-			l := strings.TrimSpace(line)
-			if i := strings.Index(l, "//"); i >= 0 {
-				l = strings.TrimSpace(l[:i])
-			}
-			if depth == 0 {
-				if m := nativeFunc.FindStringSubmatch(l); m != nil {
-					out = append(out, types.NativeName(types.QName{Module: module, Name: m[1]}))
-				}
-			}
-			depth += strings.Count(l, "{") - strings.Count(l, "}")
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-// TestEveryNativeIsImplemented: each native of std/ exists in rt with the
-// ordinary calling convention (a *Ctx first, then one any per parameter).
+// TestEveryNativeIsImplemented: each native of the standard library exists
+// in rt with the typed calling convention its scheme gives: a *Ctx first
+// when the declaration has an effect row variable, then one parameter per
+// Kelp parameter, and one result; as many type parameters as the scheme
+// has variables of kind *.
 func TestEveryNativeIsImplemented(t *testing.T) {
+	loadStd()
+	if stdErr != "" {
+		t.Fatal(stdErr)
+	}
 	funcs := map[string]*ast.FuncDecl{}
 	fset := token.NewFileSet()
 	for _, f := range Runtime() {
@@ -68,32 +32,66 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 			}
 		}
 	}
-	natives := stdNatives(t)
-	if len(natives) < 40 {
-		t.Fatalf("found only %d natives in std/; the scanner is out of date", len(natives))
-	}
-	t.Logf("%d natives: %s", len(natives), strings.Join(natives, " "))
-	for _, n := range natives {
-		fd := funcs[n]
-		if fd == nil {
-			t.Errorf("native %s is declared in std/ but not implemented in rt", n)
-			continue
-		}
-		ps := fd.Type.Params.List
-		if len(ps) == 0 {
-			t.Errorf("%s: missing *Ctx parameter", n)
-			continue
-		}
-		if star, ok := ps[0].Type.(*ast.StarExpr); !ok || star.X.(*ast.Ident).Name != "Ctx" {
-			t.Errorf("%s: first parameter is not *Ctx", n)
-		}
-		for _, p := range ps[1:] {
-			if id, ok := p.Type.(*ast.Ident); !ok || id.Name != "any" {
-				t.Errorf("%s: parameters after the context must be any", n)
+	n := 0
+	for _, mod := range stdModules {
+		for _, d := range stdCore[mod].Defs {
+			if !d.Native {
+				continue
+			}
+			n++
+			name := types.NativeName(d.Name)
+			fd := funcs[name]
+			if fd == nil {
+				t.Errorf("native %s is declared in std but not implemented in rt as %s", d.Name, name)
+				continue
+			}
+			fn, ok := d.Scheme.Type.(*types.Func)
+			if !ok {
+				t.Errorf("%s: constant natives are not expected", d.Name)
+				continue
+			}
+			want := len(fn.Params)
+			_, tail := rowSplit(fn.Effects)
+			if tail != nil {
+				want++
+			}
+			got := 0
+			for _, p := range fd.Type.Params.List {
+				if len(p.Names) == 0 {
+					got++
+				} else {
+					got += len(p.Names)
+				}
+			}
+			if got != want {
+				t.Errorf("%s: %d parameters, want %d", name, got, want)
+			}
+			if tail != nil {
+				if star, ok := fd.Type.Params.List[0].Type.(*ast.StarExpr); !ok || star.X.(*ast.Ident).Name != "Ctx" {
+					t.Errorf("%s: the first parameter must be the *Ctx of the row tail", name)
+				}
+			}
+			stars := 0
+			for _, v := range d.Scheme.Vars {
+				if isStar(v.Kind) {
+					stars++
+				}
+			}
+			tps := 0
+			if fd.Type.TypeParams != nil {
+				for _, p := range fd.Type.TypeParams.List {
+					tps += len(p.Names)
+				}
+			}
+			if tps != stars {
+				t.Errorf("%s: %d type parameters, want %d", name, tps, stars)
+			}
+			if r := fd.Type.Results; r == nil || len(r.List) != 1 {
+				t.Errorf("%s: want exactly one result", name)
 			}
 		}
-		if r := fd.Type.Results; r == nil || len(r.List) != 1 || r.List[0].Type.(*ast.Ident).Name != "any" {
-			t.Errorf("%s: result must be any", n)
-		}
+	}
+	if n < 40 {
+		t.Fatalf("found only %d natives in std", n)
 	}
 }

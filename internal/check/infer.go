@@ -19,7 +19,7 @@ type body struct {
 	owner    *topDef
 	wanted   []*wanted
 	sites    []effSite
-	pending  []pendingRow
+	pending  []*pendingRow
 	deferred []*deferredSel
 }
 
@@ -80,6 +80,9 @@ type ctx struct {
 	amb    *types.EffectRow
 	origin *ambOrigin
 	clause *clauseCtx
+	// lambdaInClause is set inside a lambda written in an operation arm,
+	// where abort is not allowed (SPEC.md section 6, "Further rules").
+	lambdaInClause bool
 }
 
 type originKind uint8
@@ -213,9 +216,13 @@ func (c *checker) numericType(t types.Type) bool {
 func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 	switch e := e.(type) {
 	case *syntax.IntLit:
-		return c.intLit(x, e.Span(), e.Value, false)
+		return c.intLit(x, e.Span(), e.Value, e.Neg)
 	case *syntax.FloatLit:
-		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Float}, Kind: core.LitFloat, Float: e.Value}, types.Float
+		v := e.Value
+		if e.Neg {
+			v = -v
+		}
+		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Float}, Kind: core.LitFloat, Float: v}, types.Float
 	case *syntax.StringLit:
 		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.String}, Kind: core.LitString, Str: e.Value}, types.String
 	case *syntax.BoolLit:
@@ -370,7 +377,7 @@ func schemeArity(s *types.Scheme) int {
 func (c *checker) instantiateGlobal(x *ctx, span diag.Span, q types.QName, sc *types.Scheme) (core.Expr, types.Type) {
 	t, cs, metas := types.Instantiate(&c.supply, sc, level)
 	t = c.openRow(t)
-	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs), TypeArgs: metaTypes(metas)}
+	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs), TypeArgs: metaTypes(metas), Scheme: sc}
 	if len(cs) == 0 {
 		return g, t
 	}
@@ -574,14 +581,8 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 }
 
 func isNumberLiteral(e syntax.Expr) bool {
-	switch e := stripParens(e).(type) {
-	case *syntax.IntLit:
-		return true
-	case *syntax.Unary:
-		_, ok := stripParens(e.X).(*syntax.IntLit)
-		return ok && e.Op == syntax.OpNeg
-	}
-	return false
+	_, ok := stripParens(e).(*syntax.IntLit)
+	return ok
 }
 
 func (c *checker) inferArgs(x *ctx, args []syntax.Expr) {
@@ -802,7 +803,7 @@ func (c *checker) inferLambda(x *ctx, e *syntax.Lambda, want *types.Func, origin
 		origin = &ambOrigin{kind: originInferred}
 	}
 	params, en, lets := c.bindParams(x, e.Params, ps)
-	inner := &ctx{b: x.b, tvs: x.tvs, env: en, amb: row, origin: origin, clause: x.clause}
+	inner := &ctx{b: x.b, tvs: x.tvs, env: en, amb: row, origin: origin, lambdaInClause: x.clause != nil || x.lambdaInClause}
 	var bodyCore core.Expr
 	if res != nil {
 		bodyCore = c.check(inner, e.Body, res)
@@ -1101,12 +1102,8 @@ func (c *checker) inferUnary(x *ctx, e *syntax.Unary) (core.Expr, types.Type) {
 		v := c.check(x, e.X, types.Bool)
 		return &core.BoolOp{Info: core.Info{Span: e.Span(), Type: types.Bool}, Op: core.Not, X: v}, types.Bool
 	}
-	switch lit := stripParens(e.X).(type) {
-	case *syntax.IntLit:
-		return c.intLit(x, e.Span(), lit.Value, true)
-	case *syntax.FloatLit:
-		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Float}, Kind: core.LitFloat, Float: -lit.Value}, types.Float
-	}
+	// "-5" is one literal (the parser makes it an IntLit); "-(5)" negates
+	// the literal 5, whose own range is checked.
 	cl, m := c.methodByOp("neg", e.Span())
 	if cl == nil {
 		c.infer(x, e.X)
@@ -1122,6 +1119,12 @@ func (c *checker) inferUnary(x *ctx, e *syntax.Unary) (core.Expr, types.Type) {
 // Abort
 
 func (c *checker) inferAbort(x *ctx, e *syntax.Abort) (core.Expr, types.Type) {
+	if x.clause == nil && x.lambdaInClause {
+		c.add(diag.Errorf(CodeAbortOutsideHandler, e.Span(), "abort may not appear inside a lambda").
+			WithNote("the lambda could run after the match has finished, when there is nothing left to abort; abort in the operation arm itself"))
+		c.infer(x, e.Value)
+		return errExpr(e.Span()), types.ErrorType
+	}
 	if x.clause == nil {
 		c.add(diag.Errorf(CodeAbortOutsideHandler, e.Span(), "abort is only allowed inside an operation arm of a match").
 			WithNote("abort ends the computation that the enclosing handling match runs; write it in an arm such as `fail(e) -> abort Err(e)`"))

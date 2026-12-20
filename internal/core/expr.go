@@ -73,6 +73,12 @@ type Global struct {
 	// (doc/decisions-check.md, "Type arguments" for higher-kinded and row
 	// variables).
 	TypeArgs []types.Type
+	// Scheme is the referenced Def's declared scheme, uninstantiated:
+	// TypeArgs instantiate its Vars. The typed emitter derives the callee's
+	// Go signature from it (which effects are typed handler parameters and
+	// which come from the row tail), since the Def may live in another
+	// module and Info.Type is instantiated with its rows opened.
+	Scheme *types.Scheme
 }
 
 // DictApp applies dictionaries to a Global or Method that takes them. The

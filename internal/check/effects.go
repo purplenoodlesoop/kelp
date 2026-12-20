@@ -18,7 +18,7 @@ func (c *checker) effects(x *ctx, span diag.Span, row *types.EffectRow) {
 	x.b.sites = append(x.b.sites, effSite{span: span, row: row})
 	pending, err := c.supply.SubRowDeferred(row, x.amb)
 	if pending {
-		x.b.pending = append(x.b.pending, pendingRow{x: *x, span: span, row: row})
+		x.b.pending = append(x.b.pending, &pendingRow{x: *x, span: span, row: row})
 		return
 	}
 	if err == nil {
@@ -27,18 +27,63 @@ func (c *checker) effects(x *ctx, span diag.Span, row *types.EffectRow) {
 	c.effectError(x, span, row, err)
 }
 
-// pendingRow is an inclusion of a rigid row variable in a context row
-// whose tail was still open; it is decided when the body is complete.
+// pendingRow is an inclusion decided when the body is complete: a rigid
+// row variable to be included in a context row whose tail was still open,
+// or an effect label whose type arguments did not yet tell which of
+// several labels of the same effect it reaches.
 type pendingRow struct {
 	x    ctx
 	span diag.Span
 	row  *types.EffectRow
+	done bool
 }
 
-// settleRows decides the pending inclusions of a body.
+// settleRows decides the pending inclusions of a body: first those that
+// later inference made unambiguous, repeatedly; then, after defaulting
+// labels known only as the types of integer literals, the rest, where an
+// effect label that is still ambiguous is an error (E0409).
 func (c *checker) settleRows(b *body) {
-	for i := 0; i < len(b.pending); i++ {
-		p := b.pending[i]
+	retry := func() {
+		for progress := true; progress; {
+			progress = false
+			for _, p := range b.pending {
+				if p.done {
+					continue
+				}
+				pending, err := c.supply.SubRowDeferred(p.row, p.x.amb)
+				if pending {
+					continue
+				}
+				p.done, progress = true, true
+				if err != nil {
+					c.effectError(&p.x, p.span, p.row, err)
+				}
+			}
+		}
+	}
+	retry()
+	defaulted := false
+	for _, p := range b.pending {
+		if p.done {
+			continue
+		}
+		for _, l := range types.ZonkRow(p.row).Labels {
+			for _, m := range types.FreeMetas(l) {
+				if c.isLiteralType(m) {
+					m.Ref = types.Int
+					defaulted = true
+				}
+			}
+		}
+	}
+	if defaulted {
+		retry()
+	}
+	for _, p := range b.pending {
+		if p.done {
+			continue
+		}
+		p.done = true
 		if err := c.supply.SubRow(p.row, p.x.amb); err != nil {
 			c.effectError(&p.x, p.span, p.row, err)
 		}
@@ -48,6 +93,10 @@ func (c *checker) settleRows(b *body) {
 
 func (c *checker) effectError(x *ctx, span diag.Span, row *types.EffectRow, err error) {
 	ue, ok := err.(*types.UnifyError)
+	if ok && ue.Kind == types.AmbiguousEffect {
+		c.ambiguousEffect(x, span, ue)
+		return
+	}
 	if !ok || ue.Kind != types.MissingEffect {
 		c.mismatch(span, x.amb, row, err)
 		return
@@ -270,6 +319,7 @@ func (c *checker) inferHandlingMatch(x *ctx, e *syntax.Match, want types.Type) (
 			cx := *x
 			cx.env = en
 			cx.clause = &clauseCtx{id: id, result: result}
+			cx.lambdaInClause = false
 			body := c.check(&cx, arm.Body, res)
 			hd.Clauses = append(hd.Clauses, &core.Clause{Span: arm.Span(), Op: op.Name, Index: op.Index, Params: params,
 				Body: withLets(arm.Body.Span(), lets, body)})
@@ -284,4 +334,37 @@ func underscoreIf(b bool) string {
 		return "_"
 	}
 	return ""
+}
+
+// ambiguousEffect reports an effect label whose type arguments were never
+// determined while the context row holds several labels of that effect it
+// could reach (SPEC.md section 6, "Further rules").
+func (c *checker) ambiguousEffect(x *ctx, span diag.Span, ue *types.UnifyError) {
+	if types.ContainsError(ue.LabelType) {
+		return
+	}
+	q, _ := labelQName(ue.LabelType)
+	var cands []string
+	for _, l := range types.ZonkRow(x.amb).Labels {
+		if lq, _ := labelQName(l); lq == q {
+			cands = append(cands, c.show(l)[0])
+		}
+	}
+	d := diag.Errorf(CodeAmbiguousEffect, span, "it is not known which %s this reaches: %s", c.qualify(q), strings.Join(cands, " or "))
+	d = d.WithNote("an operation reaches the effect whose type arguments match the call; here they are never determined")
+	d = d.WithNote("state the type with a binding before the call, for example `%s value = ...`, and pass that value", firstArgName(cands))
+	c.add(d)
+}
+
+// firstArgName suggests the type of a typed binding from the first
+// candidate label: the type argument of Fail<String> is String.
+func firstArgName(cands []string) string {
+	if len(cands) == 0 {
+		return "T"
+	}
+	s := cands[0]
+	if i := strings.IndexByte(s, '<'); i >= 0 && strings.HasSuffix(s, ">") {
+		return s[i+1 : len(s)-1]
+	}
+	return s
 }

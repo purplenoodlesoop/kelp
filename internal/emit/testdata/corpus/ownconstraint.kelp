@@ -1,0 +1,16 @@
+// A class method with a class constraint of its own, called at a known
+// instance.
+
+class Container<f> {
+  { Show<a> } describeAll(f<a> values) -> String
+}
+
+instance Container<Array> {
+  describeAll(values) {
+    arrayFold(values, "", (acc, x) -> acc ++ show(x))
+  }
+}
+
+{ Test } ownConstraint() -> Unit {
+  assertEqual("1212", describeAll([1, 2]) ++ describeAll([1, 2]))
+}

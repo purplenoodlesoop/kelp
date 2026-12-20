@@ -1,0 +1,94 @@
+// Functions as values, closures, higher-order functions, self tail calls,
+// constants.
+
+adder(Int n) -> (Int) -> Int {
+  (x) -> x + n
+}
+
+compose({} (b) -> c f, {} (a) -> b g) -> (a) -> c {
+  (x) -> f(g(x))
+}
+
+twice((a) -> a f, a x) -> a {
+  f(f(x))
+}
+
+sumTo(Int n, Int acc) -> Int {
+  if n == 0 { acc } else { sumTo(n - 1, acc + n) }
+}
+
+// Closures created in a self tail loop must capture each iteration's n.
+collect(Int n, Array<() -> Int> acc) -> Array<() -> Int> {
+  if n == 0 { acc } else { collect(n - 1, acc ++ [() -> n]) }
+}
+
+fact(Int n) -> Int {
+  if n == 0 { 1 } else { n * fact(n - 1) }
+}
+
+isEven(Int n) -> Bool {
+  if n == 0 { True } else { isOdd(n - 1) }
+}
+
+isOdd(Int n) -> Bool {
+  if n == 0 { False } else { isEven(n - 1) }
+}
+
+Int answer = sumTo(6, 36)
+
+Array<Int> squares = map([1, 2, 3], (x) -> x * x)
+
+type Op {
+  Op(String, (Int, Int) -> Int)
+}
+
+apply(Op op, Int a, Int b) -> Int {
+  match op {
+    Op(_, f) -> f(a, b)
+  }
+}
+
+{ Test } closures() -> Unit {
+  assertEqual(16, compose(adder(1), adder(10))(5))
+  k = 100
+  h = (z) -> k + z
+  assertEqual(102, h(2))
+  assertEqual(12, twice(adder(6), 0))
+  assertEqual("aa!!", twice((s) -> s ++ "!", "aa"))
+}
+
+{ Test } recursion() -> Unit {
+  assertEqual(3628800, fact(10))
+  assertEqual(705082704, sumTo(100000, 0))
+  assert(isEven(10))
+  assert(isOdd(7))
+}
+
+{ Test } loopCapture() -> Unit {
+  fs = collect(4, [])
+  total = arrayFold(fs, 0, (s, f) -> s + f())
+  assertEqual(10, total)
+  assertEqual(4, arrayGet(fs, 0)())
+}
+
+{ Test } constants() -> Unit {
+  assertEqual(57, answer)
+  assertEqual([1, 4, 9], squares)
+}
+
+{ Test } functionsInData() -> Unit {
+  ops = [Op("plus", (a, b) -> a + b), Op("times", (a, b) -> a * b)]
+  assertEqual(7, apply(arrayGet(ops, 0), 3, 4))
+  assertEqual(12, apply(arrayGet(ops, 1), 3, 4))
+}
+
+{ Test } arrays() -> Unit {
+  xs = [3, 1, 2]
+  assertEqual(3, arrayLength(xs))
+  assertEqual([3, 1, 2, 4], xs ++ [4])
+  assertEqual(6, arrayFold(xs, 0, (a, x) -> a + x))
+  assertEqual([3, 2], arrayFilter(xs, (x) -> x > 1))
+  assertEqual([1, 1, 2, 2], arrayFlatMap([1, 2], (x) -> [x, x]))
+  assertEqual("[3, 1, 2]", show(xs))
+  assertEqual([], arrayFilter(xs, (x) -> x > 10))
+}

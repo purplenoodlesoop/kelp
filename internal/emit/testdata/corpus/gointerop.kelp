@@ -1,0 +1,71 @@
+// Go calls: error results as Fail, callbacks, Go function results,
+// variadic functions, methods, fields, constants, Go.Int containers.
+
+import Std.Go
+import go "strconv" as Strconv
+import go "strings" as Strings
+import go "net/url" as Url
+import go "reflect" as Reflect
+import go "math" as Math
+import go "sort" as Sort
+import go "errors" as Errors
+
+{ Go } atoi(String s) -> Result<Go.Error, Int64> {
+  try(() -> Strconv.Atoi(s))
+}
+
+{ Go } describe(Result<Go.Error, Int64> r) -> String {
+  match r {
+    Ok(n) -> "ok " ++ show(n),
+    Err(e) -> "err " ++ Go.errorMessage(e)
+  }
+}
+
+join(Array<String> xs) -> String {
+  arrayFold(xs, "", (acc, x) -> acc ++ x ++ "/")
+}
+
+{ Go, Test } errorsAsFail() -> Unit {
+  assertEqual("ok 42", describe(atoi("42")))
+  assertEqual("err strconv.Atoi: parsing \"x\": invalid syntax", describe(atoi("x")))
+}
+
+{ Go, Test } callbacks() -> Unit {
+  assertEqual("IBM", Strings.Map((r) -> r + 1, "HAL"))
+  parts = Go.sliceToArray(Strings.FieldsFunc("a,b,,c", (c) -> c == 44))
+  assertEqual("a/b/c/", join(parts))
+}
+
+{ Go, Test } goFuncResults() -> Unit {
+  s = Go.stringsToSlice(["x", "y", "z"])
+  swap = Reflect.Swapper(s)
+  swap(0, 2)
+  assertEqual("z/y/x/", join(Go.sliceToArray(s)))
+}
+
+{ Go, Test } methodsAndFields() -> Unit {
+  r = Strings.NewReplacer("a", "o", "n", "m")
+  assertEqual("bomomo", r.Replace("banana"))
+  match try(() -> Url.Parse("http://example.com/x")) {
+    Ok(u) -> assertEqual("example.com", u.Host),
+    Err(_) -> assert(False)
+  }
+}
+
+{ Go, Test } constants() -> Unit {
+  assertEqual("3.141592653589793", show(Math.Pi))
+  assertEqual(64, Strconv.IntSize)
+}
+
+{ Go, Test } goInts() -> Unit {
+  xs = Go.arrayToInts([3, 1, 2])
+  Sort.Ints(xs)
+  assertEqual([1, 2, 3], Go.intsToArray(xs))
+  assertEqual(5, Go.intToInt64(Go.int64ToInt(5)))
+}
+
+{ Go, Test } errorValues() -> Unit {
+  e = Errors.New("plain")
+  assertEqual("plain", Go.errorMessage(e))
+  assertEqual("wrapped", Go.errorMessage(Errors.New("wrapped")))
+}

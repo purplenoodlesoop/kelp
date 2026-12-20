@@ -183,10 +183,9 @@ func (c *checker) litPattern(x *ctx, p *syntax.LitPat, t types.Type) core.Patter
 		c.litPats[lit] = litInfo{value: l.Value, neg: p.Neg}
 	case *syntax.FloatLit:
 		c.unify(p.Span(), t, types.Float)
-		lit.Kind, lit.Float = core.LitFloat, l.Value
-		if p.Neg {
-			lit.Float = -lit.Float
-		}
+		c.add(diag.Errorf(CodeFloatPattern, p.Span(), "float literals are not allowed in patterns").
+			WithNote("floats compare by IEEE rules (NaN is not equal to itself); test the value with an if instead"))
+		return &core.PWild{Info: core.Info{Span: p.Span(), Type: types.ErrorType}}
 	case *syntax.StringLit:
 		c.unify(p.Span(), t, types.String)
 		lit.Kind, lit.Str = core.LitString, l.Value

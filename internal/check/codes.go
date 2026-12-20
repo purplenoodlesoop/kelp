@@ -53,7 +53,8 @@ const (
 	CodeNonExhaustive  diag.Code = "E0450" // a match that misses a case (named in the message)
 	CodeRefutable      diag.Code = "E0451" // a refutable pattern in a binding, a lambda or an operation arm
 	CodePatternArity   diag.Code = "E0452" // a constructor pattern with the wrong number of fields
-	CodeUnreachableArm diag.Code = "E0453" // a match arm no value can reach (warning)
+	CodeUnreachableArm diag.Code = "E0453" // a match arm no value can reach (an error: there are no warnings)
+	CodeFloatPattern   diag.Code = "E0454" // a float literal, or an integer literal at type Float, in a pattern
 )
 
 // Codes added by the checker engineer (appended to their sub-ranges).
@@ -76,7 +77,9 @@ const (
 
 // Codes added in milestone 2.
 const (
-	CodeExportsPrivate diag.Code = "E0218" // an exported declaration that mentions a type, effect or class the module does not export
+	CodeAmbiguousEffect diag.Code = "E0409" // an operation whose type arguments never tell which of several labels of its effect it reaches
+	CodeExportsPrivate  diag.Code = "E0218" // an exported declaration that mentions a type, effect or class the module does not export
+	CodeConstantCycle   diag.Code = "E0219" // constants that depend on each other in a cycle
 )
 
 // Go-import codes, reported by the checker with spans.

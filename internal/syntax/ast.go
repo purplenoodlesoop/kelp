@@ -383,20 +383,26 @@ type Expr interface {
 	exprNode()
 }
 
-// IntLit is an integer literal. Text is the source text; Value its value.
-// Literals that do not fit in uint64 are reported by the parser. Negative
-// numbers are Unary{Op: OpNeg} around an IntLit.
+// IntLit is an integer literal. Text is the source text of the digits;
+// Value their value. Literals that do not fit in uint64 are reported by
+// the parser. "-5" in an expression is one literal (SPEC.md section 6,
+// "Further rules"): Neg is set, Value is the magnitude and the span covers
+// the minus sign. In a pattern the sign is LitPat.Neg instead. "-(5)" and
+// "-x" stay Unary{Op: OpNeg}.
 type IntLit struct {
 	Loc
 	Text  string
 	Value uint64
+	Neg   bool
 }
 
-// FloatLit is a floating-point literal.
+// FloatLit is a floating-point literal; Neg as for IntLit, with Value the
+// magnitude.
 type FloatLit struct {
 	Loc
 	Text  string
 	Value float64
+	Neg   bool
 }
 
 // StringLit is a string literal; Value has escapes decoded.

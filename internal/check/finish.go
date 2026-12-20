@@ -364,6 +364,8 @@ func (c *checker) finishLitPattern(p *core.PLit, li litInfo) {
 	p.Lit.Type = t
 	switch k {
 	case core.LitFloat:
+		c.add(diag.Errorf(CodeFloatPattern, p.Span, "a pattern cannot match a Float: float literals are not allowed in patterns").
+			WithNote("floats compare by IEEE rules (NaN is not equal to itself); test the value with an if instead"))
 		p.Lit.Float = float64(li.value)
 		if li.neg {
 			p.Lit.Float = -p.Lit.Float

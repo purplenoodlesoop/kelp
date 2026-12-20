@@ -377,11 +377,19 @@ func (c *checker) exhaustiveArms(e *syntax.Match, as []syntax.Arm, m *core.Match
 	if types.ContainsError(st) {
 		return
 	}
+	for _, a := range m.Arms {
+		if patternHasError(a.Pat) {
+			// The error is reported already; the pattern would count as a
+			// wildcard and make later arms look unreachable.
+			return
+		}
+	}
 	var rows [][]xpat
 	for i, a := range m.Arms {
 		row := []xpat{c.xpatOf(a.Pat)}
 		if !useful(rows, row, 0) && i < len(as) {
-			c.add(diag.Warningf(CodeUnreachableArm, as[i].Span(), "this arm is unreachable: the arms before it match every value it matches"))
+			c.add(diag.Errorf(CodeUnreachableArm, as[i].Span(), "this arm is unreachable: the arms before it match every value it matches").
+				WithNote("remove it, or move it before the arm that covers it"))
 		}
 		rows = append(rows, row)
 	}
@@ -405,10 +413,42 @@ func (c *checker) exhaustiveArms(e *syntax.Match, as []syntax.Arm, m *core.Match
 // irrefutable reports a pattern that can fail where one cannot (a binding,
 // a lambda or operation-arm parameter).
 func (c *checker) irrefutable(p core.Pattern, span diag.Span, what string) {
+	if patternHasError(p) {
+		return
+	}
 	w := missing([][]xpat{{c.xpatOf(p)}}, 1, 0)
 	if w == nil {
 		return
 	}
 	c.add(diag.Errorf(CodeRefutable, span, "this %s pattern can fail: it does not match %s", what, c.showPat(w[0])).
 		WithNote("use a match to handle the other cases"))
+}
+
+// patternHasError reports whether a pattern or one of its parts failed to
+// check.
+func patternHasError(p core.Pattern) bool {
+	if p == nil || types.ContainsError(core.TypeOf(p)) {
+		return true
+	}
+	switch p := p.(type) {
+	case *core.PCtor:
+		for _, a := range p.Args {
+			if patternHasError(a) {
+				return true
+			}
+		}
+	case *core.PTuple:
+		for _, a := range p.Elems {
+			if patternHasError(a) {
+				return true
+			}
+		}
+	case *core.PRecord:
+		for _, f := range p.Fields {
+			if patternHasError(f.Pat) {
+				return true
+			}
+		}
+	}
+	return false
 }

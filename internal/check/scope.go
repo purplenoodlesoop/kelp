@@ -331,6 +331,16 @@ func lookupIn[T any](c *checker, q *syntax.QualName, what string, get func(*scop
 	var zero T
 	if q.Qualifier != "" {
 		info := c.quals[q.Qualifier]
+		if info == nil && q.Qualifier == preludeQualifier && c.prelude != nil {
+			// A prelude name hidden by a local one stays reachable as
+			// Prelude.name (SPEC.md section 6, "Further rules").
+			if v := get(c.prelude); !isNil(v) {
+				return v, true
+			}
+			d := diag.Errorf(CodeNotExported, q.NameSpan, "the prelude does not export a %s named %s", what, q.Name)
+			c.add(c.suggest(d, q.NameSpan, q.Name, candidates(c.prelude)))
+			return zero, false
+		}
 		if info == nil {
 			if _, isGo := c.goQuals[q.Qualifier]; isGo {
 				return zero, false // caller handles Go qualifiers
@@ -454,6 +464,11 @@ func (c *checker) lookupClass(q *syntax.QualName) (*types.ClassInfo, bool) {
 // qualify renders a canonical name the way the user can write it in this
 // module.
 func (c *checker) qualify(q types.QName) string {
+	if q.Module == types.PreludeModule && c.name != types.PreludeModule {
+		if t := c.local.types[q.Name]; t != nil && t.q != q {
+			return preludeQualifier + "." + q.Name
+		}
+	}
 	if q.Module == "" || q.Module == c.name || q.Module == types.PreludeModule {
 		return q.Name
 	}
@@ -491,9 +506,15 @@ func (c *checker) freshDictVar(cn types.Constraint) *core.DictVar {
 	return &core.DictVar{Name: "d" + strings.ToLower(cn.Class.Name), ID: c.nextVar, Constraint: cn}
 }
 
+// preludeQualifier reaches the implicit prelude when no import uses it.
+const preludeQualifier = "Prelude"
+
 // valueExists reports, without diagnostics, whether a value name resolves.
 func (c *checker) valueExists(q *syntax.QualName) bool {
 	if q.Qualifier != "" {
+		if c.quals[q.Qualifier] == nil && q.Qualifier == preludeQualifier {
+			return c.prelude != nil && c.prelude.values[q.Name] != nil
+		}
 		info := c.quals[q.Qualifier]
 		return info != nil && info.scope.values[q.Name] != nil
 	}

@@ -175,8 +175,7 @@
                 Left: (Unary 17:7-17:9 Op="-"
                   X: (Ident 17:8-17:9
                     Name: (QualName 17:8-17:9 Name="x" NameSpan=17:8-17:9)))
-                Right: (Unary 17:12-17:14 Op="-"
-                  X: (IntLit 17:13-17:14 Text="1" Value=1)))
+                Right: (IntLit 17:12-17:14 Text="1" Value=1 Neg=true))
               Right: (Unary 17:17-17:19 Op="-"
                 X: (Ident 17:18-17:19
                   Name: (QualName 17:18-17:19 Name="y" NameSpan=17:18-17:19)))))

@@ -246,3 +246,48 @@ func TestKinds(t *testing.T) {
 		t.Errorf("KindOf = %s", KindString(KindOf(Apply(result, Int))))
 	}
 }
+
+// Labels of one effect are told apart by their type arguments
+// (SPEC.md section 6, "Further rules").
+func TestLabelsByTypeArguments(t *testing.T) {
+	s := &Supply{}
+	both := func() *EffectRow {
+		return &EffectRow{Labels: []Type{Apply(failC, String), Apply(failC, GoError)}}
+	}
+	// A ground label reaches the label with equal arguments, wherever it is.
+	if err := s.SubRow(&EffectRow{Labels: []Type{Apply(failC, GoError)}}, both()); err != nil {
+		t.Fatal(err)
+	}
+	// An unknown argument with two candidates is pending, then ambiguous.
+	m := s.Meta(KStar, 1)
+	if pending, err := s.SubRowDeferred(&EffectRow{Labels: []Type{Apply(failC, m)}}, both()); !pending || err != nil {
+		t.Fatalf("pending %v err %v", pending, err)
+	}
+	if Resolve(m) != Type(m) {
+		t.Fatal("a pending inclusion solved a meta")
+	}
+	err := s.SubRow(&EffectRow{Labels: []Type{Apply(failC, m)}}, both())
+	if ue, ok := err.(*UnifyError); !ok || ue.Kind != AmbiguousEffect {
+		t.Fatalf("got %v", err)
+	}
+	// Once the argument is known the label resolves.
+	mustUnify(t, s, m, String)
+	if pending, err := s.SubRowDeferred(&EffectRow{Labels: []Type{Apply(failC, m)}}, both()); pending || err != nil {
+		t.Fatalf("pending %v err %v", pending, err)
+	}
+	// A handler label with unknown arguments in front of a matching outer
+	// label: a ground call takes the innermost (the handler).
+	h := s.Meta(KStar, 1)
+	ctx := &EffectRow{Labels: []Type{Apply(failC, h), Apply(failC, String)}}
+	if err := s.SubRow(&EffectRow{Labels: []Type{Apply(failC, String)}}, ctx); err != nil {
+		t.Fatal(err)
+	}
+	if TypeString(Zonk(h)) != "String" {
+		t.Errorf("handler label = %s", TypeString(Zonk(h)))
+	}
+	// A label with no compatible partner is missing, not mismatched.
+	err = s.SubRow(&EffectRow{Labels: []Type{Apply(failC, Int)}}, both())
+	if ue, ok := err.(*UnifyError); !ok || ue.Kind != MissingEffect {
+		t.Fatalf("got %v", err)
+	}
+}

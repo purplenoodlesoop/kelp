@@ -82,6 +82,11 @@ const (
 	KindMismatch
 	// Escape: a skolem would escape its scope.
 	Escape
+	// AmbiguousEffect: an effect label whose type arguments are not known
+	// could reach more than one label of the same effect in the other row
+	// (Fail<?a> against { Fail<String>, Fail<Go.Error> }). Label is the
+	// effect's QName string, LabelType the label.
+	AmbiguousEffect
 )
 
 // UnifyError explains why two types do not unify. Expected and Actual are
@@ -129,7 +134,7 @@ func (s *Supply) Unify(expected, actual Type) error {
 // effects of the context that calls it: a function that does less may be
 // called where more is allowed.
 func (s *Supply) SubRow(sub, sup *EffectRow) error {
-	u := &unifier{s: s, expected: sup, actual: sub}
+	u := &unifier{s: s, expected: sup, actual: sub, labels: labelsForce}
 	return u.subRow(sub, sup)
 }
 
@@ -139,7 +144,7 @@ func (s *Supply) SubRow(sub, sup *EffectRow) error {
 // close it before later effects of the same context are added. The caller
 // retries with SubRow once the context is complete.
 func (s *Supply) SubRowDeferred(sub, sup *EffectRow) (pending bool, err error) {
-	u := &unifier{s: s, expected: sup, actual: sub, deferRigid: true}
+	u := &unifier{s: s, expected: sup, actual: sub, deferRigid: true, labels: labelsDefer}
 	err = u.subRow(sub, sup)
 	return u.pending, err
 }
@@ -149,7 +154,26 @@ type unifier struct {
 	expected, actual Type
 	deferRigid       bool
 	pending          bool
+	// labels says how matchLabels resolves an ambiguous label.
+	labels labelMode
 }
+
+// labelMode is how an ambiguous effect label is resolved (see pickLabel).
+type labelMode uint8
+
+const (
+	// labelsFirst takes the first compatible label: row unification, where
+	// the two rows must be equal and positions decide.
+	labelsFirst labelMode = iota
+	// labelsDefer reports pending and solves nothing when a label is
+	// ambiguous: the caller retries once more is known.
+	labelsDefer
+	// labelsForce takes the first compatible label when the label being
+	// placed has no unknown type arguments (the unknowns are on the
+	// other side, typically a handler whose type arguments nothing fixed),
+	// and fails with AmbiguousEffect otherwise.
+	labelsForce
+)
 
 func (u *unifier) fail(k MismatchKind, l, r Type, label string) *UnifyError {
 	return &UnifyError{Kind: k, Expected: u.expected, Actual: u.actual, Left: l, Right: r, Label: label}
@@ -498,15 +522,107 @@ func sameEffect(a, b Type) bool {
 // matchLabels pairs each label of as with the first unused label of bs of
 // the same effect and unifies them. It returns the labels of as that found
 // no partner and the unused labels of bs.
+// pickLabel chooses the partner of label l among the unused labels bs.
+// A candidate is a label of the same effect whose type arguments are
+// compatible with l's (unknown types match anything). The first candidate
+// in row order (innermost first) is taken when it equals l or when it is
+// the only candidate; otherwise l is ambiguous and first is that first
+// candidate. j is -1 when there is no candidate.
+func pickLabel(l Type, bs []Type, used []bool) (j int, ambiguous bool) {
+	j = -1
+	for k, m := range bs {
+		if used[k] || !sameEffect(l, m) || !compatible(l, m) {
+			continue
+		}
+		if j < 0 {
+			j = k
+			if Equal(l, m) {
+				return j, false
+			}
+			continue
+		}
+		return j, true
+	}
+	return j, false
+}
+
+// compatible reports whether a and b could be made equal, treating
+// unsolved metas (and ErrorType) as matching anything. It solves nothing
+// and does not check that a meta is used consistently.
+func compatible(a, b Type) bool {
+	a, b = Resolve(a), Resolve(b)
+	if a == b || isMeta(a) || isMeta(b) || IsError(a) || IsError(b) {
+		return true
+	}
+	switch a := a.(type) {
+	case *Con:
+		b, ok := b.(*Con)
+		return ok && a.Name == b.Name
+	case *App:
+		b, ok := b.(*App)
+		return ok && compatible(a.Fun, b.Fun) && compatible(a.Arg, b.Arg)
+	case *Var:
+		return false
+	case *Func:
+		b, ok := b.(*Func)
+		if !ok || len(a.Params) != len(b.Params) {
+			return false
+		}
+		for i := range a.Params {
+			if !compatible(a.Params[i], b.Params[i]) {
+				return false
+			}
+		}
+		return compatible(a.Result, b.Result)
+	case *Tuple:
+		b, ok := b.(*Tuple)
+		if !ok || len(a.Elems) != len(b.Elems) {
+			return false
+		}
+		for i := range a.Elems {
+			if !compatible(a.Elems[i], b.Elems[i]) {
+				return false
+			}
+		}
+		return true
+	case *Record:
+		_, ok := b.(*Record)
+		return ok
+	case *EffectRow:
+		_, ok := b.(*EffectRow)
+		return ok
+	}
+	return false
+}
+
+// matchLabels pairs each label of as with a label of bs (see pickLabel)
+// and unifies them. It returns the labels of as that found no partner and
+// the unused labels of bs. In labelsDefer mode it first checks every
+// label and, if one is ambiguous, solves nothing and sets u.pending.
 func (u *unifier) matchLabels(as, bs []Type) (onlyA, onlyB []Type, err error) {
+	if u.labels == labelsDefer {
+		used := make([]bool, len(bs))
+		for _, l := range as {
+			j, amb := pickLabel(l, bs, used)
+			if amb {
+				u.pending = true
+				return nil, nil, errPending
+			}
+			if j >= 0 {
+				used[j] = true
+			}
+		}
+	}
 	used := make([]bool, len(bs))
 	for _, l := range as {
-		j := -1
-		for k, m := range bs {
-			if !used[k] && sameEffect(l, m) {
-				j = k
-				break
+		j, amb := pickLabel(l, bs, used)
+		if amb && u.labels == labelsForce && len(FreeMetas(l)) > 0 {
+			e := u.fail(AmbiguousEffect, l, bs[j], "")
+			e.LabelType = l
+			if q, ok := labelHead(l); ok {
+				e.Label = q.String()
 			}
+			return nil, nil, e
 		}
 		if j < 0 {
 			onlyA = append(onlyA, l)
@@ -576,10 +692,16 @@ func (u *unifier) unifyRows(a, b *EffectRow) error {
 	return u.bind(tb.(*Meta), &EffectRow{Labels: onlyA, Tail: r}, true)
 }
 
+// errPending stops a deferred inclusion that found an ambiguous label.
+var errPending = fmt.Errorf("pending")
+
 func (u *unifier) subRow(sub, sup *EffectRow) error {
 	ls, ts := flattenRow(sub)
 	ms, tsup := flattenRow(sup)
 	missing, rest, err := u.matchLabels(ls, ms)
+	if err == errPending {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

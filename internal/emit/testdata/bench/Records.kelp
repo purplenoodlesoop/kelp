@@ -1,0 +1,36 @@
+// Records: map/filter/fold with record update, and repeated update
+// (bench/records). Quantities are Float because the Prelude's Int to Float
+// conversion is not exported.
+
+export type Item {
+  Bool active,
+  Int id,
+  Float price,
+  Float qty
+}
+
+bump({ Float qty | r } x) -> { Float qty | r } {
+  { ...x, qty = x.qty + 1.0 }
+}
+
+export pipeline(Array<Item> items) -> Float {
+  items
+    |> arrayMap((i) -> { ...i, qty = i.qty + 1.0 })
+    |> arrayFilter((i) -> i.active)
+    |> arrayFold(0.0, (acc, i) -> acc + i.qty * i.price)
+}
+
+export pipelineRow(Array<Item> items) -> Float {
+  items
+    |> arrayMap((i) -> bump(i))
+    |> arrayFilter((i) -> i.active)
+    |> arrayFold(0.0, (acc, i) -> acc + i.qty * i.price)
+}
+
+step(Array<Item> items) -> Array<Item> {
+  arrayMap(items, (i) -> { ...i, qty = i.qty + 1.0 })
+}
+
+export simulate(Array<Item> items, Int k) -> Array<Item> {
+  if k == 0 { items } else { simulate(step(items), k - 1) }
+}

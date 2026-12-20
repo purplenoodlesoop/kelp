@@ -582,8 +582,14 @@ func precOf(x Expr) int {
 func (f *formatter) expr(e Expr) doc {
 	switch e := e.(type) {
 	case *IntLit:
+		if e.Neg {
+			return text("-" + e.Text)
+		}
 		return text(e.Text)
 	case *FloatLit:
+		if e.Neg {
+			return text("-" + e.Text)
+		}
 		return text(e.Text)
 	case *StringLit:
 		return text(quoteString(e.Value))

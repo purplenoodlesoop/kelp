@@ -328,6 +328,22 @@ func (p *parser) parseUnary() Expr {
 	}
 	defer p.leave()
 	t := p.cur()
+	if t.Kind == Minus {
+		if k := p.peek(1).Kind; k == Int || k == Float {
+			// "-5" is one literal; postfix operators apply to it.
+			p.advance()
+			lit := p.parsePrimary()
+			switch l := lit.(type) {
+			case *IntLit:
+				l.Neg = true
+				l.Range = p.spanFrom(t.Span.Start)
+			case *FloatLit:
+				l.Neg = true
+				l.Range = p.spanFrom(t.Span.Start)
+			}
+			return p.postfix(lit)
+		}
+	}
 	if t.Kind == Minus || t.Kind == Bang {
 		p.advance()
 		op := OpNeg
@@ -341,7 +357,11 @@ func (p *parser) parseUnary() Expr {
 }
 
 func (p *parser) parsePostfix() Expr {
-	x := p.parsePrimary()
+	return p.postfix(p.parsePrimary())
+}
+
+// postfix applies calls and field accesses to x.
+func (p *parser) postfix(x Expr) Expr {
 	for {
 		switch t := p.cur(); t.Kind {
 		case LParen:
