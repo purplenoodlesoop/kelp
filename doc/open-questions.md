@@ -12,7 +12,7 @@ Audited against SPEC.md as of 2026-12-20 02:39. Checker behaviour quoted as "tes
 
 # Part A: Blocks correct implementation now
 
-## A1. States existing behaviour (approve as a block)
+## A1. States existing behaviour — APPROVED by the owner 2026-12-20, recorded in SPEC.md "Further rules"
 
 ### Syntax
 

@@ -275,6 +275,39 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   stops the program with a message and location; `Int.divide` returns an
   `Option`.
 
+### Further rules
+
+- Anything of function type may follow `|>`, including a lambda.
+- A lambda's body and the value of `abort` extend as far right as possible.
+- `if` chains with `else if`. `else` is on the same line as the closing
+  brace before it.
+- Evaluation is left to right: arguments, operands, record fields, tuple and
+  array elements.
+- An effect operation may have its own type variables, and a class method
+  its own requirements. An operation arm may qualify its operation with a
+  module name. An arm for an operation whose result is any type, such as
+  `fail`, must `abort`.
+- An instance declared for an alias is an instance for the type it names.
+  Two types in one module cannot share a variant name. A record type cannot
+  refer to itself; a recursive type is a variant type.
+- Constants are evaluated once, on first use.
+- Name lookup: this module, then explicitly imported names, then the
+  prelude. A hidden prelude name is reachable as `Prelude.name`.
+- An unconstrained number defaults to `Int` only when its constraints are
+  all among `Num`, `Eq`, `Ord` and `Show`; otherwise a type must be stated.
+- A function type's braces list effects and a row variable, not class
+  constraints.
+- Integer division truncates toward zero and its corner cases wrap, as in
+  Go.
+- A runtime failure prints a message with its location to standard error
+  and exits with status 1.
+- Layout: a line ending in `(`, `[` or `{` continues and a line ending in
+  `>` does not; there are no trailing commas anywhere; a parameter's name is
+  on the same line as its type; an import does not wrap onto a second line.
+- `{ x }` is a block; a one-field record is written `{ x = x }`. Record
+  patterns match records with further fields. Nesting deeper than 1,000
+  levels is an error.
+
 ## 7. Effects and handlers
 
 Calling an effect operation is an ordinary call: `find(id)`. It adds the
@@ -310,7 +343,7 @@ Built-in effects:
 
 | Effect | Meaning | Handler |
 |---|---|---|
-| `Go` | Any call into Go code | None; allowed in `main` and in tests (which then are not cached) |
+| `Go` | Any call into Go code | None; any function may require it, and a test that does is not cached |
 | `Fail<e>` | Typed failure, declared in `Std.Prelude` | `{ r } try({ Fail<e>, r } () -> a action) -> Result<e, a>`, written in Kelp |
 | `State<s>` | `get() -> s`, `put(s) -> Unit` | `{ r } runState(s initial, { State<s>, r } () -> a action) -> (a, s)`, native |
 | `Test` | `assert(Bool) -> Unit`, `assertEqual(a, a) -> Unit` (structural comparison) | The test runner |
