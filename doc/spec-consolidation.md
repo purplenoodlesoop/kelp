@@ -238,3 +238,9 @@ name; those had been fixed before.
     were approved but are not in the spec. The spec text is kept.
     Recommendation: confirm that the spec is right in each case, and add the
     two missing rules if they were meant to be included.
+
+## Rulings
+
+The owner ruled on all ten points on 2026-12-20, each as recommended above;
+the results are in `SPEC.md`. Point 8 (features with no stage in the plan)
+is being settled as a separate list.

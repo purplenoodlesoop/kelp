@@ -28,7 +28,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 | Numbers | `Int` is 64-bit, `Int32` is 32-bit, `Float` is 64-bit |
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
-| Foreign data | Go values stay opaque; conversion is explicit |
+| Foreign data | Go named types are opaque; conversions between Kelp and Go collections copy |
 | Concurrency | Structured concurrency as a built-in effect |
 | Compiler | Written in Go first, self-hosted later |
 | Build | Nix-native, one derivation per module; no import-from-derivation |
@@ -88,7 +88,9 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   is inside `(...)` or `[...]`, the line ends with `(`, `[` or `{`, the line
   ends with a binary operator, `,`, `=` or `->`, or the next line begins with
   `.` or `|>`. A line ending in `>` does not continue. A line that begins
-  with `(`, `[` or `-` always starts a new step.
+  with `(`, `[` or `-` starts a new step, unless the line before it ends in a
+  way that continues: the previous line's ending takes precedence, so `x =`
+  followed by `(a, b)` is one step.
 - A parameter's name is on the same line as its type. An import does not
   wrap onto a second line. `else` is on the same line as the closing brace
   before it.
@@ -115,6 +117,7 @@ that a build system can find a module's imports with a line-based scan:
 import Std.Map
 import Std.Map as M
 import Std.Map (Map, insert, get)
+import Std.Map as M (Map, insert)
 import go "net/http" as Http
 import js "preact" as Preact
 ```
@@ -564,7 +567,8 @@ instances for those parts once:
 
 When no instance is written for a type, instance resolution uses the
 instance for its view, so every fitting type has the instance automatically;
-a written instance for a variant type takes precedence. A part with no
+a written instance, for a variant type or a declared record, takes
+precedence. A part with no
 instance is a compile error naming the field or case. `Eq`, `Ord` and `Show`
 are ordinary standard-library instances written this way, and the same
 mechanism must suffice for JSON encoders and decoders and for database rows
@@ -605,7 +609,7 @@ hand-written bindings.
 ```
 server = Http.Server({ Addr = ":8080", Handler = mux })    // create a Go struct
 writer = Io.Writer({ Write = (bytes) -> Bytes.length(bytes) })  // implement a Go interface
-Go.update(server, { Addr = ":9090" })                      // write fields
+moved = Go.update(server, { Addr = ":9090" })              // a struct by value: a new value
 message = match err {                                      // type assertion
   Go.Ptr<Os.PathError> pathError -> pathError.Path,
   else -> "other"
@@ -735,6 +739,8 @@ not depend on map iteration order; and everything it calls is pure.
 
 - An `error` result that Kelp turns into `Fail` counts as an ordinary result,
   so `strconv.Atoi` is pure.
+- A Kelp array may be passed directly where Go expects a slice; it is
+  converted by copying.
 - A slice parameter does not prevent purity when the call passes a Kelp
   array, because the conversion copies.
 - The compiler works out from Go source which functions are pure. What it
@@ -774,7 +780,8 @@ Required:
 - pointer dereference and address-of;
 - starting goroutines, through structured concurrency.
 
-The design of each is proposed to the owner before it is built.
+Items whose design is not in this section are proposed to the owner before
+they are built.
 
 ### cgo
 
@@ -795,7 +802,7 @@ like everything else, and C libraries are given to the Nix build as
 ## 10. Compiler
 
 Go module `kelp`, Go 1.23 or newer, standard library plus
-`golang.org/x/tools`. No cgo.
+`golang.org/x/tools`. The compiler itself uses no cgo.
 
 ```
 cmd/kelp/            the CLI
@@ -1078,7 +1085,7 @@ take. Every known limitation is listed here.
 
 Approved for now:
 
-- Stage order: the stages of section 12 and the items of section 13 are not
+- Stage order: stages 1 to 8 of section 12 and the items of section 13 are not
   built yet.
 - Type classes take one parameter. Associated types or more parameters
   remain possible if a need shows up.
