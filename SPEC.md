@@ -1006,13 +1006,28 @@ failure in a scope; it does not stop the process.
 A task inherits the handlers in scope where it was spawned, except `State`,
 which cannot cross tasks. `await` re-raises a task's failure.
 
-The arms of one handler never run at the same time. When an operation is
-called from a task other than the one that installed the handler, its arm
-runs under that handler's lock, so a handler built on `State` cannot race
-when tasks share it. Two operations in a row may still interleave with
-another task's; transactions are the tool for that. An arm that blocks makes
-other callers of the same handler wait, and an arm that waits on such a
-caller deadlocks.
+Shared `State` is protected by a lock that belongs to the state, not to a
+handler:
+
+- each `runState` has one lock;
+- an arm that uses that state holds its lock from start to finish, so
+  reading and then writing inside one arm is safe, also when two different
+  handlers sit on the same state;
+- a `get` or `put` outside an arm takes the same lock for that operation;
+- an arm that uses no state takes no lock and runs at the same time as any
+  other, so a handler that talks to a database stays concurrent;
+- the lock is released when the arm finishes, aborts or crashes.
+
+Which arms use `State` is already in their effects, so this needs no syntax.
+When a handler is installed, each arm's set of states is worked out once:
+the states it uses directly and those used by the arms of any handlers it
+calls. An arm takes all of those locks at entry, outermost first, so two
+arms cannot block each other. One hazard remains: an arm that calls a
+function passed in from outside, whose effects are not known where the
+handler is written, may take further locks out of order.
+
+An arm that uses `State` and also does slow work makes every other user of
+that state wait; `Atom` or a transaction is the tool for that.
 
 An `abort` reached from inside a task cancels the scope the task belongs to;
 the scope waits for its tasks, and the abort then continues from the scope
@@ -1055,7 +1070,8 @@ versioned with the compiler.
 
 **Skills.** Five skill directories in this repository: general, wrapper
 writing, rewriting from Haskell, rewriting from Go, and contributing. Every
-code sample in them is compiled by `nix flake check`.
+code sample in them is compiled by `nix flake check`. The general skill warns against
+doing slow work in an arm that uses `State`.
 
 **Per-module Nix.** `kelp.lib.buildProgram { src = ./.; main = "Main"; }`.
 Nix reads each file's import header and makes one derivation per module,
