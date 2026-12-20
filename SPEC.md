@@ -605,10 +605,11 @@ bugs; nothing is left to a final hardening pass.
 | 5 | Concurrency: structured concurrency, channels, goroutines | Concurrent examples pass under Go's race detector |
 | 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; development and release builds are shown to behave identically |
 | 7 | Tooling: pure-test cache, property testing, the `lib/` mechanism, per-module Nix derivations | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
-| 8 | Skills and official wrappers | The skills describe the finished language and are its reference; the first wrappers are in `lib/` |
+| 8 | Skills | The skills describe the finished language and are its reference |
 
 Kelp is written by agents, so the skills are the language's documentation;
-there is no separate reference manual and no reference application.
+there is no separate reference manual and no reference application. `lib/`
+starts empty and is populated by the rewrites that need each wrapper.
 
 Requirements of stages 1 to 7 in detail:
 
