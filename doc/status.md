@@ -18,7 +18,7 @@ done. In short:
 | # | Stage | State |
 |---|---|---|
 | 0 | Working compiler on small programs | Done |
-| 1 | Typed, unboxed code; the boxed emitter deleted | In progress on `wip` |
+| 1 | 64-bit `Int`, distinct records, trailing commas; then typed, unboxed code and the boxed emitter deleted | Typed emitter in progress on `wip`; the three changes before it not started |
 | 2 | Language completeness: numeric types, `Char`, derivation, guards, new patterns, laziness, literals | Not started |
 | 3 | Standard library | Not started; module APIs must be drafted and approved first |
 | 4 | Complete Go interop | Purity analysis done on `main`; extensions begun on `wip`; the rest not started |

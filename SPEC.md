@@ -1033,13 +1033,13 @@ bugs; nothing is left to a final hardening pass.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Vertical slice (section 11) | Done |
-| 1 | Typed foundation: typed, unboxed code in development builds; the boxed emitter is deleted | All tests pass on typed code only |
+| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared records with their conversions, update typing and recursion; trailing commas accepted; then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
-| 3 | Standard library | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
+| 3 | Standard library, including decoder depth limits, `Debug.log`, and `finally` and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
-| 5 | Concurrency: structured concurrency, channels, goroutines | Concurrent examples pass under Go's race detector |
+| 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; the `State` lock and its elision; `Atom`, transactions, `retry()` and failing transactions; `finally` and `using` completed for cancellation | Concurrent examples pass under Go's race detector |
 | 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; this repository's own conformance programs are built in both modes and give identical results |
-| 7 | Tooling: pure-test cache, property testing, the `lib/` mechanism, per-module Nix derivations | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
+| 7 | Tooling: pure-test cache, property testing, the `lib/` mechanism, per-module Nix derivations, `kelp doc`, `kelp deps`, `kelp bench` | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
 
 Kelp is written by agents, so the skills are the language's documentation;
