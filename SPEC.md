@@ -638,7 +638,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 | fixed-size arrays | `Go.Array<T>` (opaque) |
 | anonymous structs | ordinary Kelp records |
 | channels | `Chan<a>`; one-directional channels are `Chan.Receive<a>` and `Chan.Send<a>` |
-| `func(A) R` | `{ Go, Async } (A) -> R`; a Kelp function passed here is wrapped (see "Functions passed to Go") |
+| `func(A) R` | `{ Go, Async, r } (A) -> R`: a Kelp function passed here is wrapped and may require further effects, which become requirements of the function that passes it (see "Functions passed to Go") |
 | `any` / `interface{}` | a parameter accepts any Kelp value of a primitive or Go type; a result is the opaque `Go.Any` |
 | `unsafe.Pointer` | an opaque value with no operations |
 
@@ -720,13 +720,23 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   failing returns the error. A variadic callback receives its extra
   arguments as a `Go.Slice`.
 - Functions passed to Go. A Kelp function handed to Go, as a callback or as
-  an interface method, may require `Go` and `Async`, and inherits the
-  handlers in scope where it is passed, exactly as a spawned task does. A
-  `State` in scope switches to locked at that point, since Go may call the
-  function from several goroutines. Each call from Go runs in its own scope,
-  which ends when the function returns; if an argument is a Go context the
-  scope is tied to it, and `Task.withContext(context, () -> ...)` ties a
-  scope to a context obtained otherwise, such as `request.Context()`.
+  an interface method, may require any effect except `State` directly: `Go`,
+  `Async`, and effects such as `Users` whose handlers are in scope. Whatever
+  it requires beyond `Go` and `Async` becomes a requirement of the function
+  that hands it over, so a request handler may use the database handler
+  installed around the server. `State` is excluded directly because several
+  goroutines would share it; it stays reachable through a handler built on
+  it, and a `State` in scope switches to locked at the point the function is
+  passed, since Go may call it from several goroutines.
+- A call from Go opens a scope only when the function requires `Async`, so a
+  comparison function passed to a sort costs nothing extra. The scope ends
+  when the function returns; if an argument is a Go context the scope is
+  tied to it, and `Task.withContext(context, () -> ...)` ties a scope to a
+  context obtained otherwise, such as `request.Context()`.
+- A library may keep such a function and call it after the `match` that
+  handled its effects has finished. Performing an operation whose handler
+  has finished is a crash naming the effect; this covers a write to a
+  finished `runState` as well as any other handler.
 - A crash inside such a function is caught where Go called it. Where the Go
   function type returns an `error`, the crash is returned as one. Where it
   does not, the crash is re-raised as a Go panic in the calling goroutine,
