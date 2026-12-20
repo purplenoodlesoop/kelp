@@ -56,6 +56,10 @@ type checker struct {
 	// Literals whose final form depends on their solved type.
 	litCalls map[*core.Call]litInfo
 	litPats  map[*core.Lit]litInfo
+
+	// replaced maps placeholders of deferred selections to their
+	// resolution.
+	replaced map[core.Expr]core.Expr
 }
 
 // scope is one set of namespaces: types (variant types, aliases, record
@@ -166,6 +170,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		qualifyCache: map[string]string{},
 		litCalls:     map[*core.Call]litInfo{},
 		litPats:      map[*core.Lit]litInfo{},
+		replaced:     map[core.Expr]core.Expr{},
 	}
 	if c.file == "" {
 		c.file = m.Span().File

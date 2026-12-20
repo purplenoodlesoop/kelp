@@ -60,6 +60,12 @@ type Config struct {
 	// is shared between parallel checks. It may be nil when the module has
 	// no Go imports.
 	Go goimport.Importer
+
+	// Entry is set when the module is the program's entry module (the one
+	// given to kelp build, run or emit). Only there is main required to be
+	// `export { Go } main() -> Unit` (E0209); elsewhere a function called
+	// main is an ordinary function.
+	Entry bool
 }
 
 // Interface computes a module's interface from its AST and its

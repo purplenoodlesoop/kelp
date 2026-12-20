@@ -1,0 +1,46 @@
+== Main.kelp
+Main.kelp:19:8: error[E0218]: the exported type Pair mentions the type Secret, which is not exported
+19 |   Pair(Secret, Secret)
+   |        ^~~~~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Secret
+Main.kelp:19:16: error[E0218]: the exported type Pair mentions the type Secret, which is not exported
+19 |   Pair(Secret, Secret)
+   |                ^~~~~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Secret
+Main.kelp:22:15: error[E0218]: the exported function reveal mentions the type Secret, which is not exported
+22 | export reveal(Secret s) -> Option<Secret> {
+   |               ^~~~~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Secret
+Main.kelp:22:35: error[E0218]: the exported function reveal mentions the type Secret, which is not exported
+22 | export reveal(Secret s) -> Option<Secret> {
+   |                                   ^~~~~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Secret
+Main.kelp:26:10: error[E0218]: the exported function logIt mentions the effect Log, which is not exported
+26 | export { Log } logIt(String s) -> Unit {
+   |          ^~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Log
+Main.kelp:30:10: error[E0218]: the exported function hideAll mentions the class Hidden, which is not exported
+30 | export { Hidden<a> } hideAll(Array<a> xs) -> Int {
+   |          ^~~~~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Hidden
+Main.kelp:34:8: error[E0218]: the exported constant origin mentions the type Point, which is not exported
+34 | export Point origin = { x = 0, y = 0 }
+   |        ^~~~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Point
+Main.kelp:37:13: error[E0218]: the exported effect Leak mentions the type Point, which is not exported
+37 |   leak() -> Point
+   |             ^~~~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Point
+Main.kelp:40:10: error[E0218]: the exported class Public mentions the class Hidden, which is not exported
+40 | export { Hidden<a> } class Public<a> {
+   |          ^~~~~~
+    note: importers must be able to name every type, effect and class in what they import
+    fix: export Hidden

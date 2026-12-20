@@ -49,6 +49,24 @@ type Module struct {
 	Defs []*Def
 	// Tests mark the Defs that are tests, in source order.
 	Tests []*Test
+
+	// ForeignData holds the descriptor of every variant type declared in
+	// another module that this module's core mentions anywhere (a type,
+	// a constructor, a pattern, a type argument, a field of another
+	// descriptor), closed under the field types of those descriptors, so
+	// that the emitter can compute every variant's layout from this module
+	// alone. Built-in opaque types are not included. Sorted by QName.
+	ForeignData []*types.DataInfo
+	// ForeignEffects holds the descriptor of every effect declared in
+	// another module that this module's core mentions (a Perform, a
+	// handler, a label in any row), closed under the types of their
+	// operations. Sorted by QName.
+	ForeignEffects []*types.EffectInfo
+	// ForeignClasses holds the descriptor of every class declared in
+	// another module that this module's core mentions (a dictionary, a
+	// method selection, a constraint), closed under superclasses and the
+	// types of their methods. Sorted by QName.
+	ForeignClasses []*types.ClassInfo
 }
 
 // GoImport is an "import go" line.
@@ -79,6 +97,14 @@ type Def struct {
 	// Native marks a signature without definition in a standard-library
 	// module; the runtime implements it as rt.<types.NativeName(Name)>.
 	Native bool
+
+	// Inline and Total are facts written only by the release optimizer;
+	// false means "not known". Inline asks the emitter to inline the
+	// definition; Total says that evaluating its body cannot crash or
+	// diverge, so an unused call may be dropped (doc/typed-representation.md,
+	// B1).
+	Inline bool
+	Total  bool
 }
 
 // IsFunc reports whether the definition is a function (see Def).

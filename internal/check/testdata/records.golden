@@ -17,16 +17,17 @@
   (def Main.names : () -> Array<String>
     ()
     (call
-      (method Std.Prelude.Functor map #0 (inst Std.Prelude.Functor@Std.Prelude.Array))
+      (method Std.Prelude.Functor map #0 <{ Int age, String name }, String, {}>
+        (inst Std.Prelude.Functor@Std.Prelude.Array))
       (call (global Main.people))
-      (global Shapes.nameOf)))
+      (global Shapes.nameOf <{ Int age }>)))
   (def Main.boxed : () -> { String name, Int value }
     ()
     (record (name (lit String "answer")) (value (lit Int 42))))
   (def Main.older : ({ Int age, String name }) -> { Int age, String name }
     (p#1)
     (block
-      (let renamed#2 (call (global Shapes.rename) p#1 (lit String "Ann the elder")))
+      (let renamed#2 (call (global Shapes.rename <{ Int age }>) p#1 (lit String "Ann the elder")))
       (update renamed#2
         (age
           (call
@@ -37,12 +38,14 @@
     ()
     (call
       (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
-      (call (global Shapes.nameOf) (record (name (lit String "x")) (extra (lit Bool true))))
+      (call
+        (global Shapes.nameOf <{ Bool extra }>)
+        (record (name (lit String "x")) (extra (lit Bool true))))
       (select (call (global Main.boxed)) name)))
   (def Main.ages : (Array<{ Int age | r }>) -> Int
     (xs#3)
     (call
-      (global Std.Prelude.arrayFold)
+      (global Std.Prelude.arrayFold <{ Int age | r }, Int, {}>)
       xs#3
       (lit Int 0)
       (lambda
@@ -50,4 +53,5 @@
         (call
           (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
           total#4
-          (select x#5 age))))))
+          (select x#5 age)))))
+  (foreign-classes Std.Prelude.Append Std.Prelude.Functor Std.Prelude.Num))

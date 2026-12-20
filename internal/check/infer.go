@@ -16,10 +16,11 @@ const level = 1
 // body is the state shared by one top-level item being checked (a
 // function, a constant, an instance method, a class default).
 type body struct {
-	owner   *topDef
-	wanted  []*wanted
-	sites   []effSite
-	pending []pendingRow
+	owner    *topDef
+	wanted   []*wanted
+	sites    []effSite
+	pending  []pendingRow
+	deferred []*deferredSel
 }
 
 // wanted is a class constraint to be solved; the dictionary goes to slot.
@@ -367,9 +368,9 @@ func schemeArity(s *types.Scheme) int {
 }
 
 func (c *checker) instantiateGlobal(x *ctx, span diag.Span, q types.QName, sc *types.Scheme) (core.Expr, types.Type) {
-	t, cs, _ := types.Instantiate(&c.supply, sc, level)
+	t, cs, metas := types.Instantiate(&c.supply, sc, level)
 	t = c.openRow(t)
-	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs)}
+	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs), TypeArgs: metaTypes(metas)}
 	if len(cs) == 0 {
 		return g, t
 	}
@@ -383,11 +384,14 @@ func (c *checker) instantiateGlobal(x *ctx, span diag.Span, q types.QName, sc *t
 func (c *checker) methodValue(x *ctx, span diag.Span, cl *types.ClassInfo, m *types.MethodInfo) (core.Expr, types.Type) {
 	p := c.supply.Meta(cl.Param.Kind, level)
 	sub := map[*types.Var]types.Type{cl.Param: p}
+	var targs []types.Type
 	for _, v := range m.Scheme.Vars {
-		sub[v] = c.supply.Meta(v.Kind, level)
+		mv := c.supply.Meta(v.Kind, level)
+		sub[v] = mv
+		targs = append(targs, mv)
 	}
 	t := c.openRow(types.Subst(m.Scheme.Type, sub))
-	me := &core.Method{Info: core.Info{Span: span, Type: t}, Class: cl.Name, Name: m.Name, Index: m.Index}
+	me := &core.Method{Info: core.Info{Span: span, Type: t}, Class: cl.Name, Name: m.Name, Index: m.Index, TypeArgs: targs}
 	x.b.want(types.Constraint{Class: cl.Name, Type: p}, &me.Dict, span)
 	if len(m.Scheme.Constraints) == 0 {
 		return me, t
@@ -416,24 +420,40 @@ func (c *checker) methodByOp(op string, span diag.Span) (*types.ClassInfo, *type
 	return cl, m
 }
 
-func (c *checker) instCtor(d *types.DataInfo, ct *types.CtorInfo) ([]types.Type, types.Type) {
+// instCtor instantiates a constructor: its field types, its result type
+// and the type arguments of its data type's parameters.
+func (c *checker) instCtor(d *types.DataInfo, ct *types.CtorInfo) ([]types.Type, types.Type, []types.Type) {
 	sub := map[*types.Var]types.Type{}
-	for _, p := range d.Params {
-		sub[p] = c.supply.Meta(p.Kind, level)
+	targs := make([]types.Type, len(d.Params))
+	for i, p := range d.Params {
+		m := c.supply.Meta(p.Kind, level)
+		sub[p] = m
+		targs[i] = m
 	}
 	fields := make([]types.Type, len(ct.Fields))
 	for i, f := range ct.Fields {
 		fields[i] = types.Subst(f, sub)
 	}
-	return fields, types.Subst(d.Applied(), sub)
+	return fields, types.Subst(d.Applied(), sub), targs
+}
+
+func metaTypes(ms []*types.Meta) []types.Type {
+	if len(ms) == 0 {
+		return nil
+	}
+	out := make([]types.Type, len(ms))
+	for i, m := range ms {
+		out[i] = m
+	}
+	return out
 }
 
 // ctorValue is a constructor used as a value: a nullary constructor
 // builds the value, others are eta-expanded into a pure lambda.
 func (c *checker) ctorValue(x *ctx, d *types.DataInfo, ct *types.CtorInfo, span diag.Span) (core.Expr, types.Type) {
-	fields, res := c.instCtor(d, ct)
+	fields, res, targs := c.instCtor(d, ct)
 	if len(fields) == 0 {
-		return &core.Construct{Info: core.Info{Span: span, Type: res}, Data: d.Name, Ctor: ct.Name, Tag: ct.Tag}, res
+		return &core.Construct{Info: core.Info{Span: span, Type: res}, Data: d.Name, Ctor: ct.Name, Tag: ct.Tag, TypeArgs: targs}, res
 	}
 	params := make([]*core.Var, len(fields))
 	args := make([]core.Expr, len(fields))
@@ -442,13 +462,14 @@ func (c *checker) ctorValue(x *ctx, d *types.DataInfo, ct *types.CtorInfo, span 
 		args[i] = &core.Local{Info: core.Info{Span: span, Type: f}, Var: params[i]}
 	}
 	t := &types.Func{Params: fields, Result: res, Effects: c.rowMeta()}
-	body := &core.Construct{Info: core.Info{Span: span, Type: res}, Data: d.Name, Ctor: ct.Name, Tag: ct.Tag, Args: args}
+	body := &core.Construct{Info: core.Info{Span: span, Type: res}, Data: d.Name, Ctor: ct.Name, Tag: ct.Tag, Args: args, TypeArgs: targs}
 	return &core.Lambda{Info: core.Info{Span: span, Type: t}, Params: params, Body: body}, t
 }
 
-// instOp instantiates an operation: its parameter and result types and
-// its effect label.
-func (c *checker) instOp(e *types.EffectInfo, op *types.OpInfo) ([]types.Type, types.Type, types.Type) {
+// instOp instantiates an operation: its parameter and result types, its
+// effect label, and the type arguments (the effect's parameters, then the
+// operation's own variables).
+func (c *checker) instOp(e *types.EffectInfo, op *types.OpInfo) ([]types.Type, types.Type, types.Type, []types.Type) {
 	sub := map[*types.Var]types.Type{}
 	args := make([]types.Type, len(e.Params))
 	for i, p := range e.Params {
@@ -456,18 +477,21 @@ func (c *checker) instOp(e *types.EffectInfo, op *types.OpInfo) ([]types.Type, t
 		sub[p] = m
 		args[i] = m
 	}
+	targs := append([]types.Type(nil), args...)
 	for _, v := range op.Vars {
-		sub[v] = c.supply.Meta(v.Kind, level)
+		m := c.supply.Meta(v.Kind, level)
+		sub[v] = m
+		targs = append(targs, m)
 	}
 	ps := make([]types.Type, len(op.Params))
 	for i, p := range op.Params {
 		ps[i] = types.Subst(p, sub)
 	}
-	return ps, types.Subst(op.Result, sub), types.Apply(effectCon(e), args...)
+	return ps, types.Subst(op.Result, sub), types.Apply(effectCon(e), args...), targs
 }
 
 func (c *checker) opValue(x *ctx, e *types.EffectInfo, op *types.OpInfo, span diag.Span) (core.Expr, types.Type) {
-	ps, res, label := c.instOp(e, op)
+	ps, res, label, targs := c.instOp(e, op)
 	params := make([]*core.Var, len(ps))
 	args := make([]core.Expr, len(ps))
 	for i, p := range ps {
@@ -476,7 +500,7 @@ func (c *checker) opValue(x *ctx, e *types.EffectInfo, op *types.OpInfo, span di
 	}
 	row := &types.EffectRow{Labels: []types.Type{label}, Tail: c.supply.Meta(types.KEffectRow, level)}
 	t := &types.Func{Params: ps, Result: res, Effects: row}
-	body := &core.Perform{Info: core.Info{Span: span, Type: res}, Effect: e.Name, Op: op.Name, Index: op.Index, Args: args}
+	body := &core.Perform{Info: core.Info{Span: span, Type: res}, Effect: e.Name, Op: op.Name, Index: op.Index, Args: args, TypeArgs: targs}
 	return &core.Lambda{Info: core.Info{Span: span, Type: t}, Params: params, Body: body}, t
 }
 
@@ -523,6 +547,9 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		return c.applyFn(x, e, fnCore, ft, q.String())
 	case *syntax.Select:
 		recv, rt := c.infer(x, fn.X)
+		if c.selectorUnknown(rt) {
+			return c.deferSelect(x, fn, e, recv, rt)
+		}
 		if gt, ok := c.goTypeOfValue(rt); ok {
 			obj := c.goSelector(gt, fn)
 			if obj == nil {
@@ -627,7 +654,7 @@ func isAre(n int) string {
 }
 
 func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types.CtorInfo) (core.Expr, types.Type) {
-	fields, res := c.instCtor(d, ct)
+	fields, res, targs := c.instCtor(d, ct)
 	if len(fields) != len(e.Args) {
 		c.arityError(e, "the constructor "+ct.Name, len(fields))
 		c.inferArgs(x, e.Args)
@@ -637,11 +664,11 @@ func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types
 	for i, a := range e.Args {
 		args[i] = c.check(x, a, fields[i])
 	}
-	return &core.Construct{Info: core.Info{Span: e.Span(), Type: res}, Data: d.Name, Ctor: ct.Name, Tag: ct.Tag, Args: args}, res
+	return &core.Construct{Info: core.Info{Span: e.Span(), Type: res}, Data: d.Name, Ctor: ct.Name, Tag: ct.Tag, Args: args, TypeArgs: targs}, res
 }
 
 func (c *checker) perform(x *ctx, e *syntax.Call, ef *types.EffectInfo, op *types.OpInfo) (core.Expr, types.Type) {
-	ps, res, label := c.instOp(ef, op)
+	ps, res, label, targs := c.instOp(ef, op)
 	if len(ps) != len(e.Args) {
 		c.arityError(e, "the operation "+op.Name, len(ps))
 		c.inferArgs(x, e.Args)
@@ -652,7 +679,7 @@ func (c *checker) perform(x *ctx, e *syntax.Call, ef *types.EffectInfo, op *type
 		args[i] = c.check(x, a, ps[i])
 	}
 	c.effects(x, e.Span(), &types.EffectRow{Labels: []types.Type{label}})
-	return &core.Perform{Info: core.Info{Span: e.Span(), Type: res}, Effect: ef.Name, Op: op.Name, Index: op.Index, Args: args}, res
+	return &core.Perform{Info: core.Info{Span: e.Span(), Type: res}, Effect: ef.Name, Op: op.Name, Index: op.Index, Args: args, TypeArgs: targs}, res
 }
 
 // ---------------------------------------------------------------------------
@@ -1005,6 +1032,9 @@ func (c *checker) inferUpdate(x *ctx, e *syntax.RecordUpdate) (core.Expr, types.
 
 func (c *checker) inferSelect(x *ctx, e *syntax.Select) (core.Expr, types.Type) {
 	recv, rt := c.infer(x, e.X)
+	if c.selectorUnknown(rt) {
+		return c.deferSelect(x, e, nil, recv, rt)
+	}
 	if gt, ok := c.goTypeOfValue(rt); ok {
 		obj := c.goSelector(gt, e)
 		if obj == nil {

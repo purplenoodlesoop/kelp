@@ -1,0 +1,6 @@
+import Lib
+
+// The entry module's main must be `export { Go } main() -> Unit`.
+export main() -> Int {
+  Lib.main(1)
+}

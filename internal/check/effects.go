@@ -135,6 +135,7 @@ func labelQName(l types.Type) (types.QName, bool) {
 type handledEffect struct {
 	info  *types.EffectInfo
 	label types.Type
+	targs []types.Type
 	args  map[*types.Var]types.Type
 	arms  map[string]*syntax.OpArm
 	first *syntax.OpArm
@@ -177,6 +178,7 @@ func (c *checker) inferHandlingMatch(x *ctx, e *syntax.Match, want types.Type) (
 				targs = append(targs, m)
 			}
 			he.label = types.Apply(effectCon(ent.effect), targs...)
+			he.targs = targs
 			byName[ent.effect.Name] = he
 			effs = append(effs, he)
 		}
@@ -241,7 +243,7 @@ func (c *checker) inferHandlingMatch(x *ctx, e *syntax.Match, want types.Type) (
 	out.Type = result
 
 	for _, he := range effs {
-		hd := &core.Handler{Effect: he.info.Name}
+		hd := &core.Handler{Effect: he.info.Name, TypeArgs: he.targs}
 		for _, op := range he.info.Ops {
 			arm := he.arms[op.Name]
 			if arm == nil {

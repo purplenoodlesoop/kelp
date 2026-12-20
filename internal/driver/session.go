@@ -124,7 +124,11 @@ func (s *session) emitting() bool { return s.mode != modeCheck }
 func (s *session) program() bool  { return s.mode == modeEmit || s.mode == modeBuild }
 
 // ok reports whether no error has been reported so far.
-func (s *session) ok() bool { return !s.diags.HasErrors() }
+// ok reports whether the build can go on: no error was reported and no
+// module failed (a module's own diagnostics reach s.diags only when they
+// are collected at the end, so a failed check must stop emission and
+// go build by itself).
+func (s *session) ok() bool { return !s.diags.HasErrors() && !s.anyFailed() }
 
 func (s *session) bug(d diag.Diagnostic) {
 	s.internal.Store(true)
@@ -340,7 +344,8 @@ func (s *session) goImporter() goimport.Importer {
 // config builds the check configuration of u from its dependencies'
 // interfaces; ok is false when one of them is unavailable.
 func (s *session) config(u *unit) (*check.Config, bool) {
-	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: map[string]*iface.Interface{}}
+	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: map[string]*iface.Interface{},
+		Entry: s.mainModule != "" && u.module.module == s.mainModule}
 	for _, d := range s.g.closure[u.module.module] {
 		du := s.units[d]
 		if !du.ifaceOK || du.ifc == nil {
@@ -396,7 +401,13 @@ func (s *session) interfaceOf(u *unit) {
 		}
 		deps = append(deps, [2]string{d, du.fingerprint})
 	}
-	u.key = moduleKey(s.compiler, u.module, u.srcHash, deps, s.goKey)
+	src := u.srcHash
+	if s.mainModule != "" && name == s.mainModule {
+		// The entry module is checked with check.Config.Entry, which can
+		// change its diagnostics, so it has its own cache entry.
+		src += "|entry"
+	}
+	u.key = moduleKey(s.compiler, u.module, src, deps, s.goKey)
 	if !u.definiteMiss && u.rec != nil && u.rec.Key == u.key && (!s.emitting() || s.emitValid(u.rec)) {
 		if ifc, err := iface.Decode(bytes.NewReader(u.rec.Iface)); err == nil {
 			u.hit, u.ifaceOK, u.ifc, u.fingerprint = true, true, ifc, u.rec.Fingerprint

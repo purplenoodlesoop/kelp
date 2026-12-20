@@ -8,20 +8,20 @@
     (block
       (let _
         (call
-          (global Std.Prelude.arrayMap)
+          (global Std.Prelude.arrayMap <String, Unit, { Main.Log, e }>)
           lines#1
           (lambda (line#3) (perform Main.Log log #0 (call format#2 line#3)))))
       (lit Unit ())))
   (def Main.logWithPrefix : { Main.Log, Main.Ask<String> } (Array<String>) -> Unit
     (lines#4)
     (call
-      (global Main.logAll)
+      (global Main.logAll <{ Main.Ask<String> }>)
       lines#4
       (lambda
         (line#5)
         (call
           (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
-          (perform Main.Ask ask #0)
+          (perform Main.Ask ask #0 <String>)
           line#5))))
   (def Main.shout : (String) -> String
     (s#6)
@@ -31,14 +31,14 @@
       (lit String "!")))
   (def Main.logShouted : { Main.Log } (Array<String>) -> Unit
     (lines#7)
-    (call (global Main.logAll) lines#7 (global Main.shout)))
+    (call (global Main.logAll <{}>) lines#7 (global Main.shout)))
   (def Main.collect : ({ Main.Log } () -> Int) -> (Int, Int)
     (action#8)
     (block
       (let
         (tuple n#10 count#11)
         (call
-          (global Std.Prelude.runState)
+          (global Std.Prelude.runState <{}, Int, Int>)
           (lit Int 0)
           (lambda
             ()
@@ -47,23 +47,25 @@
               (handler Main.Log
                 (clause log #0
                   (_#9)
-                  (perform Std.Prelude.State put #1
+                  (perform Std.Prelude.State put #1 <Int>
                     (call
                       (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
-                      (perform Std.Prelude.State get #0)
+                      (perform Std.Prelude.State get #0 <Int>)
                       (lit Int 1)))))))))
       (tuple n#10 count#11)))
   (def Main.answer : { r } ({ Main.Ask<Int>, r } () -> a) -> a
     (action#12)
-    (handle #2 (call action#12) (handler Main.Ask (clause ask #0 () (lit Int 42)))))
+    (handle #2 (call action#12) (handler Main.Ask <Int> (clause ask #0 () (lit Int 42)))))
   (def Main.nested : { Fail<String> } () -> Int
     ()
     (match
-      (call (global Std.Prelude.try) (lambda () (perform Std.Prelude.Fail fail #0 (lit Int 1))))
-      (arm (Ok #1 n#13) n#13)
+      (call
+        (global Std.Prelude.try <{ Fail<String> }, Int, Int>)
+        (lambda () (perform Std.Prelude.Fail fail #0 <Int, Int> (lit Int 1))))
+      (arm (Ok #1 <Int, Int> n#13) n#13)
       (arm
-        (Err #0 code#14)
-        (perform Std.Prelude.Fail fail #0
+        (Err #0 <Int, Int> code#14)
+        (perform Std.Prelude.Fail fail #0 <String, Int>
           (call
             (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
             (lit String "failed with ")
@@ -72,19 +74,20 @@
     (a#15 b#16)
     (handle #3
       (call (global Main.divide) a#15 b#16)
-      (handler Std.Prelude.Fail (clause fail #0 (_#19) (abort #3 (con Std.Prelude.Option None #1))))
-      (return result#17 (match result#17 (arm n#18 (con Std.Prelude.Option Some #0 n#18))))))
+      (handler Std.Prelude.Fail <String>
+        (clause fail #0 (_#19) (abort #3 (con Std.Prelude.Option None #1 <Int>))))
+      (return result#17 (match result#17 (arm n#18 (con Std.Prelude.Option Some #0 <Int> n#18))))))
   (def Main.divide : { Fail<String> } (Int, Int) -> Int
     (a#20 b#21)
     (if
       (call (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Int)) b#21 (lit Int 0))
-      (perform Std.Prelude.Fail fail #0 (lit String "division by zero"))
+      (perform Std.Prelude.Fail fail #0 <String, Int> (lit String "division by zero"))
       (call (method Std.Prelude.Num div #3 (inst Std.Prelude.Num@Std.Prelude.Int)) a#20 b#21)))
   (def Main.classify : (Int, Int) -> String
     (a#22 b#23)
     (handle #4
       (call (global Main.divide) a#22 b#23)
-      (handler Std.Prelude.Fail
+      (handler Std.Prelude.Fail <String>
         (clause fail #0
           (message#26)
           (abort #4
@@ -101,25 +104,25 @@
     ()
     (block
       (do
-        (perform Std.Prelude.Test assertEqual #1
+        (perform Std.Prelude.Test assertEqual #1 <Option<Int>>
           (call (global Main.safeDiv) (lit Int 4) (lit Int 2))
-          (con Std.Prelude.Option Some #0 (lit Int 2))))
+          (con Std.Prelude.Option Some #0 <Int> (lit Int 2))))
       (do
-        (perform Std.Prelude.Test assertEqual #1
+        (perform Std.Prelude.Test assertEqual #1 <Option<Int>>
           (call (global Main.safeDiv) (lit Int 4) (lit Int 0))
-          (con Std.Prelude.Option None #1)))
+          (con Std.Prelude.Option None #1 <Int>)))
       (do
-        (perform Std.Prelude.Test assertEqual #1
+        (perform Std.Prelude.Test assertEqual #1 <Int>
           (call
-            (global Main.answer)
+            (global Main.answer <{ Test }, Int>)
             (lambda
               ()
               (call
                 (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
-                (perform Main.Ask ask #0)
+                (perform Main.Ask ask #0 <Int>)
                 (lit Int 1))))
           (lit Int 43)))
-      (perform Std.Prelude.Test assertEqual #1
+      (perform Std.Prelude.Test assertEqual #1 <(Int, Int)>
         (call
           (global Main.collect)
           (lambda
@@ -129,4 +132,7 @@
               (do (perform Main.Log log #0 (lit String "b")))
               (lit Int 7))))
         (tuple (lit Int 7) (lit Int 2)))))
+  (foreign-data Std.Prelude.Option Std.Prelude.Result)
+  (foreign-effects Std.Prelude.Fail Std.Prelude.State Std.Prelude.Test)
+  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Num Std.Prelude.Show)
   (test "effectsWork" pure Main.effectsWork))

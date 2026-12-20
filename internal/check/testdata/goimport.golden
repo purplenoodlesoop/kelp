@@ -29,7 +29,7 @@
             (block
               (let _#4
                 (call
-                  (global Std.Prelude.try)
+                  (global Std.Prelude.try <{ Go }, Int64, Go.Error>)
                   (lambda
                     ()
                     (gocall
@@ -40,23 +40,27 @@
                         (goread (*net/http.Request).Method (recv req#3)))))))
               (lit Unit ())))))
       (let result#5
-        (call (global Std.Prelude.try) (lambda () (gocall (os.Open fail) (lit String "file.txt")))))
+        (call
+          (global Std.Prelude.try <{ Go }, Go.Ptr<os.File>, Go.Error>)
+          (lambda () (gocall (os.Open fail) (lit String "file.txt")))))
       (match result#5
         (arm
-          (Ok #1 f#6)
+          (Ok #1 <Go.Error, Go.Ptr<os.File>> f#6)
           (block
             (let _#7
               (call
-                (global Std.Prelude.try)
+                (global Std.Prelude.try <{ Go }, Unit, Go.Error>)
                 (lambda () (gocall (net/http.ListenAndServe fail) (lit String ":8080") f#6))))
             (lit Unit ())))
-        (arm (Err #0 e#8) (gocall fmt.Println (call (global Std.Go.errorMessage) e#8))))))
+        (arm
+          (Err #0 <Go.Error, Go.Ptr<os.File>> e#8)
+          (gocall fmt.Println (call (global Std.Go.errorMessage) e#8))))))
   (def Main.handle : { Go } (net/http.ResponseWriter, Go.Ptr<net/http.Request>) -> Unit
     (w#9 req#10)
     (block
       (let n#11
         (call
-          (global Std.Prelude.try)
+          (global Std.Prelude.try <{ Go }, Int64, Go.Error>)
           (lambda
             ()
             (gocall
@@ -69,6 +73,9 @@
                   (lit String "hello ")
                   (goread (*net/http.Request).Method (recv req#10))))))))
       (match n#11
-        (arm (Ok #1 count#12) (gocall fmt.Println count#12))
-        (arm (Err #0 _) (lit Unit ())))))
-  (def Main.upper : () -> (String) -> String () (lambda (s#13) s#13)))
+        (arm (Ok #1 <Go.Error, Int64> count#12) (gocall fmt.Println count#12))
+        (arm (Err #0 <Go.Error, Int64> _) (lit Unit ())))))
+  (def Main.upper : () -> (String) -> String () (lambda (s#13) s#13))
+  (foreign-data Std.Prelude.Result)
+  (foreign-effects Std.Prelude.Fail Std.Prelude.Go)
+  (foreign-classes Std.Prelude.Append))

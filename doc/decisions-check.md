@@ -35,18 +35,30 @@ and are listed in the checker's report as open questions.
 
 - A local `match ... else name ->` and every lambda, arm and operation-arm pattern variable obey the rebinding rule (E0214).
 - Unknown names get a "did you mean" note and a fix when a name in scope is within edit distance 1 (2 for names longer than 4).
-- Selections `x.f` decide between a Go field or method and a record field by the type of `x` known at that point.
+- Selections `x.f` decide between a Go field or method and a record field by the type of `x`, deferred until it is known (see "Checker rules of milestone 2").
 
 ## Standard library
 
 - `Std.Prelude` exports `arrayAppend`, `arrayMap`, `arrayFold` and `arrayFlatMap` (natives) and `getOr`, `arrayFilter` (Kelp), and declares `Eq` and `Show` for pairs, because the examples and tests need them.
 - `Show<Array<a>>` joins elements with a fold over a (first, text) pair, so elements that show as the empty string are joined correctly.
 
+## Core for the typed emitter (milestone 2, stage S1)
+
+- Type arguments are recorded at every instantiation site, in the order of the referenced declaration's variables: `Global.TypeArgs` (the scheme's `Vars`, including a hidden implicit row variable), `Construct.TypeArgs` and `PCtor.TypeArgs` (the data type's `Params`), `Perform.TypeArgs` (the effect's `Params`, then the operation's `Vars`), `Method.TypeArgs` (the method's own `Scheme.Vars`; the class parameter is fixed by the dictionary), `DictInst.TypeArgs` (the instance's `Vars`).
+- `Handler.TypeArgs` (the handled effect's `Params`) is added too, although the proposal did not list it: a typed handler struct for `Fail<String>` needs `String`, and nothing else in core carries the instantiation of the label a handler removes.
+- A type argument for a higher-kinded variable is a type of that arrow kind: a constructor (`Option`) or a partial application (`Result<String>`, an `App` whose kind is an arrow).
+- A type argument for an effect-row variable is always an `*EffectRow`, and one for a record-row variable always a `*Record` holding exactly the fields the variable stands for (closed, or with a variable tail). A bare row `Var` is wrapped (`{ | e }` prints as `e`), so the emitter never has to ask a variable for its kind.
+- Every type in core (`Info.Type`, `Var.Type`, `TypeArgs`, dictionary constraints) is zonked: no `*types.Meta` node remains, solved or not. Metas nothing constrains are defaulted (`Unit`, empty rows; integer literals were defaulted to `Int` during constraint solving). The checker's tests assert this, and the completeness of type arguments and foreign tables, over every testdata module, the standard library and all examples.
+- Data descriptors of other modules come as one module table, `Module.ForeignData`, not as pointers on `Construct` and `PCtor`. The emitter needs layouts for every variant type that occurs in any Go type it writes (parameters, fields, type arguments, nested fields of other variants), not only where values are constructed or matched, and it needs nested descriptors to detect recursion and compute sizes. The table is closed under the field types of its descriptors, holds each descriptor once, and is sorted by QName. Layout stays a pure function of a descriptor and its type arguments, so every module computes the same one.
+- `Module.ForeignEffects` and `Module.ForeignClasses` are built the same way, closed under operation types, superclasses and method types. A local type, effect or class is never in a foreign table.
+- `Call.Unique`, `Update.InPlace`, `Def.Inline` and `Def.Total` exist and are never set by the checker.
+
+## Checker rules of milestone 2
+
+- A selection `x.f` whose receiver type is still unknown (a bare meta, or a Go type with metas inside) is deferred: it gets a fresh result type, its arguments (if called) are inferred without an expected type, and it is resolved after the body, repeatedly while resolving one selection reveals another's receiver. A receiver that stays unknown is read as a record; one known only as the type of integer literals is first defaulted to `Int`, so the error reads "the type Int has no field f".
+- An exported function, constant, type, effect or class whose written types or requirements mention an unexported type, effect or class of the same module is E0218, on the mention, with a fix inserting `export`. Qualified names come from other modules' exports and are always fine; instances are not checked (they never make a type nameable).
+- `check.Config.Entry` marks the entry module; only there is `main` checked (E0209). The driver sets it for the module given to build, run and emit, and gives the entry module its own cache key, since `Entry` can change its diagnostics.
+
 ## Awaiting the owner
 
-- Instance heads must be a type constructor applied to distinct type variables (`Show<Option<a>>`, not `Show<Option<Int>>`), E0211; this keeps instance resolution a lookup by head.
-- A type annotation on a local binding may use the enclosing declaration's type variables but cannot introduce new ones (unknown variable, E0200).
-- A selection on a value whose type is not yet known is taken as a record field access; a Go method on such a value needs its receiver's type known first (from a parameter type, a binding annotation or an earlier call).
-- An exported function may mention a type its module does not export; importers can use such values but cannot name the type.
-- Any non-standard module that declares `main` must declare it as `export { Go } main() -> Unit` (E0209), whether or not it is the entry module.
-- Exhaustiveness treats `Int`, `Int64`, `Float` and `String` literals as an infinite domain, so a match on them needs `else`.
+- None at present. The items previously listed here were decided: three are now in SPEC.md section 15 as approved limitations (instance heads, local annotations, matches on numbers and strings) and three were changed by SPEC.md section 12 (deferred selections, exports of private types, the entry-only main check).

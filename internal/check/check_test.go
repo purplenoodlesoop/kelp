@@ -76,6 +76,14 @@ func TestStdChecksCleanly(t *testing.T) {
 			continue
 		}
 		assertNoMetas(t, mod, stdCore[mod], stdIface[mod])
+		deps := map[string]*iface.Interface{}
+		for _, d := range stdModules {
+			if d == mod {
+				break
+			}
+			deps[d] = stdIface[d]
+		}
+		assertCoreComplete(t, stdCore[mod], deps)
 		if _, err := iface.Marshal(stdIface[mod]); err != nil {
 			t.Errorf("%s: interface does not encode: %v", mod, err)
 		}
@@ -105,7 +113,7 @@ func fakeGo() *goimport.Fake {
 	handlerSig := &types.GoSignature{Params: []types.GoType{named("net/http", "ResponseWriter"), ptr(named("net/http", "Request"))}}
 
 	return &goimport.Fake{
-		Packages: map[string]string{"fmt": "fmt", "strings": "strings", "os": "os", "net/http": "http", "sort": "sort", "errors": "errors"},
+		Packages: map[string]string{"fmt": "fmt", "strings": "strings", "os": "os", "net/http": "http", "sort": "sort", "errors": "errors", "github.com/google/uuid": "uuid"},
 		Members: map[string]*types.GoObject{
 			"fmt.Println": {Kind: types.GoObjFunc, Pkg: "fmt", Name: "Println", Func: &types.GoFunc{
 				Variadic: &types.GoValue{Go: anyT}, Result: types.Unit}},
@@ -128,6 +136,17 @@ func fakeGo() *goimport.Fake {
 			"errors.New": {Kind: types.GoObjFunc, Pkg: "errors", Name: "New", Func: &types.GoFunc{
 				Params:  []types.GoValue{{Go: str, Kelp: types.String, Conv: types.ConvAssert}},
 				Results: []types.GoValue{{Go: types.GoType{Kind: types.GoNamedType, Name: "error"}, Kelp: types.GoError}}, Result: types.GoError}},
+			"github.com/google/uuid.NewString": {Kind: types.GoObjFunc, Pkg: "github.com/google/uuid", Name: "NewString", Func: &types.GoFunc{
+				Results: []types.GoValue{{Go: str, Kelp: types.String}}, Result: types.String}},
+			"fmt.Fprintf": {Kind: types.GoObjFunc, Pkg: "fmt", Name: "Fprintf", Func: &types.GoFunc{
+				Params:   []types.GoValue{{Go: named("io", "Writer"), Kelp: con("io", "Writer"), Conv: types.ConvAssert}, {Go: str, Kelp: types.String, Conv: types.ConvAssert}},
+				Variadic: &types.GoValue{Go: anyT}, Results: []types.GoValue{{Go: intT, Kelp: types.Int64, Conv: types.ConvIntFromGo}}, Error: true, Result: types.Int64}},
+			"os.Getenv": {Kind: types.GoObjFunc, Pkg: "os", Name: "Getenv", Func: &types.GoFunc{
+				Params:  []types.GoValue{{Go: str, Kelp: types.String, Conv: types.ConvAssert}},
+				Results: []types.GoValue{{Go: str, Kelp: types.String}}, Result: types.String}},
+			"net/http.NewServeMux": {Kind: types.GoObjFunc, Pkg: "net/http", Name: "NewServeMux", Func: &types.GoFunc{
+				Results: []types.GoValue{{Go: ptr(named("net/http", "ServeMux")), Kelp: types.Apply(types.GoPtr, con("net/http", "ServeMux")), NilCheck: true}},
+				Result:  types.Apply(types.GoPtr, con("net/http", "ServeMux"))}},
 			"os.Args": {Kind: types.GoObjVar, Pkg: "os", Name: "Args", Value: &types.GoValue{
 				Go: types.GoType{Kind: types.GoSliceType, Elem: &str}, Kelp: types.Apply(types.GoSlice, types.String)}},
 			"os.File": {Kind: types.GoObjType, Pkg: "os", Name: "File", Type: file},
@@ -147,13 +166,31 @@ func fakeGo() *goimport.Fake {
 			"net/http.Chan": {Kind: types.GoObjFunc, Pkg: "net/http", Name: "Chan", Unsupported: "it uses a channel type"},
 		},
 		Selectors: map[string]*types.GoObject{
+			"net/http.ResponseWriter.Header": {Kind: types.GoObjMethod, Pkg: "net/http", Name: "Header", Recv: ptrP(named("net/http", "ResponseWriter")),
+				Func: &types.GoFunc{Results: []types.GoValue{{Go: named("net/http", "Header"), Kelp: con("net/http", "Header")}}, Result: con("net/http", "Header")}},
+			"net/http.Header.Set": {Kind: types.GoObjMethod, Pkg: "net/http", Name: "Set", Recv: ptrP(named("net/http", "Header")),
+				Func: &types.GoFunc{Params: []types.GoValue{{Go: str, Kelp: types.String, Conv: types.ConvAssert}, {Go: str, Kelp: types.String, Conv: types.ConvAssert}}, Result: types.Unit}},
+			"*net/http.Request.URL": {Kind: types.GoObjField, Pkg: "net/http", Name: "URL", Recv: ptrP(ptr(named("net/http", "Request"))),
+				Value: &types.GoValue{Go: ptr(named("net/url", "URL")), Kelp: types.Apply(types.GoPtr, con("net/url", "URL")), NilCheck: true}},
+			"*net/url.URL.Path": {Kind: types.GoObjField, Pkg: "net/url", Name: "Path", Recv: ptrP(ptr(named("net/url", "URL"))),
+				Value: &types.GoValue{Go: str, Kelp: types.String}},
+			"*net/http.ServeMux.HandleFunc": {Kind: types.GoObjMethod, Pkg: "net/http", Name: "HandleFunc", Recv: ptrP(ptr(named("net/http", "ServeMux"))),
+				Func: &types.GoFunc{Params: []types.GoValue{
+					{Go: str, Kelp: types.String, Conv: types.ConvAssert},
+					{Go: types.GoType{Kind: types.GoFuncType, Sig: handlerSig}, Kelp: handlerFunc, Conv: types.ConvWrapKelpFunc,
+						Func: &types.GoFunc{Params: []types.GoValue{{Go: named("net/http", "ResponseWriter"), Kelp: writer}, {Go: ptr(named("net/http", "Request")), Kelp: types.Apply(types.GoPtr, request)}}, Result: types.Unit}},
+				}, Result: types.Unit}},
 			"*net/http.Request.Method": {Kind: types.GoObjField, Pkg: "net/http", Name: "Method", Recv: ptrP(ptr(named("net/http", "Request"))),
 				Value: &types.GoValue{Go: str, Kelp: types.String}},
 			"net/http.ResponseWriter.Write": {Kind: types.GoObjMethod, Pkg: "net/http", Name: "Write", Recv: ptrP(named("net/http", "ResponseWriter")),
 				Func: &types.GoFunc{Params: []types.GoValue{{Go: bytesT, Kelp: types.GoBytes, Conv: types.ConvAssert}},
 					Results: []types.GoValue{{Go: intT, Kelp: types.Int64, Conv: types.ConvIntFromGo}}, Error: true, Result: types.Int64}},
 		},
-		Assignable: map[[2]string]bool{{"*os.File", "net/http.Handler"}: true},
+		Assignable: map[[2]string]bool{
+			{"*os.File", "net/http.Handler"}:           true,
+			{"*net/http.ServeMux", "net/http.Handler"}: true,
+			{"net/http.ResponseWriter", "io.Writer"}:   true,
+		},
 	}
 }
 
@@ -166,6 +203,7 @@ type archiveFile struct {
 	name      string
 	src       []byte
 	showIface bool // the archive's comment contains "[interface]"
+	entry     bool // Main.kelp of an archive whose comment contains "[entry]"
 }
 
 func parseArchive(data []byte) []archiveFile {
@@ -184,6 +222,11 @@ func parseArchive(data []byte) []archiveFile {
 			continue
 		}
 		cur.src = append(cur.src, line...)
+	}
+	if strings.Contains(comment, "[entry]") {
+		for i := range files {
+			files[i].entry = files[i].name == "Main.kelp"
+		}
 	}
 	if strings.Contains(comment, "[interface]") {
 		for i := range files {
@@ -218,7 +261,7 @@ func runArchive(t *testing.T, files []archiveFile) string {
 		if len(pds) > 0 {
 			t.Fatalf("%s: syntax errors (fix the test input):\n%s", f.name, renderDiags(pds, srcs))
 		}
-		cfg := &Config{Module: mod, Deps: copyDeps(deps), Go: importer}
+		cfg := &Config{Module: mod, Deps: copyDeps(deps), Go: importer, Entry: f.entry}
 		ifc, ids := Interface(cfg, m)
 		res, ds := Check(cfg, m)
 		if !sameDiags(ids, ds) {
@@ -245,6 +288,7 @@ func runArchive(t *testing.T, files []archiveFile) string {
 		}
 		if res.Core != nil {
 			assertNoMetas(t, mod, res.Core, res.Interface)
+			assertCoreComplete(t, res.Core, cfg.Deps)
 			var cb bytes.Buffer
 			_ = core.Dump(&cb, res.Core, core.DumpOptions{Width: 100})
 			out.WriteString(cb.String())
@@ -345,8 +389,8 @@ func assertNoMetas(t *testing.T, mod string, m *core.Module, i *iface.Interface)
 		if ty == nil {
 			return
 		}
-		if ms := types.FreeMetas(ty); len(ms) > 0 {
-			t.Errorf("%s: meta ?%d remains in %s: %s", mod, ms[0].ID, where, types.TypeString(ty))
+		if hasMetaNode(ty) {
+			t.Errorf("%s: a meta remains in %s: %s", mod, where, types.TypeString(ty))
 		}
 		if types.ContainsError(ty) {
 			t.Errorf("%s: error type remains in %s", mod, where)
@@ -392,8 +436,26 @@ func assertNoMetas(t *testing.T, mod string, m *core.Module, i *iface.Interface)
 }
 
 type metaWalker struct {
-	t   *testing.T
-	bad func(string, types.Type)
+	t     *testing.T
+	bad   func(string, types.Type)
+	visit func(n any) // called on every expression, pattern and dictionary
+}
+
+func (w *metaWalker) dict(d core.Dict) {
+	if d == nil {
+		return
+	}
+	if w.visit != nil {
+		w.visit(d)
+	}
+	switch d := d.(type) {
+	case *core.DictInst:
+		for _, a := range d.Args {
+			w.dict(a)
+		}
+	case *core.DictSuper:
+		w.dict(d.Of)
+	}
 }
 
 func (w *metaWalker) def(d *core.Def) {
@@ -411,10 +473,18 @@ func (w *metaWalker) expr(e core.Expr) {
 		return
 	}
 	w.bad(fmt.Sprintf("%T", e), core.TypeOf(e))
+	if w.visit != nil {
+		w.visit(e)
+	}
 	switch e := e.(type) {
 	case *core.Local:
 		w.bad("local "+e.Var.Name, e.Var.Type)
+	case *core.Method:
+		w.dict(e.Dict)
 	case *core.DictApp:
+		for _, d := range e.Dicts {
+			w.dict(d)
+		}
 		w.expr(e.Fn)
 	case *core.Call:
 		w.expr(e.Fn)
@@ -475,6 +545,9 @@ func (w *metaWalker) expr(e core.Expr) {
 	case *core.Handle:
 		w.expr(e.Body)
 		for _, h := range e.Effects {
+			if w.visit != nil {
+				w.visit(h)
+			}
 			for _, cl := range h.Clauses {
 				w.expr(cl.Body)
 			}
@@ -496,6 +569,9 @@ func (w *metaWalker) exprs(es []core.Expr) {
 
 func (w *metaWalker) pat(p core.Pattern) {
 	w.bad(fmt.Sprintf("%T", p), core.TypeOf(p))
+	if w.visit != nil {
+		w.visit(p)
+	}
 	switch p := p.(type) {
 	case *core.PCtor:
 		for _, a := range p.Args {
@@ -646,6 +722,7 @@ func TestNoPanicOnPartialInput(t *testing.T) {
 func TestExamples(t *testing.T) {
 	cases := map[string][]string{
 		"hello": {"Main.kelp"},
+		"http":  {"Main.kelp"},
 		"users": {"Users.kelp", "InMemory.kelp", "Main.kelp", "Tests.kelp"},
 	}
 	for dir, files := range cases {

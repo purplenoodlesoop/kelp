@@ -139,6 +139,13 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		}
 	}
 	d := &core.DictInst{ID: inst.ID, Module: inst.Module}
+	for _, v := range inst.Vars {
+		if t, ok := sub[v]; ok {
+			d.TypeArgs = append(d.TypeArgs, t)
+		} else {
+			d.TypeArgs = append(d.TypeArgs, types.ErrorType)
+		}
+	}
 	for _, ck := range types.SubstConstraints(inst.Context, sub) {
 		sd := s.entail(ck, top, depth+1)
 		if sd == nil {

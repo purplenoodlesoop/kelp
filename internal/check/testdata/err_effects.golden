@@ -42,10 +42,6 @@ Main.kelp:45:25: error[E0408]: the test badResult must return Unit, not Int
 45 | { Test } badResult() -> Int {
    |                         ^~~
     fix: return Unit
-Main.kelp:49:1: error[E0209]: main must be declared as `export { Go } main() -> Unit`, not () -> Unit
-49 | main() -> Unit {
-   | ^~~~
-    note: main is the program's entry point; it may perform Go and nothing else
 Main.kelp:54:3: error[E0400]: the effect Users is not handled: callback does not require it
 54 |   f("x")
    |   ^~~~~~

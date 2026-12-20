@@ -1,0 +1,9 @@
+{
+  "command": "build",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {"code": "E0209", "file": "Main.kelp", "line": 4, "col": 8, "message": "main must be declared"}
+    ]
+  }
+}

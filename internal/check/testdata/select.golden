@@ -1,0 +1,59 @@
+== Main.kelp
+(module Main
+  (import Std.Go)
+  (import Std.Prelude)
+  (go-import "net/http" Http)
+  (go-import "fmt" Fmt)
+  (def Main.main : { Go } () -> Unit exported
+    ()
+    (block
+      (let handler#3
+        (lambda
+          (w#1 req#2)
+          (block
+            (do
+              (gocall (net/http.Header).Set
+                (recv (gocall (net/http.ResponseWriter).Header (recv w#1)))
+                (lit String "Content-Type")
+                (lit String "text/plain")))
+            (let _
+              (call
+                (global Std.Prelude.try <{ Go }, Int64, Go.Error>)
+                (lambda
+                  ()
+                  (gocall
+                    ((net/http.ResponseWriter).Write fail)
+                    (recv w#1)
+                    (call
+                      (global Std.Go.stringToBytes)
+                      (goread (*net/url.URL).Path
+                        (recv (goread (*net/http.Request).URL (recv req#2)))))))))
+            (lit Unit ()))))
+      (do (gocall net/http.HandleFunc (lit String "/") handler#3))
+      (let getName#5 (lambda (r#4) (select r#4 name)))
+      (do
+        (gocall fmt.Println (call getName#5 (record (name (lit String "Ann")) (age (lit Int 3))))))
+      (let later#7 (lambda (w#6) (gocall (net/http.ResponseWriter).Header (recv w#6))))
+      (let mux#8 (gocall net/http.NewServeMux))
+      (do
+        (gocall net/http.HandleFunc
+          (lit String "/h")
+          (lambda
+            (w#9 r#10)
+            (gocall (net/http.Header).Set
+              (recv (call later#7 w#9))
+              (lit String "X")
+              (lit String "1")))))
+      (gocall (*net/http.ServeMux).HandleFunc (recv mux#8) (lit String "/m") handler#3)))
+  (def Main.unknownRecord : () -> Int exported
+    ()
+    (block (let f#12 (lambda (r#11) (select r#11 size))) (lit Int 1)))
+  (foreign-data Std.Prelude.Result)
+  (foreign-effects Std.Prelude.Fail Std.Prelude.Go))
+== Bad.kelp
+Bad.kelp:4:27: error[E0503]: Go type net/http.ResponseWriter has no field or method Hedaer
+4 |   handler = (w, req) -> w.Hedaer()
+  |                           ^~~~~~
+Bad.kelp:9:16: error[E0308]: the type Int has no field size
+9 |   f = (n) -> n.size
+  |                ^~~~

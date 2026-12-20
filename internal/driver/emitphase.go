@@ -267,3 +267,14 @@ func (s *session) saveCache() error {
 	}
 	return nil
 }
+
+// anyFailed reports whether a module of the build failed (its diagnostics
+// reach s.diags only when they are collected at the end).
+func (s *session) anyFailed() bool {
+	for _, u := range s.units {
+		if u.failed {
+			return true
+		}
+	}
+	return false
+}

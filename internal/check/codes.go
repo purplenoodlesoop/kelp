@@ -74,6 +74,11 @@ const (
 	CodeBadRequirement   diag.Code = "E0217" // an effect where only classes are allowed, a class in a function type's braces, or two row variables
 )
 
+// Codes added in milestone 2.
+const (
+	CodeExportsPrivate diag.Code = "E0218" // an exported declaration that mentions a type, effect or class the module does not export
+)
+
 // Go-import codes, reported by the checker with spans.
 const (
 	codeUnknownMember     = goimport.CodeUnknownMember

@@ -189,6 +189,7 @@ func (c *checker) declare() {
 		}
 	}
 	c.declareValues()
+	c.checkExportedMentions()
 	c.buildInterface()
 }
 
@@ -585,7 +586,7 @@ func (c *checker) declareValues() {
 		if td.fn != nil {
 			c.classifyTest(td)
 		}
-		if td.name == "main" && !c.cfg.Std {
+		if td.name == "main" && c.cfg.Entry && !c.cfg.Std {
 			c.checkMain(td)
 		}
 		c.defs = append(c.defs, td)

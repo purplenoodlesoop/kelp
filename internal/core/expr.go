@@ -69,6 +69,10 @@ type Global struct {
 	Arity int
 	// Dicts is the number of the Def's dictionary parameters.
 	Dicts int
+	// TypeArgs instantiates the referenced Def's Scheme.Vars, in order
+	// (doc/decisions-check.md, "Type arguments" for higher-kinded and row
+	// variables).
+	TypeArgs []types.Type
 }
 
 // DictApp applies dictionaries to a Global or Method that takes them. The
@@ -89,6 +93,10 @@ type Method struct {
 	Class types.QName
 	Name  string
 	Index int
+	// TypeArgs instantiates the method's own variables
+	// (types.MethodInfo.Scheme.Vars), in order; the class parameter is
+	// fixed by the dictionary.
+	TypeArgs []types.Type
 }
 
 // Call calls a Kelp function value with exactly as many arguments as its
@@ -98,6 +106,10 @@ type Call struct {
 	Info
 	Fn   Expr
 	Args []Expr
+	// Unique is written only by the release optimizer: Unique[i] says that
+	// argument i is not shared, so the callee may consume it. Nil means
+	// nothing is known.
+	Unique []bool
 }
 
 // Perform calls an effect operation: the emitter looks up the innermost
@@ -111,6 +123,9 @@ type Perform struct {
 	Op     string
 	Index  int
 	Args   []Expr
+	// TypeArgs instantiates the effect's Params, then the operation's own
+	// Vars, in order.
+	TypeArgs []types.Type
 }
 
 // GoCall calls a Go function (Recv nil) or method (Recv set). Obj.Func is
@@ -142,6 +157,8 @@ type Construct struct {
 	Ctor string
 	Tag  int
 	Args []Expr
+	// TypeArgs instantiates the data type's Params, in order.
+	TypeArgs []types.Type
 }
 
 // Lambda is an anonymous function of arity len(Params).
@@ -238,6 +255,9 @@ type Update struct {
 	Info
 	Record Expr
 	Fields []Field
+	// InPlace is written only by the release optimizer: the record is not
+	// shared, so it may be updated in place.
+	InPlace bool
 }
 
 // Handle evaluates Body under a new handler frame for Effects. It is what a
@@ -265,6 +285,9 @@ type Handle struct {
 type Handler struct {
 	Effect  types.QName
 	Clauses []*Clause
+	// TypeArgs instantiates the effect's Params, in order: the label this
+	// handler removes is Effect<TypeArgs...>.
+	TypeArgs []types.Type
 }
 
 // Clause handles one operation.
@@ -360,6 +383,9 @@ type DictInst struct {
 	// package holds core.InstanceIdent(ID).
 	Module string
 	Args   []Dict
+	// TypeArgs instantiates the instance's Vars (types.InstanceInfo.Vars),
+	// in order.
+	TypeArgs []types.Type
 }
 
 // DictSuper projects superclass dictionary Index (in the class's Supers
@@ -408,6 +434,8 @@ type PCtor struct {
 	Ctor string
 	Tag  int
 	Args []Pattern
+	// TypeArgs instantiates the data type's Params, in order.
+	TypeArgs []types.Type
 }
 
 // PTuple matches a tuple element-wise.

@@ -1,0 +1,13 @@
+The entry-point signature is checked only for the entry module; any
+other module may declare a function called main. [entry]
+-- Lib.kelp --
+export main(Int x) -> Int {
+  x + 1
+}
+-- Main.kelp --
+import Lib
+
+main() -> Unit {
+  _ = Lib.main(1)
+  ()
+}

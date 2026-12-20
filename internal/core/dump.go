@@ -100,7 +100,27 @@ type dumper struct {
 	opt DumpOptions
 }
 
-func ty(t types.Type) *sx        { return atom(types.TypeString(t)) }
+func ty(t types.Type) *sx { return atom(types.TypeString(t)) }
+
+// targs renders type arguments as one atom "<T1, T2>"; nil when empty.
+func targs(ts []types.Type) *sx {
+	if len(ts) == 0 {
+		return nil
+	}
+	parts := make([]string, len(ts))
+	for i, t := range ts {
+		parts[i] = types.TypeString(t)
+	}
+	return atom("<" + strings.Join(parts, ", ") + ">")
+}
+
+// addTargs appends the type-argument atom of ts when there is one.
+func (s *sx) addTargs(ts []types.Type) *sx {
+	if a := targs(ts); a != nil {
+		s.add(a)
+	}
+	return s
+}
 func qn(q types.QName) *sx       { return atom(q.String()) }
 func local(v *Var) *sx           { return atom(v.Name + "#" + strconv.Itoa(v.ID)) }
 func dictVar(v *DictVar) *sx     { return atom("$" + v.Name + "#" + strconv.Itoa(v.ID)) }
@@ -133,6 +153,27 @@ func (d *dumper) module(m *Module) *sx {
 	}
 	for _, df := range m.Defs {
 		s.add(d.def("def", df))
+	}
+	if len(m.ForeignData) > 0 {
+		f := head("foreign-data")
+		for _, d := range m.ForeignData {
+			f.add(qn(d.Name))
+		}
+		s.add(f)
+	}
+	if len(m.ForeignEffects) > 0 {
+		f := head("foreign-effects")
+		for _, e := range m.ForeignEffects {
+			f.add(qn(e.Name))
+		}
+		s.add(f)
+	}
+	if len(m.ForeignClasses) > 0 {
+		f := head("foreign-classes")
+		for _, c := range m.ForeignClasses {
+			f.add(qn(c.Name))
+		}
+		s.add(f)
 	}
 	for _, t := range m.Tests {
 		purity := "effectful"
@@ -242,6 +283,12 @@ func (d *dumper) def(tag string, df *Def) *sx {
 	if df.Exported {
 		s.add(atom("exported"))
 	}
+	if df.Inline {
+		s.add(atom("inline"))
+	}
+	if df.Total {
+		s.add(atom("total"))
+	}
 	if len(df.Dicts) > 0 {
 		s.add(d.dictParams("dicts", df.Dicts))
 	}
@@ -259,7 +306,7 @@ func dict(x Dict) *sx {
 	case *DictRef:
 		return dictVar(x.Var)
 	case *DictInst:
-		s := head("inst", atom(x.ID.String()))
+		s := head("inst", atom(x.ID.String())).addTargs(x.TypeArgs)
 		for _, a := range x.Args {
 			s.add(dict(a))
 		}
@@ -328,7 +375,7 @@ func (d *dumper) exprNoType(e Expr) *sx {
 	case *Local:
 		return local(e.Var)
 	case *Global:
-		return head("global", qn(e.Name))
+		return head("global", qn(e.Name)).addTargs(e.TypeArgs)
 	case *DictApp:
 		s := head("dictapp", d.expr(e.Fn))
 		for _, x := range e.Dicts {
@@ -336,11 +383,19 @@ func (d *dumper) exprNoType(e Expr) *sx {
 		}
 		return s
 	case *Method:
-		return head("method", qn(e.Class), atom(e.Name), num(e.Index), dict(e.Dict))
+		return head("method", qn(e.Class), atom(e.Name), num(e.Index)).addTargs(e.TypeArgs).add(dict(e.Dict))
 	case *Call:
-		return d.exprs(head("call", d.expr(e.Fn)), e.Args)
+		s := head("call", d.expr(e.Fn))
+		if len(e.Unique) > 0 {
+			u := head("unique")
+			for _, b := range e.Unique {
+				u.add(atom(strconv.FormatBool(b)))
+			}
+			s.add(u)
+		}
+		return d.exprs(s, e.Args)
 	case *Perform:
-		return d.exprs(head("perform", qn(e.Effect), atom(e.Op), num(e.Index)), e.Args)
+		return d.exprs(head("perform", qn(e.Effect), atom(e.Op), num(e.Index)).addTargs(e.TypeArgs), e.Args)
 	case *GoCall:
 		s := head("gocall", goObj(e.Obj))
 		if e.Recv != nil {
@@ -354,7 +409,7 @@ func (d *dumper) exprNoType(e Expr) *sx {
 		}
 		return s
 	case *Construct:
-		return d.exprs(head("con", qn(e.Data), atom(e.Ctor), num(e.Tag)), e.Args)
+		return d.exprs(head("con", qn(e.Data), atom(e.Ctor), num(e.Tag)).addTargs(e.TypeArgs), e.Args)
 	case *Lambda:
 		return head("lambda", d.params(e.Params), d.expr(e.Body))
 	case *Block:
@@ -389,11 +444,15 @@ func (d *dumper) exprNoType(e Expr) *sx {
 	case *Select:
 		return head("select", d.expr(e.Record), atom(e.Label))
 	case *Update:
-		return d.fields(head("update", d.expr(e.Record)), e.Fields)
+		s := head("update", d.expr(e.Record))
+		if e.InPlace {
+			s.add(atom("in-place"))
+		}
+		return d.fields(s, e.Fields)
 	case *Handle:
 		s := head("handle", num(e.ID), d.expr(e.Body))
 		for _, h := range e.Effects {
-			hs := head("handler", qn(h.Effect))
+			hs := head("handler", qn(h.Effect)).addTargs(h.TypeArgs)
 			for _, c := range h.Clauses {
 				hs.add(head("clause", atom(c.Op), num(c.Index), d.params(c.Params), d.expr(c.Body)))
 			}
@@ -428,7 +487,7 @@ func (d *dumper) pattern(p Pattern) *sx {
 	case *PLit:
 		return lit(p.Lit)
 	case *PCtor:
-		s := head(p.Ctor, num(p.Tag))
+		s := head(p.Ctor, num(p.Tag)).addTargs(p.TypeArgs)
 		for _, a := range p.Args {
 			s.add(d.pattern(a))
 		}

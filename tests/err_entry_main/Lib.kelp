@@ -1,0 +1,4 @@
+// A module that is not the entry may declare any function called main.
+export main(Int x) -> Int {
+  x + 1
+}

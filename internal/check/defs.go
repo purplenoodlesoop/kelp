@@ -58,6 +58,7 @@ func (c *checker) checkBodies() *core.Module {
 	for _, li := range c.insts {
 		mod.Instances = append(mod.Instances, c.checkInstance(li))
 	}
+	c.collectForeign(mod)
 	return mod
 }
 
@@ -113,6 +114,7 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 	} else {
 		bodyCore = c.check(x, blk, f.Result)
 	}
+	c.settleSelects(b)
 	c.settleRows(b)
 	never := func(*types.Meta) bool { return false }
 	c.solveWanted(b.wanted, givensOf(dicts), never, never)
@@ -137,6 +139,7 @@ func (c *checker) checkConst(td *topDef) *core.Def {
 	b := &body{owner: td}
 	x := &ctx{b: b, tvs: td.tvs, amb: types.PureRow(), origin: &ambOrigin{kind: originValue, name: td.name}}
 	val := c.check(x, td.cn.Value, td.scheme.Type)
+	c.settleSelects(b)
 	c.settleRows(b)
 	never := func(*types.Meta) bool { return false }
 	c.solveWanted(b.wanted, nil, never, never)
@@ -241,7 +244,9 @@ func (c *checker) checkInstance(li *localInstance) *core.Instance {
 			continue
 		}
 		real := &solver{c: c, gs: gs, span: li.decl.Type.Span()}
-		out.Supers = append(out.Supers, real.entail(k, k, 0))
+		d := real.entail(k, k, 0)
+		c.finishDict(d)
+		out.Supers = append(out.Supers, d)
 	}
 	provided := map[string]*syntax.InstanceMethod{}
 	for _, im := range li.decl.Methods {

@@ -135,7 +135,7 @@ func (c *checker) pattern(x *ctx, p syntax.Pattern, t types.Type, binds map[stri
 			c.patternArgsAnyway(x, p.Args, binds)
 			return &core.PWild{Info: core.Info{Span: p.Span(), Type: types.ErrorType}}
 		}
-		fields, res := c.instCtor(ent.data, ent.ctor)
+		fields, res, targs := c.instCtor(ent.data, ent.ctor)
 		if !c.unify(p.Span(), t, res) {
 			for i := range fields {
 				fields[i] = types.ErrorType
@@ -147,7 +147,7 @@ func (c *checker) pattern(x *ctx, p syntax.Pattern, t types.Type, binds map[stri
 			c.patternArgsAnyway(x, p.Args, binds)
 			return &core.PWild{Info: core.Info{Span: p.Span(), Type: types.ErrorType}}
 		}
-		out := &core.PCtor{Info: info, Data: ent.data.Name, Ctor: ent.ctor.Name, Tag: ent.ctor.Tag}
+		out := &core.PCtor{Info: info, Data: ent.data.Name, Ctor: ent.ctor.Name, Tag: ent.ctor.Tag, TypeArgs: targs}
 		for i, a := range p.Args {
 			out.Args = append(out.Args, c.pattern(x, a, fields[i], binds))
 		}

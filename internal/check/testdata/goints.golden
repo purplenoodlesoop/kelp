@@ -13,7 +13,8 @@
   (def Main.oops : { Go } () -> String exported
     ()
     (call (global Std.Go.errorMessage) (gocall errors.New (lit String "oops"))))
-  (def Main.one : () -> Go.Int exported () (call (global Std.Go.int64ToInt) (lit Int64 1))))
+  (def Main.one : () -> Go.Int exported () (call (global Std.Go.int64ToInt) (lit Int64 1)))
+  (foreign-effects Std.Prelude.Go))
 == Bad.kelp
 Bad.kelp:4:13: error[E0300]: type mismatch: expected Go.Slice<Go.Int>, found Array<Int64>
 4 |   Sort.Ints(xs)

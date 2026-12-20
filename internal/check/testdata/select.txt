@@ -1,0 +1,41 @@
+Selections whose receiver type is only solved later in the function:
+Go methods and fields, chains of them, record fields, and a receiver
+that is never solved (a record).
+-- Main.kelp --
+import Std.Go
+import go "net/http" as Http
+import go "fmt" as Fmt
+
+export { Go } main() -> Unit {
+  handler = (w, req) -> {
+    w.Header().Set("Content-Type", "text/plain")
+    _ = try(() -> w.Write(Go.stringToBytes(req.URL.Path)))
+    ()
+  }
+  Http.HandleFunc("/", handler)
+  getName = (r) -> r.name
+  Fmt.Println(getName({ name = "Ann", age = 3 }))
+  later = (w) -> w.Header()
+  mux = Http.NewServeMux()
+  Http.HandleFunc("/h", (w, r) -> {
+    later(w).Set("X", "1")
+  })
+  mux.HandleFunc("/m", handler)
+}
+
+export unknownRecord() -> Int {
+  f = (r) -> r.size
+  1
+}
+-- Bad.kelp --
+import go "net/http" as Http
+
+export { Go } bad() -> Unit {
+  handler = (w, req) -> w.Hedaer()
+  Http.HandleFunc("/", handler)
+}
+
+export notARecord() -> Int {
+  f = (n) -> n.size
+  f(3)
+}

@@ -34,7 +34,7 @@
   (def Main.total : (Array<Int>) -> Int
     (xs#10)
     (call
-      (global Std.Prelude.arrayFold)
+      (global Std.Prelude.arrayFold <Int, Int, {}>)
       xs#10
       (lit Int 0)
       (lambda
@@ -84,7 +84,12 @@
     (dicts ($dshow#25 Show<a>))
     (xs#26)
     (call
-      (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Array $dshow#25))
+      (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Array <a> $dshow#25))
       xs#26))
   (def Main.twice : { e } ({ e } (a) -> a, a) -> a (fn#27 x#28) (call fn#27 (call fn#27 x#28)))
-  (def Main.useTwice : () -> Int () (call (global Main.twice) (global Main.double) (lit Int 3))))
+  (def Main.useTwice : () -> Int
+    ()
+    (call (global Main.twice <Int, {}>) (global Main.double) (lit Int 3)))
+  (foreign-data Std.Prelude.Ordering)
+  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Num Std.Prelude.Ord
+    Std.Prelude.Show))

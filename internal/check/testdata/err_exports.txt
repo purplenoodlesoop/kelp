@@ -1,0 +1,50 @@
+An exported declaration that mentions an unexported type, effect or
+class of its module is an error, with a fix that exports it.
+-- Main.kelp --
+type Secret {
+  Secret(Int)
+}
+
+type Point {
+  Int x,
+  Int y
+}
+
+effect Log {
+  log(String line) -> Unit
+}
+
+class Hidden<a> {
+  hide(a value) -> Int
+}
+
+export type Pair {
+  Pair(Secret, Secret)
+}
+
+export reveal(Secret s) -> Option<Secret> {
+  Some(s)
+}
+
+export { Log } logIt(String s) -> Unit {
+  log(s)
+}
+
+export { Hidden<a> } hideAll(Array<a> xs) -> Int {
+  0
+}
+
+export Point origin = { x = 0, y = 0 }
+
+export effect Leak {
+  leak() -> Point
+}
+
+export { Hidden<a> } class Public<a> {
+  show2(a value) -> String
+}
+
+// Private declarations may mention anything.
+private1(Secret s) -> Point {
+  { x = 1, y = 2 }
+}

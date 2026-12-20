@@ -12,7 +12,7 @@ decide; they also resolve the ambiguities found in this document so far.
 
 | Area | Decision |
 |---|---|
-| Evaluation | Strict. Laziness only through an explicit `Lazy<a>` type (milestone 2) |
+| Evaluation | Strict. Laziness only through an explicit `Lazy<a>` type (stage 2) |
 | Purity | All side effects appear in a function's effect row |
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
 | Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types, row-polymorphic records |
@@ -23,7 +23,7 @@ decide; they also resolve the ambiguities found in this document so far.
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
 | Foreign data | Go values stay opaque; conversion is explicit |
-| Concurrency | Structured concurrency as a built-in effect (milestone 2) |
+| Concurrency | Structured concurrency as a built-in effect (stage 5) |
 | Compiler | Written in Go first, self-hosted later |
 | Build | Nix-native, one derivation per module (after v0); no import-from-derivation |
 | Tooling | Machine-readable diagnostics, property testing, cached pure tests |
@@ -337,7 +337,7 @@ Type mapping:
 | `[]T`, `map[K]V` | `Go.Slice<T>`, `Go.Map<K, V>` (opaque) |
 | `func(A) R` | `{ Go } (A) -> R`; a Kelp function passed here is wrapped |
 | `any` / `interface{}` | accepts any Kelp value of a primitive or Go type |
-| other numeric types, channels, generics | not yet importable; required by milestone 2, see "Complete coverage" |
+| other numeric types, channels, generics | not yet importable; required by stage 4, see "Complete coverage" |
 
 Rules:
 
@@ -345,7 +345,7 @@ Rules:
   pure. Purity applies only to functions whose parameters and results are
   immutable values (strings, numbers, booleans), and means no side effects
   and the same result for the same arguments, so `time.Now` and random
-  numbers are not pure. Until milestone 2 every call has the effect.
+  numbers are not pure. Until stage 4 every call has the effect.
 - A trailing `error` result is removed and the call gains `Fail<Go.Error>`:
   `func Open(name string) (*File, error)` becomes
   `{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File>`.
@@ -380,7 +380,7 @@ Rules:
 ### Complete coverage
 
 Inheriting the Go ecosystem means every exported Go API is usable from Kelp.
-The first milestone does not reach that; milestone 2 must. Required:
+The vertical slice does not reach that; stage 4 must. Required:
 
 - channels, including send, receive and `select`, tied to structured
   concurrency;
@@ -589,9 +589,28 @@ and must not survive it. The second milestone replaces it, and is measured.
    `kelp build` and for a rebuild after a one-line edit of the `users`
    example, split into Kelp's own time and `go build`'s time.
 
-## 12. Milestone 2: performance and completeness
+## 12. Plan
 
-It starts as soon as milestone 1 passes.
+Projects are rewritten in Kelp only after stage 8. Every stage includes its
+own tests and fuzzing and ends with `nix flake check` green and no known
+bugs; nothing is left to a final hardening pass.
+
+| # | Stage | Done when |
+|---|---|---|
+| 0 | Vertical slice (section 11) | Done |
+| 1 | Typed foundation: typed, unboxed code in development builds; the boxed emitter is deleted | All tests pass on typed code only |
+| 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
+| 3 | Standard library | Tested, and used by the examples |
+| 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
+| 5 | Concurrency: structured concurrency, channels, goroutines | Concurrent examples pass under Go's race detector |
+| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; development and release builds are shown to behave identically |
+| 7 | Tooling: pure-test cache, property testing, the `lib/` mechanism, per-module Nix derivations | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
+| 8 | Skills and official wrappers | The skills describe the finished language and are its reference; the first wrappers are in `lib/` |
+
+Kelp is written by agents, so the skills are the language's documentation;
+there is no separate reference manual and no reference application.
+
+Requirements of stages 1 to 7 in detail:
 
 - Performance: the typed representation, the variant layouts, release builds
   with whole-program specialization, and the benchmark suite with its Go and
@@ -646,16 +665,12 @@ It starts as soon as milestone 1 passes.
   `String`, `Array`, `Option` and `Result` helpers, and JSON, calling Go
   underneath where the Go function is pure.
 
-## 13. Milestone 3
+## 13. Later
 
-Per-module Nix derivations: imports read by Nix from the rigid header,
-`kelp compile-module`, raw `derivation` calls with the compiler as builder.
+The manifest for third-party Kelp packages, the JavaScript backend,
+self-hosting.
 
-## 14. Later
-
-The manifest for Kelp packages, the JavaScript backend, self-hosting.
-
-## 15. Limitations
+## 14. Limitations
 
 No limitation, deferral or unsupported case is written into this document,
 the code or an engineer's brief until the owner has approved it. Anything
@@ -664,7 +679,8 @@ take. Every known limitation is listed here.
 
 Approved for now:
 
-- Milestone order: the items of sections 12 to 14 are not built yet.
+- Stage order: the stages of section 12 and the items of section 13 are not
+  built yet.
 - Type classes take one parameter. Associated types or more parameters
   remain possible if a need shows up.
 - Local bindings are not generalized.

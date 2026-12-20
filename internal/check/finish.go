@@ -43,6 +43,25 @@ func defaultFor(k types.Kind) types.Type {
 	return types.Unit
 }
 
+// finishTargs zonks type arguments. A row-kinded argument is always a row:
+// an effect row argument is an *EffectRow and a record row argument a
+// *Record holding the fields the variable stands for, even when it is
+// only a row variable (doc/decisions-check.md, "Type arguments").
+func (c *checker) finishTargs(ts []types.Type) {
+	for i, t := range ts {
+		z := c.finalType(t)
+		if v, ok := z.(*types.Var); ok {
+			switch types.ResolveKind(v.Kind) {
+			case types.KEffectRow:
+				z = &types.EffectRow{Tail: v}
+			case types.KFieldRow:
+				z = &types.Record{Tail: v}
+			}
+		}
+		ts[i] = z
+	}
+}
+
 func (c *checker) finishVar(v *core.Var) {
 	if v != nil {
 		v.Type = c.finalType(v.Type)
@@ -55,6 +74,9 @@ func (c *checker) finishInfo(i *core.Info) { i.Type = c.finalType(i.Type) }
 // types zonked, literals at known types turned into core.Lit, empty
 // dictionary applications dropped, arity of local globals filled in.
 func (c *checker) finishExpr(e core.Expr) core.Expr {
+	if r, ok := c.replaced[e]; ok && r != e {
+		return c.finishExpr(r)
+	}
 	switch e := e.(type) {
 	case nil:
 		return nil
@@ -67,6 +89,7 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		return e
 	case *core.Global:
 		c.finishInfo(&e.Info)
+		c.finishTargs(e.TypeArgs)
 		if e.Name.Module == c.name {
 			if td := c.defByName[e.Name.Name]; td != nil && td.scheme != nil {
 				e.Arity = schemeArity(td.scheme)
@@ -86,6 +109,7 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		return e
 	case *core.Method:
 		c.finishInfo(&e.Info)
+		c.finishTargs(e.TypeArgs)
 		c.finishDict(e.Dict)
 		return e
 	case *core.Call:
@@ -98,6 +122,7 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		return e
 	case *core.Perform:
 		c.finishInfo(&e.Info)
+		c.finishTargs(e.TypeArgs)
 		c.finishList(e.Args)
 		return e
 	case *core.GoCall:
@@ -111,6 +136,7 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		return e
 	case *core.Construct:
 		c.finishInfo(&e.Info)
+		c.finishTargs(e.TypeArgs)
 		c.finishList(e.Args)
 		return e
 	case *core.Lambda:
@@ -179,6 +205,7 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		c.finishInfo(&e.Info)
 		e.Body = c.finishExpr(e.Body)
 		for _, h := range e.Effects {
+			c.finishTargs(h.TypeArgs)
 			for _, cl := range h.Clauses {
 				c.finishVars(cl.Params)
 				cl.Body = c.finishExpr(cl.Body)
@@ -206,6 +233,7 @@ func (c *checker) finishList(es []core.Expr) {
 func (c *checker) finishDict(d core.Dict) {
 	switch d := d.(type) {
 	case *core.DictInst:
+		c.finishTargs(d.TypeArgs)
 		for _, a := range d.Args {
 			c.finishDict(a)
 		}
@@ -233,6 +261,7 @@ func (c *checker) finishPattern(p core.Pattern) {
 		}
 	case *core.PCtor:
 		c.finishInfo(&p.Info)
+		c.finishTargs(p.TypeArgs)
 		for _, a := range p.Args {
 			c.finishPattern(a)
 		}
