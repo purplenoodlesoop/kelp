@@ -319,7 +319,9 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   NaN, `==` and `<` are false for NaN, and `compare` sorts NaN last. `Float`
   has no `Hash` instance, and float literals are not allowed in patterns.
 - A literal too large for its type is a compile error when the type is
-  known, and stops the program when the type is only known at run time.
+  known, and stops the program when the type is only known at run time. The
+  same holds for an explicit `fromInt`; the conversions that return
+  `Option` are the safe way to narrow.
 - There are no warnings. Every diagnostic is an error; an unreachable match
   arm is one.
 - `abort` may not appear inside a lambda. Constants may not depend on each
@@ -1055,6 +1057,8 @@ Approved for now:
 - No language server, REPL or debugger; agents use `kelp check --json` and
   `kelp doc`.
 - Go workspaces are not supported.
+- Cycle detection between constants is cautious: a function that mentions a
+  constant inside a lambda it never calls still counts as depending on it.
 - No sequencing sugar for `Monad`; chains use `flatMap` and pipes, and
   effects cover most sequencing.
 - No user-defined operators; the operator set is fixed.
