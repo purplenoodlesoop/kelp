@@ -179,7 +179,9 @@ instance Functor<Option> {
   those fields (or an open one, `{ String name | r }`) is expected; the
   result is then of the inline type, not the declared one. The declared
   type's name converts back, `User(rename(user))`, when the fields match
-  exactly; only a literal converts on its own. A type error caused by a
+  exactly; only a literal converts on its own. A record update that keeps
+  the same fields at the same types keeps the declared type, so updating a
+  `User` gives a `User`; an update that adds a field gives an inline record. A type error caused by a
   missing conversion offers it as a fix. A function that takes an inline
   record type may be used where a function on a declared record with those
   fields is expected, and the compiler inserts the conversion; a local
@@ -298,8 +300,10 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   module name. An arm for an operation whose result is any type, such as
   `fail`, must `abort`.
 - An instance declared for an alias is an instance for the type it names.
-  Two types in one module cannot share a variant name. A record type cannot
-  refer to itself; a recursive type is a variant type.
+  Two types in one module cannot share a variant name. A declared record
+  may refer to itself wherever a finite value is possible, through an
+  `Array`, an `Option` or any variant; a field that is directly the record
+  itself is an error. An inline record type cannot refer to itself.
 - Constants are evaluated once, on first use.
 - Name lookup: this module, then explicitly imported names, then the
   prelude. A hidden prelude name is reachable as `Prelude.name`.
@@ -787,7 +791,8 @@ Requirements of stages 1 to 7 in detail:
   and the same mechanism must suffice for JSON encoders and decoders and for
   database rows and schemas. Release builds specialize derived instances
   into straight-line code per type. Labels are string literals in types,
-  `Field<"id", String, rest>`; fields come in name order; recursive types
+  `Field<"id", String, rest>`; fields come in declaration order for a declared record and in name order
+  for an inline one; recursive types
   work. A variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, with
   positional fields as an array, and another encoding can be chosen per
   call.
@@ -986,7 +991,9 @@ every loop iteration in code that requires `Async`.
 Shared state: `Atom<a>` for a single value, updated atomically with a
 function, and transactions for anything larger. `Transaction` is an effect
 whose operations read and write transactional references;
-`atomically(() -> ...)` runs a function that may require only `Transaction`,
+`atomically(() -> ...)` runs a function that may require only `Transaction`
+and `Fail<e>`. A failure discards every write the transaction made and comes
+out of `atomically` as an ordinary failure. Nothing else is allowed inside,
 so re-running it on conflict is always safe, as the types guarantee.
 `retry()` is an operation of `Transaction`: it abandons the attempt and
 blocks until something the transaction read has changed, then runs it again,
@@ -997,7 +1004,21 @@ A Go panic inside a Go call fails the task that made the call, like any other
 failure in a scope; it does not stop the process.
 
 A task inherits the handlers in scope where it was spawned, except `State`,
-which cannot cross tasks. `await` re-raises a task's failure. `select` is a
+which cannot cross tasks. `await` re-raises a task's failure.
+
+The arms of one handler never run at the same time. When an operation is
+called from a task other than the one that installed the handler, its arm
+runs under that handler's lock, so a handler built on `State` cannot race
+when tasks share it. Two operations in a row may still interleave with
+another task's; transactions are the tool for that. An arm that blocks makes
+other callers of the same handler wait, and an arm that waits on such a
+caller deadlocks.
+
+An `abort` reached from inside a task cancels the scope the task belongs to;
+the scope waits for its tasks, and the abort then continues from the scope
+outward to its `match`.
+
+ `select` is a
 function taking a list of cases.
 
 **Property testing.**
