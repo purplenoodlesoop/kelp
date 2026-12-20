@@ -8,6 +8,29 @@ designed to be written mainly by AI agents.
 The code above is taken from [`examples/users`](examples/users); its text is in
 [`doc/example.kelp`](doc/example.kelp).
 
+## Help wanted
+
+**This project badly needs people to finish it.** The design is done; the
+implementation is about one stage in out of nine, and it will not get finished
+without other contributors.
+
+- **Every design decision is settled** and written down in
+  [`SPEC.md`](SPEC.md): syntax, semantics, Go interop, the standard library's
+  conventions, build modes, and the limits the language accepts. You do not
+  have to design anything to contribute.
+- **The rails are laid.** There is a working compiler, an architecture
+  document, a staged plan with a "done when" for each stage, end-to-end tests
+  wired into `nix flake check`, and a status file saying exactly what is owed
+  next.
+- **The work is implementation.** Typed code generation, the standard
+  library, complete Go interop, concurrency, the optimizer, per-module Nix
+  builds. [`doc/status.md`](doc/status.md) lists it in order; pick the next
+  item or any later stage that does not depend on it.
+- **Design is not open; implementation is.** On what the language is, the
+  owner decides, and has. Proposals to change the design are welcome as
+  issues but should not be expected to land. How it gets built is yours:
+  if you see a better way to implement something the spec asks for, do it.
+
 ## What it is
 
 - **Haskell's semantics in a brace syntax.** Expressions only, no mutation,
@@ -74,7 +97,19 @@ nix flake check                               # build, unit tests, end-to-end te
 
 ## Contributing
 
-One rule matters more than the rest: no limitation, deferral or unsupported
-case goes into the spec, the code or a brief until the project's owner has
-approved it. If something cannot be supported, raise it as an open question
-with what it would take. The reasoning is in `SPEC.md`, section 14.
+Start with [`doc/status.md`](doc/status.md), then the part of `SPEC.md` your
+piece implements and [`doc/architecture.md`](doc/architecture.md).
+
+Two rules:
+
+- **The spec is the contract.** Build what it says. Where it is silent or
+  contradicts itself, do not guess and do not decide: open an issue with the
+  question and what each answer would take.
+- **No limitation without approval.** No "unsupported", "not yet" or
+  "out of scope" goes into the code, the spec or a pull request until the
+  owner has approved it. This rule exists because quiet scope cuts nearly
+  sank the design twice; `SPEC.md` section 14 lists every limit that was
+  approved.
+
+Everything else, how the code is structured, which algorithm, what to test
+first, is up to whoever does the work, as long as `nix flake check` is green.
