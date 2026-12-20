@@ -56,7 +56,10 @@ done. In short:
 3. Draft the API of every standard-library module as a file of Kelp
    signatures with documentation comments under `doc/std-api/`, with a
    numbered list of questions, for the owner to approve before stage 3.
-4. Stage 2 onward, as in the plan.
+4. Continuous integration: a workflow running `nix flake check` on Linux and
+   macOS for every pull request. Planned, not set up. Linux has never been
+   run, so expect the first run to find something.
+5. Stage 2 onward, as in the plan.
 
 ## Working conventions
 
