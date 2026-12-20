@@ -358,6 +358,25 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 - Bitwise operations are functions in `Bits` (`Bits.and`, `Bits.shiftLeft`),
   not operators.
 
+- Partial application: `_` as a call argument makes a function of the
+  missing arguments, so `add(_, 1)` is `(x) -> add(x, 1)`. There is no
+  composition operator and there are no operator sections.
+- Further patterns: `pattern as name` binds the whole value; `[]`, `[a, b]`
+  and `[first, ...rest]` match arrays. Strings match only as literals.
+- A variant's named fields may be used by name when constructing and
+  matching, `Circle(radius = 1.0)`. `value.field` reads a named field only on
+  a type with a single variant.
+- Record update may add a field, `{ ...user, age = 30 }`, when the record's
+  fields are fully known. Fields cannot be removed.
+- `Never` is a built-in type with no values. `unreachable(message)` stops the
+  program and has any type.
+- Numeric classes: `Num` has `+ - * /`, negation, literals, `abs` and
+  `sign`; `Integral` adds `%`; `Fractional` holds what only floats have;
+  `Bounded` gives a type's minimum and maximum.
+- `export import M (names)` re-exports imported names. Importing a type
+  brings its variants. There is no way to import everything or to hide
+  names.
+
 ## 7. Effects and handlers
 
 Calling an effect operation is an ordinary call: `find(id)`. It adds the
@@ -740,7 +759,11 @@ Requirements of stages 1 to 7 in detail:
   `Ord` and `Show` are ordinary standard-library instances written this way,
   and the same mechanism must suffice for JSON encoders and decoders and for
   database rows and schemas. Release builds specialize derived instances
-  into straight-line code per type.
+  into straight-line code per type. Labels are string literals in types,
+  `Field<"id", String, rest>`; fields come in name order; recursive types
+  work. A variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, with
+  positional fields as an array, and another encoding can be chosen per
+  call.
 - Names in derived instances. A derived encoder or schema takes a naming
   policy per call (snake case, for instance), and a field may state an
   external name for the exceptions: `String id as "user_id"`. The external
@@ -755,7 +778,8 @@ Requirements of stages 1 to 7 in detail:
 - `Each<f, record>`: a built-in type operator giving the record type with the
   same fields, each field's type wrapped in `f`, so that
   `Each<Column, User>` is `{ Column<String> id, Column<Int> age }`. It exists
-  for typed database columns and is not a general type-level language.
+  for typed database columns and is not a general type-level language. It
+  applies to closed records only, one level deep, and sees through aliases.
 - Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
   `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
   `Int64` and `Float`, with no implicit conversions between them.
@@ -834,7 +858,10 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 results are immutable values; it writes no package-level variable and nothing
 reachable from outside itself; it does no input or output, reads no clock and
 uses no randomness; it starts no goroutine and touches no channel; it does
-not depend on map iteration order; and everything it calls is pure. What the
+not depend on map iteration order; and everything it calls is pure. An
+`error` result that Kelp turns into `Fail` counts as an ordinary result, so
+`strconv.Atoi` is pure. A slice parameter does not prevent purity when the
+call passes a Kelp array, because the conversion copies. What the
 compiler cannot see through (interface calls, assembly, `unsafe`) is
 effectful unless listed. Kelp ships a list for Go's standard library, and a
 project adds its own in a `kelp.pure` file.
@@ -916,6 +943,15 @@ Approved for now:
 - Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
 - A type parameter that is used nowhere cannot have a higher kind.
 - Local functions cannot be mutually recursive.
+- No index syntax (`Array.get` returns an `Option`), no tuple field access
+  (`pair.0`), no range syntax (`Array.range(1, 10)`).
+- No named or default arguments and no variadic Kelp functions.
+- Parameters of top-level functions are names, not patterns.
+- No existential types; a list of mixed values sharing a class is a list of
+  records of functions.
+- No GADTs, type families or higher-rank types.
+- No type holes and no type annotation on an expression; a typed binding
+  does that.
 - No sequencing sugar for `Monad`; chains use `flatMap` and pipes, and
   effects cover most sequencing.
 - No user-defined operators; the operator set is fixed.

@@ -317,7 +317,7 @@ Or-pattern alternatives must bind names of equal types; not stated. Recommendati
 Undefined: at-most-once across goroutines, a crash inside `force`, re-entrant `force` (would deadlock like constants).
 Recommendation: thread-safe; re-entry is a runtime error.
 
-### Missing features
+### Missing features — entries 60 to 80 APPROVED as recommended 2026-12-20
 
 **59. Bitwise operators and shifts**
 No `a & b`, `x << 3`, xor or complement; the fixed operator set (§14) has none, though hex and UInt types are coming.
@@ -562,6 +562,32 @@ Recommendation: design it, possibly sharing `kelp.pure`.
 **109. Purity analysis rules**
 internal/goimport/purity.go cites a decisions-goimport.md "Purity" section that doesn't exist.
 The "read-only variable" rule (purelist.go:15-25) isn't in the approved design. Recommendation: write it up for approval.
+
+### From the purity analysis (added 2026-12-20; the first two are APPROVED)
+
+**P1. Error results (approved)**: an `error` that Kelp turns into `Fail` counts as an ordinary result, so `strconv.Atoi` is pure.
+
+**P2. Slice parameters (approved)**: a slice parameter does not prevent purity when the call passes a Kelp array, since the conversion copies.
+
+**P3. What a pure Go call lets the optimizer do**
+A pure function can still panic or loop forever.
+Recommendation: reorder and deduplicate pure calls; never drop an unused one or move one into code that would not have run it.
+
+**P4. Exported package variables**
+Treated as mutable unless listed (Unicode tables, sentinel errors).
+Recommendation: a whole-program check proves them read-only without the list.
+
+**P5. Function values**
+Method values, func-typed fields and variables, and `sync.Once` initialization are not followed.
+Recommendation: follow them with points-to analysis; treat `Once` like initialization.
+
+**P6. Interface calls**
+Not resolved even where the dynamic type is known; cgo functions are effectful unless listed.
+Recommendation: resolve where the type is known.
+
+**P7. Platform**
+Verdicts come from the host's build-tagged files; the shipped list is validated only on the platform running the tests.
+Recommendation: validate on every platform `nix flake check` covers.
 
 ## Stage 5
 
