@@ -112,7 +112,9 @@ A fifth round added, also unimplemented: a function passed to Go may require
 `Async`, inherits the handlers in scope like a task, and runs each call in
 its own scope (`Task.withContext` ties one to a Go context); a crash inside
 it becomes an `error` where the Go type allows, otherwise a Go panic;
-`kelp.facts` gains a read-only-parameter fact.
+`kelp.facts` gains a read-only-parameter fact. Such a function may
+require any effect except `State` directly, opens a scope only when it
+requires `Async`, and crashes if it reaches a handler that has finished.
 
 ## The spec was consolidated
 
