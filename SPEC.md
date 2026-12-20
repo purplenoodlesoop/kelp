@@ -678,8 +678,8 @@ nil-able pointer layout of `Option` applies to release builds only and that
 The uniform boxed representation of the first milestone is a stepping stone
 and must not survive it. The second milestone replaces it, and is measured.
 
-- Typed representation in both modes: `Int` is `int32`, `Float` is `float64`
-  and so on with no boxing; `Array<Int>` is `[]int32`; closed records are Go
+- Typed representation in both modes: `Int` is `int64`, `Float` is `float64`
+  and so on with no boxing; `Array<Int>` is `[]int64`; closed records are Go
   structs with typed fields passed by value; tuples are structs; functions
   have typed parameters and results; pure functions take no hidden context.
   Monomorphic Kelp must compile to the Go a careful programmer would write.
