@@ -243,4 +243,5 @@ name; those had been fixed before.
 
 The owner ruled on all ten points on 2026-12-20, each as recommended above;
 the results are in `SPEC.md`. Point 8 (features with no stage in the plan)
-is being settled as a separate list.
+was settled the same day: each now has a stage in the plan table of section
+12.
