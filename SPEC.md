@@ -533,7 +533,9 @@ also shows both values.
 
 `kelp build` and `kelp test` make a development build; `kelp build --release`
 makes a release build. The two have identical behaviour, which strictness and
-purity guarantee; they differ only in how the program is compiled.
+purity guarantee; they differ only in how the program is compiled. That they
+agree is the compiler's responsibility and is tested in this repository. A
+project runs its tests once, in a development build.
 
 | | Development | Release |
 |---|---|---|
@@ -618,7 +620,7 @@ bugs; nothing is left to a final hardening pass.
 | 3 | Standard library | Tested, and used by the examples |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
 | 5 | Concurrency: structured concurrency, channels, goroutines | Concurrent examples pass under Go's race detector |
-| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; development and release builds are shown to behave identically |
+| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; this repository's own conformance programs are built in both modes and give identical results |
 | 7 | Tooling: pure-test cache, property testing, the `lib/` mechanism, per-module Nix derivations | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
 
@@ -651,6 +653,17 @@ Requirements of stages 1 to 7 in detail:
   and the same mechanism must suffice for JSON encoders and decoders and for
   database rows and schemas. Release builds specialize derived instances
   into straight-line code per type.
+- Names in derived instances. A derived encoder or schema takes a naming
+  policy per call (snake case, for instance), and a field may state an
+  external name for the exceptions: `String id as "user_id"`. The external
+  name is part of the record type, so two records that differ only in
+  external names are different types; a record literal takes its external
+  names from the type expected of it.
+- Opting out. `opaque` types are never derived automatically; they have only
+  the instances their module writes. The standard library provides
+  `Secret<a>`, an opaque type whose `Show` prints `***` and which has no
+  encoder, so serializing a record that holds a secret is a compile error
+  until it is handled deliberately.
 - `Each<f, record>`: a built-in type operator giving the record type with the
   same fields, each field's type wrapped in `f`, so that
   `Each<Column, User>` is `{ Column<String> id, Column<Int> age }`. It exists
@@ -721,6 +734,9 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - A match arm of the form `Type name` tests a Go value's dynamic type.
 - Type arguments of generic Go functions are inferred, or fixed by a typed
   binding. There is no explicit type-argument syntax.
+- Converting between a Kelp collection and a Go one copies, unless the
+  compiler proves the value is not shared, so Go code can never mutate a Kelp
+  value.
 - Fixed-size Go arrays are the opaque `Go.Array<T>`; anonymous Go structs
   are ordinary Kelp records; complex numbers are the opaque `Go.Complex`; a
   variadic callback receives its extra arguments as a `Go.Slice`.
@@ -748,10 +764,24 @@ project adds its own in a `kelp.pure` file.
 
 A scope waits for all its tasks; if one fails, its siblings are cancelled.
 Helpers: `Task.all`, `Task.race`, `Task.timeout`. Channels: `Chan.make`,
-`send`, `receive` (returns `None` when closed), `close`, `select`. Shared
-state: `Atom<a>`, updated atomically with a function; there is no
-transactional memory. Go's `context.Context` is obtained with `context()`
-and passed to Go functions explicitly.
+`send`, `receive` (returns `None` when closed), `close`, `select`.
+
+Cancellation: Go cannot interrupt a running goroutine, so the compiler makes
+cancellation cooperative without the author writing anything. The scope's
+context travels with the `Async` handler as a hidden argument. It is supplied
+automatically to any Go function whose first parameter is a
+`context.Context`, which therefore does not appear in the Kelp signature. A
+task checks for cancellation at every effect operation, every Go call, and
+every loop iteration in code that requires `Async`.
+
+Shared state: `Atom<a>` for a single value, updated atomically with a
+function, and transactions for anything larger. `Transaction` is an effect
+whose operations read and write transactional references;
+`atomically(() -> ...)` runs a function that may require only `Transaction`,
+so re-running it on conflict is always safe, as the types guarantee.
+
+A Go panic inside a Go call fails the task that made the call, like any other
+failure in a scope; it does not stop the process.
 
 **Property testing.**
 
