@@ -19,7 +19,7 @@ decide; they also resolve the ambiguities found in this document so far.
 | Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, no semicolons or colons |
 | Type classes | Dictionary passing in development builds; automatic whole-program specialization in release builds |
 | Modules | One file is one module. Every top-level function states its types |
-| Numbers | `Int` is 32-bit, `Int64` is 64-bit, `Float` is 64-bit |
+| Numbers | `Int` is 64-bit, `Int32` is 32-bit, `Float` is 64-bit |
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
 | Foreign data | Go values stay opaque; conversion is explicit |
@@ -51,7 +51,7 @@ decide; they also resolve the ambiguities found in this document so far.
 
 ### Braces, commas and newlines
 
-- Members are separated by commas, with no trailing comma: record fields,
+- Members are separated by commas: record fields,
   variants, effect operations, class methods, instance methods, match arms,
   requirements, arguments. Newlines between members are insignificant.
 - Steps of a block are separated by newlines. A newline ends a step unless it
@@ -98,7 +98,7 @@ Names are declared type first: `Type name`. A parameter is `Type` or
 there is none (variants, effect operations, class methods).
 
 ```
-// Record type: a name for the structural record type with these fields
+// Record type: a distinct type with these fields
 type User {
   String id,
   String name
@@ -170,10 +170,14 @@ instance Functor<Option> {
   variants, so only the declaring module can construct or match it.
 - An alias may name a set of requirements, `type App = { Users, Fail<String>,
   Go }`, and be used inside requirement braces: `{ App, Show<a> }`.
-- A record declaration names a structural type: any record with exactly
-  those fields is a `User`, and two record declarations with the same fields
-  are the same type. For a distinct type, use a single variant:
-  `type User { User(String id, String name) }`.
+- A record declaration makes a distinct type: `User` and `Project` are
+  different types even with the same fields, and a declared record may have
+  its own instances. A record type written inline, `{ String id, String
+  name }`, is structural, and row polymorphism works over inline record
+  types. A record literal takes the declared type expected of it. A value of
+  a declared record type may be passed where an inline record type with
+  those fields (or an open one, `{ String name | r }`) is expected; the
+  result is then of the inline type, not the declared one.
 - A `type` body is a record when its members are `Type name` and a variant
   list when its members are capitalized names.
 - Requirements: the braces before a function, class or instance list what it
@@ -210,7 +214,7 @@ Type   ::= Name                       // Int, String, User
 Req    ::= Name | Name<Type, ...> | var
 ```
 
-- Built-in types: `Int`, `Int64`, `Float`, `String`, `Bool`, `Unit`,
+- Built-in types: `Int` (64-bit), `Int32`, `Float`, `String`, `Bool`, `Unit`,
   `Array<a>`, tuples, functions, records.
 - Functions take an argument list and are not curried.
 - Effects of a function type: in a parameter position, a function type
@@ -299,10 +303,17 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   constraints.
 - Integer division truncates toward zero and its corner cases wrap, as in
   Go.
-- A runtime failure prints a message with its location to standard error
-  and exits with status 1.
+- Crashes fail the task, not the process. Wherever this document says a
+  failure stops the program (a nil from Go, integer division by zero, a
+  literal out of range at run time, `unreachable`, forcing a lazy value from
+  inside itself), it fails the current task, exactly as a Go panic does. A
+  crash carries a message and its location. `Task.attempt(() -> ...)` runs a
+  function as a task and returns `Result<Crash, a>`, so a server can isolate
+  each request. A crash that reaches `main` prints its message and location
+  to standard error and exits with status 1.
 - Layout: a line ending in `(`, `[` or `{` continues and a line ending in
-  `>` does not; there are no trailing commas anywhere; a parameter's name is
+  `>` does not; a trailing comma is accepted and removed by
+  `kelp fmt`, whose canonical form has none; a parameter's name is
   on the same line as its type; an import does not wrap onto a second line.
 - `{ x }` is a block; a one-field record is written `{ x = x }`. Record
   patterns match records with further fields. Nesting deeper than 1,000
@@ -346,7 +357,8 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   requirement alias holds effects only and may take type parameters.
 - A field cannot be named like a keyword; name it otherwise and give its
   external name, `String kind as "type"`.
-- Records print, compare and derive in order of field name.
+- A declared record prints, compares and derives in the order its fields
+  are declared; an inline record in order of field name.
 - Lambda parameters are all typed or all untyped, and a lambda has no result
   annotation. Guards are allowed on pattern arms only and must be pure.
   Alternatives may be nested, as in `Some(1 | 2)`, appear in match arms only,
@@ -355,7 +367,7 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 - `Lazy` is safe across tasks; forcing a value from inside its own
   computation stops the program.
 - Numeric conversions are explicit functions named for the target type:
-  `Int64.fromInt(x)`, `Float.fromInt(x)`. Widening always succeeds; narrowing
+  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds; narrowing
   and `Float.truncate(x)` return an `Option`.
 - Bitwise operations are functions in `Bits` (`Bits.and`, `Bits.shiftLeft`),
   not operators.
@@ -429,8 +441,8 @@ to the compiler.
   method definitions are allowed.
 - Coherence: at most one instance per class and type constructor, and an
   instance must be declared in the module of its class or of its type's
-  head constructor (no orphans). Instances cannot be declared for record
-  types; wrap the record in a variant.
+  head constructor (no orphans). Instances cannot be declared for inline
+  record types.
 - `Std.Prelude` declares at least `Eq`, `Ord`, `Show`, `Num`, `Append`,
   `Functor`, `Applicative`, `Monad`, with instances for the built-in types,
   `Option`, `Result` and `Array` where they make sense.
@@ -447,8 +459,8 @@ Type mapping:
 | Go | Kelp |
 |---|---|
 | `string`, `bool`, `float64` | `String`, `Bool`, `Float` |
-| `int32`, `rune` | `Int` |
-| `int`, `int64` | `Int64`; inside a slice or map, Go's `int` is the distinct type `Go.Int` |
+| `int`, `int64` | `Int`; inside a slice or map, Go's `int` is the distinct type `Go.Int` |
+| `int32` | `Int32` |
 | `error` | `Go.Error` (opaque) |
 | named type `T` of package `P` | opaque type `P.T` |
 | `*T` | `Go.Ptr<T>` |
@@ -567,8 +579,8 @@ representation once benchmarks exist.
 - One Go package per module, under `<out>/gen/<Module/Path>/`. The runtime is
   written to `<out>/gen/rt/`. The output lives inside the project's own Go
   module, so the project's `go.mod` supplies third-party packages.
-- Uniform representation: a Kelp value is a Go `any`. `Int` is `int32`,
-  `Int64` is `int64`, `Float` is `float64`, `String` is `string`, `Bool` is
+- Uniform representation: a Kelp value is a Go `any`. `Int` is
+  `int64`, `Int32` is `int32`, `Float` is `float64`, `String` is `string`, `Bool` is
   `bool`, `Unit` is `struct{}{}`, `Array<a>` is `[]any` treated as immutable.
 - A data type is one Go struct type per constructor; `match` is a type
   switch. Records and tuples use runtime types from `rt`.
@@ -790,7 +802,7 @@ Requirements of stages 1 to 7 in detail:
   applies to closed records only, one level deep, and sees through aliases.
 - Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
   `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
-  `Int64` and `Float`, with no implicit conversions between them.
+  `Int32` and `Float`, with no implicit conversions between them.
 - Purity of Go functions: the compiler works out from Go source which
   functions are pure, with a short declared list for those it cannot analyse
   (assembly, for instance); a project can declare purity for its own
@@ -826,7 +838,7 @@ on integer division by zero, a failed nil check at the Go boundary, a
 literal out of range at run time, or a compiler bug. Modules: `Prelude`,
 `Array`, `Map`, `Set`, `String`, `Char`, `Bytes`, `Json`, `Lazy`, `Task`,
 `Test`, `Go`, `Bits`, `Debug`, `Process`, and one per numeric type (`Int`,
-`Int64`, `Float` and the rest). Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`,
+`Int32`, `Float` and the rest). Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`,
 `Functor`, `Applicative`, `Monad`, `Foldable`, `Traversable`. `Map` and `Set`
 are hashed and iterate in insertion order, so results are deterministic;
 `SortedMap` and `SortedSet` are ordered by key. `Json.decode` and
@@ -842,7 +854,10 @@ are hashed and iterate in insertion order, so results are deterministic;
 - `Debug.log(value)` prints a value and returns it. It is a compile error in
   a release build.
 - `finally(action, cleanup)` and `using(acquire, release, use)` run the
-  cleanup whether the action finishes, aborts, fails or is cancelled.
+  cleanup whether the action finishes, aborts, fails, crashes or is
+  cancelled. Cleanup runs with cancellation switched off: its effect
+  operations do not check for it, and Go calls inside it receive a context
+  that is not cancelled.
 - `main` is `() -> Unit`. `Process.arguments()` and `Process.exit(code)` give
   the program's arguments and exit status.
 - `Eq`, `Ord` and `Show` exist for every built-in type, for tuples of any
@@ -963,6 +978,9 @@ function, and transactions for anything larger. `Transaction` is an effect
 whose operations read and write transactional references;
 `atomically(() -> ...)` runs a function that may require only `Transaction`,
 so re-running it on conflict is always safe, as the types guarantee.
+`retry()` is an operation of `Transaction`: it abandons the attempt and
+blocks until something the transaction read has changed, then runs it again,
+so a queue can wait for an item without polling.
 
 A Go panic inside a Go call fails the task that made the call, like any other
 failure in a scope; it does not stop the process.
@@ -1034,7 +1052,7 @@ Approved for now:
 - Local bindings are not generalized.
 - Top-level constants must be pure.
 - Functions are not curried.
-- Instances cannot be declared for record types.
+- Instances cannot be declared for inline record types; declare the record.
 - Handlers have no state of their own; they use the `State` effect.
 - `assertEqual` compares and prints structurally.
 - Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
@@ -1064,7 +1082,8 @@ Approved for now:
 - No user-defined operators; the operator set is fixed.
 - One `Go` effect covers every impure Go call; wrappers define precise
   effects of their own.
-- The syntax is frozen once stage 8 is complete.
+- The syntax is frozen once the first real project has been rewritten in
+  Kelp, not before; use is allowed to change it until then.
 - An instance head must be a constructor applied to distinct variables.
 - A local binding's type annotation cannot introduce new type variables.
 - A match on numbers or strings always needs an `else` arm.
