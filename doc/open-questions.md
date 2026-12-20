@@ -126,7 +126,7 @@ Recommendation: fix the table wording.
 architecture.md:377-378 says `gen/main/`, `gen/test/`; decisions-driver.md:32 and the code use `_main`, `_test`.
 Recommendation: update architecture.md.
 
-## A2. Real choices
+## A2. Real choices — APPROVED as recommended 2026-12-20 (29: no warnings at all; unreachable arm is an error)
 
 ### Syntax
 
@@ -198,7 +198,7 @@ typed-representation.md:90 and D7 (line 178) restrict it to release builds. Reco
 Its header says "Status: proposal", but stage 1 is being built from it (internal/emit/tysig.go and others).
 Covers the 64-byte threshold, D7, abort by panic in dev builds, B1-B5. Recommendation: approve or reject it.
 
-## A3. Defects to fix
+## A3. Defects to fix — APPROVED 2026-12-20
 
 ### Semantics
 

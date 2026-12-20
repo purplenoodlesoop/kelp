@@ -308,6 +308,23 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   patterns match records with further fields. Nesting deeper than 1,000
   levels is an error.
 
+- A row may hold several effects of the same name with different type
+  arguments, such as `Fail<String>` and `Fail<Go.Error>`. An operation
+  reaches the effect whose name and type arguments match the call, and a
+  handler removes the one it names.
+- Tail calls, to the function itself or among mutually recursive functions,
+  never grow the stack. Other recursion is bounded by Go's stack.
+- `-5` is one literal, in expressions and in patterns.
+- Float arithmetic follows IEEE 754: dividing by zero gives an infinity or
+  NaN, `==` and `<` are false for NaN, and `compare` sorts NaN last. `Float`
+  has no `Hash` instance, and float literals are not allowed in patterns.
+- A literal too large for its type is a compile error when the type is
+  known, and stops the program when the type is only known at run time.
+- There are no warnings. Every diagnostic is an error; an unreachable match
+  arm is one.
+- `abort` may not appear inside a lambda. Constants may not depend on each
+  other in a cycle.
+
 ## 7. Effects and handlers
 
 Calling an effect operation is an ordinary call: `find(id)`. It adds the
@@ -419,6 +436,7 @@ Rules:
   cannot yet represent stays listed but unavailable: using it is a compile
   error that names the member and the reason. The rest of the package is
   unaffected.
+- `Go.arrayToSlice` and `Go.sliceToArray` are generic.
 - The Go toolchain is pinned by Nix together with the compiler. Using Kelp
   with a different toolchain than the one it was built with is unsupported.
 - `Std.Go` provides explicit conversions (`Go.sliceToArray`,
@@ -530,7 +548,7 @@ Source roots are the project directory (found by looking upward for
 
 ### Formatter
 
-`kelp fmt` rewrites source into one canonical layout, so that layout is never
+`kelp fmt` rewrites source into one canonical layout, 100 columns wide, so that layout is never
 a decision for the author and diffs contain only real changes. It is
 idempotent, preserves comments, never changes the parse tree, and has no
 options. `--check` exits non-zero and lists the files that would change;
@@ -580,6 +598,10 @@ project runs its tests once, in a development build.
 | Optimizations | Self tail calls to loops | Inlining, specialization, fusion of pure array pipelines, match of known variant, in-place update of values proved unique |
 
 ### Performance requirements
+
+The design in `doc/typed-representation.md` is approved, including that the
+nil-able pointer layout of `Option` applies to release builds only and that
+`abort` and higher-kinded code are slower in development builds.
 
 The uniform boxed representation of the first milestone is a stepping stone
 and must not survive it. The second milestone replaces it, and is measured.
@@ -734,8 +756,9 @@ at most once. The delayed function must be pure. No keyword.
 
 **Standard library conventions.** Functions are named briefly and qualified
 by module (`Array.map`, `Map.insert`, `String.split`); the prelude's
-`arrayLength` and similar names are renamed to match. Nothing crashes:
-lookups that can miss return `Option` (`Array.get`). Modules: `Prelude`,
+`arrayLength` and similar names are renamed to match. Lookups that can miss return `Option` (`Array.get`). A program stops only
+on integer division by zero, a failed nil check at the Go boundary, a
+literal out of range at run time, or a compiler bug. Modules: `Prelude`,
 `Array`, `Map`, `Set`, `String`, `Char`, `Bytes`, `Json`, `Lazy`, `Task`,
 `Test`, `Go`. Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`,
 `Functor`, `Applicative`, `Monad`, `Foldable`, `Traversable`. `Map` and `Set`
