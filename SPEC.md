@@ -666,6 +666,92 @@ Requirements of stages 1 to 7 in detail:
   `String`, `Array`, `Option` and `Result` helpers, and JSON, calling Go
   underneath where the Go function is pure.
 
+### Approved designs
+
+**Laziness.** `lazy(() -> e)` makes a `Lazy<a>` and `force(x)` evaluates it,
+at most once. The delayed function must be pure. No keyword.
+
+**Standard library conventions.** Functions are named briefly and qualified
+by module (`Array.map`, `Map.insert`, `String.split`); the prelude's
+`arrayLength` and similar names are renamed to match. Nothing crashes:
+lookups that can miss return `Option` (`Array.get`). Modules: `Prelude`,
+`Array`, `Map`, `Set`, `String`, `Char`, `Bytes`, `Json`, `Lazy`, `Task`,
+`Test`, `Go`. Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`,
+`Functor`, `Applicative`, `Monad`, `Foldable`, `Traversable`. `Map` and `Set`
+are hashed and iterate in insertion order, so results are deterministic;
+`SortedMap` and `SortedSet` are ordered by key. `Json.decode` and
+`Json.encode` work on any type through derivation and fail with
+`Fail<JsonError>`.
+
+**Go interop.**
+
+```
+server = Http.Server({ Addr = ":8080", Handler = mux })    // create a Go struct
+writer = Io.Writer({ Write = (bytes) -> Bytes.length(bytes) })  // implement a Go interface
+Go.update(server, { Addr = ":9090" })                      // write fields
+message = match err {                                      // type assertion
+  Go.Ptr<Os.PathError> pathError -> pathError.Path,
+  else -> "other"
+}
+pointer = Go.ptr(value)
+copy = Go.deref(pointer)
+Go.Slice<String> names = Slices.Clone(input)               // Go generics
+```
+
+- A Go type name applied to a record creates a value of that type: for a
+  struct the record gives fields (the rest are zero), for an interface it
+  gives one function per method.
+- `Go.update(value, { ... })` writes fields; the record is checked against
+  the struct. There is no assignment in Kelp.
+- A match arm of the form `Type name` tests a Go value's dynamic type.
+- Type arguments of generic Go functions are inferred, or fixed by a typed
+  binding. There is no explicit type-argument syntax.
+
+**Purity of Go functions.** A Go function is pure when its parameters and
+results are immutable values; it writes no package-level variable and nothing
+reachable from outside itself; it does no input or output, reads no clock and
+uses no randomness; it starts no goroutine and touches no channel; it does
+not depend on map iteration order; and everything it calls is pure. What the
+compiler cannot see through (interface calls, assembly, `unsafe`) is
+effectful unless listed. Kelp ships a list for Go's standard library, and a
+project adds its own in a `kelp.pure` file.
+
+**Concurrency.**
+
+```
+{ Async, Users } both() -> (User, User) {
+  scope(() -> {
+    a = spawn(() -> load("1"))
+    b = spawn(() -> load("2"))
+    (await(a), await(b))
+  })
+}
+```
+
+A scope waits for all its tasks; if one fails, its siblings are cancelled.
+Helpers: `Task.all`, `Task.race`, `Task.timeout`. Channels: `Chan.make`,
+`send`, `receive` (returns `None` when closed), `close`, `select`. Shared
+state: `Atom<a>`, updated atomically with a function; there is no
+transactional memory. Go's `context.Context` is obtained with `context()`
+and passed to Go functions explicitly.
+
+**Property testing.**
+
+```
+{ Test } reverseTwiceIsIdentity() -> Unit {
+  forAll((Array<Int> items) -> assertEqual(reverse(reverse(items)), items))
+}
+```
+
+Generators come from the type through a derived `Arbitrary` class. Failing
+inputs are shrunk, the seed is reported, and `kelp test --seed` replays it.
+
+**Per-module Nix.** `kelp.lib.buildProgram { src = ./.; main = "Main"; }`.
+Nix reads each file's import header and makes one derivation per module,
+which outputs the interface, the Go source and the compiled Go archive; a
+final derivation links. Each pure test is its own check. Go dependencies are
+vendored and compiled once. The inner edit loop stays `kelp build`.
+
 ## 13. Later
 
 The manifest for third-party Kelp packages, the JavaScript backend,
