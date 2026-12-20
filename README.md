@@ -26,10 +26,10 @@ without other contributors.
   library, complete Go interop, concurrency, the optimizer, per-module Nix
   builds. [`doc/status.md`](doc/status.md) lists it in order; pick the next
   item or any later stage that does not depend on it.
-- **Design is not open; implementation is.** On what the language is, the
-  owner decides, and has. Proposals to change the design are welcome as
-  issues but should not be expected to land. How it gets built is yours:
-  if you see a better way to implement something the spec asks for, do it.
+- **Design goes through issues; implementation is yours.** What the language
+  is gets decided by the owner, so a design change starts as an issue making
+  the case for it. Good ones land. How things get built is up to you: if you
+  see a better way to implement something the spec asks for, do it.
 
 ## What it is
 
