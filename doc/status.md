@@ -1,0 +1,72 @@
+# Status
+
+Last updated 2026-12-20, when work was paused.
+
+## Branches
+
+- `main` builds and passes `nix flake check` (checked on aarch64-darwin only;
+  Linux has not been run). It holds stage 0 and the full specification.
+- `wip` holds unfinished work, described below. It builds; one emitter test
+  fails (`TestForeignPanicsPassThrough`, whose expected output was being
+  updated for a new failure format).
+
+## The plan
+
+`SPEC.md` section 12 has the stages, what each contains and when each is
+done. In short:
+
+| # | Stage | State |
+|---|---|---|
+| 0 | Working compiler on small programs | Done |
+| 1 | Typed, unboxed code; the boxed emitter deleted | In progress on `wip` |
+| 2 | Language completeness: numeric types, `Char`, derivation, guards, new patterns, laziness, literals | Not started |
+| 3 | Standard library | Not started; module APIs must be drafted and approved first |
+| 4 | Complete Go interop | Purity analysis done on `main`; extensions begun on `wip`; the rest not started |
+| 5 | Concurrency and transactions | Not started |
+| 6 | Release builds and the optimizer | Not started; prototype measurements in `doc/typed-representation.md` |
+| 7 | Pure-test cache, property testing, `lib/`, per-module Nix derivations | Not started |
+| 8 | Skills | Not started |
+
+## What is on `wip`
+
+- **Typed emitter (stage 1), partly done.** It is being built beside the
+  boxed emitter, following `doc/typed-representation.md` (its stages S2 to
+  S4). Core already carries what it needs: type arguments at instantiation
+  sites and tables of foreign types, effects and classes.
+- **Checker changes from the audit, done and tested.** Several effects of one
+  name resolved by type arguments, negative literals, no warnings, `abort`
+  rejected inside a lambda, constant cycles rejected, float patterns
+  rejected, `Prelude.name`. Recorded in `doc/decisions-check.md`.
+- **Importer extensions (stage 4), only begun.** The brief was: `kelp.facts`
+  replacing `kelp.pure`, purity for error results and copied slices,
+  whole-program read-only variables, following function values, cache
+  eviction.
+
+## Owed, in order
+
+1. Finish the typed emitter and delete the boxed one. Besides the design
+   document, it must implement three things the checker now assumes:
+   - an effect operation finds the innermost handler frame whose effect name
+     and type arguments both match (a lookup by name and position is unsound);
+   - `Num<Int>.fromInt` stops the program when the value is out of range,
+     reporting the literal's location;
+   - `floatCmp` is a total order with NaN last.
+2. Small checker follow-ups: a clearer message when `fail(42)` meets only
+   `Fail<String>`; remove the unused warning helpers in `internal/diag`.
+3. Draft the API of every standard-library module as a file of Kelp
+   signatures with documentation comments under `doc/std-api/`, with a
+   numbered list of questions, for the owner to approve before stage 3.
+4. Stage 2 onward, as in the plan.
+
+## Working conventions
+
+- Go is not installed globally; use the flake's dev shell (`nix develop`).
+- Flake commands only see files git tracks; stage new files before running
+  them.
+- Each part of the compiler records its decisions in `doc/decisions-*.md`.
+  Shared packages (`internal/core`, `internal/types`, `internal/iface`,
+  `internal/syntax`'s AST) change additively.
+- Every stage carries its own tests and fuzzing and ends with
+  `nix flake check` green.
+- Nothing is limited or deferred without the owner's approval (`SPEC.md`
+  section 14).
