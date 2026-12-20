@@ -61,6 +61,27 @@ done. In short:
    run, so expect the first run to find something.
 5. Stage 2 onward, as in the plan.
 
+## Decided, not implemented
+
+Seven decisions taken on 2026-12-20 after outside feedback are in `SPEC.md`
+but not in the code. Three change things that are already built:
+
+- **`Int` is 64-bit and `Int32` is the explicit 32-bit type** (it was the
+  other way round). Touches the checker's defaulting and range checks, the
+  runtime natives, the standard library, the Go type mapping in the importer
+  and every test that prints a type.
+- **Declared records are distinct types; inline record types stay
+  structural.** Touches the checker (aliases with `Record: true` become
+  nominal, conversion to inline record types, instances on declared records,
+  declaration-order field output) and the emitter's record representation.
+- **Trailing commas are accepted and removed by `kelp fmt`.** Today they are
+  a parse error.
+
+The other four are additions for later stages: crashes fail the task instead
+of the process, with `Task.attempt` (stage 5); `retry()` in transactions
+(stage 5); cleanup runs with cancellation off (stage 5); the syntax freezes
+after the first real rewrite, not at stage 8.
+
 ## Working conventions
 
 - Go is not installed globally; use the flake's dev shell (`nix develop`).
