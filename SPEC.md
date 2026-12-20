@@ -34,13 +34,17 @@ decide; they also resolve the ambiguities found in this document so far.
 - Lower-case identifiers (`[a-z_][A-Za-z0-9_]*`) name values, fields, type
   variables and effect operations. Upper-case identifiers
   (`[A-Z][A-Za-z0-9_]*`) name types, variants, classes, effects and modules.
-- Reserved keywords (11): `import as export type effect class instance match
-  if else abort`. `go` and `js` are keywords only directly after `import`.
+- Reserved keywords (12): `import as export opaque type effect class instance
+  match if else abort`. `go` and `js` are keywords only directly after `import`.
 - There is no `let`, `where`, `handle`, `return`, `test`, `assert`, `data` or
   `deriving` keyword, no semicolon and no colon.
-- Literals: integers (`42`, typed by `Num` defaulting to `Int`), floats
-  (`1.5`), strings (`"..."` with `\n \t \" \\ \u{...}` escapes), `True`,
-  `False`, unit `()`.
+- Literals: integers (`42`, `1_000_000`, `0xFF`, `0b1010`, typed by `Num`
+  defaulting to `Int`), floats (`1.5`, `1.5e9`), characters (`'a'`, with the
+  string escapes), strings (`"..."` with `\n \t \" \\ \u{...}` escapes and
+  interpolation `"hello ${name}"`, which uses `Show`), multi-line strings
+  (`"""..."""`), `True`, `False`, unit `()`.
+- Documentation comments: `///` lines directly before a declaration belong
+  to it and are available to tooling.
 - Operators, lowest to highest precedence: `|>` (left), `||`, `&&`,
   `== != < <= > >=` (non-associative), `++` (right), `+ -`, `* / %`, unary
   `- !`, then calls and field access.
@@ -162,6 +166,10 @@ instance Functor<Option> {
 }
 ```
 
+- `export opaque type Email { Email(String) }` exports the type without its
+  variants, so only the declaring module can construct or match it.
+- An alias may name a set of requirements, `type App = { Users, Fail<String>,
+  Go }`, and be used inside requirement braces: `{ App, Show<a> }`.
 - A record declaration names a structural type: any record with exactly
   those fields is a `User`, and two record declarations with the same fields
   are the same type. For a distinct type, use a single variant:
@@ -224,7 +232,7 @@ Req    ::= Name | Name<Type, ...> | var
 42   1.5   "text"   True   ()            // literals
 x    Map.insert    Some                  // names, qualified names, variants
 f(a, b)                                  // call
-(x, y) -> x + y                          // lambda
+(x, y) -> x + y                          // lambda; parameter types are optional: (Int x) -> x + 1
 { a = f(x)                               // block: steps, then a final expression
   g(a)
   a }
@@ -238,7 +246,7 @@ match e { Some(x) -> x, None -> 0 }      // pattern matching, section 7 for effe
 { ...user, name = "Anna" }               // record update
 user.name                                // field access
 (a, b)   [1, 2, 3]                       // tuple, array
-x |> f(y)                                // same as f(x, y)
+x |> f(y)                                // same as f(x, y); x |> f is f(x)
 ```
 
 - There is no mutation. `name = e` introduces a new name; binding a name that
@@ -258,7 +266,14 @@ x |> f(y)                                // same as f(x, y)
   and `!` work on `Bool` only and `&&`/`||` short-circuit.
 - An integer literal whose type is otherwise unconstrained defaults to `Int`;
   a float literal is always `Float`.
-- Local bindings are not generalized.
+- Local bindings are not generalized. A local function may call itself by
+  name.
+- A match arm may have a guard, `Some(x) if x > 0 -> e`, and may list
+  alternatives that bind the same names, `Circle(_) | Rect(_, _) -> e`. A
+  guarded arm does not count towards exhaustiveness.
+- Integer arithmetic wraps on overflow. Division by zero with `/` or `%`
+  stops the program with a message and location; `Int.divide` returns an
+  `Option`.
 
 ## 7. Effects and handlers
 
@@ -706,6 +721,9 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - A match arm of the form `Type name` tests a Go value's dynamic type.
 - Type arguments of generic Go functions are inferred, or fixed by a typed
   binding. There is no explicit type-argument syntax.
+- Fixed-size Go arrays are the opaque `Go.Array<T>`; anonymous Go structs
+  are ordinary Kelp records; complex numbers are the opaque `Go.Complex`; a
+  variadic callback receives its extra arguments as a `Go.Slice`.
 
 **Purity of Go functions.** A Go function is pure when its parameters and
 results are immutable values; it writes no package-level variable and nothing
@@ -777,6 +795,12 @@ Approved for now:
 - Handlers have no state of their own; they use the `State` effect.
 - `assertEqual` compares and prints structurally.
 - Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
+- No sequencing sugar for `Monad`; chains use `flatMap` and pipes, and
+  effects cover most sequencing.
+- No user-defined operators; the operator set is fixed.
+- One `Go` effect covers every impure Go call; wrappers define precise
+  effects of their own.
+- The syntax is frozen once stage 8 is complete.
 - An instance head must be a constructor applied to distinct variables.
 - A local binding's type annotation cannot introduce new type variables.
 - A match on numbers or strings always needs an `else` arm.
