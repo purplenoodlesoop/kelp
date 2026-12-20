@@ -177,7 +177,13 @@ instance Functor<Option> {
   types. A record literal takes the declared type expected of it. A value of
   a declared record type may be passed where an inline record type with
   those fields (or an open one, `{ String name | r }`) is expected; the
-  result is then of the inline type, not the declared one.
+  result is then of the inline type, not the declared one. The declared
+  type's name converts back, `User(rename(user))`, when the fields match
+  exactly; only a literal converts on its own. A type error caused by a
+  missing conversion offers it as a fix. A function that takes an inline
+  record type may be used where a function on a declared record with those
+  fields is expected, and the compiler inserts the conversion; a local
+  lambda such as `(u) -> u.name` takes its parameter type from its use.
 - A `type` body is a record when its members are `Type name` and a variant
   list when its members are capitalized names.
 - Requirements: the braces before a function, class or instance list what it
@@ -735,7 +741,8 @@ and must not survive it. The second milestone replaces it, and is measured.
 
 ## 12. Plan
 
-Projects are rewritten in Kelp only after stage 8. Every stage includes its
+Projects are rewritten in Kelp only after stage 8; the one exception is the
+small tool of stage 3. Every stage includes its
 own tests and fuzzing and ends with `nix flake check` green and no known
 bugs; nothing is left to a final hardening pass.
 
@@ -744,7 +751,7 @@ bugs; nothing is left to a final hardening pass.
 | 0 | Vertical slice (section 11) | Done |
 | 1 | Typed foundation: typed, unboxed code in development builds; the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
-| 3 | Standard library | Tested, and used by the examples |
+| 3 | Standard library | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
 | 5 | Concurrency: structured concurrency, channels, goroutines | Concurrent examples pass under Go's race detector |
 | 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; this repository's own conformance programs are built in both modes and give identical results |
@@ -851,13 +858,16 @@ are hashed and iterate in insertion order, so results are deterministic;
 - `Int.divide` and `Int.remainder` return `None` only for a zero divisor;
   every integer type has both.
 - There are no map or set literals; `Map.fromArray([("a", 1)])`.
+- Every recursive decoder, JSON first, has a depth limit with a default and
+  a way to set it, because a stack overflow cannot be contained.
 - `Debug.log(value)` prints a value and returns it. It is a compile error in
   a release build.
 - `finally(action, cleanup)` and `using(acquire, release, use)` run the
   cleanup whether the action finishes, aborts, fails, crashes or is
   cancelled. Cleanup runs with cancellation switched off: its effect
   operations do not check for it, and Go calls inside it receive a context
-  that is not cancelled.
+  that is not cancelled. `Task.timeout` still works inside cleanup, so cleanup
+  can bound itself.
 - `main` is `() -> Unit`. `Process.arguments()` and `Process.exit(code)` give
   the program's arguments and exit status.
 - `Eq`, `Ord` and `Show` exist for every built-in type, for tuples of any
@@ -980,7 +990,8 @@ whose operations read and write transactional references;
 so re-running it on conflict is always safe, as the types guarantee.
 `retry()` is an operation of `Transaction`: it abandons the attempt and
 blocks until something the transaction read has changed, then runs it again,
-so a queue can wait for an item without polling.
+so a queue can wait for an item without polling. A `retry()` in a transaction
+that has read nothing is a crash, since it could never wake.
 
 A Go panic inside a Go call fails the task that made the call, like any other
 failure in a scope; it does not stop the process.
@@ -1077,6 +1088,9 @@ Approved for now:
 - Go workspaces are not supported.
 - Cycle detection between constants is cautious: a function that mentions a
   constant inside a lambda it never calls still counts as depending on it.
+- Two crashes cannot be contained and end the process: a stack overflow,
+  and a panic in a goroutine that a Go library started itself. Go offers no
+  way to recover from either.
 - No sequencing sugar for `Monad`; chains use `flatMap` and pipes, and
   effects cover most sequencing.
 - No user-defined operators; the operator set is fixed.
