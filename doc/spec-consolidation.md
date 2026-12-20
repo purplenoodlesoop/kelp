@@ -1,0 +1,240 @@
+# SPEC.md consolidation
+
+Done 2026-12-20. Old line numbers refer to `SPEC.md` at commit `8333845`
+(1,158 lines). No decision was changed.
+
+## What was done
+
+- Every ruling from the appended parts ("Further rules" in section 6, the
+  "Approved designs" and the "Requirements of stages 1 to 7" designs in
+  section 12, the extra bullets in section 9) was moved into the section on
+  its subject, merged with the older text there, and the older text was
+  reworded wherever a later ruling superseded it. Which ruling is later was
+  read from `git log -p --follow SPEC.md`.
+- Both subsections are gone. Section 9 is one account of Go import. The plan
+  in section 12 keeps the stage table and, for each requirement, names the
+  section that specifies it.
+- Stage numbers were taken out of the language sections and appear only in
+  the plan: `(stage 2)` and `(stage 5)` in the section 1 table, `(after v0)`
+  for per-module Nix, `(stage 7)` on `kelp compile-module`, and "stage 4 must"
+  in the coverage list. Built-today markers that were already there stay
+  ("Until coverage is complete", the stage 0 emitter, the test-cache note),
+  reworded without a stage number where they had one.
+- "Milestone 1" and "v0", where they meant the vertical slice, became
+  "stage 0". The title keeps "(v0)".
+
+## Section numbering
+
+Sections 1 to 14 keep their numbers and subjects. Three are renamed: 6
+"Expressions and patterns" (was "Expressions"), 8 "Type classes and
+derivation" (was "Type classes"), 11 "Stage 0 acceptance: the vertical slice"
+(was "Milestone 1: acceptance"). Three sections are new and come after
+section 14, so that existing references stay true: 15 Concurrency, 16
+Standard library, 17 Tooling.
+
+These references in other documents point at subsections that no longer
+exist and should be updated (not edited here):
+
+- `doc/decisions-check.md:62` "SPEC.md section 6, 'Further rules'": the rules
+  are now in sections 2 to 7.
+- `doc/decisions-check.md:76` "the 'Checker changes' item of SPEC.md section
+  12": now in the plan's requirements list, with the rules in sections 3 and 9.
+- `doc/decisions-goimport.md:94` "SPEC.md section 12, 'Purity of Go
+  functions'": now section 9, "Purity".
+- `doc/status.md:106-108` describes the unconsolidated state.
+
+## Statements checked
+
+531 normative statements (including table rows and the load-bearing lines of
+code samples) were extracted from the old file and each was found in the new
+text by a whitespace-insensitive search. Two are present twice on purpose,
+as they were before: "Local bindings are not generalized" (sections 6 and 14)
+and "Instances cannot be declared for inline record types" (sections 8 and
+14). Section 14 lists every limitation by its own rule, so a limitation that
+is also a language rule appears in both places.
+
+## Examples corrected
+
+1. Section 8, `Each`: old line 817, ``Each<Column, User>` is `{ Column<String>
+   id, Column<Int> age }``, became `{ Column<String> id, Column<String> name
+   }`. The `User` of section 4 has fields `id` and `name`, and old line 393
+   adds `age` to it by an update, so it has no `age`.
+2. Section 10, property test: old line 1057, `reverse(reverse(items))`,
+   became `Array.reverse(Array.reverse(items))`. The standard-library
+   convention (old line 851) qualifies functions by module and renames the
+   prelude's unqualified names.
+
+No example still used a 32-bit `Int`, a trailing-comma error or an old module
+name; those had been fixed before.
+
+## Passages removed or rewritten as superseded
+
+1. Old 4-6: "This document is the contract for the first milestone, a
+   vertical slice: parse, type-check, emit Go, import a real Go package, run a
+   small HTTP service." Superseded by the plan, old 758-768 (stages 0 to 8,
+   stage 0 "Done", stage 2 done when "Every construct in this document has
+   conformance tests").
+2. Old 18: "row-polymorphic records". Superseded by old 173-176: "A record
+   declaration makes a distinct type ... A record type written inline ... is
+   structural, and row polymorphism works over inline record types."
+3. Old 34-35: "Lower-case identifiers ... name values, fields, ...". Kept, and
+   completed by old 916-917: "Record labels may start with a letter of either
+   case ...".
+4. Old 43: "strings (`"..."` with `\n \t \" \\ \u{...}` escapes". Superseded
+   by old 352-353: "Escapes in strings and characters: `\n \t \r \0 \" \' \\
+   \$ \u{...}`."
+5. Old 44: "interpolation `"hello ${name}"`, which uses `Show`". Kept,
+   narrowed by old 354-355: "inserts a `String` as it is, without quotes".
+6. Old 58: "the line ends with a binary operator". Kept, narrowed by old
+   324-325: "a line ending in `>` does not".
+7. Old 276: "`+ - * / %` and unary `-` from `Num`". Superseded by old
+   397-398: "`Num` has `+ - * /` ...; `Integral` adds `%`".
+8. Old 279-280: "An integer literal whose type is otherwise unconstrained
+   defaults to `Int`; a float literal is always `Float`." Superseded by old
+   310-311 ("An unconstrained number defaults to `Int` only when its
+   constraints are all among `Num`, `Eq`, `Ord` and `Show`; otherwise a type
+   must be stated") and old 358-359 ("a literal takes the type expected of
+   it, so `Float32 x = 1.5`"). "Always `Float`" now reads "a float literal
+   whose type is otherwise unconstrained is `Float`". See "For the owner" 2.
+9. Old 286-287 (division by zero), 342-343 (literal out of range at run
+   time), 377-378 (forcing a lazy value from inside itself), 395-396
+   (`unreachable`), 511-513 (failed nil check): each said it "stops the
+   program". Superseded by old 316-319: "Crashes fail the task, not the
+   process. Wherever this document says a failure stops the program (...), it
+   fails the current task". Each now says it crashes and points to section
+   15. The bridging sentence "Wherever this document says ..." was dropped,
+   since no passage says that any more.
+10. Old 853-855: "A program stops only on integer division by zero, a failed
+    nil check at the Go boundary, a literal out of range at run time, or a
+    compiler bug." Superseded by old 316-319 (which also names `unreachable`
+    and forcing a lazy value from inside itself), old 344 (explicit
+    `fromInt`), old 1006-1007 ("A `retry()` in a transaction that has read
+    nothing is a crash"), old 1009 (Go panics fail the task) and old
+    1142-1144 (two crashes cannot be contained). Section 15 "Crashes" gives
+    the union as the one list. This is a judgement call: the old sentence
+    claimed to be exhaustive and the later rulings added cases to it.
+11. Old 481: "| other numeric types, channels, generics | not yet importable;
+    required by stage 4, see 'Complete coverage' |". Superseded by old
+    939-944 (numbers by width, `Chan<a>`, `Go.Any`, untyped constants,
+    `unsafe.Pointer`), old 911-912 (generics) and old 957-959 (arrays,
+    anonymous structs, complex numbers). The built-today status survives in
+    old 516-519, "Until coverage is complete, ...", which is kept.
+12. Old 491-493: "The full rule is under 'Purity of Go functions' in section
+    12. Until stage 4 every call has the effect." The pointer went, since the
+    rule is now in section 9; the second sentence reads "Until the purity
+    analysis is built, every call has the effect", with stage 4 named in the
+    plan.
+13. Old 633-634: "Source roots are the project directory ... and the embedded
+    standard library." Completed by old 831-833: wrappers "ship with the
+    compiler as a source root next to the standard library". Moved to
+    section 3.
+14. Old 649: "(after milestone 1)" on the Kelp package manifest. Superseded
+    by section 13, which lists the manifest under "Later".
+15. Old 664-665: a pure test's result "may be cached by the hash of its module
+    and transitive imports". Superseded by old 1071-1073: the cache "is keyed
+    on the test's module, its imports, the standard library and the Go
+    dependencies".
+16. Old 693-694: "The uniform boxed representation of the first milestone is a
+    stepping stone and must not survive it. The second milestone replaces it,
+    and is measured." Superseded by the plan, old 760-761 (stage 0 done; stage
+    1 deletes the boxed emitter). Section 10 points to the plan, and the plan
+    says stage 1 replaces it and is measured.
+17. Old 703: "`Option` of a pointer-like type: a nil-able pointer", listed with
+    the representation used in both modes. Narrowed by old 689-691: "the
+    nil-able pointer layout of `Option` applies to release builds only". The
+    bullet now says so.
+18. Old 728, heading "Milestone 1: acceptance", and old 588-590, "Emitted Go
+    (v0 representation)" / "v0 favours". Renamed to stage 0 after the plan's
+    row 0, "Vertical slice (section 11)".
+19. Duplicates merged into one statement: field order (old 370-371 and
+    798-800); purity (old 485-493, 823-826, 961-970); wrappers (old 831-837
+    and 1080-1083); `main` (old 444 and 881); documentation comments (old
+    46-47 and 363-365); `opaque` and requirement aliases (old 169-172 and
+    366-367); local recursion (old 281-282 and 375-376); `select` (old 985
+    and the stray fragment at old 1050-1051); error-value facts (old 497-501
+    and 945-946); reading struct fields (old 504-507 and 926-927); cgo (old
+    838-841 and 955-956).
+
+## For the owner
+
+1. **Newline rules conflict for `x =` followed by a line starting with `(`.**
+   Old 57-59: "A newline ends a step unless ... the line ends with a binary
+   operator, `,`, `=` or `->` ...". Old 59-60: "A line that begins with `(`,
+   `[` or `-` always starts a new step." For `x =\n (a, b)` the two disagree.
+   `doc/decisions-syntax.md` says the previous-line rule wins, and
+   `doc/open-questions.md` entry 15 (approved) asked for the code's rules in
+   section 2, but only part of them was recorded. Both sentences are kept as
+   they were. Recommendation: state that the rules about the end of the
+   previous line take precedence over "always starts a new step".
+2. **An unconstrained float literal has no stated type.** Old 279-280: "a
+   float literal is always `Float`." Old 358-359: "a literal takes the type
+   expected of it, so `Float32 x = 1.5`" (entry 44: "type float literals like
+   integers"). Old 310-311 lets an unconstrained number default only to
+   `Int`. The later rule clearly wins where a type is expected; for the
+   unconstrained case nothing later says anything, so the new text keeps the
+   old answer: "A float literal whose type is otherwise unconstrained is
+   `Float`." Recommendation: confirm that, and say whether the defaulting rule
+   applies to float literals at all.
+3. **Do written instances on declared records take precedence over derived
+   ones?** Old 791-793: "When no instance is written for a type, instance
+   resolution uses the instance for its view ...; a written instance for a
+   variant type takes precedence." It dates from when records could not have
+   instances; old 173-175 now says "a declared record may have its own
+   instances". Kept as written. Recommendation: "a written instance takes
+   precedence".
+4. **"No cgo" under the compiler.** Old 551-552: "Go module `kelp`, Go 1.23 or
+   newer, standard library plus `golang.org/x/tools`. No cgo." Old 838-841:
+   "Go packages that use cgo are supported." It most likely means that the
+   compiler itself uses no cgo, but it does not say so. Kept as written.
+   Recommendation: "The compiler itself uses no cgo."
+5. **Settled-design row "Foreign data".** Old 25: "Go values stay opaque;
+   conversion is explicit." Against it: old 957-958, "anonymous Go structs are
+   ordinary Kelp records"; old 920-922, Go named numeric types have
+   arithmetic and literals; old 490-492 and 967-968, "when the call passes a
+   Kelp array", which reads as an implicit conversion at a call. Kept as
+   written. Recommendation: "Go named types are opaque; conversions between
+   Kelp and Go collections copy", and say whether a Kelp array may be passed
+   directly to a slice parameter.
+6. **The `Go.update` example may not type-check.** Old 895, as a step on its
+   own: `Go.update(server, { Addr = ":9090" })`. Old 926-927: "A struct held
+   by value is an immutable snapshot: ... `Go.update` returns a new value";
+   old 267-269: a non-final step that is not `Unit` is the error "result
+   discarded". If `server` is held by value the line is an error; if
+   `Http.Server` must be held by pointer (old 929), it is unclear what
+   `Http.Server({ ... })` returns. Kept as written. Recommendation: bind the
+   result (`updated = Go.update(server, ...)`) or show how a pointer is made.
+7. **Section 14 says no stage is built.** Old 1110-1111: "the stages of
+   section 12 and the items of section 13 are not built yet." Old 760: stage 0
+   is "Done". Kept as written. Recommendation: "stages 1 to 8 and the items of
+   section 13".
+8. **Designed features with no stage named in the spec.** The plan names a
+   stage for laziness, derivation, numeric types, the checker rules, the
+   standard library, Go coverage, purity, cgo, structured concurrency,
+   channels, goroutines, release builds, the test cache, property testing,
+   `lib/`, per-module Nix and skills. It names none for: 64-bit `Int` with
+   `Int32`; distinct declared records and their conversions; accepted
+   trailing commas; crashes failing the task and `Task.attempt`; `finally`
+   and `using`; `Atom`, transactions, `retry()` and failing transactions;
+   cancellation; the `State` lock and its elision; `abort` from inside a
+   task; record-update typing; recursive declared records; decoder depth
+   limits; `Debug.log`; `kelp doc`, `kelp deps`, `kelp bench`. `doc/status.md`
+   orders the first three before the typed emitter is finished and puts
+   several concurrency items in stage 5, but the spec does not. Nothing was
+   assigned. Recommendation: name a stage for each in the plan.
+9. **The coverage list still asks for designs.** Old 547: "The design of each
+   is proposed to the owner before it is built." Old 890-959 holds approved
+   designs for most items on that list. It is unclear whether this applies
+   only to items with no approved design. Kept as written. Recommendation:
+   "Items whose design is not in this section are proposed to the owner
+   before they are built."
+10. **The spec and the audit record disagree in four places.**
+    `doc/open-questions.md` says every entry was ruled on as recommended
+    unless its heading says otherwise. The spec differs from these
+    recommendations: entry 113 recommended running tests "sequential, in
+    source order", while old 1067 says "pure ones in parallel, ones with the
+    `Go` effect one at a time"; entry 66 recommended "allow `Type(..)`",
+    while old 401 says "Importing a type brings its variants"; entry 17's
+    `import M as A (x, y)` and entry 15's "previous-line rules still apply"
+    were approved but are not in the spec. The spec text is kept.
+    Recommendation: confirm that the spec is right in each case, and add the
+    two missing rules if they were meant to be included.

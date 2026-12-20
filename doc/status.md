@@ -101,14 +101,15 @@ update keeps the declared type; `Fail` is allowed inside `atomically` and
 discards the writes; declared records may be recursive through a container
 or variant (today the checker rejects any self-reference).
 
-## The spec needs consolidating
+## The spec was consolidated
 
-`SPEC.md` grew by appending rulings ("Further rules" in section 6, "Approved
-designs" in section 12) instead of rewriting the sections they changed, so
-some questions have an older answer in one place and the current one in
-another. A consolidation pass, changing no decision, is under way; until it
-lands, where two passages disagree the later ruling wins, and sections 12 and
-14 are the most current.
+`SPEC.md` was rewritten on 2026-12-20 so that each subject has one account:
+the appended "Further rules" and "Approved designs" are merged into the
+sections they changed, and concurrency, the standard library and tooling have
+sections of their own (15 to 17). No decision changed.
+`doc/spec-consolidation.md` records every passage removed as superseded and
+lists ten points the consolidation could not resolve, for the owner to rule
+on.
 
 ## Working conventions
 

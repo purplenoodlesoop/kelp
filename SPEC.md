@@ -1,21 +1,27 @@
 # Kelp: language and compiler specification (v0)
 
 Kelp is a pure, strict, statically typed functional language that compiles to Go
-source. Source files end in `.kelp`. This document is the
-contract for the first milestone, a vertical slice: parse, type-check, emit Go,
-import a real Go package, run a small HTTP service.
+source. Source files end in `.kelp`. This document is the contract for the
+language and its compiler. Section 12 is the plan that builds it in stages;
+stage 0, the vertical slice (parse, type-check, emit Go, import a real Go
+package, run a small HTTP service), is done, and section 11 is its acceptance.
 
 Where this document is silent, `doc/architecture.md` and `doc/decisions.md`
 decide; they also resolve the ambiguities found in this document so far.
+
+Sections: 1 settled design, 2 lexical structure, 3 modules, 4 declarations,
+5 types, 6 expressions and patterns, 7 effects and handlers, 8 type classes and
+derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
+14 limitations, 15 concurrency, 16 standard library, 17 tooling.
 
 ## 1. Settled design
 
 | Area | Decision |
 |---|---|
-| Evaluation | Strict. Laziness only through an explicit `Lazy<a>` type (stage 2) |
+| Evaluation | Strict. Laziness only through an explicit `Lazy<a>` type |
 | Purity | All side effects appear in a function's effect row |
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
-| Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types, row-polymorphic records |
+| Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types; declared records are distinct types, inline record types are row-polymorphic |
 | Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, no semicolons or colons |
 | Type classes | Dictionary passing in development builds; automatic whole-program specialization in release builds |
 | Modules | One file is one module. Every top-level function states its types |
@@ -23,50 +29,83 @@ decide; they also resolve the ambiguities found in this document so far.
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
 | Foreign data | Go values stay opaque; conversion is explicit |
-| Concurrency | Structured concurrency as a built-in effect (stage 5) |
+| Concurrency | Structured concurrency as a built-in effect |
 | Compiler | Written in Go first, self-hosted later |
-| Build | Nix-native, one derivation per module (after v0); no import-from-derivation |
+| Build | Nix-native, one derivation per module; no import-from-derivation |
 | Tooling | Machine-readable diagnostics, property testing, cached pure tests |
 
 ## 2. Lexical structure
 
 - Source is UTF-8. Comments: `// to end of line`.
+- Documentation comments: `///` lines directly before a declaration or member
+  belong to it and are available to tooling. They are allowed on every
+  declaration and member, are written in Markdown, and have no blank line
+  before the item; at the top of a file they document the module.
 - Lower-case identifiers (`[a-z_][A-Za-z0-9_]*`) name values, fields, type
   variables and effect operations. Upper-case identifiers
   (`[A-Z][A-Za-z0-9_]*`) name types, variants, classes, effects and modules.
+  Record labels may start with a letter of either case, so Go's exported
+  field names can be written; a label is recognised by its position.
 - Reserved keywords (12): `import as export opaque type effect class instance
   match if else abort`. `go` and `js` are keywords only directly after `import`.
 - There is no `let`, `where`, `handle`, `return`, `test`, `assert`, `data` or
   `deriving` keyword, no semicolon and no colon.
-- Literals: integers (`42`, `1_000_000`, `0xFF`, `0b1010`, typed by `Num`
-  defaulting to `Int`), floats (`1.5`, `1.5e9`), characters (`'a'`, with the
-  string escapes), strings (`"..."` with `\n \t \" \\ \u{...}` escapes and
-  interpolation `"hello ${name}"`, which uses `Show`), multi-line strings
-  (`"""..."""`), `True`, `False`, unit `()`.
-- Documentation comments: `///` lines directly before a declaration belong
-  to it and are available to tooling.
 - Operators, lowest to highest precedence: `|>` (left), `||`, `&&`,
   `== != < <= > >=` (non-associative), `++` (right), `+ -`, `* / %`, unary
   `- !`, then calls and field access.
+- Nesting deeper than 1,000 levels is an error.
+
+### Literals
+
+- Integers: `42`, `1_000_000`, `0xFF`, `0b1010`, typed by `Num` with the
+  defaulting of section 6. Underscores only between digits; `0x`, `0b` and
+  `0o` in lower case.
+- Floats: `1.5`, `1.5e9`; exponents as `1e9` and `1.5e-9`; `.5` and `5.` are
+  not numbers.
+- `-5` is one literal, in expressions and in patterns.
+- There are no suffixes: a literal takes the type expected of it, so
+  `Float32 x = 1.5`. A literal too large for its type is an error (section 6,
+  "Numbers").
+- Characters: `'a'`. A character is one Unicode scalar value; `'ab'` is an
+  error.
+- Escapes in strings and characters: `\n \t \r \0 \" \' \\ \$ \u{...}`.
+- Strings: `"..."`, with interpolation `"hello ${name}"`, which uses `Show`.
+  Interpolation takes any expression inside `${...}`, has no format
+  specifiers, is not allowed in patterns, and inserts a `String` as it is,
+  without quotes.
+- Multi-line strings: `"""..."""`. A multi-line string strips indentation
+  relative to its closing `"""`.
+- `True`, `False`, unit `()`.
 
 ### Braces, commas and newlines
 
 - Members are separated by commas: record fields,
   variants, effect operations, class methods, instance methods, match arms,
-  requirements, arguments. Newlines between members are insignificant.
+  requirements, arguments. Newlines between members are insignificant. A
+  trailing comma is accepted and removed by `kelp fmt`, whose canonical form
+  has none.
 - Steps of a block are separated by newlines. A newline ends a step unless it
-  is inside `(...)` or `[...]`, the line ends with a binary operator, `,`,
-  `=` or `->`, or the next line begins with `.` or `|>`. A line that begins
+  is inside `(...)` or `[...]`, the line ends with `(`, `[` or `{`, the line
+  ends with a binary operator, `,`, `=` or `->`, or the next line begins with
+  `.` or `|>`. A line ending in `>` does not continue. A line that begins
   with `(`, `[` or `-` always starts a new step.
+- A parameter's name is on the same line as its type. An import does not
+  wrap onto a second line. `else` is on the same line as the closing brace
+  before it.
 - A block must end with an expression. So in expression position `{ x = 1 }`
-  and `{ x = 1, y }` are records, and `{ x = 1 \n f(x) }` is a block. A
+  and `{ x = 1, y }` are records, and `{ x = 1 \n f(x) }` is a block. `{ x }`
+  is a block; a one-field record is written `{ x = x }`. A
   function body is always a block; to return a record literal from one, write
   it in its own braces.
 
 ## 3. Modules
 
 A module is one file. Its name is its path under a source root with `/`
-replaced by `.` and `.kelp` removed: `Std/Map.kelp` is `Std.Map`.
+replaced by `.` and `.kelp` removed: `Std/Map.kelp` is `Std.Map`. Source roots
+are the project directory (found by looking upward for `go.mod`), the
+embedded standard library, and the official wrapper libraries of `lib/`,
+which ship with the compiler as a source root next to the standard library
+(section 17).
 
 The file begins with zero or more imports, one per line, before any other
 declaration. Nothing else can introduce a dependency. This form is rigid so
@@ -82,14 +121,26 @@ import js "preact" as Preact
 
 `import A.B.C` makes the module available qualified by its last component
 (`C.name`) or by the alias. A parenthesized list also brings those names into
-scope unqualified. `import go "path" as Name` imports a Go package (section 9);
+scope unqualified; importing a type brings its variants. There is no way to
+import everything or to hide names. `export import M (names)` re-exports
+imported names. `import go "path" as Name` imports a Go package (section 9);
 `import js` is reserved for the JavaScript backend.
 
+Name lookup: this module, then explicitly imported names, then the prelude. A
+hidden prelude name is reachable as `Prelude.name`.
+
 Only declarations marked `export` are visible to other modules. Exporting a
-type exports its variants. Instances are always exported.
+type exports its variants, except for an opaque type (section 4). Instances
+are always exported. An exported function that mentions an unexported type
+is an error.
 
 `Std.Prelude` is imported implicitly, unqualified, by every module except
 itself. This is the only implicit import and it never varies.
+
+A program's entry point is `export { Go } main() -> Unit` in the module given
+to the compiler: `main` is `() -> Unit`. The entry-point signature is checked
+only for the entry module. `Process.arguments()` and `Process.exit(code)` give
+the program's arguments and exit status.
 
 ## 4. Declarations
 
@@ -166,28 +217,9 @@ instance Functor<Option> {
 }
 ```
 
-- `export opaque type Email { Email(String) }` exports the type without its
-  variants, so only the declaring module can construct or match it.
-- An alias may name a set of requirements, `type App = { Users, Fail<String>,
-  Go }`, and be used inside requirement braces: `{ App, Show<a> }`.
-- A record declaration makes a distinct type: `User` and `Project` are
-  different types even with the same fields, and a declared record may have
-  its own instances. A record type written inline, `{ String id, String
-  name }`, is structural, and row polymorphism works over inline record
-  types. A record literal takes the declared type expected of it. A value of
-  a declared record type may be passed where an inline record type with
-  those fields (or an open one, `{ String name | r }`) is expected; the
-  result is then of the inline type, not the declared one. The declared
-  type's name converts back, `User(rename(user))`, when the fields match
-  exactly; only a literal converts on its own. A record update that keeps
-  the same fields at the same types keeps the declared type, so updating a
-  `User` gives a `User`; an update that adds a field gives an inline record. A type error caused by a
-  missing conversion offers it as a fix. A function that takes an inline
-  record type may be used where a function on a declared record with those
-  fields is expected, and the compiler inserts the conversion; a local
-  lambda such as `(u) -> u.name` takes its parameter type from its use.
 - A `type` body is a record when its members are `Type name` and a variant
-  list when its members are capitalized names.
+  list when its members are capitalized names. Two types in one module cannot
+  share a variant name.
 - Requirements: the braces before a function, class or instance list what it
   needs from its context, effects and class constraints together, in any
   order: `{ Users, Show<a> }`. No braces means none: the function is pure and
@@ -197,6 +229,7 @@ instance Functor<Option> {
 - Every top-level function states its parameter and result types; they are
   not inferred. Lower-case type names are type variables, implicitly
   universally quantified (rank 1).
+- An effect operation may have its own type variables.
 - A class method may have a body, which is its default. Instance methods are
   written without types, with a block body.
 - A function or constant declared without a body is a native, allowed only
@@ -204,7 +237,47 @@ instance Functor<Option> {
 - Data comes first: a function's primary subject is its first parameter, so
   that `x |> f(y)` reads naturally.
 - Top-level declarations may refer to each other in any order and may be
-  mutually recursive.
+  mutually recursive. Constants may not depend on each other in a cycle.
+  Constants are evaluated once, on first use.
+
+### Records
+
+- A record declaration makes a distinct type: `User` and `Project` are
+  different types even with the same fields, and a declared record may have
+  its own instances. A record type written inline, `{ String id, String
+  name }`, is structural, and row polymorphism works over inline record
+  types.
+- A declared record may refer to itself wherever a finite value is possible,
+  through an `Array`, an `Option` or any variant; a field that is directly
+  the record itself is an error. An inline record type cannot refer to
+  itself.
+- A value of a declared record type may be passed where an inline record type
+  with those fields (or an open one, `{ String name | r }`) is expected; the
+  result is then of the inline type, not the declared one. The declared
+  type's name converts back, `User(rename(user))`, when the fields match
+  exactly; only a literal converts on its own (section 6, "Records"). A type
+  error caused by a missing conversion offers it as a fix.
+- A function that takes an inline record type may be used where a function on
+  a declared record with those fields is expected, and the compiler inserts
+  the conversion; a local lambda such as `(u) -> u.name` takes its parameter
+  type from its use.
+- A declared record prints, compares and derives in the order its fields are
+  declared; an inline record in order of field name.
+- External names: a field may state an external name, `String id as
+  "user_id"`, which derived instances use (section 8). The external name is
+  part of the record type, so two records that differ only in external names
+  are different types; a record literal takes its external names from the
+  type expected of it. A field cannot be named like a keyword; name it
+  otherwise and give its external name, `String kind as "type"`.
+
+### Opaque types and aliases
+
+- `export opaque type Email { Email(String) }` exports the type without its
+  variants, so only the declaring module can construct or match it. `opaque`
+  is written only as `export opaque type` on a variant type.
+- An alias may name a set of requirements, `type App = { Users, Fail<String>,
+  Go }`, and be used inside requirement braces: `{ App, Show<a> }`. A
+  requirement alias holds effects only and may take type parameters.
 
 ## 5. Types
 
@@ -223,22 +296,28 @@ Req    ::= Name | Name<Type, ...> | var
 ```
 
 - Built-in types: `Int` (64-bit), `Int32`, `Float`, `String`, `Bool`, `Unit`,
-  `Array<a>`, tuples, functions, records.
+  `Array<a>`, tuples, functions, records. `Never` is a built-in type with no
+  values.
+- Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
+  `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
+  `Int32` and `Float`, with no implicit conversions between them.
 - Functions take an argument list and are not curried.
 - Effects of a function type: in a parameter position, a function type
   written without requirements is effect-polymorphic, and the enclosing
   function performs whatever the argument performs. Everywhere else, a
   function type without requirements is pure. `{} (a) -> b` states a pure
   function parameter; `{ Users } (a) -> b` restricts it to that effect; a
-  lower-case name in the braces is an effect row variable.
+  lower-case name in the braces is an effect row variable. A function type's
+  braces list effects and a row variable, not class constraints.
 - Record rows have no duplicate labels. Effect rows use scoped labels:
-  duplicates are allowed and a handler removes the innermost matching one.
+  duplicates are allowed and a handler removes the innermost matching one
+  (section 7, "Several effects of one name").
 - A handler such as `try` removes an effect, so it states its rows in full:
   the parameter's row names the handled effect and a row variable, and the
   function requires only that variable.
 - Kinds are inferred. Class parameters may have higher kinds.
 
-## 6. Expressions
+## 6. Expressions and patterns
 
 ```
 42   1.5   "text"   True   ()            // literals
@@ -261,145 +340,104 @@ user.name                                // field access
 x |> f(y)                                // same as f(x, y); x |> f is f(x)
 ```
 
+### Bindings, blocks and functions
+
 - There is no mutation. `name = e` introduces a new name; binding a name that
   is already bound locally is an error. A local may shadow a top-level or
   imported name.
 - A block's value is its last expression. A step that is not last and is not
   a binding must have type `Unit`; anything else is the error "result
   discarded" (bind it to `_` to discard on purpose).
-- Patterns: `_`, variable, literal, variant `C(p, ...)`, tuple, record
-  `{ field, other = p }`.
-- Match arms are `pattern -> expression`. The catch-all arm is written with
-  `else`: `else -> e`, or `else name -> e` to name the value. A bare variable
-  or `_` is not allowed as a whole arm. `match` must be exhaustive;
-  non-exhaustive is an error that names a missing case.
-- Operators are class methods: `+ - * / %` and unary `-` from `Num`,
-  `== !=` from `Eq`, `< <= > >=` from `Ord`, `++` from `Append`. `&&`, `||`
-  and `!` work on `Bool` only and `&&`/`||` short-circuit.
-- An integer literal whose type is otherwise unconstrained defaults to `Int`;
-  a float literal is always `Float`.
-- Local bindings are not generalized. A local function may call itself by
-  name.
-- A match arm may have a guard, `Some(x) if x > 0 -> e`, and may list
-  alternatives that bind the same names, `Circle(_) | Rect(_, _) -> e`. A
-  guarded arm does not count towards exhaustiveness.
-- Integer arithmetic wraps on overflow. Division by zero with `/` or `%`
-  stops the program with a message and location; `Int.divide` returns an
-  `Option`.
-
-### Further rules
-
-- Anything of function type may follow `|>`, including a lambda.
-- A lambda's body and the value of `abort` extend as far right as possible.
-- `if` chains with `else if`. `else` is on the same line as the closing
-  brace before it.
-- Evaluation is left to right: arguments, operands, record fields, tuple and
-  array elements.
-- An effect operation may have its own type variables, and a class method
-  its own requirements. An operation arm may qualify its operation with a
-  module name. An arm for an operation whose result is any type, such as
-  `fail`, must `abort`.
-- An instance declared for an alias is an instance for the type it names.
-  Two types in one module cannot share a variant name. A declared record
-  may refer to itself wherever a finite value is possible, through an
-  `Array`, an `Option` or any variant; a field that is directly the record
-  itself is an error. An inline record type cannot refer to itself.
-- Constants are evaluated once, on first use.
-- Name lookup: this module, then explicitly imported names, then the
-  prelude. A hidden prelude name is reachable as `Prelude.name`.
-- An unconstrained number defaults to `Int` only when its constraints are
-  all among `Num`, `Eq`, `Ord` and `Show`; otherwise a type must be stated.
-- A function type's braces list effects and a row variable, not class
-  constraints.
-- Integer division truncates toward zero and its corner cases wrap, as in
-  Go.
-- Crashes fail the task, not the process. Wherever this document says a
-  failure stops the program (a nil from Go, integer division by zero, a
-  literal out of range at run time, `unreachable`, forcing a lazy value from
-  inside itself), it fails the current task, exactly as a Go panic does. A
-  crash carries a message and its location. `Task.attempt(() -> ...)` runs a
-  function as a task and returns `Result<Crash, a>`, so a server can isolate
-  each request. A crash that reaches `main` prints its message and location
-  to standard error and exits with status 1.
-- Layout: a line ending in `(`, `[` or `{` continues and a line ending in
-  `>` does not; a trailing comma is accepted and removed by
-  `kelp fmt`, whose canonical form has none; a parameter's name is
-  on the same line as its type; an import does not wrap onto a second line.
-- `{ x }` is a block; a one-field record is written `{ x = x }`. Record
-  patterns match records with further fields. Nesting deeper than 1,000
-  levels is an error.
-
-- A row may hold several effects of the same name with different type
-  arguments, such as `Fail<String>` and `Fail<Go.Error>`. An operation
-  reaches the effect whose name and type arguments match the call, and a
-  handler removes the one it names.
-- Tail calls, to the function itself or among mutually recursive functions,
-  never grow the stack. Other recursion is bounded by Go's stack.
-- `-5` is one literal, in expressions and in patterns.
-- Float arithmetic follows IEEE 754: dividing by zero gives an infinity or
-  NaN, `==` and `<` are false for NaN, and `compare` sorts NaN last. `Float`
-  has no `Hash` instance, and float literals are not allowed in patterns.
-- A literal too large for its type is a compile error when the type is
-  known, and stops the program when the type is only known at run time. The
-  same holds for an explicit `fromInt`; the conversions that return
-  `Option` are the safe way to narrow.
-- There are no warnings. Every diagnostic is an error; an unreachable match
-  arm is one.
-- `abort` may not appear inside a lambda. Constants may not depend on each
-  other in a cycle.
-
-- Literals in detail. A character is one Unicode scalar value; `'ab'` is an
-  error. Escapes in strings and characters: `\n \t \r \0 \" \' \\ \$
-  \u{...}`. Interpolation takes any expression inside `${...}`, has no
-  format specifiers, is not allowed in patterns, and inserts a `String` as it
-  is, without quotes. A multi-line string strips indentation relative to its
-  closing `"""`. Numbers: underscores only between digits; `0x`, `0b` and
-  `0o` in lower case; exponents as `1e9` and `1.5e-9`; `.5` and `5.` are not
-  numbers; a literal too large for its type is an error. There are no
-  suffixes: a literal takes the type expected of it, so `Float32 x = 1.5`.
-- `show` on a float gives the shortest text that reads back as the same
-  number, or `NaN` or `Infinity`; `Float.nan` and `Float.infinity` are
-  constants.
-- Documentation comments are allowed on every declaration and member, in
-  Markdown, with no blank line before the item; at the top of a file they
-  document the module.
-- `opaque` is written only as `export opaque type` on a variant type. A
-  requirement alias holds effects only and may take type parameters.
-- A field cannot be named like a keyword; name it otherwise and give its
-  external name, `String kind as "type"`.
-- A declared record prints, compares and derives in the order its fields
-  are declared; an inline record in order of field name.
+- Local bindings are not generalized.
 - Lambda parameters are all typed or all untyped, and a lambda has no result
-  annotation. Guards are allowed on pattern arms only and must be pure.
-  Alternatives may be nested, as in `Some(1 | 2)`, appear in match arms only,
-  and each must bind the same names at the same types. Only a lambda bound to
-  a name may call itself.
-- `Lazy` is safe across tasks; forcing a value from inside its own
-  computation stops the program.
-- Numeric conversions are explicit functions named for the target type:
-  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds; narrowing
-  and `Float.truncate(x)` return an `Option`.
-- Bitwise operations are functions in `Bits` (`Bits.and`, `Bits.shiftLeft`),
-  not operators.
-
+  annotation. A lambda's body extends as far right as possible.
+- A local function may call itself by name: only a lambda bound to a name may
+  call itself.
+- Anything of function type may follow `|>`, including a lambda.
 - Partial application: `_` as a call argument makes a function of the
   missing arguments, so `add(_, 1)` is `(x) -> add(x, 1)`. There is no
   composition operator and there are no operator sections.
-- Further patterns: `pattern as name` binds the whole value; `[]`, `[a, b]`
-  and `[first, ...rest]` match arrays. Strings match only as literals.
+- `if` chains with `else if`.
+- Evaluation is left to right: arguments, operands, record fields, tuple and
+  array elements.
+- Tail calls, to the function itself or among mutually recursive functions,
+  never grow the stack. Other recursion is bounded by Go's stack.
+- `unreachable(message)` crashes (section 15) and has any type.
+
+### Records and variants
+
+- A record literal takes the declared type expected of it; it is the only
+  expression that converts to a declared record type on its own (section 4).
+- A record update that keeps the same fields at the same types keeps the
+  declared type, so updating a `User` gives a `User`. Record update may add a
+  field, `{ ...user, age = 30 }`, when the record's fields are fully known;
+  an update that adds a field gives an inline record. Fields cannot be
+  removed.
 - A variant's named fields may be used by name when constructing and
   matching, `Circle(radius = 1.0)`. `value.field` reads a named field only on
   a type with a single variant.
-- Record update may add a field, `{ ...user, age = 30 }`, when the record's
-  fields are fully known. Fields cannot be removed.
-- `Never` is a built-in type with no values. `unreachable(message)` stops the
-  program and has any type.
+
+### Operators
+
+- Operators are class methods: `+ - * /` and unary `-` from `Num`, `%` from
+  `Integral`, `== !=` from `Eq`, `< <= > >=` from `Ord`, `++` from `Append`.
+  `&&`, `||` and `!` work on `Bool` only and `&&`/`||` short-circuit.
+- Bitwise operations are functions in `Bits` (`Bits.and`, `Bits.shiftLeft`),
+  not operators.
+
+### Numbers
+
 - Numeric classes: `Num` has `+ - * /`, negation, literals, `abs` and
   `sign`; `Integral` adds `%`; `Fractional` holds what only floats have;
   `Bounded` gives a type's minimum and maximum.
-- `export import M (names)` re-exports imported names. Importing a type
-  brings its variants. There is no way to import everything or to hide
-  names.
+- An integer literal whose type is otherwise unconstrained defaults to `Int`,
+  and only when its constraints are all among `Num`, `Eq`, `Ord` and `Show`;
+  otherwise a type must be stated. A float literal whose type is otherwise
+  unconstrained is `Float`.
+- A literal too large for its type is a compile error when the type is
+  known, and crashes (section 15) when the type is only known at run time.
+  The same holds for an explicit `fromInt`; the conversions that return
+  `Option` are the safe way to narrow.
+- Numeric conversions are explicit functions named for the target type:
+  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds; narrowing
+  and `Float.truncate(x)` return an `Option`.
+- Integer arithmetic wraps on overflow. Integer division truncates toward
+  zero and its corner cases wrap, as in Go. Division by zero with `/` or `%`
+  crashes (section 15) with a message and location. `Int.divide` and
+  `Int.remainder` return an `Option`, which is `None` only for a zero
+  divisor; every integer type has both.
+- Float arithmetic follows IEEE 754: dividing by zero gives an infinity or
+  NaN, `==` and `<` are false for NaN, and `compare` sorts NaN last. `Float`
+  has no `Hash` instance.
+- `show` on a float gives the shortest text that reads back as the same
+  number, or `NaN` or `Infinity`; `Float.nan` and `Float.infinity` are
+  constants.
+
+### Patterns and match
+
+- Patterns: `_`, variable, literal, variant `C(p, ...)`, tuple, record
+  `{ field, other = p }`. Record patterns match records with further fields.
+- Further patterns: `pattern as name` binds the whole value; `[]`, `[a, b]`
+  and `[first, ...rest]` match arrays. Strings match only as literals. Float
+  literals are not allowed in patterns.
+- Match arms are `pattern -> expression`. The catch-all arm is written with
+  `else`: `else -> e`, or `else name -> e` to name the value. A bare variable
+  or `_` is not allowed as a whole arm. `match` must be exhaustive;
+  non-exhaustive is an error that names a missing case. An unreachable match
+  arm is an error.
+- A match arm may have a guard, `Some(x) if x > 0 -> e`, and may list
+  alternatives that bind the same names, `Circle(_) | Rect(_, _) -> e`. A
+  guarded arm does not count towards exhaustiveness. Guards are allowed on
+  pattern arms only and must be pure. Alternatives may be nested, as in
+  `Some(1 | 2)`, appear in match arms only, and each must bind the same names
+  at the same types.
+- Arms that test a Go value's dynamic type are described in section 9.
+
+### Laziness
+
+`lazy(() -> e)` makes a `Lazy<a>` and `force(x)` evaluates it, at most once.
+The delayed function must be pure. No keyword. `Lazy` is safe across tasks;
+forcing a value from inside its own computation crashes (section 15).
 
 ## 7. Effects and handlers
 
@@ -421,18 +459,29 @@ result = match rename("1", "Anna") {
 
 - An arm that begins with a lower-case name is an operation arm and always
   has parentheses, as the operation's declaration and calls do: `now() -> t`.
+  An operation arm may qualify its operation with a module name.
 - A `match` with operation arms must have an arm for every operation of each
   effect it handles, and handles exactly the effects whose operations appear.
   The matched expression is evaluated under the handler.
 - An operation arm's body runs in the scope and effect context where the
   `match` is written, not where the operation was called.
 - `abort e` is only valid inside an operation arm. The type of `e` is the
-  type of the whole `match`.
+  type of the whole `match`. The value of `abort` extends as far right as
+  possible. `abort` may not appear inside a lambda.
+- An arm for an operation whose result is any type, such as `fail`, must
+  `abort`.
 - With no result arms, the match evaluates to the computation's own result.
 - There are no resumptions as values. A handler that needs state uses the
   `State<s>` effect, whose handler `runState` is implemented by the runtime.
 
-Built-in effects:
+### Several effects of one name
+
+A row may hold several effects of the same name with different type
+arguments, such as `Fail<String>` and `Fail<Go.Error>`. An operation reaches
+the effect whose name and type arguments match the call, and a handler
+removes the one it names.
+
+### Built-in effects
 
 | Effect | Meaning | Handler |
 |---|---|---|
@@ -441,21 +490,110 @@ Built-in effects:
 | `State<s>` | `get() -> s`, `put(s) -> Unit` | `{ r } runState(s initial, { State<s>, r } () -> a action) -> (a, s)`, native |
 | `Test` | `assert(Bool) -> Unit`, `assertEqual(a, a) -> Unit` (structural comparison) | The test runner |
 
-A program's entry point is `export { Go } main() -> Unit` in the module given
-to the compiler.
+The `Async` and `Transaction` effects are described in section 15.
 
-## 8. Type classes
+### Handlers and tasks
+
+Section 15 ("Scopes and tasks") says which handlers a task inherits.
+
+Shared `State` is protected by a lock that belongs to the state, not to a
+handler:
+
+- each `runState` has one lock;
+- an arm that uses that state holds its lock from start to finish, so
+  reading and then writing inside one arm is safe, also when two different
+  handlers sit on the same state;
+- a `get` or `put` outside an arm takes the same lock for that operation;
+- an arm that uses no state takes no lock and runs at the same time as any
+  other, so a handler that talks to a database stays concurrent;
+- the lock is released when the arm finishes, aborts or crashes.
+
+Which arms use `State` is already in their effects, so this needs no syntax.
+When a handler is installed, each arm's set of states is worked out once:
+the states it uses directly and those used by the arms of any handlers it
+calls. An arm takes all of those locks at entry, outermost first, so two
+arms cannot block each other. One hazard remains: an arm that calls a
+function passed in from outside, whose effects are not known where the
+handler is written, may take further locks out of order. And one deadlock is
+the author's to avoid: an arm that holds a state's lock and waits for a task
+that needs the same state hangs forever.
+
+No lock is taken when nothing can run in parallel. Tasks are spawned only by
+code that requires `Async`, so when the function given to `runState` does not
+require it, the compiler uses no lock at all. Where that is not known at
+compile time, the state starts unlocked and switches to locked the first time
+a `scope` is entered inside it.
+
+An arm that uses `State` and also does slow work makes every other user of
+that state wait; `Atom` or a transaction is the tool for that.
+
+An `abort` reached from inside a task cancels the scope the task belongs to;
+the scope waits for its tasks, and the abort then continues from the scope
+outward to its `match`.
+
+## 8. Type classes and derivation
 
 - Single-parameter classes; the parameter may be higher-kinded.
 - Superclasses and instance contexts are written as requirements. Default
-  method definitions are allowed.
+  method definitions are allowed. A class method may have its own
+  requirements.
 - Coherence: at most one instance per class and type constructor, and an
   instance must be declared in the module of its class or of its type's
   head constructor (no orphans). Instances cannot be declared for inline
-  record types.
+  record types. An instance for a Go type may be declared in any module; a
+  program may contain at most one per class and type, checked when it is
+  built.
+- An instance declared for an alias is an instance for the type it names.
 - `Std.Prelude` declares at least `Eq`, `Ord`, `Show`, `Num`, `Append`,
   `Functor`, `Applicative`, `Monad`, with instances for the built-in types,
-  `Option`, `Result` and `Array` where they make sense.
+  `Option`, `Result` and `Array` where they make sense. `Eq`, `Ord` and
+  `Show` exist for every built-in type, for tuples of any size, and for
+  `Option`, `Result` and `Array`.
+
+### Derivation
+
+Derivation works from type structure, with no macros and no keyword. The
+compiler can view any type as a list of its parts, and a class author writes
+instances for those parts once:
+
+- a record type is viewed as `Record<fields>`, with fields built from
+  `Field<label, t, rest>` and `NoFields`;
+- a variant type is viewed as `Variants<cases>`, with cases built from
+  `Case<label, fields, rest>` and `NoCases`;
+- `Known<label>` gives a field's or case's name as a string.
+
+When no instance is written for a type, instance resolution uses the
+instance for its view, so every fitting type has the instance automatically;
+a written instance for a variant type takes precedence. A part with no
+instance is a compile error naming the field or case. `Eq`, `Ord` and `Show`
+are ordinary standard-library instances written this way, and the same
+mechanism must suffice for JSON encoders and decoders and for database rows
+and schemas. Release builds specialize derived instances into straight-line
+code per type.
+
+Labels are string literals in types, `Field<"id", String, rest>`. Fields
+come in the order given in section 4 ("Records"): declaration order for a
+declared record and name order for an inline one. Recursive types work. A
+variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, with positional
+fields as an array, and another encoding can be chosen per call.
+
+Names in derived instances: a derived encoder or schema takes a naming policy
+per call (snake case, for instance), and a field's external name (section 4)
+covers the exceptions.
+
+Opting out: `opaque` types are never derived automatically; they have only
+the instances their module writes. The standard library provides `Secret<a>`,
+an opaque type whose `Show` prints `***` and which has no encoder, so
+serializing a record that holds a secret is a compile error until it is
+handled deliberately.
+
+### `Each`
+
+`Each<f, record>` is a built-in type operator giving the record type with the
+same fields, each field's type wrapped in `f`, so that `Each<Column, User>` is
+`{ Column<String> id, Column<String> name }`. It exists for typed database
+columns and is not a general type-level language. It applies to closed
+records only, one level deep, and sees through aliases.
 
 ## 9. Go import
 
@@ -464,33 +602,59 @@ constants and types available as `Name.Member`. The compiler reads the
 package's type information with `golang.org/x/tools/go/packages`; there are no
 hand-written bindings.
 
-Type mapping:
+```
+server = Http.Server({ Addr = ":8080", Handler = mux })    // create a Go struct
+writer = Io.Writer({ Write = (bytes) -> Bytes.length(bytes) })  // implement a Go interface
+Go.update(server, { Addr = ":9090" })                      // write fields
+message = match err {                                      // type assertion
+  Go.Ptr<Os.PathError> pathError -> pathError.Path,
+  else -> "other"
+}
+pointer = Go.ptr(value)
+copy = Go.deref(pointer)
+Go.Slice<String> names = Slices.Clone(input)               // Go generics
+```
+
+### Type mapping
 
 | Go | Kelp |
 |---|---|
 | `string`, `bool`, `float64` | `String`, `Bool`, `Float` |
 | `int`, `int64` | `Int`; inside a slice or map, Go's `int` is the distinct type `Go.Int` |
 | `int32` | `Int32` |
+| other numeric types | by width (below) |
+| complex numbers | `Go.Complex` (opaque) |
 | `error` | `Go.Error` (opaque) |
 | named type `T` of package `P` | opaque type `P.T` |
 | `*T` | `Go.Ptr<T>` |
 | `[]byte` | `Go.Bytes` |
 | `[]T`, `map[K]V` | `Go.Slice<T>`, `Go.Map<K, V>` (opaque) |
+| fixed-size arrays | `Go.Array<T>` (opaque) |
+| anonymous structs | ordinary Kelp records |
+| channels | `Chan<a>`; one-directional channels are `Chan.Receive<a>` and `Chan.Send<a>` |
 | `func(A) R` | `{ Go } (A) -> R`; a Kelp function passed here is wrapped |
-| `any` / `interface{}` | accepts any Kelp value of a primitive or Go type |
-| other numeric types, channels, generics | not yet importable; required by stage 4, see "Complete coverage" |
+| `any` / `interface{}` | a parameter accepts any Kelp value of a primitive or Go type; a result is the opaque `Go.Any` |
+| `unsafe.Pointer` | an opaque value with no operations |
 
-Rules:
+- Numbers map by width: `byte` is `Byte`, `rune` is `Char`, `uint` is
+  `UInt64`, `float32` is `Float32`, and so on; `Go.Int` and `Go.UInt` stand
+  for `int` and `uint` inside containers.
+- An untyped Go constant adapts like a Kelp literal.
+- A Go named type whose underlying type is a number has arithmetic,
+  comparison and literals, so `5 * Time.Second` works; `Time.Duration(5)`
+  converts, in the same form that creates a struct.
+- Type arguments of generic Go functions are inferred, or fixed by a typed
+  binding. There is no explicit type-argument syntax.
+- Until coverage is complete, a member whose signature uses a Go type Kelp
+  cannot yet represent stays listed but unavailable: using it is a compile
+  error that names the member and the reason. The rest of the package is
+  unaffected.
+
+### Calls
 
 - A call into Go has the `Go` effect unless the function is known to be
-  pure. Purity means no side effects and the same result for the same
-  arguments, so `time.Now` and random numbers are not pure. It applies to
-  functions whose parameters and results are immutable values (strings,
-  numbers, booleans, and structs and arrays of those); an `error` result that
-  Kelp turns into `Fail` counts as an ordinary result; and a slice parameter
-  does not prevent purity when the call passes a Kelp array, because the
-  conversion copies. The full rule is under "Purity of Go functions" in
-  section 12. Until stage 4 every call has the effect.
+  pure (below). Until the purity analysis is built, every call has the
+  effect.
 - A trailing `error` result is removed and the call gains `Fail<Go.Error>`:
   `func Open(name string) (*File, error)` becomes
   `{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File>`.
@@ -500,34 +664,100 @@ Rules:
   package `errors`, and `fmt.Errorf`. The list is data in `kelp.facts` (the
   error-value fact), which a project can extend.
 - Several results become a tuple; no result becomes `Unit`.
-- Variadic parameters accept zero or more extra arguments.
-- Methods and struct fields are reached with `.`: `db.Ping()`, `req.Method`.
-  They are resolved from the receiver's Go type. Reading a field through a
-  pointer has the `Go` effect; reading a field of a struct held by value is
-  pure.
+- Variadic parameters accept zero or more extra arguments. A variadic Go
+  function used as a value takes its fixed parameters and a `Go.Slice` for
+  the rest.
+- A Go function whose first parameter is a `context.Context` receives the
+  scope's context automatically (section 15, "Cancellation").
 - Whether a Go value may be passed where another Go type is expected (an
   interface, for instance) is decided by Go's own assignability rules.
+- A Go method call works when the receiver's type is solved later in the
+  function.
+- A Go panic inside a Go call fails the task that made the call, like any
+  other failure in a scope; it does not stop the process (section 15,
+  "Crashes").
+
+### Nil
+
 - Trusting nil: a result of pointer, interface or function type is assumed
   non-nil. The emitted code checks it immediately after the call (on the
-  success path when there is an `error` result) and stops the program with a
-  message naming the Go function if it is nil. Slices and maps are not
-  checked, because nil is their valid empty value in Go, and neither are
-  `error` values.
-- Until coverage is complete, a member whose signature uses a Go type Kelp
-  cannot yet represent stays listed but unavailable: using it is a compile
-  error that names the member and the reason. The rest of the package is
-  unaffected.
-- `Go.arrayToSlice` and `Go.sliceToArray` are generic.
-- The Go toolchain is pinned by Nix together with the compiler. Using Kelp
-  with a different toolchain than the one it was built with is unsupported.
+  success path when there is an `error` result) and crashes with a message
+  naming the Go function if it is nil. Slices and maps are not checked,
+  because nil is their valid empty value in Go, and neither are `error`
+  values.
+- `Go.nil` passes nil to a Go parameter that accepts it. `Go.optional(call)`
+  receives a result as an `Option` instead of checking it for nil.
+
+### Structs, methods and interfaces
+
+- Methods and struct fields are reached with `.`: `db.Ping()`, `req.Method`.
+  They are resolved from the receiver's Go type. A method named without a
+  call is a function value.
+- A struct held by value is an immutable snapshot: reading a field is pure
+  and `Go.update` returns a new value. Through a pointer, reads and updates
+  have the `Go` effect. Structs that must not be copied can be held only by
+  pointer.
+- A Go type name applied to a record creates a value of that type: for a
+  struct the record gives fields (the rest are zero), for an interface it
+  gives one function per method.
+- `Go.update(value, { ... })` writes fields; the record is checked against
+  the struct. There is no assignment in Kelp.
+- A match arm of the form `Type name` tests a Go value's dynamic type: a
+  type-assertion arm is a type followed by a lower-case name, and several in
+  one `match` make a type switch.
+- A Kelp function implementing a Go interface method or callback that
+  returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
+  failing returns the error. A variadic callback receives its extra
+  arguments as a `Go.Slice`.
+- Instances for Go types are covered in section 8.
+
+### Collections and conversions
+
+- Converting between a Kelp collection and a Go one copies, unless the
+  compiler proves the value is not shared, so Go code can never mutate a Kelp
+  value.
 - `Std.Go` provides explicit conversions (`Go.sliceToArray`,
   `Go.arrayToSlice`, `Go.errorMessage`, `Go.bytesToString`, ...) as needed by
-  the examples.
+  the examples. `Go.arrayToSlice` and `Go.sliceToArray` are generic.
+- `Std.Go` has operations on Go slices, maps and arrays: length, get
+  (returning `Option`), set, append, iteration and keys, all with the `Go`
+  effect.
+
+### Purity
+
+Purity means no side effects and the same result for the same arguments, so
+`time.Now` and random numbers are not pure. A Go function is pure when its
+parameters and results are immutable values (strings, numbers, booleans, and
+structs and arrays of those); it writes no package-level variable and nothing
+reachable from outside itself; it does no input or output, reads no clock and
+uses no randomness; it starts no goroutine and touches no channel; it does
+not depend on map iteration order; and everything it calls is pure.
+
+- An `error` result that Kelp turns into `Fail` counts as an ordinary result,
+  so `strconv.Atoi` is pure.
+- A slice parameter does not prevent purity when the call passes a Kelp
+  array, because the conversion copies.
+- The compiler works out from Go source which functions are pure. What it
+  cannot see through (interface calls, assembly, `unsafe`) is effectful
+  unless listed in `kelp.facts`; a project can declare purity for its own
+  dependencies there.
+- Purity analysis also proves exported package variables read-only by
+  checking the whole program, follows function values, and resolves
+  interface calls where the concrete type is known.
+- The optimizer may reorder and deduplicate pure Go calls but never drops one
+  or moves it to where it would not have run.
+
+### Facts
+
+Declared facts about Go members live in `kelp.facts`, one line per member:
+its signature, a fact (pure, error-value or nullable) and a required
+justification, validated against the real package. Kelp ships such a list for
+Go's standard library, validated on every platform the checks run on.
 
 ### Complete coverage
 
 Inheriting the Go ecosystem means every exported Go API is usable from Kelp.
-The vertical slice does not reach that; stage 4 must. Required:
+Required:
 
 - channels, including send, receive and `select`, tied to structured
   concurrency;
@@ -545,6 +775,22 @@ The vertical slice does not reach that; stage 4 must. Required:
 - starting goroutines, through structured concurrency.
 
 The design of each is proposed to the owner before it is built.
+
+### cgo
+
+Go packages that use cgo are supported. cgo is detected from the packages
+imported: `kelp` builds with cgo enabled when a package the program imports
+needs it, and without it otherwise, so programs that do not need C stay
+static binaries. Under Nix the C toolchain and libraries are pinned inputs
+like everything else, and C libraries are given to the Nix build as
+`cgoInputs`.
+
+### Toolchain and import cache
+
+- The Go toolchain is pinned by Nix together with the compiler. Using Kelp
+  with a different toolchain than the one it was built with is unsupported.
+- The import cache has a size cap and evicts the least recently used
+  entries.
 
 ## 10. Compiler
 
@@ -585,9 +831,9 @@ arguments, pattern matches are checked for exhaustiveness, operators are
 resolved to method calls, and every call is marked as a Kelp call, an effect
 operation, or a Go call (with the Go object it refers to).
 
-### Emitted Go (v0 representation)
+### Emitted Go (stage 0 representation)
 
-v0 favours a simple, obviously correct mapping. It is isolated in
+Stage 0 favours a simple, obviously correct mapping. It is isolated in
 `internal/emit` and `rt` so that it can be replaced by a typed, unboxed
 representation once benchmarks exist.
 
@@ -625,13 +871,10 @@ kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's exported API
 kelp deps                                        add missing Go modules to go.mod
-kelp compile-module ...                          compile one module (stage 7)
+kelp compile-module ...                          compile one module
 
 Every command accepts -C <dir>, --timings and --no-cache.
 ```
-
-Source roots are the project directory (found by looking upward for
-`go.mod`) and the embedded standard library.
 
 ### Formatter
 
@@ -646,7 +889,8 @@ options. `--check` exits non-zero and lists the files that would change;
 There is no package registry. Go packages come from the project's `go.mod`
 and JavaScript packages from `package.json`. Packages written in Kelp are
 pinned by git revision and content hash in a small manifest, in the manner of
-flake inputs (after milestone 1).
+flake inputs (section 13). Wrapper libraries declare their Go modules as
+described in section 17.
 
 ### Diagnostics
 
@@ -655,17 +899,40 @@ Every diagnostic has a stable code (`E0001`...), a severity, a primary span
 spans, and where possible a fix as text edits. `--json` prints one JSON
 object per diagnostic per line, and nothing else, on stdout. The human format
 is `file:line:col: error[E0001]: message`. The compiler reports all errors it
-can find in one run rather than stopping at the first.
+can find in one run rather than stopping at the first. There are no warnings:
+every diagnostic is an error.
 
 ### Tests
 
 A test is a top-level function with no parameters whose requirements include
 `Test`; its name is the test's name. `kelp test` runs every test of the given
-modules. A test with no requirement other than `Test` is pure; its result may
-be cached by the hash of its module and transitive imports (the cache can
-come after v0, but purity must already be computed and reported). A failed
-`assert` fails the test and reports the location of the call; `assertEqual`
-also shows both values.
+modules. Tests run in source order; pure ones in parallel, ones with the `Go`
+effect one at a time. `kelp test --filter` selects by name.
+
+A test with no requirement other than `Test` is pure; its result may be
+cached (the cache can come after stage 0, but purity must already be computed
+and reported). The pure-test cache lives in the project's output directory, is
+keyed on the test's module, its imports, the standard library and the Go
+dependencies, and is bypassed with `--no-cache`.
+
+A failed `assert` fails the test and reports the location of the call;
+`assertEqual` also shows both values. `assertNotEqual` exists, and each test
+has a timeout. There are no setup hooks, no expected-failure marker and no
+assertion messages. `kelp bench` runs benchmarks.
+
+Property testing:
+
+```
+{ Test } reverseTwiceIsIdentity() -> Unit {
+  forAll((Array<Int> items) -> assertEqual(Array.reverse(Array.reverse(items)), items))
+}
+```
+
+Generators come from the type through a derived `Arbitrary` class, including
+for functions; Go types need a written generator. A property runs 100 cases
+by default, with sizes growing from small to large, and the count can be set
+per call. Failing inputs are shrunk, the seed is reported, and
+`kelp test --seed` replays it.
 
 ### Build modes
 
@@ -690,8 +957,8 @@ The design in `doc/typed-representation.md` is approved, including that the
 nil-able pointer layout of `Option` applies to release builds only and that
 `abort` and higher-kinded code are slower in development builds.
 
-The uniform boxed representation of the first milestone is a stepping stone
-and must not survive it. The second milestone replaces it, and is measured.
+The uniform boxed representation of stage 0 is a stepping stone; section 12
+says which stage replaces it.
 
 - Typed representation in both modes: `Int` is `int64`, `Float` is `float64`
   and so on with no boxing; `Array<Int>` is `[]int64`; closed records are Go
@@ -700,7 +967,8 @@ and must not survive it. The second milestone replaces it, and is measured.
   Monomorphic Kelp must compile to the Go a careful programmer would write.
 - Variants, since Go has no compact tagged union:
   - all variants without fields: a small integer;
-  - `Option` of a pointer-like type: a nil-able pointer;
+  - `Option` of a pointer-like type: a nil-able pointer, in release builds
+    only;
   - small and not recursive: a struct holding a tag and the fields, passed by
     value, with no heap allocation;
   - recursive or large: a pointer to such a struct, one allocation per value,
@@ -725,7 +993,7 @@ and must not survive it. The second milestone replaces it, and is measured.
   that misses its target is a defect to be explained in
   `doc/measurements.md`, not accepted silently.
 
-## 11. Milestone 1: acceptance
+## 11. Stage 0 acceptance: the vertical slice
 
 1. `examples/hello/Main.kelp` prints a line using a Go package.
 2. `examples/users/` contains the `Users` effect example: `rename` and
@@ -771,327 +1039,30 @@ Kelp is written by agents, so the skills are the language's documentation;
 there is no separate reference manual and no reference application. `lib/`
 starts empty and is populated by the rewrites that need each wrapper.
 
-Requirements of stages 1 to 7 in detail:
+Requirements of stages 1 to 7, and where each is specified:
 
 - Performance: the typed representation, the variant layouts, release builds
   with whole-program specialization, and the benchmark suite with its Go and
-  Haskell counterparts.
-- Complete Go coverage, as listed in section 9.
-- Structured concurrency.
-- The pure-test cache and property-based testing.
-- Opt-in laziness (`Lazy<a>`).
-- Derivation from type structure, with no macros and no keyword. The
-  compiler can view any type as a list of its parts, and a class author
-  writes instances for those parts once:
-  - a record type is viewed as `Record<fields>`, with fields built from
-    `Field<label, t, rest>` and `NoFields`;
-  - a variant type is viewed as `Variants<cases>`, with cases built from
-    `Case<label, fields, rest>` and `NoCases`;
-  - `Known<label>` gives a field's or case's name as a string.
-  When no instance is written for a type, instance resolution uses the
-  instance for its view, so every fitting type has the instance
-  automatically; a written instance for a variant type takes precedence. A
-  part with no instance is a compile error naming the field or case. `Eq`,
-  `Ord` and `Show` are ordinary standard-library instances written this way,
-  and the same mechanism must suffice for JSON encoders and decoders and for
-  database rows and schemas. Release builds specialize derived instances
-  into straight-line code per type. Labels are string literals in types,
-  `Field<"id", String, rest>`; fields come in declaration order for a declared record and in name order
-  for an inline one; recursive types
-  work. A variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, with
-  positional fields as an array, and another encoding can be chosen per
-  call.
-- Names in derived instances. A derived encoder or schema takes a naming
-  policy per call (snake case, for instance), and a field may state an
-  external name for the exceptions: `String id as "user_id"`. The external
-  name is part of the record type, so two records that differ only in
-  external names are different types; a record literal takes its external
-  names from the type expected of it.
-- Opting out. `opaque` types are never derived automatically; they have only
-  the instances their module writes. The standard library provides
-  `Secret<a>`, an opaque type whose `Show` prints `***` and which has no
-  encoder, so serializing a record that holds a secret is a compile error
-  until it is handled deliberately.
-- `Each<f, record>`: a built-in type operator giving the record type with the
-  same fields, each field's type wrapped in `f`, so that
-  `Each<Column, User>` is `{ Column<String> id, Column<Int> age }`. It exists
-  for typed database columns and is not a general type-level language. It
-  applies to closed records only, one level deep, and sees through aliases.
-- Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
-  `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
-  `Int32` and `Float`, with no implicit conversions between them.
-- Purity of Go functions: the compiler works out from Go source which
-  functions are pure, with a short declared list for those it cannot analyse
-  (assembly, for instance); a project can declare purity for its own
-  dependencies.
-- Checker changes: a Go method call works when the receiver's type is solved
-  later in the function; an exported function that mentions an unexported
-  type is an error; the entry-point signature is checked only for the entry
-  module.
-- Official wrapper libraries live in `lib/` in this repository, as modules
-  under `Lib.*` (`Lib.Sqlite`, `Lib.Telegram`), and ship with the compiler as
-  a source root next to the standard library, so a project needs no manifest
-  to use them. Each wrapper declares the Go modules and versions it needs;
-  `kelp` checks the project's `go.mod` against them and can add what is
-  missing. A wrapper exposes only Kelp types and effects; no Go type appears
-  in its public API.
-- cgo: Go packages that use cgo are supported. `kelp` builds with cgo enabled
-  when a package the program imports needs it, and without it otherwise, so
-  programs that do not need C stay static binaries. Under Nix the C toolchain
-  and libraries are pinned inputs like everything else.
-- A real standard library written in Kelp: persistent `Map` and `Set`,
-  `String`, `Array`, `Option` and `Result` helpers, and JSON, calling Go
-  underneath where the Go function is pure.
-
-### Approved designs
-
-**Laziness.** `lazy(() -> e)` makes a `Lazy<a>` and `force(x)` evaluates it,
-at most once. The delayed function must be pure. No keyword.
-
-**Standard library conventions.** Functions are named briefly and qualified
-by module (`Array.map`, `Map.insert`, `String.split`); the prelude's
-`arrayLength` and similar names are renamed to match. Lookups that can miss return `Option` (`Array.get`). A program stops only
-on integer division by zero, a failed nil check at the Go boundary, a
-literal out of range at run time, or a compiler bug. Modules: `Prelude`,
-`Array`, `Map`, `Set`, `String`, `Char`, `Bytes`, `Json`, `Lazy`, `Task`,
-`Test`, `Go`, `Bits`, `Debug`, `Process`, and one per numeric type (`Int`,
-`Int32`, `Float` and the rest). Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`,
-`Functor`, `Applicative`, `Monad`, `Foldable`, `Traversable`. `Map` and `Set`
-are hashed and iterate in insertion order, so results are deterministic;
-`SortedMap` and `SortedSet` are ordered by key. `Json.decode` and
-`Json.encode` work on any type through derivation and fail with
-`Fail<JsonError>`.
-
-- Strings: length and indexing count characters, ordering is by character,
-  and there is no normalization. Invalid bytes arriving from Go are replaced
-  with U+FFFD at the boundary.
-- `Int.divide` and `Int.remainder` return `None` only for a zero divisor;
-  every integer type has both.
-- There are no map or set literals; `Map.fromArray([("a", 1)])`.
-- Every recursive decoder, JSON first, has a depth limit with a default and
-  a way to set it, because a stack overflow cannot be contained.
-- `Debug.log(value)` prints a value and returns it. It is a compile error in
-  a release build.
-- `finally(action, cleanup)` and `using(acquire, release, use)` run the
-  cleanup whether the action finishes, aborts, fails, crashes or is
-  cancelled. Cleanup runs with cancellation switched off: its effect
-  operations do not check for it, and Go calls inside it receive a context
-  that is not cancelled. `Task.timeout` still works inside cleanup, so cleanup
-  can bound itself.
-- `main` is `() -> Unit`. `Process.arguments()` and `Process.exit(code)` give
-  the program's arguments and exit status.
-- `Eq`, `Ord` and `Show` exist for every built-in type, for tuples of any
-  size, and for `Option`, `Result` and `Array`.
-- `Map` and `Set` are written in Kelp on one native array primitive; natives
-  never take class dictionaries.
-- The API of each module is drafted as a file of Kelp signatures with
-  documentation comments and approved by the owner before stage 3 is built.
-
-**Go interop.**
-
-```
-server = Http.Server({ Addr = ":8080", Handler = mux })    // create a Go struct
-writer = Io.Writer({ Write = (bytes) -> Bytes.length(bytes) })  // implement a Go interface
-Go.update(server, { Addr = ":9090" })                      // write fields
-message = match err {                                      // type assertion
-  Go.Ptr<Os.PathError> pathError -> pathError.Path,
-  else -> "other"
-}
-pointer = Go.ptr(value)
-copy = Go.deref(pointer)
-Go.Slice<String> names = Slices.Clone(input)               // Go generics
-```
-
-- A Go type name applied to a record creates a value of that type: for a
-  struct the record gives fields (the rest are zero), for an interface it
-  gives one function per method.
-- `Go.update(value, { ... })` writes fields; the record is checked against
-  the struct. There is no assignment in Kelp.
-- A match arm of the form `Type name` tests a Go value's dynamic type.
-- Type arguments of generic Go functions are inferred, or fixed by a typed
-  binding. There is no explicit type-argument syntax.
-- Converting between a Kelp collection and a Go one copies, unless the
-  compiler proves the value is not shared, so Go code can never mutate a Kelp
-  value.
-- Record labels may start with a letter of either case, so Go's exported
-  field names can be written; a label is recognised by its position.
-- `Go.nil` passes nil to a Go parameter that accepts it. `Go.optional(call)`
-  receives a result as an `Option` instead of checking it for nil.
-- A Go named type whose underlying type is a number has arithmetic,
-  comparison and literals, so `5 * Time.Second` works; `Time.Duration(5)`
-  converts, in the same form that creates a struct.
-- `Std.Go` has operations on Go slices, maps and arrays: length, get
-  (returning `Option`), set, append, iteration and keys, all with the `Go`
-  effect.
-- A struct held by value is an immutable snapshot: reading a field is pure
-  and `Go.update` returns a new value. Through a pointer, reads and updates
-  have the `Go` effect. A method named without a call is a function value.
-  Structs that must not be copied can be held only by pointer.
-- A variadic Go function used as a value takes its fixed parameters and a
-  `Go.Slice` for the rest.
-- A type-assertion arm is a type followed by a lower-case name; several in
-  one `match` make a type switch.
-- A Kelp function implementing a Go interface method or callback that
-  returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
-  failing returns the error.
-- An instance for a Go type may be declared in any module; a program may
-  contain at most one per class and type, checked when it is built.
-- Numbers map by width: `byte` is `Byte`, `rune` is `Char`, `uint` is
-  `UInt64`, `float32` is `Float32`, and so on; `Go.Int` and `Go.UInt` stand
-  for `int` and `uint` inside containers. A Kelp `Chan<a>` is a Go channel;
-  one-directional channels are `Chan.Receive<a>` and `Chan.Send<a>`. A Go
-  `any` result is the opaque `Go.Any`. An untyped Go constant adapts like a
-  Kelp literal. `unsafe.Pointer` is an opaque value with no operations.
-- Declared facts about Go members live in `kelp.facts`, one line per member:
-  its signature, a fact (pure, error-value or nullable) and a required
-  justification, validated against the real package. Kelp ships such a list
-  for Go's standard library, validated on every platform the checks run on.
-- Purity analysis also proves exported package variables read-only by
-  checking the whole program, follows function values, and resolves
-  interface calls where the concrete type is known. The optimizer may
-  reorder and deduplicate pure Go calls but never drops one or moves it to
-  where it would not have run.
-- The import cache has a size cap and evicts the least recently used
-  entries. cgo is detected from the packages imported, and C libraries are
-  given to the Nix build as `cgoInputs`.
-- Fixed-size Go arrays are the opaque `Go.Array<T>`; anonymous Go structs
-  are ordinary Kelp records; complex numbers are the opaque `Go.Complex`; a
-  variadic callback receives its extra arguments as a `Go.Slice`.
-
-**Purity of Go functions.** A Go function is pure when its parameters and
-results are immutable values; it writes no package-level variable and nothing
-reachable from outside itself; it does no input or output, reads no clock and
-uses no randomness; it starts no goroutine and touches no channel; it does
-not depend on map iteration order; and everything it calls is pure. An
-`error` result that Kelp turns into `Fail` counts as an ordinary result, so
-`strconv.Atoi` is pure. A slice parameter does not prevent purity when the
-call passes a Kelp array, because the conversion copies. What the
-compiler cannot see through (interface calls, assembly, `unsafe`) is
-effectful unless listed in `kelp.facts`.
-
-**Concurrency.**
-
-```
-{ Async, Users } both() -> (User, User) {
-  scope(() -> {
-    a = spawn(() -> load("1"))
-    b = spawn(() -> load("2"))
-    (await(a), await(b))
-  })
-}
-```
-
-A scope waits for all its tasks; if one fails, its siblings are cancelled.
-Helpers: `Task.all`, `Task.race`, `Task.timeout`. Channels: `Chan.make`,
-`send`, `receive` (returns `None` when closed), `close`, `select`.
-
-Cancellation: Go cannot interrupt a running goroutine, so the compiler makes
-cancellation cooperative without the author writing anything. The scope's
-context travels with the `Async` handler as a hidden argument. It is supplied
-automatically to any Go function whose first parameter is a
-`context.Context`, which therefore does not appear in the Kelp signature. A
-task checks for cancellation at every effect operation, every Go call, and
-every loop iteration in code that requires `Async`.
-
-Shared state: `Atom<a>` for a single value, updated atomically with a
-function, and transactions for anything larger. `Transaction` is an effect
-whose operations read and write transactional references;
-`atomically(() -> ...)` runs a function that may require only `Transaction`
-and `Fail<e>`. A failure discards every write the transaction made and comes
-out of `atomically` as an ordinary failure. A crash or a cancellation
-discards them too: nothing commits unless the transaction finishes normally. Nothing else is allowed inside,
-so re-running it on conflict is always safe, as the types guarantee.
-`retry()` is an operation of `Transaction`: it abandons the attempt and
-blocks until something the transaction read has changed, then runs it again,
-so a queue can wait for an item without polling. A `retry()` in a transaction
-that has read nothing is a crash, since it could never wake.
-
-A Go panic inside a Go call fails the task that made the call, like any other
-failure in a scope; it does not stop the process.
-
-A task inherits the handlers in scope where it was spawned, except `State`,
-which cannot cross tasks. `await` re-raises a task's failure.
-
-Shared `State` is protected by a lock that belongs to the state, not to a
-handler:
-
-- each `runState` has one lock;
-- an arm that uses that state holds its lock from start to finish, so
-  reading and then writing inside one arm is safe, also when two different
-  handlers sit on the same state;
-- a `get` or `put` outside an arm takes the same lock for that operation;
-- an arm that uses no state takes no lock and runs at the same time as any
-  other, so a handler that talks to a database stays concurrent;
-- the lock is released when the arm finishes, aborts or crashes.
-
-Which arms use `State` is already in their effects, so this needs no syntax.
-When a handler is installed, each arm's set of states is worked out once:
-the states it uses directly and those used by the arms of any handlers it
-calls. An arm takes all of those locks at entry, outermost first, so two
-arms cannot block each other. One hazard remains: an arm that calls a
-function passed in from outside, whose effects are not known where the
-handler is written, may take further locks out of order. And one deadlock is
-the author's to avoid: an arm that holds a state's lock and waits for a task
-that needs the same state hangs forever.
-
-No lock is taken when nothing can run in parallel. Tasks are spawned only by
-code that requires `Async`, so when the function given to `runState` does not
-require it, the compiler uses no lock at all. Where that is not known at
-compile time, the state starts unlocked and switches to locked the first time
-a `scope` is entered inside it.
-
-An arm that uses `State` and also does slow work makes every other user of
-that state wait; `Atom` or a transaction is the tool for that.
-
-An `abort` reached from inside a task cancels the scope the task belongs to;
-the scope waits for its tasks, and the abort then continues from the scope
-outward to its `match`.
-
- `select` is a
-function taking a list of cases.
-
-**Property testing.**
-
-```
-{ Test } reverseTwiceIsIdentity() -> Unit {
-  forAll((Array<Int> items) -> assertEqual(reverse(reverse(items)), items))
-}
-```
-
-Generators come from the type through a derived `Arbitrary` class, including
-for functions; Go types need a written generator. A property runs 100 cases
-by default, with sizes growing from small to large, and the count can be set
-per call. Failing inputs are shrunk, the seed is reported, and
-`kelp test --seed` replays it.
-
-**Tests.** Tests run in source order; pure ones in parallel, ones with the
-`Go` effect one at a time. `kelp test --filter` selects by name,
-`assertNotEqual` exists, each test has a timeout, and `kelp bench` runs
-benchmarks. There are no setup hooks, no expected-failure marker and no
-assertion messages. The pure-test cache lives in the project's output
-directory, is keyed on the test's module, its imports, the standard library
-and the Go dependencies, and is bypassed with `--no-cache`.
-
-**Tooling.** `kelp doc` prints a module's exported signatures and
-documentation comments. Cross-compilation passes the target through to Go.
-The file that keeps Go dependencies of generated code visible to Go's tools
-is generated, not written by hand.
-
-**Wrappers.** A wrapper in `lib/` lists its Go modules and versions in a
-`go.mod` fragment beside its source; `kelp deps` adds missing ones to the
-project's `go.mod`. `Lib.*` is reserved like `Std.*`, and wrappers are
-versioned with the compiler.
-
-**Skills.** Five skill directories in this repository: general, wrapper
-writing, rewriting from Haskell, rewriting from Go, and contributing. Every
-code sample in them is compiled by `nix flake check`. The general skill warns against
-doing slow work in an arm that uses `State`.
-
-**Per-module Nix.** `kelp.lib.buildProgram { src = ./.; main = "Main"; }`.
-Nix reads each file's import header and makes one derivation per module,
-which outputs the interface, the Go source and the compiled Go archive; a
-final derivation links. Each pure test is its own check. Go dependencies are
-vendored and compiled once. The inner edit loop stays `kelp build`.
+  Haskell counterparts (section 10, "Build modes" and "Performance
+  requirements"). Stage 1 replaces the uniform boxed representation of stage
+  0 with the typed one, and is measured.
+- Complete Go coverage, purity and cgo (section 9).
+- Structured concurrency (section 15).
+- The pure-test cache and property-based testing (section 10, "Tests").
+- Opt-in laziness, `Lazy<a>` (section 6, "Laziness").
+- Derivation from type structure, names in derived instances, opting out,
+  and `Each` (section 8).
+- Numeric and character types (section 5).
+- The approved checker rules: a Go method call works when the receiver's type
+  is solved later in the function (section 9); an exported function that
+  mentions an unexported type is an error (section 3); the entry-point
+  signature is checked only for the entry module (section 3).
+- Official wrapper libraries in `lib/` (section 17).
+- Per-module Nix derivations (section 17) and `kelp compile-module`
+  (section 10), in stage 7.
+- A real standard library written in Kelp (section 16). The API of each
+  module is drafted as a file of Kelp signatures with documentation comments
+  and approved by the owner before stage 3 is built.
 
 ## 13. Later
 
@@ -1156,3 +1127,148 @@ Approved for now:
 Awaiting the owner's decision:
 
 - None.
+
+## 15. Concurrency
+
+```
+{ Async, Users } both() -> (User, User) {
+  scope(() -> {
+    a = spawn(() -> load("1"))
+    b = spawn(() -> load("2"))
+    (await(a), await(b))
+  })
+}
+```
+
+### Scopes and tasks
+
+A scope waits for all its tasks; if one fails, its siblings are cancelled.
+Helpers: `Task.all`, `Task.race`, `Task.timeout`. A task inherits the
+handlers in scope where it was spawned, except `State`, which cannot cross
+tasks; section 7 ("Handlers and tasks") describes the lock on shared `State`
+and an `abort` reached from inside a task. `await` re-raises a task's failure.
+
+### Cancellation
+
+Go cannot interrupt a running goroutine, so the compiler makes cancellation
+cooperative without the author writing anything. The scope's context travels
+with the `Async` handler as a hidden argument. It is supplied automatically to
+any Go function whose first parameter is a `context.Context`, which therefore
+does not appear in the Kelp signature. A task checks for cancellation at every
+effect operation, every Go call, and every loop iteration in code that
+requires `Async`.
+
+### Crashes
+
+Crashes fail the task, not the process: a crash fails the current task,
+exactly as a Go panic does. A crash carries a message and its location. A
+crash happens only on integer division by zero, a failed nil check at the Go
+boundary, a literal or explicit `fromInt` out of range at run time,
+`unreachable`, forcing a lazy value from inside itself, `retry()` in a
+transaction that has read nothing, a Go panic inside a Go call, a stack
+overflow, a panic in a goroutine that a Go library started itself, or a
+compiler bug. The stack overflow and the library goroutine's panic cannot be
+contained and end the process (section 14).
+
+`Task.attempt(() -> ...)` runs a function as a task and returns
+`Result<Crash, a>`, so a server can isolate each request. A crash that reaches
+`main` prints its message and location to standard error and exits with
+status 1.
+
+### Cleanup
+
+`finally(action, cleanup)` and `using(acquire, release, use)` run the cleanup
+whether the action finishes, aborts, fails, crashes or is cancelled. Cleanup
+runs with cancellation switched off: its effect operations do not check for
+it, and Go calls inside it receive a context that is not cancelled.
+`Task.timeout` still works inside cleanup, so cleanup can bound itself.
+
+### Channels
+
+Channels: `Chan.make`, `send`, `receive` (returns `None` when closed),
+`close`, `select`. `select` is a function taking a list of cases. Go
+channels map to `Chan<a>` (section 9).
+
+### Shared state
+
+`Atom<a>` for a single value, updated atomically with a function, and
+transactions for anything larger. `Transaction` is an effect whose operations
+read and write transactional references; `atomically(() -> ...)` runs a
+function that may require only `Transaction` and `Fail<e>`. A failure
+discards every write the transaction made and comes out of `atomically` as an
+ordinary failure. A crash or a cancellation discards them too: nothing
+commits unless the transaction finishes normally. Nothing else is allowed
+inside, so re-running it on conflict is always safe, as the types guarantee.
+
+`retry()` is an operation of `Transaction`: it abandons the attempt and
+blocks until something the transaction read has changed, then runs it again,
+so a queue can wait for an item without polling. A `retry()` in a transaction
+that has read nothing is a crash, since it could never wake.
+
+## 16. Standard library
+
+A real standard library written in Kelp: persistent `Map` and `Set`,
+`String`, `Array`, `Option` and `Result` helpers, and JSON, calling Go
+underneath where the Go function is pure.
+
+- Functions are named briefly and qualified by module (`Array.map`,
+  `Map.insert`, `String.split`); the prelude's `arrayLength` and similar
+  names are renamed to match. Lookups that can miss return `Option`
+  (`Array.get`). The ways a program can crash are listed in section 15.
+- Modules: `Prelude`, `Array`, `Map`, `Set`, `String`, `Char`, `Bytes`,
+  `Json`, `Lazy`, `Task`, `Test`, `Go`, `Bits`, `Debug`, `Process`, and one
+  per numeric type (`Int`, `Int32`, `Float` and the rest).
+- Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`, `Functor`,
+  `Applicative`, `Monad`, `Foldable`, `Traversable`.
+- `Map` and `Set` are hashed and iterate in insertion order, so results are
+  deterministic; `SortedMap` and `SortedSet` are ordered by key. `Map` and
+  `Set` are written in Kelp on one native array primitive; natives never take
+  class dictionaries. There are no map or set literals;
+  `Map.fromArray([("a", 1)])`.
+- `Json.decode` and `Json.encode` work on any type through derivation and
+  fail with `Fail<JsonError>`. Every recursive decoder, JSON first, has a
+  depth limit with a default and a way to set it, because a stack overflow
+  cannot be contained.
+- Strings: length and indexing count characters, ordering is by character,
+  and there is no normalization. Invalid bytes arriving from Go are replaced
+  with U+FFFD at the boundary.
+- `Debug.log(value)` prints a value and returns it. It is a compile error in
+  a release build.
+- Integer division helpers are in section 6 ("Numbers"), `finally` and
+  `using` in section 15 ("Cleanup"), `Process` in section 3, `Secret<a>` in
+  section 8, `Std.Go` in section 9.
+
+## 17. Tooling
+
+- `kelp doc` prints a module's exported signatures and documentation
+  comments.
+- Cross-compilation passes the target through to Go.
+- The file that keeps Go dependencies of generated code visible to Go's tools
+  is generated, not written by hand.
+
+### Wrapper libraries
+
+Official wrapper libraries live in `lib/` in this repository, as modules
+under `Lib.*` (`Lib.Sqlite`, `Lib.Telegram`), and ship with the compiler as a
+source root next to the standard library, so a project needs no manifest to
+use them. `Lib.*` is reserved like `Std.*`, and wrappers are versioned with
+the compiler. Each wrapper declares the Go modules and versions it needs in a
+`go.mod` fragment beside its source; `kelp` checks the project's `go.mod`
+against them, and `kelp deps` adds missing ones to the project's `go.mod`. A
+wrapper exposes only Kelp types and effects; no Go type appears in its public
+API.
+
+### Per-module Nix
+
+`kelp.lib.buildProgram { src = ./.; main = "Main"; }`. Nix reads each file's
+import header and makes one derivation per module, which outputs the
+interface, the Go source and the compiled Go archive; a final derivation
+links. Each pure test is its own check. Go dependencies are vendored and
+compiled once. The inner edit loop stays `kelp build`.
+
+### Skills
+
+Five skill directories in this repository: general, wrapper writing,
+rewriting from Haskell, rewriting from Go, and contributing. Every code sample
+in them is compiled by `nix flake check`. The general skill warns against
+doing slow work in an arm that uses `State`.
