@@ -553,6 +553,11 @@ and must not survive it. The second milestone replaces it, and is measured.
 - Optimizer, since Go's is conservative: Kelp does its own inlining,
   specialization and simplification before emitting, using the licence that
   purity and tracked effects give it, and leaves only low-level work to Go.
+- Maps and sets built by repeated insertion must not allocate per insert
+  when the compiler can prove the collection is not shared: the standard
+  `Map` and `Set` update in place in that case and are persistent otherwise,
+  with identical results. Building a map in a loop or a fold must be within
+  the 1.5x target of Go's built-in map.
 - Benchmarks are part of the repository and of `nix flake check`. For each, a
   hand-written idiomatic Go version and a Haskell version (GHC `-O2`) are
   kept alongside. Targets for release builds: within 1.5x of the Go version
@@ -595,14 +600,26 @@ It starts as soon as milestone 1 passes.
 - Structured concurrency.
 - The pure-test cache and property-based testing.
 - Opt-in laziness (`Lazy<a>`).
-- Derivation from type structure. `Eq`, `Ord` and `Show` are provided
-  automatically for every record, tuple and variant type whose parts have
-  them, with no keyword; a written instance for a variant type takes
-  precedence. Beyond those three, derivation is a general language feature:
-  the author of a class can state how an instance follows from a type's
-  fields and variants, and it must be expressive enough to derive JSON
-  encoders and decoders and database table mappings from a type. The design
-  is proposed to the owner before it is built.
+- Derivation from type structure, with no macros and no keyword. The
+  compiler can view any type as a list of its parts, and a class author
+  writes instances for those parts once:
+  - a record type is viewed as `Record<fields>`, with fields built from
+    `Field<label, t, rest>` and `NoFields`;
+  - a variant type is viewed as `Variants<cases>`, with cases built from
+    `Case<label, fields, rest>` and `NoCases`;
+  - `Known<label>` gives a field's or case's name as a string.
+  When no instance is written for a type, instance resolution uses the
+  instance for its view, so every fitting type has the instance
+  automatically; a written instance for a variant type takes precedence. A
+  part with no instance is a compile error naming the field or case. `Eq`,
+  `Ord` and `Show` are ordinary standard-library instances written this way,
+  and the same mechanism must suffice for JSON encoders and decoders and for
+  database rows and schemas. Release builds specialize derived instances
+  into straight-line code per type.
+- `Each<f, record>`: a built-in type operator giving the record type with the
+  same fields, each field's type wrapped in `f`, so that
+  `Each<Column, User>` is `{ Column<String> id, Column<Int> age }`. It exists
+  for typed database columns and is not a general type-level language.
 - Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
   `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
   `Int64` and `Float`, with no implicit conversions between them.
@@ -651,4 +668,4 @@ Approved for now:
 
 Awaiting the owner's decision:
 
-- The design of derivation from type structure.
+- None.
