@@ -493,7 +493,7 @@ removes the one it names.
 | `Fail<e>` | Typed failure, declared in `Std.Prelude` | `{ r } try({ Fail<e>, r } () -> a action) -> Result<e, a>`, written in Kelp |
 | `State<s>` | `get() -> s`, `put(s) -> Unit` | `{ r } runState(s initial, { State<s>, r } () -> a action) -> (a, s)`, native |
 | `Test` | `assert(Bool) -> Unit`, `assertEqual(a, a) -> Unit` (structural comparison) | The test runner |
-| `Async` | Starting and awaiting tasks (section 15) | The runtime only: it runs `main`, and each test that requires it, inside a root scope. A program cannot handle it itself. Allowed in `main` and in tests |
+| `Async` | Starting and awaiting tasks (section 15) | The runtime only; a program cannot handle it itself. Any function may require it. The requirement can end only at `main`, at a test, or at a function passed to Go, each of which the runtime runs inside a scope |
 
 The `Async` and `Transaction` effects are described in section 15.
 
@@ -638,7 +638,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 | fixed-size arrays | `Go.Array<T>` (opaque) |
 | anonymous structs | ordinary Kelp records |
 | channels | `Chan<a>`; one-directional channels are `Chan.Receive<a>` and `Chan.Send<a>` |
-| `func(A) R` | `{ Go } (A) -> R`; a Kelp function passed here is wrapped |
+| `func(A) R` | `{ Go, Async } (A) -> R`; a Kelp function passed here is wrapped (see "Functions passed to Go") |
 | `any` / `interface{}` | a parameter accepts any Kelp value of a primitive or Go type; a result is the opaque `Go.Any` |
 | `unsafe.Pointer` | an opaque value with no operations |
 
@@ -719,6 +719,22 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
   failing returns the error. A variadic callback receives its extra
   arguments as a `Go.Slice`.
+- Functions passed to Go. A Kelp function handed to Go, as a callback or as
+  an interface method, may require `Go` and `Async`, and inherits the
+  handlers in scope where it is passed, exactly as a spawned task does. A
+  `State` in scope switches to locked at that point, since Go may call the
+  function from several goroutines. Each call from Go runs in its own scope,
+  which ends when the function returns; if an argument is a Go context the
+  scope is tied to it, and `Task.withContext(context, () -> ...)` ties a
+  scope to a context obtained otherwise, such as `request.Context()`.
+- A crash inside such a function is caught where Go called it. Where the Go
+  function type returns an `error`, the crash is returned as one. Where it
+  does not, the crash is re-raised as a Go panic in the calling goroutine,
+  which hands the decision to the library: `net/http` recovers and drops
+  that request, and a library with no recovery ends the process. To decide
+  otherwise, wrap the body in `Task.attempt`. An `abort` that would leave
+  the function is a crash at that boundary, because it cannot unwind through
+  Go's stack.
 - Instances for Go types are covered in section 8.
 
 ### Collections and conversions
@@ -767,7 +783,8 @@ not depend on map iteration order; and everything it calls is pure.
 ### Facts
 
 Declared facts about Go members live in `kelp.facts`, one line per member:
-its signature, a fact (pure, error-value or nullable) and a required
+its signature, a fact (pure, error-value, nullable, or read-only for a named
+parameter the function does not write to) and a required
 justification, validated against the real package. Kelp ships such a list for
 Go's standard library, validated on every platform the checks run on.
 

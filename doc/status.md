@@ -108,6 +108,12 @@ parameter only when the function is proved not to write to it, otherwise a
 compile error; creating a Go struct that must not be copied gives a pointer,
 and `Go.update` on a pointer changes it in place.
 
+A fifth round added, also unimplemented: a function passed to Go may require
+`Async`, inherits the handlers in scope like a task, and runs each call in
+its own scope (`Task.withContext` ties one to a Go context); a crash inside
+it becomes an `error` where the Go type allows, otherwise a Go panic;
+`kelp.facts` gains a read-only-parameter fact.
+
 ## The spec was consolidated
 
 `SPEC.md` was rewritten on 2026-12-20 so that each subject has one account:
