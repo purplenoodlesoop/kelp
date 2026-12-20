@@ -95,6 +95,12 @@ crashes that cannot be contained are listed as limitations and decoders get
 a depth limit; `Task.timeout` works inside cleanup; `retry()` in a
 transaction that read nothing is a crash.
 
+A third round added, also unimplemented: one handler's arms never run at the
+same time; `abort` from a task cancels its scope first; a same-fields record
+update keeps the declared type; `Fail` is allowed inside `atomically` and
+discards the writes; declared records may be recursive through a container
+or variant (today the checker rejects any self-reference).
+
 ## Working conventions
 
 - Go is not installed globally; use the flake's dev shell (`nix develop`).
