@@ -587,12 +587,18 @@ representation once benchmarks exist.
 ### CLI
 
 ```
-kelp check [--json] <file-or-dir>...     type-check only
-kelp build [-o binary] <Main.kelp>         emit Go and run `go build`
-kelp run <Main.kelp> [-- args]             build and run
-kelp test [--json] <file-or-dir>...      run tests
-kelp emit --out <dir> <Main.kelp>          emit Go only
-kelp fmt [--check] <file-or-dir>...      rewrite files in canonical form
+kelp check [--json] <file-or-dir>...             type-check only
+kelp build [--release] [-o binary] <Main.kelp>   emit Go and run `go build`
+kelp run <Main.kelp> [-- args]                   build and run
+kelp test [--json] [--filter name] [--seed n] <file-or-dir>...   run tests
+kelp bench <file-or-dir>...                      run benchmarks
+kelp emit --out <dir> <Main.kelp>                emit Go only
+kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
+kelp doc <Module>                                print a module's exported API
+kelp deps                                        add missing Go modules to go.mod
+kelp compile-module ...                          compile one module (stage 7)
+
+Every command accepts -C <dir>, --timings and --no-cache.
 ```
 
 Source roots are the project directory (found by looking upward for
@@ -870,6 +876,47 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - Converting between a Kelp collection and a Go one copies, unless the
   compiler proves the value is not shared, so Go code can never mutate a Kelp
   value.
+- Record labels may start with a letter of either case, so Go's exported
+  field names can be written; a label is recognised by its position.
+- `Go.nil` passes nil to a Go parameter that accepts it. `Go.optional(call)`
+  receives a result as an `Option` instead of checking it for nil.
+- A Go named type whose underlying type is a number has arithmetic,
+  comparison and literals, so `5 * Time.Second` works; `Time.Duration(5)`
+  converts, in the same form that creates a struct.
+- `Std.Go` has operations on Go slices, maps and arrays: length, get
+  (returning `Option`), set, append, iteration and keys, all with the `Go`
+  effect.
+- A struct held by value is an immutable snapshot: reading a field is pure
+  and `Go.update` returns a new value. Through a pointer, reads and updates
+  have the `Go` effect. A method named without a call is a function value.
+  Structs that must not be copied can be held only by pointer.
+- A variadic Go function used as a value takes its fixed parameters and a
+  `Go.Slice` for the rest.
+- A type-assertion arm is a type followed by a lower-case name; several in
+  one `match` make a type switch.
+- A Kelp function implementing a Go interface method or callback that
+  returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
+  failing returns the error.
+- An instance for a Go type may be declared in any module; a program may
+  contain at most one per class and type, checked when it is built.
+- Numbers map by width: `byte` is `Byte`, `rune` is `Char`, `uint` is
+  `UInt64`, `float32` is `Float32`, and so on; `Go.Int` and `Go.UInt` stand
+  for `int` and `uint` inside containers. A Kelp `Chan<a>` is a Go channel;
+  one-directional channels are `Chan.Receive<a>` and `Chan.Send<a>`. A Go
+  `any` result is the opaque `Go.Any`. An untyped Go constant adapts like a
+  Kelp literal. `unsafe.Pointer` is an opaque value with no operations.
+- Declared facts about Go members live in `kelp.facts`, one line per member:
+  its signature, a fact (pure, error-value or nullable) and a required
+  justification, validated against the real package. Kelp ships such a list
+  for Go's standard library, validated on every platform the checks run on.
+- Purity analysis also proves exported package variables read-only by
+  checking the whole program, follows function values, and resolves
+  interface calls where the concrete type is known. The optimizer may
+  reorder and deduplicate pure Go calls but never drops one or moves it to
+  where it would not have run.
+- The import cache has a size cap and evicts the least recently used
+  entries. cgo is detected from the packages imported, and C libraries are
+  given to the Nix build as `cgoInputs`.
 - Fixed-size Go arrays are the opaque `Go.Array<T>`; anonymous Go structs
   are ordinary Kelp records; complex numbers are the opaque `Go.Complex`; a
   variadic callback receives its extra arguments as a `Go.Slice`.
@@ -883,8 +930,7 @@ not depend on map iteration order; and everything it calls is pure. An
 `strconv.Atoi` is pure. A slice parameter does not prevent purity when the
 call passes a Kelp array, because the conversion copies. What the
 compiler cannot see through (interface calls, assembly, `unsafe`) is
-effectful unless listed. Kelp ships a list for Go's standard library, and a
-project adds its own in a `kelp.pure` file.
+effectful unless listed in `kelp.facts`.
 
 **Concurrency.**
 
@@ -919,6 +965,10 @@ so re-running it on conflict is always safe, as the types guarantee.
 A Go panic inside a Go call fails the task that made the call, like any other
 failure in a scope; it does not stop the process.
 
+A task inherits the handlers in scope where it was spawned, except `State`,
+which cannot cross tasks. `await` re-raises a task's failure. `select` is a
+function taking a list of cases.
+
 **Property testing.**
 
 ```
@@ -927,8 +977,33 @@ failure in a scope; it does not stop the process.
 }
 ```
 
-Generators come from the type through a derived `Arbitrary` class. Failing
-inputs are shrunk, the seed is reported, and `kelp test --seed` replays it.
+Generators come from the type through a derived `Arbitrary` class, including
+for functions; Go types need a written generator. A property runs 100 cases
+by default, with sizes growing from small to large, and the count can be set
+per call. Failing inputs are shrunk, the seed is reported, and
+`kelp test --seed` replays it.
+
+**Tests.** Tests run in source order; pure ones in parallel, ones with the
+`Go` effect one at a time. `kelp test --filter` selects by name,
+`assertNotEqual` exists, each test has a timeout, and `kelp bench` runs
+benchmarks. There are no setup hooks, no expected-failure marker and no
+assertion messages. The pure-test cache lives in the project's output
+directory, is keyed on the test's module, its imports, the standard library
+and the Go dependencies, and is bypassed with `--no-cache`.
+
+**Tooling.** `kelp doc` prints a module's exported signatures and
+documentation comments. Cross-compilation passes the target through to Go.
+The file that keeps Go dependencies of generated code visible to Go's tools
+is generated, not written by hand.
+
+**Wrappers.** A wrapper in `lib/` lists its Go modules and versions in a
+`go.mod` fragment beside its source; `kelp deps` adds missing ones to the
+project's `go.mod`. `Lib.*` is reserved like `Std.*`, and wrappers are
+versioned with the compiler.
+
+**Skills.** Five skill directories in this repository: general, wrapper
+writing, rewriting from Haskell, rewriting from Go, and contributing. Every
+code sample in them is compiled by `nix flake check`.
 
 **Per-module Nix.** `kelp.lib.buildProgram { src = ./.; main = "Main"; }`.
 Nix reads each file's import header and makes one derivation per module,
@@ -974,6 +1049,12 @@ Approved for now:
   does that.
 - No local mutable variables or mutable arrays; the compiler's in-place
   update covers performance.
+- An unexported Go type can be used in local bindings and through its
+  methods, but cannot appear in a top-level signature.
+- `kelp` never downloads Go modules; Nix or `go mod download` provides them.
+- No language server, REPL or debugger; agents use `kelp check --json` and
+  `kelp doc`.
+- Go workspaces are not supported.
 - No sequencing sugar for `Monad`; chains use `flatMap` and pipes, and
   effects cover most sequencing.
 - No user-defined operators; the operator set is fixed.

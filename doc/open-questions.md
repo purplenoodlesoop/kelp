@@ -1,5 +1,7 @@
 # Open questions for the owner
 
+**CLOSED 2026-12-20: every entry was ruled on by the owner, as recommended in this file except where noted in the headings; the results are in SPEC.md. Still owed: the standard-library module APIs as signature files (entry 92).**
+
 121 entries. Part A, blocks correct implementation now: 38 (22 state existing behaviour, 13 real choices, 3 defects).
 Part B, needed by its stage: 83 (stage 2: 42, stage 3: 12, stage 4: 17, stage 5: 1, stage 6: 2, stage 7: 8, stage 8: 1).
 Most consequential: 24 Which duplicate label an operation reaches; 37 Cyclic constants deadlock; 36 Abort escapes through a lambda;
