@@ -101,6 +101,15 @@ update keeps the declared type; `Fail` is allowed inside `atomically` and
 discards the writes; declared records may be recursive through a container
 or variant (today the checker rejects any self-reference).
 
+## The spec needs consolidating
+
+`SPEC.md` grew by appending rulings ("Further rules" in section 6, "Approved
+designs" in section 12) instead of rewriting the sections they changed, so
+some questions have an older answer in one place and the current one in
+another. A consolidation pass, changing no decision, is under way; until it
+lands, where two passages disagree the later ruling wins, and sections 12 and
+14 are the most current.
+
 ## Working conventions
 
 - Go is not installed globally; use the flake's dev shell (`nix develop`).

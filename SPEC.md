@@ -483,23 +483,28 @@ Type mapping:
 Rules:
 
 - A call into Go has the `Go` effect unless the function is known to be
-  pure. Purity applies only to functions whose parameters and results are
-  immutable values (strings, numbers, booleans), and means no side effects
-  and the same result for the same arguments, so `time.Now` and random
-  numbers are not pure. Until stage 4 every call has the effect.
+  pure. Purity means no side effects and the same result for the same
+  arguments, so `time.Now` and random numbers are not pure. It applies to
+  functions whose parameters and results are immutable values (strings,
+  numbers, booleans, and structs and arrays of those); an `error` result that
+  Kelp turns into `Fail` counts as an ordinary result; and a slice parameter
+  does not prevent purity when the call passes a Kelp array, because the
+  conversion copies. The full rule is under "Purity of Go functions" in
+  section 12. Until stage 4 every call has the effect.
 - A trailing `error` result is removed and the call gains `Fail<Go.Error>`:
   `func Open(name string) (*File, error)` becomes
   `{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File>`.
 - Exception: functions that build or transform errors return a plain
   `Go.Error` value instead of failing. A signature cannot tell these apart
   from an action such as `db.Ping()`, so they are listed: everything in
-  package `errors`, and `fmt.Errorf`. The per-package override file extends
-  the list.
+  package `errors`, and `fmt.Errorf`. The list is data in `kelp.facts` (the
+  error-value fact), which a project can extend.
 - Several results become a tuple; no result becomes `Unit`.
 - Variadic parameters accept zero or more extra arguments.
 - Methods and struct fields are reached with `.`: `db.Ping()`, `req.Method`.
-  They are resolved from the receiver's Go type. Reading a field has the `Go`
-  effect.
+  They are resolved from the receiver's Go type. Reading a field through a
+  pointer has the `Go` effect; reading a field of a struct held by value is
+  pure.
 - Whether a Go value may be passed where another Go type is expected (an
   interface, for instance) is decided by Go's own assignability rules.
 - Trusting nil: a result of pointer, interface or function type is assumed
@@ -677,7 +682,7 @@ project runs its tests once, in a development build.
 | Type classes | Dictionaries | Specialized away |
 | Polymorphism | Go generics where they can express it, boxed values where they cannot (higher kinds, open rows) | One copy per concrete type |
 | Effects | Handler passed as a typed hidden argument | Calls to a statically known handler are direct calls; the rest as in development |
-| Optimizations | Self tail calls to loops | Inlining, specialization, fusion of pure array pipelines, match of known variant, in-place update of values proved unique |
+| Optimizations | Tail calls to loops, for a function calling itself and for functions calling each other | Inlining, specialization, fusion of pure array pipelines, match of known variant, in-place update of values proved unique |
 
 ### Performance requirements
 
@@ -993,7 +998,8 @@ function, and transactions for anything larger. `Transaction` is an effect
 whose operations read and write transactional references;
 `atomically(() -> ...)` runs a function that may require only `Transaction`
 and `Fail<e>`. A failure discards every write the transaction made and comes
-out of `atomically` as an ordinary failure. Nothing else is allowed inside,
+out of `atomically` as an ordinary failure. A crash or a cancellation
+discards them too: nothing commits unless the transaction finishes normally. Nothing else is allowed inside,
 so re-running it on conflict is always safe, as the types guarantee.
 `retry()` is an operation of `Transaction`: it abandons the attempt and
 blocks until something the transaction read has changed, then runs it again,
@@ -1024,7 +1030,15 @@ the states it uses directly and those used by the arms of any handlers it
 calls. An arm takes all of those locks at entry, outermost first, so two
 arms cannot block each other. One hazard remains: an arm that calls a
 function passed in from outside, whose effects are not known where the
-handler is written, may take further locks out of order.
+handler is written, may take further locks out of order. And one deadlock is
+the author's to avoid: an arm that holds a state's lock and waits for a task
+that needs the same state hangs forever.
+
+No lock is taken when nothing can run in parallel. Tasks are spawned only by
+code that requires `Async`, so when the function given to `runState` does not
+require it, the compiler uses no lock at all. Where that is not known at
+compile time, the state starts unlocked and switches to locked the first time
+a `scope` is entered inside it.
 
 An arm that uses `State` and also does slow work makes every other user of
 that state wait; `Atom` or a transaction is the tool for that.
