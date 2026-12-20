@@ -325,6 +325,39 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 - `abort` may not appear inside a lambda. Constants may not depend on each
   other in a cycle.
 
+- Literals in detail. A character is one Unicode scalar value; `'ab'` is an
+  error. Escapes in strings and characters: `\n \t \r \0 \" \' \\ \$
+  \u{...}`. Interpolation takes any expression inside `${...}`, has no
+  format specifiers, is not allowed in patterns, and inserts a `String` as it
+  is, without quotes. A multi-line string strips indentation relative to its
+  closing `"""`. Numbers: underscores only between digits; `0x`, `0b` and
+  `0o` in lower case; exponents as `1e9` and `1.5e-9`; `.5` and `5.` are not
+  numbers; a literal too large for its type is an error. There are no
+  suffixes: a literal takes the type expected of it, so `Float32 x = 1.5`.
+- `show` on a float gives the shortest text that reads back as the same
+  number, or `NaN` or `Infinity`; `Float.nan` and `Float.infinity` are
+  constants.
+- Documentation comments are allowed on every declaration and member, in
+  Markdown, with no blank line before the item; at the top of a file they
+  document the module.
+- `opaque` is written only as `export opaque type` on a variant type. A
+  requirement alias holds effects only and may take type parameters.
+- A field cannot be named like a keyword; name it otherwise and give its
+  external name, `String kind as "type"`.
+- Records print, compare and derive in order of field name.
+- Lambda parameters are all typed or all untyped, and a lambda has no result
+  annotation. Guards are allowed on pattern arms only and must be pure.
+  Alternatives may be nested, as in `Some(1 | 2)`, appear in match arms only,
+  and each must bind the same names at the same types. Only a lambda bound to
+  a name may call itself.
+- `Lazy` is safe across tasks; forcing a value from inside its own
+  computation stops the program.
+- Numeric conversions are explicit functions named for the target type:
+  `Int64.fromInt(x)`, `Float.fromInt(x)`. Widening always succeeds; narrowing
+  and `Float.truncate(x)` return an `Option`.
+- Bitwise operations are functions in `Bits` (`Bits.and`, `Bits.shiftLeft`),
+  not operators.
+
 ## 7. Effects and handlers
 
 Calling an effect operation is an ordinary call: `find(id)`. It adds the
@@ -881,6 +914,8 @@ Approved for now:
 - Handlers have no state of their own; they use the `State` effect.
 - `assertEqual` compares and prints structurally.
 - Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
+- A type parameter that is used nowhere cannot have a higher kind.
+- Local functions cannot be mutually recursive.
 - No sequencing sugar for `Monad`; chains use `flatMap` and pipes, and
   effects cover most sequencing.
 - No user-defined operators; the operator set is fixed.

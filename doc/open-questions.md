@@ -221,7 +221,7 @@ Recommendation: change it to section 14.
 
 # Part B: Needed by its stage
 
-## Stage 2
+## Stage 2 — entries 39 to 59 APPROVED as recommended 2026-12-20 (51: no escaping syntax, use `as`; 59: `Bits` functions)
 
 ### Syntax
 
