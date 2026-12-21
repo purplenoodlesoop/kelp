@@ -159,7 +159,7 @@ applies to top-level names only: a leading `_` on a field, variant, effect
 operation or method does not make it private. Instances are always visible;
 an instance for a private type is usable only where the type is. A visible
 declaration (function, constant, type, effect or class) that mentions a
-private type is an error.
+private type, effect or class is an error.
 
 `Std.Prelude` is imported implicitly, unqualified, by every module except
 itself. This is the only implicit import and it never varies.
@@ -336,6 +336,7 @@ Type   ::= Name                       // Int, String, User
          | var                        // a
          | var<Type, ...>             // f<a>
          | (Type, Type, ...)          // tuple, two or more
+         | (Type)                     // grouping, as for a function-type result
          | ()                         // the unit type
          | (Type, ...) -> Type        // function
          | { Req, ... } (Type, ...) -> Type   // function with stated requirements
@@ -479,9 +480,11 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 
 - Patterns: `_`, variable, literal, variant `C(p, ...)`, tuple, record
   `{ field, other = p }`. Record patterns match records with further fields.
-- In a pattern for named fields (a variant's or a declared record's), `_`
-  stands for a field by position, `Circle(_)`, `Rect(_, _)`; any other name
-  binds the field of that name, so `Circle(radius)` binds `radius`; and
+- In a pattern for named fields (a variant's or a declared record's), a pattern is
+  either positional or by name. Positional: one `_` per field, `Circle(_)`,
+  `Rect(_, _)`. By name: a name binds the field of that name, so
+  `Circle(radius)` binds `radius`, and fields not mentioned are ignored.
+  Mixing `_` with names in one pattern is an error. By name,
   `field = pattern` renames or matches further, `Rect(width = w, height =
   h)`. A declared record can be destructured both ways: `User(id, name) =
   user` and `{ id, name } = user`.
@@ -630,7 +633,8 @@ syntax:
   fields built from `Field<label, t, rest>` and `NoFields`;
 - a variant type is viewed as `Variants<cases>`, with cases built from
   `Case<label, fields, rest>` and `NoCases`; a variant's named fields appear
-  with their labels;
+  with their labels, and positional fields are labelled by position, `"0"`,
+  `"1"` and so on;
 - `Known<label>` gives a field's or case's name as a string.
 
 When no instance is written for a type, instance resolution uses the
@@ -1171,7 +1175,7 @@ Requirements of stages 1 to 7, and where each is specified:
 - Numeric and character types (section 5).
 - The approved checker rules: a Go method call works when the receiver's type
   is solved later in the function (section 9); a visible declaration that
-  mentions a private type is an error (section 3); the entry-point
+  mentions a private type, effect or class is an error (section 3); the entry-point
   signature is checked only for the entry module (section 3).
 - Official wrapper libraries in `lib/` (section 17).
 - Per-module Nix derivations (section 17) and `kelp compile-module`
