@@ -125,7 +125,7 @@ named fields go in parentheses (`type User(String id, String name)`, built as
 structs); a top-level name that begins with `_` is private and every other
 name is visible, so `export` remains only in `export import`; the sample
 effect is `UsersRepository`. The compiler, `std/`, `examples/`, `tests/`,
-`doc/example.kelp` and the README image all still use the previous syntax.
+all still use the previous syntax (the README image and `doc/example.kelp` were updated to the new syntax on 2026-12-21 and do not compile today).
 This work belongs at the front of stage 1, with the other decided changes.
 The owner's rulings on the open points of that revision, the same day, are
 part of it. Among them, a brace literal always makes an inline record and a
