@@ -5,11 +5,11 @@ designed to be written mainly by AI agents.
 
 ![A Kelp program: a record type, an effect, a function that lists its effects, a handler written with match, and a test](doc/kelp-example.png)
 
-The code above is taken from [`examples/users`](examples/users); its text is in
-[`doc/example.kelp`](doc/example.kelp).
-The image shows the syntax today's compiler accepts; the specification has
-since changed some of it (return type first, fields in parentheses, underscore
-for private names), as listed in [`doc/status.md`](doc/status.md).
+The code above is the language as specified in [`SPEC.md`](SPEC.md); its
+text is in [`doc/example.kelp`](doc/example.kelp). Today's compiler still
+accepts the previous syntax, which is what [`examples/users`](examples/users)
+is written in; the differences (result type first, fields in parentheses,
+underscore for private names) are listed in [`doc/status.md`](doc/status.md).
 
 ## Help wanted
 
