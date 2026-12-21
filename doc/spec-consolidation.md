@@ -455,3 +455,10 @@ rulings were written in.
    mentioning a private type; `doc/decisions-check.md` also rejects a private
    effect or class. Recommendation: the rule covers private types, effects
    and classes.
+
+The four further points raised while writing those rulings down were ruled
+on the same day, each as recommended: `(Type)` is grouping in the type
+grammar; positional fields are labelled by position in derivation; a pattern
+for named fields is either positional or by name, and mixing `_` with names
+is an error; a visible declaration may not mention a private type, effect or
+class.
