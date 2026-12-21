@@ -47,8 +47,9 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   A name may begin with underscores, which make a top-level name private
   (section 3); the first letter after the underscores decides whether it is a
   lower-case or an upper-case name, so `_helper` is a value and `_Row` a type.
-  `_` on its own is not a name: it is the wildcard of patterns, of partial
-  application and of a discarding binding. Record labels may start with a
+  A name needs a letter: `_1` and `__` are not names. `_` on its own is not a
+  name either: it is the wildcard of patterns, of partial application and of
+  a discarding binding. Record labels may start with a
   letter of either case, so Go's exported field names can be written; a label
   is recognised by its position.
 - Reserved keywords (12): `import as export opaque type effect class instance
@@ -104,8 +105,11 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   type (the result type, or a constant's type), with requirement braces, or
   with the function's name. Braces in that position are told apart by their
   members: requirement braces hold bare names, with or without type arguments
-  (`{ Go, Async }`, `{ Show<a> }`, a row variable `{ r }`), while an inline record type holds
-  `Type name` members (`{ String id, String name }`).
+  (`{ Go, Async }`, `{ Show<a> }`, a row variable `{ r }`), while an inline
+  record type holds `Type name` members (`{ String id, String name }`). In
+  that position `{}` is never a result type; a function-type result is
+  written in parentheses, `((Int) -> Int) adder(Int n)`; and writing `()` as a
+  result type is an error, since a function that returns nothing omits it.
 - A parameter's name is on the same line as its type. An import does not
   wrap onto a second line. `else` is on the same line as the closing brace
   before it.
@@ -150,9 +154,12 @@ hidden prelude name is reachable as `Prelude.name`.
 A top-level name that begins with `_` is private to its module; every other
 top-level name is visible to other modules. Declarations carry no `export`;
 the keyword appears only in the re-export form above. A visible type makes
-its variants visible, except for an opaque type (section 4). Instances are
-always visible. A visible function that mentions a private type is an
-error.
+its variants visible, except for an opaque type (section 4). The underscore
+applies to top-level names only: a leading `_` on a field, variant, effect
+operation or method does not make it private. Instances are always visible;
+an instance for a private type is usable only where the type is. A visible
+declaration (function, constant, type, effect or class) that mentions a
+private type is an error.
 
 `Std.Prelude` is imported implicitly, unqualified, by every module except
 itself. This is the only implicit import and it never varies.
@@ -246,8 +253,10 @@ instance Functor<Option> {
   like function parameters, and has no braces: `type User(String id, String
   name)`. The braces of a `type` declaration list only variants: `type Shape
   { Circle(Float radius), Rect(Float width, Float height) }`; a variant's
-  fields are in parentheses, named or positional (`Some(a)`, `None`). Two
-  types in one module cannot share a variant name.
+  fields are in parentheses, all named or all positional (`Some(a)`, `None`),
+  and mixing named and positional fields in one variant is an error. A
+  declared record's fields are all named. Two types in one module cannot
+  share a variant name.
 - Requirements: the braces before a function, class or instance list what it
   needs from its context, effects and class constraints together, in any
   order: `{ UsersRepository, Show<a> }`. No braces means none: the function
@@ -281,18 +290,20 @@ instance Functor<Option> {
   through an `Array`, an `Option` or any variant; a field that is directly
   the record itself is an error. An inline record type cannot refer to
   itself.
-- A declared record is constructed by naming its fields, `User(id = "1",
+- A declared record is built only by naming its fields, `User(id = "1",
   name = "Ann")`, like a variant with named fields (section 6, "Records and
   variants"). Inline records keep braces: the type `{ String id, String
-  name }` and the literal `{ id = "1", name = "Ann" }`.
+  name }` and the literal `{ id = "1", name = "Ann" }`, which always makes an
+  inline record.
 - A value of a declared record type may be passed where an inline record type
   with those fields (or an open one, `{ String name | r }`) is expected; the
   result is then of the inline type, not the declared one. The declared
   type's name converts back, `User(rename(user))`, when the fields match
   exactly; this cannot be confused with construction, which always names its
-  fields. Only a literal converts on its own (section 6, "Records and
-  variants"). A type error caused by a missing conversion offers it as a
-  fix.
+  fields. A type error caused by a missing conversion offers it as a fix. A
+  brace literal where a declared record is expected is that same error; when
+  the literal writes its fields out, the fix offers the constructor form,
+  `User(id = "1", name = "Ann")`.
 - A function that takes an inline record type may be used where a function on
   a declared record with those fields is expected, and the compiler inserts
   the conversion; a local lambda such as `(u) -> u.name` takes its parameter
@@ -303,14 +314,16 @@ instance Functor<Option> {
   as "user_id", String name)`, which derived instances use (section 8). The
   external name is part of the record type, so two records that differ only in external names
   are different types; a record literal takes its external names from the
-  type expected of it. A field cannot be named like a keyword; name it
+  inline record type expected of it. A field cannot be named like a keyword; name it
   otherwise and give its external name, `String kind as "type"`.
 
 ### Opaque types and aliases
 
 - `opaque type Email { Email(String) }` makes the type visible without its
   variants, so only the declaring module can construct or match it. `opaque`
-  is written only as `opaque type` on a variant type.
+  is written only as `opaque type` on a variant type. `opaque` may be
+  combined with a private name, `opaque type _Email { ... }`; the
+  combination is redundant, since a private type is not visible at all.
 - An alias may name a set of requirements, `type App = { UsersRepository,
   Fail<String>, Go }`, and be used inside requirement braces:
   `{ App, Show<a> }`. A requirement alias holds effects only and may take type parameters.
@@ -367,9 +380,9 @@ f(a, b)                                  // call
   g(a)
   a }
 user = find(id)                          // binding
-User admin = { id = "1", name = "Ann" }  // binding with a stated type
+User admin = User(id = "1", name = "Ann")  // binding with a stated type
 (left, right) = pair                     // binding with an irrefutable pattern
-{ id, name } = user
+{ id, name } = user                      // destructuring a record; a declared one also as User(id, name) = user
 if c { a } else { b }                    // else is required unless the type is ()
 match e { Some(x) -> x, None -> 0 }      // pattern matching, section 7 for effects
 { id = "1", name }                       // record literal; `name` is short for `name = name`
@@ -391,7 +404,8 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   discarded" (bind it to `_` to discard on purpose).
 - Local bindings are not generalized.
 - Lambda parameters are all typed or all untyped, and a lambda has no result
-  annotation. A lambda's body extends as far right as possible.
+  annotation. Typed lambda parameters, `(Int x) -> x + 1`, and typed
+  bindings, `User admin = ...`, write the type first. A lambda's body extends as far right as possible.
 - A local function may call itself by name: only a lambda bound to a name may
   call itself.
 - Anything of function type may follow `|>`, including a lambda.
@@ -407,8 +421,9 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 
 ### Records and variants
 
-- A record literal takes the declared type expected of it; it is the only
-  expression that converts to a declared record type on its own (section 4).
+- A brace literal always makes an inline record; it never takes a declared
+  record type expected of it. A declared record is built only with its
+  constructor, `User(id = "1", name = "Ann")` (section 4).
 - A record update that keeps the same fields at the same types keeps the
   declared type, so updating a `User` gives a `User`. Record update may add a
   field, `{ ...user, age = 30 }`, when the record's fields are fully known;
@@ -417,9 +432,12 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 - A declared record or a variant is constructed by naming its fields: fields
   declared with a name are given by name, `User(id = "1", name = "Ann")`,
   `Circle(radius = 1.0)`, and unnamed ones stay positional, `Some(42)`.
-  Ordinary functions have no named arguments; naming is for constructing a
-  value from its fields only. `value.field` reads a named field only on a
-  type with a single variant.
+  There is no shorthand when constructing: `User(id, name)` does not mean
+  `User(id = id, name = name)`, so `User(plain)` is always the conversion of
+  section 4. Ordinary functions have no named arguments; naming is for
+  constructing a value from its fields only.
+- `value.field` reads a field of a declared record, of an inline record, or
+  of a type with a single variant whose fields are named.
 
 ### Operators
 
@@ -461,9 +479,12 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 
 - Patterns: `_`, variable, literal, variant `C(p, ...)`, tuple, record
   `{ field, other = p }`. Record patterns match records with further fields.
-- In a variant pattern a named field is matched by name: `Circle(radius)`
-  binds the field `radius` to a variable of that name, and
-  `Rect(width = w, height = h)` binds the fields to other names.
+- In a pattern for named fields (a variant's or a declared record's), `_`
+  stands for a field by position, `Circle(_)`, `Rect(_, _)`; any other name
+  binds the field of that name, so `Circle(radius)` binds `radius`; and
+  `field = pattern` renames or matches further, `Rect(width = w, height =
+  h)`. A declared record can be destructured both ways: `User(id, name) =
+  user` and `{ id, name } = user`.
 - Further patterns: `pattern as name` binds the whole value; `[]`, `[a, b]`
   and `[first, ...rest]` match arrays. Strings match only as literals. Float
   literals are not allowed in patterns.
@@ -602,12 +623,14 @@ outward to its `match`.
 
 Derivation works from type structure, with no macros and no keyword. The
 compiler can view any type as a list of its parts, and a class author writes
-instances for those parts once:
+instances for those parts once. The views describe types, not declaration
+syntax:
 
-- a record type is viewed as `Record<fields>`, with fields built from
-  `Field<label, t, rest>` and `NoFields`;
+- a record type, declared or inline, is viewed as `Record<fields>`, with
+  fields built from `Field<label, t, rest>` and `NoFields`;
 - a variant type is viewed as `Variants<cases>`, with cases built from
-  `Case<label, fields, rest>` and `NoCases`;
+  `Case<label, fields, rest>` and `NoCases`; a variant's named fields appear
+  with their labels;
 - `Known<label>` gives a field's or case's name as a string.
 
 When no instance is written for a type, instance resolution uses the
@@ -1147,7 +1170,7 @@ Requirements of stages 1 to 7, and where each is specified:
   and `Each` (section 8).
 - Numeric and character types (section 5).
 - The approved checker rules: a Go method call works when the receiver's type
-  is solved later in the function (section 9); a visible function that
+  is solved later in the function (section 9); a visible declaration that
   mentions a private type is an error (section 3); the entry-point
   signature is checked only for the entry module (section 3).
 - Official wrapper libraries in `lib/` (section 17).

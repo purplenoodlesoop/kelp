@@ -384,3 +384,74 @@ describes `examples/users` as built in stage 0.
 11. **Names without a letter.** Under "the first letter after the underscores
     decides", `_1` or `__` are no longer names, though the old lexical rule
     allowed them. Recommendation: confirm that a name needs a letter.
+
+### Rulings, 2026-12-21
+
+The owner ruled on all eleven points. Ten were ruled as recommended; point 5
+was ruled differently. Line numbers are those of `SPEC.md` just before the
+rulings were written in.
+
+1. A variant is all named or all positional; mixing is an error. A declared
+   record's fields are all named.
+2. A declared record can be destructured both ways, `User(id, name) = user`
+   and `{ id, name } = user`.
+3. In a pattern for named fields, `_` stands for a field by position; any
+   other name binds the field of that name; `field = pattern` renames or
+   matches further.
+4. No shorthand when constructing; `User(plain)` is always the conversion.
+5. **Ruled differently from the recommendation.** A declared record is built
+   only with its constructor; a brace literal always makes an inline record.
+   Before (old 410-411): "A record literal takes the declared type expected
+   of it; it is the only expression that converts to a declared record type
+   on its own (section 4)." After: "A brace literal always makes an inline
+   record; it never takes a declared record type expected of it. A declared
+   record is built only with its constructor, `User(id = "1", name = "Ann")`
+   (section 4)." Before (old 292-295): "... which always names its fields.
+   Only a literal converts on its own (section 6, 'Records and variants'). A
+   type error caused by a missing conversion offers it as a fix." After: "...
+   which always names its fields. A type error caused by a missing conversion
+   offers it as a fix. A brace literal where a declared record is expected is
+   that same error; when the literal writes its fields out, the fix offers
+   the constructor form, `User(id = "1", name = "Ann")`." Before (old
+   305-306): "a record literal takes its external names from the type expected
+   of it". After: "... from the inline record type expected of it". Sample
+   fixed: old 370, `User admin = { id = "1", name = "Ann" }`, became
+   `User admin = User(id = "1", name = "Ann")`. Record update on a declared
+   record still keeps the declared type.
+6. At the start of a declaration `{}` is never a result type, a function-type
+   result is written in parentheses, and `()` as a result type is an error.
+7. Typed lambda parameters and typed bindings keep type-first order.
+8. `value.field` works on declared records, inline records and single-variant
+   types with named fields. Before (old 421-422): "`value.field` reads a named
+   field only on a type with a single variant." After: "`value.field` reads a
+   field of a declared record, of an inline record, or of a type with a single
+   variant whose fields are named."
+9. Derivation's views describe types, not syntax: a declared record is
+   `Record<fields>`, and a variant's named fields appear with their labels.
+10. The underscore applies to top-level names only; an instance for a private
+    type is usable only where the type is; `opaque` with `_` is allowed and
+    redundant. Before (old 154-155): "A visible function that mentions a
+    private type is an error." After: "A visible declaration (function,
+    constant, type, effect or class) that mentions a private type is an
+    error." The plan's checker-rule line was changed the same way.
+11. A name needs a letter: `_1` and `__` are not names; `_` alone is the
+    wildcard.
+
+#### For the owner
+
+1. **No parenthesized type in the grammar.** Ruling 6 writes a function-type
+   result in parentheses (`((Int) -> Int) adder(Int n)`), but the grammar of
+   section 5 has only tuples of two or more and `()`. Recommendation: add
+   `( Type )` as grouping to the grammar.
+2. **How `Case` represents positional fields.** The spec gives `Case<label,
+   fields, rest>` and fields built from `Field<label, t, rest>`, which needs a
+   label; it never says what a positional field's label is. Recommendation:
+   positional fields are labelled by position, `"0"`, `"1"`, and so on.
+3. **`_` mixed with names in one pattern.** For `Rect(height, _)` the name
+   binds `height` and `_` stands for the second field by position, which is
+   `height` again. Recommendation: `_` counts positions only among the `_`s
+   written before any name, or mixing them is an error.
+4. **Private effects and classes in visible declarations.** Ruling 10 forbids
+   mentioning a private type; `doc/decisions-check.md` also rejects a private
+   effect or class. Recommendation: the rule covers private types, effects
+   and classes.
