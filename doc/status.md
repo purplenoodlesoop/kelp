@@ -18,7 +18,7 @@ done. In short:
 | # | Stage | State |
 |---|---|---|
 | 0 | Working compiler on small programs | Done |
-| 1 | 64-bit `Int`, distinct records, trailing commas; then typed, unboxed code and the boxed emitter deleted | Typed emitter in progress on `wip`; the three changes before it not started |
+| 1 | 64-bit `Int`, distinct records, trailing commas, the syntax revision (result type first, `()`, fields in parentheses, `_` for private); then typed, unboxed code and the boxed emitter deleted | Typed emitter in progress on `wip`; the changes before it not started |
 | 2 | Language completeness: numeric types, `Char`, derivation, guards, new patterns, laziness, literals | Not started |
 | 3 | Standard library | Not started; module APIs must be drafted and approved first |
 | 4 | Complete Go interop | Purity analysis done on `main`; extensions begun on `wip`; the rest not started |
@@ -115,6 +115,18 @@ it becomes an `error` where the Go type allows, otherwise a Go panic;
 `kelp.facts` gains a read-only-parameter fact. Such a function may
 require any effect except `State` directly, opens a scope only when it
 requires `Async`, and crashes if it reaches a handler that has finished.
+
+A sixth round, on 2026-12-21, changed the surface syntax, also unimplemented:
+the result type comes first and is omitted when a function returns nothing
+(`User { UsersRepository, Fail<String> } rename(String id, String name)`,
+`{ Go, Async } main()`), with no trailing `-> Type`; `()` replaces `Unit`;
+named fields go in parentheses (`type User(String id, String name)`, built as
+`User(id = "1", name = "Ann")`, `Http.Server(Addr = ":8080")` for Go
+structs); a top-level name that begins with `_` is private and every other
+name is visible, so `export` remains only in `export import`; the sample
+effect is `UsersRepository`. The compiler, `std/`, `examples/`, `tests/`,
+`doc/example.kelp` and the README image all still use the previous syntax.
+This work belongs at the front of stage 1, with the other decided changes.
 
 ## The spec was consolidated
 

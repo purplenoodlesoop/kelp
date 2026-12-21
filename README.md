@@ -7,6 +7,9 @@ designed to be written mainly by AI agents.
 
 The code above is taken from [`examples/users`](examples/users); its text is in
 [`doc/example.kelp`](doc/example.kelp).
+The image shows the syntax today's compiler accepts; the specification has
+since changed some of it (return type first, fields in parentheses, underscore
+for private names), as listed in [`doc/status.md`](doc/status.md).
 
 ## Help wanted
 

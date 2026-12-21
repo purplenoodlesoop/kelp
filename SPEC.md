@@ -22,9 +22,9 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 | Purity | All side effects appear in a function's effect row |
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
 | Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types; declared records are distinct types, inline record types are row-polymorphic |
-| Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, no semicolons or colons |
+| Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, result type first, named fields in parentheses, no semicolons or colons |
 | Type classes | Dictionary passing in development builds; automatic whole-program specialization in release builds |
-| Modules | One file is one module. Every top-level function states its types |
+| Modules | One file is one module. Every top-level function states its types. A name that begins with `_` is private to its module; every other top-level name is visible |
 | Numbers | `Int` is 64-bit, `Int32` is 32-bit, `Float` is 64-bit |
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
@@ -41,13 +41,20 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   belong to it and are available to tooling. They are allowed on every
   declaration and member, are written in Markdown, and have no blank line
   before the item; at the top of a file they document the module.
-- Lower-case identifiers (`[a-z_][A-Za-z0-9_]*`) name values, fields, type
+- Lower-case identifiers (`_*[a-z][A-Za-z0-9_]*`) name values, fields, type
   variables and effect operations. Upper-case identifiers
-  (`[A-Z][A-Za-z0-9_]*`) name types, variants, classes, effects and modules.
-  Record labels may start with a letter of either case, so Go's exported
-  field names can be written; a label is recognised by its position.
+  (`_*[A-Z][A-Za-z0-9_]*`) name types, variants, classes, effects and modules.
+  A name may begin with underscores, which make a top-level name private
+  (section 3); the first letter after the underscores decides whether it is a
+  lower-case or an upper-case name, so `_helper` is a value and `_Row` a type.
+  `_` on its own is not a name: it is the wildcard of patterns, of partial
+  application and of a discarding binding. Record labels may start with a
+  letter of either case, so Go's exported field names can be written; a label
+  is recognised by its position.
 - Reserved keywords (12): `import as export opaque type effect class instance
-  match if else abort`. `go` and `js` are keywords only directly after `import`.
+  match if else abort`. `export` appears only in the re-export form
+  `export import M (names)` (section 3). `go` and `js` are keywords only
+  directly after `import`.
 - There is no `let`, `where`, `handle`, `return`, `test`, `assert`, `data` or
   `deriving` keyword, no semicolon and no colon.
 - Operators, lowest to highest precedence: `|>` (left), `||`, `&&`,
@@ -91,6 +98,14 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   with `(`, `[` or `-` starts a new step, unless the line before it ends in a
   way that continues: the previous line's ending takes precedence, so `x =`
   followed by `(a, b)` is one step.
+- A top-level line that is not an import or a keyword declaration (`type`,
+  `opaque type`, `effect`, `class`, `instance`, or one of these after
+  requirement braces) begins a function or a constant, and so begins with a
+  type (the result type, or a constant's type), with requirement braces, or
+  with the function's name. Braces in that position are told apart by their
+  members: requirement braces hold bare names, with or without type arguments
+  (`{ Go, Async }`, `{ Show<a> }`, a row variable `{ r }`), while an inline record type holds
+  `Type name` members (`{ String id, String name }`).
 - A parameter's name is on the same line as its type. An import does not
   wrap onto a second line. `else` is on the same line as the closing brace
   before it.
@@ -132,18 +147,20 @@ imported names. `import go "path" as Name` imports a Go package (section 9);
 Name lookup: this module, then explicitly imported names, then the prelude. A
 hidden prelude name is reachable as `Prelude.name`.
 
-Only declarations marked `export` are visible to other modules. Exporting a
-type exports its variants, except for an opaque type (section 4). Instances
-are always exported. An exported function that mentions an unexported type
-is an error.
+A top-level name that begins with `_` is private to its module; every other
+top-level name is visible to other modules. Declarations carry no `export`;
+the keyword appears only in the re-export form above. A visible type makes
+its variants visible, except for an opaque type (section 4). Instances are
+always visible. A visible function that mentions a private type is an
+error.
 
 `Std.Prelude` is imported implicitly, unqualified, by every module except
 itself. This is the only implicit import and it never varies.
 
 A program's entry point is `main` in the module given to the compiler:
-`export { Go, Async } main() -> Unit`. It is `() -> Unit` and may require
-`Go`, `Async`, both or neither. The entry-point signature is checked
-only for the entry module. `Process.arguments()` and `Process.exit(code)` give
+`{ Go, Async } main()`. It takes no parameters, returns nothing (its type is
+`() -> ()`), and may require `Go`, `Async`, both or neither. The
+entry-point signature is checked only for the entry module. `Process.arguments()` and `Process.exit(code)` give
 the program's arguments and exit status.
 
 ## 4. Declarations
@@ -152,12 +169,16 @@ Names are declared type first: `Type name`. A parameter is `Type` or
 `Type name`; the name is required where there is a body and optional where
 there is none (variants, effect operations, class methods).
 
+A function declaration is, in order: an optional result type, optional
+requirement braces, the name, the parameters, the body. A function that
+returns nothing (its result is `()`) has no result type written. The same
+order applies to effect operations, class methods and natives. Instance
+methods stay untyped. Constants are `Type name = value`. A declaration has no
+trailing `-> Type`; `->` belongs to lambdas, match arms and function types.
+
 ```
 // Record type: a distinct type with these fields
-type User {
-  String id,
-  String name
-}
+type User(String id, String name)
 
 // Variants: a new type
 type Option<a> {
@@ -177,13 +198,13 @@ type UserId = String
 Int answer = 42
 
 // Effect
-effect Users {
-  find(String id) -> Option<User>,
-  save(User) -> Unit
+effect UsersRepository {
+  Option<User> find(String id),
+  save(User)
 }
 
-// Function: requirements, name, parameters, result, body
-export { Users, Fail<String> } rename(String id, String name) -> User {
+// Function: result, requirements, name, parameters, body
+User { UsersRepository, Fail<String> } rename(String id, String name) {
   user = match find(id) {
     Some(u) -> u,
     None -> fail("not found")
@@ -194,17 +215,17 @@ export { Users, Fail<String> } rename(String id, String name) -> User {
 }
 
 // Pure function, generic over `a`
-first(Array<a> items) -> Option<a> {
+Option<a> first(Array<a> items) {
   Array.get(items, 0)
 }
 
 // Class and instance
 class Functor<f> {
-  map(f<a> value, (a) -> b fn) -> f<b>
+  f<b> map(f<a> value, (a) -> b fn)
 }
 
 { Eq<a> } class Ord<a> {
-  compare(a left, a right) -> Ordering
+  Ordering compare(a left, a right)
 }
 
 instance Functor<Option> {
@@ -221,18 +242,23 @@ instance Functor<Option> {
 }
 ```
 
-- A `type` body is a record when its members are `Type name` and a variant
-  list when its members are capitalized names. Two types in one module cannot
-  share a variant name.
+- A declared record lists its named fields in parentheses after its name,
+  like function parameters, and has no braces: `type User(String id, String
+  name)`. The braces of a `type` declaration list only variants: `type Shape
+  { Circle(Float radius), Rect(Float width, Float height) }`; a variant's
+  fields are in parentheses, named or positional (`Some(a)`, `None`). Two
+  types in one module cannot share a variant name.
 - Requirements: the braces before a function, class or instance list what it
   needs from its context, effects and class constraints together, in any
-  order: `{ Users, Show<a> }`. No braces means none: the function is pure and
-  unconstrained. The compiler knows which names are effects and which are
+  order: `{ UsersRepository, Show<a> }`. No braces means none: the function
+  is pure and unconstrained. The compiler knows which names are effects and which are
   classes. On a class, requirements are its superclasses; on an instance, its
   context.
-- Every top-level function states its parameter and result types; they are
-  not inferred. Lower-case type names are type variables, implicitly
-  universally quantified (rank 1).
+- Every top-level function states its parameter types and its result type,
+  which is not written when the function returns nothing; they are not
+  inferred. With a class constraint: `String { Show<a> } describe(a value)`.
+  Lower-case type names are type variables, implicitly universally
+  quantified (rank 1).
 - An effect operation may have its own type variables.
 - A class method may have a body, which is its default. Instance methods are
   written without types, with a block body.
@@ -255,33 +281,39 @@ instance Functor<Option> {
   through an `Array`, an `Option` or any variant; a field that is directly
   the record itself is an error. An inline record type cannot refer to
   itself.
+- A declared record is constructed by naming its fields, `User(id = "1",
+  name = "Ann")`, like a variant with named fields (section 6, "Records and
+  variants"). Inline records keep braces: the type `{ String id, String
+  name }` and the literal `{ id = "1", name = "Ann" }`.
 - A value of a declared record type may be passed where an inline record type
   with those fields (or an open one, `{ String name | r }`) is expected; the
   result is then of the inline type, not the declared one. The declared
   type's name converts back, `User(rename(user))`, when the fields match
-  exactly; only a literal converts on its own (section 6, "Records"). A type
-  error caused by a missing conversion offers it as a fix.
+  exactly; this cannot be confused with construction, which always names its
+  fields. Only a literal converts on its own (section 6, "Records and
+  variants"). A type error caused by a missing conversion offers it as a
+  fix.
 - A function that takes an inline record type may be used where a function on
   a declared record with those fields is expected, and the compiler inserts
   the conversion; a local lambda such as `(u) -> u.name` takes its parameter
   type from its use.
 - A declared record prints, compares and derives in the order its fields are
   declared; an inline record in order of field name.
-- External names: a field may state an external name, `String id as
-  "user_id"`, which derived instances use (section 8). The external name is
-  part of the record type, so two records that differ only in external names
+- External names: a field may state an external name, `type User(String id
+  as "user_id", String name)`, which derived instances use (section 8). The
+  external name is part of the record type, so two records that differ only in external names
   are different types; a record literal takes its external names from the
   type expected of it. A field cannot be named like a keyword; name it
   otherwise and give its external name, `String kind as "type"`.
 
 ### Opaque types and aliases
 
-- `export opaque type Email { Email(String) }` exports the type without its
+- `opaque type Email { Email(String) }` makes the type visible without its
   variants, so only the declaring module can construct or match it. `opaque`
-  is written only as `export opaque type` on a variant type.
-- An alias may name a set of requirements, `type App = { Users, Fail<String>,
-  Go }`, and be used inside requirement braces: `{ App, Show<a> }`. A
-  requirement alias holds effects only and may take type parameters.
+  is written only as `opaque type` on a variant type.
+- An alias may name a set of requirements, `type App = { UsersRepository,
+  Fail<String>, Go }`, and be used inside requirement braces:
+  `{ App, Show<a> }`. A requirement alias holds effects only and may take type parameters.
 
 ## 5. Types
 
@@ -291,7 +323,7 @@ Type   ::= Name                       // Int, String, User
          | var                        // a
          | var<Type, ...>             // f<a>
          | (Type, Type, ...)          // tuple, two or more
-         | ()                         // Unit, also written Unit
+         | ()                         // the unit type
          | (Type, ...) -> Type        // function
          | { Req, ... } (Type, ...) -> Type   // function with stated requirements
          | { Type name, ... }         // closed record
@@ -299,8 +331,11 @@ Type   ::= Name                       // Int, String, User
 Req    ::= Name | Name<Type, ...> | var
 ```
 
-- Built-in types: `Int` (64-bit), `Int32`, `Float`, `String`, `Bool`, `Unit`,
-  `Array<a>`, tuples, functions, records. `Never` is a built-in type with no
+- Built-in types: `Int` (64-bit), `Int32`, `Float`, `String`, `Bool`, `()`,
+  `Array<a>`, tuples, functions, records. `()` is both the unit type and its
+  only value; there is no name `Unit`. Where a type must be written it is
+  `()`: `Array<()>`, `(a) -> ()`; a declaration that returns nothing omits it
+  (section 4). `Never` is a built-in type with no
   values.
 - Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
   `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
@@ -310,8 +345,8 @@ Req    ::= Name | Name<Type, ...> | var
   written without requirements is effect-polymorphic, and the enclosing
   function performs whatever the argument performs. Everywhere else, a
   function type without requirements is pure. `{} (a) -> b` states a pure
-  function parameter; `{ Users } (a) -> b` restricts it to that effect; a
-  lower-case name in the braces is an effect row variable. A function type's
+  function parameter; `{ UsersRepository } (a) -> b` restricts it to that
+  effect; a lower-case name in the braces is an effect row variable. A function type's
   braces list effects and a row variable, not class constraints.
 - Record rows have no duplicate labels. Effect rows use scoped labels:
   duplicates are allowed and a handler removes the innermost matching one
@@ -335,10 +370,12 @@ user = find(id)                          // binding
 User admin = { id = "1", name = "Ann" }  // binding with a stated type
 (left, right) = pair                     // binding with an irrefutable pattern
 { id, name } = user
-if c { a } else { b }                    // else is required unless the type is Unit
+if c { a } else { b }                    // else is required unless the type is ()
 match e { Some(x) -> x, None -> 0 }      // pattern matching, section 7 for effects
 { id = "1", name }                       // record literal; `name` is short for `name = name`
 { ...user, name = "Anna" }               // record update
+User(id = "1", name = "Ann")             // constructing a declared record: fields by name
+Circle(radius = 1.0)   Some(42)          // variants: named fields by name, unnamed by position
 user.name                                // field access
 (a, b)   [1, 2, 3]                       // tuple, array
 x |> f(y)                                // same as f(x, y); x |> f is f(x)
@@ -350,7 +387,7 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   is already bound locally is an error. A local may shadow a top-level or
   imported name.
 - A block's value is its last expression. A step that is not last and is not
-  a binding must have type `Unit`; anything else is the error "result
+  a binding must have type `()`; anything else is the error "result
   discarded" (bind it to `_` to discard on purpose).
 - Local bindings are not generalized.
 - Lambda parameters are all typed or all untyped, and a lambda has no result
@@ -377,9 +414,12 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   field, `{ ...user, age = 30 }`, when the record's fields are fully known;
   an update that adds a field gives an inline record. Fields cannot be
   removed.
-- A variant's named fields may be used by name when constructing and
-  matching, `Circle(radius = 1.0)`. `value.field` reads a named field only on
-  a type with a single variant.
+- A declared record or a variant is constructed by naming its fields: fields
+  declared with a name are given by name, `User(id = "1", name = "Ann")`,
+  `Circle(radius = 1.0)`, and unnamed ones stay positional, `Some(42)`.
+  Ordinary functions have no named arguments; naming is for constructing a
+  value from its fields only. `value.field` reads a named field only on a
+  type with a single variant.
 
 ### Operators
 
@@ -421,6 +461,9 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 
 - Patterns: `_`, variable, literal, variant `C(p, ...)`, tuple, record
   `{ field, other = p }`. Record patterns match records with further fields.
+- In a variant pattern a named field is matched by name: `Circle(radius)`
+  binds the field `radius` to a variable of that name, and
+  `Rect(width = w, height = h)` binds the fields to other names.
 - Further patterns: `pattern as name` binds the whole value; `[]`, `[a, b]`
   and `[first, ...rest]` match arrays. Strings match only as literals. Float
   literals are not allowed in patterns.
@@ -490,9 +533,9 @@ removes the one it names.
 | Effect | Meaning | Handler |
 |---|---|---|
 | `Go` | Any call into Go code | None; any function may require it, and a test that does is not cached |
-| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `{ r } try({ Fail<e>, r } () -> a action) -> Result<e, a>`, written in Kelp |
-| `State<s>` | `get() -> s`, `put(s) -> Unit` | `{ r } runState(s initial, { State<s>, r } () -> a action) -> (a, s)`, native |
-| `Test` | `assert(Bool) -> Unit`, `assertEqual(a, a) -> Unit` (structural comparison) | The test runner |
+| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `Result<e, a> { r } try({ Fail<e>, r } () -> a action)`, written in Kelp |
+| `State<s>` | `s get()`, `put(s)` | `(a, s) { r } runState(s initial, { State<s>, r } () -> a action)`, native |
+| `Test` | `assert(Bool)`, `assertEqual(a, a)` (structural comparison) | The test runner |
 | `Async` | Starting and awaiting tasks (section 15) | The runtime only; a program cannot handle it itself. Any function may require it. The requirement can end only at `main`, at a test, or at a function passed to Go, each of which the runtime runs inside a scope |
 
 The `Async` and `Transaction` effects are described in section 15.
@@ -609,8 +652,8 @@ package's type information with `golang.org/x/tools/go/packages`; there are no
 hand-written bindings.
 
 ```
-server = Http.Server({ Addr = ":8080", Handler = mux })    // create a Go struct
-writer = Io.Writer({ Write = (bytes) -> Bytes.length(bytes) })  // implement a Go interface
+server = Http.Server(Addr = ":8080", Handler = mux)        // create a Go struct
+writer = Io.Writer(Write = (bytes) -> Bytes.length(bytes))  // implement a Go interface
 Go.update(server, { Addr = ":9090" })                      // server is a pointer: changed in place
 message = match err {                                      // type assertion
   Go.Ptr<Os.PathError> pathError -> pathError.Path,
@@ -648,7 +691,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - An untyped Go constant adapts like a Kelp literal.
 - A Go named type whose underlying type is a number has arithmetic,
   comparison and literals, so `5 * Time.Second` works; `Time.Duration(5)`
-  converts, in the same form that creates a struct.
+  converts.
 - Type arguments of generic Go functions are inferred, or fixed by a typed
   binding. There is no explicit type-argument syntax.
 - Until coverage is complete, a member whose signature uses a Go type Kelp
@@ -669,7 +712,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   from an action such as `db.Ping()`, so they are listed: everything in
   package `errors`, and `fmt.Errorf`. The list is data in `kelp.facts` (the
   error-value fact), which a project can extend.
-- Several results become a tuple; no result becomes `Unit`.
+- Several results become a tuple; no result becomes `()`.
 - Variadic parameters accept zero or more extra arguments. A variadic Go
   function used as a value takes its fixed parameters and a `Go.Slice` for
   the rest.
@@ -702,14 +745,16 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - A struct held by value is an immutable snapshot: reading a field is pure
   and `Go.update` returns a new value. Through a pointer, reading a field
   has the `Go` effect, and `Go.update` changes the struct in place, has the
-  `Go` effect and returns `Unit`. A struct that must not be copied, such as
+  `Go` effect and returns `()`. A struct that must not be copied, such as
   one containing a lock (`http.Server`), can be held only by pointer, and
-  creating one with `Type({ ... })` gives a `Go.Ptr<Type>`; creating a struct
-  that may be copied gives a value. The compiler decides which by the rule
+  creating one with `Type(Field = value, ...)` gives a `Go.Ptr<Type>`;
+  creating a struct that may be copied gives a value. The compiler decides which by the rule
   Go's own vet tool uses for copied locks.
-- A Go type name applied to a record creates a value of that type: for a
-  struct the record gives fields (the rest are zero), for an interface it
-  gives one function per method.
+- A Go struct or interface is created the way a declared record is, by
+  naming its fields after the type's name: `Http.Server(Addr = ":8080",
+  Handler = mux)`, `Io.Writer(Write = (bytes) -> Bytes.length(bytes))`. For a
+  struct the named fields are set (the rest are zero); for an interface one
+  function is given per method.
 - `Go.update(value, { ... })` writes fields; the record is checked against
   the struct. There is no assignment in Kelp.
 - A match arm of the form `Type name` tests a Go value's dynamic type: a
@@ -721,7 +766,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   arguments as a `Go.Slice`.
 - Functions passed to Go. A Kelp function handed to Go, as a callback or as
   an interface method, may require any effect except `State` directly: `Go`,
-  `Async`, and effects such as `Users` whose handlers are in scope. Whatever
+  `Async`, and effects such as `UsersRepository` whose handlers are in scope. Whatever
   it requires beyond `Go` and `Async` becomes a requirement of the function
   that hands it over, so a request handler may use the database handler
   installed around the server. `State` is excluded directly because several
@@ -847,7 +892,7 @@ cmd/kelp/            the CLI
 internal/syntax/     tokens, lexer, AST, parser
 internal/types/      type, kind, row and scheme representations; unification
 internal/check/      name resolution, inference, classes, effects, exhaustiveness
-internal/iface/      module interfaces: what a module exports, serializable
+internal/iface/      module interfaces: what a module makes visible, serializable
 internal/core/       typed core IR after elaboration (dictionaries explicit)
 internal/goimport/   Go package type information to Kelp types
 internal/emit/       core IR to Go source
@@ -862,7 +907,7 @@ tests/               end-to-end tests: .kelp inputs with expected output or diag
 ### Separate compilation
 
 A module is checked against the interfaces of its imports, never against
-their source or ASTs. An interface (`internal/iface`) holds the exported
+their source or ASTs. An interface (`internal/iface`) holds the visible
 types, data constructors, effects, classes, instances and value signatures,
 and is derived from the module's parse tree alone, since every top-level
 declaration states its types. It serializes to a deterministic file so that a later
@@ -887,7 +932,7 @@ representation once benchmarks exist.
   module, so the project's `go.mod` supplies third-party packages.
 - Uniform representation: a Kelp value is a Go `any`. `Int` is
   `int64`, `Int32` is `int32`, `Float` is `float64`, `String` is `string`, `Bool` is
-  `bool`, `Unit` is `struct{}{}`, `Array<a>` is `[]any` treated as immutable.
+  `bool`, `()` is `struct{}{}`, `Array<a>` is `[]any` treated as immutable.
 - A data type is one Go struct type per constructor; `match` is a type
   switch. Records and tuples use runtime types from `rt`.
 - A function of arity n is `func(ctx *rt.Ctx, a1, ..., an any) any`. Every
@@ -914,7 +959,7 @@ kelp test [--json] [--filter name] [--seed n] <file-or-dir>...   run tests
 kelp bench <file-or-dir>...                      run benchmarks
 kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
-kelp doc <Module>                                print a module's exported API
+kelp doc <Module>                                print a module's visible API
 kelp deps                                        add missing Go modules to go.mod
 kelp compile-module ...                          compile one module
 
@@ -971,7 +1016,7 @@ assertion messages. `kelp bench` runs benchmarks.
 Property testing:
 
 ```
-{ Test } reverseTwiceIsIdentity() -> Unit {
+{ Test } reverseTwiceIsIdentity() {
   forAll((Array<Int> items) -> assertEqual(Array.reverse(Array.reverse(items)), items))
 }
 ```
@@ -1074,7 +1119,7 @@ bugs; nothing is left to a final hardening pass.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Vertical slice (section 11) | Done |
-| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared records with their conversions, update typing and recursion; trailing commas accepted; then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
+| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared records with their conversions, update typing and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, named fields in parentheses, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `finally` and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
@@ -1102,8 +1147,8 @@ Requirements of stages 1 to 7, and where each is specified:
   and `Each` (section 8).
 - Numeric and character types (section 5).
 - The approved checker rules: a Go method call works when the receiver's type
-  is solved later in the function (section 9); an exported function that
-  mentions an unexported type is an error (section 3); the entry-point
+  is solved later in the function (section 9); a visible function that
+  mentions a private type is an error (section 3); the entry-point
   signature is checked only for the entry module (section 3).
 - Official wrapper libraries in `lib/` (section 17).
 - Per-module Nix derivations (section 17) and `kelp compile-module`
@@ -1179,7 +1224,7 @@ Awaiting the owner's decision:
 ## 15. Concurrency
 
 ```
-{ Async, Users } both() -> (User, User) {
+(User, User) { Async, UsersRepository } both() {
   scope(() -> {
     a = spawn(() -> load("1"))
     b = spawn(() -> load("2"))
@@ -1288,8 +1333,8 @@ underneath where the Go function is pure.
 
 ## 17. Tooling
 
-- `kelp doc` prints a module's exported signatures and documentation
-  comments.
+- `kelp doc` prints the signatures and documentation comments of a module's
+  visible names.
 - Cross-compilation passes the target through to Go.
 - The file that keeps Go dependencies of generated code visible to Go's tools
   is generated, not written by hand.
