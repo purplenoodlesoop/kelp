@@ -127,6 +127,11 @@ name is visible, so `export` remains only in `export import`; the sample
 effect is `UsersRepository`. The compiler, `std/`, `examples/`, `tests/`,
 `doc/example.kelp` and the README image all still use the previous syntax.
 This work belongs at the front of stage 1, with the other decided changes.
+The owner's rulings on the open points of that revision, the same day, are
+part of it. Among them, a brace literal always makes an inline record and a
+declared record is built only with `User(id = "1", name = "Ann")`, which
+changes the earlier plan for distinct records: no literal converts on its
+own.
 
 ## The spec was consolidated
 
