@@ -245,3 +245,142 @@ The owner ruled on all ten points on 2026-12-20, each as recommended above;
 the results are in `SPEC.md`. Point 8 (features with no stage in the plan)
 was settled the same day: each now has a stage in the plan table of section
 12.
+
+## Syntax revision, 2026-12-21
+
+Five surface-syntax decisions by the owner, written into `SPEC.md`. Decided,
+not implemented: the compiler, `std/`, `examples/`, `tests/`,
+`doc/example.kelp` and the README image keep the previous syntax.
+
+1. Result type first: `[Result] [{ requirements }] name(parameters) { body }`;
+   no result type when nothing is returned; no trailing `-> Type`.
+2. `()` is the unit value and type; the name `Unit` is gone.
+3. Named fields in parentheses: `type User(String id, String name)`, built as
+   `User(id = "1", name = "Ann")`; braces of `type` list only variants.
+4. A top-level name beginning with `_` is private; `export` survives only in
+   `export import M (names)`.
+5. The sample effect is `UsersRepository`.
+
+### Rules rephrased where the meaning could have shifted
+
+Line numbers are those of `SPEC.md` just before this revision.
+
+1. Identifiers (old 44-46). Before: "Lower-case identifiers
+   (`[a-z_][A-Za-z0-9_]*`) ... Upper-case identifiers (`[A-Z][A-Za-z0-9_]*`)".
+   After: `_*[a-z][A-Za-z0-9_]*` and `_*[A-Z][A-Za-z0-9_]*`, "the first letter
+   after the underscores decides ...; `_` on its own is not a name". Shift:
+   `_Row` was a lower-case name and is now a type name; `_1` was a name and no
+   longer is.
+2. Keywords (old 49-50). Added: "`export` appears only in the re-export form
+   `export import M (names)`." The count stays 12.
+3. Visibility (old 135-138). Before: "Only declarations marked `export` are
+   visible to other modules. Exporting a type exports its variants, except for
+   an opaque type (section 4). Instances are always exported. An exported
+   function that mentions an unexported type is an error." After: "A
+   top-level name that begins with `_` is private to its module; every other
+   top-level name is visible ... A visible type makes its variants visible,
+   except for an opaque type ... Instances are always visible. A visible
+   function that mentions a private type is an error." The rule keeps the
+   word "function", as before, although `doc/decisions-check.md` applies it to
+   constants, types, effects and classes too.
+4. Entry point (old 143-145). Before: "`export { Go, Async } main() -> Unit`.
+   It is `() -> Unit`". After: "`{ Go, Async } main()`. It takes no
+   parameters, returns nothing (its type is `() -> ()`)".
+5. Stated types (old 233-234). Before: "Every top-level function states its
+   parameter and result types; they are not inferred." After: "... states its
+   parameter types and its result type, which is not written when the
+   function returns nothing; they are not inferred."
+6. Type bodies (old 224-226). Before: "A `type` body is a record when its
+   members are `Type name` and a variant list when its members are
+   capitalized names." After: a declared record lists its named fields in
+   parentheses and has no braces; the braces of `type` list only variants.
+7. Named variant fields (old 380-382). Before: "A variant's named fields may
+   be used by name when constructing and matching, `Circle(radius = 1.0)`."
+   After: "fields declared with a name are given by name ... unnamed ones stay
+   positional", and in patterns "`Circle(radius)` binds the field `radius`
+   ...". Shift: naming went from allowed to required when constructing.
+8. Go values (old 710-712). Before: "A Go type name applied to a record
+   creates a value of that type: for a struct the record gives fields (the
+   rest are zero), for an interface it gives one function per method."
+   After: "A Go struct or interface is created the way a declared record is,
+   by naming its fields after the type's name: `Http.Server(Addr = ":8080",
+   Handler = mux)` ...". Also old 707 `Type({ ... })` became
+   `Type(Field = value, ...)`.
+9. Go named numbers (old 650-651). Before: "`Time.Duration(5)` converts, in
+   the same form that creates a struct." After: "`Time.Duration(5)`
+   converts." The dropped clause compared it with the `Type({ ... })` form,
+   which no longer exists.
+10. Opaque (old 279-281). Before: "`export opaque type Email { Email(String) }`
+    exports the type without its variants ... `opaque` is written only as
+    `export opaque type` on a variant type." After: "`opaque type Email {
+    Email(String) }` makes the type visible without its variants ... written
+    only as `opaque type` on a variant type."
+11. Conversion (old 261-262). Added after "`User(rename(user))`, when the
+    fields match exactly": "this cannot be confused with construction, which
+    always names its fields."
+12. Interfaces and `kelp doc` (old 850, 865, 917, 1291). "exports", "exported
+    types", "exported API", "exported signatures" became "makes visible",
+    "visible types", "visible API", "signatures ... of a module's visible
+    names".
+13. Built-in effects table (old 493-495). Signatures in the new order:
+    `Result<e, a> { r } try(...)`, `s get()`, `put(s)`,
+    `(a, s) { r } runState(...)`, `assert(Bool)`, `assertEqual(a, a)`.
+14. New layout rule in section 2: a top-level line that is not an import or
+    a keyword declaration begins with a type, requirement braces or a name;
+    requirement braces hold bare names, an inline record type holds
+    `Type name` members.
+
+Mechanical changes not listed above: `Unit` became `()` (grammar comment,
+built-in types, "result discarded", `if` comment, Go results, `Go.update` on
+a pointer, the stage 0 representation); `Users` became `UsersRepository` in
+every sample and in the "functions passed to Go" rule; all samples use the new
+order. Section 11 still says "the `Users` effect example", because it
+describes `examples/users` as built in stage 0.
+
+### For the owner
+
+1. **Mixed named and unnamed fields.** Decision 3 says named fields go by name
+   and unnamed ones by position, but not whether one variant (or record) may
+   have both. Recommendation: forbid mixing; a variant is all named or all
+   positional.
+2. **Brace patterns on declared records.** Section 6 keeps `{ id, name } =
+   user` and "record `{ field, other = p }`". Whether a declared record matches
+   only as `User(id, name)` is open. Recommendation: allow both, the brace form
+   as the row-polymorphic view.
+3. **Positional patterns on named fields.** The sample `Circle(_) | Rect(_, _)
+   -> e` (section 6) is kept, but `Circle(radius)` now binds by name, so `_` in
+   a named slot is unexplained. Recommendation: `_` may stand for any field
+   positionally; other names bind by name.
+4. **Shorthand when constructing.** `User(id, name)` meaning `id = id` would
+   collide with the conversion `User(plain)`, while `Circle(radius)` is a
+   shorthand in patterns. Nothing was added. Recommendation: no shorthand in
+   construction.
+5. **Brace literals of declared records.** "A record literal takes the
+   declared type expected of it" still stands (`User admin = { id = "1", name =
+   "Ann" }`), so there are two ways to build a `User`. Recommendation: keep it,
+   or say construction is the only way.
+6. **Braces at the start of a declaration.** Not settled: `{}` (no
+   requirements or the empty record type?), a function-type result that starts
+   with requirement braces (`{ Go } (Int) -> Int f()`), and writing `()`
+   explicitly as a result. Recommendation: `{}` is never a result type there;
+   parenthesize function-type results; `()` as a result is an error.
+7. **Typed lambda parameters and typed bindings.** `(Int x) -> x + 1` and
+   `User admin = ...` keep type-first order; decision 1 covers declarations
+   only. Recommendation: confirm they are unchanged.
+8. **`value.field` on declared records.** Section 6 says it "reads a named
+   field only on a type with a single variant", yet `user.name` on a declared
+   record is the field-access sample. Recommendation: say field access works
+   on declared and inline records and on single-variant types.
+9. **Derivation views.** `Record<fields>`, `Field`, `Variants` and `Case`
+   describe types, not declaration syntax, so the parentheses should change
+   nothing. Recommendation: confirm, including that named variant fields
+   appear with their labels.
+10. **Private names elsewhere.** Open: `opaque type _Email` (private and
+    opaque); instances for a private type (instances are "always visible");
+    leading `_` on fields, variants, operations and methods; whether the
+    visible-mentions-private rule covers more than functions. Recommendation:
+    privacy applies to top-level names only; instances of private types are
+    usable only where the type is.
+11. **Names without a letter.** Under "the first letter after the underscores
+    decides", `_1` or `__` are no longer names, though the old lexical rule
+    allowed them. Recommendation: confirm that a name needs a letter.
