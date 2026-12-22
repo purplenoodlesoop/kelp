@@ -1,0 +1,113 @@
+/// The messages and methods of `everything.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Lib.Protobuf (Value)
+import Lib.Rpc (ClientStreaming, Streaming, Unary)
+import Std.Bytes (Bytes)
+import Std.Map (Map)
+import Other.Shared as OtherShared
+import Shared
+
+/// Numbers with gaps.
+type Level = LevelLow | LevelHigh | LevelNegative | UnknownLevel(Int32)
+
+instance Value<Level> {
+  toWire(value, encoding) {
+    Protobuf.enumToWire(match value {
+      LevelLow -> 0,
+      LevelHigh -> 10,
+      LevelNegative -> -1,
+      UnknownLevel(number) -> number
+    })
+  },
+  fromWire(wire, encoding, depth) {
+    match Protobuf.enumFromWire(wire) {
+      0 -> LevelLow,
+      10 -> LevelHigh,
+      -1 -> LevelNegative,
+      else number -> UnknownLevel(number)
+    }
+  },
+  missing() { LevelLow }
+}
+
+/// Numbers 0, 1, 2.
+type Color =
+  | ColorUnspecified
+  | ColorRed
+  /// Like the sky.
+  | ColorBlue
+  | UnknownColor(Int32)
+
+/// One of these.
+type Choice =
+  | Number(Int32 number as "36")
+  /// A text.
+  | Text(String text as "37")
+  | Message(EverythingInner message as "38")
+  | Hue(Color hue as "39")
+
+type EverythingSingle(String only as "41")
+
+/// Every kind of field.
+type Everything(
+  Int32 int32 as "1",
+  Int int64 as "2",
+  UInt32 uint32 as "3",
+  UInt64 uint64 as "4",
+  Int32 sint32 as "5 zigzag",
+  Int sint64 as "6 zigzag",
+  UInt32 fixed32 as "7 fixed",
+  UInt64 fixed64 as "8 fixed",
+  Int32 sfixed32 as "9 fixed",
+  Int sfixed64 as "10 fixed",
+  Float32 float as "11",
+  Float double as "12",
+  Bool bool as "13",
+  String string as "14",
+  Bytes bytes as "15",
+  Color color as "16",
+  Level level as "17",
+  Option<EverythingInner> inner as "18",
+  Option<Shared.Shared> shared as "19",
+  Array<Int32> int32s as "20",
+  Array<Int> sint64s as "21 zigzag",
+  Array<UInt32> fixed32s as "22 fixed",
+  Array<Float> doubles as "23",
+  Array<Bool> bools as "24",
+  Array<String> strings as "25",
+  Array<Bytes> bytesList as "26",
+  Array<Color> colors as "27",
+  Array<EverythingInner> inners as "28",
+  Map<String, Int32> byName as "29",
+  Map<Int32, EverythingInner> byNumber as "30",
+  Map<Int, UInt32> bySigned as "31 fixed zigzag",
+  Map<Bool, String> byBool as "32",
+  Option<Int32> maybeInt as "33",
+  Option<String> maybeString as "34",
+  Option<Color> maybeColor as "35",
+  Option<Choice> choice,
+  /// A keyword in Kelp.
+  String type_ as "40",
+  Option<EverythingSingle> single,
+  /// From a file with the same name as another one.
+  Option<OtherShared.Shared> other as "42",
+  /// The message inside itself.
+  Option<Everything> again as "1000"
+)
+
+type EverythingInner(String name as "1", Int size as "2", Array<EverythingInner> inners as "3")
+
+/// Another message has the name of one inside Everything.
+type Inner(Int32 value as "1")
+
+type Nothing
+
+/// Says it back.
+Unary<Everything, Everything> talkEcho = Unary(path = "/everything.v1.Talk/Echo")
+
+/// Counts up to the number.
+Streaming<Inner, Inner> talkCount = Streaming(path = "/everything.v1.Talk/Count")
+
+Unary<Inner, Inner> talkFail = Unary(path = "/everything.v1.Talk/Fail")
+
+ClientStreaming<Inner, Nothing> talkUpload = ClientStreaming(path = "/everything.v1.Talk/Upload")

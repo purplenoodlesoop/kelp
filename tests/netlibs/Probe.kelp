@@ -30,7 +30,8 @@ a use[Go, r](a fn[Go, r](Probe) action) {
 /// `fragment` is the header's flags and fragment offset.
 Bytes packet(Int headerLength, Byte protocol, Int fragment, Bytes body) {
   length = headerLength * 4 + Bytes.length(body)
-  before = [Num.fromInt(0x40 + headerLength), 0] ++
+  before =
+    [Num.fromInt(0x40 + headerLength), 0] ++
     _twoBytes(length) ++
     _twoBytes(_identification) ++
     _twoBytes(fragment) ++

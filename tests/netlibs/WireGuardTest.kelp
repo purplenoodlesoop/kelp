@@ -64,14 +64,18 @@ whatIsSetIsRead[Test, Go, Async]() {
   device = withInterfaces(["wgt0"], () -> {
     change(
       "wgt0",
-      DeviceChange(privateKey = Some(own), listenPort = Some(51999), peers = [
-        SetPeer(publicKey = first, settings),
-        SetPeer(
-          publicKey = second,
-          settings =
-            PeerSettings(...WireGuard.unchanged, endpoint = Ip.parseEndpoint("[2001:db8::1]:7"))
-        )
-      ])
+      DeviceChange(
+        privateKey = Some(own),
+        listenPort = Some(51999),
+        peers = [
+          SetPeer(publicKey = first, settings),
+          SetPeer(
+            publicKey = second,
+            settings =
+              PeerSettings(...WireGuard.unchanged, endpoint = Ip.parseEndpoint("[2001:db8::1]:7"))
+          )
+        ]
+      )
     )
     read("wgt0")
   })

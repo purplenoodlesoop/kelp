@@ -28,7 +28,7 @@ in
         ${pkgs.nixfmt}/bin/nixfmt flake.nix nix/*.nix template/flake.nix examples/*/flake.nix
         ${pkgs.findutils}/bin/find . -name '*.go' -not -path '*/vendor/*' -print0 \
           | ${pkgs.findutils}/bin/xargs -0 ${pkgs.go}/bin/gofmt -w
-        ${go} run ./cmd/kelp fmt std lib examples template
+        ${go} run ./cmd/kelp fmt std lib examples template tests/netlibs tests/wrappers tools
       '';
     };
 
@@ -50,6 +50,28 @@ in
         ${toRoot}
         ${goPath}
         ${go} test ./tests/... -update
+      '';
+    };
+
+    wrappers-generate = {
+      description = "Write the code of tests/wrappers/proto again";
+      body = ''
+        set -euo pipefail
+        ${toRoot}
+        export PATH=${
+          lib.makeBinPath [
+            pkgs.go
+            pkgs.protobuf
+            pkgs.protoc-gen-go
+            pkgs.protoc-gen-go-grpc
+          ]
+        }:$PATH
+        bin=$(mktemp -d)
+        trap 'rm -rf "$bin"' EXIT
+        go build -o "$bin/kelp" ./cmd/kelp
+        export PATH="$bin:$PATH"
+        (cd tools/protoc-gen-kelp && kelp build -o "$bin/protoc-gen-kelp" Main.kelp)
+        sh tests/wrappers/generate.sh
       '';
     };
 
