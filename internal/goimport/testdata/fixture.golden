@@ -122,7 +122,7 @@ func example.com/fixture/shapes.Describe: String fn[Go](any)
 func example.com/fixture/shapes.Divide: (Float, Float) fn[Fail<Go.Error>, Go](Float, Float)
     go:   func(float64, float64) (float64, float64, error)
     conv: (assert, assert) -> (-, -) fail
-    pure: no: result 3 has type error (an interface)
+    pure: yes
 
 func example.com/fixture/shapes.Each: fn[Fail<Go.Error>, Go](Go.Slice<String>, fn[Fail<Go.Error>, Go](Int, String))
     go:   func([]string, func(int, string) error) error
@@ -238,7 +238,7 @@ func example.com/fixture/shapes.Nothing: fn[Go]()
 func example.com/fixture/shapes.Parse: example.com/fixture/shapes.Shape fn[Fail<Go.Error>, Go](String)
     go:   func(string) (example.com/fixture/shapes.Shape, error)
     conv: (assert) -> (-+nil) fail
-    pure: no: reads mutable package variable example.com/fixture/shapes.ErrEmpty
+    pure: no: result 1 has type example.com/fixture/shapes.Shape (an interface)
 
 const example.com/fixture/shapes.Pi: Float = 3.14159
     go:   float64

@@ -241,7 +241,7 @@ func TestNilChecks(t *testing.T) {
 	}
 }
 
-func TestErrorValueFuncs(t *testing.T) {
+func TestFactsInPlans(t *testing.T) {
 	errSig := types.GoSignature{Params: []types.GoType{Basic("string")}, Results: []types.GoType{ErrorType()}}
 	var p Planner
 	if o := p.Func("errors", "New", errSig); o.Func.Error || types.TypeString(o.Func.Result) != "Go.Error" {
@@ -253,20 +253,48 @@ func TestErrorValueFuncs(t *testing.T) {
 	if o := p.Func("fmt", "Println", errSig); !o.Func.Error {
 		t.Errorf("fmt.Println keeps the trailing-error rule: %s", DescribeObject(o))
 	}
-	// Methods are never listed.
 	if o := p.Method(Named("errors", "X"), "errors", "New", errSig); !o.Func.Error {
-		t.Errorf("method: %s", DescribeObject(o))
+		t.Errorf("a fact about a function is not one about a method: %s", DescribeObject(o))
 	}
-	// An override list extends the built-in one.
-	ext := Planner{ErrorValues: ErrorValueFuncs.With(ErrorValueList{"example.com/errs": {"Wrap"}})}
-	if o := ext.Func("example.com/errs", "Wrap", errSig); o.Func.Error {
-		t.Errorf("extended list: %s", DescribeObject(o))
+	own, diags := parseFacts("kelp.facts", []byte(`
+example.com/errs.Wrap func(string) error: error-value  # wraps
+example.com/errs.(*Box).Cause func(string) error: error-value  # unwraps
+example.com/errs.(Box).Owner var *example.com/errs.Box: nullable  # only inner boxes have one
+example.com/errs.Find func(string) (*example.com/errs.Box, bool): nullable  # nil when missing
+example.com/errs.Walk type func(b *example.com/errs.Box, depth int): nullable b  # nil at the end
+`))
+	if len(diags) > 0 {
+		t.Fatal(diags)
 	}
-	if o := ext.Func("errors", "Join", errSig); o.Func.Error {
-		t.Errorf("extended list keeps the built-in entries: %s", DescribeObject(o))
+	box := Pointer(Named("example.com/errs", "Box"))
+	walk := Func([]types.GoType{box, Basic("int")}, nil, false)
+	ext := Planner{Facts: newFactList(stdFactList(), own), Named: func(t types.GoType) *types.GoType {
+		if t.Name == "Walk" {
+			return &walk
+		}
+		return nil
+	}}
+	const pkg = "example.com/errs"
+	find := types.GoSignature{Params: []types.GoType{Basic("string")}, Results: []types.GoType{box, Basic("bool")}}
+	for _, c := range []struct {
+		o    *types.GoObject
+		want string
+	}{
+		{ext.Func(pkg, "Wrap", errSig), "Go.Error fn[Go](String)"},
+		{ext.Method(box, pkg, "Cause", errSig), "Go.Error fn[Go](String)"},
+		{ext.Func("errors", "New", errSig), "Go.Error fn[Go](String)"},
+		{ext.Func(pkg, "Find", find), "(Option<Go.Ptr<example.com/errs.Box>>, Bool) fn[Go](String)"},
+	} {
+		if got := types.TypeString(c.o.Func.KelpType()); got != c.want {
+			t.Errorf("%s: %s, want %s", c.o, got, c.want)
+		}
 	}
-	if len(ErrorValueFuncs["fmt"]) != 1 {
-		t.Error("With modified the built-in list")
+	if o := ext.Field(box, pkg, "Owner", box); types.TypeString(o.Value.Kelp) != "Option<Go.Ptr<example.com/errs.Box>>" || o.Value.NilCheck {
+		t.Errorf("Owner: %s", DescribeObject(o))
+	}
+	v, err := ext.Plan(Named(pkg, "Walk"), false)
+	if err != nil || types.TypeString(v.Func.KelpType()) != "fn[Go](Option<Go.Ptr<example.com/errs.Box>>, Int)" {
+		t.Errorf("Walk: %v %v", types.TypeString(v.Func.KelpType()), err)
 	}
 }
 

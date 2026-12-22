@@ -30,11 +30,11 @@ type Real struct {
 
 	loadMu sync.Mutex // serializes loads
 
-	// Purity list of the project (kelp.pure) and its syntax errors;
+	// Facts of the project (kelp.facts) and their syntax errors;
 	// listHash identifies its contents for the purity cache.
-	projectPure []PureEntry
-	pureSyntax  []diag.Diagnostic
-	listHash    string
+	projectFacts []factEntry
+	factsSyntax  []diag.Diagnostic
+	listHash     string
 
 	mu      sync.Mutex // guards everything below
 	pkgs    map[string]*pkgState
@@ -89,7 +89,7 @@ func NewReal(cfg Config) *Real {
 	r.env = goEnv(cfg.Env)
 	r.mainModule = moduleLine(filepath.Join(dir, "go.mod"))
 	r.cacheDir = cacheDir(cfg, r.env)
-	r.loadProjectPure()
+	r.loadProjectFacts()
 	return r
 }
 
@@ -391,6 +391,8 @@ func (r *Real) install(path string, d *pkgDesc, err error) {
 			r.root[td.key()] = path
 		}
 	}
+	// Another package may write a variable that was taken to be constant.
+	r.pure = map[string]*purityTable{}
 	r.pkgs[path] = &pkgState{pkg: Package{Path: d.Path, Name: d.Name}, desc: d}
 }
 
@@ -613,11 +615,11 @@ func (r *Real) Selector(recv types.GoType, name string) (*types.GoObject, error)
 // selected plans a field or method of recv; callers hold mu.
 func (r *Real) selected(recv types.GoType, s selDesc, args []types.GoType) *types.GoObject {
 	if s.Field {
-		o := r.planner.Field(recv, s.Pkg, s.Name, s.Type.Subst(args))
+		o := r.planner.field(recv, s.Pkg, s.Owner, s.Name, s.Type.Subst(args))
 		o.ViaPtr = s.ViaPtr || recv.Kind == types.GoPointerType
 		return o
 	}
-	o := r.planner.genericMethod(recv, s.Pkg, s.Name, args, s.TypeParams, *s.Sig)
+	o := r.planner.genericMethod(recv, s.Pkg, s.Owner, s.Name, args, s.TypeParams, *s.Sig)
 	o.PtrRecv = s.PtrRecv && recv.Kind != types.GoPointerType
 	return o
 }

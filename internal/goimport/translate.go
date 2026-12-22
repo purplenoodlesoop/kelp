@@ -429,11 +429,11 @@ func (tr *translator) selectors(t gotypes.Type, params int, addressable bool) []
 	sort.Strings(sorted)
 	var out []selDesc
 	for _, name := range sorted {
-		o, _, indirect := gotypes.LookupFieldOrMethod(t, true, nil, name)
+		o, path, indirect := gotypes.LookupFieldOrMethod(t, true, nil, name)
 		switch o := o.(type) {
 		case *gotypes.Var:
 			ft := tr.goType(o.Type())
-			out = append(out, selDesc{Name: name, Field: true, Pkg: o.Pkg().Path(), Type: &ft, ViaPtr: indirect})
+			out = append(out, selDesc{Name: name, Field: true, Pkg: o.Pkg().Path(), Owner: ownerOf(t, path), Type: &ft, ViaPtr: indirect})
 		case *gotypes.Func:
 			sig := o.Type().(*gotypes.Signature)
 			for i := 0; i < sig.TypeParams().Len(); i++ {
@@ -447,10 +447,43 @@ func (tr *translator) selectors(t gotypes.Type, params int, addressable bool) []
 			if o.Pkg() != nil {
 				pkg = o.Pkg().Path()
 			}
-			out = append(out, selDesc{Name: name, Pkg: pkg, Sig: &s, TypeParams: tr.typeParams(sig.TypeParams()), PtrRecv: addressable && value.Lookup(o.Pkg(), name) == nil})
+			out = append(out, selDesc{Name: name, Pkg: pkg, Owner: receiverName(sig), Sig: &s, TypeParams: tr.typeParams(sig.TypeParams()), PtrRecv: addressable && value.Lookup(o.Pkg(), name) == nil})
 		}
 	}
 	return out
+}
+
+// ownerOf names the type that declares the field at an index path from t.
+func ownerOf(t gotypes.Type, path []int) string {
+	for {
+		if p, ok := t.Underlying().(*gotypes.Pointer); ok {
+			t = p.Elem()
+		}
+		if len(path) == 1 {
+			break
+		}
+		t = t.Underlying().(*gotypes.Struct).Field(path[0]).Type()
+		path = path[1:]
+	}
+	if n, ok := gotypes.Unalias(t).(*gotypes.Named); ok {
+		return n.Obj().Name()
+	}
+	return ""
+}
+
+// receiverName names the type that declares a method.
+func receiverName(sig *gotypes.Signature) string {
+	if sig.Recv() == nil {
+		return ""
+	}
+	t := gotypes.Unalias(sig.Recv().Type())
+	if p, ok := t.(*gotypes.Pointer); ok {
+		t = gotypes.Unalias(p.Elem())
+	}
+	if n, ok := t.(*gotypes.Named); ok {
+		return n.Obj().Name()
+	}
+	return ""
 }
 
 func (tr *translator) methodSet(set *gotypes.MethodSet) []types.GoMethod {

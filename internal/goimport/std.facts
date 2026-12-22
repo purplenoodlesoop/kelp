@@ -1,0 +1,84 @@
+math.Sqrt func(float64) float64: pure  # compiler intrinsic: the hardware square root instruction
+math.Float64bits func(float64) uint64: pure  # reinterprets the value's bits through unsafe; touches no other memory
+math.Float64frombits func(uint64) float64: pure  # reinterprets the value's bits through unsafe; touches no other memory
+math.Float32bits func(float32) uint32: pure  # reinterprets the value's bits through unsafe; touches no other memory
+math.Float32frombits func(uint32) float32: pure  # reinterprets the value's bits through unsafe; touches no other memory
+internal/bytealg.Compare func(a []byte, b []byte) int: pure, read-only a, read-only b  # assembly; reads both slices, writes nothing
+internal/bytealg.CompareString func(string, string) int: pure  # calls the runtime's assembly string comparison; reads only its arguments
+internal/bytealg.Count func(b []byte, c byte) int: pure, read-only b  # assembly; reads the slice, writes nothing
+internal/bytealg.CountString func(string, byte) int: pure  # assembly; reads the string, writes nothing
+internal/bytealg.Index func(a []byte, b []byte) int: pure, read-only a, read-only b  # assembly; reads both slices, writes nothing
+internal/bytealg.IndexString func(string, string) int: pure  # assembly; reads both strings, writes nothing
+internal/bytealg.IndexByte func(b []byte, c byte) int: pure, read-only b  # assembly; reads the slice, writes nothing
+internal/bytealg.IndexByteString func(string, byte) int: pure  # assembly; reads the string, writes nothing
+internal/bytealg.MakeNoZero func(int) []byte: pure  # runtime allocation of a fresh slice; touches no existing memory
+strings.(*Builder).String func() string: pure  # views the Builder's own buffer as a string through unsafe; later writes only append past it
+strings.(*Builder).Len func() int: pure  # reads the Builder; unsafe is used only by copy detection
+strings.(*Builder).Cap func() int: pure  # reads the Builder; unsafe is used only by copy detection
+strings.(*Builder).Reset func(): pure  # writes only the Builder
+strings.(*Builder).Grow func(int): pure  # writes only the Builder (copy detection uses unsafe to record its own address)
+strings.(*Builder).Write func(p []byte) (int, error): pure, read-only p  # writes only the Builder; always returns a nil error
+strings.(*Builder).WriteByte func(byte) error: pure  # writes only the Builder; always returns a nil error
+strings.(*Builder).WriteRune func(rune) (int, error): pure  # writes only the Builder; always returns a nil error
+strings.(*Builder).WriteString func(string) (int, error): pure  # writes only the Builder; always returns a nil error
+math.archAcos func(float64) float64: pure  # assembly implementation of Acos, used only when the platform has one; arithmetic on its arguments
+math.archAcosh func(float64) float64: pure  # assembly implementation of Acosh, used only when the platform has one; arithmetic on its arguments
+math.archAsin func(float64) float64: pure  # assembly implementation of Asin, used only when the platform has one; arithmetic on its arguments
+math.archAsinh func(float64) float64: pure  # assembly implementation of Asinh, used only when the platform has one; arithmetic on its arguments
+math.archAtan func(float64) float64: pure  # assembly implementation of Atan, used only when the platform has one; arithmetic on its arguments
+math.archAtan2 func(float64, float64) float64: pure  # assembly implementation of Atan2, used only when the platform has one; arithmetic on its arguments
+math.archAtanh func(float64) float64: pure  # assembly implementation of Atanh, used only when the platform has one; arithmetic on its arguments
+math.archCbrt func(float64) float64: pure  # assembly implementation of Cbrt, used only when the platform has one; arithmetic on its arguments
+math.archCeil func(float64) float64: pure  # assembly implementation of Ceil, used only when the platform has one; arithmetic on its arguments
+math.archCos func(float64) float64: pure  # assembly implementation of Cos, used only when the platform has one; arithmetic on its arguments
+math.archCosh func(float64) float64: pure  # assembly implementation of Cosh, used only when the platform has one; arithmetic on its arguments
+math.archErf func(float64) float64: pure  # assembly implementation of Erf, used only when the platform has one; arithmetic on its arguments
+math.archErfc func(float64) float64: pure  # assembly implementation of Erfc, used only when the platform has one; arithmetic on its arguments
+math.archExp func(float64) float64: pure  # assembly implementation of Exp, used only when the platform has one; arithmetic on its arguments
+math.archExp2 func(float64) float64: pure  # assembly implementation of Exp2, used only when the platform has one; arithmetic on its arguments
+math.archExpm1 func(float64) float64: pure  # assembly implementation of Expm1, used only when the platform has one; arithmetic on its arguments
+math.archFloor func(float64) float64: pure  # assembly implementation of Floor, used only when the platform has one; arithmetic on its arguments
+math.archFrexp func(float64) (float64, int): pure  # assembly implementation of Frexp, used only when the platform has one; arithmetic on its arguments
+math.archHypot func(float64, float64) float64: pure  # assembly implementation of Hypot, used only when the platform has one; arithmetic on its arguments
+math.archLdexp func(float64, int) float64: pure  # assembly implementation of Ldexp, used only when the platform has one; arithmetic on its arguments
+math.archLog func(float64) float64: pure  # assembly implementation of Log, used only when the platform has one; arithmetic on its arguments
+math.archLog10 func(float64) float64: pure  # assembly implementation of Log10, used only when the platform has one; arithmetic on its arguments
+math.archLog1p func(float64) float64: pure  # assembly implementation of Log1p, used only when the platform has one; arithmetic on its arguments
+math.archLog2 func(float64) float64: pure  # assembly implementation of Log2, used only when the platform has one; arithmetic on its arguments
+math.archMax func(float64, float64) float64: pure  # assembly implementation of Max, used only when the platform has one; arithmetic on its arguments
+math.archMin func(float64, float64) float64: pure  # assembly implementation of Min, used only when the platform has one; arithmetic on its arguments
+math.archMod func(float64, float64) float64: pure  # assembly implementation of Mod, used only when the platform has one; arithmetic on its arguments
+math.archPow func(float64, float64) float64: pure  # assembly implementation of Pow, used only when the platform has one; arithmetic on its arguments
+math.archRemainder func(float64, float64) float64: pure  # assembly implementation of Remainder, used only when the platform has one; arithmetic on its arguments
+math.archSin func(float64) float64: pure  # assembly implementation of Sin, used only when the platform has one; arithmetic on its arguments
+math.archSinh func(float64) float64: pure  # assembly implementation of Sinh, used only when the platform has one; arithmetic on its arguments
+math.archTan func(float64) float64: pure  # assembly implementation of Tan, used only when the platform has one; arithmetic on its arguments
+math.archTanh func(float64) float64: pure  # assembly implementation of Tanh, used only when the platform has one; arithmetic on its arguments
+math.archTrunc func(float64) float64: pure  # assembly implementation of Trunc, used only when the platform has one; arithmetic on its arguments
+internal/bytealg.MaxLen var int: read-only  # set once by the package's init from CPU features, never written afterwards
+internal/stringslite.Clone func(string) string: pure  # copies into a fresh buffer, then views it as a string through unsafe
+internal/strconv.float64frombits func(uint64) float64: pure  # reinterprets the value's bits through unsafe; touches no other memory
+internal/strconv.float32frombits func(uint32) float32: pure  # reinterprets the value's bits through unsafe; touches no other memory
+internal/strconv.float64bits func(float64) uint64: pure  # reinterprets the value's bits through unsafe; touches no other memory
+internal/strconv.float32bits func(float32) uint32: pure  # reinterprets the value's bits through unsafe; touches no other memory
+strconv.ErrSyntax var error: read-only  # sentinel error: exported for comparison, never assigned by the standard library
+strconv.ErrRange var error: read-only  # sentinel error: exported for comparison, never assigned by the standard library
+path.ErrBadPattern var error: read-only  # sentinel error: exported for comparison, never assigned by the standard library
+io.EOF var error: read-only  # sentinel error: exported for comparison, never assigned by the standard library
+unicode.CaseRanges var []unicode.CaseRange: read-only  # Unicode case table: exported for reading, never assigned by the standard library
+unicode.GraphicRanges var []*unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.PrintRanges var []*unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Upper var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Lower var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Title var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Letter var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Digit var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Number var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Mark var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Punct var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.Symbol var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+unicode.White_Space var *unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
+errors.New func(string) error: error-value  # makes an error
+errors.Join func(...error) error: error-value, nullable  # combines errors; nil when all are nil
+errors.Unwrap func(error) error: error-value, nullable  # takes an error apart; nil when nothing is inside
+fmt.Errorf func(string, ...any) error: error-value  # makes an error

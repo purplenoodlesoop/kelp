@@ -3,6 +3,7 @@ package goimport
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	"kelp/internal/types"
 )
@@ -22,52 +23,58 @@ import (
 // building Fake tables may use the zero Planner.
 type Planner struct {
 	Named func(t types.GoType) *types.GoType
-	// ErrorValues lists the functions whose trailing error result is a
-	// plain value; nil means ErrorValueFuncs.
-	ErrorValues ErrorValueList
+	// Facts are the facts about Go members; nil means those of the standard
+	// library.
+	Facts *factList
 }
 
-func (p *Planner) errorValues() ErrorValueList {
-	if p == nil || p.ErrorValues == nil {
-		return ErrorValueFuncs
+var stdFacts = sync.OnceValue(func() *factList { return newFactList(stdFactList()) })
+
+func (p *Planner) facts() *factList {
+	if p == nil || p.Facts == nil {
+		return stdFacts()
 	}
-	return p.ErrorValues
+	return p.Facts
 }
 
-// ErrorValueList names package-level functions that build or transform
-// errors: for them the trailing-error rule does not apply and the error is
-// returned as a plain Go.Error value (SPEC.md section 9). A signature
-// cannot tell errors.New from db.Ping, so this is data. Keys are import
-// paths; a value of {"*"} lists every function of the package.
-type ErrorValueList map[string][]string
+// mayBeNil makes a value that the facts say may be nil an Option.
+func mayBeNil(v *types.GoValue) {
+	if v.Kelp == nil || v.Nullable {
+		return
+	}
+	option := &types.Con{Name: types.OptionName, Kind: types.Arrow(types.KStar, types.KStar)}
+	v.Nullable, v.NilCheck, v.Kelp = true, false, types.Apply(option, v.Kelp)
+}
 
-// Has reports whether pkg.name is listed.
-func (l ErrorValueList) Has(pkg, name string) bool {
-	for _, n := range l[pkg] {
-		if n == "*" || n == name {
-			return true
+// callMode is how a member is called: one that makes errors returns them.
+func (p *Planner) callMode(key string) planMode {
+	if p.facts().is(key, factErrorValue, -1) {
+		return callErrorValue
+	}
+	return call
+}
+
+// applyNullable applies the nullable facts of a function to its results.
+func (p *Planner) applyNullable(f *types.GoFunc, key string) {
+	if !p.facts().is(key, factNullable, -1) {
+		return
+	}
+	for i := range f.Results {
+		if r := &f.Results[i]; p.canBeNil(r.Go) {
+			mayBeNil(r)
 		}
 	}
-	return false
+	f.Result = resultType(f.Results)
 }
 
-// With returns a copy of l extended by more (for a per-package override
-// file).
-func (l ErrorValueList) With(more ErrorValueList) ErrorValueList {
-	out := ErrorValueList{}
-	for _, m := range []ErrorValueList{l, more} {
-		for pkg, names := range m {
-			out[pkg] = append(append([]string(nil), out[pkg]...), names...)
+// canBeNil reports whether Go has a nil of the type.
+func (p *Planner) canBeNil(t types.GoType) bool {
+	if t.Kind == types.GoNamedType && !IsError(t) {
+		if u := p.under(t); u != nil {
+			t = *u
 		}
 	}
-	return out
-}
-
-// ErrorValueFuncs is the built-in list: every function of package errors,
-// and fmt.Errorf.
-var ErrorValueFuncs = ErrorValueList{
-	"errors": {"*"},
-	"fmt":    {"Errorf"},
+	return IsError(t) || nilable(&t) || t.Kind == types.GoSliceType || t.Kind == types.GoMapType
 }
 
 // under returns the underlying type of a named type, or nil.
@@ -289,6 +296,11 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 		// A Kelp function may be passed where a named func type is expected;
 		// Func tells the emitter how to wrap it.
 		if f, err := p.funcPlan(*u.Sig, wrapKelp); err == nil {
+			for i := range f.Params {
+				if p.facts().is(factKey(t.Pkg, "", t.Name), factNullable, i) {
+					mayBeNil(&f.Params[i])
+				}
+			}
 			v.Func = f
 		}
 	}
@@ -376,7 +388,7 @@ const (
 	// Kelp calls it like a Go function.
 	wrapGo
 	// callErrorValue: a call of a function that builds or transforms
-	// errors (ErrorValueFuncs): its error result is a plain value.
+	// errors (the error-value fact): its error result is a plain value.
 	callErrorValue
 )
 
@@ -482,8 +494,8 @@ func unsupportedReason(_ string, err error) string {
 
 // Func returns the descriptor of package-level function pkg.name.
 //
-// The trailing-error rule applies unless the function is listed as an
-// error constructor (the Planner's ErrorValues, else ErrorValueFuncs).
+// The trailing-error rule applies unless the facts say that the function
+// makes errors.
 func (p *Planner) Func(pkg, name string, sig types.GoSignature) *types.GoObject {
 	return p.Generic(pkg, name, nil, sig)
 }
@@ -492,16 +504,14 @@ func (p *Planner) Func(pkg, name string, sig types.GoSignature) *types.GoObject 
 // as type variables, which a call replaces.
 func (p *Planner) Generic(pkg, name string, params []types.GoTypeParam, sig types.GoSignature) *types.GoObject {
 	o := &types.GoObject{Kind: types.GoObjFunc, Pkg: pkg, Name: name}
-	mode := call
-	if p.errorValues().Has(pkg, name) {
-		mode = callErrorValue
-	}
 	args := setTypeParams(o, nil, params)
-	f, err := p.funcPlan(sig.Subst(args), mode)
+	key := factKey(pkg, "", name)
+	f, err := p.funcPlan(sig.Subst(args), p.callMode(key))
 	if err != nil {
 		o.Unsupported = unsupportedReason("func "+pkg+"."+name, err)
 		return o
 	}
+	p.applyNullable(f, key)
 	o.Func = f
 	return o
 }
@@ -509,32 +519,45 @@ func (p *Planner) Generic(pkg, name string, params []types.GoTypeParam, sig type
 // Method returns the descriptor of method name, declared in package pkg,
 // selected on a value of Go type recv.
 func (p *Planner) Method(recv types.GoType, pkg, name string, sig types.GoSignature) *types.GoObject {
-	return p.genericMethod(recv, pkg, name, nil, nil, sig)
+	return p.genericMethod(recv, pkg, ownerName(recv), name, nil, nil, sig)
 }
 
-// genericMethod is Method for a method with type parameters params, on a type
-// with type arguments args.
-func (p *Planner) genericMethod(recv types.GoType, pkg, name string, args []types.GoType, params []types.GoTypeParam, sig types.GoSignature) *types.GoObject {
+// ownerName names the type of a receiver.
+func ownerName(recv types.GoType) string {
+	if recv.Kind == types.GoPointerType {
+		return recv.Elem.Name
+	}
+	return recv.Name
+}
+
+// genericMethod is Method for a method with type parameters params, declared
+// by the type owner and selected on a type with type arguments args.
+func (p *Planner) genericMethod(recv types.GoType, pkg, owner, name string, args []types.GoType, params []types.GoTypeParam, sig types.GoSignature) *types.GoObject {
 	r := recv
 	o := &types.GoObject{Kind: types.GoObjMethod, Pkg: pkg, Name: name, Recv: &r}
 	if len(params) > 0 {
 		args = setTypeParams(o, args, params)
 	}
 	sig = sig.Subst(args)
-	f, err := p.funcPlan(sig, call)
+	key := factKey(pkg, owner, name)
+	f, err := p.funcPlan(sig, p.callMode(key))
 	if err != nil {
 		o.Unsupported = unsupportedReason("method ("+recv.String()+")."+name, err)
 		return o
 	}
+	p.applyNullable(f, key)
 	o.Func = f
 	return o
 }
 
-func (p *Planner) read(o *types.GoObject, what string, t types.GoType) *types.GoObject {
+func (p *Planner) read(o *types.GoObject, what, key string, t types.GoType) *types.GoObject {
 	v, err := p.value(t, fromGo, false)
 	if err != nil {
 		o.Unsupported = unsupportedReason(what, err)
 		return o
+	}
+	if p.facts().is(key, factNullable, -1) {
+		mayBeNil(&v)
 	}
 	o.Value = &v
 	return o
@@ -542,20 +565,24 @@ func (p *Planner) read(o *types.GoObject, what string, t types.GoType) *types.Go
 
 // Var returns the descriptor of package-level variable pkg.name of type t.
 func (p *Planner) Var(pkg, name string, t types.GoType) *types.GoObject {
-	return p.read(&types.GoObject{Kind: types.GoObjVar, Pkg: pkg, Name: name}, "var "+pkg+"."+name, t)
+	return p.read(&types.GoObject{Kind: types.GoObjVar, Pkg: pkg, Name: name}, "var "+pkg+"."+name, factKey(pkg, "", name), t)
 }
 
 // Const returns the descriptor of constant pkg.name of type t (for an
 // untyped constant, its default type) with exact value val.
 func (p *Planner) Const(pkg, name string, t types.GoType, val string) *types.GoObject {
-	return p.read(&types.GoObject{Kind: types.GoObjConst, Pkg: pkg, Name: name, Const: val}, "const "+pkg+"."+name, t)
+	return p.read(&types.GoObject{Kind: types.GoObjConst, Pkg: pkg, Name: name, Const: val}, "const "+pkg+"."+name, "", t)
 }
 
 // Field returns the descriptor of field name, declared in package pkg,
 // selected on a value of Go type recv.
 func (p *Planner) Field(recv types.GoType, pkg, name string, t types.GoType) *types.GoObject {
+	return p.field(recv, pkg, ownerName(recv), name, t)
+}
+
+func (p *Planner) field(recv types.GoType, pkg, owner, name string, t types.GoType) *types.GoObject {
 	r := recv
-	return p.read(&types.GoObject{Kind: types.GoObjField, Pkg: pkg, Name: name, Recv: &r}, "field ("+recv.String()+")."+name, t)
+	return p.read(&types.GoObject{Kind: types.GoObjField, Pkg: pkg, Name: name, Recv: &r}, "field ("+recv.String()+")."+name, factKey(pkg, owner, name), t)
 }
 
 // setTypeParams gives an object its type parameters, each with a variable,

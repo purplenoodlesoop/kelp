@@ -72,9 +72,10 @@ func (d *typeDesc) key() string { return d.Pkg + "." + d.Name }
 type selDesc struct {
 	Name  string             `json:"name"`
 	Field bool               `json:"field,omitempty"`
-	Pkg   string             `json:"pkg"`            // declaring package
-	Type  *types.GoType      `json:"type,omitempty"` // field type
-	Sig   *types.GoSignature `json:"sig,omitempty"`  // method signature
+	Pkg   string             `json:"pkg"`             // declaring package
+	Owner string             `json:"owner,omitempty"` // the named type that declares it
+	Type  *types.GoType      `json:"type,omitempty"`  // field type
+	Sig   *types.GoSignature `json:"sig,omitempty"`   // method signature
 	// TypeParams are the own type parameters of a generic method, which the
 	// signature mentions after those of the type.
 	TypeParams []types.GoTypeParam `json:"typeParams,omitempty"`

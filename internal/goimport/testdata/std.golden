@@ -67,7 +67,7 @@ method (*database/sql.Tx).Commit: fn[Fail<Go.Error>, Go]()
 func errors.New: Go.Error fn[Go](String)
     go:   func(string) error
     conv: (assert) -> (-)
-    pure: no: result 1 has type error (an interface)
+    pure: yes
 func errors.Is: Bool fn[Go](Go.Error, Go.Error)
     go:   func(error, error) bool
     conv: (assert, assert) -> (-)
@@ -76,11 +76,11 @@ func errors.As: Bool fn[Go](Go.Error, any)
     go:   func(error, any) bool
     conv: (assert, any) -> (-)
     pure: no: calls internal/reflectlite.ValueOf: calls internal/reflectlite.unpackEface: uses unsafe.Pointer
-func errors.Unwrap: Go.Error fn[Go](Go.Error)
+func errors.Unwrap: Option<Go.Error> fn[Go](Go.Error)
     go:   func(error) error
     conv: (assert) -> (-)
     pure: no: calls interface method (interface).Unwrap (dynamic dispatch)
-func errors.Join: Go.Error fn[Go](...Go.Error)
+func errors.Join: Option<Go.Error> fn[Go](...Go.Error)
     go:   func(...error) error
     conv: (...assert) -> (-)
     pure: no: parameter 1 has type error (an interface)
@@ -343,11 +343,11 @@ func strconv.Itoa: String fn[Go](Int)
 func strconv.Atoi: Int fn[Fail<Go.Error>, Go](String)
     go:   func(string) (int, error)
     conv: (assert) -> (int>kelp) fail
-    pure: no: result 2 has type error (an interface)
+    pure: yes
 func strconv.ParseInt: Int fn[Fail<Go.Error>, Go](String, Int, Int)
     go:   func(string, int, int) (int64, error)
     conv: (assert, int>go, int>go) -> (-) fail
-    pure: no: result 2 has type error (an interface)
+    pure: yes
 func strconv.FormatFloat: unavailable: parameter 2 (uint8): Go type uint8 has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)
 func strconv.Quote: String fn[Go](String)
     go:   func(string) string
@@ -441,7 +441,7 @@ func time.Sleep: fn[Go](time.Duration)
 func time.Parse: time.Time fn[Fail<Go.Error>, Go](String, String)
     go:   func(string, string) (time.Time, error)
     conv: (assert, assert) -> (-) fail
-    pure: no: calls time.parseRFC3339: calls time.parseNanoseconds: calls time.atoi: calls time.leadingInt: reads mutable package variable time.errLeadingInt
+    pure: no: calls time.parseRFC3339: calls time.Date: calls ...: calls a function value copyenv
 func time.After: unavailable: result 1 (<-chan time.Time): channel type <-chan time.Time is not supported yet
 func time.AfterFunc: Go.Ptr<time.Timer> fn[Go](time.Duration, fn[Go]())
     go:   func(time.Duration, func()) *time.Timer

@@ -470,8 +470,8 @@ func TestErrorConstructors(t *testing.T) {
 		pkg, name, want string
 	}{
 		{"errors", "New", "Go.Error fn[Go](String)"},
-		{"errors", "Unwrap", "Go.Error fn[Go](Go.Error)"},
-		{"errors", "Join", "Go.Error fn[Go](...Go.Error)"},
+		{"errors", "Unwrap", "Option<Go.Error> fn[Go](Go.Error)"},
+		{"errors", "Join", "Option<Go.Error> fn[Go](...Go.Error)"},
 		{"errors", "Is", "Bool fn[Go](Go.Error, Go.Error)"},
 		{"fmt", "Errorf", "Go.Error fn[Go](String, ...any)"},
 		{"fmt", "Println", "Int fn[Fail<Go.Error>, Go](...any)"},

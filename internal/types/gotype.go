@@ -388,6 +388,10 @@ type GoFunc struct {
 	// still panic or not terminate (doc/decisions-goimport.md, "Purity").
 	// Never set in the plan of a callback.
 	Pure bool
+	// PureCopied is set when a call is pure if every slice parameter is given
+	// a Kelp array, which the call copies, and every type argument is a type
+	// of immutable values.
+	PureCopied bool
 	// ImpureReason says why a function or method is not pure, for
 	// diagnostics and the importer's debug printer; empty when Pure.
 	ImpureReason string

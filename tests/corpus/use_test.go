@@ -112,7 +112,7 @@ func typecheck(t *testing.T, dir string) {
 			return f, err
 		},
 	}
-	roots, err := packages.Load(cfg, "./_kelp/gen/main")
+	roots, err := packages.Load(cfg, "./_kelp/gen/Main")
 	if err != nil {
 		t.Fatal(err)
 	}

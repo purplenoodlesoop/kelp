@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	gotypes "go/types"
+	"slices"
 	"sort"
 	"strings"
 
@@ -43,6 +44,37 @@ type summary struct {
 	groups [][]int
 	// callsParam lists func-typed parameter positions the function calls.
 	callsParam []int
+	// kept[i]: the memory of position i may be written or kept by code the
+	// analysis cannot see, or be memory of a package variable. Unlike the
+	// rest of a summary, writes and kept are meaningful for a function with an
+	// effect too.
+	kept []bool
+}
+
+// readOnly reports whether a call leaves the memory of position i as it is,
+// and keeps no way to change it later but through its results.
+func (s *summary) readOnly(i int) bool { return !s.writes[i] && !s.kept[i] }
+
+// untouched is readOnly without the exception for results.
+func (s *summary) untouched(i int) bool {
+	if !s.readOnly(i) {
+		return false
+	}
+	for _, g := range s.groups {
+		if len(g) > 0 && g[len(g)-1] >= len(s.writes) && slices.Contains(g, i) {
+			return false
+		}
+	}
+	return true
+}
+
+// opaqueSummary is that of a function the analysis cannot see into.
+func opaqueSummary(effect string, n int) *summary {
+	s := &summary{effect: effect, writes: make([]bool, n), kept: make([]bool, n)}
+	for i := range n {
+		s.writes[i], s.kept[i] = true, true
+	}
+	return s
 }
 
 func (s *summary) equal(t *summary) bool {
@@ -50,7 +82,7 @@ func (s *summary) equal(t *summary) bool {
 		return false
 	}
 	for i := range s.writes {
-		if s.writes[i] != t.writes[i] {
+		if s.writes[i] != t.writes[i] || s.kept[i] != t.kept[i] {
 			return false
 		}
 	}
@@ -65,19 +97,31 @@ type analyzer struct {
 	// mutable records, for every package-level variable seen, whether it
 	// may change after initialization.
 	mutable map[*gotypes.Var]bool
-	list    *pureList
+	// assigned holds the package variables that some package other than
+	// their own writes, or takes the address of, in the whole program.
+	assigned map[*gotypes.Var]bool
+	// inits holds the initial value of package variables, and where it is.
+	inits map[*gotypes.Var]initial
+	list  *factList
 	// broken packages (type errors): every function in them is effectful.
 	broken map[*gotypes.Package]string
 	done   map[*packages.Package]bool
 }
 
-func newAnalyzer(list *pureList) *analyzer {
-	return &analyzer{sums: map[*gotypes.Func]*summary{}, mutable: map[*gotypes.Var]bool{}, list: list, broken: map[*gotypes.Package]string{}, done: map[*packages.Package]bool{}}
+// initial is the initial value of a package variable.
+type initial struct {
+	value ast.Expr
+	info  *gotypes.Info
+}
+
+func newAnalyzer(list *factList) *analyzer {
+	return &analyzer{assigned: map[*gotypes.Var]bool{}, inits: map[*gotypes.Var]initial{}, sums: map[*gotypes.Func]*summary{}, mutable: map[*gotypes.Var]bool{}, list: list, broken: map[*gotypes.Package]string{}, done: map[*packages.Package]bool{}}
 }
 
 // analyze summarizes every package reachable from roots, dependencies
 // first.
 func (a *analyzer) analyze(roots []*packages.Package) {
+	packages.Visit(roots, nil, a.scan)
 	packages.Visit(roots, nil, func(p *packages.Package) {
 		if a.done[p] {
 			return
@@ -139,13 +183,13 @@ func (a *analyzer) pkg(p *packages.Package) {
 	scope := p.Types.Scope()
 	for _, name := range scope.Names() {
 		if v, ok := scope.Lookup(name).(*gotypes.Var); ok {
-			a.mutable[v] = v.Exported() && !a.list.readOnly(v)
+			a.mutable[v] = v.Exported() && !a.list.readOnly(v) && !a.neverAssigned(v)
 		}
 	}
 	for _, fd := range funcs {
 		obj, _ := p.TypesInfo.Defs[fd.Name].(*gotypes.Func)
 		if obj != nil {
-			a.sums[obj] = &summary{writes: make([]bool, positions(obj))}
+			a.sums[obj] = &summary{writes: make([]bool, positions(obj)), kept: make([]bool, positions(obj))}
 		}
 	}
 	for iter := 0; ; iter++ {
@@ -185,7 +229,7 @@ func (a *analyzer) pkg(p *packages.Package) {
 		if iter == maxIter {
 			for _, fd := range funcs {
 				if obj, _ := p.TypesInfo.Defs[fd.Name].(*gotypes.Func); obj != nil {
-					a.sums[obj].effect = "the purity analysis did not converge"
+					a.sums[obj] = opaqueSummary("the purity analysis did not converge", positions(obj))
 				}
 			}
 			return
@@ -208,26 +252,40 @@ func positions(f *gotypes.Func) int {
 func (a *analyzer) function(p *packages.Package, fd *ast.FuncDecl, obj *gotypes.Func) (*summary, []*gotypes.Var) {
 	n := positions(obj)
 	if e := a.list.function(obj); e != nil {
-		return listedSummary(obj), nil
+		return a.listedSummary(obj), nil
 	}
 	if why, ok := a.broken[p.Types]; ok {
-		return &summary{effect: why, writes: make([]bool, n)}, nil
+		return a.declared(obj, opaqueSummary(why, n)), nil
 	}
 	if fd.Body == nil {
-		return &summary{effect: "has no Go body (assembly or linkname)", writes: make([]bool, n)}, nil
+		return a.declared(obj, opaqueSummary("has no Go body (assembly or linkname)", n)), nil
 	}
 	c := newFctx(a, p, obj, false)
+	c.collectDefs(fd.Body)
 	c.declare(fd)
 	c.stmt(fd.Body)
-	return c.finish()
+	s, leaked := c.finish()
+	return a.declared(obj, s), leaked
+}
+
+// declared applies the read-only facts of a function to its summary.
+func (a *analyzer) declared(f *gotypes.Func, s *summary) *summary {
+	first := 0
+	if f.Type().(*gotypes.Signature).Recv() != nil {
+		first = 1
+	}
+	for _, i := range a.list.readOnlyParams(f) {
+		s.writes[first+i], s.kept[first+i] = false, false
+	}
+	return s
 }
 
 // listedSummary is the summary of a listed function: no effect except
 // writing through its own pointer-like parameters, which may alias each
 // other and its results.
-func listedSummary(f *gotypes.Func) *summary {
+func (a *analyzer) listedSummary(f *gotypes.Func) *summary {
 	sig := f.Type().(*gotypes.Signature)
-	s := &summary{writes: make([]bool, positions(f))}
+	s := &summary{writes: make([]bool, positions(f)), kept: make([]bool, positions(f))}
 	var group []int
 	pos := 0
 	add := func(t gotypes.Type, param bool) {
@@ -251,7 +309,7 @@ func listedSummary(f *gotypes.Func) *summary {
 	if len(group) > 1 {
 		s.groups = [][]int{group}
 	}
-	return s
+	return a.declared(f, s)
 }
 
 // immutable reports whether values of t are immutable: copying one gives
@@ -323,7 +381,13 @@ type fctx struct {
 	// end: the variable's class must hold only function literals.
 	localCalls []int
 	globalUse  []*gotypes.Var
-	direct     map[*gotypes.Var]bool // package variables assigned directly
+	// blind is set when part of the body was not analysed, so that even its
+	// writes are not all known.
+	blind bool
+	// defs holds every value assigned to a local variable; a variable whose
+	// values are not all known by their expression has a nil entry.
+	defs   map[*gotypes.Var][]ast.Expr
+	direct map[*gotypes.Var]bool // package variables assigned directly
 }
 
 func newFctx(a *analyzer, p *packages.Package, fn *gotypes.Func, init bool) *fctx {
@@ -337,6 +401,12 @@ func (c *fctx) fail(format string, args ...any) {
 	if c.effect == "" {
 		c.effect = fmt.Sprintf(format, args...)
 	}
+}
+
+// unanalysed is fail for a construct whose parts were not looked at.
+func (c *fctx) unanalysed(format string, args ...any) {
+	c.blind = true
+	c.fail("unanalysed "+format, args...)
 }
 
 func (c *fctx) newNode() int {
@@ -407,7 +477,9 @@ func (c *fctx) varNode(v *gotypes.Var) int {
 	}
 	n := c.newNode()
 	c.vars[v] = n
-	if isPkgLevel(v) {
+	// Of an error such as io.EOF only the variable can change, not what it
+	// holds: ident notes its use, and assign its assignment.
+	if isPkgLevel(v) && !c.a.sentinel(v) {
 		c.nodes[n].globals = []*gotypes.Var{v}
 	}
 	return n
@@ -517,7 +589,7 @@ func (c *fctx) stmt(s ast.Stmt) {
 		case *ast.AssignStmt:
 			x = c.expr(a.Rhs[0].(*ast.TypeAssertExpr).X)
 		default:
-			c.fail("unanalysed type switch")
+			c.unanalysed("type switch")
 		}
 		for _, cl := range s.Body.List {
 			cc := cl.(*ast.CaseClause)
@@ -532,13 +604,21 @@ func (c *fctx) stmt(s ast.Stmt) {
 	case *ast.DeferStmt:
 		c.call(s.Call)
 	case *ast.GoStmt:
+		c.call(s.Call)
 		c.fail("starts a goroutine")
 	case *ast.SendStmt:
+		c.expr(s.Chan)
+		c.union(c.expr(s.Value), c.unknown)
 		c.fail("sends on a channel")
 	case *ast.SelectStmt:
 		c.fail("selects on channels")
+		for _, cl := range s.Body.List {
+			cc := cl.(*ast.CommClause)
+			c.stmt(cc.Comm)
+			c.stmts(cc.Body)
+		}
 	default:
-		c.fail("unanalysed statement %T", s)
+		c.unanalysed("statement %T", s)
 	}
 }
 
@@ -599,7 +679,7 @@ func (c *fctx) multiAssign(lhs, rhs []ast.Expr) {
 			c.assign(l, v)
 		}
 	default:
-		c.fail("unanalysed assignment")
+		c.unanalysed("assignment")
 	}
 }
 
@@ -623,7 +703,7 @@ func (c *fctx) assign(lhs ast.Expr, v int) {
 		obj := c.info.ObjectOf(l)
 		lv, ok := obj.(*gotypes.Var)
 		if !ok {
-			c.fail("unanalysed assignment to %s", l.Name)
+			c.unanalysed("assignment to %s", l.Name)
 			return
 		}
 		n := c.varNode(lv)
@@ -663,7 +743,7 @@ func (c *fctx) assign(lhs ast.Expr, v int) {
 		c.write(b, "writes memory through "+exprString(l.X))
 		c.union(b, v)
 	default:
-		c.fail("unanalysed assignment target %T", lhs)
+		c.unanalysed("assignment target %T", lhs)
 	}
 }
 
@@ -714,15 +794,19 @@ func (c *fctx) returnStmt(s *ast.ReturnStmt) {
 func (c *fctx) rangeStmt(s *ast.RangeStmt) {
 	t := c.info.TypeOf(s.X)
 	x := c.expr(s.X)
-	var elem int = -1
+	key, elem := -1, -1
 	if t != nil {
 		switch u := t.Underlying().(type) {
 		case *gotypes.Map:
 			c.fail("ranges over a map (iteration order is unspecified)")
+			c.load(x)
+			key, elem = x, x
 		case *gotypes.Chan:
 			c.fail("receives from a channel")
+			key = c.unknown
 		case *gotypes.Signature:
 			c.callFuncValue(s.X, nil)
+			key, elem = c.unknown, c.unknown
 		case *gotypes.Slice:
 			c.load(x)
 			elem = x
@@ -734,13 +818,17 @@ func (c *fctx) rangeStmt(s *ast.RangeStmt) {
 		case *gotypes.Basic:
 		case *gotypes.Interface:
 			// a type parameter: string, slice, array or map are possible
-			c.fail("ranges over a value of type parameter type (it could be a map)")
+			if coreSlice(t) == nil {
+				c.fail("ranges over a value of type parameter type (it could be a map)")
+			}
+			c.load(x)
+			key, elem = x, x
 		default:
 			c.fail("ranges over %s", u)
 		}
 	}
 	if s.Key != nil {
-		c.assign(s.Key, -1)
+		c.assign(s.Key, key)
 	}
 	if s.Value != nil {
 		c.assign(s.Value, elem)
@@ -810,10 +898,10 @@ func (c *fctx) expr1(e ast.Expr) int {
 			c.load(x)
 		case *gotypes.Array, *gotypes.Basic:
 		case nil:
-			c.fail("untyped index expression")
+			c.unanalysed("index expression without a type")
 		default:
 			_ = u
-			c.fail("unanalysed index expression")
+			c.unanalysed("index expression")
 		}
 		return x
 	case *ast.IndexListExpr:
@@ -843,6 +931,7 @@ func (c *fctx) expr1(e ast.Expr) int {
 			}
 			return c.addr(e.X)
 		case token.ARROW:
+			c.expr(e.X)
 			c.fail("receives from a channel")
 			return c.unknown
 		}
@@ -867,10 +956,10 @@ func (c *fctx) expr1(e ast.Expr) int {
 	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.StructType, *ast.InterfaceType, *ast.Ellipsis:
 		return -1
 	case *ast.KeyValueExpr:
-		c.fail("unanalysed key-value expression")
+		c.unanalysed("key-value expression")
 		return c.unknown
 	}
-	c.fail("unanalysed expression %T", e)
+	c.unanalysed("expression %T", e)
 	return c.unknown
 }
 
@@ -931,10 +1020,10 @@ func (c *fctx) ident(id *ast.Ident) int {
 	case *gotypes.Const, *gotypes.TypeName, *gotypes.Nil, *gotypes.PkgName, *gotypes.Builtin:
 		return -1
 	case nil:
-		c.fail("unresolved identifier %s", id.Name)
+		c.unanalysed("unresolved identifier %s", id.Name)
 		return c.unknown
 	}
-	c.fail("unanalysed identifier %s", id.Name)
+	c.unanalysed("identifier %s", id.Name)
 	return c.unknown
 }
 
@@ -961,7 +1050,7 @@ func (c *fctx) staticFuncValue(e ast.Expr) int {
 	if f := c.staticFunc(e); f != nil {
 		return c.staticFuncNode(f)
 	}
-	c.fail("unanalysed generic instantiation")
+	c.unanalysed("generic instantiation")
 	return c.unknown
 }
 
@@ -1023,7 +1112,7 @@ func (c *fctx) selector(e *ast.SelectorExpr) int {
 	case gotypes.MethodExpr:
 		return c.staticFuncValue(e)
 	}
-	c.fail("unanalysed selector")
+	c.unanalysed("selector")
 	return c.unknown
 }
 
@@ -1035,12 +1124,15 @@ func (c *fctx) call(e *ast.CallExpr) []int {
 	// Conversions.
 	if tv, ok := c.info.Types[fun]; ok && tv.IsType() {
 		if len(e.Args) != 1 {
-			c.fail("unanalysed conversion")
+			c.unanalysed("conversion")
 			return []int{c.unknown}
 		}
 		from := c.info.TypeOf(e.Args[0])
 		if isUnsafePointer(tv.Type) || isUnsafePointer(from) {
 			c.fail("uses unsafe.Pointer")
+			if !c.sameMemory(tv.Type) || !c.sameMemory(from) {
+				c.blind = true // an address became a number, or the reverse
+			}
 		}
 		x := c.expr(e.Args[0])
 		if _, toSlice := tv.Type.Underlying().(*gotypes.Slice); toSlice {
@@ -1059,7 +1151,18 @@ func (c *fctx) call(e *ast.CallExpr) []int {
 		if s := c.info.Selections[sel]; s != nil && s.Kind() == gotypes.MethodVal {
 			f := s.Obj().(*gotypes.Func)
 			if gotypes.IsInterface(s.Recv()) || isInterfaceMethod(f) {
-				c.evalArgs(e)
+				if ms := c.concreteMethods(sel); ms != nil {
+					return c.eachStatic(ms, c.expr(sel.X), true, e)
+				}
+				if ro := c.a.list.readOnlyParams(f); len(ro) > 0 {
+					for i, a := range e.Args {
+						if n := c.expr(a); !slices.Contains(ro, i) {
+							c.union(n, c.unknown)
+						}
+					}
+				} else {
+					c.evalArgs(e)
+				}
 				c.expr(sel.X)
 				c.fail("calls interface method %s (dynamic dispatch)", f.FullName())
 				return c.unknownResults(e)
@@ -1090,6 +1193,10 @@ func (c *fctx) call(e *ast.CallExpr) []int {
 	// A function value.
 	return c.callFuncValue(fun, e)
 }
+
+// sameMemory reports whether a conversion between unsafe.Pointer and t is
+// followed: t is itself a pointer.
+func (c *fctx) sameMemory(t gotypes.Type) bool { return isUnsafePointer(t) || isPointer(t) }
 
 func isUnsafePointer(t gotypes.Type) bool {
 	if t == nil {
@@ -1129,6 +1236,9 @@ func (c *fctx) callFuncValue(fun ast.Expr, e *ast.CallExpr) []int {
 				// decide what is passed.
 				c.callsParam[pos] = true
 			} else {
+				if fs := c.staticFuncs(fun); fs != nil {
+					return c.eachStatic(fs, -1, false, callOf(fun, e))
+				}
 				c.localCalls = append(c.localCalls, c.varNode(v))
 			}
 			if e != nil {
@@ -1139,6 +1249,9 @@ func (c *fctx) callFuncValue(fun ast.Expr, e *ast.CallExpr) []int {
 			}
 			return nil
 		}
+	}
+	if fs := c.staticFuncs(fun); fs != nil && e != nil {
+		return c.eachStatic(fs, -1, false, e)
 	}
 	c.expr(fun)
 	c.fail("calls a function value %s", exprString(fun))
@@ -1231,6 +1344,9 @@ func (c *fctx) builtinCall(b *gotypes.Builtin, e *ast.CallExpr) []int {
 	}
 	c.fail("uses %s", builtinName(b))
 	evalAll()
+	for _, a := range args {
+		c.union(a, c.unknown)
+	}
 	return c.unknownResults(e)
 }
 
@@ -1254,7 +1370,7 @@ func (c *fctx) staticCall(f *gotypes.Func, recv int, hasRecv bool, e *ast.CallEx
 			// method expression T.M(x, ...): the receiver is the first
 			// argument
 			if len(e.Args) == 0 {
-				c.fail("unanalysed method expression call")
+				c.unanalysed("method expression call")
 				return c.unknownResults(e)
 			}
 			args = append(args, c.expr(e.Args[0]))
@@ -1323,8 +1439,10 @@ func (c *fctx) staticCall(f *gotypes.Func, recv int, hasRecv bool, e *ast.CallEx
 		c.fail("calls %s: %s", f.FullName(), s.effect)
 		// Nothing is known about what an effectful callee does with its
 		// arguments or where its results come from.
-		for _, a := range args {
-			c.union(a, c.unknown)
+		for pos, a := range args {
+			if pos >= len(s.writes) || !s.untouched(pos) {
+				c.union(a, c.unknown)
+			}
 		}
 		out := make([]int, sig.Results().Len())
 		for j := range out {
@@ -1420,9 +1538,9 @@ func (a *analyzer) summaryOf(f *gotypes.Func) *summary {
 		return s
 	}
 	if a.list.function(f) != nil {
-		return listedSummary(f)
+		return a.listedSummary(f)
 	}
-	return &summary{effect: "was not analysed", writes: make([]bool, positions(f))}
+	return a.declared(f, opaqueSummary("was not analysed", positions(f)))
 }
 
 func exprString(e ast.Expr) string {
@@ -1545,13 +1663,23 @@ func (c *fctx) finish() (*summary, []*gotypes.Var) {
 		}
 	}
 	var groups [][]int
-	writes := make([]bool, c.nparams)
+	writes, kept := make([]bool, c.nparams), make([]bool, c.nparams)
+	for i := range writes {
+		writes[i], kept[i] = c.blind, c.blind
+	}
 	for i := range c.nodes {
 		if c.find(i) != i {
 			continue
 		}
 		nd := &c.nodes[i]
 		external := nd.unknown || len(nd.globals) > 0
+		if external {
+			for _, p := range nd.params {
+				if p < c.nparams {
+					kept[p] = true
+				}
+			}
+		}
 		if nd.written {
 			switch {
 			case nd.unknown:
@@ -1601,7 +1729,7 @@ func (c *fctx) finish() (*summary, []*gotypes.Var) {
 	}
 	sort.Ints(calls)
 	sort.Slice(leaked, func(i, j int) bool { return qualified(leaked[i]) < qualified(leaked[j]) })
-	return &summary{effect: shortenReason(c.effect), writes: writes, groups: groups, callsParam: calls}, leaked
+	return &summary{effect: shortenReason(c.effect), writes: writes, kept: kept, groups: groups, callsParam: calls}, leaked
 }
 
 func firstSite(nd *node) string {
