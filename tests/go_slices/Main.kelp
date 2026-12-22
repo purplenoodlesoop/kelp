@@ -1,0 +1,85 @@
+// Go slices that only one call sees need no `Go`: one that Go returns and
+// Std.Go reads at once, and one that Std.Go makes for a call.
+
+import Std.Bytes
+import Std.Go
+import go "bytes" as GoBytes
+import go "encoding/base64" as Base64
+import go "encoding/hex" as Hex
+import go "io" as Io
+import go "net/netip" as Netip
+import go "slices" as Slices
+import go "strings" as Strings
+
+String hex(String text) {
+  Hex.EncodeToString(Go.stringToBytes(text))
+}
+
+String unhex[Fail<Go.Error>](String digits) {
+  Go.bytesToString(Hex.DecodeString(digits))
+}
+
+Array<String> words(String text) {
+  Strings.Fields(text) |> Go.sliceToArray
+}
+
+Bytes.Bytes upper(Bytes.Bytes text) {
+  Go.toBytes(GoBytes.ToUpper(Go.fromBytes(text)))
+}
+
+// A slice made by one Go function for another.
+String encodedUpper(Bytes.Bytes text) {
+  Base64.StdEncoding.EncodeToString(GoBytes.ToUpper(Go.fromBytes(text)))
+}
+
+// A Go variable that nothing changes, and what comes of it.
+String endOfFile = Go.errorMessage(Io.EOF)
+
+String unpadded(String text) {
+  Base64.RawStdEncoding.Strict().EncodeToString(Go.stringToBytes(text))
+}
+
+// Compact writes to the slice it is given, which here is a copy of its own.
+Array<Int> compact(Array<Int> numbers) {
+  Go.sliceToArray(Slices.Compact(Slices.Clone(Go.arrayToSlice(numbers))))
+}
+
+reads[Test]() {
+  Test.assertEqual(["a", "b"], words(" a  b "))
+  Test.assertEqual("kelp", unhexOr(hex("kelp"), "bad"))
+  Test.assertEqual("bad", unhexOr("zz", "bad"))
+  Test.assertEqual(3, Go.sliceLength(Strings.Split("a,b,c", ",")))
+  Test.assertEqual(Some("b"), Go.sliceGet(Strings.Split("a,b,c", ","), 1))
+}
+
+readsWhatItMakes[Test]() {
+  Test.assertEqual(Bytes.fromString("KELP"), upper(Bytes.fromString("kelp")))
+}
+
+combines[Test]() {
+  Test.assertEqual("S0VMUA==", encodedUpper(Bytes.fromString("kelp")))
+  Test.assertEqual("a2VscA", unpadded("kelp"))
+  Test.assertEqual("EOF", endOfFile)
+  numbers = [1, 1, 2]
+  Test.assertEqual([1, 2], compact(numbers))
+  Test.assertEqual([1, 1, 2], numbers)
+}
+
+addresses[Test]() {
+  Test.assertEqual("2001:db8::1", address("2001:0DB8:0::0001"))
+  Test.assertEqual("no address", address("2001:zz"))
+}
+
+String unhexOr(String digits, String otherwise) {
+  match unhex(digits) {
+    Fail.raise(_) -> abort otherwise,
+    else text -> text
+  }
+}
+
+String address(String text) {
+  match Netip.ParseAddr(text) {
+    Fail.raise(_) -> abort "no address",
+    else parsed -> parsed.String()
+  }
+}
