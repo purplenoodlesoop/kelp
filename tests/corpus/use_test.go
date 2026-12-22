@@ -34,6 +34,9 @@ var (
 // made - and checks that Kelp accepts them and that Go accepts the generated
 // code.
 func TestCorpusCompiles(t *testing.T) {
+	if os.Getenv("KELP_SKIP_CORPUS") != "" {
+		t.Skip("KELP_SKIP_CORPUS is set: CI runs the corpus, which needs 2 GB")
+	}
 	std, mods, imp := load(t)
 	dir := *keep
 	if dir == "" {

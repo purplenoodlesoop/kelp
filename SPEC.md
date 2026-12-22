@@ -1470,12 +1470,13 @@ Approved for now:
 - An instance head must be a constructor applied to distinct variables.
 - A local binding's type annotation cannot introduce new type variables.
 - A match on numbers or strings always needs an `else` arm.
-
-Awaiting the owner's decision:
-
 - A class is not derived when an effect of one of its methods mentions the class
   parameter, as in `a check[Fail<a>](a value)`. The instance for the view would
   raise a view where the caller handles the type.
+
+Awaiting the owner's decision:
+
+- None.
 
 ## 15. Concurrency
 
