@@ -1011,3 +1011,23 @@ effect `Commands` with one operation. Settled while building it:
 3. A command shows without its input, which may be a secret.
 4. A cancelled program gets SIGTERM, and is killed after 5 seconds.
 5. One that ended well and left another running with its output open has ended well.
+
+## Command lines and QR codes, 2026-12-22
+
+`Lib.Flags` reads command lines over `github.com/spf13/pflag`, `Lib.Qr` draws QR
+codes over `rsc.io/qr`. Settled while building them:
+
+1. The fields of a type are the options of a command: `UInt16 listenPort` is
+   `--listen-port`, and `Option`, `Array`, `Bool` and `Argument` say how often it may
+   come. So there is no option that the program forgets to read. Help texts and
+   defaults are written beside it, since a type has no place for them.
+2. The last of two equal options counts, as usual, except for an `Array`.
+3. The options that a group of commands shares come before the command.
+4. A misused command line ends with status 1, help with 0.
+5. What cannot be read is repeated in the message, except in a `Secret`.
+6. `Lib.X25519.PublicKey` has no instance: every command line would then need the
+   module `golang.org/x/crypto`. A program gives a type of its own one.
+
+`Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
+`FileError`, and finds users by name. `Lib.Terminal` says whether there is a
+terminal and reads a line that it does not show.

@@ -1,0 +1,8 @@
+// Lib.Terminal where there is no terminal: tests have no standard input.
+
+import Lib.Terminal
+
+withoutATerminalASecretIsALineOfTheInput[Test, Go, Async]() {
+  Test.assert(!Terminal.isThere())
+  Test.assertEqual(None, Functor.map(Terminal.readSecret(), expose))
+}
