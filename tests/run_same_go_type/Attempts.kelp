@@ -1,0 +1,20 @@
+// Generic code over effects, in a module of its own.
+
+type Job<e>(Int fn[Fail<e>]() run)
+
+class Runner<f> {
+  Result<e, Int> attempt(f<e> job)
+}
+
+instance Runner<Job> {
+  attempt(job) { try(() -> job.run()) }
+}
+
+// Handles the caller's failure inside one of its own.
+Result<Array<String>, Result<e, Int>> nested[r](Int fn[Fail<e>, Fail<Array<String>>, r]() action) {
+  try(() -> try(() -> action()))
+}
+
+Result<e, Int> through[Runner<f>](f<e> job) {
+  Runner.attempt(job)
+}

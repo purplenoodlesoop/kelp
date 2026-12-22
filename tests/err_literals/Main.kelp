@@ -1,0 +1,13 @@
+import go "time" as Time
+
+Byte big = 256
+
+UInt32 below = -1
+
+Float32 huge = 1e39
+
+Char next = 'a' + 1
+
+String text(Time.Duration d) {
+  "waited ${d}"
+}

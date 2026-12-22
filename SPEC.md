@@ -687,6 +687,10 @@ outward to its `match`.
   program may contain at most one per class and type, checked when it is
   built.
 - An instance declared for an alias is an instance for the type it names.
+- A pure function type has one head per number of parameters, so an instance
+  can be written for `b fn(a)`: its parameters and result are distinct type
+  variables. Like one for tuples, it is declared with its class. A function
+  with effects has no instance.
 - `Std.Prelude` declares at least `Eq`, `Ord`, `Show`, `Num`, `Append`,
   `Functor`, `Applicative`, `Monad`, with instances for the built-in types,
   `Option`, `Result` and `Array` where they make sense. `Eq`, `Ord` and
@@ -1047,7 +1051,8 @@ kelp check [--json] <file-or-dir>...             type-check only
 kelp build [--release] [-o binary] <Main.kelp>   emit Go and run `go build`
 kelp run <Main.kelp> [-- args]                   build and run
 kelp test [--json] [--filter name] [--seed n] <file-or-dir>...   run tests
-kelp bench <file-or-dir>...                      run benchmarks
+kelp bench [--json] [--filter name] [--benchtime t] <file-or-dir>...
+                                                 run benchmarks
 kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API
@@ -1101,7 +1106,8 @@ dependencies, and is bypassed with `--no-cache`.
 
 A failed `Test.assert` fails the test and reports the location of the call;
 `Test.assertEqual` also shows both values. `Test.assertNotEqual` exists, and each test
-has a timeout. There are no setup hooks, no expected-failure marker and no
+has a timeout, 30 seconds unless `--timeout` says otherwise. A pure test that
+times out cannot be stopped, since Go cannot, and runs on until the run ends. There are no setup hooks, no expected-failure marker and no
 assertion messages. A benchmark is a top-level function with no parameters
 whose requirements include `Bench`, and `kelp bench` runs them.
 
@@ -1306,6 +1312,8 @@ Approved for now:
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
   methods, but cannot appear in a top-level signature.
+- Tests of modules that reach Go code through a local `replace` in `go.mod` are
+  not cached.
 - `kelp` never downloads Go modules; Nix or `go mod download` provides them.
 - No language server, REPL or debugger; agents use `kelp check --json` and
   `kelp doc`.

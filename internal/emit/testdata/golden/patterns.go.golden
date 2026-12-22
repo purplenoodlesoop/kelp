@@ -642,7 +642,7 @@ func V_pick[TP_a_0, TP_b_0 any](deq_79 *LStd_Prelude.D_Eq[TP_a_0], p_80 A_Pair[L
 }
 
 func V_firsts(dfunctor_86 *LStd_Prelude.D_Functor, xs_87 any) any {
-	return dfunctor_86.M0(nil, xs_87, func(ctx *rt.Ctx, T_17 any) any {
+	return dfunctor_86.M0(nil, "Std.Prelude.Array(Std.Prelude.Int)", "Std.Prelude.Int", xs_87, func(ctx *rt.Ctx, T_17 any) any {
 		x_88 := rt.Unbox[[]int64](T_17)
 		if len(x_88) == 0 {
 			_ = x_88
@@ -679,8 +679,8 @@ func V_marks(TH_0 *H_Trace, o_90 LStd_Prelude.A_Option[int64]) struct{} {
 }
 
 func V_traced(action_92 func(*rt.Ctx) struct{}) []int64 {
-	T_31 := LStd_Prelude.V_runState[[]int64, struct{}](nil, []int64{}, func(ctx *rt.Ctx) struct{} {
-		T_28 := rt.Get[*rt.H_State[[]int64]](ctx, "Std.Prelude.State")
+	T_31 := LStd_Prelude.V_runState[[]int64, struct{}](nil, "Std.Prelude.Array(Std.Prelude.Int)", []int64{}, func(ctx *rt.Ctx) struct{} {
+		T_28 := rt.Get[*rt.H_State[[]int64]](ctx, "Std.Prelude.State", "Std.Prelude.Array(Std.Prelude.Int)")
 		T_29 := &H_Trace{
 			O_mark: func(n_93 int64) struct{} {
 				return T_28.O_update(func(all_94 []int64) []int64 {
@@ -688,7 +688,7 @@ func V_traced(action_92 func(*rt.Ctx) struct{}) []int64 {
 				})
 			},
 		}
-		T_30 := rt.Push(ctx, "Main.Trace", T_29)
+		T_30 := rt.Push(ctx, "Main.Trace", "", T_29)
 		return action_92(T_30)
 	})
 	seen_95 := T_31.F1
@@ -697,7 +697,7 @@ func V_traced(action_92 func(*rt.Ctx) struct{}) []int64 {
 
 func V_effectsInBodies(TH_0 *rt.H_Test) struct{} {
 	return TH_0.O_assertEqual(any([]int64{int64(1), int64(1), int64(1), int64(9), int64(10)}), any(V_traced(func(ctx *rt.Ctx) struct{} {
-		T_33 := rt.Get[*H_Trace](ctx, "Main.Trace")
+		T_33 := rt.Get[*H_Trace](ctx, "Main.Trace", "")
 		_ = V_marks(T_33, LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)})
 		_ = V_marks(T_33, LStd_Prelude.A_Option[int64]{Tag: 1})
 		_ = V_marks(T_33, LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(3)})
@@ -1408,7 +1408,7 @@ func V_anyTests(TH_0 *rt.H_Test) struct{} {
 
 func V_typeTests(TH_0 *rt.H_Test) struct{} {
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: "cannot open /nonexistent/kelp"}), any(V_attempt(func(ctx *rt.Ctx) struct{} {
-		T_72 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail")
+		T_72 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
 		T_73, T_74 := G_Os.Open("/nonexistent/kelp")
 		if T_74 != nil {
 			T_72.O_raise(T_74)
@@ -1421,7 +1421,7 @@ func V_typeTests(TH_0 *rt.H_Test) struct{} {
 		return struct{}{}
 	})), rt.Sp("Main.kelp", 11849, 408, 3, 11969, 411, 6))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: "path /nonexistent/kelp"}), any(V_onlyRemove(V_attempt(func(ctx *rt.Ctx) struct{} {
-		T_75 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail")
+		T_75 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
 		T_76, T_77 := G_Os.ReadDir("/nonexistent/kelp")
 		if T_77 != nil {
 			T_75.O_raise(T_77)
@@ -1435,7 +1435,7 @@ func V_typeTests(TH_0 *rt.H_Test) struct{} {
 		return struct{}{}
 	}))), rt.Sp("Main.kelp", 11972, 412, 3, 12130, 415, 20))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: "not a number"}), any(V_attempt(func(ctx *rt.Ctx) struct{} {
-		T_79 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail")
+		T_79 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
 		T_80, T_81 := G_Strconv.Atoi("x")
 		if T_81 != nil {
 			T_79.O_raise(T_81)
@@ -1469,7 +1469,7 @@ func V_typeTests(TH_0 *rt.H_Test) struct{} {
 }
 
 func V_attempt(action_126 func(*rt.Ctx) struct{}) LStd_Prelude.A_Result[string, struct{}] {
-	T_87 := LStd_Prelude.V_try[struct{}, error](nil, action_126)
+	T_87 := LStd_Prelude.V_try[struct{}, error](nil, "Std.Go.Error", action_126)
 	if T_87.Tag == 1 {
 		value_127 := T_87.Ok_0
 		return LStd_Prelude.A_Result[string, struct{}]{Tag: 1, Ok_0: value_127}

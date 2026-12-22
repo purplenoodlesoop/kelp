@@ -2,7 +2,7 @@ package emit
 
 // A generator of random matches. Values of random types are matched against
 // random arms: nested variants, tuples, records, arrays with and without a
-// rest, literals, alternatives, `as` and guards. An interpreter of patterns
+// rest, literals of every type, alternatives, `as` and guards. An interpreter of patterns
 // written here says which arm a value takes and what it binds, and the
 // compiled programs must agree.
 //
@@ -31,6 +31,7 @@ import (
 // mtype is a type of the generated matches.
 type mtype struct {
 	kind mkind
+	lits *mlits // mLits
 	args []*mtype
 }
 
@@ -41,6 +42,7 @@ const (
 	mBool
 	mStr
 	mColor
+	mLits
 	mOption
 	mTuple
 	mRecord
@@ -48,7 +50,27 @@ const (
 	mArray
 )
 
-// mval is a value: a number for mInt and mBool, a tag for variants.
+// mlits is a type matched by literals of which a few values are tried: a
+// number type, at its limits among others, or Char.
+type mlits struct {
+	name string
+	vals []string
+}
+
+var litTypes = []*mlits{
+	{"Int", []string{"-9223372036854775808", "-1", "0", "9223372036854775807"}},
+	{"Int8", []string{"-128", "-1", "0", "127"}},
+	{"Int16", []string{"-32768", "-1", "0", "32767"}},
+	{"Int32", []string{"-2147483648", "-1", "0", "2147483647"}},
+	{"UInt8", []string{"0", "1", "128", "255"}},
+	{"UInt16", []string{"0", "1", "32768", "65535"}},
+	{"UInt32", []string{"0", "1", "2147483648", "4294967295"}},
+	{"UInt64", []string{"0", "1", "9223372036854775808", "18446744073709551615"}},
+	{"Char", []string{"'a'", "'('", `'\''`, `'\n'`, "'é'", "'😀'"}},
+}
+
+// mval is a value: a number for mInt and mBool, an index for mLits, a tag
+// for variants.
 type mval struct {
 	n    int64
 	s    string
@@ -66,6 +88,8 @@ func (t *mtype) String() string {
 		return "String"
 	case mColor:
 		return "Color"
+	case mLits:
+		return t.lits.name
 	case mOption:
 		return "Option<" + arg(0) + ">"
 	case mTuple:
@@ -78,7 +102,7 @@ func (t *mtype) String() string {
 	return "Array<" + arg(0) + ">"
 }
 
-const matchPrelude = `type Color = Red | Green | Blue
+var matchPrelude = litCodes() + `type Color = Red | Green | Blue
 
 type Shape<a> = Dot | Circle(a) | Rect(a width, Int height)
 
@@ -132,6 +156,19 @@ Int codeArray(Array<a> xs, Int fn(a) code) {
 
 `
 
+// litCodes are the functions that number the values of the literal types.
+func litCodes() string {
+	var b strings.Builder
+	for _, l := range litTypes {
+		body := "0"
+		for i, v := range l.vals {
+			body = fmt.Sprintf("if x == %s { %d } else { %s }", v, 21+i, body)
+		}
+		fmt.Fprintf(&b, "Int codeLit%s(%s x) {\n  %s\n}\n\n", l.name, l.name, body)
+	}
+	return b.String()
+}
+
 // code is the Kelp expression that turns x into a number, and num the
 // number.
 func (t *mtype) code(x string) string {
@@ -150,6 +187,8 @@ func (t *mtype) code(x string) string {
 		return "codeString(" + x + ")"
 	case mColor:
 		return "codeColor(" + x + ")"
+	case mLits:
+		return "codeLit" + t.lits.name + "(" + x + ")"
 	case mOption:
 		return "codeOption(" + x + ", " + inner(0) + ")"
 	case mTuple:
@@ -172,6 +211,8 @@ func (t *mtype) num(v mval) int64 {
 		return map[string]int64{"": 4, "a": 5}[v.s] + map[bool]int64{true: 6}[v.s != "" && v.s != "a"]
 	case mColor:
 		return 7 + v.n
+	case mLits:
+		return 21 + v.n
 	case mOption:
 		if v.n == 0 {
 			return 11
@@ -208,6 +249,8 @@ func (t *mtype) lit(v mval) string {
 		return strconv.Quote(v.s)
 	case mColor:
 		return [3]string{"Red", "Green", "Blue"}[v.n]
+	case mLits:
+		return t.lits.vals[v.n]
 	case mOption:
 		if v.n == 0 {
 			return "None"
@@ -241,11 +284,14 @@ type matchGen struct {
 }
 
 func (g *matchGen) typ(depth int) *mtype {
-	k := mkind(g.r.Intn(9))
+	k := mkind(g.r.Intn(10))
 	if depth == 0 {
-		k = mkind(g.r.Intn(4))
+		k = mkind(g.r.Intn(5))
 	}
 	t := &mtype{kind: k}
+	if k == mLits {
+		t.lits = litTypes[g.r.Intn(len(litTypes))]
+	}
 	n := map[mkind]int{mOption: 1, mShape: 1, mArray: 1, mTuple: 2, mRecord: 2}[k]
 	for range n {
 		t.args = append(t.args, g.typ(depth-1))
@@ -263,6 +309,8 @@ func (g *matchGen) val(t *mtype) mval {
 		return mval{s: []string{"", "a", "b"}[g.r.Intn(3)]}
 	case mColor:
 		return mval{n: int64(g.r.Intn(3))}
+	case mLits:
+		return mval{n: int64(g.r.Intn(len(t.lits.vals)))}
 	case mOption:
 		if g.r.Intn(3) == 0 {
 			return mval{}
@@ -376,7 +424,7 @@ func (g *matchGen) pat(t *mtype, depth int, need map[string]*mtype) mpat {
 		return mpat{src: src, match: func(v mval, _ map[string]mval) bool { return ok(v) }}
 	}
 	switch t.kind {
-	case mInt, mBool, mStr, mColor:
+	case mInt, mBool, mStr, mColor, mLits:
 		w := g.val(t)
 		return constant(t.lit(w), func(v mval) bool { return v.n == w.n && v.s == w.s })
 	case mOption:

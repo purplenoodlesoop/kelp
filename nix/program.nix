@@ -146,11 +146,15 @@ let
       ) modules;
     };
 
+  # The wrapper libraries import Go packages of the program's go.mod, so
+  # each program compiles those it uses.
+  wrappers = scan (lib.filterAttrs (name: _: lib.hasPrefix "Lib." name) (modulesIn ../lib));
+
   # Fails for a module that is missing or imports itself, however indirectly.
   checked =
     modules: roots:
     let
-      known = std.modules // modules;
+      known = std.modules // wrappers // modules;
       closure = genericClosure {
         startSet = map (key: { inherit key; }) roots;
         operator =
@@ -161,7 +165,12 @@ let
               { key = dep; }
             else
               throw "kelp: ${fileOf key} imports ${dep}, but there is no file ${fileOf dep} in ${
-                if lib.hasPrefix "Std." dep then "the standard library" else "the project"
+                if lib.hasPrefix "Std." dep then
+                  "the standard library"
+                else if lib.hasPrefix "Lib." dep then
+                  "the wrapper libraries"
+                else
+                  "the project"
               }"
           ) known.${key}.deps;
       };
@@ -205,12 +214,16 @@ in
   cgoInputs ? [ ],
   # A release build is one derivation: it compiles the program as a whole.
   release ? false,
+  # The longest a test may take, "90s"; null for the default of kelp test.
+  testTimeout ? null,
   # Another go.mod than the one in src.
   goMod ? src + "/go.mod",
 }:
 let
-  files = lib.filterAttrs (name: _: !lib.hasPrefix "Std." name) (modulesIn src);
-  modules = scan files;
+  modules = scan (
+    lib.filterAttrs (name: _: !lib.hasPrefix "Std." name && !lib.hasPrefix "Lib." name) (modulesIn src)
+  );
+  sources = wrappers // modules;
   own = filter (module: !hasAttr module std.modules);
 
   modPath = lib.findFirst (l: l != null) null (
@@ -320,7 +333,7 @@ let
     roots:
     let
       names = own (checked modules roots);
-      goPaths = lib.naturalSort (lib.unique (lib.concatMap (m: modules.${m}.go) names));
+      goPaths = lib.naturalSort (lib.unique (lib.concatMap (m: sources.${m}.go) names));
       foreign = lib.any foreignGo goPaths;
       goProject = goProjectFor goPaths;
       goPackages = (if foreign then withC else stepWith) "kelp-go-packages" (
@@ -339,7 +352,7 @@ let
         // lib.genAttrs names (
           module:
           let
-            m = modules.${module};
+            m = sources.${module};
           in
           api {
             inherit module;
@@ -356,7 +369,7 @@ let
             ];
           }
         );
-      impls = lib.genAttrs names (
+      impls = lib.genAttrs (filter (m: !hasAttr m wrappers) names) (
         module:
         step "kelp-${module}-impl" (
           [
@@ -391,7 +404,7 @@ let
           )
           {
             # Too long for a command line in a large program.
-            impls = concatStringsSep "\n" (map (m: "${impls.${m}}") names);
+            impls = concatStringsSep "\n" (lib.mapAttrsToList (_: impl: "${impl}") impls);
             passAsFile = [ "impls" ];
           };
     };
@@ -400,22 +413,10 @@ let
 
   testModules = filter (m: modules.${m}.mayTest || modules.${m}.pureTests != [ ]) (attrNames modules);
 
-  run =
-    name: binary: args:
-    derivation {
-      inherit name;
-      inherit (pkgs.stdenv.hostPlatform) system;
-      builder = pkgs.runtimeShell;
-      args = [
-        "-c"
-        ''
-          if results=$("$@"); then echo "$results" >"$out"; else echo "$results"; exit 1; fi
-        ''
-        "test"
-        "${binary}/bin/tests"
-      ]
-      ++ args;
-    };
+  timeout = lib.optionals (testTimeout != null) [
+    "--timeout"
+    testTimeout
+  ];
 
   testBinary =
     module:
@@ -436,11 +437,32 @@ let
     in
     map (test: {
       name = "${module}.${test}";
-      value = run "kelp-test-${module}.${test}" binary [ test ];
+      value = step "kelp-test-${module}.${test}" (
+        [
+          "run-tests"
+          "--tests"
+          "${binary}"
+        ]
+        ++ timeout
+        ++ [
+          "--"
+          test
+        ]
+      );
     }) pure
     ++ lib.optional modules.${module}.mayTest {
       name = "${module}-other";
-      value = run "kelp-test-${module}-other" binary ([ "--except" ] ++ pure);
+      value = step "kelp-test-${module}-other" (
+        [
+          "run-tests"
+          "--tests"
+          "${binary}"
+          "--except"
+        ]
+        ++ timeout
+        ++ [ "--" ]
+        ++ pure
+      );
     };
 
   checks = listToAttrs (lib.concatMap testsOf testModules);
@@ -484,8 +506,8 @@ else
   // {
     meta.mainProgram = name;
     # Each module's derivations.
-    modules = lib.genAttrs program.names (m: {
+    modules = lib.mapAttrs (m: impl: {
+      inherit impl;
       api = program.apis.${m};
-      impl = program.impls.${m};
-    });
+    }) program.impls;
   }

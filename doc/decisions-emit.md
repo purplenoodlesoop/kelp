@@ -12,9 +12,11 @@ ones there are so far.
 - Whether a type is too large is decided for the types it holds first. A field of a type variable counts 16 bytes, so the layout is that of the declaration and every module computes the same one.
 - In a pointer layout, a single variant without fields is `nil`; several are shared static values, or allocated when the type is generic, since Go has no generic variables.
 - `()` is `struct{}` everywhere, also as a result: it costs nothing and generic code needs a value. The design drops it from results and parameters.
+- `Char` is `rt.Char`, a defined type over `int32`, so that `rt.Show` and `rt.Equal` can tell a character from an `Int32`. A Go `[]rune`, `*rune` or map of runes is seen as one of `rt.Char` through `rt.Cast`, without copying; characters inside are not checked to be valid.
+- A Go named number type uses the functions of its underlying type's instances with Go conversions around them, and a dictionary converted by `DC_<Class>`.
 - `Never` is the empty struct type `rt.Never`; no code builds one.
 - A function value takes a `*rt.Ctx` first only when its type has a row variable or an effect with a handler. A pure function, or one that needs only `Go`, is a plain Go function, so most callbacks cross to Go as they are.
-- Such a context holds typed handlers and finds them by effect and handler type. The design gives a function value one hidden parameter per effect instead; then its Go type would change with every instantiation of its row and need a wrapper at each. A handler is looked up at most once per call of the value.
+- Such a context holds typed handlers and finds them by effect and by the text of the Kelp types the effect is for (`"Std.Prelude.Array(Std.Prelude.String)"`), never by Go type: `Array<String>` and `Go.Slice<String>` are one Go type and two effects. The text is a constant where the types are known. A generic function receives the text of a type variable as a hidden string, after its dictionaries, when the variable occurs in an effect label anywhere in its type, declared types and required classes included, or under a higher-kinded variable (`internal/emit/keys.go`). The design gives a function value one hidden parameter per effect instead; then its Go type would change with every instantiation of its row and need a wrapper at each. A handler is looked up at most once per call of the value.
 - A dictionary is a pointer to a struct of typed fields: `S<i>` for superclasses, `M<i>` for methods. A method that needs no conversion is the instance's method function itself.
 - A constant is computed on first use (`rt.Lazy`); a generic one on every use.
 
@@ -63,11 +65,13 @@ ones there are so far.
 ## Go calls
 
 - When Go returns an error, the call raises it in the `Fail` handler, which never returns. Results are then checked for nil and converted.
+- A rune that Go returns, or passes to a Kelp function, and that is no character (-1, a surrogate) is a crash naming the function, like a nil.
 - Parameters that Go passes to a Kelp function are checked for nil like results.
 
 ## Runtime behaviour
 
 - Integer arithmetic wraps; `/` and `%` truncate toward zero. A Float product is converted explicitly, so that Go never fuses it with an addition and every build rounds alike.
+- A literal at a type known only at run time is checked against its range there, and a failure reports the literal's position. Where Go's type parameter is one of the common number types the check is a comparison, otherwise it recovers the instance's failure (`rt.Literal`).
 - Floats show in the shortest form that reads back, with `.0` when that would look like an integer. `rt.Show` prints values as Kelp source: `User(name = "Ann", age = 3)`, `(age = 3, name = "Ann")`, `[Some(1), None]`.
 - A crash prints `error: <file>:<line>: <message>` on standard error and exits with status 1. The location is the innermost line of the program on the stack, relative to the project; `unreachable` and literals out of range know their exact position and print the column too. A panic raised by Go code prints `panic: ` before its message, and its Go stack.
 - A crash inside a test fails the test with the same text, and the test's own span.
@@ -76,5 +80,5 @@ ones there are so far.
 - `Std.Go.sliceToArray` and `arrayToSlice` keep elements as they are: a Go `int` stays `Go.Int`.
 - `rt.Show` prints a `Secret` as `***`, so a failed assertion does not reveal it.
 - `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
-- Hashes are the same in every run.
+- `Hash.hash` depends on the value and the seed only. A value of several parts hashes one part with the hash of the one before as the seed.
 - `using` is a Go `defer`. A failure of the release takes the place of the failure of the use.

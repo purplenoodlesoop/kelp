@@ -1,0 +1,59 @@
+{
+  "command": "test",
+  "flags": [
+    "--filter",
+    "add"
+  ],
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Sums",
+        "test": "adds",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sums",
+        "test": "addsAgain",
+        "pure": false,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  },
+  "steps": [
+    {
+      "flags": [
+        "--filter",
+        "Sums.sub"
+      ],
+      "checked": null,
+      "want": {
+        "exit": 1,
+        "tests": [
+          {
+            "module": "Sums",
+            "test": "subtracts",
+            "pure": true,
+            "status": "fail",
+            "line": 6,
+            "message": "assertEqual failed\n  expected: 1\n  actual:   0"
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "flags": [
+        "--filter",
+        "nothing"
+      ],
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "diagnostics": []
+      }
+    }
+  ]
+}

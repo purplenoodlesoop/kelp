@@ -283,6 +283,7 @@ in
     t:
     !elem t.requires [
       "Test"
+      "Bench"
       "Go"
       "Async"
       "Go, Async"

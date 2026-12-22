@@ -1,0 +1,72 @@
+// String interpolation: a String as it is, anything else through Show.
+
+import Std.Array
+
+type Point(Int x, Int y)
+
+instance Show<Point> {
+  show(p) { "<${p.x}, ${p.y}>" }
+}
+
+effect Ask {
+  String ask(Int n)
+}
+
+String shown[Show<a>](a x) {
+  "[${x}]"
+}
+
+parts[Test]() {
+  name = "Ann"
+  Test.assertEqual("hello Ann!", "hello ${name}!")
+  Test.assertEqual("Ann", "${name}")
+  Test.assertEqual("AnnAnn", "${name}${name}")
+  Test.assertEqual("1 2.5 True () 'c' [1, 2] Some(\"q\")", "${1} ${2.5} ${1 < 2} ${()} ${'c'} ${[1, 2]} ${Some("q")}")
+  Test.assertEqual("at <1, 2>", "at ${Point(x = 1, y = 2)}")
+  Test.assertEqual("3 is odd", "${1 + 2} is ${if 3 % 2 == 0 { "even" } else { "odd" }}")
+}
+
+nesting[Test]() {
+  name = "Ann"
+  Test.assertEqual("a b Ann c d", "a ${"b ${name} c"} d")
+  Test.assertEqual("n = 6", "n = ${{
+    n = 5
+    n + 1
+  }}")
+  Test.assertEqual("{} } $" ++ "{ $ $5", "{} } \${ $ $5")
+  Test.assertEqual("Ann}", "${(first = name, second = "}").first}}")
+}
+
+generic[Test]() {
+  Test.assertEqual("[1]", shown(1))
+  // Only a value whose type is known to be String is inserted without quotes.
+  Test.assertEqual("[\"s\"]", shown("s"))
+  f = (x) -> "${x}!"
+  Test.assertEqual("s!", f("s"))
+}
+
+severalLines[Test]() {
+  name = "Ann"
+  text = """
+    Dear ${name},
+      you are ${40 + 2}.
+
+    "Bye"
+    """
+  Test.assertEqual("Dear Ann,\n  you are 42.\n\n\"Bye\"", text)
+}
+
+order[Test]() {
+  (text, seen) = runState([], () -> match "${Ask.ask(1)} ${Array.length([Ask.ask(2)])} ${Ask.ask(3)}" {
+    Ask.ask(n) -> {
+      State.update((xs) -> xs ++ [n])
+      "a${n}"
+    }
+  })
+  Test.assertEqual("a1 1 a3", text)
+  Test.assertEqual([1, 2, 3], seen)
+}
+
+showIsSource[Test]() {
+  Test.assertEqual("\"\\\${x} $\"", Show.show("\${x} $"))
+}

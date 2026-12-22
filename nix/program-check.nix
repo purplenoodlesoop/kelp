@@ -17,7 +17,9 @@ let
     ))
     builtins.attrNames
     (map (name: lib.importJSON (tests + "/${name}/case.json") // { inherit name; }))
-    (builtins.filter (c: !(c ? serve) && !(c ? steps) && (c.want.diagnostics or [ ]) == [ ]))
+    (builtins.filter (
+      c: !(c ? serve) && !(c ? steps) && !(c ? lib) && !(c ? gomod) && (c.want.diagnostics or [ ]) == [ ]
+    ))
   ];
 
   programFor =
@@ -51,8 +53,8 @@ let
       "run ${case.name} ${want} ${program}/bin/${program.meta.mainProgram}"
     else if case.command == "test" then
       "tests ${case.name} ${want} ${
-        lib.concatMapStringsSep " " (b: "${b}/bin/tests") (builtins.attrValues program.testBinaries)
-      }"
+        lib.escapeShellArg (toString (case.flags or [ ]))
+      } ${toString (builtins.attrValues program.testBinaries)}"
     else
       "";
 
@@ -90,6 +92,7 @@ assert edits;
 pkgs.runCommand "per-module"
   {
     nativeBuildInputs = [
+      kelp
       pkgs.curl
       pkgs.jq
     ];
@@ -108,10 +111,14 @@ pkgs.runCommand "per-module"
         fail "$name" "different error output"
     }
     tests() {
-      name=$1 want=$2
-      shift 2
+      name=$1 want=$2 flags=$3
+      shift 3
       : >results
-      for binary; do "$binary" --except >>results || true; done
+      for dir; do
+        rm -rf ran
+        kelp compile-module run-tests --tests "$dir" --out ran --except $flags || true
+        cat ran/results.jsonl >>results
+      done
       diff <(jq -c '.tests[] | [.module, .test, .pure, .status, .line // null]' "$want" | sort) \
         <(jq -c --slurpfile want "$want" '. as $r
             | ($want[0].tests[] | select(.module == $r.module and .test == $r.test)) as $w
@@ -123,7 +130,7 @@ pkgs.runCommand "per-module"
 
     ${lib.getExe synthetic} >stdout
     diff ${../tests/nix_modules/stdout} stdout || fail nix_modules "different output"
-    ${lib.concatMapStringsSep "\n" (c: "cat ${c} >/dev/null") (builtins.attrValues synthetic.checks)}
+    cat ${lib.concatMapStringsSep " " (c: "${c}/results.jsonl") (builtins.attrValues synthetic.checks)}
 
     PORT=18473 ${lib.getExe http} &
     server=$!

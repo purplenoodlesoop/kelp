@@ -1,7 +1,6 @@
 package check
 
 import (
-	"math"
 	"strings"
 
 	"kelp/internal/core"
@@ -186,9 +185,9 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			return ce
 		}
 	}
-	if isNumberLiteral(e) && !c.numericType(want) {
-		c.add(diag.Errorf(CodeTypeMismatch, e.Span(), "type mismatch: expected %s, found an integer literal", c.show(want)[0]).
-			WithNote("integer literals have a number type: Int, Int32, Float or another type with a Num instance"))
+	if class, what, ok := literalClass(e); ok && c.classByQ[class] != nil && !c.numericType(want, class) {
+		c.add(diag.Errorf(CodeTypeMismatch, e.Span(), "type mismatch: expected %s, found %s", c.show(want)[0], what).
+			WithNote("%s", literalNote(class)))
 		ce, _ := c.infer(x, e)
 		return ce
 	}
@@ -196,43 +195,18 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 	return c.fits(x, e, ce, want, got)
 }
 
-// numericType reports whether t could be the type of an integer literal:
-// anything but a known type constructor without a Num instance.
-func (c *checker) numericType(t types.Type) bool {
-	z := types.Zonk(t)
-	if types.ContainsError(z) {
-		return true
-	}
-	hq, ok := types.HeadName(z)
-	if !ok {
-		_, isRecord := z.(*types.Record)
-		_, isFunc := z.(*types.Func)
-		return !isRecord && !isFunc
-	}
-	return c.instances[types.InstanceID{Class: types.NumClass, Head: hq}] != nil
-}
-
 func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 	switch e := e.(type) {
 	case *syntax.IntLit:
 		return c.intLit(x, e.Span(), e.Value, e.Neg)
 	case *syntax.FloatLit:
-		v := e.Value
-		if e.Neg {
-			v = -v
-		}
-		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Float}, Kind: core.LitFloat, Float: v}, types.Float
+		return c.floatLit(x, e.Span(), e.Text, e.Neg)
 	case *syntax.StringLit:
 		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.String}, Kind: core.LitString, Str: e.Value}, types.String
 	case *syntax.CharLit:
-		c.add(notBuilt(e.Span(), "a character literal"))
-		return errExpr(e.Span()), types.ErrorType
+		return charLit(e.Span(), e.Value), types.Char
 	case *syntax.InterpString:
-		c.add(notBuilt(e.Span(), "string interpolation"))
-		for _, p := range e.Exprs {
-			c.infer(x, p)
-		}
-		return errExpr(e.Span()), types.ErrorType
+		return c.interpolate(x, e)
 	case *syntax.BoolLit:
 		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Bool}, Kind: core.LitBool, Bool: e.Value}, types.Bool
 	case *syntax.UnitLit:
@@ -318,33 +292,7 @@ func (c *checker) inferPipe(x *ctx, p *syntax.Pipe) (core.Expr, types.Type) {
 }
 
 // ---------------------------------------------------------------------------
-// Literals
-
-func (c *checker) intLit(x *ctx, span diag.Span, v uint64, neg bool) (core.Expr, types.Type) {
-	t := c.meta()
-	num := c.classByQ[types.NumClass]
-	if num == nil {
-		c.errorf(CodeNoInstance, span, "integer literals need the class Num")
-		return errExpr(span), types.ErrorType
-	}
-	fi := findMethod(num, types.FromInt.Method)
-	val := int64(v)
-	if neg {
-		val = -val
-	}
-	lit := &core.Lit{Info: core.Info{Span: span, Type: types.Int}, Kind: core.LitInt, Int: val}
-	m := &core.Method{Info: core.Info{Span: span, Type: &types.Func{Params: []types.Type{types.Int}, Result: t, Effects: types.PureRow()}},
-		Class: num.Name, Name: types.FromInt.Method, Index: fi.Index}
-	x.b.wanted = append(x.b.wanted, &wanted{c: types.Constraint{Class: num.Name, Type: t}, slot: &m.Dict, span: span, literal: true})
-	call := &core.Call{Info: core.Info{Span: span, Type: t}, Fn: m, Args: []core.Expr{lit}}
-	c.litCalls[call] = litInfo{value: v, neg: neg}
-	return call, t
-}
-
-type litInfo struct {
-	value uint64
-	neg   bool
-}
+// Class methods
 
 func findMethod(cl *types.ClassInfo, name string) *types.MethodInfo {
 	for _, m := range cl.Methods {
@@ -573,6 +521,10 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 				if obj == nil {
 					return bad()
 				}
+				if obj.Kind == types.GoObjType && obj.Func != nil && !hasNames(e) {
+					// The conversion of a number to a Go named number type.
+					return c.goCall(x, e, obj, nil, q.String())
+				}
 				if obj.Kind == types.GoObjType {
 					c.add(notBuilt(e.Span(), "creating or converting to a value of a Go type ("+q.String()+")"))
 					return bad()
@@ -640,15 +592,19 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 	return c.applyFn(x, e, fnCore, ft, name)
 }
 
-func isNumberLiteral(e syntax.Expr) bool {
-	_, ok := stripParens(e).(*syntax.IntLit)
-	return ok
-}
-
 func (c *checker) inferArgs(x *ctx, args []*syntax.Arg) {
 	for _, a := range args {
 		c.infer(x, a.Value)
 	}
+}
+
+func hasNames(e *syntax.Call) bool {
+	for _, a := range e.Args {
+		if a.Name != nil {
+			return true
+		}
+	}
+	return e.Spread != nil
 }
 
 // namedArgs reports named arguments or "..." where there are no fields.
@@ -939,8 +895,10 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 		case *syntax.ExprStmt:
 			ce, t := c.infer(&inner, st.X)
 			// A number of no particular type is an Int, not "()".
-			if m, ok := types.Resolve(t).(*types.Meta); ok && c.isLiteralType(m) {
-				m.Ref = types.Int
+			if m, ok := types.Resolve(t).(*types.Meta); ok {
+				if d := c.literalDefault(m); d != nil {
+					m.Ref = d
+				}
 			}
 			if err := c.supply.Unify(types.Unit, t); err != nil && !types.ContainsError(t) {
 				s := c.show(t)[0]
@@ -1009,8 +967,8 @@ func (c *checker) inferIf(x *ctx, e *syntax.If, want types.Type) (core.Expr, typ
 		tt := core.TypeOf(then)
 		shown := ""
 		if isNumberLiteral(e.Then.Result) {
-			if _, isMeta := types.Resolve(tt).(*types.Meta); isMeta {
-				shown = "Int"
+			if m, isMeta := types.Resolve(tt).(*types.Meta); isMeta {
+				shown = types.TypeString(c.literalDefault(m))
 			}
 		}
 		if shown == "" {
@@ -1236,20 +1194,4 @@ func (c *checker) inferAbort(x *ctx, e *syntax.Abort) (core.Expr, types.Type) {
 	v := c.check(x, e.Value, x.clause.result)
 	t := c.meta()
 	return &core.Abort{Info: core.Info{Span: e.Span(), Type: t}, Handle: x.clause.id, Value: v}, t
-}
-
-// litFits reports whether an integer literal fits the given kind.
-func litFits(v uint64, neg bool, k core.LitKind) bool {
-	switch k {
-	case core.LitInt32:
-		if neg {
-			return v <= 1<<31
-		}
-		return v <= math.MaxInt32
-	default:
-		if neg {
-			return v <= 1<<63
-		}
-		return v <= math.MaxInt64
-	}
 }

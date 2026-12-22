@@ -1,0 +1,68 @@
+/// Shapes and their areas.
+
+export import Geo.Point (Point, distance)
+
+/// A shape of the plane.
+type Shape =
+  /// Round.
+  | Circle(Float radius)
+  | Rect(Float width, Float height)
+
+/// Only this module can build one.
+opaque type Id(
+  /// Hidden documentation.
+  String value
+)
+
+type _Secret(Int value)
+
+type Name = String
+
+type App = [Go, Fail<String>]
+
+/// The unit circle.
+Shape unit = Circle(1.0)
+
+Int _hidden = 1
+
+/// The area of a shape.
+/// Never negative.
+Float area(Shape shape) {
+  match shape {
+    Circle(r) -> 3.14 * r * r,
+    Rect(w, h) -> w * h
+  }
+}
+
+Int _helper() {
+  1
+}
+
+/// Storage of shapes.
+effect Shapes {
+  /// Keeps a shape.
+  save(Shape shape),
+  Option<Shape> load(String id)
+}
+
+/// Things with a size.
+class Sized<a> {
+  /// How large it is.
+  Int size(a value),
+  Bool empty(a value) {
+    // Not part of the documentation.
+    Sized.size(value) == 0
+  }
+}
+
+instance Sized<Shape> {
+  size(_shape) {
+    1
+  }
+}
+
+instance Sized<_Secret> {
+  size(_secret) {
+    1
+  }
+}

@@ -24,30 +24,46 @@ type hFail[E any] struct{ O_raise func(E) any }
 
 func TestCtxPushGet(t *testing.T) {
 	inner, outer := &hAsk{func() int64 { return 1 }}, &hAsk{func() int64 { return 2 }}
-	c := Push(Push(Push(nil, "Ask", outer), "Other", 7), "Ask", inner)
-	if Get[*hAsk](c, "Ask") != inner || Get[int](c, "Other") != 7 {
+	c := Push(Push(Push(nil, "Ask", "", outer), "Other", "", 7), "Ask", "", inner)
+	if Get[*hAsk](c, "Ask", "") != inner || Get[int](c, "Other", "") != 7 {
 		t.Fatal("lookup")
 	}
-	// Labels of one effect with different type arguments, in either
-	// order: the handler's Go type tells them apart.
-	fi, fs := &hFail[int64]{}, &hFail[string]{}
-	for _, c := range []*Ctx{Push(Push(nil, "Fail", fi), "Fail", fs), Push(Push(nil, "Fail", fs), "Fail", fi)} {
-		if Get[*hFail[int64]](c, "Fail") != fi || Get[*hFail[string]](c, "Fail") != fs {
-			t.Fatal("labels with different arguments")
+	// Labels of one effect for different Kelp types, in either order, also
+	// when both are one Go type.
+	fi, fs := &hFail[[]string]{}, &hFail[[]string]{}
+	for _, c := range []*Ctx{Push(Push(nil, "Fail", "a", fi), "Fail", "b", fs), Push(Push(nil, "Fail", "b", fs), "Fail", "a", fi)} {
+		if Get[*hFail[[]string]](c, "Fail", "a") != fi || Get[*hFail[[]string]](c, "Fail", "b") != fs {
+			t.Fatal("labels with different types")
 		}
 	}
 	// Among identical labels the innermost wins.
-	fi2 := &hFail[int64]{}
-	if Get[*hFail[int64]](Push(Push(nil, "Fail", fi), "Fail", fi2), "Fail") != fi2 {
+	fi2 := &hFail[[]string]{}
+	if Get[*hFail[[]string]](Push(Push(nil, "Fail", "a", fi), "Fail", "a", fi2), "Fail", "a") != fi2 {
 		t.Fatal("innermost")
 	}
-	r := catch(func() { Get[*hAsk](c, "Missing") })
-	if e, ok := r.(*Error); !ok || !strings.Contains(e.Msg, "unhandled effect Missing") {
+	// A handler pushed in a boxed form.
+	boxed := &hFail[any]{func(e any) any { return e }}
+	if got := Get[*hFail[int64]](Push(nil, "Fail", "i", boxed), "Fail", "i").O_raise(3); got != int64(3) {
+		t.Fatalf("boxed: %v", got)
+	}
+	r := catch(func() { Get[*hAsk](c, "Missing", "x") })
+	if e, ok := r.(*Error); !ok || e.Msg != "unhandled effect Missing<x>" {
 		t.Fatalf("unhandled: %v", r)
 	}
-	r = catch(func() { Get[*hFail[float64]](Push(nil, "Fail", fi), "Fail") })
-	if e, ok := r.(*Error); !ok || !strings.Contains(e.Msg, "hFail[float64]") {
-		t.Fatalf("unhandled label: %v", r)
+}
+
+func TestRowKey(t *testing.T) {
+	cases := []struct {
+		parts []string
+		want  string
+	}{
+		{nil, ""}, {[]string{"b", "a"}, "a,b"}, {[]string{"b,a(x,y)", "", "a(x,y)"}, "a(x,y),a(x,y),b"},
+		{[]string{"Std.Prelude.Go", "f,Std.Prelude.Go"}, "Std.Prelude.Go,f"},
+	}
+	for _, c := range cases {
+		if got := RowKey(c.parts...); got != c.want {
+			t.Errorf("RowKey(%q) = %q, want %q", c.parts, got, c.want)
+		}
 	}
 }
 
@@ -112,8 +128,8 @@ func TestForeignPanicsPassThrough(t *testing.T) {
 }
 
 func TestRunState(t *testing.T) {
-	r := N_Std_Prelude_runState(nil, int64(10), func(c *Ctx) string {
-		h := Get[*H_State[int64]](c, "Std.Prelude.State")
+	r := N_Std_Prelude_runState(nil, "Int", int64(10), func(c *Ctx) string {
+		h := Get[*H_State[int64]](c, "Std.Prelude.State", "Int")
 		h.O_update(func(n int64) int64 { return n + 5 })
 		return h.O_modify(func(n int64) struct {
 			F0 any
@@ -129,8 +145,8 @@ func TestRunState(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 	// A change that crashes leaves the value.
-	r2 := N_Std_Prelude_runState(nil, int64(1), func(c *Ctx) bool {
-		h := Get[*H_State[int64]](c, "Std.Prelude.State")
+	r2 := N_Std_Prelude_runState(nil, "Int", int64(1), func(c *Ctx) bool {
+		h := Get[*H_State[int64]](c, "Std.Prelude.State", "Int")
 		return catch(func() { h.O_update(func(n int64) int64 { return n / zero(n) }) }) != nil
 	})
 	if !r2.F0 || r2.F1 != 1 {
@@ -309,11 +325,11 @@ func TestNatives(t *testing.T) {
 		t.Errorf("_int32FromInt out of range: %v", e)
 	}
 	at := Sp("Main.kelp", 0, 4, 7, 0, 4, 17)
-	r := catch(func() { Literal(at, func() int32 { return N_Std_Prelude__int32FromInt(5000000000) }) })
+	r := catch(func() { Literal(at, 5000000000, func() int32 { return N_Std_Prelude__int32FromInt(5000000000) }) })
 	if e, ok := r.(*Error); !ok || e.Msg != "the literal 5000000000 does not fit in Int32" || e.At != at {
 		t.Errorf("literal out of range: %v", r)
 	}
-	if Literal(at, func() int64 { return 5000000000 }) != 5000000000 {
+	if Literal(at, 5000000000, func() int64 { return 5000000000 }) != 5000000000 {
 		t.Error("Literal changed a value that fits")
 	}
 	if _, ok := catch(func() { N_Std_Prelude__intDiv(1, 0) }).(interface{ RuntimeError() }); !ok {
@@ -372,6 +388,50 @@ func TestRunTests(t *testing.T) {
 	}
 }
 
+func TestChars(t *testing.T) {
+	for _, r := range []rune{-1, 0xd800, 0x110000} {
+		text, _ := crash(catch(func() { ToChar(r, "pkg.F") }))
+		if !strings.Contains(text, "pkg.F produced the rune") {
+			t.Errorf("ToChar(%d): %s", r, text)
+		}
+	}
+	if ToChar('é', "pkg.F") != 'é' {
+		t.Error("ToChar changed a character")
+	}
+	// A slice of runes seen as one of characters is the same slice.
+	rs := []rune{'a', 'b'}
+	cs := Cast[[]Char](rs)
+	cs[1] = 'c'
+	if rs[1] != 'c' || len(cs) != 2 {
+		t.Errorf("Cast copied: %v %v", rs, cs)
+	}
+	if Equal(Char('a'), int32('a')) || Show([]Char{'a', '\''}) != `['a', '\'']` {
+		t.Error("a character is no number")
+	}
+	if got := Quote("a${b}$\r\x00\u200b"); got != `"a\${b}$\r\0\u{200b}"` {
+		t.Errorf("Quote: %s", got)
+	}
+}
+
+func TestNumberConversions(t *testing.T) {
+	bad := []func(){
+		func() { N_Std_Prelude__int8FromInt(128) }, func() { N_Std_Prelude__int8FromInt(-129) },
+		func() { N_Std_Prelude__uint8FromInt(-1) }, func() { N_Std_Prelude__uint8FromInt(256) },
+		func() { N_Std_Prelude__uint32FromInt(1 << 32) }, func() { N_Std_Prelude__uint64FromInt(-1) },
+	}
+	for i, f := range bad {
+		if _, ok := catch(f).(*RangeError); !ok {
+			t.Errorf("case %d: no range error", i)
+		}
+	}
+	if N_Std_Prelude__int8FromInt(-128) != -128 || N_Std_Prelude__uint64FromInt(math.MaxInt64) != math.MaxInt64 {
+		t.Error("a value that fits was changed")
+	}
+	if N_Std_Prelude__float32Show(float32(math.Inf(-1))) != "-Infinity" || N_Std_Prelude__float32Cmp(float32(math.NaN()), 1) != 1 {
+		t.Error("Float32")
+	}
+}
+
 // A slice of an array shares its storage, so appending to it must not write
 // into the rest of the array.
 func TestSliceIsClosed(t *testing.T) {
@@ -386,7 +446,7 @@ func TestSliceIsClosed(t *testing.T) {
 func TestStringHash(t *testing.T) {
 	seen := map[int64]string{}
 	add := func(s string) {
-		h := N_Std_Prelude__stringHash(s)
+		h := N_Std_Prelude__stringHash(s, 1)
 		if o, ok := seen[h]; ok && o != s {
 			t.Fatalf("%q and %q have the same hash", s, o)
 		}
@@ -409,8 +469,8 @@ func TestStringHash(t *testing.T) {
 	// The low bits, which a hash table uses, are spread evenly.
 	var buckets [64]int
 	for i := range 64000 {
-		buckets[uint64(N_Std_Prelude__intHash(int64(i)))%64]++
-		buckets[uint64(N_Std_Prelude__stringHash(strconv.Itoa(i)))%64]++
+		buckets[uint64(N_Std_Prelude__intHash(int64(i), 1))%64]++
+		buckets[uint64(N_Std_Prelude__stringHash(strconv.Itoa(i), 1))%64]++
 	}
 	for i, n := range buckets {
 		if n < 1700 || n > 2300 {

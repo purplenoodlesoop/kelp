@@ -1,0 +1,16 @@
+{
+  "command": "doc",
+  "args": [
+    "Lib.Greet"
+  ],
+  "lib": "lib",
+  "want": {
+    "exit": 0,
+    "stdout": "module Lib.Greet\n\n/// Greetings.\n\n/// A greeting for a name.\nString greeting(String name)\n",
+    "json": [
+      "{\"module\":\"Lib.Greet\",\"kind\":\"module\",\"doc\":\"Greetings.\",\"file\":\"$lib/Lib/Greet.kelp\"}",
+      "{\"module\":\"Lib.Greet\",\"name\":\"greeting\",\"kind\":\"function\",\"signature\":\"String greeting(String name)\",\"doc\":\"A greeting for a name.\",\"file\":\"$lib/Lib/Greet.kelp\",\"line\":4}"
+    ],
+    "diagnostics": []
+  }
+}

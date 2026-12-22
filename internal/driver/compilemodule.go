@@ -12,8 +12,10 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"kelp/internal/core"
 	"kelp/internal/diag"
@@ -35,6 +37,7 @@ import (
 //	impl         the bodies of a module, from its whole source
 //	link         a program
 //	link-tests   the test binary of one module
+//	run-tests    some of its tests
 //
 // Modules go through the same phases as in kelp build (session.go).
 
@@ -46,6 +49,7 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   impl        --api dir --source file [--entry]
   link        --name name --main module --go-mod file [--go-packages dir]
   link-tests  --name name --main module --go-mod file [--go-packages dir] [--expect name]...
+  run-tests   --tests dir [--except] [--timeout d] [--seed n] <test>...
 
 The link steps read the outputs of the impl steps, one per line, from the file
 that $implsPath names.
@@ -67,6 +71,10 @@ type moduleStep struct {
 	entry                      bool
 	name, main, goMod, impls   string
 	expect                     []string
+	tests                      string
+	except                     bool
+	timeout                    time.Duration
+	seed                       *int64
 	args                       []string
 }
 
@@ -96,6 +104,14 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.main, "main", "", "")
 	fs.StringVar(&st.goMod, "go-mod", "", "")
 	fs.Var((*listFlag)(&st.expect), "expect", "")
+	fs.StringVar(&st.tests, "tests", "", "")
+	fs.BoolVar(&st.except, "except", false, "")
+	fs.DurationVar(&st.timeout, "timeout", 0, "")
+	fs.Func("seed", "", func(v string) error {
+		n, err := strconv.ParseInt(v, 10, 64)
+		st.seed = &n
+		return err
+	})
 	if err := fs.Parse(args[1:]); err != nil {
 		return nil, &usageError{err.Error()}
 	}
@@ -104,6 +120,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 		"go-std": {"out"}, "go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
 		"api": {"out", "runtime", "module"}, "impl": {"out", "api", "source"},
 		"link": {"out", "name", "main", "go-mod"}, "link-tests": {"out", "name", "main", "go-mod"},
+		"run-tests": {"out", "tests"},
 	}[st.step]
 	if required == nil {
 		return nil, &usageError{fmt.Sprintf("compile-module has no step %q", st.step)}
@@ -149,6 +166,8 @@ func compileModule(ctx context.Context, args []string, opt *Options) int {
 			err = b.linkStep()
 		case "link-tests":
 			err = b.linkTestsStep()
+		case "run-tests":
+			err = b.runTestsStep()
 		}
 	}
 	var failed *moduleFailed
@@ -285,7 +304,12 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		return nil, err
 	}
 	s.compiler, s.noCache = Version, true
-	s.proj = &project{root: projectDir}
+	s.proj = &project{root: projectDir, lib: s.libFS()}
+	if projectDir != "" {
+		if s.proj.goMod, err = os.ReadFile(filepath.Join(projectDir, "go.mod")); err != nil {
+			return nil, err
+		}
+	}
 	s.emitOpt = emit.Options{GenImportPath: moduleGen, ProjectFromGen: "../.."}
 	if goPkgs != "" {
 		s.goEnv = b.moduleGoEnv(goPkgs)
@@ -336,6 +360,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	u := &unit{module: m, srcHash: hashBytes(src.src), done: make(chan struct{}), definiteMiss: true}
 	s.units[src.module] = u
 	c := &compiled{s: s, u: u}
+	s.checkWrapperDeps()
 	if s.diags.HasErrors() {
 		c.ds = s.finish()
 		return c, c.fail()
@@ -367,24 +392,22 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 }
 
 func (b *moduleBuild) apiStep() error {
-	src := &source{module: b.module, std: isStdModule(b.module)}
-	rel := core.PackageDir(b.module) + ".kelp"
-	if src.std {
-		std, err := (&session{opt: b.opt}).stdFS().Open(rel)
+	src := &source{module: b.module, file: core.PackageDir(b.module) + ".kelp"}
+	if isShipped(b.module) {
+		s := &session{opt: b.opt}
+		shipped, found, err := (&project{std: s.stdFS(), lib: s.libFS()}).resolve(b.module)
 		if err != nil {
 			return err
 		}
-		defer std.Close()
-		if src.src, err = io.ReadAll(std); err != nil {
-			return err
+		if !found {
+			return fmt.Errorf("the compiler ships no module %s", b.module)
 		}
-		src.file = stdPrefix + rel
+		src = shipped
 	} else {
 		var err error
 		if src.src, err = os.ReadFile(b.source); err != nil {
 			return err
 		}
-		src.file = rel
 	}
 	deps, err := closure(b.deps)
 	if err != nil {
@@ -393,7 +416,7 @@ func (b *moduleBuild) apiStep() error {
 	c, err := b.front(src, deps, b.project, b.goPackages, false)
 	if err != nil {
 		var f *moduleFailed
-		if errors.As(err, &f) && !src.std {
+		if errors.As(err, &f) && !isShipped(b.module) {
 			for i := range f.diags {
 				f.diags[i] = f.diags[i].WithNote("found in the module's declarations, compiled without the bodies of its functions; the line may differ from the file's, and \"kelp check\" gives the exact one; if it finds nothing wrong, run \"kelp fmt\", since the bodies are found by the canonical layout")
 			}

@@ -1,0 +1,42 @@
+An instance for pure functions of a number of parameters, and what is not one.
+-- Main.kelp --
+class Name<a> {
+  String name(a value)
+}
+
+instance Name<Int> {
+  name(value) { "Int" }
+}
+
+instance Name<b fn()>[Name<b>] {
+  name(value) { Name.name(value()) ++ " fn()" }
+}
+
+instance Name<b fn(a)>[Name<b>] {
+  name(value) { "function" }
+}
+
+String constant() {
+  Int fn() one = () -> 1
+  Name.name(one)
+}
+
+String unary(Int fn(String) f) {
+  Name.name(f)
+}
+
+String binary(Int fn(Int, Int) f) {
+  Name.name(f)
+}
+
+String effectful(Int fn[Go](Int) f) {
+  Name.name(f)
+}
+
+instance Name<Int fn(a, b)> {
+  name(value) { "not distinct variables" }
+}
+
+instance Name<b fn[Go](a, c)> {
+  name(value) { "with an effect" }
+}

@@ -165,8 +165,8 @@ func splitAPI(src []byte, pkg string, reduced []string) ([]byte, error) {
 			out.WriteString("\n\n")
 			continue
 		}
-		if d.name == testsVar {
-			continue // the implementation's
+		if d.name == testsVar || d.name == benchesVar {
+			continue // the implementation's, or no importer's business
 		}
 		g.noteImports(d.node, used)
 		out.Write(src[d.from:g.offset(d.node.End())])
@@ -175,8 +175,11 @@ func splitAPI(src []byte, pkg string, reduced []string) ([]byte, error) {
 	return append([]byte(g.header(used, `_ "unsafe"`)), out.Bytes()...), nil
 }
 
-// testsVar is the variable emit.Module puts a module's tests in.
-const testsVar = "T_tests"
+// The variables emit.Module puts a module's tests and benchmarks in.
+const (
+	testsVar   = "T_tests"
+	benchesVar = "T_benches"
+)
 
 // splitImpl returns the implementation package of a module emitted from its
 // whole source, given the source of its api package.

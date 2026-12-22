@@ -40,6 +40,7 @@ design only.
 - One index, `<out>/cache/index.json`, written atomically, holds one record per module: key, source hash, interface (`iface.Marshal`), interface fingerprint, non-error diagnostics (replayed on a hit), tests (name, purity, span) and, after an emitting command, the generated files with their hashes and the emit options they were made with.
 - Key: SHA-256 over length-prefixed fields: cache format, `iface.Version`, the compiler fingerprint, module path, span file name, standard-library flag, source hash, every transitive dependency's path and interface fingerprint, and for modules with Go imports the Go environment key and the Go import paths.
 - The compiler fingerprint is `Version` plus the SHA-256 of the compiler executable (which embeds `rt/` and `std/`), so any rebuilt compiler invalidates everything; the hash is remembered by the executable's path, size and modification time. If the executable cannot be read, caching is off.
+- A module that imports a Go package of the project's own module also has every `.go` file of the project, and every file their `//go:embed` lines name, in its key.
 - The Go environment key hashes go.mod, go.sum, vendor/modules.txt, the resolved go binary's path, size and modification time, and the go command's GOROOT, GOTOOLCHAIN, GOFLAGS, GOWORK, GO111MODULE, CGO_ENABLED and GOENV (not PATH or TMPDIR, which change between shell sessions). A go.mod with a local-directory `replace` disables caching of modules with Go imports, since the replaced directory's contents are not tracked.
 - Transitive (not direct) dependencies are in the key because `check.Config.Deps` is the transitive closure and instances of every transitive dependency are visible.
 - Modules with errors are never recorded, so their diagnostics are recomputed and reported on every run.
@@ -50,17 +51,17 @@ design only.
 
 ## The go command
 
-- The go command runs with an allow-list of the process environment (PATH, HOME, temporary directories, GOROOT, GOPATH, GOCACHE, GOMODCACHE, GOTOOLCHAIN, proxy, checksum, private-module and TLS settings) plus fixed values: `GOENV=off` (no `go env -w` settings), `GOFLAGS=` (empty), `GOWORK=off`, `GO111MODULE=on`, `CGO_ENABLED=0` (SPEC.md: no cgo), and `GOTOOLCHAIN=local` unless set. GOOS and GOARCH are not passed: v0 builds for the host.
+- The go command runs with an allow-list of the process environment (PATH, HOME, temporary directories, GOROOT, GOPATH, GOCACHE, GOMODCACHE, GOTOOLCHAIN, proxy, checksum, private-module and TLS settings) plus fixed values: `GOPROXY=off` (`kelp` never downloads modules; a missing one is an error that names what to run), `GOENV=off` (no `go env -w` settings), `GOFLAGS=` (empty), `GOWORK=off`, `GO111MODULE=on`, `CGO_ENABLED=0` (SPEC.md: no cgo), and `GOTOOLCHAIN=local` unless set. GOOS and GOARCH are not passed: v0 builds for the host.
 - `go build -buildvcs=false`: the generated packages are inside the user's repository, and stamping VCS information would run git on every build.
 - A go build error located in generated code, directly or through a `//line` directive, is a compiler bug: E0006 at the Kelp location with the generated location as a related span and a note saying so. Other go build failures (a missing dependency, a broken go.mod) are E0011 with go's output.
 - Programs started by `kelp run` and test binaries get the user's full environment, not the go command's.
-- Go packages that only generated code imports are invisible to `go mod tidy` and `go mod vendor`, which skip `_kelp/`; a project records them in a file with a `tools` build tag (`examples/http/tools.go`).
+- Go packages that only generated code imports are invisible to `go mod tidy` and `go mod vendor`, which skip `_kelp/`; `kelp deps` records them in `kelp_deps.go`, a generated file with a `tools` build tag (`examples/http/kelp_deps.go`).
 
 ## Command line
 
 - Flags may appear anywhere before `--`; for `run`, everything after the main file goes to the program, with or without `--`.
 - `check`, `test` and `fmt` default to `.` when given no paths.
-- `--json`, `--timings`, `--out` and `--no-cache` are accepted by every command.
+- `--json`, `--timings`, `--out`, `--no-cache` and `-C` are accepted by every command, before or after the command for `-C`.
 - `--timings` prints, on stderr in both formats, the wall time of every phase, the total split into Kelp's own time and the go command's, and the lists of checked and cached modules (the end-to-end harness asserts on the latter).
 - Test results in the human format are followed by a `N passed, M failed` line.
 - `kelp fmt` works without a project and lists the files it changed (`--check`: would change), one per line, or `{"file": ...}` objects with `--json`. It formats the result a second time and leaves the file alone, reporting E0009, if the output does not parse or is not a fixed point.
@@ -73,3 +74,43 @@ design only.
 - Every case also formats a copy of its inputs twice (the second pass must change nothing); example projects must already be in the canonical layout.
 - The http example vendors `github.com/google/uuid` in `examples/http/vendor/`, so the end-to-end check needs no network and no fixed-output derivation of its own; vendored code is exempt from gofmt checks.
 - The e2e check is its own derivation (`checks.e2e`), so editing an example or a case does not rebuild the compiler package.
+
+## kelp doc
+
+- The argument is a full module path (`Std.Map`, `Lib.Sqlite`, `Users`); for a short standard-library name the error suggests `Std.`. Modules that ship with the compiler need no project.
+- It parses and does not type-check: it needs no Go packages and works on a module whose bodies have errors.
+- Order: the module's own documentation, its re-exports in import order, then declarations in source order. Re-exports show the declaring module's documentation and `// from M`.
+- Signatures are the canonical layout of the formatter without function bodies, constant values and instance methods. `Std.Prelude` and `Std.Go` also list the types built into the compiler.
+- An opaque type is `opaque type Name<params>` alone. Instances are listed by head, except those of a private class or type. A class's methods with a default are named in a `// with defaults:` line (`"defaults"` in JSON), since their bodies are not shown.
+- `--json` prints one object per line: `module`, `name`, `kind`, `signature`, `doc`, `defaults`, `from`, `file`, `line`.
+
+## kelp test
+
+- `--filter` selects tests whose `Module.name` contains the string, case-sensitively. When none does, the command says so on stderr and exits 0.
+- A test may take 30 seconds; `--timeout <duration>` changes it and `--timeout 0` removes it. A timed-out test fails. Go cannot stop a goroutine: a pure test is abandoned (it cannot affect the others); after a test with effects, the remaining tests run in a new process.
+- Pure tests run `GOMAXPROCS` at a time. The others (those requiring `Go` or `Async`) run one at a time among themselves, while pure ones run.
+- The pure-test cache is `<out>/cache/tests.json`. Passing and failing results are kept, timeouts and crashes of the binary are not. A module's key covers the compiler, the sources of the module and of everything it imports, and, where Go is imported, the toolchain and go.mod; for Go imports outside the standard library also go.sum and vendor/modules.txt, and for the project's own Go packages their sources and embedded files. A go.mod with a local `replace` disables it for modules whose imports outside `Std` use Go.
+- `--no-cache` runs every test and records the new results. When every selected result is cached, no test binary is built.
+
+## Properties and `kelp bench`
+
+- A run's seed is random, below 2^32, unless `--seed` states it. With `--seed` every selected test runs, and the results are not recorded, so the cache keeps those of ordinary runs. A cached pass of a property stays until the sources change; a cached failure reports the seed it was found with.
+- A property runs sizes from 0 to 100. Numbers are at most the size away from 0, one in ten being an edge (0, 1, -1, the smallest, the largest; for `Float` also NaN, the infinities and -0). Shrinking tries at most 5000 inputs.
+- A benchmark is a function without parameters that requires `Bench`, and may also require `Go` and `Async`. Benchmarks run one at a time, in module then source order, with no timeout and no cache, in a development build. Each call of `Bench.measure` is a result; the second and later are named `name #2` and so on. A benchmark that never calls it fails.
+- Times come from Go's `testing.Benchmark`, which only the generated runner imports. `--benchtime` is Go's: a duration, or a count as `100x`.
+- The human output is one line per measurement with fixed units, `ns/run`, `B/run` and `allocs/run`, so that runs compare line by line.
+
+## Wrapper libraries
+
+- `lib/` is embedded in the compiler. `Lib.*` is reserved; a project module named `Lib` is allowed, as only `Lib.*` is. A wrapper imports only `Std.*` and `Lib.*` modules.
+- The `go.mod` fragment of `lib/Lib/X.kelp` is `lib/Lib/X.go.mod` (`require` lines): a file called `go.mod` would make the directory a separate Go module that `go:embed` leaves out.
+- The project's go.mod satisfies a requirement with that version or a newer one (E0012 otherwise, at the project's import of the wrapper). It is checked by `check` and every command that compiles.
+- A Go type, in the sense of E0013, is a type of a Go package or one of `Std.Go`, anywhere in the visible declarations, instances and re-exports of a wrapper. The fields of opaque and private types are not visible. The `Go` effect is not a type.
+- `driver.MainLib` replaces the embedded `lib/` in tests; end-to-end cases name a fixture with `"lib"`.
+
+## kelp deps
+
+- It covers every module under the project root and everything they import, checks no types, and takes no arguments.
+- A wrapper's fragment states the version; a requirement older than it is raised. For any other `import go` path that no requirement provides, the newest release in the Go module cache that has the package (failing that, the newest pre-release) is added; when none is cached, E0014 names `go get <path>@latest`.
+- It runs nothing and downloads nothing; it prints the `go get` command that fetches what it added and records it in go.sum, followed by `go mod vendor` in a vendoring project.
+- `kelp_deps.go` imports every third-party Go package the Kelp code imports, in the root's Go package (`tools` if there is none). A file of that name without the generated-code header is left alone.

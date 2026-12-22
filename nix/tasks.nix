@@ -1,4 +1,9 @@
-{ pkgs, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 let
   # The tree is not always a git checkout, so the root is found by walking up
   # to flake.nix instead of asking git.
@@ -24,7 +29,7 @@ in
         ${pkgs.nixfmt}/bin/nixfmt flake.nix nix/*.nix
         ${pkgs.findutils}/bin/find . -name '*.go' -not -path '*/vendor/*' -print0 \
           | ${pkgs.findutils}/bin/xargs -0 ${pkgs.go}/bin/gofmt -w
-        ${go} run ./cmd/kelp fmt std examples
+        ${go} run ./cmd/kelp fmt std lib examples
       '';
     };
 
@@ -56,6 +61,23 @@ in
         ${toRoot}
         ${goPath}
         exec ${pkgs.bash}/bin/bash ${./measure.sh}
+      '';
+    };
+
+    measure-modules = {
+      description = "Time per-module Nix builds of a synthetic codebase: evaluation, cold, one-line edit";
+      body = ''
+        set -euo pipefail
+        ${toRoot}
+        export PATH=${
+          lib.makeBinPath [
+            pkgs.go
+            pkgs.coreutils
+            pkgs.gawk
+            config.flake.packages.kelp
+          ]
+        }:$PATH
+        exec ${pkgs.bash}/bin/bash ${./measure-modules.sh} "$@"
       '';
     };
   };
