@@ -24,8 +24,8 @@ answer[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   id = Uuid.NewString()
   writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
   writer.Header().Set("X-Request-Id", id)
-  body = "hello from Kelp\npath: ${request.URL.Path}\nrequest id: ${id}\n"
-  match Fmt.Fprint(writer, body) {
+  body = "hello from Kelp\npath: %s\nrequest id: %s\n"
+  match Fmt.Fprintf(writer, body, request.URL.Path, id) {
     Fail.raise(error) ->
       abort Process.print("writing the response failed: ${Go.errorMessage(error)}"),
     else -> ()

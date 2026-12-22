@@ -1,8 +1,15 @@
 /// 16-bit unsigned integers.
 
+import Std.Int
+
 /// `None` when the value does not fit.
 Option<UInt16> fromInt(Int value) {
   if value >= 0 && value <= 65535 { Some(Num.fromInt(value)) } else { None }
+}
+
+/// The same number, which always fits.
+UInt16 fromUInt8(UInt8 value) {
+  Num.fromInt(Int.fromUInt8(value))
 }
 
 /// Division toward zero, `None` when the divisor is zero.
