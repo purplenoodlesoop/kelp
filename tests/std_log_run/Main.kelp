@@ -1,0 +1,11 @@
+// Std.Log.run writes lines of JSON to standard error, from the level on.
+
+import Std.Log (Log, LogLevel)
+
+main[Go]() {
+  Log.run(LogInfo, () -> {
+    Log.debug("not written", [])
+    Log.info("order \"placed\"", [("order", "7"), ("by", "Ann")])
+    Log.error("failed", [])
+  })
+}

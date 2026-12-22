@@ -5,6 +5,8 @@
 /// Slices, maps and bytes can change, so everything that touches one requires `Go`. Conversions
 /// copy.
 
+import Std.Bytes as KelpBytes
+
 // Natives are implemented in rt/stdgo.go as N_Std_Go_<name>.
 
 // Errors, pointers and nil
@@ -40,6 +42,14 @@ Option<a> optional(a call)
 /// function.
 a pure[r](String reason, a fn[Go, r]() action)
 
+/// The value of a Go named type as the type it is made from: `Go.underlying(Time.Second)` is an
+/// `Int`. The compiler finds the type.
+b underlying(a value)
+
+/// The value as Go's `any`, for a slice or map of them, as in `[Go.any(1), Go.any("x")]`. It takes
+/// numbers, text and Go values, and `Go.nil`.
+Any any(a value)
+
 // Numbers
 
 /// Kelp's `Int` as Go's `int`, for use inside a slice or map or behind a pointer.
@@ -61,6 +71,16 @@ Complex complex(Float real, Float imaginary)
 (Float, Float) complexParts(Complex value)
 
 // Bytes
+
+/// An immutable copy of a Go byte slice.
+KelpBytes.Bytes toBytes[Go](Bytes bytes) {
+  KelpBytes.fromArray(_bytesToArray(bytes))
+}
+
+/// A new Go byte slice.
+Bytes fromBytes[Go](KelpBytes.Bytes bytes) {
+  _arrayToBytes(KelpBytes.toArray(bytes))
+}
 
 /// The text in UTF-8 bytes. Invalid bytes become U+FFFD.
 String bytesToString[Go](Bytes bytes)
@@ -137,3 +157,7 @@ Bool _mapHas[Go](Map<k, v>, k)
 
 // Not checked: the key must be there.
 v _mapAt[Go](Map<k, v>, k)
+
+// Both copy.
+Prelude.Array<Byte> _bytesToArray[Go](Bytes)
+Bytes _arrayToBytes[Go](Prelude.Array<Byte>)

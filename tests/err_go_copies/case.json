@@ -1,0 +1,57 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0516",
+        "file": "Main.kelp",
+        "line": 36,
+        "col": 19,
+        "message": "setFirst would get a copy of this Go value, and what it writes there would be lost: Go does not let another package name Go.Ptr\u003cSide.gear\u003e"
+      },
+      {
+        "code": "E0516",
+        "file": "Main.kelp",
+        "line": 39,
+        "col": 7,
+        "message": "held would get a copy of this Go value, and what it writes there would be lost: Go does not let another package name Go.Ptr\u003cSide.gear\u003e"
+      },
+      {
+        "code": "E0515",
+        "file": "Main.kelp",
+        "line": 44,
+        "col": 3,
+        "message": "Add may change the struct it is called on, and this one is held by value: the change would be made to a copy and lost"
+      },
+      {
+        "code": "E0515",
+        "file": "Main.kelp",
+        "line": 45,
+        "col": 9,
+        "message": "Add may change the struct it is called on, and this one is held by value: the change would be made to a copy and lost"
+      },
+      {
+        "code": "E0516",
+        "file": "Main.kelp",
+        "line": 50,
+        "col": 3,
+        "message": "the operation swap has a Go container of its own type variable a, which would be copied, and what is written to the copy would be lost"
+      },
+      {
+        "code": "E0516",
+        "file": "Main.kelp",
+        "line": 54,
+        "col": 3,
+        "message": "the method fill has a Go container of its own type variable a, which would be copied, and what is written to the copy would be lost"
+      },
+      {
+        "code": "E0516",
+        "file": "Main.kelp",
+        "line": 66,
+        "col": 18,
+        "message": "Cleared cannot have an instance for a Go container: its method clear may write, and generic code would hand it a copy"
+      }
+    ]
+  }
+}

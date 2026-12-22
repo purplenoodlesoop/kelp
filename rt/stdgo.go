@@ -54,6 +54,9 @@ func checkedItems[A any](xs []A) []A {
 	return xs
 }
 
+func N_Std_Go__bytesToArray(b []byte) []byte { return append([]byte{}, b...) }
+func N_Std_Go__arrayToBytes(b []byte) []byte { return append([]byte{}, b...) }
+
 func N_Std_Go_stringToBytes(s string) []byte { return []byte(s) }
 
 // The conversions copy, so that later changes to the slice by Go code cannot

@@ -1,6 +1,10 @@
 // Std.Test: the generators, the instances of the built-in types and what forAll does.
 
 import Std.Array
+import Std.Map (Map)
+import Std.Set (Set)
+import Std.SortedMap (SortedMap)
+import Std.SortedSet (SortedSet)
 import Std.Test
 
 // A number from 1 to 6, made with the combinators.
@@ -154,5 +158,55 @@ functionsOfMoreArguments[Test]() {
     (three, four) = value
     Test.assertEqual(three(1, 2, 3), three(1, 2, 3))
     Test.assertEqual(four(1, 2, 3, 4), four(1, 2, 3, 4))
+  })
+}
+
+// Declared types need no instance. These hold themselves, with the recursive variants first.
+
+type Color = Red | Green | Blue
+
+type Expr = Add(Expr left, Expr right) | Neg(Expr) | Number(Int) | Paint(Color)
+
+type Tree<a> = Node(Array<Tree<a>> children, a value) | Tip
+
+type Rose(Int value, Array<Rose> children)
+
+type Chain(Int head, Option<Chain> tail)
+
+type Odd = Over(Even) | Stop
+
+type Even = Under(Odd) | Halt
+
+declaredTypesNeedNoInstance[Test]() {
+  Test.forAll((Expr expr) -> Test.assert(expr == expr))
+  Test.forAll((Tree<Bool> tree) -> Test.assert(tree == tree))
+  Test.forAll(((Rose, Chain, Odd) v) -> Test.assert(v == v))
+}
+
+everyVariantIsMade[Test]() {
+  Array<Color> colors = tried(100)
+  Test.assert(
+    Foldable.all([Red, Green, Blue], (color) -> Foldable.any(colors, (made) -> made == color))
+  )
+  Array<Expr> expressions = tried(100)
+  Test.assert(Foldable.any(expressions, (expr) -> expr == Paint(Blue)))
+  Test.assert(
+    Foldable.any(expressions, (expr) -> match expr {
+      Add(...) -> True,
+      else -> False
+    })
+  )
+}
+
+mapsAndSets[Test]() {
+  Test.forAll(((Map<String, Int>, Set<Int>) v) -> {
+    (map, set) = v
+    Test.assertEqual(Map.length(map), Array.length(Map.keys(map)))
+    Test.assertEqual(Set.length(set), Array.length(Set.toArray(set)))
+  })
+  Test.forAll(((SortedMap<Int, Bool>, SortedSet<String>) v) -> {
+    (map, set) = v
+    Test.assertEqual(Array.sort(SortedMap.keys(map), (key) -> key), SortedMap.keys(map))
+    Test.assertEqual(Array.sort(SortedSet.toArray(set), (item) -> item), SortedSet.toArray(set))
   })
 }

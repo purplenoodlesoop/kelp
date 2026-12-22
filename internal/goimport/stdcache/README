@@ -1,0 +1,4 @@
+std.zip, when it is here, is what Kelp knows about the standard library of the
+pinned Go toolchain: see internal/goimport/shipped.go. The Nix build of the
+compiler makes it with "go run ./internal/goimport/stdgen"; it is not kept in
+git. Without it the compiler finds everything out itself, only later.

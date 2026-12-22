@@ -38,6 +38,7 @@ import (
 //	nullable name   the parameter called name may be nil when Go calls a
 //	                function of this func type
 //	read-only name  the function does not write to the parameter called name
+//	                (for a method, read-only alone is about the receiver)
 //	read-only       the variable is never written after initialization
 //
 // The justification is required.
@@ -169,7 +170,7 @@ func (l *factList) readOnlyParams(f *gotypes.Func) []int {
 	var out []int
 	if e := l.of(f); e != nil {
 		for _, x := range e.Facts {
-			if x.Kind == factReadOnly {
+			if x.Kind == factReadOnly && x.Param >= 0 {
 				out = append(out, x.Param)
 			}
 		}
@@ -290,7 +291,7 @@ func (e *factEntry) fits(f fact) string {
 	case factNullable:
 		ok = e.Kind == memberType == (f.Param >= 0)
 	case factReadOnly:
-		if e.Kind == memberFunc && f.Param < 0 {
+		if e.Kind == memberFunc && f.Param < 0 && e.Recv == "" {
 			return "read-only needs the name of the parameter the function does not write to: read-only p"
 		}
 		ok = e.Kind == memberFunc || e.Kind == memberVar && e.Recv == "" && f.Param < 0

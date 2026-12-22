@@ -40,6 +40,14 @@ Option<a> optional(a call)
 /// function.
 a pure[r](String reason, a fn[Go, r]() action)
 
+/// The value of a Go named type as the type it is made from: `Go.underlying(Time.Second)` is an
+/// `Int`. The compiler finds the type.
+b underlying(a value)
+
+/// The value as Go's `any`, for a slice or map of them, as in `[Go.any(1), Go.any("x")]`. It takes
+/// numbers, text and Go values, and `Go.nil`.
+Any any(a value)
+
 // Numbers
 
 /// Kelp's `Int` as Go's `int`, for use inside a slice or map or behind a pointer.

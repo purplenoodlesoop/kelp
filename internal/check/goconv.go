@@ -102,7 +102,7 @@ func (c *checker) fromGo(ce core.Expr, got types.Type) (core.Expr, types.Type, b
 // convertGo converts between the forms where want and got are two of one Go
 // type. It returns the converted value and whether there was anything to
 // convert. check checks a value of type got against want.
-func (c *checker) convertGo(ce core.Expr, want, got types.Type, check func(ce core.Expr, got, want types.Type) core.Expr) (core.Expr, bool) {
+func (c *checker) convertGo(x *ctx, ce core.Expr, want, got types.Type, check func(ce core.Expr, got, want types.Type) core.Expr) (core.Expr, bool) {
 	if c.cfg.Go == nil || isMetaType(want) || isMetaType(got) || types.Equal(want, got) {
 		return ce, false
 	}
@@ -117,6 +117,17 @@ func (c *checker) convertGo(ce core.Expr, want, got types.Type, check func(ce co
 		t, p, ok := c.kelpForm(g, false)
 		if !ok {
 			return ce, false
+		}
+		if fn, ok := t.(*types.Func); ok && p.Func != nil {
+			if have, ok := types.Resolve(got).(*types.Func); ok {
+				c.handedOver(x, core.SpanOf(ce), &p, rowOf(have), nil)
+				short := &types.Func{Params: fn.Params, Result: fn.Result, Effects: have.Effects}
+				if leavesContext(fn, len(have.Params)) {
+					short.Params = fn.Params[1:]
+				}
+				base := c.withContext(check(ce, got, short), short, fn)
+				return &core.GoBuild{Info: core.Info{Span: core.SpanOf(ce), Type: want}, Kind: core.GoConvert, Go: g, Base: base, Plan: p, ToGo: true}, true
+			}
 		}
 		return &core.GoBuild{Info: core.Info{Span: core.SpanOf(ce), Type: want}, Kind: core.GoConvert, Go: g, Base: check(ce, got, t), Plan: p, ToGo: true}, true
 	}

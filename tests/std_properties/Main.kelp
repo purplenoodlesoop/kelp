@@ -1,10 +1,16 @@
 // The standard library against simple models, on generated values.
 
 import Std.Array
+import Std.Bytes (Bytes)
 import Std.Float
 import Std.Int
+import Std.Map (Map)
+import Std.Set (Set)
+import Std.SortedMap (SortedMap)
+import Std.SortedSet (SortedSet)
 import Std.String
 import Std.Test
+import Std.Time (Duration, Instant)
 
 // Array functions against what a fold says.
 
@@ -312,4 +318,90 @@ numbersParseBackFromTheirText[Test]() {
   Test.forAll(
     (Float x) -> { if x - x == 0.0 { Test.assertEqual(Some(x), Float.parse(Show.show(x))) } }
   )
+}
+
+// Times.
+
+instantsParseBackFromTheirText[Test]() {
+  Test.forAll((Instant t) -> Test.assertEqual(Some(t), Time.parse(Time.format(t))))
+}
+
+addingAndElapsedAreInverse[Test]() {
+  Test.forAll(((Instant, Duration) v) -> {
+    (start, duration) = v
+    end = Time.add(start, duration)
+    Test.assertEqual(duration, Time.elapsed(start, end))
+    Test.assertEqual(start <= end, duration >= Time.seconds(0))
+  })
+}
+
+// Text and its bytes.
+
+textComesBackFromItsBytes[Test]() {
+  Test.forAll(
+    (String text) -> Test.assertEqual(Some(text), String.fromBytes(Bytes.fromString(text)))
+  )
+}
+
+bytesAppendSliceAndOrder[Test]() {
+  Test.forAll(((Bytes, Bytes) v) -> {
+    (x, y) = v
+    both = x ++ y
+    Test.assertEqual(Bytes.length(x) + Bytes.length(y), Bytes.length(both))
+    Test.assertEqual(x, Bytes.slice(both, 0, Bytes.length(x)))
+    Test.assert(x <= both)
+  })
+}
+
+// Maps and sets against arrays.
+
+// The value of the last entry with the key, as in a map built from the entries.
+Option<Int> lastValue(Array<(Int, Int)> entries, Int wanted) {
+  Foldable.fold(entries, None, (found, entry) -> {
+    (key, value) = entry
+    if key == wanted { Some(value) } else { found }
+  })
+}
+
+mapsKeepTheLastValueOfAKey[Test]() {
+  Test.forAll(((Array<(Int, Int)>, Int) v) -> {
+    (entries, key) = v
+    map = Map.fromArray(entries)
+    sorted = SortedMap.fromArray(entries)
+    Test.assertEqual(lastValue(entries, key), Map.get(map, key))
+    Test.assertEqual(lastValue(entries, key), SortedMap.get(sorted, key))
+    Test.assertEqual(Map.length(map), SortedMap.length(sorted))
+    Test.assertEqual(Array.sort(Map.keys(map), (k) -> k), SortedMap.keys(sorted))
+  })
+}
+
+insertingAndRemovingFromMaps[Test]() {
+  Test.forAll(((Map<Int, String>, Int, String) v) -> {
+    (map, key, value) = v
+    inserted = Map.insert(map, key, value)
+    Test.assertEqual(Some(value), Map.get(inserted, key))
+    Test.assert(!Map.contains(Map.remove(inserted, key), key))
+    Test.assertEqual(Map.remove(map, key), Map.remove(inserted, key))
+  })
+}
+
+setOperationsAgreeWithContains[Test]() {
+  Test.forAll(((Set<Int>, Set<Int>, Int) v) -> {
+    (left, right, item) = v
+    in = (set) -> Set.contains(set, item)
+    Test.assertEqual(in(left) || in(right), in(left ++ right))
+    Test.assertEqual(in(left) && in(right), in(Set.intersection(left, right)))
+    Test.assertEqual(in(left) && !in(right), in(Set.difference(left, right)))
+    Test.assert(Set.isSubset(Set.intersection(left, right), left))
+  })
+}
+
+sortedSetsStayInOrder[Test]() {
+  Test.forAll(((SortedSet<Int>, Int) v) -> {
+    (set, item) = v
+    more = SortedSet.toArray(SortedSet.insert(set, item))
+    Test.assertEqual(Array.sort(more, (x) -> x), more)
+    Test.assert(SortedSet.contains(SortedSet.insert(set, item), item))
+    Test.assertEqual(Array.get(SortedSet.toArray(set), 0), SortedSet.first(set))
+  })
 }
