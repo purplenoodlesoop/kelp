@@ -32,6 +32,12 @@
         "test": "fromInt32",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "fromTheOtherTypes",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

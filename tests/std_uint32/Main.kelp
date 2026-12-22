@@ -1,0 +1,45 @@
+// Every function of Std.UInt32, and the Hash of the type.
+
+import Std.Int
+import Std.UInt32
+
+Option<UInt32> some(UInt32 value) {
+  Some(value)
+}
+
+fromIntThatFits[Test]() {
+  Test.assertEqual(some(0), UInt32.fromInt(0))
+  Test.assertEqual(some(4294967295), UInt32.fromInt(4294967295))
+  Test.assertEqual(some(0), UInt32.fromInt(0))
+}
+
+fromIntThatDoesNot[Test]() {
+  Test.assertEqual(None, UInt32.fromInt(4294967296))
+  Test.assertEqual(None, UInt32.fromInt(-1))
+  Test.assertEqual(None, UInt32.fromInt(Bounded.maximum()))
+  Test.assertEqual(None, UInt32.fromInt(Bounded.minimum()))
+}
+
+backToInt[Test]() {
+  UInt32 low = Bounded.minimum()
+  UInt32 high = Bounded.maximum()
+  Test.assertEqual(0, Int.fromUInt32(low))
+  Test.assertEqual(4294967295, Int.fromUInt32(high))
+}
+
+divideAndRemainder[Test]() {
+  UInt32 seven = 7
+  UInt32 high = Bounded.maximum()
+  Test.assertEqual(some(3), UInt32.divide(seven, 2))
+  Test.assertEqual(some(1), UInt32.remainder(seven, 2))
+  Test.assertEqual(None, UInt32.divide(seven, 0))
+  Test.assertEqual(None, UInt32.remainder(seven, 0))
+  Test.assertEqual(some(1), UInt32.divide(high, high))
+  Test.assertEqual(some(0), UInt32.divide(seven, high))
+}
+
+hashAsTheSameInt[Test]() {
+  UInt32 high = Bounded.maximum()
+  Test.assertEqual(Hash.hash(Int.fromUInt32(high), 1), Hash.hash(high, 1))
+  Test.assert(Hash.hash(high, 1) != Hash.hash(high, 2))
+}

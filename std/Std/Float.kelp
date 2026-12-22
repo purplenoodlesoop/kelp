@@ -17,6 +17,9 @@ Option<Float> parse(String text) {
 /// The nearest float. Whole numbers beyond 2^53 may be rounded.
 Float fromInt(Int value)
 
+/// The same number.
+Float fromFloat32(Float32 value)
+
 /// The whole part, `None` for NaN and for numbers that do not fit in `Int`. To round instead,
 /// `Float.truncate(Fractional.round(value))`.
 Option<Int> truncate(Float value) {
