@@ -467,7 +467,7 @@ nothingIsLeft[Async, Go, Test]() {
 
 // A task held by code that does not know the type of its result.
 effect Wait {
-  a wait(Task<a> task)
+  Array<a> wait(Task<a> task)
 }
 
 boxedTasks[Async, Test]() {
@@ -475,7 +475,7 @@ boxedTasks[Async, Test]() {
     a = Task.spawn(() -> (1, "x"))
     Wait.wait(a)
   }) {
-    Wait.wait(task) -> Task.await(task)
+    Wait.wait(task) -> [Task.await(task)]
   }
-  Test.assertEqual((1, "x"), pair)
+  Test.assertEqual([(1, "x")], pair)
 }

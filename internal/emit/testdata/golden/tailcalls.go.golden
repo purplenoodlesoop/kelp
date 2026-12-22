@@ -168,9 +168,6 @@ func I_Main_0Walk_0Main_0Right_0walk(value_69 A_Right, n_70 int64) int64 {
 func I_Main_0Walk_0Main_0List_0walk[TP_a_0 any](dwalk_71 *D_Walk[TP_a_0], T_8 *A_List[TP_a_0], T_9 int64) int64 {
 	for {
 		value_72, n_73 := T_8, T_9
-		if value_72 == nil {
-			return n_73
-		}
 		if value_72 != nil {
 			tail_74 := value_72.Cons_tail
 			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_73, int64(0)) {
@@ -186,7 +183,7 @@ func I_Main_0Walk_0Main_0List_0walk[TP_a_0 any](dwalk_71 *D_Walk[TP_a_0], T_8 *A
 				continue
 			}
 		}
-		panic(rt.Unreachable[any]("Main.kelp:120:5"))
+		return n_73
 	}
 }
 

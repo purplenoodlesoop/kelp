@@ -37,12 +37,10 @@ func TestStd(t *testing.T) {
 	}
 }
 
-// TestCanonicalSources: the syntax sample of the documentation and the
-// example programs parse and are fixed points of the formatter.
+// TestCanonicalSources: the example programs, the README's included, parse and are fixed points of the formatter.
 func TestCanonicalSources(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join("..", "..", "examples", "*", "*.kelp"))
-	sample, _ := filepath.Glob(filepath.Join("..", "..", "doc", "example.kelp"))
-	for _, f := range append(files, sample...) {
+	for _, f := range files {
 		src, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

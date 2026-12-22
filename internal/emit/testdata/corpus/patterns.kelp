@@ -1,0 +1,436 @@
+// Every form of pattern: guards, alternatives, arrays, `as`, and the order in
+// which arms and guards are tried.
+
+import Std.Go
+import go "errors" as Errors
+import go "io" as Io
+import go "os" as Os
+import go "reflect" as Reflect
+import go "strconv" as Strconv
+import go "strings" as Strings
+
+type Shape = Circle(Int radius) | Square(Int side) | Rect(Int width, Int height) | Dot
+
+type Color = Red | Green | Blue | Black
+
+type Tree = Leaf(Int) | Node(Array<Tree>)
+
+type Token = Num(Int) | Op(String) | Open | Close
+
+type Pair<a>(a left, a right)
+
+effect Trace {
+  mark(Int n)
+}
+
+// Guards
+
+String size(Option<Int> o, Int limit) {
+  match o {
+    Some(x) if x > limit -> "large " ++ Show.show(x),
+    Some(x) if x < 0 - limit -> "small " ++ Show.show(x),
+    Some(0) -> "zero",
+    Some(x) if x % 2 == 0 -> "even",
+    Some(_) -> "odd",
+    None if limit == 0 -> "none at zero",
+    None -> "none"
+  }
+}
+
+guards[Test]() {
+  Test.assertEqual("large 7", size(Some(7), 5))
+  Test.assertEqual("small -7", size(Some(-7), 5))
+  Test.assertEqual("zero", size(Some(0), 5))
+  Test.assertEqual("even", size(Some(4), 5))
+  Test.assertEqual("odd", size(Some(3), 5))
+  Test.assertEqual("none at zero", size(None, 0))
+  Test.assertEqual("none", size(None, 1))
+}
+
+// A guard runs only when its pattern matches and no arm before was taken:
+// the others here would crash.
+Int lazyGuards(Option<Int> o, Int n) {
+  match (o, n) {
+    (None, _) -> 0,
+    (Some(x), 0) -> x,
+    (Some(x), d) if x / d > 2 -> 1,
+    (Some(x), 1) if unreachable("one is taken by the arm before") -> 9,
+    (Some(_), _) -> 2
+  }
+}
+
+guardsAreLazy[Test]() {
+  Test.assertEqual(0, lazyGuards(None, 0))
+  Test.assertEqual(5, lazyGuards(Some(5), 0))
+  Test.assertEqual(1, lazyGuards(Some(5), 1))
+  Test.assertEqual(2, lazyGuards(Some(5), 4))
+}
+
+// Alternatives
+
+Int extent(Shape s) {
+  match s {
+    Circle(radius = n) | Square(side = n) | Rect(width = 0, height = n) -> n,
+    Rect(width, height) -> width * height,
+    Dot -> 0
+  }
+}
+
+Bool warm(Color c) {
+  match c {
+    Red -> True,
+    Green | Blue | Black -> False
+  }
+}
+
+Int days(Int month) {
+  match month {
+    1 | 3 | 5 | 7 | 8 | 10 | 12 -> 31,
+    4 | 6 | 9 | 11 -> 30,
+    2 -> 28,
+    else -> 0
+  }
+}
+
+Int kind(String word) {
+  match word {
+    "a" | "an" | "the" -> 1,
+    "is" | "was" -> 2,
+    "" -> 0,
+    else -> 3
+  }
+}
+
+Int deepAlternatives(Option<Shape> a, Option<Int> b) {
+  match (a, b) {
+    (Some(Circle(radius = 1 | 2) | Dot), None | Some(3 | 4)) -> 1,
+    (Some(Circle(radius = n) | Square(side = n)), _) | (_, Some(n)) if n > 10 -> n,
+    (None, None) -> 0,
+    else -> 2
+  }
+}
+
+alternatives[Test]() {
+  Test.assertEqual([3, 4, 7, 6, 0], Functor.map([Circle(radius = 3), Square(side = 4), Rect(width = 0, height = 7),
+    Rect(width = 2, height = 3), Dot], extent))
+  Test.assertEqual([True, False, False, False], Functor.map([Red, Green, Blue, Black], warm))
+  Test.assertEqual([31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31, 0], Functor.map([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], days))
+  Test.assertEqual([1, 1, 1, 2, 2, 0, 3], Functor.map(["a", "an", "the", "is", "was", "", "x"], kind))
+  Test.assertEqual(1, deepAlternatives(Some(Circle(radius = 2)), None))
+  Test.assertEqual(1, deepAlternatives(Some(Dot), Some(4)))
+  Test.assertEqual(2, deepAlternatives(Some(Dot), Some(5)))
+  Test.assertEqual(12, deepAlternatives(Some(Square(side = 12)), Some(40)))
+  Test.assertEqual(40, deepAlternatives(Some(Rect(width = 1, height = 1)), Some(40)))
+  Test.assertEqual(0, deepAlternatives(None, None))
+  Test.assertEqual(40, deepAlternatives(None, Some(40)))
+}
+
+// The first alternative that matches binds; a false guard leaves the arm.
+Int firstAlternative(Int a, Int b) {
+  match (Some(a), Some(b)) {
+    (Some(n), _) | (_, Some(n)) if n > 0 -> n,
+    else -> 0
+  }
+}
+
+alternativesBindOnce[Test]() {
+  Test.assertEqual(1, firstAlternative(1, 2))
+  Test.assertEqual(0, firstAlternative(-1, 2))
+}
+
+// Arrays
+
+Int sum(Array<Int> xs, Int total) {
+  match xs {
+    [] -> total,
+    [first, ...rest] -> sum(rest, total + first)
+  }
+}
+
+String lengths(Array<Int> xs) {
+  match xs {
+    [] -> "none",
+    [x] -> "one " ++ Show.show(x),
+    [0, ...rest] -> "zero then " ++ Show.show(arrayLength(rest)),
+    [a, b] | [a, _, b] -> Show.show(a) ++ " to " ++ Show.show(b),
+    [a, _, ...] -> "many from " ++ Show.show(a)
+  }
+}
+
+Array<a> everyOther(Array<a> xs) {
+  match xs {
+    [a, _, ...rest] -> [a] ++ everyOther(rest),
+    else -> xs
+  }
+}
+
+Int leaves(Tree tree) {
+  match tree {
+    Leaf(_) -> 1,
+    Node([]) -> 0,
+    Node([only]) -> leaves(only),
+    Node([Leaf(_), Leaf(_)]) -> 2,
+    Node([first, ...rest]) -> leaves(first) + leaves(Node(rest))
+  }
+}
+
+arrays[Test]() {
+  Test.assertEqual(10, sum([1, 2, 3, 4], 0))
+  Test.assertEqual(100000, sum(repeat([5], 20000), 0))
+  Test.assertEqual("none", lengths([]))
+  Test.assertEqual("one 0", lengths([0]))
+  Test.assertEqual("zero then 2", lengths([0, 1, 2]))
+  Test.assertEqual("1 to 2", lengths([1, 2]))
+  Test.assertEqual("1 to 3", lengths([1, 2, 3]))
+  Test.assertEqual("many from 1", lengths([1, 2, 3, 4]))
+  Test.assertEqual(["a", "c", "e"], everyOther(["a", "b", "c", "d", "e"]))
+  Test.assertEqual([(1, "x"), (3, "z")], everyOther([(1, "x"), (2, "y"), (3, "z")]))
+  Test.assertEqual(5, leaves(Node([Leaf(1), Node([Leaf(2), Leaf(3)]), Node([]), Node([Node([Leaf(4)])]), Leaf(5)])))
+}
+
+Array<Int> repeat(Array<Int> xs, Int times) {
+  if times == 0 { [] } else { xs ++ repeat(xs, times - 1) }
+}
+
+// The rest is an array of its own: joining to it changes nothing else.
+restIsSeparate[Test]() {
+  xs = [1, 2, 3]
+  match xs {
+    [_, ...rest] -> {
+      longer = rest ++ [9]
+      other = rest ++ [8]
+      Test.assertEqual([2, 3, 9], longer)
+      Test.assertEqual([2, 3, 8], other)
+    },
+    [] -> Test.assert(False)
+  }
+  Test.assertEqual([1, 2, 3], xs)
+}
+
+// As
+
+Array<Token> skipGroup(Array<Token> tokens, Int depth) {
+  match (tokens, depth) {
+    ([], _) -> [],
+    ([Open, ...rest], _) -> skipGroup(rest, depth + 1),
+    ([Close, ...rest], 1) -> rest,
+    ([Close, ...rest], _) -> skipGroup(rest, depth - 1),
+    ([_, ...rest] as all, _) -> if depth == 0 { all } else { skipGroup(rest, depth) }
+  }
+}
+
+(Shape, Int) named(Shape s) {
+  match s {
+    (Circle(...) | Dot) as round -> (round, 1),
+    Rect(width = (1 | 2) as w, height = h) as whole -> (whole, w * h),
+    Square(side) as square -> (square, side),
+    Rect(...) as rest -> (rest, -1)
+  }
+}
+
+asPatterns[Test]() {
+  Test.assertEqual([Num(5)], skipGroup([Open, Num(1), Open, Op("+"), Close, Close, Num(5)], 0))
+  Test.assertEqual((Dot, 1), named(Dot))
+  Test.assertEqual((Rect(width = 2, height = 7), 14), named(Rect(width = 2, height = 7)))
+  Test.assertEqual((Square(side = 9), 9), named(Square(side = 9)))
+  Test.assertEqual((Rect(width = 3, height = 0), -1), named(Rect(width = 3, height = 0)))
+  Test.assertEqual((Rect(width = 0, height = 0), -1), named(Rect(width = 0, height = 0)))
+  (a, _) as both = (3, 4)
+  (_, b) = both
+  add = ((x, y) as p) -> {
+    (z, _) = p
+    x + y + z
+  }
+  Test.assertEqual(17, a + b + add(both))
+}
+
+// Generic and boxed values
+
+b pick[Eq<a>](Pair<Option<a>> p, a wanted, b yes, b no) {
+  match p {
+    Pair(left = Some(x), ...) | Pair(right = Some(x), left = None) if x == wanted -> yes,
+    Pair(...) -> no
+  }
+}
+
+f<Int> firsts[Functor<f>](f<Array<Int>> xs) {
+  Functor.map(xs, (x) -> match x {
+    [first, ...] -> first,
+    [] -> 0
+  })
+}
+
+generic[Test]() {
+  Test.assertEqual("yes", pick(Pair(left = Some(1), right = None), 1, "yes", "no"))
+  Test.assertEqual("yes", pick(Pair(left = None, right = Some("b")), "b", "yes", "no"))
+  Test.assertEqual("no", pick(Pair(left = Some(1), right = Some(2)), 2, "yes", "no"))
+  Test.assertEqual("no", pick(Pair(left = None, right = None), 2, "yes", "no"))
+  Test.assertEqual([1, 0, 2], firsts([[1], [], [2, 3]]))
+  Test.assertEqual(Some(4), firsts(Some([4])))
+}
+
+// Results used in every position, with effects in the bodies.
+
+marks[Trace](Option<Int> o) {
+  match o {
+    Some(1 | 2) | None -> Trace.mark(1),
+    Some(n) if n > 5 -> {
+      Trace.mark(n)
+      Trace.mark(n + 1)
+    },
+    Some(_) -> ()
+  }
+}
+
+Array<Int> traced(fn[Trace]() action) {
+  (_, seen) = runState([], () -> match action() {
+    Trace.mark(n) -> State.update((all) -> all ++ [n])
+  })
+  seen
+}
+
+effectsInBodies[Test]() {
+  Test.assertEqual([1, 1, 1, 9, 10], traced(() -> {
+    marks(Some(1))
+    marks(None)
+    marks(Some(3))
+    marks(Some(2))
+    marks(Some(9))
+  }))
+}
+
+// A shared arm with closures over what it binds.
+Array<Int> closures(Array<Shape> shapes) {
+  fs = Functor.map(shapes, (s) -> match s {
+    Circle(radius = n) | Square(side = n) -> (x) -> x + n,
+    Rect(width = n, ...) if n > 1 -> (x) -> x * n,
+    Rect(...) | Dot -> (x) -> x
+  })
+  Functor.map(fs, (f) -> f(10))
+}
+
+sharedClosures[Test]() {
+  Test.assertEqual([11, 12, 30, 10, 10], closures([Circle(radius = 1), Square(side = 2), Rect(width = 3, height = 0),
+    Rect(width = 1, height = 0), Dot]))
+}
+
+// A tail call from an arm reached in several ways does not grow the stack.
+Int steps(Option<Int> a, Int n, Int count) {
+  match (a, n) {
+    (_, 0) -> count,
+    (None, _) | (Some(0 | 1), _) -> steps(Some(n % 4), n - 1, count + 1),
+    (Some(x), _) if x == 2 -> steps(None, n - 1, count),
+    (Some(_), _) -> steps(Some(0), n - 1, count)
+  }
+}
+
+tailCalls[Test]() {
+  Test.assertEqual(750000, steps(None, 1000000, 0))
+}
+
+// Many combinations: the tree would be large, so the arms are tried in turn.
+Int combinations(Color a, Color b, Color c, Color d) {
+  match (a, b, c, d) {
+    (Red, _, _, Green) -> 1,
+    (_, Red, Green, _) -> 2,
+    (Green, _, Red, _) -> 3,
+    (_, Green, _, Red) -> 4,
+    (Blue, _, _, Blue) -> 5,
+    (_, Blue, Blue, _) -> 6,
+    (Black, _, Black, _) -> 7,
+    (_, Black, _, Black) -> 8,
+    (x, y, _, _) if warm(x) && warm(y) -> 9,
+    (_, _, Red | Blue, _) | (_, _, _, Red | Blue) -> 10,
+    else -> 11
+  }
+}
+
+largeMatch[Test]() {
+  Test.assertEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11], [
+    combinations(Red, Red, Green, Green),
+    combinations(Green, Red, Green, Red),
+    combinations(Green, Green, Red, Red),
+    combinations(Black, Green, Black, Red),
+    combinations(Blue, Black, Red, Blue),
+    combinations(Red, Blue, Blue, Red),
+    combinations(Black, Red, Black, Green),
+    combinations(Red, Black, Red, Black),
+    combinations(Red, Red, Red, Red),
+    combinations(Green, Red, Blue, Green),
+    combinations(Green, Red, Black, Blue),
+    combinations(Green, Green, Green, Green)
+  ])
+}
+
+// Go values
+
+String what[Go](Go.Error error) {
+  match error {
+    Go.Ptr<Os.PathError> e -> if e.Op == "open" { "cannot open " ++ e.Path } else { "path " ++ e.Path },
+    Go.Ptr<Strconv.NumError> _ -> "not a number",
+    else other -> Go.errorMessage(other)
+  }
+}
+
+String readerKind(Io.ReadCloser reader) {
+  match reader {
+    Go.Ptr<Os.File> _ -> "file",
+    Io.WriterTo _ -> "writes itself",
+    else -> "reader"
+  }
+}
+
+String anyKind(Go.Any value) {
+  match value {
+    Int n if n > 100 -> "large",
+    Int n -> "Int " ++ Show.show(n),
+    Go.Int _ -> "Go's int",
+    String text -> "String " ++ text,
+    Bool _ -> "Bool",
+    Go.Slice<String> _ -> "strings",
+    else -> "something else"
+  }
+}
+
+anyTests[Go, Test]() {
+  kind = (value) -> anyKind(value)
+  Test.assertEqual("large", kind(Reflect.ValueOf(101).Interface()))
+  Test.assertEqual("Int 7", kind(Reflect.ValueOf(7).Interface()))
+  Test.assertEqual("Go's int", kind(Reflect.ValueOf(Go.int64ToInt(7)).Interface()))
+  Test.assertEqual("String x", kind(Reflect.ValueOf("x").Interface()))
+  Test.assertEqual("Bool", kind(Reflect.ValueOf(True).Interface()))
+  Test.assertEqual("strings", kind(Reflect.ValueOf(Go.stringsToSlice(["x"])).Interface()))
+  Test.assertEqual("something else", kind(Reflect.ValueOf(1.5).Interface()))
+}
+
+typeTests[Go, Test]() {
+  Test.assertEqual(Err("cannot open /nonexistent/kelp"), attempt(() -> {
+    _ = Os.Open("/nonexistent/kelp")
+    ()
+  }))
+  Test.assertEqual(Err("path /nonexistent/kelp"), attempt(() -> {
+    _ = Os.ReadDir("/nonexistent/kelp")
+    Os.Remove("/nonexistent/kelp")
+  }) |> onlyRemove)
+  Test.assertEqual(Err("not a number"), attempt(() -> {
+    _ = Strconv.Atoi("x")
+    ()
+  }))
+  Test.assertEqual("plain", what(Errors.New("plain")))
+  Test.assertEqual("writes itself", readerKind(Io.NopCloser(Strings.NewReader("x"))))
+  Test.assertEqual("reader", readerKind(Io.NopCloser(Io.LimitReader(Os.Stdin, 1))))
+}
+
+Result<String, ()> attempt[Go](fn[Go, Fail<Go.Error>]() action) {
+  match try(action) {
+    Ok(value) -> Ok(value),
+    Err(error) -> Err(what(error))
+  }
+}
+
+Result<String, ()> onlyRemove(Result<String, ()> r) {
+  match r {
+    Err("cannot open /nonexistent/kelp" | "path /nonexistent/kelp") -> Err("path /nonexistent/kelp"),
+    else -> r
+  }
+}

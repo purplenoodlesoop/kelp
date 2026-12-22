@@ -980,16 +980,15 @@ func I_Std_Prelude_0Show_0Std_Prelude_0_x28_x29_0show(value_182 struct{}) string
 
 func I_Std_Prelude_0Eq_0Std_Prelude_0Option_0eq[TP_a_0 any](deq_183 *D_Eq[TP_a_0], left_184 A_Option[TP_a_0], right_185 A_Option[TP_a_0]) bool {
 	if left_184.Tag == 0 {
-		x_186 := left_184.Some_0
 		if right_185.Tag == 0 {
+			x_186 := left_184.Some_0
 			y_187 := right_185.Some_0
 			return deq_183.M0(x_186, y_187)
 		}
+		return false
 	}
-	if left_184.Tag == 1 {
-		if right_185.Tag == 1 {
-			return true
-		}
+	if right_185.Tag == 1 {
+		return true
 	}
 	return false
 }
@@ -1003,10 +1002,7 @@ func I_Std_Prelude_0Show_0Std_Prelude_0Option_0show[TP_a_0 any](dshow_188 *D_Sho
 		x_190 := value_189.Some_0
 		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Some(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_188.M0(x_190), ")"))
 	}
-	if value_189.Tag == 1 {
-		return "None"
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:367:5"))
+	return "None"
 }
 
 func I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_191 A_Option[TP_a_0], change_192 func(*rt.Ctx, TP_a_0) TP_b_0) A_Option[TP_b_0] {
@@ -1014,10 +1010,7 @@ func I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[TP_a_0, TP_b_0 any](ctx *r
 		x_193 := value_191.Some_0
 		return A_Option[TP_b_0]{Tag: 0, Some_0: change_192(ctx, x_193)}
 	}
-	if value_191.Tag == 1 {
-		return A_Option[TP_b_0]{Tag: 1}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:376:5"))
+	return A_Option[TP_b_0]{Tag: 1}
 }
 
 func I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0pure[TP_a_0 any](value_194 TP_a_0) A_Option[TP_a_0] {
@@ -1026,8 +1019,8 @@ func I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0pure[TP_a_0 any](value_194
 
 func I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0apply[TP_a_0, TP_b_0 any](ctx *rt.Ctx, fns_195 A_Option[func(*rt.Ctx, TP_a_0) TP_b_0], values_196 A_Option[TP_a_0]) A_Option[TP_b_0] {
 	if fns_195.Tag == 0 {
-		change_197 := fns_195.Some_0
 		if values_196.Tag == 0 {
+			change_197 := fns_195.Some_0
 			x_198 := values_196.Some_0
 			return A_Option[TP_b_0]{Tag: 0, Some_0: change_197(ctx, x_198)}
 		}
@@ -1040,26 +1033,22 @@ func I_Std_Prelude_0Monad_0Std_Prelude_0Option_0bind[TP_a_0, TP_b_0 any](ctx *rt
 		x_201 := value_199.Some_0
 		return change_200(ctx, x_201)
 	}
-	if value_199.Tag == 1 {
-		return A_Option[TP_b_0]{Tag: 1}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:395:5"))
+	return A_Option[TP_b_0]{Tag: 1}
 }
 
 func I_Std_Prelude_0Eq_0Std_Prelude_0Result_0eq[TP_e_0, TP_a_0 any](deq_202 *D_Eq[TP_a_0], deq_203 *D_Eq[TP_e_0], left_204 A_Result[TP_e_0, TP_a_0], right_205 A_Result[TP_e_0, TP_a_0]) bool {
 	if left_204.Tag == 1 {
-		x_206 := left_204.Ok_0
 		if right_205.Tag == 1 {
+			x_206 := left_204.Ok_0
 			y_207 := right_205.Ok_0
 			return deq_202.M0(x_206, y_207)
 		}
+		return false
 	}
-	if left_204.Tag == 0 {
+	if right_205.Tag == 0 {
 		x_208 := left_204.Err_0
-		if right_205.Tag == 0 {
-			y_209 := right_205.Err_0
-			return deq_203.M0(x_208, y_209)
-		}
+		y_209 := right_205.Err_0
+		return deq_203.M0(x_208, y_209)
 	}
 	return false
 }
@@ -1073,11 +1062,8 @@ func I_Std_Prelude_0Show_0Std_Prelude_0Result_0show[TP_e_0, TP_a_0 any](dshow_21
 		x_213 := value_212.Ok_0
 		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Ok(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_210.M0(x_213), ")"))
 	}
-	if value_212.Tag == 0 {
-		x_214 := value_212.Err_0
-		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Err(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_211.M0(x_214), ")"))
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:414:5"))
+	x_214 := value_212.Err_0
+	return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Err(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_211.M0(x_214), ")"))
 }
 
 func I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[TP_e_0, TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_215 A_Result[TP_e_0, TP_a_0], change_216 func(*rt.Ctx, TP_a_0) TP_b_0) A_Result[TP_e_0, TP_b_0] {
@@ -1085,11 +1071,8 @@ func I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[TP_e_0, TP_a_0, TP_b_0 any
 		x_217 := value_215.Ok_0
 		return A_Result[TP_e_0, TP_b_0]{Tag: 1, Ok_0: change_216(ctx, x_217)}
 	}
-	if value_215.Tag == 0 {
-		x_218 := value_215.Err_0
-		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_218}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:423:5"))
+	x_218 := value_215.Err_0
+	return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_218}
 }
 
 func I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0pure[TP_e_0, TP_a_0 any](value_219 TP_a_0) A_Result[TP_e_0, TP_a_0] {
@@ -1098,21 +1081,16 @@ func I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0pure[TP_e_0, TP_a_0 any](v
 
 func I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0apply[TP_e_0, TP_a_0, TP_b_0 any](ctx *rt.Ctx, fns_220 A_Result[TP_e_0, func(*rt.Ctx, TP_a_0) TP_b_0], values_221 A_Result[TP_e_0, TP_a_0]) A_Result[TP_e_0, TP_b_0] {
 	if fns_220.Tag == 1 {
-		change_222 := fns_220.Ok_0
 		if values_221.Tag == 1 {
+			change_222 := fns_220.Ok_0
 			x_223 := values_221.Ok_0
 			return A_Result[TP_e_0, TP_b_0]{Tag: 1, Ok_0: change_222(ctx, x_223)}
 		}
-	}
-	if fns_220.Tag == 0 {
-		x_224 := fns_220.Err_0
-		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_224}
-	}
-	if values_221.Tag == 0 {
 		x_225 := values_221.Err_0
 		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_225}
 	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:433:5"))
+	x_224 := fns_220.Err_0
+	return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_224}
 }
 
 func I_Std_Prelude_0Monad_0Std_Prelude_0Result_0bind[TP_e_0, TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_226 A_Result[TP_e_0, TP_a_0], change_227 func(*rt.Ctx, TP_a_0) A_Result[TP_e_0, TP_b_0]) A_Result[TP_e_0, TP_b_0] {
@@ -1120,11 +1098,8 @@ func I_Std_Prelude_0Monad_0Std_Prelude_0Result_0bind[TP_e_0, TP_a_0, TP_b_0 any]
 		x_228 := value_226.Ok_0
 		return change_227(ctx, x_228)
 	}
-	if value_226.Tag == 0 {
-		x_229 := value_226.Err_0
-		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_229}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:443:5"))
+	x_229 := value_226.Err_0
+	return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_229}
 }
 
 func I_Std_Prelude_0Eq_0Std_Prelude_0Array_0eq[TP_a_0 any](deq_230 *D_Eq[TP_a_0], left_231 []TP_a_0, right_232 []TP_a_0) bool {
@@ -1155,14 +1130,11 @@ func I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[TP_a_0 any](dshow_233 *D_Show
 				F1 string
 			}{false, dshow_233.M0(x_236)}
 		}
-		if !acc_235.F0 {
-			text_237 := acc_235.F1
-			return struct {
-				F0 bool
-				F1 string
-			}{false, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(text_237, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(", ", dshow_233.M0(x_236)))}
-		}
-		panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:464:60"))
+		text_237 := acc_235.F1
+		return struct {
+			F0 bool
+			F1 string
+		}{false, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(text_237, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(", ", dshow_233.M0(x_236)))}
 	})
 	inner_238 := T_54.F1
 	return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("[", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(inner_238, "]"))
@@ -1266,10 +1238,7 @@ func V_getOr[TP_a_0 any](option_80 A_Option[TP_a_0], fallback_81 TP_a_0) TP_a_0 
 		x_82 := option_80.Some_0
 		return x_82
 	}
-	if option_80.Tag == 1 {
-		return fallback_81
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:217:3"))
+	return fallback_81
 }
 
 func V_arrayFilter[TP_a_0 any](ctx *rt.Ctx, items_83 []TP_a_0, keep_84 func(*rt.Ctx, TP_a_0) bool) []TP_a_0 {

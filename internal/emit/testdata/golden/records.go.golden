@@ -103,13 +103,10 @@ func V_recordPatterns(TH_0 *rt.H_Test) struct{} {
 		F_z int64
 	}{F_x: int64(1), F_y: int64(2), F_z: int64(3)}
 	var s_13 int64
-	switch {
-	default:
-		if r_11.F_x == 1 {
-			y_12 := r_11.F_y
-			s_13 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(y_12, int64(10))
-			break
-		}
+	if r_11.F_x == 1 {
+		y_12 := r_11.F_y
+		s_13 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(y_12, int64(10))
+	} else {
 		s_13 = int64(0)
 	}
 	return TH_0.O_assertEqual(any(int64(20)), any(s_13), rt.Sp("Main.kelp", 1281, 47, 3, 1304, 47, 26))
