@@ -285,7 +285,8 @@ Bytes ofJson[Go, Fail<ProtobufError>](JsonForm form, String text) {
     message = DynamicPb.NewMessage(form.message)
     options = ProtoJson.UnmarshalOptions(DiscardUnknown = True, Resolver = form.types)
     options.Unmarshal(Go.stringToBytes(text), message)
-    Go.toBytes(Proto.Marshal(message))
+    // Otherwise the order of fields and of the keys of a map is a matter of chance.
+    Go.toBytes(Proto.MarshalOptions(Deterministic = True).Marshal(message))
   })
 }
 
@@ -307,7 +308,9 @@ Bytes _fromBase64(String text) {
 a _orMalformed[Go, Fail<ProtobufError>, r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
-    Err(error) -> fail(ProtobufMalformed(message = Go.errorMessage(error)))
+    // The space after "proto:" is another character in some builds of a program.
+    Err(error) ->
+      fail(ProtobufMalformed(message = String.replace(Go.errorMessage(error), "\u{a0}", " ")))
   }
 }
 
