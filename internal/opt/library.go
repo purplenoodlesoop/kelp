@@ -36,6 +36,10 @@ func (r *reducer) libraryCopy(d *core.Def, targs []types.Type) *core.Def {
 		}
 	})
 	r.library[key] = l
+	if d.Name == preludeName("runState") {
+		st := typeKey(w.fn.Params[0])
+		r.cellsOf[st] = append(r.cellsOf[st], key)
+	}
 	return l
 }
 

@@ -66,7 +66,7 @@ let
     case:
     let
       project = programFor case;
-      want = pkgs.writeText "want.json" (builtins.toJSON case.want);
+      want = builtins.toFile "want.json" (builtins.toJSON case.want);
     in
     if case.command == "run" then
       lib.concatStringsSep " " [

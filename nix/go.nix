@@ -220,7 +220,7 @@ let
     # CI's ARM machines cannot run a virtual machine.
     // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") { inherit netlibs-vm; };
 
-  # What CI runs on one machine each where it has several (nix/ci.sh).
+  # What CI runs on one machine each (nix/ci.sh).
   ciParts = {
     compiler = [
       "test-base"
@@ -233,6 +233,12 @@ let
       "case-sources"
       "e2e"
       "test-driver"
+    ];
+    # Before "rest", which is not begun when one of these fails.
+    format = [
+      "fmt-check"
+      "kelp-fmt-check"
+      "workflow-check"
     ];
   };
 in
