@@ -2,26 +2,23 @@ import Std.Go
 import go "fmt" as Fmt
 import go "os" as Os
 
-type OpenError {
-  Empty,
-  Failed(String)
-}
+type OpenError = Empty | Failed(String)
 
 // A wrapper that calls Go (Fail<Go.Error>) and raises its own
 // Fail<OpenError>: the match takes the Go failure, the caller's try the
 // wrapper's own.
-{ Go, Fail<OpenError> } open(String path) -> Go.Ptr<Os.File> {
+Go.Ptr<Os.File> open[Go, Fail<OpenError>](String path) {
   if path == "" {
     fail(Empty)
   } else {
     match Os.Open(path) {
-      fail(_) -> abort fail(Failed(path)),
+      Fail.raise(_) -> abort fail(Failed(path)),
       else f -> f
     }
   }
 }
 
-describe(Result<OpenError, Go.Ptr<Os.File>> result) -> String {
+String describe(Result<OpenError, Go.Ptr<Os.File>> result) {
   match result {
     Ok(_) -> "opened",
     Err(Empty) -> "empty path",
@@ -29,13 +26,13 @@ describe(Result<OpenError, Go.Ptr<Os.File>> result) -> String {
   }
 }
 
-export { Go } main() -> Unit {
+main[Go]() {
   say(describe(try(() -> open(""))))
   say(describe(try(() -> open("/nonexistent/kelp-e2e"))))
-  say(show(-2147483648))
+  say(Show.show(-2147483648))
 }
 
-{ Go } say(String line) -> Unit {
+say[Go](String line) {
   match try(() -> Fmt.Println(line)) {
     Ok(_) -> (),
     Err(_) -> ()

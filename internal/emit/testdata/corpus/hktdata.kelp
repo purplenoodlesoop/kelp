@@ -1,29 +1,25 @@
 // A variant type with a higher-kinded parameter: its fields of that
 // parameter's type are boxed and converted at construction and match.
 
-type Wrap<f> {
-  Wrap(f<Int>)
-}
+type Wrap<f>(f<Int>)
 
-type Pair2<f, a> {
-  Pair2(f<a>, a)
-}
+type Pair2<f, a>(f<a> items, a fallback)
 
-unwrapOr(Wrap<Option> w, Int d) -> Int {
+Int unwrapOr(Wrap<Option> w, Int d) {
   match w {
     Wrap(o) -> getOr(o, d)
   }
 }
 
-firstOf(Pair2<Array, Int> p) -> Int {
+Int firstOf(Pair2<Array, Int> p) {
   match p {
-    Pair2(xs, d) -> if arrayLength(xs) > 0 { arrayGet(xs, 0) } else { d }
+    Pair2(items = xs, fallback = d) -> if arrayLength(xs) > 0 { arrayGet(xs, 0) } else { d }
   }
 }
 
-{ Test } hktData() -> Unit {
-  assertEqual(3, unwrapOr(Wrap(Some(3)), 0))
-  assertEqual(0, unwrapOr(Wrap(None), 0))
-  assertEqual(7, firstOf(Pair2([7, 8], 1)))
-  assertEqual(1, firstOf(Pair2(arrayFilter([7], (x) -> x > 9), 1)))
+hktData[Test]() {
+  Test.assertEqual(3, unwrapOr(Wrap(Some(3)), 0))
+  Test.assertEqual(0, unwrapOr(Wrap(None), 0))
+  Test.assertEqual(7, firstOf(Pair2(items = [7, 8], fallback = 1)))
+  Test.assertEqual(1, firstOf(Pair2(items = arrayFilter([7], (x) -> x > 9), fallback = 1)))
 }

@@ -1,42 +1,43 @@
 // Tests of the Users operations against the in-memory handler. All of
-// them are pure: State, Users and Fail are handled inside each test.
+// them are pure: State, UsersRepository and Fail are handled inside each
+// test.
 
-import Users (User, create, rename)
-import InMemory (runInMemory, lookup)
+import Users (User)
+import InMemory
 
-User ann = { id = "1", name = "Ann" }
+User ann = User(id = "1", name = "Ann")
 
-User bob = { id = "2", name = "Bob" }
+User bob = User(id = "2", name = "Bob")
 
-{ Test } createStoresAUser() -> Unit {
-  (result, users) = runInMemory([], () -> try(() -> create("1", "Ann")))
-  assertEqual(Ok(ann), result)
-  assertEqual(Some(ann), lookup(users, "1"))
+createStoresAUser[Test]() {
+  (result, users) = InMemory.runInMemory([], () -> try(() -> Users.create("1", "Ann")))
+  Test.assertEqual(Ok(ann), result)
+  Test.assertEqual(Some(ann), InMemory.lookup(users, "1"))
 }
 
-{ Test } renameChangesTheStoredName() -> Unit {
-  (result, users) = runInMemory([ann, bob], () -> try(() -> rename("1", "Anna")))
-  assertEqual(Ok({ ...ann, name = "Anna" }), result)
-  assertEqual([{ ...ann, name = "Anna" }, bob], users)
+renameChangesTheStoredName[Test]() {
+  (result, users) = InMemory.runInMemory([ann, bob], () -> try(() -> Users.rename("1", "Anna")))
+  Test.assertEqual(Ok(User(...ann, name = "Anna")), result)
+  Test.assertEqual([User(...ann, name = "Anna"), bob], users)
 }
 
 // The failing path: rename fails through Fail, try turns it into Err, and
 // the store is unchanged.
-{ Test } renameFailsForAMissingUser() -> Unit {
-  (result, users) = runInMemory([ann], () -> try(() -> rename("2", "Bob")))
-  assertEqual(Err("no user with id 2"), result)
-  assertEqual([ann], users)
+renameFailsForAMissingUser[Test]() {
+  (result, users) = InMemory.runInMemory([ann], () -> try(() -> Users.rename("2", "Bob")))
+  Test.assertEqual(Err("no user with id 2"), result)
+  Test.assertEqual([ann], users)
 }
 
-{ Test } createFailsForATakenId() -> Unit {
-  (result, users) = runInMemory([ann], () -> try(() -> create("1", "Bea")))
-  assertEqual(Err("a user with id 1 already exists"), result)
-  assert(arrayLength(users) == 1)
+createFailsForATakenId[Test]() {
+  (result, users) = InMemory.runInMemory([ann], () -> try(() -> Users.create("1", "Bea")))
+  Test.assertEqual(Err("a user with id 1 already exists"), result)
+  Test.assert(arrayLength(users) == 1)
 }
 
 // Functor, a class with a higher-kinded parameter, at Option and at Array.
-{ Test } functorAtTwoInstances() -> Unit {
-  assertEqual(Some(42), map(Some(41), (x) -> x + 1))
-  assertEqual([2, 4, 6], map([1, 2, 3], (x) -> x * 2))
-  assertEqual(["Ann", "Bob"], map([ann, bob], (user) -> user.name))
+functorAtTwoInstances[Test]() {
+  Test.assertEqual(Some(42), Functor.map(Some(41), (x) -> x + 1))
+  Test.assertEqual([2, 4, 6], Functor.map([1, 2, 3], (x) -> x * 2))
+  Test.assertEqual(["Ann", "Bob"], Functor.map([ann, bob], (user) -> user.name))
 }

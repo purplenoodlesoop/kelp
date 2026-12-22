@@ -1,21 +1,18 @@
 // Build and fold a list (bench/list).
 
-type IntList {
-  Cons(Int, IntList),
-  Nil
+type IntList = Cons(Int head, IntList tail) | Nil
+
+IntList build(Int n, IntList acc) {
+  if n == 0 { acc } else { build(n - 1, Cons(head = n, tail = acc)) }
 }
 
-build(Int n, IntList acc) -> IntList {
-  if n == 0 { acc } else { build(n - 1, Cons(n, acc)) }
-}
-
-sum(IntList xs, Int acc) -> Int {
+Int sum(IntList xs, Int acc) {
   match xs {
     Nil -> acc,
-    Cons(x, rest) -> sum(rest, acc + x)
+    Cons(head = x, tail = rest) -> sum(rest, acc + x)
   }
 }
 
-export listBench(Int n) -> Int {
+Int listBench(Int n) {
   sum(build(n, Nil), 0)
 }

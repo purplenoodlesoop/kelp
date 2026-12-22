@@ -2,43 +2,43 @@
 // (bench/effects).
 
 effect Tick {
-  tick() -> Int
+  Int tick()
 }
 
 effect Noise {
-  noise() -> Unit
+  noise()
 }
 
-{ Tick, Noise } loop(Int n, Int acc) -> Int {
-  if n == 0 { acc } else { loop(n - 1, acc + tick()) }
+Int loop[Tick, Noise](Int n, Int acc) {
+  if n == 0 { acc } else { loop(n - 1, acc + Tick.tick()) }
 }
 
-{ Tick, Noise } nest(Int k, Int n) -> Int {
+Int nest[Tick, Noise](Int k, Int n) {
   if k == 0 {
     loop(n, 0)
   } else {
     match nest(k - 1, n) {
-      noise() -> ()
+      Noise.noise() -> ()
     }
   }
 }
 
-export effectBench(Int depth, Int n) -> Int {
+Int effectBench(Int depth, Int n) {
   match nest(depth - 1, n) {
-    tick() -> 1,
-    noise() -> ()
+    Tick.tick() -> 1,
+    Noise.noise() -> ()
   }
 }
 
-{ Fail<Int> } check(Int i) -> Int {
+Int check[Fail<Int>](Int i) {
   if i % 8 == 0 { fail(i) } else { i }
 }
 
-{ Fail<Int> } deep(Int i) -> Int {
+Int deep[Fail<Int>](Int i) {
   check(i) + 1
 }
 
-tryFrom(Int i, Int n, Int acc) -> Int {
+Int tryFrom(Int i, Int n, Int acc) {
   if i == n {
     acc
   } else {
@@ -49,6 +49,6 @@ tryFrom(Int i, Int n, Int acc) -> Int {
   }
 }
 
-export tryAll(Int n) -> Int {
+Int tryAll(Int n) {
   tryFrom(0, n, 0)
 }

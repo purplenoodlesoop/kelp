@@ -5,18 +5,19 @@
 // Extended as the examples need; this file is the authoritative list of
 // the natives of Std.Go. The opaque types Error, Ptr, Bytes,
 // Slice, Map and Any are declared by the compiler (types.Builtins) and
-// exported from here. Every function below is a native implemented in rt as
+// visible from here. Every function below is a native implemented in rt as
 // N_Std_Go_<name>.
 
-export errorMessage(Error) -> String
-export bytesToString(Bytes) -> String
-export stringToBytes(String) -> Bytes
-export sliceToArray(Slice<a>) -> Array<a>
-export stringsToSlice(Array<String>) -> Slice<String>
+String errorMessage(Error)
+String bytesToString(Bytes)
+Bytes stringToBytes(String)
+Array<a> sliceToArray(Slice<a>)
+Slice<String> stringsToSlice(Array<String>)
 
 // Go's int inside a slice, map or pointer is the opaque Go.Int
-// ([]int is Slice<Int>); these convert it to and from Kelp's Int64.
-export intToInt64(Int) -> Int64
-export int64ToInt(Int64) -> Int
-export intsToArray(Slice<Int>) -> Array<Int64>
-export arrayToInts(Array<Int64>) -> Slice<Int>
+// ([]int is Slice<Int>); these convert it to and from Kelp's Int, which
+// this module writes Prelude.Int.
+Prelude.Int intToInt64(Int)
+Int int64ToInt(Prelude.Int)
+Array<Prelude.Int> intsToArray(Slice<Int>)
+Slice<Int> arrayToInts(Array<Prelude.Int>)

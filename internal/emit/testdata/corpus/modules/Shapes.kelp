@@ -1,12 +1,9 @@
-// A module exporting a variant type, a class and an effect.
+// A module with a visible variant type, a class and an effect.
 
-export type Shape {
-  Circle(Float),
-  Square(Float)
-}
+type Shape = Circle(Float) | Square(Float)
 
-export class Named<a> {
-  name(a value) -> String
+class Named<a> {
+  String name(a value)
 }
 
 instance Named<Shape> {
@@ -18,17 +15,17 @@ instance Named<Shape> {
   }
 }
 
-export effect Counter {
-  bump() -> Int
+effect Counter {
+  Int bump()
 }
 
-export area(Shape s) -> Float {
+Float area(Shape s) {
   match s {
     Circle(r) -> 3.0 * r * r,
     Square(x) -> x * x
   }
 }
 
-export { Counter } twoBumps() -> Int {
-  bump() + bump()
+Int twoBumps[Counter]() {
+  Counter.bump() + Counter.bump()
 }

@@ -2,36 +2,36 @@
 // reaches the label whose name and type arguments match, whatever the
 // order of the handlers.
 
-{ Fail<Int>, Fail<String> } code(Int n) -> Int {
+Int code[Fail<Int>, Fail<String>](Int n) {
   if n == 0 { fail(-1) } else if n == 1 { fail("one") } else { n }
 }
 
-{ State<Int>, State<String> } both() -> String {
-  Int n = get()
-  put(n + 1)
-  String s = get()
-  put(s ++ "!")
-  Int m = get()
-  String t = get()
-  show(m) ++ t
+String both[State<Int>, State<String>]() {
+  Int n = State.get()
+  State.update((Int old) -> n + 1)
+  String s = State.get()
+  State.update((String old) -> s ++ "!")
+  Int m = State.get()
+  String t = State.get()
+  Show.show(m) ++ t
 }
 
-{ Test } innerTryCatchesItsOwnLabel() -> Unit {
-  assertEqual(Ok(Err(-1)), try(() -> try(() -> code(0))))
-  assertEqual(Err("one"), try(() -> try(() -> code(1))))
-  assertEqual(Ok(Ok(5)), try(() -> try(() -> code(5))))
+innerTryCatchesItsOwnLabel[Test]() {
+  Test.assertEqual(Ok(Err(-1)), try(() -> try(() -> code(0))))
+  Test.assertEqual(Err("one"), try(() -> try(() -> code(1))))
+  Test.assertEqual(Ok(Ok(5)), try(() -> try(() -> code(5))))
 }
 
-{ Test } handlersInEitherOrder() -> Unit {
+handlersInEitherOrder[Test]() {
   (inner, s) = runState("a", () -> runState(1, () -> both()))
   (text, n) = inner
-  assertEqual("2a!", text)
-  assertEqual(2, n)
-  assertEqual("a!", s)
+  Test.assertEqual("2a!", text)
+  Test.assertEqual(2, n)
+  Test.assertEqual("a!", s)
 }
 
 // Through a function value whose row has both labels.
-{ Test } throughFunctionValues() -> Unit {
+throughFunctionValues[Test]() {
   f = (n) -> code(n)
-  assertEqual(Ok(Err(-1)), try(() -> try(() -> f(0))))
+  Test.assertEqual(Ok(Err(-1)), try(() -> try(() -> f(0))))
 }

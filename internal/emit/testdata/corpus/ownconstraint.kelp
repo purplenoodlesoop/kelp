@@ -2,15 +2,15 @@
 // instance.
 
 class Container<f> {
-  { Show<a> } describeAll(f<a> values) -> String
+  String describeAll[Show<a>](f<a> values)
 }
 
 instance Container<Array> {
   describeAll(values) {
-    arrayFold(values, "", (acc, x) -> acc ++ show(x))
+    arrayFold(values, "", (acc, x) -> acc ++ Show.show(x))
   }
 }
 
-{ Test } ownConstraint() -> Unit {
-  assertEqual("1212", describeAll([1, 2]) ++ describeAll([1, 2]))
+ownConstraint[Test]() {
+  Test.assertEqual("1212", Container.describeAll([1, 2]) ++ Container.describeAll([1, 2]))
 }

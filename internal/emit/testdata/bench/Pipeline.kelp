@@ -4,18 +4,18 @@ import Std.Go
 import go "strconv" as Strconv
 import go "kelpbench/pipeline/acct" as Acct
 
-{ Go } parse(String s) -> Result<String, Int> {
+Result<String, Int> parse[Go](String s) {
   match try(() -> Strconv.Atoi(s)) {
-    Ok(n) -> Ok(fromInt(n)),
+    Ok(n) -> Ok(n),
     Err(_) -> Err(s)
   }
 }
 
-find(Array<Go.Ptr<Acct.Acct>> table, Int id) -> Option<Go.Ptr<Acct.Acct>> {
+Option<Go.Ptr<Acct.Acct>> find(Array<Go.Ptr<Acct.Acct>> table, Int id) {
   if id >= 0 && id < arrayLength(table) { Some(arrayGet(table, id)) } else { None }
 }
 
-export { Go } total(Array<String> inputs, Array<Go.Ptr<Acct.Acct>> table) -> Int64 {
+Int total[Go](Array<String> inputs, Array<Go.Ptr<Acct.Acct>> table) {
   arrayFold(inputs, 0, (acc, s) -> match parse(s) {
     Ok(id) -> match find(table, id) {
       Some(a) -> acc + a.Balance,

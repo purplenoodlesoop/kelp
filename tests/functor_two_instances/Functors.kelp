@@ -1,34 +1,32 @@
 // A class with a higher-kinded parameter used at two instances, also
 // through a function generic in the functor.
 
-type Box<a> {
-  Box(a)
-}
+type Box<a>(a)
 
 instance Functor<Box> {
-  map(value, fn) {
+  map(value, change) {
     match value {
-      Box(x) -> Box(fn(x))
+      Box(x) -> Box(change(x))
     }
   }
 }
 
-unbox(Box<a> box) -> a {
+a unbox(Box<a> box) {
   match box {
     Box(x) -> x
   }
 }
 
-{ Functor<f> } increment(f<Int> values) -> f<Int> {
-  map(values, (x) -> x + 1)
+f<Int> increment[Functor<f>](f<Int> values) {
+  Functor.map(values, (x) -> x + 1)
 }
 
-{ Test } mapOverOptionAndArray() -> Unit {
-  assertEqual(Some(40), map(Some(4), (x) -> x * 10))
-  assertEqual(["a!", "b!"], map(["a", "b"], (s) -> s ++ "!"))
+mapOverOptionAndArray[Test]() {
+  Test.assertEqual(Some(40), Functor.map(Some(4), (x) -> x * 10))
+  Test.assertEqual(["a!", "b!"], Functor.map(["a", "b"], (s) -> s ++ "!"))
 }
 
-{ Test } genericInTheFunctor() -> Unit {
-  assertEqual(Some(2), increment(Some(1)))
-  assertEqual(42, unbox(increment(Box(41))))
+genericInTheFunctor[Test]() {
+  Test.assertEqual(Some(2), increment(Some(1)))
+  Test.assertEqual(42, unbox(increment(Box(41))))
 }

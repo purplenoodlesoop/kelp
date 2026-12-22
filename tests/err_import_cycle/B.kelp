@@ -1,3 +1,3 @@
 import A
 
-export Int b = 2
+Int b = 2

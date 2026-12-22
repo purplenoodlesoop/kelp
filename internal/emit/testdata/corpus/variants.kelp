@@ -1,55 +1,29 @@
 // Variant types in every layout: small integers, tagged structs by value,
 // pointers (recursive, or large), with patterns nested and in order.
 
-type Color {
-  Red,
-  Green,
-  Blue
-}
+type Color = Red | Green | Blue
 
-type Shape {
-  Circle(Float),
-  Rect(Float, Float),
-  Dot
-}
+type Shape = Circle(Float) | Rect(Float width, Float height) | Dot
 
-type IntList {
-  Cons(Int, IntList),
-  Nil
-}
+type IntList = Cons(Int head, IntList tail) | Nil
 
-type Tree<a> {
-  Leaf,
-  Node(Tree<a>, a, Tree<a>)
-}
+type Tree<a> = Leaf | Node(Tree<a> left, a key, Tree<a> right)
 
 // Large: ten Float fields make it bigger than the by-value threshold.
-type Big {
-  Big(Float, Float, Float, Float, Float, Float, Float, Float, Float, Float),
-  Small
-}
+type Big =
+  | Big(Float a, Float c, Float d, Float e, Float f, Float g, Float h, Float i, Float j, Float k)
+  | Small
 
 // Recursive with two variants without fields.
-type Expr {
-  Num(Int),
-  Add(Expr, Expr),
-  Zero,
-  One
-}
+type Expr = Num(Int) | Add(Expr left, Expr right) | Zero | One
 
 // Recursive and generic with two variants without fields.
-type Stream<a> {
-  More(a, Stream<a>),
-  End,
-  Stop
-}
+type Stream<a> = More(a head, Stream<a> rest) | End | Stop
 
 // A single variant: no tag.
-type Wrapper {
-  Wrap(String, Int)
-}
+type Wrap(String name, Int n)
 
-colorName(Color c) -> String {
+String colorName(Color c) {
   match c {
     Red -> "red",
     Green -> "green",
@@ -57,156 +31,175 @@ colorName(Color c) -> String {
   }
 }
 
-area(Shape s) -> Float {
+Float area(Shape s) {
   match s {
     Circle(r) -> 3.0 * r * r,
-    Rect(w, h) -> w * h,
+    Rect(width = w, height = h) -> w * h,
     Dot -> 0.0
   }
 }
 
-sumList(IntList xs, Int acc) -> Int {
+Int sumList(IntList xs, Int acc) {
   match xs {
     Nil -> acc,
-    Cons(x, rest) -> sumList(rest, acc + x)
+    Cons(head = x, tail = rest) -> sumList(rest, acc + x)
   }
 }
 
-describe(IntList xs) -> String {
+String describe(IntList xs) {
   match xs {
-    Cons(1, Cons(y, _)) -> "one then " ++ show(y),
-    Cons(x, Nil) -> "single " ++ show(x),
-    Cons(_, Cons(_, rest)) -> "long, rest " ++ show(sumList(rest, 0)),
+    Cons(head = 1, tail = Cons(head = y, ...)) -> "one then " ++ Show.show(y),
+    Cons(head = x, tail = Nil) -> "single " ++ Show.show(x),
+    Cons(tail = Cons(tail = rest, ...), ...) -> "long, rest " ++ Show.show(sumList(rest, 0)),
     Nil -> "empty"
   }
 }
 
-{ Ord<a> } insert(Tree<a> t, a k) -> Tree<a> {
+Tree<a> insert[Ord<a>](Tree<a> t, a k) {
   match t {
-    Leaf -> Node(Leaf, k, Leaf),
-    Node(l, x, r) -> if k < x { Node(insert(l, k), x, r) } else if k > x { Node(l, x, insert(r, k)) } else { t }
+    Leaf -> Node(left = Leaf, key = k, right = Leaf),
+    Node(left = l, key = x, right = r) -> if k < x {
+      Node(left = insert(l, k), key = x, right = r)
+    } else if k > x {
+      Node(left = l, key = x, right = insert(r, k))
+    } else {
+      t
+    }
   }
 }
 
-{ Ord<a> } member(Tree<a> t, a k) -> Bool {
+Bool member[Ord<a>](Tree<a> t, a k) {
   match t {
     Leaf -> False,
-    Node(l, x, r) -> if k < x { member(l, k) } else if k > x { member(r, k) } else { True }
+    Node(left = l, key = x, right = r) -> if k < x {
+      member(l, k)
+    } else if k > x {
+      member(r, k)
+    } else {
+      True
+    }
   }
 }
 
-size(Tree<a> t) -> Int {
+Int size(Tree<a> t) {
   match t {
     Leaf -> 0,
-    Node(l, _, r) -> size(l) + 1 + size(r)
+    Node(left = l, right = r, ...) -> size(l) + 1 + size(r)
   }
 }
 
-eval(Expr e) -> Int {
+Int eval(Expr e) {
   match e {
     Num(n) -> n,
-    Add(a, b) -> eval(a) + eval(b),
+    Add(left = a, right = b) -> eval(a) + eval(b),
     Zero -> 0,
     One -> 1
   }
 }
 
-streamLength(Stream<a> s) -> Int {
+Int streamLength(Stream<a> s) {
   match s {
-    More(_, rest) -> 1 + streamLength(rest),
+    More(rest, ...) -> 1 + streamLength(rest),
     End -> 0,
     Stop -> -1
   }
 }
 
-bigSum(Big b) -> Float {
+Float bigSum(Big b) {
   match b {
     Big(a, c, d, e, f, g, h, i, j, k) -> a + c + d + e + f + g + h + i + j + k,
     Small -> 0.0
   }
 }
 
-{ Test } enums() -> Unit {
-  assertEqual("green", colorName(Green))
-  assertEqual(Blue, Blue)
-  assert(colorName(Red) != colorName(Blue))
+enums[Test]() {
+  Test.assertEqual("green", colorName(Green))
+  Test.assertEqual(Blue, Blue)
+  Test.assert(colorName(Red) != colorName(Blue))
 }
 
-{ Test } smallVariants() -> Unit {
-  assertEqual(12.0, area(Rect(3.0, 4.0)))
-  assertEqual(3.0, area(Circle(1.0)))
-  assertEqual(0.0, area(Dot))
-  assertEqual(Rect(1.0, 2.0), Rect(1.0, 2.0))
-  assertEqual("Rect(1.0, 2.0)", showShape(Rect(1.0, 2.0)))
+smallVariants[Test]() {
+  Test.assertEqual(12.0, area(Rect(width = 3.0, height = 4.0)))
+  Test.assertEqual(3.0, area(Circle(1.0)))
+  Test.assertEqual(0.0, area(Dot))
+  Test.assertEqual(Rect(width = 1.0, height = 2.0), Rect(width = 1.0, height = 2.0))
+  Test.assertEqual("Rect(1.0, 2.0)", showShape(Rect(width = 1.0, height = 2.0)))
 }
 
-showShape(Shape s) -> String {
+String showShape(Shape s) {
   match s {
-    Circle(r) -> "Circle(" ++ show(r) ++ ")",
-    Rect(w, h) -> "Rect(" ++ show(w) ++ ", " ++ show(h) ++ ")",
+    Circle(r) -> "Circle(" ++ Show.show(r) ++ ")",
+    Rect(width = w, height = h) -> "Rect(" ++ Show.show(w) ++ ", " ++ Show.show(h) ++ ")",
     Dot -> "Dot"
   }
 }
 
-{ Test } recursiveList() -> Unit {
-  xs = Cons(1, Cons(2, Cons(3, Nil)))
-  assertEqual(6, sumList(xs, 0))
-  assertEqual("one then 2", describe(xs))
-  assertEqual("single 5", describe(Cons(5, Nil)))
-  assertEqual("single 1", describe(Cons(1, Nil)))
-  assertEqual("long, rest 13", describe(Cons(4, Cons(5, Cons(6, Cons(7, Nil))))))
-  assertEqual("empty", describe(Nil))
-  assertEqual(Cons(1, Nil), Cons(1, Nil))
+recursiveList[Test]() {
+  xs = Cons(head = 1, tail = Cons(head = 2, tail = Cons(head = 3, tail = Nil)))
+  Test.assertEqual(6, sumList(xs, 0))
+  Test.assertEqual("one then 2", describe(xs))
+  Test.assertEqual("single 5", describe(Cons(head = 5, tail = Nil)))
+  Test.assertEqual("single 1", describe(Cons(head = 1, tail = Nil)))
+  long = Cons(
+    head = 4,
+    tail = Cons(head = 5, tail = Cons(head = 6, tail = Cons(head = 7, tail = Nil)))
+  )
+  Test.assertEqual("long, rest 13", describe(long))
+  Test.assertEqual("empty", describe(Nil))
+  Test.assertEqual(Cons(head = 1, tail = Nil), Cons(head = 1, tail = Nil))
 }
 
-{ Test } genericTree() -> Unit {
+genericTree[Test]() {
   t = insert(insert(insert(insert(Leaf, 5), 2), 8), 5)
-  assertEqual(3, size(t))
-  assert(member(t, 8))
-  assert(!member(t, 7))
+  Test.assertEqual(3, size(t))
+  Test.assert(member(t, 8))
+  Test.assert(!member(t, 7))
   ts = insert(insert(Leaf, "b"), "a")
-  assert(member(ts, "a"))
-  assertEqual(Node(Leaf, 1, Leaf), insert(Leaf, 1))
+  Test.assert(member(ts, "a"))
+  Test.assertEqual(Node(left = Leaf, key = 1, right = Leaf), insert(Leaf, 1))
 }
 
-{ Test } largeVariant() -> Unit {
-  assertEqual(55.0, bigSum(Big(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0)))
-  assertEqual(0.0, bigSum(Small))
+largeVariant[Test]() {
+  big = Big(
+    a = 1.0, c = 2.0, d = 3.0, e = 4.0, f = 5.0, g = 6.0, h = 7.0, i = 8.0, j = 9.0, k = 10.0
+  )
+  Test.assertEqual(55.0, bigSum(big))
+  Test.assertEqual(0.0, bigSum(Small))
 }
 
-{ Test } recursiveWithStatics() -> Unit {
-  assertEqual(3, eval(Add(Num(2), One)))
-  assertEqual(0, eval(Add(Zero, Zero)))
-  assertEqual(Add(One, Zero), Add(One, Zero))
-  assert(eval(One) != eval(Zero))
+recursiveWithStatics[Test]() {
+  Test.assertEqual(3, eval(Add(left = Num(2), right = One)))
+  Test.assertEqual(0, eval(Add(left = Zero, right = Zero)))
+  Test.assertEqual(Add(left = One, right = Zero), Add(left = One, right = Zero))
+  Test.assert(eval(One) != eval(Zero))
 }
 
-{ Test } genericRecursiveWithStatics() -> Unit {
-  assertEqual(2, streamLength(More("a", More("b", End))))
-  assertEqual(0, streamLength(Stop) + 1)
-  assertEqual(More(1, End), More(1, End))
+genericRecursiveWithStatics[Test]() {
+  Test.assertEqual(2, streamLength(More(head = "a", rest = More(head = "b", rest = End))))
+  Test.assertEqual(0, streamLength(Stop) + 1)
+  Test.assertEqual(More(head = 1, rest = End), More(head = 1, rest = End))
 }
 
-{ Test } singleVariant() -> Unit {
-  w = Wrap("x", 3)
+singleVariant[Test]() {
+  w = Wrap(name = "x", n = 3)
   Wrap(name, n) = w
-  assertEqual("x", name)
-  assertEqual(3, n)
-  assertEqual(Wrap("x", 3), w)
+  Test.assertEqual("x", name)
+  Test.assertEqual(3, n)
+  Test.assertEqual(Wrap(name = "x", n = 3), w)
 }
 
-{ Test } optionsAndResults() -> Unit {
-  assertEqual(Some(3), Some(1 + 2))
-  assertEqual("None", show(getNone()))
-  assertEqual(Err("bad"), parsePositive(-1))
-  assertEqual(Ok(4), parsePositive(4))
-  assertEqual(7, getOr(None, 7))
+optionsAndResults[Test]() {
+  Test.assertEqual(Some(3), Some(1 + 2))
+  Test.assertEqual("None", Show.show(getNone()))
+  Test.assertEqual(Err("bad"), parsePositive(-1))
+  Test.assertEqual(Ok(4), parsePositive(4))
+  Test.assertEqual(7, getOr(None, 7))
 }
 
-getNone() -> Option<Int> {
+Option<Int> getNone() {
   None
 }
 
-parsePositive(Int n) -> Result<String, Int> {
+Result<String, Int> parsePositive(Int n) {
   if n > 0 { Ok(n) } else { Err("bad") }
 }

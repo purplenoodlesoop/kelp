@@ -2,7 +2,7 @@ import go "fmt" as Fmt
 import go "strings" as Strings
 
 // The receiver r of r.Replace is typed only by the later call apply(rep, ...).
-export { Go } main() -> Unit {
+main[Go]() {
   apply = (r, s) -> r.Replace(s)
   rep = Strings.NewReplacer("a", "o")
   match try(() -> Fmt.Println(apply(rep, "banana"))) {

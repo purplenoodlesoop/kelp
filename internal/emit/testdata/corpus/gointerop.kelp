@@ -10,62 +10,62 @@ import go "math" as Math
 import go "sort" as Sort
 import go "errors" as Errors
 
-{ Go } atoi(String s) -> Result<Go.Error, Int64> {
+Result<Go.Error, Int> atoi[Go](String s) {
   try(() -> Strconv.Atoi(s))
 }
 
-{ Go } describe(Result<Go.Error, Int64> r) -> String {
+String describe[Go](Result<Go.Error, Int> r) {
   match r {
-    Ok(n) -> "ok " ++ show(n),
+    Ok(n) -> "ok " ++ Show.show(n),
     Err(e) -> "err " ++ Go.errorMessage(e)
   }
 }
 
-join(Array<String> xs) -> String {
+String join(Array<String> xs) {
   arrayFold(xs, "", (acc, x) -> acc ++ x ++ "/")
 }
 
-{ Go, Test } errorsAsFail() -> Unit {
-  assertEqual("ok 42", describe(atoi("42")))
-  assertEqual("err strconv.Atoi: parsing \"x\": invalid syntax", describe(atoi("x")))
+errorsAsFail[Go, Test]() {
+  Test.assertEqual("ok 42", describe(atoi("42")))
+  Test.assertEqual("err strconv.Atoi: parsing \"x\": invalid syntax", describe(atoi("x")))
 }
 
-{ Go, Test } callbacks() -> Unit {
-  assertEqual("IBM", Strings.Map((r) -> r + 1, "HAL"))
+callbacks[Go, Test]() {
+  Test.assertEqual("IBM", Strings.Map((r) -> r + 1, "HAL"))
   parts = Go.sliceToArray(Strings.FieldsFunc("a,b,,c", (c) -> c == 44))
-  assertEqual("a/b/c/", join(parts))
+  Test.assertEqual("a/b/c/", join(parts))
 }
 
-{ Go, Test } goFuncResults() -> Unit {
+goFuncResults[Go, Test]() {
   s = Go.stringsToSlice(["x", "y", "z"])
   swap = Reflect.Swapper(s)
   swap(0, 2)
-  assertEqual("z/y/x/", join(Go.sliceToArray(s)))
+  Test.assertEqual("z/y/x/", join(Go.sliceToArray(s)))
 }
 
-{ Go, Test } methodsAndFields() -> Unit {
+methodsAndFields[Go, Test]() {
   r = Strings.NewReplacer("a", "o", "n", "m")
-  assertEqual("bomomo", r.Replace("banana"))
+  Test.assertEqual("bomomo", r.Replace("banana"))
   match try(() -> Url.Parse("http://example.com/x")) {
-    Ok(u) -> assertEqual("example.com", u.Host),
-    Err(_) -> assert(False)
+    Ok(u) -> Test.assertEqual("example.com", u.Host),
+    Err(_) -> Test.assert(False)
   }
 }
 
-{ Go, Test } constants() -> Unit {
-  assertEqual("3.141592653589793", show(Math.Pi))
-  assertEqual(64, Strconv.IntSize)
+constants[Go, Test]() {
+  Test.assertEqual("3.141592653589793", Show.show(Math.Pi))
+  Test.assertEqual(64, Strconv.IntSize)
 }
 
-{ Go, Test } goInts() -> Unit {
+goInts[Go, Test]() {
   xs = Go.arrayToInts([3, 1, 2])
   Sort.Ints(xs)
-  assertEqual([1, 2, 3], Go.intsToArray(xs))
-  assertEqual(5, Go.intToInt64(Go.int64ToInt(5)))
+  Test.assertEqual([1, 2, 3], Go.intsToArray(xs))
+  Test.assertEqual(5, Go.intToInt64(Go.int64ToInt(5)))
 }
 
-{ Go, Test } errorValues() -> Unit {
+errorValues[Go, Test]() {
   e = Errors.New("plain")
-  assertEqual("plain", Go.errorMessage(e))
-  assertEqual("wrapped", Go.errorMessage(Errors.New("wrapped")))
+  Test.assertEqual("plain", Go.errorMessage(e))
+  Test.assertEqual("wrapped", Go.errorMessage(Errors.New("wrapped")))
 }

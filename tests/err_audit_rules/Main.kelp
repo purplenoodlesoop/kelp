@@ -2,21 +2,21 @@ Int a = b
 
 Int b = a + 1
 
-{ Fail<String> } later() -> () -> Int {
+Int fn() later[Fail<String>]() {
   match fail("x") {
-    fail(_) -> abort () -> abort 1,
+    Fail.raise(_) -> abort () -> abort 1,
     else f -> f
   }
 }
 
-isZero(Float f) -> Bool {
+Bool isZero(Float f) {
   match f {
     0.0 -> True,
     else -> False
   }
 }
 
-first(Option<Int> o) -> Int {
+Int first(Option<Int> o) {
   match o {
     Some(x) -> x,
     None -> 0,
@@ -24,6 +24,6 @@ first(Option<Int> o) -> Int {
   }
 }
 
-{ Fail<String>, Fail<Int> } pick() -> Int {
+Int pick[Fail<String>, Fail<Int>]() {
   fail(arrayGet([], 0))
 }

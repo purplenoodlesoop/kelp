@@ -9,7 +9,7 @@ import go "net/http" as Http
 import go "os" as Os
 import go "github.com/google/uuid" as Uuid
 
-{ Go } serve(Http.ResponseWriter writer, Go.Ptr<Http.Request> request) -> Unit {
+serve[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   id = Uuid.NewString()
   writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
   writer.Header().Set("X-Request-Id", id)
@@ -20,7 +20,7 @@ import go "github.com/google/uuid" as Uuid
   }
 }
 
-export { Go } main() -> Unit {
+main[Go]() {
   port = Os.Getenv("PORT")
   address = if port == "" { ":8080" } else { ":" ++ port }
   mux = Http.NewServeMux()
@@ -32,7 +32,7 @@ export { Go } main() -> Unit {
   }
 }
 
-{ Go } say(String line) -> Unit {
+say[Go](String line) {
   match try(() -> Fmt.Println(line)) {
     Ok(_) -> (),
     Err(_) -> ()
