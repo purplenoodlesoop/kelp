@@ -1,5 +1,9 @@
 {
   "command": "test",
+  "flags": [
+    "--timeout",
+    "0"
+  ],
   "want": {
     "exit": 1,
     "tests": [

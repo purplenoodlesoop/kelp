@@ -2,7 +2,7 @@
   "command": "test",
   "flags": [
     "--timeout",
-    "300ms"
+    "3s"
   ],
   "want": {
     "exit": 1,
@@ -19,7 +19,7 @@
         "pure": true,
         "status": "fail",
         "line": 9,
-        "message": "timed out after 300ms"
+        "message": "timed out after 3s"
       },
       {
         "module": "Slow",
@@ -33,7 +33,7 @@
         "pure": false,
         "status": "fail",
         "line": 17,
-        "message": "timed out after 300ms"
+        "message": "timed out after 3s"
       },
       {
         "module": "Slow",
@@ -47,7 +47,7 @@
         "pure": false,
         "status": "fail",
         "line": 25,
-        "message": "timed out after 300ms"
+        "message": "timed out after 3s"
       },
       {
         "module": "Slow",
