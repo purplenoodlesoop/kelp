@@ -851,3 +851,10 @@ need no C. Settled while building it:
 5. Foreign keys are enforced and deleted content is overwritten.
 6. A text that is a time, in a column declared `DATE`, `DATETIME` or `TIMESTAMP`,
    is read as RFC 3339: the driver gives no other form.
+
+## JSON of addresses and keys, 2026-12-22
+
+`Lib.Ip.Ip`, `Lib.Ip.Prefix` and `Lib.X25519.PublicKey` are their usual text in
+JSON, so that a configuration's type holds them directly and a mistake is reported
+with its place, `hub.address: expected an IP address`. Private and shared keys have
+no JSON.
