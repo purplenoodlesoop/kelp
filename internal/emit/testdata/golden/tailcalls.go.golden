@@ -409,9 +409,9 @@ func T_48(T_49 int, T_50 int64, T_51 int64, T_52 int64) int64 {
 				}
 			})
 			if !T_58 {
-				switch T_53.Sel {
+				switch T_53.Sel() {
 				case 1:
-					T_59 := T_53.Vars.(struct{ V0 int64 })
+					T_59 := T_53.Vars().(struct{ V0 int64 })
 					code_28 := T_59.V0
 					T_51, T_52 = code_28, n_25
 					T_49 = 1

@@ -428,7 +428,7 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 			g.env = l.env
 			if len(l.vars) > 0 {
 				t := e.temp()
-				cb.add(t + " := " + fr.name + ".Vars.(" + l.typ + ")")
+				cb.add(t + " := " + fr.name + ".Vars().(" + l.typ + ")")
 				for i, x := range l.vars {
 					cb.add(x + " := " + t + ".V" + itoa(i))
 				}
@@ -436,7 +436,7 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 			g.tail(cb, l.value, k)
 			cases = append(cases, "case "+itoa(i+1)+":\n"+cb.String())
 		}
-		ab.add("switch " + fr.name + ".Sel {\n" + strings.Join(cases, "\n") + "\n}")
+		ab.add("switch " + fr.name + ".Sel() {\n" + strings.Join(cases, "\n") + "\n}")
 	}
 	if k.kind != kDiscard {
 		f.apply(ab, impure(fr.name+".Value"), k)

@@ -72,18 +72,30 @@ func RowKey(parts ...string) string {
 // Frame identifies one execution of a handling match whose arms can abort,
 // and carries what they abort with.
 type Frame[R any] struct {
-	// Value is the value of the abort. When it is computed after unwinding,
-	// Sel says which one it is and Vars holds the variables it needs.
 	Value R
-	Sel   int
-	Vars  any
-
-	live Live
-	// aborting is set while an abort of the frame unwinds, in a program
-	// without tasks; crossed once there has been one, in a program with them.
-	aborting bool
-	crossed  atomic.Bool
+	// later is set instead of Value when that is computed after unwinding.
+	later *later
+	live  Live
+	// aborted is set once there has been an abort of the frame.
+	aborted atomic.Bool
 }
+
+// later says which value an abort has and holds the variables it needs.
+type later struct {
+	sel  int
+	vars any
+}
+
+// Sel returns the number of the value to compute after an abort, 0 for none.
+func (f *Frame[R]) Sel() int {
+	if f.later == nil {
+		return 0
+	}
+	return f.later.sel
+}
+
+// Vars returns the variables that value needs.
+func (f *Frame[R]) Vars() any { return f.later.vars }
 
 // Enter is the package's Enter for the match of the frame.
 func (f *Frame[R]) Enter() *Live {
@@ -106,8 +118,7 @@ func (f *Frame[R]) dead() bool    { return f.live.finished.Load() }
 type aborted[R any] struct {
 	f     *Frame[R]
 	value R
-	sel   int
-	vars  any
+	later *later
 }
 
 func (a *aborted[R]) Error() string { return strayAbort }
@@ -117,21 +128,22 @@ func (a *aborted[R]) dead() bool    { return a.f.dead() }
 // Abort unwinds to f's Handle and leaves v in f. It never returns; its type
 // parameter lets emitted code use it where any type is expected.
 func Abort[T, R any](f *Frame[R], v R) T {
+	f.aborted.Store(true)
 	if Tasks {
-		f.crossed.Store(true)
 		panic(&aborted[R]{f: f, value: v})
 	}
-	f.Value, f.aborting = v, true
+	f.Value = v
 	panic(f)
 }
 
 // AbortLater is Abort with a value that is computed after unwinding.
 func AbortLater[T, R any](f *Frame[R], sel int, vars any) T {
+	f.aborted.Store(true)
+	l := &later{sel, vars}
 	if Tasks {
-		f.crossed.Store(true)
-		panic(&aborted[R]{f: f, sel: sel, vars: vars})
+		panic(&aborted[R]{f: f, later: l})
 	}
-	f.Sel, f.Vars, f.aborting = sel, vars, true
+	f.later = l
 	panic(f)
 }
 
@@ -143,10 +155,9 @@ func Handle[R, B any](f *Frame[R], body func() B) (result B, ok bool) {
 		if Tasks {
 			f.live.finish()
 		}
-		if !f.aborting && !f.crossed.Load() {
+		if !f.aborted.Load() {
 			return
 		}
-		f.aborting = false
 		switch x := recover().(type) {
 		case nil:
 		case *Frame[R]:
@@ -157,7 +168,7 @@ func Handle[R, B any](f *Frame[R], body func() B) (result B, ok bool) {
 			if x.f != f {
 				panic(x)
 			}
-			f.Value, f.Sel, f.Vars = x.value, x.sel, x.vars
+			f.Value, f.later = x.value, x.later
 		default:
 			panic(caught(x))
 		}
