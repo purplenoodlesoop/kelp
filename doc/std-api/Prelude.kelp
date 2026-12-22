@@ -138,9 +138,12 @@ class Show<a> {
   String show(a value)
 }
 
-/// What the keys of `Map` and the items of `Set` need. Equal values must have equal hashes.
+/// What the keys of `Map` and the items of `Set` need. Equal values must have equal hashes for the
+/// same seed; different seeds give unrelated hashes.
 class Hash<a>[Eq<a>] {
-  Int hash(a value)
+  /// For a value of several parts, the hash of one part is the seed of the next:
+  /// `Hash.hash(b, Hash.hash(a, seed))`.
+  Int hash(a value, Int seed)
 }
 
 // Numbers
