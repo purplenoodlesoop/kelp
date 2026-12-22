@@ -355,7 +355,15 @@ func (t *tidier) pure(x core.Expr) bool {
 		return ok
 	case *core.Call:
 		g, isGlobal := x.Fn.(*core.Global)
-		if !isGlobal || !totalNatives[g.Name.String()] || !t.native[g.Name] {
+		if !isGlobal || !t.native[g.Name] {
+			return false
+		}
+		name := g.Name.String()
+		if dividing[name] {
+			if l, isLit := x.Args[1].(*core.Lit); !isLit || !isNonzero(l) {
+				return false
+			}
+		} else if !totalNatives[name] && !inRangeNatives[name] {
 			return false
 		}
 		core.Children(x, each)
@@ -366,7 +374,7 @@ func (t *tidier) pure(x core.Expr) bool {
 
 // totalNatives are natives that always return and do nothing else.
 var totalNatives = func() map[string]bool {
-	m := map[string]bool{"Std.Prelude._arrayLength": true, "Std.Array.length": true, "Std.Prelude._stringAppend": true, "Std.Prelude._stringEq": true, "Std.Prelude._stringCmp": true}
+	m := map[string]bool{"Std.Prelude._arrayLength": true, "Std.Array.length": true, "Std.Prelude._stringAppend": true, "Std.Prelude._arrayMake": true, "Std.Prelude._arrayNone": true, "Std.Prelude._stringEq": true, "Std.Prelude._stringCmp": true}
 	for _, t := range []string{"int", "int8", "int16", "int32", "uint8", "uint16", "uint32", "uint64", "float", "float32", "char"} {
 		for _, op := range []string{"Eq", "Cmp", "Show", "Add", "Sub", "Mul", "Negate"} {
 			m["Std.Prelude._"+t+op] = true

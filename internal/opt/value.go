@@ -19,11 +19,16 @@ type val struct {
 	stub *core.Let
 	lam  *closure
 	con  *conVal
+	pipe *pipe
+	// from and set describe a record that was updated: the fields in set are
+	// new, the others those of from.
+	from *val
+	set  map[string]*val
 }
 
-// conVal is a known constructor, tuple or anonymous record.
+// conVal is a known constructor, tuple, anonymous record or array.
 type conVal struct {
-	node   core.Expr // *core.Construct, *core.Tuple or *core.Record
+	node   core.Expr // *core.Construct, *core.Tuple, *core.Record or *core.Array
 	fields []*val
 }
 

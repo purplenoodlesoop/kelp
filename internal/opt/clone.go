@@ -233,6 +233,15 @@ func (c *cloner) copy(x core.Expr) core.Expr {
 		return &core.Abort{Info: c.info(x.Info), Handle: id, Value: c.clone(x.Value)}
 	case *core.Convert:
 		return &core.Convert{Info: c.info(x.Info), X: c.clone(x.X)}
+	case *core.Prim:
+		return &core.Prim{Info: c.info(x.Info), Op: x.Op, X: c.clone(x.X), Y: c.clone(x.Y)}
+	case *core.Catch:
+		c.ids.handles++
+		id := c.ids.handles
+		c.handles[x.ID] = id
+		return &core.Catch{Info: c.info(x.Info), ID: id, Body: c.clone(x.Body)}
+	case *core.Exit:
+		return &core.Exit{Info: c.info(x.Info), ID: c.handles[x.ID], Value: c.clone(x.Value)}
 	}
 	fail("cannot copy %T", x)
 	return nil

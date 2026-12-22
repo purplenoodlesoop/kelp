@@ -59,13 +59,21 @@ func Program(mods []*core.Module, cfg Config) (m *core.Module, err error) {
 	if cfg.Specialize {
 		return m, nil
 	}
-	m = reduce(m)
+	m, ids := reduce(m)
+	if cfg.Verify {
+		if err := Verify(m); err != nil {
+			return nil, fmt.Errorf("optimizer: after reduction: %w", err)
+		}
+	}
+	updateInPlace(m, ids)
+	tidy(m)
+	joinStrings(m)
 	if os.Getenv("KELP_DUMP_CORE") != "" {
 		core.Dump(os.Stderr, m, core.DumpOptions{Width: 120, Types: true})
 	}
 	if cfg.Verify {
 		if err := Verify(m); err != nil {
-			return nil, fmt.Errorf("optimizer: after reduction: %w", err)
+			return nil, fmt.Errorf("optimizer: after in-place update: %w", err)
 		}
 	}
 	return m, nil
