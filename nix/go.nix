@@ -211,7 +211,7 @@ let
       }
       ''
         cd "$src"
-        ${lib.getExe kelp} fmt --check std lib examples
+        ${lib.getExe kelp} fmt --check std lib examples template
         touch "$out"
       '';
 
@@ -229,12 +229,14 @@ let
             kelpProjects
             ../flake.nix
             ../nix
+            ../template/flake.nix
+            (fileset.fileFilter (file: file.name == "flake.nix") ../examples)
           ];
         };
       }
       ''
         cd "$src"
-        nixfmt --check flake.nix nix/*.nix
+        nixfmt --check flake.nix nix/*.nix template/flake.nix examples/*/flake.nix
         # Vendored third-party code is checked in as its authors wrote it.
         unformatted=$(find . -name '*.go' -not -path '*/vendor/*' -print0 | xargs -0 gofmt -l)
         if [ -n "$unformatted" ]; then
