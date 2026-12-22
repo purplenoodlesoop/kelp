@@ -209,6 +209,13 @@ let
         fi
         touch "$out"
       '';
+  # GitHub refuses an invalid workflow without saying where the mistake is.
+  workflow-check =
+    pkgs.runCommandLocal "workflow-check" { nativeBuildInputs = [ pkgs.actionlint ]; }
+      ''
+        actionlint ${../.github/workflows/check.yml}
+        touch "$out"
+      '';
 in
 {
   flake = {
@@ -229,6 +236,7 @@ in
         cgo-program
         kelp-fmt-check
         fmt-check
+        workflow-check
         # Not a check, but kept with them by CI, and as slow to make.
         shipped
         ;
