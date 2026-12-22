@@ -52,12 +52,10 @@ Array<String> names[Sqlite, Fail<SqliteError>]() {
 }
 
 Result<SqliteError, a> inMemory[Go, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
-  try(
-    () -> Sqlite.inMemory(() -> {
-      create()
-      action()
-    })
-  )
+  try(() -> Sqlite.inMemory(() -> {
+    create()
+    action()
+  }))
 }
 
 rowsAreRecords[Test, Go]() {
@@ -126,12 +124,10 @@ aTransactionIsWholeOrNothing[Test, Go]() {
   Test.assertEqual(
     Ok((Err(no), [])),
     inMemory(() -> {
-      Result<SqliteError, ()> failed = try(
-        () -> Sqlite.transaction(() -> {
-          add(ann)
-          if Array.length(names()) == 1 { fail(no) }
-        })
-      )
+      Result<SqliteError, ()> failed = try(() -> Sqlite.transaction(() -> {
+        add(ann)
+        if Array.length(names()) == 1 { fail(no) }
+      }))
       (failed, names())
     })
   )
@@ -148,8 +144,8 @@ aTransactionIsWholeOrNothing[Test, Go]() {
 }
 
 theFileKeepsWhatWasCommitted[Test, Go]() {
-  Result<FileError, Result<SqliteError, Array<String>>> result = try(
-    () -> File.temporary((folder) -> {
+  Result<FileError, Result<SqliteError, Array<String>>> result = try(() -> File.temporary(
+    (folder) -> {
       path = folder ++ "/a b?#%.db"
       try(() -> {
         Sqlite.open(path, () -> {
@@ -158,34 +154,25 @@ theFileKeepsWhatWasCommitted[Test, Go]() {
         })
         Sqlite.open(path, names)
       })
-    })
-  )
+    }
+  ))
   Test.assertEqual(Ok(Ok(["Ann"])), result)
 }
 
 tasksWaitForATransaction[Test, Go, Async]() {
-  result = inMemory(
-    () -> Task.scope(() -> {
-      _ = Task.all(
-        Array.range(0, 8),
-        8,
-        (task) -> {
-          Foldable.forEach(
-            Array.range(0, 25),
-            (n) -> Sqlite.transaction(() -> {
-              Array<(Int count)> rows = Sqlite.query("SELECT count(*) AS count FROM members", ())
-              count = Foldable.fold(rows, 0, (_, row) -> row.count)
-              add(Member(...ann, publicKey = "${task}-${n}", joined = count))
-            })
-          )
-        }
-      )
-      Array<(
-        Int count
-      )> different = Sqlite.query("SELECT count(DISTINCT joined) AS count FROM members", ())
-      different
-    })
-  )
+  result = inMemory(() -> Task.scope(() -> {
+    _ = Task.all(Array.range(0, 8), 8, (task) -> Foldable.forEach(
+      Array.range(0, 25),
+      (n) -> Sqlite.transaction(() -> {
+        Array<(Int count)> rows = Sqlite.query("SELECT count(*) AS count FROM members", ())
+        count = Foldable.fold(rows, 0, (_, row) -> row.count)
+        add(Member(...ann, publicKey = "${task}-${n}", joined = count))
+      })
+    ))
+    Array<(Int count)> different =
+      Sqlite.query("SELECT count(DISTINCT joined) AS count FROM members", ())
+    different
+  }))
   Test.assertEqual(Ok([(count = 200)]), result)
 }
 

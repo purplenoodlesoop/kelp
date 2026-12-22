@@ -1745,6 +1745,12 @@ against them, and `kelp deps` adds missing ones to the project's `go.mod`. A
 wrapper exposes only Kelp types and effects; no Go type appears in its public
 API.
 
+`Lib.Protobuf` and `Lib.Rpc` start from a `.proto` file, which stays the one
+definition. `protoc-gen-kelp`, a package of this flake, writes a Kelp module from
+it: each message is a declared type whose fields have their numbers as external
+names, `String host as "1"`, and derivation does the rest. The module is
+committed, and a check of the project writes it again and compares.
+
 ### Projects
 
 Kelp relies on Nix for what Nix already does: pinning, fetching, building

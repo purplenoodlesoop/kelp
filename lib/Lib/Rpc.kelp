@@ -139,16 +139,20 @@ serve[Go, Async, Fail<RpcError>, r](Listen listen, Limits limits, Array<Route<r>
   _failing(() -> {
     calls = Sync.WaitGroup()
     server = _server(listen, limits, _handler(listen, limits, routes, calls))
-    using(() -> _listener(listen), _closed, (listener) -> {
-      Task.scope(() -> {
-        _ = Task.spawn(() -> using(() -> (), (_) -> _stop(server, limits.grace, calls), (_) -> _forever()))
+    using(
+      () -> _listener(listen),
+      _closed,
+      (listener) -> Task.scope(() -> {
+        _ = Task.spawn(() ->
+          using(() -> (), (_) -> _stop(server, limits.grace, calls), (_) -> _forever())
+        )
         bounded = Netutil.LimitListener(listener, limits.connections)
         _untilClosed(() -> match listen {
           Tls(certificateFile, keyFile, ...) -> server.ServeTLS(bounded, certificateFile, keyFile),
           Plain(_) | UnixSocket(...) -> server.Serve(bounded)
         })
       })
-    })
+    )
   })
 }
 
@@ -337,35 +341,34 @@ Go.Ptr<Connect.Handler> _answered[Go, r](Listen listen, Limits limits, Route<r> 
   )
   match route.answer {
     _One(answer) -> Connect.NewUnaryHandlerSimple(
-        route.path,
-        (Go.Ptr<GoBytes.Buffer> request) -> _isolated(route.path, () ->
-          _buffer(answer(_call(listen), Go.toBytes(request.Bytes())))
-        ),
-        options
-      ),
+      route.path,
+      (Go.Ptr<GoBytes.Buffer> request) ->
+        _isolated(route.path, () -> _buffer(answer(_call(listen), Go.toBytes(request.Bytes())))),
+      options
+    ),
     _Many(answer) -> Connect.NewServerStreamHandlerSimple(
-        route.path,
-        (Go.Ptr<GoBytes.Buffer> request, Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream) ->
-          _isolated(route.path, () -> answer(
-            _call(listen),
-            Go.toBytes(request.Bytes()),
-            (message) -> _failing(() -> stream.Send(_buffer(message)))
-          )),
-        options
-      )
+      route.path,
+      (Go.Ptr<GoBytes.Buffer> request, Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream) ->
+        _isolated(route.path, () -> answer(_call(listen), Go.toBytes(request.Bytes()), (message) ->
+          _failing(() -> stream.Send(_buffer(message)))
+        )),
+      options
+    )
   }
 }
 
 // Turns what goes wrong into what the caller may read.
-a _isolated[Go, Async, Fail<Go.Error>, r](String path, a fn[Go, Async, Fail<RpcError>, r]() answer) {
+a _isolated[Go, Async, Fail<Go.Error>, r](
+  String path,
+  a fn[Go, Async, Fail<RpcError>, r]() answer
+) {
   match try(() -> Task.attempt(answer)) {
     Ok(Ok(value)) -> value,
     Ok(Err(crash)) -> {
-      Log.run(Log.LogError, () -> Log.error("a call crashed", [
-        ("method", path),
-        ("message", crash.message),
-        ("location", crash.location)
-      ]))
+      Log.run(Log.LogError, () -> Log.error(
+        "a call crashed",
+        [("method", path), ("message", crash.message), ("location", crash.location)]
+      ))
       _refuse(RpcError(status = Internal, message = "internal error"))
     },
     Err(error) -> _refuse(error)
@@ -432,7 +435,9 @@ Context.Context _binaryOnly[Go, Fail<Go.Error>](
   Http.Header header
 ) {
   if String.contains(header.Get("Content-Type"), "json") {
-    _refuse(RpcError(status = Unimplemented, message = "messages are answered in binary form, not JSON"))
+    _refuse(
+      RpcError(status = Unimplemented, message = "messages are answered in binary form, not JSON")
+    )
   } else {
     context
   }

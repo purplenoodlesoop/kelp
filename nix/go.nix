@@ -92,6 +92,48 @@ let
 
   per-module = import ./program-check.nix { inherit pkgs kelp; };
 
+  # The protoc plugin that writes modules for Lib.Protobuf and Lib.Rpc.
+  protoc-gen-kelp = buildProgram {
+    src = ../tools/protoc-gen-kelp;
+    name = "protoc-gen-kelp";
+    release = true;
+  };
+
+  # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations.
+  wrappers =
+    let
+      project = buildProgram {
+        src = ../tests/wrappers;
+        main = null;
+        testTimeout = "3m";
+      };
+    in
+    pkgs.linkFarm "wrappers" project.checks;
+
+  # The modules committed there are what the generator writes now.
+  wrappers-generated =
+    pkgs.runCommandLocal "wrappers-generated"
+      {
+        nativeBuildInputs = [
+          kelp
+          protoc-gen-kelp
+          pkgs.protobuf
+          pkgs.protoc-gen-go
+          pkgs.protoc-gen-go-grpc
+        ];
+      }
+      ''
+        mkdir new
+        sh ${../tests/wrappers}/generate.sh "$PWD/new"
+        find new -name '*.kelp' | while read -r file; do
+          diff -u "${../tests/wrappers}/''${file#new/}" "$file" || {
+            echo "run: nix run .#wrappers-generate"
+            exit 1
+          }
+        done
+        touch "$out"
+      '';
+
   # The end-to-end harness drives the compiler in-process, so it is a Go
   # test of this module; kept apart from the package so that editing an
   # example or a case does not rebuild the compiler. The examples carry
@@ -208,12 +250,14 @@ let
             ../lib
             (fileset.fileFilter (file: file.hasExt "kelp") ../examples)
             (fileset.fileFilter (file: file.hasExt "kelp") ../template)
+            (fileset.fileFilter (file: file.hasExt "kelp") ../tests/wrappers)
+            (fileset.fileFilter (file: file.hasExt "kelp") ../tools)
           ];
         };
       }
       ''
         cd "$src"
-        ${lib.getExe kelp} fmt --check std lib examples template
+        ${lib.getExe kelp} fmt --check std lib examples template tests/wrappers tools
         touch "$out"
       '';
 
@@ -251,7 +295,7 @@ in
 {
   flake = {
     packages = {
-      inherit kelp;
+      inherit kelp protoc-gen-kelp;
       default = kelp;
     };
     shell = [
@@ -259,19 +303,22 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.checks = {
-      inherit
-        kelp
-        per-module
-        projects
-        e2e
-        cgo-program
-        kelp-fmt-check
-        fmt-check
-        ;
-    }
-    # It is about Go packages and not the platform, and takes longer than its
-    # time limit on CI's macOS machines.
-    // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; };
+    output.checks =
+      {
+        inherit
+          kelp
+          per-module
+          projects
+          e2e
+          cgo-program
+          wrappers
+          wrappers-generated
+          kelp-fmt-check
+          fmt-check
+          ;
+      }
+      # It is about Go packages and not the platform, and takes longer than its
+      # time limit on CI's macOS machines.
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; };
   };
 }

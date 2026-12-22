@@ -76,9 +76,10 @@ Bool agrees[Test, Go](Int seed, Bytes bytes) {
 aMessageInManyPartsIsReadQuickly[Test, Go]() {
   part = Go.fromBytes(Bytes.fromArray([0x92, 1, 2, 0x10, 1]))
   bytes = Go.toBytes(GoBytes.Repeat(part, 400_000))
-  Test.assertEqual(Ok(Some(1)), Functor.map(read(bytes), (message) ->
-    Functor.map(message.inner, (inner) -> inner.size)
-  ))
+  Test.assertEqual(
+    Ok(Some(1)),
+    Functor.map(read(bytes), (message) -> Functor.map(message.inner, (inner) -> inner.size))
+  )
 }
 
 nothingIsWrittenForDefaults[Test]() {
@@ -115,17 +116,14 @@ textThatIsNotUtf8IsRefused[Test]() {
 }
 
 nestingHasALimit[Test]() {
-  nested = (
-    Int depth
-  ) -> Foldable.fold(
+  nested = (Int depth) -> Foldable.fold(
     Array.range(0, depth),
     EverythingInner(name = "x", size = 0, inners = []),
     (inner, _) -> EverythingInner(name = "", size = 0, inners = [inner])
   )
   decoded = (Int depth) -> {
-    Result<ProtobufError, EverythingInner> result = try(
-      () -> Protobuf.decode(Protobuf.encode(nested(depth)))
-    )
+    Result<ProtobufError, EverythingInner> result =
+      try(() -> Protobuf.decode(Protobuf.encode(nested(depth))))
     result
   }
   Test.assertEqual(Ok(nested(99)), decoded(99))

@@ -92,24 +92,21 @@ Array<a> query[Sqlite, ToRow<p>, FromRow<a>, Fail<SqliteError>](String sql, p pa
 a transaction[Sqlite, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
   match _ask(Begin) {
     Begun(own) -> {
-      (result, _) = runState(
-        False,
-        () -> using(
-          () -> own,
-          // The one way here without a commit is a failure of some kind, which
-          // goes on after this; one of the rollback would only hide it.
-          (_) -> if !State.get() {
-            _ = Sqlite.ask(Some(own), Rollback)
-            ()
-          },
-          (_) -> {
-            result = _within(own, action)
-            _ = _committed(own)
-            State.update((_) -> True)
-            result
-          }
-        )
-      )
+      (result, _) = runState(False, () -> using(
+        () -> own,
+        // The one way here without a commit is a failure of some kind, which
+        // goes on after this; one of the rollback would only hide it.
+        (_) -> if !State.get() {
+          _ = Sqlite.ask(Some(own), Rollback)
+          ()
+        },
+        (_) -> {
+          result = _within(own, action)
+          _ = _committed(own)
+          State.update((_) -> True)
+          result
+        }
+      ))
       result
     },
     else -> unreachable("the handler of Sqlite answers Begin with Begun")
@@ -182,16 +179,14 @@ String _escaped(String path) {
 a _opened[Go, Fail<SqliteError>, r](String address, a fn[Sqlite, Fail<SqliteError>, r]() action) {
   options = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"
   using(
-    () -> _failing(
-      () -> {
-        database = Sql.OpenDB(Driver.NewConnector(address ++ options))
-        // One connection: a database in memory is its connection's, and a
-        // transaction keeps the others waiting.
-        database.SetMaxOpenConns(1)
-        database.Ping()
-        database
-      }
-    ),
+    () -> _failing(() -> {
+      database = Sql.OpenDB(Driver.NewConnector(address ++ options))
+      // One connection: a database in memory is its connection's, and a
+      // transaction keeps the others waiting.
+      database.SetMaxOpenConns(1)
+      database.Ping()
+      database
+    }),
     (database) -> _failing(() -> database.Close()),
     (database) -> match action() {
       Sqlite.ask(within, request) -> try(() -> _failing(() -> _answer(database, within, request)))
@@ -235,20 +230,16 @@ SqliteAnswer _answer[Go, Fail<Go.Error>](
 // Values on the way in and out
 
 Go.Slice<Go.Any> _named[Go](Array<(String, SqlValue)> parameters) {
-  Go.arrayToSlice(
-    Functor.map(parameters, (parameter) -> {
-      (name, value) = parameter
-      Go.any(
-        Sql.Named(name, match value {
-          SqlNull -> Go.any(Go.nil),
-          SqlInt(number) -> Go.any(number),
-          SqlFloat(number) -> Go.any(number),
-          SqlText(text) -> Go.any(text),
-          SqlBytes(bytes) -> Go.any(Go.fromBytes(bytes))
-        })
-      )
-    })
-  )
+  Go.arrayToSlice(Functor.map(parameters, (parameter) -> {
+    (name, value) = parameter
+    Go.any(Sql.Named(name, match value {
+      SqlNull -> Go.any(Go.nil),
+      SqlInt(number) -> Go.any(number),
+      SqlFloat(number) -> Go.any(number),
+      SqlText(text) -> Go.any(text),
+      SqlBytes(bytes) -> Go.any(Go.fromBytes(bytes))
+    }))
+  }))
 }
 
 SqliteAnswer _rows[Go, Fail<Go.Error>](Go.Ptr<Sql.Rows> rows) {
@@ -298,11 +289,8 @@ a _failing[Go, Fail<SqliteError>, r](a fn[Fail<Go.Error>, r]() action) {
 SqliteError _errorOf[Go](Go.Error error) {
   message = Go.errorMessage(error)
   match error {
-    Go.Ptr<Driver.Error> own -> if own.Code() % 256 == 19 {
-      SqliteConstraint(message)
-    } else {
-      SqliteFailed(message)
-    },
+    Go.Ptr<Driver.Error> own ->
+      if own.Code() % 256 == 19 { SqliteConstraint(message) } else { SqliteFailed(message) },
     else -> SqliteFailed(message)
   }
 }
@@ -440,9 +428,8 @@ instance _FromColumns<Field<label, t, rest>>[Known<label>, Column<t>, _FromColum
     value = match found {
       Some((_, cell)) -> match Column.fromSql(cell) {
         Some(value) -> value,
-        None -> fail(
-          SqliteMismatch(column = name, message = "the type does not take ${_kind(cell)}")
-        )
+        None ->
+          fail(SqliteMismatch(column = name, message = "the type does not take ${_kind(cell)}"))
       },
       None -> fail(SqliteMismatch(column = name, message = "the query has no such column"))
     }
