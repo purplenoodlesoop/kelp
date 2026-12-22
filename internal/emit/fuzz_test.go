@@ -811,7 +811,7 @@ func TestRandomPrograms(t *testing.T) {
 			t.Parallel()
 			src := genProgram(s, 25)
 			mods := compileKelp(t, map[string]string{"Main": src})
-			res, stderr := runKelpTests(t, mods)
+			res, stderr := runKelpTestsBoth(t, mods)
 			if len(res) != 25 {
 				t.Fatalf("got %d results\n%s\n%s", len(res), stderr, src)
 			}
