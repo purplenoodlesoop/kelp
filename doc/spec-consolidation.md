@@ -1152,3 +1152,7 @@ in doc/decisions-goimport.md.
    program names only what differs.
 3. A server that goes away in the middle of a stream is `Unavailable`, "the connection was
    lost", and no longer `Internal`: it is a reason to try again.
+4. An answer turns its failures into an `RpcError`. One of another kind, for a handler
+   around `serve`, cannot get there through Go and is a crash (section 7, "Handlers and row
+   variables"): the caller gets `Internal`, "internal error", and the log the rest.
+5. What the JSON form of a method needs is made at its first call in JSON.

@@ -104,7 +104,9 @@ type _Answer<r> =
 opaque type Incoming<a>(Option<Bytes> fn[Calling]() next, _Refusal refusal)
 
 /// Answers a method. A failure reaches the caller as it is. A crash reaches it as `Internal`,
-/// without its message, which goes to standard error as an entry of `Std.Log`.
+/// without its message, which goes to standard error as an entry of `Std.Log`. An answer turns its
+/// other failures, those of Go among them, into an `RpcError`: one that is left for a handler
+/// around `serve` cannot get there, and is a crash.
 Route<r> unary[Message<q>, Described<q>, Message<a>, Described<a>](
   Unary<q, a> method,
   a fn[Calling, r](Call, q) answer
@@ -121,7 +123,7 @@ Route<r> unary[Message<q>, Described<q>, Message<a>, Described<a>](
 
 /// `unary` for a server that reads and writes the messages itself, such as one that hands them to
 /// the task that owns its state. The bytes are those of the method's messages, also when the caller
-/// speaks JSON.
+/// speaks JSON. They are not checked, so `refusing` is only for JSON that does not read.
 Route<r> unaryBytes[Described<q>, Described<a>](
   Unary<q, a> method,
   Bytes fn[Calling, r](Call, Bytes) answer
@@ -132,7 +134,8 @@ Route<r> unaryBytes[Described<q>, Described<a>](
 }
 
 /// Answers a method with a stream, which ends when the function returns. The function is cancelled
-/// when the caller goes away. `send` waits while the caller is slow.
+/// when the caller goes away. `send` returns when the message is written to the connection, and so
+/// waits while the caller is slow.
 Route<r> streaming[Message<q>, Described<q>, Message<a>, Described<a>](
   Streaming<q, a> method,
   fn[Calling, r](Call, q, fn[Calling](a)) answer
@@ -566,13 +569,15 @@ type _Answering(
 )
 
 Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
-  forms = route.forms()
+  // Made at the first call in JSON: many servers never get one.
+  forms = Sync.OnceValue(route.forms)
   options = Connect.WithHandlerOptions(
     Connect.WithCodec(_binary()),
     Connect.WithCodec(_json("json", forms)),
     Connect.WithCodec(_json("json; charset=utf-8", forms)),
     Connect.WithReadMaxBytes(limits.message),
-    Connect.WithCompressMinBytes(1024)
+    Connect.WithCompressMinBytes(1024),
+    Connect.WithInterceptors(_discreet(route.path))
   )
   answering = _Answering(
     path = route.path,
@@ -753,10 +758,7 @@ a _isolated[Go, Async, Fail<Go.Error>, r](
 ) {
   result = try(() -> Task.attempt(answer))
   match result {
-    Ok(Err(crash)) -> Log.run(Log.LogError, () -> Log.error(
-      "a call crashed",
-      [("method", path), ("message", crash.message), ("location", crash.location)]
-    )),
+    Ok(Err(crash)) -> _logCrash(path, "${crash.location}: ${crash.message}"),
     else -> ()
   }
   (deadline, hasDeadline) = context.Deadline()
@@ -769,6 +771,41 @@ a _isolated[Go, Async, Fail<Go.Error>, r](
       Err(error) -> _refuse(error)
     }
   }
+}
+
+_logCrash[Go](String path, String message) {
+  Log.run(Log.LogError, () -> Log.error("a call crashed", [("method", path), ("message", message)]))
+}
+
+// A failure for a handler around `serve` becomes a crash where the answer returns
+// to Go, past `_isolated`. The caller is not told of it either.
+Connect.Interceptor _discreet[Go](String path) {
+  Connect.Interceptor(
+    WrapUnary = (next) -> (context, request) -> _withoutCrash(path, () -> next(request)),
+    WrapStreamingClient = (next) -> next,
+    WrapStreamingHandler = (next) -> (context, stream) -> _withoutCrash(path, () -> next(stream))
+  )
+}
+
+a _withoutCrash[Go, Async, Fail<Go.Error>](String path, a fn[Go, Async, Fail<Go.Error>]() answer) {
+  match try(answer) {
+    Ok(value) -> value,
+    Err(error) -> if _isForCaller(error) {
+      fail(error)
+    } else {
+      _logCrash(path, Go.errorMessage(error))
+      _refuse(RpcError(status = Internal, message = "internal error"))
+    }
+  }
+}
+
+// What `_refuse` made, or the end of the call's context.
+Bool _isForCaller[Go](Go.Error error) {
+  // Any error of connect's will do as the place for the one that is found.
+  found = Go.ptr(Connect.NewError(Connect.CodeUnknown, error))
+  Errors.As(error, Go.any(found)) ||
+    Errors.Is(error, Context.Canceled) ||
+    Errors.Is(error, Context.DeadlineExceeded)
 }
 
 a _refuse[Go, Fail<Go.Error>](RpcError error) {
@@ -820,19 +857,22 @@ Go.Bytes _marked[Go](Byte mark, Go.Bytes content) {
 }
 
 // A message that came in, in the binary form.
-Bytes _unmarked[Go, Fail<RpcError>](_Forms forms, _Refusal refusal, Bytes marked) {
+Bytes _unmarked[Go, Fail<RpcError>](_Forms fn[Go]() forms, _Refusal refusal, Bytes marked) {
   content = Bytes.slice(marked, 1, Bytes.length(marked))
   if Bytes.get(marked, 0) == Some(_jsonMark) {
-    mapError(refusal, () -> Protobuf.ofJson(forms.request, Go.bytesToString(Go.fromBytes(content))))
+    mapError(refusal, () ->
+      Protobuf.ofJson(forms().request, Go.bytesToString(Go.fromBytes(content)))
+    )
   } else {
     content
   }
 }
 
-Connect.Codec _json[Go](String name, _Forms forms) {
+Connect.Codec _json[Go](String name, _Forms fn[Go]() forms) {
   _codec(
     name,
-    (bytes) -> _orError(() -> Go.stringToBytes(Protobuf.jsonOf(forms.response, Go.toBytes(bytes)))),
+    (bytes) ->
+      _orError(() -> Go.stringToBytes(Protobuf.jsonOf(forms().response, Go.toBytes(bytes)))),
     // Read by the answer, so that the route decides what a wrong one gets.
     (text) -> _marked(_jsonMark, text)
   )
