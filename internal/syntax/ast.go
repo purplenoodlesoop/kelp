@@ -186,7 +186,7 @@ type Param struct {
 // *TypeVar without arguments (an effect row variable). Which names are
 // effects, classes or aliases is decided by the checker. Items is never
 // empty in a well-formed tree ("[]" is an error); no brackets are a nil
-// *Requirements. Requirements is not a Type.
+// *Requirements. As a type argument such a list is a *RowType.
 type Requirements struct {
 	Loc
 	Items []Type
@@ -360,6 +360,15 @@ type SizeType struct {
 	Value uint64
 }
 
+// RowType is a list of requirements as a type argument, "[Store, Go]" in
+// Route<[Store, Go]>: the effects that a type parameter stands for. "[]"
+// (Items empty) says none; no other list of requirements may be empty. The
+// items are as in Requirements. It appears only as a type argument.
+type RowType struct {
+	Loc
+	Items []Type
+}
+
 // TupleType is "(T1, T2, ...)" with two or more elements.
 type TupleType struct {
 	Loc
@@ -416,6 +425,7 @@ func (*FuncType) typeNode()   {}
 func (*RecordType) typeNode() {}
 func (*StringType) typeNode() {}
 func (*SizeType) typeNode()   {}
+func (*RowType) typeNode()    {}
 
 // ---------------------------------------------------------------------------
 // Expressions

@@ -1,0 +1,19 @@
+{
+  "command": "doc",
+  "args": [
+    "Routes"
+  ],
+  "want": {
+    "exit": 0,
+    "stdout": "module Routes\n\ntype Route\u003cr\u003e(String path, String fn[r](String) answer)\n\ntype App = [Go, Fail\u003cString\u003e]\n\nRoute\u003c[Go, Fail\u003cString\u003e]\u003e asList()\n\nRoute\u003cApp\u003e asAlias()\n\nRoute\u003c[]\u003e withNone()\n",
+    "json": [
+      "{\"module\":\"Routes\",\"kind\":\"module\",\"file\":\"Routes.kelp\"}",
+      "{\"module\":\"Routes\",\"name\":\"Route\",\"kind\":\"type\",\"signature\":\"type Route\u003cr\u003e(String path, String fn[r](String) answer)\",\"file\":\"Routes.kelp\",\"line\":1}",
+      "{\"module\":\"Routes\",\"name\":\"App\",\"kind\":\"type\",\"signature\":\"type App = [Go, Fail\u003cString\u003e]\",\"file\":\"Routes.kelp\",\"line\":3}",
+      "{\"module\":\"Routes\",\"name\":\"asList\",\"kind\":\"function\",\"signature\":\"Route\u003c[Go, Fail\u003cString\u003e]\u003e asList()\",\"file\":\"Routes.kelp\",\"line\":5}",
+      "{\"module\":\"Routes\",\"name\":\"asAlias\",\"kind\":\"function\",\"signature\":\"Route\u003cApp\u003e asAlias()\",\"file\":\"Routes.kelp\",\"line\":9}",
+      "{\"module\":\"Routes\",\"name\":\"withNone\",\"kind\":\"function\",\"signature\":\"Route\u003c[]\u003e withNone()\",\"file\":\"Routes.kelp\",\"line\":13}"
+    ],
+    "diagnostics": []
+  }
+}

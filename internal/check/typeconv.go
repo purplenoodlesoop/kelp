@@ -74,9 +74,19 @@ func (c *checker) convType(t syntax.Type, sc *tvScope, want types.Kind) types.Ty
 		r := c.convResult(t.Result, sc)
 		eff := types.PureRow()
 		if t.Reqs != nil {
-			eff = c.convRowReqs(t.Reqs, sc)
+			eff = c.convRowReqs(t.Reqs, sc, "in a function type's requirements")
 		}
 		return c.expectKind(t.Span(), &types.Func{Params: ps, Result: r, Effects: eff}, types.KStar, want)
+	case *syntax.RowType:
+		row := c.convRowReqs(&syntax.Requirements{Loc: t.Loc, Items: t.Items}, sc, "among the effects of a type argument")
+		if types.IsError(row.Tail) {
+			return types.ErrorType
+		}
+		var res types.Type = row
+		if len(row.Labels) == 0 && row.Tail != nil {
+			res = row.Tail
+		}
+		return c.expectKind(t.Span(), res, types.KEffectRow, want)
 	case *syntax.TupleType:
 		es := make([]types.Type, len(t.Elems))
 		for i, e := range t.Elems {
@@ -250,12 +260,13 @@ func (r *reqs) addLabel(l types.Type) {
 	r.labels = append(r.labels, l)
 }
 
-// convRowReqs converts the brackets of a function type or a requirement
-// alias: effects and a row variable only.
-func (c *checker) convRowReqs(r *syntax.Requirements, sc *tvScope) *types.EffectRow {
+// convRowReqs converts the brackets of a function type, a requirement alias
+// or a type argument: effects and a row variable only. where names the place
+// in messages.
+func (c *checker) convRowReqs(r *syntax.Requirements, sc *tvScope, where string) *types.EffectRow {
 	rq := c.convReqs(r, sc)
 	for i, k := range rq.cons {
-		c.add(diag.Errorf(CodeBadRequirement, rq.consAt[i], "a class constraint cannot appear in a function type's requirements").
+		c.add(diag.Errorf(CodeBadRequirement, rq.consAt[i], "a class constraint cannot appear %s", where).
 			WithNote("put %s in the requirements of a function, class or instance", c.printer().Constraint(k)))
 	}
 	row := &types.EffectRow{Labels: rq.labels, Tail: rq.row}
@@ -411,8 +422,14 @@ func (c *checker) expectKind(span diag.Span, t types.Type, got, want types.Kind)
 		if _, ok := types.ResolveKind(g).(*types.KArrow); ok && w == types.KStar {
 			d = d.WithNote("%s needs type arguments", c.printer().Type(t))
 		}
-		if types.ResolveKind(g) == types.KEffect {
+		if types.ResolveKind(g) == types.KEffect && w != types.Kind(types.KEffectRow) {
 			d = d.WithNote("%s is an effect; effects belong in requirement brackets", c.printer().Type(t))
+		}
+		switch row := types.Kind(types.KEffectRow); {
+		case w == row:
+			d = d.WithNote("this type parameter stands for effects; write them in brackets, as in [Go], or [] for none")
+		case types.ResolveKind(g) == row:
+			d = d.WithNote("a list of effects is a type argument only where the parameter stands for effects")
 		}
 		c.add(d)
 		return types.ErrorType
@@ -535,7 +552,7 @@ func (c *checker) aliasInfo(ent *typeEnt) (*types.AliasInfo, types.Kind) {
 	var body types.Type
 	if la.decl.Kind == syntax.TypeRequirements {
 		la.kind = types.KEffectRow
-		row := c.convRowReqs(la.decl.Reqs, sc)
+		row := c.convRowReqs(la.decl.Reqs, sc, "in a requirement alias")
 		if row.Tail != nil && !types.IsError(row.Tail) {
 			c.errorf(CodeBadRequirement, la.decl.Reqs.Span(), "a requirement alias holds effects only, not a row variable")
 			row.Tail = types.ErrorType

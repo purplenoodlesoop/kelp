@@ -199,7 +199,7 @@ func (p *parser) oldBracketType() Type {
 		return params
 	}
 	if open.Kind == LBracket {
-		p.errorf(CodeUnexpectedToken, open.Span, "expected a type, found \"[\"; an array type is written Array<a>")
+		p.errorf(CodeUnexpectedToken, open.Span, "expected a type, found \"[\"; an array type is written Array<a>, and a list of effects stands only among type arguments, Route<[Go]>")
 		p.pos = max(p.pos+1, i+1)
 		p.prevEnd = p.toks[p.pos-1].Span.End
 		return &BadType{Loc{p.spanFrom(start)}}
@@ -269,6 +269,14 @@ func (p *parser) typeArgs() []Type {
 				}
 				args = append(args, &SizeType{Loc: Loc{t.Span}, Value: v})
 				return
+			}
+			if p.kind() == LBracket {
+				// "[Go] (a) -> b" is a function type of an earlier syntax.
+				if j := p.closeOf[p.pos]; j < 0 || p.kindAt(j+1) != LParen {
+					r := p.requirementList(RBracket)
+					args = append(args, &RowType{Loc: r.Loc, Items: r.Items})
+					return
+				}
 			}
 			args = append(args, p.parseType())
 		})

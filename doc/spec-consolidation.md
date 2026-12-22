@@ -733,3 +733,10 @@ the rest was settled while building.
 
 Open, in section 14: a class whose method has an effect of the class parameter
 is not derived.
+
+## Effects as a type argument, 2026-12-22
+
+A type parameter could stand for effects, but no such type could be written
+out. A list of requirements is now a type argument, `Route<[Store, Go]>`, as is
+an alias of one, `Route<App>`; `Route<[]>` says none, the one place where an
+empty list is allowed (sections 2 and 5).

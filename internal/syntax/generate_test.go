@@ -80,7 +80,7 @@ func (g *generator) typ(d int) string {
 	}
 	switch g.r.Intn(8) {
 	case 0:
-		return g.qual() + "<" + g.typ(d-1) + g.pick("", ", \"id\"", ", "+g.typ(d-1)) + ">"
+		return g.qual() + "<" + g.typ(d-1) + g.pick("", ", \"id\"", ", "+g.typ(d-1), ", []", ", "+g.list("[", "]", 1+g.r.Intn(3), func(int) string { return g.pick("Go", "r", "Fail<String>", g.qual()) })) + ">"
 	case 1:
 		return "f<" + g.typ(d-1) + ">"
 	case 2:
