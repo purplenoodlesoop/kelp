@@ -516,14 +516,27 @@ func (e *evaluator) construct(x *core.Construct, vs []*val, c *ctx, b *builder, 
 
 // result hands on the value of a call that stays.
 func (e *evaluator) result(x core.Expr, b *builder, k kont) {
+	var targs []types.Type
 	never := false
 	switch x := x.(type) {
 	case *core.Call:
-		g, ok := x.Fn.(*core.Global)
-		never = ok && neverReturns(g) >= 0
+		fn := x.Fn
+		if app, ok := fn.(*core.DictApp); ok {
+			fn = app.Fn
+		}
+		if g, ok := fn.(*core.Global); ok {
+			targs, never = slices.Clone(g.TypeArgs), neverReturns(g) >= 0
+			if never {
+				targs[neverReturns(g)] = types.Unit
+			}
+		}
 	case *core.Perform:
-		never = e.x.neverPerform(x) >= 0
+		targs, never = slices.Clone(x.TypeArgs), e.x.neverPerform(x) >= 0
+		if never {
+			targs[e.x.neverPerform(x)] = types.Unit
+		}
 	}
+	e.noView(targs)
 	if never {
 		b.finish(e.retype(x, b.node.Type))
 		return
@@ -637,7 +650,6 @@ func (e *evaluator) function(x core.Expr, c *ctx) core.Expr {
 	case *core.Global:
 		y := *x
 		y.Info, y.TypeArgs = c.info(x), c.typList(x.TypeArgs)
-		e.noView(y.TypeArgs)
 		return &y
 	}
 	giveUp("a function of an unknown form")
@@ -693,9 +705,6 @@ func (e *evaluator) stay(x *core.Call, fn core.Expr, args []*val, c *ctx, b *bui
 		return
 	}
 	y := &core.Call{Info: core.Info{Span: x.Span, Type: c.typ(x.Type)}, Fn: fn, Args: e.atoms(b, args)}
-	if g, ok := fn.(*core.Global); ok {
-		e.noView(g.TypeArgs)
-	}
 	e.result(y, b, k)
 }
 
