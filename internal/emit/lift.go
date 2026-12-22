@@ -16,6 +16,7 @@ package emit
 
 import (
 	"kelp/internal/core"
+	"kelp/internal/scc"
 	"kelp/internal/types"
 )
 
@@ -66,15 +67,15 @@ func (e *emitter) liftLocals() {
 	}
 	// The graph of tail calls: the functions, then the local ones.
 	n := len(e.funs)
-	g := newGraph(n + len(locals))
+	g := scc.New(n + len(locals))
 	link := func(from int, body core.Expr) {
 		eachTailCall(body, func(c *core.Call) {
 			if l, ok := c.Fn.(*core.Local); ok {
 				if i, ok := byVar[l.Var]; ok && uses[l.Var] == calls[l.Var] {
-					g.add(from, n+i, 0)
+					g.Add(from, n+i, 0)
 				}
 			} else if fd := e.byKey[e.keyOf(c.Fn)]; fd != nil {
-				g.add(from, fd.index, 0)
+				g.Add(from, fd.index, 0)
 			}
 		})
 	}
@@ -84,14 +85,14 @@ func (e *emitter) liftLocals() {
 	for i, l := range locals {
 		link(n+i, l.lam.Body)
 	}
-	comp := g.components()
+	comp := g.Components()
 	withFun := map[int]bool{}
 	for i := range n {
 		withFun[comp[i]] = true
 	}
 	var chosen []*localFun
 	for i, l := range locals {
-		if withFun[comp[n+i]] && g.cyclic(n+i, comp) && l.expressible() {
+		if withFun[comp[n+i]] && g.Cyclic(n+i, comp) && l.expressible() {
 			chosen = append(chosen, l)
 			e.lifted[l.v] = &lifted{captures: freeLocals(l.lam)}
 		}

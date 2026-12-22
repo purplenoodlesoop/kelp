@@ -811,3 +811,40 @@ drafts. What differs from the drafts:
 6. A WireGuard peer has its counters, `received` and `sent`.
 
 Their tests run on the kernel of a virtual machine, `nix/netlibs-vm-test.nix`.
+
+## Remote calls, 2026-12-22
+
+`Lib.Rpc` is over `connectrpc.com/connect`. Settled while building it:
+
+1. A client speaks gRPC over HTTP/2. A server answers gRPC, gRPC-Web and Connect
+   on one port.
+2. **Planned: messages as JSON.** Until then a server answers a call with JSON
+   with `Unimplemented`.
+3. `connect` does not dial by itself. The first call does, and fails with
+   `Unavailable`, as does a call whose connection breaks.
+4. A client follows no redirect, since the target says whom to trust, and takes no
+   proxy from the environment.
+5. A Unix socket is made where nobody else can reach it and moved to its path
+   once it has its mode.
+6. A crash while answering is `Internal` for the caller, without its message, which
+   goes to the log.
+
+## Databases, 2026-12-22
+
+`Lib.Sqlite` is over `modernc.org/sqlite`, SQLite translated to Go, so programs
+need no C. Settled while building it:
+
+1. `open` and `inMemory` require `Async`, so that a cancelled task stops waiting
+   for the database and a long statement is interrupted (section 15).
+2. One connection for each open database: statements of several tasks run one
+   after another.
+3. **Nested transactions.** One inside another is part of it. When the inner one
+   fails, the outer one cannot commit, also when the failure was caught, since
+   part of the inner one's work would stay otherwise.
+4. **Migrations** are functions, each run once, in order and as one change, and
+   counted in `user_version`. A file whose program did not count begins at 0, so
+   its first steps are written with `IF NOT EXISTS`. A file that has had more
+   steps than the program knows is refused.
+5. Foreign keys are enforced and deleted content is overwritten.
+6. A text that is a time, in a column declared `DATE`, `DATETIME` or `TIMESTAMP`,
+   is read as RFC 3339: the driver gives no other form.

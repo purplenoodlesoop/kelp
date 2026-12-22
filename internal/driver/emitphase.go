@@ -3,6 +3,7 @@ package driver
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"kelp/internal/diag"
 	"kelp/internal/emit"
 	"kelp/internal/iface"
+	"kelp/internal/opt"
 )
 
 // decideTestMain forces the test modules to be checked when the cached
@@ -43,6 +45,10 @@ func (s *session) decideTestMain() {
 // complete for the next run), and the entry package when the whole
 // program is free of errors.
 func (s *session) emitPhase() {
+	if s.opt.Release {
+		s.releasePhase()
+		return
+	}
 	s.tm.start("emit")
 	defer s.tm.stop()
 	var todo []*unit
@@ -160,6 +166,67 @@ func (s *session) emitPhase() {
 		s.testRec.File = genFile{Path: f.Path, Hash: hashBytes(f.Content)}
 		s.genFiles = append(s.genFiles, f)
 	}
+}
+
+// releasePhase optimizes the whole program and generates its one package, the
+// entry package or test runner, and the runtime.
+func (s *session) releasePhase() {
+	if !s.ok() {
+		return
+	}
+	s.tm.start("optimize")
+	defer s.tm.stop()
+	var mods []*core.Module
+	for _, name := range s.g.order {
+		u := s.units[name]
+		if !u.checked {
+			return
+		}
+		mods = append(mods, u.result.Core)
+	}
+	// KELP_VERIFY makes the optimizer check its own work; the tests set it.
+	cfg := opt.Config{Entry: s.mainModule, Verify: os.Getenv("KELP_VERIFY") != ""}
+	if s.runner() {
+		var names []string
+		for _, r := range s.roots {
+			if len(s.runnable(s.units[r])) > 0 {
+				names = append(names, r)
+			}
+		}
+		if len(names) == 0 {
+			return
+		}
+		if s.mode == modeBench {
+			cfg.Benches = names
+		} else {
+			cfg.Tests = names
+		}
+	}
+	var files []emit.File
+	var err error
+	if d := guard("release build", "", "", func() {
+		if files, err = s.fe.EmitProgram(mods, cfg, s.emitOpt); err == nil {
+			files = append(files, s.fe.Runtime()...)
+		}
+	}); d != nil {
+		s.bug(*d)
+		return
+	}
+	var user emit.UserError
+	if errors.As(err, &user) {
+		s.diags.Add(user.Diag)
+		return
+	}
+	if err != nil {
+		s.bug(diag.Errorf(emit.CodeInternal, diag.Span{}, "internal compiler error in the release build: %v", err).
+			WithNote("this is a bug in the compiler, not in your program; a build without --release does not use this part of it"))
+		return
+	}
+	for _, f := range files {
+		f.Path = relocate(relocate(relocate(f.Path, "main/", entryDir), "test/", testDir), "bench/", benchDir)
+		s.genFiles = append(s.genFiles, f)
+	}
+	s.runtimeOK = true
 }
 
 // viewsOf returns the core of a module with the instances that other modules
@@ -281,7 +348,7 @@ func (s *session) moduleExists(module string) bool {
 
 // saveCache records every module checked without errors in this run.
 func (s *session) saveCache() error {
-	if s.compiler == "" || s.g == nil {
+	if s.compiler == "" || s.g == nil || s.opt.Release {
 		return nil
 	}
 	c := s.cache
