@@ -1,0 +1,218 @@
+/// Protocol Buffers (proto3) for Kelp types, through derivation, over the wire functions of
+/// `google.golang.org/protobuf`.
+///
+/// `protoc-gen-kelp` writes the types from a `.proto` file, which stays the one definition. The
+/// module it writes is committed, and a check fails when it no longer fits the `.proto`. The
+/// external name of a field is its number:
+///
+///     type Candidate(String host as "1", UInt32 port as "2")
+///
+/// | Proto | Kelp |
+/// |---|---|
+/// | a message | a type whose fields are in the order of their numbers |
+/// | a field holding a message, or marked `optional` | `Option` of its type |
+/// | `repeated`, `map` | `Array`, `Map` |
+/// | `bytes`, `string`, `bool` | `Bytes`, `String`, `Bool` |
+/// | `double`, `float` | `Float`, `Float32` |
+/// | `int64`, `int32`, `uint64`, `uint32` | `Int`, `Int32`, `UInt64`, `UInt32` |
+/// | `sint32`, `sint64` | the same types, with `as "3 zigzag"` |
+/// | `fixed32`, `sfixed64` and the like | the same types, with `as "3 fixed"` |
+/// | `oneof` | `Option` of a type with one variant per choice, `Pin(String pin as "2")` |
+/// | an enum | a type with one variant per value and one for unknown numbers |
+
+import Std.Array
+import Std.Bits (Bits)
+import Std.Bytes (Bytes)
+import Std.Int
+import Std.Int32
+import Std.Map (Map)
+import Std.String
+import Std.UInt32
+import Std.UInt64
+import Std.UInt8
+import go "google.golang.org/protobuf/encoding/protowire" as Wire
+
+type ProtobufError =
+  /// The bytes are not a message, or a text in them is not UTF-8.
+  | ProtobufMalformed(String message)
+  /// Messages are nested deeper than 100 levels.
+  | ProtobufTooDeep
+
+/// The message in bytes: fields in the order of their numbers, defaults left out. One value always
+/// gives the same bytes.
+Bytes encode[Message<a>](a message) {
+  Message.toBytes(message)
+}
+
+/// The message in the bytes. Fields it does not know are skipped, and a missing one has its
+/// default, so `encode(decode(bytes)) == bytes` holds only for bytes that `encode` could have written.
+a decode[Message<a>, Fail<ProtobufError>](Bytes bytes) {
+  Message.fromBytes(bytes)
+}
+
+/// One line for people.
+String errorMessage(ProtobufError error) {
+  match error {
+    ProtobufMalformed(message) -> message,
+    ProtobufTooDeep -> "messages are nested deeper than 100 levels"
+  }
+}
+
+/// Types that are messages, through derivation.
+class Message<a> {
+  Bytes toBytes(a message),
+  a fromBytes[Fail<ProtobufError>](Bytes bytes)
+}
+
+/// One value on the wire.
+type WireValue = WireVarint(UInt64) | WireFixed32(UInt32) | WireFixed64(UInt64) | WireBytes(Bytes)
+
+/// How a number is written: as the usual varint, with the sign in the lowest bit, or in 4 or 8
+/// bytes.
+type Encoding = Varint | ZigZag | Fixed
+
+/// Types that can be fields, through derivation. Written by hand only for an enum whose numbers are
+/// not 0, 1, 2 and so on; `protoc-gen-kelp` does that with `enumToWire` and `enumFromWire`.
+class Value<a> {
+  WireValue toWire(a value, Encoding encoding),
+  /// `depth` is how many messages this one is inside.
+  a fromWire[Fail<ProtobufError>](WireValue wire, Encoding encoding, Int depth),
+  /// The value of a field that is missing.
+  a default(),
+  /// The fields that hold the value, with their numbers. The default is one, or none for
+  /// `default()`.
+  Array<(Int, WireValue)> toFields(a value, Int number, Encoding encoding) {
+    wire = Value.toWire(value, encoding)
+    if _isZero(wire) { [] } else { [(number, wire)] }
+  },
+  /// The value in the fields of a message. The default takes the last one that fits.
+  a fromFields[Fail<ProtobufError>](
+    Array<(Int, WireValue)> fields,
+    Int number,
+    Encoding encoding,
+    Int depth
+  ) {
+    a default = Value.default()
+    example = Value.toWire(default, encoding)
+    match Array.last(_numbered(fields, number, example)) {
+      Some(wire) -> Value.fromWire(wire, encoding, depth),
+      None -> default
+    }
+  }
+}
+
+/// The number of an enum's value, for a written instance of `Value`.
+WireValue enumToWire(Int32 number) {
+  WireVarint(_unsigned(Int.fromInt32(number)))
+}
+
+Int32 enumFromWire(WireValue wire) {
+  _toInt32(_varintOf(wire))
+}
+
+// Numbers
+
+// The same 64 bits, read as a number with a sign and without.
+UInt64 _unsigned(Int value) {
+  if value >= 0 { _natural(value) } else { Bits.not(_natural(-(value + 1))) }
+}
+
+UInt64 _natural(Int value) {
+  getOr(UInt64.fromInt(value), 0)
+}
+
+Int _signed(UInt64 value) {
+  match Int.fromUInt64(value) {
+    Some(number) -> number,
+    None -> -getOr(Int.fromUInt64(Bits.not(value)), 0) - 1
+  }
+}
+
+UInt32 _low32(UInt64 value) {
+  getOr(UInt32.fromInt(_signed(Bits.and(value, 0xFFFFFFFF))), 0)
+}
+
+// The low 32 bits as a number with a sign: a longer varint is cut, as every
+// implementation does.
+Int32 _toInt32(UInt64 value) {
+  low = Int.fromUInt32(_low32(value))
+  getOr(Int32.fromInt(if low >= 0x80000000 { low - 0x100000000 } else { low }), 0)
+}
+
+UInt64 _wide(UInt32 value) {
+  _natural(Int.fromUInt32(value))
+}
+
+UInt64 _varintOf(WireValue wire) {
+  match wire {
+    WireVarint(value) | WireFixed64(value) -> value,
+    WireFixed32(value) -> _wide(value),
+    WireBytes(_) -> 0
+  }
+}
+
+WireValue _toWire64(Int value, Encoding encoding) {
+  match encoding {
+    Varint -> WireVarint(_unsigned(value)),
+    ZigZag -> WireVarint(Wire.EncodeZigZag(value)),
+    Fixed -> WireFixed64(_unsigned(value))
+  }
+}
+
+Int _fromWire64(WireValue wire, Encoding encoding) {
+  match encoding {
+    ZigZag -> Wire.DecodeZigZag(_varintOf(wire)),
+    else -> _signed(_varintOf(wire))
+  }
+}
+
+// Bytes. The library's functions that append need `Go`, so the few lines that
+// write a number are here; everything that reads is the library's.
+
+Array<Byte> _varint(UInt64 value) {
+  low = Bits.and(value, 0x7F)
+  rest = Bits.shiftRight(value, 7)
+  if rest == 0 { [_byte(low)] } else { [_byte(Bits.or(low, 0x80))] ++ _varint(rest) }
+}
+
+Byte _byte(UInt64 value) {
+  getOr(UInt8.fromInt(_signed(value)), 0)
+}
+
+Array<Byte> _littleEndian(UInt64 value, Int size) {
+  Functor.map(Array.range(0, size), (index) -> {
+    _byte(Bits.and(Bits.shiftRight(value, index * 8), 0xFF))
+  })
+}
+
+Array<Byte> _fieldBytes((Int, WireValue) field) {
+  (number, wire) = field
+  tag = (Int kind) -> _varint(_natural(number * 8 + kind))
+  match wire {
+    WireVarint(value) -> tag(0) ++ _varint(value),
+    WireFixed64(value) -> tag(1) ++ _littleEndian(value, 8),
+    WireBytes(bytes) -> tag(2) ++ _varint(_natural(Bytes.length(bytes))) ++ Bytes.toArray(bytes),
+    WireFixed32(value) -> tag(5) ++ _littleEndian(_wide(value), 4)
+  }
+}
+
+Bytes _write(Array<(Int, WireValue)> fields) {
+  sorted = Array.sort(fields, (field) -> {
+    (number, _) = field
+    number
+  })
+  Bytes.fromArray(Monad.flatMap(sorted, _fieldBytes))
+}
+
+// The fields of a message, in the order of the bytes. Groups, which proto3
+// does not have, are passed over.
+Array<(Int, WireValue)> _read[Fail<ProtobufError>](Bytes bytes) {
+  _readFrom(bytes, [])
+}
+
+Array<(Int, WireValue)> _readFrom[Fail<ProtobufError>](
+  Bytes bytes,
+  Array<Array<(Int, WireValue)>> before
+) {
+  []
+}
