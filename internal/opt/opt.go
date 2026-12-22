@@ -29,6 +29,8 @@ type Config struct {
 	// Roots are further definitions to keep, functions without type
 	// parameters: benchmarks call them from Go.
 	Roots []types.QName
+	// Specialize stops after specialization, for tests.
+	Specialize bool
 	// Verify checks the program after every pass.
 	Verify bool
 }
@@ -49,6 +51,15 @@ func Program(mods []*core.Module, cfg Config) (m *core.Module, err error) {
 	if cfg.Verify {
 		if err := Verify(m); err != nil {
 			return nil, fmt.Errorf("optimizer: after specialization: %w", err)
+		}
+	}
+	if cfg.Specialize {
+		return m, nil
+	}
+	m = reduce(m)
+	if cfg.Verify {
+		if err := Verify(m); err != nil {
+			return nil, fmt.Errorf("optimizer: after reduction: %w", err)
 		}
 	}
 	return m, nil

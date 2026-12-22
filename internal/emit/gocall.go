@@ -55,7 +55,38 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 		args[i] = f.kelpToGo(gv, v.code, core.TypeOf(c.Args[i]))
 	}
 	call := f.here(c.Span) + callee + "(" + strings.Join(args, ", ") + ")"
+	if c.Exits != nil {
+		return f.goExits(b, c, call, fn, o.String())
+	}
 	return f.goInvoke(b, call, fn, o.String(), f.e.gv(f.view(c)))
+}
+
+// goExits emits a call of a Go function whose error is a value of its result
+// (core.GoCall.Exits).
+func (f *tfn) goExits(b *block, c *core.GoCall, call string, fn *types.GoFunc, what string) gexpr {
+	rs := make([]string, len(fn.Results), len(fn.Results)+1)
+	for i := range rs {
+		rs[i] = f.e.temp()
+	}
+	errV, t := f.e.temp(), f.e.temp()
+	f.add(b, strings.Join(append(rs, errV), ", ")+" := "+call)
+	typ := f.e.gv(f.view(c))
+	b.add("var " + t + " " + typ)
+	make := func(tag int, value string) string {
+		l, code := f.e.layoutOf(c.Exits.Name), strings.TrimPrefix(typ, "*")
+		code += "{Tag: " + itoa(tag) + ", " + ctorField(c.Exits, tag, 0) + ": " + value + "}"
+		if l.kind == layoutPtr {
+			code = "&" + code
+		}
+		return t + " = " + code
+	}
+	ok := &block{}
+	plain := *fn
+	plain.Error = false
+	_, targs := types.Spine(core.TypeOf(c))
+	ok.add(make(0, f.goResults(ok, rs, &plain, what, f.e.gv(view{targs[0], f.env})).code))
+	f.add(b, "if "+errV+" != nil {\n"+make(1, errV)+"\n} else {\n"+ok.String()+"\n}")
+	return pure(t)
 }
 
 // goInvoke emits a call of a Go function with plan fn and returns its Kelp
@@ -88,6 +119,17 @@ func (f *tfn) goInvoke(b *block, call string, fn *types.GoFunc, what, kt string)
 		raise := f.handler(labelOf(types.FailEffect, []types.Type{types.GoError}))
 		f.add(b, "if "+errV+" != nil {\n"+raise+"."+core.OpField("raise")+"("+errV+")\n}")
 	}
+	r := f.goResults(b, rs, fn, what, kt)
+	if n == 1 && errV != "" && r.code == rs[0] {
+		b.add("_ = " + rs[0])
+	}
+	return r
+}
+
+// goResults checks and converts the results of a Go function, which are in
+// the variables rs.
+func (f *tfn) goResults(b *block, rs []string, fn *types.GoFunc, what, kt string) gexpr {
+	n := len(rs)
 	cs := make([]string, n)
 	for i := range fn.Results {
 		f.nilCheck(b, &fn.Results[i], rs[i], what)
@@ -97,9 +139,6 @@ func (f *tfn) goInvoke(b *block, call string, fn *types.GoFunc, what, kt string)
 	case 0:
 		return pure("struct{}{}")
 	case 1:
-		if cs[0] == rs[0] && errV != "" {
-			b.add("_ = " + rs[0])
-		}
 		return pure(cs[0])
 	}
 	return pure(kt + "{" + strings.Join(cs, ", ") + "}")

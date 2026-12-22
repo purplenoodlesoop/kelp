@@ -58,6 +58,9 @@ type Module struct {
 	Instances []*Instance
 	// Defs are the top-level values, in source order, including natives.
 	Defs []*Def
+	// Roots are the definitions that Go code outside the module calls
+	// (Whole): the program's main.
+	Roots []types.QName
 	// Tests mark the Defs that are tests, in source order.
 	Tests []*Test
 

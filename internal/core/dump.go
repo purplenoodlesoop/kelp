@@ -499,6 +499,12 @@ func (d *dumper) exprNoType(e Expr) *sx {
 		return s
 	case *Convert:
 		return head("convert", ty(e.Type), d.expr(e.X))
+	case *Prim:
+		return head("prim", atom(e.Op), d.expr(e.X), d.expr(e.Y))
+	case *Catch:
+		return head("catch", num(e.ID), d.expr(e.Body))
+	case *Exit:
+		return head("exit", num(e.ID), d.expr(e.Value))
 	case *Abort:
 		return head("abort", num(e.Handle), d.expr(e.Value))
 	}

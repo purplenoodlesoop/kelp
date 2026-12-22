@@ -68,6 +68,13 @@ func eachTailCall(x core.Expr, fn func(*core.Call)) {
 		if x.Op != core.Not {
 			eachTailCall(x.Y, fn)
 		}
+	case *core.Catch:
+		eachTailCall(x.Body, fn)
+		walkExpr(x.Body, func(y core.Expr) {
+			if e, ok := y.(*core.Exit); ok && e.ID == x.ID {
+				eachTailCall(e.Value, fn)
+			}
+		})
 	case *core.Handle:
 		if x.Return != nil {
 			eachTailCall(x.Return.Body, fn)

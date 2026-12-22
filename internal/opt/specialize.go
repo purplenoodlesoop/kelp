@@ -73,9 +73,11 @@ func specialize(mods []*core.Module, cfg Config) *core.Module {
 			fail("no main in module %s", cfg.Entry)
 		}
 		s.ref(MainName(cfg.Entry), nil, nil)
+		s.out.Roots = append(s.out.Roots, MainName(cfg.Entry))
 	}
 	for _, q := range cfg.Roots {
 		s.ref(q, nil, nil)
+		s.out.Roots = append(s.out.Roots, q)
 	}
 	for _, m := range mods {
 		for _, name := range cfg.Tests {
@@ -469,6 +471,10 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 			return l
 		}
 		literal = core.RunTimeLiteral(call)
+		if op := operator(m, k); op != "" {
+			as := c.list(call.Args)
+			return &core.Prim{Info: c.info(call.Info), Op: op, X: as[0], Y: as[1]}
+		}
 	}
 	d, ft := s.methodCopy(m, k, targs, own)
 	g := &core.Global{Info: core.Info{Span: m.Span, Type: ft}, Name: d.Name, Arity: len(ft.Params), Scheme: types.Mono(ft)}
@@ -507,6 +513,21 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 	}
 	lam.Body = apply(core.Info{Span: info.Span, Type: vt.Result}, args)
 	return lam
+}
+
+// operator returns the operator of Go that a method of a built-in instance is
+// equal to, for the comparisons, whose defaults go through Ordering.
+func operator(m *core.Method, k *core.DictInst) string {
+	if types.Numbers[k.ID.Head] == nil && k.ID.Head != types.Char.Name && k.ID.Head != types.String.Name || k.Module != types.PreludeModule {
+		return ""
+	}
+	switch m.Class {
+	case types.EqClass:
+		return map[string]string{"eq": "==", "neq": "!="}[m.Name]
+	case types.OrdClass:
+		return map[string]string{"lt": "<", "le": "<=", "gt": ">", "ge": ">="}[m.Name]
+	}
+	return ""
 }
 
 // foldLiteral returns the literal that a conversion of a number literal to a

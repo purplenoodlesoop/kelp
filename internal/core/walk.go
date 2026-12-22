@@ -101,5 +101,12 @@ func Children(x Expr, fn func(Expr)) {
 		fn(x.Value)
 	case *Convert:
 		fn(x.X)
+	case *Prim:
+		fn(x.X)
+		fn(x.Y)
+	case *Catch:
+		fn(x.Body)
+	case *Exit:
+		fn(x.Value)
 	}
 }

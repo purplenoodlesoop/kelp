@@ -30,7 +30,7 @@ func Verify(m *core.Module) (err error) {
 	v := &verifier{
 		defs: map[types.QName]*core.Def{}, data: map[types.QName]*types.DataInfo{}, effects: map[types.QName]*types.EffectInfo{},
 		classes: map[types.QName]*types.ClassInfo{}, insts: map[types.InstanceID]*types.InstanceInfo{},
-		scope: map[*core.Var]bool{}, ids: map[int]*core.Var{}, handles: map[int]bool{}, open: map[int]types.Type{}, dicts: map[*core.DictVar]bool{},
+		scope: map[*core.Var]bool{}, ids: map[int]*core.Var{}, handles: map[int]bool{}, open: map[int]types.Type{}, exits: map[int]types.Type{}, dicts: map[*core.DictVar]bool{},
 	}
 	for _, d := range m.Data {
 		v.data[d.Name] = d
@@ -79,6 +79,7 @@ type verifier struct {
 	scope   map[*core.Var]bool
 	ids     map[int]*core.Var
 	handles map[int]bool
+	exits   map[int]types.Type // the catches around, in this function
 	open    map[int]types.Type // the handles whose clauses are being checked
 	dicts   map[*core.DictVar]bool
 }
@@ -170,6 +171,8 @@ func (v *verifier) withDicts(ds []*core.DictVar, f func()) {
 
 // body checks a function or value of type t.
 func (v *verifier) body(params []*core.Var, x core.Expr, t types.Type) {
+	defer func(old map[int]types.Type) { v.exits = old }(v.exits)
+	v.exits = map[int]types.Type{}
 	if x == nil {
 		v.fail(nil, "no body")
 	}
@@ -446,6 +449,23 @@ func (v *verifier) expr(x core.Expr) {
 		v.sub(x.Value, "the value of the abort", want)
 	case *core.Convert:
 		v.expr(x.X)
+	case *core.Prim:
+		v.expr(x.X)
+		v.sub(x.Y, "the operand", core.TypeOf(x.X))
+	case *core.Catch:
+		if v.handles[x.ID] {
+			v.fail(x, "two catches have the number %d", x.ID)
+		}
+		v.handles[x.ID] = true
+		v.exits[x.ID] = t
+		v.sub(x.Body, "the body of the catch", t)
+		delete(v.exits, x.ID)
+	case *core.Exit:
+		want, ok := v.exits[x.ID]
+		if !ok {
+			v.fail(x, "an exit of the catch %d outside of it", x.ID)
+		}
+		v.sub(x.Value, "the value of the exit", want)
 	default:
 		v.fail(x, "unknown expression %T", x)
 	}
@@ -515,6 +535,9 @@ func (v *verifier) handle(x *core.Handle) {
 		v.fail(x, "two handles have the number %d", x.ID)
 	}
 	v.handles[x.ID] = true
+	// The body and the clauses are functions of their own.
+	around := v.exits
+	v.exits = map[int]types.Type{}
 	v.expr(x.Body)
 	v.open[x.ID] = x.Type
 	for _, h := range x.Effects {
@@ -558,6 +581,7 @@ func (v *verifier) handle(x *core.Handle) {
 		}
 	}
 	delete(v.open, x.ID)
+	v.exits = around
 	if r := x.Return; r != nil {
 		v.bind(x, r.Param)
 		v.same(x, "the parameter of the result arms", r.Param.Type, core.TypeOf(x.Body))

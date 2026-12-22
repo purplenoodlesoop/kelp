@@ -40,7 +40,9 @@ type emitter struct {
 
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
-	lifted map[*core.Var]*lifted
+	// catches are the targets of the exits of core.Catch, by its ID.
+	catches map[int]*catchTarget
+	lifted  map[*core.Var]*lifted
 }
 
 func newEmitter(m *core.Module, opt Options) *emitter {
@@ -52,7 +54,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		byKey: map[string]*fundef{}, insts: map[types.InstanceID]*core.Instance{}, instErased: map[types.InstanceID][]bool{},
 		dataKeyed: map[types.QName][]bool{}, classLabelled: map[types.QName]bool{},
 		natives: map[types.QName]bool{},
-		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{},
+		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, catches: map[int]*catchTarget{}, lifted: map[*core.Var]*lifted{},
 	}
 	for _, d := range m.Defs {
 		if d.Native {

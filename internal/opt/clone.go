@@ -2,6 +2,7 @@ package opt
 
 import (
 	"kelp/internal/core"
+	"kelp/internal/diag"
 	"kelp/internal/types"
 )
 
@@ -17,6 +18,8 @@ type cloner struct {
 	// expr, when set, may return the copy of an expression itself; nil means
 	// the ordinary copy.
 	expr func(x core.Expr) core.Expr
+	// span, when set, replaces locations.
+	span func(diag.Span) diag.Span
 }
 
 // supply hands out the numbers that make names unique in a program.
@@ -44,7 +47,12 @@ func (c *cloner) typList(ts []types.Type) []types.Type {
 	return out
 }
 
-func (c *cloner) info(i core.Info) core.Info { return core.Info{Span: i.Span, Type: c.typ(i.Type)} }
+func (c *cloner) info(i core.Info) core.Info {
+	if c.span != nil {
+		i.Span = c.span(i.Span)
+	}
+	return core.Info{Span: i.Span, Type: c.typ(i.Type)}
+}
 
 // bind copies a variable where it is bound.
 func (c *cloner) bind(v *core.Var) *core.Var {

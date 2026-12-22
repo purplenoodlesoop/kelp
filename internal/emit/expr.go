@@ -186,6 +186,12 @@ func (f *tfn) tail(b *block, x core.Expr, k cont) {
 	case *core.Handle:
 		f.handle(b, x, k)
 		return
+	case *core.Catch:
+		f.catch(b, x, k)
+		return
+	case *core.Exit:
+		f.exit(b, x)
+		return
 	case *core.BoolOp:
 		// The right operand is in tail position.
 		if k.kind == kRet && x.Op != core.Not && f.hasJump(x) {
@@ -226,7 +232,7 @@ func (f *tfn) stmts(b *block, ss []core.Stmt) {
 
 func isControl(x core.Expr) bool {
 	switch x.(type) {
-	case *core.If, *core.Match, *core.Block, *core.Handle:
+	case *core.If, *core.Match, *core.Block, *core.Handle, *core.Catch, *core.Exit:
 		return true
 	}
 	return false
@@ -300,7 +306,7 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 	case *core.Block:
 		f.stmts(b, x.Stmts)
 		return f.expr(b, x.Result)
-	case *core.If, *core.Match, *core.Handle:
+	case *core.If, *core.Match, *core.Handle, *core.Catch:
 		t := f.e.temp()
 		f.add(b, "var "+t+" "+f.e.gv(f.view(x)))
 		f.tail(b, x, cont{kind: kAssign, name: t})
@@ -327,12 +333,51 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 		return f.update(b, x)
 	case *core.Abort:
 		return f.abort(b, x)
+	case *core.Exit:
+		f.exit(b, x)
+		return pure("*new(" + f.e.gv(f.view(x)) + ")") // never reached
+	case *core.Prim:
+		vs := f.values(b, []core.Expr{x.X, x.Y})
+		return gexpr{code: "(" + paren(vs[0].code) + " " + x.Op + " " + paren(vs[1].code) + ")", pure: allPure(vs)}
 	case *core.Convert:
 		v := f.expr(b, x.X)
 		return gexpr{code: f.e.gv(f.view(x)) + "(" + v.code + ")", pure: v.pure}
 	}
 	f.e.fail("unknown expression %T", x)
 	return gexpr{}
+}
+
+// catchTarget is where the exits of a core.Catch go.
+type catchTarget struct {
+	k     cont
+	label string
+	used  bool
+}
+
+// catch compiles a core.Catch: a labelled switch that its exits break out of,
+// or nothing at all where they return.
+func (f *tfn) catch(b *block, x *core.Catch, k cont) {
+	t := &catchTarget{k: k, label: "X_" + itoa(x.ID)}
+	f.e.catches[x.ID] = t
+	body := &block{}
+	f.tail(body, x.Body, k)
+	if !t.used {
+		b.stmts = append(b.stmts, body.stmts...)
+		return
+	}
+	b.add(t.label + ":\nswitch {\ndefault:\n" + body.String() + "\n}")
+}
+
+func (f *tfn) exit(b *block, x *core.Exit) {
+	t := f.e.catches[x.ID]
+	if t == nil {
+		f.e.fail("exit of catch #%d outside of it", x.ID)
+	}
+	f.tail(b, x.Value, t.k)
+	if t.k.kind != kRet {
+		t.used = true
+		b.add("break " + t.label)
+	}
 }
 
 func (f *tfn) aggregate(b *block, x core.Expr, es []core.Expr, labels []string) gexpr {

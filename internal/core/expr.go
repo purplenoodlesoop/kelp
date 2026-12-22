@@ -188,6 +188,11 @@ type GoCall struct {
 	Obj  *types.GoObject
 	Recv Expr
 	Args []Expr
+	// Exits is written only by the release optimizer, for a function whose
+	// error it handles in place: the value of the call is then of the type Exits,
+	// built with its first variant from the result or its second from the
+	// error, and Fail is not performed.
+	Exits *types.DataInfo
 }
 
 // GoRead reads a Go package variable or constant (Recv nil) or a field
@@ -388,8 +393,39 @@ type Convert struct {
 	X Expr
 }
 
+// Prim is an operator of Go on numbers, characters or strings: a comparison,
+// or an arithmetic operator that cannot crash. Only the release optimizer makes
+// it.
+type Prim struct {
+	Info
+	Op   string
+	X, Y Expr
+}
+
+// Catch evaluates Body, whose value is its own unless an Exit with the same
+// number inside, and in the same function, ends it with another. It is what
+// the release optimizer makes of a handler whose arms abort, and of code that is
+// reached in several ways. ID is unique in the module.
+type Catch struct {
+	Info
+	ID   int
+	Body Expr
+}
+
+// Exit ends the Catch with number ID, whose value is then Value. The Exit
+// itself has any type, since it has no value. Its Value is in tail position when
+// the Catch is.
+type Exit struct {
+	Info
+	ID    int
+	Value Expr
+}
+
 func (*Lit) exprNode()       {}
 func (*Convert) exprNode()   {}
+func (*Prim) exprNode()      {}
+func (*Catch) exprNode()     {}
+func (*Exit) exprNode()      {}
 func (*Local) exprNode()     {}
 func (*Global) exprNode()    {}
 func (*DictApp) exprNode()   {}
