@@ -1,0 +1,1886 @@
+== let
+Int f(Int x) {
+  let y = x + 1
+  y
+}
+
+== const
+Int f(Int x) {
+  const y = x + 1
+  y
+}
+
+== var
+Int f(Int x) {
+  var y = x + 1
+  y
+}
+
+== walrus
+Int f(Int x) {
+  y := x + 1
+  y
+}
+
+== return
+Int f(Int x) {
+  return x + 1
+}
+
+== early return
+Int f(Int x) {
+  if x < 0 {
+    return 0
+  }
+  x + 1
+}
+
+== arrow type
+f(Int x) -> Int {
+  x
+}
+
+== fn rust
+fn f(x: Int) -> Int {
+  x
+}
+
+== func go
+func f(x Int) Int {
+  x
+}
+
+== function ts
+function f(x: number): number {
+  return x;
+}
+
+== def
+def f(x) {
+  x
+}
+
+== haskell sig
+f :: Int -> Int
+f x = x + 1
+
+== name colon
+Int f(x: Int) {
+  x
+}
+
+== null
+Option<Int> f() {
+  null
+}
+
+== nil
+Option<Int> f() {
+  nil
+}
+
+== compare null
+Bool f(Option<Int> x) {
+  x == null
+}
+
+== index
+Int f(Array<Int> xs) {
+  xs[0]
+}
+
+== index then
+Int f(Array<Int> xs) {
+  y = xs[0] + 1
+  y
+}
+
+== unit type
+Unit f(Int x) {
+  ()
+}
+
+== unit paren
+() f(Int x) {
+  ()
+}
+
+== void
+void f(Int x) {
+  ()
+}
+
+== Array.map
+import Std.Array
+
+Array<Int> f(Array<Int> xs) {
+  Array.map(xs, (x) -> x + 1)
+}
+
+== Array.fold
+import Std.Array
+
+Int f(Array<Int> xs) {
+  Array.fold(xs, 0, (a, b) -> a + b)
+}
+
+== Array.forEach no import
+f[Go](Array<Int> xs) {
+  Array.forEach(xs, (x) -> ())
+}
+
+== method map
+Array<Int> f(Array<Int> xs) {
+  xs.map((x) -> x + 1)
+}
+
+== length
+Int f(Array<Int> xs) {
+  xs.length
+}
+
+== len
+Int f(Array<Int> xs) {
+  len(xs)
+}
+
+== string length method
+Int f(String s) {
+  s.length()
+}
+
+== throw
+Int f(Int x) {
+  if x < 0 {
+    throw "negative"
+  }
+  x
+}
+
+== throw call
+Int f(Int x) {
+  throw(x)
+}
+
+== where
+Int f(Int x) {
+  y + 1
+} where y = x
+
+== where haskell
+Int f(Int x) = y where
+  y = x + 1
+
+== for
+f[Go](Array<Int> xs) {
+  for x in xs {
+    print(x)
+  }
+}
+
+== while
+f(Int x) {
+  while x > 0 {
+    x = x - 1
+  }
+}
+
+== print
+main[Go]() {
+  print("hi")
+}
+
+== fmt
+main[Go]() {
+  fmt.Println("hi")
+}
+
+== reassign
+Int f(Int x) {
+  y = 1
+  y = y + x
+  y
+}
+
+== plusassign
+Int f(Int x) {
+  y = 1
+  y += x
+  y
+}
+
+== incr
+Int f(Int x) {
+  x++
+}
+
+== str plus
+String f(String a) {
+  a + "b"
+}
+
+== str plus int
+String f(Int n) {
+  "n = " + n
+}
+
+== append int
+String f(Int n) {
+  "n = " ++ n
+}
+
+== js interp
+String f(Int n) {
+  `n = ${n}`
+}
+
+== single quoted
+String f() {
+  'hello'
+}
+
+== string char
+String f() {
+  'h'
+}
+
+== lambda fat
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, x => x + 1)
+}
+
+== lambda bare
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, x -> x + 1)
+}
+
+== lambda haskell
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, \x -> x + 1)
+}
+
+== lambda rust
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, |x| x + 1)
+}
+
+== ternary
+Int f(Bool b) {
+  b ? 1 : 2
+}
+
+== if then
+Int f(Bool b) {
+  if b then 1 else 2
+}
+
+== if no else
+Int f(Bool b) {
+  if b { 1 }
+}
+
+== elif
+Int f(Bool b) {
+  if b { 1 } elif b { 2 } else { 3 }
+}
+
+== else newline
+Int f(Bool b) {
+  if b { 1 }
+  else { 2 }
+}
+
+== wildcard arm
+Int f(Int x) {
+  match x {
+    0 -> 1,
+    _ -> 2
+  }
+}
+
+== match newline arms
+Int f(Int x) {
+  match x {
+    0 -> 1
+    else -> 2
+  }
+}
+
+== match rust arrow
+Int f(Int x) {
+  match x {
+    0 => 1,
+    else => 2
+  }
+}
+
+== case of
+Int f(Int x) {
+  case x of
+    0 -> 1
+    n -> n
+}
+
+== switch
+Int f(Int x) {
+  switch x {
+    case 0: 1
+    default: 2
+  }
+}
+
+== true
+Bool f() {
+  true
+}
+
+== not
+Bool f(Bool x) {
+  not x
+}
+
+== and
+Bool f(Bool x) {
+  x and x
+}
+
+== noteq haskell
+Bool f(Int x) {
+  x /= 1
+}
+
+== eq3
+Bool f(Int x) {
+  x === 1
+}
+
+== boolean
+Boolean f(Boolean x) {
+  x
+}
+
+== List
+List<Int> f() {
+  [1]
+}
+
+== bracket type
+[Int] f() {
+  [1]
+}
+
+== suffix type
+Int[] f() {
+  [1]
+}
+
+== go slice type
+[]Int f() {
+  [1]
+}
+
+== Maybe
+Maybe<Int> f() {
+  Just(1)
+}
+
+== Just
+Option<Int> f() {
+  Just(1)
+}
+
+== Nothing
+Option<Int> f() {
+  Nothing
+}
+
+== Either
+Either<String, Int> f() {
+  Right(1)
+}
+
+== Vec
+Vec<Int> f() {
+  [1]
+}
+
+== question type
+Int? f() {
+  None
+}
+
+== type args application
+Option Int f() {
+  None
+}
+
+== dollar
+Int f(Int x) {
+  Num.abs $ x + 1
+}
+
+== compose
+Int f(Int x) {
+  (Num.abs . Num.negate)(x)
+}
+
+== curry call
+Int f(Int x) {
+  Num.abs x
+}
+
+== partial
+Int add(Int a, Int b) { a + b }
+
+Int f(Int x) {
+  add(1)(x)
+}
+
+== partial map
+Int add(Int a, Int b) { a + b }
+
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, add(1))
+}
+
+== data
+data Shape = Circle Float | Dot
+
+== enum
+enum Shape {
+  Circle(Float),
+  Dot
+}
+
+== struct
+struct User {
+  id: String,
+  name: String,
+}
+
+== type struct go
+type User struct {
+  id String
+}
+
+== type braces
+type User = { id: String, name: String }
+
+== interface
+interface Shape {
+  area(): number
+}
+
+== type variants bare
+type Shape = Circle(Float radius), Dot
+
+== two unnamed
+type Pair(Int, String)
+
+== newtype
+newtype Email = Email String
+
+== trait
+trait Priced {
+  fn price(self) -> Int;
+}
+
+== impl
+type A(Int x)
+
+impl Show for A {
+  show(a) { "a" }
+}
+
+== instance haskell
+type A(Int x)
+
+instance Show A where
+  show a = "a"
+
+== class haskell
+class Priced a where
+  price :: a -> Int
+
+== deriving
+type A = B | C deriving (Show, Eq)
+
+== derive rust
+#[derive(Debug)]
+type A(Int x)
+
+== try catch
+Int f() {
+  try { 1 } catch (e) { 2 }
+}
+
+== question mark
+import Std.Int
+
+Int f(String s) {
+  Int.parse(s)?
+}
+
+== do
+Int f() {
+  do {
+    1
+  }
+}
+
+== bind arrow
+Int f() {
+  x <- 1
+  x
+}
+
+== async
+async f() {
+  ()
+}
+
+== await
+Int f[Async](Int fn[Async]() work) {
+  await work()
+}
+
+== import from
+import { Array } from "Std.Array"
+
+Int x = 1
+
+== import dotted names
+import Std.Array.map
+
+Int x = 1
+
+== import function list
+import Std.Array (length)
+
+Int x = 1
+
+== import hiding
+import Std.Array hiding (map)
+
+Int x = 1
+
+== import qualified
+import qualified Std.Array as A
+
+Int x = 1
+
+== module header
+module Main where
+
+Int x = 1
+
+== package header
+package main
+
+Int x = 1
+
+== use
+use Std.Array
+
+Int x = 1
+
+== hash comment
+# hi
+Int x = 1
+
+== block comment
+/* hi */
+Int x = 1
+
+== haskell comment
+-- hi
+Int x = 1
+
+== export
+export Int f() {
+  1
+}
+
+== pub
+pub Int f() {
+  1
+}
+
+== semicolons
+Int f() {
+  x = 1;
+  x
+}
+
+== toString
+String f(Int n) {
+  toString(n)
+}
+
+== show
+String f(Int n) {
+  n.toString()
+}
+
+== concat
+Array<Int> f(Array<Int> xs) {
+  xs + [1]
+}
+
+== cons
+Array<Int> f(Array<Int> xs) {
+  1 : xs
+}
+
+== cons pattern
+Int f(Array<Int> xs) {
+  match xs {
+    x :: rest -> x,
+    [] -> 0
+  }
+}
+
+== spread array
+Array<Int> f(Array<Int> xs) {
+  [...xs, 1]
+}
+
+== rest js middle
+Int f(Array<Int> xs) {
+  match xs {
+    [x, ..rest] -> x,
+    [] -> 0
+  }
+}
+
+== record braces
+type User(String id)
+
+User f() {
+  User { id: "1" }
+}
+
+== struct literal go
+type User(String id)
+
+User f() {
+  User{id: "1"}
+}
+
+== record update haskell
+type User(String id)
+
+User f(User u) {
+  u { id = "2" }
+}
+
+== object
+f() {
+  x = { a: 1 }
+  ()
+}
+
+== positional
+type User(String id, Int age)
+
+User f() {
+  User("1", 2)
+}
+
+== new
+type User(String id)
+
+User f() {
+  new User(id = "1")
+}
+
+== field assign
+type User(String id)
+
+User f(User u) {
+  u.id = "2"
+  u
+}
+
+== type annotation binding
+Int f() {
+  x: Int = 1
+  x
+}
+
+== turbofish
+Int f() {
+  f::<Int>()
+}
+
+== backslash n
+Int f() {
+  0
+}
+Int f = 1
+
+== range
+Array<Int> f() {
+  [1..3]
+}
+
+== comprehension
+Array<Int> f(Array<Int> xs) {
+  [x + 1 | x <- xs]
+}
+
+== undefined
+Int f() {
+  undefined
+}
+
+== panic
+Int f() {
+  panic("x")
+}
+
+== error
+Int f() {
+  error("x")
+}
+
+== assert
+import Std.Test
+
+t[Test]() {
+  assert(1 == 1)
+}
+
+== assertEqual
+t[Test]() {
+  assertEqual(1, 1)
+}
+
+== test block
+test "adds" {
+  Test.assert(True)
+}
+
+== default param
+Int f(Int x = 1) {
+  x
+}
+
+== named args
+Int f(Int x) { x }
+
+Int g() { f(x = 1) }
+
+== generic decl
+a id<a>(a x) {
+  x
+}
+
+== forall
+forall a. a id(a x) {
+  x
+}
+
+== constraint arrow
+String f(Show a => a x) {
+  Show.show(x)
+}
+
+== constraint angle
+String f<a: Show>(a x) {
+  Show.show(x)
+}
+
+== effect missing
+f() {
+  Fail.raise("x")
+}
+
+== io type
+IO<Int> f() {
+  1
+}
+
+== throws
+Int f() throws String {
+  fail("x")
+}
+
+== match as statement
+Int f(Option<Int> o) {
+  match o {
+    Some(x) -> x
+  }
+}
+
+== result args
+import Std.Int
+
+Result<Int, String> f() {
+  Ok(1)
+}
+
+== int float
+Float f(Int n) {
+  n * 1.5
+}
+
+== cast
+Float f(Int n) {
+  Float(n)
+}
+
+== char pattern
+Int f(String s) {
+  match s {
+    'a' -> 1,
+    else -> 2
+  }
+}
+
+== tuple index
+Int f((Int, Int) p) {
+  p.0
+}
+
+== tuple fst
+Int f((Int, Int) p) {
+  fst(p)
+}
+
+== comma step
+f() {
+  ();
+  ()
+}
+
+== arithmetic on a foreign type name
+int f(int x) {
+  x + 1
+}
+
+== foreign type name against a real one
+string f(Int x) {
+  Show.show(x)
+}
+
+== let with a type
+Int f() {
+  let x: number = 1
+  x
+}
+
+== let mut
+Int f() {
+  let mut x = 1
+  x
+}
+
+== let in
+Int f() {
+  let x = 1 in x
+}
+
+== walrus of two
+Int f() {
+  x, y := 1, 2
+  x
+}
+
+== return in a match
+Int f(Option<Int> o) {
+  match o {
+    Some(x) -> { return x },
+    None -> 0
+  }
+}
+
+== return in both branches
+Int f(Bool b) {
+  if b {
+    return 1
+  } else {
+    return 2
+  }
+}
+
+== bare return
+f(Int x) {
+  return
+}
+
+== fn with generics
+fn first<T>(xs: Vec<T>) -> Option<T> {
+  None
+}
+
+== go method
+func (u User) Name() String {
+  u.name
+}
+
+== go shared parameter type
+func add(a, b int) int {
+  a + b
+}
+
+== result after a colon
+f(Int x): Int {
+  x
+}
+
+== result after the parameters without an arrow
+f(Int x) Int {
+  x
+}
+
+== equation
+f x y = x + y
+
+== function with =
+Int f(Int x) = x + 1
+
+== python block
+def f(x):
+  return x
+
+== go type of its own
+type Id string
+
+== go interface
+type Store interface {
+  Save(User) error
+}
+
+== type field in braces
+type User {
+  String id,
+  String name
+}
+
+== variant with two fields
+type Shape = Rect Float Float | Dot
+
+== single quoted type parameter
+type Box<T>(T value)
+
+== where after a function type
+String f(a x) where Show<a> {
+  Show.show(x)
+}
+
+== comment in the middle
+Int x = 1 # one
+
+== null coalescing
+Int f(Option<Int> o) {
+  o ?? 0
+}
+
+== optional chaining
+type User(String name)
+
+Option<String> f(Option<User> user) {
+  user?.name
+}
+
+== not equal in javascript
+Bool f(Int x) {
+  x !== 1
+}
+
+== or in words
+Bool f(Bool a, Bool b) {
+  a or not b
+}
+
+== reference
+Int f(Int x) {
+  Num.abs(&x)
+}
+
+== cons pattern in parentheses
+Int f(Array<Int> xs) {
+  match xs {
+    (x:_) -> x,
+    [] -> 0
+  }
+}
+
+== at pattern
+Int f(Option<Int> o) {
+  match o {
+    all@Some(_) -> getOr(all, 0),
+    None -> 0
+  }
+}
+
+== default arm
+Int f(Int x) {
+  match x {
+    0 -> 1,
+    default -> 2
+  }
+}
+
+== case arm
+Int f(Int x) {
+  match x {
+    case 0 -> 1,
+    else -> 2
+  }
+}
+
+== bare name with a guard
+Int f(Int x) {
+  match x {
+    n if n > 0 -> 1,
+    else -> 2
+  }
+}
+
+== variant pattern without parentheses
+Int f(Option<Int> o) {
+  match o {
+    Some x -> x,
+    None -> 0
+  }
+}
+
+== handler arm without its effect
+Int f() {
+  match fail("x") {
+    raise(e) -> abort 1,
+    else n -> n
+  }
+}
+
+== lambda with fn
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, fn(x) { x + 1 })
+}
+
+== lambda with function
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, function(x) { return x + 1; })
+}
+
+== return in a lambda
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, (x) -> { return x + 1 })
+}
+
+== lambda of a tuple in haskell
+Array<Int> f(Array<(Int, Int)> xs) {
+  Functor.map(xs, \(a, b) -> a + b)
+}
+
+== python comprehension
+Array<Int> f(Array<Int> xs) {
+  [x + 1 for x in xs]
+}
+
+== import a go package
+import "strings"
+
+Int x = 1
+
+== import with a lower-case name
+import fmt
+
+Int x = 1
+
+== import a list from a module
+import Std.Array (length, isEmpty)
+
+Int x = 1
+
+== map type without its import
+Int f(Map<String, Int> m) {
+  1
+}
+
+== type of an import without a list
+import Std.Map
+
+Int f(Map<String, Int> m) {
+  Map.length(m)
+}
+
+== dictionary
+Int f(HashMap<String, Int> m) {
+  1
+}
+
+== module without its import
+Int f(String s) {
+  String.length(s)
+}
+
+== own module without its import
+Int f() {
+  Cart.total()
+}
+
+== module that does not exist
+import Std.List
+
+Int x = 1
+
+== filter alone
+Array<Int> f(Array<Int> xs) {
+  filter(xs, (x) -> x > 0)
+}
+
+== reduce
+Int f(Array<Int> xs) {
+  xs.reduce((a, b) -> a + b, 0)
+}
+
+== option map
+Option<Int> f(Option<Int> x) {
+  Option.map(x, (n) -> n + 1)
+}
+
+== maybe unwrap
+Int f(Option<Int> o) {
+  o.unwrap()
+}
+
+== string map
+String f(String s) {
+  String.map(s, (c) -> c)
+}
+
+== own function as a method
+type User(String name)
+
+String greeting(User user) {
+  "hi ${user.name}"
+}
+
+String f(User user) {
+  user.greeting()
+}
+
+== first element
+Option<Int> f(Array<Int> xs) {
+  xs.first()
+}
+
+== toUpperCase
+String f(String s) {
+  s.toUpperCase()
+}
+
+== print a line
+import Std.Process
+
+main[Go]() {
+  putStrLn("hi")
+}
+
+== pow
+Float f(Float x) {
+  pow(x, 2)
+}
+
+== any type
+Any f() {
+  1
+}
+
+== throw an exception
+Int f(Int x) {
+  raise("x")
+}
+
+== option where a value is wanted
+import Std.Int
+
+Int f(String s) {
+  Int.parse(s)
+}
+
+== value where an option is wanted
+Option<Int> f(Int x) {
+  x
+}
+
+== value where a result is wanted
+Result<String, Int> f(Int x) {
+  x
+}
+
+== result the other way round
+Result<Int, String> f(Result<String, Int> r) {
+  r
+}
+
+== number where text is wanted
+String f(Int n) {
+  n
+}
+
+== text where a character is wanted
+Char f() {
+  "a"
+}
+
+== character where text is wanted
+String f(Char c) {
+  c
+}
+
+== float where an int is wanted
+Int f(Float x) {
+  x
+}
+
+== int where a float is wanted
+Float f(Int n) {
+  n
+}
+
+== small number where an int is wanted
+import Std.UInt8
+
+Int f(UInt8 n) {
+  n
+}
+
+== action where a function is wanted
+Result<String, Int> f(Int n) {
+  try(n)
+}
+
+== function without its call
+Int one() { 1 }
+
+Int f() {
+  one
+}
+
+== element appended
+Array<Int> f(Array<Int> xs) {
+  xs ++ 1
+}
+
+== add an element
+Array<Int> f(Array<Int> xs, Int x) {
+  xs + x
+}
+
+== minus on text
+String f(String a) {
+  a - "b"
+}
+
+== one unnamed value
+type User(String id, Int age)
+
+User f(String id) {
+  User(id, 2)
+}
+
+== type not a value
+Array<Int> f() {
+  Array(1)
+}
+
+== string conversion
+String f(Int n) {
+  String(n)
+}
+
+== unexpected character
+Int f(Int x) {
+  x ~ 1
+}
+
+== string without its end
+String x = "abc
+
+== bad escape
+String x = "\d+"
+
+== number with letters
+Int x = 10px
+
+== number too large
+Int x = 99999999999999999999
+
+== float without a zero
+Float x = .5
+
+== import below
+Int x = 1
+import Std.Array
+
+== empty block
+f(Bool b) {
+  if b {}
+}
+
+== ends with a binding
+Int f(Int x) {
+  y = x + 1
+}
+
+== chained comparison
+Bool f(Int x) {
+  0 < x < 10
+}
+
+== own booleans
+type Answer = True | False
+
+== unclosed parenthesis
+Int f(Int x) {
+  Num.abs((x + 1)
+}
+
+Int g() {
+  1
+}
+
+== parameter without a name
+Int f(Int) {
+  1
+}
+
+== else first
+Int f(Int x) {
+  match x {
+    else -> 1,
+    0 -> 2
+  }
+}
+
+== wildcard as a value
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, Num.add(_, 1))
+}
+
+== some fields without a name
+type User(String id, Int)
+
+== effects that are none
+f[](Int x) {
+  ()
+}
+
+== alternatives in a binding
+Int f(Result<Int, Int> r) {
+  Ok(x) | Err(x) = r
+  x
+}
+
+== comment that documents nothing
+Int f(Int x) {
+  /// Doubles it.
+  x * 2
+}
+
+== multi-line string on one line
+String x = """abc"""
+
+== external name of a tuple
+f((String id as "ID") x) {
+  ()
+}
+
+== guard on else
+Int f(Int x) {
+  match x {
+    0 -> 1,
+    else n if n > 1 -> 2
+  }
+}
+
+== none with parentheses
+Bool f(Option<Int> x) {
+  match x {
+    None() -> True,
+    else -> False
+  }
+}
+
+== opaque alias
+opaque type Id = String
+
+== unclosed interpolation
+String f(Int x) {
+  "x is ${x"
+}
+
+== function without a body
+Int f(Int x)
+
+== a name from two modules
+import Other (Item)
+import Shop (Item)
+
+Int f(Item x) {
+  1
+}
+
+== instance far from home
+import Shop (Priced)
+
+instance Priced<Int> {
+  price(item) { item }
+}
+
+== instance twice
+type A(Int x)
+
+instance Show<A> {
+  show(a) { "a" }
+}
+
+instance Show<A> {
+  show(a) { "b" }
+}
+
+== main with arguments
+main[Go](Array<String> args) {
+  ()
+}
+
+== instance of one array
+instance Show<Array<Int>> {
+  show(xs) { "" }
+}
+
+== type as a requirement
+type User(Int x)
+
+Int f[User]() {
+  1
+}
+
+== javascript import
+import js "react" as React
+
+Int x = 1
+
+== instance of a record
+instance Priced<(Int cents)> {
+  price(item) { item.cents }
+}
+
+class Priced<a> {
+  Int price(a item)
+}
+
+== two row variables
+f[r, s](fn[r]() a, fn[s]() b) {
+  a()
+  b()
+}
+
+== private type in sight
+type _User(String id)
+
+_User f() {
+  _User(id = "1")
+}
+
+== private name of another module
+import Shop
+
+Int f() {
+  Shop._secret()
+}
+
+== constants in a circle
+Int a = b
+
+Int b = a
+
+== opaque type built outside
+import Shop (Token)
+
+Token f() {
+  Token(text = "x")
+}
+
+== field of an opaque type
+import Shop (Token)
+
+String f(Token t) {
+  t.text
+}
+
+== endless type
+type Node(Int value, Node next)
+
+== type without its arguments
+Int f(Option o) {
+  1
+}
+
+== contains itself
+f() {
+  g = (x) -> x(x)
+  ()
+}
+
+== type that nothing tells
+String f() {
+  Show.show([])
+}
+
+== forgotten value
+Int f(Int x) {
+  Num.abs(x)
+  x
+}
+
+== method left out
+type A(Int x)
+
+class Shape<a> {
+  Float area(a value),
+  String name(a value)
+}
+
+instance Shape<A> {
+  area(a) { 1.0 }
+}
+
+== too general
+a f(Int x) {
+  x
+}
+
+== show of anything
+String f(a x) {
+  Show.show(x)
+}
+
+== field given twice
+type A(Int x)
+
+A f() {
+  A(x = 1, x = 2)
+}
+
+== number out of range
+UInt8 x = 256
+
+== method that the class lacks
+type A(Int x)
+
+instance Show<A> {
+  toString(a) { "a" }
+}
+
+== field left out
+type User(String id, Int age)
+
+User f() {
+  User(id = "1")
+}
+
+== field left out of a pattern
+type User(String id, Int age)
+
+String f(User user) {
+  User(id) = user
+  id
+}
+
+== unknown field
+type User(String id, Int age)
+
+String f(User user) {
+  user.email
+}
+
+== nothing to state
+type A(Int x)
+
+instance Eq<A>
+
+== effect without its handler
+effect Users {
+  Option<String> find(Int id)
+}
+
+Option<String> f() {
+  Users.find(1)
+}
+
+== operation without its arm
+effect Users {
+  Option<String> find(Int id),
+  save(String name)
+}
+
+Int f(Int fn[Users]() action) {
+  match action() {
+    Users.find(id) -> None
+  }
+}
+
+== abort in a function
+Int f() {
+  abort 1
+}
+
+== abort in a lambda
+Int f(Int fn[Fail<String>]() action) {
+  match action() {
+    Fail.raise(e) -> getOr(Functor.map(Some(1), (x) -> abort x), 0),
+    else n -> n
+  }
+}
+
+== operation that the effect lacks
+Int f(Int fn[Fail<String>]() action) {
+  match action() {
+    Fail.throw(e) -> abort 1,
+    else n -> n
+  }
+}
+
+== test with an effect of its own
+effect Users {
+  Int count()
+}
+
+works[Test, Users]() {
+  Test.assertEqual(1, Users.count())
+}
+
+== constant with an effect
+Int x = fail("x")
+
+== operation handled twice
+Int f(Int fn[Fail<String>]() action) {
+  match action() {
+    Fail.raise(_) -> abort 1,
+    Fail.raise(_) -> abort 2
+  }
+}
+
+== test with a result
+Bool works[Test]() {
+  True
+}
+
+== arm that does not abort
+Int f(Int fn[Fail<String>]() action) {
+  match action() {
+    Fail.raise(_) -> 0,
+    else n -> n
+  }
+}
+
+== binding that can fail
+Int f(Option<Int> o) {
+  Some(x) = o
+  x
+}
+
+== pattern with too many fields
+Int f(Option<Int> o) {
+  match o {
+    Some(x, y) -> x,
+    None -> 0
+  }
+}
+
+== arm for nothing
+Int f(Option<Int> o) {
+  match o {
+    Some(x) -> x,
+    None -> 0,
+    else -> 1
+  }
+}
+
+== float in a pattern
+Int f(Float x) {
+  match x {
+    1.5 -> 1,
+    else -> 2
+  }
+}
+
+== alternatives with other names
+Int f(Result<Int, Int> r) {
+  match r {
+    Ok(x) | Err(y) -> 1
+  }
+}
+
+== type test of a kelp value
+Int f(Int x) {
+  match x {
+    String s -> 1,
+    else -> 2
+  }
+}
+
+== which state
+Int f[State<Int>, State<String>]() {
+  _ = State.get()
+  1
+}
+
+== misspelled function
+Int double(Int x) { x * 2 }
+
+Int f() {
+  duoble(1)
+}
+
+== effect in the braces of a type
+type App = { Go, Async }
+
+== lower-case go member
+import go "fmt" as Fmt
+
+main[Go]() {
+  Fmt.println("hi")
+}
+
+== go function that needs its requirement
+import go "strings" as Strings
+
+String f(String s) {
+  Strings.ToUpper(s)
+}
+
+== go function that is not there
+import go "strings" as Strings
+
+String f[Go](String s) {
+  Strings.Uppercase(s)
+}
+
+== go nil
+import Std.Go
+
+Option<Int> f[Go]() {
+  Go.nil
+}
+
+== operation without parameters handled twice
+effect Users {
+  Int count()
+}
+
+Int f(Int fn[Users]() action) {
+  match action() {
+    Users.count() -> 1,
+    Users.count() -> 2
+  }
+}
+
+== brace never closed
+Int f(Int x) {
+  Num.abs(x)
+
+== single variant after =
+type Circle = Circle(Float radius)
+
+== function of the module Test
+works[Test]() {
+  Test.forAll((Int n) -> Test.assertEqual(n, n))
+}
+
+== missing go package
+import go "github.com/nobody/nothing" as Nothing
+
+type Client(Nothing.Client client)
+
+Client make[Go](String url) {
+  c = Nothing.New(url)
+  c.Start()
+  Client(client = c)
+}
+
+String name[Go](Client client) {
+  r = client.client.Name()
+  r.Other()
+  x = Nothing.Get("x")
+  match x {
+    Some(y) -> y.name,
+    None -> ""
+  }
+}
+
+all[Go]() {
+  f = (x) -> x.Close()
+  f(Nothing.New("a"))
+}
+
+== options added
+import Std.Int
+
+Option<Int> f(String a, String b) {
+  x = Int.parse(a)
+  y = Int.parse(b)
+  x + y
+}
+
+== state set
+f[State<Int>]() {
+  State.set(1)
+}
+
+== map literal
+import Std.Map (Map)
+
+Map<String, Int> f() {
+  { "a": 1 }
+}
+
+== sort without a key
+import Std.Array
+
+Array<Int> f(Array<Int> xs) {
+  Array.sort(xs)
+}
+
+== print a number
+import Std.Process
+
+main[Go]() {
+  Process.print(1)
+}
+
+== else without braces
+Int f(Bool a) {
+  if a { 1 } else 2
+}
+
+== steps without braces
+f(Array<Int> xs) {
+  Foldable.forEach(xs, (x) ->
+    y = x + 1
+    ()
+  )
+}
+
+== constant in capitals
+Int MAX = 10
+
+== function with a capital
+Int Double(Int x) {
+  x * 2
+}
+
+== type without a capital
+type user(String id)
+
+== test equal
+import Std.Test
+
+t[Test]() {
+  Test.equal(1, 1)
+}

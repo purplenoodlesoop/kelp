@@ -535,7 +535,11 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 	case originSig:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s: %s does not require it", what, o.name)
 		d = d.WithRelated(o.span, "%s may perform %s", o.name, onlyUnlessNothing(amb))
-		d = d.WithNote("handle it with a match that has an arm for each of its operations, or add it to the requirements of %s", o.name)
+		if runtimeEffect(lt) {
+			d = d.WithNote("nothing handles %s but the program's start: add it to the requirements of %s and of its callers up to main, or make the call where %s is there already", label, o.name, label)
+		} else {
+			d = d.WithNote("handle it with a match that has an arm for each of its operations, or add it to the requirements of %s", o.name)
+		}
 		if !isRowVar {
 			if fix := c.addEffectFix(o.fn, label); fix != nil {
 				d = d.WithFix("add "+label+" to the requirements of "+o.name, *fix)
@@ -661,7 +665,11 @@ func (c *checker) effectArgs(e *types.EffectInfo) []types.Type {
 }
 
 // handlerOp resolves the effect and operation an arm names.
-func (c *checker) handlerOp(arm *syntax.OpArm) (*types.EffectInfo, *types.OpInfo) {
+//
+// An operation the effect does not have is reported, and then taken for the
+// only one that no arm of the match names, so that the match is not said to
+// leave that out, too.
+func (c *checker) handlerOp(arm *syntax.OpArm, e *syntax.Match) (*types.EffectInfo, *types.OpInfo) {
 	ent, ok := c.lookupType(arm.Effect)
 	if !ok {
 		return nil, nil
@@ -675,7 +683,26 @@ func (c *checker) handlerOp(arm *syntax.OpArm) (*types.EffectInfo, *types.OpInfo
 		return ent.effect, m.op
 	}
 	d := diag.Errorf(CodeUnknownOperation, arm.Op.Span(), "the effect %s has no operation %s", arm.Effect.String(), arm.Op.Text)
-	c.add(c.suggest(d, arm.Op.Span(), arm.Op.Text, ent.memberNames()))
+	d = c.suggest(d, arm.Op.Span(), arm.Op.Text, ent.memberNames())
+	if d.Fix == nil {
+		d = d.WithNote("its operations: %s", joinNames(ent.memberNames()))
+	}
+	c.add(d)
+	named := map[string]bool{}
+	for _, a := range e.Arms {
+		if o, ok := a.(*syntax.OpArm); ok && o.Effect.String() == arm.Effect.String() {
+			named[o.Op.Text] = true
+		}
+	}
+	var left []*valueEnt
+	for _, op := range ent.effect.Ops {
+		if !named[op.Name] {
+			left = append(left, ent.member(op.Name))
+		}
+	}
+	if len(left) == 1 && len(left[0].op.Params) == len(arm.Params) {
+		return ent.effect, left[0].op
+	}
 	return nil, nil
 }
 
@@ -694,7 +721,7 @@ func (c *checker) handledEffects(e *syntax.Match) (effs []*handledEffect, dups [
 			resultArms = append(resultArms, a)
 			continue
 		}
-		info, op := c.handlerOp(arm)
+		info, op := c.handlerOp(arm, e)
 		if op == nil {
 			continue
 		}
@@ -895,10 +922,16 @@ func (c *checker) handlerClause(x *ctx, e *types.EffectInfo, a *handlerArm, id i
 	if own[op.Result] && !alwaysAborts(arm.Body) {
 		// The caller expects a value of any type it likes: there is none.
 		at := arm.Body.Span()
+		before := len(c.diags)
+		c.infer(&cx, arm.Body)
+		if len(c.diags) > before {
+			// What is wrong inside may be the abort itself.
+			a.clause = &core.Clause{Span: arm.Span(), Op: op.Name, Index: op.Index, Params: params, Body: errExpr(at)}
+			return
+		}
 		c.add(diag.Errorf(CodeMustAbort, at, "the arm for %s must abort", name).
 			WithNote("%s never returns to its caller, so there is no value the arm could give it", name).
 			WithFix("abort with this value", diag.TextEdit{Span: diag.Span{File: at.File, Start: at.Start, End: at.Start}, NewText: "abort "}))
-		c.infer(&cx, arm.Body)
 		body = errExpr(at)
 	} else {
 		body = c.check(&cx, arm.Body, res)
@@ -1073,7 +1106,7 @@ func (c *checker) ambiguousArm(a *handlerArm) {
 	name := a.src.Effect.String()
 	c.add(diag.Errorf(CodeAmbiguousEffect, a.src.Effect.Span().Join(a.src.Op.Span()), "it is not known which %s this arm handles", name).
 		WithNote("an arm handles the effect its types fit, and nothing in this arm tells them apart").
-		WithNote("state the type with a binding in the arm, for example `String text = message`"))
+		WithNote("state the type with a binding in the arm, for example `String text = message`; if both arms are for the same effect, one of them is too many"))
 	setErrors(a.targs)
 }
 

@@ -294,25 +294,25 @@ Bad.kelp:18:3: error[E0400]: the effect Go is not handled: pure does not require
 18 |   withLogging(() -> say("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:17:1: note: pure may perform nothing: it is pure
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of pure
+    note: nothing handles Go but the program's start: add it to the requirements of pure and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of pure
 Bad.kelp:22:3: error[E0400]: the effect Go is not handled: pureAction does not require it
 22 |   withLogging(() -> ())
    |   ^~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:21:1: note: pureAction may perform nothing: it is pure
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of pureAction
+    note: nothing handles Go but the program's start: add it to the requirements of pureAction and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of pureAction
 Bad.kelp:27:3: error[E0400]: the effect Go is not handled: rigid does not require it
 27 |   withLogging(action)
    |   ^~~~~~~~~~~~~~~~~~~
 Bad.kelp:26:6: note: rigid may perform only r
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of rigid
+    note: nothing handles Go but the program's start: add it to the requirements of rigid and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of rigid
 Bad.kelp:35:3: error[E0400]: the effect Go is not handled: notInRow does not require it
 35 |   takesRow(action, () -> say("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:34:9: note: notInRow may perform only r
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of notInRow
+    note: nothing handles Go but the program's start: add it to the requirements of notInRow and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of notInRow
 Bad.kelp:43:19: error[E0400]: the effect Go is not handled: this function is expected to perform nothing: it is pure
 43 |   needsPure(() -> say("x"))

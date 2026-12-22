@@ -27,6 +27,7 @@ Main.kelp:27:3: error[E0402]: abort is only allowed inside an operation arm of a
 Main.kelp:32:11: error[E0403]: the effect Users has no operation nothing
 32 |     Users.nothing(x) -> 1
    |           ^~~~~~~
+    note: its operations: find, save
 Main.kelp:38:5: error[E0403]: Show is a class, not an effect
 38 |     Show.show(x) -> ""
    |     ^~~~

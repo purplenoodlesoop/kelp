@@ -187,19 +187,19 @@ Bad.kelp:22:5: error[E0409]: it is not known which Fail this arm handles
 22 |     Fail.raise(_) -> abort 0,
    |     ^~~~~~~~~~
     note: an arm handles the effect its types fit, and nothing in this arm tells them apart
-    note: state the type with a binding in the arm, for example `String text = message`
+    note: state the type with a binding in the arm, for example `String text = message`; if both arms are for the same effect, one of them is too many
     note: it could be Fail<String> or Fail<Int>
 Bad.kelp:30:5: error[E0409]: it is not known which Fail this arm handles
 30 |     Fail.raise(_) -> abort 0,
    |     ^~~~~~~~~~
     note: an arm handles the effect its types fit, and nothing in this arm tells them apart
-    note: state the type with a binding in the arm, for example `String text = message`
+    note: state the type with a binding in the arm, for example `String text = message`; if both arms are for the same effect, one of them is too many
     note: it could be Fail<String> or Fail<Int>
 Bad.kelp:31:5: error[E0409]: it is not known which Fail this arm handles
 31 |     Fail.raise(_) -> abort 1,
    |     ^~~~~~~~~~
     note: an arm handles the effect its types fit, and nothing in this arm tells them apart
-    note: state the type with a binding in the arm, for example `String text = message`
+    note: state the type with a binding in the arm, for example `String text = message`; if both arms are for the same effect, one of them is too many
     note: it could be Fail<String> or Fail<Int>
 Bad.kelp:38:9: error[E0400]: the effect Fail<String> is not handled: same does not require it; Fail<Int> is a different effect
 38 |   match two() {

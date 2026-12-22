@@ -46,4 +46,4 @@ Main.kelp:11:15: error[E0316]: the instance Mine<Pin> needs a body
 Main.kelp:13:15: error[E0207]: orphan instance: Hash<Pin> must be declared in module Std.Prelude or in module Lib
 13 | instance Hash<Pin>
    |               ^~~
-    note: an instance lives with its class or with its type, so that it is always visible
+    note: an instance lives with its class or with its type, so that it is always visible; a type of your own around this one can have it: type Cents(Int)
