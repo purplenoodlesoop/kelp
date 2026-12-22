@@ -8,8 +8,12 @@
 //	  "project": "examples/hello",     // optional: sources from this directory
 //	                                   // (relative to the repository root)
 //	                                   // instead of the case directory
-//	  "command": "check" | "build" | "run" | "test",
+//	  "command": "check" | "build" | "run" | "test" | "doc" | "deps",
 //	  "args": ["Main.kelp"],             // default: Main.kelp for build/run, "." otherwise
+//	  "flags": ["--filter", "add"],    // optional, flags of the command
+//	  "lib": "lib",                    // optional: a fixture directory used as
+//	                                   // the root of the Lib.* modules
+//	  "gomod": "module ...",           // optional: the project's go.mod
 //	  "serve": {...},                  // optional, after build: start the binary
 //	  "stdin": "...",                  // optional, run: the program's standard input
 //	  "env": {"NAME": "value"},        // optional, run: added to its environment
@@ -18,6 +22,9 @@
 //	    "stdout": "...",               // run: the program's exact stdout
 //	    "stderr": "...",               // run: its exact stderr, if checked
 //	    "tests": [...],                // test: results; "message" is a substring
+//	    "json": [...],                 // doc, deps: the --json lines that are
+//	                                   // not diagnostics, exactly
+//	    "files": {"go.mod": "..."},    // files of the project after the command
 //	    "diagnostics": [...]           // code, file, line, col and a message substring
 //	  },
 //	  "steps": [                       // optional: edits, each followed by a re-run
@@ -45,6 +52,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -80,6 +88,7 @@ type wantTest struct {
 	// checked.
 	Line    int    `json:"line,omitempty"`
 	Message string `json:"message,omitempty"`
+	Cached  bool   `json:"cached,omitempty"`
 }
 
 type want struct {
@@ -87,7 +96,10 @@ type want struct {
 	Stdout      *string    `json:"stdout,omitempty"`
 	Stderr      *string    `json:"stderr,omitempty"`
 	Tests       []wantTest `json:"tests,omitempty"`
+	JSON        []string   `json:"json,omitempty"`
 	Diagnostics []wantDiag `json:"diagnostics"`
+	// Files holds the expected contents of files after the command.
+	Files map[string]string `json:"files,omitempty"`
 }
 
 type serve struct {
@@ -98,7 +110,9 @@ type serve struct {
 }
 
 type step struct {
-	Files   string   `json:"files,omitempty"`
+	Files string `json:"files,omitempty"`
+	// Flags replaces the case's flags for this step.
+	Flags   []string `json:"flags,omitempty"`
 	Checked []string `json:"checked"`
 	Want    want     `json:"want"`
 }
@@ -107,6 +121,9 @@ type testCase struct {
 	Project string   `json:"project,omitempty"`
 	Command string   `json:"command"`
 	Args    []string `json:"args,omitempty"`
+	Flags   []string `json:"flags,omitempty"`
+	Lib     string   `json:"lib,omitempty"`
+	GoMod   string   `json:"gomod,omitempty"`
 	Serve   *serve   `json:"serve,omitempty"`
 	Checked []string `json:"checked,omitempty"`
 	Want    want     `json:"want"`
@@ -155,16 +172,30 @@ func runCase(t *testing.T, dir string) {
 	if c.Project != "" {
 		copyTree(t, filepath.Join("..", filepath.FromSlash(c.Project)), proj, nil)
 	} else {
-		copyTree(t, dir, proj, func(rel string) bool { return rel != "case.json" && !strings.HasPrefix(rel, "steps") })
-		write(t, filepath.Join(proj, "go.mod"), "module example.org/e2e/"+dir+"\n\ngo 1.23\n")
+		copyTree(t, dir, proj, func(rel string) bool {
+			return rel != "case.json" && !strings.HasPrefix(rel, "steps") && (c.Lib == "" || rel != c.Lib)
+		})
+		gomod := c.GoMod
+		if gomod == "" {
+			gomod = "module example.org/e2e/" + dir + "\n\ngo 1.23\n"
+		}
+		write(t, filepath.Join(proj, "go.mod"), gomod)
 	}
-	changed := run(t, proj, &c, c.Command, c.Args, c.Checked, &c.Want)
+	var lib fs.FS
+	if c.Lib != "" {
+		lib = os.DirFS(filepath.Join(dir, c.Lib))
+	}
+	changed := run(t, proj, lib, &c, c.Flags, c.Checked, &c.Want)
 	for i := range c.Steps {
 		s := &c.Steps[i]
 		if s.Files != "" {
 			copyTree(t, filepath.Join(dir, filepath.FromSlash(s.Files)), proj, nil)
 		}
-		changed = run(t, proj, &c, c.Command, c.Args, s.Checked, &s.Want) || changed
+		flags := s.Flags
+		if flags == nil {
+			flags = c.Flags
+		}
+		changed = run(t, proj, lib, &c, flags, s.Checked, &s.Want) || changed
 	}
 	if *update && changed {
 		out, _ := json.MarshalIndent(c, "", "  ")
@@ -183,7 +214,7 @@ func checkFormatting(t *testing.T, src string, canonical bool) {
 	copyTree(t, src, dir, func(rel string) bool { return rel != "vendor" })
 	pass := func(args ...string) []string {
 		t.Helper()
-		r := line(dir, append([]string{"fmt", "--json"}, args...)...)
+		r := line(nil, dir, append([]string{"fmt", "--json"}, args...)...)
 		if why := blockedOn(r.stdout, r.stderr); why != "" {
 			t.Skipf("blocked on %s", why)
 		}
@@ -221,9 +252,15 @@ type result struct {
 	stdout, stderr string
 }
 
-func line(dir string, args ...string) result {
+func line(lib fs.FS, dir string, args ...string) result {
 	var out, errb bytes.Buffer
-	code := driver.Main(append([]string{"-C", dir}, args...), &out, &errb)
+	args = append([]string{"-C", dir}, args...)
+	var code int
+	if lib != nil {
+		code = driver.MainLib(lib, args, &out, &errb)
+	} else {
+		code = driver.Main(args, &out, &errb)
+	}
 	return result{code, out.String(), errb.String()}
 }
 
@@ -262,16 +299,17 @@ func skipBlocked(t *testing.T, why string, w, g *want) {
 
 // run executes one command of a case and compares it with w; with
 // -update it rewrites w and reports whether it changed.
-func run(t *testing.T, proj string, c *testCase, command string, args, checked []string, w *want) bool {
+func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []string, w *want) bool {
 	t.Helper()
-	if len(args) == 0 {
+	command, args := c.Command, c.Args
+	if len(args) == 0 && command != "deps" {
 		args = []string{"."}
 		if command == "run" || command == "build" {
 			args = []string{"Main.kelp"}
 		}
 	}
 	timed := checked != nil
-	flags := []string{command}
+	flags := append([]string{command}, extra...)
 	if timed {
 		flags = append(flags, "--timings")
 	}
@@ -279,8 +317,8 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 	var outputs []string
 	switch command {
 	case "check", "build", "test":
-		js := line(proj, append(append(slices.Clone(flags), "--json"), args...)...)
-		human := line(proj, append(slices.Clone(flags), args...)...)
+		js := line(lib, proj, append(append(slices.Clone(flags), "--json"), args...)...)
+		human := line(lib, proj, append(slices.Clone(flags), args...)...)
 		outputs = append(outputs, js.stdout, js.stderr, human.stderr, human.stdout)
 		ds, results := splitJSON(t, js.stdout)
 		g.Exit = js.exit
@@ -301,14 +339,20 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 				if r.Status != "pass" {
 					at = r.Span.Start.Line
 				}
-				g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, at, r.Message})
+				g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, at, r.Message, r.Cached})
 			}
 			for _, r := range results {
 				status := "PASS"
 				if r.Status != "pass" {
 					status = "FAIL"
 				}
-				if l := fmt.Sprintf("%s %s.%s", status, r.Module, r.Test); !strings.Contains(human.stdout, l) {
+				l := fmt.Sprintf("%s %s.%s", status, r.Module, r.Test)
+				// A result the first run already had from the cache, the
+				// second has too.
+				if r.Cached {
+					l += " (pure, cached)"
+				}
+				if !strings.Contains(human.stdout, l) {
 					t.Errorf("human test output lacks %q:\n%s", l, human.stdout)
 				}
 			}
@@ -324,9 +368,9 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 	case "run":
 		var r result
 		if c.Stdin == nil && c.Env == nil {
-			r = line(proj, append(flags, args...)...)
+			r = line(lib, proj, append(flags, args...)...)
 		} else {
-			r = buildAndExec(t, proj, c, args)
+			r = buildAndExec(t, proj, lib, c, args)
 		}
 		outputs = append(outputs, r.stdout, r.stderr)
 		g.Exit = r.exit
@@ -335,8 +379,56 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 		if why := blockedOn(outputs...); why != "" {
 			skipBlocked(t, why, w, &g)
 		}
+	case "doc", "deps":
+		// deps edits the project, so the --json run works on a copy.
+		other := proj
+		if command == "deps" {
+			other = t.TempDir()
+			copyTree(t, proj, other, nil)
+		}
+		js := line(lib, other, append(append(slices.Clone(flags), "--json"), args...)...)
+		human := line(lib, proj, append(slices.Clone(flags), args...)...)
+		outputs = append(outputs, js.stdout, js.stderr, human.stdout, human.stderr)
+		var ds []diag.Diagnostic
+		for _, l := range strings.Split(strings.TrimSpace(js.stdout), "\n") {
+			if l == "" {
+				continue
+			}
+			var probe map[string]any
+			if err := json.Unmarshal([]byte(l), &probe); err != nil {
+				t.Errorf("--json printed a line that is not a JSON object: %q", l)
+			}
+			if probe["code"] != nil {
+				var d diag.Diagnostic
+				if err := json.Unmarshal([]byte(l), &d); err != nil {
+					t.Errorf("bad diagnostic %q: %v", l, err)
+				}
+				ds = append(ds, d)
+				continue
+			}
+			g.JSON = append(g.JSON, l)
+		}
+		g.Exit = js.exit
+		g.Diagnostics = toWant(ds)
+		g.Stdout = &human.stdout
+		if hd := parseHuman(human.stderr); !*update && !slices.Equal(hd, g.Diagnostics) {
+			t.Errorf("human and JSON diagnostics differ:\nhuman: %v\njson:  %v\n%s", hd, g.Diagnostics, human.stderr)
+		}
+		if human.exit != js.exit {
+			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
+		}
 	default:
 		t.Fatalf("unknown command %q", command)
+	}
+	for name := range w.Files {
+		data, err := os.ReadFile(filepath.Join(proj, filepath.FromSlash(name)))
+		if err != nil {
+			t.Errorf("after %s: %v", command, err)
+		}
+		if g.Files == nil {
+			g.Files = map[string]string{}
+		}
+		g.Files[name] = string(data)
 	}
 	if *update {
 		if !matches(w, &g) {
@@ -346,7 +438,7 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 			if w.Stderr != nil {
 				w.Stderr = g.Stderr
 			}
-			w.Exit, w.Diagnostics, w.Tests = g.Exit, g.Diagnostics, g.Tests
+			w.Exit, w.Diagnostics, w.Tests, w.JSON, w.Files = g.Exit, g.Diagnostics, g.Tests, g.JSON, g.Files
 			return true
 		}
 		return false
@@ -369,6 +461,9 @@ func matches(w, g *want) bool {
 	if w.Stderr != nil && (g.Stderr == nil || *w.Stderr != *g.Stderr) {
 		return false
 	}
+	if !slices.Equal(w.JSON, g.JSON) || !maps.Equal(w.Files, g.Files) {
+		return false
+	}
 	for i, d := range w.Diagnostics {
 		x := g.Diagnostics[i]
 		if d.Code != x.Code || d.File != x.File || d.Line != x.Line || d.Col != x.Col || !strings.Contains(x.Message, d.Message) {
@@ -378,7 +473,7 @@ func matches(w, g *want) bool {
 	for i, r := range w.Tests {
 		x := g.Tests[i]
 		if r.Module != x.Module || r.Test != x.Test || r.Pure != x.Pure || r.Status != x.Status ||
-			r.Line != 0 && r.Line != x.Line || !strings.Contains(x.Message, r.Message) {
+			r.Line != 0 && r.Line != x.Line || r.Cached != x.Cached || !strings.Contains(x.Message, r.Message) {
 			return false
 		}
 	}
@@ -461,13 +556,13 @@ func checkedModules(timings string) []string {
 // environment, which driver.Main takes from the test process: it builds the
 // program and starts the binary. args are those of "run": the main file, then
 // the program's after "--".
-func buildAndExec(t *testing.T, proj string, c *testCase, args []string) result {
+func buildAndExec(t *testing.T, proj string, lib fs.FS, c *testCase, args []string) result {
 	t.Helper()
 	var programArgs []string
 	if i := slices.Index(args, "--"); i >= 0 {
 		args, programArgs = args[:i], args[i+1:]
 	}
-	if r := line(proj, append([]string{"build"}, args...)...); r.exit != 0 {
+	if r := line(lib, proj, append([]string{"build"}, args...)...); r.exit != 0 {
 		return r
 	}
 	cmd := exec.Command(filepath.Join(proj, "main"), programArgs...)

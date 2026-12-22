@@ -1,0 +1,17 @@
+import Std.Go (Ptr)
+import go "strings" as Strings
+
+/// Exposes a Go type through a function.
+Go.Ptr<Strings.Replacer> replacer[Go]() {
+  Strings.NewReplacer("a", "b")
+}
+
+/// And through the fields of a type.
+type Holder(Go.Bytes bytes)
+
+/// Hidden in an opaque type, which is allowed.
+opaque type Fine(Go.Bytes bytes)
+
+Go.Bytes _private(Go.Bytes bytes) {
+  bytes
+}

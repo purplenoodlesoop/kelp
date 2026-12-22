@@ -201,7 +201,7 @@ func goEnvKey(p *project, env []string) string {
 		return ""
 	}
 	h, sum := newHasher()
-	h.add("go-env", string(p.goMod))
+	h.add("go-env", string(p.goMod), goToolKey(env))
 	for _, f := range []string{"go.sum", "vendor/modules.txt"} {
 		data, err := os.ReadFile(filepath.Join(p.root, filepath.FromSlash(f)))
 		if errors.Is(err, fs.ErrNotExist) {
@@ -210,6 +210,13 @@ func goEnvKey(p *project, env []string) string {
 		}
 		h.add(f, string(data))
 	}
+	return sum()
+}
+
+// goToolKey identifies the go toolchain: the go command's binary and the
+// variables of goEnvKeyVars.
+func goToolKey(env []string) string {
+	h, sum := newHasher()
 	if gobin, err := exec.LookPath("go"); err == nil {
 		if r, err := filepath.EvalSymlinks(gobin); err == nil {
 			gobin = r
