@@ -1,4 +1,5 @@
-/// Durations, instants, calendar days and the current time: `import Std.Time (Clock)`, then `Clock.now()`.
+/// Durations, instants, calendar days and the current time: `import Std.Time (Clock)`, then
+/// `Clock.now()`.
 
 /// A length of time, to the nanosecond. It may be negative, and prints like `1m30s`.
 opaque type Duration(Int nanoseconds)

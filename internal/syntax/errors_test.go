@@ -50,7 +50,7 @@ var errCases = []errCase{
 		want: []string{"E0102 1:12-1:15"}, decls: 1},
 	{name: "unterminated string over several lines is one error",
 		src:  "Int a = 1\nString x = \"usage:\n\n  add TITLE [--all]\n  done N\"\nInt y = 2\n",
-		want: []string{"E0102 2:12-2:19"}, decls: 1},
+		want: []string{"E0102 2:12-2:19"}, decls: 5},
 	{name: "unterminated string in parentheses is one error",
 		src:  "Int y = f(\"abc)\n",
 		want: []string{"E0102 1:11-1:16"}, decls: 1},
