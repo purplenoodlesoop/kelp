@@ -31,11 +31,8 @@ func V_describe(r_2 LStd_Prelude.A_Result[error, int64]) string {
 		n_3 := r_2.Ok_0
 		return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("ok ", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(n_3))
 	}
-	if r_2.Tag == 0 {
-		e_4 := r_2.Err_0
-		return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("err ", LStd_Go.V_errorMessage(e_4))
-	}
-	panic(rt.Unreachable[any]("Main.kelp:18:3"))
+	e_4 := r_2.Err_0
+	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("err ", LStd_Go.V_errorMessage(e_4))
 }
 
 func V_join(xs_5 []string) string {
@@ -97,10 +94,7 @@ func V_methodsAndFields(TH_0 *rt.H_Test) struct{} {
 		T_16 := u_14.Host
 		return TH_0.O_assertEqual(any("example.com"), any(T_16), rt.Sp("Main.kelp", 1392, 50, 14, 1431, 50, 53))
 	}
-	if T_15.Tag == 0 {
-		return TH_0.O_assert(false, rt.Sp("Main.kelp", 1447, 51, 15, 1465, 51, 33))
-	}
-	panic(rt.Unreachable[any]("Main.kelp:49:3"))
+	return TH_0.O_assert(false, rt.Sp("Main.kelp", 1447, 51, 15, 1465, 51, 33))
 }
 
 func V_constants(TH_0 *rt.H_Test) struct{} {

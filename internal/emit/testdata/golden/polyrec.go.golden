@@ -71,27 +71,24 @@ func E_I_Std_Prelude_0Show_0Main_0Nested_0show(dshow_50 *LStd_Prelude.D_Show[any
 		x_52 := value_51.Flat_0
 		return dshow_50.M0(x_52)
 	}
-	if value_51.Tag == 1 {
-		m_53 := value_51.Deeper_0
-		return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("<", LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(E_I_Std_Prelude_0Show_0Main_0Nested_0show(LStd_Prelude.DC_Show[struct {
+	m_53 := value_51.Deeper_0
+	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("<", LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(E_I_Std_Prelude_0Show_0Main_0Nested_0show(LStd_Prelude.DC_Show[struct {
+		F0 any
+		F1 any
+	}, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Tuple2[any, any](dshow_50, dshow_50), func(T_6 struct {
+		F0 any
+		F1 any
+	}) any {
+		return any(T_6)
+	}, func(T_7 any) struct {
+		F0 any
+		F1 any
+	} {
+		return rt.Unbox[struct {
 			F0 any
 			F1 any
-		}, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Tuple2[any, any](dshow_50, dshow_50), func(T_6 struct {
-			F0 any
-			F1 any
-		}) any {
-			return any(T_6)
-		}, func(T_7 any) struct {
-			F0 any
-			F1 any
-		} {
-			return rt.Unbox[struct {
-				F0 any
-				F1 any
-			}](T_7)
-		}), m_53), ">"))
-	}
-	panic(rt.Unreachable[any]("Main.kelp:54:5"))
+		}](T_7)
+	}), m_53), ">"))
 }
 
 func V_depth[TP_a_0 any](p0 *A_Nested) int64 {
@@ -99,14 +96,11 @@ func V_depth[TP_a_0 any](p0 *A_Nested) int64 {
 }
 
 func E_V_depth(n_1 *A_Nested) int64 {
-	if n_1.Tag == 0 {
-		return int64(0)
-	}
 	if n_1.Tag == 1 {
 		m_2 := n_1.Deeper_0
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(int64(1), E_V_depth(m_2))
 	}
-	panic(rt.Unreachable[any]("Main.kelp:9:3"))
+	return int64(0)
 }
 
 func V_hasFlat[TP_a_0 any](p0 *A_Nested) bool {
@@ -117,15 +111,12 @@ func V_hasFlat[TP_a_0 any](p0 *A_Nested) bool {
 func T_8(T_9 *A_Nested) bool {
 	for {
 		n_3 := T_9
-		if n_3.Tag == 0 {
-			return true
-		}
 		if n_3.Tag == 1 {
 			m_4 := n_3.Deeper_0
 			T_9 = m_4
 			continue
 		}
-		panic(rt.Unreachable[any]("Main.kelp:16:3"))
+		return true
 	}
 }
 
@@ -142,16 +133,13 @@ func E_V_first(n_5 *A_Nested) any {
 		x_6 := n_5.Flat_0
 		return x_6
 	}
-	if n_5.Tag == 1 {
-		m_7 := n_5.Deeper_0
-		T_10 := rt.Unbox[struct {
-			F0 any
-			F1 any
-		}](E_V_first(m_7))
-		x_8 := T_10.F0
-		return x_8
-	}
-	panic(rt.Unreachable[any]("Main.kelp:23:3"))
+	m_7 := n_5.Deeper_0
+	T_10 := rt.Unbox[struct {
+		F0 any
+		F1 any
+	}](E_V_first(m_7))
+	x_8 := T_10.F0
+	return x_8
 }
 
 func V_flatten[TP_a_0 any](p0 *A_Nested) []TP_a_0 {
@@ -163,29 +151,26 @@ func E_V_flatten(n_9 *A_Nested) []any {
 		x_10 := n_9.Flat_0
 		return []any{x_10}
 	}
-	if n_9.Tag == 1 {
-		m_11 := n_9.Deeper_0
-		return LStd_Prelude.V_arrayFlatMap[struct {
+	m_11 := n_9.Deeper_0
+	return LStd_Prelude.V_arrayFlatMap[struct {
+		F0 any
+		F1 any
+	}, any](nil, rt.MapSlice(E_V_flatten(m_11), func(T_13 any) struct {
+		F0 any
+		F1 any
+	} {
+		return rt.Unbox[struct {
 			F0 any
 			F1 any
-		}, any](nil, rt.MapSlice(E_V_flatten(m_11), func(T_13 any) struct {
-			F0 any
-			F1 any
-		} {
-			return rt.Unbox[struct {
-				F0 any
-				F1 any
-			}](T_13)
-		}), func(ctx *rt.Ctx, both_12 struct {
-			F0 any
-			F1 any
-		}) []any {
-			x_13 := both_12.F0
-			y_14 := both_12.F1
-			return []any{x_13, y_14}
-		})
-	}
-	panic(rt.Unreachable[any]("Main.kelp:33:3"))
+		}](T_13)
+	}), func(ctx *rt.Ctx, both_12 struct {
+		F0 any
+		F1 any
+	}) []any {
+		x_13 := both_12.F0
+		y_14 := both_12.F1
+		return []any{x_13, y_14}
+	})
 }
 
 func V_mapNested[TP_a_0, TP_b_0 any](p0 *A_Nested, p1 func(TP_a_0) TP_b_0) *A_Nested {
@@ -199,22 +184,19 @@ func E_V_mapNested(n_15 *A_Nested, change_16 func(any) any) *A_Nested {
 		x_17 := n_15.Flat_0
 		return &A_Nested{Tag: 0, Flat_0: change_16(x_17)}
 	}
-	if n_15.Tag == 1 {
-		m_18 := n_15.Deeper_0
-		return &A_Nested{Tag: 1, Deeper_0: E_V_mapNested(m_18, func(T_17 any) any {
-			both_19 := rt.Unbox[struct {
-				F0 any
-				F1 any
-			}](T_17)
-			x_20 := both_19.F0
-			y_21 := both_19.F1
-			return any(struct {
-				F0 any
-				F1 any
-			}{change_16(x_20), change_16(y_21)})
-		})}
-	}
-	panic(rt.Unreachable[any]("Main.kelp:43:3"))
+	m_18 := n_15.Deeper_0
+	return &A_Nested{Tag: 1, Deeper_0: E_V_mapNested(m_18, func(T_17 any) any {
+		both_19 := rt.Unbox[struct {
+			F0 any
+			F1 any
+		}](T_17)
+		x_20 := both_19.F0
+		y_21 := both_19.F1
+		return any(struct {
+			F0 any
+			F1 any
+		}{change_16(x_20), change_16(y_21)})
+	})}
 }
 
 func V_shown[TP_a_0 any](dshow_22 *LStd_Prelude.D_Show[TP_a_0], p0 TP_a_0, p1 int64) string {
@@ -450,35 +432,32 @@ func V_effects(TH_0 *rt.H_Test) struct{} {
 func V_growingArrays(TH_0 *rt.H_Test) struct{} {
 	t_44 := &A_Perfect{Tag: 1, Branch_next: &A_Perfect{Tag: 0, Leaf_size: int64(2), Leaf_value: any([]int64{int64(1), int64(2)})}, Branch_sample: any(int64(7))}
 	var n_49 int64
-	switch {
-	default:
-		if t_44.Tag == 0 {
-			value_45 := rt.Unbox[int64](t_44.Leaf_value)
-			n_49 = value_45
-			break
-		}
-		if t_44.Tag == 1 {
-			if t_44.Branch_next.Tag == 0 {
-				value_46 := rt.Unbox[[]int64](t_44.Branch_next.Leaf_value)
-				sample_47 := rt.Unbox[int64](t_44.Branch_sample)
-				n_49 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(LStd_Prelude.V_arrayGet[int64](value_46, int64(1)), sample_47)
-				break
-			}
-		}
-		if t_44.Tag == 1 {
-			sample_48 := rt.Unbox[int64](t_44.Branch_sample)
+	if t_44.Tag == 0 {
+		T_79 := rt.Unbox[int64](t_44.Leaf_value)
+		_ = T_79
+		value_45 := T_79
+		n_49 = value_45
+	} else {
+		T_80 := rt.Unbox[int64](t_44.Branch_sample)
+		_ = T_80
+		if t_44.Branch_next.Tag == 0 {
+			T_81 := rt.Unbox[[]int64](t_44.Branch_next.Leaf_value)
+			_ = T_81
+			sample_47 := T_80
+			value_46 := T_81
+			n_49 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(LStd_Prelude.V_arrayGet[int64](value_46, int64(1)), sample_47)
+		} else {
+			sample_48 := T_80
 			n_49 = sample_48
-			break
 		}
-		panic(rt.Unreachable[any]("Main.kelp:125:7"))
 	}
 	return TH_0.O_assertEqual(any(int64(9)), any(n_49), rt.Sp("Main.kelp", 3077, 130, 3, 3099, 130, 25))
 }
 
-var T_79 rt.Lazy[*A_Nested]
+var T_82 rt.Lazy[*A_Nested]
 
 func V_three() *A_Nested {
-	return T_79.Get(func() *A_Nested {
+	return T_82.Get(func() *A_Nested {
 		return &A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 0, Flat_0: any(struct {
 			F0 struct {
 				F0 int64

@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "usage: add <n> <n> ..., say <text>\nusage: add <n> <n> ..., say <text>\n5\nunknown command add with 2\nhello\nHELLO\nopen /nonexistent/kelp-e2e\n",
+    "diagnostics": []
+  }
+}

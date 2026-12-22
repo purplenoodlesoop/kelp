@@ -1,0 +1,317 @@
+Guards, alternatives, array patterns, `as`, and tests of a Go value's type.
+-- Main.kelp --
+import Std.Go
+import go "os" as Os
+import go "io" as Io
+
+type Shape = Circle(Float radius) | Square(Float side) | Rect(Float width, Float height) | Dot
+
+type Tree = Leaf(Int) | Node(Array<Tree>)
+
+Int guards(Option<Int> o, Int limit) {
+  match o {
+    Some(x) if x > limit -> x,
+    Some(0) if limit == 0 -> 1,
+    Some(x) -> x + 1,
+    None -> 0
+  }
+}
+
+Float alternatives(Shape s) {
+  match s {
+    Circle(radius = size) | Square(side = size) -> size,
+    Rect(...) | Dot -> 0.0
+  }
+}
+
+Int nestedAlternatives(Option<Int> a, Option<Int> b) {
+  match (a, b) {
+    (Some(1 | 2), None | Some(3)) -> 1,
+    (Some(x), _) | (None, Some(x)) -> x,
+    (None, None) -> 0
+  }
+}
+
+// The alternatives bind the same names, in any order.
+Int swapped((Option<Int>, Int) pair) {
+  match pair {
+    (Some(a), b) | (None, b as a) -> a - b
+  }
+}
+
+Int sum(Array<Int> xs, Int total) {
+  match xs {
+    [] -> total,
+    [first, ...rest] -> sum(rest, total + first)
+  }
+}
+
+Int lengths(Array<Int> xs) {
+  match xs {
+    [] -> 0,
+    [_] -> 1,
+    [_, second] if second > 0 -> 2,
+    [_, _] | [_, _, _] -> 3,
+    [first, ...] -> first
+  }
+}
+
+Int deep(Tree tree) {
+  match tree {
+    Node([]) -> 0,
+    Node([Leaf(n)]) -> n,
+    Node([Leaf(a), ..., ]) -> a,
+    Node([Node(_) as first, ...rest]) -> deep(first) + deep(Node(rest)),
+    Leaf(n) -> n
+  }
+}
+
+(Int, Option<Int>) whole(Option<Int> o) {
+  match o {
+    (Some(1) | None) as small -> (1, small),
+    Some(n) as other -> (n, other)
+  }
+}
+
+// `as` also stands in bindings and parameters.
+Int bound((Int, Int) pair) {
+  (a, _) as both = pair
+  (_, b) = both
+  f = ((x, y) as p) -> {
+    (z, _) = p
+    x + y + z
+  }
+  a + b + f(both)
+}
+
+Int never(Array<Never> none, Option<Array<Never>> some) {
+  [] = none
+  match some {
+    Some([]) -> 1,
+    None -> 0
+  }
+}
+
+String typeTests[Go](Go.Error error) {
+  match error {
+    Go.Ptr<Os.PathError> _ -> "a path",
+    else other -> Go.errorMessage(other)
+  }
+}
+
+Bool interfaces(Go.Any value) {
+  match value {
+    String text -> text == "",
+    Int n if n > 1 -> True,
+    Int _ -> False,
+    Go.Slice<String> _ -> True,
+    Go.Ptr<Os.File> _ -> True,
+    Io.Writer _ -> False,
+    else -> False
+  }
+}
+
+// In the result of a handled computation.
+Int handled(Int fn[Fail<Int>]() action) {
+  match action() {
+    Fail.raise(code) -> abort code,
+    0 | 1 -> 10,
+    else n -> n
+  }
+}
+-- Bad.kelp --
+import Std.Go
+import go "os" as Os
+import go "io" as Io
+import go "net/http" as Http
+
+type Shape = Circle(Float radius) | Square(Float side) | Dot
+
+effect Log {
+  log(String line)
+}
+
+Bool check[Log](Int n) {
+  Log.log("x")
+  n > 0
+}
+
+Int guardIsPure[Log](Option<Int> o) {
+  match o {
+    Some(x) if check(x) -> x,
+    else -> 0
+  }
+}
+
+Int guardIsBool(Option<Int> o) {
+  match o {
+    Some(x) if x -> x,
+    else -> 0
+  }
+}
+
+// Guarded arms do not count.
+Int guarded(Option<Int> o) {
+  match o {
+    Some(x) if x > 0 -> x,
+    Some(x) if x <= 0 -> 0,
+    None -> 0
+  }
+}
+
+Int guardedButCovered(Option<Int> o) {
+  match o {
+    Some(x) -> x,
+    Some(x) if x > 0 -> 1,
+    None -> 0
+  }
+}
+
+Int guardAborts() {
+  match fail("x") {
+    Fail.raise(_) -> abort 0,
+    1 | 2 if abort 3 -> 1,
+    else n -> n
+  }
+}
+
+Float missingName(Shape s) {
+  match s {
+    Circle(radius) | Square(side) -> 1.0,
+    Dot -> 0.0
+  }
+}
+
+Float extraName(Shape s) {
+  match s {
+    Dot | Circle(radius) -> 1.0,
+    Square(...) -> 0.0
+  }
+}
+
+Int otherType(Result<String, Int> r) {
+  match r {
+    Ok(x) | Err(x) -> 1
+  }
+}
+
+Int uselessAlternative(Option<Int> o) {
+  match o {
+    Some(1 | 2 | 1) -> 1,
+    Some(_) | Some(3) -> 2,
+    None -> 0
+  }
+}
+
+Int uselessAfter(Option<Int> o) {
+  match o {
+    Some(1) | None -> 1,
+    Some(1 | 2) -> 2,
+    Some(_) -> 3
+  }
+}
+
+Int missingAlternative((Bool, Bool) p) {
+  match p {
+    (True, _) | (_, True) -> 1
+  }
+}
+
+Int noEmpty(Array<Int> xs) {
+  match xs {
+    [first, ...] -> first
+  }
+}
+
+Int noTwo(Array<Int> xs) {
+  match xs {
+    [] | [_] -> 0,
+    [_, _, _, ...] -> 1
+  }
+}
+
+Int noNested(Array<Option<Int>> xs) {
+  match xs {
+    [] -> 0,
+    [Some(x)] -> x,
+    [_, Some(x), ...] -> x
+  }
+}
+
+Int uselessArray(Array<Int> xs) {
+  match xs {
+    [_, ...] -> 1,
+    [a, b] -> 2,
+    [] -> 0
+  }
+}
+
+Int elementTypes(Array<Int> xs) {
+  match xs {
+    [True] -> 1,
+    [a, ...rest] -> rest,
+    else -> 0
+  }
+}
+
+Int refutableArray(Array<Int> xs) {
+  [first] = xs
+  first
+}
+
+Int typeTestNeedsElse(Go.Error error) {
+  match error {
+    Go.Ptr<Os.PathError> _ -> 1
+  }
+}
+
+Int notInterface(Os.File file) {
+  match file {
+    Os.File _ -> 1,
+    else -> 0
+  }
+}
+
+Int notGo(Int n) {
+  match n {
+    String s -> 1,
+    else -> 0
+  }
+}
+
+type User(String name)
+
+Int cannotHold(Go.Error error) {
+  match error {
+    User u -> 1,
+    Os.PathError e -> 2,
+    Go.Ptr<Os.File> f -> 3,
+    else -> 0
+  }
+}
+
+Int uselessTests(Go.Any value) {
+  match value {
+    Io.Writer _ -> 1,
+    Go.Ptr<Os.File> _ -> 2,
+    String _ -> 3,
+    String _ -> 4,
+    else -> 0
+  }
+}
+
+Int unknownTested() {
+  f = (e) -> match e {
+    Go.Ptr<Os.PathError> _ -> 1,
+    else -> 0
+  }
+  1
+}
+
+Int twiceBound(Array<Int> xs) {
+  match xs {
+    [a, ...a] -> 1,
+    [_] as xs -> 2,
+    else -> 0
+  }
+}

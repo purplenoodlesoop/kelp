@@ -14,8 +14,10 @@ import (
 
 // Exhaustiveness and redundancy follow Maranget's usefulness algorithm
 // ("Warnings for pattern matching", 2007) on a simplified view of core
-// patterns: variants, tuples, records, Bool and () literals have finite
-// signatures; other literals have infinite ones.
+// patterns. Variants, tuples, records, arrays by length, Bool and () have
+// finite signatures; other literals and the types of Go values have infinite
+// ones. Alternatives are opened into rows of their own when their column is
+// looked at.
 
 type ctorKind uint8
 
@@ -25,6 +27,8 @@ const (
 	kRecord
 	kBool
 	kLit
+	kArray
+	kGoType
 )
 
 type xctor struct {
@@ -35,6 +39,10 @@ type xctor struct {
 	labels []string // record labels (sorted)
 	b      bool
 	lit    string
+	// more: an array of at least n elements; without it, of exactly n.
+	more bool
+	goT  *types.GoType
+	goes func(value, target types.GoType) bool // whether a value of one Go type passes the test for another
 }
 
 type xpat struct {
@@ -43,6 +51,7 @@ type xpat struct {
 	args []xpat
 	// fields holds a record pattern's sub-patterns by label.
 	fields map[string]xpat
+	or     []xpat // alternatives; nothing else is set then
 }
 
 var wildPat = xpat{wild: true}
@@ -92,8 +101,68 @@ func (c *checker) xpatOf(p core.Pattern) xpat {
 			out.fields[f.Label] = c.xpatOf(f.Pat)
 		}
 		return out
+	case *core.PAs:
+		return c.xpatOf(p.Pat)
+	case *core.POr:
+		var out xpat
+		for _, a := range p.Alts {
+			out.or = append(out.or, c.xpatOf(a))
+		}
+		return out
+	case *core.PArray:
+		out := xpat{c: xctor{kind: kArray, n: len(p.Elems), more: p.HasRest}}
+		for _, a := range p.Elems {
+			out.args = append(out.args, c.xpatOf(a))
+		}
+		return out
+	case *core.PGoType:
+		if p.Value == nil {
+			return wildPat
+		}
+		return xpat{c: xctor{kind: kGoType, goT: &p.Value.Go, goes: c.passesTest}}
 	}
 	return wildPat
+}
+
+// passesTest reports whether every value of Go type value passes the test
+// for target.
+func (c *checker) passesTest(value, target types.GoType) bool {
+	return value.String() == target.String() || c.goInfo().IsInterface(target) && c.goInfo().AssignableTo(value, target)
+}
+
+// openHeads replaces each row that begins with alternatives by one row for
+// each of them.
+func openHeads(rows [][]xpat) [][]xpat {
+	if !slices.ContainsFunc(rows, func(r []xpat) bool { return r[0].or != nil }) {
+		return rows
+	}
+	var out [][]xpat
+	for _, r := range rows {
+		if r[0].or == nil {
+			out = append(out, r)
+			continue
+		}
+		var alts [][]xpat
+		for _, a := range r[0].or {
+			alts = append(alts, append([]xpat{a}, r[1:]...))
+		}
+		out = append(out, openHeads(alts)...)
+	}
+	return out
+}
+
+// covers reports whether a pattern with constructor p matches the values
+// of constructor c, which comes from a signature.
+func covers(p, c xctor) bool {
+	if p.kind == c.kind {
+		switch p.kind {
+		case kArray:
+			return p.n == c.n && !c.more || p.more && c.n >= p.n
+		case kGoType:
+			return p.goes(*c.goT, *p.goT)
+		}
+	}
+	return sameCtor(p, c)
 }
 
 func sameCtor(a, b xctor) bool {
@@ -107,6 +176,10 @@ func sameCtor(a, b xctor) bool {
 		return a.b == b.b
 	case kLit:
 		return a.lit == b.lit
+	case kArray:
+		return a.n == b.n && a.more == b.more
+	case kGoType:
+		return a.goT.String() == b.goT.String()
 	}
 	return true
 }
@@ -115,7 +188,7 @@ func arity(c xctor) int {
 	switch c.kind {
 	case kData:
 		return len(c.data.Ctors[c.tag].Fields)
-	case kTuple:
+	case kTuple, kArray:
 		return c.n
 	case kRecord:
 		return len(c.labels)
@@ -154,7 +227,7 @@ func specialize(rows [][]xpat, c xctor) [][]xpat {
 	var out [][]xpat
 	for _, r := range rows {
 		h := r[0]
-		if !h.wild && !sameCtor(h.c, c) {
+		if !h.wild && !covers(h.c, c) {
 			continue
 		}
 		out = append(out, append(expand(h, c), r[1:]...))
@@ -231,6 +304,22 @@ func signature(rows [][]xpat, extra *xpat) ([]xctor, []xctor, bool) {
 			sig = append(sig, xctor{kind: kData, data: first.data, tag: i})
 		}
 		return heads, sig, len(heads) == len(sig)
+	case kArray:
+		// Every length up to the longest pattern, and all longer ones.
+		most := 0
+		for _, h := range heads {
+			if n := h.n; h.more {
+				most = max(most, n)
+			} else {
+				most = max(most, n+1)
+			}
+		}
+		var sig []xctor
+		for n := range most {
+			sig = append(sig, xctor{kind: kArray, n: n})
+		}
+		sig = append(sig, xctor{kind: kArray, n: most, more: true})
+		return sig, sig, true
 	}
 	return heads, nil, false
 }
@@ -274,6 +363,12 @@ func (c *checker) columns(x xctor, t types.Type) []types.Type {
 		if tu, ok := types.Resolve(t).(*types.Tuple); ok && len(tu.Elems) == len(out) {
 			copy(out, tu.Elems)
 		}
+	case kArray:
+		if _, args := types.Spine(t); len(args) == 1 {
+			for i := range out {
+				out[i] = args[0]
+			}
+		}
 	case kRecord:
 		if r, ok := types.Resolve(t).(*types.Record); ok {
 			for i, l := range x.labels {
@@ -315,6 +410,7 @@ func (c *checker) missing(rows [][]xpat, ts []types.Type) []xpat {
 	if c.empty(ts[0]) {
 		return nil
 	}
+	rows = openHeads(rows)
 	heads, sig, complete := c.possible(rows, nil, ts[0])
 	if complete {
 		for _, x := range sig {
@@ -348,9 +444,21 @@ func (c *checker) useful(rows [][]xpat, q []xpat, ts []types.Type) bool {
 	if c.empty(ts[0]) {
 		return false
 	}
+	if q[0].or != nil {
+		return slices.ContainsFunc(openHeads([][]xpat{q}), func(q []xpat) bool { return c.useful(rows, q, ts) })
+	}
+	rows = openHeads(rows)
 	if !q[0].wild {
 		_, sig, _ := signature(rows, &q[0])
 		x := q[0].c
+		if x.kind == kArray {
+			for _, l := range sig {
+				if covers(x, l) && c.useful(specialize(rows, l), append(expand(q[0], l), q[1:]...), append(c.columns(l, ts[0]), ts[1:]...)) {
+					return true
+				}
+			}
+			return false
+		}
 		if x.kind == kRecord && len(sig) == 1 {
 			x = sig[0]
 		}
@@ -419,6 +527,18 @@ func (c *checker) showPat(p xpat) string {
 			return "_"
 		}
 		return c.showFields(labels, args)
+	case kArray:
+		var parts []string
+		for _, a := range p.args {
+			parts = append(parts, c.showPat(a))
+		}
+		if p.c.more {
+			if len(parts) == 0 {
+				return "_"
+			}
+			parts = append(parts, "...")
+		}
+		return "[" + strings.Join(parts, ", ") + "]"
 	case kBool:
 		if p.c.b {
 			return "True"
@@ -459,8 +579,21 @@ func (c *checker) exhaustiveArms(e *syntax.Match, as []syntax.Arm, m *core.Match
 					WithNote("remove it; Never has no values, so the case needs no arm")
 			}
 			c.add(d)
+		} else {
+			c.alternatives(a.Pat, func(p xpat) xpat { return p }, func(earlier []xpat, p xpat, span diag.Span) {
+				prior := slices.Clip(rows)
+				for _, e := range earlier {
+					prior = append(prior, []xpat{e})
+				}
+				if !c.useful(prior, []xpat{p}, []types.Type{st}) {
+					c.add(diag.Errorf(CodeUnreachableArm, span, "this alternative is unreachable: every value it matches is matched before it").
+						WithNote("remove it"))
+				}
+			})
 		}
-		rows = append(rows, row)
+		if a.Guard == nil {
+			rows = append(rows, row)
+		}
 	}
 	w := c.missing(rows, []types.Type{st})
 	if w == nil {
@@ -469,6 +602,7 @@ func (c *checker) exhaustiveArms(e *syntax.Match, as []syntax.Arm, m *core.Match
 	shown := c.showPat(w[0])
 	span := e.Span()
 	span.End = e.Scrutinee.Span().End
+	guarded := slices.ContainsFunc(m.Arms, func(a *core.Arm) bool { return a.Guard != nil })
 	d := diag.Errorf(CodeNonExhaustive, span, "this match does not cover every case: %s is missing", shown)
 	if shown == "_" {
 		d = diag.Errorf(CodeNonExhaustive, span, "this match does not cover every value of type %s", c.show(st)[0])
@@ -476,7 +610,42 @@ func (c *checker) exhaustiveArms(e *syntax.Match, as []syntax.Arm, m *core.Match
 	} else {
 		d = d.WithNote("add an arm `%s -> ...`, or an `else -> ...` arm", shown)
 	}
+	if guarded {
+		d = d.WithNote("an arm with a guard does not count, since its guard may be false")
+	}
 	c.add(d)
+}
+
+// alternatives calls f on every alternative of every pattern with
+// alternatives in p: whole is the pattern of the arm with only that
+// alternative, and earlier those with the ones before it. wrap puts a
+// pattern in p's place into the arm's.
+func (c *checker) alternatives(p core.Pattern, wrap func(xpat) xpat, f func(earlier []xpat, whole xpat, span diag.Span)) {
+	if o, ok := p.(*core.POr); ok {
+		var earlier []xpat
+		for _, a := range o.Alts {
+			whole := wrap(c.xpatOf(a))
+			f(earlier, whole, core.SpanOf(a))
+			earlier = append(earlier, whole)
+			c.alternatives(a, wrap, f)
+		}
+		return
+	}
+	if a, ok := p.(*core.PAs); ok {
+		c.alternatives(a.Pat, wrap, f)
+		return
+	}
+	for i, s := range core.SubPatterns(p) {
+		c.alternatives(s, func(x xpat) xpat {
+			whole := c.xpatOf(p)
+			if r, ok := p.(*core.PRecord); ok {
+				whole.fields[r.Fields[i].Label] = x
+			} else {
+				whole.args[i] = x
+			}
+			return wrap(whole)
+		}, f)
+	}
 }
 
 // irrefutable reports a pattern that can fail where one cannot (a binding,
@@ -500,28 +669,7 @@ func (c *checker) checkIrrefutable(p core.Pattern, span diag.Span, what string) 
 // patternHasError reports whether a pattern or one of its parts failed to
 // check.
 func patternHasError(p core.Pattern) bool {
-	if p == nil || types.ContainsError(core.TypeOf(p)) {
-		return true
-	}
-	switch p := p.(type) {
-	case *core.PCtor:
-		for _, a := range p.Args {
-			if patternHasError(a) {
-				return true
-			}
-		}
-	case *core.PTuple:
-		for _, a := range p.Elems {
-			if patternHasError(a) {
-				return true
-			}
-		}
-	case *core.PRecord:
-		for _, f := range p.Fields {
-			if patternHasError(f.Pat) {
-				return true
-			}
-		}
-	}
-	return false
+	bad := p == nil
+	core.EachPattern(p, func(p core.Pattern) { bad = bad || types.ContainsError(core.TypeOf(p)) })
+	return bad
 }
