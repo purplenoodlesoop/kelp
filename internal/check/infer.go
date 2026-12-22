@@ -218,7 +218,7 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			return errExpr(e.Span())
 		}
 	case *syntax.Tuple:
-		if t, ok := types.Resolve(want).(*types.Tuple); ok && (want == x.goResult || holdsGoForm(want)) && len(t.Elems) == len(e.Elems) {
+		if t, ok := types.Resolve(want).(*types.Tuple); ok && (want == x.goResult || c.convertsInside(want)) && len(t.Elems) == len(e.Elems) {
 			elems := make([]core.Expr, len(e.Elems))
 			for i, el := range e.Elems {
 				elems[i] = c.check(x, el, t.Elems[i])
@@ -226,7 +226,7 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			return &core.Tuple{Info: core.Info{Span: e.Span(), Type: t}, Elems: elems}
 		}
 	case *syntax.Array:
-		if h, args := types.Spine(types.Resolve(want)); len(args) == 1 && holdsGoForm(args[0]) {
+		if h, args := types.Spine(types.Resolve(want)); len(args) == 1 && c.convertsInside(args[0]) {
 			if con, ok := h.(*types.Con); ok && con.Name == types.Array.Name {
 				elems := make([]core.Expr, len(e.Elems))
 				for i, el := range e.Elems {
@@ -677,6 +677,10 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		case valOp:
 			return c.perform(x, e, ent.effect, ent.op)
 		}
+		if ent.q == (types.QName{Module: types.PreludeModule, Name: "mapError"}) && c.actionFirst(e) {
+			c.inferArgs(x, e.Args)
+			return errExpr(e.Span()), types.ErrorType
+		}
 		fnCore, ft := c.valueRef(x, ent, fn.Span())
 		c.hint = hint
 		return c.applyFn(x, e, fnCore, ft, q.String())
@@ -1041,6 +1045,7 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 			pat := c.pattern(&inner, st.Pattern, vt, binds)
 			c.irrefutable(&inner, pat, st.Pattern.Span(), "binding")
 			inner.env = c.bindAll(inner.env, binds, []syntax.Pattern{st.Pattern})
+			c.nameGoFunction(pat, val)
 			stmts = append(stmts, &core.Let{Span: st.Span(), Pat: pat, Value: val})
 		case *syntax.ExprStmt:
 			ce, t := c.infer(&inner, st.X)

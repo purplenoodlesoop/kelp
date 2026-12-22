@@ -425,7 +425,8 @@ const (
 // Error: a call fails with it, and a Kelp function given to Go fails to
 // return it. A leading context of a function that Kelp calls is removed and
 // sets Context. For a call, any parameters accept any Kelp value; for a
-// func-typed value passed to or returned from Go any is Go.Any.
+// func-typed value passed to or returned from Go any is Go.Any. An error that Go
+// gives a Kelp function is an Option, since Go passes nil for none.
 func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc, error) {
 	callback := mode == wrapKelp || mode == wrapGo
 	f := &types.GoFunc{}
@@ -458,6 +459,9 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		v, err := p.value(t, pdir, !callback)
 		if err != nil {
 			return nil, posErr(fmt.Sprintf("parameter %d", i+1)+typeLabel(t, " "), err)
+		}
+		if mode == wrapKelp && IsError(t) {
+			mayBeNil(&v) // nil says that there is no error
 		}
 		if !callback && t.Kind == types.GoSliceType {
 			v.Elem = p.element(t)
