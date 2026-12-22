@@ -166,14 +166,18 @@ func (t *tidier) block(x *core.Block) core.Expr {
 		// The value of the variable bound last is that of the block.
 		if l, ok := s.(*core.Let); ok && len(back) == 0 && !l.Rec {
 			if p, ok := l.Pat.(*core.PVar); ok {
-				if r, ok := x.Result.(*core.Local); ok && r.Var == p.Var && t.uses[p.Var] == 1 {
+				last := &x.Result
+				for e, ok := (*last).(*core.Exit); ok; e, ok = (*last).(*core.Exit) {
+					last = &e.Value
+				}
+				if r, ok := (*last).(*core.Local); ok && r.Var == p.Var && t.uses[p.Var] == 1 {
 					t.uses[p.Var] = 0
-					x.Result = l.Value
-					if in, ok := x.Result.(*core.Block); ok {
+					*last = l.Value
+					if in, ok := l.Value.(*core.Block); ok {
 						for i := len(in.Stmts) - 1; i >= 0; i-- {
 							back = append(back, in.Stmts[i])
 						}
-						x.Result = in.Result
+						*last = in.Result
 					}
 					continue
 				}

@@ -91,10 +91,10 @@ func init() {
 }
 
 // I_Main_0Walk_0Main_0List is the dictionary of Main.Walk@Main.List.
-func I_Main_0Walk_0Main_0List[TP_a_0 any](dwalk_71 *D_Walk[TP_a_0]) *D_Walk[*A_List[TP_a_0]] {
+func I_Main_0Walk_0Main_0List[TP_a_0 any](dwalk_77 *D_Walk[TP_a_0]) *D_Walk[*A_List[TP_a_0]] {
 	T_1 := &D_Walk[*A_List[TP_a_0]]{}
 	T_1.M0 = func(p0 *A_List[TP_a_0], p1 int64) int64 {
-		return I_Main_0Walk_0Main_0List_0walk[TP_a_0](dwalk_71, p0, p1)
+		return I_Main_0Walk_0Main_0List_0walk[TP_a_0](dwalk_77, p0, p1)
 	}
 	return T_1
 }
@@ -104,20 +104,20 @@ func T_2(T_3 int, T_4 A_Left, T_5 int64, T_6 A_Right, T_7 int64) int64 {
 	for {
 		switch T_3 {
 		case 0:
-			n_68 := T_5
-			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_68, int64(0)) {
+			n_74 := T_5
+			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_74, int64(0)) {
 				return int64(10)
 			} else {
-				T_6, T_7 = A_Right(0), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_68, int64(1))
+				T_6, T_7 = A_Right(0), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_74, int64(1))
 				T_3 = 1
 				continue
 			}
 		case 1:
-			n_70 := T_7
-			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_70, int64(0)) {
+			n_76 := T_7
+			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_76, int64(0)) {
 				return int64(20)
 			} else {
-				T_4, T_5 = A_Left(0), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_70, int64(1))
+				T_4, T_5 = A_Left(0), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_76, int64(1))
 				T_3 = 0
 				continue
 			}
@@ -125,33 +125,33 @@ func T_2(T_3 int, T_4 A_Left, T_5 int64, T_6 A_Right, T_7 int64) int64 {
 	}
 }
 
-func I_Main_0Walk_0Main_0Left_0walk(value_67 A_Left, n_68 int64) int64 {
-	return T_2(0, value_67, n_68, *new(A_Right), *new(int64))
+func I_Main_0Walk_0Main_0Left_0walk(value_73 A_Left, n_74 int64) int64 {
+	return T_2(0, value_73, n_74, *new(A_Right), *new(int64))
 }
 
-func I_Main_0Walk_0Main_0Right_0walk(value_69 A_Right, n_70 int64) int64 {
-	return T_2(1, *new(A_Left), *new(int64), value_69, n_70)
+func I_Main_0Walk_0Main_0Right_0walk(value_75 A_Right, n_76 int64) int64 {
+	return T_2(1, *new(A_Left), *new(int64), value_75, n_76)
 }
 
-func I_Main_0Walk_0Main_0List_0walk[TP_a_0 any](dwalk_71 *D_Walk[TP_a_0], T_8 *A_List[TP_a_0], T_9 int64) int64 {
+func I_Main_0Walk_0Main_0List_0walk[TP_a_0 any](dwalk_77 *D_Walk[TP_a_0], T_8 *A_List[TP_a_0], T_9 int64) int64 {
 	for {
-		value_72, n_73 := T_8, T_9
-		if value_72 != nil {
-			tail_74 := value_72.Cons_tail
-			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_73, int64(0)) {
+		value_78, n_79 := T_8, T_9
+		if value_78 != nil {
+			tail_80 := value_78.Cons_tail
+			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_79, int64(0)) {
 				return int64(0)
 			} else {
 				var T_10 *A_List[TP_a_0]
-				if LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(n_73, int64(1)) {
-					T_10 = value_72
+				if LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(n_79, int64(1)) {
+					T_10 = value_78
 				} else {
-					T_10 = tail_74
+					T_10 = tail_80
 				}
-				T_8, T_9 = T_10, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_73, int64(1))
+				T_8, T_9 = T_10, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_79, int64(1))
 				continue
 			}
 		}
-		return n_73
+		return n_79
 	}
 }
 
@@ -683,60 +683,110 @@ func V_localsAndTheirOwner(TH_0 *rt.H_Test) struct{} {
 	return TH_0.O_assertEqual(any("n7"), any(T_116), rt.Sp("Main.kelp", 4900, 201, 3, 4968, 201, 71))
 }
 
+func V_odd(TH_0 *LStd_Prelude.H_Fail[int64], n_67 int64) int64 {
+	if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(LStd_Prelude.I_Std_Prelude_0Integral_0Std_Prelude_0Int_0mod(n_67, int64(2)), int64(0)) {
+		return LStd_Prelude.V_fail[int64, int64](TH_0, "Std.Prelude.Int", n_67)
+	} else {
+		return n_67
+	}
+}
+
+func V_tried(T_120 int64, T_121 int64) int64 {
+	for {
+		n_68, failed_69 := T_120, T_121
+		T_123 := LStd_Prelude.V_try[int64, int64](nil, "Std.Prelude.Int", func(ctx *rt.Ctx) int64 {
+			T_122 := rt.Get[*LStd_Prelude.H_Fail[int64]](ctx, "Std.Prelude.Fail", "Std.Prelude.Int")
+			return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_odd(T_122, n_68), int64(1))
+		})
+		if T_123.Tag == 1 {
+			k_70 := T_123.Ok_0
+			if LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le(k_70, int64(2)) {
+				return failed_69
+			} else {
+				T_120, T_121 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_70, int64(2)), failed_69
+				continue
+			}
+		}
+		k_71 := T_123.Err_0
+		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(k_71, int64(0)) {
+			return failed_69
+		} else {
+			T_120, T_121 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_71, int64(1)), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(failed_69, int64(1))
+			continue
+		}
+	}
+}
+
+func V_settled(TH_0 *LStd_Prelude.H_Fail[int64], n_72 int64) bool {
+	return LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(n_72, int64(0)) && ((LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(LStd_Prelude.I_Std_Prelude_0Integral_0Std_Prelude_0Int_0mod(n_72, int64(3)), int64(0)) || V_settled(TH_0, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_72, int64(1)))) || LStd_Prelude.V_fail[int64, bool](TH_0, "Std.Prelude.Int", n_72))
+}
+
+func V_armsOfTry(TH_0 *rt.H_Test) struct{} {
+	_ = TH_0.O_assertEqual(any(int64(12000000)), any(V_tried(int64(24000000), int64(0))), rt.Sp("Main.kelp", 5420, 221, 3, 5466, 221, 49))
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[int64, bool]{Tag: 1, Ok_0: true}), any(LStd_Prelude.V_try[bool, int64](nil, "Std.Prelude.Int", func(ctx *rt.Ctx) bool {
+		T_126 := rt.Get[*LStd_Prelude.H_Fail[int64]](ctx, "Std.Prelude.Fail", "Std.Prelude.Int")
+		return V_settled(T_126, int64(4))
+	})), rt.Sp("Main.kelp", 5469, 222, 3, 5518, 222, 52))
+	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[int64, bool]{Tag: 1, Ok_0: false}), any(LStd_Prelude.V_try[bool, int64](nil, "Std.Prelude.Int", func(ctx *rt.Ctx) bool {
+		T_127 := rt.Get[*LStd_Prelude.H_Fail[int64]](ctx, "Std.Prelude.Fail", "Std.Prelude.Int")
+		return V_settled(T_127, int64(0))
+	})), rt.Sp("Main.kelp", 5521, 223, 3, 5571, 223, 53))
+}
+
 func V_V__parse_x24skip_x2456(n_54 int64, seen_55 int64, k_57 int64) int64 {
 	return T_103(1, *new(int64), *new(int64), n_54, seen_55, k_57)
 }
 
-func J_V_V__around_x24over_x2463[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_120 string, T_121 TP_a_0, T_122 int64) (string, rt.Next[string]) {
+func J_V_V__around_x24over_x2463[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_129 string, T_130 TP_a_0, T_131 int64) (string, rt.Next[string]) {
 	for {
-		text_62, x_60, k_64 := T_120, T_121, T_122
+		text_62, x_60, k_64 := T_129, T_130, T_131
 		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(k_64, int64(0)) {
 			return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(text_62, dshow_59.M0(x_60)), nil
 		} else {
-			T_123 := LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_64, int64(1))
+			T_132 := LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_64, int64(1))
 			return *new(string), func() (string, rt.Next[string]) {
-				return J_V_around[TP_a_0](TH_0, dshow_59, x_60, T_123)
+				return J_V_around[TP_a_0](TH_0, dshow_59, x_60, T_132)
 			}
 		}
 	}
 }
 
-func V_V__around_x24over_x2463[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_120 string, T_121 TP_a_0, T_122 int64) string {
-	T_124, T_125 := J_V_V__around_x24over_x2463[TP_a_0](TH_0, dshow_59, T_120, T_121, T_122)
-	for T_125 != nil {
-		T_124, T_125 = T_125()
+func V_V__around_x24over_x2463[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_129 string, T_130 TP_a_0, T_131 int64) string {
+	T_133, T_134 := J_V_V__around_x24over_x2463[TP_a_0](TH_0, dshow_59, T_129, T_130, T_131)
+	for T_134 != nil {
+		T_133, T_134 = T_134()
 	}
-	return T_124
+	return T_133
 }
 
-func J_V_V__around_x24step_x2465[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_127 TP_a_0, T_128 string, T_129 int64) (string, rt.Next[string]) {
+func J_V_V__around_x24step_x2465[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_136 TP_a_0, T_137 string, T_138 int64) (string, rt.Next[string]) {
 	for {
-		x_60, text_62, k_66 := T_127, T_128, T_129
+		x_60, text_62, k_66 := T_136, T_137, T_138
 		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(LStd_Prelude.I_Std_Prelude_0Integral_0Std_Prelude_0Int_0mod(k_66, int64(2)), int64(0)) {
 			return *new(string), func() (string, rt.Next[string]) {
 				return J_V_V__around_x24over_x2463[TP_a_0](TH_0, dshow_59, text_62, x_60, k_66)
 			}
 		} else {
-			T_130 := LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_66, TH_0.O_tick())
+			T_139 := LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_66, TH_0.O_tick())
 			return *new(string), func() (string, rt.Next[string]) {
-				return J_V_around[TP_a_0](TH_0, dshow_59, x_60, T_130)
+				return J_V_around[TP_a_0](TH_0, dshow_59, x_60, T_139)
 			}
 		}
 	}
 }
 
-func V_V__around_x24step_x2465[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_127 TP_a_0, T_128 string, T_129 int64) string {
-	T_131, T_132 := J_V_V__around_x24step_x2465[TP_a_0](TH_0, dshow_59, T_127, T_128, T_129)
-	for T_132 != nil {
-		T_131, T_132 = T_132()
+func V_V__around_x24step_x2465[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_136 TP_a_0, T_137 string, T_138 int64) string {
+	T_140, T_141 := J_V_V__around_x24step_x2465[TP_a_0](TH_0, dshow_59, T_136, T_137, T_138)
+	for T_141 != nil {
+		T_140, T_141 = T_141()
 	}
-	return T_131
+	return T_140
 }
 
-var T_133 rt.Lazy[int64]
+var T_142 rt.Lazy[int64]
 
 func V_rounds() int64 {
-	return T_133.Get(func() int64 {
+	return T_142.Get(func() int64 {
 		return int64(40000000)
 	})
 }
@@ -750,4 +800,5 @@ var T_tests = []rt.Test{
 	{Module: "Main", Name: "methods", Pure: true, Span: rt.Sp("Main.kelp", 3929, 169, 1, 4187, 174, 2), Fn: V_methods},
 	{Module: "Main", Name: "closuresKeepTheirRound", Pure: true, Span: rt.Sp("Main.kelp", 4217, 180, 1, 4335, 183, 2), Fn: V_closuresKeepTheirRound},
 	{Module: "Main", Name: "localsAndTheirOwner", Pure: true, Span: rt.Sp("Main.kelp", 4815, 199, 1, 4970, 202, 2), Fn: V_localsAndTheirOwner},
+	{Module: "Main", Name: "armsOfTry", Pure: true, Span: rt.Sp("Main.kelp", 5398, 220, 1, 5573, 224, 2), Fn: V_armsOfTry},
 }
