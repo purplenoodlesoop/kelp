@@ -2,6 +2,7 @@
 /// that only asserts does not import this module.
 
 import Std.Array
+import Std.Bytes (Bytes)
 import Std.Time (Duration, Instant)
 
 // The natives are in rt/test.go. A generator is a pure function of a seed and a size: the random
@@ -276,6 +277,13 @@ instance Arbitrary<(a, b, c)>[Arbitrary<a>, Arbitrary<b>, Arbitrary<c>] {
 // Instances for times. Most are near zero and whole milliseconds; some have the smallest or the
 // largest fraction of a second, and instants go through the years 1 to 9999, which `Time.parse`
 // reads back.
+
+instance Arbitrary<Bytes> {
+  generator() { Functor.map(arrayOf(Arbitrary.generator()), Bytes.fromArray) },
+  shrink(value) {
+    Functor.map(_shrinkArray(Bytes.toArray(value), (byte) -> _shrinkUInt8(byte)), Bytes.fromArray)
+  }
+}
 
 instance Arbitrary<Duration> {
   generator() { Generator(run = (seed, size) -> _duration(seed, size)) },

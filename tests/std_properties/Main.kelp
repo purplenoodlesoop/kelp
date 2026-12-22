@@ -1,6 +1,7 @@
 // The standard library against simple models, on generated values.
 
 import Std.Array
+import Std.Bytes (Bytes)
 import Std.Float
 import Std.Int
 import Std.String
@@ -327,5 +328,23 @@ addingAndElapsedAreInverse[Test]() {
     end = Time.add(start, duration)
     Test.assertEqual(duration, Time.elapsed(start, end))
     Test.assertEqual(start <= end, duration >= Time.seconds(0))
+  })
+}
+
+// Text and its bytes.
+
+textComesBackFromItsBytes[Test]() {
+  Test.forAll(
+    (String text) -> Test.assertEqual(Some(text), String.fromBytes(Bytes.fromString(text)))
+  )
+}
+
+bytesAppendSliceAndOrder[Test]() {
+  Test.forAll(((Bytes, Bytes) v) -> {
+    (x, y) = v
+    both = x ++ y
+    Test.assertEqual(Bytes.length(x) + Bytes.length(y), Bytes.length(both))
+    Test.assertEqual(x, Bytes.slice(both, 0, Bytes.length(x)))
+    Test.assert(x <= both)
   })
 }

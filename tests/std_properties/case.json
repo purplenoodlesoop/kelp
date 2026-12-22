@@ -138,6 +138,18 @@
         "test": "addingAndElapsedAreInverse",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "textComesBackFromItsBytes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "bytesAppendSliceAndOrder",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []
