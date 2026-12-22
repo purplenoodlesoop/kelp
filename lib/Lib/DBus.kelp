@@ -1,0 +1,329 @@
+/// The system bus of a Linux machine, by which its services are asked and tell what happens, over
+/// `github.com/godbus/dbus`.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan (Chan)
+import Std.Go
+import Std.Int
+import Std.String
+import go "github.com/godbus/dbus/v5" as Dbus
+import go "reflect" as Reflect
+
+/// The services on the bus. `run` handles it for real.
+effect DBus {
+  /// Calls a method and waits for what it returns, for as long as that takes.
+  Result<BusError, Array<Value>> call(Member method, Array<Value> arguments)
+}
+
+/// A method or a signal: `PrepareForSleep` of the interface `org.freedesktop.login1.Manager`, which
+/// the object `/org/freedesktop/login1` of the service `org.freedesktop.login1` has.
+type Member(String service, String object, String interface, String name)
+
+type BusError =
+  /// The machine has no system bus, or the connection to it broke.
+  | NoBus(String message)
+  /// Nobody on the bus has this name, and nobody could be started for it.
+  | NoService(String service)
+  /// The service refused, with the name of its error, such as
+  /// `org.freedesktop.DBus.Error.AccessDenied`.
+  | ServiceRefused(String error, String message)
+
+/// A value of one of the bus's types.
+type Value =
+  | OfBool(Bool)
+  | OfByte(Byte)
+  | OfInt16(Int16)
+  | OfUInt16(UInt16)
+  | OfInt32(Int32)
+  | OfUInt32(UInt32)
+  | OfInt64(Int)
+  | OfUInt64(UInt64)
+  | OfFloat(Float)
+  | OfText(String)
+  /// The path of an object.
+  | OfObject(String)
+  | OfSignature(String)
+  /// Values that all have the type of the items.
+  | OfArray(Type items, Array<Value> values)
+  | OfStruct(Array<Value>)
+  | OfDictionary(Type keys, Type values, Array<(Value, Value)> entries)
+  /// A value that brings its type along.
+  | OfVariant(Value)
+
+/// The type of a value. An empty array of structs that comes from the bus has lost what is in them:
+/// its items are `Struct([])`.
+type Type =
+  | Boolean
+  | Unsigned8
+  | Signed16
+  | Unsigned16
+  | Signed32
+  | Unsigned32
+  | Signed64
+  | Unsigned64
+  | Double
+  | Text
+  | Object
+  | Signature
+  | ArrayOf(Type)
+  | Struct(Array<Type>)
+  | Dictionary(Type keys, Type values)
+  | Variant
+
+/// Handles `DBus` on the system's bus. Each call has a connection of its own, so a service that acts
+/// for as long as its caller is there, as polkit does while it asks a person, stops when the call is
+/// cancelled.
+a run[Go, Async, r](a fn[DBus, r]() action) {
+  match action() {
+    DBus.call(method, arguments) ->
+      try(() -> _connected((connection) -> _call(connection, method, arguments)))
+  }
+}
+
+/// Runs the action with the values of each signal that the service itself sends. Never returns, and
+/// fails when the bus goes away.
+a watch[Go, Async, Fail<BusError>, r](Member signal, fn[r](Array<Value>) action) {
+  _connected((connection) -> {
+    signals = Chan.make(64)
+    connection.Signal(signals)
+    _asked(signal.service, () -> connection.AddMatchSignalContext(
+      Dbus.WithMatchSender(signal.service),
+      Dbus.WithMatchObjectPath(Dbus.ObjectPath(signal.object)),
+      Dbus.WithMatchInterface(signal.interface),
+      Dbus.WithMatchMember(signal.name)
+    ))
+    Chan.forEach(signals, (Go.Ptr<Dbus.Signal> sent) -> {
+      // Any program can send a signal straight to this connection, whatever was asked for.
+      isTheOne =
+        sent.Name == "${signal.interface}.${signal.name}" &&
+        Go.underlying(sent.Path) == signal.object
+      if isTheOne && _isFrom(connection, signal.service, sent.Sender) {
+        action(Functor.map(Go.sliceToArray(sent.Body), _fromGo))
+      }
+    })
+    fail(NoBus(message = "it closed the connection"))
+  })
+}
+
+Type typeOf(Value value) {
+  match value {
+    OfBool(_) -> Boolean,
+    OfByte(_) -> Unsigned8,
+    OfInt16(_) -> Signed16,
+    OfUInt16(_) -> Unsigned16,
+    OfInt32(_) -> Signed32,
+    OfUInt32(_) -> Unsigned32,
+    OfInt64(_) -> Signed64,
+    OfUInt64(_) -> Unsigned64,
+    OfFloat(_) -> Double,
+    OfText(_) -> Text,
+    OfObject(_) -> Object,
+    OfSignature(_) -> Signature,
+    OfArray(items, ...) -> ArrayOf(items),
+    OfStruct(values) -> Struct(Functor.map(values, typeOf)),
+    OfDictionary(keys, values, ...) -> Dictionary(keys, values),
+    OfVariant(_) -> Variant
+  }
+}
+
+/// The bytes as an array of them.
+Value ofBytes(Bytes bytes) {
+  OfArray(items = Unsigned8, values = Functor.map(Bytes.toArray(bytes), OfByte))
+}
+
+String errorMessage(BusError error) {
+  match error {
+    NoBus(message) -> "the system bus: ${message}",
+    NoService(service) -> "${service} is not on the system bus",
+    ServiceRefused(error = name, message) ->
+      if String.isEmpty(message) { name } else { "${message} (${name})" }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Connections and calls
+
+a _connected[Go, Async, Fail<BusError>, r](
+  a fn[Go, Async, Fail<BusError>, r](Go.Ptr<Dbus.Conn>) action
+) {
+  using(
+    () ->
+      mapError(() -> Dbus.ConnectSystemBus(), (error) -> NoBus(message = Go.errorMessage(error))),
+    (connection) -> {
+      // One that broke says so.
+      _ = try(() -> connection.Close())
+      ()
+    },
+    action
+  )
+}
+
+Array<Value> _call[Go, Async, Fail<BusError>](
+  Go.Ptr<Dbus.Conn> connection,
+  Member method,
+  Array<Value> arguments
+) {
+  object = connection.Object(method.service, Dbus.ObjectPath(method.object))
+  call = object.CallWithContext
+  _asked(method.service, () -> {
+    given = Go.arrayToSlice(Functor.map(arguments, (value) -> _toGo(value).Interface()))
+    answer = call("${method.interface}.${method.name}", Dbus.Flags(0), given)
+    match Go.optional(answer.Err) {
+      Some(error) -> fail(error),
+      None -> Functor.map(Go.sliceToArray(answer.Body), _fromGo)
+    }
+  })
+}
+
+// Whether the sender is the service of that name now.
+Bool _isFrom[Go, Async](Go.Ptr<Dbus.Conn> connection, String service, String sender) {
+  bus = "org.freedesktop.DBus"
+  owner =
+    Member(service = bus, object = "/org/freedesktop/DBus", interface = bus, name = "GetNameOwner")
+  try(() -> _call(connection, owner, [OfText(service)])) == Ok([OfText(sender)])
+}
+
+a _asked[Go, Fail<BusError>, r](String service, a fn[Fail<Go.Error>, r]() question) {
+  match try(question) {
+    Ok(answer) -> answer,
+    Err(error) -> fail(_errorOf(service, error))
+  }
+}
+
+BusError _errorOf[Go](String service, Go.Error error) {
+  match error {
+    Dbus.Error refusal -> match refusal.Name {
+      "org.freedesktop.DBus.Error.ServiceUnknown" | "org.freedesktop.DBus.Error.NameHasNoOwner" ->
+        NoService(service),
+      else name -> ServiceRefused(error = name, message = Go.errorMessage(error))
+    },
+    else -> NoBus(message = Go.errorMessage(error))
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Values for the bus. Its library takes the types from Go's, so they are made to measure.
+
+Reflect.Value _toGo[Go, Fail<Go.Error>](Value value) {
+  made = Reflect.New(_goType(typeOf(value))).Elem()
+  match value {
+    OfBool(flag) -> made.SetBool(flag),
+    OfByte(number) -> made.SetUint(Num.fromInt(Int.fromUInt8(number))),
+    OfInt16(number) -> made.SetInt(Int.fromInt16(number)),
+    OfUInt16(number) -> made.SetUint(Num.fromInt(Int.fromUInt16(number))),
+    OfInt32(number) -> made.SetInt(Int.fromInt32(number)),
+    OfUInt32(number) -> made.SetUint(Num.fromInt(Int.fromUInt32(number))),
+    OfInt64(number) -> made.SetInt(number),
+    OfUInt64(number) -> made.SetUint(number),
+    OfFloat(number) -> made.SetFloat(number),
+    OfText(text) | OfObject(text) -> made.SetString(text),
+    OfSignature(text) -> made.Set(Reflect.ValueOf(Dbus.ParseSignature(text))),
+    OfVariant(inner) -> made.Set(Reflect.ValueOf(Dbus.MakeVariant(_toGo(inner).Interface()))),
+    OfStruct(values) -> Foldable.forEach(Array.indexed(values), ((index, field)) ->
+      made.Field(index).Set(_toGo(field))
+    ),
+    OfArray(items, values) -> {
+      made.Set(Reflect.MakeSlice(made.Type(), Array.length(values), Array.length(values)))
+      Foldable.forEach(Array.indexed(values), ((index, item)) ->
+        made.Index(index).Set(_toGo(_checked(items, item)))
+      )
+    },
+    OfDictionary(keys, values, entries) -> {
+      made.Set(Reflect.MakeMap(made.Type()))
+      Foldable.forEach(entries, ((key, one)) ->
+        made.SetMapIndex(_toGo(_checked(keys, key)), _toGo(_checked(values, one)))
+      )
+    }
+  }
+  made
+}
+
+Value _checked(Type wanted, Value value) {
+  if typeOf(value) == wanted { value } else { unreachable("${value} is among values of ${wanted}") }
+}
+
+Reflect.Type _goType[Go](Type wanted) {
+  match wanted {
+    Boolean -> Reflect.TypeOf(Go.any(False)),
+    Unsigned8 -> Reflect.TypeOf(Go.any(_zero8)),
+    Signed16 -> Reflect.TypeOf(Go.any(_zeroShort)),
+    Unsigned16 -> Reflect.TypeOf(Go.any(_zero16)),
+    Signed32 -> Reflect.TypeOf(Go.any(_zeroInt)),
+    Unsigned32 -> Reflect.TypeOf(Go.any(_zero32)),
+    Signed64 -> Reflect.TypeOf(Go.any(0)),
+    Unsigned64 -> Reflect.TypeOf(Go.any(_zero64)),
+    Double -> Reflect.TypeOf(Go.any(0.0)),
+    Text -> Reflect.TypeOf(Go.any("")),
+    Object -> Reflect.TypeOf(Dbus.ObjectPath("")),
+    Signature -> Reflect.TypeOf(Dbus.Signature()),
+    Variant -> Reflect.TypeOf(Dbus.Variant()),
+    ArrayOf(items) -> Reflect.SliceOf(_goType(items)),
+    Dictionary(keys, values) -> Reflect.MapOf(_goType(keys), _goType(values)),
+    Struct(fields) -> Reflect.StructOf(Go.arrayToSlice(Functor.map(
+      Array.indexed(fields),
+      ((index, field)) -> Reflect.StructField(Name = "Field${index}", Type = _goType(field))
+    )))
+  }
+}
+
+Byte _zero8 = 0
+
+Int16 _zeroShort = 0
+
+UInt16 _zero16 = 0
+
+Int32 _zeroInt = 0
+
+UInt32 _zero32 = 0
+
+UInt64 _zero64 = 0
+
+// ---------------------------------------------------------------------------
+// Values from the bus
+
+Value _fromGo[Go](Go.Any value) {
+  match value {
+    Bool flag -> OfBool(flag),
+    Byte number -> OfByte(number),
+    Int16 number -> OfInt16(number),
+    UInt16 number -> OfUInt16(number),
+    Int32 number -> OfInt32(number),
+    UInt32 number -> OfUInt32(number),
+    Int number -> OfInt64(number),
+    UInt64 number -> OfUInt64(number),
+    Float number -> OfFloat(number),
+    String text -> OfText(text),
+    Dbus.ObjectPath path -> OfObject(Go.underlying(path)),
+    Dbus.Signature signature -> OfSignature(signature.String()),
+    Dbus.Variant variant -> OfVariant(_fromGo(variant.Value())),
+    Go.Slice<Go.Any> fields -> OfStruct(Functor.map(Go.sliceToArray(fields), _fromGo)),
+    else -> _fromGoCollection(Reflect.ValueOf(value))
+  }
+}
+
+Value _fromGoCollection[Go](Reflect.Value found) {
+  if found.Kind() == Reflect.Map {
+    entries = Functor.map(Go.sliceToArray(found.MapKeys()), (key) ->
+      (_fromGo(key.Interface()), _fromGo(found.MapIndex(key).Interface()))
+    )
+    (keys, values) = match entries {
+      [(key, value), ...] -> (typeOf(key), typeOf(value)),
+      [] -> (_typeIn(found.Type().Key()), _typeIn(found.Type().Elem()))
+    }
+    OfDictionary(keys, values, entries)
+  } else {
+    values =
+      Functor.map(Array.range(0, found.Len()), (index) -> _fromGo(found.Index(index).Interface()))
+    items = match values {
+      [first, ...] -> typeOf(first),
+      [] -> _typeIn(found.Type().Elem())
+    }
+    OfArray(items, values)
+  }
+}
+
+// The type of what an empty collection could hold.
+Type _typeIn[Go](Reflect.Type items) {
+  typeOf(_fromGo(Reflect.Zero(items).Interface()))
+}

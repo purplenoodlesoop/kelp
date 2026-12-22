@@ -1,0 +1,212 @@
+/// Bytes between programs of one machine, over Unix sockets. The server knows who calls: the kernel
+/// says so, over `github.com/tailscale/peercred`.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan (Chan)
+import Std.Go
+import Std.Int
+import Std.Task
+import Std.Time
+import Std.UInt32
+import go "github.com/tailscale/peercred" as Peercred
+import go "io" as Io
+import go "net" as Net
+import go "os" as Os
+import go "os/user" as User
+import go "path/filepath" as Filepath
+import go "strconv" as Strconv
+
+/// Where a server listens. Whoever may write to the socket can connect, as `mode` says, 0o600 for
+/// instance. With a `group`, the socket belongs to that group of the system.
+type Listen(String path, UInt32 mode, Option<String> group)
+
+/// Who is at the other end, as it was when it connected: the number of its user, and that of its
+/// process where the system tells it.
+type Caller(UInt32 user, Option<Int> process)
+
+/// The two ends of a connection are alike.
+opaque type Connection(Net.Conn connection)
+
+type SocketError =
+  /// Another program listens there, or something else than a socket has the path.
+  | SocketTaken(String path)
+  | NoSuchGroup(String group)
+  /// Nobody listens there, or this user may not connect.
+  | NotReachable(String path, String message)
+  | SocketFailed(String message)
+
+/// Runs the action with each connection, in a task of its own, and closes the connection after it.
+/// At most `connections` are open at once, and more wait. Serves until the scope is cancelled, which
+/// closes them all. Fails at once when it cannot listen, and when an action fails.
+serve[Go, Async, Fail<SocketError>, r](
+  Listen listen,
+  Int connections,
+  fn[r](Connection, Caller) action
+) {
+  using(
+    () -> _listener(listen),
+    (listener) -> {
+      _ = try(() -> listener.Close())
+      _ = try(() -> Os.Remove(listen.path))
+      ()
+    },
+    (listener) -> Task.scope(() -> {
+      _ = Task.spawn(() -> _whenCancelled(() -> {
+        _ = try(() -> listener.Close())
+        ()
+      }))
+      _accept(listener, Chan.make(connections), action)
+    })
+  )
+}
+
+/// Runs the action with a connection to the server at the path, and closes it afterwards.
+a connect[Go, Async, Fail<SocketError>, r](
+  String path,
+  a fn[Fail<SocketError>, r](Connection) action
+) {
+  using(
+    () -> mapError(
+      () -> Net.Dial("unix", path),
+      (error) -> NotReachable(path, message = Go.errorMessage(error))
+    ),
+    _close,
+    (connection) -> _closable(connection, action)
+  )
+}
+
+/// The next bytes, exactly so many, waiting for them. `None` when the other end closed before it
+/// sent them all.
+Option<Bytes> receive[Go, Async](Connection connection, Int count) {
+  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, count)))
+  match try(() -> Io.ReadFull(connection.connection, buffer)) {
+    Ok(_) -> Some(Go.toBytes(buffer)),
+    Err(_) -> None
+  }
+}
+
+/// Sends the bytes, waiting while the other end takes none. False when it is gone.
+Bool send[Go, Async](Connection connection, Bytes bytes) {
+  match try(() -> connection.connection.Write(Go.fromBytes(bytes))) {
+    Ok(_) -> True,
+    Err(_) -> False
+  }
+}
+
+String errorMessage(SocketError error) {
+  match error {
+    SocketTaken(path) -> "something else is at ${path}",
+    NoSuchGroup(group) -> "there is no group ${group}",
+    NotReachable(message, ...) -> message,
+    SocketFailed(message) -> message
+  }
+}
+
+// `open` holds something for each connection that is open, and has room for as many as may be.
+_accept[Go, Async, Fail<SocketError>, r](
+  Net.Listener listener,
+  Chan<()> open,
+  fn[r](Connection, Caller) action
+) {
+  _ = Chan.send(open, ())
+  accepted = _failing(() -> listener.Accept())
+  _ = Task.spawn(() -> using(
+    () -> accepted,
+    (connection) -> {
+      _close(connection)
+      _ = Chan.receive(open)
+      ()
+    },
+    (connection) -> match _callerOf(connection) {
+      Some(caller) -> _closable(connection, (ready) -> action(ready, caller)),
+      None -> ()
+    }
+  ))
+  _accept(listener, open, action)
+}
+
+// The connection, closed also when its task is cancelled while it waits for the other end.
+a _closable[Go, Async, r](Net.Conn connection, a fn[r](Connection) action) {
+  Task.race(() -> action(Connection(connection)), () -> _whenCancelled(() -> _close(connection)))
+}
+
+a _whenCancelled[Go, Async](fn[Go]() action) {
+  using(() -> (), (_) -> action(), (_) -> _forever())
+}
+
+// Runs until its task is cancelled.
+a _forever[Async]() {
+  Task.sleep(Time.hours(24))
+  _forever()
+}
+
+_close[Go](Net.Conn connection) {
+  // One that is closed already says so.
+  _ = try(() -> connection.Close())
+  ()
+}
+
+// `None` for a caller that is gone already.
+Option<Caller> _callerOf[Go](Net.Conn connection) {
+  match try(() -> Peercred.Get(connection)) {
+    Ok(credentials) -> {
+      (user, isUserKnown) = credentials.UserID()
+      (process, isProcessKnown) = credentials.PID()
+      number = if isUserKnown { Monad.flatMap(Int.parse(user), UInt32.fromInt) } else { None }
+      Functor.map(number, (known) ->
+        Caller(user = known, process = if isProcessKnown { Some(process) } else { None })
+      )
+    },
+    Err(_) -> None
+  }
+}
+
+// The socket is made in a folder that nobody else can enter and moved to its place when it has its
+// group and its mode, so that nobody connects before.
+Net.Listener _listener[Go, Fail<SocketError>](Listen listen) {
+  Listen(path, mode, group) = listen
+  if _isTaken(path) { fail(SocketTaken(path)) }
+  owner = Functor.map(group, _groupNumber)
+  _failing(() -> using(
+    () -> Os.MkdirTemp(Filepath.Dir(path), ".s"),
+    (folder) -> Os.RemoveAll(folder),
+    (folder) -> {
+      made = "${folder}/s"
+      listener = Net.Listen("unix", made)
+      match owner {
+        Some(number) -> Os.Chown(made, -1, number),
+        None -> ()
+      }
+      Os.Chmod(made, Os.FileMode(mode))
+      Os.Rename(made, path)
+      listener
+    }
+  ))
+}
+
+Int _groupNumber[Go, Fail<SocketError>](String name) {
+  mapError(() -> Strconv.Atoi(User.LookupGroup(name).Gid), (_) -> NoSuchGroup(group = name))
+}
+
+// Whether there is anything but a socket nobody listens on.
+Bool _isTaken[Go](String path) {
+  match try(() -> Os.Lstat(path)) {
+    Err(_) -> False,
+    Ok(found) -> found.Mode().Type() != Os.ModeSocket || _isAnswering(path)
+  }
+}
+
+Bool _isAnswering[Go](String path) {
+  match try(() -> Net.Dial("unix", path)) {
+    Err(_) -> False,
+    Ok(connection) -> {
+      _close(connection)
+      True
+    }
+  }
+}
+
+a _failing[Fail<SocketError>, r](a fn[Fail<Go.Error>, r]() action) {
+  mapError(action, (error) -> SocketFailed(message = Go.errorMessage(error)))
+}
