@@ -14,9 +14,8 @@ String field(String name) {
 /// `certificate_kind`, `CERTIFICATE_KIND` or `CertificateKind` as the name of a type or variant.
 String typeName(String name) {
   parts = Array.filter(String.split(name, "_"), (part) -> part != "")
-  words = Functor.map(
-    parts,
-    (part) -> _upperFirst(if _isUpper(part) { String.toLower(part) } else { part })
+  words = Functor.map(parts, (part) ->
+    _upperFirst(if _isUpper(part) { String.toLower(part) } else { part })
   )
   text = String.join(words, "")
   match String.get(text, 0) {
@@ -29,14 +28,9 @@ String typeName(String name) {
 /// `CERTIFICATE_KIND_USER` of `CertificateKind`.
 String enumValue(String enum, String value) {
   withoutLines = (String name) -> String.toLower(String.replace(name, "_", ""))
-  prefixes = Array.filter(
-    Array.range(1, String.length(value)),
-    (
-      length
-    ) -> {
-      withoutLines(String.slice(value, 0, length)) == withoutLines(enum) &&
-        String.get(value, length - 1) == Some('_')
-    }
+  prefixes = Array.filter(Array.range(1, String.length(value)), (length) ->
+    withoutLines(String.slice(value, 0, length)) == withoutLines(enum) &&
+      String.get(value, length - 1) == Some('_')
   )
   match Array.last(prefixes) {
     Some(length) -> String.slice(value, length, String.length(value)),
@@ -54,52 +48,51 @@ String free(Set<String> taken, Array<String> names) {
 }
 
 /// Names of the prelude that a generated module uses or a reader would mistake.
-Set<String> ofThePrelude = Set.fromArray(
-  [
-    "Int",
-    "Int32",
-    "UInt32",
-    "UInt64",
-    "Float",
-    "Float32",
-    "String",
-    "Bool",
-    "Bytes",
-    "Array",
-    "Map",
-    "Option",
-    "Some",
-    "None",
-    "Result",
-    "Ok",
-    "Err",
-    "Ordering",
-    "Less",
-    "Equal",
-    "Greater",
-    "Lazy",
-    "Secret",
-    "Record",
-    "Field",
-    "Variants",
-    "Case",
-    "Label",
-    "Form",
-    "Bare",
-    "Single",
-    "Unnamed",
-    "Named",
-    "Unary",
-    "Streaming",
-    "Value",
-    "Go",
-    "Async",
-    "Fail",
-    "State",
-    "Test",
-    "Bench"
-  ]
-)
+Set<String> ofThePrelude = Set.fromArray([
+  "Int",
+  "Int32",
+  "UInt32",
+  "UInt64",
+  "Float",
+  "Float32",
+  "String",
+  "Bool",
+  "Bytes",
+  "Array",
+  "Map",
+  "Option",
+  "Some",
+  "None",
+  "Result",
+  "Ok",
+  "Err",
+  "Ordering",
+  "Less",
+  "Equal",
+  "Greater",
+  "Lazy",
+  "Secret",
+  "Record",
+  "Field",
+  "Variants",
+  "Case",
+  "Label",
+  "Form",
+  "Bare",
+  "Single",
+  "Unnamed",
+  "Named",
+  "Unary",
+  "Streaming",
+  "ClientStreaming",
+  "Value",
+  "Go",
+  "Async",
+  "Fail",
+  "State",
+  "Test",
+  "Bench"
+])
 
 Array<String> _keywords = [
   "import",

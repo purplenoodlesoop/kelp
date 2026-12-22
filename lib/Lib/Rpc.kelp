@@ -1,5 +1,30 @@
 /// Remote calls with Protocol Buffers, over `connectrpc.com/connect`. A server answers gRPC,
-/// gRPC-Web and Connect on one port; a client speaks gRPC over HTTP/2.
+/// gRPC-Web and Connect on one port, with binary messages; a client speaks gRPC over HTTP/2.
+/// `protoc-gen-kelp` writes the messages and the methods from a `.proto` file.
+
+import Lib.Ip (Endpoint)
+import Lib.Protobuf (Message)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Log
+import Std.Map (Map)
+import Std.String
+import Std.Task
+import Std.Time (Duration)
+import go "bytes" as GoBytes
+import go "connectrpc.com/connect" as Connect
+import go "context" as Context
+import go "crypto/tls" as GoTls
+import go "errors" as Errors
+import go "golang.org/x/net/netutil" as Netutil
+import go "net" as Net
+import go "net/http" as Http
+import go "net/netip" as Netip
+import go "os" as Os
+import go "sync" as Sync
+import go "syscall" as Syscall
+import go "time" as GoTime
 
 /// A method that takes one message and gives one. `protoc-gen-kelp` writes these, with the path
 /// `/island.v1.Island/Invite`.
@@ -7,3 +32,651 @@ type Unary<request, response>(String path)
 
 /// A method that takes one message and gives a stream of them.
 type Streaming<request, response>(String path)
+
+/// A method that takes a stream of messages. This module cannot answer or call one yet, so nothing
+/// here accepts it; a server without it tells its callers `Unimplemented`.
+type ClientStreaming<request, response>(String path)
+
+/// Why a call failed: gRPC's codes, and a message the other side may read.
+type RpcError(Status status, String message)
+
+type Status =
+  | Cancelled
+  | Unknown
+  | InvalidArgument
+  | DeadlineExceeded
+  | NotFound
+  | AlreadyExists
+  | PermissionDenied
+  | ResourceExhausted
+  | FailedPrecondition
+  | Aborted
+  | OutOfRange
+  | Unimplemented
+  | Internal
+  | Unavailable
+  | DataLoss
+  | Unauthenticated
+
+// Serving
+
+/// Who calls, and with which headers. Their names are in lower case, and the values of one that
+/// was sent several times are joined with `, `.
+type Call(Caller caller, Map<String, String> headers)
+
+type Caller =
+  /// Over the network: the address and port the connection comes from.
+  | Remote(Endpoint)
+  /// Over a Unix socket.
+  | Local
+
+/// One method and what answers it. The parameter is what else the answers need, `r` in `serve`.
+opaque type Route<r>(String path, _Answer<r> answer)
+
+type _Answer<r> =
+  | _One(Bytes fn[Go, Async, Fail<RpcError>, r](Call, Bytes))
+  | _Many(fn[Go, Async, Fail<RpcError>, r](Call, Bytes, fn[Go, Async, Fail<RpcError>](Bytes)))
+
+/// Answers a method. A failure reaches the caller as it is. A crash reaches it as `Internal`,
+/// without its message, which goes to standard error as an entry of `Std.Log`.
+Route<r> unary[Message<q>, Message<a>](
+  Unary<q, a> method,
+  a fn[Go, Async, Fail<RpcError>, r](Call, q) answer
+) {
+  Route(
+    path = method.path,
+    answer = _One((call, request) -> Protobuf.encode(answer(call, _request(request))))
+  )
+}
+
+/// Answers a method with a stream, which ends when the function returns. The function is cancelled
+/// when the caller goes away. `send` waits while the caller is slow.
+Route<r> streaming[Message<q>, Message<a>](
+  Streaming<q, a> method,
+  fn[Go, Async, Fail<RpcError>, r](Call, q, fn[Go, Async, Fail<RpcError>](a)) answer
+) {
+  Route(
+    path = method.path,
+    answer = _Many((call, request, send) ->
+      answer(call, _request(request), (message) -> send(Protobuf.encode(message)))
+    )
+  )
+}
+
+type Listen =
+  /// Without TLS, over HTTP/1.1 and HTTP/2.
+  | Plain(Endpoint)
+  /// TLS 1.3 only, with a certificate and its key in PEM files.
+  | Tls(Endpoint endpoint, String certificateFile, String keyFile)
+  /// A Unix socket with this mode, `0o600`. A socket left by an earlier run is replaced.
+  | UnixSocket(String path, UInt32 mode)
+
+/// What a server accepts at most. `defaults` has the values named here.
+type Limits(
+  /// Bytes in one message, after decompression: 256 KiB.
+  Int message,
+  /// Bytes in the headers of a call: 16 KiB.
+  Int headers,
+  /// Open connections: 256. More wait until one closes.
+  Int connections,
+  /// How long a connection may be idle: 5 minutes.
+  Duration idle,
+  /// How long calls may go on once the server is stopping: 5 s.
+  Duration grace
+)
+
+Limits defaults = Limits(
+  message = 256 * 1024,
+  headers = 16 * 1024,
+  connections = 256,
+  idle = Time.minutes(5),
+  grace = Time.seconds(5)
+)
+
+/// Serves until the scope is cancelled. Fails at once when it cannot listen. The routes use the
+/// handlers around this call.
+serve[Go, Async, Fail<RpcError>, r](Listen listen, Limits limits, Array<Route<r>> routes) {
+  _failing(() -> {
+    calls = Sync.WaitGroup()
+    server = _server(listen, limits, _handler(listen, limits, routes, calls))
+    using(
+      () -> _listener(listen),
+      _closed,
+      (listener) -> Task.scope(() -> {
+        _ = Task.spawn(() ->
+          using(() -> (), (_) -> _stop(server, limits.grace, calls), (_) -> _forever())
+        )
+        bounded = Netutil.LimitListener(listener, limits.connections)
+        _untilClosed(() -> match listen {
+          Tls(certificateFile, keyFile, ...) -> server.ServeTLS(bounded, certificateFile, keyFile),
+          Plain(_) | UnixSocket(...) -> server.Serve(bounded)
+        })
+      })
+    )
+  })
+}
+
+// Calling
+
+/// How to reach a server, and how to know it.
+type Target(Address address, Security security, SourcePort source)
+
+/// A host by name or IP address, or the path of a Unix socket.
+type Address = Host(String host, UInt16 port) | Socket(String)
+
+type Security =
+  | Plaintext
+  /// TLS 1.3 to a server whose certificate the system trusts for this host.
+  | SystemCertificates
+  /// TLS 1.3 to the one server whose certificate is these DER bytes.
+  | Pinned(Bytes)
+  /// TLS 1.3 to whoever answers. For a call whose answer proves itself.
+  | AnyCertificate
+
+type SourcePort =
+  | AnyPort
+  /// A free port from 1023 down to 512, which only root can take. Fails when none is free.
+  | PrivilegedPort
+
+/// A way to one server, shared by all calls that are given it.
+opaque type Connection(String origin, Go.Ptr<Http.Client> client)
+
+/// Runs the action with a connection and closes it afterwards. The first call connects, and one
+/// after the connection was lost connects again; a call that cannot fails with `Unavailable`.
+b connect[Go, Async, Fail<RpcError>, r](Target target, b fn[Fail<RpcError>, r](Connection) action) {
+  transport = _transport(target)
+  using(
+    () -> Connection(origin = _origin(target), client = Go.ptr(Http.Client(Transport = transport))),
+    (_) -> transport.CloseIdleConnections(),
+    action
+  )
+}
+
+/// How one call is made. A message larger than `message` bytes is refused.
+type Options(Option<Duration> deadline, Map<String, String> headers, Int message)
+
+/// Calls a method and waits for its answer.
+a call[Go, Async, Fail<RpcError>, Message<q>, Message<a>](
+  Connection connection,
+  Unary<q, a> method,
+  q request,
+  Options options
+) {
+  answer = _within(options.deadline, () -> _failing(() -> {
+    response = _client(connection, method.path, options).CallUnary(_outgoing(request, options))
+    Go.toBytes(response.Msg.Bytes())
+  }))
+  _response(answer)
+}
+
+/// Calls a method and runs the action on each message until the stream ends. The deadline covers
+/// the actions too.
+receive[Go, Async, Fail<RpcError>, Message<q>, Message<a>, r](
+  Connection connection,
+  Streaming<q, a> method,
+  q request,
+  Options options,
+  fn[Fail<RpcError>, r](a) action
+) {
+  _within(options.deadline, () -> using(
+    () -> _failing(() ->
+      _client(connection, method.path, options).CallServerStream(_outgoing(request, options))
+    ),
+    (stream) -> {
+      _ = try(() -> stream.Close())
+      ()
+    },
+    (stream) -> _forEach(stream, action)
+  ))
+}
+
+/// One line for people: `not found: no such peer`.
+String errorMessage(RpcError error) {
+  "${_nameOf(error.status)}: ${error.message}"
+}
+
+// The server
+
+Go.Ptr<Http.Server> _server[Go](Listen listen, Limits limits, Http.Handler handler) {
+  protocols = Go.ptr(Http.Protocols())
+  protocols.SetHTTP1(True)
+  match listen {
+    Tls(...) -> protocols.SetHTTP2(True),
+    Plain(_) | UnixSocket(...) -> protocols.SetUnencryptedHTTP2(True)
+  }
+  Http.Server(
+    Handler = handler,
+    Protocols = protocols,
+    TLSConfig = GoTls.Config(MinVersion = GoTls.VersionTLS13),
+    MaxHeaderBytes = limits.headers,
+    ReadHeaderTimeout = 10 * GoTime.Second,
+    IdleTimeout = GoTime.Duration(Time.toMilliseconds(limits.idle)) * GoTime.Millisecond
+  )
+}
+
+Net.Listener _listener[Go, Fail<Go.Error>](Listen listen) {
+  match listen {
+    Plain(endpoint) | Tls(endpoint, ...) -> Net.Listen("tcp", Ip.formatEndpoint(endpoint)),
+    UnixSocket(path, mode) -> {
+      _removeOld(path)
+      listener = Net.Listen("unix", path)
+      Os.Chmod(path, Os.FileMode(mode))
+      listener
+    }
+  }
+}
+
+// Removes a socket nobody listens on. Anything else at the path stays, and
+// listening there fails.
+_removeOld[Go](String path) {
+  old = match try(() -> Os.Lstat(path)) {
+    Ok(found) -> found.Mode().Type() == Os.ModeSocket,
+    Err(_) -> False
+  }
+  if old {
+    match try(() -> Net.Dial("unix", path)) {
+      Ok(connection) -> {
+        _ = try(() -> connection.Close())
+        ()
+      },
+      Err(_) -> {
+        _ = try(() -> Os.Remove(path))
+        ()
+      }
+    }
+  }
+}
+
+// Closes what may be closed already.
+_closed[Go](Net.Listener listener) {
+  _ = try(() -> listener.Close())
+  ()
+}
+
+// Runs until its task is cancelled.
+_forever[Async]() {
+  Task.sleep(Time.hours(24))
+  _forever()
+}
+
+// Lets the calls in progress finish for a while and then cancels them. Returns
+// when all have ended, so that none outlives the handlers it uses.
+_stop[Go, Async](Go.Ptr<Http.Server> server, Duration grace, Go.Ptr<Sync.WaitGroup> calls) {
+  _ = Task.timeout(grace, () -> try(() -> server.Shutdown()))
+  _ = try(() -> server.Close())
+  calls.Wait()
+}
+
+// A server that was told to stop says so with an error.
+_untilClosed[Go, Fail<Go.Error>, r](fn[Fail<Go.Error>, r]() run) {
+  match try(run) {
+    Err(error) -> if !Errors.Is(error, Http.ErrServerClosed) { fail(error) },
+    Ok(_) -> ()
+  }
+}
+
+Http.Handler _handler[Go, r](
+  Listen listen,
+  Limits limits,
+  Array<Route<r>> routes,
+  Go.Ptr<Sync.WaitGroup> calls
+) {
+  mux = Http.NewServeMux()
+  Foldable.forEach(routes, (route) -> mux.Handle(route.path, _answered(listen, limits, route)))
+  // A body has one message. The rest is room for what compression and the
+  // protocols add.
+  body = limits.message + limits.message / 1000 + 1024
+  counted = Http.HandlerFunc((writer, request) ->
+    using(() -> calls.Add(1), (_) -> calls.Done(), (_) -> mux.ServeHTTP(writer, request))
+  )
+  Http.MaxBytesHandler(counted, body)
+}
+
+Go.Ptr<Connect.Handler> _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
+  options = Connect.WithHandlerOptions(
+    Connect.WithCodec(_codec()),
+    Connect.WithRequestGate(_binaryOnly),
+    Connect.WithReadMaxBytes(limits.message),
+    Connect.WithCompressMinBytes(1024)
+  )
+  match route.answer {
+    _One(answer) -> Connect.NewUnaryHandlerSimple(
+      route.path,
+      (Go.Ptr<GoBytes.Buffer> request) ->
+        _isolated(route.path, () -> _buffer(answer(_call(listen), Go.toBytes(request.Bytes())))),
+      options
+    ),
+    _Many(answer) -> Connect.NewServerStreamHandlerSimple(
+      route.path,
+      (Go.Ptr<GoBytes.Buffer> request, Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream) ->
+        _isolated(route.path, () -> answer(_call(listen), Go.toBytes(request.Bytes()), (message) ->
+          _failing(() -> stream.Send(_buffer(message)))
+        )),
+      options
+    )
+  }
+}
+
+// Turns what goes wrong into what the caller may read.
+a _isolated[Go, Async, Fail<Go.Error>, r](
+  String path,
+  a fn[Go, Async, Fail<RpcError>, r]() answer
+) {
+  match try(() -> Task.attempt(answer)) {
+    Ok(Ok(value)) -> value,
+    Ok(Err(crash)) -> {
+      Log.run(Log.LogError, () -> Log.error(
+        "a call crashed",
+        [("method", path), ("message", crash.message), ("location", crash.location)]
+      ))
+      _refuse(RpcError(status = Internal, message = "internal error"))
+    },
+    Err(error) -> _refuse(error)
+  }
+}
+
+a _refuse[Go, Fail<Go.Error>](RpcError error) {
+  match Errors.Join(Connect.NewError(_codeOf(error.status), Errors.New(error.message))) {
+    Some(refusal) -> fail(refusal),
+    None -> unreachable("joining an error gives one")
+  }
+}
+
+Call _call[Go, Async](Listen listen) {
+  (info, _) = Connect.CallInfoForHandlerContext()
+  headers = Functor.map(Go.mapToArray(Go.underlying(info.RequestHeader())), (header) -> {
+    (name, values) = header
+    (String.toLower(name), String.join(Go.sliceToArray(values), ", "))
+  })
+  caller = match listen {
+    UnixSocket(...) -> Local,
+    Plain(_) | Tls(...) -> Remote(_endpoint(info.Peer().Addr))
+  }
+  Call(caller, headers = Map.fromArray(headers))
+}
+
+// Go adds the zone of a link-local address, and writes IPv4 as IPv6 when the
+// server listens on both.
+Endpoint _endpoint[Go](String address) {
+  text = match try(() -> Netip.ParseAddrPort(address)) {
+    Ok(found) -> Netip.AddrPortFrom(found.Addr().WithZone("").Unmap(), found.Port()).String(),
+    Err(_) -> address
+  }
+  match Ip.parseEndpoint(text) {
+    Some(endpoint) -> endpoint,
+    None -> unreachable("a TCP connection has an address, not ${address}")
+  }
+}
+
+// Messages
+
+// The messages are already bytes on both sides of connect.
+Connect.Codec _codec[Go]() {
+  Connect.Codec(
+    Name = () -> "proto",
+    Marshal = (message) -> match message {
+      Go.Ptr<GoBytes.Buffer> buffer -> buffer.Bytes(),
+      else -> unreachable("every message here is a buffer")
+    },
+    Unmarshal = (data, message) -> match message {
+      Go.Ptr<GoBytes.Buffer> buffer -> {
+        _ = buffer.Write(data)
+        ()
+      },
+      else -> unreachable("every message here is a buffer")
+    }
+  )
+}
+
+Context.Context _binaryOnly[Go, Fail<Go.Error>](
+  Context.Context context,
+  Connect.Spec spec,
+  Connect.Peer peer,
+  Http.Header header
+) {
+  if String.contains(header.Get("Content-Type"), "json") {
+    _refuse(
+      RpcError(status = Unimplemented, message = "messages are answered in binary form, not JSON")
+    )
+  } else {
+    context
+  }
+}
+
+Go.Ptr<GoBytes.Buffer> _buffer[Go](Bytes bytes) {
+  GoBytes.NewBuffer(Go.fromBytes(bytes))
+}
+
+q _request[Fail<RpcError>, Message<q>](Bytes bytes) {
+  _decoded(bytes, InvalidArgument)
+}
+
+a _response[Fail<RpcError>, Message<a>](Bytes bytes) {
+  _decoded(bytes, Internal)
+}
+
+a _decoded[Fail<RpcError>, Message<a>](Bytes bytes, Status otherwise) {
+  match try(() -> Protobuf.decode(bytes)) {
+    Ok(message) -> message,
+    Err(error) -> fail(RpcError(status = otherwise, message = Protobuf.errorMessage(error)))
+  }
+}
+
+// The client
+
+Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>> _client[Go](
+  Connection connection,
+  String path,
+  Options options
+) {
+  Connect.NewClient(
+    connection.client,
+    connection.origin ++ path,
+    Connect.WithGRPC(),
+    Connect.WithCodec(_codec()),
+    Connect.WithReadMaxBytes(options.message)
+  )
+}
+
+Go.Ptr<Connect.Request<GoBytes.Buffer>> _outgoing[Go, Message<q>](q message, Options options) {
+  request = Connect.NewRequest(_buffer(Protobuf.encode(message)))
+  headers = request.Header()
+  Foldable.forEach(Map.toArray(options.headers), (header) -> {
+    (name, value) = header
+    headers.Set(name, value)
+  })
+  match options.deadline {
+    Some(deadline) -> headers.Set("Grpc-Timeout", _timeout(deadline)),
+    None -> ()
+  }
+  request
+}
+
+// At most eight digits and a unit, rounded up: the caller's own clock ends the
+// call in time.
+String _timeout(Duration deadline) {
+  milliseconds = Time.toMilliseconds(deadline) + 1
+  if milliseconds < 100_000_000 {
+    "${milliseconds}m"
+  } else {
+    "${Ord.min(milliseconds / 1000 + 1, 99_999_999)}S"
+  }
+}
+
+a _within[Async, Fail<RpcError>, r](Option<Duration> deadline, a fn[Fail<RpcError>, r]() action) {
+  match deadline {
+    None -> action(),
+    Some(duration) -> match Task.timeout(duration, action) {
+      Some(result) -> result,
+      None -> fail(RpcError(status = DeadlineExceeded, message = "no answer within ${duration}"))
+    }
+  }
+}
+
+_forEach[Go, Async, Fail<RpcError>, Message<a>, r](
+  Go.Ptr<Connect.ServerStreamForClient<GoBytes.Buffer>> stream,
+  fn[Fail<RpcError>, r](a) action
+) {
+  if stream.Receive() {
+    action(_response(Go.toBytes(stream.Msg().Bytes())))
+    _forEach(stream, action)
+  } else {
+    _failing(() -> stream.Err())
+  }
+}
+
+String _origin(Target target) {
+  scheme = if target.security == Plaintext { "http" } else { "https" }
+  authority = match target.address {
+    Host(host, port) -> {
+      name = if String.contains(host, ":") { "[${host}]" } else { host }
+      "${name}:${port}"
+    },
+    Socket(_) -> "localhost"
+  }
+  "${scheme}://${authority}"
+}
+
+Go.Ptr<Http.Transport> _transport[Go](Target target) {
+  protocols = Go.ptr(Http.Protocols())
+  match target.security {
+    Plaintext -> protocols.SetUnencryptedHTTP2(True),
+    else -> protocols.SetHTTP2(True)
+  }
+  Http.Transport(
+    Protocols = protocols,
+    TLSClientConfig = _tls(target.security),
+    TLSHandshakeTimeout = 10 * GoTime.Second,
+    IdleConnTimeout = 5 * GoTime.Minute,
+    DialContext = (network, address) -> match (target.address, target.source) {
+      (Socket(path), _) -> _dial(Net.Dialer(), "unix", path),
+      (Host(...), AnyPort) -> _dial(Net.Dialer(), network, address),
+      (Host(...), PrivilegedPort) -> _dialFrom(1023, network, address)
+    }
+  )
+}
+
+Net.Conn _dial[Go, Async, Fail<Go.Error>](Net.Dialer dialer, String network, String address) {
+  Go.ptr(dialer).DialContext(network, address)
+}
+
+// The first free port at or below this one.
+Net.Conn _dialFrom[Go, Async, Fail<Go.Error>](Int port, String network, String address) {
+  local = Go.ptr(Net.TCPAddr(Port = port))
+  match try(() -> _dial(Net.Dialer(LocalAddr = local), network, address)) {
+    Ok(connection) -> connection,
+    Err(error) -> if port > 512 && _isTaken(error) {
+      _dialFrom(port - 1, network, address)
+    } else {
+      fail(error)
+    }
+  }
+}
+
+// The second is a port whose last connection to this server is still closing.
+Bool _isTaken[Go](Go.Error error) {
+  Errors.Is(error, Syscall.EADDRINUSE) || Errors.Is(error, Syscall.EADDRNOTAVAIL)
+}
+
+Go.Ptr<GoTls.Config> _tls[Go](Security security) {
+  match security {
+    Plaintext | SystemCertificates -> GoTls.Config(MinVersion = GoTls.VersionTLS13),
+    AnyCertificate -> GoTls.Config(MinVersion = GoTls.VersionTLS13, InsecureSkipVerify = True),
+    // The check below takes the place of Go's: the certificate itself is what
+    // the caller knows, not who signed it.
+    Pinned(certificate) -> GoTls.Config(
+      MinVersion = GoTls.VersionTLS13,
+      InsecureSkipVerify = True,
+      VerifyConnection = (state) -> {
+        first = Go.sliceGet(state.PeerCertificates, 0)
+        if Functor.map(first, (own) -> Go.toBytes(own.Raw)) != Some(certificate) {
+          fail(Errors.New("the server has another certificate than the pinned one"))
+        }
+      }
+    )
+  }
+}
+
+// Errors
+
+a _failing[Go, Fail<RpcError>, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> fail(_errorOf(error))
+  }
+}
+
+// What does not come from connect is a server that cannot listen.
+RpcError _errorOf[Go](Go.Error error) {
+  match error {
+    Go.Ptr<Connect.Error> own -> RpcError(status = _statusOf(own.Code()), message = own.Message()),
+    else -> RpcError(status = Unavailable, message = Go.errorMessage(error))
+  }
+}
+
+Connect.Code _codeOf(Status status) {
+  match status {
+    Cancelled -> Connect.CodeCanceled,
+    Unknown -> Connect.CodeUnknown,
+    InvalidArgument -> Connect.CodeInvalidArgument,
+    DeadlineExceeded -> Connect.CodeDeadlineExceeded,
+    NotFound -> Connect.CodeNotFound,
+    AlreadyExists -> Connect.CodeAlreadyExists,
+    PermissionDenied -> Connect.CodePermissionDenied,
+    ResourceExhausted -> Connect.CodeResourceExhausted,
+    FailedPrecondition -> Connect.CodeFailedPrecondition,
+    Aborted -> Connect.CodeAborted,
+    OutOfRange -> Connect.CodeOutOfRange,
+    Unimplemented -> Connect.CodeUnimplemented,
+    Internal -> Connect.CodeInternal,
+    Unavailable -> Connect.CodeUnavailable,
+    DataLoss -> Connect.CodeDataLoss,
+    Unauthenticated -> Connect.CodeUnauthenticated
+  }
+}
+
+Status _statusOf(Connect.Code code) {
+  match code {
+    1 -> Cancelled,
+    3 -> InvalidArgument,
+    4 -> DeadlineExceeded,
+    5 -> NotFound,
+    6 -> AlreadyExists,
+    7 -> PermissionDenied,
+    8 -> ResourceExhausted,
+    9 -> FailedPrecondition,
+    10 -> Aborted,
+    11 -> OutOfRange,
+    12 -> Unimplemented,
+    13 -> Internal,
+    14 -> Unavailable,
+    15 -> DataLoss,
+    16 -> Unauthenticated,
+    else -> Unknown
+  }
+}
+
+String _nameOf(Status status) {
+  match status {
+    Cancelled -> "cancelled",
+    Unknown -> "unknown",
+    InvalidArgument -> "invalid argument",
+    DeadlineExceeded -> "deadline exceeded",
+    NotFound -> "not found",
+    AlreadyExists -> "already exists",
+    PermissionDenied -> "permission denied",
+    ResourceExhausted -> "resource exhausted",
+    FailedPrecondition -> "failed precondition",
+    Aborted -> "aborted",
+    OutOfRange -> "out of range",
+    Unimplemented -> "unimplemented",
+    Internal -> "internal",
+    Unavailable -> "unavailable",
+    DataLoss -> "data loss",
+    Unauthenticated -> "unauthenticated"
+  }
+}
+
+instance Show<Status> {
+  show(status) { _nameOf(status) }
+}

@@ -98,7 +98,7 @@ class Value<a> {
     wires = _ofField(fields, format.number, Value.toWire(missing, format.value))
     // All are read, so that a broken one is an error also when it does not count.
     getOr(
-      Array.last(Functor.map(wires, (wire) -> { Value.fromWire(wire, format.value, depth) })),
+      Array.last(Functor.map(wires, (wire) -> Value.fromWire(wire, format.value, depth))),
       missing
     )
   },
@@ -225,9 +225,8 @@ Go.Bytes _append[Go](Go.Bytes to, WireValue wire) {
 // The fields of a message in the order of the bytes. Groups, which proto3 does
 // not have, are passed over.
 Array<(Int, WireValue)> _read[Fail<ProtobufError>](Bytes bytes) {
-  Go.pure(
-    "the slice is made here and copied out",
-    () -> { Go.sliceToArray(_readFrom(bytes, 0, Go.arrayToSlice([]))) }
+  Go.pure("the slice is made here and copied out", () ->
+    Go.sliceToArray(_readFrom(bytes, 0, Go.arrayToSlice([])))
   )
 }
 
@@ -299,9 +298,8 @@ Bytes _pack(Array<WireValue> values) {
 }
 
 Array<WireValue> _unpack[Fail<ProtobufError>](Bytes bytes, WireValue example) {
-  Go.pure(
-    "the slice is made here and copied out",
-    () -> { Go.sliceToArray(_unpackFrom(bytes, 0, example, Go.arrayToSlice([]))) }
+  Go.pure("the slice is made here and copied out", () ->
+    Go.sliceToArray(_unpackFrom(bytes, 0, example, Go.arrayToSlice([])))
   )
 }
 
@@ -502,22 +500,14 @@ instance Value<Map<k, v>>[Hash<k>, Ord<k>, Value<k>, Value<v>] {
   },
   fromFields(fields, format, depth) {
     wires = _ofField(fields, format.number, WireBytes(Empty.empty()))
-    Map.fromArray(
-      Functor.map(wires, (wire) -> {
-        entry = _read(_bytesIn(wire))
-        key = Value.fromFields(
-          entry,
-          FieldFormat(number = 1, value = format.key, key = Varint),
-          depth
-        )
-        content = Value.fromFields(
-          entry,
-          FieldFormat(number = 2, value = format.value, key = Varint),
-          depth
-        )
-        (key, content)
-      })
-    )
+    Map.fromArray(Functor.map(wires, (wire) -> {
+      entry = _read(_bytesIn(wire))
+      key =
+        Value.fromFields(entry, FieldFormat(number = 1, value = format.key, key = Varint), depth)
+      content =
+        Value.fromFields(entry, FieldFormat(number = 2, value = format.value, key = Varint), depth)
+      (key, content)
+    }))
   }
 }
 
@@ -550,11 +540,13 @@ instance Value<Record<label, fields>>[_Fields<fields>] {
       Record(fields = _Fields.fromFields(own, depth))
     })
   },
-  // A message in several parts is all of them, one after the other.
+  // A message in several parts has the fields of all of them. Each part must be
+  // whole on its own.
   fromFields(fields, format, depth) {
+    _checkDepth(depth)
     parts = _ofField(fields, format.number, WireBytes(Empty.empty()))
-    whole = Foldable.fold(parts, Empty.empty(), (bytes, wire) -> bytes ++ _bytesIn(wire))
-    Value.fromWire(WireBytes(whole), format.value, depth)
+    all = Monad.flatMap(parts, (part) -> _read(_bytesIn(part)))
+    Record(fields = _Fields.fromFields(all, depth + 1))
   }
 }
 
@@ -609,15 +601,10 @@ instance _Fields<Field<label, t, rest>>[Known<label>, Value<t>, _Fields<rest>] {
 FieldFormat _formatOf(Option<String> external) {
   match String.words(getOr(external, "0")) {
     [number] -> FieldFormat(number = _parsed(number), value = Varint, key = Varint),
-    [
-      number,
-      value
-    ] -> FieldFormat(number = _parsed(number), value = _encoding(value), key = Varint),
-    [
-      number,
-      value,
-      key
-    ] -> FieldFormat(number = _parsed(number), value = _encoding(value), key = _encoding(key)),
+    [number, value] ->
+      FieldFormat(number = _parsed(number), value = _encoding(value), key = Varint),
+    [number, value, key] ->
+      FieldFormat(number = _parsed(number), value = _encoding(value), key = _encoding(key)),
     else -> FieldFormat(number = -1, value = Varint, key = Varint)
   }
 }
@@ -729,9 +716,8 @@ instance _Cases<Case<label, fields, rest>>[Known<label>, _Fields<fields>, _Cases
   number(cases, position) {
     Label<label> label = Known.label()
     match cases {
-      IsCase(
-        fields
-      ) -> if label.form == Bare { position } else { enumFromWire(_Fields.toOne(fields)) },
+      IsCase(fields) ->
+        if label.form == Bare { position } else { enumFromWire(_Fields.toOne(fields)) },
       OtherCase(rest) -> _Cases.number(rest, position + 1)
     }
   },

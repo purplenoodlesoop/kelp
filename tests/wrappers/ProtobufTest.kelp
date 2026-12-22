@@ -6,6 +6,7 @@ import Std.Bytes (Bytes)
 import Std.Go
 import Std.Map (Map)
 import Std.Test
+import go "bytes" as GoBytes
 import go "example.org/wrappers/compare" as Compare
 import Everything (Everything, EverythingInner, Level)
 
@@ -41,21 +42,44 @@ readsWhatGoWritesAndWritesTheSame[Test, Go]() {
   })
 }
 
+// The order of fields, numbers that are not packed, fields given twice or in
+// parts, and fields nobody knows.
+readsEveryFormThatGoReads[Test, Go]() {
+  Foldable.forEach(Array.range(0, 3000), (seed) -> {
+    bytes = Go.toBytes(Compare.Rewritten(Go.fromBytes(random(seed, True)), seed))
+    Test.assertEqual((seed, True), (seed, agrees(seed, bytes)))
+  })
+}
+
 // Bytes that are damaged are read by both or by neither, and as the same message.
 agreesWithGoOnDamagedBytes[Test, Go]() {
   Foldable.forEach(Array.range(0, 6000), (seed) -> {
-    bytes = Go.toBytes(Compare.Damaged(Go.fromBytes(random(seed, True)), seed))
-    (accepted, again) = Compare.Accepts(Go.fromBytes(bytes))
-    match read(bytes) {
-      Ok(
-        message
-      ) -> Test.assertEqual(
-        (seed, True, ""),
-        (seed, accepted, difference(Go.toBytes(again), Protobuf.encode(message)))
-      ),
-      Err(_) -> Test.assertEqual((seed, False), (seed, accepted))
-    }
+    _ = agrees(seed, Go.toBytes(Compare.Damaged(Go.fromBytes(random(seed, True)), seed)))
+    ()
   })
+}
+
+// Checks that Kelp makes of the bytes what Go does, and returns whether they are a message.
+Bool agrees[Test, Go](Int seed, Bytes bytes) {
+  (accepted, again) = Compare.Accepts(Go.fromBytes(bytes))
+  match read(bytes) {
+    Ok(message) -> Test.assertEqual(
+      (seed, True, ""),
+      (seed, accepted, difference(Go.toBytes(again), Protobuf.encode(message)))
+    ),
+    Err(_) -> Test.assertEqual((seed, False), (seed, accepted))
+  }
+  accepted
+}
+
+// The time grows with the bytes, not with their square.
+aMessageInManyPartsIsReadQuickly[Test, Go]() {
+  part = Go.fromBytes(Bytes.fromArray([0x92, 1, 2, 0x10, 1]))
+  bytes = Go.toBytes(GoBytes.Repeat(part, 400_000))
+  Test.assertEqual(
+    Ok(Some(1)),
+    Functor.map(read(bytes), (message) -> Functor.map(message.inner, (inner) -> inner.size))
+  )
 }
 
 nothingIsWrittenForDefaults[Test]() {
@@ -74,6 +98,16 @@ equalMapsGiveEqualBytes[Test]() {
   }
 }
 
+// Two parts of `again` that are whole only when put together.
+aPartOfAMessageIsWholeOnItsOwn[Test]() {
+  first = Bytes.fromArray([0xC2, 0x3E, 1, 0x72])
+  second = Bytes.fromArray([0xC2, 0x3E, 2, 1, 0x61])
+  match read(first ++ second) {
+    Err(ProtobufMalformed(...)) -> (),
+    else -> Test.assert(False)
+  }
+}
+
 textThatIsNotUtf8IsRefused[Test]() {
   Test.assertEqual(
     Err(ProtobufMalformed(message = "a text is not UTF-8")),
@@ -82,17 +116,14 @@ textThatIsNotUtf8IsRefused[Test]() {
 }
 
 nestingHasALimit[Test]() {
-  nested = (
-    Int depth
-  ) -> Foldable.fold(
+  nested = (Int depth) -> Foldable.fold(
     Array.range(0, depth),
     EverythingInner(name = "x", size = 0, inners = []),
     (inner, _) -> EverythingInner(name = "", size = 0, inners = [inner])
   )
   decoded = (Int depth) -> {
-    Result<ProtobufError, EverythingInner> result = try(
-      () -> Protobuf.decode(Protobuf.encode(nested(depth)))
-    )
+    Result<ProtobufError, EverythingInner> result =
+      try(() -> Protobuf.decode(Protobuf.encode(nested(depth))))
     result
   }
   Test.assertEqual(Ok(nested(99)), decoded(99))
