@@ -449,7 +449,8 @@ let
       ++ flags "--expect" modules.${module}.pureTests
     );
 
-  # A check for each pure test, and one for the other tests of a module.
+  # A check for each pure test, and one for the other tests of a module, which
+  # run in a copy of the project, as kelp test runs them in the project.
   testsOf =
     module:
     let
@@ -478,6 +479,12 @@ let
           "run-tests"
           "--tests"
           "${binary}"
+          "--project"
+          "${builtins.path {
+            name = "kelp-project";
+            path = src;
+            filter = path: _: baseNameOf path != "_kelp" && baseNameOf path != ".git";
+          }}"
           "--except"
         ]
         ++ timeout

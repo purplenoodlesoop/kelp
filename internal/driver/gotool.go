@@ -441,7 +441,16 @@ func (b *moduleBuild) runTestsStep() error {
 		return err
 	}
 	s.opt.Timeout, s.opt.Seed = b.timeout, b.seed
-	s.dir = b.tmp
+	// Tests with effects may use the project's files, and write next to them.
+	s.dir = filepath.Join(b.tmp, "project")
+	if b.project == "" {
+		err = os.Mkdir(s.dir, 0o755)
+	} else {
+		err = os.CopyFS(s.dir, os.DirFS(b.project))
+	}
+	if err != nil {
+		return err
+	}
 	s.units = map[string]*unit{list.Module: {module: &module{source: &source{module: list.Module, file: core.PackageDir(list.Module) + ".kelp"}}}}
 	// The driver keeps its files next to the binary.
 	bin := filepath.Join(b.tmp, testsBinary)

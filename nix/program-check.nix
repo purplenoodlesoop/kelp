@@ -20,26 +20,29 @@ let
     ))
   ];
 
+  argsOf = case: case.args or [ "Main.kelp" ];
+  srcOf =
+    case:
+    if case ? project then
+      examples + "/${lib.removePrefix "examples/" case.project}"
+    else
+      tests + "/${case.name}";
+
   programFor =
     case:
     buildProgram (
       {
+        src = srcOf case;
         main =
           if case.command == "run" then
-            lib.replaceStrings [ "/" ".kelp" ] [ "." "" ] (lib.head (case.args or [ "Main.kelp" ]))
+            lib.replaceStrings [ "/" ".kelp" ] [ "." "" ] (lib.head (argsOf case))
           else
             null;
       }
-      // (
-        if case ? project then
-          { src = examples + "/${lib.removePrefix "examples/" case.project}"; }
-        else
-          {
-            src = tests + "/${case.name}";
-            # As the end-to-end tests write it.
-            goMod = builtins.toFile "go.mod" "module example.org/e2e/${case.name}\n\ngo 1.23\n";
-          }
-      )
+      // lib.optionalAttrs (!(case ? project)) {
+        # As the end-to-end tests write it.
+        goMod = builtins.toFile "go.mod" "module example.org/e2e/${case.name}\n\ngo 1.23\n";
+      }
     );
 
   check =
@@ -49,11 +52,17 @@ let
       want = pkgs.writeText "want.json" (builtins.toJSON case.want);
     in
     if case.command == "run" then
-      "run ${case.name} ${want} ${program}/bin/${program.meta.mainProgram}"
+      lib.concatStringsSep " " [
+        "run ${case.name} ${want} env"
+        (lib.escapeShellArgs (lib.mapAttrsToList (n: v: "${n}=${v}") (case.env or { })))
+        "${program}/bin/${program.meta.mainProgram}"
+        (lib.escapeShellArgs (lib.drop 2 (argsOf case)))
+        "<${builtins.toFile "stdin" (case.stdin or "")}"
+      ]
     else if case.command == "test" then
       "tests ${case.name} ${want} ${
         lib.escapeShellArg (toString (case.flags or [ ]))
-      } ${toString (builtins.attrValues program.testBinaries)}"
+      } ${srcOf case} ${toString (builtins.attrValues program.testBinaries)}"
     else
       "";
 
@@ -110,12 +119,12 @@ pkgs.runCommand "per-module"
         fail "$name" "different error output"
     }
     tests() {
-      name=$1 want=$2 flags=$3
-      shift 3
+      name=$1 want=$2 flags=$3 project=$4
+      shift 4
       : >results
       for dir; do
         rm -rf ran
-        kelp compile-module run-tests --tests "$dir" --out ran --except $flags || true
+        kelp compile-module run-tests --tests "$dir" --out ran --project "$project" --except $flags || true
         cat ran/results.jsonl >>results
       done
       diff <(jq -c '.tests[] | [.module, .test, .pure, .status, .line // null]' "$want" | sort) \
