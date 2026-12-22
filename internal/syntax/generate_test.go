@@ -107,7 +107,7 @@ func (g *generator) reqs() string {
 }
 
 func (g *generator) literal() string {
-	return g.pick("1", "0xFF", "1_000", "-5", "\"a\\n\\${\"", "'x'", "'\\''", "True", "()", "\"\"", "\"it's\"",
+	return g.pick("0", "1", "0x0F", "1_000", "-5", "\"a\\n\\${\"", "'x'", "'\\''", "True", "()", "\"\"", "\"it's\"",
 		"\"\"\"\n  a \\\"\"\"\n\n    b\n  \"\"\"")
 }
 
@@ -205,7 +205,7 @@ func (g *generator) match(d int) string {
 		case g.one(4):
 			return g.pick("", "M.") + "Users.find" + g.list("(", ")", g.r.Intn(3), func(int) string { return g.pattern(1, false) }) + body
 		case g.one(6):
-			return g.pick("Go.Ptr<Os.File>", "Os.File", "fn(Int)", "(Int, a)") + " " + g.lower() + body
+			return g.pick("Go.Ptr<Os.File>", "Os.File", "fn(Int)", "(Int, a)") + " " + g.pick(g.lower(), "_") + body
 		}
 		p := g.pick("Some(x)", "None", "[]", "1") // never a bare name
 		if g.one(2) {
@@ -237,7 +237,7 @@ func (g *generator) pattern(d int, alternatives bool) string {
 	case 2:
 		return "(" + sub(0) + ", " + sub(0) + rest + ")"
 	case 3:
-		return "[" + sub(0) + g.pick("", ", ...rest") + "]"
+		return "[" + sub(0) + g.pick("", ", ...rest", ", ...") + "]"
 	case 4:
 		return "(" + sub(0) + ")"
 	case 5:

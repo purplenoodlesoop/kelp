@@ -1379,8 +1379,8 @@ func (p *parser) armPattern() Pattern {
 	return p.parsePattern()
 }
 
-// typeTest parses "Type name" when the tokens have that shape. No other
-// pattern has a lower-case name after something shaped like a type.
+// typeTest parses "Type name" or "Type _" when the tokens have that shape. No other
+// pattern has a lower-case name or "_" after something shaped like a type.
 func (p *parser) typeTest() *TypePat {
 	t := p.cur()
 	if t.Kind != UpperIdent && t.Kind != LParen && t.Kind != KwFn {
@@ -1398,8 +1398,6 @@ func (p *parser) typeTest() *TypePat {
 		tp.Name = &Name{Loc: Loc{n.Span}, Text: n.Text}
 	case Underscore:
 		p.advance()
-		p.errorf(CodeBadName, n.Span, "a type test names the value: Type name -> ...")
-		tp.Name = &Name{Loc: Loc{n.Span}}
 	default:
 		p.errExpected("a name after the type")
 		tp.Name = &Name{Loc: Loc{p.emptyPrev()}}
@@ -1636,32 +1634,39 @@ func (p *parser) parenPattern() Pattern {
 	return t
 }
 
-// arrayPattern parses "[]", "[a, b]" and "[first, ...rest]".
+// arrayPattern parses "[]", "[a, b]", "[first, ...rest]" and
+// "[first, ...]".
 func (p *parser) arrayPattern() Pattern {
 	open := p.advance()
 	a := &ArrayPat{Elems: []Pattern{}}
 	p.commaList(RBracket, canStartField, func() {
 		t := p.cur()
 		if a.Rest != nil {
-			p.errorf(CodeRest, a.Rest.Range, "\"...rest\" comes last in a pattern")
+			p.errorf(CodeRest, a.Rest.Range, "\"...\" comes last in a pattern")
 		}
 		if t.Kind != Ellipsis {
 			a.Elems = append(a.Elems, p.parsePattern())
 			return
 		}
 		p.advance()
-		a.Rest = &Rest{Name: &Name{Loc: Loc{p.emptyPrev()}}}
-		if n := p.cur(); n.Kind == LowerIdent {
+		a.Rest = &Rest{}
+		switch n := p.cur(); n.Kind {
+		case LowerIdent:
 			p.advance()
 			a.Rest.Name = &Name{Loc: Loc{n.Span}, Text: n.Text}
-		} else {
-			p.got(Underscore)
-			p.errorf(CodeRest, t.Span, "in an array pattern \"...\" names the rest: [first, ...rest]")
+		case Underscore:
+			p.advance()
+			p.report(diag.Errorf(CodeRest, n.Span, "a rest without a name is written \"...\" alone").
+				WithFix("remove the _", diag.TextEdit{Span: n.Span}))
 		}
 		a.Rest.Range = p.spanFrom(t.Span.Start)
 	})
 	p.expectClose(RBracket, open)
 	a.Range = p.spanFrom(open.Span.Start)
+	if len(a.Elems) == 0 && a.Rest != nil && a.Rest.Name == nil {
+		p.report(diag.Errorf(CodeRest, a.Range, "a pattern that skips everything is written _").
+			WithFix("write _", diag.TextEdit{Span: a.Range, NewText: "_"}))
+	}
 	return a
 }
 

@@ -6,18 +6,17 @@
       Params: []
       Body: (Block 1:11-6:2
         Stmts: [
-          (BindStmt 2:3-2:63
+          (BindStmt 2:3-2:58
             Pattern: (WildcardPat 2:3-2:4)
-            Value: (Tuple 2:7-2:63
+            Value: (Tuple 2:7-2:58
               Elems: [
                 (IntLit 2:8-2:10 Text="42" Value=42)
                 (IntLit 2:12-2:13 Text="0" Value=0)
-                (IntLit 2:15-2:18 Text="007" Value=7)
-                (IntLit 2:20-2:29 Text="1_000_000" Value=1000000)
-                (IntLit 2:31-2:35 Text="0xFF" Value=255)
-                (IntLit 2:37-2:48 Text="0xdead_beef" Value=3735928559)
-                (IntLit 2:50-2:56 Text="0b1010" Value=10)
-                (IntLit 2:58-2:62 Text="0o17" Value=15)]))
+                (IntLit 2:15-2:24 Text="1_000_000" Value=1000000)
+                (IntLit 2:26-2:30 Text="0xFF" Value=255)
+                (IntLit 2:32-2:43 Text="0xdead_beef" Value=3735928559)
+                (IntLit 2:45-2:51 Text="0b1010" Value=10)
+                (IntLit 2:53-2:57 Text="0o17" Value=15)]))
           (BindStmt 3:3-3:67
             Pattern: (WildcardPat 3:3-3:4)
             Value: (Tuple 3:7-3:67

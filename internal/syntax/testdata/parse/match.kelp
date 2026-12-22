@@ -26,6 +26,7 @@ Int patterns(Value p) {
     [a, b] -> 23,
     [first, ...rest] -> 24,
     [...all] -> 25,
+    [first, ...] -> 0,
     Some(1 | 2) -> 26,
     Circle(...) | Rect(...) -> 27,
     1 | 2 | 3 -> 28,
@@ -57,6 +58,7 @@ String typeTests(Go.Error err) {
     fn[Go]() callback -> "function",
     Go.Slice<String> names -> "names",
     (Int, Int) pair -> "pair",
+    Os.LinkError _ -> "link",
     else -> "other"
   }
 }

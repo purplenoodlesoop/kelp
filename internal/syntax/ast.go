@@ -800,8 +800,8 @@ type LitPat struct {
 }
 
 // Rest is "..." closing a pattern: the fields not mentioned are skipped
-// (Name nil), or, in an array pattern, "...rest" binds the remaining
-// elements (Name set).
+// (Name nil). In an array pattern "...rest" binds the remaining elements
+// (Name set) and "..." skips them (Name nil).
 type Rest struct {
 	Loc
 	Name *Name
@@ -852,7 +852,8 @@ type RecordPat struct {
 	Rest   *Rest
 }
 
-// ArrayPat is "[]", "[a, b]" or "[first, ...rest]" (Rest set, with a Name).
+// ArrayPat is "[]", "[a, b]" or "[first, ...rest]" (Rest set, with a
+// Name) or "[first, ...]" (Rest set, Name nil, at least one element).
 type ArrayPat struct {
 	Loc
 	Elems []Pattern
@@ -873,7 +874,8 @@ type OrPat struct {
 }
 
 // TypePat is "Type name", a test of a Go value's dynamic type. It is only
-// ever the whole pattern of a PatternArm.
+// ever the whole pattern of a PatternArm. Name is nil for "Type _", which
+// tests the type and binds nothing.
 type TypePat struct {
 	Loc
 	Type Type

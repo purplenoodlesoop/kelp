@@ -67,11 +67,11 @@ The tree for the syntax of 2026-12-22. Old nodes were replaced, not kept.
 |---|---|---|
 | `OpArm` | `Effect *QualName` and `Op *Name` replace the old `Op *QualName`; the effect is always present | That it is an effect with that operation, arity, irrefutable parameters |
 | `PatternArm.Guard` | New | Type `Bool`, purity, no effect on exhaustiveness |
-| `TypePat` | New: `Go.Ptr<X> p`, only as the whole pattern of a `PatternArm` | That the type is one a Go value can be tested for |
+| `TypePat` | New: `Go.Ptr<X> p`, only as the whole pattern of a `PatternArm`. `Name` is nil for a nameless test, `Os.PathError _`: it binds nothing | That the type is one a Go value can be tested for |
 | `VariantPat` | `Args` is `[]*FieldPat` (`Name` nil when unnamed), `Rest` for `...`. When any argument is named, every unnamed one is a bare variable. `None()` does not occur | As for `Call`: `FieldPat.BareName` is the field of that name if the fields are named, else a positional variable. A field that is neither mentioned nor covered by `Rest` |
 | `RecordPat` | Closed: fields not mentioned are an error without `Rest`; `Punned` is gone | |
 | `TuplePat.Rest` | New: `(first, ...)`, with at least one element | The tuple's size |
-| `ArrayPat` | New; `Rest.Name` is always set | |
+| `ArrayPat` | New. `Rest` nil: exactly these elements. `Rest` with a `Name`: `[first, ...rest]`. `Rest` with `Name` nil: `[first, ...]`, any further elements, bound to nothing; it then has at least one element | |
 | `AsPat`, `OrPat` | New. `OrPat` occurs only inside match arms, which include operation arms | That alternatives bind the same names at the same types |
 | `LitPat` | `Neg` is gone: the sign is in `IntLit.Neg`. `Lit` may be a `CharLit` | Float patterns are still accepted here (`check.CodeFloatPattern`) |
 
@@ -87,7 +87,7 @@ standard library.
 - `;` is reported (E0110) with a fix, then treated as a line break, so `a = 1; a` recovers as two steps.
 - `:` is reported (E0115) and skipped; in the old `name: Type` shape the fix rewrites it as `Type name`, and the parser recovers the field or parameter as if written that way.
 - `=>` is reported (E0123) with a fix and lexed as `->`.
-- A number running into letters (`12abc`, `0X1F`, `1E9`) is one error. `1e+9` is not an exponent. Leading zeros are allowed and decimal (`007`). `.5` and `5.` get a fix.
+- A number running into letters (`12abc`, `0X1F`, `1E9`) is one error. `1e+9` is not an exponent. A leading zero in the whole part of a decimal number, integer or float (`007`, `00.5`), is an error with a fix; in an exponent it is accepted (`1e09`). `.5` and `5.` get a fix.
 - Identifiers are ASCII; a non-ASCII letter is E0101 with a message saying so. A leading byte-order mark is skipped and still counts in columns.
 - Newline token spans cover the line break itself (`line:col` to `line+1:1`); comments exclude the line break and any `\r`.
 - A string with interpolation is several tokens, `StrHead`, `StrMid`, `StrTail`, which nest like brackets. The matching `}` is found by a scan before the expression is lexed, so the three are always balanced and an unbalanced bracket inside `${...}` cannot swallow the rest of the string.
@@ -106,6 +106,7 @@ standard library.
 - `|` binds weaker than anything in a pattern; `as` beside `|` needs parentheses, because `A | B as x` could mean either. Parentheses do not hide a bare variable: `(x) -> e` is still E0120.
 - A guard ends at the first `->` at bracket depth 0, so in `Some(x) if (a) -> b` the guard is `(a)`. A lambda in a guard is written in parentheses.
 - `()`, `None()` and `type Stop()`: empty parentheses after a declared variant or in a variant's pattern are an error (E0140). In an expression they are left to the checker, because `Os.Getpid()` has the same shape.
+- A pattern that skips everything is written `_`, so `(...)` and `[...]` are errors with that fix.
 - A `///` block that is not directly before something it can document is an error (E0135), except at the top of the file. It can document declarations, variants, fields, parameters, operations and methods. The error is left out when the file has other syntax errors.
 - An instance method written with types (`eq(Int a, Int b)`) or a result type is an error; the names are kept.
 - Earlier syntax is reported once per construct with E0123 and a fix where it is mechanical: `export`, `-> T` after parameters, `Unit`, requirements in braces, `(A) -> B` types, records, updates and record types in braces, type bodies in braces, `let`, `data`, `handle`, `return(x) ->`, `assert e`, `name(x) = e` as an instance method. Without a fix: operation arms without their effect, record patterns in braces, open records, `! row`, `where`, `test "name" { }`, `deriving`, untyped constants.

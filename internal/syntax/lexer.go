@@ -339,6 +339,7 @@ func (l *lexer) number() {
 	kind := Int
 	var j int
 	var ok bool
+	zeros := 0 // leading zeros (and underscores) of a decimal number
 	switch p := at(i + 1); {
 	case l.src[i] == '0' && p == 'x':
 		j, ok = l.digits(i+2, 16)
@@ -348,6 +349,9 @@ func (l *lexer) number() {
 		j, ok = l.digits(i+2, 8)
 	default:
 		j, ok = l.digits(i, 10)
+		for i+zeros < j-1 && (at(i+zeros) == '0' || at(i+zeros) == '_') {
+			zeros++
+		}
 		if at(j) == '.' && isDigit(at(j+1)) {
 			kind = Float
 			var ok2 bool
@@ -373,9 +377,12 @@ func (l *lexer) number() {
 		d := diag.Errorf(CodeBadNumber, l.span(i, end), "malformed number %q", l.src[i:end])
 		l.diags = append(l.diags, d.WithNote("numbers are written 42, 1_000_000, 0xFF, 0b1010, 0o17, 1.5, 1e9 and 1.5e-9"))
 	case kind == Int && at(j) == '.' && at(j+1) != '.' && !isLetter(at(j+1)):
-		l.errorsFix(CodeBadNumber, i, j+1, "a float needs a digit after its point: "+l.src[i:j]+".0", "add a zero", l.src[i:j]+".0")
+		l.errorsFix(CodeBadNumber, i, j+1, "a float needs a digit after its point: "+l.src[i+zeros:j]+".0", "add a zero", l.src[i+zeros:j]+".0")
 		end = j + 1
 		kind = Float
+	case zeros > 0:
+		l.diags = append(l.diags, diag.Errorf(CodeBadNumber, l.span(i, end), "a decimal number has no leading zero: %s", l.src[i+zeros:end]).
+			WithFix("remove the leading zeros", diag.TextEdit{Span: l.span(i, i+zeros)}))
 	}
 	l.emit(kind, i, end)
 	l.i = end
