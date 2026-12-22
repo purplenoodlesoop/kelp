@@ -1,0 +1,29 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0200",
+        "file": "Main.kelp",
+        "line": 7,
+        "col": 3,
+        "message": "Array is not a module, an effect or a class in scope"
+      },
+      {
+        "code": "E0200",
+        "file": "Main.kelp",
+        "line": 10,
+        "col": 3,
+        "message": "unknown type Chan"
+      },
+      {
+        "code": "E0200",
+        "file": "Main.kelp",
+        "line": 14,
+        "col": 10,
+        "message": "unknown type ToJson"
+      }
+    ]
+  }
+}

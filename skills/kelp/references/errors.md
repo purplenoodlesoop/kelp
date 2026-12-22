@@ -141,14 +141,17 @@ import Std.Time
 Int one = 1
 ```
 
-The notes of E0200 guess, and guess wrong when an import is what is missing.
-Before you follow one, check:
+When the import is what is missing, the note says so, and `--json` carries the
+edit:
 
-- `Array is a type, not a module: write length`: `import Std.Array` is missing.
-- `Lines is not a module ... import Std.Lines` for a module of your own: `import
-  Lines`.
-- `unknown type Chan, did you mean Char`, `unknown type ToJson, did you mean Json`:
-  add the name to the list, `import Std.Chan (Chan)`.
+- `Array.length(xs)` without the module: add `import Std.Array`. The same holds
+  for `String`, `Char` and the number types.
+- A type, class or effect of an imported module, written bare and not listed:
+  add it to the import's list, `import Std.Chan (Chan)`,
+  `import Std.Json (Json, ToJson)`.
+
+The other notes of E0200 guess. `Lines is not a module ... import Std.Lines` for
+a module of your own means `import Lines`.
 
 E0214, a name bound twice. Choose a new name.
 

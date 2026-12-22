@@ -1,0 +1,19 @@
+import Std.Chan
+import Std.Json (Json)
+
+type Name(String)
+
+Int count(Array<Int> xs) {
+  Array.length(xs)
+}
+
+f(Chan<Int> _channel) {
+  ()
+}
+
+instance ToJson<Name> {
+  toJson(value, _options) {
+    Name(text) = value
+    Json.JString(text)
+  }
+}
