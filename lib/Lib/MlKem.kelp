@@ -5,7 +5,7 @@
 /// `github.com/cloudflare/circl`, which has the 2,400-byte form that OpenSSL writes.
 
 import Lib.Key (Key)
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Go
 import go "crypto/mlkem" as Mlkem
 import go "github.com/cloudflare/circl/kem" as Kem
@@ -135,3 +135,8 @@ Key _secret(Bytes shared) {
 }
 
 instance Eq<PublicKey>
+
+instance Binary<PublicKey> {
+  fromBytes(bytes) { parse(bytes) },
+  toBytes(key) { toBytes(key) }
+}

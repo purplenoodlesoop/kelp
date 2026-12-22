@@ -4,15 +4,18 @@
 ///     protoc --kelp_out=src --kelp_opt=module=Island.Wire island/v1/island.proto
 ///     kelp fmt src/Island/Wire.kelp
 ///
+/// With `--kelp_opt=types=island/v1/island.types` fields have types of Kelp's, as `Types` says.
+///
 /// Without `module`, which is for a single file, `island/v1/island.proto` becomes the module
 /// `Island.V1.Island`.
 
-import Lib.Protobuf (ProtobufError)
+import Lib.Protobuf
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.Map (Map)
 import Std.Process
+import Std.Set
 import Std.String
 import go "io" as Io
 import go "os" as Os
@@ -20,9 +23,10 @@ import Descriptor (File, Message, Output, Request, Response)
 import Module (Context)
 import Names
 import Naming
+import Types (FieldType)
 
 main[Go]() {
-  match try(() -> _write(respond(_readAll()))) {
+  match try(() -> _run()) {
     Ok(_) -> (),
     Err(message) -> {
       Process.printError("protoc-gen-kelp: " ++ message)
@@ -33,15 +37,14 @@ main[Go]() {
 
 /// The answer to protoc's request, both as messages. What is wrong with a `.proto` is part of the
 /// answer, for protoc to show.
-Bytes respond[Fail<String>](Bytes request) {
-  Request wanted = mapError(Protobuf.errorMessage, () -> Protobuf.decode(request))
-  Protobuf.encode(match try(() -> generate(wanted)) {
+Bytes respond(Request request, String types) {
+  Protobuf.encode(match try(() -> generate(request, Types.parse(types))) {
     Ok(files) -> Response(error = None, features = 1, files),
     Err(message) -> Response(error = Some(message), features = 1, files = [])
   })
 }
 
-Array<Output> generate[Fail<String>](Request request) {
+Array<Output> generate[Fail<String>](Request request, Map<String, FieldType> types) {
   modules =
     Map.fromArray(Functor.map(request.files, (file) -> (file.name, _moduleOf(request, file))))
   names = Foldable.fold(request.files, Empty.empty(), (all, file) -> all ++ Naming.namesOf(file))
@@ -51,6 +54,12 @@ Array<Output> generate[Fail<String>](Request request) {
   })
   entries = Monad.flatMap(request.files, _entriesOf)
   wanted = Array.filter(request.files, (file) -> Array.contains(request.wanted, file.name))
+  fields = Set.fromArray(Monad.flatMap(request.files, _fieldsOf))
+  Foldable.forEach(Map.keys(types), (field) ->
+    if !Set.contains(fields, field) {
+      fail("the file of types has ${String.slice(field, 1, 1000)}, which is no field of a message")
+    }
+  )
   Functor.map(wanted, (file) -> {
     if file.syntax != "proto3" { fail("${file.name} is not proto3") }
     module = getOr(Map.get(modules, file.name), "")
@@ -60,6 +69,7 @@ Array<Output> generate[Fail<String>](Request request) {
       names,
       modules = Map.fromArray(places),
       files = modules,
+      types,
       entries = Map.fromArray(entries),
       comments = _commentsOf(file)
     ))
@@ -68,13 +78,27 @@ Array<Output> generate[Fail<String>](Request request) {
 }
 
 String _moduleOf(Request request, File file) {
-  match (String.stripPrefix(request.parameter, "module="), request.wanted) {
+  match (_parameter(request, "module"), request.wanted) {
     (Some(module), [only]) if only == file.name -> module,
     else -> {
       path = getOr(String.stripSuffix(file.name, ".proto"), file.name)
       String.join(Functor.map(String.split(path, "/"), Names.typeName), ".")
     }
   }
+}
+
+// The value of `name=value` among the parameters, which protoc joins with commas.
+Option<String> _parameter(Request request, String name) {
+  given = Array.filterMap(String.split(request.parameter, ","), (parameter) ->
+    String.stripPrefix(parameter, name ++ "=")
+  )
+  Array.last(given)
+}
+
+Array<String> _fieldsOf(File file) {
+  Monad.flatMap(Naming.messagesOf(file), (place) ->
+    Functor.map(place.message.fields, (field) -> "${place.path}.${field.name}")
+  )
 }
 
 Map<Array<Int32>, String> _commentsOf(File file) {
@@ -96,6 +120,16 @@ Array<(String, Message)> _entriesIn(String before, Message message) {
   } else {
     Monad.flatMap(message.messages, (inner) -> _entriesIn(path, inner))
   }
+}
+
+_run[Go, Fail<String>]() {
+  bytes = _readAll()
+  Request request = mapError(Protobuf.errorMessage, () -> Protobuf.decode(bytes))
+  types = match _parameter(request, "types") {
+    Some(path) -> mapError(Go.errorMessage, () -> Go.bytesToString(Os.ReadFile(path))),
+    None -> ""
+  }
+  _write(respond(request, types))
 }
 
 Bytes _readAll[Go, Fail<String>]() {

@@ -156,13 +156,6 @@ class FromJson<a> {
   }
 }
 
-/// Types that can be the keys of a JSON object: `String`, the integers, and types you add.
-class JsonKey<k> {
-  String toKey(k key),
-  /// `None` when the text is not such a key.
-  Option<k> fromKey(String text)
-}
-
 // How it works: `_parse` reads a text into a row of values, and a `JsonReader` is one of them.
 // Every instance here, derived ones included, reads from it and writes to a `JsonWriter`. A written
 // instance is given a `Json` value made from the reader, and the other way round, so both kinds
@@ -229,12 +222,12 @@ Array<a> _readItems[FromJson<a>, Fail<JsonError>](JsonReader from, JsonOptions o
   }
 }
 
-Array<(k, v)> _readPairs[JsonKey<k>, FromJson<v>, Fail<JsonError>](
+Array<(k, v)> _readPairs[Textual<k>, FromJson<v>, Fail<JsonError>](
   JsonReader from,
   JsonOptions options
 ) {
   if _kind(from) == 6 {
-    _members(from, (name, value) -> match JsonKey.fromKey(name) {
+    _members(from, (name, value) -> match Textual.parse(name) {
       Some(key) -> (key, FromJson.read(value, options)),
       None -> _mismatch(value, "the name of this field is not a valid key")
     })
@@ -249,13 +242,13 @@ JsonWriter _writeItems[ToJson<a>](Array<a> items, JsonWriter to, JsonOptions opt
   )
 }
 
-JsonWriter _writePairs[JsonKey<k>, ToJson<v>](
+JsonWriter _writePairs[Textual<k>, ToJson<v>](
   Array<(k, v)> entries,
   JsonWriter to,
   JsonOptions options
 ) {
   _endObject(Foldable.fold(entries, _beginObject(to), (written, (key, value)) ->
-    ToJson.write(value, _writeName(written, JsonKey.toKey(key)), options)
+    ToJson.write(value, _writeName(written, Textual.format(key)), options)
   ))
 }
 
@@ -415,22 +408,6 @@ instance FromJson<String> {
   read(from, options) { _string(from) }
 }
 
-instance ToJson<Char> {
-  toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeText(to, String.fromArray([value])) }
-}
-
-instance FromJson<Char> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) {
-    characters = if _kind(from) == 4 { String.toArray(_text(from)) } else { [] }
-    match characters {
-      [character] -> character,
-      else -> _expected("a string of one character", from)
-    }
-  }
-}
-
 instance ToJson<Int> {
   toJson(value, options) { _toTree(value, options) },
   write(value, to, options) { _writeInt(to, value) }
@@ -587,22 +564,22 @@ instance FromJson<Array<a>>[FromJson<a>] {
   read(from, options) { _readItems(from, options) }
 }
 
-instance ToJson<Map<k, v>>[JsonKey<k>, ToJson<v>] {
+instance ToJson<Map<k, v>>[Textual<k>, ToJson<v>] {
   toJson(value, options) { _toTree(value, options) },
   write(value, to, options) { _writePairs(Map.toArray(value), to, options) }
 }
 
-instance FromJson<Map<k, v>>[JsonKey<k>, Hash<k>, FromJson<v>] {
+instance FromJson<Map<k, v>>[Textual<k>, Hash<k>, FromJson<v>] {
   fromJson(value, options) { _fromTree(value, options) },
   read(from, options) { Map.fromArray(_readPairs(from, options)) }
 }
 
-instance ToJson<SortedMap<k, v>>[JsonKey<k>, ToJson<v>] {
+instance ToJson<SortedMap<k, v>>[Textual<k>, ToJson<v>] {
   toJson(value, options) { _toTree(value, options) },
   write(value, to, options) { _writePairs(SortedMap.toArray(value), to, options) }
 }
 
-instance FromJson<SortedMap<k, v>>[JsonKey<k>, Ord<k>, FromJson<v>] {
+instance FromJson<SortedMap<k, v>>[Textual<k>, Ord<k>, FromJson<v>] {
   fromJson(value, options) { _fromTree(value, options) },
   read(from, options) { SortedMap.fromArray(_readPairs(from, options)) }
 }
@@ -627,36 +604,6 @@ instance FromJson<SortedSet<a>>[Ord<a>, FromJson<a>] {
   read(from, options) { SortedSet.fromArray(_readItems(from, options)) }
 }
 
-instance ToJson<Instant> {
-  toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeText(to, Time.format(value)) }
-}
-
-instance FromJson<Instant> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) {
-    match Time.parse(_string(from)) {
-      Some(instant) -> instant,
-      None -> _expected("a time like 2026-12-22T16:30:00Z", from)
-    }
-  }
-}
-
-instance ToJson<Date> {
-  toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeText(to, Time.formatDate(value)) }
-}
-
-instance FromJson<Date> {
-  fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) {
-    match Time.parseDate(_string(from)) {
-      Some(date) -> date,
-      None -> _expected("a day like 2026-12-22", from)
-    }
-  }
-}
-
 // An error must not show what may be a secret in the wrong form.
 instance FromJson<Secret<a>>[FromJson<a>] {
   fromJson(value, options) { _fromTree(value, options) },
@@ -668,52 +615,28 @@ instance FromJson<Secret<a>>[FromJson<a>] {
   }
 }
 
-instance JsonKey<String> {
-  toKey(key) { key },
-  fromKey(text) { Some(text) }
-}
-
-instance JsonKey<Int> {
-  toKey(key) { Show.show(key) },
-  fromKey(text) { Int.parse(text) }
-}
-
-instance JsonKey<Int8> {
-  toKey(key) { Show.show(key) },
-  fromKey(text) { Monad.flatMap(Int.parse(text), Int8.fromInt) }
-}
-
-instance JsonKey<Int16> {
-  toKey(key) { Show.show(key) },
-  fromKey(text) { Monad.flatMap(Int.parse(text), Int16.fromInt) }
-}
-
-instance JsonKey<Int32> {
-  toKey(key) { Show.show(key) },
-  fromKey(text) { Monad.flatMap(Int.parse(text), Int32.fromInt) }
-}
-
-instance JsonKey<UInt8> {
-  toKey(key) { Show.show(key) },
-  fromKey(text) { Monad.flatMap(Int.parse(text), UInt8.fromInt) }
-}
-
-instance JsonKey<UInt16> {
-  toKey(key) { Show.show(key) },
-  fromKey(text) { Monad.flatMap(Int.parse(text), UInt16.fromInt) }
-}
-
-instance JsonKey<UInt32> {
-  toKey(key) { Show.show(key) },
-  fromKey(text) { Monad.flatMap(Int.parse(text), UInt32.fromInt) }
-}
-
-instance JsonKey<UInt64> {
-  toKey(key) { Show.show(key) },
-  fromKey(text) { UInt64.parse(text) }
-}
-
 // Derived instances: encoding
+
+// What is a text by an instance of `Textual`.
+
+instance ToJson<AsText<label, a>>[Textual<a>] {
+  toJson(value, options) { _toTree(value, options) },
+  write(value, to, options) { _writeText(to, Textual.format(value.value)) }
+}
+
+instance FromJson<AsText<label, a>>[Known<label>, Textual<a>] {
+  fromJson(value, options) { _fromTree(value, options) },
+  read(from, options) {
+    text = _string(from)
+    match Textual.parse(text) {
+      Some(value) -> AsText(value),
+      None -> {
+        Label<label> label = Known.label()
+        _mismatch(from, "${Show.show(text)} is not a valid ${label.name}")
+      }
+    }
+  }
+}
 
 instance ToJson<Record<label, fields>>[Known<label>, _ToFields<fields>] {
   toJson(value, options) { _toTree(value, options) },

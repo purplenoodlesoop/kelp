@@ -23,7 +23,7 @@
 import Lib.Base64
 import Std.Array
 import Std.Bits (Bits)
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Float32
 import Std.Go
 import Std.Int
@@ -31,6 +31,8 @@ import Std.Int32
 import Std.Map (Map)
 import Std.Set (Set)
 import Std.String
+import Std.Time (Instant)
+import Std.UInt16
 import Std.UInt32
 import Std.UInt64
 import Std.UInt8
@@ -48,6 +50,8 @@ import go "google.golang.org/protobuf/types/dynamicpb" as DynamicPb
 type ProtobufError =
   /// The bytes are not a message, or a text in them is not UTF-8.
   | ProtobufMalformed(String message)
+  /// A field that must be there is missing, or its content is not of the field's type. `Peer.address`.
+  | ProtobufField(String field, String message)
   /// Messages are nested deeper than 100 levels.
   | ProtobufTooDeep
 
@@ -87,6 +91,7 @@ a fromJson[Message<a>, Described<a>, Fail<ProtobufError>](String text) {
 String errorMessage(ProtobufError error) {
   match error {
     ProtobufMalformed(message) -> message,
+    ProtobufField(field, message) -> "${field} ${message}",
     ProtobufTooDeep -> "messages are nested deeper than 100 levels"
   }
 }
@@ -126,8 +131,15 @@ class Value<a> {
   WireValue toWire(a value, Encoding encoding),
   /// `depth` is how many messages the value is inside.
   a fromWire[Fail<ProtobufError>](WireValue wire, Encoding encoding, Int depth),
-  /// The value of a field that is missing.
-  a missing(),
+  /// The value of a field that is missing. A message with fields that must be there has none.
+  a missing() {
+    unreachable("a message is inside an Option, an Array or a Map")
+  },
+  /// How such a value looks on the wire.
+  Kind<a> kind(Encoding encoding) {
+    a missing = Value.missing()
+    Kind(example = Value.toWire(missing, encoding))
+  },
   /// The fields that hold the value, with their numbers. The default is one, or none for the
   /// value of a missing field.
   Array<(Int, WireValue)> toFields(a value, FieldFormat format) {
@@ -136,12 +148,12 @@ class Value<a> {
   },
   /// The value among the fields of a message. The default takes the last that fits.
   a fromFields[Fail<ProtobufError>](Array<(Int, WireValue)> fields, FieldFormat format, Int depth) {
-    a missing = Value.missing()
-    wires = _ofField(fields, format.number, Value.toWire(missing, format.value))
+    Kind<a> kind = Value.kind(format.value)
+    wires = _ofField(fields, format.number, kind.example)
     // All are read, so that a broken one is an error also when it does not count.
     getOr(
       Array.last(Functor.map(wires, (wire) -> Value.fromWire(wire, format.value, depth))),
-      missing
+      Value.missing()
     )
   },
   /// The choice of a `oneof` that the fields hold. The default is for all other types.
@@ -150,6 +162,9 @@ class Value<a> {
   }
 }
 
+/// A value that is written like all of a type.
+type Kind<a>(WireValue example)
+
 /// The number of an enum's value, for a written instance of `Value`.
 WireValue enumToWire(Int32 number) {
   WireVarint(_unsigned(Int.fromInt32(number)))
@@ -157,6 +172,78 @@ WireValue enumToWire(Int32 number) {
 
 Int32 enumFromWire(WireValue wire) {
   _toInt32(_numberIn(wire))
+}
+
+// Fields with a type that is not one of Protocol Buffers, for the code that `protoc-gen-kelp` writes
+// from a file of types. `field` is the name for a message: `Peer.address`.
+
+/// `kind` of every message.
+Kind<a> messageKind() {
+  Kind(example = WireBytes(Empty.empty()))
+}
+
+/// The content of a field that must be there. A field that has its default is as good as missing.
+a required[Value<a>, Eq<a>, Fail<ProtobufError>](String field, a value) {
+  if value == Value.missing() { fail(ProtobufField(field, message = "is missing")) } else { value }
+}
+
+/// The content of an `optional` field that must be there.
+a there[Fail<ProtobufError>](String field, Option<a> value) {
+  orFail(value, ProtobufField(field, message = "is missing"))
+}
+
+/// The content of a field, `None` for the default.
+Option<a> present[Value<a>, Eq<a>](a value) {
+  if value == Value.missing() { None } else { Some(value) }
+}
+
+/// What to write for a field, the default for `None`.
+a orMissing[Value<a>](Option<a> value) {
+  match value {
+    Some(content) -> content,
+    None -> Value.missing()
+  }
+}
+
+a textOf[Textual<a>, Fail<ProtobufError>](String field, String text) {
+  _orInvalid(field, Textual.parse(text))
+}
+
+a binaryOf[Binary<a>, Fail<ProtobufError>](String field, Bytes bytes) {
+  _orInvalid(field, Binary.fromBytes(bytes))
+}
+
+UInt16 uint16Of[Fail<ProtobufError>](String field, UInt32 number) {
+  _orInvalid(field, UInt16.fromInt(Int.fromUInt32(number)))
+}
+
+UInt8 uint8Of[Fail<ProtobufError>](String field, UInt32 number) {
+  _orInvalid(field, UInt8.fromInt(Int.fromUInt32(number)))
+}
+
+UInt32 ofUInt16(UInt16 number) {
+  getOr(UInt32.fromInt(Int.fromUInt16(number)), 0)
+}
+
+UInt32 ofUInt8(UInt8 number) {
+  getOr(UInt32.fromInt(Int.fromUInt8(number)), 0)
+}
+
+/// The time so many seconds after the start of 1970.
+Instant instantOf[Fail<ProtobufError>](String field, UInt64 seconds) {
+  _orInvalid(field, Functor.map(Int.fromUInt64(seconds), Time.fromUnix))
+}
+
+/// A time before 1970 has no such number and gives 0.
+UInt64 secondsOf(Instant instant) {
+  getOr(UInt64.fromInt(Time.toUnix(instant)), 0)
+}
+
+a _orInvalid[Fail<ProtobufError>](String field, Option<a> read) {
+  match read {
+    Some(value) -> value,
+    None -> fail(ProtobufField(field, message = "is not valid"))
+  }
 }
 
 // The JSON form, over Go's own implementation of it
@@ -558,8 +645,8 @@ instance Value<Option<a>>[Value<a>] {
     if format.number == 0 {
       Value.fromChoice(fields, depth)
     } else {
-      a missing = Value.missing()
-      match _ofField(fields, format.number, Value.toWire(missing, format.value)) {
+      Kind<a> kind = Value.kind(format.value)
+      match _ofField(fields, format.number, kind.example) {
         [] -> None,
         else -> Some(Value.fromFields(fields, format, depth))
       }
@@ -581,8 +668,8 @@ instance Value<Array<a>>[Value<a>] {
     }
   },
   fromFields(fields, format, depth) {
-    a missing = Value.missing()
-    example = Value.toWire(missing, format.value)
+    Kind<a> kind = Value.kind(format.value)
+    example = kind.example
     wires = Monad.flatMap(fields, (field) -> match field {
       (number, wire) if number == format.number && _isSameKind(wire, example) -> [wire],
       (number, WireBytes(bytes)) if number == format.number -> _unpack(bytes, example),
@@ -640,6 +727,7 @@ instance Value<Record<label, fields>>[_Fields<fields>] {
     Record(fields = _Fields.fromFields(_read(_bytesIn(wire)), depth + 1))
   },
   missing() { Record(fields = _Fields.missing()) },
+  kind(encoding) { messageKind() },
   // As the field of a `oneof` with a single choice it is that choice.
   toFields(value, format) {
     if format.number == 0 {
@@ -649,8 +737,8 @@ instance Value<Record<label, fields>>[_Fields<fields>] {
     }
   },
   fromChoice(found, depth) {
-    fields missing = _Fields.missing()
-    Functor.map(_lastChoice(found, _Fields.toChoice(missing)), (choice) -> {
+    _Choices<fields> known = _Fields.choice()
+    Functor.map(_lastChoice(found, known.examples), (choice) -> {
       (_, own) = choice
       Record(fields = _Fields.fromFields(own, depth))
     })
@@ -676,6 +764,8 @@ class _Fields<a> {
   // The one field of a variant: with its number and whatever its value, for a
   // choice; and on its own, for the number of an unknown enum value.
   Array<(Int, WireValue)> toChoice(a fields),
+  // What such a choice looks like.
+  _Choices<a> choice(),
   WireValue toOne(a fields),
   a fromOne[Fail<ProtobufError>](WireValue wire)
 }
@@ -685,6 +775,7 @@ instance _Fields<NoFields> {
   fromFields(found, depth) { NoFields },
   missing() { NoFields },
   toChoice(fields) { [] },
+  choice() { _Choices(examples = []) },
   toOne(fields) { WireVarint(0) },
   fromOne(wire) { NoFields }
 }
@@ -706,6 +797,12 @@ instance _Fields<Field<label, t, rest>>[Known<label>, Value<t>, _Fields<rest>] {
     Label<label> label = Known.label()
     format = _formatOf(label.external)
     [(format.number, Value.toWire(fields.value, format.value))]
+  },
+  choice() {
+    Label<label> label = Known.label()
+    format = _formatOf(label.external)
+    Kind<t> kind = Value.kind(format.value)
+    _Choices(examples = [(format.number, kind.example)])
   },
   toOne(fields) { Value.toWire(fields.value, Varint) },
   fromOne(wire) { Field(value = Value.fromWire(wire, Varint, 0), rest = _Fields.missing()) }
@@ -853,13 +950,13 @@ instance _Cases<Case<label, fields, rest>>[Known<label>, _Fields<fields>, _Cases
     }
   },
   choices() {
-    fields missing = _Fields.missing()
+    _Choices<fields> own = _Fields.choice()
     _Choices<rest> others = _Cases.choices()
-    _Choices(examples = _Fields.toChoice(missing) ++ others.examples)
+    _Choices(examples = own.examples ++ others.examples)
   },
   ofChoice(number, fields, depth) {
-    fields missing = _Fields.missing()
-    if Array.isEmpty(_ofNumber(_Fields.toChoice(missing), number)) {
+    _Choices<fields> own = _Fields.choice()
+    if Array.isEmpty(_ofNumber(own.examples, number)) {
       OtherCase(_Cases.ofChoice(number, fields, depth))
     } else {
       IsCase(_Fields.fromFields(fields, depth))

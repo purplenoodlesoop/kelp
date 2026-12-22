@@ -14,7 +14,9 @@ import (
 
 // Derivation (SPEC.md section 8). When no instance is written for a type, a
 // class has one for it if it has one for the type's view: Record<...> for a
-// product, Variants<...> for a type with several variants. The instance is
+// product, Variants<...> for a type with several variants. A type with an
+// instance of Textual is viewed as AsText<...> by a class that has an instance
+// for it. The instance is
 // derived once per module, class and type constructor, with the
 // requirements that its parts turn out to have on the type's variables, and
 // the emitter converts the dictionary of the view (core.Derived).
@@ -71,6 +73,7 @@ type viewShape struct {
 	products []viewProduct // one, or one per variant
 	label    types.Label
 	variants bool
+	text     bool // viewed as AsText
 	data     *types.DataInfo
 	view     types.Type
 	to, from *core.Lambda // built once, for every class (viewFuncs)
@@ -210,7 +213,7 @@ func ctorForm(ct *types.CtorInfo) types.Form {
 
 func isViewType(q types.QName) bool {
 	switch q {
-	case types.ViewRecord, types.ViewField, types.ViewNoFields, types.ViewVariants, types.ViewCase, types.ViewNoCases:
+	case types.ViewRecord, types.ViewField, types.ViewNoFields, types.ViewVariants, types.ViewCase, types.ViewNoCases, types.ViewAsText:
 		return true
 	}
 	return false
@@ -234,6 +237,9 @@ func (c *checker) fieldViews(p viewProduct) []types.Type {
 func (c *checker) fieldsView(p viewProduct) types.Type { return c.fieldViews(p)[0] }
 
 func (c *checker) viewType(s *viewShape) types.Type {
+	if s.text {
+		return c.viewCon(types.ViewAsText, types.LabelCon(s.label), s.typ)
+	}
 	if !s.variants {
 		return c.viewCon(types.ViewRecord, types.LabelCon(s.label), c.fieldsView(s.products[0]))
 	}
@@ -245,6 +251,23 @@ func (c *checker) viewType(s *viewShape) types.Type {
 	return c.viewCon(types.ViewVariants, types.LabelCon(s.label), cases)
 }
 
+// asText returns the shape of a type that a class takes as a text: the class
+// has an instance for AsText and the type one of Textual. It is nil otherwise.
+func (c *checker) asText(cl *types.ClassInfo, t types.Type) *viewShape {
+	if c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewAsText}] == nil {
+		return nil
+	}
+	head, ok := types.HeadName(t)
+	if !ok {
+		return nil
+	}
+	in := c.instances[types.InstanceID{Class: types.TextualClass, Head: head}]
+	if in == nil {
+		return nil
+	}
+	return &viewShape{head: head, typ: in.info.Type, vars: in.info.Vars, text: true, label: types.Label{Name: head.Name}}
+}
+
 // canDerive reports whether a class takes part in derivation; why explains
 // it when that could be expected.
 func (c *checker) canDerive(cl *types.ClassInfo) (why string, ok bool) {
@@ -253,7 +276,8 @@ func (c *checker) canDerive(cl *types.ClassInfo) (why string, ok bool) {
 	}
 	_, records := c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewRecord}]
 	_, variants := c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewVariants}]
-	if !records && !variants {
+	_, texts := c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewAsText}]
+	if !records && !variants && !texts {
 		return "", false
 	}
 	if m := c.effectOfParam(cl); m != "" {
@@ -265,6 +289,10 @@ func (c *checker) canDerive(cl *types.ClassInfo) (why string, ok bool) {
 // unfit says why a class that takes part in derivation is not derived for a
 // type of this shape, "" when it is.
 func (c *checker) unfit(cl *types.ClassInfo, s *viewShape) string {
+	has := func(head types.QName) bool { return c.instances[types.InstanceID{Class: cl.Name, Head: head}] != nil }
+	if !has(types.ViewRecord) && !has(types.ViewVariants) {
+		return fmt.Sprintf("%s is for types that are a text: an instance of Textual gives it to one", c.qualify(cl.Name))
+	}
 	if s.variants && c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewVariants}] == nil {
 		return fmt.Sprintf("%s is derived for types with one variant only", c.qualify(cl.Name))
 	}
@@ -277,6 +305,9 @@ func (c *checker) unfit(cl *types.ClassInfo, s *viewShape) string {
 // shared returns the shape that all classes derived for a type use.
 func (c *checker) shared(s *viewShape) *viewShape {
 	head := s.head.String()
+	if s.text {
+		head = "text " + head
+	}
 	if known := c.shapes[head]; known != nil {
 		return known
 	}
@@ -294,12 +325,18 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 	if why, ok := c.canDerive(cl); !ok {
 		return nil, why
 	}
-	shape, why := c.derivable(t)
+	shape := c.asText(cl, t)
 	if shape == nil {
-		return nil, why
-	}
-	if why := c.unfit(cl, shape); why != "" {
-		return nil, why
+		var why string
+		if shape, why = c.derivable(t); shape == nil {
+			if why != "" && c.instances[types.InstanceID{Class: class, Head: types.ViewAsText}] != nil {
+				why += ". For a type that is written as a text, an instance of Textual is enough"
+			}
+			return nil, why
+		}
+		if why := c.unfit(cl, shape); why != "" {
+			return nil, why
+		}
 	}
 	shape = c.shared(shape)
 	head := shape.head.String()
@@ -709,6 +746,12 @@ func (b *viewBuilder) fieldsPat(p viewProduct, ps []core.Pattern) core.Pattern {
 func (b *viewBuilder) to() *core.Lambda {
 	return b.lambda(b.s.typ, b.view, func(x *core.Var) core.Expr {
 		m := &core.Match{Info: b.info(b.view), Scrutinee: b.local(x)}
+		if b.s.text {
+			v := b.c.freshVar("value", b.s.typ)
+			pat := &core.PVar{Info: b.info(b.s.typ), Var: v}
+			m.Arms = []*core.Arm{{Span: b.span, Pat: pat, Body: b.build(b.view, 0, b.local(v))}}
+			return m
+		}
 		for i, p := range b.s.products {
 			vs, ps := b.vars(p)
 			body := b.fields(p, vs)
@@ -725,6 +768,12 @@ func (b *viewBuilder) to() *core.Lambda {
 
 func (b *viewBuilder) from() *core.Lambda {
 	return b.lambda(b.view, b.s.typ, func(x *core.Var) core.Expr {
+		if b.s.text {
+			v := b.c.freshVar("value", b.s.typ)
+			pat := b.match(b.view, 0, &core.PVar{Info: b.info(b.s.typ), Var: v})
+			return &core.Match{Info: b.info(b.s.typ), Scrutinee: b.local(x), Arms: []*core.Arm{
+				{Span: b.span, Pat: pat, Body: b.local(v)}}}
+		}
 		if !b.s.variants {
 			p := b.s.products[0]
 			vs, ps := b.vars(p)

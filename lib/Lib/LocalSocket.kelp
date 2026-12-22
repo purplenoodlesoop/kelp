@@ -208,5 +208,5 @@ Bool _isAnswering[Go](String path) {
 }
 
 a _failing[Fail<SocketError>, r](a fn[Fail<Go.Error>, r]() action) {
-  mapError(action, (error) -> SocketFailed(message = Go.errorMessage(error)))
+  mapError((error) -> SocketFailed(message = Go.errorMessage(error)), action)
 }

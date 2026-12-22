@@ -1,0 +1,70 @@
+/// A class that takes numbers, and every type that is a text.
+
+import Std.Array
+
+type Value = Number(Int) | Written(String)
+
+class Cell<a> {
+  Value toCell(a value),
+  Option<a> ofCell(Value value),
+  /// Goes through the view when the program runs: `Functor.map` gets a part of it.
+  Array<a> several(Value value) {
+    Array.filterMap([value, value], (one) -> Cell.ofCell(one))
+  },
+  String called(a value) {
+    "anything"
+  }
+}
+
+instance Cell<Int> {
+  toCell(value) { Number(value) },
+  ofCell(value) {
+    match value {
+      Number(number) -> Some(number),
+      Written(_) -> None
+    }
+  }
+}
+
+instance Cell<AsText<label, a>>[Known<label>, Textual<a>] {
+  toCell(value) { Written(Textual.format(value.value)) },
+  ofCell(value) {
+    match value {
+      Written(text) -> Functor.map(Textual.parse(text), (read) -> AsText(value = read)),
+      Number(_) -> None
+    }
+  },
+  called(value) {
+    Label<label> label = Known.label()
+    label.name
+  }
+}
+
+/// A class for structures and for texts.
+class Shape<a> {
+  String shape(a value)
+}
+
+instance Shape<Int> {
+  shape(value) { "number" }
+}
+
+instance Shape<AsText<label, a>> {
+  shape(value) { "text" }
+}
+
+instance Shape<Record<label, fields>>[Shape<fields>] {
+  shape(value) { "{${Shape.shape(value.fields)}}" }
+}
+
+instance Shape<Field<label, t, rest>>[Shape<t>, Shape<rest>] {
+  shape(value) { "${Shape.shape(value.value)} ${Shape.shape(value.rest)}" }
+}
+
+instance Shape<NoFields> {
+  shape(value) { "." }
+}
+
+instance Shape<Variants<label, cases>> {
+  shape(value) { "variants" }
+}
