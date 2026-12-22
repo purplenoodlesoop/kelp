@@ -214,19 +214,19 @@ upWhenAnswering200[Test]() {
 
 ## Pure code that Go cannot show to be pure
 
-A hash or a parser gives the same result for the same input, yet its Go code makes
-an object or a slice, so the compiler asks for `Go`. In a module of `Lib`,
-`Go.pure(reason, action)` declares it pure. This is `Lib.Hex`:
+Leave `Go` out first: the compiler proves much by itself (`Lib.Hex` and
+`Lib.Ip` need nothing). What it cannot see through is code that is pure only as a
+whole, such as an object that is made, written to and read. In a module of `Lib`,
+`Go.pure(reason, action)` declares that. From `Lib.Key`:
 
-```kelp from=lib/Lib/Hex.kelp
-/// The bytes of digits in either case, `None` when a character is no digit or their number is odd.
-Option<Bytes> decode(String text) {
-  match try(() ->
-    Go.pure("a new slice read from immutable text", () -> Go.toBytes(Hex.DecodeString(text)))
-  ) {
-    Ok(bytes) -> Some(bytes),
-    Err(_) -> None
-  }
+```kelp from=lib/Lib/Key.kelp
+/// The HMAC-SHA256 of the message.
+Bytes authenticate(Key key, Bytes message) {
+  Go.pure("an HMAC of copies of its arguments, in an object made here", () -> {
+    mac = Hmac.New(() -> Sha256.New(), Go.fromBytes(expose(key.bytes)))
+    _ = _sure("a hash takes every byte", () -> mac.Write(Go.fromBytes(message)))
+    Go.toBytes(mac.Sum(Go.nil))
+  })
 }
 ```
 

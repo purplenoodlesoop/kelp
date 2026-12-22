@@ -90,10 +90,9 @@ import Std.Int
 type BadLine(Int number, String text)
 
 Int total[Fail<BadLine>](Array<String> lines) {
-  Foldable.fold(Array.indexed(lines), 0, (sum, pair) -> {
-    (index, line) = pair
+  Foldable.fold(Array.indexed(lines), 0, (sum, (index, line)) ->
     sum + orFail(Int.parse(line), BadLine(number = index + 1, text = line))
-  })
+  )
 }
 
 totals[Test]() {

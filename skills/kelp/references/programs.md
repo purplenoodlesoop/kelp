@@ -103,9 +103,7 @@ Device phone = Device("phone")
 
 // The actions for each event, when the events come at these seconds.
 Array<Array<Action>> told(Array<(Int, Event)> story) {
-  (_, all) = Foldable.fold(story, (Empty.empty(), []), (sofar, entry) -> {
-    (devices, before) = sofar
-    (second, event) = entry
+  (_, all) = Foldable.fold(story, (Empty.empty(), []), ((devices, before), (second, event)) -> {
     (actions, next) = Heartbeats.step(devices, Time.fromUnix(second), event)
     (next, before ++ [actions])
   })
@@ -197,7 +195,9 @@ theOwnerPerformsTheActions[Test, Async]() {
 
 ## Choices in it
 
-- Time is a source like any other: a task that sends `Tick`. Do not write
+- Time is a source like any other: a task that sends `Tick`, as often as you may be
+  late in noticing that a time is up. `step` finds what is due, so a deadline that
+  moves needs no care. Do not write
   `Task.timeout(rest, () -> Chan.receive(events))` to wait for an event or a
   deadline: when both come together, the event is received and lost.
 - A program of several modules in this shape:
@@ -206,6 +206,7 @@ theOwnerPerformsTheActions[Test, Async]() {
   `Ask(question, Chan<Answer> reply)`, and the owner sends the answer as an action.
 - Events wait in the channel when the owner is busy, 16 of them here; then the
   sources wait too, so memory does not grow.
-- With `Async` in `main`, the first Ctrl-C cancels the tasks and `using` releases
-  what is held. State that must survive is written by an action, with
+- With `Async` in `main`, the first Ctrl-C cancels the tasks, `using` releases what
+  is held, and the program exits with 130. A task notices at its next effect or Go
+  call, so it can stop between two actions, not inside one. State that must survive is written by an action, with
   `File.replace`, before the action that tells anyone about it.

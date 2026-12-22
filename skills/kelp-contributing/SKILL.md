@@ -70,6 +70,10 @@ Reduce it to a small program, add a case `tests/<name>/` with `Main.kelp` and
 Run `go test ./tests -update` to fill in the results, then read them: it also
 records a failing test.
 
+`case.json` holds the code, the place and the message of an error, not its notes
+and fixes. Those are tested beside the checker, in `internal/check/testdata/` (golden
+files, `-update` again) and `TestFixes`.
+
 ## The standard library
 
 `std/Std/<Module>.kelp` declares exactly what `doc/std-api/<Module>.kelp` has,

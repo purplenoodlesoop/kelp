@@ -255,11 +255,14 @@ tour[Test]() {
   it: `Functor.map(rows, parseRow)` where `parseRow` requires `Fail<BadRow>`.
   `Traversable.traverse` is only for a function that returns an `Option` or
   `Result`.
+- A lambda may take a tuple apart, `((name, count)) -> "${name}: ${count}"`, and
+  `(sum, (index, line)) -> ...` in a fold. A top-level function may not.
 - A lambda whose parameter's fields are read before anything says its type states
   it: `(BadRow bad) -> "line ${bad.line}"`.
 - `Int` is 64-bit and wraps. `/` and `%` by zero crash; `Int.divide` returns an
   `Option`. Numbers never convert by themselves: `Float.fromInt(n)`.
 - A literal takes the type expected of it: `Int32 small = 5`, `Float x = 2`.
+  `1_000_000` is easier to read.
 
 ## Effects and handlers
 
