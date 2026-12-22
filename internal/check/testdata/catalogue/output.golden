@@ -1754,14 +1754,14 @@ Main.kelp:1:21: error[E0200]: Array is not a module, an effect or a class in sco
   |                     ^~~~~
     note: Array is a type; the functions of the module Std.Array need `import Std.Array`
     fix: add import Std.Array
-== library as a record of functions
-Main.kelp:3:9: error[E0223]: library must be declared as `a library[Go, Async, r](a fn[E, Go, Async, r]() serve)`: it takes one parameter, serve
-3 | Counter library[Go]() {
-  |         ^~~~~~~
+== library for Go that takes no serve
+Main.kelp:1:1: error[E0223]: library must be declared as `a library[Go, Async, r](a fn[E, Go, Async, r]() serve)`: it takes one parameter, serve
+1 | library[Go]() {
+  | ^~~~~~~
     note: E is an effect of the program, whose operations are what Go can call
-    note: its type here is Counter fn[Go]()
-== library with a type that Go lacks
-Main.kelp:2:17: error[E0223]: Go cannot call all: its result has the type Array<String>, which is not one of Go's
-2 |   Array<String> all()
-  |                 ^~~
+    note: its type here is fn[Go]()
+== library for Go with an operation Go cannot call
+Main.kelp:2:14: error[E0223]: Go cannot call sizes: its result has the type Array<Int>, which is not one of Go's
+2 |   Array<Int> sizes()
+  |              ^~~~~
     note: what crosses is text, numbers, Bool, the types of Go packages, and Go.Slice, Go.Map and Go.Ptr of those

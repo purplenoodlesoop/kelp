@@ -1901,20 +1901,18 @@ String f() {
 == function of an array without its import
 Option<Int> first = Array.get([1], 0)
 
-== library as a record of functions
-type Counter(Int fn[Go]() next)
-
-Counter library[Go]() {
-  Counter(next = () -> 1)
+== library for Go that takes no serve
+library[Go]() {
+  ()
 }
 
-== library with a type that Go lacks
-effect Names {
-  Array<String> all()
+== library for Go with an operation Go cannot call
+effect Edge {
+  Array<Int> sizes()
 }
 
-library[Go](fn[Names, Go]() serve) {
+library[Go](fn[Edge, Go]() serve) {
   match serve() {
-    Names.all() -> ["Ann"]
+    Edge.sizes() -> [1]
   }
 }
