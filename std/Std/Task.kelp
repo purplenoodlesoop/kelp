@@ -54,6 +54,14 @@ Result<Crash, a> attempt[Async, r](a fn[r]() action) {
   _attempt(action, Ok, (message, location) -> Err(Crash(message, location)))
 }
 
+/// Runs the action to its end although the task may be cancelled meanwhile. Nothing in the action
+/// notices; the task does so afterwards. For work that must not stop halfway, such as answering the
+/// requests that have arrived. What may take for ever needs a `timeout` inside.
+a uncancelled[Async, r](a fn[r]() action)
+
+/// Waits until the task is cancelled: `main` of a service, whose tasks do the work.
+a forever[Async]()
+
 /// Runs the action in a scope that is also cancelled when the Go context is.
 a withContext[Go, Async, r](Context.Context context, a fn[r]() action)
 

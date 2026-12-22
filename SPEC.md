@@ -1643,6 +1643,14 @@ is built. Nothing built earlier may close the way to them.
   reserved for it (section 3), and packages come from `package.json`
   (section 10, "Dependencies").
 - **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp.
+- **Kelp on GitHub.** GitHub colours only languages in its
+  [Linguist](https://github.com/github-linguist/linguist) project. A pull request
+  there adds Kelp, with a TextMate grammar and samples, once Linguist's condition
+  is met: at least 2,000 `.kelp` files in public repositories within a year,
+  without forks, spread over many users, the language's own authors not counted
+  (read on 2026-12-23; read it again then). Until then `.gitattributes` has
+  GitHub colour `.kelp` files as Dart: `*.kelp linguist-language=Dart
+  linguist-detectable=false`.
 
 ## 14. Limitations
 
@@ -1683,6 +1691,12 @@ Approved for now:
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
   methods, but cannot appear in a top-level signature.
+- A type that another Go package keeps unnamed works in local bindings, calls and
+  fields, but cannot be a type argument: of a generic Go function, of the
+  functions of `Std.Go` that make a container or write to one, or, inside such a
+  container, of a generic Kelp function.
+- An unnamed Go struct whose fields have tags works where its type is inferred,
+  but the type cannot be written in Kelp.
 - `kelp` never downloads Go modules; Nix or `go mod download` provides them.
 - No language server, REPL or debugger; agents use `kelp check --json` and
   `kelp doc`.
@@ -1794,6 +1808,12 @@ cancellation. Cleanup
 runs with cancellation switched off: its effect operations do not check for
 it, and Go calls inside it receive a context that is not cancelled.
 `Task.timeout` still works inside cleanup, so cleanup can bound itself.
+`finally(cleanup, action)` is the same without a resource.
+
+`Task.uncancelled(action)` switches cancellation off for an action in the same
+way, and the task notices it afterwards. A service uses it for the task that has
+to answer what has arrived while the program stops. `Task.forever()` waits until
+it is cancelled.
 
 ### Channels
 

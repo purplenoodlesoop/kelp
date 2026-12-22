@@ -12,7 +12,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 
 | Module | Count | What it holds | Made of |
 |---|---|---|---|
-| `Prelude` | 12 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, what `lazy` remembers, `unreachable`, the operations of built-in types, `Fractional` included |
+| `Prelude` | 13 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, what `lazy` remembers, `unreachable`, the operations of built-in types, `Fractional` included |
 | `Array` | 19 | Immutable sequences | Kelp on natives for length, reading, slicing, building; the sort is a native that takes a comparing function |
 | `Map` | 13 | Hash map in insertion order | Kelp on one native array primitive |
 | `SortedMap` | 15 | Map ordered by key | Kelp |
@@ -28,7 +28,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `Float32` | 1 | Conversion from `Float` | Native |
 | `Bits` | 0 | The class `Bits`, 7 methods | Native |
 | `Json` | 7 | `decode`, `encode`, options, the `Json` tree, 3 classes | Kelp. Native: reading tokens. Go: `strconv` for numbers |
-| `Task` | 9 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`. Go: `context` |
+| `Task` | 11 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`. Go: `context` |
 | `Chan` | 9 | Channels and `select` | Native; Kelp: `forEach` |
 | `Test` | 5 | Property testing | Kelp. Native: the seed |
 | `Process` | 7 | Arguments, environment variables, console, exit | Go: `os`, `bufio` |

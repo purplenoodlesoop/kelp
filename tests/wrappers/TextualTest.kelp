@@ -52,15 +52,15 @@ isBinary[Test, Binary<a>, Eq<a>](
 ) {
   others = [Empty.empty(), Bytes.fromArray([1]), Bytes.fromArray(Array.repeat(7, 32))]
   texts = Functor.map(values, (value) -> Binary.toBytes(value))
-  Test.assertEqual((type_, Functor.map(values, (value) -> Some(value))), (
-    type_,
-    Functor.map(texts, (bytes) -> Binary.fromBytes(bytes))
-  ))
+  Test.assertEqual(
+    (type_, Functor.map(values, (value) -> Some(value))),
+    (type_, Functor.map(texts, (bytes) -> Binary.fromBytes(bytes)))
+  )
   Test.assertEqual((type_, Functor.map(values, write)), (type_, texts))
-  Test.assertEqual((type_, []), (
-    type_,
-    Array.filter(texts ++ others, (bytes) -> Binary.fromBytes(bytes) != read(bytes))
-  ))
+  Test.assertEqual(
+    (type_, []),
+    (type_, Array.filter(texts ++ others, (bytes) -> Binary.fromBytes(bytes) != read(bytes)))
+  )
 }
 
 typesThatAreBytes[Test, Go]() {
@@ -72,7 +72,7 @@ typesThatAreBytes[Test, Go]() {
   isBinary("Ed25519.PublicKey", [signing], Ed25519.parse, Ed25519.toBytes)
   (_, long) = MlDsa.fromSeed(seed)
   isBinary("MlDsa.PublicKey", [long], MlDsa.parse, MlDsa.toBytes)
-  (_, sealing) = MlKem.random()
+  (_, sealing) = MlKem.oneTime()
   isBinary("MlKem.PublicKey", [sealing], MlKem.parse, MlKem.toBytes)
 }
 

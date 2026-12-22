@@ -942,6 +942,12 @@ Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
 that owns some state waits for a message or until a moment, and `Task.timeout`
 around `Chan.receive` can drop a message that arrives as the time runs out.
 
+## Stopping in good order, 2026-12-23
+
+Section 15 ("Cleanup") has `finally(cleanup, action)`, `Task.uncancelled(action)`
+and `Task.forever()`. All three were written as `using` or `Chan.select` with
+empty arguments in the first real service.
+
 ## Errors in layers, 2026-12-22
 
 Ruled by the coordinator after `examples/todo` and `examples/uptime`: errors pass
@@ -1098,3 +1104,9 @@ while building it:
 6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
    in binary or JSON. A message that is too large, or in a form that is neither, is refused
    before any route sees it.
+## Two limits of Go interop, 2026-12-23
+
+The owner approved leaving out two rare cases, now in section 14: a type that
+another package keeps unnamed as a type argument, and writing the type of an
+unnamed struct with tags. The errors are E0513 and E0516; what it would take is
+in doc/decisions-goimport.md.

@@ -101,6 +101,10 @@ a unreachable(String message)
 /// fails.
 b using[r](a fn[r]() acquire, fn[r](a) release, b fn[r](a) use)
 
+/// Runs the action, and then the cleanup, whether the action finishes, fails, aborts, crashes or is
+/// cancelled. Where there is something to release, `using` hands it over.
+a finally[r](fn[r]() cleanup, a fn[r]() action)
+
 /// Delays a pure computation until `force` needs it.
 Lazy<a> lazy(a fn() compute)
 
