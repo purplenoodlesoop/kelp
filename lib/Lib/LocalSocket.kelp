@@ -68,8 +68,8 @@ a connect[Go, Async, Fail<SocketError>, r](
 ) {
   using(
     () -> mapError(
-      () -> Net.Dial("unix", path),
-      (error) -> NotReachable(path, message = Go.errorMessage(error))
+      (error) -> NotReachable(path, message = Go.errorMessage(error)),
+      () -> Net.Dial("unix", path)
     ),
     _close,
     (connection) -> _closable(connection, action)
@@ -186,7 +186,7 @@ Net.Listener _listener[Go, Fail<SocketError>](Listen listen) {
 }
 
 Int _groupNumber[Go, Fail<SocketError>](String name) {
-  mapError(() -> Strconv.Atoi(User.LookupGroup(name).Gid), (_) -> NoSuchGroup(group = name))
+  mapError((_) -> NoSuchGroup(group = name), () -> Strconv.Atoi(User.LookupGroup(name).Gid))
 }
 
 // Whether there is anything but a socket nobody listens on.
