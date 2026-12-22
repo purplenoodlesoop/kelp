@@ -605,11 +605,12 @@ func (c *checker) actionFirst(e *syntax.Call) bool {
 	if len(e.Args) != 2 || e.Args[0].Name != nil || e.Args[1].Name != nil {
 		return false
 	}
-	thunk := func(a *syntax.Arg) bool {
+	// The action takes nothing and the change one value.
+	takes := func(a *syntax.Arg, n int) bool {
 		l, ok := a.Value.(*syntax.Lambda)
-		return ok && len(l.Params) == 0
+		return ok && len(l.Params) == n
 	}
-	if !thunk(e.Args[0]) || thunk(e.Args[1]) {
+	if takes(e.Args[1], 0) || !takes(e.Args[0], 0) && !takes(e.Args[1], 1) {
 		return false
 	}
 	action, change := e.Args[0].Span(), e.Args[1].Span()
