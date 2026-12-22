@@ -1951,3 +1951,10 @@ Bool isGood(String text) {
     None -> False
   }
 }
+
+== mapError with its action first, by name
+type Wrong(String)
+
+Int f[Fail<Wrong>](Int fn[Fail<String>]() read) {
+  mapError(read, (text) -> Wrong(text ++ "!"))
+}
