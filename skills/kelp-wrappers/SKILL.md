@@ -165,7 +165,6 @@ Page _request[Go, Fail<WebError>](String url) {
       response = Http.Get(url)
       using(
         () -> response.Body,
-        // Nothing can be done when closing a body that was read fails.
         (body) -> _close(body),
         (body) -> {
           text = Go.bytesToString(Io.ReadAll(body))
