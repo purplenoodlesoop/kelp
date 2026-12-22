@@ -543,8 +543,8 @@ Further rules:
   `sign`; `Integral` adds `%`; `Fractional` holds what only floats have;
   `Bounded` gives a type's minimum and maximum.
 - An integer literal whose type is otherwise unconstrained defaults to `Int`,
-  and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`
-  and `Show`;
+  and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`,
+  `Hash` and `Show`;
   otherwise a type must be stated. A float literal whose type is otherwise
   unconstrained is `Float`.
 - A literal too large for its type is a compile error when the type is
@@ -1444,7 +1444,9 @@ underneath where the Go function is pure.
 - Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`, `Functor`,
   `Applicative`, `Monad`, `Foldable`, `Traversable`.
 - `Map` and `Set` are hashed and iterate in insertion order, so results are
-  deterministic; `SortedMap` and `SortedSet` are ordered by key. `Map` and
+  deterministic. `Hash.hash(value, seed)` takes the seed as an argument, so it
+  is pure; collections pass one chosen when the process starts, which protects
+  them against crafted keys and cannot be observed; `SortedMap` and `SortedSet` are ordered by key. `Map` and
   `Set` are written in Kelp on one native array primitive; natives never take
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.

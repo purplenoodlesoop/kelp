@@ -2,7 +2,7 @@
 import Shapes (Shape, Named, Counter)
 
 String names[Named<a>](Array<a> xs) {
-  arrayFold(xs, "", (acc, x) -> acc ++ Named.name(x) ++ " ")
+  Foldable.fold(xs, "", (acc, x) -> acc ++ Named.name(x) ++ " ")
 }
 
 acrossModules[Test]() {

@@ -1,6 +1,8 @@
 // Type variables that Go generics cannot express: functions and types that
 // use themselves at ever larger types.
 
+import Std.Array
+
 type Nested<a> = Flat(a) | Deeper(Nested<(a, a)>)
 
 type Perfect<a> = Leaf(Int size, a value) | Branch(Perfect<Array<a>> next, a sample)
@@ -32,7 +34,7 @@ a first(Nested<a> n) {
 Array<a> flatten(Nested<a> n) {
   match n {
     Flat(x) -> [x],
-    Deeper(m) -> arrayFlatMap(flatten(m), (both) -> {
+    Deeper(m) -> Monad.flatMap(flatten(m), (both) -> {
       (x, y) = both
       [x, y]
     })
@@ -124,7 +126,7 @@ growingArrays[Test]() {
   t = Branch(next = Leaf(size = 2, value = [1, 2]), sample = 7)
   n = match t {
     Leaf(value, ...) -> value,
-    Branch(next = Leaf(value, ...), sample) -> arrayGet(value, 1) + sample,
+    Branch(next = Leaf(value, ...), sample) -> getOr(Array.get(value, 1), 0) + sample,
     Branch(sample, ...) -> sample
   }
   Test.assertEqual(9, n)

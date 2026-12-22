@@ -40,11 +40,11 @@ instance Describe<Pair<a, b>>[Describe<a>, Describe<b>] {
 }
 
 String fancyAll[Fancy<a>](Array<a> xs) {
-  arrayFold(xs, "", (acc, x) -> acc ++ Fancy.fancy(x))
+  Foldable.fold(xs, "", (acc, x) -> acc ++ Fancy.fancy(x))
 }
 
 a sumAll[Num<a>](Array<a> xs) {
-  arrayFold(xs, 0, (acc, x) -> acc + x)
+  Foldable.fold(xs, 0, (acc, x) -> acc + x)
 }
 
 a double[Num<a>](a x) {
@@ -52,7 +52,7 @@ a double[Num<a>](a x) {
 }
 
 Int count[Eq<a>](Array<a> xs, a y) {
-  arrayFold(xs, 0, (n, x) -> if x == y { n + 1 } else { n })
+  Foldable.fold(xs, 0, (n, x) -> if x == y { n + 1 } else { n })
 }
 
 a maxOf[Ord<a>](a x, a y) {
@@ -84,7 +84,7 @@ f<String> labels[Functor<f>](f<Int> values) {
 }
 
 m<(a, b)> pairUp[Monad<m>](m<a> ma, m<b> mb) {
-  Monad.bind(ma, (a) -> Monad.bind(mb, (b) -> Applicative.pure((a, b))))
+  Monad.flatMap(ma, (a) -> Monad.flatMap(mb, (b) -> Applicative.pure((a, b))))
 }
 
 userClasses[Test]() {

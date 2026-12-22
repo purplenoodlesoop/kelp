@@ -1,0 +1,222 @@
+// The functions of the prelude, and methods where a law does not say it all.
+
+import Std.Array
+
+type Tree<a>(a value, Array<Tree<a>> children)
+
+instance Foldable<Tree> {
+  fold(tree, initial, step) {
+    Tree(value, children) = tree
+    Foldable.fold(
+      children,
+      step(initial, value),
+      (result, child) -> Foldable.fold(child, result, step)
+    )
+  }
+}
+
+type Problem = Missing(String) | Wrapped(String)
+
+effect Trace {
+  note(String event)
+}
+
+(a, Array<String>) traced[r](a fn[Trace, r]() action) {
+  runState([], () -> match action() {
+    Trace.note(event) -> State.update((events) -> events ++ [event])
+  })
+}
+
+failing[Test]() {
+  Result<String, Int> failed = try(() -> fail("no"))
+  Test.assertEqual(Err("no"), failed)
+  Result<String, Int> passed = try(() -> 1)
+  Test.assertEqual(Ok(1), passed)
+}
+
+orFailAndGetOr[Test]() {
+  Test.assertEqual(Ok(1), try(() -> Some(1) |> orFail("none")))
+  Result<String, Int> failed = try(() -> orFail(None, "none"))
+  Test.assertEqual(Err("none"), failed)
+  Test.assertEqual(1, getOr(Some(1), 2))
+  Test.assertEqual(2, getOr(None, 2))
+}
+
+Int risky[Fail<String>, Fail<Problem>](Int step) {
+  match step {
+    1 -> fail("one"),
+    2 -> fail(Missing("two")),
+    else -> step
+  }
+}
+
+mapErrorChangesOneError[Test]() {
+  run = (Int step) -> try(() -> mapError(() -> risky(step), (cause) -> Wrapped(cause)))
+  Test.assertEqual(Err(Wrapped("one")), run(1))
+  Test.assertEqual(Err(Missing("two")), run(2))
+  Test.assertEqual(Ok(3), run(3))
+}
+
+mapErrorKeepsTheType[Test]() {
+  Result<String, Int> result = try(() -> mapError(() -> fail("a"), (cause) -> cause ++ "b"))
+  Test.assertEqual(Err("ab"), result)
+}
+
+stateOperations[Test]() {
+  (taken, left) = runState(5, () -> {
+    State.update((n) -> n + 1)
+    first = State.modify((n) -> (n, n * 2))
+    (first, State.get())
+  })
+  Test.assertEqual((6, 12), taken)
+  Test.assertEqual(12, left)
+}
+
+usingReleasesAfterUse[Test]() {
+  (result, events) = traced(
+    () -> using(() -> {
+      Trace.note("acquire")
+      7
+    }, (n) -> Trace.note("release " ++ Show.show(n)), (n) -> {
+      Trace.note("use")
+      n + 1
+    })
+  )
+  Test.assertEqual(8, result)
+  Test.assertEqual(["acquire", "use", "release 7"], events)
+}
+
+usingReleasesAfterAFailure[Test]() {
+  (
+    result,
+    events
+  ) = traced(
+    () -> try(
+      () -> using(
+        () -> 1,
+        (_) -> Trace.note("outer"),
+        (
+          _
+        ) -> using(() -> 2, (_) -> Trace.note("inner"), (n) -> if n == 2 { fail("no") } else { n })
+      )
+    )
+  )
+  Test.assertEqual(Err("no"), result)
+  Test.assertEqual(["inner", "outer"], events)
+}
+
+usingReleasesNothingItDidNotAcquire[Test]() {
+  (
+    result,
+    events
+  ) = traced(
+    () -> try(
+      () -> using(
+        () -> if 1 > 0 { fail("closed") } else { 1 },
+        (_) -> Trace.note("release"),
+        (n) -> n
+      )
+    )
+  )
+  Test.assertEqual(Err("closed"), result)
+  Test.assertEqual([], events)
+}
+
+// The failure of the release is the one that counts, whatever the use did.
+usingWithAFailingRelease[Test]() {
+  attempt = (
+    Bool useFails
+  ) -> try(
+    () -> using(() -> 1, (_) -> fail("release"), (n) -> if useFails { fail("use") } else { n })
+  )
+  Test.assertEqual(Err("release"), attempt(False))
+  Test.assertEqual(Err("release"), attempt(True))
+}
+
+lazyValues[Test]() {
+  value = lazy(() -> Foldable.sum(Array.range(0, 10)))
+  Test.assertEqual(45, force(value))
+  Test.assertEqual(45, force(value))
+  // Never needed, so never computed.
+  crash = lazy(() -> 1 / Foldable.sum([1, -1]))
+  Test.assertEqual(1, if force(value) == 45 { 1 } else { force(crash) })
+}
+
+secretsDoNotPrint[Test]() {
+  token = secret("hunter2")
+  Test.assertEqual("***", Show.show(token))
+  Test.assertEqual("[***]", Show.show([token]))
+  Test.assertEqual("hunter2", expose(token))
+}
+
+numbers[Test]() {
+  Int32 small = Bounded.maximum()
+  Test.assertEqual("2147483647", Show.show(small))
+  Int smallest = Bounded.minimum()
+  Test.assertEqual(smallest, Num.abs(smallest))
+  Test.assertEqual((1, 0, -1), (Num.sign(7), Num.sign(0), Num.sign(-7)))
+  Test.assertEqual(-1, -7 % 3)
+}
+
+fractions[Test]() {
+  each = (Float fn(Float) change) -> Functor.map([2.5, -2.5, 2.4], change)
+  Test.assertEqual([2.0, -3.0, 2.0], each((x) -> Fractional.floor(x)))
+  Test.assertEqual([3.0, -2.0, 3.0], each((x) -> Fractional.ceiling(x)))
+  Test.assertEqual([3.0, -3.0, 2.0], each((x) -> Fractional.round(x)))
+  Test.assertEqual(3.0, Fractional.squareRoot(9.0))
+  Test.assert(Fractional.isNaN(Fractional.squareRoot(-1.0)))
+  Test.assertEqual(1024.0, Fractional.power(2.0, 10.0))
+  Test.assert(!Fractional.isNaN(1.0 / 0.0))
+}
+
+nanIsLastInOrder[Test]() {
+  nan = 0.0 / 0.0
+  Test.assert(!(nan == nan) && !(nan < 1.0) && !(1.0 < nan))
+  Test.assertEqual(1.0, Ord.min(nan, 1.0))
+  Test.assert(Fractional.isNaN(Ord.max(1.0, nan)))
+}
+
+showsAreLiterals[Test]() {
+  Test.assertEqual("1e21", Show.show(1e21))
+  Test.assertEqual("1.5e-7", Show.show(0.00000015))
+  Test.assertEqual("[Some(\"a\"), None]", Show.show([Some("a"), None]))
+  Array<Int> none = []
+  Test.assertEqual("[]", Show.show(none))
+  Test.assertEqual("(1, True)", Show.show((1, True)))
+  Result<String, ()> done = Ok(())
+  Test.assertEqual("Ok(())", Show.show(done))
+}
+
+minAndMaxTakeTheFirstOfEquals[Test]() {
+  Test.assertEqual("-0.0", Show.show(Ord.min(-0.0, 0.0)))
+  Test.assertEqual("-0.0", Show.show(Ord.max(-0.0, 0.0)))
+}
+
+traverseStopsNothingAndKeepsOrder[Test]() {
+  (result, events) = traced(
+    () -> Traversable.traverse([1, 2, 3], (n) -> {
+      Trace.note(Show.show(n))
+      if n == 2 { None } else { Some(n) }
+    })
+  )
+  Test.assertEqual(None, result)
+  Test.assertEqual(["1", "2", "3"], events)
+  Test.assertEqual(
+    [[1, 3], [1, 4], [2, 3], [2, 4]],
+    Traversable.traverse([1, 3], (n) -> [n, n + 1])
+  )
+  Result<String, Array<Int>> failed = Traversable.traverse(["b", "c"], (text) -> Err(text))
+  Test.assertEqual(Err("b"), failed)
+}
+
+foldingAMillionItems[Test]() {
+  many = Array.range(0, 1000000)
+  Test.assertEqual(499999500000, Foldable.sum(many))
+  Test.assertEqual(Some(999999), Foldable.find(many, (n) -> n == 999999))
+  Test.assert(Foldable.all(many, (n) -> n >= 0))
+}
+
+traversingManyItems[Test]() {
+  many = Array.range(0, 10000)
+  Test.assertEqual(Some(many), Traversable.traverse(many, (n) -> Some(n)))
+}

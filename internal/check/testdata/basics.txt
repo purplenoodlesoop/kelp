@@ -23,7 +23,7 @@ Int norm1(Point p) {
 }
 
 Int total(Array<Int> xs) {
-  arrayFold(xs, 0, (acc, x) -> acc + x)
+  Foldable.fold(xs, 0, (acc, x) -> acc + x)
 }
 
 Int big() {

@@ -1,0 +1,159 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Laws",
+        "test": "equalityAndOrder",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Laws",
+        "test": "hashes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Laws",
+        "test": "hashesOfDifferentValuesDiffer",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Laws",
+        "test": "joining",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Laws",
+        "test": "containers",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Laws",
+        "test": "defaultsOfFoldable",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "failing",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "orFailAndGetOr",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "mapErrorChangesOneError",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "mapErrorKeepsTheType",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "stateOperations",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "usingReleasesAfterUse",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "usingReleasesAfterAFailure",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "usingReleasesNothingItDidNotAcquire",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "usingWithAFailingRelease",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "lazyValues",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "secretsDoNotPrint",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "numbers",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "fractions",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "nanIsLastInOrder",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "showsAreLiterals",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "minAndMaxTakeTheFirstOfEquals",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "traverseStopsNothingAndKeepsOrder",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "foldingAMillionItems",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "traversingManyItems",
+        "pure": true,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

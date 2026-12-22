@@ -98,8 +98,9 @@ const (
 // Operation indices of the Test effect, fixed by its declaration order in
 // std/Std/Prelude.kelp.
 const (
-	TestAssert      = 0 // assert(Bool condition)
-	TestAssertEqual = 1 // assertEqual(a expected, a actual)
+	TestAssert         = 0 // assert(Bool condition)
+	TestAssertEqual    = 1 // assertEqual(a expected, a actual)
+	TestAssertNotEqual = 2 // assertNotEqual(a unexpected, a actual)
 )
 
 // Prelude classes the compiler refers to by name.

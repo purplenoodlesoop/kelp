@@ -138,8 +138,8 @@ failsUser[Test]() {
 }
 
 crashes[Test]() {
-  xs = [1]
-  n = arrayGet(xs, 5)
+  xs = [1, -1]
+  n = 1 / Foldable.sum(xs)
   Test.assertEqual(0, n)
 }
 `})
@@ -154,7 +154,7 @@ crashes[Test]() {
 			{"failsEqual", "fail", "assertEqual failed\n  expected: [A(1), B]\n  actual:   [A(2), B]", 15},
 			{"failsRecord", "fail", "assertEqual failed\n  expected: (age = 3, name = \"Ann\")\n  actual:   (age = 3, name = \"Bob\")", 19},
 			{"failsUser", "fail", "assertEqual failed\n  expected: User(name = \"Ann\", age = 3)\n  actual:   User(name = \"Ann\", age = 4)", 23},
-			{"crashes", "fail", "Main.kelp:28: index out of range [5] with length 1", 26},
+			{"crashes", "fail", "Main.kelp:28: integer divide by zero", 26},
 		}
 		if len(res) != len(want) {
 			t.Fatalf("got %d results: %+v", len(res), res)
@@ -229,9 +229,9 @@ Int add(Int a, Int b) {
 }
 
 main[Go]() {
-  zero = arrayLength([()]) - 1
+  zero = Foldable.sum([1, -1])
   _ = add(
-    arrayFold([1, 2], 0, (a, b) -> a + b),
+    Foldable.fold([1, 2], 0, (a, b) -> a + b),
     add(
       1 / 1,
       7 / zero
@@ -246,7 +246,7 @@ Int apply(Int fn(Int) f, Int x) {
 }
 
 main[Go]() {
-  zero = arrayLength([()]) - 1
+  zero = Foldable.sum([1, -1])
   _ = apply((x) -> if x > 0 { x } else { 0 }, 1 / zero)
   ()
 }
@@ -273,13 +273,13 @@ main[Go]() {
 		{"under a handler that aborts", `
 main[Go]() {
   r = try(() -> {
-    n = arrayGet([1], 3)
+    n = 1 / Foldable.sum([1, -1])
     if n == 0 { fail("no") } else { n }
   })
   _ = r
   ()
 }
-`, "error: Main.kelp:4: index out of range [3] with length 1\n"},
+`, "error: Main.kelp:4: integer divide by zero\n"},
 		{"in a guard", `
 Int pick(Option<Int> o, Int d) {
   match o {

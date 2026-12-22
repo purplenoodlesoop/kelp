@@ -74,6 +74,8 @@ let
       fileset = fileset.unions [
         goSource
         kelpProjects
+        # The library's approved API, which a test compares std/ with.
+        ../doc/std-api
       ];
     };
     inherit vendorHash;

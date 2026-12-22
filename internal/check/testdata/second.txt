@@ -6,6 +6,7 @@ a guarded[Fail<String>, r](Bool ok, a fn[r]() action) {
 }
 -- Main.kelp --
 import Lib
+import Std.Array
 
 class Guard<g> {
   a guard[Fail<e>, r](g value, e error, a fn[r]() action)
@@ -31,7 +32,7 @@ Int fine[Fail<String>]() {
 // Two effects, two handlers: the inner takes one, the caller the other.
 Int twoHandlers[Fail<String>]() {
   match checked(True, "closed", () -> parse("x")) {
-    Fail.raise(text) -> abort arrayLength([text ++ ""]),
+    Fail.raise(text) -> abort Array.length([text ++ ""]),
     else n -> n
   }
 }

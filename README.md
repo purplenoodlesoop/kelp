@@ -25,7 +25,7 @@ and Kelp is not ready for real projects yet.
 | | Creating structs and interfaces, generics, full coverage | In progress |
 | **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
 | **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
-| | Prelude, arrays, Go helpers | In progress |
+| | Prelude, arrays, Go slices | Works |
 | | Maps, strings, JSON, time, files, random, logging | Next |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
 | | `doc`, `deps`, cached tests, wrapper libraries | Works |

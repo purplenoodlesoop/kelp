@@ -1,5 +1,6 @@
 // Creates and renames users in memory and prints what happened.
 
+import Std.Array
 import go "fmt" as Fmt
 import Users (User, UsersRepository)
 import InMemory
@@ -7,7 +8,7 @@ import InMemory
 main[Go]() {
   (result, users) = InMemory.runInMemory([], () -> try(() -> setup()))
   say(describe(result))
-  say("users in the store: " ++ Show.show(arrayLength(users)))
+  say("users in the store: " ++ Show.show(Array.length(users)))
   (failed, _) = InMemory.runInMemory(users, () -> try(() -> Users.create("2", "Bea")))
   say(describe(failed))
 }

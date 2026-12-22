@@ -5,9 +5,12 @@ package harness
 // (bench/*) of the measurement prototype. See internal/emit/bench_test.go.
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"testing"
 
+	LArrays "example.org/t/_kelp/gen/Arrays"
 	LEffects "example.org/t/_kelp/gen/Effects"
 	LList "example.org/t/_kelp/gen/List"
 	LPipeline "example.org/t/_kelp/gen/Pipeline"
@@ -288,4 +291,75 @@ func BenchmarkService(b *testing.B) {
 			sinkS = service.Respond(body, priceM)
 		}
 	})
+}
+
+// The functions of Std.Array and the class methods on arrays, next to the
+// loop a Go programmer writes. The input is a permutation of 0 to 9999.
+var shuffled = func() []int64 { x := make([]int64, 10000); for i := range x { x[i] = int64(i) * 7919 % 10000 }; return x }()
+
+func goSort(xs []int64) []int64 {
+	out := slices.Clone(xs)
+	slices.SortStableFunc(out, func(a, b int64) int { return cmp.Compare(a, b) })
+	return out
+}
+
+func goHalves(xs []int64) []int64 {
+	var out []int64
+	for _, x := range xs {
+		if x%2 == 0 {
+			out = append(out, x/2)
+		}
+	}
+	return out
+}
+
+func goPairs(xs []int64) []int64 {
+	var out []int64
+	for _, x := range xs {
+		out = append(out, x, x)
+	}
+	return out
+}
+
+func goFind(xs []int64) int64 {
+	for _, x := range xs {
+		if x == 1 {
+			return x
+		}
+	}
+	return -1
+}
+
+func TestArraysAgree(t *testing.T) {
+	if !slices.Equal(LArrays.V_sorted(shuffled), goSort(shuffled)) || !slices.Equal(LArrays.V_halves(shuffled), goHalves(shuffled)) ||
+		!slices.Equal(LArrays.V_pairs(shuffled), goPairs(shuffled)) || LArrays.V_found(shuffled) != goFind(shuffled) ||
+		!slices.Equal(LArrays.V_traversed(shuffled), shuffled) {
+		t.Error("arrays")
+	}
+}
+
+func BenchmarkArrays(b *testing.B) {
+	for _, c := range []struct {
+		name     string
+		kelp, plain func([]int64) []int64
+	}{
+		{"sort", LArrays.V_sorted, goSort},
+		{"filterMap", LArrays.V_halves, goHalves},
+		{"flatMap", LArrays.V_pairs, goPairs},
+		{"find", func(xs []int64) []int64 { sinkI64 = LArrays.V_found(xs); return nil }, func(xs []int64) []int64 { sinkI64 = goFind(xs); return nil }},
+		{"traverse", LArrays.V_traversed, nil},
+	} {
+		b.Run(c.name+"/emitted", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				sinkA = c.kelp(shuffled)
+			}
+		})
+		if c.plain != nil {
+			b.Run(c.name+"/go", func(b *testing.B) {
+				for i := 0; i < b.N; i++ {
+					sinkA = c.plain(shuffled)
+				}
+			})
+		}
+	}
 }
