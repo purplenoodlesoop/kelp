@@ -891,6 +891,39 @@ part with no instance is a compile error naming the field or variant:
 the same mechanism must suffice for JSON encoders and decoders, for random
 values in property tests, and for database rows and schemas.
 
+**Types that are a text.** An address, a day or a public key is more than its
+parts: it is written as a text. The class `Textual` of the prelude says how, in
+one place, and `parse(format(value)) == Some(value)`:
+
+```
+class Textual<a> {
+  Option<a> parse(String text),
+  String format(a value)
+}
+
+type AsText<label, a>(a value)      // the view of a type that has an instance of it
+```
+
+A class takes all such types with one instance:
+
+```
+instance Column<AsText<label, a>>[Textual<a>] {
+  toSql(value) { SqlText(Textual.format(value.value)) },
+  ...
+}
+```
+
+For a type without a written instance, resolution takes the class's instance for
+`AsText` when it has one and the type has an instance of `Textual`, and otherwise the
+one for the type's structure. So a written instance always wins, no two overlap, and
+an opaque type needs no line of its own. An instance of `Textual` stands in the
+module of its type, so every module sees the same. `Eq`, `Ord`, `Show` and `Hash` have
+none for `AsText`. A secret has no instance of `Textual`.
+
+A type keeps its own functions, `Ip.parse(text)`, `Int.parse(text)`: ordinary code
+calls those, since they say what they read. `Textual` is for libraries and for code
+that works with any such type. The one is made of the other.
+
 **Speed.** The compiler writes a derived instance out: what runs compares,
 prints or encodes the fields one after another, as if it had been written by
 hand, in development builds too. A method for which it cannot goes through the
@@ -1612,6 +1645,14 @@ is built. Nothing built earlier may close the way to them.
   reserved for it (section 3), and packages come from `package.json`
   (section 10, "Dependencies").
 - **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp.
+- **Kelp on GitHub.** GitHub colours only languages in its
+  [Linguist](https://github.com/github-linguist/linguist) project. A pull request
+  there adds Kelp, with a TextMate grammar and samples, once Linguist's condition
+  is met: at least 2,000 `.kelp` files in public repositories within a year,
+  without forks, spread over many users, the language's own authors not counted
+  (read on 2026-12-23; read it again then). Until then `.gitattributes` has
+  GitHub colour `.kelp` files as Dart: `*.kelp linguist-language=Dart
+  linguist-detectable=false`.
 
 ## 14. Limitations
 
@@ -1769,6 +1810,12 @@ cancellation. Cleanup
 runs with cancellation switched off: its effect operations do not check for
 it, and Go calls inside it receive a context that is not cancelled.
 `Task.timeout` still works inside cleanup, so cleanup can bound itself.
+`finally(cleanup, action)` is the same without a resource.
+
+`Task.uncancelled(action)` switches cancellation off for an action in the same
+way, and the task notices it afterwards. A service uses it for the task that has
+to answer what has arrived while the program stops. `Task.forever()` waits until
+it is cancelled.
 
 ### Channels
 
@@ -1881,6 +1928,30 @@ definition. `protoc-gen-kelp`, a package of this flake, writes a Kelp module fro
 it: each message is a declared type whose fields have their numbers as external
 names, `String host as "1"`, and derivation does the rest. The module is
 committed, and a check of the project writes it again and compares.
+
+A field can have a type of Kelp's instead of the one of Protocol Buffers. A file
+beside the `.proto`, which stays as it is, says so, one line for each field, and
+the generator takes it with `--kelp_opt=types=island.types`:
+
+```
+island.v1.Peer.address = Lib.Ip.Ip
+island.v1.Peer.endpoint = Option<Lib.Ip.Endpoint>
+island.v1.Peer.port = UInt16
+island.v1.Peer.joined = Std.Time.Instant
+```
+
+- A `string` has any type with an instance of `Textual`, `bytes` any with one of
+  `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64` or `uint64`
+  seconds since 1970, `Std.Time.Instant`. The type of a repeated field is that of its
+  items.
+- Protocol Buffers do not tell a missing field from one with its default, so the file
+  says which it is: a field with a bare type must be there, and one in `Option` is
+  `None` for the default. A field marked `optional` in the `.proto` is told apart.
+- Decoding fails for a required field that is missing and for content that is not of
+  the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc`
+  answers `InvalidArgument` with that text; `Rpc.refusing` gives a route its own answer
+  where every refusal has to be the same.
+- What is on the wire stays the same, so the other side need not know.
 
 ### Projects
 

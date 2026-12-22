@@ -9,8 +9,8 @@ import (
 // prelude, built from its parts. This file has their names and the labels
 // that stand in them for the names of types, variants and fields.
 
-// The view types, the class Known and what it returns, declared in
-// std/Std/Prelude.kelp.
+// The view types, the class Known and what it returns, and the class of the
+// types that are viewed as a text, declared in std/Std/Prelude.kelp.
 var (
 	ViewRecord   = prelude("Record")
 	ViewField    = prelude("Field")
@@ -18,10 +18,12 @@ var (
 	ViewVariants = prelude("Variants")
 	ViewCase     = prelude("Case")
 	ViewNoCases  = prelude("NoCases")
+	ViewAsText   = prelude("AsText")
 
-	KnownClass = prelude("Known")
-	LabelType  = prelude("Label")
-	FormType   = prelude("Form")
+	KnownClass   = prelude("Known")
+	TextualClass = prelude("Textual")
+	LabelType    = prelude("Label")
+	FormType     = prelude("Form")
 )
 
 // Form says how the fields of a type or a variant are written. The values

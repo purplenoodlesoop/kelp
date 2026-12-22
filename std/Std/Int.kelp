@@ -4,8 +4,7 @@
 /// The number written in decimal, with an optional `-`. `None` for anything else, white space
 /// included, and for a number that does not fit.
 Option<Int> parse(String text) {
-  (value, ok) = _parse(text)
-  if ok { Some(value) } else { None }
+  Textual.parse(text)
 }
 
 /// Division toward zero, `None` when the divisor is zero.
@@ -39,8 +38,6 @@ Option<Int> fromUInt64(UInt64 value) {
 Int fromChar(Char value)
 
 // Natives, in rt/int.go
-
-(Int, Bool) _parse(String)
 
 // Not checked: the value must fit.
 Int _fromUInt64(UInt64)

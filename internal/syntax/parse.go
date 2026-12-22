@@ -36,7 +36,7 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 			p.colons = append(p.colons, d.Span.Start.Offset)
 		}
 	}
-	m := &Module{File: filename, Src: src, Imports: imports, Decls: []Decl{}, Comments: append(comments, l.comments...)}
+	m := &Module{File: filename, src: src, Imports: imports, Decls: []Decl{}, Comments: append(comments, l.comments...)}
 	p.findUnit(imports)
 	clean := len(diags) == 0
 	p.parseModule(m)

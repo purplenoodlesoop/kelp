@@ -5,7 +5,7 @@
 
 import Lib.Key (Key)
 import Std.Array
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Go
 import go "crypto/mldsa" as Mldsa
 import go "github.com/cloudflare/circl/sign/mldsa/mldsa65" as Mldsa65
@@ -89,3 +89,8 @@ Go.Ptr<Mldsa65.PrivateKey> _private[Go, Fail<Go.Error>](PrivateKey key) {
 }
 
 instance Eq<PublicKey>
+
+instance Binary<PublicKey> {
+  fromBytes(bytes) { parse(bytes) },
+  toBytes(key) { toBytes(key) }
+}

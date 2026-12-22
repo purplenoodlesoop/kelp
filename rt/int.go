@@ -7,8 +7,8 @@ import (
 
 // Natives of Std.Int (std/Std/Int.kelp).
 
-// N_Std_Int__parse takes no "+", which Go's ParseInt does.
-func N_Std_Int__parse(s string) struct {
+// N_Std_Prelude__parseInt takes no "+", which Go's ParseInt does.
+func N_Std_Prelude__parseInt(s string) struct {
 	F0 int64
 	F1 bool
 } {
@@ -33,7 +33,7 @@ func N_Std_Int_fromChar(c Char) int64      { return int64(c) }
 
 // Natives of Std.UInt64 (std/Std/UInt64.kelp).
 
-func N_Std_UInt64__parse(s string) struct {
+func N_Std_Prelude__parseUInt64(s string) struct {
 	F0 uint64
 	F1 bool
 } {

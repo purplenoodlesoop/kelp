@@ -29,14 +29,11 @@ type Kind = User | Host
 /// The key in a line of `id_ed25519.pub`, `None` unless the line begins with one. What follows the
 /// key is a comment.
 Option<PublicKey> parse(String line) {
-  match _read(line) {
-    Some(_Plain(key)) -> Some(key),
-    else -> None
-  }
+  Textual.parse(line)
 }
 
 String format(PublicKey key) {
-  key.text
+  Textual.format(key)
 }
 
 /// The certificate in a line of `id_ed25519-cert.pub`, `None` unless the line begins with one that
@@ -105,4 +102,15 @@ instance Eq<PublicKey>
 
 instance Show<PublicKey> {
   show(key) { key.text }
+}
+
+/// The key as in a line of `id_ed25519.pub`.
+instance Textual<PublicKey> {
+  parse(line) {
+    match _read(line) {
+      Some(_Plain(key)) -> Some(key),
+      else -> None
+    }
+  },
+  format(key) { key.text }
 }

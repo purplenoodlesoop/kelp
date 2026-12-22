@@ -55,11 +55,12 @@ let
   per-module = import ./program-check.nix { inherit pkgs kelp; };
 
   # The protoc plugin that writes modules for Lib.Protobuf and Lib.Rpc.
-  protoc-gen-kelp =
-    (project {
-      src = ../tools/protoc-gen-kelp;
-      main = "Main";
-    }).packages.${system}.release;
+  generator = project {
+    src = ../tools/protoc-gen-kelp;
+    main = "Main";
+  };
+  protoc-gen-kelp = generator.packages.${system}.release;
+  generator-tests = pkgs.linkFarm "generator-tests" generator.checks.${system};
 
   # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations.
   wrappers =
@@ -210,6 +211,7 @@ let
         projects
         wrappers
         wrappers-generated
+        generator-tests
         kelp-fmt-check
         fmt-check
         workflow-check

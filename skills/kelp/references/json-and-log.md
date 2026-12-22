@@ -11,44 +11,45 @@ a field. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
 Json.snakeCase))`. A shape not known in advance decodes to the `Json` tree.
 A variant whose field has no name holds it directly, `{"Running": 5}`. `Instant`,
 `Date`, `Set` and `Map` have their forms already; a map is an object when its
-keys are text or numbers, or a type of yours with a `JsonKey` instance.
+keys are text or numbers, or a type with an instance of `Textual`.
 
-An opaque type needs instances, so that reading keeps its rule. The classes are in
-the import list:
+An opaque type needs an instance, so that reading keeps its rule. For one that is
+written as a text, an instance of `Textual` is all: JSON, a column of `Lib.Sqlite`
+and a command-line option take it from there.
 
 ```kelp
-import Std.Json (FromJson, Json, JsonError, ToJson)
+import Std.Json (JsonError)
 import Std.String
 
 opaque type Name(String text)
 
+/// `None` for an empty text.
 Option<Name> parse(String text) {
   if String.isEmpty(text) { None } else { Some(Name(text)) }
 }
 
-instance ToJson<Name> {
-  toJson(name, options) { JsonString(name.text) }
+String format(Name name) {
+  name.text
 }
 
-instance FromJson<Name> {
-  fromJson(value, options) {
-    // The path is filled in by what surrounds the value.
-    refusal = JsonMismatch(path = "", message = "expected a name")
-    match value {
-      JsonString(text) -> orFail(parse(text), refusal),
-      else -> fail(refusal)
-    }
-  }
+instance Textual<Name> {
+  parse(text) { parse(text) },
+  format(name) { format(name) }
 }
 
 anEmptyNameIsRefused[Test]() {
   Result<JsonError, Array<Name>> read = try(() -> Json.decode("[\"Ann\", \"\"]"))
-  Test.assertEqual("[1]: expected a name", match read {
+  Test.assertEqual("[1]: \"\" is not a valid Name", match read {
     Ok(_) -> "read",
     Err(error) -> Json.errorMessage(error)
   })
 }
 ```
+
+Code that knows the type calls its own functions, `Ip.parse(text)`, `Int.parse(text)`,
+`Time.parseDate(text)`: they say what they read. `Textual.parse` is for libraries and
+for functions with `[Textual<a>]`. Any other form is written with the classes `ToJson`
+and `FromJson`, in terms of `Json` values; both are in the import list.
 
 ## A record and a variant
 

@@ -1,0 +1,64 @@
+/// The file of types, which stands beside a `.proto` and says which fields have a type of Kelp's:
+///
+///     # What the text of a field is.
+///     island.v1.Peer.address = Lib.Ip.Ip
+///     island.v1.Peer.endpoint = Option<Lib.Ip.Endpoint>
+///     island.v1.Peer.port = UInt16
+///     island.v1.Peer.joined = Std.Time.Instant
+///
+/// A field with a bare type must be there, and one in `Option` may be missing. The type of a
+/// repeated field is that of its items.
+
+import Std.Array
+import Std.Map (Map)
+import Std.String
+
+/// A type with its module, which is empty for `UInt16` and `UInt8`.
+type FieldType(String module, String name, Bool isOptional)
+
+/// The types by the full name of the field, which begins with a dot as in a compiled `.proto`.
+Map<String, FieldType> parse[Fail<String>](String text) {
+  lines = Array.filter(
+    Functor.map(String.lines(text), (line) -> String.trim(_beforeHash(line))),
+    (line) -> line != ""
+  )
+  entries = Functor.map(lines, _entry)
+  Foldable.fold(entries, Empty.empty(), (types, (field, fieldType)) ->
+    if Map.contains(types, field) {
+      fail("the file of types has the field ${String.slice(field, 1, 1000)} twice")
+    } else {
+      Map.insert(types, field, fieldType)
+    }
+  )
+}
+
+String _beforeHash(String line) {
+  match String.splitOnce(line, "#") {
+    Some((before, _)) -> before,
+    None -> line
+  }
+}
+
+(String, FieldType) _entry[Fail<String>](String line) {
+  match String.splitOnce(line, "=") {
+    Some((field, written)) -> ("." ++ String.trim(field), _typeOf(String.trim(written))),
+    None -> fail("the file of types has the line \"${line}\"; write field = type")
+  }
+}
+
+FieldType _typeOf[Fail<String>](String written) {
+  inside =
+    Monad.flatMap(String.stripPrefix(written, "Option<"), (rest) -> String.stripSuffix(rest, ">"))
+  isOptional = inside != None
+  whole = getOr(inside, written)
+  parts = String.split(whole, ".")
+  name = getOr(Array.last(parts), "")
+  module = String.join(Array.slice(parts, 0, Array.length(parts) - 1), ".")
+  isOfPrelude = name == "UInt16" || name == "UInt8"
+  if (module == "") != isOfPrelude || String.contains(whole, "<") || String.contains(whole, " ") {
+    fail(
+      "${written} is not a type of a field: write UInt16, UInt8 or a type with its module, Lib.Ip.Ip, alone or in Option<...>"
+    )
+  }
+  FieldType(module, name, isOptional)
+}

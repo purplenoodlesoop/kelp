@@ -2,9 +2,8 @@
 
 import Lib.Base64
 import Lib.Key (Key)
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Go
-import Std.Json (FromJson, Json, JsonError, ToJson)
 import go "crypto/ecdh" as Ecdh
 
 /// It has no `Show`.
@@ -29,11 +28,11 @@ Secret<String> formatPrivate(PrivateKey key) {
 
 /// The key in base64, `None` for any other text, also for another spelling of the same bytes.
 Option<PublicKey> parse(String text) {
-  Monad.flatMap(Base64.decode(text), fromBytes)
+  Textual.parse(text)
 }
 
 String format(PublicKey key) {
-  Base64.encode(key.bytes)
+  Textual.format(key)
 }
 
 /// `None` unless there are 32 bytes.
@@ -82,17 +81,13 @@ instance Show<PublicKey> {
 
 instance Hash<PublicKey>
 
-/// In JSON a public key is its base64 text.
-instance ToJson<PublicKey> {
-  toJson(key, options) { JsonString(format(key)) }
+/// The key in base64.
+instance Textual<PublicKey> {
+  parse(text) { Monad.flatMap(Base64.decode(text), fromBytes) },
+  format(key) { Base64.encode(key.bytes) }
 }
 
-instance FromJson<PublicKey> {
-  fromJson(value, options) {
-    read = match value {
-      JsonString(text) -> parse(text),
-      else -> None
-    }
-    orFail(read, JsonMismatch(path = "", message = "expected a WireGuard key in base64"))
-  }
+instance Binary<PublicKey> {
+  fromBytes(bytes) { fromBytes(bytes) },
+  toBytes(key) { toBytes(key) }
 }
