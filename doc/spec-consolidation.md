@@ -1017,3 +1017,7 @@ codes over `rsc.io/qr`. Settled while building them:
 5. What cannot be read is repeated in the message, except in a `Secret`.
 6. `Lib.X25519.PublicKey` has no instance: every command line would then need the
    module `golang.org/x/crypto`. A program gives a type of its own one.
+
+`Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
+`FileError`, and finds users by name. `Lib.Terminal` says whether there is a
+terminal and reads a line that it does not show.
