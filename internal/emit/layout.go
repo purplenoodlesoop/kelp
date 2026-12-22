@@ -237,7 +237,7 @@ func (e *emitter) typeSize(t types.Type) int {
 			return 16
 		}
 		switch c.Name {
-		case types.Int.Name, types.Float.Name, types.GoInt.Name, types.GoPtr.Name, types.GoMap.Name:
+		case types.Int.Name, types.Float.Name, types.GoInt.Name, types.GoPtr.Name, types.GoMap.Name, types.Cells.Name:
 			return 8
 		case types.Int32.Name:
 			return 4

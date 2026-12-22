@@ -1,0 +1,180 @@
+// Every function of Std.Map, with the edges its documentation promises, and
+// random operations against a plain list.
+
+import Std.Array
+import Std.Map (Map)
+import Model (Clash, Step)
+
+Map<k, Int> change[Hash<k>](Map<k, Int> map, Step<k> step) {
+  match step {
+    Insert(key, value) -> Map.insert(map, key, value),
+    Remove(key) -> Map.remove(map, key),
+    Toggle(key) -> Map.update(map, key, Model.toggled),
+    Keep(remainder) -> Map.filter(map, (_, value) -> Model.keeps(remainder, value)),
+    Join(from) -> map ++ Map.fromArray(Model.joined(from))
+  }
+}
+
+random[Test, Hash<k>](Int count, Int grow, k fn(Int) key) {
+  Foldable.forEach(Array.range(0, 4), (seed) -> {
+    all = Model.steps(seed, count, grow, key) ++ Model.steps(seed + 100, count, 10 - grow, key)
+    Model.follows(Empty.empty(), (map, step) -> change(map, step), Map.toArray, (list) -> list, all)
+  })
+}
+
+randomFewKeys[Test]() {
+  random(400, 6, (n) -> n % 12)
+}
+
+randomManyKeys[Test]() {
+  random(1200, 9, (n) -> n % 700)
+}
+
+randomTextKeys[Test]() {
+  random(300, 8, (n) -> Show.show(n % 90))
+}
+
+randomCollidingKeys[Test]() {
+  random(400, 7, (n) -> Clash(n % 60))
+}
+
+fromArrayLetsTheLastValueWin[Test]() {
+  map = Map.fromArray([(1, "a"), (2, "b"), (1, "c")])
+  Test.assertEqual([(1, "c"), (2, "b")], Map.toArray(map))
+  Map<Int, Int> none = Map.fromArray([])
+  Test.assertEqual([], Map.toArray(none))
+}
+
+lengthAndIsEmpty[Test]() {
+  Map<Int, Int> none = Empty.empty()
+  Test.assertEqual(0, Map.length(none))
+  Test.assert(Map.isEmpty(none))
+  one = Map.insert(none, 1, 1)
+  Test.assertEqual(1, Map.length(one))
+  Test.assert(!Map.isEmpty(one))
+  Test.assert(Map.isEmpty(Map.remove(one, 1)))
+}
+
+missingKeys[Test]() {
+  Map<Int, Int> none = Empty.empty()
+  Test.assertEqual(None, Map.get(none, 1))
+  Test.assert(!Map.contains(none, 1))
+  Test.assertEqual(none, Map.remove(none, 1))
+  map = Map.fromArray([(1, "a")])
+  Test.assertEqual(None, Map.get(map, 2))
+  Test.assertEqual(Some("a"), Map.get(map, 1))
+  Test.assert(Map.contains(map, 1))
+  Test.assertEqual(map, Map.remove(map, 2))
+}
+
+updateAddsChangesAndRemoves[Test]() {
+  add = (Option<Int> n) -> Some(getOr(n, 0) + 1)
+  map = Map.update(Map.update(Empty.empty(), "a", add), "a", add)
+  Test.assertEqual([("a", 2)], Map.toArray(map))
+  Test.assertEqual([], Map.toArray(Map.update(map, "a", (_) -> None)))
+  Test.assertEqual(map, Map.update(map, "b", (_) -> None))
+  Test.assertEqual(Err("no"), try(() -> Map.update(map, "a", (_) -> fail("no"))))
+}
+
+mapsAsValues[Test]() {
+  map = Map.fromArray([(2, 20), (1, 10), (3, 30)])
+  Test.assertEqual(Map.fromArray([(1, 11), (2, 21), (3, 31)]), Functor.map(map, (n) -> n + 1))
+  Test.assertEqual(60, Foldable.sum(map))
+  Test.assertEqual(Map.values(map), Foldable.fold(map, [], (seen, n) -> seen ++ [n]))
+  Test.assertEqual(Some(30), Foldable.find(map, (n) -> n > 20))
+  Test.assertEqual(None, Foldable.find(map, (n) -> n > 30))
+  Test.assert(Foldable.any(map, (n) -> n == 10) && !Foldable.any(map, (n) -> n == 11))
+  Test.assert(Foldable.all(map, (n) -> n > 9) && !Foldable.all(map, (n) -> n > 10))
+  Test.assertEqual(Some(map), Traversable.traverse(map, (n) -> Some(n)))
+  Test.assertEqual(None, Traversable.traverse(map, (n) -> if n == 20 { None } else { Some(n) }))
+}
+
+// The same through a function that knows the collection only as a Functor.
+f<Int> doubled[Functor<f>, Foldable<f>](f<Int> values) {
+  Functor.map(values, (n) -> n * 2)
+}
+
+mapsBehindAClass[Test]() {
+  many = Map.fromArray(Functor.map(Array.range(0, 100), (n) -> (n, n)))
+  twice = doubled(Map.insert(many, 100, 100))
+  Test.assertEqual(Some(200), Map.get(twice, 100))
+  Test.assertEqual(Some(14), Map.get(Map.insert(twice, 101, 0), 7))
+}
+
+equalityAndHashes[Test]() {
+  map = Map.fromArray([(1, "a"), (2, "b")])
+  same = Map.insert(Map.remove(Map.fromArray([(2, "b"), (3, "c"), (1, "x")]), 3), 1, "a")
+  Test.assert(map == same)
+  Test.assertEqual(map, same)
+  Test.assertEqual(Hash.hash(map, 5), Hash.hash(same, 5))
+  Test.assert(map != Map.insert(map, 2, "c"))
+  Test.assert(map != Map.insert(map, 3, "c"))
+  Test.assert(map != Map.fromArray([(1, "a"), (3, "b")]))
+  Test.assertNotEqual(map, Map.insert(map, 2, "c"))
+}
+
+showsItsEntries[Test]() {
+  Test.assertEqual("Map.fromArray([(1, \"a\")])", Show.show(Map.fromArray([(1, "a")])))
+}
+
+// Many versions of one map that is about to outgrow its storage.
+versionsOfOneMap[Test]() {
+  Foldable.forEach([5, 6, 7, 47, 48, 49, 95, 96, 97, 768, 769], (count) -> {
+    base = Foldable.fold(Array.range(0, count), Empty.empty(), (map, n) -> Map.insert(map, n, n))
+    versions = Functor.map(Array.range(0, 40), (n) -> Map.insert(base, 1000 + n, n))
+    fewer = Functor.map(Array.range(0, 5), (n) -> Map.remove(base, n))
+    Test.assertEqual(Array.range(0, count), Map.keys(base))
+    Foldable.forEach(Array.indexed(versions), (one) -> {
+      (n, version) = one
+      Test.assertEqual(Array.range(0, count) ++ [1000 + n], Map.keys(version))
+    })
+    Foldable.forEach(Array.indexed(fewer), (one) -> {
+      (n, version) = one
+      Test.assertEqual(Array.filter(Array.range(0, count), (key) -> key != n), Map.keys(version))
+    })
+  })
+}
+
+emptiedAndFilledAgain[Test]() {
+  full = Map.fromArray(Functor.map(Array.range(0, 500), (n) -> (n, n)))
+  empty = Foldable.fold(Array.range(0, 499), full, (map, n) -> Map.remove(map, n))
+  Test.assertEqual([(499, 499)], Map.toArray(empty))
+  again = Foldable.fold(Array.range(0, 300), empty, (map, n) -> Map.insert(map, n, -n))
+  Test.assertEqual(301, Map.length(again))
+  Test.assertEqual(Some(-299), Map.get(again, 299))
+  Test.assertEqual(Some(499), Map.get(again, 499))
+}
+
+joiningLargeAndSmall[Test]() {
+  large = Map.fromArray(Functor.map(Array.range(0, 200), (n) -> (n, "l")))
+  small = Map.fromArray([(300, "s"), (5, "s")])
+  Test.assertEqual(201, Map.length(large ++ small))
+  Test.assertEqual((Some("s"), Some("l")), (Map.get(large ++ small, 5), Map.get(large ++ small, 6)))
+  Test.assertEqual(201, Map.length(small ++ large))
+  Test.assertEqual(
+    (Some("l"), Some("s")),
+    (Map.get(small ++ large, 5), Map.get(small ++ large, 300))
+  )
+  Test.assertEqual(large, large ++ Empty.empty())
+  Test.assertEqual(large, Empty.empty() ++ large)
+}
+
+theOrderIsThatOfInsertion[Test]() {
+  map = Map.fromArray([("b", 1), ("a", 2)])
+  Test.assertEqual(["b", "a"], Map.keys(map))
+  Test.assertEqual([1, 2], Map.values(map))
+  Test.assertEqual(["b", "a", "c"], Map.keys(Map.insert(Map.insert(map, "c", 3), "b", 4)))
+  Test.assertEqual(["a", "b"], Map.keys(Map.insert(Map.remove(map, "b"), "b", 5)))
+}
+
+groupByKeepsBothOrders[Test]() {
+  groups = Map.groupBy([3, 1, 4, 1, 5, 9, 2, 6], (n) -> n % 3)
+  Test.assertEqual([(0, [3, 9, 6]), (1, [1, 4, 1]), (2, [5, 2])], Map.toArray(groups))
+  Map<Int, Array<Int>> none = Map.groupBy([], (n) -> n)
+  Test.assert(Map.isEmpty(none))
+  many = Map.groupBy(Array.range(0, 5000), (n) -> n % 1000)
+  Test.assertEqual(Some([7, 1007, 2007, 3007, 4007]), Map.get(many, 7))
+  // A group shares storage with its neighbour; joining to it must not write there.
+  _ = Functor.map(Map.get(many, 7), (group) -> group ++ [0])
+  Test.assertEqual(Some([8, 1008, 2008, 3008, 4008]), Map.get(many, 8))
+}

@@ -6,6 +6,7 @@ import "strconv"
 const (
 	PreludeModule = "Std.Prelude"
 	GoModule      = "Std.Go"
+	MapModule     = "Std.Map"
 )
 
 func prelude(name string) QName { return QName{Module: PreludeModule, Name: name} }
@@ -42,6 +43,9 @@ var (
 	// (Go's int64) would be a different Go type. A direct int parameter
 	// or result is Int, converted at the boundary.
 	GoInt = &Con{Name: stdGo("Int"), Kind: KStar}
+
+	// Cells is the array under Map and Set, private to Std.Map: *rt.Cells[A].
+	Cells = &Con{Name: QName{Module: MapModule, Name: "_Cells"}, Kind: Arrow(KStar, KStar)}
 )
 
 // Builtins lists, per module, the opaque data descriptors of the built-in
@@ -49,6 +53,7 @@ var (
 var Builtins = map[string][]*DataInfo{
 	PreludeModule: builtinData(Int, Int32, Float, String, Bool, Unit, Never, Array),
 	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt),
+	MapModule:     builtinData(Cells),
 }
 
 func builtinData(cons ...*Con) []*DataInfo {
