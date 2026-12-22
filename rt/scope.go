@@ -47,7 +47,7 @@ func (a *H_Async) cancelled() *cancellation {
 // Rebind keeps the scope and takes the cancellation of b.
 func (a *H_Async) Rebind(b *H_Async) any {
 	switch {
-	case b == nil || a.done == b.done:
+	case b == nil || b == sharing || a.done == b.done:
 		return a
 	case a.scope == b.scope:
 		return b
@@ -142,12 +142,8 @@ func open(parent context.Context) *scope {
 	return s
 }
 
-// handlers returns c for code that runs in the scope. The Async handlers it
-// had are dropped, as nothing can reach them any more: a task that starts its
-// successor would otherwise pass on one more each time.
-func (s *scope) handlers(c *Ctx) *Ctx {
-	return Push(c.Rebind(s.async).without(AsyncEffect), AsyncEffect, "", s.async)
-}
+// handlers returns c for code that runs in the scope.
+func (s *scope) handlers(c *Ctx) *Ctx { return c.crossTo(s.async, s.async) }
 
 // fail records what a task or the body ended with and cancels the rest.
 func (s *scope) fail(x any) {

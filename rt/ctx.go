@@ -15,6 +15,11 @@ type Ctx struct {
 	effect string
 	types  string
 	h      any
+	// cross is set instead of a handler where the context crosses (share.go).
+	cross *crossing
+	// shared says that this link and those further out were made safe for
+	// other goroutines.
+	shared bool
 }
 
 // Push returns c extended with a handler of effect. types is the text of the
@@ -28,30 +33,27 @@ func Push(c *Ctx, effect, types string, h any) *Ctx {
 // boxes some of those types may have pushed it with another Go type than H;
 // it is then converted.
 func Get[H any](c *Ctx, effect, types string) H {
-	for ; c != nil; c = c.parent {
-		if c.effect == effect && c.types == types {
-			return Unbox[H](c.h)
+	h := c.find(effect, types)
+	if h == nil {
+		if types != "" {
+			effect += "<" + types + ">"
 		}
+		panic(&Error{Msg: "unhandled effect " + effect})
 	}
-	if types != "" {
-		effect += "<" + types + ">"
-	}
-	panic(&Error{Msg: "unhandled effect " + effect})
+	return Unbox[H](h)
 }
 
-// without returns c without the handlers of effect.
-func (c *Ctx) without(effect string) *Ctx {
-	if c == nil {
-		return nil
+// find returns the innermost handler of effect, or nil.
+func (c *Ctx) find(effect, types string) any {
+	for ; c != nil; c = c.parent {
+		if c.cross != nil {
+			return c.findCrossed(effect, types)
+		}
+		if c.effect == effect && c.types == types {
+			return c.h
+		}
 	}
-	parent := c.parent.without(effect)
-	switch {
-	case c.effect == effect:
-		return parent
-	case parent == c.parent:
-		return c
-	}
-	return &Ctx{parent: parent, effect: c.effect, types: c.types, h: c.h}
+	return nil
 }
 
 // RowKey is the text of an effect row put together from the texts of labels
