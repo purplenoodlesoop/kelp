@@ -170,6 +170,7 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 			a.Guard = c.finishExpr(a.Guard)
 			a.Body = c.finishExpr(a.Body)
 		}
+		tellGoInts(e.Arms)
 		return e
 	case *core.BoolOp:
 		c.finishInfo(&e.Info)

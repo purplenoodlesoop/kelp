@@ -35,8 +35,8 @@ Option<a> optional(a call)
 /// `Int`. The compiler finds the type.
 b underlying(a value)
 
-/// The value as Go's `any`, for a slice or map of them: `Go.arrayToSlice([Go.any(1), Go.any("x")])`.
-/// It takes numbers, text and Go values, and `Go.nil`.
+/// The value as Go's `any`, for a slice or map of them, as in `[Go.any(1), Go.any("x")]`. It takes
+/// numbers, text and Go values, and `Go.nil`.
 Any any(a value)
 
 // Numbers

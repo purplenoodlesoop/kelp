@@ -5,7 +5,14 @@ import Std.Go
 import go "gopkg.in/yaml.v3" as Yaml
 
 /// A document or a part of one. The fields of a mapping keep their order.
-type Yaml = Null | Flag(Bool) | Whole(Int) | Number(Float) | Text(String) | List(Array<Yaml>) | Mapping(Array<(String, Yaml)>)
+type Yaml =
+  | Null
+  | Flag(Bool)
+  | Whole(Int)
+  | Number(Float)
+  | Text(String)
+  | List(Array<Yaml>)
+  | Mapping(Array<(String, Yaml)>)
 
 /// Reads a document.
 Yaml parse[Go, Fail<String>](String text) {
@@ -58,7 +65,9 @@ Yaml _scalar[Go, Fail<String>](Go.Ptr<Yaml.Node> node) {
 /// The value of a field of a mapping.
 Option<Yaml> field(Yaml yaml, String name) {
   match yaml {
-    Mapping(fields) -> Functor.map(Foldable.find(fields, ((key, _)) -> key == name), ((_, value)) -> value),
+    Mapping(
+      fields
+    ) -> Functor.map(Foldable.find(fields, ((key, _)) -> key == name), ((_, value)) -> value),
     else -> None
   }
 }

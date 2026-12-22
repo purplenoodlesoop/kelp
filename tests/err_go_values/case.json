@@ -106,7 +106,7 @@
         "file": "Main.kelp",
         "line": 61,
         "col": 16,
-        "message": "a Kelp array cannot be passed here: the Go function may write to the slice, and would change a copy that is thrown away"
+        "message": "a Kelp array cannot be passed here: the Go function may write to the slice or keep it, and would have a copy that nobody else sees"
       },
       {
         "code": "E0513",

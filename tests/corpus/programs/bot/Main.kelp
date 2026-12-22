@@ -29,21 +29,31 @@ Option<Array<a>> _all(Array<Option<a>> options) {
 }
 
 sums[Test]() {
-  Test.assertEqual(Some("Ann, that makes 12"), answer(Message(chat = 1, from = "Ann", text = "3 4 5")))
-  Test.assertEqual(Some("Ann, I only know numbers"), answer(Message(chat = 1, from = "Ann", text = "3 x")))
+  Test.assertEqual(
+    Some("Ann, that makes 12"),
+    answer(Message(chat = 1, from = "Ann", text = "3 4 5"))
+  )
+  Test.assertEqual(
+    Some("Ann, I only know numbers"),
+    answer(Message(chat = 1, from = "Ann", text = "3 x"))
+  )
 }
 
 answersOverHttp[Test, Go]() {
   requests = Go.ptr(Go.arrayToSlice([""]))
-  server = Httptest.NewServer(Http.HandlerFunc((response, request) -> {
-    body = match try(() -> Io.ReadAll(request.Body)) {
-      Ok(bytes) -> Go.bytesToString(bytes),
-      Err(_) -> ""
-    }
-    _ = Go.sliceSet(Go.deref(requests), 0, request.URL.Path ++ "\n" ++ body)
-    _ = try(() -> response.Write(Go.stringToBytes("{\"ok\": true, \"result\": {\"message_id\": 1}}")))
-    ()
-  }))
+  server = Httptest.NewServer(
+    Http.HandlerFunc((response, request) -> {
+      body = match try(() -> Io.ReadAll(request.Body)) {
+        Ok(bytes) -> Go.bytesToString(bytes),
+        Err(_) -> ""
+      }
+      _ = Go.sliceSet(Go.deref(requests), 0, request.URL.Path ++ "\n" ++ body)
+      _ = try(
+        () -> response.Write(Go.stringToBytes("{\"ok\": true, \"result\": {\"message_id\": 1}}"))
+      )
+      ()
+    })
+  )
   match try(() -> Telegram.connect(Telegram.Bot(token = "1:secret", server = server.URL, answer))) {
     Err(message) -> Test.assertEqual("connected", message),
     Ok(bot) -> Telegram.receive(bot, Message(chat = 42, from = "Bob", text = "20 22"))

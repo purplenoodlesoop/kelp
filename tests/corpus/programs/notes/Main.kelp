@@ -17,7 +17,10 @@ addsAndFinds[Test, Go]() {
   onNotes(() -> {
     Test.assertEqual(1, Notes.add("buy milk", None))
     Test.assertEqual(2, Notes.add("milk the cow — früh", Some(4.5)))
-    Test.assertEqual(["milk the cow — früh", "buy milk"], Functor.map(Notes.find("milk"), (note) -> note.text))
+    Test.assertEqual(
+      ["milk the cow — früh", "buy milk"],
+      Functor.map(Notes.find("milk"), (note) -> note.text)
+    )
     Test.assertEqual([Some(4.5), None], Functor.map(Notes.find("milk"), (note) -> note.rating))
     Test.assertEqual([1, 0], [Notes.remove(1), Notes.remove(1)])
   })

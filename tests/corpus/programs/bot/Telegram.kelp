@@ -16,25 +16,37 @@ opaque type Connection(Go.Ptr<Bot.Bot> bot)
 
 /// Connects a bot. Fails with what the server said.
 Connection connect[Go, Fail<String>](Bot config) {
-  match try(() -> Bot.New(
-    config.token,
-    Bot.WithServerURL(config.server),
-    Bot.WithSkipGetMe(),
-    Bot.WithNotAsyncHandlers(),
-    Bot.WithDefaultHandler((context, bot, update) -> _handle(config, context, bot, update))
-  )) {
+  match try(
+    () -> Bot.New(
+      config.token,
+      Bot.WithServerURL(config.server),
+      Bot.WithSkipGetMe(),
+      Bot.WithNotAsyncHandlers(),
+      Bot.WithDefaultHandler((context, bot, update) -> _handle(config, context, bot, update))
+    )
+  ) {
     Ok(bot) -> Connection(bot),
     Err(error) -> fail(Go.errorMessage(error))
   }
 }
 
-_handle[Go](Bot config, Context.Context context, Go.Ptr<Bot.Bot> bot, Go.Ptr<Models.Update> update) {
+_handle[Go](
+  Bot config,
+  Context.Context context,
+  Go.Ptr<Bot.Bot> bot,
+  Go.Ptr<Models.Update> update
+) {
   match Go.optional(update.Message) {
     None -> (),
     Some(message) -> match config.answer(_message(message)) {
       None -> (),
       Some(text) -> {
-        _ = try(() -> bot.SendMessage(context, Go.ptr(Bot.SendMessageParams(ChatID = message.Chat.ID, Text = text))))
+        _ = try(
+          () -> bot.SendMessage(
+            context,
+            Go.ptr(Bot.SendMessageParams(ChatID = message.Chat.ID, Text = text))
+          )
+        )
         ()
       }
     }
@@ -55,9 +67,18 @@ Message _message[Go](Go.Ptr<Models.Message> message) {
 /// Hands the bot a message, as if Telegram had sent it.
 receive[Go](Connection connection, Message message) {
   Connection(bot) = connection
-  bot.ProcessUpdate(Context.Background(), Go.ptr(Models.Update(Message = Go.ptr(Models.Message(
-    Chat = Models.Chat(ID = message.chat),
-    From = Go.ptr(Models.User(FirstName = message.from)),
-    Text = message.text
-  )))))
+  bot.ProcessUpdate(
+    Context.Background(),
+    Go.ptr(
+      Models.Update(
+        Message = Go.ptr(
+          Models.Message(
+            Chat = Models.Chat(ID = message.chat),
+            From = Go.ptr(Models.User(FirstName = message.from)),
+            Text = message.text
+          )
+        )
+      )
+    )
+  )
 }

@@ -64,7 +64,16 @@ String kind[Go](Go.Any value) {
   }
 }
 
+String told[Go](Go.Any value) {
+  match value {
+    Int _ -> "Int",
+    Go.Int _ -> "Go.Int",
+    else -> "other"
+  }
+}
+
 typeTests[Test, Go]() {
+  Test.assertEqual(["Int", "Go.Int"], [told(Go.any(1)), told(Go.any(Go.fromInt(1)))])
   Test.assertEqual("int 5", kind(Go.any(Go.fromInt(5))))
   Test.assertEqual("int 6", kind(Go.any(6)))
   Test.assertEqual("uint 7", kind(Go.any(Go.fromUInt64(7))))

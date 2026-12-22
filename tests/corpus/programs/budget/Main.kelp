@@ -15,16 +15,29 @@ String file = """
   """
 
 Array<Command> commands = [
-  Command(usage = "total", about = "Adds up the budget", flags = [("kind", "")], action = (_, flag) -> {
-    "total: ${Budget.total(Budget.entries(Yaml.parse(file)), flag("kind"))}\n"
-  }),
-  Command(usage = "show NAME", about = "Shows one entry", flags = [], action = (arguments, _) -> match arguments {
-    [name] -> match Foldable.find(Budget.entries(Yaml.parse(file)), (entry) -> entry.name == name) {
-      Some(entry) -> "${entry.name}: ${entry.amount} (${entry.kind})\n",
-      None -> fail("no entry called ${name}")
-    },
-    else -> fail("show takes one name")
-  })
+  Command(
+    usage = "total",
+    about = "Adds up the budget",
+    flags = [("kind", "")],
+    action = (
+      _,
+      flag
+    ) -> { "total: ${Budget.total(Budget.entries(Yaml.parse(file)), flag("kind"))}\n" }
+  ),
+  Command(
+    usage = "show NAME",
+    about = "Shows one entry",
+    flags = [],
+    action = (arguments, _) -> match arguments {
+      [
+        name
+      ] -> match Foldable.find(Budget.entries(Yaml.parse(file)), (entry) -> entry.name == name) {
+        Some(entry) -> "${entry.name}: ${entry.amount} (${entry.kind})\n",
+        None -> fail("no entry called ${name}")
+      },
+      else -> fail("show takes one name")
+    }
+  )
 ]
 
 String typed[Go](Array<String> arguments) {
@@ -45,6 +58,12 @@ shows[Test, Go]() {
 }
 
 mistakes[Test, Go]() {
-  Test.assertEqual("error: unknown command \"sho\" for \"budget\"\n\nDid you mean this?\n\tshow\n", typed(["sho"]))
-  Test.assertEqual(Err("yaml: line 1: did not find expected node content"), try(() -> Yaml.parse("[")))
+  Test.assertEqual(
+    "error: unknown command \"sho\" for \"budget\"\n\nDid you mean this?\n\tshow\n",
+    typed(["sho"])
+  )
+  Test.assertEqual(
+    Err("yaml: line 1: did not find expected node content"),
+    try(() -> Yaml.parse("["))
+  )
 }
