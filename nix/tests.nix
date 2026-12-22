@@ -210,6 +210,8 @@ lib.mapAttrs goTest (
         ../doc/std-api
         # The skills, whose samples a test compiles.
         ../skills
+        # What holds the wrappers to their promises (promises_test.go).
+        ../tests/corpus/programs/crypto
       ];
       # The case of a Go package that needs C must not be skipped here.
       env.KELP_E2E_CC = "required";
