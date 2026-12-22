@@ -17,6 +17,24 @@
       },
       {
         "module": "Main",
+        "test": "bytesAreKeptAsTheyAre",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "manyBytes",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "bytesFailAsTextDoes",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "whatIsMissing",
         "pure": false,
         "status": "pass"

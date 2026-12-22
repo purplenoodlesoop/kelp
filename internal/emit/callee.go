@@ -456,7 +456,7 @@ func (f *tfn) hidden(c *callee) []string {
 // invoke calls c with compiled arguments and returns the result in the form
 // the callee gives it (see callee.result).
 func (f *tfn) invoke(c *callee, args []string) string {
-	return c.name + "(" + strings.Join(append(f.hidden(c), args...), ", ") + ")"
+	return c.name + f.open(f.span) + strings.Join(append(f.hidden(c), args...), ", ") + ")"
 }
 
 // calleeArgs compiles the Kelp arguments of a call of c, in the forms it
