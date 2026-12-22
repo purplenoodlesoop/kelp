@@ -251,6 +251,56 @@ class Traversable<t>[Functor<t>, Foldable<t>] {
   f<t<b>> traverse[Applicative<f>, r](t<a> items, f<b> fn[r](a) change)
 }
 
+// Derivation: the types that a class author writes instances for, so that every other type has one
+
+/// The view of a type with one variant, of a tuple and of a record. `Record`, `Variants` and what
+/// they hold are how a class is derived: `==` on a type without an instance uses the one for its
+/// view. The labels say how things are called, and `Known` tells them.
+type Record<label, fields>(fields fields)
+
+/// The first field, and the fields after it.
+type Field<label, t, rest>(t value, rest rest)
+
+/// The end of the fields.
+type NoFields
+
+/// The view of a type with several variants.
+type Variants<label, cases>(cases cases)
+
+/// The first variant with its fields, or one of the variants after it.
+type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
+
+/// The end of the variants. No value is it.
+type NoCases(Never)
+
+/// The name behind a label: `Label<label> label = Known.label()`. Every label has an instance.
+class Known<label> {
+  Label<label> label()
+}
+
+/// What a type, a variant or a field is called.
+type Label<label>(
+  /// As written. A field without a name has its position, `"0"`, `"1"` and so on. Empty for a tuple
+  /// and a record, which have no name.
+  String name,
+  /// The external name written for a field.
+  Option<String> external,
+  /// How the fields of the type or variant are written. A field has `Named` or, without a name,
+  /// `Single`.
+  Form form
+)
+
+/// How the fields of a type or variant are written.
+type Form =
+  /// There are none: `Stop`.
+  | Bare
+  /// One without a name: `Email(String)`.
+  | Single
+  /// Several without names, which is a tuple: `(Int, Int)`.
+  | Unnamed
+  /// With names: `Point(Int x, Int y)`.
+  | Named
+
 // Instances beyond the derived ones. `Num` is for every numeric type, `Integral` and `Bounded` for
 // the integers, `Bounded` also for `Char`, `Fractional` for `Float` and `Float32`.
 //
