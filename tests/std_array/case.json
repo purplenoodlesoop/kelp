@@ -134,6 +134,12 @@
         "test": "aFailureInsideACallbackLeavesThrough",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "countIsTheNumberThatPass",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

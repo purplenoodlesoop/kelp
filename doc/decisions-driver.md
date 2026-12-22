@@ -44,6 +44,7 @@ design only.
 - Transitive (not direct) dependencies are in the key because `check.Config.Deps` is the transitive closure and instances of every transitive dependency are visible.
 - Modules with errors are never recorded, so their diagnostics are recomputed and reported on every run.
 - A hit for an emitting command also needs the record's files on disk with the recorded hashes; otherwise the module is checked and emitted again (the cache does not keep core).
+- Derived instances are written out from bodies in the class's module (`internal/derive`). A record lists the modules its files took bodies from, with their source hashes, and is not valid when one changed. The hash of the whole source is used, not of those bodies: they change with the functions they call. When such a module comes from the cache, `check.Views` checks just the bodies that are needed.
 - `emit.TestMain` needs the core of the test modules, which is not cached: the generated runner is recorded under a key of the test modules' keys, and only when that key changes are the test modules re-checked.
 - Modules whose source hash differs from their record are parsed up front in parallel; the others are parsed only if a dependency's fingerprint turns out to have changed.
 - `--no-cache` ignores the records (it still writes new ones).
@@ -83,7 +84,9 @@ design only.
 - Order: the module's own documentation, its re-exports in import order, then declarations in source order. Re-exports show the declaring module's documentation and `// from M`.
 - Signatures are the canonical layout of the formatter without function bodies, constant values and instance methods. `Std.Prelude` and `Std.Go` also list the types built into the compiler.
 - An opaque type is `opaque type Name<params>` alone. Instances are listed by head, except those of a private class or type. A class's methods with a default are named in a `// with defaults:` line (`"defaults"` in JSON), since their bodies are not shown.
-- `--json` prints one object per line: `module`, `name`, `kind`, `signature`, `doc`, `defaults`, `from`, `file`, `line`.
+- A declaration that rests on `Go.pure` has a line `// trusted to be pure: <reason>` for each reason (`"trusted"` in JSON), its own uses and those of the declarations of its module that it names, directly or through others. It follows names, not scopes, so a local variable named like such a declaration counts too. What another module declares is shown there.
+- `kelp doc --trusted` lists every use of `Go.pure` in `Std` and `Lib`, the only modules that can have one, or in one module: file, line, declaration and reason (`module`, `name`, `reason`, `file`, `line` in JSON).
+- `--json` prints one object per line: `module`, `name`, `kind`, `signature`, `doc`, `defaults`, `trusted`, `from`, `file`, `line`.
 
 ## kelp test
 

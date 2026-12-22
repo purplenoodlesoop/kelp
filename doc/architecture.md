@@ -42,6 +42,7 @@ printed once by the driver in the human or `--json` format.
 | `internal/iface` | shared (done) | module interfaces and their serialization |
 | `internal/core` | shared shape; checker produces, emitter consumes | typed core IR, dumper, Go name mangling |
 | `internal/goimport` | importer engineer | Go package information as `types.Go*` values |
+| `internal/derive` | checker engineer | derived instances written out, core to core |
 | `internal/emit`, `rt/` | emitter engineer | core to Go, runtime library, natives |
 | `internal/driver`, `cmd/kelp` | driver engineer | module graph, orchestration, CLI (including `kelp fmt`), test runner, end-to-end tests |
 | `std/` | checker engineer (Kelp code), emitter engineer (natives in `rt`) | the modules of `doc/std-api/` |
@@ -531,9 +532,10 @@ emitter differs from it, `decisions-emit.md`.
 - An instance method the source omits is `MethodImpl{Default: true}`; its
   function calls the class's default Def `M_<Class>_0<method>`, passing the
   instance's own dictionary first.
-- An instance with `Derived` set has no methods. Its dictionary is
-  `Derived.Dict`, the class's at the type's view, converted with `To` and
-  `From`. `DictKnown{Type, Label}` is `Known` for a label.
+- A derived instance leaves the checker with `Derived` set and no methods;
+  `internal/derive` writes them. For one that it cannot write, the field in the
+  dictionary is that of `Derived.Dict`, the class's dictionary at the type's
+  view, converted with `To` and `From`. `DictKnown{Type, Label}` is `Known` for a label.
 - Superclass access is `DictSuper{Of, Class, Index}`; method selection is
   `Method{Dict, Class, Name, Index}`.
 - Operators are methods (`types.Operators`): `+ - * /` and unary minus to
@@ -624,7 +626,8 @@ idempotent, keeps every comment (`Module.Comments`, placed by span: a
 comment on its own line stays before the next node, a trailing comment
 stays at the end of its line), keeps at most one blank line where the
 source had one or more between declarations or steps, and never changes the
-parse tree (`Parse(Format(m))` equals `m` up to spans). The layout rules are
+parse tree (`Parse(Format(m))` equals `m` up to spans and to the braces of a
+single expression after `->` or `=`, which it removes). The layout rules are
 in `doc/decisions-syntax.md`, "Formatter", and are what `std/` and the
 examples are written in. `nix flake check` runs `kelp fmt --check` over
 `std/` and `examples/`.

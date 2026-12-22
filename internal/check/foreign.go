@@ -212,6 +212,9 @@ func (f *foreign) dict(d core.Dict) {
 		if d.As != nil {
 			f.typ(d.As)
 		}
+		if d.Derived != nil {
+			f.typ(d.Derived)
+		}
 		for _, a := range d.Args {
 			f.dict(a)
 		}

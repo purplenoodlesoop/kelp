@@ -170,6 +170,10 @@ func (e *emitter) module() []byte {
 		}
 	}
 	text, imports := e.resolveImports(code.String())
+	if m.Name == "Std.Time" {
+		// The zone database, for machines that have none (Std.Time.zone).
+		imports = append(imports, `_ "time/tzdata"`)
+	}
 	var b strings.Builder
 	b.WriteString(fileHeader)
 	b.WriteString("package " + core.PackageName(m.Name) + "\n\n")
@@ -389,7 +393,7 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 		env := newEnv(nil)
 		tps := env.bind(info.Vars, nil)
 		f := &tfn{e: e, env: env, eff: &effEnv{ctx: "nil"}, span: in.Span, stmt: in.Span}
-		d := &core.DictInst{ID: info.ID, Module: e.m.Name, Args: dictRefs(in.Context), TypeArgs: varTypes(info.Vars)}
+		d := &core.DictInst{ID: info.ID, Module: e.m.Name, Args: dictRefs(in.Context), TypeArgs: varTypes(info.Vars), Derived: info.Type}
 		ps := params(env)
 		out = append(out, doc+"\nfunc "+ident+typeParamDecl(tps)+"("+ps+") "+e.dictType(env, self)+" { return "+f.dict(d)+" }")
 	}
@@ -487,7 +491,7 @@ func (e *emitter) native(d *core.Def) string {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
 	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
-		" {\nreturn " + e.rt(types.NativeName(d.Name)) + typeArgList(h.tps) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
+		" {\nreturn " + e.rt(types.NativeName(d.Name)) + typeArgList(h.tps) + strings.TrimSuffix(e.directive(d.Span), " ") + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
 // constDecl declares a constant: computed on first use, or on every use when

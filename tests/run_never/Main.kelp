@@ -63,7 +63,9 @@ Array<Never> nobody() {
 }
 
 main[Go]() {
-  say(Show.show([parameter(Ok(1)), nested(Some(Ok(2))), nested(None), record(None), declared(Ok(5))]))
+  say(
+    Show.show([parameter(Ok(1)), nested(Some(Ok(2))), nested(None), record(None), declared(Ok(5))])
+  )
   say(Show.show([recursive(Ok(6)), handled(() -> 7), orElse(Ok(8))]))
   say(variants(Dot) ++ ", " ++ variants(Line(3)))
 }

@@ -1,0 +1,23 @@
+class Size<a> {
+  Int size(a value)
+}
+
+instance Size<Int> {
+  size(value) { 1 }
+}
+
+instance Size<Record<label, fields>>[Size<fields>] {
+  size(value) { Size.size(value.fields) }
+}
+
+instance Size<Field<label, t, rest>>[Size<t>, Size<rest>] {
+  size(value) { _add(Size.size(value.value), Size.size(value.rest)) }
+}
+
+instance Size<NoFields> {
+  size(value) { 0 }
+}
+
+Int _add(Int left, Int right) {
+  10 * left + right
+}

@@ -18,7 +18,7 @@ import Std.Set (Set)
 import Std.SortedMap (SortedMap)
 import Std.SortedSet (SortedSet)
 import Std.String
-import Std.Time (Instant)
+import Std.Time (Date, Instant)
 import Std.UInt16
 import Std.UInt32
 import Std.UInt64
@@ -66,30 +66,23 @@ type JsonOptions(
 )
 
 /// Names as written, variants as keys, one line, at most 512 levels.
-JsonOptions defaults = JsonOptions(
-  naming = (name) -> name,
-  variants = VariantAsKey,
-  indent = 0,
-  maxDepth = 512
-)
+JsonOptions defaults =
+  JsonOptions(naming = (name) -> name, variants = VariantAsKey, indent = 0, maxDepth = 512)
 
 /// A naming for `JsonOptions`: `createdAt` becomes `created_at`.
 String snakeCase(String name) {
   letters = String.toArray(name)
-  words = Functor.map(
-    Array.indexed(letters),
-    (one) -> {
-      (index, letter) = one
-      before = _letterAt(letters, index - 1)
-      after = _letterAt(letters, index + 1)
-      // A capital begins a word, except inside a run of them: HTTPServer is http_server.
-      starts = index > 0 &&
-        Char.isUpper(letter) &&
-        before != '_' &&
-        (!Char.isUpper(before) || Char.isLower(after))
-      if starts { ['_', Char.toLower(letter)] } else { [Char.toLower(letter)] }
-    }
-  )
+  words = Functor.map(Array.indexed(letters), (one) -> {
+    (index, letter) = one
+    before = _letterAt(letters, index - 1)
+    after = _letterAt(letters, index + 1)
+    // A capital begins a word, except inside a run of them: HTTPServer is http_server.
+    starts = index > 0 &&
+      Char.isUpper(letter) &&
+      before != '_' &&
+      (!Char.isUpper(before) || Char.isLower(after))
+    if starts { ['_', Char.toLower(letter)] } else { [Char.toLower(letter)] }
+  })
   String.fromArray(Monad.flatMap(words, (word) -> word))
 }
 
@@ -101,13 +94,7 @@ a decode[FromJson<a>, Fail<JsonError>](String text) {
 
 /// `decode` with options.
 a decodeWith[FromJson<a>, Fail<JsonError>](String text, JsonOptions options) {
-  (
-    value,
-    status,
-    line,
-    column,
-    message
-  ) = _parse(
+  (value, status, line, column, message) = _parse(
     text,
     options.maxDepth,
     JsonNull,
@@ -238,22 +225,16 @@ Array<(k, v)> _pairs[JsonKey<k>, FromJson<v>, Fail<JsonError>](Json value, JsonO
 }
 
 Json _object[JsonKey<k>, ToJson<v>](Array<(k, v)> entries, JsonOptions options) {
-  JsonObject(
-    Map.fromArray(
-      Functor.map(entries, (one) -> {
-        (key, value) = one
-        (JsonKey.toKey(key), ToJson.toJson(value, options))
-      })
-    )
-  )
+  JsonObject(Map.fromArray(Functor.map(entries, (one) -> {
+    (key, value) = one
+    (JsonKey.toKey(key), ToJson.toJson(value, options))
+  })))
 }
 
 // A whole number of a type that not every Int fits.
 a _whole[Fail<JsonError>](Json value, Option<a> fn(Int) narrow, String name) {
   match value {
-    JsonInt(
-      number
-    ) -> narrow(number)
+    JsonInt(number) -> narrow(number)
       |> orFail(JsonMismatch(path = "", message = "${number} does not fit in ${name}")),
     else -> _expected("a whole number", value)
   }
@@ -527,6 +508,20 @@ instance FromJson<Instant> {
   }
 }
 
+instance ToJson<Date> {
+  toJson(value, options) { JsonString(Time.formatDate(value)) }
+}
+
+instance FromJson<Date> {
+  fromJson(value, options) {
+    String text = FromJson.fromJson(value, options)
+    match Time.parseDate(text) {
+      Some(date) -> date,
+      None -> _expected("a day like 2026-12-22", value)
+    }
+  }
+}
+
 // An error must not show what may be a secret in the wrong form.
 instance FromJson<Secret<a>>[FromJson<a>] {
   fromJson(value, options) {
@@ -687,16 +682,11 @@ Json _ofVariant[_ToFields<fields>](Label<label> label, fields fields, JsonOption
   match (options.variants, label.form) {
     (VariantAsKey, Bare) -> JsonString(name),
     (VariantAsKey, _) -> JsonObject(Map.fromArray([(name, _ofProduct(label, fields, options))])),
-    (
-      VariantAsField(name = tag),
-      Single
-    ) -> JsonObject(
+    (VariantAsField(name = tag), Single) -> JsonObject(
       Map.fromArray([(tag, JsonString(name)), ("value", _ofProduct(label, fields, options))])
     ),
-    (
-      VariantAsField(name = tag),
-      _
-    ) -> JsonObject(Map.fromArray(_ToFields.pairs(fields, [(tag, JsonString(name))], options)))
+    (VariantAsField(name = tag), _) ->
+      JsonObject(Map.fromArray(_ToFields.pairs(fields, [(tag, JsonString(name))], options)))
   }
 }
 
@@ -785,9 +775,8 @@ cases _toVariant[_FromCases<cases>, Fail<JsonError>](
   match (written, value) {
     (VariantAsKey, JsonString(name)) -> _FromCases.fromCase(name, None, names, options),
     (VariantAsKey, JsonObject(found)) -> match Map.toArray(found) {
-      [
-        (name, content)
-      ] -> _inside(name, () -> { _FromCases.fromCase(name, Some(content), names, options) }),
+      [(name, content)] ->
+        _inside(name, () -> _FromCases.fromCase(name, Some(content), names, options)),
       else -> _mismatch("expected an object with one field, one of ${names}")
     },
     (VariantAsKey, _) -> _expected("one of ${names}", value),

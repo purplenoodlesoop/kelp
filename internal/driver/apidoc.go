@@ -30,6 +30,8 @@ type DocItem struct {
 	Doc       string `json:"doc,omitempty"`
 	// Defaults names the methods of a class that have a default.
 	Defaults []string `json:"defaults,omitempty"`
+	// Trusted holds the reasons of the uses of Go.pure the entry rests on.
+	Trusted []string `json:"trusted,omitempty"`
 	// From is the declaring module of a re-exported name.
 	From string `json:"from,omitempty"`
 	File string `json:"file,omitempty"`
@@ -280,6 +282,7 @@ func (d *docReader) item(m *docModule, decl syntax.Decl) (DocItem, bool) {
 	if syntax.IsPrivateName(it.Name) {
 		return it, false
 	}
+	it.Trusted = m.restsOn(decl)
 	span := decl.Span()
 	one := &syntax.Module{Loc: syntax.Loc{Range: span}, File: m.src.file, Decls: []syntax.Decl{shown}}
 	for _, c := range m.ast.Comments {
@@ -367,6 +370,9 @@ func writeDoc(w io.Writer, items []DocItem, asJSON bool) {
 		}
 		if len(it.Defaults) > 0 {
 			fmt.Fprintf(&b, "// with defaults: %s\n", strings.Join(it.Defaults, ", "))
+		}
+		for _, reason := range it.Trusted {
+			fmt.Fprintf(&b, "// trusted to be pure: %s\n", reason)
 		}
 		doc(it.Doc)
 		b.WriteString(it.Signature + "\n")

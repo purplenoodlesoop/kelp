@@ -19,9 +19,8 @@ type Run(Int digit, Array<Int> digits)
 
 instance Test.Arbitrary<Run> {
   generator() {
-    Monad.flatMap(
-      Test.between(0, 10),
-      (digit) -> Functor.map(Test.arrayOf(Test.oneOf(digit, [])), (digits) -> Run(digit, digits))
+    Monad.flatMap(Test.between(0, 10), (digit) ->
+      Functor.map(Test.arrayOf(Test.oneOf(digit, [])), (digits) -> Run(digit, digits))
     )
   }
 }
@@ -44,12 +43,8 @@ instance Test.Arbitrary<Fixed> {
 
 // The values a property was tried on, in order.
 Array<a> tried[Test, Test.Arbitrary<a>](Int count) {
-  (
-    _,
-    values
-  ) = runState(
-    [],
-    () -> Test.forAllWith(count, (value) -> State.update((values) -> values ++ [value]))
+  (_, values) = runState([], () ->
+    Test.forAllWith(count, (value) -> State.update((values) -> values ++ [value]))
   )
   values
 }
@@ -70,12 +65,10 @@ sizesGrowFromSmallToLarge[Test]() {
   Array<Array<()>> values = tried(100)
   lengths = Functor.map(values, (items) -> Array.length(items))
   Test.assertEqual(Some(0), Array.get(lengths, 0))
-  Test.assert(
-    Foldable.all(Array.indexed(lengths), (pair) -> {
-      (index, length) = pair
-      length <= index * 100 / 99
-    })
-  )
+  Test.assert(Foldable.all(Array.indexed(lengths), (pair) -> {
+    (index, length) = pair
+    length <= index * 100 / 99
+  }))
   Test.assert(Foldable.any(lengths, (length) -> length > 50))
 }
 
@@ -105,8 +98,8 @@ instance Test.Arbitrary<Empty3> {
 
 combinators[Test]() {
   Test.forAll((Run run) -> Test.assert(Foldable.all(run.digits, (digit) -> digit == run.digit)))
-  Test.forAll(
-    (Pair pair) -> Test.assert(pair.left + pair.right >= 2 && pair.left + pair.right <= 12)
+  Test.forAll((Pair pair) ->
+    Test.assert(pair.left + pair.right >= 2 && pair.left + pair.right <= 12)
   )
   Test.forAll((Fixed fixed) -> Test.assertEqual(7, fixed.value))
 }
@@ -190,12 +183,10 @@ everyVariantIsMade[Test]() {
   )
   Array<Expr> expressions = tried(100)
   Test.assert(Foldable.any(expressions, (expr) -> expr == Paint(Blue)))
-  Test.assert(
-    Foldable.any(expressions, (expr) -> match expr {
-      Add(...) -> True,
-      else -> False
-    })
-  )
+  Test.assert(Foldable.any(expressions, (expr) -> match expr {
+    Add(...) -> True,
+    else -> False
+  }))
 }
 
 mapsAndSets[Test]() {
@@ -209,4 +200,17 @@ mapsAndSets[Test]() {
     Test.assertEqual(Array.sort(SortedMap.keys(map), (key) -> key), SortedMap.keys(map))
     Test.assertEqual(Array.sort(SortedSet.toArray(set), (item) -> item), SortedSet.toArray(set))
   })
+}
+
+// forAllOf takes the values from a generator, so a type needs no instance of its own.
+forAllOfUsesTheGenerator[Test]() {
+  Test.forAllOf(Test.between(10, 20), (n) -> Test.assert(n >= 10 && n < 20))
+  (
+    _,
+    tries
+  ) = runState(
+    0,
+    () -> Test.forAllOf(Test.oneOf("a", ["b"]), (letter) -> State.update((n) -> n + 1))
+  )
+  Test.assertEqual(100, tries)
 }

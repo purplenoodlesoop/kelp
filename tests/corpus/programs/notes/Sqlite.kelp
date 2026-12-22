@@ -35,10 +35,8 @@ Result<SqlError, a> withDatabase[Go, r](String path, a fn[Database, Fail<SqlErro
 
 a _run[Go, Fail<SqlError>, r](Go.Ptr<Sql.DB> database, a fn[Database, Fail<SqlError>, r]() action) {
   match action() {
-    Database.query(
-      statement,
-      parameters
-    ) -> _named(statement, () -> _query(database, statement, parameters)),
+    Database.query(statement, parameters) ->
+      _named(statement, () -> _query(database, statement, parameters)),
     Database.execute(statement, parameters) -> _named(statement, () -> {
       execute = database.Exec
       execute(statement, _arguments(parameters)).RowsAffected()
@@ -84,15 +82,13 @@ Array<Array<Value>> _rows[Go, Fail<Go.Error>](
 }
 
 Go.Slice<Go.Any> _arguments[Go](Array<Value> parameters) {
-  Go.arrayToSlice(
-    Functor.map(parameters, (parameter) -> match parameter {
-      Null -> Go.any(Go.nil),
-      Integer(number) -> Go.any(number),
-      Real(number) -> Go.any(number),
-      Text(text) -> Go.any(text),
-      Blob(bytes) -> Go.any(Go.fromBytes(bytes))
-    })
-  )
+  Go.arrayToSlice(Functor.map(parameters, (parameter) -> match parameter {
+    Null -> Go.any(Go.nil),
+    Integer(number) -> Go.any(number),
+    Real(number) -> Go.any(number),
+    Text(text) -> Go.any(text),
+    Blob(bytes) -> Go.any(Go.fromBytes(bytes))
+  }))
 }
 
 Value _value[Go](Go.Any cell) {

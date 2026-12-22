@@ -122,7 +122,7 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		s.residuals = append(s.residuals, &residual{c: types.Constraint{Class: k.Class, Type: t}, key: key, refs: []*core.DictRef{ref}, span: s.span})
 		return ref
 	case *types.Var:
-		if s.into != nil && len(args) == 0 && slices.Contains(s.into.info.Vars, hh) {
+		if s.into != nil && !s.into.stated && len(args) == 0 && slices.Contains(s.into.info.Vars, hh) {
 			return s.into.need(c, types.Constraint{Class: k.Class, Type: t}, joinPath(s.path))
 		}
 		s.noInstance(k, t, top)
@@ -144,7 +144,7 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 	}
 	if ie == nil {
 		if served := c.servedBy(k.Class, t); served != nil {
-			return &core.DictInst{ID: served.info.ID, Module: served.info.Module, As: t}
+			return &core.DictInst{ID: served.info.ID, Module: served.info.Module, Info: served.info, As: t}
 		}
 		if len(types.FreeMetas(t)) > 0 && !starArgsOnly(t) {
 			// Which instance is derived depends on a constructor or row that is
@@ -171,7 +171,7 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 			sub[v] = args[i]
 		}
 	}
-	d := &core.DictInst{ID: inst.ID, Module: inst.Module}
+	d := &core.DictInst{ID: inst.ID, Module: inst.Module, Info: inst}
 	for _, v := range inst.Vars {
 		if t, ok := sub[v]; ok {
 			d.TypeArgs = append(d.TypeArgs, t)
@@ -257,7 +257,7 @@ func (s *solver) derived(k types.Constraint, t types.Type, top types.Constraint,
 	}
 	sub := map[*types.Var]types.Type{}
 	matchArgs(di.info.Type, t, sub)
-	d := &core.DictInst{ID: di.info.ID, Module: di.info.Module}
+	d := &core.DictInst{ID: di.info.ID, Module: di.info.Module, Derived: t}
 	for _, v := range di.info.Vars {
 		a := sub[v]
 		if a == nil {

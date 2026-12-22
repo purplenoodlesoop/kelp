@@ -15,20 +15,8 @@ parseDecimal[Test]() {
 }
 
 parseRejectsTheRest[Test]() {
-  Array<String> bad = [
-    "",
-    "-0",
-    "-1",
-    "+1",
-    " 1",
-    "1 ",
-    "1.0",
-    "1_000",
-    "0x10",
-    "a",
-    "１",
-    "18446744073709551616"
-  ]
+  Array<String> bad =
+    ["", "-0", "-1", "+1", " 1", "1 ", "1.0", "1_000", "0x10", "a", "１", "18446744073709551616"]
   Foldable.forEach(bad, (text) -> Test.assertEqual((text, None), (text, UInt64.parse(text))))
 }
 
