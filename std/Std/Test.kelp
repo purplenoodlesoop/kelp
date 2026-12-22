@@ -77,10 +77,8 @@ _cases[Test, Arbitrary<a>, r](
     if _passes(() -> property(value)) {
       _cases(generator, property, seed, index + 1, count)
     } else {
-      (
-        smallest,
-        shrinks
-      ) = _smallest(value, (candidate) -> _passes(() -> property(candidate)), 0, 5000)
+      (smallest, shrinks) =
+        _smallest(value, (candidate) -> _passes(() -> property(candidate)), 0, 5000)
       _report(_describe(smallest), seed, index + 1, shrinks, () -> property(smallest))
     }
   }
@@ -106,9 +104,7 @@ _cases[Test, Arbitrary<a>, r](
   } else {
     match Array.get(candidates, index) {
       None -> (None, budget),
-      Some(
-        candidate
-      ) -> if passes(candidate) {
+      Some(candidate) -> if passes(candidate) {
         _firstFailing(candidates, passes, index + 1, budget - 1)
       } else {
         (Some(candidate), budget - 1)
@@ -142,11 +138,8 @@ instance Applicative<Generator> {
 instance Monad<Generator> {
   flatMap(value, change) {
     pure = _close(change)
-    Generator(
-      run = (
-        seed,
-        size
-      ) -> _generate(pure(_generate(value, _mix(seed, 1), size)), _mix(seed, 2), size)
+    Generator(run = (seed, size) ->
+      _generate(pure(_generate(value, _mix(seed, 1), size)), _mix(seed, 2), size)
     )
   }
 }
@@ -217,9 +210,8 @@ instance Arbitrary<String> {
   generator() { Generator(run = (seed, size) -> _string(seed, size)) },
   shrink(value) {
     characters = _characters(value)
-    Functor.map(
-      _shrinkArray(characters, _shrinkCharacter),
-      (parts) -> Foldable.fold(parts, "", (text, part) -> text ++ part)
+    Functor.map(_shrinkArray(characters, _shrinkCharacter), (parts) ->
+      Foldable.fold(parts, "", (text, part) -> text ++ part)
     )
   }
 }
@@ -296,51 +288,33 @@ instance Arbitrary<e fn(a, b, c, d)>[Show<a>, Show<b>, Show<c>, Show<d>, Arbitra
 }
 
 Generator<Option<a>> _options(Generator<a> item) {
-  Generator(
-    run = (
-      seed,
-      size
-    ) -> if _between(_mix(seed, 0), 0, 4) == 0 {
-      None
-    } else {
-      Some(_generate(item, _mix(seed, 1), size))
-    }
-  )
+  Generator(run = (seed, size) -> if _between(_mix(seed, 0), 0, 4) == 0 {
+    None
+  } else {
+    Some(_generate(item, _mix(seed, 1), size))
+  })
 }
 
 Generator<Result<e, a>> _results(Generator<e> error, Generator<a> ok) {
-  Generator(
-    run = (
-      seed,
-      size
-    ) -> if _between(_mix(seed, 0), 0, 2) == 0 {
-      Err(_generate(error, _mix(seed, 1), size))
-    } else {
-      Ok(_generate(ok, _mix(seed, 2), size))
-    }
-  )
+  Generator(run = (seed, size) -> if _between(_mix(seed, 0), 0, 2) == 0 {
+    Err(_generate(error, _mix(seed, 1), size))
+  } else {
+    Ok(_generate(ok, _mix(seed, 2), size))
+  })
 }
 
 Generator<(a, b)> _pairs(Generator<a> first, Generator<b> second) {
-  Generator(
-    run = (
-      seed,
-      size
-    ) -> (_generate(first, _mix(seed, 1), size), _generate(second, _mix(seed, 2), size))
+  Generator(run = (seed, size) ->
+    (_generate(first, _mix(seed, 1), size), _generate(second, _mix(seed, 2), size))
   )
 }
 
 Generator<(a, b, c)> _triples(Generator<a> first, Generator<b> second, Generator<c> third) {
-  Generator(
-    run = (
-      seed,
-      size
-    ) -> (
-      _generate(first, _mix(seed, 1), size),
-      _generate(second, _mix(seed, 2), size),
-      _generate(third, _mix(seed, 3), size)
-    )
-  )
+  Generator(run = (seed, size) -> (
+    _generate(first, _mix(seed, 1), size),
+    _generate(second, _mix(seed, 2), size),
+    _generate(third, _mix(seed, 3), size)
+  ))
 }
 
 Generator<b fn()> _thunks(Generator<b> result) {
@@ -348,44 +322,27 @@ Generator<b fn()> _thunks(Generator<b> result) {
 }
 
 Generator<b fn(a)> _functions[Show<a>](Generator<b> result) {
-  Generator(
-    run = (seed, size) -> (x) -> _generate(result, _mix(seed, _fingerprint(Show.show(x))), size)
+  Generator(run = (seed, size) -> (x) ->
+    _generate(result, _mix(seed, _fingerprint(Show.show(x))), size)
   )
 }
 
 Generator<c fn(a, b)> _binaryFunctions[Show<a>, Show<b>](Generator<c> result) {
-  Generator(
-    run = (seed, size) -> (x, y) -> {
-      key = _mix(_fingerprint(Show.show(x)), _fingerprint(Show.show(y)))
-      _generate(result, _mix(seed, key), size)
-    }
-  )
+  Generator(run = (seed, size) -> (x, y) -> {
+    key = _mix(_fingerprint(Show.show(x)), _fingerprint(Show.show(y)))
+    _generate(result, _mix(seed, key), size)
+  })
 }
 
 Generator<d fn(a, b, c)> _functions3[Show<a>, Show<b>, Show<c>](Generator<d> result) {
-  Generator(
-    run = (
-      seed,
-      size
-    ) -> (w, x, y) -> _generate(result, _at(seed, [Show.show(w), Show.show(x), Show.show(y)]), size)
+  Generator(run = (seed, size) -> (w, x, y) ->
+    _generate(result, _at(seed, [Show.show(w), Show.show(x), Show.show(y)]), size)
   )
 }
 
 Generator<e fn(a, b, c, d)> _functions4[Show<a>, Show<b>, Show<c>, Show<d>](Generator<e> result) {
-  Generator(
-    run = (
-      seed,
-      size
-    ) -> (
-      w,
-      x,
-      y,
-      z
-    ) -> _generate(
-      result,
-      _at(seed, [Show.show(w), Show.show(x), Show.show(y), Show.show(z)]),
-      size
-    )
+  Generator(run = (seed, size) -> (w, x, y, z) ->
+    _generate(result, _at(seed, [Show.show(w), Show.show(x), Show.show(y), Show.show(z)]), size)
   )
 }
 
@@ -411,11 +368,8 @@ Array<Array<a>> _without(Array<a> items, Int size) {
     []
   } else {
     length = Array.length(items)
-    here = Functor.map(
-      Array.range(0, (length + size - 1) / size),
-      (
-        number
-      ) -> Array.slice(items, 0, number * size) ++ Array.slice(items, number * size + size, length)
+    here = Functor.map(Array.range(0, (length + size - 1) / size), (number) ->
+      Array.slice(items, 0, number * size) ++ Array.slice(items, number * size + size, length)
     )
     here ++ _without(items, size / 2)
   }

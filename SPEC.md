@@ -1202,8 +1202,9 @@ Every command accepts -C <dir>, --timings and --no-cache.
 
 `kelp fmt` rewrites source into one canonical layout, 100 columns wide, so that layout is never
 a decision for the author and diffs contain only real changes. It is
-idempotent, preserves comments, never changes the parse tree, and has no
-options. `--check` exits non-zero and lists the files that would change;
+idempotent, preserves comments, never changes what the code means, and has no
+options. It changes the parse tree in one way only: braces around a single
+expression after `->` or `=` are removed. `--check` exits non-zero and lists the files that would change;
 `nix flake check` runs it over the standard library and the examples.
 
 ### Dependencies

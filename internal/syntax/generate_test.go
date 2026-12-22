@@ -143,6 +143,19 @@ func (g *generator) simple(d int) string {
 	case 9:
 		return "\"\"\"\n    a ${" + g.expr(d-1) + "}\n      b\n    \"\"\""
 	case 10:
+		switch g.r.Intn(3) {
+		case 0:
+			return g.list("[", "]", 1+g.r.Intn(40), func(int) string { return g.pick("1", "0xFF", "123456789", "'x'") })
+		case 1:
+			// A call whose last argument is a lambda, among other lambdas or not.
+			return g.lower() + g.list("(", ")", 1+g.r.Intn(3), func(i int) string {
+				if g.one(3) {
+					return g.expr(d - 1)
+				}
+				return g.pick("(x)", "()", "(Int "+g.lower()+")", "(x) -> (y)") + " ->" + g.pick(" ", "\n", " // why\n") +
+					g.pick(g.expr(d-1), "{ "+g.expr(d-1)+" }", "{\n// why\n"+g.expr(d-1)+" }", g.block(d-1))
+			})
+		}
 		return g.block(d - 1)
 	case 11:
 		s := "if " + g.simple(0) + " " + g.block(d-1)

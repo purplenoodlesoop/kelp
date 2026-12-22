@@ -7,10 +7,8 @@ type Tree<a>(a value, Array<Tree<a>> children)
 instance Foldable<Tree> {
   fold(tree, initial, step) {
     Tree(value, children) = tree
-    Foldable.fold(
-      children,
-      step(initial, value),
-      (result, child) -> Foldable.fold(child, result, step)
+    Foldable.fold(children, step(initial, value), (result, child) ->
+      Foldable.fold(child, result, step)
     )
   }
 }
@@ -73,62 +71,43 @@ stateOperations[Test]() {
 }
 
 usingReleasesAfterUse[Test]() {
-  (result, events) = traced(
-    () -> using(() -> {
+  (result, events) = traced(() -> using(
+    () -> {
       Trace.note("acquire")
       7
-    }, (n) -> Trace.note("release " ++ Show.show(n)), (n) -> {
+    },
+    (n) -> Trace.note("release " ++ Show.show(n)),
+    (n) -> {
       Trace.note("use")
       n + 1
-    })
-  )
+    }
+  ))
   Test.assertEqual(8, result)
   Test.assertEqual(["acquire", "use", "release 7"], events)
 }
 
 usingReleasesAfterAFailure[Test]() {
-  (
-    result,
-    events
-  ) = traced(
-    () -> try(
-      () -> using(
-        () -> 1,
-        (_) -> Trace.note("outer"),
-        (
-          _
-        ) -> using(() -> 2, (_) -> Trace.note("inner"), (n) -> if n == 2 { fail("no") } else { n })
-      )
-    )
-  )
+  (result, events) = traced(() -> try(() -> using(
+    () -> 1,
+    (_) -> Trace.note("outer"),
+    (_) -> using(() -> 2, (_) -> Trace.note("inner"), (n) -> if n == 2 { fail("no") } else { n })
+  )))
   Test.assertEqual(Err("no"), result)
   Test.assertEqual(["inner", "outer"], events)
 }
 
 usingReleasesNothingItDidNotAcquire[Test]() {
-  (
-    result,
-    events
-  ) = traced(
-    () -> try(
-      () -> using(
-        () -> if 1 > 0 { fail("closed") } else { 1 },
-        (_) -> Trace.note("release"),
-        (n) -> n
-      )
-    )
-  )
+  (result, events) = traced(() -> try(() ->
+    using(() -> if 1 > 0 { fail("closed") } else { 1 }, (_) -> Trace.note("release"), (n) -> n)
+  ))
   Test.assertEqual(Err("closed"), result)
   Test.assertEqual([], events)
 }
 
 // The failure of the release is the one that counts, whatever the use did.
 usingWithAFailingRelease[Test]() {
-  attempt = (
-    Bool useFails
-  ) -> try(
-    () -> using(() -> 1, (_) -> fail("release"), (n) -> if useFails { fail("use") } else { n })
-  )
+  attempt = (Bool useFails) ->
+    try(() -> using(() -> 1, (_) -> fail("release"), (n) -> if useFails { fail("use") } else { n }))
   Test.assertEqual(Err("release"), attempt(False))
   Test.assertEqual(Err("release"), attempt(True))
 }
@@ -193,12 +172,10 @@ minAndMaxTakeTheFirstOfEquals[Test]() {
 }
 
 traverseStopsNothingAndKeepsOrder[Test]() {
-  (result, events) = traced(
-    () -> Traversable.traverse([1, 2, 3], (n) -> {
-      Trace.note(Show.show(n))
-      if n == 2 { None } else { Some(n) }
-    })
-  )
+  (result, events) = traced(() -> Traversable.traverse([1, 2, 3], (n) -> {
+    Trace.note(Show.show(n))
+    if n == 2 { None } else { Some(n) }
+  }))
   Test.assertEqual(None, result)
   Test.assertEqual(["1", "2", "3"], events)
   Test.assertEqual(

@@ -19,14 +19,11 @@ main[Go, Async]() {
 }
 
 Map<String, Int> countInput[Go, Async]() {
-  (_, counts) = runState(
-    Empty.empty(),
-    () -> Task.scope(() -> {
-      lines = Chan.make(100)
-      _ = Task.spawn(() -> readInto(lines))
-      Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
-    })
-  )
+  (_, counts) = runState(Empty.empty(), () -> Task.scope(() -> {
+    lines = Chan.make(100)
+    _ = Task.spawn(() -> readInto(lines))
+    Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
+  }))
   counts
 }
 

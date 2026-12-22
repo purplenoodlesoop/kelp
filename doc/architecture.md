@@ -624,7 +624,8 @@ idempotent, keeps every comment (`Module.Comments`, placed by span: a
 comment on its own line stays before the next node, a trailing comment
 stays at the end of its line), keeps at most one blank line where the
 source had one or more between declarations or steps, and never changes the
-parse tree (`Parse(Format(m))` equals `m` up to spans). The layout rules are
+parse tree (`Parse(Format(m))` equals `m` up to spans and to the braces of a
+single expression after `->` or `=`, which it removes). The layout rules are
 in `doc/decisions-syntax.md`, "Formatter", and are what `std/` and the
 examples are written in. `nix flake check` runs `kelp fmt --check` over
 `std/` and `examples/`.

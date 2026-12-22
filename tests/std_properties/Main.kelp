@@ -33,13 +33,16 @@ arrayReverseIsAFoldThatPrepends[Test]() {
 arraySliceKeepsThePositionsInRange[Test]() {
   Test.forAll(((Array<Int>, Int, Int) value) -> {
     (items, start, end) = value
-    model = Functor.map(kept(Array.indexed(items), (pair) -> {
-      (index, _) = pair
-      index >= start && index < end
-    }), (pair) -> {
-      (_, item) = pair
-      item
-    })
+    model = Functor.map(
+      kept(Array.indexed(items), (pair) -> {
+        (index, _) = pair
+        index >= start && index < end
+      }),
+      (pair) -> {
+        (_, item) = pair
+        item
+      }
+    )
     Test.assertEqual(model, Array.slice(items, start, end))
   })
 }
@@ -106,12 +109,10 @@ arraySortIsStableAndOrdered[Test]() {
       }
     )
     Test.assert(ordered)
-    Test.assert(
-      Foldable.all(sorted, (pair) -> {
-        (index, item) = pair
-        Array.get(items, index) == Some(item)
-      })
-    )
+    Test.assert(Foldable.all(sorted, (pair) -> {
+      (index, item) = pair
+      Array.get(items, index) == Some(item)
+    }))
   })
 }
 
@@ -132,24 +133,19 @@ arrayZipChunkRangeAndRepeat[Test]() {
     )
     chunks = Array.chunk(numbers, size)
     Test.assertEqual(numbers, Monad.flatMap(chunks, (chunk) -> chunk))
-    Test.assert(
-      Foldable.all(
-        chunks,
-        (chunk) -> !Array.isEmpty(chunk) && Array.length(chunk) <= Ord.max(size, 1)
-      )
-    )
+    Test.assert(Foldable.all(chunks, (chunk) ->
+      !Array.isEmpty(chunk) && Array.length(chunk) <= Ord.max(size, 1)
+    ))
   })
-  Test.forAll(
-    ((Int, Int) value) -> {
-      (start, length) = value
-      // Away from the ends of Int, where the range would not fit in memory.
-      from = start % 1000
-      count = Ord.max(length % 1000, 0)
-      range = Array.range(from, from + count)
-      Test.assertEqual(count, Array.length(range))
-      Test.assertEqual(Array.repeat(from, count), Functor.map(range, (n) -> from))
-    }
-  )
+  Test.forAll(((Int, Int) value) -> {
+    (start, length) = value
+    // Away from the ends of Int, where the range would not fit in memory.
+    from = start % 1000
+    count = Ord.max(length % 1000, 0)
+    range = Array.range(from, from + count)
+    Test.assertEqual(count, Array.length(range))
+    Test.assertEqual(Array.repeat(from, count), Functor.map(range, (n) -> from))
+  })
 }
 
 // Class laws.
@@ -309,7 +305,5 @@ prefixAndSuffix[Test]() {
 
 numbersParseBackFromTheirText[Test]() {
   Test.forAll((Int n) -> Test.assertEqual(Some(n), Int.parse(Show.show(n))))
-  Test.forAll(
-    (Float x) -> { if x - x == 0.0 { Test.assertEqual(Some(x), Float.parse(Show.show(x))) } }
-  )
+  Test.forAll((Float x) -> if x - x == 0.0 { Test.assertEqual(Some(x), Float.parse(Show.show(x))) })
 }

@@ -12,9 +12,7 @@ type Pair<a>(a left, a right)
 
 instance Container<Pair> {
   total(values) { values.left + values.right },
-  zip(left, right) {
-    Pair(left = (left.left, right.left), right = (left.right, right.right))
-  }
+  zip(left, right) { Pair(left = (left.left, right.left), right = (left.right, right.right)) }
 }
 
 main[Go]() {

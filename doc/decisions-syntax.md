@@ -120,11 +120,14 @@ standard library.
 `kelp fmt` has one layout and no options. Its rules:
 
 - Width 100 columns, indentation two spaces. A construct that may be printed on one line is printed so exactly when it fits; otherwise it breaks as described below. Lines may still exceed the width when something unbreakable does: a long string, a trailing comment, or an operand of `>`.
-- Layout groups are decided outermost first: an argument list breaks before the expressions inside it.
+- Of two things on one line that could break, the later one does. A result type, a lambda's parameters, a pattern and a guard stay whole while what follows them moves. Within one construct the outer layout is decided first: a list breaks before what is inside its items.
 - Always broken: effect, class and instance bodies, function and class-method bodies, `match` arms, and blocks with more than one step. Empty bodies print as `{}`.
 - One line when they fit: type declarations (fields and variants), instance-method bodies, `if`/`else` chains whose branches hold only a result (one branch with steps breaks them all), blocks holding only a result, products, requirements, parameter and argument lists, arrays, pipes, operator chains and pattern alternatives.
-- Broken lists: one member per line, indented, closing bracket on its own line, no trailing comma. A last argument that is a lambda with a block or `match` body, a `match` or a multi-line string stays on the call's line when that line fits: `map(xs, (x) -> {` ... `})`.
+- Broken lists: one member per line, indented, closing bracket on its own line, no trailing comma. An array of numbers and characters is a table instead: as many per line as fit.
+- What follows `->` and `=` (see "Bodies" below) and argument lists ("Calls") have rules of their own.
+- Braces around a single expression after `->` or `=` are removed: `(x) -> { f(x) }` is `(x) -> f(x)`. They stay when they hold a comment, and in `f = { (x) -> f(x) }`, where removing them would make the lambda call itself. Around an argument, `C({ x })`, they stay too, since `C(x)` may be short for `C(x = x)`. This is the only change the formatter makes to the parse tree.
 - Broken variants: `type T =`, then each variant on its own indented line after `| `. The leading `|` is written only then.
+- A guard that does not fit beside its pattern has a line of its own, two levels in, so that it does not look like the arm's body.
 - A signature that does not fit breaks its parameters first, then its requirements, and its result type last. Function types follow the same order.
 - Broken pipes put each `|>` at the start of an indented line; broken operator chains (one precedence level) put the operator at the end of the line and indent the operands. A line is never broken after `>`, which would end the step.
 - Spacing: one space around binary operators, `->`, `=` and `|` and after commas; spaces inside the braces of a one-line block, none inside parentheses, brackets and type arguments.
@@ -134,3 +137,94 @@ standard library.
 - A multi-line string stays one. Its text and closing quotes are indented one level from the line it starts on; a quote is escaped only where three would meet.
 - Interpolated expressions are never broken to fit the width, only where they hold something always broken.
 - Import order and declaration order are kept, because reordering would change the tree.
+
+### Bodies
+
+The expression after `->` (in a lambda or an arm) and after `=` (in a binding,
+a constant or a named field) takes the first of these that fits:
+
+1. All of it on the same line.
+2. All of it on the next line, indented. Not for a lambda, whose own body moves
+   instead.
+
+   ```
+   seventeenth = (Instant now) ->
+     try(() -> Invitations.open(full, now, Invitations.code("one more"), None, FirstFree))
+   ```
+
+   ```
+   (_, _Node(key = k2, value = v2, left = a, right = b, size))
+       if size > 3 * _size(left) && _size(left) + size > 1 ->
+     _balance(k2, v2, _join(key, value, left, a), b),
+   ```
+3. Begun on the same line and broken inside: a block, a `match`, a call, a
+   bracket, an operator chain. Whatever holds steps or arms ends up here.
+
+   ```
+   opened = (Instant now) -> Invitations.open(
+     Invitations.withdraw(everyInvitation, reserved),
+     now,
+     code
+   )
+   ```
+4. Begun on the next line, when only its first piece is too long for this one.
+
+### Calls
+
+An argument list that does not fit on one line:
+
+- **The last argument is a lambda, and the only one.** It stays on the call's
+  line up to its `->`. Its body then goes whole on the next line, with the
+  closing parenthesis on a line of its own; or, when that is not enough and the
+  body has brackets of its own, it begins on the call's line.
+
+  ```
+  full = Foldable.fold(Array.range(0, 16), Invitations.none, (invitations, number) ->
+    opened(invitations, "code ${number}", None, FirstFree)
+  )
+  ```
+
+  ```
+  try(() -> Invitations.open(
+    withPin(),
+    soon,
+    Invitations.code("again"),
+    Some(fourDigits("1234")),
+    FirstFree
+  ))
+  ```
+
+  ```
+  (_, counts) = runState(Empty.empty(), () -> Task.scope(() -> {
+    lines = Chan.make(100)
+    Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
+  }))
+  ```
+- **The last argument is another value with brackets of its own**: an array, a
+  tuple, a record, a `match`, a multi-line string, or a call when it is the only
+  argument. When one argument per line is enough, that is the layout; otherwise
+  the value begins on the call's line.
+
+  ```
+  handlers = Side.Handlers(Go.arrayToMap([
+    ("count", (args) -> Show.show(Go.sliceLength(args))),
+    ("first", (args) -> getOr(Go.sliceGet(args, 0), "nothing"))
+  ]))
+  ```
+- **Otherwise one argument per line.** So it is with several lambdas, with an
+  earlier argument that needs several lines, and with a comment between
+  arguments.
+
+  ```
+  using(
+    () -> open(path),
+    (file) -> close(file),
+    (file) -> {
+      line = readLine(file)
+      say(line)
+    }
+  )
+  ```
+
+`internal/syntax/testdata/format/layout.kelp` shows every rule and is checked
+by a test.
