@@ -1,0 +1,420 @@
+/// Maps from keys to values, iterated in the order the keys were first inserted. `left ++ right`
+/// joins two maps, `Functor.map` changes the values, and `Foldable` goes through the values.
+
+import Std.Array
+
+// How it works, and what the optimizer may do with it: doc/collections.md.
+//
+// `entries` holds the pairs in the order they were inserted, `used` of its
+// places taken, and `_Gone` where one was removed. `slots` is a hash table of
+// positions in `entries`. A map without entries has no arrays at all.
+
+type _Entry<k, v> = _Gone | _Entry(k key, v value)
+
+/// A persistent hash map. Looking up, inserting and removing take about constant time.
+opaque type Map<k, v>(Int length, Int used, _Cells<Int> slots, _Cells<_Entry<k, v>> entries)
+
+/// A map of the pairs. A later pair replaces the value of an earlier one with the same key.
+Map<k, v> fromArray[Hash<k>](Array<(k, v)> entries) {
+  (slots, _, ends) = _distinct(Functor.map(entries, _first), _hash, _same)
+  items = Functor.map(ends, (both) -> {
+    (first, last) = both
+    (key, _) = _item(entries, first)
+    (_, value) = _item(entries, last)
+    _Entry(key, value)
+  })
+  _make(slots, items)
+}
+
+/// The items grouped by key, in order within each group.
+Map<k, Array<a>> groupBy[Hash<k>, r](Array<a> items, k fn[r](a) key) {
+  keys = Functor.map(items, key)
+  (slots, numbers, ends) = _distinct(keys, _hash, _same)
+  groups = _gather(items, numbers, Array.length(ends))
+  _make(
+    slots,
+    Functor.map(Array.indexed(ends), (one) -> {
+      (number, (first, _)) = one
+      _Entry(key = _item(keys, first), value = _item(groups, number))
+    })
+  )
+}
+
+/// The entries, in order.
+Array<(k, v)> toArray(Map<k, v> map) {
+  _entries(map, (key, value) -> (key, value))
+}
+
+/// The keys, in order.
+Array<k> keys(Map<k, v> map) {
+  _entries(map, (key, _) -> key)
+}
+
+/// The values, in the order of their keys.
+Array<v> values(Map<k, v> map) {
+  _entries(map, (_, value) -> value)
+}
+
+/// The number of entries.
+Int length(Map<k, v> map) {
+  map.length
+}
+
+/// Whether there are no entries.
+Bool isEmpty(Map<k, v> map) {
+  map.length == 0
+}
+
+/// The value of a key, `None` when it is missing.
+Option<v> get[Hash<k>](Map<k, v> map, k key) {
+  _valueAt(map, _position(map.slots, _find(map, key, _hash(key))))
+}
+
+/// Whether the key is present.
+Bool contains[Hash<k>](Map<k, v> map, k key) {
+  _position(map.slots, _find(map, key, _hash(key))) >= 0
+}
+
+/// The map with the key set to the value. A key that was present keeps its place in the order.
+Map<k, v> insert[Hash<k>](Map<k, v> map, k key, v value) {
+  hash = _hash(key)
+  _put(map, key, value, hash, _find(map, key, hash))
+}
+
+/// The map without the key; the same map when it is missing.
+Map<k, v> remove[Hash<k>](Map<k, v> map, k key) {
+  _drop(map, key, _hash(key))
+}
+
+/// Changes the value of one key. The function receives `None` when the key is missing, and
+/// returning `None` removes it: `Map.update(counts, word, (n) -> Some(getOr(n, 0) + 1))`.
+Map<k, v> update[Hash<k>, r](Map<k, v> map, k key, Option<v> fn[r](Option<v>) change) {
+  hash = _hash(key)
+  slot = _find(map, key, hash)
+  old = _valueAt(map, _position(map.slots, slot))
+  match (old, change(old)) {
+    (_, Some(value)) -> _put(map, key, value, hash, slot),
+    (Some(_), None) -> _drop(map, key, hash),
+    (None, None) -> map
+  }
+}
+
+/// The entries that pass, in order.
+Map<k, v> filter[Hash<k>, r](Map<k, v> map, Bool fn[r](k, v) keep) {
+  entries = _change(map.entries, map.used, (entry) -> match entry {
+    _Entry(key, value) -> if keep(key, value) { entry } else { _Gone },
+    _Gone -> _Gone
+  })
+  length = _fold(
+    entries,
+    map.used,
+    0,
+    (count, entry) -> if _isEntry(entry) { count + 1 } else { count }
+  )
+  if length == map.length { map } else { _rebuild(Map(...map, length, entries)) }
+}
+
+// Helpers
+
+k _first((k, v) pair) {
+  (key, _) = pair
+  key
+}
+
+Int _hash[Hash<k>](k key) {
+  Hash.hash(key, _seed())
+}
+
+Bool _same[Eq<k>](k left, k right) {
+  left == right
+}
+
+Bool _isEntry(_Entry<k, v> entry) {
+  match entry {
+    _Entry(...) -> True,
+    _Gone -> False
+  }
+}
+
+Array<a> _entries(Map<k, v> map, a fn(k, v) change) {
+  _list(map.entries, map.used, map.length, _isEntry, (entry) -> match entry {
+    _Entry(key, value) -> change(key, value),
+    _Gone -> unreachable("a removed entry is not listed")
+  })
+}
+
+// The map of different keys whose slots were made with them.
+Map<k, v> _make(_Cells<Int> slots, Array<_Entry<k, v>> items) {
+  length = Array.length(items)
+  Map(length, used = length, slots, entries = _cells(items, _capacity(slots) / 4 * 3))
+}
+
+// The slot of the key, or the empty one where it belongs; -1 without slots.
+Int _find[Eq<k>](Map<k, v> map, k key, Int hash) {
+  _findFrom(map, key, hash, _probe(map.slots, hash))
+}
+
+Int _findFrom[Eq<k>](Map<k, v> map, k key, Int hash, Int slot) {
+  position = _position(map.slots, slot)
+  if position < 0 || _holds(map, position, key) {
+    slot
+  } else {
+    _findFrom(map, key, hash, _probeAfter(map.slots, hash, slot))
+  }
+}
+
+Bool _holds[Eq<k>](Map<k, v> map, Int position, k key) {
+  match _get(map.entries, position) {
+    _Entry(key = found, ...) -> found == key,
+    _Gone -> False
+  }
+}
+
+Option<v> _valueAt(Map<k, v> map, Int position) {
+  if position < 0 {
+    None
+  } else {
+    match _get(map.entries, position) {
+      _Entry(value, ...) -> Some(value),
+      _Gone -> None
+    }
+  }
+}
+
+// Sets the key's value, given the slot that _find gave.
+Map<k, v> _put[Eq<k>](Map<k, v> map, k key, v value, Int hash, Int slot) {
+  position = _position(map.slots, slot)
+  if position >= 0 {
+    Map(
+      ...map,
+      entries = _set(map.entries, position, _Entry(key = _keyAt(map, position, key), value))
+    )
+  } else if map.used < _capacity(map.entries) {
+    _add(map, key, value, hash, slot)
+  } else {
+    larger = _remember(map.entries, () -> _rebuild(map))
+    _add(larger, key, value, hash, _find(larger, key, hash))
+  }
+}
+
+// The key as it was first inserted.
+k _keyAt(Map<k, v> map, Int position, k key) {
+  match _get(map.entries, position) {
+    _Entry(key = found, ...) -> found,
+    _Gone -> key
+  }
+}
+
+// Adds a key that is not in the map, which has room for it.
+Map<k, v> _add(Map<k, v> map, k key, v value, Int hash, Int slot) {
+  Map(
+    length = map.length + 1,
+    used = map.used + 1,
+    slots = _occupy(map.slots, slot, hash, map.used),
+    entries = _set(map.entries, map.used, _Entry(key, value))
+  )
+}
+
+// A map that has lost most of its entries is packed first, so that going
+// through it takes time in proportion to what is left.
+Map<k, v> _drop[Eq<k>](Map<k, v> map, k key, Int hash) {
+  position = _position(map.slots, _find(map, key, hash))
+  if position < 0 {
+    map
+  } else if map.length * 4 < map.used {
+    smaller = _remember(map.entries, () -> _rebuild(map))
+    _dropAt(smaller, _position(smaller.slots, _find(smaller, key, hash)))
+  } else {
+    _dropAt(map, position)
+  }
+}
+
+Map<k, v> _dropAt(Map<k, v> map, Int position) {
+  Map(...map, length = map.length - 1, entries = _set(map.entries, position, _Gone))
+}
+
+// The same map without the places of removed entries, and with room for at
+// least half as many entries again.
+Map<k, v> _rebuild(Map<k, v> map) {
+  size = _slotsFor(map.length + map.length / 2)
+  slots = if map.length == map.used {
+    _grow(map.slots, size)
+  } else {
+    _reindex(map.slots, size, map.entries, map.used, _isEntry)
+  }
+  Map(
+    length = map.length,
+    used = map.length,
+    slots,
+    entries = _pack(map.entries, map.used, size / 4 * 3, _isEntry)
+  )
+}
+
+// Natives, in rt/cells.go. The compiler declares _Cells<a>, an array of fixed
+// length that replaces one value without copying the rest. Positions are not
+// checked.
+
+_Cells<a> _none()
+
+Int _capacity(_Cells<a>)
+
+a _get(_Cells<a>, Int)
+
+a _item(Array<a>, Int)
+
+_Cells<a> _set(_Cells<a>, Int, a)
+
+// The items, and empty places up to the capacity.
+_Cells<a> _cells(Array<a> items, Int capacity)
+
+// What compute gives, computed once for this very array.
+b _remember(_Cells<a>, b fn() compute)
+
+// These go through the first count places.
+
+b _fold[r](_Cells<a>, Int count, b initial, b fn[r](b, a) step)
+
+_Cells<b> _change[r](_Cells<a>, Int count, b fn[r](a) change)
+
+Array<b> _list(_Cells<a>, Int count, Int kept, Bool fn(a) keep, b fn(a) value)
+
+_Cells<a> _pack(_Cells<a>, Int count, Int capacity, Bool fn(a) keep)
+
+// The seed of every hash, different in each process.
+Int _seed()
+
+// The number of slots for more than count entries.
+Int _slotsFor(Int count)
+
+// The first slot for a hash that is empty or may be the key's.
+Int _probe(_Cells<Int> slots, Int hash)
+
+Int _probeAfter(_Cells<Int> slots, Int hash, Int slot)
+
+// The position a slot holds, -1 for none.
+Int _position(_Cells<Int> slots, Int slot)
+
+_Cells<Int> _occupy(_Cells<Int> slots, Int slot, Int hash, Int position)
+
+_Cells<Int> _grow(_Cells<Int> slots, Int size)
+
+// Slots for the entries that _pack keeps.
+_Cells<Int> _reindex(_Cells<Int> slots, Int size, _Cells<a> entries, Int count, Bool fn(a) keep)
+
+// Slots for the different keys, the number of each key, and the positions
+// where each number occurs first and last.
+(_Cells<Int>, Array<Int>, Array<(Int, Int)>) _distinct(
+  Array<k> keys,
+  Int fn(k) hash,
+  Bool fn(k, k) same
+)
+
+// The items by number, in order.
+Array<Array<a>> _gather(Array<a> items, Array<Int> numbers, Int count)
+
+// Instances. Two maps are equal when they have the same entries, in any order.
+
+instance Eq<Map<k, v>>[Hash<k>, Eq<v>] {
+  eq(left, right) {
+    length(left) == length(right) &&
+      Foldable.all(toArray(left), (entry) -> {
+        (key, value) = entry
+        match get(right, key) {
+          Some(other) -> value == other,
+          None -> False
+        }
+      })
+  }
+}
+
+instance Show<Map<k, v>>[Show<k>, Show<v>] {
+  show(map) { "Map.fromArray(" ++ Show.show(toArray(map)) ++ ")" }
+}
+
+// Entries add up, whatever their order.
+instance Hash<Map<k, v>>[Hash<k>, Hash<v>] {
+  hash(map, seed) {
+    Hash.hash(Foldable.sum(_entries(map, (key, value) -> Hash.hash((key, value), seed))), seed)
+  }
+}
+
+// Many entries are cheaper to add by making the map anew.
+instance Append<Map<k, v>>[Hash<k>] {
+  append(left, right) {
+    if length(right) * 8 < length(left) {
+      Foldable.fold(toArray(right), left, (map, entry) -> {
+        (key, value) = entry
+        insert(map, key, value)
+      })
+    } else if isEmpty(left) {
+      right
+    } else {
+      fromArray(toArray(left) ++ toArray(right))
+    }
+  }
+}
+
+instance Empty<Map<k, v>> {
+  empty() { Map(length = 0, used = 0, slots = _none(), entries = _none()) }
+}
+
+instance Functor<Map<k>> {
+  map(map, change) {
+    entries = _change(map.entries, map.used, (entry) -> match entry {
+      _Entry(key, value) -> _Entry(key, value = change(value)),
+      _Gone -> _Gone
+    })
+    Map(length = map.length, used = map.used, slots = map.slots, entries)
+  }
+}
+
+instance Foldable<Map<k>> {
+  fold(map, initial, step) {
+    _fold(map.entries, map.used, initial, (result, entry) -> match entry {
+      _Entry(value, ...) -> step(result, value),
+      _Gone -> result
+    })
+  },
+  any(map, test) { _anyFrom(map, 0, test) },
+  all(map, test) { !_anyFrom(map, 0, (value) -> !test(value)) },
+  find(map, test) { _findValue(map, 0, test) }
+}
+
+Bool _anyFrom[r](Map<k, v> map, Int position, Bool fn[r](v) test) {
+  position < map.used &&
+    (match _valueAt(map, position) {
+      Some(value) -> test(value),
+      None -> False
+    } ||
+      _anyFrom(map, position + 1, test))
+}
+
+Option<v> _findValue[r](Map<k, v> map, Int position, Bool fn[r](v) test) {
+  if position >= map.used {
+    None
+  } else {
+    match _valueAt(map, position) {
+      Some(value) -> if test(value) { Some(value) } else { _findValue(map, position + 1, test) },
+      None -> _findValue(map, position + 1, test)
+    }
+  }
+}
+
+instance Traversable<Map<k>> {
+  traverse(map, change) {
+    packed = if map.length == map.used { map } else { _rebuild(map) }
+    names = keys(packed)
+    Functor.map(Traversable.traverse(values(packed), change), (changed) -> {
+      items = Functor.map(Array.zip(names, changed), (pair) -> {
+        (key, value) = pair
+        _Entry(key, value)
+      })
+      Map(
+        length = packed.length,
+        used = packed.used,
+        slots = packed.slots,
+        entries = _cells(items, _capacity(packed.entries))
+      )
+    })
+  }
+}

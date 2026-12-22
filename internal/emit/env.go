@@ -273,6 +273,8 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		return "[]byte"
 	case types.GoPtr.Name:
 		return "*" + arg(0)
+	case types.Cells.Name:
+		return "*" + e.rt("Cells") + "[" + arg(0) + "]"
 	case types.GoComplex.Name:
 		return "complex128"
 	case types.GoArray.Name:

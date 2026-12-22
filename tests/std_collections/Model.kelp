@@ -1,0 +1,144 @@
+// Random operations, and the plain association list the collections are
+// compared with.
+
+import Std.Array
+
+// A key whose hashes were chosen to collide: with the same remainder, all 64
+// bits are equal.
+type Clash(Int)
+
+instance Eq<Clash> {
+  eq(left, right) {
+    Clash(a) = left
+    Clash(b) = right
+    a == b
+  }
+}
+
+instance Ord<Clash> {
+  compare(left, right) {
+    Clash(a) = left
+    Clash(b) = right
+    Ord.compare(a, b)
+  }
+}
+
+instance Hash<Clash> {
+  hash(value, seed) {
+    Clash(n) = value
+    n % 3
+  }
+}
+
+type Step<k> = Insert(k key, Int value) | Remove(k) | Toggle(k) | Keep(Int) | Join(k)
+
+// A generator of numbers that depend on the seed only.
+Int next(Int state) {
+  (state * 1103515245 + 12345) % 2147483648
+}
+
+Array<Int> numbers(Int seed, Int count) {
+  (made, _) = Foldable.fold(Array.range(0, count), ([], next(seed)), (result, _) -> {
+    (chunk, state) = result
+    (chunk ++ [state / 65536], next(state))
+  })
+  made
+}
+
+// Mostly insertions while `grow` is high, mostly removals when it is low.
+Array<Step<k>> steps(Int seed, Int count, Int grow, k fn(Int) key) {
+  Functor.map(Array.chunk(numbers(seed, count * 3), 3), (three) -> match three {
+    [kind, n, value] if kind % 1000 == 0 -> Keep(value % 4),
+    [kind, n, value] if kind % 1000 == 1 -> Join(key(n)),
+    [kind, n, value] if kind % 10 < grow -> Insert(key = key(n), value),
+    [kind, n, _] if kind % 2 == 0 -> Remove(key(n)),
+    [_, n, _] -> Toggle(key(n)),
+    else -> Keep(0)
+  })
+}
+
+Option<v> find[Eq<k>](Array<(k, v)> entries, k key) {
+  Functor.map(Foldable.find(entries, (entry) -> {
+    (other, _) = entry
+    other == key
+  }), (entry) -> {
+    (_, value) = entry
+    value
+  })
+}
+
+Array<(k, v)> insert[Eq<k>](Array<(k, v)> entries, k key, v value) {
+  match find(entries, key) {
+    Some(_) -> Functor.map(entries, (entry) -> {
+      (other, old) = entry
+      (other, if other == key { value } else { old })
+    }),
+    None -> entries ++ [(key, value)]
+  }
+}
+
+Array<(k, v)> remove[Eq<k>](Array<(k, v)> entries, k key) {
+  Array.filter(entries, (entry) -> {
+    (other, _) = entry
+    other != key
+  })
+}
+
+Option<Int> toggled(Option<Int> value) {
+  match value {
+    Some(n) if n % 2 == 0 -> None,
+    Some(n) -> Some(n + 1),
+    None -> Some(1)
+  }
+}
+
+Bool keeps(Int remainder, Int value) {
+  value % 4 != remainder
+}
+
+// What is joined to a collection by the step Join.
+Array<(k, Int)> joined(k from) {
+  [(from, 7), (from, 8)]
+}
+
+Array<(k, Int)> apply[Eq<k>](Array<(k, Int)> entries, Step<k> step) {
+  match step {
+    Insert(key, value) -> insert(entries, key, value),
+    Remove(key) -> remove(entries, key),
+    Toggle(key) -> match toggled(find(entries, key)) {
+      Some(value) -> insert(entries, key, value),
+      None -> remove(entries, key)
+    },
+    Keep(remainder) -> Array.filter(entries, (entry) -> {
+      (_, value) = entry
+      keeps(remainder, value)
+    }),
+    Join(from) -> Foldable.fold(joined(from), entries, (all, entry) -> {
+      (key, value) = entry
+      insert(all, key, value)
+    })
+  }
+}
+
+// Runs the steps on a collection and on the list. Every fiftieth version of
+// both is kept and compared once all steps are done, so a later step that
+// changes an earlier version is found.
+follows[Test, Eq<k>](
+  c empty,
+  c fn(c, Step<k>) change,
+  Array<(k, Int)> fn(c) entries,
+  Array<(k, Int)> fn(Array<(k, Int)>) order,
+  Array<Step<k>> all
+) {
+  (_, _, kept) = Foldable.fold(Array.indexed(all), (empty, [], []), (state, one) -> {
+    (collection, list, versions) = state
+    (index, step) = one
+    newer = change(collection, step)
+    expected = apply(list, step)
+    (newer, expected, if index % 50 == 0 { versions ++ [(newer, expected)] } else { versions })
+  })
+  Foldable.forEach(kept, (version) -> {
+    (collection, list) = version
+    Test.assertEqual(order(list), entries(collection))
+  })
+}
