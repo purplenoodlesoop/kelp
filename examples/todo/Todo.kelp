@@ -70,7 +70,7 @@ Bool isOverdue(Task task, Instant now) {
 Array<Task> ordered(Array<Task> tasks) {
   Array.sort(tasks, (task) -> {
     done = if isOpen(task) { 0 } else { 1 }
-    ((done, dueKey(task)), task.id)
+    (done, dueKey(task), task.id)
   })
 }
 

@@ -3,7 +3,7 @@
 
 import Std.Array
 import Std.String
-import Std.Test (Arbitrary)
+import Std.Test
 import Std.Time (Clock, Instant)
 import App
 import Command (Command, UsageError)
@@ -136,32 +136,12 @@ commandLinesThatAreNotUnderstood[Test]() {
 
 // The file holds what was saved, whatever the titles and times are.
 
-/// A task with any title and times. `Arbitrary<Task>` itself could only be in `Todo`, which would
-/// then import `Std.Test`.
-type AnyTask(Task task)
-
-instance Test.Arbitrary<AnyTask> {
-  generator() {
-    parts = Test.arrayOf(Test.oneOf("a", [" ", "\t", "\n", "\\", "t", "n", "é"]))
-    Monad.flatMap(
-      parts,
-      (title) -> Functor.map(times(), (stamps) -> {
-        (created, due, completed) = stamps
-        AnyTask(task = Task(id = 1, title = String.join(title, ""), created, due, completed))
-      })
-    )
-  }
-}
-
-Test.Generator<(Instant, Option<Instant>, Option<Instant>)> times() {
-  Arbitrary.generator()
-}
-
 savedTasksAreReadBack[Test]() {
-  Test.forAll((Array<AnyTask> any) -> {
-    tasks = Functor.map(any, (one) -> one.task)
-    Test.assertEqual(Ok(tasks), try(() -> Format.decode(Format.encode(tasks))))
-  })
+  Test.forAll(
+    (
+      Array<Task> tasks
+    ) -> Test.assertEqual(Ok(tasks), try(() -> Format.decode(Format.encode(tasks))))
+  )
 }
 
 aDamagedLineIsNamed[Test]() {

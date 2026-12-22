@@ -150,6 +150,30 @@
         "test": "bytesAppendSliceAndOrder",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "mapsKeepTheLastValueOfAKey",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "insertingAndRemovingFromMaps",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "setOperationsAgreeWithContains",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "sortedSetsStayInOrder",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

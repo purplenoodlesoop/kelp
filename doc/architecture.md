@@ -669,6 +669,12 @@ property is run once more on the smallest one, whose failure is reported with
 `apply` of generators keep the handlers in scope where they were called, since
 a generator itself is pure.
 
+Declared types, records and tuples have `Arbitrary` through derivation
+(`Record`, `Field`, `Variants`, `Case`). What a declared type holds is made at
+half the size, and below size 0 the variants take turns (0; 0, 1; 0, 1, 2) and
+`Option` is `None`, so that recursive types end. A derived shrink offers the
+other variants whose fields are written shorter, then simpler fields.
+
 ### Testing
 
 - Each package tests its own behaviour. Golden files live in the package's

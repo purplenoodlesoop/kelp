@@ -52,6 +52,15 @@ func N_Std_Test__mix(a, b int64) int64 {
 	return int64(scramble(scramble(uint64(a)+0x9e3779b97f4a7c15) + uint64(b)))
 }
 
+func N_Std_Test__turn(place int64) int64 {
+	for round := int64(1); ; round++ {
+		if place <= round {
+			return place - 1
+		}
+		place -= round
+	}
+}
+
 func N_Std_Test__between(seed, start, end int64) int64 {
 	if end <= start {
 		return start
