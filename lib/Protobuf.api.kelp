@@ -2,7 +2,8 @@
 /// `google.golang.org/protobuf`.
 ///
 /// `protoc-gen-kelp` writes the types from a `.proto` file, which stays the one definition. The
-/// external name of a field is its number:
+/// module it writes is committed, and a check fails when it no longer fits the `.proto`. The
+/// external name of a field is its number, and its own name stays for JSON:
 ///
 ///     type Candidate(String host as "1", UInt32 port as "2")
 ///

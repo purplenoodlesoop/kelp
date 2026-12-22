@@ -40,21 +40,21 @@ type Caller =
   /// Over a Unix socket.
   | Local
 
-/// One method and what answers it.
-opaque type Route(String path)
+/// One method and what answers it. The parameter is what else the answers need, `r` in `serve`.
+opaque type Route<r>(String path)
 
 /// Answers a method. A failure reaches the caller as it is. A crash reaches it as `Internal`,
 /// without its message, which goes to the log.
-Route unary[Message<q>, Message<a>](
+Route<r> unary[Message<q>, Message<a>](
   Unary<q, a> method,
-  a fn[Go, Async, Fail<RpcError>](Call, q) answer
+  a fn[Go, Async, Fail<RpcError>, r](Call, q) answer
 )
 
 /// Answers a method with a stream, which ends when the function returns. The function is cancelled
 /// when the caller goes away. `send` waits while the caller is slow.
-Route streaming[Message<q>, Message<a>](
+Route<r> streaming[Message<q>, Message<a>](
   Streaming<q, a> method,
-  fn[Go, Async, Fail<RpcError>](Call, q, fn[Go, Async, Fail<RpcError>](a)) answer
+  fn[Go, Async, Fail<RpcError>, r](Call, q, fn[Go, Async, Fail<RpcError>](a)) answer
 )
 
 type Listen =
@@ -80,8 +80,9 @@ type Limits(
 
 Limits defaults
 
-/// Serves until the scope is cancelled. Fails at once when it cannot listen.
-serve[Go, Async, Fail<RpcError>](Listen listen, Limits limits, Array<Route> routes)
+/// Serves until the scope is cancelled. Fails at once when it cannot listen. The routes use the
+/// handlers around this call.
+serve[Go, Async, Fail<RpcError>, r](Listen listen, Limits limits, Array<Route<r>> routes)
 
 // Calling
 
