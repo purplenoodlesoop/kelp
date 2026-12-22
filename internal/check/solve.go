@@ -423,7 +423,7 @@ func operatorOf(class types.QName) string {
 var defaultable = map[types.QName]bool{
 	types.NumClass: true, types.IntegralClass: true, types.EqClass: true, types.OrdClass: true, types.ShowClass: true,
 	types.HashClass: true, types.BitsClass: true,
-	types.ToJSONClass: true, types.FromJSONClass: true, types.JSONKeyClass: true, types.ArbitraryClass: true,
+	types.ToJSONClass: true, types.FromJSONClass: true, types.TextualClass: true, types.ArbitraryClass: true,
 }
 
 // closeRows makes the functions in t pure that nothing gave an effect: the row
@@ -502,9 +502,12 @@ func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*type
 			continue // a value definition keeps its constraint
 		}
 		shown := c.show(firstClass.Type)[0]
-		c.add(diag.Errorf(CodeAmbiguousType, firstSpan, "ambiguous type: the constraint %s<%s> cannot be decided",
-			c.qualify(firstClass.Class), shown).
-			WithNote("nothing says which type %s is; state it in a binding, with the type before the name: Array<Int> items = []", shown))
+		d := diag.Errorf(CodeAmbiguousType, firstSpan, "ambiguous type: the constraint %s<%s> cannot be decided",
+			c.qualify(firstClass.Class), shown)
+		if firstClass.Class == types.TextualClass {
+			d = d.WithNote("Textual is for code that works with any type written as a text; the function of a type says what it reads: Int.parse(text), Time.parseDate(text)")
+		}
+		c.add(d.WithNote("nothing says which type %s is; state it in a binding, with the type before the name: Array<Int> items = []", shown))
 		m.Ref = types.ErrorType
 	}
 	// Real run.

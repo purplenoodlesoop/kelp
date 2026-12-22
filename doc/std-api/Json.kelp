@@ -97,34 +97,24 @@ class FromJson<a> {
   Option<a> whenMissing()
 }
 
-/// Types that can be the keys of a JSON object: `String`, the integers, and types you add.
-class JsonKey<k> {
-  String toKey(k key),
-  /// `None` when the text is not such a key.
-  Option<k> fromKey(String text)
-}
-
 // Instances beyond the derived ones.
 //
 // instance ToJson<Json>
 // instance FromJson<Json>
 // instance ToJson<Option<a>>[ToJson<a>]
 // instance FromJson<Option<a>>[FromJson<a>]
-// instance ToJson<Instant>
-// instance FromJson<Instant>
-// instance ToJson<Date>
-// instance FromJson<Date>
-// instance ToJson<Map<k, v>>[JsonKey<k>, ToJson<v>]
-// instance FromJson<Map<k, v>>[JsonKey<k>, Hash<k>, FromJson<v>]
-// instance ToJson<SortedMap<k, v>>[JsonKey<k>, ToJson<v>]
-// instance FromJson<SortedMap<k, v>>[JsonKey<k>, Ord<k>, FromJson<v>]
+// instance ToJson<AsText<label, a>>[Textual<a>]
+// instance FromJson<AsText<label, a>>[Known<label>, Textual<a>]
+// instance ToJson<Map<k, v>>[Textual<k>, ToJson<v>]
+// instance FromJson<Map<k, v>>[Textual<k>, Hash<k>, FromJson<v>]
+// instance ToJson<SortedMap<k, v>>[Textual<k>, ToJson<v>]
+// instance FromJson<SortedMap<k, v>>[Textual<k>, Ord<k>, FromJson<v>]
 // instance ToJson<Set<a>>[ToJson<a>]
 // instance FromJson<Set<a>>[Hash<a>, FromJson<a>]
 // instance ToJson<SortedSet<a>>[ToJson<a>]
 // instance FromJson<SortedSet<a>>[Ord<a>, FromJson<a>]
 // instance FromJson<Secret<a>>[FromJson<a>]
-// instance JsonKey<String>
-// instance JsonKey<Int>
 //
-// `JsonKey` is also for every other integer type. An `Instant` is the text `Time.format` gives, a `Date` that of `Time.formatDate`. A
-// `UInt64` larger than the largest `Int` is text, since other readers would round it.
+// A type with an instance of `Textual`, an `Instant` for example, is its text, as a value and as the
+// name of a field of an object. A `UInt64` larger than the largest `Int` is text, since other
+// readers would round it.

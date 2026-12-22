@@ -4,6 +4,16 @@
 /// A sequence of bytes, stored compactly. It shows as `Bytes.fromArray([1, 2])`.
 opaque type Bytes(Array<Byte> items)
 
+/// Types whose values are written as bytes of their own, such as a public key: what `Textual` is for
+/// texts. `fromBytes` is `None` for any other bytes, and `fromBytes(toBytes(value)) == Some(value)`.
+/// Messages take a type that has an instance as its bytes. A secret has none.
+///
+/// It is for code that works with any such type. Where the type is known, use its own functions.
+class Binary<a> {
+  Option<a> fromBytes(Bytes bytes),
+  Bytes toBytes(a value)
+}
+
 /// The text as UTF-8. `String.fromBytes` goes the other way.
 Bytes fromString(String text)
 

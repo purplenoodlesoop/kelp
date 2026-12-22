@@ -16,7 +16,7 @@ functions.
 - `Option<a> = None | Some(a)`, `Result<e, a> = Err(e) | Ok(a)`,
   `Ordering = Less | Equal | Greater`, `Byte = UInt8`.
 - `fail`, `try`, `mapError`, `orFail`, `getOr`, `unreachable`, `runState`,
-  `using`, `lazy`, `force`, `secret`, `expose` (a `Secret<a>` shows as `***`).
+  `using`, `finally`, `lazy`, `force`, `secret`, `expose` (a `Secret<a>` shows as `***`).
 - Effects `Go`, `Async`, `Fail<e>`, `State<s>`, `Test`, `Bench`.
 - Classes, always used as `Class.method`: `Functor.map`, `Monad.flatMap`,
   `Foldable.fold`, `Foldable.forEach`, `Foldable.any`, `Foldable.all`,

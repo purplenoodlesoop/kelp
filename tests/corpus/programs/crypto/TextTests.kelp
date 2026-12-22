@@ -138,5 +138,6 @@ addressesAndKeysAreTheirTextInJson[Test]() {
 
 jsonNamesThePlaceOfAMistake[Test]() {
   Result<JsonError, (Ip address)> read = try(() -> Json.decode("{\"address\":\"10.0.0.01\"}"))
-  Test.assertEqual(Err(JsonMismatch(path = "address", message = "expected an IP address")), read)
+  message = "\"10.0.0.01\" is not a valid Ip"
+  Test.assertEqual(Err(JsonMismatch(path = "address", message)), read)
 }
