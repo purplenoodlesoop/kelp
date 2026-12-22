@@ -160,6 +160,13 @@ func runCase(t *testing.T, dir string) {
 		}
 		changed = run(t, proj, &c, c.Command, c.Args, s.Checked, &s.Want) || changed
 	}
+	if strings.HasPrefix(dir, "std_") && c.Command == "test" {
+		// -update must not turn a broken library into an expectation.
+		failed := slices.ContainsFunc(c.Want.Tests, func(w wantTest) bool { return w.Status != "pass" })
+		if c.Want.Exit != 0 || len(c.Want.Tests) == 0 || failed {
+			t.Fatalf("%s expects a failure, but the tests of a library module all pass", path)
+		}
+	}
 	if *update && changed {
 		out, _ := json.MarshalIndent(c, "", "  ")
 		if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
