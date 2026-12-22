@@ -798,3 +798,13 @@ Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
 5. **proto3 only.** A file in proto2 or with editions is refused by the generator.
 6. **Two files of one name** in different packages are imported under their
    whole names, `import Other.Shared as OtherShared`.
+
+## JSON without a tree, 2026-12-22
+
+`ToJson` and `FromJson` have a second method each, `write` and `read`, over a
+`JsonWriter` and a `JsonReader`. Both have a default that goes through `toJson`
+and `fromJson`, so an instance written by hand still has one way to say its
+form, in `Json` values, and can be a part of a derived one and the other way
+round. The methods are visible because a class has no private ones. When two
+keys of one object get the same name (from a written `JsonKey`, or a tag that
+is also a field), the text now has both; reading takes the last, as before.

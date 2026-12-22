@@ -636,6 +636,11 @@ func sameQualifierNote(first, second *importInfo) string {
 func (c *checker) qualifierNote(q *syntax.QualName) string {
 	// A type written as if it were the module of its variants.
 	if t := c.findType(q.Qualifier); t != nil && t.data != nil {
+		// Int, String, Array: types of the prelude whose functions are in a
+		// module of the same name.
+		if n := t.data.Name; n.Module == types.PreludeModule && t.data.Builtin && n != types.Bool.Name && n != types.Never.Name {
+			return fmt.Sprintf("the type %s needs no import, the functions of its module do: `import Std.%s`", n.Name, n.Name)
+		}
 		how := q.Name
 		for _, info := range c.imports {
 			if info.path == t.data.Name.Module {

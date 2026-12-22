@@ -110,3 +110,7 @@ Int alias(Aliased a) {
 }
 
 type Aliased = (Aliased, Int)
+
+Option<Int> withoutImport = Int.parse("1")
+
+Option<Int> alsoWithoutImport = Array.get([1], 0)
