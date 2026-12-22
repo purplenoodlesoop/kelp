@@ -528,3 +528,18 @@ together and braces hold only code and members.
 | `type App = { UsersRepository, Go }` | `type App = [UsersRepository, Go]` |
 
 What requirements mean did not change. Nothing is open.
+
+## Variants separated by `|`, 2026-12-22
+
+The owner objected that type declarations mixed `{` and `(`. Braces are gone
+from them: fields are always in parentheses and alternatives are separated by
+`|`, as in patterns.
+
+| Before | After |
+|---|---|
+| `type Plan { Free, Paid(Int seats) }` | `type Plan = Free \| Paid(Int seats)` |
+| `type User(...)` is short for `type User { User(...) }` | `type User(...)` is the only form for one variant |
+| `type Token { Raw(String) }`, a single variant with another name | Removed; write `type Token(String)` |
+
+Consequences written in: a type with one variant and no fields is `type Stop`;
+every one-variant type is viewed as `Record<fields>` in derivation.
