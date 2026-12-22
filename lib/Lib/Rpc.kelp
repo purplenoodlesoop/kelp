@@ -567,8 +567,9 @@ String _origin(Target target) {
 // A server that sends the call elsewhere is not followed: the target says whom
 // to trust.
 Go.Ptr<Http.Client> _httpClient[Go](Go.Ptr<Http.Transport> transport) {
-  Go.ptr(Http.Client(Transport = transport, CheckRedirect = (_, _) ->
-    fail(Errors.New("the server sent the call to another address"))
+  Go.ptr(Http.Client(
+    Transport = transport,
+    CheckRedirect = (_, _) -> fail(Errors.New("the server sent the call to another address"))
   ))
 }
 

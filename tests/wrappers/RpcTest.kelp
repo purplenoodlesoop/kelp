@@ -179,13 +179,14 @@ callsEndWithTheirCallers[Test, Go, Async]() {
 }
 
 connectAndGrpcWebAreAnswered[Test, Go, Async]() {
-  plainly((address) -> Foldable.forEach([False, True], (web) -> Foldable.forEach(
-    [False, True],
-    (http2) -> Foldable.forEach([False, True], (compressed) -> Test.assertEqual(
-      (web, http2, compressed, "6, not_found: as asked"),
-      (web, http2, compressed, Peer.ConnectGo(address, web, http2, compressed))
+  plainly((address) -> Foldable.forEach([False, True], (web) ->
+    Foldable.forEach([False, True], (http2) -> Foldable.forEach([False, True], (compressed) ->
+      Test.assertEqual(
+        (web, http2, compressed, "6, not_found: as asked"),
+        (web, http2, compressed, Peer.ConnectGo(address, web, http2, compressed))
+      )
     ))
-  )))
+  ))
 }
 
 // A program that writes its own request, as log shippers do.
@@ -385,13 +386,11 @@ Array<(Int32, Status)> everyStatus = [
   Int32 upto,
   Options options
 ) {
-  runState([], () -> try(() -> Rpc.receive(
-    connection,
-    Everything.talkCount,
-    Inner(value = upto),
-    options,
-    (message) -> State.update((seen) -> seen ++ [message.value])
-  )))
+  runState([], () -> try(() ->
+    Rpc.receive(connection, Everything.talkCount, Inner(value = upto), options, (message) ->
+      State.update((seen) -> seen ++ [message.value])
+    )
+  ))
 }
 
 aCallEndsAtItsDeadline[Test, Go, Async]() {
@@ -421,13 +420,11 @@ a orFail[Fail<RpcError>](Result<RpcError, a> result) {
 
 leavingAStreamEndsIt[Test, Go, Async]() {
   besideGo("", (server) -> {
-    result = try(() -> connected(local(server.Port), Plaintext, (connection) -> Rpc.receive(
-      connection,
-      Everything.talkCount,
-      Inner(value = 7),
-      options,
-      (message) -> if message.value == 7 { fail(RpcError(status = Cancelled, message = "enough")) }
-    )))
+    result = try(() -> connected(local(server.Port), Plaintext, (connection) ->
+      Rpc.receive(connection, Everything.talkCount, Inner(value = 7), options, (message) ->
+        if message.value == 7 { fail(RpcError(status = Cancelled, message = "enough")) }
+      )
+    ))
     Test.assertEqual(Err(RpcError(status = Cancelled, message = "enough")), result)
     Test.assertEqual("context canceled", server.Left())
   })
@@ -489,12 +486,11 @@ theCertificateDecides[Test, Go, Async]() {
 }
 
 kelpReachesKelpOverASocket[Test, Go, Async]() {
-  inFolder((folder) -> beside(
-    UnixSocket(path = "${folder}/s", mode = 0o600),
-    Rpc.defaults,
-    Chan.make(1),
-    (path) -> Test.assertEqual(Ok("hi"), statusOf(() -> say(Socket(path), Plaintext)))
-  ))
+  inFolder((folder) ->
+    beside(UnixSocket(path = "${folder}/s", mode = 0o600), Rpc.defaults, Chan.make(1), (path) ->
+      Test.assertEqual(Ok("hi"), statusOf(() -> say(Socket(path), Plaintext)))
+    )
+  )
 }
 
 // Only root may take such a port on most systems.
