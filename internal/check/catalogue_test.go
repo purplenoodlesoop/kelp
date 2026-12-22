@@ -119,7 +119,8 @@ func checkProgram(deps map[string]*iface.Interface, name, src string) []diag.Dia
 	if len(ds) > 0 {
 		return ds
 	}
-	_, ds = Check(&Config{Module: "Main", Deps: copyDeps(deps), Go: fakeGo(), Entry: strings.Contains(name, "main")}, m)
+	_, ds = Check(&Config{Module: "Main", Deps: copyDeps(deps), Go: fakeGo(), Entry: strings.Contains(name, "main"),
+		Library: strings.HasPrefix(name, "library for Go")}, m)
 	return ds
 }
 

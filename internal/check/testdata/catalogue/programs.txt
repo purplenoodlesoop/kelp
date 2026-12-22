@@ -1900,3 +1900,19 @@ String f() {
 
 == function of an array without its import
 Option<Int> first = Array.get([1], 0)
+
+== library for Go that takes no serve
+library[Go]() {
+  ()
+}
+
+== library for Go with an operation Go cannot call
+effect Edge {
+  Array<Int> sizes()
+}
+
+library[Go](fn[Edge, Go]() serve) {
+  match serve() {
+    Edge.sizes() -> [1]
+  }
+}
