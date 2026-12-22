@@ -9,3 +9,7 @@ String encoded(String text) {
 String wrapped(String text) {
   Bad.emptyReason(text)
 }
+
+String hidden[Go](String text) {
+  Go.erasing(() -> text)
+}

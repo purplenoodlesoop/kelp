@@ -5,11 +5,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
+	"kelp/internal/types"
 )
 
 // What the driver knows about the Go side of a program as a whole: every Go
@@ -137,4 +139,36 @@ func (s *session) checkFacts() {
 	if len(ds) == 0 {
 		s.cache.Facts, s.goLearned = s.goKey, true
 	}
+}
+
+// eraseEnv turns on the experiment of Go that Go.erasing needs.
+const eraseEnv = "GOEXPERIMENT=runtimesecret"
+
+// buildEnv is the environment of the go command that builds the program. It
+// differs from that of the importer, for which a Go experiment would change
+// nothing but the keys of its cache.
+func (s *session) buildEnv() []string {
+	if canErase(runtime.GOOS, runtime.GOARCH) && s.g.erases() {
+		return append(slices.Clone(s.goEnv), eraseEnv)
+	}
+	return s.goEnv
+}
+
+// canErase reports whether runtime/secret erases on a platform. Elsewhere it
+// only runs the function it is given.
+func canErase(goos, goarch string) bool {
+	return goos == "linux" && (goarch == "amd64" || goarch == "arm64")
+}
+
+// erases reports whether a module of the program uses Go.erasing. Only
+// wrappers can, and always as a member of Std.Go, so their text tells: a
+// comment that mentions it costs a build with the experiment. nix/program.nix
+// decides the same way.
+func (g *graph) erases() bool {
+	for _, m := range g.mods {
+		if (m.std || m.lib) && m.module != types.GoModule && bytes.Contains(m.src, []byte(".erasing")) {
+			return true
+		}
+	}
+	return false
 }

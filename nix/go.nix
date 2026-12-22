@@ -190,7 +190,7 @@ let
     checkPhase = ''
       runHook preCheck
       ln -s ${corpusModules} tests/corpus/modules/vendor
-      go test ./tests/corpus -v
+      go test ./tests/corpus -v -timeout 40m
       runHook postCheck
     '';
     installPhase = ''

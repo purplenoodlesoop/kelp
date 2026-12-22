@@ -44,6 +44,18 @@
         "test": "forEachInOrder",
         "pure": false,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "readsBytes",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "readingBytesAllocatesNothing",
+        "pure": false,
+        "status": "pass"
       }
     ],
     "diagnostics": []

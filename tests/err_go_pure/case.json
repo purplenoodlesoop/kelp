@@ -80,6 +80,13 @@
         "line": 6,
         "col": 3,
         "message": "Go.pure can be used only in the modules of Std and Lib"
+      },
+      {
+        "code": "E0517",
+        "file": "Main.kelp",
+        "line": 14,
+        "col": 3,
+        "message": "Go.erasing can be used only in the modules of Std and Lib"
       }
     ]
   }

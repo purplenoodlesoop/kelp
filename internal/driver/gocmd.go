@@ -72,7 +72,7 @@ func (s *session) goBuild(pkg, output string) error {
 	target := "./" + s.proj.outRel + "/gen/" + pkg
 	cmd := exec.CommandContext(s.ctx, "go", "build", "-buildvcs=false", "-o", output, target)
 	cmd.Dir = s.proj.root
-	cmd.Env = s.goEnv
+	cmd.Env = s.buildEnv()
 	var outb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &outb, &outb
 	err := cmd.Run()
