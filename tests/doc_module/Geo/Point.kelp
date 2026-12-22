@@ -1,0 +1,7 @@
+/// A point of the plane.
+type Point(Float x, Float y)
+
+/// The distance between two points.
+Float distance(Point from, Point to) {
+  from.x - to.x + from.y - to.y
+}

@@ -23,7 +23,7 @@ class Runner<f> {
   Result<e, Int> attempt(f<e> job)
 }
 
-Int code[Fail<Array<String>>, Fail<Go.Slice<String>>, Go](Int n) {
+Int code[Go, Fail<Array<String>>, Fail<Go.Slice<String>>](Int n) {
   if n == 0 {
     fail(["array"])
   } else if n == 1 {
@@ -38,7 +38,7 @@ String name[Go](Int n) {
   outer = try(() -> try(() -> f(n)))
   match outer {
     Err(slice) -> "outer " ++ Show.show(Array.length(Go.sliceToArray(slice))),
-    Ok(Err(array)) -> "inner " ++ getOr(Array.get(array, 0), ""),
+    Ok(Err(array)) -> "inner " ++ getOr(Array.get(array, 0), "none"),
     Ok(Ok(k)) -> Show.show(k)
   }
 }
@@ -49,7 +49,7 @@ String swapped[Go](Int n) {
     Fail.raise(slice) -> abort "inner " ++ Show.show(Array.length(Go.sliceToArray(slice))),
     else k -> Show.show(k)
   }) {
-    Fail.raise(array) -> abort "outer " ++ getOr(Array.get(array, 0), "") ++ ""
+    Fail.raise(array) -> abort "outer " ++ getOr(Array.get(array, 0), "none") ++ ""
   }
 }
 
@@ -162,7 +162,7 @@ genericHandlers[Go, Test]() {
 
 String described[Go](Result<Array<String>, Result<Go.Slice<String>, Int>> r) {
   match r {
-    Err(array) -> getOr(Array.get(array, 0), ""),
+    Err(array) -> getOr(Array.get(array, 0), "none"),
     Ok(Err(slice)) -> "slice " ++ Show.show(Array.length(Go.sliceToArray(slice))),
     Ok(Ok(n)) -> Show.show(n)
   }

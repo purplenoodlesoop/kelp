@@ -77,8 +77,9 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 7. `Foldable` holds what goes through values (`fold`, `forEach`, `any`, `all`, `find`, `sum`);
    `length` and `isEmpty` stay in modules, because strings and bytes have them too.
 8. `Map.update` receives and returns an `Option`, so it covers adding, changing and removing.
-9. Maps and sets are equal whatever their order. `Map` mixes a seed per process into its hashes
-   against crafted keys; insertion order keeps that invisible.
+9. Maps and sets are equal whatever their order. `Hash.hash` takes a seed; the hashed
+   collections pass one chosen when the process starts, against crafted keys, and their insertion
+   order keeps it invisible.
 10. Numeric conversions go through `Int` or `Float`. Only `Int`, `UInt64` and `Float` have `parse`.
 11. `Fractional` stops at `squareRoot` and `power`. Logarithms and trigonometry are pure calls to
     Go's `math`.
@@ -158,7 +159,7 @@ module, so rows do not meet there either.
 
 | Row | Files, in order | Starts | Now | Waits |
 |---|---|---|---|---|
-| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Effects, `Option`, `Result`, classes, instances for the types that exist, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash; all built | Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. `Eq` and the like for `Ordering` and for tuples of more than two: derivation. Instances of new types: number types, `Char`. `using` under cancellation: concurrency. `Bench`: its runner, stage 7 |
+| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Effects, `Option`, `Result`, classes, instances for the built-in types, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash; all built | Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. `Eq` and the like for `Ordering` and for tuples of more than two: derivation. `Hash` of the number types beyond `Int32` and of `Char`. `using` under cancellation: concurrency. `Bench`: its runner, stage 7 |
 | 2 | `String`, `Char`, `Bytes` | After 1 | Most of `String` | `Char`, and in `String` `get`, `toArray`, `fromArray`, `padStart`, `padEnd`: `Char`. `Bytes` and `String.fromBytes`: `UInt8` |
 | 3 | `Map`, `Set`, `SortedMap`, `SortedSet` | After 1 | All | Nothing |
 | 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | `Int`, `Int32`, `Float` and `Bits` for `Int` and `Int32` | The rest: number types; `Int.fromChar`: `Char` |

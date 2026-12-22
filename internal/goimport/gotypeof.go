@@ -6,12 +6,8 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 	switch t := types.Resolve(t).(type) {
 	case *types.Con:
 		switch t.Name {
-		case types.Int.Name:
-			return Basic("int64"), true
-		case types.Int32.Name:
-			return Basic("int32"), true
-		case types.Float.Name:
-			return Basic("float64"), true
+		case types.Char.Name:
+			return Rune(), true
 		case types.String.Name:
 			return Basic("string"), true
 		case types.Bool.Name:
@@ -24,8 +20,9 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 			return Any(), true
 		case types.GoBytes.Name:
 			return Slice(Basic("uint8")), true
-		case types.GoInt.Name:
-			return Basic("int"), true
+		}
+		if n := types.Numbers[t.Name]; n != nil {
+			return Basic(n.Go), true
 		}
 		if pkg, ok := t.Name.GoPackage(); ok && pkg != "" {
 			return Named(pkg, t.Name.Name), true

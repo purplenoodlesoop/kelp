@@ -7,7 +7,7 @@ import Std.Go
 import Attempts (Runner)
 import go "fmt" as Fmt
 
-Int risky[Fail<Array<String>>, Fail<Go.Slice<String>>, Go](Int n) {
+Int risky[Go, Fail<Array<String>>, Fail<Go.Slice<String>>](Int n) {
   if n == 0 {
     fail(["an", "array"])
   } else if n == 1 {
@@ -39,7 +39,7 @@ main[Go]() {
   say(valued(0) ++ ", " ++ valued(1) ++ ", " ++ valued(2))
   say(generic(0) ++ ", " ++ generic(1) ++ ", " ++ generic(2))
   say(match Attempts.through(Attempts.Job(run = () -> fail(["x"]))) {
-    Err(texts) -> getOr(Array.get(texts, 0), ""),
+    Err(texts) -> getOr(Array.get(texts, 0), "none"),
     Ok(_) -> "no failure"
   })
 }

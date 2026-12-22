@@ -261,3 +261,16 @@ neverReady[Async, Go, Test]() {
 dynamicElements[Async, Go, Test]() {
   Test.assertEqual(True, match Chan.receive(Help.Any()) { Some(_) -> True, None -> False })
 }
+
+// Go's rune is a type of its own in Kelp.
+characters[Async, Go, Test]() {
+  (_, text) = runState("", () -> Chan.forEach(Help.Runes("añ"), (c) -> State.update((s) -> s ++ "${c}")))
+  Test.assertEqual("'a''ñ'", text)
+  c = Chan.make(1)
+  Help.FeedRunes(c)
+  Test.assertEqual(Some('é'), Chan.receive(c))
+  Test.assertEqual(Some('é'), {
+    _ = Chan.send(c, 'é')
+    Chan.select([Chan.onReceive(c, (v) -> v)])
+  })
+}

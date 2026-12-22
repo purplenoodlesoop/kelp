@@ -82,7 +82,7 @@ func closedRow(sc *types.Scheme) bool {
 	return ok && (f.Effects == nil || f.Effects.Tail == nil)
 }
 
-// defaultLiteralLabels gives an integer literal its default type when it is
+// defaultLiteralLabels gives a number literal its default type when it is
 // the type argument of an effect and no effect in scope could take a number
 // there: "fail(42)" under Fail<String> is then a missing Fail<Int>, not a
 // String without an instance of Num.
@@ -91,8 +91,16 @@ func (c *checker) defaultLiteralLabels(row, amb *types.EffectRow) {
 		_, args := types.Spine(l)
 		for i, a := range args {
 			m, ok := types.Resolve(a).(*types.Meta)
-			if !ok || !c.isLiteralType(m) {
+			if !ok {
 				continue
+			}
+			def := c.literalDefault(m)
+			if def == nil {
+				continue
+			}
+			class := types.NumClass
+			if types.Equal(def, types.Float) {
+				class = types.FractionalClass
 			}
 			found, numeric := false, false
 			q, _ := labelQName(l)
@@ -101,12 +109,12 @@ func (c *checker) defaultLiteralLabels(row, amb *types.EffectRow) {
 					continue
 				}
 				found = true
-				if _, oargs := types.Spine(o); i < len(oargs) && c.numericType(oargs[i]) {
+				if _, oargs := types.Spine(o); i < len(oargs) && c.numericType(oargs[i], class) {
 					numeric = true
 				}
 			}
 			if found && !numeric {
-				m.Ref = types.Int
+				m.Ref = def
 			}
 		}
 	}
@@ -180,8 +188,8 @@ func (c *checker) fitHandler(b *body, he *handledEffect, final bool) {
 		}
 		for _, l := range ls {
 			for _, m := range types.FreeMetas(l) {
-				if final && c.isLiteralType(m) {
-					m.Ref = types.Int
+				if d := c.literalDefault(m); final && d != nil {
+					m.Ref = d
 				}
 			}
 			if len(types.FreeMetas(l)) > 0 {
@@ -325,8 +333,8 @@ func (c *checker) settleRows(b *body) {
 		}
 		for _, l := range types.ZonkRow(p.row).Labels {
 			for _, m := range types.FreeMetas(l) {
-				if c.isLiteralType(m) {
-					m.Ref = types.Int
+				if d := c.literalDefault(m); d != nil {
+					m.Ref = d
 					defaulted = true
 				}
 			}

@@ -434,6 +434,9 @@ func (r *Real) memberObject(pkg string, m memberDesc) *types.GoObject {
 	case types.GoObjVar:
 		return r.planner.Var(pkg, m.Name, *m.Type)
 	case types.GoObjConst:
+		if m.Untyped {
+			return r.planner.UntypedConst(pkg, m.Name, *m.Type, m.Const)
+		}
 		return r.planner.Const(pkg, m.Name, *m.Type, m.Const)
 	default:
 		return r.planner.Type(pkg, m.Name, *m.Type)
@@ -443,7 +446,7 @@ func (r *Real) memberObject(pkg string, m memberDesc) *types.GoObject {
 // underlying answers the planner; callers hold mu.
 func (r *Real) underlying(pkg, name string) Underlying {
 	if d := r.index[pkg+"."+name]; d != nil {
-		return Underlying{Kind: d.Under, Sig: d.UnderSig}
+		return Underlying{Kind: d.Under, Sig: d.UnderSig, Number: d.Number}
 	}
 	return Underlying{}
 }
@@ -677,6 +680,16 @@ func (r *Real) AssignableTo(value, target types.GoType) bool {
 		tu = td.UnderKey
 	}
 	return vu == tu
+}
+
+// Number implements Importer.
+func (r *Real) Number(t types.GoType) string {
+	if t.Kind == types.GoNamedType {
+		if d := r.desc(t.Pkg, t.Name); d != nil {
+			return d.Number
+		}
+	}
+	return ""
 }
 
 // IsInterface implements Importer.

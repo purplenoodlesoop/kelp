@@ -267,14 +267,13 @@ func TestUnsupported(t *testing.T) {
 		"Box":     "generic types are not supported in v0",
 		"IntBox":  "generic type example.com/fixture/shapes.Box[int] is not supported in v0",
 		"Array":   "parameter 1: array type [4]uint8 is not supported in v0",
-		"Small":   "parameter 1 (int8): Go type int8 has no Kelp counterpart in v0",
-		"Complex": "complex numbers are not supported in v0",
+		"Complex": "complex numbers are not supported yet",
 		"Hidden":  "unexported Go type example.com/fixture/shapes.unexported cannot be named outside its package",
 		"Anon":    "unnamed struct type struct{X int} is not supported in v0",
 		"Iface":   "unnamed interface type interface{M()} is not supported in v0",
 		"Funcs":   "func types inside a pointer, slice, map or channel are not supported in v0",
 		"Logf":    "variadic func type func(string, ...any) is not supported as a callback in v0",
-		"Big":     "value 1180591620717411303424 overflows int",
+		"Big":     "value 1180591620717411303424 does not fit in 64 bits",
 	}
 	for name, want := range cases {
 		o, err := imp.Member(shapes, name)
@@ -288,6 +287,16 @@ func TestUnsupported(t *testing.T) {
 		if o.Func != nil || o.Value != nil || o.Type != nil {
 			t.Errorf("%s: an unavailable member carries a plan", name)
 		}
+	}
+	if o, err := imp.Member(shapes, "Small"); err != nil || o.Func == nil || types.TypeString(o.Func.Params[0].Kelp) != "Int8" {
+		t.Errorf("Small: %v %v", o, err)
+	}
+	// A named number type converts from its underlying type, purely.
+	if o, err := imp.Member(shapes, "ShapeKind"); err != nil || o.Func == nil || !o.Func.Pure || types.TypeString(o.Func.Params[0].Kelp) != "Int" {
+		t.Errorf("ShapeKind: %v %v", o, err)
+	}
+	if n := imp.Number(Named(shapes, "ShapeKind")); n != "int" {
+		t.Errorf("ShapeKind is a %q", n)
 	}
 	// []int is Go.Slice<Go.Int>.
 	if o, err := imp.Member(shapes, "Ints"); err != nil || o.Func == nil || types.TypeString(o.Func.Params[0].Kelp) != "Go.Slice<Go.Int>" {

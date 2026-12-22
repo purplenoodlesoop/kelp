@@ -95,6 +95,11 @@ func DescribeObject(o *types.GoObject) string {
 		return b.String()
 	}
 	switch {
+	case o.Kind == types.GoObjType && o.Type != nil:
+		b.WriteString(types.TypeString(o.Type) + "\n")
+		if o.Func != nil {
+			b.WriteString("    from: " + types.TypeString(o.Func.Params[0].Kelp) + "\n")
+		}
 	case o.Func != nil:
 		b.WriteString(KelpSignature(o.Func) + "\n")
 		b.WriteString("    go:   " + goSignature(o.Func) + "\n")
@@ -104,11 +109,12 @@ func DescribeObject(o *types.GoObject) string {
 		b.WriteString(types.TypeString(o.Value.Kelp))
 		if o.Kind == types.GoObjConst {
 			b.WriteString(" = " + o.Const)
+			if o.Untyped {
+				b.WriteString(" (untyped)")
+			}
 		}
 		b.WriteString("\n    go:   " + o.Value.Go.String() + "\n")
 		b.WriteString("    conv: " + convString(*o.Value) + "\n")
-	case o.Type != nil:
-		b.WriteString(types.TypeString(o.Type) + "\n")
 	default:
 		b.WriteString("<empty>\n")
 	}
@@ -190,7 +196,8 @@ func planString(f *types.GoFunc) string {
 
 var convNames = map[types.GoConv]string{
 	types.ConvNone: "-", types.ConvAssert: "assert", types.ConvIntToGo: "int>go",
-	types.ConvIntFromGo: "int>kelp", types.ConvWrapKelpFunc: "wrap-kelp", types.ConvWrapGoFunc: "wrap-go",
+	types.ConvIntFromGo: "int>kelp", types.ConvUIntToGo: "uint>go", types.ConvUIntFromGo: "uint>kelp",
+	types.ConvCharToGo: "char>go", types.ConvCharFromGo: "char>kelp", types.ConvWrapKelpFunc: "wrap-kelp", types.ConvWrapGoFunc: "wrap-go",
 }
 
 func convString(v types.GoValue) string {

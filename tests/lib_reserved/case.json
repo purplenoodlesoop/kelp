@@ -1,0 +1,15 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0004",
+        "file": "Lib/Mine.kelp",
+        "line": 0,
+        "col": 0,
+        "message": "Lib/Mine.kelp is not a valid module path: Lib.* modules are the wrapper libraries shipped with the compiler; a project cannot define modules under Lib/"
+      }
+    ]
+  }
+}

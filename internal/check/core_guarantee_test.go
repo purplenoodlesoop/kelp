@@ -125,6 +125,9 @@ func assertCoreComplete(t *testing.T, m *core.Module, deps map[string]*iface.Int
 		case *core.Global:
 			if sc := schemes[n.Name]; sc != nil {
 				targs("global "+n.Name.String(), n.TypeArgs, len(sc.Vars))
+			} else if n.Name == types.JoinStrings {
+				// Private, and mentioned by the compiler itself.
+				targs("string interpolation", n.TypeArgs, 0)
 			} else if n.Name.Module == m.Name || deps[n.Name.Module] != nil {
 				t.Errorf("%s: no scheme for global %s", m.Name, n.Name)
 			}

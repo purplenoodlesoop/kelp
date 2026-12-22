@@ -58,7 +58,7 @@ Main.kelp:64:3: error[E0305]: ambiguous type: the constraint Show<?a> cannot be 
 Main.kelp:68:3: error[E0312]: the literal 3000000000 does not fit in Int32
 68 |   3000000000
    |   ^~~~~~~~~~
-    note: Int32 is 32-bit; use Int for larger numbers
+    note: Int32 holds the numbers from -2147483648 to 2147483647
 Main.kelp:72:7: error[E0200]: unknown name undefinedThing
 72 |   x = undefinedThing
    |       ^~~~~~~~~~~~~~
@@ -70,7 +70,7 @@ Main.kelp:77:22: note: the earlier binding
 Main.kelp:82:22: error[E0304]: no instance Num<Bool>
 82 | Bool literalAsBool = 1 == True
    |                      ^
-    note: an integer literal needs a type with an instance of Num: Int, Int32, Float or another number type
+    note: integer literals have a number type: Int, Float, another number type or a type with a Num instance
 Main.kelp:85:3: error[E0300]: type mismatch: expected Int32, found Int
 85 |   n
    |   ^

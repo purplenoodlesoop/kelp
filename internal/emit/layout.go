@@ -236,11 +236,14 @@ func (e *emitter) typeSize(t types.Type) int {
 		if !ok {
 			return 16
 		}
+		if n := types.Numbers[c.Name]; n != nil {
+			return n.Bits / 8
+		}
 		switch c.Name {
-		case types.Int.Name, types.Float.Name, types.GoInt.Name, types.GoPtr.Name, types.GoMap.Name,
+		case types.GoPtr.Name, types.GoMap.Name,
 			types.Task.Name, types.Chan.Name, types.ChanReceive.Name, types.ChanSend.Name, types.ChanCase.Name:
 			return 8
-		case types.Int32.Name:
+		case types.Char.Name:
 			return 4
 		case types.Bool.Name:
 			return 1

@@ -37,6 +37,9 @@ type Underlying struct {
 	Kind UnderKind
 	// Sig is the underlying signature when Kind is UnderFunc.
 	Sig *types.GoSignature
+	// Number is the underlying basic type of a named number type ("int64" for
+	// time.Duration), and "" for other types.
+	Number string
 }
 
 // Planner builds Kelp descriptors from Go types. Named, when set, tells it
@@ -149,21 +152,24 @@ func unsupportedErr(format string, args ...any) *Error {
 	return &Error{Code: CodeUnsupportedType, Message: fmt.Sprintf(format, args...)}
 }
 
-// basicKelp maps the supported basic types.
-func basicKelp(name string) (types.Type, bool) {
-	switch name {
+// basicKelp maps a basic type to the Kelp type of a direct parameter or
+// result.
+func basicKelp(t types.GoType) (types.Type, bool) {
+	if t.Rune {
+		return types.Char, true
+	}
+	switch t.Basic {
 	case "string":
 		return types.String, true
 	case "bool":
 		return types.Bool, true
-	case "float64":
-		return types.Float, true
-	case "int32":
-		// Go's rune is int32; SPEC.md section 9 maps it to Char, which comes
-		// with the numeric types of stage 2. Until then it is Int32.
-		return types.Int32, true
-	case "int", "int64":
+	case "int":
 		return types.Int, true
+	case "uint":
+		return types.UInt64, true
+	}
+	if n := types.NumberOfGo(t.Basic); n != nil {
+		return n.Con, true
 	}
 	return nil, false
 }
@@ -171,11 +177,25 @@ func basicKelp(name string) (types.Type, bool) {
 func basicReason(name string) string {
 	switch {
 	case strings.HasPrefix(name, "complex"):
-		return fmt.Sprintf("Go type %s: complex numbers are not supported in v0", name)
+		return fmt.Sprintf("Go type %s: complex numbers are not supported yet", name)
 	case name == "unsafe.Pointer":
 		return "Go type unsafe.Pointer is not supported"
 	}
-	return fmt.Sprintf("Go type %s has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)", name)
+	return fmt.Sprintf("Go type %s has no Kelp counterpart", name)
+}
+
+// basicConvs are the conversions of the basic types whose Kelp values have
+// another Go type.
+func basicConvs(t types.GoType) (toGo, fromGo types.GoConv) {
+	switch {
+	case t.Rune:
+		return types.ConvCharToGo, types.ConvCharFromGo
+	case t.Basic == "int":
+		return types.ConvIntToGo, types.ConvIntFromGo
+	case t.Basic == "uint":
+		return types.ConvUIntToGo, types.ConvUIntFromGo
+	}
+	return types.ConvAssert, types.ConvNone
 }
 
 // value plans one value position. top is set for the direct parameters
@@ -185,18 +205,15 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 	v := types.GoValue{Go: t}
 	switch t.Kind {
 	case types.GoBasicType:
-		lt, ok := basicKelp(t.Basic)
+		lt, ok := basicKelp(t)
 		if !ok {
 			return v, unsupportedErr("%s", basicReason(t.Basic))
 		}
 		v.Kelp = lt
-		switch {
-		case dir == toGo && t.Basic == "int":
-			v.Conv = types.ConvIntToGo
-		case dir == toGo:
-			v.Conv = types.ConvAssert
-		case t.Basic == "int":
-			v.Conv = types.ConvIntFromGo
+		to, from := basicConvs(t)
+		v.Conv = from
+		if dir == toGo {
+			v.Conv = to
 		}
 		return v, nil
 	case types.GoNamedType:
@@ -285,18 +302,21 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 // container maps a pointer, slice or map type. Their values are held by
 // Kelp as the Go value itself, so the element types must map to Kelp
 // types injectively: Go's int is the opaque Go.Int there (Int is Go's
-// int64, and a Go []int is not a []int64), and func types are refused
-// (their Kelp types merge int and int64).
+// int64, and a Go []int is not a []int64), uint likewise, and func types are
+// refused (their Kelp types merge int and int64).
 func (p *Planner) container(t types.GoType) (types.Type, error) {
 	elem := func(e types.GoType) (types.Type, error) {
 		switch e.Kind {
 		case types.GoBasicType:
-			if e.Basic == "int" {
-				// Kelp holds the container as the Go value itself, so Go's
-				// int keeps a type of its own there (Int is int64).
+			// Kelp holds the container as the Go value itself, so Go's int
+			// and uint keep types of their own there (Int is int64).
+			switch e.Basic {
+			case "int":
 				return types.GoInt, nil
+			case "uint":
+				return types.GoUInt, nil
 			}
-			lt, ok := basicKelp(e.Basic)
+			lt, ok := basicKelp(e)
 			if !ok {
 				return nil, unsupportedErr("Go type %s: %s", t.String(), basicReason(e.Basic))
 			}
@@ -568,6 +588,14 @@ func (p *Planner) Const(pkg, name string, t types.GoType, val string) *types.GoO
 	return p.read(&types.GoObject{Kind: types.GoObjConst, Pkg: pkg, Name: name, Const: val}, "const "+pkg+"."+name, t)
 }
 
+// UntypedConst returns the descriptor of an untyped numeric constant: t is
+// its default type and val its value with every digit.
+func (p *Planner) UntypedConst(pkg, name string, t types.GoType, val string) *types.GoObject {
+	o := p.Const(pkg, name, t, val)
+	o.Untyped = true
+	return o
+}
+
 // Field returns the descriptor of field name, declared in package pkg,
 // selected on a value of Go type recv.
 func (p *Planner) Field(recv types.GoType, pkg, name string, t types.GoType) *types.GoObject {
@@ -585,6 +613,16 @@ func (p *Planner) Type(pkg, name string, t types.GoType) *types.GoObject {
 		return o
 	}
 	o.Type = lt
+	if t.Kind == types.GoNamedType {
+		if n := p.under(t.Pkg, t.Name).Number; n != "" {
+			// The conversion Type(value).
+			f, err := p.funcPlan(types.GoSignature{Params: []types.GoType{Basic(n)}, Results: []types.GoType{t}}, call)
+			if err == nil {
+				f.Pure = true
+				o.Func = f
+			}
+		}
+	}
 	return o
 }
 
@@ -623,6 +661,11 @@ func VarObject(pkg, name string, t types.GoType) *types.GoObject {
 	return zeroPlanner.Var(pkg, name, t)
 }
 
+// UntypedConstObject is FuncObject for an untyped numeric constant.
+func UntypedConstObject(pkg, name string, t types.GoType, val string) *types.GoObject {
+	return zeroPlanner.UntypedConst(pkg, name, t, val)
+}
+
 // ConstObject is FuncObject for a constant.
 func ConstObject(pkg, name string, t types.GoType, val string) *types.GoObject {
 	return zeroPlanner.Const(pkg, name, t, val)
@@ -647,6 +690,9 @@ func Basic(name string) types.GoType { return types.GoType{Kind: types.GoBasicTy
 func Named(pkg, name string) types.GoType {
 	return types.GoType{Kind: types.GoNamedType, Pkg: pkg, Name: name}
 }
+
+// Rune returns the basic type int32 written rune.
+func Rune() types.GoType { return types.GoType{Kind: types.GoBasicType, Basic: "int32", Rune: true} }
 
 // Pointer returns *elem.
 func Pointer(elem types.GoType) types.GoType {

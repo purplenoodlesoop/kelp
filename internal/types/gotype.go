@@ -49,14 +49,17 @@ const (
 // GoType is a Go type.
 type GoType struct {
 	Kind  GoKind
-	Basic string       // GoBasicType
-	Pkg   string       // GoNamedType: import path; "" for error
-	Name  string       // GoNamedType
-	Elem  *GoType      // GoPointerType, GoSliceType, GoMapType (value), GoChanType
-	Key   *GoType      // GoMapType
-	Sig   *GoSignature // GoFuncType
-	Dir   GoChanDir    // GoChanType
-	Why   string       // GoUnsupportedType: reason, for diagnostics
+	Basic string // GoBasicType
+	// Rune is set on the basic type int32 where Go code writes rune: the two
+	// are one Go type, but a rune is a Kelp Char and an int32 an Int32.
+	Rune bool         `json:",omitempty"`
+	Pkg  string       // GoNamedType: import path; "" for error
+	Name string       // GoNamedType
+	Elem *GoType      // GoPointerType, GoSliceType, GoMapType (value), GoChanType
+	Key  *GoType      // GoMapType
+	Sig  *GoSignature // GoFuncType
+	Dir  GoChanDir    // GoChanType
+	Why  string       // GoUnsupportedType: reason, for diagnostics
 }
 
 // GoSignature is a raw Go function signature. For a variadic function the
@@ -182,6 +185,13 @@ const (
 	ConvIntToGo
 	// ConvIntFromGo converts a Go int result to Int: int64(r).
 	ConvIntFromGo
+	// ConvUIntToGo and ConvUIntFromGo do the same between UInt64 and Go's uint.
+	ConvUIntToGo
+	ConvUIntFromGo
+	// ConvCharToGo converts a Char to a Go rune. ConvCharFromGo converts back,
+	// and stops the program when the rune is no character (-1, a surrogate).
+	ConvCharToGo
+	ConvCharFromGo
 	// ConvWrapKelpFunc wraps a Kelp function value as a Go func of the
 	// parameter's type; GoValue.Func describes the callback's own
 	// conversions (its parameters convert Go to Kelp, its results Kelp to
@@ -290,8 +300,12 @@ type GoObject struct {
 	Value *GoValue
 	// Const is, for constants, the exact value as go/constant prints it.
 	Const string
+	// Untyped is set for an untyped numeric constant, which takes the type
+	// expected of it like a Kelp literal. Const then has every digit.
+	Untyped bool
 	// Type is set for GoObjType: the Kelp type the Go type maps to (a *Con
-	// with a "go:" QName).
+	// with a "go:" QName). Func is then the conversion Type(value), when the
+	// type is a named number type.
 	Type Type
 	// Unsupported is non-empty when the member exists but cannot be used in
 	// v0; it is the reason, and using the member is a diagnostic.

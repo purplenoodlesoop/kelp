@@ -204,7 +204,7 @@ func filepathWalkKeep(gen string, keep map[string]bool) error {
 }
 
 func (s *session) moduleExists(module string) bool {
-	if isStdModule(module) {
+	if isShipped(module) {
 		_, found, _ := s.proj.resolve(module)
 		return found
 	}

@@ -161,6 +161,15 @@ func Never() <-chan struct{}               { return nil }
 func Channels() []chan string              { return []chan string{make(chan string, 1), make(chan string, 1)} }
 func Nested() chan (<-chan int)            { c := make(chan (<-chan int), 1); c <- Count(3); return c }
 func Any() chan any                        { c := make(chan any, 2); c <- "x"; return c }
+func Runes(s string) <-chan rune {
+	c := make(chan rune, len(s))
+	for _, r := range s {
+		c <- r
+	}
+	close(c)
+	return c
+}
+func FeedRunes(c chan<- rune) { c <- 'é' }
 func Ticks() *time.Ticker                  { return time.NewTicker(time.Millisecond) }
 
 // Settled waits until no more than n goroutines run.

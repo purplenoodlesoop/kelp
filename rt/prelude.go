@@ -5,7 +5,6 @@ import (
 	"math/bits"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -85,14 +84,16 @@ func N_Std_Prelude__floatCmp(a, b float64) int64 {
 
 // showFloat renders the shortest representation that reads back as the
 // same Float, with ".0" added when it would otherwise look like an Int.
-func showFloat(f float64) string {
+func showFloat(f float64) string { return showFloatBits(f, 64) }
+
+func showFloatBits(f float64, bits int) string {
 	switch {
 	case math.IsInf(f, 1):
 		return "Infinity"
 	case math.IsInf(f, -1):
 		return "-Infinity"
 	}
-	s := strconv.FormatFloat(f, 'g', -1, 64)
+	s := strconv.FormatFloat(f, 'g', -1, bits)
 	if !strings.ContainsAny(s, ".eIN") {
 		return s + ".0"
 	}
@@ -112,8 +113,9 @@ func N_Std_Prelude__stringCmp(a, b string) int64     { return cmp(a, b) }
 func N_Std_Prelude__stringQuote(a string) string     { return Quote(a) }
 func N_Std_Prelude__stringAppend(a, b string) string { return a + b }
 
-// Quote renders s as a Kelp string literal: \" \\ \n \t are escaped,
-// other non-printable characters and invalid bytes become \u{...}.
+// Quote renders s as a Kelp string literal: characters that cannot stand in
+// one are escaped, and so are "${", which would begin an interpolation, and
+// invalid bytes.
 func Quote(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
@@ -122,18 +124,12 @@ func Quote(s string) string {
 		switch {
 		case r == '"':
 			b.WriteString(`\"`)
-		case r == '\\':
-			b.WriteString(`\\`)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\t':
-			b.WriteString(`\t`)
+		case r == '$' && strings.HasPrefix(s[i:], "${"):
+			b.WriteString(`\$`)
 		case r == utf8.RuneError && n == 1:
 			b.WriteString(`\u{` + strconv.FormatUint(uint64(s[i]), 16) + `}`)
-		case unicode.IsPrint(r):
-			b.WriteRune(r)
 		default:
-			b.WriteString(`\u{` + strconv.FormatUint(uint64(r), 16) + `}`)
+			b.WriteString(escape(r))
 		}
 		i += n
 	}
@@ -168,7 +164,9 @@ func N_Std_Prelude__floatRound(a float64) float64      { return math.Round(a) }
 func N_Std_Prelude__floatSquareRoot(a float64) float64 { return math.Sqrt(a) }
 func N_Std_Prelude__floatPower(a, b float64) float64   { return math.Pow(a, b) }
 
-// Hashes are the same in every run, so that a pure function of them is too.
+// Hashes depend on nothing but the value and the seed, so hashing is pure. The
+// collections pass a seed of their own that no program can see (rt/cells.go).
+
 // mix is a bijection that spreads every bit of its input over the result
 // (the finalizer of SplitMix64).
 func mix(x uint64) uint64 {
@@ -178,19 +176,21 @@ func mix(x uint64) uint64 {
 	return x ^ x>>31
 }
 
-func N_Std_Prelude__intHash(a int64) int64     { return int64(mix(uint64(a))) }
-func N_Std_Prelude__int32Hash(a int32) int64   { return int64(mix(uint64(int64(a)))) }
-func N_Std_Prelude__hashNext(h, a int64) int64 { return int64(mix(uint64(h)*31 + uint64(a))) }
+func N_Std_Prelude__intHash(a, seed int64) int64 { return int64(mix(uint64(a) ^ mix(uint64(seed)))) }
+
+func N_Std_Prelude__int32Hash(a int32, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}
 
 // N_Std_Prelude__stringHash reads eight bytes at a time, folding each into
 // the state with a 128-bit product.
-func N_Std_Prelude__stringHash(s string) int64 {
+func N_Std_Prelude__stringHash(s string, seed int64) int64 {
 	const k0, k1 = 0xa0761d6478bd642f, 0xe7037ed1a0b428db
 	fold := func(a, b uint64) uint64 {
 		hi, lo := bits.Mul64(a, b)
 		return hi ^ lo
 	}
-	h := uint64(len(s)) ^ k0
+	h := mix(uint64(seed)) ^ uint64(len(s))
 	for len(s) >= 8 {
 		w := uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
 			uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56

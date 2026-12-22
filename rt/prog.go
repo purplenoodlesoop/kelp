@@ -42,21 +42,6 @@ func (e *RangeError) Error() string {
 	return "the value " + strconv.FormatInt(e.Value, 10) + " does not fit in " + e.Type
 }
 
-// Literal evaluates the conversion of an integer literal whose target type
-// is known only at run time and gives a range failure the literal's
-// location.
-func Literal[T any](at Span, f func() T) T {
-	defer func() {
-		if r := recover(); r != nil {
-			if re, ok := r.(*RangeError); ok {
-				panic(&Error{Msg: "the literal " + strconv.FormatInt(re.Value, 10) + " does not fit in " + re.Type, At: at})
-			}
-			panic(r)
-		}
-	}()
-	return f()
-}
-
 // Unreachable is the panic at the end of a compiled match. The checker
 // proves matches exhaustive, so reaching it is a compiler bug.
 func Unreachable[T any](where string) T {
@@ -226,7 +211,7 @@ func kelpLocation() string {
 	for {
 		fr, more := frames.Next()
 		if strings.HasSuffix(fr.File, ".kelp") {
-			if i := strings.Index(fr.File, "$std/"); i >= 0 {
+			if i := max(strings.Index(fr.File, "$std/"), strings.Index(fr.File, "$lib/")); i >= 0 {
 				if std == "" {
 					std = fr.File[i:] + ":" + strconv.Itoa(fr.Line)
 				}
@@ -358,15 +343,20 @@ type TestResult struct {
 	Span    Span   `json:"span"`
 }
 
-// RunTests runs the tests in order, each isolated with recover and given
-// TestHandler, printing one JSON TestResult per test on stdout. It exits
-// with status 1 if any test failed. projectFromGen is as in Main.
+// RunTests runs tests, each isolated with recover and given TestHandler, as
+// the test plan says (testrun.go); without one it runs them all in order,
+// printing one JSON TestResult per test on stdout. It exits with status 1 if
+// any test failed. projectFromGen is as in Main.
 func RunTests(projectFromGen string, groups ...[]Test) {
 	setProject(projectFromGen)
 	for _, g := range groups {
 		for _, t := range g {
 			Tasks = Tasks || t.Async != nil
 		}
+	}
+	if plan := os.Getenv(planEnv); plan != "" {
+		os.Unsetenv(planEnv)
+		os.Exit(runPlan(plan, groups))
 	}
 	if !runTests(os.Stdout, groups) {
 		os.Exit(1)

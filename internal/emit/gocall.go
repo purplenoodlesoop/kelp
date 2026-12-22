@@ -76,7 +76,7 @@ func (f *tfn) goInvoke(b *block, call string, fn *types.GoFunc, what, kt string)
 			f.add(b, call)
 			return pure("struct{}{}")
 		case n == 1 && !fn.Results[0].NilCheck && fn.Results[0].Conv != types.ConvWrapGoFunc:
-			return impure(f.goToKelp(b, &fn.Results[0], call))
+			return impure(f.goToKelp(b, &fn.Results[0], call, what))
 		}
 	}
 	rs := make([]string, n)
@@ -103,7 +103,7 @@ func (f *tfn) goInvoke(b *block, call string, fn *types.GoFunc, what, kt string)
 	cs := make([]string, n)
 	for i := range fn.Results {
 		f.nilCheck(b, &fn.Results[i], rs[i], what)
-		cs[i] = f.goToKelp(b, &fn.Results[i], rs[i])
+		cs[i] = f.goToKelp(b, &fn.Results[i], rs[i], what)
 	}
 	switch n {
 	case 0:
@@ -124,12 +124,22 @@ func (f *tfn) nilCheck(b *block, v *types.GoValue, name, what string) {
 }
 
 // goToKelp converts a Go value of v.Go to its Kelp value.
-func (f *tfn) goToKelp(b *block, v *types.GoValue, code string) string {
+// what names it.
+func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 	switch v.Conv {
 	case types.ConvNone, types.ConvAssert:
+		if v.Kelp != nil {
+			if form := f.e.gt(f.env, v.Kelp); form != f.e.goForm(form) {
+				return f.e.rt("Cast") + "[" + form + "](" + code + ")"
+			}
+		}
 		return code
 	case types.ConvIntFromGo:
 		return "int64(" + code + ")"
+	case types.ConvUIntFromGo:
+		return "uint64(" + code + ")"
+	case types.ConvCharFromGo:
+		return f.e.rt("ToChar") + "(" + code + ", " + quote(what) + ")"
 	case types.ConvWrapGoFunc:
 		if v.Func == nil {
 			f.e.fail("func conversion without plan")
@@ -178,6 +188,10 @@ func (f *tfn) kelpToGo(b *block, v *types.GoValue, code string, t types.Type) st
 	switch {
 	case v.Conv == types.ConvIntToGo:
 		return "int(" + code + ")"
+	case v.Conv == types.ConvUIntToGo:
+		return "uint(" + code + ")"
+	case v.Conv == types.ConvCharToGo:
+		return "int32(" + code + ")"
 	case v.Conv == types.ConvWrapKelpFunc:
 		if v.Func == nil {
 			f.e.fail("callback conversion without plan")
@@ -190,11 +204,23 @@ func (f *tfn) kelpToGo(b *block, v *types.GoValue, code string, t types.Type) st
 		// A Kelp function for a named Go func type.
 		return f.e.goType(&v.Go) + "(" + f.callback(b, v, code, t) + ")"
 	case v.Conv == types.ConvNone || v.Conv == types.ConvAssert:
+		// Characters are of a type of their own on the Kelp side.
+		if t != nil && !isFunc {
+			if form := f.e.gt(f.env, t); form == f.e.rt("Char") {
+				return "int32(" + code + ")"
+			} else if g := f.e.goForm(form); g != form {
+				return f.e.rt("Cast") + "[" + g + "](" + code + ")"
+			}
+		}
 		return code
 	}
 	f.e.fail("conversion %d cannot convert a Kelp value to Go", v.Conv)
 	return ""
 }
+
+// goForm is the Go type that Go code has for a value whose Kelp form is the
+// given Go type: a []rune is a slice of rt.Char in Kelp.
+func (e *emitter) goForm(form string) string { return strings.ReplaceAll(form, e.rt("Char"), "int32") }
 
 // sameFunc reports whether a function has the same Go type on both sides and
 // nothing to check on the way, so that it crosses as it is.
@@ -238,8 +264,9 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 	for i := range fn.Params {
 		p := f.e.temp()
 		ps = append(ps, p+" "+f.e.goType(&fn.Params[i].Go))
-		g.nilCheck(inner, &fn.Params[i], p, "parameter "+itoa(i+1)+" of a callback of type "+v.Go.String())
-		args = append(args, g.goToKelp(inner, &fn.Params[i], p))
+		what := "parameter " + itoa(i+1) + " of a callback of type " + v.Go.String()
+		g.nilCheck(inner, &fn.Params[i], p, what)
+		args = append(args, g.goToKelp(inner, &fn.Params[i], p, what))
 		if tie == "nil" && goimport.IsContext(fn.Params[i].Go) {
 			tie = p
 		}
@@ -360,7 +387,7 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 		f.nilCheck(b, o.Value, t.code, o.String())
 		code, isPure = t.code, true
 	}
-	g := gexpr{code: f.goToKelp(b, o.Value, code), pure: isPure}
+	g := gexpr{code: f.goToKelp(b, o.Value, code, o.String()), pure: isPure}
 	if !isPure {
 		// Go leaves the order of a read and a later call open; Kelp does not.
 		g = f.spill(b, g)

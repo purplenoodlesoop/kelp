@@ -47,7 +47,7 @@ hashLaw[Hash<a>, Test](Array<(a, a)> equals) {
   Foldable.forEach(equals, (pair) -> {
     (x, y) = pair
     Test.assert(x == y)
-    Test.assertEqual(Hash.hash(x), Hash.hash(y))
+    Test.assertEqual(Hash.hash(x, 7), Hash.hash(y, 7))
   })
 }
 
@@ -56,7 +56,7 @@ hashesDiffer[Hash<a>, Test](Array<a> values) {
     (i, x) = one
     Foldable.forEach(
       Array.slice(values, i + 1, Array.length(values)),
-      (y) -> { Test.assertNotEqual(Hash.hash(x), Hash.hash(y)) }
+      (y) -> { Test.assertNotEqual(Hash.hash(x, 7), Hash.hash(y, 7)) }
     )
   })
 }
@@ -137,29 +137,35 @@ equalityAndOrder[Test]() {
 }
 
 hashes[Test]() {
-  Int one = 1
-  hashLaw([(one + 4, 2 + 3), (0, -0)])
+  hashLaw([(5, 2 + 3), (0, -0)])
   Int32 five = 5
   hashLaw([(five, 2 + 3)])
   hashLaw([("ab", "a" ++ "b"), ("", "" ++ "")])
   hashLaw([(True, 1 < 2)])
   hashLaw([((), ())])
-  hashLaw([(Some(one), Some(1)), (None, None)])
-  hashLaw([(Ok("a"), Ok("a")), (Err(one), Err(1))])
-  hashLaw([([one, 2], [1] ++ [2]), ([], [])])
-  hashLaw([((one, "a"), (1, "a"))])
+  hashLaw([(Some(1), Some(1)), (None, None)])
+  hashLaw([(Ok("a"), Ok("a")), (Err(1), Err(1))])
+  hashLaw([([1, 2], [1] ++ [2]), ([], [])])
+  hashLaw([((1, "a"), (1, "a"))])
 }
 
 hashesOfDifferentValuesDiffer[Test]() {
-  Int zero = 0
   hashesDiffer(Array.range(-50, 50))
   hashesDiffer(["", "a", "b", "ab", "ba", "aaaaaaaa", "aaaaaaaaa"])
-  hashesDiffer([(1, 2), (2, 1), (1, 1), (zero, zero)])
-  hashesDiffer([[], [zero], [0, 0], [1, 0], [0, 1]])
-  hashesDiffer([[[1], []], [[], [1]], [[1]], [[zero]]])
-  hashesDiffer([None, Some(zero), Some(1), Some(2)])
-  hashesDiffer([Err(zero), Ok(zero), Err(1), Ok(1)])
+  hashesDiffer([(1, 2), (2, 1), (1, 1), (0, 0)])
+  hashesDiffer([[], [0], [0, 0], [1, 0], [0, 1]])
+  hashesDiffer([[[1], []], [[], [1]], [[1]], [[0]]])
+  hashesDiffer([None, Some(0), Some(1), Some(2)])
+  hashesDiffer([Err(0), Ok(0), Err(1), Ok(1)])
   hashesDiffer([True, False])
+}
+
+seedsChangeHashes[Test]() {
+  Foldable.forEach(Array.range(0, 100), (n) -> {
+    Test.assertNotEqual(Hash.hash(n, 1), Hash.hash(n, 2))
+    Test.assertNotEqual(Hash.hash([n], 1), Hash.hash([n], 2))
+    Test.assertNotEqual(Hash.hash(Show.show(n), 1), Hash.hash(Show.show(n), 2))
+  })
 }
 
 joining[Test]() {

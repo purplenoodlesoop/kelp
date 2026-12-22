@@ -222,13 +222,12 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		}
 		return e.gv(args[i])
 	}
+	if n := types.Numbers[q]; n != nil {
+		return n.Go
+	}
 	switch q {
-	case types.Int.Name:
-		return "int64"
-	case types.Int32.Name:
-		return "int32"
-	case types.Float.Name:
-		return "float64"
+	case types.Char.Name:
+		return e.rt("Char")
 	case types.String.Name:
 		return "string"
 	case types.Bool.Name:
@@ -243,8 +242,6 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		return "error"
 	case types.GoAny.Name:
 		return "any"
-	case types.GoInt.Name:
-		return "int"
 	case types.GoBytes.Name:
 		return "[]byte"
 	case types.GoPtr.Name:
