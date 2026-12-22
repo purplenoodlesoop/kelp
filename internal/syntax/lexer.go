@@ -520,7 +520,11 @@ scan:
 				sp = l.span(i, i+3)
 			}
 		}
-		l.diags = append(l.diags, diag.Errorf(CodeUnterminatedString, sp, "unterminated string literal"))
+		d := diag.Errorf(CodeUnterminatedString, sp, "unterminated string literal")
+		if !multi && looksContinued(l.src[j:]) {
+			d = d.WithNote("a string ends on its line. For text over several lines, write \"\"\" here, the text on the lines below, and \"\"\" on a line of its own")
+		}
+		l.diags = append(l.diags, d)
 	}
 	l.emit(kind, i, j)
 	if in != nil {
@@ -531,6 +535,21 @@ scan:
 		l.interp = append(l.interp, *in)
 	}
 	l.i = j
+}
+
+// looksContinued reports whether the lines after an unterminated string look like
+// more of it: one of the next has a lone quote that closes rather than opens.
+func looksContinued(rest string) bool {
+	lines := strings.SplitN(rest, "\n", 42)
+	for i := 1; i < len(lines) && i < 41; i++ {
+		line := lines[i]
+		if strings.Count(line, `"`)-strings.Count(line, `\"`) != 1 {
+			continue
+		}
+		before := strings.TrimRight(line[:strings.IndexByte(line, '"')], " \t")
+		return before == "" || !strings.ContainsRune("([{=,+>|", rune(before[len(before)-1]))
+	}
+	return false
 }
 
 // interpEnd returns the src index of the "}" closing the interpolation

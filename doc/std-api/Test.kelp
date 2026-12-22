@@ -6,7 +6,7 @@ import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)
 import Std.SortedSet (SortedSet)
-import Std.Time (Duration, Instant)
+import Std.Time (Date, Duration, Instant)
 
 /// How to make random values of a type. `Functor.map`, `Monad.flatMap` and `Applicative.pure`
 /// build generators from others.
@@ -27,6 +27,10 @@ forAll[Test, Arbitrary<a>, r](fn[Test, r](a) property)
 /// `forAll` with the number of values to try.
 forAllWith[Test, Arbitrary<a>, r](Int count, fn[Test, r](a) property)
 
+/// `forAll` with values from the generator, for a property that holds only for some values of a
+/// type. A failing input is looked for again at smaller sizes, so it is made by the same generator.
+forAllOf[Test, r](Generator<a> generator, fn[Test, r](a) property)
+
 /// A number from `start` up to but not including `end`; always `start` when `end` is not larger.
 Generator<Int> between(Int start, Int end)
 
@@ -42,6 +46,7 @@ Generator<Array<a>> arrayOf(Generator<a> item)
 // instance Applicative<Generator>
 // instance Monad<Generator>
 // instance Arbitrary<Bytes>
+// instance Arbitrary<Date>
 // instance Arbitrary<Duration>
 // instance Arbitrary<Instant>
 // instance Arbitrary<Map<k, v>>[Hash<k>, Arbitrary<k>, Arbitrary<v>]
