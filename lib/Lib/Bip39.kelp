@@ -47,3 +47,8 @@ Key parse[Fail<PhraseError>](Secret<String> text) {
 Bool _isListed(String word) {
   Go.pure("looks into the constant word list", () -> Go.mapGet(Bip39.ReverseWordMap, word) != None)
 }
+
+/// The 2,048 words, in the order that gives each its number.
+Array<String> words() {
+  Go.pure("a copy of the constant word list", () -> Go.sliceToArray(Bip39.WordList))
+}

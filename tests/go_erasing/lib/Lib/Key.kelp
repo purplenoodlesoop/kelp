@@ -1,0 +1,41 @@
+/// Keys that leave nothing in memory, as a wrapper makes them with Go.erasing.
+
+import Std.Go
+import go "example.org/e2e/go_erasing/peek" as Peek
+
+/// A key. It has no text and no Show.
+opaque type Key(Go.Bytes bytes)
+
+/// Why there is no key.
+type NoKey(String reason)
+
+/// A new key of a number of bytes.
+Key make[Go](Int size) {
+  Go.erasing(() -> Key(bytes = Peek.Key(size)))
+}
+
+/// What may be known of a key.
+String name[Go](Key key) {
+  Go.erasing(() -> Peek.Name(key.bytes))
+}
+
+/// Fails, from inside.
+Key refuse[Go, Fail<NoKey>]() {
+  Go.erasing(() -> fail(NoKey(reason = "refused")))
+}
+
+/// Crashes, from inside.
+Int crash[Go](Int zero) {
+  Go.erasing(() -> 1 / zero)
+}
+
+/// Whether the memory of a key that is no longer used is erased, or this
+/// platform does not erase.
+Bool leavesNothing[Go]() {
+  place = _placeOfUnused()
+  Peek.Erased(place) || !Peek.Erases()
+}
+
+Go.Any _placeOfUnused[Go]() {
+  Peek.Place(make(64).bytes)
+}

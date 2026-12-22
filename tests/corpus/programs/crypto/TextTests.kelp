@@ -3,8 +3,10 @@
 import Known
 import Lib.Base64
 import Lib.Bip39 (PhraseError)
+import Lib.Hash
 import Lib.Hex
 import Lib.Ip (Endpoint, Ip)
+import Lib.Query
 import Lib.Ssh (Kind)
 import Std.Array
 import Std.Bytes (Bytes)
@@ -72,6 +74,23 @@ phrasesFollowTheStandard[Test]() {
   Test.assertEqual(Err(WrongLength(words = 1)), wrong("art"))
   Test.assertEqual(Err(WrongChecksum), wrong(String.replace(phrase, "art", "abandon")))
   Test.assertEqual(Err(UnknownWord(word = "kelp")), wrong(String.replace(phrase, "art", "kelp")))
+}
+
+thePhraseWordsAreTheStandards[Test]() {
+  list = String.join(Functor.map(Bip39.words(), (word) -> "${word}\n"), "")
+  Test.assertEqual(
+    "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda",
+    Hex.encode(Hash.sha256(Bytes.fromString(list)))
+  )
+}
+
+queriesReadBack[Test]() {
+  Test.forAll((Array<(String, String)> fields) -> {
+    // No fields and one empty field without a value are written alike, as nothing.
+    if !Array.isEmpty(fields) { Test.assertEqual(Some(fields), Query.decode(Query.encode(fields))) }
+  })
+  Test.assertEqual("edge=a%3A1&name=x+%26+y", Query.encode([("edge", "a:1"), ("name", "x & y")]))
+  Test.assertEqual([], Array.filterMap(["", "a", "a=%3", "a=1&&b=2"], Query.decode))
 }
 
 anSshKeyIsReadWithoutItsComment[Test]() {

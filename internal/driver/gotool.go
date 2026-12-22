@@ -32,6 +32,10 @@ import (
 // archives of go-std and go-packages therefore hold.
 var pie = runtime.GOOS == "darwin"
 
+// experimentVar names the Go experiment a program is compiled with, which
+// nix/program.nix sets for one that uses Go.erasing.
+const experimentVar = "KELP_GOEXPERIMENT"
+
 // stepEnv is the go command's environment inside a build step.
 func (b *moduleBuild) stepEnv(cgo bool) []string {
 	var env []string
@@ -44,6 +48,9 @@ func (b *moduleBuild) stepEnv(cgo bool) []string {
 		k, _, _ := strings.Cut(kv, "=")
 		return k == "HOME" || k == "GOCACHE" || k == "GOPROXY"
 	})
+	if e := os.Getenv(experimentVar); e != "" {
+		env = append(env, "GOEXPERIMENT="+e)
+	}
 	return append(env, "HOME="+b.tmp, "GOPROXY=off")
 }
 
@@ -324,7 +331,11 @@ func (b *moduleBuild) compileGo(pkg, name string, src []byte, cfg map[string]str
 // goBuildSelects reports whether "go build" would compile a file: of files such as
 // chan_race.go and chan_norace.go, only the one whose build constraint holds.
 func goBuildSelects(name string) (bool, error) {
-	return build.Default.MatchFile(filepath.Dir(name), filepath.Base(name))
+	ctxt := build.Default
+	if e := os.Getenv(experimentVar); e != "" {
+		ctxt.BuildTags = append(slices.Clone(ctxt.BuildTags), "goexperiment."+e)
+	}
+	return ctxt.MatchFile(filepath.Dir(name), filepath.Base(name))
 }
 
 // compileFiles compiles files, laid out as kelp build lays them out, so that

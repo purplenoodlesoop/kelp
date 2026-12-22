@@ -87,3 +87,5 @@ Go.Ptr<Mldsa65.PrivateKey> _private[Go, Fail<Go.Error>](PrivateKey key) {
   private.UnmarshalBinary(Go.fromBytes(expose(key.bytes)))
   private
 }
+
+instance Eq<PublicKey>

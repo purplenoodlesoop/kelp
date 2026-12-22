@@ -1,0 +1,36 @@
+{
+  "command": "test",
+  "lib": "lib",
+  "want": {
+    "exit": 1,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "givesWhatTheActionGives",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "fails",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "leavesNothingInMemory",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "crashes",
+        "pure": false,
+        "status": "fail",
+        "line": 22,
+        "message": "Main.kelp:23: integer divide by zero"
+      }
+    ],
+    "diagnostics": []
+  }
+}

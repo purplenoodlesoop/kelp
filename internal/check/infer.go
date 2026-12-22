@@ -391,6 +391,9 @@ func (c *checker) valueRef(x *ctx, ent *valueEnt, span diag.Span) (core.Expr, ty
 			c.add(d)
 			return errExpr(span), types.ErrorType
 		}
+		if ent.q == types.GoErasing {
+			c.onlyInWrappers("Go.erasing", span)
+		}
 		if ent.q == types.GoPure {
 			c.errorf(codeBadPure, span, "Go.pure must be called where it is written, with its reason")
 			return errExpr(span), types.ErrorType
