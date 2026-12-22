@@ -457,6 +457,8 @@ Int _int8Cmp(Int8, Int8)
 
 String _int8Show(Int8)
 
+Int _int8Hash(Int8, Int seed)
+
 Int8 _int8Add(Int8, Int8)
 
 Int8 _int8Sub(Int8, Int8)
@@ -476,6 +478,8 @@ Bool _int16Eq(Int16, Int16)
 Int _int16Cmp(Int16, Int16)
 
 String _int16Show(Int16)
+
+Int _int16Hash(Int16, Int seed)
 
 Int16 _int16Add(Int16, Int16)
 
@@ -497,6 +501,8 @@ Int _uint8Cmp(UInt8, UInt8)
 
 String _uint8Show(UInt8)
 
+Int _uint8Hash(UInt8, Int seed)
+
 UInt8 _uint8Add(UInt8, UInt8)
 
 UInt8 _uint8Sub(UInt8, UInt8)
@@ -516,6 +522,8 @@ Bool _uint16Eq(UInt16, UInt16)
 Int _uint16Cmp(UInt16, UInt16)
 
 String _uint16Show(UInt16)
+
+Int _uint16Hash(UInt16, Int seed)
 
 UInt16 _uint16Add(UInt16, UInt16)
 
@@ -537,6 +545,8 @@ Int _uint32Cmp(UInt32, UInt32)
 
 String _uint32Show(UInt32)
 
+Int _uint32Hash(UInt32, Int seed)
+
 UInt32 _uint32Add(UInt32, UInt32)
 
 UInt32 _uint32Sub(UInt32, UInt32)
@@ -556,6 +566,8 @@ Bool _uint64Eq(UInt64, UInt64)
 Int _uint64Cmp(UInt64, UInt64)
 
 String _uint64Show(UInt64)
+
+Int _uint64Hash(UInt64, Int seed)
 
 UInt64 _uint64Add(UInt64, UInt64)
 
@@ -598,6 +610,8 @@ Bool _charEq(Char, Char)
 Int _charCmp(Char, Char)
 
 String _charShow(Char)
+
+Int _charHash(Char, Int seed)
 
 Bool _stringEq(String, String)
 
@@ -716,6 +730,10 @@ instance Show<Int8> {
   show(value) { _int8Show(value) }
 }
 
+instance Hash<Int8> {
+  hash(value, seed) { _int8Hash(value, seed) }
+}
+
 instance Num<Int8> {
   add(left, right) { _int8Add(left, right) },
   sub(left, right) { _int8Sub(left, right) },
@@ -746,6 +764,10 @@ instance Ord<Int16> {
 
 instance Show<Int16> {
   show(value) { _int16Show(value) }
+}
+
+instance Hash<Int16> {
+  hash(value, seed) { _int16Hash(value, seed) }
 }
 
 instance Num<Int16> {
@@ -780,6 +802,10 @@ instance Show<UInt8> {
   show(value) { _uint8Show(value) }
 }
 
+instance Hash<UInt8> {
+  hash(value, seed) { _uint8Hash(value, seed) }
+}
+
 instance Num<UInt8> {
   add(left, right) { _uint8Add(left, right) },
   sub(left, right) { _uint8Sub(left, right) },
@@ -810,6 +836,10 @@ instance Ord<UInt16> {
 
 instance Show<UInt16> {
   show(value) { _uint16Show(value) }
+}
+
+instance Hash<UInt16> {
+  hash(value, seed) { _uint16Hash(value, seed) }
 }
 
 instance Num<UInt16> {
@@ -844,6 +874,10 @@ instance Show<UInt32> {
   show(value) { _uint32Show(value) }
 }
 
+instance Hash<UInt32> {
+  hash(value, seed) { _uint32Hash(value, seed) }
+}
+
 instance Num<UInt32> {
   add(left, right) { _uint32Add(left, right) },
   sub(left, right) { _uint32Sub(left, right) },
@@ -874,6 +908,10 @@ instance Ord<UInt64> {
 
 instance Show<UInt64> {
   show(value) { _uint64Show(value) }
+}
+
+instance Hash<UInt64> {
+  hash(value, seed) { _uint64Hash(value, seed) }
 }
 
 instance Num<UInt64> {
@@ -994,6 +1032,10 @@ instance Ord<Char> {
 
 instance Show<Char> {
   show(value) { _charShow(value) }
+}
+
+instance Hash<Char> {
+  hash(value, seed) { _charHash(value, seed) }
 }
 
 instance Bounded<Char> {

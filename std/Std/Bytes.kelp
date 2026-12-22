@@ -1,0 +1,85 @@
+/// Immutable bytes. `++` joins two of them. Go's mutable `[]byte` is the separate type `Go.Bytes`;
+/// `Go.toBytes` and `Go.fromBytes` convert by copying.
+
+import Std.Array
+
+/// A sequence of bytes, stored compactly.
+opaque type Bytes(Array<Byte> items)
+
+/// The text as UTF-8. `String.fromBytes` goes the other way.
+Bytes fromString(String text) {
+  Bytes(items = _utf8(text))
+}
+
+/// The bytes of an array.
+Bytes fromArray(Array<Byte> items) {
+  Bytes(items = items)
+}
+
+/// The bytes as an array.
+Array<Byte> toArray(Bytes bytes) {
+  Bytes(items) = bytes
+  items
+}
+
+/// The number of bytes.
+Int length(Bytes bytes) {
+  Array.length(toArray(bytes))
+}
+
+/// Whether there are no bytes.
+Bool isEmpty(Bytes bytes) {
+  length(bytes) == 0
+}
+
+/// The byte at a position, `None` when it is out of range. Constant time.
+Option<Byte> get(Bytes bytes, Int index) {
+  Array.get(toArray(bytes), index)
+}
+
+/// The bytes from `start` up to but not including `end`. Positions out of range are cut to the
+/// bytes.
+Bytes slice(Bytes bytes, Int start, Int end) {
+  fromArray(Array.slice(toArray(bytes), start, end))
+}
+
+instance Eq<Bytes> {
+  eq(left, right) { _equal(toArray(left), toArray(right)) }
+}
+
+// By the first byte that differs; a beginning comes before the whole.
+instance Ord<Bytes> {
+  compare(left, right) {
+    match _compare(toArray(left), toArray(right)) {
+      -1 -> Less,
+      0 -> Equal,
+      else -> Greater
+    }
+  }
+}
+
+instance Show<Bytes> {
+  show(value) { "Bytes.fromArray(" ++ Show.show(toArray(value)) ++ ")" }
+}
+
+instance Hash<Bytes> {
+  hash(value, seed) { _hash(toArray(value), seed) }
+}
+
+instance Append<Bytes> {
+  append(left, right) { fromArray(toArray(left) ++ toArray(right)) }
+}
+
+instance Empty<Bytes> {
+  empty() { fromArray([]) }
+}
+
+// Natives, in rt/bytes.go
+
+Array<Byte> _utf8(String)
+
+Bool _equal(Array<Byte>, Array<Byte>)
+
+Int _compare(Array<Byte>, Array<Byte>)
+
+Int _hash(Array<Byte>, Int seed)

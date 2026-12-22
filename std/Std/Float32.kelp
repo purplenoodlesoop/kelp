@@ -1,0 +1,11 @@
+/// 32-bit floating-point numbers. `Float.fromFloat32` goes back to `Float`.
+
+/// The nearest `Float32`, `None` when a finite value is too large for it.
+Option<Float32> fromFloat(Float value) {
+  (nearest, fits) = _fromFloat(value)
+  if fits { Some(nearest) } else { None }
+}
+
+// Natives, in rt/float.go
+
+(Float32, Bool) _fromFloat(Float)

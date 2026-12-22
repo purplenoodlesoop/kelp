@@ -1,0 +1,48 @@
+// Every function of Std.Float32, and the way back.
+
+import Std.Float
+import Std.Float32
+
+Option<Float32> some(Float32 value) {
+  Some(value)
+}
+
+// The result as a Float, -1.0 when there is none.
+Float back(Option<Float32> value) {
+  match value {
+    Some(x) -> Float.fromFloat32(x),
+    None -> -1.0
+  }
+}
+
+fromFloatIsTheNearest[Test]() {
+  Test.assertEqual(some(1.5), Float32.fromFloat(1.5))
+  Test.assertEqual(some(-0.1), Float32.fromFloat(-0.1))
+  Test.assertEqual(16777216.0, back(Float32.fromFloat(16777217.0)))
+  Test.assertEqual(0.0, back(Float32.fromFloat(1e-300)))
+}
+
+tooLarge[Test]() {
+  Test.assertEqual(None, Float32.fromFloat(1e39))
+  Test.assertEqual(None, Float32.fromFloat(-1e39))
+  Test.assertEqual(None, Float32.fromFloat(1.7976931348623157e308))
+  // The largest Float32, and a number past it that still rounds to it.
+  Test.assertEqual(3.4028234663852886e38, back(Float32.fromFloat(3.4028234663852886e38)))
+  Test.assertEqual(3.4028234663852886e38, back(Float32.fromFloat(3.402823466385289e38)))
+  Test.assertEqual(None, Float32.fromFloat(3.402823567797337e38))
+}
+
+whatIsNotFinite[Test]() {
+  Test.assertEqual(Float.infinity, back(Float32.fromFloat(Float.infinity)))
+  Test.assertEqual(-Float.infinity, back(Float32.fromFloat(-Float.infinity)))
+  Test.assert(Fractional.isNaN(back(Float32.fromFloat(Float.nan))))
+}
+
+negativeZeroKeepsItsSign[Test]() {
+  Test.assertEqual("-0.0", Show.show(back(Float32.fromFloat(-0.0))))
+}
+
+fromFloat32IsTheSameNumber[Test]() {
+  Float32 tenth = 0.1
+  Test.assertEqual(0.10000000149011612, Float.fromFloat32(tenth))
+}
