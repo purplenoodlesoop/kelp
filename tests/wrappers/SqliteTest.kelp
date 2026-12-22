@@ -4,8 +4,10 @@ import Lib.Sqlite (Sqlite, SqliteError)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
+import Std.Go
 import Std.Task
 import Std.Time (Instant)
+import go "example.org/wrappers/peer" as Peer
 import go "os" as Os
 
 type Member(
@@ -51,14 +53,14 @@ Array<String> names[Sqlite, Fail<SqliteError>]() {
   Functor.map(rows, (row) -> row.name)
 }
 
-Result<SqliteError, a> inMemory[Go, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
+Result<SqliteError, a> inMemory[Go, Async, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
   try(() -> Sqlite.inMemory(() -> {
     create()
     action()
   }))
 }
 
-rowsAreRecords[Test, Go]() {
+rowsAreRecords[Test, Go, Async]() {
   Test.assertEqual(
     Ok([ann]),
     inMemory(() -> {
@@ -76,7 +78,7 @@ rowsAreRecords[Test, Go]() {
   )
 }
 
-changesAreCounted[Test, Go]() {
+changesAreCounted[Test, Go, Async]() {
   Test.assertEqual(
     Ok((2, 0)),
     inMemory(() -> {
@@ -88,7 +90,7 @@ changesAreCounted[Test, Go]() {
   )
 }
 
-errorsAreOfTheirKind[Test, Go]() {
+errorsAreOfTheirKind[Test, Go, Async]() {
   match inMemory(() -> {
     add(ann)
     add(ann)
@@ -120,7 +122,7 @@ errorsAreOfTheirKind[Test, Go]() {
 
 SqliteError no = SqliteFailed(message = "no")
 
-aTransactionIsWholeOrNothing[Test, Go]() {
+aTransactionIsWholeOrNothing[Test, Go, Async]() {
   Test.assertEqual(
     Ok((Err(no), [])),
     inMemory(() -> {
@@ -143,7 +145,7 @@ aTransactionIsWholeOrNothing[Test, Go]() {
   )
 }
 
-theFileKeepsWhatWasCommitted[Test, Go]() {
+theFileKeepsWhatWasCommitted[Test, Go, Async]() {
   Result<FileError, Result<SqliteError, Array<String>>> result = try(() ->
     File.temporary((folder) -> {
       path = folder ++ "/a b?#%.db"
@@ -175,7 +177,7 @@ tasksWaitForATransaction[Test, Go, Async]() {
   Test.assertEqual(Ok([(count = 200)]), result)
 }
 
-aNewFileIsItsOwners[Test, Go]() {
+aNewFileIsItsOwners[Test, Go, Async]() {
   Result<FileError, String> result = try(() -> File.temporary((folder) -> {
     path = folder ++ "/a.db"
     _ = try(() -> Sqlite.open(path, create))
@@ -185,4 +187,313 @@ aNewFileIsItsOwners[Test, Go]() {
     }
   }))
   Test.assertEqual(Ok("-rw-------"), result)
+}
+
+// What does not happen
+
+Member bo = Member(...ann, publicKey = "b", name = "Bo")
+
+anInnerFailureUndoesTheOuter[Test, Go, Async]() {
+  Test.assertEqual(
+    Ok((False, [])),
+    inMemory(() -> {
+      outer = try(() -> Sqlite.transaction(() -> {
+        add(ann)
+        Result<SqliteError, ()> inner = try(() -> Sqlite.transaction(() -> {
+          add(bo)
+          fail(no)
+        }))
+        inner
+      }))
+      (succeeded(outer), names())
+    })
+  )
+}
+
+Bool succeeded(Result<e, a> result) {
+  match result {
+    Ok(_) -> True,
+    Err(_) -> False
+  }
+}
+
+effect Leaving {
+  leave()
+}
+
+anAbortUndoesTheChange[Test, Go, Async]() {
+  Test.assertEqual(
+    Ok(("left", [])),
+    inMemory(() -> {
+      how = match Sqlite.transaction(() -> {
+        add(ann)
+        Leaving.leave()
+        "stayed"
+      }) {
+        Leaving.leave() -> abort "left"
+      }
+      (how, names())
+    })
+  )
+}
+
+aCrashUndoesTheChange[Test, Go, Async]() {
+  Test.assertEqual(
+    Ok((False, ["Bo"])),
+    inMemory(() -> {
+      crashed = Task.attempt(() -> Sqlite.transaction(() -> {
+        add(ann)
+        if Array.length(names()) == 1 { unreachable("a bug") }
+      }))
+      add(bo)
+      (succeeded(crashed), names())
+    })
+  )
+}
+
+aCancelledTaskUndoesItsChange[Test, Go, Async]() {
+  Test.assertEqual(
+    Ok((None, ["Bo"])),
+    inMemory(() -> {
+      timedOut = Task.timeout(Time.milliseconds(50), () -> Sqlite.transaction(() -> {
+        add(ann)
+        Task.sleep(Time.minutes(5))
+      }))
+      add(bo)
+      (timedOut, names())
+    })
+  )
+}
+
+aLongStatementIsCancelled[Test, Go, Async]() {
+  Test.assertEqual(
+    Ok((None, ["Bo"])),
+    inMemory(() -> {
+      endless =
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT max(i) AS i FROM n"
+      timedOut = Task.timeout(Time.milliseconds(50), () -> {
+        Array<(Int i)> rows = Sqlite.query(endless, ())
+        Array.length(rows)
+      })
+      add(bo)
+      (timedOut, names())
+    })
+  )
+}
+
+aCommitThatFailsLeavesNothing[Test, Go, Async]() {
+  result = inMemory(() -> {
+    _ = Sqlite.execute(
+      "CREATE TABLE owns (member TEXT REFERENCES members DEFERRABLE INITIALLY DEFERRED)",
+      ()
+    )
+    committed = try(() -> Sqlite.transaction(() -> {
+      add(ann)
+      Sqlite.execute("INSERT INTO owns VALUES ('nobody')", ())
+    }))
+    Sqlite.transaction(() -> add(bo))
+    match committed {
+      Err(SqliteConstraint(...)) -> names(),
+      else -> ["committed"]
+    }
+  })
+  Test.assertEqual(Ok(["Bo"]), result)
+}
+
+// Files
+
+// Runs the action with the path of a file that is not there yet.
+inFolder[Test, Go, Async](fn[Test, Go, Async, Fail<SqliteError>](String) action) {
+  Result<FileError, Result<SqliteError, ()>> result =
+    try(() -> File.temporary((folder) -> try(() -> action("${folder}/a.db"))))
+  Test.assertEqual(Ok(Ok(())), result)
+}
+
+a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable(Go.errorMessage(error))
+  }
+}
+
+anotherProcessIsWaitedFor[Test, Go, Async]() {
+  inFolder((path) -> Sqlite.open(path, () -> {
+    create()
+    lock = sure(() -> Peer.Take(path))
+    Test.assertEqual(Err(SqliteBusy), try(() -> Sqlite.transaction(() -> add(ann))))
+    Test.assertEqual(Err(SqliteBusy), try(() -> add(ann)))
+    timedOut = Task.timeout(Time.milliseconds(50), () -> add(ann))
+    Test.assertEqual(None, timedOut)
+    Task.scope(() -> {
+      _ = Task.spawn(() -> add(bo))
+      Task.sleep(Time.milliseconds(50))
+      lock.Release()
+    })
+    Test.assertEqual(["Bo"], names())
+  }))
+}
+
+// Enough rows that SQLite writes some to the file before the end.
+aKilledProgramLeavesNoHalfChange[Test, Go, Async]() {
+  inFolder((path) -> {
+    copy = "${path}-copy"
+    sure(() -> Os.Mkdir(copy, 0o700))
+    Sqlite.open(path, () -> {
+      create()
+      add(ann)
+      Sqlite.transaction(() -> {
+        _ = Sqlite.execute(
+          """
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50000)
+            INSERT INTO members SELECT i, 'half written ' || i, null, 0, '', 0, 0, 0 FROM n
+            """,
+          ()
+        )
+        Test.assert(sure(() -> Peer.Killed(path, copy)))
+      })
+    })
+    Test.assertEqual(["Ann"], Sqlite.open("${copy}/a.db", names))
+  })
+}
+
+whatIsDeletedIsOverwritten[Test, Go, Async]() {
+  inFolder((path) -> {
+    Sqlite.open(path, () -> {
+      create()
+      add(Member(...ann, note = Some("not for long")))
+    })
+    Test.assert(sure(() -> Peer.Contains(path, "not for long")))
+    _ = Sqlite.open(path, () -> Sqlite.execute("DELETE FROM members", ()))
+    Test.assert(!sure(() -> Peer.Contains(path, "not for long")))
+  })
+}
+
+// Migrations
+
+Array<Int fn[Sqlite, Fail<SqliteError>]()> steps = [
+  () -> Sqlite.execute("CREATE TABLE owners (name TEXT PRIMARY KEY)", ()),
+  () -> Sqlite.execute(
+    "CREATE TABLE things (name TEXT, owner TEXT REFERENCES owners ON DELETE CASCADE)",
+    ()
+  ),
+  () -> {
+    _ = Sqlite.execute("INSERT INTO owners VALUES ('Ann')", ())
+    Sqlite.execute("INSERT INTO things VALUES ('bike', 'Ann')", ())
+  },
+  // The way to change a table for which SQLite has no ALTER.
+  () -> {
+    _ = Sqlite.execute("CREATE TABLE next (name TEXT PRIMARY KEY, age INTEGER)", ())
+    _ = Sqlite.execute("INSERT INTO next SELECT name, 0 FROM owners", ())
+    _ = Sqlite.execute("DROP TABLE owners", ())
+    Sqlite.execute("ALTER TABLE next RENAME TO owners", ())
+  }
+]
+
+Array<String> things[Sqlite, Fail<SqliteError>]() {
+  Array<(String name)> rows = Sqlite.query("SELECT name FROM things ORDER BY name", ())
+  Functor.map(rows, (row) -> row.name)
+}
+
+everyStepRunsOnce[Test, Go, Async]() {
+  inFolder((path) -> {
+    Foldable.forEach([2, 3, 3, 4, 4], (count) ->
+      Sqlite.open(path, () -> Sqlite.migrate(Array.slice(steps, 0, count)))
+    )
+    Sqlite.open(path, () -> {
+      Test.assertEqual(["bike"], things())
+      // Foreign keys count again.
+      _ = Sqlite.execute("DELETE FROM owners", ())
+      Test.assertEqual([], things())
+    })
+    match try(() -> Sqlite.open(path, () -> Sqlite.migrate(Array.slice(steps, 0, 3)))) {
+      Err(SqliteFailed(message)) ->
+        Test.assertEqual("the file is from a newer program: it has had 4 steps of 3", message),
+      else -> Test.assert(False)
+    }
+  })
+}
+
+aStepThatFailsUndoesAll[Test, Go, Async]() {
+  inFolder((path) -> {
+    refused = (Array<Int fn[Sqlite, Fail<SqliteError>]()> last) ->
+      match try(() -> Sqlite.open(path, () -> Sqlite.migrate(steps ++ last))) {
+        Err(SqliteConstraint(...)) -> True,
+        else -> False
+      }
+    Test.assert(refused([() -> Sqlite.execute("INSERT INTO owners VALUES ('Ann', 1)", ())]))
+    Test.assert(refused([() -> Sqlite.execute("INSERT INTO things VALUES ('car', 'Bo')", ())]))
+    Sqlite.open(path, () -> Sqlite.migrate(steps))
+    Test.assertEqual(["bike"], Sqlite.open(path, things))
+  })
+}
+
+type Stored(
+  String publicKey,
+  String name,
+  String address,
+  String hubKey,
+  String edgeKey,
+  String edgeBase,
+  Int joined,
+  Int rejoined
+)
+
+type Network(Bytes digest, Bytes network, Bool first)
+
+type Kept(
+  Array<Stored> members,
+  Array<Network> networks,
+  Array<(Int version, Bytes signed)> rosters
+)
+
+Kept kept[Sqlite, Fail<SqliteError>]() {
+  Kept(
+    members = Sqlite.query("SELECT * FROM members ORDER BY public_key", ()),
+    networks = Sqlite.query("SELECT * FROM networks ORDER BY digest", ()),
+    rosters = Sqlite.query("SELECT * FROM rosters ORDER BY version", ())
+  )
+}
+
+// The tables of a program that did not count its steps.
+aFileFromSqliteInCIsTakenOver[Test, Go, Async]() {
+  inFolder((path) -> {
+    sure(() -> Peer.Members(path))
+    before = Sqlite.open(path, kept)
+    Test.assertEqual(
+      Some(Stored(
+        publicKey = "a2V5LXR3bw==",
+        name = "läptop",
+        address = "10.20.0.3",
+        hubKey = "",
+        edgeKey = "ZWRnZTI=",
+        edgeBase = "YmFzZTI=",
+        joined = 1_700_000_001,
+        rejoined = 1_700_000_100
+      )),
+      Array.last(before.members)
+    )
+    Test.assertEqual([True, False], Functor.map(before.networks, (row) -> row.first))
+    Test.assertEqual(
+      [
+        (version = 3, signed = Bytes.fromArray([0, 255, 16])),
+        (version = 4, signed = Empty.empty())
+      ],
+      before.rosters
+    )
+    first = [
+      () -> Sqlite.execute(
+        "CREATE TABLE IF NOT EXISTS members (public_key TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL UNIQUE, hub_key TEXT NOT NULL, edge_key TEXT NOT NULL, edge_base TEXT NOT NULL, joined INTEGER NOT NULL, rejoined INTEGER NOT NULL DEFAULT 0)",
+        ()
+      ),
+      () -> Sqlite.execute(
+        "CREATE TABLE IF NOT EXISTS rosters (version INTEGER PRIMARY KEY, signed BLOB NOT NULL)",
+        ()
+      )
+    ]
+    Sqlite.open(path, () -> Sqlite.migrate(first))
+    Test.assertEqual(before, Sqlite.open(path, kept))
+    later = [() -> Sqlite.execute("ALTER TABLE members ADD COLUMN extra TEXT", ())]
+    Sqlite.open(path, () -> Sqlite.migrate(first ++ later))
+    Test.assertEqual(before, Sqlite.open(path, kept))
+  })
 }
