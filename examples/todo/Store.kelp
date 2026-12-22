@@ -22,13 +22,13 @@ a runFile[Go, Fail<StoreError>, r](String path, a fn[TaskStore, r]() action) {
   match action() {
     TaskStore.load() -> loadFile(path),
     TaskStore.save(tasks) ->
-      mapError(() -> File.replace(path, Json.encode(tasks) ++ "\n"), CannotAccess)
+      mapError(CannotAccess, () -> File.replace(path, Json.encode(tasks) ++ "\n"))
   }
 }
 
 Array<Task> loadFile[Go, Fail<StoreError>](String path) {
   match try(() -> File.read(path)) {
-    Ok(text) -> mapError(() -> Json.decode(text), (problem) -> Damaged(path, problem)),
+    Ok(text) -> mapError((problem) -> Damaged(path, problem), () -> Json.decode(text)),
     Err(File.FileNotFound(...)) -> [],
     Err(error) -> fail(CannotAccess(error))
   }

@@ -942,6 +942,15 @@ Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
 that owns some state waits for a message or until a moment, and `Task.timeout`
 around `Chan.receive` can drop a message that arrives as the time runs out.
 
+## Errors in layers, 2026-12-22
+
+Ruled by the coordinator after `examples/todo` and `examples/uptime`: errors pass
+through layers unwrapped. A function names the errors of
+the layers below it in its brackets, the caller that can act on one has an arm
+for it, and `mapError` goes around one call and never around another `mapError`.
+`mapError` takes its action last, as every function that runs one; the old order
+is an error with a fix.
+
 ## Points from running services, 2026-12-22
 
 - Section 15 ("Stopping a program"): after its cleanup a program dies by the

@@ -671,6 +671,11 @@ uses `error` and from the row; if more than one fits, that is an error. Two diff
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
 
+So errors pass through the layers of a program unwrapped: `run[Go,
+Fail<UsageError>, Fail<StoreError>](...)` names those of the layers below, and
+whoever can act on them has an arm for each. `mapError(change, action)` turns the
+error of one call into another where the caller could do nothing with the first.
+
 ### Built-in effects
 
 | Effect | Meaning | Handler |

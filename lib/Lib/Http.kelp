@@ -191,8 +191,8 @@ Go.Ptr<GoHttp.Server> _server[Go](Limits limits, Go.Ptr<GoHttp.ServeMux> handler
 
 Net.Listener _listen[Go, Fail<HttpError>](Endpoint endpoint) {
   mapError(
-    () -> Net.Listen("tcp", Ip.formatEndpoint(endpoint)),
-    (error) -> HttpCannotListen(endpoint, message = Go.errorMessage(error))
+    (error) -> HttpCannotListen(endpoint, message = Go.errorMessage(error)),
+    () -> Net.Listen("tcp", Ip.formatEndpoint(endpoint))
   )
 }
 
@@ -278,11 +278,11 @@ Request _read[Go, Fail<Response>](
   Go.Ptr<GoHttp.Request> request
 ) {
   body = mapError(
-    () -> Io.ReadAll(GoHttp.MaxBytesReader(writer, request.Body, limits.body)),
     (Go.Error error) -> match error {
       Go.Ptr<GoHttp.MaxBytesError> _ -> _text(413, "the body is larger than ${limits.body} bytes"),
       else -> _text(400, "the body could not be read")
-    }
+    },
+    () -> Io.ReadAll(GoHttp.MaxBytesReader(writer, request.Body, limits.body))
   )
   Request(
     method = _methodOf(request.Method),

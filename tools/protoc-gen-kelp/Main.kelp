@@ -34,7 +34,7 @@ main[Go]() {
 /// The answer to protoc's request, both as messages. What is wrong with a `.proto` is part of the
 /// answer, for protoc to show.
 Bytes respond[Fail<String>](Bytes request) {
-  Request wanted = mapError(() -> Protobuf.decode(request), Protobuf.errorMessage)
+  Request wanted = mapError(Protobuf.errorMessage, () -> Protobuf.decode(request))
   Protobuf.encode(match try(() -> generate(wanted)) {
     Ok(files) -> Response(error = None, features = 1, files),
     Err(message) -> Response(error = Some(message), features = 1, files = [])
@@ -99,10 +99,10 @@ Array<(String, Message)> _entriesIn(String before, Message message) {
 }
 
 Bytes _readAll[Go, Fail<String>]() {
-  mapError(() -> Go.toBytes(Io.ReadAll(Os.Stdin)), Go.errorMessage)
+  mapError(Go.errorMessage, () -> Go.toBytes(Io.ReadAll(Os.Stdin)))
 }
 
 _write[Go, Fail<String>](Bytes bytes) {
-  _ = mapError(() -> Os.Stdout.Write(Go.fromBytes(bytes)), Go.errorMessage)
+  _ = mapError(Go.errorMessage, () -> Os.Stdout.Write(Go.fromBytes(bytes)))
   ()
 }
