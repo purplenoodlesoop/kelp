@@ -324,24 +324,30 @@ with plain `go build` does not, and is as slow as before the first time.
 
 ## Per-module Nix builds
 
-Produced by `nix run .#measure-modules -- 500` (nix/measure-modules.sh): a
-synthetic program of modules of about 60 lines in layers of 50, each importing
-four modules of the layer below. Apple M1 Pro, `--max-jobs 3 --cores 3`, while
-other work ran on the machine. Times include evaluation.
+Produced by `gh workflow run measure.yml -f modules=500` (nix/measure-modules.sh):
+a synthetic program of modules of about 60 lines in layers of 50, each importing
+four modules of the layer below. GitHub's x86-64 machines with 4 cores, one run
+each, on machines of different speed. Times include evaluation.
 
-| Step on 500 modules | Time | Derivations built |
-|---|---|---|
-| First evaluation, which writes the derivations | 23.3 s | |
-| Evaluation again | 2.4 s | |
-| Cold build | 83.9 s | 1003 |
-| Build, nothing changed | 1.7 s | 0 |
-| One-line edit of a body in a module of the lowest layer | 3.3 s | 2 |
-| A new constant in a module of the highest layer | 4.6 s | 5 |
-| `kelp build`, cold | 6.9 s | |
-| `kelp build`, the same one-line edit | 0.9 s | |
+| Step | 500 modules | derivations | 2,000 modules | derivations |
+|---|---|---|---|---|
+| First evaluation, which writes the derivations | 1.1 s | | 2.6 s | |
+| Cold build | 26.6 s | 1,003 | 411.7 s | 4,003 |
+| Build, nothing changed | 0.9 s | 0 | 1.4 s | 0 |
+| One-line edit of a body in a module of the lowest layer | 1.6 s | 2 | 3.0 s | 2 |
+| A new constant in a module of the highest layer | 2.0 s | 5 | 4.5 s | 5 |
+| A changed signature in a module of the middle layer | 4.3 s | 85 | 228.2 s | 1,329 |
+| `kelp build`, cold | 7.3 s | | 25.2 s | |
+| `kelp build`, the same one-line edit | 0.5 s | | 1.5 s | |
+
+What the compiler does in the steps of the cold build adds up to 11.2 s and
+118.1 s on the 4 cores. The rest is mostly Nix starting the steps: about 60 ms
+for each of them with 500 modules and 290 ms with 2,000. It grows because a step
+has the interfaces of everything below its module as inputs, and Nix goes through
+all of them.
 
 What all programs share, Go's standard library above all, is built once per
-version of the compiler: 11 seconds of work on a free machine.
+version of the compiler: 60 to 90 s there.
 
 ## A library that Go calls
 
