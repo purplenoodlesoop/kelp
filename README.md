@@ -8,7 +8,7 @@ designed to be written mainly by AI agents.
 The code above is the language as specified in [`SPEC.md`](SPEC.md); its
 text is in [`doc/example.kelp`](doc/example.kelp). Today's compiler still
 accepts the previous syntax, which is what [`examples/users`](examples/users)
-is written in; the differences (result type first, fields in parentheses,
+is written in; the differences (result type first, data in parentheses,
 underscore for private names) are listed in [`doc/status.md`](doc/status.md).
 
 ## Help wanted

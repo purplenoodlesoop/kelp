@@ -462,3 +462,50 @@ grammar; positional fields are labelled by position in derivation; a pattern
 for named fields is either positional or by name, and mixing `_` with names
 is an error; a visible declaration may not mention a private type, effect or
 class.
+
+## One form for products, 2026-12-22
+
+The owner found products, sums, newtypes and records confusing and full of
+special cases. The cause was three ways to write a product (declared records,
+inline brace records, tuples), each with its own rules. They are now one:
+a list of fields in parentheses, with or without a type name in front.
+
+Superseded:
+
+| Before | After |
+|---|---|
+| Inline records in braces, `{ id = "1" }`, type `{ String id }` | Anonymous records in parentheses, `(id = "1")`, type `(String id)` |
+| Open record type `{ String name \| r }` | `(String name \| r)` |
+| `{ ...user, name }`, which kept the declared type when the fields stayed the same | `User(...user, name)`; a product has the type it is written with |
+| `User(plain)` converts an inline record | `User(...plain)` |
+| No shorthand when constructing (point 4 of 2026-12-21) | A bare `name` means `name = name` when building and when matching |
+| Patterns over named fields either positional or by name (point 3 of 2026-12-21) | By name only; `Rect(_, _)` becomes `Rect(...)` |
+| Fields a pattern does not mention are ignored | Skipped only with `...`; otherwise an error |
+| `{ id, name } = user` on a declared record (point 2 of 2026-12-21) | `User(id, name) = user` only |
+| `opaque type Email { Email(String) }`, on variant types only | `opaque type Email(String)`, on either form |
+| A declared record's fields are all named | `type Email(String)` is allowed; records and newtypes are one-variant types |
+| Rules telling a brace record from a block and from requirement braces | Gone; braces never hold data |
+| `Go.update(server, { Addr = ":9090" })` | `Go.update(server, (Addr = ":9090"))` |
+
+Consequences written in because the rules require them:
+
+- In an anonymous product `(id, name)` is a tuple, so the shorthand applies
+  only after a type name.
+- `...value` takes fields by name, and a declared type keeps its own external
+  names.
+- In derivation a one-variant type named after itself is viewed as
+  `Record<fields>`, as declared records were, and tuples are viewed the same
+  way.
+
+### For the owner
+
+1. **JSON of a newtype.** Unnamed fields encode as an array, so
+   `Email("a@b.c")` would encode as `["a@b.c"]`. Recommendation: a type whose
+   one variant has a single unnamed field encodes as that field alone.
+2. **Updating a Go struct held by value.** `Go.update(value, (Field = x))`
+   works, but `P.T(...value, Field = x)` would match every other update.
+   Recommendation: allow the second for values and keep `Go.update` for
+   pointers only.
+3. **A constructor with named fields as a function.** `Array.map(items, Some)`
+   works; whether `User` alone is a function is not said. Recommendation: it
+   is not, because its fields go by name; write `(id, name) -> User(id, name)`.
