@@ -25,12 +25,14 @@ and Kelp is not ready for real projects yet.
 | | Kelp libraries that other programs call | In progress |
 | **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
 | **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
+| | Wrappers of Go packages: cryptography, SSH, Protocol Buffers, RPC, SQLite | Works |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `deps`, `bench`, `emit` | Works |
 | | Property tests with shrinking and replay; cached tests | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
-| **Release builds** | Whole-program optimizer | In progress |
+| **Release builds** | Whole-program compilation: `build --release` | Works |
+| | Joining array operations, updating in place | In progress |
 | **Skills** | The language's documentation, for agents | In progress |
-| **In use** | [`examples/todo`](examples/todo), a small tool; the backend of [private island](https://github.com/island-protocol/private-island), being rewritten | In progress |
+| **In use** | [`examples/todo`](examples/todo), a small tool; [`kelp-island`](https://github.com/island-protocol/kelp-island), the backend of a mesh network being rewritten | In progress |
 
 After that: a JavaScript backend, and a compiler written
 in Kelp. Every change is checked on Linux (x86-64 and ARM) and macOS.

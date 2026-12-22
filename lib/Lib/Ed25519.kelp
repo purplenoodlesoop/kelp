@@ -39,17 +39,13 @@ PublicKey publicOf(PrivateKey key) {
 
 /// The signature of the message, 64 bytes, the same every time.
 Bytes sign(PrivateKey key, Bytes message) {
-  Go.pure("computed from copies of the seed and the message", () -> {
-    private = Ed25519.NewKeyFromSeed(Go.fromBytes(expose(key.seed)))
-    Go.toBytes(Ed25519.Sign(private, Go.fromBytes(message)))
-  })
+  seed = Bytes.toArray(expose(key.seed))
+  Go.toBytes(Ed25519.Sign(Ed25519.NewKeyFromSeed(seed), Bytes.toArray(message)))
 }
 
 /// Whether the signature is the key's for this message.
 Bool isSigned(PublicKey key, Bytes message, Bytes signature) {
-  Go.pure("computed from copies of its arguments", () ->
-    Ed25519.Verify(Go.fromBytes(key.bytes), Go.fromBytes(message), Go.fromBytes(signature))
-  )
+  Ed25519.Verify(Go.fromBytes(key.bytes), Bytes.toArray(message), Bytes.toArray(signature))
 }
 
 instance Eq<PublicKey>

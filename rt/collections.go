@@ -29,11 +29,29 @@ type contents struct {
 	sorted       bool
 }
 
+// stdType returns the module of the standard library, without "Std.", that
+// declares the generic type t, and the type's name there; "" for other types. A
+// release build has all types in one package, whose names say the module.
+func stdType(t reflect.Type) (module, name string) {
+	name, _, isGeneric := strings.Cut(t.Name(), "[")
+	name, isKelp := strings.CutPrefix(name, "A_")
+	if !isGeneric || !isKelp {
+		return "", ""
+	}
+	if _, module, ok := strings.Cut(t.PkgPath(), "/gen/Std/"); ok {
+		return module, name
+	}
+	if rest, ok := strings.CutPrefix(name, "Std_"); ok && strings.HasSuffix(t.PkgPath(), "/gen/Program") {
+		module, name, _ = strings.Cut(rest, "_")
+		return module, name
+	}
+	return "", ""
+}
+
 // contentsOf looks into v, a value of a declared type, if it is a collection.
 func contentsOf(t reflect.Type, v Variant) (c contents, ok bool) {
-	name, _, isGeneric := strings.Cut(t.Name(), "[")
-	module := strings.TrimPrefix(name, "A_")
-	if !isGeneric || !strings.HasSuffix(t.PkgPath(), "/Std/"+module) {
+	module, name := stdType(t)
+	if module == "" || module != name {
 		return c, false
 	}
 	c.module = module

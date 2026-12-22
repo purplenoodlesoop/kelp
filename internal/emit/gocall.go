@@ -62,9 +62,15 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 	case !fn.Pure:
 		f.checkpoint(b)
 	}
-	what, kt := o.String(), f.e.gv(f.view(c))
+	what, t := o.String(), core.TypeOf(c)
+	if c.Exits != nil {
+		_, targs := types.Spine(t)
+		t = targs[0]
+		f.exits = c
+	}
+	kt := f.e.gt(f.env, t)
 	if hidden {
-		return f.goReflect(b, c, recv, args, what, kt)
+		return f.goReflect(b, c, recv, args, what, kt, t)
 	}
 	callee := ""
 	switch {
@@ -91,7 +97,7 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 	}
 	call := callee + f.open(c.Span) + strings.Join(args, ", ") + dots + ")"
 	if c.Optional {
-		return f.goResults(b, call, fn, what, kt, core.TypeOf(c))
+		return f.goResults(b, call, fn, what, kt, t)
 	}
 	return f.goInvoke(b, call, fn, what, kt)
 }
@@ -174,7 +180,7 @@ func (e *emitter) unnameable(t *types.GoType) bool {
 
 // goReflect calls a Go function through reflection, because generated code
 // cannot write a type in its signature. Values of such types are held as any.
-func (f *tfn) goReflect(b *block, c *core.GoCall, recv string, args []string, what, kt string) gexpr {
+func (f *tfn) goReflect(b *block, c *core.GoCall, recv string, args []string, what, kt string, t types.Type) gexpr {
 	o, fn := c.Obj, c.Obj.Func
 	if len(o.TypeArgs) > 0 {
 		f.e.fail("%s is generic, and %s is a type argument that Go does not let another package name", what, types.TypeString(o.TypeArgs[0]))
@@ -205,7 +211,7 @@ func (f *tfn) goReflect(b *block, c *core.GoCall, recv string, args []string, wh
 	}
 	call := strings.Join(parts, ", ")
 	if c.Optional {
-		return f.goResults(b, call, &plain, what, kt, core.TypeOf(c))
+		return f.goResults(b, call, &plain, what, kt, t)
 	}
 	return f.goResults(b, call, &plain, what, kt, nil)
 }
@@ -247,6 +253,10 @@ func (f *tfn) goResults(b *block, call string, fn *types.GoFunc, what, kt string
 		lhs = append(append([]string(nil), rs...), errV)
 	}
 	f.add(b, strings.Join(lhs, ", ")+" := "+call)
+	if c := f.exits; c != nil {
+		f.exits = nil
+		return f.goExits(b, c, rs, errV, fn, what, kt, optional)
+	}
 	if fn.Error {
 		// Raising never returns: its arm must abort.
 		raise := f.handler(goFail)
@@ -257,6 +267,40 @@ func (f *tfn) goResults(b *block, call string, fn *types.GoFunc, what, kt string
 		}
 		f.add(b, "if "+errV+" != nil {\n"+check+raise+"."+core.OpField("raise")+f.open(f.span)+errV+")\n}")
 	}
+	r := f.goValues(b, rs, fn, what, kt, optional)
+	if n == 1 && errV != "" && r.code == rs[0] {
+		b.add("_ = " + rs[0])
+	}
+	return r
+}
+
+// goExits makes a value of the result or the error of a Go call
+// (core.GoCall.Exits).
+func (f *tfn) goExits(b *block, c *core.GoCall, rs []string, errV string, fn *types.GoFunc, what, kt string, optional types.Type) gexpr {
+	t, typ := f.e.temp(), f.e.gv(f.view(c))
+	f.add(b, "var "+t+" "+typ)
+	set := func(tag int, value string) string {
+		l, code := f.e.layoutOf(c.Exits.Name), strings.TrimPrefix(typ, "*")
+		code += "{Tag: " + itoa(tag) + ", " + ctorField(c.Exits, tag, 0) + ": " + value + "}"
+		if l.kind == layoutPtr {
+			code = "&" + code
+		}
+		return t + " = " + code
+	}
+	failed, ok := &block{}, &block{}
+	if a := f.async(); a != "" {
+		failed.add(a + ".Check()")
+	}
+	failed.add(set(1, errV))
+	ok.add(set(0, f.goValues(ok, rs, fn, what, kt, optional).code))
+	f.add(b, "if "+errV+" != nil {\n"+failed.String()+"\n} else {\n"+ok.String()+"\n}")
+	return pure(t)
+}
+
+// goValues checks and converts the results of a Go call, which are in the
+// variables rs.
+func (f *tfn) goValues(b *block, rs []string, fn *types.GoFunc, what, kt string, optional types.Type) gexpr {
+	n := len(rs)
 	cs := make([]string, n)
 	for i := range fn.Results {
 		want := optional
@@ -278,9 +322,6 @@ func (f *tfn) goResults(b *block, call string, fn *types.GoFunc, what, kt string
 	case 0:
 		return pure("struct{}{}")
 	case 1:
-		if cs[0] == rs[0] && errV != "" {
-			b.add("_ = " + rs[0])
-		}
 		return pure(cs[0])
 	}
 	return pure(kt + "{" + strings.Join(cs, ", ") + "}")
@@ -693,7 +734,7 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 	} else {
 		code = addr + code
 	}
-	isPure := o.Kind == types.GoObjConst
+	isPure := o.Kind == types.GoObjConst || o.Constant
 	v := o.Value
 	if text, err := strconv.Unquote(o.Const); isPure && err == nil && utf8.ValidString(text) {
 		return pure(code)

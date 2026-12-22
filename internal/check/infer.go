@@ -800,10 +800,13 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 	}
 	c.useHint(hint, f.Result)
 	args := make([]core.Expr, len(e.Args))
+	reads := c.readsSlice(fnCore, e)
 	for i, a := range e.Args {
 		args[i] = c.check(x, a.Value, f.Params[i])
 	}
-	c.effectsOf(x, e.Span(), f.Effects, fnCore)
+	if !reads() && !c.makesSlice(fnCore, e) {
+		c.effectsOf(x, e.Span(), f.Effects, fnCore)
+	}
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: args}, f.Result
 }
 

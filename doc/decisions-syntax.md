@@ -159,7 +159,7 @@ a constant or a named field) takes the first of these that fits:
      _balance(k2, v2, _join(key, value, left, a), b),
    ```
 3. Begun on the same line and broken inside: a block, a `match`, a call, a
-   bracket, an operator chain. Whatever holds steps or arms ends up here.
+   bracket. Whatever holds steps or arms ends up here.
 
    ```
    opened = (Instant now) -> Invitations.open(
@@ -169,6 +169,30 @@ a constant or a named field) takes the first of these that fits:
    )
    ```
 4. Begun on the next line, when only its first piece is too long for this one.
+   The first piece of a `match` or an `if` runs to its `{`, and that of a call
+   with a last lambda to the lambda's `->`, as far as the next line can hold
+   them.
+
+   ```
+   opened = Foldable.fold(invitations, Empty.empty(), (open, invitation) ->
+     match opening(open, theSecondOneStarts, invitation) {
+       Ok(more) -> more,
+       Err(reason) -> unreachable("the invitation was not opened: ${reason}")
+     }
+   )
+   ```
+
+An operator chain that has to be broken always begins on the next line, and its
+operands line up there. Elsewhere, where a chain begins a line of its own accord
+(a step, an argument), its later operands are indented, so that they do not look
+like further steps.
+
+```
+total =
+  oneAmountWithALongName +
+  anotherAmountWithALongName +
+  aThirdAmountWithALongName
+```
 
 ### Calls
 
@@ -213,7 +237,8 @@ An argument list that does not fit on one line:
     ("first", (args) -> getOr(Go.sliceGet(args, 0), "nothing"))
   ]))
   ```
-- **Otherwise one argument per line.** So it is with several lambdas, with an
+- **Otherwise one argument per line.** So it is with several lambdas, with
+  several arguments of which the last has a name (they are fields), with an
   earlier argument that needs several lines, and with a comment between
   arguments.
 
