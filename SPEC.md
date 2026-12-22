@@ -1070,6 +1070,11 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   failing returns the error. A variadic callback receives its extra
   arguments as a `Go.Slice`. An `error` that Go gives such a function is an
   `Option<Go.Error>`, since nil says that there is none.
+- A Go function that is only handed on to Go stays the Go function: nothing between
+  the two is converted or checked for nil, so `Http.Transport(Proxy =
+  Http.ProxyFromEnvironment)` works although a nil result means "no proxy". This holds
+  for a function of a package, also under a local name, and for a method, a field
+  and the result of a call written where Go takes it.
 - Functions passed to Go. A Kelp function handed to Go, as a callback or as
   an interface method, may require any effect: `Go`,
   `Async`, and effects such as `UsersRepository` whose handlers are in scope. Whatever

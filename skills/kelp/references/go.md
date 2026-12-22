@@ -55,6 +55,8 @@ and effects.
   effects: the function that hands it over then requires them too, so a request
   handler uses the handlers installed around the server. Where Go expects an
   `error` result it may require `Fail<Go.Error>`.
+- A Go function given to Go stays as it is, nil results included:
+  `Http.Transport(Proxy = Http.ProxyFromEnvironment)`.
 - A Go value stands wherever a Go interface is expected that it implements:
   `Io.Reader reader = Strings.NewReader("a")`, also as a field, a result or an item of
   an array. Say the interface's type in a binding when nothing else does.

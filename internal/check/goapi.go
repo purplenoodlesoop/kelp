@@ -143,6 +143,7 @@ func (c *checker) goFuncValue(x *ctx, obj *types.GoObject, recv core.Expr, span 
 	if obj.Func == nil {
 		return errExpr(span), types.ErrorType
 	}
+	ref := goRef{obj: obj, recv: recv}
 	obj = c.instantiateGo(x, obj, span, name)
 	fn := *obj.Func
 	if fn.Rest != nil {
@@ -169,7 +170,12 @@ func (c *checker) goFuncValue(x *ctx, obj *types.GoObject, recv core.Expr, span 
 	row := c.goRow(&fn)
 	t := &types.Func{Params: ps, Result: res, Effects: row}
 	call := &core.GoCall{Info: core.Info{Span: span, Type: res}, Obj: obj, Recv: recv, Args: args}
-	return &core.Lambda{Info: core.Info{Span: span, Type: t}, Params: params, Body: call}, t
+	lam := &core.Lambda{Info: core.Info{Span: span, Type: t}, Params: params, Body: call}
+	if c.goRefs == nil {
+		c.goRefs = map[*core.Lambda]goRef{}
+	}
+	c.goRefs[lam] = ref
+	return lam, t
 }
 
 func goResult(fn *types.GoFunc) types.Type {
@@ -484,6 +490,9 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 	want := callbackType(gv)
 	if want == nil {
 		return c.fits(x, a, ce, gv.Kelp, t)
+	}
+	if f, g := c.goFunction(ce); f != nil && c.cfg.Go.AssignableTo(g, goimport.Exact(gv.Go)) {
+		return f
 	}
 	if conv, ct, ok := c.fromGo(ce, z); ok {
 		ce, t = conv, ct

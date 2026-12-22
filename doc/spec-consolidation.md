@@ -990,9 +990,9 @@ Settled while building it:
 extensions, not even the host's name, since it is for clients that pin its bytes.
 A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
 
-## Two points about Go interfaces and errors, 2026-12-22
+## Three points about Go values, 2026-12-22
 
-Both settled with the recommended reading (section 9).
+Settled with the recommended reading (section 9).
 
 1. **Interfaces.** Before, a pointer was accepted for an interface it implements only
    in a call of Go, so `Lib.Firewall` filled its slices with `slices.Insert`. Now it is
@@ -1003,3 +1003,8 @@ Both settled with the recommended reading (section 9).
    methods of interfaces made in Kelp, and operations of a library. An `error` in
    a field of a Go struct stays a `Go.Error`; `nullable` in `kelp.facts` or `Go.optional` makes
    it an `Option`.
+3. **Go functions given back to Go.** Before, one was wrapped as a Kelp function and
+   again as a Go one, and its results were checked for nil on the way, so a nil
+   that means something between two Go functions was a crash. Now it is handed on
+   as it is. A generic Go function, and a method or field kept under a local name
+   first, are still wrapped.

@@ -1041,6 +1041,7 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 			pat := c.pattern(&inner, st.Pattern, vt, binds)
 			c.irrefutable(&inner, pat, st.Pattern.Span(), "binding")
 			inner.env = c.bindAll(inner.env, binds, []syntax.Pattern{st.Pattern})
+			c.nameGoFunction(pat, val)
 			stmts = append(stmts, &core.Let{Span: st.Span(), Pat: pat, Value: val})
 		case *syntax.ExprStmt:
 			ce, t := c.infer(&inner, st.X)

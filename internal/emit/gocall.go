@@ -765,7 +765,7 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 			return pure("any(nil)")
 		}
 		return pure("(" + f.e.goType(f.env, &x.Go) + ")(nil)")
-	case core.GoInterface:
+	case core.GoAssign:
 		v := f.expr(b, x.Base)
 		if types.HoldsHidden(core.TypeOf(x.Base)) {
 			// Held as any, since its type has no name here.

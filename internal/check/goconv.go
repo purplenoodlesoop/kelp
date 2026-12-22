@@ -114,6 +114,9 @@ func (c *checker) convertGo(x *ctx, ce core.Expr, want, got types.Type, check fu
 		return check(conv, t, want), true
 	}
 	if g, ok := c.goFormed(want); ok && kelpFormed(got) {
+		if f, have := c.goFunction(ce); f != nil && c.cfg.Go.AssignableTo(have, g) {
+			return &core.GoBuild{Info: core.Info{Span: core.SpanOf(ce), Type: want}, Kind: core.GoAssign, Go: g, Base: f}, true
+		}
 		t, p, ok := c.kelpForm(g, false)
 		if !ok {
 			return ce, false
@@ -212,7 +215,7 @@ func (c *checker) asInterface(ce core.Expr, want, got types.Type) (core.Expr, bo
 	if have.Kind == types.GoKelpType || have.Kind == types.GoAnyType || !c.cfg.Go.AssignableTo(have, iface) {
 		return ce, false
 	}
-	return &core.GoBuild{Info: core.Info{Span: core.SpanOf(ce), Type: want}, Kind: core.GoInterface, Go: iface, Base: ce}, true
+	return &core.GoBuild{Info: core.Info{Span: core.SpanOf(ce), Type: want}, Kind: core.GoAssign, Go: iface, Base: ce}, true
 }
 
 // convertsInside reports whether values of a type that t mentions are made

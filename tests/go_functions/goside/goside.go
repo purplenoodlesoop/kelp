@@ -5,6 +5,7 @@ package goside
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -86,6 +87,34 @@ type Stop func()
 func Counter() (Stop, func() int) {
 	n := 0
 	return func() { n++ }, func() int { return n }
+}
+
+// Pick has the shape of the Proxy of an http.Transport: nil says "none".
+type Pick func(name string) (*int, error)
+
+// Picker holds one, as Transport does.
+type Picker struct{ Pick Pick }
+
+func (p *Picker) Try(name string) string {
+	switch n, err := p.Pick(name); {
+	case err != nil:
+		return "error"
+	case n == nil:
+		return "none"
+	default:
+		return "some"
+	}
+}
+
+// None picks nothing.
+func None(name string) (*int, error) { return nil, nil }
+
+// Method picks nothing either.
+func (p *Picker) Method(name string) (*int, error) { return nil, nil }
+
+// Same reports whether it is given None itself.
+func Same(f func(string) (*int, error)) bool {
+	return reflect.ValueOf(f).Pointer() == reflect.ValueOf(None).Pointer()
 }
 
 // Visit gives a callback a struct, an array and an error.
