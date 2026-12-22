@@ -6,6 +6,7 @@ package emit
 
 import (
 	"sort"
+	"strings"
 
 	"kelp/internal/core"
 	"kelp/internal/scc"
@@ -278,12 +279,17 @@ func (e *emitter) typeSize(t types.Type) int {
 
 // ctorField is the Go field of a constructor's i-th field: F_name in a type
 // with one variant, <Variant>_name in others, and the position instead of
-// the name of an unnamed field.
+// the name of an unnamed field. It starts with a capital letter also when the
+// variant is private: in per-module builds (nix/program.nix) the bodies of a
+// module are in a Go package apart from its types.
 func ctorField(d *types.DataInfo, tag, i int) string {
 	c := d.Ctors[tag]
 	prefix := core.Escape(c.Name)
-	if len(d.Ctors) == 1 {
+	switch {
+	case len(d.Ctors) == 1:
 		prefix = "F"
+	case strings.HasPrefix(c.Name, "_"):
+		prefix = "P" + core.Sep + prefix
 	}
 	if c.Named() {
 		return prefix + "_" + core.Escape(c.FieldNames[i])
