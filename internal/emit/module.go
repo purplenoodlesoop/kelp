@@ -6,6 +6,7 @@ package emit
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"runtime/debug"
 	"strings"
 
@@ -455,8 +456,17 @@ func (e *emitter) native(d *core.Def) string {
 	for i, p := range s.fn.Params {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
-	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
-		" {\nreturn " + e.rt(types.NativeName(d.Name)) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
+	list := paramList(ps)
+	// Go cannot infer a type argument that only the result has, as in
+	// Std.Process.exit.
+	targs := ""
+	for _, tp := range h.tps {
+		if !regexp.MustCompile(`\b` + tp + `\b`).MatchString(list) {
+			targs = typeArgList(h.tps)
+		}
+	}
+	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + list + ") " + e.gt(h.env, s.fn.Result) +
+		" {\nreturn " + e.rt(types.NativeName(d.Name)) + targs + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
 // constDecl declares a constant: computed on first use, or on every use when
