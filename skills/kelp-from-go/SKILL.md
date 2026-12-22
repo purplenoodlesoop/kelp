@@ -1,0 +1,141 @@
+---
+name: kelp-from-go
+description: How to rewrite a Go program or package in Kelp. Use it whenever Go code is to be ported, translated or replaced with Kelp, or when someone who thinks in Go (errors, loops, interfaces, goroutines, pointers) asks how to say something in Kelp. Load the `kelp` skill first for the language.
+---
+
+# From Go to Kelp
+
+A transliteration is the wrong result. Rebuild around values: data types that
+cannot hold nonsense, pure functions, and effects where Go had interfaces or
+global state.
+
+## Order of work
+
+Kelp calls Go; hand-written Go cannot call Kelp. So rewrite **from `main`
+downwards**: Kelp can import the project's own Go packages
+(`import go "example.org/app/store" as Store`), so replace one package at a time
+and keep the program working.
+
+1. Make `main` Kelp, calling the existing Go packages.
+2. Port the business logic, pure parts first, with its table tests.
+3. Put what stays in Go (drivers, third-party clients, code that starts
+   goroutines) behind wrapper modules with effects (`kelp-wrappers`).
+4. `kelp check`, `kelp test`, `kelp fmt` after every package.
+
+Code that must call back into your logic from Go gets a Kelp function as an
+argument: a `func` parameter accepts one.
+
+## Dictionary
+
+| Go | Kelp |
+|---|---|
+| `struct` | `type User(String id, Int age)` |
+| `iota` constants | `type Color = Red \| Green` |
+| `interface` with type switch | a variant type and `match` |
+| `interface` of a dependency | an `effect` |
+| `interface` as a generic constraint | a `class` |
+| `(T, error)` | `Fail<YourError>` |
+| `if err != nil { return ... }` | nothing: failure propagates; `mapError` adds context |
+| sentinel errors, `errors.Is` | variants of the error type, `match` |
+| `nil` pointer, `v, ok :=` | `Option` |
+| `panic` | `unreachable`, only for bugs |
+| `defer` | `using(acquire, release, use)` |
+| `for range` | `Foldable.fold`, `Functor.map`, `Array.filter`, recursion |
+| `break` | `Foldable.find`, `Foldable.any`, or recursion that stops |
+| `x.field = v` | `User(...x, field = v)`, a new value |
+| a variable changed in a loop | the accumulator of `fold` |
+| a mutex and a shared struct | `State<s>` |
+| `map[K]V` | an `Array` of pairs, or `Go.Map` kept in a wrapper |
+| `[]T` | `Array<T>`, immutable |
+| `fmt.Sprintf("%d", n)` | `"${n}"` |
+| `strings.X` | `String.X` |
+| `strconv.Atoi` | `Int.parse`, an `Option` |
+| `context.Context` | nothing to write: Go functions get one by themselves |
+| `time.Now()` | the effect `Clock` |
+| `math/rand` | the effect `Random` |
+| `os.Args`, `os.Getenv` | `Process.arguments()`, `Process.variable` |
+| exported / unexported | everything visible; `_name` private |
+| `TestX(t *testing.T)` | `x[Test]()` |
+
+## Errors and loops
+
+Go:
+
+```go
+func Total(lines []string) (int, error) {
+    total := 0
+    for i, line := range lines {
+        n, err := strconv.Atoi(line)
+        if err != nil {
+            return 0, fmt.Errorf("line %d: %w", i+1, err)
+        }
+        total += n
+    }
+    return total, nil
+}
+```
+
+Kelp:
+
+```kelp
+import Std.Array
+import Std.Int
+
+type BadLine(Int number, String text)
+
+Int total[Fail<BadLine>](Array<String> lines) {
+  Foldable.fold(Array.indexed(lines), 0, (sum, pair) -> {
+    (index, line) = pair
+    sum + orFail(Int.parse(line), BadLine(number = index + 1, text = line))
+  })
+}
+
+totals[Test]() {
+  Test.assertEqual(Ok(3), try(() -> total(["1", "2"])))
+  Test.assertEqual(Err(BadLine(number = 2, text = "x")), try(() -> total(["1", "x"])))
+}
+```
+
+## Interfaces of dependencies
+
+Go passes a `Store` interface down through constructors. In Kelp the function
+states what it needs, and nothing is passed:
+
+```kelp
+type Order(String id, Int cents, Bool paid)
+
+effect Orders {
+  Option<Order> find(String id),
+  save(Order order)
+}
+
+type NotFound(String id)
+
+pay[Orders, Fail<NotFound>](String id) {
+  order = orFail(Orders.find(id), NotFound(id))
+  Orders.save(Order(...order, paid = True))
+}
+
+payingMarksTheOrder[Test]() {
+  order = Order(id = "1", cents = 5, paid = False)
+  (_, saved) = runState([order], () -> match try(() -> pay("1")) {
+    Orders.find(_) -> Some(order),
+    Orders.save(changed) -> State.update((all) -> all ++ [changed]),
+    else result -> result
+  })
+  Test.assertEqual([order, Order(...order, paid = True)], saved)
+}
+```
+
+## Traps
+
+- A declared type has no `==` until you write `instance Eq`. Go compared
+  structs for free.
+- Integer division by zero crashes, as a panic does; `Int.divide` is checked.
+- Strings count and index characters, not bytes: `len(s)` is
+  `Bytes.length(Bytes.fromString(s))`, `len([]rune(s))` is `String.length(s)`.
+- Iterating a Go `map` had random order; keep a decided order.
+- Goroutines and channels have no Kelp form: keep that code in Go, in a
+  package a wrapper calls.
+- Keep JSON and database row handling in Go structs and functions, and call
+  them: Kelp cannot build a Go struct.
