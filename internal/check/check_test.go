@@ -193,6 +193,10 @@ func fakeGo() *goimport.Fake {
 				Func: &types.GoFunc{Params: []types.GoValue{{Go: bytesT, Kelp: types.GoBytes, Conv: types.ConvAssert}},
 					Results: []types.GoValue{{Go: intT, Kelp: types.Int, Conv: types.ConvIntFromGo}}, Error: true, Result: types.Int}},
 		},
+		Types: map[string]goimport.FakeType{
+			"net/http.Request": {Under: types.GoType{Kind: types.GoStructType, Fields: []types.GoField{
+				{Name: "Method", Type: str}, {Name: "ctx", Pkg: "net/http", Type: anyT}}}},
+		},
 		Assignable: map[[2]string]bool{
 			{"*os.File", "net/http.Handler"}:           true,
 			{"*net/http.ServeMux", "net/http.Handler"}: true,

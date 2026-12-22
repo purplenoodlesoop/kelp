@@ -6,6 +6,8 @@
 //	nix develop -c go test ./tests/corpus -v            # the report
 //	nix develop -c go test ./tests/corpus -v -corpus.list=REGEXP
 //	                                                    # and what matches
+//	nix develop -c go test ./tests/corpus -corpus.only='^(os|io)$'
+//	                                                    # a few packages: the whole is heavy
 //
 // The modules come from modules/vendor when it exists (the flake puts them
 // there) and from the module cache otherwise; fill that with
@@ -32,6 +34,7 @@ import (
 
 var (
 	list = flag.String("corpus.list", "", "print the unavailable members whose name or reason matches this regular expression")
+	only = flag.String("corpus.only", "", "use only the packages whose path matches this regular expression")
 	need = os.Getenv("KELP_CORPUS") == "required"
 )
 
@@ -137,8 +140,20 @@ var roots = []struct {
 	{"a constant out of range", regexp.MustCompile(`overflows`)},
 }
 
-// TestCorpus imports the corpus and reports what is unavailable.
-func TestCorpus(t *testing.T) {
+// matching keeps the packages that -corpus.only selects.
+func matching(paths []string) []string {
+	re := regexp.MustCompile(*only)
+	var out []string
+	for _, p := range paths {
+		if re.MatchString(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// load imports the corpus, or the part of it that -corpus.only selects.
+func load(t *testing.T, env []string) (std, mods []string, imp *goimport.Real) {
 	if testing.Short() {
 		t.Skip("loads several hundred Go packages")
 	}
@@ -149,18 +164,25 @@ func TestCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mods := modulePackages(t)
+	mods = modulePackages(t)
 	if _, err := goCommand(dir, "list", "-deps", "."); err != nil {
 		if need {
 			t.Fatalf("the modules of the corpus are not available: %v", err)
 		}
 		t.Skipf("the modules of the corpus are not available (%v): run go -C tests/corpus/modules mod download", err)
 	}
-	std := stdPackages(t)
-	imp := goimport.NewReal(goimport.Config{Dir: dir, NoPurity: true})
+	std = matching(stdPackages(t))
+	mods = matching(mods)
+	imp = goimport.NewReal(goimport.Config{Dir: dir, Env: env, NoPurity: true})
 	for p, err := range imp.Load(append(append([]string(nil), std...), mods...)) {
 		t.Errorf("%s: %v", p, err)
 	}
+	return std, mods, imp
+}
+
+// TestCorpus imports the corpus and reports what is unavailable.
+func TestCorpus(t *testing.T) {
+	std, mods, imp := load(t, nil)
 	for _, half := range []struct {
 		name  string
 		paths []string

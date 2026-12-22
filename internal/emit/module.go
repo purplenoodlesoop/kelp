@@ -436,7 +436,7 @@ func (e *emitter) native(d *core.Def) string {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
 	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
-		" {\nreturn " + e.rt(types.NativeName(d.Name)) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
+		" {\nreturn " + e.rt(types.NativeName(d.Name)) + typeArgList(h.tps) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
 // constDecl declares a constant: computed on first use, or on every use when

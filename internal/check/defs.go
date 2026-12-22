@@ -32,6 +32,9 @@ func (c *checker) checkBodies() *core.Module {
 		mod.Effects = append(mod.Effects, le.info)
 	}
 	for _, td := range c.defs {
+		if types.GoSpecials[td.q] {
+			continue // the checker compiles their uses
+		}
 		var d *core.Def
 		switch {
 		case td.native:

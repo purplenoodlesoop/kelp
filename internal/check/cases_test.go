@@ -66,6 +66,20 @@ func TestCaseSources(t *testing.T) {
 			if tc.Project != "" {
 				dir = filepath.Join(root, tc.Project)
 			}
+			importer := importer
+			if gos, _ := filepath.Glob(filepath.Join(dir, "*", "*.go")); len(gos) > 0 && tc.Project == "" {
+				// The case has Go packages of its own, in the module the
+				// end-to-end harness gives it.
+				proj := t.TempDir()
+				if err := os.CopyFS(proj, os.DirFS(dir)); err != nil {
+					t.Fatal(err)
+				}
+				mod := "module example.org/e2e/" + filepath.Base(dir) + "\n\ngo 1.23\n"
+				if err := os.WriteFile(filepath.Join(proj, "go.mod"), []byte(mod), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				importer = goimport.New(goimport.Config{Dir: proj})
+			}
 			got := checkDir(t, dir, importer, tc.Command != "check" && tc.Command != "test")
 			if len(got) != len(tc.Want.Diagnostics) {
 				t.Fatalf("got %d diagnostics, want %d:\n%s", len(got), len(tc.Want.Diagnostics), renderDiags(got, nil))

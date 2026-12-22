@@ -28,9 +28,6 @@ func ArrayAny[T any](xs Fixed[T]) any {
 	return a.Interface()
 }
 
-func N_Std_Go_fixedToArray[A any](xs Fixed[A]) []A { return xs }
-func N_Std_Go_arrayToFixed[A any](xs []A) Fixed[A] { return xs }
-
 // IsNil reports whether a value of a type known only at run time is nil.
 func IsNil(v any) bool {
 	if v == nil {

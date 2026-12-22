@@ -183,7 +183,7 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			return nilled
 		}
 	case *syntax.Tuple:
-		if t, ok := want.(*types.Tuple); ok && want == x.goResult && len(t.Elems) == len(e.Elems) {
+		if t, ok := types.Resolve(want).(*types.Tuple); ok && (want == x.goResult || holdsGoForm(want)) && len(t.Elems) == len(e.Elems) {
 			elems := make([]core.Expr, len(e.Elems))
 			for i, el := range e.Elems {
 				elems[i] = c.check(x, el, t.Elems[i])
@@ -642,6 +642,7 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		}
 		switch ent.kind {
 		case valCtor:
+			c.hint = hint
 			return c.construct(x, e, ent.data, ent.ctor)
 		case valOp:
 			return c.perform(x, e, ent.effect, ent.op)

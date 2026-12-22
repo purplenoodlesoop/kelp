@@ -177,7 +177,10 @@ const net/http.MethodGet: String = "GET"
 var net/http.DefaultClient: Go.Ptr<net/http.Client>
     go:   *net/http.Client
     conv: -+nil
-type net/http.HandlerFunc: net/http.HandlerFunc
+type net/http.HandlerFunc: net/http.HandlerFunc fn[Go](fn[Go](net/http.ResponseWriter, Go.Ptr<net/http.Request>))
+    go:   func(func(net/http.ResponseWriter, *net/http.Request)) net/http.HandlerFunc
+    conv: (wrap-kelp[(-+nil, -+nil) -> ()]) -> (-)
+    pure: yes
 method (net/http.HandlerFunc).ServeHTTP: fn[Go](net/http.ResponseWriter, Go.Ptr<net/http.Request>)
     go:   func(net/http.ResponseWriter, *net/http.Request)
     conv: (assert, assert) -> ()
@@ -323,7 +326,10 @@ func sort.Search: Int fn[Go](Int, Bool fn[Go](Int))
     conv: (int>go, wrap-kelp[(int>kelp) -> (assert)]) -> (int>kelp)
     pure: no: parameter 2 has type func(int) bool (a function)
 type sort.Interface: sort.Interface
-type sort.StringSlice: sort.StringSlice
+type sort.StringSlice: sort.StringSlice fn[Go](Go.Slice<String>)
+    go:   func([]string) sort.StringSlice
+    conv: (assert) -> (-)
+    pure: yes
 method (sort.StringSlice).Len: Int fn[Go]()
     go:   func() int
     conv: () -> (int>kelp)
@@ -436,7 +442,7 @@ func time.Parse: time.Time fn[Fail<Go.Error>, Go](String, String)
     go:   func(string, string) (time.Time, error)
     conv: (assert, assert) -> (-) fail
     pure: no: calls time.parseRFC3339: calls time.parseNanoseconds: calls time.atoi: calls time.leadingInt: reads mutable package variable time.errLeadingInt
-func time.After: unavailable: result 1: channel type <-chan time.Time is not supported in v0
+func time.After: unavailable: result 1 (<-chan time.Time): channel type <-chan time.Time is not supported yet
 func time.AfterFunc: Go.Ptr<time.Timer> fn[Go](time.Duration, fn[Go]())
     go:   func(time.Duration, func()) *time.Timer
     conv: (assert, wrap-kelp[() -> ()]) -> (-+nil)
@@ -451,7 +457,10 @@ const time.Second: time.Duration = 1000000000
 const time.RFC3339: String = "2006-01-02T15:04:05Z07:00"
     go:   string
     conv: -
-type time.Duration: time.Duration
+type time.Duration: time.Duration fn[Go](Int)
+    go:   func(int64) time.Duration
+    conv: (assert) -> (-)
+    pure: yes
 method (time.Duration).String: String fn[Go]()
     go:   func() string
     conv: () -> (-)
@@ -476,7 +485,7 @@ method (time.Time).Month: time.Month fn[Go]()
     go:   func() time.Month
     conv: () -> (-)
     pure: no: calls (time.Time).absSec: calls (*time.Location).get: passes time.initLocal to (*sync.Once).Do, which calls it: calls syscall.Getenv: calls a function value copyenv
-field (*time.Ticker).C: unavailable: channel type <-chan time.Time is not supported in v0
+field (*time.Ticker).C: unavailable: channel type <-chan time.Time is not supported yet
 method (*time.Ticker).Stop: fn[Go]()
     go:   func()
     conv: () -> ()

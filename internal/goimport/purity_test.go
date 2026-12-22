@@ -130,9 +130,7 @@ func TestPurityFixture(t *testing.T) {
 	checkVerdict(t, "Point.Move", methodVerdict(t, imp, point, "Move"), "not pure: the receiver has type *example.com/fixture/purity.Point (a pointer)")
 	checkVerdict(t, "Shape.Area", methodVerdict(t, imp, Named(purityPkg, "Shape"), "Area"), "not pure: is an interface method")
 	checkVerdict(t, "error.Error", methodVerdict(t, imp, ErrorType(), "Error"), "not pure: is an interface method")
-	if o, _ := imp.Member(purityPkg, "Generic"); o == nil || o.Unsupported == "" {
-		t.Errorf("Generic: %v", o)
-	}
+	checkVerdict(t, "Generic", funcVerdict(t, imp, purityPkg, "Generic"), "not pure: is generic")
 }
 
 // TestPurityCgo: functions calling C are not pure.

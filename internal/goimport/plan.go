@@ -612,7 +612,7 @@ func (p *Planner) GenericType(pkg, name string, params []types.GoTypeParam, t ty
 	}
 	if from, err := p.value(*u, toGo, false); err == nil {
 		v.NilCheck = false
-		o.Func = &types.GoFunc{Params: []types.GoValue{from}, Results: []types.GoValue{v}, Result: v.Kelp}
+		o.Func = &types.GoFunc{Params: []types.GoValue{from}, Results: []types.GoValue{v}, Result: v.Kelp, Pure: true}
 	}
 	return o
 }
