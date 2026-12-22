@@ -16,7 +16,7 @@ They are worked on in three steps:
 | Step | Stages | State |
 |---|---|---|
 | 1. Foundation, in order | 0 and 1 | Done |
-| 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Library API approved; the rest not started |
+| 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Under way: see the README's table |
 | 3. Optimizer and skills | 6 and 8 | Not started; prototype measurements in `doc/typed-representation.md` |
 
 Section 13 lists what is planned after that: a JavaScript backend, a manifest
@@ -31,13 +31,14 @@ unavailable; the corpus test (`tests/corpus`) counts them, and
 
 ## Next, in step 2
 
-1. JSON and derived random values in `Std.Test`, now that derivation is built.
-   `internal/emit/testdata/corpus/derivejson` and `derivearbitrary` are working
-   versions of both, written for tests.
-2. The standard library. The approved API is in `doc/std-api/`, and "Order of
-   building" in its README splits it into rows that several people can take
-   without touching the same files. Row 1, `Array`, and the slices of `Go` are
-   built.
+1. Derived random values in `Std.Test`, now that derivation is built, and
+   `Arbitrary` for `Map`, `Set`, `Bytes` and the like.
+   `internal/emit/testdata/corpus/derivearbitrary` is a working version of the
+   first, written for tests.
+2. The standard library. The approved API is in `doc/std-api/`. All of it is
+   built except `Task` and `Chan`, which come with 4, and what "Order of
+   building" in its README lists as waiting. JSON is 4 to 6 times slower than
+   Go's (`doc/measurements.md`).
 3. The rest of Go interop: channels and number types in Go signatures, which
    come with 4; the points at the end of `doc/decisions-goimport.md`.
 4. Concurrency. What the generated code needs for it: `State` with

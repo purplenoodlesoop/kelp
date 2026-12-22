@@ -141,6 +141,45 @@ rough ratios mean anything:
 `traverse` copies n log n items, not n squared. Its cost is higher-kinded code:
 the functions it keeps inside the container are converted by reflection.
 
+### Maps and JSON
+
+`Emitted` is a development build. `In place` is what the optimizer should make
+of `Std.Map` where a map is not shared (`doc/collections.md`), written by hand;
+its target is 1.5 times Go. Medians of five runs, on machines that did other
+work at the same time.
+
+Building by one insertion after another, `Int` to `Int`, Apple M1 Pro:
+
+| Entries | Emitted | `Map.fromArray` | In place | Go | In place / Go |
+|---|---|---|---|---|---|
+| 10 | 1.5 µs | 0.4 µs | 0.4 µs | 0.3 µs | 1.3 |
+| 1,000 | 364 µs | 31 µs | 50 µs | 50 µs | 1.0 |
+| 100,000 | 57 ms | 4.9 ms | 5.2 ms | 3.7 ms | 1.4 |
+| 1,000,000 | 755 ms | 50 ms | 56 ms | 56 ms | 1.0 |
+
+An insertion that has to keep the old version makes about 10 allocations and
+2 KB at 100,000 entries.
+
+The rest on the Linux build machine, Intel i5-13400F:
+
+| Benchmark | Emitted | In place | Go | Ratio to Go |
+|---|---|---|---|---|
+| Look up 1,000 of 1,000 | 30 µs | 8.8 µs | 5.4 µs | 1.6, a miss |
+| Look up 100,000 of 100,000 | 4.8 ms | 1.2 ms | 0.92 ms | 1.3 |
+| Count 100,000 words with `Map.update` | 27.8 ms | | 1.4 ms | 19 |
+| `Json.decode`, 1,000 records (about 150 KB) | 5.2 ms, 140,000 allocs | | 1.3 ms, 5,000 allocs | 4.0 |
+| `Json.encode`, the same | 3.4 ms, 76,000 allocs | | 0.57 ms, 4 allocs | 6.0 |
+
+- A lookup in a small map is above the target. Go finds the slot and the key in
+  one place; `Std.Map` reads the slot, then the entry.
+- JSON goes through the tree of `Json` values, with a map for every object.
+  Reaching the target in release builds needs derived instances that read and
+  write the text directly, as question 20 of the library's README allows.
+
+A `SortedMap` of 100,000 entries grown one by one and looked up takes 71 ms,
+against 177 ms for the hand-written unbalanced tree of `bench/tree`; made at
+once it takes 20 ms, against 5 ms for sorting a Go slice.
+
 Development builds have no speed target; the release build of stage 6 does.
 
 ## Typed representation prototype (milestone 2)
