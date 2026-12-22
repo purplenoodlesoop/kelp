@@ -1,5 +1,7 @@
 /// Channels: how tasks hand values to each other and wait for each other.
 
+import Std.Time (Duration)
+
 /// A channel for sending and receiving.
 opaque type Chan<a>(Array<a> buffer)
 
@@ -50,6 +52,11 @@ Case<b> onReceive[Source<c>](c<a> channel, b fn(Option<a>) result)
 
 /// The case of sending to a channel, false when it is closed.
 Case<b> onSend[Sink<c>](c<a> channel, a value, b fn(Bool) result)
+
+/// The case of this much time going by since the `select` began: a task that waits for a message or
+/// for the next thing it has to do. `Task.timeout` around a `receive` is no substitute, since the
+/// time can be up just after a value was taken from the channel, and then the value is lost.
+Case<b> onTimeout(Duration duration, b fn() result)
 
 // Instances.
 //

@@ -16,7 +16,9 @@ one fails the others are cancelled. There are no locks and no data races.
   run in several tasks at once.
 - `Chan.make(capacity)`, `Chan.send` (`False` when closed), `Chan.receive`
   (`None` when closed and empty), `Chan.close`, `Chan.forEach`; wait for
-  several with `Chan.select([Chan.onReceive(...), Chan.onSend(...)])`.
+  several with `Chan.select([Chan.onReceive(...), Chan.onSend(...)])`, and for a
+  message or a moment with `Chan.onTimeout(duration, () -> ...)` among them.
+  Never put `Task.timeout` around `Chan.receive`: it can lose a message.
 - Do not wait by polling: receive from a channel.
 
 ```kelp

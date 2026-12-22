@@ -1649,7 +1649,10 @@ it, and Go calls inside it receive a context that is not cancelled.
 
 Channels: `Chan.make`, `Chan.send`, `Chan.receive` (returns `None` when
 closed), `Chan.close`, `Chan.select`. `Chan.send` returns whether the value was
-sent, `False` on a closed channel. `Chan.select` is a function taking a list of cases. Go
+sent, `False` on a closed channel. `Chan.select` is a function taking a list of cases:
+`Chan.onReceive`, `Chan.onSend`, and `Chan.onTimeout(duration, result)` for a
+task that waits for a message or for the next thing it has to do. A timeout
+around `Chan.receive` could lose a value it had just taken. Go
 channels map to `Chan<a>` (section 9).
 
 ### State

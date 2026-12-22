@@ -127,7 +127,8 @@ counting[Test]() {
   `Task.all`, `Task.race`, `Task.timeout`, `Task.sleep`, `Task.attempt`,
   `Task.withContext` (`concurrency.md`).
 - `Std.Chan`: `Chan.make`, `Chan.send`, `Chan.receive`, `Chan.close`,
-  `Chan.forEach`, `Chan.select`, `Chan.onReceive`, `Chan.onSend`.
+  `Chan.forEach`, `Chan.select`, `Chan.onReceive`, `Chan.onSend`,
+  `Chan.onTimeout`.
 - `Std.Json`: `Json.encode`, `Json.decode`, `Json.encodeWith`,
   `Json.decodeWith`, `Json.defaults`, `Json.snakeCase`, `Json.errorMessage`
   (`json-and-log.md`).

@@ -764,3 +764,9 @@ whole project from one call (section 17, "Projects").
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
 `Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.
+
+## Points from the HTTP service, 2026-12-22
+
+Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
+that owns some state waits for a message or until a moment, and `Task.timeout`
+around `Chan.receive` can drop a message that arrives as the time runs out.
