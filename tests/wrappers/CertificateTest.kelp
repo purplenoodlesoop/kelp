@@ -64,7 +64,10 @@ openSslsCertificateIsRead[Test]() {
     Some("d86313b75be18ea630818b014fc978da7f57b83897ca3e5de748087903de3260"),
     fingerprint
   )
-  Test.assertEqual(Some(openSsl), Functor.map(Certificate.parse(openSsl), Certificate.format))
+  Test.assertEqual(
+    Some(openSsl ++ "\n"),
+    Functor.map(Certificate.parse(openSsl), Certificate.format)
+  )
 }
 
 // Made with OpenSSL 3.5 in C, for 3,650 days, without extensions.

@@ -33,8 +33,8 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
   `Lib.PacketRules`, which decides about a packet on any system.
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
-  `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Bip39` (keys
-  as words).
+  `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`
+  (TLS certificates that sign themselves), `Lib.Bip39` (keys as words).
 
 They are also the best wrappers to learn from: `lib/Lib/` of the Kelp repository.
 
