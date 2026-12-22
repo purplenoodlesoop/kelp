@@ -24,11 +24,10 @@ and Kelp is not ready for real projects yet.
 | **Go** | Any package without bindings: calls, structs, interfaces, callbacks, generics, channels, contexts, cgo | Works |
 | | Kelp libraries that other programs call | In progress |
 | **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
-| **Library** | Text, numbers, arrays, maps, sets, JSON, time, files, random, logging, tests | Works |
-| | Calendar dates | In progress |
+| **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `deps`, `bench`, `emit` | Works |
 | | Property tests with shrinking and replay; cached tests | Works |
-| | One Nix derivation per module | Works |
+| | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
 | **Release builds** | Whole-program optimizer | In progress |
 | **Skills** | The language's documentation, for agents | In progress |
 | **In use** | [`examples/todo`](examples/todo), a small tool; the backend of [private island](https://github.com/island-protocol/private-island), being rewritten | In progress |
