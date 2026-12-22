@@ -167,7 +167,12 @@ specification. `internal/emit` does not compile until it does.
 - `Go.underlying` turns a value of a Go named type into the type it is made from. The checker compiles it.
 - `Go.Interface<(...)>` writes an unnamed Go interface as a record of its methods, and a record of functions given where one is expected makes it.
 
-## Not built yet
+## Derivation
 
-These parse and are reported as E0221, "part of the language but not built
-yet": the types of derivation with their labels.
+- `internal/check/derive.go`. A derived instance is a `core.Instance` with `Derived` set and no methods. Each module has its own of those it uses, once per class and type constructor; they are in no interface, so a type's module does not decide what is derived for it.
+- The requirements on the type's variables are found by solving the class for the view; every requirement that ends at a variable becomes one. Types that lead back to themselves are derived together: a use of an instance still being derived gets its arguments when the requirements of the whole group no longer grow. Nothing is reported while deriving; the error comes where the instance is used and names the first part that failed.
+- Going along the fields or variants does not count towards the depth limit of 64, so a type can have more of them than that.
+- A label is a `types.Con` in a module of its own (`types.LabelCon`), so labels are compared, sent through interfaces and printed as other types. `core.DictKnown` is the dictionary of `Known` for one.
+- `core.CaseView` and `core.CaseSwitch` stand for the nested `OtherCase` of a variant. Written out they would grow with the square of the number of variants.
+- Private classes that an instance requires are in the module's interface (`iface.Hidden`), because the requirement is solved where the instance is used.
+- `types.Field.External` carries an external name through `Each`. It is not part of the record type's identity: records that differ in it only are the same type, and the instance follows from the type as it is written where the class is used.

@@ -93,8 +93,7 @@ func (c *checker) convType(t syntax.Type, sc *tvScope, want types.Kind) types.Ty
 	case *syntax.RecordType:
 		return c.expectKind(t.Span(), types.Zonk(c.convFields(t.Fields, sc)), types.KStar, want)
 	case *syntax.StringType:
-		c.add(notBuilt(t.Span(), "a label in a type"))
-		return types.ErrorType
+		return c.expectKind(t.Span(), types.LabelCon(types.FieldLabel(t.Value, "", false)), types.KStar, want)
 	case *syntax.SizeType:
 		c.errorf(CodeTypeMismatch, t.Span(), "a number is not a type; only the size of a fixed-size Go array is written so, Go.Array<Byte, 32>")
 		return types.ErrorType
@@ -487,6 +486,9 @@ func (c *checker) convTypeName(t *syntax.TypeName, sc *tvScope, want types.Kind)
 		c.add(diag.Errorf(CodeTypeMismatch, t.Span(), "%s is a class, not a type", q.String()).
 			WithNote("a class constraint goes in the requirements: [%s<a>]", q.String()))
 		return types.ErrorType
+	}
+	if ent.each {
+		return c.expectKind(t.Span(), c.convEach(t, sc), types.KStar, want)
 	}
 	if ent.lalias != nil || ent.alias != nil {
 		a, k := c.aliasInfo(ent)

@@ -1,0 +1,114 @@
+== Lib.kelp
+(module Lib
+  (import Std.Prelude)
+  (data Lib.Token () opaque (Token #0 String))
+  (data Lib.Session () (Session #0 Lib.Token token Int user))
+  (class Lib.Encode a:Type (supers) (method #0 encode String fn(a)))
+  (class Lib._Fields a:Type (supers) (method #0 all String fn(a)))
+  (class Lib.Check a:Type (supers) (method #0 check a fn[Fail<a>](a)))
+  (instance Lib.Encode@Std.Prelude.Record Record<label, fields>
+    (context ($d_fields#1 Lib._Fields<fields>))
+    (supers)
+    (method #0 encode
+      (value#2)
+      (call (method Lib._Fields all #0 $d_fields#1) (select value#2 fields Std.Prelude.Record))))
+  (instance Lib._Fields@Std.Prelude.NoFields NoFields
+    (context)
+    (supers)
+    (method #0 all (fields#3) (lit String "")))
+  (instance Lib._Fields@Std.Prelude.Field Field<label, t, rest>
+    (context ($dencode#4 Lib.Encode<t>) ($d_fields#5 Lib._Fields<rest>))
+    (supers)
+    (method #0 all
+      (fields#6)
+      (call
+        (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+        (call (method Lib.Encode encode #0 $dencode#4) (select fields#6 value Std.Prelude.Field))
+        (call (method Lib._Fields all #0 $d_fields#5) (select fields#6 rest Std.Prelude.Field)))))
+  (instance Lib.Encode@Std.Prelude.Int Int
+    (context)
+    (supers)
+    (method #0 encode (value#7) (lit String "int")))
+  (instance Lib.Check@Std.Prelude.Record Record<label, fields>
+    (context)
+    (supers)
+    (method #0 check
+      (value#8)
+      (perform Std.Prelude.Fail raise #0 <Record<label, fields>, Record<label, fields>> value#8)))
+  (foreign-data Std.Prelude.Field Std.Prelude.NoFields Std.Prelude.Record)
+  (foreign-effects Std.Prelude.Fail)
+  (foreign-classes Std.Prelude.Append))
+== Main.kelp
+Main.kelp:16:3: error[E0304]: no instance Show<fn()>, which the field onClick of Button needs
+16 |   Show.show(b)
+   |   ^~~~~~~~~
+    note: Show<Button> is derived from the parts of the type, and each needs an instance
+Main.kelp:20:5: error[E0304]: no instance Eq<Int fn(Int)>, which the field draw of the variant Custom of Shape needs
+20 |   a == b
+   |     ^~
+    note: Eq<Shape> is derived from the parts of the type, and each needs an instance
+Main.kelp:24:3: error[E0304]: no instance Show<fn()>, which the field onClick of Button needs
+24 |   Show.show([p])
+   |   ^~~~~~~~~
+    note: Show<Page> is derived from the parts of the type, and each needs an instance
+    note: required by Show<Array<Page>>
+Main.kelp:28:3: error[E0304]: no instance Show<Token>
+28 |   Show.show(t)
+   |   ^~~~~~~~~
+    note: Token is opaque, so nothing is derived for it; only its module can write an instance
+Main.kelp:32:3: error[E0304]: no instance Show<Token>, which the field token of Session needs
+32 |   Show.show(s)
+   |   ^~~~~~~~~
+    note: Show<Session> is derived from the parts of the type, and each needs an instance
+    note: Token is opaque, so nothing is derived for it; only its module can write an instance
+Main.kelp:36:3: error[E0304]: no instance Show<Int fn()>, which the field value of the variant Node of Tree needs
+36 |   Show.show(t)
+   |   ^~~~~~~~~
+    note: Show<Tree<Int fn()>> is derived from the parts of the type, and each needs an instance
+Main.kelp:40:3: error[E0304]: no instance Show<a>, which the field value of the variant Node of Tree needs
+40 |   Show.show(t)
+   |   ^~~~~~~~~
+    note: Show<Tree<a>> is derived from the parts of the type, and each needs an instance
+    note: add Show<a> to the requirements of the declaration, as in [Show<a>]
+Main.kelp:44:5: error[E0304]: no instance Eq<Int fn()>
+44 |   p == p
+   |     ^~
+    note: required by Eq<(Int, Int fn())>
+    note: the operator == != needs an instance of Eq
+Main.kelp:48:5: error[E0304]: no instance Eq<Int fn()>, which the field run of the record needs
+48 |   r == r
+   |     ^~
+    note: Eq<(Int id, Int fn() run)> is derived from the parts of the type, and each needs an instance
+Main.kelp:52:3: error[E0304]: no instance Encode<Shape>
+52 |   Encode.encode(s)
+   |   ^~~~~~~~~~~~~
+    note: Encode is derived for types with one variant only
+Main.kelp:56:3: error[E0304]: no instance Encode<Array<Int>>, which the field ids of Ids needs
+56 |   Encode.encode(i)
+   |   ^~~~~~~~~~~~~
+    note: Encode<Ids> is derived from the parts of the type, and each needs an instance
+Main.kelp:60:5: error[E0304]: no instance Eq<Loop fn()>, which the field next of Loop needs
+60 |   l == l
+   |     ^~
+    note: Eq<Loop> is derived from the parts of the type, and each needs an instance
+Main.kelp:64:3: error[E0304]: no instance Hash<Float>, which the field radius of the variant Circle of Shape needs
+64 |   Hash.hash(s, 0)
+   |   ^~~~~~~~~
+    note: Hash<Shape> is derived from the parts of the type, and each needs an instance
+Main.kelp:68:3: error[E0304]: no instance Show<Int fn()>, which the field of the variant Dot of Shape needs
+68 |   Show.show(a)
+   |   ^~~~~~~~~
+    note: Show<Shape> is derived from the parts of the type, and each needs an instance
+Main.kelp:72:3: error[E0304]: no instance Encode<Secret<String>>, which the field password of the record needs
+72 |   Encode.encode(r)
+   |   ^~~~~~~~~~~~~
+    note: Encode<(Int id, Secret<String> password)> is derived from the parts of the type, and each needs an instance
+    note: Secret is opaque, so nothing is derived for it; only its module can write an instance
+Main.kelp:76:3: error[E0304]: no instance Check<Page>
+76 |   Check.check(page)
+   |   ^~~~~~~~~~~
+    note: Check is not derived, because its method check has an effect that mentions the type itself
+Main.kelp:80:5: error[E0304]: no instance Eq<Int fn()>, which item 3 of the tuple needs
+80 |   p == p
+   |     ^~
+    note: Eq<(Int, String, Int fn())> is derived from the parts of the type, and each needs an instance

@@ -1,0 +1,43 @@
+// Typed columns of a table, named as the fields of a record type.
+
+type Column<a>(String)
+
+class Columns<a> {
+  a columns()
+}
+
+class FromName<a> {
+  a fromName(String name)
+}
+
+instance FromName<Column<a>> {
+  fromName(name) { Column(name) }
+}
+
+instance Columns<Record<label, fields>>[Columns<fields>] {
+  columns() { Record(fields = Columns.columns()) }
+}
+
+instance Columns<Field<label, t, rest>>[Known<label>, FromName<t>, Columns<rest>] {
+  columns() {
+    Label<label> label = Known.label()
+    name = match label.external {
+      Some(external) -> external,
+      None -> label.name
+    }
+    Field(value = FromName.fromName(name), rest = Columns.columns())
+  }
+}
+
+instance Columns<NoFields> {
+  columns() { NoFields }
+}
+
+String nameOf(Column<a> column) {
+  Column(name) = column
+  name
+}
+
+type User(String id as "user_id", Option<Int> age, Array<String> roles)
+
+type Named = User

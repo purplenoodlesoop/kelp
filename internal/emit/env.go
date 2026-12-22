@@ -243,6 +243,10 @@ func (e *emitter) conType(q types.QName, args []view) string {
 	if q.Module == renderedModule {
 		return q.Name
 	}
+	if _, ok := q.Label(); ok {
+		// No value has the type of a label.
+		return "struct{}"
+	}
 	arg := func(i int) string {
 		if i >= len(args) {
 			e.fail("type %s applied to %d arguments, needs more", q, len(args))

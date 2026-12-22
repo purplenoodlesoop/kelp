@@ -138,6 +138,18 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		c.finishTargs(e.TypeArgs)
 		c.finishList(e.Args)
 		return e
+	case *core.CaseView:
+		c.finishInfo(&e.Info)
+		e.Fields = c.finishExpr(e.Fields)
+		return e
+	case *core.CaseSwitch:
+		c.finishInfo(&e.Info)
+		e.View = c.finishExpr(e.View)
+		for _, a := range e.Arms {
+			c.finishVar(a.Var)
+			a.Body = c.finishExpr(a.Body)
+		}
+		return e
 	case *core.Lambda:
 		c.finishInfo(&e.Info)
 		c.finishVars(e.Params)
@@ -241,6 +253,9 @@ func (c *checker) finishDict(d core.Dict) {
 		for _, a := range d.Args {
 			c.finishDict(a)
 		}
+	case *core.DictKnown:
+		d.Type = c.finalType(d.Type)
+		d.Label = c.finishExpr(d.Label)
 	case *core.DictSuper:
 		c.finishDict(d.Of)
 	case *core.DictRef:
@@ -248,6 +263,24 @@ func (c *checker) finishDict(d core.Dict) {
 			d.Var.Constraint.Type = c.finalType(d.Var.Constraint.Type)
 		}
 	}
+}
+
+func (c *checker) finishDerived(in *core.Instance) {
+	for _, dv := range in.Context {
+		dv.Constraint.Type = c.finalType(dv.Constraint.Type)
+	}
+	for _, d := range in.Supers {
+		c.finishDict(d)
+	}
+	v := in.Derived
+	v.View = c.finalType(v.View)
+	c.finishDict(v.Dict)
+	// The functions are shared by the instances of a type.
+	if done := c.finished[v.To]; done == nil {
+		c.finished[v.To] = &core.Derived{To: c.finishExpr(v.To).(*core.Lambda), From: c.finishExpr(v.From).(*core.Lambda)}
+	}
+	fs := c.finished[v.To]
+	v.To, v.From = fs.To, fs.From
 }
 
 func (c *checker) finishPattern(p core.Pattern) {
