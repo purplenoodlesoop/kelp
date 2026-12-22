@@ -11,7 +11,9 @@ import (
 
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
+	"kelp/internal/stdlist"
 	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // importCache keeps what is known about Go packages between runs of the tests.
@@ -209,9 +211,16 @@ func TestFixes(t *testing.T) {
 			"g[Log]() {\n  f(() -> Log.log(\"b\"), () -> ())\n}\n"},
 		"second effect, method": {CodeUnhandledEffect, effect + "class C<c> {\n  run[Log, r](c value, fn[r]() action)\n}\n\n" +
 			"instance C<Int> {\n  run(_value, action) {\n    Log.log(\"x\")\n    action()\n  }\n}\n\ng[Log](Int n) {\n  C.run(n, () -> Log.log(\"b\"))\n}\n"},
-		"discard":     {CodeResultDiscarded, "f() {\n  Num.abs(Num.negate(1))\n  ()\n}\n"},
-		"test result": {CodeBadTestBody, "Int f[Test]() {\n  unreachable(\"x\")\n}\n"},
-		"Int64":       {CodeUnknownName, "Int64 n = 1\n"},
+		"discard":                    {CodeResultDiscarded, "f() {\n  Num.abs(Num.negate(1))\n  ()\n}\n"},
+		"test result":                {CodeBadTestBody, "Int f[Test]() {\n  unreachable(\"x\")\n}\n"},
+		"Int64":                      {CodeUnknownName, "Int64 n = 1\n"},
+		"missing import":             {CodeUnknownName, "Int f(Array<Int> xs) {\n  Array.length(xs)\n}\n"},
+		"missing import, documented": {CodeUnknownName, "/// A module.\n\n/// Its length.\nInt f(String text) {\n  String.length(text)\n}\n"},
+		"missing second import":      {CodeUnknownName, "import Std.Int // numbers\n\nInt f(Array<Int> xs) {\n  Array.length(xs)\n}\n"},
+		"import under another name":  {CodeUnknownName, "import Std.Array as A\n\nInt f(Array<Int> xs) {\n  _ = A.length(xs)\n  Array.length(xs)\n}\n"},
+		"no list":                    {CodeUnknownName, "import Std.Chan\n\nf(Chan<Int> _channel) {\n  ()\n}\n"},
+		"no list, alias":             {CodeUnknownName, "import Std.Chan as C\n\nf(Chan<Int> _channel) {\n  ()\n}\n"},
+		"not in the list":            {CodeUnknownName, "import Std.Json (Json)\n\ntype Name(String)\n\ninstance ToJson<Name> {\n  toJson(name, options) {\n    Name(text) = name\n    ToJson.toJson(text, options)\n  }\n}\n"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -288,5 +297,23 @@ func TestManyFields(t *testing.T) {
 	_, ds = Check(&Config{Module: "Main", Deps: copyDeps(stdIface)}, m)
 	if len(ds) != 1 || ds[0].Code != CodeNonExhaustive {
 		t.Errorf("want one %s, got %v", CodeNonExhaustive, ds)
+	}
+}
+
+// TestTypeModules: typeModules names the built-in types of the prelude that
+// have a module of the standard library of the same name.
+func TestTypeModules(t *testing.T) {
+	all, err := stdlist.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	modules := map[string]bool{}
+	for _, m := range all {
+		modules[m.Name] = true
+	}
+	for _, d := range types.Builtins[types.PreludeModule] {
+		if name := d.Name.Name; typeModules[name] != modules["Std."+name] {
+			t.Errorf("typeModules[%q] = %v, but Std.%s exists: %v", name, typeModules[name], name, modules["Std."+name])
+		}
 	}
 }

@@ -19,11 +19,9 @@ jobs:
       matrix:
         # Work branches are checked on one platform, since macOS machines are few
         # and each run would wait for them; the branches they merge into, and
-        # pull requests, on all three. Linux machines are many, so there the
-        # checks are spread over three.
-        os: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm"]') }}
+        # pull requests, on all three.
+        os: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
         part: [compiler, programs, rest]
-        include: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '[]' || '[{"os":"macos-latest","part":""}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

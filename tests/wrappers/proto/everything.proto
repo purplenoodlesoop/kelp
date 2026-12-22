@@ -105,5 +105,10 @@ service Talk {
   // Counts up to the number.
   rpc Count(Inner) returns (stream Inner);
   rpc Fail(Inner) returns (Inner);
-  rpc Upload(stream Inner) returns (Nothing);
+  // Adds the numbers up.
+  rpc Sum(stream Inner) returns (Inner);
+  // Answers each number with its double.
+  rpc Double(stream Inner) returns (stream Inner);
+  // No server has it.
+  rpc Missing(Inner) returns (Nothing);
 }
