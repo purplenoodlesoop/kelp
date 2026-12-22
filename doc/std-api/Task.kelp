@@ -1,6 +1,12 @@
 /// Tasks: green threads that live inside a scope. A task inherits the handlers in scope where it
 /// was spawned, and cancellation reaches it by itself.
 ///
+/// What waits requires `Async` and ends when its task is cancelled, a Go function that takes a
+/// context included. Go cannot interrupt one that waits without a context, such as
+/// `WaitGroup.Wait`: the task ends once that function has returned, and the scope waits for it.
+/// Give such a call a way to end, for example by closing what it reads from in a `using` around
+/// it.
+///
 /// When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so `using` releases
 /// what is held; a second one ends the process at once.
 
