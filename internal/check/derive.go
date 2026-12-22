@@ -1,6 +1,8 @@
 package check
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strconv"
 
@@ -101,11 +103,11 @@ func (c *checker) derivable(t types.Type) (s *viewShape, why string) {
 			r.Fields = append(r.Fields, f.WithType(v))
 		}
 		s.typ, s.products = r, []viewProduct{p}
-		key := "Record"
+		key := ""
 		for _, l := range p.fields {
 			key += "," + types.LabelCon(l).Name.Name
 		}
-		s.head = types.QName{Module: types.PreludeModule, Name: key}
+		s.head = types.QName{Module: types.PreludeModule, Name: "record" + headSuffix(key)}
 		return s, ""
 	}
 	h, args := types.Spine(t)
@@ -151,7 +153,7 @@ func (c *checker) derivable(t types.Type) (s *viewShape, why string) {
 				}
 			}
 		}
-		s.head.Name += special
+		s.head.Name += headSuffix(special)
 	}
 	s.typ = types.Apply(con, own...)
 	for _, ct := range d.Ctors {
@@ -174,6 +176,13 @@ func (c *checker) derivable(t types.Type) (s *viewShape, why string) {
 		s.label = s.products[0].label
 	}
 	return s, ""
+}
+
+// headSuffix tells the heads of derived instances apart that have more to
+// them than the name of a type.
+func headSuffix(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return "$" + hex.EncodeToString(sum[:8])
 }
 
 func containsVar(vs []*types.Var, v *types.Var) bool {

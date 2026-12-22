@@ -72,6 +72,9 @@ func (e *emitter) collectFuns() {
 	}
 	for _, in := range e.m.Instances {
 		e.insts[in.Info.ID] = in
+		if in.Derived != nil {
+			continue
+		}
 		class := e.classOf(in.Info.ID.Class)
 		impls := map[int]*core.MethodImpl{}
 		for _, m := range in.Methods {

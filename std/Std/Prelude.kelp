@@ -795,7 +795,10 @@ instance Hash<NoCases> {
 }
 
 instance Show<Record<label, fields>>[Known<label>, _ShowFields<fields>] {
-  show(value) { _showProduct(Known.label(), value.fields) }
+  show(value) {
+    Label<label> label = Known.label()
+    _showProduct(label, value.fields)
+  }
 }
 
 instance Show<Variants<label, cases>>[Show<cases>] {
@@ -805,7 +808,10 @@ instance Show<Variants<label, cases>>[Show<cases>] {
 instance Show<Case<label, fields, rest>>[Known<label>, _ShowFields<fields>, Show<rest>] {
   show(value) {
     match value {
-      IsCase(fields) -> _showProduct(Known.label(), fields),
+      IsCase(fields) -> {
+        Label<label> label = Known.label()
+        _showProduct(label, fields)
+      },
       OtherCase(rest) -> Show.show(rest)
     }
   }

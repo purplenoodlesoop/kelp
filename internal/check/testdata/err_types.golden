@@ -47,10 +47,6 @@ Main.kelp:56:3: error[E0304]: no instance Show<a>
 56 |   Show.show(x)
    |   ^~~~~~~~~
     note: add Show<a> to the requirements of the declaration, as in [Show<a>]
-Main.kelp:60:3: error[E0304]: no instance Show<Point>
-60 |   Show.show(Some(p))
-   |   ^~~~~~~~~
-    note: required by Show<Option<Point>>
 Main.kelp:64:3: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
 64 |   Show.show([])
    |   ^~~~~~~~~

@@ -140,7 +140,7 @@ func (f *tfn) resolveMethod(m *core.Method, dicts []core.Dict) *callee {
 	}
 	mi := class.Methods[m.Index]
 	di, ok := m.Dict.(*core.DictInst)
-	if !ok {
+	if !ok || e.derived(di.ID) != nil {
 		c := &callee{sig: e.sigOf(mi.Scheme), dicts: dicts, field: true}
 		c.sub = c.sig.subst(m.TypeArgs)
 		t := f.dictFor(m.Dict)
@@ -238,7 +238,16 @@ func (f *tfn) dictFor(d core.Dict) types.Type {
 		}
 	case *core.DictSuper:
 		return f.dictFor(d.Of)
+	case *core.DictKnown:
+		return d.Type
 	case *core.DictInst:
+		if in := f.e.derived(d.ID); in != nil {
+			sub := map[*types.Var]types.Type{}
+			for i, v := range in.Info.Vars {
+				sub[v] = d.TypeArgs[i]
+			}
+			return types.Subst(in.Info.Type, sub)
+		}
 		return f.e.headType(d.ID.Head, d.TypeArgs)
 	}
 	f.e.fail("malformed dictionary %T", d)
@@ -262,8 +271,20 @@ func (e *emitter) dictType(env *tenv, c types.Constraint) string {
 	return name
 }
 
-// dict compiles a dictionary expression.
+// dict compiles a dictionary expression. One that is made by a function and
+// depends on nothing in scope is made once.
 func (f *tfn) dict(d core.Dict) string {
+	e := f.e
+	code := f.makeDict(d)
+	if di, ok := d.(*core.DictInst); ok && f.self == nil && strings.HasSuffix(code, ")") && closedDict(di) {
+		t := e.dictType(f.env, types.Constraint{Class: di.ID.Class, Type: f.dictFor(di)})
+		cell := e.hoist(code, func(name string) string { return "var " + name + " " + e.rt("Lazy") + "[" + t + "]" })
+		return cell + ".Get(func() " + t + " { return " + code + " })"
+	}
+	return code
+}
+
+func (f *tfn) makeDict(d core.Dict) string {
 	e := f.e
 	switch d := d.(type) {
 	case *core.DictRef:
@@ -272,7 +293,12 @@ func (f *tfn) dict(d core.Dict) string {
 		}
 	case *core.DictSuper:
 		return f.dict(d.Of) + ".S" + itoa(d.Index)
+	case *core.DictKnown:
+		return e.known(d)
 	case *core.DictInst:
+		if f.isSelf(d) {
+			return f.selfDict
+		}
 		ident := core.InstanceIdent(d.ID)
 		in := e.insts[d.ID]
 		erased := e.instErased[d.ID]

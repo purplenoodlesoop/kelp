@@ -122,6 +122,10 @@ func (e *emitter) countUses() {
 		}
 	}
 	for _, in := range e.m.Instances {
+		if v := in.Derived; v != nil {
+			count(v.To)
+			count(v.From)
+		}
 		for _, mi := range in.Methods {
 			count(mi.Body)
 		}

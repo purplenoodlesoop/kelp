@@ -30,6 +30,10 @@ type tfn struct {
 	// calls in tail position may jump (loops.go).
 	fd   *fundef
 	loop *localLoop
+	// self is the derived instance whose dictionary, selfDict, is being
+	// filled (derived.go).
+	self     *core.Instance
+	selfDict string
 }
 
 func (f *tfn) view(x core.Expr) view { return view{core.TypeOf(x), f.env} }
@@ -56,7 +60,7 @@ func (f *tfn) here(s diag.Span) string {
 
 // sub returns a compiler for a nested Go function.
 func (f *tfn) sub(env *tenv, eff *effEnv) *tfn {
-	return &tfn{e: f.e, env: env, eff: eff, span: f.span, stmt: f.stmt}
+	return &tfn{e: f.e, env: env, eff: eff, span: f.span, stmt: f.stmt, self: f.self, selfDict: f.selfDict}
 }
 
 type contKind int

@@ -8,8 +8,4 @@ Int character() {
   'a'
 }
 
-Int label(Known<"id"> x) {
-  1
-}
-
 Float32 narrow = 1.5
