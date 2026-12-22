@@ -1,0 +1,11 @@
+{
+  "project": "examples/readme",
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {"module": "Plans", "test": "upgradeSetsThePlan", "pure": true, "status": "pass"}
+    ],
+    "diagnostics": []
+  }
+}
