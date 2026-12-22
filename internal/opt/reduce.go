@@ -36,7 +36,12 @@ type reducer struct {
 	made map[string]*core.Def
 	// dynamic are the handling matches that stay as they are.
 	dynamic map[*core.Handle]bool
-	again   bool
+	// asNative are the natives with a copy in core (library.go) that stay
+	// natives because the handler in it cannot be followed; written has the
+	// native of each such handler.
+	asNative map[string]bool
+	written  map[*core.Handle]string
+	again    bool
 
 	effects   map[types.QName]*types.EffectInfo
 	recursive map[types.QName]bool
@@ -53,21 +58,23 @@ type reducer struct {
 
 // reduce returns the reduced program. m is not changed.
 func reduce(m *core.Module) *core.Module {
-	dynamic := map[*core.Handle]bool{}
+	dynamic, asNative := map[*core.Handle]bool{}, map[string]bool{}
 	ids := &supply{vars: 1 << 20, handles: 1 << 20} // apart from those of m
-	for round := 0; ; round++ {
+	for {
 		r := &reducer{
 			ids: ids, in: m, defs: map[types.QName]*core.Def{}, made: map[string]*core.Def{}, dynamic: dynamic,
+			asNative: asNative, written: map[*core.Handle]string{},
 			effects: map[types.QName]*types.EffectInfo{}, recursive: map[types.QName]bool{}, uses: map[types.QName]int{},
 			copies: map[types.QName]int{}, numbers: map[any]int{}, sizes: map[core.Expr]int{}, free: map[core.Expr][]*core.Var{},
 			onlyCalls: map[callKey]bool{}, exits: map[int]*types.DataInfo{}, library: map[string]*core.Def{}, budget: 200000 + 2000*len(m.Defs),
 			out: &core.Module{Name: m.Name, Whole: true, File: m.File, Effects: m.Effects, Tests: m.Tests},
 		}
+		before := len(dynamic) + len(asNative)
 		large := r.try()
-		if r.again {
+		if r.again && len(dynamic)+len(asNative) > before {
 			continue
 		}
-		if large || round > 1000 {
+		if large || r.again {
 			return m // correct, and as fast as specialization made it
 		}
 		tidy(r.out)
@@ -340,6 +347,9 @@ type retK struct {
 	// exit type.
 	fn     *fnState
 	leaves []hole
+	// more is set when values also come from a match that handles as in a
+	// development build.
+	more bool
 }
 
 func (k *retK) out() types.Type { return k.typ }
@@ -404,7 +414,7 @@ func (r *reducer) inline(info core.Info, b *builder, eval func(b *builder, k *re
 	in, k := newBuilder(info), &retK{typ: info.Type}
 	in.done = b.done
 	eval(in, k)
-	if len(k.leaves) == 1 {
+	if len(k.leaves) == 1 && !k.more {
 		// One value, at the end of blocks that follow each other.
 		var chain []*builder
 		for n := k.leaves[0].b; n != nil; n = n.tail {
@@ -419,7 +429,7 @@ func (r *reducer) inline(info core.Info, b *builder, eval func(b *builder, k *re
 			return k.leaves[0].v
 		}
 	}
-	never := len(k.leaves) == 0
+	never := len(k.leaves) == 0 && !k.more
 	k.close(r)
 	if never {
 		for _, s := range in.node.Stmts {

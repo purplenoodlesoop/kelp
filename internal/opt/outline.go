@@ -37,8 +37,12 @@ func (r *reducer) fallback(h *handlerVal) {
 	if h == nil {
 		fail("an operation without its handler")
 	}
-	r.dynamic[h.origin] = true
 	r.again = true
+	if key := r.written[h.origin]; key != "" {
+		r.asNative[key] = true
+		return
+	}
+	r.dynamic[h.origin] = true
 }
 
 // atHand requires the residual code at c to have the handler that c's
@@ -595,6 +599,7 @@ func (r *reducer) handleAsIs(x *core.Handle, c *ctx, b *builder, k kont) {
 		}
 		return
 	}
+	rk.more = true
 	r.ids.handles++
 	y := &core.Handle{Info: core.Info{Span: c.span(x.Span), Type: rk.typ}, ID: r.ids.handles}
 	n := *c

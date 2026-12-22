@@ -245,7 +245,7 @@ func (t *tidier) settle(x core.Expr, want types.Type) bool {
 		a, b := t.settle(x.Then, want), t.settle(x.Else, want)
 		ends = a || b
 	case *core.Match:
-		ends = len(x.Arms) == 0
+		ends = false
 		for _, a := range x.Arms {
 			if t.settle(a.Body, want) {
 				ends = true
@@ -275,7 +275,7 @@ func returns(x core.Expr) bool {
 				return true
 			}
 		}
-		return len(x.Arms) == 0
+		return false
 	}
 	return true
 }

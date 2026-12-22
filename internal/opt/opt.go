@@ -11,6 +11,7 @@ package opt
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 
 	"kelp/internal/core"
@@ -57,6 +58,9 @@ func Program(mods []*core.Module, cfg Config) (m *core.Module, err error) {
 		return m, nil
 	}
 	m = reduce(m)
+	if os.Getenv("KELP_DUMP_CORE") != "" {
+		core.Dump(os.Stderr, m, core.DumpOptions{Width: 120, Types: true})
+	}
 	if cfg.Verify {
 		if err := Verify(m); err != nil {
 			return nil, fmt.Errorf("optimizer: after reduction: %w", err)

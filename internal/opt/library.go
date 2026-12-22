@@ -21,12 +21,20 @@ func (r *reducer) libraryCopy(d *core.Def, targs []types.Type) *core.Def {
 		return nil
 	}
 	key := d.Name.String() + "<" + typeKeys(targs) + ">"
+	if r.asNative[key] {
+		return nil
+	}
 	if l := r.library[key]; l != nil {
 		return l
 	}
 	s := subst(d.Scheme.Vars, targs)
 	w := &writer{r: r, at: d.Span, fn: canonical(types.Subst(d.Scheme.Type, s)).(*types.Func), n: len(r.library)}
 	l := make(w, d)
+	core.Walk(l.Body, func(x core.Expr) {
+		if h, ok := x.(*core.Handle); ok {
+			r.written[h] = key
+		}
+	})
 	r.library[key] = l
 	return l
 }
