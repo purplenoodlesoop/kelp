@@ -149,6 +149,69 @@
         "line": 80,
         "col": 37,
         "message": "a number is not a type; only the size of a fixed-size Go array is written so, Go.Array\u003cByte, 32\u003e"
+      },
+      {
+        "code": "E0303",
+        "file": "Main.kelp",
+        "line": 85,
+        "col": 23,
+        "message": "Strings.ToUpper takes no type arguments"
+      },
+      {
+        "code": "E0513",
+        "file": "Main.kelp",
+        "line": 86,
+        "col": 7,
+        "message": "Int cannot be the type argument S of Slices.Clone: it must be one of ~[]int64"
+      },
+      {
+        "code": "E0303",
+        "file": "Main.kelp",
+        "line": 86,
+        "col": 30,
+        "message": "Slices.Clone takes 2 type arguments, but 3 are given"
+      },
+      {
+        "code": "E0512",
+        "file": "Main.kelp",
+        "line": 86,
+        "col": 35,
+        "message": "Go.nil cannot be passed here: int64 has no nil"
+      },
+      {
+        "code": "E0303",
+        "file": "Main.kelp",
+        "line": 87,
+        "col": 12,
+        "message": "only Go functions and types take written type arguments"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 88,
+        "col": 21,
+        "message": "Go.underlying takes a value of a Go named type made from another type, such as a string or a number, not a String"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 89,
+        "col": 21,
+        "message": "Go.underlying takes a value of a Go named type made from another type, such as a string or a number, not a Url.URL"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 93,
+        "col": 27,
+        "message": "Go.Interface takes a record of function types that require Go, one for each method"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 93,
+        "col": 52,
+        "message": "Go.Interface takes a record of function types that require Go, one for each method"
       }
     ]
   }

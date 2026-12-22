@@ -57,6 +57,10 @@ var (
 	GoArray = &Con{Name: stdGo("Array"), Kind: Arrow(KStar, KStar)}
 	// GoUInt is Go's uint in the same places; a direct one is UInt64.
 	GoUInt = &Con{Name: stdGo("UInt"), Kind: KStar}
+	// GoInterface is written with a record of function types, and stands for the
+	// unnamed Go interface with those methods. It never occurs in a type: the
+	// checker replaces it (goexact.go).
+	GoInterface = &Con{Name: stdGo("Interface"), Kind: Arrow(KStar, KStar)}
 	// GoComplex is complex128, and complex64 where it is converted.
 	GoComplex = &Con{Name: stdGo("Complex"), Kind: KStar}
 )
@@ -65,7 +69,7 @@ var (
 // types declared by that module.
 var Builtins = map[string][]*DataInfo{
 	PreludeModule: builtinData(Int, Int8, Int16, Int32, UInt8, UInt16, UInt32, UInt64, Float, Float32, Char, String, Bool, Unit, Never, Array),
-	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt, GoComplex, GoArray),
+	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt, GoComplex, GoArray, GoInterface),
 }
 
 func builtinData(cons ...*Con) []*DataInfo {
@@ -111,7 +115,11 @@ var OptionName = prelude("Option")
 // GoSpecials are the declarations of Std.Go that the checker implements
 // itself: their types say less than their documentation, and nothing calls
 // them at run time.
-var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true}
+var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true, stdGo("underlying"): true}
+
+// GoWrites are the functions of Std.Go that write to a Go container, or make
+// one of what they are given.
+var GoWrites = map[string]bool{"sliceSet": true, "sliceAppend": true, "arrayToSlice": true, "arrayToMap": true, "mapSet": true, "mapRemove": true, "ptr": true}
 
 // Operation indices of the Fail and State effects, fixed by their
 // declaration order in std/Std/Prelude.kelp.

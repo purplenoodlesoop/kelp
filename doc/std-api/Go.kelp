@@ -29,6 +29,10 @@ a nil
 /// nil check of the call it is given.
 Option<a> optional(a call)
 
+/// The value of a Go named type as the type it is made from: `Go.underlying(Time.Second)` is an
+/// `Int`. The compiler finds the type.
+b underlying(a value)
+
 // Numbers
 
 /// Kelp's `Int` as Go's `int`, for use inside a slice or map or behind a pointer.

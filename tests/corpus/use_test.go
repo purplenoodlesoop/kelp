@@ -342,7 +342,7 @@ func (u *user) typeUses(o *types.GoObject, name string) {
 	if !noCopy && under.Kind == types.GoStructType {
 		body = body[:0]
 		for _, s := range u.imp.ListSelectors(g) {
-			if s.Unsupported == "" && len(s.TypeParams) == 0 {
+			if s.Unsupported == "" && len(s.TypeParams) == 0 && !s.MayWrite {
 				body = append(body, "use(v."+s.Name+")")
 			}
 		}

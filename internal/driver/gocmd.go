@@ -23,7 +23,7 @@ import (
 // GOFLAGS, go.work, cgo setup or cross-compilation settings cannot change
 // what the compiler builds.
 var goEnvPass = []string{
-	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP",
+	"KELP_GOIMPORT_CACHE", "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP",
 	"SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
 	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTOOLCHAIN",
 	"GOSUMDB", "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOVCS", "GOAUTH",

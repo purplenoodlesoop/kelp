@@ -169,7 +169,7 @@ var example.com/fixture/shapes.Hook: fn[Fail<Go.Error>, Go](String)
     go:   func(string) error
     conv: wrap-go[(assert) -> () fail]+nil
 
-func example.com/fixture/shapes.Iface: interface{ M fn[Go]() } fn[Go]()
+func example.com/fixture/shapes.Iface: Go.Interface<(fn[Go]() M)> fn[Go]()
     go:   func() interface{M()}
     conv: () -> (-+nil)
     pure: no: result 1 has type interface{M()} (an interface)

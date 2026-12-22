@@ -274,6 +274,9 @@ func (a *analyzer) declared(f *gotypes.Func, s *summary) *summary {
 	if f.Type().(*gotypes.Signature).Recv() != nil {
 		first = 1
 	}
+	if e := a.list.of(f); e != nil && first == 1 && e.has(factReadOnly, -1) {
+		s.writes[0], s.kept[0] = false, false
+	}
 	for _, i := range a.list.readOnlyParams(f) {
 		s.writes[first+i], s.kept[first+i] = false, false
 	}

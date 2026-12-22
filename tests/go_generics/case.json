@@ -47,6 +47,24 @@
       },
       {
         "module": "Main",
+        "test": "writtenTypeArguments",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "underlying",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "bytes",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "unexported",
         "pure": false,
         "status": "pass"

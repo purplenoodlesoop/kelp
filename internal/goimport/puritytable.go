@@ -38,6 +38,8 @@ type verdict struct {
 	// ReadOnly lists the slice parameters, receiver not counted, that the
 	// function does not write to.
 	ReadOnly []int `json:"readOnly,omitempty"`
+	// Keeps: a method that leaves its receiver as it is.
+	Keeps bool `json:"keeps,omitempty"`
 }
 
 // purityTable holds the verdicts for one loaded root package: its
@@ -184,6 +186,7 @@ func (a *analyzer) verdict(f *gotypes.Func) verdict {
 	first := 0
 	if sig.Recv() != nil {
 		first = 1
+		v.Keeps = s.readOnly(0)
 	}
 	for i := 0; i < sig.Params().Len(); i++ {
 		variadic := sig.Variadic() && i == sig.Params().Len()-1
@@ -270,7 +273,7 @@ func buildTable(a *analyzer, lp *packages.Package, d *pkgDesc) *purityTable {
 			v := a.verdict(f)
 			v.Copied = v.Copied && imm
 			if v.Pure && !imm {
-				v = verdict{Why: fmt.Sprintf("the receiver type %s is not an immutable value (%s)", typeString(T), kindWord(T)), BodyPure: true, ReadOnly: v.ReadOnly}
+				v = verdict{Why: fmt.Sprintf("the receiver type %s is not an immutable value (%s)", typeString(T), kindWord(T)), BodyPure: true, ReadOnly: v.ReadOnly, Keeps: v.Keeps}
 			}
 			t.Methods[td.key()+"."+s.Name] = v
 		}
@@ -342,6 +345,7 @@ func applyVerdict(o *types.GoObject, v verdict) {
 	}
 	o.Func.Pure = v.Pure
 	o.Func.PureCopied = v.Copied
+	o.MayWrite = o.PtrRecv && !v.Keeps
 	for _, i := range v.ReadOnly {
 		if i < len(o.Func.Params) {
 			o.Func.Params[i].ReadOnly = true

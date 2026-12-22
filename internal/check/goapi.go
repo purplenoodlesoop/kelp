@@ -173,11 +173,13 @@ func goResult(fn *types.GoFunc) types.Type {
 func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.Expr, name string) (core.Expr, types.Type) {
 	hint := c.takeHint()
 	obj, recv = c.inPlace(obj, recv)
+	c.checkReceiver(obj, recv, e.Fn.Span())
 	if obj.Func == nil {
 		c.inferArgs(x, e.Args)
 		return errExpr(e.Span()), types.ErrorType
 	}
 	obj = c.instantiateGo(x, obj, e.Fn.Span(), name)
+	c.writtenTypeArgs(x, e, obj, name)
 	fn := obj.Func
 	if !c.goArity(e, fn, name) {
 		c.inferArgs(x, e.Args)
@@ -300,6 +302,21 @@ func unitVars(t types.Type) map[*types.Var]types.Type {
 	return out
 }
 
+// checkReceiver refuses a method that may change the struct it is called on
+// when that is held by value: it would change a copy that is thrown away.
+func (c *checker) checkReceiver(obj *types.GoObject, recv core.Expr, span diag.Span) {
+	if !obj.MayWrite || !obj.PtrRecv || recv == nil {
+		return
+	}
+	name := "value"
+	if l, ok := recv.(*core.Local); ok {
+		name = l.Var.Name
+	}
+	c.add(diag.Errorf(codeWritesValue, span, "%s may change the struct it is called on, and this one is held by value: the change would be made to a copy and lost", obj.Name).
+		WithNote("hold it by pointer: `pointer = Go.ptr(%s)`, then `pointer.%s(...)`, and `Go.deref(pointer)` to have it by value again", name, obj.Name).
+		WithNote("if the method changes nothing, say so in kelp.facts with read-only"))
+}
+
 // inPlace makes pointer.Field.Method() call a method declared on the pointer
 // on the field itself, as in Go, and not on a copy of it.
 func (c *checker) inPlace(obj *types.GoObject, recv core.Expr) (*types.GoObject, core.Expr) {
@@ -342,6 +359,9 @@ func (c *checker) goArity(e *syntax.Call, fn *types.GoFunc, name string) bool {
 func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 	if c.isGoNil(x, a) {
 		return c.goNil(a.Span(), gv.Go)
+	}
+	if ce, ok := c.goRecordInterface(x, a, gv.Kelp); ok {
+		return ce
 	}
 	switch stripParens(a).(type) {
 	case *syntax.If, *syntax.Match, *syntax.Block:
@@ -510,6 +530,8 @@ func (c *checker) goFieldRead(x *ctx, e *syntax.Select, obj *types.GoObject, rec
 // goMethodValue is a method selected but not called: the receiver is
 // evaluated now and the method becomes a function value.
 func (c *checker) goMethodValue(x *ctx, e *syntax.Select, obj *types.GoObject, recv core.Expr) (core.Expr, types.Type) {
+	obj, recv = c.inPlace(obj, recv)
+	c.checkReceiver(obj, recv, e.Span())
 	rv := c.freshVar("recv", core.TypeOf(recv))
 	local := &core.Local{Info: core.Info{Span: e.X.Span(), Type: rv.Type}, Var: rv}
 	fv, ft := c.goFuncValue(x, obj, local, e.Span(), obj.String())

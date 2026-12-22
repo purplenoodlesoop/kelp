@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"kelp/internal/core"
+	"kelp/internal/diag"
 	"kelp/internal/types"
 )
 
@@ -41,6 +42,9 @@ type emitter struct {
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
 	lifted map[*core.Var]*lifted
+
+	readsOnly bool      // copies of Go containers are allowed (conv.go)
+	where     diag.Span // the source of the code being compiled
 
 	extra []string // declarations that the code of functions needs
 	impls int      // the implementations of Go interfaces among them

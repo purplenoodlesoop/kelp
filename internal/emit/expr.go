@@ -40,7 +40,7 @@ func (f *tfn) add(b *block, stmt string) { b.add(f.e.directive(f.span) + stmt) }
 func (f *tfn) at(s diag.Span) diag.Span {
 	old := f.span
 	if s.IsValid() {
-		f.span = s
+		f.span, f.e.where = s, s
 	}
 	return old
 }
@@ -519,7 +519,9 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 	if len(t.first) > 0 {
 		t.first = []string{f.e.spanCode(c.Span)}
 	}
-	args := codes(f.calleeArgs(b, t, c.Args))
+	var args []string
+	reads := onlyReads(c.Fn)
+	f.e.reading(reads, func() { args = codes(f.calleeArgs(b, t, c.Args)) })
 	code := f.here(c.Span) + f.invoke(t, args)
 	if l := runTimeLiteral(c); l != nil {
 		// The literal's type is known only at run time, so a range failure
@@ -532,6 +534,16 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 		code = f.e.rt(fn) + "(" + f.e.spanCode(c.Span) + ", " + value + ", func() " + g + " { return " + code + " })"
 	}
 	return impure(f.e.conv(code, t.result(), f.view(c)))
+}
+
+// onlyReads reports whether a function is one of Std.Go that reads the Go
+// container it is given and writes nothing to it.
+func onlyReads(x core.Expr) bool {
+	if a, ok := x.(*core.DictApp); ok {
+		x = a.Fn
+	}
+	g, ok := x.(*core.Global)
+	return ok && g.Name.Module == types.GoModule && !types.GoWrites[g.Name.Name]
 }
 
 // runTimeLiteral recognises Num.fromInt and Fractional.fromFloat applied to
