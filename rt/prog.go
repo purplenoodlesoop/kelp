@@ -176,8 +176,9 @@ const TestEffect = "Std.Prelude.Test"
 // call site as an extra trailing argument, added by the emitter; the
 // operation's own type variable (the a of assertEqual) is boxed.
 type H_Test struct {
-	O_assert      func(cond bool, at Span) struct{}
-	O_assertEqual func(expected, actual any, at Span) struct{}
+	O_assert         func(cond bool, at Span) struct{}
+	O_assertEqual    func(expected, actual any, at Span) struct{}
+	O_assertNotEqual func(unexpected, actual any, at Span) struct{}
 }
 
 // H_State is the handler of Std.Prelude.State<s>.
@@ -223,6 +224,12 @@ var TestHandler = &H_Test{
 				Msg:  "assertEqual failed\n  expected: " + Show(expected) + "\n  actual:   " + Show(actual),
 				Span: at,
 			})
+		}
+		return struct{}{}
+	},
+	O_assertNotEqual: func(unexpected, actual any, at Span) struct{} {
+		if Equal(unexpected, actual) {
+			panic(&AssertError{Msg: "assertNotEqual failed\n  both are: " + Show(actual), Span: at})
 		}
 		return struct{}{}
 	},

@@ -89,8 +89,8 @@ showing[Test]() {
   Float32 c = 0.1
   Test.assertEqual("0.1", Show.show(c))
   Float32 d = 16777216
-  Test.assertEqual("1.6777216e+07", Show.show(d))
-  Test.assertEqual("[1, 2]", Show.show([c / c, c / c * 2] |> arrayMap((x) -> if x > 1.0 { 2 } else { 1 })))
+  Test.assertEqual("1.6777216e7", Show.show(d))
+  Test.assertEqual("[1, 2]", Show.show([c / c, c / c * 2] |> Functor.map((x) -> if x > 1.0 { 2 } else { 1 })))
 }
 
 bounds[Test]() {
@@ -100,7 +100,8 @@ bounds[Test]() {
   Test.assertEqual("-32768 32767", limits(b))
   Int32 c = 0
   Test.assertEqual("-2147483648 2147483647", limits(c))
-  Test.assertEqual("-9223372036854775808 9223372036854775807", limits(arrayLength([1])))
+  Int whole = 0
+  Test.assertEqual("-9223372036854775808 9223372036854775807", limits(whole))
   UInt8 d = 0
   Test.assertEqual("0 255", limits(d))
   UInt16 e = 0

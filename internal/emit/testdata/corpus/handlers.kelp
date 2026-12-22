@@ -1,6 +1,8 @@
 // Handlers: several of one effect in one match, function values under them,
 // State's three operations, abort through several levels, unreachable, Never.
 
+import Std.Array
+
 effect Ask<a> {
   a ask()
 }
@@ -55,15 +57,14 @@ Int next[State<Int>]() {
 }
 
 String take[State<Array<String>>]() {
-  State.modify((xs) -> if arrayLength(xs) == 0 {
-    ("none", xs)
-  } else {
-    (arrayGet(xs, 0), arrayFilter(xs, (x) -> x != arrayGet(xs, 0)))
+  State.modify((xs) -> match Array.get(xs, 0) {
+    Some(first) -> (first, Array.filter(xs, (x) -> x != first)),
+    None -> ("none", xs)
   })
 }
 
 Int choose[Pick](Bool b) {
-  Pick.pick(1, 2) + arrayLength(Pick.both("a", "b"))
+  Pick.pick(1, 2) + Array.length(Pick.both("a", "b"))
 }
 
 Never forever[Fail<Never>](Never n) {

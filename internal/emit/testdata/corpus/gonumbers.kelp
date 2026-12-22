@@ -1,6 +1,7 @@
 // Go's number types: named ones with arithmetic, comparison and literals, int
 // and uint inside containers, untyped constants, conversion by width.
 
+import Std.Array
 import Std.Go
 import go "time" as Time
 import go "math" as Math
@@ -29,7 +30,7 @@ durations[Go, Test]() {
   Test.assertEqual("250ms", (Time.Duration(n) * Time.Millisecond).String())
   Test.assertEqual("-1s", (-Time.Second).String())
   ds = sorted2(Time.Hour, Time.Minute)
-  Test.assertEqual("1m0s", arrayGet(ds, 0).String())
+  Test.assertEqual("1m0s", getOr(Array.get(ds, 0), Time.Second).String())
 }
 
 // The underlying type is uint32.
@@ -41,10 +42,10 @@ modes[Go, Test]() {
 }
 
 containers[Go, Test]() {
-  xs = Go.sliceToArray(Go.arrayToInts([3, 1]))
-  Test.assertEqual(4, Go.intToInt64(arrayFold(xs, 0, (n, x) -> n + x)))
+  xs = Functor.map([3, 1], Go.fromInt)
+  Test.assertEqual(4, Go.toInt(Foldable.fold(xs, 0, (n, x) -> n + x)))
   Test.assertEqual("[3, 1]", Show.show(xs))
-  Test.assert(arrayGet(xs, 0) > arrayGet(xs, 1))
+  Test.assert(getOr(Array.get(xs, 0), 0) > getOr(Array.get(xs, 1), 0))
   Go.Int top = Bounded.maximum()
   Test.assertEqual(Bounded.minimum(), top + 1)
 }

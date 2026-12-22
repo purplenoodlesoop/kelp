@@ -126,12 +126,6 @@ func N_Std_Prelude__float32FromInt(v int64) float32     { return float32(v) }
 func N_Std_Prelude__float32FromFloat(v float64) float32 { return float32(v) }
 func N_Std_Prelude__float32ToFloat(v float32) float64   { return float64(v) }
 
-func N_Std_Prelude__floatFloor(v float64) float64           { return math.Floor(v) }
-func N_Std_Prelude__floatCeiling(v float64) float64         { return math.Ceil(v) }
-func N_Std_Prelude__floatRound(v float64) float64           { return math.Round(v) }
-func N_Std_Prelude__floatSquareRoot(v float64) float64      { return math.Sqrt(v) }
-func N_Std_Prelude__floatPower(v, exponent float64) float64 { return math.Pow(v, exponent) }
-
 func N_Std_Prelude__charEq(a, b Char) bool   { return a == b }
 func N_Std_Prelude__charCmp(a, b Char) int64 { return cmpNumber(a, b) }
 func N_Std_Prelude__charShow(c Char) string  { return QuoteChar(c) }
@@ -222,7 +216,7 @@ func FloatLiteral[T any](at Span, v float64, f func() T) T {
 		if x.Type().PkgPath() != "" {
 			name = x.Type().String()
 		}
-		panic(literalError(at, strconv.FormatFloat(v, 'g', -1, 64), name))
+		panic(literalError(at, showFloatBits(v, 64), name))
 	}
 	return r
 }

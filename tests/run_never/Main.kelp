@@ -1,4 +1,5 @@
 // Cases that would need a value of Never have no arm.
+import Std.Array
 import go "fmt" as Fmt
 
 type Broken(Int code, Never never)
@@ -53,7 +54,7 @@ a absurd(Never n) {
 
 Int orElse(Result<Never, Int> result) {
   match result {
-    Ok(value) -> value + arrayLength(arrayMap(nobody(), (n) -> absurd(n) ++ ""))
+    Ok(value) -> value + Array.length(Functor.map(nobody(), (n) -> absurd(n) ++ ""))
   }
 }
 

@@ -338,7 +338,7 @@ func (g *gen) expr(t gtype, depth int) (string, any) {
 			for i, e := range av.([]int64) {
 				out[i] = e + kv.(int64)
 			}
-			return "arrayMap(" + a + ", (" + x + ") -> " + x + " + " + k + ")", out
+			return "Functor.map(" + a + ", (" + x + ") -> " + x + " + " + k + ")", out
 		}
 		a, av := g.expr(gtInt, d)
 		return "[" + a + ", " + a + "]", []int64{av.(int64), av.(int64)}
@@ -475,7 +475,7 @@ func (g *gen) intExpr(d int) (string, any) {
 		for _, e := range av.([]int64) {
 			s += e
 		}
-		return "arrayFold(" + a + ", 0, (acc, e) -> acc + e)", s
+		return "Foldable.fold(" + a + ", 0, (acc, e) -> acc + e)", s
 	case 6:
 		a, av := g.expr(gtInt, d)
 		return "dbl(" + a + ")", av.(int64) * 2
@@ -551,7 +551,7 @@ func (g *gen) intExpr(d int) (string, any) {
 		for _, e := range nv.(nestV).xs {
 			s += e
 		}
-		return "arrayFold(flatten(" + n + "), 0, (p, q) -> p + q)", s
+		return "Foldable.fold(flatten(" + n + "), 0, (p, q) -> p + q)", s
 	case 16:
 		// State.modify, whose result has a type of its own.
 		a, av := g.expr(gtInt, d)
@@ -700,7 +700,7 @@ Option<Int> noInt() {
 }
 
 Array<Int> noInts() {
-  arrayFilter([0], (x) -> x > 0)
+  Monad.flatMap([0], (x) -> if x > 0 { [x] } else { [] })
 }
 
 // The value of a literal that fits, through Int.
@@ -760,7 +760,7 @@ Nested<b> mapNested(Nested<a> n, b fn(a) change) {
 Array<a> flatten(Nested<a> n) {
   match n {
     Flat(x) -> [x],
-    Deeper(m) -> arrayFlatMap(flatten(m), (both) -> {
+    Deeper(m) -> Monad.flatMap(flatten(m), (both) -> {
       (x, y) = both
       [x, y]
     })

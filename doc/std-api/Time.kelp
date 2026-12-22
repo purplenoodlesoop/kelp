@@ -15,7 +15,7 @@ effect Clock {
 
 /// Runs the action with the system's clock. The clock may be set back while a program runs, so two
 /// readings can be in the wrong order.
-a runClock[Go, r](a fn[Clock, Go, r]() action)
+a runClock[Go, r](a fn[Clock, r]() action)
 
 /// This many milliseconds. Like the other three, a count too large for a duration, about 292 years,
 /// gives the longest one.

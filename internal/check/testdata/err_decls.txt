@@ -80,7 +80,7 @@ effect Twice {
 
 Int64 old = 1
 
-Lazy<Int> letter = 1
+Known<Int> letter = 1
 
 callsPrivate() {
   Lib._hidden()

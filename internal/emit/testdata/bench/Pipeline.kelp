@@ -1,5 +1,6 @@
 // Option/Result pipeline (bench/pipeline).
 
+import Std.Array
 import Std.Go
 import go "strconv" as Strconv
 import go "kelpbench/pipeline/acct" as Acct
@@ -12,11 +13,11 @@ Result<String, Int> parse[Go](String s) {
 }
 
 Option<Go.Ptr<Acct.Acct>> find(Array<Go.Ptr<Acct.Acct>> table, Int id) {
-  if id >= 0 && id < arrayLength(table) { Some(arrayGet(table, id)) } else { None }
+  Array.get(table, id)
 }
 
 Int total[Go](Array<String> inputs, Array<Go.Ptr<Acct.Acct>> table) {
-  arrayFold(inputs, 0, (acc, s) -> match parse(s) {
+  Foldable.fold(inputs, 0, (acc, s) -> match parse(s) {
     Ok(id) -> match find(table, id) {
       Some(a) -> acc + a.Balance,
       None -> acc

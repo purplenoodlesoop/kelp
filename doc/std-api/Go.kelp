@@ -84,7 +84,7 @@ Bool sliceSet[Go](Slice<a> slice, Prelude.Int index, a value)
 Slice<a> sliceAppend[Go](Slice<a> slice, a value)
 
 /// Runs the action on each item, without copying the slice.
-sliceForEach[Go, r](Slice<a> slice, fn[Go, r](a) action)
+sliceForEach[Go, r](Slice<a> slice, fn[r](a) action)
 
 // Maps
 
@@ -110,7 +110,7 @@ mapSet[Go](Map<k, v> map, k key, v value)
 mapRemove[Go](Map<k, v> map, k key)
 
 /// Runs the action on each entry, in no particular order, without copying the map.
-mapForEach[Go, r](Map<k, v> map, fn[Go, r](k, v) action)
+mapForEach[Go, r](Map<k, v> map, fn[r](k, v) action)
 
 // Fixed-size arrays
 

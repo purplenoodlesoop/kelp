@@ -29,7 +29,7 @@ The compiler reports these as "part of the language but not built yet"
 
 - creating Go structs and interfaces; converting to a Go type other than a
   number type; `P.T(...value, Field = x)`;
-- `Lazy`, and derivation.
+- derivation.
 
 Also missing: functions passed to Go may require only `Go`, and a Kelp
 function is rejected where Go wants a named function type
@@ -41,7 +41,8 @@ function is rejected where Go wants a named function type
    done, it unblocks most of the library.
 2. The standard library. The approved API is in `doc/std-api/`, and "Order of
    building" in its README splits it into rows that several people can take
-   without touching the same files.
+   without touching the same files. Row 1, `Array`, and the slices of `Go` are
+   built.
 3. Complete Go interop, including the importer's
    remaining work (`kelp.facts`, purity for error results and copied slices,
    whole-program read-only variables, following function values, cache

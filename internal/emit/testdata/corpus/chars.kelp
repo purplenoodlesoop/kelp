@@ -19,7 +19,7 @@ String kind(Char c) {
 }
 
 Int vowels(Array<Char> cs) {
-  arrayFold(cs, 0, (n, c) -> match Some(c) {
+  Foldable.fold(cs, 0, (n, c) -> match Some(c) {
     Some('a') -> n + 1,
     Some('e') -> n + 1,
     else -> n

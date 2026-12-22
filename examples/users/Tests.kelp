@@ -2,6 +2,7 @@
 // them are pure: State, UsersRepository and Fail are handled inside each
 // test.
 
+import Std.Array
 import Users (User)
 import InMemory
 
@@ -32,7 +33,7 @@ renameFailsForAMissingUser[Test]() {
 createFailsForATakenId[Test]() {
   (result, users) = InMemory.runInMemory([ann], () -> try(() -> Users.create("1", "Bea")))
   Test.assertEqual(Err("a user with id 1 already exists"), result)
-  Test.assert(arrayLength(users) == 1)
+  Test.assert(Array.length(users) == 1)
 }
 
 // Functor, a class with a higher-kinded parameter, at Option and at Array.

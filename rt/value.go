@@ -1,6 +1,7 @@
 package rt
 
 import (
+	"math"
 	"sync"
 	"sync/atomic"
 )
@@ -35,3 +36,6 @@ func MapSlice[A, B any](xs []A, f func(A) B) []B {
 	}
 	return out
 }
+
+// NegativeZero is the literal -0.0.
+func NegativeZero() float64 { return math.Copysign(0, -1) }

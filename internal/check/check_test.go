@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -15,14 +16,17 @@ import (
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
 	"kelp/internal/iface"
+	"kelp/internal/stdlist"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
-// stdModules are the standard library modules in dependency order.
-var stdModules = []string{"Std.Prelude", "Std.Go"}
+// stdModules are the standard library modules in dependency order, set by
+// loadStd. Those that import Go packages are left out: the importer here is a
+// fake, and the end-to-end tests check them.
+var stdModules []string
 
 var (
 	stdOnce  sync.Once
@@ -32,8 +36,6 @@ var (
 	stdSrc   map[string][]byte
 )
 
-func stdFile(module string) string { return "$std/" + strings.ReplaceAll(module, ".", "/") + ".kelp" }
-
 // loadStd checks the standard library once, in dependency order.
 func loadStd() {
 	stdOnce.Do(func() {
@@ -41,14 +43,19 @@ func loadStd() {
 		stdCore = map[string]*core.Module{}
 		stdDiags = map[string][]diag.Diagnostic{}
 		stdSrc = map[string][]byte{}
-		for _, mod := range stdModules {
-			path := filepath.Join("..", "..", "std", strings.ReplaceAll(mod, ".", "/")+".kelp")
-			src, err := os.ReadFile(path)
-			if err != nil {
-				panic(err)
+		all, err := stdlist.Load()
+		if err != nil {
+			panic(err)
+		}
+		skipped := map[string]bool{}
+		for _, std := range all {
+			mod, m := std.Name, std.AST
+			if len(std.Go) > 0 || slices.ContainsFunc(std.Std, func(d string) bool { return skipped[d] }) {
+				skipped[mod] = true
+				continue
 			}
-			stdSrc[stdFile(mod)] = src
-			m, pds := syntax.Parse(stdFile(mod), src)
+			stdModules = append(stdModules, mod)
+			stdSrc[std.File] = std.Src
 			deps := map[string]*iface.Interface{}
 			for k, v := range stdIface {
 				deps[k] = v
@@ -57,7 +64,7 @@ func loadStd() {
 			res, ds := Check(cfg, m)
 			stdIface[mod] = res.Interface
 			stdCore[mod] = res.Core
-			stdDiags[mod] = append(pds, ds...)
+			stdDiags[mod] = append(std.Diag, ds...)
 		}
 	})
 }

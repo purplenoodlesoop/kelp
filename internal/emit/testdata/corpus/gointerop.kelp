@@ -22,7 +22,7 @@ String describe[Go](Result<Go.Error, Int> r) {
 }
 
 String join(Array<String> xs) {
-  arrayFold(xs, "", (acc, x) -> acc ++ x ++ "/")
+  Foldable.fold(xs, "", (acc, x) -> acc ++ x ++ "/")
 }
 
 errorsAsFail[Go, Test]() {
@@ -37,7 +37,7 @@ callbacks[Go, Test]() {
 }
 
 goFuncResults[Go, Test]() {
-  s = Go.stringsToSlice(["x", "y", "z"])
+  s = Go.arrayToSlice(["x", "y", "z"])
   swap = Reflect.Swapper(s)
   swap(0, 2)
   Test.assertEqual("z/y/x/", join(Go.sliceToArray(s)))
@@ -58,10 +58,10 @@ constants[Go, Test]() {
 }
 
 goInts[Go, Test]() {
-  xs = Go.arrayToInts([3, 1, 2])
+  xs = Go.arrayToSlice(Functor.map([3, 1, 2], Go.fromInt))
   Sort.Ints(xs)
-  Test.assertEqual([1, 2, 3], Go.intsToArray(xs))
-  Test.assertEqual(5, Go.intToInt64(Go.int64ToInt(5)))
+  Test.assertEqual([1, 2, 3], Functor.map(Go.sliceToArray(xs), Go.toInt))
+  Test.assertEqual(5, Go.toInt(Go.fromInt(5)))
 }
 
 errorValues[Go, Test]() {

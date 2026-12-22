@@ -668,3 +668,12 @@ have no `Show`; a `rune` that is not a character crashes at the boundary;
 interpolating a type variable goes through `Show`. Left for stage 4: a function
 in `Std.Go` that turns a Go named number into an `Int`, and `uintptr`, decided
 together with `unsafe.Pointer`.
+
+## Points from building the prelude, 2026-12-22
+
+Settled while building: `Hash` joins the constraints that let an integer
+literal default to `Int`, so `Set.fromArray([1, 2])` compiles; `Hash.hash`
+takes a seed, which keeps it pure and lets collections protect themselves
+against crafted keys; a Go map whose keys Go cannot compare is a compile error.
+Library modules may call pure Go functions from small natives until the checker
+uses the purity results.

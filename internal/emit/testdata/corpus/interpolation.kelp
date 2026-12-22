@@ -1,5 +1,7 @@
 // String interpolation: a String as it is, anything else through Show.
 
+import Std.Array
+
 type Point(Int x, Int y)
 
 instance Show<Point> {
@@ -55,7 +57,7 @@ severalLines[Test]() {
 }
 
 order[Test]() {
-  (text, seen) = runState([], () -> match "${Ask.ask(1)} ${arrayLength([Ask.ask(2)])} ${Ask.ask(3)}" {
+  (text, seen) = runState([], () -> match "${Ask.ask(1)} ${Array.length([Ask.ask(2)])} ${Ask.ask(3)}" {
     Ask.ask(n) -> {
       State.update((xs) -> xs ++ [n])
       "a${n}"
