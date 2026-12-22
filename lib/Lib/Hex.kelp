@@ -1,0 +1,9 @@
+/// Bytes as hexadecimal text, over Go's `encoding/hex`.
+
+import Std.Bytes (Bytes)
+import go "encoding/hex" as Hex
+
+/// Two lower-case digits for each byte.
+String encode(Bytes bytes) {
+  Hex.EncodeToString(Bytes.toArray(bytes))
+}
