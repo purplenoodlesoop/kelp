@@ -194,7 +194,7 @@ let
   workflow-check =
     pkgs.runCommandLocal "workflow-check" { nativeBuildInputs = [ pkgs.actionlint ]; }
       ''
-        actionlint ${../.github/workflows/check.yml}
+        actionlint ${../.github/workflows}/*.yml
         touch "$out"
       '';
   checks = goTests // {
