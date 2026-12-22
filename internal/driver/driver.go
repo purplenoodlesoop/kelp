@@ -83,10 +83,11 @@ type Options struct {
 	Stats *Stats
 
 	// Test hooks; zero values select the real implementations.
-	fe    frontend // the compiler phases of the other packages
-	stdFS fs.FS    // the standard library source root (holding Std/...)
-	libFS fs.FS    // the wrapper library source root (holding Lib/...)
-	exeFP string   // the compiler fingerprint
+	fe       frontend // the compiler phases of the other packages
+	stdFS    fs.FS    // the standard library source root (holding Std/...)
+	packages []string // the packages' directories, in place of $KELP_PACKAGES
+	libFS    fs.FS    // the wrapper library source root (holding Lib/...)
+	exeFP    string   // the compiler fingerprint
 }
 
 // Check type-checks the modules named by paths (files, or directories

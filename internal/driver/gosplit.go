@@ -46,11 +46,12 @@ type goFile struct {
 }
 
 type goDecl struct {
-	node ast.Decl
-	name string // "" for a method, an init function and imports
-	fn   *ast.FuncDecl
-	recv string // the type of a method
-	from int    // offset of the first byte, with the comments before it
+	node  ast.Decl
+	name  string // "" for a method, an init function and imports
+	fn    *ast.FuncDecl
+	recv  string   // the type of a method
+	fills []string // the variables an init function assigns to
+	from  int      // offset of the first byte, with the comments before it
 }
 
 func parseGo(src []byte) (*goFile, error) {
@@ -73,6 +74,8 @@ func parseGo(src []byte) (*goFile, error) {
 				gd.recv = receiver(d.Recv.List[0].Type)
 			} else if d.Name.Name != "init" {
 				gd.name = d.Name.Name
+			} else {
+				gd.fills = assigned(d.Body)
 			}
 		case *ast.GenDecl:
 			if d.Tok == token.IMPORT {
@@ -98,6 +101,24 @@ func parseGo(src []byte) (*goFile, error) {
 		}
 	}
 	return g, nil
+}
+
+// assigned lists the variables whose fields a body assigns to: an instance's
+// dictionary is a variable that an init function fills.
+func assigned(body *ast.BlockStmt) []string {
+	var out []string
+	for _, st := range body.List {
+		if a, ok := st.(*ast.AssignStmt); ok {
+			for _, l := range a.Lhs {
+				if f, ok := l.(*ast.SelectorExpr); ok {
+					if x, ok := f.X.(*ast.Ident); ok && !slices.Contains(out, x.Name) {
+						out = append(out, x.Name)
+					}
+				}
+			}
+		}
+	}
+	return out
 }
 
 // receiver is the name of a method's type, without "*" and type arguments.
@@ -227,7 +248,7 @@ func splitImpl(src, api []byte, pkg string, reduced []string) ([]byte, error) {
 		}
 		keep[d] = true
 		for _, m := range g.decls {
-			if m.recv != "" && m.recv == d.name {
+			if d.name != "" && (m.recv == d.name || slices.Contains(m.fills, d.name)) {
 				visit(m)
 			}
 		}

@@ -237,6 +237,8 @@ type fixture struct {
 	dir string
 	fe  *fakeFrontend
 	fp  string
+	// packages are the directories of the Kelp packages.
+	packages []string
 }
 
 func newFixture(t *testing.T, files map[string]string) *fixture {
@@ -261,7 +263,7 @@ func (fx *fixture) write(name, content string) {
 }
 
 func (fx *fixture) options() *Options {
-	return &Options{Dir: fx.dir, fe: fx.fe, stdFS: fakeStd, exeFP: fx.fp, Stats: &Stats{}}
+	return &Options{Dir: fx.dir, fe: fx.fe, stdFS: fakeStd, exeFP: fx.fp, packages: append([]string{}, fx.packages...), Stats: &Stats{}}
 }
 
 func (fx *fixture) check(paths ...string) ([]diag.Diagnostic, *Stats) {

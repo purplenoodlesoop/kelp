@@ -4,7 +4,7 @@
 { pkgs, kelp }:
 let
   inherit (pkgs) lib;
-  buildProgram = import ./program.nix { inherit pkgs kelp; };
+  buildProgram = import ./build-program.nix { inherit pkgs kelp; };
   reduce = import ./reduce.nix { inherit lib; };
 
   tests = ../tests;

@@ -1,4 +1,9 @@
-{ pkgs, lib, ... }:
+{
+  pkgs,
+  lib,
+  nixpkgs,
+  ...
+}:
 let
   inherit (lib) fileset;
 
@@ -81,7 +86,9 @@ let
     passthru.lib = { inherit buildProgram; };
   };
 
-  buildProgram = import ./program.nix { inherit pkgs kelp; };
+  buildProgram = import ./build-program.nix { inherit pkgs kelp; };
+
+  projects = import ./project-check.nix { inherit pkgs nixpkgs kelp; };
 
   per-module = import ./program-check.nix { inherit pkgs kelp; };
 
@@ -198,6 +205,7 @@ let
             ../std
             ../lib
             (fileset.fileFilter (file: file.hasExt "kelp") ../examples)
+            (fileset.fileFilter (file: file.hasExt "kelp") ../template)
           ];
         };
       }
@@ -247,11 +255,11 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.lib = { inherit buildProgram; };
     output.checks = {
       inherit
         kelp
         per-module
+        projects
         e2e
         corpus
         cgo-program

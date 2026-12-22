@@ -141,4 +141,19 @@ design only.
 - Tests are found by their header, `name[Test]()`. One whose requirement is an alias, or that has effects, is run by the module's `-other` check, so no test is missed. A pure test the scan found must exist in the compiled module. Tests run through the driver's runner, with its timeouts; those of the `-other` check run in a copy of the project, whose files they may read.
 - The facts of `kelp.facts` are checked once, with the program's Go packages, not in each module.
 - The source of a module is carried inside its derivations (`passAsFile`), not in store files of their own, which Nix would write one by one.
+- An `init` function goes where the variable it fills goes: a body can make the compiler derive an instance, whose dictionary then belongs to the implementation.
+- The Go packages are those of the whole project, not of each program, so that its programs and tests share the modules that import Go packages. One consequence: if any module of the project uses cgo, all its programs that import Go packages are linked with C.
 - `checks.per-module` builds every end-to-end case that runs a program or tests, `examples/http` and `tests/nix_modules` this way, and compares them with the output expected of `kelp run` and `kelp test`.
+
+## Projects and packages
+
+`kelp.lib.project` (nix/project.nix, nix/deps.nix) and packages.go.
+
+- A flake says what it is as a package in `lib.kelpPackage`: its source, its packages and its C libraries. `lib` is an output Nix does not warn about.
+- The shell tells `kelp` where the packages are in `KELP_PACKAGES`, a list of directories like `PATH`. Nothing else is needed: a package's name, modules and Go modules are read from the directory, in the same way by `kelp` and by the Nix library.
+- Two versions of one package are an error that says to make one input follow the other; the same content reached by two ways is one package.
+- A package is compiled with the project's compiler, whatever its own flake pins. Modules of a package that import no Go package give the same derivations in every project; the others depend on the project's Go packages.
+- A package cannot import Go code of its own module (E0016), because the program's `go.mod` does not provide it.
+- **The hash of the Go modules.** go.sum pins the modules, but by a hash of the file list of each zip file, and Nix needs a hash of what it will write before it fetches anything; the one cannot be computed from the other. Of the honest ways, `nix run .#deps` writing `vendor.hash` was chosen: a file nobody edits, next to go.sum, which says the same. The derivation's name holds a hash of go.mod and go.sum, so that a `vendor.hash` left from before a change fails instead of giving the old modules. The other ways were a generated file with a hash per module, which only makes more to commit, and fetching while evaluating, which is import-from-derivation. A committed `vendor` directory needs no hash.
+- Tests get files of other inputs through a variable and not in the project's directory, where they would look like part of it and could hide a file of the project.
+- `checks.projects` evaluates the flakes of `examples/todo`, `examples/greeting`, `examples/greeter` and `template` as a user would, builds all their checks and programs, and runs the edit loop with the shell's variables.

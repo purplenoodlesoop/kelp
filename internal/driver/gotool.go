@@ -144,6 +144,9 @@ func (b *moduleBuild) goStd() error {
 // go-std, and asks the importer everything the checker may ask about them, so
 // that its cache answers in every module's step.
 func (b *moduleBuild) goPackagesStep() error {
+	if err := b.checkPackageMods(); err != nil {
+		return err
+	}
 	needs := func(p goPackage) bool { return !p.Standard && len(p.CgoFiles) > 0 }
 	list, err := b.goCommand(b.project, b.stepEnv(true), append([]string{"list", "-e", "-deps", "-json=ImportPath,Standard,CgoFiles", "--"}, b.args...)...)
 	if err != nil {
@@ -203,6 +206,34 @@ func (b *moduleBuild) goPackagesStep() error {
 				return data
 			}}
 		}
+	}
+	return nil
+}
+
+// checkPackageMods checks the project's go.mod against those of the Kelp
+// packages the program uses, as checkWrapperDeps does in kelp build.
+func (b *moduleBuild) checkPackageMods() error {
+	goMod, err := os.ReadFile(filepath.Join(b.project, "go.mod"))
+	if err != nil {
+		return err
+	}
+	p := &project{goMod: goMod}
+	s := &session{proj: p, g: &graph{mods: map[string]*module{}}}
+	for _, file := range b.packageMods {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		pkg := &kelpPackage{}
+		if pkg.name, pkg.requires, err = packageGoMod(data); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		s.g.mods[pkg.name] = &module{source: &source{module: pkg.name, file: "go.mod", pkg: pkg}}
+		s.g.order = append(s.g.order, pkg.name)
+	}
+	s.checkWrapperDeps()
+	if ds := s.diags.Sorted(); len(ds) > 0 {
+		return &moduleFailed{diags: ds, source: func(string) []byte { return nil }}
 	}
 	return nil
 }

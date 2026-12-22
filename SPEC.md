@@ -1688,6 +1688,25 @@ a small cache of their own because a rebuild takes a fraction of a second; they
 find the packages through the shell. `go.mod` stays, since Go's own tools need
 it, and Nix fetches what it names.
 
+- `main` may name several programs, `main = { server = "Server"; ctl = "Ctl";
+  }`. Each is a package, with `<name>-release` beside it; `default` and
+  `release` hold all of them.
+- The result is an ordinary set, so a flake built some other way can take
+  `.packages.<system>` and `.checks.<system>` from it.
+- A package is named by the module path of its `go.mod`. A program and its
+  packages share one set of module names, and a name taken twice is an error
+  that names both. A package does not see the project's modules. The Go modules
+  it requires must be in the project's `go.mod`, and `deps` adds them; its C
+  libraries come along by themselves.
+- `nix run .#deps` is what to run after importing a new Go package: it completes
+  `go.mod` and `go.sum`, and writes `vendor.hash`, the hash Nix needs to fetch
+  the modules. A project with a `vendor` directory needs no hash.
+- `testFiles = { "vectors.json" = ...; }` gives tests files from outside the
+  project, in the directory that the variable `KELP_TEST_FILES` names, in the
+  shell and in the checks alike.
+- `cgoInputs`, and `testFiles` too, may be functions of nixpkgs, `pkgs: [
+  pkgs.zlib ]`.
+
 ### Per-module Nix
 
 `kelp.lib.buildProgram { src = ./.; main = "Main"; }`, where `kelp` is the
