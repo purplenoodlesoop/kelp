@@ -1,0 +1,1 @@
+{"command": "test", "flags": ["--seed", "1"], "want": {"exit": 0, "diagnostics": []}}

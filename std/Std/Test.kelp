@@ -8,7 +8,7 @@ import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)
 import Std.SortedSet (SortedSet)
-import Std.Time (Duration, Instant)
+import Std.Time (Date, Duration, Instant)
 
 // The natives are in rt/test.go. A generator is a pure function of a seed and a size: the random
 // numbers are computed from the seed alone, the same on every platform, and `--seed` sets the seed
@@ -37,6 +37,12 @@ forAll[Test, Arbitrary<a>, r](fn[Test, r](a) property) {
 /// `forAll` with the number of values to try.
 forAllWith[Test, Arbitrary<a>, r](Int count, fn[Test, r](a) property) {
   _cases(Arbitrary.generator(), property, _seed(), 0, count)
+}
+
+/// `forAll` with values from the generator, for a property that holds only for some values of a
+/// type. A failing input is looked for again at smaller sizes, so it is made by the same generator.
+forAllOf[Test, r](Generator<a> generator, fn[Test, r](a) property) {
+  _casesOf(generator, property, _seed(), 0, 100)
 }
 
 /// A number from `start` up to but not including `end`; always `start` when `end` is not larger.
@@ -89,6 +95,43 @@ _cases[Test, Arbitrary<a>, r](
         shrinks
       ) = _smallest(value, (candidate) -> _passes(() -> property(candidate)), 0, 5000)
       _report(_describe(smallest), seed, index + 1, shrinks, () -> property(smallest))
+    }
+  }
+}
+
+_casesOf[Test, r](
+  Generator<a> generator,
+  fn[Test, r](a) property,
+  Int seed,
+  Int index,
+  Int count
+) {
+  if index < count {
+    size = _size(index, count)
+    value = _generate(generator, _mix(seed, index), size)
+    if _passes(() -> property(value)) {
+      _casesOf(generator, property, seed, index + 1, count)
+    } else {
+      passes = (candidate) -> _passes(() -> property(candidate))
+      (smallest, shrinks) = match _smaller(generator, passes, _mix(seed, index), size, 0) {
+        Some(found) -> (found, 1),
+        None -> (value, 0)
+      }
+      _report(_describe(smallest), seed, index + 1, shrinks, () -> property(smallest))
+    }
+  }
+}
+
+// The first failing value among a few of each size below the one given, the smallest sizes first.
+Option<a> _smaller[r](Generator<a> generator, Bool fn[r](a) passes, Int seed, Int below, Int try) {
+  if try >= below * 5 {
+    None
+  } else {
+    value = _generate(generator, _mix(seed, try), try / 5)
+    if passes(value) {
+      _smaller(generator, passes, seed, below, try + 1)
+    } else {
+      Some(value)
     }
   }
 }
@@ -301,6 +344,28 @@ instance Arbitrary<Instant> {
       (simpler) -> simpler != value
     )
   }
+}
+
+// A day near 1970 by the size, or any of the years 1 to 9999.
+instance Arbitrary<Date> {
+  generator() {
+    Generator(run = (seed, size) -> {
+      days = if _between(_mix(seed, 0), 0, 10) == 0 {
+        _between(_mix(seed, 1), -719_162, 2_932_897)
+      } else {
+        _between(_mix(seed, 1), -size * size, size * size + 1)
+      }
+      Time.addDays(_epoch(), days)
+    })
+  },
+  shrink(value) {
+    Functor.map(_shrinkInt(Time.daysBetween(_epoch(), value)), (days) ->
+      Time.addDays(_epoch(), days))
+  }
+}
+
+Date _epoch() {
+  Time.dateIn(Time.fromUnix(0), Time.utc)
 }
 
 Duration _duration(Int seed, Int size) {

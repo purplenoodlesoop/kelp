@@ -2,38 +2,40 @@
 
 import Std.Array
 import Std.Int
-import Std.Time (Instant)
+import Std.Json (JsonError)
+import Std.Time (Date)
 import App
-import Format
 import Todo (Task)
 
 Array<Task> many(Int count) {
-  Functor.map(
-    Array.range(0, count),
-    (
-      n
-    ) -> Task(
+  Functor.map(Array.range(0, count), (n) ->
+    Task(
       id = n + 1,
       title = "task number ${n}",
       created = Time.fromUnix(1_800_000_000 + n),
-      due = if n % 3 == 0 { Some(Time.fromUnix(1_800_000_000 + n * 3600)) } else { None },
+      due = if n % 3 == 0 { Some(day(n)) } else { None },
       completed = if n % 5 == 0 { Some(Time.fromUnix(1_800_000_000)) } else { None }
-    )
-  )
+    ))
+}
+
+Date day(Int later) {
+  Time.addDays(Time.dateIn(Time.fromUnix(1_800_000_000), Time.utc), later)
 }
 
 encodeAThousand[Bench]() {
   tasks = many(1000)
-  Bench.measure(() -> Format.encode(tasks))
+  Bench.measure(() -> Json.encode(tasks))
 }
 
 decodeAThousand[Bench]() {
-  text = Format.encode(many(1000))
-  Bench.measure(() -> try(() -> Format.decode(text)))
+  text = Json.encode(many(1000))
+  Bench.measure(() -> {
+    Result<JsonError, Array<Task>> tasks = try(() -> Json.decode(text))
+    tasks
+  })
 }
 
 listAThousand[Bench]() {
   tasks = many(1000)
-  now = Time.fromUnix(1_800_000_000)
-  Bench.measure(() -> App.listing(tasks, True, now))
+  Bench.measure(() -> App.listing(tasks, True, day(0)))
 }

@@ -2,23 +2,32 @@
 /// time.
 
 import Std.Array
+import Std.File (FileError)
 import Std.String
 import Std.Test
-import Std.Time (Clock, Instant)
+import Std.Json (JsonError)
+import Std.Time (Clock, Date, Instant)
 import App
 import Command (Command, UsageError)
-import Format (FormatError)
-import Store (TaskStore)
+import Store (StoreError, TaskStore)
 import Todo (Task, TaskError)
 
-Instant day(String text) {
-  match Time.parse("${text}T00:00:00Z") {
-    Some(instant) -> instant,
+Date day(String text) {
+  match Time.parseDate(text) {
+    Some(date) -> date,
     None -> unreachable("not a day: ${text}")
   }
 }
 
-Instant noon = Time.add(day("2026-12-22"), Time.hours(12))
+/// Noon on a day, in UTC.
+Instant noonOn(String text) {
+  match Time.at(day(text), 12, 0, Time.utc) {
+    Some(instant) -> instant,
+    None -> unreachable("noon is on every clock")
+  }
+}
+
+Instant noon = noonOn("2026-12-22")
 
 /// What a command says and the tasks it leaves, run at `now`.
 (Result<TaskError, String>, Array<Task>) at(
@@ -34,7 +43,7 @@ Instant noon = Time.add(day("2026-12-22"), Time.hours(12))
 
 String perform[TaskStore, Clock, Fail<TaskError>](Array<String> arguments) {
   match try(() -> Command.parse(arguments)) {
-    Ok(command) -> App.perform(command),
+    Ok(command) -> App.perform(command, Time.utc),
     Err(error) -> Command.errorMessage(error)
   }
 }
@@ -88,24 +97,21 @@ theListShowsOpenTasksByDay[Test]() {
       ["done", "4"]
     ]
   )
-  open = String.join(
-    [
-      "3  [ ]  2026-12-20  late  (overdue)",
-      "2  [ ]  2026-12-23  tomorrow",
-      "1  [ ]              someday"
-    ],
-    "\n"
-  )
+  open = """
+    3  [ ]  2026-12-20  late  (overdue)
+    2  [ ]  2026-12-23  tomorrow
+    1  [ ]              someday
+    """
   (said, _) = at(noon, tasks, ["list"])
   Test.assertEqual(Ok(open), said)
   (all, _) = at(noon, tasks, ["list", "--all"])
-  Test.assertEqual(Ok(open ++ "\n4  [x]              old"), all)
+  Test.assertEqual(Ok("${open}\n4  [x]              old"), all)
 }
 
 aTaskIsOverdueOnlyAfterItsDay[Test]() {
   tasks = after([["add", "a", "--due", "2026-12-22"]])
   (today, _) = at(noon, tasks, ["stats"])
-  (tomorrow, _) = at(day("2026-12-23"), tasks, ["stats"])
+  (tomorrow, _) = at(noonOn("2026-12-23"), tasks, ["stats"])
   Test.assertEqual(Ok("1 open (0 overdue), 0 done"), today)
   Test.assertEqual(Ok("1 open (1 overdue), 0 done"), tomorrow)
 }
@@ -136,22 +142,28 @@ commandLinesThatAreNotUnderstood[Test]() {
 
 // The file holds what was saved, whatever the titles and times are.
 
+// The file is JSON derived from the types: what is saved is read back.
 savedTasksAreReadBack[Test]() {
-  Test.forAll(
-    (
-      Array<Task> tasks
-    ) -> Test.assertEqual(Ok(tasks), try(() -> Format.decode(Format.encode(tasks))))
-  )
+  Test.forAll((Array<Task> tasks) -> {
+    Result<JsonError, Array<Task>> back = try(() -> Json.decode(Json.encode(tasks)))
+    Test.assertEqual(Ok(tasks), back)
+  })
 }
 
-aDamagedLineIsNamed[Test]() {
-  good = "1\t2026-12-22T00:00:00Z\t\t\ta\n"
-  Test.assertEqual(
-    Err(FormatError(line = 2, reason = "expected 5 fields separated by tabs")),
-    try(() -> Format.decode(good ++ "oops\n"))
-  )
-  Test.assertEqual(
-    Err(FormatError(line = 1, reason = "not a time: soon")),
-    try(() -> Format.decode("1\tsoon\t\t\ta\n"))
-  )
+// The one test that uses the real file system: the store itself.
+theFileStoreKeepsTasksAndNamesADamagedFile[Test, Go]() {
+  match try(() -> File.temporary((folder) -> theFileStore("${folder}/todo.json"))) {
+    Ok(_) -> (),
+    Err(error) -> unreachable(File.errorMessage(error))
+  }
+}
+
+theFileStore[Test, Go, Fail<FileError>](String path) {
+  Result<StoreError, Array<Task>> missing = try(() -> Store.loadFile(path))
+  Test.assertEqual(Ok([]), missing)
+  File.write(path, "[{")
+  match try(() -> Store.loadFile(path)) {
+    Ok(_) -> Test.assert(False),
+    Err(error) -> Test.assert(String.startsWith(Store.errorMessage(error), "${path}: "))
+  }
 }

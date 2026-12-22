@@ -1448,8 +1448,6 @@ Approved for now:
 - No GADTs, type families or higher-rank types.
 - No type holes and no type annotation on an expression; a typed binding
   does that.
-- `Time` has no calendar dates or time zones until a rewrite needs them; Go's
-  `time` package serves meanwhile.
 - No local mutable variables or mutable arrays; the compiler's in-place
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
@@ -1614,8 +1612,8 @@ underneath where the Go function is pure.
   `Set` are written in Kelp on one native array primitive; natives never take
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.
-- `Time` has durations, instants, RFC 3339 text and an effect `Clock`.
-  Calendar dates and time zones are added when the first rewrite needs them; `Random` is an effect
+- `Time` has durations, instants, RFC 3339 text, calendar days (`Date`) with
+  zones of the IANA database, and an effect `Clock`; `Random` is an effect
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a

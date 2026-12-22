@@ -29,6 +29,15 @@ write[Go, Fail<FileError>](String path, String text) {
   _check(path, status, message)
 }
 
+/// Makes the text the whole content of the file, creating it when it is missing, so that it is
+/// never found half written: the text goes to a new file in the same folder, which then takes the
+/// place of the old one. A file keeps its permissions, and a link keeps pointing at the file. Use
+/// it rather than `write` for what must not be lost.
+replace[Go, Fail<FileError>](String path, String text) {
+  (status, message) = _replace(path, text)
+  _check(path, status, message)
+}
+
 /// Adds the text at the end of the file, creating it when it is missing.
 append[Go, Fail<FileError>](String path, String text) {
   (status, message) = _append(path, text)
@@ -113,6 +122,8 @@ _removeFolder[Go, Fail<FileError>](String folder) {
 (Int, String) _read[Go](String path)
 
 (Int, String) _write[Go](String path, String text)
+
+(Int, String) _replace[Go](String path, String text)
 
 (Int, String) _append[Go](String path, String text)
 

@@ -344,3 +344,49 @@ messages[Test]() {
   Test.assertEqual("a: not UTF-8 text", File.errorMessage(FileNotText(path = "a")))
   Test.assertEqual("a: disk full", File.errorMessage(FileFailed(path = "a", message = "disk full")))
 }
+
+replaceWritesTheWholeFile[Test, Go]() {
+  inFolder((folder) -> {
+    path = "${folder}/a.txt"
+    File.replace(path, "first")
+    Test.assertEqual("first", File.read(path))
+    File.replace(path, "second, longer")
+    Test.assertEqual("second, longer", File.read(path))
+    File.replace(path, "")
+    Test.assertEqual("", File.read(path))
+    // Nothing else is left beside it.
+    Test.assertEqual(["a.txt"], File.list(folder))
+  })
+}
+
+replaceKeepsPermissionsAndLinks[Test, Go]() {
+  inFolder((folder) -> {
+    path = "${folder}/a.txt"
+    link = "${folder}/link"
+    File.write(path, "old")
+    mapError(() -> Os.Chmod(path, 0o600), (error) -> File.FileDenied(path))
+    mapError(() -> Os.Symlink(path, link), (error) -> File.FileDenied(path = link))
+    File.replace(link, "new")
+    Test.assertEqual("new", File.read(path))
+    Test.assertEqual(["a.txt", "link"], File.list(folder))
+    info = mapError(() -> Os.Lstat(link), (error) -> File.FileDenied(path = link))
+    Test.assert(!info.IsDir())
+    mode = mapError(() -> Os.Stat(path), (error) -> File.FileDenied(path))
+    Test.assertEqual("-rw-------", mode.Mode().String())
+  })
+}
+
+replaceFailsAsWriteDoes[Test, Go]() {
+  inFolder((folder) -> {
+    Test.assertEqual(
+      Err("${folder}/no/file: not found"),
+      attempt(() -> File.replace("${folder}/no/file", "x"))
+    )
+    File.createFolder("${folder}/sub")
+    match attempt(() -> File.replace("${folder}/sub", "x")) {
+      Ok(_) -> Test.assert(False),
+      Err(_) -> ()
+    }
+    Test.assertEqual(["sub"], File.list(folder))
+  })
+}

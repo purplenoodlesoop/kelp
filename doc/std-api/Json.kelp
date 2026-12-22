@@ -9,7 +9,7 @@ import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)
 import Std.SortedSet (SortedSet)
-import Std.Time (Instant)
+import Std.Time (Date, Instant)
 
 /// Any JSON value. Decode to it when the shape is not known in advance.
 type Json =
@@ -102,6 +102,8 @@ class JsonKey<k> {
 // instance FromJson<Option<a>>[FromJson<a>]
 // instance ToJson<Instant>
 // instance FromJson<Instant>
+// instance ToJson<Date>
+// instance FromJson<Date>
 // instance ToJson<Map<k, v>>[JsonKey<k>, ToJson<v>]
 // instance FromJson<Map<k, v>>[JsonKey<k>, Hash<k>, FromJson<v>]
 // instance ToJson<SortedMap<k, v>>[JsonKey<k>, ToJson<v>]
@@ -114,5 +116,5 @@ class JsonKey<k> {
 // instance JsonKey<String>
 // instance JsonKey<Int>
 //
-// `JsonKey` is also for every other integer type. An `Instant` is the text `Time.format` gives. A
+// `JsonKey` is also for every other integer type. An `Instant` is the text `Time.format` gives, a `Date` that of `Time.formatDate`. A
 // `UInt64` larger than the largest `Int` is text, since other readers would round it.
