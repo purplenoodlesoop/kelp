@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	connectrpc.com/connect v1.21.1
+	github.com/tailscale/peercred v0.0.0-20250107143737-35a0c7bd7edc
 	golang.org/x/net v0.60.0
 	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
