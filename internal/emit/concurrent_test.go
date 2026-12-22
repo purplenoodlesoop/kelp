@@ -1,7 +1,7 @@
 package emit
 
 // Concurrency: the programs of testdata/concurrent, whose tests must pass in
-// an ordinary build and under Go's race detector.
+// development and in release builds, and under Go's race detector as well.
 
 import (
 	"os"
@@ -69,11 +69,18 @@ var helpOnce = sync.OnceValues(func() (goimport.Importer, error) {
 	if err := os.WriteFile(filepath.Join(dir, "help", "help.go"), src, 0o644); err != nil {
 		return nil, err
 	}
-	return goimport.New(goimport.Config{Dir: dir, Env: goEnv(), CacheDir: "off"}), nil
+	return goimport.New(goimport.Config{Dir: dir, Env: goEnv()}), nil
 })
 
 // concurrentProject emits the files, which may import example.org/t/help.
 func concurrentProject(t *testing.T, files map[string]string) (dir string, mods []*core.Module) {
+	t.Helper()
+	return concurrentBuild(t, files, false)
+}
+
+// concurrentBuild is concurrentProject for a development or a release build,
+// of which the modules are then the one that the optimizer made.
+func concurrentBuild(t *testing.T, files map[string]string, release bool) (dir string, mods []*core.Module) {
 	t.Helper()
 	goTool(t)
 	imp, err := helpOnce()
@@ -85,6 +92,9 @@ func concurrentProject(t *testing.T, files map[string]string) (dir string, mods 
 		t.Fatal(err)
 	}
 	mods = compileKelpWith(t, files, imp)
+	if release {
+		mods = optimize(t, mods, "")
+	}
 	return project(t, mods, map[string]string{"help/help.go": string(src)}), mods
 }
 
@@ -124,44 +134,54 @@ func TestConcurrent(t *testing.T) {
 		t.Fatalf("no programs: %v", err)
 	}
 	for _, file := range files {
-		t.Run(strings.TrimSuffix(filepath.Base(file), ".kelp"), func(t *testing.T) {
-			t.Parallel()
-			src, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
+		for _, release := range []bool{false, true} {
+			name := strings.TrimSuffix(filepath.Base(file), ".kelp")
+			if release {
+				name += "/release"
 			}
-			dir, mods := concurrentProject(t, map[string]string{"Main": string(src)})
-			var tested []*core.Module
-			for _, m := range mods {
-				if len(m.Tests) > 0 {
-					tested = append(tested, m)
-				}
-			}
-			main, err := TestMain(tested, opts())
-			if err != nil {
-				t.Fatal(err)
-			}
-			writeFile(t, filepath.Join(dir, testFile), main.Content)
-			bothBuilds(t, dir, testPkg, func(t *testing.T, bin string) {
-				r := run(t, bin)
-				res := testResults(t, r)
-				if len(res) != len(tested[0].Tests) {
-					t.Errorf("%d results for %d tests", len(res), len(tested[0].Tests))
-				}
-				for _, x := range res {
-					if x.Status != "pass" {
-						t.Errorf("%s: %s (line %d)", x.Test, x.Message, x.Span.Start.Line)
-					}
-				}
-				if strings.Contains(r.stderr, "DATA RACE") {
-					t.Errorf("%s", r.stderr)
-				}
-				if t.Failed() && r.stderr != "" {
-					t.Logf("%.6000s", r.stderr)
-				}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				testConcurrent(t, file, release)
 			})
-		})
+		}
 	}
+}
+
+func testConcurrent(t *testing.T, file string, release bool) {
+	src, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, mods := concurrentBuild(t, map[string]string{"Main": string(src)}, release)
+	var tested []*core.Module
+	for _, m := range mods {
+		if len(m.Tests) > 0 {
+			tested = append(tested, m)
+		}
+	}
+	main, err := TestMain(tested, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, testFile), main.Content)
+	bothBuilds(t, dir, testPkg, func(t *testing.T, bin string) {
+		r := run(t, bin)
+		res := testResults(t, r)
+		if len(res) != len(tested[0].Tests) {
+			t.Errorf("%d results for %d tests", len(res), len(tested[0].Tests))
+		}
+		for _, x := range res {
+			if x.Status != "pass" {
+				t.Errorf("%s: %s (line %d)", x.Test, x.Message, x.Span.Start.Line)
+			}
+		}
+		if strings.Contains(r.stderr, "DATA RACE") {
+			t.Errorf("%s", r.stderr)
+		}
+		if t.Failed() && r.stderr != "" {
+			t.Logf("%.6000s", r.stderr)
+		}
+	})
 }
 
 func writeFile(t *testing.T, path string, data []byte) {

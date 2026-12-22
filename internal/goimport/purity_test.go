@@ -199,6 +199,123 @@ func TestReadOnlyParams(t *testing.T) {
 	}
 }
 
+// TestReadOnlyType: a fact that nobody writes the values of a type makes a
+// pointer to one an immutable value, and does not hide a write.
+func TestReadOnlyType(t *testing.T) {
+	const typ = "example.com/fixture/purity.Unchanging type struct{table [4]int}: read-only  # Poke is here to show it is found\n"
+	verdicts := func(facts string) (*Real, map[string]string) {
+		dir := copyFixture(t)
+		if err := os.WriteFile(filepath.Join(dir, FactsFileName), []byte(facts), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		imp := newReal(t, dir, "")
+		for _, d := range imp.CheckFacts() {
+			t.Error(d.Message)
+		}
+		got := map[string]string{}
+		for _, n := range []string{"NewUnchanging", "FromFixed", "PokeOwn", "PokeGiven"} {
+			got[n] = funcVerdict(t, imp, purityPkg, n)
+		}
+		for _, n := range []string{"Next", "At", "Poke"} {
+			got[n] = methodVerdict(t, imp, Pointer(Named(purityPkg, "Unchanging")), n)
+		}
+		v, err := imp.Member(purityPkg, "Fixed")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got["Fixed"] = fmt.Sprint(v.Constant)
+		for _, n := range []string{"Total", "Table"} {
+			o, err := imp.Selector(Pointer(Named(purityPkg, "Unchanging")), n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got[n] = fmt.Sprint(o.Func.PureCopied, o.Func.PureFresh)
+		}
+		return imp, got
+	}
+	_, got := verdicts(typ)
+	for n, want := range map[string]string{"NewUnchanging": "pure", "FromFixed": "pure", "Next": "pure", "At": "pure", "Poke": "not pure: writes", "PokeOwn": "pure", "PokeGiven": "not pure: writes", "Fixed": "true", "Total": "true false", "Table": "false false"} {
+		if !strings.HasPrefix(got[n], want) {
+			t.Errorf("with the fact, %s: %s, want %s", n, got[n], want)
+		}
+	}
+	_, got = verdicts("# none\n")
+	for n, want := range map[string]string{"NewUnchanging": "not pure: result 1", "FromFixed": "not pure: reads mutable package variable", "At": "not pure: ", "Fixed": "false", "Total": "false false"} {
+		if !strings.HasPrefix(got[n], want) {
+			t.Errorf("without the fact, %s: %s, want %s", n, got[n], want)
+		}
+	}
+	// A type whose fields anybody can write is no such type.
+	dir := copyFixture(t)
+	if err := os.WriteFile(filepath.Join(dir, FactsFileName), []byte("example.com/fixture/purity.Point type struct{X int; Y int}: read-only  # x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if ds := newReal(t, dir, "").CheckFacts(); len(ds) != 1 || !strings.Contains(ds[0].Message, "anybody can write its field X") {
+		t.Errorf("diagnostics: %v", ds)
+	}
+}
+
+// TestCopiesOnly: what must be a copy for a call to be pure. A named slice is
+// a slice, and what a pointer points to can change between two calls.
+func TestCopiesOnly(t *testing.T) {
+	imp := newReal(t, fixtureDir(t), "")
+	f, err := imp.Member(purityPkg, "SumNumbers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Func.PureCopied || fmt.Sprint(f.Func.Slices) != "[0]" {
+		t.Errorf("SumNumbers: pure of copies %v of %v, want of parameter 0", f.Func.PureCopied, f.Func.Slices)
+	}
+	point := Named(purityPkg, "Point")
+	for _, c := range []struct {
+		recv types.GoType
+		want bool
+	}{{point, true}, {Pointer(point), false}} {
+		m, err := imp.Selector(c.recv, "Scaled")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Func.PureCopied != c.want {
+			t.Errorf("%s.Scaled: pure of copies %v, want %v", c.recv.String(), m.Func.PureCopied, c.want)
+		}
+	}
+	for n, want := range map[string]bool{"EOF": true, "Discard": false} {
+		if v, err := imp.Member("io", n); err != nil || v.Constant != want {
+			t.Errorf("io.%s: constant %v, want %v (%v)", n, v != nil && v.Constant, want, err)
+		}
+	}
+}
+
+// TestFreshResults: which functions return a slice that nobody else holds, so
+// that a call whose result is read at once is pure.
+func TestFreshResults(t *testing.T) {
+	imp := newReal(t, fixtureDir(t), "")
+	pkgs := []string{purityPkg, "strings", "strconv", "bytes", "encoding/hex", "os", "slices"}
+	if errs := imp.Load(pkgs); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	for _, p := range pkgs {
+		imp.ensurePurity(p)
+	}
+	for _, c := range []struct {
+		pkg, name string
+		want      bool
+	}{
+		{purityPkg, "Digits", true}, {purityPkg, "DigitsOrError", true},
+		{purityPkg, "FirstOf", true}, {purityPkg, "Append", true}, // of a copy
+		{purityPkg, "Ones", false}, {purityPkg, "Remembered", false}, {purityPkg, "Rows", false},
+		{purityPkg, "Counted", false}, {purityPkg, "WithReader", false}, {purityPkg, "Sum", false},
+		{"strings", "Split", true}, {"strings", "Fields", true}, {"strconv", "AppendInt", true},
+		{"bytes", "ToUpper", true}, {"encoding/hex", "DecodeString", true}, {"slices", "Clone", true},
+		{"os", "ReadFile", false}, {"os", "Environ", false},
+	} {
+		v, ok := imp.pure[c.pkg].Funcs[c.name]
+		if !ok || v.Fresh != c.want {
+			t.Errorf("%s.%s: fresh %v, want %v (analysed: %v, %s)", c.pkg, c.name, v.Fresh, c.want, ok, v.Why)
+		}
+	}
+}
+
 // TestPurityCgo: functions calling C are not pure.
 func TestPurityCgo(t *testing.T) {
 	imp := newReal(t, fixtureDir(t), "")
@@ -236,6 +353,10 @@ func TestPurityStd(t *testing.T) {
 		{"strconv", "ParseInt", "pure"},
 		{"strconv", "ParseFloat", "pure"},
 		{"time", "ParseDuration", "pure"},
+		{"net/netip", "ParseAddr", "pure"},
+		{"net/netip", "ParsePrefix", "not pure: calls interface method (error).Error"},
+		{"net/netip", "MustParseAddr", "pure"},
+		{"encoding/base64", "NewEncoding", "pure"},
 		{"net/http", "CanonicalHeaderKey", "not pure: reads mutable package variable net/textproto.commonHeader"},
 	}
 	var paths []string
@@ -249,6 +370,9 @@ func TestPurityStd(t *testing.T) {
 		checkVerdict(t, c.pkg+"."+c.name, funcVerdict(t, imp, c.pkg, c.name), c.want)
 	}
 	checkVerdict(t, "time.Duration.String", methodVerdict(t, imp, Named("time", "Duration"), "String"), "pure")
+	checkVerdict(t, "netip.Addr.String", methodVerdict(t, imp, Named("net/netip", "Addr"), "String"), "pure")
+	checkVerdict(t, "netip.Addr.Is4", methodVerdict(t, imp, Named("net/netip", "Addr"), "Is4"), "pure")
+	checkVerdict(t, "netip.Prefix.Contains", methodVerdict(t, imp, Named("net/netip", "Prefix"), "Contains"), "pure")
 	checkVerdict(t, "(*strings.Builder).WriteString", methodVerdict(t, imp, Pointer(Named("strings", "Builder")), "WriteString"), "not pure: the receiver")
 	// Which verdicts come from the list.
 	imp.ensurePurity("math")
@@ -317,7 +441,7 @@ func TestParseFacts(t *testing.T) {
 		"kelp.facts:6:4 E0508 \"badname\" is not of the form path.Name or path.(Recv).Name",
 		"kelp.facts:7:1 E0508 missing signature after example.com/lib.NoSig",
 		"kelp.facts:8:1 E0508 missing justification",
-		"kelp.facts:9:1 E0508 the signature must start with func(, var or type func(",
+		"kelp.facts:9:1 E0508 the signature must start with func(, var, type func( or type struct{",
 		"kelp.facts:13:1 E0508 missing fact",
 		"kelp.facts:14:1 E0508 the signature names no parameter ys",
 		"kelp.facts:15:1 E0508 read-only needs the name of the parameter",
@@ -638,4 +762,19 @@ func TestPurityTimings(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Log("\n" + report)
+}
+
+// The analysis looks at unique.Handle itself, which has no type arguments, when
+// it covers the package that declares it.
+func TestPurityOfUnique(t *testing.T) {
+	needGo(t)
+	imp := newReal(t, fixtureDir(t), "")
+	for p, err := range imp.Load([]string{"unique"}) {
+		t.Fatalf("%s: %v", p, err)
+	}
+	if o, err := imp.Member("unique", "Handle"); err != nil {
+		t.Error(err)
+	} else if o.Unsupported != "" {
+		t.Error(o.Unsupported)
+	}
 }

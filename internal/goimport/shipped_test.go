@@ -37,7 +37,7 @@ func TestCarriesStd(t *testing.T) {
 // then be read.
 func TestShippedStd(t *testing.T) {
 	needGo(t)
-	std := []string{"errors", "fmt", "io", "os", "slices", "strconv", "strings", "time"}
+	std := []string{"errors", "fmt", "io", "os", "slices", "strconv", "strings", "time", "unique"}
 	var b bytes.Buffer
 	if err := ShipStd(&b, fixtureDir(t), std); err != nil {
 		t.Fatal(err)

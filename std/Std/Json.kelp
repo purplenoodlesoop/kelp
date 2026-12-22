@@ -77,7 +77,8 @@ String snakeCase(String name) {
     before = _letterAt(letters, index - 1)
     after = _letterAt(letters, index + 1)
     // A capital begins a word, except inside a run of them: HTTPServer is http_server.
-    starts = index > 0 &&
+    starts =
+      index > 0 &&
       Char.isUpper(letter) &&
       before != '_' &&
       (!Char.isUpper(before) || Char.isLower(after))

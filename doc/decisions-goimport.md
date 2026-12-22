@@ -52,16 +52,16 @@ rewrite history.
 ## Cache
 
 - The cache stores one JSON entry per (project fingerprint, import path) holding the translated package description: Go types only, from which Kelp types and plans are recomputed, so entries never encode Kelp types.
-- The fingerprint hashes: the cache schema version; the running compiler binary's path, size and modification time; the go binary found on the go command's PATH (resolved path, size, modification time) and `GOROOT/VERSION`; every `GO*` variable and `CGO_ENABLED` of the go command's environment; the go env file; the build flags; the project directory; `go.mod`, `go.sum`, `vendor/modules.txt`; the `go.work` in effect and its `go.work.sum`.
+- The fingerprint hashes: the cache schema version; the running compiler binary's path, size and modification time; the root of the Go toolchain; every `GO*` variable and `CGO_ENABLED` of the go command's environment; the go env file; the build flags; the project directory; `go.mod`, `go.sum`, `vendor/modules.txt`; the `go.work` in effect and its `go.work.sum`.
 - Standard-library packages and versioned modules from the module cache are valid as long as the fingerprint is, because GOROOT (a Nix store path here) and the checksummed module cache are immutable and go.mod/go.sum fix the versions.
 - Packages whose source can change under an unchanged fingerprint (the main module, workspace modules, directory replacements, anything inside the project directory such as vendored copies) are recorded as validators: directory plus a hash of its `.go` files and `go.mod`, checked on every hit for the package and all its transitive dependencies. Edits, added and removed files all invalidate.
 - Not cached: packages that use cgo outside the standard library (or depend on one), whose types can depend on C headers anywhere; everything under `GO111MODULE=off`, with `-overlay` or `-modfile` in `GOFLAGS` or the build flags, or when no go binary is on PATH; failed loads.
 - Entries are written to a temporary file and renamed, so concurrent compilers never read partial entries; unreadable or corrupt entries count as misses and are rewritten.
-- Location: `Config.CacheDir`, else `$KELP_GOIMPORT_CACHE`, else `<user cache dir>/kelp/goimport`; `off` or `Config.NoCache` disables it. It holds at most 256 MiB (`Config.CacheMax`). A load that stored something removes the least recently used entries until four fifths are left; a hit renews an entry's time at most once an hour.
+- Location: `Config.CacheDir`; without one nothing is kept. The driver names a directory in the project's output directory (decisions-driver.md).
 
 ## Environment variables
 
-`PATH` (finds the go binary), `GOPROXY` and `GOTOOLCHAIN` (defaulted to `off` and `local` when unset), `GOFLAGS`, `GOWORK`, `GOOS`, `GOARCH`, `CGO_ENABLED`, `GOPATH`, `GOMODCACHE`, `GOROOT`, `GOENV`, `GOEXPERIMENT` and every other `GO*` variable are passed to the go command and are part of the cache key; `GO111MODULE=off` disables the cache; `KELP_GOIMPORT_CACHE` chooses or disables the cache.
+`PATH` (finds the go binary), `GOPROXY` and `GOTOOLCHAIN` (defaulted to `off` and `local` when unset), `GOFLAGS`, `GOWORK`, `GOOS`, `GOARCH`, `CGO_ENABLED`, `GOPATH`, `GOMODCACHE`, `GOROOT`, `GOENV`, `GOEXPERIMENT` and every other `GO*` variable are passed to the go command and are part of the cache key; `GO111MODULE=off` disables the cache.
 
 ## Measurements
 
@@ -131,6 +131,12 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 - A trailing `error` result does not prevent purity: Kelp turns it into a failure.
 - A summary says of each parameter whether its memory may be written or kept, also for a function with an effect. Any construct whose parts are not looked at makes all of them count as written. This proves slice parameters read-only.
 - A slice parameter of unchanging items does not prevent purity when the call copies an array for it, and neither do type parameters (`GoFunc.PureCopied`); writing such a copy is invisible.
+- A slice result of unchanging items does not prevent purity when no memory outside the call's own arguments shares it (`GoFunc.PureFresh`) and the checker sees it read at once (`internal/check/goslices.go`).
+- `unique.Handle` counts as an immutable value, since nobody can reach the copy it points to, and `unique.Make` is a fact. With that `netip.ParseAddr` and the methods of `netip.Addr` are proved.
+- The fresh slice of one call may be the copy that another needs, `Sign(NewKeyFromSeed(seed), message)`. A result that shares memory with a parameter that is no copy, such as a pointer, is not fresh. `GoFunc.Slices` names the parameters that must be copies; a parameter of a named slice type is one of them.
+- That nobody writes a `base64.Encoding` once it is made cannot be proved: it would take an argument about every pointer to one in the program, `reflect` included. It is a fact, `encoding/base64.Encoding type struct{...}: read-only`. A pointer to such a type is an immutable value. The fact is refused for a struct with an exported field, it names every field so that a changed struct needs another look, and the analysis still reports a function that writes through a parameter of the type.
+- Reading an exported variable is pure (`GoObject.Constant`) when the analysis finds it constant and it holds an immutable value or an error made by `errors.New`. A variable that is read as a pointer to it (one holding a lock) never is.
+- The facts about `crypto/ed25519` are there because each says one thing about one function. HMAC, HKDF, ML-KEM and the ciphers go through objects that are made, written and read, so their wrappers keep `Go.pure`.
 - All Go packages of a program are analysed together. An exported variable is constant when it holds an immutable value, or an error made by `errors.New`, and no package assigns it or takes its address. Other exported variables need a fact, because Kelp code can reach and change what they point to.
 - A call through a local variable, or an unexported package variable nobody writes, is followed when every value assigned to it is a declared function. A call through an interface variable is followed when every value assigned to it has a known concrete type. What a caller passes in is not followed.
 

@@ -1,0 +1,11 @@
+// The start of a project whose go.mod is behind its imports: greetlib is older
+// than the package needs, shoutlib is missing and unused is not used.
+
+import Greeting
+import go "example.org/shoutlib/loud" as Loud
+import go "fmt" as Fmt
+
+main[Go]() {
+  _ = try(() -> Fmt.Println(Loud.Shout(Greeting.greeting("Ann"))))
+  ()
+}

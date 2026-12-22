@@ -30,7 +30,6 @@ import (
 // result of each step (nix/program.nix, doc/decisions-driver.md, "Per-module
 // builds"). Every step reads and writes directories given by path:
 //
-//	go-std       the Go standard library
 //	go-packages  the Go packages a program imports: archives, and what the
 //	             checker asks about them
 //	runtime      Kelp's runtime
@@ -40,10 +39,10 @@ import (
 //	link-tests   the test binary of one module
 //	run-tests    some of its tests
 //
+// Go's standard library, which every step needs, is made by nix/go-std.nix.
 // Modules go through the same phases as in kelp build (session.go).
 
 const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
-  go-std
   go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
   runtime     --std dir
   api         --archive dir --runtime dir --module name [--package name] [--dep dir]... [--go-packages dir] [--project dir]
@@ -125,7 +124,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	// Nix's passAsFile puts long values in files and names them so.
 	st.source, st.modules = os.Getenv("sourcePath"), os.Getenv("modulesPath")
 	required := map[string][]string{
-		"go-std": {"out"}, "go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
+		"go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
 		"api": {"out", "archive", "runtime", "module"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "go-mod"}, "link-tests": {"out", "name", "main", "runtime", "go-mod"},
 		"run-tests": {"out", "tests"},
@@ -160,8 +159,6 @@ func compileModule(ctx context.Context, args []string, opt *Options) int {
 	err = os.MkdirAll(st.out, 0o755)
 	if err == nil {
 		switch st.step {
-		case "go-std":
-			err = b.goStd()
 		case "go-packages":
 			err = b.goPackagesStep()
 		case "runtime":

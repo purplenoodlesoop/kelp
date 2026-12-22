@@ -66,6 +66,8 @@ type checker struct {
 
 	// updates holds the record of a Go.update that is not written in place.
 	updates map[*core.GoBuild]*core.Let
+	// slices tells which Go slices only one call sees.
+	slices goSlices
 
 	// recVars are the variables of bound lambdas while their own bodies are
 	// checked; the value says whether the lambda mentions itself.

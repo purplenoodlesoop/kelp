@@ -115,7 +115,12 @@ func (c *cleaner) clean(x core.Expr) core.Expr {
 		}
 		merge(x)
 		if l, ok := x.Scrutinee.(*core.Local); ok && same(x, l.Var) {
-			c.uses[l.Var] = 1
+			core.Walk(x, func(y core.Expr) {
+				if m, ok := y.(*core.Local); ok && m.Var == l.Var {
+					c.uses[l.Var]--
+				}
+			})
+			c.uses[l.Var]++
 			return l
 		}
 	}

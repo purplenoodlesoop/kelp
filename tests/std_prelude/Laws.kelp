@@ -126,7 +126,7 @@ equalityAndOrder[Test]() {
   ordLaws(["", "A", "a", "ab", "b", "é", "日"])
   ordLaws([False, True])
   ordLaws([()])
-  ordLaws([Some(1), Some(2), None])
+  ordLaws([None, Some(1), Some(2)])
   ordLaws([Err("a"), Err("b"), Ok(1), Ok(2)])
   ordLaws([[], [1], [1, 2], [2], [2, 0]])
   ordLaws([(1, "a"), (1, "b"), (2, "a")])

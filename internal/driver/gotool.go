@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,8 +28,8 @@ import (
 // since "go build" cannot be given packages that are compiled already.
 
 // position-independent code is what "go build" makes on macOS, and what the
-// archives of go-std and go-packages therefore hold.
-var pie = runtime.GOOS == "darwin"
+// archives of the standard library and go-packages therefore hold.
+var pie = func() bool { goos, _ := target(os.Environ()); return goos == "darwin" }()
 
 // experimentVar names the Go experiment a program is compiled with, which
 // nix/program.nix sets for one that uses Go.erasing.
@@ -139,16 +138,8 @@ func (b *moduleBuild) installPackages(ps []goPackage) error {
 	return writeImportcfg(filepath.Join(b.out, importcfgName), cfg)
 }
 
-func (b *moduleBuild) goStd() error {
-	ps, err := b.exportPackages(b.tmp, b.stepEnv(false), "std")
-	if err != nil {
-		return err
-	}
-	return b.installPackages(ps)
-}
-
 // goPackagesStep compiles the Go packages a program imports that are not in
-// go-std, and asks the importer everything the checker may ask about them, so
+// the standard library, and asks the importer everything the checker may ask about them, so
 // that its cache answers in every module's step.
 func (b *moduleBuild) goPackagesStep() error {
 	if err := b.checkPackageMods(); err != nil {
@@ -167,6 +158,7 @@ func (b *moduleBuild) goPackagesStep() error {
 		}
 		cgo, foreign = cgo || needs(p), foreign || !p.Standard
 	}
+	cgo = cgo && mayUseC(os.Environ())
 	var own []goPackage
 	if foreign {
 		ps, err := b.exportPackages(b.project, b.stepEnv(cgo), b.args...)
@@ -507,7 +499,7 @@ func (b *moduleBuild) runTestsStep() error {
 		return err
 	}
 	done := map[[2]string]TestResult{}
-	if err := s.runTests(bin, todo, done, &testCache{}); err != nil {
+	if err := s.runTests(bin, todo, done); err != nil {
 		return err
 	}
 	var results []TestResult

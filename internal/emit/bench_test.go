@@ -160,6 +160,6 @@ func compileBench(t *testing.T) (mods []*core.Module, dir string) {
 			files[strings.TrimSuffix(e.Name(), ".kelp")] = string(data)
 		}
 	}
-	imp := goimport.New(goimport.Config{Dir: dir, Env: goEnv(), CacheDir: "off"})
+	imp := goimport.New(goimport.Config{Dir: dir, Env: goEnv()})
 	return compileKelpWith(t, files, imp), dir
 }

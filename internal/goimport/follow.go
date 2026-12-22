@@ -126,7 +126,14 @@ func rootVar(info *gotypes.Info, e ast.Expr) *gotypes.Var {
 // nobody can change from inside. The functions of its own package are looked
 // at like any others.
 func (a *analyzer) neverAssigned(v *gotypes.Var) bool {
-	return !a.assigned[v] && (immutable(v.Type()) || a.sentinel(v))
+	return !a.assigned[v] && (a.list.immutable(v.Type()) || a.sentinel(v))
+}
+
+// constant reports whether the value of an exported variable is the same for
+// the whole run: nothing writes the variable, nor what it holds.
+func (a *analyzer) constant(v *gotypes.Var) bool {
+	mutable, known := a.mutable[v]
+	return known && !mutable && (a.list.immutable(v.Type()) || a.sentinel(v))
 }
 
 // sentinel reports whether v is an error made by errors.New where it is

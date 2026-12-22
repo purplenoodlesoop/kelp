@@ -336,8 +336,8 @@ same `*core.Var` values. Exhaustiveness is decided in `check/exhaust.go`, and
   which the driver forwards to stderr. Without the variable the binary runs
   every test in order and prints the results on stdout.
 - `kelp test --json` prints diagnostics and results (distinguished by the
-  `"test"` key; a result from the cache has `"cached": true`) and nothing
-  else; the human format prints `PASS module.name (pure)`, `(pure, cached)`
+  `"test"` key) and nothing
+  else; the human format prints `PASS module.name (pure)`
   or `FAIL module.name` with the message and location.
 
 ### Natives

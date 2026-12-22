@@ -42,6 +42,9 @@ type reducer struct {
 	asNative map[string]bool
 	written  map[*core.Handle]string
 	again    bool
+	// cellsOf are the copies of runState by the type of the State (cells.go).
+	cellsOf map[string][]string
+	tasks   *bool // see hasTasks
 
 	effects   map[types.QName]*types.EffectInfo
 	recursive map[types.QName]bool
@@ -74,7 +77,7 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 	for {
 		r := &reducer{
 			ids: ids, in: m, defs: map[types.QName]*core.Def{}, made: map[string]*core.Def{}, dynamic: dynamic,
-			asNative: asNative, written: map[*core.Handle]string{},
+			asNative: asNative, written: map[*core.Handle]string{}, cellsOf: map[string][]string{},
 			effects: map[types.QName]*types.EffectInfo{}, recursive: map[types.QName]bool{}, uses: map[types.QName]int{},
 			copies: map[types.QName]int{}, numbers: map[any]int{}, sizes: map[core.Expr]int{}, free: map[core.Expr][]*core.Var{},
 			onlyCalls: map[callKey]bool{}, exits: map[int]*types.DataInfo{}, library: map[string]*core.Def{}, budget: 200000 + 2000*len(m.Defs),
@@ -88,6 +91,17 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 		}
 		if large || r.again {
 			return m, ids // correct, and as fast as specialization made it
+		}
+		if shared := r.sharedCells(); len(shared) > 0 {
+			for st := range shared {
+				if len(r.cellsOf[st]) == 0 {
+					fail("a cell of type %s that no State has", st)
+				}
+				for _, key := range r.cellsOf[st] {
+					asNative[key] = true
+				}
+			}
+			continue
 		}
 		tidy(r.out)
 		return r.out, ids
