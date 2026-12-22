@@ -219,7 +219,8 @@ Int both[Twice<a>](a value) {
 testDictionaries[Test]() {
   Test.assert(below((1, Red, "a"), (1, Red, "b")))
   Test.assert(below((x = Red), (x = Blue)))
-  Test.assert(below(Some((1, 2, 3)), None))
+  Test.assert(below(None, Some((1, 2, 3))))
+  Test.assert(None < Some(Red))
 }
 
 testManyFields[Test]() {

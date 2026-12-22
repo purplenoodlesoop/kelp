@@ -41,10 +41,10 @@ Int size(String key) {
 }
 
 String _decode[Fail<BadHex>](String digits) {
-  Go.pure("decodes into a new slice, which only this code sees", () -> match Go.bytesToString(
-    Hex.DecodeString(digits)
-  ) {
-    Fail.raise(_) -> abort fail(BadHex(text = digits)),
-    else text -> text
-  })
+  Go.pure("decodes into a new slice, which only this code sees", () ->
+    match Go.bytesToString(Hex.DecodeString(digits)) {
+      Fail.raise(_) -> abort fail(BadHex(text = digits)),
+      else text -> text
+    }
+  )
 }
