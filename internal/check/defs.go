@@ -32,6 +32,9 @@ func (c *checker) checkBodies() *core.Module {
 		mod.Effects = append(mod.Effects, le.info)
 	}
 	for _, td := range c.defs {
+		if types.GoSpecials[td.q] {
+			continue // the checker compiles their uses
+		}
 		var d *core.Def
 		switch {
 		case td.native:
@@ -60,6 +63,10 @@ func (c *checker) checkBodies() *core.Module {
 	}
 	for _, li := range c.insts {
 		mod.Instances = append(mod.Instances, c.checkInstance(li))
+	}
+	for _, in := range c.derivedInsts {
+		c.finishDerived(in)
+		mod.Instances = append(mod.Instances, in)
 	}
 	c.checkConstantCycles(mod)
 	c.collectForeign(mod)

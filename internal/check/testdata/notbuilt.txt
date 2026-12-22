@@ -1,5 +1,0 @@
-What parses but is not checked yet says so, once each.
--- Main.kelp --
-Int label(Known<"id"> x) {
-  1
-}

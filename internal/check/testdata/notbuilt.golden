@@ -1,4 +1,0 @@
-== Main.kelp
-Main.kelp:1:11: error[E0221]: the type Known is part of the language but not built yet
-1 | Int label(Known<"id"> x) {
-  |           ^~~~~

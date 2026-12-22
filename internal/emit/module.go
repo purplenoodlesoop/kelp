@@ -41,6 +41,11 @@ type emitter struct {
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
 	lifted map[*core.Var]*lifted
+
+	hoisted   map[string]string // code -> the variable that holds its value
+	viewFuncs map[viewKey]string
+	extra     []string // declarations that the code of functions needs
+	impls     int      // the implementations of Go interfaces among them
 }
 
 func newEmitter(m *core.Module, opt Options) *emitter {
@@ -52,7 +57,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		byKey: map[string]*fundef{}, insts: map[types.InstanceID]*core.Instance{}, instErased: map[types.InstanceID][]bool{},
 		dataKeyed: map[types.QName][]bool{}, classLabelled: map[types.QName]bool{},
 		natives: map[types.QName]bool{},
-		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{},
+		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{}, hoisted: map[string]string{}, viewFuncs: map[viewKey]string{},
 	}
 	for _, d := range m.Defs {
 		if d.Native {
@@ -144,6 +149,7 @@ func (e *emitter) module() []byte {
 	if len(m.Benches) > 0 {
 		body = append(body, e.benches())
 	}
+	body = append(body, e.extra...)
 	var code strings.Builder
 	for _, d := range body {
 		if d != "" {
@@ -342,6 +348,13 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 	keyed := allKeyed(len(info.Vars), e.instKeyed(e.classOf(info.ID.Class), info.Type, constraintClasses(info.Context)))
 	if !instTakesArgs(stars(info.Vars), len(info.Context), anyOf(keyed)) {
 		t := e.dictType(newEnv(nil), self)
+		if in.Derived != nil {
+			cell, fill := e.fillDerived(in, ident, newEnv(nil))
+			return []string{
+				doc + "\nvar " + ident + " = &" + t[1:] + "{}", cell,
+				"func init() {\n" + strings.Join(fill, "\n") + "\n}",
+			}
+		}
 		return []string{
 			doc + "\nvar " + ident + " = &" + t[1:] + "{}",
 			"func init() {\n" + strings.Join(e.fillDict(in, ident, newEnv(nil)), "\n") + "\n}",
@@ -372,6 +385,11 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 	t := e.dictType(env, self)
 	d := e.temp()
 	ps := params(env)
+	if in.Derived != nil {
+		cell, fill := e.fillDerived(in, d, env)
+		return append(out, doc+"\nfunc "+name+typeParamDecl(tps)+"("+ps+") "+t+" {\n"+d+" := &"+t[1:]+"{}\n"+cell+"\n"+
+			strings.Join(fill, "\n")+"\nreturn "+d+"\n}")
+	}
 	return append(out, doc+"\nfunc "+name+typeParamDecl(tps)+"("+ps+") "+t+" {\n"+d+" := &"+t[1:]+"{}\n"+
 		strings.Join(e.fillDict(in, d, env), "\n")+"\nreturn "+d+"\n}")
 }
@@ -456,7 +474,7 @@ func (e *emitter) native(d *core.Def) string {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
 	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
-		" {\nreturn " + e.rt(types.NativeName(d.Name)) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
+		" {\nreturn " + e.rt(types.NativeName(d.Name)) + typeArgList(h.tps) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
 // constDecl declares a constant: computed on first use, or on every use when

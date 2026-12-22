@@ -15,6 +15,8 @@
 //	                                   // the root of the Lib.* modules
 //	  "gomod": "module ...",           // optional: the project's go.mod
 //	  "serve": {...},                  // optional, after build: start the binary
+//	  "stdin": "...",                  // optional, run: the program's standard input
+//	  "env": {"NAME": "value"},        // optional, run: added to its environment
 //	  "want": {
 //	    "exit": 0,
 //	    "stdout": "...",               // run: the program's exact stdout
@@ -46,6 +48,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -129,6 +132,9 @@ type testCase struct {
 	Project string   `json:"project,omitempty"`
 	Command string   `json:"command"`
 	Args    []string `json:"args,omitempty"`
+	// NeedsC is set on a case whose Go packages use cgo. It is skipped where
+	// there is no C compiler, except in the flake's checks, which have one.
+	NeedsC  bool     `json:"needsC,omitempty"`
 	Flags   []string `json:"flags,omitempty"`
 	Lib     string   `json:"lib,omitempty"`
 	GoMod   string   `json:"gomod,omitempty"`
@@ -136,6 +142,9 @@ type testCase struct {
 	Checked []string `json:"checked,omitempty"`
 	Want    want     `json:"want"`
 	Steps   []step   `json:"steps,omitempty"`
+
+	Stdin *string           `json:"stdin,omitempty"`
+	Env   map[string]string `json:"env,omitempty"`
 }
 
 func TestEndToEnd(t *testing.T) {
@@ -167,6 +176,11 @@ func runCase(t *testing.T, dir string) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
 		t.Fatalf("%s: %v", path, err)
+	}
+	if c.NeedsC && os.Getenv("KELP_E2E_CC") != "required" {
+		if _, err := exec.LookPath("cc"); err != nil {
+			t.Skip("no C compiler on PATH")
+		}
 	}
 	src := dir
 	if c.Project != "" {
@@ -378,7 +392,12 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 			serveAndProbe(t, proj, c.Serve)
 		}
 	case "run":
-		r := line(lib, proj, append(flags, args...)...)
+		var r result
+		if c.Stdin == nil && c.Env == nil {
+			r = line(lib, proj, append(flags, args...)...)
+		} else {
+			r = buildAndExec(t, proj, lib, c, args)
+		}
 		outputs = append(outputs, r.stdout, r.stderr)
 		g.Exit = r.exit
 		g.Stdout, g.Stderr = &r.stdout, &r.stderr
@@ -599,6 +618,37 @@ func checkedModules(timings string) []string {
 		}
 	}
 	return nil
+}
+
+// buildAndExec is "run" for a case that states the program's input or
+// environment, which driver.Main takes from the test process: it builds the
+// program and starts the binary. args are those of "run": the main file, then
+// the program's after "--".
+func buildAndExec(t *testing.T, proj string, lib fs.FS, c *testCase, args []string) result {
+	t.Helper()
+	var programArgs []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, programArgs = args[:i], args[i+1:]
+	}
+	if r := line(lib, proj, append([]string{"build"}, args...)...); r.exit != 0 {
+		return r
+	}
+	cmd := exec.Command(filepath.Join(proj, "main"), programArgs...)
+	cmd.Dir = proj
+	cmd.Env = os.Environ()
+	for name, value := range c.Env {
+		cmd.Env = append(cmd.Env, name+"="+value)
+	}
+	if c.Stdin != nil {
+		cmd.Stdin = strings.NewReader(*c.Stdin)
+	}
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	var exit *exec.ExitError
+	if err := cmd.Run(); err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return result{cmd.ProcessState.ExitCode(), out.String(), errb.String()}
 }
 
 func serveAndProbe(t *testing.T, proj string, s *serve) {

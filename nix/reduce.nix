@@ -253,7 +253,9 @@ text:
 let
   items = itemsOf text;
   strays =
-    match "[ \n]*" (head (split "\n[A-Za-z_(/]" ("\n" + text))) == null
+    # The left-out bodies are written with the name of the prelude.
+    any (i: i.kind == "import" && has "Prelude" i.line) items
+    || match "[ \n]*" (head (split "\n[A-Za-z_(/]" ("\n" + text))) == null
     || any (
       i: i.kind == "comment" && i.stray || has "\"\"\"" i.text && lib.mod (count "\"\"\"" i.text) 2 != 0
     ) items;

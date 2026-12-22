@@ -1,0 +1,9 @@
+{
+  "command": "run",
+  "needsC": true,
+  "want": {
+    "exit": 0,
+    "stdout": "27\n",
+    "diagnostics": []
+  }
+}

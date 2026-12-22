@@ -26,12 +26,22 @@ const (
 	// CodeNotAFunction: a Go variable, constant or type called like a
 	// function.
 	CodeNotAFunction diag.Code = "E0507"
-	// CodePureFileSyntax: a malformed line in kelp.pure.
-	CodePureFileSyntax diag.Code = "E0508"
-	// CodePureUnknown: a kelp.pure entry names a package, function, method
-	// or variable that does not exist.
-	CodePureUnknown diag.Code = "E0509"
-	// CodePureSignature: a kelp.pure entry's signature differs from the Go
+	// CodeFactSyntax: a malformed line in kelp.facts.
+	CodeFactSyntax diag.Code = "E0508"
+	// CodeFactUnknown: an entry of kelp.facts names a package or member that
+	// does not exist.
+	CodeFactUnknown diag.Code = "E0509"
+	// CodeFactSignature: an entry's signature differs from the Go
 	// declaration.
-	CodePureSignature diag.Code = "E0510"
+	CodeFactSignature diag.Code = "E0510"
+	// CodeCannotBuild: a Go value that Kelp cannot make: an interface with
+	// methods private to its package, a copy of a struct that holds a lock.
+	CodeCannotBuild diag.Code = "E0511"
+	// CodeBadNil: Go.nil or Go.optional where nothing can be nil.
+	CodeBadNil diag.Code = "E0512"
+	// CodeTypeArgument: a type argument that does not satisfy its constraint.
+	CodeTypeArgument diag.Code = "E0513"
+	// CodeWritesArray: a Kelp array given to a Go function that may write to
+	// the slice.
+	CodeWritesArray diag.Code = "E0514"
 )

@@ -43,7 +43,7 @@ import (
 
 // cacheSchema changes whenever the entry format or the translation rules
 // change.
-const cacheSchema = "goimport-cache-2-numbers"
+const cacheSchema = "goimport-cache-4"
 
 // cacheDir decides where the cache lives: Config.CacheDir, else
 // $KELP_GOIMPORT_CACHE, else <user cache dir>/kelp/goimport. "off" (or
@@ -347,7 +347,8 @@ func (r *Real) entryPath(fp, path string) string {
 
 // cacheGet returns the cached description of path, or nil.
 func (r *Real) cacheGet(fp, path string) *pkgDesc {
-	data, err := os.ReadFile(r.entryPath(fp, path))
+	file := r.entryPath(fp, path)
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil
 	}
@@ -360,6 +361,7 @@ func (r *Real) cacheGet(fp, path string) *pkgDesc {
 			return nil
 		}
 	}
+	used(file)
 	return e.Desc
 }
 

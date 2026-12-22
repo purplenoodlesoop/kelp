@@ -149,9 +149,25 @@ specification. `internal/emit` does not compile until it does.
 - A type test needs a value of a Go interface type (E0456 otherwise). A type that is not an interface must have the methods of the value's type, or it could never be there; Go rejects such a test too. An arm for a type that an interface tested before covers is unreachable.
 - A type test for `Int` finds Go's `int64`, and `Go.Int` finds `int`, as inside slices and maps: the value is held as Go holds it.
 
-## Not built yet
+## Go values
 
-These parse and are reported as E0221, "part of the language but not built
-yet": creating a Go struct or interface, converting to a Go type that is not a
-number type and `P.T(...value, Field = x)`; and the types of derivation with their
-labels.
+- A type expected of a call is handed to it before its arguments are checked (`hinted`), only where it is a Go type or holds a Go form. So `Go.ptr(5)` is a pointer to a Go `int` where a `*int` is wanted, and `Go.arrayToSlice([f])` a slice of Go functions.
+- A Kelp function, record or `Go.Array` and the exact Go form of the same type convert into each other where a value of one meets the type of the other (`fits`). A value of a named func type can be called, and given where a Kelp function is expected.
+- `Go.nil` is accepted as an argument of a Go call, as a field given to `P.T(...)` or `Go.update`, in the branches of an `if`, `match` or block written there, and as a result (or part of a tuple result) of a function handed to Go. Elsewhere it is E0512.
+- `Go.optional` makes an Option of every result of the call that can be nil in Go, slices, maps and errors included. On a member that the facts call nullable it changes nothing.
+- `Go.update`, `Go.nil` and `Go.optional` are compiled by the checker (`types.GoSpecials`), so they have no native and cannot be used as values.
+- A call of a proved-pure Go function has no `Go` label. A function with slice or type parameters is pure for a call that gives it Kelp arrays and types of unchanging values.
+- `pointer.Field.Method()` with a method declared on the pointer runs on the field itself, as in Go. On a struct held by value it runs on a copy.
+- A field or variable whose struct type must not be copied reads as a pointer to it; `Go.ptr` and `Go.deref` at such a type are E0511.
+- A Go map's keys are strings, numbers, booleans, Go values Go can compare, and tuples and records of those. A declared Kelp type is refused, because Go would compare a large one by address.
+- A type argument that no use determines is E0305, as for Kelp's own.
+
+## Derivation
+
+- `internal/check/derive.go`. A derived instance is a `core.Instance` with `Derived` set and no methods. Each module has its own of those it uses, once per class and type constructor; they are in no interface, so a type's module does not decide what is derived for it.
+- The requirements on the type's variables are found by solving the class for the view; every requirement that ends at a variable becomes one. Types that lead back to themselves are derived together: a use of an instance still being derived gets its arguments when the requirements of the whole group no longer grow. Nothing is reported while deriving; the error comes where the instance is used and names the first part that failed.
+- Going along the fields or variants does not count towards the depth limit of 64, so a type can have more of them than that.
+- A label is a `types.Con` in a module of its own (`types.LabelCon`), so labels are compared, sent through interfaces and printed as other types. `core.DictKnown` is the dictionary of `Known` for one.
+- `core.CaseView` and `core.CaseSwitch` stand for the nested `OtherCase` of a variant. Written out they would grow with the square of the number of variants.
+- Private classes that an instance requires are in the module's interface (`iface.Hidden`), because the requirement is solved where the instance is used.
+- `types.Field.External` carries an external name through `Each`. It is not part of the record type's identity: records that differ in it only are the same type, and the instance follows from the type as it is written where the class is used.

@@ -107,6 +107,36 @@
       },
       {
         "module": "Main",
+        "test": "getByCharacter",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "toArrayAndBack",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "charactersKeepTheirType",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "padding",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "paddingCutsNothing",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "invalidBytesCountAsCharacters",
         "pure": false,
         "status": "pass"

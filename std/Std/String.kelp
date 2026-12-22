@@ -1,6 +1,8 @@
 /// Text. Lengths and positions count characters, so finding one takes time in proportion to the
 /// text. `++` joins two strings and `"${value}"` puts values into one.
 
+import Std.Bytes (Bytes)
+
 /// The number of characters.
 Int length(String text)
 
@@ -9,9 +11,27 @@ Bool isEmpty(String text) {
   text == ""
 }
 
+/// The character at a position, `None` when it is out of range.
+Option<Char> get(String text, Int index) {
+  (character, found) = _get(text, index)
+  if found { Some(character) } else { None }
+}
+
 /// The characters from `start` up to but not including `end`. Positions out of range are cut to
 /// the text.
 String slice(String text, Int start, Int end)
+
+/// The characters.
+Array<Char> toArray(String text)
+
+/// A string of the characters.
+String fromArray(Array<Char> characters)
+
+/// The text held in UTF-8 bytes, `None` when they are not valid UTF-8.
+Option<String> fromBytes(Bytes bytes) {
+  (text, valid) = _fromUtf8(Bytes.toArray(bytes))
+  if valid { Some(text) } else { None }
+}
 
 /// Whether the part occurs in the text. An empty part always does.
 Bool contains(String text, String part)
@@ -38,13 +58,15 @@ Option<String> stripSuffix(String text, String suffix) {
 /// and so is any text when the separator is empty.
 Array<String> split(String text, String separator)
 
-/// The text before and after the first separator, `None` when it does not occur.
+/// The text before and after the first separator, `None` when it does not occur. An empty
+/// separator gives `Some(("", text))`, while `split` gives one piece.
 Option<(String, String)> splitOnce(String text, String separator) {
   (before, after, found) = _cut(text, separator)
   if found { Some((before, after)) } else { None }
 }
 
 /// The lines, without their line breaks. A line break at the end does not start another line.
+/// `\n` and `\r\n` break a line; a `\r` on its own stays in its line.
 Array<String> lines(String text)
 
 /// The pieces between runs of white space, none of them empty.
@@ -59,16 +81,37 @@ String replace(String text, String old, String new)
 /// The text without white space at either end.
 String trim(String text)
 
-/// The text in upper case.
+/// The text in upper case. Each character maps to one character, so `ß` stays `ß`.
 String toUpper(String text)
 
-/// The text in lower case.
+/// The text in lower case. Each character maps to one character.
 String toLower(String text)
 
 /// The text `count` times, `""` when the count is below 1.
 String repeat(String text, Int count)
 
+/// The text with the character added in front up to the width. A longer text is not cut.
+String padStart(String text, Int width, Char character) {
+  _padding(text, width, character) ++ text
+}
+
+/// The text with the character added at the end up to the width. A longer text is not cut.
+String padEnd(String text, Int width, Char character) {
+  text ++ _padding(text, width, character)
+}
+
+// The characters that bring the text up to the width. The width is compared
+// first: subtracting from the smallest `Int` would wrap.
+String _padding(String text, Int width, Char character) {
+  count = length(text)
+  if width <= count { "" } else { repeat(fromArray([character]), width - count) }
+}
+
 // Natives, in rt/string.go
+
+(Char, Bool) _get(String, Int)
+
+(String, Bool) _fromUtf8(Array<Byte>)
 
 (String, Bool) _cutPrefix(String, String)
 

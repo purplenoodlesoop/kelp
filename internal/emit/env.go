@@ -213,8 +213,39 @@ func needsCtx(f *types.Func) bool {
 
 // conType renders a type constructor applied to args.
 func (e *emitter) conType(q types.QName, args []view) string {
+	if q.IsGoExact() || q.GoHidden() || len(args) > 0 && q.Module != types.PreludeModule {
+		// A Go type that generated code cannot write down is held as any.
+		for _, a := range append([]view{{&types.Con{Name: q}, nil}}, args...) {
+			if e.holdsHidden(a, q) {
+				return "any"
+			}
+		}
+	}
 	if pkg, ok := q.GoPackage(); ok {
-		return e.goPkg(pkg) + "." + q.Name
+		targs := make([]string, len(args))
+		for i, a := range args {
+			targs[i] = e.gv(a)
+		}
+		return e.goPkg(pkg) + "." + q.Name + typeArgList(targs)
+	}
+	if q.IsGoExact() {
+		// The parts are rendered in their own scopes first.
+		ts := make([]types.Type, len(args))
+		for i, a := range args {
+			ts[i] = &types.Con{Name: types.QName{Module: renderedModule, Name: e.gv(a)}}
+		}
+		t, ok := types.ExactGo(q, ts)
+		if !ok {
+			e.fail("malformed Go type %s", q)
+		}
+		return e.goType(nil, &t)
+	}
+	if q.Module == renderedModule {
+		return q.Name
+	}
+	if _, ok := q.Label(); ok {
+		// No value has the type of a label.
+		return "struct{}"
 	}
 	arg := func(i int) string {
 		if i >= len(args) {
@@ -246,7 +277,17 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		return "[]byte"
 	case types.GoPtr.Name:
 		return "*" + arg(0)
+	case types.Cells.Name:
+		return "*" + e.rt("Cells") + "[" + arg(0) + "]"
+	case types.GoComplex.Name:
+		return "complex128"
+	case types.GoArray.Name:
+		return e.rt("Fixed") + "[" + arg(0) + "]"
 	case types.GoMap.Name:
+		if len(args) > 0 && len(types.FreeVars(args[0].t)) > 0 {
+			// Go would need to know that the type parameter is comparable.
+			return "any"
+		}
 		return "map[" + arg(0) + "]" + arg(1)
 	}
 	d := e.dataOf(q)
@@ -262,6 +303,19 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		return "*" + name
 	}
 	return name
+}
+
+// renderedModule is the module of a type constructor that stands for a piece
+// of Go code, its name.
+const renderedModule = "go code"
+
+// holdsHidden reports whether an argument of Go type constructor q, or the
+// constructor itself, holds a Go type that cannot be named.
+func (e *emitter) holdsHidden(a view, q types.QName) bool {
+	if _, isGo := q.GoPackage(); !isGo && !q.IsGoExact() && q.Module != types.GoModule {
+		return false
+	}
+	return types.HoldsHidden(a.t)
 }
 
 func (e *emitter) dataOf(q types.QName) *types.DataInfo {

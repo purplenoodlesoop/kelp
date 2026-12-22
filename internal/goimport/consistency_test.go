@@ -13,16 +13,18 @@ import (
 // nature matters: interfaces and named func types).
 func fixtureFake() *Fake {
 	sh := func(n string) types.GoType { return Named(shapes, n) }
-	p := Planner{Named: func(pkg, name string) Underlying {
-		switch pkg + "." + name {
-		case shapes + ".Shape", "io.Writer", "fmt.Stringer":
-			return Underlying{Kind: UnderInterface}
-		case shapes + ".Visitor":
-			return Underlying{Kind: UnderFunc, Sig: &types.GoSignature{Params: []types.GoType{sh("Shape")}, Results: []types.GoType{Basic("bool")}}}
-		case shapes + ".Names":
-			return Underlying{Kind: UnderSlice}
+	p := Planner{Named: func(t types.GoType) *types.GoType {
+		under := map[string]types.GoType{
+			shapes + ".Shape":   {Kind: types.GoInterfaceType},
+			"io.Writer":         {Kind: types.GoInterfaceType},
+			"fmt.Stringer":      {Kind: types.GoInterfaceType},
+			shapes + ".Visitor": Func([]types.GoType{sh("Shape")}, []types.GoType{Basic("bool")}, false),
+			shapes + ".Names":   Slice(Basic("string")),
 		}
-		return Underlying{}
+		if u, ok := under[t.Pkg+"."+t.Name]; ok {
+			return &u
+		}
+		return nil
 	}}
 	sig := func(params, results []types.GoType, variadic bool) types.GoSignature {
 		return types.GoSignature{Params: params, Results: results, Variadic: variadic}

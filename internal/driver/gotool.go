@@ -35,7 +35,7 @@ var pie = runtime.GOOS == "darwin"
 func (b *moduleBuild) stepEnv(cgo bool) []string {
 	var env []string
 	if cgo {
-		env = withC(os.Environ())
+		env = withCgo(cleanGoEnv(os.Environ()), os.Environ())
 	} else {
 		env = cleanGoEnv(os.Environ())
 	}
@@ -57,27 +57,13 @@ func (b *moduleBuild) moduleGoEnv(goPkgs string) []string {
 func (b *moduleBuild) importerEnv(cgo bool) []string {
 	env := cleanGoEnv(os.Environ())
 	if cgo {
-		env = withC(os.Environ())
+		env = withCgo(cleanGoEnv(os.Environ()), os.Environ())
 	}
 	env = slices.DeleteFunc(env, func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
 		return k == "HOME" || k == "GOCACHE" || k == "GOPROXY" || k == "GOPATH" || k == "GOMODCACHE"
 	})
 	return append(env, "HOME="+b.tmp, "GOPROXY=off")
-}
-
-// withC is the go command's environment for packages that use cgo: the C
-// compiler and libraries of a Nix build arrive in NIX_* variables.
-func withC(environ []string) []string {
-	env := slices.DeleteFunc(cleanGoEnv(environ), func(kv string) bool { return strings.HasPrefix(kv, "CGO_ENABLED=") })
-	for _, kv := range environ {
-		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "NIX_") || strings.HasPrefix(k, "CGO_") && k != "CGO_ENABLED" || strings.HasPrefix(k, "PKG_CONFIG") ||
-			slices.Contains([]string{"CC", "CXX", "AR", "SDKROOT", "DEVELOPER_DIR", "MACOSX_DEPLOYMENT_TARGET"}, k) {
-			env = append(env, kv)
-		}
-	}
-	return append(env, "CGO_ENABLED=1")
 }
 
 func (b *moduleBuild) goCommand(dir string, env []string, args ...string) ([]byte, error) {
@@ -191,6 +177,9 @@ func (b *moduleBuild) goPackagesStep() error {
 			return err
 		}
 	}
+	if err := os.WriteFile(filepath.Join(b.out, goPathsFile), []byte(strings.Join(b.args, "\n")), 0o644); err != nil {
+		return err
+	}
 	imp := goimport.New(goimport.Config{Dir: b.project, Env: b.importerEnv(cgo), CacheDir: filepath.Join(b.out, goImportDir), CacheCgo: true})
 	errs := imp.Load(b.args)
 	for _, p := range b.args {
@@ -203,6 +192,15 @@ func (b *moduleBuild) goPackagesStep() error {
 			if _, err := l.ListMembers(p); err != nil {
 				return err
 			}
+		}
+	}
+	// The modules' steps rely on the project's facts having been checked here.
+	if f, ok := imp.(interface{ CheckFacts() []diag.Diagnostic }); ok {
+		if ds := f.CheckFacts(); len(ds) > 0 {
+			return &moduleFailed{diags: ds, source: func(file string) []byte {
+				data, _ := os.ReadFile(filepath.Join(b.project, filepath.FromSlash(file)))
+				return data
+			}}
 		}
 	}
 	return nil

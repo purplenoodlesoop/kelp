@@ -119,11 +119,12 @@ func fakeGo() *goimport.Fake {
 	handlerFunc := &types.Func{Params: []types.Type{writer, types.Apply(types.GoPtr, request)}, Result: types.Unit, Effects: goEff}
 	handlerSig := &types.GoSignature{Params: []types.GoType{named("net/http", "ResponseWriter"), ptr(named("net/http", "Request"))}}
 
-	numbers := goimport.Planner{Named: func(pkg, name string) goimport.Underlying {
-		if pkg == "time" && name == "Duration" {
-			return goimport.Underlying{Number: "int64"}
+	int64T := goimport.Basic("int64")
+	numbers := goimport.Planner{Named: func(t types.GoType) *types.GoType {
+		if t.Pkg == "time" && t.Name == "Duration" {
+			return &int64T
 		}
-		return goimport.Underlying{}
+		return nil
 	}}
 	duration := goimport.Named("time", "Duration")
 
@@ -210,6 +211,11 @@ func fakeGo() *goimport.Fake {
 			"net/http.ResponseWriter.Write": {Kind: types.GoObjMethod, Pkg: "net/http", Name: "Write", Recv: ptrP(named("net/http", "ResponseWriter")),
 				Func: &types.GoFunc{Params: []types.GoValue{{Go: bytesT, Kelp: types.GoBytes, Conv: types.ConvAssert}},
 					Results: []types.GoValue{{Go: intT, Kelp: types.Int, Conv: types.ConvIntFromGo}}, Error: true, Result: types.Int}},
+		},
+		Types: map[string]goimport.FakeType{
+			"time.Duration": {Under: int64T},
+			"net/http.Request": {Under: types.GoType{Kind: types.GoStructType, Fields: []types.GoField{
+				{Name: "Method", Type: str}, {Name: "ctx", Pkg: "net/http", Type: anyT}}}},
 		},
 		Interfaces: map[string]bool{"net/http.ResponseWriter": true, "net/http.Handler": true, "io.Writer": true},
 		Assignable: map[[2]string]bool{
@@ -481,6 +487,9 @@ func (w *metaWalker) dict(d core.Dict) {
 		for _, a := range d.Args {
 			w.dict(a)
 		}
+	case *core.DictKnown:
+		w.bad("label", d.Type)
+		w.expr(d.Label)
 	case *core.DictSuper:
 		w.dict(d.Of)
 	}
@@ -526,6 +535,14 @@ func (w *metaWalker) expr(e core.Expr) {
 		w.expr(e.Recv)
 	case *core.Construct:
 		w.exprs(e.Args)
+	case *core.CaseView:
+		w.expr(e.Fields)
+	case *core.CaseSwitch:
+		w.expr(e.View)
+		for _, a := range e.Arms {
+			w.bad("case", a.Var.Type)
+			w.expr(a.Body)
+		}
 	case *core.Lambda:
 		for _, p := range e.Params {
 			w.bad("lambda param", p.Type)

@@ -227,6 +227,7 @@ const (
 	importcfgName = "importcfg"
 	cgoMark       = "cgo"
 	goImportDir   = "import"
+	goPathsFile   = "paths"
 )
 
 func readArtifact(dir string) (*artifact, error) {
@@ -315,6 +316,15 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	if goPkgs != "" {
 		s.goEnv = b.moduleGoEnv(goPkgs)
 		s.goImportCache = filepath.Join(goPkgs, goImportDir)
+		// The checker looks at the Go packages of the program together, and the
+		// go-packages step has checked the facts about them.
+		paths, err := os.ReadFile(filepath.Join(goPkgs, goPathsFile))
+		if err != nil {
+			return nil, err
+		}
+		s.goPaths = strings.Fields(string(paths))
+		s.goKey, s.noCache = "checked", false
+		s.cache = &cacheIndex{Facts: s.goKey}
 	}
 	if entry {
 		s.mainModule = src.module

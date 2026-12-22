@@ -1,0 +1,16 @@
+/// 16-bit signed integers.
+
+/// `None` when the value does not fit.
+Option<Int16> fromInt(Int value) {
+  if value >= -32768 && value <= 32767 { Some(Num.fromInt(value)) } else { None }
+}
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<Int16> divide(Int16 left, Int16 right) {
+  if right == 0 { None } else { Some(left / right) }
+}
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<Int16> remainder(Int16 left, Int16 right) {
+  if right == 0 { None } else { Some(left % right) }
+}

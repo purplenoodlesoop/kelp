@@ -1,0 +1,87 @@
+// Every function of Std.Set, with the edges its documentation promises, and
+// random operations against a plain list.
+
+import Std.Array
+import Std.Set (Set)
+import Model (Clash, Step)
+
+Set<k> change[Hash<k>](Set<k> set, Step<k> step) {
+  match step {
+    Insert(key, ...) -> Set.insert(set, key),
+    Remove(key) -> Set.remove(set, key),
+    Toggle(key) -> if Set.contains(set, key) { Set.remove(set, key) } else { Set.insert(set, key) },
+    Keep(_) -> Set.filter(set, (key) -> Set.contains(set, key)),
+    Join(from) -> set ++ Set.fromArray([from, from])
+  }
+}
+
+// A set as a list of pairs whose values are all odd, so that Toggle and Keep
+// mean the same for both.
+random[Test, Hash<k>](Int count, Int grow, k fn(Int) key) {
+  Foldable.forEach(Array.range(0, 4), (seed) -> {
+    all = Array.filter(Model.steps(seed, count, grow, key), (step) -> match step {
+      Toggle(_) | Keep(_) | Join(_) -> False,
+      else -> True
+    })
+    plain = Functor.map(all, (step) -> match step {
+      Insert(key = item, ...) -> Insert(key = item, value = 1),
+      else -> step
+    })
+    entries = (Set<k> set) -> Functor.map(Set.toArray(set), (item) -> (item, 1))
+    Model.follows(Empty.empty(), (set, step) -> change(set, step), entries, (list) -> list, plain)
+  })
+}
+
+randomFewItems[Test]() {
+  random(400, 6, (n) -> n % 12)
+}
+
+randomManyItems[Test]() {
+  random(1200, 9, (n) -> n % 700)
+}
+
+randomCollidingItems[Test]() {
+  random(400, 7, (n) -> Clash(n % 60))
+}
+
+edges[Test]() {
+  Set<Int> none = Empty.empty()
+  Test.assert(Set.isEmpty(none) && Set.length(none) == 0 && !Set.contains(none, 1))
+  Test.assertEqual(none, Set.remove(none, 1))
+  set = Set.fromArray([1, 2, 1])
+  Test.assertEqual([1, 2], Set.toArray(set))
+  Test.assertEqual(set, Set.insert(set, 1))
+  Test.assertEqual(set, Set.remove(set, 3))
+  Test.assertEqual([1, 2, 3], Set.toArray(set ++ Set.fromArray([2, 3])))
+}
+
+comparingSets[Test]() {
+  odd = Set.fromArray([1, 3, 5, 7])
+  low = Set.fromArray([1, 2, 3])
+  Test.assertEqual(Set.fromArray([1, 3]), Set.intersection(odd, low))
+  Test.assertEqual(Set.fromArray([5, 7]), Set.difference(odd, low))
+  Test.assert(Set.isSubset(Set.fromArray([3, 1]), odd))
+  Test.assert(!Set.isSubset(low, odd))
+  Test.assert(Set.isSubset(Empty.empty(), odd))
+  Test.assert(Set.isSubset(odd, odd))
+}
+
+asAContainer[Test]() {
+  set = Set.fromArray([1, 2, 3])
+  Test.assertEqual(6, Foldable.sum(set))
+  Test.assertEqual(Some(2), Foldable.find(set, (n) -> n > 1))
+  Test.assert(Foldable.any(set, (n) -> n == 3) && Foldable.all(set, (n) -> n < 4))
+}
+
+equalityHashesAndText[Test]() {
+  set = Set.fromArray([1, 2])
+  same = Set.remove(Set.fromArray([3, 2, 1]), 3)
+  Test.assert(set == same && set != Set.fromArray([1, 3]) && set != Set.fromArray([1]))
+  Test.assertEqual(set, same)
+  Test.assertEqual(Hash.hash(set, 5), Hash.hash(same, 5))
+  Test.assertEqual("Set.fromArray([1, 2])", Show.show(set))
+}
+
+theOrderIsThatOfInsertion[Test]() {
+  Test.assertEqual(["b", "a"], Set.toArray(Set.fromArray(["b", "a", "b"])))
+}

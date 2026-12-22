@@ -12,6 +12,8 @@ import (
 
 	LArrays "example.org/t/_kelp/gen/Arrays"
 	LEffects "example.org/t/_kelp/gen/Effects"
+	rt "example.org/t/_kelp/gen/rt"
+	LMaps "example.org/t/_kelp/gen/Maps"
 	LList "example.org/t/_kelp/gen/List"
 	LPipeline "example.org/t/_kelp/gen/Pipeline"
 	LPoly "example.org/t/_kelp/gen/Poly"
@@ -362,4 +364,199 @@ func BenchmarkArrays(b *testing.B) {
 			})
 		}
 	}
+}
+
+// ownedMap is what the optimizer should make of Std.Map where a map is not
+// shared (doc/collections.md): the functions of std/Std/Map.kelp specialized
+// for Int keys, with SetOwned for _set.
+type ownedEntry struct {
+	Tag        int
+	Key, Value int64
+}
+
+type ownedMap struct {
+	length, used int64
+	slots        *rt.Cells[int64]
+	entries      *rt.Cells[ownedEntry]
+}
+
+func (m ownedMap) insert(key, value int64) ownedMap {
+	hash := rt.N_Std_Prelude__intHash(key, rt.N_Std_Map__seed())
+	slot, pos := m.find(key, hash)
+	if pos >= 0 {
+		m.entries = m.entries.SetOwned(int(pos), ownedEntry{1, key, value})
+		return m
+	}
+	if m.used == rt.N_Std_Map__capacity(m.entries) {
+		isEntry := func(e ownedEntry) bool { return e.Tag == 1 }
+		size := rt.N_Std_Map__slotsFor(m.length + m.length/2)
+		if m.length == m.used {
+			m.slots = rt.N_Std_Map__grow(m.slots, size)
+		} else {
+			m.slots = rt.N_Std_Map__reindex(m.slots, size, m.entries, m.used, isEntry)
+		}
+		m.entries = rt.N_Std_Map__pack(m.entries, m.used, size/4*3, isEntry)
+		m.used = m.length
+		slot, _ = m.find(key, hash)
+	}
+	m.slots = rt.N_Owned_Map__occupy(m.slots, slot, hash, m.used)
+	m.entries = m.entries.SetOwned(int(m.used), ownedEntry{1, key, value})
+	m.length++
+	m.used++
+	return m
+}
+
+func (m ownedMap) find(key, hash int64) (slot, pos int64) {
+	slot = rt.N_Std_Map__probe(m.slots, hash)
+	for {
+		pos = rt.N_Std_Map__position(m.slots, slot)
+		if pos < 0 {
+			return slot, pos
+		}
+		if e := rt.N_Std_Map__get(m.entries, pos); e.Tag == 1 && e.Key == key {
+			return slot, pos
+		}
+		slot = rt.N_Std_Map__probeAfter(m.slots, hash, slot)
+	}
+}
+
+func BenchmarkMapBuild(b *testing.B) {
+	for _, n := range []int{10, 1000, 100000, 1000000} {
+		keys := make([]int64, n)
+		for i := range keys {
+			keys[i] = int64(i) * 7919 % 1000003
+		}
+		size := fmt.Sprintf("%d/", n)
+		b.Run(size+"emitted", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				sinkA = LMaps.V_build(keys)
+			}
+		})
+		b.Run(size+"atonce", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				sinkA = LMaps.V_buildAtOnce(keys)
+			}
+		})
+		b.Run(size+"owned", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				var m ownedMap
+				for _, k := range keys {
+					m = m.insert(k, k)
+				}
+				sinkA = m
+			}
+		})
+		b.Run(size+"go", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				m := map[int64]int64{}
+				for _, k := range keys {
+					m[k] = k
+				}
+				sinkA = m
+			}
+		})
+	}
+}
+
+func BenchmarkMapLookUp(b *testing.B) {
+	for _, n := range []int{1000, 100000} {
+		keys := make([]int64, n)
+		gomap := map[int64]int64{}
+		for i := range keys {
+			keys[i] = int64(i) * 7919 % 1000003
+			gomap[keys[i]] = keys[i]
+		}
+		grown, flat := LMaps.V_build(keys), LMaps.V_buildAtOnce(keys)
+		var owned ownedMap
+		for _, k := range keys {
+			owned = owned.insert(k, k)
+		}
+		size := fmt.Sprintf("%d/", n)
+		b.Run(size+"emitted-grown", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				sinkI64 = LMaps.V_lookUp(grown, keys)
+			}
+		})
+		b.Run(size+"emitted-atonce", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				sinkI64 = LMaps.V_lookUp(flat, keys)
+			}
+		})
+		b.Run(size+"owned", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				var sum int64
+				for _, k := range keys {
+					if _, pos := owned.find(k, rt.N_Std_Prelude__intHash(k, rt.N_Std_Map__seed())); pos >= 0 {
+						sum += rt.N_Std_Map__get(owned.entries, pos).Value
+					}
+				}
+				sinkI64 = sum
+			}
+		})
+		b.Run(size+"go", func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				var sum int64
+				for _, k := range keys {
+					sum += gomap[k]
+				}
+				sinkI64 = sum
+			}
+		})
+	}
+}
+
+func BenchmarkMapCount(b *testing.B) {
+	words := make([]string, 100000)
+	for i := range words {
+		words[i] = fmt.Sprintf("word%d", i*7919%5000)
+	}
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = LMaps.V_count(words)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			m := map[string]int64{}
+			for _, w := range words {
+				m[w]++
+			}
+			sinkA = m
+		}
+	})
+}
+
+// Go has no sorted map; the alternatives are sorting once, and the
+// hand-written tree of bench/tree.
+func BenchmarkSortedMap(b *testing.B) {
+	keys := make([]int64, 100000)
+	for i := range keys {
+		keys[i] = int64(i) * 7919 % 1000003
+	}
+	b.Run("grow/emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LMaps.V_sortedBuildAndLookUp(keys)
+		}
+	})
+	b.Run("grow/unbalanced-tree-go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = tree.Workload(keys, keys)
+		}
+	})
+	b.Run("atonce/emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LMaps.V_sortedAtOnce(keys)
+		}
+	})
+	b.Run("atonce/sort-go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			xs := slices.Clone(keys)
+			slices.Sort(xs)
+			var sum int64
+			for _, x := range xs {
+				sum += x
+			}
+			sinkI64 = sum
+		}
+	})
 }

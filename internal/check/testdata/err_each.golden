@@ -1,0 +1,54 @@
+== Lib.kelp
+(module Lib
+  (import Std.Prelude)
+  (data Lib.Hidden () opaque (Hidden #0 Int code))
+  (def Lib.codes : Int fn((Array<Int> code)) exported
+    (parts#1)
+    (call
+      (method Std.Prelude.Foldable fold #0 <[], Int, Int>
+        (inst Std.Prelude.Foldable@Std.Prelude.Array))
+      (select parts#1 code)
+      (lit Int 0)
+      (lambda
+        (total#2 code#3)
+        (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) total#2 code#3))))
+  (foreign-data Std.Prelude.Option)
+  (foreign-classes Std.Prelude.Foldable Std.Prelude.Num))
+== Main.kelp
+Main.kelp:7:24: error[E0300]: the fields of Knot are not known while its own declaration uses them
+7 | type Knot(Each<Option, Knot> parts)
+  |                        ^~~~
+Main.kelp:9:21: error[E0300]: Each needs a record type, and Shape has several variants
+9 | Int one(Each<Array, Shape> x) { 1 }
+  |                     ^~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+Main.kelp:11:21: error[E0300]: Each needs a record type, and the fields of Email have no names
+11 | Int two(Each<Array, Email> x) { 1 }
+   |                     ^~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+Main.kelp:13:23: error[E0300]: Each needs a record type, and the fields of a are not known here
+13 | Int three(Each<Array, a> x) { 1 }
+   |                       ^
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+Main.kelp:15:22: error[E0300]: Each needs a record type, and (Int, Int) is none
+15 | Int four(Each<Array, (Int, Int)> x) { 1 }
+   |                      ^~~~~~~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+Main.kelp:17:10: error[E0303]: Each takes 2 type arguments, but 1 are given
+17 | Int five(Each<Array> x) { 1 }
+   |          ^~~~~~~~~~~
+    note: Each<Array, User> has the fields of User, each one an Array
+Main.kelp:19:14: error[E0301]: kind mismatch: expected a type of kind Type -> Type, found Int of kind Type
+19 | Int six(Each<Int, (Int id)> x) { 1 }
+   |              ^~~
+Main.kelp:21:23: error[E0300]: Each needs a record type, and Hidden is opaque: only its module knows its fields
+21 | Int seven(Each<Array, Hidden> x) { 1 }
+   |                       ^~~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+Main.kelp:23:23: error[E0300]: Each needs a record type, and Int is none
+23 | Int eight(Each<Array, Int> x) { 1 }
+   |                       ^~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+Main.kelp:26:5: error[E0308]: the type (Array<Int> id) has no field name
+26 |   x.name
+   |     ^~~~

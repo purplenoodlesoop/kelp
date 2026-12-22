@@ -544,7 +544,7 @@ Further rules:
   `Bounded` gives a type's minimum and maximum.
 - An integer literal whose type is otherwise unconstrained defaults to `Int`,
   and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`,
-  `Hash` and `Show`;
+  `Hash`, `Show` and `Bits` (of `Std.Bits`);
   otherwise a type must be stated. A float literal whose type is otherwise
   unconstrained is `Float`.
 - A literal too large for its type is a compile error when the type is
@@ -700,32 +700,168 @@ outward to its `match`.
 ### Derivation
 
 Derivation works from type structure, with no macros and no keyword. The
-compiler can view any type as a list of its parts, and a class author writes
-instances for those parts once. The views describe types, not declaration
-syntax:
+compiler can view any type as a value built from its parts, whose types are
+ordinary types of the prelude:
 
-- a product is viewed as `Record<fields>`, with fields built from
-  `Field<label, t, rest>` and `NoFields`: an anonymous record, a tuple, and a
-  type with one variant (`type User(...)`);
-- a type with several variants is viewed as `Variants<cases>`, with cases built
-  from `Case<label, fields, rest>` and `NoCases`;
-- a named field appears with its label, and an unnamed one is labelled by
-  position, `"0"`, `"1"` and so on;
-- `Known<label>` gives a field's or case's name as a string.
+```
+type Record<label, fields>(fields fields)              // a product
+type Field<label, t, rest>(t value, rest rest)         // a field, then the others
+type NoFields
 
-When no instance is written for a type, instance resolution uses the
-instance for its view, so every fitting type has the instance automatically;
-a written instance, for a declared type, takes precedence. A part with no
-instance is a compile error naming the field or case. `Eq`, `Ord` and `Show`
-are ordinary standard-library instances written this way, and the same
-mechanism must suffice for JSON encoders and decoders and for database rows
-and schemas. Release builds specialize derived instances into straight-line
-code per type.
+type Variants<label, cases>(cases cases)               // a type with several variants
+type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
+type NoCases(Never)
+```
 
-Labels are string literals in types, `Field<"id", String, rest>`. Fields
-come in the order given in section 4 ("Products"): declaration order for a
-declared type and name order for an anonymous record. Recursive types work. A
-variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, and an
+A class author writes instances for these, once, and every fitting type has
+the class. The view describes the type, not how it was declared:
+
+- an anonymous record, a tuple, `()` and a type with one variant are a
+  `Record`, and a type with several variants is `Variants`; `Never` is
+  `Variants` without cases;
+- the view of `type Shape = Circle(Float radius) | Dot` is
+  `Variants<Shape, Case<Circle, Field<radius, Float, NoFields>, Case<Dot,
+  NoFields, NoCases>>>`, where the names are labels, and `Dot` is the value
+  `Variants(OtherCase(IsCase(NoFields)))`;
+- fields come in the order given in section 4 ("Products"): declaration order
+  for a declared type and name order for an anonymous record.
+
+Equality needs nothing but the parts:
+
+```
+instance Eq<Record<label, fields>>[Eq<fields>] {
+  eq(left, right) { left.fields == right.fields }
+}
+
+instance Eq<Field<label, t, rest>>[Eq<t>, Eq<rest>] {
+  eq(left, right) { left.value == right.value && left.rest == right.rest }
+}
+
+instance Eq<NoFields> {
+  eq(left, right) { True }
+}
+
+instance Eq<Variants<label, cases>>[Eq<cases>] {
+  eq(left, right) { left.cases == right.cases }
+}
+
+instance Eq<Case<label, fields, rest>>[Eq<fields>, Eq<rest>] {
+  eq(left, right) {
+    match (left, right) {
+      (IsCase(x), IsCase(y)) -> x == y,
+      (OtherCase(x), OtherCase(y)) -> x == y,
+      else -> False
+    }
+  }
+}
+
+instance Eq<NoCases> {
+  eq(left, right) { True }
+}
+```
+
+**Labels.** A label is a type that stands for the name of a type, a variant or
+a field. The class `Known` has an instance for every label and gives its text
+without a value, so a decoder can use it before there is one:
+`Label<label> label = Known.label()`.
+
+```
+class Known<label> {
+  Label<label> label()
+}
+
+type Label<label>(String name, Option<String> external, Form form)
+
+type Form = Bare | Single | Unnamed | Named
+```
+
+`name` is the name as written; a field without a name has its position,
+`"0"`, `"1"` and so on, and a tuple and an anonymous record have the empty
+name. `external` is the external name written for a field (section 4). `form`
+says how the fields of the type or variant are written: none (`Stop`), one
+without a name (`Email(String)`), several without names (a tuple), or with
+names. In source, a label of a field is a string literal in a type,
+`Field<"id", String, rest>`.
+
+Printing needs the names, and a class of its own for the fields, which are not
+a value to print. Such a helper class can be private:
+
+```
+instance Show<Record<label, fields>>[Known<label>, _ShowFields<fields>] {
+  show(value) {
+    Label<label> label = Known.label()
+    label.name ++ "(" ++ _ShowFields.all(value.fields, "") ++ ")"
+  }
+}
+
+class _ShowFields<a> {
+  String all(a fields, String before)
+}
+
+instance _ShowFields<Field<label, t, rest>>[Known<label>, Show<t>, _ShowFields<rest>] {
+  all(fields, before) {
+    Label<label> label = Known.label()
+    name = if label.form == Named { label.name ++ " = " } else { "" }
+    before ++ name ++ Show.show(fields.value) ++ _ShowFields.all(fields.rest, ", ")
+  }
+}
+
+instance _ShowFields<NoFields> {
+  all(fields, before) { "" }
+}
+```
+
+A JSON encoder is the same with external names, and with a variant as the only
+key of an object:
+
+```
+instance ToJson<Record<label, fields>>[_ToFields<fields>] {
+  toJson(value) { "{" ++ _ToFields.all(value.fields, "") ++ "}" }
+}
+
+instance ToJson<Variants<label, cases>>[ToJson<cases>] {
+  toJson(value) { ToJson.toJson(value.cases) }
+}
+
+instance ToJson<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, ToJson<rest>] {
+  toJson(value) {
+    Label<label> label = Known.label()
+    name = Show.show(label.name)
+    match value {
+      IsCase(_) if label.form == Bare -> name,
+      IsCase(fields) -> "{" ++ name ++ ": {" ++ _ToFields.all(fields, "") ++ "}}",
+      OtherCase(rest) -> ToJson.toJson(rest)
+    }
+  }
+}
+
+instance _ToFields<Field<label, t, rest>>[Known<label>, ToJson<t>, _ToFields<rest>] {
+  all(fields, before) {
+    Label<label> label = Known.label()
+    name = getOr(label.external, label.name)
+    before ++ Show.show(name) ++ ": " ++ ToJson.toJson(fields.value) ++ _ToFields.all(fields.rest, ", ")
+  }
+}
+```
+
+(The instances for `NoCases` and `NoFields` give the empty text. A decoder
+builds the view instead of taking it apart: `Record(fields = ...)`.)
+
+**Resolution.** When no instance is written for a type, instance resolution
+uses the instance for its view, so every fitting type has the instance
+automatically; a written instance, for a declared type, takes precedence, also
+where the type is a part of another. A derived instance requires of the type's
+parameters what its parts require. Recursive types work, also through each
+other. A class with an instance for `Record` alone is derived for products
+only, and one for `Variants` alone for types with several variants only. A
+part with no instance is a compile error naming the field or variant:
+"no instance Show<fn()>, which the field onClick of Button needs". `Eq`, `Ord`,
+`Hash` and `Show` are ordinary instances of the prelude written this way, and
+the same mechanism must suffice for JSON encoders and decoders, for random
+values in property tests, and for database rows and schemas. Release builds
+specialize derived instances into straight-line code per type.
+
+**JSON.** A variant encodes as `{"Circle": {"radius": 1.0}}`, and an
 unnamed field as its value alone: `Text("hi")` of a type with several variants
 is `{"Text": "hi"}` and `Email("a@b.c")` is `"a@b.c"`. `Option` is the
 exception: `Some(x)` is `x`, `None` is `null`, and a missing field decodes to
@@ -1336,7 +1472,9 @@ Approved for now:
 
 Awaiting the owner's decision:
 
-- None.
+- A class is not derived when an effect of one of its methods mentions the class
+  parameter, as in `a check[Fail<a>](a value)`. The instance for the view would
+  raise a view where the caller handles the type.
 
 ## 15. Concurrency
 

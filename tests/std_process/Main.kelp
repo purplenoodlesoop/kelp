@@ -1,0 +1,33 @@
+// The arguments, the environment, the console and the exit status.
+
+import Std.Process
+
+main[Go]() {
+  Foldable.forEach(
+    Process.arguments(),
+    (argument) -> Process.print("argument " ++ Show.show(argument))
+  )
+  variable("KELP_GREETING")
+  variable("KELP_EMPTY")
+  variable("KELP_NOT_SET")
+  line()
+  line()
+  line()
+  Process.print("rest " ++ Show.show(Process.readAll()))
+  line()
+  Process.print("rest " ++ Show.show(Process.readAll()))
+  Process.printError("to standard error")
+  Process.print("héllo ✓")
+  using(() -> (), (_) -> Process.print("released"), (_) -> {
+    Process.exit(3)
+    Process.print("after exit")
+  })
+}
+
+variable[Go](String name) {
+  Process.print(name ++ " " ++ Show.show(Process.variable(name)))
+}
+
+line[Go]() {
+  Process.print("line " ++ Show.show(Process.readLine()))
+}

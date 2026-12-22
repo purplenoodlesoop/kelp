@@ -61,6 +61,12 @@ type checker struct {
 	// resolution.
 	replaced map[core.Expr]core.Expr
 
+	// hint is the type expected of the call that is checked next (hinted).
+	hint types.Type
+
+	// updates holds the record of a Go.update that is not written in place.
+	updates map[*core.GoBuild]*core.Let
+
 	// recVars are the variables of bound lambdas while their own bodies are
 	// checked; the value says whether the lambda mentions itself.
 	recVars map[*core.Var]bool
@@ -71,6 +77,14 @@ type checker struct {
 	// the inclusions of rows that Unify hands over (types.Supply.Bound).
 	body *body
 	at   diag.Span
+
+	// Derived instances by class and type, the finished ones in order, and the
+	// group being derived (derive.go).
+	derived      map[string]*derivedInst
+	derivedInsts []*core.Instance
+	shapes       map[string]*viewShape          // by head
+	finished     map[*core.Lambda]*core.Derived // view functions, by the unfinished one
+	deriving     *derivation
 
 	// neverIn caches mentionsNever by type constructor.
 	neverIn map[types.QName]bool
@@ -98,6 +112,7 @@ type typeEnt struct {
 	alias  *types.AliasInfo
 	lalias *localAlias // a local alias, expanded on demand
 	class  *types.ClassInfo
+	each   bool // the type operator Each (each.go)
 	span   diag.Span
 }
 
@@ -222,8 +237,12 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		defByName: map[string]*topDef{},
 		litCalls:  map[*core.Call]litInfo{},
 		litPats:   map[*core.Lit]litInfo{},
+		updates:   map[*core.GoBuild]*core.Let{},
 		replaced:  map[core.Expr]core.Expr{},
 		recVars:   map[*core.Var]bool{},
+		derived:   map[string]*derivedInst{},
+		shapes:    map[string]*viewShape{},
+		finished:  map[*core.Lambda]*core.Derived{},
 		neverIn:   map[types.QName]bool{},
 	}
 	c.supply.Bound = func(sub, sup *types.EffectRow, expected, actual types.Type) {
@@ -336,6 +355,9 @@ func ownScope(i *iface.Interface) *scope {
 		}
 	}
 	for _, cl := range i.Classes {
+		if iface.Hidden(cl.Name.Name) {
+			continue
+		}
 		s.types[cl.Name.Name] = &typeEnt{q: cl.Name, class: cl}
 	}
 	for _, v := range i.Values {
@@ -370,6 +392,7 @@ func (c *checker) resolveImports() {
 	if c.name != types.PreludeModule {
 		if p := c.cfg.Deps[types.PreludeModule]; p != nil {
 			c.prelude = c.scopeOf(p)
+			c.prelude.types["Each"] = &typeEnt{q: types.QName{Module: types.PreludeModule, Name: "Each"}, each: true}
 		} else {
 			c.errorf(CodeUnknownImport, c.mod.Span(), "the standard prelude %s is not available", types.PreludeModule)
 		}
@@ -801,12 +824,6 @@ func (c *checker) lookupSelected(sel *syntax.Select) (ent *valueEnt, ok bool) {
 	return nil, false
 }
 
-// laterTypes are the built-in types of SPEC.md that belong to later stages.
-var laterTypes = map[string]bool{
-	"Each": true, "Record": true, "Field": true, "NoFields": true,
-	"Variants": true, "Case": true, "NoCases": true, "Known": true,
-}
-
 func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {
 	return lookupIn(c, q, "type", func(s *scope) *typeEnt { return s.types[q.Name] },
 		func(v *typeEnt) bool { return v == nil }, func(t *typeEnt) string { return t.q.String() },
@@ -815,9 +832,6 @@ func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {
 			if q.Name == "Int64" {
 				return d.WithNote("Int is the 64-bit integer type").
 					WithFix("write Int", diag.TextEdit{Span: q.Span(), NewText: "Int"}), true
-			}
-			if laterTypes[q.Name] {
-				return notBuilt(q.Span(), "the type "+q.Name), true
 			}
 			return d, false
 		})

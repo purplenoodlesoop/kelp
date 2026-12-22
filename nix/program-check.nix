@@ -9,8 +9,6 @@ let
 
   tests = ../tests;
   examples = ../examples;
-  goMod = pkgs.writeText "go.mod" "module example.org/case\n\ngo 1.23\n";
-
   cases = lib.pipe (builtins.readDir tests) [
     (lib.filterAttrs (
       name: type: type == "directory" && builtins.pathExists (tests + "/${name}/case.json")
@@ -38,7 +36,8 @@ let
         else
           {
             src = tests + "/${case.name}";
-            inherit goMod;
+            # As the end-to-end tests write it.
+            goMod = builtins.toFile "go.mod" "module example.org/e2e/${case.name}\n\ngo 1.23\n";
           }
       )
     );

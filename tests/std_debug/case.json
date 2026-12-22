@@ -1,0 +1,9 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "42\nkept\n[Some(1), Some(2)]\n[True]\n",
+    "stderr": "Main.kelp:8: 21\nMain.kelp:13: \"unused\"\nMain.kelp:14: \"kept\"\nMain.kelp:16: Some(1)\nMain.kelp:16: Some(2)\nMain.kelp:18: True\n",
+    "diagnostics": []
+  }
+}

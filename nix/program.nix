@@ -283,7 +283,7 @@ let
           path = goModFile;
         }
       ]
-      ++ map copied (own "go.sum" ++ own "kelp.facts" ++ own "kelp.pure")
+      ++ map copied (own "go.sum" ++ own "kelp.facts")
       ++ lib.optional (vendor != null) {
         name = "vendor";
         path = vendor;

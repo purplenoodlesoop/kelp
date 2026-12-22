@@ -177,7 +177,7 @@ func replaceMetas(t types.Type, m map[*types.Meta]*types.Var) types.Type {
 	case *types.Record:
 		fs := make([]types.Field, len(t.Fields))
 		for i, f := range t.Fields {
-			fs[i] = types.Field{Label: f.Label, Type: replaceMetas(f.Type, m)}
+			fs[i] = f.WithType(replaceMetas(f.Type, m))
 		}
 		return &types.Record{Fields: fs}
 	case *types.EffectRow:

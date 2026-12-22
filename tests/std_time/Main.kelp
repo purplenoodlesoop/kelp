@@ -1,0 +1,192 @@
+// Durations, instants, RFC 3339 text and the Clock effect.
+
+import Std.Array
+import Std.Time (Clock, Duration, Instant)
+
+Int longest = Bounded.maximum()
+
+Int shortest = Bounded.minimum()
+
+durations[Test]() {
+  Test.assertEqual(Time.seconds(1), Time.milliseconds(1000))
+  Test.assertEqual(Time.minutes(1), Time.seconds(60))
+  Test.assertEqual(Time.hours(1), Time.minutes(60))
+  Test.assertEqual("0s", Show.show(Time.milliseconds(0)))
+  Test.assertEqual("1.5s", Show.show(Time.milliseconds(1500)))
+  Test.assertEqual("1m30s", Show.show(Time.seconds(90)))
+  Test.assertEqual("-1m30s", Show.show(Time.seconds(-90)))
+  Test.assertEqual("25h0m0s", Show.show(Time.hours(25)))
+}
+
+millisecondsAreCutTowardZero[Test]() {
+  Test.assertEqual(1500, Time.toMilliseconds(Time.milliseconds(1500)))
+  Test.assertEqual(-1500, Time.toMilliseconds(Time.milliseconds(-1500)))
+  half = Time.elapsed(at("1970-01-01T00:00:00Z"), at("1970-01-01T00:00:00.0005Z"))
+  Test.assertEqual(0, Time.toMilliseconds(half))
+  back = Time.elapsed(at("1970-01-01T00:00:00.0015Z"), at("1970-01-01T00:00:00Z"))
+  Test.assertEqual(-1, Time.toMilliseconds(back))
+}
+
+tooLargeACountGivesTheLongest[Test]() {
+  Array<Duration> all = [
+    Time.milliseconds(longest),
+    Time.seconds(longest),
+    Time.minutes(longest),
+    Time.hours(longest),
+    Time.hours(3000000)
+  ]
+  Foldable.forEach(
+    all,
+    (duration) -> Test.assertEqual("2562047h47m16.854775807s", Show.show(duration))
+  )
+  Test.assertEqual("-2562047h47m16.854775808s", Show.show(Time.seconds(shortest)))
+  Test.assertEqual(9223372036854, Time.toMilliseconds(Time.hours(longest)))
+}
+
+durationsCompareAndHash[Test]() {
+  Test.assert(Time.seconds(1) < Time.minutes(1))
+  Test.assert(Time.seconds(-1) < Time.seconds(0))
+  Test.assertEqual(Time.minutes(2), Ord.max(Time.seconds(1), Time.minutes(2)))
+  Test.assert(Time.seconds(1) != Time.seconds(2))
+  Test.assertEqual(Hash.hash(Time.seconds(60), 7), Hash.hash(Time.minutes(1), 7))
+}
+
+// The instant of a text that is one.
+Instant at(String text) {
+  match Time.parse(text) {
+    Some(instant) -> instant,
+    None -> unreachable("not a time: " ++ text)
+  }
+}
+
+// The same instant written in UTC.
+Option<String> utc(String text) {
+  Functor.map(Time.parse(text), Time.format)
+}
+
+parsingAndFormatting[Test]() {
+  Test.assertEqual(Some("2026-12-22T16:30:00Z"), utc("2026-12-22T16:30:00Z"))
+  Test.assertEqual(Some("2026-12-22T16:30:00.5Z"), utc("2026-12-22T18:30:00.5+02:00"))
+  Test.assertEqual(Some("2026-12-23T01:30:00Z"), utc("2026-12-22T19:00:00-06:30"))
+  Test.assertEqual(Some("2026-12-22T16:30:00Z"), utc("2026-12-22T16:30:00+00:00"))
+  Test.assertEqual(Some("2026-12-22T16:30:00Z"), utc("2026-12-22T16:30:00-00:00"))
+  Test.assertEqual(Some("2026-12-22T16:30:00Z"), utc("2026-12-22t16:30:00z"))
+  Test.assertEqual(Some("2026-12-22T16:30:00Z"), utc("2026-12-22T16:30:00.000000000Z"))
+  Test.assertEqual(Some("2026-12-22T16:30:00.000000001Z"), utc("2026-12-22T16:30:00.000000001Z"))
+  Test.assertEqual(Some("2026-12-22T16:30:00.12Z"), utc("2026-12-22T16:30:00.120Z"))
+  // Digits after the ninth are dropped.
+  Test.assertEqual(Some("2026-12-22T16:30:00.123456789Z"), utc("2026-12-22T16:30:00.1234567899Z"))
+  Test.assertEqual("2026-12-22T16:30:00Z", Show.show(at("2026-12-22T16:30:00Z")))
+}
+
+leapYears[Test]() {
+  Test.assertEqual(Some("2024-02-29T00:00:00Z"), utc("2024-02-29T00:00:00Z"))
+  Test.assertEqual(Some("2000-02-29T00:00:00Z"), utc("2000-02-29T00:00:00Z"))
+  Test.assertEqual(None, utc("2026-02-29T00:00:00Z"))
+  Test.assertEqual(None, utc("1900-02-29T00:00:00Z"))
+  day = Time.hours(24)
+  Test.assertEqual(at("2024-02-29T12:00:00Z"), Time.add(at("2024-02-28T12:00:00Z"), day))
+  Test.assertEqual(at("2026-03-01T12:00:00Z"), Time.add(at("2026-02-28T12:00:00Z"), day))
+  Test.assertEqual(
+    Time.hours(48),
+    Time.elapsed(at("2024-02-28T00:00:00Z"), at("2024-03-01T00:00:00Z"))
+  )
+}
+
+anythingElseIsNone[Test]() {
+  Array<String> wrong = [
+    "",
+    "2026-12-22",
+    "2026-12-22T16:30:00",
+    "2026-12-22 16:30:00Z",
+    "2026-12-22T16:30Z",
+    "2026-12-22T6:30:00Z",
+    "2026-12-22T16:30:00,5Z",
+    "2026-12-22T16:30:00.Z",
+    "2026-12-22T16:30:00+0200",
+    "2026-12-22T16:30:00+02",
+    "2026-12-22T16:30:00+24:00",
+    "2026-12-22T16:30:00+02:60",
+    "2026-13-01T00:00:00Z",
+    "2026-00-01T00:00:00Z",
+    "2026-04-31T00:00:00Z",
+    "2026-12-00T00:00:00Z",
+    "2026-12-22T24:00:00Z",
+    "2026-12-22T23:60:00Z",
+    "2016-12-31T23:59:60Z",
+    "+2026-12-22T16:30:00Z",
+    "26-12-22T16:30:00Z",
+    " 2026-12-22T16:30:00Z",
+    "2026-12-22T16:30:00Z ",
+    "2026-12-22T16:30:00Z!",
+    "tomorrow"
+  ]
+  Test.assertEqual([], Array.filter(wrong, (text) -> Time.parse(text) != None))
+}
+
+before1970[Test]() {
+  eve = at("1969-12-31T23:59:59.5Z")
+  Test.assertEqual(-1, Time.toUnix(eve))
+  Test.assertEqual("1969-12-31T23:59:59Z", Time.format(Time.fromUnix(-1)))
+  Test.assertEqual(at("1970-01-01T00:00:00Z"), Time.add(eve, Time.milliseconds(500)))
+  Test.assertEqual(eve, Time.add(Time.fromUnix(0), Time.milliseconds(-500)))
+  Test.assertEqual("1900-01-01T00:00:00Z", Time.format(Time.fromUnix(-2208988800)))
+  Test.assertEqual(Some("0000-01-01T00:00:00Z"), utc("0000-01-01T00:00:00Z"))
+  Test.assertEqual(Some("9999-12-31T23:59:59Z"), utc("9999-12-31T23:59:59Z"))
+}
+
+unixSeconds[Test]() {
+  Test.assertEqual(at("2026-12-22T16:30:00Z"), Time.fromUnix(1797957000))
+  Test.assertEqual(1797957000, Time.toUnix(at("2026-12-22T16:30:00.9Z")))
+  Test.assertEqual(longest, Time.toUnix(Time.fromUnix(longest)))
+  Test.assertEqual(shortest, Time.toUnix(Time.fromUnix(shortest)))
+}
+
+addingCarries[Test]() {
+  start = at("2026-12-22T16:30:00.75Z")
+  Test.assertEqual(at("2026-12-22T16:30:01.25Z"), Time.add(start, Time.milliseconds(500)))
+  Test.assertEqual(at("2026-12-22T16:29:59.75Z"), Time.add(start, Time.seconds(-1)))
+  Test.assertEqual(at("2026-12-22T16:29:59.5Z"), Time.add(start, Time.milliseconds(-1250)))
+  Test.assertEqual(start, Time.add(start, Time.seconds(0)))
+}
+
+elapsedHasASign[Test]() {
+  early = at("2026-12-22T16:30:00.75Z")
+  late = at("2026-12-22T16:31:00.25Z")
+  Test.assertEqual(Time.milliseconds(59500), Time.elapsed(early, late))
+  Test.assertEqual(Time.milliseconds(-59500), Time.elapsed(late, early))
+  far = Time.fromUnix(longest)
+  past = Time.fromUnix(shortest)
+  Test.assertEqual(Time.hours(longest), Time.elapsed(past, far))
+  Test.assertEqual(Time.hours(shortest), Time.elapsed(far, past))
+  Test.assertEqual(Time.seconds(1), Time.elapsed(Time.fromUnix(longest - 1), far))
+}
+
+instantsCompareAndHash[Test]() {
+  early = at("1969-12-31T23:59:59.5Z")
+  late = at("1970-01-01T00:00:00Z")
+  Test.assert(early < late)
+  Test.assert(late < at("1970-01-01T00:00:00.000000001Z"))
+  Test.assertEqual(at("1970-01-01T02:00:00+02:00"), late)
+  Test.assertEqual(Hash.hash(at("1970-01-01T02:00:00+02:00"), 7), Hash.hash(late, 7))
+}
+
+String greeting[Clock]() {
+  if Clock.now() < at("2026-12-22T12:00:00Z") { "morning" } else { "afternoon" }
+}
+
+aTestSaysWhatTimeItIs[Test]() {
+  said = match greeting() {
+    Clock.now() -> at("2026-12-22T09:00:00Z")
+  }
+  Test.assertEqual("morning", said)
+}
+
+theSystemsClock[Test, Go]() {
+  Time.runClock(() -> {
+    start = Clock.now()
+    end = Clock.now()
+    Test.assert(start > at("2026-01-01T00:00:00Z"))
+    Test.assert(Time.elapsed(start, end) < Time.minutes(1))
+  })
+}

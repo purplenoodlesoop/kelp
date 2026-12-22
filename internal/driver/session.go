@@ -55,9 +55,9 @@ type session struct {
 	cache    *cacheIndex
 	goEnv    []string
 	goKey    string
-
-	localOnce sync.Once
-	localKey  string
+	goPaths  []string // the Go packages of the whole program
+	// goLearned: the cache index has something new about the Go side.
+	goLearned bool
 
 	// goImportCache is the importer's cache directory; empty means the user's.
 	goImportCache string
@@ -164,12 +164,6 @@ func (s *session) libFS() fs.FS {
 	return sub
 }
 
-// localGoKey is project.localGoHash, computed once.
-func (s *session) localGoKey() string {
-	s.localOnce.Do(func() { s.localKey = s.proj.localGoHash() })
-	return s.localKey
-}
-
 // resolve and parseImports implement graphSource.
 func (s *session) resolve(module string) (*source, bool, error) { return s.proj.resolve(module) }
 
@@ -217,7 +211,7 @@ func (s *session) compile(paths []string) error {
 	}
 	s.noCache = s.opt.NoCache || s.compiler == ""
 	s.cache = loadCache(proj.out, s.compiler)
-	s.goKey = goEnvKey(proj, s.goEnv)
+	s.goProgram()
 	s.emitOpt = emit.Options{GenImportPath: proj.genImportPath(), ProjectFromGen: proj.projectFromGen()}
 	{
 		h, sum := newHasher()
@@ -329,20 +323,19 @@ func (s *session) mayMiss() map[string]bool {
 	return r
 }
 
-// goImportPhase loads, in one batch, the Go packages of every module that
-// may be checked. Modules answered by the cache need no Go information.
+// goImportPhase loads, in one batch, the Go packages of the whole program,
+// when a module that imports one may be checked. Modules answered by the cache need no Go information.
 func (s *session) goImportPhase() {
 	s.tm.start("go import")
 	defer s.tm.stop()
-	var paths []string
+	s.checkFacts()
+	needed := false
 	for n := range s.mayMiss() {
 		if u := s.units[n]; !u.broken {
-			paths = append(paths, u.goPaths...)
+			needed = needed || len(u.goPaths) > 0
 		}
 	}
-	slices.Sort(paths)
-	paths = slices.Compact(paths)
-	if len(paths) == 0 {
+	if !needed {
 		return
 	}
 	imp := s.goImporter()
@@ -350,7 +343,7 @@ func (s *session) goImportPhase() {
 		return
 	}
 	// Failures are reported by the checker, with the span of the import.
-	if d := guard("go import", "", "", func() { imp.Load(paths) }); d != nil {
+	if d := guard("go import", "", "", func() { imp.Load(s.goPaths) }); d != nil {
 		s.bug(*d)
 	}
 }
@@ -433,11 +426,7 @@ func (s *session) interfaceOf(u *unit) {
 		// change its diagnostics, so it has its own cache entry.
 		src += "|entry"
 	}
-	goKey := s.goKey
-	if goKey != "" && slices.ContainsFunc(u.goPaths, s.proj.isLocalGo) {
-		goKey += s.localGoKey()
-	}
-	u.key = moduleKey(s.compiler, u.module, src, deps, goKey)
+	u.key = moduleKey(s.compiler, u.module, src, deps, s.goKey)
 	if !u.definiteMiss && u.rec != nil && u.rec.Key == u.key && (!s.emitting() || s.emitValid(u.rec)) {
 		if ifc, err := iface.Decode(bytes.NewReader(u.rec.Iface)); err == nil {
 			u.hit, u.ifaceOK, u.ifc, u.fingerprint = true, true, ifc, u.rec.Fingerprint

@@ -233,8 +233,9 @@ for a function type wherever it stands.
 - A re-exported name is an entry of `iface.Interface.Reexports` naming the
   module that declares it, so it is the same entity on every way.
 - A module's interface leaves out private names, except the types and effects
-  that the fields of an opaque type lead to: importers need them for layouts
-  and cannot name them (`iface.Hidden`).
+  that the fields of an opaque type lead to, which importers need for layouts,
+  and the classes that instances require. Importers cannot name them
+  (`iface.Hidden`).
 
 ### Products
 
@@ -530,6 +531,9 @@ emitter differs from it, `decisions-emit.md`.
 - An instance method the source omits is `MethodImpl{Default: true}`; its
   function calls the class's default Def `M_<Class>_0<method>`, passing the
   instance's own dictionary first.
+- An instance with `Derived` set has no methods. Its dictionary is
+  `Derived.Dict`, the class's at the type's view, converted with `To` and
+  `From`. `DictKnown{Type, Label}` is `Known` for a label.
 - Superclass access is `DictSuper{Of, Class, Index}`; method selection is
   `Method{Dict, Class, Name, Index}`.
 - Operators are methods (`types.Operators`): `+ - * /` and unary minus to
@@ -561,8 +565,9 @@ emitter differs from it, `decisions-emit.md`.
 ### Go calls
 
 The importer computes, for every parameter, result, variable, constant and
-field, a `types.GoValue{Go, Kelp, Conv, Func, NilCheck}`; the emitter
-writes exactly:
+field, a `types.GoValue`: its Go and Kelp types, the conversion between them
+(`Conv`, with `Func`, `Fields` or `Elem` for the parts), and what may be nil
+(`NilCheck`, `Nullable`). The emitter writes exactly:
 
 | `Conv` | Direction | Go code |
 |---|---|---|
@@ -574,6 +579,13 @@ writes exactly:
 | `ConvCharFromGo` | Go to Kelp | `rt.ToChar(r, name)`, which crashes when the rune is no character |
 | `ConvWrapKelpFunc` | Kelp to Go | `x` when both function types are the same Go type and nothing needs checking; otherwise `func(p1 P1, ...) R { ... }`, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
 | `ConvWrapGoFunc` | Go to Kelp | the same the other way |
+| `ConvArrayToGo` | Kelp to Go | `[n]T(rt.Sized(x, n))`, which stops the program when the size differs |
+| `ConvArrayFromGo` | Go to Kelp | `rt.Fixed[T](x[:])` of a copy |
+| `ConvStructToGo`, `ConvStructFromGo` | either | a new struct, field by field per `Fields` |
+
+A slice parameter given a Kelp array (`Elem`) gets a copy, item by item; the
+checker allows it only when the parameter is `ReadOnly`. A `Nullable` value is
+an `Option`.
 
 - Method calls bind the receiver to a local first (`v := x; v.M(...)`), so
   pointer methods on addressable values work.
@@ -587,8 +599,22 @@ writes exactly:
 - Assignability (`Importer.AssignableTo`) is asked by the checker when the
   argument's Kelp type maps to a Go type (`goimport.GoTypeOf`) and the
   parameter is Go-typed; otherwise the checker unifies with `GoValue.Kelp`.
-- A Go `func` type maps to `R fn[Go](A)`: a Kelp function passed there
-  may perform `Go` and nothing else.
+- A Go `func` type maps to `R fn[Go](A)`, with `Fail<Go.Error>` when its last
+  result is an error: a Kelp function passed there may perform those and
+  nothing else.
+- Inside a Go container, and as a type argument, Kelp holds the Go value
+  itself. Where the Kelp type of a value says too little about its Go type (a
+  function, a fixed-size array, an unnamed struct), the container's type has an
+  exact constructor instead (`internal/types/goexact.go`). `check/goconv.go`
+  converts between the two forms with `core.GoBuild`.
+- `core.GoBuild` also makes structs and interfaces, updates through a pointer,
+  and is Go's nil.
+- A Go type that cannot be named (`GoType.Hidden`: unexported, or of an
+  internal package) is an `any` in generated code, together with every Go type
+  made from it, and is used through reflection (`rt/goval.go`).
+- A call's type arguments are in `GoObject.TypeArgs`; the plans of a generic
+  object mention its parameters as type variables, which `GoObject.MapKelp`
+  replaces.
 
 ### Formatter
 
