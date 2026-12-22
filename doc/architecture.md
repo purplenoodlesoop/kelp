@@ -630,6 +630,19 @@ variant type.
   `goimport.Importer` and `diag.List` are safe for concurrent use.
 - Emitted Go is gofmt-formatted (`go/format`) and deterministic.
 
+### Property testing
+
+`Std.Test` is Kelp over the natives of `rt/test.go`. A `Generator` is a pure
+function of a seed and a size. Every random number is computed from the seed
+with splitmix64, so a seed gives the same values everywhere; `rt` picks a
+random one below 2^32 unless the test plan states it (`--seed`). Case `i` uses
+a seed made of the run's seed and `i`, and a size from 0 to 100. A case fails
+when an assertion in it panics or it crashes; the input is shrunk and the
+property is run once more on the smallest one, whose failure is reported with
+`property: {"input", "seed", "cases", "shrinks"}`. `map`, `flatMap` and
+`apply` of generators keep the handlers in scope where they were called, since
+a generator itself is pure.
+
 ### Testing
 
 - Each package tests its own behaviour. Golden files live in the package's

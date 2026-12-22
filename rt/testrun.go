@@ -22,6 +22,8 @@ type testPlan struct {
 	Results string `json:"results"`
 	// Timeout is the longest a test may take, in nanoseconds; 0 is no limit.
 	Timeout int64 `json:"timeout"`
+	// Seed, when given, is the seed of the properties.
+	Seed *int64 `json:"seed,omitempty"`
 	// Run lists the tests to run, as module and name.
 	Run [][2]string `json:"run"`
 }
@@ -54,6 +56,9 @@ func runPlan(file string, groups [][]Test) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error: reading the test plan:", err)
 		return 2
+	}
+	if plan.Seed != nil {
+		seed = *plan.Seed
 	}
 	var pure, other []Test
 	for _, g := range groups {

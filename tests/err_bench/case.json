@@ -1,0 +1,36 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0404",
+        "file": "Main.kelp",
+        "line": 5,
+        "col": 13,
+        "message": "the benchmark usesAnEffect requires Store; a benchmark may require only Bench, Go and Async"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 6,
+        "col": 23,
+        "message": "the effect Store is not handled: this function is expected to perform only [Async, Go]"
+      },
+      {
+        "code": "E0408",
+        "file": "Main.kelp",
+        "line": 9,
+        "col": 1,
+        "message": "the benchmark returnsSomething must return nothing, not Int"
+      },
+      {
+        "code": "E0404",
+        "file": "Main.kelp",
+        "line": 13,
+        "col": 5,
+        "message": "the test both requires Bench; a test may require only Test, Go and Async"
+      }
+    ]
+  }
+}

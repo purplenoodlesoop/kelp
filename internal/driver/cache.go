@@ -36,14 +36,15 @@ import (
 // generated files with their hashes. Modules with errors are never
 // recorded, so their diagnostics are recomputed and reported every time.
 
-const cacheFormat = 1
+const cacheFormat = 2
 
 type cacheIndex struct {
-	Format   int                     `json:"format"`
-	Compiler string                  `json:"compiler"`
-	Exe      exeStamp                `json:"exe"`
-	Modules  map[string]*cacheRecord `json:"modules"`
-	TestMain *testMainRecord         `json:"testMain,omitempty"`
+	Format    int                     `json:"format"`
+	Compiler  string                  `json:"compiler"`
+	Exe       exeStamp                `json:"exe"`
+	Modules   map[string]*cacheRecord `json:"modules"`
+	TestMain  *testMainRecord         `json:"testMain,omitempty"`
+	BenchMain *testMainRecord         `json:"benchMain,omitempty"`
 }
 
 type cacheRecord struct {
@@ -53,6 +54,7 @@ type cacheRecord struct {
 	Iface       []byte            `json:"iface"`
 	Diags       []diag.Diagnostic `json:"diags,omitempty"`
 	Tests       []testInfo        `json:"tests,omitempty"`
+	Benches     []testInfo        `json:"benches,omitempty"`
 	// EmitKey identifies the emit options the files were generated with;
 	// empty when the module has not been emitted.
 	EmitKey string    `json:"emitKey,omitempty"`

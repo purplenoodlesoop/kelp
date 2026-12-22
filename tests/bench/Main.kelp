@@ -1,0 +1,53 @@
+// kelp bench: what is measured, several measurements in one benchmark, and the failures. The work
+// that is measured here allocates a known number of times; a benchmark whose work the Go compiler
+// had removed would show none.
+
+import Std.Array
+
+// Setup before the call is not measured, and a result that is not used elsewhere is still made.
+oneArray[Bench]() {
+  items = Array.range(0, 1000)
+  Bench.measure(() -> Array.reverse(items))
+}
+
+// A result that needs no memory adds no allocation of the runner's own.
+noAllocation[Bench]() {
+  items = Array.range(0, 1000)
+  Bench.measure(() -> Array.length(items) * 1000)
+}
+
+two[Bench]() {
+  Bench.measure(() -> Array.range(0, 10))
+  Bench.measure(() -> Array.range(0, 100000))
+}
+
+crashes[Bench]() {
+  zero = 0
+  Bench.measure(() -> 1 / zero)
+}
+
+crashesBefore[Bench]() {
+  Array<Int> none = []
+  length = 10 / Array.length(none)
+  Bench.measure(() -> length)
+}
+
+measuresNothing[Bench]() {
+  ()
+}
+
+// A handler of Bench in a test runs the action as it likes.
+handlerRunsTheAction[Test, Go, Async]() {
+  (_, count) = runState(0, () -> match body() {
+    Bench.measure(action) -> {
+      _ = action()
+      _ = action()
+      State.update((n) -> n + 1)
+    }
+  })
+  Test.assertEqual(1, count)
+}
+
+body[Bench]() {
+  Bench.measure(() -> 1)
+}

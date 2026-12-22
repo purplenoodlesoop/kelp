@@ -182,6 +182,9 @@ func (d *dumper) module(m *Module) *sx {
 		}
 		s.add(head("test", quote(t.Name), atom(purity), qn(t.Def)))
 	}
+	for _, b := range m.Benches {
+		s.add(head("bench", quote(b.Name), qn(b.Def)))
+	}
 	return s
 }
 

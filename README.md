@@ -29,7 +29,8 @@ and Kelp is not ready for real projects yet.
 | | Maps, strings, JSON, time, files, random, logging | Next |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
 | | `doc`, `deps`, cached tests, wrapper libraries | Works |
-| | Property tests, benchmarks, per-module Nix builds | Planned |
+| | Property tests with shrinking and replay, `bench` | Works |
+| | Per-module Nix builds | Planned |
 | **Release builds** | Whole-program optimizer | Planned |
 | **Skills** | The language's documentation, for agents | Planned |
 

@@ -93,6 +93,8 @@ var (
 	// assertEqual (TestAssert, TestAssertEqual); every Perform of them
 	// carries its call site to the runtime (doc/architecture.md, "Tests").
 	TestEffect = prelude("Test")
+	// BenchEffect marks benchmarks as TestEffect marks tests.
+	BenchEffect = prelude("Bench")
 	// AsyncEffect is the requirement of functions that start or await tasks
 	// (SPEC.md section 15). Only the runtime handles it.
 	AsyncEffect = prelude("Async")
@@ -172,6 +174,11 @@ var JoinStrings = prelude("_joinStrings")
 // elements as an instance head ("Std.Prelude.Tuple2"). Instances on tuples
 // may only be declared in Std.Prelude.
 func TupleHead(n int) QName { return prelude("Tuple" + strconv.Itoa(n)) }
+
+// FuncHead is the pseudo constructor name that identifies pure functions of n
+// parameters as an instance head ("Std.Prelude.Fn1"). As for tuples, such an
+// instance is declared with its class or in Std.Prelude.
+func FuncHead(n int) QName { return prelude("Fn" + strconv.Itoa(n)) }
 
 // Natives are functions or constants declared without a body, allowed only
 // in standard-library modules. Their implementation lives in the runtime as
