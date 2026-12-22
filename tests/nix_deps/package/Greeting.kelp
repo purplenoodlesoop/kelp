@@ -1,0 +1,8 @@
+/// Greetings from a Go library.
+
+import go "example.org/greetlib" as Greetlib
+
+/// The greeting of a name.
+String greeting[Go](String name) {
+  Greetlib.Greet(name)
+}

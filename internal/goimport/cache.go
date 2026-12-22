@@ -22,9 +22,8 @@ import (
 //   - this cache's schema version and the identity of the running
 //     compiler binary (path, size, modification time), so a rebuilt
 //     compiler with different translation rules never reads old entries;
-//   - the go binary found on the go command's PATH (resolved path, size,
-//     modification time) and GOROOT/VERSION, which fix the standard
-//     library (GOROOT is assumed immutable, as it is in the Nix store);
+//   - the root of the Go toolchain, a path of the Nix store, which fixes the
+//     standard library;
 //   - every GO* variable and CGO_ENABLED of the go command's environment,
 //     the user's go env file, and the build flags;
 //   - the project directory, go.mod, go.sum, vendor/modules.txt, and the
@@ -44,30 +43,6 @@ import (
 // cacheSchema changes whenever the entry format or the translation rules
 // change.
 const cacheSchema = "async-goimport-cache-5"
-
-// cacheDir decides where the cache lives: Config.CacheDir, else
-// $KELP_GOIMPORT_CACHE, else <user cache dir>/kelp/goimport. "off" (or
-// Config.NoCache) disables it.
-func cacheDir(cfg Config, env []string) string {
-	if cfg.NoCache {
-		return ""
-	}
-	dir := cfg.CacheDir
-	if dir == "" {
-		dir, _ = lookupEnv(env, "KELP_GOIMPORT_CACHE")
-	}
-	if dir == "off" {
-		return ""
-	}
-	if dir == "" {
-		base, err := os.UserCacheDir()
-		if err != nil {
-			return ""
-		}
-		dir = filepath.Join(base, "kelp", "goimport")
-	}
-	return dir
-}
 
 type hasher struct{ h [][]string }
 
@@ -148,17 +123,10 @@ func (r *Real) fingerprint() string {
 	}
 	h.add("exe", id)
 
-	gobin := lookPath(r.env)
-	if gobin == "" {
+	if lookPath(r.env) == "" {
 		return ""
 	}
-	id, ok = fileIdentity(gobin)
-	if !ok {
-		return ""
-	}
-	h.add("go", id)
-	root := goroot(r.env)
-	h.add("goroot", root, fileContent(filepath.Join(root, "VERSION")))
+	h.add("goroot", goroot(r.env))
 
 	var vars []string
 	for _, kv := range r.env {
@@ -356,7 +324,6 @@ func (r *Real) cacheGet(fp, path string) *pkgDesc {
 			return nil
 		}
 	}
-	used(file)
 	return e.Desc
 }
 

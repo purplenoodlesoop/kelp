@@ -24,18 +24,20 @@ Every Kelp sample in this skill is compiled and tested.
 
 ## Working
 
-A project is a directory with a `go.mod`; each `.kelp` file is a module.
-`kelp` needs `go` on `PATH`.
+A project is a flake with a `go.mod`; each `.kelp` file is a module. Run `kelp`
+in the project's shell.
 
 ```sh
-printf 'module example.org/app\n\ngo 1.23\n' > go.mod
+nix flake init -t github:purplenoodlesoop/kelp   # start a project
+nix develop                 # the shell with kelp, Go and the project's packages
 kelp check                  # type-check the project; --json for one object per error
 kelp test                   # run every test; --filter Name
 kelp run Main.kelp -- a b   # build and run
 kelp build -o app Main.kelp
 kelp fmt .                  # the one layout; run it before you finish
 kelp doc Std.String         # signatures and documentation of a module (or your own)
-kelp deps                   # add missing Go modules to go.mod
+nix run .#deps              # after importing a new Go package or wrapper library
+nix flake check             # types, every test, formatting
 ```
 
 `kelp` writes its output and caches into `_kelp/`; ignore it in git.
@@ -459,9 +461,10 @@ adds[Test]() {
 ## Tests
 
 A test is a top-level function with no parameters that requires `Test`. It may
-also require `Go` and `Async`; every other effect is handled inside it. Tests without `Go`
-are pure and cached. `references/testing.md` has properties, generators for your
-own types, controlling time and randomness, and benchmarks.
+also require `Go` and `Async`; every other effect is handled inside it. Tests
+without them are pure: `nix flake check` repeats one only when something it uses
+changed. `references/testing.md` has properties, generators for your own types,
+controlling time and randomness, and benchmarks.
 
 ```kelp
 import Std.Array

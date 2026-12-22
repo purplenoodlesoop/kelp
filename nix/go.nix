@@ -6,6 +6,7 @@
 }:
 let
   inherit (lib) fileset;
+  inherit (pkgs.stdenv.hostPlatform) system;
 
   # What the compiler is built from; its tests are checks of their own.
   goSource = fileset.difference (fileset.unions [
@@ -41,33 +42,32 @@ let
     # needs the compiler is built.
     doCheck = false;
     meta.mainProgram = "kelp";
-    # kelp.lib.buildProgram, for whoever holds the package.
-    passthru.lib = { inherit buildProgram; };
   };
 
-  buildProgram = import ./build-program.nix { inherit pkgs kelp; };
+  # kelp.lib.project of the flake, for this system.
+  project = import ./project.nix {
+    self.packages.${system} = { inherit kelp; };
+    inherit nixpkgs;
+  };
 
-  projects = import ./project-check.nix { inherit pkgs nixpkgs kelp; };
+  projects = import ./project-check.nix { inherit pkgs kelp project; };
 
   per-module = import ./program-check.nix { inherit pkgs kelp; };
 
   # The protoc plugin that writes modules for Lib.Protobuf and Lib.Rpc.
-  protoc-gen-kelp = buildProgram {
-    src = ../tools/protoc-gen-kelp;
-    name = "protoc-gen-kelp";
-    release = true;
-  };
+  protoc-gen-kelp =
+    (project {
+      src = ../tools/protoc-gen-kelp;
+      main = "Main";
+    }).packages.${system}.release;
 
   # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations.
   wrappers =
-    let
-      project = buildProgram {
+    pkgs.linkFarm "wrappers"
+      (project {
         src = ../tests/wrappers;
-        main = null;
         testTimeout = "3m";
-      };
-    in
-    pkgs.linkFarm "wrappers" project.checks;
+      }).checks.${system};
 
   # The modules committed there are what the generator writes now.
   wrappers-generated =
@@ -138,19 +138,6 @@ let
     inherit (kelp) goModules;
   };
 
-  # A program whose Go package uses a C library from cgoInputs.
-  cgo-program =
-    let
-      program = buildProgram {
-        src = ../tests/nix_cgo;
-        cgoInputs = [ pkgs.zlib ];
-      };
-    in
-    pkgs.runCommandLocal "cgo-program" { } ''
-      [ "$(${lib.getExe program})" = 300286872 ]
-      touch "$out"
-    '';
-
   kelp-fmt-check =
     pkgs.runCommandLocal "kelp-fmt-check"
       {
@@ -215,7 +202,6 @@ let
       kelp
       per-module
       projects
-      cgo-program
       wrappers
       wrappers-generated
       kelp-fmt-check

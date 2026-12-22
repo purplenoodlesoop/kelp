@@ -52,16 +52,16 @@ rewrite history.
 ## Cache
 
 - The cache stores one JSON entry per (project fingerprint, import path) holding the translated package description: Go types only, from which Kelp types and plans are recomputed, so entries never encode Kelp types.
-- The fingerprint hashes: the cache schema version; the running compiler binary's path, size and modification time; the go binary found on the go command's PATH (resolved path, size, modification time) and `GOROOT/VERSION`; every `GO*` variable and `CGO_ENABLED` of the go command's environment; the go env file; the build flags; the project directory; `go.mod`, `go.sum`, `vendor/modules.txt`; the `go.work` in effect and its `go.work.sum`.
+- The fingerprint hashes: the cache schema version; the running compiler binary's path, size and modification time; the root of the Go toolchain; every `GO*` variable and `CGO_ENABLED` of the go command's environment; the go env file; the build flags; the project directory; `go.mod`, `go.sum`, `vendor/modules.txt`; the `go.work` in effect and its `go.work.sum`.
 - Standard-library packages and versioned modules from the module cache are valid as long as the fingerprint is, because GOROOT (a Nix store path here) and the checksummed module cache are immutable and go.mod/go.sum fix the versions.
 - Packages whose source can change under an unchanged fingerprint (the main module, workspace modules, directory replacements, anything inside the project directory such as vendored copies) are recorded as validators: directory plus a hash of its `.go` files and `go.mod`, checked on every hit for the package and all its transitive dependencies. Edits, added and removed files all invalidate.
 - Not cached: packages that use cgo outside the standard library (or depend on one), whose types can depend on C headers anywhere; everything under `GO111MODULE=off`, with `-overlay` or `-modfile` in `GOFLAGS` or the build flags, or when no go binary is on PATH; failed loads.
 - Entries are written to a temporary file and renamed, so concurrent compilers never read partial entries; unreadable or corrupt entries count as misses and are rewritten.
-- Location: `Config.CacheDir`, else `$KELP_GOIMPORT_CACHE`, else `<user cache dir>/kelp/goimport`; `off` or `Config.NoCache` disables it. It holds at most 256 MiB (`Config.CacheMax`). A load that stored something removes the least recently used entries until four fifths are left; a hit renews an entry's time at most once an hour.
+- Location: `Config.CacheDir`; without one nothing is kept. The driver names a directory in the project's output directory (decisions-driver.md).
 
 ## Environment variables
 
-`PATH` (finds the go binary), `GOPROXY` and `GOTOOLCHAIN` (defaulted to `off` and `local` when unset), `GOFLAGS`, `GOWORK`, `GOOS`, `GOARCH`, `CGO_ENABLED`, `GOPATH`, `GOMODCACHE`, `GOROOT`, `GOENV`, `GOEXPERIMENT` and every other `GO*` variable are passed to the go command and are part of the cache key; `GO111MODULE=off` disables the cache; `KELP_GOIMPORT_CACHE` chooses or disables the cache.
+`PATH` (finds the go binary), `GOPROXY` and `GOTOOLCHAIN` (defaulted to `off` and `local` when unset), `GOFLAGS`, `GOWORK`, `GOOS`, `GOARCH`, `CGO_ENABLED`, `GOPATH`, `GOMODCACHE`, `GOROOT`, `GOENV`, `GOEXPERIMENT` and every other `GO*` variable are passed to the go command and are part of the cache key; `GO111MODULE=off` disables the cache.
 
 ## Measurements
 

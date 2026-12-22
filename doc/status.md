@@ -2,11 +2,9 @@
 
 Last updated 2026-12-22.
 
-`main` builds and passes every Go test, the end-to-end suite and
-`nix flake check`, on Linux (x86-64 and ARM) and macOS (ARM). It
-holds the full specification and a compiler that implements stages 0 and 1:
-the language's current syntax, 64-bit `Int`, distinct declared types, and
-typed, unboxed Go in development builds. The boxed emitter is gone.
+`main` is updated from `step-2` when its checks pass on Linux (x86-64 and ARM)
+and macOS (ARM). It has the whole language in development builds, the standard
+library, Go interop, concurrency, the tools and release builds.
 
 ## The plan
 
@@ -16,8 +14,8 @@ They are worked on in three steps:
 | Step | Stages | State |
 |---|---|---|
 | 1. Foundation, in order | 0 and 1 | Done |
-| 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Library API approved; the rest not started |
-| 3. Optimizer and skills | 6 and 8 | Not started; prototype measurements in `doc/typed-representation.md` |
+| 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Built, except what is listed below |
+| 3. Optimizer and skills | 6 and 8 | Release builds work; more optimization and the skills are in progress |
 
 Section 13 lists what is planned after that: a JavaScript backend, a manifest
 for third-party packages, self-hosting.
@@ -27,17 +25,13 @@ for third-party packages, self-hosting.
 Nothing: everything the parser accepts is built, except what the last section of
 `doc/decisions-goimport.md` lists for Go interop.
 
-## Next, in step 2
+## Being built
 
-1. JSON and derived random values in `Std.Test`, now that derivation is built.
-   `internal/emit/testdata/corpus/derivejson` and `derivearbitrary` are working
-   versions of both, written for tests.
-2. The standard library. The approved API is in `doc/std-api/`, and "Order of
-   building" in its README splits it into rows that several people can take
-   without touching the same files. Row 1, `Array`, and the slices of `Go` are
-   built.
-3. The rest of Go interop: the points at the end of
-   `doc/decisions-goimport.md`.
+- Kelp code as a library that Go and C programs call.
+- The optimizer: joining array operations, updating in place, data layouts.
+- Wrappers for WireGuard, network interfaces and the firewall; RPC methods whose
+  caller sends a stream, and JSON messages.
+- Better error messages, and the skills that document the language for agents.
 
 Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
 channels, `using`, and functions passed to Go that perform effects. Its
