@@ -34,10 +34,7 @@ import Std.Time (Duration)
 
 /// The next value, `None` when none came within the patience or the channel is closed.
 Option<a> receiveWithin[Async](Chan<a> channel, Duration patience) {
-  Chan.select([
-    Chan.onReceive(channel, (value) -> value),
-    Chan.onTimeout(patience, () -> None)
-  ])
+  Chan.select([Chan.onReceive(channel, (value) -> value), Chan.onTimeout(patience, () -> None)])
 }
 
 aValueInTimeIsReceived[Test, Async]() {
