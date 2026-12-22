@@ -3,7 +3,7 @@
 
 import Std.Array
 
-/// A sequence of bytes, stored compactly.
+/// A sequence of bytes, stored compactly. It shows as `Bytes.fromArray([1, 2])`.
 opaque type Bytes(Array<Byte> items)
 
 /// The text as UTF-8. `String.fromBytes` goes the other way.

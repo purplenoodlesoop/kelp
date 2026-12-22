@@ -27,8 +27,9 @@ and Kelp is not ready for real projects yet.
 | **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
 | **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
 | | Prelude, arrays, strings, characters, bytes, all number types | Works |
+| | Maps and sets, hashed and sorted | Works |
 | | Time, files, random numbers, process, property tests | Works |
-| | Maps and sets, JSON, logging | In progress |
+| | JSON, logging | In progress |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
 | | `doc`, `deps`, cached tests, wrapper libraries | Works |
 | | Property tests with shrinking and replay, `bench` | Works |

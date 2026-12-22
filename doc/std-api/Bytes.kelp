@@ -1,7 +1,7 @@
 /// Immutable bytes. `++` joins two of them. Go's mutable `[]byte` is the separate type `Go.Bytes`;
 /// `Go.toBytes` and `Go.fromBytes` convert by copying.
 
-/// A sequence of bytes, stored compactly.
+/// A sequence of bytes, stored compactly. It shows as `Bytes.fromArray([1, 2])`.
 opaque type Bytes(Array<Byte> items)
 
 /// The text as UTF-8. `String.fromBytes` goes the other way.
