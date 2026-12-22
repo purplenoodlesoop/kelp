@@ -1,0 +1,93 @@
+/// A SQLite database: statements with parameters, and rows as Kelp values.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import go "database/sql" as Sql
+import go "github.com/mattn/go-sqlite3" as Driver
+
+/// A value in a column or a parameter.
+type Value = Null | Integer(Int) | Real(Float) | Text(String) | Blob(Bytes)
+
+/// What the database said when a statement failed.
+type SqlError(String statement, String message)
+
+/// The statements a program can run.
+effect Database {
+  /// The rows of a query, each with its columns in order.
+  Array<Array<Value>> query(String statement, Array<Value> parameters),
+  /// Runs a statement and returns how many rows it changed.
+  Int execute(String statement, Array<Value> parameters)
+}
+
+/// Opens the database in a file, or a new one in memory for ":memory:", and runs the action on it.
+Result<SqlError, a> withDatabase[Go, r](String path, a fn[Database, Fail<SqlError>, r]() action) {
+  match try(() -> Sql.Open("sqlite3", path)) {
+    Err(error) -> Err(SqlError(statement = "open", message = Go.errorMessage(error))),
+    Ok(database) -> {
+      database.SetMaxOpenConns(1)
+      result = try(() -> _run(database, action))
+      _ = try(() -> database.Close())
+      result
+    }
+  }
+}
+
+a _run[Go, Fail<SqlError>, r](Go.Ptr<Sql.DB> database, a fn[Database, Fail<SqlError>, r]() action) {
+  match action() {
+    Database.query(statement, parameters) -> _named(statement, () -> _query(database, statement, parameters)),
+    Database.execute(statement, parameters) -> _named(statement, () -> {
+      execute = database.Exec
+      execute(statement, _arguments(parameters)).RowsAffected()
+    })
+  }
+}
+
+/// Names the statement in an error of Go.
+a _named[Fail<SqlError>, r](String statement, a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> fail(SqlError(statement, message = Go.errorMessage(error)))
+  }
+}
+
+Array<Array<Value>> _query[Go, Fail<Go.Error>](Go.Ptr<Sql.DB> database, String statement, Array<Value> parameters) {
+  query = database.Query
+  rows = query(statement, _arguments(parameters))
+  columns = Go.sliceLength(rows.Columns())
+  found = _rows(rows, columns, [])
+  rows.Err()
+  rows.Close()
+  found
+}
+
+Array<Array<Value>> _rows[Go, Fail<Go.Error>](Go.Ptr<Sql.Rows> rows, Int columns, Array<Array<Value>> found) {
+  if rows.Next() {
+    cells = Functor.map(Array.range(0, columns), (_) -> Go.ptr(Go.any(Go.nil)))
+    scan = rows.Scan
+    scan(Go.arrayToSlice(Functor.map(cells, (cell) -> Go.any(cell))))
+    _rows(rows, columns, found ++ [Functor.map(cells, (cell) -> _value(Go.deref(cell)))])
+  } else {
+    found
+  }
+}
+
+Go.Slice<Go.Any> _arguments[Go](Array<Value> parameters) {
+  Go.arrayToSlice(Functor.map(parameters, (parameter) -> match parameter {
+    Null -> Go.any(Go.nil),
+    Integer(number) -> Go.any(number),
+    Real(number) -> Go.any(number),
+    Text(text) -> Go.any(text),
+    Blob(bytes) -> Go.any(Go.fromBytes(bytes))
+  }))
+}
+
+Value _value[Go](Go.Any cell) {
+  match cell {
+    Int number -> Integer(number),
+    Float number -> Real(number),
+    String text -> Text(text),
+    Go.Bytes bytes -> Blob(Go.toBytes(bytes)),
+    else -> Null
+  }
+}

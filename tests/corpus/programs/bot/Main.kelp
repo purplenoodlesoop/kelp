@@ -1,0 +1,56 @@
+// A bot that does sums, tested against a server that plays Telegram.
+
+import Std.Array
+import Std.Go
+import Std.Int
+import Std.String
+import Telegram (Message)
+import go "io" as Io
+import go "net/http" as Http
+import go "net/http/httptest" as Httptest
+
+/// "3 4 5" is answered with their sum.
+Option<String> answer(Message message) {
+  numbers = Functor.map(String.words(message.text), Int.parse)
+  match numbers {
+    [] -> None,
+    else -> Some(match _all(numbers) {
+      Some(known) -> "${message.from}, that makes ${Foldable.sum(known)}",
+      None -> "${message.from}, I only know numbers"
+    })
+  }
+}
+
+Option<Array<a>> _all(Array<Option<a>> options) {
+  Foldable.fold(options, Some([]), (acc, option) -> match (acc, option) {
+    (Some(values), Some(value)) -> Some(values ++ [value]),
+    else -> None
+  })
+}
+
+sums[Test]() {
+  Test.assertEqual(Some("Ann, that makes 12"), answer(Message(chat = 1, from = "Ann", text = "3 4 5")))
+  Test.assertEqual(Some("Ann, I only know numbers"), answer(Message(chat = 1, from = "Ann", text = "3 x")))
+}
+
+answersOverHttp[Test, Go]() {
+  requests = Go.ptr(Go.arrayToSlice([""]))
+  server = Httptest.NewServer(Http.HandlerFunc((response, request) -> {
+    body = match try(() -> Io.ReadAll(request.Body)) {
+      Ok(bytes) -> Go.bytesToString(bytes),
+      Err(_) -> ""
+    }
+    _ = Go.sliceSet(Go.deref(requests), 0, request.URL.Path ++ "\n" ++ body)
+    _ = try(() -> response.Write(Go.stringToBytes("{\"ok\": true, \"result\": {\"message_id\": 1}}")))
+    ()
+  }))
+  match try(() -> Telegram.connect(Telegram.Bot(token = "1:secret", server = server.URL, answer))) {
+    Err(message) -> Test.assertEqual("connected", message),
+    Ok(bot) -> Telegram.receive(bot, Message(chat = 42, from = "Bob", text = "20 22"))
+  }
+  server.Close()
+  sent = getOr(Go.sliceGet(Go.deref(requests), 0), "")
+  Test.assert(String.contains(sent, "/bot1:secret/sendMessage"))
+  Test.assert(String.contains(sent, "42"))
+  Test.assert(String.contains(sent, "Bob, that makes 42"))
+}

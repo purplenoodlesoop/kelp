@@ -6,6 +6,7 @@ import "strconv"
 const (
 	PreludeModule = "Std.Prelude"
 	GoModule      = "Std.Go"
+	MapModule     = "Std.Map"
 )
 
 func prelude(name string) QName { return QName{Module: PreludeModule, Name: name} }
@@ -63,6 +64,9 @@ var (
 	GoInterface = &Con{Name: stdGo("Interface"), Kind: Arrow(KStar, KStar)}
 	// GoComplex is complex128, and complex64 where it is converted.
 	GoComplex = &Con{Name: stdGo("Complex"), Kind: KStar}
+
+	// Cells is the array under Map and Set, private to Std.Map: *rt.Cells[A].
+	Cells = &Con{Name: QName{Module: MapModule, Name: "_Cells"}, Kind: Arrow(KStar, KStar)}
 )
 
 // Builtins lists, per module, the opaque data descriptors of the built-in
@@ -70,6 +74,8 @@ var (
 var Builtins = map[string][]*DataInfo{
 	PreludeModule: builtinData(Int, Int8, Int16, Int32, UInt8, UInt16, UInt32, UInt64, Float, Float32, Char, String, Bool, Unit, Never, Array),
 	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt, GoComplex, GoArray, GoInterface),
+
+	MapModule: builtinData(Cells),
 }
 
 func builtinData(cons ...*Con) []*DataInfo {
@@ -115,7 +121,7 @@ var OptionName = prelude("Option")
 // GoSpecials are the declarations of Std.Go that the checker implements
 // itself: their types say less than their documentation, and nothing calls
 // them at run time.
-var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true, stdGo("underlying"): true}
+var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true, stdGo("underlying"): true, stdGo("any"): true}
 
 // GoWrites are the functions of Std.Go that write to a Go container, or make
 // one of what they are given.

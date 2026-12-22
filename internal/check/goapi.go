@@ -461,7 +461,7 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 // copy, which is right only when the function does not write to it.
 func (c *checker) goArrayArg(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, gv *types.GoValue) core.Expr {
 	if !gv.ReadOnly {
-		c.add(diag.Errorf(codeWritesArray, a.Span(), "a Kelp array cannot be passed here: the Go function may write to the slice, and would change a copy that is thrown away").
+		c.add(diag.Errorf(codeWritesArray, a.Span(), "a Kelp array cannot be passed here: the Go function may write to the slice or keep it, and would have a copy that nobody else sees").
 			WithNote("make the slice with Go.arrayToSlice, keep it, and read it back with Go.sliceToArray").
 			WithNote("if the function does not write to it, say so in kelp.facts with read-only"))
 		return ce

@@ -377,7 +377,8 @@ func (c *checker) valueRef(x *ctx, ent *valueEnt, span diag.Span) (core.Expr, ty
 	switch ent.kind {
 	case valGlobal:
 		if types.GoSpecials[ent.q] && c.name != types.GoModule {
-			d := diag.Errorf(codeBadNil, span, "Go.%s must be called, with its arguments", ent.q.Name)
+			d := diag.Errorf(codeBadNil, span, "Go.%s must be called, with its arguments", ent.q.Name).
+				WithNote("where a function is wanted, write a lambda: `(value) -> Go.%s(value)`", ent.q.Name)
 			if ent.q.Name == "nil" {
 				d = diag.Errorf(codeBadNil, span, "Go.nil can only be passed to a Go parameter or field that accepts it").
 					WithNote("Kelp has no nil: use an Option for a value that may be missing")

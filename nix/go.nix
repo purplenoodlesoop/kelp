@@ -157,6 +157,7 @@ let
             "go"
             "mod"
             "sum"
+            "kelp"
           ]
         ) ../tests/corpus)
       ];

@@ -575,7 +575,7 @@ func (c *checker) canBeNil(g types.GoType) bool {
 // goSpecialCall checks a call of one of them.
 func (c *checker) goSpecialCall(x *ctx, e *syntax.Call, name string) (core.Expr, types.Type) {
 	c.takeHint()
-	want := map[string]int{"update": 2, "optional": 1, "underlying": 1}[name]
+	want := map[string]int{"update": 2, "optional": 1, "underlying": 1, "any": 1}[name]
 	if want == 0 {
 		c.errorf(codeBadNil, e.Span(), "Go.nil is not a function")
 	} else if !c.namedArgs(e, "Go."+name) {
@@ -585,6 +585,8 @@ func (c *checker) goSpecialCall(x *ctx, e *syntax.Call, name string) (core.Expr,
 				return c.goUpdate(x, e), types.Unit
 			case "underlying":
 				return c.goUnderlying(x, e)
+			case "any":
+				return c.goAny(x, e)
 			}
 			return c.goOptional(x, e)
 		}
@@ -592,6 +594,20 @@ func (c *checker) goSpecialCall(x *ctx, e *syntax.Call, name string) (core.Expr,
 	}
 	c.inferArgs(x, e.Args)
 	return errExpr(e.Span()), types.ErrorType
+}
+
+// goAny checks Go.any(value): a value as Go's any, for a slice or map of
+// them. It takes what a parameter of type any takes, Go.nil included.
+func (c *checker) goAny(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
+	arg := e.Args[0].Value
+	g := goimport.Any()
+	if c.isGoNil(x, arg) {
+		return c.goNil(e.Span(), g), types.GoAny
+	}
+	ce, t := c.infer(x, arg)
+	c.goAnyArg(x, arg.Span(), t)
+	return &core.GoBuild{Info: core.Info{Span: e.Span(), Type: types.GoAny}, Kind: core.GoConvert, Go: g, Base: ce,
+		Plan: types.GoValue{Go: g}, ToGo: true}, types.GoAny
 }
 
 // goUnderlying checks Go.underlying(value): the value of a Go named type as

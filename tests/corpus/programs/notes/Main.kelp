@@ -1,0 +1,32 @@
+// Tests of the notes against a real database, in memory.
+
+import Sqlite
+import Notes
+
+onNotes[Test, Go](fn[Sqlite.Database, Fail<Sqlite.SqlError>, Test, Go]() action) {
+  match Sqlite.withDatabase(":memory:", () -> {
+    Notes.setup()
+    action()
+  }) {
+    Ok(()) -> (),
+    Err(error) -> Test.assertEqual("no error", error.statement ++ ": " ++ error.message)
+  }
+}
+
+addsAndFinds[Test, Go]() {
+  onNotes(() -> {
+    Test.assertEqual(1, Notes.add("buy milk", None))
+    Test.assertEqual(2, Notes.add("milk the cow — früh", Some(4.5)))
+    Test.assertEqual(["milk the cow — früh", "buy milk"], Functor.map(Notes.find("milk"), (note) -> note.text))
+    Test.assertEqual([Some(4.5), None], Functor.map(Notes.find("milk"), (note) -> note.rating))
+    Test.assertEqual([1, 0], [Notes.remove(1), Notes.remove(1)])
+  })
+}
+
+errorsNameTheStatement[Test, Go]() {
+  failed = Sqlite.withDatabase(":memory:", () -> Notes.remove(1))
+  Test.assertEqual("delete from notes where id = ?: no such table: notes", match failed {
+    Ok(_) -> "worked",
+    Err(error) -> error.statement ++ ": " ++ error.message
+  })
+}

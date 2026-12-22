@@ -162,6 +162,8 @@ specification. `internal/emit` does not compile until it does.
 - A Go map's keys are strings, numbers, booleans, Go values Go can compare, and tuples and records of those. A declared Kelp type is refused, because Go would compare a large one by address.
 - A type argument that no use determines is E0305, as for Kelp's own. A call of a Go function or type may state them, `Reflect.TypeFor<Int>()`, all or the first ones, as in Go. `Name<...>(` after an upper-case name could mean nothing else, since comparisons do not chain. Kelp functions take none: a typed binding does it.
 - Generated code copies a Go container where the form of its items is not known. Wherever a write to such a copy could happen the program is refused, E0516; `check/gocopies.go` lists the places, and the emitter refuses what is left.
+- `Go.any(value)` makes a `Go.Any`, for slices and maps of them, and is the only way to: nothing becomes one by itself except as an argument or a field of type `any`.
+- A type test gives the value exactly the type written, with one exception: `Int` also finds a Go `int` and `UInt64` a `uint`, since libraries put those into `any`, and Kelp makes no difference between them in parameters and results.
 - `Go.underlying` turns a value of a Go named type into the type it is made from. The checker compiles it.
 - `Go.Interface<(...)>` writes an unnamed Go interface as a record of its methods, and a record of functions given where one is expected makes it.
 

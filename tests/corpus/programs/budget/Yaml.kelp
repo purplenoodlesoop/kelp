@@ -1,0 +1,64 @@
+/// YAML documents as Kelp values.
+
+import Std.Array
+import Std.Go
+import go "gopkg.in/yaml.v3" as Yaml
+
+/// A document or a part of one. The fields of a mapping keep their order.
+type Yaml = Null | Flag(Bool) | Whole(Int) | Number(Float) | Text(String) | List(Array<Yaml>) | Mapping(Array<(String, Yaml)>)
+
+/// Reads a document.
+Yaml parse[Go, Fail<String>](String text) {
+  document = Go.ptr(Yaml.Node())
+  match try(() -> Yaml.Unmarshal(Go.stringToBytes(text), document)) {
+    Err(error) -> fail(Go.errorMessage(error)),
+    Ok(()) -> _tree(document)
+  }
+}
+
+Yaml _tree[Go, Fail<String>](Go.Ptr<Yaml.Node> node) {
+  parts = Go.sliceToArray(node.Content)
+  if node.Kind == Yaml.DocumentNode {
+    match parts {
+      [root] -> _tree(root),
+      else -> Null
+    }
+  } else if node.Kind == Yaml.SequenceNode {
+    List(Functor.map(parts, _tree))
+  } else if node.Kind == Yaml.MappingNode {
+    Mapping(_pairs(parts))
+  } else if node.Kind == Yaml.AliasNode {
+    _tree(node.Alias)
+  } else {
+    _scalar(node)
+  }
+}
+
+Array<(String, Yaml)> _pairs[Go, Fail<String>](Array<Go.Ptr<Yaml.Node>> parts) {
+  match parts {
+    [key, value, ...rest] -> [(key.Value, _tree(value))] ++ _pairs(rest),
+    else -> []
+  }
+}
+
+Yaml _scalar[Go, Fail<String>](Go.Ptr<Yaml.Node> node) {
+  value = Go.ptr(Go.any(Go.nil))
+  match try(() -> node.Decode(value)) {
+    Err(error) -> fail(Go.errorMessage(error)),
+    Ok(()) -> match Go.deref(value) {
+      Bool flag -> Flag(flag),
+      Int number -> Whole(number),
+      Float number -> Number(number),
+      String text -> Text(text),
+      else -> Null
+    }
+  }
+}
+
+/// The value of a field of a mapping.
+Option<Yaml> field(Yaml yaml, String name) {
+  match yaml {
+    Mapping(fields) -> Functor.map(Foldable.find(fields, ((key, _)) -> key == name), ((_, value)) -> value),
+    else -> None
+  }
+}

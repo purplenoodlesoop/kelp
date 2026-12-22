@@ -665,6 +665,9 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 			return gexpr{code: f.goToKelp(b, &x.Plan, v.code, x.Go.String()), pure: v.pure}
 		}
 		v := f.goOperands(b, []core.Expr{x.Base})[0]
+		if x.Go.Kind == types.GoAnyType {
+			return gexpr{code: "any(" + f.kelpToGo(&x.Plan, v.code, core.TypeOf(x.Base)) + ")", pure: v.pure}
+		}
 		return gexpr{code: f.kelpToGo(&x.Plan, v.code, core.TypeOf(x.Base)), pure: v.pure}
 	}
 	es := make([]core.Expr, 0, len(x.Fields)+1)
