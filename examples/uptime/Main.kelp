@@ -1,0 +1,46 @@
+/// uptime: watches whether sites are up, and is asked over HTTP. `Api` has the requests and
+/// `Settings` the environment variables. SIGTERM stops it once the requests in progress are
+/// answered.
+
+import Lib.Http (Http, HttpError)
+import Lib.Ip (Endpoint)
+import Std.Chan
+import Std.Log (Log)
+import Std.Process
+import Std.Time (Clock)
+import Api
+import Service
+import Settings (Settings, SettingsError)
+import Store (StoreError)
+
+main[Go, Async]() {
+  match serve(Settings.read(Process.variable), untilStopped) {
+    Fail.raise(error) -> abort stop(Settings.errorMessage(error)),
+    Fail.raise(error) -> abort stop(Store.errorMessage(error)),
+    Fail.raise(error) -> abort stop(Http.errorMessage(error))
+  }
+}
+
+stop[Go](String message) {
+  Process.printError("uptime: ${message}")
+  Process.exit(1)
+}
+
+untilStopped[Async, Log](Endpoint endpoint) {
+  Log.info("listening", [("address", "${endpoint}")])
+  // It waits for nothing, so only the signal ends it.
+  Chan.select([])
+}
+
+/// Runs the service with the handlers that touch the world, for as long as the action takes.
+a serve[Go, Async, Fail<StoreError>, Fail<HttpError>, r](
+  Settings settings,
+  a fn[Go, Async, Http, Log, Fail<HttpError>, r](Endpoint) action
+) {
+  largestPage = 10 * 1024 * 1024
+  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.run(largestPage, () ->
+    Store.runFile(settings.file, () ->
+      Service.run(settings, () -> Http.serve(settings.listen, Http.defaults, Api.routes(), action))
+    )
+  )))
+}

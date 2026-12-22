@@ -120,6 +120,24 @@ selectWaits[Async, Test]() {
   })
 }
 
+// A case that waits for time, alone and beside others. Nothing it takes is lost.
+selectWithATimeout[Async, Test]() {
+  quiet = Chan.make(0)
+  none = () -> None
+  Test.assertEqual(None, Chan.select([
+    Chan.onReceive(quiet, (v) -> v),
+    Chan.onTimeout(Time.milliseconds(1), none)
+  ]))
+  Test.assertEqual("over", Chan.select([Chan.onTimeout(Time.seconds(-1), () -> "over")]))
+  Task.scope(() -> {
+    _ = Task.spawn(() -> Chan.send(quiet, 1))
+    Test.assertEqual(Some(1), Chan.select([
+      Chan.onTimeout(Time.hours(1), none),
+      Chan.onReceive(quiet, (v) -> v)
+    ]))
+  })
+}
+
 // A select that waits to send notices that its channel is closed.
 selectAndClose[Async, Test]() {
   results = Task.all(numbers(100), 8, (_) -> {

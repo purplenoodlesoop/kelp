@@ -1,0 +1,69 @@
+/// What the service answers over HTTP, in JSON.
+///
+///     GET    /health             whether the service runs
+///     GET    /sites              every site with its last checks
+///     GET    /sites/{id}         one of them
+///     POST   /sites              watch {"url": "https://example.org", "everySeconds": 60}
+///     POST   /sites/{id}/checks  check a site now, and not when its turn comes
+///     DELETE /sites/{id}         stop watching a site
+
+import Lib.Http (Call, Method, Response, Route)
+import Std.Int
+import Std.Json (JsonError)
+import Monitor (Request)
+import Service (Sites)
+import Site (NewSite, Refusal, Report)
+
+type Problem(String error)
+
+Array<Route<[Sites, r]>> routes() {
+  [
+    Http.route(Get, "/health", (_) -> Http.json(200, (status = "ok"))),
+    Http.route(Get, "/sites", (_) -> Http.json(200, Sites.all())),
+    Http.route(Get, "/sites/{id}", (call) -> answer(() -> Http.json(200, find(siteId(call))))),
+    Http.route(Post, "/sites", (call) -> answer(() -> {
+      NewSite wanted = Http.readJson(call.request.body)
+      Http.json(201, ask(Watch(wanted)))
+    })),
+    Http.route(Post, "/sites/{id}/checks", (call) ->
+      answer(() -> Http.json(202, ask(CheckNow(siteId(call)))))
+    ),
+    Http.route(Delete, "/sites/{id}", (call) -> answer(() -> {
+      _ = ask(Forget(siteId(call)))
+      Http.empty(204)
+    }))
+  ]
+}
+
+// Every way a request can fail, as a response.
+Response answer[r](Response fn[Fail<JsonError>, Fail<Refusal>, r]() action) {
+  match action() {
+    Fail.raise(error) -> abort Http.json(400, Problem(error = Json.errorMessage(error))),
+    Fail.raise(refusal) ->
+      abort Http.json(statusOf(refusal), Problem(error = Site.errorMessage(refusal)))
+  }
+}
+
+Int statusOf(Refusal refusal) {
+  match refusal {
+    Site.NoSuchSite(_) -> 404,
+    Site.NotAnAddress(_) | Site.TooOften(...) -> 422,
+    Site.Stopping -> 503
+  }
+}
+
+Report ask[Sites, Fail<Refusal>](Request request) {
+  match Sites.ask(request) {
+    Ok(report) -> report,
+    Err(refusal) -> fail(refusal)
+  }
+}
+
+Report find[Sites, Fail<Refusal>](Int id) {
+  Foldable.find(Sites.all(), (report) -> report.site.id == id) |> orFail(Site.NoSuchSite(id))
+}
+
+// What is not a number is no site either.
+Int siteId[Fail<Refusal>](Call call) {
+  getOr(Int.parse(Http.parameter(call, "id")), 0)
+}

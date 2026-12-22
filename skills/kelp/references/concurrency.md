@@ -22,31 +22,19 @@ one fails the others are cancelled. There are no locks and no data races.
   several with `Chan.select([Chan.onReceive(...), Chan.onSend(...)])`.
 - Do not wait by polling: receive from a channel. Do not put `Chan.receive` under
   `Task.timeout` or `Task.race` either: a value received just as the time runs out
-  is lost. Let a task send what time brings into the channel (`programs.md`).
+  is lost. `Chan.onTimeout(duration, () -> ...)` is a case of `Chan.select`.
 - `Chan.make(0)` hands over directly: a send waits for a receiver, so sending and
   receiving in one task with it waits forever.
 
-To wait for one value and no longer than a while, let the time come through a
-channel too:
+To wait for one value and no longer than a while:
 
 ```kelp
 import Std.Chan (Chan)
-import Std.Task
 import Std.Time (Duration)
 
 /// The next value, `None` when none came within the patience or the channel is closed.
 Option<a> receiveWithin[Async](Chan<a> channel, Duration patience) {
-  timeUp = Chan.make(1)
-  Task.race(
-    () ->
-      Chan.select([Chan.onReceive(channel, (value) -> value), Chan.onReceive(timeUp, (_) -> None)]),
-    () -> {
-      Task.sleep(patience)
-      _ = Chan.send(timeUp, ())
-      // Waits until it is cancelled: the other side gives the answer.
-      Chan.select([])
-    }
-  )
+  Chan.select([Chan.onReceive(channel, (value) -> value), Chan.onTimeout(patience, () -> None)])
 }
 
 aValueInTimeIsReceived[Test, Async]() {

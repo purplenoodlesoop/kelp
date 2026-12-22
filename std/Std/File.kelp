@@ -52,6 +52,14 @@ replace[Go, Fail<FileError>](String path, String text) {
   _check(path, status, message)
 }
 
+/// Makes the bytes the whole content of a file that only its owner can read and write (mode 0600),
+/// as `replace` does, creating it when it is missing. No other user can read the bytes at any
+/// moment, also where the file was there and open to others. For keys and other secrets.
+writePrivate[Go, Fail<FileError>](String path, Bytes bytes) {
+  (status, message) = _writePrivate(path, Bytes.toArray(bytes))
+  _check(path, status, message)
+}
+
 /// Adds the text at the end of the file, creating it when it is missing.
 append[Go, Fail<FileError>](String path, String text) {
   (status, message) = _append(path, text)
@@ -83,6 +91,13 @@ Option<FileInfo> info[Go, Fail<FileError>](String path) {
 /// Creates the folder and those above it. Nothing happens when it exists.
 createFolder[Go, Fail<FileError>](String path) {
   (status, message) = _createFolder(path)
+  _check(path, status, message)
+}
+
+/// Creates a folder that only its owner can enter (mode 0700), and in the same way those above it
+/// that are missing. A folder that exists is closed to others.
+createPrivateFolder[Go, Fail<FileError>](String path) {
+  (status, message) = _createPrivateFolder(path)
   _check(path, status, message)
 }
 
@@ -145,6 +160,8 @@ _removeFolder[Go, Fail<FileError>](String folder) {
 
 (Int, String) _replace[Go](String path, String text)
 
+(Int, String) _writePrivate[Go](String path, Array<Byte> bytes)
+
 (Int, String) _append[Go](String path, String text)
 
 (Int, String, Array<String>) _list[Go](String path)
@@ -154,6 +171,8 @@ _removeFolder[Go, Fail<FileError>](String folder) {
 (Int, String, Bool, (Bool, Int), (Int, String)) _info[Go](String path)
 
 (Int, String) _createFolder[Go](String path)
+
+(Int, String) _createPrivateFolder[Go](String path)
 
 (Int, String) _remove[Go](String path)
 

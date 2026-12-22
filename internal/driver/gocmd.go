@@ -339,7 +339,11 @@ func (s *session) runProgram(bin string, args []string) (int, error) {
 		if code := ee.ExitCode(); code >= 0 {
 			return code, nil
 		}
-		return 1, nil // killed by a signal
+		// Killed by a signal: the status that a shell shows.
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return 128 + int(ws.Signal()), nil
+		}
+		return 1, nil
 	}
 	return -1, fmt.Errorf("running %s: %w", filepath.Base(bin), err)
 }
