@@ -251,7 +251,7 @@ func (s *session) compile(paths []string) error {
 			u.rec = s.cache.Modules[name]
 		}
 		u.definiteMiss = u.rec == nil || u.rec.SrcHash != u.srcHash ||
-			diag.HasErrors(m.importDiags) || len(m.goPaths) > 0 && s.goKey == ""
+			diag.HasErrors(m.importDiags) || m.seesGo && s.goKey == ""
 		s.units[name] = u
 	}
 	s.tm.stop()
@@ -357,7 +357,7 @@ func (s *session) goImportPhase() {
 	needed := false
 	for n := range s.mayMiss() {
 		if u := s.units[n]; !u.broken {
-			needed = needed || len(u.goPaths) > 0
+			needed = needed || u.seesGo
 		}
 	}
 	if !needed {
@@ -421,7 +421,7 @@ func (s *session) config(u *unit) (*check.Config, bool) {
 		}
 		cfg.Deps[d] = du.ifc
 	}
-	if len(u.goPaths) > 0 {
+	if u.seesGo {
 		imp := s.goImporter()
 		if imp == nil {
 			return nil, false

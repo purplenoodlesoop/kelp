@@ -258,7 +258,7 @@ func (s *session) viewsOf(name string) *core.Module {
 			return
 		}
 		if d := guard("deriving", name, u.file, func() {
-			if len(u.goPaths) > 0 {
+			if u.seesGo {
 				cfg.Go.Load(s.goPaths)
 			}
 			u.views = s.fe.Views(cfg, u.ast)
