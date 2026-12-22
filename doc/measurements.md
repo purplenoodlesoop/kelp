@@ -213,14 +213,30 @@ library and of the packages of widely used modules listed in
 that Kelp cannot use, by reason. `nix flake check` runs the same with the
 modules vendored by hash.
 
-| | Packages | Members, fields, methods | Unavailable before stage 4 |
-|---|---|---|---|
-| Standard library | 180 | 14510 | 1544 |
-| Modules | 61 | 31431 | 2159 |
+| | Packages | Members, fields, methods | Unavailable before | Unavailable now |
+|---|---|---|---|---|
+| Standard library | 180 | 14510, now 14525 | 1544 | 1329 |
+| Modules | 61 | 31431, now 31845 | 2159 | 1579 |
 
-By reason, before stage 4 (standard library, modules): number types 1226 and
-1469, generic functions 78 and 409, fixed-size arrays 87 and 17, types of
-internal packages 55 and 57, generic types 46 and 50, unexported types 15 and
-55, channels 12 and 64, function types inside a container 2 and 13, variadic
-callbacks 1 and 10, `unsafe.Pointer` 10, builtins of `unsafe` 8, anonymous
-interfaces 7, anonymous structs 7, constants out of range 4 and 1.
+There are more members now because the methods and fields of generic types are
+counted too. On Linux the standard library has 14862, of which 1384 are
+unavailable.
+
+What is left, standard library and modules: number types other than `int`,
+`int32`, `int64` and `float64`, 1310 and 1491; channels, 12 and 80; constants
+that do not fit `int`, 4 and 1; `unsafe.Offsetof`, 1. The first three come with
+the number types and with concurrency. The report also lists 1 and 7
+constraints such as `cmp.Ordered`, of which Go has no values either.
+
+Before: number types 1226 and 1469, generic functions 78 and 409, fixed-size
+arrays 87 and 17, types of internal packages 55 and 57, generic types 46 and
+50, unexported types 15 and 55, channels 12 and 64, function types inside a
+container 2 and 13, variadic callbacks 1 and 10, `unsafe.Pointer` 10, builtins
+of `unsafe` 8, anonymous interfaces 7, anonymous structs 7, constants out of
+range 4 and 1.
+
+A second test, `TestCorpusCompiles`, writes Kelp that uses the available
+members of the corpus (functions and methods as values, fields read and set,
+structs and interfaces made) and checks that Go accepts the generated code. It
+leaves out types that cannot be named, and generic members whose constraints
+have methods.

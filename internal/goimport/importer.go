@@ -264,6 +264,9 @@ func (r *Real) loadGo(fp string, paths []string) {
 		}
 		return
 	}
+	if fp != "" {
+		defer r.evict()
+	}
 	byPath := map[string]*packages.Package{}
 	for _, lp := range roots {
 		byPath[lp.PkgPath] = lp

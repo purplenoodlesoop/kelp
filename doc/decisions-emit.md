@@ -64,6 +64,11 @@ ones there are so far.
 
 - When Go returns an error, the call raises it in the `Fail` handler, which never returns. Results are then checked for nil and converted.
 - Parameters that Go passes to a Kelp function are checked for nil like results.
+- A Kelp function that may fail, given where Go expects an error, runs under `rt.Handle`; a failure returns the zero values and the error.
+- `Go.Array<a>` is a slice, `rt.Fixed[A]`, that nobody writes to: it knows its size at run time and needs no reflection. It is checked where it becomes a Go array.
+- `Go.Map<k, v>` whose key type mentions a type variable is an `any` in Go, since Go would need to know that the parameter is comparable. The functions on maps use reflection there, with short cuts for `String` and `Int` keys.
+- A Go interface made in Kelp is a pointer to a struct of one function per method, whose type is declared once per place that makes one.
+- An array goes to a pure Go function without a copy.
 
 ## Runtime behaviour
 

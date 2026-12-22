@@ -53,6 +53,12 @@
       },
       {
         "module": "Main",
+        "test": "nilInBranches",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "conversions",
         "pure": false,
         "status": "pass"

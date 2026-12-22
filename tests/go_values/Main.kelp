@@ -9,6 +9,7 @@ import go "io" as Io
 import go "net/http" as Http
 import go "net/url" as Url
 import go "sort" as Sort
+import go "strings" as Strings
 import go "sync" as Sync
 import go "time" as Time
 
@@ -112,6 +113,30 @@ nil[Test, Go]() {
     Err(e) -> Go.errorMessage(e)
   }
   Test.assertEqual("GET", made)
+}
+
+// Each branch of an argument is an argument: a Go value, or nil.
+nilInBranches[Test, Go]() {
+  body = (
+    present
+  ) -> match try(
+    () -> Http.NewRequest(
+      "POST",
+      "http://h/",
+      if present { Strings.NewReader("abc") } else { Go.nil }
+    )
+  ) {
+    Ok(request) -> request.ContentLength,
+    Err(_) -> -1
+  }
+  Test.assertEqual(3, body(True))
+  Test.assertEqual(0, body(False))
+  url = Url.URL(Host = "h", User = Url.User("me"))
+  same = Url.URL(Host = "h", User = match url.User {
+    Some(user) -> user,
+    None -> Go.nil
+  })
+  Test.assertEqual("//me@h", same.String())
 }
 
 Bool isNone(Option<a> option) {

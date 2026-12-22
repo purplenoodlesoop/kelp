@@ -84,6 +84,9 @@ type ctx struct {
 	// goResult is the result type of the function given to Go whose body
 	// this is, where Go.nil may be returned.
 	goResult types.Type
+	// goPlan is set while the branches of an argument of a Go call are
+	// checked: each is checked as the argument (goArg).
+	goPlan *types.GoValue
 }
 
 type originKind uint8
@@ -179,6 +182,13 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 	case *syntax.Match:
 		ce, _ := c.inferMatch(x, e, want)
 		return ce
+	}
+	if x.goPlan != nil && want == x.goResult {
+		leaf := *x
+		leaf.goPlan, leaf.goResult = nil, nil
+		return c.goArg(&leaf, e, x.goPlan)
+	}
+	switch e := e.(type) {
 	case *syntax.Ident:
 		if nilled, ok := c.goNilResult(x, e, want); ok {
 			return nilled

@@ -379,6 +379,9 @@ func (r *Real) loadPurity(fp string, paths []string) {
 			loaded[p.PkgPath] = p.Types
 		}
 	})
+	if fp != "" {
+		defer r.evict()
+	}
 	list := r.validList(loaded)
 	a := newAnalyzer(list)
 	a.analyze(roots)
@@ -436,7 +439,8 @@ func (r *Real) purityKey(fp, path string) string {
 }
 
 func (r *Real) purityGet(fp, path string) *purityTable {
-	data, err := os.ReadFile(r.entryPath(r.purityKey(fp, path), ""))
+	file := r.entryPath(r.purityKey(fp, path), "")
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil
 	}
@@ -449,6 +453,7 @@ func (r *Real) purityGet(fp, path string) *purityTable {
 			return nil
 		}
 	}
+	used(file)
 	return e.Table
 }
 

@@ -28,14 +28,14 @@ The compiler reports these as "part of the language but not built yet"
 (E0221):
 
 - string interpolation, character literals and `Char`;
-- creating Go structs and interfaces; converting
-  to a Go type; `P.T(...value, Field = x)`;
 - number types other than `Int`, `Int32` and `Float`;
 - derivation.
 
-Also missing: functions passed to Go may require only `Go`, and a Kelp
-function is rejected where Go wants a named function type
-(`filepath.WalkFunc`).
+Also missing: functions passed to Go may require only `Go` and, where Go
+expects an error, `Fail<Go.Error>`. Go members that use channels or a number
+type other than `int`, `int32`, `int64` and `float64` are listed but
+unavailable; the corpus test (`tests/corpus`) counts them, and
+`doc/measurements.md` has the numbers.
 
 ## Next, in step 2
 
@@ -45,10 +45,8 @@ function is rejected where Go wants a named function type
    building" in its README splits it into rows that several people can take
    without touching the same files. Row 1, `Array`, and the slices of `Go` are
    built.
-3. Complete Go interop, including the importer's
-   remaining work (`kelp.facts`, purity for error results and copied slices,
-   whole-program read-only variables, following function values, cache
-   eviction).
+3. The rest of Go interop: channels and number types in Go signatures, which
+   come with 1 and 4; the points at the end of `doc/decisions-goimport.md`.
 4. Concurrency. What the generated code needs for it: `State` with
    compare-and-swap, a handler for `Async` that carries the scope, and `abort`
    going through the task's scope.

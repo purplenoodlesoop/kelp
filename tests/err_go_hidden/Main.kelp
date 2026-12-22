@@ -1,0 +1,22 @@
+// Where a Go type that its package keeps to itself cannot be used.
+
+import Std.Go
+import go "example.org/e2e/err_go_hidden/goside" as Side
+import go "slices" as Slices
+
+fine[Go]() {
+  _ = Functor.map(Go.sliceToArray(Side.Gears()), (gear) -> gear.Teeth)
+  ()
+}
+
+wrong[Go]() {
+  gears = Side.Gears()
+  _ = Slices.Clone(gears)
+  match Go.sliceGet(gears, 0) {
+    Some(gear) -> {
+      _ = Go.sliceSet(gears, 1, gear)
+      ()
+    },
+    None -> ()
+  }
+}

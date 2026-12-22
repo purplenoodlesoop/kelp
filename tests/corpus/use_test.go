@@ -33,7 +33,7 @@ var (
 // made - and checks that Kelp accepts them and that Go accepts the generated
 // code.
 func TestCorpusCompiles(t *testing.T) {
-	std, mods, imp := load(t, append(os.Environ(), "CGO_ENABLED=0"))
+	std, mods, imp := load(t)
 	dir := *keep
 	if dir == "" {
 		dir = t.TempDir()
@@ -324,7 +324,11 @@ func (u *user) typeUses(o *types.GoObject, name string) {
 		}
 		body = append(body, "use(v."+s.Name+")")
 		if s.Kind == types.GoObjField && !s.Addr {
-			sets = append(sets, s.Name+" = v."+s.Name)
+			set := s.Name + " = v." + s.Name
+			if s.Value.Nullable {
+				set = s.Name + " = match v." + s.Name + " { Some(x) -> x, None -> Go.nil }"
+			}
+			sets = append(sets, set)
 		}
 	}
 	if len(sets) > 0 {

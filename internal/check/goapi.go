@@ -340,6 +340,17 @@ func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 	if c.isGoNil(x, a) {
 		return c.goNil(a.Span(), gv.Go)
 	}
+	switch stripParens(a).(type) {
+	case *syntax.If, *syntax.Match, *syntax.Block:
+		if gv.Kelp != nil && gv.Func == nil && gv.Conv == types.ConvAssert && isGoOpaque(gv.Kelp) {
+			// Each branch is an argument of its own, which may be Go.nil. An
+			// array is not: the copy is made outside the branches.
+			plan, inner := *gv, *x
+			plan.Elem = nil
+			inner.goPlan, inner.goResult = &plan, gv.Kelp
+			return c.check(&inner, a, gv.Kelp)
+		}
+	}
 	if want := callbackType(gv); want != nil {
 		if lam, ok := stripParens(a).(*syntax.Lambda); ok && len(lam.Params) == len(want.Params) {
 			ce, _ := c.inferLambda(x, lam, want, &ambOrigin{kind: originCallback, span: a.Span()})

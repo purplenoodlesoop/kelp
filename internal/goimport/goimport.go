@@ -31,6 +31,9 @@ type Config struct {
 	// packages. Empty means $KELP_GOIMPORT_CACHE, else
 	// <user cache dir>/kelp/goimport; "off" disables the cache.
 	CacheDir string
+	// CacheMax is the size in bytes the on-disk cache may grow to before the
+	// least recently used entries are removed; 0 means 256 MiB.
+	CacheMax int64
 	// NoCache disables the on-disk cache.
 	NoCache bool
 	// NoPurity disables the purity analysis: no function is pure.

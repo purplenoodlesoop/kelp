@@ -89,10 +89,24 @@ func (c *checker) checkTypeArgs(obj *types.GoObject, span diag.Span, name string
 			setErrors([]types.Type{t})
 			continue
 		}
+		if types.HoldsHidden(t) {
+			c.add(c.unnameable(span, name, t))
+			return
+		}
 		if why := c.unsatisfied(t, &tp); why != "" {
 			c.add(diag.Errorf(codeTypeArgument, span, "%s cannot be the type argument %s of %s: %s", c.show(t)[0], tp.Name, name, why))
 		}
 	}
+}
+
+// goWrites are the functions of Std.Go that write to a container or make one.
+var goWrites = map[string]bool{"sliceSet": true, "sliceAppend": true, "arrayToSlice": true, "arrayToMap": true, "mapSet": true, "mapRemove": true, "ptr": true}
+
+// unnameable reports a use that needs the name of a Go type that its package
+// keeps to itself.
+func (c *checker) unnameable(span diag.Span, what string, t types.Type) diag.Diagnostic {
+	return diag.Errorf(codeTypeArgument, span, "%s cannot be used with %s: Go does not let another package name that type", what, c.show(t)[0]).
+		WithNote("its values can be kept in local bindings, passed back to their package, and used through their methods and fields")
 }
 
 // checkGoArgs checks what the functions of Std.Go cannot say in their types,
@@ -101,6 +115,18 @@ func (c *checker) checkTypeArgs(obj *types.GoObject, span diag.Span, name string
 func (c *checker) checkGoArgs(x *ctx, q types.QName, args []types.Type, span diag.Span) {
 	if q.Module != types.GoModule || len(args) == 0 || c.cfg.Go == nil {
 		return
+	}
+	if goWrites[q.Name] {
+		// Such a container is held as any, and a generic function that writes
+		// to it would write to a copy.
+		x.b.late = append(x.b.late, func() {
+			for _, a := range args {
+				if t := types.Zonk(a); types.HoldsHidden(t) {
+					c.add(c.unnameable(span, "Go."+q.Name, t))
+					return
+				}
+			}
+		})
 	}
 	switch q.Name {
 	case "arrayToMap":

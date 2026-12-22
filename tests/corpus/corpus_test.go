@@ -152,8 +152,17 @@ func matching(paths []string) []string {
 	return out
 }
 
+// loaded is what the first test that needed the corpus loaded.
+var loaded struct {
+	std, mods []string
+	imp       *goimport.Real
+}
+
 // load imports the corpus, or the part of it that -corpus.only selects.
-func load(t *testing.T, env []string) (std, mods []string, imp *goimport.Real) {
+func load(t *testing.T) (std, mods []string, imp *goimport.Real) {
+	if loaded.imp != nil {
+		return loaded.std, loaded.mods, loaded.imp
+	}
 	if testing.Short() {
 		t.Skip("loads several hundred Go packages")
 	}
@@ -173,16 +182,17 @@ func load(t *testing.T, env []string) (std, mods []string, imp *goimport.Real) {
 	}
 	std = matching(stdPackages(t))
 	mods = matching(mods)
-	imp = goimport.NewReal(goimport.Config{Dir: dir, Env: env, NoPurity: true})
+	imp = goimport.NewReal(goimport.Config{Dir: dir, NoPurity: true})
 	for p, err := range imp.Load(append(append([]string(nil), std...), mods...)) {
 		t.Errorf("%s: %v", p, err)
 	}
+	loaded.std, loaded.mods, loaded.imp = std, mods, imp
 	return std, mods, imp
 }
 
 // TestCorpus imports the corpus and reports what is unavailable.
 func TestCorpus(t *testing.T) {
-	std, mods, imp := load(t, nil)
+	std, mods, imp := load(t)
 	for _, half := range []struct {
 		name  string
 		paths []string

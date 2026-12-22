@@ -1,0 +1,22 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0513",
+        "file": "Main.kelp",
+        "line": 14,
+        "col": 7,
+        "message": "Slices.Clone cannot be used with Go.Slice\u003cGo.Ptr\u003cSide.gear\u003e\u003e: Go does not let another package name that type"
+      },
+      {
+        "code": "E0513",
+        "file": "Main.kelp",
+        "line": 17,
+        "col": 11,
+        "message": "Go.sliceSet cannot be used with Go.Ptr\u003cSide.gear\u003e: Go does not let another package name that type"
+      }
+    ]
+  }
+}
