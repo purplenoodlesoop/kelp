@@ -487,6 +487,9 @@ func (w *metaWalker) dict(d core.Dict) {
 		for _, a := range d.Args {
 			w.dict(a)
 		}
+	case *core.DictKnown:
+		w.bad("label", d.Type)
+		w.expr(d.Label)
 	case *core.DictSuper:
 		w.dict(d.Of)
 	}
@@ -532,6 +535,14 @@ func (w *metaWalker) expr(e core.Expr) {
 		w.expr(e.Recv)
 	case *core.Construct:
 		w.exprs(e.Args)
+	case *core.CaseView:
+		w.expr(e.Fields)
+	case *core.CaseSwitch:
+		w.expr(e.View)
+		for _, a := range e.Arms {
+			w.bad("case", a.Var.Type)
+			w.expr(a.Body)
+		}
 	case *core.Lambda:
 		for _, p := range e.Params {
 			w.bad("lambda param", p.Type)

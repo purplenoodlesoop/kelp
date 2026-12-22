@@ -103,8 +103,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     through the class `JsonKey`; `Bytes` has no JSON form, since several are common.
 22. `Secret` has only `Show`, and decoding from JSON for configuration.
 23. `FromJson.whenMissing` is what lets a missing field be `None`: only `Option` defines it.
-24. The parts derivation is written with (`Record`, `Field`, `Variants`, `Known` and so on) belong
-    to stage 2 and are not drafted.
+24. The parts derivation is written with (`Record`, `Field`, `Variants`, `Known` and so on) are in
+    `Prelude.kelp`; SPEC.md section 8 shows how they are used.
 25. `File` functions require `Go`, not an effect of their own. An operation cannot require `Fail`, so
     an effect would need every function twice, and a test can use real files through
     `File.temporary`. Code that should not know about files defines its own effect, as
@@ -158,16 +158,15 @@ no file is in two rows. Natives go in a runtime file per module, so rows do not 
 
 | Row | Files, in order | Starts | Now | Waits |
 |---|---|---|---|---|
-| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Built: effects, `Option`, `Result`, classes, instances for the built-in types, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash, `Bench` | Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. `Eq` and the like for `Ordering` and for tuples of more than two: derivation. `using` under cancellation: concurrency |
+| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Built: effects, `Option`, `Result`, classes, instances for the built-in types, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash, `Bench` | `using` under cancellation: concurrency |
 | 2 | `String`, `Char`, `Bytes` | After 1 | Built | Nothing |
-| 3 | `Map`, `Set`, `SortedMap`, `SortedSet` | After 1 | All | Nothing |
+| 3 | `Map`, `Set`, `SortedMap`, `SortedSet` | After 1 | Built; how they work is in `doc/collections.md` | Nothing |
 | 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | Built | Nothing |
 | 5 | `Time`, `Process`, `Debug`, `Random`, `File` | After 1 | Built | The release-build error of `Debug`: release builds. Signals: concurrency |
 | 6 | `Go` | After 1 | Built, all but `toBytes` and `fromBytes` | `toBytes` and `fromBytes`: to be written, `Bytes` is there |
-| 7 | `Json`, then `Log` | After 3 and `Time` | The tree, reading, writing, options, instances for the types that exist | Instances for declared types: derivation. `Log.run` follows `Json` |
-| 8 | `Test` | After 3, `Time` and `Bytes` | Built: generators and `forAll` for types with a written instance, `--seed` | `Arbitrary` for declared types: derivation |
+| 7 | `Json`, then `Log` | After 3 and `Time` | The tree, reading, writing, options, instances for the types that exist | Instances for declared types: derivation is built. `Log.run` follows `Json` |
+| 8 | `Test` | After 3, `Time` and `Bytes` | Built: generators and `forAll` for types with a written instance, `--seed` | `Arbitrary` for declared types: to be written, derivation is built |
 | 9 | `Task`, `Chan` | After `Time` | Nothing | Concurrency, stage 5 |
 
-Rows 2 to 6 can run side by side. What unblocks most now is derivation (rows 1, 7, 8), then
-concurrency (1, 5, 9). Of the samples, `Slug` needs `Json`, `Orders` derivation, and `WordCount`
-row 9.
+Rows 2 to 6 can run side by side. What unblocks most now is `Json` (row 7), then concurrency
+(rows 1, 5, 9). Of the samples, `Slug` and `Orders` need `Json`, and `WordCount` row 9.

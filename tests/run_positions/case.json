@@ -3,7 +3,7 @@
   "want": {
     "exit": 0,
     "stdout": "(87, 87) 87\n",
-    "stderr": "Main.kelp:57: (57, \"57\")\nMain.kelp:58: (58, (58, 58))\nMain.kelp:63: 63\nMain.kelp:64: 64\nMain.kelp:66: 66\nMain.kelp:67: 67\nMain.kelp:68: 68\nMain.kelp:69: 69\nMain.kelp:72: 72\nMain.kelp:75: 75\nMain.kelp:75: 75\nMain.kelp:76: (76, 76)\nMain.kelp:80: (80, 80)\nMain.kelp:82: (82, 82)\nMain.kelp:83: (83, 82)\nMain.kelp:83: 83\nMain.kelp:86: (86, 86)\nMain.kelp:87: (87, 87)\nMain.kelp:87: 87\nMain.kelp:91: (91, 91)\nMain.kelp:92: (92, 92)\nMain.kelp:94: (94, 94)\nMain.kelp:95: (95, 95)\nMain.kelp:37: 37\nMain.kelp:38: 38\nMain.kelp:99: 99\nMain.kelp:26: 26\nMain.kelp:103: (103, 103)\nMain.kelp:44: 44\nMain.kelp:106: \"106\"\nMain.kelp:111: 111\nMain.kelp:113: (113, 113)\nMain.kelp:115: 115\nMain.kelp:116: (116, 116)\nMain.kelp:120: (120, (116, 116))\nMain.kelp:117: (117, (116, 116))\n",
+    "stderr": "Main.kelp:57: (57, \"57\")\nMain.kelp:58: (58, (58, 58))\nMain.kelp:61: (x = 61, y = 61)\nMain.kelp:63: 63\nMain.kelp:64: 64\nMain.kelp:66: 66\nMain.kelp:67: 67\nMain.kelp:68: 68\nMain.kelp:69: 69\nMain.kelp:72: 72\nMain.kelp:75: 75\nMain.kelp:75: 75\nMain.kelp:76: (76, 76)\nMain.kelp:80: (80, 80)\nMain.kelp:82: (82, 82)\nMain.kelp:83: (83, 82)\nMain.kelp:83: 83\nMain.kelp:86: (86, 86)\nMain.kelp:87: (87, 87)\nMain.kelp:87: 87\nMain.kelp:91: (91, 91)\nMain.kelp:92: (92, 92)\nMain.kelp:94: (94, 94)\nMain.kelp:95: (95, 95)\nMain.kelp:37: 37\nMain.kelp:38: 38\nMain.kelp:99: 99\nMain.kelp:26: 26\nMain.kelp:103: (103, 103)\nMain.kelp:44: 44\nMain.kelp:106: \"106\"\nMain.kelp:111: 111\nMain.kelp:113: (113, 113)\nMain.kelp:115: 115\nMain.kelp:116: (116, 116)\nMain.kelp:120: (120, (116, 116))\nMain.kelp:117: (117, (116, 116))\n",
     "diagnostics": []
   }
 }

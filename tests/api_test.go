@@ -65,6 +65,11 @@ func signatures(t *testing.T, m *syntax.Module) map[string]string {
 			d.Value, name = nil, d.Name.Text
 		case *syntax.TypeDecl:
 			name = d.Name.Text
+			if d.Opaque {
+				// Its fields are the module's own business.
+				d.Variants = d.Variants[:1]
+				d.Variants[0].Fields = nil
+			}
 		case *syntax.EffectDecl:
 			name = d.Name.Text
 		case *syntax.ClassDecl:

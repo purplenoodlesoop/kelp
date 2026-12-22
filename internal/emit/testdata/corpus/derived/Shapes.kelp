@@ -1,0 +1,21 @@
+type Point(Int x, Int y)
+
+type Email(String)
+
+type Shape = Circle(Float radius, Point center) | Square(Float) | Dot
+
+type Deep(Shape)
+
+opaque type Token(String)
+
+instance Show<Token> {
+  show(value) { "Token(...)" }
+}
+
+type Wrapped(Token token, Secret<String> secret)
+
+Shape circle = Circle(radius = 1.5, center = Point(x = 0, y = 0))
+
+Token token = Token("x")
+
+Wrapped wrapped = Wrapped(token = Token("y"), secret = secret("z"))

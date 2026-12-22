@@ -1,0 +1,56 @@
+// Random values of declared types, with no generator written for them.
+
+import Property (Arbitrary)
+
+type Color = Red | Green | Blue
+
+type Point(Int x, Int y)
+
+// Recursive, with the recursive variants first.
+type Expr = Add(Expr left, Expr right) | Neg(Expr) | Number(Int) | Paint(Color)
+
+type Tree<a> = Node(Array<Tree<a>> children, a value) | Tip
+
+type Rose(Point at, Array<Rose> children)
+
+Int size(Expr expr) {
+  match expr {
+    Add(left, right) -> 1 + size(left) + size(right),
+    Neg(inner) -> 1 + size(inner),
+    else -> 1
+  }
+}
+
+Bool has(Expr expr, Bool fn(Expr) test) {
+  test(expr) || match expr {
+    Add(left, right) -> has(left, test) || has(right, test),
+    Neg(inner) -> has(inner, test),
+    else -> False
+  }
+}
+
+testTrue[Test]() {
+  Test.assertEqual(None, Property.counterexample((Expr expr) -> size(expr) > 0))
+  Test.assertEqual(None, Property.counterexample((Tree<Bool> tree) -> tree == tree))
+  Test.assertEqual(None, Property.counterexample((Rose rose) -> Show.show(rose) != ""))
+  Test.assertEqual(None, Property.counterexample(((Int, Bool, Color) triple) -> Ord.compare(triple, triple) == Equal))
+}
+
+testEveryVariant[Test]() {
+  Test.assert(Property.counterexample((Color color) -> color != Red) != None)
+  Test.assert(Property.counterexample((Color color) -> color != Green) != None)
+  Test.assert(Property.counterexample((Color color) -> color != Blue) != None)
+  Test.assert(Property.counterexample((Expr expr) -> size(expr) < 6) != None)
+  Test.assert(Property.counterexample((Expr expr) -> !has(expr, (e) -> e == Paint(Blue))) != None)
+}
+
+testShrinks[Test]() {
+  // Halving stops at the smallest failing half.
+  match Property.counterexample((Point point) -> point.x < 5) {
+    Some(Point(x, y)) -> {
+      Test.assert(x >= 5 && x < 10)
+      Test.assertEqual(0, y)
+    },
+    None -> Test.assert(False)
+  }
+}

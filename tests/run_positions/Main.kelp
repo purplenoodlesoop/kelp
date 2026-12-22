@@ -58,7 +58,7 @@ main[Go]() {
   point = Debug.log(
     (58, (58, 58))
   )
-  // Records have no Show yet.
+  labelled = Debug.log((x = 61, y = 61))
   total = both(
     Debug.log(63),
     Debug.log(64)

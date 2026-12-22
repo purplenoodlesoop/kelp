@@ -23,6 +23,12 @@
       },
       {
         "module": "Main",
+        "test": "literalsDefaultToInt",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "countOnes",
         "pure": true,
         "status": "pass"
