@@ -1393,12 +1393,6 @@ Main.kelp:7:15: error[E0208]: there is already an instance Show<A>
   |               ^
 Main.kelp:3:15: note: the other instance
     note: there can be at most one instance per class and type constructor
-== kelp build library without serve
-Main.kelp:5:1: error[E0223]: library must be declared as `a library[Go, Async, r](a fn[E, Go, Async, r]() serve)`: it takes one parameter, serve
-5 | library[Go]() { () }
-  | ^~~~~~~
-    note: E is an effect of the program, whose operations are what Go can call
-    note: its type here is fn[Go]()
 == main with arguments
 Main.kelp:1:1: error[E0209]: main must be declared as `main[Go, Async]()`, not with the type fn[Go](Array<String>)
 1 | main[Go](Array<String> args) {
@@ -1760,3 +1754,13 @@ Main.kelp:1:21: error[E0200]: Array is not a module, an effect or a class in sco
   |                     ^~~~~
     note: Array is a type; the functions of the module Std.Array need `import Std.Array`
     fix: add import Std.Array
+== library for Go that takes no serve
+Main.kelp:1:1: error[E0223]: library must be declared as `a library[Go, Async, r](a fn[E, Go, Async, r]() serve)`: it takes one parameter, serve
+1 | library[Go]() {
+  | ^~~~~~~
+    note: E is an effect of the program, whose operations are what Go can call
+    note: its type here is fn[Go]()
+== library for Go with an operation Go cannot call
+Main.kelp:2:14: error[E0223]: Go cannot call sizes: its result has the type Array<Int>, which is not one of Go's
+2 |   Array<Int> sizes()
+  |              ^~~~~
