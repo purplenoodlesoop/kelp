@@ -8,7 +8,8 @@ import go "example.org/e2e/library/device" as Device
 
 effect Stopping {
   Int calls(),
-  stop()
+  stop(),
+  Int leave()
 }
 
 library[Go, Async](fn[Stopping, Go, Async]() serve) {
@@ -28,7 +29,9 @@ library[Go, Async](fn[Stopping, Go, Async]() serve) {
     (_) -> {
       _ = runState(0, () -> match serve() {
         Stopping.calls() -> State.modify((n) -> (n + 1, n + 1)),
-        Stopping.stop() -> {
+        // Leaving the match would stop the library, and Go is in between.
+      Stopping.leave() -> abort (),
+      Stopping.stop() -> {
           _ = Chan.send(stop, ())
           ()
         }

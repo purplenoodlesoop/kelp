@@ -26,9 +26,18 @@ func equal[T comparable](t *testing.T, want, got T) {
 
 // crash is what a call panics with.
 func crash(f func()) (text string) {
-	defer func() { text = fmt.Sprint(recover()) }()
+	defer func() {
+		if x := recover(); x != nil {
+			text = fmt.Sprint(x)
+		}
+	}()
 	f()
 	return ""
+}
+
+// ending reports whether a call came while the library was coming to its end.
+func ending(why string) bool {
+	return strings.Contains(why, "after its handler had finished") || strings.HasPrefix(why, "cancelled")
 }
 
 func text(err error) string { return fmt.Sprint(err) }
@@ -72,9 +81,6 @@ func TestFailures(t *testing.T) {
 	equal(t, "no word", text(filter.Check("")))
 	equal(t, nil, filter.Check("word"))
 	if got := crash(filter.Crash); !strings.HasPrefix(got, "Filter.kelp:") || !strings.HasSuffix(got, ": as asked") {
-		t.Errorf("%s", got)
-	}
-	if got := crash(filter.Leave); !strings.Contains(got, "an abort cannot leave a function that Go called") {
 		t.Errorf("%s", got)
 	}
 	equal(t, true, filter.Both(true, 0.5, 200))
@@ -140,14 +146,19 @@ func TestManyGoroutines(t *testing.T) {
 	equal(t, 200, len(seen))
 	equal(t, 1, device.Started.Load())
 
+	if got := crash(func() { stopping.Leave() }); !strings.Contains(got, "an abort cannot leave a function that Go called") {
+		t.Errorf("%s", got)
+	}
+	equal(t, 201, stopping.Calls())
+
 	// A crash in a task of the library ends it. What it holds is released, and
 	// calls then say why there is no library.
 	stopping.Stop()
 	why := ""
 	for why == "" {
 		why = crash(func() { stopping.Calls() })
-		if strings.Contains(why, "after its handler had finished") {
-			why = "" // it is just ending
+		if ending(why) {
+			why = ""
 		}
 	}
 	if !strings.HasPrefix(why, "the library Stopping is not running: Stopping.kelp:") || !strings.HasSuffix(why, ": a task of the library") {
@@ -158,7 +169,7 @@ func TestManyGoroutines(t *testing.T) {
 }
 
 func TestWithoutALibrary(t *testing.T) {
-	const crashed = "the library Early is not running: Early.kelp:11:13: no configuration"
+	const crashed = "the library Early is not running: Early.kelp:12:13: no configuration"
 	for range 2 {
 		_, err := early.Number()
 		equal(t, crashed, text(err))
@@ -168,7 +179,7 @@ func TestWithoutALibrary(t *testing.T) {
 	// It may have answered before the first serve ended.
 	for {
 		got := crash(func() { double.Number() })
-		if got == "<nil>" || strings.Contains(got, "after its handler had finished") {
+		if got == "" || ending(got) {
 			continue
 		}
 		if !strings.Contains(got, "library called serve a second time") {

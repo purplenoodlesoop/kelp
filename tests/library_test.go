@@ -70,7 +70,7 @@ error: NULL
 error: no number divides by zero
 error: no word
 error: C gave NULL as the parameter word of wgCheck, which takes a text
-error: the library Early is not running: Early.kelp:11:13: no configuration
+error: the library Early is not running: Early.kelp:12:13: no configuration
 `
 				if got := command(t, proj, "./"+mode); got != want {
 					t.Errorf("%s:\n%s\nwant\n%s", mode, got, want)
@@ -116,6 +116,9 @@ func command(t *testing.T, dir, name string, args ...string) string {
 func TestLibraryDirectory(t *testing.T) {
 	proj := t.TempDir()
 	copyTree(t, "library", proj, nil)
+	if err := os.Mkdir(filepath.Join(proj, "mine"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	write(t, filepath.Join(proj, "mine", "notes.txt"), "keep")
 	for _, c := range []struct{ out, want string }{
 		{"mine", "holds something other than a library made by kelp"},

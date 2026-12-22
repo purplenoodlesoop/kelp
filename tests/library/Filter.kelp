@@ -27,7 +27,6 @@ effect Filter {
   (Int, String) pair(),
   /// Calls the function on two tasks.
   Int twice(Int fn[Go](Int) change, Int int),
-  leave(),
   crash()
 }
 
@@ -55,7 +54,6 @@ a library[Go, Async, r](a fn[Filter, Go, Async, r]() serve) {
     Filter.both(one, half, byte) -> one && half == 0.5 && byte == 200,
     Filter.pair() -> (1, "one"),
     Filter.twice(change, int) -> Foldable.sum(Task.all([int, int + 1], 2, (n) -> change(n))),
-    Filter.leave() -> abort unreachable("the abort does not arrive"),
     Filter.crash() -> unreachable("as asked")
   })
   result
