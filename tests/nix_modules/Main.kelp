@@ -2,6 +2,9 @@ import go "fmt" as Fmt
 import Lists
 import Shapes.Area
 import Shapes.Shape (Shape, Describe)
+import Shapes.Size (Size)
+
+type Point(Int x, Int y, Int z)
 
 Shape shape = Rect(width = 2, height = 3)
 
@@ -12,6 +15,7 @@ main[Go]() {
   say("first " ++ Show.show(Lists.first([7, 8], 0)))
   say("doubled " ++ Show.show(Lists.doubled(4)))
   say("counted to " ++ Show.show(Lists.countDown([1], 30000000)))
+  say("sizes " ++ Show.show([Size.size(Point(x = 1, y = 2, z = 3)), Size.pairSize, Size.shapeSize]))
 }
 
 say[Go](String line) {

@@ -707,6 +707,21 @@ func (e *evaluator) stay(x *core.Call, fn core.Expr, args []*val, c *ctx, b *bui
 	e.result(y, b, k)
 }
 
+// absent reports whether a body was left out: per-module builds check the
+// other modules without the bodies of functions that are not generic, and
+// write Prelude.unreachable("") for them (doc/decisions-driver.md).
+func absent(body core.Expr) bool {
+	if b, ok := body.(*core.Block); ok && len(b.Stmts) == 0 {
+		body = b.Result
+	}
+	c, ok := body.(*core.Call)
+	if !ok {
+		return false
+	}
+	g, ok := c.Fn.(*core.Global)
+	return ok && g.Name == types.QName{Module: types.PreludeModule, Name: "unreachable"}
+}
+
 // small is the size up to which a function is evaluated for the sake of a
 // value it takes apart, such as a label, or a function it calls.
 const small = 30
@@ -722,6 +737,9 @@ func (e *evaluator) callGlobal(x *core.Call, whole core.Expr, g *core.Global, ta
 	if (into || parts) && g.Name.Module == c.module {
 		d := e.x.def(g.Name)
 		if !into && d != nil && (d.Body == nil || size(d.Body) > small || e.x.recursive(d)) {
+			d = nil
+		}
+		if d != nil && absent(d.Body) {
 			d = nil
 		}
 		if d != nil && d.Body != nil && len(d.Params) == len(args) {

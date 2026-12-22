@@ -133,6 +133,7 @@ design only.
 - A left-out body is written `Prelude.unreachable("")`, which has any type; the api step needs no mode of the checker.
 - An error in a declaration is found by the api step, whose lines may differ from the file's; its diagnostics say so.
 - A compiled archive is an output of its own that refers to no other, and neither does an impl output. The link step has all of them as inputs, and Nix goes through everything that each input refers to: when they referred to their imports, that took 80 seconds for 2,000 modules, and linking 2.
+- Derived instances are written out from the reduced sources of the modules that declare the classes, which keep the bodies of instances. A function that they call and whose body was left out stays a call.
 - A numbered name (`T_1`, `Impl_1`) belongs to one body and is never shared between the two parts: the numbers differ between the reduced source and the whole one.
 - `module.json` in an api output names the outputs of its direct imports. A derivation is given those only and finds the rest by following them, which keeps evaluation proportional to the number of imports.
 - Module packages have the import path `kelp/gen/...` instead of one inside the project's Go module, so that all programs share the standard library's derivations. A standard library module has no impl derivation: it changes only with the compiler. Wrapper libraries (`Lib.*`) are compiled per program, since they import its Go packages.

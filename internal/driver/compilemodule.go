@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -262,6 +263,22 @@ func readArtifact(dir string) (*artifact, error) {
 	return a, err
 }
 
+// imports lists the modules that a imports, directly or not, sorted.
+func (a *artifact) imports(byDir map[string]*artifact) []string {
+	seen := map[string]bool{}
+	var walk func(a *artifact)
+	walk = func(a *artifact) {
+		for _, dir := range a.Deps {
+			if d := byDir[dir]; d != nil && !seen[d.Module] {
+				seen[d.Module] = true
+				walk(d)
+			}
+		}
+	}
+	walk(a)
+	return slices.Sorted(maps.Keys(seen))
+}
+
 // closure reads the artifacts of deps and of everything they import, sorted by
 // module.
 func closure(deps []string) ([]*artifact, error) {
@@ -345,10 +362,21 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	m.imports, m.importDiags = s.parseImports(src)
 	s.g = &graph{mods: map[string]*module{src.module: m}, closure: map[string][]string{}}
 	s.units = map[string]*unit{}
+	byDir := map[string]*artifact{}
+	for _, d := range deps {
+		byDir[d.dir] = d
+	}
 	for _, d := range deps {
 		done := make(chan struct{})
 		close(done)
-		s.g.mods[d.Module] = &module{source: &source{module: d.Module, std: isStdModule(d.Module)}}
+		// The reduced source has the bodies that derived instances are written
+		// from (session.viewsOf).
+		reduced, err := os.ReadFile(filepath.Join(d.dir, reducedFile))
+		if err != nil {
+			return nil, err
+		}
+		s.g.mods[d.Module] = &module{source: &source{module: d.Module, std: isStdModule(d.Module), file: d.File, src: reduced}}
+		s.g.closure[d.Module] = d.imports(byDir)
 		s.g.order = append(s.g.order, d.Module)
 		s.g.closure[src.module] = append(s.g.closure[src.module], d.Module)
 		s.units[d.Module] = &unit{module: s.g.mods[d.Module], done: done, hit: true, rec: &cacheRecord{},

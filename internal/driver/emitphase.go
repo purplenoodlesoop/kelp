@@ -12,6 +12,7 @@ import (
 	"kelp/internal/diag"
 	"kelp/internal/emit"
 	"kelp/internal/iface"
+	"kelp/internal/syntax"
 )
 
 // decideTestMain forces the test modules to be checked when the cached
@@ -175,6 +176,14 @@ func (s *session) viewsOf(name string) *core.Module {
 	}
 	u.viewsOnce.Do(func() {
 		s.parse(u)
+		if u.ast != nil && u.goPaths == nil {
+			// A module of a per-module build, whose imports were not read.
+			for _, im := range u.ast.Imports {
+				if im.Kind == syntax.ImportGo {
+					u.goPaths = append(u.goPaths, im.Path)
+				}
+			}
+		}
 		cfg, ok := s.config(u)
 		if u.ast == nil || !ok {
 			return
