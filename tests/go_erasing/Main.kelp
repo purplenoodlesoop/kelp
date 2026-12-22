@@ -1,0 +1,24 @@
+// Go.erasing in a wrapper: what the action gives, how it fails and crashes,
+// and that the memory it used is erased where the platform can.
+
+import Lib.Key
+
+givesWhatTheActionGives[Test, Go]() {
+  Test.assertEqual("key of 32 bytes", Key.name(Key.make(32)))
+}
+
+fails[Test, Go]() {
+  reason = match Key.refuse() {
+    Fail.raise(Key.NoKey(reason = text)) -> abort text,
+    else key -> Key.name(key)
+  }
+  Test.assertEqual("refused", reason)
+}
+
+leavesNothingInMemory[Test, Go]() {
+  Test.assert(Key.leavesNothing())
+}
+
+crashes[Test, Go]() {
+  Test.assertEqual(0, Key.crash(0))
+}

@@ -93,6 +93,12 @@ String bytesToString[Go](Bytes bytes)
 /// The text as a new Go byte slice in UTF-8.
 Bytes stringToBytes[Go](String text)
 
+/// The number of bytes.
+Prelude.Int bytesLength[Go](Bytes bytes)
+
+/// The byte at a position, `None` when it is out of range. Reading one copies and allocates nothing.
+Option<Byte> bytesGet[Go](Bytes bytes, Prelude.Int index)
+
 // Slices
 
 /// A new Go slice of the items.

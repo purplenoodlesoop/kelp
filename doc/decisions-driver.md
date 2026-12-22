@@ -77,6 +77,12 @@ design only.
 - The http example vendors `github.com/google/uuid` in `examples/http/vendor/`, so the end-to-end check needs no network and no fixed-output derivation of its own; vendored code is exempt from gofmt checks.
 - The e2e check is its own derivation (`checks.e2e`), so editing an example or a case does not rebuild the compiler package.
 
+## Go.erasing
+
+- The go command that builds a program gets `GOEXPERIMENT=runtimesecret` when a module of `Std` or `Lib` in the program contains `.erasing` and the platform is Linux on x86-64 or ARM. Go then compiles its standard library again, once, into the same build cache. The importer's environment stays as it is: the experiment changes nothing the checker asks about.
+- `nix/program.nix` decides the same way for a project as a whole, because every archive of a program must be compiled with the same experiments, and passes it to `compile-module` as `KELP_GOEXPERIMENT`.
+- `rt/erase.go`: a failure or crash inside is caught inside and raised again outside, because a panic that passes through `secret.Do` loses its place. Only a result that is a `String` is copied out. Copying a Go value would make a second key that is never erased, and a text inside another value is erased like the rest once unused, which costs a little and changes nothing.
+
 ## kelp doc
 
 - The argument is a full module path (`Std.Map`, `Lib.Sqlite`, `Users`); for a short standard-library name the error suggests `Std.`. Modules that ship with the compiler need no project.

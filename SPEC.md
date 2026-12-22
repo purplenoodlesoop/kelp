@@ -1159,6 +1159,21 @@ compiler holds it to what can be checked:
 - It is called where it is written; it is not a value.
 - A crash inside is an ordinary crash.
 
+### Secrets
+
+`a Go.erasing[Go, r](a fn[Go, r]() action)` runs an action so that what it leaves in
+memory is erased: registers and stack when it ends, and what it allocated when a
+garbage collection finds it unused. Like `Go.pure` it is for the modules of
+`Std` and `Lib`. It is Go's `runtime/secret`, which works on Linux on x86-64 and
+ARM; `kelp build` turns the experiment on when the program uses `Go.erasing`
+there, and elsewhere the action just runs.
+
+- It requires `Go`, so a random key is never taken for a pure value. Where the
+  code is pure, `Go.pure` around it says so.
+- A key leaves in a Go value that an opaque type holds, and is erased after its
+  last use. A `String` that is the whole result is copied outside and is not
+  erased.
+
 ### Complete coverage
 
 Inheriting the Go ecosystem means every exported Go API is usable from Kelp.
