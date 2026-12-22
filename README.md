@@ -26,8 +26,8 @@ and Kelp is not ready for real projects yet.
 | **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
 | **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
 | | Wrappers of Go packages: cryptography, SSH, Protocol Buffers, RPC, SQLite | Works |
-| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `deps`, `bench`, `emit` | Works |
-| | Property tests with shrinking and replay; cached tests | Works |
+| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
+| | Property tests with shrinking and replay; a Nix check per pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
 | **Release builds** | Whole-program compilation: `build --release` | Works |
 | | Joining array operations, updating in place | In progress |
@@ -95,12 +95,25 @@ code and people read and check it.
 
 ## Try it
 
+Nix is the only supported way to get and to use Kelp. A project is a flake:
+
 ```
-nix develop                                   # a shell with Go and the tools
-go run ./cmd/kelp -C examples/hello run Main.kelp
-go run ./cmd/kelp -C examples/users test .
-go run ./cmd/kelp -C examples/todo run Main.kelp -- add "buy milk" --due 2026-12-24   # a todo list
-nix flake check                               # build, unit tests, end-to-end tests, formatting
+nix flake init -t github:purplenoodlesoop/kelp
+nix develop                 # a shell with kelp and Go, for the edit loop
+kelp run Main.kelp
+kelp test
+nix run .#deps              # after importing a new Go package or wrapper library
+nix build                   # the program, as ./result
+nix flake check             # types, every test, formatting
+```
+
+In this repository:
+
+```
+nix run . -- -C examples/hello run Main.kelp
+nix run . -- -C examples/todo run Main.kelp -- add "buy milk" --due 2026-12-24
+nix develop                 # Go and the tools; go run ./cmd/kelp is the compiler as it stands
+nix flake check             # everything CI checks
 ```
 
 ## Where things are

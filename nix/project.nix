@@ -174,8 +174,8 @@ let
         type = "app";
         program = lib.getExe (
           import ./deps.nix {
-            inherit pkgs kelp;
-            inherit (project) shellVariables;
+            inherit pkgs;
+            inherit (project) deps;
           }
         );
         meta.description = "Bring go.mod, go.sum and vendor.hash up to date with the imports";

@@ -499,7 +499,7 @@ func (b *moduleBuild) runTestsStep() error {
 		return err
 	}
 	done := map[[2]string]TestResult{}
-	if err := s.runTests(bin, todo, done, &testCache{}); err != nil {
+	if err := s.runTests(bin, todo, done); err != nil {
 		return err
 	}
 	var results []TestResult

@@ -23,10 +23,7 @@
         ./nix/tasks.nix
       ];
       topLevel = {
-        lib = {
-          project = import ./nix/project.nix { inherit self nixpkgs; };
-        }
-        // builtins.mapAttrs (_: packages: packages.kelp.lib) self.packages;
+        lib.project = import ./nix/project.nix { inherit self nixpkgs; };
         templates.default = {
           description = "A Kelp program with a test and CI";
           path = ./template;
