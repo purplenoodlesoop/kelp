@@ -80,23 +80,34 @@ func N_Std_File__write(path, text string) fileStatus {
 }
 
 func N_Std_File__replace(path, text string) fileStatus {
-	return statusOf(replaceFile(path, text))
+	return statusOf(replaceFile(path, []byte(text), false))
 }
 
-// replaceFile writes the text beside the file and renames it into its place.
-// The data reaches the disk before the rename, so that a crash leaves the old
+func N_Std_File__writePrivate(path string, data []uint8) fileStatus {
+	return statusOf(replaceFile(path, data, true))
+}
+
+// replaceFile writes the data beside the file and renames it into its place. A
+// private file is only its owner's from the moment it is made; another keeps
+// the permissions of the one it replaces. The data reaches the disk before the rename, so that a crash leaves the old
 // content or the new one.
-func replaceFile(path, text string) (err error) {
+func replaceFile(path string, data []byte, private bool) (err error) {
 	if target, err := filepath.EvalSymlinks(path); err == nil {
 		path = target
 	}
 	old, err := os.Stat(path)
-	exists := err == nil
+	// 0o666 less the umask, as for any new file.
+	create, mode, set := fs.FileMode(0o666), fs.FileMode(0), err == nil
+	switch {
+	case private:
+		create, mode, set = 0o600, 0o600, true
+	case set:
+		mode = old.Mode().Perm()
+	}
 	var f *os.File
 	for {
 		name := path + "." + strconv.FormatUint(rand.Uint64(), 36) + ".new"
-		// 0o666 less the umask, as for any new file.
-		f, err = os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		f, err = os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, create)
 		if !errors.Is(err, fs.ErrExist) {
 			break
 		}
@@ -110,12 +121,12 @@ func replaceFile(path, text string) (err error) {
 			os.Remove(f.Name())
 		}
 	}()
-	if exists {
-		if err = f.Chmod(old.Mode().Perm()); err != nil {
+	if set {
+		if err = f.Chmod(mode); err != nil {
 			return err
 		}
 	}
-	if _, err = f.WriteString(text); err != nil {
+	if _, err = f.Write(data); err != nil {
 		return err
 	}
 	if err = f.Sync(); err != nil {
@@ -192,6 +203,19 @@ func N_Std_File__info(path string) fileInfo {
 }
 
 func N_Std_File__createFolder(path string) fileStatus { return statusOf(os.MkdirAll(path, 0o777)) }
+
+// N_Std_File__createPrivateFolder makes every folder that is missing private,
+// and the last one also when it was there.
+func N_Std_File__createPrivateFolder(path string) fileStatus {
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		return statusOf(err)
+	}
+	info, err := os.Stat(path)
+	if err == nil && info.Mode().Perm() != 0o700 {
+		err = os.Chmod(path, 0o700)
+	}
+	return statusOf(err)
+}
 
 func N_Std_File__remove(path string) fileStatus { return statusOf(os.Remove(path)) }
 

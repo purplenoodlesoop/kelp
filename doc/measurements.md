@@ -167,14 +167,17 @@ The rest on the Linux build machine, Intel i5-13400F:
 | Look up 1,000 of 1,000 | 30 µs | 8.8 µs | 5.4 µs | 1.6, a miss |
 | Look up 100,000 of 100,000 | 4.8 ms | 1.2 ms | 0.92 ms | 1.3 |
 | Count 100,000 words with `Map.update` | 27.8 ms | | 1.4 ms | 19 |
-| `Json.decode`, 1,000 records (about 150 KB) | 5.2 ms, 140,000 allocs | | 1.3 ms, 5,000 allocs | 4.0 |
-| `Json.encode`, the same | 3.4 ms, 76,000 allocs | | 0.57 ms, 4 allocs | 6.0 |
+| `Json.decode`, 1,000 records (about 150 KB) | 1.0 ms, 5,000 allocs | | 1.3 ms, 5,000 allocs | 0.8 |
+| `Json.encode`, the same | 0.56 ms, 2,000 allocs | | 0.53 ms, 4 allocs | 1.1 |
 
 - A lookup in a small map is above the target. Go finds the slot and the key in
   one place; `Std.Map` reads the slot, then the entry.
-- JSON goes through the tree of `Json` values, with a map for every object.
-  Reaching the target in release builds needs derived instances that read and
-  write the text directly, as question 20 of the library's README allows.
+- Derived JSON instances read and write the text without a tree of `Json`
+  values. The two JSON rows are the fastest of ten runs each, on a machine with
+  twice as much other work as it has cores, so the ratios are rough; the
+  allocations are exact. Through the tree it was 5.2 and 3.4 ms, with 140,000
+  and 76,000 allocations, and 104,000 and 49,000 once derived instances were
+  written out.
 
 A `SortedMap` of 100,000 entries grown one by one and looked up takes 71 ms,
 against 177 ms for the hand-written unbalanced tree of `bench/tree`; made at

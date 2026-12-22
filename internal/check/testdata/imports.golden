@@ -1,0 +1,74 @@
+== Zoo/Animals.kelp
+(module Zoo.Animals
+  (import Std.Prelude)
+  (data Zoo.Animals.Animal () (Cat #0) (Dog #1))
+  (class Zoo.Animals.Named a:Type (supers) (method #0 nameOf String fn(a)))
+  (def Zoo.Animals.sound : String fn(Zoo.Animals.Animal) exported
+    (animal#1)
+    (match animal#1 (arm (Cat #0) (lit String "meow")) (arm (Dog #1) (lit String "woof")))))
+== Zoo/Plants.kelp
+(module Zoo.Plants
+  (import Std.Prelude)
+  (class Zoo.Plants.Named a:Type (supers) (method #0 latin String fn(a))))
+== NoImport.kelp
+NoImport.kelp:2:3: error[E0200]: Array is not a module, an effect or a class in scope
+2 |   Array.length(xs) + String.length(text)
+  |   ^~~~~
+    note: Array is a type; the functions of the module Std.Array need `import Std.Array`
+    fix: add import Std.Array
+NoImport.kelp:2:22: error[E0200]: String is not a module, an effect or a class in scope
+2 |   Array.length(xs) + String.length(text)
+  |                      ^~~~~~
+    note: String is a type; the functions of the module Std.String need `import Std.String`
+    fix: add import Std.String
+NoImport.kelp:7:3: error[E0200]: Array is not a module, an effect or a class in scope
+7 |   Array.sum(xs)
+  |   ^~~~~
+    note: sum is a method of the class Foldable, which works on every type that has an instance: Foldable.sum(...)
+    fix: write Foldable.sum
+NoImport.kelp:13:3: error[E0200]: unknown module qualifier Shape
+13 |   Shape.Circle
+   |   ^~~~~
+    note: Shape is a type, not a module: write Circle
+== Unlisted.kelp
+Unlisted.kelp:6:3: error[E0200]: unknown type Chan
+6 | f(Chan<Int> _channel) {
+  |   ^~~~
+    note: the module Std.Chan has Chan: add it to the import's list, `import Std.Chan (Chan)`
+    fix: add Chan to the import of Std.Chan
+Unlisted.kelp:10:10: error[E0200]: unknown type ToJson
+10 | instance ToJson<Animals.Animal> {
+   |          ^~~~~~
+    note: the module Std.Json has ToJson: add it to the import's list, `import Std.Json (Json, ToJson)`
+    fix: add ToJson to the import of Std.Json
+Unlisted.kelp:16:3: error[E0200]: unknown effect Clock
+16 | g[Clock]() {
+   |   ^~~~~
+    note: the module Std.Time has Clock: add it to the import's list, `import Std.Time as T (Clock)`
+    fix: add Clock to the import of Std.Time
+Unlisted.kelp:20:10: error[E0200]: unknown type Animal
+20 | String h(Animal animal) {
+   |          ^~~~~~
+    note: the module Zoo.Animals has Animal: add it to the import's list, `import Zoo.Animals (Animal)`
+    fix: add Animal to the import of Zoo.Animals
+Unlisted.kelp:21:3: error[E0200]: Animal is not a module, an effect or a class in scope
+21 |   Animal.sound(animal)
+   |   ^~~~~~
+    note: the module Zoo.Animals has Animal: add it to the import's list, `import Zoo.Animals (Animal)`
+    fix: add Animal to the import of Zoo.Animals
+Unlisted.kelp:25:1: error[E0200]: unknown type Chat
+25 | Chat i(Chat c) {
+   | ^~~~
+    note: did you mean Char?
+    fix: replace with Char
+Unlisted.kelp:25:8: error[E0200]: unknown type Chat
+25 | Chat i(Chat c) {
+   |        ^~~~
+    note: did you mean Char?
+    fix: replace with Char
+== Two.kelp
+Two.kelp:4:10: error[E0200]: unknown effect or class Named
+4 | String f[Named<a>](a value) {
+  |          ^~~~~
+    note: the module Zoo.Animals has Named: add it to the import's list, `import Zoo.Animals (Named)`
+    note: the module Zoo.Plants has Named: add it to the import's list, `import Zoo.Plants (Named)`

@@ -16,6 +16,9 @@ type val struct {
 	con  *conVal
 	lam  *closure
 	cat  []*val // the parts of an appended string or array
+	// whole is, for a view that was not taken apart, the value of the type that
+	// it is the view of. Only a call of the same instance can use it.
+	whole core.Expr
 }
 
 // conVal is a value made by a constructor, a tuple, an anonymous record or

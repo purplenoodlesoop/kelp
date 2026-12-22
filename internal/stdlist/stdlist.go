@@ -1,4 +1,5 @@
 // Package stdlist lists the modules of the embedded standard library, for
+// the checker's messages about names of modules that are not imported, and for
 // the tests that load all of it.
 package stdlist
 

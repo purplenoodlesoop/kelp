@@ -5,11 +5,13 @@ import Lib.Base64
 import Lib.Bip39 (PhraseError)
 import Lib.Hash
 import Lib.Hex
-import Lib.Ip (Endpoint, Ip)
+import Lib.Ip (Endpoint, Ip, Prefix)
 import Lib.Query
 import Lib.Ssh (Kind)
+import Lib.X25519 (PublicKey)
 import Std.Array
 import Std.Bytes (Bytes)
+import Std.Json (JsonError)
 import Std.String
 import Std.Test
 import Std.Time
@@ -125,3 +127,16 @@ String authority =
   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHbaj90jS2r+fME1kOBx8/43kbFXKKR9qC0d2hKKGFJo"
 
 String certificate = "ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIAednPecSyYwz87OAOmMs5MjYoso7LqvvlkhqdmIGUULAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAAAAAAcAAAABAAAACGxhcHRvcC83AAAAEwAAAAZsYXB0b3AAAAAFb3RoZXIAAAAAbQhc4AAAAABtCFz/AAAAAAAAAIIAAAAVcGVybWl0LVgxMS1mb3J3YXJkaW5nAAAAAAAAABdwZXJtaXQtYWdlbnQtZm9yd2FyZGluZwAAAAAAAAAWcGVybWl0LXBvcnQtZm9yd2FyZGluZwAAAAAAAAAKcGVybWl0LXB0eQAAAAAAAAAOcGVybWl0LXVzZXItcmMAAAAAAAAAAAAAADMAAAALc3NoLWVkMjU1MTkAAAAgdtqP3SNLav58wTWQ4HHz/jeRsVcopH2oLR3aEooYUmgAAABTAAAAC3NzaC1lZDI1NTE5AAAAQDgPFt+stM7gE/qHHWt2NBDHxwD+hUQsA9ODGy43y3JhiKuqZcp7EWENcsXb9EybZ9CId7fJXBgSgshkpaIFnQo="
+
+type JsonPeer(Ip address, Prefix network, PublicKey key)
+
+addressesAndKeysAreTheirTextInJson[Test]() {
+  text = "{\"address\":\"10.0.0.1\",\"network\":\"10.0.0.0/24\",\"key\":\"wRs65914Nvipn5KxpZYnwm7AI+kAjaWhUV55Ey5FQ1g=\"}"
+  Result<JsonError, JsonPeer> read = try(() -> Json.decode(text))
+  Test.assertEqual(Ok(text), Functor.map(read, Json.encode))
+}
+
+jsonNamesThePlaceOfAMistake[Test]() {
+  Result<JsonError, (Ip address)> read = try(() -> Json.decode("{\"address\":\"10.0.0.01\"}"))
+  Test.assertEqual(Err(JsonMismatch(path = "address", message = "expected an IP address")), read)
+}

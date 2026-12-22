@@ -10,16 +10,23 @@ and effects.
 ## The rules
 
 - A call needs `Go` in the brackets unless the compiler proves the function
-  pure (`strings.ToUpper`, `strconv.Atoi`). If it does not compile without,
-  add it.
+  pure (`strings.ToUpper`, `strconv.Atoi`). Leave it
+  out and see: no list says which are pure.
 - A last result of type `error` disappears and becomes `Fail<Go.Error>`.
   `Go.errorMessage` reads it.
+- A leading `context.Context` parameter is not written: the call gets the context
+  of the task it runs in, and needs `Async`. So `Exec.CommandContext("ls")` inside
+  `Task.timeout` is killed when the time is up.
+- Extra arguments of a variadic function are listed, `Filepath.Join("a", "b")`.
+  For ones known only at run time, name the function first; it then takes a slice:
+  `join = Filepath.Join`, `join(Go.arrayToSlice(parts))`.
 - Several results are a tuple; none is `()`.
 - A Go named type `T` of package `P` is `P.T`, `*T` is `Go.Ptr<P.T>`. Methods
   and fields are reached with `.`, without importing further packages.
 - `int` and `int64` are `Int`, `int32` `Int32`, `rune` `Char`, `byte` `Byte`,
   `float64` `Float`. Inside a slice or map or behind a pointer Go's `int` is
-  `Go.Int` (`Go.toInt`, `Go.fromInt`).
+  `Go.Int` (`Go.toInt`, `Go.fromInt`). `uint32` is `UInt32` and so on.
+  `Go.underlying(value)` is the plain value of a Go named type (`fs.FileMode`).
 - `[]T` is `Go.Slice<T>`, `[]byte` `Go.Bytes`, `map[K]V` `Go.Map<K, V>`; they
   are mutable Go values. `Go.arrayToSlice`, `Go.sliceToArray`,
   `Go.arrayToMap`, `Go.mapToArray` copy; `Go.sliceGet` and `Go.mapGet` give an
@@ -27,20 +34,30 @@ and effects.
   only reads the slice.
 - A struct or interface is made like a declared type, `Http.Cookie(Name = "a")`,
   `Io.Writer(Write = (bytes) -> ...)` (one function per method). A struct that
-  must not be copied (`Http.Server`) comes as a pointer.
+  must not be copied (`Http.Server`) comes as a pointer. `Go.ptr(Strings.Builder())`
+  is a pointer to a new zero value.
 - A struct value never changes: `Http.Cookie(...cookie, Value = "c")`. Through
   a pointer, `Go.update(server, (Addr = ":1"))`; reading a field through a
   pointer needs `Go`.
 - A pointer, interface or function result is assumed not nil, and nil crashes
   naming the function. `Go.optional(call)` gives an `Option` instead, and
-  `Go.nil` passes nil.
+  `Go.nil` passes nil. What is well known to be nil at times is an `Option`
+  already (`cmd.Process`, the entry `Filepath.WalkDir` passes). An `error` that Go
+  passes to a callback is a plain `Go.Error` and may be nil:
+  `if !Errors.Is(problem, Go.nil) { fail(problem) }`.
+- `Go.deref(pointer)` is the value behind a pointer. `GoTime.Duration(n)` makes a Go
+  number type from an `Int`.
 - A match arm `Type name` tests a Go value's type:
-  `Go.Ptr<Url.Error> u -> ...`.
+  `Go.Ptr<Url.Error> u -> ...`. For a particular error, `import go "errors"` and
+  `Errors.Is(error, Io.EOF)`. Both read Go memory and need `Go`, which the
+  function given to `mapError` may not have: write `match try(() -> ...)`.
 - A Kelp function can be passed where Go wants a `func`. It may require
   effects: the function that hands it over then requires them too, so a request
   handler uses the handlers installed around the server. Where Go expects an
   `error` result it may require `Fail<Go.Error>`.
 - A Go value can be passed where Go wants an interface it implements.
+- Go's time from an `Instant`, with `import go "time" as GoTime`:
+  `GoTime.Parse(GoTime.RFC3339Nano, Time.format(instant))`.
 - Text from Go that is not UTF-8 has the bad bytes replaced with U+FFFD.
 
 ```kelp
@@ -105,6 +122,10 @@ calls[Test, Go]() {
 ```
 
 ## A server
+
+An application serves and fetches with the wrapper `Lib.Http` (`kelp doc
+Lib.Http`; `examples/uptime` in the Kelp repository is a whole service). What
+follows shows how such a wrapper hands Kelp functions to Go.
 
 A callback's effects become requirements of whoever hands it over, so the logic
 stays behind effects and one handler around the server serves every request.

@@ -16,8 +16,7 @@ Main.kelp:20:13: error[E0303]: add takes 2 arguments, but 3 are given
 Main.kelp:24:5: error[E0308]: the type Point has no field z
 24 |   p.z
    |     ^
-    note: did you mean x?
-    fix: replace with x
+    note: its fields: x, y
 Main.kelp:28:3: error[E0306]: result discarded: this step has type Int, not ()
 28 |   add(1, 2)
    |   ^~~~~~~~~
@@ -26,7 +25,7 @@ Main.kelp:28:3: error[E0306]: result discarded: this step has type Int, not ()
 Main.kelp:33:8: error[E0307]: if without else must have type (), but this branch has type Int
 33 |   if b { 1 }
    |        ^~~~~
-    note: add an `else { ... }` branch
+    note: add an `else { ... }` branch: every if that has a value has one, and there is no early return
 Main.kelp:39:3: error[E0214]: the name a is already bound
 39 |   a = b
    |   ^
@@ -35,10 +34,10 @@ Main.kelp:37:16: note: the earlier binding
 Main.kelp:44:3: error[E0300]: a is not a function: it has type Int
 44 |   a(1)
    |   ^
-Main.kelp:47:10: error[E0301]: kind mismatch: expected a type of kind Type, found Option of kind Type -> Type
+Main.kelp:47:10: error[E0301]: Option takes 1 type argument: Option<a>
 47 | Int kind(Option o) {
    |          ^~~~~~
-    note: Option needs type arguments
+    note: expected a type of kind Type, found Option of kind Type -> Type
 Main.kelp:52:3: error[E0304]: no instance Num<a>
 52 |   1
    |   ^
@@ -50,7 +49,7 @@ Main.kelp:56:3: error[E0304]: no instance Show<a>
 Main.kelp:64:3: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
 64 |   Show.show([])
    |   ^~~~~~~~~
-    note: the type ?a does not appear in the type of the definition; add a type annotation
+    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
 Main.kelp:68:3: error[E0312]: the literal 3000000000 does not fit in Int32
 68 |   3000000000
    |   ^~~~~~~~~~
@@ -63,13 +62,14 @@ Main.kelp:78:8: error[E0214]: the name x is already bound
    |        ^
 Main.kelp:77:22: note: the earlier binding
     note: there is no mutation: choose a new name for the new value
-Main.kelp:82:22: error[E0304]: no instance Num<Bool>
+Main.kelp:82:22: error[E0304]: an integer literal stands where the type Bool is wanted
 82 | Bool literalAsBool = 1 == True
    |                      ^
     note: integer literals have a number type: Int, Float, another number type or a type with a Num instance
 Main.kelp:85:3: error[E0300]: type mismatch: expected Int32, found Int
 85 |   n
    |   ^
+    note: numbers never convert by themselves: Int32.fromInt(n) is an Option, None when it does not fit; Num.fromInt(n) wraps around
 Main.kelp:89:14: error[E0305]: the type of this value is not known, so its field size cannot be read
 89 |   f = (r) -> r.size
    |              ^
@@ -89,3 +89,13 @@ Main.kelp:102:20: error[E0300]: type mismatch: expected Int, found String
 Main.kelp:110:6: error[E0300]: the alias Aliased refers to itself; declare a type with variants for recursive data
 110 | type Aliased = (Aliased, Int)
     |      ^~~~~~~
+Main.kelp:112:29: error[E0200]: Int is not a module, an effect or a class in scope
+112 | Option<Int> withoutImport = Int.parse("1")
+    |                             ^~~
+    note: Int is a type; the functions of the module Std.Int need `import Std.Int`
+    fix: add import Std.Int
+Main.kelp:114:33: error[E0200]: Array is not a module, an effect or a class in scope
+114 | Option<Int> alsoWithoutImport = Array.get([1], 0)
+    |                                 ^~~~~
+    note: Array is a type; the functions of the module Std.Array need `import Std.Array`
+    fix: add import Std.Array

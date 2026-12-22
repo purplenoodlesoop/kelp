@@ -4,6 +4,7 @@ import Lib.Base64
 import Lib.Key (Key)
 import Std.Bytes (Bytes)
 import Std.Go
+import Std.Json (FromJson, Json, JsonError, ToJson)
 import go "crypto/ecdh" as Ecdh
 
 /// It has no `Show`.
@@ -80,3 +81,18 @@ instance Show<PublicKey> {
 }
 
 instance Hash<PublicKey>
+
+/// In JSON a public key is its base64 text.
+instance ToJson<PublicKey> {
+  toJson(key, options) { JsonString(format(key)) }
+}
+
+instance FromJson<PublicKey> {
+  fromJson(value, options) {
+    read = match value {
+      JsonString(text) -> parse(text),
+      else -> None
+    }
+    orFail(read, JsonMismatch(path = "", message = "expected a WireGuard key in base64"))
+  }
+}

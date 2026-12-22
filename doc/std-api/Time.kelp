@@ -65,6 +65,15 @@ Option<Date> parseDate(String text)
 /// The day as `2026-12-22`.
 String formatDate(Date date)
 
+/// The year of a day.
+Int year(Date date)
+
+/// The month of a day, 1 for January to 12 for December.
+Int month(Date date)
+
+/// The day of the month, from 1.
+Int day(Date date)
+
 /// The number of days from the start to the end, negative when the end is earlier.
 Int daysBetween(Date start, Date end)
 
@@ -83,6 +92,11 @@ Zone localZone[Go]()
 
 /// The day it is at the instant in the zone.
 Date dateIn(Instant instant, Zone zone)
+
+/// The instant as clocks in the zone show it, with how far they are from UTC, like
+/// `2026-12-22T18:30:00+02:00`. `parse` reads the same instant back. A distance with seconds, as
+/// some zones had long ago, is cut to minutes, and the time shown is the one at that distance.
+String formatIn(Instant instant, Zone zone)
 
 /// The instant at which clocks in the zone show that time on that day, `None` for an hour or minute
 /// that no clock shows. A time that daylight saving skips is moved forward by the length of the

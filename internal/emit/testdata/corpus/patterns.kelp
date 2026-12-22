@@ -435,3 +435,36 @@ Result<String, ()> onlyRemove(Result<String, ()> r) {
     else -> r
   }
 }
+
+type Tagged(String tag, Int number)
+
+type Wrapped(Int)
+
+// Patterns as parameters of lambdas.
+patternParameters[Test]() {
+  Test.assertEqual([3, 7], Functor.map([(1, 2), (3, 4)], ((a, b)) -> a + b))
+  Test.assertEqual([6], Functor.map([(1, (2, 3))], ((a, (b, c))) -> a + b + c))
+  Test.assertEqual(10, Foldable.fold([(1, 2), (3, 4)], 0, (sum, (a, b)) -> sum + a + b))
+  Test.assertEqual([1], Functor.map([Wrapped(1)], (Wrapped(n)) -> n))
+  Test.assertEqual([2], Functor.map([(x = 1, y = 2)], ((x = a, y = b)) -> a * b))
+  Test.assertEqual(
+    [4],
+    Functor.map([(1, 3)], ((_, b) as both) -> {
+      (a, _) = both
+      a + b
+    })
+  )
+  Test.assertEqual(
+    [3],
+    Functor.map([(1, 2)], ((Int, Int) pair) -> {
+      (a, b) = pair
+      a + b
+    })
+  )
+  Test.assertEqual([()], Functor.map([()], (()) -> ()))
+  label = (Tagged(tag, ...), (index, _)) -> "${tag}${index}"
+  Test.assertEqual("t1", label(Tagged(tag = "t", number = 5), (1, True)))
+  // One that calls itself.
+  slide = ((a, b)) -> if a == 0 { b } else { slide((a - 1, b + 1)) }
+  Test.assertEqual(1000002, slide((1000000, 2)))
+}

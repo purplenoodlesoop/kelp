@@ -1,0 +1,58 @@
+// Private declarations of every kind. The bodies that use them are compiled in
+// a Go package apart from the declarations.
+
+type _Letter = _Happened(Int day, Option<String> note) | _Numbered(Int) | _Nothing
+
+type _Tree = _Leaf | _Node(_Tree left, Int value, _Tree right)
+
+effect _Counter {
+  Int next()
+}
+
+class _Weight<a> {
+  Int weigh(a value)
+}
+
+instance _Weight<Int> {
+  weigh(value) { value * 2 }
+}
+
+String read(Int day) {
+  letters = [_Happened(day, note = Some("rain")), _Numbered(day), _Nothing]
+  Foldable.fold(letters, "", (text, letter) -> text ++ _show(letter))
+}
+
+String _show(_Letter letter) {
+  match letter {
+    _Happened(day, note = Some(note)) -> note ++ " on " ++ Show.show(day) ++ ", ",
+    _Happened(...) -> "a day, ",
+    _Numbered(number) -> Show.show(_Weight.weigh(number)) ++ ", ",
+    _Nothing -> "nothing"
+  }
+}
+
+Int sum(Int depth) {
+  _sum(_tree(depth))
+}
+
+_Tree _tree(Int depth) {
+  if depth == 0 { _Leaf } else { _Node(left = _tree(depth - 1), value = depth, right = _Leaf) }
+}
+
+Int _sum(_Tree tree) {
+  match tree {
+    _Leaf -> 0,
+    _Node(left, value, right) -> _sum(left) + value + _sum(right)
+  }
+}
+
+Int counted() {
+  match _twice() {
+    _Counter.next() -> 21,
+    else value -> value
+  }
+}
+
+Int _twice[_Counter]() {
+  _Counter.next() + _Counter.next()
+}
