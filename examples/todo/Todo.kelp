@@ -68,8 +68,8 @@ Bool isOverdue(Task task, Date today) {
 
 /// Open tasks first, then by due day with those without one last, then by number.
 Array<Task> ordered(Array<Task> tasks) {
-  // `None` comes after every `Some`.
-  Array.sort(tasks, (task) -> (!isOpen(task), task.due, task.id))
+  // `False` comes before `True`, and `None` before every `Some`.
+  Array.sort(tasks, (task) -> (!isOpen(task), task.due == None, task.due, task.id))
 }
 
 /// How many tasks there are of each kind.

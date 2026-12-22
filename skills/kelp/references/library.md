@@ -11,7 +11,7 @@ imported by name: `import Std.Time (Clock, Instant, Duration)`,
 
 ## Prelude, `Std.Prelude` (no import)
 
-- `Option<a> = Some(a) | None`, `Result<e, a> = Err(e) | Ok(a)`,
+- `Option<a> = None | Some(a)`, `Result<e, a> = Err(e) | Ok(a)`,
   `Ordering = Less | Equal | Greater`, `Byte = UInt8`.
 - `fail`, `try`, `mapError`, `orFail`, `getOr`, `unreachable`, `runState`,
   `using`, `lazy`, `force`, `secret`, `expose` (a `Secret<a>` shows as `***`).

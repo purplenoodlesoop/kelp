@@ -53,8 +53,8 @@ effect Bench {
 /// Another name for `UInt8`.
 type Byte = UInt8
 
-/// A value that may be missing.
-type Option<a> = Some(a) | None
+/// A value that may be missing. `None` sorts before every `Some`.
+type Option<a> = None | Some(a)
 
 /// The outcome of something that can fail, as a value. `try` makes one from a `Fail` effect.
 type Result<e, a> = Err(e) | Ok(a)
