@@ -203,6 +203,9 @@ func (f *foreign) dict(d core.Dict) {
 		f.class(d.ID.Class)
 		f.con(d.ID.Head)
 		f.types(d.TypeArgs)
+		if d.As != nil {
+			f.typ(d.As)
+		}
 		for _, a := range d.Args {
 			f.dict(a)
 		}

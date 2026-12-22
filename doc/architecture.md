@@ -403,8 +403,9 @@ called by `rt` with the context it was given.
 ### Canonical names
 
 - Every top-level entity has a `types.QName{Module, Name}`. Built-in types
-  belong to `Std.Prelude` (`Int Int32 Float String Bool () Never Array`) and
-  `Std.Go` (`Error Ptr Bytes Slice Map Any Int`), are listed in
+  belong to `Std.Prelude` (`Int Int8 Int16 Int32 UInt8 UInt16
+  UInt32 UInt64 Float Float32 Char String Bool () Never Array`) and
+  `Std.Go` (`Error Ptr Bytes Slice Map Any Int UInt`), are listed in
   `types.Builtins`, and are put into those modules' scopes and interfaces by
   the checker, so the normal import rules make them visible (`Go.Ptr` after
   `import Std.Go`).
@@ -513,7 +514,8 @@ emitter differs from it, `decisions-emit.md`.
 - Operators are methods (`types.Operators`): `+ - * /` and unary minus to
   `Num.add sub mul div negate`, `%` to `Integral.mod`, `== !=` to `Eq.eq neq`, `< <= > >=` to
   `Ord.lt le gt ge`, `++` to `Append.append`. An integer literal at a type
-  variable with `Num` becomes `Num.fromInt` applied to an `Int` literal;
+  variable with `Num` becomes `Num.fromInt` applied to an `Int` literal, a
+  float literal `Fractional.fromFloat` applied to a `Float` one;
   at a known type it is a `core.Lit`. `&& || !` are `core.BoolOp`.
 
 ### Effects at runtime
@@ -546,6 +548,9 @@ writes exactly:
 | `ConvNone`, `ConvAssert` | either | `x`: the value has the Go type already |
 | `ConvIntToGo` | Kelp to Go | `int(x)` |
 | `ConvIntFromGo` | Go to Kelp | `int64(r)` |
+| `ConvUIntToGo`, `ConvUIntFromGo` | each way | `uint(x)`, `uint64(r)` |
+| `ConvCharToGo` | Kelp to Go | `int32(x)` |
+| `ConvCharFromGo` | Go to Kelp | `rt.ToChar(r, name)`, which crashes when the rune is no character |
 | `ConvWrapKelpFunc` | Kelp to Go | `x` when both function types are the same Go type and nothing needs checking; otherwise `func(p1 P1, ...) R { ... }`, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
 | `ConvWrapGoFunc` | Go to Kelp | the same the other way |
 

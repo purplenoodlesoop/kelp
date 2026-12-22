@@ -330,11 +330,11 @@ func TestNatives(t *testing.T) {
 		t.Errorf("_int32FromInt out of range: %v", e)
 	}
 	at := Sp("Main.kelp", 0, 4, 7, 0, 4, 17)
-	r := catch(func() { Literal(at, func() int32 { return N_Std_Prelude__int32FromInt(5000000000) }) })
+	r := catch(func() { Literal(at, 5000000000, func() int32 { return N_Std_Prelude__int32FromInt(5000000000) }) })
 	if e, ok := r.(*Error); !ok || e.Msg != "the literal 5000000000 does not fit in Int32" || e.At != at {
 		t.Errorf("literal out of range: %v", r)
 	}
-	if Literal(at, func() int64 { return 5000000000 }) != 5000000000 {
+	if Literal(at, 5000000000, func() int64 { return 5000000000 }) != 5000000000 {
 		t.Error("Literal changed a value that fits")
 	}
 	if _, ok := catch(func() { N_Std_Prelude__intDiv(1, 0) }).(interface{ RuntimeError() }); !ok {
@@ -390,5 +390,49 @@ func TestRunTests(t *testing.T) {
 	}
 	if r[3].Status != "fail" || r[3].Span.Start.Line != 8 || !strings.HasPrefix(r[3].Message, "panic: boom <&>") {
 		t.Errorf("crash result: %+v", r[3])
+	}
+}
+
+func TestChars(t *testing.T) {
+	for _, r := range []rune{-1, 0xd800, 0x110000} {
+		text, _ := crash(catch(func() { ToChar(r, "pkg.F") }))
+		if !strings.Contains(text, "pkg.F produced the rune") {
+			t.Errorf("ToChar(%d): %s", r, text)
+		}
+	}
+	if ToChar('é', "pkg.F") != 'é' {
+		t.Error("ToChar changed a character")
+	}
+	// A slice of runes seen as one of characters is the same slice.
+	rs := []rune{'a', 'b'}
+	cs := Cast[[]Char](rs)
+	cs[1] = 'c'
+	if rs[1] != 'c' || len(cs) != 2 {
+		t.Errorf("Cast copied: %v %v", rs, cs)
+	}
+	if Equal(Char('a'), int32('a')) || Show([]Char{'a', '\''}) != `['a', '\'']` {
+		t.Error("a character is no number")
+	}
+	if got := Quote("a${b}$\r\x00\u200b"); got != `"a\${b}$\r\0\u{200b}"` {
+		t.Errorf("Quote: %s", got)
+	}
+}
+
+func TestNumberConversions(t *testing.T) {
+	bad := []func(){
+		func() { N_Std_Prelude__int8FromInt(128) }, func() { N_Std_Prelude__int8FromInt(-129) },
+		func() { N_Std_Prelude__uint8FromInt(-1) }, func() { N_Std_Prelude__uint8FromInt(256) },
+		func() { N_Std_Prelude__uint32FromInt(1 << 32) }, func() { N_Std_Prelude__uint64FromInt(-1) },
+	}
+	for i, f := range bad {
+		if _, ok := catch(f).(*RangeError); !ok {
+			t.Errorf("case %d: no range error", i)
+		}
+	}
+	if N_Std_Prelude__int8FromInt(-128) != -128 || N_Std_Prelude__uint64FromInt(math.MaxInt64) != math.MaxInt64 {
+		t.Error("a value that fits was changed")
+	}
+	if N_Std_Prelude__float32Show(float32(math.Inf(-1))) != "-Infinity" || N_Std_Prelude__float32Cmp(float32(math.NaN()), 1) != 1 {
+		t.Error("Float32")
 	}
 }

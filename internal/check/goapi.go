@@ -98,6 +98,9 @@ func (c *checker) goMemberValue(x *ctx, g *goImportInfo, q *syntax.QualName, spa
 		if obj.Value == nil || obj.Value.Kelp == nil {
 			return errExpr(span), types.ErrorType
 		}
+		if obj.Untyped {
+			return c.goConst(x, obj, span)
+		}
 		if obj.Kind == types.GoObjVar {
 			c.effects(x, span, c.goRow(nil))
 		}
@@ -182,7 +185,9 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 		}
 		args[i] = c.goArg(x, a.Value, gv)
 	}
-	c.effects(x, e.Span(), c.goRow(fn))
+	if obj.Kind != types.GoObjType { // a conversion does nothing
+		c.effects(x, e.Span(), c.goRow(fn))
+	}
 	res := goResult(fn)
 	return &core.GoCall{Info: core.Info{Span: e.Span(), Type: res}, Obj: obj, Recv: recv, Args: args}, res
 }

@@ -88,6 +88,10 @@ func (f *tfn) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(*b
 			}
 		case core.LitInt, core.LitInt32:
 			test(paren(subj.code) + " == " + strconv.FormatInt(l.Int, 10))
+		case core.LitNumber:
+			test(paren(subj.code) + " == " + numberText(l))
+		case core.LitChar:
+			test(paren(subj.code) + " == " + charText(l))
 		case core.LitString:
 			test(paren(subj.code) + " == " + quote(l.Str))
 		default:

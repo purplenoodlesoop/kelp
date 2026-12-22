@@ -283,6 +283,9 @@ func (f *tfn) dictFor(d core.Dict) types.Type {
 	case *core.DictSuper:
 		return f.dictFor(d.Of)
 	case *core.DictInst:
+		if d.As != nil {
+			return d.As
+		}
 		return f.e.headType(d.ID.Head, d.TypeArgs)
 	}
 	f.e.fail("malformed dictionary %T", d)
@@ -334,7 +337,11 @@ func (f *tfn) dict(d core.Dict) string {
 			}
 			_, targs := e.instEnv(f.env, vars, d.TypeArgs, nil)
 			if !instTakesArgs(len(targs), len(as), keyed) {
-				return e.qual(instModule(d)) + ident
+				code := e.qual(instModule(d)) + ident
+				if d.As != nil {
+					code = e.convDict(code, d.ID.Class, view{e.headType(d.ID.Head, nil), f.env}, view{d.As, f.env})
+				}
+				return code
 			}
 			return e.qual(instModule(d)) + ident + typeArgList(targs) + "(" + strings.Join(append(as, keys...), ", ") + ")"
 		}

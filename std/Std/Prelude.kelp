@@ -8,7 +8,7 @@
 // natives in rt. The section "Natives" below is the authoritative list of
 // the natives of this module.
 //
-// The built-in types Int, Int32, Float, String, Bool, () and Array are
+// The built-in types, the number types, Char, String, Bool, (), Never and Array, are
 // declared by the compiler (types.Builtins) and visible from here.
 //
 // A function or constant declared without a body is a native: it is allowed
@@ -496,4 +496,399 @@ instance Applicative<Array> {
 
 instance Monad<Array> {
   bind(value, change) { arrayFlatMap(value, change) }
+}
+
+// The number types beyond Int, Int32 and Float, and Char: the classes
+// Fractional and Bounded, natives (rt/numbers.go) and instances. Go's int and
+// uint (Go.Int, Go.UInt) use the instances of Int and UInt64, and Go named
+// number types those of their underlying type, without instances of their own.
+
+type Byte = UInt8
+
+// Floating-point numbers. NaN gives NaN everywhere.
+class Fractional<a>[Num<a>] {
+  // The nearest number at this type. Used for literals.
+  a fromFloat(Float value),
+  // The nearest whole number below or equal.
+  a floor(a value),
+  // The nearest whole number above or equal.
+  a ceiling(a value),
+  // The nearest whole number; halves go away from zero.
+  a round(a value),
+  // NaN for a negative number.
+  a squareRoot(a value),
+  a power(a base, a exponent),
+  Bool isNaN(a value)
+}
+
+// Types with a smallest and a largest value: the integers and Char.
+class Bounded<a> {
+  a minimum(),
+  a maximum()
+}
+
+// What string interpolation elaborates to.
+String _joinStrings(Array<String>)
+
+Bool _int8Eq(Int8, Int8)
+Int _int8Cmp(Int8, Int8)
+String _int8Show(Int8)
+Int8 _int8Add(Int8, Int8)
+Int8 _int8Sub(Int8, Int8)
+Int8 _int8Mul(Int8, Int8)
+Int8 _int8Div(Int8, Int8)
+Int8 _int8Mod(Int8, Int8)
+Int8 _int8Negate(Int8)
+Int8 _int8FromInt(Int)
+
+Bool _int16Eq(Int16, Int16)
+Int _int16Cmp(Int16, Int16)
+String _int16Show(Int16)
+Int16 _int16Add(Int16, Int16)
+Int16 _int16Sub(Int16, Int16)
+Int16 _int16Mul(Int16, Int16)
+Int16 _int16Div(Int16, Int16)
+Int16 _int16Mod(Int16, Int16)
+Int16 _int16Negate(Int16)
+Int16 _int16FromInt(Int)
+
+Bool _uint8Eq(UInt8, UInt8)
+Int _uint8Cmp(UInt8, UInt8)
+String _uint8Show(UInt8)
+UInt8 _uint8Add(UInt8, UInt8)
+UInt8 _uint8Sub(UInt8, UInt8)
+UInt8 _uint8Mul(UInt8, UInt8)
+UInt8 _uint8Div(UInt8, UInt8)
+UInt8 _uint8Mod(UInt8, UInt8)
+UInt8 _uint8Negate(UInt8)
+UInt8 _uint8FromInt(Int)
+
+Bool _uint16Eq(UInt16, UInt16)
+Int _uint16Cmp(UInt16, UInt16)
+String _uint16Show(UInt16)
+UInt16 _uint16Add(UInt16, UInt16)
+UInt16 _uint16Sub(UInt16, UInt16)
+UInt16 _uint16Mul(UInt16, UInt16)
+UInt16 _uint16Div(UInt16, UInt16)
+UInt16 _uint16Mod(UInt16, UInt16)
+UInt16 _uint16Negate(UInt16)
+UInt16 _uint16FromInt(Int)
+
+Bool _uint32Eq(UInt32, UInt32)
+Int _uint32Cmp(UInt32, UInt32)
+String _uint32Show(UInt32)
+UInt32 _uint32Add(UInt32, UInt32)
+UInt32 _uint32Sub(UInt32, UInt32)
+UInt32 _uint32Mul(UInt32, UInt32)
+UInt32 _uint32Div(UInt32, UInt32)
+UInt32 _uint32Mod(UInt32, UInt32)
+UInt32 _uint32Negate(UInt32)
+UInt32 _uint32FromInt(Int)
+
+Bool _uint64Eq(UInt64, UInt64)
+Int _uint64Cmp(UInt64, UInt64)
+String _uint64Show(UInt64)
+UInt64 _uint64Add(UInt64, UInt64)
+UInt64 _uint64Sub(UInt64, UInt64)
+UInt64 _uint64Mul(UInt64, UInt64)
+UInt64 _uint64Div(UInt64, UInt64)
+UInt64 _uint64Mod(UInt64, UInt64)
+UInt64 _uint64Negate(UInt64)
+UInt64 _uint64FromInt(Int)
+
+Bool _float32Eq(Float32, Float32)
+Int _float32Cmp(Float32, Float32)
+String _float32Show(Float32)
+Float32 _float32Add(Float32, Float32)
+Float32 _float32Sub(Float32, Float32)
+Float32 _float32Mul(Float32, Float32)
+Float32 _float32Div(Float32, Float32)
+Float32 _float32Negate(Float32)
+Float32 _float32FromInt(Int)
+Float32 _float32FromFloat(Float)
+Float _float32ToFloat(Float32)
+
+Float _floatFloor(Float)
+Float _floatCeiling(Float)
+Float _floatRound(Float)
+Float _floatSquareRoot(Float)
+Float _floatPower(Float, Float)
+
+Bool _charEq(Char, Char)
+Int _charCmp(Char, Char)
+String _charShow(Char)
+
+instance Eq<Int8> {
+  eq(left, right) { _int8Eq(left, right) }
+}
+
+instance Ord<Int8> {
+  compare(left, right) { _ordering(_int8Cmp(left, right)) }
+}
+
+instance Show<Int8> {
+  show(value) { _int8Show(value) }
+}
+
+instance Num<Int8> {
+  add(left, right) { _int8Add(left, right) },
+  sub(left, right) { _int8Sub(left, right) },
+  mul(left, right) { _int8Mul(left, right) },
+  div(left, right) { _int8Div(left, right) },
+  negate(value) { _int8Negate(value) },
+  fromInt(value) { _int8FromInt(value) },
+  abs(value) { if value < 0 { -value } else { value } },
+  sign(value) { if value < 0 { -1 } else if value > 0 { 1 } else { 0 } }
+}
+
+instance Integral<Int8> {
+  mod(left, right) { _int8Mod(left, right) }
+}
+
+instance Bounded<Int8> {
+  minimum() { -128 },
+  maximum() { 127 }
+}
+
+instance Eq<Int16> {
+  eq(left, right) { _int16Eq(left, right) }
+}
+
+instance Ord<Int16> {
+  compare(left, right) { _ordering(_int16Cmp(left, right)) }
+}
+
+instance Show<Int16> {
+  show(value) { _int16Show(value) }
+}
+
+instance Num<Int16> {
+  add(left, right) { _int16Add(left, right) },
+  sub(left, right) { _int16Sub(left, right) },
+  mul(left, right) { _int16Mul(left, right) },
+  div(left, right) { _int16Div(left, right) },
+  negate(value) { _int16Negate(value) },
+  fromInt(value) { _int16FromInt(value) },
+  abs(value) { if value < 0 { -value } else { value } },
+  sign(value) { if value < 0 { -1 } else if value > 0 { 1 } else { 0 } }
+}
+
+instance Integral<Int16> {
+  mod(left, right) { _int16Mod(left, right) }
+}
+
+instance Bounded<Int16> {
+  minimum() { -32768 },
+  maximum() { 32767 }
+}
+
+instance Eq<UInt8> {
+  eq(left, right) { _uint8Eq(left, right) }
+}
+
+instance Ord<UInt8> {
+  compare(left, right) { _ordering(_uint8Cmp(left, right)) }
+}
+
+instance Show<UInt8> {
+  show(value) { _uint8Show(value) }
+}
+
+instance Num<UInt8> {
+  add(left, right) { _uint8Add(left, right) },
+  sub(left, right) { _uint8Sub(left, right) },
+  mul(left, right) { _uint8Mul(left, right) },
+  div(left, right) { _uint8Div(left, right) },
+  negate(value) { _uint8Negate(value) },
+  fromInt(value) { _uint8FromInt(value) },
+  abs(value) { value },
+  sign(value) { if value > 0 { 1 } else { 0 } }
+}
+
+instance Integral<UInt8> {
+  mod(left, right) { _uint8Mod(left, right) }
+}
+
+instance Bounded<UInt8> {
+  minimum() { 0 },
+  maximum() { 255 }
+}
+
+instance Eq<UInt16> {
+  eq(left, right) { _uint16Eq(left, right) }
+}
+
+instance Ord<UInt16> {
+  compare(left, right) { _ordering(_uint16Cmp(left, right)) }
+}
+
+instance Show<UInt16> {
+  show(value) { _uint16Show(value) }
+}
+
+instance Num<UInt16> {
+  add(left, right) { _uint16Add(left, right) },
+  sub(left, right) { _uint16Sub(left, right) },
+  mul(left, right) { _uint16Mul(left, right) },
+  div(left, right) { _uint16Div(left, right) },
+  negate(value) { _uint16Negate(value) },
+  fromInt(value) { _uint16FromInt(value) },
+  abs(value) { value },
+  sign(value) { if value > 0 { 1 } else { 0 } }
+}
+
+instance Integral<UInt16> {
+  mod(left, right) { _uint16Mod(left, right) }
+}
+
+instance Bounded<UInt16> {
+  minimum() { 0 },
+  maximum() { 65535 }
+}
+
+instance Eq<UInt32> {
+  eq(left, right) { _uint32Eq(left, right) }
+}
+
+instance Ord<UInt32> {
+  compare(left, right) { _ordering(_uint32Cmp(left, right)) }
+}
+
+instance Show<UInt32> {
+  show(value) { _uint32Show(value) }
+}
+
+instance Num<UInt32> {
+  add(left, right) { _uint32Add(left, right) },
+  sub(left, right) { _uint32Sub(left, right) },
+  mul(left, right) { _uint32Mul(left, right) },
+  div(left, right) { _uint32Div(left, right) },
+  negate(value) { _uint32Negate(value) },
+  fromInt(value) { _uint32FromInt(value) },
+  abs(value) { value },
+  sign(value) { if value > 0 { 1 } else { 0 } }
+}
+
+instance Integral<UInt32> {
+  mod(left, right) { _uint32Mod(left, right) }
+}
+
+instance Bounded<UInt32> {
+  minimum() { 0 },
+  maximum() { 4294967295 }
+}
+
+instance Eq<UInt64> {
+  eq(left, right) { _uint64Eq(left, right) }
+}
+
+instance Ord<UInt64> {
+  compare(left, right) { _ordering(_uint64Cmp(left, right)) }
+}
+
+instance Show<UInt64> {
+  show(value) { _uint64Show(value) }
+}
+
+instance Num<UInt64> {
+  add(left, right) { _uint64Add(left, right) },
+  sub(left, right) { _uint64Sub(left, right) },
+  mul(left, right) { _uint64Mul(left, right) },
+  div(left, right) { _uint64Div(left, right) },
+  negate(value) { _uint64Negate(value) },
+  fromInt(value) { _uint64FromInt(value) },
+  abs(value) { value },
+  sign(value) { if value > 0 { 1 } else { 0 } }
+}
+
+instance Integral<UInt64> {
+  mod(left, right) { _uint64Mod(left, right) }
+}
+
+instance Bounded<UInt64> {
+  minimum() { 0 },
+  maximum() { 18446744073709551615 }
+}
+
+instance Bounded<Int> {
+  minimum() { -9223372036854775808 },
+  maximum() { 9223372036854775807 }
+}
+
+instance Bounded<Int32> {
+  minimum() { -2147483648 },
+  maximum() { 2147483647 }
+}
+
+instance Eq<Float32> {
+  eq(left, right) { _float32Eq(left, right) }
+}
+
+// As for Float: compare puts NaN last, the operators follow IEEE 754.
+instance Ord<Float32> {
+  compare(left, right) { _ordering(_float32Cmp(left, right)) },
+  lt(left, right) { _float32NotNaN(left, right) && _float32Cmp(left, right) < 0 },
+  le(left, right) { _float32NotNaN(left, right) && _float32Cmp(left, right) <= 0 },
+  gt(left, right) { _float32NotNaN(left, right) && _float32Cmp(left, right) > 0 },
+  ge(left, right) { _float32NotNaN(left, right) && _float32Cmp(left, right) >= 0 }
+}
+
+Bool _float32NotNaN(Float32 left, Float32 right) {
+  _float32Eq(left, left) && _float32Eq(right, right)
+}
+
+instance Show<Float32> {
+  show(value) { _float32Show(value) }
+}
+
+instance Num<Float32> {
+  add(left, right) { _float32Add(left, right) },
+  sub(left, right) { _float32Sub(left, right) },
+  mul(left, right) { _float32Mul(left, right) },
+  div(left, right) { _float32Div(left, right) },
+  negate(value) { _float32Negate(value) },
+  fromInt(value) { _float32FromInt(value) },
+  abs(value) { if value <= 0.0 { 0.0 - value } else { value } },
+  sign(value) { if value < 0.0 { -1.0 } else if value > 0.0 { 1.0 } else { value } }
+}
+
+instance Fractional<Float> {
+  fromFloat(value) { value },
+  floor(value) { _floatFloor(value) },
+  ceiling(value) { _floatCeiling(value) },
+  round(value) { _floatRound(value) },
+  squareRoot(value) { _floatSquareRoot(value) },
+  power(base, exponent) { _floatPower(base, exponent) },
+  isNaN(value) { !_floatEq(value, value) }
+}
+
+// Computed as Float and rounded once.
+instance Fractional<Float32> {
+  fromFloat(value) { _float32FromFloat(value) },
+  floor(value) { _float32FromFloat(_floatFloor(_float32ToFloat(value))) },
+  ceiling(value) { _float32FromFloat(_floatCeiling(_float32ToFloat(value))) },
+  round(value) { _float32FromFloat(_floatRound(_float32ToFloat(value))) },
+  squareRoot(value) { _float32FromFloat(_floatSquareRoot(_float32ToFloat(value))) },
+  power(base, exponent) {
+    _float32FromFloat(_floatPower(_float32ToFloat(base), _float32ToFloat(exponent)))
+  },
+  isNaN(value) { !_float32Eq(value, value) }
+}
+
+instance Eq<Char> {
+  eq(left, right) { _charEq(left, right) }
+}
+
+// By Unicode number.
+instance Ord<Char> {
+  compare(left, right) { _ordering(_charCmp(left, right)) }
+}
+
+instance Show<Char> {
+  show(value) { _charShow(value) }
+}
+
+instance Bounded<Char> {
+  minimum() { '\0' },
+  maximum() { '􏿿' }
 }

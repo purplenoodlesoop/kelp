@@ -27,6 +27,9 @@ type Fake struct {
 	// Assignable lists extra (value, target) pairs, by GoType.String(), that
 	// are assignable besides identical types and targets of type any.
 	Assignable map[[2]string]bool
+	// Numbers maps "path.Name" of named number types to their underlying basic
+	// type.
+	Numbers map[string]string
 }
 
 var _ Importer = (*Fake)(nil)
@@ -79,6 +82,14 @@ func (f *Fake) Selector(recv types.GoType, name string) (*types.GoObject, error)
 func (f *Fake) AssignableTo(value, target types.GoType) bool {
 	v, t := value.String(), target.String()
 	return v == t || (target.Kind == types.GoAnyType && value.Kind != types.GoFuncType) || f.Assignable[[2]string{v, t}]
+}
+
+// Number implements Importer.
+func (f *Fake) Number(t types.GoType) string {
+	if t.Kind != types.GoNamedType {
+		return ""
+	}
+	return f.Numbers[t.Pkg+"."+t.Name]
 }
 
 // ListMembers implements Lister.

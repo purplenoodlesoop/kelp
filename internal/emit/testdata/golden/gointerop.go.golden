@@ -7,7 +7,6 @@ import (
 	LStd_Go "example.org/t/_kelp/gen/Std/Go"
 	LStd_Prelude "example.org/t/_kelp/gen/Std/Prelude"
 	rt "example.org/t/_kelp/gen/rt"
-	G_Math "math"
 	G_Url "net/url"
 	G_Reflect "reflect"
 	G_Sort "sort"
@@ -50,83 +49,93 @@ func V_errorsAsFail(TH_0 *rt.H_Test) struct{} {
 }
 
 func V_callbacks(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any("IBM"), any(G_Strings.Map(func(r_8 int32) int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int32_0add(r_8, int32(1))
-	}, "HAL")), rt.Sp("Main.kelp", 854, 34, 3, 911, 34, 60))
-	parts_10 := LStd_Go.V_sliceToArray[string](G_Strings.FieldsFunc("a,b,,c", func(c_9 int32) bool {
-		return LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int32_0eq(c_9, int32(44))
+	_ = TH_0.O_assertEqual(any("a-b-c"), any(G_Strings.Map(func(T_6 int32) int32 {
+		T_7 := (func(c_8 rt.Char) rt.Char {
+			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Char_0eq(c_8, rt.Char(' ')) {
+				return rt.Char('-')
+			} else {
+				return c_8
+			}
+		})(rt.ToChar(T_6, "parameter 1 of a callback of type func(int32) int32"))
+		return int32(T_7)
+	}, "a b c")), rt.Sp("Main.kelp", 854, 34, 3, 940, 34, 89))
+	parts_10 := LStd_Go.V_sliceToArray[string](G_Strings.FieldsFunc("a,b,,c", func(T_8 int32) bool {
+		T_9 := (func(c_9 rt.Char) bool {
+			return LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Char_0eq(c_9, rt.Char(','))
+		})(rt.ToChar(T_8, "parameter 1 of a callback of type func(int32) bool"))
+		return T_9
 	}))
-	return TH_0.O_assertEqual(any("a/b/c/"), any(V_join(parts_10)), rt.Sp("Main.kelp", 986, 36, 3, 1025, 36, 42))
+	return TH_0.O_assertEqual(any("a/b/c/"), any(V_join(parts_10)), rt.Sp("Main.kelp", 1016, 36, 3, 1055, 36, 42))
 }
 
 func V_goFuncResults(TH_0 *rt.H_Test) struct{} {
 	s_11 := LStd_Go.V_stringsToSlice([]string{"x", "y", "z"})
-	T_7 := G_Reflect.Swapper(s_11)
-	if T_7 == nil {
+	T_11 := G_Reflect.Swapper(s_11)
+	if T_11 == nil {
 		rt.NilResult("reflect.Swapper")
 	}
-	swap_12 := func(T_8 int64, T_9 int64) struct{} {
-		T_7(int(T_8), int(T_9))
+	swap_12 := func(T_12 int64, T_13 int64) struct{} {
+		T_11(int(T_12), int(T_13))
 		return struct{}{}
 	}
 	_ = swap_12(int64(0), int64(2))
-	return TH_0.O_assertEqual(any("z/y/x/"), any(V_join(LStd_Go.V_sliceToArray[string](s_11))), rt.Sp("Main.kelp", 1141, 43, 3, 1193, 43, 55))
+	return TH_0.O_assertEqual(any("z/y/x/"), any(V_join(LStd_Go.V_sliceToArray[string](s_11))), rt.Sp("Main.kelp", 1171, 43, 3, 1223, 43, 55))
 }
 
 func V_methodsAndFields(TH_0 *rt.H_Test) struct{} {
-	T_11 := G_Strings.NewReplacer("a", "o", "n", "m")
-	if T_11 == nil {
+	T_15 := G_Strings.NewReplacer("a", "o", "n", "m")
+	if T_15 == nil {
 		rt.NilResult("strings.NewReplacer")
 	}
-	r_13 := T_11
-	_ = TH_0.O_assertEqual(any("bomomo"), any(r_13.Replace("banana")), rt.Sp("Main.kelp", 1276, 48, 3, 1323, 48, 50))
-	T_15 := LStd_Prelude.V_try[*G_Url.URL, error](nil, "Std.Go.Error", func(ctx *rt.Ctx) *G_Url.URL {
-		T_12 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
-		T_13, T_14 := G_Url.Parse("http://example.com/x")
-		if T_14 != nil {
-			T_12.O_raise(T_14)
+	r_13 := T_15
+	_ = TH_0.O_assertEqual(any("bomomo"), any(r_13.Replace("banana")), rt.Sp("Main.kelp", 1306, 48, 3, 1353, 48, 50))
+	T_19 := LStd_Prelude.V_try[*G_Url.URL, error](nil, "Std.Go.Error", func(ctx *rt.Ctx) *G_Url.URL {
+		T_16 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
+		T_17, T_18 := G_Url.Parse("http://example.com/x")
+		if T_18 != nil {
+			T_16.O_raise(T_18)
 		}
-		if T_13 == nil {
+		if T_17 == nil {
 			rt.NilResult("net/url.Parse")
 		}
-		_ = T_13
-		return T_13
+		_ = T_17
+		return T_17
 	})
-	if T_15.Tag == 1 {
-		u_14 := T_15.Ok_0
-		T_16 := u_14.Host
-		return TH_0.O_assertEqual(any("example.com"), any(T_16), rt.Sp("Main.kelp", 1392, 50, 14, 1431, 50, 53))
+	if T_19.Tag == 1 {
+		u_14 := T_19.Ok_0
+		T_20 := u_14.Host
+		return TH_0.O_assertEqual(any("example.com"), any(T_20), rt.Sp("Main.kelp", 1422, 50, 14, 1461, 50, 53))
 	}
-	if T_15.Tag == 0 {
-		return TH_0.O_assert(false, rt.Sp("Main.kelp", 1447, 51, 15, 1465, 51, 33))
+	if T_19.Tag == 0 {
+		return TH_0.O_assert(false, rt.Sp("Main.kelp", 1477, 51, 15, 1495, 51, 33))
 	}
 	panic(rt.Unreachable[any]("Main.kelp:49:3"))
 }
 
 func V_constants(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any("3.141592653589793"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Float_0show(G_Math.Pi)), rt.Sp("Main.kelp", 1499, 56, 3, 1556, 56, 60))
-	return TH_0.O_assertEqual(any(int64(64)), any(int64(G_Strconv.IntSize)), rt.Sp("Main.kelp", 1559, 57, 3, 1596, 57, 40))
+	_ = TH_0.O_assertEqual(any("3.141592653589793"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Float_0show(float64(3.141592653589793))), rt.Sp("Main.kelp", 1529, 56, 3, 1586, 56, 60))
+	return TH_0.O_assertEqual(any(int64(64)), any(int64(64)), rt.Sp("Main.kelp", 1589, 57, 3, 1626, 57, 40))
 }
 
 func V_goInts(TH_0 *rt.H_Test) struct{} {
 	xs_15 := LStd_Go.V_arrayToInts([]int64{int64(3), int64(1), int64(2)})
 	G_Sort.Ints(xs_15)
-	_ = TH_0.O_assertEqual(any([]int64{int64(1), int64(2), int64(3)}), any(LStd_Go.V_intsToArray(xs_15)), rt.Sp("Main.kelp", 1672, 63, 3, 1719, 63, 50))
-	return TH_0.O_assertEqual(any(int64(5)), any(LStd_Go.V_intToInt64(LStd_Go.V_int64ToInt(int64(5)))), rt.Sp("Main.kelp", 1722, 64, 3, 1774, 64, 55))
+	_ = TH_0.O_assertEqual(any([]int64{int64(1), int64(2), int64(3)}), any(LStd_Go.V_intsToArray(xs_15)), rt.Sp("Main.kelp", 1702, 63, 3, 1749, 63, 50))
+	return TH_0.O_assertEqual(any(int64(5)), any(LStd_Go.V_intToInt64(LStd_Go.V_int64ToInt(int64(5)))), rt.Sp("Main.kelp", 1752, 64, 3, 1804, 64, 55))
 }
 
 func V_errorValues(TH_0 *rt.H_Test) struct{} {
 	e_16 := G_Errors.New("plain")
-	_ = TH_0.O_assertEqual(any("plain"), any(LStd_Go.V_errorMessage(e_16)), rt.Sp("Main.kelp", 1832, 69, 3, 1877, 69, 48))
-	return TH_0.O_assertEqual(any("wrapped"), any(LStd_Go.V_errorMessage(G_Errors.New("wrapped"))), rt.Sp("Main.kelp", 1880, 70, 3, 1947, 70, 70))
+	_ = TH_0.O_assertEqual(any("plain"), any(LStd_Go.V_errorMessage(e_16)), rt.Sp("Main.kelp", 1862, 69, 3, 1907, 69, 48))
+	return TH_0.O_assertEqual(any("wrapped"), any(LStd_Go.V_errorMessage(G_Errors.New("wrapped"))), rt.Sp("Main.kelp", 1910, 70, 3, 1977, 70, 70))
 }
 
 var T_tests = []rt.Test{
 	{Module: "Main", Name: "errorsAsFail", Pure: false, Span: rt.Sp("Main.kelp", 657, 28, 1, 826, 31, 2), Fn: V_errorsAsFail},
-	{Module: "Main", Name: "callbacks", Pure: false, Span: rt.Sp("Main.kelp", 828, 33, 1, 1027, 37, 2), Fn: V_callbacks},
-	{Module: "Main", Name: "goFuncResults", Pure: false, Span: rt.Sp("Main.kelp", 1029, 39, 1, 1195, 44, 2), Fn: V_goFuncResults},
-	{Module: "Main", Name: "methodsAndFields", Pure: false, Span: rt.Sp("Main.kelp", 1197, 46, 1, 1471, 53, 2), Fn: V_methodsAndFields},
-	{Module: "Main", Name: "constants", Pure: false, Span: rt.Sp("Main.kelp", 1473, 55, 1, 1598, 58, 2), Fn: V_constants},
-	{Module: "Main", Name: "goInts", Pure: false, Span: rt.Sp("Main.kelp", 1600, 60, 1, 1776, 65, 2), Fn: V_goInts},
-	{Module: "Main", Name: "errorValues", Pure: false, Span: rt.Sp("Main.kelp", 1778, 67, 1, 1949, 71, 2), Fn: V_errorValues},
+	{Module: "Main", Name: "callbacks", Pure: false, Span: rt.Sp("Main.kelp", 828, 33, 1, 1057, 37, 2), Fn: V_callbacks},
+	{Module: "Main", Name: "goFuncResults", Pure: false, Span: rt.Sp("Main.kelp", 1059, 39, 1, 1225, 44, 2), Fn: V_goFuncResults},
+	{Module: "Main", Name: "methodsAndFields", Pure: false, Span: rt.Sp("Main.kelp", 1227, 46, 1, 1501, 53, 2), Fn: V_methodsAndFields},
+	{Module: "Main", Name: "constants", Pure: false, Span: rt.Sp("Main.kelp", 1503, 55, 1, 1628, 58, 2), Fn: V_constants},
+	{Module: "Main", Name: "goInts", Pure: false, Span: rt.Sp("Main.kelp", 1630, 60, 1, 1806, 65, 2), Fn: V_goInts},
+	{Module: "Main", Name: "errorValues", Pure: false, Span: rt.Sp("Main.kelp", 1808, 67, 1, 1979, 71, 2), Fn: V_errorValues},
 }

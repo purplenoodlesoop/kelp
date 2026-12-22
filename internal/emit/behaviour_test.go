@@ -280,6 +280,58 @@ main[Go]() {
   ()
 }
 `, "error: Main.kelp:4: index out of range [3] with length 1\n"},
+		{"literal of a type known at run time", `
+a big[Num<a>]() {
+  300
+}
+
+main[Go]() {
+  UInt8 n = big()
+  _ = n
+  ()
+}
+`, "error: Main.kelp:3:3: the literal 300 does not fit in UInt8\n"},
+		{"negative literal of an unsigned type", `
+a down[Num<a>](a x) {
+  x + -1
+}
+
+main[Go]() {
+  UInt64 n = down(5)
+  _ = n
+  ()
+}
+`, "error: Main.kelp:3:7: the literal -1 does not fit in UInt64\n"},
+		{"float literal of a type known at run time", `
+a huge[Fractional<a>]() {
+  1e300
+}
+
+main[Go]() {
+  Float fits = huge()
+  Float32 n = huge()
+  _ = n
+  _ = fits
+  ()
+}
+`, "error: Main.kelp:3:3: the literal 1e+300 does not fit in Float32\n"},
+		{"division of a narrow type", `
+main[Go]() {
+  UInt8 zero = 0
+  UInt8 n = 5 / zero
+  _ = n
+  ()
+}
+`, "error: Main.kelp:4: integer divide by zero\n"},
+		{"division of a Go number type", `
+import go "time" as Time
+
+main[Go]() {
+  zero = Time.Second - Time.Second
+  _ = Time.Second / zero
+  ()
+}
+`, "error: Main.kelp:6: integer divide by zero\n"},
 		{"explicit fromInt", `
 Int32 narrow(Int n) {
   Num.fromInt(n)

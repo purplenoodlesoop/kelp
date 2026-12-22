@@ -57,6 +57,11 @@ func (e *emitter) conv(code string, from, to view) string {
 	}
 	switch a.kind {
 	case shCon:
+		if a.con != b.con {
+			// A number type and one that uses its instances (core.DictInst.As):
+			// Go converts between them.
+			return gt + "(" + code + ")"
+		}
 		args := make([]argConv, len(a.args))
 		for i := range a.args {
 			args[i] = e.argConv(a.args[i], b.args[i])

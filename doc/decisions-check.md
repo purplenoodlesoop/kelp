@@ -42,17 +42,26 @@ specification. `internal/emit` does not compile until it does.
 - A row holds `Go` and `Async` at most once. In core, rows are normalized; after substituting type arguments into a scheme (`types.Subst`), use `types.Zonk` before comparing or counting labels. Neither has evidence, so nothing else changes: `r` standing for a row with `Go` passes nothing for it.
 - Row arguments are the smallest ones: `try <[], ...>` where the context's other effects used to be listed. A reference to a function without a row variable may still be typed with a larger row than it declares; a `Lambda` may be typed with a larger row than its body performs.
 
+## Numbers, characters and interpolation
+
+- `types.Numbers` describes the built-in number types. `Go.Int` and `Go.UInt` have no instances of their own: they are served by those of `Int` and `UInt64`, for every class of the prelude. A Go named number type is served by the instances of its underlying type, for `Eq`, `Ord`, `Num`, `Integral` and `Fractional` only, which is what "arithmetic, comparison and literals" says. `core.DictInst.As` then holds the type, and declaring such an instance by hand is E0208.
+- `core.LitInt`, `LitInt32` and `LitFloat` are as before; `LitChar` holds the character and `LitNumber` is a literal of any other number type, `Lit.Number` saying which. An unsigned value is held as the bits of a `uint64`.
+- A type under `Fractional` that nothing else decides is `Float`, whatever other classes it needs; for integer literals the list of SPEC.md section 6 applies.
+- `Time.Duration(5)` is a `core.GoCall` whose object is the type (`GoObjType`) with a plan from the Kelp type of the underlying one. It is pure.
+- An untyped numeric Go constant is elaborated as the literal it stands for, never as a read of the constant. An untyped rune constant is a `Char`.
+- `"a ${e}"` is a call of the prelude's native `_joinStrings` on an array of the parts. A part whose type is `String` is the value itself, any other a call of `Show.show`; which of the two waits until the type is known. A part of a type variable goes through `Show`, also where the variable stands for `String`.
+
 ## Inference
 
 - Every top-level function and constant states its type, so bodies are checked one at a time against their declared schemes (skolem variables); there is no top-level inference, dependency analysis or generalization.
 - Inference is bidirectional where it is free: an expected type is pushed into blocks, `if`, `match` arms and lambdas, so a mismatch is reported on the smallest expression (the arm, not the match).
 - Unification failures replace nothing silently: a failed expression gets `types.ErrorType`, which unifies with everything and absorbs every row label, and any diagnostic whose types mention it is suppressed.
 - Metas that nothing constrains (an unused lambda parameter) are solved when core is built: `()` for types, the empty row for rows, so no meta reaches core or an interface (asserted by the tests).
-- Integer literals elaborate to `Num.fromInt` on an `Int` literal and become `core.Lit` once their type is a built-in number type; the range check (E0312) runs then.
+- Number literals elaborate to `Num.fromInt` on an `Int` literal or `Fractional.fromFloat` on a `Float` literal, and become `core.Lit` once their type is a known number type; the range check (E0312) runs then. A float literal is rounded once, from its digits, to the width of its type (`internal/check/literals.go`).
 - Ambiguous constraints default to `Int` when `Num` or `Integral` is among them and all are among `Num`, `Integral`, `Eq`, `Ord`, `Show`; otherwise E0305.
 - A lambda bound to a name is checked with that name in scope at one unknown type; only then may a local function call itself.
 - Exhaustiveness and irrefutability run at the end of a body, when every type is known.
-- An integer literal checked against a known type without a `Num` instance is reported as a type mismatch rather than as a missing instance.
+- A number literal checked against a known type without a `Num` (or `Fractional`) instance is reported as a type mismatch rather than as a missing instance.
 
 ## Effects
 
@@ -117,7 +126,7 @@ specification. `internal/emit` does not compile until it does.
 
 ## Audit rulings (SPEC.md section 6)
 
-- Several labels of one effect: a label is matched to a partner of the same effect whose type arguments are compatible (unknown types match anything), in row order, innermost first. The first candidate is taken when it equals the label or is the only candidate. Otherwise the label is ambiguous: at a call it is deferred to the end of the body (like a deferred selection), retried while inference progresses, then integer-literal types are defaulted to Int and it is retried again. What is still ambiguous is resolved to the innermost candidate when the call's own label is fully known (the unknowns are on the other side), and is E0409 when the call's type arguments are unknown. A label with no compatible partner is a missing effect (E0400), never a type mismatch. Row unification (equality of rows) uses the same matching and takes the first candidate when ambiguous.
+- Several labels of one effect: a label is matched to a partner of the same effect whose type arguments are compatible (unknown types match anything), in row order, innermost first. The first candidate is taken when it equals the label or is the only candidate. Otherwise the label is ambiguous: at a call it is deferred to the end of the body (like a deferred selection), retried while inference progresses, then integer-literal types are defaulted to Int and it is retried again. What is still ambiguous is resolved to the innermost candidate when the call's own label is fully known (the unknowns are on the other side), and is E0409 when the call's type arguments are unknown. A label with no compatible partner is a missing effect (E0400), never a type mismatch. Row unification (equality of rows) uses the same matching and takes the first candidate when ambiguous. A label that is fully known matches only labels equal to it, also where they differ in nothing but the requirements of a function type.
 - After checking, every Perform and Handler has zonked type arguments, so the label an operation reaches and the label a handler removes are both exact types. At run time an operation must reach the innermost frame whose effect and type arguments equal its own (see the checker's report to the emitter engineer).
 - `-5` is one literal in expressions (`syntax.IntLit.Neg`, `FloatLit.Neg`) and in patterns (`LitPat.Neg`); the range check applies to the signed value, so the minimum of each type is writable. `-(5)` negates the literal 5, whose own range is checked.
 - An integer literal at a type known only at run time is `Num.fromInt` applied to an `Int` literal; the instance's `fromInt` stops the program when the value does not fit (for `Int32`, the native `_int32FromInt`).
@@ -135,8 +144,7 @@ specification. `internal/emit` does not compile until it does.
 ## Not built yet
 
 These parse and are reported as E0221, "part of the language but not built
-yet": string interpolation, character literals and `Char`; guards; array
-patterns; `pattern as name`; alternatives in patterns; tests of a Go value's
-type; creating a Go struct or interface, converting to a Go type and
-`P.T(...value, Field = x)`; the numeric types beyond `Int`, `Int32` and
-`Float`; `Lazy`; and the types of derivation with their labels.
+yet": guards; array patterns; `pattern as name`; alternatives in patterns;
+tests of a Go value's type; creating a Go struct or interface, converting to a
+Go type that is not a number type and `P.T(...value, Field = x)`; `Lazy`; and the
+types of derivation with their labels.

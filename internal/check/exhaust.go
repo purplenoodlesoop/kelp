@@ -62,7 +62,12 @@ func (c *checker) xpatOf(p core.Pattern) xpat {
 			return xpat{c: xctor{kind: kLit, lit: strconv.Quote(p.Lit.Str)}}
 		case core.LitFloat:
 			return xpat{c: xctor{kind: kLit, lit: strconv.FormatFloat(p.Lit.Float, 'g', -1, 64)}}
+		case core.LitChar:
+			return xpat{c: xctor{kind: kLit, lit: strconv.QuoteRune(rune(p.Lit.Int))}}
 		default:
+			if n := p.Lit.Number; n != nil && !n.Signed {
+				return xpat{c: xctor{kind: kLit, lit: strconv.FormatUint(uint64(p.Lit.Int), 10)}}
+			}
 			return xpat{c: xctor{kind: kLit, lit: strconv.FormatInt(p.Lit.Int, 10)}}
 		}
 	case *core.PCtor:

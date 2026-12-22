@@ -2,14 +2,6 @@ What parses but is not checked yet says so, once each.
 -- Main.kelp --
 import go "os" as Os
 
-String interpolated(String name) {
-  "hello ${name}"
-}
-
-Int character() {
-  'a'
-}
-
 Int guarded(Option<Int> o) {
   match o {
     Some(x) if x > 0 -> x,
@@ -51,5 +43,3 @@ Int typeTests[Go](Os.File file) {
 Int label(Known<"id"> x) {
   1
 }
-
-Float32 narrow = 1.5
