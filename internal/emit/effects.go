@@ -16,6 +16,7 @@ package emit
 // Rebind method declared here and the Shared of each handler are for.
 
 import (
+	"slices"
 	"strings"
 
 	"kelp/internal/core"
@@ -211,6 +212,10 @@ type effEnv struct {
 	// full is the variable that holds the context with every handler,
 	// declared when something needs it.
 	full *lazy
+	// parts names the other contexts made of these handlers, by their code;
+	// more declares them.
+	parts map[string]string
+	more  *lazy
 }
 
 // openScope makes room in b for the context of the scope f.eff, built at
@@ -220,6 +225,8 @@ func (f *tfn) openScope(b *block) {
 		f.eff.full = &lazy{name: f.e.temp()}
 		b.lazy(f.eff.full)
 	}
+	f.eff.parts, f.eff.more = map[string]string{}, &lazy{}
+	b.lazy(f.eff.more)
 }
 
 // ctx returns a context holding every handler in scope.
@@ -252,12 +259,8 @@ func (e *emitter) ctxOf(eff *effEnv) string {
 // handler returns the handler an operation of label reaches: the innermost
 // one in scope of the same effect with the same type arguments.
 func (f *tfn) handler(label types.Type) string {
-	for eff := f.eff; eff != nil; eff = eff.outer {
-		for _, en := range eff.entries {
-			if headOf(en.label) == headOf(label) && types.Equal(types.Zonk(en.label), types.Zonk(label)) {
-				return en.use()
-			}
-		}
+	if en := f.eff.nearest(label, nil); en != nil {
+		return en.use()
 	}
 	if headOf(label) == types.AsyncEffect && f.around != "" {
 		return f.around
@@ -266,19 +269,172 @@ func (f *tfn) handler(label types.Type) string {
 	return ""
 }
 
+// nearest returns the innermost handler of label that is not taken, or nil.
+func (eff *effEnv) nearest(label types.Type, taken []*effEntry) *effEntry {
+	label = types.Zonk(label)
+	for en := range eff.all() {
+		if headOf(en.label) == headOf(label) && types.Equal(en.label, label) && !slices.Contains(taken, en) {
+			return en
+		}
+	}
+	return nil
+}
+
+// all goes through the handlers in scope, innermost first.
+func (eff *effEnv) all() func(func(*effEntry) bool) {
+	return func(yield func(*effEntry) bool) {
+		for ; eff != nil; eff = eff.outer {
+			for _, en := range eff.entries {
+				if !yield(en) {
+					return
+				}
+			}
+		}
+	}
+}
+
 // ctxFor returns the context to pass where a callee has a row variable
-// instantiated to t.
-func (f *tfn) ctxFor(t types.Type) string {
+// instantiated to t. The effects that t names are served by the nearest
+// handlers in scope after those in taken, which serve the effects that the
+// callee names itself. A row variable in t stands for effects of whoever
+// called this function: they are not for the handlers in scope, so those are
+// left out (SPEC.md section 7, "Handlers and row variables").
+func (f *tfn) ctxFor(t types.Type, taken []*effEntry) string {
+	labels, tail := []types.Type(nil), types.Type(nil)
 	switch r := types.Resolve(t).(type) {
 	case *types.EffectRow:
-		if labels, tail := rowSplit(r); len(labels) == 0 && tail == nil {
-			return "nil"
-		}
+		labels, tail = rowSplit(r)
 	case *types.Var:
+		tail = r
 	default:
 		f.e.fail("row type argument %s is not a row", types.TypeString(t))
 	}
-	return f.ctx()
+	if len(labels) == 0 && tail == nil {
+		return "nil"
+	}
+	var serve []*effEntry
+	for _, l := range labels {
+		if en := f.eff.nearest(l, append(slices.Clone(taken), serve...)); en != nil && headOf(l) != types.AsyncEffect {
+			serve = append(serve, en)
+		}
+	}
+	// The callee finds a handler by the text of its types. Without a row
+	// variable a handler that no text can lead to does no harm.
+	out := map[*effEntry]bool{}
+	inScope := slices.Collect(f.eff.all())
+	for i, en := range inScope {
+		if headOf(en.label) == types.AsyncEffect || slices.Contains(serve, en) {
+			continue // the innermost scope is everyone's
+		}
+		out[en] = tail != nil || slices.ContainsFunc(serve, func(s *effEntry) bool {
+			return sameText(en.label, s.label) && slices.Contains(inScope[i:], s)
+		})
+	}
+	return f.part(out, serve)
+}
+
+// sameText reports whether two labels can have the same text at run time,
+// where a type variable stands for some type.
+func sameText(a, b types.Type) bool {
+	if headOf(a) != headOf(b) {
+		return false
+	}
+	return types.Compatible(unknowns(a), unknowns(b))
+}
+
+// unknowns replaces the variables of a type by types that match any other.
+func unknowns(t types.Type) types.Type {
+	sub := map[*types.Var]types.Type{}
+	for _, v := range types.FreeVars(t) {
+		sub[v] = &types.Meta{Kind: v.Kind}
+	}
+	return types.Subst(t, sub)
+}
+
+// part returns the context that holds the handlers in scope but those in out.
+// Among handlers with one text, those in serve come first and in that order.
+func (f *tfn) part(out map[*effEntry]bool, serve []*effEntry) string {
+	// Handlers are taken out of a context nearest first. Where one that is to
+	// stay stands in the way or in the wrong order, all of its text are taken
+	// out and put back.
+	back := map[*effEntry]bool{}
+	inScope := slices.Collect(f.eff.all())
+	for i, en := range inScope {
+		for _, further := range inScope[i+1:] {
+			at, to := slices.Index(serve, en), slices.Index(serve, further)
+			if at >= 0 && sameText(en.label, further.label) && (out[further] || to >= 0 && to < at) {
+				back[en] = true
+				if to >= 0 {
+					back[further] = true
+				}
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, a := range serve {
+			for _, b := range serve {
+				if back[a] && !back[b] && sameText(a.label, b.label) {
+					back[b], changed = true, true
+				}
+			}
+		}
+	}
+	gone := map[*effEntry]bool{}
+	for _, en := range inScope {
+		gone[en] = out[en] || back[en]
+	}
+	code := f.e.without(f.eff, gone)
+	for _, en := range slices.Backward(serve) {
+		if back[en] {
+			code = f.e.push(code, en.label, en.key, en.use())
+		}
+	}
+	if !strings.Contains(code, "(") || f.eff.more == nil {
+		return code
+	}
+	name := f.eff.parts[code]
+	if name == "" {
+		name = f.e.temp()
+		f.eff.parts[code] = name
+		if f.eff.more.used {
+			f.eff.more.text += "\n"
+		}
+		f.eff.more.used = true
+		f.eff.more.text += name + " := " + code
+	}
+	return name
+}
+
+// without returns the context of a scope without the handlers in gone.
+func (e *emitter) without(eff *effEnv, gone map[*effEntry]bool) string {
+	whole := true
+	for en := range eff.all() {
+		whole = whole && !gone[en]
+	}
+	if whole {
+		return e.ctxOf(eff)
+	}
+	ctx := eff.ctx
+	if eff.outer != nil {
+		ctx = e.without(eff.outer, gone)
+	} else if eff.ctxDecl != nil {
+		eff.ctxDecl.use()
+	}
+	if eff.inCtx {
+		for _, en := range eff.entries {
+			if gone[en] {
+				ctx = e.rt("Without") + "(" + ctx + ", " + quote(core.EffectKey(headOf(en.label))) + ", " + en.key + ")"
+			}
+		}
+		return ctx
+	}
+	for _, en := range slices.Backward(eff.entries) {
+		if !gone[en] {
+			ctx = e.push(ctx, en.label, en.key, en.use())
+		}
+	}
+	return ctx
 }
 
 // valueScope is the effect scope of a function value of type ft: its
@@ -289,9 +445,16 @@ func (f *tfn) valueScope(b *block, ft *types.Func) *effEnv {
 	}
 	eff := &effEnv{ctx: "ctx", inCtx: true}
 	labels, _ := rowSplit(ft.Effects)
-	for _, l := range labels {
+	for i, l := range labels {
+		// Handlers with one text come in the order of the row.
+		from := "ctx"
+		for _, before := range labels[:i] {
+			if sameText(before, l) {
+				from = f.e.rt("Without") + "(" + from + ", " + quote(core.EffectKey(headOf(before))) + ", " + f.e.labelKey(f.env, before) + ")"
+			}
+		}
 		name := f.e.temp()
-		z := &lazy{name: name, text: name + " := " + f.e.get(f.env, l, "ctx")}
+		z := &lazy{name: name, text: name + " := " + f.e.get(f.env, l, from)}
 		b.lazy(z)
 		eff.entries = append(eff.entries, &effEntry{label: l, key: f.e.labelKey(f.env, l), expr: name, lazy: z})
 	}

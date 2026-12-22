@@ -5,6 +5,7 @@ import Lib.Protobuf (Message, ProtobufError)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Go
+import Std.Map
 import go "example.org/wrappers/compare" as Compare
 import Typed (Network, Peer)
 
@@ -71,13 +72,32 @@ whatDoesNotFitIsRefusedByName[Test, Go]() {
 }
 
 aRequiredFieldIsThere[Test, Go]() {
-  Foldable.forEach(["address", "key", "port", "joined", "born"], (field) ->
+  Foldable.forEach(["address", "key", "born"], (field) ->
     Test.assertEqual("Peer.${field} is missing", refusal(field, ""))
   )
+  Foldable.forEach(["port", "joined"], (field) -> Test.assertEqual(
+    "Peer.${field} is missing, or 0, which is the same for a field that is not optional",
+    refusal(field, "")
+  ))
   Foldable.forEach(
     ["endpoint", "old_key", "other_port", "left", "routes", "level", "reach"],
     (field) -> Test.assertEqual((field, "read"), (field, refusal(field, "")))
   )
+}
+
+theEntriesOfAMapHaveTypes[Test, Go]() {
+  read = (String address, UInt32 port) -> {
+    bytes = Go.toBytes(sure(() -> Compare.PortsWith(address, port)))
+    Result<ProtobufError, Network> network = try(() -> Protobuf.decode(bytes))
+    match network {
+      Ok(found) -> "${Array.length(Map.toArray(found.ports))}",
+      Err(error) -> Protobuf.errorMessage(error)
+    }
+  }
+  Test.assertEqual("1", read("10.0.0.1", 0))
+  Test.assertEqual("Network.ports.key is not valid", read("10.0.0.01", 1))
+  Test.assertEqual("Network.ports.key is not valid", read("", 1))
+  Test.assertEqual("Network.ports.value is not valid", read("10.0.0.1", 65_536))
 }
 
 aMissingMessageInsideIsNoted[Test]() {

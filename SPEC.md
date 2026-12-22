@@ -428,7 +428,9 @@ Req    ::= Name | Name<Arg, ...> | var
   given where one with more requirements is expected, so a pure one fits
   everywhere and `fn[Go]` fits `fn[Go, Async]`; this holds for function types
   nested in parameters and results too. A function type's brackets
-  list effects and a row variable, not class constraints.
+  list effects and a row variable, not class constraints. What a row variable
+  stands for belongs to the caller, whatever the effects are called (section 7,
+  "Handlers and row variables").
 - A type parameter may stand for effects, as `r` does in `type Route<r>(String
   path, String fn[Go, r](String) answer)`. Its argument is a list of
   requirements, `Route<[UsersRepository, Fail<String>]>`, a requirement alias,
@@ -685,6 +687,41 @@ So errors pass through the layers of a program unwrapped: `run[Go,
 Fail<UsageError>, Fail<StoreError>](...)` names those of the layers below, and
 whoever can act on them has an arm for each. `mapError(change, action)` turns the
 error of one call into another where the caller could do nothing with the first.
+
+### Handlers and row variables
+
+A handler takes only the effects that the type of what it runs names. The
+effects that a row variable stands for go to whoever called the function, past
+every handler in between, also when they have the same name and types:
+
+```
+Int counted[r](Int fn[r]() action) {
+  (value, count) = runState(100, () -> {
+    State.update((n) -> n + 1)
+    given = action()
+    given + State.get()
+  })
+  value + count
+}
+
+runState(1, () -> counted(() -> {   // (207, 5)
+  State.update((n) -> n * 5)
+  State.get()
+}))
+```
+
+The action has its caller's `State<Int>`, and that of `counted` stays 101. So a
+function may use any effect inside without its callers noticing. To handle an
+effect of the action, name it: `a fn[State<Int>, r]() action`.
+
+- Where a function names an effect and the row variable has the same one, the
+  named one is served by the nearest handler and the other by the next one
+  further out: `Int both[Ask, r](Int fn[r]() action)` called with an action that
+  asks needs two handlers of `Ask`.
+- This holds wherever the function goes: in a record or a `State`, in a task, in
+  an operation, through a class method. A function given to Go fails into Go only
+  with a `Fail<Go.Error>` that its type names; one of a row variable goes past Go
+  and is a crash there, since it cannot unwind through Go's stack.
 
 ### Built-in effects
 
@@ -1951,10 +1988,11 @@ island.v1.Peer.joined = Std.Time.Instant
 - A `string` has any type with an instance of `Textual`, `bytes` any with one of
   `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64` or `uint64`
   seconds since 1970, `Std.Time.Instant`. The type of a repeated field is that of its
-  items.
+  items, and a map has two, `Network.peers.key` and `Network.peers.value`.
 - Protocol Buffers do not tell a missing field from one with its default, so the file
   says which it is: a field with a bare type must be there, and one in `Option` is
-  `None` for the default. A field marked `optional` in the `.proto` is told apart.
+  `None` for the default. So 0 counts as a missing number, unless the field is marked
+  `optional` in the `.proto`.
 - Decoding fails for a required field that is missing and for content that is not of
   the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc`
   answers `InvalidArgument` with that text; `Rpc.refusing` gives a route its own answer

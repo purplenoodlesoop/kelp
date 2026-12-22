@@ -69,7 +69,8 @@ Bool isEmpty(Map<k, v> map) {
 
 /// The value of a key, `None` when it is missing.
 Option<v> get[Hash<k>](Map<k, v> map, k key) {
-  _valueAt(map, _position(map.slots, _find(map, key, _hash(key))))
+  hash = _hash(key)
+  _lookUp(map, key, hash, _probe(map.slots, hash))
 }
 
 /// Whether the key is present.
@@ -93,11 +94,17 @@ Map<k, v> remove[Hash<k>](Map<k, v> map, k key) {
 Map<k, v> update[Hash<k>, r](Map<k, v> map, k key, Option<v> fn[r](Option<v>) change) {
   hash = _hash(key)
   slot = _find(map, key, hash)
-  old = _valueAt(map, _position(map.slots, slot))
-  match (old, change(old)) {
-    (_, Some(value)) -> _put(map, key, value, hash, slot),
-    (Some(_), None) -> _drop(map, key, hash),
-    (None, None) -> map
+  position = _position(map.slots, slot)
+  match if position < 0 { _Gone } else { _get(map.entries, position) } {
+    _Entry(key = present, value) -> match change(Some(value)) {
+      Some(new) ->
+        Map(...map, entries = _set(map.entries, position, _Entry(key = present, value = new))),
+      None -> _drop(map, key, hash)
+    },
+    _Gone -> match change(None) {
+      Some(new) -> _put(map, key, new, hash, slot),
+      None -> map
+    }
   }
 }
 
@@ -158,6 +165,20 @@ Int _findFrom[Eq<k>](Map<k, v> map, k key, Int hash, Int slot) {
     slot
   } else {
     _findFrom(map, key, hash, _probeAfter(map.slots, hash, slot))
+  }
+}
+
+// The value of the key from this slot on: _findFrom for a key that is only read,
+// looking at each entry once.
+Option<v> _lookUp[Eq<k>](Map<k, v> map, k key, Int hash, Int slot) {
+  position = _position(map.slots, slot)
+  if position < 0 {
+    None
+  } else {
+    match _get(map.entries, position) {
+      _Entry(key = found, value) if found == key -> Some(value),
+      else -> _lookUp(map, key, hash, _probeAfter(map.slots, hash, slot))
+    }
   }
 }
 
