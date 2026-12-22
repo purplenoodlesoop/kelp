@@ -1072,3 +1072,10 @@ terminal and reads a line that it does not show.
 messages, for a server that hands them on to the task which owns its state and
 reads them there. `unary` and `streaming` are written with them. A caller that
 speaks JSON is served all the same, so the types of the method are still asked for.
+
+## Two limits of Go interop, 2026-12-23
+
+The owner approved leaving out two rare cases, now in section 14: a type that
+another package keeps unnamed as a type argument, and writing the type of an
+unnamed struct with tags. The errors are E0513 and E0516; what it would take is
+in doc/decisions-goimport.md.
