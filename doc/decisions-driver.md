@@ -174,3 +174,9 @@ takes longer:
 - **The hash of the Go modules.** go.sum pins the modules, but by a hash of the file list of each zip file, and Nix needs a hash of what it will write before it fetches anything; the one cannot be computed from the other. Of the honest ways, `nix run .#deps` writing `vendor.hash` was chosen: a file nobody edits, next to go.sum, which says the same. The derivation's name holds a hash of go.mod, go.sum and the imports, so that a `vendor.hash` left from before a change fails instead of giving the old modules. The other ways were a generated file with a hash per module, which only makes more to commit, and fetching while evaluating, which is import-from-derivation. A committed `vendor` directory needs no hash.
 - Tests get files of other inputs through a variable and not in the project's directory, where they would look like part of it and could hide a file of the project.
 - `checks.projects` runs `deps` on `tests/nix_deps` against a module proxy made on the spot, evaluates the flakes of `examples/todo`, `examples/greeting`, `examples/greeter` and `template` as a user would, builds all their checks and programs, and runs the edit loop with the shell's variables.
+
+## Libraries
+
+- `kelp build --library` writes to the directory it is given: the package there, and everything generated below `internal`. The caches stay in `<out>/library`. Its import path follows from the nearest `go.mod` above the directory, so a library can be built into another Go module.
+- What is in the directory is replaced, so it must be new, empty, or hold a library made by `kelp` (E0017). A build that reports errors writes nothing there.
+- The package is compiled at the end, in the Go module it is in, to find out there and then what that module lacks. With `--c` this needs a C compiler.

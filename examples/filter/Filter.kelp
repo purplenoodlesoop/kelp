@@ -1,0 +1,106 @@
+/// A filter for the packets of a tunnel, written in Kelp and used by a Go program and by C:
+///
+///     kelp build --release --library -o filter --c filter Filter.kelp
+///
+/// makes the Go package `filter` that `cmd/filter` imports, and `filter/filter.h` for `use.c`.
+
+import Std.Go
+import Std.Int
+import Std.String
+import go "example.org/filter/tunnel" as Tunnel
+
+/// The first two numbers of the addresses in a network, 10.20.0.0/16.
+type Network(Int first, Int second)
+
+/// What Go and C can call.
+effect Filter {
+  /// The device, with every packet that is not from the network marked as empty.
+  Tunnel.Device guard(Tunnel.Device device),
+  /// Lets packets from another network through, such as "10.20". False when the text is none.
+  Bool setNetwork(String network),
+  /// The network whose packets pass.
+  String network()
+}
+
+/// The library handles the effect. The runtime calls it once and passes a `serve` that lasts as long
+/// as the process, so the `State` around it is shared by all calls.
+a library[Go, Async, r](a fn[Filter, Go, Async, r]() serve) {
+  (result, _) = runState(Network(first = 10, second = 20), () -> match serve() {
+    Filter.guard(device) -> guarded(device),
+    Filter.setNetwork(text) -> match parse(text) {
+      Some(network) -> {
+        State.update((_) -> network)
+        True
+      },
+      None -> False
+    },
+    Filter.network() -> show(State.get())
+  })
+  result
+}
+
+Option<Network> parse(String text) {
+  match Functor.map(String.split(text, "."), byte) {
+    [Some(first), Some(second)] -> Some(Network(first, second)),
+    else -> None
+  }
+}
+
+Option<Int> byte(String text) {
+  match Int.parse(text) {
+    Some(number) if number >= 0 && number < 256 -> Some(number),
+    else -> None
+  }
+}
+
+String show(Network network) {
+  "${network.first}.${network.second}"
+}
+
+// A Go interface made in Kelp. Its functions run with the handlers around `guarded`.
+Tunnel.Device guarded[Go, State<Network>](Tunnel.Device device) {
+  Tunnel.Device(Read = (buffers, sizes) -> {
+    count = device.Read(buffers, sizes)
+    markOthers(State.get(), buffers, sizes, count, 0)
+    count
+  })
+}
+
+// Goes through the buffers in place: nothing is copied, and nothing allocated.
+markOthers[Go](
+  Network network,
+  Go.Slice<Go.Bytes> buffers,
+  Go.Slice<Go.Int> sizes,
+  Int count,
+  Int at
+) {
+  if at < count {
+    match Go.sliceGet(buffers, at) {
+      Some(packet) -> if !isFrom(network, packet) {
+        _ = Go.sliceSet(sizes, at, Go.fromInt(0))
+        ()
+      },
+      None -> ()
+    }
+    markOthers(network, buffers, sizes, count, at + 1)
+  }
+}
+
+// The address of the sender begins at byte 12. A packet too short to have one is from nowhere.
+Bool isFrom[Go](Network network, Go.Bytes packet) {
+  match (Go.bytesGet(packet, 12), Go.bytesGet(packet, 13)) {
+    (Some(first), Some(second)) ->
+      Int.fromUInt8(first) == network.first && Int.fromUInt8(second) == network.second,
+    else -> False
+  }
+}
+
+// A test is a `serve` of its own.
+theNetworkCanChange[Test, Go, Async]() {
+  library(() -> {
+    Test.assertEqual("10.20", Filter.network())
+    Test.assert(Filter.setNetwork("192.168"))
+    Test.assert(!Filter.setNetwork("192.300"))
+    Test.assertEqual("192.168", Filter.network())
+  })
+}

@@ -57,10 +57,7 @@ func TestLibrary(t *testing.T) {
 			for _, mode := range []string{"c-archive", "c-shared"} {
 				lib := "lib" + mode + map[string]string{"c-archive": ".a", "c-shared": ".so"}[mode]
 				goRun(t, proj, "build", "-buildmode="+mode, "-o", lib, "./c")
-				args := []string{"-Wall", "-Werror", "-o", mode, "use.c", "./" + lib, "-lpthread"}
-				if runtime.GOOS == "darwin" {
-					args = append(args, "-framework", "CoreFoundation", "-lresolv")
-				}
+				args := append([]string{"-Wall", "-Werror", "-o", mode, "use.c", "./" + lib}, systemLibraries()...)
 				command(t, proj, "cc", args...)
 				const want = `1 0
 network: 192.168
@@ -78,6 +75,37 @@ error: the library Early is not running: Early.kelp:12:13: no configuration
 			}
 		})
 	}
+}
+
+// TestLibraryExample runs what examples/filter says about itself.
+func TestLibraryExample(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	if !hasC() {
+		t.Skip("no C compiler on PATH")
+	}
+	checkFormatting(t, "../examples/filter", true)
+	proj := t.TempDir()
+	copyTree(t, "../examples/filter", proj, nil)
+	kelp(t, proj, 0, "test")
+	kelp(t, proj, 0, "build", "--release", "--library", "-o", "filter", "--c", "filter", "Filter.kelp")
+	if got := goRun(t, proj, "run", "./cmd/filter"); got != "10.20 [20 0]\n192.168 [0 20]\n" {
+		t.Errorf("the Go program printed %q", got)
+	}
+	goRun(t, proj, "build", "-buildmode=c-archive", "-o", "libfilter.a", "./cmd/filter")
+	command(t, proj, "cc", append([]string{"-o", "use", "use.c", "libfilter.a"}, systemLibraries()...)...)
+	if got := command(t, proj, "./use"); got != "1\n0\n192.168\n" {
+		t.Errorf("the C program printed %q", got)
+	}
+}
+
+// systemLibraries are what a C program needs besides a library made by Go.
+func systemLibraries() []string {
+	if runtime.GOOS == "darwin" {
+		return []string{"-framework", "CoreFoundation", "-lresolv"}
+	}
+	return []string{"-lpthread"}
 }
 
 func hasC() bool {
@@ -139,5 +167,45 @@ func TestLibraryDirectory(t *testing.T) {
 	}
 	if got := kelp(t, proj, 1, "build", "--library", "-o", "main", "Silent.kelp"); !strings.Contains(got, "cannot be the name") {
 		t.Errorf("%s", got)
+	}
+}
+
+// TestLibraryErrors: what a library cannot be, and what its operations cannot
+// take or return.
+func TestLibraryErrors(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	const serve = "library[Go](fn[L, Go]() serve) {\n  match serve() { L.op() -> unreachable(\"\") }\n}\n"
+	for _, c := range []struct{ src, want string }{
+		{"Int other() { 1 }\n", "Main.kelp: error[E0007]: module Main has no function library"},
+		{"library[Go]() { () }\n", "it takes one parameter, serve"},
+		{"Int library = 1\n", "it is no function"},
+		{"library[Go](fn[Go]() serve) { serve() }\n", "serve performs no effect of the program"},
+		{"effect L { op() }\nlibrary[Go](fn[L, Go](Int) serve) { match serve(1) { L.op() -> () } }\n", "serve is a function without parameters"},
+		{"effect L { op() }\neffect M { more() }\nlibrary[Go](fn[L, M, Go]() serve) { match serve() { L.op() -> (), M.more() -> () } }\n", "it handles one effect, and here are L and M"},
+		{"effect L { op() }\nlibrary[Go, State<Int>](fn[L, Go]() serve) { match serve() { L.op() -> State.update((n) -> n + 1) } }\n", "it can require only Go and Async, and not State<Int>"},
+		{"effect L { a op() }\n" + serve, "Main.kelp:1:14: error[E0223]: Go cannot call op: it is generic"},
+		{"effect L { Array<Int> op() }\n" + serve, "Go cannot call op: its result has the type Array<Int>, which is not one of Go's"},
+		{"effect L { (Int, Option<Int>) op() }\n" + serve, "Go cannot call op: part 2 of its result has the type Option<Int>"},
+		{"effect L { Result<String, Int> op() }\n" + serve, "Go cannot call op: its result has the type Result<String, Int>"},
+		{"effect L { op(Int fn[Go](Array<Int>) f) }\nlibrary[Go](fn[L, Go]() serve) { match serve() { L.op(_) -> () } }\n", "its parameter 1 is a function that Go cannot have: its parameter 1 has the type Array<Int>"},
+		{"effect L { _op() }\nlibrary[Go](fn[L, Go]() serve) { match serve() { L._op() -> () } }\n", "a name with a leading _ is private"},
+	} {
+		proj := t.TempDir()
+		write(t, filepath.Join(proj, "go.mod"), "module example.org/m\n\ngo 1.23\n")
+		write(t, filepath.Join(proj, "Main.kelp"), c.src)
+		if got := kelp(t, proj, 1, "build", "--library", "-o", "made", "Main.kelp"); !strings.Contains(got, c.want) {
+			t.Errorf("%s\ngives\n%s\nand not %q", c.src, got, c.want)
+		}
+	}
+	proj := t.TempDir()
+	write(t, filepath.Join(proj, "go.mod"), "module example.org/m\n\ngo 1.23\n")
+	write(t, filepath.Join(proj, "Main.kelp"), "effect L { (Int, Int) op() }\n"+serve)
+	if got := kelp(t, proj, 1, "build", "--library", "-o", "made", "--c", "x", "Main.kelp"); !strings.Contains(got, "E0017") || !strings.Contains(got, "there is nothing to export to C") {
+		t.Errorf("%s", got)
+	}
+	for _, args := range [][]string{{"--library", "Main.kelp"}, {"-o", "x", "--c", "x", "Main.kelp"}, {"--library", "-o", "x", "--c", "1x", "Main.kelp"}} {
+		kelp(t, proj, 2, append([]string{"build"}, args...)...)
 	}
 }

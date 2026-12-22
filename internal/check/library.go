@@ -112,6 +112,9 @@ func (c *checker) addLibrary(mod *core.Module) {
 	body.Stmts = append(body.Stmts, runtime(span, "Serving", false, []types.GoValue{}))
 	names := map[string]string{}
 	for i, op := range info.Ops {
+		if types.ContainsError(op.Result) || slices.ContainsFunc(op.Params, types.ContainsError) {
+			continue // reported where it is
+		}
 		lf := &core.LibraryFunc{Name: op.Name}
 		at := span
 		if d := c.effectDecl(info.Name); d != nil {
