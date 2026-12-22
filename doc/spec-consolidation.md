@@ -584,3 +584,15 @@ once for the program, and are pure; an effect's are chosen by the caller.
 
 1. **Partial application**, `add(_, 1)`, beside the lambda `(x) -> add(x, 1)`.
    Ruled on the same day: removed. Nothing is open.
+
+## Gaps found while building the checker, 2026-12-22
+
+Ruled on by the owner, each as recommended:
+
+1. `Integral` is among the constraints that let an integer literal default to
+   `Int`, so `5 % 2` needs no type.
+2. A function is accepted where one with more requirements is expected, not
+   only a pure one, also nested in parameters and results.
+3. An opaque type's fields may mention a private type.
+4. Go's `int` behind a pointer is `Go.Int`, as in slices and maps.
+5. `unreachable(message)` is built in stage 1.
