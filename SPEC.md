@@ -678,7 +678,9 @@ is for a function that takes one effect out of another function's, as `try` and
 `mapError` do. Which of two failures `try` takes is decided by a type that is
 stated or expected, `Result<Go.Error, File> opened = try(...)`, by a pattern on
 the result, or by the context, when it lets only one of the two go on. Where
-nothing decides, it is an error that names both. Two different Kelp types are two
+nothing decides, it is an error that names both. An operation that finds an
+effect of exactly its type further out does not make a number literal nearer by
+take that type. Two different Kelp types are two
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
 
@@ -1248,8 +1250,10 @@ the operations.
 - **Once.** `serve` serves once: a second call of it is a crash of the library.
 - **The package** holds all its generated code, in its directory `internal`, and is
   part of the Go module that the directory belongs to, which must require the Go
-  modules that the library uses. The directory names the package. It must be new,
-  empty, or an earlier library, which is replaced.
+  modules that the library uses. The `go` line of that module may name an older
+  version of the language; the Go that builds it must be 1.23 or newer. The
+  directory names the package. It must be new, empty, or an earlier library, which
+  is replaced.
 - **C.** With `--c wg` the package also exports C functions, `wgSetNetwork`, for the
   operations on text, numbers and `Bool`, and holds their header, `edge.h`, which
   names the others too. A text is UTF-8 and ends with a zero byte; one that is returned

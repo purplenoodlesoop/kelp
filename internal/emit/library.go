@@ -89,7 +89,29 @@ func addGo(files []File, name, src string) ([]File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("emit library: %v\n%s", err, numbered([]byte(src)))
 	}
-	return append(files, File{Path: name, Content: out}), nil
+	return append(files, ForAnyModule(File{Path: name, Content: out})), nil
+}
+
+var constraintLine = regexp.MustCompile(`(?m)^//go:build (.*)$`)
+
+// ForAnyModule makes a generated file compile in a Go module whose go line
+// names an older version of the language than the file needs: a library is
+// written into modules of others, and a constraint raises the version of its
+// file alone (Go 1.21 and newer).
+func ForAnyModule(f File) File {
+	if !strings.HasSuffix(f.Path, ".go") {
+		return f
+	}
+	const needs = "go1.23"
+	src := string(f.Content)
+	if m := constraintLine.FindStringSubmatchIndex(src); m != nil {
+		src = src[:m[2]] + needs + " && (" + src[m[2]:m[3]] + ")" + src[m[3]:]
+	} else if rest, ok := strings.CutPrefix(src, fileHeader); ok {
+		src = fileHeader + "//go:build " + needs + "\n\n" + rest
+	} else {
+		src = "//go:build " + needs + "\n\n" + src
+	}
+	return File{Path: f.Path, Content: []byte(src)}
 }
 
 // libraryFunc is the exported Go function of f.

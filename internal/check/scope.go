@@ -92,7 +92,10 @@ type checker struct {
 	// The body being checked, and where the last types were unified, for
 	// the inclusions of rows that Unify hands over (types.Supply.Bound).
 	body *body
-	at   diag.Span
+	// unreported is a body that has a type nobody could work out. That comes
+	// with an error, or the checker has a bug (Check).
+	unreported *body
+	at         diag.Span
 
 	// Derived instances by class and type, the finished ones in order, and the
 	// group being derived (derive.go).
@@ -270,6 +273,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 			fail: func(err error) { c.mismatch(span, expected, actual, err) }})
 	}
 	c.supply.Excludes = c.notLiteral
+	c.supply.Elsewhere = c.elsewhere
 	if c.file == "" {
 		c.file = m.Span().File
 	}
