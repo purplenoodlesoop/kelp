@@ -9,6 +9,10 @@ on:
         description: How many modules the codebase has
         type: number
         default: 2000
+      shape:
+        description: Whether the modules lie in layers or are flat (nix/synthetic.sh)
+        type: choice
+        options: [layers, flat]
 
 permissions:
   contents: read
@@ -26,3 +30,5 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
       - run: nix run .#measure-modules -- ${{ inputs.modules }}
+        env:
+          SHAPE: ${{ inputs.shape }}
