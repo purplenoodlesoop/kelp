@@ -580,6 +580,7 @@ func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInf
 	if info.Name == types.TestEffect {
 		ps = append(ps, "_ "+e.rt("Span"))
 	}
+	g.checkpoint(b)
 	from, to := g.view(c.Body), view{op.Result, oenv}
 	g.ret = func(code string) string { return "return " + e.conv(code, from, to) }
 	g.tail(b, c.Body, cont{kind: kRet})

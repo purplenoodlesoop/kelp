@@ -113,6 +113,8 @@ atAnOperation[Async, Test]() {
   match stops(() -> ask()) {
     Users.find(id) -> id
   }
+  // Also when the match is inside the time limit.
+  stops(() -> match ask() { Users.find(id) -> id })
   (_, count) = runState(0, () -> stops(() -> {
     go = () -> {
       State.update((n) -> n + 1)
