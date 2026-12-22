@@ -23,6 +23,7 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 `kelp doc Lib.Name`:
 
 - Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
+- Other programs: `Lib.Command`.
 - A database in a file: `Lib.Sqlite`.
 - An HTTP server and client: `Lib.Http`.
 - Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
