@@ -42,18 +42,18 @@ Monitor start(Int limit, Saved saved, Instant now) {
   Monitor(limit, nextId = saved.nextId, watched = Map.fromArray(watched), running = Empty.empty())
 }
 
-(Monitor, Array<Action<ticket>>) step(Monitor monitor, Instant now, Event<ticket> event) {
-  (changed, actions) = match event {
+(Array<Action<ticket>>, Monitor) step(Monitor monitor, Instant now, Event<ticket> event) {
+  (actions, changed) = match event {
     Asked(ticket, request) -> match try(() -> change(monitor, now, request)) {
-      Ok((changed, report)) ->
-        (changed, saving(monitor, changed) ++ [Reply(ticket, answer = Ok(report))]),
-      Err(refusal) -> (monitor, [Reply(ticket, answer = Err(refusal))])
+      Ok((report, changed)) ->
+        (saving(monitor, changed) ++ [Reply(ticket, answer = Ok(report))], changed),
+      Err(refusal) -> ([Reply(ticket, answer = Err(refusal))], monitor)
     },
     Checked(id, check) -> record(monitor, id, check),
-    Woke -> (monitor, [])
+    Woke -> ([], monitor)
   }
-  (checking, sites) = startDue(changed, now)
-  (checking, actions ++ Functor.map(sites, StartCheck))
+  (sites, checking) = startDue(changed, now)
+  (actions ++ Functor.map(sites, StartCheck), checking)
 }
 
 /// The next moment at which something is to be done although nothing happens.
@@ -74,20 +74,20 @@ Saved saved(Monitor monitor) {
   Saved(nextId = monitor.nextId, sites = Functor.map(reports(monitor), (report) -> report.site))
 }
 
-(Monitor, Report) change[Fail<Refusal>](Monitor monitor, Instant now, Request request) {
+(Report, Monitor) change[Fail<Refusal>](Monitor monitor, Instant now, Request request) {
   match request {
     Watch(wanted) -> {
       report = Report(site = Site.accept(wanted, monitor.nextId), checks = [])
       changed = put(monitor, Watched(report, next = now))
-      (Monitor(...changed, nextId = monitor.nextId + 1), report)
+      (report, Monitor(...changed, nextId = monitor.nextId + 1))
     },
     Forget(id) -> {
       watched = find(monitor, id)
-      (Monitor(...monitor, watched = Map.remove(monitor.watched, id)), watched.report)
+      (watched.report, Monitor(...monitor, watched = Map.remove(monitor.watched, id)))
     },
     CheckNow(id) -> {
       watched = find(monitor, id)
-      (put(monitor, Watched(...watched, next = now)), watched.report)
+      (watched.report, put(monitor, Watched(...watched, next = now)))
     }
   }
 }
@@ -104,22 +104,22 @@ Array<Action<ticket>> saving(Monitor before, Monitor after) {
   if saved(before) == saved(after) { [] } else { [Save(saved(after))] }
 }
 
-(Monitor, Array<Action<ticket>>) record(Monitor monitor, Int id, Check check) {
+(Array<Action<ticket>>, Monitor) record(Monitor monitor, Int id, Check check) {
   ended = Monitor(...monitor, running = Set.remove(monitor.running, id))
   match Map.get(monitor.watched, id) {
     // It was removed while it was being checked.
-    None -> (ended, []),
+    None -> ([], ended),
     Some(watched) -> {
       report = Site.add(watched.report, check)
       next = Time.add(check.at, Time.seconds(report.site.everySeconds))
       isNews = Site.isUp(report) != Site.isUp(watched.report)
-      (put(ended, Watched(report, next)), if isNews { [Announce(report)] } else { [] })
+      (if isNews { [Announce(report)] } else { [] }, put(ended, Watched(report, next)))
     }
   }
 }
 
 // Those that have waited longest first, as many as the limit leaves room for.
-(Monitor, Array<Site>) startDue(Monitor monitor, Instant now) {
+(Array<Site>, Monitor) startDue(Monitor monitor, Instant now) {
   due = Array.sort(Array.filter(idle(monitor), (watched) -> watched.next <= now), (watched) ->
     watched.next
   )
@@ -127,7 +127,7 @@ Array<Action<ticket>> saving(Monitor before, Monitor after) {
     watched.report.site
   )
   started = Set.fromArray(Functor.map(sites, (site) -> site.id))
-  (Monitor(...monitor, running = monitor.running ++ started), sites)
+  (sites, Monitor(...monitor, running = monitor.running ++ started))
 }
 
 Array<Watched> idle(Monitor monitor) {

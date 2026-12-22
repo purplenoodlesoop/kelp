@@ -85,6 +85,7 @@ Set<String> ofThePrelude = Set.fromArray([
   "Unary",
   "Streaming",
   "ClientStreaming",
+  "BidiStreaming",
   "Value",
   "Go",
   "Async",

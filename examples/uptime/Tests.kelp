@@ -40,18 +40,16 @@ Check found(Instant at, Outcome outcome) {
 }
 
 /// What the events lead to, one after another, each at its time. The tickets are numbers.
-(Monitor, Array<Action<Int>>) after(Monitor start, Array<(Instant, Event<Int>)> events) {
-  Foldable.fold(events, (start, []), (state, happened) -> {
-    (monitor, _) = state
-    (now, event) = happened
+(Array<Action<Int>>, Monitor) after(Monitor start, Array<(Instant, Event<Int>)> events) {
+  Foldable.fold(events, ([], start), ((_, monitor), (now, event)) ->
     Monitor.step(monitor, now, event)
-  })
+  )
 }
 
 // The rules
 
 aNewSiteIsSavedThenAnsweredThenChecked[Test]() {
-  (_, actions) = after(none, [(noon, Asked(ticket = 7, request = Watch(example)))])
+  (actions, _) = after(none, [(noon, Asked(ticket = 7, request = Watch(example)))])
   Test.assertEqual(
     [
       Save(Monitor.Saved(nextId = 2, sites = [first])),
@@ -64,39 +62,39 @@ aNewSiteIsSavedThenAnsweredThenChecked[Test]() {
 
 aRefusalChangesNothing[Test]() {
   asked = (Request request) -> after(none, [(noon, Asked(ticket = 7, request))])
-  Test.assertEqual((none, [Reply(ticket = 7, answer = Err(NoSuchSite(3)))]), asked(Forget(3)))
+  Test.assertEqual(([Reply(ticket = 7, answer = Err(NoSuchSite(3)))], none), asked(Forget(3)))
   Test.assertEqual(
-    (none, [Reply(ticket = 7, answer = Err(NotAnAddress("ftp://a")))]),
+    ([Reply(ticket = 7, answer = Err(NotAnAddress("ftp://a")))], none),
     asked(Watch(NewSite(...example, url = "ftp://a")))
   )
   Test.assertEqual(
-    (none, [Reply(ticket = 7, answer = Err(TooOften(everySeconds = 1)))]),
+    ([Reply(ticket = 7, answer = Err(TooOften(everySeconds = 1)))], none),
     asked(Watch(NewSite(...example, everySeconds = 1)))
   )
 }
 
 aSiteIsCheckedAgainWhenItsTimeHasCome[Test]() {
-  (monitor, _) = after(none, [
+  (_, monitor) = after(none, [
     (noon, Asked(ticket = 1, request = Watch(example))),
     (later(1), Checked(id = 1, check = found(noon, Up(status = 200))))
   ])
   Test.assertEqual(Some(later(60)), Monitor.deadline(monitor))
-  (_, early) = after(monitor, [(later(59), Woke)])
+  (early, _) = after(monitor, [(later(59), Woke)])
   Test.assertEqual([], early)
-  (_, actions) = after(monitor, [(later(60), Woke)])
+  (actions, _) = after(monitor, [(later(60), Woke)])
   Test.assertEqual([StartCheck(first)], actions)
 }
 
 onlyAChangeIsAnnounced[Test]() {
-  (up, actions) = after(none, [
+  (actions, up) = after(none, [
     (noon, Asked(ticket = 1, request = Watch(example))),
     (noon, Checked(id = 1, check = found(noon, Up(status = 200))))
   ])
   Test.assertEqual(1, Array.length(actions))
-  (_, again) = after(up, [(later(60), Checked(id = 1, check = found(later(60), Up(status = 204))))])
+  (again, _) = after(up, [(later(60), Checked(id = 1, check = found(later(60), Up(status = 204))))])
   Test.assertEqual([], again)
   down = found(later(60), Down(reason = "status 500"))
-  (_, news) = after(up, [(later(60), Checked(id = 1, check = down))])
+  (news, _) = after(up, [(later(60), Checked(id = 1, check = down))])
   Test.assertEqual(
     [Announce(Report(site = first, checks = [down, found(noon, Up(status = 200))]))],
     news
@@ -132,7 +130,7 @@ Run make(Run run, Move move) {
 }
 
 Run happen(Run run, Instant now, Event<()> event) {
-  (monitor, actions) = Monitor.step(run.monitor, now, event)
+  (actions, monitor) = Monitor.step(run.monitor, now, event)
   started = Array.filterMap(actions, (action) -> match action {
     StartCheck(site) -> Some(site.id),
     else -> None
@@ -179,7 +177,7 @@ a answering[r](a fn[Sites, r]() run) {
   (result, _) = runState(none, () -> match run() {
     Sites.all() -> Monitor.reports(State.get()),
     Sites.ask(request) -> State.modify((monitor) -> {
-      (changed, actions) = Monitor.step(monitor, noon, Asked(ticket = (), request))
+      (actions, changed) = Monitor.step(monitor, noon, Asked(ticket = (), request))
       answers = Array.filterMap(actions, (action) -> match action {
         Reply(answer, ...) -> Some(answer),
         else -> None

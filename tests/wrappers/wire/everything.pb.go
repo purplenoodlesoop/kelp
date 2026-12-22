@@ -808,12 +808,14 @@ const file_everything_proto_rawDesc = "" +
 	"\n" +
 	"LEVEL_HIGH\x10\n" +
 	"\x12\x1b\n" +
-	"\x0eLEVEL_NEGATIVE\x10\xff\xff\xff\xff\xff\xff\xff\xff\xff\x012\xe9\x01\n" +
+	"\x0eLEVEL_NEGATIVE\x10\xff\xff\xff\xff\xff\xff\xff\xff\xff\x012\xd7\x02\n" +
 	"\x04Talk\x12<\n" +
 	"\x04Echo\x12\x19.everything.v1.Everything\x1a\x19.everything.v1.Everything\x125\n" +
 	"\x05Count\x12\x14.everything.v1.Inner\x1a\x14.everything.v1.Inner0\x01\x122\n" +
-	"\x04Fail\x12\x14.everything.v1.Inner\x1a\x14.everything.v1.Inner\x128\n" +
-	"\x06Upload\x12\x14.everything.v1.Inner\x1a\x16.everything.v1.Nothing(\x01B\x1bZ\x19example.org/wrappers/wireb\x06proto3"
+	"\x04Fail\x12\x14.everything.v1.Inner\x1a\x14.everything.v1.Inner\x123\n" +
+	"\x03Sum\x12\x14.everything.v1.Inner\x1a\x14.everything.v1.Inner(\x01\x128\n" +
+	"\x06Double\x12\x14.everything.v1.Inner\x1a\x14.everything.v1.Inner(\x010\x01\x127\n" +
+	"\aMissing\x12\x14.everything.v1.Inner\x1a\x16.everything.v1.NothingB\x1bZ\x19example.org/wrappers/wireb\x06proto3"
 
 var (
 	file_everything_proto_rawDescOnce sync.Once
@@ -864,13 +866,17 @@ var file_everything_proto_depIdxs = []int32{
 	2,  // 17: everything.v1.Talk.Echo:input_type -> everything.v1.Everything
 	3,  // 18: everything.v1.Talk.Count:input_type -> everything.v1.Inner
 	3,  // 19: everything.v1.Talk.Fail:input_type -> everything.v1.Inner
-	3,  // 20: everything.v1.Talk.Upload:input_type -> everything.v1.Inner
-	2,  // 21: everything.v1.Talk.Echo:output_type -> everything.v1.Everything
-	3,  // 22: everything.v1.Talk.Count:output_type -> everything.v1.Inner
-	3,  // 23: everything.v1.Talk.Fail:output_type -> everything.v1.Inner
-	4,  // 24: everything.v1.Talk.Upload:output_type -> everything.v1.Nothing
-	21, // [21:25] is the sub-list for method output_type
-	17, // [17:21] is the sub-list for method input_type
+	3,  // 20: everything.v1.Talk.Sum:input_type -> everything.v1.Inner
+	3,  // 21: everything.v1.Talk.Double:input_type -> everything.v1.Inner
+	3,  // 22: everything.v1.Talk.Missing:input_type -> everything.v1.Inner
+	2,  // 23: everything.v1.Talk.Echo:output_type -> everything.v1.Everything
+	3,  // 24: everything.v1.Talk.Count:output_type -> everything.v1.Inner
+	3,  // 25: everything.v1.Talk.Fail:output_type -> everything.v1.Inner
+	3,  // 26: everything.v1.Talk.Sum:output_type -> everything.v1.Inner
+	3,  // 27: everything.v1.Talk.Double:output_type -> everything.v1.Inner
+	4,  // 28: everything.v1.Talk.Missing:output_type -> everything.v1.Nothing
+	23, // [23:29] is the sub-list for method output_type
+	17, // [17:23] is the sub-list for method input_type
 	17, // [17:17] is the sub-list for extension type_name
 	17, // [17:17] is the sub-list for extension extendee
 	0,  // [0:17] is the sub-list for field type_name

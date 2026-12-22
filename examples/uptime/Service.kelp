@@ -73,7 +73,7 @@ own[Async, SiteStore, Clock, Log, State<Monitor>](
   match next(events, Monitor.deadline(monitor)) {
     None -> (),
     Some(event) -> {
-      (changed, actions) = Monitor.step(monitor, Clock.now(), event)
+      (actions, changed) = Monitor.step(monitor, Clock.now(), event)
       State.update((_) -> changed)
       Foldable.forEach(actions, (action) -> perform(checks, action))
       own(changed, events, checks)

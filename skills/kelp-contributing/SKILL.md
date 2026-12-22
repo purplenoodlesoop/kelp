@@ -35,6 +35,7 @@ Repository: `github.com/purplenoodlesoop/kelp`.
 | `std/Std/` | the standard library, in Kelp |
 | `doc/std-api/` | its approved API |
 | `lib/Lib/` | wrapper libraries |
+| `nix/`, `template/` | `kelp.lib.project`, and what `nix flake init` gives |
 | `tests/` | end-to-end cases |
 | `skills/` | these skills |
 
@@ -49,7 +50,9 @@ nix develop -c go run ./cmd/kelp fmt std lib examples
 nix flake check                           # the gate: build, tests, formatting
 ```
 
-`nix flake check` only sees files git tracks. The README is the project's public
+One end-to-end case is `go test ./tests -run 'TestEndToEnd/<name>$'`. The library is
+embedded in the compiler: after a change in `std/` or `lib/`, build `kelp` again
+before you try it. `nix flake check` only sees files git tracks. The README is the project's public
 status: a merge that changes what works updates its table and date.
 
 ## A compiler bug
@@ -66,6 +69,10 @@ Reduce it to a small program, add a case `tests/<name>/` with `Main.kelp` and
 
 Run `go test ./tests -update` to fill in the results, then read them: it also
 records a failing test.
+
+`case.json` holds the code, the place and the message of an error, not its notes
+and fixes. Those are tested beside the checker, in `internal/check/testdata/` (golden
+files, `-update` again) and `TestFixes`.
 
 ## The standard library
 
@@ -93,8 +100,11 @@ extremes, NaN). A promised crash is a `run` case in
 
 Every ```` ```kelp ```` block is compiled and tested by `tests/skills_test.go`;
 its comment explains the forms (`g/Name.kelp` for several modules,
-`error=E0300` for code that must be rejected). When a feature lands, change the
-skills in the same pull request, and write only what works.
+`error=E0300` for code that must be rejected,
+`from=lib/Lib/X.kelp` for a piece of a library). When a feature lands, change the
+skills in the same pull request, and write only what works. A new module of `Std` is
+listed in `skills/kelp/references/library.md` and one of `Lib` in
+`skills/kelp-wrappers/SKILL.md`; the tests ask for it.
 
 ## Before a pull request
 

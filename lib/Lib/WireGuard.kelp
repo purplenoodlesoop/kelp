@@ -1,0 +1,223 @@
+/// The WireGuard interfaces of a Linux kernel, over `golang.zx2c4.com/wireguard/wgctrl`. The
+/// interface itself, its addresses and routes are `Lib.Network`'s.
+
+import Lib.Ip (Endpoint, Prefix)
+import Lib.Key (Key)
+import Lib.X25519 (PrivateKey, PublicKey)
+import Std.Array
+import Std.Go
+import Std.Int
+import Std.Time (Duration, Instant)
+import Std.UInt16
+import go "errors" as Errors
+import go "golang.zx2c4.com/wireguard/wgctrl" as Wgctrl
+import go "golang.zx2c4.com/wireguard/wgctrl/wgtypes" as Wgtypes
+import go "io/fs" as Fs
+import go "net" as Net
+import go "net/netip" as Netip
+import go "time" as GoTime
+
+/// The kernel's WireGuard. `run` handles it for real.
+effect WireGuard {
+  Result<WireGuardError, Device> read(String interface),
+  /// Everything in the change happens in one call to the kernel, peers in order.
+  Result<WireGuardError, ()> change(String interface, DeviceChange change)
+}
+
+type WireGuardError =
+  | NoSuchInterface(String interface)
+  /// The program may not: it needs `CAP_NET_ADMIN`.
+  | WireGuardDenied
+  | WireGuardFailed(String message)
+
+/// An interface as it is now.
+type Device(Option<PrivateKey> privateKey, UInt16 listenPort, Array<Peer> peers)
+
+/// A peer as it is now.
+type Peer(
+  PublicKey publicKey,
+  Option<Key> presharedKey,
+  Option<Endpoint> endpoint,
+  /// The last handshake to the nanosecond, `None` when there was none.
+  Option<Instant> handshake,
+  /// How many bytes came from it and went to it, what WireGuard adds included.
+  Int received,
+  Int sent,
+  Array<Prefix> allowed,
+  Option<Duration> keepalive
+)
+
+/// What to change on an interface. `None` leaves a thing as it is.
+type DeviceChange(Option<PrivateKey> privateKey, Option<UInt16> listenPort, Array<PeerChange> peers)
+
+type PeerChange =
+  /// Adds the peer, or changes the one that is there.
+  | SetPeer(PublicKey publicKey, PeerSettings settings)
+  /// Nothing happens when it is not there.
+  | RemovePeer(PublicKey publicKey)
+
+/// What to set on a peer. `None` leaves a thing as it is; `allowed` replaces the whole list. To take
+/// a pre-shared key away, remove the peer and add it again without one.
+type PeerSettings(
+  Option<Key> presharedKey,
+  Option<Endpoint> endpoint,
+  Option<Array<Prefix>> allowed,
+  Option<Duration> keepalive
+)
+
+/// Settings that change nothing: `PeerSettings(...WireGuard.unchanged, endpoint = Some(at))`.
+PeerSettings unchanged =
+  PeerSettings(presharedKey = None, endpoint = None, allowed = None, keepalive = None)
+
+/// The changes that remove a peer and add it again as it was, with this pre-shared key, so its next
+/// packet starts a handshake.
+Array<PeerChange> restarted(Peer peer, Key presharedKey) {
+  settings = PeerSettings(
+    presharedKey = Some(presharedKey),
+    endpoint = peer.endpoint,
+    allowed = Some(peer.allowed),
+    keepalive = peer.keepalive
+  )
+  [RemovePeer(publicKey = peer.publicKey), SetPeer(publicKey = peer.publicKey, settings)]
+}
+
+/// Handles `WireGuard` in the kernel.
+a run[Go, r](a fn[WireGuard, r]() action) {
+  match action() {
+    WireGuard.read(interface) -> _asked(interface, (client) -> _device(client.Device(interface))),
+    WireGuard.change(interface, change) ->
+      _asked(interface, (client) -> client.ConfigureDevice(interface, _config(change)))
+  }
+}
+
+String errorMessage(WireGuardError error) {
+  match error {
+    NoSuchInterface(interface) -> "there is no WireGuard interface ${Show.show(interface)}",
+    WireGuardDenied -> "not allowed to use WireGuard: CAP_NET_ADMIN is missing",
+    WireGuardFailed(message) -> message
+  }
+}
+
+Result<WireGuardError, a> _asked[Go](
+  String interface,
+  a fn[Go, Fail<Go.Error>](Go.Ptr<Wgctrl.Client>) question
+) {
+  match try(() -> using(Wgctrl.New, (client) -> client.Close(), question)) {
+    Ok(answer) -> Ok(answer),
+    Err(error) -> Err(_errorOf(interface, error))
+  }
+}
+
+WireGuardError _errorOf[Go](String interface, Go.Error error) {
+  if Errors.Is(error, Fs.ErrNotExist) {
+    NoSuchInterface(interface)
+  } else if Errors.Is(error, Fs.ErrPermission) {
+    WireGuardDenied
+  } else {
+    WireGuardFailed(message = Go.errorMessage(error))
+  }
+}
+
+// ---------------------------------------------------------------------------
+// From the kernel
+
+Device _device[Go](Go.Ptr<Wgtypes.Device> read) {
+  Device(
+    privateKey = if _isSet(read.PrivateKey) {
+      X25519.parsePrivate(secret(read.PrivateKey.String()))
+    } else {
+      None
+    },
+    listenPort = getOr(UInt16.fromInt(read.ListenPort), 0),
+    peers = Array.filterMap(Go.sliceToArray(read.Peers), _peer)
+  )
+}
+
+Option<Peer> _peer[Go](Wgtypes.Peer read) {
+  Functor.map(X25519.parse(read.PublicKey.String()), (publicKey) -> Peer(
+    publicKey,
+    presharedKey =
+      if _isSet(read.PresharedKey) { Key.parse(secret(read.PresharedKey.String())) } else { None },
+    endpoint = Monad.flatMap(Go.optional(read.Endpoint), _endpoint),
+    handshake = _handshake(read.LastHandshakeTime),
+    received = read.ReceiveBytes,
+    sent = read.TransmitBytes,
+    allowed = Array.filterMap(Go.sliceToArray(read.AllowedIPs), (network) ->
+      Ip.parsePrefix(network.String())
+    ),
+    keepalive = match read.PersistentKeepaliveInterval.Milliseconds() {
+      0 -> None,
+      else interval -> Some(Time.milliseconds(interval))
+    }
+  ))
+}
+
+// The kernel writes a key that is not there as zeros.
+Bool _isSet[Go](Wgtypes.Key key) {
+  Wgtypes.Key none = Wgtypes.Key(Go.arrayToFixed(Array.repeat(0, 32)))
+  key.String() != none.String()
+}
+
+Option<Instant> _handshake[Go](GoTime.Time time) {
+  if time.IsZero() || time.UnixNano() == 0 {
+    None
+  } else {
+    Time.parse(time.UTC().Format(GoTime.RFC3339Nano))
+  }
+}
+
+Option<Endpoint> _endpoint[Go](Go.Ptr<Net.UDPAddr> address) {
+  read = address.AddrPort()
+  ip = read.Addr().Unmap().WithZone("")
+  Ip.parseEndpoint(Netip.AddrPortFrom(ip, read.Port()).String())
+}
+
+// ---------------------------------------------------------------------------
+// To the kernel
+
+Wgtypes.Config _config[Go, Fail<Go.Error>](DeviceChange change) {
+  Wgtypes.Config(
+    PrivateKey = match change.privateKey {
+      Some(key) -> _key(expose(X25519.formatPrivate(key))),
+      None -> Go.nil
+    },
+    ListenPort = match change.listenPort {
+      Some(port) -> Go.ptr(Go.fromInt(Int.fromUInt16(port))),
+      None -> Go.nil
+    },
+    Peers = Go.arrayToSlice(Functor.map(change.peers, _peerConfig))
+  )
+}
+
+Wgtypes.PeerConfig _peerConfig[Go, Fail<Go.Error>](PeerChange change) {
+  match change {
+    RemovePeer(publicKey) ->
+      Wgtypes.PeerConfig(PublicKey = Wgtypes.ParseKey(X25519.format(publicKey)), Remove = True),
+    SetPeer(publicKey, settings) -> Wgtypes.PeerConfig(
+      PublicKey = Wgtypes.ParseKey(X25519.format(publicKey)),
+      PresharedKey = match settings.presharedKey {
+        Some(key) -> _key(expose(Key.format(key))),
+        None -> Go.nil
+      },
+      Endpoint = match settings.endpoint {
+        Some(endpoint) -> Net.UDPAddrFromAddrPort(Netip.ParseAddrPort(Ip.formatEndpoint(endpoint))),
+        None -> Go.nil
+      },
+      PersistentKeepaliveInterval = match settings.keepalive {
+        Some(interval) -> Go.ptr(GoTime.Duration(Time.toMilliseconds(interval) * 1_000_000)),
+        None -> Go.nil
+      },
+      ReplaceAllowedIPs = settings.allowed != None,
+      AllowedIPs = Go.arrayToSlice(Functor.map(getOr(settings.allowed, []), _network))
+    )
+  }
+}
+
+Go.Ptr<Wgtypes.Key> _key[Go, Fail<Go.Error>](String text) {
+  Go.ptr(Wgtypes.ParseKey(text))
+}
+
+Net.IPNet _network[Go, Fail<Go.Error>](Prefix prefix) {
+  (_, network) = Net.ParseCIDR(Ip.formatPrefix(prefix))
+  Go.deref(network)
+}

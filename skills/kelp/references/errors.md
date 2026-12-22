@@ -141,6 +141,18 @@ import Std.Time
 Int one = 1
 ```
 
+When the import is what is missing, the note says so, and `--json` carries the
+edit:
+
+- `Array.length(xs)` without the module: add `import Std.Array`. The same holds
+  for `String`, `Char` and the number types.
+- A type, class or effect of an imported module, written bare and not listed:
+  add it to the import's list, `import Std.Chan (Chan)`,
+  `import Std.Json (Json, ToJson)`.
+
+The other notes of E0200 guess. `Lines is not a module ... import Std.Lines` for
+a module of your own means `import Lines`.
+
 E0214, a name bound twice. Choose a new name.
 
 `the effect Test has no operation forAll`: add `import Std.Test`.
@@ -187,7 +199,12 @@ Bool same(Token a, Token b) {
 }
 ```
 
-E0305, ambiguous type: nothing says which type is meant. Bind it with a type.
+`expected Array<A>, found Array<Array<?a>>` at `Traversable.traverse`: the function
+does not return an `Option` or `Result`. For one with effects or `Fail`, use
+`Functor.map`.
+
+E0305, ambiguous type: nothing says which type is meant. Bind it with a type; give
+a lambda's parameter one, `(BadRow bad) -> bad.line`.
 
 ```kelp error=E0305
 Bool f() {
@@ -239,13 +256,19 @@ User f() {
 }
 ```
 
+E0134, a type inside a pattern: `(Int a, b) = pair` is not allowed. Bind the pair
+first, or each part.
+
 E0314: a field left out of a pattern or a value; in a pattern add `...`.
 
 ## Effects
 
 E0400, an effect is used and not listed. Add it to the brackets of the
 function and of its callers, or handle it with a `match`. A call into Go needs
-`Go` unless the compiler proves the function pure.
+`Go` unless the compiler proves the function pure. In the function given to
+`mapError`, which is pure, nothing can be added: use `match try(...)`. In a
+handler's arm, let the function it calls handle the failure instead of adding
+`Fail` around the `match`.
 
 ```kelp error=E0400
 effect Log {
