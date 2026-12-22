@@ -14,7 +14,19 @@ Option<Float> parse(String text)
 /// The nearest float. Whole numbers beyond 2^53 may be rounded.
 Float fromInt(Int value)
 
-/// The same number.
+/// The same number. The smaller integers and `Float32` always fit exactly.
+Float fromInt8(Int8 value)
+
+Float fromInt16(Int16 value)
+
+Float fromInt32(Int32 value)
+
+Float fromUInt8(UInt8 value)
+
+Float fromUInt16(UInt16 value)
+
+Float fromUInt32(UInt32 value)
+
 Float fromFloat32(Float32 value)
 
 /// The whole part, `None` for NaN and for numbers that do not fit in `Int`. To round instead,

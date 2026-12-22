@@ -84,6 +84,13 @@ a mapError[Fail<f>, r](f fn(e) change, a fn[Fail<e>, Fail<f>, r]() action)
 /// The value of the option, failing with the error when it is `None`.
 a orFail[Fail<e>](Option<a> option, e error)
 
+/// The value of the result, failing with its error when there is one: `try` the other way round.
+/// For an effect whose operations return a `Result`.
+a orRaise[Fail<e>](Result<e, a> result)
+
+/// The value of the result, `None` when it is an error, for whoever does not need to know which.
+Option<a> toOption(Result<e, a> result)
+
 /// The value of the option, or the fallback when it is `None`. The fallback is evaluated either
 /// way.
 a getOr(Option<a> option, a fallback)
