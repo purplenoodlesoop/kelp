@@ -94,6 +94,12 @@ Bool send[Go, Async](Connection connection, Bytes bytes) {
   }
 }
 
+/// Closes the connection before its action ends. A task that waits in `receive` or `send` on it learns
+/// at once that nothing more comes, which a task that is only cancelled there does not.
+close[Go](Connection connection) {
+  _close(connection.connection)
+}
+
 String errorMessage(SocketError error) {
   match error {
     SocketTaken(path) -> "something else is at ${path}",
