@@ -5,10 +5,6 @@ Main.kelp:2:3: error[E0221]: string interpolation is part of the language but no
 Main.kelp:6:3: error[E0221]: a character literal is part of the language but not built yet
 6 |   'a'
   |   ^~~
-Main.kelp:9:11: error[E0300]: Known is a class, not a type
-9 | Int label(Known<"id"> x) {
-  |           ^~~~~~~~~~~
-    note: a class constraint goes in the requirements: [Known<a>]
-Main.kelp:13:1: error[E0221]: the type Float32 is part of the language but not built yet
-13 | Float32 narrow = 1.5
-   | ^~~~~~~
+Main.kelp:9:1: error[E0221]: the type Float32 is part of the language but not built yet
+9 | Float32 narrow = 1.5
+  | ^~~~~~~

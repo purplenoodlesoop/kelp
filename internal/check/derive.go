@@ -27,9 +27,13 @@ import (
 type derivedInst struct {
 	info *types.InstanceInfo
 	core *core.Instance
-	busy bool
-	fail *deriveFail
+	// paths say, per requirement in the context, which part has it.
+	paths []string
+	busy  bool
+	fail  *deriveFail
 }
+
+const theTuple = "the tuple"
 
 // deriveFail says which part of a type has no instance.
 type deriveFail struct {
@@ -290,9 +294,12 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 
 	in := &solver{c: c, span: s.span, into: d}
 	k := types.Constraint{Class: class, Type: shape.view}
-	where := "the type " + s.c.show(t)[0]
-	if shape.data != nil {
-		where = shape.data.Name.Name
+	where := "the record"
+	switch shape.typ.(type) {
+	case *types.Tuple:
+		where = theTuple
+	case *types.Con, *types.App:
+		where = shape.label.Name
 	}
 	in.path = []string{where}
 	dict := in.entail(k, k, 0)
@@ -362,7 +369,7 @@ func (g *derivation) settle(root *derivedInst) {
 
 // need returns the dictionary of a requirement on one of the instance's own
 // variables, adding the requirement if it is new.
-func (d *derivedInst) need(c *checker, k types.Constraint) core.Dict {
+func (d *derivedInst) need(c *checker, k types.Constraint, path string) core.Dict {
 	for _, g := range c.closeGivens(givensOf(d.core.Context)) {
 		if g.c.Class == k.Class && types.Equal(g.c.Type, k.Type) {
 			return g.dict
@@ -371,6 +378,7 @@ func (d *derivedInst) need(c *checker, k types.Constraint) core.Dict {
 	v := c.freshDictVar(k)
 	d.info.Context = append(d.info.Context, k)
 	d.core.Context = append(d.core.Context, v)
+	d.paths = append(d.paths, path)
 	return &core.DictRef{Var: v}
 }
 
