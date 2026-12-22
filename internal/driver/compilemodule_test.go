@@ -71,7 +71,7 @@ func TestSelectedRuntimeFilesDeclareNamesOnce(t *testing.T) {
 		if err := os.WriteFile(name, f.Content, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		ok, err := selected(name)
+		ok, err := goBuildSelects(name)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -290,9 +290,9 @@ func (b *moduleBuild) compileGo(pkg, name string, src []byte, cfg map[string]str
 	return b.compileFiles(pkg, []emit.File{{Path: name, Content: src}}, cfg, to)
 }
 
-// selected reports whether "go build" would compile a file: of files such as
+// goBuildSelects reports whether "go build" would compile a file: of files such as
 // chan_race.go and chan_norace.go, only the one whose build constraint holds.
-func selected(name string) (bool, error) {
+func goBuildSelects(name string) (bool, error) {
 	return build.Default.MatchFile(filepath.Dir(name), filepath.Base(name))
 }
 
@@ -314,7 +314,7 @@ func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string
 		if err := os.WriteFile(name, f.Content, 0o644); err != nil {
 			return err
 		}
-		if ok, err := selected(name); err != nil {
+		if ok, err := goBuildSelects(name); err != nil {
 			return err
 		} else if ok {
 			args = append(args, name)
