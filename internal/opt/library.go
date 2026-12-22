@@ -87,6 +87,7 @@ var nativeTypes = func() map[string]func(a types.Type) *types.Func {
 		"_arrayAdd":    func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), a, types.Int) },
 		"_arrayAddAll": func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), arrayOf(a)) },
 		"_arrayFit":    func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a)) },
+		"_arrayPush":   func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), a) },
 		"_cellNew":     func(a types.Type) *types.Func { return fn(arrayOf(a), a) },
 		"_cellGet":     func(a types.Type) *types.Func { return fn(a, arrayOf(a)) },
 		"_cellSet":     func(a types.Type) *types.Func { return fn(types.Unit, arrayOf(a), a) },
@@ -95,17 +96,55 @@ var nativeTypes = func() map[string]func(a types.Type) *types.Func {
 
 // native calls a native for the element type elem. Most are in rt/release.go.
 func (w *writer) native(name string, elem types.Type, args ...core.Expr) core.Expr {
-	q := preludeName(name)
-	d := w.r.defs[q]
-	if d == nil {
-		v := &types.Var{Name: "a", ID: 0, Kind: types.KStar}
-		d = &core.Def{Name: q, Span: w.at, Native: true, Scheme: &types.Scheme{Vars: []*types.Var{v}, Type: nativeTypes[name](v)}}
-		w.r.defs[q] = d
-	}
+	d := w.nativeDef(preludeName(name))
+	q := d.Name
 	ft := nativeTypes[name](elem)
 	return &core.Call{Info: w.info(ft.Result), Args: args, Fn: &core.Global{
 		Info: w.info(ft), Name: q, Arity: len(args), TypeArgs: []types.Type{elem}, Scheme: d.Scheme,
 	}}
+}
+
+// nativeDef returns the definition of a native, also of one that the library
+// does not declare.
+func (w *writer) nativeDef(q types.QName) *core.Def {
+	d := w.r.defs[q]
+	if d == nil {
+		d = &core.Def{Name: q, Span: w.at, Native: true, Scheme: loopScheme(q.Name)}
+		if make := nativeTypes[q.Name]; make != nil {
+			v := &types.Var{Name: "a", ID: 0, Kind: types.KStar}
+			d.Scheme = &types.Scheme{Vars: []*types.Var{v}, Type: make(v)}
+		}
+		if d.Scheme == nil {
+			fail("no native %s", q)
+		}
+		w.r.defs[q] = d
+		w.r.nativeSet = nil
+	}
+	return d
+}
+
+// loopScheme is the type of a loop that fusion makes in a program without it.
+// It is always written out, since the function it takes is known.
+func loopScheme(name string) *types.Scheme {
+	a, b := &types.Var{Name: "a", ID: 0, Kind: types.KStar}, &types.Var{Name: "b", ID: 1, Kind: types.KStar}
+	row := &types.Var{Name: "r", ID: 2, Kind: types.KEffectRow}
+	fn := func(row *types.EffectRow, result types.Type, params ...types.Type) *types.Func {
+		return &types.Func{Params: params, Result: result, Effects: row}
+	}
+	pure, open := types.PureRow(), &types.EffectRow{Tail: row}
+	switch name {
+	case "_arrayFold":
+		return &types.Scheme{Vars: []*types.Var{a, b, row}, Type: fn(open, b, arrayOf(a), b, fn(open, b, b, a))}
+	case "_arrayMap":
+		return &types.Scheme{Vars: []*types.Var{a, b, row}, Type: fn(open, arrayOf(b), arrayOf(a), fn(open, b, a))}
+	case "_countFold": // over the numbers from 0 up to a count
+		return &types.Scheme{Vars: []*types.Var{b, row}, Type: fn(open, b, types.Int, b, fn(open, b, b, types.Int))}
+	case "_arrayCollect": // the function adds to the array, given how many items are still to come
+		return &types.Scheme{Vars: []*types.Var{a, b}, Type: fn(pure, arrayOf(b), arrayOf(a), fn(pure, arrayOf(b), arrayOf(b), a, types.Int))}
+	case "_countCollect":
+		return &types.Scheme{Vars: []*types.Var{b}, Type: fn(pure, arrayOf(b), types.Int, fn(pure, arrayOf(b), arrayOf(b), types.Int, types.Int))}
+	}
+	return nil
 }
 
 func arrayOf(t types.Type) types.Type { return types.Apply(types.Array, t) }
@@ -130,18 +169,33 @@ func (w *writer) ref(d *core.Def) core.Expr {
 	return &core.Global{Info: w.info(d.Scheme.Type), Name: d.Name, Arity: len(d.Params), Scheme: d.Scheme}
 }
 
-// overItems writes "go(items, f, out, i)": a loop over an array that begins
-// with out, changes it with step and ends with last.
+func isInt(t types.Type) bool { return types.Equal(t, types.Int) }
+
+// length is the number of rounds of a loop over xs, an array or a count.
+func (w *writer) length(xs core.Expr) core.Expr {
+	if t := core.TypeOf(xs); !isInt(t) {
+		return w.native("_arrayLength", elemOf(t), xs)
+	}
+	return xs
+}
+
+// overItems writes "go(items, f, out, i)": a loop over an array,
+// or over the numbers below a count, that begins with out, changes it with step and ends with last.
 func (w *writer) overItems(d *core.Def, out types.Type, first, last func(xs, out core.Expr) core.Expr, step func(xs core.Expr, f *core.Var, out, item, i core.Expr) core.Expr, params []*core.Var, items, f *core.Var) *core.Def {
 	xs, g, acc, i := w.v("items", items.Type), w.v("f", f.Type), w.v("out", out), w.v("i", types.Int)
 	loop := w.def(d, "$loop", []*core.Var{xs, g, acc, i}, w.fn.Result, true)
-	item := w.v("item", elemOf(items.Type))
+	in, at := types.Type(types.Int), w.use(i)
+	if !isInt(items.Type) {
+		in = elemOf(items.Type)
+		at = w.native("_arrayAt", in, w.use(xs), w.use(i))
+	}
+	item := w.v("item", in)
 	loop.Body = &core.If{
 		Info: w.info(w.fn.Result),
-		Cond: w.prim("<", types.Bool, w.use(i), w.native("_arrayLength", elemOf(items.Type), w.use(xs))),
+		Cond: w.prim("<", types.Bool, w.use(i), w.length(w.use(xs))),
 		Then: w.block(
 			w.call(w.ref(loop), w.use(xs), w.use(g), step(w.use(xs), g, w.use(acc), w.use(item), w.use(i)), w.prim("+", types.Int, w.use(i), w.int(1))),
-			w.let(item, w.native("_arrayAt", elemOf(items.Type), w.use(xs), w.use(i))),
+			w.let(item, at),
 		),
 		Else: last(w.use(xs), w.use(acc)),
 	}
@@ -164,29 +218,25 @@ var libraryLoops map[string]func(w *writer, d *core.Def) *core.Def
 
 func init() {
 	libraryLoops = map[string]func(w *writer, d *core.Def) *core.Def{
-		"Std.Prelude._arrayFold": func(w *writer, d *core.Def) *core.Def {
-			ps := w.params("items", "initial", "step")
-			return w.overItems(d, w.fn.Result, func(_, _ core.Expr) core.Expr { return w.use(ps[1]) }, same,
-				func(_ core.Expr, f *core.Var, out, item, _ core.Expr) core.Expr { return w.call(w.use(f), out, item) }, ps, ps[0], ps[2])
-		},
-		"Std.Prelude._arrayMap": func(w *writer, d *core.Def) *core.Def {
-			ps := w.params("items", "change")
-			out, el := w.fn.Result, elemOf(w.fn.Result)
-			return w.overItems(d, out,
-				func(xs, _ core.Expr) core.Expr {
-					return w.native("_arrayMake", el, w.native("_arrayLength", elemOf(ps[0].Type), xs))
-				}, same,
-				func(_ core.Expr, f *core.Var, out, item, i core.Expr) core.Expr {
-					return w.native("_arraySet", el, out, i, w.call(w.use(f), item))
-				}, ps, ps[0], ps[1])
-		},
+		"Std.Prelude._arrayFold":    foldLoop,
+		"Std.Prelude._countFold":    foldLoop,
+		"Std.Prelude._arrayCollect": collectLoop,
+		"Std.Prelude._countCollect": collectLoop,
+		"Std.Prelude._arrayMap":     mapLoop,
+		"Std.Array._build":          mapLoop,
 		"Std.Prelude._arrayFlatMap": func(w *writer, d *core.Def) *core.Def {
 			ps := w.params("items", "change")
 			out, el := w.fn.Result, elemOf(w.fn.Result)
 			return w.overItems(d, out,
 				func(_, _ core.Expr) core.Expr { return w.native("_arrayMake", el, w.int(0)) }, same,
 				func(_ core.Expr, f *core.Var, out, item, _ core.Expr) core.Expr {
-					return w.native("_arrayAddAll", el, out, w.call(w.use(f), item))
+					// Each branch of the function adds by itself: it may give a short array.
+					ys := w.v("more", w.fn.Result)
+					add := w.native("_arrayAddAll", el, out, w.use(ys))
+					w.r.repeat[add], w.r.varUses[ys] = true, 1
+					return &core.Match{Info: w.info(w.fn.Result), Scrutinee: w.call(w.use(f), item), Arms: []*core.Arm{{
+						Span: w.at, Pat: &core.PVar{Info: w.info(ys.Type), Var: ys}, Body: add,
+					}}}
 				}, ps, ps[0], ps[1])
 		},
 		"Std.Array.filter": func(w *writer, d *core.Def) *core.Def {
@@ -212,6 +262,33 @@ func init() {
 		},
 		"Std.Prelude.runState": runState,
 	}
+}
+
+func foldLoop(w *writer, d *core.Def) *core.Def {
+	ps := w.params("items", "initial", "step")
+	return w.overItems(d, w.fn.Result, func(_, _ core.Expr) core.Expr { return w.use(ps[1]) }, same,
+		func(_ core.Expr, f *core.Var, out, item, _ core.Expr) core.Expr { return w.call(w.use(f), out, item) }, ps, ps[0], ps[2])
+}
+
+func mapLoop(w *writer, d *core.Def) *core.Def {
+	ps := w.params("items", "change")
+	el := elemOf(w.fn.Result)
+	return w.overItems(d, w.fn.Result,
+		func(xs, _ core.Expr) core.Expr { return w.native("_arrayMake", el, w.length(xs)) }, same,
+		func(_ core.Expr, f *core.Var, out, item, i core.Expr) core.Expr {
+			return w.native("_arraySet", el, out, i, w.call(w.use(f), item))
+		}, ps, ps[0], ps[1])
+}
+
+func collectLoop(w *writer, d *core.Def) *core.Def {
+	ps := w.params("items", "add")
+	el := elemOf(w.fn.Result)
+	return w.overItems(d, w.fn.Result,
+		func(_, _ core.Expr) core.Expr { return w.native("_arrayNone", el) },
+		func(_, out core.Expr) core.Expr { return w.native("_arrayFit", el, out) },
+		func(xs core.Expr, f *core.Var, out, item, i core.Expr) core.Expr {
+			return w.call(w.use(f), out, item, w.prim("-", types.Int, w.length(xs), i))
+		}, ps, ps[0], ps[1])
 }
 
 // overThree is overItems for the three functions of _filterMap.

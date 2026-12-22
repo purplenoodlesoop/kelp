@@ -123,11 +123,19 @@ func (r *reducer) dictFn(x core.Expr, c *ctx) core.Expr {
 }
 
 func (r *reducer) callGlobal(x *core.Call, g *core.Global, vs []*val, c *ctx, b *builder, k kont) {
-	info := c.info(x)
 	d := r.defs[g.Name]
 	if d == nil {
 		fail("no definition of %s", g.Name)
 	}
+	if d.Native && (r.knownItems(x, g, vs, c, b, k) || !r.unfused[x] && r.fuse(x, g, vs, c, b, k)) {
+		return
+	}
+	r.callDef(x, g, d, vs, c, b, k)
+}
+
+// callDef calls a definition, or its copy in core.
+func (r *reducer) callDef(x *core.Call, g *core.Global, d *core.Def, vs []*val, c *ctx, b *builder, k kont) {
+	info := c.info(x)
 	if d.Native && slices.ContainsFunc(vs, func(v *val) bool { return v.lam != nil }) {
 		if l := r.libraryCopy(d, g.TypeArgs); l != nil {
 			d = l
@@ -149,7 +157,7 @@ func (r *reducer) callGlobal(x *core.Call, g *core.Global, vs []*val, c *ctx, b 
 	t := &target{name: d.Name, params: d.Params, body: d.Body, typ: d.Scheme.Type.(*types.Func), ctx: &ctx{}, def: d}
 	if !r.recursive[d.Name] && c.depth < maxDepth && c.fn.size < maxFunction && x.Literal == nil {
 		size := r.size(d.Body)
-		known := slices.ContainsFunc(vs, func(v *val) bool { return v.lam != nil || v.con != nil })
+		known := slices.ContainsFunc(vs, func(v *val) bool { return v.lam != nil || v.con != nil || v.pipe != nil && v.atom == nil })
 		for _, l := range labelsOf(t.typ) {
 			if e := c.ev[typeKey(l)]; e != nil && e.static != nil {
 				known = true

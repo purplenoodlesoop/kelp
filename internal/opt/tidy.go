@@ -355,7 +355,15 @@ func (t *tidier) pure(x core.Expr) bool {
 		return ok
 	case *core.Call:
 		g, isGlobal := x.Fn.(*core.Global)
-		if !isGlobal || !totalNatives[g.Name.String()] || !t.native[g.Name] {
+		if !isGlobal || !t.native[g.Name] {
+			return false
+		}
+		name := g.Name.String()
+		if dividing[name] {
+			if l, isLit := x.Args[1].(*core.Lit); !isLit || !isNonzero(l) {
+				return false
+			}
+		} else if !totalNatives[name] && !inRangeNatives[name] {
 			return false
 		}
 		core.Children(x, each)

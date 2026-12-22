@@ -15,6 +15,8 @@ func N_Std_Prelude__arrayAdd[A any](xs []A, x A, room int64) []A { return add(xs
 func N_Std_Prelude__arrayAddAll[A any](xs, ys []A) []A           { return append(xs, ys...) }
 func N_Std_Prelude__arrayFit[A any](xs []A) []A                  { return fit(xs) }
 
+func N_Std_Prelude__arrayPush[A any](xs []A, x A) []A { return append(xs, x) }
+
 func N_Std_Prelude__cellNew[S any](x S) []S { return []S{x} }
 func N_Std_Prelude__cellGet[S any](c []S) S { return c[0] }
 

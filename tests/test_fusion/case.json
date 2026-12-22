@@ -1,0 +1,33 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "crashesInTheFirstStage",
+        "pure": true,
+        "status": "fail",
+        "line": 7,
+        "message": "Main.kelp:11: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "crashesBeforeTheLoop",
+        "pure": true,
+        "status": "fail",
+        "line": 18,
+        "message": "Main.kelp:19: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "crashesAlthoughUnused",
+        "pure": true,
+        "status": "fail",
+        "line": 23,
+        "message": "Main.kelp:24: integer divide by zero"
+      }
+    ],
+    "diagnostics": []
+  }
+}

@@ -54,11 +54,21 @@ type reducer struct {
 	exits     map[int]*types.DataInfo
 	library   map[string]*core.Def
 	budget    int
+
+	// For fusion: the calls whose arrays are made after all, the pipes with a
+	// stage that is not total, how often the source uses a variable, and arms
+	// that are repeated for every value that reaches them.
+	unfused   map[*core.Call]bool
+	pending   []*val
+	varUses   map[*core.Var]int
+	repeat    map[core.Expr]bool
+	totals    map[totalKey]bool
+	nativeSet map[types.QName]bool
 }
 
 // reduce returns the reduced program. m is not changed.
 func reduce(m *core.Module) *core.Module {
-	dynamic, asNative := map[*core.Handle]bool{}, map[string]bool{}
+	dynamic, asNative, unfused := map[*core.Handle]bool{}, map[string]bool{}, map[*core.Call]bool{}
 	ids := &supply{vars: 1 << 20, handles: 1 << 20} // apart from those of m
 	for {
 		r := &reducer{
@@ -67,11 +77,12 @@ func reduce(m *core.Module) *core.Module {
 			effects: map[types.QName]*types.EffectInfo{}, recursive: map[types.QName]bool{}, uses: map[types.QName]int{},
 			copies: map[types.QName]int{}, numbers: map[any]int{}, sizes: map[core.Expr]int{}, free: map[core.Expr][]*core.Var{},
 			onlyCalls: map[callKey]bool{}, exits: map[int]*types.DataInfo{}, library: map[string]*core.Def{}, budget: 200000 + 2000*len(m.Defs),
+			unfused: unfused, varUses: map[*core.Var]int{}, repeat: map[core.Expr]bool{}, totals: map[totalKey]bool{},
 			out: &core.Module{Name: m.Name, Whole: true, File: m.File, Effects: m.Effects, Tests: m.Tests, Benches: m.Benches},
 		}
-		before := len(dynamic) + len(asNative)
+		before := len(dynamic) + len(asNative) + len(unfused)
 		large := r.try()
-		if r.again && len(dynamic)+len(asNative) > before {
+		if r.again && len(dynamic)+len(asNative)+len(unfused) > before {
 			continue
 		}
 		if large || r.again {
@@ -112,6 +123,9 @@ func (r *reducer) run() {
 		r.effects[e.Name] = e
 	}
 	r.findRecursive()
+	for _, d := range r.in.Defs {
+		r.countUses(d.Params, d.Body)
+	}
 	// Code that is still polymorphic stays as it is.
 	kept := func(x core.Expr) {
 		core.Walk(x, func(x core.Expr) {
@@ -144,6 +158,7 @@ func (r *reducer) run() {
 	for _, t := range r.in.Tests {
 		r.request(t.Def)
 	}
+	r.settlePending()
 	r.out.Roots = r.in.Roots
 	r.out.Data = append(r.out.Data, r.in.Data...)
 	for _, n := range slices.Sorted(maps.Keys(r.exits)) {
@@ -297,6 +312,8 @@ func (r *reducer) atom(c *ctx, b *builder, v *val) core.Expr {
 			v.stub.Value = &y
 		case *core.Tuple:
 			v.stub.Value = &core.Tuple{Info: n.Info, Elems: fs}
+		case *core.Array:
+			v.stub.Value = &core.Array{Info: n.Info, Elems: fs}
 		case *core.Record:
 			y := &core.Record{Info: n.Info}
 			for i, f := range n.Fields {
@@ -307,6 +324,8 @@ func (r *reducer) atom(c *ctx, b *builder, v *val) core.Expr {
 	case v.lam != nil:
 		v.stub.Rec = v.lam.rec != nil
 		v.stub.Value = r.lambda(v.lam, pv.Var)
+	case v.pipe != nil:
+		v.stub.Value = r.makeArray(v)
 	default:
 		fail("a value that is not known")
 	}
@@ -461,6 +480,18 @@ func (r *reducer) evalAll(xs []core.Expr, c *ctx, b *builder) []*val {
 	return out
 }
 
+// evalParts evaluates what a new value holds. Arrays are made, since the
+// value may be taken apart several times.
+func (r *reducer) evalParts(xs []core.Expr, c *ctx, b *builder) []*val {
+	vs := r.evalAll(xs, c, b)
+	for _, v := range vs {
+		if v.pipe != nil {
+			r.atom(c, b, v)
+		}
+	}
+	return vs
+}
+
 func (r *reducer) atoms(c *ctx, b *builder, vs []*val) []core.Expr {
 	if vs == nil {
 		return nil
@@ -484,6 +515,9 @@ func (r *reducer) eval(x core.Expr, c *ctx, b *builder) *val {
 		v := c.env.get(x.Var)
 		if v == nil {
 			fail("the variable %s/%d has no value", x.Var.Name, x.Var.ID)
+		}
+		if v.pipe != nil && r.varUses[x.Var] != 1 {
+			r.atom(c, b, v) // for all its uses
 		}
 		return v
 	case *core.Global:
@@ -527,22 +561,28 @@ func (r *reducer) eval(x core.Expr, c *ctx, b *builder) *val {
 	case *core.Construct:
 		y := *x
 		y.Info, y.TypeArgs = info, c.typList(x.TypeArgs)
-		return r.later(b, "t", info, &val{con: &conVal{node: &y, fields: r.evalAll(x.Args, c, b)}})
+		return r.later(b, "t", info, &val{con: &conVal{node: &y, fields: r.evalParts(x.Args, c, b)}})
 	case *core.Tuple:
-		return r.later(b, "t", info, &val{con: &conVal{node: &core.Tuple{Info: info}, fields: r.evalAll(x.Elems, c, b)}})
+		return r.later(b, "t", info, &val{con: &conVal{node: &core.Tuple{Info: info}, fields: r.evalParts(x.Elems, c, b)}})
 	case *core.Record:
 		y, vs := &core.Record{Info: info}, []*val(nil)
 		for _, f := range x.Fields {
-			vs = append(vs, r.eval(f.Value, c, b))
+			vs = append(vs, r.evalParts([]core.Expr{f.Value}, c, b)...)
 			y.Fields = append(y.Fields, core.Field{Label: f.Label})
 		}
 		return r.later(b, "t", info, &val{con: &conVal{node: y, fields: vs}})
 	case *core.Array:
-		return r.let(b, &core.Array{Info: info, Elems: r.atoms(c, b, r.evalAll(x.Elems, c, b))})
+		return r.later(b, "t", info, &val{con: &conVal{node: &core.Array{Info: info}, fields: r.evalParts(x.Elems, c, b)}})
 	case *core.Lambda:
 		return r.later(b, "f", info, &val{lam: &closure{lam: x, ctx: c}})
 	case *core.Select:
 		rec := r.eval(x.Record, c, b)
+		for rec.set != nil && rec.set[x.Label] == nil {
+			rec = rec.from
+		}
+		if f := rec.set[x.Label]; f != nil {
+			return f
+		}
 		if f := r.fieldOf(rec, x.Label); f != nil {
 			return f
 		}
@@ -552,15 +592,19 @@ func (r *reducer) eval(x core.Expr, c *ctx, b *builder) *val {
 		if rec.con != nil {
 			vs := append([]*val(nil), rec.con.fields...)
 			for _, f := range x.Fields {
-				vs[r.fieldIndex(rec.con, f.Label)] = r.eval(f.Value, c, b)
+				vs[r.fieldIndex(rec.con, f.Label)] = r.evalParts([]core.Expr{f.Value}, c, b)[0]
 			}
 			return r.later(b, "t", info, &val{con: &conVal{node: rec.con.node, fields: vs}})
 		}
-		y := &core.Update{Info: info, Record: r.atom(c, b, rec), Data: x.Data}
+		y, set := &core.Update{Info: info, Record: r.atom(c, b, rec), Data: x.Data}, map[string]*val{}
 		for _, f := range x.Fields {
-			y.Fields = append(y.Fields, core.Field{Label: f.Label, Value: r.atom(c, b, r.eval(f.Value, c, b))})
+			v := r.eval(f.Value, c, b)
+			y.Fields = append(y.Fields, core.Field{Label: f.Label, Value: r.atom(c, b, v)})
+			set[f.Label] = v
 		}
-		return r.let(b, y)
+		v := r.let(b, y)
+		v.from, v.set = rec, set
+		return v
 	case *core.Convert:
 		v := r.eval(x.X, c, b)
 		return r.let(b, &core.Convert{Info: info, X: r.atom(c, b, v)})
