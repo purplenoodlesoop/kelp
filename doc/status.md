@@ -32,7 +32,6 @@ Nothing: everything the parser accepts is built, except what the last section of
 - Wrappers for WireGuard, network interfaces and the firewall; RPC methods whose
   caller sends a stream, and JSON messages.
 - Better error messages, and the skills that document the language for agents.
-- Leaving to Nix what the tools still do themselves.
 
 Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
 channels, `using`, and functions passed to Go that perform effects. Its
