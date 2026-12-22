@@ -553,3 +553,34 @@ every one-variant type is viewed as `Record<fields>` in derivation.
 
 Reason: unnamed fields exist for wrappers and tuples; several of them in a
 declared type let values be swapped by position. Nothing is open.
+
+## One way of doing things, 2026-12-22
+
+The owner asked that everything be written in one way, and that concurrency
+be light.
+
+| Before | After |
+|---|---|
+| `find(id)`; operations in scope unqualified | `UsersRepository.find(id)`, also in handler arms |
+| `Fail`'s operation is `fail` | `Fail.raise`; `fail(x)` is a prelude function |
+| `insert` through an import list, or `Map.insert` | `Map.insert` only |
+| `Array.map`, or `map` from `Functor` | `Functor.map` only |
+| `(a) -> b`, `[r] (a) -> b`, `[] (a) -> b` | `b fn(a)`, `b fn[r](a)`, `b fn(a)` |
+| A parameter's function type without brackets performs any effect | It is pure; a row variable says otherwise |
+| `(String name \| r)`, and a declared type converting to an anonymous one by itself | Neither; `(...user)` converts |
+| External names in anonymous record types | Only in declared types |
+| `State` with `get` and `put`, one lock per `runState`, taken by arms | Atomic `get`, `update`, `modify`; no locks |
+| `Atom`, `Transaction`, `atomically`, `retry()` | Removed |
+| `finally` and `using` | `using` |
+
+Written in because the rules require it: `State.modify`, which returns a value
+with the change, since `update` alone cannot take a number or an item out; a
+module and an effect may share a name; `Each` carries external names over.
+
+Class and effect stay separate: a class's operations are chosen by the type,
+once for the program, and are pure; an effect's are chosen by the caller.
+
+### For the owner
+
+1. **Partial application**, `add(_, 1)`, beside the lambda `(x) -> add(x, 1)`.
+   Recommendation: remove it. It is in the spec until ruled on.

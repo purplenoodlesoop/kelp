@@ -21,7 +21,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 | Evaluation | Strict. Laziness only through an explicit `Lazy<a>` type |
 | Purity | All side effects appear in a function's effect row |
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
-| Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types; a declared type is distinct, an anonymous record type is structural and row-polymorphic |
+| Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types; a declared type is distinct, an anonymous record type is structural |
 | Data | One form for every product: a list of fields in parentheses, named or unnamed, with or without a type name in front (section 4, "Products") |
 | Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, result type first, data in parentheses, requirements in brackets before the parameters, no semicolons or colons |
 | Type classes | Dictionary passing in development builds; automatic whole-program specialization in release builds |
@@ -30,7 +30,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 | Strings | `String` is an abstract Unicode string, represented as the backend's native string |
 | Go import | Automatic from Go type information, trusting (values assumed non-nil, checked at the call boundary) |
 | Foreign data | Go named types are opaque; conversions between Kelp and Go collections copy |
-| Concurrency | Structured concurrency as a built-in effect |
+| Concurrency | Green threads in scopes, immutable data, one atomic `State`, channels; no locks |
+| One way | A thing is written in one way. Operations are called through their effect, methods through their class, functions through their module |
 | Compiler | Written in Go first, self-hosted later |
 | Build | Nix-native, one derivation per module; no import-from-derivation |
 | Tooling | Machine-readable diagnostics, property testing, cached pure tests |
@@ -53,8 +54,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   a discarding binding. Record labels may start with a
   letter of either case, so Go's exported field names can be written; a label
   is recognised by its position.
-- Reserved keywords (12): `import as export opaque type effect class instance
-  match if else abort`. `export` appears only in the re-export form
+- Reserved keywords (13): `import as export opaque type effect class instance
+  fn match if else abort`. `export` appears only in the re-export form
   `export import M (names)` (section 3). `go` and `js` are keywords only
   directly after `import`.
 - There is no `let`, `where`, `handle`, `return`, `test`, `assert`, `data` or
@@ -104,8 +105,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   `opaque type`, `effect`, `class`, `instance`) begins a function or a
   constant, and so begins with a type (the result type, or a constant's type)
   or with the function's name. After the name, `[` begins requirements, `(`
-  the parameters and `=` a constant's value. A function-type result is
-  written in parentheses, `((Int) -> Int) adder(Int n)`; and writing `()` as
+  the parameters and `=` a constant's value. Writing `()` as
   a result type is an error, since a function that returns nothing omits it.
 - A parameter's name is on the same line as its type. An import does not
   wrap onto a second line. `else` is on the same line as the closing brace
@@ -116,7 +116,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   expression.
 - Brackets hold an array, in an expression or a pattern, or a list of
   requirements: in a declaration after the name, in a function type before
-  its parameters, and as the right side of a requirement alias. There is no
+  its parameters, and as the right side of a requirement alias. An empty
+  list of requirements is an error; leave the brackets out. There is no
   index syntax, so the two never meet.
 
 ## 3. Modules
@@ -135,18 +136,26 @@ that a build system can find a module's imports with a line-based scan:
 ```
 import Std.Map
 import Std.Map as M
-import Std.Map (Map, insert, get)
-import Std.Map as M (Map, insert)
+import Std.Map (Map)
+import Std.Map as M (Map)
 import go "net/http" as Http
 import js "preact" as Preact
 ```
 
 `import A.B.C` makes the module available qualified by its last component
-(`C.name`) or by the alias. A parenthesized list also brings those names into
-scope unqualified; importing a type brings its variants. There is no way to
-import everything or to hide names. `export import M (names)` re-exports
-imported names. `import go "path" as Name` imports a Go package (section 9);
+(`C.name`) or by the alias. A parenthesized list also brings types, classes
+and effects into scope by their own names; a type brings its variants, a
+class its methods and an effect its operations. Functions and constants
+cannot be listed: they are always written with their module, `Map.insert`.
+The functions of the prelude and of the module itself are the only ones
+written bare. There is no way to import everything or to hide names. `export
+import M (names)` re-exports any visible names of `M`.
+`import go "path" as Name` imports a Go package (section 9);
 `import js` is reserved for the JavaScript backend.
+
+A module may share its name with a type, class or effect it declares, so
+`UsersRepository.find` may be an operation of the effect or a function of the
+module; declaring both under one name is an error.
 
 Name lookup: this module, then explicitly imported names, then the prelude. A
 hidden prelude name is reachable as `Prelude.name`.
@@ -166,7 +175,7 @@ itself. This is the only implicit import and it never varies.
 
 A program's entry point is `main` in the module given to the compiler:
 `main[Go, Async]()`. It takes no parameters, returns nothing (its type is
-`() -> ()`), and may require `Go`, `Async`, both or neither. The
+`fn()`), and may require `Go`, `Async`, both or neither. The
 entry-point signature is checked only for the entry module. `Process.arguments()` and `Process.exit(code)` give
 the program's arguments and exit status.
 
@@ -181,7 +190,7 @@ optional requirements in brackets, the parameters, the body. A function that
 returns nothing (its result is `()`) has no result type written. The same
 order applies to effect operations, class methods and natives. Instance
 methods stay untyped. Constants are `Type name = value`. A declaration has no
-trailing `-> Type`; `->` belongs to lambdas, match arms and function types.
+trailing `-> Type`; `->` belongs to lambdas and match arms only.
 
 ```
 // A type with one product: named fields, or a single unnamed one
@@ -210,12 +219,12 @@ effect UsersRepository {
 
 // Function: result, name, requirements, parameters, body
 User rename[UsersRepository, Fail<String>](String id, String name) {
-  user = match find(id) {
+  user = match UsersRepository.find(id) {
     Some(u) -> u,
     None -> fail("not found")
   }
   updated = User(...user, name)
-  save(updated)
+  UsersRepository.save(updated)
   updated
 }
 
@@ -226,7 +235,7 @@ Option<a> first(Array<a> items) {
 
 // Class and instance
 class Functor<f> {
-  f<b> map(f<a> value, (a) -> b fn)
+  f<b> map[r](f<a> value, b fn[r](a) change)
 }
 
 class Ord<a>[Eq<a>] {
@@ -234,9 +243,9 @@ class Ord<a>[Eq<a>] {
 }
 
 instance Functor<Option> {
-  map(value, fn) {
+  map(value, change) {
     match value {
-      Some(x) -> Some(fn(x)),
+      Some(x) -> Some(change(x)),
       None -> None
     }
   }
@@ -277,6 +286,10 @@ instance Show<Option<a>>[Show<a>] {
   Lower-case type names are type variables, implicitly universally
   quantified (rank 1).
 - An effect operation may have its own type variables.
+- A class method is always called through its class, `Functor.map(items,
+  change)`, `Ord.compare(a, b)`, `Show.show(x)`; operators are the only other
+  way to reach one. A module does not define a second copy of a method its
+  type has through an instance, so there is no `Array.map`.
 - A class method may have a body, which is its default. Instance methods are
   written without types, with a block body.
 - A function or constant declared without a body is a native, allowed only
@@ -310,8 +323,8 @@ them, used to write the type, to build a value and to match one:
   distinct: `User` and `Project` are different types even with the same
   fields, and each may have its own instances. Anonymous types are
   structural: two with the same fields are the same type, whatever order
-  named fields are written in. Row polymorphism works over anonymous record
-  types.
+  named fields are written in. There are no open record types: a record type
+  always lists all its fields.
 - A product always has the type it is written with: `User(...)` is a `User`
   and `(...)` is anonymous. No product takes its type from what is expected
   of it.
@@ -320,19 +333,10 @@ them, used to write the type, to build a value and to match one:
 - A function's parameter list has the same look but is not a value: `f(a, b)`
   passes two arguments and `f((a, b))` passes one tuple.
 
-Declared and anonymous types meet in these ways:
-
-- A value of a type with one variant whose fields are named may be passed
-  where an anonymous record type with those fields (or an open one,
-  `(String name | r)`) is expected; the result is then of the anonymous
-  type, not the declared one. To go back, build the declared type from it:
-  `User(...plain)`. A type error caused by an anonymous record where a
-  declared type is expected offers that form as a fix, or the constructor
-  form when the record is written out.
-- A function that takes an anonymous record type may be used where a function
-  on a declared type with those fields is expected, and the compiler inserts
-  the conversion; a local lambda such as `(u) -> u.name` takes its parameter
-  type from its use.
+Nothing converts on its own. A declared type and an anonymous one with the
+same fields are different types, and `...` turns one into the other:
+`User(...plain)` and `(...user)`. A type error caused by a missing conversion
+offers it as a fix, or the constructor form when a record is written out.
 
 Further rules:
 
@@ -344,11 +348,9 @@ Further rules:
   declared; an anonymous record in order of field name.
 - External names: a named field may state an external name, `type User(String
   id as "user_id", String name)`, which derived instances use (section 8).
-  The external name is part of an anonymous record type, so two that differ
-  only in external names are different types; an anonymous record value takes
-  its external names from the anonymous record type expected of it. A field
-  cannot be named like a keyword; name it otherwise and give its external
-  name, `String kind as "type"`.
+  Only a declared type may state external names. A field cannot be named like
+  a keyword; name it otherwise and give its external name, `String kind as
+  "type"`.
 
 ### Opaque types and aliases
 
@@ -371,35 +373,40 @@ Type   ::= Name                       // Int, String, User
          | var<Type, ...>             // f<a>
          | ()                         // the empty product, the unit type
          | (Type, Type, ...)          // tuple, two or more
-         | (Type name, ...)           // closed record, one or more
-         | (Type name, ... | var)     // open record
-         | (Type)                     // grouping, as for a function-type result
-         | (Type, ...) -> Type        // function
-         | [Req, ...] (Type, ...) -> Type     // function with stated requirements
+         | (Type name, ...)           // anonymous record, one or more
+         | (Type)                     // grouping
+         | Type fn(Type, ...)         // function
+         | Type fn[Req, ...](Type, ...)       // function with requirements
+         | fn(Type, ...)   | fn[Req, ...](Type, ...)   // returning nothing
 Req    ::= Name | Name<Type, ...> | var
 ```
 
 - Built-in types: `Int` (64-bit), `Int32`, `Float`, `String`, `Bool`, `()`,
   `Array<a>`, tuples, functions, records. `()` is both the unit type and its
   only value; there is no name `Unit`. Where a type must be written it is
-  `()`: `Array<()>`, `(a) -> ()`; a declaration that returns nothing omits it
-  (section 4). `Never` is a built-in type with no
+  `()`: `Array<()>`; a declaration or function type that returns nothing omits
+  it (section 4). `Never` is a built-in type with no
   values.
 - Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
   `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
   `Int32` and `Float`, with no implicit conversions between them.
+- A function type is the function's declaration with `fn` in place of the
+  name: `User rename[UsersRepository](String id)` has the type `User
+  fn[UsersRepository](String)`, and a function that returns nothing `fn(User)`.
+  As a parameter it is a type like any other, followed by a name: `b fn[r](a)
+  change`. A function that returns a function reads the same way, `Int fn(Int)
+  adder(Int n)`.
 - Functions take an argument list and are not curried. A function type's
   parameters have no names, so a function on one anonymous record is written
-  with the record's own parentheses: `((Int x, Int y)) -> Int`.
-- Effects of a function type: in a parameter position, a function type
-  written without requirements is effect-polymorphic, and the enclosing
-  function performs whatever the argument performs. Everywhere else, a
-  function type without requirements is pure. `[] (a) -> b` states a pure
-  function parameter; `[UsersRepository] (a) -> b` restricts it to that
-  effect; a lower-case name in the brackets is an effect row variable. A function type's
-  brackets list effects and a row variable, not class constraints.
-- Record rows have no duplicate labels. Effect rows use scoped labels:
-  duplicates are allowed and a handler removes the innermost matching one
+  with the record's own parentheses: `Int fn((Int x, Int y))`.
+- Effects of a function type: without requirements it is pure, wherever it is
+  written, as for a declaration. `b fn[UsersRepository](a)` may perform that
+  effect. A lower-case name in the brackets is an effect row variable: a
+  function that performs whatever its argument performs names one in both
+  places, `f<b> map[r](f<a> value, b fn[r](a) change)`. A pure function may be
+  given where one with requirements is expected. A function type's brackets
+  list effects and a row variable, not class constraints.
+- A record has no duplicate labels. Effect rows use scoped labels: duplicates are allowed and a handler removes the innermost matching one
   (section 7, "Several effects of one name").
 - A handler such as `try` removes an effect, so it states its rows in full:
   the parameter's row names the handled effect and a row variable, and the
@@ -416,7 +423,7 @@ f(a, b)                                  // call
 { a = f(x)                               // block: steps, then a final expression
   g(a)
   a }
-user = find(id)                          // binding
+user = UsersRepository.find(id)          // binding; an effect operation
 User admin = User(id = "1", name = "Ann")  // binding with a stated type
 (left, right) = pair                     // binding with an irrefutable pattern
 User(id, name) = user                    // matching a declared type; Email(text) = email
@@ -488,13 +495,13 @@ Rules for `...value` when building:
   anonymous record into a `User`, and `Admin(...user, level = 3)` builds one
   type from another.
 - Building an anonymous record, fields may be added, `(...user, age = 30)`,
-  when the value's fields are fully known. Fields cannot be removed.
+  and fields cannot be removed.
 
 Further rules:
 
 - An anonymous record pattern matches anonymous records only; a declared type
   is matched with its name.
-- A constructor with an unnamed field is also a function, `Array.map(items,
+- A constructor with an unnamed field is also a function, `Functor.map(items,
   Some)`. One with named fields is not, because its fields go by name; write
   `(id, name) -> User(id, name)`.
 - Ordinary functions have no named arguments; naming is for the fields of a
@@ -568,25 +575,27 @@ forcing a value from inside its own computation crashes (section 15).
 
 ## 7. Effects and handlers
 
-Calling an effect operation is an ordinary call: `find(id)`. It adds the
-effect to the caller's requirements. Effect operations are in scope like
-functions of the module that declares the effect.
+An effect operation is called through its effect: `UsersRepository.find(id)`.
+The effect's name is always written, also in the module that declares it, so
+two effects may have operations of the same name. The call adds the effect to
+the caller's requirements.
 
 Effects are handled with `match`. An arm that names an operation handles it;
 pattern arms and the `else` arm receive the final result:
 
 ```
 result = match rename("1", "Anna") {
-  find(id) -> Map.get(users, id),   // the arm's value is returned to the caller of find
-  save(user) -> (),
-  fail(message) -> abort Err(message),  // abandon the computation; the match evaluates to Err(message)
+  UsersRepository.find(id) -> Map.get(users, id),  // returned to the caller of find
+  UsersRepository.save(user) -> (),
+  Fail.raise(message) -> abort Err(message),  // abandon the computation; the match evaluates to Err(message)
   else value -> Ok(value)
 }
 ```
 
-- An arm that begins with a lower-case name is an operation arm and always
-  has parentheses, as the operation's declaration and calls do: `now() -> t`.
-  An operation arm may qualify its operation with a module name.
+- An operation arm is written as the operation is called, `Clock.now() -> t`:
+  the effect, a dot, the operation, and parentheses. A pattern never has that
+  shape, so an arm shows at once whether it handles an effect or matches the
+  result.
 - A `match` with operation arms must have an arm for every operation of each
   effect it handles, and handles exactly the effects whose operations appear.
   The matched expression is evaluated under the handler.
@@ -595,7 +604,7 @@ result = match rename("1", "Anna") {
 - `abort e` is only valid inside an operation arm. The type of `e` is the
   type of the whole `match`. The value of `abort` extends as far right as
   possible. `abort` may not appear inside a lambda.
-- An arm for an operation whose result is any type, such as `fail`, must
+- An arm for an operation whose result is any type, such as `Fail.raise`, must
   `abort`.
 - With no result arms, the match evaluates to the computation's own result.
 - There are no resumptions as values. A handler that needs state uses the
@@ -613,47 +622,20 @@ removes the one it names.
 | Effect | Meaning | Handler |
 |---|---|---|
 | `Go` | Any call into Go code | None; any function may require it, and a test that does is not cached |
-| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `Result<e, a> try[r]([Fail<e>, r] () -> a action)`, written in Kelp |
-| `State<s>` | `s get()`, `put(s)` | `(a, s) runState[r](s initial, [State<s>, r] () -> a action)`, native |
+| `Fail<e>` | `a raise(e error)`, typed failure, declared in `Std.Prelude`. The prelude function `fail(error)` calls it | `Result<e, a> try[r](a fn[Fail<e>, r]() action)`, written in Kelp |
+| `State<s>` | `s get()`, `update(s fn(s) change)`, `b modify((b, s) fn(s) change)` (section 15, "State") | `(a, s) runState[r](s initial, a fn[State<s>, r]() action)`, native |
 | `Test` | `assert(Bool)`, `assertEqual(a, a)` (structural comparison) | The test runner |
 | `Async` | Starting and awaiting tasks (section 15) | The runtime only; a program cannot handle it itself. Any function may require it. The requirement can end only at `main`, at a test, or at a function passed to Go, each of which the runtime runs inside a scope |
 
-The `Async` and `Transaction` effects are described in section 15.
+`Async` has no operations of its own: the functions of `Task` and `Chan`
+require it (section 15).
 
 ### Handlers and tasks
 
-Section 15 ("Scopes and tasks") says which handlers a task inherits.
-
-Shared `State` is protected by a lock that belongs to the state, not to a
-handler:
-
-- each `runState` has one lock;
-- an arm that uses that state holds its lock from start to finish, so
-  reading and then writing inside one arm is safe, also when two different
-  handlers sit on the same state;
-- a `get` or `put` outside an arm takes the same lock for that operation;
-- an arm that uses no state takes no lock and runs at the same time as any
-  other, so a handler that talks to a database stays concurrent;
-- the lock is released when the arm finishes, aborts or crashes.
-
-Which arms use `State` is already in their effects, so this needs no syntax.
-When a handler is installed, each arm's set of states is worked out once:
-the states it uses directly and those used by the arms of any handlers it
-calls. An arm takes all of those locks at entry, outermost first, so two
-arms cannot block each other. One hazard remains: an arm that calls a
-function passed in from outside, whose effects are not known where the
-handler is written, may take further locks out of order. And one deadlock is
-the author's to avoid: an arm that holds a state's lock and waits for a task
-that needs the same state hangs forever.
-
-No lock is taken when nothing can run in parallel. Tasks are spawned only by
-code that requires `Async`, so when the function given to `runState` does not
-require it, the compiler uses no lock at all. Where that is not known at
-compile time, the state starts unlocked and switches to locked the first time
-a `scope` is entered inside it.
-
-An arm that uses `State` and also does slow work makes every other user of
-that state wait; `Atom` or a transaction is the tool for that.
+A task inherits every handler in scope where it was spawned. Arms of one
+handler may run at the same time in several tasks, and no arm ever takes a
+lock. `State` is safe to share because each of its operations is atomic
+(section 15, "State").
 
 An `abort` reached from inside a task cancels the scope the task belongs to;
 the scope waits for its tasks, and the abort then continues from the scope
@@ -728,7 +710,7 @@ same fields, each field's type wrapped in `f`, so that `Each<Column, User>` is
 `(Column<String> id, Column<String> name)`. It exists for typed database
 columns and is not a general type-level language. It applies to closed
 records and to types with one variant whose fields are named, one level deep,
-and sees through aliases.
+and sees through aliases. The result carries each field's external name over.
 
 ## 9. Go import
 
@@ -767,7 +749,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 | fixed-size arrays | `Go.Array<T>` (opaque) |
 | anonymous structs | anonymous records |
 | channels | `Chan<a>`; one-directional channels are `Chan.Receive<a>` and `Chan.Send<a>` |
-| `func(A) R` | `[Go, Async, r] (A) -> R`: a Kelp function passed here is wrapped and may require further effects, which become requirements of the function that passes it (see "Functions passed to Go") |
+| `func(A) R` | `R fn[Go, Async, r](A)`: a Kelp function passed here is wrapped and may require further effects, which become requirements of the function that passes it (see "Functions passed to Go") |
 | `any` / `interface{}` | a parameter accepts any Kelp value of a primitive or Go type; a result is the opaque `Go.Any` |
 | `unsafe.Pointer` | an opaque value with no operations |
 
@@ -792,7 +774,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   effect.
 - A trailing `error` result is removed and the call gains `Fail<Go.Error>`:
   `func Open(name string) (*File, error)` becomes
-  `[Go, Fail<Go.Error>] (String) -> Go.Ptr<Os.File>`.
+  `Go.Ptr<Os.File> fn[Go, Fail<Go.Error>](String)`.
 - Exception: functions that build or transform errors return a plain
   `Go.Error` value instead of failing. A signature cannot tell these apart
   from an action such as `db.Ping()`, so they are listed: everything in
@@ -853,14 +835,12 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   failing returns the error. A variadic callback receives its extra
   arguments as a `Go.Slice`.
 - Functions passed to Go. A Kelp function handed to Go, as a callback or as
-  an interface method, may require any effect except `State` directly: `Go`,
+  an interface method, may require any effect: `Go`,
   `Async`, and effects such as `UsersRepository` whose handlers are in scope. Whatever
   it requires beyond `Go` and `Async` becomes a requirement of the function
   that hands it over, so a request handler may use the database handler
-  installed around the server. `State` is excluded directly because several
-  goroutines would share it; it stays reachable through a handler built on
-  it, and a `State` in scope switches to locked at the point the function is
-  passed, since Go may call it from several goroutines.
+  installed around the server. Go may call it from several goroutines, which is
+  safe for `State` as it is for tasks.
 - A call from Go opens a scope only when the function requires `Async`, so a
   comparison function passed to a sort costs nothing extra. The scope ends
   when the function returns; if an argument is a Go context the scope is
@@ -868,7 +848,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   context obtained otherwise, such as `request.Context()`.
 - A library may keep such a function and call it after the `match` that
   handled its effects has finished. Performing an operation whose handler
-  has finished is a crash naming the effect; this covers a write to a
+  has finished is a crash naming the effect; this covers `State` after a
   finished `runState` as well as any other handler.
 - A crash inside such a function is caught where Go called it. Where the Go
   function type returns an `error`, the crash is returned as one. Where it
@@ -1096,8 +1076,8 @@ and reported). The pure-test cache lives in the project's output directory, is
 keyed on the test's module, its imports, the standard library and the Go
 dependencies, and is bypassed with `--no-cache`.
 
-A failed `assert` fails the test and reports the location of the call;
-`assertEqual` also shows both values. `assertNotEqual` exists, and each test
+A failed `Test.assert` fails the test and reports the location of the call;
+`Test.assertEqual` also shows both values. `Test.assertNotEqual` exists, and each test
 has a timeout. There are no setup hooks, no expected-failure marker and no
 assertion messages. `kelp bench` runs benchmarks.
 
@@ -1105,7 +1085,7 @@ Property testing:
 
 ```
 reverseTwiceIsIdentity[Test]() {
-  forAll((Array<Int> items) -> assertEqual(Array.reverse(Array.reverse(items)), items))
+  Test.forAll((Array<Int> items) -> Test.assertEqual(Array.reverse(Array.reverse(items)), items))
 }
 ```
 
@@ -1128,7 +1108,7 @@ project runs its tests once, in a development build.
 | Goal | Sub-second incremental builds | Run-time speed |
 | Unit | One module at a time, against interfaces | The whole program |
 | Type classes | Dictionaries | Specialized away |
-| Polymorphism | Go generics where they can express it, boxed values where they cannot (higher kinds, open rows) | One copy per concrete type |
+| Polymorphism | Go generics where they can express it, boxed values where they cannot (higher kinds) | One copy per concrete type |
 | Effects | Handler passed as a typed hidden argument | Calls to a statically known handler are direct calls; the rest as in development |
 | Optimizations | Tail calls to loops, for a function calling itself and for functions calling each other | Inlining, specialization, fusion of pure array pipelines, match of known variant, in-place update of values proved unique |
 
@@ -1207,11 +1187,11 @@ bugs; nothing is left to a final hardening pass.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Vertical slice (section 11) | Done |
-| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, one form for products, in parentheses, with `...` for the rest, variants separated by `|`, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
+| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, function types with `fn`, operations and methods called through their effect or class, one form for products, in parentheses, with `...` for the rest, variants separated by `|`, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
-| 3 | Standard library, including decoder depth limits, `Debug.log`, and `finally` and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
+| 3 | Standard library, including decoder depth limits, `Debug.log`, and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
-| 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; the `State` lock and its elision; `Atom`, transactions, `retry()` and failing transactions; `finally` and `using` completed for cancellation | Concurrent examples pass under Go's race detector |
+| 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; atomic `State`; `using` completed for cancellation | Concurrent examples pass under Go's race detector |
 | 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; this repository's own conformance programs are built in both modes and give identical results |
 | 7 | Tooling: pure-test cache, property testing, the `lib/` mechanism, per-module Nix derivations, `kelp doc`, `kelp deps`, `kelp bench` | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
@@ -1266,9 +1246,13 @@ Approved for now:
 - Local bindings are not generalized.
 - Top-level constants must be pure.
 - Functions are not curried.
+- No open record types: a function cannot take "any record with a `name`".
+  Pass the field, or use a class or an effect.
+- No atomic update across several `State`s, and no transactions; data that
+  changes together goes in one `State`.
 - Instances cannot be declared for anonymous record types; declare the type.
 - Handlers have no state of their own; they use the `State` effect.
-- `assertEqual` compares and prints structurally.
+- `Test.assertEqual` compares and prints structurally.
 - Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
 - A type parameter that is used nowhere cannot have a higher kind.
 - Local functions cannot be mutually recursive.
@@ -1294,7 +1278,7 @@ Approved for now:
 - Two crashes cannot be contained and end the process: a stack overflow,
   and a panic in a goroutine that a Go library started itself. Go offers no
   way to recover from either.
-- No sequencing sugar for `Monad`; chains use `flatMap` and pipes, and
+- No sequencing sugar for `Monad`; chains use `Monad.flatMap` and pipes, and
   effects cover most sequencing.
 - No user-defined operators; the operator set is fixed.
 - One `Go` effect covers every impure Go call; wrappers define precise
@@ -1307,27 +1291,33 @@ Approved for now:
 
 Awaiting the owner's decision:
 
-- None.
+- Whether partial application with `_` stays beside the lambda (section 6).
 
 ## 15. Concurrency
 
 ```
 (User, User) both[Async, UsersRepository]() {
-  scope(() -> {
-    a = spawn(() -> load("1"))
-    b = spawn(() -> load("2"))
-    (await(a), await(b))
+  Task.scope(() -> {
+    a = Task.spawn(() -> load("1"))
+    b = Task.spawn(() -> load("2"))
+    (Task.await(a), Task.await(b))
   })
 }
 ```
+
+The model has three parts: tasks, which are green threads (goroutines) inside
+a scope; `State`, the one shared cell; and channels, for messages and waiting.
+Data is immutable, so tasks share any value without copying it and without
+locks, and Kelp values have no data races. What Go code does through a Go
+pointer is Go's business.
 
 ### Scopes and tasks
 
 A scope waits for all its tasks; if one fails, its siblings are cancelled.
 Helpers: `Task.all`, `Task.race`, `Task.timeout`. A task inherits the
-handlers in scope where it was spawned, except `State`, which cannot cross
-tasks; section 7 ("Handlers and tasks") describes the lock on shared `State`
-and an `abort` reached from inside a task. `await` re-raises a task's failure.
+handlers in scope where it was spawned; section 7 ("Handlers and tasks") says
+what that means for a handler, and describes an `abort` reached from inside a
+task. `Task.await` re-raises a task's failure. `Task.spawn` gives a `Task<a>`.
 
 ### Cancellation
 
@@ -1345,8 +1335,7 @@ Crashes fail the task, not the process: a crash fails the current task,
 exactly as a Go panic does. A crash carries a message and its location. A
 crash happens only on integer division by zero, a failed nil check at the Go
 boundary, a literal or explicit `fromInt` out of range at run time,
-`unreachable`, forcing a lazy value from inside itself, `retry()` in a
-transaction that has read nothing, a Go panic inside a Go call, a stack
+`unreachable`, forcing a lazy value from inside itself, a Go panic inside a Go call, a stack
 overflow, a panic in a goroutine that a Go library started itself, or a
 compiler bug. The stack overflow and the library goroutine's panic cannot be
 contained and end the process (section 14).
@@ -1358,33 +1347,40 @@ status 1.
 
 ### Cleanup
 
-`finally(action, cleanup)` and `using(acquire, release, use)` run the cleanup
-whether the action finishes, aborts, fails, crashes or is cancelled. Cleanup
+`using(acquire, release, use)` runs the release
+whether the use finishes, aborts, fails, crashes or is cancelled. Cleanup
 runs with cancellation switched off: its effect operations do not check for
 it, and Go calls inside it receive a context that is not cancelled.
 `Task.timeout` still works inside cleanup, so cleanup can bound itself.
 
 ### Channels
 
-Channels: `Chan.make`, `send`, `receive` (returns `None` when closed),
-`close`, `select`. `select` is a function taking a list of cases. Go
+Channels: `Chan.make`, `Chan.send`, `Chan.receive` (returns `None` when
+closed), `Chan.close`, `Chan.select`. `Chan.select` is a function taking a list of cases. Go
 channels map to `Chan<a>` (section 9).
 
-### Shared state
+### State
 
-`Atom<a>` for a single value, updated atomically with a function, and
-transactions for anything larger. `Transaction` is an effect whose operations
-read and write transactional references; `atomically(() -> ...)` runs a
-function that may require only `Transaction` and `Fail<e>`. A failure
-discards every write the transaction made and comes out of `atomically` as an
-ordinary failure. A crash or a cancellation discards them too: nothing
-commits unless the transaction finishes normally. Nothing else is allowed
-inside, so re-running it on conflict is always safe, as the types guarantee.
+`State<s>` is the only shared mutable cell. `runState(initial, action)` makes
+one and returns the action's result with the final value. It has three
+operations, each atomic on its own:
 
-`retry()` is an operation of `Transaction`: it abandons the attempt and
-blocks until something the transaction read has changed, then runs it again,
-so a queue can wait for an item without polling. A `retry()` in a transaction
-that has read nothing is a crash, since it could never wake.
+- `State.get()` reads the value;
+- `State.update((users) -> insert(users, user))` replaces it with the
+  function's result;
+- `State.modify((n) -> (n, n + 1))` does the same and returns the first part
+  of the pair, for taking an item or a number out.
+
+There is no operation that writes a value outright: a change is a function of
+the current value, so two tasks changing it at once do not lose each other's
+work. Using a value read earlier with `get` inside `update` gives that up. The
+function given to `update` or
+`modify` is pure, as its type says; when two tasks collide, the runtime runs
+one of the functions again on the new value. Nothing locks, so nothing can
+deadlock on a `State`. Data that must change together goes in one `State`.
+Where no tasks can run, the compiler uses a plain variable.
+
+To wait for something, receive from a channel.
 
 ## 16. Standard library
 
@@ -1392,7 +1388,7 @@ A real standard library written in Kelp: persistent `Map` and `Set`,
 `String`, `Array`, `Option` and `Result` helpers, and JSON, calling Go
 underneath where the Go function is pure.
 
-- Functions are named briefly and qualified by module (`Array.map`,
+- Functions are named briefly and qualified by module (`Array.reverse`,
   `Map.insert`, `String.split`); the prelude's `arrayLength` and similar
   names are renamed to match. Lookups that can miss return `Option`
   (`Array.get`). The ways a program can crash are listed in section 15.
@@ -1415,8 +1411,8 @@ underneath where the Go function is pure.
   with U+FFFD at the boundary.
 - `Debug.log(value)` prints a value and returns it. It is a compile error in
   a release build.
-- Integer division helpers are in section 6 ("Numbers"), `finally` and
-  `using` in section 15 ("Cleanup"), `Process` in section 3, `Secret<a>` in
+- Integer division helpers are in section 6 ("Numbers"), `using`
+  in section 15 ("Cleanup"), `Process` in section 3, `Secret<a>` in
   section 8, `Std.Go` in section 9.
 
 ## 17. Tooling
@@ -1451,5 +1447,4 @@ compiled once. The inner edit loop stays `kelp build`.
 
 Five skill directories in this repository: general, wrapper writing,
 rewriting from Haskell, rewriting from Go, and contributing. Every code sample
-in them is compiled by `nix flake check`. The general skill warns against
-doing slow work in an arm that uses `State`.
+in them is compiled by `nix flake check`.

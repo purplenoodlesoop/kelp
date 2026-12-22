@@ -23,7 +23,7 @@ done. In short:
 | 2 | Language completeness: numeric types, `Char`, derivation, guards, new patterns, laziness, literals | Not started |
 | 3 | Standard library | Not started; module APIs must be drafted and approved first |
 | 4 | Complete Go interop | Purity analysis done on `main`; extensions begun on `wip`; the rest not started |
-| 5 | Concurrency and transactions | Not started |
+| 5 | Concurrency | Not started |
 | 6 | Release builds and the optimizer | Not started; prototype measurements in `doc/typed-representation.md` |
 | 7 | Pure-test cache, property testing, `lib/`, per-module Nix derivations | Not started |
 | 8 | Skills | Not started |
@@ -172,6 +172,29 @@ A tenth round, the same day, also unimplemented: a declared type or variant
 may leave its field unnamed only when it has exactly one; with two or more,
 all are named. In JSON an unnamed field is its value alone, `{"Some": 1}`, and
 only tuples become arrays.
+
+An eleventh round, the same day, also unimplemented, and winning over every
+round above where they differ:
+
+- operations are always called through their effect, `UsersRepository.find(id)`,
+  in calls and in handler arms; the failure operation is `Fail.raise`, and
+  `fail(x)` is a prelude function;
+- class methods are always called through their class, `Functor.map`, with no
+  second copy such as `Array.map`; functions always through their module,
+  `Map.insert`, so an import list names only types, classes and effects;
+- function types are a declaration with `fn` for the name, `b fn[r](a)`; `fn`
+  is the thirteenth keyword and `->` is left to lambdas and match arms;
+- no brackets always means pure, also for a function parameter, so a function
+  that runs its argument's effects names a row variable;
+- open record types and automatic conversions are gone; `...` converts;
+  external names are stated only in declared types;
+- concurrency is tasks, `State` and channels. `State` has atomic `get`,
+  `update` and `modify`, crosses tasks and may be used by functions passed to
+  Go. The state locks of the third round, `Atom`, transactions, `retry()` and
+  `finally` are gone; `using` is the one form of cleanup.
+
+`doc/typed-representation.md` still covers open records (D6); that part no
+longer applies. The checker's row polymorphism for records can be removed.
 
 ## The spec was consolidated
 
