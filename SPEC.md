@@ -1686,7 +1686,7 @@ is built. Nothing built earlier may close the way to them.
   is met: at least 2,000 `.kelp` files in public repositories within a year,
   without forks, spread over many users, the language's own authors not counted
   (read on 2026-12-23; read it again then). Until then `.gitattributes` has
-  GitHub colour `.kelp` files as Dart: `*.kelp linguist-language=Dart
+  GitHub colour `.kelp` files as Rust: `*.kelp linguist-language=Rust
   linguist-detectable=false`.
 
 ## 14. Limitations
