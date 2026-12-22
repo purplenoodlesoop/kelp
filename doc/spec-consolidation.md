@@ -771,7 +771,10 @@ example does.
 ## Erasing secrets, 2026-12-22
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
-`Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.
+`Go.bytesGet` and `Go.bytesLength` read a Go buffer in place. "Purity" covers Go
+slices that only one call sees and Go variables that nothing changes, and a fact
+can call a struct type read-only. "Tooling" says that `GOOS`, `GOARCH` and
+`CGO_ENABLED` choose the platform, for `kelp check` as well.
 
 ## Protocol Buffers, 2026-12-22
 

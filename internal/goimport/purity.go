@@ -68,6 +68,22 @@ func (s *summary) untouched(i int) bool {
 	return true
 }
 
+// resultsShared reports whether a result may be, or hold, memory that
+// something besides the parameters copied for the call holds after it.
+func (s *summary) resultsShared(copied func(pos int) bool) bool {
+	for _, g := range s.groups {
+		if g[len(g)-1] < len(s.writes) {
+			continue
+		}
+		for _, pos := range g {
+			if pos < 0 || pos < len(s.writes) && !copied(pos) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // opaqueSummary is that of a function the analysis cannot see into.
 func opaqueSummary(effect string, n int) *summary {
 	s := &summary{effect: effect, writes: make([]bool, n), kept: make([]bool, n)}
@@ -310,7 +326,7 @@ func (a *analyzer) listedSummary(f *gotypes.Func) *summary {
 	var group []int
 	pos := 0
 	add := func(t gotypes.Type, param bool) {
-		if !immutable(t) {
+		if !a.list.immutable(t) {
 			if param {
 				s.writes[pos] = true
 			}
@@ -335,25 +351,35 @@ func (a *analyzer) listedSummary(f *gotypes.Func) *summary {
 
 // immutable reports whether values of t are immutable: copying one gives
 // an independent value that nothing else can change. Basic types (except
-// unsafe.Pointer), and arrays and structs of immutable types; not
-// pointers, slices, maps, channels, funcs, interfaces or type parameters.
-func immutable(t gotypes.Type) bool {
-	return immutableSeen(t, map[gotypes.Type]bool{})
+// unsafe.Pointer), arrays and structs of immutable types, and types that the
+// facts call read-only, with pointers to them; not other pointers, slices,
+// maps, channels, funcs, interfaces or type parameters.
+func (l *factList) immutable(t gotypes.Type) bool {
+	return l.immutableSeen(t, map[gotypes.Type]bool{})
 }
 
-func immutableSeen(t gotypes.Type, seen map[gotypes.Type]bool) bool {
+func (l *factList) immutableSeen(t gotypes.Type, seen map[gotypes.Type]bool) bool {
 	if seen[t] {
 		return true
 	}
 	seen[t] = true
+	if l.readOnlyType(t) {
+		return true
+	}
+	if n, ok := gotypes.Unalias(t).(*gotypes.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "unique" && n.Obj().Name() == "Handle" {
+		// A pointer inside, to a copy that nobody can reach to write it.
+		return l.immutableSeen(n.TypeArgs().At(0), seen)
+	}
 	switch u := gotypes.Unalias(t).Underlying().(type) {
 	case *gotypes.Basic:
 		return u.Kind() != gotypes.UnsafePointer && u.Kind() != gotypes.UntypedNil && u.Kind() != gotypes.Invalid
+	case *gotypes.Pointer:
+		return l.readOnlyType(u.Elem())
 	case *gotypes.Array:
-		return immutableSeen(u.Elem(), seen)
+		return l.immutableSeen(u.Elem(), seen)
 	case *gotypes.Struct:
 		for i := 0; i < u.NumFields(); i++ {
-			if !immutableSeen(u.Field(i).Type(), seen) {
+			if !l.immutableSeen(u.Field(i).Type(), seen) {
 				return false
 			}
 		}
@@ -512,7 +538,9 @@ func (c *fctx) declare(fd *ast.FuncDecl) {
 	pos := 0
 	param := func(v *gotypes.Var) {
 		c.paramPos[v] = pos
-		if !immutable(v.Type()) {
+		// A pointer counts although a fact says that nobody writes through it:
+		// a write here would contradict the fact.
+		if !c.a.list.immutable(v.Type()) || isPointer(v.Type()) {
 			n := c.varNode(v)
 			c.nodes[n].params = append(c.nodes[n].params, pos)
 		}
@@ -528,7 +556,7 @@ func (c *fctx) declare(fd *ast.FuncDecl) {
 	for i := 0; i < sig.Results().Len(); i++ {
 		v := sig.Results().At(i)
 		n := -1
-		if !immutable(v.Type()) {
+		if !c.a.list.immutable(v.Type()) {
 			n = c.varNode(v) // named results are the result classes
 			c.nodes[n].params = append(c.nodes[n].params, pos)
 		}
@@ -544,7 +572,7 @@ func (c *fctx) pointerLike(e ast.Expr) bool {
 	if t == nil {
 		return true
 	}
-	return !immutable(t)
+	return !c.a.list.immutable(t)
 }
 
 // ---------------------------------------------------------------------------
@@ -741,7 +769,7 @@ func (c *fctx) assign(lhs ast.Expr, v int) {
 			return
 		}
 		if sel.Indirect() || isPointer(c.info.TypeOf(l.X)) {
-			b := c.expr(l.X)
+			b := c.expr1(l.X)
 			c.write(b, "writes memory through "+exprString(l.X))
 			c.union(b, v)
 			return
@@ -756,11 +784,11 @@ func (c *fctx) assign(lhs ast.Expr, v int) {
 				return
 			}
 		}
-		b := c.expr(l.X)
+		b := c.expr1(l.X)
 		c.write(b, "writes memory through "+exprString(l.X))
 		c.union(b, v)
 	case *ast.StarExpr:
-		b := c.expr(l.X)
+		b := c.expr1(l.X)
 		c.write(b, "writes memory through "+exprString(l.X))
 		c.union(b, v)
 	default:
@@ -894,7 +922,7 @@ func (c *fctx) expr1(e ast.Expr) int {
 		sig, _ := c.info.TypeOf(e).(*gotypes.Signature)
 		if sig != nil {
 			for i := 0; i < sig.Params().Len(); i++ {
-				if v := sig.Params().At(i); !immutable(v.Type()) {
+				if v := sig.Params().At(i); !c.a.list.immutable(v.Type()) {
 					c.union(c.varNode(v), c.unknown)
 				}
 			}
@@ -1451,6 +1479,8 @@ func (c *fctx) staticCall(f *gotypes.Func, recv int, hasRecv bool, e *ast.CallEx
 		if callsParam[pos] {
 			c.callbackArg(f, a)
 			args = append(args, -1)
+		} else if pos < len(s.writes) && s.writes[pos] {
+			args = append(args, c.expr1(a)) // also of a type that facts call read-only
 		} else {
 			args = append(args, c.expr(a))
 		}
@@ -1480,7 +1510,7 @@ func (c *fctx) staticCall(f *gotypes.Func, recv int, hasRecv bool, e *ast.CallEx
 	results := make([]int, nr)
 	for j := range results {
 		results[j] = -1
-		if !immutable(sig.Results().At(j).Type()) {
+		if !c.a.list.immutable(sig.Results().At(j).Type()) {
 			results[j] = c.fresh()
 		}
 	}
@@ -1526,7 +1556,7 @@ func (c *fctx) callbackArg(callee *gotypes.Func, a ast.Expr) {
 		switch {
 		case s.effect != "":
 			c.fail("passes %s to %s, which calls it: %s", f.FullName(), callee.FullName(), s.effect)
-		case !immutableSignature(f) || len(s.callsParam) > 0:
+		case !c.a.list.immutableSignature(f) || len(s.callsParam) > 0:
 			c.fail("passes %s, which takes or returns memory, to %s, which calls it", f.FullName(), callee.FullName())
 		}
 		return
@@ -1537,14 +1567,14 @@ func (c *fctx) callbackArg(callee *gotypes.Func, a ast.Expr) {
 
 // immutableSignature reports whether every parameter, result and the
 // receiver of f are immutable values.
-func immutableSignature(f *gotypes.Func) bool {
+func (l *factList) immutableSignature(f *gotypes.Func) bool {
 	sig := f.Type().(*gotypes.Signature)
-	if sig.Recv() != nil && !immutable(sig.Recv().Type()) {
+	if sig.Recv() != nil && !l.immutable(sig.Recv().Type()) {
 		return false
 	}
 	for _, t := range []*gotypes.Tuple{sig.Params(), sig.Results()} {
 		for i := 0; i < t.Len(); i++ {
-			if !immutable(t.At(i).Type()) {
+			if !l.immutable(t.At(i).Type()) {
 				return false
 			}
 		}

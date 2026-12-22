@@ -73,6 +73,13 @@ import (
 	"kelp/internal/driver"
 )
 
+func TestMain(m *testing.M) {
+	// The cases decide for themselves whether they need C: a build of these
+	// tests without cgo says nothing about the programs in them.
+	os.Unsetenv("CGO_ENABLED")
+	os.Exit(m.Run())
+}
+
 var update = flag.Bool("update", false, "rewrite the expectations in case.json files from the actual output")
 
 type wantDiag struct {
