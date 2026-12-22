@@ -80,5 +80,5 @@ ones there are so far.
 - `Std.Go.sliceToArray` and `arrayToSlice` keep elements as they are: a Go `int` stays `Go.Int`.
 - `rt.Show` prints a `Secret` as `***`, so a failed assertion does not reveal it.
 - `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
-- Hashes are the same in every run.
+- `Hash.hash` depends on the value and the seed only. A value of several parts hashes one part with the hash of the one before as the seed.
 - `using` is a Go `defer`. A failure of the release takes the place of the failure of the use.

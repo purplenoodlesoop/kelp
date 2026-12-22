@@ -1,0 +1,6 @@
+/// Greetings.
+
+/// A greeting for a name.
+String greeting(String name) {
+  "hello, " ++ name
+}

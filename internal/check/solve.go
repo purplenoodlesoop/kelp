@@ -202,6 +202,7 @@ func operatorOf(class types.QName) string {
 // and what is computed from them has one.
 var defaultable = map[types.QName]bool{
 	types.NumClass: true, types.IntegralClass: true, types.EqClass: true, types.OrdClass: true, types.ShowClass: true,
+	types.HashClass: true,
 }
 
 // solveWanted solves a body's constraints. generalizable says which metas

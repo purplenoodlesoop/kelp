@@ -77,8 +77,9 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 7. `Foldable` holds what goes through values (`fold`, `forEach`, `any`, `all`, `find`, `sum`);
    `length` and `isEmpty` stay in modules, because strings and bytes have them too.
 8. `Map.update` receives and returns an `Option`, so it covers adding, changing and removing.
-9. Maps and sets are equal whatever their order. `Map` mixes a seed per process into its hashes
-   against crafted keys; insertion order keeps that invisible.
+9. Maps and sets are equal whatever their order. `Hash.hash` takes a seed; the hashed
+   collections pass one chosen when the process starts, against crafted keys, and their insertion
+   order keeps it invisible.
 10. Numeric conversions go through `Int` or `Float`. Only `Int`, `UInt64` and `Float` have `parse`.
 11. `Fractional` stops at `squareRoot` and `power`. Logarithms and trigonometry are pure calls to
     Go's `math`.

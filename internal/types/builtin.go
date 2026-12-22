@@ -120,6 +120,7 @@ var (
 	EqClass       = prelude("Eq")
 	OrdClass      = prelude("Ord")
 	ShowClass     = prelude("Show")
+	HashClass     = prelude("Hash")
 	NumClass      = prelude("Num")
 	IntegralClass = prelude("Integral")
 	AppendClass   = prelude("Append")

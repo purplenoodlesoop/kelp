@@ -23,6 +23,12 @@
       },
       {
         "module": "Laws",
+        "test": "seedsChangeHashes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Laws",
         "test": "joining",
         "pure": true,
         "status": "pass"

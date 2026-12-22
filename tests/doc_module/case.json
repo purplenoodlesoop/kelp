@@ -1,0 +1,25 @@
+{
+  "command": "doc",
+  "args": [
+    "Shapes"
+  ],
+  "want": {
+    "exit": 0,
+    "stdout": "module Shapes\n\n/// Shapes and their areas.\n\n// from Geo.Point\n/// A point of the plane.\ntype Point(Float x, Float y)\n\n// from Geo.Point\n/// The distance between two points.\nFloat distance(Point from, Point to)\n\n/// A shape of the plane.\ntype Shape =\n  /// Round.\n  | Circle(Float radius)\n  | Rect(Float width, Float height)\n\n/// Only this module can build one.\nopaque type Id\n\ntype Name = String\n\ntype App = [Go, Fail\u003cString\u003e]\n\n/// The unit circle.\nShape unit\n\n/// The area of a shape.\n/// Never negative.\nFloat area(Shape shape)\n\n/// Storage of shapes.\neffect Shapes {\n  /// Keeps a shape.\n  save(Shape shape),\n  Option\u003cShape\u003e load(String id)\n}\n\n// with defaults: empty\n/// Things with a size.\nclass Sized\u003ca\u003e {\n  /// How large it is.\n  Int size(a value),\n  Bool empty(a value)\n}\n\ninstance Sized\u003cShape\u003e\n",
+    "json": [
+      "{\"module\":\"Shapes\",\"kind\":\"module\",\"doc\":\"Shapes and their areas.\",\"file\":\"Shapes.kelp\"}",
+      "{\"module\":\"Shapes\",\"name\":\"Point\",\"kind\":\"type\",\"signature\":\"type Point(Float x, Float y)\",\"doc\":\"A point of the plane.\",\"from\":\"Geo.Point\",\"file\":\"Geo/Point.kelp\",\"line\":2}",
+      "{\"module\":\"Shapes\",\"name\":\"distance\",\"kind\":\"function\",\"signature\":\"Float distance(Point from, Point to)\",\"doc\":\"The distance between two points.\",\"from\":\"Geo.Point\",\"file\":\"Geo/Point.kelp\",\"line\":5}",
+      "{\"module\":\"Shapes\",\"name\":\"Shape\",\"kind\":\"type\",\"signature\":\"type Shape =\\n  /// Round.\\n  | Circle(Float radius)\\n  | Rect(Float width, Float height)\",\"doc\":\"A shape of the plane.\",\"file\":\"Shapes.kelp\",\"line\":6}",
+      "{\"module\":\"Shapes\",\"name\":\"Id\",\"kind\":\"type\",\"signature\":\"opaque type Id\",\"doc\":\"Only this module can build one.\",\"file\":\"Shapes.kelp\",\"line\":12}",
+      "{\"module\":\"Shapes\",\"name\":\"Name\",\"kind\":\"type\",\"signature\":\"type Name = String\",\"file\":\"Shapes.kelp\",\"line\":19}",
+      "{\"module\":\"Shapes\",\"name\":\"App\",\"kind\":\"type\",\"signature\":\"type App = [Go, Fail\u003cString\u003e]\",\"file\":\"Shapes.kelp\",\"line\":21}",
+      "{\"module\":\"Shapes\",\"name\":\"unit\",\"kind\":\"constant\",\"signature\":\"Shape unit\",\"doc\":\"The unit circle.\",\"file\":\"Shapes.kelp\",\"line\":24}",
+      "{\"module\":\"Shapes\",\"name\":\"area\",\"kind\":\"function\",\"signature\":\"Float area(Shape shape)\",\"doc\":\"The area of a shape.\\nNever negative.\",\"file\":\"Shapes.kelp\",\"line\":30}",
+      "{\"module\":\"Shapes\",\"name\":\"Shapes\",\"kind\":\"effect\",\"signature\":\"effect Shapes {\\n  /// Keeps a shape.\\n  save(Shape shape),\\n  Option\u003cShape\u003e load(String id)\\n}\",\"doc\":\"Storage of shapes.\",\"file\":\"Shapes.kelp\",\"line\":42}",
+      "{\"module\":\"Shapes\",\"name\":\"Sized\",\"kind\":\"class\",\"signature\":\"class Sized\u003ca\u003e {\\n  /// How large it is.\\n  Int size(a value),\\n  Bool empty(a value)\\n}\",\"doc\":\"Things with a size.\",\"defaults\":[\"empty\"],\"file\":\"Shapes.kelp\",\"line\":49}",
+      "{\"module\":\"Shapes\",\"name\":\"Sized\u003cShape\u003e\",\"kind\":\"instance\",\"signature\":\"instance Sized\u003cShape\u003e\",\"file\":\"Shapes.kelp\",\"line\":58}"
+    ],
+    "diagnostics": []
+  }
+}
