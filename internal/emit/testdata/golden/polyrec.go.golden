@@ -65,34 +65,55 @@ func (h *H_Emit[TP_a_0]) Rebind(a *rt.H_Async) any {
 	}
 }
 
-// I_Std_Prelude_0Show_0Main_0Nested is the dictionary of Std.Prelude.Show@Main.Nested.
-func I_Std_Prelude_0Show_0Main_0Nested[TP_a_0 any](dshow_50 *LStd_Prelude.D_Show[TP_a_0]) *LStd_Prelude.D_Show[*A_Nested] {
-	return E_I_Std_Prelude_0Show_0Main_0Nested(LStd_Prelude.DC_Show[TP_a_0, any](dshow_50, func(T_1 TP_a_0) any { return any(T_1) }, func(T_2 any) TP_a_0 { return rt.Unbox[TP_a_0](T_2) }))
+// H_Ask is a handler of effect Ask.
+type H_Ask struct {
+	O_ask func(int64) int64
+	S     *rt.Shared
+}
+
+// Rebind returns the handler for a task or a call from Go (rt/share.go).
+func (h *H_Ask) Rebind(a *rt.H_Async) any {
+	s, b, ok := rt.Crossing(h, h.S, a)
+	if !ok {
+		return h
+	}
+	return &H_Ask{
+		O_ask: func(p0 int64) int64 {
+			s.Check("Ask")
+			return b.O_ask(p0)
+		},
+		S: s,
+	}
 }
 
 // I_Std_Prelude_0Show_0Main_0Nested is the dictionary of Std.Prelude.Show@Main.Nested.
-func E_I_Std_Prelude_0Show_0Main_0Nested(dshow_50 *LStd_Prelude.D_Show[any]) *LStd_Prelude.D_Show[*A_Nested] {
+func I_Std_Prelude_0Show_0Main_0Nested[TP_a_0 any](dshow_53 *LStd_Prelude.D_Show[TP_a_0]) *LStd_Prelude.D_Show[*A_Nested] {
+	return E_I_Std_Prelude_0Show_0Main_0Nested(LStd_Prelude.DC_Show[TP_a_0, any](dshow_53, func(T_1 TP_a_0) any { return any(T_1) }, func(T_2 any) TP_a_0 { return rt.Unbox[TP_a_0](T_2) }))
+}
+
+// I_Std_Prelude_0Show_0Main_0Nested is the dictionary of Std.Prelude.Show@Main.Nested.
+func E_I_Std_Prelude_0Show_0Main_0Nested(dshow_53 *LStd_Prelude.D_Show[any]) *LStd_Prelude.D_Show[*A_Nested] {
 	T_3 := &LStd_Prelude.D_Show[*A_Nested]{}
 	T_3.M0 = func(p0 *A_Nested) string {
-		return E_I_Std_Prelude_0Show_0Main_0Nested_0show(dshow_50, p0)
+		return E_I_Std_Prelude_0Show_0Main_0Nested_0show(dshow_53, p0)
 	}
 	return T_3
 }
 
-func I_Std_Prelude_0Show_0Main_0Nested_0show[TP_a_0 any](dshow_50 *LStd_Prelude.D_Show[TP_a_0], p0 *A_Nested) string {
-	return E_I_Std_Prelude_0Show_0Main_0Nested_0show(LStd_Prelude.DC_Show[TP_a_0, any](dshow_50, func(T_4 TP_a_0) any { return any(T_4) }, func(T_5 any) TP_a_0 { return rt.Unbox[TP_a_0](T_5) }), p0)
+func I_Std_Prelude_0Show_0Main_0Nested_0show[TP_a_0 any](dshow_53 *LStd_Prelude.D_Show[TP_a_0], p0 *A_Nested) string {
+	return E_I_Std_Prelude_0Show_0Main_0Nested_0show(LStd_Prelude.DC_Show[TP_a_0, any](dshow_53, func(T_4 TP_a_0) any { return any(T_4) }, func(T_5 any) TP_a_0 { return rt.Unbox[TP_a_0](T_5) }), p0)
 }
 
-func E_I_Std_Prelude_0Show_0Main_0Nested_0show(dshow_50 *LStd_Prelude.D_Show[any], value_51 *A_Nested) string {
-	if value_51.Tag == 0 {
-		x_52 := value_51.Flat_0
-		return dshow_50.M0(x_52)
+func E_I_Std_Prelude_0Show_0Main_0Nested_0show(dshow_53 *LStd_Prelude.D_Show[any], value_54 *A_Nested) string {
+	if value_54.Tag == 0 {
+		x_55 := value_54.Flat_0
+		return dshow_53.M0(x_55)
 	}
-	m_53 := value_51.Deeper_0
+	m_56 := value_54.Deeper_0
 	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("<", LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(E_I_Std_Prelude_0Show_0Main_0Nested_0show(LStd_Prelude.DC_Show[struct {
 		F0 any
 		F1 any
-	}, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Tuple2[any, any](dshow_50, dshow_50), func(T_6 struct {
+	}, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Tuple2[any, any](dshow_53, dshow_53), func(T_6 struct {
 		F0 any
 		F1 any
 	}) any {
@@ -105,7 +126,7 @@ func E_I_Std_Prelude_0Show_0Main_0Nested_0show(dshow_50 *LStd_Prelude.D_Show[any
 			F0 any
 			F1 any
 		}](T_7)
-	}), m_53), ">"))
+	}), m_56), ">"))
 }
 
 func V_depth[TP_a_0 any](p0 *A_Nested) int64 {
@@ -496,10 +517,40 @@ func V_growingArrays(TH_0 *rt.H_Test) struct{} {
 	return TH_0.O_assertEqual(any(int64(9)), any(n_49), rt.Sp("Main.kelp", 3107, 132, 3, 3129, 132, 25))
 }
 
-var T_89 rt.Lazy[*A_Nested]
+func V_nest(ctx *rt.Ctx, n_50 int64, f_51 func(*rt.Ctx) int64) int64 {
+	if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_50, int64(0)) {
+		return f_51(ctx)
+	} else {
+		T_89 := rt.Enter()
+		T_91 := &H_Ask{
+			O_ask: func(x_52 int64) int64 {
+				return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_52, int64(100))
+			},
+			S: T_89.Shared(nil),
+		}
+		return rt.Within(T_89, func() int64 {
+			T_92 := rt.Push(ctx, "Main.Ask", "", T_91)
+			return V_nest(T_92, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_50, int64(1)), func(ctx *rt.Ctx) int64 {
+				T_93 := rt.Get[*H_Ask](ctx, "Main.Ask", "")
+				return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(f_51(ctx), T_93.O_ask(n_50))
+			})
+		})
+	}
+}
+
+func V_growingEffects(TH_0 *rt.H_Test) struct{} {
+	_ = TH_0.O_assertEqual(any(int64(100)), any(V_nest(nil, int64(1), func(ctx *rt.Ctx) int64 {
+		return int64(0)
+	})), rt.Sp("Main.kelp", 3413, 151, 3, 3452, 151, 42))
+	return TH_0.O_assertEqual(any(int64(600)), any(V_nest(nil, int64(3), func(ctx *rt.Ctx) int64 {
+		return int64(0)
+	})), rt.Sp("Main.kelp", 3455, 152, 3, 3494, 152, 42))
+}
+
+var T_95 rt.Lazy[*A_Nested]
 
 func V_three() *A_Nested {
-	return T_89.Get(func() *A_Nested {
+	return T_95.Get(func() *A_Nested {
 		return &A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 0, Flat_0: any(struct {
 			F0 struct {
 				F0 int64
@@ -525,6 +576,7 @@ var T_tests = []rt.Test{
 	{Module: "Main", Name: "dictionaries", Pure: true, Span: rt.Sp("Main.kelp", 2336, 110, 1, 2646, 116, 2), Fn: V_dictionaries},
 	{Module: "Main", Name: "effects", Pure: true, Span: rt.Sp("Main.kelp", 2648, 118, 1, 2843, 123, 2), Fn: V_effects},
 	{Module: "Main", Name: "growingArrays", Pure: true, Span: rt.Sp("Main.kelp", 2845, 125, 1, 3131, 133, 2), Fn: V_growingArrays},
+	{Module: "Main", Name: "growingEffects", Pure: true, Span: rt.Sp("Main.kelp", 3386, 150, 1, 3496, 153, 2), Fn: V_growingEffects},
 }
 
 var T_67 rt.Lazy[*LStd_Prelude.D_Show[*A_Nested]]

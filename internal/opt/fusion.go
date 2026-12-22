@@ -398,13 +398,11 @@ func (r *reducer) collect(p *pipe, item types.Type, c *ctx, b *builder, k kont) 
 		return
 	}
 	out, room := r.fresh("out", arrayOf(item)), r.fresh("room", types.Int)
-	flat := p.has(flatMapStage)
 	do := r.loopFor(p, c, pure, out, []*core.Var{room}, func(w *writer, acc, it core.Expr) core.Expr {
-		if flat {
-			return w.native("_arrayPush", item, acc, it)
-		}
 		return w.native("_arrayAdd", item, acc, it, w.use(room))
-	}, func(w *writer, acc, items core.Expr) core.Expr { return w.native("_arrayAddAll", item, acc, items) }, nil, nil)
+	}, func(w *writer, acc, items core.Expr) core.Expr {
+		return w.native("_arrayAddAll", item, acc, items, w.use(room))
+	}, nil, nil)
 	name, src := "_arrayCollect", p.items
 	targs := []types.Type{from, item}
 	if p.count != nil {
@@ -436,9 +434,9 @@ func (r *reducer) knownItems(x *core.Call, g *core.Global, vs []*val, c *ctx, b 
 		}
 		out := vs[0]
 		for _, v := range xs {
-			y := w.native("_arrayPush", v.typ).(*core.Call)
-			r.request(preludeName("_arrayPush"))
-			y.Args = []core.Expr{r.atom(c, b, out), r.atom(c, b, v)}
+			y := w.native("_arrayAdd", v.typ).(*core.Call)
+			r.request(preludeName("_arrayAdd"))
+			y.Args = []core.Expr{r.atom(c, b, out), r.atom(c, b, v), r.atom(c, b, vs[2])}
 			out = r.let(b, y)
 		}
 		k.leaf(r, c, out, b)
