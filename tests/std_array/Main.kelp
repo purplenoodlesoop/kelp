@@ -87,12 +87,10 @@ containsComparesWithEq[Test]() {
 findIndexIsTheFirst[Test]() {
   Test.assertEqual(Some(1), Array.findIndex([1, 4, 6], (n) -> n > 3))
   Test.assertEqual(None, Array.findIndex([1, 4, 6], (n) -> n > 9))
-  (found, seen) = traced(
-    () -> Array.findIndex([1, 4, 6], (n) -> {
-      Trace.note(n)
-      n > 3
-    })
-  )
+  (found, seen) = traced(() -> Array.findIndex([1, 4, 6], (n) -> {
+    Trace.note(n)
+    n > 3
+  }))
   Test.assertEqual(Some(1), found)
   Test.assertEqual([1, 4], seen)
 }
@@ -100,12 +98,10 @@ findIndexIsTheFirst[Test]() {
 filterKeepsTheOrder[Test]() {
   Test.assertEqual([4, 6], Array.filter([4, 1, 6], (n) -> n > 3))
   Test.assertEqual([], Array.filter([4, 1, 6], (_) -> False))
-  (kept, seen) = traced(
-    () -> Array.filter([3, 1, 2], (n) -> {
-      Trace.note(n)
-      n != 1
-    })
-  )
+  (kept, seen) = traced(() -> Array.filter([3, 1, 2], (n) -> {
+    Trace.note(n)
+    n != 1
+  }))
   Test.assertEqual([3, 2], kept)
   Test.assertEqual([3, 1, 2], seen)
 }
@@ -122,12 +118,10 @@ filterMapKeepsWhatIsSome[Test]() {
       else -> None
     })
   )
-  (_, seen) = traced(
-    () -> Array.filterMap([3, 1, 2], (n) -> {
-      Trace.note(n)
-      Some(n)
-    })
-  )
+  (_, seen) = traced(() -> Array.filterMap([3, 1, 2], (n) -> {
+    Trace.note(n)
+    Some(n)
+  }))
   Test.assertEqual([3, 1, 2], seen)
 }
 
@@ -152,12 +146,10 @@ sortPutsNaNLast[Test]() {
 }
 
 sortAsksForEachKeyOnce[Test]() {
-  (_, seen) = traced(
-    () -> Array.sort([3, 1, 2], (n) -> {
-      Trace.note(n)
-      n
-    })
-  )
+  (_, seen) = traced(() -> Array.sort([3, 1, 2], (n) -> {
+    Trace.note(n)
+    n
+  }))
   Test.assertEqual([3, 1, 2], seen)
 }
 
@@ -173,12 +165,10 @@ minimumAndMaximumTakeTheFirst[Test]() {
   Array<Int> none = []
   Test.assertEqual(None, Array.minimum(none, (n) -> n))
   Test.assertEqual(None, Array.maximum(none, (n) -> n))
-  (_, seen) = traced(
-    () -> Array.maximum([3, 1, 2], (n) -> {
-      Trace.note(n)
-      n
-    })
-  )
+  (_, seen) = traced(() -> Array.maximum([3, 1, 2], (n) -> {
+    Trace.note(n)
+    n
+  }))
   Test.assertEqual([3, 1, 2], seen)
 }
 

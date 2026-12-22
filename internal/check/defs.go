@@ -269,6 +269,12 @@ func (c *checker) checkInstance(li *localInstance) *core.Instance {
 		c.finishDict(d)
 		out.Supers = append(out.Supers, d)
 	}
+	if li.decl.Derived {
+		if li.shape != nil {
+			c.deriveStated(li, out, gs)
+		}
+		return out
+	}
 	provided := map[string]*syntax.InstanceMethod{}
 	for _, im := range li.decl.Methods {
 		if _, dup := provided[im.Name.Text]; dup {

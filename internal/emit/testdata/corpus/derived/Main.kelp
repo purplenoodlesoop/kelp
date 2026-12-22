@@ -1,6 +1,7 @@
 // Instances that nobody wrote: Eq, Ord, Hash and Show of every kind of type.
 
 import Shapes (Deep, Email, Point)
+import Vault (Box, Pin, Twice)
 
 type Stop
 
@@ -173,6 +174,31 @@ testDerivedSuperclass[Test]() {
 
 Bool below[Ord<a>](a x, a y) {
   x < y && x != y
+}
+
+// The key of a map outside the module of Pin: its instances are used like any others.
+type Entry(Pin pin, Box<Int> box)
+
+testOpaque[Test]() {
+  Test.assert(Vault.pin(1) == Vault.pin(1))
+  Test.assert(Vault.pin(1) < Vault.pin(2))
+  Test.assertEqual(Hash.hash(1, 5), Hash.hash(Vault.pin(1), 5))
+  Test.assert(Vault.box(1) != Vault.box(2))
+  Test.assertEqual("Box(value = [1], label = \"box\")", Show.show(Vault.box([1])))
+  Test.assert(Vault.chain([1, 2]) == Vault.chain([1, 2]))
+  Test.assert(Vault.chain([1, 2]) != Vault.chain([1, 2, 3]))
+  Test.assert(Vault.pair(1, "a") == Vault.pair(1, "a"))
+  Test.assert(Vault.pair(1, "a") != Vault.pair(1, "b"))
+  Test.assert(Entry(pin = Vault.pin(1), box = Vault.box(1)) == Entry(pin = Vault.pin(1), box = Vault.box(1)))
+}
+
+testThroughTheView[Test]() {
+  Test.assertEqual([Vault.box(1), Vault.box(1)], Twice.twice(Vault.box(1)))
+  Test.assertEqual(2, both(Vault.box("a")))
+}
+
+Int both[Twice<a>](a value) {
+  Twice.count(value)
 }
 
 testDictionaries[Test]() {

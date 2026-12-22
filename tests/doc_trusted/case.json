@@ -1,0 +1,18 @@
+{
+  "command": "doc",
+  "args": [
+    "--trusted",
+    "Lib.Digest"
+  ],
+  "lib": "lib",
+  "want": {
+    "exit": 0,
+    "stdout": "$lib/Lib/Digest.kelp:14: Lib.Digest.mac: the hash object is made and used up here, and its Write never fails\n$lib/Lib/Digest.kelp:30: Lib.Digest.unhexRaw: decodes into a new slice, which only this code sees\n$lib/Lib/Digest.kelp:42: Lib.Digest._decode: decodes into a new slice, which only this code sees\n",
+    "json": [
+      "{\"module\":\"Lib.Digest\",\"name\":\"mac\",\"reason\":\"the hash object is made and used up here, and its Write never fails\",\"file\":\"$lib/Lib/Digest.kelp\",\"line\":14}",
+      "{\"module\":\"Lib.Digest\",\"name\":\"unhexRaw\",\"reason\":\"decodes into a new slice, which only this code sees\",\"file\":\"$lib/Lib/Digest.kelp\",\"line\":30}",
+      "{\"module\":\"Lib.Digest\",\"name\":\"_decode\",\"reason\":\"decodes into a new slice, which only this code sees\",\"file\":\"$lib/Lib/Digest.kelp\",\"line\":42}"
+    ],
+    "diagnostics": []
+  }
+}

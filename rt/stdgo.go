@@ -11,6 +11,10 @@ func N_Std_Go_errorMessage(e error) string { return Text(e.Error()) }
 func N_Std_Go_ptr[A any](v A) *A   { return &v }
 func N_Std_Go_deref[A any](p *A) A { return checked(*p) }
 
+// N_Std_Go_pure only runs the action: the reason is for the compiler and for
+// people.
+func N_Std_Go_pure[A any](ctx *Ctx, _ string, action func(*Ctx) A) A { return action(ctx) }
+
 func N_Std_Go_fromInt(v int64) int { return int(v) }
 func N_Std_Go_toInt(v int) int64   { return int64(v) }
 

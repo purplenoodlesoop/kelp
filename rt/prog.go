@@ -211,7 +211,7 @@ func kelpLocation() string {
 	for {
 		fr, more := frames.Next()
 		if strings.HasSuffix(fr.File, ".kelp") {
-			if i := max(strings.Index(fr.File, "$std/"), strings.Index(fr.File, "$lib/")); i >= 0 {
+			if i := max(strings.Index(fr.File, "$std/"), strings.Index(fr.File, "$lib/"), strings.Index(fr.File, "$pkg/")); i >= 0 {
 				if std == "" {
 					std = fr.File[i:] + ":" + strconv.Itoa(fr.Line)
 				}
@@ -373,7 +373,7 @@ func runTests(w io.Writer, groups [][]Test) (ok bool) {
 	ok = true
 	for _, g := range groups {
 		for _, t := range g {
-			r := RunTest(t)
+			r := RunTest(context.Background(), t)
 			if r.Status != "pass" {
 				ok = false
 			}
@@ -386,8 +386,9 @@ func runTests(w io.Writer, groups [][]Test) (ok bool) {
 	return ok
 }
 
-// RunTest runs one test and returns its result.
-func RunTest(t Test) (r TestResult) {
+// RunTest runs one test and returns its result. ctx cancels one that requires
+// Async.
+func RunTest(ctx context.Context, t Test) (r TestResult) {
 	r = TestResult{Module: t.Module, Test: t.Name, Pure: t.Pure, Status: "pass", Span: t.Span}
 	defer func() {
 		x := recover()
@@ -410,7 +411,7 @@ func RunTest(t Test) (r TestResult) {
 		}
 	}()
 	if t.Async != nil {
-		s := open(context.Background())
+		s := open(ctx)
 		run(s, nil, func(*Ctx) struct{} { return t.Async(TestHandler, s.async) })
 		return r
 	}

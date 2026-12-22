@@ -56,13 +56,9 @@ class Sized<a> {
 }
 
 instance Sized<Shape> {
-  size(_shape) {
-    1
-  }
+  size(_shape) { 1 }
 }
 
 instance Sized<_Secret> {
-  size(_secret) {
-    1
-  }
+  size(_secret) { 1 }
 }

@@ -4,12 +4,15 @@ import (
 	"strings"
 )
 
-// A small Wadler-style pretty-printing document algebra used by the
-// formatter. A group is printed flat (its lines as spaces or nothing) when
-// it fits in the remaining width up to the next line break of the
-// surrounding layout, and broken (every line a newline) otherwise. A hard
-// line or a breakParent inside a group forces it, and every group around
-// it, to break.
+// A Wadler-style pretty-printing document algebra used by the formatter. A
+// group is printed flat (its lines as spaces or nothing) when that fits, and
+// broken (every line a newline) otherwise. A hard line or a breakParent
+// inside a group forces it, and every group around it, to break.
+//
+// "Fits" looks at the text up to the next place where the line can end. For
+// what comes after the group that place may be inside a later group, so of
+// two groups on one line the later one breaks first: a parameter list or a
+// pattern stays whole while the body after it moves.
 
 type doc interface{}
 
@@ -24,10 +27,39 @@ type (
 	docBreakParent struct{}
 	// docFlat prints d without optional line breaks, whatever its width.
 	docFlat struct{ d doc }
-	// docChoice prints a when its first line (up to its first hard line)
-	// fits or no optional line may break, and b otherwise. Printed flat, the
-	// two are the same text.
+	// docChoice prints a when all of it fits on the line, and b otherwise.
 	docChoice struct{ a, b doc }
+	// docFill prints items separated by spaces, starting a new line where the
+	// next item does not fit.
+	docFill []doc
+	// docBody is what follows "->" or "=", with the space before it. In order:
+	// all of it on this line; all of it on the next line, indented; begun on
+	// this line and broken inside; begun on the next line, if it can be
+	// begun there. With stay it never
+	// moves to the next line whole (a lambda, whose own body moves instead).
+	docBody struct {
+		d    doc
+		stay bool
+	}
+	// docArgs is a parenthesized argument list. See renderer.args.
+	docArgs struct {
+		items []doc
+		last  lastArg
+		// head and body are the last item in two parts, when last is not
+		// argPlain: "(x) ->" and the lambda's body, or "name =" (or nothing)
+		// and the value.
+		head, body doc
+		opens      bool // body ends in a bracket of its own
+	}
+)
+
+// lastArg says how the last argument may share the call's line.
+type lastArg uint8
+
+const (
+	argPlain  lastArg = iota // it may not
+	argLambda                // the only lambda of the arguments
+	argOpen                  // a value that ends in a bracket of its own
 )
 
 var (
@@ -62,76 +94,192 @@ type renderItem struct {
 	d    doc
 }
 
-// render lays out d within formatWidth columns.
-func render(d doc) string {
-	var b strings.Builder
-	col := 0
-	stack := []renderItem{{0, false, d}}
-	pendingIndent := -1 // indentation owed by the last newline, written lazily so blank lines carry no spaces
-	for len(stack) > 0 {
-		it := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		switch x := it.d.(type) {
-		case nil, docBreakParent:
-		case docText:
-			if x == "" {
-				continue
-			}
-			if pendingIndent >= 0 {
-				b.WriteString(strings.Repeat(formatIndent, pendingIndent))
-				col = len(formatIndent) * pendingIndent
-				pendingIndent = -1
-			}
-			b.WriteString(string(x))
-			col += len(x)
-		case docCat:
-			for i := len(x) - 1; i >= 0; i-- {
-				stack = append(stack, renderItem{it.ind, it.flat, x[i]})
-			}
-		case docNest:
-			stack = append(stack, renderItem{it.ind + 1, it.flat, x.d})
-		case docFlat:
-			stack = append(stack, renderItem{it.ind, true, x.d})
-		case docGroup:
-			flat := it.flat || fits(formatWidth-col, x.d, stack, false)
-			stack = append(stack, renderItem{it.ind, flat, x.d})
-		case docChoice:
-			if it.flat || fits(formatWidth-col, x.a, stack, true) {
-				stack = append(stack, renderItem{it.ind, it.flat, x.a})
-			} else {
-				stack = append(stack, renderItem{it.ind, it.flat, x.b})
-			}
-		case docLine:
-			if it.flat && !x.hard {
-				if !x.soft {
-					if pendingIndent >= 0 {
-						b.WriteString(strings.Repeat(formatIndent, pendingIndent))
-						pendingIndent = -1
-					}
-					b.WriteByte(' ')
-					col++
-				}
-				continue
-			}
-			b.WriteByte('\n')
-			pendingIndent = it.ind
-			col = len(formatIndent) * it.ind
-		}
-	}
-	return b.String()
+type renderer struct {
+	b     strings.Builder
+	col   int
+	stack []renderItem
+	owed  int // indentation owed by the last newline, written lazily so blank lines carry no spaces; -1 for none
 }
 
-// fits reports whether d, printed flat, followed by the rest of the
-// layout up to its next line break, fits in w columns. Groups in the rest
-// are measured flat, as they would be printed if they fit; a hard line in
-// the rest ends the measurement, while one inside d means d cannot be flat
-// (unless firstLine, which measures only d's first line).
-func fits(w int, d doc, rest []renderItem, firstLine bool) bool {
-	type fitItem struct {
-		flat, fromRest bool
-		d              doc
+// render lays out d within formatWidth columns.
+func render(d doc) string {
+	r := &renderer{stack: []renderItem{{0, false, d}}, owed: -1}
+	for len(r.stack) > 0 {
+		it := r.stack[len(r.stack)-1]
+		r.stack = r.stack[:len(r.stack)-1]
+		r.item(it)
 	}
-	stack := []fitItem{{true, false, d}}
+	return r.b.String()
+}
+
+func (r *renderer) write(s string) {
+	if s == "" {
+		return
+	}
+	if r.owed >= 0 {
+		r.b.WriteString(strings.Repeat(formatIndent, r.owed))
+		r.owed = -1
+	}
+	r.b.WriteString(s)
+	r.col += len(s)
+}
+
+func (r *renderer) push(ind int, flat bool, ds ...doc) {
+	for i := len(ds) - 1; i >= 0; i-- {
+		r.stack = append(r.stack, renderItem{ind, flat, ds[i]})
+	}
+}
+
+// width is the room left on the line; below, the room on a line of its own
+// one level in.
+func (r *renderer) width() int { return formatWidth - r.col }
+func below(it renderItem) int  { return formatWidth - len(formatIndent)*(it.ind+1) }
+func nextLine(d doc, flat bool) doc {
+	if flat {
+		d = docFlat{d}
+	}
+	return nest(hardline, d)
+}
+
+func (r *renderer) item(it renderItem) {
+	switch x := it.d.(type) {
+	case nil, docBreakParent:
+	case docText:
+		r.write(string(x))
+	case docCat:
+		r.push(it.ind, it.flat, x...)
+	case docNest:
+		r.push(it.ind+1, it.flat, x.d)
+	case docFlat:
+		r.push(it.ind, true, x.d)
+	case docGroup:
+		r.push(it.ind, it.flat || fits(r.width(), x.d, r.stack), x.d)
+	case docChoice:
+		if it.flat || fits(r.width(), x.a, r.stack) {
+			r.push(it.ind, it.flat, x.a)
+		} else {
+			r.push(it.ind, it.flat, x.b)
+		}
+	case docFill:
+		if len(x) > 1 {
+			// The rest is laid out once the first item's end is known.
+			r.push(it.ind, it.flat, x[0], docFillRest(x[1:]))
+		} else {
+			r.push(it.ind, it.flat, x...)
+		}
+	case docFillRest:
+		sep := text(" ")
+		if !it.flat && !fits(r.width()-1, x[0], nil) {
+			sep = hardline
+		}
+		r.push(it.ind, it.flat, sep, docFill(x))
+	case docBody:
+		r.body(it, x)
+	case docArgs:
+		r.args(it, x)
+	case docLine:
+		if it.flat && !x.hard {
+			if !x.soft {
+				r.write(" ")
+			}
+			return
+		}
+		r.b.WriteByte('\n')
+		r.owed = it.ind
+		r.col = len(formatIndent) * it.ind
+	}
+}
+
+// docFillRest is the part of a docFill after its first item.
+type docFillRest []doc
+
+func (r *renderer) body(it renderItem, x docBody) {
+	switch {
+	case it.flat || fits(r.width()-1, x.d, r.stack):
+		r.push(it.ind, true, text(" "), x.d)
+	case !x.stay && fits(below(it), x.d, r.stack):
+		r.push(it.ind, false, nextLine(x.d, true))
+	case x.stay || begins(r.width()-1, x.d, r.stack) || !begins(below(it), x.d, r.stack):
+		r.push(it.ind, false, text(" "), x.d)
+	default:
+		r.push(it.ind, false, nextLine(x.d, false))
+	}
+}
+
+// args lays out an argument list:
+//
+//   - on one line when it fits;
+//   - with a last lambda, the call's line ends with the lambda's "->" or runs
+//     into its body: the body goes whole on the next line, or is broken where
+//     it stands when it has brackets of its own, or is broken on the next
+//     lines;
+//   - with a last value that has brackets of its own, one argument per line
+//     when that is enough, and otherwise the brackets open on the call's line;
+//   - one argument per line.
+func (r *renderer) args(it renderItem, x docArgs) {
+	flat := cat(text("("), join(text(", "), x.items), text(")"))
+	if len(x.items) == 0 || it.flat || fits(r.width(), flat, r.stack) {
+		r.push(it.ind, true, flat)
+		return
+	}
+	broken := cat(text("("), nest(hardline, join(cat(text(","), hardline), x.items)), hardline, text(")"))
+	if x.last == argPlain {
+		r.push(it.ind, false, broken)
+		return
+	}
+	// The call's line up to the last argument's body.
+	head := docCat{text("(")}
+	for _, d := range x.items[:len(x.items)-1] {
+		head = append(head, d, text(", "))
+	}
+	start := docFlat{append(head, x.head)}
+	if x.last == argOpen {
+		alone := true
+		for _, d := range x.items {
+			alone = alone && fits(below(it)-1, d, nil)
+		}
+		if !alone && fits(r.width(), start, nil) && begins(r.width(), cat(start, x.body), nil) {
+			r.push(it.ind, false, start, x.body, text(")"))
+		} else {
+			r.push(it.ind, false, broken)
+		}
+		return
+	}
+	switch {
+	case !fits(r.width(), start, nil):
+		r.push(it.ind, false, broken)
+	case fits(below(it), x.body, nil):
+		r.push(it.ind, false, start, nextLine(x.body, true), hardline, text(")"))
+	case x.opens && begins(r.width()-1, cat(start, x.body), nil):
+		r.push(it.ind, false, start, text(" "), x.body, text(")"))
+	case x.opens:
+		r.push(it.ind, false, broken)
+	default:
+		r.push(it.ind, false, start, nextLine(x.body, false), hardline, text(")"))
+	}
+}
+
+// fits reports whether d, printed flat, followed by the rest of the layout up
+// to the next place where the line can end, fits in w columns. A hard line
+// inside d means that d cannot be flat.
+func fits(w int, d doc, rest []renderItem) bool {
+	return measure(w, fitItem{true, false, d}, rest)
+}
+
+// begins reports whether d fits in w columns up to the first place where a
+// line can end inside it, or after it.
+func begins(w int, d doc, rest []renderItem) bool {
+	return measure(w, fitItem{false, true, d}, rest)
+}
+
+type fitItem struct {
+	flat bool
+	open bool // the line may end inside: d is measured only up to there
+	d    doc
+}
+
+func measure(w int, first fitItem, rest []renderItem) bool {
+	stack := []fitItem{first}
 	ri := len(rest) - 1
 	for w >= 0 {
 		if len(stack) == 0 {
@@ -144,30 +292,51 @@ func fits(w int, d doc, rest []renderItem, firstLine bool) bool {
 		}
 		it := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
+		push := func(flat bool, ds ...doc) {
+			for i := len(ds) - 1; i >= 0; i-- {
+				stack = append(stack, fitItem{flat, it.open, ds[i]})
+			}
+		}
 		switch x := it.d.(type) {
 		case nil:
 		case docBreakParent:
 			// Only a trailing comment follows on this line; breaking what
 			// comes before it would not make the comment any shorter.
-			return it.fromRest || firstLine
-		case docChoice:
-			stack = append(stack, fitItem{it.flat, it.fromRest, x.a})
+			return it.open
 		case docText:
 			w -= len(x)
 		case docCat:
-			for i := len(x) - 1; i >= 0; i-- {
-				stack = append(stack, fitItem{it.flat, it.fromRest, x[i]})
-			}
+			push(it.flat, x...)
 		case docNest:
-			stack = append(stack, fitItem{it.flat, it.fromRest, x.d})
+			push(it.flat, x.d)
 		case docFlat:
-			stack = append(stack, fitItem{true, it.fromRest, x.d})
+			push(true, x.d)
 		case docGroup:
-			stack = append(stack, fitItem{true, it.fromRest, x.d})
+			push(it.flat, x.d)
+		case docChoice:
+			push(it.flat, x.a)
+		case docFill:
+			if len(x) > 1 {
+				push(it.flat, x[0], docFillRest(x[1:]))
+			} else {
+				push(it.flat, x...)
+			}
+		case docFillRest:
+			push(it.flat, line, docFill(x))
+		case docBody:
+			if !it.flat && !x.stay {
+				return true // it can move to the next line
+			}
+			push(it.flat, text(" "), x.d)
+		case docArgs:
+			if len(x.items) > 0 && !it.flat {
+				return w >= 1
+			}
+			push(it.flat, text("("), join(text(", "), x.items), text(")"))
 		case docLine:
 			switch {
 			case x.hard:
-				return it.fromRest || firstLine
+				return it.open
 			case !it.flat:
 				return true
 			case !x.soft:

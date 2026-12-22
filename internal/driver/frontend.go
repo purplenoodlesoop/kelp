@@ -25,6 +25,7 @@ type frontend interface {
 	Format(w io.Writer, m *syntax.Module) error
 	Interface(cfg *check.Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic)
 	Check(cfg *check.Config, m *syntax.Module) (*check.Result, []diag.Diagnostic)
+	Views(cfg *check.Config, m *syntax.Module) *core.Module
 	NewImporter(cfg goimport.Config) goimport.Importer
 	EmitModule(m *core.Module, opt emit.Options) ([]emit.File, error)
 	Runtime() []emit.File
@@ -47,6 +48,9 @@ func (realFrontend) Interface(cfg *check.Config, m *syntax.Module) (*iface.Inter
 }
 func (realFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result, []diag.Diagnostic) {
 	return check.Check(cfg, m)
+}
+func (realFrontend) Views(cfg *check.Config, m *syntax.Module) *core.Module {
+	return check.Views(cfg, m)
 }
 func (realFrontend) NewImporter(cfg goimport.Config) goimport.Importer { return goimport.New(cfg) }
 func (realFrontend) EmitModule(m *core.Module, opt emit.Options) ([]emit.File, error) {

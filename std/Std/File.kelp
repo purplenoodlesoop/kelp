@@ -1,6 +1,7 @@
 /// Files and folders. A path is written with `/` and starts from the working directory unless it
 /// begins with `/`. Whole files are read into memory; for larger ones use Go's `os`.
 
+import Std.Bytes (Bytes)
 import Std.Time (Instant)
 
 /// Why something could not be done to a file or folder.
@@ -22,10 +23,23 @@ String read[Go, Fail<FileError>](String path) {
   text
 }
 
+/// The whole file as bytes.
+Bytes readBytes[Go, Fail<FileError>](String path) {
+  (status, message, items) = _readBytes(path)
+  _check(path, status, message)
+  Bytes.fromArray(items)
+}
+
 /// Makes the text the whole content of the file, creating it when it is missing. Its folder must
 /// exist.
 write[Go, Fail<FileError>](String path, String text) {
   (status, message) = _write(path, text)
+  _check(path, status, message)
+}
+
+/// Makes the bytes the whole content of the file, creating it when it is missing.
+writeBytes[Go, Fail<FileError>](String path, Bytes bytes) {
+  (status, message) = _writeBytes(path, Bytes.toArray(bytes))
   _check(path, status, message)
 }
 
@@ -35,7 +49,8 @@ append[Go, Fail<FileError>](String path, String text) {
   _check(path, status, message)
 }
 
-/// The names in a folder, sorted, without the folder's own path.
+/// The names in a folder, sorted, without the folder's own path. A name that is not UTF-8 has
+/// U+FFFD for each invalid byte, and cannot be opened by what is listed.
 Array<String> list[Go, Fail<FileError>](String path) {
   (status, message, names) = _list(path)
   _check(path, status, message)
@@ -69,7 +84,8 @@ remove[Go, Fail<FileError>](String path) {
 }
 
 /// Runs the action with the path of a new empty folder, and removes the folder and what is in it
-/// afterwards. For tests and for intermediate files.
+/// afterwards. For tests and for intermediate files. When the folder cannot be removed, it fails
+/// with that `FileError`, in place of a failure or a crash of the action.
 a temporary[Go, Fail<FileError>, r](a fn[Fail<FileError>, r](String) action) {
   using(_newFolder, _removeFolder, action)
 }
@@ -113,6 +129,10 @@ _removeFolder[Go, Fail<FileError>](String folder) {
 (Int, String) _read[Go](String path)
 
 (Int, String) _write[Go](String path, String text)
+
+(Int, String, Array<Byte>) _readBytes[Go](String path)
+
+(Int, String) _writeBytes[Go](String path, Array<Byte> bytes)
 
 (Int, String) _append[Go](String path, String text)
 

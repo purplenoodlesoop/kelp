@@ -2,6 +2,8 @@
 ///
 /// When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope and cleanup runs;
 /// see `Task`. Otherwise a signal ends the process at once.
+///
+/// In arguments, variables and input that are not UTF-8, each invalid byte becomes U+FFFD.
 
 /// The arguments after the program's name.
 Array<String> arguments[Go]()
@@ -20,17 +22,19 @@ print[Go](String line)
 /// Writes a line to standard error.
 printError[Go](String line)
 
-/// The next line of standard input without its line break, `None` at the end.
-Option<String> readLine[Go]() {
+/// The next line of standard input without its line break, `None` at the end. When the task is
+/// cancelled while it waits, the input is left for the next reader.
+Option<String> readLine[Go, Async]() {
   (found, line) = _readLine()
   if found { Some(line) } else { None }
 }
 
 /// Everything left on standard input, `""` at the end.
-String readAll[Go]()
+String readAll[Go, Async]()
 
 /// Ends the program at once with this status. Other tasks stop where they are and `using` releases
-/// nothing, so return from `main` where that matters.
+/// nothing, so return from `main` where that matters. Unix keeps only the low 8 bits of a status,
+/// so 256 reads as success.
 a exit[Go](Int code)
 
 // Natives, in rt/process.go. A native cannot return an Option, so what may be
@@ -38,4 +42,4 @@ a exit[Go](Int code)
 
 (Bool, String) _variable[Go](String name)
 
-(Bool, String) _readLine[Go]()
+(Bool, String) _readLine[Go, Async]()

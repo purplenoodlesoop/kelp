@@ -37,17 +37,19 @@ Duration elapsed(Instant start, Instant end)
 Instant add(Instant instant, Duration duration)
 
 /// Reads a time like `2026-12-22T16:30:00Z` or `2026-12-22T18:30:00.5+02:00` (RFC 3339), `None` for
-/// anything else.
+/// anything else. A leap second (`:60`) is `None` too, digits of a fraction after the ninth are
+/// dropped, and `t` and `z` may be small.
 Option<Instant> parse(String text)
 
 /// The instant in UTC, like `2026-12-22T16:30:00Z` (RFC 3339), with a fraction only when there is
-/// one.
+/// one. A year outside 0000 to 9999 is written all the same, and `parse` does not read it.
 String format(Instant instant)
 
 /// The instant this many seconds after the start of 1970 in UTC, as many services send it.
 Instant fromUnix(Int seconds)
 
-/// The whole seconds since the start of 1970 in UTC, negative before it.
+/// The whole seconds since the start of 1970 in UTC, negative before it. A part of a second is
+/// rounded down, so half a second before 1970 is -1.
 Int toUnix(Instant instant)
 
 // Instances.

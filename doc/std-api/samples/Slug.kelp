@@ -17,9 +17,8 @@ Option<Slug> parse(String text) {
 
 /// The words of a title joined by dashes, `None` when it has no letter or digit.
 Option<Slug> fromTitle(String title) {
-  letters = Functor.map(
-    String.toArray(String.toLower(title)),
-    (character) -> { if _isAllowed(character) { character } else { ' ' } }
+  letters = Functor.map(String.toArray(String.toLower(title)), (character) ->
+    if _isAllowed(character) { character } else { ' ' }
   )
   String.fromArray(letters) |> String.words |> String.join("-") |> parse
 }
@@ -51,9 +50,8 @@ instance FromJson<Slug> {
 instance Arbitrary<Slug> {
   generator() {
     word = Test.oneOf("a", ["kelp", "42"])
-    Monad.flatMap(
-      word,
-      (first) -> Functor.map(Test.arrayOf(word), (rest) -> _join([first] ++ rest))
+    Monad.flatMap(word, (first) ->
+      Functor.map(Test.arrayOf(word), (rest) -> _join([first] ++ rest))
     )
   },
   shrink(slug) {

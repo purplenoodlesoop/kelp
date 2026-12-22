@@ -5,24 +5,19 @@ import Std.File (FileError)
 import go "fmt" as Fmt
 
 main[Go]() {
-  _ = runState(
-    "",
-    () -> using(
-      () -> (),
-      (_) -> report(State.get()),
-      (_) -> match try(
-        () -> File.temporary((folder) -> {
-          State.update((_) -> folder)
-          File.write(folder ++ "/file", "x")
-          _ = 1 / Foldable.sum([1, -1])
-          say("not reached")
-        })
-      ) {
-        Ok(_) -> say("no crash"),
-        Err(error) -> say(File.errorMessage(error))
-      }
-    )
-  )
+  _ = runState("", () -> using(
+    () -> (),
+    (_) -> report(State.get()),
+    (_) -> match try(() -> File.temporary((folder) -> {
+      State.update((_) -> folder)
+      File.write(folder ++ "/file", "x")
+      _ = 1 / Foldable.sum([1, -1])
+      say("not reached")
+    })) {
+      Ok(_) -> say("no crash"),
+      Err(error) -> say(File.errorMessage(error))
+    }
+  ))
   ()
 }
 

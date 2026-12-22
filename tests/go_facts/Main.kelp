@@ -73,16 +73,12 @@ nullableParameters[Test, Go]() {
     None -> write("end" ++ Show.show(depth))
   })
   Test.assertEqual("x0y1end2", seen.String())
-  told = match try(
-    () -> Filepath.WalkDir("no such place", (_, entry, err) -> match entry {
-      Some(_) -> (),
-      None -> fail(err)
-    })
-  ) {
+  told = match try(() -> Filepath.WalkDir("no such place", (_, entry, err) -> match entry {
+    Some(_) -> (),
+    None -> fail(err)
+  })) {
     Ok(()) -> "walked",
-    Err(
-      e
-    ) -> if Strings.Contains(Go.errorMessage(e), "no such place") {
+    Err(e) -> if Strings.Contains(Go.errorMessage(e), "no such place") {
       "missing"
     } else {
       Go.errorMessage(e)

@@ -43,12 +43,10 @@ types[Test, Go]() {
   stack = Go.ptr(Side.Stack(Items = Go.arrayToSlice(["a", "b"]), Limit = 3))
   Test.assertEqual(True, stack.Push("c"))
   texts = Strings.Builder() |> Go.ptr
-  Test.assertEqual("fine", match try(
-    () -> stack.Each((i, x) -> {
-      _ = texts.WriteString(Show.show(i) ++ x)
-      ()
-    })
-  ) {
+  Test.assertEqual("fine", match try(() -> stack.Each((i, x) -> {
+    _ = texts.WriteString(Show.show(i) ++ x)
+    ()
+  })) {
     Ok(()) -> "fine",
     Err(e) -> Go.errorMessage(e)
   })

@@ -19,19 +19,16 @@ Array<Command> commands = [
     usage = "total",
     about = "Adds up the budget",
     flags = [("kind", "")],
-    action = (
-      _,
-      flag
-    ) -> { "total: ${Budget.total(Budget.entries(Yaml.parse(file)), flag("kind"))}\n" }
+    action = (_, flag) -> "total: ${Budget.total(Budget.entries(Yaml.parse(file)), flag("kind"))}\n"
   ),
   Command(
     usage = "show NAME",
     about = "Shows one entry",
     flags = [],
     action = (arguments, _) -> match arguments {
-      [
-        name
-      ] -> match Foldable.find(Budget.entries(Yaml.parse(file)), (entry) -> entry.name == name) {
+      [name] -> match Foldable.find(Budget.entries(Yaml.parse(file)), (entry) ->
+        entry.name == name
+      ) {
         Some(entry) -> "${entry.name}: ${entry.amount} (${entry.kind})\n",
         None -> fail("no entry called ${name}")
       },
