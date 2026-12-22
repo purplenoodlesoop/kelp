@@ -21,13 +21,13 @@ let
   ];
 
   argsOf = case: case.args or [ "Main.kelp" ];
-  # What the program gets: "kelp run" takes its module, and a "--" after it.
+  # What "kelp run Main.kelp" passes on, with or without "--" before it.
   programArgs =
     case:
     let
-      rest = lib.drop 1 (argsOf case);
+      rest = lib.tail (argsOf case);
     in
-    if lib.take 1 rest == [ "--" ] then lib.drop 1 rest else rest;
+    if rest != [ ] && lib.head rest == "--" then lib.tail rest else rest;
   srcOf =
     case:
     if case ? project then
