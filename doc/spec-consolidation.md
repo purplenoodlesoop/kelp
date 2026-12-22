@@ -953,14 +953,30 @@ around `Chan.receive` can drop a message that arrives as the time runs out.
 JSON, so that a configuration's type holds them directly and a mistake is reported
 with its place, `hub.address: expected an IP address`. Private and shared keys have
 no JSON.
-## Three gaps in the library, 2026-12-22
 
-1. `Time.year`, `Time.month` and `Time.day` give the parts of a `Date`.
-2. `Array.Descending` is a key that sorts from the largest to the smallest. It is
-   a type and not a second function for sorting, so that it works for a part of a
-   tuple, for `minimum` and `maximum` and for the keys of a `SortedMap`.
-3. `Time.formatIn(instant, zone)` writes an instant as RFC 3339 with the zone's
-   distance from UTC, named as `dateIn` is. `Time.parse` reads the same instant
-   back; a distance with seconds, as before standard time, is cut to minutes.
->>=======
->>>>>>> origin/s2-service
+## Kelp called from Go, 2026-12-22
+
+The owner lifted the limitation that hand-written Go cannot call Kelp, and chose the
+form of a library (section 9, "Kelp called from Go").
+
+- **Before.** Planned was an entry function that returns a record of functions,
+  `Edge library[Go, Async]() { Edge(guard = ..., setEdge = ...) }`.
+- **After.** The library is the handler of an effect: `a library[Go, Async, r](a
+  fn[Edge, Go, Async, r]() serve)`. Go calls the operations of `Edge`. The record
+  form does not exist.
+- **Why.** The functions of a returned record could not share a `State`: a field of
+  type `fn[Go]` may not perform it, and the handler would have ended before Go
+  calls. As a handler, a library needs no rule of its own for either, and a test
+  can run it.
+
+Settled while building it:
+
+1. `Result<Go.Error, a>` as the result of an operation is Go's `(a, error)`, since an
+   operation has no requirements of its own in which to say `Fail`.
+2. What a call gets while the library starts, after it has ended, and when an
+   operation crashes or aborts, and what a second call of `serve` does.
+3. A call opens no scope, so that a call on a packet allocates nothing.
+4. The package holds all its generated code and may be written into another Go
+   module than the project's.
+5. An operation that C cannot call is left out of the C functions, and the header
+   says so and why.

@@ -1,0 +1,17 @@
+// Crashes before Go can call it.
+
+import Std.Go
+import go "errors" as Errors
+
+effect Early {
+  Result<Go.Error, Int> number(),
+  Int plain()
+}
+
+library[Go, Async](fn[Early, Go, Async]() serve) {
+  if True { unreachable("no configuration") }
+  match serve() {
+    Early.number() -> Err(Errors.New("never")),
+    Early.plain() -> 0
+  }
+}

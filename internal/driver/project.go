@@ -34,6 +34,7 @@ type project struct {
 	std          fs.FS                   // standard library source root, holding Std/...
 	lib          fs.FS                   // wrapper library source root, holding Lib/...
 	packages     map[string]*kelpPackage // by module
+	library      string                  // the directory a library is written to, or ""
 
 	dirMu   sync.Mutex
 	dirList map[string][]string // directory -> entry names, for exact-case lookups

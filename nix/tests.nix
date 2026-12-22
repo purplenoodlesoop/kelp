@@ -123,6 +123,7 @@ let
     "mod"
     "sum"
     "go"
+    "c"
     "facts"
   ] ../tests) ../tests/corpus;
   examples = fileset.unions [
@@ -131,6 +132,7 @@ let
       "mod"
       "sum"
       "go"
+      "c"
     ] ../examples)
     ../examples/http/vendor
   ];

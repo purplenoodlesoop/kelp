@@ -70,6 +70,11 @@ type Config struct {
 	// `main[Go, Async]()` or to require less (E0209); elsewhere a function called
 	// main is an ordinary function.
 	Entry bool
+
+	// Library is set instead of Entry for the entry module of a library
+	// that Go calls: its function library is then checked (E0223), and the core
+	// gets Module.Library and the function core.LibraryStart.
+	Library bool
 }
 
 // Interface computes a module's interface from its AST and its

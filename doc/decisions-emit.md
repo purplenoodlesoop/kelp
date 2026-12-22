@@ -49,7 +49,7 @@ ones there are so far.
 - A channel cannot be converted to another element type. Where code knows only part of the type (Boxing, above) it is carried under the wrong Go type, its real one is written down while the channel exists, and channel operations look it up (`rt/chan.go`).
 - A send that meets a close returns `False` by recovering Go's panic. Go's race detector reports such a pair, so a build with it closes a channel only when the sends under way have left (`rt/chan_race.go`).
 - `Task.timeout` does not put its deadline into the Go context: a Go function could then fail by itself just before the time is up, and the result would be a matter of chance.
-- A function passed to Go that performs effects is called through `rt.FromGo`. A function that performs none crosses as it is.
+- A function passed to Go that performs effects is called through `rt.FromGo`. One that may fail has a single handler of `Fail<Go.Error>` for all its calls (`rt.CrossFailing`), and the error travels in the panic, so that a call allocates nothing. This is right because a function value takes its handlers from its caller: what a call runs raises to that call. A function that performs none crosses as it is.
 - A context for a new scope or task holds one `Async` handler: the ones it replaces are dropped, so a task that starts its successor does not pass on more each time.
 - Standard input is read in the background. A reader that is cancelled leaves what arrives for the next one.
 - A test that requires `Async` is cancelled when its time is up and has five seconds to clean up before it is abandoned.
@@ -125,3 +125,10 @@ ones there are so far.
 - `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
 - `Hash.hash` depends on the value and the seed only. A value of several parts hashes one part with the hash of the one before as the seed.
 - `using` runs its release in a scope of its own that nothing cancels (`rt/using.go`). When both the use and the release fail, the first failure goes on, unless it was only a cancellation.
+
+## Libraries
+
+- The checker writes the start function of a library in core (`internal/check/library.go`): a call of `library` with a `serve` that hands each operation to the runtime with `Publish`, as a Kelp function passed to Go, and then waits. So the boundary, the handlers that cross, and the release optimizer are those of any function passed to Go, and nothing else knows of libraries.
+- Each function of the package loads one atomic pointer to the struct of the operations and calls through it (`rt.Library.Get`). `library` runs on a goroutine of its own, so the first caller is not tied to it.
+- The package has its own copy of the runtime, as every program has. Two libraries in one process share nothing.
+- The header is written by the compiler, because `go build -buildmode=c-archive` puts only the functions of package main in its own. cgo compiles the exported functions against it, so the two cannot differ. Parameters of text are `const char *`, for which cgo needs a typedef.

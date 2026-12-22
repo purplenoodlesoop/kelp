@@ -14,6 +14,7 @@ import (
 	"kelp/internal/emit"
 	"kelp/internal/iface"
 	"kelp/internal/opt"
+	"kelp/internal/types"
 )
 
 // decideTestMain forces the test modules to be checked when the cached
@@ -125,6 +126,10 @@ func (s *session) emitPhase() {
 	}
 	s.runtimeOK = true
 	switch {
+	case s.library != nil:
+		if err := s.libraryFiles(s.units[s.mainModule].result.Core); err != nil {
+			s.bug(diag.Errorf(emit.CodeInternal, diag.Span{}, "internal compiler error in emit of the library: %v", err))
+		}
 	case s.program():
 		var f emit.File
 		var err error
@@ -205,7 +210,13 @@ func (s *session) releasePhase() {
 	var files []emit.File
 	var err error
 	if d := guard("release build", "", "", func() {
-		if files, err = s.fe.EmitProgram(mods, cfg, s.emitOpt); err == nil {
+		if s.library != nil {
+			cfg.Roots, cfg.Entry = []types.QName{{Module: cfg.Entry, Name: core.LibraryStart}}, ""
+			files, err = s.releaseLibrary(mods, cfg)
+		} else {
+			files, err = s.fe.EmitProgram(mods, cfg, s.emitOpt)
+		}
+		if err == nil {
 			files = append(files, s.fe.Runtime()...)
 		}
 	}); d != nil {
@@ -287,6 +298,9 @@ func relocate(p, from, to string) string {
 // writePhase writes the generated files that changed and deletes the
 // files of modules that no longer exist.
 func (s *session) writePhase() error {
+	if s.library != nil && !s.ok() {
+		return nil // the directory is the user's: nothing or a whole library
+	}
 	s.tm.start("write")
 	defer s.tm.stop()
 	gen := s.genDir()
@@ -318,7 +332,19 @@ func (s *session) writePhase() error {
 		// regenerated; leave them as they are.
 		_ = filepathWalkKeep(gen, keep)
 	}
-	stale := staleFiles(gen, keep, func(m string) bool { return inRun[m] }, s.moduleExists)
+	exists := s.moduleExists
+	if s.library != nil {
+		exists = func(string) bool { return false } // a library holds its own modules only
+	}
+	stale := staleFiles(gen, keep, func(m string) bool { return inRun[m] }, exists)
+	if s.library != nil && s.library.c == "" {
+		// An earlier build may have made C functions.
+		for _, f := range []string{"../" + s.library.name() + "_c.go", "../" + s.library.name() + ".h"} {
+			if _, err := os.Stat(filepath.Join(gen, filepath.FromSlash(f))); err == nil {
+				stale = append(stale, f)
+			}
+		}
+	}
 	return removeFiles(gen, stale)
 }
 
