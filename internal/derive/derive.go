@@ -18,6 +18,7 @@ package derive
 import (
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"sort"
 
@@ -43,8 +44,17 @@ type unknown struct{ why string }
 
 func giveUp(format string, args ...any) { panic(unknown{fmt.Sprintf(format, args...)}) }
 
-// Trace, when set, is told of every method that stays as it was.
+// Trace, when set, is told of every method that stays as it was. For a class
+// author, KELP_DERIVE_TRACE=1 prints them.
 var Trace func(instance types.InstanceID, method, why string)
+
+func init() {
+	if os.Getenv("KELP_DERIVE_TRACE") != "" {
+		Trace = func(id types.InstanceID, method, why string) {
+			fmt.Fprintf(os.Stderr, "through the view: %s %s: %s\n", id, method, why)
+		}
+	}
+}
 
 // Expand returns m with its derived instances written out, and the names of
 // the modules whose bodies went into that. views returns the core of a module
