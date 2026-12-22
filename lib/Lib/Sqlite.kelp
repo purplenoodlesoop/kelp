@@ -1,0 +1,453 @@
+/// SQLite databases in a file, over `modernc.org/sqlite`.
+///
+/// Rows and parameters are records. A field `publicKey` is the column or parameter `public_key`,
+/// unless it states an external name: `Sqlite.execute("DELETE FROM members WHERE name = :name",
+/// (name = "phone"))`. Foreign keys are enforced.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Float
+import Std.Go
+import Std.Int
+import Std.Int32
+import Std.Json
+import Std.String
+import Std.Time (Instant)
+import Std.UInt16
+import Std.UInt32
+import go "database/sql" as Sql
+import go "net/url" as Url
+import go "os" as Os
+import go "time" as GoTime
+import go "modernc.org/sqlite" as Driver
+
+/// One open database. Programs use the functions below; a handler of a test answers `Change` and
+/// `Read` with what it likes.
+effect Sqlite {
+  Result<SqliteError, SqliteAnswer> ask(Option<SqliteTransaction> within, SqliteRequest request)
+}
+
+type SqliteRequest =
+  | Change(String sql, Array<(String, SqlValue)> parameters)
+  | Read(String sql, Array<(String, SqlValue)> parameters)
+  | Begin
+  | Commit
+  | Rollback
+
+type SqliteAnswer =
+  /// To `Change`: how many rows it changed.
+  | Changed(Int)
+  /// To `Read`.
+  | Rows(Array<String> columns, Array<Array<SqlValue>> rows)
+  /// To `Begin`.
+  | Begun(SqliteTransaction)
+  /// To `Commit` and `Rollback`.
+  | Ended
+
+/// A transaction that has begun.
+opaque type SqliteTransaction(Go.Ptr<Sql.Tx>)
+
+type SqlValue = SqlNull | SqlInt(Int) | SqlFloat(Float) | SqlText(String) | SqlBytes(Bytes)
+
+type SqliteError =
+  /// A unique or other constraint of the table refused the change.
+  | SqliteConstraint(String message)
+  /// A row does not fit the type asked for.
+  | SqliteMismatch(String column, String message)
+  | SqliteFailed(String message)
+
+/// Opens the file, creating it with mode 0600 when it is missing, runs the action and closes it.
+/// Statements of several tasks run one after another. Waits up to 5 s for another process's lock.
+a open[Go, Fail<SqliteError>, r](String path, a fn[Sqlite, Fail<SqliteError>, r]() action) {
+  _failing(() -> {
+    file = Os.OpenFile(path, Os.O_RDWR + Os.O_CREATE, 0o600)
+    file.Close()
+  })
+  _opened("file:" ++ _escaped(path), action)
+}
+
+/// The same with a database in memory, for tests.
+a inMemory[Go, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
+  _opened("file::memory:", action)
+}
+
+/// Runs a statement and returns how many rows it changed. `()` stands for no parameters.
+Int execute[Sqlite, ToRow<p>, Fail<SqliteError>](String sql, p parameters) {
+  match _ask(Change(sql, parameters = ToRow.toRow(parameters))) {
+    Changed(count) -> count,
+    else -> unreachable("the handler of Sqlite answers Change with Changed")
+  }
+}
+
+/// The rows of a query. Columns the type does not have are ignored; `Option` takes a null.
+Array<a> query[Sqlite, ToRow<p>, FromRow<a>, Fail<SqliteError>](String sql, p parameters) {
+  match _ask(Read(sql, parameters = ToRow.toRow(parameters))) {
+    Rows(columns, rows) -> Functor.map(rows, (row) -> FromRow.fromRow(Array.zip(columns, row))),
+    else -> unreachable("the handler of Sqlite answers Read with Rows")
+  }
+}
+
+/// Runs the action as one change: it happens whole, or not at all when the action fails, aborts or
+/// crashes. Other tasks wait. A transaction inside another is part of it.
+a transaction[Sqlite, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
+  match _ask(Begin) {
+    Begun(own) -> {
+      (result, _) = runState(False, () -> using(
+        () -> own,
+        // The one way here without a commit is a failure of some kind, which
+        // goes on after this; one of the rollback would only hide it.
+        (_) -> if !State.get() {
+          _ = Sqlite.ask(Some(own), Rollback)
+          ()
+        },
+        (_) -> {
+          result = _within(own, action)
+          _ = _committed(own)
+          State.update((_) -> True)
+          result
+        }
+      ))
+      result
+    },
+    else -> unreachable("the handler of Sqlite answers Begin with Begun")
+  }
+}
+
+/// One line for people.
+String errorMessage(SqliteError error) {
+  match error {
+    SqliteConstraint(message) | SqliteFailed(message) -> message,
+    SqliteMismatch(column, message) -> "column ${column}: ${message}"
+  }
+}
+
+/// Records that can be parameters, through derivation.
+class ToRow<a> {
+  Array<(String, SqlValue)> toRow(a value)
+}
+
+/// Records that can be read from a row, through derivation.
+class FromRow<a> {
+  a fromRow[Fail<SqliteError>](Array<(String, SqlValue)> row)
+}
+
+/// Types that can be one value of a row: numbers, `Bool` (0 or 1), `String`, `Bytes`, `Instant`
+/// (seconds since 1970), `Option` of these, and types you add, by way of one of these.
+class Column<a> {
+  SqlValue toSql(a value),
+  /// `None` when the value does not fit.
+  Option<a> fromSql(SqlValue value)
+}
+
+// Running
+
+SqliteAnswer _ask[Sqlite, Fail<SqliteError>](SqliteRequest request) {
+  _orFail(Sqlite.ask(None, request))
+}
+
+a _orFail[Fail<SqliteError>](Result<SqliteError, a> result) {
+  match result {
+    Ok(value) -> value,
+    Err(error) -> fail(error)
+  }
+}
+
+SqliteAnswer _committed[Sqlite, Fail<SqliteError>](SqliteTransaction own) {
+  _orFail(Sqlite.ask(Some(own), Commit))
+}
+
+// Every statement of the action goes to the transaction. One that begins
+// inside it is part of it: only the outer one ends it.
+a _within[Sqlite, Fail<SqliteError>, r](
+  SqliteTransaction own,
+  a fn[Sqlite, Fail<SqliteError>, r]() action
+) {
+  match action() {
+    Sqlite.ask(_, request) -> match request {
+      Begin -> Ok(Begun(own)),
+      Commit | Rollback -> Ok(Ended),
+      else -> Sqlite.ask(Some(own), request)
+    }
+  }
+}
+
+// The path as part of a URI.
+String _escaped(String path) {
+  String.join(Functor.map(String.split(path, "/"), Url.PathEscape), "/")
+}
+
+a _opened[Go, Fail<SqliteError>, r](String address, a fn[Sqlite, Fail<SqliteError>, r]() action) {
+  options = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"
+  using(
+    () -> _failing(() -> {
+      database = Sql.OpenDB(Driver.NewConnector(address ++ options))
+      // One connection: a database in memory is its connection's, and a
+      // transaction keeps the others waiting.
+      database.SetMaxOpenConns(1)
+      database.Ping()
+      database
+    }),
+    (database) -> _failing(() -> database.Close()),
+    (database) -> match action() {
+      Sqlite.ask(within, request) -> try(() -> _failing(() -> _answer(database, within, request)))
+    }
+  )
+}
+
+SqliteAnswer _answer[Go, Fail<Go.Error>](
+  Go.Ptr<Sql.DB> database,
+  Option<SqliteTransaction> within,
+  SqliteRequest request
+) {
+  match request {
+    Change(sql, parameters) -> {
+      run = match within {
+        Some(SqliteTransaction(own)) -> own.Exec,
+        None -> database.Exec
+      }
+      result = run(sql, _named(parameters))
+      Changed(result.RowsAffected())
+    },
+    Read(sql, parameters) -> {
+      run = match within {
+        Some(SqliteTransaction(own)) -> own.Query,
+        None -> database.Query
+      }
+      using(() -> run(sql, _named(parameters)), (rows) -> rows.Close(), _rows)
+    },
+    Begin -> Begun(SqliteTransaction(database.Begin())),
+    Commit | Rollback -> {
+      match (request, within) {
+        (Commit, Some(SqliteTransaction(own))) -> own.Commit(),
+        (_, Some(SqliteTransaction(own))) -> own.Rollback(),
+        (_, None) -> ()
+      }
+      Ended
+    }
+  }
+}
+
+// Values on the way in and out
+
+Go.Slice<Go.Any> _named[Go](Array<(String, SqlValue)> parameters) {
+  Go.arrayToSlice(Functor.map(parameters, (parameter) -> {
+    (name, value) = parameter
+    Go.any(Sql.Named(name, match value {
+      SqlNull -> Go.any(Go.nil),
+      SqlInt(number) -> Go.any(number),
+      SqlFloat(number) -> Go.any(number),
+      SqlText(text) -> Go.any(text),
+      SqlBytes(bytes) -> Go.any(Go.fromBytes(bytes))
+    }))
+  }))
+}
+
+SqliteAnswer _rows[Go, Fail<Go.Error>](Go.Ptr<Sql.Rows> rows) {
+  columns = Go.sliceToArray(rows.Columns())
+  found = Go.sliceToArray(_scanned(rows, Array.length(columns), Go.arrayToSlice([])))
+  rows.Err()
+  Rows(columns, rows = found)
+}
+
+Go.Slice<Array<SqlValue>> _scanned[Go, Fail<Go.Error>](
+  Go.Ptr<Sql.Rows> rows,
+  Int width,
+  Go.Slice<Array<SqlValue>> found
+) {
+  if rows.Next() {
+    cells = Functor.map(Array.range(0, width), (_) -> Go.ptr(Go.any(Go.nil)))
+    scan = rows.Scan
+    scan(Go.arrayToSlice(Functor.map(cells, (cell) -> Go.any(cell))))
+    row = Functor.map(cells, (cell) -> _value(Go.deref(cell)))
+    _scanned(rows, width, Go.sliceAppend(found, row))
+  } else {
+    found
+  }
+}
+
+// The driver gives a column that is declared as a date as a time.
+SqlValue _value[Go](Go.Any value) {
+  match value {
+    Int number -> SqlInt(number),
+    Float number -> SqlFloat(number),
+    String text -> SqlText(text),
+    Go.Bytes bytes -> SqlBytes(Go.toBytes(bytes)),
+    Bool bool -> SqlInt(if bool { 1 } else { 0 }),
+    GoTime.Time time -> SqlText(time.Format(GoTime.RFC3339Nano)),
+    else -> SqlNull
+  }
+}
+
+a _failing[Go, Fail<SqliteError>, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> fail(_errorOf(error))
+  }
+}
+
+// The low byte of a code says what kind of error it is; 19 is a constraint.
+SqliteError _errorOf[Go](Go.Error error) {
+  message = Go.errorMessage(error)
+  match error {
+    Go.Ptr<Driver.Error> own ->
+      if own.Code() % 256 == 19 { SqliteConstraint(message) } else { SqliteFailed(message) },
+    else -> SqliteFailed(message)
+  }
+}
+
+// Instances for columns
+
+instance Column<Int> {
+  toSql(value) { SqlInt(value) },
+  fromSql(value) {
+    match value {
+      SqlInt(number) -> Some(number),
+      else -> None
+    }
+  }
+}
+
+instance Column<Int32> {
+  toSql(value) { SqlInt(Int.fromInt32(value)) },
+  fromSql(value) { Monad.flatMap(Column.fromSql(value), Int32.fromInt) }
+}
+
+instance Column<UInt32> {
+  toSql(value) { SqlInt(Int.fromUInt32(value)) },
+  fromSql(value) { Monad.flatMap(Column.fromSql(value), UInt32.fromInt) }
+}
+
+instance Column<UInt16> {
+  toSql(value) { SqlInt(Int.fromUInt16(value)) },
+  fromSql(value) { Monad.flatMap(Column.fromSql(value), UInt16.fromInt) }
+}
+
+// SQLite gives a whole number in a column without a type as an integer.
+instance Column<Float> {
+  toSql(value) { SqlFloat(value) },
+  fromSql(value) {
+    match value {
+      SqlFloat(number) -> Some(number),
+      SqlInt(number) -> Some(Float.fromInt(number)),
+      else -> None
+    }
+  }
+}
+
+instance Column<Bool> {
+  toSql(value) { SqlInt(if value { 1 } else { 0 }) },
+  fromSql(value) {
+    match value {
+      SqlInt(number) -> Some(number != 0),
+      else -> None
+    }
+  }
+}
+
+instance Column<String> {
+  toSql(value) { SqlText(value) },
+  fromSql(value) {
+    match value {
+      SqlText(text) -> Some(text),
+      else -> None
+    }
+  }
+}
+
+instance Column<Bytes> {
+  toSql(value) { SqlBytes(value) },
+  fromSql(value) {
+    match value {
+      SqlBytes(bytes) -> Some(bytes),
+      else -> None
+    }
+  }
+}
+
+instance Column<Instant> {
+  toSql(value) { SqlInt(Time.toUnix(value)) },
+  fromSql(value) { Functor.map(Column.fromSql(value), Time.fromUnix) }
+}
+
+instance Column<Option<a>>[Column<a>] {
+  toSql(value) {
+    match value {
+      Some(content) -> Column.toSql(content),
+      None -> SqlNull
+    }
+  },
+  fromSql(value) {
+    match value {
+      SqlNull -> Some(None),
+      else -> Functor.map(Column.fromSql(value), (content) -> Some(content))
+    }
+  }
+}
+
+// Derived instances
+
+instance ToRow<Record<label, fields>>[_ToColumns<fields>] {
+  toRow(value) { _ToColumns.columns(value.fields) }
+}
+
+instance FromRow<Record<label, fields>>[_FromColumns<fields>] {
+  fromRow(row) { Record(fields = _FromColumns.fields(row)) }
+}
+
+class _ToColumns<a> {
+  Array<(String, SqlValue)> columns(a fields)
+}
+
+instance _ToColumns<NoFields> {
+  columns(fields) { [] }
+}
+
+instance _ToColumns<Field<label, t, rest>>[Known<label>, Column<t>, _ToColumns<rest>] {
+  columns(fields) {
+    Label<label> label = Known.label()
+    [(_nameOf(label), Column.toSql(fields.value))] ++ _ToColumns.columns(fields.rest)
+  }
+}
+
+class _FromColumns<a> {
+  a fields[Fail<SqliteError>](Array<(String, SqlValue)> row)
+}
+
+instance _FromColumns<NoFields> {
+  fields(row) { NoFields }
+}
+
+instance _FromColumns<Field<label, t, rest>>[Known<label>, Column<t>, _FromColumns<rest>] {
+  fields(row) {
+    Label<label> label = Known.label()
+    name = _nameOf(label)
+    found = Foldable.find(row, (column) -> {
+      (other, _) = column
+      other == name
+    })
+    value = match found {
+      Some((_, cell)) -> match Column.fromSql(cell) {
+        Some(value) -> value,
+        None ->
+          fail(SqliteMismatch(column = name, message = "the type does not take ${_kind(cell)}"))
+      },
+      None -> fail(SqliteMismatch(column = name, message = "the query has no such column"))
+    }
+    Field(value, rest = _FromColumns.fields(row))
+  }
+}
+
+String _nameOf(Label<label> label) {
+  getOr(label.external, Json.snakeCase(label.name))
+}
+
+// Not the value itself, which may be a secret.
+String _kind(SqlValue value) {
+  match value {
+    SqlNull -> "a null",
+    SqlInt(_) -> "this integer",
+    SqlFloat(_) -> "a float",
+    SqlText(_) -> "a text",
+    SqlBytes(_) -> "bytes"
+  }
+}

@@ -1,6 +1,8 @@
 package core
 
 import (
+	"math"
+
 	"kelp/internal/diag"
 	"kelp/internal/types"
 )
@@ -124,6 +126,39 @@ type Call struct {
 	// argument i is not shared, so the callee may consume it. Nil means
 	// nothing is known.
 	Unique []bool
+	// Literal is written only by the release optimizer, on the call that
+	// converts a number literal which some number type does not hold: the
+	// literal, for the message (RunTimeLiteral).
+	Literal *Lit
+}
+
+// RunTimeLiteral recognises the conversion of a number literal that some
+// number type does not hold to a type known only at run time, Num.fromInt or
+// Fractional.fromFloat applied to it, and returns the literal: a range failure
+// there reports the literal and its location.
+func RunTimeLiteral(c *Call) *Lit {
+	if c.Literal != nil {
+		return c.Literal
+	}
+	m, ok := c.Fn.(*Method)
+	if !ok || len(c.Args) != 1 {
+		return nil
+	}
+	l, ok := c.Args[0].(*Lit)
+	if !ok {
+		return nil
+	}
+	switch (types.MethodRef{Class: m.Class, Method: m.Name}) {
+	case types.FromInt:
+		if l.Kind == LitInt && (l.Int < 0 || l.Int > math.MaxInt8) {
+			return l
+		}
+	case types.FromFloat:
+		if l.Kind == LitFloat && math.Abs(l.Float) > math.MaxFloat32 {
+			return l
+		}
+	}
+	return nil
 }
 
 // Perform calls an effect operation: the emitter looks up the innermost
@@ -153,6 +188,11 @@ type GoCall struct {
 	Obj  *types.GoObject
 	Recv Expr
 	Args []Expr
+	// Exits is written only by the release optimizer, for a function whose
+	// error it handles in place: the value of the call is then of the type Exits,
+	// built with its first variant from the result or its second from the
+	// error, and Fail is not performed.
+	Exits *types.DataInfo
 	// Optional: a result that may be nil arrives as an Option instead of being
 	// checked for nil.
 	Optional bool
@@ -413,6 +453,49 @@ type Abort struct {
 	Value  Expr
 }
 
+// Convert converts between a number type and a Go named number type over it,
+// or Go's int or uint, which use its instances (DictInst.As). Only the
+// release optimizer makes it, where it resolves a method of such an instance.
+type Convert struct {
+	Info
+	X Expr
+}
+
+// Checkpoint ends a cancelled task, in code that requires Async; its value is
+// (). Only the release optimizer makes it, where it puts the code of an arm in
+// the place of an operation.
+type Checkpoint struct {
+	Info
+}
+
+// Prim is an operator of Go on numbers, characters or strings: a comparison,
+// or an arithmetic operator that cannot crash. Only the release optimizer makes
+// it.
+type Prim struct {
+	Info
+	Op   string
+	X, Y Expr
+}
+
+// Catch evaluates Body, whose value is its own unless an Exit with the same
+// number inside, and in the same function, ends it with another. It is what
+// the release optimizer makes of a handler whose arms abort, and of code that is
+// reached in several ways. ID is unique in the module.
+type Catch struct {
+	Info
+	ID   int
+	Body Expr
+}
+
+// Exit ends the Catch with number ID, whose value is then Value. The Exit
+// itself has any type, since it has no value. Its Value is in tail position when
+// the Catch is.
+type Exit struct {
+	Info
+	ID    int
+	Value Expr
+}
+
 func (*Lit) exprNode()        {}
 func (*Local) exprNode()      {}
 func (*Global) exprNode()     {}
@@ -438,6 +521,11 @@ func (*Handle) exprNode()     {}
 func (*Abort) exprNode()      {}
 func (*CaseView) exprNode()   {}
 func (*CaseSwitch) exprNode() {}
+func (*Convert) exprNode()    {}
+func (*Checkpoint) exprNode() {}
+func (*Prim) exprNode()       {}
+func (*Catch) exprNode()      {}
+func (*Exit) exprNode()       {}
 
 // ---------------------------------------------------------------------------
 // Block steps

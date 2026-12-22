@@ -36,6 +36,10 @@ import (
 type Module struct {
 	// Name is the module path, "Std.Prelude" or "Main".
 	Name string
+	// Whole is set on the module that the release optimizer makes of a whole
+	// program: it holds the declarations of every module under their own
+	// QNames, and so refers to no other.
+	Whole bool
 	// File is the source file's span name (diag.Span.File).
 	File string
 	// Imports are the direct Kelp imports, sorted, including Std.Prelude
@@ -54,6 +58,9 @@ type Module struct {
 	Instances []*Instance
 	// Defs are the top-level values, in source order, including natives.
 	Defs []*Def
+	// Roots are the definitions that Go code outside the module calls
+	// (Whole): the program's main.
+	Roots []types.QName
 	// Benches mark the Defs that are benchmarks, in source order.
 	Benches []*Bench
 	// Tests mark the Defs that are tests, in source order.
@@ -201,8 +208,10 @@ type MethodImpl struct {
 // whose requirements include the Bench effect.
 type Bench struct {
 	Name string
-	Def  types.QName
-	Span diag.Span
+	// Module is as in Test.
+	Module string
+	Def    types.QName
+	Span   diag.Span
 }
 
 // Test is a test: a top-level function with no parameters and result
@@ -211,6 +220,9 @@ type Bench struct {
 type Test struct {
 	// Name is the function's name, unique within its module.
 	Name string
+	// Module is the module that declares the test, when it is not the one
+	// that holds it (Module.Whole).
+	Module string
 	// Def is the QName of the test's Def.
 	Def  types.QName
 	Span diag.Span

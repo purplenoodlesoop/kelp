@@ -38,7 +38,7 @@ func (e *emitter) fillDerived(in *core.Instance, d string, env *tenv) (cell stri
 	c, get := e.temp(), e.temp()
 	cell = "var " + c + " " + e.rt("Lazy") + "[" + t + "]"
 	fill = append(fill, get+" := func() "+t+" {\nreturn "+c+".Get(func() "+t+" {\nreturn "+
-		e.qual(class.Name.Module)+core.DictConvIdent(class.Name.Name)+typeArgList([]string{seen, own})+
+		e.qual(class.Name.Module)+core.DictConvIdent(e.name(class.Name))+typeArgList([]string{seen, own})+
 		"("+f.dict(v.Dict)+", "+e.viewFunc(in, v.From)+", "+e.viewFunc(in, v.To)+")\n})\n}")
 	outer := newEnv(nil)
 	outer.vars[class.Param] = binding{goType: own}
@@ -177,7 +177,7 @@ func (e *emitter) known(d *core.DictKnown) string {
 func (f *tfn) caseView(b *block, x *core.CaseView) gexpr {
 	e := f.e
 	vt := e.gv(f.view(x))
-	ct := e.qual(types.PreludeModule) + core.DataIdent(types.ViewCase.Name) + "[struct{}]"
+	ct := e.qual(types.PreludeModule) + core.DataIdent(e.name(types.ViewCase)) + "[struct{}]"
 	other := e.hoist("other "+ct, func(name string) string {
 		return "// " + name + " puts n variants before a case.\nfunc " + name + "(c " + ct + ", n int) " + ct +
 			" {\nfor range n {\nc = " + ct + "{Tag: 1, OtherCase_0: c}\n}\nreturn c\n}"
@@ -199,7 +199,7 @@ func (f *tfn) caseSwitch(b *block, x *core.CaseSwitch, k cont) {
 		b.add("_ = "+view.code, "panic(\"unreachable\")")
 		return
 	}
-	ct := e.qual(types.PreludeModule) + core.DataIdent(types.ViewCase.Name) + "[struct{}]"
+	ct := e.qual(types.PreludeModule) + core.DataIdent(e.name(types.ViewCase)) + "[struct{}]"
 	c, n := e.temp(), e.temp()
 	unbox := func(t, code string) string { return e.rt("Unbox") + "[" + t + "](" + code + ")" }
 	b.add(c+", "+n+" := "+unbox(ct, view.code+".F_cases")+", 0",

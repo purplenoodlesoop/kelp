@@ -35,6 +35,9 @@
 //
 // Diagnostics are compared in both output formats: the command runs once
 // with --json and once with the human format, and both must match "want".
+// Cases that run a program or tests do so a second time as a release build,
+// with the same expectations.
+//
 // "go test ./tests/... -update" rewrites every "want" from the actual
 // output (review the diff: the expectations are the specification).
 //
@@ -166,6 +169,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("no cases found: %v", err)
 	}
 	slices.Sort(dirs)
+	os.Setenv("KELP_VERIFY", "1")
 	for _, f := range dirs {
 		dir := filepath.Dir(f)
 		t.Run(dir, func(t *testing.T) {
@@ -215,6 +219,14 @@ func runCase(t *testing.T, dir string) {
 		lib = os.DirFS(filepath.Join(dir, c.Lib))
 	}
 	changed := run(t, proj, lib, &c, c.Flags, c.Checked, &c.Want)
+	if c.Command == "run" || c.Command == "test" || c.Command == "build" {
+		// A release build behaves the same.
+		t.Run("release", func(t *testing.T) {
+			if !*update {
+				run(t, proj, lib, &c, append(slices.Clone(c.Flags), "--release"), nil, &c.Want)
+			}
+		})
+	}
 	for i := range c.Steps {
 		s := &c.Steps[i]
 		if s.Files != "" {

@@ -760,6 +760,14 @@ building a second mechanism. The planned manifest for third-party Kelp packages
 is gone, because a package is a flake input; and `kelp.lib.project` makes a
 whole project from one call (section 17, "Projects").
 
+## A point from the island rewrite, 2026-12-22
+
+`Option` is declared `None | Some(a)`, so that `None` sorts before every
+`Some`, as people expect. Declaring it so was preferred to a written `Ord`
+that contradicts the declaration: "an earlier variant is less" has no
+exception. To sort missing values last, sort by `(x == None, x)`, as the todo
+example does.
+
 ## Erasing secrets, 2026-12-22
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
@@ -767,3 +775,21 @@ Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
 slices that only one call sees and Go variables that nothing changes, and a fact
 can call a struct type read-only. "Tooling" says that `GOOS`, `GOARCH` and
 `CGO_ENABLED` choose the platform, for `kelp check` as well.
+
+## Protocol Buffers, 2026-12-22
+
+Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
+`Lib.Protobuf`:
+
+1. **Names.** A method is a constant with the service's name, `islandInvite`; a
+   variant of an enum has the enum's, `ColorRed`, since a module has one name for
+   one thing. A message or enum inside another keeps its short name where that is
+   free and gets the outer one's in front where it is not.
+2. **Enums** have one more variant for numbers that the `.proto` does not name,
+   `UnknownColor(Int32)`, so that nothing is lost when a newer program sent it.
+3. **Unknown fields** are skipped and not kept: a program that passes messages on
+   passes on the bytes.
+4. **Nesting** ends at 100 levels, as `Json` has a limit; Go's own is 10,000.
+5. **proto3 only.** A file in proto2 or with editions is refused by the generator.
+6. **Two files of one name** in different packages are imported under their
+   whole names, `import Other.Shared as OtherShared`.

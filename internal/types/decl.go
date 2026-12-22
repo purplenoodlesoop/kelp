@@ -16,7 +16,7 @@ type AliasInfo struct {
 	Type   Type
 }
 
-// DataInfo describes a declared type, "type Option<a> = Some(a) | None" or
+// DataInfo describes a declared type, "type Option<a> = None | Some(a)" or
 // "type User(String id, String name)", or a built-in opaque type. Declared
 // types are nominal: two with the same fields are different types.
 //

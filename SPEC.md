@@ -207,7 +207,7 @@ type User(String id, String name)
 type Email(String)
 
 // A type with several variants, each a product
-type Option<a> = Some(a) | None
+type Option<a> = None | Some(a)
 
 type Shape =
   | Circle(Float radius)
@@ -773,6 +773,10 @@ instance Eq<NoCases> {
   eq(left, right) { True }
 }
 ```
+
+`Ord` compares fields in order, and a variant declared earlier is less than a
+later one: `Low < High` for `type Level = Low | High`, and `None` is less than
+every `Some`.
 
 **Labels.** A label is a type that stands for the name of a type, a variant or
 a field. The class `Known` has an instance for every label and gives its text
@@ -1754,6 +1758,12 @@ the compiler. Each wrapper declares the Go modules and versions it needs in a
 against them, and `kelp deps` adds missing ones to the project's `go.mod`. A
 wrapper exposes only Kelp types and effects; no Go type appears in its public
 API.
+
+`Lib.Protobuf` and `Lib.Rpc` start from a `.proto` file, which stays the one
+definition. `protoc-gen-kelp`, a package of this flake, writes a Kelp module from
+it: each message is a declared type whose fields have their numbers as external
+names, `String host as "1"`, and derivation does the rest. The module is
+committed, and a check of the project writes it again and compares.
 
 ### Projects
 
