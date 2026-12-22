@@ -730,7 +730,6 @@ the rest was settled while building.
    stay: they mean the same as derived ones and are faster.
 10. `Each` of an opaque type is an error outside the type's module, since it would
     show its fields. `Each<f, T>` cannot be used in the declaration of `T` itself.
-
 11. An instance without a body, `instance Eq<Pin>`, takes the derived instance
     for an opaque type, in the type's module only. Otherwise the module writes
     `eq`, `compare` or `hash` by hand, lines that say nothing.
@@ -740,3 +739,10 @@ the rest was settled while building.
 
 In section 14: a class whose method has an effect of the class parameter is not
 derived.
+
+## Relying on Nix, 2026-12-22
+
+The owner: deep Nix integration means using Nix for what it already does, not
+building a second mechanism. The planned manifest for third-party Kelp packages
+is gone, because a package is a flake input; and `kelp.lib.project` makes a
+whole project from one call (section 17, "Projects").
