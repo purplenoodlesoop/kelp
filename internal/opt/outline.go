@@ -137,7 +137,7 @@ func (r *reducer) callGlobal(x *core.Call, g *core.Global, vs []*val, c *ctx, b 
 func (r *reducer) callDef(x *core.Call, g *core.Global, d *core.Def, vs []*val, c *ctx, b *builder, k kont) {
 	info := c.info(x)
 	if d.Native && slices.ContainsFunc(vs, func(v *val) bool { return v.lam != nil }) {
-		if l := r.libraryCopy(d, g.TypeArgs); l != nil {
+		if l := r.libraryCopy(d, g.TypeArgs, x); l != nil {
 			d = l
 		}
 	}
@@ -154,7 +154,11 @@ func (r *reducer) callDef(x *core.Call, g *core.Global, d *core.Def, vs []*val, 
 		if g.Name == rememberName && vs[1].lam != nil && vs[1].lam.lam != nil {
 			y.Args[1] = r.lambda(vs[1].lam, nil) // where updateInPlace looks for it
 		}
-		k.leaf(r, c, r.let(b, y), b)
+		v := r.let(b, y)
+		if key, ok := r.cellsOf[x]; ok {
+			r.cellFrom[v.atom.(*core.Local).Var] = key
+		}
+		k.leaf(r, c, v, b)
 		return
 	}
 	t := &target{name: d.Name, params: d.Params, body: d.Body, typ: d.Scheme.Type.(*types.Func), ctx: &ctx{}, def: d}
@@ -793,15 +797,38 @@ func goObject(o *types.GoObject, c *ctx) *types.GoObject {
 // givenToGo requires the handlers of a function that Go is given: they go with
 // it.
 func (r *reducer) givenToGo(c *ctx, t types.Type) {
-	if _, ok := types.Resolve(t).(*types.Func); !ok {
-		return
-	}
-	for _, l := range labelsOf(t) {
-		// An error or a scope may come from the plan of the call instead.
-		if c.ev[typeKey(l)] != nil {
-			r.atHand(c, l)
+	for _, fn := range functionsIn(t) {
+		for _, l := range labelsOf(fn) {
+			// An error or a scope may come from the plan of the call instead.
+			if c.ev[typeKey(l)] != nil {
+				r.atHand(c, l)
+			}
 		}
 	}
+}
+
+// functionsIn lists the function types in t that Go can call when it gets a
+// value of type t: t itself, or those in its slices, maps and structs.
+func functionsIn(t types.Type) []*types.Func {
+	var out []*types.Func
+	switch t := types.Resolve(t).(type) {
+	case *types.Func:
+		return []*types.Func{t}
+	case *types.App:
+		_, args := types.Spine(t)
+		for _, a := range args {
+			out = append(out, functionsIn(a)...)
+		}
+	case *types.Tuple:
+		for _, e := range t.Elems {
+			out = append(out, functionsIn(e)...)
+		}
+	case *types.Record:
+		for _, f := range t.Fields {
+			out = append(out, functionsIn(f.Type)...)
+		}
+	}
+	return out
 }
 
 func (r *reducer) goNode(x *core.GoCall, info core.Info, c *ctx, b *builder, vs []*val) *core.GoCall {
@@ -950,6 +977,15 @@ func (r *reducer) performed(xs []core.Expr, c *ctx) []types.Type {
 			out = append(out, l)
 		}
 	}
+	given := func(x core.Expr) {
+		if x != nil {
+			for _, fn := range functionsIn(core.TypeOf(x)) {
+				for _, l := range labelsOf(fn) {
+					add(l)
+				}
+			}
+		}
+	}
 	for _, x := range xs {
 		core.Walk(x, func(x core.Expr) {
 			switch x := x.(type) {
@@ -960,11 +996,12 @@ func (r *reducer) performed(xs []core.Expr, c *ctx) []types.Type {
 					add(goFailure)
 				}
 				for _, a := range x.Args {
-					if _, ok := types.Resolve(core.TypeOf(a)).(*types.Func); ok {
-						for _, l := range labelsOf(core.TypeOf(a)) {
-							add(l)
-						}
-					}
+					given(a)
+				}
+			case *core.GoBuild:
+				given(x.Base)
+				for _, f := range x.Fields {
+					given(f.Value)
 				}
 			case *core.Call:
 				t := core.TypeOf(x.Fn)
@@ -1009,7 +1046,7 @@ func (r *reducer) calledOnly(body core.Expr, v *core.Var) bool {
 			case *core.Global:
 				d = r.defs[fn.Name]
 				if d.Native {
-					d = r.libraryCopy(d, fn.TypeArgs)
+					d = r.libraryCopy(d, fn.TypeArgs, x)
 				}
 			default:
 				visit(x.Fn)

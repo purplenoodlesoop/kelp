@@ -14,13 +14,17 @@ func preludeName(name string) types.QName {
 }
 
 // libraryCopy returns a definition equal to the native d at the given types,
-// or nil when there is none.
-func (r *reducer) libraryCopy(d *core.Def, targs []types.Type) *core.Def {
+// or nil when there is none. Every call of runState has a copy of its own, since
+// it depends on the call whether its State can be in a cell.
+func (r *reducer) libraryCopy(d *core.Def, targs []types.Type, call *core.Call) *core.Def {
 	make := libraryLoops[d.Name.String()]
 	if make == nil {
 		return nil
 	}
 	key := d.Name.String() + "<" + typeKeys(targs) + ">"
+	if d.Name == preludeName("runState") {
+		key += "@" + r.number(call)
+	}
 	if r.asNative[key] {
 		return nil
 	}
@@ -34,12 +38,11 @@ func (r *reducer) libraryCopy(d *core.Def, targs []types.Type) *core.Def {
 		if h, ok := x.(*core.Handle); ok {
 			r.written[h] = key
 		}
+		if cellNative(x) == "_cellNew" {
+			r.cellsOf[x.(*core.Call)] = key
+		}
 	})
 	r.library[key] = l
-	if d.Name == preludeName("runState") {
-		st := typeKey(w.fn.Params[0])
-		r.cellsOf[st] = append(r.cellsOf[st], key)
-	}
 	return l
 }
 

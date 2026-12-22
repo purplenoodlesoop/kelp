@@ -42,9 +42,11 @@ type reducer struct {
 	asNative map[string]bool
 	written  map[*core.Handle]string
 	again    bool
-	// cellsOf are the copies of runState by the type of the State (cells.go).
-	cellsOf map[string][]string
-	tasks   *bool // see hasTasks
+	// For cells.go: the copy of runState that each _cellNew of the library is in,
+	// and those that made the cells of the result.
+	cellsOf  map[*core.Call]string
+	cellFrom map[*core.Var]string
+	tasks    *bool // see hasTasks
 
 	effects   map[types.QName]*types.EffectInfo
 	recursive map[types.QName]bool
@@ -74,12 +76,13 @@ type reducer struct {
 func reduce(m *core.Module) (*core.Module, *supply) {
 	dynamic, asNative, unfused := map[*core.Handle]bool{}, map[string]bool{}, map[*core.Call]bool{}
 	ids := &supply{vars: 1 << 20, handles: 1 << 20} // apart from those of m
-	for {
+	numbers := map[any]int{}                        // the same every time, for asNative
+	for rounds := 0; ; rounds++ {
 		r := &reducer{
 			ids: ids, in: m, defs: map[types.QName]*core.Def{}, made: map[string]*core.Def{}, dynamic: dynamic,
-			asNative: asNative, written: map[*core.Handle]string{}, cellsOf: map[string][]string{},
+			asNative: asNative, written: map[*core.Handle]string{}, cellsOf: map[*core.Call]string{}, cellFrom: map[*core.Var]string{},
 			effects: map[types.QName]*types.EffectInfo{}, recursive: map[types.QName]bool{}, uses: map[types.QName]int{},
-			copies: map[types.QName]int{}, numbers: map[any]int{}, sizes: map[core.Expr]int{}, free: map[core.Expr][]*core.Var{},
+			copies: map[types.QName]int{}, numbers: numbers, sizes: map[core.Expr]int{}, free: map[core.Expr][]*core.Var{},
 			onlyCalls: map[callKey]bool{}, exits: map[int]*types.DataInfo{}, library: map[string]*core.Def{}, budget: 200000 + 2000*len(m.Defs),
 			unfused: unfused, varUses: map[*core.Var]int{}, repeat: map[core.Expr]bool{}, totals: map[totalKey]bool{},
 			out: &core.Module{Name: m.Name, Whole: true, File: m.File, Effects: m.Effects, Tests: m.Tests, Benches: m.Benches},
@@ -89,17 +92,15 @@ func reduce(m *core.Module) (*core.Module, *supply) {
 		if r.again && len(dynamic)+len(asNative)+len(unfused) > before {
 			continue
 		}
-		if large || r.again {
+		if large || r.again || rounds > 100 {
 			return m, ids // correct, and as fast as specialization made it
 		}
 		if shared := r.sharedCells(); len(shared) > 0 {
-			for st := range shared {
-				if len(r.cellsOf[st]) == 0 {
-					fail("a cell of type %s that no State has", st)
+			for key := range shared {
+				if key == "" || asNative[key] {
+					fail("a cell without its State")
 				}
-				for _, key := range r.cellsOf[st] {
-					asNative[key] = true
-				}
+				asNative[key] = true
 			}
 			continue
 		}
@@ -309,8 +310,10 @@ func (r *reducer) atom(c *ctx, b *builder, v *val) core.Expr {
 		return v.atom
 	}
 	if v.stub == nil {
-		// A value that came with a copy of a function: built here.
-		r.later(b, "t", core.Info{Span: b.node.Span, Type: v.typ}, v)
+		// A value that came with a copy of a function: built here, and again
+		// where it is needed next, which this place may not come before.
+		n := *v
+		return r.atom(c, b, r.later(b, "t", core.Info{Span: b.node.Span, Type: v.typ}, &n))
 	}
 	pv := v.stub.Pat.(*core.PVar)
 	v.atom = &core.Local{Info: pv.Info, Var: pv.Var}
@@ -559,7 +562,9 @@ func (r *reducer) eval(x core.Expr, c *ctx, b *builder) *val {
 		cl.types, cl.span = c.types, c.span
 		y := cl.goBuild(x)
 		if x.Base != nil {
-			y.Base = r.atom(c, b, r.eval(x.Base, c, b))
+			v := r.eval(x.Base, c, b)
+			r.givenToGo(c, v.typ)
+			y.Base = r.atom(c, b, v)
 		}
 		for i, f := range x.Fields {
 			v := r.eval(f.Value, c, b)
