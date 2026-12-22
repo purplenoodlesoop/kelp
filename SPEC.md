@@ -1565,9 +1565,9 @@ project runs its tests once, in a development build.
 
 ### Performance requirements
 
-The design in `doc/typed-representation.md` is approved, including that the
-nil-able pointer layout of `Option` applies to release builds only and that
-`abort` and higher-kinded code are slower in development builds.
+The design in `doc/typed-representation.md` is approved, including that `abort`
+and higher-kinded code are slower in development builds. Both kinds of build use
+the same layouts.
 
 The uniform boxed representation of stage 0 is a stepping stone; section 12
 says which stage replaces it.
@@ -1579,8 +1579,6 @@ says which stage replaces it.
   Monomorphic Kelp must compile to the Go a careful programmer would write.
 - Variants, since Go has no compact tagged union:
   - all variants without fields: a small integer;
-  - `Option` of a pointer-like type: a nil-able pointer, in release builds
-    only;
   - small and not recursive: a struct holding a tag and the fields, passed by
     value, with no heap allocation;
   - recursive or large: a pointer to such a struct, one allocation per value,
@@ -1597,9 +1595,10 @@ says which stage replaces it.
   `Map` and `Set` update in place in that case and are persistent otherwise,
   with identical results. Building a map in a loop or a fold must be within
   the 1.5x target of Go's built-in map.
-- Benchmarks are part of the repository and of `nix flake check`. For each, a
-  hand-written idiomatic Go version and a Haskell version (GHC `-O2`) are
-  kept alongside. Targets for release builds: within 1.5x of the Go version
+- Benchmarks are part of the repository. For each, a hand-written idiomatic Go
+  version and a Haskell version (GHC `-O2`) are kept alongside. `nix flake
+  check` compares their results and counts allocations, which do not depend on
+  the machine; `nix run .#bench` measures time. Targets for release builds: within 1.5x of the Go version
   on every benchmark, and no slower than the Haskell version on at least the
   service-shaped ones (parsing, JSON, maps, request handling). A benchmark
   that misses its target is a defect to be explained in
@@ -1643,7 +1642,7 @@ bugs; nothing is left to a final hardening pass.
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
 | 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; atomic `State`; `using` completed for cancellation | Concurrent examples pass under Go's race detector |
-| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; this repository's own conformance programs are built in both modes and give identical results |
+| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold or are explained, and `nix flake check` holds the allocations; this repository's own conformance programs are built in both modes and give identical results |
 | 7 | Tooling: a Nix check per pure test, property testing, the `lib/` mechanism, per-module Nix derivations, `kelp doc`, `nix run .#deps`, `kelp bench` | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
 

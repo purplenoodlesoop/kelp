@@ -1140,3 +1140,11 @@ The owner approved leaving out two rare cases, now in section 14: a type that
 another package keeps unnamed as a type argument, and writing the type of an
 unnamed struct with tags. The errors are E0513 and E0516; what it would take is
 in doc/decisions-goimport.md.
+
+## Speed of release builds, 2026-12-23
+
+1. `nix flake check` compares the results of the benchmark programs and counts their
+   allocations; it does not measure time, which depends on what else the machine does.
+   `nix run .#bench` measures it, next to Go and Haskell, for `doc/measurements.md`.
+2. `Option` of a pointer is laid out like every other `Option` in release builds too. The
+   nil-able pointer that section 10 had for them is gone: no benchmark asks for it.
