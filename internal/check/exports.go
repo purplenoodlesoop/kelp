@@ -104,6 +104,10 @@ func (w *mentionWalker) typ(t syntax.Type) {
 		}
 	case *syntax.ParenType:
 		w.typ(t.Inner)
+	case *syntax.RowType:
+		for _, it := range t.Items {
+			w.typ(it)
+		}
 	case *syntax.FuncType:
 		w.reqs(t.Reqs)
 		for _, p := range t.Params {

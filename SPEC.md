@@ -122,8 +122,10 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
   expression.
 - Brackets hold an array, in an expression or a pattern, or a list of
   requirements: in a declaration after the name, in a function type before
-  its parameters, and as the right side of a requirement alias. An empty
-  list of requirements is an error; leave the brackets out. There is no
+  its parameters, as the right side of a requirement alias, and as a type
+  argument that stands for effects (section 5). An empty
+  list of requirements is an error; leave the brackets out. Only as a type
+  argument is it written, `Route<[]>`, where it says "no effects". There is no
   index syntax, so the two never meet.
 
 ## 3. Modules
@@ -382,9 +384,9 @@ Further rules:
 
 ```
 Type   ::= Name                       // Int, String, User
-         | Name<Type, ...>            // Option<Int>
+         | Name<Arg, ...>             // Option<Int>, Route<[Go]>
          | var                        // a
-         | var<Type, ...>             // f<a>
+         | var<Arg, ...>              // f<a>
          | ()                         // the empty product, the unit type
          | (Type, Type, ...)          // tuple, two or more
          | (Type name, ...)           // anonymous record, one or more
@@ -392,7 +394,8 @@ Type   ::= Name                       // Int, String, User
          | Type fn(Type, ...)         // function
          | Type fn[Req, ...](Type, ...)       // function with requirements
          | fn(Type, ...)   | fn[Req, ...](Type, ...)   // returning nothing
-Req    ::= Name | Name<Type, ...> | var
+Arg    ::= Type | [Req, ...] | []     // the brackets where a parameter stands for effects
+Req    ::= Name | Name<Arg, ...> | var
 ```
 
 - Built-in types: `Int` (64-bit), `Int32`, `Float`, `String`, `Bool`, `()`,
@@ -422,6 +425,13 @@ Req    ::= Name | Name<Type, ...> | var
   everywhere and `fn[Go]` fits `fn[Go, Async]`; this holds for function types
   nested in parameters and results too. A function type's brackets
   list effects and a row variable, not class constraints.
+- A type parameter may stand for effects, as `r` does in `type Route<r>(String
+  path, String fn[Go, r](String) answer)`. Its argument is a list of
+  requirements, `Route<[UsersRepository, Fail<String>]>`, a requirement alias,
+  `Route<App>`, a row variable, `Route<r>`, or `Route<[]>` for none. The list
+  holds effects and a row variable, not class constraints. A type where effects
+  are expected, `Route<Int>`, and effects where a type is, `Option<[Go]>`, are
+  errors.
 - A record has no duplicate labels. Effect rows use scoped labels: duplicates are allowed and a handler removes the innermost matching one
   (section 7, "Several effects of one name"). `Go` and `Async` are the
   exception: no program handles them, so needing one twice is needing it once.

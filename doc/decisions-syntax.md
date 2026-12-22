@@ -47,6 +47,7 @@ The tree for the syntax of 2026-12-22. Old nodes were replaced, not kept.
 | `FuncType` | `Result` nil means it returns nothing; `Reqs` nil means pure, everywhere. The implicit effect polymorphism of parameters is gone | |
 | `RecordType` | Parentheses, at least one field, no `Tail`; field order is source order | Duplicate labels |
 | `StringType` | New: a label among type arguments, `Field<"id", t, rest>` | That a label is expected there |
+| `RowType` | New: `[Store, Go]` as a type argument, `Route<[Store, Go]>`; `Items` as in `Requirements`, and empty for `[]` | That the parameter stands for effects; which names are effects, aliases or classes |
 | `Unit` | Not a name: an error with a fix, unless the module declares or lists its own `Unit` | |
 
 ### Expressions

@@ -1,0 +1,15 @@
+type Route<r>(String path, String fn[r](String) answer)
+
+type App = [Go, Fail<String>]
+
+Route<[Go, Fail<String>]> asList() {
+  Route(path = "/", answer = (name) -> name)
+}
+
+Route<App> asAlias() {
+  asList()
+}
+
+Route<[]> withNone() {
+  Route(path = "/", answer = (name) -> name)
+}

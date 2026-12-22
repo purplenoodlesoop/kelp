@@ -746,6 +746,13 @@ Section 9 ("Purity", "Facts") has `Go.pure(reason, action)`, with which modules 
 `Std` and `Lib` declare Go code pure that the analysis cannot prove. `kelp doc`
 marks what rests on it and `kelp doc --trusted` lists every use (section 10).
 
+## Effects as a type argument, 2026-12-22
+
+A type parameter could stand for effects, but no such type could be written
+out. A list of requirements is now a type argument, `Route<[Store, Go]>`, as is
+an alias of one, `Route<App>`; `Route<[]>` says none, the one place where an
+empty list is allowed (sections 2 and 5).
+
 ## Relying on Nix, 2026-12-22
 
 The owner: deep Nix integration means using Nix for what it already does, not

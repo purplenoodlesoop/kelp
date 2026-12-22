@@ -1,0 +1,10 @@
+type Route<r>(String path, String fn[r](String) answer)
+
+effect Counter {
+  Int next()
+}
+
+String answer[r](Route<r> route, String name) {
+  Route(path, answer) = route
+  path ++ ": " ++ answer(name)
+}

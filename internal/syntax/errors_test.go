@@ -313,6 +313,11 @@ var errCases = []errCase{
 		want: []string{"E0100 1:14-1:15"}, decls: 1, fix: `1:13-1:15 ""`},
 	{name: "label outside type arguments", src: "f(\"id\" x)\n",
 		want: []string{"E0100 1:3-1:7"}, decls: 1},
+	{name: "empty effects as a type argument are fine", src: "Route<[]> x\n", decls: 1},
+	{name: "effects outside type arguments", src: "f([Go] x)\n",
+		want: []string{"E0100 1:3-1:4"}, decls: 1},
+	{name: "old function type as a type argument", src: "Array<[Go] (Int) -> Int> x\n",
+		want: []string{"E0123 1:18-1:20"}, decls: 1, fix: `1:7-1:24 "Int fn[Go](Int)"`},
 	{name: "open record type", src: "f((String name | r) x)\n",
 		want: []string{"E0123 1:16-1:19"}, decls: 1},
 

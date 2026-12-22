@@ -471,6 +471,8 @@ func (f *formatter) typ(t Type) doc {
 		return cat(text(t.Name), f.typeArgs(t.Args))
 	case *StringType:
 		return text(quoteString(t.Value))
+	case *RowType:
+		return f.list("[", "]", f.typeSlots(t.Items), t.Range)
 	case *SizeType:
 		return text(strconv.FormatUint(t.Value, 10))
 	case *TupleType:
