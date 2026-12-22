@@ -34,7 +34,7 @@ ones there are so far.
 - `Go` has no handler and appears in no Go type. The handler of `Async` is `*rt.H_Async`, passed like any other.
 - A match whose arms never abort runs its computation in a function called by `rt.Within`, which costs nothing in a program without tasks. Otherwise `rt.Handle` runs it and recovers only when its own `rt.Frame` was aborted to, so every other panic keeps its stack; a panic it has to raise again keeps its location and stack as an `*rt.Crashed`.
 - The result arms run after `rt.Handle` has returned, where the match is written.
-- `State` is a plain variable until its handler crosses to another goroutine (below); then its operations are replaced by ones on an atomic pointer.
+- `State` is a plain variable until its handler crosses to another goroutine (below); then its operations are replaced by ones on an atomic pointer. A release build puts a `State` whose handler is known in a cell of its own, which nothing makes atomic. In a program that can have several goroutines it does so only when the finished program uses the cell in no function value and no handler arm but in the function that made it and in those it is passed to; otherwise the native `State` stays (`internal/opt/cells.go`). The rule looks at the result and not at what the optimizer means to do, so a way to reach a `State` that nobody thought of falls on the safe side.
 
 ## Concurrency
 
