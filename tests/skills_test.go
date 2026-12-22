@@ -8,6 +8,8 @@ package tests
 //	```kelp g/Shop/Cart.kelp the module Shop.Cart of the project g; the blocks
 //	                         of one file with the same g are one project
 //	```kelp error=E0300      must be rejected, with this code only
+//	```kelp from=lib/Lib/X.kelp a piece of that file, word for word; for what
+//	                         only the library may write
 //
 // A project that is not expected to fail is in the canonical layout, its tests
 // pass, and it builds when it has a main. Every fence states its language, so
@@ -34,6 +36,7 @@ type sample struct {
 	name  string // skills/kelp/SKILL.md:12
 	code  string // the diagnostic code it must give, "" when it must work
 	files map[string]string
+	from  string // the file of the repository it is a piece of, if any
 }
 
 var (
@@ -74,6 +77,8 @@ func samples(t *testing.T, path, text string) []*sample {
 		for _, word := range info[1:] {
 			if m := errorCode.FindStringSubmatch(word); m != nil {
 				s.code = m[1]
+			} else if from, ok := strings.CutPrefix(word, "from="); ok {
+				s.from = from
 			} else if g, f, ok := strings.Cut(word, "/"); ok && strings.HasSuffix(f, ".kelp") {
 				group, file = g, f
 			} else {
@@ -139,6 +144,16 @@ func TestSkills(t *testing.T) {
 }
 
 func checkSample(t *testing.T, s *sample) {
+	if s.from != "" {
+		text, err := os.ReadFile(filepath.Join("..", filepath.FromSlash(s.from)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(text), s.files["Main.kelp"]) {
+			t.Fatalf("%s does not have this text", s.from)
+		}
+		return
+	}
 	proj := t.TempDir()
 	write(t, filepath.Join(proj, "go.mod"), "module example.org/skill\n\ngo 1.23\n")
 	hasMain := false

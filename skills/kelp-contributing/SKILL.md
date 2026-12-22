@@ -35,6 +35,7 @@ Repository: `github.com/purplenoodlesoop/kelp`.
 | `std/Std/` | the standard library, in Kelp |
 | `doc/std-api/` | its approved API |
 | `lib/Lib/` | wrapper libraries |
+| `nix/`, `template/` | `kelp.lib.project`, and what `nix flake init` gives |
 | `tests/` | end-to-end cases |
 | `skills/` | these skills |
 
@@ -93,7 +94,8 @@ extremes, NaN). A promised crash is a `run` case in
 
 Every ```` ```kelp ```` block is compiled and tested by `tests/skills_test.go`;
 its comment explains the forms (`g/Name.kelp` for several modules,
-`error=E0300` for code that must be rejected). When a feature lands, change the
+`error=E0300` for code that must be rejected,
+`from=lib/Lib/X.kelp` for a piece of a library). When a feature lands, change the
 skills in the same pull request, and write only what works.
 
 ## Before a pull request
