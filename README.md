@@ -9,7 +9,8 @@ The code above is the language as specified in [`SPEC.md`](SPEC.md); its
 text is in [`doc/example.kelp`](doc/example.kelp). Today's compiler still
 accepts the previous syntax, which is what [`examples/users`](examples/users)
 is written in; the differences (result type first, data in parentheses,
-requirements in brackets, underscore for private names) are listed in [`doc/status.md`](doc/status.md).
+requirements in brackets, function types with `fn`, operations called through
+their effect, underscore for private names) are listed in [`doc/status.md`](doc/status.md).
 
 ## Help wanted
 
@@ -38,7 +39,7 @@ without other contributors.
 
 - **Haskell's semantics in a brace syntax.** Expressions only, no mutation,
   algebraic data types, pattern matching, type classes with higher-kinded
-  parameters, row-polymorphic records.
+  parameters.
 - **Effects in the signature.** Everything a function needs, its effects and
   its class constraints, is listed in brackets before its parameters. No brackets means
   the function is pure. Effects are handled with `match`.
@@ -50,7 +51,7 @@ without other contributors.
 - **Instances from structure.** Equality, ordering, printing, JSON and
   database rows are derived automatically from a type's shape (designed, not
   built yet).
-- **One way to write it.** Twelve keywords, one canonical format (`kelp fmt`),
+- **One way to write it.** Thirteen keywords, one canonical format (`kelp fmt`),
   machine-readable diagnostics, and tests that are ordinary functions.
 - **Nix-native.** Everything builds and is checked through Nix.
 
