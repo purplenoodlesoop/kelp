@@ -36,6 +36,12 @@ const (
 	LitString                // String: string, value in Lit.Str
 	LitBool                  // Bool: bool, value in Lit.Bool
 	LitUnit                  // (): struct{}{}
+	LitChar                  // Char: a Unicode scalar value in Lit.Int
+	// LitNumber is a literal of any other number type: Lit.Number describes it,
+	// or for a Go named number type its underlying type, and Info.Type is the
+	// type itself. The value is in Lit.Float for a float type and otherwise in
+	// Lit.Int, which for an unsigned type holds the bits of the uint64.
+	LitNumber
 )
 
 // Lit is a literal at a known type. An integer literal whose type is a
@@ -48,6 +54,8 @@ type Lit struct {
 	Float float64
 	Str   string
 	Bool  bool
+	// Number is set for LitNumber.
+	Number *types.Number
 }
 
 // Local references a local variable.
@@ -412,6 +420,11 @@ type DictInst struct {
 	// TypeArgs instantiates the instance's Vars (types.InstanceInfo.Vars),
 	// in order.
 	TypeArgs []types.Type
+	// As is set when the dictionary serves another number type than the one the
+	// instance is for, through conversion: Go's int and uint, which use the
+	// instances of Int and UInt64, and Go named number types, which use those of
+	// their underlying type. ID.Head is the instance's own type.
+	As types.Type
 }
 
 // DictSuper projects superclass dictionary Index (in the class's Supers
@@ -446,7 +459,7 @@ type PVar struct {
 	Var *Var
 }
 
-// PLit matches a literal (Int, Int32, String, Bool or ()) by
+// PLit matches a literal (a number, Char, String, Bool or ()) by
 // equality of the Go values.
 type PLit struct {
 	Info

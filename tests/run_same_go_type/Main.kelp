@@ -1,0 +1,52 @@
+// Array<String> and Go.Slice<String> are both []string in Go and two types in
+// Kelp, so failing with one never reaches the handler of the other, however
+// the call gets there.
+
+import Std.Array
+import Std.Go
+import Attempts (Runner)
+import go "fmt" as Fmt
+
+Int risky[Go, Fail<Array<String>>, Fail<Go.Slice<String>>](Int n) {
+  if n == 0 {
+    fail(["an", "array"])
+  } else if n == 1 {
+    fail(Go.arrayToSlice(["a slice"]))
+  } else {
+    n
+  }
+}
+
+// The function value finds its handlers when it runs.
+String valued[Go](Int n) {
+  f = (k) -> risky(k)
+  match f(n) {
+    Fail.raise(array) -> abort "array of " ++ Show.show(Array.length(array)),
+    Fail.raise(slice) -> abort "slice of " ++ Show.show(Array.length(Go.sliceToArray(slice))),
+    else k -> "number " ++ Show.show(k)
+  }
+}
+
+String generic[Go](Int n) {
+  match Attempts.nested(() -> risky(n)) {
+    Err(array) -> "array of " ++ Show.show(Array.length(array)),
+    Ok(Err(slice)) -> "slice of " ++ Show.show(Array.length(Go.sliceToArray(slice))),
+    Ok(Ok(k)) -> "number " ++ Show.show(k)
+  }
+}
+
+main[Go]() {
+  say(valued(0) ++ ", " ++ valued(1) ++ ", " ++ valued(2))
+  say(generic(0) ++ ", " ++ generic(1) ++ ", " ++ generic(2))
+  say(match Attempts.through(Attempts.Job(run = () -> fail(["x"]))) {
+    Err(texts) -> getOr(Array.get(texts, 0), "none"),
+    Ok(_) -> "no failure"
+  })
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

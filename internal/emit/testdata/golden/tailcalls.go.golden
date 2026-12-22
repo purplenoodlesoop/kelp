@@ -452,10 +452,10 @@ func V_local(n_34 int64) int64 {
 }
 
 func V_localEffect(TH_0 *H_Tick, n_38 int64) int64 {
-	T_65 := rt.Push(nil, "Main.Tick", TH_0)
+	T_65 := rt.Push(nil, "Main.Tick", "", TH_0)
 	var go_39 func(*rt.Ctx, int64, int64) int64
 	go_39 = func(ctx *rt.Ctx, T_67 int64, T_68 int64) int64 {
-		T_66 := rt.Get[*H_Tick](ctx, "Main.Tick")
+		T_66 := rt.Get[*H_Tick](ctx, "Main.Tick", "")
 		for {
 			k_40 := T_67
 			acc_41 := T_68

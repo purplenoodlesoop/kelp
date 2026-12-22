@@ -155,6 +155,15 @@ func paren(code string) string {
 
 func quote(s string) string { return strconv.Quote(s) }
 
+// unquoted returns the text of a Go string literal, and whether code is one.
+func unquoted(code string) (string, bool) {
+	if !strings.HasPrefix(code, `"`) {
+		return "", false
+	}
+	s, err := strconv.Unquote(code)
+	return s, err == nil
+}
+
 func itoa(i int) string { return strconv.Itoa(i) }
 
 func formatFloat(f float64) string {

@@ -1,36 +1,71 @@
 package rt
 
 import (
-	"reflect"
+	"slices"
+	"sort"
 	"strings"
 )
 
 // Ctx is the dynamic environment of handlers: an immutable list, innermost
-// first, of (effect key, typed handler) pairs. It holds the handlers of
-// the effects a function value or a row variable may perform; the nil *Ctx
-// holds none.
+// first. It holds the handlers of the effects a function value or a row
+// variable may perform; the nil *Ctx holds none.
 type Ctx struct {
 	parent *Ctx
-	key    string
+	effect string
+	types  string
 	h      any
 }
 
-// Push returns c extended with handler h for effect key.
-func Push(c *Ctx, key string, h any) *Ctx { return &Ctx{parent: c, key: key, h: h} }
+// Push returns c extended with a handler of effect. types is the text of the
+// Kelp types the effect is for ("Std.Prelude.String" for Fail<String>), as the
+// emitter writes it: equal texts are equal types.
+func Push(c *Ctx, effect, types string, h any) *Ctx {
+	return &Ctx{parent: c, effect: effect, types: types, h: h}
+}
 
-// Get returns the innermost handler for an effect label: the first entry
-// with the effect's key whose handler has type H. The handler's Go type
-// carries the label's type arguments (*H_Fail[int64] for Fail<Int>), so a row
-// holding Fail<Int> and Fail<String> reaches the right one.
-func Get[H any](c *Ctx, key string) H {
+// Get returns the innermost handler of effect for the given types. Code that
+// boxes some of those types may have pushed it with another Go type than H;
+// it is then converted.
+func Get[H any](c *Ctx, effect, types string) H {
 	for ; c != nil; c = c.parent {
-		if c.key == key {
-			if h, ok := c.h.(H); ok {
-				return h
+		if c.effect == effect && c.types == types {
+			return Unbox[H](c.h)
+		}
+	}
+	if types != "" {
+		effect += "<" + types + ">"
+	}
+	panic(&Error{Msg: "unhandled effect " + effect})
+}
+
+// RowKey is the text of an effect row put together from the texts of labels
+// and of other rows: every label once per occurrence, in order of text, with
+// Go and Async at most once.
+func RowKey(parts ...string) string {
+	var labels []string
+	for _, p := range parts {
+		depth, start := 0, 0
+		for i := 0; i <= len(p); i++ {
+			if i == len(p) || p[i] == ',' && depth == 0 {
+				if i > start {
+					labels = append(labels, p[start:i])
+				}
+				start = i + 1
+				continue
+			}
+			switch p[i] {
+			case '(', '[', '{':
+				depth++
+			case ')', ']', '}':
+				depth--
 			}
 		}
 	}
-	panic(&Error{Msg: "unhandled effect " + key + " " + strings.TrimPrefix(reflect.TypeFor[H]().String(), "*")})
+	sort.Strings(labels)
+	labels = slices.CompactFunc(labels, func(a, b string) bool {
+		return a == b && (a == "Std.Prelude.Go" || a == "Std.Prelude.Async")
+	})
+	return strings.Join(labels, ",")
 }
 
 // Frame identifies one execution of a handling match whose arms can abort,

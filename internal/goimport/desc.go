@@ -30,8 +30,10 @@ type memberDesc struct {
 	// Type is the type of a variable or constant (its default type when
 	// untyped), or the type a type member denotes.
 	Type *types.GoType `json:"type,omitempty"`
-	// Const is the exact constant value.
-	Const string `json:"const,omitempty"`
+	// Const is the exact constant value. Untyped is set when the constant is
+	// an untyped number.
+	Const   string `json:"const,omitempty"`
+	Untyped bool   `json:"untyped,omitempty"`
 	// Unsupported is a reason found while extracting (generic function,
 	// builtin, unrepresentable constant). Reasons that follow from the Go
 	// types alone are found again by the Planner.
@@ -50,6 +52,8 @@ type typeDesc struct {
 	// String syntax; see key in translate.go), for Go's rule that values of
 	// identical underlying types are assignable when one side is unnamed.
 	UnderKey string `json:"underKey"`
+	// Number is the underlying basic type of a named number type.
+	Number string `json:"number,omitempty"`
 	// ValueSet and PtrSet are the method sets of T and *T (for an
 	// interface: its methods, and PtrSet is empty), exported and
 	// unexported, by qualified name and exact signature, for
