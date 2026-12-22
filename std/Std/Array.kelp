@@ -112,7 +112,7 @@ Array<Array<a>> chunk(Array<a> items, Int size) {
 
 /// The numbers from `start` up to but not including `end`, none when `end` is not larger.
 Array<Int> range(Int start, Int end) {
-  if end <= start { [] } else { _build(end - start, (index) -> start + index) }
+  _build(if end <= start { 0 } else { end - start }, (index) -> start + index)
 }
 
 /// The value `count` times, none when the count is below 1.

@@ -85,7 +85,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 - Strings: `"..."`, with interpolation `"hello ${name}"`, which uses `Show`.
   Interpolation takes any expression inside `${...}`, has no format
   specifiers, is not allowed in patterns, and inserts a `String` as it is,
-  without quotes. A value whose type is a type variable always goes through
+  without quotes, also where its type is worked out only from later code. A
+  value whose type is a type variable always goes through
   `Show`, so a `String` passed to a generic function appears in quotes.
 - Multi-line strings: `"""..."""`. The text starts on the line after the
   opening quotes, and the closing quotes are on a line of their own. The line
@@ -113,7 +114,9 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
   or with the function's name. After the name, `[` begins requirements, `(`
   the parameters and `=` a constant's value. Writing `()` as
   a result type is an error, since a function that returns nothing omits it.
-- A parameter's name is on the same line as its type. An import does not
+- A parameter's name is on the same line as its type. `_` stands for the name of
+  one that is not used, any number of times: `answer(Call _, Request request)`,
+  and `toJson(value, _)` in an instance. An import does not
   wrap onto a second line. `else` is on the same line as the closing brace
   before it.
 - Braces hold code and members only: a block, the arms of a `match`, or the
@@ -425,7 +428,9 @@ Req    ::= Name | Name<Arg, ...> | var
   given where one with more requirements is expected, so a pure one fits
   everywhere and `fn[Go]` fits `fn[Go, Async]`; this holds for function types
   nested in parameters and results too. A function type's brackets
-  list effects and a row variable, not class constraints.
+  list effects and a row variable, not class constraints. What a row variable
+  stands for belongs to the caller, whatever the effects are called (section 7,
+  "Handlers and row variables").
 - A type parameter may stand for effects, as `r` does in `type Route<r>(String
   path, String fn[Go, r](String) answer)`. Its argument is a list of
   requirements, `Route<[UsersRepository, Fail<String>]>`, a requirement alias,
@@ -572,8 +577,9 @@ Further rules:
   The same holds for an explicit `fromInt`; the conversions that return
   `Option` are the safe way to narrow.
 - Numeric conversions are explicit functions named for the target type:
-  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds; narrowing
-  and `Float.truncate(x)` return an `Option`.
+  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds, and
+  every type has it for each smaller type that always fits, `UInt32.fromUInt16(x)`;
+  narrowing and `Float.truncate(x)` return an `Option`.
 - Integer arithmetic wraps on overflow. Integer division truncates toward
   zero and its corner cases wrap, as in Go. Division by zero with `/` or `%`
   crashes (section 15) with a message and location. `Int.divide` and
@@ -667,7 +673,14 @@ A row may hold several effects of the same name with different type
 arguments, such as `Fail<String>` and `Fail<Go.Error>`. An operation reaches
 the effect whose name and type arguments match the call. A handler's arm
 `Fail.raise(error)` handles the one its types fit, worked out from how the arm
-uses `error` and from the row; if more than one fits, that is an error. Two different Kelp types are two
+uses `error` and from the row; if more than one fits, that is an error. So it
+is for a function that takes one effect out of another function's, as `try` and
+`mapError` do. Which of two failures `try` takes is decided by a type that is
+stated or expected, `Result<Go.Error, File> opened = try(...)`, by a pattern on
+the result, or by the context, when it lets only one of the two go on. Where
+nothing decides, it is an error that names both. An operation that finds an
+effect of exactly its type further out does not make a number literal nearer by
+take that type. Two different Kelp types are two
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
 
@@ -675,6 +688,41 @@ So errors pass through the layers of a program unwrapped: `run[Go,
 Fail<UsageError>, Fail<StoreError>](...)` names those of the layers below, and
 whoever can act on them has an arm for each. `mapError(change, action)` turns the
 error of one call into another where the caller could do nothing with the first.
+
+### Handlers and row variables
+
+A handler takes only the effects that the type of what it runs names. The
+effects that a row variable stands for go to whoever called the function, past
+every handler in between, also when they have the same name and types:
+
+```
+Int counted[r](Int fn[r]() action) {
+  (value, count) = runState(100, () -> {
+    State.update((n) -> n + 1)
+    given = action()
+    given + State.get()
+  })
+  value + count
+}
+
+runState(1, () -> counted(() -> {   // (207, 5)
+  State.update((n) -> n * 5)
+  State.get()
+}))
+```
+
+The action has its caller's `State<Int>`, and that of `counted` stays 101. So a
+function may use any effect inside without its callers noticing. To handle an
+effect of the action, name it: `a fn[State<Int>, r]() action`.
+
+- Where a function names an effect and the row variable has the same one, the
+  named one is served by the nearest handler and the other by the next one
+  further out: `Int both[Ask, r](Int fn[r]() action)` called with an action that
+  asks needs two handlers of `Ask`.
+- This holds wherever the function goes: in a record or a `State`, in a task, in
+  an operation, through a class method. A function given to Go fails into Go only
+  with a `Fail<Go.Error>` that its type names; one of a row variable goes past Go
+  and is a crash there, since it cannot unwind through Go's stack.
 
 ### Built-in effects
 
@@ -1651,7 +1699,7 @@ is built. Nothing built earlier may close the way to them.
   is met: at least 2,000 `.kelp` files in public repositories within a year,
   without forks, spread over many users, the language's own authors not counted
   (read on 2026-12-23; read it again then). Until then `.gitattributes` has
-  GitHub colour `.kelp` files as Dart: `*.kelp linguist-language=Dart
+  GitHub colour `.kelp` files as Rust: `*.kelp linguist-language=Rust
   linguist-detectable=false`.
 
 ## 14. Limitations
@@ -1883,7 +1931,9 @@ underneath where the Go function is pure.
   only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
   takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
-  matters; `orFail(option, error)` turns the first into the second.
+  matters; `orFail(option, error)` turns the first into the second. `orRaise(result)`
+  turns a `Result` back into a failure, as `try` turns a failure into one, and
+  `toOption(result)` forgets the error.
 - Loops go through the class, `Foldable.fold(items, ...)`, and an empty
   collection is `Empty.empty()`.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.
@@ -1943,10 +1993,11 @@ island.v1.Peer.joined = Std.Time.Instant
 - A `string` has any type with an instance of `Textual`, `bytes` any with one of
   `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64` or `uint64`
   seconds since 1970, `Std.Time.Instant`. The type of a repeated field is that of its
-  items.
+  items, and a map has two, `Network.peers.key` and `Network.peers.value`.
 - Protocol Buffers do not tell a missing field from one with its default, so the file
   says which it is: a field with a bare type must be there, and one in `Option` is
-  `None` for the default. A field marked `optional` in the `.proto` is told apart.
+  `None` for the default. So 0 counts as a missing number, unless the field is marked
+  `optional` in the `.proto`.
 - Decoding fails for a required field that is missing and for content that is not of
   the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc`
   answers `InvalidArgument` with that text; `Rpc.refusing` gives a route its own answer

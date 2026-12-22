@@ -9,14 +9,10 @@ effect UsersRepository {
 
 // Everything a function needs is in the brackets. No brackets: it is pure.
 User upgrade[UsersRepository, Fail<String>](String id, Int seats) {
-  match UsersRepository.find(id) {
-    Some(user) -> {
-      upgraded = User(...user, plan = Paid(seats))
-      UsersRepository.save(upgraded)
-      upgraded
-    },
-    None -> fail("no user " ++ id)
-  }
+  user = UsersRepository.find(id) |> orFail("no user ${id}")
+  upgraded = User(...user, plan = Paid(seats))
+  UsersRepository.save(upgraded)
+  upgraded
 }
 
 // A handler gives an effect its meaning. This one has one user and no database.

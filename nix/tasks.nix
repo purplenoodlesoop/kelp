@@ -17,6 +17,12 @@ let
   go = "${pkgs.go}/bin/go";
   # The go command the compiler runs must be the flake's, not the machine's.
   goPath = "export PATH=${lib.makeBinPath [ pkgs.go ]}:$PATH";
+  haskell = pkgs.haskellPackages.ghcWithPackages (p: [
+    p.aeson
+    p.unordered-containers
+    p.vector
+    p.vector-algorithms
+  ]);
 in
 {
   tasks = {
@@ -82,6 +88,20 @@ in
         ${toRoot}
         ${goPath}
         exec ${pkgs.bash}/bin/bash ${./measure.sh}
+      '';
+    };
+
+    bench = {
+      description = "Run the benchmark programs as release builds next to Go and Haskell; KELP_BENCH selects some";
+      body = ''
+        set -euo pipefail
+        ${toRoot}
+        ${goPath}
+        out=$(mktemp -d)
+        trap 'rm -rf "$out"' EXIT
+        ${haskell}/bin/ghc -O2 -v0 -outputdir "$out" -o "$out/bench" bench/haskell/Main.hs
+        KELP_BENCH_HASKELL="$out/bench" ${go} test ./internal/emit \
+          -run TestEmittedBenchmarks -emitbench -v -timeout 60m
       '';
     };
 

@@ -2,6 +2,9 @@
 // reaches the label whose name and type arguments match, whatever the
 // order of the handlers.
 
+import Std.Array
+import Std.String
+
 Int code[Fail<Int>, Fail<String>](Int n) {
   if n == 0 { fail(-1) } else if n == 1 { fail("one") } else { n }
 }
@@ -19,7 +22,9 @@ String both[State<Int>, State<String>]() {
 innerTryCatchesItsOwnLabel[Test]() {
   Test.assertEqual(Ok(Err(-1)), try(() -> try(() -> code(0))))
   Test.assertEqual(Err("one"), try(() -> try(() -> code(1))))
-  Test.assertEqual(Ok(Ok(5)), try(() -> try(() -> code(5))))
+  // No failure in sight says which is which.
+  Result<String, Result<Int, Int>> both = try(() -> try(() -> code(5)))
+  Test.assertEqual(Ok(Ok(5)), both)
 }
 
 handlersInEitherOrder[Test]() {
@@ -34,4 +39,86 @@ handlersInEitherOrder[Test]() {
 throughFunctionValues[Test]() {
   f = (n) -> code(n)
   Test.assertEqual(Ok(Err(-1)), try(() -> try(() -> f(0))))
+}
+
+// What says which failure try takes: the type that is stated or expected, a
+// pattern, a literal, or that only one of the two may go on.
+Result<String, Int> byResult[Fail<Int>](Int n) {
+  try(() -> code(n))
+}
+
+Result<e, a> tried[r](a fn[Fail<e>, r]() action) {
+  try(action)
+}
+
+type Job<e, r, a>(a fn[Fail<e>, r]() run)
+
+// Both may go on, and still it is clear which one is changed.
+Result<Int, Result<String, Int>> changed(Int n) {
+  try(() -> try(() -> mapError((number) -> "n${number}", () -> code(n))))
+}
+
+Int theOther[Fail<String>](Int n) {
+  match try(() -> code(n)) {
+    Ok(value) -> value,
+    Err(_) -> 100
+  }
+}
+
+tryTakesTheOneThatIsMeant[Test]() {
+  Test.assertEqual(Ok(Err("one")), try(() -> byResult(1)))
+  Test.assertEqual(Err(-1), try(() -> byResult(0)))
+  Test.assertEqual(Ok(100), try(() -> theOther(0)))
+  Test.assertEqual(Err("one"), try(() -> theOther(1)))
+  Result<Int, Result<String, Int>> stated = try(() -> tried(() -> code(1)))
+  Test.assertEqual(Ok(Err("one")), stated)
+  length = match try(() -> try(() -> code(1))) {
+    Ok(Err("one")) -> 3,
+    else -> 0
+  }
+  Test.assertEqual(3, length)
+  // The type of the lambda's parameter, which is written after the failures.
+  Result<Int, Int> mapped = try(() -> mapError((String text) -> 7, () -> code(1)))
+  Test.assertEqual(Err(7), mapped)
+  // mapError fails with a String itself, so the String of the action passes through.
+  Test.assertEqual((Ok(Err("one")), Ok(Err("n-1"))), (changed(1), changed(0)))
+  // A value that holds the function is decided by what is done with it.
+  job = Job(run = () -> code(0))
+  Result<String, Result<Int, Int>> run = try(() -> try(job.run))
+  Test.assertEqual(Ok(Err(-1)), run)
+}
+
+// States and failures whose types are those of literals.
+literalStates[Test]() {
+  twice = runState(10, () -> runState(20, () -> {
+    State.update((n) -> n + 1)
+    State.get()
+  }))
+  Test.assertEqual(((21, 21), 10), twice)
+  // A literal does not become a Float for what has its State further out.
+  outer = runState(1.5, () -> runState(7, () -> {
+    Float x = State.get()
+    x
+  }))
+  Test.assertEqual("((1.5, 7), 1.5)", "${outer}")
+  // The type that is stated after the call decides.
+  seven = Array.length([1, 2])
+  named = runState("a", () -> runState(seven, () -> {
+    String s = State.get()
+    Int n = State.get()
+    "${s}${n}"
+  }))
+  Test.assertEqual((("a2", 2), "a"), named)
+}
+
+// The arm takes the String, so try gets the Int.
+anArmTakesOneOfTwo[Test]() {
+  results = Functor.map([0, 1, 5], (n) -> try(() -> match code(n) {
+    Fail.raise(text) -> abort textSize(text) + 70
+  }))
+  Test.assertEqual([Err(-1), Ok(73), Ok(5)], results)
+}
+
+Int textSize(String text) {
+  Array.length(String.toArray(text))
 }

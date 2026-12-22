@@ -11,6 +11,12 @@
       },
       {
         "module": "Main",
+        "test": "sureGivesTheResultOrCrashesWithTheReason",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "pointers",
         "pure": false,
         "status": "pass"

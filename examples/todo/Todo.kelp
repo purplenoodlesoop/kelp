@@ -27,13 +27,9 @@ type TaskError = NoSuchTask(Int) | AlreadyDone(Int) | EmptyTitle
 /// Marks a task as done now.
 (Array<Task>, Task) complete[Fail<TaskError>](Array<Task> tasks, Int id, Instant now) {
   task = find(tasks, id)
-  match task.completed {
-    Some(_) -> fail(AlreadyDone(id)),
-    None -> {
-      done = Task(...task, completed = Some(now))
-      (Functor.map(tasks, (other) -> if other.id == id { done } else { other }), done)
-    }
-  }
+  if !isOpen(task) { fail(AlreadyDone(id)) }
+  done = Task(...task, completed = Some(now))
+  (Functor.map(tasks, (other) -> if other.id == id { done } else { other }), done)
 }
 
 (Array<Task>, Task) remove[Fail<TaskError>](Array<Task> tasks, Int id) {
@@ -52,18 +48,12 @@ Task find[Fail<TaskError>](Array<Task> tasks, Int id) {
 }
 
 Bool isOpen(Task task) {
-  match task.completed {
-    Some(_) -> False,
-    None -> True
-  }
+  task.completed == None
 }
 
 /// Still open after the day it was due.
 Bool isOverdue(Task task, Date today) {
-  match task.due {
-    Some(due) -> isOpen(task) && due < today,
-    None -> False
-  }
+  isOpen(task) && Foldable.any(task.due, (due) -> due < today)
 }
 
 /// Open tasks first, then by due day with those without one last, then by number.

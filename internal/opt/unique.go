@@ -178,6 +178,7 @@ type uniquer struct {
 	changed  bool
 	final    bool
 	loops    map[*core.Def][2]int
+	own      map[*core.Def]*core.Def // see ownLoop
 }
 
 const (
@@ -189,7 +190,7 @@ const (
 func updateInPlace(m *core.Module, ids *supply) {
 	u := &uniquer{
 		m: m, ids: ids, defs: map[types.QName]*core.Def{}, data: map[types.QName]*types.DataInfo{}, holds: map[string]bool{},
-		parts: map[string][]partInfo{}, versions: map[string]*version{}, count: map[types.QName]int{}, loops: map[*core.Def][2]int{},
+		parts: map[string][]partInfo{}, versions: map[string]*version{}, count: map[types.QName]int{}, loops: map[*core.Def][2]int{}, own: map[*core.Def]*core.Def{},
 	}
 	for _, d := range m.Defs {
 		u.defs[d.Name] = d

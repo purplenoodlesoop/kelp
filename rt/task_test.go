@@ -372,3 +372,28 @@ func TestSuccessorsKeepTheContextSmall(t *testing.T) {
 		})
 	})
 }
+
+// The same where every job has a handler of its own, which its successor does
+// not get as part of the row variable.
+func TestSuccessorsUnderAHandlerKeepTheContextSmall(t *testing.T) {
+	withTasks(t, func(a *H_Async) {
+		var next func(c *Ctx, n int) unit
+		next = func(c *Ctx, n int) unit {
+			if n == 0 {
+				length := 0
+				for ; c != nil; c = c.parent {
+					length++
+				}
+				if length > 5 {
+					t.Errorf("the context has %d entries", length)
+				}
+				return unit{}
+			}
+			h := &H_Say{O_say: func(string) struct{} { return struct{}{} }}
+			h.S = new(Live).Shared(nil)
+			N_Std_Task_spawn(inner(c), Push(c, "Say", "", h), func(c *Ctx) unit { return next(Without(c, "Say", ""), n-1) })
+			return unit{}
+		}
+		next(Push(nil, AsyncEffect, "", a), 2000)
+	})
+}
