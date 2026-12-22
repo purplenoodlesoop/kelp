@@ -149,7 +149,7 @@ a _connected[Go, Async, Fail<BusError>, r](
 ) {
   using(
     () ->
-      mapError(() -> Dbus.ConnectSystemBus(), (error) -> NoBus(message = Go.errorMessage(error))),
+      mapError((error) -> NoBus(message = Go.errorMessage(error)), () -> Dbus.ConnectSystemBus()),
     (connection) -> {
       // One that broke says so.
       _ = try(() -> connection.Close())
