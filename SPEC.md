@@ -184,7 +184,7 @@ methods stay untyped. Constants are `Type name = value`. A declaration has no
 trailing `-> Type`; `->` belongs to lambdas, match arms and function types.
 
 ```
-// A type with one product: named fields, or unnamed ones
+// A type with one product: named fields, or a single unnamed one
 type User(String id, String name)
 type Email(String)
 
