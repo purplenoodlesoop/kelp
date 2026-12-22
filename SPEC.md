@@ -1250,8 +1250,10 @@ the operations.
 - **Once.** `serve` serves once: a second call of it is a crash of the library.
 - **The package** holds all its generated code, in its directory `internal`, and is
   part of the Go module that the directory belongs to, which must require the Go
-  modules that the library uses. The directory names the package. It must be new,
-  empty, or an earlier library, which is replaced.
+  modules that the library uses. The `go` line of that module may name an older
+  version of the language; the Go that builds it must be 1.23 or newer. The
+  directory names the package. It must be new, empty, or an earlier library, which
+  is replaced.
 - **C.** With `--c wg` the package also exports C functions, `wgSetNetwork`, for the
   operations on text, numbers and `Bool`, and holds their header, `edge.h`, which
   names the others too. A text is UTF-8 and ends with a zero byte; one that is returned
