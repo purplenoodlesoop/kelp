@@ -8,10 +8,11 @@ import (
 )
 
 // Variant is implemented by the generated type of every Kelp variant type:
-// it reports the variant's name and fields, so that Equal and Show see
+// it reports the variant's name, the names of its fields (nil when they
+// have none) and their values, so that Equal and Show see
 // variants without knowing their layout.
 type Variant interface {
-	KelpVariant() (name string, fields []any)
+	KelpVariant() (name string, labels []string, fields []any)
 }
 
 var variantType = reflect.TypeOf((*Variant)(nil)).Elem()
@@ -28,22 +29,24 @@ func structKind(t reflect.Type) (record, tuple bool) {
 
 // Equal reports whether two Kelp values are structurally equal: numbers,
 // strings, booleans and unit by value, arrays, tuples and records element
-// by element, variants by variant and fields. Functions are never equal.
+// by element, declared types by variant and fields. Functions are never equal.
 // Opaque Go values are compared with == when their type is comparable and
-// with reflect.DeepEqual otherwise.
+// with reflect.DeepEqual otherwise. Two values of one Kelp type may differ in
+// Go type where one was built by code that had to box parts of it.
 func Equal(a, b any) bool { return equal(reflect.ValueOf(a), reflect.ValueOf(b)) }
 
 func equal(a, b reflect.Value) bool {
+	a, b = unwrap(a), unwrap(b)
 	if !a.IsValid() || !b.IsValid() {
 		return a.IsValid() == b.IsValid()
 	}
-	if a.Type() != b.Type() {
-		return false
-	}
 	t := a.Type()
 	if t.Implements(variantType) {
-		an, af := a.Interface().(Variant).KelpVariant()
-		bn, bf := b.Interface().(Variant).KelpVariant()
+		if !b.Type().Implements(variantType) {
+			return false
+		}
+		an, _, af := a.Interface().(Variant).KelpVariant()
+		bn, _, bf := b.Interface().(Variant).KelpVariant()
 		if an != bn || len(af) != len(bf) {
 			return false
 		}
@@ -54,20 +57,18 @@ func equal(a, b reflect.Value) bool {
 		}
 		return true
 	}
+	if t.Kind() != b.Kind() {
+		return false
+	}
 	switch t.Kind() {
 	case reflect.Func:
 		return false
-	case reflect.Interface:
-		if a.IsNil() || b.IsNil() {
-			return a.IsNil() == b.IsNil()
-		}
-		return equal(a.Elem(), b.Elem())
 	case reflect.Slice:
 		if t.Name() == "" && t.Elem().Kind() != reflect.Uint8 {
 			if a.Len() != b.Len() {
 				return false
 			}
-			for i := 0; i < a.Len(); i++ {
+			for i := range a.Len() {
 				if !equal(a.Index(i), b.Index(i)) {
 					return false
 				}
@@ -76,7 +77,10 @@ func equal(a, b reflect.Value) bool {
 		}
 	case reflect.Struct:
 		if rec, tup := structKind(t); rec || tup {
-			for i := 0; i < t.NumField(); i++ {
+			if t.NumField() != b.NumField() {
+				return false
+			}
+			for i := range t.NumField() {
 				if !equal(a.Field(i), b.Field(i)) {
 					return false
 				}
@@ -84,15 +88,28 @@ func equal(a, b reflect.Value) bool {
 			return true
 		}
 	}
+	if t != b.Type() {
+		return false
+	}
 	if t.Comparable() {
 		return a.Interface() == b.Interface()
 	}
 	return reflect.DeepEqual(a.Interface(), b.Interface())
 }
 
+// unwrap returns the value inside any number of interfaces, or the zero
+// Value for nil.
+func unwrap(v reflect.Value) reflect.Value {
+	for v.IsValid() && v.Kind() == reflect.Interface {
+		v = v.Elem()
+	}
+	return v
+}
+
 // Show renders a Kelp value in source syntax: numbers as literals, strings
 // quoted, True and False, (), arrays [a, b], tuples (a, b), records
-// { label = value, ... } with sorted labels, variants Name or Name(a, b).
+// (label = value, ...) with sorted labels, declared types Name, Name(a) or
+// Name(label = a, ...).
 // Functions print as <function> and opaque Go values with fmt's %v.
 func Show(v any) string {
 	var b strings.Builder
@@ -101,32 +118,38 @@ func Show(v any) string {
 }
 
 func show(b *strings.Builder, v reflect.Value) {
+	v = unwrap(v)
 	if !v.IsValid() {
 		b.WriteString("<nil>")
 		return
 	}
+	list := func(open, close string, n int, item func(i int)) {
+		b.WriteString(open)
+		for i := range n {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			item(i)
+		}
+		b.WriteString(close)
+	}
 	t := v.Type()
 	if t.Implements(variantType) {
-		name, fields := v.Interface().(Variant).KelpVariant()
+		name, labels, fields := v.Interface().(Variant).KelpVariant()
 		b.WriteString(name)
 		if len(fields) > 0 {
-			b.WriteByte('(')
-			for i, f := range fields {
-				if i > 0 {
-					b.WriteString(", ")
+			list("(", ")", len(fields), func(i int) {
+				if labels != nil {
+					b.WriteString(labels[i] + " = ")
 				}
-				show(b, reflect.ValueOf(f))
-			}
-			b.WriteByte(')')
+				show(b, reflect.ValueOf(fields[i]))
+			})
 		}
 		return
 	}
-	if t.Name() == "" || t.PkgPath() == "" {
+	if t.PkgPath() == "" {
 		switch t.Kind() {
-		case reflect.Int32:
-			b.WriteString(strconv.FormatInt(v.Int(), 10))
-			return
-		case reflect.Int64:
+		case reflect.Int32, reflect.Int64:
 			b.WriteString(strconv.FormatInt(v.Int(), 10))
 			return
 		case reflect.Float64:
@@ -145,23 +168,9 @@ func show(b *strings.Builder, v reflect.Value) {
 		case reflect.Func:
 			b.WriteString("<function>")
 			return
-		case reflect.Interface:
-			if v.IsNil() {
-				b.WriteString("<nil>")
-				return
-			}
-			show(b, v.Elem())
-			return
 		case reflect.Slice:
 			if t.Elem().Kind() != reflect.Uint8 {
-				b.WriteByte('[')
-				for i := 0; i < v.Len(); i++ {
-					if i > 0 {
-						b.WriteString(", ")
-					}
-					show(b, v.Index(i))
-				}
-				b.WriteByte(']')
+				list("[", "]", v.Len(), func(i int) { show(b, v.Index(i)) })
 				return
 			}
 		case reflect.Struct:
@@ -171,25 +180,13 @@ func show(b *strings.Builder, v reflect.Value) {
 				b.WriteString("()")
 				return
 			case tup:
-				b.WriteByte('(')
-				for i := 0; i < t.NumField(); i++ {
-					if i > 0 {
-						b.WriteString(", ")
-					}
-					show(b, v.Field(i))
-				}
-				b.WriteByte(')')
+				list("(", ")", t.NumField(), func(i int) { show(b, v.Field(i)) })
 				return
 			case rec:
-				b.WriteString("{ ")
-				for i := 0; i < t.NumField(); i++ {
-					if i > 0 {
-						b.WriteString(", ")
-					}
+				list("(", ")", t.NumField(), func(i int) {
 					b.WriteString(strings.ReplaceAll(strings.TrimPrefix(t.Field(i).Name, "F_"), "__", "_") + " = ")
 					show(b, v.Field(i))
-				}
-				b.WriteString(" }")
+				})
 				return
 			}
 		}

@@ -15,27 +15,27 @@ func catch(f func()) (r any) {
 	return nil
 }
 
-type hAsk struct{ O_ask func() int32 }
+type hAsk struct{ O_ask func() int64 }
 
-type hFail[E any] struct{ O_fail func(E) any }
+type hFail[E any] struct{ O_raise func(E) any }
 
 func TestCtxPushGet(t *testing.T) {
-	inner, outer := &hAsk{func() int32 { return 1 }}, &hAsk{func() int32 { return 2 }}
+	inner, outer := &hAsk{func() int64 { return 1 }}, &hAsk{func() int64 { return 2 }}
 	c := Push(Push(Push(nil, "Ask", outer), "Other", 7), "Ask", inner)
 	if Get[*hAsk](c, "Ask") != inner || Get[int](c, "Other") != 7 {
 		t.Fatal("lookup")
 	}
 	// Labels of one effect with different type arguments, in either
 	// order: the handler's Go type tells them apart.
-	fi, fs := &hFail[int32]{}, &hFail[string]{}
+	fi, fs := &hFail[int64]{}, &hFail[string]{}
 	for _, c := range []*Ctx{Push(Push(nil, "Fail", fi), "Fail", fs), Push(Push(nil, "Fail", fs), "Fail", fi)} {
-		if Get[*hFail[int32]](c, "Fail") != fi || Get[*hFail[string]](c, "Fail") != fs {
+		if Get[*hFail[int64]](c, "Fail") != fi || Get[*hFail[string]](c, "Fail") != fs {
 			t.Fatal("labels with different arguments")
 		}
 	}
 	// Among identical labels the innermost wins.
-	fi2 := &hFail[int32]{}
-	if Get[*hFail[int32]](Push(Push(nil, "Fail", fi), "Fail", fi2), "Fail") != fi2 {
+	fi2 := &hFail[int64]{}
+	if Get[*hFail[int64]](Push(Push(nil, "Fail", fi), "Fail", fi2), "Fail") != fi2 {
 		t.Fatal("innermost")
 	}
 	r := catch(func() { Get[*hAsk](c, "Missing") })
@@ -49,23 +49,27 @@ func TestCtxPushGet(t *testing.T) {
 }
 
 func TestAbortTargetsItsFrame(t *testing.T) {
-	// Recursive handlers: frames of one handle at different depths are
+	// Recursive handlers: frames of one match at different depths are
 	// distinct; the one at depth 2 aborts.
 	var depth func(n int, raise func(int) int) int
 	depth = func(n int, raise func(int) int) int {
-		f := &Frame{}
+		f := &Frame[int]{}
 		here := func(e int) int {
 			if n == 2 {
 				return Abort[int](f, e+100)
 			}
 			return raise(e + 1)
 		}
-		return Handle(f, func() int {
+		v, ok := Handle(f, func() int {
 			if n == 0 {
 				return here(0)
 			}
 			return depth(n-1, here) + 1
 		})
+		if !ok {
+			return f.Value
+		}
+		return v
 	}
 	if got := depth(4, func(int) int { panic("escaped") }); got != 104 {
 		t.Fatalf("got %d", got)
@@ -74,9 +78,9 @@ func TestAbortTargetsItsFrame(t *testing.T) {
 
 func TestForeignPanicsPassThrough(t *testing.T) {
 	sentinel := errors.New("foreign")
-	f, g := &Frame{}, &Frame{}
+	f, g := &Frame[int]{}, &Frame[string]{}
 	r := catch(func() {
-		Handle(f, func() int { return Handle(g, func() int { panic(sentinel) }) })
+		Handle(f, func() int { Handle(g, func() int { panic(sentinel) }); return 0 })
 	})
 	if r != sentinel {
 		t.Fatalf("got %#v", r)
@@ -85,24 +89,93 @@ func TestForeignPanicsPassThrough(t *testing.T) {
 	if _, ok := r.(interface{ RuntimeError() }); !ok {
 		t.Fatalf("runtime error changed: %#v", r)
 	}
-	// An abort that escaped its handle reports itself.
-	h := &Frame{}
+	// A crash while an abort unwinds is not swallowed.
+	r = catch(func() {
+		Handle(f, func() int {
+			defer func() { panic(sentinel) }()
+			return Abort[int](f, 1)
+		})
+	})
+	if r != sentinel {
+		t.Fatalf("got %#v", r)
+	}
+	// An abort that escaped its match reports itself.
+	h := &Frame[int]{}
 	Handle(h, func() int { return 0 })
 	r = catch(func() { Abort[int](h, 1) })
-	if e, ok := r.(error); !ok || !strings.Contains(e.Error(), "abort") || !kelpFailure(r) {
+	if text, foreign := crash(r); foreign || !strings.Contains(text, "abort") {
 		t.Fatalf("escaped abort: %#v", r)
 	}
 }
 
 func TestRunState(t *testing.T) {
-	r := N_Std_Prelude_runState(nil, int32(10), func(c *Ctx) string {
-		h := Get[*H_State[int32]](c, "Std.Prelude.State")
-		h.O_put(h.O_get() + 5)
-		return "done"
+	r := N_Std_Prelude_runState(nil, int64(10), func(c *Ctx) string {
+		h := Get[*H_State[int64]](c, "Std.Prelude.State")
+		h.O_update(func(n int64) int64 { return n + 5 })
+		return h.O_modify(func(n int64) struct {
+			F0 any
+			F1 int64
+		} {
+			return struct {
+				F0 any
+				F1 int64
+			}{Show(n), n * 2}
+		}).(string)
 	})
-	if r.F0 != "done" || r.F1 != 15 {
+	if r.F0 != "15" || r.F1 != 30 {
 		t.Fatalf("got %+v", r)
 	}
+	// A change that crashes leaves the value.
+	r2 := N_Std_Prelude_runState(nil, int64(1), func(c *Ctx) bool {
+		h := Get[*H_State[int64]](c, "Std.Prelude.State")
+		return catch(func() { h.O_update(func(n int64) int64 { return n / zero(n) }) }) != nil
+	})
+	if !r2.F0 || r2.F1 != 1 {
+		t.Fatalf("got %+v", r2)
+	}
+}
+
+func zero(n int64) int64 { return n - n }
+
+// TestUnbox: a value in any form of a type is accepted in any other.
+func TestUnbox(t *testing.T) {
+	type pairAny = struct{ F0, F1 any }
+	type pair = struct {
+		F0 int64
+		F1 string
+	}
+	if got := Unbox[pair](pairAny{int64(1), "a"}); got != (pair{1, "a"}) {
+		t.Errorf("tuple: %v", got)
+	}
+	if got := Unbox[pairAny](pair{1, "a"}); got != (pairAny{int64(1), "a"}) {
+		t.Errorf("tuple back: %v", got)
+	}
+	if got := Unbox[[]pair]([]any{pairAny{int64(1), "a"}, pair{2, "b"}}); len(got) != 2 || got[1] != (pair{2, "b"}) || got[0] != (pair{1, "a"}) {
+		t.Errorf("array: %v", got)
+	}
+	if got := Unbox[*vCell[int64]](&vCell[any]{int64(1), &vCell[any]{int64(2), nil}}); got.Head != 1 || got.Rest.Head != 2 || got.Rest.Rest != nil {
+		t.Errorf("list: %v", got)
+	}
+	if got := Unbox[func(*Ctx, any) any](func(n int64) string { return Show(n) }); got(nil, int64(3)) != "3" {
+		t.Error("function gaining a context")
+	}
+	if got := Unbox[func(int64) string](func(c *Ctx, n any) any { return Show(n) }); got(3) != "3" {
+		t.Error("function losing a context")
+	}
+	if got := Unbox[error](nil); got != nil {
+		t.Error("nil error")
+	}
+	if !Equal(pair{1, "a"}, pairAny{int64(1), "a"}) || !Equal([]any{int64(1)}, []int64{1}) || Equal([]any{int64(1)}, []int64{2}) {
+		t.Error("Equal must not depend on the form")
+	}
+	if text, _ := crash(catch(func() { Unbox[int64]("x") })); !strings.Contains(text, "internal error") {
+		t.Errorf("mismatch: %s", text)
+	}
+}
+
+type vCell[A any] struct {
+	Head A
+	Rest *vCell[A]
 }
 
 func TestLazy(t *testing.T) {
@@ -119,11 +192,11 @@ type vOpt struct {
 	Some_0 int32
 }
 
-func (v vOpt) KelpVariant() (string, []any) {
+func (v vOpt) KelpVariant() (string, []string, []any) {
 	if v.Tag == 0 {
-		return "Some", []any{v.Some_0}
+		return "Some", nil, []any{v.Some_0}
 	}
-	return "None", nil
+	return "None", nil, nil
 }
 
 type vList struct {
@@ -131,16 +204,16 @@ type vList struct {
 	Cons_1 *vList
 }
 
-func (v *vList) KelpVariant() (string, []any) {
+func (v *vList) KelpVariant() (string, []string, []any) {
 	if v == nil {
-		return "Nil", nil
+		return "Nil", nil, nil
 	}
-	return "Cons", []any{v.Cons_0, v.Cons_1}
+	return "Cons", []string{"head", "tail"}, []any{v.Cons_0, v.Cons_1}
 }
 
 type vColor uint8
 
-func (v vColor) KelpVariant() (string, []any) { return []string{"Red", "Green"}[v], nil }
+func (v vColor) KelpVariant() (string, []string, []any) { return []string{"Red", "Green"}[v], nil, nil }
 
 func TestEqualAndShow(t *testing.T) {
 	type rec = struct {
@@ -164,7 +237,7 @@ func TestEqualAndShow(t *testing.T) {
 		}
 	}
 	ne := [][2]any{
-		{int32(1), int32(2)}, {int32(1), int64(1)}, {[]int32{1}, []int32{1, 2}},
+		{int32(1), int32(2)}, {int32(1), "1"}, {[]int32{1}, []int32{1, 2}},
 		{vOpt{0, 1}, vOpt{0, 2}}, {vOpt{0, 1}, vOpt{1, 0}}, {rec{3, "Ann"}, rec{3, "Bob"}},
 		{&vList{1, nil}, (*vList)(nil)}, {func() {}, func() {}},
 	}
@@ -180,8 +253,8 @@ func TestEqualAndShow(t *testing.T) {
 	}{
 		{int32(-3), "-3"}, {int64(5), "5"}, {2.0, "2.0"}, {"a\"b", `"a\"b"`}, {false, "False"},
 		{struct{}{}, "()"}, {[]int32{}, "[]"}, {tup{1, "x"}, `(1, "x")`},
-		{vOpt{0, 4}, "Some(4)"}, {&vList{1, nil}, "Cons(1, Nil)"}, {vColor(0), "Red"},
-		{rec{3, "Ann"}, `{ age = 3, name = "Ann" }`}, {rec2{7}, "{ user_id = 7 }"},
+		{vOpt{0, 4}, "Some(4)"}, {&vList{1, nil}, "Cons(head = 1, tail = Nil)"}, {vColor(0), "Red"},
+		{rec{3, "Ann"}, `(age = 3, name = "Ann")`}, {rec2{7}, "(user_id = 7)"},
 		{func() {}, "<function>"}, {errors.New("e"), "e"},
 	}
 	for _, c := range shows {
@@ -193,25 +266,26 @@ func TestEqualAndShow(t *testing.T) {
 
 func TestNatives(t *testing.T) {
 	cases := []struct{ got, want any }{
-		{N_Std_Prelude_intAdd(2147483647, 1), int32(-2147483648)},
-		{N_Std_Prelude_intDiv(-7, 2), int32(-3)},
-		{N_Std_Prelude_intMod(-7, 3), int32(-1)},
-		{N_Std_Prelude_intCmp(1, 2), int32(-1)},
-		{N_Std_Prelude_intFromInt64(-1 << 31), int32(-1 << 31)},
-		{N_Std_Prelude_floatCmp(math.NaN(), math.NaN()), int32(0)},
-		{N_Std_Prelude_floatCmp(math.NaN(), math.Inf(1)), int32(1)},
-		{N_Std_Prelude_floatCmp(1, math.NaN()), int32(-1)},
-		{N_Std_Prelude_floatCmp(math.Copysign(0, -1), 0), int32(0)},
-		{N_Std_Prelude_floatCmp(-1, 2), int32(-1)},
-		{N_Std_Prelude_floatEq(math.NaN(), math.NaN()), false},
-		{N_Std_Prelude_floatShow(math.Inf(1)), "Infinity"},
-		{N_Std_Prelude_floatShow(math.Inf(-1)), "-Infinity"},
-		{N_Std_Prelude_floatShow(math.NaN()), "NaN"},
-		{N_Std_Prelude_floatShow(1.0), "1.0"},
-		{N_Std_Prelude_floatShow(1e21), "1e+21"},
-		{N_Std_Prelude_floatMod(7.5, 2), 1.5},
-		{N_Std_Prelude_stringQuote("a\"b\\\n\t\x01é\xff"), `"a\"b\\\n\t\u{1}é\u{ff}"`},
-		{N_Std_Prelude_arrayLength([]int32{1, 2}), int32(2)},
+		{N_Std_Prelude__intAdd(math.MaxInt64, 1), int64(math.MinInt64)},
+		{N_Std_Prelude__intDiv(math.MinInt64, -1), int64(math.MinInt64)},
+		{N_Std_Prelude__int32Add(2147483647, 1), int32(-2147483648)},
+		{N_Std_Prelude__intDiv(-7, 2), int64(-3)},
+		{N_Std_Prelude__intMod(-7, 3), int64(-1)},
+		{N_Std_Prelude__intCmp(1, 2), int64(-1)},
+		{N_Std_Prelude__int32FromInt(-1 << 31), int32(-1 << 31)},
+		{N_Std_Prelude__floatCmp(math.NaN(), math.NaN()), int64(0)},
+		{N_Std_Prelude__floatCmp(math.NaN(), math.Inf(1)), int64(1)},
+		{N_Std_Prelude__floatCmp(1, math.NaN()), int64(-1)},
+		{N_Std_Prelude__floatCmp(math.Copysign(0, -1), 0), int64(0)},
+		{N_Std_Prelude__floatCmp(-1, 2), int64(-1)},
+		{N_Std_Prelude__floatEq(math.NaN(), math.NaN()), false},
+		{N_Std_Prelude__floatShow(math.Inf(1)), "Infinity"},
+		{N_Std_Prelude__floatShow(math.Inf(-1)), "-Infinity"},
+		{N_Std_Prelude__floatShow(math.NaN()), "NaN"},
+		{N_Std_Prelude__floatShow(1.0), "1.0"},
+		{N_Std_Prelude__floatShow(1e21), "1e+21"},
+		{N_Std_Prelude__stringQuote("a\"b\\\n\t\x01é\xff"), `"a\"b\\\n\t\u{1}é\u{ff}"`},
+		{N_Std_Prelude_arrayLength([]int32{1, 2}), int64(2)},
 		{N_Std_Prelude_arrayGet([]string{"x", "y"}, 1), "y"},
 		{Show(N_Std_Prelude_arrayAppend([]int32{1}, []int32{2})), "[1, 2]"},
 		{Show(N_Std_Prelude_arrayMap(nil, []int32{1, 2}, func(_ *Ctx, x int32) int32 { return x * 10 })), "[10, 20]"},
@@ -236,18 +310,18 @@ func TestNatives(t *testing.T) {
 	if a[0] != "a" {
 		t.Error("sliceToArray shares the slice")
 	}
-	if e, ok := catch(func() { N_Std_Prelude_intFromInt64(1<<32 + 3) }).(*RangeError); !ok || e.Error() != "the value 4294967299 does not fit in Int" {
-		t.Errorf("intFromInt64 out of range: %v", e)
+	if e, ok := catch(func() { N_Std_Prelude__int32FromInt(1<<32 + 3) }).(*RangeError); !ok || e.Error() != "the value 4294967299 does not fit in Int32" {
+		t.Errorf("_int32FromInt out of range: %v", e)
 	}
 	at := Sp("Main.kelp", 0, 4, 7, 0, 4, 17)
-	r := catch(func() { Literal(at, func() int32 { return N_Std_Prelude_intFromInt64(5000000000) }) })
-	if e, ok := r.(*Error); !ok || e.Msg != "Main.kelp:4:7: the literal 5000000000 does not fit in Int" {
+	r := catch(func() { Literal(at, func() int32 { return N_Std_Prelude__int32FromInt(5000000000) }) })
+	if e, ok := r.(*Error); !ok || e.Msg != "the literal 5000000000 does not fit in Int32" || e.At != at {
 		t.Errorf("literal out of range: %v", r)
 	}
 	if Literal(at, func() int64 { return 5000000000 }) != 5000000000 {
 		t.Error("Literal changed a value that fits")
 	}
-	if _, ok := catch(func() { N_Std_Prelude_intDiv(1, 0) }).(interface{ RuntimeError() }); !ok {
+	if _, ok := catch(func() { N_Std_Prelude__intDiv(1, 0) }).(interface{ RuntimeError() }); !ok {
 		t.Error("integer division by zero must panic as in Go")
 	}
 }

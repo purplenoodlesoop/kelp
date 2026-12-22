@@ -37,7 +37,7 @@ Int check[Exc](Int n) {
 // aborts; the inner ones re-raise outward.
 Int depth[Exc](Int n) {
   match (if n == 0 { Exc.raise(0) } else { depth(n - 1) + 1 }) {
-    Exc.raise(e) -> if n == 2 { abort e + 100 } else { Exc.raise(e + 1) }
+    Exc.raise(e) -> if n == 2 { abort e + 100 } else { abort Exc.raise(e + 1) }
   }
 }
 

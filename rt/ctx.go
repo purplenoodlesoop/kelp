@@ -7,8 +7,8 @@ import (
 
 // Ctx is the dynamic environment of handlers: an immutable list, innermost
 // first, of (effect key, typed handler) pairs. It holds the handlers of
-// the effects a function value or the tail of an open row may perform; the
-// nil *Ctx holds none.
+// the effects a function value or a row variable may perform; the nil *Ctx
+// holds none.
 type Ctx struct {
 	parent *Ctx
 	key    string
@@ -20,10 +20,8 @@ func Push(c *Ctx, key string, h any) *Ctx { return &Ctx{parent: c, key: key, h: 
 
 // Get returns the innermost handler for an effect label: the first entry
 // with the effect's key whose handler has type H. The handler's Go type
-// carries the label's type arguments (*H_Fail[int32] for Fail<Int>), and
-// the mapping of Kelp types to Go types is injective, so a row holding
-// Fail<Int> and Fail<String> reaches the right one; among identical labels
-// the innermost wins.
+// carries the label's type arguments (*H_Fail[int64] for Fail<Int>), so a row
+// holding Fail<Int> and Fail<String> reaches the right one.
 func Get[H any](c *Ctx, key string) H {
 	for ; c != nil; c = c.parent {
 		if c.key == key {
@@ -32,47 +30,46 @@ func Get[H any](c *Ctx, key string) H {
 			}
 		}
 	}
-	var zero H
-	panic(&Error{Msg: "unhandled effect " + key + " " + strings.TrimPrefix(reflect.TypeOf(&zero).Elem().String(), "*")})
+	panic(&Error{Msg: "unhandled effect " + key + " " + strings.TrimPrefix(reflect.TypeFor[H]().String(), "*")})
 }
 
-// Frame identifies one execution of a handling match whose clauses can
-// abort.
-type Frame struct {
+// Frame identifies one execution of a handling match whose arms can abort,
+// and carries the value they abort with.
+type Frame[R any] struct {
+	Value    R
 	aborting bool
-	value    any
 }
 
-type abortSignal struct{ f *Frame }
-
-func (abortSignal) Error() string {
-	return "abort reached no active handler (a handler clause escaped its match)"
+// Error describes an abort that no longer has a match to end.
+func (f *Frame[R]) Error() string {
+	return "abort reached no active handler (a handler arm escaped its match)"
 }
 
-// Abort unwinds to f's Handle, which returns v. It never returns; its type
+func (f *Frame[R]) abortSignal() {}
+
+// Abort unwinds to f's Handle and leaves v in f. It never returns; its type
 // parameter lets emitted code use it where any type is expected.
-func Abort[T any](f *Frame, v any) T {
-	f.aborting, f.value = true, v
-	panic(abortSignal{f})
+func Abort[T, R any](f *Frame[R], v R) T {
+	f.Value, f.aborting = v, true
+	panic(f)
 }
 
-// Handle runs body; an Abort of f makes it return the aborted value. It
-// recovers only when an abort of f itself may be unwinding, so every other
-// panic passes through untouched.
-func Handle[R any](f *Frame, body func() R) (r R) {
+// Handle runs body and returns its result and true, or false after an Abort
+// of f. It recovers only when an abort of f itself may be unwinding, so every
+// other panic passes through untouched, its stack included.
+func Handle[R, B any](f *Frame[R], body func() B) (result B, ok bool) {
 	defer func() {
 		if !f.aborting {
 			return
 		}
-		x := recover()
-		if x == nil {
-			return
+		f.aborting = false
+		if x := recover(); x != nil && x != any(f) {
+			panic(x)
 		}
-		if a, ok := x.(abortSignal); ok && a.f == f {
-			r = f.value.(R)
-			return
-		}
-		panic(x)
 	}()
-	return body()
+	return body(), true
 }
+
+// Next is what a function that tail-calls others returns besides its result:
+// the call to make next, or nil when the result is final.
+type Next[R any] func() (R, Next[R])

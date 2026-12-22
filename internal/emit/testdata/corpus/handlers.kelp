@@ -1,0 +1,116 @@
+// Handlers: several of one effect in one match, function values under them,
+// State's three operations, abort through several levels, unreachable, Never.
+
+effect Ask<a> {
+  a ask()
+}
+
+effect Pick {
+  Int pick(a left, a right),
+  Array<a> both(a left, a right)
+}
+
+type Problem = Missing(String) | Broken
+
+Int work[Fail<String>, Fail<Problem>, Ask<Int>, Ask<String>](Int n) {
+  if n == 0 {
+    fail("zero")
+  } else if n == 1 {
+    fail(Missing(Ask.ask()))
+  } else {
+    Ask.ask() + n
+  }
+}
+
+String outcome(Int n) {
+  match work(n) {
+    Fail.raise(message) -> abort "text " ++ message,
+    Fail.raise(problem) -> abort (match problem {
+      Missing(name) -> "missing " ++ name,
+      Broken -> "broken"
+    }),
+    Ask.ask() -> 40,
+    Ask.ask() -> "forty",
+    else total -> "done " ++ Show.show(total)
+  }
+}
+
+// The handlers reach a function value, whichever is asked for.
+String throughValue(Int n) {
+  f = (k) -> work(k)
+  match f(n) {
+    Fail.raise(message) -> abort "text " ++ message,
+    Fail.raise(problem) -> abort (match problem {
+      Missing(name) -> "missing " ++ name,
+      Broken -> "broken"
+    }),
+    Ask.ask() -> 1,
+    Ask.ask() -> "one",
+    else total -> "done " ++ Show.show(total)
+  }
+}
+
+Int next[State<Int>]() {
+  State.modify((n) -> (n, n + 1))
+}
+
+String take[State<Array<String>>]() {
+  State.modify((xs) -> if arrayLength(xs) == 0 {
+    ("none", xs)
+  } else {
+    (arrayGet(xs, 0), arrayFilter(xs, (x) -> x != arrayGet(xs, 0)))
+  })
+}
+
+Int choose[Pick](Bool b) {
+  Pick.pick(1, 2) + arrayLength(Pick.both("a", "b"))
+}
+
+Never forever[Fail<Never>](Never n) {
+  Fail.raise(n)
+}
+
+Int small(Int n) {
+  if n < 10 { n } else { unreachable("n is always small") }
+}
+
+severalOfOneEffect[Test]() {
+  Test.assertEqual("text zero", outcome(0))
+  Test.assertEqual("missing forty", outcome(1))
+  Test.assertEqual("done 42", outcome(2))
+}
+
+inFunctionValues[Test]() {
+  Test.assertEqual("text zero", throughValue(0))
+  Test.assertEqual("missing one", throughValue(1))
+  Test.assertEqual("done 3", throughValue(2))
+}
+
+stateOperations[Test]() {
+  Test.assertEqual(((0, 1), 2), runState(0, () -> (next(), next())))
+  Test.assertEqual((("a", "b", "none"), []), runState(["a", "b"], () -> (take(), take(), take())))
+  Test.assertEqual((), {
+    ((), n) = runState(1, () -> State.update((n) -> n + 1))
+    Test.assertEqual(2, n)
+  })
+}
+
+ownVariables[Test]() {
+  n = match choose(True) {
+    Pick.pick(left, right) -> 2,
+    Pick.both(left, right) -> [left, right, left]
+  }
+  Test.assertEqual(5, n)
+}
+
+reached[Test]() {
+  Test.assertEqual(3, small(3))
+}
+
+// An abort whose value itself fails, seen by the outer handler.
+abortThatFails[Test]() {
+  r = try(() -> match (if True { fail(1) } else { "a" }) {
+    Fail.raise(code) -> abort fail("code " ++ Show.show(code + 1))
+  })
+  Test.assertEqual(Err("code 2"), r)
+}

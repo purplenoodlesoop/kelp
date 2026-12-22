@@ -117,6 +117,15 @@ func InstanceMethodIdent(id types.InstanceID, method string) string {
 // higher-kinded code: "B_" + name, declared in the type's module.
 func BoxConvIdent(name string) string { return "B_" + Escape(name) }
 
+// DictConvIdent returns the generic function converting the type that a
+// class's dictionaries are for: "DC_" + name, declared in the class's module.
+func DictConvIdent(class string) string { return "DC_" + Escape(class) }
+
+// ErasedIdent returns the Go function behind a public one whose type
+// variables Go generics cannot express: "E_" + the public identifier. Only
+// the declaring module calls it.
+func ErasedIdent(ident string) string { return "E_" + ident }
+
 // DefaultMethodName returns the Kelp-level name of a class's default
 // method Def ("Show$default$show"); it cannot clash with a source name.
 func DefaultMethodName(class, method string) string { return class + "$default$" + method }

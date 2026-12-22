@@ -1,0 +1,202 @@
+// Tail calls in every position never grow the stack: enough rounds that a
+// call per round would exhaust it (Go's limit is a gigabyte).
+
+effect Tick {
+  Int tick()
+}
+
+effect Stop {
+  a stop(Int code)
+}
+
+type List<a> = Cons(a head, List<a> tail) | Nil
+
+// Go's limit is 1 GB; a frame takes at least 32 bytes.
+Int rounds = 40000000
+
+Int count(Int n, Int acc) {
+  if n == 0 { acc } else { count(n - 1, acc + 1) }
+}
+
+Bool isEven(Int n) {
+  if n == 0 { True } else { isOdd(n - 1) }
+}
+
+Bool isOdd(Int n) {
+  if n == 0 { False } else { isEven(n - 1) }
+}
+
+// Three functions of different shapes, one with an effect and one called in
+// both ways.
+String red[Tick](Int n) {
+  if n <= 0 { "red" } else { green(n - Tick.tick(), "x") }
+}
+
+String green[Tick](Int n, String label) {
+  if n <= 0 { "green" ++ label } else { blue((n - 1, label)) }
+}
+
+String blue[Tick]((Int, String) both) {
+  (n, label) = both
+  if n <= 0 { "blue" ++ label } else { red(n - 1) }
+}
+
+// Generic: each round swaps the type arguments.
+Int swap[Show<a>, Show<b>](a x, b y, Int n) {
+  if n == 0 { 0 } else { swap(y, x, n - 1) }
+}
+
+Int ping[Show<a>](a x, Int n) {
+  if n == 0 { 1 } else { pong(x, "s", n - 1) }
+}
+
+Int pong[Show<a>, Show<b>](a x, b y, Int n) {
+  if n == 0 { 2 } else { ping(y, n - 1) }
+}
+
+// The right operands of && and || are in tail position.
+Bool allSmall(Int n) {
+  n < 0 || n <= rounds && allSmall(n - 1)
+}
+
+// The result arms of a handling match, and the value of an abort.
+Int retry(Int n) {
+  match (if n % 2 == 0 { Stop.stop(n) } else { n }) {
+    Stop.stop(code) -> abort retryFrom(code, n),
+    else value -> if value < 0 { value } else { retry(value - 1) }
+  }
+}
+
+Int retryFrom(Int code, Int n) {
+  if n <= 0 { code } else { retry(code - 1) }
+}
+
+Int waiting(Int n) {
+  match Tick.tick() {
+    Tick.tick() -> 1,
+    else one -> if n == 0 { one } else { waiting(n - one) }
+  }
+}
+
+Int local(Int n) {
+  go = (Int k, Int acc) -> if k == 0 { acc } else { go(k - 1, acc + 1) }
+  go(n, 0)
+}
+
+Int localEffect[Tick](Int n) {
+  go = (k, acc) -> if k == 0 { acc } else { go(k - 1, acc + Tick.tick()) }
+  go(n, 0)
+}
+
+// A local function that calls itself out of tail position.
+Int localFact(Int n) {
+  fact = (k) -> if k == 0 { 1 } else { k * fact(k - 1) }
+  fact(n)
+}
+
+class Walk<a> {
+  Int walk(a value, Int n)
+}
+
+type Left =
+  | Left
+  | Lefter
+
+type Right =
+  | Right
+  | Righter
+
+// Methods of known instances that call each other.
+instance Walk<Left> {
+  walk(value, n) { if n == 0 { 10 } else { Walk.walk(Right, n - 1) } }
+}
+
+instance Walk<Right> {
+  walk(value, n) { if n == 0 { 20 } else { Walk.walk(Left, n - 1) } }
+}
+
+instance Walk<List<a>>[Walk<a>] {
+  walk(value, n) {
+    match value {
+      Nil -> n,
+      Cons(tail, ...) -> if n == 0 { 0 } else { Walk.walk(if n > 1 { value } else { tail }, n - 1) }
+    }
+  }
+}
+
+Int walkFrom[Functor<f>](f<Int> values, Int n) {
+  if n == 0 { 3 } else { walkFrom(Some(1), n - 1) }
+}
+
+Array<Int fn()> collect(Int n, Array<Int fn()> acc) {
+  if n == 0 { acc } else { collectMore(n, acc ++ [() -> n]) }
+}
+
+Array<Int fn()> collectMore(Int n, Array<Int fn()> acc) {
+  collect(n - 1, acc)
+}
+
+itself[Test]() {
+  Test.assertEqual(rounds, count(rounds, 0))
+  Test.assertEqual(rounds, local(rounds))
+  Test.assertEqual(rounds, match localEffect(rounds) { Tick.tick() -> 1 })
+  Test.assertEqual(120, localFact(5))
+}
+
+eachOther[Test]() {
+  Test.assert(isEven(rounds))
+  Test.assert(!isOdd(rounds))
+  Test.assertEqual("red", match red(rounds / 4 * 3) { Tick.tick() -> 1 })
+  Test.assertEqual("greenx", match green(0, "x") { Tick.tick() -> 1 })
+  Test.assertEqual("bluey", match blue((0, "y")) { Tick.tick() -> 1 })
+}
+
+generic[Test]() {
+  Test.assertEqual(0, swap(1, "a", rounds))
+  Test.assertEqual(1, ping(1, rounds))
+}
+
+operators[Test]() {
+  Test.assert(allSmall(rounds))
+  Test.assert(!allSmall(rounds + 1))
+}
+
+handlers[Test]() {
+  Test.assertEqual(0, retry(6000000))
+  Test.assertEqual(1, waiting(rounds))
+}
+
+methods[Test]() {
+  Test.assertEqual(10, Walk.walk(Left, rounds))
+  Test.assertEqual(20, Walk.walk(Left, rounds + 1))
+  Test.assertEqual(0, Walk.walk(Cons(head = Left, tail = Nil), rounds) - Walk.walk(nil(), 0))
+  Test.assertEqual(3, walkFrom([1], rounds))
+}
+
+List<Left> nil() {
+  Nil
+}
+
+closuresKeepTheirRound[Test]() {
+  fs = collect(4, [])
+  Test.assertEqual([4, 3, 2, 1], Functor.map(fs, (f) -> f()))
+}
+
+// Local functions that call the function around them.
+Int parse(Int n, Int seen) {
+  skip = (k) -> if k == 0 { parse(n - 1, seen + 1) } else { skip(k - 1) }
+  done = () -> seen
+  if n <= 0 { done() } else { skip(3) }
+}
+
+String around[Tick, Show<a>](a x, Int n) {
+  text = "n"
+  over = (k) -> if k == 0 { text ++ Show.show(x) } else { around(x, k - 1) }
+  step = (k) -> if k % 2 == 0 { over(k) } else { around(x, k - Tick.tick()) }
+  if n < 0 { "negative" } else { step(n) }
+}
+
+localsAndTheirOwner[Test]() {
+  Test.assertEqual(rounds / 4, parse(rounds / 4, 0))
+  Test.assertEqual("n7", match around(7, rounds) { Tick.tick() -> 1 })
+}

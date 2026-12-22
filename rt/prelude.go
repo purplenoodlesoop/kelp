@@ -15,17 +15,30 @@ import (
 // Go's; division and remainder truncate toward zero and an integer
 // division by zero panics, as in Go.
 
-// N_Std_Prelude_runState is the native State<s> handler: it runs action
-// with a State handler whose get and put read and write a cell, and
-// returns the tuple (result, final state).
+// N_Std_Prelude_runState is the native State<s> handler: it runs action with
+// a cell and returns its result with the final value.
+//
+// Each operation is atomic because nothing else can run between its parts:
+// there are no tasks yet, and a function passed to Go cannot require State.
+// Once either exists, the cell must become an atomic pointer that update and
+// modify replace by compare-and-swap, running change again on a collision
+// (SPEC.md section 15, "State").
 func N_Std_Prelude_runState[S, A any](ctx *Ctx, initial S, action func(*Ctx) A) struct {
 	F0 A
 	F1 S
 } {
 	cell := initial
 	h := &H_State[S]{
-		O_get: func() S { return cell },
-		O_put: func(s S) struct{} { cell = s; return struct{}{} },
+		O_get:    func() S { return cell },
+		O_update: func(change func(S) S) struct{} { cell = change(cell); return struct{}{} },
+		O_modify: func(change func(S) struct {
+			F0 any
+			F1 S
+		}) any {
+			r := change(cell)
+			cell = r.F1
+			return r.F0
+		},
 	}
 	r := action(Push(ctx, "Std.Prelude.State", h))
 	return struct {
@@ -34,7 +47,7 @@ func N_Std_Prelude_runState[S, A any](ctx *Ctx, initial S, action func(*Ctx) A) 
 	}{r, cell}
 }
 
-func cmp[T int32 | int64 | float64 | string](a, b T) int32 {
+func cmp[T int32 | int64 | float64 | string](a, b T) int64 {
 	switch {
 	case a < b:
 		return -1
@@ -44,53 +57,51 @@ func cmp[T int32 | int64 | float64 | string](a, b T) int32 {
 	return 0
 }
 
-func N_Std_Prelude_intEq(a, b int32) bool   { return a == b }
-func N_Std_Prelude_intCmp(a, b int32) int32 { return cmp(a, b) }
-func N_Std_Prelude_intShow(a int32) string  { return strconv.FormatInt(int64(a), 10) }
-func N_Std_Prelude_intAdd(a, b int32) int32 { return a + b }
-func N_Std_Prelude_intSub(a, b int32) int32 { return a - b }
-func N_Std_Prelude_intMul(a, b int32) int32 { return a * b }
-func N_Std_Prelude_intDiv(a, b int32) int32 { return a / b }
-func N_Std_Prelude_intMod(a, b int32) int32 { return a % b }
-func N_Std_Prelude_intNegate(a int32) int32 { return -a }
+func N_Std_Prelude__intEq(a, b int64) bool   { return a == b }
+func N_Std_Prelude__intCmp(a, b int64) int64 { return cmp(a, b) }
+func N_Std_Prelude__intShow(a int64) string  { return strconv.FormatInt(int64(a), 10) }
+func N_Std_Prelude__intAdd(a, b int64) int64 { return a + b }
+func N_Std_Prelude__intSub(a, b int64) int64 { return a - b }
+func N_Std_Prelude__intMul(a, b int64) int64 { return a * b }
+func N_Std_Prelude__intDiv(a, b int64) int64 { return a / b }
+func N_Std_Prelude__intMod(a, b int64) int64 { return a % b }
+func N_Std_Prelude__intNegate(a int64) int64 { return -a }
 
-// N_Std_Prelude_intFromInt64 is Num<Int>.fromInt: it stops the program
-// when the value does not fit in 32 bits (SPEC.md section 6: a literal too
-// large for a type known only at run time stops the program).
-func N_Std_Prelude_intFromInt64(a int64) int32 {
-	if a < math.MinInt32 || a > math.MaxInt32 {
-		panic(&RangeError{Value: a, Type: "Int"})
+func N_Std_Prelude__int32Eq(a, b int32) bool   { return a == b }
+func N_Std_Prelude__int32Cmp(a, b int32) int64 { return cmp(a, b) }
+func N_Std_Prelude__int32Show(a int32) string  { return strconv.FormatInt(int64(a), 10) }
+func N_Std_Prelude__int32Add(a, b int32) int32 { return a + b }
+func N_Std_Prelude__int32Sub(a, b int32) int32 { return a - b }
+func N_Std_Prelude__int32Mul(a, b int32) int32 { return a * b }
+func N_Std_Prelude__int32Div(a, b int32) int32 { return a / b }
+func N_Std_Prelude__int32Mod(a, b int32) int32 { return a % b }
+func N_Std_Prelude__int32Negate(a int32) int32 { return -a }
+
+// N_Std_Prelude__int32FromInt is Num<Int32>.fromInt: it stops the program
+// when the value does not fit (SPEC.md section 6, "Numbers").
+func N_Std_Prelude__int32FromInt(a int64) int32 {
+	if a != int64(int32(a)) {
+		panic(&RangeError{Value: a, Type: "Int32"})
 	}
 	return int32(a)
 }
 
-func N_Std_Prelude_int64Eq(a, b int64) bool   { return a == b }
-func N_Std_Prelude_int64Cmp(a, b int64) int32 { return cmp(a, b) }
-func N_Std_Prelude_int64Show(a int64) string  { return strconv.FormatInt(a, 10) }
-func N_Std_Prelude_int64Add(a, b int64) int64 { return a + b }
-func N_Std_Prelude_int64Sub(a, b int64) int64 { return a - b }
-func N_Std_Prelude_int64Mul(a, b int64) int64 { return a * b }
-func N_Std_Prelude_int64Div(a, b int64) int64 { return a / b }
-func N_Std_Prelude_int64Mod(a, b int64) int64 { return a % b }
-func N_Std_Prelude_int64Negate(a int64) int64 { return -a }
+func N_Std_Prelude__floatEq(a, b float64) bool     { return a == b }
+func N_Std_Prelude__floatShow(a float64) string    { return showFloat(a) }
+func N_Std_Prelude__floatAdd(a, b float64) float64 { return a + b }
+func N_Std_Prelude__floatSub(a, b float64) float64 { return a - b }
 
-func N_Std_Prelude_floatEq(a, b float64) bool     { return a == b }
-func N_Std_Prelude_floatShow(a float64) string    { return showFloat(a) }
-func N_Std_Prelude_floatAdd(a, b float64) float64 { return a + b }
-func N_Std_Prelude_floatSub(a, b float64) float64 { return a - b }
-
-// N_Std_Prelude_floatMul rounds its product explicitly, so that Go never
+// N_Std_Prelude__floatMul rounds its product explicitly, so that Go never
 // fuses it with an addition into an FMA instruction: development and
 // release builds must round identically.
-func N_Std_Prelude_floatMul(a, b float64) float64  { return float64(a * b) }
-func N_Std_Prelude_floatDiv(a, b float64) float64  { return a / b }
-func N_Std_Prelude_floatMod(a, b float64) float64  { return math.Mod(a, b) }
-func N_Std_Prelude_floatNegate(a float64) float64  { return -a }
-func N_Std_Prelude_floatFromInt64(a int64) float64 { return float64(a) }
+func N_Std_Prelude__floatMul(a, b float64) float64 { return float64(a * b) }
+func N_Std_Prelude__floatDiv(a, b float64) float64 { return a / b }
+func N_Std_Prelude__floatNegate(a float64) float64 { return -a }
+func N_Std_Prelude__floatFromInt(a int64) float64  { return float64(a) }
 
-// N_Std_Prelude_floatCmp is a total order: NaN after every other value
-// and equal to itself, -0.0 equal to 0.0 (floatEq stays IEEE ==).
-func N_Std_Prelude_floatCmp(a, b float64) int32 {
+// N_Std_Prelude__floatCmp is a total order: NaN after every other value
+// and equal to itself, -0.0 equal to 0.0 (_floatEq stays IEEE ==).
+func N_Std_Prelude__floatCmp(a, b float64) int64 {
 	an, bn := a != a, b != b
 	switch {
 	case an && bn:
@@ -119,10 +130,10 @@ func showFloat(f float64) string {
 	return s + ".0"
 }
 
-func N_Std_Prelude_stringEq(a, b string) bool       { return a == b }
-func N_Std_Prelude_stringCmp(a, b string) int32     { return cmp(a, b) }
-func N_Std_Prelude_stringQuote(a string) string     { return Quote(a) }
-func N_Std_Prelude_stringAppend(a, b string) string { return a + b }
+func N_Std_Prelude__stringEq(a, b string) bool       { return a == b }
+func N_Std_Prelude__stringCmp(a, b string) int64     { return cmp(a, b) }
+func N_Std_Prelude__stringQuote(a string) string     { return Quote(a) }
+func N_Std_Prelude__stringAppend(a, b string) string { return a + b }
 
 // Quote renders s as a Kelp string literal: \" \\ \n \t are escaped,
 // other non-printable characters and invalid bytes become \u{...}.
@@ -153,8 +164,8 @@ func Quote(s string) string {
 	return b.String()
 }
 
-func N_Std_Prelude_arrayLength[A any](xs []A) int32   { return int32(len(xs)) }
-func N_Std_Prelude_arrayGet[A any](xs []A, i int32) A { return xs[i] }
+func N_Std_Prelude_arrayLength[A any](xs []A) int64   { return int64(len(xs)) }
+func N_Std_Prelude_arrayGet[A any](xs []A, i int64) A { return xs[i] }
 
 func N_Std_Prelude_arrayAppend[A any](xs, ys []A) []A {
 	switch {
@@ -189,4 +200,10 @@ func N_Std_Prelude_arrayFlatMap[A, B any](ctx *Ctx, xs []A, fn func(*Ctx, A) []B
 		out = append(out, fn(ctx, x)...)
 	}
 	return out
+}
+
+// N_Std_Prelude_unreachable stops the program at a point it can never reach.
+// The emitter passes the location of the call first.
+func N_Std_Prelude_unreachable[A any](at Span, message string) A {
+	panic(&Error{Msg: message, At: at})
 }

@@ -1,9 +1,7 @@
 package emit
 
 // The conformance corpus: Kelp programs under testdata/corpus whose tests
-// must all pass, compiled through the real checker and emitted in the
-// typed representation (and, while it exists, in the boxed one, whose
-// results must be identical).
+// must all pass, compiled through the real checker.
 
 import (
 	"encoding/json"
@@ -62,7 +60,7 @@ func corpusPrograms(t *testing.T) map[string]map[string]string {
 	return out
 }
 
-// runKelpTests emits mods in the given mode with the test runner, builds
+// runKelpTests emits mods with the test runner, builds
 // and runs it, and returns its results.
 func runKelpTests(t *testing.T, mods []*core.Module) ([]corpusResult, string) {
 	t.Helper()
@@ -121,9 +119,7 @@ func runKelpTests(t *testing.T, mods []*core.Module) ([]corpusResult, string) {
 	return res, r.stderr
 }
 
-// TestCorpus runs every corpus program in the typed representation and
-// requires every test to pass; while the boxed emitter exists the two must
-// report identical results.
+// TestCorpus runs every corpus program and requires every test to pass.
 func TestCorpus(t *testing.T) {
 	goTool(t)
 	progs := corpusPrograms(t)

@@ -8,26 +8,70 @@ import (
 // gexpr is a compiled Go expression.
 type gexpr struct {
 	code string
-	// typ is the expression's static Go type when the emitter knows it to
-	// be something other than any ("int32", "*LMain.C_Some", ...); empty
-	// means any.
-	typ string
 	// pure is set when evaluating the expression has no effect, so it may
 	// be evaluated after code emitted later without changing the program.
 	pure bool
 }
 
-func pure(code, typ string) gexpr   { return gexpr{code: code, typ: typ, pure: true} }
-func impure(code, typ string) gexpr { return gexpr{code: code, typ: typ} }
+func pure(code string) gexpr   { return gexpr{code: code, pure: true} }
+func impure(code string) gexpr { return gexpr{code: code} }
+
+func codes(gs []gexpr) []string {
+	out := make([]string, len(gs))
+	for i, g := range gs {
+		out[i] = g.code
+	}
+	return out
+}
+
+func allPure(gs []gexpr) bool {
+	for _, g := range gs {
+		if !g.pure {
+			return false
+		}
+	}
+	return true
+}
+
+// lazy is a declaration that is written only if something uses it, which is
+// known once the code after it is compiled.
+type lazy struct {
+	name string
+	text string
+	used bool
+}
 
 // block is a list of Go statements; a statement may span several lines.
 type block struct {
-	stmts []string
+	stmts []stmt
 }
 
-func (b *block) add(s ...string) { b.stmts = append(b.stmts, s...) }
+type stmt struct {
+	text string
+	lazy *lazy
+}
 
-func (b *block) String() string { return strings.Join(b.stmts, "\n") }
+func (b *block) add(s ...string) {
+	for _, x := range s {
+		b.stmts = append(b.stmts, stmt{text: x})
+	}
+}
+
+func (b *block) lazy(l *lazy) { b.stmts = append(b.stmts, stmt{lazy: l}) }
+
+// String renders the statements; every lazy one must be decided by then.
+func (b *block) String() string {
+	var out []string
+	for _, s := range b.stmts {
+		switch {
+		case s.lazy == nil:
+			out = append(out, s.text)
+		case s.lazy.used:
+			out = append(out, s.lazy.text)
+		}
+	}
+	return strings.Join(out, "\n")
+}
 
 // isIdent reports whether code is an identifier or a qualified identifier
 // (a local, a temporary, a package-level variable).
@@ -108,20 +152,6 @@ func paren(code string) string {
 	}
 	return "(" + code + ")"
 }
-
-// assertTo converts g to the Go type t.
-func assertTo(g gexpr, t string) string {
-	switch g.typ {
-	case t:
-		return g.code
-	case "":
-		return paren(g.code) + ".(" + t + ")"
-	}
-	return "any(" + g.code + ").(" + t + ")"
-}
-
-// boolCode returns g as a Go bool expression.
-func boolCode(g gexpr) string { return assertTo(g, "bool") }
 
 func quote(s string) string { return strconv.Quote(s) }
 

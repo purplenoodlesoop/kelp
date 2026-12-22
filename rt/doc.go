@@ -4,13 +4,13 @@
 // imports it as core.RuntimePath(genImportPath). It depends on the Go
 // standard library only.
 //
-// Values are typed: Int is int32, Array<a> is []A, records and tuples are
-// unnamed structs with exported fields (F_<label>, F<i>), variants are the
-// generated types of their declaring module. A function value of Kelp type
-// (A, B) -> R is func(*Ctx, A, B) R: the context carries the handlers of
-// the effects the function may perform; pure function values ignore it.
-// Top-level functions take typed handler pointers instead (see the
-// emitter), and a *Ctx only for the tail of an open effect row.
+// Values are typed: Int is int64, Array<a> is []A, anonymous records and
+// tuples are unnamed structs with exported fields (F_<label>, F<i>), declared
+// types are the generated types of their module. A function value
+// B fn[...](A) is func(A) B when it performs nothing that has a handler, and
+// func(*Ctx, A) B otherwise: the context carries the handlers. Top-level
+// functions take typed handler pointers instead, and a *Ctx only for a row
+// variable (see internal/emit).
 //
 // The emitter engineer owns this package.
 package rt

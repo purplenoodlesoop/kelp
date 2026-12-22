@@ -7,92 +7,82 @@ import (
 	rt "example.org/t/_kelp/gen/rt"
 )
 
-// A_Pet is the variant type Pet.
+// A_Pet is the type Pet.
 type A_Pet uint8
 
-func (v A_Pet) KelpVariant() (string, []any) {
+func (v A_Pet) KelpVariant() (string, []string, []any) {
 	switch v {
 	case 0:
-		return "Cat", nil
+		return "Cat", nil, nil
 	case 1:
-		return "Dog", nil
+		return "Dog", nil, nil
 	}
-	return "?", nil
+	return "?", nil, nil
 }
 
-// A_Pair is the variant type Pair.
-type A_Pair[TP_a_0 any, TP_b_0 any] struct {
-	Pair_0 TP_a_0
-	Pair_1 TP_b_0
+// A_Pair is the type Pair.
+type A_Pair[TP_a_0, TP_b_0 any] struct {
+	F_first  TP_a_0
+	F_second TP_b_0
 }
 
-func (v A_Pair[TP_a_0, TP_b_0]) KelpVariant() (string, []any) {
-	return "Pair", []any{v.Pair_0, v.Pair_1}
+func (v A_Pair[TP_a_0, TP_b_0]) KelpVariant() (string, []string, []any) {
+	return "Pair", []string{"first", "second"}, []any{v.F_first, v.F_second}
 }
 
 // B_Pair converts the type arguments of Pair.
-func B_Pair[TA_0 any, TA_1 any, TB_0 any, TB_1 any](x A_Pair[TA_0, TA_1], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0, f_1 func(TA_1) TB_1, g_1 func(TB_1) TA_1) A_Pair[TB_0, TB_1] {
-	return A_Pair[TB_0, TB_1]{Pair_0: f_0(x.Pair_0), Pair_1: f_1(x.Pair_1)}
+func B_Pair[TA_0, TA_1, TB_0, TB_1 any](x A_Pair[TA_0, TA_1], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0, f_1 func(TA_1) TB_1, g_1 func(TB_1) TA_1) A_Pair[TB_0, TB_1] {
+	return A_Pair[TB_0, TB_1]{F_first: f_0(x.F_first), F_second: f_1(x.F_second)}
 }
 
-// A_Box is the variant type Box.
+// A_Box is the type Box.
 type A_Box[TP_a_0 any] struct {
-	Box_0 TP_a_0
+	F_0 TP_a_0
 }
 
-func (v A_Box[TP_a_0]) KelpVariant() (string, []any) {
-	return "Box", []any{v.Box_0}
+func (v A_Box[TP_a_0]) KelpVariant() (string, []string, []any) {
+	return "Box", nil, []any{v.F_0}
 }
 
 // B_Box converts the type arguments of Box.
-func B_Box[TA_0 any, TB_0 any](x A_Box[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) A_Box[TB_0] {
-	return A_Box[TB_0]{Box_0: f_0(x.Box_0)}
+func B_Box[TA_0, TB_0 any](x A_Box[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) A_Box[TB_0] {
+	return A_Box[TB_0]{F_0: f_0(x.F_0)}
 }
 
 // D_Describe is a dictionary of class Describe.
 type D_Describe[TP_a_0 any] struct {
-	M0 func(*rt.Ctx, TP_a_0) string
-	M1 func(*rt.Ctx, TP_a_0) string
+	M0 func(TP_a_0) string
+	M1 func(TP_a_0) string
 }
 
-func M_Describe_0loud[TP_a_0 any](ddescribe_35 *D_Describe[TP_a_0], value_36 TP_a_0) string {
-	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(ddescribe_35.M0(nil, value_36), "!")
+// DC_Describe converts the type a dictionary of Describe is for.
+func DC_Describe[TA_0, TB_0 any](d *D_Describe[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) *D_Describe[TB_0] {
+	return &D_Describe[TB_0]{
+		M0: func(p0 TB_0) string { return d.M0(g_0(p0)) },
+		M1: func(p0 TB_0) string { return d.M1(g_0(p0)) },
+	}
 }
 
 // D_Fancy is a dictionary of class Fancy.
 type D_Fancy[TP_a_0 any] struct {
 	S0 *D_Describe[TP_a_0]
-	M0 func(*rt.Ctx, TP_a_0) string
+	M0 func(TP_a_0) string
 }
 
-func I_Main_0Describe_0Main_0Pet_0describe(value_37 A_Pet) string {
-	if value_37 == A_Pet(0) {
-		return "cat"
+// DC_Fancy converts the type a dictionary of Fancy is for.
+func DC_Fancy[TA_0, TB_0 any](d *D_Fancy[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) *D_Fancy[TB_0] {
+	return &D_Fancy[TB_0]{
+		S0: DC_Describe[TA_0, TB_0](d.S0, f_0, g_0),
+		M0: func(p0 TB_0) string { return d.M0(g_0(p0)) },
 	}
-	if value_37 == A_Pet(1) {
-		return "dog"
-	}
-	panic(rt.Unreachable[any]("Main.kelp:22:5"))
-}
-
-func I_Main_0Describe_0Main_0Pet_0loud(TA_0 A_Pet) string {
-	return M_Describe_0loud(I_Main_0Describe_0Main_0Pet, TA_0)
 }
 
 // I_Main_0Describe_0Main_0Pet is the dictionary of Main.Describe@Main.Pet.
 var I_Main_0Describe_0Main_0Pet = &D_Describe[A_Pet]{}
 
 func init() {
-	I_Main_0Describe_0Main_0Pet.M0 = func(ctx *rt.Ctx, TA_0 A_Pet) string {
-		return I_Main_0Describe_0Main_0Pet_0describe(TA_0)
-	}
-	I_Main_0Describe_0Main_0Pet.M1 = func(ctx *rt.Ctx, TA_0 A_Pet) string {
-		return I_Main_0Describe_0Main_0Pet_0loud(TA_0)
-	}
-}
-
-func I_Main_0Fancy_0Main_0Pet_0fancy(value_38 A_Pet) string {
-	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("~", LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(I_Main_0Describe_0Main_0Pet_0loud(value_38), "~"))
+	I_Main_0Describe_0Main_0Pet.M0 = I_Main_0Describe_0Main_0Pet_0describe
+	I_Main_0Describe_0Main_0Pet.M1 = I_Main_0Describe_0Main_0Pet_0loud
 }
 
 // I_Main_0Fancy_0Main_0Pet is the dictionary of Main.Fancy@Main.Pet.
@@ -100,67 +90,87 @@ var I_Main_0Fancy_0Main_0Pet = &D_Fancy[A_Pet]{}
 
 func init() {
 	I_Main_0Fancy_0Main_0Pet.S0 = I_Main_0Describe_0Main_0Pet
-	I_Main_0Fancy_0Main_0Pet.M0 = func(ctx *rt.Ctx, TA_0 A_Pet) string {
-		return I_Main_0Fancy_0Main_0Pet_0fancy(TA_0)
-	}
-}
-
-func I_Main_0Describe_0Main_0Pair_0describe[TP_a_0 any, TP_b_0 any](ddescribe_39 *D_Describe[TP_a_0], ddescribe_40 *D_Describe[TP_b_0], value_41 A_Pair[TP_a_0, TP_b_0]) string {
-	x_42 := value_41.Pair_0
-	y_43 := value_41.Pair_1
-	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(ddescribe_39.M0(nil, x_42), LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("&", ddescribe_40.M0(nil, y_43)))
-}
-
-func I_Main_0Describe_0Main_0Pair_0loud[TP_a_0 any, TP_b_0 any](ddescribe_39 *D_Describe[TP_a_0], ddescribe_40 *D_Describe[TP_b_0], TA_0 A_Pair[TP_a_0, TP_b_0]) string {
-	return M_Describe_0loud(I_Main_0Describe_0Main_0Pair[TP_a_0, TP_b_0](ddescribe_39, ddescribe_40), TA_0)
+	I_Main_0Fancy_0Main_0Pet.M0 = I_Main_0Fancy_0Main_0Pet_0fancy
 }
 
 // I_Main_0Describe_0Main_0Pair is the dictionary of Main.Describe@Main.Pair.
-func I_Main_0Describe_0Main_0Pair[TP_a_0 any, TP_b_0 any](ddescribe_39 *D_Describe[TP_a_0], ddescribe_40 *D_Describe[TP_b_0]) *D_Describe[A_Pair[TP_a_0, TP_b_0]] {
+func I_Main_0Describe_0Main_0Pair[TP_a_0, TP_b_0 any](ddescribe_39 *D_Describe[TP_a_0], ddescribe_40 *D_Describe[TP_b_0]) *D_Describe[A_Pair[TP_a_0, TP_b_0]] {
 	T_1 := &D_Describe[A_Pair[TP_a_0, TP_b_0]]{}
-	T_1.M0 = func(ctx *rt.Ctx, TA_0 A_Pair[TP_a_0, TP_b_0]) string {
-		return I_Main_0Describe_0Main_0Pair_0describe[TP_a_0, TP_b_0](ddescribe_39, ddescribe_40, TA_0)
+	T_1.M0 = func(p0 A_Pair[TP_a_0, TP_b_0]) string {
+		return I_Main_0Describe_0Main_0Pair_0describe[TP_a_0, TP_b_0](ddescribe_39, ddescribe_40, p0)
 	}
-	T_1.M1 = func(ctx *rt.Ctx, TA_0 A_Pair[TP_a_0, TP_b_0]) string {
-		return I_Main_0Describe_0Main_0Pair_0loud[TP_a_0, TP_b_0](ddescribe_39, ddescribe_40, TA_0)
+	T_1.M1 = func(p0 A_Pair[TP_a_0, TP_b_0]) string {
+		return I_Main_0Describe_0Main_0Pair_0loud[TP_a_0, TP_b_0](ddescribe_39, ddescribe_40, p0)
 	}
 	return T_1
-}
-
-func I_Std_Prelude_0Functor_0Main_0Box_0map[TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, value_44 A_Box[TP_a_0], fn_45 func(*rt.Ctx, TP_a_0) TP_b_0) A_Box[TP_b_0] {
-	x_46 := value_44.Box_0
-	return A_Box[TP_b_0]{Box_0: fn_45(ctx, x_46)}
 }
 
 // I_Std_Prelude_0Functor_0Main_0Box is the dictionary of Std.Prelude.Functor@Main.Box.
 var I_Std_Prelude_0Functor_0Main_0Box = &LStd_Prelude.D_Functor{}
 
 func init() {
-	I_Std_Prelude_0Functor_0Main_0Box.M0 = func(ctx *rt.Ctx, TA_0 any, TA_1 func(*rt.Ctx, any) any) any {
-		return any(I_Std_Prelude_0Functor_0Main_0Box_0map[any, any](ctx, TA_0.(A_Box[any]), TA_1))
+	I_Std_Prelude_0Functor_0Main_0Box.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+		return any(I_Std_Prelude_0Functor_0Main_0Box_0map[any, any](ctx, rt.Unbox[A_Box[any]](p0), p1))
 	}
+}
+
+func M_Describe_0loud[TP_a_0 any](ddescribe_35 *D_Describe[TP_a_0], value_36 TP_a_0) string {
+	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(ddescribe_35.M0(value_36), "!")
+}
+
+func I_Main_0Describe_0Main_0Pet_0describe(value_37 A_Pet) string {
+	if value_37 == 0 {
+		return "cat"
+	}
+	if value_37 == 1 {
+		return "dog"
+	}
+	panic(rt.Unreachable[any]("Main.kelp:19:5"))
+}
+
+func I_Main_0Describe_0Main_0Pet_0loud(p0 A_Pet) string {
+	return M_Describe_0loud[A_Pet](I_Main_0Describe_0Main_0Pet, p0)
+}
+
+func I_Main_0Fancy_0Main_0Pet_0fancy(value_38 A_Pet) string {
+	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("~", LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(I_Main_0Describe_0Main_0Pet_0loud(value_38), "~"))
+}
+
+func I_Main_0Describe_0Main_0Pair_0describe[TP_a_0, TP_b_0 any](ddescribe_39 *D_Describe[TP_a_0], ddescribe_40 *D_Describe[TP_b_0], value_41 A_Pair[TP_a_0, TP_b_0]) string {
+	x_42 := value_41.F_first
+	y_43 := value_41.F_second
+	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(ddescribe_39.M0(x_42), LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("&", ddescribe_40.M0(y_43)))
+}
+
+func I_Main_0Describe_0Main_0Pair_0loud[TP_a_0, TP_b_0 any](ddescribe_39 *D_Describe[TP_a_0], ddescribe_40 *D_Describe[TP_b_0], p0 A_Pair[TP_a_0, TP_b_0]) string {
+	return M_Describe_0loud[A_Pair[TP_a_0, TP_b_0]](I_Main_0Describe_0Main_0Pair[TP_a_0, TP_b_0](ddescribe_39, ddescribe_40), p0)
+}
+
+func I_Std_Prelude_0Functor_0Main_0Box_0map[TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_44 A_Box[TP_a_0], change_45 func(*rt.Ctx, TP_a_0) TP_b_0) A_Box[TP_b_0] {
+	x_46 := value_44.F_0
+	return A_Box[TP_b_0]{F_0: change_45(ctx, x_46)}
 }
 
 func V_fancyAll[TP_a_0 any](dfancy_1 *D_Fancy[TP_a_0], xs_2 []TP_a_0) string {
 	return LStd_Prelude.V_arrayFold[TP_a_0, string](nil, xs_2, "", func(ctx *rt.Ctx, acc_3 string, x_4 TP_a_0) string {
-		return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(acc_3, dfancy_1.M0(nil, x_4))
+		return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(acc_3, dfancy_1.M0(x_4))
 	})
 }
 
 func V_sumAll[TP_a_0 any](dnum_5 *LStd_Prelude.D_Num[TP_a_0], xs_6 []TP_a_0) TP_a_0 {
-	return LStd_Prelude.V_arrayFold[TP_a_0, TP_a_0](nil, xs_6, dnum_5.M6(nil, int64(0)), func(ctx *rt.Ctx, acc_7 TP_a_0, x_8 TP_a_0) TP_a_0 {
-		return dnum_5.M0(nil, acc_7, x_8)
+	return LStd_Prelude.V_arrayFold[TP_a_0, TP_a_0](nil, xs_6, dnum_5.M5(int64(0)), func(ctx *rt.Ctx, acc_7 TP_a_0, x_8 TP_a_0) TP_a_0 {
+		return dnum_5.M0(acc_7, x_8)
 	})
 }
 
 func V_double[TP_a_0 any](dnum_9 *LStd_Prelude.D_Num[TP_a_0], x_10 TP_a_0) TP_a_0 {
-	return dnum_9.M2(nil, x_10, dnum_9.M6(nil, int64(2)))
+	return dnum_9.M2(x_10, dnum_9.M5(int64(2)))
 }
 
-func V_count[TP_a_0 any](deq_11 *LStd_Prelude.D_Eq[TP_a_0], xs_12 []TP_a_0, y_13 TP_a_0) int32 {
-	return LStd_Prelude.V_arrayFold[TP_a_0, int32](nil, xs_12, int32(0), func(ctx *rt.Ctx, n_14 int32, x_15 TP_a_0) int32 {
-		if deq_11.M0(nil, x_15, y_13) {
-			return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(n_14, int32(1))
+func V_count[TP_a_0 any](deq_11 *LStd_Prelude.D_Eq[TP_a_0], xs_12 []TP_a_0, y_13 TP_a_0) int64 {
+	return LStd_Prelude.V_arrayFold[TP_a_0, int64](nil, xs_12, int64(0), func(ctx *rt.Ctx, n_14 int64, x_15 TP_a_0) int64 {
+		if deq_11.M0(x_15, y_13) {
+			return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(n_14, int64(1))
 		} else {
 			return n_14
 		}
@@ -168,7 +178,7 @@ func V_count[TP_a_0 any](deq_11 *LStd_Prelude.D_Eq[TP_a_0], xs_12 []TP_a_0, y_13
 }
 
 func V_maxOf[TP_a_0 any](dord_16 *LStd_Prelude.D_Ord[TP_a_0], x_17 TP_a_0, y_18 TP_a_0) TP_a_0 {
-	if dord_16.M1(nil, x_17, y_18) {
+	if dord_16.M1(x_17, y_18) {
 		return y_18
 	} else {
 		return x_17
@@ -176,134 +186,130 @@ func V_maxOf[TP_a_0 any](dord_16 *LStd_Prelude.D_Ord[TP_a_0], x_17 TP_a_0, y_18 
 }
 
 func V_unbox[TP_a_0 any](b_19 A_Box[TP_a_0]) TP_a_0 {
-	x_20 := b_19.Box_0
+	x_20 := b_19.F_0
 	return x_20
 }
 
 func V_increment(dfunctor_21 *LStd_Prelude.D_Functor, values_22 any) any {
-	return dfunctor_21.M0(nil, values_22, func(T_2 func(*rt.Ctx, int32) int32) func(*rt.Ctx, any) any {
-		return func(ctx *rt.Ctx, T_3 any) any { return any(T_2(ctx, T_3.(int32))) }
-	}(func(ctx *rt.Ctx, x_23 int32) int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_23, int32(1))
-	}))
+	return dfunctor_21.M0(nil, values_22, func(ctx *rt.Ctx, T_4 any) any {
+		x_23 := rt.Unbox[int64](T_4)
+		return any(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_23, int64(1)))
+	})
 }
 
 func V_labels(dfunctor_24 *LStd_Prelude.D_Functor, values_25 any) any {
-	return dfunctor_24.M0(nil, values_25, func(T_4 func(*rt.Ctx, int32) string) func(*rt.Ctx, any) any {
-		return func(ctx *rt.Ctx, T_5 any) any { return any(T_4(ctx, T_5.(int32))) }
-	}(func(ctx *rt.Ctx, x_26 int32) string {
-		return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("#", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(x_26))
-	}))
+	return dfunctor_24.M0(nil, values_25, func(ctx *rt.Ctx, T_5 any) any {
+		x_26 := rt.Unbox[int64](T_5)
+		return any(LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("#", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(x_26)))
+	})
 }
 
-func V_pairUp[TP_a_0 any, TP_b_0 any](dmonad_27 *LStd_Prelude.D_Monad, ma_28 any, mb_29 any) any {
-	return dmonad_27.M0(nil, ma_28, func(T_8 func(*rt.Ctx, TP_a_0) any) func(*rt.Ctx, any) any {
-		return func(ctx *rt.Ctx, T_9 any) any { return T_8(ctx, T_9.(TP_a_0)) }
-	}(func(ctx *rt.Ctx, a_30 TP_a_0) any {
-		return dmonad_27.M0(nil, mb_29, func(T_6 func(*rt.Ctx, TP_b_0) any) func(*rt.Ctx, any) any {
-			return func(ctx *rt.Ctx, T_7 any) any { return T_6(ctx, T_7.(TP_b_0)) }
-		}(func(ctx *rt.Ctx, b_31 TP_b_0) any {
-			return dmonad_27.S0.M0(nil, any(struct {
+func V_pairUp[TP_a_0, TP_b_0 any](dmonad_27 *LStd_Prelude.D_Monad, ma_28 any, mb_29 any) any {
+	return dmonad_27.M0(nil, ma_28, func(ctx *rt.Ctx, T_6 any) any {
+		a_30 := rt.Unbox[TP_a_0](T_6)
+		return dmonad_27.M0(nil, mb_29, func(ctx *rt.Ctx, T_7 any) any {
+			b_31 := rt.Unbox[TP_b_0](T_7)
+			return dmonad_27.S0.M0(any(struct {
 				F0 TP_a_0
 				F1 TP_b_0
 			}{a_30, b_31}))
-		}))
-	}))
+		})
+	})
 }
 
 func V_userClasses(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any("cat!"), any(I_Main_0Describe_0Main_0Pet_0loud(A_Pet(0))), rt.Sp("Main.kelp", 1624, 98, 3, 1654, 98, 33))
-	_ = TH_0.O_assertEqual(any("~dog!~"), any(I_Main_0Fancy_0Main_0Pet_0fancy(A_Pet(1))), rt.Sp("Main.kelp", 1657, 99, 3, 1690, 99, 36))
-	_ = TH_0.O_assertEqual(any("~cat!~~dog!~"), any(V_fancyAll[A_Pet](I_Main_0Fancy_0Main_0Pet, []A_Pet{A_Pet(0), A_Pet(1)})), rt.Sp("Main.kelp", 1693, 100, 3, 1742, 100, 52))
-	return TH_0.O_assertEqual(any("cat&dog!"), any(I_Main_0Describe_0Main_0Pair_0loud[A_Pet, A_Pet](I_Main_0Describe_0Main_0Pet, I_Main_0Describe_0Main_0Pet, A_Pair[A_Pet, A_Pet]{Pair_0: A_Pet(0), Pair_1: A_Pet(1)})), rt.Sp("Main.kelp", 1745, 101, 3, 1790, 101, 48))
+	_ = TH_0.O_assertEqual(any("cat!"), any(I_Main_0Describe_0Main_0Pet_0loud(A_Pet(0))), rt.Sp("Main.kelp", 1646, 91, 3, 1690, 91, 47))
+	_ = TH_0.O_assertEqual(any("~dog!~"), any(I_Main_0Fancy_0Main_0Pet_0fancy(A_Pet(1))), rt.Sp("Main.kelp", 1693, 92, 3, 1737, 92, 47))
+	_ = TH_0.O_assertEqual(any("~cat!~~dog!~"), any(V_fancyAll[A_Pet](I_Main_0Fancy_0Main_0Pet, []A_Pet{A_Pet(0), A_Pet(1)})), rt.Sp("Main.kelp", 1740, 93, 3, 1794, 93, 57))
+	return TH_0.O_assertEqual(any("cat&dog!"), any(I_Main_0Describe_0Main_0Pair_0loud[A_Pet, A_Pet](I_Main_0Describe_0Main_0Pet, I_Main_0Describe_0Main_0Pet, A_Pair[A_Pet, A_Pet]{F_first: A_Pet(0), F_second: A_Pet(1)})), rt.Sp("Main.kelp", 1797, 94, 3, 1873, 94, 79))
 }
 
 func V_constrained(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(int32(6)), any(V_sumAll[int32](LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int, []int32{int32(1), int32(2), int32(3)})), rt.Sp("Main.kelp", 1829, 105, 3, 1862, 105, 36))
-	_ = TH_0.O_assertEqual(any(float64(4.5)), any(V_sumAll[float64](LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float, []float64{float64(1.5), float64(3)})), rt.Sp("Main.kelp", 1865, 106, 3, 1901, 106, 39))
-	_ = TH_0.O_assertEqual(any(int32(10)), any(V_double[int32](LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int, int32(5))), rt.Sp("Main.kelp", 1904, 107, 3, 1930, 107, 29))
-	_ = TH_0.O_assertEqual(any(int32(2)), any(V_count[string](LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0String, []string{"a", "b", "a"}, "a")), rt.Sp("Main.kelp", 1933, 108, 3, 1976, 108, 46))
-	_ = TH_0.O_assertEqual(any("pear"), any(V_maxOf[string](LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0String, "apple", "pear")), rt.Sp("Main.kelp", 1979, 109, 3, 2022, 109, 46))
-	return TH_0.O_assertEqual(any(float64(2.5)), any(V_maxOf[float64](LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Float, float64(2.5), float64(1))), rt.Sp("Main.kelp", 2025, 110, 3, 2058, 110, 36))
+	_ = TH_0.O_assertEqual(any(int64(6)), any(V_sumAll[int64](LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int, []int64{int64(1), int64(2), int64(3)})), rt.Sp("Main.kelp", 1901, 98, 3, 1939, 98, 41))
+	_ = TH_0.O_assertEqual(any(float64(4.5)), any(V_sumAll[float64](LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float, []float64{float64(1.5), float64(3)})), rt.Sp("Main.kelp", 1942, 99, 3, 1983, 99, 44))
+	_ = TH_0.O_assertEqual(any(int64(10)), any(V_double[int64](LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int, int64(5))), rt.Sp("Main.kelp", 1986, 100, 3, 2017, 100, 34))
+	_ = TH_0.O_assertEqual(any(int64(2)), any(V_count[string](LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0String, []string{"a", "b", "a"}, "a")), rt.Sp("Main.kelp", 2020, 101, 3, 2068, 101, 51))
+	_ = TH_0.O_assertEqual(any("pear"), any(V_maxOf[string](LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0String, "apple", "pear")), rt.Sp("Main.kelp", 2071, 102, 3, 2119, 102, 51))
+	return TH_0.O_assertEqual(any(float64(2.5)), any(V_maxOf[float64](LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Float, float64(2.5), float64(1))), rt.Sp("Main.kelp", 2122, 103, 3, 2160, 103, 41))
 }
 
 func V_higherKinded(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int32]{Tag: 0, Some_0: int32(2)}), any(LStd_Prelude.B_Option[any, int32](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int32, any](LStd_Prelude.A_Option[int32]{Tag: 0, Some_0: int32(1)}, func(T_11 int32) any { return T_11 }, func(T_11 any) int32 { return T_11.(int32) }))).(LStd_Prelude.A_Option[any]), func(T_12 any) int32 { return T_12.(int32) }, func(T_12 int32) any { return T_12 })), rt.Sp("Main.kelp", 2098, 114, 3, 2138, 114, 43))
-	_ = TH_0.O_assertEqual(any([]int32{int32(2), int32(3)}), any(rt.MapSlice(V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array, any(rt.MapSlice([]int32{int32(1), int32(2)}, func(T_13 int32) any { return T_13 }))).([]any), func(T_14 any) int32 { return T_14.(int32) })), rt.Sp("Main.kelp", 2141, 115, 3, 2179, 115, 41))
-	_ = TH_0.O_assertEqual(any(int32(42)), any(V_unbox[int32](B_Box[any, int32](V_increment(I_Std_Prelude_0Functor_0Main_0Box, any(B_Box[int32, any](A_Box[int32]{Box_0: int32(41)}, func(T_15 int32) any { return T_15 }, func(T_15 any) int32 { return T_15.(int32) }))).(A_Box[any]), func(T_16 any) int32 { return T_16.(int32) }, func(T_16 int32) any { return T_16 }))), rt.Sp("Main.kelp", 2182, 116, 3, 2224, 116, 45))
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int32]{Tag: 1}), any(LStd_Prelude.B_Option[any, int32](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int32, any](LStd_Prelude.A_Option[int32]{Tag: 1}, func(T_17 int32) any { return T_17 }, func(T_17 any) int32 { return T_17.(int32) }))).(LStd_Prelude.A_Option[any]), func(T_18 any) int32 { return T_18.(int32) }, func(T_18 int32) any { return T_18 })), rt.Sp("Main.kelp", 2227, 117, 3, 2261, 117, 37))
-	_ = TH_0.O_assertEqual(any([]string{"#1", "#2"}), any(rt.MapSlice(V_labels(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array, any(rt.MapSlice([]int32{int32(1), int32(2)}, func(T_19 int32) any { return T_19 }))).([]any), func(T_20 any) string { return T_20.(string) })), rt.Sp("Main.kelp", 2264, 118, 3, 2305, 118, 44))
-	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, int32]{Tag: 1, Ok_0: int32(8)}), any(LStd_Prelude.B_Result[struct{}, any, struct{}, int32](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result[struct{}](), any(LStd_Prelude.B_Result[struct{}, int32, struct{}, any](LStd_Prelude.A_Result[struct{}, int32]{Tag: 1, Ok_0: int32(7)}, func(T_21 struct{}) struct{} { return T_21 }, func(T_21 struct{}) struct{} { return T_21 }, func(T_22 int32) any { return T_22 }, func(T_22 any) int32 { return T_22.(int32) }))).(LStd_Prelude.A_Result[struct{}, any]), func(T_23 struct{}) struct{} { return T_23 }, func(T_23 struct{}) struct{} { return T_23 }, func(T_24 any) int32 { return T_24.(int32) }, func(T_24 int32) any { return T_24 })), rt.Sp("Main.kelp", 2308, 119, 3, 2344, 119, 39))
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(2)}), any(LStd_Prelude.B_Option[any, int64](rt.Unbox[LStd_Prelude.A_Option[any]](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_11 int64) any { return any(T_11) }, func(T_12 any) int64 { return rt.Unbox[int64](T_12) })))), func(T_14 any) int64 { return rt.Unbox[int64](T_14) }, func(T_13 int64) any { return any(T_13) })), rt.Sp("Main.kelp", 2189, 107, 3, 2234, 107, 48))
+	_ = TH_0.O_assertEqual(any([]int64{int64(2), int64(3)}), any(rt.MapSlice(rt.Unbox[[]any](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1), int64(2)}, func(T_15 int64) any { return any(T_15) })))), func(T_18 any) int64 { return rt.Unbox[int64](T_18) })), rt.Sp("Main.kelp", 2237, 108, 3, 2280, 108, 46))
+	_ = TH_0.O_assertEqual(any(int64(42)), any(V_unbox[int64](B_Box[any, int64](rt.Unbox[A_Box[any]](V_increment(I_Std_Prelude_0Functor_0Main_0Box, any(B_Box[int64, any](A_Box[int64]{F_0: int64(41)}, func(T_19 int64) any { return any(T_19) }, func(T_20 any) int64 { return rt.Unbox[int64](T_20) })))), func(T_22 any) int64 { return rt.Unbox[int64](T_22) }, func(T_21 int64) any { return any(T_21) }))), rt.Sp("Main.kelp", 2283, 109, 3, 2330, 109, 50))
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int64]{Tag: 1}), any(LStd_Prelude.B_Option[any, int64](rt.Unbox[LStd_Prelude.A_Option[any]](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 1}, func(T_23 int64) any { return any(T_23) }, func(T_24 any) int64 { return rt.Unbox[int64](T_24) })))), func(T_26 any) int64 { return rt.Unbox[int64](T_26) }, func(T_25 int64) any { return any(T_25) })), rt.Sp("Main.kelp", 2333, 110, 3, 2372, 110, 42))
+	_ = TH_0.O_assertEqual(any([]string{"#1", "#2"}), any(rt.MapSlice(rt.Unbox[[]any](V_labels(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1), int64(2)}, func(T_27 int64) any { return any(T_27) })))), func(T_30 any) string { return rt.Unbox[string](T_30) })), rt.Sp("Main.kelp", 2375, 111, 3, 2421, 111, 49))
+	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, int64]{Tag: 1, Ok_0: int64(8)}), any(LStd_Prelude.B_Result[struct{}, any, struct{}, int64](rt.Unbox[LStd_Prelude.A_Result[struct{}, any]](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result[struct{}](), any(LStd_Prelude.B_Result[struct{}, int64, struct{}, any](LStd_Prelude.A_Result[struct{}, int64]{Tag: 1, Ok_0: int64(7)}, func(T_33 struct{}) struct{} { return T_33 }, func(T_33 struct{}) struct{} { return T_33 }, func(T_31 int64) any { return any(T_31) }, func(T_32 any) int64 { return rt.Unbox[int64](T_32) })))), func(T_36 struct{}) struct{} { return T_36 }, func(T_36 struct{}) struct{} { return T_36 }, func(T_35 any) int64 { return rt.Unbox[int64](T_35) }, func(T_34 int64) any { return any(T_34) })), rt.Sp("Main.kelp", 2424, 112, 3, 2465, 112, 44))
 }
 
 func V_monads(TH_0 *rt.H_Test) struct{} {
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[struct {
-		F0 int32
+		F0 int64
 		F1 string
 	}]{Tag: 0, Some_0: struct {
-		F0 int32
+		F0 int64
 		F1 string
-	}{int32(1), "a"}}), any(LStd_Prelude.B_Option[any, struct {
-		F0 int32
+	}{int64(1), "a"}}), any(LStd_Prelude.B_Option[any, struct {
+		F0 int64
 		F1 string
-	}](V_pairUp[int32, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int32, any](LStd_Prelude.A_Option[int32]{Tag: 0, Some_0: int32(1)}, func(T_25 int32) any { return T_25 }, func(T_25 any) int32 { return T_25.(int32) })), any(LStd_Prelude.B_Option[string, any](LStd_Prelude.A_Option[string]{Tag: 0, Some_0: "a"}, func(T_26 string) any { return T_26 }, func(T_26 any) string { return T_26.(string) }))).(LStd_Prelude.A_Option[any]), func(T_27 any) struct {
-		F0 int32
+	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_38 int64) any { return any(T_38) }, func(T_39 any) int64 { return rt.Unbox[int64](T_39) })), any(LStd_Prelude.B_Option[string, any](LStd_Prelude.A_Option[string]{Tag: 0, Some_0: "a"}, func(T_40 string) any { return any(T_40) }, func(T_41 any) string { return rt.Unbox[string](T_41) })))), func(T_43 any) struct {
+		F0 int64
 		F1 string
 	} {
-		return T_27.(struct {
-			F0 int32
+		return rt.Unbox[struct {
+			F0 int64
 			F1 string
-		})
-	}, func(T_27 struct {
-		F0 int32
+		}](T_43)
+	}, func(T_42 struct {
+		F0 int64
 		F1 string
 	}) any {
-		return T_27
-	})), rt.Sp("Main.kelp", 2378, 123, 3, 2433, 123, 58))
+		return any(T_42)
+	})), rt.Sp("Main.kelp", 2488, 116, 3, 2548, 116, 63))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[struct {
-		F0 int32
+		F0 int64
 		F1 string
 	}]{Tag: 1}), any(LStd_Prelude.B_Option[any, struct {
-		F0 int32
+		F0 int64
 		F1 string
-	}](V_pairUp[int32, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int32, any](LStd_Prelude.A_Option[int32]{Tag: 0, Some_0: int32(1)}, func(T_28 int32) any { return T_28 }, func(T_28 any) int32 { return T_28.(int32) })), any(LStd_Prelude.B_Option[string, any](V_getNothing(), func(T_29 string) any { return T_29 }, func(T_29 any) string { return T_29.(string) }))).(LStd_Prelude.A_Option[any]), func(T_30 any) struct {
-		F0 int32
+	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_44 int64) any { return any(T_44) }, func(T_45 any) int64 { return rt.Unbox[int64](T_45) })), any(LStd_Prelude.B_Option[string, any](V_getNothing(), func(T_46 string) any { return any(T_46) }, func(T_47 any) string { return rt.Unbox[string](T_47) })))), func(T_49 any) struct {
+		F0 int64
 		F1 string
 	} {
-		return T_30.(struct {
-			F0 int32
+		return rt.Unbox[struct {
+			F0 int64
 			F1 string
-		})
-	}, func(T_30 struct {
-		F0 int32
+		}](T_49)
+	}, func(T_48 struct {
+		F0 int64
 		F1 string
 	}) any {
-		return T_30
-	})), rt.Sp("Main.kelp", 2436, 124, 3, 2484, 124, 51))
+		return any(T_48)
+	})), rt.Sp("Main.kelp", 2551, 117, 3, 2604, 117, 56))
 	return TH_0.O_assertEqual(any([]struct {
-		F0 int32
+		F0 int64
 		F1 bool
 	}{struct {
-		F0 int32
+		F0 int64
 		F1 bool
-	}{int32(1), true}, struct {
-		F0 int32
+	}{int64(1), true}, struct {
+		F0 int64
 		F1 bool
-	}{int32(1), false}, struct {
-		F0 int32
+	}{int64(1), false}, struct {
+		F0 int64
 		F1 bool
-	}{int32(2), true}, struct {
-		F0 int32
+	}{int64(2), true}, struct {
+		F0 int64
 		F1 bool
-	}{int32(2), false}}), any(rt.MapSlice(V_pairUp[int32, bool](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Array, any(rt.MapSlice([]int32{int32(1), int32(2)}, func(T_31 int32) any { return T_31 })), any(rt.MapSlice([]bool{true, false}, func(T_32 bool) any { return T_32 }))).([]any), func(T_33 any) struct {
-		F0 int32
+	}{int64(2), false}}), any(rt.MapSlice(rt.Unbox[[]any](V_pairUp[int64, bool](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1), int64(2)}, func(T_50 int64) any { return any(T_50) })), any(rt.MapSlice([]bool{true, false}, func(T_52 bool) any { return any(T_52) })))), func(T_55 any) struct {
+		F0 int64
 		F1 bool
 	} {
-		return T_33.(struct {
-			F0 int32
+		return rt.Unbox[struct {
+			F0 int64
 			F1 bool
-		})
-	})), rt.Sp("Main.kelp", 2487, 125, 3, 2577, 125, 93))
+		}](T_55)
+	})), rt.Sp("Main.kelp", 2607, 118, 3, 2702, 118, 98))
 }
 
 func V_getNothing() LStd_Prelude.A_Option[string] {
@@ -311,23 +317,23 @@ func V_getNothing() LStd_Prelude.A_Option[string] {
 }
 
 func V_knownInstances(TH_0 *rt.H_Test) struct{} {
-	T_34 := rt.Push(nil, "Std.Prelude.Test", TH_0)
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int32]{Tag: 0, Some_0: int32(42)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[int32, int32](T_34, LStd_Prelude.A_Option[int32]{Tag: 0, Some_0: int32(41)}, func(ctx *rt.Ctx, x_32 int32) int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_32, int32(1))
-	})), rt.Sp("Main.kelp", 2662, 133, 3, 2712, 133, 53))
-	_ = TH_0.O_assertEqual(any([]int32{int32(2), int32(4), int32(6)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[int32, int32](T_34, []int32{int32(1), int32(2), int32(3)}, func(ctx *rt.Ctx, x_33 int32) int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_33, int32(2))
-	})), rt.Sp("Main.kelp", 2715, 134, 3, 2767, 134, 55))
-	_ = TH_0.O_assertEqual(any("[Some(1), None]"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[LStd_Prelude.A_Option[int32]](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Option[int32](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int), []LStd_Prelude.A_Option[int32]{LStd_Prelude.A_Option[int32]{Tag: 0, Some_0: int32(1)}, LStd_Prelude.A_Option[int32]{Tag: 1}})), rt.Sp("Main.kelp", 2770, 135, 3, 2823, 135, 56))
-	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[struct{}, string, string](T_34, LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}, func(ctx *rt.Ctx, s_34 string) string {
+	T_56 := rt.Push(nil, "Std.Prelude.Test", TH_0)
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(42)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[int64, int64](T_56, LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(41)}, func(ctx *rt.Ctx, x_32 int64) int64 {
+		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_32, int64(1))
+	})), rt.Sp("Main.kelp", 2773, 126, 3, 2836, 126, 66))
+	_ = TH_0.O_assertEqual(any([]int64{int64(2), int64(4), int64(6)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[int64, int64](T_56, []int64{int64(1), int64(2), int64(3)}, func(ctx *rt.Ctx, x_33 int64) int64 {
+		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_33, int64(2))
+	})), rt.Sp("Main.kelp", 2839, 127, 3, 2904, 127, 68))
+	_ = TH_0.O_assertEqual(any("[Some(1), None]"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[LStd_Prelude.A_Option[int64]](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Option[int64](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int), []LStd_Prelude.A_Option[int64]{LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, LStd_Prelude.A_Option[int64]{Tag: 1}})), rt.Sp("Main.kelp", 2907, 128, 3, 2970, 128, 66))
+	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[struct{}, string, string](T_56, LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}, func(ctx *rt.Ctx, s_34 string) string {
 		return s_34
-	})), rt.Sp("Main.kelp", 2826, 136, 3, 2870, 136, 47))
+	})), rt.Sp("Main.kelp", 2973, 129, 3, 3030, 129, 60))
 }
 
 var T_tests = []rt.Test{
-	{Module: "Main", Name: "userClasses", Pure: true, Span: rt.Sp("Main.kelp", 1589, 97, 1, 1792, 102, 2), Fn: V_userClasses},
-	{Module: "Main", Name: "constrained", Pure: true, Span: rt.Sp("Main.kelp", 1794, 104, 1, 2060, 111, 2), Fn: V_constrained},
-	{Module: "Main", Name: "higherKinded", Pure: true, Span: rt.Sp("Main.kelp", 2062, 113, 1, 2346, 120, 2), Fn: V_higherKinded},
-	{Module: "Main", Name: "monads", Pure: true, Span: rt.Sp("Main.kelp", 2348, 122, 1, 2579, 126, 2), Fn: V_monads},
-	{Module: "Main", Name: "knownInstances", Pure: true, Span: rt.Sp("Main.kelp", 2624, 132, 1, 2872, 137, 2), Fn: V_knownInstances},
+	{Module: "Main", Name: "userClasses", Pure: true, Span: rt.Sp("Main.kelp", 1622, 90, 1, 1875, 95, 2), Fn: V_userClasses},
+	{Module: "Main", Name: "constrained", Pure: true, Span: rt.Sp("Main.kelp", 1877, 97, 1, 2162, 104, 2), Fn: V_constrained},
+	{Module: "Main", Name: "higherKinded", Pure: true, Span: rt.Sp("Main.kelp", 2164, 106, 1, 2467, 113, 2), Fn: V_higherKinded},
+	{Module: "Main", Name: "monads", Pure: true, Span: rt.Sp("Main.kelp", 2469, 115, 1, 2704, 119, 2), Fn: V_monads},
+	{Module: "Main", Name: "knownInstances", Pure: true, Span: rt.Sp("Main.kelp", 2746, 125, 1, 3032, 130, 2), Fn: V_knownInstances},
 }

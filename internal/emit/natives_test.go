@@ -51,6 +51,9 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 				continue
 			}
 			want := len(fn.Params)
+			if d.Name == unreachableName {
+				want++ // the location of the call
+			}
 			_, tail := rowSplit(fn.Effects)
 			if tail != nil {
 				want++

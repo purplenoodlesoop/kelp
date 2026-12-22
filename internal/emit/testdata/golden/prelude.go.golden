@@ -6,152 +6,177 @@ import (
 	rt "example.org/t/_kelp/gen/rt"
 )
 
-// A_Option is the variant type Option.
+// A_Option is the type Option.
 type A_Option[TP_a_0 any] struct {
 	Tag    uint8
 	Some_0 TP_a_0
 }
 
-func (v A_Option[TP_a_0]) KelpVariant() (string, []any) {
+func (v A_Option[TP_a_0]) KelpVariant() (string, []string, []any) {
 	switch v.Tag {
 	case 0:
-		return "Some", []any{v.Some_0}
+		return "Some", nil, []any{v.Some_0}
 	case 1:
-		return "None", nil
+		return "None", nil, nil
 	}
-	return "?", nil
+	return "?", nil, nil
 }
 
 // B_Option converts the type arguments of Option.
-func B_Option[TA_0 any, TB_0 any](x A_Option[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) A_Option[TB_0] {
+func B_Option[TA_0, TB_0 any](x A_Option[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) A_Option[TB_0] {
 	switch x.Tag {
 	case 0:
-		return A_Option[TB_0]{Tag: x.Tag, Some_0: f_0(x.Some_0)}
-	case 1:
-		return A_Option[TB_0]{Tag: x.Tag}
+		return A_Option[TB_0]{Tag: 0, Some_0: f_0(x.Some_0)}
 	}
 	return A_Option[TB_0]{Tag: x.Tag}
 }
 
-// A_Result is the variant type Result.
-type A_Result[TP_e_0 any, TP_a_0 any] struct {
+// A_Result is the type Result.
+type A_Result[TP_e_0, TP_a_0 any] struct {
 	Tag   uint8
 	Err_0 TP_e_0
 	Ok_0  TP_a_0
 }
 
-func (v A_Result[TP_e_0, TP_a_0]) KelpVariant() (string, []any) {
+func (v A_Result[TP_e_0, TP_a_0]) KelpVariant() (string, []string, []any) {
 	switch v.Tag {
 	case 0:
-		return "Err", []any{v.Err_0}
+		return "Err", nil, []any{v.Err_0}
 	case 1:
-		return "Ok", []any{v.Ok_0}
+		return "Ok", nil, []any{v.Ok_0}
 	}
-	return "?", nil
+	return "?", nil, nil
 }
 
 // B_Result converts the type arguments of Result.
-func B_Result[TA_0 any, TA_1 any, TB_0 any, TB_1 any](x A_Result[TA_0, TA_1], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0, f_1 func(TA_1) TB_1, g_1 func(TB_1) TA_1) A_Result[TB_0, TB_1] {
+func B_Result[TA_0, TA_1, TB_0, TB_1 any](x A_Result[TA_0, TA_1], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0, f_1 func(TA_1) TB_1, g_1 func(TB_1) TA_1) A_Result[TB_0, TB_1] {
 	switch x.Tag {
 	case 0:
-		return A_Result[TB_0, TB_1]{Tag: x.Tag, Err_0: f_0(x.Err_0)}
+		return A_Result[TB_0, TB_1]{Tag: 0, Err_0: f_0(x.Err_0)}
 	case 1:
-		return A_Result[TB_0, TB_1]{Tag: x.Tag, Ok_0: f_1(x.Ok_0)}
+		return A_Result[TB_0, TB_1]{Tag: 1, Ok_0: f_1(x.Ok_0)}
 	}
 	return A_Result[TB_0, TB_1]{Tag: x.Tag}
 }
 
-// A_Ordering is the variant type Ordering.
+// A_Ordering is the type Ordering.
 type A_Ordering uint8
 
-func (v A_Ordering) KelpVariant() (string, []any) {
+func (v A_Ordering) KelpVariant() (string, []string, []any) {
 	switch v {
 	case 0:
-		return "Less", nil
+		return "Less", nil, nil
 	case 1:
-		return "Equal", nil
+		return "Equal", nil, nil
 	case 2:
-		return "Greater", nil
+		return "Greater", nil, nil
 	}
-	return "?", nil
+	return "?", nil, nil
 }
 
-// H_Fail is the handler of effect Fail.
+// H_Fail is a handler of effect Fail.
 type H_Fail[TP_e_0 any] struct {
-	O_fail func(TP_e_0) any
+	O_raise func(TP_e_0) any
 }
 
 // D_Eq is a dictionary of class Eq.
 type D_Eq[TP_a_0 any] struct {
-	M0 func(*rt.Ctx, TP_a_0, TP_a_0) bool
-	M1 func(*rt.Ctx, TP_a_0, TP_a_0) bool
+	M0 func(TP_a_0, TP_a_0) bool
+	M1 func(TP_a_0, TP_a_0) bool
 }
 
-func M_Eq_0neq[TP_a_0 any](deq_89 *D_Eq[TP_a_0], left_90 TP_a_0, right_91 TP_a_0) bool {
-	return !deq_89.M0(nil, left_90, right_91)
+// DC_Eq converts the type a dictionary of Eq is for.
+func DC_Eq[TA_0, TB_0 any](d *D_Eq[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) *D_Eq[TB_0] {
+	return &D_Eq[TB_0]{
+		M0: func(p0 TB_0, p1 TB_0) bool { return d.M0(g_0(p0), g_0(p1)) },
+		M1: func(p0 TB_0, p1 TB_0) bool { return d.M1(g_0(p0), g_0(p1)) },
+	}
 }
 
 // D_Ord is a dictionary of class Ord.
 type D_Ord[TP_a_0 any] struct {
 	S0 *D_Eq[TP_a_0]
-	M0 func(*rt.Ctx, TP_a_0, TP_a_0) A_Ordering
-	M1 func(*rt.Ctx, TP_a_0, TP_a_0) bool
-	M2 func(*rt.Ctx, TP_a_0, TP_a_0) bool
-	M3 func(*rt.Ctx, TP_a_0, TP_a_0) bool
-	M4 func(*rt.Ctx, TP_a_0, TP_a_0) bool
+	M0 func(TP_a_0, TP_a_0) A_Ordering
+	M1 func(TP_a_0, TP_a_0) bool
+	M2 func(TP_a_0, TP_a_0) bool
+	M3 func(TP_a_0, TP_a_0) bool
+	M4 func(TP_a_0, TP_a_0) bool
 }
 
-func M_Ord_0lt[TP_a_0 any](dord_92 *D_Ord[TP_a_0], left_93 TP_a_0, right_94 TP_a_0) bool {
-	T_1 := dord_92.M0(nil, left_93, right_94)
-	if T_1 == A_Ordering(0) {
-		return true
+// DC_Ord converts the type a dictionary of Ord is for.
+func DC_Ord[TA_0, TB_0 any](d *D_Ord[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) *D_Ord[TB_0] {
+	return &D_Ord[TB_0]{
+		S0: DC_Eq[TA_0, TB_0](d.S0, f_0, g_0),
+		M0: func(p0 TB_0, p1 TB_0) A_Ordering { return d.M0(g_0(p0), g_0(p1)) },
+		M1: func(p0 TB_0, p1 TB_0) bool { return d.M1(g_0(p0), g_0(p1)) },
+		M2: func(p0 TB_0, p1 TB_0) bool { return d.M2(g_0(p0), g_0(p1)) },
+		M3: func(p0 TB_0, p1 TB_0) bool { return d.M3(g_0(p0), g_0(p1)) },
+		M4: func(p0 TB_0, p1 TB_0) bool { return d.M4(g_0(p0), g_0(p1)) },
 	}
-	return false
-}
-
-func M_Ord_0le[TP_a_0 any](dord_95 *D_Ord[TP_a_0], left_96 TP_a_0, right_97 TP_a_0) bool {
-	T_2 := dord_95.M0(nil, left_96, right_97)
-	if T_2 == A_Ordering(2) {
-		return false
-	}
-	return true
-}
-
-func M_Ord_0gt[TP_a_0 any](dord_98 *D_Ord[TP_a_0], left_99 TP_a_0, right_100 TP_a_0) bool {
-	T_3 := dord_98.M0(nil, left_99, right_100)
-	if T_3 == A_Ordering(2) {
-		return true
-	}
-	return false
-}
-
-func M_Ord_0ge[TP_a_0 any](dord_101 *D_Ord[TP_a_0], left_102 TP_a_0, right_103 TP_a_0) bool {
-	T_4 := dord_101.M0(nil, left_102, right_103)
-	if T_4 == A_Ordering(0) {
-		return false
-	}
-	return true
 }
 
 // D_Show is a dictionary of class Show.
 type D_Show[TP_a_0 any] struct {
-	M0 func(*rt.Ctx, TP_a_0) string
+	M0 func(TP_a_0) string
+}
+
+// DC_Show converts the type a dictionary of Show is for.
+func DC_Show[TA_0, TB_0 any](d *D_Show[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) *D_Show[TB_0] {
+	return &D_Show[TB_0]{
+		M0: func(p0 TB_0) string { return d.M0(g_0(p0)) },
+	}
 }
 
 // D_Num is a dictionary of class Num.
 type D_Num[TP_a_0 any] struct {
-	M0 func(*rt.Ctx, TP_a_0, TP_a_0) TP_a_0
-	M1 func(*rt.Ctx, TP_a_0, TP_a_0) TP_a_0
-	M2 func(*rt.Ctx, TP_a_0, TP_a_0) TP_a_0
-	M3 func(*rt.Ctx, TP_a_0, TP_a_0) TP_a_0
-	M4 func(*rt.Ctx, TP_a_0, TP_a_0) TP_a_0
-	M5 func(*rt.Ctx, TP_a_0) TP_a_0
-	M6 func(*rt.Ctx, int64) TP_a_0
+	M0 func(TP_a_0, TP_a_0) TP_a_0
+	M1 func(TP_a_0, TP_a_0) TP_a_0
+	M2 func(TP_a_0, TP_a_0) TP_a_0
+	M3 func(TP_a_0, TP_a_0) TP_a_0
+	M4 func(TP_a_0) TP_a_0
+	M5 func(int64) TP_a_0
+	M6 func(TP_a_0) TP_a_0
+	M7 func(TP_a_0) TP_a_0
+}
+
+// DC_Num converts the type a dictionary of Num is for.
+func DC_Num[TA_0, TB_0 any](d *D_Num[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) *D_Num[TB_0] {
+	return &D_Num[TB_0]{
+		M0: func(p0 TB_0, p1 TB_0) TB_0 { return f_0(d.M0(g_0(p0), g_0(p1))) },
+		M1: func(p0 TB_0, p1 TB_0) TB_0 { return f_0(d.M1(g_0(p0), g_0(p1))) },
+		M2: func(p0 TB_0, p1 TB_0) TB_0 { return f_0(d.M2(g_0(p0), g_0(p1))) },
+		M3: func(p0 TB_0, p1 TB_0) TB_0 { return f_0(d.M3(g_0(p0), g_0(p1))) },
+		M4: func(p0 TB_0) TB_0 { return f_0(d.M4(g_0(p0))) },
+		M5: func(p0 int64) TB_0 { return f_0(d.M5(p0)) },
+		M6: func(p0 TB_0) TB_0 { return f_0(d.M6(g_0(p0))) },
+		M7: func(p0 TB_0) TB_0 { return f_0(d.M7(g_0(p0))) },
+	}
+}
+
+// D_Integral is a dictionary of class Integral.
+type D_Integral[TP_a_0 any] struct {
+	S0 *D_Num[TP_a_0]
+	M0 func(TP_a_0, TP_a_0) TP_a_0
+}
+
+// DC_Integral converts the type a dictionary of Integral is for.
+func DC_Integral[TA_0, TB_0 any](d *D_Integral[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) *D_Integral[TB_0] {
+	return &D_Integral[TB_0]{
+		S0: DC_Num[TA_0, TB_0](d.S0, f_0, g_0),
+		M0: func(p0 TB_0, p1 TB_0) TB_0 { return f_0(d.M0(g_0(p0), g_0(p1))) },
+	}
 }
 
 // D_Append is a dictionary of class Append.
 type D_Append[TP_a_0 any] struct {
-	M0 func(*rt.Ctx, TP_a_0, TP_a_0) TP_a_0
+	M0 func(TP_a_0, TP_a_0) TP_a_0
+}
+
+// DC_Append converts the type a dictionary of Append is for.
+func DC_Append[TA_0, TB_0 any](d *D_Append[TA_0], f_0 func(TA_0) TB_0, g_0 func(TB_0) TA_0) *D_Append[TB_0] {
+	return &D_Append[TB_0]{
+		M0: func(p0 TB_0, p1 TB_0) TB_0 { return f_0(d.M0(g_0(p0), g_0(p1))) },
+	}
 }
 
 // D_Functor is a dictionary of class Functor.
@@ -162,7 +187,7 @@ type D_Functor struct {
 // D_Applicative is a dictionary of class Applicative.
 type D_Applicative struct {
 	S0 *D_Functor
-	M0 func(*rt.Ctx, any) any
+	M0 func(any) any
 	M1 func(*rt.Ctx, any, any) any
 }
 
@@ -172,304 +197,110 @@ type D_Monad struct {
 	M0 func(*rt.Ctx, any, func(*rt.Ctx, any) any) any
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(left_104 int32, right_105 int32) bool {
-	return V_intEq(left_104, right_105)
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Int_0neq(TA_0 int32, TA_1 int32) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Int, TA_0, TA_1)
-}
-
 // I_Std_Prelude_0Eq_0Std_Prelude_0Int is the dictionary of Std.Prelude.Eq@Std.Prelude.Int.
-var I_Std_Prelude_0Eq_0Std_Prelude_0Int = &D_Eq[int32]{}
+var I_Std_Prelude_0Eq_0Std_Prelude_0Int = &D_Eq[int64]{}
 
 func init() {
-	I_Std_Prelude_0Eq_0Std_Prelude_0Int.M0 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Eq_0Std_Prelude_0Int.M1 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Int_0neq(TA_0, TA_1)
-	}
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0compare(left_106 int32, right_107 int32) A_Ordering {
-	return V_ordering(V_intCmp(left_106, right_107))
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(TA_0 int32, TA_1 int32) bool {
-	return M_Ord_0lt(I_Std_Prelude_0Ord_0Std_Prelude_0Int, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le(TA_0 int32, TA_1 int32) bool {
-	return M_Ord_0le(I_Std_Prelude_0Ord_0Std_Prelude_0Int, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(TA_0 int32, TA_1 int32) bool {
-	return M_Ord_0gt(I_Std_Prelude_0Ord_0Std_Prelude_0Int, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(TA_0 int32, TA_1 int32) bool {
-	return M_Ord_0ge(I_Std_Prelude_0Ord_0Std_Prelude_0Int, TA_0, TA_1)
+	I_Std_Prelude_0Eq_0Std_Prelude_0Int.M0 = I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq
+	I_Std_Prelude_0Eq_0Std_Prelude_0Int.M1 = I_Std_Prelude_0Eq_0Std_Prelude_0Int_0neq
 }
 
 // I_Std_Prelude_0Ord_0Std_Prelude_0Int is the dictionary of Std.Prelude.Ord@Std.Prelude.Int.
-var I_Std_Prelude_0Ord_0Std_Prelude_0Int = &D_Ord[int32]{}
+var I_Std_Prelude_0Ord_0Std_Prelude_0Int = &D_Ord[int64]{}
 
 func init() {
 	I_Std_Prelude_0Ord_0Std_Prelude_0Int.S0 = I_Std_Prelude_0Eq_0Std_Prelude_0Int
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M0 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) A_Ordering {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int_0compare(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M1 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M2 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M3 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M4 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(TA_0, TA_1)
-	}
-}
-
-func I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(value_108 int32) string {
-	return V_intShow(value_108)
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M0 = I_Std_Prelude_0Ord_0Std_Prelude_0Int_0compare
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M1 = I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M2 = I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M3 = I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int.M4 = I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge
 }
 
 // I_Std_Prelude_0Show_0Std_Prelude_0Int is the dictionary of Std.Prelude.Show@Std.Prelude.Int.
-var I_Std_Prelude_0Show_0Std_Prelude_0Int = &D_Show[int32]{}
+var I_Std_Prelude_0Show_0Std_Prelude_0Int = &D_Show[int64]{}
 
 func init() {
-	I_Std_Prelude_0Show_0Std_Prelude_0Int.M0 = func(ctx *rt.Ctx, TA_0 int32) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(TA_0)
-	}
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(left_109 int32, right_110 int32) int32 {
-	return V_intAdd(left_109, right_110)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(left_111 int32, right_112 int32) int32 {
-	return V_intSub(left_111, right_112)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(left_113 int32, right_114 int32) int32 {
-	return V_intMul(left_113, right_114)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(left_115 int32, right_116 int32) int32 {
-	return V_intDiv(left_115, right_116)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int_0mod(left_117 int32, right_118 int32) int32 {
-	return V_intMod(left_117, right_118)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int_0negate(value_119 int32) int32 {
-	return V_intNegate(value_119)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int_0fromInt(value_120 int64) int32 {
-	return V_intFromInt64(value_120)
+	I_Std_Prelude_0Show_0Std_Prelude_0Int.M0 = I_Std_Prelude_0Show_0Std_Prelude_0Int_0show
 }
 
 // I_Std_Prelude_0Num_0Std_Prelude_0Int is the dictionary of Std.Prelude.Num@Std.Prelude.Int.
-var I_Std_Prelude_0Num_0Std_Prelude_0Int = &D_Num[int32]{}
+var I_Std_Prelude_0Num_0Std_Prelude_0Int = &D_Num[int64]{}
 
 func init() {
-	I_Std_Prelude_0Num_0Std_Prelude_0Int.M0 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) int32 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int.M1 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) int32 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int.M2 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) int32 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int.M3 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) int32 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int.M4 = func(ctx *rt.Ctx, TA_0 int32, TA_1 int32) int32 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int_0mod(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int.M5 = func(ctx *rt.Ctx, TA_0 int32) int32 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int_0negate(TA_0)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int.M6 = func(ctx *rt.Ctx, TA_0 int64) int32 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int_0fromInt(TA_0)
-	}
+	I_Std_Prelude_0Num_0Std_Prelude_0Int.M0 = I_Std_Prelude_0Num_0Std_Prelude_0Int_0add
+	I_Std_Prelude_0Num_0Std_Prelude_0Int.M1 = I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub
+	I_Std_Prelude_0Num_0Std_Prelude_0Int.M2 = I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul
+	I_Std_Prelude_0Num_0Std_Prelude_0Int.M3 = I_Std_Prelude_0Num_0Std_Prelude_0Int_0div
+	I_Std_Prelude_0Num_0Std_Prelude_0Int.M4 = I_Std_Prelude_0Num_0Std_Prelude_0Int_0negate
+	I_Std_Prelude_0Num_0Std_Prelude_0Int.M5 = I_Std_Prelude_0Num_0Std_Prelude_0Int_0fromInt
+	I_Std_Prelude_0Num_0Std_Prelude_0Int.M6 = I_Std_Prelude_0Num_0Std_Prelude_0Int_0abs
+	I_Std_Prelude_0Num_0Std_Prelude_0Int.M7 = I_Std_Prelude_0Num_0Std_Prelude_0Int_0sign
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0Int64_0eq(left_121 int64, right_122 int64) bool {
-	return V_int64Eq(left_121, right_122)
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Int64_0neq(TA_0 int64, TA_1 int64) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Int64, TA_0, TA_1)
-}
-
-// I_Std_Prelude_0Eq_0Std_Prelude_0Int64 is the dictionary of Std.Prelude.Eq@Std.Prelude.Int64.
-var I_Std_Prelude_0Eq_0Std_Prelude_0Int64 = &D_Eq[int64]{}
+// I_Std_Prelude_0Integral_0Std_Prelude_0Int is the dictionary of Std.Prelude.Integral@Std.Prelude.Int.
+var I_Std_Prelude_0Integral_0Std_Prelude_0Int = &D_Integral[int64]{}
 
 func init() {
-	I_Std_Prelude_0Eq_0Std_Prelude_0Int64.M0 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Int64_0eq(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Eq_0Std_Prelude_0Int64.M1 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Int64_0neq(TA_0, TA_1)
-	}
+	I_Std_Prelude_0Integral_0Std_Prelude_0Int.S0 = I_Std_Prelude_0Num_0Std_Prelude_0Int
+	I_Std_Prelude_0Integral_0Std_Prelude_0Int.M0 = I_Std_Prelude_0Integral_0Std_Prelude_0Int_0mod
 }
 
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0compare(left_123 int64, right_124 int64) A_Ordering {
-	return V_ordering(V_int64Cmp(left_123, right_124))
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0lt(TA_0 int64, TA_1 int64) bool {
-	return M_Ord_0lt(I_Std_Prelude_0Ord_0Std_Prelude_0Int64, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0le(TA_0 int64, TA_1 int64) bool {
-	return M_Ord_0le(I_Std_Prelude_0Ord_0Std_Prelude_0Int64, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0gt(TA_0 int64, TA_1 int64) bool {
-	return M_Ord_0gt(I_Std_Prelude_0Ord_0Std_Prelude_0Int64, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0ge(TA_0 int64, TA_1 int64) bool {
-	return M_Ord_0ge(I_Std_Prelude_0Ord_0Std_Prelude_0Int64, TA_0, TA_1)
-}
-
-// I_Std_Prelude_0Ord_0Std_Prelude_0Int64 is the dictionary of Std.Prelude.Ord@Std.Prelude.Int64.
-var I_Std_Prelude_0Ord_0Std_Prelude_0Int64 = &D_Ord[int64]{}
+// I_Std_Prelude_0Eq_0Std_Prelude_0Int32 is the dictionary of Std.Prelude.Eq@Std.Prelude.Int32.
+var I_Std_Prelude_0Eq_0Std_Prelude_0Int32 = &D_Eq[int32]{}
 
 func init() {
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int64.S0 = I_Std_Prelude_0Eq_0Std_Prelude_0Int64
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int64.M0 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) A_Ordering {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0compare(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int64.M1 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0lt(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int64.M2 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0le(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int64.M3 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0gt(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Int64.M4 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Int64_0ge(TA_0, TA_1)
-	}
+	I_Std_Prelude_0Eq_0Std_Prelude_0Int32.M0 = I_Std_Prelude_0Eq_0Std_Prelude_0Int32_0eq
+	I_Std_Prelude_0Eq_0Std_Prelude_0Int32.M1 = I_Std_Prelude_0Eq_0Std_Prelude_0Int32_0neq
 }
 
-func I_Std_Prelude_0Show_0Std_Prelude_0Int64_0show(value_125 int64) string {
-	return V_int64Show(value_125)
-}
-
-// I_Std_Prelude_0Show_0Std_Prelude_0Int64 is the dictionary of Std.Prelude.Show@Std.Prelude.Int64.
-var I_Std_Prelude_0Show_0Std_Prelude_0Int64 = &D_Show[int64]{}
+// I_Std_Prelude_0Ord_0Std_Prelude_0Int32 is the dictionary of Std.Prelude.Ord@Std.Prelude.Int32.
+var I_Std_Prelude_0Ord_0Std_Prelude_0Int32 = &D_Ord[int32]{}
 
 func init() {
-	I_Std_Prelude_0Show_0Std_Prelude_0Int64.M0 = func(ctx *rt.Ctx, TA_0 int64) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Int64_0show(TA_0)
-	}
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int32.S0 = I_Std_Prelude_0Eq_0Std_Prelude_0Int32
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int32.M0 = I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0compare
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int32.M1 = I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0lt
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int32.M2 = I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0le
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int32.M3 = I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0gt
+	I_Std_Prelude_0Ord_0Std_Prelude_0Int32.M4 = I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0ge
 }
 
-func I_Std_Prelude_0Num_0Std_Prelude_0Int64_0add(left_126 int64, right_127 int64) int64 {
-	return V_int64Add(left_126, right_127)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int64_0sub(left_128 int64, right_129 int64) int64 {
-	return V_int64Sub(left_128, right_129)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int64_0mul(left_130 int64, right_131 int64) int64 {
-	return V_int64Mul(left_130, right_131)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int64_0div(left_132 int64, right_133 int64) int64 {
-	return V_int64Div(left_132, right_133)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int64_0mod(left_134 int64, right_135 int64) int64 {
-	return V_int64Mod(left_134, right_135)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int64_0negate(value_136 int64) int64 {
-	return V_int64Negate(value_136)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Int64_0fromInt(value_137 int64) int64 {
-	return value_137
-}
-
-// I_Std_Prelude_0Num_0Std_Prelude_0Int64 is the dictionary of Std.Prelude.Num@Std.Prelude.Int64.
-var I_Std_Prelude_0Num_0Std_Prelude_0Int64 = &D_Num[int64]{}
+// I_Std_Prelude_0Show_0Std_Prelude_0Int32 is the dictionary of Std.Prelude.Show@Std.Prelude.Int32.
+var I_Std_Prelude_0Show_0Std_Prelude_0Int32 = &D_Show[int32]{}
 
 func init() {
-	I_Std_Prelude_0Num_0Std_Prelude_0Int64.M0 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) int64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int64_0add(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int64.M1 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) int64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int64_0sub(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int64.M2 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) int64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int64_0mul(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int64.M3 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) int64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int64_0div(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int64.M4 = func(ctx *rt.Ctx, TA_0 int64, TA_1 int64) int64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int64_0mod(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int64.M5 = func(ctx *rt.Ctx, TA_0 int64) int64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int64_0negate(TA_0)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Int64.M6 = func(ctx *rt.Ctx, TA_0 int64) int64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Int64_0fromInt(TA_0)
-	}
+	I_Std_Prelude_0Show_0Std_Prelude_0Int32.M0 = I_Std_Prelude_0Show_0Std_Prelude_0Int32_0show
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0Float_0eq(left_138 float64, right_139 float64) bool {
-	return V_floatEq(left_138, right_139)
+// I_Std_Prelude_0Num_0Std_Prelude_0Int32 is the dictionary of Std.Prelude.Num@Std.Prelude.Int32.
+var I_Std_Prelude_0Num_0Std_Prelude_0Int32 = &D_Num[int32]{}
+
+func init() {
+	I_Std_Prelude_0Num_0Std_Prelude_0Int32.M0 = I_Std_Prelude_0Num_0Std_Prelude_0Int32_0add
+	I_Std_Prelude_0Num_0Std_Prelude_0Int32.M1 = I_Std_Prelude_0Num_0Std_Prelude_0Int32_0sub
+	I_Std_Prelude_0Num_0Std_Prelude_0Int32.M2 = I_Std_Prelude_0Num_0Std_Prelude_0Int32_0mul
+	I_Std_Prelude_0Num_0Std_Prelude_0Int32.M3 = I_Std_Prelude_0Num_0Std_Prelude_0Int32_0div
+	I_Std_Prelude_0Num_0Std_Prelude_0Int32.M4 = I_Std_Prelude_0Num_0Std_Prelude_0Int32_0negate
+	I_Std_Prelude_0Num_0Std_Prelude_0Int32.M5 = I_Std_Prelude_0Num_0Std_Prelude_0Int32_0fromInt
+	I_Std_Prelude_0Num_0Std_Prelude_0Int32.M6 = I_Std_Prelude_0Num_0Std_Prelude_0Int32_0abs
+	I_Std_Prelude_0Num_0Std_Prelude_0Int32.M7 = I_Std_Prelude_0Num_0Std_Prelude_0Int32_0sign
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0Float_0neq(TA_0 float64, TA_1 float64) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Float, TA_0, TA_1)
+// I_Std_Prelude_0Integral_0Std_Prelude_0Int32 is the dictionary of Std.Prelude.Integral@Std.Prelude.Int32.
+var I_Std_Prelude_0Integral_0Std_Prelude_0Int32 = &D_Integral[int32]{}
+
+func init() {
+	I_Std_Prelude_0Integral_0Std_Prelude_0Int32.S0 = I_Std_Prelude_0Num_0Std_Prelude_0Int32
+	I_Std_Prelude_0Integral_0Std_Prelude_0Int32.M0 = I_Std_Prelude_0Integral_0Std_Prelude_0Int32_0mod
 }
 
 // I_Std_Prelude_0Eq_0Std_Prelude_0Float is the dictionary of Std.Prelude.Eq@Std.Prelude.Float.
 var I_Std_Prelude_0Eq_0Std_Prelude_0Float = &D_Eq[float64]{}
 
 func init() {
-	I_Std_Prelude_0Eq_0Std_Prelude_0Float.M0 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Float_0eq(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Eq_0Std_Prelude_0Float.M1 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Float_0neq(TA_0, TA_1)
-	}
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0compare(left_140 float64, right_141 float64) A_Ordering {
-	return V_ordering(V_floatCmp(left_140, right_141))
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0lt(left_142 float64, right_143 float64) bool {
-	return V_notNaN(left_142, right_143) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(V_floatCmp(left_142, right_143), int32(0))
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0le(left_144 float64, right_145 float64) bool {
-	return V_notNaN(left_144, right_145) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le(V_floatCmp(left_144, right_145), int32(0))
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0gt(left_146 float64, right_147 float64) bool {
-	return V_notNaN(left_146, right_147) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(V_floatCmp(left_146, right_147), int32(0))
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0ge(left_148 float64, right_149 float64) bool {
-	return V_notNaN(left_148, right_149) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(V_floatCmp(left_148, right_149), int32(0))
+	I_Std_Prelude_0Eq_0Std_Prelude_0Float.M0 = I_Std_Prelude_0Eq_0Std_Prelude_0Float_0eq
+	I_Std_Prelude_0Eq_0Std_Prelude_0Float.M1 = I_Std_Prelude_0Eq_0Std_Prelude_0Float_0neq
 }
 
 // I_Std_Prelude_0Ord_0Std_Prelude_0Float is the dictionary of Std.Prelude.Ord@Std.Prelude.Float.
@@ -477,129 +308,40 @@ var I_Std_Prelude_0Ord_0Std_Prelude_0Float = &D_Ord[float64]{}
 
 func init() {
 	I_Std_Prelude_0Ord_0Std_Prelude_0Float.S0 = I_Std_Prelude_0Eq_0Std_Prelude_0Float
-	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M0 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) A_Ordering {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Float_0compare(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M1 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Float_0lt(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M2 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Float_0le(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M3 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Float_0gt(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M4 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0Float_0ge(TA_0, TA_1)
-	}
-}
-
-func I_Std_Prelude_0Show_0Std_Prelude_0Float_0show(value_150 float64) string {
-	return V_floatShow(value_150)
+	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M0 = I_Std_Prelude_0Ord_0Std_Prelude_0Float_0compare
+	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M1 = I_Std_Prelude_0Ord_0Std_Prelude_0Float_0lt
+	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M2 = I_Std_Prelude_0Ord_0Std_Prelude_0Float_0le
+	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M3 = I_Std_Prelude_0Ord_0Std_Prelude_0Float_0gt
+	I_Std_Prelude_0Ord_0Std_Prelude_0Float.M4 = I_Std_Prelude_0Ord_0Std_Prelude_0Float_0ge
 }
 
 // I_Std_Prelude_0Show_0Std_Prelude_0Float is the dictionary of Std.Prelude.Show@Std.Prelude.Float.
 var I_Std_Prelude_0Show_0Std_Prelude_0Float = &D_Show[float64]{}
 
 func init() {
-	I_Std_Prelude_0Show_0Std_Prelude_0Float.M0 = func(ctx *rt.Ctx, TA_0 float64) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Float_0show(TA_0)
-	}
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(left_151 float64, right_152 float64) float64 {
-	return V_floatAdd(left_151, right_152)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Float_0sub(left_153 float64, right_154 float64) float64 {
-	return V_floatSub(left_153, right_154)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Float_0mul(left_155 float64, right_156 float64) float64 {
-	return V_floatMul(left_155, right_156)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Float_0div(left_157 float64, right_158 float64) float64 {
-	return V_floatDiv(left_157, right_158)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Float_0mod(left_159 float64, right_160 float64) float64 {
-	return V_floatMod(left_159, right_160)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Float_0negate(value_161 float64) float64 {
-	return V_floatNegate(value_161)
-}
-
-func I_Std_Prelude_0Num_0Std_Prelude_0Float_0fromInt(value_162 int64) float64 {
-	return V_floatFromInt64(value_162)
+	I_Std_Prelude_0Show_0Std_Prelude_0Float.M0 = I_Std_Prelude_0Show_0Std_Prelude_0Float_0show
 }
 
 // I_Std_Prelude_0Num_0Std_Prelude_0Float is the dictionary of Std.Prelude.Num@Std.Prelude.Float.
 var I_Std_Prelude_0Num_0Std_Prelude_0Float = &D_Num[float64]{}
 
 func init() {
-	I_Std_Prelude_0Num_0Std_Prelude_0Float.M0 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) float64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Float.M1 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) float64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Float_0sub(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Float.M2 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) float64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Float_0mul(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Float.M3 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) float64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Float_0div(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Float.M4 = func(ctx *rt.Ctx, TA_0 float64, TA_1 float64) float64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Float_0mod(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Float.M5 = func(ctx *rt.Ctx, TA_0 float64) float64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Float_0negate(TA_0)
-	}
-	I_Std_Prelude_0Num_0Std_Prelude_0Float.M6 = func(ctx *rt.Ctx, TA_0 int64) float64 {
-		return I_Std_Prelude_0Num_0Std_Prelude_0Float_0fromInt(TA_0)
-	}
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0String_0eq(left_163 string, right_164 string) bool {
-	return V_stringEq(left_163, right_164)
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0String_0neq(TA_0 string, TA_1 string) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0String, TA_0, TA_1)
+	I_Std_Prelude_0Num_0Std_Prelude_0Float.M0 = I_Std_Prelude_0Num_0Std_Prelude_0Float_0add
+	I_Std_Prelude_0Num_0Std_Prelude_0Float.M1 = I_Std_Prelude_0Num_0Std_Prelude_0Float_0sub
+	I_Std_Prelude_0Num_0Std_Prelude_0Float.M2 = I_Std_Prelude_0Num_0Std_Prelude_0Float_0mul
+	I_Std_Prelude_0Num_0Std_Prelude_0Float.M3 = I_Std_Prelude_0Num_0Std_Prelude_0Float_0div
+	I_Std_Prelude_0Num_0Std_Prelude_0Float.M4 = I_Std_Prelude_0Num_0Std_Prelude_0Float_0negate
+	I_Std_Prelude_0Num_0Std_Prelude_0Float.M5 = I_Std_Prelude_0Num_0Std_Prelude_0Float_0fromInt
+	I_Std_Prelude_0Num_0Std_Prelude_0Float.M6 = I_Std_Prelude_0Num_0Std_Prelude_0Float_0abs
+	I_Std_Prelude_0Num_0Std_Prelude_0Float.M7 = I_Std_Prelude_0Num_0Std_Prelude_0Float_0sign
 }
 
 // I_Std_Prelude_0Eq_0Std_Prelude_0String is the dictionary of Std.Prelude.Eq@Std.Prelude.String.
 var I_Std_Prelude_0Eq_0Std_Prelude_0String = &D_Eq[string]{}
 
 func init() {
-	I_Std_Prelude_0Eq_0Std_Prelude_0String.M0 = func(ctx *rt.Ctx, TA_0 string, TA_1 string) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0String_0eq(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Eq_0Std_Prelude_0String.M1 = func(ctx *rt.Ctx, TA_0 string, TA_1 string) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0String_0neq(TA_0, TA_1)
-	}
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0String_0compare(left_165 string, right_166 string) A_Ordering {
-	return V_ordering(V_stringCmp(left_165, right_166))
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0String_0lt(TA_0 string, TA_1 string) bool {
-	return M_Ord_0lt(I_Std_Prelude_0Ord_0Std_Prelude_0String, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0String_0le(TA_0 string, TA_1 string) bool {
-	return M_Ord_0le(I_Std_Prelude_0Ord_0Std_Prelude_0String, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0String_0gt(TA_0 string, TA_1 string) bool {
-	return M_Ord_0gt(I_Std_Prelude_0Ord_0Std_Prelude_0String, TA_0, TA_1)
-}
-
-func I_Std_Prelude_0Ord_0Std_Prelude_0String_0ge(TA_0 string, TA_1 string) bool {
-	return M_Ord_0ge(I_Std_Prelude_0Ord_0Std_Prelude_0String, TA_0, TA_1)
+	I_Std_Prelude_0Eq_0Std_Prelude_0String.M0 = I_Std_Prelude_0Eq_0Std_Prelude_0String_0eq
+	I_Std_Prelude_0Eq_0Std_Prelude_0String.M1 = I_Std_Prelude_0Eq_0Std_Prelude_0String_0neq
 }
 
 // I_Std_Prelude_0Ord_0Std_Prelude_0String is the dictionary of Std.Prelude.Ord@Std.Prelude.String.
@@ -607,208 +349,85 @@ var I_Std_Prelude_0Ord_0Std_Prelude_0String = &D_Ord[string]{}
 
 func init() {
 	I_Std_Prelude_0Ord_0Std_Prelude_0String.S0 = I_Std_Prelude_0Eq_0Std_Prelude_0String
-	I_Std_Prelude_0Ord_0Std_Prelude_0String.M0 = func(ctx *rt.Ctx, TA_0 string, TA_1 string) A_Ordering {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0String_0compare(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0String.M1 = func(ctx *rt.Ctx, TA_0 string, TA_1 string) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0String_0lt(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0String.M2 = func(ctx *rt.Ctx, TA_0 string, TA_1 string) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0String_0le(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0String.M3 = func(ctx *rt.Ctx, TA_0 string, TA_1 string) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0String_0gt(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Ord_0Std_Prelude_0String.M4 = func(ctx *rt.Ctx, TA_0 string, TA_1 string) bool {
-		return I_Std_Prelude_0Ord_0Std_Prelude_0String_0ge(TA_0, TA_1)
-	}
-}
-
-func I_Std_Prelude_0Show_0Std_Prelude_0String_0show(value_167 string) string {
-	return V_stringQuote(value_167)
+	I_Std_Prelude_0Ord_0Std_Prelude_0String.M0 = I_Std_Prelude_0Ord_0Std_Prelude_0String_0compare
+	I_Std_Prelude_0Ord_0Std_Prelude_0String.M1 = I_Std_Prelude_0Ord_0Std_Prelude_0String_0lt
+	I_Std_Prelude_0Ord_0Std_Prelude_0String.M2 = I_Std_Prelude_0Ord_0Std_Prelude_0String_0le
+	I_Std_Prelude_0Ord_0Std_Prelude_0String.M3 = I_Std_Prelude_0Ord_0Std_Prelude_0String_0gt
+	I_Std_Prelude_0Ord_0Std_Prelude_0String.M4 = I_Std_Prelude_0Ord_0Std_Prelude_0String_0ge
 }
 
 // I_Std_Prelude_0Show_0Std_Prelude_0String is the dictionary of Std.Prelude.Show@Std.Prelude.String.
 var I_Std_Prelude_0Show_0Std_Prelude_0String = &D_Show[string]{}
 
 func init() {
-	I_Std_Prelude_0Show_0Std_Prelude_0String.M0 = func(ctx *rt.Ctx, TA_0 string) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0String_0show(TA_0)
-	}
-}
-
-func I_Std_Prelude_0Append_0Std_Prelude_0String_0append(left_168 string, right_169 string) string {
-	return V_stringAppend(left_168, right_169)
+	I_Std_Prelude_0Show_0Std_Prelude_0String.M0 = I_Std_Prelude_0Show_0Std_Prelude_0String_0show
 }
 
 // I_Std_Prelude_0Append_0Std_Prelude_0String is the dictionary of Std.Prelude.Append@Std.Prelude.String.
 var I_Std_Prelude_0Append_0Std_Prelude_0String = &D_Append[string]{}
 
 func init() {
-	I_Std_Prelude_0Append_0Std_Prelude_0String.M0 = func(ctx *rt.Ctx, TA_0 string, TA_1 string) string {
-		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append(TA_0, TA_1)
-	}
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Bool_0eq(left_170 bool, right_171 bool) bool {
-	if left_170 {
-		return right_171
-	} else {
-		return !right_171
-	}
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Bool_0neq(TA_0 bool, TA_1 bool) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Bool, TA_0, TA_1)
+	I_Std_Prelude_0Append_0Std_Prelude_0String.M0 = I_Std_Prelude_0Append_0Std_Prelude_0String_0append
 }
 
 // I_Std_Prelude_0Eq_0Std_Prelude_0Bool is the dictionary of Std.Prelude.Eq@Std.Prelude.Bool.
 var I_Std_Prelude_0Eq_0Std_Prelude_0Bool = &D_Eq[bool]{}
 
 func init() {
-	I_Std_Prelude_0Eq_0Std_Prelude_0Bool.M0 = func(ctx *rt.Ctx, TA_0 bool, TA_1 bool) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Bool_0eq(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Eq_0Std_Prelude_0Bool.M1 = func(ctx *rt.Ctx, TA_0 bool, TA_1 bool) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Bool_0neq(TA_0, TA_1)
-	}
-}
-
-func I_Std_Prelude_0Show_0Std_Prelude_0Bool_0show(value_172 bool) string {
-	if value_172 {
-		return "True"
-	} else {
-		return "False"
-	}
+	I_Std_Prelude_0Eq_0Std_Prelude_0Bool.M0 = I_Std_Prelude_0Eq_0Std_Prelude_0Bool_0eq
+	I_Std_Prelude_0Eq_0Std_Prelude_0Bool.M1 = I_Std_Prelude_0Eq_0Std_Prelude_0Bool_0neq
 }
 
 // I_Std_Prelude_0Show_0Std_Prelude_0Bool is the dictionary of Std.Prelude.Show@Std.Prelude.Bool.
 var I_Std_Prelude_0Show_0Std_Prelude_0Bool = &D_Show[bool]{}
 
 func init() {
-	I_Std_Prelude_0Show_0Std_Prelude_0Bool.M0 = func(ctx *rt.Ctx, TA_0 bool) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Bool_0show(TA_0)
-	}
+	I_Std_Prelude_0Show_0Std_Prelude_0Bool.M0 = I_Std_Prelude_0Show_0Std_Prelude_0Bool_0show
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0Unit_0eq(left_173 struct{}, right_174 struct{}) bool {
-	return true
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Unit_0neq(TA_0 struct{}, TA_1 struct{}) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Unit, TA_0, TA_1)
-}
-
-// I_Std_Prelude_0Eq_0Std_Prelude_0Unit is the dictionary of Std.Prelude.Eq@Std.Prelude.Unit.
-var I_Std_Prelude_0Eq_0Std_Prelude_0Unit = &D_Eq[struct{}]{}
+// I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29 is the dictionary of Std.Prelude.Eq@Std.Prelude.().
+var I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29 = &D_Eq[struct{}]{}
 
 func init() {
-	I_Std_Prelude_0Eq_0Std_Prelude_0Unit.M0 = func(ctx *rt.Ctx, TA_0 struct{}, TA_1 struct{}) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Unit_0eq(TA_0, TA_1)
-	}
-	I_Std_Prelude_0Eq_0Std_Prelude_0Unit.M1 = func(ctx *rt.Ctx, TA_0 struct{}, TA_1 struct{}) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Unit_0neq(TA_0, TA_1)
-	}
+	I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29.M0 = I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29_0eq
+	I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29.M1 = I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29_0neq
 }
 
-func I_Std_Prelude_0Show_0Std_Prelude_0Unit_0show(value_175 struct{}) string {
-	return "()"
-}
-
-// I_Std_Prelude_0Show_0Std_Prelude_0Unit is the dictionary of Std.Prelude.Show@Std.Prelude.Unit.
-var I_Std_Prelude_0Show_0Std_Prelude_0Unit = &D_Show[struct{}]{}
+// I_Std_Prelude_0Show_0Std_Prelude_0_x28_x29 is the dictionary of Std.Prelude.Show@Std.Prelude.().
+var I_Std_Prelude_0Show_0Std_Prelude_0_x28_x29 = &D_Show[struct{}]{}
 
 func init() {
-	I_Std_Prelude_0Show_0Std_Prelude_0Unit.M0 = func(ctx *rt.Ctx, TA_0 struct{}) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Unit_0show(TA_0)
-	}
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Option_0eq[TP_a_0 any](deq_176 *D_Eq[TP_a_0], left_177 A_Option[TP_a_0], right_178 A_Option[TP_a_0]) bool {
-	if left_177.Tag == 0 {
-		x_179 := left_177.Some_0
-		if right_178.Tag == 0 {
-			y_180 := right_178.Some_0
-			return deq_176.M0(nil, x_179, y_180)
-		}
-	}
-	if left_177.Tag == 1 {
-		if right_178.Tag == 1 {
-			return true
-		}
-	}
-	return false
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Option_0neq[TP_a_0 any](deq_176 *D_Eq[TP_a_0], TA_0 A_Option[TP_a_0], TA_1 A_Option[TP_a_0]) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Option[TP_a_0](deq_176), TA_0, TA_1)
+	I_Std_Prelude_0Show_0Std_Prelude_0_x28_x29.M0 = I_Std_Prelude_0Show_0Std_Prelude_0_x28_x29_0show
 }
 
 // I_Std_Prelude_0Eq_0Std_Prelude_0Option is the dictionary of Std.Prelude.Eq@Std.Prelude.Option.
-func I_Std_Prelude_0Eq_0Std_Prelude_0Option[TP_a_0 any](deq_176 *D_Eq[TP_a_0]) *D_Eq[A_Option[TP_a_0]] {
-	T_5 := &D_Eq[A_Option[TP_a_0]]{}
-	T_5.M0 = func(ctx *rt.Ctx, TA_0 A_Option[TP_a_0], TA_1 A_Option[TP_a_0]) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Option_0eq[TP_a_0](deq_176, TA_0, TA_1)
+func I_Std_Prelude_0Eq_0Std_Prelude_0Option[TP_a_0 any](deq_180 *D_Eq[TP_a_0]) *D_Eq[A_Option[TP_a_0]] {
+	T_1 := &D_Eq[A_Option[TP_a_0]]{}
+	T_1.M0 = func(p0 A_Option[TP_a_0], p1 A_Option[TP_a_0]) bool {
+		return I_Std_Prelude_0Eq_0Std_Prelude_0Option_0eq[TP_a_0](deq_180, p0, p1)
 	}
-	T_5.M1 = func(ctx *rt.Ctx, TA_0 A_Option[TP_a_0], TA_1 A_Option[TP_a_0]) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Option_0neq[TP_a_0](deq_176, TA_0, TA_1)
+	T_1.M1 = func(p0 A_Option[TP_a_0], p1 A_Option[TP_a_0]) bool {
+		return I_Std_Prelude_0Eq_0Std_Prelude_0Option_0neq[TP_a_0](deq_180, p0, p1)
 	}
-	return T_5
-}
-
-func I_Std_Prelude_0Show_0Std_Prelude_0Option_0show[TP_a_0 any](dshow_181 *D_Show[TP_a_0], value_182 A_Option[TP_a_0]) string {
-	if value_182.Tag == 0 {
-		x_183 := value_182.Some_0
-		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Some(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_181.M0(nil, x_183), ")"))
-	}
-	if value_182.Tag == 1 {
-		return "None"
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:343:5"))
+	return T_1
 }
 
 // I_Std_Prelude_0Show_0Std_Prelude_0Option is the dictionary of Std.Prelude.Show@Std.Prelude.Option.
-func I_Std_Prelude_0Show_0Std_Prelude_0Option[TP_a_0 any](dshow_181 *D_Show[TP_a_0]) *D_Show[A_Option[TP_a_0]] {
-	T_6 := &D_Show[A_Option[TP_a_0]]{}
-	T_6.M0 = func(ctx *rt.Ctx, TA_0 A_Option[TP_a_0]) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Option_0show[TP_a_0](dshow_181, TA_0)
+func I_Std_Prelude_0Show_0Std_Prelude_0Option[TP_a_0 any](dshow_185 *D_Show[TP_a_0]) *D_Show[A_Option[TP_a_0]] {
+	T_2 := &D_Show[A_Option[TP_a_0]]{}
+	T_2.M0 = func(p0 A_Option[TP_a_0]) string {
+		return I_Std_Prelude_0Show_0Std_Prelude_0Option_0show[TP_a_0](dshow_185, p0)
 	}
-	return T_6
-}
-
-func I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, value_184 A_Option[TP_a_0], fn_185 func(*rt.Ctx, TP_a_0) TP_b_0) A_Option[TP_b_0] {
-	if value_184.Tag == 0 {
-		x_186 := value_184.Some_0
-		return A_Option[TP_b_0]{Tag: 0, Some_0: fn_185(ctx, x_186)}
-	}
-	if value_184.Tag == 1 {
-		return A_Option[TP_b_0]{Tag: 1}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:352:5"))
+	return T_2
 }
 
 // I_Std_Prelude_0Functor_0Std_Prelude_0Option is the dictionary of Std.Prelude.Functor@Std.Prelude.Option.
 var I_Std_Prelude_0Functor_0Std_Prelude_0Option = &D_Functor{}
 
 func init() {
-	I_Std_Prelude_0Functor_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, TA_0 any, TA_1 func(*rt.Ctx, any) any) any {
-		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[any, any](ctx, TA_0.(A_Option[any]), TA_1))
+	I_Std_Prelude_0Functor_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[any, any](ctx, rt.Unbox[A_Option[any]](p0), p1))
 	}
-}
-
-func I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0pure[TP_a_0 any](value_187 TP_a_0) A_Option[TP_a_0] {
-	return A_Option[TP_a_0]{Tag: 0, Some_0: value_187}
-}
-
-func I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0apply[TP_a_0 any, TP_b_0 any](fns_188 A_Option[func(*rt.Ctx, TP_a_0) TP_b_0], values_189 A_Option[TP_a_0]) A_Option[TP_b_0] {
-	if fns_188.Tag == 0 {
-		fn_190 := fns_188.Some_0
-		if values_189.Tag == 0 {
-			x_191 := values_189.Some_0
-			return A_Option[TP_b_0]{Tag: 0, Some_0: fn_190(nil, x_191)}
-		}
-	}
-	return A_Option[TP_b_0]{Tag: 1}
 }
 
 // I_Std_Prelude_0Applicative_0Std_Prelude_0Option is the dictionary of Std.Prelude.Applicative@Std.Prelude.Option.
@@ -816,23 +435,12 @@ var I_Std_Prelude_0Applicative_0Std_Prelude_0Option = &D_Applicative{}
 
 func init() {
 	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.S0 = I_Std_Prelude_0Functor_0Std_Prelude_0Option
-	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, TA_0 any) any {
-		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0pure[any](TA_0))
+	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.M0 = func(p0 any) any {
+		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0pure[any](p0))
 	}
-	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.M1 = func(ctx *rt.Ctx, TA_0 any, TA_1 any) any {
-		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0apply[any, any](B_Option[any, func(*rt.Ctx, any) any](TA_0.(A_Option[any]), func(T_7 any) func(*rt.Ctx, any) any { return T_7.(func(*rt.Ctx, any) any) }, func(T_7 func(*rt.Ctx, any) any) any { return T_7 }), TA_1.(A_Option[any])))
+	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.M1 = func(ctx *rt.Ctx, p0 any, p1 any) any {
+		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0apply[any, any](ctx, B_Option[any, func(*rt.Ctx, any) any](rt.Unbox[A_Option[any]](p0), func(T_7 any) func(*rt.Ctx, any) any { return rt.Unbox[func(*rt.Ctx, any) any](T_7) }, func(T_6 func(*rt.Ctx, any) any) any { return any(T_6) }), rt.Unbox[A_Option[any]](p1)))
 	}
-}
-
-func I_Std_Prelude_0Monad_0Std_Prelude_0Option_0bind[TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, value_192 A_Option[TP_a_0], fn_193 func(*rt.Ctx, TP_a_0) A_Option[TP_b_0]) A_Option[TP_b_0] {
-	if value_192.Tag == 0 {
-		x_194 := value_192.Some_0
-		return fn_193(ctx, x_194)
-	}
-	if value_192.Tag == 1 {
-		return A_Option[TP_b_0]{Tag: 1}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:371:5"))
 }
 
 // I_Std_Prelude_0Monad_0Std_Prelude_0Option is the dictionary of Std.Prelude.Monad@Std.Prelude.Option.
@@ -840,326 +448,153 @@ var I_Std_Prelude_0Monad_0Std_Prelude_0Option = &D_Monad{}
 
 func init() {
 	I_Std_Prelude_0Monad_0Std_Prelude_0Option.S0 = I_Std_Prelude_0Applicative_0Std_Prelude_0Option
-	I_Std_Prelude_0Monad_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, TA_0 any, TA_1 func(*rt.Ctx, any) any) any {
-		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Option_0bind[any, any](ctx, TA_0.(A_Option[any]), func(T_8 func(*rt.Ctx, any) any) func(*rt.Ctx, any) A_Option[any] {
-			return func(ctx *rt.Ctx, T_9 any) A_Option[any] { return T_8(ctx, T_9).(A_Option[any]) }
-		}(TA_1)))
+	I_Std_Prelude_0Monad_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Option_0bind[any, any](ctx, rt.Unbox[A_Option[any]](p0), func(T_11 func(*rt.Ctx, any) any) func(*rt.Ctx, any) A_Option[any] {
+			return func(ctx *rt.Ctx, T_12_0 any) A_Option[any] { return rt.Unbox[A_Option[any]](T_11(ctx, T_12_0)) }
+		}(p1)))
 	}
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Result_0eq[TP_e_0 any, TP_a_0 any](deq_195 *D_Eq[TP_a_0], deq_196 *D_Eq[TP_e_0], left_197 A_Result[TP_e_0, TP_a_0], right_198 A_Result[TP_e_0, TP_a_0]) bool {
-	if left_197.Tag == 1 {
-		x_199 := left_197.Ok_0
-		if right_198.Tag == 1 {
-			y_200 := right_198.Ok_0
-			return deq_195.M0(nil, x_199, y_200)
-		}
-	}
-	if left_197.Tag == 0 {
-		x_201 := left_197.Err_0
-		if right_198.Tag == 0 {
-			y_202 := right_198.Err_0
-			return deq_196.M0(nil, x_201, y_202)
-		}
-	}
-	return false
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Result_0neq[TP_e_0 any, TP_a_0 any](deq_195 *D_Eq[TP_a_0], deq_196 *D_Eq[TP_e_0], TA_0 A_Result[TP_e_0, TP_a_0], TA_1 A_Result[TP_e_0, TP_a_0]) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Result[TP_e_0, TP_a_0](deq_195, deq_196), TA_0, TA_1)
 }
 
 // I_Std_Prelude_0Eq_0Std_Prelude_0Result is the dictionary of Std.Prelude.Eq@Std.Prelude.Result.
-func I_Std_Prelude_0Eq_0Std_Prelude_0Result[TP_e_0 any, TP_a_0 any](deq_195 *D_Eq[TP_a_0], deq_196 *D_Eq[TP_e_0]) *D_Eq[A_Result[TP_e_0, TP_a_0]] {
-	T_10 := &D_Eq[A_Result[TP_e_0, TP_a_0]]{}
-	T_10.M0 = func(ctx *rt.Ctx, TA_0 A_Result[TP_e_0, TP_a_0], TA_1 A_Result[TP_e_0, TP_a_0]) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Result_0eq[TP_e_0, TP_a_0](deq_195, deq_196, TA_0, TA_1)
+func I_Std_Prelude_0Eq_0Std_Prelude_0Result[TP_e_0, TP_a_0 any](deq_199 *D_Eq[TP_a_0], deq_200 *D_Eq[TP_e_0]) *D_Eq[A_Result[TP_e_0, TP_a_0]] {
+	T_15 := &D_Eq[A_Result[TP_e_0, TP_a_0]]{}
+	T_15.M0 = func(p0 A_Result[TP_e_0, TP_a_0], p1 A_Result[TP_e_0, TP_a_0]) bool {
+		return I_Std_Prelude_0Eq_0Std_Prelude_0Result_0eq[TP_e_0, TP_a_0](deq_199, deq_200, p0, p1)
 	}
-	T_10.M1 = func(ctx *rt.Ctx, TA_0 A_Result[TP_e_0, TP_a_0], TA_1 A_Result[TP_e_0, TP_a_0]) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Result_0neq[TP_e_0, TP_a_0](deq_195, deq_196, TA_0, TA_1)
+	T_15.M1 = func(p0 A_Result[TP_e_0, TP_a_0], p1 A_Result[TP_e_0, TP_a_0]) bool {
+		return I_Std_Prelude_0Eq_0Std_Prelude_0Result_0neq[TP_e_0, TP_a_0](deq_199, deq_200, p0, p1)
 	}
-	return T_10
-}
-
-func I_Std_Prelude_0Show_0Std_Prelude_0Result_0show[TP_e_0 any, TP_a_0 any](dshow_203 *D_Show[TP_a_0], dshow_204 *D_Show[TP_e_0], value_205 A_Result[TP_e_0, TP_a_0]) string {
-	if value_205.Tag == 1 {
-		x_206 := value_205.Ok_0
-		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Ok(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_203.M0(nil, x_206), ")"))
-	}
-	if value_205.Tag == 0 {
-		x_207 := value_205.Err_0
-		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Err(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_204.M0(nil, x_207), ")"))
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:390:5"))
+	return T_15
 }
 
 // I_Std_Prelude_0Show_0Std_Prelude_0Result is the dictionary of Std.Prelude.Show@Std.Prelude.Result.
-func I_Std_Prelude_0Show_0Std_Prelude_0Result[TP_e_0 any, TP_a_0 any](dshow_203 *D_Show[TP_a_0], dshow_204 *D_Show[TP_e_0]) *D_Show[A_Result[TP_e_0, TP_a_0]] {
-	T_11 := &D_Show[A_Result[TP_e_0, TP_a_0]]{}
-	T_11.M0 = func(ctx *rt.Ctx, TA_0 A_Result[TP_e_0, TP_a_0]) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Result_0show[TP_e_0, TP_a_0](dshow_203, dshow_204, TA_0)
-	}
-	return T_11
-}
-
-func I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[TP_e_0 any, TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, value_208 A_Result[TP_e_0, TP_a_0], fn_209 func(*rt.Ctx, TP_a_0) TP_b_0) A_Result[TP_e_0, TP_b_0] {
-	if value_208.Tag == 1 {
-		x_210 := value_208.Ok_0
-		return A_Result[TP_e_0, TP_b_0]{Tag: 1, Ok_0: fn_209(ctx, x_210)}
-	}
-	if value_208.Tag == 0 {
-		x_211 := value_208.Err_0
-		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_211}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:399:5"))
-}
-
-// I_Std_Prelude_0Functor_0Std_Prelude_0Result is the dictionary of Std.Prelude.Functor@Std.Prelude.Result.
-func I_Std_Prelude_0Functor_0Std_Prelude_0Result[TP_e_0 any]() *D_Functor {
-	T_12 := &D_Functor{}
-	T_12.M0 = func(ctx *rt.Ctx, TA_0 any, TA_1 func(*rt.Ctx, any) any) any {
-		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[TP_e_0, any, any](ctx, TA_0.(A_Result[TP_e_0, any]), TA_1))
-	}
-	return T_12
-}
-
-func I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0pure[TP_e_0 any, TP_a_0 any](value_212 TP_a_0) A_Result[TP_e_0, TP_a_0] {
-	return A_Result[TP_e_0, TP_a_0]{Tag: 1, Ok_0: value_212}
-}
-
-func I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0apply[TP_e_0 any, TP_a_0 any, TP_b_0 any](fns_213 A_Result[TP_e_0, func(*rt.Ctx, TP_a_0) TP_b_0], values_214 A_Result[TP_e_0, TP_a_0]) A_Result[TP_e_0, TP_b_0] {
-	if fns_213.Tag == 1 {
-		fn_215 := fns_213.Ok_0
-		if values_214.Tag == 1 {
-			x_216 := values_214.Ok_0
-			return A_Result[TP_e_0, TP_b_0]{Tag: 1, Ok_0: fn_215(nil, x_216)}
-		}
-	}
-	if fns_213.Tag == 0 {
-		x_217 := fns_213.Err_0
-		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_217}
-	}
-	if values_214.Tag == 0 {
-		x_218 := values_214.Err_0
-		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_218}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:409:5"))
-}
-
-// I_Std_Prelude_0Applicative_0Std_Prelude_0Result is the dictionary of Std.Prelude.Applicative@Std.Prelude.Result.
-func I_Std_Prelude_0Applicative_0Std_Prelude_0Result[TP_e_0 any]() *D_Applicative {
-	T_13 := &D_Applicative{}
-	T_13.S0 = I_Std_Prelude_0Functor_0Std_Prelude_0Result[TP_e_0]()
-	T_13.M0 = func(ctx *rt.Ctx, TA_0 any) any {
-		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0pure[TP_e_0, any](TA_0))
-	}
-	T_13.M1 = func(ctx *rt.Ctx, TA_0 any, TA_1 any) any {
-		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0apply[TP_e_0, any, any](B_Result[TP_e_0, any, TP_e_0, func(*rt.Ctx, any) any](TA_0.(A_Result[TP_e_0, any]), func(T_14 TP_e_0) TP_e_0 { return T_14 }, func(T_14 TP_e_0) TP_e_0 { return T_14 }, func(T_15 any) func(*rt.Ctx, any) any { return T_15.(func(*rt.Ctx, any) any) }, func(T_15 func(*rt.Ctx, any) any) any { return T_15 }), TA_1.(A_Result[TP_e_0, any])))
-	}
-	return T_13
-}
-
-func I_Std_Prelude_0Monad_0Std_Prelude_0Result_0bind[TP_e_0 any, TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, value_219 A_Result[TP_e_0, TP_a_0], fn_220 func(*rt.Ctx, TP_a_0) A_Result[TP_e_0, TP_b_0]) A_Result[TP_e_0, TP_b_0] {
-	if value_219.Tag == 1 {
-		x_221 := value_219.Ok_0
-		return fn_220(ctx, x_221)
-	}
-	if value_219.Tag == 0 {
-		x_222 := value_219.Err_0
-		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_222}
-	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:419:5"))
-}
-
-// I_Std_Prelude_0Monad_0Std_Prelude_0Result is the dictionary of Std.Prelude.Monad@Std.Prelude.Result.
-func I_Std_Prelude_0Monad_0Std_Prelude_0Result[TP_e_0 any]() *D_Monad {
-	T_16 := &D_Monad{}
-	T_16.S0 = I_Std_Prelude_0Applicative_0Std_Prelude_0Result[TP_e_0]()
-	T_16.M0 = func(ctx *rt.Ctx, TA_0 any, TA_1 func(*rt.Ctx, any) any) any {
-		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Result_0bind[TP_e_0, any, any](ctx, TA_0.(A_Result[TP_e_0, any]), func(T_17 func(*rt.Ctx, any) any) func(*rt.Ctx, any) A_Result[TP_e_0, any] {
-			return func(ctx *rt.Ctx, T_18 any) A_Result[TP_e_0, any] { return T_17(ctx, T_18).(A_Result[TP_e_0, any]) }
-		}(TA_1)))
+func I_Std_Prelude_0Show_0Std_Prelude_0Result[TP_e_0, TP_a_0 any](dshow_207 *D_Show[TP_a_0], dshow_208 *D_Show[TP_e_0]) *D_Show[A_Result[TP_e_0, TP_a_0]] {
+	T_16 := &D_Show[A_Result[TP_e_0, TP_a_0]]{}
+	T_16.M0 = func(p0 A_Result[TP_e_0, TP_a_0]) string {
+		return I_Std_Prelude_0Show_0Std_Prelude_0Result_0show[TP_e_0, TP_a_0](dshow_207, dshow_208, p0)
 	}
 	return T_16
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0Array_0eq[TP_a_0 any](deq_223 *D_Eq[TP_a_0], left_224 []TP_a_0, right_225 []TP_a_0) bool {
-	return I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(V_arrayLength[TP_a_0](left_224), V_arrayLength[TP_a_0](right_225)) && V_arrayEqFrom[TP_a_0](deq_223, left_224, right_225, int32(0))
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Array_0neq[TP_a_0 any](deq_223 *D_Eq[TP_a_0], TA_0 []TP_a_0, TA_1 []TP_a_0) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Array[TP_a_0](deq_223), TA_0, TA_1)
-}
-
-// I_Std_Prelude_0Eq_0Std_Prelude_0Array is the dictionary of Std.Prelude.Eq@Std.Prelude.Array.
-func I_Std_Prelude_0Eq_0Std_Prelude_0Array[TP_a_0 any](deq_223 *D_Eq[TP_a_0]) *D_Eq[[]TP_a_0] {
-	T_19 := &D_Eq[[]TP_a_0]{}
-	T_19.M0 = func(ctx *rt.Ctx, TA_0 []TP_a_0, TA_1 []TP_a_0) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Array_0eq[TP_a_0](deq_223, TA_0, TA_1)
+// I_Std_Prelude_0Functor_0Std_Prelude_0Result is the dictionary of Std.Prelude.Functor@Std.Prelude.Result.
+func I_Std_Prelude_0Functor_0Std_Prelude_0Result[TP_e_0 any]() *D_Functor {
+	T_17 := &D_Functor{}
+	T_17.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[TP_e_0, any, any](ctx, rt.Unbox[A_Result[TP_e_0, any]](p0), p1))
 	}
-	T_19.M1 = func(ctx *rt.Ctx, TA_0 []TP_a_0, TA_1 []TP_a_0) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Array_0neq[TP_a_0](deq_223, TA_0, TA_1)
+	return T_17
+}
+
+// I_Std_Prelude_0Applicative_0Std_Prelude_0Result is the dictionary of Std.Prelude.Applicative@Std.Prelude.Result.
+func I_Std_Prelude_0Applicative_0Std_Prelude_0Result[TP_e_0 any]() *D_Applicative {
+	T_22 := &D_Applicative{}
+	T_22.S0 = I_Std_Prelude_0Functor_0Std_Prelude_0Result[TP_e_0]()
+	T_22.M0 = func(p0 any) any {
+		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0pure[TP_e_0, any](p0))
 	}
-	return T_19
-}
-
-func I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[TP_a_0 any](dshow_226 *D_Show[TP_a_0], values_227 []TP_a_0) string {
-	T_20 := V_arrayFold[TP_a_0, struct {
-		F0 bool
-		F1 string
-	}](nil, values_227, struct {
-		F0 bool
-		F1 string
-	}{true, ""}, func(ctx *rt.Ctx, acc_228 struct {
-		F0 bool
-		F1 string
-	}, x_229 TP_a_0) struct {
-		F0 bool
-		F1 string
-	} {
-		if acc_228.F0 {
-			return struct {
-				F0 bool
-				F1 string
-			}{false, dshow_226.M0(nil, x_229)}
-		}
-		if !acc_228.F0 {
-			text_230 := acc_228.F1
-			return struct {
-				F0 bool
-				F1 string
-			}{false, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(text_230, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(", ", dshow_226.M0(nil, x_229)))}
-		}
-		panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:440:60"))
-	})
-	inner_231 := T_20.F1
-	return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("[", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(inner_231, "]"))
-}
-
-// I_Std_Prelude_0Show_0Std_Prelude_0Array is the dictionary of Std.Prelude.Show@Std.Prelude.Array.
-func I_Std_Prelude_0Show_0Std_Prelude_0Array[TP_a_0 any](dshow_226 *D_Show[TP_a_0]) *D_Show[[]TP_a_0] {
-	T_21 := &D_Show[[]TP_a_0]{}
-	T_21.M0 = func(ctx *rt.Ctx, TA_0 []TP_a_0) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[TP_a_0](dshow_226, TA_0)
-	}
-	return T_21
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2_0eq[TP_a_0 any, TP_b_0 any](deq_232 *D_Eq[TP_a_0], deq_233 *D_Eq[TP_b_0], left_234 struct {
-	F0 TP_a_0
-	F1 TP_b_0
-}, right_235 struct {
-	F0 TP_a_0
-	F1 TP_b_0
-}) bool {
-	a1_236 := left_234.F0
-	b1_237 := left_234.F1
-	a2_238 := right_235.F0
-	b2_239 := right_235.F1
-	return deq_232.M0(nil, a1_236, a2_238) && deq_233.M0(nil, b1_237, b2_239)
-}
-
-func I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2_0neq[TP_a_0 any, TP_b_0 any](deq_232 *D_Eq[TP_a_0], deq_233 *D_Eq[TP_b_0], TA_0 struct {
-	F0 TP_a_0
-	F1 TP_b_0
-}, TA_1 struct {
-	F0 TP_a_0
-	F1 TP_b_0
-}) bool {
-	return M_Eq_0neq(I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2[TP_a_0, TP_b_0](deq_232, deq_233), TA_0, TA_1)
-}
-
-// I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2 is the dictionary of Std.Prelude.Eq@Std.Prelude.Tuple2.
-func I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2[TP_a_0 any, TP_b_0 any](deq_232 *D_Eq[TP_a_0], deq_233 *D_Eq[TP_b_0]) *D_Eq[struct {
-	F0 TP_a_0
-	F1 TP_b_0
-}] {
-	T_22 := &D_Eq[struct {
-		F0 TP_a_0
-		F1 TP_b_0
-	}]{}
-	T_22.M0 = func(ctx *rt.Ctx, TA_0 struct {
-		F0 TP_a_0
-		F1 TP_b_0
-	}, TA_1 struct {
-		F0 TP_a_0
-		F1 TP_b_0
-	}) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2_0eq[TP_a_0, TP_b_0](deq_232, deq_233, TA_0, TA_1)
-	}
-	T_22.M1 = func(ctx *rt.Ctx, TA_0 struct {
-		F0 TP_a_0
-		F1 TP_b_0
-	}, TA_1 struct {
-		F0 TP_a_0
-		F1 TP_b_0
-	}) bool {
-		return I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2_0neq[TP_a_0, TP_b_0](deq_232, deq_233, TA_0, TA_1)
+	T_22.M1 = func(ctx *rt.Ctx, p0 any, p1 any) any {
+		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0apply[TP_e_0, any, any](ctx, B_Result[TP_e_0, any, TP_e_0, func(*rt.Ctx, any) any](rt.Unbox[A_Result[TP_e_0, any]](p0), func(T_27 TP_e_0) TP_e_0 { return T_27 }, func(T_27 TP_e_0) TP_e_0 { return T_27 }, func(T_26 any) func(*rt.Ctx, any) any { return rt.Unbox[func(*rt.Ctx, any) any](T_26) }, func(T_25 func(*rt.Ctx, any) any) any { return any(T_25) }), rt.Unbox[A_Result[TP_e_0, any]](p1)))
 	}
 	return T_22
 }
 
-func I_Std_Prelude_0Show_0Std_Prelude_0Tuple2_0show[TP_a_0 any, TP_b_0 any](dshow_240 *D_Show[TP_a_0], dshow_241 *D_Show[TP_b_0], value_242 struct {
-	F0 TP_a_0
-	F1 TP_b_0
-}) string {
-	a_243 := value_242.F0
-	b_244 := value_242.F1
-	return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_240.M0(nil, a_243), I_Std_Prelude_0Append_0Std_Prelude_0String_0append(", ", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_241.M0(nil, b_244), ")"))))
+// I_Std_Prelude_0Monad_0Std_Prelude_0Result is the dictionary of Std.Prelude.Monad@Std.Prelude.Result.
+func I_Std_Prelude_0Monad_0Std_Prelude_0Result[TP_e_0 any]() *D_Monad {
+	T_32 := &D_Monad{}
+	T_32.S0 = I_Std_Prelude_0Applicative_0Std_Prelude_0Result[TP_e_0]()
+	T_32.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Result_0bind[TP_e_0, any, any](ctx, rt.Unbox[A_Result[TP_e_0, any]](p0), func(T_35 func(*rt.Ctx, any) any) func(*rt.Ctx, any) A_Result[TP_e_0, any] {
+			return func(ctx *rt.Ctx, T_36_0 any) A_Result[TP_e_0, any] {
+				return rt.Unbox[A_Result[TP_e_0, any]](T_35(ctx, T_36_0))
+			}
+		}(p1)))
+	}
+	return T_32
 }
 
-// I_Std_Prelude_0Show_0Std_Prelude_0Tuple2 is the dictionary of Std.Prelude.Show@Std.Prelude.Tuple2.
-func I_Std_Prelude_0Show_0Std_Prelude_0Tuple2[TP_a_0 any, TP_b_0 any](dshow_240 *D_Show[TP_a_0], dshow_241 *D_Show[TP_b_0]) *D_Show[struct {
+// I_Std_Prelude_0Eq_0Std_Prelude_0Array is the dictionary of Std.Prelude.Eq@Std.Prelude.Array.
+func I_Std_Prelude_0Eq_0Std_Prelude_0Array[TP_a_0 any](deq_227 *D_Eq[TP_a_0]) *D_Eq[[]TP_a_0] {
+	T_41 := &D_Eq[[]TP_a_0]{}
+	T_41.M0 = func(p0 []TP_a_0, p1 []TP_a_0) bool {
+		return I_Std_Prelude_0Eq_0Std_Prelude_0Array_0eq[TP_a_0](deq_227, p0, p1)
+	}
+	T_41.M1 = func(p0 []TP_a_0, p1 []TP_a_0) bool {
+		return I_Std_Prelude_0Eq_0Std_Prelude_0Array_0neq[TP_a_0](deq_227, p0, p1)
+	}
+	return T_41
+}
+
+// I_Std_Prelude_0Show_0Std_Prelude_0Array is the dictionary of Std.Prelude.Show@Std.Prelude.Array.
+func I_Std_Prelude_0Show_0Std_Prelude_0Array[TP_a_0 any](dshow_230 *D_Show[TP_a_0]) *D_Show[[]TP_a_0] {
+	T_42 := &D_Show[[]TP_a_0]{}
+	T_42.M0 = func(p0 []TP_a_0) string {
+		return I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[TP_a_0](dshow_230, p0)
+	}
+	return T_42
+}
+
+// I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2 is the dictionary of Std.Prelude.Eq@Std.Prelude.Tuple2.
+func I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2[TP_a_0, TP_b_0 any](deq_236 *D_Eq[TP_a_0], deq_237 *D_Eq[TP_b_0]) *D_Eq[struct {
 	F0 TP_a_0
 	F1 TP_b_0
 }] {
-	T_23 := &D_Show[struct {
+	T_43 := &D_Eq[struct {
 		F0 TP_a_0
 		F1 TP_b_0
 	}]{}
-	T_23.M0 = func(ctx *rt.Ctx, TA_0 struct {
+	T_43.M0 = func(p0 struct {
+		F0 TP_a_0
+		F1 TP_b_0
+	}, p1 struct {
+		F0 TP_a_0
+		F1 TP_b_0
+	}) bool {
+		return I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2_0eq[TP_a_0, TP_b_0](deq_236, deq_237, p0, p1)
+	}
+	T_43.M1 = func(p0 struct {
+		F0 TP_a_0
+		F1 TP_b_0
+	}, p1 struct {
+		F0 TP_a_0
+		F1 TP_b_0
+	}) bool {
+		return I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2_0neq[TP_a_0, TP_b_0](deq_236, deq_237, p0, p1)
+	}
+	return T_43
+}
+
+// I_Std_Prelude_0Show_0Std_Prelude_0Tuple2 is the dictionary of Std.Prelude.Show@Std.Prelude.Tuple2.
+func I_Std_Prelude_0Show_0Std_Prelude_0Tuple2[TP_a_0, TP_b_0 any](dshow_244 *D_Show[TP_a_0], dshow_245 *D_Show[TP_b_0]) *D_Show[struct {
+	F0 TP_a_0
+	F1 TP_b_0
+}] {
+	T_44 := &D_Show[struct {
+		F0 TP_a_0
+		F1 TP_b_0
+	}]{}
+	T_44.M0 = func(p0 struct {
 		F0 TP_a_0
 		F1 TP_b_0
 	}) string {
-		return I_Std_Prelude_0Show_0Std_Prelude_0Tuple2_0show[TP_a_0, TP_b_0](dshow_240, dshow_241, TA_0)
+		return I_Std_Prelude_0Show_0Std_Prelude_0Tuple2_0show[TP_a_0, TP_b_0](dshow_244, dshow_245, p0)
 	}
-	return T_23
-}
-
-func I_Std_Prelude_0Append_0Std_Prelude_0Array_0append[TP_a_0 any](left_245 []TP_a_0, right_246 []TP_a_0) []TP_a_0 {
-	return V_arrayAppend[TP_a_0](left_245, right_246)
+	return T_44
 }
 
 // I_Std_Prelude_0Append_0Std_Prelude_0Array is the dictionary of Std.Prelude.Append@Std.Prelude.Array.
 func I_Std_Prelude_0Append_0Std_Prelude_0Array[TP_a_0 any]() *D_Append[[]TP_a_0] {
-	T_24 := &D_Append[[]TP_a_0]{}
-	T_24.M0 = func(ctx *rt.Ctx, TA_0 []TP_a_0, TA_1 []TP_a_0) []TP_a_0 {
-		return I_Std_Prelude_0Append_0Std_Prelude_0Array_0append[TP_a_0](TA_0, TA_1)
-	}
-	return T_24
-}
-
-func I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, value_247 []TP_a_0, fn_248 func(*rt.Ctx, TP_a_0) TP_b_0) []TP_b_0 {
-	return V_arrayMap[TP_a_0, TP_b_0](ctx, value_247, fn_248)
+	T_45 := &D_Append[[]TP_a_0]{}
+	T_45.M0 = I_Std_Prelude_0Append_0Std_Prelude_0Array_0append[TP_a_0]
+	return T_45
 }
 
 // I_Std_Prelude_0Functor_0Std_Prelude_0Array is the dictionary of Std.Prelude.Functor@Std.Prelude.Array.
 var I_Std_Prelude_0Functor_0Std_Prelude_0Array = &D_Functor{}
 
 func init() {
-	I_Std_Prelude_0Functor_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, TA_0 any, TA_1 func(*rt.Ctx, any) any) any {
-		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[any, any](ctx, TA_0.([]any), TA_1))
+	I_Std_Prelude_0Functor_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[any, any](ctx, rt.Unbox[[]any](p0), p1))
 	}
-}
-
-func I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0pure[TP_a_0 any](value_249 TP_a_0) []TP_a_0 {
-	return []TP_a_0{value_249}
-}
-
-func I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0apply[TP_a_0 any, TP_b_0 any](fns_250 []func(*rt.Ctx, TP_a_0) TP_b_0, values_251 []TP_a_0) []TP_b_0 {
-	return V_arrayFlatMap[func(*rt.Ctx, TP_a_0) TP_b_0, TP_b_0](nil, fns_250, func(ctx *rt.Ctx, fn_252 func(*rt.Ctx, TP_a_0) TP_b_0) []TP_b_0 {
-		return V_arrayMap[TP_a_0, TP_b_0](nil, values_251, fn_252)
-	})
 }
 
 // I_Std_Prelude_0Applicative_0Std_Prelude_0Array is the dictionary of Std.Prelude.Applicative@Std.Prelude.Array.
@@ -1167,16 +602,12 @@ var I_Std_Prelude_0Applicative_0Std_Prelude_0Array = &D_Applicative{}
 
 func init() {
 	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.S0 = I_Std_Prelude_0Functor_0Std_Prelude_0Array
-	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, TA_0 any) any {
-		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0pure[any](TA_0))
+	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.M0 = func(p0 any) any {
+		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0pure[any](p0))
 	}
-	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.M1 = func(ctx *rt.Ctx, TA_0 any, TA_1 any) any {
-		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0apply[any, any](rt.MapSlice(TA_0.([]any), func(T_25 any) func(*rt.Ctx, any) any { return T_25.(func(*rt.Ctx, any) any) }), TA_1.([]any)))
+	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.M1 = func(ctx *rt.Ctx, p0 any, p1 any) any {
+		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0apply[any, any](ctx, rt.MapSlice(rt.Unbox[[]any](p0), func(T_47 any) func(*rt.Ctx, any) any { return rt.Unbox[func(*rt.Ctx, any) any](T_47) }), rt.Unbox[[]any](p1)))
 	}
-}
-
-func I_Std_Prelude_0Monad_0Std_Prelude_0Array_0bind[TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, value_253 []TP_a_0, fn_254 func(*rt.Ctx, TP_a_0) []TP_b_0) []TP_b_0 {
-	return V_arrayFlatMap[TP_a_0, TP_b_0](ctx, value_253, fn_254)
 }
 
 // I_Std_Prelude_0Monad_0Std_Prelude_0Array is the dictionary of Std.Prelude.Monad@Std.Prelude.Array.
@@ -1184,199 +615,632 @@ var I_Std_Prelude_0Monad_0Std_Prelude_0Array = &D_Monad{}
 
 func init() {
 	I_Std_Prelude_0Monad_0Std_Prelude_0Array.S0 = I_Std_Prelude_0Applicative_0Std_Prelude_0Array
-	I_Std_Prelude_0Monad_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, TA_0 any, TA_1 func(*rt.Ctx, any) any) any {
-		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Array_0bind[any, any](ctx, TA_0.([]any), func(T_26 func(*rt.Ctx, any) any) func(*rt.Ctx, any) []any {
-			return func(ctx *rt.Ctx, T_27 any) []any { return T_26(ctx, T_27).([]any) }
-		}(TA_1)))
+	I_Std_Prelude_0Monad_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Array_0bind[any, any](ctx, rt.Unbox[[]any](p0), func(T_48 func(*rt.Ctx, any) any) func(*rt.Ctx, any) []any {
+			return func(ctx *rt.Ctx, T_49_0 any) []any { return rt.Unbox[[]any](T_48(ctx, T_49_0)) }
+		}(p1)))
 	}
 }
 
-func V_runState[TP_s_0 any, TP_a_0 any](ctx *rt.Ctx, TA_0 TP_s_0, TA_1 func(*rt.Ctx) TP_a_0) struct {
-	F0 TP_a_0
-	F1 TP_s_0
-} {
-	return rt.N_Std_Prelude_runState(ctx, TA_0, TA_1)
+func M_Eq_0neq[TP_a_0 any](deq_89 *D_Eq[TP_a_0], left_90 TP_a_0, right_91 TP_a_0) bool {
+	return !deq_89.M0(left_90, right_91)
 }
 
-func V_try[TP_a_0 any, TP_e_0 any](ctx *rt.Ctx, action_3 func(*rt.Ctx) TP_a_0) A_Result[TP_e_0, TP_a_0] {
-	T_28 := &rt.Frame{}
-	T_29 := &H_Fail[TP_e_0]{O_fail: func(error_6 TP_e_0) any {
-		return rt.Abort[any](T_28, A_Result[TP_e_0, TP_a_0]{Tag: 0, Err_0: error_6})
-	}}
-	return rt.Handle(T_28, func() A_Result[TP_e_0, TP_a_0] {
-		T_30 := rt.Push(ctx, "Std.Prelude.Fail", T_29)
-		result_4 := action_3(T_30)
-		var T_31 A_Result[TP_e_0, TP_a_0]
-		value_5 := result_4
-		T_31 = A_Result[TP_e_0, TP_a_0]{Tag: 1, Ok_0: value_5}
-		return T_31
+func M_Ord_0lt[TP_a_0 any](dord_92 *D_Ord[TP_a_0], left_93 TP_a_0, right_94 TP_a_0) bool {
+	T_50 := dord_92.M0(left_93, right_94)
+	if T_50 == 0 {
+		return true
+	}
+	return false
+}
+
+func M_Ord_0le[TP_a_0 any](dord_95 *D_Ord[TP_a_0], left_96 TP_a_0, right_97 TP_a_0) bool {
+	T_51 := dord_95.M0(left_96, right_97)
+	if T_51 == 2 {
+		return false
+	}
+	return true
+}
+
+func M_Ord_0gt[TP_a_0 any](dord_98 *D_Ord[TP_a_0], left_99 TP_a_0, right_100 TP_a_0) bool {
+	T_52 := dord_98.M0(left_99, right_100)
+	if T_52 == 2 {
+		return true
+	}
+	return false
+}
+
+func M_Ord_0ge[TP_a_0 any](dord_101 *D_Ord[TP_a_0], left_102 TP_a_0, right_103 TP_a_0) bool {
+	T_53 := dord_101.M0(left_102, right_103)
+	if T_53 == 0 {
+		return false
+	}
+	return true
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(left_104 int64, right_105 int64) bool {
+	return V___intEq(left_104, right_105)
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Int_0neq(p0 int64, p1 int64) bool {
+	return M_Eq_0neq[int64](I_Std_Prelude_0Eq_0Std_Prelude_0Int, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0compare(left_106 int64, right_107 int64) A_Ordering {
+	return V___ordering(V___intCmp(left_106, right_107))
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(p0 int64, p1 int64) bool {
+	return M_Ord_0lt[int64](I_Std_Prelude_0Ord_0Std_Prelude_0Int, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le(p0 int64, p1 int64) bool {
+	return M_Ord_0le[int64](I_Std_Prelude_0Ord_0Std_Prelude_0Int, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(p0 int64, p1 int64) bool {
+	return M_Ord_0gt[int64](I_Std_Prelude_0Ord_0Std_Prelude_0Int, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(p0 int64, p1 int64) bool {
+	return M_Ord_0ge[int64](I_Std_Prelude_0Ord_0Std_Prelude_0Int, p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(value_108 int64) string {
+	return V___intShow(value_108)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(left_109 int64, right_110 int64) int64 {
+	return V___intAdd(left_109, right_110)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(left_111 int64, right_112 int64) int64 {
+	return V___intSub(left_111, right_112)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(left_113 int64, right_114 int64) int64 {
+	return V___intMul(left_113, right_114)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(left_115 int64, right_116 int64) int64 {
+	return V___intDiv(left_115, right_116)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int_0negate(value_117 int64) int64 {
+	return V___intNegate(value_117)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int_0fromInt(value_118 int64) int64 {
+	return value_118
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int_0abs(value_119 int64) int64 {
+	if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(value_119, int64(0)) {
+		return I_Std_Prelude_0Num_0Std_Prelude_0Int_0negate(value_119)
+	} else {
+		return value_119
+	}
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int_0sign(value_120 int64) int64 {
+	if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(value_120, int64(0)) {
+		return int64(-1)
+	} else {
+		if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(value_120, int64(0)) {
+			return int64(1)
+		} else {
+			return int64(0)
+		}
+	}
+}
+
+func I_Std_Prelude_0Integral_0Std_Prelude_0Int_0mod(left_121 int64, right_122 int64) int64 {
+	return V___intMod(left_121, right_122)
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Int32_0eq(left_123 int32, right_124 int32) bool {
+	return V___int32Eq(left_123, right_124)
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Int32_0neq(p0 int32, p1 int32) bool {
+	return M_Eq_0neq[int32](I_Std_Prelude_0Eq_0Std_Prelude_0Int32, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0compare(left_125 int32, right_126 int32) A_Ordering {
+	return V___ordering(V___int32Cmp(left_125, right_126))
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0lt(p0 int32, p1 int32) bool {
+	return M_Ord_0lt[int32](I_Std_Prelude_0Ord_0Std_Prelude_0Int32, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0le(p0 int32, p1 int32) bool {
+	return M_Ord_0le[int32](I_Std_Prelude_0Ord_0Std_Prelude_0Int32, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0gt(p0 int32, p1 int32) bool {
+	return M_Ord_0gt[int32](I_Std_Prelude_0Ord_0Std_Prelude_0Int32, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0ge(p0 int32, p1 int32) bool {
+	return M_Ord_0ge[int32](I_Std_Prelude_0Ord_0Std_Prelude_0Int32, p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0Int32_0show(value_127 int32) string {
+	return V___int32Show(value_127)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int32_0add(left_128 int32, right_129 int32) int32 {
+	return V___int32Add(left_128, right_129)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int32_0sub(left_130 int32, right_131 int32) int32 {
+	return V___int32Sub(left_130, right_131)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int32_0mul(left_132 int32, right_133 int32) int32 {
+	return V___int32Mul(left_132, right_133)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int32_0div(left_134 int32, right_135 int32) int32 {
+	return V___int32Div(left_134, right_135)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int32_0negate(value_136 int32) int32 {
+	return V___int32Negate(value_136)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int32_0fromInt(value_137 int64) int32 {
+	return V___int32FromInt(value_137)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int32_0abs(value_138 int32) int32 {
+	if I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0lt(value_138, int32(0)) {
+		return I_Std_Prelude_0Num_0Std_Prelude_0Int32_0negate(value_138)
+	} else {
+		return value_138
+	}
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Int32_0sign(value_139 int32) int32 {
+	if I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0lt(value_139, int32(0)) {
+		return int32(-1)
+	} else {
+		if I_Std_Prelude_0Ord_0Std_Prelude_0Int32_0gt(value_139, int32(0)) {
+			return int32(1)
+		} else {
+			return int32(0)
+		}
+	}
+}
+
+func I_Std_Prelude_0Integral_0Std_Prelude_0Int32_0mod(left_140 int32, right_141 int32) int32 {
+	return V___int32Mod(left_140, right_141)
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Float_0eq(left_142 float64, right_143 float64) bool {
+	return V___floatEq(left_142, right_143)
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Float_0neq(p0 float64, p1 float64) bool {
+	return M_Eq_0neq[float64](I_Std_Prelude_0Eq_0Std_Prelude_0Float, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0compare(left_144 float64, right_145 float64) A_Ordering {
+	return V___ordering(V___floatCmp(left_144, right_145))
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0lt(left_146 float64, right_147 float64) bool {
+	return V___notNaN(left_146, right_147) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(V___floatCmp(left_146, right_147), int64(0))
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0le(left_148 float64, right_149 float64) bool {
+	return V___notNaN(left_148, right_149) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le(V___floatCmp(left_148, right_149), int64(0))
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0gt(left_150 float64, right_151 float64) bool {
+	return V___notNaN(left_150, right_151) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(V___floatCmp(left_150, right_151), int64(0))
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0Float_0ge(left_152 float64, right_153 float64) bool {
+	return V___notNaN(left_152, right_153) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(V___floatCmp(left_152, right_153), int64(0))
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0Float_0show(value_154 float64) string {
+	return V___floatShow(value_154)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(left_155 float64, right_156 float64) float64 {
+	return V___floatAdd(left_155, right_156)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Float_0sub(left_157 float64, right_158 float64) float64 {
+	return V___floatSub(left_157, right_158)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Float_0mul(left_159 float64, right_160 float64) float64 {
+	return V___floatMul(left_159, right_160)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Float_0div(left_161 float64, right_162 float64) float64 {
+	return V___floatDiv(left_161, right_162)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Float_0negate(value_163 float64) float64 {
+	return V___floatNegate(value_163)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Float_0fromInt(value_164 int64) float64 {
+	return V___floatFromInt(value_164)
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Float_0abs(value_165 float64) float64 {
+	if I_Std_Prelude_0Ord_0Std_Prelude_0Float_0le(value_165, float64(0)) {
+		return I_Std_Prelude_0Num_0Std_Prelude_0Float_0sub(float64(0), value_165)
+	} else {
+		return value_165
+	}
+}
+
+func I_Std_Prelude_0Num_0Std_Prelude_0Float_0sign(value_166 float64) float64 {
+	if I_Std_Prelude_0Ord_0Std_Prelude_0Float_0lt(value_166, float64(0)) {
+		return float64(-1)
+	} else {
+		if I_Std_Prelude_0Ord_0Std_Prelude_0Float_0gt(value_166, float64(0)) {
+			return float64(1)
+		} else {
+			return value_166
+		}
+	}
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0String_0eq(left_167 string, right_168 string) bool {
+	return V___stringEq(left_167, right_168)
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0String_0neq(p0 string, p1 string) bool {
+	return M_Eq_0neq[string](I_Std_Prelude_0Eq_0Std_Prelude_0String, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0String_0compare(left_169 string, right_170 string) A_Ordering {
+	return V___ordering(V___stringCmp(left_169, right_170))
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0String_0lt(p0 string, p1 string) bool {
+	return M_Ord_0lt[string](I_Std_Prelude_0Ord_0Std_Prelude_0String, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0String_0le(p0 string, p1 string) bool {
+	return M_Ord_0le[string](I_Std_Prelude_0Ord_0Std_Prelude_0String, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0String_0gt(p0 string, p1 string) bool {
+	return M_Ord_0gt[string](I_Std_Prelude_0Ord_0Std_Prelude_0String, p0, p1)
+}
+
+func I_Std_Prelude_0Ord_0Std_Prelude_0String_0ge(p0 string, p1 string) bool {
+	return M_Ord_0ge[string](I_Std_Prelude_0Ord_0Std_Prelude_0String, p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0String_0show(value_171 string) string {
+	return V___stringQuote(value_171)
+}
+
+func I_Std_Prelude_0Append_0Std_Prelude_0String_0append(left_172 string, right_173 string) string {
+	return V___stringAppend(left_172, right_173)
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Bool_0eq(left_174 bool, right_175 bool) bool {
+	if left_174 {
+		return right_175
+	} else {
+		return !right_175
+	}
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Bool_0neq(p0 bool, p1 bool) bool {
+	return M_Eq_0neq[bool](I_Std_Prelude_0Eq_0Std_Prelude_0Bool, p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0Bool_0show(value_176 bool) string {
+	if value_176 {
+		return "True"
+	} else {
+		return "False"
+	}
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29_0eq(left_177 struct{}, right_178 struct{}) bool {
+	return true
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29_0neq(p0 struct{}, p1 struct{}) bool {
+	return M_Eq_0neq[struct{}](I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29, p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0_x28_x29_0show(value_179 struct{}) string {
+	return "()"
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Option_0eq[TP_a_0 any](deq_180 *D_Eq[TP_a_0], left_181 A_Option[TP_a_0], right_182 A_Option[TP_a_0]) bool {
+	if left_181.Tag == 0 {
+		x_183 := left_181.Some_0
+		if right_182.Tag == 0 {
+			y_184 := right_182.Some_0
+			return deq_180.M0(x_183, y_184)
+		}
+	}
+	if left_181.Tag == 1 {
+		if right_182.Tag == 1 {
+			return true
+		}
+	}
+	return false
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Option_0neq[TP_a_0 any](deq_180 *D_Eq[TP_a_0], p0 A_Option[TP_a_0], p1 A_Option[TP_a_0]) bool {
+	return M_Eq_0neq[A_Option[TP_a_0]](I_Std_Prelude_0Eq_0Std_Prelude_0Option[TP_a_0](deq_180), p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0Option_0show[TP_a_0 any](dshow_185 *D_Show[TP_a_0], value_186 A_Option[TP_a_0]) string {
+	if value_186.Tag == 0 {
+		x_187 := value_186.Some_0
+		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Some(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_185.M0(x_187), ")"))
+	}
+	if value_186.Tag == 1 {
+		return "None"
+	}
+	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:362:5"))
+}
+
+func I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_188 A_Option[TP_a_0], change_189 func(*rt.Ctx, TP_a_0) TP_b_0) A_Option[TP_b_0] {
+	if value_188.Tag == 0 {
+		x_190 := value_188.Some_0
+		return A_Option[TP_b_0]{Tag: 0, Some_0: change_189(ctx, x_190)}
+	}
+	if value_188.Tag == 1 {
+		return A_Option[TP_b_0]{Tag: 1}
+	}
+	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:371:5"))
+}
+
+func I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0pure[TP_a_0 any](value_191 TP_a_0) A_Option[TP_a_0] {
+	return A_Option[TP_a_0]{Tag: 0, Some_0: value_191}
+}
+
+func I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0apply[TP_a_0, TP_b_0 any](ctx *rt.Ctx, fns_192 A_Option[func(*rt.Ctx, TP_a_0) TP_b_0], values_193 A_Option[TP_a_0]) A_Option[TP_b_0] {
+	if fns_192.Tag == 0 {
+		change_194 := fns_192.Some_0
+		if values_193.Tag == 0 {
+			x_195 := values_193.Some_0
+			return A_Option[TP_b_0]{Tag: 0, Some_0: change_194(ctx, x_195)}
+		}
+	}
+	return A_Option[TP_b_0]{Tag: 1}
+}
+
+func I_Std_Prelude_0Monad_0Std_Prelude_0Option_0bind[TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_196 A_Option[TP_a_0], change_197 func(*rt.Ctx, TP_a_0) A_Option[TP_b_0]) A_Option[TP_b_0] {
+	if value_196.Tag == 0 {
+		x_198 := value_196.Some_0
+		return change_197(ctx, x_198)
+	}
+	if value_196.Tag == 1 {
+		return A_Option[TP_b_0]{Tag: 1}
+	}
+	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:390:5"))
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Result_0eq[TP_e_0, TP_a_0 any](deq_199 *D_Eq[TP_a_0], deq_200 *D_Eq[TP_e_0], left_201 A_Result[TP_e_0, TP_a_0], right_202 A_Result[TP_e_0, TP_a_0]) bool {
+	if left_201.Tag == 1 {
+		x_203 := left_201.Ok_0
+		if right_202.Tag == 1 {
+			y_204 := right_202.Ok_0
+			return deq_199.M0(x_203, y_204)
+		}
+	}
+	if left_201.Tag == 0 {
+		x_205 := left_201.Err_0
+		if right_202.Tag == 0 {
+			y_206 := right_202.Err_0
+			return deq_200.M0(x_205, y_206)
+		}
+	}
+	return false
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Result_0neq[TP_e_0, TP_a_0 any](deq_199 *D_Eq[TP_a_0], deq_200 *D_Eq[TP_e_0], p0 A_Result[TP_e_0, TP_a_0], p1 A_Result[TP_e_0, TP_a_0]) bool {
+	return M_Eq_0neq[A_Result[TP_e_0, TP_a_0]](I_Std_Prelude_0Eq_0Std_Prelude_0Result[TP_e_0, TP_a_0](deq_199, deq_200), p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0Result_0show[TP_e_0, TP_a_0 any](dshow_207 *D_Show[TP_a_0], dshow_208 *D_Show[TP_e_0], value_209 A_Result[TP_e_0, TP_a_0]) string {
+	if value_209.Tag == 1 {
+		x_210 := value_209.Ok_0
+		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Ok(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_207.M0(x_210), ")"))
+	}
+	if value_209.Tag == 0 {
+		x_211 := value_209.Err_0
+		return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Err(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_208.M0(x_211), ")"))
+	}
+	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:409:5"))
+}
+
+func I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[TP_e_0, TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_212 A_Result[TP_e_0, TP_a_0], change_213 func(*rt.Ctx, TP_a_0) TP_b_0) A_Result[TP_e_0, TP_b_0] {
+	if value_212.Tag == 1 {
+		x_214 := value_212.Ok_0
+		return A_Result[TP_e_0, TP_b_0]{Tag: 1, Ok_0: change_213(ctx, x_214)}
+	}
+	if value_212.Tag == 0 {
+		x_215 := value_212.Err_0
+		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_215}
+	}
+	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:418:5"))
+}
+
+func I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0pure[TP_e_0, TP_a_0 any](value_216 TP_a_0) A_Result[TP_e_0, TP_a_0] {
+	return A_Result[TP_e_0, TP_a_0]{Tag: 1, Ok_0: value_216}
+}
+
+func I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0apply[TP_e_0, TP_a_0, TP_b_0 any](ctx *rt.Ctx, fns_217 A_Result[TP_e_0, func(*rt.Ctx, TP_a_0) TP_b_0], values_218 A_Result[TP_e_0, TP_a_0]) A_Result[TP_e_0, TP_b_0] {
+	if fns_217.Tag == 1 {
+		change_219 := fns_217.Ok_0
+		if values_218.Tag == 1 {
+			x_220 := values_218.Ok_0
+			return A_Result[TP_e_0, TP_b_0]{Tag: 1, Ok_0: change_219(ctx, x_220)}
+		}
+	}
+	if fns_217.Tag == 0 {
+		x_221 := fns_217.Err_0
+		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_221}
+	}
+	if values_218.Tag == 0 {
+		x_222 := values_218.Err_0
+		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_222}
+	}
+	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:428:5"))
+}
+
+func I_Std_Prelude_0Monad_0Std_Prelude_0Result_0bind[TP_e_0, TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_223 A_Result[TP_e_0, TP_a_0], change_224 func(*rt.Ctx, TP_a_0) A_Result[TP_e_0, TP_b_0]) A_Result[TP_e_0, TP_b_0] {
+	if value_223.Tag == 1 {
+		x_225 := value_223.Ok_0
+		return change_224(ctx, x_225)
+	}
+	if value_223.Tag == 0 {
+		x_226 := value_223.Err_0
+		return A_Result[TP_e_0, TP_b_0]{Tag: 0, Err_0: x_226}
+	}
+	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:438:5"))
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Array_0eq[TP_a_0 any](deq_227 *D_Eq[TP_a_0], left_228 []TP_a_0, right_229 []TP_a_0) bool {
+	return I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(V_arrayLength[TP_a_0](left_228), V_arrayLength[TP_a_0](right_229)) && V___arrayEqFrom[TP_a_0](deq_227, left_228, right_229, int64(0))
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Array_0neq[TP_a_0 any](deq_227 *D_Eq[TP_a_0], p0 []TP_a_0, p1 []TP_a_0) bool {
+	return M_Eq_0neq[[]TP_a_0](I_Std_Prelude_0Eq_0Std_Prelude_0Array[TP_a_0](deq_227), p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[TP_a_0 any](dshow_230 *D_Show[TP_a_0], values_231 []TP_a_0) string {
+	T_54 := V_arrayFold[TP_a_0, struct {
+		F0 bool
+		F1 string
+	}](nil, values_231, struct {
+		F0 bool
+		F1 string
+	}{true, ""}, func(ctx *rt.Ctx, acc_232 struct {
+		F0 bool
+		F1 string
+	}, x_233 TP_a_0) struct {
+		F0 bool
+		F1 string
+	} {
+		if acc_232.F0 {
+			return struct {
+				F0 bool
+				F1 string
+			}{false, dshow_230.M0(x_233)}
+		}
+		if !acc_232.F0 {
+			text_234 := acc_232.F1
+			return struct {
+				F0 bool
+				F1 string
+			}{false, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(text_234, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(", ", dshow_230.M0(x_233)))}
+		}
+		panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:459:60"))
+	})
+	inner_235 := T_54.F1
+	return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("[", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(inner_235, "]"))
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2_0eq[TP_a_0, TP_b_0 any](deq_236 *D_Eq[TP_a_0], deq_237 *D_Eq[TP_b_0], left_238 struct {
+	F0 TP_a_0
+	F1 TP_b_0
+}, right_239 struct {
+	F0 TP_a_0
+	F1 TP_b_0
+}) bool {
+	a1_240 := left_238.F0
+	b1_241 := left_238.F1
+	a2_242 := right_239.F0
+	b2_243 := right_239.F1
+	return deq_236.M0(a1_240, a2_242) && deq_237.M0(b1_241, b2_243)
+}
+
+func I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2_0neq[TP_a_0, TP_b_0 any](deq_236 *D_Eq[TP_a_0], deq_237 *D_Eq[TP_b_0], p0 struct {
+	F0 TP_a_0
+	F1 TP_b_0
+}, p1 struct {
+	F0 TP_a_0
+	F1 TP_b_0
+}) bool {
+	return M_Eq_0neq[struct {
+		F0 TP_a_0
+		F1 TP_b_0
+	}](I_Std_Prelude_0Eq_0Std_Prelude_0Tuple2[TP_a_0, TP_b_0](deq_236, deq_237), p0, p1)
+}
+
+func I_Std_Prelude_0Show_0Std_Prelude_0Tuple2_0show[TP_a_0, TP_b_0 any](dshow_244 *D_Show[TP_a_0], dshow_245 *D_Show[TP_b_0], value_246 struct {
+	F0 TP_a_0
+	F1 TP_b_0
+}) string {
+	a_247 := value_246.F0
+	b_248 := value_246.F1
+	return I_Std_Prelude_0Append_0Std_Prelude_0String_0append("(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_244.M0(a_247), I_Std_Prelude_0Append_0Std_Prelude_0String_0append(", ", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_245.M0(b_248), ")"))))
+}
+
+func I_Std_Prelude_0Append_0Std_Prelude_0Array_0append[TP_a_0 any](left_249 []TP_a_0, right_250 []TP_a_0) []TP_a_0 {
+	return V_arrayAppend[TP_a_0](left_249, right_250)
+}
+
+func I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_251 []TP_a_0, change_252 func(*rt.Ctx, TP_a_0) TP_b_0) []TP_b_0 {
+	return V_arrayMap[TP_a_0, TP_b_0](ctx, value_251, change_252)
+}
+
+func I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0pure[TP_a_0 any](value_253 TP_a_0) []TP_a_0 {
+	return []TP_a_0{value_253}
+}
+
+func I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0apply[TP_a_0, TP_b_0 any](ctx *rt.Ctx, fns_254 []func(*rt.Ctx, TP_a_0) TP_b_0, values_255 []TP_a_0) []TP_b_0 {
+	return V_arrayFlatMap[func(*rt.Ctx, TP_a_0) TP_b_0, TP_b_0](ctx, fns_254, func(ctx *rt.Ctx, change_256 func(*rt.Ctx, TP_a_0) TP_b_0) []TP_b_0 {
+		return V_arrayMap[TP_a_0, TP_b_0](ctx, values_255, change_256)
 	})
 }
 
-func V_ordering(c_7 int32) A_Ordering {
-	if c_7 == -1 {
+func I_Std_Prelude_0Monad_0Std_Prelude_0Array_0bind[TP_a_0, TP_b_0 any](ctx *rt.Ctx, value_257 []TP_a_0, change_258 func(*rt.Ctx, TP_a_0) []TP_b_0) []TP_b_0 {
+	return V_arrayFlatMap[TP_a_0, TP_b_0](ctx, value_257, change_258)
+}
+
+func V_fail[TP_e_0, TP_a_0 any](TH_0 *H_Fail[TP_e_0], error_1 TP_e_0) TP_a_0 {
+	return rt.Unbox[TP_a_0](TH_0.O_raise(error_1))
+}
+
+func V_try[TP_a_0, TP_e_0 any](ctx *rt.Ctx, action_4 func(*rt.Ctx) TP_a_0) A_Result[TP_e_0, TP_a_0] {
+	T_56 := &rt.Frame[A_Result[TP_e_0, TP_a_0]]{}
+	T_57 := &H_Fail[TP_e_0]{
+		O_raise: func(error_7 TP_e_0) any {
+			return rt.Abort[any](T_56, A_Result[TP_e_0, TP_a_0]{Tag: 0, Err_0: error_7})
+		},
+	}
+	T_59, T_60 := rt.Handle(T_56, func() TP_a_0 {
+		T_58 := rt.Push(ctx, "Std.Prelude.Fail", T_57)
+		return action_4(T_58)
+	})
+	if !T_60 {
+		return T_56.Value
+	}
+	result_5 := T_59
+	value_6 := result_5
+	return A_Result[TP_e_0, TP_a_0]{Tag: 1, Ok_0: value_6}
+}
+
+func V___ordering(c_8 int64) A_Ordering {
+	if c_8 == -1 {
 		return A_Ordering(0)
 	}
-	if c_7 == 0 {
+	if c_8 == 0 {
 		return A_Ordering(1)
 	}
 	return A_Ordering(2)
-}
-
-func V_intEq(TA_0 int32, TA_1 int32) bool {
-	return rt.N_Std_Prelude_intEq(TA_0, TA_1)
-}
-
-func V_intCmp(TA_0 int32, TA_1 int32) int32 {
-	return rt.N_Std_Prelude_intCmp(TA_0, TA_1)
-}
-
-func V_intShow(TA_0 int32) string {
-	return rt.N_Std_Prelude_intShow(TA_0)
-}
-
-func V_intAdd(TA_0 int32, TA_1 int32) int32 {
-	return rt.N_Std_Prelude_intAdd(TA_0, TA_1)
-}
-
-func V_intSub(TA_0 int32, TA_1 int32) int32 {
-	return rt.N_Std_Prelude_intSub(TA_0, TA_1)
-}
-
-func V_intMul(TA_0 int32, TA_1 int32) int32 {
-	return rt.N_Std_Prelude_intMul(TA_0, TA_1)
-}
-
-func V_intDiv(TA_0 int32, TA_1 int32) int32 {
-	return rt.N_Std_Prelude_intDiv(TA_0, TA_1)
-}
-
-func V_intMod(TA_0 int32, TA_1 int32) int32 {
-	return rt.N_Std_Prelude_intMod(TA_0, TA_1)
-}
-
-func V_intNegate(TA_0 int32) int32 {
-	return rt.N_Std_Prelude_intNegate(TA_0)
-}
-
-func V_intFromInt64(TA_0 int64) int32 {
-	return rt.N_Std_Prelude_intFromInt64(TA_0)
-}
-
-func V_int64Eq(TA_0 int64, TA_1 int64) bool {
-	return rt.N_Std_Prelude_int64Eq(TA_0, TA_1)
-}
-
-func V_int64Cmp(TA_0 int64, TA_1 int64) int32 {
-	return rt.N_Std_Prelude_int64Cmp(TA_0, TA_1)
-}
-
-func V_int64Show(TA_0 int64) string {
-	return rt.N_Std_Prelude_int64Show(TA_0)
-}
-
-func V_int64Add(TA_0 int64, TA_1 int64) int64 {
-	return rt.N_Std_Prelude_int64Add(TA_0, TA_1)
-}
-
-func V_int64Sub(TA_0 int64, TA_1 int64) int64 {
-	return rt.N_Std_Prelude_int64Sub(TA_0, TA_1)
-}
-
-func V_int64Mul(TA_0 int64, TA_1 int64) int64 {
-	return rt.N_Std_Prelude_int64Mul(TA_0, TA_1)
-}
-
-func V_int64Div(TA_0 int64, TA_1 int64) int64 {
-	return rt.N_Std_Prelude_int64Div(TA_0, TA_1)
-}
-
-func V_int64Mod(TA_0 int64, TA_1 int64) int64 {
-	return rt.N_Std_Prelude_int64Mod(TA_0, TA_1)
-}
-
-func V_int64Negate(TA_0 int64) int64 {
-	return rt.N_Std_Prelude_int64Negate(TA_0)
-}
-
-func V_floatEq(TA_0 float64, TA_1 float64) bool {
-	return rt.N_Std_Prelude_floatEq(TA_0, TA_1)
-}
-
-func V_floatCmp(TA_0 float64, TA_1 float64) int32 {
-	return rt.N_Std_Prelude_floatCmp(TA_0, TA_1)
-}
-
-func V_floatShow(TA_0 float64) string {
-	return rt.N_Std_Prelude_floatShow(TA_0)
-}
-
-func V_floatAdd(TA_0 float64, TA_1 float64) float64 {
-	return rt.N_Std_Prelude_floatAdd(TA_0, TA_1)
-}
-
-func V_floatSub(TA_0 float64, TA_1 float64) float64 {
-	return rt.N_Std_Prelude_floatSub(TA_0, TA_1)
-}
-
-func V_floatMul(TA_0 float64, TA_1 float64) float64 {
-	return rt.N_Std_Prelude_floatMul(TA_0, TA_1)
-}
-
-func V_floatDiv(TA_0 float64, TA_1 float64) float64 {
-	return rt.N_Std_Prelude_floatDiv(TA_0, TA_1)
-}
-
-func V_floatMod(TA_0 float64, TA_1 float64) float64 {
-	return rt.N_Std_Prelude_floatMod(TA_0, TA_1)
-}
-
-func V_floatNegate(TA_0 float64) float64 {
-	return rt.N_Std_Prelude_floatNegate(TA_0)
-}
-
-func V_floatFromInt64(TA_0 int64) float64 {
-	return rt.N_Std_Prelude_floatFromInt64(TA_0)
-}
-
-func V_stringEq(TA_0 string, TA_1 string) bool {
-	return rt.N_Std_Prelude_stringEq(TA_0, TA_1)
-}
-
-func V_stringCmp(TA_0 string, TA_1 string) int32 {
-	return rt.N_Std_Prelude_stringCmp(TA_0, TA_1)
-}
-
-func V_stringQuote(TA_0 string) string {
-	return rt.N_Std_Prelude_stringQuote(TA_0)
-}
-
-func V_stringAppend(TA_0 string, TA_1 string) string {
-	return rt.N_Std_Prelude_stringAppend(TA_0, TA_1)
-}
-
-func V_arrayLength[TP_a_0 any](TA_0 []TP_a_0) int32 {
-	return rt.N_Std_Prelude_arrayLength(TA_0)
-}
-
-func V_arrayGet[TP_a_0 any](TA_0 []TP_a_0, TA_1 int32) TP_a_0 {
-	return rt.N_Std_Prelude_arrayGet(TA_0, TA_1)
-}
-
-func V_arrayAppend[TP_a_0 any](TA_0 []TP_a_0, TA_1 []TP_a_0) []TP_a_0 {
-	return rt.N_Std_Prelude_arrayAppend(TA_0, TA_1)
-}
-
-func V_arrayMap[TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, TA_0 []TP_a_0, TA_1 func(*rt.Ctx, TP_a_0) TP_b_0) []TP_b_0 {
-	return rt.N_Std_Prelude_arrayMap(ctx, TA_0, TA_1)
-}
-
-func V_arrayFold[TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, TA_0 []TP_a_0, TA_1 TP_b_0, TA_2 func(*rt.Ctx, TP_b_0, TP_a_0) TP_b_0) TP_b_0 {
-	return rt.N_Std_Prelude_arrayFold(ctx, TA_0, TA_1, TA_2)
-}
-
-func V_arrayFlatMap[TP_a_0 any, TP_b_0 any](ctx *rt.Ctx, TA_0 []TP_a_0, TA_1 func(*rt.Ctx, TP_a_0) []TP_b_0) []TP_b_0 {
-	return rt.N_Std_Prelude_arrayFlatMap(ctx, TA_0, TA_1)
 }
 
 func V_getOr[TP_a_0 any](option_77 A_Option[TP_a_0], fallback_78 TP_a_0) TP_a_0 {
@@ -1387,7 +1251,7 @@ func V_getOr[TP_a_0 any](option_77 A_Option[TP_a_0], fallback_78 TP_a_0) TP_a_0 
 	if option_77.Tag == 1 {
 		return fallback_78
 	}
-	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:206:3"))
+	panic(rt.Unreachable[any]("$std/Std/Prelude.kelp:212:3"))
 }
 
 func V_arrayFilter[TP_a_0 any](ctx *rt.Ctx, items_80 []TP_a_0, keep_81 func(*rt.Ctx, TP_a_0) bool) []TP_a_0 {
@@ -1400,14 +1264,180 @@ func V_arrayFilter[TP_a_0 any](ctx *rt.Ctx, items_80 []TP_a_0, keep_81 func(*rt.
 	})
 }
 
-func V_notNaN(left_83 float64, right_84 float64) bool {
-	return V_floatEq(left_83, left_83) && V_floatEq(right_84, right_84)
+func V___notNaN(left_83 float64, right_84 float64) bool {
+	return V___floatEq(left_83, left_83) && V___floatEq(right_84, right_84)
 }
 
-func V_arrayEqFrom[TP_a_0 any](deq_85 *D_Eq[TP_a_0], left_86 []TP_a_0, right_87 []TP_a_0, index_88 int32) bool {
-	if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(index_88, V_arrayLength[TP_a_0](left_86)) {
-		return true
-	} else {
-		return deq_85.M0(nil, V_arrayGet[TP_a_0](left_86, index_88), V_arrayGet[TP_a_0](right_87, index_88)) && V_arrayEqFrom[TP_a_0](deq_85, left_86, right_87, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_88, int32(1)))
+func V___arrayEqFrom[TP_a_0 any](deq_85 *D_Eq[TP_a_0], T_61 []TP_a_0, T_62 []TP_a_0, T_63 int64) bool {
+	for {
+		left_86, right_87, index_88 := T_61, T_62, T_63
+		if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(index_88, V_arrayLength[TP_a_0](left_86)) {
+			return true
+		} else {
+			if !deq_85.M0(V_arrayGet[TP_a_0](left_86, index_88), V_arrayGet[TP_a_0](right_87, index_88)) {
+				return false
+			}
+			T_61, T_62, T_63 = left_86, right_87, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_88, int64(1))
+			continue
+		}
 	}
+}
+
+func V_runState[TP_s_0, TP_a_0 any](ctx *rt.Ctx, p0 TP_s_0, p1 func(*rt.Ctx) TP_a_0) struct {
+	F0 TP_a_0
+	F1 TP_s_0
+} {
+	return rt.N_Std_Prelude_runState(ctx, p0, p1)
+}
+
+func V___intEq(p0 int64, p1 int64) bool {
+	return rt.N_Std_Prelude__intEq(p0, p1)
+}
+
+func V___intCmp(p0 int64, p1 int64) int64 {
+	return rt.N_Std_Prelude__intCmp(p0, p1)
+}
+
+func V___intShow(p0 int64) string {
+	return rt.N_Std_Prelude__intShow(p0)
+}
+
+func V___intAdd(p0 int64, p1 int64) int64 {
+	return rt.N_Std_Prelude__intAdd(p0, p1)
+}
+
+func V___intSub(p0 int64, p1 int64) int64 {
+	return rt.N_Std_Prelude__intSub(p0, p1)
+}
+
+func V___intMul(p0 int64, p1 int64) int64 {
+	return rt.N_Std_Prelude__intMul(p0, p1)
+}
+
+func V___intDiv(p0 int64, p1 int64) int64 {
+	return rt.N_Std_Prelude__intDiv(p0, p1)
+}
+
+func V___intMod(p0 int64, p1 int64) int64 {
+	return rt.N_Std_Prelude__intMod(p0, p1)
+}
+
+func V___intNegate(p0 int64) int64 {
+	return rt.N_Std_Prelude__intNegate(p0)
+}
+
+func V___int32Eq(p0 int32, p1 int32) bool {
+	return rt.N_Std_Prelude__int32Eq(p0, p1)
+}
+
+func V___int32Cmp(p0 int32, p1 int32) int64 {
+	return rt.N_Std_Prelude__int32Cmp(p0, p1)
+}
+
+func V___int32Show(p0 int32) string {
+	return rt.N_Std_Prelude__int32Show(p0)
+}
+
+func V___int32Add(p0 int32, p1 int32) int32 {
+	return rt.N_Std_Prelude__int32Add(p0, p1)
+}
+
+func V___int32Sub(p0 int32, p1 int32) int32 {
+	return rt.N_Std_Prelude__int32Sub(p0, p1)
+}
+
+func V___int32Mul(p0 int32, p1 int32) int32 {
+	return rt.N_Std_Prelude__int32Mul(p0, p1)
+}
+
+func V___int32Div(p0 int32, p1 int32) int32 {
+	return rt.N_Std_Prelude__int32Div(p0, p1)
+}
+
+func V___int32Mod(p0 int32, p1 int32) int32 {
+	return rt.N_Std_Prelude__int32Mod(p0, p1)
+}
+
+func V___int32Negate(p0 int32) int32 {
+	return rt.N_Std_Prelude__int32Negate(p0)
+}
+
+func V___int32FromInt(p0 int64) int32 {
+	return rt.N_Std_Prelude__int32FromInt(p0)
+}
+
+func V___floatEq(p0 float64, p1 float64) bool {
+	return rt.N_Std_Prelude__floatEq(p0, p1)
+}
+
+func V___floatCmp(p0 float64, p1 float64) int64 {
+	return rt.N_Std_Prelude__floatCmp(p0, p1)
+}
+
+func V___floatShow(p0 float64) string {
+	return rt.N_Std_Prelude__floatShow(p0)
+}
+
+func V___floatAdd(p0 float64, p1 float64) float64 {
+	return rt.N_Std_Prelude__floatAdd(p0, p1)
+}
+
+func V___floatSub(p0 float64, p1 float64) float64 {
+	return rt.N_Std_Prelude__floatSub(p0, p1)
+}
+
+func V___floatMul(p0 float64, p1 float64) float64 {
+	return rt.N_Std_Prelude__floatMul(p0, p1)
+}
+
+func V___floatDiv(p0 float64, p1 float64) float64 {
+	return rt.N_Std_Prelude__floatDiv(p0, p1)
+}
+
+func V___floatNegate(p0 float64) float64 {
+	return rt.N_Std_Prelude__floatNegate(p0)
+}
+
+func V___floatFromInt(p0 int64) float64 {
+	return rt.N_Std_Prelude__floatFromInt(p0)
+}
+
+func V___stringEq(p0 string, p1 string) bool {
+	return rt.N_Std_Prelude__stringEq(p0, p1)
+}
+
+func V___stringCmp(p0 string, p1 string) int64 {
+	return rt.N_Std_Prelude__stringCmp(p0, p1)
+}
+
+func V___stringQuote(p0 string) string {
+	return rt.N_Std_Prelude__stringQuote(p0)
+}
+
+func V___stringAppend(p0 string, p1 string) string {
+	return rt.N_Std_Prelude__stringAppend(p0, p1)
+}
+
+func V_arrayLength[TP_a_0 any](p0 []TP_a_0) int64 {
+	return rt.N_Std_Prelude_arrayLength(p0)
+}
+
+func V_arrayGet[TP_a_0 any](p0 []TP_a_0, p1 int64) TP_a_0 {
+	return rt.N_Std_Prelude_arrayGet(p0, p1)
+}
+
+func V_arrayAppend[TP_a_0 any](p0 []TP_a_0, p1 []TP_a_0) []TP_a_0 {
+	return rt.N_Std_Prelude_arrayAppend(p0, p1)
+}
+
+func V_arrayMap[TP_a_0, TP_b_0 any](ctx *rt.Ctx, p0 []TP_a_0, p1 func(*rt.Ctx, TP_a_0) TP_b_0) []TP_b_0 {
+	return rt.N_Std_Prelude_arrayMap(ctx, p0, p1)
+}
+
+func V_arrayFold[TP_a_0, TP_b_0 any](ctx *rt.Ctx, p0 []TP_a_0, p1 TP_b_0, p2 func(*rt.Ctx, TP_b_0, TP_a_0) TP_b_0) TP_b_0 {
+	return rt.N_Std_Prelude_arrayFold(ctx, p0, p1, p2)
+}
+
+func V_arrayFlatMap[TP_a_0, TP_b_0 any](ctx *rt.Ctx, p0 []TP_a_0, p1 func(*rt.Ctx, TP_a_0) []TP_b_0) []TP_b_0 {
+	return rt.N_Std_Prelude_arrayFlatMap(ctx, p0, p1)
 }

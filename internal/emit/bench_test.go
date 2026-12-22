@@ -26,7 +26,7 @@ func benchGoMod(t testing.TB) string {
 }
 
 // TestEmittedBenchmarks compiles the seven benchmark programs of
-// testdata/bench through the checker and the typed emitter and runs Go
+// testdata/bench through the checker and the emitter and runs Go
 // benchmarks comparing them with the hand-written development forms and
 // the idiomatic Go of bench/:
 //

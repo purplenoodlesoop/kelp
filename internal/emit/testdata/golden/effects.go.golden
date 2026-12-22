@@ -7,253 +7,348 @@ import (
 	rt "example.org/t/_kelp/gen/rt"
 )
 
-// H_Ask is the handler of effect Ask.
+// H_Ask is a handler of effect Ask.
 type H_Ask struct {
-	O_ask func() int32
+	O_ask func() int64
 }
 
-// H_Log is the handler of effect Log.
+// H_Log is a handler of effect Log.
 type H_Log struct {
 	O_log func(string) struct{}
 }
 
-// H_Exc is the handler of effect Exc.
+// H_Exc is a handler of effect Exc.
 type H_Exc struct {
-	O_raise func(int32) any
+	O_raise func(int64) any
 }
 
-// H_Tick is the handler of effect Tick.
+// H_Tick is a handler of effect Tick.
 type H_Tick struct {
-	O_tick func() int32
+	O_tick func() int64
 }
 
-func V_prog(TH_0 *H_Ask) int32 {
-	return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(TH_0.O_ask(), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(TH_0.O_ask(), int32(2)))
+func V_prog(TH_0 *H_Ask) int64 {
+	return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(TH_0.O_ask(), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(TH_0.O_ask(), int64(2)))
 }
 
-func V_logged(TH_0 *H_Ask, TH_1 *H_Log) int32 {
+func V_logged(TH_0 *H_Ask, TH_1 *H_Log) int64 {
 	_ = TH_1.O_log("start")
 	n_1 := TH_0.O_ask()
 	_ = TH_1.O_log(LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("got ", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(n_1)))
 	return n_1
 }
 
-func V_check(TH_0 *H_Exc, n_2 int32) int32 {
-	if LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(n_2, int32(0)) {
-		return TH_0.O_raise(n_2).(int32)
+func V_check(TH_0 *H_Exc, n_2 int64) int64 {
+	if LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(n_2, int64(0)) {
+		return rt.Unbox[int64](TH_0.O_raise(n_2))
 	} else {
 		return n_2
 	}
 }
 
-func V_depth(TH_0 *H_Exc, n_3 int32) int32 {
-	T_4 := &rt.Frame{}
-	T_6 := &H_Exc{O_raise: func(e_4 int32) any {
-		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_3, int32(2)) {
-			return rt.Abort[any](T_4, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(e_4, int32(100)))
+func V_depth(TH_0 *H_Exc, n_3 int64) int64 {
+	T_5 := &rt.Frame[int64]{}
+	T_6 := &H_Exc{
+		O_raise: func(e_4 int64) any {
+			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_3, int64(2)) {
+				return rt.Abort[any](T_5, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(e_4, int64(100)))
+			} else {
+				return rt.Abort[any](T_5, rt.Unbox[int64](TH_0.O_raise(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(e_4, int64(1)))))
+			}
+		},
+	}
+	T_8, T_9 := rt.Handle(T_5, func() int64 {
+		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_3, int64(0)) {
+			return rt.Unbox[int64](T_6.O_raise(int64(0)))
 		} else {
-			return TH_0.O_raise(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(e_4, int32(1)))
+			return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_depth(T_6, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_3, int64(1))), int64(1))
 		}
-	}}
-	return rt.Handle(T_4, func() int32 {
-		var T_8 int32
-		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_3, int32(0)) {
-			T_8 = T_6.O_raise(int32(0)).(int32)
-		} else {
-			T_8 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_depth(T_6, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_3, int32(1))), int32(1))
-		}
-		return T_8
 	})
+	if !T_9 {
+		return T_5.Value
+	}
+	return T_8
 }
 
-func V_askedCheck(TH_0 *H_Exc) int32 {
-	T_9 := &H_Ask{O_ask: func() int32 {
-		return int32(1)
-	}}
-	return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_check(TH_0, int32(-3)), T_9.O_ask())
+func V_askedCheck(TH_0 *H_Exc) int64 {
+	T_11 := &H_Ask{
+		O_ask: func() int64 {
+			return int64(1)
+		},
+	}
+	return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_check(TH_0, int64(-3)), T_11.O_ask())
 }
 
-func V_count(TH_0 *H_Tick, T_11 int32, T_12 int32) int32 {
+func V_count(TH_0 *H_Tick, T_14 int64, T_15 int64) int64 {
 	for {
-		n_5, acc_6 := T_11, T_12
-		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_5, int32(0)) {
+		n_5, acc_6 := T_14, T_15
+		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_5, int64(0)) {
 			return acc_6
 		} else {
-			T_11, T_12 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_5, int32(1)), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(acc_6, TH_0.O_tick())
+			T_14, T_15 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_5, int64(1)), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(acc_6, TH_0.O_tick())
 			continue
 		}
 	}
 }
 
 func V_handlers(TH_0 *rt.H_Test) struct{} {
-	T_15 := &H_Ask{O_ask: func() int32 {
-		return int32(7)
-	}}
-	_ = TH_0.O_assertEqual(any(int32(21)), any(V_prog(T_15)), rt.Sp("Main.kelp", 1015, 55, 3, 1059, 55, 47))
-	T_16 := &H_Ask{O_ask: func() int32 {
-		return int32(1)
-	}}
-	result_7 := V_prog(T_16)
-	var T_17 int32
+	var T_17 int64
+	T_18 := &H_Ask{
+		O_ask: func() int64 {
+			return int64(7)
+		},
+	}
+	T_17 = V_prog(T_18)
+	_ = TH_0.O_assertEqual(any(int64(21)), any(T_17), rt.Sp("Main.kelp", 1011, 55, 3, 1064, 55, 56))
+	var r_9 int64
+	T_20 := &H_Ask{
+		O_ask: func() int64 {
+			return int64(1)
+		},
+	}
+	result_7 := V_prog(T_20)
 	total_8 := result_7
-	T_17 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(total_8, int32(10))
-	r_9 := T_17
-	_ = TH_0.O_assertEqual(any(int32(30)), any(r_9), rt.Sp("Main.kelp", 1132, 60, 3, 1150, 60, 21))
-	T_18 := &H_Ask{O_ask: func() int32 {
-		return int32(10)
-	}}
-	T_20 := &H_Ask{O_ask: func() int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(T_18.O_ask(), int32(1))
-	}}
-	nested_10 := V_prog(T_20)
-	return TH_0.O_assertEqual(any(int32(33)), any(nested_10), rt.Sp("Main.kelp", 1283, 65, 3, 1306, 65, 26))
+	r_9 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(total_8, int64(10))
+	_ = TH_0.O_assertEqual(any(int64(30)), any(r_9), rt.Sp("Main.kelp", 1141, 60, 3, 1164, 60, 26))
+	var nested_10 int64
+	T_22 := &H_Ask{
+		O_ask: func() int64 {
+			return int64(10)
+		},
+	}
+	var T_24 int64
+	T_25 := &H_Ask{
+		O_ask: func() int64 {
+			return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(T_22.O_ask(), int64(1))
+		},
+	}
+	T_24 = V_prog(T_25)
+	nested_10 = T_24
+	return TH_0.O_assertEqual(any(int64(33)), any(nested_10), rt.Sp("Main.kelp", 1309, 65, 3, 1337, 65, 31))
 }
 
 func V_multipleEffects(TH_0 *rt.H_Test) struct{} {
-	T_21 := rt.Push(nil, "Std.Prelude.Test", TH_0)
-	T_24 := LStd_Prelude.V_runState[string, int32](T_21, "", func(ctx *rt.Ctx) int32 {
-		T_22 := &H_Ask{O_ask: func() int32 {
-			return int32(5)
-		}}
-		T_23 := &H_Log{O_log: func(line_11 string) struct{} {
-			return rt.Get[*rt.H_State[string]](ctx, "Std.Prelude.State").O_put(LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(rt.Get[*rt.H_State[string]](ctx, "Std.Prelude.State").O_get(), LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(line_11, ";")))
-		}}
-		return V_logged(T_22, T_23)
+	T_27 := rt.Push(nil, "Std.Prelude.Test", TH_0)
+	T_33 := LStd_Prelude.V_runState[string, int64](T_27, "", func(ctx *rt.Ctx) int64 {
+		T_28 := rt.Get[*rt.H_State[string]](ctx, "Std.Prelude.State")
+		T_30 := &H_Ask{
+			O_ask: func() int64 {
+				return int64(5)
+			},
+		}
+		T_31 := &H_Log{
+			O_log: func(line_11 string) struct{} {
+				return T_28.O_update(func(text_12 string) string {
+					return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(text_12, LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(line_11, ";"))
+				})
+			},
+		}
+		return V_logged(T_30, T_31)
 	})
-	n_12 := T_24.F0
-	lines_13 := T_24.F1
-	_ = TH_0.O_assertEqual(any(int32(5)), any(n_12), rt.Sp("Main.kelp", 1464, 73, 3, 1481, 73, 20))
-	return TH_0.O_assertEqual(any("start;got 5;"), any(lines_13), rt.Sp("Main.kelp", 1484, 74, 3, 1518, 74, 37))
+	n_13 := T_33.F0
+	lines_14 := T_33.F1
+	_ = TH_0.O_assertEqual(any(int64(5)), any(n_13), rt.Sp("Main.kelp", 1510, 73, 3, 1532, 73, 25))
+	return TH_0.O_assertEqual(any("start;got 5;"), any(lines_14), rt.Sp("Main.kelp", 1535, 74, 3, 1574, 74, 42))
 }
 
 func V_aborts(TH_0 *rt.H_Test) struct{} {
-	T_25 := &rt.Frame{}
-	T_27 := &H_Exc{O_raise: func(e_14 int32) any {
-		return rt.Abort[any](T_25, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0negate(e_14), int32(2)))
-	}}
-	_ = TH_0.O_assertEqual(any(int32(10)), any(rt.Handle(T_25, func() int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(V_check(T_27, int32(-5)), int32(2))
-	})), rt.Sp("Main.kelp", 1552, 78, 3, 1617, 78, 68))
-	T_29 := &rt.Frame{}
-	T_30 := &H_Exc{O_raise: func(e_15 int32) any {
-		return rt.Abort[any](T_29, int32(0))
-	}}
-	_ = TH_0.O_assertEqual(any(int32(7)), any(rt.Handle(T_29, func() int32 {
-		return V_check(T_30, int32(7))
-	})), rt.Sp("Main.kelp", 1620, 79, 3, 1674, 79, 57))
-	T_31 := &rt.Frame{}
-	T_32 := &H_Exc{O_raise: func(e_16 int32) any {
-		return rt.Abort[any](T_31, int32(-1))
-	}}
-	_ = TH_0.O_assertEqual(any(int32(104)), any(rt.Handle(T_31, func() int32 {
-		return V_depth(T_32, int32(4))
-	})), rt.Sp("Main.kelp", 1677, 80, 3, 1734, 80, 60))
-	T_33 := &rt.Frame{}
-	T_35 := &H_Exc{O_raise: func(e_17 int32) any {
-		return rt.Abort[any](T_33, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(e_17, int32(2)))
-	}}
-	crossed_18 := rt.Handle(T_33, func() int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_askedCheck(T_35), int32(100))
+	var T_35 int64
+	T_36 := &rt.Frame[int64]{}
+	T_37 := &H_Exc{
+		O_raise: func(e_15 int64) any {
+			return rt.Abort[any](T_36, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0negate(e_15), int64(2)))
+		},
+	}
+	T_39, T_40 := rt.Handle(T_36, func() int64 {
+		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(V_check(T_37, int64(-5)), int64(2))
 	})
-	return TH_0.O_assertEqual(any(int32(-6)), any(crossed_18), rt.Sp("Main.kelp", 1863, 85, 3, 1887, 85, 27))
+	if T_40 {
+		T_35 = T_39
+	} else {
+		T_35 = T_36.Value
+	}
+	_ = TH_0.O_assertEqual(any(int64(10)), any(T_35), rt.Sp("Main.kelp", 1597, 78, 3, 1671, 78, 77))
+	var T_41 int64
+	T_42 := &rt.Frame[int64]{}
+	T_43 := &H_Exc{
+		O_raise: func(_ int64) any {
+			return rt.Abort[any](T_42, int64(0))
+		},
+	}
+	T_45, T_46 := rt.Handle(T_42, func() int64 {
+		return V_check(T_43, int64(7))
+	})
+	if T_46 {
+		T_41 = T_45
+	} else {
+		T_41 = T_42.Value
+	}
+	_ = TH_0.O_assertEqual(any(int64(7)), any(T_41), rt.Sp("Main.kelp", 1674, 79, 3, 1737, 79, 66))
+	var T_47 int64
+	T_48 := &rt.Frame[int64]{}
+	T_49 := &H_Exc{
+		O_raise: func(_ int64) any {
+			return rt.Abort[any](T_48, int64(-1))
+		},
+	}
+	T_51, T_52 := rt.Handle(T_48, func() int64 {
+		return V_depth(T_49, int64(4))
+	})
+	if T_52 {
+		T_47 = T_51
+	} else {
+		T_47 = T_48.Value
+	}
+	_ = TH_0.O_assertEqual(any(int64(104)), any(T_47), rt.Sp("Main.kelp", 1740, 80, 3, 1806, 80, 69))
+	var crossed_19 int64
+	T_53 := &rt.Frame[int64]{}
+	T_54 := &H_Exc{
+		O_raise: func(e_18 int64) any {
+			return rt.Abort[any](T_53, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(e_18, int64(2)))
+		},
+	}
+	T_56, T_57 := rt.Handle(T_53, func() int64 {
+		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_askedCheck(T_54), int64(100))
+	})
+	if T_57 {
+		crossed_19 = T_56
+	} else {
+		crossed_19 = T_53.Value
+	}
+	return TH_0.O_assertEqual(any(int64(-6)), any(crossed_19), rt.Sp("Main.kelp", 1939, 85, 3, 1968, 85, 32))
 }
 
 func V_effectfulLambdas(TH_0 *rt.H_Test) struct{} {
-	T_37 := &H_Ask{O_ask: func() int32 {
-		return int32(10)
-	}}
-	T_38 := rt.Push(rt.Push(nil, "Std.Prelude.Test", TH_0), "Main.Ask", T_37)
-	xs_20 := LStd_Prelude.V_arrayMap[int32, int32](T_38, []int32{int32(1), int32(2), int32(3)}, func(ctx *rt.Ctx, x_19 int32) int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_19, rt.Get[*H_Ask](ctx, "Main.Ask").O_ask())
-	})
-	_ = TH_0.O_assertEqual(any([]int32{int32(11), int32(12), int32(13)}), any(xs_20), rt.Sp("Main.kelp", 2004, 92, 3, 2033, 92, 32))
-	T_39 := &H_Tick{O_tick: func() int32 {
-		return int32(2)
-	}}
-	T_40 := rt.Push(rt.Push(nil, "Std.Prelude.Test", TH_0), "Main.Tick", T_39)
-	total_23 := LStd_Prelude.V_arrayFold[int32, int32](T_40, []int32{int32(1), int32(2), int32(3)}, int32(0), func(ctx *rt.Ctx, acc_21 int32, x_22 int32) int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(acc_21, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_22, rt.Get[*H_Tick](ctx, "Main.Tick").O_tick()))
-	})
-	_ = TH_0.O_assertEqual(any(int32(12)), any(total_23), rt.Sp("Main.kelp", 2128, 96, 3, 2150, 96, 25))
-	f_25 := func(ctx *rt.Ctx, y_24 int32) int32 {
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(y_24, rt.Get[*H_Ask](ctx, "Main.Ask").O_ask())
+	T_58 := rt.Push(nil, "Std.Prelude.Test", TH_0)
+	var xs_21 []int64
+	T_59 := &H_Ask{
+		O_ask: func() int64 {
+			return int64(10)
+		},
 	}
-	T_41 := &H_Ask{O_ask: func() int32 {
-		return int32(100)
-	}}
-	T_42 := rt.Push(rt.Push(nil, "Std.Prelude.Test", TH_0), "Main.Ask", T_41)
-	_ = TH_0.O_assertEqual(any(int32(101)), any(f_25(T_42, int32(1))), rt.Sp("Main.kelp", 2240, 99, 3, 2285, 99, 48))
-	T_43 := &H_Ask{O_ask: func() int32 {
-		return int32(200)
-	}}
-	T_44 := rt.Push(rt.Push(nil, "Std.Prelude.Test", TH_0), "Main.Ask", T_43)
-	return TH_0.O_assertEqual(any(int32(201)), any(f_25(T_44, int32(1))), rt.Sp("Main.kelp", 2288, 100, 3, 2333, 100, 48))
+	T_60 := rt.Push(T_58, "Main.Ask", T_59)
+	xs_21 = LStd_Prelude.V_arrayMap[int64, int64](T_60, []int64{int64(1), int64(2), int64(3)}, func(ctx *rt.Ctx, x_20 int64) int64 {
+		T_61 := rt.Get[*H_Ask](ctx, "Main.Ask")
+		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_20, T_61.O_ask())
+	})
+	_ = TH_0.O_assertEqual(any([]int64{int64(11), int64(12), int64(13)}), any(xs_21), rt.Sp("Main.kelp", 2082, 92, 3, 2116, 92, 37))
+	var total_24 int64
+	T_63 := &H_Tick{
+		O_tick: func() int64 {
+			return int64(2)
+		},
+	}
+	T_64 := rt.Push(T_58, "Main.Tick", T_63)
+	total_24 = LStd_Prelude.V_arrayFold[int64, int64](T_64, []int64{int64(1), int64(2), int64(3)}, int64(0), func(ctx *rt.Ctx, acc_22 int64, x_23 int64) int64 {
+		T_65 := rt.Get[*H_Tick](ctx, "Main.Tick")
+		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(acc_22, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_23, T_65.O_tick()))
+	})
+	_ = TH_0.O_assertEqual(any(int64(12)), any(total_24), rt.Sp("Main.kelp", 2221, 96, 3, 2248, 96, 30))
+	f_25 := func(ctx *rt.Ctx, y_26 int64) int64 {
+		T_67 := rt.Get[*H_Ask](ctx, "Main.Ask")
+		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(y_26, T_67.O_ask())
+	}
+	var T_69 int64
+	T_70 := &H_Ask{
+		O_ask: func() int64 {
+			return int64(100)
+		},
+	}
+	T_71 := rt.Push(T_58, "Main.Ask", T_70)
+	T_69 = f_25(T_71, int64(1))
+	_ = TH_0.O_assertEqual(any(int64(101)), any(T_69), rt.Sp("Main.kelp", 2342, 99, 3, 2396, 99, 57))
+	var T_72 int64
+	T_73 := &H_Ask{
+		O_ask: func() int64 {
+			return int64(200)
+		},
+	}
+	T_74 := rt.Push(T_58, "Main.Ask", T_73)
+	T_72 = f_25(T_74, int64(1))
+	return TH_0.O_assertEqual(any(int64(201)), any(T_72), rt.Sp("Main.kelp", 2399, 100, 3, 2453, 100, 57))
 }
 
 func V_stateAndFail(TH_0 *rt.H_Test) struct{} {
-	T_45 := rt.Push(nil, "Std.Prelude.Test", TH_0)
-	T_46 := LStd_Prelude.V_runState[int32, int32](T_45, int32(10), func(ctx *rt.Ctx) int32 {
-		_ = rt.Get[*rt.H_State[int32]](ctx, "Std.Prelude.State").O_put(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(rt.Get[*rt.H_State[int32]](ctx, "Std.Prelude.State").O_get(), int32(2)))
-		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(rt.Get[*rt.H_State[int32]](ctx, "Std.Prelude.State").O_get(), int32(1))
+	T_75 := rt.Push(nil, "Std.Prelude.Test", TH_0)
+	T_78 := LStd_Prelude.V_runState[int64, int64](T_75, int64(10), func(ctx *rt.Ctx) int64 {
+		T_76 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State")
+		_ = T_76.O_update(func(n_27 int64) int64 {
+			return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(n_27, int64(2))
+		})
+		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(T_76.O_get(), int64(1))
 	})
-	r_26 := T_46.F0
-	s_27 := T_46.F1
-	_ = TH_0.O_assertEqual(any(int32(21)), any(r_26), rt.Sp("Main.kelp", 2443, 108, 3, 2461, 108, 21))
-	_ = TH_0.O_assertEqual(any(int32(20)), any(s_27), rt.Sp("Main.kelp", 2464, 109, 3, 2482, 109, 21))
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int32]{Tag: 0, Err_0: "boom"}), any(LStd_Prelude.V_try[int32, string](T_45, func(ctx *rt.Ctx) int32 {
-		return V_failing(rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail"), true)
-	})), rt.Sp("Main.kelp", 2485, 110, 3, 2535, 110, 53))
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int32]{Tag: 1, Ok_0: int32(1)}), any(LStd_Prelude.V_try[int32, string](T_45, func(ctx *rt.Ctx) int32 {
-		return V_failing(rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail"), false)
-	})), rt.Sp("Main.kelp", 2538, 111, 3, 2583, 111, 48))
-	T_47 := LStd_Prelude.V_runState[int32, LStd_Prelude.A_Result[string, int32]](T_45, int32(0), func(ctx *rt.Ctx) LStd_Prelude.A_Result[string, int32] {
-		return LStd_Prelude.V_try[int32, string](ctx, func(ctx *rt.Ctx) int32 {
-			_ = rt.Get[*rt.H_State[int32]](ctx, "Std.Prelude.State").O_put(int32(5))
-			return V_failing(rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail"), true)
+	r_28 := T_78.F0
+	s_29 := T_78.F1
+	_ = TH_0.O_assertEqual(any(int64(21)), any(r_28), rt.Sp("Main.kelp", 2570, 108, 3, 2593, 108, 26))
+	_ = TH_0.O_assertEqual(any(int64(20)), any(s_29), rt.Sp("Main.kelp", 2596, 109, 3, 2619, 109, 26))
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 0, Err_0: "boom"}), any(LStd_Prelude.V_try[int64, string](T_75, func(ctx *rt.Ctx) int64 {
+		T_79 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail")
+		return V_failing(T_79, true)
+	})), rt.Sp("Main.kelp", 2622, 110, 3, 2677, 110, 58))
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 1, Ok_0: int64(1)}), any(LStd_Prelude.V_try[int64, string](T_75, func(ctx *rt.Ctx) int64 {
+		T_81 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail")
+		return V_failing(T_81, false)
+	})), rt.Sp("Main.kelp", 2680, 111, 3, 2730, 111, 53))
+	T_88 := LStd_Prelude.V_runState[int64, LStd_Prelude.A_Result[string, int64]](T_75, int64(0), func(ctx *rt.Ctx) LStd_Prelude.A_Result[string, int64] {
+		return LStd_Prelude.V_try[int64, string](ctx, func(ctx *rt.Ctx) int64 {
+			T_85 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail")
+			T_86 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State")
+			_ = T_86.O_update(func(old_30 int64) int64 {
+				return int64(5)
+			})
+			return V_failing(T_85, true)
 		})
 	})
-	res_28 := T_47.F0
-	st_29 := T_47.F1
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int32]{Tag: 0, Err_0: "boom"}), any(res_28), rt.Sp("Main.kelp", 2665, 116, 3, 2694, 116, 32))
-	return TH_0.O_assertEqual(any(int32(5)), any(st_29), rt.Sp("Main.kelp", 2697, 117, 3, 2715, 117, 21))
+	res_31 := T_88.F0
+	st_32 := T_88.F1
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 0, Err_0: "boom"}), any(res_31), rt.Sp("Main.kelp", 2830, 116, 3, 2864, 116, 37))
+	return TH_0.O_assertEqual(any(int64(5)), any(st_32), rt.Sp("Main.kelp", 2867, 117, 3, 2890, 117, 26))
 }
 
-func V_failing(TH_0 *LStd_Prelude.H_Fail[string], b_30 bool) int32 {
-	if b_30 {
-		return TH_0.O_fail("boom").(int32)
+func V_failing(TH_0 *LStd_Prelude.H_Fail[string], b_33 bool) int64 {
+	if b_33 {
+		return LStd_Prelude.V_fail[string, int64](TH_0, "boom")
 	} else {
-		return int32(1)
+		return int64(1)
 	}
 }
 
 func V_loops(TH_0 *rt.H_Test) struct{} {
-	T_48 := &H_Tick{O_tick: func() int32 {
-		return int32(1)
-	}}
-	return TH_0.O_assertEqual(any(int32(100000)), any(V_count(T_48, int32(100000), int32(0))), rt.Sp("Main.kelp", 2828, 125, 3, 2887, 125, 62))
+	var T_91 int64
+	T_92 := &H_Tick{
+		O_tick: func() int64 {
+			return int64(1)
+		},
+	}
+	T_91 = V_count(T_92, int64(100000), int64(0))
+	return TH_0.O_assertEqual(any(int64(100000)), any(T_91), rt.Sp("Main.kelp", 2986, 125, 3, 3055, 125, 72))
 }
 
 func V_userTestHandler(TH_0 *rt.H_Test) struct{} {
-	T_49 := &rt.H_Test{O_assert: func(c_31 bool, _ rt.Span) struct{} {
-		return struct{}{}
-	}, O_assertEqual: func(x_32 any, y_33 any, _ rt.Span) struct{} {
-		return struct{}{}
-	}}
-	inner_34 := V_quietly(T_49)
-	return TH_0.O_assertEqual(any(struct{}{}), any(inner_34), rt.Sp("Main.kelp", 3086, 134, 3, 3108, 134, 25))
+	var inner_37 struct{}
+	T_95 := &rt.H_Test{
+		O_assert: func(_ bool, _ rt.Span) struct{} {
+			return struct{}{}
+		},
+		O_assertEqual: func(_ any, _ any, _ rt.Span) struct{} {
+			return struct{}{}
+		},
+	}
+	inner_37 = V_quietly(T_95)
+	return TH_0.O_assertEqual(any(struct{}{}), any(inner_37), rt.Sp("Main.kelp", 3253, 134, 3, 3280, 134, 30))
 }
 
 func V_quietly(TH_0 *rt.H_Test) struct{} {
-	return TH_0.O_assert(false, rt.Sp("Main.kelp", 3143, 138, 3, 3156, 138, 16))
+	return TH_0.O_assert(false, rt.Sp("Main.kelp", 3304, 138, 3, 3322, 138, 21))
 }
 
 var T_tests = []rt.Test{
-	{Module: "Main", Name: "handlers", Pure: true, Span: rt.Sp("Main.kelp", 983, 54, 1, 1308, 66, 2), Fn: V_handlers},
-	{Module: "Main", Name: "multipleEffects", Pure: true, Span: rt.Sp("Main.kelp", 1310, 68, 1, 1520, 75, 2), Fn: V_multipleEffects},
-	{Module: "Main", Name: "aborts", Pure: true, Span: rt.Sp("Main.kelp", 1522, 77, 1, 1889, 86, 2), Fn: V_aborts},
-	{Module: "Main", Name: "effectfulLambdas", Pure: true, Span: rt.Sp("Main.kelp", 1891, 88, 1, 2335, 101, 2), Fn: V_effectfulLambdas},
-	{Module: "Main", Name: "stateAndFail", Pure: true, Span: rt.Sp("Main.kelp", 2337, 103, 1, 2717, 118, 2), Fn: V_stateAndFail},
-	{Module: "Main", Name: "loops", Pure: true, Span: rt.Sp("Main.kelp", 2799, 124, 1, 2889, 126, 2), Fn: V_loops},
-	{Module: "Main", Name: "userTestHandler", Pure: true, Span: rt.Sp("Main.kelp", 2966, 129, 1, 3110, 135, 2), Fn: V_userTestHandler},
-	{Module: "Main", Name: "quietly", Pure: true, Span: rt.Sp("Main.kelp", 3112, 137, 1, 3158, 139, 2), Fn: V_quietly},
+	{Module: "Main", Name: "handlers", Pure: true, Span: rt.Sp("Main.kelp", 990, 54, 1, 1339, 66, 2), Fn: V_handlers},
+	{Module: "Main", Name: "multipleEffects", Pure: true, Span: rt.Sp("Main.kelp", 1341, 68, 1, 1576, 75, 2), Fn: V_multipleEffects},
+	{Module: "Main", Name: "aborts", Pure: true, Span: rt.Sp("Main.kelp", 1578, 77, 1, 1970, 86, 2), Fn: V_aborts},
+	{Module: "Main", Name: "effectfulLambdas", Pure: true, Span: rt.Sp("Main.kelp", 1972, 88, 1, 2455, 101, 2), Fn: V_effectfulLambdas},
+	{Module: "Main", Name: "stateAndFail", Pure: true, Span: rt.Sp("Main.kelp", 2457, 103, 1, 2892, 118, 2), Fn: V_stateAndFail},
+	{Module: "Main", Name: "loops", Pure: true, Span: rt.Sp("Main.kelp", 2968, 124, 1, 3057, 126, 2), Fn: V_loops},
+	{Module: "Main", Name: "userTestHandler", Pure: true, Span: rt.Sp("Main.kelp", 3134, 129, 1, 3282, 135, 2), Fn: V_userTestHandler},
+	{Module: "Main", Name: "quietly", Pure: true, Span: rt.Sp("Main.kelp", 3284, 137, 1, 3324, 139, 2), Fn: V_quietly},
 }

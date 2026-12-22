@@ -13,10 +13,12 @@ import (
 	"strings"
 )
 
-// Error is a failure detected by the runtime: an unhandled effect, a match
-// that fell through, a nil Go result.
+// Error is a crash detected by the runtime: unreachable, a nil Go result, a
+// literal out of range.
 type Error struct {
 	Msg string
+	// At is where it happened; the zero Span when the stack has to tell.
+	At Span
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -39,7 +41,7 @@ func Literal[T any](at Span, f func() T) T {
 	defer func() {
 		if r := recover(); r != nil {
 			if re, ok := r.(*RangeError); ok {
-				panic(&Error{Msg: at.String() + ": the literal " + strconv.FormatInt(re.Value, 10) + " does not fit in " + re.Type})
+				panic(&Error{Msg: "the literal " + strconv.FormatInt(re.Value, 10) + " does not fit in " + re.Type, At: at})
 			}
 			panic(r)
 		}
@@ -74,59 +76,83 @@ func NilCheck(v any, what string) any {
 	return v
 }
 
-func message(r any) string {
+// Never is the type without values.
+type Never struct{ never }
+
+type never struct{}
+
+// crash describes a recovered panic: the source location, as far as it is
+// known, before the message. foreign is set for a panic raised by Go code,
+// whose Go stack is worth showing. It must be called by the deferred
+// function that recovered.
+func crash(r any) (text string, foreign bool) {
+	loc := ""
 	switch r := r.(type) {
+	case *Error:
+		text = r.Msg
+		if r.At.File != "" {
+			loc = r.At.String()
+		}
+	case *RangeError:
+		text = r.Error()
+	case interface {
+		error
+		abortSignal()
+	}:
+		text = r.Error()
+	case runtime.Error:
+		text = strings.TrimPrefix(r.Error(), "runtime error: ")
 	case error:
-		return r.Error()
-	case string:
-		return r
+		text, foreign = "panic: "+r.Error(), true
+	default:
+		text, foreign = "panic: "+fmt.Sprint(r), true
 	}
-	return fmt.Sprint(r)
+	if loc == "" {
+		loc = kelpLocation()
+	}
+	if loc != "" {
+		text = loc + ": " + text
+	}
+	return text, foreign
 }
 
-func kelpFailure(r any) bool {
-	switch r.(type) {
-	case *Error, abortSignal, *AssertError, *RangeError:
-		return true
-	}
-	return false
-}
-
-// Main runs a program's entry function. A failure prints "error:", the
-// Kelp source location of the failing code when it is not part of the
-// message, and the message on stderr, and the program exits with status 1;
-// a foreign Go panic prints its Go stack too.
-func Main(f func() struct{}) {
+// Main runs a program's entry function. A crash prints "error:", its
+// location and its message on stderr, and the program exits with status 1; a
+// panic raised by Go code prints its Go stack too.
+//
+// projectFromGen is the project's directory relative to the generated
+// code's, for printing locations.
+func Main(projectFromGen string, f func() struct{}) {
+	setProject(projectFromGen)
 	defer func() {
 		r := recover()
 		if r == nil {
 			return
 		}
-		msg := message(r)
-		if loc := kelpLocation(); loc != "" && !strings.HasPrefix(msg, loc) && !hasLocation(msg) {
-			msg = loc + ": " + msg
-		}
-		fmt.Fprintln(os.Stderr, "error: "+msg)
-		if !kelpFailure(r) {
-			if _, runtimeErr := r.(interface{ RuntimeError() }); !runtimeErr {
-				fmt.Fprintf(os.Stderr, "\n%s", debug.Stack())
-			}
+		text, foreign := crash(r)
+		fmt.Fprintln(os.Stderr, "error: "+text)
+		if foreign {
+			fmt.Fprintf(os.Stderr, "\n%s", debug.Stack())
 		}
 		os.Exit(1)
 	}()
 	f()
 }
 
-// hasLocation reports whether a message starts with "file.kelp:line".
-func hasLocation(msg string) bool {
-	i := strings.Index(msg, ".kelp:")
-	return i > 0 && !strings.ContainsAny(msg[:i], " \n")
+// project is the directory of the project's sources when it was compiled.
+var project string
+
+func setProject(fromGen string) {
+	if _, file, _, ok := runtime.Caller(0); ok {
+		project = filepath.Join(filepath.Dir(filepath.Dir(file)), filepath.FromSlash(fromGen))
+	}
 }
 
 // kelpLocation returns "file:line" of the innermost frame of the current
 // goroutine's stack that the //line directives of emitted code map to a
 // Kelp source file of the program (standard library frames only when there
-// is no other), relative to the working directory when possible.
+// is no other), named as in the compiler's messages: relative to the
+// project.
 func kelpLocation() string {
 	pcs := make([]uintptr, 128)
 	n := runtime.Callers(2, pcs)
@@ -141,10 +167,8 @@ func kelpLocation() string {
 				}
 			} else {
 				file := fr.File
-				if wd, err := os.Getwd(); err == nil {
-					if rel, err := filepath.Rel(wd, file); err == nil && !strings.HasPrefix(rel, "..") {
-						file = rel
-					}
+				if rel, err := filepath.Rel(project, file); err == nil && project != "" {
+					file = filepath.ToSlash(rel)
 				}
 				return file + ":" + strconv.Itoa(fr.Line)
 			}
@@ -189,8 +213,12 @@ type H_Test struct {
 
 // H_State is the handler of Std.Prelude.State<s>.
 type H_State[S any] struct {
-	O_get func() S
-	O_put func(S) struct{}
+	O_get    func() S
+	O_update func(change func(S) S) struct{}
+	O_modify func(change func(S) struct {
+		F0 any
+		F1 S
+	}) any
 }
 
 // Test is one test of a module: a function without parameters that
@@ -244,8 +272,9 @@ type TestResult struct {
 
 // RunTests runs the tests in order, each isolated with recover and given
 // TestHandler, printing one JSON TestResult per test on stdout. It exits
-// with status 1 if any test failed.
-func RunTests(groups ...[]Test) {
+// with status 1 if any test failed. projectFromGen is as in Main.
+func RunTests(projectFromGen string, groups ...[]Test) {
+	setProject(projectFromGen)
 	if !runTests(os.Stdout, groups) {
 		os.Exit(1)
 	}
@@ -283,9 +312,10 @@ func RunTest(t Test) (r TestResult) {
 			r.Message, r.Span = a.Msg, a.Span
 			return
 		}
-		r.Message = message(x)
-		if !kelpFailure(x) {
-			r.Message = "panic: " + r.Message + "\n" + trimStack(debug.Stack())
+		text, foreign := crash(x)
+		r.Message = text
+		if foreign {
+			r.Message += "\n" + trimStack(debug.Stack())
 		}
 	}()
 	t.Fn(TestHandler)

@@ -13,7 +13,7 @@ import (
 	"kelp/internal/core"
 )
 
-// runKelpMain emits mods in the given mode with the program entry, builds
+// runKelpMain emits mods with the program entry, builds
 // and runs it.
 func runKelpMain(t *testing.T, mods []*core.Module) result {
 	t.Helper()
@@ -64,7 +64,7 @@ import Std.Go
 import go "net/url" as Url
 import go "fmt" as Fmt
 
-export { Go } main() -> Unit {
+main[Go]() {
   match try(() -> Url.Parse("http://example.com/x")) {
     Ok(u) -> {
       info = u.User
@@ -75,12 +75,10 @@ export { Go } main() -> Unit {
   }
 }
 `})
-	func() {
-		r := runKelpMain(t, mods)
-		if r.code != 1 || !strings.Contains(r.stderr, "User") || !strings.Contains(r.stderr, "nil") || strings.Contains(r.stdout, "not reached") {
-			t.Fatalf("want exit 1 naming the field, got %d\nstdout %q\nstderr %s", r.code, r.stdout, r.stderr)
-		}
-	}()
+	r := runKelpMain(t, mods)
+	if r.code != 1 || !strings.Contains(r.stderr, "User") || !strings.Contains(r.stderr, "nil") || strings.Contains(r.stdout, "not reached") {
+		t.Fatalf("want exit 1 naming the field, got %d\nstdout %q\nstderr %s", r.code, r.stdout, r.stderr)
+	}
 }
 
 func TestForeignPanicsPassThrough(t *testing.T) {
@@ -90,62 +88,59 @@ func TestForeignPanicsPassThrough(t *testing.T) {
 import go "strings" as Strings
 
 effect Exc {
-  raise(Int code) -> a
+  a raise(Int code)
 }
 
 effect Ask {
-  ask() -> Int
+  Int ask()
 }
 
-export { Go } main() -> Unit {
-  n = match (match Strings.Repeat("x", -1) { ask() -> 0 }) {
-    raise(e) -> abort ""
+main[Go]() {
+  n = match (match Strings.Repeat("x", -1) { Ask.ask() -> 0 }) {
+    Exc.raise(e) -> abort ""
   }
   _ = n
   ()
 }
 `})
-	func() {
-		r := runKelpMain(t, mods)
-		if r.code != 1 || !strings.Contains(r.stderr, "panic: strings: negative Repeat count") {
-			t.Fatalf("want the Go panic reported, got %d\nstderr %s", r.code, r.stderr)
-		}
-	}()
+	r := runKelpMain(t, mods)
+	if r.code != 1 || !strings.Contains(r.stderr, "error: Main.kelp:13: panic: strings: negative Repeat count") {
+		t.Fatalf("want the Go panic reported, got %d\nstderr %s", r.code, r.stderr)
+	}
 }
 
 func TestRunnerReports(t *testing.T) {
 	goTool(t)
 	t.Parallel()
 	mods := compileKelp(t, map[string]string{"Main": `
-type T {
-  A(Int),
-  B
+type T = A(Int) | B
+
+type User(String name, Int age)
+
+passes[Test]() {
+  Test.assert(1 < 2)
 }
 
-effect Exc {
-  raise(Int code) -> a
+failsAssert[Test]() {
+  Test.assert(2 < 1)
 }
 
-{ Test } passes() -> Unit {
-  assert(1 < 2)
+failsEqual[Test]() {
+  Test.assertEqual([A(1), B], [A(2), B])
 }
 
-{ Test } failsAssert() -> Unit {
-  assert(2 < 1)
+failsRecord[Test]() {
+  Test.assertEqual((name = "Ann", age = 3), (name = "Bob", age = 3))
 }
 
-{ Test } failsEqual() -> Unit {
-  assertEqual([A(1), B], [A(2), B])
+failsUser[Test]() {
+  Test.assertEqual(User(name = "Ann", age = 3), User(name = "Ann", age = 4))
 }
 
-{ Test } failsRecord() -> Unit {
-  assertEqual({ name = "Ann", age = 3 }, { name = "Bob", age = 3 })
-}
-
-{ Test } crashes() -> Unit {
+crashes[Test]() {
   xs = [1]
-  n = match arrayGet(xs, 5) { raise(e) -> abort 0 }
-  assertEqual(0, n)
+  n = arrayGet(xs, 5)
+  Test.assertEqual(0, n)
 }
 `})
 	func() {
@@ -154,11 +149,12 @@ effect Exc {
 			test, status, msg string
 			line              int
 		}{
-			{"passes", "pass", "", 11},
-			{"failsAssert", "fail", "assertion failed", 16},
-			{"failsEqual", "fail", "assertEqual failed\n  expected: [A(1), B]\n  actual:   [A(2), B]", 20},
-			{"failsRecord", "fail", "assertEqual failed\n  expected: { age = 3, name = \"Ann\" }\n  actual:   { age = 3, name = \"Bob\" }", 24},
-			{"crashes", "fail", "index out of range [5] with length 1", 27},
+			{"passes", "pass", "", 6},
+			{"failsAssert", "fail", "assertion failed", 11},
+			{"failsEqual", "fail", "assertEqual failed\n  expected: [A(1), B]\n  actual:   [A(2), B]", 15},
+			{"failsRecord", "fail", "assertEqual failed\n  expected: (age = 3, name = \"Ann\")\n  actual:   (age = 3, name = \"Bob\")", 19},
+			{"failsUser", "fail", "assertEqual failed\n  expected: User(name = \"Ann\", age = 3)\n  actual:   User(name = \"Ann\", age = 4)", 23},
+			{"crashes", "fail", "Main.kelp:28: index out of range [5] with length 1", 26},
 		}
 		if len(res) != len(want) {
 			t.Fatalf("got %d results: %+v", len(res), res)
@@ -172,49 +168,6 @@ effect Exc {
 	}()
 }
 
-// TestOpenQuestionsFailClearly: constructs the typed representation does
-// not cover yet (doc/typed-representation.md, open questions) are reported
-// by the emitter with a message naming them, never as Go that does not
-// build.
-func TestOpenQuestionsFailClearly(t *testing.T) {
-	cases := map[string]struct{ src, want string }{
-		"polymorphic recursion": {`
-type Nested<a> {
-  Flat(a),
-  Deeper(Nested<(a, a)>)
-}
-
-depth(Nested<a> n) -> Int {
-  match n {
-    Flat(_) -> 0,
-    Deeper(m) -> 1 + depth(m)
-  }
-}
-`, "polymorphic recursion"},
-		"own constraint through a dictionary": {`
-class Container<f> {
-  { Show<a> } describeAll(f<a> values) -> String
-}
-
-{ Container<f> } twice(f<Int> xs) -> String {
-  describeAll(xs) ++ describeAll(xs)
-}
-`, "class constraint on a variable of its own"},
-	}
-	for name, c := range cases {
-		mods := compileKelp(t, map[string]string{"Main": c.src})
-		var err error
-		for _, m := range mods {
-			if m.Name == "Main" {
-				_, err = Module(m, opts())
-			}
-		}
-		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "open question") {
-			t.Errorf("%s: got %v", name, err)
-		}
-	}
-}
-
 // TestLiteralRangeAtRunTime: an integer literal whose type is known only
 // at run time stops the program at the literal when it does not fit.
 func TestLiteralRangeAtRunTime(t *testing.T) {
@@ -223,47 +176,169 @@ func TestLiteralRangeAtRunTime(t *testing.T) {
 	mods := compileKelp(t, map[string]string{"Main": `
 import go "fmt" as Fmt
 
-{ Num<a> } big() -> a {
+a big[Num<a>]() {
   5000000000
 }
 
-{ Go } say(String line) -> Unit {
+say[Go](String line) {
   match try(() -> Fmt.Println(line)) {
     Ok(_) -> (),
     Err(_) -> ()
   }
 }
 
-export { Go } main() -> Unit {
-  Int64 fits = big()
-  say(show(fits))
-  Int fails = big()
-  say(show(fails))
+main[Go]() {
+  Int fits = big()
+  say(Show.show(fits))
+  Int32 fails = big()
+  say(Show.show(fails))
 }
 `})
 	r := runKelpMain(t, mods)
-	if r.code != 1 || r.stdout != "5000000000\n" || !strings.Contains(r.stderr, "error: Main.kelp:5:3: the literal 5000000000 does not fit in Int") {
+	if r.code != 1 || r.stdout != "5000000000\n" || !strings.Contains(r.stderr, "error: Main.kelp:5:3: the literal 5000000000 does not fit in Int32") {
 		t.Fatalf("exit %d\nstdout %q\nstderr %s", r.code, r.stdout, r.stderr)
 	}
 }
 
-// TestRuntimeFailureLocation: a runtime failure prints its message with
-// the Kelp location and exits with status 1.
-func TestRuntimeFailureLocation(t *testing.T) {
+// TestCrashes: a crash prints its location and message and exits with
+// status 1 (SPEC.md section 15).
+func TestCrashes(t *testing.T) {
 	goTool(t)
-	t.Parallel()
-	mods := compileKelp(t, map[string]string{"Main": `
-divide(Int a, Int b) -> Int {
+	cases := []struct{ name, src, want string }{
+		{"division", `
+Int divide(Int a, Int b) {
   a / b
 }
 
-export { Go } main() -> Unit {
+main[Go]() {
   _ = divide(1, 0)
+  ()
+}
+`, "error: Main.kelp:3: integer divide by zero\n"},
+		{"remainder of Int32", `
+main[Go]() {
+  Int32 zero = 0
+  Int32 n = 5 % zero
+  _ = n
+  ()
+}
+`, "error: Main.kelp:4: integer divide by zero\n"},
+		{"inside a statement of several lines", `
+Int add(Int a, Int b) {
+  a + b
+}
+
+main[Go]() {
+  zero = arrayLength([()]) - 1
+  _ = add(
+    arrayFold([1, 2], 0, (a, b) -> a + b),
+    add(
+      1 / 1,
+      7 / zero
+    )
+  )
+  ()
+}
+`, "error: Main.kelp:12: integer divide by zero\n"},
+		{"after a function on the same line", `
+Int apply(Int fn(Int) f, Int x) {
+  f(x)
+}
+
+main[Go]() {
+  zero = arrayLength([()]) - 1
+  _ = apply((x) -> if x > 0 { x } else { 0 }, 1 / zero)
+  ()
+}
+`, "error: Main.kelp:8: integer divide by zero\n"},
+		{"unreachable", `
+Int small(Int n) {
+  if n < 10 { n } else {
+    unreachable("n is always small")
+  }
+}
+
+main[Go]() {
+  _ = small(3)
+  _ = small(30)
+  ()
+}
+`, "error: Main.kelp:4:5: n is always small\n"},
+		{"unreachable as a value", `
+main[Go]() {
+  _ = Functor.map(["one"], unreachable) ++ [1]
+  ()
+}
+`, "error: Main.kelp:3:28: one\n"},
+		{"under a handler that aborts", `
+main[Go]() {
+  r = try(() -> {
+    n = arrayGet([1], 3)
+    if n == 0 { fail("no") } else { n }
+  })
+  _ = r
+  ()
+}
+`, "error: Main.kelp:4: index out of range [3] with length 1\n"},
+		{"explicit fromInt", `
+Int32 narrow(Int n) {
+  Num.fromInt(n)
+}
+
+main[Go]() {
+  _ = narrow(3000000000)
+  ()
+}
+`, "error: Main.kelp:3: the value 3000000000 does not fit in Int32\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := runKelpMain(t, compileKelp(t, map[string]string{"Main": c.src}))
+			if r.code != 1 || r.stderr != c.want {
+				t.Fatalf("exit %d, stderr %q\nwant %q", r.code, r.stderr, c.want)
+			}
+		})
+	}
+}
+
+// TestCallbacks: a Kelp function given to Go, and one that Go calls with nil,
+// which is caught like a nil that Go returns.
+func TestCallbacks(t *testing.T) {
+	goTool(t)
+	t.Parallel()
+	mods := compileKelp(t, map[string]string{"Main": `
+import Std.Go
+import go "fmt" as Fmt
+import go "net/http" as Http
+import go "net/http/httptest" as Httptest
+import go "go/ast" as Ast
+import go "strings" as Strings
+
+serve[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
+  writer.WriteHeader(204)
+}
+
+Go.Ptr<Http.ServeMux> newMux[Go]() {
+  mux = Http.NewServeMux()
+  mux.HandleFunc("/", serve)
+  mux
+}
+
+Int status[Go](Go.Ptr<Http.ServeMux> handler) {
+  recorder = Httptest.NewRecorder()
+  handler.ServeHTTP(recorder, Httptest.NewRequest("GET", "/a/b", Strings.NewReader("")))
+  recorder.Code
+}
+
+main[Go]() {
+  _ = try(() -> Fmt.Println(status(newMux())))
+  Ast.Inspect(Ast.NewIdent("x"), (node) -> True)
   ()
 }
 `})
 	r := runKelpMain(t, mods)
-	if r.code != 1 || !strings.Contains(r.stderr, "Main.kelp:3") || !strings.Contains(r.stderr, "integer divide by zero") {
-		t.Fatalf("exit %d\nstderr %s", r.code, r.stderr)
+	if r.code != 1 || r.stdout != "204\n" || !strings.Contains(r.stderr, "error: Main.kelp:28: Go returned nil: parameter 1 of a callback") {
+		t.Fatalf("exit %d\nstdout %q\nstderr %s", r.code, r.stdout, r.stderr)
 	}
 }

@@ -67,3 +67,15 @@ evaluationOrder[Test]() {
   Test.assertEqual(10, r.b)
   Test.assertEqual(11, r.a)
 }
+
+// Larger than the by-value threshold, so held by pointer.
+type Wide(String a, String b, String c, String d, String e, Int n)
+
+largeProducts[Test]() {
+  w = Wide(a = "a", b = "b", c = "c", d = "d", e = "e", n = 1)
+  v = Wide(...w, n = w.n + 1, a = "z")
+  Test.assertEqual("a", w.a)
+  Test.assertEqual(1, w.n)
+  Test.assertEqual("z2", v.a ++ Show.show(v.n))
+  Test.assertEqual(Wide(...w, a = "z", n = 2), v)
+}

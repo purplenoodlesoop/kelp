@@ -35,10 +35,3 @@ func MapSlice[A, B any](xs []A, f func(A) B) []B {
 	}
 	return out
 }
-
-// Field is the evidence passed for one label of an open record row: how to
-// read and replace that field in the concrete record type R.
-type Field[R, T any] struct {
-	Get func(R) T
-	Set func(R, T) R
-}

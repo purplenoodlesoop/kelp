@@ -62,7 +62,7 @@ func TestDeterministicAndFormatted(t *testing.T) {
 // $std/...; NoLineDirectives turns them off.
 func TestLineDirectives(t *testing.T) {
 	mods := compileKelp(t, map[string]string{"Main": `
-double(Int x) -> Int {
+Int double(Int x) {
   x * 2
 }
 `})
@@ -119,6 +119,7 @@ func TestErrors(t *testing.T) {
 		"nil expr":    {Name: q, Scheme: fn0, Params: []*core.Var{}, Body: &core.Block{}},
 		"unknown global": {Name: q, Scheme: fn0, Params: []*core.Var{},
 			Body: &core.Call{Fn: &core.Global{Name: types.QName{Module: "Main", Name: "g"}, Arity: 0}}},
+		"unknown effect": {Name: q, Scheme: fn0, Params: []*core.Var{}, Body: &core.Perform{Effect: types.QName{Module: "Main", Name: "Nope"}}},
 		"unknown type": {Name: q, Scheme: types.Mono(&types.Func{Result: &types.Con{Name: types.QName{Module: "Main", Name: "Nope"}}, Effects: types.PureRow()}),
 			Params: []*core.Var{}, Body: unit},
 	}
@@ -144,7 +145,7 @@ func TestRuntimeFiles(t *testing.T) {
 		}
 		names[f.Path] = true
 	}
-	for _, want := range []string{"rt/ctx.go", "rt/prelude.go", "rt/prog.go", "rt/show.go"} {
+	for _, want := range []string{"rt/ctx.go", "rt/prelude.go", "rt/prog.go", "rt/show.go", "rt/unbox.go"} {
 		if !names[want] {
 			t.Errorf("missing %s", want)
 		}
@@ -159,7 +160,7 @@ func TestImportsExactlyNamedPackages(t *testing.T) {
 import Std.Go
 import go "net/http" as Http
 
-{ Go } path(Go.Ptr<Http.Request> request) -> String {
+String path[Go](Go.Ptr<Http.Request> request) {
   request.URL.Path
 }
 `})
@@ -182,7 +183,7 @@ import go "net/http" as Http
 // standard library with testdata/golden. Run with -update to rewrite.
 func TestGolden(t *testing.T) {
 	progs := corpusPrograms(t)
-	cases := map[string]string{"variants": "Main", "records": "Main", "effects": "Main", "classes": "Main", "gointerop": "Main", "prelude": "Std.Prelude"}
+	cases := map[string]string{"variants": "Main", "records": "Main", "effects": "Main", "classes": "Main", "gointerop": "Main", "tailcalls": "Main", "polyrec": "Main", "prelude": "Std.Prelude"}
 	for name, module := range cases {
 		files := progs[name]
 		if files == nil {
