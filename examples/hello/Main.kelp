@@ -1,9 +1,9 @@
-/// Prints a greeting that Go's `strings` package puts together.
+/// Prints a greeting, in capitals that Go's `strings` package makes.
 
 import Std.Process
 import go "strings" as Strings
 
 main[Go]() {
-  banner = Strings.Repeat("=", 3)
-  Process.print("${banner} ${Strings.ToUpper("hello from kelp")} ${banner}")
+  greeting = Strings.ToUpper("hello from kelp")
+  Process.print("=== ${greeting} ===")
 }
