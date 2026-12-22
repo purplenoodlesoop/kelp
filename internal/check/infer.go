@@ -92,6 +92,7 @@ const (
 	originMethod
 	originExpected
 	originCallback
+	originGuard
 )
 
 // ambOrigin says where an ambient row comes from, for diagnostics.
@@ -1072,12 +1073,16 @@ func (c *checker) resultArms(x *ctx, as []syntax.Arm, st types.Type, want types.
 			pat := c.pattern(x, a.Pattern, st, binds)
 			inner := *x
 			inner.env = c.bindAll(x.env, binds, []syntax.Pattern{a.Pattern})
+			var guard core.Expr
 			if a.Guard != nil {
-				c.add(notBuilt(a.Guard.Span(), "a guard on a match arm"))
-				c.infer(&inner, a.Guard)
-				pat = badPattern(a.Pattern.Span())
+				// Whether an arm is taken must not have effects.
+				g := inner
+				g.amb = types.PureRow()
+				g.origin = &ambOrigin{kind: originGuard, span: a.Guard.Span()}
+				g.clause, g.lambdaInClause = nil, false
+				guard = c.check(&g, a.Guard, types.Bool)
 			}
-			arms = append(arms, &core.Arm{Span: a.Span(), Pat: pat, Body: body(&inner, a.Body)})
+			arms = append(arms, &core.Arm{Span: a.Span(), Pat: pat, Guard: guard, Body: body(&inner, a.Body)})
 		case *syntax.ElseArm:
 			inner := *x
 			var pat core.Pattern = &core.PWild{Info: core.Info{Span: a.Span(), Type: st}}

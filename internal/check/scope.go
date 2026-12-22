@@ -7,6 +7,7 @@ import (
 
 	"kelp/internal/core"
 	"kelp/internal/diag"
+	"kelp/internal/goimport"
 	"kelp/internal/iface"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
@@ -278,6 +279,16 @@ func firstImport(m *syntax.Module) diag.Span {
 		return m.Imports[0].Span()
 	}
 	return m.Span()
+}
+
+// goInfo answers questions about Go types. A module without Go imports may
+// have no importer; it can still name Go.Error, Go.Any and the basic types,
+// which the empty table knows.
+func (c *checker) goInfo() goimport.Importer {
+	if c.cfg.Go == nil {
+		return &goimport.Fake{}
+	}
+	return c.cfg.Go
 }
 
 func (c *checker) q(name string) types.QName { return types.QName{Module: c.name, Name: name} }

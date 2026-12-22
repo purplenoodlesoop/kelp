@@ -239,7 +239,7 @@ func (f *tfn) let(b *block, l *core.Let) {
 	}
 	p, ok := l.Pat.(*core.PVar)
 	if !ok {
-		f.pat(b, l.Pat, f.atom(b, f.expr(b, l.Value)), true, func(*block) {})
+		f.bindPat(b, l.Pat, f.atom(b, f.expr(b, l.Value)))
 		return
 	}
 	if f.e.lifted[p.Var] != nil {
