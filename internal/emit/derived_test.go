@@ -82,7 +82,7 @@ func TestDerivedWrittenOut(t *testing.T) {
 		mods, _ := compileViews(t, files, goImporter(t))
 		var got []string
 		derive.Trace = func(id types.InstanceID, method, why string) {
-			if !(name == "derivearbitrary" && want[method]) {
+			if !(name == "derivearbitrary" && want[method] || name == "derived" && method == "twice") {
 				got = append(got, id.String()+" "+method+": "+why)
 			}
 		}

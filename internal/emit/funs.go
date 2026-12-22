@@ -86,7 +86,7 @@ func (e *emitter) collectFuns() {
 			if m == nil && in.Derived != nil {
 				continue
 			}
-			if m == nil || !m.Default && m.Body == nil {
+			if m == nil || !m.Default && !m.Viewed && m.Body == nil {
 				e.fail("instance %s lacks method %s", in.Info.ID, mi.Name)
 			}
 			fd := &fundef{
@@ -99,6 +99,9 @@ func (e *emitter) collectFuns() {
 				for i := len(in.Context); i < len(fd.sig.cons); i++ {
 					fd.dicts = append(fd.dicts, &core.DictVar{Name: "dict", ID: i, Constraint: fd.sig.cons[i]})
 				}
+			}
+			if m.Viewed {
+				e.viewed(fd, in, class, mi)
 			}
 			add(fd)
 		}

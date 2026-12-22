@@ -77,6 +77,30 @@ func (e *emitter) viewFunc(in *core.Instance, x *core.Lambda) string {
 	return name + typeArgList(tps)
 }
 
+// viewed gives a method that goes through the view a function that calls the
+// dictionary, for the modules that use the instance.
+func (e *emitter) viewed(fd *fundef, in *core.Instance, class *types.ClassInfo, mi *types.MethodInfo) {
+	at := core.Info{Span: in.Span}
+	typed := func(t types.Type) core.Info { return core.Info{Span: in.Span, Type: t} }
+	fn := fd.sig.fn
+	self := &core.DictInst{ID: in.Info.ID, Module: e.m.Name, Args: dictRefs(in.Context), TypeArgs: varTypes(in.Info.Vars), Derived: in.Info.Type}
+	var f core.Expr = &core.Method{Info: typed(fn), Dict: self, Class: class.Name, Name: mi.Name, Index: mi.Index, TypeArgs: varTypes(mi.Scheme.Vars)}
+	for i := len(in.Context); i < len(fd.sig.cons); i++ {
+		fd.dicts = append(fd.dicts, &core.DictVar{Name: "dict", ID: i, Constraint: fd.sig.cons[i]})
+	}
+	if own := fd.dicts[len(in.Context):]; len(own) > 0 {
+		f = &core.DictApp{Info: typed(fn), Fn: f, Dicts: dictRefs(own)}
+	}
+	call := &core.Call{Info: typed(fn.Result), Fn: f}
+	for i, p := range fn.Params {
+		v := &core.Var{Name: "p", ID: i, Type: p}
+		fd.params = append(fd.params, v)
+		e.used[v] = true
+		call.Args = append(call.Args, &core.Local{Info: typed(p), Var: v})
+	}
+	fd.span, fd.body = at.Span, call
+}
+
 type viewKey struct {
 	fn *core.Lambda
 	// params are the type parameters: an erased variable has none.

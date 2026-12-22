@@ -1,0 +1,44 @@
+// Opaque types have the instances that their module states, and an instance without a body is the
+// one derived from the structure. Shapes is given functions that cannot be written out.
+
+opaque type Pin(Int)
+
+instance Eq<Pin>
+instance Ord<Pin>
+instance Hash<Pin>
+
+opaque type Box<item>(item value, String label) 
+
+instance Eq<Box<x>>[Eq<x>]
+instance Show<Box<x>>[Show<x>]
+
+opaque type Chain = End | Link(Pin pin, Chain next)
+
+instance Eq<Chain>
+
+opaque type Pair<f>(f<Int> left, f<String> right)
+
+instance Eq<Pair<f>>[Eq<f<Int>>, Eq<f<String>>]
+
+Pin pin(Int number) { Pin(number) }
+
+Box<a> box(a value) { Box(value, label = "box") }
+
+Chain chain(Array<Int> numbers) {
+  Foldable.fold(numbers, End, (next, number) -> Link(pin = Pin(number), next))
+}
+
+Pair<Option> pair(Int left, String right) { Pair(left = Some(left), right = Some(right)) }
+
+// A class with a method that goes through the view: it gives a function a part of the view.
+class Twice<a> {
+  Array<a> twice(a value),
+  Int count(a value)
+}
+
+instance Twice<Record<label, fields>> {
+  twice(value) { Functor.map([value, value], (copy) -> copy) },
+  count(value) { 2 }
+}
+
+instance Twice<Box<a>>

@@ -299,17 +299,24 @@ func (x *expander) instanceOf(in *core.Instance) *core.Instance {
 			info = c
 		}
 	}
-	for _, mi := range info.Methods {
+	stated := in.Methods
+	out.Methods = nil
+	written := 0
+	for i, mi := range info.Methods {
 		impl, why := x.method(in, info, mi, view)
 		if impl == nil {
+			if len(stated) > 0 {
+				out.Methods = append(out.Methods, stated[i])
+			}
 			if Trace != nil {
 				Trace(in.Info.ID, mi.Name, why)
 			}
 			continue
 		}
 		out.Methods = append(out.Methods, impl)
+		written++
 	}
-	if len(out.Methods) == len(info.Methods) {
+	if written == len(info.Methods) {
 		out.Derived = nil
 	}
 	return &out
