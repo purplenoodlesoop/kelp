@@ -146,9 +146,8 @@ class Show<a> {
   String show(a value)
 }
 
-/// Types whose values are written as a text of their own, such as an address or a day: the one
-/// place that says how. `parse` is `None` for any other text, and
-/// `parse(format(value)) == Some(value)`.
+/// Types whose values are written as a text of their own, such as an address or a day: the one place
+/// that says how. `parse` is `None` for any other text, and `parse(format(value)) == Some(value)`.
 /// JSON, databases, command-line options and messages take a type that has an instance as its text.
 /// A secret has none.
 ///
