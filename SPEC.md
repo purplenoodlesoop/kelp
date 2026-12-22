@@ -50,8 +50,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   (section 3); the first letter after the underscores decides whether it is a
   lower-case or an upper-case name, so `_helper` is a value and `_Row` a type.
   A name needs a letter: `_1` and `__` are not names. `_` on its own is not a
-  name either: it is the wildcard of patterns, of partial application and of
-  a discarding binding. Record labels may start with a
+  name either: it is the wildcard of patterns and of a discarding
+  binding. Record labels may start with a
   letter of either case, so Go's exported field names can be written; a label
   is recognised by its position.
 - Reserved keywords (13): `import as export opaque type effect class instance
@@ -453,9 +453,8 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 - A local function may call itself by name: only a lambda bound to a name may
   call itself.
 - Anything of function type may follow `|>`, including a lambda.
-- Partial application: `_` as a call argument makes a function of the
-  missing arguments, so `add(_, 1)` is `(x) -> add(x, 1)`. There is no
-  composition operator and there are no operator sections.
+- There is no partial application, no composition operator and no operator
+  sections; a lambda does all three, `(x) -> add(x, 1)`.
 - `if` chains with `else if`.
 - Evaluation is left to right: arguments, operands, the fields of a
   product as written, and array elements.
@@ -1291,7 +1290,7 @@ Approved for now:
 
 Awaiting the owner's decision:
 
-- Whether partial application with `_` stays beside the lambda (section 6).
+- None.
 
 ## 15. Concurrency
 
