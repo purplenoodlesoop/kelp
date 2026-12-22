@@ -156,3 +156,62 @@ func TestShippedWrappersDeclareTheirModules(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// SPEC.md "CLI": every command accepts -C <dir>, --timings and --no-cache.
+func TestEveryCommandAcceptsTheCommonFlags(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	proj := t.TempDir()
+	writeFile(t, filepath.Join(proj, "go.mod"), "module example.org/p\n\ngo 1.23\n")
+	writeFile(t, filepath.Join(proj, "Main.kelp"), "main[Go]() {\n  ()\n}\n\nholds[Test]() {\n  Test.assert(True)\n}\n")
+	commands := []struct {
+		args   []string
+		phase  string // a phase --timings must name
+		caches bool   // the command uses the module cache
+	}{
+		{[]string{"check"}, "discover", true},
+		{[]string{"emit", "Main.kelp"}, "emit", true},
+		{[]string{"build", "Main.kelp"}, "go build", true},
+		{[]string{"run", "Main.kelp"}, "run", true},
+		{[]string{"test"}, "run tests", true},
+		{[]string{"fmt", "--check"}, "format", false},
+		{[]string{"doc", "Main"}, "doc", false},
+		{[]string{"deps"}, "deps", false},
+	}
+	for _, c := range commands {
+		// The flags may stand before the file, after the command; -C also
+		// before the command.
+		for _, before := range []bool{false, true} {
+			args := []string{c.args[0]}
+			if before {
+				args = []string{"-C", proj, c.args[0], "--timings", "--no-cache"}
+			} else {
+				args = append(args, "-C", proj, "--timings", "--no-cache")
+			}
+			args = append(args, c.args[1:]...)
+			var out, errb bytes.Buffer
+			if code := Main(args, &out, &errb); code != 0 {
+				t.Fatalf("%v: exit %d\n%s%s", args, code, out.String(), errb.String())
+			}
+			if !strings.Contains(errb.String(), "\n  "+c.phase+" ") {
+				t.Errorf("%v: --timings does not name the phase %q:\n%s", args, c.phase, errb.String())
+			}
+			if c.caches && !strings.Contains(errb.String(), "cached 0\n") {
+				t.Errorf("%v: --no-cache used the cache:\n%s", args, errb.String())
+			}
+		}
+	}
+	// Without --no-cache a result is taken from the cache, with it never.
+	for _, c := range []struct {
+		flag, want string
+	}{{"--timings", "PASS Main.holds (pure, cached)"}, {"--no-cache", "PASS Main.holds (pure)\n"}} {
+		var out, errb bytes.Buffer
+		if code := Main([]string{"-C", proj, "test", c.flag}, &out, &errb); code != 0 {
+			t.Fatalf("exit %d\n%s", code, errb.String())
+		}
+		if !strings.Contains(out.String(), c.want) {
+			t.Errorf("test %s:\n%s", c.flag, out.String())
+		}
+	}
+}

@@ -46,7 +46,9 @@ func Doc(ctx context.Context, opt *Options, module string) ([]DocItem, []diag.Di
 		return nil, nil, err
 	}
 	d := &docReader{s: s, parsed: map[string]*docModule{}}
+	s.tm.start("doc")
 	items := d.module(module)
+	s.tm.stop()
 	return items, s.finish(), nil
 }
 

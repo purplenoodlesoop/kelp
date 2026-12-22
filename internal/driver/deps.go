@@ -60,7 +60,9 @@ func Deps(ctx context.Context, opt *Options) ([]DepsAction, []diag.Diagnostic, e
 	if err != nil {
 		return nil, nil, err
 	}
+	s.tm.start("deps")
 	actions, err := s.deps()
+	s.tm.stop()
 	return actions, s.finish(), err
 }
 

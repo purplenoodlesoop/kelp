@@ -21,7 +21,7 @@ import (
 const usage = `Kelp compiles Kelp programs to Go.
 
 Usage:
-  kelp [-C dir] <command> [flags] [arguments]
+  kelp <command> [flags] [arguments]
 
 Commands:
   check [--json] <file-or-dir>...    type-check modules and their imports
@@ -44,11 +44,12 @@ Commands:
   help [command]                     print this help
 
 Flags of every command:
+  -C dir        run as if started in dir
   --json        machine-readable output on stdout: one JSON object per
                 diagnostic (and per test result for "test"), nothing else
   --out dir     output directory, inside the project (default <project>/_kelp)
   --timings     print the wall time of every phase to stderr
-  --no-cache    ignore the incremental cache under <out>/cache
+  --no-cache    ignore the caches under <out>/cache
 
 The project is the nearest directory at or above the working directory
 holding a go.mod; check and test default to the whole project. Exit status:
@@ -127,6 +128,10 @@ func parseArgs(args []string, base Options) (*command, error) {
 	fs.BoolVar(&c.opt.Timings, "timings", false, "")
 	fs.BoolVar(&c.opt.NoCache, "no-cache", false, "")
 	fs.StringVar(&c.opt.Out, "out", "", "")
+	fs.Func("C", "", func(d string) error {
+		c.opt.Dir = absIn(c.opt.Dir, d)
+		return nil
+	})
 	switch c.name {
 	case "build":
 		fs.StringVar(&c.output, "o", "", "")
