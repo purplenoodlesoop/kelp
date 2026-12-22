@@ -1840,4 +1840,5 @@ file to commit. The inner edit loop stays `kelp build`.
 
 Five skill directories in this repository: general, wrapper writing,
 rewriting from Haskell, rewriting from Go, and contributing. Every code sample
-in them is compiled by `nix flake check`.
+in them is compiled by `nix flake check`. The general one names every
+module of the standard library, and the one on wrappers every wrapper library.

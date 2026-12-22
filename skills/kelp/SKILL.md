@@ -11,38 +11,54 @@ everything it may do in brackets; no brackets means it is pure.
 
 Also read, when you need them:
 
-- `references/derivation.md`: classes that every type gets by itself.
+- `references/library.md`: every standard module and what is in it. Read it
+  before you write any code.
+- `references/programs.md`: the shape of a program that keeps state and reacts to
+  events (a server, a daemon, a bot). Read it before designing one.
 - `references/testing.md`: properties, generators, fakes, benchmarks.
 - `references/concurrency.md`: tasks, channels, shared state.
 - `references/json-and-log.md`: JSON and logging.
-- `references/library.md`: every standard module and what is in it.
 - `references/errors.md`: compile errors, their causes and fixes.
-- `references/go.md`: calling Go packages, their structs and interfaces, and
-  HTTP servers.
+- `references/derivation.md`: writing a class that every type gets by itself.
+- `references/go.md`: calling Go packages, for wrapper modules.
 
 Every Kelp sample in this skill is compiled and tested.
 
 ## Working
 
-A project is a flake with a `go.mod`; each `.kelp` file is a module. Run `kelp`
-in the project's shell.
+A project is a Nix flake; each `.kelp` file in it is a module. Start one with
 
 ```sh
-nix flake init -t github:purplenoodlesoop/kelp   # start a project
-nix develop                 # the shell with kelp, Go and the project's packages
+nix flake init -t github:purplenoodlesoop/kelp   # then name it in go.mod
+git init && git add .                            # a flake sees only tracked files
+nix develop                                      # a shell with kelp and go
+```
+
+Its `flake.nix` is one call, and there is no other way to set up or build:
+
+```nix
+outputs = { kelp, ... }: kelp.lib.project {
+  src = ./.;
+  main = "Main";      # or { server = "Server"; ctl = "Ctl"; }; a library has none
+  packages = [ ];     # other Kelp projects, taken as flake inputs
+};
+```
+
+In the shell, `kelp` is the edit loop. Write, `kelp check`, fix the first error,
+repeat:
+
+```sh
 kelp check                  # type-check the project; --json for one object per error
 kelp test                   # run every test; --filter Name
 kelp run Main.kelp -- a b   # build and run
-kelp build -o app Main.kelp
+kelp build -o jobs Main.kelp   # only build, to run it as a process of its own
 kelp fmt .                  # the one layout; run it before you finish
 kelp doc Std.String         # signatures and documentation of a module (or your own)
-nix run .#deps              # after importing a new Go package or wrapper library
-nix flake check             # types, every test, formatting
 ```
 
-`kelp` writes its output and caches into `_kelp/`; ignore it in git.
-
-Work in small steps: write, `kelp check`, fix the first error, repeat.
+Nix does the rest: `nix build` the program (`.#release` for a release),
+`nix flake check` every test, the types and the layout, `nix run .#deps` after
+importing a new Go package or a wrapper library that needs one. `_kelp/` holds caches; git ignores it.
 
 ## A whole program
 
@@ -223,18 +239,30 @@ tour[Test]() {
 - A step that is not last and is not a binding must return nothing. Discard a
   value with `_ = f()`. A block ends with an expression, so when the discarding
   binding would be last, write `()` after it.
-- Literals: `'a'` is a `Char`; strings escape `\n \t \r \" \\ \$ \u{1F600}`
-  and `"""` opens a multi-line string.
+- Literals: `'a'` is a `Char`; strings escape `\n \t \r \" \\ \$ \0 \u{1F600}`.
+  The text between `"""` and `"""` starts on the line after the first and ends on
+  the line before the second, whose indentation is taken off every line.
 - `"${value}"` uses `Show`, except that a `String` goes in as it is. A `Char`
   therefore appears in quotes; `String.fromArray([c])` is its text.
 - `if` without `else` only when it returns nothing.
-- `_` is never a whole arm, in a handler either: `else -> ...`.
-- `match` must cover every case. Guards (`if`) work on pattern arms; they do
-  not count towards coverage.
+- The last arm is `else -> ...`, or `else name -> ...` to use the value. `_` and
+  `else _` are errors, in a handler too.
+- `match` must cover every case. Guards (`if`) work on pattern arms; they are
+  pure, and do not count towards coverage.
 - No partial application or composition: write a lambda.
+- What you pass to `Functor.map`, `Array.filter`, `Foldable.fold` and the like may
+  have effects and fail; it runs on the items in order, and the first failure ends
+  it: `Functor.map(rows, parseRow)` where `parseRow` requires `Fail<BadRow>`.
+  `Traversable.traverse` is only for a function that returns an `Option` or
+  `Result`.
+- A lambda may take a tuple apart, `((name, count)) -> "${name}: ${count}"`, and
+  `(sum, (index, line)) -> ...` in a fold. A top-level function may not.
+- A lambda whose parameter's fields are read before anything says its type states
+  it: `(BadRow bad) -> "line ${bad.line}"`.
 - `Int` is 64-bit and wraps. `/` and `%` by zero crash; `Int.divide` returns an
   `Option`. Numbers never convert by themselves: `Float.fromInt(n)`.
 - A literal takes the type expected of it: `Int32 small = 5`, `Float x = 2`.
+  `1_000_000` is easier to read.
 
 ## Effects and handlers
 
@@ -297,9 +325,13 @@ renaming[Test]() {
 
 - `r` in brackets is a row variable: "whatever else the action needs". A
   function that runs an action names it in both places, as `inMemory` does.
-- An effect operation is always written with its effect: `Users.find(id)`.
+- An effect operation is always written with its effect: `Users.find(id)`. One that
+  can fail returns a `Result`: an operation has no brackets of its own.
 - A `match` that handles an effect needs an arm for each of its operations.
 - `abort` is only valid in an operation arm, never inside a lambda.
+- An arm runs outside the `match` it is in: when it fails itself, the `Fail.raise`
+  arm beside it does not see that. Give the arm a function that handles its own
+  failures.
 - `State.get()`, `State.update(change)`, `State.modify((s) -> (result, new))`
   are all there is. There is no `State.set`.
 - Built in: `Go` (impure calls into Go) and `Async` (tasks), which have no
@@ -326,7 +358,7 @@ Int amount[Fail<Invalid>](String text) {
 
 type Refused(String reason)
 
-// `mapError` turns one layer's errors into the next layer's.
+// `mapError` turns one layer's errors into the next layer's, with a pure function.
 Int order[Fail<Refused>](String text) {
   mapError(
     () -> amount(text),
@@ -396,14 +428,12 @@ pricing[Test]() {
 }
 ```
 
-- Instance methods have no types and a block body. Superclasses and instance
+- Instance methods have no types and a block body, and commas between them.
+  Superclasses and instance
   contexts are requirements: `class Ord<a>[Eq<a>]`,
   `instance Show<Box<a>>[Show<a>]`.
 - One instance per class and type, in the module of the class or of the type.
-- Prelude classes: `Eq`, `Ord` (`compare`, `min`, `max`), `Show`, `Hash`,
-  `Num`, `Integral`, `Fractional` (`floor`, `round`, `squareRoot`, `power`),
-  `Bounded`, `Append`, `Empty`, `Functor`, `Applicative`, `Monad`,
-  `Foldable` (`fold`, `forEach`, `any`, `all`, `find`, `sum`), `Traversable`.
+- `references/library.md` lists the classes of the prelude and their methods.
 
 Maps and sets are `Std.Map`, `Std.Set`, `Std.SortedMap` and `Std.SortedSet`
 (`references/library.md`). Writing a class that is derived too:
@@ -415,8 +445,10 @@ A file is a module; `Shop/Cart.kelp` is `Shop.Cart`. Imports come first.
 Functions and constants are always written with their module
 (`Cart.total`); a list in parentheses brings only types, classes and effects
 into scope, and each one you name bare must be in it: `Instant` in a signature
-needs `import Std.Time (Clock, Instant)`. A listed type brings its variants;
-otherwise write `Shop.Cart`, `Lending.UnknownBook(...)`. `Std.Prelude` alone is
+needs `import Std.Time (Clock, Instant)`, and `instance ToJson<Id>` needs
+`import Std.Json (ToJson)`. A listed type brings its variants, so matching on
+`Paid` needs its type in the list; otherwise write `Shop.Cart`,
+`Lending.UnknownBook(...)`. `Std.Prelude` alone is
 imported for you.
 
 ```kelp shop/Shop/Cart.kelp
@@ -428,13 +460,11 @@ opaque type Cart(Array<Int> prices)
 Cart empty = Cart(prices = [])
 
 Cart add(Cart cart, Int price) {
-  Cart(prices) = cart
-  Cart(prices = prices ++ [price])
+  Cart(prices = cart.prices ++ [price])
 }
 
 Int total(Cart cart) {
-  Cart(prices) = cart
-  Foldable.sum(prices)
+  Foldable.sum(cart.prices)
 }
 ```
 
@@ -460,11 +490,11 @@ adds[Test]() {
 
 ## Tests
 
-A test is a top-level function with no parameters that requires `Test`. It may
-also require `Go` and `Async`; every other effect is handled inside it. Tests
-without them are pure: `nix flake check` repeats one only when something it uses
-changed. `references/testing.md` has properties, generators for your own types,
-controlling time and randomness, and benchmarks.
+A test is a top-level function with no parameters that requires `Test`, in the
+module or in `CartTests.kelp` beside it. It may also require `Go` and `Async`; every
+other effect is handled inside it. One that needs neither is pure, and `nix flake
+check` repeats it only when something it uses changed. `references/testing.md` has
+more.
 
 ```kelp
 import Std.Array
@@ -472,8 +502,6 @@ import Std.Test
 
 reversingTwice[Test]() {
   Test.assertEqual([1, 2], Array.reverse([2, 1]))
-  Test.assertNotEqual(1, 2)
-  Test.assert(Array.isEmpty([]))
   // A property: tried on 100 generated values, a failing one is shrunk.
   Test.forAll((Array<Int> items) -> Test.assertEqual(items, Array.reverse(Array.reverse(items))))
 }
@@ -483,24 +511,35 @@ reversingTwice[Test]() {
 effect and need no import. `Test.forAll` and the generators are functions of the
 module: they need `import Std.Test` in the module that calls them.
 
-## Idioms
+## How to write it well
 
-- Data first: the subject is the first parameter, so `x |> f(y)` is `f(x, y)`.
-- Keep logic pure. Put each outside dependency behind an effect of your own
-  (`Users`, `Mailer`), with one handler for the real thing and one in tests.
-- Make states impossible with variant types, not flags.
-- Use `opaque type` with a function that validates, so a value proves itself.
-- Return `Option` or `Fail`; never sentinel values like `-1`.
-- Pairs and `State` replace accumulators you would mutate.
-- Do not write Go bindings in application code: wrap the Go library in one
-  module with Kelp types and effects (`references/go.md`).
+1. **A module is one idea**, and its first lines say it in the words of the
+   domain. Then come its types, what can be done with them, and its private
+   `_helpers`. A type with rules of its own has its own module.
+2. **Meaning has a type.** A key, an address or an amount is never a bare
+   `String` or `Int`. A value that breaks a rule cannot be made: `opaque type`
+   with a `parse` that may refuse, and variants instead of flags.
+3. **Names follow the library.** What reads text and may refuse is `parse`; a
+   plain conversion says what it gives, `tokenOf(code)`. The module's name is part
+   of the name: `Cart.add`, not `Cart.addToCart`. The subject is the first
+   parameter, so that `cart |> Cart.add(5)` reads well.
+4. **A secret has no `Show`**, so printing it does not compile.
+5. **A failure says what the caller can act on**, and no more. When there is only
+   one thing to say, return an `Option`; never a sentinel like `-1`.
+6. **A rule is a pure function** from the old state to the new, `(result, next)`,
+   the shape `State.modify` takes. Time and randomness come in as arguments.
+7. **An effect is small and named for the domain** (`Orders`, `Mailer`), with one
+   handler for the real thing and one in tests. The handler is the only place that
+   touches the world. Do not add `Go` to logic to silence an error.
+8. **Say it plainly.** A `match` on an `Option` rather than an idiom to decode.
+   Values that belong together are a record.
+9. **No layer that only passes on**, and no option nobody uses.
+10. **Tests are the rules, one each**, named as sentences,
+    `aCodeAdmitsOneDevice`, through the public functions. A property
+    (`Test.forAll`) where a rule covers many values.
 
-## What not to do
-
-- Only what this skill and its references list exists.
-- Do not invent library functions. There is no `Array.map`, `Array.fold`,
-  `take`, `drop`, `flatten`, `Option.map`, `toString` or `print` in the
-  prelude. Check `references/library.md` or `kelp doc`.
-- Do not add `Go` to logic to silence an error; move the call into a handler.
-- Do not use `unreachable` for input you did not check.
-- Do not finish without `kelp check`, `kelp test` and `kelp fmt`.
+And do not invent: only what this skill and its references list exists. There is
+no `Array.map`, `Array.fold`, `take`, `drop`, `flatten`, `Option.map`,
+`toString`, or `print` in the prelude. Go libraries are called from a wrapper module,
+never from application code (the `kelp-wrappers` skill). You are done when
+`kelp check`, `kelp test` and `kelp fmt` are.
