@@ -121,8 +121,8 @@
         (perform Std.Prelude.Test assertEqual #1 <Option<Int>>
           (call
             (dictapp (global Main.incAll <Option>) (inst Std.Prelude.Functor@Std.Prelude.Option))
-            (con Std.Prelude.Option Some #0 <Int> (lit Int 1)))
-          (con Std.Prelude.Option Some #0 <Int> (lit Int 2))))
+            (con Std.Prelude.Option Some #1 <Int> (lit Int 1)))
+          (con Std.Prelude.Option Some #1 <Int> (lit Int 2))))
       (do
         (perform Std.Prelude.Test assertEqual #1 <Array<Int>>
           (call
@@ -155,7 +155,7 @@
                 (inst Std.Prelude.Show@Main.Box <Option<Int>>
                   (inst Std.Prelude.Show@Std.Prelude.Option <Int>
                     (inst Std.Prelude.Show@Std.Prelude.Int))))
-              (con Main.Box Box #0 <Option<Int>> (con Std.Prelude.Option Some #0 <Int> (lit Int 1))))
+              (con Main.Box Box #0 <Option<Int>> (con Std.Prelude.Option Some #1 <Int> (lit Int 1))))
             (lit String "Box(Some(1))"))))
       (do
         (perform Std.Prelude.Test assertEqual #1 <Float>
