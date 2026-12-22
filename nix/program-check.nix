@@ -1,10 +1,21 @@
 # Builds the end-to-end cases, the examples and tests/nix_modules with
-# buildProgram and compares them with what "kelp run" and "kelp test" are
+# program.nix and compares them with what "kelp run" and "kelp test" are
 # expected to print: both builds must agree.
 { pkgs, kelp }:
 let
   inherit (pkgs) lib;
-  buildProgram = import ./build-program.nix { inherit pkgs kelp; };
+  build = import ./program.nix { inherit pkgs kelp; };
+  # The program Main of a project, with the project's tests.
+  mainOf =
+    src:
+    let
+      project = build {
+        inherit src;
+        name = "main";
+        mains.main = "Main";
+      };
+    in
+    project.development.main // { inherit (project) checks; };
   reduce = import ./reduce.nix { inherit lib; };
 
   tests = ../tests;
@@ -37,14 +48,13 @@ let
 
   programFor =
     case:
-    buildProgram (
+    build (
       {
         src = srcOf case;
-        main =
-          if case.command == "run" then
-            lib.replaceStrings [ "/" ".kelp" ] [ "." "" ] (lib.head (argsOf case))
-          else
-            null;
+        inherit (case) name;
+        mains = lib.optionalAttrs (case.command == "run") {
+          program = lib.replaceStrings [ "/" ".kelp" ] [ "." "" ] (lib.head (argsOf case));
+        };
       }
       // lib.optionalAttrs (!(case ? project)) {
         # As the end-to-end tests write it.
@@ -55,26 +65,26 @@ let
   check =
     case:
     let
-      program = programFor case;
-      want = pkgs.writeText "want.json" (builtins.toJSON case.want);
+      project = programFor case;
+      want = builtins.toFile "want.json" (builtins.toJSON case.want);
     in
     if case.command == "run" then
       lib.concatStringsSep " " [
         "run ${case.name} ${want} env"
         (lib.escapeShellArgs (lib.mapAttrsToList (n: v: "${n}=${v}") (case.env or { })))
-        "${program}/bin/${program.meta.mainProgram}"
+        (lib.getExe project.development.program)
         (lib.escapeShellArgs (programArgs case))
         "<${builtins.toFile "stdin" (case.stdin or "")}"
       ]
     else if case.command == "test" then
       "tests ${case.name} ${want} ${
         lib.escapeShellArg (toString (case.flags or [ ]))
-      } ${srcOf case} ${toString (builtins.attrValues program.testBinaries)}"
+      } ${srcOf case} ${toString (builtins.attrValues project.testBinaries)}"
     else
       "";
 
-  synthetic = buildProgram { src = ../tests/nix_modules; };
-  http = buildProgram { src = examples + "/http"; };
+  synthetic = mainOf ../tests/nix_modules;
+  http = mainOf (examples + "/http");
 
   # An edit of a body must leave what importers depend on as it is.
   edits =

@@ -26,12 +26,8 @@ import (
 // GOFLAGS, go.work or cgo setup cannot change what the compiler builds. The
 // platform it builds for is the user's to choose, as with Go.
 var goEnvPass = []string{
-	"KELP_GOIMPORT_CACHE", "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP",
-	"SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
-	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTOOLCHAIN",
-	"GOSUMDB", "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOVCS", "GOAUTH",
-	"SSL_CERT_FILE", "SSL_CERT_DIR", "NIX_SSL_CERT_FILE",
-	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "XDG_CACHE_HOME",
+	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE",
 	"GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64",
 }
 
@@ -40,26 +36,21 @@ var goEnvFixed = []string{
 	"GOFLAGS=",   // no extra flags
 	"GOWORK=off", // the project's go.mod alone decides dependencies
 	"GO111MODULE=on",
-	"CGO_ENABLED=0", // withCgo changes it when a package needs C
-	"GOPROXY=off",   // SPEC.md: kelp never downloads modules
+	"CGO_ENABLED=0",     // withCgo changes it when a package needs C
+	"GOPROXY=off",       // SPEC.md: kelp never downloads modules
+	"GOTOOLCHAIN=local", // Nix pins the toolchain
 }
 
 // cleanGoEnv builds the go command's environment from environ.
 func cleanGoEnv(environ []string) []string {
 	var env []string
-	toolchain := false
 	for _, kv := range environ {
 		k, _, ok := strings.Cut(kv, "=")
 		if ok && slices.Contains(goEnvPass, k) {
 			env = append(env, kv)
-			toolchain = toolchain || k == "GOTOOLCHAIN"
 		}
 	}
 	env = append(env, goEnvFixed...)
-	if !toolchain {
-		// Never download a toolchain behind the user's back.
-		env = append(env, "GOTOOLCHAIN=local")
-	}
 	slices.Sort(env)
 	return env
 }
@@ -120,7 +111,7 @@ func (s *session) goBuild(pkg, output string) error {
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
 		s.diags.Add(diag.Errorf(CodeGoCommand, diag.Span{}, "cannot run the go command: %v", err).
-			WithNote("Kelp needs Go 1.23 or newer on PATH to build programs"))
+			WithNote("the project's development shell has it: \"nix develop\""))
 		return nil
 	}
 	ds, bug := goBuildDiags(outb.String(), s.proj, s.knownFiles())
@@ -193,7 +184,7 @@ func goBuildDiags(output string, p *project, kelpFiles map[string]bool) ([]diag.
 	out := strings.TrimSpace(output)
 	d := diag.Errorf(CodeGoCommand, diag.Span{File: "go.mod"}, "go build failed:\n%s", out)
 	if strings.Contains(out, "GOPROXY=off") || strings.Contains(out, "go.sum") || strings.Contains(out, "no required module") {
-		d = d.WithNote("kelp downloads no modules: run \"go mod download\" (or \"go get\" for a new one), and \"kelp deps\" for what go.mod lacks")
+		d = d.WithNote("kelp downloads no modules: run \"nix run .#deps\" after a new import, and \"go mod download\" to fetch what go.sum lists")
 	}
 	return []diag.Diagnostic{d}, false
 }

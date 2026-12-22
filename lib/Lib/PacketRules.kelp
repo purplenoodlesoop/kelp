@@ -41,14 +41,12 @@ type Relation = Is | IsNot
 /// `PacketRules.drops(rules, (index) -> Bytes.get(packet, index))`.
 Bool drops[r](Array<Rule> rules, Option<Byte> fn[r](Int) byteAt) {
   packet = _packet(byteAt)
-  Foldable.any(rules, (rule) -> Foldable.all(rule.tests, (test) -> match _numberIn(
-    packet,
-    test,
-    byteAt
-  ) {
-    Some(number) -> _isOneOf(test, number) == (test.relation == Is),
-    None -> True
-  }))
+  Foldable.any(rules, (rule) -> Foldable.all(rule.tests, (test) ->
+    match _numberIn(packet, test, byteAt) {
+      Some(number) -> _isOneOf(test, number) == (test.relation == Is),
+      None -> True
+    }
+  ))
 }
 
 /// The number of bytes.
@@ -85,10 +83,11 @@ Option<Int> _numberIn[r](_Packet packet, PacketTest test, Option<Byte> fn[r](Int
 }
 
 Option<Int> _number[r](Option<Byte> fn[r](Int) byteAt, Int first, Int size) {
-  Foldable.fold(Array.range(first, first + size), Some(0), (read, index) -> Monad.flatMap(
-    read,
-    (high) -> Functor.map(byteAt(index), (low) -> high * 256 + Int.fromUInt8(low))
-  ))
+  Foldable.fold(Array.range(first, first + size), Some(0), (read, index) ->
+    Monad.flatMap(read, (high) ->
+      Functor.map(byteAt(index), (low) -> high * 256 + Int.fromUInt8(low))
+    )
+  )
 }
 
 Bool _isOneOf(PacketTest test, Int number) {

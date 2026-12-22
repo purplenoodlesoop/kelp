@@ -30,7 +30,8 @@ a use[Go, r](a fn[Go, r](Probe) action) {
 /// `fragment` is the header's flags and fragment offset.
 Bytes packet(Int headerLength, Byte protocol, Int fragment, Bytes body) {
   length = headerLength * 4 + Bytes.length(body)
-  before = [Num.fromInt(0x40 + headerLength), 0] ++
+  before =
+    [Num.fromInt(0x40 + headerLength), 0] ++
     _twoBytes(length) ++
     _twoBytes(_identification) ++
     _twoBytes(fragment) ++
@@ -45,12 +46,20 @@ Bytes packet(Int headerLength, Byte protocol, Int fragment, Bytes body) {
 
 /// Whether the packet gets to the second counter. It crashes when it does not get to the first.
 Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
+  match send(probe, direction, packet) {
+    (1, passed) -> passed == 1,
+    else -> unreachable("${direction}: refused ${packet}")
+  }
+}
+
+/// Sends the packet and says how many the first and the second counter then saw.
+(Int, Int) send[Go](Probe probe, Direction direction, Bytes packet) {
+  counted = () -> match direction {
+    Inbound -> (_count(probe, "in-before"), _count(probe, "in-after")),
+    Outbound -> (_count(probe, "out-before"), _count(probe, "out-after"))
+  }
   sure(() -> {
-    (arrivals, passed) = match direction {
-      Inbound -> ("in-before", "in-after"),
-      Outbound -> ("out-before", "out-after")
-    }
-    (arrivedOnce, passedOnce) = (_count(probe, arrivals), _count(probe, passed))
+    (arrivedBefore, passedBefore) = counted()
     match direction {
       Inbound -> {
         _ = probe.wire.Write(Go.fromBytes(packet))
@@ -58,8 +67,8 @@ Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
       },
       Outbound -> _send(probe, packet)
     }
-    if _count(probe, arrivals) != arrivedOnce + 1 { unreachable("the kernel refused ${packet}") }
-    _count(probe, passed) == passedOnce + 1
+    (arrived, passed) = counted()
+    (arrived - arrivedBefore, passed - passedBefore)
   })
 }
 

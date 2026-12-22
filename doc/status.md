@@ -15,7 +15,7 @@ They are worked on in three steps:
 |---|---|---|
 | 1. Foundation, in order | 0 and 1 | Done |
 | 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Built, except what is listed below |
-| 3. Optimizer and skills | 6 and 8 | Release builds work; more optimization and the skills are in progress |
+| 3. Optimizer and skills | 6 and 8 | The skills are written. Release builds lose `State` updates in some concurrent programs, being fixed; more optimization is in progress |
 
 Section 13 lists what is planned after that: a JavaScript backend, a manifest
 for third-party packages, self-hosting.
@@ -29,10 +29,8 @@ Nothing: everything the parser accepts is built, except what the last section of
 
 - Kelp code as a library that Go and C programs call.
 - The optimizer: joining array operations, updating in place, data layouts.
-- Wrappers for WireGuard, network interfaces and the firewall; RPC methods whose
-  caller sends a stream, and JSON messages.
-- Better error messages, and the skills that document the language for agents.
-- Leaving to Nix what the tools still do themselves.
+- JSON messages for `Lib.Rpc`, and a wrapper for certificates.
+- Better error messages.
 
 Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
 channels, `using`, and functions passed to Go that perform effects. Its

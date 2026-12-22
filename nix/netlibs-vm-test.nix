@@ -2,9 +2,10 @@
 # Lib.Firewall, on the kernel of a virtual machine, which they need root for.
 { pkgs, kelp }:
 let
-  tests = import ./build-program.nix { inherit pkgs kelp; } {
+  tests = import ./program.nix { inherit pkgs kelp; } {
     src = ../tests/netlibs;
-    main = null;
+    name = "netlibs";
+    mains = { };
   };
 in
 pkgs.testers.runNixOSTest {
@@ -18,12 +19,15 @@ pkgs.testers.runNixOSTest {
     environment.systemPackages = [ kelp ];
   };
   testScript = ''
+    # All the module's tests, since it excepts none.
     def tests(module, directory, user):
         with subtest(module):
-            print(machine.succeed(
-                f"runuser -u {user} -- kelp compile-module run-tests --timeout 100s"
+            output = machine.succeed(
+                f"runuser -u {user} -- kelp compile-module run-tests --except --timeout 100s"
                 f" --tests {directory} --out $(runuser -u {user} -- mktemp -d) 2>&1"
-            ))
+            )
+            print(output)
+            assert "PASS " in output, "no test ran"
 
     machine.wait_for_unit("multi-user.target")
     ${pkgs.lib.concatStrings (

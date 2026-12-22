@@ -763,3 +763,18 @@ func TestPurityTimings(t *testing.T) {
 	}
 	t.Log("\n" + report)
 }
+
+// The analysis looks at unique.Handle itself, which has no type arguments, when
+// it covers the package that declares it.
+func TestPurityOfUnique(t *testing.T) {
+	needGo(t)
+	imp := newReal(t, fixtureDir(t), "")
+	for p, err := range imp.Load([]string{"unique"}) {
+		t.Fatalf("%s: %v", p, err)
+	}
+	if o, err := imp.Member("unique", "Handle"); err != nil {
+		t.Error(err)
+	} else if o.Unsupported != "" {
+		t.Error(o.Unsupported)
+	}
+}

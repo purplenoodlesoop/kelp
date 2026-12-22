@@ -64,14 +64,18 @@ whatIsSetIsRead[Test, Go, Async]() {
   device = withInterfaces(["wgt0"], () -> {
     change(
       "wgt0",
-      DeviceChange(privateKey = Some(own), listenPort = Some(51999), peers = [
-        SetPeer(publicKey = first, settings),
-        SetPeer(
-          publicKey = second,
-          settings =
-            PeerSettings(...WireGuard.unchanged, endpoint = Ip.parseEndpoint("[2001:db8::1]:7"))
-        )
-      ])
+      DeviceChange(
+        privateKey = Some(own),
+        listenPort = Some(51999),
+        peers = [
+          SetPeer(publicKey = first, settings),
+          SetPeer(
+            publicKey = second,
+            settings =
+              PeerSettings(...WireGuard.unchanged, endpoint = Ip.parseEndpoint("[2001:db8::1]:7"))
+          )
+        ]
+      )
     )
     read("wgt0")
   })
@@ -82,7 +86,8 @@ whatIsSetIsRead[Test, Go, Async]() {
   Test.assertEqual(settings.endpoint, peer.endpoint)
   Test.assertEqual(settings.allowed, Some(peer.allowed))
   Test.assertEqual(settings.keepalive, peer.keepalive)
-  Test.assertEqual((None, 0, 0), (peer.handshake, peer.received, peer.sent))
+  // Something may be sent by now: the keepalive has the kernel ask for a handshake at once.
+  Test.assertEqual((None, 0), (peer.handshake, peer.received))
   other = peerOf(device, second)
   Test.assert(other.presharedKey == None)
   Test.assertEqual(Ip.parseEndpoint("[2001:db8::1]:7"), other.endpoint)

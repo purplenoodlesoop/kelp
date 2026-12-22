@@ -21,6 +21,8 @@ and keep the program working.
 3. Put what stays in Go (drivers, third-party clients) behind wrapper modules
    with effects (`kelp-wrappers`).
 4. `kelp check`, `kelp test`, `kelp fmt` after every package.
+5. The build is a flake with `kelp.lib.project` (the `kelp` skill, "Working"); it
+   replaces the Makefile, the Dockerfile's build steps and the CI script.
 
 Code that must call back into your logic from Go gets a Kelp function as an
 argument: a `func` parameter accepts one.
@@ -51,8 +53,11 @@ argument: a `func` parameter accepts one.
 | `fmt.Sprintf("%d", n)` | `"${n}"` |
 | `strings.X` | `String.X` |
 | `strconv.Atoi` | `Int.parse`, an `Option` |
+| a loop over `select` with state | one owner task (`references/programs.md` of the `kelp` skill) |
 | `context.Context` | nothing to write: tasks are cancelled, Go functions get one |
-| `time.Now()` | the effect `Clock` |
+| `time.Now()`; a day | the effect `Clock`; `Date` (`Std.Time`) |
+| write to a temporary file, then `os.Rename` | `File.replace` |
+| `bufio.Scanner` on standard input | `Process.readLine`, needs `Async` |
 | `math/rand` | the effect `Random` |
 | `os.Args`, `os.Getenv` | `Process.arguments()`, `Process.variable` |
 | exported / unexported | everything visible; `_name` private |
@@ -85,10 +90,9 @@ import Std.Int
 type BadLine(Int number, String text)
 
 Int total[Fail<BadLine>](Array<String> lines) {
-  Foldable.fold(Array.indexed(lines), 0, (sum, pair) -> {
-    (index, line) = pair
+  Foldable.fold(Array.indexed(lines), 0, (sum, (index, line)) ->
     sum + orFail(Int.parse(line), BadLine(number = index + 1, text = line))
-  })
+  )
 }
 
 totals[Test]() {

@@ -1,5 +1,0 @@
-import Lib.Greet
-
-greets[Go, Test]() {
-  Test.assertEqual("hello, you", Greet.greet(Greet.hello(), "you"))
-}

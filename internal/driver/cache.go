@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -203,8 +202,9 @@ func compilerFingerprint(out string) (string, exeStamp) {
 }
 
 // goEnvKey identifies everything outside Kelp sources that can change
-// what a Go import means: go.mod, go.sum, vendor/modules.txt, the go
-// toolchain binary, and the variables of goEnvKeyVars. It is
+// what a Go import means: go.mod, go.sum, vendor/modules.txt and the
+// variables of goEnvKeyVars. The toolchain is pinned together with the
+// compiler, which is in every key. The key is
 // empty when go.mod replaces a module by a local directory, which the key
 // cannot track; modules with Go imports are then never cached.
 //
@@ -215,7 +215,8 @@ func goEnvKey(p *project, env []string, paths []string) string {
 		return ""
 	}
 	h, sum := newHasher()
-	h.add("go-env", string(p.goMod), goToolKey(env))
+	h.add("go-env", string(p.goMod))
+	addGoEnv(h, env)
 	h.add(paths...)
 	p.ownGoFiles(h, paths)
 	for _, f := range []string{"go.sum", "vendor/modules.txt"} {
@@ -229,33 +230,19 @@ func goEnvKey(p *project, env []string, paths []string) string {
 	return sum()
 }
 
-// goToolKey identifies the go toolchain: the go command's binary and the
-// variables of goEnvKeyVars.
-func goToolKey(env []string) string {
-	h, sum := newHasher()
-	if gobin, err := exec.LookPath("go"); err == nil {
-		if r, err := filepath.EvalSymlinks(gobin); err == nil {
-			gobin = r
-		}
-		if st, err := os.Stat(gobin); err == nil {
-			h.add(gobin, strconv.FormatInt(st.Size(), 10), strconv.FormatInt(st.ModTime().UnixNano(), 10))
-		}
-	} else {
-		h.add("no go")
-	}
+// addGoEnv adds the variables of goEnvKeyVars, and those of the C compiler.
+func addGoEnv(h *hasher, env []string) {
 	for _, kv := range env {
 		if k, _, _ := strings.Cut(kv, "="); slices.Contains(goEnvKeyVars, k) || slices.Contains(cgoEnvPass, k) {
 			h.add(kv)
 		}
 	}
-	return sum()
 }
 
 // goEnvKeyVars are the variables of the go command's environment that can
 // change what a Go package's API looks like. Others (PATH, TMPDIR, caches,
 // proxies) cannot, and some differ in every shell session.
-var goEnvKeyVars = []string{"GOROOT", "GOTOOLCHAIN", "GOFLAGS", "GOWORK", "GO111MODULE", "CGO_ENABLED", "GOENV",
-	"GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64"}
+var goEnvKeyVars = []string{"GOROOT", "CGO_ENABLED", "GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64"}
 
 // testMainKey identifies the generated test runner: it depends only on
 // the test modules (their keys) and the emit options.

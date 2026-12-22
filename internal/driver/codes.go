@@ -18,7 +18,6 @@ const (
 	CodeGoCommand      diag.Code = "E0011" // the go command failed for a reason outside the generated code, or is missing
 	CodeWrapperDeps    diag.Code = "E0012" // go.mod lacks a Go module a wrapper library needs, or has an older version
 	CodeGoTypeExposed  diag.Code = "E0013" // a wrapper library's visible API mentions a Go type
-	CodeNoGoModule     diag.Code = "E0014" // kelp deps finds no module for an imported Go package
 	CodeReduced        diag.Code = "E0015" // the reduced source given to compile-module is not the module's
 	CodePackage        diag.Code = "E0016" // a Kelp package cannot be used: unreadable, or a module name taken twice
 

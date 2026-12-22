@@ -40,7 +40,7 @@ design only.
 - One index, `<out>/cache/index.json`, written atomically, holds one record per module: key, source hash, interface (`iface.Marshal`), interface fingerprint, non-error diagnostics (replayed on a hit), tests (name, purity, span) and, after an emitting command, the generated files with their hashes and the emit options they were made with.
 - Key: SHA-256 over length-prefixed fields: cache format, `iface.Version`, the compiler fingerprint, module path, span file name, standard-library flag, source hash, every transitive dependency's path and interface fingerprint, and for modules with Go imports the Go environment key.
 - The compiler fingerprint is `Version` plus the SHA-256 of the compiler executable (which embeds `rt/` and `std/`), so any rebuilt compiler invalidates everything; the hash is remembered by the executable's path, size and modification time. If the executable cannot be read, caching is off.
-- The Go environment key covers the Go import paths of the whole program, kelp.facts, and when one of the project's own Go packages is imported every `.go` and C file of the project and every file their `//go:embed` lines name. It also hashes go.mod, go.sum, vendor/modules.txt, the resolved go binary's path, size and modification time, and the go command's GOROOT, GOTOOLCHAIN, GOFLAGS, GOWORK, GO111MODULE, CGO_ENABLED and GOENV (not PATH or TMPDIR, which change between shell sessions). A go.mod with a local-directory `replace` disables caching of modules with Go imports, since the replaced directory's contents are not tracked.
+- The Go environment key covers the Go import paths of the whole program, kelp.facts, and when one of the project's own Go packages is imported every `.go` and C file of the project and every file their `//go:embed` lines name. It also hashes go.mod, go.sum, vendor/modules.txt, GOROOT, CGO_ENABLED and the platform (not PATH or TMPDIR, which change between shell sessions). The toolchain itself is not looked at: Nix pins it together with the compiler, which is in every key. A go.mod with a local-directory `replace` disables caching of modules with Go imports, since the replaced directory's contents are not tracked.
 - Transitive (not direct) dependencies are in the key because `check.Config.Deps` is the transitive closure and instances of every transitive dependency are visible.
 - Modules with errors are never recorded, so their diagnostics are recomputed and reported on every run.
 - A hit for an emitting command also needs the record's files on disk with the recorded hashes; otherwise the module is checked and emitted again (the cache does not keep core).
@@ -51,13 +51,13 @@ design only.
 
 ## The go command
 
-- The go command runs with an allow-list of the process environment (PATH, HOME, temporary directories, GOROOT, GOPATH, GOCACHE, GOMODCACHE, GOTOOLCHAIN, proxy, checksum, private-module and TLS settings) plus fixed values: `GOPROXY=off` (`kelp` never downloads modules; a missing one is an error that names what to run), `GOENV=off` (no `go env -w` settings), `GOFLAGS=` (empty), `GOWORK=off`, `GO111MODULE=on`, `CGO_ENABLED=0`, and `GOTOOLCHAIN=local` unless set. GOOS, GOARCH, GOARM, GOARM64 and GOAMD64 are passed on, so `GOOS=linux kelp check` checks a program for Linux anywhere; they are part of every key that covers Go packages.
+- The go command runs with an allow-list of the process environment (PATH, HOME, the temporary directory, GOROOT, GOPATH, GOCACHE, GOMODCACHE) plus fixed values: `GOPROXY=off` (`kelp` never downloads modules; a missing one is an error that names what to run), `GOTOOLCHAIN=local`, `GOENV=off` (no `go env -w` settings), `GOFLAGS=` (empty), `GOWORK=off`, `GO111MODULE=on` and `CGO_ENABLED=0`. GOOS, GOARCH, GOARM, GOARM64 and GOAMD64 are passed on, so `GOOS=linux kelp check` checks a program for Linux anywhere; they are part of every key that covers Go packages.
 - cgo is on when `go list -deps` finds a package outside the standard library with files that use C. CGO_ENABLED=0 in the environment keeps C out all the same, and so does another platform without CGO_ENABLED=1 or CC, as with the go command; CGO_ENABLED=1 alone turns nothing on in a program that needs no C. The question is asked only when a program imports such a package, and the answer is kept in the cache index. The variables that set a C compiler up (`CC`, `CGO_*`, `PKG_CONFIG*`, `NIX_*`, the macOS SDK) reach the go command only then.
 - `kelp.facts` is checked on every run until it is right, and again when it or the Go side changes.
 - `go build -buildvcs=false`: the generated packages are inside the user's repository, and stamping VCS information would run git on every build.
 - A go build error located in generated code, directly or through a `//line` directive, is a compiler bug: E0006 at the Kelp location with the generated location as a related span and a note saying so. Other go build failures (a missing dependency, a broken go.mod) are E0011 with go's output.
 - Programs started by `kelp run` and test binaries get the user's full environment, not the go command's.
-- Go packages that only generated code imports are invisible to `go mod tidy` and `go mod vendor`, which skip `_kelp/`; `kelp deps` records them in `kelp_deps.go`, a generated file with a `tools` build tag (`examples/http/kelp_deps.go`).
+- Go packages that only generated code imports are invisible to `go mod tidy` and `go mod vendor`, which skip `_kelp/`. Nix tells them, see "Projects and packages".
 
 ## Command line
 
@@ -99,12 +99,11 @@ design only.
 - `--filter` selects tests whose `Module.name` contains the string, case-sensitively. When none does, the command says so on stderr and exits 0.
 - A test may take 30 seconds; `--timeout <duration>` changes it and `--timeout 0` removes it. A timed-out test fails. Go cannot stop a goroutine: a pure test is abandoned (it cannot affect the others); after a test with effects, the remaining tests run in a new process.
 - Pure tests run `GOMAXPROCS` at a time. The others (those requiring `Go` or `Async`) run one at a time among themselves, while pure ones run.
-- The pure-test cache is `<out>/cache/tests.json`. Passing and failing results are kept, timeouts and crashes of the binary are not. A module's key covers the compiler, the sources of the module and of everything it imports, and, where Go is imported, the toolchain and go.mod; for Go imports outside the standard library also go.sum and vendor/modules.txt, and for the project's own Go packages their sources and embedded files. A go.mod with a local `replace` disables it for modules whose imports outside `Std` use Go.
-- `--no-cache` runs every test and records the new results. When every selected result is cached, no test binary is built.
+- Results are not kept. Under Nix each pure test is a check of its own, which runs again only when something it depends on changed; a second cache in the driver, with keys of its own, would be another mechanism for the same thing. In the edit loop the selected tests simply run.
 
 ## Properties and `kelp bench`
 
-- A run's seed is random, below 2^32, unless `--seed` states it. With `--seed` every selected test runs, and the results are not recorded, so the cache keeps those of ordinary runs. A cached pass of a property stays until the sources change; a cached failure reports the seed it was found with.
+- A run's seed is random, below 2^32, unless `--seed` states it. A check of the flake that passed stays passed until its inputs change, so a property gets new inputs from `kelp test` and from rebuilt checks.
 - A property runs sizes from 0 to 100. Numbers are at most the size away from 0, one in ten being an edge (0, 1, -1, the smallest, the largest; for `Float` also NaN, the infinities and -0). Shrinking tries at most 5000 inputs.
 - A benchmark is a function without parameters that requires `Bench`, and may also require `Go` and `Async`. Benchmarks run one at a time, in module then source order, with no timeout and no cache, in a development build. Each call of `Bench.measure` is a result; the second and later are named `name #2` and so on. A benchmark that never calls it fails.
 - Times come from Go's `testing.Benchmark`, which only the generated runner imports. `--benchtime` is Go's: a duration, or a count as `100x`.
@@ -117,13 +116,6 @@ design only.
 - The project's go.mod satisfies a requirement with that version or a newer one (E0012 otherwise, at the project's import of the wrapper). It is checked by `check` and every command that compiles.
 - A Go type, in the sense of E0013, is a type of a Go package or one of `Std.Go`, anywhere in the visible declarations, instances and re-exports of a wrapper. The fields of opaque and private types are not visible. The `Go` effect is not a type.
 - `driver.MainLib` replaces the embedded `lib/` in tests; end-to-end cases name a fixture with `"lib"`.
-
-## kelp deps
-
-- It covers every module under the project root and everything they import, checks no types, and takes no arguments.
-- A wrapper's fragment states the version; a requirement older than it is raised. For any other `import go` path that no requirement provides, the newest release in the Go module cache that has the package (failing that, the newest pre-release) is added; when none is cached, E0014 names `go get <path>@latest`.
-- It runs nothing and downloads nothing; it prints `go mod tidy`, which fetches what it added and what that needs in turn, and records both in go.mod and go.sum; the file it wrote keeps the modules in go.mod; it is followed by `go mod vendor` in a vendoring project.
-- `kelp_deps.go` imports every third-party Go package the Kelp code imports, in the root's Go package (`tools` if there is none). A file of that name without the generated-code header is left alone.
 
 ## Per-module builds
 
@@ -155,6 +147,18 @@ design only.
 - The Go packages are those of the whole project, not of each program, so that its programs and tests share the modules that import Go packages. One consequence: if any module of the project uses cgo, all its programs that import Go packages are linked with C.
 - `checks.per-module` builds every end-to-end case that runs a program or tests, `examples/http` and `tests/nix_modules` this way, and compares them with the output expected of `kelp run` and `kelp test`.
 
+## What stays beside Nix, for the edit loop
+
+Nix pins, fetches, builds, caches results and makes shells. What `kelp` itself
+still does is what an edit needs within a second, where evaluating a flake alone
+takes longer:
+
+- **The module cache** (`<out>/cache/index.json`): a rebuild after a one-line edit checks one module. Nix does the same per module in `nix build`.
+- **The import cache** (`<out>/imports/`): without it every `kelp check` of a program with third-party Go packages would run the go command and analyse them again. It is in the project, in a directory named by the compiler's fingerprint; another compiler removes it and starts its own, so there is nothing to evict. The tests share one through `KELP_IMPORT_CACHE`.
+- **The check of go.mod against wrapper libraries and packages** (E0012): Go would build with an older version of a module without a word, and Nix evaluates no version numbers. It is a comparison and a message that names `nix run .#deps`.
+- **The key of the shipped data on the standard library** (`shippedKey`): not a check of who installed Go, but of cgo, the platform and experiments, which differ between programs in one shell.
+- **`vendor.hash`**: Nix cannot fetch without it, and it cannot be computed from go.sum.
+
 ## Projects and packages
 
 `kelp.lib.project` (nix/project.nix, nix/deps.nix) and packages.go.
@@ -164,6 +168,9 @@ design only.
 - Two versions of one package are an error that says to make one input follow the other; the same content reached by two ways is one package.
 - A package is compiled with the project's compiler, whatever its own flake pins. Modules of a package that import no Go package give the same derivations in every project; the others depend on the project's Go packages.
 - A package cannot import Go code of its own module (E0016), because the program's `go.mod` does not provide it.
-- **The hash of the Go modules.** go.sum pins the modules, but by a hash of the file list of each zip file, and Nix needs a hash of what it will write before it fetches anything; the one cannot be computed from the other. Of the honest ways, `nix run .#deps` writing `vendor.hash` was chosen: a file nobody edits, next to go.sum, which says the same. The derivation's name holds a hash of go.mod and go.sum, so that a `vendor.hash` left from before a change fails instead of giving the old modules. The other ways were a generated file with a hash per module, which only makes more to commit, and fetching while evaluating, which is import-from-derivation. A committed `vendor` directory needs no hash.
+- **Go's tools and Kelp's imports.** Nix reads the imports of every module while it evaluates, so `nix run .#deps` and the step that fetches the modules give them to `go mod tidy` and `go mod vendor` as a Go file that exists only in `-overlay`, in a directory of its own so that it meets no package of the project. The project holds no generated file for it.
+- **Versions that wrappers and packages state** are added to go.mod as further `require` lines before `go mod tidy`: of two requirements of a module Go takes the newer, and tidy keeps one. A requirement that nothing imports is dropped by tidy, so E0012 asks only for modules that the wrapper or package imports from. A new module without a stated version gets the newest, as tidy does it. When tidy fails, go.mod is put back.
+- `deps` marks go.sum and vendor.hash with `git add --intent-to-add`, because Nix sees no file that git does not know.
+- **The hash of the Go modules.** go.sum pins the modules, but by a hash of the file list of each zip file, and Nix needs a hash of what it will write before it fetches anything; the one cannot be computed from the other. Of the honest ways, `nix run .#deps` writing `vendor.hash` was chosen: a file nobody edits, next to go.sum, which says the same. The derivation's name holds a hash of go.mod, go.sum and the imports, so that a `vendor.hash` left from before a change fails instead of giving the old modules. The other ways were a generated file with a hash per module, which only makes more to commit, and fetching while evaluating, which is import-from-derivation. A committed `vendor` directory needs no hash.
 - Tests get files of other inputs through a variable and not in the project's directory, where they would look like part of it and could hide a file of the project.
-- `checks.projects` evaluates the flakes of `examples/todo`, `examples/greeting`, `examples/greeter` and `template` as a user would, builds all their checks and programs, and runs the edit loop with the shell's variables.
+- `checks.projects` runs `deps` on `tests/nix_deps` against a module proxy made on the spot, evaluates the flakes of `examples/todo`, `examples/greeting`, `examples/greeter` and `template` as a user would, builds all their checks and programs, and runs the edit loop with the shell's variables.

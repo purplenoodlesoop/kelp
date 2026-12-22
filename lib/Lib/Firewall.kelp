@@ -21,7 +21,9 @@ type Table(
   /// For what comes in, as it was on the wire: before fragments are put together and before the
   /// host tracks connections.
   Array<Rule> inbound,
-  /// For what this machine itself sends, not for what it forwards.
+  /// For what this machine itself sends, not for what it forwards, with the address it goes to
+  /// after the host's own translation. Fragments that a program sends are put together first when
+  /// the host tracks connections, and decided on as one packet.
   Array<Rule> outbound
 )
 
@@ -142,12 +144,29 @@ _addRules[Go](
 // The ways in which the test does not hold.
 Array<Array<Expr.Any>> _escapes[Go](PacketTest test) {
   values = Array.filterMap(test.values, (value) -> _written(Int.fromUInt32(value), test.size))
+  load = match test.layer {
+    NetworkHeader -> _load(test),
+    TransportHeader ->
+      _load(_fragmentOffset) ++
+      _compare(Expr.CmpOpEq, _bigEndian(0, _fragmentOffset.size)) ++
+      _load(test)
+  }
   match test.relation {
-    Is ->
-      [Foldable.fold(values, _load(test), (all, value) -> all ++ _compare(Expr.CmpOpNeq, value))],
-    IsNot -> Functor.map(values, (value) -> _load(test) ++ _compare(Expr.CmpOpEq, value))
+    Is -> [Foldable.fold(values, load, (all, value) -> all ++ _compare(Expr.CmpOpNeq, value))],
+    IsNot -> Functor.map(values, (value) -> load ++ _compare(Expr.CmpOpEq, value))
   }
 }
+
+// Only a packet where this is 0 has a transport header. Not every kernel looks: Linux 6.18 takes
+// what a later fragment has in that place for the header.
+PacketTest _fragmentOffset = PacketTest(
+  layer = NetworkHeader,
+  offset = 6,
+  size = TwoBytes,
+  mask = 0x1FFF,
+  relation = Is,
+  values = [0]
+)
 
 Array<Expr.Any> _isInterface[Go](Expr.MetaKey key, Table table) {
   name = Bytes.fromString(table.interface)
