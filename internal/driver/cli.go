@@ -31,6 +31,8 @@ Commands:
   emit [--out dir] <Main.kelp>       emit Go without building
   fmt [--check] <file-or-dir>...     rewrite files in the canonical layout;
                                      --check only lists files that would change
+  doc <Module>                       print a module's visible API and its
+                                     documentation comments
   version                            print the compiler version
   help [command]                     print this help
 
@@ -52,9 +54,20 @@ errors and internal compiler errors.
 // error were reported or a test failed, 2 on usage errors and internal
 // compiler errors. For "run" it is the program's own exit status.
 func Main(args []string, stdout, stderr io.Writer) int {
+	return run(args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr})
+}
+
+// MainLib is Main with lib as the source root of the Lib.* modules in place
+// of the libraries shipped with the compiler. It exists for tests of the
+// wrapper library mechanism.
+func MainLib(lib fs.FS, args []string, stdout, stderr io.Writer) int {
+	return run(args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr, libFS: lib})
+}
+
+func run(args []string, opt *Options) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	return mainWith(ctx, args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr})
+	return mainWith(ctx, args, opt)
 }
 
 // command is a parsed command line.
@@ -112,7 +125,7 @@ func parseArgs(args []string, base Options) (*command, error) {
 		fs.StringVar(&c.output, "o", "", "")
 	case "fmt":
 		fs.BoolVar(&c.check, "check", false, "")
-	case "check", "test", "run", "emit":
+	case "check", "test", "run", "emit", "doc":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
 	}
@@ -143,6 +156,11 @@ func parseArgs(args []string, base Options) (*command, error) {
 		c.runArgs = append(c.runArgs, after...)
 		if len(c.paths) != 1 {
 			return nil, &usageError{"run needs exactly one main file: kelp run <Main.kelp> [-- args]"}
+		}
+	case "doc":
+		c.paths = append(c.paths, after...)
+		if len(c.paths) != 1 {
+			return nil, &usageError{"doc needs exactly one module: kelp doc <Module>, for example kelp doc Std.Prelude"}
 		}
 	case "build", "emit":
 		c.paths = append(c.paths, after...)
@@ -190,6 +208,10 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	var results []TestResult
 	status := -1
 	switch c.name {
+	case "doc":
+		var items []DocItem
+		items, ds, err = Doc(ctx, opt, c.paths[0])
+		writeDoc(opt.Stdout, items, opt.JSON)
 	case "check":
 		ds, err = Check(ctx, opt, c.paths)
 	case "emit":
@@ -280,6 +302,7 @@ func sourceLoader(opt *Options) func(string) []byte {
 	} else {
 		std = (&session{opt: opt}).stdFS()
 	}
+	lib := (&session{opt: opt}).libFS()
 	root := ""
 	if p, d := findProject(dirOr(opt.Dir), "", std); d == nil {
 		root = p.root
@@ -287,6 +310,10 @@ func sourceLoader(opt *Options) func(string) []byte {
 	return func(file string) []byte {
 		if rest, ok := strings.CutPrefix(file, stdPrefix); ok {
 			data, _ := fs.ReadFile(std, rest)
+			return data
+		}
+		if rest, ok := strings.CutPrefix(file, libPrefix); ok {
+			data, _ := fs.ReadFile(lib, rest)
 			return data
 		}
 		if root == "" || file == "" || filepath.IsAbs(file) || strings.HasPrefix(file, "..") {

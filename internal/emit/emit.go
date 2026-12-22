@@ -167,7 +167,7 @@ const testsIdent = "T_tests"
 // lineFile returns the file name a //line directive in a module's package
 // uses for a span file.
 func lineFile(opt Options, module, spanFile string) string {
-	if strings.HasPrefix(spanFile, "$std/") {
+	if strings.HasPrefix(spanFile, "$std/") || strings.HasPrefix(spanFile, "$lib/") {
 		return spanFile
 	}
 	ups := strings.Repeat("../", strings.Count(core.PackageDir(module), "/")+1)

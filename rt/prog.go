@@ -145,7 +145,7 @@ func kelpLocation() string {
 	for {
 		fr, more := frames.Next()
 		if strings.HasSuffix(fr.File, ".kelp") {
-			if i := strings.Index(fr.File, "$std/"); i >= 0 {
+			if i := max(strings.Index(fr.File, "$std/"), strings.Index(fr.File, "$lib/")); i >= 0 {
 				if std == "" {
 					std = fr.File[i:] + ":" + strconv.Itoa(fr.Line)
 				}

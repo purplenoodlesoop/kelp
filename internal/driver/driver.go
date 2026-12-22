@@ -73,6 +73,7 @@ type Options struct {
 	// Test hooks; zero values select the real implementations.
 	fe    frontend // the compiler phases of the other packages
 	stdFS fs.FS    // the standard library source root (holding Std/...)
+	libFS fs.FS    // the wrapper library source root (holding Lib/...)
 	exeFP string   // the compiler fingerprint
 }
 
@@ -151,6 +152,8 @@ type TestResult struct {
 	// "assert a == b" with Show, both values; or the panic message.
 	Message string    `json:"message,omitempty"`
 	Span    diag.Span `json:"span"`
+	// Cached is set when the result is that of an earlier run.
+	Cached bool `json:"cached,omitempty"`
 }
 
 // Test checks the modules named by paths, compiles their tests and runs
