@@ -95,7 +95,13 @@ func (f *tfn) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(*b
 		}
 	case *core.PCtor:
 		subs := f.ctorFields(p, subj)
-		if c := f.ctorTest(p, subj.code); c != "" && !sure {
+		c := f.ctorTest(p, subj.code)
+		if c != "" && sure {
+			// The other variants would need a value of Never.
+			b.add("if !(" + c + ") {\n" + f.unreachable(core.SpanOf(p)) + "\n}")
+			c = ""
+		}
+		if c != "" {
 			ib := &block{}
 			f.pats(ib, p.Args, subs, false, inner)
 			b.add("if " + cond(c) + " {\n" + ib.String() + "\n}")
@@ -117,6 +123,12 @@ func (f *tfn) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(*b
 	default:
 		e.fail("unknown pattern %T", p)
 	}
+}
+
+// unreachable is the statement at a point the checker has proved is never
+// reached.
+func (f *tfn) unreachable(s diagSpan) string {
+	return "panic(" + f.e.rt("Unreachable") + "[any](" + quote(spanString(s)) + "))"
 }
 
 // ctorTest is the condition that a value is of the pattern's variant, or ""
@@ -176,7 +188,7 @@ func (f *tfn) match(b *block, m *core.Match, k cont) {
 	if len(m.Arms) == 0 {
 		// A match on a type without values.
 		f.add(b, "_ = "+f.expr(b, m.Scrutinee).code)
-		f.add(b, "panic("+e.rt("Unreachable")+"[any]("+quote(spanString(m.Span))+"))")
+		f.add(b, f.unreachable(m.Span))
 		return
 	}
 	var subjs []gexpr
@@ -235,7 +247,6 @@ func (f *tfn) match(b *block, m *core.Match, k cont) {
 		}
 		return true
 	}
-	where := quote(spanString(m.Span))
 	matchAll := func(bb *block, ps []core.Pattern, inner func(*block)) {
 		f.pats(bb, ps, subjs, irref(ps), inner)
 	}
@@ -249,7 +260,7 @@ func (f *tfn) match(b *block, m *core.Match, k cont) {
 				return
 			}
 		}
-		f.add(b, "panic("+e.rt("Unreachable")+"[any]("+where+"))")
+		f.add(b, f.unreachable(m.Span))
 		return
 	}
 	if irref(armPats[0]) {
@@ -277,7 +288,7 @@ func (f *tfn) match(b *block, m *core.Match, k cont) {
 		}
 	}
 	if !complete {
-		sw.add(e.rt("Unreachable") + "[any](" + where + ")")
+		sw.add(f.unreachable(m.Span))
 	}
 	f.add(b, "switch {\ndefault:\n"+sw.String()+"\n}")
 }

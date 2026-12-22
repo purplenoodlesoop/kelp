@@ -1,0 +1,29 @@
+// Tail calls of a function to itself and among functions, in numbers that
+// would exhaust the stack.
+import go "fmt" as Fmt
+
+Bool isEven(Int n) {
+  if n == 0 { True } else { isOdd(n - 1) }
+}
+
+Bool isOdd(Int n) {
+  if n == 0 { False } else { isEven(n - 1) }
+}
+
+Int count[State<Int>](Int n) {
+  State.update((x) -> x + 1)
+  if n == 0 { State.get() } else { count(n - 1) }
+}
+
+main[Go]() {
+  say(Show.show(isEven(40000000)))
+  (n, _) = runState(0, () -> count(40000000))
+  say(Show.show(n))
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

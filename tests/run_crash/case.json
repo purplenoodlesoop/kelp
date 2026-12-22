@@ -1,0 +1,9 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 1,
+    "stdout": "2\n",
+    "stderr": "error: Main.kelp:6: integer divide by zero\n",
+    "diagnostics": []
+  }
+}

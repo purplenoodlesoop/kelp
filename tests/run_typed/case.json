@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "secret\n2\n2\n2 0.5\n3 0.75\n(2, \"y\")\n42!\n",
+    "diagnostics": []
+  }
+}

@@ -14,6 +14,7 @@
 //	  "want": {
 //	    "exit": 0,
 //	    "stdout": "...",               // run: the program's exact stdout
+//	    "stderr": "...",               // run: its exact stderr, if checked
 //	    "tests": [...],                // test: results; "message" is a substring
 //	    "diagnostics": [...]           // code, file, line, col and a message substring
 //	  },
@@ -81,6 +82,7 @@ type wantTest struct {
 type want struct {
 	Exit        int        `json:"exit"`
 	Stdout      *string    `json:"stdout,omitempty"`
+	Stderr      *string    `json:"stderr,omitempty"`
 	Tests       []wantTest `json:"tests,omitempty"`
 	Diagnostics []wantDiag `json:"diagnostics"`
 }
@@ -317,7 +319,7 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 		r := line(proj, append(flags, args...)...)
 		outputs = append(outputs, r.stdout, r.stderr)
 		g.Exit = r.exit
-		g.Stdout = &r.stdout
+		g.Stdout, g.Stderr = &r.stdout, &r.stderr
 		g.Diagnostics = toWant(parseHumanFull(r.stderr))
 		if why := blockedOn(outputs...); why != "" {
 			skipBlocked(t, why, w, &g)
@@ -329,6 +331,9 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 		if !matches(w, &g) {
 			if g.Stdout != nil {
 				w.Stdout = g.Stdout
+			}
+			if w.Stderr != nil {
+				w.Stderr = g.Stderr
 			}
 			w.Exit, w.Diagnostics, w.Tests = g.Exit, g.Diagnostics, g.Tests
 			return true
@@ -348,6 +353,9 @@ func matches(w, g *want) bool {
 		return false
 	}
 	if w.Stdout != nil && (g.Stdout == nil || *w.Stdout != *g.Stdout) {
+		return false
+	}
+	if w.Stderr != nil && (g.Stderr == nil || *w.Stderr != *g.Stderr) {
 		return false
 	}
 	for i, d := range w.Diagnostics {
