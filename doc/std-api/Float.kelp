@@ -8,7 +8,7 @@ Float nan
 Float infinity
 
 /// The number written in decimal, with an optional `-`, fraction and exponent. `None` for anything
-/// else.
+/// else, and for a number too large for a `Float`. `E` and `e+` are accepted.
 Option<Float> parse(String text)
 
 /// The nearest float. Whole numbers beyond 2^53 may be rounded.
@@ -21,6 +21,7 @@ Float fromFloat32(Float32 value)
 /// `Float.truncate(Fractional.round(value))`.
 Option<Int> truncate(Float value)
 
-/// The number with exactly this many decimals, rounded: `Float.format(2.5, 2)` is `"2.50"`. A
-/// count below 0 counts as 0.
+/// The number with exactly this many decimals, rounded: `Float.format(2.5, 2)` is `"2.50"`. An
+/// exact half goes to the even digit, unlike `Fractional.round`: `Float.format(2.5, 0)` is `"2"`.
+/// NaN and the infinities print as `Show.show` does. A count below 0 counts as 0.
 String format(Float value, Int decimals)
