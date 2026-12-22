@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"kelp/internal/core"
+	"kelp/internal/scc"
 	"kelp/internal/types"
 )
 
@@ -58,7 +59,7 @@ func (e *emitter) computeLayouts() {
 		names = append(names, q)
 	}
 	sort.Slice(names, func(i, j int) bool { return names[i].Less(names[j]) })
-	contains := newGraph(len(names))
+	contains := scc.New(len(names))
 	index := map[types.QName]int{}
 	for i, q := range names {
 		index[q] = i
@@ -68,13 +69,13 @@ func (e *emitter) computeLayouts() {
 			for _, f := range c.Fields {
 				for _, r := range byValueRefs(f) {
 					if j, ok := index[r]; ok {
-						contains.add(i, j, 0)
+						contains.Add(i, j, 0)
 					}
 				}
 			}
 		}
 	}
-	comp := contains.components()
+	comp := contains.Components()
 	erased := e.erasedData(names)
 	// Contained types first: whether a type is too large depends on the
 	// layouts of what it holds.
@@ -92,12 +93,12 @@ func (e *emitter) computeLayouts() {
 				l.generic = true
 			}
 		}
-		if contains.cyclic(i, comp) {
+		if contains.Cyclic(i, comp) {
 			l.kind = layoutPtr
 		}
 		l.shape(d)
-		for _, x := range contains.out[i] {
-			decide(x.to)
+		for _, x := range contains.Out[i] {
+			decide(x.To)
 		}
 		if l.kind == layoutValue && e.dataSize(q) > maxValueSize {
 			l.kind = layoutPtr

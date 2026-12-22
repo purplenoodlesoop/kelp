@@ -327,6 +327,9 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 		return f.update(b, x)
 	case *core.Abort:
 		return f.abort(b, x)
+	case *core.Convert:
+		v := f.expr(b, x.X)
+		return gexpr{code: f.e.gv(f.view(x)) + "(" + v.code + ")", pure: v.pure}
 	}
 	f.e.fail("unknown expression %T", x)
 	return gexpr{}
@@ -494,7 +497,7 @@ func (f *tfn) constant(g *core.Global, dicts []core.Dict) gexpr {
 		ds[i] = f.dict(d)
 	}
 	ds = append(ds, f.keyArgs(s.keyed, g.TypeArgs)...)
-	code := f.here(g.Span) + f.e.qual(g.Name.Module) + globalIdent(g.Name) + typeArgList(targs) + "(" + strings.Join(ds, ", ") + ")"
+	code := f.here(g.Span) + f.e.qual(g.Name.Module) + f.e.globalIdent(g.Name) + typeArgList(targs) + "(" + strings.Join(ds, ", ") + ")"
 	return impure(f.e.conv(code, view{s.typ, env}, f.view(g)))
 }
 
@@ -571,7 +574,7 @@ func (f *tfn) construct(b *block, c *core.Construct) gexpr {
 			return pure("(" + ptr + ")(nil)")
 		}
 		if !l.generic {
-			return pure(e.qual(c.Data.Module) + core.CtorIdent(c.Ctor))
+			return pure(e.qual(c.Data.Module) + core.CtorIdent(e.name(types.QName{Module: c.Data.Module, Name: c.Ctor})))
 		}
 		return pure("&" + name + "{Tag: " + itoa(c.Tag) + "}")
 	}

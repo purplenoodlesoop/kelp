@@ -8,6 +8,7 @@ package emit
 
 import (
 	"kelp/internal/core"
+	"kelp/internal/scc"
 	"kelp/internal/types"
 )
 
@@ -16,7 +17,7 @@ import (
 // instantiated to another and of weight 1 where it is instantiated to a type
 // that contains it.
 type varGraph struct {
-	g     *graph
+	g     *scc.Graph
 	first map[string]int          // declaration -> node of its variable 0
 	vars  map[string][]*types.Var // declaration -> variables
 	n     int
@@ -31,7 +32,7 @@ func (g *varGraph) decl(key string, vs []*types.Var) {
 	g.n += len(vs)
 }
 
-func (g *varGraph) seal() { g.g = newGraph(g.n) }
+func (g *varGraph) seal() { g.g = scc.New(g.n) }
 
 // use records that the declaration from mentions to instantiated at args.
 func (g *varGraph) use(from, to string, args []types.Type) {
@@ -46,12 +47,12 @@ func (g *varGraph) use(from, to string, args []types.Type) {
 		arg := types.Resolve(args[j])
 		for i, own := range g.vars[from] {
 			if arg == types.Type(own) {
-				g.g.add(g.first[from]+i, target+j, 0)
+				g.g.Add(g.first[from]+i, target+j, 0)
 				continue
 			}
 			for _, fv := range types.FreeVars(arg) {
 				if fv == own {
-					g.g.add(g.first[from]+i, target+j, 1)
+					g.g.Add(g.first[from]+i, target+j, 1)
 				}
 			}
 		}
@@ -60,7 +61,7 @@ func (g *varGraph) use(from, to string, args []types.Type) {
 
 // erased returns, per declaration, which of its variables are erased.
 func (g *varGraph) erased() map[string][]bool {
-	bad := g.g.growing()
+	bad := g.g.Growing()
 	out := map[string][]bool{}
 	for key, vs := range g.vars {
 		out[key] = bad[g.first[key] : g.first[key]+len(vs)]

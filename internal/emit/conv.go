@@ -208,7 +208,7 @@ func (e *emitter) convCon(code string, q types.QName, args []argConv) string {
 	if !touched {
 		return code
 	}
-	return e.qual(q.Module) + core.BoxConvIdent(q.Name) + typeArgList(append(froms, tos...)) +
+	return e.qual(q.Module) + core.BoxConvIdent(e.name(q)) + typeArgList(append(froms, tos...)) +
 		"(" + code + ", " + strings.Join(fns, ", ") + ")"
 }
 
@@ -309,7 +309,7 @@ func (e *emitter) boxConvDecl(d *types.DataInfo) string {
 			body = append(body, cases...)
 		}
 	}
-	id := core.BoxConvIdent(d.Name.Name)
+	id := core.BoxConvIdent(e.name(d.Name))
 	return "// " + id + " converts the type arguments of " + d.Name.Name + ".\nfunc " + id + typeParamDecl(tps) +
 		"(x " + ft + ", " + strings.Join(params, ", ") + ") " + tt + " {\n" + strings.Join(body, "\n") + "\n}"
 }
@@ -325,7 +325,7 @@ func (e *emitter) convDict(code string, class types.QName, from, to view) string
 	if gf == gt {
 		return code
 	}
-	return e.qual(class.Module) + core.DictConvIdent(class.Name) + typeArgList([]string{gf, gt}) +
+	return e.qual(class.Module) + core.DictConvIdent(e.name(class)) + typeArgList([]string{gf, gt}) +
 		"(" + code + ", " + e.convFn(from, to) + ", " + e.convFn(to, from) + ")"
 }
 
@@ -365,7 +365,7 @@ func (e *emitter) dictConvDecl(info *types.ClassInfo) string {
 		call := e.conv("d.M"+itoa(i)+"("+strings.Join(as, ", ")+")", view{fn.Result, a}, view{fn.Result, b})
 		fs = append(fs, "M"+itoa(i)+": func("+strings.Join(ps, ", ")+") "+e.gt(b, fn.Result)+" { return "+call+" }")
 	}
-	id := core.DictConvIdent(info.Name.Name)
+	id := core.DictConvIdent(e.name(info.Name))
 	return "// " + id + " converts the type a dictionary of " + info.Name.Name + " is for.\nfunc " + id + typeParamDecl(tps) +
 		"(d " + ft + ", " + strings.Join(params, ", ") + ") " + tt + " {\nreturn &" + tt[1:] + "{\n" + strings.Join(fs, ",\n") + ",\n}\n}"
 }

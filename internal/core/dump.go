@@ -497,6 +497,8 @@ func (d *dumper) exprNoType(e Expr) *sx {
 			s.add(head("return", local(e.Return.Param), d.expr(e.Return.Body)))
 		}
 		return s
+	case *Convert:
+		return head("convert", ty(e.Type), d.expr(e.X))
 	case *Abort:
 		return head("abort", num(e.Handle), d.expr(e.Value))
 	}

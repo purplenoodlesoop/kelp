@@ -1,0 +1,61 @@
+// Package opt is the release optimizer: it takes the core of a whole
+// program and returns the core of an equal one that runs faster
+// (doc/typed-representation.md, sections 5 and 8). Every pass goes from core to
+// core and can be run and tested by itself; Verify checks the types of what a
+// pass returns.
+//
+// The result behaves like the development build of the program: the same
+// output, the same crashes with the same messages and locations, the same
+// order of evaluation, and tail calls that do not grow the stack.
+package opt
+
+import (
+	"fmt"
+	"strconv"
+
+	"kelp/internal/core"
+	"kelp/internal/types"
+)
+
+// ProgramModule is the name of the module that Program returns.
+const ProgramModule = "Program"
+
+// Config says what to optimize for.
+type Config struct {
+	// Entry is the module whose main is the program's; empty for a test
+	// binary, which runs the tests of the modules in Tests.
+	Entry string
+	Tests []string
+	// Verify checks the program after every pass.
+	Verify bool
+}
+
+// Program optimizes a program given as the core of all its modules. The
+// modules are not changed. The error is an internal compiler error.
+func Program(mods []*core.Module, cfg Config) (m *core.Module, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			f, ok := r.(failure)
+			if !ok {
+				panic(r)
+			}
+			m, err = nil, fmt.Errorf("optimizer: %s", f.msg)
+		}
+	}()
+	m = specialize(mods, cfg)
+	if cfg.Verify {
+		if err := Verify(m); err != nil {
+			return nil, fmt.Errorf("optimizer: after specialization: %w", err)
+		}
+	}
+	return m, nil
+}
+
+// MainName is the name of the program's entry function in the result.
+func MainName(entry string) types.QName { return types.QName{Module: entry, Name: "main"} }
+
+type failure struct{ msg string }
+
+func fail(format string, args ...any) { panic(failure{fmt.Sprintf(format, args...)}) }
+
+func itoa(n int) string { return strconv.Itoa(n) }

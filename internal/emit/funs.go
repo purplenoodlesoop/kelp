@@ -67,7 +67,7 @@ func (e *emitter) collectFuns() {
 		if len(d.Params) != len(s.fn.Params) {
 			e.fail("definition %s: %d parameters for a function type of arity %d", d.Name, len(d.Params), len(s.fn.Params))
 		}
-		add(&fundef{key: globalKey(d.Name), ident: globalIdent(d.Name), span: d.Span, sig: s, dicts: d.Dicts, params: d.Params, body: d.Body})
+		add(&fundef{key: globalKey(d.Name), ident: e.globalIdent(d.Name), span: d.Span, sig: s, dicts: d.Dicts, params: d.Params, body: d.Body})
 	}
 	for _, c := range e.m.Classes {
 		for _, d := range c.Defaults {
@@ -380,6 +380,6 @@ func (f *tfn) defaultCallee(fd *fundef) *callee {
 		dicts: append([]core.Dict{self}, dictRefs(fd.dicts[n:])...),
 		fd:    f.e.byKey[defaultKey(d.class.Name, d.method.Name)],
 	}
-	f.instantiate(c, d.targs, f.e.qual(d.class.Name.Module), core.DefaultMethodIdent(d.class.Name.Name, d.method.Name))
+	f.instantiate(c, d.targs, f.e.qual(d.class.Name.Module), core.DefaultMethodIdent(f.e.name(d.class.Name), d.method.Name))
 	return c
 }

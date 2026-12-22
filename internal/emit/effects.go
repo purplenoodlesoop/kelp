@@ -74,11 +74,10 @@ func (e *emitter) handlerType(env *tenv, label types.Type) string {
 	q, args := effectLabel(label)
 	info := e.effectOf(q)
 	_, targs := e.instEnv(env, info.Params, args, nil)
-	name := core.HandlerIdent(q.Name) + typeArgList(targs)
 	if rtEffects[q] {
-		return "*" + e.rt(name)
+		return "*" + e.rt(core.HandlerIdent(q.Name)+typeArgList(targs))
 	}
-	return "*" + e.qual(q.Module) + name
+	return "*" + e.qual(q.Module) + core.HandlerIdent(e.name(q)) + typeArgList(targs)
 }
 
 // get looks the handler of a label up in a context; push adds one. env is
@@ -120,7 +119,7 @@ func (e *emitter) handlerDecl(info *types.EffectInfo) string {
 		}
 		fields = append(fields, core.OpField(op.Name)+" func("+strings.Join(ps, ", ")+") "+e.gt(oenv, op.Result))
 	}
-	id := core.HandlerIdent(info.Name.Name)
+	id := core.HandlerIdent(e.name(info.Name))
 	return "// " + id + " is a handler of effect " + info.Name.Name + ".\ntype " + id + typeParamDecl(params) +
 		" struct {\n" + strings.Join(fields, "\n") + "\n}"
 }

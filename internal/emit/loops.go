@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"kelp/internal/core"
+	"kelp/internal/scc"
 	"kelp/internal/types"
 )
 
@@ -140,7 +141,7 @@ func (f *tfn) hasJump(x core.Expr) bool {
 
 // findGroups decides which functions of the module are compiled together.
 func (e *emitter) findGroups() {
-	g := newGraph(len(e.funs))
+	g := scc.New(len(e.funs))
 	plain := map[*fundef]bool{} // every tail call to itself is at its own variables
 	for i, fd := range e.funs {
 		if fd.dflt != nil {
@@ -156,16 +157,16 @@ func (e *emitter) findGroups() {
 			if t == nil {
 				return
 			}
-			g.add(i, t.fd.index, 0)
+			g.Add(i, t.fd.index, 0)
 			if t.fd == fd && !ownVars(fd, t) {
 				plain[fd] = false
 			}
 		})
 	}
-	comp := g.components()
+	comp := g.Components()
 	groups := map[int]*group{}
 	for i, fd := range e.funs {
-		if !g.cyclic(i, comp) {
+		if !g.Cyclic(i, comp) {
 			continue
 		}
 		gr := groups[comp[i]]
@@ -190,7 +191,7 @@ func (e *emitter) findGroups() {
 		}
 	}
 	for i, fd := range e.funs {
-		if g.cyclic(i, comp) {
+		if g.Cyclic(i, comp) {
 			fd.grp = groups[comp[i]]
 		}
 	}

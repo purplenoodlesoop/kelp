@@ -1,0 +1,95 @@
+package emit
+
+// Release builds: the same programs through the optimizer (internal/opt),
+// which must behave as in development builds.
+
+import (
+	"os"
+	"sort"
+	"testing"
+
+	"kelp/internal/core"
+	"kelp/internal/opt"
+)
+
+// optimize makes the whole program of the tests in mods.
+func optimize(t testing.TB, mods []*core.Module, entry string) []*core.Module {
+	t.Helper()
+	cfg := opt.Config{Entry: entry, Verify: true}
+	if entry == "" {
+		for _, m := range mods {
+			if len(m.Tests) > 0 {
+				cfg.Tests = append(cfg.Tests, m.Name)
+			}
+		}
+	}
+	m, err := opt.Program(mods, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []*core.Module{m}
+}
+
+// runKelpTestsBoth runs the tests as a development and as a release build,
+// which must agree.
+func runKelpTestsBoth(t *testing.T, mods []*core.Module) ([]corpusResult, string) {
+	t.Helper()
+	dev, stderr := runKelpTests(t, mods)
+	if len(dev) == 0 {
+		t.Fatalf("no results\n%s", stderr)
+	}
+	res, relerr := runKelpTests(t, optimize(t, mods, ""))
+	if len(res) != len(dev) {
+		t.Fatalf("%d results in a release build, %d in a development build\n%s", len(res), len(dev), relerr)
+	}
+	for i, r := range res {
+		if r != dev[i] {
+			t.Errorf("a release build gives %+v\na development build %+v", r, dev[i])
+		}
+	}
+	return dev, stderr
+}
+
+func TestReleaseCorpus(t *testing.T) {
+	goTool(t)
+	progs := corpusPrograms(t)
+	var names []string
+	for n := range progs {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			runKelpTestsBoth(t, compileKelp(t, progs[name]))
+		})
+	}
+}
+
+// TestDumpRelease prints the optimized Go of a Kelp file, for development:
+//
+//	KELP_DUMP=path/Main.kelp go test ./internal/emit -run TestDumpRelease -v
+func TestDumpRelease(t *testing.T) {
+	path := os.Getenv("KELP_DUMP")
+	if path == "" {
+		t.Skip("set KELP_DUMP to a Kelp file")
+	}
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mods := compileKelp(t, map[string]string{"Main": string(src)})
+	entry := "Main"
+	for _, m := range mods {
+		if len(m.Tests) > 0 {
+			entry = ""
+		}
+	}
+	o := opts()
+	o.NoLineDirectives = true
+	files, err := Module(optimize(t, mods, entry)[0], o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log("\n" + string(files[0].Content))
+}

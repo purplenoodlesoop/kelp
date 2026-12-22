@@ -10,6 +10,7 @@ import (
 	"kelp/internal/diag"
 	"kelp/internal/emit"
 	"kelp/internal/iface"
+	"kelp/internal/opt"
 )
 
 // decideTestMain forces the test modules to be checked when the cached
@@ -41,6 +42,10 @@ func (s *session) decideTestMain() {
 // complete for the next run), and the entry package when the whole
 // program is free of errors.
 func (s *session) emitPhase() {
+	if s.opt.Release {
+		s.releasePhase()
+		return
+	}
 	s.tm.start("emit")
 	defer s.tm.stop()
 	var todo []*unit
@@ -135,6 +140,50 @@ func (s *session) emitPhase() {
 	}
 }
 
+// releasePhase optimizes the whole program and generates its one package, the
+// entry package or test runner, and the runtime.
+func (s *session) releasePhase() {
+	if !s.ok() {
+		return
+	}
+	s.tm.start("optimize")
+	defer s.tm.stop()
+	var mods []*core.Module
+	for _, name := range s.g.order {
+		u := s.units[name]
+		if !u.checked {
+			return
+		}
+		mods = append(mods, u.result.Core)
+	}
+	cfg := opt.Config{Entry: s.mainModule}
+	if s.mode == modeTest {
+		if cfg.Tests = s.testModules(); len(cfg.Tests) == 0 {
+			return
+		}
+	}
+	var files []emit.File
+	var err error
+	if d := guard("release build", "", "", func() {
+		if files, err = s.fe.EmitProgram(mods, cfg, s.emitOpt); err == nil {
+			files = append(files, s.fe.Runtime()...)
+		}
+	}); d != nil {
+		s.bug(*d)
+		return
+	}
+	if err != nil {
+		s.bug(diag.Errorf(emit.CodeInternal, diag.Span{}, "internal compiler error in the release build: %v", err).
+			WithNote("this is a bug in the compiler, not in your program; a build without --release does not use this part of it"))
+		return
+	}
+	for _, f := range files {
+		f.Path = relocate(relocate(f.Path, "main/", entryDir), "test/", testDir)
+		s.genFiles = append(s.genFiles, f)
+	}
+	s.runtimeOK = true
+}
+
 // The program entry and the test runner are written to gen/_main and
 // gen/_test rather than the gen/main and gen/test that emit names: on a
 // case-insensitive file system (macOS, Windows) gen/main is the same
@@ -216,7 +265,7 @@ func (s *session) moduleExists(module string) bool {
 
 // saveCache records every module checked without errors in this run.
 func (s *session) saveCache() error {
-	if s.compiler == "" || s.g == nil {
+	if s.compiler == "" || s.g == nil || s.opt.Release {
 		return nil
 	}
 	c := s.cache

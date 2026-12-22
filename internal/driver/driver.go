@@ -59,6 +59,9 @@ type Options struct {
 	JSON bool
 	// Timings prints the wall time of every phase to Stderr.
 	Timings bool
+	// Release makes a release build: the whole program goes through the
+	// optimizer (internal/opt). It has a directory of its own, <Out>/release.
+	Release bool
 	// NoCache ignores the incremental cache (it is still rewritten).
 	NoCache bool
 	// Filter selects the tests whose "Module.name" contains it; empty

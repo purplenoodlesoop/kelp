@@ -1,0 +1,674 @@
+package opt
+
+// Specialization (doc/typed-representation.md, R1): one copy of each function
+// per set of types it is used at. In a copy every type is closed, every
+// dictionary is known, and a method call is a call of the instance's function
+// for those types; dictionaries are gone.
+//
+// Some code cannot be specialized and keeps its type parameters, in the form
+// a development build compiles:
+//
+//   - a function that calls itself at ever larger types has no finite set of
+//     copies;
+//   - the arms of a handler that is not known where the operation is performed
+//     serve every type the operation is used at.
+//
+// What such code calls at a type of its own keeps its type parameters too, and
+// receives dictionaries.
+
+import (
+	"sort"
+
+	"kelp/internal/core"
+	"kelp/internal/scc"
+	"kelp/internal/types"
+)
+
+type specializer struct {
+	ids     supply
+	defs    map[types.QName]*core.Def
+	classes map[types.QName]*core.Class
+	insts   map[types.InstanceID]*core.Instance
+	growing map[string]bool // functions with an endless set of copies
+
+	out     *core.Module
+	copies  map[string]*core.Def // by definition and types
+	named   map[types.QName]int  // copies made of a definition so far
+	generic map[types.QName]bool // definitions kept with their type parameters
+	natives map[types.QName]bool
+	keptIn  map[types.InstanceID]bool
+	keptCl  map[types.QName]bool
+	todo    []func()
+}
+
+func specialize(mods []*core.Module, cfg Config) *core.Module {
+	s := &specializer{
+		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{},
+		out:    &core.Module{Name: ProgramModule, Whole: true},
+		copies: map[string]*core.Def{}, named: map[types.QName]int{}, generic: map[types.QName]bool{},
+		natives: map[types.QName]bool{}, keptIn: map[types.InstanceID]bool{}, keptCl: map[types.QName]bool{},
+	}
+	for _, m := range mods {
+		for _, d := range m.Defs {
+			s.defs[d.Name] = d
+		}
+		for _, c := range m.Classes {
+			s.classes[c.Info.Name] = c
+			for _, d := range c.Defaults {
+				s.defs[d.Name] = d
+			}
+		}
+		for _, in := range m.Instances {
+			s.insts[in.Info.ID] = in
+		}
+		s.out.Data = append(s.out.Data, m.Data...)
+		s.out.Effects = append(s.out.Effects, m.Effects...)
+	}
+	s.growing = findGrowing(mods)
+	if cfg.Entry != "" {
+		if s.defs[MainName(cfg.Entry)] == nil {
+			fail("no main in module %s", cfg.Entry)
+		}
+		s.ref(MainName(cfg.Entry), nil, nil)
+	}
+	for _, m := range mods {
+		for _, name := range cfg.Tests {
+			if m.Name != name {
+				continue
+			}
+			for _, t := range m.Tests {
+				n := *t
+				n.Module = m.Name
+				n.Def, _ = s.ref(t.Def, nil, nil)
+				s.out.Tests = append(s.out.Tests, &n)
+			}
+		}
+	}
+	for len(s.todo) > 0 {
+		next := s.todo[0]
+		s.todo = s.todo[1:]
+		next()
+	}
+	s.finish()
+	return s.out
+}
+
+// finish adds what copies refer to by name only, in a fixed order.
+func (s *specializer) finish() {
+	var natives []*core.Def
+	for q := range s.natives {
+		natives = append(natives, s.defs[q])
+	}
+	sort.Slice(natives, func(i, j int) bool { return natives[i].Name.Less(natives[j].Name) })
+	s.out.Defs = append(s.out.Defs, natives...)
+	sort.Slice(s.out.Classes, func(i, j int) bool { return s.out.Classes[i].Info.Name.Less(s.out.Classes[j].Info.Name) })
+	sort.Slice(s.out.Instances, func(i, j int) bool {
+		return s.out.Instances[i].Info.ID.String() < s.out.Instances[j].Info.ID.String()
+	})
+}
+
+func closed(ts []types.Type) bool {
+	for _, t := range ts {
+		if len(types.FreeVars(t)) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func isRow(k types.Kind) bool { return types.ResolveKind(k) == types.Kind(types.KEffectRow) }
+
+// ref returns the definition to use for q at the given types and
+// dictionaries, and whether it is q itself, still with its type parameters.
+func (s *specializer) ref(q types.QName, targs []types.Type, dicts []core.Dict) (types.QName, bool) {
+	d := s.defs[q]
+	if d == nil {
+		fail("no definition of %s", q)
+	}
+	if d.Native {
+		s.natives[q] = true
+		return q, true
+	}
+	if !closed(targs) || s.growing[q.String()] {
+		s.keep(d)
+		return q, true
+	}
+	return s.copyOf(q, d.Span, d.Scheme.Vars, targs, d.Dicts, dicts, func(c *spec) *core.Def {
+		return &core.Def{Scheme: types.Mono(c.typ(d.Scheme.Type)), Params: c.bindAll(d.Params), Body: c.clone(d.Body)}
+	}).Name, false
+}
+
+// spec is the making of one copy.
+type spec struct {
+	*cloner
+	s     *specializer
+	dicts map[*core.DictVar]core.Dict
+}
+
+// copyOf returns the copy of a definition for closed types, made by build
+// when it is new.
+func (s *specializer) copyOf(q types.QName, span diagSpan, vars []*types.Var, targs []types.Type, dvars []*core.DictVar, dicts []core.Dict, build func(*spec) *core.Def) *core.Def {
+	key := q.String() + "<" + typeKeys(targs) + ">"
+	if d := s.copies[key]; d != nil {
+		return d
+	}
+	if len(dvars) != len(dicts) || len(vars) != len(targs) {
+		fail("%s takes %d types and %d dictionaries, not %d and %d", q, len(vars), len(dvars), len(targs), len(dicts))
+	}
+	name := q
+	if n := s.named[q]; n > 0 || len(targs) > 0 {
+		name.Name += "#" + itoa(n+1)
+	}
+	s.named[q]++
+	d := &core.Def{Name: name, Span: span}
+	s.copies[key] = d
+	s.out.Defs = append(s.out.Defs, d)
+	s.todo = append(s.todo, func() {
+		c := s.spec()
+		for i, v := range vars {
+			c.types[v] = targs[i]
+		}
+		for i, v := range dvars {
+			c.dicts[v] = dicts[i]
+		}
+		made := build(c)
+		d.Scheme, d.Params, d.Body = made.Scheme, made.Params, made.Body
+	})
+	return d
+}
+
+func (s *specializer) spec() *spec {
+	c := &spec{cloner: newCloner(&s.ids), s: s, dicts: map[*core.DictVar]core.Dict{}}
+	c.expr = c.rewrite
+	return c
+}
+
+// keep adds a definition with its type parameters.
+func (s *specializer) keep(d *core.Def) {
+	if s.generic[d.Name] {
+		return
+	}
+	s.generic[d.Name] = true
+	s.keepConstraints(d.Scheme.Constraints)
+	n := *d
+	s.out.Defs = append(s.out.Defs, &n)
+	s.todo = append(s.todo, func() {
+		c := s.spec()
+		n.Params, n.Body = c.bindAll(d.Params), c.clone(d.Body)
+	})
+}
+
+func (s *specializer) keepConstraints(cs []types.Constraint) {
+	for _, c := range cs {
+		s.keepClass(c.Class)
+	}
+}
+
+func (s *specializer) keepClass(q types.QName) {
+	if s.keptCl[q] {
+		return
+	}
+	s.keptCl[q] = true
+	c := s.classes[q]
+	if c == nil {
+		fail("no class %s", q)
+	}
+	s.keepConstraints(c.Info.Supers)
+	n := &core.Class{Info: c.Info, Span: c.Span}
+	s.out.Classes = append(s.out.Classes, n)
+	for _, m := range c.Info.Methods {
+		s.keepConstraints(m.Scheme.Constraints)
+	}
+	for _, d := range c.Defaults {
+		s.keepConstraints(d.Scheme.Constraints)
+		k := *d
+		n.Defaults = append(n.Defaults, &k)
+		s.todo = append(s.todo, func() {
+			c := s.spec()
+			k.Params, k.Body = c.bindAll(d.Params), c.clone(d.Body)
+		})
+	}
+}
+
+// keepDict makes sure that everything a dictionary expression in the result
+// names is there.
+func (s *specializer) keepDict(d core.Dict) {
+	switch d := d.(type) {
+	case *core.DictInst:
+		s.keepInstance(d.ID)
+		for _, a := range d.Args {
+			s.keepDict(a)
+		}
+	case *core.DictSuper:
+		s.keepClass(d.Class)
+		s.keepDict(d.Of)
+	case *core.DictRef:
+		s.keepClass(d.Var.Constraint.Class)
+	}
+}
+
+func (s *specializer) keepInstance(id types.InstanceID) {
+	if s.keptIn[id] {
+		return
+	}
+	s.keptIn[id] = true
+	in := s.insts[id]
+	if in == nil {
+		fail("no instance %s", id)
+	}
+	s.keepClass(id.Class)
+	s.keepConstraints(in.Info.Context)
+	n := &core.Instance{Info: in.Info, Span: in.Span, Context: in.Context, Supers: in.Supers}
+	s.out.Instances = append(s.out.Instances, n)
+	for _, d := range in.Supers {
+		s.keepDict(d)
+	}
+	for _, m := range in.Methods {
+		k := *m
+		n.Methods = append(n.Methods, &k)
+		if m.Default {
+			continue
+		}
+		s.todo = append(s.todo, func() {
+			c := s.spec()
+			k.Params, k.Body = c.bindAll(m.Params), c.clone(m.Body)
+		})
+	}
+}
+
+// dict replaces the dictionary parameters that are known here.
+func (c *spec) dict(d core.Dict) core.Dict {
+	switch d := d.(type) {
+	case *core.DictRef:
+		if k, ok := c.dicts[d.Var]; ok {
+			return k
+		}
+		return d
+	case *core.DictInst:
+		n := *d
+		n.TypeArgs, n.Args = c.typList(d.TypeArgs), c.dictList(d.Args)
+		if d.As != nil {
+			n.As = c.typ(d.As)
+		}
+		return &n
+	case *core.DictSuper:
+		of := c.dict(d.Of)
+		if k, ok := of.(*core.DictInst); ok {
+			return c.s.super(k, d.Index)
+		}
+		return &core.DictSuper{Of: of, Class: d.Class, Index: d.Index}
+	}
+	fail("unknown dictionary %T", d)
+	return nil
+}
+
+func (c *spec) dictList(ds []core.Dict) []core.Dict {
+	out := make([]core.Dict, len(ds))
+	for i, d := range ds {
+		out[i] = c.dict(d)
+	}
+	return out
+}
+
+// inInstance returns a copier whose substitutions are those of a known
+// dictionary's instance.
+func (s *specializer) inInstance(d *core.DictInst) (*core.Instance, *spec) {
+	in := s.insts[d.ID]
+	if in == nil {
+		fail("no instance %s", d.ID)
+	}
+	c := s.spec()
+	for i, v := range in.Info.Vars {
+		c.types[v] = d.TypeArgs[i]
+	}
+	for i, v := range in.Context {
+		c.dicts[v] = d.Args[i]
+	}
+	return in, c
+}
+
+func (s *specializer) super(d *core.DictInst, index int) core.Dict {
+	in, c := s.inInstance(d)
+	sup := c.dict(in.Supers[index])
+	if d.As != nil {
+		n := *sup.(*core.DictInst)
+		n.As = d.As
+		return &n
+	}
+	return sup
+}
+
+// known reports whether a dictionary is an instance at closed types all the
+// way down.
+func known(d core.Dict) bool {
+	k, ok := d.(*core.DictInst)
+	if !ok || !closed(k.TypeArgs) || k.As != nil && !closed([]types.Type{k.As}) {
+		return false
+	}
+	for _, a := range k.Args {
+		if !known(a) {
+			return false
+		}
+	}
+	return true
+}
+
+// rewrite resolves references while a definition is copied.
+func (c *spec) rewrite(x core.Expr) core.Expr {
+	switch x := x.(type) {
+	case *core.Global:
+		return c.global(x, x.Info, nil)
+	case *core.DictApp:
+		switch fn := x.Fn.(type) {
+		case *core.Global:
+			return c.global(fn, x.Info, c.dictList(x.Dicts))
+		case *core.Method:
+			return c.method(fn, x.Info, c.dictList(x.Dicts), nil)
+		}
+	case *core.Method:
+		return c.method(x, x.Info, nil, nil)
+	case *core.Call:
+		fn, info, dicts := x.Fn, core.Info{}, []core.Dict(nil)
+		if app, ok := fn.(*core.DictApp); ok {
+			fn, info, dicts = app.Fn, app.Info, c.dictList(app.Dicts)
+		}
+		if m, ok := fn.(*core.Method); ok {
+			if len(dicts) == 0 {
+				info = m.Info
+			}
+			return c.method(m, info, dicts, x)
+		}
+	}
+	return nil
+}
+
+func (c *spec) global(g *core.Global, info core.Info, dicts []core.Dict) core.Expr {
+	targs := c.typList(g.TypeArgs)
+	name, same := c.s.ref(g.Name, targs, dicts)
+	if !same {
+		d := c.s.defs[g.Name]
+		n := &core.Global{Info: c.info(info), Name: name, Arity: g.Arity}
+		// The type at the copy's own, not at the opened row of the use.
+		sub := map[*types.Var]types.Type{}
+		for i, v := range d.Scheme.Vars {
+			sub[v] = targs[i]
+		}
+		n.Scheme = types.Mono(canonical(types.Subst(d.Scheme.Type, sub)))
+		return n
+	}
+	n := *g
+	n.Info, n.TypeArgs = c.info(g.Info), targs
+	if len(dicts) == 0 {
+		return &n
+	}
+	for _, d := range dicts {
+		c.s.keepDict(d)
+	}
+	return &core.DictApp{Info: c.info(info), Fn: &n, Dicts: dicts}
+}
+
+// method resolves a method of a known dictionary to the function that
+// implements it. call is the call around it, or nil when the method is used
+// as a value.
+func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *core.Call) core.Expr {
+	s := c.s
+	dict := c.dict(m.Dict)
+	targs := c.typList(m.TypeArgs)
+	ownKnown := closed(targs)
+	for _, d := range own {
+		ownKnown = ownKnown && known(d)
+	}
+	if !known(dict) || !ownKnown || s.growing[methodKey(m, dict)] {
+		// Stays a method of a dictionary, or a function with type parameters.
+		n := *m
+		n.Info, n.TypeArgs, n.Dict = c.info(m.Info), targs, dict
+		s.keepDict(dict)
+		var fn core.Expr = &n
+		if len(own) > 0 {
+			for _, d := range own {
+				s.keepDict(d)
+			}
+			fn = &core.DictApp{Info: c.info(info), Fn: &n, Dicts: own}
+		}
+		if call == nil {
+			return fn
+		}
+		return &core.Call{Info: c.info(call.Info), Fn: fn, Args: c.list(call.Args), Unique: call.Unique}
+	}
+	k := dict.(*core.DictInst)
+	d, ft := s.methodCopy(m, k, targs, own)
+	g := &core.Global{Info: core.Info{Span: m.Span, Type: ft}, Name: d.Name, Arity: len(ft.Params), Scheme: types.Mono(ft)}
+	if k.As == nil {
+		if call == nil {
+			g.Info = c.info(info)
+			return g
+		}
+		return &core.Call{Info: c.info(call.Info), Fn: g, Args: c.list(call.Args), Unique: call.Unique}
+	}
+	// The instance is for another number type: convert around it.
+	convert := func(x core.Expr, to types.Type) core.Expr {
+		if types.Equal(core.TypeOf(x), to) {
+			return x
+		}
+		return &core.Convert{Info: core.Info{Span: core.SpanOf(x), Type: to}, X: x}
+	}
+	apply := func(at core.Info, args []core.Expr) core.Expr {
+		for i := range args {
+			args[i] = convert(args[i], ft.Params[i])
+		}
+		r := &core.Call{Info: core.Info{Span: at.Span, Type: ft.Result}, Fn: g, Args: args}
+		return convert(r, at.Type)
+	}
+	if call != nil {
+		return apply(c.info(call.Info), c.list(call.Args))
+	}
+	vt := c.typ(info.Type).(*types.Func)
+	lam := &core.Lambda{Info: core.Info{Span: info.Span, Type: vt}}
+	var args []core.Expr
+	for _, p := range vt.Params {
+		s.ids.vars++
+		v := &core.Var{Name: "a", ID: s.ids.vars, Type: p}
+		lam.Params = append(lam.Params, v)
+		args = append(args, &core.Local{Info: core.Info{Span: info.Span, Type: p}, Var: v})
+	}
+	lam.Body = apply(core.Info{Span: info.Span, Type: vt.Result}, args)
+	return lam
+}
+
+func methodKey(m *core.Method, d core.Dict) string {
+	if k, ok := d.(*core.DictInst); ok {
+		return k.ID.String() + "#" + m.Name
+	}
+	return ""
+}
+
+// methodCopy returns the copy of an instance's method for closed types, and
+// its type.
+func (s *specializer) methodCopy(m *core.Method, k *core.DictInst, targs []types.Type, own []core.Dict) (*core.Def, *types.Func) {
+	in, inst := s.inInstance(k)
+	class := s.classes[k.ID.Class]
+	mi := class.Info.Methods[m.Index]
+	at := inst.typ(in.Info.Type)
+	sub := map[*types.Var]types.Type{class.Info.Param: at}
+	for i, v := range mi.Scheme.Vars {
+		sub[v] = targs[i]
+	}
+	ft := canonical(types.Subst(mi.Scheme.Type, sub)).(*types.Func)
+	var impl *core.MethodImpl
+	for _, i := range in.Methods {
+		if i.Index == m.Index {
+			impl = i
+		}
+	}
+	if impl == nil {
+		fail("instance %s lacks the method %s", k.ID, m.Name)
+	}
+	if impl.Default {
+		plain := *k
+		plain.As = nil
+		var d *core.Def
+		for _, x := range class.Defaults {
+			if x.Name.Name == core.DefaultMethodName(class.Info.Name.Name, m.Name) {
+				d = x
+			}
+		}
+		if d == nil {
+			fail("class %s has no default for %s", class.Info.Name, m.Name)
+		}
+		name := types.QName{Module: class.Info.Name.Module, Name: class.Info.Name.Name + "." + m.Name}
+		return s.copyOf(name, d.Span, d.Scheme.Vars, append([]types.Type{at}, targs...), d.Dicts, append([]core.Dict{&plain}, own...),
+			func(c *spec) *core.Def {
+				return &core.Def{Scheme: types.Mono(ft), Params: c.bindAll(d.Params), Body: c.clone(d.Body)}
+			}), ft
+	}
+	name := types.QName{Module: k.Module, Name: k.ID.Class.Name + "." + k.ID.Head.String() + "." + m.Name}
+	vars := append(append([]*types.Var(nil), in.Info.Vars...), mi.Scheme.Vars...)
+	dvars := append(append([]*core.DictVar(nil), in.Context...), impl.Dicts...)
+	return s.copyOf(name, impl.Span, vars, append(append([]types.Type(nil), k.TypeArgs...), targs...), dvars, append(append([]core.Dict(nil), k.Args...), own...),
+		func(c *spec) *core.Def {
+			return &core.Def{Scheme: types.Mono(ft), Params: c.bindAll(impl.Params), Body: c.clone(impl.Body)}
+		}), ft
+}
+
+// ---------------------------------------------------------------------------
+
+// findGrowing finds the functions that call themselves, directly or through
+// others, at types that grow with every call.
+func findGrowing(mods []*core.Module) map[string]bool {
+	type decl struct {
+		key  string
+		vars []*types.Var
+	}
+	var decls []decl
+	first := map[string]int{}
+	n := 0
+	add := func(key string, vars []*types.Var) {
+		first[key] = n
+		decls = append(decls, decl{key, vars})
+		n += len(vars)
+	}
+	classes := map[types.QName]*core.Class{}
+	for _, m := range mods {
+		for _, c := range m.Classes {
+			classes[c.Info.Name] = c
+			for _, d := range c.Defaults {
+				add(d.Name.String(), d.Scheme.Vars)
+			}
+		}
+		for _, d := range m.Defs {
+			add(d.Name.String(), d.Scheme.Vars)
+		}
+	}
+	for _, m := range mods {
+		for _, in := range m.Instances {
+			add(in.Info.ID.String(), in.Info.Vars)
+			for _, mi := range in.Methods {
+				own := classes[in.Info.ID.Class].Info.Methods[mi.Index].Scheme.Vars
+				add(in.Info.ID.String()+"#"+mi.Name, append(append([]*types.Var(nil), in.Info.Vars...), own...))
+			}
+		}
+	}
+	g := scc.New(n)
+	vars := map[string][]*types.Var{}
+	for _, d := range decls {
+		vars[d.key] = d.vars
+	}
+	use := func(from, to string, args []types.Type) {
+		target, ok := first[to]
+		if !ok {
+			return
+		}
+		for j, v := range vars[to] {
+			if j >= len(args) || isRow(v.Kind) {
+				continue
+			}
+			arg := types.Resolve(args[j])
+			free := types.FreeVars(arg)
+			for i, own := range vars[from] {
+				if arg == types.Type(own) {
+					g.Add(first[from]+i, target+j, 0)
+					continue
+				}
+				for _, f := range free {
+					if f == own {
+						g.Add(first[from]+i, target+j, 1)
+					}
+				}
+			}
+		}
+	}
+	var useDict func(from string, d core.Dict)
+	useDict = func(from string, d core.Dict) {
+		switch d := d.(type) {
+		case *core.DictInst:
+			use(from, d.ID.String(), d.TypeArgs)
+			for _, a := range d.Args {
+				useDict(from, a)
+			}
+		case *core.DictSuper:
+			useDict(from, d.Of)
+		}
+	}
+	body := func(key string, x core.Expr) {
+		core.Walk(x, func(x core.Expr) {
+			switch x := x.(type) {
+			case *core.Global:
+				use(key, x.Name.String(), x.TypeArgs)
+			case *core.DictApp:
+				for _, d := range x.Dicts {
+					useDict(key, d)
+				}
+			case *core.Method:
+				useDict(key, x.Dict)
+				if d, ok := x.Dict.(*core.DictInst); ok {
+					use(key, d.ID.String()+"#"+x.Name, append(append([]types.Type(nil), d.TypeArgs...), x.TypeArgs...))
+				}
+			}
+		})
+	}
+	asTypes := func(vs []*types.Var) []types.Type {
+		out := make([]types.Type, len(vs))
+		for i, v := range vs {
+			out[i] = v
+		}
+		return out
+	}
+	for _, m := range mods {
+		for _, c := range m.Classes {
+			for _, d := range c.Defaults {
+				body(d.Name.String(), d.Body)
+			}
+		}
+		for _, d := range m.Defs {
+			body(d.Name.String(), d.Body)
+		}
+		for _, in := range m.Instances {
+			id := in.Info.ID.String()
+			for _, d := range in.Supers {
+				useDict(id, d)
+			}
+			for _, mi := range in.Methods {
+				key := id + "#" + mi.Name
+				use(id, key, asTypes(in.Info.Vars))
+				if mi.Default {
+					class := classes[in.Info.ID.Class].Info
+					use(key, id, asTypes(in.Info.Vars))
+					use(key, types.QName{Module: class.Name.Module, Name: core.DefaultMethodName(class.Name.Name, mi.Name)}.String(),
+						append([]types.Type{in.Info.Type}, asTypes(class.Methods[mi.Index].Scheme.Vars)...))
+					continue
+				}
+				body(key, mi.Body)
+			}
+		}
+	}
+	bad := g.Growing()
+	out := map[string]bool{}
+	for _, d := range decls {
+		for i := range d.vars {
+			if bad[first[d.key]+i] {
+				out[d.key] = true
+			}
+		}
+	}
+	return out
+}

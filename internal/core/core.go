@@ -36,6 +36,10 @@ import (
 type Module struct {
 	// Name is the module path, "Std.Prelude" or "Main".
 	Name string
+	// Whole is set on the module that the release optimizer makes of a whole
+	// program: it holds the declarations of every module under their own
+	// QNames, and so refers to no other.
+	Whole bool
 	// File is the source file's span name (diag.Span.File).
 	File string
 	// Imports are the direct Kelp imports, sorted, including Std.Prelude
@@ -170,6 +174,9 @@ type MethodImpl struct {
 type Test struct {
 	// Name is the function's name, unique within its module.
 	Name string
+	// Module is the module that declares the test, when it is not the one
+	// that holds it (Module.Whole).
+	Module string
 	// Def is the QName of the test's Def.
 	Def  types.QName
 	Span diag.Span

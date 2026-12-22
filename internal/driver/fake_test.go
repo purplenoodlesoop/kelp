@@ -19,6 +19,7 @@ import (
 	"kelp/internal/emit"
 	"kelp/internal/goimport"
 	"kelp/internal/iface"
+	"kelp/internal/opt"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
 )
@@ -220,6 +221,10 @@ func (f *fakeFrontend) TestMain(ms []*core.Module, opt emit.Options) (emit.File,
 		names = append(names, m.Name)
 	}
 	return emit.File{Path: "test/main.go", Content: []byte("package main // " + strings.Join(names, ",") + "\n")}, nil
+}
+
+func (f *fakeFrontend) EmitProgram(ms []*core.Module, cfg opt.Config, o emit.Options) ([]emit.File, error) {
+	return []emit.File{{Path: "Program/module.go", Content: []byte("package LProgram\n")}, {Path: "main/main.go", Content: []byte("package main\n")}}, nil
 }
 
 var fakeStd = fstest.MapFS{

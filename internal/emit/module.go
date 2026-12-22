@@ -132,6 +132,8 @@ func (e *emitter) module() []byte {
 	}
 	for _, d := range m.Defs {
 		switch {
+		case d.Native && m.Whole:
+			// Calls go to the runtime directly.
 		case d.Native:
 			body = append(body, e.native(d))
 		case e.byKey[globalKey(d.Name)] == nil:
@@ -165,7 +167,7 @@ func (e *emitter) dataDecl(d *types.DataInfo) []string {
 	l := e.layoutOf(d.Name)
 	env := newEnv(nil)
 	tps := env.bind(d.Params, l.erased)
-	id := core.DataIdent(d.Name.Name)
+	id := core.DataIdent(e.name(d.Name))
 	decl := "// " + id + " is the type " + d.Name.Name + ".\ntype " + id + typeParamDecl(tps) + " "
 	if l.kind == layoutEnum {
 		decl += tagType(d)
@@ -186,7 +188,7 @@ func (e *emitter) dataDecl(d *types.DataInfo) []string {
 	if l.kind == layoutPtr && !l.generic {
 		for _, c := range d.Ctors {
 			if len(c.Fields) == 0 && c.Tag != l.nilCtor {
-				out = append(out, "var "+core.CtorIdent(c.Name)+" = &"+id+"{Tag: "+itoa(c.Tag)+"}")
+				out = append(out, "var "+core.CtorIdent(e.name(types.QName{Module: d.Name.Module, Name: c.Name}))+" = &"+id+"{Tag: "+itoa(c.Tag)+"}")
 			}
 		}
 	}
@@ -263,7 +265,7 @@ func (e *emitter) classDecl(info *types.ClassInfo) []string {
 	for i, mi := range info.Methods {
 		fields = append(fields, "M"+itoa(i)+" "+e.methodType(env, mi))
 	}
-	id := core.DictTypeIdent(info.Name.Name)
+	id := core.DictTypeIdent(e.name(info.Name))
 	return []string{
 		"// " + id + " is a dictionary of class " + info.Name.Name + ".\ntype " + id + typeParamDecl(tps) +
 			" struct {\n" + strings.Join(fields, "\n") + "\n}",
@@ -452,7 +454,7 @@ func (e *emitter) native(d *core.Def) string {
 	for i, p := range s.fn.Params {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
-	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
+	return e.topDirective(d.Span) + "func " + e.globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
 		" {\nreturn " + e.rt(types.NativeName(d.Name)) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
@@ -468,7 +470,7 @@ func (e *emitter) constDecl(d *core.Def) []string {
 	b := &block{}
 	f.tail(b, d.Body, cont{kind: kRet})
 	t := e.gt(h.env, s.typ)
-	head := e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(h.hidden) + ") " + t + " {\n"
+	head := e.topDirective(d.Span) + "func " + e.globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(h.hidden) + ") " + t + " {\n"
 	if len(h.tps)+len(h.hidden) > 0 {
 		return []string{head + b.String() + "\n}"}
 	}
@@ -484,7 +486,11 @@ func (e *emitter) tests() string {
 		if fd == nil {
 			e.fail("test %s: no definition %s in the module", t.Name, t.Def)
 		}
-		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(t.Name)+", Pure: "+fmt.Sprint(t.Pure)+
+		module := e.m.Name
+		if t.Module != "" {
+			module = t.Module
+		}
+		items = append(items, "{Module: "+quote(module)+", Name: "+quote(t.Name)+", Pure: "+fmt.Sprint(t.Pure)+
 			", Span: "+e.spanCode(t.Span)+", Fn: "+fd.ident+"}")
 	}
 	return "var " + testsIdent + " = []" + e.rt("Test") + "{\n" + strings.Join(items, ",\n") + ",\n}"

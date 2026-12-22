@@ -345,7 +345,16 @@ type Abort struct {
 	Value  Expr
 }
 
+// Convert converts between a number type and a Go named number type over it,
+// or Go's int or uint, which use its instances (DictInst.As). Only the
+// release optimizer makes it, where it resolves a method of such an instance.
+type Convert struct {
+	Info
+	X Expr
+}
+
 func (*Lit) exprNode()       {}
+func (*Convert) exprNode()   {}
 func (*Local) exprNode()     {}
 func (*Global) exprNode()    {}
 func (*DictApp) exprNode()   {}
