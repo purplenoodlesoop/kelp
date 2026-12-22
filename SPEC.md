@@ -1658,6 +1658,12 @@ Approved for now:
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
   methods, but cannot appear in a top-level signature.
+- A type that another Go package keeps unnamed works in local bindings, calls and
+  fields, but cannot be a type argument: of a generic Go function, of the
+  functions of `Std.Go` that make a container or write to one, or, inside such a
+  container, of a generic Kelp function.
+- An unnamed Go struct whose fields have tags works where its type is inferred,
+  but the type cannot be written in Kelp.
 - `kelp` never downloads Go modules; Nix or `go mod download` provides them.
 - No language server, REPL or debugger; agents use `kelp check --json` and
   `kelp doc`.
