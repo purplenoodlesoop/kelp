@@ -19,18 +19,18 @@
       (call f#6 result#5)))
   (def Main.option : Int fn(Option<Never>) exported
     (o#9)
-    (match o#9 (arm (None #1 <Never>) (lit Int 0))))
+    (match o#9 (arm (None #0 <Never>) (lit Int 0))))
   (def Main.nested : Int fn(Option<Result<Never, Int>>) exported
     (o#10)
     (match o#10
-      (arm (Some #0 <Result<Never, Int>> (Ok #1 <Never, Int> value#11)) value#11)
-      (arm (None #1 <Result<Never, Int>>) (lit Int 0))))
+      (arm (Some #1 <Result<Never, Int>> (Ok #1 <Never, Int> value#11)) value#11)
+      (arm (None #0 <Result<Never, Int>>) (lit Int 0))))
   (def Main.tuple : Int fn(Option<(Int, Never)>) exported
     (o#12)
-    (block (let (None #1 <(Int, Never)>) o#12) (lit Int 0)))
+    (block (let (None #0 <(Int, Never)>) o#12) (lit Int 0)))
   (def Main.record : Int fn(Option<(Int a, Never b)>) exported
     (o#13)
-    (block (let (None #1 <(Int a, Never b)>) o#13) (lit Int 0)))
+    (block (let (None #0 <(Int a, Never b)>) o#13) (lit Int 0)))
   (def Main.declared : Int fn(Result<Main.Broken, Int>) exported
     (result#14)
     (block (let (Ok #1 <Main.Broken, Int> value#15) result#14) value#15))
@@ -50,7 +50,7 @@
     (a#23 b#24)
     (match
       (tuple a#23 b#24)
-      (arm (tuple (Some #0 <Array<Never>> _) (Some #0 <Never fn()> _)) (lit Int 1))
+      (arm (tuple (Some #1 <Array<Never>> _) (Some #1 <Never fn()> _)) (lit Int 1))
       (arm _ (lit Int 0))))
   (foreign-data Std.Prelude.Option Std.Prelude.Result)
   (foreign-effects Std.Prelude.Fail))
