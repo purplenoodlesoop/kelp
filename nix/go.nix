@@ -134,6 +134,8 @@ let
         touch "$out"
       '';
 
+  netlibs-vm = import ./netlibs-vm-test.nix { inherit pkgs kelp; };
+
   # The end-to-end harness drives the compiler in-process, so it is a Go
   # test of this module; kept apart from the package so that editing an
   # example or a case does not rebuild the compiler. The examples carry
@@ -304,22 +306,23 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.checks =
-      {
-        inherit
-          kelp
-          per-module
-          projects
-          e2e
-          cgo-program
-          wrappers
-          wrappers-generated
-          kelp-fmt-check
-          fmt-check
-          ;
-      }
-      # It is about Go packages and not the platform, and takes longer than its
-      # time limit on CI's macOS machines.
-      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; };
+    output.checks = {
+      inherit
+        kelp
+        per-module
+        projects
+        e2e
+        cgo-program
+        wrappers
+        wrappers-generated
+        kelp-fmt-check
+        fmt-check
+        ;
+    }
+    # It is about Go packages and not the platform, and takes longer than its
+    # time limit on CI's macOS machines.
+    // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; }
+    # CI's ARM machines cannot run a virtual machine.
+    // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") { inherit netlibs-vm; };
   };
 }
