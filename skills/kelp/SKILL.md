@@ -255,8 +255,10 @@ tour[Test]() {
   it: `Functor.map(rows, parseRow)` where `parseRow` requires `Fail<BadRow>`.
   `Traversable.traverse` is only for a function that returns an `Option` or
   `Result`.
-- A lambda may take a tuple apart, `((name, count)) -> "${name}: ${count}"`, and
-  `(sum, (index, line)) -> ...` in a fold. A top-level function may not.
+- A lambda may take its parameter apart as a binding does: a tuple,
+  `((name, count)) -> "${name}: ${count}"`, in a fold `(sum, (index, line)) -> ...`,
+  or a type with one variant, `(User(id, ...)) -> id`. `(a, b) -> ...` is a
+  function of two arguments. A top-level function takes names only.
 - A lambda whose parameter's fields are read before anything says its type states
   it: `(BadRow bad) -> "line ${bad.line}"`.
 - `Int` is 64-bit and wraps. `/` and `%` by zero crash; `Int.divide` returns an

@@ -66,6 +66,18 @@
         "test": "addingDaysAndCountingThemAgree",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aDayHasItsParts",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "instantsAreShownInAZone",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

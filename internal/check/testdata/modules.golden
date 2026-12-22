@@ -101,11 +101,11 @@ Bad.kelp:18:9: error[E0200]: the effect Users has no operation serch, and the mo
 Bad.kelp:22:3: error[E0200]: Nowhere is not a module, an effect or a class in scope
 22 |   Nowhere.find("1")
    |   ^~~~~~~
-    note: import the module first, for example `import Nowhere`
+    note: a module is imported before it is used: import Shop.Nowhere, for the file Shop/Nowhere.kelp, gives Nowhere.name
 Bad.kelp:26:3: error[E0200]: Hex is not a module, an effect or a class in scope
 26 |   Hex.encode("1")
    |   ^~~
-    note: import the module first, for example `import Lib.Hex`
+    note: import the module first: import Lib.Hex
 == Shared.kelp
   effect Shared []
     #0 Int go [] ()

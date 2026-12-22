@@ -358,7 +358,17 @@ func (x *expander) instanceOf(in *core.Instance) *core.Instance {
 	return &out
 }
 
-func (x *expander) method(in *core.Instance, class *types.ClassInfo, mi *types.MethodInfo, view *core.DictInst) (impl *core.MethodImpl, why string) {
+// method writes out one method. A value of the type is taken apart first,
+// except where the method only hands it to others of the instance: those stay
+// calls, so that their code is not there twice.
+func (x *expander) method(in *core.Instance, class *types.ClassInfo, mi *types.MethodInfo, view *core.DictInst) (*core.MethodImpl, string) {
+	if impl, _ := x.methodFrom(in, class, mi, view, true); impl != nil {
+		return impl, ""
+	}
+	return x.methodFrom(in, class, mi, view, false)
+}
+
+func (x *expander) methodFrom(in *core.Instance, class *types.ClassInfo, mi *types.MethodInfo, view *core.DictInst, whole bool) (impl *core.MethodImpl, why string) {
 	defer func() {
 		if r := recover(); r != nil {
 			u, ok := r.(unknown)
@@ -395,13 +405,18 @@ func (x *expander) method(in *core.Instance, class *types.ClassInfo, mi *types.M
 		impl.Dicts, dicts = append(impl.Dicts, d), append(dicts, &core.DictRef{Var: d})
 	}
 	e := &evaluator{x: x}
+	if whole {
+		e.self = &self{in: in, class: class, view: view}
+	}
 	pairs := 1
 	for i, t := range ft.Params {
 		if mentions(declared.Params[i]) {
 			if !isParam(declared.Params[i]) {
 				giveUp("a parameter that holds values of the type")
 			}
-			pairs *= max(1, len(in.Derived.To.Body.(*core.Match).Arms))
+			if !whole {
+				pairs *= max(1, len(in.Derived.To.Body.(*core.Match).Arms))
+			}
 		}
 		impl.Params = append(impl.Params, e.fresh("p", t))
 	}
@@ -409,6 +424,7 @@ func (x *expander) method(in *core.Instance, class *types.ClassInfo, mi *types.M
 		giveUp("too many variants")
 	}
 	base := &ctx{}
+	viewed := types.Resolve(in.Derived.To.Type).(*types.Func).Result
 	// The parameters of the type itself are taken apart one inside the other.
 	var open func(i int, args []*val, b *builder, k kont)
 	open = func(i int, args []*val, b *builder, k kont) {
@@ -419,6 +435,10 @@ func (x *expander) method(in *core.Instance, class *types.ClassInfo, mi *types.M
 		p := localVal(impl.Params[i])
 		if !isParam(declared.Params[i]) {
 			open(i+1, append(slices.Clone(args), p), b, k)
+			return
+		}
+		if whole {
+			open(i+1, append(slices.Clone(args), &val{typ: viewed, whole: p.atom}), b, k)
 			return
 		}
 		m := &core.Match{Info: core.Info{Span: in.Span, Type: b.node.Type}, Scrutinee: e.atom(b, p)}
@@ -466,6 +486,9 @@ func (k *backK) back(t types.Type, v *val, b *builder) *val {
 	}
 	info := core.Info{Type: k.own(t)}
 	if types.Resolve(t) == types.Type(k.param) {
+		if v.whole != nil {
+			return &val{typ: info.Type, atom: v.whole}
+		}
 		return e.inline(core.Info{Span: core.SpanOf(k.from), Type: info.Type}, b, func(b *builder, out kont) {
 			e.evalK(k.from.Body, (&ctx{}).with(k.from.Params[0], v), b, out)
 		})

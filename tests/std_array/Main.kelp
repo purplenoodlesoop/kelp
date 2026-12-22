@@ -1,6 +1,6 @@
 // Every function of Std.Array, with the edges its documentation promises.
 
-import Std.Array
+import Std.Array (Descending)
 
 effect Trace {
   note(Int item)
@@ -217,4 +217,19 @@ countIsTheNumberThatPass[Test]() {
   Array<Int> none = []
   Test.assertEqual(0, Array.count(none, (item) -> True))
   Test.assertEqual(2, Array.count([1, 2, 3, 4], (item) -> item % 2 == 0))
+}
+
+descendingTurnsAKeyAround[Test]() {
+  people = [("Oslo", "Bo"), ("Kyiv", "Al"), ("Oslo", "Al"), ("Bonn", "Cy")]
+  Test.assertEqual(
+    [("Oslo", "Al"), ("Oslo", "Bo"), ("Kyiv", "Al"), ("Bonn", "Cy")],
+    Array.sort(people, ((city, name)) -> (Descending(city), name))
+  )
+  // Items with equal keys keep their order.
+  Test.assertEqual(
+    [("Oslo", "Bo"), ("Oslo", "Al"), ("Kyiv", "Al"), ("Bonn", "Cy")],
+    Array.sort(people, ((city, _)) -> Descending(city))
+  )
+  Test.assertEqual(Some(1), Array.maximum([3, 1, 2], (n) -> Descending(n)))
+  Test.assertEqual([Some(2), Some(1), None], Array.sort([None, Some(1), Some(2)], Descending))
 }

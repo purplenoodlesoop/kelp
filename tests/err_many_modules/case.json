@@ -8,7 +8,7 @@
         "file": "A.kelp",
         "line": 3,
         "col": 10,
-        "message": "Num<Bool>"
+        "message": "an integer literal stands where the type Bool is wanted"
       },
       {
         "code": "E0450",

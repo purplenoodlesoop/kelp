@@ -118,6 +118,7 @@ func (c *checker) resolveSelect(d *deferredSel) {
 	if gt, ok := c.goTypeOfValue(d.rt); ok {
 		out, t = c.resolveGo(x, d, gt)
 	} else {
+		c.calling = d.call
 		fc, ft := c.fieldSelect(x, d.sel, d.recv, d.rt)
 		out, t = fc, ft
 		if d.call != nil {
@@ -126,6 +127,8 @@ func (c *checker) resolveSelect(d *deferredSel) {
 	}
 	if t != nil && !types.IsError(t) {
 		c.unify(d.place.(*core.Select).Span, d.result, t)
+	} else {
+		setErrors([]types.Type{d.result}) // reported: nothing follows from it
 	}
 	c.replaced[d.place] = out
 }

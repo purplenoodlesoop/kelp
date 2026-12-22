@@ -48,3 +48,15 @@ Main.kelp:82:5: error[E0452]: the variant None has no fields: write it without p
 Main.kelp:88:5: error[E0452]: the variant Some has 1 field, but the pattern has 0
 88 |     Some -> 1,
    |     ^~~~
+Main.kelp:93:46: error[E0451]: this parameter pattern can fail: it does not match _
+93 | Array<Int> lambdaLiteral = Functor.map([1], (1) -> 1)
+   |                                              ^
+    note: use a match to handle the other cases
+Main.kelp:95:53: error[E0202]: the variable a is bound twice in this pattern
+95 | Array<Int> lambdaTwice = Functor.map([(1, 2)], ((a, a)) -> a)
+   |                                                     ^
+Main.kelp:97:62: error[E0300]: the function gets one tuple here, not 2 arguments
+97 | Array<Int> lambdaWithoutParentheses = Functor.map([(1, 2)], (a, b) -> a + b)
+   |                                                              ^~~~
+    note: a tuple is taken apart by a pattern with parentheses of its own: `((a, b)) -> ...`
+    fix: take the tuple apart

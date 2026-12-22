@@ -455,6 +455,7 @@ f(a, b)                                  // call
 user = UsersRepository.find(id)          // binding; an effect operation
 User admin = User(id = "1", name = "Ann")  // binding with a stated type
 (left, right) = pair                     // binding with an irrefutable pattern
+((left, right)) -> left + right          // the same in a lambda, which gets one tuple here
 User(id, name) = user                    // matching a declared type; Email(text) = email
 if c { a } else { b }                    // else is required unless the type is ()
 match e { Some(x) -> x, None -> 0 }      // pattern matching, section 7 for effects
@@ -479,6 +480,11 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 - Lambda parameters are all typed or all untyped, and a lambda has no result
   annotation. Typed lambda parameters, `(Int x) -> x + 1`, and typed
   bindings, `User admin = ...`, write the type first. A lambda's body extends as far right as possible.
+- A lambda's parameter may be a pattern that always matches, as in a binding:
+  `((name, count)) -> ...` takes a tuple apart, `(User(id, ...)) -> ...` a type
+  with one variant. `(a, b) -> ...` has two parameters, `((a, b)) -> ...` one.
+  A typed parameter is a name: `((String, Int) entry) -> ...`. Functions with a
+  name of their own take names only.
 - A local function may call itself by name: only a lambda bound to a name may
   call itself.
 - Anything of function type may follow `|>`, including a lambda.
@@ -1333,6 +1339,13 @@ is `file:line:col: error[E0001]: message`. The compiler reports all errors it
 can find in one run rather than stopping at the first. There are no warnings:
 every diagnostic is an error.
 
+People and programs learn Kelp from its errors. One mistake gives one error. A
+construct or name of another language that Kelp writes differently (`return`,
+`for`, `xs[0]`, `null`, `x: Int`) is answered with Kelp's way of doing it, not
+with what the parser stumbled over. None of these words is reserved, but a step
+does not begin with `let name =`, and a function's result is not a type variable called `void`, `async`, `func`,
+`function`, `fun` or `def` that no parameter mentions.
+
 ### Tests
 
 A test is a top-level function with no parameters whose requirements include
@@ -1727,14 +1740,14 @@ underneath where the Go function is pure.
   `FileError`, and `File.writePrivate` and `File.createPrivateFolder` make what
   only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
-  takes a key. Parsing returns an `Option`, or requires `Fail` when the reason
+  takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
   matters; `orFail(option, error)` turns the first into the second.
 - Loops go through the class, `Foldable.fold(items, ...)`, and an empty
   collection is `Empty.empty()`.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.
 - `Json.decode` and `Json.encode` work on any type through derivation.
   Decoding fails with `Fail<JsonError>`; encoding is pure and writes NaN and
-  the infinities as `null`. Derived decoders may read the text directly. Every recursive decoder, JSON first, has a
+  the infinities as `null`. Derived instances read and write the text directly. Every recursive decoder, JSON first, has a
   depth limit with a default and a way to set it, because a stack overflow
   cannot be contained.
 - Strings: length and indexing count characters, ordering is by character,

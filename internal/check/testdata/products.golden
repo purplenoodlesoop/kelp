@@ -121,6 +121,7 @@
 Bad.kelp:14:3: error[E0314]: the field name of User is not given
 14 |   User(id = "1")
    |   ^~~~~~~~~~~~~~
+    note: a value has all its fields; User(...other, name = value) takes the rest from another one, and what may be missing is an Option, None
 Bad.kelp:18:30: error[E0308]: User has no field age
 18 |   User(id = "1", name = "x", age = 3)
    |                              ^~~
@@ -132,10 +133,7 @@ Bad.kelp:26:8: error[E0315]: the fields of User are named, so each is given by n
 26 |   User("1", "Ann")
    |        ^~~
     note: write `id = ...`; the fields are id, name
-Bad.kelp:26:13: error[E0315]: the fields of User are named, so each is given by name when building
-26 |   User("1", "Ann")
-   |             ^~~~~
-    note: write `id = ...`; the fields are id, name
+    fix: name the fields
 Bad.kelp:30:10: error[E0308]: Circle has no field r
 30 |   Circle(r)
    |          ^
@@ -179,10 +177,12 @@ Bad.kelp:62:11: error[E0308]: User has no field age, which the value after `...`
 Bad.kelp:66:3: error[E0314]: the field name of User is not given
 66 |   User(...r)
    |   ^~~~~~~~~~
+    note: a value has all its fields; User(...other, name = value) takes the rest from another one, and what may be missing is an Option, None
     note: the value after `...` has type (String id)
 Bad.kelp:70:11: error[E0300]: type mismatch: expected String, found Int
 70 |   User(...r)
    |           ^
+    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and Show.show(n) is its text
     note: this is the field id
 Bad.kelp:74:11: error[E0300]: a value of type Int cannot follow `...`
 74 |   User(...n, id = "1")
@@ -226,10 +226,6 @@ Bad.kelp:115:10: error[E0315]: the fields of User are named, so each is given by
 115 |     User("1", "x") -> "",
     |          ^~~
     note: write `id = ...`; the fields are id, name
-Bad.kelp:115:15: error[E0315]: the fields of User are named, so each is given by name when matching
-115 |     User("1", "x") -> "",
-    |               ^~~
-    note: write `id = ...`; the fields are id, name
 Bad.kelp:121:16: error[E0311]: the field id is given twice
 121 |   User(id = a, id = b, ...) = user
     |                ^~
@@ -250,8 +246,7 @@ Bad.kelp:136:3: error[E0314]: the field y of (Int x, Int y) is not matched
 Bad.kelp:141:4: error[E0308]: (Int x, Int y) has no field z
 141 |   (z = a, ...) = p
     |    ^
-    note: did you mean x?
-    fix: replace with x
+    note: its fields: x, y
 Bad.kelp:146:3: error[E0452]: the type (Int, Int) has 2 elements, but the pattern has 3
 146 |   (a, b, c, ...) = p
     |   ^~~~~~~~~~~~~~

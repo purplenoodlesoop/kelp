@@ -1,0 +1,1756 @@
+== let
+Main.kelp:2:3: error[E0123]: Kelp has no let; a binding is written name = value
+2 |   let y = x + 1
+  |   ^~~
+    fix: remove let
+== const
+Main.kelp:2:3: error[E0200]: Kelp has no const: a binding is written name = value
+2 |   const y = x + 1
+  |   ^~~~~
+    fix: remove const
+== var
+Main.kelp:2:3: error[E0200]: Kelp has no var: a binding is written name = value
+2 |   var y = x + 1
+  |   ^~~
+    fix: remove var
+== walrus
+Main.kelp:2:5: error[E0123]: a binding is written name = value, without the colon
+2 |   y := x + 1
+  |     ^~
+    fix: remove the colon
+== return
+Main.kelp:2:3: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
+2 |   return x + 1
+  |   ^~~~~~
+    fix: remove return
+== early return
+Main.kelp:3:5: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
+3 |     return 0
+  |     ^~~~~~
+    note: nothing leaves a function early: put what comes after into an else branch, `if done { early } else { rest }`, or stop with fail(error)
+== arrow type
+Main.kelp:1:10: error[E0123]: the result type is written before the name: Type f(...); nothing is written when nothing is returned
+1 | f(Int x) -> Int {
+  |          ^~
+    fix: move the result type
+== fn rust
+Main.kelp:1:1: error[E0123]: a function is written with its result type first and without "fn": Int f(Int x) { ... }
+1 | fn f(x: Int) -> Int {
+  | ^~
+    fix: write Int f(Int x)
+== func go
+Main.kelp:1:1: error[E0123]: a function is written with its result type first and without "func": Int f(Int x) { ... }
+1 | func f(x Int) Int {
+  | ^~~~
+    fix: write Int f(Int x)
+== function ts
+Main.kelp:1:1: error[E0123]: a function is written with its result type first and without "function": Int f(Int x) { ... }
+1 | function f(x: number): number {
+  | ^~~~~~~~
+    fix: write Int f(Int x)
+Main.kelp:2:3: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
+2 |   return x;
+  |   ^~~~~~
+    fix: remove return
+Main.kelp:2:11: error[E0110]: Kelp has no semicolons
+2 |   return x;
+  |           ^
+    fix: remove the semicolon
+== def
+Main.kelp:1:1: error[E0123]: a function is written with its result type first and without "def": Int f(Int x) { ... }
+1 | def f(x) {
+  | ^~~
+== haskell sig
+Main.kelp:1:1: error[E0123]: a function's types stand in its header, before the names: Int f(Int x) { ... }
+1 | f :: Int -> Int
+  | ^
+    note: the body is a block in braces, whose last expression is the value
+== name colon
+Main.kelp:1:8: error[E0115]: Kelp has no colons; the type comes before the name: Int x
+1 | Int f(x: Int) {
+  |        ^
+    fix: write the type first
+== null
+Main.kelp:2:3: error[E0200]: unknown name null
+2 |   null
+  |   ^~~~
+    note: Kelp has no null: a value that may be missing is an Option, None or Some(value)
+    fix: write None
+== nil
+Main.kelp:2:3: error[E0200]: unknown name nil
+2 |   nil
+  |   ^~~
+    note: Kelp has no null: a value that may be missing is an Option, None or Some(value)
+    fix: write None
+== compare null
+Main.kelp:2:8: error[E0200]: unknown name null
+2 |   x == null
+  |        ^~~~
+    note: Kelp has no null: a value that may be missing is an Option, None or Some(value)
+    fix: write None
+== index
+Main.kelp:2:5: error[E0123]: an element is read with Array.get(xs, 0), which is an Option: Some(element), or None when there is none
+2 |   xs[0]
+  |     ^~~
+    note: it is in Std.Array; String.get(text, 0) reads a Char, Map.get(entries, key) a map. The first elements can also be matched: match xs { [first, ...rest] -> ..., [] -> ... }
+== index then
+Main.kelp:2:9: error[E0123]: an element is read with Array.get(xs, 0), which is an Option: Some(element), or None when there is none
+2 |   y = xs[0] + 1
+  |         ^~~
+    note: it is in Std.Array; String.get(text, 0) reads a Char, Map.get(entries, key) a map. The first elements can also be matched: match xs { [first, ...rest] -> ..., [] -> ... }
+== unit type
+Main.kelp:1:1: error[E0128]: a function that returns nothing has no result type
+1 | Unit f(Int x) {
+  | ^~~~
+    fix: remove it
+== unit paren
+Main.kelp:1:1: error[E0128]: a function that returns nothing has no result type
+1 | () f(Int x) {
+  | ^~
+    fix: remove it
+== void
+Main.kelp:1:1: error[E0128]: a function that returns nothing has no result type
+1 | void f(Int x) {
+  | ^~~~
+    fix: remove it
+== Array.map
+Main.kelp:4:9: error[E0203]: module Std.Array has no function or constant named map
+4 |   Array.map(xs, (x) -> x + 1)
+  |         ^~~
+    note: map is a method of the class Functor, which works on every type that has an instance: Functor.map(...)
+    fix: write Functor.map
+== Array.fold
+Main.kelp:4:9: error[E0203]: module Std.Array has no function or constant named fold
+4 |   Array.fold(xs, 0, (a, b) -> a + b)
+  |         ^~~~
+    note: a collection is reduced with Foldable.fold(xs, 0, (sum, x) -> sum + x): the start comes second, and the function takes what is computed so far first
+    fix: write Foldable.fold
+== Array.forEach no import
+Main.kelp:2:3: error[E0200]: Array is not a module, an effect or a class in scope
+2 |   Array.forEach(xs, (x) -> ())
+  |   ^~~~~
+    note: forEach is a method of the class Foldable, which works on every type that has an instance: Foldable.forEach(...)
+    fix: write Foldable.forEach
+== method map
+Main.kelp:2:6: error[E0308]: the type Array<Int> has no field map
+2 |   xs.map((x) -> x + 1)
+  |      ^~~
+    note: values have no methods: a function takes the value first, Functor.map(value, ...)
+    fix: write Functor.map(...)
+== length
+Main.kelp:2:6: error[E0308]: the type Array<Int> has no field length
+2 |   xs.length
+  |      ^~~~~~
+    note: values have no methods: a function takes the value first, Array.length(value), with import Std.Array
+    fix: write Array.length(...)
+== len
+Main.kelp:2:3: error[E0200]: unknown name len
+2 |   len(xs)
+  |   ^~~
+    note: every collection has its own: Array.length(xs), String.length(text), Map.length(entries), each with its import
+== string length method
+Main.kelp:2:5: error[E0308]: the type String has no field length
+2 |   s.length()
+  |     ^~~~~~
+    note: values have no methods: a function takes the value first, String.length(value), with import Std.String
+    fix: write String.length(...)
+== throw
+Main.kelp:3:5: error[E0123]: Kelp has no exceptions: a failure is an effect, fail(error)
+3 |     throw "negative"
+  |     ^~~~~
+    note: the function then lists it, `Int parse[Fail<String>](String text) { ... }`, and a caller turns it into a value with `try(() -> parse(text))`, which is Ok(value) or Err(error)
+== throw call
+Main.kelp:2:3: error[E0200]: unknown name throw
+2 |   throw(x)
+  |   ^~~~~
+    note: a failure is an effect: fail(error), in a function that lists Fail<Error> in its requirements
+== where
+Main.kelp:3:3: error[E0123]: Kelp has no where: bind the names first, each on a line of the block, and end with the value
+3 | } where y = x
+  |   ^~~~~
+    note: Int f(Int x) { y = x + 1 ... y * 2 }, with a line for each step; a helper for the whole module is a function of its own, and one that begins with _ is private
+== where haskell
+Main.kelp:1:18: error[E0123]: Kelp has no where: bind the names first, each on a line of the block, and end with the value
+1 | Int f(Int x) = y where
+  |                  ^~~~~
+    note: Int f(Int x) { y = x + 1 ... y * 2 }, with a line for each step; a helper for the whole module is a function of its own, and one that begins with _ is private
+== for
+Main.kelp:2:3: error[E0123]: Kelp has no loops: a function goes through a collection
+2 |   for x in xs {
+  |   ^~~
+    note: Foldable.forEach(xs, (x) -> ...) acts on every element, Functor.map(xs, (x) -> ...) makes a new collection, Foldable.fold(xs, 0, (sum, x) -> sum + x) computes one value; Array.range(0, 10) has the numbers from 0 to 9
+== while
+Main.kelp:2:3: error[E0123]: Kelp has no loops: a function calls itself to go on
+2 |   while x > 0 {
+  |   ^~~~~
+    note: Int countdown(Int n) { if n > 0 { countdown(n - 1) } else { n } }; a call in the last place does not grow the stack
+== print
+Main.kelp:2:3: error[E0200]: unknown name print
+2 |   print("hi")
+  |   ^~~~~
+    note: Process.print(text) writes a line, with import Std.Process; it needs Go in the requirements, as main[Go]() has. A value of another type is put into a text: "n is ${n}"
+    fix: write Process.print
+== fmt
+Main.kelp:2:3: error[E0200]: unknown name fmt
+2 |   fmt.Println("hi")
+  |   ^~~
+    note: Process.print(text) writes a line, with import Std.Process, and needs Go in the requirements; other Go packages are imported with import go "fmt" as Fmt
+== reassign
+Main.kelp:3:3: error[E0214]: the name y is already bound
+3 |   y = y + x
+  |   ^
+Main.kelp:2:3: note: the earlier binding
+    note: there is no mutation: choose a new name for the new value
+== plusassign
+Main.kelp:3:5: error[E0123]: nothing changes a name's value: bind a new one, total = y + ...
+3 |   y += x
+  |     ^~
+== incr
+Main.kelp:2:4: error[E0123]: nothing changes a name's value: bind a new one, next = x + 1
+2 |   x++
+  |    ^~
+== str plus
+Main.kelp:2:5: error[E0304]: + adds numbers; strings are joined with ++
+2 |   a + "b"
+  |     ^
+    fix: write ++
+== str plus int
+Main.kelp:2:10: error[E0304]: + adds numbers; strings are joined with ++
+2 |   "n = " + n
+  |          ^
+    note: a value of another type is put into the text: "n is ${n}"
+== append int
+Main.kelp:2:13: error[E0300]: type mismatch: expected String, found Int
+2 |   "n = " ++ n
+  |             ^
+    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and Show.show(n) is its text
+    fix: write Show.show
+== js interp
+Main.kelp:2:3: error[E0123]: a string is written in double quotes, also when it interpolates: "n is ${n}"
+2 |   `n = ${n}`
+  |   ^~~~~~~~~~
+    fix: use double quotes
+== single quoted
+Main.kelp:2:3: error[E0136]: a character literal holds exactly one character, found 5
+2 |   'hello'
+  |   ^~~~~~~
+    fix: write a string
+== string char
+Main.kelp:2:3: error[E0300]: type mismatch: expected String, found Char
+2 |   'h'
+  |   ^~~
+    note: a String is written in double quotes, also when it has one character
+    fix: use double quotes
+== lambda fat
+Main.kelp:2:19: error[E0123]: a lambda has its parameters in parentheses: (x) -> ...
+2 |   Functor.map(xs, x => x + 1)
+  |                   ^~~~
+    fix: write (x) ->
+== lambda bare
+Main.kelp:2:19: error[E0123]: a lambda has its parameters in parentheses: (x) -> ...
+2 |   Functor.map(xs, x -> x + 1)
+  |                   ^~~~
+    fix: write (x) ->
+== lambda haskell
+Main.kelp:2:19: error[E0123]: a lambda has its parameters in parentheses: (x) -> ...
+2 |   Functor.map(xs, \x -> x + 1)
+  |                   ^~~~~
+    fix: write (x) ->
+== lambda rust
+Main.kelp:2:19: error[E0123]: a lambda has its parameters in parentheses: (x) -> ...
+2 |   Functor.map(xs, |x| x + 1)
+  |                   ^~~
+    fix: write (x) ->
+== ternary
+Main.kelp:2:5: error[E0123]: a choice is written if condition { a } else { b }
+2 |   b ? 1 : 2
+  |     ^
+    fix: write if and else
+== if then
+Main.kelp:2:8: error[E0123]: the branches of an if are blocks: if condition { a } else { b }
+2 |   if b then 1 else 2
+  |        ^~~~
+    fix: use braces
+== if no else
+Main.kelp:2:8: error[E0307]: if without else must have type (), but this branch has type Int
+2 |   if b { 1 }
+  |        ^~~~~
+    note: add an `else { ... }` branch: every if that has a value has one, and there is no early return
+== elif
+Main.kelp:2:14: error[E0123]: "elif" is written else if
+2 |   if b { 1 } elif b { 2 } else { 3 }
+  |              ^~~~
+    fix: write else if
+== else newline
+Main.kelp:3:3: error[E0114]: "else" must be on the same line as the "}" before it; the newline ended the "if"
+3 |   else { 2 }
+  |   ^~~~
+    fix: join the lines
+== wildcard arm
+Main.kelp:4:5: error[E0120]: a catch-all arm is written with else: "else -> ..."
+4 |     _ -> 2
+  |     ^
+    fix: use else
+== match newline arms
+Main.kelp:4:5: error[E0100]: expected "," between items, found keyword "else"
+4 |     else -> 2
+  |     ^~~~
+    fix: insert a comma
+== match rust arrow
+Main.kelp:3:7: error[E0123]: Kelp writes lambdas and match arms with "->", not "=>"
+3 |     0 => 1,
+  |       ^~
+    fix: replace with ->
+Main.kelp:4:10: error[E0123]: Kelp writes lambdas and match arms with "->", not "=>"
+4 |     else => 2
+  |          ^~
+    fix: replace with ->
+== case of
+Main.kelp:2:3: error[E0123]: choosing by a value is written match x { 0 -> "none", else n -> "${n}" }
+2 |   case x of
+  |   ^~~~
+    note: the arms are separated by commas, their braces are required, and the last one may be `else -> ...`
+== switch
+Main.kelp:2:3: error[E0123]: choosing by a value is written match x { 0 -> "none", else n -> "${n}" }
+2 |   switch x {
+  |   ^~~~~~
+    note: the arms are separated by commas, their braces are required, and the last one may be `else -> ...`
+== true
+Main.kelp:2:3: error[E0200]: unknown name true
+2 |   true
+  |   ^~~~
+    note: the two values of Bool are True and False
+    fix: write True
+== not
+Main.kelp:2:3: error[E0123]: "not" is written !
+2 |   not x
+  |   ^~~
+    fix: write !
+== and
+Main.kelp:2:5: error[E0123]: "and" is written &&
+2 |   x and x
+  |     ^~~
+    fix: write &&
+== noteq haskell
+Main.kelp:2:5: error[E0123]: inequality is written !=; nothing changes a name's value: bind a new one, total = x / ...
+2 |   x /= 1
+  |     ^~
+    fix: write !=
+== eq3
+Main.kelp:2:5: error[E0123]: equality is written ==; it compares values, never identities
+2 |   x === 1
+  |     ^~~
+    fix: write ==
+== boolean
+Main.kelp:1:1: error[E0200]: unknown type Boolean
+1 | Boolean f(Boolean x) {
+  | ^~~~~~~
+    note: in Kelp it is called Bool
+    fix: write Bool
+Main.kelp:1:11: error[E0200]: unknown type Boolean
+1 | Boolean f(Boolean x) {
+  |           ^~~~~~~
+    note: in Kelp it is called Bool
+    fix: write Bool
+== List
+Main.kelp:1:1: error[E0200]: unknown type List
+1 | List<Int> f() {
+  | ^~~~
+    note: the type of a sequence is Array<a>
+    fix: write Array
+== bracket type
+Main.kelp:1:1: error[E0123]: an array type is written Array<a>: Array<Int>
+1 | [Int] f() {
+  | ^~~~~
+    fix: write Array<Int>
+== suffix type
+Main.kelp:1:1: error[E0123]: an array type is written Array<a>: Array<Int>
+1 | Int[] f() {
+  | ^~~~~
+    fix: write Array<Int>
+== go slice type
+Main.kelp:1:1: error[E0123]: an array type is written Array<a>: Array<Int>
+1 | []Int f() {
+  | ^~~~~
+    fix: write Array<Int>
+== Maybe
+Main.kelp:1:1: error[E0200]: unknown type Maybe
+1 | Maybe<Int> f() {
+  | ^~~~~
+    note: a value that may be missing has the type Option<a>: Some(value) or None
+    fix: write Option
+Main.kelp:2:3: error[E0200]: unknown variant Just
+2 |   Just(1)
+  |   ^~~~
+    note: the variants of Option are Some(value) and None
+    fix: write Some
+== Just
+Main.kelp:2:3: error[E0200]: unknown variant Just
+2 |   Just(1)
+  |   ^~~~
+    note: the variants of Option are Some(value) and None
+    fix: write Some
+== Nothing
+Main.kelp:2:3: error[E0200]: unknown variant Nothing
+2 |   Nothing
+  |   ^~~~~~~
+    note: the variants of Option are Some(value) and None
+    fix: write None
+== Either
+Main.kelp:1:1: error[E0200]: unknown type Either
+1 | Either<String, Int> f() {
+  | ^~~~~~
+    note: a success or a failure has the type Result<error, value>: Ok(value) or Err(error)
+    fix: write Result
+Main.kelp:2:3: error[E0200]: unknown variant Right
+2 |   Right(1)
+  |   ^~~~~
+    note: the variants of Result are Ok(value) and Err(error)
+    fix: write Ok
+== Vec
+Main.kelp:1:1: error[E0200]: unknown type Vec
+1 | Vec<Int> f() {
+  | ^~~
+    note: the type of a sequence is Array<a>
+    fix: write Array
+== question type
+Main.kelp:1:1: error[E0123]: a value that may be missing has the type Option<Int>: Some(x) or None
+1 | Int? f() {
+  | ^~~~
+    fix: write Option<Int>
+== type args application
+Main.kelp:1:1: error[E0123]: type arguments are written in angle brackets: Option<Int>
+1 | Option Int f() {
+  | ^~~~~~~~~~
+    fix: write Option<Int>
+== dollar
+Main.kelp:2:11: error[E0123]: Kelp has no "$": a call has parentheses, Num.abs(x + 1)
+2 |   Num.abs $ x + 1
+  |           ^
+    fix: write the call
+== compose
+Main.kelp:2:14: error[E0308]: the type ?a fn(?a) has no field Num
+2 |   (Num.abs . Num.negate)(x)
+  |              ^~~
+    note: a point reads a field; functions are put together by a lambda, (x) -> f(g(x)), or in the order they run, x |> g |> f
+== curry call
+Main.kelp:2:11: error[E0123]: a call has its arguments in parentheses: Num.abs(x)
+2 |   Num.abs x
+  |           ^
+    fix: write the call
+== partial
+Main.kelp:4:3: error[E0303]: add takes 2 arguments, but 1 is given
+4 |   add(1)(x)
+  |   ^~~~~~
+    note: a call gives all arguments at once; to leave some open, write a lambda: (x) -> add(a, x)
+    note: its type is Int fn(Int, Int)
+== partial map
+Main.kelp:4:19: error[E0303]: add takes 2 arguments, but 1 is given
+4 |   Functor.map(xs, add(1))
+  |                   ^~~~~~
+    note: a call gives all arguments at once; to leave some open, write a lambda: (x) -> add(a, x)
+    note: its type is Int fn(Int, Int)
+== data
+Main.kelp:1:1: error[E0123]: Kelp declares types with "type", not "data"
+1 | data Shape = Circle Float | Dot
+  | ^~~~
+    fix: replace with type
+Main.kelp:1:21: error[E0123]: a variant has its fields in parentheses: Circle(Float)
+1 | data Shape = Circle Float | Dot
+  |                     ^~~~~
+    fix: use parentheses
+== enum
+Main.kelp:1:1: error[E0123]: a type with several variants is written type Shape = Circle(Float) | Dot
+1 | enum Shape {
+  | ^~~~
+    fix: write type Shape = Circle(Float) | Dot
+== struct
+Main.kelp:1:1: error[E0123]: a type with fields is written type User(String id, String name)
+1 | struct User {
+  | ^~~~~~
+    fix: write type User(String id, String name)
+== type struct go
+Main.kelp:1:11: error[E0123]: a type with fields is written type User(String id)
+1 | type User struct {
+  |           ^~~~~~
+    fix: write type User(String id)
+== type braces
+Main.kelp:1:13: error[E0123]: a type with fields is written type User(String id, Int age)
+1 | type User = { id: String, name: String }
+  |             ^
+    fix: rewrite the type
+== interface
+Main.kelp:1:1: error[E0123]: what several types have in common is a class: class Shape<a> { Float area(a value) }
+1 | interface Shape {
+  | ^~~~~~~~~
+    note: a type joins it with instance Shape<Circle> { area(circle) { ... } }; what a function needs from outside, such as a store or a clock, is an effect instead: effect Shape { save(User user) }
+== type variants bare
+Main.kelp:1:34: error[E0123]: variants are separated by |: type Shape = A | B(Type field)
+1 | type Shape = Circle(Float radius), Dot
+  |                                  ^
+    fix: write |
+== two unnamed
+Main.kelp:1:11: error[E0127]: with several fields, each one needs a name: Type name
+1 | type Pair(Int, String)
+  |           ^~~
+    note: only a single field may be unnamed, as in Some(a); a tuple may have several
+== newtype
+Main.kelp:1:1: error[E0123]: a type around another one is written type Email(String)
+1 | newtype Email = Email String
+  | ^~~~~~~
+    note: Email("text") builds it, and Email(text) = value takes it apart; opaque type hides that from other modules
+== trait
+Main.kelp:1:1: error[E0123]: what several types have in common is a class: class Priced<a> { Float area(a value) }
+1 | trait Priced {
+  | ^~~~~
+    note: a type joins it with instance Priced<Circle> { area(circle) { ... } }; what a function needs from outside, such as a store or a clock, is an effect instead: effect Priced { save(User user) }
+== impl
+Main.kelp:3:1: error[E0123]: an instance is written instance Show<A> { name(value) { ... } }
+3 | impl Show for A {
+  | ^~~~
+    note: its methods have the names of their parameters and no types, which the class gives
+== instance haskell
+Main.kelp:3:15: error[E0123]: an instance has its type in angle brackets and its methods in braces: instance Show<A> { name(value) { ... } }
+3 | instance Show A where
+  |               ^
+== class haskell
+Main.kelp:1:14: error[E0123]: a class has its type parameter in angle brackets and its methods in braces: class Priced<a> { Int price(a item) }
+1 | class Priced a where
+  |              ^
+    note: a class says what several types can do, as in Haskell; a kind of object with fields is a type, type Priced(String id, Int count), and its methods are functions that take one
+== deriving
+Main.kelp:1:16: error[E0123]: Kelp has no deriving clause; instances are derived automatically
+1 | type A = B | C deriving (Show, Eq)
+  |                ^~~~~~~~~~~~~~~~~~~
+    fix: remove it
+== derive rust
+Main.kelp:1:1: error[E0123]: Kelp has no attributes: Eq, Ord, Show and Hash are there for every type whose parts have them
+1 | #[derive(Debug)]
+  | ^~~~~~~~~~~~~~~~
+    fix: remove it
+== try catch
+Main.kelp:2:3: error[E0123]: try is a function: try(() -> action()) is Ok(value) or Err(error)
+2 |   try { 1 } catch (e) { 2 }
+  |   ^~~
+    note: match try(() -> parse(text)) { Ok(value) -> value, Err(error) -> 0 }
+== question mark
+Main.kelp:4:15: error[E0123]: Kelp has no "?": a failure needs no mark where it passes through
+4 |   Int.parse(s)?
+  |               ^
+    note: a function that lists Fail<e> stops the caller by itself; orFail(option, error) turns an Option into such a failure, and getOr(option, default) replaces a missing value
+== do
+Main.kelp:2:3: error[E0123]: a block of steps needs no word before it: { ... }
+2 |   do {
+  |   ^~
+    fix: remove do
+== bind arrow
+Main.kelp:2:5: error[E0123]: a binding is written with =, whatever effects the value has: x = ...
+2 |   x <- 1
+  |     ^~
+    fix: write =
+== async
+Main.kelp:1:1: error[E0123]: "async" is a requirement in Kelp: name[Async](...)
+1 | async f() {
+  | ^~~~~
+    fix: write the requirement
+== await
+Main.kelp:2:3: error[E0123]: Kelp has no await: a call that waits is written like any other
+2 |   await work()
+  |   ^~~~~
+    note: a function that waits lists Async in its requirements: name[Async](...)
+    fix: remove await
+== import from
+Main.kelp:1:8: error[E0113]: an import names the module first: import Std.Time (Clock, Instant)
+1 | import { Array } from "Std.Array"
+  |        ^
+    note: the list has types, classes and effects; functions are written with their module, Time.seconds(1), which import Std.Time alone allows
+== import dotted names
+Main.kelp:1:18: error[E0113]: a function is not imported itself: import Std.Array, and write Array.map
+1 | import Std.Array.map
+  |                  ^~~
+    fix: import the module
+== import function list
+Main.kelp:1:19: error[E0125]: functions and constants cannot be listed, since they are always written with their module; write Array.length where it is used
+1 | import Std.Array (length)
+  |                   ^~~~~~
+    fix: import the module alone
+== import hiding
+Main.kelp:1:18: error[E0113]: an import brings no function without its module, so there is nothing to hide or to choose: import Std.Array
+1 | import Std.Array hiding (map)
+  |                  ^~~~~~
+    fix: remove it
+== import qualified
+Main.kelp:1:8: error[E0113]: an import is always qualified: import Std.Array gives Array.length, and import Std.Array as A gives A.length
+1 | import qualified Std.Array as A
+  |        ^~~~~~~~~
+    fix: remove qualified
+== module header
+Main.kelp:1:1: error[E0123]: a file has no "module" line: Shop/Cart.kelp is the module Shop.Cart
+1 | module Main where
+  | ^~~~~~
+== package header
+Main.kelp:1:1: error[E0123]: a file has no "package" line: Shop/Cart.kelp is the module Shop.Cart
+1 | package main
+  | ^~~~~~~
+== use
+Main.kelp:1:1: error[E0123]: a module is imported with import Std.Array, before every declaration
+1 | use Std.Array
+  | ^~~
+    note: its functions are then written Array.length(xs); import Std.Time (Instant) also brings the listed types
+== hash comment
+Main.kelp:1:1: error[E0123]: a comment begins with //
+1 | # hi
+  | ^
+    fix: write //
+== block comment
+Main.kelp:1:1: error[E0123]: a comment begins with // on each of its lines; there is no /* */
+1 | /* hi */
+  | ^~
+    fix: write //
+== haskell comment
+Main.kelp:1:1: error[E0123]: a comment begins with //
+1 | -- hi
+  | ^~
+    fix: write //
+== export
+Main.kelp:1:1: error[E0123]: declarations are visible without "export"; a name that begins with _ is private to its module
+1 | export Int f() {
+  | ^~~~~~
+    fix: remove "export"
+== pub
+Main.kelp:1:1: error[E0123]: declarations are visible without "pub"; a name that begins with _ is private to its module
+1 | pub Int f() {
+  | ^~~
+    fix: remove pub
+== semicolons
+Main.kelp:2:8: error[E0110]: Kelp has no semicolons
+2 |   x = 1;
+  |        ^
+    fix: remove the semicolon
+== toString
+Main.kelp:2:3: error[E0200]: unknown name toString
+2 |   toString(n)
+  |   ^~~~~~~~
+    note: Show.show(value) is the text of a value; inside a string, "n is ${n}" does the same
+    fix: write Show.show
+== show
+Main.kelp:2:5: error[E0308]: the type Int has no field toString
+2 |   n.toString()
+  |     ^~~~~~~~
+    note: values have no methods: a function takes the value first, Show.show(value)
+    fix: write Show.show(...)
+== concat
+Main.kelp:2:6: error[E0304]: + adds numbers; arrays are joined with ++
+2 |   xs + [1]
+  |      ^
+    fix: write ++
+== cons
+Main.kelp:2:3: error[E0123]: arrays are joined with ++, also for one element before the others: [1] ++ xs
+2 |   1 : xs
+  |   ^~~~~~
+    fix: write ++
+== cons pattern
+Main.kelp:3:5: error[E0123]: the first elements of an array and its rest are matched with [first, ...rest]
+3 |     x :: rest -> x,
+  |     ^~~~~~~~~
+    fix: write [x, ...rest]
+== spread array
+Main.kelp:2:4: error[E0132]: "..." in brackets matches the rest of an array, in a pattern only; join arrays with ++
+2 |   [...xs, 1]
+  |    ^~~
+== rest js middle
+Main.kelp:3:9: error[E0123]: the rest of an array has three points: [first, ...rest]
+3 |     [x, ..rest] -> x,
+  |         ^~
+    fix: write ...
+== record braces
+Main.kelp:4:8: error[E0123]: a value is built in parentheses, with = after a field's name: User(id = "1")
+4 |   User { id: "1" }
+  |        ^
+    fix: use parentheses
+== struct literal go
+Main.kelp:4:7: error[E0123]: a value is built in parentheses, with = after a field's name: User(id = "1")
+4 |   User{id: "1"}
+  |       ^
+    fix: use parentheses
+== record update haskell
+Main.kelp:4:5: error[E0123]: a changed copy is built by the type's name: User(...u, id = "2")
+4 |   u { id = "2" }
+  |     ^
+== object
+Main.kelp:2:7: error[E0123]: braces hold code; a record is written in parentheses: (id = "1"), or User(id = "1") for a declared type
+2 |   x = { a: 1 }
+  |       ^
+    fix: use parentheses
+== positional
+Main.kelp:4:8: error[E0315]: the fields of User are named, so each is given by name when building
+4 |   User("1", 2)
+  |        ^~~
+    note: write `id = ...`; the fields are id, age
+    fix: name the fields
+== new
+Main.kelp:4:3: error[E0123]: Kelp has no new: a value is built by its type's name, User(id = "1")
+4 |   new User(id = "1")
+  |   ^~~
+    fix: remove new
+== field assign
+Main.kelp:4:3: error[E0100]: there is no assignment; build a changed copy: User(...user, name = "Anna")
+4 |   u.id = "2"
+  |   ^~~~
+== type annotation binding
+Main.kelp:2:3: error[E0123]: a binding is written name = value, or with its type first: Int count = 1
+2 |   x: Int = 1
+  |   ^
+    fix: write Int x
+== turbofish
+Main.kelp:2:4: error[E0123]: a call has no type arguments: what it is used for decides, or a type before a name, Int x = f()
+2 |   f::<Int>()
+  |    ^~~~~~~
+== backslash n
+Main.kelp:4:5: error[E0202]: f is defined twice
+4 | Int f = 1
+  |     ^
+Main.kelp:1:5: note: first definition
+== range
+Main.kelp:2:5: error[E0123]: Kelp has no ranges: Array.range(1, 4) has the numbers 1, 2 and 3
+2 |   [1..3]
+  |     ^
+== comprehension
+Main.kelp:2:10: error[E0123]: an array is computed from another with a function: Functor.map(xs, (x) -> x + 1)
+2 |   [x + 1 | x <- xs]
+  |          ^
+    note: Array.filter(xs, (x) -> x > 0) keeps some elements; Monad.flatMap goes through several arrays
+== undefined
+Main.kelp:2:3: error[E0200]: unknown name undefined
+2 |   undefined
+  |   ^~~~~~~~~
+    note: Kelp has no null: a value that may be missing is an Option, None or Some(value)
+== panic
+Main.kelp:2:3: error[E0200]: unknown name panic
+2 |   panic("x")
+  |   ^~~~~
+    note: a failure that callers expect is fail(error), of the effect Fail; unreachable("why") stops the program, and is for bugs only
+== error
+Main.kelp:2:3: error[E0200]: unknown name error
+2 |   error("x")
+  |   ^~~~~
+    note: a failure that callers expect is fail(error), of the effect Fail; unreachable("why") stops the program, and is for bugs only
+== assert
+Main.kelp:4:3: error[E0200]: unknown name assert
+4 |   assert(1 == 1)
+  |   ^~~~~~
+    note: assert is an operation of the effect Test, which is always written: Test.assert
+    fix: write Test.assert
+== assertEqual
+Main.kelp:2:3: error[E0200]: unknown name assertEqual
+2 |   assertEqual(1, 1)
+  |   ^~~~~~~~~~~
+    note: assertEqual is an operation of the effect Test, which is always written: Test.assertEqual
+    fix: write Test.assertEqual
+== test block
+Main.kelp:1:1: error[E0123]: a test is a function that requires Test: testName[Test]() { ... }
+1 | test "adds" {
+  | ^~~~
+== default param
+Main.kelp:1:13: error[E0123]: a parameter has no default value
+1 | Int f(Int x = 1) {
+  |             ^~~
+    note: give the shorter form a name of its own, or take one value of a type with fields: Options(...defaults, size = 3)
+== named args
+Main.kelp:3:13: error[E0131]: an ordinary function has no named arguments; naming is for the fields of a product
+3 | Int g() { f(x = 1) }
+  |             ^
+    note: a record as the only argument has its own parentheses: f((x = ...))
+== generic decl
+Main.kelp:1:5: error[E0123]: type variables are not declared: every lower-case name in a type is one
+1 | a id<a>(a x) {
+  |     ^~~
+    note: what a type must have is a requirement, in brackets before the parameters: String shown[Show<a>](a value)
+    fix: leave them out
+== forall
+Main.kelp:1:1: error[E0123]: type variables are not declared: every lower-case name in a type is one, as in a first((a, b) pair) { ... }
+1 | forall a. a id(a x) {
+  | ^~~~~~
+== constraint arrow
+Main.kelp:1:10: error[E0123]: what a type must have is a requirement, in brackets before the parameters: name[Show<a>](a value)
+1 | String f(Show a => a x) {
+  |          ^~~~~~~~~
+== constraint angle
+Main.kelp:1:9: error[E0123]: type variables are not declared: every lower-case name in a type is one
+1 | String f<a: Show>(a x) {
+  |         ^~~~~~~~~
+    note: what a type must have is a requirement, in brackets before the parameters: String shown[Show<a>](a value)
+    fix: leave them out
+== effect missing
+Main.kelp:2:3: error[E0400]: the effect Fail<String> is not handled: f does not require it
+2 |   Fail.raise("x")
+  |   ^~~~~~~~~~~~~~~
+Main.kelp:1:1: note: f may perform nothing: it is pure
+    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of f decide and add it to its requirements
+    fix: add Fail<String> to the requirements of f
+== io type
+Main.kelp:1:1: error[E0200]: unknown type IO
+1 | IO<Int> f() {
+  | ^~
+    note: what a function does is not in its result but in its requirements: Int size[Go](String path), or [Go, Async] when it waits
+== throws
+Main.kelp:1:9: error[E0123]: how a function can fail is one of its requirements, before the parameters: f[Fail<String>](...)
+1 | Int f() throws String {
+  |         ^~~~~~
+    fix: write the requirement
+== match as statement
+Main.kelp:2:3: error[E0450]: this match does not cover every case: None is missing
+2 |   match o {
+  |   ^~~~~~~
+    note: add an arm `None -> ...`, or an `else -> ...` arm
+== result args
+Main.kelp:4:6: error[E0300]: type mismatch: expected String, found an integer literal
+4 |   Ok(1)
+  |      ^
+    note: the error comes first: Result<error, value>, here Result<String, Int>
+== int float
+Main.kelp:2:7: error[E0300]: type mismatch: expected Int, found a float literal
+2 |   n * 1.5
+  |       ^~~
+    note: float literals have the type Float, Float32 or another type with a Fractional instance
+    note: numbers never convert by themselves; with an Int n it is Float.fromInt(n) * 1.5, with import Std.Float
+== cast
+Main.kelp:2:3: error[E0200]: Float is a type, not a value
+2 |   Float(n)
+  |   ^~~~~
+    note: a conversion is a function: Float.fromInt(n), Float.truncate(x), Int.parse(text), each with its import
+== char pattern
+Main.kelp:3:5: error[E0300]: type mismatch: expected String, found Char
+3 |     'a' -> 1,
+  |     ^~~
+    note: a Char is not a String of one character: "a" is a String, and String.fromArray([c]) that of a Char c
+== tuple index
+Main.kelp:2:5: error[E0100]: a tuple's parts have no names; take it apart with a pattern: (first, second) = pair
+2 |   p.0
+  |     ^
+== tuple fst
+Main.kelp:2:3: error[E0200]: unknown name fst
+2 |   fst(p)
+  |   ^~~
+    note: a tuple is taken apart by a pattern: (first, second) = pair
+== comma step
+Main.kelp:2:5: error[E0110]: Kelp has no semicolons
+2 |   ();
+  |     ^
+    fix: remove the semicolon
+== arithmetic on a foreign type name
+Main.kelp:2:5: error[E0304]: no instance Num<int>
+2 |   x + 1
+  |     ^
+    note: a lower-case name in a type is a type variable, so int stands for any type here; the type is called Int
+== foreign type name against a real one
+Main.kelp:2:3: error[E0310]: type mismatch: expected string, found String
+2 |   Show.show(x)
+  |   ^~~~~~~~~~~~
+    note: a lower-case name in a type is a type variable, so string stands for any type here; the type is called String
+== let with a type
+Main.kelp:2:3: error[E0123]: Kelp has no let: a binding is written name = value, or with its type first: Int count = 1
+2 |   let x: number = 1
+  |   ^~~
+    fix: write Int x
+== let mut
+Main.kelp:2:3: error[E0123]: Kelp has no let mut: a binding is written name = value, or with its type first: Int count = 1
+2 |   let mut x = 1
+  |   ^~~
+    note: a name keeps its value; what changes on the way is passed on by Foldable.fold or by a function that calls itself
+    fix: write x
+== let in
+Main.kelp:2:3: error[E0123]: Kelp has no let: a binding is a step on a line of its own, and the next lines use it
+2 |   let x = 1 in x
+  |   ^~~
+    fix: write two steps
+== walrus of two
+Main.kelp:2:3: error[E0123]: several names are bound by the pattern of a tuple: (first, second) = pair
+2 |   x, y := 1, 2
+  |   ^~~~
+    fix: write tuples
+== return in a match
+Main.kelp:3:18: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
+3 |     Some(x) -> { return x },
+  |                  ^~~~~~
+    note: nothing leaves a function early: put what comes after into an else branch, `if done { early } else { rest }`, or stop with fail(error)
+== return in both branches
+Main.kelp:3:5: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
+3 |     return 1
+  |     ^~~~~~
+    fix: remove return
+Main.kelp:5:5: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
+5 |     return 2
+  |     ^~~~~~
+    fix: remove return
+== bare return
+Main.kelp:2:3: error[E0200]: unknown name return
+2 |   return
+  |   ^~~~~~
+    note: the value of a function is the last expression of its block; there is no return, and a function that returns nothing ends with ()
+== fn with generics
+Main.kelp:1:1: error[E0123]: a function is written with its result type first and without "fn": Option<t> first(Array<t> xs) { ... }
+1 | fn first<T>(xs: Vec<T>) -> Option<T> {
+  | ^~
+    fix: write Option<t> first(Array<t> xs)
+== go method
+Main.kelp:1:1: error[E0123]: Kelp has no methods: the value is the first parameter, String name(User user) { ... }
+1 | func (u User) Name() String {
+  | ^~~~
+    note: it is called name(user), or Users.name(user) from another module
+== go shared parameter type
+Main.kelp:1:1: error[E0123]: a function is written with its result type first and without "func": Int add(Int a, Int b) { ... }
+1 | func add(a, b int) int {
+  | ^~~~
+    fix: write Int add(Int a, Int b)
+== result after a colon
+Main.kelp:1:11: error[E0123]: the result type is written before the name: Type f(...); nothing is written when nothing is returned
+1 | f(Int x): Int {
+  |           ^~~
+    fix: move the result type
+== result after the parameters without an arrow
+Main.kelp:1:10: error[E0123]: the result type is written before the name: Type f(...); nothing is written when nothing is returned
+1 | f(Int x) Int {
+  |          ^~~
+    fix: move the result type
+== equation
+Main.kelp:1:1: error[E0123]: a function states its types, and has parentheses and braces: Int f(Int x, Int y) { ... }
+1 | f x y = x + y
+  | ^
+== function with =
+Main.kelp:1:14: error[E0123]: a function has a block body: f(Type param) { ... }
+1 | Int f(Int x) = x + 1
+  |              ^
+    fix: use a block
+== python block
+Main.kelp:1:1: error[E0123]: a function is written with its result type first and without "def": Int f(Int x) { ... }
+1 | def f(x):
+  | ^~~
+== go type of its own
+Main.kelp:1:9: error[E0123]: a type around another one has it in parentheses: type Id(String)
+1 | type Id string
+  |         ^~~~~~
+    fix: write Id(String)
+== go interface
+Main.kelp:1:12: error[E0123]: what several types have in common is a class: class Store<a> { Float area(a value) }
+1 | type Store interface {
+  |            ^~~~~~~~~
+    note: what a function needs from outside, such as a store or a clock, is an effect: effect Store { save(User user) }
+== type field in braces
+Main.kelp:1:11: error[E0123]: a type's fields are written in parentheses: type User(Type field, ...)
+1 | type User {
+  |           ^
+    fix: use parentheses
+== variant with two fields
+Main.kelp:1:19: error[E0123]: a variant has its fields in parentheses, and several fields have names: Rect(Float width, Float height)
+1 | type Shape = Rect Float Float | Dot
+  |                   ^~~~~~~~~~~
+== single quoted type parameter
+Main.kelp:1:10: error[E0100]: type parameters are lower-case names, as in type Box<a>(a value); found identifier "T"
+1 | type Box<T>(T value)
+  |          ^
+== where after a function type
+Main.kelp:1:15: error[E0123]: class constraints are requirements, written in brackets before the parameters: name[Show<a>](...)
+1 | String f(a x) where Show<a> {
+  |               ^~~~~~~~~~~~~
+== comment in the middle
+Main.kelp:1:11: error[E0123]: a comment begins with //
+1 | Int x = 1 # one
+  |           ^
+    fix: write //
+== null coalescing
+Main.kelp:2:5: error[E0123]: a missing value is replaced with getOr(option, default)
+2 |   o ?? 0
+  |     ^~
+    fix: write getOr
+== optional chaining
+Main.kelp:4:7: error[E0123]: Kelp has no "?.": Functor.map(option, (value) -> value.name) goes on when there is a value
+4 |   user?.name
+  |       ^
+    note: Monad.flatMap is for a function that returns an Option itself
+== not equal in javascript
+Main.kelp:2:5: error[E0123]: inequality is written !=; it compares values, never identities
+2 |   x !== 1
+  |     ^~~
+    fix: write !=
+== or in words
+Main.kelp:2:5: error[E0123]: "or" is written ||
+2 |   a or not b
+  |     ^~
+    fix: write ||
+Main.kelp:2:8: error[E0123]: "not" is written !
+2 |   a or not b
+  |        ^~~
+    fix: write !
+== reference
+Main.kelp:2:11: error[E0123]: Kelp has no references: a value is passed as it is, and nothing can change it
+2 |   Num.abs(&x)
+  |           ^
+    fix: remove &
+== cons pattern in parentheses
+Main.kelp:3:6: error[E0123]: the first elements of an array and its rest are matched with [first, ...rest]
+3 |     (x:_) -> x,
+  |      ^~~
+    fix: write [x, ...]
+== at pattern
+Main.kelp:3:8: error[E0123]: the name for a whole value comes after its pattern: Some(_) as all
+3 |     all@Some(_) -> getOr(all, 0),
+  |        ^
+    fix: write as
+== default arm
+Main.kelp:4:5: error[E0120]: a catch-all arm is written with else: "else -> ..."
+4 |     default -> 2
+  |     ^~~~~~~
+    fix: use else
+== case arm
+Main.kelp:3:5: error[E0123]: an arm has no "case": pattern -> value
+3 |     case 0 -> 1,
+  |     ^~~~
+    fix: remove case
+== bare name with a guard
+Main.kelp:3:5: error[E0120]: a guard belongs to a pattern, and a bare name is not one
+3 |     n if n > 0 -> 1,
+  |     ^
+    note: write the catch-all arm with the condition inside: else n -> if ... { ... } else { ... }
+== variant pattern without parentheses
+Main.kelp:3:5: error[E0452]: a variant's fields are matched in parentheses: Some(x)
+3 |     Some x -> x,
+  |     ^~~~~~
+    fix: write Some(x)
+== handler arm without its effect
+Main.kelp:3:5: error[E0123]: an operation arm names its effect, as the operation is called: Effect.raise(...)
+3 |     raise(e) -> abort 1,
+  |     ^~~~~
+== lambda with fn
+Main.kelp:2:19: error[E0100]: "fn" begins a function type; a lambda is written (x) -> x + 1
+2 |   Functor.map(xs, fn(x) { x + 1 })
+  |                   ^~
+== lambda with function
+Main.kelp:2:19: error[E0123]: a function inside another is a lambda without a word before it: (x) -> x + 1
+2 |   Functor.map(xs, function(x) { return x + 1; })
+  |                   ^~~~~~~~
+    note: one that calls itself is bound to a name: count = (Int n) -> if n > 0 { count(n - 1) } else { 0 }
+== return in a lambda
+Main.kelp:2:28: error[E0123]: Kelp has no return: the value of a function is the last expression of its block
+2 |   Functor.map(xs, (x) -> { return x + 1 })
+  |                            ^~~~~~
+    fix: remove return
+== lambda of a tuple in haskell
+Main.kelp:2:19: error[E0101]: unexpected character '\'; a lambda is written (x) -> x + 1
+2 |   Functor.map(xs, \(a, b) -> a + b)
+  |                   ^
+== python comprehension
+Main.kelp:2:10: error[E0123]: an array is computed from another with a function: Functor.map(xs, (x) -> x + 1)
+2 |   [x + 1 for x in xs]
+  |          ^~~
+    note: Array.filter(xs, (x) -> x > 0) keeps some elements; Monad.flatMap goes through several arrays
+== import a go package
+Main.kelp:1:8: error[E0113]: a Go package is imported with the name it has here: import go "strings" as Strings
+1 | import "strings"
+  |        ^~~~~~~~~
+    fix: write the import
+== import with a lower-case name
+Main.kelp:1:8: error[E0113]: a module's name has upper-case parts, as in import Std.Array; a Go package is imported with import go "fmt" as Fmt
+1 | import fmt
+  |        ^~~
+== import a list from a module
+Main.kelp:1:19: error[E0125]: functions and constants cannot be listed, since they are always written with their module; write Array.length where it is used
+1 | import Std.Array (length, isEmpty)
+  |                   ^~~~~~
+    fix: import the module alone
+== map type without its import
+Main.kelp:1:7: error[E0200]: unknown type Map
+1 | Int f(Map<String, Int> m) {
+  |       ^~~
+    note: Map is a type of the module Std.Map: import Std.Map (Map) brings it
+    fix: import Map
+== type of an import without a list
+Main.kelp:3:7: error[E0200]: unknown type Map
+3 | Int f(Map<String, Int> m) {
+  |       ^~~
+    note: the module Std.Map has Map: add it to the import's list, `import Std.Map (Map)`
+    fix: add Map to the import of Std.Map
+== dictionary
+Main.kelp:1:7: error[E0200]: unknown type HashMap
+1 | Int f(HashMap<String, Int> m) {
+  |       ^~~~~~~
+    note: a map from keys to values is Map<k, v>
+    note: Map is a type of the module Std.Map: import Std.Map (Map) brings it
+    fix: import Map
+== module without its import
+Main.kelp:2:3: error[E0200]: String is not a module, an effect or a class in scope
+2 |   String.length(s)
+  |   ^~~~~~
+    note: String is a type; the functions of the module Std.String need `import Std.String`
+    fix: add import Std.String
+== own module without its import
+Main.kelp:2:3: error[E0200]: Cart is not a module, an effect or a class in scope
+2 |   Cart.total()
+  |   ^~~~
+    note: a module is imported before it is used: import Shop.Cart, for the file Shop/Cart.kelp, gives Cart.name
+== module that does not exist
+Main.kelp:1:8: error[E0201]: module Std.List is not available
+1 | import Std.List
+  |        ^~~~~~~~
+    note: it is called Std.Array
+== filter alone
+Main.kelp:2:3: error[E0200]: unknown name filter
+2 |   filter(xs, (x) -> x > 0)
+  |   ^~~~~~
+    note: a function is written with its module: Array.filter, Map.filter, Set.filter, SortedMap.filter, SortedSet.filter
+== reduce
+Main.kelp:2:6: error[E0308]: the type Array<Int> has no field reduce
+2 |   xs.reduce((a, b) -> a + b, 0)
+  |      ^~~~~~
+    note: a collection is reduced with Foldable.fold(xs, 0, (sum, x) -> sum + x): the start comes second, and the function takes what is computed so far first
+== option map
+Main.kelp:2:3: error[E0200]: Option is not a module, an effect or a class in scope
+2 |   Option.map(x, (n) -> n + 1)
+  |   ^~~~~~
+    note: map is a method of the class Functor, which works on every type that has an instance: Functor.map(...)
+    fix: write Functor.map
+== maybe unwrap
+Main.kelp:2:5: error[E0308]: the type Option<Int> has no field unwrap
+2 |   o.unwrap()
+  |     ^~~~~~
+    note: getOr(option, default) replaces a missing value, orFail(option, error) fails without one, and a match handles both cases
+== string map
+Main.kelp:2:3: error[E0200]: String is not a module, an effect or a class in scope
+2 |   String.map(s, (c) -> c)
+  |   ^~~~~~
+    note: a String is no collection of its own: Functor.map goes through String.toArray(text), and String.fromArray(chars) puts one together
+== own function as a method
+Main.kelp:8:8: error[E0308]: the type User has no field greeting
+8 |   user.greeting()
+  |        ^~~~~~~~
+    note: values have no methods: a function takes the value first, greeting(value)
+    fix: write greeting(...)
+== first element
+Main.kelp:2:6: error[E0308]: the type Array<Int> has no field first
+2 |   xs.first()
+  |      ^~~~~
+    note: Array.get(xs, 0) is the first element as an Option; match xs { [first, ...rest] -> ..., [] -> ... } takes an array apart
+== toUpperCase
+Main.kelp:2:5: error[E0308]: the type String has no field toUpperCase
+2 |   s.toUpperCase()
+  |     ^~~~~~~~~~~
+    note: values have no methods: a function takes the value first, String.toUpper(value), with import Std.String
+    fix: write String.toUpper(...)
+== print a line
+Main.kelp:4:3: error[E0200]: unknown name putStrLn
+4 |   putStrLn("hi")
+  |   ^~~~~~~~
+    note: Process.print(text) writes a line; it needs Go in the requirements, as main[Go]() has. A value of another type is put into a text: "n is ${n}"
+    fix: write Process.print
+== pow
+Main.kelp:2:3: error[E0200]: unknown name pow
+2 |   pow(x, 2)
+  |   ^~~
+    note: power is a method of the class Fractional, which works on every type that has an instance: Fractional.power(...)
+    fix: write Fractional.power
+== any type
+Main.kelp:1:1: error[E0200]: unknown type Any
+1 | Any f() {
+  | ^~~
+    note: no type holds every value: a type variable, a lower-case name, stands for whichever the caller chooses, and a type with variants for one of several
+== throw an exception
+Main.kelp:2:3: error[E0200]: unknown name raise
+2 |   raise("x")
+  |   ^~~~~
+    note: a failure is an effect: fail(error), in a function that lists Fail<Error> in its requirements
+== option where a value is wanted
+Main.kelp:4:3: error[E0300]: type mismatch: expected Int, found Option<Int>
+4 |   Int.parse(s)
+  |   ^~~~~~~~~~~~
+    note: it may be missing: getOr(option, default) gives another value then, orFail(option, error) fails, and match handles Some(value) and None
+== value where an option is wanted
+Main.kelp:2:3: error[E0300]: type mismatch: expected Option<Int>, found Int
+2 |   x
+  |   ^
+    note: a value that is there is Some(value)
+    fix: write Some
+== value where a result is wanted
+Main.kelp:2:3: error[E0300]: type mismatch: expected Result<String, Int>, found Int
+2 |   x
+  |   ^
+    note: a success is Ok(value)
+    fix: write Ok
+== result the other way round
+Main.kelp:2:3: error[E0300]: type mismatch: expected Result<Int, String>, found Result<String, Int>
+2 |   r
+  |   ^
+    note: Int does not match String
+    note: the error comes first: Result<error, value>
+== number where text is wanted
+Main.kelp:2:3: error[E0300]: type mismatch: expected String, found Int
+2 |   n
+  |   ^
+    note: nothing becomes a String by itself: "n is ${n}" puts a value into a text, and Show.show(n) is its text
+    fix: write Show.show
+== text where a character is wanted
+Main.kelp:2:3: error[E0300]: type mismatch: expected Char, found String
+2 |   "a"
+  |   ^~~
+    note: a Char is written in single quotes, 'a'; String.toArray(text) has those of a String
+== character where text is wanted
+Main.kelp:2:3: error[E0300]: type mismatch: expected String, found Char
+2 |   c
+  |   ^
+    note: a Char is not a String of one character: "a" is a String, and String.fromArray([c]) that of a Char c
+== float where an int is wanted
+Main.kelp:2:3: error[E0300]: type mismatch: expected Int, found Float
+2 |   x
+  |   ^
+    note: numbers never convert by themselves: Float.truncate(x) is an Option<Int>, and Fractional.round(x) before it rounds
+== int where a float is wanted
+Main.kelp:2:3: error[E0300]: type mismatch: expected Float, found Int
+2 |   n
+  |   ^
+    note: numbers never convert by themselves: Float.fromInt(n), with import Std.Float
+    fix: convert it
+== small number where an int is wanted
+Main.kelp:4:3: error[E0300]: type mismatch: expected Int, found UInt8
+4 |   n
+  |   ^
+    note: numbers never convert by themselves: Int.fromUInt8(n)
+== action where a function is wanted
+Main.kelp:2:7: error[E0300]: type mismatch: expected ?a fn[Fail<?b>](), found Int
+2 |   try(n)
+  |       ^
+    note: an action is given as a function, which is called when its time comes: () -> action()
+    fix: write a function
+== function without its call
+Main.kelp:4:3: error[E0300]: type mismatch: expected Int, found Int fn()
+4 |   one
+  |   ^~~
+    note: this is the function itself; a call has parentheses, also without arguments
+    fix: call it
+== element appended
+Main.kelp:2:9: error[E0300]: type mismatch: expected Array<Int>, found an integer literal
+2 |   xs ++ 1
+  |         ^
+    note: one element is an array, too: [x]
+    fix: write an array
+== add an element
+Main.kelp:2:6: error[E0304]: + adds numbers; arrays are joined with ++
+2 |   xs + x
+  |      ^
+    note: both sides are arrays then: xs ++ [x]
+== minus on text
+Main.kelp:2:5: error[E0304]: no instance Num<String>
+2 |   a - "b"
+  |     ^
+    note: the operator + - * / needs an instance of Num
+== one unnamed value
+Main.kelp:4:12: error[E0315]: the fields of User are named, so each is given by name when building
+4 |   User(id, 2)
+  |            ^
+    note: write `id = ...`; the fields are id, age
+    fix: name the fields
+== type not a value
+Main.kelp:2:3: error[E0200]: Array is a type, not a value
+2 |   Array(1)
+  |   ^~~~~
+    note: an array is written [first, second]; Array.repeat(x, n) and Array.range(0, n) make longer ones, with import Std.Array
+== string conversion
+Main.kelp:2:3: error[E0200]: String is a type, not a value
+2 |   String(n)
+  |   ^~~~~~
+    note: Show.show(value) is the text of a value; inside a string, "n is ${n}" does the same
+== unexpected character
+Main.kelp:2:5: error[E0101]: unexpected character '~'
+2 |   x ~ 1
+  |     ^
+== string without its end
+Main.kelp:1:12: error[E0102]: unterminated string literal
+1 | String x = "abc
+  |            ^~~~
+== bad escape
+Main.kelp:1:13: error[E0103]: unknown escape sequence \d; the escapes are \n \t \r \0 \" \' \\ \$ \u{...}
+1 | String x = "\d+"
+  |             ^~
+== number with letters
+Main.kelp:1:9: error[E0104]: malformed number "10px"
+1 | Int x = 10px
+  |         ^~~~
+    note: numbers are written 42, 1_000_000, 0xFF, 0b1010, 0o17, 1.5, 1e9 and 1.5e-9
+== number too large
+Main.kelp:1:9: error[E0104]: integer literal 99999999999999999999 does not fit in 64 bits
+1 | Int x = 99999999999999999999
+  |         ^~~~~~~~~~~~~~~~~~~~
+== float without a zero
+Main.kelp:1:11: error[E0104]: a float needs a digit before its point: 0.5
+1 | Float x = .5
+  |           ^~
+    fix: add a zero
+== import below
+Main.kelp:2:1: error[E0105]: imports must come before every declaration
+2 | import Std.Array
+  | ^~~~~~
+== empty block
+Main.kelp:2:8: error[E0106]: a block needs at least one expression
+2 |   if b {}
+  |        ^~
+    note: a block that does nothing is { () }
+== ends with a binding
+Main.kelp:2:3: error[E0107]: a block must end with an expression, its value
+2 |   y = x + 1
+  |   ^~~~~~~~~
+    note: add the block's result on a new line after this binding
+== chained comparison
+Main.kelp:2:9: error[E0108]: comparison operators cannot be chained; combine the comparisons with && or add parentheses
+2 |   0 < x < 10
+  |         ^
+Main.kelp:2:5: note: the previous comparison
+== own booleans
+Main.kelp:1:15: error[E0109]: True is a value of the built-in type Bool and cannot be declared
+1 | type Answer = True | False
+  |               ^~~~
+== unclosed parenthesis
+Main.kelp:3:1: error[E0100]: expected ")", found "}"
+3 | }
+  | ^
+Main.kelp:2:10: note: to close this "("
+== parameter without a name
+Main.kelp:1:7: error[E0119]: this parameter needs a name, since the function has a body: Type name
+1 | Int f(Int) {
+  |       ^~~
+== else first
+Main.kelp:3:5: error[E0121]: the else arm must be the last arm
+3 |     else -> 1,
+  |     ^~~~~~~~~
+== wildcard as a value
+Main.kelp:2:27: error[E0124]: "_" is not a value
+2 |   Functor.map(xs, Num.add(_, 1))
+  |                           ^
+    note: it is the wildcard of patterns; to leave an argument open write a lambda: (x) -> add(x, 1)
+== some fields without a name
+Main.kelp:1:22: error[E0126]: the fields of a product are all named or all unnamed; this one has no name
+1 | type User(String id, Int)
+  |                      ^~~
+Main.kelp:1:11: note: this field is named
+== effects that are none
+Main.kelp:1:2: error[E0130]: an empty list of requirements is not written; leave the brackets out
+1 | f[](Int x) {
+  |  ^~
+    fix: remove the brackets
+== alternatives in a binding
+Main.kelp:2:3: error[E0134]: alternatives ("|") are allowed in match arms only
+2 |   Ok(x) | Err(x) = r
+  |   ^~~~~~~~~~~~~~
+== comment that documents nothing
+Main.kelp:2:3: error[E0135]: this documentation comment documents nothing
+2 |   /// Doubles it.
+  |   ^~~~~~~~~~~~~~~
+    note: "///" lines go directly before a declaration, field, variant, operation, method or parameter, without a blank line, or at the top of the file; write "//" for any other comment
+== multi-line string on one line
+Main.kelp:1:12: error[E0137]: the text of a multi-line string begins on the line after its opening quotes
+1 | String x = """abc"""
+  |            ^~~
+    note: the text stands on the lines between the quotes, indented at least as far as the closing quotes; that indentation is not part of it
+== external name of a tuple
+Main.kelp:1:14: error[E0138]: only the fields of a declared type have external names
+1 | f((String id as "ID") x) {
+  |              ^~~~~~~
+== guard on else
+Main.kelp:4:12: error[E0139]: an else arm has no guard; only pattern arms do
+4 |     else n if n > 1 -> 2
+  |            ^~~~~~~~
+== none with parentheses
+Main.kelp:3:9: error[E0140]: without fields it is written without parentheses: None; to skip its fields write None(...)
+3 |     None() -> True,
+  |         ^~
+    fix: remove the parentheses
+== opaque alias
+Main.kelp:1:1: error[E0141]: an alias cannot be opaque, since it is another name for the same type
+1 | opaque type Id = String
+  | ^~~~~~
+    note: declare a type of its own: opaque type Id(...)
+== unclosed interpolation
+Main.kelp:2:9: error[E0142]: this "${" is never closed
+2 |   "x is ${x"
+  |         ^~
+    note: a literal "${" is written \${
+    fix: escape the $
+== function without a body
+Main.kelp:1:5: error[E0205]: f has no body
+1 | Int f(Int x)
+  |     ^
+    note: a function has its body in braces, Int next(Int n) { n + 1 }, and a constant its value after =; only the standard library declares natives, which have none
+== a name from two modules
+Main.kelp:4:7: error[E0206]: the name Item is ambiguous: it is imported from Other and Shop
+4 | Int f(Item x) {
+  |       ^~~~
+    note: qualify it, as Other.Item or Shop.Item
+== instance far from home
+Main.kelp:3:17: error[E0207]: orphan instance: Priced<Int> must be declared in module Shop or in module Std.Prelude
+3 | instance Priced<Int> {
+  |                 ^~~
+    note: an instance lives with its class or with its type, so that it is always visible; a type of your own around this one can have it: type Cents(Int)
+== instance twice
+Main.kelp:7:15: error[E0208]: there is already an instance Show<A>
+7 | instance Show<A> {
+  |               ^
+Main.kelp:3:15: note: the other instance
+    note: there can be at most one instance per class and type constructor
+== main with arguments
+Main.kelp:1:1: error[E0209]: main must be declared as `main[Go, Async]()`, not with the type fn[Go](Array<String>)
+1 | main[Go](Array<String> args) {
+  | ^~~~
+    note: main is the program's entry point: it takes no parameters, returns nothing and may require Go, Async, both or neither
+== instance of one array
+Main.kelp:1:15: error[E0211]: the instance head Array<Int> must apply Array to distinct type variables
+1 | instance Show<Array<Int>> {
+  |               ^~~~~~~~~~
+== type as a requirement
+Main.kelp:3:7: error[E0213]: User is a type; requirements name effects, classes, requirement aliases and a row variable
+3 | Int f[User]() {
+  |       ^~~~
+== javascript import
+Main.kelp:1:1: error[E0215]: import js is reserved for the JavaScript backend, which does not exist yet
+1 | import js "react" as React
+  | ^~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: Kelp modules and Go packages (import go) can be imported
+== instance of a record
+Main.kelp:1:17: error[E0216]: instances cannot be declared for the record type (Int cents)
+1 | instance Priced<(Int cents)> {
+  |                 ^~~~~~~~~~~
+    note: anonymous records are structural; declare a type for it, as in `type User(String id, String name)`
+== two row variables
+Main.kelp:1:6: error[E0217]: a requirement list can name at most one row variable
+1 | f[r, s](fn[r]() a, fn[s]() b) {
+  |      ^
+Main.kelp:1:3: note: the first row variable
+    note: one variable stands for whatever all the actions need: name[r](fn[r]() first, fn[r]() second)
+== private type in sight
+Main.kelp:3:1: error[E0218]: the function f is visible to other modules but mentions the private type _User
+3 | _User f() {
+  | ^~~~~
+Main.kelp:1:6: note: _User is declared here
+    note: rename _User without the leading underscore, or make f private as _f
+== private name of another module
+Main.kelp:4:8: error[E0203]: _secret is private to the module Shop
+4 |   Shop._secret()
+  |        ^~~~~~~
+    note: a top-level name that begins with _ is visible only in the module that declares it
+== constants in a circle
+Main.kelp:1:5: error[E0219]: the constant a depends on itself: a -> b -> a
+1 | Int a = b
+  |     ^
+    note: a constant is evaluated once, on first use; its value cannot need the constant itself
+== opaque type built outside
+Main.kelp:4:3: error[E0220]: Token is opaque: its values cannot be built outside the module Shop
+4 |   Token(text = "x")
+  |   ^~~~~
+    note: use the functions of Shop
+== field of an opaque type
+Main.kelp:4:5: error[E0220]: Token is opaque: its values cannot be taken apart outside the module Shop
+4 |   t.text
+  |     ^~~~
+    note: use the functions of Shop
+== endless type
+Main.kelp:1:6: error[E0222]: no finite value of the type Node exists: its only variant holds another Node
+1 | type Node(Int value, Node next)
+  |      ^~~~
+    note: refer to Node through an Array or an Option, or add a variant without it
+== type without its arguments
+Main.kelp:1:7: error[E0301]: Option takes 1 type argument: Option<a>
+1 | Int f(Option o) {
+  |       ^~~~~~
+    note: expected a type of kind Type, found Option of kind Type -> Type
+== contains itself
+Main.kelp:2:16: error[E0302]: infinite type: ?a would have to contain itself (?b fn(?a))
+2 |   g = (x) -> x(x)
+  |                ^
+    note: expected ?a, found ?b fn(?a)
+    note: a function that is given itself has no type; one that calls itself is bound to a name. Often a whole collection or function stands where its element or result was meant
+== type that nothing tells
+Main.kelp:2:3: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
+2 |   Show.show([])
+  |   ^~~~~~~~~
+    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
+== forgotten value
+Main.kelp:2:3: error[E0306]: result discarded: this step has type Int, not ()
+2 |   Num.abs(x)
+  |   ^~~~~~~~~~
+    note: only the last expression of a block is its value; bind it to _ to discard a value on purpose
+    fix: discard the value explicitly
+== method left out
+Main.kelp:8:16: error[E0309]: the instance Shape<A> lacks the method name
+8 | instance Shape<A> {
+  |                ^
+    note: name: String fn(a)
+== too general
+Main.kelp:2:3: error[E0310]: type mismatch: expected a, found Int
+2 |   x
+  |   ^
+    note: a is a type variable of the declaration: the body must work for every a
+== show of anything
+Main.kelp:2:3: error[E0304]: no instance Show<a>
+2 |   Show.show(x)
+  |   ^~~~~~~~~
+    note: add Show<a> to the requirements of the declaration, as in [Show<a>]
+== field given twice
+Main.kelp:4:12: error[E0311]: the field x is given twice
+4 |   A(x = 1, x = 2)
+  |            ^
+Main.kelp:4:5: note: first occurrence
+== number out of range
+Main.kelp:1:11: error[E0312]: the literal 256 does not fit in UInt8
+1 | UInt8 x = 256
+  |           ^~~
+    note: UInt8 holds the numbers from 0 to 255
+== method that the class lacks
+Main.kelp:4:3: error[E0313]: the class Show has no method toString
+4 |   toString(a) { "a" }
+  |   ^~~~~~~~
+    note: its methods: show
+== field left out
+Main.kelp:4:3: error[E0314]: the field age of User is not given
+4 |   User(id = "1")
+  |   ^~~~~~~~~~~~~~
+    note: a value has all its fields; User(...other, name = value) takes the rest from another one, and what may be missing is an Option, None
+== field left out of a pattern
+Main.kelp:4:3: error[E0314]: the field age of User is not matched
+4 |   User(id) = user
+  |   ^~~~~~~~
+    note: `...` at the end skips the fields that are not mentioned
+    fix: skip the other fields
+== unknown field
+Main.kelp:4:8: error[E0308]: the type User has no field email
+4 |   user.email
+  |        ^~~~~
+    note: its fields: id, age
+== nothing to state
+Main.kelp:3:1: error[E0316]: A is not opaque, so it has the instance Eq<A> without this line
+3 | instance Eq<A>
+  | ^~~~~~~~~~~~~~
+    note: every type that is not opaque has the instances that can be derived from its parts
+    fix: remove it
+== effect without its handler
+Main.kelp:6:3: error[E0400]: the effect Users is not handled: f does not require it
+6 |   Users.find(1)
+  |   ^~~~~~~~~~~~~
+Main.kelp:5:16: note: f may perform nothing: it is pure
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of f
+    fix: add Users to the requirements of f
+== operation without its arm
+Main.kelp:8:5: error[E0401]: this match handles Users but has no arm for save
+8 |     Users.find(id) -> None
+  |     ^~~~~~~~~~
+    note: a match that handles an effect needs an arm for every operation of it
+    note: add an arm `Users.save(_) -> ...`
+== abort in a function
+Main.kelp:2:3: error[E0402]: abort is only allowed inside an operation arm of a match
+2 |   abort 1
+  |   ^~~~~~~
+    note: abort ends the computation that the enclosing handling match runs; write it in an arm such as `Fail.raise(e) -> abort Err(e)`
+== abort in a lambda
+Main.kelp:3:56: error[E0402]: abort may not appear inside a lambda
+3 |     Fail.raise(e) -> getOr(Functor.map(Some(1), (x) -> abort x), 0),
+  |                                                        ^~~~~~~
+    note: the lambda could run after the match has finished, when there is nothing left to abort; abort in the operation arm itself
+== operation that the effect lacks
+Main.kelp:3:10: error[E0403]: the effect Fail has no operation throw
+3 |     Fail.throw(e) -> abort 1,
+  |          ^~~~~
+    note: its operations: raise
+== test with an effect of its own
+Main.kelp:5:6: error[E0404]: the test works requires Users; a test may require only Test, Go and Async
+5 | works[Test, Users]() {
+  |      ^~~~~~~~~~~~~
+    note: handle the effect inside the test, for example with try or runState
+== constant with an effect
+Main.kelp:1:9: error[E0406]: the top-level value x cannot perform effects, but this performs Fail<String>
+1 | Int x = fail("x")
+  |         ^~~~~~~~~
+    note: a constant must be pure: make it a function, `T x() { ... }`, or handle the effect
+== operation handled twice
+Main.kelp:3:5: error[E0409]: it is not known which Fail this arm handles
+3 |     Fail.raise(_) -> abort 1,
+  |     ^~~~~~~~~~
+    note: an arm handles the effect its types fit, and nothing in this arm tells them apart
+    note: state the type with a binding in the arm, for example `String text = message`; if both arms are for the same effect, one of them is too many
+== test with a result
+Main.kelp:1:1: error[E0408]: the test works must return nothing, not Bool
+1 | Bool works[Test]() {
+  | ^~~~
+    note: a test says what it expects: Test.assert(condition), or Test.assertEqual(expected, actual), which also shows both
+    fix: assert the result
+== arm that does not abort
+Main.kelp:3:22: error[E0410]: the arm for Fail.raise must abort
+3 |     Fail.raise(_) -> 0,
+  |                      ^
+    note: Fail.raise never returns to its caller, so there is no value the arm could give it
+    fix: abort with this value
+== binding that can fail
+Main.kelp:2:3: error[E0451]: this binding pattern can fail: it does not match None
+2 |   Some(x) = o
+  |   ^~~~~~~
+    note: use a match to handle the other cases
+== pattern with too many fields
+Main.kelp:3:5: error[E0452]: the variant Some has 1 field, but the pattern has 2
+3 |     Some(x, y) -> x,
+  |     ^~~~~~~~~~
+== arm for nothing
+Main.kelp:5:5: error[E0453]: this arm is unreachable: the arms before it match every value it matches
+5 |     else -> 1
+  |     ^~~~~~~~~
+    note: remove it, or move it before the arm that covers it
+== float in a pattern
+Main.kelp:3:5: error[E0454]: float literals are not allowed in patterns
+3 |     1.5 -> 1,
+  |     ^~~
+    note: floats compare by IEEE rules (NaN is not equal to itself); test the value with an if instead
+== alternatives with other names
+Main.kelp:3:13: error[E0455]: this alternative binds y and not x
+3 |     Ok(x) | Err(y) -> 1
+  |             ^~~~~~
+Main.kelp:3:5: note: the first alternative
+    note: the alternatives of a pattern bind the same names, since the arm uses them whichever matched
+== type test of a kelp value
+Main.kelp:3:5: error[E0456]: a value of type Int has no other type to test for
+3 |     String s -> 1,
+  |     ^~~~~~~~
+    note: only a value of a Go interface type, such as Go.Error or Go.Any, holds values of different types
+== which state
+Main.kelp:2:7: error[E0409]: it is not known which State this reaches: State<Int> or State<String>
+2 |   _ = State.get()
+  |       ^~~~~~~~~~~
+    note: an operation reaches the effect whose type arguments match the call; here they are never determined
+    note: state the type with a binding before the call, for example `Int value = ...`, and pass that value
+== misspelled function
+Main.kelp:4:3: error[E0200]: unknown name duoble
+4 |   duoble(1)
+  |   ^~~~~~
+    note: did you mean double?
+    fix: replace with double
+== effect in the braces of a type
+Main.kelp:1:12: error[E0123]: a list of effects is written in brackets: type App = [Go, Async]
+1 | type App = { Go, Async }
+  |            ^
+    fix: rewrite the type
+== lower-case go member
+Main.kelp:4:7: error[E0501]: Go package "fmt" has no exported member println
+4 |   Fmt.println("hi")
+  |       ^~~~~~~
+    note: Fmt is the Go package "fmt"
+    note: what a Go package shows to others begins with a capital
+    fix: write Println
+== go function that needs its requirement
+Main.kelp:4:3: error[E0400]: the effect Go is not handled: f does not require it
+4 |   Strings.ToUpper(s)
+  |   ^~~~~~~~~~~~~~~~~~
+Main.kelp:3:8: note: f may perform nothing: it is pure
+    note: nothing handles Go but the program's start: add it to the requirements of f and of its callers up to main, or make the call where Go is there already
+    fix: add Go to the requirements of f
+== go function that is not there
+Main.kelp:4:11: error[E0501]: Go package "strings" has no exported member Uppercase
+4 |   Strings.Uppercase(s)
+  |           ^~~~~~~~~
+    note: Strings is the Go package "strings"
+== go nil
+Main.kelp:4:3: error[E0512]: Go.nil can only be passed to a Go parameter or field that accepts it
+4 |   Go.nil
+  |   ^~~~~~
+    note: Kelp has no nil: use an Option for a value that may be missing
+== operation without parameters handled twice
+Main.kelp:8:5: error[E0407]: the operation Users.count is handled twice
+8 |     Users.count() -> 2
+  |     ^~~~~~~~~~~
+Main.kelp:7:5: note: first arm
+== brace never closed
+Main.kelp:1:14: error[E0111]: unclosed "{"
+1 | Int f(Int x) {
+  |              ^
+Main.kelp:3:1: note: end of file reached while looking for "}"
+== single variant after =
+Main.kelp:1:15: error[E0129]: a type with one variant has no "=": type Circle(Float radius)
+1 | type Circle = Circle(Float radius)
+  |               ^~~~~~~~~~~~~~~~~~~~
+    fix: declare the type directly
+== function of the module Test
+Main.kelp:2:8: error[E0200]: the effect Test has no operation forAll
+2 |   Test.forAll((Int n) -> Test.assertEqual(n, n))
+  |        ^~~~~~
+    note: a function is written with its module: Test.forAll, with import Std.Test
+    fix: write Test.forAll
+== missing go package
+Main.kelp:1:11: error[E0500]: cannot find Go package "github.com/nobody/nothing"
+1 | import go "github.com/nobody/nothing" as Nothing
+  |           ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+== options added
+Main.kelp:6:5: error[E0304]: no instance Num<Option<Int>>
+6 |   x + y
+  |     ^
+    note: the operator + - * / needs an instance of Num
+    note: the value inside is reached by a function: Functor.map(x, (n) -> n + 1), with two of them Monad.flatMap(x, (a) -> Functor.map(y, (b) -> a + b)); a match and getOr(x, 0) take it out
+== state set
+Main.kelp:2:9: error[E0200]: the effect State has no operation set
+2 |   State.set(1)
+  |         ^~~
+    note: the state is changed by a function: State.update((old) -> old + 1); State.update((_) -> 1) replaces it
+== map literal
+Main.kelp:4:3: error[E0123]: a map is made from pairs: Map.fromArray([("a", 1), ("b", 2)])
+4 |   { "a": 1 }
+  |   ^~~~~~~~~~
+    note: it is in Std.Map; what always has the same fields is a type, type User(String id, Int age)
+== sort without a key
+Main.kelp:4:3: error[E0303]: Array.sort takes 2 arguments, but 1 is given
+4 |   Array.sort(xs)
+  |   ^~~~~~~~~~~~~~
+    note: a call gives all arguments at once; to leave some open, write a lambda: (x) -> Array.sort(a, x)
+    note: its type is Array<?a> fn(Array<?a>, ?b fn(?a))
+== print a number
+Main.kelp:4:17: error[E0300]: type mismatch: expected String, found an integer literal
+4 |   Process.print(1)
+  |                 ^
+    note: a number is put into a text: "n is ${n}"
+    fix: write a string
+== else without braces
+Main.kelp:2:19: error[E0123]: the branches of an if are blocks: if condition { a } else { b }
+2 |   if a { 1 } else 2
+  |                   ^
+    fix: use braces
+== steps without braces
+Main.kelp:3:7: error[E0100]: expected "," or ")", found "="
+3 |     y = x + 1
+  |       ^
+    note: several steps are a block in braces, also after the -> of a lambda: (x) -> { y = x + 1 ... }
+== constant in capitals
+Main.kelp:1:5: error[E0100]: the name of a function or constant begins with a lower-case letter: max
+1 | Int MAX = 10
+  |     ^~~
+    note: names that begin with a capital are types, variants, classes, effects and modules
+== function with a capital
+Main.kelp:1:5: error[E0100]: the name of a function or constant begins with a lower-case letter: double
+1 | Int Double(Int x) {
+  |     ^~~~~~
+    note: names that begin with a capital are types, variants, classes, effects and modules
+== type without a capital
+Main.kelp:1:6: error[E0100]: the name of a type, variant, class or effect begins with a capital: User
+1 | type user(String id)
+  |      ^~~~
+== test equal
+Main.kelp:4:8: error[E0200]: the effect Test has no operation equal, and the module Std.Test has no function of that name
+4 |   Test.equal(1, 1)
+  |        ^~~~~
+    note: it is called Test.assertEqual(expected, actual)
+    fix: write Test.assertEqual
+== effect of a module beside a listed one
+Main.kelp:4:3: error[E0200]: Priced is not a module, an effect or a class in scope
+4 |   Priced.price(item)
+  |   ^~~~~~
+    note: the module Shop has Priced: add it to the import's list, `import Shop (Item, Priced)`
+    fix: add Priced to the import of Shop
+== parameter of unknown type
+Main.kelp:2:21: error[E0305]: the type of this value is not known, so its field name cannot be read
+2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
+  |                     ^
+    note: state the type, with a typed parameter or a typed binding
+== function of an array without its import
+Main.kelp:1:21: error[E0200]: Array is not a module, an effect or a class in scope
+1 | Option<Int> first = Array.get([1], 0)
+  |                     ^~~~~
+    note: Array is a type; the functions of the module Std.Array need `import Std.Array`
+    fix: add import Std.Array

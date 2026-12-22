@@ -183,3 +183,11 @@ specification. `internal/emit` does not compile until it does.
 - `core.CaseView` and `core.CaseSwitch` stand for the nested `OtherCase` of a variant. Written out they would grow with the square of the number of variants.
 - Private classes that an instance requires are in the module's interface (`iface.Hidden`), because the requirement is solved where the instance is used.
 - `types.Field.External` carries an external name through `Each`. It is not part of the record type's identity: records that differ in it only are the same type, and the instance follows from the type as it is written where the class is used.
+
+## Messages for newcomers
+
+- Unknown names are looked up in a table of what other languages call things (`habits.go`), then in the whole standard library, imported or not. The library's sources are read for that only when there is an error to explain.
+- An unknown name gets "did you mean" only when it has more than two letters: every short name is close to every other.
+- `int` or `string` in a type stays a type variable, as every lower-case name. Only when it leads to an error, the error says so, once for each name.
+- When the operands of an operator do not fit, its result has the error type, and its class constraint is dropped. The same holds for a call with too few arguments and an `if` without `else` that has a value.
+- An open row, `fn[?r](a)`, is shown as `fn(a)`: that a function may be used where more is needed is not news to the reader.
