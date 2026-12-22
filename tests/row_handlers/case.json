@@ -80,6 +80,12 @@
         "test": "aFunctionGivenToGo",
         "pure": false,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aFailureOfTheVariableIsNotForGo",
+        "pure": false,
+        "status": "pass"
       }
     ],
     "diagnostics": []

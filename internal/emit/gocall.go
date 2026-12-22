@@ -667,11 +667,13 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 		f.e.crosses = true
 		crossed = f.e.temp()
 		cross, more := "Cross", ""
-		if fn.Error {
+		// A failure that only its row variable stands for is not for Go.
+		fails := fn.Error && slices.ContainsFunc(labels, func(l types.Type) bool { return types.Equal(l, goFail) })
+		if fails {
 			h := f.e.handlerType(f.env, goFail)
 			cross, more = "CrossFailing", ", func(raise func(error) any) any { return &"+h[1:]+"{"+core.OpField("raise")+": raise} }"
 		}
-		f.add(b, crossed+" := "+f.e.rt(cross)+"("+f.ctxOutside(ft, fn.Error)+", "+strconv.FormatBool(requiresAsync(labels))+more+")")
+		f.add(b, crossed+" := "+f.e.rt(cross)+"("+f.ctxOutside(ft, fails)+", "+strconv.FormatBool(requiresAsync(labels))+more+")")
 		args = append([]string{"ctx"}, args...)
 	}
 	res := f.e.gt(f.env, ft.Result)

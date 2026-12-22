@@ -3,7 +3,11 @@
 /// between (SPEC.md section 7, "Handlers and row variables").
 
 import Std.Chan
+import Std.String
 import Std.Task
+import Std.Go
+import go "errors" as Errors
+import go "path/filepath" as FilePath
 import go "strings" as Strings
 
 effect Ask {
@@ -278,4 +282,33 @@ aFunctionGivenToGo[Test, Go]() {
     Ask.ask(n) -> n
   }
   Test.assertEqual("xxx", result)
+}
+
+/// The failures of `visit` are not those that Go gets from the function.
+walked[Go, Fail<Go.Error>, r](fn[r]() visit) {
+  FilePath.WalkDir("/dev/null", (_, _, _) -> visit())
+}
+
+String failure[Go, r](fn[Go, Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(()) -> "none",
+    Err(error) -> Go.errorMessage(error)
+  }
+}
+
+aFailureOfTheVariableIsNotForGo[Test, Go]() {
+  Test.assertEqual(
+    "named",
+    failure(() -> FilePath.WalkDir("/dev/null", (_, _, _) -> fail(Errors.New("named"))))
+  )
+  Test.assertEqual("none", failure(() -> walked(() -> ())))
+  // It cannot unwind through Go, so Go gets a crash as its error, and `walked`
+  // fails with that.
+  Result<Go.Error, String> outer =
+    try(() -> failure(() -> walked(() -> fail(Errors.New("the variable's")))))
+  match outer {
+    Ok(crash) ->
+      Test.assert(String.contains(crash, "an abort cannot leave a function that Go called")),
+    Err(_) -> Test.assert(False)
+  }
 }
