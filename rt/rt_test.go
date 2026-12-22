@@ -386,7 +386,7 @@ func TestSliceIsClosed(t *testing.T) {
 func TestStringHash(t *testing.T) {
 	seen := map[int64]string{}
 	add := func(s string) {
-		h := N_Std_Prelude__stringHash(s)
+		h := N_Std_Prelude__stringHash(s, 1)
 		if o, ok := seen[h]; ok && o != s {
 			t.Fatalf("%q and %q have the same hash", s, o)
 		}
@@ -409,8 +409,8 @@ func TestStringHash(t *testing.T) {
 	// The low bits, which a hash table uses, are spread evenly.
 	var buckets [64]int
 	for i := range 64000 {
-		buckets[uint64(N_Std_Prelude__intHash(int64(i)))%64]++
-		buckets[uint64(N_Std_Prelude__stringHash(strconv.Itoa(i)))%64]++
+		buckets[uint64(N_Std_Prelude__intHash(int64(i), 1))%64]++
+		buckets[uint64(N_Std_Prelude__stringHash(strconv.Itoa(i), 1))%64]++
 	}
 	for i, n := range buckets {
 		if n < 1700 || n > 2300 {
