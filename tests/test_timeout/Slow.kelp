@@ -1,0 +1,31 @@
+Int spin(Int n) {
+  spin(n + 1)
+}
+
+quick[Test]() {
+  Test.assert(True)
+}
+
+pureHangs[Test]() {
+  Test.assertEqual(0, spin(0))
+}
+
+afterPure[Test]() {
+  Test.assert(True)
+}
+
+effectHangs[Go, Test]() {
+  Test.assertEqual(0, spin(0))
+}
+
+afterEffect[Go, Test]() {
+  Test.assert(True)
+}
+
+secondHang[Go, Test]() {
+  Test.assertEqual(0, spin(0))
+}
+
+last[Go, Test]() {
+  Test.assert(True)
+}

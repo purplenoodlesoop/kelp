@@ -16,6 +16,9 @@ const (
 	CodeInternal       diag.Code = "E0009" // a compiler phase panicked or broke its contract (a compiler bug)
 	CodeOutsideProject diag.Code = "E0010" // a path on the command line is outside the project root
 	CodeGoCommand      diag.Code = "E0011" // the go command failed for a reason outside the generated code, or is missing
+	CodeWrapperDeps    diag.Code = "E0012" // go.mod lacks a Go module a wrapper library needs, or has an older version
+	CodeGoTypeExposed  diag.Code = "E0013" // a wrapper library's visible API mentions a Go type
+	CodeNoGoModule     diag.Code = "E0014" // kelp deps finds no module for an imported Go package
 
 	CodeBadInterface diag.Code = "E0600" // an interface file that does not decode
 )

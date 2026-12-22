@@ -24,7 +24,7 @@ in
         ${pkgs.nixfmt}/bin/nixfmt flake.nix nix/*.nix
         ${pkgs.findutils}/bin/find . -name '*.go' -not -path '*/vendor/*' -print0 \
           | ${pkgs.findutils}/bin/xargs -0 ${pkgs.go}/bin/gofmt -w
-        ${go} run ./cmd/kelp fmt std examples
+        ${go} run ./cmd/kelp fmt std lib examples
       '';
     };
 
