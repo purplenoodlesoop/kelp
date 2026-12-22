@@ -30,6 +30,7 @@
   value swapPair [a:Type] : (a, a) fn((a, a))
   value usesPure [] : Int fn[Main.Log]()
 (module Main
+  (import Std.Array)
   (import Std.Prelude)
   (data Main.User () (User #0 String id String name))
   (data Main._Key () (_Key #0 String text Main._Seal seal))
@@ -45,7 +46,7 @@
   (instance Main.Container@Std.Prelude.Array Array
     (context)
     (supers)
-    (method #0 size (items#16) (call (global Std.Prelude.arrayLength <a>) items#16))
+    (method #0 size (items#16) (call (global Std.Array.length <a>) items#16))
     (method #1 describeAll
       (dicts ($dshow#17 Show<a>))
       (items#18)
@@ -60,10 +61,13 @@
       (if
         (call
           (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Int))
-          (call (global Std.Prelude.arrayLength <a>) ys#3)
+          (call (global Std.Array.length <a>) ys#3)
           (lit Int 0))
         fallback#2
-        (call (global Std.Prelude.arrayGet <a>) ys#3 (lit Int 0)))))
+        (call
+          (global Std.Prelude.getOr <a>)
+          (call (global Std.Array.get <a>) ys#3 (lit Int 0))
+          fallback#2))))
   (def Main.logEach : Option<()> fn[Main.Log](Option<String>) exported
     (o#4)
     (call

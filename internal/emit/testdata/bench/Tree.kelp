@@ -29,6 +29,6 @@ Bool member(Tree t, Int k) {
 }
 
 Int workload(Array<Int> ins, Array<Int> look) {
-  t = arrayFold(ins, Leaf, (acc, k) -> insert(acc, k))
-  arrayFold(look, 0, (n, k) -> if member(t, k) { n + 1 } else { n })
+  t = Foldable.fold(ins, Leaf, (acc, k) -> insert(acc, k))
+  Foldable.fold(look, 0, (n, k) -> if member(t, k) { n + 1 } else { n })
 }

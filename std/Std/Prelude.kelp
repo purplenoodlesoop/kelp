@@ -1,63 +1,80 @@
-// Std.Prelude: imported implicitly and unqualified by every other module.
+/// Imported by every module without an import line. Its functions are the only library functions
+/// written without a module name, so there are few of them.
+///
+/// The compiler declares the built-in types here: the numeric types, `Char`, `String`, `Bool`,
+/// `()`, `Never` and `Array`.
+
+// The compiler knows by name the effects, the classes with operators, and
+// `unreachable`: see doc/architecture.md, "Prelude contract", and
+// internal/types/builtin.go. `Std.Prelude` can import no other module, since
+// every other module imports it.
 //
-// This file fixes the names the compiler depends on (see
-// doc/architecture.md, "Prelude contract"): the effects Go, Async, Fail,
-// State and Test, the classes Eq, Ord, Show, Num, Integral and Append with the operator methods
-// listed in internal/types/builtin.go, and the natives that rt implements.
-// The checker engineer owns the Kelp code; the emitter engineer owns the
-// natives in rt. The section "Natives" below is the authoritative list of
-// the natives of this module.
-//
-// The built-in types Int, Int32, Float, String, Bool, () and Array are
-// declared by the compiler (types.Builtins) and visible from here.
-//
-// A function or constant declared without a body is a native: it is allowed
-// only in the standard library and implemented in rt as
-// N_Std_Prelude_<name>. Natives take and return only built-in types, tuples,
-// records, functions and Go types, never variant types declared in Kelp (rt
-// cannot import the generated Prelude package); the *Cmp natives therefore
-// return -1, 0 or 1.
+// A declaration without a body is a native, implemented in rt/prelude.go as
+// N_Std_Prelude_<name>. Natives take and return built-in types, tuples,
+// records, functions and Go types, never a type declared in Kelp, and no
+// class constraints.
 
 // Effects
 
+/// Calls into Go. Any function may require it.
 effect Go {}
 
-// Starting and awaiting tasks. Only the runtime handles it: a program can
-// require it but not handle it (SPEC.md section 7, "Built-in effects").
+/// Starting and awaiting tasks, with the functions of `Task` and `Chan`. Only the runtime handles
+/// it.
 effect Async {}
 
+/// Failing with an error of type `e`. Handle it with `try`, or with a `match` that aborts.
 effect Fail<e> {
+  /// Abandons the computation. Called through the function `fail`.
   a raise(e error)
 }
 
+/// One shared cell holding an `s`. Each operation is atomic, and none of them locks.
+effect State<s> {
+  /// The current value.
+  s get(),
+  /// Replaces the value with the function's result. The function may run again if two tasks
+  /// collide.
+  update(s fn(s) change),
+  /// Like `update`, and returns the first part of the pair: `State.modify((n) -> (n, n + 1))`.
+  b modify((b, s) fn(s) change)
+}
+
+/// The checks a test makes. A function with no parameters that requires `Test` is a test.
+effect Test {
+  /// Fails the test, at the place of the call, when the condition is false.
+  assert(Bool condition),
+  /// Fails the test and shows both values when they differ. Values are compared by structure.
+  assertEqual(a expected, a actual),
+  /// Fails the test and shows the value when the two are equal.
+  assertNotEqual(a unexpected, a actual)
+}
+
+// Types
+
+/// A value that may be missing.
+type Option<a> = Some(a) | None
+
+/// The outcome of something that can fail, as a value. `try` makes one from a `Fail` effect.
+type Result<e, a> = Err(e) | Ok(a)
+
+/// How two values compare.
+type Ordering = Less | Equal | Greater
+
+/// A value computed when first needed and at most once, also when several tasks need it.
+opaque type Lazy<a>(a fn() compute)
+
+/// A value that must not leak. It prints as `***` and cannot be encoded.
+opaque type Secret<a>(a)
+
+// Failing
+
+/// Abandons the computation with an error.
 a fail[Fail<e>](e error) {
   Fail.raise(error)
 }
 
-effect State<s> {
-  s get(),
-  update(s fn(s) change),
-  b modify((b, s) fn(s) change)
-}
-
-// The test runner handles Test. Every call of an operation carries its call
-// site, so a failure is reported where assert or assertEqual was written.
-// assertEqual compares and shows its arguments structurally.
-effect Test {
-  assert(Bool condition),
-  assertEqual(a expected, a actual)
-}
-
-(a, s) runState[r](s initial, a fn[State<s>, r]() action)
-
-// Types
-
-type Option<a> = Some(a) | None
-
-type Result<e, a> = Err(e) | Ok(a)
-
-type Ordering = Less | Equal | Greater
-
+/// Runs the action and returns its failure as `Err`, its result as `Ok`.
 Result<e, a> try[r](a fn[Fail<e>, r]() action) {
   match action() {
     Fail.raise(error) -> abort Err(error),
@@ -65,15 +82,81 @@ Result<e, a> try[r](a fn[Fail<e>, r]() action) {
   }
 }
 
-// Classes
+/// Runs the action and fails with the changed error when it fails. It turns the errors of one
+/// layer into those of the next. A failure that already has the new type passes through.
+a mapError[Fail<f>, r](a fn[Fail<e>, Fail<f>, r]() action, f fn(e) change) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> fail(change(error))
+  }
+}
 
+/// The value of the option, failing with the error when it is `None`.
+a orFail[Fail<e>](Option<a> option, e error) {
+  match option {
+    Some(value) -> value,
+    None -> fail(error)
+  }
+}
+
+/// The value of the option, or the fallback when it is `None`. The fallback is evaluated either
+/// way.
+a getOr(Option<a> option, a fallback) {
+  match option {
+    Some(value) -> value,
+    None -> fallback
+  }
+}
+
+/// Crashes with the message: a point the program can never reach.
+a unreachable(String message)
+
+// State, cleanup, laziness and secrets
+
+/// Runs the action with a new cell and returns its result with the cell's final value.
+(a, s) runState[r](s initial, a fn[State<s>, r]() action)
+
+/// Acquires a resource, uses it, and releases it whether the use finishes, fails, aborts, crashes
+/// or is cancelled, also when a signal stops the program. Nothing is released when acquiring
+/// fails.
+b using[r](a fn[r]() acquire, fn[r](a) release, b fn[r](a) use)
+
+/// Delays a pure computation until `force` needs it.
+Lazy<a> lazy(a fn() compute) {
+  Lazy(compute = _once(compute))
+}
+
+/// The value of a delayed computation. Crashes when called from inside that same computation.
+a force(Lazy<a> value) {
+  Lazy(compute) = value
+  compute()
+}
+
+/// Marks a value as secret.
+Secret<a> secret(a value) {
+  Secret(value)
+}
+
+/// The secret value itself. Every place that reveals a secret is a call of this function.
+a expose(Secret<a> value) {
+  Secret(inner) = value
+  inner
+}
+
+// Comparing, showing and hashing. Every type has these through derivation, except that floats
+// have no `Hash` and functions have none of them.
+
+/// Equality, written `==` and `!=`.
 class Eq<a> {
   Bool eq(a left, a right),
+  /// Has a default.
   Bool neq(a left, a right) {
     !Eq.eq(left, right)
   }
 }
 
+/// Order. An instance defines `compare`; the rest have defaults, and `<`, `<=`, `>` and `>=` are
+/// `lt`, `le`, `gt` and `ge`.
 class Ord<a>[Eq<a>] {
   Ordering compare(a left, a right),
   Bool lt(a left, a right) {
@@ -99,46 +182,160 @@ class Ord<a>[Eq<a>] {
       Less -> False,
       else -> True
     }
+  },
+  /// The smaller value, the first when they are equal.
+  a min(a left, a right) {
+    match Ord.compare(left, right) {
+      Greater -> right,
+      else -> left
+    }
+  },
+  /// The larger value, the first when they are equal.
+  a max(a left, a right) {
+    match Ord.compare(left, right) {
+      Less -> right,
+      else -> left
+    }
   }
 }
 
+/// Text for people and logs, written as the value is written in Kelp.
 class Show<a> {
   String show(a value)
 }
 
+/// What the keys of `Map` and the items of `Set` need. Equal values must have equal hashes.
+class Hash<a>[Eq<a>] {
+  Int hash(a value)
+}
+
+// Numbers
+
+/// Arithmetic. `+ - * /` and unary `-` are `add`, `sub`, `mul`, `div` and `negate`. Integers wrap
+/// on overflow.
 class Num<a> {
   a add(a left, a right),
   a sub(a left, a right),
   a mul(a left, a right),
+  /// Crashes on an integer division by zero; `Int.divide` returns an `Option` instead.
   a div(a left, a right),
   a negate(a value),
+  /// The number at this type, crashing when it does not fit. Used for literals; to convert,
+  /// `Int32.fromInt` and the like return an `Option`.
   a fromInt(Int value),
+  /// The distance from zero. The smallest signed integer is its own `abs`, since it wraps.
   a abs(a value),
+  /// -1, 0 or 1.
   a sign(a value)
 }
 
+/// Integers.
 class Integral<a>[Num<a>] {
+  /// The operator `%`. The result has the sign of the left side; crashes when the right side is
+  /// zero.
   a mod(a left, a right)
 }
 
+/// Floating-point numbers. NaN gives NaN everywhere.
+class Fractional<a>[Num<a>] {
+  /// The nearest number at this type. Used for literals.
+  a fromFloat(Float value),
+  /// The nearest whole number below or equal.
+  a floor(a value),
+  /// The nearest whole number above or equal.
+  a ceiling(a value),
+  /// The nearest whole number; halves go away from zero.
+  a round(a value),
+  /// NaN for a negative number.
+  a squareRoot(a value),
+  a power(a base, a exponent),
+  Bool isNaN(a value)
+}
+
+/// Types with a smallest and a largest value: the integers and `Char`.
+class Bounded<a> {
+  a minimum(),
+  a maximum()
+}
+
+// Combining and containers
+
+/// Joining two values end to end, written `++`. For `Map` the right side wins where both have a
+/// key.
 class Append<a> {
   a append(a left, a right)
 }
 
+/// Types with an empty value: `Empty.empty()` is `""`, `[]`, a map with no entries.
+class Empty<a> {
+  a empty()
+}
+
+/// Changing every value inside, keeping the shape. For `Map` these are the values, not the keys.
 class Functor<f> {
+  /// Runs the change on each value, in order.
   f<b> map[r](f<a> value, b fn[r](a) change)
 }
 
+/// Combining several values of the same container.
 class Applicative<f>[Functor<f>] {
+  /// The value in a container of its own: `Some(value)`, `Ok(value)`, `[value]`.
   f<a> pure(a value),
-  f<b> apply[r](f<b fn[r](a)> fns, f<a> values)
+  f<b> apply[r](f<b fn[r](a)> changes, f<a> values)
 }
 
+/// Changing each value into a container and joining the results: the next step of a chain of
+/// options, or a list for each item.
 class Monad<m>[Applicative<m>] {
-  m<b> bind[r](m<a> value, m<b> fn[r](a) change)
+  m<b> flatMap[r](m<a> value, m<b> fn[r](a) change)
+}
+
+/// Going through the values of a container in order. An instance defines `fold`; the rest have
+/// defaults.
+class Foldable<f> {
+  /// Combines the values from the first to the last, starting from `initial`, which is the result
+  /// when there are none.
+  b fold[r](f<a> items, b initial, b fn[r](b, a) step),
+  /// Runs the action on each value.
+  forEach[r](f<a> items, fn[r](a) action) {
+    Foldable.fold(items, (), (_, item) -> action(item))
+  },
+  /// Whether some value passes. Stops at the first that does; false when there are none.
+  Bool any[r](f<a> items, Bool fn[r](a) test) {
+    match Foldable.forEach(items, (item) -> if test(item) { _Stop.stop(()) }) {
+      _Stop.stop(_) -> abort True,
+      else -> False
+    }
+  },
+  /// Whether every value passes. Stops at the first that does not; true when there are none.
+  Bool all[r](f<a> items, Bool fn[r](a) test) {
+    !Foldable.any(items, (item) -> !test(item))
+  },
+  /// The first value that passes.
+  Option<a> find[r](f<a> items, Bool fn[r](a) test) {
+    match Foldable.forEach(items, (item) -> if test(item) { _Stop.stop(item) }) {
+      _Stop.stop(item) -> abort Some(item),
+      else -> None
+    }
+  },
+  /// The values added up, 0 when there are none.
+  a sum[Num<a>](f<a> items) {
+    Foldable.fold(items, Num.fromInt(0), (total, item) -> total + item)
+  }
+}
+
+/// Turning a container of steps inside out: `Traversable.traverse(words, Int.parse)` is
+/// `Some(numbers)` when every word is a number and `None` otherwise.
+class Traversable<t>[Functor<t>, Foldable<t>] {
+  f<t<b>> traverse[Applicative<f>, r](t<a> items, f<b> fn[r](a) change)
 }
 
 // Helpers
+
+// Ends a walk through a container early, with what it was looking for.
+effect _Stop<a> {
+  stop(a found)
+}
 
 Ordering _ordering(Int c) {
   match c {
@@ -148,79 +345,131 @@ Ordering _ordering(Int c) {
   }
 }
 
+// The second comparison, when the first finds no difference.
+Ordering _then(Ordering first, Ordering fn() second) {
+  match first {
+    Equal -> second(),
+    else -> first
+  }
+}
+
+// Neither value is NaN: NaN is the only float not equal to itself.
+Bool _notNaN(Float left, Float right) {
+  _floatEq(left, left) && _floatEq(right, right)
+}
+
 // Natives
 
 Bool _intEq(Int, Int)
+
 Int _intCmp(Int, Int)
+
 String _intShow(Int)
+
+Int _intHash(Int)
+
 Int _intAdd(Int, Int)
+
 Int _intSub(Int, Int)
+
 Int _intMul(Int, Int)
+
 Int _intDiv(Int, Int)
+
 Int _intMod(Int, Int)
+
 Int _intNegate(Int)
 
 Bool _int32Eq(Int32, Int32)
+
 Int _int32Cmp(Int32, Int32)
+
 String _int32Show(Int32)
+
+Int _int32Hash(Int32)
+
 Int32 _int32Add(Int32, Int32)
+
 Int32 _int32Sub(Int32, Int32)
+
 Int32 _int32Mul(Int32, Int32)
+
 Int32 _int32Div(Int32, Int32)
+
 Int32 _int32Mod(Int32, Int32)
+
 Int32 _int32Negate(Int32)
-// Stops the program when the value does not fit in Int32: Num<Int32>.fromInt
-// is how an integer literal becomes an Int32 when its type is known only at
-// run time (SPEC.md section 6, "Numbers").
+
+// Crashes when the value does not fit in Int32: Num<Int32>.fromInt is how an
+// integer literal becomes an Int32 when its type is known only at run time
+// (SPEC.md section 6, "Numbers").
 Int32 _int32FromInt(Int)
 
 // _floatEq is IEEE equality (NaN equals nothing); _floatCmp is a total order
 // with NaN after every other value and equal to itself, -0.0 equal to 0.0.
 Bool _floatEq(Float, Float)
+
 Int _floatCmp(Float, Float)
+
 String _floatShow(Float)
+
 Float _floatAdd(Float, Float)
+
 Float _floatSub(Float, Float)
+
 Float _floatMul(Float, Float)
+
 Float _floatDiv(Float, Float)
+
 Float _floatNegate(Float)
+
 Float _floatFromInt(Int)
 
+// Natives and not calls of Go's math, so that a program that imports no Go
+// package does not wait for the go command to load one.
+Float _floatFloor(Float)
+
+Float _floatCeiling(Float)
+
+Float _floatRound(Float)
+
+Float _floatSquareRoot(Float)
+
+Float _floatPower(Float, Float)
+
 Bool _stringEq(String, String)
+
 Int _stringCmp(String, String)
+
 String _stringQuote(String)
+
+Int _stringHash(String)
+
 String _stringAppend(String, String)
 
-// Arrays are immutable; arrayGet stops the program when the index is out
-// of range. The function arguments of arrayMap, arrayFold and arrayFlatMap
-// may perform effects (the row r), which rt passes the context for.
-Int arrayLength(Array<a>)
-a arrayGet(Array<a>, Int)
-Array<a> arrayAppend(Array<a>, Array<a>)
-Array<b> arrayMap[r](Array<a>, b fn[r](a))
-b arrayFold[r](Array<a>, b, b fn[r](b, a))
-Array<b> arrayFlatMap[r](Array<a>, Array<b> fn[r](a))
+// The hash of a value made of parts: the hash so far and that of the next
+// part.
+Int _hashNext(Int, Int)
 
-// Stops the program with a message and the location of the call: a point the
-// program can never reach. It has any type.
-a unreachable(String message)
+Int _arrayLength(Array<a>)
 
-// Helpers written in Kelp
+// Not checked: the position must be in range.
+a _arrayAt(Array<a>, Int)
 
-// The value of an option, or a fallback.
-a getOr(Option<a> option, a fallback) {
-  match option {
-    Some(x) -> x,
-    None -> fallback
-  }
-}
+Array<a> _arrayAppend(Array<a>, Array<a>)
 
-// The elements of an array that satisfy a predicate, in order.
-Array<a> arrayFilter[r](Array<a> items, Bool fn[r](a) keep) {
-  arrayFlatMap(items, (x) -> if keep(x) { [x] } else { [] })
-}
+Array<b> _arrayMap[r](Array<a>, b fn[r](a))
 
-// Instances for built-in types
+b _arrayFold[r](Array<a>, b, b fn[r](b, a))
+
+Array<b> _arrayFlatMap[r](Array<a>, Array<b> fn[r](a))
+
+String _arrayShow(Array<a>, String fn(a))
+
+// The function that computes its value the first time and remembers it.
+a fn() _once(a fn() compute)
+
+// Instances
 
 instance Eq<Int> {
   eq(left, right) { _intEq(left, right) }
@@ -232,6 +481,10 @@ instance Ord<Int> {
 
 instance Show<Int> {
   show(value) { _intShow(value) }
+}
+
+instance Hash<Int> {
+  hash(value) { _intHash(value) }
 }
 
 instance Num<Int> {
@@ -249,6 +502,11 @@ instance Integral<Int> {
   mod(left, right) { _intMod(left, right) }
 }
 
+instance Bounded<Int> {
+  minimum() { -9223372036854775808 },
+  maximum() { 9223372036854775807 }
+}
+
 instance Eq<Int32> {
   eq(left, right) { _int32Eq(left, right) }
 }
@@ -259,6 +517,10 @@ instance Ord<Int32> {
 
 instance Show<Int32> {
   show(value) { _int32Show(value) }
+}
+
+instance Hash<Int32> {
+  hash(value) { _int32Hash(value) }
 }
 
 instance Num<Int32> {
@@ -276,6 +538,11 @@ instance Integral<Int32> {
   mod(left, right) { _int32Mod(left, right) }
 }
 
+instance Bounded<Int32> {
+  minimum() { -2147483648 },
+  maximum() { 2147483647 }
+}
+
 instance Eq<Float> {
   eq(left, right) { _floatEq(left, right) }
 }
@@ -289,11 +556,6 @@ instance Ord<Float> {
   le(left, right) { _notNaN(left, right) && _floatCmp(left, right) <= 0 },
   gt(left, right) { _notNaN(left, right) && _floatCmp(left, right) > 0 },
   ge(left, right) { _notNaN(left, right) && _floatCmp(left, right) >= 0 }
-}
-
-// Neither value is NaN: NaN is the only float not equal to itself.
-Bool _notNaN(Float left, Float right) {
-  _floatEq(left, left) && _floatEq(right, right)
 }
 
 instance Show<Float> {
@@ -313,6 +575,16 @@ instance Num<Float> {
   sign(value) { if value < 0.0 { -1.0 } else if value > 0.0 { 1.0 } else { value } }
 }
 
+instance Fractional<Float> {
+  fromFloat(value) { value },
+  floor(value) { _floatFloor(value) },
+  ceiling(value) { _floatCeiling(value) },
+  round(value) { _floatRound(value) },
+  squareRoot(value) { _floatSquareRoot(value) },
+  power(base, exponent) { _floatPower(base, exponent) },
+  isNaN(value) { !_floatEq(value, value) }
+}
+
 instance Eq<String> {
   eq(left, right) { _stringEq(left, right) }
 }
@@ -325,12 +597,28 @@ instance Show<String> {
   show(value) { _stringQuote(value) }
 }
 
+instance Hash<String> {
+  hash(value) { _stringHash(value) }
+}
+
 instance Append<String> {
   append(left, right) { _stringAppend(left, right) }
 }
 
+instance Empty<String> {
+  empty() { "" }
+}
+
 instance Eq<Bool> {
   eq(left, right) { if left { right } else { !right } }
+}
+
+instance Ord<Bool> {
+  compare(left, right) { if left == right { Equal } else if left { Greater } else { Less } }
+}
+
+instance Hash<Bool> {
+  hash(value) { _intHash(if value { 1 } else { 0 }) }
 }
 
 instance Show<Bool> {
@@ -339,6 +627,14 @@ instance Show<Bool> {
 
 instance Eq<()> {
   eq(left, right) { True }
+}
+
+instance Ord<()> {
+  compare(left, right) { Equal }
+}
+
+instance Hash<()> {
+  hash(value) { 0 }
 }
 
 instance Show<()> {
@@ -353,6 +649,26 @@ instance Eq<Option<a>>[Eq<a>] {
       (Some(x), Some(y)) -> x == y,
       (None, None) -> True,
       else -> False
+    }
+  }
+}
+
+instance Ord<Option<a>>[Ord<a>] {
+  compare(left, right) {
+    match (left, right) {
+      (Some(x), Some(y)) -> Ord.compare(x, y),
+      (Some(_), None) -> Less,
+      (None, Some(_)) -> Greater,
+      (None, None) -> Equal
+    }
+  }
+}
+
+instance Hash<Option<a>>[Hash<a>] {
+  hash(value) {
+    match value {
+      Some(x) -> _hashNext(1, Hash.hash(x)),
+      None -> 2
     }
   }
 }
@@ -386,10 +702,46 @@ instance Applicative<Option> {
 }
 
 instance Monad<Option> {
-  bind(value, change) {
+  flatMap(value, change) {
     match value {
       Some(x) -> change(x),
       None -> None
+    }
+  }
+}
+
+instance Foldable<Option> {
+  fold(items, initial, step) {
+    match items {
+      Some(x) -> step(initial, x),
+      None -> initial
+    }
+  },
+  any(items, test) {
+    match items {
+      Some(x) -> test(x),
+      None -> False
+    }
+  },
+  all(items, test) {
+    match items {
+      Some(x) -> test(x),
+      None -> True
+    }
+  },
+  find(items, test) {
+    match items {
+      Some(x) -> if test(x) { items } else { None },
+      None -> None
+    }
+  }
+}
+
+instance Traversable<Option> {
+  traverse(items, change) {
+    match items {
+      Some(x) -> Functor.map(change(x), (y) -> Some(y)),
+      None -> Applicative.pure(None)
     }
   }
 }
@@ -400,6 +752,26 @@ instance Eq<Result<e, a>>[Eq<e>, Eq<a>] {
       (Ok(x), Ok(y)) -> x == y,
       (Err(x), Err(y)) -> x == y,
       else -> False
+    }
+  }
+}
+
+instance Ord<Result<e, a>>[Ord<e>, Ord<a>] {
+  compare(left, right) {
+    match (left, right) {
+      (Err(x), Err(y)) -> Ord.compare(x, y),
+      (Err(_), Ok(_)) -> Less,
+      (Ok(_), Err(_)) -> Greater,
+      (Ok(x), Ok(y)) -> Ord.compare(x, y)
+    }
+  }
+}
+
+instance Hash<Result<e, a>>[Hash<e>, Hash<a>] {
+  hash(value) {
+    match value {
+      Err(x) -> _hashNext(1, Hash.hash(x)),
+      Ok(x) -> _hashNext(2, Hash.hash(x))
     }
   }
 }
@@ -434,7 +806,7 @@ instance Applicative<Result<e>> {
 }
 
 instance Monad<Result<e>> {
-  bind(value, change) {
+  flatMap(value, change) {
     match value {
       Ok(x) -> change(x),
       Err(x) -> Err(x)
@@ -443,25 +815,40 @@ instance Monad<Result<e>> {
 }
 
 instance Eq<Array<a>>[Eq<a>] {
-  eq(left, right) { arrayLength(left) == arrayLength(right) && _arrayEqFrom(left, right, 0) }
+  eq(left, right) { _arrayLength(left) == _arrayLength(right) && _arrayEqFrom(left, right, 0) }
 }
 
 Bool _arrayEqFrom[Eq<a>](Array<a> left, Array<a> right, Int index) {
-  if index >= arrayLength(left) {
+  if index >= _arrayLength(left) {
     True
   } else {
-    arrayGet(left, index) == arrayGet(right, index) && _arrayEqFrom(left, right, index + 1)
+    _arrayAt(left, index) == _arrayAt(right, index) && _arrayEqFrom(left, right, index + 1)
+  }
+}
+
+instance Ord<Array<a>>[Ord<a>] {
+  compare(left, right) { _arrayCompareFrom(left, right, 0) }
+}
+
+Ordering _arrayCompareFrom[Ord<a>](Array<a> left, Array<a> right, Int index) {
+  if index >= _arrayLength(left) || index >= _arrayLength(right) {
+    Ord.compare(_arrayLength(left), _arrayLength(right))
+  } else {
+    match Ord.compare(_arrayAt(left, index), _arrayAt(right, index)) {
+      Equal -> _arrayCompareFrom(left, right, index + 1),
+      else order -> order
+    }
+  }
+}
+
+instance Hash<Array<a>>[Hash<a>] {
+  hash(values) {
+    _arrayFold(values, _arrayLength(values), (hash, value) -> _hashNext(hash, Hash.hash(value)))
   }
 }
 
 instance Show<Array<a>>[Show<a>] {
-  show(values) {
-    (_, inner) = arrayFold(values, (True, ""), (acc, x) -> match acc {
-      (True, _) -> (False, Show.show(x)),
-      (False, text) -> (False, text ++ ", " ++ Show.show(x))
-    })
-    "[" ++ inner ++ "]"
-  }
+  show(values) { _arrayShow(values, (value) -> Show.show(value)) }
 }
 
 // Instances for pairs
@@ -474,6 +861,21 @@ instance Eq<(a, b)>[Eq<a>, Eq<b>] {
   }
 }
 
+instance Ord<(a, b)>[Ord<a>, Ord<b>] {
+  compare(left, right) {
+    (a1, b1) = left
+    (a2, b2) = right
+    _then(Ord.compare(a1, a2), () -> Ord.compare(b1, b2))
+  }
+}
+
+instance Hash<(a, b)>[Hash<a>, Hash<b>] {
+  hash(value) {
+    (a, b) = value
+    _hashNext(Hash.hash(a), Hash.hash(b))
+  }
+}
+
 instance Show<(a, b)>[Show<a>, Show<b>] {
   show(value) {
     (a, b) = value
@@ -482,18 +884,75 @@ instance Show<(a, b)>[Show<a>, Show<b>] {
 }
 
 instance Append<Array<a>> {
-  append(left, right) { arrayAppend(left, right) }
+  append(left, right) { _arrayAppend(left, right) }
+}
+
+instance Empty<Array<a>> {
+  empty() { [] }
 }
 
 instance Functor<Array> {
-  map(value, change) { arrayMap(value, change) }
+  map(value, change) { _arrayMap(value, change) }
 }
 
 instance Applicative<Array> {
   pure(value) { [value] },
-  apply(fns, values) { arrayFlatMap(fns, (change) -> arrayMap(values, change)) }
+  apply(fns, values) { _arrayFlatMap(fns, (change) -> _arrayMap(values, change)) }
 }
 
 instance Monad<Array> {
-  bind(value, change) { arrayFlatMap(value, change) }
+  flatMap(value, change) { _arrayFlatMap(value, change) }
+}
+
+instance Foldable<Array> {
+  fold(items, initial, step) { _arrayFold(items, initial, step) },
+  any(items, test) { _arrayAnyFrom(items, 0, test) },
+  all(items, test) { !_arrayAnyFrom(items, 0, (item) -> !test(item)) },
+  find(items, test) { _arrayFindFrom(items, 0, test) }
+}
+
+Bool _arrayAnyFrom[r](Array<a> items, Int index, Bool fn[r](a) test) {
+  index < _arrayLength(items) &&
+    (test(_arrayAt(items, index)) || _arrayAnyFrom(items, index + 1, test))
+}
+
+Option<a> _arrayFindFrom[r](Array<a> items, Int index, Bool fn[r](a) test) {
+  if index >= _arrayLength(items) {
+    None
+  } else {
+    item = _arrayAt(items, index)
+    if test(item) { Some(item) } else { _arrayFindFrom(items, index + 1, test) }
+  }
+}
+
+instance Traversable<Array> {
+  traverse(items, change) {
+    if _arrayLength(items) == 0 {
+      Applicative.pure([])
+    } else {
+      _arrayTraverse(items, 0, _arrayLength(items), change)
+    }
+  }
+}
+
+// The items from start up to end, at least one. Halving keeps the copying to
+// n log n: adding one item at a time to the result would copy it every time.
+f<Array<b>> _arrayTraverse[Applicative<f>, r](
+  Array<a> items,
+  Int start,
+  Int end,
+  f<b> fn[r](a) change
+) {
+  if end - start == 1 {
+    Functor.map(change(_arrayAt(items, start)), (item) -> [item])
+  } else {
+    middle = start + (end - start) / 2
+    left = _arrayTraverse(items, start, middle, change)
+    right = _arrayTraverse(items, middle, end, change)
+    Applicative.apply(Functor.map(left, (first) -> (second) -> first ++ second), right)
+  }
+}
+
+instance Show<Secret<a>> {
+  show(value) { "***" }
 }

@@ -34,7 +34,7 @@ specification. `internal/emit` does not compile until it does.
 - `Fail` has the operation `raise` (was `fail`); `fail` is a prelude function. `State` has `get` (0), `update` (1) and `modify` (2), each atomic; `put` is gone. The indices are constants in `internal/types/builtin.go`.
 - `%` is `Integral.mod`; `Num` has no `mod`, and has `abs` and `sign`, written in Kelp.
 - The numeric natives are private, so their names begin with `_` and `types.NativeName` gives a double underscore: `N_Std_Prelude__intAdd`.
-- `_int*` natives work on `int64` and `_int32*` (`_int32Eq`, `_int32Cmp`, ...) on `int32`; the `int64*` ones are gone. `_intCmp`, `_int32Cmp`, `_floatCmp` and `_stringCmp` return `Int`, now `int64`, as does `arrayLength`; `arrayGet` takes it.
+- `_int*` natives work on `int64` and `_int32*` (`_int32Eq`, `_int32Cmp`, ...) on `int32`; the `int64*` ones are gone. `_intCmp`, `_int32Cmp`, `_floatCmp` and `_stringCmp` return `Int`, now `int64`.
 - New: `_int32FromInt(Int)`, which stops the program when the value does not fit in 32 bits (it replaces `intFromInt64`), and `_floatFromInt(Int)` (was `floatFromInt64`). Gone: `floatMod`.
 - The natives of `Std.Go` keep their names; `Prelude.Int` in their signatures is `int64`, as `Int64` was.
 - New: `unreachable(String)`, a native of type `a fn(String)`. It crashes with the message and the location of the call, which is `Call.Span`.
@@ -95,7 +95,6 @@ specification. `internal/emit` does not compile until it does.
 
 ## Standard library
 
-- `Std.Prelude` has `arrayAppend`, `arrayMap`, `arrayFold` and `arrayFlatMap` (natives) and `getOr`, `arrayFilter` (Kelp), and declares `Eq` and `Show` for pairs, because the examples and tests need them.
 - `Show<Array<a>>` joins elements with a fold over a (first, text) pair, so elements that show as the empty string are joined correctly.
 
 ## Core for the typed emitter (milestone 2, stage S1)

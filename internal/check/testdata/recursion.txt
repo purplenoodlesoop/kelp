@@ -17,7 +17,7 @@ type Rose<f>(Int value, f<Rose<f>> children)
 type Nest<a> = Leaf(a) | Deeper(Nest<(a, a)>)
 
 Int sum(Tree tree) {
-  arrayFold(tree.children, tree.value, (total, child) -> total + sum(child))
+  Foldable.fold(tree.children, tree.value, (total, child) -> total + sum(child))
 }
 -- Bad.kelp --
 type Self(Self)

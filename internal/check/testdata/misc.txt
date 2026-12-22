@@ -3,6 +3,8 @@ variables, method requirements, effectful callbacks through class
 methods, pure parameters, requirement aliases, opaque and private types,
 external names, and the interface. [interface]
 -- Main.kelp --
+import Std.Array
+
 effect Log {
   log(String line)
 }
@@ -15,13 +17,13 @@ class Container<f> {
 }
 
 instance Container<Array> {
-  size(items) { arrayLength(items) },
+  size(items) { Array.length(items) },
   describeAll(items) { Show.show(items) }
 }
 
 a firstOr(Array<a> xs, a fallback) {
   Array<a> ys = xs
-  if arrayLength(ys) == 0 { fallback } else { arrayGet(ys, 0) }
+  if Array.length(ys) == 0 { fallback } else { getOr(Array.get(ys, 0), fallback) }
 }
 
 Option<()> logEach[Log](Option<String> o) {

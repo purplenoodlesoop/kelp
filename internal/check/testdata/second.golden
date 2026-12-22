@@ -6,6 +6,9 @@
     (if ok#1 (call action#2) (call (global Std.Prelude.fail <String, a>) (lit String "closed"))))
   (foreign-effects Std.Prelude.Fail))
 == Main.kelp
+Main.kelp:27:31: error[E0200]: unknown name arrayLength
+27 |     Fail.raise(text) -> abort arrayLength([text ++ ""]),
+   |                               ^~~~~~~~~~~
 Main.kelp:38:3: error[E0400]: the Fail<String> of the function given to checked is a second one, beside the Fail<String> that checked requires itself
 38 |   checked(True, "closed", () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

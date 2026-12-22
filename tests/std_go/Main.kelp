@@ -1,0 +1,50 @@
+// Every function of Std.Go, with the edges its documentation promises.
+
+import Std.Go
+import go "errors" as Errors
+import go "sort" as Sort
+
+errors[Test, Go]() {
+  Test.assertEqual("boom", Go.errorMessage(Errors.New("boom")))
+}
+
+pointers[Test, Go]() {
+  Test.assertEqual("a", Go.deref(Go.ptr("a")))
+}
+
+ints[Test]() {
+  Test.assertEqual(-5, Go.toInt(Go.fromInt(-5)))
+}
+
+bytes[Test, Go]() {
+  Test.assertEqual("héllo", Go.bytesToString(Go.stringToBytes("héllo")))
+}
+
+conversionsCopy[Test, Go]() {
+  items = [3, 1, 2]
+  numbers = Go.arrayToSlice(Functor.map(items, Go.fromInt))
+  before = Go.sliceToArray(numbers)
+  Sort.Ints(numbers)
+  Test.assertEqual([3, 1, 2], items)
+  Test.assertEqual([3, 1, 2], Functor.map(before, Go.toInt))
+  Test.assertEqual([1, 2, 3], Functor.map(Go.sliceToArray(numbers), Go.toInt))
+}
+
+slices[Test, Go]() {
+  slice = Go.arrayToSlice(["a", "b"])
+  Test.assertEqual(2, Go.sliceLength(slice))
+  Test.assertEqual(Some("b"), Go.sliceGet(slice, 1))
+  Test.assertEqual(None, Go.sliceGet(slice, 2))
+  Test.assertEqual(None, Go.sliceGet(slice, -1))
+  Test.assert(Go.sliceSet(slice, 0, "z"))
+  Test.assert(!Go.sliceSet(slice, 2, "z"))
+  Test.assert(!Go.sliceSet(slice, -1, "z"))
+  Test.assertEqual(["z", "b"], Go.sliceToArray(slice))
+  Test.assertEqual(["z", "b", "c"], Go.sliceToArray(Go.sliceAppend(slice, "c")))
+}
+
+forEachInOrder[Test, Go]() {
+  slice = Go.arrayToSlice([1, 2, 3])
+  ((), seen) = runState([], () -> Go.sliceForEach(slice, (n) -> State.update((s) -> s ++ [n])))
+  Test.assertEqual([1, 2, 3], seen)
+}

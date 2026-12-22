@@ -1,5 +1,7 @@
 Harder cases of handlers, rows and names.
 -- Main.kelp --
+import Std.Array
+
 effect Log {
   log(String line)
 }
@@ -15,7 +17,7 @@ Int one[Fail<Int>]() {
 // Nested matches: each takes one of the two effects.
 Int nested() {
   match (match two() {
-    Fail.raise(text) -> abort arrayLength([text ++ ""]),
+    Fail.raise(text) -> abort Array.length([text ++ ""]),
     else n -> n
   }) {
     Fail.raise(code) -> abort code + 1,
@@ -26,7 +28,7 @@ Int nested() {
 // Inside a lambda whose row is still open.
 Result<Int, Int> inLambda() {
   try(() -> match two() {
-    Fail.raise(text) -> abort arrayLength([text ++ ""])
+    Fail.raise(text) -> abort Array.length([text ++ ""])
   })
 }
 

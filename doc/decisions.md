@@ -61,7 +61,6 @@ remove it so this file describes the current design only.
 - Untyped Go constants take their default Go type (`http.StatusOK` is `int`, hence `Int64`); reading a constant is pure, reading a variable or field has `Go`.
 - Callbacks (Kelp functions passed as Go funcs, Go funcs returned) never turn an `error` result into `Fail`; there it is an ordinary `Go.Error` value.
 - Natives are functions or constants without a body, allowed only in standard-library modules, implemented in `rt` as `N_<Module>_<name>`; they never take dictionaries or handle Kelp variant types.
-- `Std.Go.arrayToSlice` is not generic in v0 (the uniform representation does not know the element's Go type); monomorphic natives such as `stringsToSlice` are added as examples need them.
 - `import js` parses and is rejected by the checker until the JavaScript backend exists.
 
 ## Effects and tests
