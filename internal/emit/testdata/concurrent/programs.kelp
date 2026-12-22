@@ -103,15 +103,11 @@ Stopped pool[Async](Array<Int> jobs, Int workers, fn[State<Array<Int>>, Async]()
   Stopped(done, left = left([]))
 }
 
+// A job is received by what `using` acquires, so a worker that is cancelled either
+// has not taken it or finishes it: a release is not cancelled.
 work[State<Array<Int>>, Async](Chan<Int> queue) {
-  match Chan.receive(queue) {
-    Some(job) -> {
-      // As a release, the job is not cancelled.
-      using(() -> job, finish, (_) -> ())
-      work(queue)
-    },
-    None -> ()
-  }
+  hasMore = using(() -> Chan.receive(queue), (job) -> Foldable.forEach(job, finish), (job) -> job != None)
+  if hasMore { work(queue) }
 }
 
 finish[State<Array<Int>>, Async](Int job) {
