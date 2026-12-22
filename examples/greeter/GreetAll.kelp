@@ -1,0 +1,13 @@
+/// Greets everybody named on standard input, one per line.
+
+import Std.String
+import Std.Process
+import Greeting
+
+main[Go]() {
+  Process.print(greetAll(Process.readAll()))
+}
+
+String greetAll(String names) {
+  String.join(Functor.map(String.lines(names), Greeting.greeting), "\n")
+}

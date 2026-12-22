@@ -185,7 +185,7 @@ func (s *session) compile(paths []string) error {
 		s.tm.stop()
 		return nil
 	}
-	proj.lib = s.libFS()
+	s.openRoots(proj)
 	s.proj = proj
 	srcs, ds := proj.rootFiles(s.dir, paths)
 	s.diags.Add(ds...)

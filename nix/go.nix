@@ -1,4 +1,9 @@
-{ pkgs, lib, ... }:
+{
+  pkgs,
+  lib,
+  nixpkgs,
+  ...
+}:
 let
   inherit (lib) fileset;
 
@@ -81,7 +86,9 @@ let
     passthru.lib = { inherit buildProgram; };
   };
 
-  buildProgram = import ./program.nix { inherit pkgs kelp; };
+  buildProgram = import ./build-program.nix { inherit pkgs kelp; };
+
+  projects = import ./project-check.nix { inherit pkgs nixpkgs kelp; };
 
   per-module = import ./program-check.nix { inherit pkgs kelp; };
 
@@ -198,12 +205,13 @@ let
             ../std
             ../lib
             (fileset.fileFilter (file: file.hasExt "kelp") ../examples)
+            (fileset.fileFilter (file: file.hasExt "kelp") ../template)
           ];
         };
       }
       ''
         cd "$src"
-        ${lib.getExe kelp} fmt --check std lib examples
+        ${lib.getExe kelp} fmt --check std lib examples template
         touch "$out"
       '';
 
@@ -221,12 +229,14 @@ let
             kelpProjects
             ../flake.nix
             ../nix
+            ../template/flake.nix
+            (fileset.fileFilter (file: file.name == "flake.nix") ../examples)
           ];
         };
       }
       ''
         cd "$src"
-        nixfmt --check flake.nix nix/*.nix
+        nixfmt --check flake.nix nix/*.nix template/flake.nix examples/*/flake.nix
         # Vendored third-party code is checked in as its authors wrote it.
         unformatted=$(find . -name '*.go' -not -path '*/vendor/*' -print0 | xargs -0 gofmt -l)
         if [ -n "$unformatted" ]; then
@@ -247,11 +257,11 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.lib = { inherit buildProgram; };
     output.checks = {
       inherit
         kelp
         per-module
+        projects
         e2e
         corpus
         cgo-program

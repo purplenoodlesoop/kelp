@@ -384,6 +384,8 @@ func sourceLoader(opt *Options) func(string) []byte {
 	}
 	lib := (&session{opt: opt}).libFS()
 	root := ""
+	pkgs := &project{}
+	(&session{opt: opt}).openRoots(pkgs)
 	if p, d := findProject(dirOr(opt.Dir), "", std); d == nil {
 		root = p.root
 	}
@@ -395,6 +397,9 @@ func sourceLoader(opt *Options) func(string) []byte {
 		if rest, ok := strings.CutPrefix(file, libPrefix); ok {
 			data, _ := fs.ReadFile(lib, rest)
 			return data
+		}
+		if strings.HasPrefix(file, pkgPrefix) {
+			return pkgs.packageSource(file)
 		}
 		if root == "" || file == "" || filepath.IsAbs(file) || strings.HasPrefix(file, "..") {
 			return nil

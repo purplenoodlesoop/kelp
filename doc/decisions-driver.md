@@ -129,6 +129,8 @@ design only.
 - The reduction relies on the canonical layout: exactly the lines that begin a declaration or a comment start in the first column. What does not look like it is kept whole. The impl step parses both sources and fails with E0015 unless the reduced one is the module minus bodies of functions that are not generic, so a wrong reduction never gets into a program.
 - A left-out body is written `Prelude.unreachable("")`, which has any type; the api step needs no mode of the checker.
 - An error in a declaration is found by the api step, whose lines may differ from the file's; its diagnostics say so.
+- A compiled archive is an output of its own that refers to no other, and neither does an impl output. The link step has all of them as inputs, and Nix goes through everything that each input refers to: when they referred to their imports, that took 80 seconds for 2,000 modules, and linking 2.
+- A numbered name (`T_1`, `Impl_1`) belongs to one body and is never shared between the two parts: the numbers differ between the reduced source and the whole one.
 - `module.json` in an api output names the outputs of its direct imports. A derivation is given those only and finds the rest by following them, which keeps evaluation proportional to the number of imports.
 - Module packages have the import path `kelp/gen/...` instead of one inside the project's Go module, so that all programs share the standard library's derivations. A standard library module has no impl derivation: it changes only with the compiler. Wrapper libraries (`Lib.*`) are compiled per program, since they import its Go packages.
 - Go's compiler and linker are run directly, with `-trimpath`: `go build` accepts no compiled packages. The link step passes what `go build` would: the GODEBUG default that follows from go.mod, `-buildmode=pie` on macOS, a build ID.
@@ -136,5 +138,22 @@ design only.
 - Whether a program needs cgo is found out while building. A program that imports Go packages from outside the standard library gets a C compiler and `cgoInputs` in the step that compiles them and in the link step.
 - Module derivations use `derivation` with the compiler as builder, not `mkDerivation`: no shell starts, and evaluation takes a fraction of the time.
 - Import cycles and missing modules are reported by Nix at evaluation time.
-- Tests are found by their header, `name[Test]()`. One whose requirement is an alias, or that has effects, is run by the module's `-other` check, so no test is missed. A pure test the scan found must exist in the compiled module.
+- Tests are found by their header, `name[Test]()`. One whose requirement is an alias, or that has effects, is run by the module's `-other` check, so no test is missed. A pure test the scan found must exist in the compiled module. Tests run through the driver's runner, with its timeouts; those of the `-other` check run in a copy of the project, whose files they may read.
+- The facts of `kelp.facts` are checked once, with the program's Go packages, not in each module.
+- The source of a module is carried inside its derivations (`passAsFile`), not in store files of their own, which Nix would write one by one.
+- An `init` function goes where the variable it fills goes: a body can make the compiler derive an instance, whose dictionary then belongs to the implementation.
+- The Go packages are those of the whole project, not of each program, so that its programs and tests share the modules that import Go packages. One consequence: if any module of the project uses cgo, all its programs that import Go packages are linked with C.
 - `checks.per-module` builds every end-to-end case that runs a program or tests, `examples/http` and `tests/nix_modules` this way, and compares them with the output expected of `kelp run` and `kelp test`.
+
+## Projects and packages
+
+`kelp.lib.project` (nix/project.nix, nix/deps.nix) and packages.go.
+
+- A flake says what it is as a package in `lib.kelpPackage`: its source, its packages and its C libraries. `lib` is an output Nix does not warn about.
+- The shell tells `kelp` where the packages are in `KELP_PACKAGES`, a list of directories like `PATH`. Nothing else is needed: a package's name, modules and Go modules are read from the directory, in the same way by `kelp` and by the Nix library.
+- Two versions of one package are an error that says to make one input follow the other; the same content reached by two ways is one package.
+- A package is compiled with the project's compiler, whatever its own flake pins. Modules of a package that import no Go package give the same derivations in every project; the others depend on the project's Go packages.
+- A package cannot import Go code of its own module (E0016), because the program's `go.mod` does not provide it.
+- **The hash of the Go modules.** go.sum pins the modules, but by a hash of the file list of each zip file, and Nix needs a hash of what it will write before it fetches anything; the one cannot be computed from the other. Of the honest ways, `nix run .#deps` writing `vendor.hash` was chosen: a file nobody edits, next to go.sum, which says the same. The derivation's name holds a hash of go.mod and go.sum, so that a `vendor.hash` left from before a change fails instead of giving the old modules. The other ways were a generated file with a hash per module, which only makes more to commit, and fetching while evaluating, which is import-from-derivation. A committed `vendor` directory needs no hash.
+- Tests get files of other inputs through a variable and not in the project's directory, where they would look like part of it and could hide a file of the project.
+- `checks.projects` evaluates the flakes of `examples/todo`, `examples/greeting`, `examples/greeter` and `template` as a user would, builds all their checks and programs, and runs the edit loop with the shell's variables.
