@@ -64,10 +64,8 @@ tasks[Test, Async]() {
   Test.assertEqual((2, 1), both())
   Test.assertEqual(6, produced())
   Test.assertEqual(None, Task.timeout(Time.milliseconds(1), () -> slowly(1000)))
-  (
-    _,
-    hits
-  ) = runState(0, () -> Task.all(Array.range(0, 100), 10, (_) -> State.update((n) -> n + 1)))
+  (_, hits) =
+    runState(0, () -> Task.all(Array.range(0, 100), 10, (_) -> State.update((n) -> n + 1)))
   Test.assertEqual(100, hits)
 }
 ```
