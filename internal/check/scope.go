@@ -262,7 +262,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 			return
 		}
 		span := c.at
-		c.body.pending = append(c.body.pending, &pendingRow{row: sub, sup: sup,
+		c.body.pending = append(c.body.pending, &pendingRow{row: sub, sup: sup, at: span,
 			fail: func(err error) { c.mismatch(span, expected, actual, err) }})
 	}
 	if c.file == "" {

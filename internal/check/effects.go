@@ -27,12 +27,12 @@ func (c *checker) effectsOf(x *ctx, span diag.Span, row *types.EffectRow, fn cor
 	}
 	c.defaultLiteralLabels(row, x.amb)
 	at := *x
-	c.include(x.b, row, x.amb, func(err error) { c.effectError(&at, span, row, fn, err) })
+	c.include(x.b, span, row, x.amb, func(err error) { c.effectError(&at, span, row, fn, err) })
 }
 
 // include makes sub included in sup, now or at the end of the body.
-func (c *checker) include(b *body, sub, sup *types.EffectRow, fail func(error)) {
-	p := &pendingRow{row: sub, sup: sup, fail: fail}
+func (c *checker) include(b *body, at diag.Span, sub, sup *types.EffectRow, fail func(error)) {
+	p := &pendingRow{row: sub, sup: sup, at: at, fail: fail}
 	if !b.held(p) {
 		pending, err := c.supply.SubRowDeferred(sub, sup)
 		if err != nil {
@@ -127,6 +127,7 @@ func (c *checker) defaultLiteralLabels(row, amb *types.EffectRow) {
 // It is tried again until nothing changes. fail reports an error.
 type pendingRow struct {
 	row, sup *types.EffectRow
+	at       diag.Span // the call, or the value that is passed
 	fail     func(error)
 	done     bool
 }
@@ -313,17 +314,28 @@ func (c *checker) retryRows(b *body) {
 // solved, and each gets no more than an inclusion asks for, so the result is
 // the smallest solution and does not depend on the order (doc/decisions-
 // check.md, "Effect rows"). First come the labels that inference makes
-// clear, then handlers and labels known only as the types of integer
+// clear, then handlers and places, what waits for a type that nothing told
+// (an error, mostly), labels known only as the types of integer
 // literals, then labels that stayed ambiguous (E0409), and row variables
 // last, because one closes the row it is put into.
 func (c *checker) settleRows(b *body) {
-	retry := func() { c.retryRows(b) }
-	retry()
+	retry := func() { c.settleKnown(b) }
 	for _, d := range b.dups {
 		c.placeArms(d)
 	}
 	for i := len(b.handlers) - 1; i >= 0; i-- { // inner matches first
 		c.fitHandler(b, b.handlers[i], true)
+		retry()
+	}
+	for i := len(b.places) - 1; i >= 0; i-- {
+		c.fitPlace(b, b.places[i])
+		retry()
+	}
+	for at := c.otherPlace(b); at != nil; at = c.otherPlace(b) {
+		c.fitPlace(b, at)
+		retry()
+	}
+	for c.force(b, false) {
 		retry()
 	}
 	defaulted := false

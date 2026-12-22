@@ -1916,3 +1916,20 @@ library[Go](fn[Edge, Go]() serve) {
     Edge.sizes() -> [1]
   }
 }
+
+== two failures and one try
+Int both[Fail<String>, Fail<Int>](Int n) {
+  if n == 0 { fail("none") }
+  if n == 1 { fail(1) }
+  n
+}
+
+Int f[Fail<String>, Fail<Int>](Int n) {
+  match try(() -> both(n)) {
+    Ok(x) -> x,
+    Err(_) -> 0
+  }
+}
+
+== a field without a name
+type Pair(Int left, Int _)

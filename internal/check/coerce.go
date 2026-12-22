@@ -32,7 +32,7 @@ func (c *checker) subtype(x *ctx, want, got types.Type, late func(error)) error 
 	}
 	pending, err := c.supply.SubRowDeferred(rowOf(g), rowOf(w))
 	if pending && err == nil {
-		x.b.pending = append(x.b.pending, &pendingRow{row: rowOf(g), sup: rowOf(w), fail: late})
+		x.b.pending = append(x.b.pending, &pendingRow{row: rowOf(g), sup: rowOf(w), at: c.at, fail: late})
 	}
 	return err
 }

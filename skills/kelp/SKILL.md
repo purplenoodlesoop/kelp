@@ -259,6 +259,8 @@ tour[Test]() {
   `((name, count)) -> "${name}: ${count}"`, in a fold `(sum, (index, line)) -> ...`,
   or a type with one variant, `(User(id, ...)) -> id`. `(a, b) -> ...` is a
   function of two arguments. A top-level function takes names only.
+- A parameter that is not used is `_`, as often as needed: `Int first(Int n, Int _)`,
+  `toJson(value, _)` in an instance.
 - A lambda whose parameter's fields are read before anything says its type states
   it: `(BadRow bad) -> "line ${bad.line}"`.
 - `Int` is 64-bit and wraps. `/` and `%` by zero crash; `Int.divide` returns an
@@ -372,7 +374,8 @@ Int order[Fail<Refused>](String text) {
 }
 
 failing[Test]() {
-  // `try` turns failure into a Result: `Ok` or `Err`.
+  // `try` turns failure into a Result: `Ok` or `Err`. Of two failures it takes the one that the
+  // type of the result says, `Result<Invalid, Int> read = try(...)`; the other goes on.
   Test.assertEqual(Ok(5), try(() -> amount("5")))
   Test.assertEqual(Err(Negative(value = -1)), try(() -> amount("-1")))
   Test.assertEqual(Err(Refused(reason = "x is not a number")), try(() -> order("x")))

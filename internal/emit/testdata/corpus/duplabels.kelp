@@ -19,7 +19,9 @@ String both[State<Int>, State<String>]() {
 innerTryCatchesItsOwnLabel[Test]() {
   Test.assertEqual(Ok(Err(-1)), try(() -> try(() -> code(0))))
   Test.assertEqual(Err("one"), try(() -> try(() -> code(1))))
-  Test.assertEqual(Ok(Ok(5)), try(() -> try(() -> code(5))))
+  // No failure in sight says which is which.
+  Result<String, Result<Int, Int>> both = try(() -> try(() -> code(5)))
+  Test.assertEqual(Ok(Ok(5)), both)
 }
 
 handlersInEitherOrder[Test]() {
@@ -34,4 +36,44 @@ handlersInEitherOrder[Test]() {
 throughFunctionValues[Test]() {
   f = (n) -> code(n)
   Test.assertEqual(Ok(Err(-1)), try(() -> try(() -> f(0))))
+}
+
+// What says which failure try takes: the type that is stated or expected, a
+// pattern, a literal, or that only one of the two may go on.
+Result<String, Int> byResult[Fail<Int>](Int n) {
+  try(() -> code(n))
+}
+
+Result<e, a> tried[r](a fn[Fail<e>, r]() action) {
+  try(action)
+}
+
+type Job<e, r, a>(a fn[Fail<e>, r]() run)
+
+Int theOther[Fail<String>](Int n) {
+  match try(() -> code(n)) {
+    Ok(value) -> value,
+    Err(_) -> 100
+  }
+}
+
+tryTakesTheOneThatIsMeant[Test]() {
+  Test.assertEqual(Ok(Err("one")), try(() -> byResult(1)))
+  Test.assertEqual(Err(-1), try(() -> byResult(0)))
+  Test.assertEqual(Ok(100), try(() -> theOther(0)))
+  Test.assertEqual(Err("one"), try(() -> theOther(1)))
+  Result<Int, Result<String, Int>> stated = try(() -> tried(() -> code(1)))
+  Test.assertEqual(Ok(Err("one")), stated)
+  length = match try(() -> try(() -> code(1))) {
+    Ok(Err("one")) -> 3,
+    else -> 0
+  }
+  Test.assertEqual(3, length)
+  // The type of the lambda's parameter, which is written after the failures.
+  Result<Int, Int> mapped = try(() -> mapError(() -> code(1), (String text) -> 7))
+  Test.assertEqual(Err(7), mapped)
+  // A value that holds the function is decided by what is done with it.
+  job = Job(run = () -> code(0))
+  Result<String, Result<Int, Int>> run = try(() -> try(job.run))
+  Test.assertEqual(Ok(Err(-1)), run)
 }

@@ -322,7 +322,7 @@ func (c *checker) interpolate(x *ctx, e *syntax.InterpString) (core.Expr, types.
 			Class: show.Name, Name: method.Name, Index: method.Index}
 		part := &core.Call{Info: core.Info{Span: p.Span(), Type: types.String}, Fn: m, Args: []core.Expr{value}}
 		parts = append(parts, part)
-		x.b.whenKnown(t, func() {
+		x.b.last = append(x.b.last, func() {
 			if types.Equal(types.Zonk(t), types.String) {
 				c.replaced[part] = value
 				return

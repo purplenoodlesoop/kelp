@@ -1764,3 +1764,13 @@ Main.kelp:1:1: error[E0223]: library must be declared as `a library[Go, Async, r
 Main.kelp:2:14: error[E0223]: Go cannot call sizes: its result has the type Array<Int>, which is not one of Go's
 2 |   Array<Int> sizes()
   |              ^~~~~
+== two failures and one try
+Main.kelp:8:9: error[E0409]: it is not known which Fail try takes: Fail<String> or Fail<Int>
+8 |   match try(() -> both(n)) {
+  |         ^~~~~~~~~~~~~~~~~~
+    note: state the type of the result: `Result<String, Int> result = ...`
+    note: the other one is passed on
+== a field without a name
+Main.kelp:1:25: error[E0124]: "_" is not a name
+1 | type Pair(Int left, Int _)
+  |                         ^

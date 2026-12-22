@@ -987,3 +987,16 @@ Settled while building it:
 `crypto/x509`. One it makes has a name, a time and an ECDSA key on P-256, and no
 extensions, not even the host's name, since it is for clients that pin its bytes.
 A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
+
+## Three points from the island rewrite, 2026-12-22
+
+1. **`_` is a parameter** wherever one may stand, any number of times: in a
+   function, an operation, a method and an instance, as in a lambda before. It
+   is no name of a field.
+2. **Which failure `try` takes** when there are two was the first of the row,
+   which the program does not show. A type that is stated or expected decides,
+   or the context when it lets only one of the two go on, the rule that a
+   handler's arm has; otherwise it is an error (section 7). It holds for every
+   function and value that takes one effect out of a function's.
+3. **`${}` waits for the type** of its part to the end of the definition. It
+   chose `Show` for a String whose type came from a failure, and printed quotes.

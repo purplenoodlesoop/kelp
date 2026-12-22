@@ -107,3 +107,35 @@ async[Async, Test]() {
   Test.assertEqual(3, inScope(() -> 2))
   Test.assertEqual(Err("no"), try(() -> inScope(() -> fail("no"))))
 }
+
+// "_" is a parameter that is not used, as often as there are any.
+class Named<a> {
+  String named(a _, Int _)
+}
+
+type Tag(Int)
+
+instance Named<Tag> {
+  named(_, _) { "tag" }
+}
+
+effect Ask {
+  Int ask(String _, String _)
+}
+
+Int third(Int _, (Int, Int) _, Int wanted, Int fn(Int) _) {
+  wanted
+}
+
+String generic[Show<a>](b _, a value) {
+  Show.show(value)
+}
+
+unusedParameters[Test]() {
+  Test.assertEqual("tag", Named.named(Tag(1), 2))
+  Test.assertEqual(3, third(1, (1, 2), 3, (_) -> 4))
+  Test.assertEqual(5, match Ask.ask("a", "b") {
+    Ask.ask(_, _) -> 5
+  })
+  Test.assertEqual("1", generic("x", 1))
+}

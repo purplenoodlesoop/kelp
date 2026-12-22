@@ -213,3 +213,22 @@ Bad.kelp:40:5: error[E0407]: the operation Fail.raise is handled twice
    |     ^~~~~~~~~~
 Bad.kelp:39:5: note: first arm
     note: both arms handle Fail<Int>
+Bad.kelp:47:9: error[E0409]: it is not known which Fail try takes: Fail<String> or Fail<Int>
+47 |   match try(() -> two()) {
+   |         ^~~~~~~~~~~~~~~~
+    note: state the type of the result: `Result<String, Int> result = ...`
+    note: the other one is passed on
+Bad.kelp:56:7: error[E0409]: it is not known which Fail Job takes: Fail<String> or Fail<Int>
+56 |   _ = Job(run = () -> two())
+   |       ^~~~~~~~~~~~~~~~~~~~~~
+    note: state the type where the program uses it, as in a parameter: `(String value) -> ...`
+    note: the other one is passed on
+Bad.kelp:65:12: error[E0409]: it is not known which Fail is meant here: Fail<Int> or Fail<String>
+65 |   _ = each([action])
+   |            ^~~~~~~~
+    note: state the type of the value, as in `Type value = ...`
+Bad.kelp:70:7: error[E0409]: it is not known which Fail mapError takes: Fail<String> or Fail<Int>
+70 |   _ = mapError(() -> two(), (_) -> 1)
+   |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: state the type where the program uses it, as in a parameter: `(String value) -> ...`
+    note: the other one is passed on

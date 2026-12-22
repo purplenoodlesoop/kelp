@@ -165,3 +165,32 @@ Int same() {
     else n -> n
   }
 }
+
+// Nothing says which failure try takes: an error, never the first.
+Int undecided[Fail<Int>, Fail<String>]() {
+  match try(() -> two()) {
+    Ok(n) -> n,
+    Err(_) -> 0
+  }
+}
+
+type Job<e, r>(Int fn[Fail<e>, r]() run)
+
+undecidedValue() {
+  _ = Job(run = () -> two())
+  ()
+}
+
+Array<Result<e, Int>> each[r](Array<Int fn[Fail<e>, r]()> actions) {
+  Functor.map(actions, (action) -> try(action))
+}
+
+undecidedInAnArray[Fail<Int>, Fail<String>](Int fn[Fail<Int>, Fail<String>]() action) {
+  _ = each([action])
+  ()
+}
+
+undecidedParameter[Fail<Int>, Fail<String>]() {
+  _ = mapError(() -> two(), (_) -> 1)
+  ()
+}

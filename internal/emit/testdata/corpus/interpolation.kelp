@@ -70,3 +70,24 @@ order[Test]() {
 showIsSource[Test]() {
   Test.assertEqual("\"\\\${x} $\"", Show.show("\${x} $"))
 }
+
+type Reader(String fn[Fail<String>]() read)
+
+type Problem(String code)
+
+// The type of a part is known only from what comes after it, or from the
+// failures of another function: a String goes in as it is all the same.
+typesKnownLater[Test]() {
+  reader = Reader(read = () -> fail("broke"))
+  Test.assertEqual(Err("it broke"), try(() -> mapError(() -> reader.read(), (problem) -> "it ${problem}")))
+  say = (part) -> "<${part}>"
+  Test.assertEqual("<a>", say("a"))
+  show = (part) -> "<${part}>"
+  Test.assertEqual("<'a'>", show('a'))
+  Test.assertEqual("got x", match fail("x") {
+    Fail.raise(e) -> abort "got ${e}"
+  })
+  Result<String, Int> named =
+    try(() -> mapError(() -> fail(Problem(code = "p")), (problem) -> "code ${problem.code}"))
+  Test.assertEqual(Err("code p"), named)
+}
