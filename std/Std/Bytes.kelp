@@ -7,8 +7,8 @@ import Std.Array
 opaque type Bytes(Array<Byte> items)
 
 /// Types whose values are written as bytes of their own, such as a public key: what `Textual` is
-/// for texts. `fromBytes` is `None` for any other bytes, and
-/// `fromBytes(toBytes(value)) == Some(value)`.
+/// for texts. `fromBytes` is `None` for any other bytes, and `fromBytes(toBytes(value))` is
+/// `Some(value)`.
 /// Messages take a type that has an instance as its bytes. A secret has none.
 ///
 /// It is for code that works with any such type. Where the type is known, use its own functions.
