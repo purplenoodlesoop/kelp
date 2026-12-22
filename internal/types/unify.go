@@ -26,6 +26,9 @@ type Supply struct {
 	// tails too; the caller keeps it with the inclusions of SubRowDeferred.
 	// expected and actual are the types that were unified.
 	Bound func(sub, sup *EffectRow, expected, actual Type)
+	// Excludes, when set, reports that an unsolved meta cannot be t: the type
+	// of a number literal is no String. It only tells effect labels apart.
+	Excludes func(m *Meta, t Type) bool
 }
 
 // Binds counts the metas solved so far; it tells whether trying a deferred
@@ -510,10 +513,10 @@ func sameEffect(a, b Type) bool {
 // in row order (innermost first) is taken when it equals l or when it is
 // the only candidate; otherwise l is ambiguous and first is that first
 // candidate. j is -1 when there is no candidate.
-func pickLabel(l Type, bs []Type, used []bool) (j int, ambiguous bool) {
+func (u *unifier) pickLabel(l Type, bs []Type, used []bool) (j int, ambiguous bool) {
 	j = -1
 	for k, m := range bs {
-		if used[k] || !sameEffect(l, m) || !Compatible(l, m) || distinct(l, m) {
+		if used[k] || !sameEffect(l, m) || !Compatible(l, m) || distinct(l, m) || u.excluded(l, m) {
 			continue
 		}
 		if j < 0 {
@@ -526,6 +529,25 @@ func pickLabel(l Type, bs []Type, used []bool) (j int, ambiguous bool) {
 		return j, true
 	}
 	return j, false
+}
+
+// excluded reports whether two labels of one effect differ in an argument that
+// is not known yet but cannot be what it is in the other.
+func (u *unifier) excluded(l, m Type) bool {
+	if u.s == nil || u.s.Excludes == nil {
+		return false
+	}
+	_, as := Spine(l)
+	_, bs := Spine(m)
+	for i := range min(len(as), len(bs)) {
+		a, b := Resolve(as[i]), Resolve(bs[i])
+		x, xok := a.(*Meta)
+		y, yok := b.(*Meta)
+		if xok != yok && (xok && u.s.Excludes(x, b) || yok && u.s.Excludes(y, a)) {
+			return true
+		}
+	}
+	return false
 }
 
 // distinct reports whether two labels are fully known and different:
@@ -601,7 +623,7 @@ func (u *unifier) matchLabels(as, bs []Type) (onlyA, onlyB []Type, err error) {
 	if u.labels == labelsDefer {
 		used := make([]bool, len(bs))
 		for _, l := range as {
-			j, amb := pickLabel(l, bs, used)
+			j, amb := u.pickLabel(l, bs, used)
 			if amb {
 				u.pending = true
 				return nil, nil, errPending
@@ -630,7 +652,7 @@ func (u *unifier) matchLabels(as, bs []Type) (onlyA, onlyB []Type, err error) {
 		})
 	}
 	for _, l := range as {
-		j, amb := pickLabel(l, bs, used)
+		j, amb := u.pickLabel(l, bs, used)
 		if amb && u.labels == labelsForce && len(FreeMetas(l)) > 0 {
 			e := u.fail(AmbiguousEffect, l, bs[j], "")
 			e.LabelType = l
@@ -736,7 +758,7 @@ func (u *unifier) openChoice(ls, ms []Type) bool {
 	for _, m := range ms {
 		n := 0
 		for _, l := range ls {
-			if sameEffect(l, m) && Compatible(l, m) && !distinct(l, m) && !slices.ContainsFunc(ms, func(o Type) bool { return Equal(o, l) }) {
+			if sameEffect(l, m) && Compatible(l, m) && !distinct(l, m) && !u.excluded(l, m) && !slices.ContainsFunc(ms, func(o Type) bool { return Equal(o, l) }) {
 				n++
 			}
 		}

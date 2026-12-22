@@ -175,6 +175,21 @@ func (c *checker) literalDefault(m *types.Meta) types.Type {
 	return out
 }
 
+// notLiteral reports whether m is the type of a number literal and t cannot be
+// one.
+func (c *checker) notLiteral(m *types.Meta, t types.Type) bool {
+	def := c.literalDefault(m)
+	return def != nil && !c.numericType(t, literalClassOf(def))
+}
+
+// literalClassOf is the class that a literal with the default type def needs.
+func literalClassOf(def types.Type) types.QName {
+	if types.Equal(def, types.Float) {
+		return types.FractionalClass
+	}
+	return types.NumClass
+}
+
 // numericType reports whether t could be the type of a literal of class
 // (Num for integer literals, Fractional for float literals): anything but a
 // known type without an instance.

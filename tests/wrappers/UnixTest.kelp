@@ -1,0 +1,47 @@
+// Lib.Unix, on the user that runs the tests.
+
+import Lib.Unix (User)
+import Std.Bytes (Bytes)
+import Std.File (FileError)
+
+usersAndGroupsAreFoundByName[Test, Go]() {
+  Test.assertEqual(Some(0), Functor.map(Unix.userNamed("root"), (user) -> user.id))
+  Test.assertEqual(None, Unix.userNamed("no-such-user"))
+  Test.assertEqual(None, Unix.groupNamed("no-such-group"))
+}
+
+aFileHasTheModeItWasGiven[Test, Go]() {
+  modes = try(() -> File.temporary((folder) -> {
+    path = "${folder}/x"
+    Unix.replace(path, Bytes.fromString("one"), 0o640)
+    first = Unix.mode(path)
+    Unix.replace(path, Bytes.fromString("two"), 0o755)
+    second = Unix.mode(path)
+    Unix.setMode(path, 0o600)
+    (first, second, Unix.mode(path), File.read(path), File.list(folder))
+  }))
+  Test.assertEqual(Ok((0o640, 0o755, 0o600, "two", ["x"])), modes)
+}
+
+whatFailsLeavesNothingBehind[Test, Go]() {
+  left = try(() -> File.temporary((folder) -> {
+    path = "${folder}/x"
+    File.createFolder("${path}/y")
+    failed = try(() -> Unix.replace(path, Empty.empty(), 0o600))
+    Test.assert(failed != Ok(()))
+    File.list(folder)
+  }))
+  Test.assertEqual(Ok(["x"]), left)
+}
+
+aMissingFileIsNotFound[Test, Go]() {
+  Test.assertEqual(Err(FileNotFound(path = "/no/such")), try(() -> Unix.mode("/no/such")))
+  Test.assertEqual(
+    Err(FileNotFound(path = "/no/such")),
+    try(() -> Unix.replace("/no/such", Empty.empty(), 0o600))
+  )
+}
+
+theProgramKnowsItsPath[Test, Go]() {
+  Test.assertEqual(Ok(True), try(() -> File.info(Unix.ownPath()) != None))
+}

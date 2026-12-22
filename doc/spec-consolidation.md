@@ -978,7 +978,9 @@ Settled while building it:
 1. `Result<Go.Error, a>` as the result of an operation is Go's `(a, error)`, since an
    operation has no requirements of its own in which to say `Fail`.
 2. What a call gets while the library starts, after it has ended, and when an
-   operation crashes or aborts, and what a second call of `serve` does.
+   operation crashes or aborts, and what a second call of `serve` does. A library that
+   calls itself before `serve` is told so. An operation without a result returns
+   silently when the library ends under it, as every function given to Go does.
 3. A call opens no scope, so that a call on a packet allocates nothing.
 4. The package holds all its generated code and may be written into another Go
    module than the project's.
@@ -1004,6 +1006,30 @@ A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
    function and value that takes one effect out of a function's.
 3. **`${}` waits for the type** of its part to the end of the definition. It
    chose `Show` for a String whose type came from a failure, and printed quotes.
+## Points from hunting bugs, 2026-12-22
+
+1. Section 7: an arm must `abort` when the operation's result is a type that no
+   parameter mentions. `a pick(a left, a right)` gives its arm values to return.
+2. Section 7, "Several effects of one name": the type of a number literal is known
+   to be a number, so it never reaches `State<String>` or `Fail<String>`.
+## Three points about Go values, 2026-12-22
+
+Settled with the recommended reading (section 9).
+
+1. **Interfaces.** Before, a pointer was accepted for an interface it implements only
+   in a call of Go, so `Lib.Firewall` filled its slices with `slices.Insert`. Now it is
+   wherever a Go interface is expected. A value is converted where its type is known;
+   containers are not, and `Go.Any` keeps its one way, `Go.any`.
+2. **Errors of callbacks.** Before, the `error` parameter of a function that Go calls was
+   a `Go.Error` that could be nil. Now it is an `Option<Go.Error>`, for callbacks,
+   methods of interfaces made in Kelp, and operations of a library. An `error` in
+   a field of a Go struct stays a `Go.Error`; `nullable` in `kelp.facts` or `Go.optional` makes
+   it an `Option`.
+3. **Go functions given back to Go.** Before, one was wrapped as a Kelp function and
+   again as a Go one, and its results were checked for nil on the way, so a nil
+   that means something between two Go functions was a crash. Now it is handed on
+   as it is. A generic Go function, and a method or field kept under a local name
+   first, are still wrapped.
 ## Other programs, 2026-12-22
 
 `Lib.Command` runs programs over Go's `os/exec`, never through a shell, as the
@@ -1017,3 +1043,23 @@ effect `Commands` with one operation. Settled while building it:
 3. A command shows without its input, which may be a secret.
 4. A cancelled program gets SIGTERM, and is killed after 5 seconds.
 5. One that ended well and left another running with its output open has ended well.
+
+## Command lines and QR codes, 2026-12-22
+
+`Lib.Flags` reads command lines over `github.com/spf13/pflag`, `Lib.Qr` draws QR
+codes over `rsc.io/qr`. Settled while building them:
+
+1. The fields of a type are the options of a command: `UInt16 listenPort` is
+   `--listen-port`, and `Option`, `Array`, `Bool` and `Argument` say how often it may
+   come. So there is no option that the program forgets to read. Help texts and
+   defaults are written beside it, since a type has no place for them.
+2. The last of two equal options counts, as usual, except for an `Array`.
+3. The options that a group of commands shares come before the command.
+4. A misused command line ends with status 1, help with 0.
+5. What cannot be read is repeated in the message, except in a `Secret`.
+6. `Lib.X25519.PublicKey` has no instance: every command line would then need the
+   module `golang.org/x/crypto`. A program gives a type of its own one.
+
+`Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
+`FileError`, and finds users by name. `Lib.Terminal` says whether there is a
+terminal and reads a line that it does not show.

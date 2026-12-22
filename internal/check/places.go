@@ -106,16 +106,7 @@ func (c *checker) reachPlace(b *body, at *place) []types.Type {
 func (c *checker) excluded(label, l types.Type) bool {
 	args := typeArgs(l)
 	for i, a := range typeArgs(label) {
-		m, ok := types.Resolve(a).(*types.Meta)
-		if !ok || i >= len(args) {
-			continue
-		}
-		class := types.NumClass
-		def := c.literalDefault(m)
-		if def != nil && types.Equal(def, types.Float) {
-			class = types.FractionalClass
-		}
-		if def != nil && !c.numericType(args[i], class) {
+		if m, ok := types.Resolve(a).(*types.Meta); ok && i < len(args) && c.notLiteral(m, args[i]) {
 			return true
 		}
 	}

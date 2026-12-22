@@ -1764,6 +1764,7 @@ Main.kelp:1:1: error[E0223]: library must be declared as `a library[Go, Async, r
 Main.kelp:2:14: error[E0223]: Go cannot call sizes: its result has the type Array<Int>, which is not one of Go's
 2 |   Array<Int> sizes()
   |              ^~~~~
+    note: what crosses is text, numbers, Bool, the types of Go packages, and Go.Slice, Go.Map and Go.Ptr of those
 == two failures and one try
 Main.kelp:8:9: error[E0409]: it is not known which Fail try takes: Fail<String> or Fail<Int>
 8 |   match try(() -> both(n)) {

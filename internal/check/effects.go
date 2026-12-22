@@ -98,10 +98,7 @@ func (c *checker) defaultLiteralLabels(row, amb *types.EffectRow) {
 			if def == nil {
 				continue
 			}
-			class := types.NumClass
-			if types.Equal(def, types.Float) {
-				class = types.FractionalClass
-			}
+			class := literalClassOf(def)
 			found, numeric := false, false
 			q, _ := labelQName(l)
 			for _, o := range types.ZonkRow(amb).Labels {
@@ -913,10 +910,8 @@ func (c *checker) handlerClause(x *ctx, e *types.EffectInfo, a *handlerArm, id i
 	for i, p := range e.Params {
 		sub[p] = a.targs[i]
 	}
-	own := map[types.Type]bool{}
 	for _, v := range op.Vars {
 		sub[v] = c.supply.Var(v.Name, v.Kind)
-		own[v] = true
 	}
 	ps := make([]types.Type, len(op.Params))
 	for i, p := range op.Params {
@@ -935,7 +930,7 @@ func (c *checker) handlerClause(x *ctx, e *types.EffectInfo, a *handlerArm, id i
 	cx.clause = &clauseCtx{id: id, result: result}
 	cx.lambdaInClause = false
 	var body core.Expr
-	if own[op.Result] && !alwaysAborts(arm.Body) {
+	if returnsAnything(op) && !alwaysAborts(arm.Body) {
 		// The caller expects a value of any type it likes: there is none.
 		at := arm.Body.Span()
 		before := len(c.diags)
@@ -954,6 +949,22 @@ func (c *checker) handlerClause(x *ctx, e *types.EffectInfo, a *handlerArm, id i
 	}
 	a.clause = &core.Clause{Span: arm.Span(), Op: op.Name, Index: op.Index, Params: params,
 		Body: withLets(arm.Body.Span(), res, lets, body)}
+}
+
+// returnsAnything reports whether an operation returns a value of any type its
+// caller likes, as Fail.raise does. In `a pick(a left, a right)` the type is
+// that of the arguments, so an arm may have such a value.
+func returnsAnything(op *types.OpInfo) bool {
+	v, ok := op.Result.(*types.Var)
+	if !ok || !slices.Contains(op.Vars, v) {
+		return false
+	}
+	for _, p := range op.Params {
+		if slices.Contains(types.FreeVars(p), v) {
+			return false
+		}
+	}
+	return true
 }
 
 // alwaysAborts reports whether every way through an arm's body ends in

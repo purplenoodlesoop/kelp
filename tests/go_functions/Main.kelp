@@ -123,3 +123,20 @@ unnamedTypes[Test, Go]() {
   ))
   Test.assertEqual(132, sum)
 }
+
+// A Go function that is only handed on to Go is that function, whatever it
+// returns: nil may be right between the two.
+handedOn[Test, Go]() {
+  Test.assertEqual("none", Go.ptr(Side.Picker(Pick = Side.None)).Try("a"))
+  Test.assert(Side.Same(Side.None))
+  named = Side.None
+  Test.assert(Side.Same(named))
+  first = Go.ptr(Side.Picker(Pick = named))
+  Test.assertEqual("none", first.Try("a"))
+  // From a field, and a method.
+  Test.assertEqual("none", Go.ptr(Side.Picker(Pick = first.Pick)).Try("a"))
+  Test.assertEqual("none", Go.ptr(Side.Picker(Pick = first.Method)).Try("a"))
+  second = Go.ptr(Side.Picker())
+  Go.update(second, (Pick = Side.None))
+  Test.assertEqual("none", second.Try("a"))
+}
