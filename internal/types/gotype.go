@@ -412,6 +412,13 @@ type GoFunc struct {
 	// a Kelp array, which the call copies, and every type argument is a type
 	// of immutable values.
 	PureCopied bool
+	// PureFresh is PureCopied for a function that returns a slice of its own
+	// making: the call is pure when, besides, that slice is only read, and at
+	// once, by the function of Std.Go that the call is an argument of.
+	PureFresh bool
+	// Slices are the slice parameters that PureCopied and PureFresh are
+	// about, those of a named slice type included.
+	Slices []int
 	// ImpureReason says why a function or method is not pure, for
 	// diagnostics and the importer's debug printer; empty when Pure.
 	ImpureReason string
@@ -444,9 +451,12 @@ type GoObject struct {
 	// Func is set for functions and methods.
 	Func *GoFunc
 	// Value is set for variables, constants and fields: the value read.
-	// Reading a variable or field has the Go effect; reading a constant is
-	// pure. Untyped constants have their default Go type.
+	// Reading a variable or field has the Go effect, unless the variable is
+	// Constant; reading a constant is pure. Untyped constants have their default Go type.
 	Value *GoValue
+	// Constant is set on a variable that nothing in the program changes, nor
+	// what it holds: reading it has no effect.
+	Constant bool
 	// Const is, for constants, the exact value as go/constant prints it.
 	Const string
 	// Untyped is set for an untyped numeric constant, which takes the type

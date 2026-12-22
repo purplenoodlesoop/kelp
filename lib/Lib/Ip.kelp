@@ -19,14 +19,14 @@ opaque type Prefix(Ip ip, Int bits)
 type Endpoint(Ip ip, UInt16 port)
 
 Option<Ip> parse(String text) {
-  match try(() -> Go.pure("read from immutable text", () -> _of(Netip.ParseAddr(text)))) {
+  match try(() -> _of(Netip.ParseAddr(text))) {
     Ok(ip) if format(ip) == text -> Some(ip),
     else -> None
   }
 }
 
 String format(Ip ip) {
-  Go.pure("written from a copy of the bytes", () -> _address(ip).String())
+  _address(ip).String()
 }
 
 /// `None` unless there are 4 or 16 bytes.
@@ -47,10 +47,8 @@ Bool isV4(Ip ip) {
 
 /// The address after this one, `None` after the last of its kind.
 Option<Ip> next(Ip ip) {
-  Go.pure("computed from a copy of the bytes", () -> {
-    following = _address(ip).Next()
-    if following.IsValid() { Some(_of(following)) } else { None }
-  })
+  following = _address(ip).Next()
+  if following.IsValid() { Some(_of(following)) } else { None }
 }
 
 /// The address in a network that shares so many bits, `None` when an address does not have as many.
@@ -92,20 +90,20 @@ Int bits(Prefix prefix) {
 
 /// The network itself: the prefix with every bit after its length cleared.
 Prefix network(Prefix prefix) {
-  ip = Go.pure("computed from a copy of the bytes", () -> _of(_prefix(prefix).Masked().Addr()))
+  ip = _of(_prefix(prefix).Masked().Addr())
   Prefix(...prefix, ip)
 }
 
 /// Whether the network holds the address. An address of the other kind is never in it.
 Bool contains(Prefix network, Ip ip) {
-  Go.pure("computed from copies of the bytes", () -> _prefix(network).Contains(_address(ip)))
+  _prefix(network).Contains(_address(ip))
 }
 
 Option<Endpoint> parseEndpoint(String text) {
-  read = try(() -> Go.pure("read from immutable text", () -> {
+  read = try(() -> {
     found = Netip.ParseAddrPort(text)
     Endpoint(ip = _of(found.Addr()), port = found.Port())
-  }))
+  })
   match read {
     Ok(endpoint) if formatEndpoint(endpoint) == text -> Some(endpoint),
     else -> None
@@ -121,16 +119,16 @@ Int _width(Ip ip) {
   Bytes.length(ip.bytes) * 8
 }
 
-Ip _of[Go](Netip.Addr address) {
+Ip _of(Netip.Addr address) {
   Ip(bytes = Go.toBytes(address.AsSlice()))
 }
 
-Netip.Addr _address[Go](Ip ip) {
-  (address, _) = Netip.AddrFromSlice(Go.fromBytes(ip.bytes))
+Netip.Addr _address(Ip ip) {
+  (address, _) = Netip.AddrFromSlice(Bytes.toArray(ip.bytes))
   address
 }
 
-Netip.Prefix _prefix[Go](Prefix prefix) {
+Netip.Prefix _prefix(Prefix prefix) {
   Netip.PrefixFrom(_address(prefix.ip), prefix.bits)
 }
 

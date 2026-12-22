@@ -93,8 +93,6 @@ let
         touch "$out"
       '';
 
-  netlibs-vm = import ./netlibs-vm-test.nix { inherit pkgs kelp; };
-
   # What the compiler carries about Go's standard library, made with the Go
   # that Kelp is pinned to.
   shipped =
@@ -212,6 +210,37 @@ let
         actionlint ${../.github/workflows/check.yml}
         touch "$out"
       '';
+  checks = goTests // {
+    inherit
+      kelp
+      per-module
+      projects
+      cgo-program
+      wrappers
+      wrappers-generated
+      kelp-fmt-check
+      fmt-check
+      workflow-check
+      # Not a check, but kept with them by CI, and as slow to make.
+      shipped
+      ;
+  };
+
+  # What CI runs on one machine each where it has several (nix/ci.sh).
+  ciParts = {
+    compiler = [
+      "test-base"
+      "test-check"
+      "test-emit"
+      "test-goimport"
+      "test-rt"
+    ];
+    programs = [
+      "case-sources"
+      "e2e"
+      "test-driver"
+    ];
+  };
 in
 {
   flake = {
@@ -224,25 +253,10 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.checks =
-      goTests
-      // {
-        inherit
-          kelp
-          per-module
-          projects
-          cgo-program
-          wrappers
-          wrappers-generated
-          kelp-fmt-check
-          fmt-check
-          workflow-check
-          # Not a check, but kept with them by CI, and as slow to make.
-          shipped
-          ;
-      }
-      # CI's ARM machines cannot run a virtual machine.
-      // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") { inherit netlibs-vm; };
+    output.checks = checks;
+    output.ciParts = ciParts // {
+      rest = lib.subtractLists (lib.concatLists (lib.attrValues ciParts)) (lib.attrNames checks);
+    };
     # What CI keeps between runs besides the checks (nix/ci.sh).
     output.ciKeeps = {
       inherit (goCache) cache;
