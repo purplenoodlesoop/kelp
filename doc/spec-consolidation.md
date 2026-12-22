@@ -1173,3 +1173,8 @@ Found by counting what std, lib and island wrote by hand, and approved by the ow
    around `serve`, cannot get there through Go and is a crash (section 7, "Handlers and row
    variables"): the caller gets `Internal`, "internal error", and the log the rest.
 5. What the JSON form of a method needs is made at its first call in JSON.
+
+## The whole compiler in Kelp, 2026-12-23
+
+The owner widened the later goal of self-hosting: everything in the compiler that
+can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting").
