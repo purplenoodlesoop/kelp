@@ -277,19 +277,9 @@ Result<Missing, User> renameIn(User only, String id, String name) {
 (a, Array<User>) inMemory[r](Array<User> users, a fn[Users, r]() action) {
   runState(users, () -> match action() {
     Users.find(id) -> Foldable.find(State.get(), (user) -> user.id == id),
-    Users.save(
-      user
-    ) -> State.update(
-      (
-        all
-      ) -> {
-        Foldable.fold(
-          all,
-          [user],
-          (kept, other) -> { if other.id == user.id { kept } else { kept ++ [other] } }
-        )
-      }
-    )
+    Users.save(user) -> State.update((all) -> Foldable.fold(all, [user], (kept, other) ->
+      if other.id == user.id { kept } else { kept ++ [other] }
+    ))
   })
 }
 
@@ -314,6 +304,7 @@ renaming[Test]() {
   handler; `Fail<e>`, `State<s>`, `Test`, `Bench`. From the library: `Clock` (`Time.runClock`), `Random`
   (`Random.run`, `Random.runSeeded`).
 - `type Storage = [Users, Fail<Missing>]` names a set of effects for brackets.
+  A type can take such a set as an argument: `Route<[Users, Go]>`, `Route<[]>`.
 
 ## Failure
 
@@ -335,10 +326,13 @@ type Refused(String reason)
 
 // `mapError` turns one layer's errors into the next layer's.
 Int order[Fail<Refused>](String text) {
-  mapError(() -> amount(text), (error) -> match error {
-    NotANumber(text = bad) -> Refused(reason = "${bad} is not a number"),
-    Negative(value) -> Refused(reason = "${value} is below zero")
-  })
+  mapError(
+    () -> amount(text),
+    (error) -> match error {
+      NotANumber(text = bad) -> Refused(reason = "${bad} is not a number"),
+      Negative(value) -> Refused(reason = "${value} is below zero")
+    }
+  )
 }
 
 failing[Test]() {
@@ -362,8 +356,9 @@ A method is always called through its class: `Show.show(x)`,
 **`Eq`, `Ord`, `Show` and `Hash` are derived** for every declared type, tuple and
 record whose parts have them: nothing to write. `Ord` follows the order of the
 variants and fields, and `Show` prints a value as it is written. Not derived:
-opaque types (write what they need), a type holding a function, and `Hash` of a
-type holding a `Float`. An instance you write takes precedence.
+opaque types, a type holding a function, and `Hash` of a type holding a
+`Float`. An instance you write takes precedence. For an opaque type whose derived
+instance is right, state it without a body: `instance Eq<Token>`.
 
 ```kelp
 // `==` and `<` are derived; `Show` is written here to print it differently.
@@ -477,9 +472,7 @@ reversingTwice[Test]() {
   Test.assertNotEqual(1, 2)
   Test.assert(Array.isEmpty([]))
   // A property: tried on 100 generated values, a failing one is shrunk.
-  Test.forAll(
-    (Array<Int> items) -> { Test.assertEqual(items, Array.reverse(Array.reverse(items))) }
-  )
+  Test.forAll((Array<Int> items) -> Test.assertEqual(items, Array.reverse(Array.reverse(items))))
 }
 ```
 

@@ -133,10 +133,14 @@ Page _request[Go, Fail<WebError>](String url) {
   mapError(
     () -> {
       response = Http.Get(url)
-      using(() -> response.Body, (body) -> _close(body), (body) -> {
-        text = Go.bytesToString(Io.ReadAll(body))
-        Page(status = response.StatusCode, body = text)
-      })
+      using(
+        () -> response.Body,
+        (body) -> _close(body),
+        (body) -> {
+          text = Go.bytesToString(Io.ReadAll(body))
+          Page(status = response.StatusCode, body = text)
+        }
+      )
     },
     (error) -> WebError(message = Go.errorMessage(error))
   )
@@ -177,6 +181,9 @@ upWhenAnswering200[Test]() {
 
 ## Things that bite
 
+- In a `Lib` module, a pure call the compiler cannot prove may be declared with
+  `Go.pure("why it is", () -> ...)`, which removes `Go`. State a true reason: a
+  wrong one gives wrong results from caches.
 - A Go call needs `Go` unless proved pure, and a `(T, error)` function
   `Fail<Go.Error>`.
 - A nil pointer, interface or function result crashes with the Go function's
