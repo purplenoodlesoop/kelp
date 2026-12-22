@@ -107,9 +107,14 @@ class Num<a> {
   a sub(a left, a right),
   a mul(a left, a right),
   a div(a left, a right),
-  a mod(a left, a right),
   a negate(a value),
-  a fromInt(Int value)
+  a fromInt(Int value),
+  a abs(a value),
+  a sign(a value)
+}
+
+class Integral<a>[Num<a>] {
+  a mod(a left, a right)
 }
 
 class Append<a> {
@@ -174,7 +179,6 @@ Float _floatAdd(Float, Float)
 Float _floatSub(Float, Float)
 Float _floatMul(Float, Float)
 Float _floatDiv(Float, Float)
-Float _floatMod(Float, Float)
 Float _floatNegate(Float)
 Float _floatFromInt(Int)
 
@@ -227,9 +231,14 @@ instance Num<Int> {
   sub(left, right) { _intSub(left, right) },
   mul(left, right) { _intMul(left, right) },
   div(left, right) { _intDiv(left, right) },
-  mod(left, right) { _intMod(left, right) },
   negate(value) { _intNegate(value) },
-  fromInt(value) { value }
+  fromInt(value) { value },
+  abs(value) { if value < 0 { -value } else { value } },
+  sign(value) { if value < 0 { -1 } else if value > 0 { 1 } else { 0 } }
+}
+
+instance Integral<Int> {
+  mod(left, right) { _intMod(left, right) }
 }
 
 instance Eq<Int32> {
@@ -249,9 +258,14 @@ instance Num<Int32> {
   sub(left, right) { _int32Sub(left, right) },
   mul(left, right) { _int32Mul(left, right) },
   div(left, right) { _int32Div(left, right) },
-  mod(left, right) { _int32Mod(left, right) },
   negate(value) { _int32Negate(value) },
-  fromInt(value) { _int32FromInt(value) }
+  fromInt(value) { _int32FromInt(value) },
+  abs(value) { if value < 0 { -value } else { value } },
+  sign(value) { if value < 0 { -1 } else if value > 0 { 1 } else { 0 } }
+}
+
+instance Integral<Int32> {
+  mod(left, right) { _int32Mod(left, right) }
 }
 
 instance Eq<Float> {
@@ -283,9 +297,12 @@ instance Num<Float> {
   sub(left, right) { _floatSub(left, right) },
   mul(left, right) { _floatMul(left, right) },
   div(left, right) { _floatDiv(left, right) },
-  mod(left, right) { _floatMod(left, right) },
   negate(value) { _floatNegate(value) },
-  fromInt(value) { _floatFromInt(value) }
+  fromInt(value) { _floatFromInt(value) },
+  // Subtracting from 0.0 also turns -0.0 into 0.0; NaN stays NaN.
+  abs(value) { if value <= 0.0 { 0.0 - value } else { value } },
+  // Zeros and NaN are their own sign.
+  sign(value) { if value < 0.0 { -1.0 } else if value > 0.0 { 1.0 } else { value } }
 }
 
 instance Eq<String> {

@@ -1,78 +1,69 @@
-// Records: literals, field access, update, patterns, row polymorphism.
+// Products: declared records and anonymous records, field access, update,
+// conversion, patterns.
 
-type User {
-  String name,
-  Int age
+type User(String name, Int age)
+
+User older(User u) {
+  User(...u, age = u.age + 1)
 }
 
-older(User u) -> User {
-  { ...u, age = u.age + 1 }
+// A closed anonymous record as parameter and result.
+(String name, Int age) rename((String name, Int age) x, String n) {
+  (...x, name = n)
 }
 
-// Row-polymorphic: any record with a name field.
-nameOf({ String name | r } x) -> String {
-  x.name
+String summary(User u) {
+  u.name ++ ":" ++ Show.show(u.age)
 }
 
-rename({ String name | r } x, String n) -> { String name | r } {
-  { ...x, name = n }
+closedRecords[Test]() {
+  u = User(name = "Ann", age = 41)
+  Test.assertEqual(42, older(u).age)
+  Test.assertEqual("Ann", u.name)
+  User(name, age) = u
+  Test.assertEqual("Ann", name)
+  Test.assertEqual(41, age)
+  Test.assertEqual(User(name = "Ann", age = 42), older(u))
+  Test.assertEqual("Ann:41", summary(u))
 }
 
-// Two labels of the same open row.
-summary({ String name, Int age | r } x) -> String {
-  x.name ++ ":" ++ show(x.age)
+conversions[Test]() {
+  u = User(name = "Ann", age = 41)
+  plain = (...u)
+  // The order in which named fields are written does not matter.
+  Test.assertEqual((age = 41, name = "Ann"), plain)
+  Test.assertEqual(u, User(...plain))
+  Test.assertEqual((name = "Cy", age = 41), rename((...u), "Cy"))
+  Test.assertEqual(User(name = "Cy", age = 41), User(...rename(plain, "Cy")))
+  Test.assertEqual((name = "Ann", age = 41, id = 7), (...u, id = 7))
 }
 
-describe({ String name | r } x) -> String {
-  "<" ++ nameOf(x) ++ ">"
-}
-
-{ Test } closedRecords() -> Unit {
-  User u = { name = "Ann", age = 41 }
-  assertEqual(42, older(u).age)
-  assertEqual("Ann", u.name)
-  { name, age } = u
-  assertEqual("Ann", name)
-  assertEqual(41, age)
-  assertEqual({ name = "Ann", age = 42 }, older(u))
-}
-
-{ Test } rowPolymorphism() -> Unit {
-  User u = { name = "Ann", age = 41 }
-  assertEqual("Ann", nameOf(u))
-  assertEqual("Bob", nameOf({ name = "Bob", id = 7 }))
-  assertEqual({ name = "Cy", age = 41 }, rename(u, "Cy"))
-  assertEqual("Ann:41", summary(u))
-  assertEqual("<Ann>", describe(u))
-  assertEqual("<Dee>", describe({ name = "Dee" }))
-}
-
-{ Test } recordPatterns() -> Unit {
-  r = { x = 1, y = 2, z = 3 }
+recordPatterns[Test]() {
+  r = (x = 1, y = 2, z = 3)
   s = match r {
-    { x = 1, y } -> y * 10,
+    (x = 1, y = y, ...) -> y * 10,
     else -> 0
   }
-  assertEqual(20, s)
+  Test.assertEqual(20, s)
 }
 
-{ Test } nested() -> Unit {
-  p = { inner = { v = 5 }, tag = "t" }
-  assertEqual(5, p.inner.v)
-  q = { ...p, inner = { v = 6 } }
-  assertEqual(6, q.inner.v)
-  assertEqual(5, p.inner.v)
+nested[Test]() {
+  p = (inner = (v = 5), tag = "t")
+  Test.assertEqual(5, p.inner.v)
+  q = (...p, inner = (v = 6))
+  Test.assertEqual(6, q.inner.v)
+  Test.assertEqual(5, p.inner.v)
 }
 
 // Fields evaluated in source order: the State effect counts them.
-{ State<Int> } next() -> Int {
-  n = get()
-  put(n + 1)
+Int next[State<Int>]() {
+  n = State.get()
+  State.update((x) -> x + 1)
   n
 }
 
-{ Test } evaluationOrder() -> Unit {
-  (r, _) = runState(10, () -> { b = next(), a = next() })
-  assertEqual(10, r.b)
-  assertEqual(11, r.a)
+evaluationOrder[Test]() {
+  (r, _) = runState(10, () -> (b = next(), a = next()))
+  Test.assertEqual(10, r.b)
+  Test.assertEqual(11, r.a)
 }

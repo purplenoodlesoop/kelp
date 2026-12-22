@@ -1,0 +1,9 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {"code": "E0218", "file": "Main.kelp", "line": 5, "col": 1, "message": "not exported"}
+    ]
+  }
+}
