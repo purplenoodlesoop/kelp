@@ -21,6 +21,9 @@ func (r *reducer) libraryCopy(d *core.Def, targs []types.Type, call *core.Call) 
 	if make == nil {
 		return nil
 	}
+	if d.Name == preludeName("runState") && collide(rowsIn(d.Scheme.Type, nil), subst(d.Scheme.Vars, targs)) {
+		return nil
+	}
 	key := d.Name.String() + "<" + typeKeys(targs) + ">"
 	if d.Name == preludeName("runState") {
 		key += "@" + r.number(call)

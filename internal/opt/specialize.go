@@ -10,6 +10,7 @@ package opt
 //
 //   - a function that calls itself at ever larger types has no finite set of
 //     copies;
+//   - in some copies two effects would become one (collide.go);
 //   - the arms of a handler that is not known where the operation is performed
 //     serve every type the operation is used at.
 //
@@ -34,6 +35,7 @@ type specializer struct {
 	data    map[types.QName]*types.DataInfo
 	seen    map[types.InstanceID]*types.ClassInfo // an instance's class as its module has it
 	growing map[string]bool                       // functions with an endless set of copies
+	rows    map[string][]*types.EffectRow         // see collides
 
 	out     *core.Module
 	copies  map[string]*core.Def // by definition and types
@@ -79,7 +81,7 @@ func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m 
 	s := &specializer{
 		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{}, seen: map[types.InstanceID]*types.ClassInfo{}, data: map[types.QName]*types.DataInfo{},
 		out:    &core.Module{Name: ProgramModule, Whole: true},
-		copies: map[string]*core.Def{}, named: map[types.QName]int{}, generic: map[types.QName]bool{},
+		copies: map[string]*core.Def{}, named: map[types.QName]int{}, generic: map[types.QName]bool{}, rows: map[string][]*types.EffectRow{},
 		natives: map[types.QName]bool{}, keptIn: map[types.InstanceID]bool{}, keptCl: map[types.QName]bool{},
 	}
 	for _, m := range mods {
@@ -200,7 +202,7 @@ func (s *specializer) ref(q types.QName, targs []types.Type, dicts []core.Dict) 
 		s.natives[q] = true
 		return q, true
 	}
-	if !closed(targs) || s.growing[q.String()] {
+	if !closed(targs) || s.growing[q.String()] || s.collides(q.String(), d.Scheme.Type, d.Body, d.Scheme.Vars, targs) {
 		s.keep(d)
 		return q, true
 	}
@@ -521,7 +523,7 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 	for _, d := range own {
 		ownKnown = ownKnown && known(d)
 	}
-	if !known(dict) || !ownKnown || s.growing[methodKey(m, dict)] || s.growing[instKey(dict)] || !s.convertible(m, dict) {
+	if !known(dict) || !ownKnown || s.growing[methodKey(m, dict)] || s.growing[instKey(dict)] || s.methodCollides(m, dict, targs) || !s.convertible(m, dict) {
 		// Stays a method of a dictionary, or a function with type parameters.
 		n := *m
 		n.Info, n.TypeArgs, n.Dict = c.info(m.Info), targs, dict
