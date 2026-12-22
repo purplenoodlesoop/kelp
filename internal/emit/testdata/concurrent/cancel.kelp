@@ -209,7 +209,7 @@ String ending[Async](fn[Async, Exit]() action) {
       Some(Err(crash)) -> "crash " ++ crash.message
     }
   })
-  arrayFold(lines, "", (text, line) -> text ++ line ++ ", ") ++ r
+  Foldable.fold(lines, "", (text, line) -> text ++ line ++ ", ") ++ r
 }
 
 releasesHoweverTheUseEnds[Async, Test]() {
@@ -310,11 +310,10 @@ timeoutInCleanup[Async, Test]() {
   Test.assertEqual(["gave up"], lines)
 }
 
-// The failure of the use goes on, except that a release that fails is not
-// lost behind a cancellation.
+// A failure of the release takes the place of whatever ended the use.
 releaseThatFails[Async, Test]() {
   Test.assertEqual(Err("release"), try(() -> using(() -> 1, (_) -> fail("release"), (n) -> n)))
-  Test.assertEqual(Err("use"), try(() -> using(() -> 1, (_) -> fail("release"), (_) -> if True { fail("use") } else { 1 })))
+  Test.assertEqual(Err("release"), try(() -> using(() -> 1, (_) -> fail("release"), (_) -> if True { fail("use") } else { 1 })))
   Test.assertEqual(Err("release"), try(() -> Task.timeout(Time.milliseconds(5), () -> using(() -> 1, (_) -> fail("release"), (_) -> pause()))))
 }
 

@@ -2,6 +2,7 @@
 // reaches the handler for its own type, also through function values and
 // generic code.
 
+import Std.Array
 import Std.Go
 
 type Nested<a> = Flat(a) | Deeper(Nested<(a, a)>)
@@ -22,33 +23,33 @@ class Runner<f> {
   Result<e, Int> attempt(f<e> job)
 }
 
-Int code[Fail<Array<String>>, Fail<Go.Slice<String>>](Int n) {
+Int code[Fail<Array<String>>, Fail<Go.Slice<String>>, Go](Int n) {
   if n == 0 {
     fail(["array"])
   } else if n == 1 {
-    fail(Go.stringsToSlice(["slice"]))
+    fail(Go.arrayToSlice(["slice"]))
   } else {
     n
   }
 }
 
-String name(Int n) {
+String name[Go](Int n) {
   f = (k) -> code(k)
   outer = try(() -> try(() -> f(n)))
   match outer {
-    Err(slice) -> "outer " ++ Show.show(arrayLength(Go.sliceToArray(slice))),
-    Ok(Err(array)) -> "inner " ++ arrayGet(array, 0),
+    Err(slice) -> "outer " ++ Show.show(Array.length(Go.sliceToArray(slice))),
+    Ok(Err(array)) -> "inner " ++ getOr(Array.get(array, 0), ""),
     Ok(Ok(k)) -> Show.show(k)
   }
 }
 
 // The handlers the other way round, and no function value.
-String swapped(Int n) {
+String swapped[Go](Int n) {
   match (match code(n) {
-    Fail.raise(slice) -> abort "inner " ++ Show.show(arrayLength(Go.sliceToArray(slice))),
+    Fail.raise(slice) -> abort "inner " ++ Show.show(Array.length(Go.sliceToArray(slice))),
     else k -> Show.show(k)
   }) {
-    Fail.raise(array) -> abort "outer " ++ arrayGet(array, 0) ++ ""
+    Fail.raise(array) -> abort "outer " ++ getOr(Array.get(array, 0), "") ++ ""
   }
 }
 
@@ -114,7 +115,7 @@ Int wrapped[Fail<Wrap<Option>>, Fail<Wrap<Array>>](Bool first) {
   if first { fail(Wrap(Some(1))) } else { fail(Wrap([1, 2])) }
 }
 
-arraysAndSlices[Test]() {
+arraysAndSlices[Go, Test]() {
   Test.assertEqual("inner array", name(0))
   Test.assertEqual("outer 1", name(1))
   Test.assertEqual("2", name(2))
@@ -151,7 +152,7 @@ Task<String> narrow(Task<String> t) {
   t
 }
 
-genericHandlers[Test]() {
+genericHandlers[Go, Test]() {
   Test.assertEqual("slice 1", described(both(() -> code(1))))
   Test.assertEqual("array", described(both(() -> code(0))))
   Test.assertEqual(Err("no"), runJob(Job(run = () -> fail("no"))))
@@ -159,10 +160,10 @@ genericHandlers[Test]() {
   Test.assertEqual(Err(3), attemptTwice(Job(run = () -> fail(3))))
 }
 
-String described(Result<Array<String>, Result<Go.Slice<String>, Int>> r) {
+String described[Go](Result<Array<String>, Result<Go.Slice<String>, Int>> r) {
   match r {
-    Err(array) -> arrayGet(array, 0),
-    Ok(Err(slice)) -> "slice " ++ Show.show(arrayLength(Go.sliceToArray(slice))),
+    Err(array) -> getOr(Array.get(array, 0), ""),
+    Ok(Err(slice)) -> "slice " ++ Show.show(Array.length(Go.sliceToArray(slice))),
     Ok(Ok(n)) -> Show.show(n)
   }
 }

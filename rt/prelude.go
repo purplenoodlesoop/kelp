@@ -2,6 +2,7 @@ package rt
 
 import (
 	"math"
+	"math/bits"
 	"strconv"
 	"strings"
 	"unicode"
@@ -92,10 +93,18 @@ func showFloat(f float64) string {
 		return "-Infinity"
 	}
 	s := strconv.FormatFloat(f, 'g', -1, 64)
-	if strings.ContainsAny(s, ".eIN") {
-		return s
+	if !strings.ContainsAny(s, ".eIN") {
+		return s + ".0"
 	}
-	return s + ".0"
+	// Go writes 1e+21 and 1e-07; a Kelp literal is 1e21 and 1e-7.
+	if m, e, ok := strings.Cut(s, "e"); ok {
+		sign := ""
+		if e[0] == '-' {
+			sign = "-"
+		}
+		return m + "e" + sign + strings.TrimLeft(e, "+-0")
+	}
+	return s
 }
 
 func N_Std_Prelude__stringEq(a, b string) bool       { return a == b }
@@ -132,46 +141,65 @@ func Quote(s string) string {
 	return b.String()
 }
 
-func N_Std_Prelude_arrayLength[A any](xs []A) int64   { return int64(len(xs)) }
-func N_Std_Prelude_arrayGet[A any](xs []A, i int64) A { return xs[i] }
-
-func N_Std_Prelude_arrayAppend[A any](xs, ys []A) []A {
-	switch {
-	case len(xs) == 0:
-		return ys
-	case len(ys) == 0:
-		return xs
-	}
-	out := make([]A, 0, len(xs)+len(ys))
-	return append(append(out, xs...), ys...)
-}
-
-func N_Std_Prelude_arrayMap[A, B any](ctx *Ctx, xs []A, fn func(*Ctx, A) B) []B {
-	out := make([]B, len(xs))
-	for i, x := range xs {
-		out[i] = fn(ctx, x)
-	}
-	return out
-}
-
-func N_Std_Prelude_arrayFold[A, B any](ctx *Ctx, xs []A, init B, fn func(*Ctx, B, A) B) B {
-	acc := init
-	for _, x := range xs {
-		acc = fn(ctx, acc, x)
-	}
-	return acc
-}
-
-func N_Std_Prelude_arrayFlatMap[A, B any](ctx *Ctx, xs []A, fn func(*Ctx, A) []B) []B {
-	out := []B{}
-	for _, x := range xs {
-		out = append(out, fn(ctx, x)...)
-	}
-	return out
-}
-
 // N_Std_Prelude_unreachable stops the program at a point it can never reach.
 // The emitter passes the location of the call first.
 func N_Std_Prelude_unreachable[A any](at Span, message string) A {
 	panic(&Error{Msg: message, At: at})
+}
+
+// N_Std_Prelude__once is what a Lazy holds. A computation that crashes is
+// run again by the next force. No Kelp program can make a lazy value that
+// needs itself, since only functions can refer to themselves, so waiting for
+// the lock always ends.
+func N_Std_Prelude__once[A any](compute func() A) func() A {
+	cell := &Lazy[A]{}
+	return func() A {
+		return cell.Get(func() A {
+			v := compute()
+			compute = nil // what it holds is no longer needed
+			return v
+		})
+	}
+}
+
+func N_Std_Prelude__floatFloor(a float64) float64      { return math.Floor(a) }
+func N_Std_Prelude__floatCeiling(a float64) float64    { return math.Ceil(a) }
+func N_Std_Prelude__floatRound(a float64) float64      { return math.Round(a) }
+func N_Std_Prelude__floatSquareRoot(a float64) float64 { return math.Sqrt(a) }
+func N_Std_Prelude__floatPower(a, b float64) float64   { return math.Pow(a, b) }
+
+// Hashes are the same in every run, so that a pure function of them is too.
+// mix is a bijection that spreads every bit of its input over the result
+// (the finalizer of SplitMix64).
+func mix(x uint64) uint64 {
+	x += 0x9e3779b97f4a7c15
+	x = (x ^ x>>30) * 0xbf58476d1ce4e5b9
+	x = (x ^ x>>27) * 0x94d049bb133111eb
+	return x ^ x>>31
+}
+
+func N_Std_Prelude__intHash(a int64) int64     { return int64(mix(uint64(a))) }
+func N_Std_Prelude__int32Hash(a int32) int64   { return int64(mix(uint64(int64(a)))) }
+func N_Std_Prelude__hashNext(h, a int64) int64 { return int64(mix(uint64(h)*31 + uint64(a))) }
+
+// N_Std_Prelude__stringHash reads eight bytes at a time, folding each into
+// the state with a 128-bit product.
+func N_Std_Prelude__stringHash(s string) int64 {
+	const k0, k1 = 0xa0761d6478bd642f, 0xe7037ed1a0b428db
+	fold := func(a, b uint64) uint64 {
+		hi, lo := bits.Mul64(a, b)
+		return hi ^ lo
+	}
+	h := uint64(len(s)) ^ k0
+	for len(s) >= 8 {
+		w := uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
+			uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
+		h = fold(h^w, k1) + k0
+		s = s[8:]
+	}
+	var w uint64
+	for i := range len(s) {
+		w |= uint64(s[i]) << (8 * i)
+	}
+	return int64(mix(fold(h^w, k1)))
 }

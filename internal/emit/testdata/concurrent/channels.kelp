@@ -27,7 +27,7 @@ Array<Int> numbers(Int n) {
 }
 
 Int sum(Array<Int> items) {
-  arrayFold(items, 0, (a, b) -> a + b)
+  Foldable.fold(items, 0, (a, b) -> a + b)
 }
 
 handsOver[Async, Test]() {
@@ -214,7 +214,7 @@ channelsOfChannels[Async, Test]() {
 
 fromGo[Async, Go, Test]() {
   c = Help.Count(4)
-  (_, total) = runState(0, () -> Chan.forEach(c, (v) -> State.update((n) -> n + Go.intToInt64(v))))
+  (_, total) = runState(0, () -> Chan.forEach(c, (v) -> State.update((n) -> n + Go.toInt(v))))
   Test.assertEqual(6, total)
   Test.assertEqual(None, Chan.receive(c))
   // Closed by Go.
@@ -237,9 +237,9 @@ toGo[Async, Go, Test]() {
 }
 
 channelsInsideGoValues[Async, Go, Test]() {
-  Test.assertEqual([True, True], arrayMap(Go.sliceToArray(Help.Channels()), (c) -> Chan.send(c, "x")))
+  Test.assertEqual([True, True], Functor.map(Go.sliceToArray(Help.Channels()), (c) -> Chan.send(c, "x")))
   Test.assertEqual(Some(0), match Chan.receive(Help.Nested()) {
-    Some(c) -> match Chan.receive(c) { Some(v) -> Some(Go.intToInt64(v)), None -> None },
+    Some(c) -> match Chan.receive(c) { Some(v) -> Some(Go.toInt(v)), None -> None },
     None -> None
   })
   c = Help.Buffered(1)

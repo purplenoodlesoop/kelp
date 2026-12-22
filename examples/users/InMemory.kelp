@@ -11,16 +11,7 @@ import Users (User, UsersRepository)
 }
 
 Option<User> lookup(Array<User> users, String id) {
-  _lookupFrom(users, id, 0)
-}
-
-Option<User> _lookupFrom(Array<User> users, String id, Int index) {
-  if index >= arrayLength(users) {
-    None
-  } else {
-    user = arrayGet(users, index)
-    if user.id == id { Some(user) } else { _lookupFrom(users, id, index + 1) }
-  }
+  Foldable.find(users, (user) -> user.id == id)
 }
 
 Array<User> _upsert(Array<User> users, User user) {

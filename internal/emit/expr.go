@@ -5,6 +5,7 @@ package emit
 // declaration expects.
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -354,6 +355,9 @@ func (f *tfn) lit(l *core.Lit) string {
 	case core.LitInt32:
 		return "int32(" + strconv.FormatInt(l.Int, 10) + ")"
 	case core.LitFloat:
+		if l.Float == 0 && math.Signbit(l.Float) {
+			return f.e.rt("NegativeZero") + "()" // the Go constant -0.0 is 0
+		}
 		return "float64(" + formatFloat(l.Float) + ")"
 	case core.LitString:
 		return quote(l.Str)

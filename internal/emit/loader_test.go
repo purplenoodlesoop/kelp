@@ -6,7 +6,6 @@ package emit
 
 import (
 	"bytes"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,53 +13,48 @@ import (
 	"sync"
 	"testing"
 
-	"kelp"
 	"kelp/internal/check"
 	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
 	"kelp/internal/iface"
+	"kelp/internal/stdlist"
 	"kelp/internal/syntax"
-	"kelp/internal/types"
 )
-
-var stdModules = []string{"Std.Prelude", "Std.Go", "Std.Time", "Std.Chan", "Std.Task"}
-
-// stdGo describes what the standard library uses of Go packages.
-var stdGo = &goimport.Fake{
-	Packages: map[string]string{"context": "context"},
-	Members:  map[string]*types.GoObject{"context.Context": goimport.TypeObject("context", "Context")},
-}
 
 var (
 	stdOnce  sync.Once
+	stdAll   []*stdlist.Module // in dependency order
 	stdIface map[string]*iface.Interface
 	stdCore  map[string]*core.Module
 	stdErr   string
 )
-
-func stdFile(module string) string {
-	return "$std/" + strings.ReplaceAll(module, ".", "/") + ".kelp"
-}
 
 // loadStd checks the embedded standard library once.
 func loadStd() {
 	stdOnce.Do(func() {
 		stdIface = map[string]*iface.Interface{}
 		stdCore = map[string]*core.Module{}
-		for _, mod := range stdModules {
-			src, err := fs.ReadFile(kelp.StdFS, "std/"+strings.ReplaceAll(mod, ".", "/")+".kelp")
-			if err != nil {
-				stdErr = err.Error()
-				return
+		all, err := stdlist.Load()
+		if err != nil {
+			stdErr = err.Error()
+			return
+		}
+		stdAll = all
+		for _, std := range all {
+			mod := std.Name
+			cfg := &check.Config{Module: mod, Std: true}
+			if len(std.Go) > 0 {
+				cfg.Go = goImporter(nil)
+				cfg.Go.Load(std.Go)
 			}
-			m, ds := syntax.Parse(stdFile(mod), src)
 			deps := map[string]*iface.Interface{}
 			for k, v := range stdIface {
 				deps[k] = v
 			}
-			res, cds := check.Check(&check.Config{Module: mod, Std: true, Deps: deps, Go: stdGo}, m)
-			ds = append(ds, cds...)
+			cfg.Deps = deps
+			res, cds := check.Check(cfg, std.AST)
+			ds := append(std.Diag, cds...)
 			if errs := errorsOnly(ds); len(errs) > 0 {
 				stdErr = mod + ": " + errs[0].Error()
 				return
@@ -119,7 +113,7 @@ func compileKelpWith(t testing.TB, files map[string]string, imp goimport.Importe
 	}
 	parsed := map[string]*syntax.Module{}
 	deps := map[string][]string{}
-	var goPaths []string
+	var goPaths, stdPaths []string
 	for mod, src := range files {
 		name := strings.ReplaceAll(mod, ".", "/") + ".kelp"
 		m, ds := syntax.Parse(name, []byte(src))
@@ -133,6 +127,8 @@ func compileKelpWith(t testing.TB, files map[string]string, imp goimport.Importe
 				goPaths = append(goPaths, im.Path)
 			} else if _, ok := files[im.Path]; ok {
 				deps[mod] = append(deps[mod], im.Path)
+			} else {
+				stdPaths = append(stdPaths, im.Path)
 			}
 		}
 	}
@@ -149,8 +145,8 @@ func compileKelpWith(t testing.TB, files map[string]string, imp goimport.Importe
 		ifaces[k] = v
 	}
 	var out []*core.Module
-	for _, mod := range stdModules {
-		out = append(out, stdCore[mod])
+	for _, m := range stdlist.Closure(stdAll, stdPaths) {
+		out = append(out, stdCore[m.Name])
 	}
 	done := map[string]bool{}
 	var visit func(mod string)

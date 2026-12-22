@@ -1,5 +1,6 @@
 // State shared by tasks and by functions that Go calls.
 
+import Std.Array
 import Std.Task
 import go "example.org/t/help" as Help
 
@@ -44,7 +45,7 @@ modifyGivesEachNumberOnce[Async, Test]() {
     take(200, 0)
   }))
   Test.assertEqual(1600, next)
-  Test.assertEqual(1599 * 800, arrayFold(taken, 0, (a, b) -> a + b))
+  Test.assertEqual(1599 * 800, Foldable.fold(taken, 0, (a, b) -> a + b))
 }
 
 // The arms of a handler share the state they keep.
@@ -92,8 +93,8 @@ Two<a> bump[Async](a start, a fn(a) change) {
 genericState[Async, Test]() {
   two = bump(0, (n) -> n + 1)
   Test.assertEqual(200, two.second)
-  words = bump(["a"], (w) -> if arrayLength(w) < 10 { w ++ ["b"] } else { w })
-  Test.assertEqual(10, arrayLength(words.second))
+  words = bump(["a"], (w) -> if Array.length(w) < 10 { w ++ ["b"] } else { w })
+  Test.assertEqual(10, Array.length(words.second))
 }
 
 severalStates[Async, Test]() {
@@ -103,7 +104,7 @@ severalStates[Async, Test]() {
   }))))
   Test.assertEqual(160, total)
   Test.assertEqual(numbers(160), numbers(total))
-  Test.assertEqual(160, arrayLength(letters(words)))
+  Test.assertEqual(160, Array.length(letters(words)))
 }
 
 // The number of characters is not in the library yet: compare with a text

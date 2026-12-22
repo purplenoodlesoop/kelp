@@ -33,8 +33,8 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 		}
 	}
 	n := 0
-	for _, mod := range stdModules {
-		for _, d := range stdCore[mod].Defs {
+	for _, mod := range stdAll {
+		for _, d := range stdCore[mod.Name].Defs {
 			if !d.Native {
 				continue
 			}
@@ -60,7 +60,7 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 				want++
 			}
 			// The identities of type variables that occur in effect labels.
-			e := newEmitter(stdCore[mod], opts())
+			e := newEmitter(stdCore[mod.Name], opts())
 			e.computeDataKeys()
 			for _, keyed := range e.sigOf(d.Scheme).keyed {
 				if keyed {

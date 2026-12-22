@@ -110,9 +110,6 @@ with three allocations per element, now one; 1e7 effect operations took 204,
 
 Where emitted code is behind the form written by hand:
 
-- Records: `arrayFilter` is written in Kelp on `arrayFlatMap` and makes an
-  array of one element per item kept; the form by hand uses a native filter.
-  The standard library of stage 3 can have one.
 - Pipeline and service: one more allocation per `try`. A function value finds
   its handlers in a context, where the form by hand passes it the handler
   itself (`doc/decisions-emit.md`, "Representation").
@@ -124,6 +121,25 @@ Where emitted code is behind the form written by hand:
 
 The list was measured with one process per form (`KELP_BENCH='List/emitted'`
 and so on): in one process, whichever form runs first is about 20% slower.
+
+The records row was measured before `Std.Array`. `Array.filter` now allocates
+once: the pipeline makes the 2 allocations and 0.7 MB of the form by hand and
+took 102 µs against 85 for it.
+
+Functions of `Std.Array` and class methods on an array of 1e4 `Int`, measured
+once while other builds kept the machine very busy, so only the allocations and
+rough ratios mean anything:
+
+| Benchmark | Emitted | Go |
+|---|---|---|
+| `Array.sort` by the item itself | 1310 µs, 4 allocs | 1330 µs, 2 allocs |
+| `Array.filterMap`, half kept | 80 µs, 2 allocs | 24 µs, 14 allocs |
+| `Monad.flatMap`, two for each | 101 µs, 21 allocs | 66 µs, 19 allocs |
+| `Foldable.find` | 23 µs, 0 allocs | 2.5 µs, 0 allocs |
+| `Traversable.traverse` with `Option` | 6.7 ms, 200000 allocs | |
+
+`traverse` copies n log n items, not n squared. Its cost is higher-kinded code:
+the functions it keeps inside the container are converted by reflection.
 
 Development builds have no speed target; the release build of stage 6 does.
 

@@ -326,7 +326,7 @@ func TestUsingWithoutTasks(t *testing.T) {
 			func(*Ctx, int) unit { lines = append(lines, "released"); panic("second") },
 			func(*Ctx, int) int { panic("first") })
 	})
-	if c := crash(r); c.Msg != "panic: first" || len(lines) != 1 {
+	if c := crash(r); c.Msg != "panic: second" || len(lines) != 1 {
 		t.Errorf("got %q after %v", c.Msg, lines)
 	}
 }

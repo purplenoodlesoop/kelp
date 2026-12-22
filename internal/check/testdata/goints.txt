@@ -7,9 +7,9 @@ import go "sort" as Sort
 import go "errors" as Errors
 
 Array<Int> sorted[Go](Array<Int> xs) {
-  ints = Go.arrayToInts(xs)
+  ints = Go.arrayToSlice(Functor.map(xs, Go.fromInt))
   Sort.Ints(ints)
-  Go.intsToArray(ints)
+  Functor.map(Go.sliceToArray(ints), Go.toInt)
 }
 
 String oops[Go]() {
@@ -17,7 +17,7 @@ String oops[Go]() {
 }
 
 Go.Int one() {
-  Go.int64ToInt(1)
+  Go.fromInt(1)
 }
 -- Bad.kelp --
 import go "sort" as Sort

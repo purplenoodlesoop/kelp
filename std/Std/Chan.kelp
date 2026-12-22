@@ -37,7 +37,7 @@ close[Async, Sink<c>](c<a> channel) {
 }
 
 /// Runs the action on each value until the channel is closed and empty.
-forEach[Async, Source<c>, r](c<a> channel, fn[Async, r](a) action) {
+forEach[Async, Source<c>, r](c<a> channel, fn[r](a) action) {
   match receive(channel) {
     Some(value) -> {
       action(value)

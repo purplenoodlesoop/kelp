@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -300,20 +303,12 @@ func TestNatives(t *testing.T) {
 		{N_Std_Prelude__floatShow(math.Inf(-1)), "-Infinity"},
 		{N_Std_Prelude__floatShow(math.NaN()), "NaN"},
 		{N_Std_Prelude__floatShow(1.0), "1.0"},
-		{N_Std_Prelude__floatShow(1e21), "1e+21"},
+		{N_Std_Prelude__floatShow(1e21), "1e21"},
 		{N_Std_Prelude__stringQuote("a\"b\\\n\t\x01é\xff"), `"a\"b\\\n\t\u{1}é\u{ff}"`},
-		{N_Std_Prelude_arrayLength([]int32{1, 2}), int64(2)},
-		{N_Std_Prelude_arrayGet([]string{"x", "y"}, 1), "y"},
-		{Show(N_Std_Prelude_arrayAppend([]int32{1}, []int32{2})), "[1, 2]"},
-		{Show(N_Std_Prelude_arrayMap(nil, []int32{1, 2}, func(_ *Ctx, x int32) int32 { return x * 10 })), "[10, 20]"},
-		{N_Std_Prelude_arrayFold(nil, []int32{1, 2, 3}, int32(0), func(_ *Ctx, a, x int32) int32 { return a + x }), int32(6)},
-		{Show(N_Std_Prelude_arrayFlatMap(nil, []int32{}, func(_ *Ctx, x int32) []int32 { return []int32{x} })), "[]"},
 		{N_Std_Go_errorMessage(errors.New("boom")), "boom"},
 		{N_Std_Go_bytesToString([]byte("hi")), "hi"},
-		{N_Std_Go_intToInt64(7), int64(7)},
-		{N_Std_Go_int64ToInt(7), 7},
-		{N_Std_Go_intsToArray([]int{1, 2})[1], int64(2)},
-		{N_Std_Go_arrayToInts([]int64{3})[0], 3},
+		{N_Std_Go_bytesToString([]byte("a\xff\xfeé")), "a\uFFFD\uFFFDé"},
+		{N_Std_Prelude__floatShow(1.5e-7), "1.5e-7"},
 	}
 	for i, c := range cases {
 		if c.got != c.want {
@@ -391,5 +386,81 @@ func TestRunTests(t *testing.T) {
 	}
 	if r[3].Status != "fail" || r[3].Span.Start.Line != 8 || !strings.HasPrefix(r[3].Message, "panic: boom <&>") {
 		t.Errorf("crash result: %+v", r[3])
+	}
+}
+
+// A slice of an array shares its storage, so appending to it must not write
+// into the rest of the array.
+func TestSliceIsClosed(t *testing.T) {
+	xs := []int64{1, 2, 3, 4}
+	part := N_Std_Array_slice(xs, 1, 2)
+	_ = append(part, 9)
+	if Show(xs) != "[1, 2, 3, 4]" || Show(part) != "[2]" {
+		t.Errorf("xs = %s, part = %s", Show(xs), Show(part))
+	}
+}
+
+func TestStringHash(t *testing.T) {
+	seen := map[int64]string{}
+	add := func(s string) {
+		h := N_Std_Prelude__stringHash(s)
+		if o, ok := seen[h]; ok && o != s {
+			t.Fatalf("%q and %q have the same hash", s, o)
+		}
+		seen[h] = s
+	}
+	// Strings that differ in length only, in one byte, or in where a byte is.
+	long := strings.Repeat("a", 40)
+	for i := range 41 {
+		add(long[:i])
+		add(strings.Repeat("\x00", i))
+	}
+	for i := range 40 {
+		for c := range 256 {
+			add(long[:i] + string([]byte{byte(c)}) + long[i+1:])
+		}
+	}
+	for i := range 100000 {
+		add("key" + strconv.Itoa(i))
+	}
+	// The low bits, which a hash table uses, are spread evenly.
+	var buckets [64]int
+	for i := range 64000 {
+		buckets[uint64(N_Std_Prelude__intHash(int64(i)))%64]++
+		buckets[uint64(N_Std_Prelude__stringHash(strconv.Itoa(i)))%64]++
+	}
+	for i, n := range buckets {
+		if n < 1700 || n > 2300 {
+			t.Errorf("bucket %d has %d of about 2000", i, n)
+		}
+	}
+}
+
+// Several goroutines force one lazy value: it is computed once. A
+// computation that crashes is run again.
+func TestOnce(t *testing.T) {
+	var runs atomic.Int64
+	force := N_Std_Prelude__once(func() int64 { return runs.Add(1) })
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if force() != 1 {
+				t.Error("computed again")
+			}
+		}()
+	}
+	wg.Wait()
+	tries := 0
+	flaky := N_Std_Prelude__once(func() int64 {
+		tries++
+		if tries == 1 {
+			panic(&Error{Msg: "first"})
+		}
+		return 7
+	})
+	if catch(func() { flaky() }) == nil || flaky() != 7 || flaky() != 7 || tries != 2 {
+		t.Errorf("%d tries", tries)
 	}
 }

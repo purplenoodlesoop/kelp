@@ -86,11 +86,11 @@ aborts[Test]() {
 }
 
 effectfulLambdas[Test]() {
-  xs = match arrayMap([1, 2, 3], (x) -> x + Ask.ask()) {
+  xs = match Functor.map([1, 2, 3], (x) -> x + Ask.ask()) {
     Ask.ask() -> 10
   }
   Test.assertEqual([11, 12, 13], xs)
-  total = match arrayFold([1, 2, 3], 0, (acc, x) -> acc + x * Tick.tick()) {
+  total = match Foldable.fold([1, 2, 3], 0, (acc, x) -> acc + x * Tick.tick()) {
     Tick.tick() -> 2
   }
   Test.assertEqual(12, total)
@@ -129,7 +129,8 @@ loops[Test]() {
 userTestHandler[Test]() {
   inner = match quietly() {
     Test.assert(c) -> (),
-    Test.assertEqual(x, y) -> ()
+    Test.assertEqual(x, y) -> (),
+    Test.assertNotEqual(x, y) -> ()
   }
   Test.assertEqual((), inner)
 }

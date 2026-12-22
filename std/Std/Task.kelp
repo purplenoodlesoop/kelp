@@ -16,24 +16,24 @@ type Crash(String message, String location)
 
 /// Runs the action and waits for every task it spawned. When one fails, the others are cancelled
 /// and the failure continues from here.
-a scope[Async, r](a fn[Async, r]() action)
+a scope[Async, r](a fn[r]() action)
 
 /// Starts a task in the innermost scope.
-Task<a> spawn[Async, r](a fn[Async, r]() action)
+Task<a> spawn[Async, r](a fn[r]() action)
 
 /// Waits for the task's result. If the task failed, that failure is raised here.
 a await[Async](Task<a> task)
 
 /// Runs the work on every item, at most `limit` at once, and returns the results in the order of
 /// the items. The first failure cancels the rest; a limit below 1 counts as 1.
-Array<b> all[Async, r](Array<a> items, Int limit, b fn[Async, r](a) work)
+Array<b> all[Async, r](Array<a> items, Int limit, b fn[r](a) work)
 
 /// Runs both and returns the result of the one that finishes first, whether it succeeds or fails.
 /// The other is cancelled.
-a race[Async, r](a fn[Async, r]() first, a fn[Async, r]() second)
+a race[Async, r](a fn[r]() first, a fn[r]() second)
 
 /// Runs the action and cancels it when the time is up, which gives `None`.
-Option<a> timeout[Async, r](Duration duration, a fn[Async, r]() action) {
+Option<a> timeout[Async, r](Duration duration, a fn[r]() action) {
   _timeout(duration, action, Some, () -> None)
 }
 
@@ -44,13 +44,13 @@ sleep[Async](Duration duration) {
 
 /// Runs the action as a task of its own and returns a crash as `Err`. Failures and aborts pass
 /// through.
-Result<Crash, a> attempt[Async, r](a fn[Async, r]() action) {
+Result<Crash, a> attempt[Async, r](a fn[r]() action) {
   _attempt(action, Ok, (message, location) -> Err(Crash(message, location)))
 }
 
 /// Runs the action in a scope that is also cancelled when the Go context is.
-a withContext[Go, Async, r](Context.Context context, a fn[Go, Async, r]() action)
+a withContext[Go, Async, r](Context.Context context, a fn[r]() action)
 
-b _timeout[Async, r](d duration, a fn[Async, r]() action, b fn(a) some, b fn() none)
+b _timeout[Async, r](d duration, a fn[r]() action, b fn(a) some, b fn() none)
 _sleep[Async](d duration)
-b _attempt[Async, r](a fn[Async, r]() action, b fn(a) ok, b fn(String, String) crashed)
+b _attempt[Async, r](a fn[r]() action, b fn(a) ok, b fn(String, String) crashed)
