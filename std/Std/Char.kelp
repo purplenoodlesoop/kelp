@@ -1,0 +1,39 @@
+/// Characters: single Unicode scalar values. `Int.fromChar` gives a character's number.
+
+/// The character with this number, `None` when there is none.
+Option<Char> fromInt(Int number) {
+  // The surrogates, 0xD800 to 0xDFFF, are numbers of no character.
+  if number >= 0 && number <= 0x10FFFF && (number < 0xD800 || number > 0xDFFF) {
+    Some(_fromInt(number))
+  } else {
+    None
+  }
+}
+
+/// Whether it is a letter of any script.
+Bool isLetter(Char character)
+
+/// Whether it is one of `0` to `9`.
+Bool isDigit(Char character) {
+  character >= '0' && character <= '9'
+}
+
+/// Whether it is white space, line breaks included.
+Bool isSpace(Char character)
+
+/// Whether it is an upper-case letter.
+Bool isUpper(Char character)
+
+/// Whether it is a lower-case letter.
+Bool isLower(Char character)
+
+/// The upper-case form; the same character when it has none.
+Char toUpper(Char character)
+
+/// The lower-case form; the same character when it has none.
+Char toLower(Char character)
+
+// Natives, in rt/char.go
+
+// Not checked: the number must be a character's.
+Char _fromInt(Int)

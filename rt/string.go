@@ -119,3 +119,45 @@ func N_Std_String_repeat(s string, count int64) string {
 	}
 	return strings.Repeat(s, int(count))
 }
+
+// N_Std_String__get walks the text up to the position.
+func N_Std_String__get(s string, index int64) struct {
+	F0 Char
+	F1 bool
+} {
+	var c Char
+	var found bool
+	if index >= 0 {
+		for _, r := range s {
+			if index == 0 {
+				c, found = Char(r), true
+				break
+			}
+			index--
+		}
+	}
+	return struct {
+		F0 Char
+		F1 bool
+	}{c, found}
+}
+
+// []rune replaces every invalid byte, so what comes out is always characters.
+func N_Std_String_toArray(s string) []Char { return Cast[[]Char]([]rune(s)) }
+
+func N_Std_String_fromArray(cs []Char) string { return string(Cast[[]rune](cs)) }
+
+func N_Std_String__fromUtf8(b []byte) struct {
+	F0 string
+	F1 bool
+} {
+	var s string
+	ok := utf8.Valid(b)
+	if ok {
+		s = string(b)
+	}
+	return struct {
+		F0 string
+		F1 bool
+	}{s, ok}
+}
