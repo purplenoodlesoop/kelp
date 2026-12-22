@@ -409,6 +409,8 @@ let
               kind
               "--name"
               name
+              "--runtime"
+              "${runtime}"
               "--go-mod"
               goModFile
             ]
