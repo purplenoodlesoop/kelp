@@ -1005,3 +1005,19 @@ effect `Commands` with one operation. Settled while building it:
 3. A command shows without its input, which may be a secret.
 4. A cancelled program gets SIGTERM, and is killed after 5 seconds.
 5. One that ended well and left another running with its output open has ended well.
+
+## Types that are a text, 2026-12-22
+
+Section 8 has `Textual` and `AsText`. Before, JSON, a column, an option and a field
+of a message each wanted an instance of their own class for an address, and a
+program cannot write one for a type and a class that are both a library's.
+
+1. The class's instance for `AsText` comes after a written instance and before the
+   one for the structure.
+2. `AsText` carries the type's name, so that a message can say `"x" is not a valid Ip`.
+3. The class `JsonKey` is gone: it was the same thing. A map's keys in JSON are types with
+   an instance of `Textual`; `Bool` and `Char` are therefore keys too.
+4. An endpoint, `192.0.2.1:51820`, is now a text in JSON and no longer an object.
+5. The owner: the functions of a type, `Ip.parse`, stay beside the class and are what
+   ordinary code writes. Each is made of the instance, or the other way round.
+6. A column of `Instant` in `Lib.Sqlite` stays seconds since 1970, by its written instance.

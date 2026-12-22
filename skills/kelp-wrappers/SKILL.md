@@ -51,6 +51,10 @@ They are also the best wrappers to learn from: `lib/Lib/` of the Kelp repository
 - An opaque type derives nothing. Give callers what they need: `instance Eq<Key>`
   without a body is the derived one, `instance Show<Ip> { show(ip) { format(ip) } }`
   your own. A secret gets no `Show`.
+- A type that is written as a text, such as an address, has `parse` and `format`, and
+  an instance of `Textual` made of them: `instance Textual<Ip> { parse(text) {
+  parse(text) }, format(ip) { format(ip) } }`. JSON, `Lib.Sqlite` and options take it
+  from there. A secret has none.
 - Reading text is `parse` and gives an `Option`, or `Fail` when the reason
   matters; writing it is `format`.
 - Reading or changing the outside world (network, disk, a database) is an

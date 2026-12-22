@@ -215,6 +215,18 @@ class Show<a> {
   String show(a value)
 }
 
+/// Types whose values are written as a text of their own, such as an address or a day: the one place
+/// that says how. `parse` is `None` for any other text, and `parse(format(value)) == Some(value)`.
+/// JSON, databases, command-line options and messages take a type that has an instance as its text.
+/// A secret has none.
+///
+/// It is for code that works with any such type. Where the type is known, use its own functions,
+/// which say what they read: `Int.parse(text)`, `Time.parseDate(text)`.
+class Textual<a> {
+  Option<a> parse(String text),
+  String format(a value)
+}
+
 /// What the keys of `Map` and the items of `Set` need. Equal values must have equal hashes for the
 /// same seed; different seeds give unrelated hashes.
 class Hash<a>[Eq<a>] {
@@ -365,6 +377,10 @@ type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
 
 /// The end of the variants. No value is it.
 type NoCases(Never)
+
+/// The view of a type that has an instance of `Textual`. A class with an instance for it uses that
+/// one, and not the one for the structure of the type.
+type AsText<label, a>(a value)
 
 /// The name behind a label: `Label<label> label = Known.label()`. Every label has an instance.
 class Known<label> {
@@ -1148,6 +1164,104 @@ instance Hash<()> {
 instance Show<()> {
   show(value) { "()" }
 }
+
+// Numbers, text and Bool as texts
+
+instance Textual<String> {
+  parse(text) { Some(text) },
+  format(value) { value }
+}
+
+instance Textual<Char> {
+  parse(text) {
+    match _characters(text) {
+      [character] -> Some(character),
+      else -> None
+    }
+  },
+  format(value) { _charText(value) }
+}
+
+/// `true` and `false`.
+instance Textual<Bool> {
+  parse(text) {
+    match text {
+      "true" -> Some(True),
+      "false" -> Some(False),
+      else -> None
+    }
+  },
+  format(value) { if value { "true" } else { "false" } }
+}
+
+/// Decimal digits, with a `-` in front of a negative number.
+instance Textual<Int> {
+  parse(text) { _read(_parseInt(text)) },
+  format(value) { Show.show(value) }
+}
+
+instance Textual<Int8> {
+  parse(text) { _within(text, -128, 127, _int8FromInt) },
+  format(value) { Show.show(value) }
+}
+
+instance Textual<Int16> {
+  parse(text) { _within(text, -32_768, 32_767, _int16FromInt) },
+  format(value) { Show.show(value) }
+}
+
+instance Textual<Int32> {
+  parse(text) { _within(text, -2_147_483_648, 2_147_483_647, _int32FromInt) },
+  format(value) { Show.show(value) }
+}
+
+instance Textual<UInt8> {
+  parse(text) { _within(text, 0, 255, _uint8FromInt) },
+  format(value) { Show.show(value) }
+}
+
+instance Textual<UInt16> {
+  parse(text) { _within(text, 0, 65_535, _uint16FromInt) },
+  format(value) { Show.show(value) }
+}
+
+instance Textual<UInt32> {
+  parse(text) { _within(text, 0, 4_294_967_295, _uint32FromInt) },
+  format(value) { Show.show(value) }
+}
+
+instance Textual<UInt64> {
+  parse(text) { _read(_parseUInt64(text)) },
+  format(value) { Show.show(value) }
+}
+
+/// A decimal number like `1`, `-2.5` or `1e9`. One too large for a `Float` is `None`.
+instance Textual<Float> {
+  parse(text) { _read(_parseFloat(text)) },
+  format(value) { Show.show(value) }
+}
+
+Option<a> _read((a, Bool) parsed) {
+  (value, isValid) = parsed
+  if isValid { Some(value) } else { None }
+}
+
+Option<a> _within(String text, Int least, Int most, a fn(Int) small) {
+  match _read(_parseInt(text)) {
+    Some(number) if number >= least && number <= most -> Some(small(number)),
+    else -> None
+  }
+}
+
+(Int, Bool) _parseInt(String)
+
+(UInt64, Bool) _parseUInt64(String)
+
+(Float, Bool) _parseFloat(String)
+
+Array<Char> _characters(String)
+
+String _charText(Char)
 
 // Derived instances of Eq, Ord, Hash and Show
 

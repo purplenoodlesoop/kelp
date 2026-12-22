@@ -43,19 +43,12 @@ Identity selfSigned[Go](String name, Instant now, Duration lifetime) {
 /// The first certificate in the text of a PEM file, as a server takes it, `None` when there is none
 /// or it is damaged.
 Option<Certificate> parse(String pem) {
-  read =
-    try(() -> Go.pure("read from a copy of immutable text", () -> _read(Go.stringToBytes(pem))))
-  match read {
-    Ok(found) -> found,
-    Err(_) -> None
-  }
+  Textual.parse(pem)
 }
 
 /// The text of its PEM file.
 String format(Certificate certificate) {
-  Go.pure("written from a copy of immutable bytes", () ->
-    _block("CERTIFICATE", Go.fromBytes(certificate.der))
-  )
+  Textual.format(certificate)
 }
 
 /// The certificate in DER, which is what clients pin and what a fingerprint is of.
@@ -64,6 +57,23 @@ Bytes toDer(Certificate certificate) {
 }
 
 instance Eq<Certificate>
+
+/// The text of a PEM file.
+instance Textual<Certificate> {
+  parse(pem) {
+    read =
+      try(() -> Go.pure("read from a copy of immutable text", () -> _read(Go.stringToBytes(pem))))
+    match read {
+      Ok(found) -> found,
+      Err(_) -> None
+    }
+  },
+  format(certificate) {
+    Go.pure("written from a copy of immutable bytes", () ->
+      _block("CERTIFICATE", Go.fromBytes(certificate.der))
+    )
+  }
+}
 
 // Blocks of other kinds, such as the key, may come before.
 Option<Certificate> _read[Go, Fail<Go.Error>](Go.Bytes text) {

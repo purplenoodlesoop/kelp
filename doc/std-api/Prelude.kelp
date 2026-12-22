@@ -141,6 +141,18 @@ class Show<a> {
   String show(a value)
 }
 
+/// Types whose values are written as a text of their own, such as an address or a day: the one place
+/// that says how. `parse` is `None` for any other text, and `parse(format(value)) == Some(value)`.
+/// JSON, databases, command-line options and messages take a type that has an instance as its text.
+/// A secret has none.
+///
+/// It is for code that works with any such type. Where the type is known, use its own functions,
+/// which say what they read: `Int.parse(text)`, `Time.parseDate(text)`.
+class Textual<a> {
+  Option<a> parse(String text),
+  String format(a value)
+}
+
 /// What the keys of `Map` and the items of `Set` need. Equal values must have equal hashes for the
 /// same seed; different seeds give unrelated hashes.
 class Hash<a>[Eq<a>] {
@@ -275,6 +287,10 @@ type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
 
 /// The end of the variants. No value is it.
 type NoCases(Never)
+
+/// The view of a type that has an instance of `Textual`. A class with an instance for it uses that
+/// one, and not the one for the structure of the type.
+type AsText<label, a>(a value)
 
 /// The name behind a label: `Label<label> label = Known.label()`. Every label has an instance.
 class Known<label> {

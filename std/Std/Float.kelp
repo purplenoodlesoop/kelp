@@ -10,8 +10,7 @@ Float infinity = 1.0 / 0.0
 /// The number written in decimal, with an optional `-`, fraction and exponent. `None` for anything
 /// else, and for a number too large for a `Float`. `E` and `e+` are accepted.
 Option<Float> parse(String text) {
-  (value, ok) = _parse(text)
-  if ok { Some(value) } else { None }
+  Textual.parse(text)
 }
 
 /// The nearest float. Whole numbers beyond 2^53 may be rounded.
@@ -37,8 +36,6 @@ Option<Int> truncate(Float value) {
 String format(Float value, Int decimals)
 
 // Natives, in rt/float.go
-
-(Float, Bool) _parse(String)
 
 // Not checked: the whole part must fit.
 Int _truncate(Float)

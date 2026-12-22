@@ -885,6 +885,39 @@ part with no instance is a compile error naming the field or variant:
 the same mechanism must suffice for JSON encoders and decoders, for random
 values in property tests, and for database rows and schemas.
 
+**Types that are a text.** An address, a day or a public key is more than its
+parts: it is written as a text. The class `Textual` of the prelude says how, in
+one place, and `parse(format(value)) == Some(value)`:
+
+```
+class Textual<a> {
+  Option<a> parse(String text),
+  String format(a value)
+}
+
+type AsText<label, a>(a value)      // the view of a type that has an instance of it
+```
+
+A class takes all such types with one instance:
+
+```
+instance Column<AsText<label, a>>[Textual<a>] {
+  toSql(value) { SqlText(Textual.format(value.value)) },
+  ...
+}
+```
+
+For a type without a written instance, resolution takes the class's instance for
+`AsText` when it has one and the type has an instance of `Textual`, and otherwise the
+one for the type's structure. So a written instance always wins, no two overlap, and
+an opaque type needs no line of its own. An instance of `Textual` stands in the
+module of its type, so every module sees the same. `Eq`, `Ord`, `Show` and `Hash` have
+none for `AsText`. A secret has no instance of `Textual`.
+
+A type keeps its own functions, `Ip.parse(text)`, `Int.parse(text)`: ordinary code
+calls those, since they say what they read. `Textual` is for libraries and for code
+that works with any such type. The one is made of the other.
+
 **Speed.** The compiler writes a derived instance out: what runs compares,
 prints or encodes the fields one after another, as if it had been written by
 hand, in development builds too. A method for which it cannot goes through the

@@ -4,7 +4,7 @@
 import Std.Array
 import Std.Int
 import Std.Int8
-import Std.Json (FromJson, Json, JsonError, JsonKey, JsonOptions, JsonVariants, ToJson)
+import Std.Json (FromJson, Json, JsonError, JsonOptions, JsonVariants, ToJson)
 import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)
@@ -115,7 +115,7 @@ options[Test]() {
 times[Test]() {
   both("\"1970-01-01T00:00:01Z\"", Time.fromUnix(1))
   Test.assertEqual(
-    "expected a time like 2026-12-22T16:30:00Z, found \"soon\"",
+    "\"soon\" is not a valid Instant",
     errorOf(Time.fromUnix(1), "\"soon\"")
   )
 }
@@ -316,7 +316,7 @@ keysOfEveryInteger[Test]() {
     map = Map.fromArray(entries)
     Test.assertEqual(Ok(map), try(() -> Json.decode(Json.encode(map))))
   })
-  Option<Int8> none = JsonKey.fromKey("200")
+  Option<Int8> none = Textual.parse("200")
   Test.assertEqual(None, none)
 }
 
@@ -392,7 +392,7 @@ days[Test]() {
   Test.assertEqual(Some("\"2026-12-22\""), Functor.map(Time.parseDate("2026-12-22"), Json.encode))
   Result<String, Date> result =
     try(() -> mapError(() -> Json.decode("\"2026-13-01\""), Json.errorMessage))
-  Test.assertEqual(Err("expected a day like 2026-12-22, found \"2026-13-01\""), result)
+  Test.assertEqual(Err("\"2026-13-01\" is not a valid Date"), result)
 }
 
 // Instances may use the writer as the value it is: `write` below writes a try that is thrown away.

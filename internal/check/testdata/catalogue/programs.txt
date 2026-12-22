@@ -1916,3 +1916,11 @@ library[Go](fn[Edge, Go]() serve) {
     Edge.sizes() -> [1]
   }
 }
+
+== text of a type that nothing says
+Bool isGood(String text) {
+  match Textual.parse(text) {
+    Some(_) -> True,
+    None -> False
+  }
+}
