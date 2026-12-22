@@ -2,7 +2,6 @@ package check
 
 import (
 	"kelp/internal/core"
-	"kelp/internal/diag"
 	"kelp/internal/types"
 )
 
@@ -235,6 +234,9 @@ func (c *checker) finishDict(d core.Dict) {
 	switch d := d.(type) {
 	case *core.DictInst:
 		c.finishTargs(d.TypeArgs)
+		if d.As != nil {
+			d.As = c.finalType(d.As)
+		}
 		for _, a := range d.Args {
 			c.finishDict(a)
 		}
@@ -278,105 +280,4 @@ func (c *checker) finishPattern(p core.Pattern) {
 			c.finishInfo(&p.Info)
 		}
 	})
-}
-
-func litKindOf(t types.Type) (core.LitKind, bool) {
-	con, ok := types.Resolve(t).(*types.Con)
-	if !ok {
-		return 0, false
-	}
-	switch con.Name {
-	case types.Int.Name:
-		return core.LitInt, true
-	case types.Int32.Name:
-		return core.LitInt32, true
-	case types.Float.Name:
-		return core.LitFloat, true
-	}
-	return 0, false
-}
-
-func litValue(li litInfo) int64 {
-	v := int64(li.value)
-	if li.neg {
-		v = -v
-	}
-	return v
-}
-
-func (c *checker) rangeError(span diag.Span, li litInfo, t string) {
-	sign := ""
-	if li.neg {
-		sign = "-"
-	}
-	d := diag.Errorf(CodeLiteralRange, span, "the literal %s%d does not fit in %s", sign, li.value, t)
-	if t == "Int32" {
-		d = d.WithNote("Int32 is 32-bit; use Int for larger numbers")
-	}
-	c.add(d)
-}
-
-// finishLit turns an integer literal into a core.Lit when its type is a
-// built-in number type, and otherwise keeps it as fromInt applied to an
-// Int literal.
-func (c *checker) finishLit(call *core.Call, li litInfo) core.Expr {
-	t := call.Type
-	if types.IsError(t) {
-		return call
-	}
-	k, ok := litKindOf(t)
-	if !ok {
-		if !litFits(li.value, li.neg, core.LitInt) {
-			c.rangeError(call.Span, li, "Int")
-		}
-		if m, ok := call.Fn.(*core.Method); ok {
-			c.finishInfo(&m.Info)
-			c.finishDict(m.Dict)
-		}
-		c.finishList(call.Args)
-		return call
-	}
-	lit := &core.Lit{Info: core.Info{Span: call.Span, Type: t}, Kind: k}
-	switch k {
-	case core.LitFloat:
-		lit.Float = float64(li.value)
-		if li.neg {
-			lit.Float = -lit.Float
-		}
-	default:
-		if !litFits(li.value, li.neg, k) {
-			c.rangeError(call.Span, li, types.TypeString(t))
-		}
-		lit.Int = litValue(li)
-	}
-	return lit
-}
-
-func (c *checker) finishLitPattern(p *core.PLit, li litInfo) {
-	t := p.Type
-	if types.IsError(t) {
-		return
-	}
-	k, ok := litKindOf(t)
-	if !ok {
-		c.errorf(CodeTypeMismatch, p.Span, "an integer pattern needs the type Int or Int32, not %s", c.show(t)[0])
-		return
-	}
-	p.Lit.Kind = k
-	p.Lit.Type = t
-	switch k {
-	case core.LitFloat:
-		c.add(diag.Errorf(CodeFloatPattern, p.Span, "a pattern cannot match a Float: float literals are not allowed in patterns").
-			WithNote("floats compare by IEEE rules (NaN is not equal to itself); test the value with an if instead"))
-		p.Lit.Float = float64(li.value)
-		if li.neg {
-			p.Lit.Float = -p.Lit.Float
-		}
-		p.Lit.Int = 0
-	default:
-		if !litFits(li.value, li.neg, k) {
-			c.rangeError(p.Span, li, types.TypeString(t))
-		}
-		p.Lit.Int = litValue(li)
-	}
 }

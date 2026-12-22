@@ -8,6 +8,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -269,6 +270,9 @@ func (u *user) module() string {
 		switch {
 		case o.Kind == types.GoObjType:
 			u.typeUses(in, name)
+		case o.Untyped && tooLarge(o.Const):
+			// Too large for the Int that a literal is by itself.
+			values = append(values, fmt.Sprintf("UInt64 v%d = %s", len(values), name), fmt.Sprintf("use(v%d)", len(values)))
 		case len(o.TypeParams) > 0:
 			u.hidden = false
 			t := u.typ(in.Func.KelpType())
@@ -376,6 +380,12 @@ func (u *user) typeUses(o *types.GoObject, name string) {
 		return
 	}
 	u.fn("", []string{written + " made = " + make, "use(made)"})
+}
+
+// tooLarge reports whether a constant is an integer that only UInt64 holds.
+func tooLarge(text string) bool {
+	v, err := strconv.ParseUint(text, 10, 64)
+	return err == nil && v > math.MaxInt64
 }
 
 func goExact(s types.GoSignature) types.Type {

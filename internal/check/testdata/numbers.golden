@@ -1,0 +1,170 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (go-import "time" Time)
+  (go-import "math" Math)
+  (go-import "unicode" Unicode)
+  (def Main.byte : UInt8 exported (lit UInt8 255))
+  (def Main.alias : UInt8 exported (global Main.byte))
+  (def Main.biggest : UInt64 exported (lit UInt64 18446744073709551615))
+  (def Main.tenth : Float32 exported (lit Float32 0.10000000149011612))
+  (def Main.whole : Float32 exported (lit Float32 3))
+  (def Main.letter : Char exported (lit Char 'a'))
+  (def Main.half : a fn[Fractional<a>](a) exported
+    (dicts ($dfractional#1 Fractional<a>))
+    (x#2)
+    (call
+      (method Std.Prelude.Num mul #2 (super Std.Prelude.Fractional #0 $dfractional#1))
+      x#2
+      (call (method Std.Prelude.Fractional fromFloat #0 $dfractional#1) (lit Float 0.5))))
+  (def Main.pick : Int16 fn(Int16) exported
+    (x#3)
+    (match x#3
+      (arm (lit Int16 -32768) (lit Int16 1))
+      (arm _
+        (call
+          (method Std.Prelude.Integral mod #0 (inst Std.Prelude.Integral@Std.Prelude.Int16))
+          x#3
+          (lit Int16 7)))))
+  (def Main.isA : Bool fn(Char) exported
+    (c#4)
+    (match c#4
+      (arm (lit Char 'a') (lit Bool true))
+      (arm _
+        (call
+          (method Std.Prelude.Ord lt #1 (inst Std.Prelude.Ord@Std.Prelude.Char))
+          c#4
+          (lit Char 'A')))))
+  (def Main.pause : time.Duration exported
+    (call
+      (method Std.Prelude.Num mul #2 (inst Std.Prelude.Num@Std.Prelude.Int as time.Duration))
+      (lit time.Duration 5)
+      (goread time.Second)))
+  (def Main.longer : time.Duration fn(Int, time.Duration) exported
+    (n#5 d#6)
+    (if
+      (call
+        (method Std.Prelude.Ord lt #1 (inst Std.Prelude.Ord@Std.Prelude.Int as time.Duration))
+        d#6
+        (goread time.Second))
+      (gocall time.Duration n#5)
+      (call
+        (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int as time.Duration))
+        (call
+          (method Std.Prelude.Num abs #6 (inst Std.Prelude.Num@Std.Prelude.Int as time.Duration))
+          d#6)
+        (lit time.Duration 1))))
+  (def Main.adapted : UInt64 exported (lit UInt64 18446744073709551615))
+  (def Main.pi : Float32 exported (lit Float32 3.1415927410125732))
+  (def Main.last : Char exported (goread unicode.MaxRune))
+  (def Main.bits : UInt32 fn[Go]() exported () (gocall math.Float32bits (lit Float32 1)))
+  (def Main.greeting : String fn(String, Int) exported
+    (name#7 n#8)
+    (block
+      (let later#9
+        (lambda
+          (x#10)
+          (call
+            (global Std.Prelude._joinStrings)
+            (array
+              (call (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int)) x#10)))))
+      (call
+        (global Std.Prelude._joinStrings)
+        (array
+          (lit String "hello ")
+          name#7
+          (lit String ", ")
+          (call (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int)) n#8)
+          (lit String " and ")
+          (call later#9 n#8)))))
+  (def Main.defaulted : Float fn() exported () (block (let x#11 (lit Float 1.5)) x#11))
+  (foreign-data Std.Prelude.Ordering)
+  (foreign-effects Std.Prelude.Go)
+  (foreign-classes Std.Prelude.Eq Std.Prelude.Fractional Std.Prelude.Integral Std.Prelude.Num Std.Prelude.Ord
+    Std.Prelude.Show))
+== Bad.kelp
+Bad.kelp:5:16: error[E0312]: the literal 256 does not fit in UInt8
+5 | UInt8 tooBig = 256
+  |                ^~~
+    note: UInt8 holds the numbers from 0 to 255
+Bad.kelp:6:18: error[E0312]: the literal -1 does not fit in UInt8
+6 | UInt8 negative = -1
+  |                  ^~
+    note: UInt8 holds the numbers from 0 to 255
+Bad.kelp:7:12: error[E0312]: the literal -129 does not fit in Int8
+7 | Int8 low = -129
+  |            ^~~~
+    note: Int8 holds the numbers from -128 to 127
+Bad.kelp:8:1: error[E0200]: unknown type Int64
+8 | Int64 old = 1
+  | ^~~~~
+    note: Int is the 64-bit integer type
+    fix: write Int
+Bad.kelp:10:16: error[E0312]: the literal 18446744073709551615 does not fit in Int
+10 | Int constant = Math.MaxUint64
+   |                ^~~~~~~~~~~~~~
+    note: Int holds the numbers from -9223372036854775808 to 9223372036854775807
+Bad.kelp:11:16: error[E0312]: the literal 1e300 does not fit in Float32
+11 | Float32 huge = 1e300
+   |                ^~~~~
+Bad.kelp:12:16: error[E0300]: type mismatch: expected Int, found a float literal
+12 | Int fraction = 1.5
+   |                ^~~
+    note: float literals have the type Float, Float32 or another type with a Fractional instance
+Bad.kelp:13:15: error[E0300]: type mismatch: expected String, found a float literal
+13 | String text = 2.5
+   |               ^~~
+    note: float literals have the type Float, Float32 or another type with a Fractional instance
+Bad.kelp:14:15: error[E0300]: type mismatch: expected Char, found an integer literal
+14 | Char number = 97
+   |               ^~
+    note: integer literals have a number type: Int, Float, another number type or a type with a Num instance
+Bad.kelp:18:5: error[E0312]: the literal 256 does not fit in UInt8
+18 |     256 -> 1,
+   |     ^~~
+    note: UInt8 holds the numbers from 0 to 255
+Bad.kelp:19:5: error[E0312]: the literal -1 does not fit in UInt8
+19 |     -1 -> 2,
+   |     ^~
+    note: UInt8 holds the numbers from 0 to 255
+Bad.kelp:25:5: error[E0304]: no instance Num<Char>
+25 |   c + 1
+   |     ^
+    note: the operator + - * / needs an instance of Num
+Bad.kelp:25:7: error[E0300]: type mismatch: expected Char, found an integer literal
+25 |   c + 1
+   |       ^
+    note: integer literals have a number type: Int, Float, another number type or a type with a Num instance
+Bad.kelp:29:7: error[E0300]: type mismatch: expected Int, found Int32
+29 |   a + b
+   |       ^
+Bad.kelp:33:17: error[E0300]: type mismatch: expected Int, found String
+33 |   Time.Duration(s)
+   |                 ^
+Bad.kelp:37:20: error[E0303]: the conversion to Time.Duration takes 1 argument, but 2 are given
+37 |   Time.Duration(a, a)
+   |                    ^
+Bad.kelp:41:3: error[E0300]: type mismatch: expected Int, found Time.Duration
+41 |   d
+   |   ^
+Bad.kelp:44:14: error[E0208]: there is already an instance Num<Time.Duration>
+44 | instance Num<Time.Duration> {
+   |              ^~~~~~~~~~~~~
+    note: a Go number type has arithmetic, comparison and literals of its own
+Bad.kelp:48:15: error[E0208]: there is already an instance Show<Go.Int>
+48 | instance Show<Go.Int> {
+   |               ^~~~~~
+    note: a Go number type has arithmetic, comparison and literals of its own
+Bad.kelp:53:6: error[E0304]: no instance Show<Time.Duration>
+53 |   "${d}"
+   |      ^
+Bad.kelp:57:17: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
+57 |   f = (x) -> "${x}"
+   |                 ^
+    note: the type ?a does not appear in the type of the definition; add a type annotation
+Bad.kelp:62:6: error[E0304]: no instance Show<?a fn[?r](?a)>
+62 |   "${(x) -> x}"
+   |      ^~~~~~~~
+Bad.kelp:66:6: error[E0304]: no instance Show<Int fn[r]()>
+66 |   "${f}"
+   |      ^

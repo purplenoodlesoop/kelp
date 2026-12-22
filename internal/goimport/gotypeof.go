@@ -21,12 +21,10 @@ func ExactGoType(t types.Type) types.GoType {
 		return &g
 	}
 	switch c.Name {
-	case types.Int.Name:
-		return Basic("int64")
-	case types.Int32.Name:
-		return Basic("int32")
-	case types.Float.Name:
-		return Basic("float64")
+	case types.Char.Name:
+		return Rune()
+	case types.GoComplex.Name:
+		return Basic("complex128")
 	case types.String.Name:
 		return Basic("string")
 	case types.Bool.Name:
@@ -39,8 +37,9 @@ func ExactGoType(t types.Type) types.GoType {
 		return Any()
 	case types.GoBytes.Name:
 		return Slice(Basic("uint8"))
-	case types.GoInt.Name:
-		return Basic("int")
+	}
+	if n := types.Numbers[c.Name]; n != nil {
+		return Basic(n.Go)
 	}
 	if pkg, ok := c.Name.GoPackage(); ok && pkg != "" {
 		g := Named(pkg, strings.TrimPrefix(c.Name.Name, types.GoHiddenPrefix))

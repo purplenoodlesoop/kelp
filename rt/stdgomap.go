@@ -29,7 +29,7 @@ func itemOf[T any](p *T) reflect.Value { return reflect.ValueOf(p).Elem() }
 
 func valueOf[T any](v reflect.Value) T {
 	t, _ := v.Interface().(T)
-	return t
+	return checked(t)
 }
 
 func N_Std_Go_mapToArray[K, V any](m any) []struct {
@@ -76,12 +76,12 @@ func lookup[K, V any](m any, k K) (v V, ok bool) {
 	case string:
 		if m, isMap := m.(map[string]V); isMap {
 			v, ok = m[key]
-			return v, ok
+			return checked(v), ok
 		}
 	case int64:
 		if m, isMap := m.(map[int64]V); isMap {
 			v, ok = m[key]
-			return v, ok
+			return checked(v), ok
 		}
 	}
 	if r := reflect.ValueOf(m).MapIndex(itemOf(&k)); r.IsValid() {
@@ -111,5 +111,5 @@ func N_Std_Go_mapForEach[K, V any](ctx *Ctx, m any, action func(*Ctx, K, V) stru
 	return struct{}{}
 }
 
-func N_Std_Go_fixedToArray[A any](xs Fixed[A]) []A { return xs }
+func N_Std_Go_fixedToArray[A any](xs Fixed[A]) []A { return checkedItems(append([]A{}, xs...)) }
 func N_Std_Go_arrayToFixed[A any](xs []A) Fixed[A] { return xs }

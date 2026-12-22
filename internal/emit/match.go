@@ -455,8 +455,27 @@ func litKey(l *core.Lit) string {
 		return strconv.FormatBool(l.Bool)
 	case core.LitString:
 		return "s" + l.Str
+	case core.LitNumber:
+		return numberText(l)
 	}
 	return strconv.FormatInt(l.Int, 10)
+}
+
+// litText is the Go constant a value is compared with for a literal in a
+// pattern other than () and a Bool.
+func (e *emitter) litText(l *core.Lit) string {
+	switch l.Kind {
+	case core.LitInt, core.LitInt32:
+		return strconv.FormatInt(l.Int, 10)
+	case core.LitNumber:
+		return numberText(l)
+	case core.LitChar:
+		return charText(l)
+	case core.LitString:
+		return quote(l.Str)
+	}
+	e.fail("unknown literal pattern kind %d", l.Kind)
+	return ""
 }
 
 func (p *planner) lits(rows []matchRow, occs []*occ, col int) plan {
@@ -850,8 +869,9 @@ func (w *matchWriter) write(b *block, t plan) {
 		inner := &block{}
 		if usesFound(t.yes, t.found) {
 			name = f.e.temp()
-			f.nilCheck(inner, v, name, "a match on the type "+v.Go.String())
-			t.found.code = f.settled(inner, pure(f.goToKelp(inner, v, name)))
+			what := "a match on the type " + v.Go.String()
+			f.nilCheck(inner, v, name, what)
+			t.found.code = f.settled(inner, pure(f.goToKelp(inner, v, name, what)))
 		}
 		w.write(inner, t.yes)
 		ok := f.e.temp()
@@ -1074,12 +1094,9 @@ func (w *matchWriter) switchOn(cases []planCase, subj string) (string, [][]strin
 					return "", nil
 				}
 				values[i] = append(values[i], itoa(l.n))
-			case l.kind == labelLit && l.lit.Kind == core.LitString:
-				on = subj
-				values[i] = append(values[i], quote(l.lit.Str))
 			case l.kind == labelLit && l.lit.Kind != core.LitBool:
 				on = subj
-				values[i] = append(values[i], strconv.FormatInt(l.lit.Int, 10))
+				values[i] = append(values[i], w.f.e.litText(l.lit))
 			default:
 				return "", nil
 			}
@@ -1104,17 +1121,11 @@ func (w *matchWriter) condition(l caseLabel, subj string) string {
 		}
 		return n + " >= " + itoa(l.n) + " && " + n + " <= " + itoa(l.to)
 	}
-	switch l.lit.Kind {
-	case core.LitBool:
+	if l.lit.Kind == core.LitBool {
 		if l.lit.Bool {
 			return subj
 		}
 		return "!" + paren(subj)
-	case core.LitInt, core.LitInt32:
-		return paren(subj) + " == " + strconv.FormatInt(l.lit.Int, 10)
-	case core.LitString:
-		return paren(subj) + " == " + quote(l.lit.Str)
 	}
-	w.f.e.fail("unknown literal pattern kind %d", l.lit.Kind)
-	return ""
+	return paren(subj) + " == " + w.f.e.litText(l.lit)
 }

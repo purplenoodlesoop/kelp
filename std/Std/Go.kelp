@@ -37,6 +37,18 @@ Int fromInt(Prelude.Int value)
 /// Go's `int` as Kelp's `Int`.
 Prelude.Int toInt(Int value)
 
+/// A `UInt64` as Go's `uint`.
+UInt fromUInt64(UInt64 value)
+
+/// Go's `uint` as a `UInt64`.
+UInt64 toUInt64(UInt value)
+
+/// A complex number.
+Complex complex(Float real, Float imaginary)
+
+/// The real and the imaginary part.
+(Float, Float) complexParts(Complex value)
+
 // Bytes
 
 /// The text in UTF-8 bytes. Invalid bytes become U+FFFD.

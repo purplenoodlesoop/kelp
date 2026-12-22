@@ -642,7 +642,7 @@ func V_pick[TP_a_0, TP_b_0 any](deq_79 *LStd_Prelude.D_Eq[TP_a_0], p_80 A_Pair[L
 }
 
 func V_firsts(dfunctor_86 *LStd_Prelude.D_Functor, xs_87 any) any {
-	return dfunctor_86.M0(nil, xs_87, func(ctx *rt.Ctx, T_17 any) any {
+	return dfunctor_86.M0(nil, "Std.Prelude.Array(Std.Prelude.Int)", "Std.Prelude.Int", xs_87, func(ctx *rt.Ctx, T_17 any) any {
 		x_88 := rt.Unbox[[]int64](T_17)
 		if len(x_88) == 0 {
 			_ = x_88
@@ -679,8 +679,8 @@ func V_marks(TH_0 *H_Trace, o_90 LStd_Prelude.A_Option[int64]) struct{} {
 }
 
 func V_traced(action_92 func(*rt.Ctx) struct{}) []int64 {
-	T_31 := LStd_Prelude.V_runState[[]int64, struct{}](nil, []int64{}, func(ctx *rt.Ctx) struct{} {
-		T_28 := rt.Get[*rt.H_State[[]int64]](ctx, "Std.Prelude.State")
+	T_31 := LStd_Prelude.V_runState[[]int64, struct{}](nil, "Std.Prelude.Array(Std.Prelude.Int)", []int64{}, func(ctx *rt.Ctx) struct{} {
+		T_28 := rt.Get[*rt.H_State[[]int64]](ctx, "Std.Prelude.State", "Std.Prelude.Array(Std.Prelude.Int)")
 		T_29 := &H_Trace{
 			O_mark: func(n_93 int64) struct{} {
 				return T_28.O_update(func(all_94 []int64) []int64 {
@@ -688,7 +688,7 @@ func V_traced(action_92 func(*rt.Ctx) struct{}) []int64 {
 				})
 			},
 		}
-		T_30 := rt.Push(ctx, "Main.Trace", T_29)
+		T_30 := rt.Push(ctx, "Main.Trace", "", T_29)
 		return action_92(T_30)
 	})
 	seen_95 := T_31.F1
@@ -697,7 +697,7 @@ func V_traced(action_92 func(*rt.Ctx) struct{}) []int64 {
 
 func V_effectsInBodies(TH_0 *rt.H_Test) struct{} {
 	return TH_0.O_assertEqual(any([]int64{int64(1), int64(1), int64(1), int64(9), int64(10)}), any(V_traced(func(ctx *rt.Ctx) struct{} {
-		T_33 := rt.Get[*H_Trace](ctx, "Main.Trace")
+		T_33 := rt.Get[*H_Trace](ctx, "Main.Trace", "")
 		_ = V_marks(T_33, LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)})
 		_ = V_marks(T_33, LStd_Prelude.A_Option[int64]{Tag: 1})
 		_ = V_marks(T_33, LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(3)})
@@ -1307,12 +1307,12 @@ func V_what(error_116 error) string {
 			rt.NilResult("a match on the type *io/fs.PathError")
 		}
 		e_117 := T_41
-		T_42 := e_117.Op
+		T_42 := rt.Text(e_117.Op)
 		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0String_0eq(T_42, "open") {
-			T_43 := e_117.Path
+			T_43 := rt.Text(e_117.Path)
 			return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("cannot open ", T_43)
 		} else {
-			T_44 := e_117.Path
+			T_44 := rt.Text(e_117.Path)
 			return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("path ", T_44)
 		}
 	}
@@ -1345,14 +1345,16 @@ func V_anyKind(value_120 any) string {
 	if _, T_51 := value_120.(int); T_51 {
 		return "Go's int"
 	}
-	if T_52, T_53 := value_120.(string); T_53 {
-		text_123 := T_52
+	if T_52, T_54 := value_120.(string); T_54 {
+		T_53 := rt.Text(T_52)
+		_ = T_53
+		text_123 := T_53
 		return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("String ", text_123)
 	}
-	if _, T_54 := value_120.(bool); T_54 {
+	if _, T_55 := value_120.(bool); T_55 {
 		return "Bool"
 	}
-	if _, T_55 := value_120.([]string); T_55 {
+	if _, T_56 := value_120.([]string); T_56 {
 		return "strings"
 	}
 	return "something else"
@@ -1362,119 +1364,119 @@ func V_anyTests(TH_0 *rt.H_Test) struct{} {
 	kind_124 := func(value_125 any) string {
 		return V_anyKind(value_125)
 	}
-	T_57 := G_Reflect.ValueOf(int64(101))
-	T_58 := T_57.Interface()
-	if T_58 == nil {
+	T_58 := G_Reflect.ValueOf(int64(101))
+	T_59 := T_58.Interface()
+	if T_59 == nil {
 		rt.NilResult("(reflect.Value).Interface")
 	}
-	_ = TH_0.O_assertEqual(any("large"), any(kind_124(T_58)), rt.Sp("Main.kelp", 11302, 398, 3, 11367, 398, 68))
-	T_59 := G_Reflect.ValueOf(int64(7))
-	T_60 := T_59.Interface()
-	if T_60 == nil {
+	_ = TH_0.O_assertEqual(any("large"), any(kind_124(T_59)), rt.Sp("Main.kelp", 11302, 398, 3, 11367, 398, 68))
+	T_60 := G_Reflect.ValueOf(int64(7))
+	T_61 := T_60.Interface()
+	if T_61 == nil {
 		rt.NilResult("(reflect.Value).Interface")
 	}
-	_ = TH_0.O_assertEqual(any("Int 7"), any(kind_124(T_60)), rt.Sp("Main.kelp", 11370, 399, 3, 11433, 399, 66))
-	T_61 := G_Reflect.ValueOf(LStd_Go.V_fromInt(int64(7)))
-	T_62 := T_61.Interface()
-	if T_62 == nil {
+	_ = TH_0.O_assertEqual(any("Int 7"), any(kind_124(T_61)), rt.Sp("Main.kelp", 11370, 399, 3, 11433, 399, 66))
+	T_62 := G_Reflect.ValueOf(LStd_Go.V_fromInt(int64(7)))
+	T_63 := T_62.Interface()
+	if T_63 == nil {
 		rt.NilResult("(reflect.Value).Interface")
 	}
-	_ = TH_0.O_assertEqual(any("Go's int"), any(kind_124(T_62)), rt.Sp("Main.kelp", 11436, 400, 3, 11514, 400, 81))
-	T_63 := G_Reflect.ValueOf("x")
-	T_64 := T_63.Interface()
-	if T_64 == nil {
+	_ = TH_0.O_assertEqual(any("Go's int"), any(kind_124(T_63)), rt.Sp("Main.kelp", 11436, 400, 3, 11514, 400, 81))
+	T_64 := G_Reflect.ValueOf("x")
+	T_65 := T_64.Interface()
+	if T_65 == nil {
 		rt.NilResult("(reflect.Value).Interface")
 	}
-	_ = TH_0.O_assertEqual(any("String x"), any(kind_124(T_64)), rt.Sp("Main.kelp", 11517, 401, 3, 11585, 401, 71))
-	T_65 := G_Reflect.ValueOf(true)
-	T_66 := T_65.Interface()
-	if T_66 == nil {
+	_ = TH_0.O_assertEqual(any("String x"), any(kind_124(T_65)), rt.Sp("Main.kelp", 11517, 401, 3, 11585, 401, 71))
+	T_66 := G_Reflect.ValueOf(true)
+	T_67 := T_66.Interface()
+	if T_67 == nil {
 		rt.NilResult("(reflect.Value).Interface")
 	}
-	_ = TH_0.O_assertEqual(any("Bool"), any(kind_124(T_66)), rt.Sp("Main.kelp", 11588, 402, 3, 11653, 402, 68))
-	T_67 := G_Reflect.ValueOf(LStd_Go.V_arrayToSlice[string]([]string{"x"}))
-	T_68 := T_67.Interface()
-	if T_68 == nil {
+	_ = TH_0.O_assertEqual(any("Bool"), any(kind_124(T_67)), rt.Sp("Main.kelp", 11588, 402, 3, 11653, 402, 68))
+	T_68 := G_Reflect.ValueOf(LStd_Go.V_arrayToSlice[string]([]string{"x"}))
+	T_69 := T_68.Interface()
+	if T_69 == nil {
 		rt.NilResult("(reflect.Value).Interface")
 	}
-	_ = TH_0.O_assertEqual(any("strings"), any(kind_124(T_68)), rt.Sp("Main.kelp", 11656, 403, 3, 11742, 403, 89))
-	T_69 := G_Reflect.ValueOf(float64(1.5))
-	T_70 := T_69.Interface()
-	if T_70 == nil {
+	_ = TH_0.O_assertEqual(any("strings"), any(kind_124(T_69)), rt.Sp("Main.kelp", 11656, 403, 3, 11742, 403, 89))
+	T_70 := G_Reflect.ValueOf(float64(1.5))
+	T_71 := T_70.Interface()
+	if T_71 == nil {
 		rt.NilResult("(reflect.Value).Interface")
 	}
-	return TH_0.O_assertEqual(any("something else"), any(kind_124(T_70)), rt.Sp("Main.kelp", 11745, 404, 3, 11819, 404, 77))
+	return TH_0.O_assertEqual(any("something else"), any(kind_124(T_71)), rt.Sp("Main.kelp", 11745, 404, 3, 11819, 404, 77))
 }
 
 func V_typeTests(TH_0 *rt.H_Test) struct{} {
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: "cannot open /nonexistent/kelp"}), any(V_attempt(func(ctx *rt.Ctx) struct{} {
-		T_72 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail")
-		T_73, T_74 := G_Os.Open("/nonexistent/kelp")
-		if T_74 != nil {
-			T_72.O_raise(T_74)
+		T_73 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
+		T_74, T_75 := G_Os.Open("/nonexistent/kelp")
+		if T_75 != nil {
+			T_73.O_raise(T_75)
 		}
-		if T_73 == nil {
+		if T_74 == nil {
 			rt.NilResult("os.Open")
 		}
-		_ = T_73
-		_ = T_73
+		_ = T_74
+		_ = T_74
 		return struct{}{}
 	})), rt.Sp("Main.kelp", 11849, 408, 3, 11969, 411, 6))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: "path /nonexistent/kelp"}), any(V_onlyRemove(V_attempt(func(ctx *rt.Ctx) struct{} {
-		T_75 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail")
-		T_76, T_77 := G_Os.ReadDir("/nonexistent/kelp")
-		if T_77 != nil {
-			T_75.O_raise(T_77)
-		}
-		_ = T_76
-		_ = T_76
-		T_78 := G_Os.Remove("/nonexistent/kelp")
+		T_76 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
+		T_77, T_78 := G_Os.ReadDir("/nonexistent/kelp")
 		if T_78 != nil {
-			T_75.O_raise(T_78)
+			T_76.O_raise(T_78)
+		}
+		_ = T_77
+		_ = T_77
+		T_79 := G_Os.Remove("/nonexistent/kelp")
+		if T_79 != nil {
+			T_76.O_raise(T_79)
 		}
 		return struct{}{}
 	}))), rt.Sp("Main.kelp", 11972, 412, 3, 12130, 415, 20))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: "not a number"}), any(V_attempt(func(ctx *rt.Ctx) struct{} {
-		T_79 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail")
-		T_80, T_81 := G_Strconv.Atoi("x")
-		if T_81 != nil {
-			T_79.O_raise(T_81)
+		T_80 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
+		T_81, T_82 := G_Strconv.Atoi("x")
+		if T_82 != nil {
+			T_80.O_raise(T_82)
 		}
-		_ = int64(T_80)
+		_ = int64(T_81)
 		return struct{}{}
 	})), rt.Sp("Main.kelp", 12133, 416, 3, 12225, 419, 6))
 	_ = TH_0.O_assertEqual(any("plain"), any(V_what(G_Errors.New("plain"))), rt.Sp("Main.kelp", 12228, 420, 3, 12280, 420, 55))
-	T_82 := G_Strings.NewReader("x")
-	if T_82 == nil {
+	T_83 := G_Strings.NewReader("x")
+	if T_83 == nil {
 		rt.NilResult("strings.NewReader")
 	}
-	T_83 := G_Io.NopCloser(T_82)
-	if T_83 == nil {
+	T_84 := G_Io.NopCloser(T_83)
+	if T_84 == nil {
 		rt.NilResult("io.NopCloser")
 	}
-	_ = TH_0.O_assertEqual(any("writes itself"), any(V_readerKind(T_83)), rt.Sp("Main.kelp", 12283, 421, 3, 12366, 421, 86))
-	T_84 := G_Os.Stdin
-	if T_84 == nil {
+	_ = TH_0.O_assertEqual(any("writes itself"), any(V_readerKind(T_84)), rt.Sp("Main.kelp", 12283, 421, 3, 12366, 421, 86))
+	T_85 := G_Os.Stdin
+	if T_85 == nil {
 		rt.NilResult("os.Stdin")
 	}
-	T_85 := G_Io.LimitReader(T_84, int64(1))
-	if T_85 == nil {
+	T_86 := G_Io.LimitReader(T_85, int64(1))
+	if T_86 == nil {
 		rt.NilResult("io.LimitReader")
 	}
-	T_86 := G_Io.NopCloser(T_85)
-	if T_86 == nil {
+	T_87 := G_Io.NopCloser(T_86)
+	if T_87 == nil {
 		rt.NilResult("io.NopCloser")
 	}
-	return TH_0.O_assertEqual(any("reader"), any(V_readerKind(T_86)), rt.Sp("Main.kelp", 12369, 422, 3, 12450, 422, 84))
+	return TH_0.O_assertEqual(any("reader"), any(V_readerKind(T_87)), rt.Sp("Main.kelp", 12369, 422, 3, 12450, 422, 84))
 }
 
 func V_attempt(action_126 func(*rt.Ctx) struct{}) LStd_Prelude.A_Result[string, struct{}] {
-	T_87 := LStd_Prelude.V_try[struct{}, error](nil, action_126)
-	if T_87.Tag == 1 {
-		value_127 := T_87.Ok_0
+	T_88 := LStd_Prelude.V_try[struct{}, error](nil, "Std.Go.Error", action_126)
+	if T_88.Tag == 1 {
+		value_127 := T_88.Ok_0
 		return LStd_Prelude.A_Result[string, struct{}]{Tag: 1, Ok_0: value_127}
 	}
-	error_128 := T_87.Err_0
+	error_128 := T_88.Err_0
 	return LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: V_what(error_128)}
 }
 

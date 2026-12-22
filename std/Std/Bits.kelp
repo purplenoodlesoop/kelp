@@ -1,0 +1,61 @@
+/// Bitwise operations: `import Std.Bits (Bits)`, then `Bits.and(flags, 0xFF)`.
+
+/// The integer types. Every method takes constant time.
+class Bits<a>[Integral<a>] {
+  a and(a left, a right),
+  a or(a left, a right),
+  a xor(a left, a right),
+  /// Every bit flipped.
+  a not(a value),
+  /// Shifts toward the high end. Shifting by the type's width or more gives 0, and a count below 0
+  /// counts as 0.
+  a shiftLeft(a value, Int count),
+  /// Shifts toward the low end, keeping the sign of signed integers. A count below 0 counts as 0.
+  a shiftRight(a value, Int count),
+  /// The number of bits that are 1.
+  Int countOnes(a value)
+}
+
+// Every type is worked on as an `Int`: a signed value keeps its sign on the way
+// there, and the way back keeps the low bits.
+
+instance Bits<Int> {
+  and(left, right) { _and(left, right) },
+  or(left, right) { _or(left, right) },
+  xor(left, right) { _xor(left, right) },
+  not(value) { _not(value) },
+  shiftLeft(value, count) { _shiftLeft(value, count) },
+  shiftRight(value, count) { _shiftRight(value, count) },
+  countOnes(value) { _countOnes(value) }
+}
+
+instance Bits<Int32> {
+  and(left, right) { _toInt32(_and(_fromInt32(left), _fromInt32(right))) },
+  or(left, right) { _toInt32(_or(_fromInt32(left), _fromInt32(right))) },
+  xor(left, right) { _toInt32(_xor(_fromInt32(left), _fromInt32(right))) },
+  not(value) { _toInt32(_not(_fromInt32(value))) },
+  shiftLeft(value, count) { _toInt32(_shiftLeft(_fromInt32(value), count)) },
+  shiftRight(value, count) { _toInt32(_shiftRight(_fromInt32(value), count)) },
+  countOnes(value) { _countOnes(_and(_fromInt32(value), 0xFFFFFFFF)) }
+}
+
+// Natives, in rt/bits.go
+
+Int _and(Int, Int)
+
+Int _or(Int, Int)
+
+Int _xor(Int, Int)
+
+Int _not(Int)
+
+Int _shiftLeft(Int, Int)
+
+Int _shiftRight(Int, Int)
+
+Int _countOnes(Int)
+
+Int _fromInt32(Int32)
+
+// The low 32 bits.
+Int32 _toInt32(Int)

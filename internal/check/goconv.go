@@ -24,7 +24,7 @@ func (c *checker) goFormed(t types.Type) (types.GoType, bool) {
 	if con.Name.IsGoExact() {
 		g := goimport.ExactGoType(t)
 		switch g.Kind {
-		case types.GoFuncType, types.GoArrayType:
+		case types.GoFuncType, types.GoArrayType, types.GoBasicType:
 			return g, true
 		case types.GoStructType:
 			for _, f := range g.Fields {
@@ -45,11 +45,14 @@ func (c *checker) goFormed(t types.Type) (types.GoType, bool) {
 }
 
 // kelpFormed reports whether t is the type of a Kelp form: a function type,
-// an anonymous record or Go.Array.
+// an anonymous record, Go.Array, or the number type of a uintptr or
+// complex64.
 func kelpFormed(t types.Type) bool {
 	switch t := types.Resolve(t).(type) {
 	case *types.Func, *types.Record:
 		return true
+	case *types.Con:
+		return t.Name == types.UInt64.Name || t.Name == types.GoComplex.Name
 	case *types.App:
 		h, _ := types.Spine(t)
 		con, ok := h.(*types.Con)

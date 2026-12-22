@@ -168,7 +168,7 @@ func net/http.Error: fn[Go](net/http.ResponseWriter, String, Int)
     go:   func(net/http.ResponseWriter, string, int)
     conv: (assert, assert, int>go) -> ()
     pure: no: calls interface method (net/http.ResponseWriter).Header (dynamic dispatch)
-const net/http.StatusOK: Int = 200
+const net/http.StatusOK: Int = 200 (untyped)
     go:   int
     conv: int>kelp
 const net/http.MethodGet: String = "GET"
@@ -177,10 +177,8 @@ const net/http.MethodGet: String = "GET"
 var net/http.DefaultClient: Go.Ptr<net/http.Client>
     go:   *net/http.Client
     conv: -+nil
-type net/http.HandlerFunc: net/http.HandlerFunc fn[Go](fn[Go](net/http.ResponseWriter, Go.Ptr<net/http.Request>))
-    go:   func(func(net/http.ResponseWriter, *net/http.Request)) net/http.HandlerFunc
-    conv: (wrap-kelp[(-+nil, -+nil) -> ()]) -> (-)
-    pure: yes
+type net/http.HandlerFunc: net/http.HandlerFunc
+    from: fn[Go](net/http.ResponseWriter, Go.Ptr<net/http.Request>)
 method (net/http.HandlerFunc).ServeHTTP: fn[Go](net/http.ResponseWriter, Go.Ptr<net/http.Request>)
     go:   func(net/http.ResponseWriter, *net/http.Request)
     conv: (assert, assert) -> ()
@@ -294,7 +292,10 @@ method (*os.File).Name: String fn[Go]()
     go:   func() string
     conv: () -> (-)
     pure: no: the receiver has type *os.File (a pointer)
-method (*os.File).Fd: unavailable: result 1 (uintptr): Go type uintptr has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)
+method (*os.File).Fd: UInt64 fn[Go]()
+    go:   func() uintptr
+    conv: () -> (convert)
+    pure: no: calls (*os.File).fd: calls (*internal/poll.FD).SetBlocking: calls ...: calls sync/atomic.LoadUint64: has no Go body (assembly or linkname)
 method (*os.File).ReadDir: Go.Slice<io/fs.DirEntry> fn[Fail<Go.Error>, Go](Int)
     go:   func(int) ([]io/fs.DirEntry, error)
     conv: (int>go) -> (-) fail
@@ -326,10 +327,8 @@ func sort.Search: Int fn[Go](Int, Bool fn[Go](Int))
     conv: (int>go, wrap-kelp[(int>kelp) -> (assert)]) -> (int>kelp)
     pure: no: parameter 2 has type func(int) bool (a function)
 type sort.Interface: sort.Interface
-type sort.StringSlice: sort.StringSlice fn[Go](Go.Slice<String>)
-    go:   func([]string) sort.StringSlice
-    conv: (assert) -> (-)
-    pure: yes
+type sort.StringSlice: sort.StringSlice
+    from: Go.Slice<String>
 method (sort.StringSlice).Len: Int fn[Go]()
     go:   func() int
     conv: () -> (int>kelp)
@@ -348,7 +347,10 @@ func strconv.ParseInt: Int fn[Fail<Go.Error>, Go](String, Int, Int)
     go:   func(string, int, int) (int64, error)
     conv: (assert, int>go, int>go) -> (-) fail
     pure: yes
-func strconv.FormatFloat: unavailable: parameter 2 (uint8): Go type uint8 has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)
+func strconv.FormatFloat: String fn[Go](Float, UInt8, Int, Int)
+    go:   func(float64, uint8, int, int) string
+    conv: (assert, assert, int>go, int>go) -> (-)
+    pure: yes
 func strconv.Quote: String fn[Go](String)
     go:   func(string) string
     conv: (assert) -> (-)
@@ -360,7 +362,7 @@ func strconv.AppendInt: Go.Bytes fn[Go](Go.Bytes, Int, Int)
 var strconv.ErrSyntax: Go.Error
     go:   error
     conv: -
-const strconv.IntSize: Int = 64
+const strconv.IntSize: Int = 64 (untyped)
     go:   int
     conv: int>kelp
 field (*strconv.NumError).Func: String
@@ -391,9 +393,9 @@ func strings.Cut: (String, String, Bool) fn[Go](String, String)
     go:   func(string, string) (string, string, bool)
     conv: (assert, assert) -> (-, -, -)
     pure: yes
-func strings.Map: String fn[Go](Int32 fn[Go](Int32), String)
+func strings.Map: String fn[Go](Char fn[Go](Char), String)
     go:   func(func(int32) int32, string) string
-    conv: (wrap-kelp[(-) -> (assert)], assert) -> (-)
+    conv: (wrap-kelp[(char>kelp) -> (char>go)], assert) -> (-)
     pure: no: parameter 1 has type func(rune) rune (a function)
 func strings.NewReader: Go.Ptr<strings.Reader> fn[Go](String)
     go:   func(string) *strings.Reader
@@ -457,10 +459,8 @@ const time.Second: time.Duration = 1000000000
 const time.RFC3339: String = "2006-01-02T15:04:05Z07:00"
     go:   string
     conv: -
-type time.Duration: time.Duration fn[Go](Int)
-    go:   func(int64) time.Duration
-    conv: (assert) -> (-)
-    pure: yes
+type time.Duration: time.Duration
+    from: Int
 method (time.Duration).String: String fn[Go]()
     go:   func() string
     conv: () -> (-)

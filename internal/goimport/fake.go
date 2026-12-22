@@ -27,6 +27,9 @@ type Fake struct {
 	// Assignable lists extra (value, target) pairs, by GoType.String(), that
 	// are assignable besides identical types and targets of type any.
 	Assignable map[[2]string]bool
+	// Numbers maps "path.Name" of named number types to their underlying basic
+	// type.
+	Numbers map[string]string
 	// Interfaces names, as "path.Name", the types that are interfaces.
 	Interfaces map[string]bool
 	// Types describes named types, by GoType.String().
@@ -107,6 +110,14 @@ func (f *Fake) Selector(recv types.GoType, name string) (*types.GoObject, error)
 func (f *Fake) AssignableTo(value, target types.GoType) bool {
 	v, t := value.String(), target.String()
 	return v == t || target.Kind == types.GoAnyType || f.Assignable[[2]string{v, t}]
+}
+
+// Number implements Importer.
+func (f *Fake) Number(t types.GoType) string {
+	if t.Kind != types.GoNamedType {
+		return ""
+	}
+	return f.Numbers[t.Pkg+"."+t.Name]
 }
 
 // IsInterface implements Importer.

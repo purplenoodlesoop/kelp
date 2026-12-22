@@ -443,6 +443,9 @@ func (r *Real) memberObject(pkg string, m memberDesc) *types.GoObject {
 		r.byPointer(o, *m.Type)
 		return o
 	case types.GoObjConst:
+		if m.Untyped {
+			return r.planner.UntypedConst(pkg, m.Name, *m.Type, m.Const)
+		}
 		return r.planner.Const(pkg, m.Name, *m.Type, m.Const)
 	default:
 		return r.planner.GenericType(pkg, m.Name, m.TypeParams, *m.Type)
@@ -799,6 +802,17 @@ func (r *Real) AssignableTo(value, target types.GoType) bool {
 	}
 	vu, tu = Exact(vu), Exact(tu)
 	return vu.String() == tu.String()
+}
+
+// Number implements Importer.
+func (r *Real) Number(t types.GoType) string {
+	if t.Kind == types.GoNamedType {
+		u, _ := r.Underlying(t)
+		if u.Kind == types.GoBasicType && types.NumberOfGo(u.Basic) != nil {
+			return u.Basic
+		}
+	}
+	return ""
 }
 
 // IsInterface implements Importer.

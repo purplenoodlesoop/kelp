@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"kelp/internal/core"
 	"kelp/internal/types"
@@ -43,7 +44,7 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 	hidden := c.Recv != nil && types.HoldsHidden(core.TypeOf(c.Recv))
 	for i, v := range vs {
 		gv := goParam(fn, i)
-		if fn.Pure && gv.Elem != nil && plainItems(gv.Elem) && isArray(core.TypeOf(c.Args[i])) && gv.ReadOnly {
+		if fn.Pure && gv.Elem != nil && f.plainItems(gv.Elem) && isArray(core.TypeOf(c.Args[i])) && gv.ReadOnly {
 			// Nothing can keep or change the array, so it needs no copy.
 			args[i] = v.code
 			continue
@@ -73,7 +74,7 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 	if len(o.TypeArgs) > 0 && o.Kind != types.GoObjType && !o.Builtin {
 		ts := make([]string, len(o.TypeArgs))
 		for i, t := range o.TypeArgs {
-			ts[i] = f.e.gt(f.env, t)
+			ts[i] = f.e.goForm(f.e.gt(f.env, t))
 		}
 		callee += typeArgList(ts)
 	}
@@ -88,14 +89,46 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 	return f.goInvoke(b, call, fn, what, kt)
 }
 
+func isString(t types.Type) bool {
+	h, _ := types.HeadName(types.Resolve(t))
+	return h == types.String.Name
+}
+
 func isArray(t types.Type) bool {
 	h, _ := types.HeadName(orUnit(t))
 	return h == types.Array.Name
 }
 
 // plainItems reports whether the items of an array are what Go wants already.
-func plainItems(v *types.GoValue) bool {
-	return v.Kelp != nil && v.Func == nil && (v.Conv == types.ConvNone || v.Conv == types.ConvAssert)
+func (f *tfn) plainItems(v *types.GoValue) bool {
+	if v.Kelp == nil || v.Func != nil || v.Conv != types.ConvNone && v.Conv != types.ConvAssert {
+		return false
+	}
+	form := f.e.gt(f.env, v.Kelp)
+	return form == f.e.goForm(form)
+}
+
+// goForm is the Go type that Go code has for a value whose Kelp form is the
+// given Go type: a []rune is a slice of rt.Char in Kelp.
+func (e *emitter) goForm(form string) string { return strings.ReplaceAll(form, e.rt("Char"), "int32") }
+
+// castToGo gives a value of Kelp type t the type that Go code has for it.
+func (f *tfn) castToGo(code string, t types.Type) string {
+	if t == nil {
+		return code
+	}
+	if _, isFunc := types.Resolve(t).(*types.Func); isFunc {
+		return code
+	}
+	form := f.e.gt(f.env, t)
+	switch g := f.e.goForm(form); {
+	case g == form:
+		return code
+	case g == "int32":
+		return "int32(" + code + ")"
+	default:
+		return f.e.rt("Cast") + "[" + g + "](" + code + ")"
+	}
 }
 
 func goParam(fn *types.GoFunc, i int) *types.GoValue {
@@ -179,7 +212,7 @@ func (f *tfn) goInvoke(b *block, call string, fn *types.GoFunc, what, kt string)
 			f.add(b, call)
 			return pure("struct{}{}")
 		case n == 1 && !fn.Results[0].NilCheck && !fn.Results[0].Nullable && !needsVar(&fn.Results[0]):
-			return impure(f.goToKelp(b, &fn.Results[0], call))
+			return impure(f.goToKelp(b, &fn.Results[0], call, what))
 		}
 	}
 	return f.goResults(b, call, fn, what, kt, nil)
@@ -219,15 +252,15 @@ func (f *tfn) goResults(b *block, call string, fn *types.GoFunc, what, kt string
 			want = t.Elems[i]
 		}
 		if fn.Results[i].Nullable {
-			cs[i] = f.option(b, &fn.Results[i], rs[i], fn.Results[i].Kelp)
+			cs[i] = f.option(b, &fn.Results[i], rs[i], fn.Results[i].Kelp, what)
 			continue
 		}
 		if h, _ := types.HeadName(orUnit(want)); h == types.OptionName && !types.Equal(want, fn.Results[i].Kelp) {
-			cs[i] = f.option(b, &fn.Results[i], rs[i], want)
+			cs[i] = f.option(b, &fn.Results[i], rs[i], want, what)
 			continue
 		}
 		f.nilCheck(b, &fn.Results[i], rs[i], what)
-		cs[i] = f.goToKelp(b, &fn.Results[i], rs[i])
+		cs[i] = f.goToKelp(b, &fn.Results[i], rs[i], what)
 	}
 	switch n {
 	case 0:
@@ -256,7 +289,7 @@ type rawExpr struct {
 
 // option turns a Go value in variable name into an Option of type t, None
 // when it is nil.
-func (f *tfn) option(b *block, v *types.GoValue, name string, t types.Type) string {
+func (f *tfn) option(b *block, v *types.GoValue, name string, t types.Type, what string) string {
 	_, args := types.Spine(t)
 	d := f.e.dataOf(types.OptionName)
 	build := func(b *block, ctor string, fields ...core.Expr) string {
@@ -273,7 +306,7 @@ func (f *tfn) option(b *block, v *types.GoValue, name string, t types.Type) stri
 	some := &block{}
 	plain := *v
 	plain.Nullable, plain.Kelp = false, args[0]
-	x := &rawExpr{Lit: &core.Lit{Info: core.Info{Type: args[0]}}, code: f.goToKelp(some, &plain, name)}
+	x := &rawExpr{Lit: &core.Lit{Info: core.Info{Type: args[0]}}, code: f.goToKelp(some, &plain, name, what)}
 	some.add(out + " = " + build(some, "Some", x))
 	test := name + " != nil"
 	if v.Go.Kind == types.GoKelpType {
@@ -290,22 +323,41 @@ func (f *tfn) nilCheck(b *block, v *types.GoValue, name, what string) {
 }
 
 // goToKelp converts a Go value of v.Go to its Kelp value. code is evaluated
-// once unless needsVar says it is a variable.
-func (f *tfn) goToKelp(b *block, v *types.GoValue, code string) string {
+// once unless needsVar says it is a variable. what names it.
+func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 	if v.Nullable {
 		if !isIdent(code) {
 			code = f.spill(b, impure(code)).code
 		}
-		return f.option(b, v, code, v.Kelp)
+		return f.option(b, v, code, v.Kelp, what)
 	}
 	switch v.Conv {
 	case types.ConvNone, types.ConvAssert:
+		if v.Kelp == nil {
+			return code
+		}
+		if isString(v.Kelp) {
+			// Go strings may hold any bytes, Kelp's are UTF-8.
+			return f.e.rt("Text") + "(" + code + ")"
+		}
+		if form := f.e.gt(f.env, v.Kelp); form != f.e.goForm(form) {
+			return f.e.rt("Cast") + "[" + form + "](" + code + ")"
+		}
 		return code
 	case types.ConvIntFromGo:
 		return "int64(" + code + ")"
+	case types.ConvUIntFromGo:
+		return "uint64(" + code + ")"
+	case types.ConvCharFromGo:
+		return f.e.rt("ToChar") + "(" + code + ", " + quote(what) + ")"
+	case types.ConvBasic:
+		return f.kelpForm(v) + "(" + code + ")"
 	case types.ConvArrayFromGo:
 		if !isIdent(code) {
 			code = f.spill(b, impure(code)).code
+		}
+		if form := f.kelpForm(v); form != f.e.goForm(form) {
+			return f.e.rt("Cast") + "[" + form + "](" + code + "[:])"
 		}
 		return f.kelpForm(v) + "(" + code + "[:])"
 	case types.ConvStructFromGo:
@@ -320,7 +372,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code string) string {
 				x = f.spill(b, impure(x)).code
 			}
 			f.nilCheck(b, &fd.Value, x, v.Go.String()+"."+fd.Name)
-			fs[i] = fieldName(fd.Name) + ": " + f.goToKelp(b, &fd.Value, x)
+			fs[i] = fieldName(fd.Name) + ": " + f.goToKelp(b, &fd.Value, x, v.Go.String()+"."+fd.Name)
 		}
 		return f.kelpForm(v) + "{" + strings.Join(fs, ", ") + "}"
 	case types.ConvWrapGoFunc:
@@ -336,7 +388,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code string) string {
 		kelp := v.Func.KelpType()
 		inner := &block{}
 		g := f.sub(f.env, nil)
-		g.eff = g.valueScope(inner, kelp, shape{kind: shFunc, fn: kelp, env: f.env})
+		g.eff = g.valueScope(inner, kelp)
 		var ps, args []string
 		if needsCtx(kelp) {
 			ps = append(ps, "ctx *"+f.e.rt("Ctx"))
@@ -377,10 +429,10 @@ func goFormed(t types.Type) bool {
 // kelpToGo converts a Kelp value of type t to the Go type of v.
 func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 	if goFormed(t) {
-		return code
+		return f.castToGo(code, t)
 	}
 	if v.Elem != nil && isArray(t) {
-		if plainItems(v.Elem) {
+		if f.plainItems(v.Elem) {
 			return f.e.rt("CopySlice") + "(" + code + ")"
 		}
 		_, items := types.Spine(types.Resolve(t))
@@ -395,6 +447,12 @@ func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 	switch v.Conv {
 	case types.ConvIntToGo:
 		return "int(" + code + ")"
+	case types.ConvUIntToGo:
+		return "uint(" + code + ")"
+	case types.ConvCharToGo:
+		return "int32(" + code + ")"
+	case types.ConvBasic:
+		return f.e.goType(f.env, &v.Go) + "(" + code + ")"
 	case types.ConvWrapKelpFunc:
 		if v.Func == nil {
 			f.e.fail("callback conversion without plan")
@@ -404,7 +462,8 @@ func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 		}
 		return f.callback(v, code)
 	case types.ConvArrayToGo:
-		return "[" + itoa(int(v.Go.Len)) + "]" + f.e.goType(f.env, v.Go.Elem) + "(" + f.e.rt("Sized") + "(" + code + ", " + itoa(int(v.Go.Len)) + "))"
+		items := f.e.rt("Sized") + "(" + code + ", " + itoa(int(v.Go.Len)) + ")"
+		return "[" + itoa(int(v.Go.Len)) + "]" + f.e.goType(f.env, v.Go.Elem) + "(" + f.castToGo(items, v.Kelp) + ")"
 	case types.ConvStructToGo:
 		x := f.e.temp()
 		fs := make([]string, len(v.Fields))
@@ -422,7 +481,7 @@ func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 		if h, _ := types.HeadName(orUnit(t)); v.Kelp == nil && h == types.GoArray.Name {
 			return f.e.rt("ArrayAny") + "(" + code + ")"
 		}
-		return code
+		return f.castToGo(code, t)
 	}
 	f.e.fail("conversion %d cannot convert a Kelp value to Go", v.Conv)
 	return ""
@@ -434,6 +493,16 @@ func (f *tfn) sameFunc(v *types.GoValue) bool {
 	fn := v.Func
 	if v.Kelp == nil || fn.Error || fn.Variadic != nil || len(fn.Results) != 1 || v.Go.Kind != types.GoFuncType {
 		return false
+	}
+	// The values that come from Go: they may hold strings to check.
+	fromGo := fn.Params
+	if v.Conv == types.ConvWrapGoFunc {
+		fromGo = fn.Results
+	}
+	for i := range fromGo {
+		if fromGo[i].Kelp != nil && isString(fromGo[i].Kelp) {
+			return false
+		}
 	}
 	for _, vs := range [][]types.GoValue{fn.Params, fn.Results} {
 		for i := range vs {
@@ -465,8 +534,9 @@ func (f *tfn) callback(v *types.GoValue, code string) string {
 			typ = "..." + f.e.goType(f.env, &fn.Variadic.Go)
 		}
 		ps = append(ps, p+" "+typ)
-		g.nilCheck(inner, &params[i], p, "parameter "+itoa(i+1)+" of a callback of type "+v.Go.String())
-		args = append(args, g.goToKelp(inner, &params[i], p))
+		what := "parameter " + itoa(i+1) + " of a callback of type " + v.Go.String()
+		g.nilCheck(inner, &params[i], p, what)
+		args = append(args, g.goToKelp(inner, &params[i], p, what))
 	}
 	sig := "func(" + strings.Join(ps, ", ") + ")"
 	rts := make([]string, len(fn.Results), len(fn.Results)+1)
@@ -508,7 +578,7 @@ func (f *tfn) callback(v *types.GoValue, code string) string {
 	res := f.e.gt(f.e.opEnv(f.env, info, []types.Type{types.GoError}, op), op.Result)
 	raise := "&" + f.e.handlerType(f.env, label)[1:] + "{" + core.OpField(op.Name) + ": func(" + e + " error) " + res +
 		" { return " + f.e.rt("Abort") + "[" + res + "](" + frame + ", " + e + ") }}"
-	call := paren(code) + "(" + strings.Join(append([]string{f.e.push("nil", label, raise)}, args...), ", ") + ")"
+	call := paren(code) + "(" + strings.Join(append([]string{f.e.push("nil", label, f.e.labelKey(f.env, label), raise)}, args...), ", ") + ")"
 	kept := r
 	if len(rts) == 0 {
 		kept = "_"
@@ -557,16 +627,19 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 	}
 	isPure := o.Kind == types.GoObjConst
 	v := o.Value
+	if text, err := strconv.Unquote(o.Const); isPure && err == nil && utf8.ValidString(text) {
+		return pure(code)
+	}
 	switch {
 	case r.Optional && !v.Nullable:
 		t := f.spill(b, impure(code))
-		return pure(f.option(b, v, t.code, core.TypeOf(r)))
+		return pure(f.option(b, v, t.code, core.TypeOf(r), o.String()))
 	case v.NilCheck || needsVar(v):
 		t := f.spill(b, impure(code))
 		f.nilCheck(b, v, t.code, o.String())
 		code, isPure = t.code, true
 	}
-	g := gexpr{code: f.goToKelp(b, v, code), pure: isPure}
+	g := gexpr{code: f.goToKelp(b, v, code, o.String()), pure: isPure}
 	if !isPure {
 		// Go leaves the order of a read and a later call open; Kelp does not.
 		g = f.spill(b, g)
@@ -585,7 +658,7 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 	case core.GoConvert:
 		if !x.ToGo {
 			v := f.expr(b, x.Base)
-			return gexpr{code: f.goToKelp(b, &x.Plan, v.code), pure: v.pure}
+			return gexpr{code: f.goToKelp(b, &x.Plan, v.code, x.Go.String()), pure: v.pure}
 		}
 		v := f.goOperands(b, []core.Expr{x.Base})[0]
 		return gexpr{code: f.kelpToGo(&x.Plan, v.code, core.TypeOf(x.Base)), pure: v.pure}
@@ -794,7 +867,7 @@ func (e *emitter) goType(env *tenv, t *types.GoType) string {
 	case types.GoAnyType:
 		return "any"
 	case types.GoKelpType:
-		return e.gt(env, t.Kelp)
+		return e.goForm(e.gt(env, t.Kelp))
 	}
 	e.fail("unsupported Go type %s", t.String())
 	return ""

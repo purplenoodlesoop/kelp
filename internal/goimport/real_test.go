@@ -245,6 +245,8 @@ func TestUnsupported(t *testing.T) {
 		"Hidden": "example.com/fixture/shapes.unexported fn[Go]()",
 		"Anon":   "(Int X) fn[Go]()",
 		"Funcs":  "Go.Slice<fn[Go]()> fn[Go]()",
+		"Small":  "fn[Go](Int8)",
+		"Array":  "fn[Go](Go.Array<UInt8>)",
 		"Logf":   "fn[Go](fn[Go](String, Go.Slice<Go.Any>))",
 	} {
 		o, err := imp.Member(shapes, name)
@@ -264,10 +266,8 @@ func TestUnsupported(t *testing.T) {
 		}
 	}
 	cases := map[string]string{
-		"Chan":    "result 1 (chan int): channel type chan int is not supported yet",
-		"Small":   "parameter 1 (int8): Go type int8 has no Kelp counterpart in v0",
-		"Complex": "complex numbers are not supported in v0",
-		"Big":     "value 1180591620717411303424 overflows int",
+		"Chan": "result 1 (chan int): channel type chan int is not supported yet",
+		"Big":  "value 1180591620717411303424 does not fit in 64 bits",
 	}
 	for name, want := range cases {
 		o, err := imp.Member(shapes, name)
@@ -281,6 +281,13 @@ func TestUnsupported(t *testing.T) {
 		if o.Func != nil || o.Value != nil || o.Type != nil {
 			t.Errorf("%s: an unavailable member carries a plan", name)
 		}
+	}
+	// A named number type converts from its underlying type, purely.
+	if o, err := imp.Member(shapes, "ShapeKind"); err != nil || o.Func == nil || !o.Func.Pure || types.TypeString(o.Func.Params[0].Kelp) != "Int" {
+		t.Errorf("ShapeKind: %v %v", o, err)
+	}
+	if n := imp.Number(Named(shapes, "ShapeKind")); n != "int" {
+		t.Errorf("ShapeKind is a %q", n)
 	}
 	// []int is Go.Slice<Go.Int>.
 	if o, err := imp.Member(shapes, "Ints"); err != nil || o.Func == nil || types.TypeString(o.Func.Params[0].Kelp) != "Go.Slice<Go.Int>" {

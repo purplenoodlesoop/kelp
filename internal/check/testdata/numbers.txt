@@ -1,0 +1,124 @@
+The number types, Char and string interpolation: literals take the type
+expected of them and are checked against its range; Go named number types and
+untyped constants join in.
+-- Main.kelp --
+import go "time" as Time
+import go "math" as Math
+import go "unicode" as Unicode
+
+UInt8 byte = 255
+Byte alias = byte
+UInt64 biggest = 18446744073709551615
+Float32 tenth = 0.1
+Float32 whole = 3
+Char letter = 'a'
+
+a half[Fractional<a>](a x) {
+  x * 0.5
+}
+
+Int16 pick(Int16 x) {
+  match x {
+    -32768 -> 1,
+    else -> x % 7
+  }
+}
+
+Bool isA(Char c) {
+  match c {
+    'a' -> True,
+    else -> c < 'A'
+  }
+}
+
+Time.Duration pause = 5 * Time.Second
+
+Time.Duration longer(Int n, Time.Duration d) {
+  if d < Time.Second { Time.Duration(n) } else { Num.abs(d) + 1 }
+}
+
+UInt64 adapted = Math.MaxUint64
+Float32 pi = Math.Pi
+Char last = Unicode.MaxRune
+
+UInt32 bits[Go]() {
+  Math.Float32bits(1)
+}
+
+String greeting(String name, Int n) {
+  later = (x) -> "${x}"
+  "hello ${name}, ${n} and ${later(n)}"
+}
+
+Float defaulted() {
+  x = 1.5
+  x
+}
+-- Bad.kelp --
+import Std.Go
+import go "time" as Time
+import go "math" as Math
+
+UInt8 tooBig = 256
+UInt8 negative = -1
+Int8 low = -129
+Int64 old = 1
+UInt64 tooLarge = Math.MaxUint64
+Int constant = Math.MaxUint64
+Float32 huge = 1e300
+Int fraction = 1.5
+String text = 2.5
+Char number = 97
+
+Int patterns(UInt8 x) {
+  match x {
+    256 -> 1,
+    -1 -> 2,
+    else -> 0
+  }
+}
+
+Char next(Char c) {
+  c + 1
+}
+
+Int mixed(Int a, Int32 b) {
+  a + b
+}
+
+Time.Duration wrong(String s) {
+  Time.Duration(s)
+}
+
+Time.Duration twice(Int a) {
+  Time.Duration(a, a)
+}
+
+Int plain(Time.Duration d) {
+  d
+}
+
+instance Num<Time.Duration> {
+  add(left, right) { left }
+}
+
+instance Show<Go.Int> {
+  show(value) { "" }
+}
+
+String shown(Time.Duration d) {
+  "${d}"
+}
+
+String unknown() {
+  f = (x) -> "${x}"
+  "a"
+}
+
+String function() {
+  "${(x) -> x}"
+}
+
+String unshowable[r](Int fn[r]() f) {
+  "${f}"
+}

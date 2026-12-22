@@ -25,7 +25,10 @@ rewrite history.
 - `GoObject.Unsupported` is the reason without the object's name (`parameter 1 ([]int): ...`), because the checker's diagnostic names the object.
 
 - Go's `int` inside a pointer, slice or map is the opaque built-in `Go.Int` (`[]int` is `Go.Slice<Go.Int>`, `sort.Ints` is available), added to `types.Builtins` next to the other `Std.Go` types; a direct `int` parameter or result is `Int`, converted at the boundary, and `[]int64` is `Go.Slice<Int>`. `KelpType` and `GoTypeOf` round-trip it.
-- Go's `rune` is `int32` and maps to `Int32` for now. SPEC.md section 9 maps it to `Char`, which comes with the numeric types of stage 2.
+- `types.GoType.Rune` marks an `int32` that the Go source writes as `rune` (go/types keeps the two names apart, also in export data): it maps to `Char`, a plain `int32` to `Int32`. They stay one type for assignability.
+- `uint` is `UInt64` as a parameter or result and `Go.UInt` inside a container or behind a pointer, as `int` is `Int` and `Go.Int`. `uintptr` is `UInt64`, and `complex64` is `Go.Complex` like `complex128`; inside a container both keep an exact type of their own.
+- `Importer.Number` gives the underlying basic type of a named number type, from which the checker derives its arithmetic, and the type's descriptor carries the conversion `Type(value)`.
+- Untyped integer and float constants keep every digit (`GoObject.Untyped`), so that they can take any number type. An integer constant is available when it fits in 64 bits, signed or unsigned.
 
 ## Conversions and nil checks
 

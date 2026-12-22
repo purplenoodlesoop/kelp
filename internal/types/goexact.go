@@ -26,6 +26,9 @@ const (
 	GoExactArray     GoExactKind = "go=array"
 	GoExactStruct    GoExactKind = "go=struct"
 	GoExactInterface GoExactKind = "go=interface"
+	// GoExactBasic is a basic type that no Kelp type is alone: uintptr, whose
+	// values are UInt64, and complex64, whose values are Go.Complex.
+	GoExactBasic GoExactKind = "go=basic"
 )
 
 // goShape is what the name of an exact constructor holds.
@@ -69,6 +72,9 @@ func ExactGo(q QName, args []Type) (GoType, bool) {
 		}
 		e := part(0)
 		return GoType{Kind: GoArrayType, Len: n, Elem: &e}, true
+	}
+	if GoExactKind(q.Module) == GoExactBasic {
+		return GoType{Kind: GoBasicType, Basic: q.Name}, len(args) == 0
 	}
 	if !q.IsGoExact() {
 		return GoType{}, false
@@ -143,6 +149,8 @@ func ExactType(t *GoType, part func(*GoType) (Type, error)) (Type, error) {
 	}
 	var shapes []goShape
 	switch t.Kind {
+	case GoBasicType:
+		return exactCon(GoExactBasic, t.Basic, nil), nil
 	case GoArrayType:
 		if err := add([]GoType{*t.Elem}); err != nil {
 			return nil, err
@@ -222,6 +230,8 @@ func (p *Printer) writeExact(b *strings.Builder, q QName, args []Type) {
 		return
 	}
 	switch t.Kind {
+	case GoBasicType:
+		b.WriteString(t.Basic)
 	case GoArrayType:
 		b.WriteString(p.qualify(GoArray.Name) + "<")
 		p.write(b, t.Elem.Kelp)

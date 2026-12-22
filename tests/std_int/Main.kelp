@@ -1,0 +1,67 @@
+// Every function of Std.Int that is built.
+
+import Std.Int
+
+parseDecimal[Test]() {
+  Test.assertEqual(Some(0), Int.parse("0"))
+  Test.assertEqual(Some(0), Int.parse("-0"))
+  Test.assertEqual(Some(42), Int.parse("42"))
+  Test.assertEqual(Some(-42), Int.parse("-42"))
+  Test.assertEqual(Some(7), Int.parse("007"))
+  Test.assertEqual(Some(Bounded.maximum()), Int.parse("9223372036854775807"))
+  Test.assertEqual(Some(Bounded.minimum()), Int.parse("-9223372036854775808"))
+}
+
+parseRejectsTheRest[Test]() {
+  Array<String> bad = [
+    "",
+    "-",
+    "+1",
+    "+",
+    "--1",
+    " 1",
+    "1 ",
+    "1\n",
+    "1.0",
+    "1e3",
+    "1_000",
+    "0x10",
+    "abc",
+    "1a",
+    "١",
+    "１",
+    "9223372036854775808",
+    "-9223372036854775809",
+    "99999999999999999999999"
+  ]
+  Foldable.forEach(bad, (text) -> Test.assertEqual((text, None), (text, Int.parse(text))))
+}
+
+divideTowardZero[Test]() {
+  Test.assertEqual(Some(3), Int.divide(7, 2))
+  Test.assertEqual(Some(-3), Int.divide(-7, 2))
+  Test.assertEqual(Some(-3), Int.divide(7, -2))
+  Test.assertEqual(Some(3), Int.divide(-7, -2))
+  Test.assertEqual(Some(0), Int.divide(0, 5))
+  Test.assertEqual(None, Int.divide(7, 0))
+  Test.assertEqual(None, Int.divide(0, 0))
+  // The one quotient that does not fit wraps.
+  Test.assertEqual(Some(Bounded.minimum()), Int.divide(Bounded.minimum(), -1))
+}
+
+remainderAsPercent[Test]() {
+  Test.assertEqual(Some(1), Int.remainder(7, 2))
+  Test.assertEqual(Some(-1), Int.remainder(-7, 2))
+  Test.assertEqual(Some(1), Int.remainder(7, -2))
+  Test.assertEqual(None, Int.remainder(7, 0))
+  Test.assertEqual(Some(0), Int.remainder(Bounded.minimum(), -1))
+}
+
+fromInt32[Test]() {
+  Int32 low = Bounded.minimum()
+  Int32 high = Bounded.maximum()
+  Int32 minus = -1
+  Test.assertEqual(-2147483648, Int.fromInt32(low))
+  Test.assertEqual(2147483647, Int.fromInt32(high))
+  Test.assertEqual(-1, Int.fromInt32(minus))
+}

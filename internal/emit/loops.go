@@ -148,6 +148,7 @@ func (e *emitter) findGroups() {
 		}
 		env := newEnv(nil)
 		env.bind(fd.sig.vars, fd.erased)
+		env.bindKeys(fd.sig.vars, fd.sig.keyed, fd.where)
 		f := &tfn{e: e, env: rigidEnv(env), fd: fd}
 		plain[fd] = true
 		eachTailCall(fd.body, func(c *core.Call) {

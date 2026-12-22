@@ -33,8 +33,10 @@ type memberDesc struct {
 	// Type is the type of a variable or constant (its default type when
 	// untyped), or the type a type member denotes.
 	Type *types.GoType `json:"type,omitempty"`
-	// Const is the exact constant value.
-	Const string `json:"const,omitempty"`
+	// Const is the exact constant value. Untyped is set when the constant is
+	// an untyped number.
+	Const   string `json:"const,omitempty"`
+	Untyped bool   `json:"untyped,omitempty"`
 	// Builtin marks a function built into Go, which takes no written type
 	// arguments.
 	Builtin bool `json:"builtin,omitempty"`

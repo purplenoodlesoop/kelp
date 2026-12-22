@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	gotypes "go/types"
 	"math"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,6 +74,17 @@ func (tr *translator) member(obj gotypes.Object) memberDesc {
 		ct := obj.Type()
 		if b, ok := ct.(*gotypes.Basic); ok && b.Info()&gotypes.IsUntyped != 0 {
 			ct = gotypes.Default(b)
+			if b.Kind() == gotypes.UntypedInt || b.Kind() == gotypes.UntypedFloat {
+				m.Untyped = true
+				m.Const = exactNumber(obj.Val())
+				if reason := untypedReason(obj.Val(), b.Kind()); reason != "" {
+					m.Unsupported = reason
+					return m
+				}
+				t := tr.goType(ct)
+				m.Type = &t
+				return m
+			}
 		}
 		if reason := constReason(obj.Val(), ct); reason != "" {
 			m.Unsupported = reason
@@ -229,6 +241,40 @@ func constString(v constant.Value) string {
 	return v.ExactString()
 }
 
+// exactNumber writes an untyped constant as a literal, with more digits than
+// any float type holds.
+func exactNumber(v constant.Value) string {
+	if v.Kind() == constant.Int {
+		return v.ExactString()
+	}
+	f, _ := new(big.Float).SetPrec(512).SetString(v.ExactString())
+	if f == nil {
+		r, _ := new(big.Rat).SetString(v.ExactString())
+		if r == nil {
+			return constString(v)
+		}
+		f = new(big.Float).SetPrec(512).SetRat(r)
+	}
+	return f.Text('g', 60)
+}
+
+// untypedReason rejects untyped constants that no Kelp number type holds.
+func untypedReason(v constant.Value, k gotypes.BasicKind) string {
+	if k == gotypes.UntypedInt {
+		if _, ok := constant.Uint64Val(v); ok {
+			return ""
+		}
+		if _, ok := constant.Int64Val(v); ok {
+			return ""
+		}
+		return fmt.Sprintf("value %s does not fit in 64 bits", v.String())
+	}
+	if f, _ := constant.Float64Val(constant.ToFloat(v)); math.IsInf(f, 0) {
+		return fmt.Sprintf("value %s overflows float64", v.String())
+	}
+	return ""
+}
+
 // constReason rejects constant values that do not fit their Go type.
 func constReason(v constant.Value, t gotypes.Type) string {
 	b, ok := gotypes.Unalias(t).Underlying().(*gotypes.Basic)
@@ -266,6 +312,9 @@ func (tr *translator) goType(t gotypes.Type) types.GoType {
 	case *gotypes.Basic:
 		if t.Info()&gotypes.IsUntyped != 0 {
 			t = gotypes.Default(t).(*gotypes.Basic)
+		}
+		if t == universeRune {
+			return Rune()
 		}
 		if t.Kind() == gotypes.UnsafePointer {
 			return Named("unsafe", "Pointer")
@@ -346,6 +395,10 @@ func (tr *translator) goType(t gotypes.Type) types.GoType {
 	}
 	return types.GoType{Kind: types.GoUnsupportedType, Why: gotypes.TypeString(t, func(p *gotypes.Package) string { return p.Path() })}
 }
+
+// universeRune is the type rune, which go/types keeps apart from int32
+// although the two are identical.
+var universeRune = gotypes.Universe.Lookup("rune").Type().(*gotypes.Basic)
 
 // nameable reports whether generated Go code (a package inside the user's
 // module) can name the type.

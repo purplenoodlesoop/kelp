@@ -1,15 +1,5 @@
 What parses but is not checked yet says so, once each.
 -- Main.kelp --
-String interpolated(String name) {
-  "hello ${name}"
-}
-
-Int character() {
-  'a'
-}
-
 Int label(Known<"id"> x) {
   1
 }
-
-Float32 narrow = 1.5

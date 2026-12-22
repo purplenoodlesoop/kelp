@@ -2,7 +2,6 @@ package goimport
 
 import (
 	"fmt"
-	"strings"
 	"sync"
 
 	"kelp/internal/types"
@@ -163,33 +162,48 @@ func unsupportedErr(format string, args ...any) *Error {
 	return &Error{Code: CodeUnsupportedType, Message: fmt.Sprintf(format, args...)}
 }
 
-// basicKelp maps the supported basic types.
-func basicKelp(name string) (types.Type, bool) {
-	switch name {
+// basicKelp maps a basic type to the Kelp type of a direct parameter or
+// result.
+func basicKelp(t types.GoType) (types.Type, bool) {
+	if t.Rune {
+		return types.Char, true
+	}
+	switch t.Basic {
 	case "string":
 		return types.String, true
 	case "bool":
 		return types.Bool, true
-	case "float64":
-		return types.Float, true
-	case "int32":
-		// Go's rune is int32; SPEC.md section 9 maps it to Char, which comes
-		// with the numeric types of stage 2. Until then it is Int32.
-		return types.Int32, true
-	case "int", "int64":
+	case "int":
 		return types.Int, true
+	case "uint", "uintptr":
+		return types.UInt64, true
+	case "complex64", "complex128":
+		return types.GoComplex, true
+	}
+	if n := types.NumberOfGo(t.Basic); n != nil {
+		return n.Con, true
 	}
 	return nil, false
 }
 
 func basicReason(name string) string {
+	return fmt.Sprintf("Go type %s has no Kelp counterpart", name)
+}
+
+// basicConvs are the conversions of the basic types whose Kelp values have
+// another Go type.
+func basicConvs(t types.GoType) (toGo, fromGo types.GoConv) {
 	switch {
-	case strings.HasPrefix(name, "complex"):
-		return fmt.Sprintf("Go type %s: complex numbers are not supported in v0", name)
-	case name == "unsafe.Pointer":
-		return "Go type unsafe.Pointer is not supported"
+	case t.Rune:
+		return types.ConvCharToGo, types.ConvCharFromGo
+	case t.Basic == "int":
+		return types.ConvIntToGo, types.ConvIntFromGo
+	case t.Basic == "uint":
+		return types.ConvUIntToGo, types.ConvUIntFromGo
+	case t.Basic == "uintptr" || t.Basic == "complex64":
+		return types.ConvBasic, types.ConvBasic
 	}
-	return fmt.Sprintf("Go type %s has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)", name)
+	return types.ConvAssert, types.ConvNone
 }
 
 // value plans one value position. top is set for the direct parameters
@@ -202,16 +216,15 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 	}
 	switch t.Kind {
 	case types.GoBasicType:
-		lt, ok := basicKelp(t.Basic)
+		lt, ok := basicKelp(t)
 		if !ok {
 			return v, unsupportedErr("%s", basicReason(t.Basic))
 		}
 		v.Kelp = lt
-		switch {
-		case dir == toGo && t.Basic == "int":
-			v.Conv = types.ConvIntToGo
-		case t.Basic == "int":
-			v.Conv = types.ConvIntFromGo
+		to, from := basicConvs(t)
+		v.Conv = from
+		if dir == toGo {
+			v.Conv = to
 		}
 		return v, nil
 	case types.GoFuncType:
@@ -335,10 +348,15 @@ func exactType(t *types.GoType) (types.Type, error) {
 	}
 	switch t.Kind {
 	case types.GoBasicType:
-		if t.Basic == "int" {
+		switch t.Basic {
+		case "int":
 			return types.GoInt, nil
+		case "uint":
+			return types.GoUInt, nil
+		case "uintptr", "complex64":
+			return types.ExactType(t, exactType)
 		}
-		lt, ok := basicKelp(t.Basic)
+		lt, ok := basicKelp(*t)
 		if !ok {
 			return nil, unsupportedErr("%s", basicReason(t.Basic))
 		}
@@ -595,6 +613,14 @@ func (p *Planner) Const(pkg, name string, t types.GoType, val string) *types.GoO
 	return p.read(&types.GoObject{Kind: types.GoObjConst, Pkg: pkg, Name: name, Const: val}, "const "+pkg+"."+name, "", t)
 }
 
+// UntypedConst returns the descriptor of an untyped numeric constant: t is
+// its default type and val its value with every digit.
+func (p *Planner) UntypedConst(pkg, name string, t types.GoType, val string) *types.GoObject {
+	o := p.Const(pkg, name, t, val)
+	o.Untyped = true
+	return o
+}
+
 // Field returns the descriptor of field name, declared in package pkg,
 // selected on a value of Go type recv.
 func (p *Planner) Field(recv types.GoType, pkg, name string, t types.GoType) *types.GoObject {
@@ -708,6 +734,11 @@ func VarObject(pkg, name string, t types.GoType) *types.GoObject {
 	return zeroPlanner.Var(pkg, name, t)
 }
 
+// UntypedConstObject is FuncObject for an untyped numeric constant.
+func UntypedConstObject(pkg, name string, t types.GoType, val string) *types.GoObject {
+	return zeroPlanner.UntypedConst(pkg, name, t, val)
+}
+
 // ConstObject is FuncObject for a constant.
 func ConstObject(pkg, name string, t types.GoType, val string) *types.GoObject {
 	return zeroPlanner.Const(pkg, name, t, val)
@@ -732,6 +763,9 @@ func Basic(name string) types.GoType { return types.GoType{Kind: types.GoBasicTy
 func Named(pkg, name string) types.GoType {
 	return types.GoType{Kind: types.GoNamedType, Pkg: pkg, Name: name}
 }
+
+// Rune returns the basic type int32 written rune.
+func Rune() types.GoType { return types.GoType{Kind: types.GoBasicType, Basic: "int32", Rune: true} }
 
 // Pointer returns *elem.
 func Pointer(elem types.GoType) types.GoType {

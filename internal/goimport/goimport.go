@@ -86,6 +86,10 @@ type Importer interface {
 	// where Go type target is expected, by Go's assignability rules.
 	AssignableTo(value, target types.GoType) bool
 
+	// Number returns the underlying basic type of a Go named number type,
+	// "int64" for time.Duration, and "" for every other type.
+	Number(t types.GoType) string
+
 	// Underlying returns the underlying type of a named type, and whether
 	// its values must not be copied (they hold a lock); any other type is
 	// returned as it is.
@@ -132,9 +136,9 @@ func ExactType(t types.GoType) (types.Type, error) { return exactType(&t) }
 // counterpart (declared types, records, tuples, Array, functions), also
 // inside a Go container.
 //
-// Int32 is int32, Int is int64 (never int: KelpType merges the two, so the
-// inverse picks the Kelp type's own representation), Float float64, String
-// string, Bool bool, () struct{}, and the types of Std.Go and of Go packages
+// Every number type is the Go type of its width, Int int64 (never int:
+// KelpType merges the two, so the inverse picks the Kelp type's own
+// representation), Char int32 marked as a rune, String string, Bool bool, () struct{}, and the types of Std.Go and of Go packages
 // their Go counterparts.
 func GoTypeOf(t types.Type) (types.GoType, bool) {
 	g := ExactGoType(t)

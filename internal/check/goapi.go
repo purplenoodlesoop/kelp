@@ -102,6 +102,9 @@ func (c *checker) goMemberValue(x *ctx, g *goImportInfo, q *syntax.QualName, spa
 		if obj.Value == nil || obj.Value.Kelp == nil {
 			return errExpr(span), types.ErrorType
 		}
+		if obj.Untyped {
+			return c.goConst(x, obj, span)
+		}
 		if obj.Kind == types.GoObjVar {
 			c.effects(x, span, c.goRow(nil))
 		}
@@ -257,7 +260,7 @@ func (c *checker) unchanging(t types.Type, seen map[types.QName]bool) bool {
 			return false
 		}
 		if con.Name.Module == types.GoModule {
-			return con.Name == types.GoInt.Name
+			return con.Name == types.GoInt.Name || con.Name == types.GoUInt.Name || con.Name == types.GoComplex.Name
 		}
 		if isGoOpaque(con) {
 			return false
