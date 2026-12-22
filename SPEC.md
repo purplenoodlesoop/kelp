@@ -655,7 +655,8 @@ result = match rename("1", "Anna") {
   possible. `abort` may not appear inside a lambda.
 - An arm for an operation whose result is any type, such as `Fail.raise`, must
   `abort`: every way through the arm is written as `abort`. To fail again,
-  write `abort fail(wrap(error))`.
+  write `abort fail(wrap(error))`. Where a parameter mentions that type, as in
+  `a pick(a left, a right)`, the arm has a value to return and may.
 - With no result arms, the match evaluates to the computation's own result.
 - There are no resumptions as values. A handler that needs state uses the
   `State<s>` effect, whose handler `runState` is implemented by the runtime.

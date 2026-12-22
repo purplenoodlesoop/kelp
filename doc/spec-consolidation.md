@@ -987,3 +987,10 @@ Settled while building it:
 `crypto/x509`. One it makes has a name, a time and an ECDSA key on P-256, and no
 extensions, not even the host's name, since it is for clients that pin its bytes.
 A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
+
+## Points from hunting bugs, 2026-12-22
+
+1. Section 7: an arm must `abort` when the operation's result is a type that no
+   parameter mentions. `a pick(a left, a right)` gives its arm values to return.
+2. Section 7, "Several effects of one name": the type of a number literal is known
+   to be a number, so it never reaches `State<String>` or `Fail<String>`.

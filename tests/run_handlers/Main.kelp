@@ -6,6 +6,12 @@ effect Ask {
   Int ask()
 }
 
+// The type of a result that a parameter mentions is one an arm can give back.
+effect Pick {
+  a pick(a left, a right),
+  a made(a fn() make)
+}
+
 Int sumAsks[Ask]() {
   Ask.ask() + Ask.ask()
 }
@@ -38,6 +44,17 @@ main[Go]() {
     else total -> "total " ++ Show.show(total)
   }
   say(described)
+  // Each change goes to the state its literals and operators fit.
+  states = runState("a", () -> runState(10, () -> {
+    State.update((n) -> n + 1)
+    State.update((text) -> text ++ "b")
+  }))
+  say(Show.show(states))
+  picked = match (Pick.pick(1, 2), Pick.pick("a", Pick.made(() -> "b"))) {
+    Pick.pick(_, right) -> right,
+    Pick.made(make) -> make()
+  }
+  say(Show.show(picked))
 }
 
 say[Go](String line) {
