@@ -80,6 +80,12 @@ type Frame[R any] struct {
 	aborted atomic.Bool
 }
 
+// Framed is a frame allocated together with a handler of its match.
+type Framed[R, H any] struct {
+	Frame   Frame[R]
+	Handler H
+}
+
 // later says which value an abort has and holds the variables it needs.
 type later struct {
 	sel  int

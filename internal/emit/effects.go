@@ -329,6 +329,7 @@ type frame struct {
 	// so that it is one too.
 	tail  *tfn
 	later []laterValue
+	decl  *lazy        // the declaration of the frame
 	body  *core.Clause // the clause being compiled
 }
 
@@ -353,7 +354,9 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 		if k.kind == kRet && f.jumps() {
 			fr.tail = f
 		}
-		f.add(b, fr.name+" := &"+e.rt("Frame")+"["+rt+"]{}")
+		// The first handler that is made in place shares the frame's allocation.
+		fr.decl = &lazy{name: fr.name, used: true, text: fr.name + " := &" + e.rt("Frame") + "[" + rt + "]{}"}
+		b.lazy(fr.decl)
 		e.frames[h.ID] = fr
 	}
 	eff := &effEnv{outer: f.eff}
@@ -388,7 +391,7 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 		z := &lazy{name: name}
 		z.decide = func() string {
 			live.use()
-			return f.makeHandler(name, e.handlerType(f.env, label), live.name, cl, outer)
+			return f.makeHandler(name, e.handlerType(f.env, label), live.name, cl, outer, fr)
 		}
 		b.lazy(z)
 		eff.entries = append(eff.entries, &effEntry{label: label, key: e.labelKey(f.env, label), expr: name, lazy: z})
@@ -493,7 +496,7 @@ func (f *tfn) armScope() (*effEnv, []*outerUse) {
 }
 
 // makeHandler declares handler name of Go type typ with the given clauses.
-func (f *tfn) makeHandler(name, typ, live string, clauses []string, outer []*outerUse) string {
+func (f *tfn) makeHandler(name, typ, live string, clauses []string, outer []*outerUse, fr *frame) string {
 	e := f.e
 	lit := func(more ...string) string {
 		fs := append(append([]string(nil), clauses...), more...)
@@ -518,7 +521,14 @@ func (f *tfn) makeHandler(name, typ, live string, clauses []string, outer []*out
 		again = append(again, x)
 	}
 	if len(ps) == 0 {
-		return name + " := " + lit("S: "+live+".Shared(nil)")
+		made := lit("S: " + live + ".Shared(nil)")
+		if fr.decl == nil {
+			return name + " := " + made
+		}
+		both := e.temp()
+		fr.decl.text = both + " := &" + e.rt("Framed") + "[" + fr.typ + ", " + typ[1:] + "]{}\n" + fr.name + " := &" + both + ".Frame"
+		fr.decl = nil
+		return name + " := &" + both + ".Handler\n*" + name + " = " + made[1:]
 	}
 	mk := e.temp()
 	return mk + " := func(" + paramList(ps) + ") " + typ + " {\nreturn " + lit() + "\n}\n" +
