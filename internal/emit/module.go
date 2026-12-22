@@ -38,6 +38,10 @@ type emitter struct {
 
 	natives map[types.QName]bool // the natives this module declares
 
+	confined map[*core.Var]bool // see confined.go
+
+	crosses bool // the module passes Go a function that performs effects
+
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
 	lifted map[*core.Var]*lifted
@@ -58,6 +62,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		dataKeyed: map[types.QName][]bool{}, classLabelled: map[types.QName]bool{},
 		natives: map[types.QName]bool{},
 		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{}, hoisted: map[string]string{}, viewFuncs: map[viewKey]string{},
+		confined: map[*core.Var]bool{},
 	}
 	for _, d := range m.Defs {
 		if d.Native {
@@ -112,6 +117,7 @@ func (e *emitter) module() []byte {
 	e.countUses()
 	e.computeDataKeys()
 	e.collectFuns()
+	e.findConfined()
 	e.liftLocals()
 	e.eraseFuncs()
 	e.findGroups()
@@ -145,6 +151,9 @@ func (e *emitter) module() []byte {
 	}
 	if len(m.Tests) > 0 {
 		body = append(body, e.tests())
+	}
+	if e.crosses {
+		body = append(body, "func init() { "+e.rt("Tasks")+" = true }")
 	}
 	if len(m.Benches) > 0 {
 		body = append(body, e.benches())
@@ -505,8 +514,23 @@ func (e *emitter) tests() string {
 		if fd == nil {
 			e.fail("test %s: no definition %s in the module", t.Name, t.Def)
 		}
+		run := e.runBy("H_Test", fd)
 		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(t.Name)+", Pure: "+fmt.Sprint(t.Pure)+
-			", Span: "+e.spanCode(t.Span)+", Fn: "+fd.ident+"}")
+			", Span: "+e.spanCode(t.Span)+", "+run+"}")
 	}
 	return "var " + testsIdent + " = []" + e.rt("Test") + "{\n" + strings.Join(items, ",\n") + ",\n}"
+}
+
+// runBy is the field of a test or a benchmark that holds its function: Async
+// when it requires Async, and Fn otherwise. handler is the type of the runner's
+// handler.
+func (e *emitter) runBy(handler string, fd *fundef) string {
+	if !requiresAsync(fd.sig.labels) {
+		return "Fn: " + fd.ident
+	}
+	var as []string
+	for _, l := range fd.sig.labels {
+		as = append(as, map[bool]string{true: "a", false: "h"}[headOf(l) == types.AsyncEffect])
+	}
+	return "Async: func(h *" + e.rt(handler) + ", a *" + e.rt("H_Async") + ") struct{} { return " + fd.ident + "(" + strings.Join(as, ", ") + ") }"
 }

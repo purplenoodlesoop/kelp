@@ -356,7 +356,7 @@ func (e *emitter) rowText(env *tenv, r *types.EffectRow) *keyText {
 		sort.Strings(constant)
 		var out []string
 		for i, s := range constant {
-			if i > 0 && s == constant[i-1] && !effectHasHandler(headName(s)) {
+			if i > 0 && s == constant[i-1] && headName(s) != (types.QName{}) {
 				continue
 			}
 			out = append(out, s)

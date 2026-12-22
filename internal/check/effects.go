@@ -22,6 +22,9 @@ func (c *checker) effectsOf(x *ctx, span diag.Span, row *types.EffectRow, fn cor
 	if row = ownRow(c.schemeOf(fn), row); row == nil || types.IsPure(row) {
 		return
 	}
+	if o := x.origin; o != nil && o.kind == originCallback {
+		o.performed = append(o.performed, performed{span, row})
+	}
 	c.defaultLiteralLabels(row, x.amb)
 	at := *x
 	c.include(x.b, row, x.amb, func(err error) { c.effectError(&at, span, row, fn, err) })
@@ -496,6 +499,9 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 	if lt == nil || types.ContainsError(lt) || types.ContainsError(x.amb) {
 		return
 	}
+	if o := x.origin; o != nil && o.callback != nil {
+		span = o.callback.where(lt, span)
+	}
 	shown := c.show(lt, x.amb)
 	label, amb := shown[0], shown[1]
 	isRowVar := false
@@ -541,9 +547,6 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 	case originGuard:
 		d = diag.Errorf(CodeUnhandledEffect, span, "a guard must be pure, but this performs %s", label).
 			WithNote("bind the value before the match, or test it in the body of the arm")
-	case originCallback:
-		d = diag.Errorf(CodeUnhandledEffect, span, "%s: a function passed to Go may perform only Go", what).
-			WithNote("handle %s inside the function", label)
 	case originExpected:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s: this function is expected to perform %s", what, onlyUnlessNothing(amb)).
 			WithRelated(o.span, "the function")
@@ -555,6 +558,25 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 		d = d.WithNote("effects of one name are told apart by their type arguments")
 	}
 	c.add(d)
+}
+
+// performed is an expression inside a function passed to Go and the effects
+// it performs.
+type performed struct {
+	span diag.Span
+	row  *types.EffectRow
+}
+
+// where returns the expression in the function that performs label, or span
+// when a nested function does.
+func (o *ambOrigin) where(label types.Type, span diag.Span) diag.Span {
+	for _, p := range o.performed {
+		r := types.ZonkRow(p.row)
+		if containsType(r.Labels, label) || r.Tail != nil && types.Equal(r.Tail, label) {
+			return p.span
+		}
+	}
+	return span
 }
 
 // addEffectFix adds an effect to a function's requirement brackets.

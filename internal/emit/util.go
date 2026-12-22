@@ -39,6 +39,19 @@ type lazy struct {
 	name string
 	text string
 	used bool
+	// decide, when set, gives the text at the first use: what the
+	// declaration itself needs is then used too.
+	decide func() string
+}
+
+func (l *lazy) use() {
+	if l.used {
+		return
+	}
+	l.used = true
+	if l.decide != nil {
+		l.text = l.decide()
+	}
 }
 
 // block is a list of Go statements; a statement may span several lines.

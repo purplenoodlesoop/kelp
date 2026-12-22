@@ -20,10 +20,16 @@ func isGoOpaque(t types.Type) bool {
 	if !ok {
 		return false
 	}
-	if _, ok := con.Name.GoPackage(); ok {
+	if _, ok := con.Name.GoPackage(); ok || types.IsChan(con.Name) {
 		return true
 	}
 	return con.Name.Module == types.GoModule || con.Name.IsGoExact()
+}
+
+func isChan(t types.Type) bool {
+	h, _ := types.Spine(types.Zonk(t))
+	con, ok := h.(*types.Con)
+	return ok && types.IsChan(con.Name)
 }
 
 // goTypeOfValue reports whether a receiver of a selector has a Go type,
@@ -47,6 +53,9 @@ func (c *checker) goRow(fn *types.GoFunc) *types.EffectRow {
 		if fail := c.effectByQ[types.FailEffect]; fail != nil {
 			row.Labels = append(row.Labels, types.Apply(effectCon(fail), types.GoError))
 		}
+	}
+	if fn != nil && fn.Context {
+		row.Labels = append(row.Labels, &types.Con{Name: types.AsyncEffect, Kind: types.KEffect})
 	}
 	return row
 }
@@ -355,9 +364,8 @@ func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 		}
 	}
 	if want := callbackType(gv); want != nil {
-		if lam, ok := stripParens(a).(*syntax.Lambda); ok && len(lam.Params) == len(want.Params) {
-			ce, _ := c.inferLambda(x, lam, want, &ambOrigin{kind: originCallback, span: a.Span()})
-			return ce
+		if lam, ok := stripParens(a).(*syntax.Lambda); ok && (len(lam.Params) == len(want.Params) || leavesContext(want, len(lam.Params))) {
+			return c.goLambda(x, lam, want, gv)
 		}
 	} else if gv.Kelp != nil && !isGoOpaque(gv.Kelp) && gv.Elem == nil {
 		return c.check(x, a, gv.Kelp)
@@ -392,6 +400,17 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 	if gv.Elem != nil && isArray(z) {
 		return c.goArrayArg(x, a, ce, z, gv)
 	}
+	if isChan(gv.Kelp) && isChan(z) && len(types.FreeMetas(z)) > 0 {
+		// "c = Chan.make(1)" whose elements only this call fixes: a channel
+		// may be passed as either of its sides.
+		_, want := types.Spine(types.Zonk(gv.Kelp))
+		_, have := types.Spine(z)
+		if err := c.supply.Unify(want[0], have[0]); err != nil {
+			c.mismatch(a.Span(), gv.Kelp, t, err)
+			return ce
+		}
+		return c.goArgTyped(x, a, ce, t, gv)
+	}
 	// A Go value is passed as it is where Go could assign it.
 	if isGoOpaque(z) && len(types.FreeMetas(z)) == 0 {
 		gt, target := goimport.ExactGoType(z), goimport.Exact(gv.Go)
@@ -413,28 +432,17 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 	if conv, ct, ok := c.fromGo(ce, z); ok {
 		ce, t = conv, ct
 	}
-	f := c.expectFunc(a.Span(), t, len(want.Params), "")
+	short := *want
+	if f, ok := types.Resolve(t).(*types.Func); ok && leavesContext(want, len(f.Params)) {
+		short.Params = want.Params[1:]
+	}
+	f := c.expectFunc(a.Span(), t, len(short.Params), "")
 	if f == nil {
 		return ce
 	}
-	report := func(err error) {
-		if ue, ok := err.(*types.UnifyError); ok && ue.Kind == types.MissingEffect && ue.LabelType != nil {
-			d := diag.Errorf(CodeUnhandledEffect, a.Span(), "a function passed to Go may perform only Go, but this one performs %s",
-				c.show(ue.LabelType)[0])
-			if gv.Func.Error {
-				d = diag.Errorf(CodeUnhandledEffect, a.Span(), "a function passed here may perform only Go and Fail<Go.Error>, but this one performs %s",
-					c.show(ue.LabelType)[0])
-			}
-			c.add(d)
-			return
-		}
-		c.mismatch(a.Span(), want, f, err)
-	}
-	if err := c.subtype(x, want, f, report); err != nil {
-		report(err)
-		return ce
-	}
-	return c.coerced(ce, want, f)
+	c.handedOver(x, a.Span(), gv, rowOf(f), nil)
+	short.Effects = f.Effects
+	return c.withContext(c.fits(x, a, ce, &short, f), &short, want)
 }
 
 // goArrayArg checks a Kelp array given to a slice parameter: the call gets a
@@ -494,6 +502,65 @@ func (c *checker) goAnyArg(x *ctx, span diag.Span, t types.Type) {
 	}
 	c.add(diag.Errorf(codeNotAssignable, span, "%s cannot be passed to a Go parameter of type any", what).
 		WithNote("only primitive values and Go values can be passed as any; convert the value first"))
+}
+
+// goLambda checks a function written where Go takes one, as want. What it
+// performs is worked out from its body, so that only one that requires Async
+// opens a scope for each call.
+func (c *checker) goLambda(x *ctx, lam *syntax.Lambda, want *types.Func, gv *types.GoValue) core.Expr {
+	own := &types.Func{Params: want.Params[len(want.Params)-len(lam.Params):], Result: want.Result, Effects: c.rowMeta()}
+	origin := &ambOrigin{kind: originCallback, span: lam.Span()}
+	ce, _ := c.inferLambda(x, lam, own, origin)
+	c.handedOver(x, lam.Span(), gv, own.Effects, origin)
+	return c.withContext(ce, own, want)
+}
+
+// leavesContext reports whether a function of n parameters may stand where
+// Go calls one as want, because it only leaves out a context that comes
+// first. The scope of the call is tied to that context all the same, and a Go
+// function that takes one first has it left out already.
+func leavesContext(want *types.Func, n int) bool {
+	if len(want.Params) != n+1 {
+		return false
+	}
+	con, ok := types.Resolve(want.Params[0]).(*types.Con)
+	return ok && con.Name == types.GoQName("context", "Context")
+}
+
+// withContext gives a function of type have the leading context parameter
+// that want has, if it left it out.
+func (c *checker) withContext(ce core.Expr, have, want *types.Func) core.Expr {
+	if len(have.Params) == len(want.Params) {
+		return ce
+	}
+	span := core.SpanOf(ce)
+	var lets []core.Stmt
+	call := &core.Call{Info: core.Info{Span: span, Type: have.Result}, Fn: c.letVar(&lets, "f", ce)}
+	lam := &core.Lambda{Info: core.Info{Span: span, Type: &types.Func{Params: want.Params, Result: have.Result, Effects: have.Effects}}, Body: call}
+	for i, t := range want.Params {
+		v := c.freshVar("a", t)
+		lam.Params = append(lam.Params, v)
+		if i > 0 {
+			call.Args = append(call.Args, &core.Local{Info: core.Info{Span: span, Type: t}, Var: v})
+		}
+	}
+	return &core.Block{Info: lam.Info, Stmts: lets, Result: lam}
+}
+
+// handedOver records that a function whose requirements are row is passed to
+// Go: Go calls it later, so what it requires beyond Go, Async and the failure
+// it may return is required here (SPEC.md section 9, "Functions passed to
+// Go"). lambda is the origin of the effects in its body, when it is written
+// in place.
+func (c *checker) handedOver(x *ctx, span diag.Span, gv *types.GoValue, row *types.EffectRow, lambda *ambOrigin) {
+	at := *x
+	at.origin = &ambOrigin{}
+	if x.origin != nil {
+		*at.origin = *x.origin
+	}
+	at.origin.callback = lambda
+	at.amb = &types.EffectRow{Labels: append(c.goRow(gv.Func).Labels, &types.Con{Name: types.AsyncEffect, Kind: types.KEffect}), Tail: x.amb}
+	c.effects(&at, span, row)
 }
 
 func (c *checker) goFieldRead(x *ctx, e *syntax.Select, obj *types.GoObject, recv core.Expr) (core.Expr, types.Type) {

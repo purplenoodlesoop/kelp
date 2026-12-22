@@ -106,6 +106,11 @@ type ambOrigin struct {
 	name string
 	span diag.Span
 	fn   *syntax.FuncDecl // the declaration, for fixes
+	// performed collects the effects in the body of a lambda passed to Go,
+	// and callback is that lambda where they become requirements of the
+	// function that passes it.
+	performed []performed
+	callback  *ambOrigin
 }
 
 func (b *body) want(k types.Constraint, slot *core.Dict, span diag.Span) {
@@ -213,8 +218,8 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 	case *syntax.Lambda:
 		if g, ok := c.goFormed(want); ok && g.Kind != types.GoArrayType {
 			if t, p, ok := c.kelpForm(g, false); ok {
-				if f, ok := t.(*types.Func); ok && len(f.Params) == len(e.Params) {
-					ce, _ := c.inferLambda(x, e, f, &ambOrigin{kind: originCallback, span: e.Span()})
+				if f, ok := t.(*types.Func); ok && (len(f.Params) == len(e.Params) || leavesContext(f, len(e.Params))) {
+					ce := c.goLambda(x, e, f, &p)
 					return &core.GoBuild{Info: core.Info{Span: e.Span(), Type: want}, Kind: core.GoConvert, Go: g, Base: ce, Plan: p, ToGo: true}
 				}
 			}

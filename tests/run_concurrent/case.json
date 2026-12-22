@@ -1,0 +1,9 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "(32, 2)\n[1, 4, 9, 16, 25]\nNone\nno\ninteger divide by zero at Main.kelp:49\n[Some(\"x\"), Some(\"y\"), None]\n1\nreleased\n",
+    "stderr": "",
+    "diagnostics": []
+  }
+}

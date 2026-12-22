@@ -52,7 +52,10 @@ func example.com/fixture/shapes.Bytes: Go.Bytes fn[Go](Go.Bytes)
     conv: (assert) -> (-)
     pure: no: parameter 1 has type []byte (a slice)
 
-func example.com/fixture/shapes.Chan: unavailable: result 1 (chan int): channel type chan int is not supported yet
+func example.com/fixture/shapes.Chan: Std.Chan.Chan<Go.Int> fn[Go]()
+    go:   func() chan int
+    conv: () -> (-)
+    pure: no: result 1 has type chan int (a channel)
 
 type example.com/fixture/shapes.Circle: example.com/fixture/shapes.Circle
   method (example.com/fixture/shapes.Circle).Area: Float fn[Go]()

@@ -1,0 +1,27 @@
+type Shape = Circle(Int radius) | Rect(Int width, Int height)
+
+opaque type Name(String)
+
+Name name(String text) {
+  Name(text)
+}
+
+String textOf(Name name) {
+  Name(text) = name
+  text
+}
+
+class Describe<a> {
+  String describe(a value)
+}
+
+instance Describe<Shape> {
+  describe(value) { _describe(value) }
+}
+
+String _describe(Shape shape) {
+  match shape {
+    Circle(radius) -> "circle of " ++ Show.show(radius),
+    Rect(width, height) -> Show.show(width) ++ " by " ++ Show.show(height)
+  }
+}

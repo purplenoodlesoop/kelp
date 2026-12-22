@@ -126,6 +126,54 @@
         "test": "numbersParseBackFromTheirText",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "instantsParseBackFromTheirText",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "addingAndElapsedAreInverse",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "textComesBackFromItsBytes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "bytesAppendSliceAndOrder",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "mapsKeepTheLastValueOfAKey",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "insertingAndRemovingFromMaps",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "setOperationsAgreeWithContains",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "sortedSetsStayInOrder",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

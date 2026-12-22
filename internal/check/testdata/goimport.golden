@@ -9,7 +9,7 @@
   (instance Std.Prelude.Show@go:net/http.Request net/http.Request
     (context)
     (supers)
-    (method #0 show (value#17) (lit String "request")))
+    (method #0 show (value#15) (lit String "request")))
   (def Main.main : fn[Go]() exported
     ()
     (block
@@ -87,9 +87,7 @@
     (handler#14)
     (block
       (do (gocall net/http.HandleFunc (lit String "/a") (global Main.ignore)))
-      (gocall net/http.HandleFunc
-        (lit String "/b")
-        (lambda (a#15 a#16) (call handler#14 a#15 a#16)))))
+      (gocall net/http.HandleFunc (lit String "/b") handler#14)))
   (foreign-data Std.Prelude.Result)
   (foreign-effects Std.Prelude.Fail Std.Prelude.Go)
   (foreign-classes Std.Prelude.Append Std.Prelude.Show))
