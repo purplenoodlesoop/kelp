@@ -55,7 +55,6 @@ let
   protoc-gen-kelp = buildProgram {
     src = ../tools/protoc-gen-kelp;
     name = "protoc-gen-kelp";
-    release = true;
   };
 
   # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations.
