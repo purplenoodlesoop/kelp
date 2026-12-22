@@ -420,7 +420,10 @@ Req    ::= Name | Name<Type, ...> | var
   nested in parameters and results too. A function type's brackets
   list effects and a row variable, not class constraints.
 - A record has no duplicate labels. Effect rows use scoped labels: duplicates are allowed and a handler removes the innermost matching one
-  (section 7, "Several effects of one name").
+  (section 7, "Several effects of one name"). `Go` and `Async` are the
+  exception: no program handles them, so needing one twice is needing it once.
+  `a withLogging[Go, r](a fn[r]() action)` therefore accepts an action that
+  itself requires `Go`, and its caller requires `Go` once.
 - A handler such as `try` removes an effect, so it states its rows in full:
   the parameter's row names the handled effect and a row variable, and the
   function requires only that variable.
@@ -1300,6 +1303,8 @@ Approved for now:
 - No GADTs, type families or higher-rank types.
 - No type holes and no type annotation on an expression; a typed binding
   does that.
+- `Time` has no calendar dates or time zones until a rewrite needs them; Go's
+  `time` package serves meanwhile.
 - No local mutable variables or mutable arrays; the compiler's in-place
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
@@ -1446,7 +1451,8 @@ underneath where the Go function is pure.
   `Set` are written in Kelp on one native array primitive; natives never take
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.
-- `Time` has durations, instants and an effect `Clock`; `Random` is an effect
+- `Time` has durations, instants, RFC 3339 text and an effect `Clock`.
+  Calendar dates and time zones are added when the first rewrite needs them; `Random` is an effect
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a

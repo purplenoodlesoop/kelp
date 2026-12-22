@@ -636,3 +636,13 @@ its README lists them. What it changed in `SPEC.md`:
 | What a benchmark is unspecified | A function that requires `Bench` |
 
 Making fixed-size Go arrays is decided with stage 4.
+
+## Duplicates of `Go` and `Async`, and dates, 2026-12-22
+
+Ruled on by the owner, each as recommended:
+
+1. A row counts `Go` and `Async` once however often they occur, since nothing
+   handles them. Before, `a f[Go, r](a fn[r]() action)` rejected an action that
+   used `Go`. Every other effect keeps scoped duplicates.
+2. `Time` starts without calendar dates and time zones; they are added when the
+   first rewrite needs them.
