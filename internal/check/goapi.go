@@ -6,6 +6,7 @@ import (
 	"kelp/internal/goimport"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
+	"slices"
 )
 
 // goTypeOf maps a Kelp type to the Go type of its values, as the importer
@@ -114,7 +115,7 @@ func (c *checker) goMemberValue(x *ctx, g *goImportInfo, q *syntax.QualName, spa
 		if obj.Untyped {
 			return c.goConst(x, obj, span)
 		}
-		if obj.Kind == types.GoObjVar {
+		if obj.Kind == types.GoObjVar && !obj.Constant {
 			c.effects(x, span, c.goRow(nil))
 		}
 		t := obj.Value.Kelp
@@ -197,7 +198,7 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 	c.useHint(hint, goResult(fn))
 	args := make([]core.Expr, len(e.Args))
 	for i, a := range e.Args {
-		if i < len(fn.Params) && fn.Params[i].Elem != nil && (fn.PureCopied || fn.PureFresh) {
+		if (fn.PureCopied || fn.PureFresh) && slices.Contains(fn.Slices, i) {
 			c.offerSlice(argCall(e, i))
 		}
 		args[i] = c.goArg(x, a.Value, goParam(fn, i))
@@ -209,13 +210,16 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 // goCalled finishes a call whose arguments are checked: its requirements
 // and its result.
 func (c *checker) goCalled(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.Expr, args []core.Expr) (core.Expr, types.Type) {
-	fresh := obj.Func.PureFresh && c.slices.read == e
+	_, offered := c.slices.offered[e]
+	fresh := obj.Func.PureFresh && (offered || c.slices.read == e)
 	if fn := obj.Func; !fn.Pure && (fn.PureCopied || fresh) && c.givesCopies(obj, e, args) {
 		o, f := *obj, *fn
 		f.Pure = true
 		o.Func = &f
 		obj = &o
-		if fresh {
+		if offered {
+			c.slices.made[e] = &f
+		} else if fresh {
 			c.slices.pure = e
 		}
 	} else {
@@ -227,11 +231,12 @@ func (c *checker) goCalled(x *ctx, e *syntax.Call, obj *types.GoObject, recv cor
 }
 
 // givesCopies reports whether a call gives a Kelp array, or a slice made for
-// it (goSlices), to every slice parameter and has type arguments whose values never change, so that
-// nothing the function sees can change (GoFunc.PureCopied).
+// it (goSlices), to every slice parameter and has type arguments whose values
+// never change, so that nothing the function sees can change
+// (GoFunc.PureCopied).
 func (c *checker) givesCopies(obj *types.GoObject, e *syntax.Call, args []core.Expr) bool {
-	for i := range obj.Func.Params {
-		if obj.Func.Params[i].Elem != nil && !isArray(core.TypeOf(args[i])) && !c.slices.made[argCall(e, i)] {
+	for _, i := range obj.Func.Slices {
+		if _, made := c.slices.made[argCall(e, i)]; !made && !isArray(core.TypeOf(args[i])) {
 			return false
 		}
 	}

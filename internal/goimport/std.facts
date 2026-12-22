@@ -143,3 +143,8 @@ crypto/sha1.Sum func(data []byte) [20]byte: pure, read-only data  # a hash of th
 crypto/md5.Sum func(data []byte) [16]byte: pure, read-only data  # a hash of the bytes; the assembly behind it only reads them
 encoding/json.Unmarshal func(data []byte, v any) error: read-only data  # decoding copies what it keeps
 unique.Make func(T) unique.Handle[T]: pure  # equal values give equal handles; the table behind it keeps a copy that nothing writes
+encoding/base64.Encoding type struct{encode [64]byte; decodeMap [256]uint8; padChar rune; strict bool}: read-only  # only NewEncoding, WithPadding and Strict write one, each its own before returning it
+encoding/base32.Encoding type struct{encode [32]byte; decodeMap [256]uint8; padChar rune}: read-only  # only NewEncoding and WithPadding write one, each its own before returning it
+crypto/ed25519.Sign func(privateKey crypto/ed25519.PrivateKey, message []byte) []byte: pure, read-only privateKey, read-only message  # signatures have no random part; the assembly behind it only reads them
+crypto/ed25519.Verify func(publicKey crypto/ed25519.PublicKey, message []byte, sig []byte) bool: pure, read-only publicKey, read-only message, read-only sig  # arithmetic on the bytes; the assembly behind it only reads them
+crypto/ed25519.NewKeyFromSeed func(seed []byte) crypto/ed25519.PrivateKey: pure, read-only seed  # arithmetic on the bytes, into a new key

@@ -167,3 +167,43 @@ func WithReader(n int) ([]int, func() int) {
 	xs := Digits(n)
 	return xs, func() int { return xs[0] }
 }
+
+// Unchanging is what facts can call read-only: once made, nobody writes one.
+type Unchanging struct{ table [4]int }
+
+func NewUnchanging(n int) *Unchanging {
+	u := new(Unchanging)
+	for i := range u.table {
+		u.table[i] = n * i
+	}
+	return u
+}
+
+func (u Unchanging) Next() *Unchanging { u.table[0]++; return &u }
+
+func (u *Unchanging) At(i int) int { return u.table[i] }
+
+func (u *Unchanging) Total(xs []int) int { return Sum(xs) * u.table[1] }
+
+// Table hands out the memory itself.
+func (u *Unchanging) Table(n int) []int { return u.table[:n] }
+
+// Poke makes the fact a lie.
+func (u *Unchanging) Poke(n int) { u.table[0] = n }
+
+func PokeOwn(n int) int { u := NewUnchanging(n); u.Poke(n); return u.At(0) }
+
+func poke(u *Unchanging, n int) { u.table[0] = n }
+
+func PokeGiven(u *Unchanging, n int) int { poke(u, n); return n }
+
+var Fixed = NewUnchanging(3)
+
+func FromFixed(i int) int { return Fixed.At(i) }
+
+// Named slices are slices.
+type Numbers []int
+
+func SumNumbers(xs Numbers) int { return Sum(xs) }
+
+func (p Point) Scaled(xs []int) int { return p.X * Sum(xs) }

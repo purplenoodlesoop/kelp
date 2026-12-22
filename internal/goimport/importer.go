@@ -437,6 +437,8 @@ func (r *Real) objects(path string, st *pkgState) {
 		if o.Kind == types.GoObjFunc && t != nil {
 			applyVerdict(o, t.fn(m.Name))
 		}
+		// One that is read as a pointer to it is not a value.
+		o.Constant = o.Kind == types.GoObjVar && !o.Addr && t != nil && t.Constant[m.Name]
 		members[m.Name] = o
 		list = append(list, o)
 	}
@@ -603,8 +605,12 @@ func (r *Real) Selector(recv types.GoType, name string) (*types.GoObject, error)
 				if t := r.pure[root]; t != nil {
 					v = t.method(d.key(), name)
 				}
-				if recv.Kind == types.GoPointerType && v.Pure {
-					v = verdict{Why: "the receiver is a pointer (" + recv.String() + "), not an immutable value", BodyPure: true}
+				if recv.Kind == types.GoPointerType && !r.planner.Facts.is(factKey(recv.Elem.Pkg, "", recv.Elem.Name), factReadOnly, -1) {
+					// What the pointer points to can change between two calls.
+					v.Copied, v.Fresh = false, false
+					if v.Pure {
+						v = verdict{Why: "the receiver is a pointer (" + recv.String() + "), not an immutable value", BodyPure: true}
+					}
 				}
 				applyVerdict(o, v)
 			}

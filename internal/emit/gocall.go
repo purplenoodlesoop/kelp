@@ -693,7 +693,7 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 	} else {
 		code = addr + code
 	}
-	isPure := o.Kind == types.GoObjConst
+	isPure := o.Kind == types.GoObjConst || o.Constant
 	v := o.Value
 	if text, err := strconv.Unquote(o.Const); isPure && err == nil && utf8.ValidString(text) {
 		return pure(code)

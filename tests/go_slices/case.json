@@ -17,6 +17,12 @@
       },
       {
         "module": "Main",
+        "test": "combines",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "addresses",
         "pure": true,
         "status": "pass"

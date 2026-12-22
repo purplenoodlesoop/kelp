@@ -1,6 +1,7 @@
 // A Go slice that has a name, or that Go may keep, needs `Go`.
 
 import Std.Go
+import go "crypto/ed25519" as Ed25519
 import go "encoding/hex" as Hex
 import go "os" as Os
 import go "strings" as Strings
@@ -21,4 +22,14 @@ Go.Slice<String> handedOut(String text) {
 
 Array<String> notItsOwn() {
   Go.sliceToArray(Os.Environ())
+}
+
+// A slice of a named type can change as well.
+Bool ofNamedType(Ed25519.PublicKey key) {
+  Ed25519.Verify(key, Go.stringToBytes("message"), Go.stringToBytes("signature"))
+}
+
+// What a call that needs Go is given is not made for a pure one.
+String notACopy(String digits) {
+  Strings.Join(Os.Args, Go.bytesToString(Go.stringToBytes(digits)))
 }

@@ -39,7 +39,10 @@ import (
 //	                function of this func type
 //	read-only name  the function does not write to the parameter called name
 //	                (for a method, read-only alone is about the receiver)
-//	read-only       the variable is never written after initialization
+//	read-only       the variable is never written after initialization; or no
+//	                value of the struct type is written once the function that
+//	                made it has returned, so that a pointer to one counts as
+//	                an immutable value
 //
 // The justification is required.
 
@@ -62,7 +65,7 @@ type memberKind uint8
 const (
 	memberFunc memberKind = iota
 	memberVar             // a package variable or a struct field
-	memberType            // a named func type
+	memberType            // a named func or struct type
 )
 
 // fact is one fact of an entry. Param is the index of the parameter it is
@@ -164,6 +167,16 @@ func (l *factList) of(f *gotypes.Func) *factEntry {
 	return l.byName[f.Origin().FullName()]
 }
 
+// readOnlyType reports whether t is a type declared read-only.
+func (l *factList) readOnlyType(t gotypes.Type) bool {
+	n, ok := gotypes.Unalias(t).(*gotypes.Named)
+	if l == nil || !ok || n.Obj().Pkg() == nil {
+		return false
+	}
+	e := l.byName[n.Obj().Pkg().Path()+"."+n.Obj().Name()]
+	return e != nil && e.Kind == memberType && e.has(factReadOnly, -1)
+}
+
 // readOnlyParams returns the parameters, receiver not counted, that f is
 // declared not to write to.
 func (l *factList) readOnlyParams(f *gotypes.Func) []int {
@@ -244,15 +257,15 @@ func parseFact(body string) (factEntry, string) {
 	switch {
 	case strings.HasPrefix(sig, "var "):
 		e.Kind, sig = memberVar, strings.TrimSpace(strings.TrimPrefix(sig, "var "))
-	case strings.HasPrefix(sig, "type func("):
+	case strings.HasPrefix(sig, "type func("), strings.HasPrefix(sig, "type struct{"):
 		e.Kind, sig = memberType, strings.TrimPrefix(sig, "type ")
 	case strings.HasPrefix(sig, "func("):
 	case sig == "":
-		return e, fmt.Sprintf("missing signature after %s: write it as func(...) results, var T for a variable or field, or type func(...) for a func type", name)
+		return e, fmt.Sprintf("missing signature after %s: write it as func(...) results, var T for a variable or field, type func(...) for a func type, or type struct{...} for a struct type", name)
 	default:
-		return e, fmt.Sprintf("the signature must start with func(, var or type func(, not %q", sig)
+		return e, fmt.Sprintf("the signature must start with func(, var, type func( or type struct{, not %q", sig)
 	}
-	if e.Kind == memberVar {
+	if !strings.HasPrefix(sig, "func(") || e.Kind == memberVar {
 		e.Sig = sig
 	} else {
 		e.Sig, e.Params = splitNames(sig)
@@ -289,19 +302,24 @@ func (e *factEntry) fits(f fact) string {
 	case factPure, factErrorValue:
 		ok = e.Kind == memberFunc && f.Param < 0
 	case factNullable:
-		ok = e.Kind == memberType == (f.Param >= 0)
+		ok = e.Kind == memberType == (f.Param >= 0) && !e.isStruct()
 	case factReadOnly:
 		if e.Kind == memberFunc && f.Param < 0 && e.Recv == "" {
 			return "read-only needs the name of the parameter the function does not write to: read-only p"
 		}
-		ok = e.Kind == memberFunc || e.Kind == memberVar && e.Recv == "" && f.Param < 0
+		ok = e.Kind == memberFunc || e.Kind == memberVar && e.Recv == "" && f.Param < 0 || e.isStruct()
 	default:
 		return fmt.Sprintf("unknown fact %q: write pure, error-value, nullable or read-only", f.Kind)
 	}
 	if !ok {
-		return fmt.Sprintf("the fact %s cannot be stated of %s", f.Kind, map[memberKind]string{memberFunc: "a function this way", memberVar: "a variable or field", memberType: "a func type this way"}[e.Kind])
+		return fmt.Sprintf("the fact %s cannot be stated of %s", f.Kind, map[memberKind]string{memberFunc: "a function this way", memberVar: "a variable or field", memberType: "a type this way"}[e.Kind])
 	}
 	return ""
+}
+
+// isStruct reports whether the entry is about a struct type.
+func (e *factEntry) isStruct() bool {
+	return e.Kind == memberType && strings.HasPrefix(e.Sig, "struct{")
 }
 
 // splitNames separates the parameter names of a signature from its types:
@@ -457,12 +475,14 @@ func lookupEntry(pkg *gotypes.Package, e *factEntry) (gotypes.Object, string) {
 	case *gotypes.Var:
 		kind, write = memberVar, "a variable: write it as %s var %s"
 	case *gotypes.TypeName:
-		if _, ok := o.Type().Underlying().(*gotypes.Signature); !ok {
-			return nil, fmt.Sprintf("%s is a type, and only func types have facts", e.FullName())
+		switch o.Type().Underlying().(type) {
+		case *gotypes.Signature, *gotypes.Struct:
+		default:
+			return nil, fmt.Sprintf("%s is a type, and only func and struct types have facts", e.FullName())
 		}
-		kind, write = memberType, "a func type: write it as %s type %s"
+		kind, write = memberType, "a type: write it as %s type %s"
 	default:
-		return nil, fmt.Sprintf("%s is neither a function, a variable nor a func type", e.FullName())
+		return nil, fmt.Sprintf("%s is neither a function, a variable nor a type", e.FullName())
 	}
 	if kind != e.Kind {
 		return nil, fmt.Sprintf("%s is "+write, e.FullName(), e.FullName(), canonicalSig(obj))
@@ -529,6 +549,13 @@ func validateEntry(pkgs map[string]*gotypes.Package, e *factEntry) (diag.Code, s
 			}
 			if name := ps.At(f.Param).Name(); name != "" && name != "_" && name != e.Params[f.Param] {
 				return CodeFactSignature, fmt.Sprintf("parameter %d of %s is called %s, not %s", f.Param+1, e.FullName(), ps.At(f.Param).Name(), e.Params[f.Param])
+			}
+		}
+	}
+	if st, ok := obj.Type().Underlying().(*gotypes.Struct); ok && e.isStruct() {
+		for i := range st.NumFields() {
+			if f := st.Field(i); f.Exported() {
+				return CodeFactSignature, fmt.Sprintf("%s cannot be read-only: anybody can write its field %s", e.FullName(), f.Name())
 			}
 		}
 	}

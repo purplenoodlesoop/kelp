@@ -4,8 +4,11 @@
 import Std.Bytes
 import Std.Go
 import go "bytes" as GoBytes
+import go "encoding/base64" as Base64
 import go "encoding/hex" as Hex
+import go "io" as Io
 import go "net/netip" as Netip
+import go "slices" as Slices
 import go "strings" as Strings
 
 String hex(String text) {
@@ -24,6 +27,23 @@ Bytes.Bytes upper(Bytes.Bytes text) {
   Go.toBytes(GoBytes.ToUpper(Go.fromBytes(text)))
 }
 
+// A slice made by one Go function for another.
+String encodedUpper(Bytes.Bytes text) {
+  Base64.StdEncoding.EncodeToString(GoBytes.ToUpper(Go.fromBytes(text)))
+}
+
+// A Go variable that nothing changes, and what comes of it.
+String endOfFile = Go.errorMessage(Io.EOF)
+
+String unpadded(String text) {
+  Base64.RawStdEncoding.Strict().EncodeToString(Go.stringToBytes(text))
+}
+
+// Compact writes to the slice it is given, which here is a copy of its own.
+Array<Int> compact(Array<Int> numbers) {
+  Go.sliceToArray(Slices.Compact(Slices.Clone(Go.arrayToSlice(numbers))))
+}
+
 reads[Test]() {
   Test.assertEqual(["a", "b"], words(" a  b "))
   Test.assertEqual("kelp", unhexOr(hex("kelp"), "bad"))
@@ -34,6 +54,15 @@ reads[Test]() {
 
 readsWhatItMakes[Test]() {
   Test.assertEqual(Bytes.fromString("KELP"), upper(Bytes.fromString("kelp")))
+}
+
+combines[Test]() {
+  Test.assertEqual("S0VMUA==", encodedUpper(Bytes.fromString("kelp")))
+  Test.assertEqual("a2VscA", unpadded("kelp"))
+  Test.assertEqual("EOF", endOfFile)
+  numbers = [1, 1, 2]
+  Test.assertEqual([1, 2], compact(numbers))
+  Test.assertEqual([1, 1, 2], numbers)
 }
 
 addresses[Test]() {

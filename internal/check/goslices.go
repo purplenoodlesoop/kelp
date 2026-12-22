@@ -13,15 +13,19 @@ import (
 //	Go.toBytes(Hex.DecodeString(text))        the slice is made by the call and read at once
 //	Hex.EncodeToString(Go.fromBytes(bytes))   the slice is made for the call
 //
+// They combine: a slice that one Go function makes may be made for another.
+//
 // The first needs a function whose result is proved to be of its own making
 // (GoFunc.PureFresh), the second one that is pure when its slices are copies.
 type goSlices struct {
 	// read is the call whose result is being read, pure the last such call
 	// that was found to be pure.
 	read, pure *syntax.Call
-	// offered holds arguments for which a slice may be made, made those that
-	// are one, whose requirement of Go waits for the call.
-	offered, made map[*syntax.Call]bool
+	// offered holds arguments for which a slice may be made. made holds those
+	// that are one, whose requirement of Go waits for the call, with the Go
+	// function that makes it, or nil for one of Std.Go.
+	offered map[*syntax.Call]bool
+	made    map[*syntax.Call]*types.GoFunc
 }
 
 var (
@@ -69,7 +73,7 @@ func (c *checker) offerSlice(call *syntax.Call) {
 		return
 	}
 	if c.slices.offered == nil {
-		c.slices.offered, c.slices.made = map[*syntax.Call]bool{}, map[*syntax.Call]bool{}
+		c.slices.offered, c.slices.made = map[*syntax.Call]bool{}, map[*syntax.Call]*types.GoFunc{}
 	}
 	c.slices.offered[call] = true
 }
@@ -80,7 +84,7 @@ func (c *checker) makesSlice(fn core.Expr, e *syntax.Call) bool {
 	if !c.slices.offered[e] || !sliceMakers[stdGoName(fn)] {
 		return false
 	}
-	c.slices.made[e] = true
+	c.slices.made[e] = nil
 	return true
 }
 
@@ -88,7 +92,11 @@ func (c *checker) makesSlice(fn core.Expr, e *syntax.Call) bool {
 // turned out not to be pure.
 func (c *checker) goSlicesKept(x *ctx, e *syntax.Call) {
 	for i := range e.Args {
-		if call := argCall(e, i); c.slices.made[call] {
+		call := argCall(e, i)
+		if fn, ok := c.slices.made[call]; ok {
+			if fn != nil {
+				fn.Pure = false
+			}
 			c.effects(x, call.Span(), c.goRow(nil))
 		}
 	}
