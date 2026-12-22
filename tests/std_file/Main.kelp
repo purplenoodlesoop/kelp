@@ -2,13 +2,13 @@
 // in a temporary folder.
 
 import Std.Array
+import Std.Bytes (Bytes)
 import Std.File (FileError, FileInfo)
 import Std.Go
 import Std.Time (Clock)
 
 import go "os" as Os
 import go "os/exec" as Exec
-import go "encoding/hex" as Hex
 import go "time" as GoTime
 
 // The result of an action on files, or the line of its error.
@@ -84,6 +84,50 @@ Int sizeOf(FileInfo info) {
   info.size
 }
 
+bytesAreKeptAsTheyAre[Test, Go]() {
+  inFolder((folder) -> {
+    path = folder ++ "/bytes"
+    File.writeBytes(path, Bytes.fromArray([0, 104, 255, 10, 13]))
+    Test.assertEqual(Bytes.fromArray([0, 104, 255, 10, 13]), File.readBytes(path))
+    File.writeBytes(path, Bytes.fromString("hé"))
+    Test.assertEqual("hé", File.read(path))
+    File.writeBytes(path, Empty.empty())
+    Test.assertEqual(Bytes.fromArray([]), File.readBytes(path))
+  })
+}
+
+manyBytes[Test, Go]() {
+  inFolder((folder) -> {
+    bytes = Bytes.fromString(doubled("0123456789abcdef", 18))
+    File.writeBytes(folder ++ "/large", bytes)
+    Test.assert(File.readBytes(folder ++ "/large") == bytes)
+  })
+}
+
+bytesFailAsTextDoes[Test, Go]() {
+  inFolder((folder) -> {
+    missing = folder ++ "/missing"
+    deeper = missing ++ "/file"
+    Test.assertEqual(FileNotFound(path = missing), errorOf(() -> File.readBytes(missing)))
+    Test.assertEqual(
+      FileNotFound(path = deeper),
+      errorOf(() -> File.writeBytes(deeper, Empty.empty()))
+    )
+    Test.assertEqual(
+      FileFailed(path = folder, message = "is a directory"),
+      errorOf(() -> File.readBytes(folder))
+    )
+    secret = folder ++ "/secret"
+    File.write(secret, "x")
+    mode(secret, "000")
+    Test.assertEqual(FileDenied(path = secret), errorOf(() -> File.readBytes(secret)))
+    Test.assertEqual(
+      FileDenied(path = secret),
+      errorOf(() -> File.writeBytes(secret, Empty.empty()))
+    )
+  })
+}
+
 whatIsMissing[Test, Go]() {
   inFolder((folder) -> {
     missing = folder ++ "/missing"
@@ -129,10 +173,7 @@ whatIsDenied[Test, Go]() {
 bytesThatAreNotText[Test, Go]() {
   inFolder((folder) -> {
     path = folder ++ "/binary"
-    match try(() -> Os.WriteFile(path, Hex.DecodeString("68ff00"), Os.ModePerm)) {
-      Ok(_) -> (),
-      Err(error) -> unreachable(Go.errorMessage(error))
-    }
+    File.writeBytes(path, Bytes.fromArray([104, 255, 0]))
     Test.assertEqual(FileNotText(path = path), errorOf(() -> File.read(path)))
     File.write(path, "a\0b")
     Test.assertEqual("a\0b", File.read(path))

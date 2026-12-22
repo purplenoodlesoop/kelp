@@ -2,6 +2,8 @@
 ///
 /// When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope and cleanup runs;
 /// see `Task`. Otherwise a signal ends the process at once.
+///
+/// In arguments, variables and input that are not UTF-8, each invalid byte becomes U+FFFD.
 
 /// The arguments after the program's name.
 Array<String> arguments[Go]()
@@ -30,7 +32,8 @@ Option<String> readLine[Go]() {
 String readAll[Go]()
 
 /// Ends the program at once with this status. Other tasks stop where they are and `using` releases
-/// nothing, so return from `main` where that matters.
+/// nothing, so return from `main` where that matters. Unix keeps only the low 8 bits of a status,
+/// so 256 reads as success.
 a exit[Go](Int code)
 
 // Natives, in rt/process.go. A native cannot return an Option, so what may be
