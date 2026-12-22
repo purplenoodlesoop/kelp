@@ -181,6 +181,9 @@ upWhenAnswering200[Test]() {
 
 ## Things that bite
 
+- In a `Lib` module, a pure call the compiler cannot prove may be declared with
+  `Go.pure("why it is", () -> ...)`, which removes `Go`. State a true reason: a
+  wrong one gives wrong results from caches.
 - A Go call needs `Go` unless proved pure, and a `(T, error)` function
   `Fail<Go.Error>`.
 - A nil pointer, interface or function result crashes with the Go function's

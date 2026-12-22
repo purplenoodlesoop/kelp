@@ -304,6 +304,7 @@ renaming[Test]() {
   handler; `Fail<e>`, `State<s>`, `Test`, `Bench`. From the library: `Clock` (`Time.runClock`), `Random`
   (`Random.run`, `Random.runSeeded`).
 - `type Storage = [Users, Fail<Missing>]` names a set of effects for brackets.
+  A type can take such a set as an argument: `Route<[Users, Go]>`, `Route<[]>`.
 
 ## Failure
 
@@ -355,8 +356,9 @@ A method is always called through its class: `Show.show(x)`,
 **`Eq`, `Ord`, `Show` and `Hash` are derived** for every declared type, tuple and
 record whose parts have them: nothing to write. `Ord` follows the order of the
 variants and fields, and `Show` prints a value as it is written. Not derived:
-opaque types (write what they need), a type holding a function, and `Hash` of a
-type holding a `Float`. An instance you write takes precedence.
+opaque types, a type holding a function, and `Hash` of a type holding a
+`Float`. An instance you write takes precedence. For an opaque type whose derived
+instance is right, state it without a body: `instance Eq<Token>`.
 
 ```kelp
 // `==` and `<` are derived; `Show` is written here to print it differently.
