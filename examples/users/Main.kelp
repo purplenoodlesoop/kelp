@@ -1,16 +1,16 @@
-// Creates and renames users in memory and prints what happened.
+/// Creates and renames users in memory and prints what happened.
 
 import Std.Array
-import go "fmt" as Fmt
+import Std.Process
 import Users (User, UsersRepository)
 import InMemory
 
 main[Go]() {
-  (result, users) = InMemory.runInMemory([], () -> try(() -> setup()))
-  say(describe(result))
-  say("users in the store: " ++ Show.show(Array.length(users)))
+  (result, users) = InMemory.runInMemory([], () -> try(setup))
+  Process.print(describe(result))
+  Process.print("users in the store: ${Array.length(users)}")
   (failed, _) = InMemory.runInMemory(users, () -> try(() -> Users.create("2", "Bea")))
-  say(describe(failed))
+  Process.print(describe(failed))
 }
 
 User setup[UsersRepository, Fail<String>]() {
@@ -21,14 +21,7 @@ User setup[UsersRepository, Fail<String>]() {
 
 String describe(Result<String, User> result) {
   match result {
-    Ok(user) -> "ok: " ++ user.id ++ " is " ++ user.name,
-    Err(message) -> "failed: " ++ message
-  }
-}
-
-say[Go](String line) {
-  match try(() -> Fmt.Println(line)) {
-    Ok(_) -> (),
-    Err(_) -> ()
+    Ok(user) -> "ok: ${user.id} is ${user.name}",
+    Err(message) -> "failed: ${message}"
   }
 }

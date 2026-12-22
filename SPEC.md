@@ -577,8 +577,9 @@ Further rules:
   The same holds for an explicit `fromInt`; the conversions that return
   `Option` are the safe way to narrow.
 - Numeric conversions are explicit functions named for the target type:
-  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds; narrowing
-  and `Float.truncate(x)` return an `Option`.
+  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds, and
+  every type has it for each smaller type that always fits, `UInt32.fromUInt16(x)`;
+  narrowing and `Float.truncate(x)` return an `Option`.
 - Integer arithmetic wraps on overflow. Integer division truncates toward
   zero and its corner cases wrap, as in Go. Division by zero with `/` or `%`
   crashes (section 15) with a message and location. `Int.divide` and
@@ -1250,8 +1251,10 @@ the operations.
 - **Once.** `serve` serves once: a second call of it is a crash of the library.
 - **The package** holds all its generated code, in its directory `internal`, and is
   part of the Go module that the directory belongs to, which must require the Go
-  modules that the library uses. The directory names the package. It must be new,
-  empty, or an earlier library, which is replaced.
+  modules that the library uses. The `go` line of that module may name an older
+  version of the language; the Go that builds it must be 1.23 or newer. The
+  directory names the package. It must be new, empty, or an earlier library, which
+  is replaced.
 - **C.** With `--c wg` the package also exports C functions, `wgSetNetwork`, for the
   operations on text, numbers and `Bool`, and holds their header, `edge.h`, which
   names the others too. A text is UTF-8 and ends with a zero byte; one that is returned
@@ -1929,7 +1932,9 @@ underneath where the Go function is pure.
   only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
   takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
-  matters; `orFail(option, error)` turns the first into the second.
+  matters; `orFail(option, error)` turns the first into the second. `orRaise(result)`
+  turns a `Result` back into a failure, as `try` turns a failure into one, and
+  `toOption(result)` forgets the error.
 - Loops go through the class, `Foldable.fold(items, ...)`, and an empty
   collection is `Empty.empty()`.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.

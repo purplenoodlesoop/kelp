@@ -1,8 +1,8 @@
-// An in-memory handler for UsersRepository, built on the State effect: the
-// store is an array of users threaded through runState.
+/// Keeps the users in memory, for tests and for trying things out.
 
 import Users (User, UsersRepository)
 
+/// Runs the action on these users, and returns its result with the users it left.
 (a, Array<User>) runInMemory[r](Array<User> initial, a fn[UsersRepository, r]() action) {
   runState(initial, () -> match action() {
     UsersRepository.find(id) -> lookup(State.get(), id),
@@ -15,8 +15,9 @@ Option<User> lookup(Array<User> users, String id) {
 }
 
 Array<User> _upsert(Array<User> users, User user) {
-  match lookup(users, user.id) {
-    Some(_) -> Functor.map(users, (old) -> if old.id == user.id { user } else { old }),
-    None -> users ++ [user]
+  if lookup(users, user.id) == None {
+    users ++ [user]
+  } else {
+    Functor.map(users, (old) -> if old.id == user.id { user } else { old })
   }
 }
