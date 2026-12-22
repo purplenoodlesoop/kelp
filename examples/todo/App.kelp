@@ -3,20 +3,20 @@
 
 import Std.Array
 import Std.String
-import Std.Time (Clock, Instant)
+import Std.Time (Clock, Date, Zone)
 import Command (Command)
 import Store (TaskStore)
 import Todo (Counts, Task, TaskError)
 
-/// The text the command prints.
-String perform[TaskStore, Clock, Fail<TaskError>](Command command) {
+/// The text the command prints. The zone says which day it is.
+String perform[TaskStore, Clock, Fail<TaskError>](Command command, Zone zone) {
   match command {
     Command.Add(title, due) -> {
       (tasks, task) = Todo.add(TaskStore.load(), title, Clock.now(), due)
       TaskStore.save(tasks)
       "added ${task.id}: ${task.title}"
     },
-    Command.ShowList(all) -> listing(TaskStore.load(), all, Clock.now()),
+    Command.ShowList(all) -> listing(TaskStore.load(), all, Time.today(zone)),
     Command.Complete(id) -> {
       (tasks, task) = Todo.complete(TaskStore.load(), id, Clock.now())
       TaskStore.save(tasks)
@@ -33,32 +33,32 @@ String perform[TaskStore, Clock, Fail<TaskError>](Command command) {
       "removed ${count} done"
     },
     Command.Stats -> {
-      counts = Todo.count(TaskStore.load(), Clock.now())
+      counts = Todo.count(TaskStore.load(), Time.today(zone))
       "${counts.open} open (${counts.overdue} overdue), ${counts.done} done"
     },
     Command.Help -> Command.usage
   }
 }
 
-String listing(Array<Task> tasks, Bool all, Instant now) {
+String listing(Array<Task> tasks, Bool all, Date today) {
   shown = Array.filter(Todo.ordered(tasks), (task) -> all || Todo.isOpen(task))
   if Array.isEmpty(shown) {
     "nothing to do"
   } else {
     width =
       Foldable.fold(shown, 1, (width, task) -> Ord.max(width, String.length(Show.show(task.id))))
-    String.join(Functor.map(shown, (task) -> line(task, width, now)), "\n")
+    String.join(Functor.map(shown, (task) -> line(task, width, today)), "\n")
   }
 }
 
 // `  3  [ ]  2026-12-24  buy milk  (overdue)`
-String line(Task task, Int width, Instant now) {
+String line(Task task, Int width, Date today) {
   number = String.padStart(Show.show(task.id), width, ' ')
   mark = if Todo.isOpen(task) { " " } else { "x" }
   day = match task.due {
-    Some(due) -> Command.formatDay(due),
+    Some(due) -> Time.formatDate(due),
     None -> "          "
   }
-  late = if Todo.isOverdue(task, now) { "  (overdue)" } else { "" }
+  late = if Todo.isOverdue(task, today) { "  (overdue)" } else { "" }
   "${number}  [${mark}]  ${day}  ${task.title}${late}"
 }
