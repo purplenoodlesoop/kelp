@@ -165,13 +165,22 @@ func Exact(t types.GoType) types.GoType {
 }
 
 // ValuePlan returns the plan by which a Go value of type t, found by a type
-// test, becomes a Kelp value.
-func ValuePlan(t types.GoType) (*types.GoValue, error) {
-	v, err := zeroPlanner.value(t, fromGo, false)
-	if err != nil {
-		return nil, err
+// test for the Kelp type want, becomes a value of that type. A test for Int
+// finds a Go int as well as an int64, and one for UInt64 a uint: Kelp makes no
+// difference between them in parameters and results either.
+func ValuePlan(t types.GoType, want types.Type) *types.GoValue {
+	v := &types.GoValue{Go: t, Kelp: want}
+	v.NilCheck = nilable(&t)
+	switch {
+	case t.Kind != types.GoBasicType:
+	case t.Rune:
+		v.Conv = types.ConvCharFromGo
+	case t.Basic == "int64":
+		v.Conv = types.ConvIntFromGo
+	case t.Basic == "uint64":
+		v.Conv = types.ConvUIntFromGo
 	}
-	return &v, nil
+	return v
 }
 
 // Error is an importer error with a stable diagnostic code.

@@ -98,6 +98,7 @@ ones there are so far.
 - `Go.Map<k, v>` whose key type mentions a type variable is an `any` in Go, since Go would need to know that the parameter is comparable. The functions on maps use reflection there, with short cuts for `String` and `Int` keys.
 - A Go interface made in Kelp is a pointer to a struct of one function per method, whose type is declared once per place that makes one.
 - An array goes to a pure Go function without a copy.
+- Every Go package a module imports is imported by its Go code, with `_` when nothing names it: some do their work by being imported, as database drivers do.
 - A string from Go goes through `rt.Text`, which replaces invalid bytes by U+FFFD and copies nothing when there are none: results, callback parameters, fields, variables, and strings taken out of a slice, map, array or pointer by the functions of `Std.Go`. Only constants are known to be valid. A string inside a Go container stays as Go wrote it until it is taken out.
 
 ## Runtime behaviour

@@ -1,0 +1,72 @@
+// A write to a copy would be lost, so the compiler refuses what could do one.
+
+import Std.Go
+import go "example.org/e2e/err_go_copies/goside" as Side
+
+type Holder<a>(Go.Slice<a> items)
+
+setFirst[Go](Go.Slice<a> slice, a value) {
+  _ = Go.sliceSet(slice, 0, value)
+  ()
+}
+
+Int held(Holder<a> holder) {
+  1
+}
+
+Int shown(a value) {
+  1
+}
+
+fine[Go]() {
+  numbers = Go.arrayToSlice([1, 2])
+  setFirst(numbers, 3)
+  _ = held(Holder(items = numbers))
+  gears = Side.Gears()
+  _ = Go.sliceLength(gears)
+  _ = shown(gears)
+  counter = Side.Counter(N = 1)
+  _ = counter.Get()
+  Go.ptr(counter).Add(1)
+}
+
+unexported[Go]() {
+  gears = Side.Gears()
+  match Go.sliceGet(gears, 0) {
+    Some(gear) -> setFirst(gears, gear),
+    None -> ()
+  }
+  _ = held(Holder(items = gears))
+  ()
+}
+
+byValue[Go](Side.Counter counter) {
+  counter.Add(1)
+  add = counter.Add
+  add(2)
+}
+
+effect Store {
+  swap(Go.Slice<a> slice)
+}
+
+class Filled<t> {
+  fill[Go](t value, Go.Slice<a> slice),
+  Int count(t value, Go.Slice<a> slice)
+}
+
+class Cleared<f> {
+  clear[Go](f<a> items)
+}
+
+class Sized<f> {
+  Int size(f<a> items)
+}
+
+instance Cleared<Go.Slice> {
+  clear(items) { () }
+}
+
+instance Sized<Go.Slice> {
+  size(items) { 0 }
+}

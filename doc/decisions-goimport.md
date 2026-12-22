@@ -134,6 +134,13 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 - All Go packages of a program are analysed together. An exported variable is constant when it holds an immutable value, or an error made by `errors.New`, and no package assigns it or takes its address. Other exported variables need a fact, because Kelp code can reach and change what they point to.
 - A call through a local variable, or an unexported package variable nobody writes, is followed when every value assigned to it is a declared function. A call through an interface variable is followed when every value assigned to it has a known concrete type. What a caller passes in is not followed.
 
+## What the compiler carries
+
+- `stdcache/std.zip` holds, for every importable package of the standard library, its description and purity verdicts, and for every package behind them the summaries that the analysis of other packages needs. `stdgen` writes it in the Nix build of the compiler; it is not in git.
+- It is used only when the toolchain's version, the platform, cgo and the shipped facts are those it was made with, and no Go flag or experiment is set. Otherwise everything is found out as before.
+- Its verdicts are those of a program that imports the whole standard library, so they can only be more cautious than a program's own. When code outside the library assigns a variable they take to be constant, or `kelp.facts` speaks of the library, the program is analysed in full.
+- Bodies are left unread only in packages whose summaries are there. A package with neither would look as if it did nothing.
+
 ## Facts
 
 - `kelp.facts` and the shipped `std.facts` share one format: `<member> <signature>: <fact>, ...  # why` (`facts.go` has the grammar). Fields are `path.(Struct).Field var T`, func types `path.Name type func(...)`.
@@ -143,6 +150,5 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 
 ## Open points
 
-- `reflect.TypeFor[T]()` and any other function whose type parameter is in no parameter or result cannot be called: nothing determines the type, and there is no syntax for type arguments.
-- A type of another package that cannot be named works in local bindings, calls, fields and Std.Go's reading functions. It cannot be a type argument of a generic Go function, nor of the functions of Std.Go that make a container or write to one (E0513). A generic Kelp function that writes to a `Go.Slice<a>` it is given would write to a copy of such a slice.
-- An unnamed interface, and an unnamed struct with tags, cannot be written as a Kelp type. They work where they are inferred.
+- A type of another package that cannot be named works in local bindings, calls, fields and Std.Go's reading functions. It cannot be a type argument of a generic Go function, nor of the functions of Std.Go that make a container or write to one (E0513). Nor can such a container be given to a generic Kelp function (E0516).
+- An unnamed struct with tags cannot be written as a Kelp type. It works where it is inferred. Its fields would need their tags in the type: `(String Name "json:\"name\"")`, the place of an external name.

@@ -472,6 +472,9 @@ type GoObject struct {
 	// PtrRecv is set on a method declared on a pointer and selected on a
 	// value: it runs on a copy of the value, which nobody else has.
 	PtrRecv bool
+	// MayWrite is set together with PtrRecv unless the method is proved, or
+	// declared, not to write to its receiver.
+	MayWrite bool
 	// ViaPtr is set on a field reached through a pointer, so that reading it
 	// has the Go effect; a field of a struct held by value is read purely.
 	ViaPtr bool

@@ -1,12 +1,15 @@
 // Generic Go functions and types, fixed-size arrays, unnamed structs and
 // interfaces, and types that their package does not export.
 
+import Std.Bytes
 import Std.Go
 import go "example.org/e2e/go_generics/goside" as Side
 import go "maps" as Maps
+import go "reflect" as Reflect
 import go "slices" as Slices
 import go "strings" as Strings
 import go "sync/atomic" as Atomic
+import go "time" as Time
 
 functions[Test, Go]() {
   names = Go.arrayToSlice(["b", "c", "a"])
@@ -88,6 +91,39 @@ unnamedInterfaces[Test, Go]() {
   circle = Side.Circle(1)
   circle.Grow(1)
   Test.assertEqual(12, circle.Area())
+  Test.assertEqual(12, Side.Measure(circle))
+  Test.assertEqual(5, Side.Measure((Area = () -> 5)))
+  Go.Interface<(Int fn[Go]() Area)> seven = (Area = () -> 7)
+  Test.assertEqual(7, areaOf(seven))
+}
+
+Int areaOf[Go](Go.Interface<(Int fn[Go]() Area)> shape) {
+  shape.Area()
+}
+
+writtenTypeArguments[Test, Go]() {
+  Test.assertEqual("string", Reflect.TypeFor<String>().String())
+  Test.assertEqual("[]int", Reflect.TypeFor<Go.Slice<Go.Int>>().String())
+  cell = Atomic.Pointer<User>()
+  cell.Store(Go.ptr(User(name = "q", age = 1)))
+  Test.assertEqual(Some("q"), Functor.map(Go.optional(cell.Load()), (p) -> Go.deref(p).name))
+  stack = Side.New<String>(2)
+  Test.assertEqual(True, stack.Push("a"))
+}
+
+underlying[Test, Go]() {
+  Test.assertEqual(1000000000, Go.underlying(Time.Second))
+  Test.assertEqual("1000000000", Show.show(Go.underlying(Time.Second)))
+  named = Side.Named(Go.arrayToSlice(["a", "b"]))
+  Test.assertEqual(["a", "b"], Go.sliceToArray(Go.underlying(named)))
+  Test.assertEqual("file", Go.underlying(Side.Kind("file")))
+}
+
+bytes[Test, Go]() {
+  bytes = Go.stringToBytes("hé")
+  copy = Go.toBytes(bytes)
+  Test.assertEqual([104, 195, 169], Bytes.toArray(copy))
+  Test.assertEqual("hé", Go.bytesToString(Go.fromBytes(copy)))
 }
 
 unexported[Test, Go]() {

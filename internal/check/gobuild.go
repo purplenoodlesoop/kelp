@@ -44,6 +44,35 @@ func (c *checker) instantiateGo(x *ctx, obj *types.GoObject, span diag.Span, nam
 	return in
 }
 
+// writtenTypeArgs gives a call the type arguments written in it,
+// Reflect.TypeFor<Int>(). There may be fewer than the function has type
+// parameters; the others are inferred, as in Go.
+func (c *checker) writtenTypeArgs(x *ctx, e *syntax.Call, obj *types.GoObject, name string) {
+	for i, a := range e.TypeArgs {
+		t := c.exactGo(a, c.convType(a, localTypes(x), types.KStar))
+		if i < len(obj.TypeArgs) {
+			c.unify(a.Span(), obj.TypeArgs[i], t)
+			continue
+		}
+		n := len(obj.TypeArgs)
+		if n == 0 {
+			c.errorf(CodeArityMismatch, a.Span(), "%s takes no type arguments", name)
+		} else {
+			c.errorf(CodeArityMismatch, a.Span(), "%s takes %d type argument%s, but %d are given", name, n, plural(n), len(e.TypeArgs))
+		}
+		return
+	}
+	c.coreTypes(obj)
+}
+
+// noTypeArgs reports type arguments on a call of something that is not Go's.
+func (c *checker) noTypeArgs(e *syntax.Call) {
+	if len(e.TypeArgs) > 0 {
+		c.add(diag.Errorf(CodeArityMismatch, e.TypeArgs[0].Span(), "only Go functions and types take written type arguments").
+			WithNote("state the type with a typed binding"))
+	}
+}
+
 // coreTypes relates the type arguments of a call that are known to the
 // types their constraints say they are made of: S ~[]E gives E once S is
 // known.
@@ -99,9 +128,6 @@ func (c *checker) checkTypeArgs(obj *types.GoObject, span diag.Span, name string
 	}
 }
 
-// goWrites are the functions of Std.Go that write to a container or make one.
-var goWrites = map[string]bool{"sliceSet": true, "sliceAppend": true, "arrayToSlice": true, "arrayToMap": true, "mapSet": true, "mapRemove": true, "ptr": true}
-
 // unnameable reports a use that needs the name of a Go type that its package
 // keeps to itself.
 func (c *checker) unnameable(span diag.Span, what string, t types.Type) diag.Diagnostic {
@@ -116,7 +142,7 @@ func (c *checker) checkGoArgs(x *ctx, q types.QName, args []types.Type, span dia
 	if q.Module != types.GoModule || len(args) == 0 || c.cfg.Go == nil {
 		return
 	}
-	if goWrites[q.Name] {
+	if types.GoWrites[q.Name] {
 		// Such a container is held as any, and a generic function that writes
 		// to it would write to a copy.
 		x.b.late = append(x.b.late, func() {
@@ -251,6 +277,7 @@ func (c *checker) incomparableGo(g types.GoType, seen map[string]bool) string {
 func (c *checker) goMake(x *ctx, e *syntax.Call, obj *types.GoObject, name string) (core.Expr, types.Type) {
 	hint := c.takeHint()
 	obj = c.instantiateGo(x, obj, e.Fn.Span(), name)
+	c.writtenTypeArgs(x, e, obj, name)
 	g := goimport.ExactGoType(obj.Type)
 	under, noCopy := c.cfg.Go.Underlying(g)
 	bad := func() (core.Expr, types.Type) {
@@ -354,6 +381,24 @@ func (c *checker) goMake(x *ctx, e *syntax.Call, obj *types.GoObject, name strin
 		}
 	}
 	return node, node.Type
+}
+
+// goRecordInterface checks a record written where an unnamed Go interface is
+// expected: its fields are the methods.
+func (c *checker) goRecordInterface(x *ctx, e syntax.Expr, want types.Type) (core.Expr, bool) {
+	lit, ok := stripParens(e).(*syntax.RecordLit)
+	if !ok || lit.Spread != nil || want == nil {
+		return nil, false
+	}
+	if h, _ := types.HeadName(types.Resolve(want)); types.GoExactKind(h.Module) != types.GoExactInterface {
+		return nil, false
+	}
+	call := &syntax.Call{Loc: lit.Loc, Fn: lit}
+	for _, f := range lit.Fields {
+		call.Args = append(call.Args, &syntax.Arg{Loc: f.Loc, Name: f.Name, Value: f.Value})
+	}
+	ce, _ := c.goMake(x, call, &types.GoObject{Kind: types.GoObjType, Type: want}, "the interface")
+	return ce, true
 }
 
 // goSet checks one named field or method of a Go value being made or
@@ -530,13 +575,18 @@ func (c *checker) canBeNil(g types.GoType) bool {
 // goSpecialCall checks a call of one of them.
 func (c *checker) goSpecialCall(x *ctx, e *syntax.Call, name string) (core.Expr, types.Type) {
 	c.takeHint()
-	want := map[string]int{"update": 2, "optional": 1}[name]
+	want := map[string]int{"update": 2, "optional": 1, "underlying": 1, "any": 1}[name]
 	if want == 0 {
 		c.errorf(codeBadNil, e.Span(), "Go.nil is not a function")
 	} else if !c.namedArgs(e, "Go."+name) {
 		if len(e.Args) == want {
-			if name == "update" {
+			switch name {
+			case "update":
 				return c.goUpdate(x, e), types.Unit
+			case "underlying":
+				return c.goUnderlying(x, e)
+			case "any":
+				return c.goAny(x, e)
 			}
 			return c.goOptional(x, e)
 		}
@@ -544,6 +594,60 @@ func (c *checker) goSpecialCall(x *ctx, e *syntax.Call, name string) (core.Expr,
 	}
 	c.inferArgs(x, e.Args)
 	return errExpr(e.Span()), types.ErrorType
+}
+
+// goAny checks Go.any(value): a value as Go's any, for a slice or map of
+// them. It takes what a parameter of type any takes, Go.nil included.
+func (c *checker) goAny(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
+	arg := e.Args[0].Value
+	g := goimport.Any()
+	if c.isGoNil(x, arg) {
+		return c.goNil(e.Span(), g), types.GoAny
+	}
+	ce, t := c.infer(x, arg)
+	c.goAnyArg(x, arg.Span(), t)
+	return &core.GoBuild{Info: core.Info{Span: e.Span(), Type: types.GoAny}, Kind: core.GoConvert, Go: g, Base: ce,
+		Plan: types.GoValue{Go: g}, ToGo: true}, types.GoAny
+}
+
+// goUnderlying checks Go.underlying(value): the value of a Go named type as
+// the Kelp type its underlying Go type maps to.
+func (c *checker) goUnderlying(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
+	arg := e.Args[0].Value
+	ce, t := c.infer(x, arg)
+	node := &core.GoBuild{Info: core.Info{Span: e.Span(), Type: c.meta()}, Kind: core.GoConvert, Base: ce}
+	fail := func() { setErrors([]types.Type{node.Type}) }
+	convert := func() {
+		if types.ContainsError(t) {
+			fail()
+			return
+		}
+		g, ok := c.goTypeOfValue(t)
+		var u types.GoType
+		if ok {
+			u, _ = c.cfg.Go.Underlying(g)
+		}
+		if !ok || g.Kind != types.GoNamedType || goimport.IsError(g) || u.Kind == types.GoInterfaceType || u.Kind == types.GoAnyType || u.Kind == types.GoStructType {
+			c.add(diag.Errorf(CodeTypeMismatch, arg.Span(), "Go.underlying takes a value of a Go named type made from another type, such as a string or a number, not a %s", c.show(t)[0]))
+			fail()
+			return
+		}
+		p, err := c.cfg.Go.Plan(u, true)
+		if err != nil {
+			c.errorf(codeUnsupportedMember, arg.Span(), "%s", err.Error())
+			fail()
+			return
+		}
+		p.NilCheck = false
+		node.Go, node.Plan = g, p
+		c.unify(e.Span(), node.Type, p.Kelp)
+	}
+	if c.selectorUnknown(t) {
+		x.b.deferred = append(x.b.deferred, &deferral{t: t, unknown: func() bool { return c.selectorUnknown(t) }, resolve: convert})
+	} else {
+		convert()
+	}
+	return node, node.Type
 }
 
 // goUpdate checks Go.update(pointer, (Field = value, ...)).

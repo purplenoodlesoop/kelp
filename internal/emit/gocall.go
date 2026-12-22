@@ -721,9 +721,16 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 	case core.GoConvert:
 		if !x.ToGo {
 			v := f.expr(b, x.Base)
+			if x.Go.Kind == types.GoNamedType && x.Plan.Go.Kind != types.GoNamedType {
+				// Go.underlying: the value is of the named type still.
+				v.code = "(" + f.e.goType(f.env, &x.Plan.Go) + ")(" + v.code + ")"
+			}
 			return gexpr{code: f.goToKelp(b, &x.Plan, v.code, x.Go.String()), pure: v.pure}
 		}
 		v := f.goOperands(b, []core.Expr{x.Base})[0]
+		if x.Go.Kind == types.GoAnyType {
+			return gexpr{code: "any(" + f.kelpToGo(b, &x.Plan, v.code, core.TypeOf(x.Base)) + ")", pure: v.pure}
+		}
 		return gexpr{code: f.kelpToGo(b, &x.Plan, v.code, core.TypeOf(x.Base)), pure: v.pure}
 	}
 	es := make([]core.Expr, 0, len(x.Fields)+1)

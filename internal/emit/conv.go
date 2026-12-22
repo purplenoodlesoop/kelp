@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"kelp/internal/core"
+	"kelp/internal/diag"
 	"kelp/internal/types"
 )
 
@@ -32,6 +33,7 @@ func (e *emitter) conv(code string, from, to view) string {
 		return code
 	}
 	a, b := e.norm(from), e.norm(to)
+	e.lossy(from, to, a, b, gf, gt)
 	if a.kind == shVar && a.b.fwd != "" {
 		return a.b.fwd + "(" + code + ")"
 	}
@@ -92,6 +94,34 @@ func (e *emitter) conv(code string, from, to view) string {
 	}
 	e.fail("cannot convert values of type %s", types.TypeString(from.t))
 	return ""
+}
+
+// lossy refuses a conversion that copies a Go slice, map or pointer in the
+// code of a function: what is written to the copy is lost. The functions of
+// Std.Go that only read take copies, and so do converters, which run where a
+// value is opaque. The checker reports the usual cases with more to say
+// (check/gocopies.go).
+func (e *emitter) lossy(from, to view, a, b shape, gf, gt string) {
+	if e.readsOnly || a.kind != shCon || b.kind != shCon || a.con != b.con {
+		return
+	}
+	_, isGo := a.con.GoPackage()
+	if !isGo && !a.con.IsGoExact() && a.con != types.GoSlice.Name && a.con != types.GoMap.Name && a.con != types.GoPtr.Name {
+		return
+	}
+	if (gf == "any" || gt == "any") && !types.HoldsHidden(from.t) && !types.HoldsHidden(to.t) {
+		return // a map with a key type that is not known, which is kept as it is
+	}
+	panic(UserError{diag.Errorf(CodeCopied, e.where, "a Go value of type %s would be copied here, and what is written to the copy would be lost", types.TypeString(from.t)).
+		WithNote("use it where its type is known, or make a Kelp array of it with Go.sliceToArray")})
+}
+
+// reading runs fn while copies of Go containers are allowed.
+func (e *emitter) reading(ok bool, fn func()) {
+	old := e.readsOnly
+	e.readsOnly = ok
+	defer func() { e.readsOnly = old }()
+	fn()
 }
 
 // argConv converts a type argument: its two Go forms and the functions
@@ -302,7 +332,12 @@ func convEnvs(vars []*types.Var, erased []bool) (from, to *tenv, tps, params []s
 // boxConvDecl declares the converter of a declared type of this module:
 // B_T[A..., B...](x T[A...], f1, g1, ...) T[B...], converting values of each
 // parameter with fi, and with gi where they flow the other way.
-func (e *emitter) boxConvDecl(d *types.DataInfo) string {
+func (e *emitter) boxConvDecl(d *types.DataInfo) (out string) {
+	e.reading(true, func() { out = e.boxConvCode(d) })
+	return out
+}
+
+func (e *emitter) boxConvCode(d *types.DataInfo) string {
 	l := e.layoutOf(d.Name)
 	from, to, tps, params := convEnvs(d.Params, l.erased)
 	if len(tps) == 0 {
@@ -370,7 +405,12 @@ func (e *emitter) convDict(code string, class types.QName, from, to view) string
 
 // dictConvDecl declares the converter of a class's dictionaries:
 // DC_C[A, B](d *D_C[A], f func(A) B, g func(B) A) *D_C[B].
-func (e *emitter) dictConvDecl(info *types.ClassInfo) string {
+func (e *emitter) dictConvDecl(info *types.ClassInfo) (out string) {
+	e.reading(true, func() { out = e.dictConvCode(info) })
+	return out
+}
+
+func (e *emitter) dictConvCode(info *types.ClassInfo) string {
 	if !isStar(info.Param.Kind) {
 		return ""
 	}

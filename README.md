@@ -17,25 +17,21 @@ and Kelp is not ready for real projects yet.
 | | | |
 |---|---|---|
 | **Language** | Types, matching, effects and handlers, type classes, tail calls | Works |
-| | Typed, unboxed Go output; incremental builds | Works |
-| | String interpolation, characters, all number types | Works |
+| | Strings with `${...}`, characters, all number types | Works |
 | | Guards, array patterns, alternatives | Works |
 | | Derived equality, ordering, hashing, printing; `Each` | Works |
-| **Go** | Calling any package, errors as effects, callbacks | Works |
-| | Creating structs and interfaces, generics, pure Go calls, cgo | Works |
-| | Go channels and contexts | In progress |
-| **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
-| **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
-| | Prelude, arrays, strings, characters, bytes, all number types | Works |
-| | Maps and sets, hashed and sorted | Works |
-| | Time, files, random numbers, process, property tests | Works |
-| | JSON, logging | Works |
-| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
-| | `doc`, `deps`, cached tests, wrapper libraries | Works |
-| | Property tests with shrinking and replay, `bench` | Works |
-| | Per-module Nix builds | In progress |
+| | Typed, unboxed Go output; incremental builds | Works |
+| **Go** | Any package without bindings: calls, structs, interfaces, callbacks, generics, channels, contexts, cgo | Works |
+| | Kelp libraries that other programs call | In progress |
+| **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
+| **Library** | Text, numbers, arrays, maps, sets, JSON, time, files, random, logging, tests | Works |
+| | Calendar dates | In progress |
+| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `deps`, `bench`, `emit` | Works |
+| | Property tests with shrinking and replay; cached tests | Works |
+| | One Nix derivation per module | Works |
 | **Release builds** | Whole-program optimizer | In progress |
 | **Skills** | The language's documentation, for agents | In progress |
+| **In use** | [`examples/todo`](examples/todo), a small tool; the backend of [private island](https://github.com/island-protocol/private-island), being rewritten | In progress |
 
 After that: a JavaScript backend, third-party packages, and a compiler written
 in Kelp. Every change is checked on Linux (x86-64 and ARM) and macOS.
