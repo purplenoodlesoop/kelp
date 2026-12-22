@@ -1169,3 +1169,7 @@ Found by counting what std, lib and island wrote by hand, and approved by the ow
    `nix run .#bench` measures it, next to Go and Haskell, for `doc/measurements.md`.
 2. `Option` of a pointer is laid out like every other `Option` in release builds too. The
    nil-able pointer that section 10 had for them is gone: no benchmark asks for it.
+4. An answer turns its failures into an `RpcError`. One of another kind, for a handler
+   around `serve`, cannot get there through Go and is a crash (section 7, "Handlers and row
+   variables"): the caller gets `Internal`, "internal error", and the log the rest.
+5. What the JSON form of a method needs is made at its first call in JSON.
