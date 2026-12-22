@@ -530,6 +530,21 @@ instance Value<Record<label, fields>>[_Fields<fields>] {
     Record(fields = _Fields.fromFields(_read(_bytesIn(wire)), depth + 1))
   },
   missing() { Record(fields = _Fields.missing()) },
+  // As the field of a `oneof` with a single choice it is that choice.
+  toFields(value, format) {
+    if format.number == 0 {
+      _Fields.toChoice(value.fields)
+    } else {
+      [(format.number, Value.toWire(value, format.value))]
+    }
+  },
+  fromChoice(found, depth) {
+    fields missing = _Fields.missing()
+    Functor.map(_lastChoice(found, _Fields.toChoice(missing)), (choice) -> {
+      (_, own) = choice
+      Record(fields = _Fields.fromFields(own, depth))
+    })
+  },
   // A message in several parts is all of them, one after the other.
   fromFields(fields, format, depth) {
     parts = _ofField(fields, format.number, WireBytes(Empty.empty()))
