@@ -677,7 +677,9 @@ is for a function that takes one effect out of another function's, as `try` and
 `mapError` do. Which of two failures `try` takes is decided by a type that is
 stated or expected, `Result<Go.Error, File> opened = try(...)`, by a pattern on
 the result, or by the context, when it lets only one of the two go on. Where
-nothing decides, it is an error that names both. Two different Kelp types are two
+nothing decides, it is an error that names both. An operation that finds an
+effect of exactly its type further out does not make a number literal nearer by
+take that type. Two different Kelp types are two
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
 

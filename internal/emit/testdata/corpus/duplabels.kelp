@@ -2,6 +2,9 @@
 // reaches the label whose name and type arguments match, whatever the
 // order of the handlers.
 
+import Std.Array
+import Std.String
+
 Int code[Fail<Int>, Fail<String>](Int n) {
   if n == 0 { fail(-1) } else if n == 1 { fail("one") } else { n }
 }
@@ -83,4 +86,39 @@ tryTakesTheOneThatIsMeant[Test]() {
   job = Job(run = () -> code(0))
   Result<String, Result<Int, Int>> run = try(() -> try(job.run))
   Test.assertEqual(Ok(Err(-1)), run)
+}
+
+// States and failures whose types are those of literals.
+literalStates[Test]() {
+  twice = runState(10, () -> runState(20, () -> {
+    State.update((n) -> n + 1)
+    State.get()
+  }))
+  Test.assertEqual(((21, 21), 10), twice)
+  // A literal does not become a Float for what has its State further out.
+  outer = runState(1.5, () -> runState(7, () -> {
+    Float x = State.get()
+    x
+  }))
+  Test.assertEqual("((1.5, 7), 1.5)", "${outer}")
+  // The type that is stated after the call decides.
+  seven = Array.length([1, 2])
+  named = runState("a", () -> runState(seven, () -> {
+    String s = State.get()
+    Int n = State.get()
+    "${s}${n}"
+  }))
+  Test.assertEqual((("a2", 2), "a"), named)
+}
+
+// The arm takes the String, so try gets the Int.
+anArmTakesOneOfTwo[Test]() {
+  results = Functor.map([0, 1, 5], (n) -> try(() -> match code(n) {
+    Fail.raise(text) -> abort textSize(text) + 70
+  }))
+  Test.assertEqual([Err(-1), Ok(73), Ok(5)], results)
+}
+
+Int textSize(String text) {
+  Array.length(String.toArray(text))
 }

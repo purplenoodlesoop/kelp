@@ -15,6 +15,8 @@ import (
 // Go-import problems use the goimport codes (E0500-E0599). Add codes at
 // the end of each sub-range; never renumber.
 const (
+	codeBug diag.Code = "E0009" // the checker broke its contract; driver.CodeInternal
+
 	CodeUnknownName            diag.Code = "E0200" // a name not in scope
 	CodeUnknownImport          diag.Code = "E0201" // an imported module missing from Config.Deps
 	CodeDuplicateDefinition    diag.Code = "E0202" // a name defined twice in one namespace
