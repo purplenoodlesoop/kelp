@@ -1,4 +1,7 @@
-# Runs every check of the flake:  ci.sh <directory>
+# Runs the checks of the flake:  ci.sh <directory> [part]
+#
+# A part is one of ciParts in nix/go.nix; "rest" also does what "nix flake
+# check" does besides building. Without a part all checks are run.
 #
 # The directory holds two Nix binary caches that CI keeps between runs:
 # "tools", which changes with the pinned Go and nixpkgs, and "checks", with the
@@ -16,8 +19,15 @@ for part in tools checks; do
   fi
 done
 
+options=(--keep-going --print-build-logs --option extra-substituters "${stores[*]}")
 status=0
-nix flake check --keep-going --print-build-logs --option extra-substituters "${stores[*]}" || status=$?
+if [ -z "${2:-}" ]; then
+  nix flake check "${options[@]}" || status=$?
+else
+  if [ "$2" = rest ]; then nix flake check --no-build || status=$?; fi
+  nix eval --raw ".#ciParts.$system.$2" --apply 'toString' | tr ' ' '\n' |
+    sed "s/^/.#checks.$system./" | xargs nix build --no-link "${options[@]}" || status=$?
+fi
 
 # keep <part> <flake output>: adds what was built to the part, and removes what
 # the output no longer names. Nix does not fetch the result of a check that is

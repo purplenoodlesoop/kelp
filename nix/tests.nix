@@ -149,6 +149,8 @@ let
     "kelp"
   ] ../tests/corpus;
   corpusScript = pattern: ''
+    cp -R ${corpusCache}/. "$GOCACHE"
+    chmod -R u+w "$GOCACHE"
     ln -s ${corpusModules} tests/corpus/modules/vendor
     export KELP_CORPUS_DIR=$NIX_BUILD_TOP/programs
     go test ./tests/corpus -v -timeout 40m -run ${lib.escapeShellArg pattern}
@@ -243,8 +245,6 @@ lib.mapAttrs goTest (
     corpus-use = corpus // {
       reads = [ corpusFiles ];
       script = ''
-        cp -R ${corpusCache}/. "$GOCACHE"
-        chmod -R u+w "$GOCACHE"
         ${corpusScript "^(TestCorpusCompiles|TestPrograms)$"}
       '';
     };

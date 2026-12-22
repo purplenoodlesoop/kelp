@@ -19,8 +19,11 @@ jobs:
       matrix:
         # Work branches are checked on one platform, since macOS machines are few
         # and each run would wait for them; the branches they merge into, and
-        # pull requests, on all three.
-        os: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
+        # pull requests, on all three. Linux machines are many, so there the
+        # checks are spread over three.
+        os: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm"]') }}
+        part: [compiler, programs, rest]
+        include: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '[]' || '[{"os":"macos-latest","part":""}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -35,21 +38,21 @@ jobs:
         id: tools
         with:
           path: ~/nix-cache/tools
-          key: tools-${{ matrix.os }}-${{ hashFiles('flake.lock', 'go.mod', 'go.sum', 'nix/go-*.nix', 'tests/corpus/modules/*') }}
+          key: tools-${{ matrix.os }}-${{ matrix.part }}-${{ hashFiles('flake.lock', 'go.mod', 'go.sum', 'nix/go-*.nix', 'tests/corpus/modules/*') }}
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/nix-cache/checks
-          key: checks-${{ matrix.os }}-${{ github.run_id }}
-          restore-keys: checks-${{ matrix.os }}-
-      - run: nix run .#ci -- ~/nix-cache
+          key: checks-${{ matrix.os }}-${{ matrix.part }}-${{ github.run_id }}
+          restore-keys: checks-${{ matrix.os }}-${{ matrix.part }}-
+      - run: nix run .#ci -- ~/nix-cache ${{ matrix.part }}
       # Also after a failure: the checks that passed need not run again.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && steps.tools.outputs.cache-hit != 'true' }}
         with:
           path: ~/nix-cache/tools
-          key: tools-${{ matrix.os }}-${{ hashFiles('flake.lock', 'go.mod', 'go.sum', 'nix/go-*.nix', 'tests/corpus/modules/*') }}
+          key: tools-${{ matrix.os }}-${{ matrix.part }}-${{ hashFiles('flake.lock', 'go.mod', 'go.sum', 'nix/go-*.nix', 'tests/corpus/modules/*') }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() }}
         with:
           path: ~/nix-cache/checks
-          key: checks-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: checks-${{ matrix.os }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}

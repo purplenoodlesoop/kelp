@@ -61,27 +61,37 @@ let
       vendorHash = "sha256-pMvwo6cX+GQ3RSjcpSE29Gg3uCGw7DRtx2U3h1UQQHA=";
     }).goModules;
 
-  # SQLite's C code takes minutes to compile. Built as the program in
-  # tests/corpus/programs/notes is, in the same directory.
+  # The modules' C code: SQLite takes minutes to compile, and to look at a
+  # package that uses C the go command runs cgo. Go knows a package by its
+  # directory, so this is done where the tests of the corpus do it.
   corpusCache =
     pkgs.runCommandCC "kelp-corpus-cache"
       {
         nativeBuildInputs = [ pkgs.go ];
+        modules = fileset.toSource {
+          root = ../tests/corpus/modules;
+          fileset = ../tests/corpus/modules/corpus.go;
+        };
         goMod = ../tests/corpus/modules/go.mod;
         goSum = ../tests/corpus/modules/go.sum;
       }
       ''
         export HOME=$TMPDIR GOPROXY=off GOCACHE=$TMPDIR/cache CGO_ENABLED=1
-        mkdir -p "$NIX_BUILD_TOP/programs/notes"
-        cd "$NIX_BUILD_TOP/programs/notes"
-        cp "$goMod" go.mod
-        cp "$goSum" go.sum
-        ln -s ${corpusModules} vendor
+        project() {
+          mkdir -p "$1"
+          cd "$1"
+          cp "$goMod" go.mod
+          cp "$goSum" go.sum
+          ln -s ${corpusModules} vendor
+        }
+        project "$NIX_BUILD_TOP/programs/notes"
         go build std github.com/mattn/go-sqlite3
+        project "$NIX_BUILD_TOP/source/tests/corpus/modules"
+        cp "$modules/corpus.go" .
+        go list -compiled -deps std . >/dev/null
         rm -f "$GOCACHE/trim.txt"
         mv "$GOCACHE" "$out"
       '';
-
 in
 {
   inherit goCache corpusModules corpusCache;

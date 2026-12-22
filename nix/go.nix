@@ -166,6 +166,35 @@ let
         actionlint ${../.github/workflows/check.yml}
         touch "$out"
       '';
+  checks = goTests // {
+    inherit
+      kelp
+      per-module
+      projects
+      cgo-program
+      kelp-fmt-check
+      fmt-check
+      workflow-check
+      # Not a check, but kept with them by CI, and as slow to make.
+      shipped
+      ;
+  };
+
+  # What CI runs on one machine each where it has several (nix/ci.sh).
+  ciParts = {
+    compiler = [
+      "test-base"
+      "test-check"
+      "test-emit"
+      "test-goimport"
+      "test-rt"
+    ];
+    programs = [
+      "case-sources"
+      "e2e"
+      "test-driver"
+    ];
+  };
 in
 {
   flake = {
@@ -178,18 +207,9 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.checks = goTests // {
-      inherit
-        kelp
-        per-module
-        projects
-        cgo-program
-        kelp-fmt-check
-        fmt-check
-        workflow-check
-        # Not a check, but kept with them by CI, and as slow to make.
-        shipped
-        ;
+    output.checks = checks;
+    output.ciParts = ciParts // {
+      rest = lib.subtractLists (lib.concatLists (lib.attrValues ciParts)) (lib.attrNames checks);
     };
     # What CI keeps between runs besides the checks (nix/ci.sh).
     output.ciKeeps = {
