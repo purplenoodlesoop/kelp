@@ -151,8 +151,10 @@ wins:
   is an error;
 - a product has the type it is written with, so an update names its type.
 
-Three questions it raised are open, at the end of
-`doc/spec-consolidation.md`.
+The three questions it raised were ruled on the same day: a type whose
+one variant has a single unnamed field encodes to JSON as that field alone; a Go struct held by value is
+updated with `P.T(...value, Field = x)` and `Go.update` is for pointers only;
+a constructor with named fields is not a function value.
 
 ## The spec was consolidated
 

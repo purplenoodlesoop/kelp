@@ -469,7 +469,8 @@ fields are given:
 Rules for `...value` when building:
 
 - The value is an anonymous record, or of a type with one variant whose
-  fields are named. Its fields are taken by name.
+  fields are named. Its fields are taken by name. A Go struct held by value
+  is updated the same way, `P.T(...value, Field = x)` (section 9).
 - Building a declared type, every field of the value must be a field of that
   type, and the fields it lacks must be given. So `User(...plain)` turns an
   anonymous record into a `User`, and `Admin(...user, level = 3)` builds one
@@ -481,6 +482,9 @@ Further rules:
 
 - An anonymous record pattern matches anonymous records only; a declared type
   is matched with its name.
+- A constructor with unnamed fields is also a function, `Array.map(items,
+  Some)`. One with named fields is not, because its fields go by name; write
+  `(id, name) -> User(id, name)`.
 - Ordinary functions have no named arguments; naming is for the fields of a
   product only.
 - `value.field` reads a named field of an anonymous record or of a type with
@@ -691,7 +695,9 @@ Labels are string literals in types, `Field<"id", String, rest>`. Fields
 come in the order given in section 4 ("Products"): declaration order for a
 declared type and name order for an anonymous record. Recursive types work. A
 variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, with unnamed
-fields as an array, and another encoding can be chosen per call.
+fields as an array. A type such as `type Email(String)`, whose one variant has
+a single unnamed field, encodes as that field alone: `"a@b.c"`. Another
+encoding can be chosen per call.
 
 Names in derived instances: a derived encoder or schema takes a naming policy
 per call (snake case, for instance), and a field's external name (section 4)
@@ -811,7 +817,8 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   They are resolved from the receiver's Go type. A method named without a
   call is a function value.
 - A struct held by value is an immutable snapshot: reading a field is pure
-  and `Go.update` returns a new value. Through a pointer, reading a field
+  and an update builds a new value like any other,
+  `P.T(...value, Field = x)`. Through a pointer, reading a field
   has the `Go` effect, and `Go.update` changes the struct in place, has the
   `Go` effect and returns `()`. A struct that must not be copied, such as
   one containing a lock (`http.Server`), can be held only by pointer, and
@@ -823,8 +830,9 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   Handler = mux)`, `Io.Writer(Write = (bytes) -> Bytes.length(bytes))`. For a
   struct the named fields are set (the rest are zero); for an interface one
   function is given per method.
-- `Go.update(value, (Field = x, ...))` writes fields; the record is checked against
-  the struct. There is no assignment in Kelp.
+- `Go.update(pointer, (Field = x))` writes fields through a pointer, and only
+  through a pointer; the record is checked against the struct. There is no
+  assignment in Kelp.
 - A match arm of the form `Type name` tests a Go value's dynamic type: a
   type-assertion arm is a type followed by a lower-case name, and several in
   one `match` make a type switch.
@@ -1285,14 +1293,9 @@ Approved for now:
 - A local binding's type annotation cannot introduce new type variables.
 - A match on numbers or strings always needs an `else` arm.
 
-Awaiting the owner's decision (recommendations in the last section of
-`doc/spec-consolidation.md`):
+Awaiting the owner's decision:
 
-- Whether a type with a single unnamed field encodes to JSON as that field
-  alone.
-- Whether a Go struct held by value is updated as `P.T(...value, Field = x)`
-  instead of with `Go.update`.
-- Whether a constructor with named fields can be used as a function value.
+- None.
 
 ## 15. Concurrency
 

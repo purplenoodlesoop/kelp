@@ -509,3 +509,5 @@ Consequences written in because the rules require them:
 3. **A constructor with named fields as a function.** `Array.map(items, Some)`
    works; whether `User` alone is a function is not said. Recommendation: it
    is not, because its fields go by name; write `(id, name) -> User(id, name)`.
+
+The owner ruled on all three the same day, each as recommended; none is open.
