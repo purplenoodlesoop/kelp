@@ -24,8 +24,9 @@ type body struct {
 	handlers []*handledEffect
 	dups     []*dupHandlers
 	places   []*place
-	last     []func() // run when no type will be learned any more, before constraints are solved
-	late     []func() // run when every type of the body is known
+	declared *types.EffectRow // the requirements of the definition
+	last     []func()         // run when no type will be learned any more, before constraints are solved
+	late     []func()         // run when every type of the body is known
 	// unknownRows are the effects of functions whose type was not known where
 	// they were called.
 	unknownRows []types.Type

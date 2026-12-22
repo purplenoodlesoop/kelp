@@ -1,5 +1,7 @@
 /// 64-bit unsigned integers.
 
+import Std.Int
+
 /// The number written in decimal. `None` for anything else and for a number that does not fit.
 Option<UInt64> parse(String text) {
   Textual.parse(text)
@@ -8,6 +10,19 @@ Option<UInt64> parse(String text) {
 /// `None` when the value is negative.
 Option<UInt64> fromInt(Int value) {
   if value >= 0 { Some(Num.fromInt(value)) } else { None }
+}
+
+/// The same number, which always fits.
+UInt64 fromUInt8(UInt8 value) {
+  Num.fromInt(Int.fromUInt8(value))
+}
+
+UInt64 fromUInt16(UInt16 value) {
+  Num.fromInt(Int.fromUInt16(value))
+}
+
+UInt64 fromUInt32(UInt32 value) {
+  Num.fromInt(Int.fromUInt32(value))
 }
 
 /// Division toward zero, `None` when the divisor is zero.
@@ -19,5 +34,3 @@ Option<UInt64> divide(UInt64 left, UInt64 right) {
 Option<UInt64> remainder(UInt64 left, UInt64 right) {
   if right == 0 { None } else { Some(left % right) }
 }
-
-// Natives, in rt/int.go

@@ -1,0 +1,51 @@
+import Lib.Udp
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Task
+import Std.Time
+import go "example.org/e2e/lib_udp/server" as Server
+
+addressesAreReadInAnySpelling[Test]() {
+  shown = (host) -> match Udp.address(host, 53) {
+    Some(address) -> "${address}",
+    None -> "none"
+  }
+  Test.assertEqual("192.0.2.53:53", shown("192.0.2.53"))
+  Test.assertEqual("[2001:db8::53]:53", shown("2001:db8:0:0:0:0:0:53"))
+  Test.assertEqual("[fe80::1%wlan0]:53", shown("fe80::1%wlan0"))
+  Test.assertEqual("none", shown("example.org"))
+  Test.assertEqual("none", shown(""))
+}
+
+aServerAnswers[Go, Async, Test]() {
+  Test.assertEqual(Some(Bytes.fromString("hello!")), answerOf(Server.Shouting))
+}
+
+// The wait ends with the time limit, though Go's own read cannot be interrupted.
+silenceEndsWithTheTimeLimit[Go, Async, Test]() {
+  Test.assertEqual(None, answerOf(Server.Silent))
+}
+
+nobodyListening[Go, Async, Test]() {
+  Test.assertEqual(Some(Bytes.fromString("refused")), answerOf(Server.Nobody))
+}
+
+Option<Bytes> answerOf[Go, Async](UInt16 fn[Go, Fail<Go.Error>]() start) {
+  asked = try(() -> Task.timeout(Time.milliseconds(500), () ->
+    match Udp.address("127.0.0.1", port(start)) {
+      Some(server) -> Udp.ask(server, Bytes.fromString("hello")),
+      None -> unreachable("an address")
+    }
+  ))
+  match asked {
+    Ok(answer) -> answer,
+    Err(_) -> Some(Bytes.fromString("refused"))
+  }
+}
+
+UInt16 port[Go](UInt16 fn[Go, Fail<Go.Error>]() start) {
+  match start() {
+    Fail.raise(error) -> abort unreachable(Go.errorMessage(error)),
+    else number -> number
+  }
+}

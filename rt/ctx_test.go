@@ -135,3 +135,43 @@ func TestLookupsAtOnce(t *testing.T) {
 		})
 	})
 }
+
+// A handler that is left out is the innermost of its key, on this side of a
+// crossing or past it, and the others are found as before.
+func TestWithout(t *testing.T) {
+	Tasks = true
+	defer func() { Tasks = false }()
+	say := func(name string, said *string) *H_Say {
+		h := &H_Say{O_say: func(string) struct{} { *said = name; return struct{}{} }}
+		h.S = new(Live).Shared(nil)
+		return h
+	}
+	var said string
+	ask := func(c *Ctx, types string) string {
+		said = ""
+		Get[*H_Say](c, "Say", types).O_say("")
+		return said
+	}
+	for _, crossed := range []bool{false, true} {
+		cross := func(c *Ctx) *Ctx {
+			if !crossed {
+				return c
+			}
+			return c.Rebind(root())
+		}
+		c := cross(Push(nil, "Say", "", say("outer", &said)))
+		c = cross(Push(c, "Say", "Int", say("Int", &said)))
+		c = cross(Push(c, "Say", "", say("inner", &said)))
+		c = cross(Push(c, "Say", "String", say("String", &said)))
+		rest := Without(c, "Say", "")
+		if got := ask(c, "") + ask(rest, "") + ask(rest, "Int") + ask(rest, "String"); got != "innerouterIntString" {
+			t.Errorf("crossed %v: reached %s", crossed, got)
+		}
+		if Without(c, "Say", "Bool") != c || Without(nil, "Say", "") != nil {
+			t.Errorf("crossed %v: a context without the handler changed", crossed)
+		}
+		if crossed && Without(c, "Say", "") != rest {
+			t.Error("the rest is not remembered")
+		}
+	}
+}

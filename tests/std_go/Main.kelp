@@ -1,12 +1,22 @@
 // Every function of Std.Go, with the edges its documentation promises.
 
 import Std.Go
+import Std.Task
 import go "errors" as Errors
 import go "sort" as Sort
 import go "testing" as Testing
 
 errors[Test, Go]() {
   Test.assertEqual("boom", Go.errorMessage(Errors.New("boom")))
+}
+
+sureGivesTheResultOrCrashesWithTheReason[Test, Go, Async]() {
+  Test.assertEqual("a", Go.sure("it does not fail", () -> "a"))
+  crashed = Task.attempt(() -> Go.sure("it does not fail", () -> fail(Errors.New("boom"))))
+  match crashed {
+    Ok(()) -> Test.assert(False),
+    Err(crash) -> Test.assertEqual("it does not fail: boom", crash.message)
+  }
 }
 
 pointers[Test, Go]() {

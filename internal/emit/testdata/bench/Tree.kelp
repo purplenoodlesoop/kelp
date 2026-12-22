@@ -18,13 +18,8 @@ Tree insert(Tree t, Int k) {
 Bool member(Tree t, Int k) {
   match t {
     Leaf -> False,
-    Node(left = l, key = x, right = r) -> if k < x {
-      member(l, k)
-    } else if k > x {
-      member(r, k)
-    } else {
-      True
-    }
+    Node(left = l, key = x, right = r) ->
+      if k < x { member(l, k) } else if k > x { member(r, k) } else { True }
   }
 }
 

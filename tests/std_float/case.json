@@ -86,6 +86,12 @@
         "test": "fromFloat32IsTheSameNumber",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "whatAlwaysFitsStaysTheSame",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []
