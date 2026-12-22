@@ -1,12 +1,17 @@
-// The law of Textual, for every type of Std and Lib that has an instance, and that a type's own
+// The laws of Textual and Binary, for every type of Std and Lib that has an instance, and that a type's own
 // functions are the same as its instance. A Go test compares the names here with the instances
 // there are (tests/textual_test.go).
 
 import Lib.Certificate
+import Lib.Ed25519
 import Lib.Ip
+import Lib.Key
+import Lib.MlDsa
+import Lib.MlKem
 import Lib.Ssh
 import Lib.X25519
 import Std.Array
+import Std.Bytes (Binary, Bytes)
 import Std.Char
 import Std.Float
 import Std.Int
@@ -37,6 +42,38 @@ writesAlike[Test, Textual<a>](String type_, Array<a> values, String fn(a) format
     (type_, Functor.map(values, format)),
     (type_, Functor.map(values, (value) -> Textual.format(value)))
   )
+}
+
+isBinary[Test, Binary<a>, Eq<a>](
+  String type_,
+  Array<a> values,
+  Option<a> fn(Bytes) read,
+  Bytes fn(a) write
+) {
+  others = [Empty.empty(), Bytes.fromArray([1]), Bytes.fromArray(Array.repeat(7, 32))]
+  texts = Functor.map(values, (value) -> Binary.toBytes(value))
+  Test.assertEqual((type_, Functor.map(values, (value) -> Some(value))), (
+    type_,
+    Functor.map(texts, (bytes) -> Binary.fromBytes(bytes))
+  ))
+  Test.assertEqual((type_, Functor.map(values, write)), (type_, texts))
+  Test.assertEqual((type_, []), (
+    type_,
+    Array.filter(texts ++ others, (bytes) -> Binary.fromBytes(bytes) != read(bytes))
+  ))
+}
+
+typesThatAreBytes[Test, Go]() {
+  isBinary("Ip.Ip", valuesOf(["10.20.0.1", "2001:db8::1"]), Ip.fromBytes, Ip.toBytes)
+  own = X25519.publicOf(X25519.random())
+  isBinary("X25519.PublicKey", [own], X25519.fromBytes, X25519.toBytes)
+  seed = Key.random()
+  signing = Ed25519.publicOf(Ed25519.fromSeed(seed))
+  isBinary("Ed25519.PublicKey", [signing], Ed25519.parse, Ed25519.toBytes)
+  (_, long) = MlDsa.fromSeed(seed)
+  isBinary("MlDsa.PublicKey", [long], MlDsa.parse, MlDsa.toBytes)
+  (_, sealing) = MlKem.random()
+  isBinary("MlKem.PublicKey", [sealing], MlKem.parse, MlKem.toBytes)
 }
 
 // The values that some texts stand for. All must be read.

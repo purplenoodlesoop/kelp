@@ -3,7 +3,7 @@
 /// Reading accepts only the usual spelling, the one that `format` writes: no leading zeros, no long
 /// form of IPv6, no zone. So two texts are the same address only when they are the same text.
 
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Go
 import Std.Int
 import Std.String
@@ -180,4 +180,9 @@ instance Textual<Endpoint> {
     host = if isV4(endpoint.ip) { format(endpoint.ip) } else { "[${endpoint.ip}]" }
     "${host}:${endpoint.port}"
   }
+}
+
+instance Binary<Ip> {
+  fromBytes(bytes) { fromBytes(bytes) },
+  toBytes(ip) { toBytes(ip) }
 }

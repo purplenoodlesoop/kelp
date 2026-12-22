@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package typed;
+
+option go_package = "example.org/wrappers/wire/typed";
+
+// A machine in a network.
+message Peer {
+  // Where it is.
+  string address = 1;
+  string endpoint = 2;
+  bytes key = 3;
+  bytes old_key = 4;
+  uint32 port = 5;
+  fixed32 other_port = 6;
+  int64 joined = 7;
+  uint64 left = 8;
+  repeated string routes = 9;
+  repeated bytes keys = 10;
+  optional string born = 11;
+  optional uint32 level = 12;
+  // Without a type of its own.
+  string note = 13;
+
+  oneof contact {
+    // An address.
+    string reach = 14;
+    int32 number = 15;
+    bytes signed_by = 16;
+  }
+  oneof plain {
+    string word = 17;
+    int32 count = 18;
+  }
+  oneof only {
+    string prefix = 19;
+  }
+}
+
+// Holds messages with types and has none itself.
+message Network {
+  Peer edge = 1;
+  repeated Peer peers = 2;
+  map<string, Peer> by_name = 3;
+  oneof kind {
+    Peer peer = 4;
+    string text = 5;
+  }
+}

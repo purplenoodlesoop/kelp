@@ -179,3 +179,5 @@ and no file is in two rows. Natives go in a runtime file per module.
     what they read. `Textual.parse` and `Textual.format` are for libraries and code for any type:
     JSON, columns, options, fields of messages. One is made of the other, never a second time, and
     tests/wrappers/TextualTest.kelp holds every type to the law and to the equality of both.
+34. `Binary`, in `Std.Bytes`, is the same for types that are bytes of their own, such as a public key:
+    `fromBytes` and `toBytes`. Fields of messages use it.

@@ -1081,3 +1081,20 @@ terminal and reads a line that it does not show.
 messages, for a server that hands them on to the task which owns its state and
 reads them there. `unary` and `streaming` are written with them. A caller that
 speaks JSON is served all the same, so the types of the method are still asked for.
+
+## Types for the fields of messages, 2026-12-23
+
+Section 17 ("Wrapper libraries") has the file of types for `protoc-gen-kelp`. Settled
+while building it:
+
+1. `Binary`, in `Std.Bytes`, is for bytes what `Textual` is for texts. It is not a view:
+   only the generator asks for it, and it knows which fields are bytes.
+2. A message with such fields is generated twice: the type that programs use, and a
+   private one as it is on the wire, with what turns one into the other. So a type can be
+   a text in one message and bytes in the next.
+3. A number that is 0 counts as missing too, a port or a time for instance.
+4. A time before 1970 is written as 0 in a `uint64`; an `Instant` loses its part of a second.
+5. **Planned:** types for the keys and values of a `map`. The generator refuses them for now.
+6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
+   in binary or JSON. A message that is too large, or in a form that is neither, is refused
+   before any route sees it.

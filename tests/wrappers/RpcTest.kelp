@@ -344,6 +344,37 @@ jsonIsAnsweredInJson[Test, Go, Async]() {
   })
 }
 
+// What is wrong with a message is said, unless the route refuses in its own way: then nothing tells
+// one mistake from another, in any form of the message.
+aRouteDecidesWhatAWrongMessageGets[Test, Go, Async]() {
+  endpoint = freeEndpoint()
+  open = Rpc.unary(Everything.talkEcho, echo)
+  shut = Rpc.streaming(Everything.talkCount, (_, _, _) -> ())
+    |> Rpc.refusing((_) -> RpcError(status = PermissionDenied, message = "refused"))
+  answers = Task.race(
+    () -> match try(() -> Rpc.serve(Plain(endpoint), Rpc.defaults, [open, shut])) {
+      Ok(_) -> unreachable("a server runs until it is cancelled"),
+      Err(error) -> unreachable(Rpc.errorMessage(error))
+    },
+    () -> {
+      address = Ip.formatEndpoint(endpoint)
+      _ = Peer.Answers(address)
+      wrong = (String path, Bool isJson) -> sure(() -> Peer.Wrong(address, path, isJson))
+      [wrong("Echo", False), wrong("Echo", True), wrong("Count", False), wrong("Count", True)]
+    }
+  )
+  Test.assertEqual(
+    [
+      "invalid_argument: not a message: unexpected EOF",
+      "invalid_argument: proto: syntax error (line 1:1): invalid value x",
+      "permission_denied: refused",
+      "permission_denied: refused"
+    ],
+    // protojson puts a space of another kind after its name in some builds.
+    Functor.map(answers, (answer) -> String.replace(answer, " ", " "))
+  )
+}
+
 messagesAndConnectionsAreLimited[Test, Go, Async]() {
   limits = Limits(...Rpc.defaults, message = 1000, connections = 2)
   beside(Plain(freeEndpoint()), limits, Chan.make(1), (address) -> {

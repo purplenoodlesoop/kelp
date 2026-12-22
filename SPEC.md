@@ -1907,6 +1907,30 @@ it: each message is a declared type whose fields have their numbers as external
 names, `String host as "1"`, and derivation does the rest. The module is
 committed, and a check of the project writes it again and compares.
 
+A field can have a type of Kelp's instead of the one of Protocol Buffers. A file
+beside the `.proto`, which stays as it is, says so, one line for each field, and
+the generator takes it with `--kelp_opt=types=island.types`:
+
+```
+island.v1.Peer.address = Lib.Ip.Ip
+island.v1.Peer.endpoint = Option<Lib.Ip.Endpoint>
+island.v1.Peer.port = UInt16
+island.v1.Peer.joined = Std.Time.Instant
+```
+
+- A `string` has any type with an instance of `Textual`, `bytes` any with one of
+  `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64` or `uint64`
+  seconds since 1970, `Std.Time.Instant`. The type of a repeated field is that of its
+  items.
+- Protocol Buffers do not tell a missing field from one with its default, so the file
+  says which it is: a field with a bare type must be there, and one in `Option` is
+  `None` for the default. A field marked `optional` in the `.proto` is told apart.
+- Decoding fails for a required field that is missing and for content that is not of
+  the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc`
+  answers `InvalidArgument` with that text; `Rpc.refusing` gives a route its own answer
+  where every refusal has to be the same.
+- What is on the wire stays the same, so the other side need not know.
+
 ### Projects
 
 A Kelp project is a flake, and Nix is the only supported way to get and to use

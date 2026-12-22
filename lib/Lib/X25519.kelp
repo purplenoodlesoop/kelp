@@ -2,7 +2,7 @@
 
 import Lib.Base64
 import Lib.Key (Key)
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Go
 import go "crypto/ecdh" as Ecdh
 
@@ -85,4 +85,9 @@ instance Hash<PublicKey>
 instance Textual<PublicKey> {
   parse(text) { Monad.flatMap(Base64.decode(text), fromBytes) },
   format(key) { Base64.encode(key.bytes) }
+}
+
+instance Binary<PublicKey> {
+  fromBytes(bytes) { fromBytes(bytes) },
+  toBytes(key) { toBytes(key) }
 }
