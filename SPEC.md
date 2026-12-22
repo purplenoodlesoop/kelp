@@ -655,7 +655,8 @@ result = match rename("1", "Anna") {
   possible. `abort` may not appear inside a lambda.
 - An arm for an operation whose result is any type, such as `Fail.raise`, must
   `abort`: every way through the arm is written as `abort`. To fail again,
-  write `abort fail(wrap(error))`.
+  write `abort fail(wrap(error))`. Where a parameter mentions that type, as in
+  `a pick(a left, a right)`, the arm has a value to return and may.
 - With no result arms, the match evaluates to the computation's own result.
 - There are no resumptions as values. A handler that needs state uses the
   `State<s>` effect, whose handler `runState` is implemented by the runtime.
@@ -669,6 +670,11 @@ the effect whose name and type arguments match the call. A handler's arm
 uses `error` and from the row; if more than one fits, that is an error. Two different Kelp types are two
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
+
+So errors pass through the layers of a program unwrapped: `run[Go,
+Fail<UsageError>, Fail<StoreError>](...)` names those of the layers below, and
+whoever can act on them has an arm for each. `mapError(change, action)` turns the
+error of one call into another where the caller could do nothing with the first.
 
 ### Built-in effects
 
@@ -1084,9 +1090,10 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   safe for `State` as it is for tasks.
 - A call from Go opens a scope only when the function requires `Async`, so a
   comparison function passed to a sort costs nothing extra. The scope ends
-  when the function returns; if an argument is a Go context the scope is
+  when the function returns; if an argument is a Go context, or has one that its method `Context()` gives, as
+  `*http.Request` does, the scope is
   tied to it, and `Task.withContext(context, () -> ...)` ties a scope to a
-  context obtained otherwise, such as `request.Context()`. It is not tied to
+  context obtained otherwise. It is not tied to
   the scope that passed the function, so requests in flight finish when that
   one is cancelled. A function may leave out a context that Go passes first.
   When the scope is cancelled, the function returns the context's error; where
@@ -1643,6 +1650,12 @@ Approved for now:
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
   methods, but cannot appear in a top-level signature.
+- A type that another Go package keeps unnamed works in local bindings, calls and
+  fields, but cannot be a type argument: of a generic Go function, of the
+  functions of `Std.Go` that make a container or write to one, or, inside such a
+  container, of a generic Kelp function.
+- An unnamed Go struct whose fields have tags works where its type is inferred,
+  but the type cannot be written in Kelp.
 - `kelp` never downloads Go modules; Nix or `go mod download` provides them.
 - No language server, REPL or debugger; agents use `kelp check --json` and
   `kelp doc`.

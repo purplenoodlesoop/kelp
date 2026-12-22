@@ -1,7 +1,7 @@
 # Measures per-module builds on a synthetic codebase (SPEC.md section 12,
 # stage 7) and prints a section for doc/measurements.md. Run through
-# "nix run .#measure-modules -- [modules]"; JOBS sets
-# --max-jobs, one for each processor otherwise.
+# "nix run .#measure-modules -- [modules]"; JOBS sets --max-jobs, which is one
+# for each processor otherwise.
 set -euo pipefail
 count=${1:-2000}
 jobs=${JOBS:-$(nproc)}
@@ -25,12 +25,9 @@ seconds() {
   end=$(date +%s.%N)
   awk -v a="$start" -v b="$end" 'BEGIN { printf "%.1f s", b - a }'
 }
-expr="((builtins.getFlake \"git+file://$repo\").lib.project {
-  src = $work/src;
-  main = \"Main\";
-}).packages.\${builtins.currentSystem}.default"
+expr="import $repo/nix/measure-modules.nix { repo = \"$repo\"; src = $work/src; }"
 evaluate() { nix eval --impure --raw --expr "($expr).drvPath"; }
-build() { nix build --impure --no-link --max-jobs "$jobs" --expr "$expr"; }
+build() { nix build -L --impure --no-link --max-jobs "$jobs" --expr "$expr"; }
 built() { grep -c "^building '" "$work/log" || true; }
 
 # The library and the Go standard library are built once for all programs.
@@ -46,14 +43,24 @@ row "What all programs share, with a program of one module" "$shared" "$(built)"
 row "First evaluation, which writes the derivations" "$(seconds evaluate)" ""
 row "Evaluation again" "$(seconds evaluate)" ""
 row "Cold build" "$(seconds build)" "$(built)"
+steps=$(sed -n 's/.*> step //p' "$work/log" | awk -v jobs="$jobs" '
+  { n[$1]++; t[$1] += $2; all += $2 }
+  END { for (s in n) printf "%s: %d steps, %.0f ms each; ", s, n[s], t[s] / n[s] / 1000
+        printf "all of them %.1f s on %d jobs", all / 1000000 / jobs, jobs }')
 row "Build, nothing changed" "$(seconds build)" "$(built)"
 sed -i.bak 's/sum + part % limit/sum + part % limit + 1/' "$work/src/L0/M0.kelp"
 rm "$work/src/L0/M0.kelp.bak"
 row "One-line edit of a body in a module of the lowest layer" "$(seconds build)" "$(built)"
 printf '\nInt more = 1\n' >>"$work/src/L$(((count - 1) / 50))/M$((count - 1)).kelp"
 row "A new constant in a module of the highest layer" "$(seconds build)" "$(built)"
+mid=$((count / 2))
+sed -i.bak "s/^Int weight(Item$mid item)/Int weight(Item$mid item, Int extra)/; s/weight(make(n))/weight(make(n), 0)/g" "$work/src/L$((mid / 50))/M$mid.kelp"
+rm "$work/src/L$((mid / 50))/M$mid.kelp.bak"
+row "A changed signature in a module of the middle layer" "$(seconds build)" "$(built)"
 cd "$work/src"
 row "kelp build, cold" "$(seconds kelp build -o "$work/bin" Main.kelp)" ""
 sed -i.bak 's/sum + part % limit/sum + part % limit + 2/' L0/M0.kelp
 rm L0/M0.kelp.bak
 row "kelp build, the same one-line edit" "$(seconds kelp build -o "$work/bin" Main.kelp)" ""
+echo
+echo "The steps of the cold build themselves: $steps."

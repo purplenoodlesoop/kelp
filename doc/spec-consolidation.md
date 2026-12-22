@@ -942,6 +942,15 @@ Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
 that owns some state waits for a message or until a moment, and `Task.timeout`
 around `Chan.receive` can drop a message that arrives as the time runs out.
 
+## Errors in layers, 2026-12-22
+
+Ruled by the coordinator after `examples/todo` and `examples/uptime`: errors pass
+through layers unwrapped. A function names the errors of
+the layers below it in its brackets, the caller that can act on one has an arm
+for it, and `mapError` goes around one call and never around another `mapError`.
+`mapError` takes its action last, as every function that runs one; the old order
+is an error with a fix.
+
 ## Points from running services, 2026-12-22
 
 - Section 15 ("Stopping a program"): after its cleanup a program dies by the
@@ -994,6 +1003,12 @@ Settled while building it:
 extensions, not even the host's name, since it is for clients that pin its bytes.
 A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
 
+## Points from hunting bugs, 2026-12-22
+
+1. Section 7: an arm must `abort` when the operation's result is a type that no
+   parameter mentions. `a pick(a left, a right)` gives its arm values to return.
+2. Section 7, "Several effects of one name": the type of a number literal is known
+   to be a number, so it never reaches `State<String>` or `Fail<String>`.
 ## Three points about Go values, 2026-12-22
 
 Settled with the recommended reading (section 9).
@@ -1025,3 +1040,36 @@ effect `Commands` with one operation. Settled while building it:
 3. A command shows without its input, which may be a secret.
 4. A cancelled program gets SIGTERM, and is killed after 5 seconds.
 5. One that ended well and left another running with its output open has ended well.
+
+## Command lines and QR codes, 2026-12-22
+
+`Lib.Flags` reads command lines over `github.com/spf13/pflag`, `Lib.Qr` draws QR
+codes over `rsc.io/qr`. Settled while building them:
+
+1. The fields of a type are the options of a command: `UInt16 listenPort` is
+   `--listen-port`, and `Option`, `Array`, `Bool` and `Argument` say how often it may
+   come. So there is no option that the program forgets to read. Help texts and
+   defaults are written beside it, since a type has no place for them.
+2. The last of two equal options counts, as usual, except for an `Array`.
+3. The options that a group of commands shares come before the command.
+4. A misused command line ends with status 1, help with 0.
+5. What cannot be read is repeated in the message, except in a `Secret`.
+6. `Lib.X25519.PublicKey` has no instance: every command line would then need the
+   module `golang.org/x/crypto`. A program gives a type of its own one.
+
+`Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
+`FileError`, and finds users by name. `Lib.Terminal` says whether there is a
+terminal and reads a line that it does not show.
+## Routes of bytes, 2026-12-22
+
+`Rpc.unaryBytes` and `Rpc.streamingBytes` answer a method with the bytes of its
+messages, for a server that hands them on to the task which owns its state and
+reads them there. `unary` and `streaming` are written with them. A caller that
+speaks JSON is served all the same, so the types of the method are still asked for.
+
+## Two limits of Go interop, 2026-12-23
+
+The owner approved leaving out two rare cases, now in section 14: a type that
+another package keeps unnamed as a type argument, and writing the type of an
+unnamed struct with tags. The errors are E0513 and E0516; what it would take is
+in doc/decisions-goimport.md.

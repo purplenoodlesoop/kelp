@@ -269,6 +269,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		c.body.pending = append(c.body.pending, &pendingRow{row: sub, sup: sup,
 			fail: func(err error) { c.mismatch(span, expected, actual, err) }})
 	}
+	c.supply.Excludes = c.notLiteral
 	if c.file == "" {
 		c.file = m.Span().File
 	}

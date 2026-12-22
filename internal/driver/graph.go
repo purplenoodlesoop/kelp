@@ -3,6 +3,7 @@ package driver
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -31,6 +32,28 @@ type graph struct {
 	order []string // dependencies before dependents; ties by name
 	// closure maps a module to its transitive dependencies, sorted.
 	closure map[string][]string
+	// imports is what the modules import that a step of a per-module build was
+	// given. Their closures are worked out when asked for (closureOf): few are,
+	// and a large program has thousands of modules.
+	imports map[string][]string
+}
+
+// closureOf returns the transitive dependencies of a module, sorted.
+func (g *graph) closureOf(name string) []string {
+	if cl, ok := g.closure[name]; ok {
+		return cl
+	}
+	seen := map[string]bool{}
+	todo := slices.Clone(g.imports[name])
+	for len(todo) > 0 {
+		m := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if !seen[m] {
+			seen[m] = true
+			todo = append(todo, g.imports[m]...)
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // graphSource provides what graph building needs; the session implements

@@ -41,6 +41,21 @@ func N_Std_Go_mapToArray[K, V any](m any) []struct {
 		F0 K
 		F1 V
 	}, 0, r.Len())
+	if t := r.Type(); t.Key() == reflect.TypeFor[K]() && t.Elem() == reflect.TypeFor[V]() {
+		// Written in place, which allocates nothing for an entry.
+		for it := r.MapRange(); it.Next(); {
+			out = append(out, struct {
+				F0 K
+				F1 V
+			}{})
+			e := &out[len(out)-1]
+			reflect.ValueOf(&e.F0).Elem().SetIterKey(it)
+			reflect.ValueOf(&e.F1).Elem().SetIterValue(it)
+			e.F0 = checked(e.F0)
+			e.F1 = checked(e.F1)
+		}
+		return out
+	}
 	for it := r.MapRange(); it.Next(); {
 		out = append(out, struct {
 			F0 K

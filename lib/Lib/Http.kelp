@@ -40,12 +40,10 @@ type HttpError =
 
 /// A response with JSON in it.
 Response json[ToJson<a>](Int status, a value) {
-  Response(
-    status,
-    headers = Map.fromArray([("content-type", "application/json")]),
-    body = Bytes.fromString(Json.encode(value))
-  )
+  Response(status, headers = _jsonHeaders, body = Bytes.fromString(Json.encode(value)))
 }
+
+Map<String, String> _jsonHeaders = Map.fromArray([("content-type", "application/json")])
 
 /// A response with nothing in it, such as 204.
 Response empty(Int status) {
@@ -193,8 +191,8 @@ Go.Ptr<GoHttp.Server> _server[Go](Limits limits, Go.Ptr<GoHttp.ServeMux> handler
 
 Net.Listener _listen[Go, Fail<HttpError>](Endpoint endpoint) {
   mapError(
-    () -> Net.Listen("tcp", Ip.formatEndpoint(endpoint)),
-    (error) -> HttpCannotListen(endpoint, message = Go.errorMessage(error))
+    (error) -> HttpCannotListen(endpoint, message = Go.errorMessage(error)),
+    () -> Net.Listen("tcp", Ip.formatEndpoint(endpoint))
   )
 }
 
@@ -245,9 +243,7 @@ Go.Ptr<GoHttp.ServeMux> _mux[Go, r](
     mux.HandleFunc("${_nameOf(route.method)} ${route.path}", (writer, request) -> using(
       () -> inProgress.Add(1),
       (_) -> inProgress.Done(),
-      (_) -> Task.withContext(request.Context(), () ->
-        _write(writer, _responseTo(limits, route, names, writer, request))
-      )
+      (_) -> _write(writer, _responseTo(limits, route, names, writer, request))
     ))
   })
   mux
@@ -282,11 +278,11 @@ Request _read[Go, Fail<Response>](
   Go.Ptr<GoHttp.Request> request
 ) {
   body = mapError(
-    () -> Io.ReadAll(GoHttp.MaxBytesReader(writer, request.Body, limits.body)),
     (Go.Error error) -> match error {
       Go.Ptr<GoHttp.MaxBytesError> _ -> _text(413, "the body is larger than ${limits.body} bytes"),
       else -> _text(400, "the body could not be read")
-    }
+    },
+    () -> Io.ReadAll(GoHttp.MaxBytesReader(writer, request.Body, limits.body))
   )
   Request(
     method = _methodOf(request.Method),
