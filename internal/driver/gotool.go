@@ -337,7 +337,13 @@ func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string
 		if err := os.WriteFile(name, f.Content, 0o644); err != nil {
 			return err
 		}
-		args = append(args, name)
+		// As go build does: of files such as chan_race.go and chan_norace.go,
+		// only the one whose build constraint holds.
+		if ok, err := build.Default.MatchFile(filepath.Dir(name), filepath.Base(name)); err != nil {
+			return err
+		} else if ok {
+			args = append(args, name)
+		}
 	}
 	if _, err := b.goCommand(b.tmp, b.stepEnv(false), args...); err != nil {
 		return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
