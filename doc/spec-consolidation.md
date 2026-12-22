@@ -909,9 +909,25 @@ Settled while building it:
 1. `Result<Go.Error, a>` as the result of an operation is Go's `(a, error)`, since an
    operation has no requirements of its own in which to say `Fail`.
 2. What a call gets while the library starts, after it has ended, and when an
-   operation crashes or aborts, and what a second call of `serve` does.
+   operation crashes or aborts, and what a second call of `serve` does. A library that
+   calls itself before `serve` is told so. An operation without a result returns
+   silently when the library ends under it, as every function given to Go does.
 3. A call opens no scope, so that a call on a packet allocates nothing.
 4. The package holds all its generated code and may be written into another Go
    module than the project's.
 5. An operation that C cannot call is left out of the C functions, and the header
    says so and why.
+
+## Two points about Go interfaces and errors, 2026-12-22
+
+Both settled with the recommended reading (section 9).
+
+1. **Interfaces.** Before, a pointer was accepted for an interface it implements only
+   in a call of Go, so `Lib.Firewall` filled its slices with `slices.Insert`. Now it is
+   wherever a Go interface is expected. A value is converted where its type is known;
+   containers are not, and `Go.Any` keeps its one way, `Go.any`.
+2. **Errors of callbacks.** Before, the `error` parameter of a function that Go calls was
+   a `Go.Error` that could be nil. Now it is an `Option<Go.Error>`, for callbacks,
+   methods of interfaces made in Kelp, and operations of a library. An `error` in
+   a field of a Go struct stays a `Go.Error`; `nullable` in `kelp.facts` or `Go.optional` makes
+   it an `Option`.

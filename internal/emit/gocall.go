@@ -562,7 +562,7 @@ func (f *tfn) sameFunc(v *types.GoValue) bool {
 	}
 	for _, vs := range [][]types.GoValue{fn.Params, fn.Results} {
 		for i := range vs {
-			if vs[i].NilCheck || vs[i].Conv != types.ConvNone && vs[i].Conv != types.ConvAssert {
+			if vs[i].NilCheck || vs[i].Nullable || vs[i].Conv != types.ConvNone && vs[i].Conv != types.ConvAssert {
 				return false
 			}
 		}
@@ -765,6 +765,15 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 			return pure("any(nil)")
 		}
 		return pure("(" + f.e.goType(f.env, &x.Go) + ")(nil)")
+	case core.GoInterface:
+		v := f.expr(b, x.Base)
+		if types.HoldsHidden(core.TypeOf(x.Base)) {
+			// Held as any, since its type has no name here.
+			v.code = paren(v.code) + ".(" + f.e.goType(f.env, &x.Go) + ")"
+		} else {
+			v.code = f.e.goType(f.env, &x.Go) + "(" + v.code + ")"
+		}
+		return v
 	case core.GoConvert:
 		if !x.ToGo {
 			v := f.expr(b, x.Base)

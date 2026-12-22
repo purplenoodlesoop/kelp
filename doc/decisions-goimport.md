@@ -38,6 +38,8 @@ rewrite history.
 
 - Superseding the nil-check entry above (SPEC.md now says so): slices and maps, named or not, are not nil-checked, because nil is their valid empty value; pointers, interfaces (any included, error excluded) and funcs, named or not, still are. The `GoValue.NilCheck` comment says so.
 
+- Superseding the first entry for callbacks: an `error` that Go gives a Kelp function is planned as nullable (`funcPlan`, `wrapKelp`), so it is an `Option<Go.Error>` like a parameter that the facts call nullable. Errors in fields and elsewhere are as before.
+
 ## Selectors and assignability
 
 - `types.GoType` is exact for every Go type, unexported and generic ones included, and its String is the type's identity. Only a constraint interface is none (`GoUnsupportedType`), since Go has no values of one.

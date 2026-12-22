@@ -239,7 +239,7 @@ func (c *checker) libraryPlan(f *types.Func, handled types.Type) (types.GoValue,
 	}
 	for i, p := range f.Params {
 		if given := plan.Func.Params[i].Kelp; !types.Equal(types.Zonk(given), types.Zonk(p)) {
-			return types.GoValue{}, "its parameter " + strconv.Itoa(i+1) + " is " + c.show(p)[0] + ", and a function from Go is " + c.show(given)[0]
+			return types.GoValue{}, "its parameter " + strconv.Itoa(i+1) + " is " + c.show(p)[0] + ", and Go gives " + c.show(given)[0]
 		}
 	}
 	return plan, ""
@@ -251,6 +251,12 @@ func (c *checker) libraryPlan(f *types.Func, handled types.Type) (types.GoValue,
 func (c *checker) goSignature(f *types.Func, handled types.Type) (types.GoType, string) {
 	var params, results []types.GoType
 	for i, p := range f.Params {
+		if h, args := types.Spine(types.Resolve(p)); len(args) == 1 && types.Equal(args[0], types.GoError) {
+			if con, ok := h.(*types.Con); ok && con.Name == types.OptionName {
+				params = append(params, goimport.ErrorType()) // nil is None
+				continue
+			}
+		}
 		g, why := c.goSide(p)
 		if why != "" {
 			return g, "its parameter " + strconv.Itoa(i+1) + " " + why
@@ -262,6 +268,9 @@ func (c *checker) goSignature(f *types.Func, handled types.Type) (types.GoType, 
 		parts = t.Elems
 	} else if types.Equal(f.Result, types.Unit) {
 		parts = nil
+	}
+	if n := len(parts); n > 0 && types.Equal(parts[n-1], types.GoError) {
+		return types.GoType{}, "its result ends in a Go.Error, which in Go says that it failed: return a Result<Go.Error, a>"
 	}
 	for i, p := range parts {
 		g, why := c.goSide(p)

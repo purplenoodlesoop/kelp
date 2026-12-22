@@ -2,6 +2,9 @@ package rt
 
 import (
 	"context"
+	"runtime"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -55,6 +58,8 @@ type Library[T any] struct {
 	name  string
 	start sync.Once
 	run   func()
+	// maker is the goroutine that runs library.
+	maker atomic.Int64
 	// running holds the operations while Go can call them.
 	running atomic.Pointer[T]
 	settled chan struct{} // closed when running or ended is set
@@ -76,6 +81,7 @@ func NewLibrary[T any, S func() struct{} | func(*H_Async) struct{}](name, projec
 		settle.Do(func() { close(l.settled) })
 	}
 	l.run = func() {
+		l.maker.Store(goroutine())
 		why := exited()
 		defer func() {
 			l.end(why)
@@ -112,11 +118,32 @@ func (l *Library[T]) Get() (*T, *Failed) {
 		return fs, nil
 	}
 	l.start.Do(func() { go l.run() })
-	<-l.settled
+	select {
+	case <-l.settled:
+	default:
+		if l.maker.Load() == goroutine() {
+			return nil, &Failed{&Crashed{Msg: "the library " + l.name + " was called by its own function library before that called serve, and would wait for itself"}}
+		}
+		<-l.settled
+	}
 	if fs := l.running.Load(); fs != nil {
 		return fs, nil
 	}
 	return nil, l.ended.Load()
+}
+
+// goroutine is the number of the calling goroutine. Go gives it only in the
+// text of a stack, which takes about a microsecond, so it is asked for only by
+// calls that wait for a library to start.
+func goroutine() int64 {
+	var buf [40]byte
+	text := strings.TrimPrefix(string(buf[:runtime.Stack(buf[:], false)]), "goroutine ")
+	number, _, _ := strings.Cut(text, " ")
+	n, err := strconv.ParseInt(number, 10, 64)
+	if err != nil {
+		return -1
+	}
+	return n
 }
 
 // NilText is the crash of a function that C calls with NULL for a text.

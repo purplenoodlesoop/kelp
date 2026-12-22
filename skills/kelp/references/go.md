@@ -55,7 +55,11 @@ and effects.
   effects: the function that hands it over then requires them too, so a request
   handler uses the handlers installed around the server. Where Go expects an
   `error` result it may require `Fail<Go.Error>`.
-- A Go value can be passed where Go wants an interface it implements.
+- A Go value stands wherever a Go interface is expected that it implements:
+  `Io.Reader reader = Strings.NewReader("a")`, also as a field, a result or an item of
+  an array. Say the interface's type in a binding when nothing else does.
+- An `error` that Go gives your function is an `Option<Go.Error>`:
+  `(path, entry, error) -> match error { Some(why) -> ..., None -> ... }`.
 - Go's time from an `Instant`, with `import go "time" as GoTime`:
   `GoTime.Parse(GoTime.RFC3339Nano, Time.format(instant))`.
 - Text from Go that is not UTF-8 has the bad bytes replaced with U+FFFD.
@@ -188,8 +192,7 @@ serves[Test, Go]() {
 }
 ```
 
-A Go value passes where Go wants an interface, as `recorder` does above; a Kelp
-function's parameter takes only its own type.
+A Go value passes where a Go interface is expected, as `recorder` does above.
 
 ## A library for Go and C
 
@@ -244,7 +247,11 @@ kelp build --release --library -o names --c nm Names.kelp  # and nmCount, nmAdd 
 - Parameters and results are text, numbers, `Bool` and Go types, no Kelp types of
   your own. C gets the operations on text, numbers and `Bool`.
 - A crash in an operation is its error, or a panic where it returns none. A crash
-  of `library` itself ends it for good.
+  of `library` itself, or of a task it started, ends it for good.
+- A call under way when the library ends is cut short. An operation without a result
+  then returns silently, so give one whose caller must know a `Bool` or a
+  `Result<Go.Error, ()>`.
+- Before it calls `serve`, `library` must not run Go code that calls the package.
 - Build it again after a change; commit the Kelp, not the package.
 - On a hot path read Go's buffers in place (`Go.bytesGet`, `Go.sliceSet`): this
   allocates nothing.

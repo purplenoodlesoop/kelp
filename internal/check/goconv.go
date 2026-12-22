@@ -134,8 +134,7 @@ func (c *checker) convertGo(x *ctx, ce core.Expr, want, got types.Type, check fu
 	return ce, false
 }
 
-// holdsGoForm reports whether t mentions a Go form inside: then an expected
-// type t is worth passing down into an expression that builds a value of it.
+// holdsGoForm reports whether t mentions a Go form inside.
 func holdsGoForm(t types.Type) bool {
 	switch t := types.Resolve(t).(type) {
 	case *types.Con:
@@ -187,4 +186,59 @@ func (c *checker) useHint(hint, result types.Type) {
 	if ok && h == r && types.Compatible(result, hint) {
 		_ = c.supply.Unify(hint, result)
 	}
+}
+
+// interfaceOf returns the Go interface type that t is, Go.Error among them.
+// Go.Any is none here: a value becomes one with Go.any.
+func (c *checker) interfaceOf(t types.Type) (types.GoType, bool) {
+	if c.cfg.Go == nil || !isGoOpaque(t) || len(types.FreeMetas(types.Zonk(t))) > 0 {
+		return types.GoType{}, false
+	}
+	g := goimport.ExactGoType(types.Zonk(t))
+	return g, g.Kind != types.GoAnyType && c.cfg.Go.IsInterface(g)
+}
+
+// asInterface makes a Go value of type got one of the interface type want,
+// when it implements that, as Go does by itself where it assigns one.
+func (c *checker) asInterface(ce core.Expr, want, got types.Type) (core.Expr, bool) {
+	if isMetaType(want) || isMetaType(got) || types.Equal(want, got) {
+		return ce, false
+	}
+	iface, ok := c.interfaceOf(want)
+	if !ok || !isGoOpaque(got) || len(types.FreeMetas(types.Zonk(got))) > 0 {
+		return ce, false
+	}
+	have := goimport.ExactGoType(types.Zonk(got))
+	if have.Kind == types.GoKelpType || have.Kind == types.GoAnyType || !c.cfg.Go.AssignableTo(have, iface) {
+		return ce, false
+	}
+	return &core.GoBuild{Info: core.Info{Span: core.SpanOf(ce), Type: want}, Kind: core.GoInterface, Go: iface, Base: ce}, true
+}
+
+// convertsInside reports whether values of a type that t mentions are made
+// from values of another: then an expected type t is worth passing down into
+// an expression that builds a value of it.
+func (c *checker) convertsInside(t types.Type) bool {
+	if holdsGoForm(t) {
+		return true
+	}
+	if _, ok := c.interfaceOf(t); ok {
+		return true
+	}
+	switch t := types.Resolve(t).(type) {
+	case *types.App:
+		_, args := types.Spine(t)
+		for _, a := range args {
+			if c.convertsInside(a) {
+				return true
+			}
+		}
+	case *types.Tuple:
+		for _, e := range t.Elems {
+			if c.convertsInside(e) {
+				return true
+			}
+		}
+	}
+	return false
 }
