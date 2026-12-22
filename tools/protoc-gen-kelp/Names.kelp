@@ -30,7 +30,7 @@ String enumValue(String enum, String value) {
   withoutLines = (String name) -> String.toLower(String.replace(name, "_", ""))
   prefixes = Array.filter(Array.range(1, String.length(value)), (length) ->
     withoutLines(String.slice(value, 0, length)) == withoutLines(enum) &&
-      String.get(value, length - 1) == Some('_')
+    String.get(value, length - 1) == Some('_')
   )
   match Array.last(prefixes) {
     Some(length) -> String.slice(value, length, String.length(value)),

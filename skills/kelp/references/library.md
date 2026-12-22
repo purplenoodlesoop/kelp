@@ -5,9 +5,11 @@ before using a module for the first time; these lists are only an index.
 
 Import a module to call it (`import Std.Array`, then `Array.length`). `Int` and
 `String` the types need no import, their modules do. A module's own types are
-imported by name: `import Std.Time (Clock, Instant, Duration)`,
+imported by name: `import Std.Time (Clock, Instant, Duration, Date)`,
 `import Std.File (FileError)`, `import Std.Bytes (Bytes)`,
-`import Std.Test (Arbitrary, Generator)`.
+`import Std.Map (Map)`, `import Std.Chan (Chan)`,
+`import Std.Test (Arbitrary, Generator)`. That import also gives the module's
+functions.
 
 ## Prelude, `Std.Prelude` (no import)
 
@@ -20,7 +22,11 @@ imported by name: `import Std.Time (Clock, Instant, Duration)`,
   `Foldable.fold`, `Foldable.forEach`, `Foldable.any`, `Foldable.all`,
   `Foldable.find`, `Foldable.sum`, `Traversable.traverse`, `Ord.compare`,
   `Ord.min`, `Ord.max`, `Show.show`, `Num.abs`, `Bounded.minimum`,
-  `Bounded.maximum`, `Empty.empty`, `Fractional.round`.
+  `Bounded.maximum`, `Empty.empty`, `Fractional.round`, `Fractional.floor`,
+  `Fractional.squareRoot`, `Fractional.power`, `Hash.hash`, `Applicative.pure`;
+  `Num`, `Integral`, `Append` (`++`) and `Eq` are behind the operators. To write an
+  instance, the methods are `Eq.eq`, `Ord.compare`, `Show.show`, `Hash.hash` and
+  `Empty.empty`; the rest have defaults or are in `kelp doc Std.Prelude`.
 
 There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 `Functor.map` and `Monad.flatMap`.
@@ -28,9 +34,10 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 ## Collections and text
 
 - `Std.Array`, immutable: `Array.length`, `Array.isEmpty`, `Array.get`,
-  `Array.last`, `Array.set`, `Array.slice`, `Array.contains`,
+  `Array.last`, `Array.set`, `Array.slice`, `Array.contains`, `Array.count`,
   `Array.findIndex`, `Array.filter`, `Array.filterMap`, `Array.reverse`,
-  `Array.sort` (by a key: `Array.sort(users, (u) -> u.age)`), `Array.minimum`,
+  `Array.sort` (by a key, smallest first: `Array.sort(users, (u) -> (-u.age,
+  u.name))` puts the oldest first), `Array.minimum`,
   `Array.maximum`, `Array.zip`, `Array.indexed`, `Array.chunk`, `Array.range`
   (end left out), `Array.repeat`. Join with `++`, map with `Functor.map`.
 - `Std.String`, counts characters: `String.length`, `String.isEmpty`,
@@ -75,23 +82,31 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 ## The outside world
 
 - `Std.Process`: `Process.arguments`, `Process.variable` (environment),
-  `Process.print`, `Process.printError`, `Process.readLine` and `Process.readAll`
-  (these two need `Async` too),
-  `Process.exit`.
+  `Process.print`, `Process.printError`, `Process.exit`; `Process.readLine`
+  (`None` at the end) and `Process.readAll` wait for input, so they need `Async`
+  besides `Go`: `main[Go, Async]()`.
 - `Std.File` (`File.read` is for UTF-8 text, `File.readBytes` and
   `File.writeBytes` for the rest; `File.info` follows links), needs `Go` and
   `Fail<FileError>`: `File.readBytes`, `File.writeBytes`, `File.read`, `File.write`,
+  `File.replace` (never half written: for state that must not be lost),
   `File.append`, `File.list`, `File.info`, `File.createFolder`, `File.remove`,
-  `File.temporary`, `File.errorMessage`.
+  `File.temporary`, `File.errorMessage`. New files have the usual permissions;
+  setting others, renaming, streaming and walking a tree are for a wrapper over
+  Go's `os`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()`, handled by
   `Time.runClock`; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
   `Time.hours`, `Time.toMilliseconds`, `Time.elapsed`, `Time.add`,
-  `Time.parse`, `Time.format`, `Time.fromUnix`, `Time.toUnix`.
+  `Time.parse`, `Time.format`, `Time.fromUnix`, `Time.toUnix`. An `Instant` is a
+  moment; a calendar day is a `Date`: `Time.parseDate` (`2026-12-22`),
+  `Time.formatDate`, `Time.addDays`, `Time.daysBetween`, `Time.today(zone)`,
+  `Time.dateIn(instant, zone)`, `Time.at(date, hour, minute, zone)`, with
+  `Time.utc`, `Time.zone("Europe/Kyiv")` (an `Option`) and `Time.localZone()`.
 - `Std.Random`, after `import Std.Random (Random)`: `Random.between(1, 7)`
   (end left out) and `Random.fraction()`, handled by `Random.run` or
   `Random.runSeeded`; `Random.pick`, `Random.shuffle`.
 - `Std.Debug`: `Debug.log(value)` prints a value and returns it.
-- `Std.Test`: `Test.forAll`, `Test.forAllWith`, `Test.between`, `Test.oneOf`,
+- `Std.Test`: `Test.forAll`, `Test.forAllWith`,
+  `Test.forAllOf` (values of a generator), `Test.between`, `Test.oneOf`,
   `Test.arrayOf`, the class `Arbitrary`.
 - `Std.Go`: Go's pointers, slices, bytes and `Go.Error` (`references/go.md`).
 
@@ -118,6 +133,41 @@ counting[Test]() {
   Test.assertEqual(["b", "a"], Map.keys(seen))
   names = Map.insert(Empty.empty(), UserId(1), "Ann")
   Test.assert(Map.contains(names, UserId(1)))
+}
+```
+
+## Days
+
+```kelp
+import Std.Time (Clock, Date, Instant, Zone)
+
+type Loan(String title, Date due)
+
+/// Days are compared with `<`; a loan is late from the day after it is due.
+Int daysLate[Clock](Loan loan, Zone zone) {
+  Ord.max(Time.daysBetween(loan.due, Time.today(zone)), 0)
+}
+
+aLoanIsLateFromTheNextDay[Test]() {
+  loan = Loan(title = "Dune", due = day("2026-12-20"))
+  lateOn = (String date) -> match daysLate(loan, Time.utc) {
+    Clock.now() -> noonOn(day(date))
+  }
+  Test.assertEqual([0, 0, 2], Functor.map(["2026-12-19", "2026-12-20", "2026-12-22"], lateOn))
+}
+
+Date day(String text) {
+  match Time.parseDate(text) {
+    Some(date) -> date,
+    None -> unreachable("the test's day is wrong: ${text}")
+  }
+}
+
+Instant noonOn(Date date) {
+  match Time.at(date, 12, 0, Time.utc) {
+    Some(noon) -> noon,
+    None -> unreachable("noon is on every clock")
+  }
 }
 ```
 

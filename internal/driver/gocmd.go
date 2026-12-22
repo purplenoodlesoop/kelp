@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,15 +23,12 @@ import (
 // The go command runs with a clean environment (doc/decisions-driver.md,
 // "The go command"): only the variables in goEnvPass are taken from the
 // process environment, and goEnvFixed is always set, so that a user's
-// GOFLAGS, go.work, cgo setup or cross-compilation settings cannot change
-// what the compiler builds.
+// GOFLAGS, go.work or cgo setup cannot change what the compiler builds. The
+// platform it builds for is the user's to choose, as with Go.
 var goEnvPass = []string{
-	"KELP_GOIMPORT_CACHE", "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP",
-	"SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
-	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTOOLCHAIN",
-	"GOSUMDB", "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOVCS", "GOAUTH",
-	"SSL_CERT_FILE", "SSL_CERT_DIR", "NIX_SSL_CERT_FILE",
-	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "XDG_CACHE_HOME",
+	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE",
+	"GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64",
 }
 
 var goEnvFixed = []string{
@@ -38,28 +36,56 @@ var goEnvFixed = []string{
 	"GOFLAGS=",   // no extra flags
 	"GOWORK=off", // the project's go.mod alone decides dependencies
 	"GO111MODULE=on",
-	"CGO_ENABLED=0", // withCgo changes it when a package needs C
-	"GOPROXY=off",   // SPEC.md: kelp never downloads modules
+	"CGO_ENABLED=0",     // withCgo changes it when a package needs C
+	"GOPROXY=off",       // SPEC.md: kelp never downloads modules
+	"GOTOOLCHAIN=local", // Nix pins the toolchain
 }
 
 // cleanGoEnv builds the go command's environment from environ.
 func cleanGoEnv(environ []string) []string {
 	var env []string
-	toolchain := false
 	for _, kv := range environ {
 		k, _, ok := strings.Cut(kv, "=")
 		if ok && slices.Contains(goEnvPass, k) {
 			env = append(env, kv)
-			toolchain = toolchain || k == "GOTOOLCHAIN"
 		}
 	}
 	env = append(env, goEnvFixed...)
-	if !toolchain {
-		// Never download a toolchain behind the user's back.
-		env = append(env, "GOTOOLCHAIN=local")
-	}
 	slices.Sort(env)
 	return env
+}
+
+// envValue is the value of a variable in environ, "" when it is not set.
+func envValue(environ []string, name string) string {
+	v := ""
+	for _, kv := range environ {
+		if k, x, _ := strings.Cut(kv, "="); k == name {
+			v = x
+		}
+	}
+	return v
+}
+
+// target is the platform the go command builds for in an environment.
+func target(environ []string) (goos, goarch string) {
+	if goos = envValue(environ, "GOOS"); goos == "" {
+		goos = runtime.GOOS
+	}
+	if goarch = envValue(environ, "GOARCH"); goarch == "" {
+		goarch = runtime.GOARCH
+	}
+	return goos, goarch
+}
+
+// mayUseC reports whether a program that needs C is built with it. As for
+// the go command, CGO_ENABLED decides, and without it a program for another
+// platform gets C only when CC names a compiler for that.
+func mayUseC(environ []string) bool {
+	if v := envValue(environ, "CGO_ENABLED"); v != "" {
+		return v != "0"
+	}
+	goos, goarch := target(environ)
+	return goos == runtime.GOOS && goarch == runtime.GOARCH || envValue(environ, "CC") != ""
 }
 
 // goBuild runs "go build" for gen/<pkg> in the project root.
@@ -85,7 +111,7 @@ func (s *session) goBuild(pkg, output string) error {
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
 		s.diags.Add(diag.Errorf(CodeGoCommand, diag.Span{}, "cannot run the go command: %v", err).
-			WithNote("Kelp needs Go 1.23 or newer on PATH to build programs"))
+			WithNote("the project's development shell has it: \"nix develop\""))
 		return nil
 	}
 	ds, bug := goBuildDiags(outb.String(), s.proj, s.knownFiles())
@@ -158,7 +184,7 @@ func goBuildDiags(output string, p *project, kelpFiles map[string]bool) ([]diag.
 	out := strings.TrimSpace(output)
 	d := diag.Errorf(CodeGoCommand, diag.Span{File: "go.mod"}, "go build failed:\n%s", out)
 	if strings.Contains(out, "GOPROXY=off") || strings.Contains(out, "go.sum") || strings.Contains(out, "no required module") {
-		d = d.WithNote("kelp downloads no modules: run \"go mod download\" (or \"go get\" for a new one), and \"kelp deps\" for what go.mod lacks")
+		d = d.WithNote("kelp downloads no modules: run \"nix run .#deps\" after a new import, and \"go mod download\" to fetch what go.sum lists")
 	}
 	return []diag.Diagnostic{d}, false
 }

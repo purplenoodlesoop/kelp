@@ -315,7 +315,7 @@ func (e *emitter) conType(q types.QName, args []view) string {
 			targs = append(targs, arg(i))
 		}
 	}
-	name := e.qual(q.Module) + core.DataIdent(q.Name) + typeArgList(targs)
+	name := e.qual(q.Module) + core.DataIdent(e.name(q)) + typeArgList(targs)
 	if l.kind == layoutPtr {
 		return "*" + name
 	}

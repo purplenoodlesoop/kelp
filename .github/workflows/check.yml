@@ -21,12 +21,36 @@ jobs:
         # and each run would wait for them; the branches they merge into, and
         # pull requests, on all three.
         os: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
+        part: [compiler, programs, rest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: cachix/install-nix-action@v31
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - run: nix flake check --print-build-logs
+      # A branch reads its own caches and those of the default branch, and a pull
+      # request from a fork can write to neither.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: tools
+        with:
+          path: ~/nix-cache/tools
+          key: tools-${{ matrix.os }}-${{ matrix.part }}-${{ hashFiles('flake.lock', 'go.mod', 'go.sum', 'nix/go-*.nix', 'tests/corpus/modules/*') }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/nix-cache/checks
+          key: checks-${{ matrix.os }}-${{ matrix.part }}-${{ github.run_id }}
+          restore-keys: checks-${{ matrix.os }}-${{ matrix.part }}-
+      - run: nix run .#ci -- ~/nix-cache ${{ matrix.part }}
+      # Also after a failure: the checks that passed need not run again.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.tools.outputs.cache-hit != 'true' }}
+        with:
+          path: ~/nix-cache/tools
+          key: tools-${{ matrix.os }}-${{ matrix.part }}-${{ hashFiles('flake.lock', 'go.mod', 'go.sum', 'nix/go-*.nix', 'tests/corpus/modules/*') }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/nix-cache/checks
+          key: checks-${{ matrix.os }}-${{ matrix.part }}-${{ github.run_id }}-${{ github.run_attempt }}

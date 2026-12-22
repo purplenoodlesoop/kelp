@@ -146,8 +146,7 @@ func TestCacheOff(t *testing.T) {
 	needGo(t)
 	for _, cfg := range []Config{
 		{Dir: fixtureDir(t), Env: testEnv(), NoCache: true},
-		{Dir: fixtureDir(t), Env: testEnv(), CacheDir: "off"},
-		{Dir: fixtureDir(t), Env: append(testEnv(), "KELP_GOIMPORT_CACHE=off")},
+		{Dir: fixtureDir(t), Env: testEnv()},
 		{Dir: fixtureDir(t), Env: append(testEnv(), "GOFLAGS=-mod=mod -overlay=x.json"), CacheDir: t.TempDir()},
 	} {
 		imp := NewReal(cfg)

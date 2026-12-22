@@ -99,6 +99,7 @@ specification. `internal/emit` does not compile until it does.
 
 - A local `match ... else name ->` and every lambda, arm and operation-arm pattern variable obey the rebinding rule (E0214).
 - Unknown names get a "did you mean" note and a fix when a name in scope is within edit distance 1 (2 for names longer than 4).
+- A missing import is said before any guess. A type, class or effect written bare that an imported module has but the import does not list gets the import line with the name added, and a fix when one module has it. `Array.length` without `import Std.Array` gets that line and a fix that inserts it, unless `length` is a name written without a module (a function of this module or the prelude, a method or an operation), which keeps "write length".
 - Selections `x.f` decide between a Go field or method and a field of a product by the type of `x`, deferred until it is known (see "Checker rules of milestone 2").
 - A bare name that exists only behind a qualifier (`find`, `show`, `insert`) is reported with the full name as a fix.
 - A piped value has no name, so `x |> User(name = "Ann")` is an error, although `User(x, name = "Ann")` would read `x` as the field `x`.
@@ -160,6 +161,7 @@ specification. `internal/emit` does not compile until it does.
 - `Go.optional` makes an Option of every result of the call that can be nil in Go, slices, maps and errors included. On a member that the facts call nullable it changes nothing.
 - `Go.update`, `Go.nil` and `Go.optional` are compiled by the checker (`types.GoSpecials`), so they have no native and cannot be used as values.
 - `Go.pure` is an ordinary native; the checker holds each call to its rules (`internal/check/gopure.go`, E0517). Requirements and result are checked when the body's types are known. A row variable is refused like `State`, since it can stand for it, and so is an effect of the program: only `Fail` passes. Private fields count when looking for a Go value in the result.
+- The requirement of `Go` of `Go.fromBytes`, `Go.stringToBytes` and `Go.arrayToSlice` written as a slice argument waits until the call around it is found pure or not. The other way round, `Go.toBytes`, `Go.bytesToString`, `Go.sliceToArray` and the functions for a length or an item drop theirs for a call that makes its slice. A pure call that makes its slice counts among the makers. Both hold only for calls written one inside the other (or with `|>`), never through a name.
 - `Go.erasing` is an ordinary native too, refused outside `Std` and `Lib` (E0517) wherever it is named.
 - A call of a proved-pure Go function has no `Go` label. A function with slice or type parameters is pure for a call that gives it Kelp arrays and types of unchanging values.
 - `pointer.Field.Method()` with a method declared on the pointer runs on the field itself, as in Go. On a struct held by value a method that may write to it is E0515: the write would be lost. The purity analysis, or a fact, says which methods only read.

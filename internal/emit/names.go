@@ -31,7 +31,7 @@ func (e *emitter) rt(name string) string { return marker(markRT, "") + "." + nam
 // qual returns the package qualifier for an identifier declared in
 // module, or "" for the module being emitted.
 func (e *emitter) qual(module string) string {
-	if module == e.m.Name {
+	if module == e.m.Name || e.m.Whole {
 		return ""
 	}
 	if module == "" {
@@ -113,12 +113,22 @@ func (e *emitter) local(v *core.Var) string {
 
 func dictParam(v *core.DictVar) string { return core.LocalIdent(v.Name, v.ID) }
 
-// globalIdent returns the Go identifier of a top-level Def.
-func globalIdent(q types.QName) string {
-	if i := strings.Index(q.Name, "$default$"); i >= 0 {
-		return core.DefaultMethodIdent(q.Name[:i], q.Name[i+len("$default$"):])
+// name is the name of a declaration that its Go identifier is made from:
+// with the module in front where one package holds a whole program.
+func (e *emitter) name(q types.QName) string {
+	if e.m.Whole {
+		return q.String()
 	}
-	return core.ValueIdent(q.Name)
+	return q.Name
+}
+
+// globalIdent returns the Go identifier of a top-level Def.
+func (e *emitter) globalIdent(q types.QName) string {
+	name := e.name(q)
+	if i := strings.Index(name, "$default$"); i >= 0 {
+		return core.DefaultMethodIdent(name[:i], name[i+len("$default$"):])
+	}
+	return core.ValueIdent(name)
 }
 
 // directive returns a /*line*/ directive for a span, to prefix a

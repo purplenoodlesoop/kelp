@@ -66,6 +66,8 @@ type checker struct {
 
 	// updates holds the record of a Go.update that is not written in place.
 	updates map[*core.GoBuild]*core.Let
+	// slices tells which Go slices only one call sees.
+	slices goSlices
 
 	// recVars are the variables of bound lambdas while their own bodies are
 	// checked; the value says whether the lambda mentions itself.
@@ -613,8 +615,8 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 			}
 		})
 	}
-	if note := c.qualifierNote(q); note != "" {
-		return d.WithNote("%s", note)
+	if h, ok := c.qualifierNote(d, q); ok {
+		return h
 	}
 	d = c.suggest(d, q.QualSpan, q.Qualifier, cands)
 	if len(cands) == 0 || d.Fix == nil {
@@ -632,14 +634,12 @@ func sameQualifierNote(first, second *importInfo) string {
 }
 
 // qualifierNote explains a qualifier that is a name an import brings or could
-// bring, and is not empty when it can.
-func (c *checker) qualifierNote(q *syntax.QualName) string {
-	// A type written as if it were the module of its variants.
+// bring; ok is false when it is neither.
+func (c *checker) qualifierNote(d diag.Diagnostic, q *syntax.QualName) (diag.Diagnostic, bool) {
+	// A type written as if it were the module of its variants or functions.
 	if t := c.findType(q.Qualifier); t != nil && t.data != nil {
-		// Int, String, Array: types of the prelude whose functions are in a
-		// module of the same name.
-		if n := t.data.Name; n.Module == types.PreludeModule && t.data.Builtin && n != types.Bool.Name && n != types.Never.Name {
-			return fmt.Sprintf("the type %s needs no import, the functions of its module do: `import Std.%s`", n.Name, n.Name)
+		if h, ok := c.typeModuleNote(d, q, t.data); ok {
+			return h, true
 		}
 		how := q.Name
 		for _, info := range c.imports {
@@ -648,15 +648,135 @@ func (c *checker) qualifierNote(q *syntax.QualName) string {
 				break
 			}
 		}
-		return fmt.Sprintf("%s is a type, not a module: write %s", q.Qualifier, how)
+		return d.WithNote("%s is a type, not a module: write %s", q.Qualifier, how), true
 	}
 	// A name of an imported module that the import does not list.
 	for _, info := range c.imports {
 		if t := info.scope.types[q.Qualifier]; t != nil {
-			return fmt.Sprintf("list it in the import, `import %s (%s)`, or write it as %s.%s", info.path, q.Qualifier, info.qual, q.Qualifier)
+			return d.WithNote("list it in the import, `import %s (%s)`, or write it as %s.%s", info.path, q.Qualifier, info.qual, q.Qualifier), true
 		}
 	}
-	return ""
+	return d, false
+}
+
+// typeModules are the built-in types of the prelude whose functions are in a
+// module of the standard library with the type's name, Std.Array for Array.
+var typeModules = map[string]bool{
+	"Array": true, "Char": true, "String": true, "Float": true, "Float32": true,
+	"Int": true, "Int8": true, "Int16": true, "Int32": true,
+	"UInt8": true, "UInt16": true, "UInt32": true, "UInt64": true,
+}
+
+// typeModuleNote explains "Array.length" where Array is the built-in type:
+// the module is not imported, or is imported under another name. ok is false
+// when the name is one that is written without that module, a function of
+// this module or of the prelude, or a method or operation.
+func (c *checker) typeModuleNote(d diag.Diagnostic, q *syntax.QualName, data *types.DataInfo) (diag.Diagnostic, bool) {
+	name := data.Name.Name
+	if q.IsUpper() || data.Name.Module != types.PreludeModule || !typeModules[name] || c.hasBare(q.Name) {
+		return d, false
+	}
+	path := "Std." + name
+	if path == c.name {
+		return d, false
+	}
+	for _, info := range c.imports {
+		if info.path == path {
+			full := info.qual + "." + q.Name
+			return d.WithNote("the module %s is imported as %s: write %s", path, info.qual, full).
+				WithFix("write "+full, diag.TextEdit{Span: q.Span(), NewText: full}), true
+		}
+	}
+	line := "import " + path
+	return d.WithNote("%s is a type; the functions of the module %s need `%s`", name, path, line).
+		WithFix("add "+line, c.addImport(line)), true
+}
+
+// hasBare reports whether name, written without a module, is a function or
+// constant of this module or the prelude, or a method or operation of a
+// class or effect in scope.
+func (c *checker) hasBare(name string) bool {
+	if c.local.values[name] != nil || c.prelude != nil && c.prelude.values[name] != nil {
+		return true
+	}
+	found := false
+	c.eachType(func(_ string, t *typeEnt, _ string) {
+		found = found || t.member(name) != nil
+	})
+	return found
+}
+
+// addImport inserts an import line: after the last import, or else before
+// the first declaration and the comment lines directly above it.
+func (c *checker) addImport(line string) diag.TextEdit {
+	if n := len(c.mod.Imports); n > 0 {
+		at := c.mod.Imports[n-1].Span()
+		// A comment at the end of that line stays on it.
+		for _, cm := range c.mod.Comments {
+			if s := cm.Span(); s.Start.Line == at.End.Line && s.Start.Offset >= at.End.Offset {
+				at = s
+			}
+		}
+		return insertAt(at.File, at.End, "\n"+line)
+	}
+	at := c.mod.Decls[0].Span()
+	first := at.Start
+	for i := len(c.mod.Comments) - 1; i >= 0; i-- {
+		if s := c.mod.Comments[i].Span(); s.Start.Line == first.Line-1 {
+			first = s.Start
+		}
+	}
+	return insertAt(at.File, first, line+"\n\n")
+}
+
+func insertAt(file string, pos diag.Pos, text string) diag.TextEdit {
+	return diag.TextEdit{Span: diag.Span{File: file, Start: pos, End: pos}, NewText: text}
+}
+
+// unlisted explains a type, effect or class written bare that an imported
+// module has and its import does not list; ok is false when there is none.
+func (c *checker) unlisted(d diag.Diagnostic, name string) (diag.Diagnostic, bool) {
+	if syntax.IsPrivateName(name) {
+		return d, false
+	}
+	var found []*importInfo
+	seen := map[types.QName]bool{}
+	for _, info := range c.imports {
+		if t := info.scope.types[name]; t != nil && !seen[t.q] {
+			seen[t.q] = true
+			found = append(found, info)
+		}
+	}
+	for _, info := range found {
+		var names []string
+		for _, n := range info.imp.Names {
+			names = append(names, n.Text)
+		}
+		line := fmt.Sprintf("import %s (%s)", info.path, strings.Join(append(names, name), ", "))
+		if info.imp.Alias != "" {
+			line = fmt.Sprintf("import %s as %s (%s)", info.path, info.imp.Alias, strings.Join(append(names, name), ", "))
+		}
+		if info.imp.Export {
+			line = "export " + line
+		}
+		d = d.WithNote("the module %s has %s: add it to the import's list, `%s`", info.path, name, line)
+	}
+	// With two modules to choose from there is no one fix.
+	if len(found) == 1 {
+		im := found[0].imp
+		var edit diag.TextEdit
+		switch {
+		case len(im.Names) > 0:
+			at := im.Names[len(im.Names)-1].Span()
+			edit = insertAt(at.File, at.End, ", "+name)
+		case im.AliasSpan.IsValid():
+			edit = insertAt(im.AliasSpan.File, im.AliasSpan.End, " ("+name+")")
+		default:
+			edit = insertAt(im.PathSpan.File, im.PathSpan.End, " ("+name+")")
+		}
+		d = d.WithFix(fmt.Sprintf("add %s to the import of %s", name, found[0].path), edit)
+	}
+	return d, len(found) > 0
 }
 
 // keysOf lists the names of a namespace that source can spell, sorted.
@@ -878,7 +998,7 @@ func (c *checker) lookupTypeAs(q *syntax.QualName, what string) (*typeEnt, bool)
 				return d.WithNote("Int is the 64-bit integer type").
 					WithFix("write Int", diag.TextEdit{Span: q.Span(), NewText: "Int"}), true
 			}
-			return d, false
+			return c.unlisted(d, q.Name)
 		})
 }
 

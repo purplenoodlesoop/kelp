@@ -27,15 +27,16 @@ Usage:
 
 Commands:
   check [--json] <file-or-dir>...    type-check modules and their imports
-  build [-o binary] <Main.kelp>      emit Go and run "go build"
+  build [-o binary] [--release] <Main.kelp>
+                                     emit Go and run "go build"; --release
+                                     optimizes the whole program
   run <Main.kelp> [-- args]          build and run a program
   test [--filter name] [--timeout d] [--seed n] <file-or-dir>...
                                      run the tests of modules: those whose
                                      Module.name contains --filter, each for
-                                     at most --timeout (default 30s, 0 none);
-                                     pure results are cached. --seed replays
-                                     the properties of an earlier run and
-                                     runs every test
+                                     at most --timeout (default 30s, 0 none).
+                                     --seed replays the properties of an
+                                     earlier run
   bench [--filter name] [--benchtime t] <file-or-dir>...
                                      run the benchmarks of modules, one at a
                                      time; each measures for --benchtime
@@ -48,9 +49,6 @@ Commands:
   doc --trusted [<Module>]           list the uses of Go.pure, with their
                                      reasons: in one module, or in all of Std
                                      and Lib
-  deps                               add the Go modules the project's imports
-                                     and wrapper libraries need to go.mod;
-                                     downloads nothing
   compile-module <step> ...          compile one module, for build systems
   version                            print the compiler version
   help [command]                     print this help
@@ -62,6 +60,9 @@ Flags of every command:
   --out dir     output directory, inside the project (default <project>/_kelp)
   --timings     print the wall time of every phase to stderr
   --no-cache    ignore the caches under <out>/cache
+  --release     for build, run, test, bench and emit: a release build, which behaves
+                the same, runs faster and takes longer to make; its output
+                directory is <out>/release
 
 The project is the nearest directory at or above the working directory
 holding a go.mod; check, test and bench default to the whole project. Exit status:
@@ -157,6 +158,10 @@ before:
 		return nil
 	})
 	switch c.name {
+	case "build", "run", "test", "emit", "bench":
+		fs.BoolVar(&c.opt.Release, "release", false, "")
+	}
+	switch c.name {
 	case "build":
 		fs.StringVar(&c.output, "o", "", "")
 	case "fmt":
@@ -186,7 +191,7 @@ before:
 		})
 	case "doc":
 		fs.BoolVar(&c.trusted, "trusted", false, "")
-	case "check", "run", "emit", "deps":
+	case "check", "run", "emit":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
 	}
@@ -217,10 +222,6 @@ before:
 		c.runArgs = append(c.runArgs, after...)
 		if len(c.paths) != 1 {
 			return nil, &usageError{"run needs exactly one main file: kelp run <Main.kelp> [-- args]"}
-		}
-	case "deps":
-		if len(c.paths)+len(after) != 0 {
-			return nil, &usageError{"deps takes no arguments: it covers the whole project"}
 		}
 	case "doc":
 		c.paths = append(c.paths, after...)
@@ -288,10 +289,6 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	var benches []BenchResult
 	status := -1
 	switch c.name {
-	case "deps":
-		var actions []DepsAction
-		actions, ds, err = Deps(ctx, opt)
-		writeDeps(opt.Stdout, actions, opt.JSON, diag.HasErrors(ds) || err != nil)
 	case "doc":
 		if c.trusted {
 			var uses []Trust

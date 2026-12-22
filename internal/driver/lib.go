@@ -88,6 +88,9 @@ func (s *session) checkWrapperDeps() {
 		}
 		for _, need := range needs {
 			have, ok := required[need.Path]
+			if !ok && !slices.ContainsFunc(m.goPaths, func(pkg string) bool { return inModule(pkg, need.Path) }) {
+				continue // go mod tidy keeps no module that nothing imports
+			}
 			if ok && semver.Compare(have, need.Version) >= 0 {
 				continue
 			}
@@ -101,9 +104,14 @@ func (s *session) checkWrapperDeps() {
 			}
 			reported[by+" "+need.Path] = true
 			s.diags.Add(diag.Errorf(CodeWrapperDeps, s.importerSpan(name), "%s needs the Go module %s %s, but go.mod %s", by, need.Path, need.Version, what).
-				WithNote("run \"kelp deps\" to update go.mod"))
+				WithNote("run \"nix run .#deps\", which completes go.mod"))
 		}
 	}
+}
+
+// inModule reports whether a Go package can be one of the module at path.
+func inModule(pkg, path string) bool {
+	return pkg == path || strings.HasPrefix(pkg, path+"/")
 }
 
 // goNeeds returns the Go modules that m's wrapper library or package needs

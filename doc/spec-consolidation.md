@@ -771,7 +771,10 @@ example does.
 ## Erasing secrets, 2026-12-22
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
-`Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.
+`Go.bytesGet` and `Go.bytesLength` read a Go buffer in place. "Purity" covers Go
+slices that only one call sees and Go variables that nothing changes, and a fact
+can call a struct type read-only. "Tooling" says that `GOOS`, `GOARCH` and
+`CGO_ENABLED` choose the platform, for `kelp check` as well.
 
 ## Patterns as lambda parameters, 2026-12-22
 
@@ -808,3 +811,64 @@ form, in `Json` values, and can be a part of a derived one and the other way
 round. The methods are visible because a class has no private ones. When two
 keys of one object get the same name (from a written `JsonKey`, or a tag that
 is also a field), the text now has both; reading takes the last, as before.
+
+## Remote calls, 2026-12-22
+
+`Lib.Rpc` is over `connectrpc.com/connect`. Settled while building it:
+
+1. A client speaks gRPC over HTTP/2. A server answers gRPC, gRPC-Web and Connect
+   on one port.
+2. **Planned: messages as JSON.** Until then a server answers a call with JSON
+   with `Unimplemented`.
+3. `connect` does not dial by itself. The first call does, and fails with
+   `Unavailable`, as does a call whose connection breaks.
+4. A client follows no redirect, since the target says whom to trust, and takes no
+   proxy from the environment.
+5. A Unix socket is made where nobody else can reach it and moved to its path
+   once it has its mode.
+6. A crash while answering is `Internal` for the caller, without its message, which
+   goes to the log.
+
+## Databases, 2026-12-22
+
+`Lib.Sqlite` is over `modernc.org/sqlite`, SQLite translated to Go, so programs
+need no C. Settled while building it:
+
+1. `open` and `inMemory` require `Async`, so that a cancelled task stops waiting
+   for the database and a long statement is interrupted (section 15).
+2. One connection for each open database: statements of several tasks run one
+   after another.
+3. **Nested transactions.** One inside another is part of it. When the inner one
+   fails, the outer one cannot commit, also when the failure was caught, since
+   part of the inner one's work would stay otherwise.
+4. **Migrations** are functions, each run once, in order and as one change, and
+   counted in `user_version`. A file whose program did not count begins at 0, so
+   its first steps are written with `IF NOT EXISTS`. A file that has had more
+   steps than the program knows is refused.
+5. Foreign keys are enforced and deleted content is overwritten.
+6. A text that is a time, in a column declared `DATE`, `DATETIME` or `TIMESTAMP`,
+   is read as RFC 3339: the driver gives no other form.
+
+## Skills, 2026-12-22
+
+Section 17, "Skills": the tests ask that the general skill names every module of
+`Std` and the wrapper skill every module of `Lib`, since a library that nobody finds
+is written again. A sample may be a piece of a library file, word for word, for what
+only `Std` and `Lib` may write.
+
+## Nix is the only way, 2026-12-22
+
+The owner: Kelp implements nothing that Nix already does. Settled with it:
+
+- A project is a flake, and Nix is the only supported way to get and to use Kelp
+  (section 17, README).
+- `kelp deps` is gone. `nix run .#deps` is `go mod tidy`, told by Nix what Kelp
+  code imports. A project no longer holds `kelp_deps.go`.
+- `kelp test` keeps no results; section 10 had a pure-test cache. Each pure test
+  is a check of the project's flake, which Nix keeps.
+- The import cache is in the project's output directory, without a size cap.
+- `kelp.lib.project` is the one Nix function. `kelp.lib.buildProgram`, which made
+  one program, did the same with other arguments.
+
+doc/decisions-driver.md, "What stays beside Nix", says what `kelp` still does
+itself and why.

@@ -5,11 +5,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"kelp/internal/core"
 	"kelp/internal/goimport"
+	"kelp/internal/opt"
+	"kelp/internal/types"
 )
 
 var emitBench = flag.Bool("emitbench", false, "compile the benchmark programs and run their Go benchmarks (slow)")
@@ -32,13 +35,21 @@ func benchGoMod(t testing.TB) string {
 //
 //	go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v
 //
-// KELP_BENCH selects some of them, as -bench does.
+// The emitted form is a release build, or with KELP_BENCH_DEV=1 a development
+// build. KELP_BENCH selects some of the benchmarks, as -bench does.
 func TestEmittedBenchmarks(t *testing.T) {
 	if !*emitBench {
 		t.Skip("pass -emitbench to run the benchmarks")
 	}
 	goTool(t)
 	mods, dir := compileBench(t)
+	src, err := os.ReadFile(filepath.Join("testdata", "bench", "harness.go.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("KELP_BENCH_DEV") == "" {
+		src, mods = releaseBench(t, src, mods)
+	}
 	write := func(rel string, data []byte) {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -60,10 +71,6 @@ func TestEmittedBenchmarks(t *testing.T) {
 		for _, f := range files {
 			write("_kelp/gen/"+f.Path, f.Content)
 		}
-	}
-	src, err := os.ReadFile(filepath.Join("testdata", "bench", "harness.go.txt"))
-	if err != nil {
-		t.Fatal(err)
 	}
 	write("harness/harness_test.go", src)
 	pattern := os.Getenv("KELP_BENCH")
@@ -88,6 +95,40 @@ func TestEmittedBenchmarks(t *testing.T) {
 	}
 }
 
+var (
+	benchImport = regexp.MustCompile("\tL(\\w+) \"" + genPath + "/(.*)\"\n")
+	benchName   = regexp.MustCompile(`\bL(\w+)\.([VA])_(\w+)`)
+)
+
+// releaseBench optimizes the benchmark programs as one and makes the harness
+// use the names of its package.
+func releaseBench(t *testing.T, src []byte, mods []*core.Module) ([]byte, []*core.Module) {
+	cfg := opt.Config{Verify: true}
+	modules, seen := map[string]string{}, map[types.QName]bool{}
+	for _, p := range benchImport.FindAllStringSubmatch(string(src), -1) {
+		modules[p[1]] = strings.ReplaceAll(p[2], "/", ".")
+	}
+	out := benchName.ReplaceAllStringFunc(string(src), func(s string) string {
+		p := benchName.FindStringSubmatch(s)
+		q := types.QName{Module: modules[p[1]], Name: p[3]}
+		if p[2] == "A" {
+			return "LProgram." + core.DataIdent(q.String())
+		}
+		if !seen[q] {
+			seen[q] = true
+			cfg.Roots = append(cfg.Roots, q)
+		}
+		return "LProgram." + core.ValueIdent(q.String())
+	})
+	out = benchImport.ReplaceAllString(out, "")
+	out = strings.Replace(out, "import (\n", "import (\n\tLProgram \""+genPath+"/Program\"\n", 1)
+	m, err := opt.Program(mods, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []byte(out), []*core.Module{m}
+}
+
 // compileBench checks the benchmark programs with an importer rooted in a
 // project that can see bench/, and returns their core and the project.
 func compileBench(t *testing.T) (mods []*core.Module, dir string) {
@@ -106,6 +147,6 @@ func compileBench(t *testing.T) (mods []*core.Module, dir string) {
 			files[strings.TrimSuffix(e.Name(), ".kelp")] = string(data)
 		}
 	}
-	imp := goimport.New(goimport.Config{Dir: dir, Env: goEnv(), CacheDir: "off"})
+	imp := goimport.New(goimport.Config{Dir: dir, Env: goEnv()})
 	return compileKelpWith(t, files, imp), dir
 }
