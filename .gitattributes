@@ -1,4 +1,4 @@
 # Everybody adds sections to its end; a merge keeps both sides.
 doc/spec-consolidation.md merge=union
-# GitHub does not know Kelp yet. Dart is the closest of the languages it can colour.
-*.kelp linguist-language=Dart linguist-detectable=false
+# GitHub does not know Kelp yet. Of the languages it can colour, Rust shows the most of it right.
+*.kelp linguist-language=Rust linguist-detectable=false
