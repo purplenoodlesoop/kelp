@@ -18,10 +18,13 @@ import go "context" as Context
 import go "crypto/tls" as GoTls
 import go "errors" as Errors
 import go "golang.org/x/net/netutil" as Netutil
+import go "io" as Io
+import go "log" as GoLog
 import go "net" as Net
 import go "net/http" as Http
 import go "net/netip" as Netip
 import go "os" as Os
+import go "path/filepath" as Filepath
 import go "sync" as Sync
 import go "syscall" as Syscall
 import go "time" as GoTime
@@ -141,7 +144,7 @@ serve[Go, Async, Fail<RpcError>, r](Listen listen, Limits limits, Array<Route<r>
     server = _server(listen, limits, _handler(listen, limits, routes, calls))
     using(
       () -> _listener(listen),
-      _closed,
+      (listener) -> _close(listen, listener),
       (listener) -> Task.scope(() -> {
         _ = Task.spawn(() ->
           using(() -> (), (_) -> _stop(server, limits.grace, calls), (_) -> _forever())
@@ -186,7 +189,7 @@ opaque type Connection(String origin, Go.Ptr<Http.Client> client)
 b connect[Go, Async, Fail<RpcError>, r](Target target, b fn[Fail<RpcError>, r](Connection) action) {
   transport = _transport(target)
   using(
-    () -> Connection(origin = _origin(target), client = Go.ptr(Http.Client(Transport = transport))),
+    () -> Connection(origin = _origin(target), client = _httpClient(transport)),
     (_) -> transport.CloseIdleConnections(),
     action
   )
@@ -249,48 +252,72 @@ Go.Ptr<Http.Server> _server[Go](Listen listen, Limits limits, Http.Handler handl
     Protocols = protocols,
     TLSConfig = GoTls.Config(MinVersion = GoTls.VersionTLS13),
     MaxHeaderBytes = limits.headers,
+    ErrorLog = GoLog.New(_problems(), "", 0),
     ReadHeaderTimeout = 10 * GoTime.Second,
     IdleTimeout = GoTime.Duration(Time.toMilliseconds(limits.idle)) * GoTime.Millisecond
   )
 }
 
+// What Go says about connections that failed, as entries of the log.
+Io.Writer _problems[Go]() {
+  Io.Writer(Write = (bytes) -> {
+    message = String.trim(Go.bytesToString(bytes))
+    Log.run(Log.LogWarning, () -> Log.warning("a connection failed", [("message", message)]))
+    Go.bytesLength(bytes)
+  })
+}
+
 Net.Listener _listener[Go, Fail<Go.Error>](Listen listen) {
   match listen {
     Plain(endpoint) | Tls(endpoint, ...) -> Net.Listen("tcp", Ip.formatEndpoint(endpoint)),
-    UnixSocket(path, mode) -> {
-      _removeOld(path)
-      listener = Net.Listen("unix", path)
-      Os.Chmod(path, Os.FileMode(mode))
+    UnixSocket(path, mode) -> _socket(path, Os.FileMode(mode))
+  }
+}
+
+// The socket is made in a folder that nobody else can enter and moved to its
+// place when it has its mode, so that nobody connects before.
+Net.Listener _socket[Go, Fail<Go.Error>](String path, Os.FileMode mode) {
+  if _isTaken(path) { fail(Errors.New("something else is at ${path}")) }
+  using(
+    () -> Os.MkdirTemp(Filepath.Dir(path), ".s"),
+    (folder) -> Os.RemoveAll(folder),
+    (folder) -> {
+      listener = Net.Listen("unix", "${folder}/s")
+      Os.Chmod("${folder}/s", mode)
+      Os.Rename("${folder}/s", path)
       listener
     }
+  )
+}
+
+// Whether there is anything but a socket nobody listens on.
+Bool _isTaken[Go](String path) {
+  match try(() -> Os.Lstat(path)) {
+    Err(_) -> False,
+    Ok(found) -> found.Mode().Type() != Os.ModeSocket || _isAnswering(path)
   }
 }
 
-// Removes a socket nobody listens on. Anything else at the path stays, and
-// listening there fails.
-_removeOld[Go](String path) {
-  old = match try(() -> Os.Lstat(path)) {
-    Ok(found) -> found.Mode().Type() == Os.ModeSocket,
-    Err(_) -> False
-  }
-  if old {
-    match try(() -> Net.Dial("unix", path)) {
-      Ok(connection) -> {
-        _ = try(() -> connection.Close())
-        ()
-      },
-      Err(_) -> {
-        _ = try(() -> Os.Remove(path))
-        ()
-      }
+Bool _isAnswering[Go](String path) {
+  match try(() -> Net.Dial("unix", path)) {
+    Err(_) -> False,
+    Ok(connection) -> {
+      _ = try(() -> connection.Close())
+      True
     }
   }
 }
 
-// Closes what may be closed already.
-_closed[Go](Net.Listener listener) {
+// The server may have closed the listener already.
+_close[Go](Listen listen, Net.Listener listener) {
   _ = try(() -> listener.Close())
-  ()
+  match listen {
+    UnixSocket(path, ...) -> {
+      _ = try(() -> Os.Remove(path))
+      ()
+    },
+    Plain(_) | Tls(...) -> ()
+  }
 }
 
 // Runs until its task is cancelled.
@@ -537,6 +564,14 @@ String _origin(Target target) {
   "${scheme}://${authority}"
 }
 
+// A server that sends the call elsewhere is not followed: the target says whom
+// to trust.
+Go.Ptr<Http.Client> _httpClient[Go](Go.Ptr<Http.Transport> transport) {
+  Go.ptr(Http.Client(Transport = transport, CheckRedirect = (_, _) ->
+    fail(Errors.New("the server sent the call to another address"))
+  ))
+}
+
 Go.Ptr<Http.Transport> _transport[Go](Target target) {
   protocols = Go.ptr(Http.Protocols())
   match target.security {
@@ -565,7 +600,7 @@ Net.Conn _dialFrom[Go, Async, Fail<Go.Error>](Int port, String network, String a
   local = Go.ptr(Net.TCPAddr(Port = port))
   match try(() -> _dial(Net.Dialer(LocalAddr = local), network, address)) {
     Ok(connection) -> connection,
-    Err(error) -> if port > 512 && _isTaken(error) {
+    Err(error) -> if port > 512 && _isPortTaken(error) {
       _dialFrom(port - 1, network, address)
     } else {
       fail(error)
@@ -574,7 +609,7 @@ Net.Conn _dialFrom[Go, Async, Fail<Go.Error>](Int port, String network, String a
 }
 
 // The second is a port whose last connection to this server is still closing.
-Bool _isTaken[Go](Go.Error error) {
+Bool _isPortTaken[Go](Go.Error error) {
   Errors.Is(error, Syscall.EADDRINUSE) || Errors.Is(error, Syscall.EADDRNOTAVAIL)
 }
 
@@ -609,9 +644,17 @@ a _failing[Go, Fail<RpcError>, r](a fn[Fail<Go.Error>, r]() action) {
 // What does not come from connect is a server that cannot listen.
 RpcError _errorOf[Go](Go.Error error) {
   match error {
-    Go.Ptr<Connect.Error> own -> RpcError(status = _statusOf(own.Code()), message = own.Message()),
+    Go.Ptr<Connect.Error> own -> {
+      status = if _isLost(own.Code(), error) { Unavailable } else { _statusOf(own.Code()) }
+      RpcError(status, message = own.Message())
+    },
     else -> RpcError(status = Unavailable, message = Go.errorMessage(error))
   }
+}
+
+// Connect says that a call was cancelled also when its connection broke.
+Bool _isLost[Go](Connect.Code code, Go.Error error) {
+  code == Connect.CodeCanceled && !Connect.IsWireError(error) && !Errors.Is(error, Context.Canceled)
 }
 
 Connect.Code _codeOf(Status status) {

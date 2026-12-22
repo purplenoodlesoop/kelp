@@ -782,3 +782,20 @@ Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
 5. **proto3 only.** A file in proto2 or with editions is refused by the generator.
 6. **Two files of one name** in different packages are imported under their
    whole names, `import Other.Shared as OtherShared`.
+
+## Remote calls, 2026-12-22
+
+`Lib.Rpc` is over `connectrpc.com/connect`. Settled while building it:
+
+1. A client speaks gRPC over HTTP/2. A server answers gRPC, gRPC-Web and Connect
+   on one port.
+2. **Planned: messages as JSON.** Until then a server answers a call with JSON
+   with `Unimplemented`.
+3. `connect` does not dial by itself. The first call does, and fails with
+   `Unavailable`, as does a call whose connection breaks.
+4. A client follows no redirect, since the target says whom to trust, and takes no
+   proxy from the environment.
+5. A Unix socket is made where nobody else can reach it and moved to its path
+   once it has its mode.
+6. A crash while answering is `Internal` for the caller, without its message, which
+   goes to the log.
