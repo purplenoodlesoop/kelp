@@ -149,22 +149,26 @@ func (a *aborted[R]) dead() bool    { return a.f.dead() }
 // Abort unwinds to f's Handle and leaves v in f. It never returns; its type
 // parameter lets emitted code use it where any type is expected.
 func Abort[T, R any](f *Frame[R], v R) T {
-	f.aborted.Store(true)
+	first := !f.aborted.Swap(true)
 	if Tasks {
 		panic(&aborted[R]{f: f, value: v})
 	}
-	f.Value = v
+	if first { // a release after an abort may abort as well: the first goes on
+		f.Value = v
+	}
 	panic(f)
 }
 
 // AbortLater is Abort with a value that is computed after unwinding.
 func AbortLater[T, R any](f *Frame[R], sel int, vars any) T {
-	f.aborted.Store(true)
+	first := !f.aborted.Swap(true)
 	l := &later{sel, vars}
 	if Tasks {
 		panic(&aborted[R]{f: f, later: l})
 	}
-	f.later = l
+	if first {
+		f.later = l
+	}
 	panic(f)
 }
 
