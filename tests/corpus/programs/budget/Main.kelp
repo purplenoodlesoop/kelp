@@ -26,12 +26,11 @@ Array<Command> commands = [
     about = "Shows one entry",
     flags = [],
     action = (arguments, _) -> match arguments {
-      [name] -> match Foldable.find(Budget.entries(Yaml.parse(file)), (entry) ->
-        entry.name == name
-      ) {
-        Some(entry) -> "${entry.name}: ${entry.amount} (${entry.kind})\n",
-        None -> fail("no entry called ${name}")
-      },
+      [name] ->
+        match Foldable.find(Budget.entries(Yaml.parse(file)), (entry) -> entry.name == name) {
+          Some(entry) -> "${entry.name}: ${entry.amount} (${entry.kind})\n",
+          None -> fail("no entry called ${name}")
+        },
       else -> fail("show takes one name")
     }
   )
