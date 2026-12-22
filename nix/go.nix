@@ -61,6 +61,8 @@ let
     preBuild = ''
       go run ./internal/goimport/stdgen
     '';
+    # Not in the step that fetches the modules, which would run it as well.
+    overrideModAttrs = _: { preBuild = ""; };
     env.CGO_ENABLED = "0";
     env.KELP_SHIPPED = "required";
     # The gate vets and tests every package, not only the subPackages that
