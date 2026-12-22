@@ -96,7 +96,8 @@ type wantBench struct {
 	Module string `json:"module"`
 	Bench  string `json:"bench"`
 	Status string `json:"status"`
-	// Allocs is the allocations of one run.
+	// Allocs is the allocations of one run, -1 for any number: with tasks it
+	// depends on how they are scheduled.
 	Allocs  int64  `json:"allocs"`
 	Message string `json:"message,omitempty"`
 }
@@ -527,7 +528,7 @@ func matches(w, g *want) bool {
 	}
 	for i, r := range w.Benches {
 		x := g.Benches[i]
-		if r.Module != x.Module || r.Bench != x.Bench || r.Status != x.Status || r.Allocs != x.Allocs ||
+		if r.Module != x.Module || r.Bench != x.Bench || r.Status != x.Status || r.Allocs >= 0 && r.Allocs != x.Allocs ||
 			!strings.Contains(x.Message, r.Message) {
 			return false
 		}

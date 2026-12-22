@@ -167,6 +167,9 @@ func (u *user) typ(t types.Type) string {
 		if pkg, ok := q.GoPackage(); ok {
 			return u.pkg(pkg) + "." + q.Name
 		}
+		if types.IsChan(q) {
+			return "Chan." + q.Name
+		}
 		return types.DefaultQualify(q)
 	}}
 	if holdsHidden(t) {
@@ -297,7 +300,7 @@ func (u *user) module() string {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
-	head.WriteString("import Std.Go\n")
+	head.WriteString("import Std.Go\nimport Std.Chan\n")
 	for _, p := range paths {
 		fmt.Fprintf(&head, "import go %q as %s\n", p, u.imports[p])
 	}

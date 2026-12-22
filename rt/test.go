@@ -272,18 +272,18 @@ func counted(n int64, what string) string {
 }
 
 // caught runs the action and returns its failure: a failed assertion, or a
-// crash with its location. An abort is neither and passes through.
+// crash with its location. An abort and a cancellation are neither and pass
+// through.
 func caught(action func()) (failure *AssertError) {
 	defer func() {
 		switch x := recover().(type) {
 		case nil:
-		case interface{ abortSignal() }:
+		case abortSignal, *cancellation:
 			panic(x)
 		case *AssertError:
 			failure = x
 		default:
-			text, _ := crash(x)
-			failure = &AssertError{Msg: text}
+			failure = &AssertError{Msg: crash(x).Error()}
 		}
 	}()
 	action()

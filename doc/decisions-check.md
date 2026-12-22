@@ -71,7 +71,10 @@ specification. `internal/emit` does not compile until it does.
 - A handling `match` adds the handled effects in front of the context row for its scrutinee; operation arms run in the context row. An operation's own type variables (the `a` of `a raise(e error)`) are rigid in its arm.
 - "Must `abort`" is read strictly: the arm's body, or each branch of its `if` or `match`, is written as `abort`. A call that never returns, such as `fail`, does not count.
 - A handler's unknown type arguments are held until they are decided: after the matched expression when it has a single effect of that name, otherwise after the arms (`fitHandler`). Until then, an effect that could reach the handler waits.
-- A lambda passed for a Go callback is checked with `[Go]` as its row, so an effect performed inside it is reported where it is performed; a named function is accepted when its row is included in `[Go]`.
+- What a function passed to Go performs is worked out from its body, so that only one that requires `Async` opens a scope. What it requires beyond `Go`, `Async` and the `Fail<Go.Error>` of a callback that returns an error is included in the row of the function that hands it over; an effect missing there is reported where it is performed.
+- A call of a Go function that takes a context first requires `Async`.
+- A function passed to Go may leave out a context that Go passes first, `(network, address) -> ...` for `func(ctx, network, address)`. The scope of the call is tied to it all the same, and a Go function read as a value has it left out already, so `Transport(DialContext = dialer.DialContext)` fits.
+- A channel whose element type is not known yet may be passed to Go as either of its sides.
 - "Effect not handled" (E0400) carries the declaration's requirements as a related span and a fix that adds the effect to them.
 
 ## Effect rows

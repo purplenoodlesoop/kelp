@@ -496,7 +496,7 @@ emitter differs from it, `decisions-emit.md`.
   (`check.CodeEffectfulTopLevel`); they are computed on first use.
 - Its Go function has a type parameter for each type variable of kind `*`,
   and parameters in this order: a pointer to a handler for each effect of its
-  row, in row order, leaving out `Go` and `Async`; a `*rt.Ctx` if the row has
+  row, in row order, leaving out `Go`; a `*rt.Ctx` if the row has
   a variable; its dictionaries; a string for each type variable whose identity
   effects need (`decisions-emit.md`, "Representation"); its Kelp parameters. The signature follows
   from the scheme alone, so importers need nothing else.
@@ -557,7 +557,7 @@ emitter differs from it, `decisions-emit.md`.
 - `Handle.ID` is unique within a module. `Abort{Handle: id}` occurs only
   lexically inside that handle's clauses; `rt.Abort` panics with the match's
   `rt.Frame` and `rt.Handle` recovers only its own frame's aborts.
-- `Go` and `Async` have no handlers. `Fail` raised by a Go error result is an
+- `Go` has no handler; that of `Async` is `*rt.H_Async`, made by the runtime. `Fail` raised by a Go error result is an
   operation `Fail.raise` with the Go error as argument, emitted by the
   `GoCall`. `State` is handled natively by `rt.N_Std_Prelude_runState`;
   `Test` by the handler `rt.RunTests` passes.

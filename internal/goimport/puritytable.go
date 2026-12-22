@@ -343,7 +343,10 @@ func applyVerdict(o *types.GoObject, v verdict) {
 	o.Func.Pure = v.Pure
 	o.Func.PureCopied = v.Copied
 	for _, i := range v.ReadOnly {
-		if i < len(o.Func.Params) {
+		if o.Func.Context {
+			i-- // the plan leaves the context out
+		}
+		if i >= 0 && i < len(o.Func.Params) {
 			o.Func.Params[i].ReadOnly = true
 		}
 	}

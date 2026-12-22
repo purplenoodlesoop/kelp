@@ -143,6 +143,29 @@ the functions it keeps inside the container are converted by reflection.
 
 Development builds have no speed target; the release build of stage 6 does.
 
+### What concurrency costs code without `Async`
+
+The same programs, emitted before and after stage 5 and run in turn as short
+runs of 150 ms, on the same machine while other work ran on it. The generated
+code of all but the effects program is the same, byte for byte. The ratios are
+after / before.
+
+| Benchmark | Fastest run | Lower quartile | Runs of each |
+|---|---|---|---|
+| Abort: `try` | 0.99 | 0.98 | 20 |
+| Option/Result pipeline (uses `try`) | 0.95 | 0.96 | 20 |
+| Service | 0.99 | 0.97 | 20 |
+| Effect op, depth 5 | 1.00 | 1.00 | 20 |
+| `sum` over `Num` | 1.00 | 1.01 | 14 |
+| Binary tree | 1.02 | 1.01 | 14 |
+| List | 1.04 | 0.97 | 14 |
+| Records: map/filter/fold, repeated update | 1.01, 0.84 | 0.92, 1.08 | 14 |
+| `map` over `Functor`: Array, Option | 0.97, 1.01 | 0.96, 1.00 | 14 |
+
+The spread of the lines whose code did not change is the noise. A handler and
+an abort frame have a field more each, which made `try` 12% slower until the
+two were allocated together.
+
 ## Typed representation prototype (milestone 2)
 
 This section belongs to the typed-representation work; the section above

@@ -178,7 +178,7 @@ func (e *emitter) benches() string {
 		if fd == nil {
 			e.fail("benchmark %s: no definition %s in the module", b.Name, b.Def)
 		}
-		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(b.Name)+", Span: "+e.spanCode(b.Span)+", Fn: "+fd.ident+"}")
+		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(b.Name)+", Span: "+e.spanCode(b.Span)+", "+e.runBy("H_Bench", fd)+"}")
 	}
 	return "var " + benchesIdent + " = []" + e.rt("Bench") + "{\n" + strings.Join(items, ",\n") + ",\n}"
 }

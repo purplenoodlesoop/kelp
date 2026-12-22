@@ -15,6 +15,8 @@ import (
 	"strings"
 
 	"kelp/internal/diag"
+	"os/signal"
+	"syscall"
 )
 
 // The go command runs with a clean environment (doc/decisions-driver.md,
@@ -277,11 +279,32 @@ func (x *lineIndex) toGo(s diag.Span) (goPos, bool) {
 func (s *session) runProgram(bin string, args []string) (int, error) {
 	s.tm.start("run")
 	defer s.tm.stop()
-	cmd := exec.CommandContext(s.ctx, bin, args...)
+	// A signal is for the program to handle (SPEC.md section 15, "Stopping a
+	// program"). The terminal sends an interrupt to it as well; a request to
+	// terminate is passed on.
+	cmd := exec.Command(bin, args...)
 	cmd.Dir = s.dir
 	cmd.Stdin = s.opt.Stdin
 	cmd.Stdout, cmd.Stderr = s.opt.Stdout, s.opt.Stderr
-	err := cmd.Run()
+	terms := make(chan os.Signal, 4)
+	signal.Notify(terms, syscall.SIGTERM)
+	defer signal.Stop(terms)
+	err := cmd.Start()
+	if err == nil {
+		ended := make(chan struct{})
+		go func() {
+			for {
+				select {
+				case sig := <-terms:
+					cmd.Process.Signal(sig)
+				case <-ended:
+					return
+				}
+			}
+		}()
+		err = cmd.Wait()
+		close(ended)
+	}
 	var ee *exec.ExitError
 	switch {
 	case err == nil:
