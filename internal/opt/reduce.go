@@ -230,7 +230,7 @@ func (r *reducer) request(q types.QName) {
 		})
 		return
 	}
-	c := &ctx{fn: &fnState{}, ev: map[string]*evid{}, scope: map[string]int{}}
+	c := &ctx{fn: &fnState{}, ev: map[string]*evid{}, scope: map[string][]int{}}
 	result := d.Scheme.Type
 	if fn, ok := types.Resolve(d.Scheme.Type).(*types.Func); ok {
 		result = fn.Result
@@ -243,13 +243,14 @@ func (r *reducer) request(q types.QName) {
 	})
 }
 
-// openRow gives residual code handlers of its own for the labels.
+// openRow gives residual code handlers of its own for the labels, in front of
+// those it has. Of equal labels the first is the nearest.
 func (r *reducer) openRow(c *ctx, labels []types.Type) {
-	for _, l := range labels {
+	for _, l := range slices.Backward(labels) {
 		r.ids.handles++
 		k := typeKey(l)
-		c.ev[k] = &evid{label: l, dyn: r.ids.handles}
-		c.scope[k] = r.ids.handles
+		c.ev[k] = &evid{label: l, dyn: r.ids.handles, next: c.ev[k]}
+		c.scope[k] = append([]int{r.ids.handles}, c.scope[k]...)
 	}
 }
 
@@ -355,7 +356,7 @@ func (r *reducer) atom(c *ctx, b *builder, v *val) core.Expr {
 func (r *reducer) lambda(f *closure, self *core.Var) core.Expr {
 	c := *f.ctx
 	t := c.typ(f.lam.Type).(*types.Func)
-	c.fn, c.ev, c.scope = &fnState{}, map[string]*evid{}, map[string]int{}
+	c.fn, c.ev, c.scope = &fnState{}, map[string]*evid{}, map[string][]int{}
 	r.openRow(&c, labelsOf(t))
 	in := &c
 	if f.rec != nil {

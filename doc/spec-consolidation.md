@@ -1061,6 +1061,22 @@ effect `Commands` with one operation. Settled while building it:
 4. A cancelled program gets SIGTERM, and is killed after 5 seconds.
 5. One that ended well and left another running with its output open has ended well.
 
+## Handlers and row variables, 2026-12-23
+
+Ruled by the owner's coordinator after a test program showed the opposite: the
+types decide which handler an effect reaches (sections 5 and 7, "Handlers and row
+variables").
+
+- **Before.** An operation reached the innermost running handler of its effect. A
+  function that used `State<Int>` inside changed what a callback with a
+  `State<Int>` of its own did, and `try` inside a helper caught the callback's
+  failures.
+- **After.** A handler takes the effects named in the type of what it runs. Those of
+  a row variable go to the caller's handlers.
+- **Settled with it.** With the effect named and in the variable too, the named one
+  has the nearer handler, as the requirements of such a call always said. A
+  `Fail<Go.Error>` of a row variable in a function given to Go is a crash, where it
+  became the error returned to Go.
 ## Types that are a text, 2026-12-22
 
 Section 8 has `Textual` and `AsText`. Before, JSON, a column, an option and a field

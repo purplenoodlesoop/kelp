@@ -366,6 +366,9 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 		f.checkpoint(b)
 		return pure("struct{}{}")
 	case *core.Prim:
+		if x.Op == "+" && isString(x.Type) {
+			return f.joined(b, x)
+		}
 		vs := f.values(b, []core.Expr{x.X, x.Y})
 		return gexpr{code: "(" + paren(vs[0].code) + " " + x.Op + " " + paren(vs[1].code) + ")", pure: allPure(vs)}
 	case *core.Convert:
@@ -375,6 +378,40 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 	f.e.fail("unknown expression %T", x)
 	return gexpr{}
 }
+
+// joined is a string made of several in one step, so that Go allocates it once.
+// The digits of an Int in it are written to the stack first.
+func (f *tfn) joined(b *block, x *core.Prim) gexpr {
+	var parts, args []core.Expr
+	var flat func(x core.Expr)
+	flat = func(x core.Expr) {
+		if p, ok := x.(*core.Prim); ok && p.Op == "+" {
+			flat(p.X)
+			flat(p.Y)
+			return
+		}
+		parts, args = append(parts, x), append(args, x)
+		if c, ok := x.(*core.Call); ok {
+			if g, ok := c.Fn.(*core.Global); ok && g.Name == intShowName {
+				args[len(args)-1] = c.Args[0]
+			}
+		}
+	}
+	flat(x)
+	vs := f.values(b, args)
+	code := make([]string, len(vs))
+	for i, v := range vs {
+		code[i] = paren(v.code)
+		if parts[i] != args[i] {
+			digits := f.e.temp()
+			f.add(b, "var "+digits+" [20]byte")
+			code[i] = "string(" + f.e.rt("AppendInt") + "(" + digits + "[:0], " + v.code + "))"
+		}
+	}
+	return gexpr{code: "(" + strings.Join(code, " + ") + ")", pure: allPure(vs)}
+}
+
+var intShowName = types.QName{Module: types.PreludeModule, Name: "_intShow"}
 
 // catchTarget is where the exits of a core.Catch go.
 type catchTarget struct {
@@ -587,7 +624,7 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 		vs := f.values(b, append([]core.Expr{c.Fn}, c.Args...))
 		as := codes(vs[1:])
 		if needsCtx(ft) {
-			as = append([]string{f.ctxFor(ft.Effects)}, as...)
+			as = append([]string{f.ctxFor(ft.Effects, nil)}, as...)
 		}
 		return impure(paren(vs[0].code) + f.open(c.Span) + strings.Join(as, ", ") + ")")
 	}
@@ -714,6 +751,11 @@ func (f *tfn) update(b *block, u *core.Update) gexpr {
 		fields[i], forms[i] = f.fieldOf(u.Record, u.Data, fl.Label)
 	}
 	vs := f.sequence(b, len(u.Fields)+1, func(b *block, i int) gexpr {
+		if i == 0 && u.InPlace {
+			at := u.Record.(*core.Call)
+			vs := f.values(b, at.Args)
+			return pure(vs[0].code + "[" + vs[1].code + "]")
+		}
 		if i == 0 {
 			return f.expr(b, u.Record)
 		}
@@ -721,7 +763,10 @@ func (f *tfn) update(b *block, u *core.Update) gexpr {
 	})
 	pointer := u.Data != (types.QName{}) && f.e.layoutOf(u.Data).kind == layoutPtr
 	t := f.e.temp()
-	if pointer {
+	if u.InPlace && !pointer {
+		// The record is an item of an array that nothing else can reach.
+		f.add(b, t+" := &"+vs[0].code)
+	} else if pointer {
 		f.add(b, t+" := *"+paren(vs[0].code))
 	} else {
 		f.add(b, t+" := "+vs[0].code)
@@ -731,6 +776,12 @@ func (f *tfn) update(b *block, u *core.Update) gexpr {
 		l = append(l, t+"."+fields[i])
 	}
 	f.add(b, strings.Join(l, ", ")+" = "+strings.Join(codes(vs[1:]), ", "))
+	if u.InPlace {
+		if pointer {
+			f.add(b, vs[0].code+" = &"+t) // others may hold the old one
+		}
+		return pure("struct{}{}")
+	}
 	if pointer {
 		return pure("&" + t)
 	}
