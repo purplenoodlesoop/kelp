@@ -418,10 +418,18 @@ func (f *tfn) hidden(c *callee) []string {
 	e := f.e
 	out := append([]string(nil), c.first...)
 	inst := func(t types.Type) types.Type { return types.Subst(t, c.sub) }
+	// The effects that a callee names take the nearest handlers, in order, and
+	// those of its row variable the ones after them.
+	var taken []*effEntry
 	// form converts a handler in scope to the form the callee has it in.
 	form := func(l types.Type) string {
 		il := inst(l)
-		h, own, want := f.handler(il), e.handlerType(f.env, il), e.handlerType(c.env, l)
+		h, own, want := "", e.handlerType(f.env, il), e.handlerType(c.env, l)
+		if en := f.eff.nearest(il, taken); en != nil && headOf(l) != types.AsyncEffect {
+			taken, h = append(taken, en), en.use()
+		} else {
+			h = f.handler(il)
+		}
 		if own == want {
 			return h
 		}
@@ -432,7 +440,7 @@ func (f *tfn) hidden(c *callee) []string {
 		if needsCtx(c.sig.fn) {
 			ctx := "nil"
 			if r, ok := inst(c.sig.fn.Effects).(*types.EffectRow); ok {
-				ctx = f.ctxFor(r)
+				ctx = f.ctxFor(r, nil)
 			}
 			out = append(out, ctx)
 		}
@@ -441,7 +449,7 @@ func (f *tfn) hidden(c *callee) []string {
 			out = append(out, form(l))
 		}
 		if c.sig.tail != nil {
-			out = append(out, f.ctxFor(inst(c.sig.tail)))
+			out = append(out, f.ctxFor(inst(c.sig.tail), taken))
 		}
 	}
 	for i, d := range c.dicts {

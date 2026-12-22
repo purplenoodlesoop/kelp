@@ -268,27 +268,27 @@ Limits defaults = Limits(
   grace = Time.seconds(5)
 )
 
-/// Serves until the scope is cancelled. Fails at once when it cannot listen. The routes use the
-/// handlers around this call.
-serve[Go, Async, Fail<RpcError>, r](Listen listen, Limits limits, Array<Route<r>> routes) {
-  _failing(() -> {
-    calls = Sync.WaitGroup()
-    server = _server(listen, limits, _handler(listen, limits, routes, calls))
-    using(
-      () -> _listener(listen),
-      (listener) -> _close(listen, listener),
-      (listener) -> Task.scope(() -> {
-        _ = Task.spawn(() ->
-          using(() -> (), (_) -> _stop(server, limits.grace, calls), (_) -> _forever())
-        )
-        bounded = Netutil.LimitListener(listener, limits.connections)
-        _untilStopped(() -> match listen {
-          Tls(certificateFile, keyFile, ...) -> server.ServeTLS(bounded, certificateFile, keyFile),
-          Plain(_) | UnixSocket(...) -> server.Serve(bounded)
-        })
-      })
-    )
-  })
+/// Serves while the action runs, which gets the address to call: with port 0 the system chooses one.
+/// Fails at once when it cannot listen. When the action ends or is cancelled, no new calls are
+/// taken, and those in progress may go on for `grace`. The routes use the handlers around this
+/// call. A server that runs until it is stopped has `(_) -> Task.forever()`.
+b serve[Go, Async, Fail<RpcError>, r](
+  Listen listen,
+  Limits limits,
+  Array<Route<r>> routes,
+  b fn[Go, Async, Fail<RpcError>, r](Address) action
+) {
+  calls = Sync.WaitGroup()
+  server = _server(listen, limits, _handler(listen, limits, routes, calls))
+  using(
+    () -> _failing(() -> _listener(listen)),
+    (listener) -> _close(listen, listener),
+    (listener) -> Task.scope(() -> using(
+      () -> Task.spawn(() -> _failing(() -> _accept(listen, limits, server, listener))),
+      (_) -> _stop(server, limits.grace, calls),
+      (_) -> action(_addressOf(listen, listener))
+    ))
+  )
 }
 
 // Calling
@@ -299,6 +299,7 @@ type Target(Address address, Security security, SourcePort source)
 /// A host by name or IP address, or the path of a Unix socket.
 type Address = Host(String host, UInt16 port) | Socket(String)
 
+/// A call to a server that does not fit, one without TLS for instance, fails with `Unavailable`.
 type Security =
   | Plaintext
   /// TLS 1.3 to a server whose certificate the system trusts for this host.
@@ -327,8 +328,25 @@ b connect[Go, Async, Fail<RpcError>, r](Target target, b fn[Fail<RpcError>, r](C
   )
 }
 
-/// How one call is made. A message larger than `message` bytes is refused.
-type Options(Option<Duration> deadline, Map<String, String> headers, Int message)
+/// How calls are made. `usual` has the values named here.
+type Options(
+  /// How long the whole call may take, 30 s. A stream that goes on for longer has `None`.
+  Option<Duration> deadline,
+  /// How long a stream may be silent: `receive` and `exchange` then fail with `DeadlineExceeded`.
+  /// The time while the action works on a message does not count. `None`.
+  Option<Duration> silence,
+  /// None.
+  Map<String, String> headers,
+  /// Bytes in one message that comes: 4 MiB. A larger one is refused.
+  Int message
+)
+
+Options usual = Options(
+  deadline = Some(Time.seconds(30)),
+  silence = None,
+  headers = Empty.empty(),
+  message = 4 * 1024 * 1024
+)
 
 /// Calls a method and waits for its answer.
 a call[Go, Async, Fail<RpcError>, Message<q>, Message<a>](
@@ -353,16 +371,19 @@ receive[Go, Async, Fail<RpcError>, Message<q>, Message<a>, r](
   Options options,
   fn[Fail<RpcError>, r](a) action
 ) {
-  _within(options.deadline, () -> using(
-    () -> _failing(() ->
-      _client(connection, method.path, options).CallServerStream(_outgoing(request, options))
-    ),
-    (stream) -> {
-      _ = try(() -> stream.Close())
-      ()
-    },
-    (stream) -> _forEach(stream, action)
-  ))
+  _within(options.deadline, () -> _hearing(options.silence, (listen) -> {
+    listen(True)
+    using(
+      () -> _failing(() ->
+        _client(connection, method.path, options).CallServerStream(_outgoing(request, options))
+      ),
+      (stream) -> {
+        _ = try(() -> stream.Close())
+        ()
+      },
+      (stream) -> _forEach(stream, listen, action)
+    )
+  }))
 }
 
 /// Calls a method with the messages that the function sends and waits for its answer. When the
@@ -495,10 +516,27 @@ _close[Go](Listen listen, Net.Listener listener) {
   }
 }
 
-// Runs until its task is cancelled.
-a _forever[Async]() {
-  Task.sleep(Time.hours(24))
-  _forever()
+_accept[Go, Fail<Go.Error>](
+  Listen listen,
+  Limits limits,
+  Go.Ptr<Http.Server> server,
+  Net.Listener listener
+) {
+  bounded = Netutil.LimitListener(listener, limits.connections)
+  _untilStopped(() -> match listen {
+    Tls(certificateFile, keyFile, ...) -> server.ServeTLS(bounded, certificateFile, keyFile),
+    Plain(_) | UnixSocket(...) -> server.Serve(bounded)
+  })
+}
+
+Address _addressOf[Go](Listen listen, Net.Listener listener) {
+  match listen {
+    UnixSocket(path, ...) -> Socket(path),
+    Plain(_) | Tls(...) -> {
+      endpoint = _endpoint(listener.Addr().String())
+      Host(host = Ip.format(endpoint.ip), port = endpoint.port)
+    }
+  }
 }
 
 // Lets the calls in progress finish for a while and then cancels them. Returns
@@ -640,7 +678,7 @@ a _reading[Go, Async, Fail<RpcError>, r](
     ),
     () -> {
       _read(stream, messages, () -> State.update((_) -> True))
-      _forever()
+      Task.forever()
     }
   ))
   result
@@ -861,7 +899,8 @@ _exchange[Go, Async, Fail<RpcError>, r](
   fn[Go, Async, Fail<RpcError>, r](fn[Go, Async, Fail<RpcError>](Bytes)) sending,
   fn[Go, Async, Fail<RpcError>, r](Bytes) action
 ) {
-  _within(options.deadline, () -> Task.scope(() -> {
+  _within(options.deadline, () -> _hearing(options.silence, (listen) -> Task.scope(() -> {
+    listen(True)
     stream = _client(connection, path, options).CallBidiStream()
     _setHeaders(stream.RequestHeader(), options)
     ended = Chan.make(0)
@@ -881,9 +920,9 @@ _exchange[Go, Async, Fail<RpcError>, r](
       },
       () -> _untilClosed(ended)
     ))
-    _answersOf(stream, action)
+    _answersOf(stream, listen, action)
     Chan.close(ended)
-  }))
+  })))
 }
 
 _untilClosed[Async](Chan<()> channel) {
@@ -898,18 +937,21 @@ _sendTo[Go, Async, Fail<RpcError>](
 ) {
   match try(() -> stream.Send(_buffer(bytes))) {
     Ok(_) -> (),
-    Err(error) -> if Errors.Is(error, Io.EOF) { _forever() } else { fail(_errorOf(error)) }
+    Err(error) -> if Errors.Is(error, Io.EOF) { Task.forever() } else { fail(_errorOf(error)) }
   }
 }
 
 _answersOf[Go, Async, Fail<RpcError>, r](
   Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream,
+  fn[Async](Bool) listen,
   fn[Go, Async, Fail<RpcError>, r](Bytes) action
 ) {
   match try(() -> stream.Receive()) {
     Ok(message) -> {
+      listen(False)
       action(Go.toBytes(message.Bytes()))
-      _answersOf(stream, action)
+      listen(True)
+      _answersOf(stream, listen, action)
     },
     Err(error) -> if !Errors.Is(error, Io.EOF) { fail(_errorOf(error)) }
   }
@@ -950,13 +992,53 @@ a _within[Go, Async, Fail<RpcError>, r](
 
 _forEach[Go, Async, Fail<RpcError>, Message<a>, r](
   Go.Ptr<Connect.ServerStreamForClient<GoBytes.Buffer>> stream,
+  fn[Async](Bool) listen,
   fn[Fail<RpcError>, r](a) action
 ) {
   if stream.Receive() {
+    listen(False)
     action(_response(Go.toBytes(stream.Msg().Bytes())))
-    _forEach(stream, action)
+    listen(True)
+    _forEach(stream, listen, action)
   } else {
     _failing(() -> stream.Err())
+  }
+}
+
+// Runs the action beside a clock, which ends it when nothing came for so long.
+// The action says when it begins to wait for a message, and when it has one. What
+// it opens belongs to the scope here and ends with it.
+a _hearing[Async, Fail<RpcError>, r](
+  Option<Duration> silence,
+  a fn[Fail<RpcError>, r](fn[Async](Bool)) action
+) {
+  match silence {
+    None -> action((_) -> ()),
+    Some(longest) -> Task.scope(() -> {
+      signs = Chan.make(0)
+      _ = Task.spawn(() -> _keepTime(signs, longest, False))
+      result = action((isWaiting) -> {
+        _ = Chan.send(signs, isWaiting)
+        ()
+      })
+      Chan.close(signs)
+      result
+    })
+  }
+}
+
+_keepTime[Async, Fail<RpcError>](Chan<Bool> signs, Duration longest, Bool isWaiting) {
+  sign = if isWaiting {
+    match Task.timeout(longest, () -> Chan.receive(signs)) {
+      Some(sign) -> sign,
+      None -> fail(RpcError(status = DeadlineExceeded, message = "nothing came for ${longest}"))
+    }
+  } else {
+    Chan.receive(signs)
+  }
+  match sign {
+    Some(next) -> _keepTime(signs, longest, next),
+    None -> ()
   }
 }
 
@@ -1054,9 +1136,10 @@ a _failing[Go, Async, Fail<RpcError>, r](a fn[Fail<Go.Error>, r]() action) {
 RpcError _errorOf[Go, Async](Go.Error error) {
   _endIfCancelled()
   match error {
-    Go.Ptr<Connect.Error> own -> {
-      status = if _isLost(own.Code(), error) { Unavailable } else { _statusOf(own.Code()) }
-      RpcError(status, message = own.Message())
+    Go.Ptr<Connect.Error> own -> if _isLost(own.Code(), error) {
+      RpcError(status = Unavailable, message = "the connection was lost")
+    } else {
+      RpcError(status = _statusOf(own.Code()), message = own.Message())
     },
     else -> RpcError(status = Unavailable, message = Go.errorMessage(error))
   }
@@ -1068,9 +1151,15 @@ _endIfCancelled[Async]() {
   Task.sleep(Time.seconds(0))
 }
 
-// Connect says that a call was cancelled also when its connection broke.
+// Connect says that a call was cancelled when its connection broke while it
+// sent, and that the protocol was broken when a stream stopped in the middle.
 Bool _isLost[Go](Connect.Code code, Go.Error error) {
-  code == Connect.CodeCanceled && !Connect.IsWireError(error) && !Errors.Is(error, Context.Canceled)
+  isCutOff =
+    Errors.Is(error, Io.ErrUnexpectedEOF) ||
+    String.contains(Go.errorMessage(error), "incomplete envelope")
+  !Connect.IsWireError(error) &&
+    (code == Connect.CodeCanceled && !Errors.Is(error, Context.Canceled) ||
+      code == Connect.CodeInternal && isCutOff)
 }
 
 // The same for a server, where a lost connection is a caller who left.

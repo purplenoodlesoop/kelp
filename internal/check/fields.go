@@ -198,9 +198,11 @@ func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types
 			c.arityError(e, ct.Name, len(fields))
 			return bad()
 		}
+		fit := c.openPlaces(x.b, e.Span(), fields, res, ct.Name)
 		for i, a := range e.Args {
 			node.Args = append(node.Args, c.check(x, a.Value, fields[i]))
 		}
+		fit()
 		return node, res
 	}
 
@@ -217,6 +219,8 @@ func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types
 	given := map[string]diag.Span{}
 	var values []core.Field
 	failed := false
+	fit := c.openPlaces(x.b, e.Span(), fields, res, ct.Name)
+	defer fit()
 	for _, a := range e.Args {
 		name, at := a.BareName(), a.Span()
 		if a.Name != nil {

@@ -291,6 +291,42 @@ greet[Log]() {
 }
 ```
 
+E0409: two effects of one name could be meant, as when `try` gets a function that
+fails in two ways. State the type of the result; the other failure goes on.
+
+```kelp error=E0409
+import Std.Int
+
+Int parsed[Fail<String>, Fail<Int>](String text) {
+  if text == "" { fail(0) }
+  orFail(Int.parse(text), "not a number")
+}
+
+Bool isGood[Fail<String>, Fail<Int>](String text) {
+  match try(() -> parsed(text)) {
+    Ok(_) -> True,
+    Err(_) -> False
+  }
+}
+```
+
+```kelp
+import Std.Int
+
+Int parsed[Fail<String>, Fail<Int>](String text) {
+  if text == "" { fail(0) }
+  orFail(Int.parse(text), "not a number")
+}
+
+Bool isGood[Fail<Int>](String text) {
+  Result<String, Int> result = try(() -> parsed(text))
+  match result {
+    Ok(_) -> True,
+    Err(_) -> False
+  }
+}
+```
+
 E0401: the handling `match` lacks an arm for an operation of the effect.
 E0402: `abort` outside an operation arm. E0404: a test requires more than
 `Test` and `Go`; handle the effect inside the test. E0406: a constant with

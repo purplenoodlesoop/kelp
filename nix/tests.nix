@@ -215,8 +215,18 @@ lib.mapAttrs goTest (
       env.KELP_E2E_CC = "required";
       script = ''
         go vet ./tests
-        go test ./tests
+        go test ./tests -skip '^TestLibrary$'
       '';
+    };
+    # Go and C programs that call Kelp, one build after another.
+    library = {
+      packages = [
+        "tests"
+        "cmd/kelp"
+      ];
+      reads = [ cases ];
+      env.KELP_E2E_CC = "required";
+      script = "go test ./tests -run '^TestLibrary$'";
     };
     case-sources = {
       packages = [ "internal/check" ];

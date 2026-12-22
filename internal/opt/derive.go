@@ -197,7 +197,7 @@ func (s *specializer) derivedMethod(m *core.Method, k *core.DictInst, targs []ty
 	}
 	vars := append(append([]*types.Var(nil), in.Info.Vars...), mi.Scheme.Vars...)
 	all := append(append([]types.Type(nil), k.TypeArgs...), targs...)
-	return s.copyOf(name, in.Span, vars, all, dvars, append(append([]core.Dict(nil), k.Args...), own...), func(c *spec) *core.Def {
+	return s.copyOf(name, methodKey(m, k), in.Span, vars, all, dvars, append(append([]core.Dict(nil), k.Args...), own...), func(c *spec) *core.Def {
 		v := &converter{c: c, param: class.Param, own: inst.typ(in.Info.Type), see: inst.typ(in.Derived.View), fns: in.Derived, inst: inst, at: in.Span}
 		general := canonical(types.Subst(mi.Scheme.Type, subst(mi.Scheme.Vars, targs))).(*types.Func)
 		d := &core.Def{Scheme: types.Mono(ft)}

@@ -489,6 +489,15 @@ end in `_<id>` and start with a lower-case letter or `_`; top-level names
 start with an upper-case prefix. The emitter may choose names of its own
 only for temporaries, as `T_<n>`.
 
+In per-module builds a second Go package gives a module's functions their
+bodies through `go:linkname`. This has a trap. Go names the closures of an
+inlined function after the function, and drops the package when the function is
+linknamed, so two modules that both have a `retry` both define
+`_.X_V_retry.func1`. Go allows such a symbol more than once and the linker keeps
+one, silently: one module then runs the other's code. Whatever is linknamed must
+therefore have a name that is unique in the program, not only in its package
+(`implPrefix` in `internal/driver/gosplit.go`).
+
 ### Calling convention
 
 The representation of values is in `typed-representation.md` and, where the

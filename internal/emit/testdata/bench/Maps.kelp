@@ -13,9 +13,9 @@ Map<Int, Int> buildAtOnce(Array<Int> keys) {
 }
 
 Map<String, Int> count(Array<String> words) {
-  Foldable.fold(words, Empty.empty(), (counts, word) -> {
+  Foldable.fold(words, Empty.empty(), (counts, word) ->
     Map.update(counts, word, (n) -> Some(getOr(n, 0) + 1))
-  })
+  )
 }
 
 Int lookUp(Map<Int, Int> map, Array<Int> keys) {

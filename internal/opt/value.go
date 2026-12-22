@@ -63,6 +63,9 @@ type evid struct {
 	label  types.Type
 	static *handlerVal
 	dyn    int
+	// next is the handler of the same label further out: what a call of a
+	// function that names the effect and gets it through a row variable too needs.
+	next *evid
 }
 
 // handlerVal is a handler known where its operations are performed: the arms
@@ -104,7 +107,7 @@ type fnState struct {
 type ctx struct {
 	env    *venv
 	ev     map[string]*evid
-	scope  map[string]int // the handlers the residual code has at hand
+	scope  map[string][]int // the handlers the residual code has at hand, nearest first
 	aborts map[int]*abortTarget
 	fn     *fnState
 	// at, when set, replaces the locations of library code: that of the

@@ -96,9 +96,11 @@ Option<String> _parameter(Request request, String name) {
 }
 
 Array<String> _fieldsOf(File file) {
-  Monad.flatMap(Naming.messagesOf(file), (place) ->
-    Functor.map(place.message.fields, (field) -> "${place.path}.${field.name}")
-  )
+  Monad.flatMap(Naming.messagesOf(file), (place) -> Monad.flatMap(place.message.fields, (field) -> {
+    path = "${place.path}.${field.name}"
+    // Whether it is a map is seen where the type is used.
+    [path, path ++ ".key", path ++ ".value"]
+  }))
 }
 
 Map<Array<Int32>, String> _commentsOf(File file) {

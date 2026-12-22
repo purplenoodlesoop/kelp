@@ -3,6 +3,7 @@ package driver
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"kelp/internal/randprog"
 	"kelp/internal/syntax"
 )
 
@@ -99,8 +101,9 @@ func reduced(t *testing.T, file string, src []byte) []byte {
 }
 
 // buildInSteps builds the program Main of the project in dir, which imports no
-// Go package from outside the standard library, and returns its binary.
-func buildInSteps(t *testing.T, dir string) string {
+// Go package from outside the standard library, and returns its binary and the
+// list of modules that the link steps take.
+func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 	t.Helper()
 	shipped, err := shippedOnce()
 	if err != nil {
@@ -167,15 +170,34 @@ func buildInSteps(t *testing.T, dir string) string {
 		}
 		step(t, whole, "", args...)
 		list.WriteString("impl " + name + " " + impl + "\n")
+		ownSymbols(t, name, filepath.Join(impl, archiveName))
 	}
-	modules := filepath.Join(out, "modules")
+	modules = filepath.Join(out, "modules")
 	writeFile(t, modules, list.String())
 	args := []string{"link", "--out", out, "--name", "main", "--main", "Main", "--runtime", runtimeDir, "--go-mod", filepath.Join(dir, "go.mod")}
 	if goPkgs != "" {
 		args = append(args, "--go-packages", goPkgs)
 	}
 	step(t, "", modules, args...)
-	return filepath.Join(out, "bin", "main")
+	return filepath.Join(out, "bin", "main"), modules
+}
+
+// ownSymbols checks that what a module's implementation defines cannot be taken
+// for another module's: a symbol without a package names the module. The linker
+// is no help, not even with -strictdups: it compares the bytes of symbols, and
+// those of two closures are equal but for the relocation that says whose code
+// they mean.
+func ownSymbols(t *testing.T, module, archive string) {
+	t.Helper()
+	out, err := exec.Command("go", "tool", "nm", archive).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(out), "\n") {
+		if _, name, ok := strings.Cut(l, " _."); ok && !strings.HasPrefix(name, "X_"+strings.ReplaceAll(strings.ReplaceAll(module, "_", "__"), ".", "_")+"_0") {
+			t.Errorf("%s defines %s, which another module can define too", module, name)
+		}
+	}
 }
 
 // sameInSteps checks that a program behaves the same however it is built.
@@ -199,8 +221,19 @@ func sameInSteps(t *testing.T, files map[string]string) string {
 		return string(out)
 	}
 	want := run(whole)
-	if got := run(buildInSteps(t, dir)); got != want {
+	bin, modules := buildInSteps(t, dir)
+	if got := run(bin); got != want {
 		t.Errorf("built in steps the program prints\n%s\nand built as a whole\n%s", got, want)
+	}
+	shipped, _ := shippedOnce()
+	for name := range files {
+		module := strings.ReplaceAll(strings.TrimSuffix(name, ".kelp"), "/", ".")
+		if !strings.Contains(files[name], "[Test]") {
+			continue
+		}
+		tests := filepath.Join(filepath.Dir(modules), "tests", module)
+		step(t, "", modules, "link-tests", "--out", tests, "--name", "tests", "--main", module, "--runtime", filepath.Join(shipped.dir, "runtime"), "--go-mod", filepath.Join(dir, "go.mod"))
+		step(t, "", "", "run-tests", "--out", tests+".ran", "--tests", tests, "--except")
 	}
 	return want
 }
@@ -225,6 +258,37 @@ func TestStepsKeepModulesApart(t *testing.T) {
 		if !slices.ContainsFunc(strings.Split(want, "\n"), func(l string) bool { return strings.Contains(l, n) }) {
 			t.Errorf("no module reports %s:\n%s", n, want)
 		}
+	}
+}
+
+// Random modules that give the same names other values: no value may come from
+// another module.
+func TestStepsOfRandomPrograms(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	for seed := int64(1); seed <= 3; seed++ {
+		t.Run(fmt.Sprintf("seed%d", seed), func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			for name, src := range map[string]string{
+				"go.mod":     "module example.org/p\n\ngo 1.23\n",
+				"One.kelp":   randprog.Values(100*seed, 48),
+				"Two.kelp":   "import One\n\n" + randprog.Values(100*seed+1, 48) + "\nArray<Int> below() {\n  One.wrong()\n}\n",
+				"Three.kelp": randprog.Values(100*seed+2, 48),
+				"Main.kelp":  "import One\nimport Two\nimport Three\nimport Std.Process\n\nmain[Go]() {\n  Process.print(\"${One.wrong()} ${Two.wrong()} ${Two.below()} ${Three.wrong()}\")\n}\n",
+			} {
+				writeFile(t, filepath.Join(dir, name), src)
+			}
+			bin, _ := buildInSteps(t, dir)
+			out, err := exec.Command(bin).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if got := strings.TrimSpace(string(out)); got != "[] [] [] []" {
+				t.Errorf("wrong values in One, Two, One seen from Two, and Three: %s", got)
+			}
+		})
 	}
 }
 
@@ -309,6 +373,10 @@ Int viaGeneric() {
 
 Duration first() {
   retry
+}
+
+theValuesAreItsOwn[Test]() {
+  Test.assertEqual((11, "text 11", Time.seconds(11)), (number, text, first()))
 }
 
 String report() {
