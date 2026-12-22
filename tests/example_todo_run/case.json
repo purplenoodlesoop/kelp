@@ -1,1 +1,13 @@
-{"project": "examples/todo", "command": "run", "args": ["Main.kelp", "help"], "want": {"exit": 0, "diagnostics": []}}
+{
+  "project": "examples/todo",
+  "command": "run",
+  "args": [
+    "Main.kelp",
+    "help"
+  ],
+  "want": {
+    "exit": 0,
+    "stdout": "usage: todo [command]\n\n  add TITLE [--due YYYY-MM-DD]   add a task\n  list [--all]                   show open tasks, or all of them (the default command)\n  done N                         mark a task as done\n  rm N                           delete a task\n  clear                          delete the tasks that are done\n  stats                          count the tasks\n  help                           show this\n\nTasks are kept in the file named by TODO_FILE, or in ~/.todo.json.\n",
+    "diagnostics": []
+  }
+}
