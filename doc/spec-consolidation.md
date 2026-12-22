@@ -772,3 +772,11 @@ example does.
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
 `Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.
+
+## Patterns as lambda parameters, 2026-12-22
+
+A lambda's parameter may be an irrefutable pattern, the rule of bindings:
+`((name, count)) -> ...`, `(User(id, ...)) -> ...`. The compiler always read
+them; the specification did not say so. The grammar is unambiguous: a type in
+a parameter is followed by a name and a pattern is not, and types take their
+arguments in `<>`, so `User(` begins a pattern. Typed parameters stay names.

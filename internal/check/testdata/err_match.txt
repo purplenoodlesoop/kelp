@@ -92,3 +92,9 @@ Int missingField(Option<Int> o) {
     None -> 0
   }
 }
+
+Array<Int> lambdaLiteral = Functor.map([1], (1) -> 1)
+
+Array<Int> lambdaTwice = Functor.map([(1, 2)], ((a, a)) -> a)
+
+Array<Int> lambdaWithoutParentheses = Functor.map([(1, 2)], (a, b) -> a + b)

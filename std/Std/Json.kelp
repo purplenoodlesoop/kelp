@@ -72,8 +72,7 @@ JsonOptions defaults =
 /// A naming for `JsonOptions`: `createdAt` becomes `created_at`.
 String snakeCase(String name) {
   letters = String.toArray(name)
-  words = Functor.map(Array.indexed(letters), (one) -> {
-    (index, letter) = one
+  words = Functor.map(Array.indexed(letters), ((index, letter)) -> {
     before = _letterAt(letters, index - 1)
     after = _letterAt(letters, index + 1)
     // A capital begins a word, except inside a run of them: HTTPServer is http_server.
@@ -203,32 +202,30 @@ a _inside[Fail<JsonError>](String place, a fn[Fail<JsonError>]() decode) {
 
 Array<a> _items[FromJson<a>, Fail<JsonError>](Json value, JsonOptions options) {
   match value {
-    JsonArray(items) -> Functor.map(Array.indexed(items), (one) -> {
-      (index, item) = one
+    JsonArray(items) -> Functor.map(Array.indexed(items), ((index, item)) ->
       _inside("[${index}]", () -> FromJson.fromJson(item, options))
-    }),
+    ),
     else -> _expected("an array", value)
   }
 }
 
 Array<(k, v)> _pairs[JsonKey<k>, FromJson<v>, Fail<JsonError>](Json value, JsonOptions options) {
   match value {
-    JsonObject(fields) -> Functor.map(Map.toArray(fields), (one) -> {
-      (name, content) = one
-      _inside(name, () -> match JsonKey.fromKey(name) {
+    JsonObject(fields) -> Functor.map(Map.toArray(fields), ((name, content)) -> _inside(
+      name,
+      () -> match JsonKey.fromKey(name) {
         Some(key) -> (key, FromJson.fromJson(content, options)),
         None -> _mismatch("the name of this field is not a valid key")
-      })
-    }),
+      }
+    )),
     else -> _expected("an object", value)
   }
 }
 
 Json _object[JsonKey<k>, ToJson<v>](Array<(k, v)> entries, JsonOptions options) {
-  JsonObject(Map.fromArray(Functor.map(entries, (one) -> {
-    (key, value) = one
-    (JsonKey.toKey(key), ToJson.toJson(value, options))
-  })))
+  JsonObject(Map.fromArray(
+    Functor.map(entries, ((key, value)) -> (JsonKey.toKey(key), ToJson.toJson(value, options)))
+  ))
 }
 
 // A whole number of a type that not every Int fits.

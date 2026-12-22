@@ -52,10 +52,7 @@ String _line(String time, LogLevel level, String message, Array<(String, String)
     ("level", JsonString(_nameOf(level))),
     ("message", JsonString(message))
   ]
-  more = Functor.map(values, (value) -> {
-    (name, text) = value
-    (name, JsonString(text))
-  })
+  more = Functor.map(values, ((name, text)) -> (name, JsonString(text)))
   all = if values == [] { entry } else { entry ++ [("values", JsonObject(Map.fromArray(more)))] }
   Json.encode(JsonObject(Map.fromArray(all)))
 }

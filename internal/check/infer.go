@@ -234,6 +234,20 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			}
 			ce, _ := c.inferLambda(x, e, f, origin)
 			return ce
+		} else if ok && len(f.Params) == 1 && len(e.Params) > 1 {
+			if t, ok := types.Resolve(f.Params[0]).(*types.Tuple); ok && len(t.Elems) == len(e.Params) {
+				first, last := e.Params[0].Span(), e.Params[len(e.Params)-1].Span()
+				d := diag.Errorf(CodeTypeMismatch, first.Join(last), "the function gets one tuple here, not %d arguments", len(e.Params)).
+					WithNote("a tuple is taken apart by a pattern with parentheses of its own: `((a, b)) -> ...`")
+				if e.Params[0].Type == nil {
+					d = d.WithFix("take the tuple apart",
+						diag.TextEdit{Span: diag.Span{File: first.File, Start: first.Start, End: first.Start}, NewText: "("},
+						diag.TextEdit{Span: diag.Span{File: last.File, Start: last.End, End: last.End}, NewText: ")"})
+				}
+				c.add(d)
+				ce, _ := c.inferLambda(x, e, &types.Func{Params: t.Elems, Effects: f.Effects, Result: f.Result}, &ambOrigin{kind: originExpected, span: e.Span()})
+				return ce
+			}
 		}
 	}
 	if class, what, ok := literalClass(e); ok && c.classByQ[class] != nil && !c.numericType(want, class) {

@@ -7,10 +7,7 @@ import go "net/url" as Url
 
 /// The fields in their order, with every character that means something in a URL escaped.
 String encode(Array<(String, String)> fields) {
-  written = Functor.map(fields, (field) -> {
-    (name, value) = field
-    "${_escaped(name)}=${_escaped(value)}"
-  })
+  written = Functor.map(fields, ((name, value)) -> "${_escaped(name)}=${_escaped(value)}")
   String.join(written, "&")
 }
 

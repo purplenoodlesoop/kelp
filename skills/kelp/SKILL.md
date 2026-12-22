@@ -230,6 +230,9 @@ tour[Test]() {
 - `match` must cover every case. Guards (`if`) work on pattern arms; they do
   not count towards coverage.
 - No partial application or composition: write a lambda.
+- A lambda takes a value apart in its parameter, as a binding does:
+  `((name, count)) -> ...` for a tuple, `(User(id, ...)) -> ...` for a type with
+  one variant. `(a, b) -> ...` is a function of two arguments.
 - `Int` is 64-bit and wraps. `/` and `%` by zero crash; `Int.divide` returns an
   `Option`. Numbers never convert by themselves: `Float.fromInt(n)`.
 - A literal takes the type expected of it: `Int32 small = 5`, `Float x = 2`.

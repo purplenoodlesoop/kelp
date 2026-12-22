@@ -455,6 +455,7 @@ f(a, b)                                  // call
 user = UsersRepository.find(id)          // binding; an effect operation
 User admin = User(id = "1", name = "Ann")  // binding with a stated type
 (left, right) = pair                     // binding with an irrefutable pattern
+((left, right)) -> left + right          // the same in a lambda, which gets one tuple here
 User(id, name) = user                    // matching a declared type; Email(text) = email
 if c { a } else { b }                    // else is required unless the type is ()
 match e { Some(x) -> x, None -> 0 }      // pattern matching, section 7 for effects
@@ -479,6 +480,11 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 - Lambda parameters are all typed or all untyped, and a lambda has no result
   annotation. Typed lambda parameters, `(Int x) -> x + 1`, and typed
   bindings, `User admin = ...`, write the type first. A lambda's body extends as far right as possible.
+- A lambda's parameter may be a pattern that always matches, as in a binding:
+  `((name, count)) -> ...` takes a tuple apart, `(User(id, ...)) -> ...` a type
+  with one variant. `(a, b) -> ...` has two parameters, `((a, b)) -> ...` one.
+  A typed parameter is a name: `((String, Int) entry) -> ...`. Functions with a
+  name of their own take names only.
 - A local function may call itself by name: only a lambda bound to a name may
   call itself.
 - Anything of function type may follow `|>`, including a lambda.
