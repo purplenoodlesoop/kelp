@@ -147,6 +147,31 @@ func TestPurityFixture(t *testing.T) {
 	checkVerdict(t, "Generic", funcVerdict(t, imp, purityPkg, "Generic"), "not pure: is generic")
 }
 
+// TestPurityHostile: no function of the fixture that hides an effect passes for
+// pure, whatever changes in the analysis.
+func TestPurityHostile(t *testing.T) {
+	const pkg = "example.com/fixture/hostile"
+	imp := newReal(t, fixtureDir(t), "")
+	members, err := imp.ListMembers(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	functions := 0
+	for _, m := range members {
+		o, err := imp.Member(pkg, m.Name)
+		if err != nil || o.Func == nil {
+			continue
+		}
+		functions++
+		if o.Func.Pure != strings.HasPrefix(m.Name, "Plain") {
+			t.Errorf("%s: %s", m.Name, funcVerdict(t, imp, pkg, m.Name))
+		}
+	}
+	if functions < 60 {
+		t.Errorf("only %d functions were looked at", functions)
+	}
+}
+
 // TestPurityWholeProgram: an exported variable counts as constant only while
 // no package of the program assigns it.
 func TestPurityWholeProgram(t *testing.T) {
