@@ -785,7 +785,9 @@ drafts. What differs from the drafts:
    because `google/nftables` compiles only on Linux and apps on other systems
    evaluate the same rules.
 2. A rule can only drop. A test of a number that the packet does not have holds,
-   so leaving something out never gets a packet through.
+   so leaving something out never gets a packet through. The library asks the
+   kernel for the fragment offset before a transport header, because Linux 6.18
+   takes the body of a later fragment for one and 7.3 does not.
 3. Rules for incoming packets run at priority -450, before the kernel puts
    fragments together, so that the kernel is asked about the packets that
    `PacketRules.drops` is asked about. Rules for outgoing packets run at 0, after
