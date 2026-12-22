@@ -2,8 +2,7 @@
 
 /// The number written in decimal. `None` for anything else and for a number that does not fit.
 Option<UInt64> parse(String text) {
-  (value, ok) = _parse(text)
-  if ok { Some(value) } else { None }
+  Textual.parse(text)
 }
 
 /// `None` when the value is negative.
@@ -22,5 +21,3 @@ Option<UInt64> remainder(UInt64 left, UInt64 right) {
 }
 
 // Natives, in rt/int.go
-
-(UInt64, Bool) _parse(String)

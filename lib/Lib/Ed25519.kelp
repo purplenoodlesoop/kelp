@@ -1,7 +1,7 @@
 /// Ed25519 signatures, over Go's `crypto/ed25519`.
 
 import Lib.Key (Key)
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Go
 import go "crypto/ed25519" as Ed25519
 
@@ -49,3 +49,8 @@ Bool isSigned(PublicKey key, Bytes message, Bytes signature) {
 }
 
 instance Eq<PublicKey>
+
+instance Binary<PublicKey> {
+  fromBytes(bytes) { parse(bytes) },
+  toBytes(key) { toBytes(key) }
+}

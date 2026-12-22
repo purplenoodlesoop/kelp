@@ -1,5 +1,6 @@
 // Lib.Sqlite on real databases, in memory and in a file.
 
+import Lib.Ip (Ip)
 import Lib.Sqlite (Sqlite, SqliteError)
 import Std.Array
 import Std.Bytes (Bytes)
@@ -75,6 +76,25 @@ rowsAreRecords[Test, Go, Async]() {
       add(bare)
       Sqlite.query("SELECT * FROM members WHERE public_key = :key", (key = "a"))
     })
+  )
+}
+
+// Types with an instance of Textual, also from a library.
+aTextIsAColumn[Test, Go, Async]() {
+  device = (name = "phone", address = Ip.parse("10.20.0.2"), born = Time.parseDate("2026-12-22"))
+  result = inMemory(() -> {
+    _ = Sqlite.execute("CREATE TABLE devices (name TEXT, address TEXT, born TEXT)", ())
+    _ = Sqlite.execute("INSERT INTO devices VALUES (:name, :address, :born)", device)
+    Array<(String address)> written = Sqlite.query("SELECT address FROM devices", ())
+    Test.assertEqual([(address = "10.20.0.2")], written)
+    Sqlite.query("SELECT * FROM devices", ())
+  })
+  Test.assertEqual(Ok([device]), result)
+  Result<SqliteError, Array<(Ip address)>> wrong =
+    inMemory(() -> Sqlite.query("SELECT '10.20.0.300' AS address", ()))
+  Test.assertEqual(
+    Err(SqliteMismatch(column = "address", message = "the type does not take a text")),
+    wrong
   )
 }
 

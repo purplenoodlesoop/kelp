@@ -75,14 +75,13 @@ Instant add(Instant instant, Duration duration) {
 /// anything else. A leap second (`:60`) is `None` too, digits of a fraction after the ninth are
 /// dropped, and `t` and `z` may be small.
 Option<Instant> parse(String text) {
-  (valid, seconds, nanoseconds) = _parse(text)
-  if valid { Some(Instant(seconds, nanoseconds)) } else { None }
+  Textual.parse(text)
 }
 
 /// The instant in UTC, like `2026-12-22T16:30:00Z` (RFC 3339), with a fraction only when there is
 /// one. A year outside 0000 to 9999 is written all the same, and `parse` does not read it.
 String format(Instant instant) {
-  _format(instant.seconds, instant.nanoseconds)
+  Textual.format(instant)
 }
 
 /// The instant this many seconds after the start of 1970 in UTC, as many services send it.
@@ -98,13 +97,30 @@ Int toUnix(Instant instant) {
 
 /// Reads `2026-12-22`, `None` for anything else, a day that does not exist included.
 Option<Date> parseDate(String text) {
-  (valid, days) = _parseDate(text)
-  if valid { Some(Date(days = days)) } else { None }
+  Textual.parse(text)
 }
 
 /// The day as `2026-12-22`.
 String formatDate(Date date) {
-  _formatDate(date.days)
+  Textual.format(date)
+}
+
+/// A time in UTC like `2026-12-22T16:30:00Z` (RFC 3339).
+instance Textual<Instant> {
+  parse(text) {
+    (valid, seconds, nanoseconds) = _parse(text)
+    if valid { Some(Instant(seconds, nanoseconds)) } else { None }
+  },
+  format(instant) { _format(instant.seconds, instant.nanoseconds) }
+}
+
+/// A day like `2026-12-22`.
+instance Textual<Date> {
+  parse(text) {
+    (valid, days) = _parseDate(text)
+    if valid { Some(Date(days = days)) } else { None }
+  },
+  format(date) { _formatDate(date.days) }
 }
 
 /// The year of a day.

@@ -1,0 +1,100 @@
+// Messages whose fields have types of Kelp's, by proto/typed.types, against Go's reading of them.
+
+import Lib.Ip
+import Lib.Protobuf (Message, ProtobufError)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import go "example.org/wrappers/compare" as Compare
+import Typed (Network, Peer)
+
+a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable(Go.errorMessage(error))
+  }
+}
+
+// Reads and writes, and lets Go say whether it is still the same message.
+String again[Go, Message<a>](Bytes bytes, Bool isNetwork, a message) {
+  sure(() ->
+    Compare.SameTyped(isNetwork, Go.fromBytes(bytes), Go.fromBytes(Protobuf.encode(message)))
+  )
+}
+
+typedMessagesAreGosMessages[Test, Go]() {
+  Foldable.forEach(Array.range(0, 500), (seed) -> {
+    bytes = Go.toBytes(sure(() -> Compare.RandomPeer(seed)))
+    Result<ProtobufError, Peer> peer = try(() -> Protobuf.decode(bytes))
+    Test.assertEqual(
+      (seed, Ok("")),
+      (seed, Functor.map(peer, (message) -> again(bytes, False, message)))
+    )
+    inside = Go.toBytes(sure(() -> Compare.RandomNetwork(seed)))
+    Result<ProtobufError, Network> network = try(() -> Protobuf.decode(inside))
+    Test.assertEqual(
+      (seed, Ok("")),
+      (seed, Functor.map(network, (message) -> again(inside, True, message)))
+    )
+  })
+}
+
+String refusal[Go](String field, String content) {
+  bytes = Go.toBytes(sure(() -> Compare.PeerWith(field, content)))
+  Result<ProtobufError, Peer> read = try(() -> Protobuf.decode(bytes))
+  match read {
+    Ok(_) -> "read",
+    Err(error) -> Protobuf.errorMessage(error)
+  }
+}
+
+whatDoesNotFitIsRefusedByName[Test, Go]() {
+  Foldable.forEach(
+    [
+      ("address", "10.0.0.300"),
+      ("endpoint", "10.0.0.1"),
+      ("key", "31"),
+      ("old_key", "33"),
+      ("port", "65536"),
+      ("other_port", "70000"),
+      ("left", "18446744073709551615"),
+      ("routes", "10.0.0.0/33"),
+      ("keys", "1"),
+      ("born", "2026-02-30"),
+      ("level", "256"),
+      ("reach", "x"),
+      ("signed_by", "3"),
+      ("prefix", "10.0.0.0")
+    ],
+    ((field, content)) -> Test.assertEqual("Peer.${field} is not valid", refusal(field, content))
+  )
+}
+
+aRequiredFieldIsThere[Test, Go]() {
+  Foldable.forEach(["address", "key", "port", "joined", "born"], (field) ->
+    Test.assertEqual("Peer.${field} is missing", refusal(field, ""))
+  )
+  Foldable.forEach(
+    ["endpoint", "old_key", "other_port", "left", "routes", "level", "reach"],
+    (field) -> Test.assertEqual((field, "read"), (field, refusal(field, "")))
+  )
+}
+
+aMissingMessageInsideIsNoted[Test]() {
+  // An entry of the map without its message.
+  Result<ProtobufError, Network> read =
+    try(() -> Protobuf.decode(Bytes.fromArray([0x1A, 3, 0x0A, 1, 0x61])))
+  Test.assertEqual(Err(ProtobufField(field = "Peer.address", message = "is missing")), read)
+}
+
+theJsonFormHasTheTextsToo[Test, Go]() {
+  Result<ProtobufError, Peer> read =
+    try(() -> Protobuf.decode(Go.toBytes(sure(() -> Compare.PeerWith("address", "192.0.2.7")))))
+  match read {
+    Ok(peer) -> {
+      Test.assertEqual(Some(peer.address), Ip.parse("192.0.2.7"))
+      Test.assertEqual(read, try(() -> Protobuf.fromJson(Protobuf.toJson(peer))))
+    },
+    Err(error) -> Test.assertEqual("", Protobuf.errorMessage(error))
+  }
+}

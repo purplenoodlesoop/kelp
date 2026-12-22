@@ -409,6 +409,38 @@ func Json(address, method, message string) (int, string, error) {
 	return code, string(body), err
 }
 
+// Wrong makes a call in Connect's protocol with bytes that are no message and
+// returns what comes back.
+func Wrong(address, method string, inJson bool) (string, error) {
+	codec := &garbage{name: "proto", content: []byte{0x0a}}
+	if inJson {
+		codec = &garbage{name: "json", content: []byte("x")}
+	}
+	client := connect.NewClient[wire.Inner, wire.Inner](http.DefaultClient, "http://"+address+"/everything.v1.Talk/"+method, connect.WithCodec(codec))
+	if method == "Echo" {
+		_, err := client.CallUnary(context.Background(), connect.NewRequest(&wire.Inner{}))
+		return fmt.Sprint(err), nil
+	}
+	stream, err := client.CallServerStream(context.Background(), connect.NewRequest(&wire.Inner{}))
+	if err != nil {
+		return "", err
+	}
+	defer stream.Close()
+	for stream.Receive() {
+	}
+	return fmt.Sprint(stream.Err()), nil
+}
+
+// garbage writes every message as the same bytes.
+type garbage struct {
+	name    string
+	content []byte
+}
+
+func (g *garbage) Name() string                { return g.name }
+func (g *garbage) Marshal(any) ([]byte, error) { return g.content, nil }
+func (g *garbage) Unmarshal([]byte, any) error { return nil }
+
 // ConnectGoJson is ConnectGo over HTTP/2 with messages in JSON.
 func ConnectGoJson(address string) string {
 	return connectGo(address, true, connect.WithProtoJSON())

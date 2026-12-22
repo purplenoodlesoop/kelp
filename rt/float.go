@@ -7,10 +7,10 @@ import (
 
 // Natives of Std.Float (std/Std/Float.kelp).
 
-// N_Std_Float__parse takes decimal numbers only, where Go's ParseFloat also
+// N_Std_Prelude__parseFloat takes decimal numbers only, where Go's ParseFloat also
 // takes "+1", ".5", "1.", "inf", "nan", hexadecimal and underscores. A number
 // too large for a Float is refused.
-func N_Std_Float__parse(s string) struct {
+func N_Std_Prelude__parseFloat(s string) struct {
 	F0 float64
 	F1 bool
 } {
