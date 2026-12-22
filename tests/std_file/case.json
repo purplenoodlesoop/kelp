@@ -134,6 +134,24 @@
         "test": "messages",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "replaceWritesTheWholeFile",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "replaceKeepsPermissionsAndLinks",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "replaceFailsAsWriteDoes",
+        "pure": false,
+        "status": "pass"
       }
     ],
     "diagnostics": []

@@ -2,7 +2,7 @@
 
 import Std.Chan (Chan)
 import Std.Task
-import Std.Time
+import Std.Time (Duration)
 import go "example.org/t/help" as Help
 
 effect Log {
@@ -193,8 +193,8 @@ atAChannel[Async, Test]() {
 }
 
 // Every way a use can end, and the release that follows.
-String ending[Async](fn[Async, Exit]() action) {
-  (r, lines) = runState([], () -> match Task.timeout(Time.milliseconds(20), () -> Task.attempt(() -> using(() -> {
+String ending[Async](Duration limit, fn[Async, Exit]() action) {
+  (r, lines) = runState([], () -> match Task.timeout(limit, () -> Task.attempt(() -> using(() -> {
     note("acquire")
     "resource"
   }, (name) -> {
@@ -215,11 +215,14 @@ String ending[Async](fn[Async, Exit]() action) {
 }
 
 releasesHoweverTheUseEnds[Async, Test]() {
-  Test.assertEqual("acquire, used, release resource, finished", ending(() -> ()))
-  Test.assertEqual("acquire, release resource, abort 4", ending(() -> Exit.leave(4)))
-  Test.assertEqual("acquire, release resource, crash no", ending(() -> unreachable("no")))
-  Test.assertEqual("acquire, release resource, cancelled", ending(() -> pause()))
-  Test.assertEqual("acquire, release resource, cancelled", ending(() -> spin()))
+  // Long for the uses that end by themselves, also on a busy machine.
+  long = Time.seconds(60)
+  short = Time.milliseconds(20)
+  Test.assertEqual("acquire, used, release resource, finished", ending(long, () -> ()))
+  Test.assertEqual("acquire, release resource, abort 4", ending(long, () -> Exit.leave(4)))
+  Test.assertEqual("acquire, release resource, crash no", ending(long, () -> unreachable("no")))
+  Test.assertEqual("acquire, release resource, cancelled", ending(short, () -> pause()))
+  Test.assertEqual("acquire, release resource, cancelled", ending(short, () -> spin()))
 }
 
 releasesInReverse[Async, Test]() {

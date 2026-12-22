@@ -56,9 +56,8 @@ Generator<Tree> trees(Int depth) {
   if depth == 0 {
     leaf
   } else {
-    node = Monad.flatMap(
-      trees(depth - 1),
-      (left) -> Functor.map(trees(depth - 1), (right) -> { Node(left, right) })
+    node = Monad.flatMap(trees(depth - 1), (left) ->
+      Functor.map(trees(depth - 1), (right) -> Node(left, right))
     )
     Monad.flatMap(Test.between(0, 2), (choice) -> if choice == 0 { leaf } else { node })
   }

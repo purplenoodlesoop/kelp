@@ -3,8 +3,10 @@ package rt
 import (
 	"errors"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -75,6 +77,54 @@ func N_Std_File__writeBytes(path string, data []uint8) fileStatus {
 
 func N_Std_File__write(path, text string) fileStatus {
 	return statusOf(os.WriteFile(path, []byte(text), 0o666))
+}
+
+func N_Std_File__replace(path, text string) fileStatus {
+	return statusOf(replaceFile(path, text))
+}
+
+// replaceFile writes the text beside the file and renames it into its place.
+// The data reaches the disk before the rename, so that a crash leaves the old
+// content or the new one.
+func replaceFile(path, text string) (err error) {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target
+	}
+	old, err := os.Stat(path)
+	exists := err == nil
+	var f *os.File
+	for {
+		name := path + "." + strconv.FormatUint(rand.Uint64(), 36) + ".new"
+		// 0o666 less the umask, as for any new file.
+		f, err = os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+		if !errors.Is(err, fs.ErrExist) {
+			break
+		}
+	}
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			f.Close()
+			os.Remove(f.Name())
+		}
+	}()
+	if exists {
+		if err = f.Chmod(old.Mode().Perm()); err != nil {
+			return err
+		}
+	}
+	if _, err = f.WriteString(text); err != nil {
+		return err
+	}
+	if err = f.Sync(); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
 }
 
 func N_Std_File__append(path, text string) fileStatus {

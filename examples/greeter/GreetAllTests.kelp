@@ -10,9 +10,8 @@ greetsEveryLine[Test]() {
 greetsTheNamesOfAFile[Test, Go]() {
   directory = Process.variable("KELP_TEST_FILES") |> getOr(".")
   match try(() -> File.read("${directory}/names.txt")) {
-    Ok(
-      names
-    ) -> Test.assertEqual("Hello, Ann.\nHello, stranger.\nHello, Bob.", GreetAll.greetAll(names)),
+    Ok(names) ->
+      Test.assertEqual("Hello, Ann.\nHello, stranger.\nHello, Bob.", GreetAll.greetAll(names)),
     Err(error) -> Test.assertEqual("no error", File.errorMessage(error))
   }
 }

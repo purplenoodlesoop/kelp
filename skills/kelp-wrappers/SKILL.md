@@ -133,10 +133,14 @@ Page _request[Go, Fail<WebError>](String url) {
   mapError(
     () -> {
       response = Http.Get(url)
-      using(() -> response.Body, (body) -> _close(body), (body) -> {
-        text = Go.bytesToString(Io.ReadAll(body))
-        Page(status = response.StatusCode, body = text)
-      })
+      using(
+        () -> response.Body,
+        (body) -> _close(body),
+        (body) -> {
+          text = Go.bytesToString(Io.ReadAll(body))
+          Page(status = response.StatusCode, body = text)
+        }
+      )
     },
     (error) -> WebError(message = Go.errorMessage(error))
   )

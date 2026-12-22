@@ -66,8 +66,8 @@
       },
       {
         "module": "Tests",
-        "test": "aDamagedLineIsNamed",
-        "pure": true,
+        "test": "theFileStoreKeepsTasksAndNamesADamagedFile",
+        "pure": false,
         "status": "pass"
       }
     ],
