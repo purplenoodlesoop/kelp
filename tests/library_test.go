@@ -135,6 +135,37 @@ func command(t *testing.T, dir, name string, args ...string) string {
 	return string(out)
 }
 
+// TestLibraryOldModule: a library compiles in a Go module whose go line names a
+// version of the language without type parameters.
+func TestLibraryOldModule(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	for _, args := range [][]string{nil, {"--release"}} {
+		proj := t.TempDir()
+		write(t, filepath.Join(proj, "go.mod"), "module example.org/old\n\ngo 1.17\n")
+		write(t, filepath.Join(proj, "Words.kelp"), `import Std.Array
+import Std.Go
+import Std.String
+
+effect Words {
+  Int count(String text)
+}
+
+library[Go](fn[Words, Go]() serve) {
+  match serve() {
+    Words.count(text) -> Array.length(String.split(text, " "))
+  }
+}
+`)
+		write(t, filepath.Join(proj, "main.go"), "package main\n\nimport (\n\t\"fmt\"\n\n\t\"example.org/old/words\"\n)\n\nfunc main() { fmt.Println(words.Count(\"one two three\")) }\n")
+		kelp(t, proj, 0, append([]string{"build", "--library", "-o", "words", "Words.kelp"}, args...)...)
+		if got := goRun(t, proj, "run", "."); got != "3\n" {
+			t.Errorf("%v: the Go program printed %q", args, got)
+		}
+	}
+}
+
 // TestLibraryDirectory: a library is written where nothing of the user's is
 // lost, and a build that fails writes nothing.
 func TestLibraryDirectory(t *testing.T) {

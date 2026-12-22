@@ -43,3 +43,10 @@ hashAsTheSameInt[Test]() {
   Test.assertEqual(Hash.hash(Int.fromUInt16(high), 1), Hash.hash(high, 1))
   Test.assert(Hash.hash(high, 1) != Hash.hash(high, 2))
 }
+
+whatAlwaysFitsStaysTheSame[Test]() {
+  Test.assertEqual(
+    (0, 255),
+    (UInt16.fromUInt8(Bounded.minimum()), UInt16.fromUInt8(Bounded.maximum()))
+  )
+}

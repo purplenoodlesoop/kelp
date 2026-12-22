@@ -158,6 +158,18 @@
         "test": "traversingManyItems",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "orRaiseUndoesTry",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "toOptionForgetsTheError",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

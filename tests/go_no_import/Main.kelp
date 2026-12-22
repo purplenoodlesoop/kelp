@@ -1,0 +1,20 @@
+// Unnamed Go types in a module that imports no Go package.
+
+import Std.Go
+
+type Source = Go.Interface<(Go.Int fn[Go, Fail<Go.Error>](Go.Bytes) Read)>
+
+Source ones() {
+  (Read = (buffer) -> Go.bytesLength(buffer))
+}
+
+Source twice(Source source) {
+  (Read = (buffer) -> 2 * source.Read(buffer))
+}
+
+reads[Test, Go]() {
+  match twice(ones()).Read(Go.stringToBytes("abc")) {
+    Fail.raise(_) -> abort Test.assert(False),
+    else count -> Test.assertEqual(6, count)
+  }
+}
