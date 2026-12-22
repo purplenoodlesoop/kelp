@@ -69,6 +69,9 @@ func (c *checker) checkBodies() *core.Module {
 		c.finishDerived(in)
 		mod.Instances = append(mod.Instances, in)
 	}
+	if c.cfg.Library {
+		c.addLibrary(mod)
+	}
 	c.checkConstantCycles(mod)
 	c.collectForeign(mod)
 	return mod
@@ -276,6 +279,7 @@ func (c *checker) checkInstance(li *localInstance) *core.Instance {
 		return out
 	}
 	provided := map[string]*syntax.InstanceMethod{}
+	unknown := false
 	for _, im := range li.decl.Methods {
 		if _, dup := provided[im.Name.Text]; dup {
 			c.errorf(CodeDuplicateDefinition, im.Name.Span(), "the method %s is defined twice in this instance", im.Name.Text)
@@ -287,7 +291,12 @@ func (c *checker) checkInstance(li *localInstance) *core.Instance {
 			for _, m := range class.Methods {
 				names = append(names, m.Name)
 			}
-			c.add(c.suggest(d, im.Name.Span(), im.Name.Text, names))
+			d = c.suggest(d, im.Name.Span(), im.Name.Text, names)
+			if d.Fix == nil {
+				d = d.WithNote("its methods: %s", joinNames(names))
+			}
+			c.add(d)
+			unknown = true
 			continue
 		}
 		provided[im.Name.Text] = im
@@ -328,7 +337,7 @@ func (c *checker) checkInstance(li *localInstance) *core.Instance {
 		params, bodyCore := c.checkFuncBody(&body{}, mtvs, im.Params, want, im.Body, origin, append(append([]*core.DictVar(nil), out.Context...), dicts...))
 		out.Methods = append(out.Methods, &core.MethodImpl{Name: m.Name, Index: m.Index, Span: im.Span(), Dicts: dicts, Params: params, Body: bodyCore})
 	}
-	if len(missing) > 0 {
+	if len(missing) > 0 && !unknown { // the unknown one was meant for one of them
 		d := diag.Errorf(CodeMissingMethod, li.decl.Type.Span(), "the instance %s<%s> lacks the method%s %s",
 			c.qualify(class.Name), c.show(info.Type)[0], plural(len(missing)), joinNames(missing))
 		for _, n := range missing {

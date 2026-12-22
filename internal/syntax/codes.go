@@ -64,9 +64,10 @@ const (
 	CodeElseArmNotLast diag.Code = "E0121"
 	// E0122 is retired: "export" before any declaration is CodeOldSyntax.
 
-	// CodeOldSyntax: a construct of an earlier syntax ("let", "=>", "export",
-	// a result type after "->", a record in braces, ...), with a message
-	// naming the current form. Reported once per construct.
+	// CodeOldSyntax: a construct of an earlier syntax or of another language
+	// ("let", "=>", "return", "for", a result type after "->", a record in
+	// braces, ...), with a message naming Kelp's form. Reported once per
+	// construct.
 	CodeOldSyntax diag.Code = "E0123"
 )
 

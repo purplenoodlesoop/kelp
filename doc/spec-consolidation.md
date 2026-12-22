@@ -776,6 +776,40 @@ slices that only one call sees and Go variables that nothing changes, and a fact
 can call a struct type read-only. "Tooling" says that `GOOS`, `GOARCH` and
 `CGO_ENABLED` choose the platform, for `kelp check` as well.
 
+## Patterns as lambda parameters, 2026-12-22
+
+A lambda's parameter may be an irrefutable pattern, the rule of bindings:
+`((name, count)) -> ...`, `(User(id, ...)) -> ...`. The compiler always read
+them; the specification did not say so. The grammar is unambiguous: a type in
+a parameter is followed by a name and a pattern is not, and types take their
+arguments in `<>`, so `User(` begins a pattern. Typed parameters stay names.
+
+## Network libraries, 2026-12-22
+
+`Lib.WireGuard`, `Lib.Network`, `Lib.Firewall` and `Lib.PacketRules` replace their
+drafts. What differs from the drafts:
+
+1. The rules of a packet filter are `Lib.PacketRules`, apart from `Lib.Firewall`,
+   because `google/nftables` compiles only on Linux and apps on other systems
+   evaluate the same rules.
+2. A rule can only drop. A test of a number that the packet does not have holds,
+   so leaving something out never gets a packet through. The library asks the
+   kernel for the fragment offset before a transport header, because Linux 6.18
+   takes the body of a later fragment for one and 7.3 does not.
+3. Rules for incoming packets run at priority -450, before the kernel puts
+   fragments together, so that the kernel is asked about the packets that
+   `PacketRules.drops` is asked about. Rules for outgoing packets run at 0, after
+   the host's address translation, which could otherwise lead a packet past them.
+   A host that tracks connections has by then put together the fragments that a
+   program sends itself, so there the kernel decides on the whole packet.
+4. `PacketRules.drops` reads the packet through a function, since a wrapper shows
+   no `Go.Bytes` and copying each packet is too slow.
+5. `Network.run` requires `Async`, because resolving a name waits. Link-local IPv6
+   addresses are added by `setAddresses` but never removed: the kernel makes some.
+6. A WireGuard peer has its counters, `received` and `sent`.
+
+Their tests run on the kernel of a virtual machine, `nix/netlibs-vm-test.nix`.
+
 ## Protocol Buffers, 2026-12-22
 
 Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
@@ -793,6 +827,16 @@ Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
 5. **proto3 only.** A file in proto2 or with editions is refused by the generator.
 6. **Two files of one name** in different packages are imported under their
    whole names, `import Other.Shared as OtherShared`.
+
+## JSON without a tree, 2026-12-22
+
+`ToJson` and `FromJson` have a second method each, `write` and `read`, over a
+`JsonWriter` and a `JsonReader`. Both have a default that goes through `toJson`
+and `fromJson`, so an instance written by hand still has one way to say its
+form, in `Json` values, and can be a part of a derived one and the other way
+round. The methods are visible because a class has no private ones. When two
+keys of one object get the same name (from a written `JsonKey`, or a tag that
+is also a field), the text now has both; reading takes the last, as before.
 
 ## Remote calls, 2026-12-22
 
@@ -839,6 +883,21 @@ need no C. Settled while building it:
 6. A text that is a time, in a column declared `DATE`, `DATETIME` or `TIMESTAMP`,
    is read as RFC 3339: the driver gives no other form.
 
+## Errors as a teacher, 2026-12-22
+
+People and agents who have never seen Kelp learn it from its errors.
+
+1. **One mistake, one error.** What follows from a mistake is not reported.
+2. **Habits are answered.** Constructs and names of Haskell, Go, Rust, TypeScript
+   and Python get an error that says how Kelp does it. The words stay ordinary
+   names, with two exceptions: a step does not begin with `let name =`, and a
+   function's result is not a type variable called `void`, `async`, `func`,
+   `function`, `fun` or `def` that no parameter mentions.
+3. **A fix gives a program that checks**, as far as the mistake goes; otherwise
+   the error has notes only.
+4. The catalogue in `internal/check/testdata/catalogue` holds a program for every
+   code and habit, so that a message changes on purpose only.
+
 ## Skills, 2026-12-22
 
 Section 17, "Skills": the tests ask that the general skill names every module of
@@ -862,3 +921,69 @@ The owner: Kelp implements nothing that Nix already does. Settled with it:
 
 doc/decisions-driver.md, "What stays beside Nix", says what `kelp` still does
 itself and why.
+
+## Three gaps in the library, 2026-12-22
+
+1. `Time.year`, `Time.month` and `Time.day` give the parts of a `Date`.
+2. `Array.Descending` is a key that sorts from the largest to the smallest. It is
+   a type and not a second function for sorting, so that it works for a part of a
+   tuple, for `minimum` and `maximum` and for the keys of a `SortedMap`.
+3. `Time.formatIn(instant, zone)` writes an instant as RFC 3339 with the zone's
+   distance from UTC, named as `dateIn` is. `Time.parse` reads the same instant
+   back; a distance with seconds, as before standard time, is cut to minutes.
+
+## Points from the HTTP service, 2026-12-22
+
+Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
+that owns some state waits for a message or until a moment, and `Task.timeout`
+around `Chan.receive` can drop a message that arrives as the time runs out.
+
+## Points from running services, 2026-12-22
+
+- Section 15 ("Stopping a program"): after its cleanup a program dies by the
+  signal that stopped it. It used to exit with 128 plus the number, which
+  systemd takes for a failure.
+- Section 16: `File.writePrivate` and `File.createPrivateFolder`. A file or folder
+  that was there with wider permissions is closed to others, and of the folders
+  above, those that are missing are made private too.
+
+## JSON of addresses and keys, 2026-12-22
+
+`Lib.Ip.Ip`, `Lib.Ip.Prefix` and `Lib.X25519.PublicKey` are their usual text in
+JSON, so that a configuration's type holds them directly and a mistake is reported
+with its place, `hub.address: expected an IP address`. Private and shared keys have
+no JSON.
+
+## Kelp called from Go, 2026-12-22
+
+The owner lifted the limitation that hand-written Go cannot call Kelp, and chose the
+form of a library (section 9, "Kelp called from Go").
+
+- **Before.** Planned was an entry function that returns a record of functions,
+  `Edge library[Go, Async]() { Edge(guard = ..., setEdge = ...) }`.
+- **After.** The library is the handler of an effect: `a library[Go, Async, r](a
+  fn[Edge, Go, Async, r]() serve)`. Go calls the operations of `Edge`. The record
+  form does not exist.
+- **Why.** The functions of a returned record could not share a `State`: a field of
+  type `fn[Go]` may not perform it, and the handler would have ended before Go
+  calls. As a handler, a library needs no rule of its own for either, and a test
+  can run it.
+
+Settled while building it:
+
+1. `Result<Go.Error, a>` as the result of an operation is Go's `(a, error)`, since an
+   operation has no requirements of its own in which to say `Fail`.
+2. What a call gets while the library starts, after it has ended, and when an
+   operation crashes or aborts, and what a second call of `serve` does.
+3. A call opens no scope, so that a call on a packet allocates nothing.
+4. The package holds all its generated code and may be written into another Go
+   module than the project's.
+5. An operation that C cannot call is left out of the C functions, and the header
+   says so and why.
+
+## Certificates, 2026-12-22
+
+`Lib.Certificate` makes and reads certificates that sign themselves, over Go's
+`crypto/x509`. One it makes has a name, a time and an ECDSA key on P-256, and no
+extensions, not even the host's name, since it is for clients that pin its bytes.
+A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.

@@ -70,19 +70,13 @@ Bool isSubset[Ord<a>](SortedSet<a> left, SortedSet<a> right) {
 /// The smallest item, `None` when the set is empty.
 Option<a> first(SortedSet<a> set) {
   SortedSet(map) = set
-  Functor.map(SortedMap.first(map), (entry) -> {
-    (item, _) = entry
-    item
-  })
+  Functor.map(SortedMap.first(map), ((item, _)) -> item)
 }
 
 /// The largest item, `None` when the set is empty.
 Option<a> last(SortedSet<a> set) {
   SortedSet(map) = set
-  Functor.map(SortedMap.last(map), (entry) -> {
-    (item, _) = entry
-    item
-  })
+  Functor.map(SortedMap.last(map), ((item, _)) -> item)
 }
 
 /// The items that are at least `start` and less than `end`.

@@ -81,6 +81,10 @@ Int unknownMember[Users]() {
 Int unknownModule() {
   Nowhere.find("1")
 }
+
+String unknownWrapper() {
+  Hex.encode("1")
+}
 -- Shared.kelp --
 effect Shared {
   Int go()

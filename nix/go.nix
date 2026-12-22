@@ -69,6 +69,9 @@ let
         testTimeout = "3m";
       }).checks.${system};
 
+  # Lib.WireGuard, Lib.Network and Lib.Firewall on a kernel.
+  netlibs-vm = import ./netlibs-vm-test.nix { inherit pkgs kelp; };
+
   # The modules committed there are what the generator writes now.
   wrappers-generated =
     pkgs.runCommandLocal "wrappers-generated"
@@ -148,6 +151,7 @@ let
             ../lib
             (fileset.fileFilter (file: file.hasExt "kelp") ../examples)
             (fileset.fileFilter (file: file.hasExt "kelp") ../template)
+            (fileset.fileFilter (file: file.hasExt "kelp") ../tests/netlibs)
             (fileset.fileFilter (file: file.hasExt "kelp") ../tests/wrappers)
             (fileset.fileFilter (file: file.hasExt "kelp") ../tools)
           ];
@@ -155,7 +159,7 @@ let
       }
       ''
         cd "$src"
-        ${lib.getExe kelp} fmt --check std lib examples template tests/wrappers tools
+        ${lib.getExe kelp} fmt --check std lib examples template tests/netlibs tests/wrappers tools
         touch "$out"
       '';
 
@@ -197,20 +201,24 @@ let
         actionlint ${../.github/workflows}/*.yml
         touch "$out"
       '';
-  checks = goTests // {
-    inherit
-      kelp
-      per-module
-      projects
-      wrappers
-      wrappers-generated
-      kelp-fmt-check
-      fmt-check
-      workflow-check
-      # Not a check, but kept with them by CI, and as slow to make.
-      shipped
-      ;
-  };
+  checks =
+    goTests
+    // {
+      inherit
+        kelp
+        per-module
+        projects
+        wrappers
+        wrappers-generated
+        kelp-fmt-check
+        fmt-check
+        workflow-check
+        # Not a check, but kept with them by CI, and as slow to make.
+        shipped
+        ;
+    }
+    # CI's ARM machines cannot run a virtual machine.
+    // lib.optionalAttrs (pkgs.stdenv.hostPlatform.system == "x86_64-linux") { inherit netlibs-vm; };
 
   # What CI runs on one machine each (nix/ci.sh).
   ciParts = {

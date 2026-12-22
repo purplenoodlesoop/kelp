@@ -1,0 +1,325 @@
+/// The network interfaces, addresses and routes of a Linux machine, over
+/// `github.com/vishvananda/netlink`.
+
+import Lib.Ip (Ip, Prefix)
+import Std.Array
+import Std.Bits (Bits)
+import Std.Chan (Chan)
+import Std.Go
+import Std.Task
+import Std.Time (Duration)
+import go "errors" as Errors
+import go "github.com/vishvananda/netlink" as Netlink
+import go "golang.org/x/sys/unix" as Unix
+import go "io/fs" as Fs
+import go "net" as Net
+
+/// `run` handles it for real.
+effect Network {
+  /// Every interface with its addresses.
+  Result<NetworkError, Array<Interface>> interfaces(),
+  /// Adds a WireGuard interface. It is an error when the name is taken.
+  Result<NetworkError, ()> addWireGuard(String name),
+  /// Removes an interface. Nothing happens when it is not there.
+  Result<NetworkError, ()> remove(String name),
+  Result<NetworkError, ()> bringUp(String name),
+  /// Gives the interface exactly these addresses, adding before removing. Link-local IPv6 addresses
+  /// are only added, because the kernel gives an interface some of its own.
+  Result<NetworkError, ()> setAddresses(String name, Array<Prefix> addresses),
+  /// Makes these networks reachable through the interface, and removes the other routes of the main
+  /// table through it that a program added. The kernel's own stay. The interface must be up.
+  Result<NetworkError, ()> setRoutes(String name, Array<Prefix> networks),
+  /// Adds or replaces one route through the interface, which must be up, and leaves the others.
+  Result<NetworkError, ()> addRoute(String name, Prefix network),
+  /// The addresses of a host name, or the address itself when the text is one.
+  Result<NetworkError, Array<Ip>> resolve(String host)
+}
+
+type NetworkError =
+  | InterfaceMissing(String name)
+  /// The program may not: it needs `CAP_NET_ADMIN`.
+  | NetworkDenied
+  | NetworkFailed(String message)
+
+type Interface(
+  String name,
+  /// Set up to be used.
+  Bool isUp,
+  /// With a link: the cable is in, the peer is there.
+  Bool hasLink,
+  Array<InterfaceAddress> addresses
+)
+
+/// `isUsable` is false while the kernel still checks the address, or no longer prefers it.
+type InterfaceAddress(Prefix address, Bool isUsable)
+
+/// Handles `Network` in the kernel. It requires `Async` because resolving a name waits.
+a run[Go, Async, r](a fn[Network, r]() action) {
+  match action() {
+    Network.interfaces() -> _asked("", _interfaces),
+    Network.addWireGuard(name) -> _asked(name, () -> {
+      attributes = Netlink.LinkAttrs(...Netlink.NewLinkAttrs(), Name = name)
+      Netlink.LinkAdd(Go.ptr(Netlink.Wireguard(LinkAttrs = attributes)))
+    }),
+    Network.remove(name) -> match _asked(name, () -> Netlink.LinkDel(Netlink.LinkByName(name))) {
+      Err(InterfaceMissing(...)) -> Ok(()),
+      else removed -> removed
+    },
+    Network.bringUp(name) -> _asked(name, () -> Netlink.LinkSetUp(Netlink.LinkByName(name))),
+    Network.setAddresses(name, addresses) ->
+      _asked(name, () -> _setAddresses(Netlink.LinkByName(name), addresses)),
+    Network.setRoutes(name, networks) ->
+      _asked(name, () -> _setRoutes(Netlink.LinkByName(name), networks)),
+    Network.addRoute(name, network) ->
+      _asked(name, () -> Netlink.RouteReplace(_route(Netlink.LinkByName(name), network))),
+    Network.resolve(host) -> _asked(host, () -> {
+      found = Go.sliceToArray(Net.DefaultResolver.LookupNetIP("ip", host))
+      Array.filterMap(found, (address) -> Ip.parse(address.Unmap().WithZone("").String()))
+    })
+  }
+}
+
+String errorMessage(NetworkError error) {
+  match error {
+    InterfaceMissing(name) -> "there is no interface ${Show.show(name)}",
+    NetworkDenied -> "not allowed to change the network: CAP_NET_ADMIN is missing",
+    NetworkFailed(message) -> message
+  }
+}
+
+/// Runs the action with the interfaces as they are, and again each time they differ: one came, went
+/// or changed, or an address did. What the kernel repeats without a difference is left out, and
+/// changes within `settle` of each other give one run. Never returns.
+watch[Go, Async, Fail<NetworkError>, r](Duration settle, fn[r](Array<Interface>) action) {
+  read = () -> _orFail("", _interfaces)
+  _onChange([_linkChanges, _addressChanges], (changed) -> {
+    follow = (last) -> {
+      _settled(changed, settle)
+      now = read()
+      if now != last { action(now) }
+      follow(now)
+    }
+    first = read()
+    action(first)
+    follow(first)
+  })
+}
+
+/// Runs the action at the beginning, and again when an address or a route changed, settled in the
+/// same way. Never returns.
+watchRoutes[Go, Async, Fail<NetworkError>, r](Duration settle, fn[r]() action) {
+  _onChange([_addressChanges, _routeChanges], (changed) -> {
+    follow = () -> {
+      _settled(changed, settle)
+      action()
+      follow()
+    }
+    follow()
+  })
+}
+
+// ---------------------------------------------------------------------------
+// What the kernel says
+
+Result<NetworkError, a> _asked[Go, r](String name, a fn[Go, Fail<Go.Error>, r]() question) {
+  match try(question) {
+    Ok(answer) -> Ok(answer),
+    Err(error) -> Err(_errorOf(name, error))
+  }
+}
+
+a _orFail[Go, Fail<NetworkError>, r](String name, a fn[Go, Fail<Go.Error>, r]() question) {
+  match _asked(name, question) {
+    Ok(answer) -> answer,
+    Err(error) -> fail(error)
+  }
+}
+
+NetworkError _errorOf[Go](String name, Go.Error error) {
+  match error {
+    Netlink.LinkNotFoundError _ -> InterfaceMissing(name),
+    else -> if Errors.Is(error, Fs.ErrPermission) {
+      NetworkDenied
+    } else if Errors.Is(error, Unix.ENODEV) {
+      InterfaceMissing(name)
+    } else {
+      NetworkFailed(message = Go.errorMessage(error))
+    }
+  }
+}
+
+Array<Interface> _interfaces[Go, Fail<Go.Error>]() {
+  addresses = _complete(() -> Go.sliceToArray(Netlink.AddrList(Go.nil, Netlink.FAMILY_ALL)))
+  links = _complete(() -> Go.sliceToArray(Netlink.LinkList()))
+  Functor.map(links, (link) -> {
+    attributes = link.Attrs()
+    own = Array.filter(addresses, (address) -> address.LinkIndex == attributes.Index)
+    Interface(
+      name = attributes.Name,
+      isUp = _has(attributes.RawFlags, Unix.IFF_UP),
+      hasLink = _has(attributes.RawFlags, Unix.IFF_LOWER_UP),
+      addresses = Array.filterMap(own, _address)
+    )
+  })
+}
+
+Option<InterfaceAddress> _address[Go](Netlink.Addr read) {
+  Int unusable = Unix.IFA_F_TENTATIVE + Unix.IFA_F_DADFAILED + Unix.IFA_F_DEPRECATED
+  Functor.map(_prefixOf(read), (address) ->
+    InterfaceAddress(address, isUsable = Bits.and(read.Flags, unusable) == 0)
+  )
+}
+
+Bool _has(UInt32 flags, UInt32 flag) {
+  Bits.and(flags, flag) != 0
+}
+
+// A list that changed while the kernel wrote it is asked for again.
+a _complete[Go, Fail<Go.Error>](a fn[Go, Fail<Go.Error>]() list) {
+  match try(list) {
+    Ok(answer) -> answer,
+    Err(error) ->
+      if Errors.Is(error, Netlink.ErrDumpInterrupted) { _complete(list) } else { fail(error) }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Addresses and routes of one interface
+
+_setAddresses[Go, Fail<Go.Error>](Netlink.Link link, Array<Prefix> wanted) {
+  add = () -> {
+    present = Array.filterMap(_addressesOf(link), _prefixOf)
+    missing = Array.filter(wanted, (address) -> !Array.contains(present, address))
+    Foldable.forEach(missing, (address) -> Netlink.AddrAdd(link, _toAddr(address)))
+  }
+  add()
+  Foldable.forEach(_addressesOf(link), (read) -> match _prefixOf(read) {
+    Some(address) -> {
+      isLinkLocal = !Ip.isV4(Ip.address(address)) && read.Scope == Unix.RT_SCOPE_LINK
+      if !isLinkLocal && !Array.contains(wanted, address) {
+        Netlink.AddrDel(link, _toAddr(address))
+      }
+    },
+    None -> ()
+  })
+  // With the first address of a network the kernel may take away the others of it.
+  add()
+}
+
+Array<Netlink.Addr> _addressesOf[Go, Fail<Go.Error>](Netlink.Link link) {
+  _complete(() -> Go.sliceToArray(Netlink.AddrList(link, Netlink.FAMILY_ALL)))
+}
+
+Option<Prefix> _prefixOf[Go](Netlink.Addr read) {
+  Ip.parsePrefix(read.IPNet.String())
+}
+
+Go.Ptr<Netlink.Addr> _toAddr[Go, Fail<Go.Error>](Prefix address) {
+  Netlink.ParseAddr(Ip.formatPrefix(address))
+}
+
+_setRoutes[Go, Fail<Go.Error>](Netlink.Link link, Array<Prefix> networks) {
+  wanted = Functor.map(networks, Ip.network)
+  Foldable.forEach(wanted, (network) -> Netlink.RouteReplace(_route(link, network)))
+  present = _complete(() -> Go.sliceToArray(Netlink.RouteList(link, Netlink.FAMILY_ALL)))
+  Foldable.forEach(present, (route) -> {
+    isWanted = match _destination(route) {
+      Some(network) -> Array.contains(wanted, network),
+      None -> False
+    }
+    if route.Protocol != Unix.RTPROT_KERNEL && !isWanted { Netlink.RouteDel(Go.ptr(route)) }
+  })
+}
+
+Go.Ptr<Netlink.Route> _route[Go, Fail<Go.Error>](Netlink.Link link, Prefix network) {
+  Go.ptr(Netlink.Route(
+    LinkIndex = link.Attrs().Index,
+    Dst = Netlink.ParseIPNet(Ip.formatPrefix(Ip.network(network))),
+    Scope = Netlink.SCOPE_LINK,
+    Protocol = Unix.RTPROT_STATIC
+  ))
+}
+
+Option<Prefix> _destination[Go](Netlink.Route route) {
+  Monad.flatMap(Go.optional(route.Dst), (network) -> Ip.parsePrefix(network.String()))
+}
+
+// ---------------------------------------------------------------------------
+// Changes
+
+// Runs the body with a channel that has something whenever one of the sources saw a change.
+_onChange[Go, Async, Fail<NetworkError>, r](
+  Array<fn[Go, Async, Fail<Go.Error>](Chan<()>)> sources,
+  fn[Go, Async, Fail<NetworkError>, r](Chan<()>) body
+) {
+  changed = Chan.make(1)
+  Task.scope(() -> {
+    Foldable.forEach(sources, (source) -> {
+      _ = Task.spawn(() -> _orFail("", () -> _forever(source, changed)))
+      ()
+    })
+    body(changed)
+  })
+}
+
+// A source ends when the kernel had more to say than fits, so it starts again. It may have missed a
+// change then, and at the beginning.
+_forever[Go, Async, Fail<Go.Error>](
+  fn[Go, Async, Fail<Go.Error>](Chan<()>) source,
+  Chan<()> changed
+) {
+  source(changed)
+  _forever(source, changed)
+}
+
+// Waits for a change, and until there was none for a while, though not for ever.
+_settled[Async](Chan<()> changed, Duration settle) {
+  quiet = () -> match Task.timeout(settle, () -> Chan.receive(changed)) {
+    Some(_) -> quiet(),
+    None -> ()
+  }
+  _ = Chan.receive(changed)
+  _ = Task.timeout(Time.milliseconds(Time.toMilliseconds(settle) * 10), quiet)
+  ()
+}
+
+_linkChanges[Go, Async, Fail<Go.Error>](Chan<()> changed) {
+  _subscribed(changed, (Chan<Netlink.LinkUpdate> updates, Chan<()> stop) ->
+    Netlink.LinkSubscribe(updates, stop)
+  )
+}
+
+_addressChanges[Go, Async, Fail<Go.Error>](Chan<()> changed) {
+  _subscribed(changed, (Chan<Netlink.AddrUpdate> updates, Chan<()> stop) ->
+    Netlink.AddrSubscribe(updates, stop)
+  )
+}
+
+_routeChanges[Go, Async, Fail<Go.Error>](Chan<()> changed) {
+  _subscribed(changed, (Chan<Netlink.RouteUpdate> updates, Chan<()> stop) ->
+    Netlink.RouteSubscribe(updates, stop)
+  )
+}
+
+_subscribed[Go, Async, Fail<Go.Error>](
+  Chan<()> changed,
+  fn[Go, Fail<Go.Error>](Chan<a>, Chan<()>) subscribe
+) {
+  updates = Chan.make(64)
+  stop = Chan.make(0)
+  using(
+    () -> subscribe(updates, stop),
+    (_) -> {
+      Chan.close(stop)
+      // The subscription ends when it can hand over what it holds, and closes the channel.
+      Chan.forEach(updates, (_) -> ())
+    },
+    (_) -> {
+      _ = Chan.send(changed, ())
+      Chan.forEach(updates, (_) -> {
+        _ = Chan.send(changed, ())
+        ()
+      })
+    }
+  )
+}

@@ -568,7 +568,7 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 	if class.Name.Module != c.name && headModule != c.name && !isGoOpaque(head) {
 		c.add(diag.Errorf(CodeOrphanInstance, d.Type.Span(), "orphan instance: %s<%s> must be declared in module %s or in module %s",
 			c.qualify(class.Name), c.qualify(hq), class.Name.Module, headModule).
-			WithNote("an instance lives with its class or with its type, so that it is always visible"))
+			WithNote("an instance lives with its class or with its type, so that it is always visible; a type of your own around this one can have it: type Cents(Int)"))
 		return
 	}
 	c.instances[info.ID] = &instEnt{info: info, local: li}
@@ -615,7 +615,7 @@ func (c *checker) declareValues() {
 		if td.native {
 			if !c.cfg.Std {
 				c.add(diag.Errorf(CodeMissingDefinition, td.nameSpan(), "%s has no body", td.name).
-					WithNote("only the standard library may declare natives (declarations without a body)"))
+					WithNote("a function has its body in braces, Int next(Int n) { n + 1 }, and a constant its value after =; only the standard library declares natives, which have none"))
 			} else if len(td.scheme.Constraints) > 0 {
 				c.errorf(CodeBadNative, td.nameSpan(), "the native %s cannot have class constraints", td.name)
 			}
@@ -675,8 +675,15 @@ func (c *checker) classifyTest(td *topDef) {
 	}
 	if td.fn.Result != nil && !types.ContainsError(f.Result) {
 		cut := diag.Span{File: span.File, Start: td.fn.Result.Span().Start, End: td.fn.Name.Span().Start}
-		c.add(diag.Errorf(CodeBadTestBody, td.fn.Result.Span(), "the %s %s must return nothing, not %s", kind, td.name, c.printer().Type(f.Result)).
-			WithFix("remove the result type", diag.TextEdit{Span: cut, NewText: ""}))
+		d := diag.Errorf(CodeBadTestBody, td.fn.Result.Span(), "the %s %s must return nothing, not %s", kind, td.name, c.printer().Type(f.Result))
+		if body := td.fn.Body; body != nil && body.Result != nil && own == types.TestEffect && types.Equal(f.Result, types.Bool) {
+			at := body.Result.Span()
+			d = d.WithNote("a test says what it expects: Test.assert(condition), or Test.assertEqual(expected, actual), which also shows both").
+				WithFix("assert the result", diag.TextEdit{Span: cut}, c.insert(at.Start, "Test.assert("), c.insert(at.End, ")"))
+		} else {
+			d = d.WithFix("remove the result type", diag.TextEdit{Span: cut, NewText: ""})
+		}
+		c.add(d)
 	}
 }
 

@@ -283,7 +283,7 @@ func TestFromGo(t *testing.T) {
 	// The scope of a call follows its context, and the error is the context's.
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(time.Millisecond, cancel)
-	_, x := FromGo(Cross(nil, true), ctx, nil, func(c *Ctx) int {
+	_, x := FromGo(Cross(nil, true), ctx, func(c *Ctx) int {
 		N_Std_Task__sleep(inner(c), nanos(int(time.Minute)))
 		return 1
 	})
@@ -296,12 +296,12 @@ func TestFromGo(t *testing.T) {
 	}
 	// The error a Go panic was raised with can be found again.
 	own := errors.New("own")
-	_, x = FromGo(nil, nil, nil, func(*Ctx) int { panic(own) })
+	_, x = FromGo(nil, nil, func(*Ctx) int { panic(own) })
 	if x == nil || !errors.Is(x.Err(), own) || !strings.Contains(x.Err().Error(), "own") {
 		t.Errorf("got %#v", x)
 	}
 	// A failed assertion passes through Go to the test.
-	_, x = FromGo(Cross(nil, false), nil, nil, func(*Ctx) int { panic(&AssertError{Msg: "no"}) })
+	_, x = FromGo(Cross(nil, false), nil, func(*Ctx) int { panic(&AssertError{Msg: "no"}) })
 	if r := catch(func() { x.Raise(true) }); r.(*AssertError).Msg != "no" {
 		t.Errorf("got %#v", r)
 	}

@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -328,16 +329,63 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 		d = d.WithNote("required by %s", r)
 	}
 	if _, isVar := types.Resolve(missing.Type).(*types.Var); isVar {
-		d = d.WithNote("add %s to the requirements of the declaration, as in [%s]", what, what)
+		if note := typeVarNote(shown[0]); note != "" {
+			if c.noted[shown[0]] {
+				return // one error for the name, not one for each use
+			}
+			if c.noted == nil {
+				c.noted = map[string]bool{}
+			}
+			c.noted[shown[0]] = true
+			d = d.WithNote("%s", note)
+		} else {
+			d = d.WithNote("add %s to the requirements of the declaration, as in [%s]", what, what)
+		}
 	} else if s.literal && (missing.Class == types.NumClass || missing.Class == types.FractionalClass) {
+		what := "an integer"
+		if missing.Class == types.FractionalClass {
+			what = "a float"
+		}
+		d.Message = fmt.Sprintf("%s literal stands where the type %s is wanted", what, shown[0])
 		d = d.WithNote("%s", literalNote(missing.Class))
 	} else if op := operatorOf(missing.Class); op != "" && because.path == "" {
 		d = d.WithNote("the operator %s needs an instance of %s", op, c.qualify(missing.Class))
+		if h, _ := types.Spine(types.Zonk(missing.Type)); h != nil {
+			if con, ok := h.(*types.Con); ok && con.Name.Module == types.PreludeModule && (con.Name.Name == "Option" || con.Name.Name == "Result") {
+				d = d.WithNote("the value inside is reached by a function: Functor.map(x, (n) -> n + 1), with two of them Monad.flatMap(x, (a) -> Functor.map(y, (b) -> a + b)); a match and getOr(x, 0) take it out")
+			}
+		}
 	}
 	if because.why != "" {
 		d = d.WithNote("%s", because.why)
 	}
+	if because.path != "" {
+		if note := c.instanceNote(missing, shown[0]); note != "" {
+			d = d.WithNote("%s", note)
+		}
+	}
 	c.add(d)
+}
+
+// instanceNote says how a part of a type can get the instance it lacks: one
+// for its type, where that or the class is declared here, and otherwise a type
+// around it.
+func (c *checker) instanceNote(k types.Constraint, shown string) string {
+	class := c.qualify(k.Class)
+	h, _ := types.Spine(types.Resolve(k.Type))
+	switch h := h.(type) {
+	case *types.Con:
+		if h.Name.Module == c.name || k.Class.Module == c.name {
+			return fmt.Sprintf("write one: `instance %s<%s> { ... }`", class, shown)
+		}
+		if h.Name.Module == types.PreludeModule && h.Name.Name == "Secret" {
+			return "" // no advice on how to give secrets away
+		}
+	case *types.Func:
+	default:
+		return ""
+	}
+	return fmt.Sprintf("give that part a type of your own, `type Name(%s)`, and write `instance %s<Name>`", shown, class)
 }
 
 // joinPath words a path to a part, "the field home of User".
@@ -443,7 +491,7 @@ func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*type
 		shown := c.show(firstClass.Type)[0]
 		c.add(diag.Errorf(CodeAmbiguousType, firstSpan, "ambiguous type: the constraint %s<%s> cannot be decided",
 			c.qualify(firstClass.Class), shown).
-			WithNote("the type %s does not appear in the type of the definition; add a type annotation", shown))
+			WithNote("nothing says which type %s is; state it in a binding, with the type before the name: Array<Int> items = []", shown))
 		m.Ref = types.ErrorType
 	}
 	// Real run.

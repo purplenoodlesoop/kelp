@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"kelp/internal/check"
 	"kelp/internal/diag"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
@@ -185,7 +186,11 @@ func notFound(im *syntax.Import) diag.Diagnostic {
 		where = "the wrapper libraries"
 	}
 	file := strings.ReplaceAll(im.Path, ".", "/") + ".kelp"
-	return diag.Errorf(CodeModuleNotFound, im.PathSpan, "module %s not found: there is no file %s in %s", im.Path, file, where)
+	d := diag.Errorf(CodeModuleNotFound, im.PathSpan, "module %s not found: there is no file %s in %s", im.Path, file, where)
+	if hint := check.ModuleHint(im.Path); hint != "" {
+		d = d.WithNote("%s", hint)
+	}
+	return d
 }
 
 func (g *graph) names() []string {

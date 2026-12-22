@@ -24,13 +24,17 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 
 - Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
 - A database in a file: `Lib.Sqlite`.
+- An HTTP server and client: `Lib.Http`.
 - Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
   messages of `Lib.Protobuf`.
 - Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
+- A Linux machine's network: `Lib.Network` (interfaces, addresses, routes and their
+  changes), `Lib.WireGuard`, `Lib.Firewall`. The rules of the last are
+  `Lib.PacketRules`, which decides about a packet on any system.
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
-  `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Bip39` (keys
-  as words).
+  `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`
+  (TLS certificates that sign themselves), `Lib.Bip39` (keys as words).
 
 They are also the best wrappers to learn from: `lib/Lib/` of the Kelp repository.
 

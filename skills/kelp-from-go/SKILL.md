@@ -11,8 +11,7 @@ global state.
 
 ## Order of work
 
-Kelp calls Go; hand-written Go cannot call Kelp. So rewrite **from `main`
-downwards**: Kelp can import the project's own Go packages
+Rewrite **from `main` downwards**: Kelp can import the project's own Go packages
 (`import go "example.org/app/store" as Store`), so replace one package at a time
 and keep the program working.
 
@@ -25,7 +24,8 @@ and keep the program working.
    replaces the Makefile, the Dockerfile's build steps and the CI script.
 
 Code that must call back into your logic from Go gets a Kelp function as an
-argument: a `func` parameter accepts one.
+argument: a `func` parameter accepts one. When `main` has to stay in Go, make the
+rewritten part a library that Go calls (`references/go.md` of the `kelp` skill).
 
 ## Dictionary
 

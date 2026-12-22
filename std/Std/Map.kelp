@@ -17,8 +17,7 @@ opaque type Map<k, v>(Int length, Int used, _Cells<Int> slots, _Cells<_Entry<k, 
 /// A map of the pairs. A later pair replaces the value of an earlier one with the same key.
 Map<k, v> fromArray[Hash<k>](Array<(k, v)> entries) {
   (slots, _, ends) = _distinct(Functor.map(entries, _first), _hash, _same)
-  items = Functor.map(ends, (both) -> {
-    (first, last) = both
+  items = Functor.map(ends, ((first, last)) -> {
     (key, _) = _item(entries, first)
     (_, value) = _item(entries, last)
     _Entry(key, value)
@@ -33,10 +32,9 @@ Map<k, Array<a>> groupBy[Hash<k>, r](Array<a> items, k fn[r](a) key) {
   groups = _gather(items, numbers, Array.length(ends))
   _make(
     slots,
-    Functor.map(Array.indexed(ends), (one) -> {
-      (number, (first, _)) = one
+    Functor.map(Array.indexed(ends), ((number, (first, _))) ->
       _Entry(key = _item(keys, first), value = _item(groups, number))
-    })
+    )
   )
 }
 
@@ -313,12 +311,9 @@ Array<Array<a>> _gather(Array<a> items, Array<Int> numbers, Int count)
 instance Eq<Map<k, v>>[Hash<k>, Eq<v>] {
   eq(left, right) {
     length(left) == length(right) &&
-      Foldable.all(toArray(left), (entry) -> {
-        (key, value) = entry
-        match get(right, key) {
-          Some(other) -> value == other,
-          None -> False
-        }
+      Foldable.all(toArray(left), ((key, value)) -> match get(right, key) {
+        Some(other) -> value == other,
+        None -> False
       })
   }
 }
@@ -338,10 +333,7 @@ instance Hash<Map<k, v>>[Hash<k>, Hash<v>] {
 instance Append<Map<k, v>>[Hash<k>] {
   append(left, right) {
     if length(right) * 8 < length(left) {
-      Foldable.fold(toArray(right), left, (map, entry) -> {
-        (key, value) = entry
-        insert(map, key, value)
-      })
+      Foldable.fold(toArray(right), left, (map, (key, value)) -> insert(map, key, value))
     } else if isEmpty(left) {
       right
     } else {
@@ -401,10 +393,7 @@ instance Traversable<Map<k>> {
     packed = if map.length == map.used { map } else { _rebuild(map) }
     names = keys(packed)
     Functor.map(Traversable.traverse(values(packed), change), (changed) -> {
-      items = Functor.map(Array.zip(names, changed), (pair) -> {
-        (key, value) = pair
-        _Entry(key, value)
-      })
+      items = Functor.map(Array.zip(names, changed), ((key, value)) -> _Entry(key, value))
       Map(
         length = packed.length,
         used = packed.used,

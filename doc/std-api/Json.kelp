@@ -4,6 +4,10 @@
 /// variant is `{"Circle": {"radius": 1.0}}`, and one without fields is its name, `"Free"`.
 /// `Some(x)` is `x` and `None` is `null`, so an `Option` inside another loses the difference. A
 /// `Secret` can be decoded and not encoded.
+///
+/// To choose another form for a type, write `toJson` and `fromJson` in terms of `Json` values and
+/// leave `write` and `read` out. Those two, over a `JsonWriter` and a `JsonReader`, are how derived
+/// instances write and read text without making `Json` values.
 
 import Std.Map (Map)
 import Std.Set (Set)
@@ -76,13 +80,19 @@ String errorMessage(JsonError error)
 
 /// Types that can be written as JSON. Write an instance to choose another form.
 class ToJson<a> {
-  Json toJson(a value, JsonOptions options)
+  Json toJson(a value, JsonOptions options),
+  /// Writes the value after what was written before. Leave it out: it then writes what `toJson`
+  /// gives. Derived instances have one that makes no `Json` value first.
+  JsonWriter write(a value, JsonWriter to, JsonOptions options)
 }
 
 /// Types that can be read from JSON. A written instance may fail with a `JsonMismatch` whose path
 /// is empty; what surrounds it is added on the way out.
 class FromJson<a> {
   a fromJson[Fail<JsonError>](Json value, JsonOptions options),
+  /// Reads the value from the text. Leave it out: it then gives `fromJson` a `Json` value. Derived
+  /// instances have one that makes none.
+  a read[Fail<JsonError>](JsonReader from, JsonOptions options),
   /// The value of a field that is missing, `None` when it must be there, which is the default.
   Option<a> whenMissing()
 }

@@ -36,8 +36,9 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 - `Std.Array`, immutable: `Array.length`, `Array.isEmpty`, `Array.get`,
   `Array.last`, `Array.set`, `Array.slice`, `Array.contains`, `Array.count`,
   `Array.findIndex`, `Array.filter`, `Array.filterMap`, `Array.reverse`,
-  `Array.sort` (by a key, smallest first: `Array.sort(users, (u) -> (-u.age,
-  u.name))` puts the oldest first), `Array.minimum`,
+  `Array.sort` (by a key, smallest first: `Array.sort(users, (u) ->
+  (Descending(u.age), u.name))` puts the oldest first, after
+  `import Std.Array (Descending)`), `Array.minimum`,
   `Array.maximum`, `Array.zip`, `Array.indexed`, `Array.chunk`, `Array.range`
   (end left out), `Array.repeat`. Join with `++`, map with `Functor.map`.
 - `Std.String`, counts characters: `String.length`, `String.isEmpty`,
@@ -89,17 +90,19 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
   `File.writeBytes` for the rest; `File.info` follows links), needs `Go` and
   `Fail<FileError>`: `File.readBytes`, `File.writeBytes`, `File.read`, `File.write`,
   `File.replace` (never half written: for state that must not be lost),
-  `File.append`, `File.list`, `File.info`, `File.createFolder`, `File.remove`,
-  `File.temporary`, `File.errorMessage`. New files have the usual permissions;
-  setting others, renaming, streaming and walking a tree are for a wrapper over
-  Go's `os`.
+  `File.writePrivate` and `File.createPrivateFolder` (only the owner can read: for
+  keys), `File.append`, `File.list`, `File.info`, `File.createFolder`,
+  `File.remove`, `File.temporary`, `File.errorMessage`. Other new files have the
+  usual permissions; setting others, renaming, streaming and walking a tree are
+  for a wrapper over Go's `os`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()`, handled by
   `Time.runClock`; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
   `Time.hours`, `Time.toMilliseconds`, `Time.elapsed`, `Time.add`,
   `Time.parse`, `Time.format`, `Time.fromUnix`, `Time.toUnix`. An `Instant` is a
   moment; a calendar day is a `Date`: `Time.parseDate` (`2026-12-22`),
-  `Time.formatDate`, `Time.addDays`, `Time.daysBetween`, `Time.today(zone)`,
-  `Time.dateIn(instant, zone)`, `Time.at(date, hour, minute, zone)`, with
+  `Time.formatDate`, `Time.year`, `Time.month`, `Time.day`, `Time.addDays`, `Time.daysBetween`, `Time.today(zone)`,
+  `Time.dateIn(instant, zone)`, `Time.formatIn(instant, zone)`
+  (`2026-12-22T18:30:00+02:00`), `Time.at(date, hour, minute, zone)`, with
   `Time.utc`, `Time.zone("Europe/Kyiv")` (an `Option`) and `Time.localZone()`.
 - `Std.Random`, after `import Std.Random (Random)`: `Random.between(1, 7)`
   (end left out) and `Random.fraction()`, handled by `Random.run` or
@@ -177,7 +180,8 @@ Instant noonOn(Date date) {
   `Task.all`, `Task.race`, `Task.timeout`, `Task.sleep`, `Task.attempt`,
   `Task.withContext` (`concurrency.md`).
 - `Std.Chan`: `Chan.make`, `Chan.send`, `Chan.receive`, `Chan.close`,
-  `Chan.forEach`, `Chan.select`, `Chan.onReceive`, `Chan.onSend`.
+  `Chan.forEach`, `Chan.select`, `Chan.onReceive`, `Chan.onSend`,
+  `Chan.onTimeout`.
 - `Std.Json`: `Json.encode`, `Json.decode`, `Json.encodeWith`,
   `Json.decodeWith`, `Json.defaults`, `Json.snakeCase`, `Json.errorMessage`
   (`json-and-log.md`).

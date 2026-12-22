@@ -82,8 +82,9 @@ check() {
 }
 ```
 
-E0105: an import after a declaration; imports come first. E0100, "expected end
-of line": usually a construct Kelp lacks (`return`, `for`, `xs[0]`).
+E0105: an import after a declaration; imports come first. E0123 also answers
+constructs that Kelp lacks (`return`, `for`, `xs[0]`, `where`) and names what to
+write instead; read its note.
 
 ## Names
 

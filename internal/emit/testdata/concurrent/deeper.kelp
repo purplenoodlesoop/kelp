@@ -1,0 +1,28 @@
+// Another goroutine in a program that never mentions Async: Go starts it, with a
+// function that comes through a definition whose requirements stay a variable.
+// It is alone in its program, since any other way would be noticed.
+
+import Std.Array
+import go "example.org/t/help" as Help
+
+effect Counter {
+  Int next()
+}
+
+// Calls itself at ever larger types, so there is no finite set of copies of it and
+// its requirements stay a variable in a release build too.
+deeper[Go, r](a value, Int depth, fn[Go, r](Int) action) {
+  if depth == 0 { Help.Each(16, action) } else { deeper((value, value), depth - 1, action) }
+}
+
+throughDeeper[Go, Test]() {
+  (_, n) = runState(0, () ->
+    match deeper(1, 2, (_) -> Foldable.forEach(Array.range(0, 5000), (_) -> {
+      _ = Counter.next()
+      ()
+    })) {
+      Counter.next() -> State.modify((n) -> (n, n + 1))
+    }
+  )
+  Test.assertEqual(80000, n)
+}

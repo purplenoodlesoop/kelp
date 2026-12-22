@@ -99,6 +99,12 @@ func (s *session) goBuild(pkg, output string) error {
 	cmd := exec.CommandContext(s.ctx, "go", "build", "-buildvcs=false", "-o", output, target)
 	cmd.Dir = s.proj.root
 	cmd.Env = s.buildEnv()
+	return s.goOutput(cmd)
+}
+
+// goOutput runs a go command that compiles generated code and reports what it
+// says as diagnostics.
+func (s *session) goOutput(cmd *exec.Cmd) error {
 	var outb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &outb, &outb
 	err := cmd.Run()
@@ -114,7 +120,12 @@ func (s *session) goBuild(pkg, output string) error {
 			WithNote("the project's development shell has it: \"nix develop\""))
 		return nil
 	}
-	ds, bug := goBuildDiags(outb.String(), s.proj, s.knownFiles())
+	gen, rel := s.genDir(), s.proj.outRel+"/gen/"
+	if s.library != nil {
+		r, _ := filepath.Rel(s.library.root, gen)
+		rel = filepath.ToSlash(r) + "/"
+	}
+	ds, bug := goBuildDiags(outb.String(), gen, rel, s.knownFiles())
 	if bug {
 		s.internal.Store(true)
 	}
@@ -137,10 +148,9 @@ var goErrLine = regexp.MustCompile(`^(\S+?\.(?:go|kelp)):(\d+)(?::(\d+))?: (.*)$
 // compiler produced invalid Go: it is reported as a compiler bug
 // (CodeGoBuild) at the Kelp location, with the generated location as a
 // related span. Anything else (a missing Go dependency, a broken go.mod)
-// is reported once with go's full output (CodeGoCommand).
-func goBuildDiags(output string, p *project, kelpFiles map[string]bool) ([]diag.Diagnostic, bool) {
-	gen := filepath.Join(p.out, "gen")
-	genRel := p.outRel + "/gen/"
+// is reported once with go's full output (CodeGoCommand). gen is the directory
+// of the generated code, and genRel the same relative to where go ran.
+func goBuildDiags(output, gen, genRel string, kelpFiles map[string]bool) ([]diag.Diagnostic, bool) {
 	var ds []diag.Diagnostic
 	idx := &lineIndex{gen: gen, cache: map[string][]lineMap{}}
 	sc := bufio.NewScanner(strings.NewReader(output))
@@ -339,7 +349,11 @@ func (s *session) runProgram(bin string, args []string) (int, error) {
 		if code := ee.ExitCode(); code >= 0 {
 			return code, nil
 		}
-		return 1, nil // killed by a signal
+		// Killed by a signal: the status that a shell shows.
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return 128 + int(ws.Signal()), nil
+		}
+		return 1, nil
 	}
 	return -1, fmt.Errorf("running %s: %w", filepath.Base(bin), err)
 }

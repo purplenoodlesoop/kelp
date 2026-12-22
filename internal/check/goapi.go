@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
@@ -68,7 +70,15 @@ func (c *checker) goMember(g *goImportInfo, q *syntax.QualName) *types.GoObject 
 	}
 	obj, err := c.cfg.Go.Member(g.path, q.Name)
 	if err != nil {
-		c.add(c.goDiag(err, q.NameSpan).WithNote("%s is the Go package %q", q.Qualifier, g.path))
+		d := c.goDiag(err, q.NameSpan).WithNote("%s is the Go package %q", q.Qualifier, g.path)
+		if !q.IsUpper() {
+			name := strings.ToUpper(q.Name[:1]) + q.Name[1:]
+			if _, err := c.cfg.Go.Member(g.path, name); err == nil {
+				d = d.WithNote("what a Go package shows to others begins with a capital").
+					WithFix("write "+name, diag.TextEdit{Span: q.NameSpan, NewText: name})
+			}
+		}
+		c.add(d)
 		return nil
 	}
 	if obj.Unsupported != "" {

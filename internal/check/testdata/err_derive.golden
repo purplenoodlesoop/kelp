@@ -43,15 +43,18 @@ Main.kelp:16:3: error[E0304]: no instance Show<fn()>, which the field onClick of
 16 |   Show.show(b)
    |   ^~~~~~~~~
     note: Show<Button> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(fn())`, and write `instance Show<Name>`
 Main.kelp:20:5: error[E0304]: no instance Eq<Int fn(Int)>, which the field draw of the variant Custom of Shape needs
 20 |   a == b
    |     ^~
     note: Eq<Shape> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int fn(Int))`, and write `instance Eq<Name>`
 Main.kelp:24:3: error[E0304]: no instance Show<fn()>, which the field onClick of Button needs
 24 |   Show.show([p])
    |   ^~~~~~~~~
     note: Show<Page> is derived from the parts of the type, and each needs an instance
     note: required by Show<Array<Page>>
+    note: give that part a type of your own, `type Name(fn())`, and write `instance Show<Name>`
 Main.kelp:28:3: error[E0304]: no instance Show<Token>
 28 |   Show.show(t)
    |   ^~~~~~~~~
@@ -61,10 +64,12 @@ Main.kelp:32:3: error[E0304]: no instance Show<Token>, which the field token of 
    |   ^~~~~~~~~
     note: Show<Session> is derived from the parts of the type, and each needs an instance
     note: Token is opaque, so nothing is derived for it; only its module can write an instance
+    note: give that part a type of your own, `type Name(Token)`, and write `instance Show<Name>`
 Main.kelp:36:3: error[E0304]: no instance Show<Int fn()>, which the field value of the variant Node of Tree needs
 36 |   Show.show(t)
    |   ^~~~~~~~~
     note: Show<Tree<Int fn()>> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int fn())`, and write `instance Show<Name>`
 Main.kelp:40:3: error[E0304]: no instance Show<a>, which the field value of the variant Node of Tree needs
 40 |   Show.show(t)
    |   ^~~~~~~~~
@@ -79,6 +84,7 @@ Main.kelp:48:5: error[E0304]: no instance Eq<Int fn()>, which the field run of t
 48 |   r == r
    |     ^~
     note: Eq<(Int id, Int fn() run)> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int fn())`, and write `instance Eq<Name>`
 Main.kelp:52:3: error[E0304]: no instance Encode<Shape>
 52 |   Encode.encode(s)
    |   ^~~~~~~~~~~~~
@@ -87,18 +93,22 @@ Main.kelp:56:3: error[E0304]: no instance Encode<Array<Int>>, which the field id
 56 |   Encode.encode(i)
    |   ^~~~~~~~~~~~~
     note: Encode<Ids> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Array<Int>)`, and write `instance Encode<Name>`
 Main.kelp:60:5: error[E0304]: no instance Eq<Loop fn()>, which the field next of Loop needs
 60 |   l == l
    |     ^~
     note: Eq<Loop> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Loop fn())`, and write `instance Eq<Name>`
 Main.kelp:64:3: error[E0304]: no instance Hash<Float>, which the field radius of the variant Circle of Shape needs
 64 |   Hash.hash(s, 0)
    |   ^~~~~~~~~
     note: Hash<Shape> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Float)`, and write `instance Hash<Name>`
 Main.kelp:68:3: error[E0304]: no instance Show<Int fn()>, which the field of the variant Dot of Shape needs
 68 |   Show.show(a)
    |   ^~~~~~~~~
     note: Show<Shape> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int fn())`, and write `instance Show<Name>`
 Main.kelp:72:3: error[E0304]: no instance Encode<Secret<String>>, which the field password of the record needs
 72 |   Encode.encode(r)
    |   ^~~~~~~~~~~~~
@@ -112,3 +122,4 @@ Main.kelp:80:5: error[E0304]: no instance Eq<Int fn()>, which item 3 of the tupl
 80 |   p == p
    |     ^~
     note: Eq<(Int, String, Int fn())> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int fn())`, and write `instance Eq<Name>`

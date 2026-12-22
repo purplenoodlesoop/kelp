@@ -19,6 +19,7 @@ Main.kelp:1:35: error[E0203]: Dark is a variant of the type Shade, and variants 
 Main.kelp:2:8: error[E0201]: module Std.Missing is not available
 2 | import Std.Missing
   |        ^~~~~~~~~~~
+    note: the standard library has Array, Bits, Bytes, Chan, Char, Debug, File, Float, Float32, Go, Int, Int16, Int32, Int8, Json, Log, Map, Process, Random, Set, SortedMap, SortedSet, String, Task, Test, Time, UInt16, UInt32, UInt64, UInt8
 Main.kelp:3:1: error[E0215]: import js is reserved for the JavaScript backend, which does not exist yet
 3 | import js "preact" as Preact
   | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -35,15 +36,11 @@ Main.kelp:17:15: error[E0208]: there is already an instance Show<Int>
 Main.kelp:21:17: error[E0207]: orphan instance: Pretty<Int> must be declared in module Lib or in module Std.Prelude
 21 | instance Pretty<Int> {
    |                 ^~~
-    note: an instance lives with its class or with its type, so that it is always visible
+    note: an instance lives with its class or with its type, so that it is always visible; a type of your own around this one can have it: type Cents(Int)
 Main.kelp:25:15: error[E0216]: instances cannot be declared for the record type (Int left, Int right)
 25 | instance Show<Pair> {
    |               ^~~~
     note: anonymous records are structural; declare a type for it, as in `type User(String id, String name)`
-Main.kelp:31:15: error[E0309]: the instance Show<Box> lacks the method show
-31 | instance Show<Box> {
-   |               ^~~
-    note: show: String fn(a)
 Main.kelp:32:3: error[E0313]: the class Show has no method shw
 32 |   shw(value) { "box" }
    |   ^~~
@@ -59,11 +56,11 @@ Main.kelp:43:16: error[E0217]: a requirement list can name at most one row varia
 43 | Int twoRows[e, f]() {
    |                ^
 Main.kelp:43:13: note: the first row variable
-    note: a row has a single tail; use one variable for all of it
+    note: one variable stands for whatever all the actions need: name[r](fn[r]() first, fn[r]() second)
 Main.kelp:47:5: error[E0205]: native has no body
 47 | Int native(Int x)
    |     ^~~~~~
-    note: only the standard library may declare natives (declarations without a body)
+    note: a function has its body in braces, Int next(Int n) { n + 1 }, and a constant its value after =; only the standard library declares natives, which have none
 Main.kelp:49:15: error[E0303]: the class constraint Show takes one type argument, as in Show<a>
 49 | Int bareClass[Show](Int x) {
    |               ^~~~
@@ -109,6 +106,7 @@ Main.kelp:71:7: error[E0203]: _hidden is private to the module Lib
 Main.kelp:74:17: error[E0200]: unknown type variable r
 74 | type App = [Go, r]
    |                 ^
+    note: a lower-case name in a type is a type variable; inside a declaration only those of its header are known
 Main.kelp:76:16: error[E0217]: a requirement alias holds effects only, not a row variable
 76 | type Open<r> = [Go, r]
    |                ^~~~~~~

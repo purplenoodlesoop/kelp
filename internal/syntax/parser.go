@@ -35,6 +35,9 @@ type parser struct {
 	arrow   int   // index of the "->" that ends the guard being parsed, or 0
 	hasUnit bool  // the module itself declares or imports a name "Unit"
 	docs    []*docBlock
+	claims  []claim // see habits.go
+	inHead  bool    // in the condition of an "if" or what a "match" looks at, outside brackets
+	bodyEnd int     // index of the "}" that ends the function being parsed, or 0
 }
 
 func newParser(file, src string, toks []Token) *parser {
@@ -353,7 +356,29 @@ func quoteKind(k Kind) string {
 // errExpected reports "expected X, found Y" at the current token.
 func (p *parser) errExpected(what string) {
 	t := p.cur()
+	if p.stray(t) {
+		return
+	}
 	p.errorf(CodeUnexpectedToken, t.Span, "expected %s, found %s", what, describe(t))
+}
+
+// stray reports a character that no token of Kelp has, if t is one.
+func (p *parser) stray(t Token) bool {
+	switch {
+	case t.Kind != Other:
+		return false
+	case t.Text[0] == '`': // reported by the lexer
+		p.lastErr = t.Span.Start.Offset
+	case t.Text == "\\":
+		p.errorf(CodeBadCharacter, t.Span, "unexpected character '\\'; a lambda is written (x) -> x + 1")
+	case t.Text == "@":
+		p.errorf(CodeBadCharacter, t.Span, "unexpected character '@'; Kelp has no annotations, and a pattern names a whole value with \"as\": Some(_) as option")
+	case t.Text == "$":
+		p.errorf(CodeBadCharacter, t.Span, "unexpected character '$'; in a string, ${x} puts a value in")
+	default:
+		p.errorf(CodeBadCharacter, t.Span, "unexpected character %q", t.Text[0])
+	}
+	return true
 }
 
 // expect consumes a token of kind k or reports an error. It returns the
@@ -381,6 +406,9 @@ func (p *parser) expectClose(closer Kind, open Token) bool {
 			d = d.WithRelated(t.Span, "the next declaration starts here")
 		}
 		p.report(d)
+		return false
+	}
+	if p.stray(t) {
 		return false
 	}
 	p.report(diag.Errorf(CodeUnexpectedToken, t.Span, "expected %q, found %s", closer.String(), describe(t)).
@@ -587,6 +615,8 @@ func (p *parser) leave() { p.depth-- }
 // ends at a closer that belongs to an outer bracket, which the caller's
 // expectClose reports; a stray closer is skipped.
 func (p *parser) commaList(closer Kind, canStart func(Kind) bool, item func()) {
+	defer func(old bool) { p.inHead = old }(p.inHead)
+	p.inHead = false
 	isCloser := func(k Kind) bool { return k == closer || closer == Gt && k == GtEq }
 	atDecl := p.atDeclStart
 	if closer == RParen || closer == RBracket {
@@ -619,6 +649,11 @@ func (p *parser) commaList(closer Kind, canStart func(Kind) bool, item func()) {
 			// next item as if the comma were there.
 			p.report(diag.Errorf(CodeUnexpectedToken, t.Span, "expected \",\" between items, found %s", describe(t)).
 				WithFix("insert a comma", p.insert(p.prevEnd, ",")))
+		case t.Kind == Assign && len(p.diags) == nd:
+			p.lesson(diag.Errorf(CodeUnexpectedToken, t.Span, "expected \",\" or %s, found \"=\"", quoteKind(closer)).
+				WithNote("several steps are a block in braces, also after the -> of a lambda: (x) -> { y = x + 1 ... }"), t.Span.Start, t.Span.End)
+			p.syncTo(Comma, closer)
+			p.got(Comma)
 		default:
 			p.errExpected("\",\" or " + quoteKind(closer))
 			p.syncTo(Comma, closer)
@@ -628,6 +663,15 @@ func (p *parser) commaList(closer Kind, canStart func(Kind) bool, item func()) {
 			p.advance() // guarantee progress
 		}
 	}
+}
+
+// headExpr parses the condition of an "if" or what a "match" looks at.
+func (p *parser) headExpr() Expr {
+	old := p.inHead
+	p.inHead = true
+	x := p.parseExpr()
+	p.inHead = old
+	return x
 }
 
 // withSkip runs f with Newline tokens insignificant (inside a
@@ -687,7 +731,6 @@ func scanHeader(file string, src []byte, comments *[]*Comment) (imports []Import
 				l.lineStart = 0 // a byte order mark still counts as column bytes
 			}
 			l.run()
-			diags = append(diags, l.diags...)
 			if comments != nil {
 				*comments = append(*comments, l.comments...)
 			}
@@ -695,7 +738,7 @@ func scanHeader(file string, src []byte, comments *[]*Comment) (imports []Import
 			if im, ok := p.parseImportLine(); ok {
 				imports = append(imports, im)
 			}
-			diags = append(diags, p.diags...)
+			diags = append(diags, p.settle(l.diags)...)
 		}
 		lastStart = off
 		if line == 1 {
@@ -733,10 +776,27 @@ func cutWord(s, w string) (string, bool) {
 // parseImportLine parses one import and checks that nothing follows it on
 // its line. ok is false when the import is too malformed to use.
 func (p *parser) parseImportLine() (Import, bool) {
+	start := p.cur().Span.Start
+	if d, ok := p.foreignImport(); ok {
+		for p.kind() != Newline && p.kind() != EOF {
+			p.advance()
+		}
+		p.lesson(d, start, p.prevEnd)
+		return Import{}, false
+	}
 	im, ok := p.parseImport()
 	if t := p.cur(); t.Kind != Newline && t.Kind != EOF {
 		if ok {
-			p.errorf(CodeImportForm, t.Span, "unexpected %s after import; an import is one line: import A.B, import A.B as M, import A.B (T, U), import go \"path\" as M or import js \"path\" as M", describe(t))
+			if t.Kind == LowerIdent && (t.Text == "hiding" || t.Text == "exposing") {
+				from := im.Range.End
+				for p.kind() != Newline && p.kind() != EOF {
+					p.advance()
+				}
+				p.lesson(diag.Errorf(CodeImportForm, t.Span, "an import brings no function without its module, so there is nothing to hide or to choose: import %s", im.Path).
+					WithFix("remove it", p.replace(from, p.prevEnd, "")), t.Span.Start, p.prevEnd)
+				return im, ok
+			}
+			p.lesson(diag.Errorf(CodeImportForm, t.Span, "unexpected %s after import; an import is one line: import A.B, import A.B as M, import A.B (T, U), import go \"path\" as M or import js \"path\" as M", describe(t)), t.Span.Start, p.toks[len(p.toks)-1].Span.End)
 		}
 		for p.kind() != Newline && p.kind() != EOF {
 			p.advance()
@@ -804,7 +864,14 @@ func (p *parser) parseModuleImport(im Import, start diag.Pos) (Import, bool) {
 		p.advance()
 		c := p.cur()
 		if c.Kind != UpperIdent {
-			p.errorf(CodeImportForm, c.Span, "expected an upper-case module name component, found %s", describe(c))
+			d := diag.Errorf(CodeImportForm, c.Span, "expected an upper-case module name component, found %s", describe(c))
+			if c.Kind == LowerIdent && strings.Contains(path, ".") {
+				d.Message = "a function is not imported itself: import " + path + ", and write " + path[strings.LastIndexByte(path, '.')+1:] + "." + c.Text
+				if k := p.peek(1).Kind; k == Newline || k == EOF {
+					d = d.WithFix("import the module", p.replace(pathEnd, c.Span.End, ""))
+				}
+			}
+			p.report(d)
 			return im, false
 		}
 		p.advance()
@@ -838,12 +905,18 @@ func (p *parser) parseModuleImport(im Import, start diag.Pos) (Import, bool) {
 				if im.Alias != "" {
 					last = im.Alias
 				}
-				p.errorf(CodeImportLowerName, t.Span, "functions and constants cannot be listed; write %s.%s where it is used", last, t.Text)
+				if n := len(p.diags); n > 0 && p.diags[n-1].Code == CodeImportLowerName {
+					return // one error for the list
+				}
+				p.errorf(CodeImportLowerName, t.Span, "functions and constants cannot be listed, since they are always written with their module; write %s.%s where it is used", last, t.Text)
 				return
 			}
 			im.Names = append(im.Names, &Name{Loc: Loc{t.Span}, Text: t.Text})
 		})
 		nd := len(p.diags)
+		if nd > 0 && len(im.Names) == 0 && p.kind() == RParen && p.diags[nd-1].Code == CodeImportLowerName {
+			p.diags[nd-1] = p.diags[nd-1].WithFix("import the module alone", p.replace(p.toks[p.openOf[p.pos]-1].Span.End, p.cur().Span.End, ""))
+		}
 		if !p.expectClose(RParen, open) {
 			im.Range = p.spanFrom(start)
 			return im, true

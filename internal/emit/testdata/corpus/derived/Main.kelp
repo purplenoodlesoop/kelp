@@ -1,7 +1,7 @@
 // Instances that nobody wrote: Eq, Ord, Hash and Show of every kind of type.
 
 import Shapes (Deep, Email, Point)
-import Vault (Box, Pin, Read, Twice)
+import Vault (Box, Grow, Pin, Read, Twice)
 
 type Stop
 
@@ -205,6 +205,26 @@ testChecksBeforeReading[Test]() {
   Test.assertEqual(Ok(One(8)), one)
   Result<String, One> far = try(() -> Read.read([0, 1, 2, 3, 4, 5, 6], 5))
   Test.assertEqual(Err("too far"), far)
+}
+
+type Spot(Int left, Int right)
+
+type Holder<a>(a inside, Int count)
+
+testMethodsInTermsOfEachOther[Test]() {
+  spot = Spot(left = 1, right = 2)
+  Test.assertEqual(Ok(Spot(left = 7, right = 8)), try(() -> Grow.growTwice(spot, 3)))
+  Test.assertEqual(Err("shrinks"), try(() -> Grow.growTwice(spot, -1)))
+  Result<String, Holder<Spot>> new = try(() -> Grow.growNew(4))
+  Test.assertEqual(Ok(Holder(inside = Spot(left = 5, right = 6), count = 6)), new)
+  Test.assertEqual("'x'Spot3", Grow.grown(spot, 'x'))
+  Test.assertEqual("1Holder8", Grow.grown(Holder(inside = spot, count = 5), 1))
+  Test.assert(Grow.sameSize(spot, Spot(left = 3, right = 0)))
+  (Int, Int) pair = (1, 2)
+  Test.assertEqual("'x'3", Grow.grown(pair, 'x'))
+  Result<String, Int> ok = Ok(5)
+  Test.assertEqual("'x'5", Grow.grown(ok, 'x'))
+  Test.assert(!Grow.sameSize(pair, (3, 4)))
 }
 
 testThroughTheView[Test]() {

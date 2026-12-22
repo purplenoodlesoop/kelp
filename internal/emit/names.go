@@ -41,7 +41,12 @@ func (e *emitter) qual(module string) string {
 }
 
 // goPkg returns the qualifier of a Go package (without the dot).
-func (e *emitter) goPkg(path string) string { return marker(markGo, path) }
+func (e *emitter) goPkg(path string) string {
+	if path == core.RuntimePackage {
+		return marker(markRT, "")
+	}
+	return marker(markGo, path)
+}
 
 // resolveImports replaces the package markers in src with import names
 // and returns the import specs for exactly the packages that appear. Go

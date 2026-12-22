@@ -27,7 +27,8 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	l := newLexer(filename, string(src[rest:]), rest, line)
 	l.lineStart = lineStart
 	l.run()
-	diags = append(diags, l.diags...)
+	header := diags
+	diags = append(diags[:len(diags):len(diags)], l.diags...)
 	p := newParser(filename, string(src), l.toks)
 	p.setDocs(append(comments[:len(comments):len(comments)], l.comments...))
 	for _, d := range l.diags {
@@ -40,7 +41,7 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	clean := len(diags) == 0
 	p.parseModule(m)
 	p.finishDocs(m, clean && len(p.diags) == 0)
-	diags = append(diags, p.diags...)
+	diags = append(header, p.settle(l.diags)...)
 	if m.Imports == nil {
 		m.Imports = []Import{}
 	}

@@ -1,0 +1,18 @@
+// Calls serve once more after Go had stopped being served.
+
+import Std.Go
+import Std.Task
+import Std.Time
+
+effect Double {
+  Int number()
+}
+
+library[Go, Async](fn[Double, Go, Async]() serve) {
+  match {
+    _ = Task.timeout(Time.milliseconds(1), serve)
+    serve()
+  } {
+    Double.number() -> 1
+  }
+}
