@@ -39,7 +39,7 @@ builds change is in "Release builds" and "Release builds and other goroutines".
 ## Concurrency
 
 - `*rt.H_Async` holds two things: the scope that new tasks go to, and the cancellation of the code that has it. A task is a goroutine that belongs to a scope (`rt/scope.go`), and every scope is a Go context derived from the one around it. Cancellation, an abort, a failed assertion and a crash are panics; a scope keeps the first one of its tasks, waits, and raises it again where the scope was opened.
-- A handler that is used by another goroutine, or in another scope, is rebound first (`rt/share.go`): each handler type has a method `Rebind`, and a context rebinds every handler in it. The copy checks, before each operation, for the cancellation of its user and whether its match has finished, and its arms run over outer handlers that are rebound in turn. So a time limit reaches a Go call in the arm of a handler installed outside it, and a release performs its operations uncancelled, although neither the arm nor the operation says so.
+- A handler that is used by another goroutine, or in another scope, is rebound first: a copy checks, before each operation, for the cancellation of its user and whether its match has finished, and its arms run over outer handlers that are rebound in turn. So a time limit reaches a Go call in the arm of a handler installed outside it, and a release performs its operations uncancelled, although neither the arm nor the operation says so. "Handlers that cross", below, says when that happens.
 - The arms of a handler refer to outer handlers through parameters of a small function that makes the handler, which is how it can be made again.
 - All of this is behind `rt.Tasks`, which is set when `main` or a test requires `Async` or a module passes Go a function that performs effects. In other programs a handler has one unused field.
 - Checks are written where `Async` is in scope: at the start of a function or lambda that requires it and of every round of its loops, before an operation and a Go call, and where a Go call returned an error, which then ends the task instead of failing. A local function that is only called where it is written checks too, without requiring `Async` (`confined.go`).
@@ -50,7 +50,6 @@ builds change is in "Release builds" and "Release builds and other goroutines".
 - A send that meets a close returns `False` by recovering Go's panic. Go's race detector reports such a pair, so a build with it closes a channel only when the sends under way have left (`rt/chan_race.go`).
 - `Task.timeout` does not put its deadline into the Go context: a Go function could then fail by itself just before the time is up, and the result would be a matter of chance.
 - A function passed to Go that performs effects is called through `rt.FromGo`. One that may fail has a single handler of `Fail<Go.Error>` for all its calls (`rt.CrossFailing`), and the error travels in the panic, so that a call allocates nothing. This is right because a function value takes its handlers from its caller: what a call runs raises to that call. A function that performs none crosses as it is.
-- A context for a new scope or task holds one `Async` handler: the ones it replaces are dropped, so a task that starts its successor does not pass on more each time.
 - Standard input is read in the background. A reader that is cancelled leaves what arrives for the next one.
 - A test that requires `Async` is cancelled when its time is up and has five seconds to clean up before it is abandoned.
 - A package-level `init` sets `rt.Tasks`, so it is decided before `main` runs.
@@ -80,6 +79,28 @@ these is safe only while no other goroutine can reach it, for this reason:
 
 `TestRandomConcurrency` compares both builds on random programs with tasks,
 channels, callbacks from Go and handlers around them, under the race detector.
+
+## Handlers that cross
+
+Opening a scope used to rebind every handler in the context. A request of an HTTP server opens five scopes, and with ten handlers installed around the server that was half of all it allocated. Now a scope adds one link to the context, and a handler is rebound when it is looked up (`rt/ctx.go`, `rt/share.go`).
+
+A **crossing** is a link of the context that holds no handler but the cancellation its user runs under: that of the scope, or none for a function given to Go without a scope. A lookup that comes past a crossing takes the handler further out as it was made and rebinds it once, to the cancellation of the innermost crossing it passed that has one. The crossing it met first remembers the copy, so a lambda called for every item of an array finds it. Several goroutines may do this at once: what is remembered is an immutable list behind an atomic pointer, and a copy that is lost is made again.
+
+Two things happened together before and are now apart, because only one can wait:
+
+- **Sharing is at once.** A `State` is a plain variable until another goroutine can reach it. The goroutine that owns it goes on using it after the crossing, so a lookup on the other side would be too late to make it atomic. A crossing therefore marks every handler reachable from it: those in the context and those that their arms use, which need not be in the context. A link and a handler that are marked are passed over next time, so each is visited once in its life, and nothing is copied for it. The mark is a plain field: whatever is not marked yet has never crossed, so only one goroutine knows it.
+- **Rebinding waits for the lookup.** It reads only what never changes: the handler as it was made, and the crossing.
+
+Why it is right:
+
+- **Tasks.** A function value takes every handler from its context, so whatever a task uses is looked up past the crossing of its scope. A top-level function takes handlers as arguments, and its caller looked them up in the same way.
+- **Functions given to Go.** They cross without a cancellation, which leaves a handler with the one it has and makes it check that its match still runs. When Go's call opens a scope, that crossing is the innermost and its cancellation counts.
+- **Nested scopes.** Rebinding twice always gave what rebinding to the last cancellation gives, since a copy is made from the original. So the innermost crossing decides, and those between are skipped.
+- **Cleanup.** A release runs in a scope whose cancellation nothing outside reaches. Its crossing is the innermost, so its operations are not cancelled, those of handlers bound to a cancelled scope further out included.
+- **`Async`.** Its handler is not copied like the others. In a scope it is the scope's own, which the crossing holds. In the arm of an operation it keeps the scope of its match and takes the cancellation of its user.
+- **Successors.** Neighbouring crossings become one, and handlers of `Async` that a scope hides are left out, so a task that starts its successor does not pass on more each time.
+
+A handler that is looked up in many short scopes is still copied in each. A copy is made for the operations of one effect, so its cost depends on what the code uses and not on what is installed around it.
 
 ## Tail calls
 

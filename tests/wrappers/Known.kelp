@@ -1,0 +1,51 @@
+/// The messages and methods of `known.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Lib.Protobuf (Described, ProtoFile, Schema)
+import Google.Protobuf.Any
+import Google.Protobuf.Duration
+import Google.Protobuf.FieldMask
+import Google.Protobuf.Struct
+import Google.Protobuf.Timestamp
+import Google.Protobuf.Wrappers
+
+/// The messages of Google's that have a JSON form of their own.
+type Known(
+  Option<Timestamp.Timestamp> at as "1",
+  Option<Duration.Duration> lasting as "2",
+  Option<FieldMask.FieldMask> mask as "3",
+  Option<Struct.Struct> object as "4",
+  Option<Struct.ValueMessage> value as "5",
+  Option<Wrappers.Int64Value> large as "6",
+  Option<Wrappers.StringValue> text as "7",
+  Option<Any.Any> any as "8",
+  String renamed as "9",
+  String snakeCase1 as "10"
+)
+
+instance Described<Known> {
+  schema() { Schema(name = "known.Known", file = protoFile) }
+}
+
+/// `known.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    Cgtrbm93bi5wcm90bxIFa25vd24aGWdvb2dsZS9wcm90b2J1Zi9hbnkucHJvdG8aHmdvb2dsZS9wcm90b2J1Zi9kdXJh
+    dGlvbi5wcm90bxogZ29vZ2xlL3Byb3RvYnVmL2ZpZWxkX21hc2sucHJvdG8aHGdvb2dsZS9wcm90b2J1Zi9zdHJ1Y3Qu
+    cHJvdG8aH2dvb2dsZS9wcm90b2J1Zi90aW1lc3RhbXAucHJvdG8aHmdvb2dsZS9wcm90b2J1Zi93cmFwcGVycy5wcm90
+    byLCAwoFS25vd24SKgoCYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUgJhdBIzCgdsYXN0aW5nGAIg
+    ASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uUgdsYXN0aW5nEi4KBG1hc2sYAyABKAsyGi5nb29nbGUucHJvdG9i
+    dWYuRmllbGRNYXNrUgRtYXNrEi8KBm9iamVjdBgEIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3RSBm9iamVjdBIs
+    CgV2YWx1ZRgFIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZVIFdmFsdWUSMQoFbGFyZ2UYBiABKAsyGy5nb29nbGUu
+    cHJvdG9idWYuSW50NjRWYWx1ZVIFbGFyZ2USMAoEdGV4dBgHIAEoCzIcLmdvb2dsZS5wcm90b2J1Zi5TdHJpbmdWYWx1
+    ZVIEdGV4dBImCgNhbnkYCCABKAsyFC5nb29nbGUucHJvdG9idWYuQW55UgNhbnkSGgoHcmVuYW1lZBgJIAEoCVIJb3Ro
+    ZXJOYW1lEiAKDHNuYWtlX0Nhc2VfMRgKIAEoCVIKc25ha2VDYXNlMWIGcHJvdG8z
+    """,
+  imports = [
+    Any.protoFile,
+    Duration.protoFile,
+    FieldMask.protoFile,
+    Struct.protoFile,
+    Timestamp.protoFile,
+    Wrappers.protoFile
+  ]
+)

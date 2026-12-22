@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package known;
+
+option go_package = "example.org/wrappers/wire/known";
+
+import "google/protobuf/any.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/wrappers.proto";
+
+// The messages of Google's that have a JSON form of their own.
+message Known {
+  google.protobuf.Timestamp at = 1;
+  google.protobuf.Duration lasting = 2;
+  google.protobuf.FieldMask mask = 3;
+  google.protobuf.Struct object = 4;
+  google.protobuf.Value value = 5;
+  google.protobuf.Int64Value large = 6;
+  google.protobuf.StringValue text = 7;
+  google.protobuf.Any any = 8;
+  string renamed = 9 [json_name = "otherName"];
+  string snake_Case_1 = 10;
+}

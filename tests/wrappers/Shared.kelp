@@ -1,5 +1,20 @@
 /// The messages and methods of `shared.proto`, written by protoc-gen-kelp. Do not edit.
 
+import Lib.Protobuf (Described, ProtoFile, Schema)
+
 type Kind = KindUnspecified | KindSome | UnknownKind(Int32)
 
 type Shared(String id as "1", Kind kind as "2")
+
+instance Described<Shared> {
+  schema() { Schema(name = "shared.Shared", file = protoFile) }
+}
+
+/// `shared.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    CgxzaGFyZWQucHJvdG8SBnNoYXJlZCI6CgZTaGFyZWQSDgoCaWQYASABKAlSAmlkEiAKBGtpbmQYAiABKA4yDC5zaGFy
+    ZWQuS2luZFIEa2luZCorCgRLaW5kEhQKEEtJTkRfVU5TUEVDSUZJRUQQABINCglLSU5EX1NPTUUQAWIGcHJvdG8z
+    """,
+  imports = []
+)
