@@ -830,3 +830,18 @@ need no C. Settled while building it:
 5. Foreign keys are enforced and deleted content is overwritten.
 6. A text that is a time, in a column declared `DATE`, `DATETIME` or `TIMESTAMP`,
    is read as RFC 3339: the driver gives no other form.
+
+## Errors as a teacher, 2026-12-22
+
+People and agents who have never seen Kelp learn it from its errors.
+
+1. **One mistake, one error.** What follows from a mistake is not reported.
+2. **Habits are answered.** Constructs and names of Haskell, Go, Rust, TypeScript
+   and Python get an error that says how Kelp does it. The words stay ordinary
+   names, with two exceptions: a step does not begin with `let name =`, and a
+   function's result is not a type variable called `void`, `async`, `func`,
+   `function`, `fun` or `def` that no parameter mentions.
+3. **A fix gives a program that checks**, as far as the mistake goes; otherwise
+   the error has notes only.
+4. The catalogue in `internal/check/testdata/catalogue` holds a program for every
+   code and habit, so that a message changes on purpose only.

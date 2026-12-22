@@ -378,7 +378,7 @@ func (p *parser) foreignExpr(t Token) Expr {
 	}
 	switch t.Text {
 	case "return":
-		if !heads && !(n.Span.Start.Line == t.Span.End.Line && (n.Kind == LBracket || n.Kind == LBrace)) {
+		if !heads && !(n.Span.Start.Line == t.Span.End.Line && (n.Kind == LBracket || n.Kind == LBrace && !p.inHead)) {
 			return nil
 		}
 		p.advance()
@@ -464,7 +464,7 @@ func (p *parser) foreignExpr(t Token) Expr {
 				WithNote("the arms are separated by commas, their braces are required, and the last one may be `else -> ...`"))
 		}
 	case "function", "func", "fun", "lambda", "def":
-		if heads || block || n.Kind == LParen && p.toks[p.pos-1].Kind != Dot && p.lambdaAhead(p.pos+1) {
+		if heads || block || n.Kind == LParen && !p.inHead && p.lambdaAhead(p.pos+1) {
 			return p.skipped(foreign(t.Span, "a function inside another is a lambda without a word before it: (x) -> x + 1").
 				WithNote("one that calls itself is bound to a name: count = (Int n) -> if n > 0 { count(n - 1) } else { 0 }"))
 		}
@@ -739,7 +739,7 @@ func (p *parser) inTail() bool {
 // be removed, the declaration goes on.
 func (p *parser) foreignDecl(t Token) (done bool) {
 	n := p.peek(1)
-	if n.Span.Start.Line != t.Span.End.Line {
+	if n.Span.Start.Line != t.Span.End.Line || p.isTypeVar(t, n) {
 		return false
 	}
 	// remove reports a word that is left out and goes on after it.
@@ -846,8 +846,10 @@ func (p *parser) foreignDecl(t Token) (done bool) {
 			return true
 		}
 	case "typedef", "alias":
-		p.skipped(form("another name for a type is written type Id = String; a type of its own is type Id(String)"))
-		return true
+		if named || n.Kind == LowerIdent {
+			p.skipped(form("another name for a type is written type Id = String; a type of its own is type Id(String)"))
+			return true
+		}
 	case "module", "package", "namespace":
 		if named || n.Kind == LowerIdent {
 			p.skipped(form("a file has no \"%s\" line: Shop/Cart.kelp is the module Shop.Cart", t.Text))
@@ -866,6 +868,30 @@ func (p *parser) foreignDecl(t Token) (done bool) {
 		}
 	}
 	return false
+}
+
+// isTypeVar reports whether the word t before the name n is a type variable, the
+// result type of a function: "use first(use a, use b)". The words that other
+// languages have right there are taken for theirs unless a parameter mentions
+// them, too.
+func (p *parser) isTypeVar(t, n Token) bool {
+	if t.Kind != LowerIdent || n.Kind != LowerIdent {
+		return false
+	}
+	i := p.pos + 2
+	if p.toks[i].Kind != LParen && p.toks[i].Kind != LBracket && !p.genericsAhead(i) {
+		return false
+	}
+	switch t.Text {
+	case "void", "async", "func", "function", "fun", "def":
+		for ; p.toks[i].Kind != LBrace && p.toks[i].Kind != Newline && p.toks[i].Kind != EOF; i++ {
+			if p.toks[i].Kind == LowerIdent && p.toks[i].Text == t.Text {
+				return true
+			}
+		}
+		return false
+	}
+	return !declWords[n.Text]
 }
 
 var declWords = map[string]bool{"func": true, "function": true, "def": true, "fun": true, "static": true, "async": true, "struct": true,

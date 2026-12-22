@@ -1328,6 +1328,13 @@ is `file:line:col: error[E0001]: message`. The compiler reports all errors it
 can find in one run rather than stopping at the first. There are no warnings:
 every diagnostic is an error.
 
+People and programs learn Kelp from its errors. One mistake gives one error. A
+construct or name of another language that Kelp writes differently (`return`,
+`for`, `xs[0]`, `null`, `x: Int`) is answered with Kelp's way of doing it, not
+with what the parser stumbled over. None of these words is reserved, but a step
+does not begin with `let name =`, and a function's result is not a type variable called `void`, `async`, `func`,
+`function`, `fun` or `def` that no parameter mentions.
+
 ### Tests
 
 A test is a top-level function with no parameters whose requirements include

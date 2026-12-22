@@ -806,8 +806,8 @@ func TestInterfaceIgnoresBodies(t *testing.T) {
 	if i.Value("f") == nil || i.Value("g") == nil || i.Effect("Log") == nil {
 		t.Fatalf("interface incomplete: %s", compactIface(i))
 	}
-	if _, ds := Check(cfg, m); len(ds) != 3 {
-		t.Errorf("Check: want 3 errors, got %v", ds)
+	if _, ds := Check(cfg, m); len(ds) != 2 {
+		t.Errorf("Check: want 2 errors, got %v", ds)
 	}
 }
 
