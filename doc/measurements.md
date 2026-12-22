@@ -146,8 +146,9 @@ What the layouts of release builds could still give was looked at and not
 built: `Option` of a pointer as a pointer that may be nil saves 8 bytes for each
 in an array, and no benchmark has such an array or loses time there.
 
-The benchmarks are not a part of `nix flake check`, because their times depend
-on what else the machine does.
+`nix flake check` holds the results and the allocations of these programs
+(`internal/emit/testdata/bench/allocations.txt`), but not their times, which depend on
+what else the machine does.
 
 ## Benchmarks of development builds
 
