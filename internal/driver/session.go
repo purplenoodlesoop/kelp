@@ -14,6 +14,7 @@ import (
 
 	"kelp"
 	"kelp/internal/check"
+	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/emit"
 	"kelp/internal/goimport"
@@ -97,8 +98,13 @@ type unit struct {
 
 	emitted bool
 	files   []genFile
-	tests   []testInfo
-	benches []testInfo
+	// usedViews are the modules whose bodies went into files; views is what
+	// other modules take from this one (viewsOf).
+	usedViews []string
+	viewsOnce sync.Once
+	views     *core.Module
+	tests     []testInfo
+	benches   []testInfo
 }
 
 func newSession(ctx context.Context, opt *Options, m mode) (*session, error) {
@@ -471,6 +477,11 @@ func (s *session) interfaceOf(u *unit) {
 func (s *session) emitValid(r *cacheRecord) bool {
 	if r.EmitKey != s.emitKey || len(r.Files) == 0 {
 		return false
+	}
+	for m, h := range r.Views {
+		if u := s.units[m]; u == nil || u.srcHash != h {
+			return false
+		}
 	}
 	gen := s.genDir()
 	for _, f := range r.Files {

@@ -491,6 +491,10 @@ type DictInst struct {
 	// TypeArgs instantiates the instance's Vars (types.InstanceInfo.Vars),
 	// in order.
 	TypeArgs []types.Type
+	// Derived is the type that a derived instance is used at, nil for a written
+	// instance. One of another module can have methods without a function of
+	// their own, so they are called through the dictionary.
+	Derived types.Type
 	// As is set when the dictionary serves another number type than the one the
 	// instance is for, through conversion: Go's int and uint, which use the
 	// instances of Int and UInt64, and Go named number types, which use those of

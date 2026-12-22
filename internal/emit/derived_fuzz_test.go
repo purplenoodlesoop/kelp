@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"kelp/internal/core"
 )
 
 // compare orders two values as the derived Ord does: fields in order, an
@@ -117,15 +119,18 @@ func TestRandomDerived(t *testing.T) {
 				b.WriteString("}\n\n")
 				fmt.Fprintf(&b, "String both%d(Many%d<%s> two, Many%d<%s> last) {\n  Show.show((two, last, 1)) ++ Show.show(two < last && two == two && Zero%d < two && last != two)\n}\n\n", n, n, x, n, x, n)
 			}
-			mods := compileKelp(t, map[string]string{"Main": b.String()})
-			res, stderr := runKelpTests(t, mods)
-			if len(res) != tests {
-				t.Fatalf("got %d results\n%s", len(res), stderr)
-			}
+			views, _ := compileViews(t, map[string]string{"Main": b.String()}, goImporter(t))
 			lines := strings.Split(b.String(), "\n")
-			for _, r := range res {
-				if r.Status != "pass" {
-					t.Errorf("%s: %s\n%s", r.Test, r.Message, lines[max(r.Span.Start.Line-1, 0)])
+			// Written out, and through the views at run time.
+			for i, mods := range [][]*core.Module{expand(views), views} {
+				res, stderr := runKelpTests(t, mods)
+				if len(res) != tests {
+					t.Fatalf("got %d results\n%s", len(res), stderr)
+				}
+				for _, r := range res {
+					if r.Status != "pass" {
+						t.Errorf("%s, %s: %s\n%s", []string{"written out", "through views"}[i], r.Test, r.Message, lines[max(r.Span.Start.Line-1, 0)])
+					}
 				}
 			}
 		})

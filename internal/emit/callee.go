@@ -144,7 +144,7 @@ func (f *tfn) resolveMethod(m *core.Method, dicts []core.Dict) *callee {
 	}
 	mi := class.Methods[m.Index]
 	di, ok := m.Dict.(*core.DictInst)
-	if !ok || e.derived(di.ID) != nil {
+	if !ok || e.viaDict(di, m.Index) {
 		c := &callee{sig: e.sigOf(mi.Scheme), dicts: dicts, field: true}
 		c.sig.keyed = e.methodKeys(mi)
 		c.sub = c.sig.subst(m.TypeArgs)
@@ -290,15 +290,11 @@ func (f *tfn) dictFor(d core.Dict) types.Type {
 	case *core.DictKnown:
 		return d.Type
 	case *core.DictInst:
-		if in := f.e.derived(d.ID); in != nil {
-			sub := map[*types.Var]types.Type{}
-			for i, v := range in.Info.Vars {
-				sub[v] = d.TypeArgs[i]
-			}
-			return types.Subst(in.Info.Type, sub)
-		}
 		if d.As != nil {
 			return d.As
+		}
+		if d.Derived != nil {
+			return d.Derived
 		}
 		return f.e.headType(d.ID.Head, d.TypeArgs)
 	}
@@ -399,6 +395,9 @@ func (f *tfn) makeDict(d core.Dict) string {
 func (f *tfn) instType(d *core.DictInst, in *core.Instance) types.Type {
 	if in != nil {
 		return in.Info.Type
+	}
+	if d.Derived != nil && f.e.data[d.ID.Head] == nil {
+		return d.Derived
 	}
 	vars := make([]types.Type, len(d.TypeArgs))
 	for i, t := range d.TypeArgs {

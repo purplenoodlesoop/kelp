@@ -257,7 +257,7 @@ func (s *solver) derived(k types.Constraint, t types.Type, top types.Constraint,
 	}
 	sub := map[*types.Var]types.Type{}
 	matchArgs(di.info.Type, t, sub)
-	d := &core.DictInst{ID: di.info.ID, Module: di.info.Module}
+	d := &core.DictInst{ID: di.info.ID, Module: di.info.Module, Derived: t}
 	for _, v := range di.info.Vars {
 		a := sub[v]
 		if a == nil {
