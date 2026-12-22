@@ -123,6 +123,11 @@ func TestPurityFixture(t *testing.T) {
 		"Clock":             "not pure: calls time.Now",
 		"CallbackEffectful": "not pure: passes example.com/fixture/purity.IncBy to example.com/fixture/purity.apply, which calls it",
 		"FieldCall":         "not pure: calls a function value h.F",
+		"ReadTag":           "not pure: reads package variable example.com/fixture/purity.tag, whose value is found out when the program starts",
+		"ReadHost":          "not pure: package variable example.com/fixture/purity.host",
+		"ReadTwice":         "not pure: whose value is found out when the program starts",
+		"ReadStarted":       "not pure: whose value is found out when the program starts",
+		"CountWords":        "pure",
 		"CallHook":          "not pure: calls a function value Hook",
 	}
 	names := make([]string, 0, len(cases))

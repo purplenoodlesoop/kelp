@@ -1124,3 +1124,10 @@ The owner approved leaving out two rare cases, now in section 14: a type that
 another package keeps unnamed as a type argument, and writing the type of an
 unnamed struct with tags. The errors are E0513 and E0516; what it would take is
 in doc/decisions-goimport.md.
+
+## Purity of values found out at the start, 2026-12-23
+
+Section 9 ("Purity"): `var tag = os.Getenv("TAG")` never changes while a program
+runs, but it differs from run to run, so a Go function that reads it is not pure,
+and neither is reading it from Kelp. The check of a pure test, which runs again only
+when something it uses changed, could have shown the result of another environment.

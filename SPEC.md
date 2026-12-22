@@ -1262,7 +1262,8 @@ not depend on map iteration order; and everything it calls is pure.
   unless listed in `kelp.facts`; a project can declare purity for its own
   dependencies there.
 - Reading a Go variable needs no `Go` when nothing in the program changes it or
-  what it holds: `Io.EOF`, `Base64.StdEncoding`.
+  what it holds: `Io.EOF`, `Base64.StdEncoding`. A variable whose value is found
+  out when the program starts, from the environment, the clock or a file, needs it.
 - Purity analysis also proves exported package variables read-only by
   checking the whole program, follows function values, and resolves
   interface calls where the concrete type is known.
