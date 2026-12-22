@@ -58,13 +58,16 @@ Array<Step<k>> steps(Int seed, Int count, Int grow, k fn(Int) key) {
 }
 
 Option<v> find[Eq<k>](Array<(k, v)> entries, k key) {
-  Functor.map(Foldable.find(entries, (entry) -> {
-    (other, _) = entry
-    other == key
-  }), (entry) -> {
-    (_, value) = entry
-    value
-  })
+  Functor.map(
+    Foldable.find(entries, (entry) -> {
+      (other, _) = entry
+      other == key
+    }),
+    (entry) -> {
+      (_, value) = entry
+      value
+    }
+  )
 }
 
 Array<(k, v)> insert[Eq<k>](Array<(k, v)> entries, k key, v value) {

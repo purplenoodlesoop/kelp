@@ -418,7 +418,7 @@ main[Go]() {
 }
 `})
 	r := runKelpMain(t, mods)
-	if r.code != 1 || r.stdout != "204\n" || !strings.Contains(r.stderr, "error: Main.kelp:28: Go returned nil: parameter 1 of a callback") {
+	if r.code != 1 || r.stdout != "204\n" || !strings.Contains(r.stderr, "error: Main.kelp:27: Go returned nil: parameter 1 of a callback") {
 		t.Fatalf("exit %d\nstdout %q\nstderr %s", r.code, r.stdout, r.stderr)
 	}
 }

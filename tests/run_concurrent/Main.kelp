@@ -35,13 +35,11 @@ main[Go, Async]() {
     1
   })
   print(Show.show(slow))
-  failed = try(
-    () -> Task.scope(() -> {
-      t = Task.spawn(() -> { if True { fail("no") } else { 1 } })
-      Task.sleep(Time.seconds(10))
-      Task.await(t)
-    })
-  )
+  failed = try(() -> Task.scope(() -> {
+    t = Task.spawn(() -> if True { fail("no") } else { 1 })
+    Task.sleep(Time.seconds(10))
+    Task.await(t)
+  }))
   print(match failed {
     Ok(_) -> "ok",
     Err(e) -> e

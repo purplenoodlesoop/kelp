@@ -1,0 +1,9 @@
+import Greeting
+
+greetsByName[Test]() {
+  Test.assertEqual("Hello, Ann.", Greeting.greeting(" Ann "))
+}
+
+aNamelessPersonIsAStranger[Test]() {
+  Test.assertEqual("Hello, stranger.", Greeting.greeting(" "))
+}

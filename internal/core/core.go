@@ -146,11 +146,22 @@ type Instance struct {
 	// class's Supers order, built from Context and other instances.
 	Supers []Dict
 	// Methods holds one entry per class method, in the class's method
-	// order; it is empty for a derived instance.
+	// order. A derived instance has those that internal/derive wrote out.
 	Methods []*MethodImpl
 	// Derived is set for an instance the compiler derived. Each module has
 	// its own of those it uses; they are in no interface.
 	Derived *Derived
+}
+
+// Method returns the implementation of the class's method index, nil when it
+// goes through the view.
+func (in *Instance) Method(index int) *MethodImpl {
+	for _, m := range in.Methods {
+		if m.Index == index && !m.Viewed {
+			return m
+		}
+	}
+	return nil
 }
 
 // Derived makes an instance from the one for the type's view (SPEC.md
@@ -174,6 +185,11 @@ type MethodImpl struct {
 	// the class's default Def, passing this instance's own dictionary as its
 	// first dictionary argument. Dicts, Params and Body are then empty.
 	Default bool
+	// Viewed is set in an instance that is derived and declared ("instance
+	// Eq<Pin>") while the method is not written out: it goes through the view
+	// at run time, but other modules call it like a method of any instance.
+	// Dicts, Params and Body are empty.
+	Viewed bool
 	// Dicts are the method's own extra constraint dictionaries (rare).
 	Dicts []*DictVar
 	// Params follow Def's convention for the method's instantiated type.

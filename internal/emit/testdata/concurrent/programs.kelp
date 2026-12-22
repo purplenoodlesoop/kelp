@@ -1,0 +1,273 @@
+// Small programs of the kind that tasks are for.
+
+import Std.Array
+import Std.Chan (Chan)
+import Std.Go
+import Std.Map (Map)
+import Std.Set (Set)
+import Std.Task
+import Std.Time
+import go "example.org/t/help" as Help
+import go "io" as Io
+import go "net" as Net
+import go "net/http" as Http
+
+// ---------------------------------------------------------------------------
+// A crawler: pages of a site level by level, each once, so many at a time, and
+// a page that is slow or broken is noted and does not stop the rest.
+
+type Page = Links(Array<String> links) | Slow | Broken(String reason)
+
+effect Web {
+  Array<String> open(String url)
+}
+
+type Limits(Int depth, Int atOnce, Time.Duration patience)
+
+Map<String, Page> crawl[Web, Async](String start, Limits limits) {
+  level = (urls, seen, depth) -> if depth == 0 || Array.isEmpty(urls) {
+    seen
+  } else {
+    pages = Task.all(urls, limits.atOnce, (url) -> (url, visit(url, limits.patience)))
+    known = seen ++ Map.fromArray(pages)
+    links = Monad.flatMap(pages, (entry) -> match entry { (_, Links(links)) -> links, else -> [] })
+    fresh = Array.filter(links, (url) -> !Map.contains(known, url))
+    level(Set.toArray(Set.fromArray(fresh)), known, depth - 1)
+  }
+  level([start], Empty.empty(), limits.depth)
+}
+
+Page visit[Web, Async](String url, Time.Duration patience) {
+  match Task.attempt(() -> Task.timeout(patience, () -> Web.open(url))) {
+    Ok(Some(links)) -> Links(links),
+    Ok(None) -> Slow,
+    Err(crash) -> Broken(reason = crash.message)
+  }
+}
+
+crawling[Async, Test]() {
+  site = Map.fromArray([
+    ("a", ["b", "c", "slow"]),
+    ("b", ["a", "d", "broken"]),
+    ("c", ["d", "e"]),
+    ("d", ["f"]),
+    ("e", []),
+    ("f", ["g"])
+  ])
+  (pages, (open, most, visits)) = runState((0, 0, 0), () -> match crawl("a", Limits(depth = 4, atOnce = 2, patience = Time.milliseconds(40))) {
+    Web.open(url) -> {
+      State.update(((Int, Int, Int) s) -> {
+        (open, most, visits) = s
+        (open + 1, Ord.max(most, open + 1), visits + 1)
+      })
+      using(() -> (), (_) -> State.update(((Int, Int, Int) s) -> {
+        (open, most, visits) = s
+        (open - 1, most, visits)
+      }), (_) -> {
+        if url == "slow" { Task.sleep(Time.minutes(5)) }
+        if url == "broken" { unreachable("404") }
+        Task.sleep(Time.milliseconds(1))
+        getOr(Map.get(site, url), [])
+      })
+    }
+  })
+  Test.assertEqual(0, open)
+  Test.assert(most <= 2)
+  Test.assertEqual(8, visits)
+  Test.assertEqual(["a", "b", "broken", "c", "d", "e", "f", "slow"], Array.sort(Map.keys(pages), (url) -> url))
+  Test.assertEqual(Some(Slow), Map.get(pages, "slow"))
+  Test.assertEqual(Some(Broken(reason = "404")), Map.get(pages, "broken"))
+}
+
+// ---------------------------------------------------------------------------
+// A pool of workers. When it is stopped, a job that has begun is finished, one
+// that waits is given back, and none is lost or done twice.
+
+type Stopped(Array<Int> done, Array<Int> left)
+
+Stopped pool[Async](Array<Int> jobs, Int workers, Time.Duration time) {
+  queue = Chan.make(Array.length(jobs))
+  Foldable.forEach(jobs, (job) -> {
+    _ = Chan.send(queue, job)
+    ()
+  })
+  Chan.close(queue)
+  (_, done) = runState([], () -> Task.timeout(time, () -> Task.all(Array.range(0, workers), workers, (_) -> work(queue))))
+  left = (rest) -> match Chan.receive(queue) {
+    Some(job) -> left(rest ++ [job]),
+    None -> rest
+  }
+  Stopped(done, left = left([]))
+}
+
+work[State<Array<Int>>, Async](Chan<Int> queue) {
+  match Chan.receive(queue) {
+    Some(job) -> {
+      // As a release, the job is not cancelled.
+      using(() -> job, finish, (_) -> ())
+      work(queue)
+    },
+    None -> ()
+  }
+}
+
+finish[State<Array<Int>>, Async](Int job) {
+  Task.sleep(Time.milliseconds(1))
+  State.update((done) -> done ++ [job])
+}
+
+workerPool[Async, Test]() {
+  jobs = Array.range(0, 400)
+  Stopped(done, left) = pool(jobs, 4, Time.milliseconds(20))
+  Test.assert(Array.length(done) > 0)
+  Test.assert(Array.length(left) > 0)
+  Test.assertEqual(jobs, Array.sort(done ++ left, (job) -> job))
+  Stopped(done = all, left = none) = pool(Array.range(0, 40), 4, Time.minutes(1))
+  Test.assertEqual(40, Array.length(all))
+  Test.assertEqual([], none)
+}
+
+// ---------------------------------------------------------------------------
+// A server with a database behind an effect, a time limit for each request,
+// and a stop that lets requests in flight finish.
+
+effect Orders {
+  Option<String> find(Int id),
+  add(String name)
+}
+
+respond[Go](Http.ResponseWriter w, Int status, String text) {
+  w.WriteHeader(status)
+  _ = try(() -> w.Write(Go.stringToBytes(text)))
+  ()
+}
+
+handle[Orders, Go, Async](Http.ResponseWriter w, Go.Ptr<Http.Request> request) {
+  match Task.timeout(Time.milliseconds(60), () -> answer(request)) {
+    Some((status, text)) -> respond(w, status, text),
+    None -> respond(w, Http.StatusServiceUnavailable, "too slow")
+  }
+}
+
+(Int, String) answer[Orders, Go, Async](Go.Ptr<Http.Request> request) {
+  match (request.Method, request.URL.Path) {
+    ("POST", _) -> {
+      Orders.add(match try(() -> Go.bytesToString(Io.ReadAll(request.Body))) { Ok(name) -> name, Err(_) -> "" })
+      (201, "added")
+    },
+    (_, "/first") -> match Orders.find(0) { Some(name) -> (200, name), None -> (404, "none") },
+    (_, "/slow") -> {
+      Task.sleep(Time.minutes(5))
+      (200, "never")
+    },
+    (_, "/steady") -> {
+      Task.sleep(Time.milliseconds(30))
+      (200, "steady")
+    },
+    else -> unreachable("no such page")
+  }
+}
+
+// Serves until it is cancelled. Go's Serve cannot be interrupted, so the body
+// of the scope stops the server, which makes Serve return.
+serve[Go, Async, Fail<Go.Error>, r](Net.Listener listener, fn[Go, Async, r](Http.ResponseWriter, Go.Ptr<Http.Request>) handler) {
+  server = Http.Server(Handler = Http.HandlerFunc(handler))
+  Task.scope(() -> {
+    _ = Task.spawn(() -> server.Serve(listener))
+    using(() -> (), (_) -> server.Shutdown(), (_) -> Task.sleep(Time.hours(1000)))
+  })
+}
+
+(Int, String) get[Go, Async, Fail<Go.Error>](String url) {
+  response = Http.Get(url)
+  using(() -> response.Body, (body) -> body.Close(), (body) -> (response.StatusCode, Go.bytesToString(Io.ReadAll(body))))
+}
+
+(Int, String) post[Go, Async, Fail<Go.Error>](String url, String text) {
+  response = Http.Post(url, "text/plain", Go.nil)
+  _ = text
+  using(() -> response.Body, (body) -> body.Close(), (body) -> (response.StatusCode, Go.bytesToString(Io.ReadAll(body))))
+}
+
+serving[Go, Async, Test]() {
+  result = try(() -> {
+    listener = Net.Listen("tcp", "127.0.0.1:0")
+    url = "http://" ++ listener.Addr().String()
+    runState([], () -> match Task.scope(() -> {
+      stop = Chan.make(1)
+      server = Task.spawn(() -> Task.race(() -> serve(listener, handle), () -> {
+        _ = Chan.receive(stop)
+        ()
+      }))
+      Test.assertEqual((404, "none"), get(url ++ "/first"))
+      added = Task.all(Array.range(0, 20), 5, (_) -> post(url ++ "/", ""))
+      Test.assertEqual(Array.repeat((201, "added"), 20), added)
+      Test.assertEqual((200, ""), get(url ++ "/first"))
+      Test.assertEqual((503, "too slow"), get(url ++ "/slow"))
+      // The page crashes: Go drops the connection and the server goes on.
+      Test.assertEqual(True, match try(() -> get(url ++ "/missing")) { Err(_) -> True, Ok(_) -> False })
+      steady = Task.spawn(() -> get(url ++ "/steady"))
+      Task.sleep(Time.milliseconds(10))
+      _ = Chan.send(stop, ())
+      Test.assertEqual((200, "steady"), Task.await(steady))
+      Task.await(server)
+      Test.assertEqual(True, match try(() -> get(url ++ "/first")) { Err(_) -> True, Ok(_) -> False })
+      Http.DefaultClient.CloseIdleConnections()
+    }) {
+      Orders.find(id) -> {
+        Task.sleep(Time.milliseconds(1))
+        Array.get(State.get(), id)
+      },
+      Orders.add(name) -> State.update((names) -> names ++ [name])
+    })
+  })
+  Test.assertEqual(20, match result { Ok((_, names)) -> Array.length(names), Err(error) -> unreachable(Go.errorMessage(error)) })
+}
+
+// A port that is taken fails the server, and does not leave it waiting.
+servingNothing[Go, Async, Test]() {
+  message = match try(() -> {
+    listener = Net.Listen("tcp", "127.0.0.1:0")
+    listener.Close()
+    serve(listener, handle)
+  }) {
+    Orders.find(_) -> None,
+    Orders.add(_) -> (),
+    else r -> match r { Ok(_) -> "", Err(error) -> Go.errorMessage(error) }
+  }
+  Test.assertEqual(True, message != "")
+}
+
+// ---------------------------------------------------------------------------
+// A job that runs again and again, each time as a new task.
+
+again[Async, State<Int>](Int left) {
+  State.update((n) -> n + 1)
+  if left > 0 {
+    _ = Task.spawn(() -> again(left - 1))
+    ()
+  }
+}
+
+successors[Async, Test]() {
+  (_, runs) = runState(0, () -> Task.scope(() -> again(20000)))
+  Test.assertEqual(20001, runs)
+}
+
+// Maps and sets are shared by tasks that read and extend them.
+sharedCollections[Async, Test]() {
+  base = Map.fromArray(Functor.map(Array.range(0, 2000), (n) -> (n, n)))
+  sums = Task.all(Array.range(0, 16), 16, (k) -> {
+    own = Foldable.fold(Array.range(0, 500), base, (map, n) -> Map.insert(map, n * 4, k))
+    Test.assertEqual(Some(k), Map.get(own, 4))
+    Foldable.sum(Map.values(own))
+  })
+  Test.assertEqual(Some(4), Map.get(base, 4))
+  Test.assertEqual(Array.length(sums), Set.length(Set.fromArray(sums)))
+}
+
+nothingIsLeft[Go, Async, Test]() {
+  before = Help.Goroutines()
+  _ = pool(Array.range(0, 50), 4, Time.milliseconds(3))
+  Test.assert(Help.Settled(before))
+}

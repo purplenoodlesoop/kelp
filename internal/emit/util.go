@@ -130,11 +130,20 @@ func isPrimary(code string) bool {
 			depth--
 		case '"', '`':
 			i = skipString(code, i)
+		case '/':
+			// A position directive is a comment and no operator.
+			if end := strings.Index(code[i:], "*/"); strings.HasPrefix(code[i:], "/*") && end >= 0 {
+				i += end + 1
+				continue
+			}
+			if depth == 0 {
+				return false
+			}
 		case ' ', '\n', '\t':
 			if depth == 0 {
 				return false
 			}
-		case '!', '&', '|', '+', '-', '*', '/', '%', '<', '>', '=', '^':
+		case '!', '&', '|', '+', '-', '*', '%', '<', '>', '=', '^':
 			if depth == 0 {
 				return false
 			}

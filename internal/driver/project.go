@@ -29,10 +29,11 @@ type project struct {
 	// localReplace is set when go.mod replaces a module with a local
 	// directory, whose contents the cache cannot track.
 	localReplace bool
-	out          string // absolute output directory, inside root
-	outRel       string // out relative to root, slash-separated
-	std          fs.FS  // standard library source root, holding Std/...
-	lib          fs.FS  // wrapper library source root, holding Lib/...
+	out          string                  // absolute output directory, inside root
+	outRel       string                  // out relative to root, slash-separated
+	std          fs.FS                   // standard library source root, holding Std/...
+	lib          fs.FS                   // wrapper library source root, holding Lib/...
+	packages     map[string]*kelpPackage // by module
 
 	dirMu   sync.Mutex
 	dirList map[string][]string // directory -> entry names, for exact-case lookups
@@ -104,7 +105,8 @@ type source struct {
 	module string // "Users.Store"
 	file   string // span name: "Users/Store.kelp" or "$std/Std/Prelude.kelp"
 	std    bool
-	lib    bool // a wrapper library shipped with the compiler
+	lib    bool         // a wrapper library shipped with the compiler
+	pkg    *kelpPackage // the package it is from; nil for the project's own
 	src    []byte
 }
 
@@ -203,6 +205,13 @@ func (p *project) resolve(module string) (s *source, found bool, err error) {
 			return nil, false, err
 		}
 		return &source{module: module, file: libPrefix + rel, lib: true, src: data}, true, nil
+	}
+	if pkg := p.packages[module]; pkg != nil {
+		data, err := os.ReadFile(filepath.Join(pkg.root, filepath.FromSlash(rel)))
+		if err != nil {
+			return nil, false, err
+		}
+		return &source{module: module, file: pkg.spanFile(module), pkg: pkg, src: data}, true, nil
 	}
 	if !p.existsExact(rel) {
 		return nil, false, nil

@@ -32,7 +32,8 @@ writeBytes[Go, Fail<FileError>](String path, Bytes bytes)
 /// Adds the text at the end of the file, creating it when it is missing.
 append[Go, Fail<FileError>](String path, String text)
 
-/// The names in a folder, sorted, without the folder's own path.
+/// The names in a folder, sorted, without the folder's own path. A name that is not UTF-8 has
+/// U+FFFD for each invalid byte, and cannot be opened by what is listed.
 Array<String> list[Go, Fail<FileError>](String path)
 
 /// What is at the path, `None` when nothing is. Links are followed.
@@ -45,7 +46,8 @@ createFolder[Go, Fail<FileError>](String path)
 remove[Go, Fail<FileError>](String path)
 
 /// Runs the action with the path of a new empty folder, and removes the folder and what is in it
-/// afterwards. For tests and for intermediate files.
+/// afterwards. For tests and for intermediate files. When the folder cannot be removed, it fails
+/// with that `FileError`, in place of a failure or a crash of the action.
 a temporary[Go, Fail<FileError>, r](a fn[Fail<FileError>, r](String) action)
 
 /// One line for people: `orders.json: not found`.

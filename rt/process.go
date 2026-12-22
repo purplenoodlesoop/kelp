@@ -1,11 +1,9 @@
 package rt
 
 import (
-	"bufio"
+	"bytes"
 	"io"
 	"os"
-	"strings"
-	"sync"
 )
 
 // Natives of Std.Process (std/Std/Process.kelp).
@@ -46,45 +44,108 @@ func N_Std_Process_printError(line string) struct{} {
 	return struct{}{}
 }
 
-// stdin is shared by readLine and readAll: what one has buffered, the other
-// still gets.
-var stdin = struct {
-	sync.Mutex
-	r *bufio.Reader
-}{r: bufio.NewReader(os.Stdin)}
-
-// readLine reads a line without its line break, "\n" or "\r\n". A last line
-// without one is a line too. An error of the input ends it.
-func readLine(r *bufio.Reader) (string, bool) {
-	line, err := r.ReadString('\n')
-	if line == "" && err != nil {
-		return "", false
-	}
-	if cut, ok := strings.CutSuffix(line, "\n"); ok {
-		line = strings.TrimSuffix(cut, "\r")
-	}
-	return kelpText(line), true
+// input is a stream that several tasks may read, and stop waiting for. Go
+// cannot interrupt a read, so one that nobody waits for any more goes on, and
+// what it gets is there for the next reader.
+type input struct {
+	r io.Reader
+	// turn is held by the task that reads.
+	turn chan struct{}
+	// buf is what was read and not yet taken, and seen how much of it is known
+	// to hold no line break.
+	buf  []byte
+	seen int
+	err  error // why the stream has ended
+	// more receives what the read under way gets; nil when there is none.
+	more chan chunk
 }
 
-func N_Std_Process__readLine() struct {
+type chunk struct {
+	data []byte
+	err  error
+}
+
+func newInput(r io.Reader) *input { return &input{r: r, turn: make(chan struct{}, 1)} }
+
+var stdin = newInput(os.Stdin)
+
+func (in *input) lock(a *H_Async) {
+	a.Check()
+	select {
+	case in.turn <- struct{}{}:
+	case <-a.done:
+		panic(a.cancelled())
+	}
+}
+
+func (in *input) unlock() { <-in.turn }
+
+// fill waits for more of the stream.
+func (in *input) fill(a *H_Async) {
+	if in.more == nil {
+		more := make(chan chunk, 1)
+		in.more = more
+		go func() {
+			data := make([]byte, 64<<10)
+			n, err := in.r.Read(data)
+			more <- chunk{data[:n], err}
+		}()
+	}
+	select {
+	case c := <-in.more:
+		in.more = nil
+		in.buf, in.err = append(in.buf, c.data...), c.err
+	case <-a.done:
+		panic(a.cancelled())
+	}
+}
+
+// line takes a line without its line break, "\n" or "\r\n". A last line without
+// one is a line too. An error of the stream ends it.
+func (in *input) line(a *H_Async) (string, bool) {
+	in.lock(a)
+	defer in.unlock()
+	for {
+		if i := bytes.IndexByte(in.buf[in.seen:], '\n'); i >= 0 {
+			i += in.seen
+			line := string(bytes.TrimSuffix(in.buf[:i], []byte("\r")))
+			in.buf, in.seen = in.buf[i+1:], 0
+			return kelpText(line), true
+		}
+		in.seen = len(in.buf)
+		if in.err != nil {
+			line := string(in.buf)
+			in.buf, in.seen = nil, 0
+			return kelpText(line), line != ""
+		}
+		in.fill(a)
+	}
+}
+
+// rest takes everything until the end of the stream.
+func (in *input) rest(a *H_Async) string {
+	in.lock(a)
+	defer in.unlock()
+	for in.err == nil {
+		in.fill(a)
+	}
+	data := in.buf
+	in.buf, in.seen = nil, 0
+	return N_Std_Go_bytesToString(data)
+}
+
+func N_Std_Process__readLine(a *H_Async) struct {
 	F0 bool
 	F1 string
 } {
-	stdin.Lock()
-	defer stdin.Unlock()
-	line, ok := readLine(stdin.r)
+	line, ok := stdin.line(a)
 	return struct {
 		F0 bool
 		F1 string
 	}{ok, line}
 }
 
-func N_Std_Process_readAll() string {
-	stdin.Lock()
-	defer stdin.Unlock()
-	data, _ := io.ReadAll(stdin.r)
-	return N_Std_Go_bytesToString(data)
-}
+func N_Std_Process_readAll(a *H_Async) string { return stdin.rest(a) }
 
 func N_Std_Process_exit[A any](code int64) A {
 	os.Exit(int(code))

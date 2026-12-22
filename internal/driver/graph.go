@@ -78,6 +78,11 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 					// unsupported in v0.
 					continue
 				}
+				if known := g.mods[im.Path]; known != nil && !m.sees(known.source) {
+					ds = append(ds, notSeen(m, im))
+					m.broken = true
+					continue
+				}
 				if _, ok := g.mods[im.Path]; ok || deps[im.Path] && !missing[im.Path] {
 					deps[im.Path] = true
 					continue
@@ -87,14 +92,12 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 					m.broken = true
 					continue
 				}
-				var s *source
-				var found bool
-				var err error
-				// A wrapper library sees only what ships with the compiler.
-				if !m.lib || isShipped(im.Path) {
-					s, found, err = gs.resolve(im.Path)
-				}
+				s, found, err := gs.resolve(im.Path)
 				switch {
+				case err == nil && found && !m.sees(s):
+					// Not missing: another module may see it.
+					ds = append(ds, notSeen(m, im))
+					m.broken = true
 				case err != nil:
 					ds = append(ds, diag.Errorf(CodeFileNotFound, im.PathSpan, "cannot read module %s: %v", im.Path, err))
 					m.broken = true
@@ -140,6 +143,14 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 	ds = append(ds, g.findCycles()...)
 	g.topoSort()
 	return g, ds
+}
+
+// notSeen is the diagnostic for an import of a module that m may not see.
+func notSeen(m *module, im *syntax.Import) diag.Diagnostic {
+	if m.pkg != nil {
+		return diag.Errorf(CodeModuleNotFound, im.PathSpan, "module %s not found: the package %s sees its own modules and those of other packages, not the project's", im.Path, m.pkg.name)
+	}
+	return notFound(im)
 }
 
 func notFound(im *syntax.Import) diag.Diagnostic {

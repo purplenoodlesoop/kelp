@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "[\"/count: a 1\", \"/count: b 2\"] 3 /hello: hello you\n",
+    "diagnostics": []
+  }
+}

@@ -17,8 +17,8 @@ SortedMap<k, Int> change[Ord<k>](SortedMap<k, Int> map, Step<k> step) {
 
 random[Test, Ord<k>](Int count, Int grow, k fn(Int) makeKey) {
   Foldable.forEach(Array.range(0, 4), (seed) -> {
-    all = Model.steps(seed, count, grow, makeKey) ++
-      Model.steps(seed + 100, count, 10 - grow, makeKey)
+    all =
+      Model.steps(seed, count, grow, makeKey) ++ Model.steps(seed + 100, count, 10 - grow, makeKey)
     Model.follows(
       Empty.empty(),
       (map, step) -> change(map, step),
@@ -134,11 +134,8 @@ showsItsEntries[Test]() {
 // Many versions of one map that is about to outgrow its storage.
 versionsOfOneMap[Test]() {
   Foldable.forEach([5, 6, 7, 47, 48, 49, 95, 96, 97, 768, 769], (count) -> {
-    base = Foldable.fold(
-      Array.range(0, count),
-      Empty.empty(),
-      (map, n) -> SortedMap.insert(map, n, n)
-    )
+    base =
+      Foldable.fold(Array.range(0, count), Empty.empty(), (map, n) -> SortedMap.insert(map, n, n))
     versions = Functor.map(Array.range(0, 40), (n) -> SortedMap.insert(base, 1000 + n, n))
     fewer = Functor.map(Array.range(0, 5), (n) -> SortedMap.remove(base, n))
     Test.assertEqual(Array.range(0, count), SortedMap.keys(base))

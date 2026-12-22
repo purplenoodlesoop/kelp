@@ -79,15 +79,13 @@ anEmptyTitleIsRefused[Test]() {
 }
 
 theListShowsOpenTasksByDay[Test]() {
-  tasks = after(
-    [
-      ["add", "someday"],
-      ["add", "tomorrow", "--due", "2026-12-23"],
-      ["add", "late", "--due", "2026-12-20"],
-      ["add", "old"],
-      ["done", "4"]
-    ]
-  )
+  tasks = after([
+    ["add", "someday"],
+    ["add", "tomorrow", "--due", "2026-12-23"],
+    ["add", "late", "--due", "2026-12-20"],
+    ["add", "old"],
+    ["done", "4"]
+  ])
   open = String.join(
     [
       "3  [ ]  2026-12-20  late  (overdue)",
@@ -137,10 +135,8 @@ commandLinesThatAreNotUnderstood[Test]() {
 // The file holds what was saved, whatever the titles and times are.
 
 savedTasksAreReadBack[Test]() {
-  Test.forAll(
-    (
-      Array<Task> tasks
-    ) -> Test.assertEqual(Ok(tasks), try(() -> Format.decode(Format.encode(tasks))))
+  Test.forAll((Array<Task> tasks) ->
+    Test.assertEqual(Ok(tasks), try(() -> Format.decode(Format.encode(tasks))))
   )
 }
 

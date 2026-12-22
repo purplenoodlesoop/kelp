@@ -105,13 +105,9 @@ options[Test]() {
   both("[null,1]", [None, Some(1)])
   Test.assertEqual(
     Ok(User(...user, nickName = None)),
-    try(
-      () -> {
-        Json.decode(
-          "{\"user_id\":\"1\",\"shapes\":[{\"Circle\":{\"radius\":1}},{\"Text\":\"hi\"},\"Dot\",{\"Rect\":{\"height\":0.5,\"width\":2}}],\"plan\":\"PaidMonthly\",\"email\":\"a@b.c\",\"more\":[1]}"
-        )
-      }
-    )
+    try(() -> Json.decode(
+      "{\"user_id\":\"1\",\"shapes\":[{\"Circle\":{\"radius\":1}},{\"Text\":\"hi\"},\"Dot\",{\"Rect\":{\"height\":0.5,\"width\":2}}],\"plan\":\"PaidMonthly\",\"email\":\"a@b.c\",\"more\":[1]}"
+    ))
   )
 }
 
@@ -187,7 +183,7 @@ stringsAndEscapes[Test]() {
   both("\"\\\"\\\\\\n\\t\\r\\u0001 é 😀\"", "\"\\\n\t\r\u{1} é 😀")
   Test.assertEqual(
     Ok("/\u{8}\u{c}é😀�!"),
-    try(() -> { Json.decode("\"\\/\\b\\f\\u00e9\\uD83D\\ude00\\ud83d!\"") })
+    try(() -> Json.decode("\"\\/\\b\\f\\u00e9\\uD83D\\ude00\\ud83d!\""))
   )
 }
 
@@ -196,22 +192,17 @@ nestingHasALimit[Test]() {
   Test.assertEqual("it decodes", errorOf(JsonNull, nested(512)))
   Test.assertEqual("nested deeper than 512 levels", errorOf(JsonNull, nested(513)))
   Test.assertEqual("nested deeper than 512 levels", errorOf(JsonNull, String.repeat("[", 1000000)))
-  Result<JsonError, Json> result = try(
-    () -> { Json.decodeWith(nested(3), JsonOptions(...Json.defaults, maxDepth = 2)) }
-  )
+  Result<JsonError, Json> result =
+    try(() -> Json.decodeWith(nested(3), JsonOptions(...Json.defaults, maxDepth = 2)))
   Test.assertEqual(Err(JsonTooDeep(limit = 2)), result)
 }
 
 anyValue[Test]() {
   text = "{\"a\":[1,2.0,null,true,\"x\"],\"b\":{}}"
-  tree = JsonObject(
-    Map.fromArray(
-      [
-        ("a", JsonArray([JsonInt(1), JsonFloat(2.0), JsonNull, JsonBool(True), JsonString("x")])),
-        ("b", JsonObject(Empty.empty()))
-      ]
-    )
-  )
+  tree = JsonObject(Map.fromArray([
+    ("a", JsonArray([JsonInt(1), JsonFloat(2.0), JsonNull, JsonBool(True), JsonString("x")])),
+    ("b", JsonObject(Empty.empty()))
+  ]))
   both(text, tree)
   Test.assertEqual(
     Ok(JsonObject(Map.fromArray([("a", JsonInt(2))]))),
@@ -247,7 +238,8 @@ namesAndIndentation[Test]() {
 
 variantsAsAField[Test]() {
   tagged = JsonOptions(...Json.defaults, variants = VariantAsField(name = "type"))
-  text = "[{\"type\":\"Circle\",\"radius\":1.0},{\"type\":\"Text\",\"value\":\"hi\"},{\"type\":\"Dot\"}]"
+  text =
+    "[{\"type\":\"Circle\",\"radius\":1.0},{\"type\":\"Text\",\"value\":\"hi\"},{\"type\":\"Dot\"}]"
   shapes = [Circle(radius = 1.0), Text("hi"), Dot]
   Test.assertEqual(text, Json.encodeWith(shapes, tagged))
   Test.assertEqual(Ok(shapes), try(() -> Json.decodeWith(text, tagged)))
@@ -281,9 +273,8 @@ Test.Generator<Json> anyJson(Int depth) {
     0 -> Applicative.pure(JsonNull),
     1 -> Functor.map(Arbitrary.generator(), JsonBool),
     2 -> Functor.map(Arbitrary.generator(), JsonInt),
-    3 -> Functor.map(
-      Arbitrary.generator(),
-      (number) -> { JsonFloat(if number - number == 0.0 { number } else { 0.5 }) }
+    3 -> Functor.map(Arbitrary.generator(), (number) ->
+      JsonFloat(if number - number == 0.0 { number } else { 0.5 })
     ),
     4 -> Functor.map(Arbitrary.generator(), JsonString),
     5 -> Functor.map(few(anyJson(depth - 1)), JsonArray),
@@ -314,8 +305,8 @@ whatIsWrittenIsRead[Test]() {
 }
 
 textIsReadBack[Test]() {
-  Test.forAll(
-    (String text) -> Test.assertEqual(Ok(text), try(() -> Json.decode(Json.encode(text))))
+  Test.forAll((String text) ->
+    Test.assertEqual(Ok(text), try(() -> Json.decode(Json.encode(text))))
   )
 }
 

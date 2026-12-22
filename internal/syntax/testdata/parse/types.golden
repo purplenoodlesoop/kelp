@@ -1,4 +1,4 @@
-(Module 1:1-42:1 File="types.kelp"
+(Module 1:1-44:1 File="types.kelp"
   Imports: []
   Decls: [
     (ConstDecl 1:1-1:6
@@ -259,90 +259,114 @@
         Args: [
           (StringType 28:7-28:13 Value="a\"b")])
       Name: (Name 28:15-28:17 Text="bb"))
-    (FuncDecl 30:1-35:2
-      Name: (Name 30:1-30:6 Text="takes")
-      Params: [
-        (Param 31:3-31:23
-          Type: (FuncType 31:3-31:14
-            Reqs: (Requirements 31:5-31:9
-              Items: [
-                (TypeName 31:6-31:8
-                  Name: (QualName 31:6-31:8 Name="Go" NameSpan=31:6-31:8))])
-            Params: [
-              (TypeName 31:10-31:13
-                Name: (QualName 31:10-31:13 Name="Int" NameSpan=31:10-31:13))])
-          Name: (Name 31:15-31:23 Text="callback"))
-        (Param 32:3-32:32
-          Type: (TypeName 32:3-32:26
-            Name: (QualName 32:3-32:6 Name="Map" NameSpan=32:3-32:6)
-            Args: [
-              (TypeName 32:7-32:13
-                Name: (QualName 32:7-32:13 Name="String" NameSpan=32:7-32:13))
-              (TypeName 32:15-32:25
-                Name: (QualName 32:15-32:20 Name="Array" NameSpan=32:15-32:20)
+    (ConstDecl 29:1-29:35
+      Type: (TypeName 29:1-29:32
+        Name: (QualName 29:1-29:6 Name="Route" NameSpan=29:1-29:6)
+        Args: [
+          (RowType 29:7-29:31
+            Items: [
+              (TypeName 29:8-29:13
+                Name: (QualName 29:8-29:13 Name="Store" NameSpan=29:8-29:13))
+              (TypeName 29:15-29:27
+                Name: (QualName 29:15-29:19 Name="Fail" NameSpan=29:15-29:19)
                 Args: [
-                  (TypeName 32:21-32:24
-                    Name: (QualName 32:21-32:24 Name="Int" NameSpan=32:21-32:24))])])
-          Name: (Name 32:27-32:32 Text="table"))
-        (Param 33:3-33:34
-          Type: (RecordType 33:3-33:27
-            Fields: [
-              (FieldType 33:4-33:15
-                Type: (TypeName 33:4-33:10
-                  Name: (QualName 33:4-33:10 Name="String" NameSpan=33:4-33:10))
-                Name: (Name 33:11-33:15 Text="name"))
-              (FieldType 33:17-33:26
-                Type: (TypeName 33:17-33:20
-                  Name: (QualName 33:17-33:20 Name="Int" NameSpan=33:17-33:20))
-                Name: (Name 33:21-33:26 Text="count"))])
-          Name: (Name 33:28-33:34 Text="record"))
+                  (TypeName 29:20-29:26
+                    Name: (QualName 29:20-29:26 Name="String" NameSpan=29:20-29:26))])
+              (TypeVar 29:29-29:30 Name="r")])])
+      Name: (Name 29:33-29:35 Text="cc"))
+    (ConstDecl 30:1-30:18
+      Type: (TypeName 30:1-30:15
+        Name: (QualName 30:1-30:6 Name="Route" NameSpan=30:1-30:6)
+        Args: [
+          (RowType 30:7-30:9
+            Items: [])
+          (TypeName 30:11-30:14
+            Name: (QualName 30:11-30:14 Name="App" NameSpan=30:11-30:14))])
+      Name: (Name 30:16-30:18 Text="dd"))
+    (FuncDecl 32:1-37:2
+      Name: (Name 32:1-32:6 Text="takes")
+      Params: [
+        (Param 33:3-33:23
+          Type: (FuncType 33:3-33:14
+            Reqs: (Requirements 33:5-33:9
+              Items: [
+                (TypeName 33:6-33:8
+                  Name: (QualName 33:6-33:8 Name="Go" NameSpan=33:6-33:8))])
+            Params: [
+              (TypeName 33:10-33:13
+                Name: (QualName 33:10-33:13 Name="Int" NameSpan=33:10-33:13))])
+          Name: (Name 33:15-33:23 Text="callback"))
         (Param 34:3-34:32
           Type: (TypeName 34:3-34:26
-            Name: (QualName 34:3-34:8 Name="Array" NameSpan=34:3-34:8)
+            Name: (QualName 34:3-34:6 Name="Map" NameSpan=34:3-34:6)
             Args: [
-              (TypeName 34:9-34:25
-                Name: (QualName 34:9-34:15 Name="Option" NameSpan=34:9-34:15)
+              (TypeName 34:7-34:13
+                Name: (QualName 34:7-34:13 Name="String" NameSpan=34:7-34:13))
+              (TypeName 34:15-34:25
+                Name: (QualName 34:15-34:20 Name="Array" NameSpan=34:15-34:20)
                 Args: [
-                  (TypeName 34:16-34:24
-                    Name: (QualName 34:16-34:24 Name="SomeType" NameSpan=34:16-34:24))])])
-          Name: (Name 34:27-34:32 Text="items"))])
-    (ConstDecl 37:1-41:7
-      Type: (FuncType 37:1-41:2
-        Reqs: (Requirements 37:3-37:34
+                  (TypeName 34:21-34:24
+                    Name: (QualName 34:21-34:24 Name="Int" NameSpan=34:21-34:24))])])
+          Name: (Name 34:27-34:32 Text="table"))
+        (Param 35:3-35:34
+          Type: (RecordType 35:3-35:27
+            Fields: [
+              (FieldType 35:4-35:15
+                Type: (TypeName 35:4-35:10
+                  Name: (QualName 35:4-35:10 Name="String" NameSpan=35:4-35:10))
+                Name: (Name 35:11-35:15 Text="name"))
+              (FieldType 35:17-35:26
+                Type: (TypeName 35:17-35:20
+                  Name: (QualName 35:17-35:20 Name="Int" NameSpan=35:17-35:20))
+                Name: (Name 35:21-35:26 Text="count"))])
+          Name: (Name 35:28-35:34 Text="record"))
+        (Param 36:3-36:32
+          Type: (TypeName 36:3-36:26
+            Name: (QualName 36:3-36:8 Name="Array" NameSpan=36:3-36:8)
+            Args: [
+              (TypeName 36:9-36:25
+                Name: (QualName 36:9-36:15 Name="Option" NameSpan=36:9-36:15)
+                Args: [
+                  (TypeName 36:16-36:24
+                    Name: (QualName 36:16-36:24 Name="SomeType" NameSpan=36:16-36:24))])])
+          Name: (Name 36:27-36:32 Text="items"))])
+    (ConstDecl 39:1-43:7
+      Type: (FuncType 39:1-43:2
+        Reqs: (Requirements 39:3-39:34
           Items: [
-            (TypeName 37:4-37:19
-              Name: (QualName 37:4-37:19 Name="UsersRepository" NameSpan=37:4-37:19))
-            (TypeName 37:21-37:33
-              Name: (QualName 37:21-37:25 Name="Fail" NameSpan=37:21-37:25)
+            (TypeName 39:4-39:19
+              Name: (QualName 39:4-39:19 Name="UsersRepository" NameSpan=39:4-39:19))
+            (TypeName 39:21-39:33
+              Name: (QualName 39:21-39:25 Name="Fail" NameSpan=39:21-39:25)
               Args: [
-                (TypeName 37:26-37:32
-                  Name: (QualName 37:26-37:32 Name="String" NameSpan=37:26-37:32))])])
+                (TypeName 39:26-39:32
+                  Name: (QualName 39:26-39:32 Name="String" NameSpan=39:26-39:32))])])
         Params: [
-          (FuncType 38:3-38:39
-            Result: (TypeName 38:3-38:26
-              Name: (QualName 38:3-38:6 Name="Map" NameSpan=38:3-38:6)
+          (FuncType 40:3-40:39
+            Result: (TypeName 40:3-40:26
+              Name: (QualName 40:3-40:6 Name="Map" NameSpan=40:3-40:6)
               Args: [
-                (TypeName 38:7-38:13
-                  Name: (QualName 38:7-38:13 Name="String" NameSpan=38:7-38:13))
-                (TypeName 38:15-38:25
-                  Name: (QualName 38:15-38:20 Name="Array" NameSpan=38:15-38:20)
+                (TypeName 40:7-40:13
+                  Name: (QualName 40:7-40:13 Name="String" NameSpan=40:7-40:13))
+                (TypeName 40:15-40:25
+                  Name: (QualName 40:15-40:20 Name="Array" NameSpan=40:15-40:20)
                   Args: [
-                    (TypeName 38:21-38:24
-                      Name: (QualName 38:21-38:24 Name="Int" NameSpan=38:21-38:24))])])
+                    (TypeName 40:21-40:24
+                      Name: (QualName 40:21-40:24 Name="Int" NameSpan=40:21-40:24))])])
             Params: [
-              (TypeName 38:30-38:33
-                Name: (QualName 38:30-38:33 Name="Int" NameSpan=38:30-38:33))
-              (TypeName 38:35-38:38
-                Name: (QualName 38:35-38:38 Name="Int" NameSpan=38:35-38:38))])
-          (TypeName 39:3-39:31
-            Name: (QualName 39:3-39:9 Name="Option" NameSpan=39:3-39:9)
+              (TypeName 40:30-40:33
+                Name: (QualName 40:30-40:33 Name="Int" NameSpan=40:30-40:33))
+              (TypeName 40:35-40:38
+                Name: (QualName 40:35-40:38 Name="Int" NameSpan=40:35-40:38))])
+          (TypeName 41:3-41:31
+            Name: (QualName 41:3-41:9 Name="Option" NameSpan=41:3-41:9)
             Args: [
-              (TypeName 39:10-39:30
-                Name: (QualName 39:10-39:30 Name="SomeVeryLongTypeName" NameSpan=39:10-39:30))])
-          (TypeName 40:3-40:18
-            Name: (QualName 40:3-40:9 Name="Option" NameSpan=40:3-40:9)
+              (TypeName 41:10-41:30
+                Name: (QualName 41:10-41:30 Name="SomeVeryLongTypeName" NameSpan=41:10-41:30))])
+          (TypeName 42:3-42:18
+            Name: (QualName 42:3-42:9 Name="Option" NameSpan=42:3-42:9)
             Args: [
-              (TypeName 40:10-40:17
-                Name: (QualName 40:10-40:17 Name="Another" NameSpan=40:10-40:17))])])
-      Name: (Name 41:3-41:7 Text="long"))]
+              (TypeName 42:10-42:17
+                Name: (QualName 42:10-42:17 Name="Another" NameSpan=42:10-42:17))])])
+      Name: (Name 43:3-43:7 Text="long"))]
   Comments: [])

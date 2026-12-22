@@ -1,0 +1,20 @@
+import Routes (Route, Counter)
+import go "fmt" as Fmt
+
+Route<[Counter]> counting() {
+  Route(path = "/count", answer = (name) -> "${name} ${Counter.next()}")
+}
+
+Route<[]> greeting() {
+  Route(path = "/hello", answer = (name) -> "hello ${name}")
+}
+
+main[Go]() {
+  (answers, count) = runState(1, () -> match Functor.map(["a", "b"], (name) ->
+    Routes.answer(counting(), name)
+  ) {
+    Counter.next() -> State.modify((n) -> (n, n + 1))
+  })
+  _ = try(() -> Fmt.Println("${answers} ${count} ${Routes.answer(greeting(), "you")}"))
+  ()
+}

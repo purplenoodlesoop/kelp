@@ -40,13 +40,7 @@ String encodeTask(Task task) {
 
 Task decodeTask[Fail<String>](String line) {
   match String.split(line, "\t") {
-    [
-      id,
-      created,
-      due,
-      completed,
-      title
-    ] -> Todo.Task(
+    [id, created, due, completed, title] -> Todo.Task(
       id = Int.parse(id) |> orFail("the number is not a number"),
       title = unescape(title),
       created = decodeTime(created),
@@ -79,9 +73,8 @@ String escape(String text) {
 /// The reverse of `escape`. Undoing one replacement after another would read `\\t` wrongly, so the
 /// text is first cut at the escaped backslashes.
 String unescape(String text) {
-  parts = Functor.map(
-    String.split(text, "\\\\"),
-    (part) -> part |> String.replace("\\t", "\t") |> String.replace("\\n", "\n")
+  parts = Functor.map(String.split(text, "\\\\"), (part) ->
+    part |> String.replace("\\t", "\t") |> String.replace("\\n", "\n")
   )
   String.join(parts, "\\")
 }

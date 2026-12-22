@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,61 @@ func formatString(t testing.TB, m *Module) string {
 	return b.String()
 }
 
+// withoutBraces removes from a tree the one thing the formatter may change:
+// the braces of a block that is a single expression after "->" or "=".
+func withoutBraces(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			withoutBraces(v.Elem())
+		}
+	case reflect.Slice:
+		for i := 0; i < v.Len(); i++ {
+			withoutBraces(v.Index(i))
+		}
+	case reflect.Struct:
+		var field string
+		switch x := v.Addr().Interface().(type) {
+		case *Lambda, *PatternArm, *OpArm, *ElseArm:
+			field = "Body"
+		case *ConstDecl, *BindStmt, *FieldInit:
+			field = "Value"
+		case *Arg:
+			if x.Name != nil {
+				field = "Value"
+			}
+		}
+		if field != "" {
+			e := v.FieldByName(field)
+			_, bind := v.Addr().Interface().(*BindStmt)
+			keep := bind && holdsLambda(e.Interface()) // see formatter.boundBody
+			for {
+				b, ok := e.Interface().(*Block)
+				if !ok || len(b.Stmts) > 0 || keep {
+					break
+				}
+				e.Set(reflect.ValueOf(b.Result))
+			}
+		}
+		for i := 0; i < v.NumField(); i++ {
+			if v.Type().Field(i).IsExported() && v.Type().Field(i).Type != spanType {
+				withoutBraces(v.Field(i))
+			}
+		}
+	}
+}
+
+// holdsLambda reports whether x is a block that is only a lambda, possibly
+// in more braces.
+func holdsLambda(x any) bool {
+	b, ok := x.(*Block)
+	if !ok || len(b.Stmts) > 0 {
+		return false
+	}
+	_, ok = b.Result.(*Lambda)
+	return ok || holdsLambda(b.Result)
+}
+
 // commentTexts lists the comments of m in order.
 func commentTexts(m *Module) []string {
 	var out []string
@@ -28,9 +84,10 @@ func commentTexts(m *Module) []string {
 }
 
 // checkFormat asserts the formatter's contract on a diagnostic-free
-// module: the output parses without diagnostics, to the same tree (Dump
-// without spans, comments included), with the same comments in the same
-// order, and formatting it again changes nothing. It returns the output.
+// module: the output parses without diagnostics, to the same tree up to
+// redundant braces (Dump without spans, comments included). It changes m by
+// removing those braces. The comments are the same, in the same order, and
+// formatting the output again changes nothing. It returns the output.
 func checkFormat(t *testing.T, name string, m *Module) string {
 	t.Helper()
 	out := formatString(t, m)
@@ -39,13 +96,16 @@ func checkFormat(t *testing.T, name string, m *Module) string {
 		t.Errorf("%s: formatted output does not parse:\n%s\n%s", name, formatDiags(ds), out)
 		return out
 	}
+	withoutBraces(reflect.ValueOf(m))
+	again := formatString(t, m2)
+	withoutBraces(reflect.ValueOf(m2))
 	if a, b := dumpString(t, m, false), dumpString(t, m2, false); a != b {
 		t.Errorf("%s: formatting changed the tree\n%s\nformatted:\n%s", name, firstDiff(a, b), out)
 	}
 	if a, b := strings.Join(commentTexts(m), "\n"), strings.Join(commentTexts(m2), "\n"); a != b {
 		t.Errorf("%s: formatting changed the comments\nbefore:\n%s\nafter:\n%s", name, a, b)
 	}
-	if again := formatString(t, m2); again != out {
+	if again != out {
 		t.Errorf("%s: formatting is not idempotent\n%s", name, firstDiff(out, again))
 	}
 	return out
@@ -164,6 +224,53 @@ func longLines(s string) []string {
 	return out
 }
 
+// TestFormatLayout checks the layout rules of doc/decisions-syntax.md on
+// what a person would write: the file is in canonical form.
+func TestFormatLayout(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("testdata", "format", "layout.kelp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, ds := Parse("layout.kelp", src)
+	if len(ds) > 0 {
+		t.Fatal(formatDiags(ds))
+	}
+	if out := checkFormat(t, "layout.kelp", m); out != string(src) {
+		t.Errorf("layout.kelp is not in canonical form\n%s\ngot:\n%s", firstDiff(string(src), out), out)
+	}
+}
+
+// TestFormatBraces: braces around a single expression go after "->" and "=",
+// and stay where they hold a comment or steps, or mean something.
+func TestFormatBraces(t *testing.T) {
+	for in, want := range map[string]string{
+		"f = (x) -> { x }":             "f = (x) -> x",
+		"f = (x) -> { { { x } } }":     "f = (x) -> x",
+		"f = { x }":                    "f = x",
+		"f = (x) -> { () }":            "f = (x) -> ()",
+		"f = U(a = { x })":             "f = U(a = x)",
+		"f = (a = { x })":              "f = (a = x)",
+		"f = match x { A -> { 1 } }":   "f = match x {\n    A -> 1\n  }",
+		"f = match x { else -> {1} }":  "f = match x {\n    else -> 1\n  }",
+		"f = match x { E.o() -> {1} }": "f = match x {\n    E.o() -> 1\n  }",
+		"f = U({ x })":                 "f = U({ x })",        // not U(x), which is short for U(x = x)
+		"f = { (x) -> f(x) }":          "f = { (x) -> f(x) }", // the f inside is an outer one
+		"f = { x }.a":                  "f = { x }.a",
+		"f = (x) -> { x } |> g":        "f = (x) -> { x } |> g",
+		"f = (x) -> {\n// why\nx }":    "f = (x) -> {\n    // why\n    x\n  }",
+		"f = (x) -> { y = x\ny }":      "f = (x) -> {\n    y = x\n    y\n  }",
+	} {
+		m, ds := Parse("b.kelp", []byte("g() {\n  "+in+"\n  f\n}\n"))
+		if len(ds) > 0 {
+			t.Errorf("%s: %s", in, formatDiags(ds))
+			continue
+		}
+		if out, want := checkFormat(t, "b.kelp", m), "g() {\n  "+want+"\n  f\n}\n"; out != want {
+			t.Errorf("%s:\ngot:\n%s\nwant:\n%s", in, out, want)
+		}
+	}
+}
+
 // TestFormatWidth: every construct that may be printed on one line is
 // printed so only when the line fits in formatWidth (100) columns, and is
 // broken otherwise. Each case has an input whose one-line form is exactly
@@ -182,12 +289,12 @@ func TestFormatWidth(t *testing.T) {
 		{"if branches", func(n int) string {
 			return "Int f(Bool c) {\n  if c { " + pad(n) + " } else { 2 }\n}\n"
 		}, 100 - len("  if c {  } else { 2 }")},
-		{"lambda body block", func(n int) string {
-			return "f() {\n  g = (x) -> { " + pad(n) + " }\n  ()\n}\n"
-		}, 100 - len("  g = (x) -> {  }")},
-		{"match arm body block", func(n int) string {
-			return "Int f(Int v) {\n  match v {\n    0 -> { " + pad(n) + " },\n    else -> 1\n  }\n}\n"
-		}, 100 - len("    0 -> {  },")},
+		{"lambda body", func(n int) string {
+			return "f() {\n  g = (x) -> " + pad(n) + "\n  ()\n}\n"
+		}, 100 - len("  g = (x) -> ")},
+		{"match arm body", func(n int) string {
+			return "Int f(Int v) {\n  match v {\n    0 -> " + pad(n) + ",\n    else -> 1\n  }\n}\n"
+		}, 100 - len("    0 -> ,")},
 		{"arguments", func(n int) string {
 			return "f() {\n  g(a, " + pad(n) + ")\n}\n"
 		}, 100 - len("  g(a, )")},
