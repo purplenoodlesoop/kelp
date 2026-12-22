@@ -183,7 +183,8 @@ func (w *cellWalk) expr(x core.Expr, place int) {
 }
 
 // hasTasks reports whether Kelp code may run in more than one goroutine:
-// something requires Async, or Go is given a function that performs effects.
+// something requires Async, Go is given a function that performs effects, or the
+// program is a library.
 // That is what sets rt.Tasks too. In code that is still polymorphic a function
 // whose requirements are a variable may perform any effect. A function that is a
 // field of an unnamed struct, or the result of another function, can require only
@@ -247,6 +248,9 @@ func (r *reducer) hasTasks() bool {
 		for _, m := range in.Methods {
 			look(m.Body)
 		}
+	}
+	for _, q := range r.in.Roots {
+		found = found || q.Name == core.LibraryStart // Go calls it from any goroutine
 	}
 	r.tasks = &found
 	return found
