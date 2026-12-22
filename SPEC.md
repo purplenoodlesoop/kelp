@@ -359,7 +359,8 @@ Further rules:
   fields. `opaque` is written only as `opaque type`, before either form of
   declaration, `opaque type Token = Session(String) | Key(String)`. `opaque` may be combined with a private name, `opaque type
   _Email(String)`; the combination is redundant, since a private type is not
-  visible at all.
+  visible at all. The fields of an opaque type may mention a private type,
+  `opaque type Token(_Secret value)`, since they are not visible either.
 - An alias may name a set of requirements, `type App = [UsersRepository,
   Fail<String>, Go]`, and be used inside requirement brackets:
   `[App, Show<a>]`. A requirement alias holds effects only and may take type parameters.
@@ -403,8 +404,10 @@ Req    ::= Name | Name<Type, ...> | var
   written, as for a declaration. `b fn[UsersRepository](a)` may perform that
   effect. A lower-case name in the brackets is an effect row variable: a
   function that performs whatever its argument performs names one in both
-  places, `f<b> map[r](f<a> value, b fn[r](a) change)`. A pure function may be
-  given where one with requirements is expected. A function type's brackets
+  places, `f<b> map[r](f<a> value, b fn[r](a) change)`. A function may be
+  given where one with more requirements is expected, so a pure one fits
+  everywhere and `fn[Go]` fits `fn[Go, Async]`; this holds for function types
+  nested in parameters and results too. A function type's brackets
   list effects and a row variable, not class constraints.
 - A record has no duplicate labels. Effect rows use scoped labels: duplicates are allowed and a handler removes the innermost matching one
   (section 7, "Several effects of one name").
@@ -522,7 +525,8 @@ Further rules:
   `sign`; `Integral` adds `%`; `Fractional` holds what only floats have;
   `Bounded` gives a type's minimum and maximum.
 - An integer literal whose type is otherwise unconstrained defaults to `Int`,
-  and only when its constraints are all among `Num`, `Eq`, `Ord` and `Show`;
+  and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`
+  and `Show`;
   otherwise a type must be stated. A float literal whose type is otherwise
   unconstrained is `Float`.
 - A literal too large for its type is a compile error when the type is
@@ -736,7 +740,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 | Go | Kelp |
 |---|---|
 | `string`, `bool`, `float64` | `String`, `Bool`, `Float` |
-| `int`, `int64` | `Int`; inside a slice or map, Go's `int` is the distinct type `Go.Int` |
+| `int`, `int64` | `Int`; inside a slice or map or behind a pointer, Go's `int` is the distinct type `Go.Int` |
 | `int32` | `Int32` |
 | other numeric types | by width (below) |
 | complex numbers | `Go.Complex` (opaque) |
@@ -754,7 +758,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 
 - Numbers map by width: `byte` is `Byte`, `rune` is `Char`, `uint` is
   `UInt64`, `float32` is `Float32`, and so on; `Go.Int` and `Go.UInt` stand
-  for `int` and `uint` inside containers.
+  for `int` and `uint` inside containers and behind pointers.
 - An untyped Go constant adapts like a Kelp literal.
 - A Go named type whose underlying type is a number has arithmetic,
   comparison and literals, so `5 * Time.Second` works; `Time.Duration(5)`
@@ -1186,7 +1190,7 @@ bugs; nothing is left to a final hardening pass.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Vertical slice (section 11) | Done |
-| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, function types with `fn`, operations and methods called through their effect or class, one form for products, in parentheses, with `...` for the rest, variants separated by `|`, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
+| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; `unreachable`; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, function types with `fn`, operations and methods called through their effect or class, one form for products, in parentheses, with `...` for the rest, variants separated by `|`, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
