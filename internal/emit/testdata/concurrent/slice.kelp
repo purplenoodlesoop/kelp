@@ -1,0 +1,20 @@
+// As deeper.kelp, with functions that Go gets inside a slice.
+
+import Std.Array
+import Std.Go
+import go "example.org/t/help" as Help
+
+effect Counter {
+  Int next()
+}
+
+functionsInASlice[Go, Test]() {
+  often = () -> Foldable.forEach(Array.range(0, 5000), (_) -> {
+    _ = Counter.next()
+    ()
+  })
+  (_, n) = runState(0, () -> match Help.RunAllAtOnce(Go.arrayToSlice(Array.repeat(often, 16))) {
+    Counter.next() -> State.modify((n) -> (n, n + 1))
+  })
+  Test.assertEqual(80000, n)
+}

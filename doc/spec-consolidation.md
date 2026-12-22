@@ -991,3 +991,17 @@ Settled while building it:
 `crypto/x509`. One it makes has a name, a time and an ECDSA key on P-256, and no
 extensions, not even the host's name, since it is for clients that pin its bytes.
 A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
+
+## Other programs, 2026-12-22
+
+`Lib.Command` runs programs over Go's `os/exec`, never through a shell, as the
+effect `Commands` with one operation. Settled while building it:
+
+1. A program that ends by itself is an `Output` whatever its status. `outputOf`
+   makes another status than 0 a failure with the last five lines of its errors.
+2. More standard output than the limit, 1 MiB unless the command says otherwise,
+   ends the program and is an error: half an answer would read as a whole one. Of
+   standard error the last 64 KiB are kept.
+3. A command shows without its input, which may be a secret.
+4. A cancelled program gets SIGTERM, and is killed after 5 seconds.
+5. One that ended well and left another running with its output open has ended well.
