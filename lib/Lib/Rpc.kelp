@@ -105,12 +105,22 @@ Route<r> unary[Message<q>, Described<q>, Message<a>, Described<a>](
   Unary<q, a> method,
   a fn[Go, Async, Fail<RpcError>, r](Call, q) answer
 ) {
+  unaryBytes(method, (call, request) -> Protobuf.encode(answer(call, _request(request))))
+}
+
+/// `unary` for a server that reads and writes the messages itself, such as one that hands them to
+/// the task that owns its state. The bytes are those of the method's messages, also when the caller
+/// speaks JSON.
+Route<r> unaryBytes[Described<q>, Described<a>](
+  Unary<q, a> method,
+  Bytes fn[Go, Async, Fail<RpcError>, r](Call, Bytes) answer
+) {
   Schema<q> asked = Described.schema()
   Schema<a> given = Described.schema()
   Route(
     path = method.path,
     forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
-    answer = _One((call, request) -> Protobuf.encode(answer(call, _request(request))))
+    answer = _One(answer)
   )
 }
 
@@ -120,14 +130,22 @@ Route<r> streaming[Message<q>, Described<q>, Message<a>, Described<a>](
   Streaming<q, a> method,
   fn[Go, Async, Fail<RpcError>, r](Call, q, fn[Go, Async, Fail<RpcError>](a)) answer
 ) {
+  streamingBytes(method, (call, request, send) ->
+    answer(call, _request(request), (message) -> send(Protobuf.encode(message)))
+  )
+}
+
+/// `streaming` for a server that reads and writes the messages itself.
+Route<r> streamingBytes[Described<q>, Described<a>](
+  Streaming<q, a> method,
+  fn[Go, Async, Fail<RpcError>, r](Call, Bytes, fn[Go, Async, Fail<RpcError>](Bytes)) answer
+) {
   Schema<q> asked = Described.schema()
   Schema<a> given = Described.schema()
   Route(
     path = method.path,
     forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
-    answer = _Many((call, request, send) ->
-      answer(call, _request(request), (message) -> send(Protobuf.encode(message)))
-    )
+    answer = _Many(answer)
   )
 }
 

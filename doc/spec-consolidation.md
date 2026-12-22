@@ -1060,3 +1060,9 @@ codes over `rsc.io/qr`. Settled while building them:
 `Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
 `FileError`, and finds users by name. `Lib.Terminal` says whether there is a
 terminal and reads a line that it does not show.
+## Routes of bytes, 2026-12-22
+
+`Rpc.unaryBytes` and `Rpc.streamingBytes` answer a method with the bytes of its
+messages, for a server that hands them on to the task which owns its state and
+reads them there. `unary` and `streaming` are written with them. A caller that
+speaks JSON is served all the same, so the types of the method are still asked for.
