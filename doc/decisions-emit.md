@@ -49,7 +49,7 @@ builds change is in "Release builds" and "Release builds and other goroutines".
 - A channel cannot be converted to another element type. Where code knows only part of the type (Boxing, above) it is carried under the wrong Go type, its real one is written down while the channel exists, and channel operations look it up (`rt/chan.go`).
 - A send that meets a close returns `False` by recovering Go's panic. Go's race detector reports such a pair, so a build with it closes a channel only when the sends under way have left (`rt/chan_race.go`).
 - `Task.timeout` does not put its deadline into the Go context: a Go function could then fail by itself just before the time is up, and the result would be a matter of chance.
-- A function passed to Go that performs effects is called through `rt.FromGo`. A function that performs none crosses as it is.
+- A function passed to Go that performs effects is called through `rt.FromGo`. One that may fail has a single handler of `Fail<Go.Error>` for all its calls (`rt.CrossFailing`), and the error travels in the panic, so that a call allocates nothing. This is right because a function value takes its handlers from its caller: what a call runs raises to that call. A function that performs none crosses as it is.
 - A context for a new scope or task holds one `Async` handler: the ones it replaces are dropped, so a task that starts its successor does not pass on more each time.
 - Standard input is read in the background. A reader that is cancelled leaves what arrives for the next one.
 - A test that requires `Async` is cancelled when its time is up and has five seconds to clean up before it is abandoned.
@@ -141,7 +141,7 @@ channels, callbacks from Go and handlers around them, under the race detector.
 - Integer arithmetic wraps; `/` and `%` truncate toward zero. A Float product is converted explicitly, so that Go never fuses it with an addition and every build rounds alike.
 - A literal at a type known only at run time is checked against its range there, and a failure reports the literal's position. Where Go's type parameter is one of the common number types the check is a comparison, otherwise it recovers the instance's failure (`rt.Literal`).
 - Floats show in the shortest form that reads back, with `.0` when that would look like an integer. `rt.Show` prints values as Kelp source: `User(name = "Ann", age = 3)`, `(age = 3, name = "Ann")`, `[Some(1), None]`.
-- A crash prints `error: <file>:<line>: <message>` on standard error and exits with status 1. The location is the innermost line of the program on the stack, relative to the project; `unreachable` and literals out of range know their exact position and print the column too. A panic raised by Go code prints `panic: ` before its message, and its Go stack. A program that a signal ended exits with 128 plus the number of the signal and prints nothing.
+- A crash prints `error: <file>:<line>: <message>` on standard error and exits with status 1. The location is the innermost line of the program on the stack, relative to the project; `unreachable` and literals out of range know their exact position and print the column too. A panic raised by Go code prints `panic: ` before its message, and its Go stack. A program that a signal ended prints nothing and dies by that signal, sent to itself with its default action restored; process 1, to which the kernel does not deliver it, exits with 128 plus its number. `kelp run` exits with the status a shell would show.
 - A crash inside a test fails the test with the same text, and the test's own span.
 - `rt.Equal` compares opaque Go values with `==` when their type is comparable and with `reflect.DeepEqual` otherwise; functions are never equal.
 - Floats show exponents as Kelp writes them, `1e21` and `1.5e-7`. The literal `-0.0` is `rt.NegativeZero()`, since the Go constant `-0.0` is 0.
@@ -151,3 +151,10 @@ channels, callbacks from Go and handlers around them, under the race detector.
 - `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
 - `Hash.hash` depends on the value and the seed only. A value of several parts hashes one part with the hash of the one before as the seed.
 - `using` runs its release in a scope of its own that nothing cancels (`rt/using.go`). When both the use and the release fail, the first failure goes on, unless it was only a cancellation.
+
+## Libraries
+
+- The checker writes the start function of a library in core (`internal/check/library.go`): a call of `library` with a `serve` that hands each operation to the runtime with `Publish`, as a Kelp function passed to Go, and then waits. So the boundary, the handlers that cross, and the release optimizer are those of any function passed to Go, and nothing else knows of libraries.
+- Each function of the package loads one atomic pointer to the struct of the operations and calls through it (`rt.Library.Get`). `library` runs on a goroutine of its own, so the first caller is not tied to it.
+- The package has its own copy of the runtime, as every program has. Two libraries in one process share nothing.
+- The header is written by the compiler, because `go build -buildmode=c-archive` puts only the functions of package main in its own. cgo compiles the exported functions against it, so the two cannot differ. Parameters of text are `const char *`, for which cgo needs a typedef.

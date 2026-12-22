@@ -73,14 +73,14 @@ func TestCaseSources(t *testing.T) {
 			if tc.Lib != "" || tc.Command == "doc" || tc.Command == "deps" {
 				t.Skip("needs the driver's source roots; TestEndToEnd checks it")
 			}
-			if importsWrapper(t, dir) {
-				t.Skip("uses a wrapper of lib/, a source root of the driver; TestEndToEnd checks it")
-			}
 			if tc.Project == "examples/http" {
 				t.Skip("needs a third-party module; TestExamples checks it")
 			}
 			if tc.Project != "" {
 				dir = filepath.Join(root, tc.Project)
+			}
+			if importsWrapper(t, dir) {
+				t.Skip("uses a wrapper of lib/, a source root of the driver; TestEndToEnd checks it")
 			}
 			importer := importer
 			if gos, _ := filepath.Glob(filepath.Join(dir, "*", "*.go")); len(gos) > 0 && tc.Project == "" {

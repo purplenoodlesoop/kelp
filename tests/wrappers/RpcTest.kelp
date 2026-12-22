@@ -1,5 +1,6 @@
 // Lib.Rpc against grpc-go and connect-go, and against itself.
 
+import Lib.Certificate
 import Lib.Ip (Endpoint)
 import Lib.Protobuf (ProtobufError)
 import Lib.Rpc (Address, Connection, Limits, Listen, Options, RpcError, Security, Status)
@@ -11,7 +12,7 @@ import Std.Map (Map)
 import Std.String
 import Std.Task
 import Std.Test
-import Std.Time
+import Std.Time (Clock)
 import go "example.org/wrappers/peer" as Peer
 import go "os" as Os
 import Everything (Everything, Inner)
@@ -491,6 +492,33 @@ a orFail[Fail<RpcError>](Result<RpcError, a> result) {
   }
 }
 
+// Many at once, so that the ends of client, server and connection come in any order.
+aDeadlineIsTheReasonWhateverEndsTheCall[Test, Go, Async]() {
+  besideGo("", (server) -> {
+    result = try(() -> connected(local(server.Port), Plaintext, (connection) -> {
+      soon = Options(...options, deadline = Some(Time.milliseconds(100)))
+      ends = Task.all(Array.range(0, 400), 100, (n) ->
+        if n % 2 == 0 {
+          statusOf(() -> Rpc.call(connection, Everything.talkFail, Inner(value = 100), soon).value)
+        } else {
+          (ended, _) = numbers(connection, 7, soon)
+          statusOf(() -> {
+            orFail(ended)
+            0
+          })
+        }
+      )
+      Test.assertEqual([], Array.filter(ends, (end) -> end != Err(DeadlineExceeded)))
+      // The same when a caller's own time is up, which is no failure of the call.
+      left = Task.all(Array.range(0, 200), 100, (_) -> Task.timeout(Time.milliseconds(50), () ->
+        try(() -> Rpc.call(connection, Everything.talkFail, Inner(value = 100), options))
+      ))
+      Test.assertEqual([], Array.filter(left, (end) -> end != None))
+    }))
+    Test.assertEqual(Ok(()), result)
+  })
+}
+
 leavingAStreamEndsIt[Test, Go, Async]() {
   besideGo("", (server) -> {
     result = try(() -> connected(local(server.Port), Plaintext, (connection) ->
@@ -662,6 +690,23 @@ theCertificateDecides[Test, Go, Async]() {
         Test.assertEqual(Ok("hi"), statusOf(() -> say(local(server.Port), Pinned(certificate))))
       )
     }
+  })
+}
+
+aCertificateOfOurOwnIsPinned[Test, Go, Async]() {
+  inFolder((folder) -> {
+    now = Time.runClock(() -> Clock.now())
+    made = Certificate.selfSigned("island", now, Time.hours(1))
+    write = (String name, String text) ->
+      sure(() -> Os.WriteFile("${folder}/${name}", Go.stringToBytes(text), 0o600))
+    write("cert.pem", Certificate.format(made.certificate))
+    write("key.pem", expose(made.privateKey))
+    endpoint = freeEndpoint()
+    listen = Tls(endpoint, certificateFile = "${folder}/cert.pem", keyFile = "${folder}/key.pem")
+    beside(listen, Rpc.defaults, Chan.make(1), (_) -> {
+      security = Pinned(Certificate.toDer(made.certificate))
+      Test.assertEqual(Ok("hi"), statusOf(() -> say(local(endpoint.port), security)))
+    })
   })
 }
 

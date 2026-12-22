@@ -93,6 +93,26 @@ func Certificate(folder string) ([]byte, error) {
 	)
 }
 
+// Describe says what a certificate and its key in PEM are, or how they do not
+// fit.
+func Describe(certificate, key string) (string, error) {
+	pair, err := tls.X509KeyPair([]byte(certificate), []byte(key))
+	if err != nil {
+		return "", err
+	}
+	c := pair.Leaf
+	public, ok := c.PublicKey.(*ecdsa.PublicKey)
+	if !ok || c.SerialNumber.Sign() <= 0 || c.SerialNumber.BitLen() > 63 {
+		return "", errors.New("another key or serial number")
+	}
+	if err := c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("v%d %s by %s, %s on %s, %s to %s, %d extensions", c.Version, c.Subject, c.Issuer,
+		c.SignatureAlgorithm, public.Curve.Params().Name, c.NotBefore.Format(time.RFC3339), c.NotAfter.Format(time.RFC3339),
+		len(c.Extensions)), nil
+}
+
 func dial(address string, secure bool) (*grpc.ClientConn, error) {
 	c := insecure.NewCredentials()
 	if secure {
@@ -474,7 +494,7 @@ func Serve(folder string) (*Server, error) {
 		}
 		options = append(options, grpc.Creds(c))
 	}
-	s := &Server{uint16(listener.Addr().(*net.TCPAddr).Port), grpc.NewServer(options...), make(chan string, 16)}
+	s := &Server{uint16(listener.Addr().(*net.TCPAddr).Port), grpc.NewServer(options...), make(chan string, 1000)}
 	wire.RegisterTalkServer(s.server, talk{left: s.left})
 	go s.server.Serve(listener)
 	return s, nil

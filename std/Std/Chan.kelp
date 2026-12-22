@@ -1,5 +1,7 @@
 /// Channels: how tasks hand values to each other and wait for each other.
 
+import Std.Time (Duration)
+
 // The types Chan, Receive, Send and Case are declared by the compiler
 // (types.Builtins): the first three are Go's `chan`, `<-chan` and `chan<-`. The
 // natives are in rt/chan.go.
@@ -61,6 +63,13 @@ Case<b> onSend[Sink<c>](c<a> channel, a value, b fn(Bool) result) {
   _onSend(_sink(channel), value, result)
 }
 
+/// The case of this much time going by since the `select` began: a task that waits for a message or
+/// for the next thing it has to do. `Task.timeout` around a `receive` is no substitute, since the
+/// time can be up just after a value was taken from the channel, and then the value is lost.
+Case<b> onTimeout(Duration duration, b fn() result) {
+  _onTimeout(duration, result)
+}
+
 instance Source<Chan> {
   receiving(channel) { _receiving(channel) }
 }
@@ -95,3 +104,4 @@ b _receive[Async](Receive<a> channel, b fn(a) some, b fn() none)
 _close[Async](Send<a> channel)
 Case<b> _onReceive(Receive<a> channel, b fn(a) some, b fn() none)
 Case<b> _onSend(Send<a> channel, a value, b fn(Bool) result)
+Case<b> _onTimeout(d duration, b fn() result)

@@ -90,10 +90,11 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
   `File.writeBytes` for the rest; `File.info` follows links), needs `Go` and
   `Fail<FileError>`: `File.readBytes`, `File.writeBytes`, `File.read`, `File.write`,
   `File.replace` (never half written: for state that must not be lost),
-  `File.append`, `File.list`, `File.info`, `File.createFolder`, `File.remove`,
-  `File.temporary`, `File.errorMessage`. New files have the usual permissions;
-  setting others, renaming, streaming and walking a tree are for a wrapper over
-  Go's `os`.
+  `File.writePrivate` and `File.createPrivateFolder` (only the owner can read: for
+  keys), `File.append`, `File.list`, `File.info`, `File.createFolder`,
+  `File.remove`, `File.temporary`, `File.errorMessage`. Other new files have the
+  usual permissions; setting others, renaming, streaming and walking a tree are
+  for a wrapper over Go's `os`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()`, handled by
   `Time.runClock`; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
   `Time.hours`, `Time.toMilliseconds`, `Time.elapsed`, `Time.add`,
@@ -179,7 +180,8 @@ Instant noonOn(Date date) {
   `Task.all`, `Task.race`, `Task.timeout`, `Task.sleep`, `Task.attempt`,
   `Task.withContext` (`concurrency.md`).
 - `Std.Chan`: `Chan.make`, `Chan.send`, `Chan.receive`, `Chan.close`,
-  `Chan.forEach`, `Chan.select`, `Chan.onReceive`, `Chan.onSend`.
+  `Chan.forEach`, `Chan.select`, `Chan.onReceive`, `Chan.onSend`,
+  `Chan.onTimeout`.
 - `Std.Json`: `Json.encode`, `Json.decode`, `Json.encodeWith`,
   `Json.decodeWith`, `Json.defaults`, `Json.snakeCase`, `Json.errorMessage`
   (`json-and-log.md`).

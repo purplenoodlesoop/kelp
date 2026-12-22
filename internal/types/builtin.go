@@ -139,6 +139,9 @@ var (
 // OptionName is the type Option of the prelude.
 var OptionName = prelude("Option")
 
+// ResultName is the type Result of the prelude.
+var ResultName = prelude("Result")
+
 // GoSpecials are the declarations of Std.Go that the checker implements
 // itself: their types say less than their documentation, and nothing calls
 // them at run time.

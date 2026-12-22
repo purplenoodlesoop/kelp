@@ -73,6 +73,7 @@
   value notListed [] : Int fn()
   value unknownMember [] : Int fn[Repo.Users.Users]()
   value unknownModule [] : Int fn()
+  value unknownWrapper [] : String fn()
   value variant [] : Repo.Users.Kind fn()
 Bad.kelp:3:25: error[E0203]: Member is a variant of the type Kind, and variants are not listed
 3 | import Repo.Users as R (Member)
@@ -101,6 +102,10 @@ Bad.kelp:22:3: error[E0200]: Nowhere is not a module, an effect or a class in sc
 22 |   Nowhere.find("1")
    |   ^~~~~~~
     note: a module is imported before it is used: import Shop.Nowhere, for the file Shop/Nowhere.kelp, gives Nowhere.name
+Bad.kelp:26:3: error[E0200]: Hex is not a module, an effect or a class in scope
+26 |   Hex.encode("1")
+   |   ^~~
+    note: import the module first: import Lib.Hex
 == Shared.kelp
   effect Shared []
     #0 Int go [] ()

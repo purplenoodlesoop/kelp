@@ -185,7 +185,8 @@ itself. This is the only implicit import and it never varies.
 A program's entry point is `main` in the module given to the compiler:
 `main[Go, Async]()`. It takes no parameters, returns nothing (its type is
 `fn()`), and may require `Go`, `Async`, both or neither. The
-entry-point signature is checked only for the entry module. `Process.arguments()` and `Process.exit(code)` give
+entry-point signature is checked only for the entry module. A library that Go
+calls begins at `library` instead (section 9, "Kelp called from Go"). `Process.arguments()` and `Process.exit(code)` give
 the program's arguments and exit status.
 
 ## 4. Declarations
@@ -677,7 +678,7 @@ effects even when they become the same Go type, as `Array<String>` and
 | `Fail<e>` | `a raise(e error)`, typed failure, declared in `Std.Prelude`. The prelude function `fail(error)` calls it | `Result<e, a> try[r](a fn[Fail<e>, r]() action)`, written in Kelp |
 | `State<s>` | `s get()`, `update(s fn(s) change)`, `b modify((b, s) fn(s) change)` (section 15, "State") | `(a, s) runState[r](s initial, a fn[State<s>, r]() action)`, native |
 | `Test` | `assert(Bool)`, `assertEqual(a, a)` (structural comparison) | The test runner |
-| `Async` | Starting and awaiting tasks (section 15) | The runtime only; a program cannot handle it itself. Any function may require it. The requirement can end only at `main`, at a test, or at a function passed to Go, each of which the runtime runs inside a scope |
+| `Async` | Starting and awaiting tasks (section 15) | The runtime only; a program cannot handle it itself. Any function may require it. The requirement can end only at `main`, at `library`, at a test, or at a function passed to Go, each of which the runtime runs inside a scope |
 
 `Async` has no operations of its own: the functions of `Task` and `Chan`
 require it (section 15).
@@ -1092,6 +1093,68 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   Go's stack.
 - Instances for Go types are covered in section 8.
 
+### Kelp called from Go
+
+A library is the handler of an effect, and what Go calls are the operations of
+that effect. The entry module of a library declares
+
+```
+effect Edge {
+  Tun.Device guard(Tun.Device device),
+  Bool setNetwork(String network)
+}
+
+a library[Go, Async, r](a fn[Edge, Go, Async, r]() serve) {
+  (result, _) = runState(home, () -> match serve() {
+    Edge.guard(device) -> guarded(device),
+    Edge.setNetwork(text) -> ...
+  })
+  result
+}
+```
+
+`kelp build --library -o edge Edge.kelp` writes the Go package `edge` with the
+functions `Guard` and `SetNetwork`. `serve` is supplied by the runtime. It lasts as
+long as the process, so the handlers around it do too, and all calls share their
+`State`. A test runs a library with a `serve` of its own, a function that performs
+the operations.
+
+- **Shape.** `library` has one parameter, `serve`, and returns what that returns. It
+  handles one effect, and may require `Go` and `Async`. Its effect rows and result
+  may also be written without variables, `library[Go, Async](fn[Edge, Go,
+  Async]() serve)`.
+- **Types.** Parameters and results are those of "Type mapping"; a value of another
+  type is taken apart first, and an operation that uses one is an error where it
+  is declared. `Int` is Go's `int64`. A tuple is several results. An operation whose result is
+  `Result<Go.Error, a>` returns `(a, error)` in Go.
+- **Start.** The first call of any function starts `library`, once. It and all
+  calls that come before `serve` is called wait. Go code that `library` itself runs
+  before `serve` must not call the package and wait for the answer: that would
+  wait for ever.
+- **Several goroutines** may call at once, and the arms run at once. `State` is atomic, as
+  for tasks. A call opens no scope of its own: tasks that an arm starts belong to the scope
+  where the match is written.
+- **Crash or abort in an operation.** The rules of functions passed to Go hold: the
+  crash is the error of an operation that returns one, and otherwise a panic in
+  the calling goroutine. An `abort` to the match around `serve` is such a crash,
+  since it cannot unwind through Go. The library runs on.
+- **End.** When `library` crashes, before `serve` or later in a task of its own, it is
+  over: cleanup runs, and every call from then on fails with "the library Edge is
+  not running" and why, as an error or a panic. So it is when `library` returns,
+  with or without having called `serve`. It is not started again. A call that is under way
+  while the library ends is cancelled like any function passed to Go.
+- **Once.** `serve` serves once: a second call of it is a crash of the library.
+- **The package** holds all its generated code, in its directory `internal`, and is
+  part of the Go module that the directory belongs to, which must require the Go
+  modules that the library uses. The directory names the package. It must be new,
+  empty, or an earlier library, which is replaced.
+- **C.** With `--c wg` the package also exports C functions, `wgSetNetwork`, for the
+  operations on text, numbers and `Bool`, and holds their header, `edge.h`, which
+  names the others too. A text is UTF-8 and ends with a zero byte; one that is returned
+  belongs to the caller, who frees it with `free`. An error is a text too,
+  given to a last parameter `char **error`. `NULL` for a text is a crash.
+  The package goes into a C archive or a shared library as any Go package does.
+
 ### Collections and conversions
 
 - Converting between a Kelp collection and a Go one copies, unless the
@@ -1294,6 +1357,8 @@ achieve, and `doc/typed-representation.md` how.
 ```
 kelp check [--json] <file-or-dir>...             type-check only
 kelp build [--release] [-o binary] <Main.kelp>   emit Go and run `go build`
+kelp build --library -o <dir> [--c <prefix>] [--release] <Module.kelp>
+                                                 write a Go package that Go, and C, can call
 kelp run <Main.kelp> [-- args]                   build and run
 kelp test [--json] [--filter name] [--seed n] <file-or-dir>...   run tests
 kelp bench [--json] [--filter name] [--benchtime t] <file-or-dir>...
@@ -1546,7 +1611,6 @@ Approved for now:
 - Instances cannot be declared for anonymous record types; declare the type.
 - Handlers have no state of their own; they use the `State` effect.
 - `Test.assertEqual` compares and prints structurally.
-- Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
 - A type parameter that is used nowhere cannot have a higher kind.
 - Local functions cannot be mutually recursive.
 - A tail call through a function value or a class constraint uses the stack.
@@ -1643,8 +1707,11 @@ failure, which `Task.attempt` does not catch.
 ### Stopping a program
 
 When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so
-cleanup runs; a second one ends the process at once. A program that a signal
-ended exits with status 128 plus the signal's number.
+cleanup runs; a second one ends the process at once. Either way the process then
+dies by the signal, as if it had not handled it: a shell shows 128 plus the
+signal's number, and a service manager sees a program that was stopped and did
+not fail. Where the signal does not end the process, as for process 1 of a
+container, it exits with that status.
 
 ### Crashes
 
@@ -1676,7 +1743,10 @@ it, and Go calls inside it receive a context that is not cancelled.
 
 Channels: `Chan.make`, `Chan.send`, `Chan.receive` (returns `None` when
 closed), `Chan.close`, `Chan.select`. `Chan.send` returns whether the value was
-sent, `False` on a closed channel. `Chan.select` is a function taking a list of cases. Go
+sent, `False` on a closed channel. `Chan.select` is a function taking a list of cases:
+`Chan.onReceive`, `Chan.onSend`, and `Chan.onTimeout(duration, result)` for a
+task that waits for a message or for the next thing it has to do. A timeout
+around `Chan.receive` could lose a value it had just taken. Go
 channels map to `Chan<a>` (section 9).
 
 ### State
@@ -1731,7 +1801,8 @@ underneath where the Go function is pure.
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a
-  `FileError`. Regular expressions are a wrapper library, not part of `Std`.
+  `FileError`, and `File.writePrivate` and `File.createPrivateFolder` make what
+  only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
   takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
   matters; `orFail(option, error)` turns the first into the second.

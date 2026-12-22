@@ -931,3 +931,59 @@ itself and why.
 3. `Time.formatIn(instant, zone)` writes an instant as RFC 3339 with the zone's
    distance from UTC, named as `dateIn` is. `Time.parse` reads the same instant
    back; a distance with seconds, as before standard time, is cut to minutes.
+
+## Points from the HTTP service, 2026-12-22
+
+Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
+that owns some state waits for a message or until a moment, and `Task.timeout`
+around `Chan.receive` can drop a message that arrives as the time runs out.
+
+## Points from running services, 2026-12-22
+
+- Section 15 ("Stopping a program"): after its cleanup a program dies by the
+  signal that stopped it. It used to exit with 128 plus the number, which
+  systemd takes for a failure.
+- Section 16: `File.writePrivate` and `File.createPrivateFolder`. A file or folder
+  that was there with wider permissions is closed to others, and of the folders
+  above, those that are missing are made private too.
+
+## JSON of addresses and keys, 2026-12-22
+
+`Lib.Ip.Ip`, `Lib.Ip.Prefix` and `Lib.X25519.PublicKey` are their usual text in
+JSON, so that a configuration's type holds them directly and a mistake is reported
+with its place, `hub.address: expected an IP address`. Private and shared keys have
+no JSON.
+
+## Kelp called from Go, 2026-12-22
+
+The owner lifted the limitation that hand-written Go cannot call Kelp, and chose the
+form of a library (section 9, "Kelp called from Go").
+
+- **Before.** Planned was an entry function that returns a record of functions,
+  `Edge library[Go, Async]() { Edge(guard = ..., setEdge = ...) }`.
+- **After.** The library is the handler of an effect: `a library[Go, Async, r](a
+  fn[Edge, Go, Async, r]() serve)`. Go calls the operations of `Edge`. The record
+  form does not exist.
+- **Why.** The functions of a returned record could not share a `State`: a field of
+  type `fn[Go]` may not perform it, and the handler would have ended before Go
+  calls. As a handler, a library needs no rule of its own for either, and a test
+  can run it.
+
+Settled while building it:
+
+1. `Result<Go.Error, a>` as the result of an operation is Go's `(a, error)`, since an
+   operation has no requirements of its own in which to say `Fail`.
+2. What a call gets while the library starts, after it has ended, and when an
+   operation crashes or aborts, and what a second call of `serve` does.
+3. A call opens no scope, so that a call on a packet allocates nothing.
+4. The package holds all its generated code and may be written into another Go
+   module than the project's.
+5. An operation that C cannot call is left out of the C functions, and the header
+   says so and why.
+
+## Certificates, 2026-12-22
+
+`Lib.Certificate` makes and reads certificates that sign themselves, over Go's
+`crypto/x509`. One it makes has a name, a time and an ECDSA key on P-256, and no
+extensions, not even the host's name, since it is for clients that pin its bytes.
+A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.

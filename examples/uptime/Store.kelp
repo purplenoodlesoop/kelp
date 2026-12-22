@@ -1,0 +1,46 @@
+/// Where the sites are kept while the service is not running.
+
+import Std.File (FileError)
+import Std.Json (JsonError)
+import Monitor (Saved)
+
+effect SiteStore {
+  Saved load(),
+  save(Saved saved)
+}
+
+type StoreError = CannotAccess(FileError) | Damaged(String path, JsonError problem)
+
+Saved nothing = Saved(nextId = 1, sites = [])
+
+/// Keeps the sites in a file of JSON; a missing file holds none.
+a runFile[Go, Fail<StoreError>, r](String path, a fn[SiteStore, r]() action) {
+  match action() {
+    SiteStore.load() -> loadFile(path),
+    SiteStore.save(saved) ->
+      mapError(() -> File.replace(path, Json.encode(saved) ++ "\n"), CannotAccess)
+  }
+}
+
+Saved loadFile[Go, Fail<StoreError>](String path) {
+  match try(() -> File.read(path)) {
+    Ok(text) -> mapError(() -> Json.decode(text), (problem) -> Damaged(path, problem)),
+    Err(File.FileNotFound(...)) -> nothing,
+    Err(error) -> fail(CannotAccess(error))
+  }
+}
+
+/// Runs the action on what is given, and returns its result with what it left.
+(a, Saved) runMemory[r](Saved initial, a fn[SiteStore, r]() action) {
+  runState(initial, () -> match action() {
+    SiteStore.load() -> State.get(),
+    SiteStore.save(saved) -> State.update((_) -> saved)
+  })
+}
+
+String errorMessage(StoreError error) {
+  match error {
+    CannotAccess(problem) -> File.errorMessage(problem),
+    Damaged(path, problem) -> "${path}: ${Json.errorMessage(problem)}"
+  }
+}

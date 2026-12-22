@@ -1,0 +1,83 @@
+// Lib.Certificate against Go's and OpenSSL's certificates, and in a server of Lib.Rpc.
+
+import Lib.Certificate (Certificate, Identity)
+import Lib.Hash
+import Lib.Hex
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.String
+import Std.Time (Instant)
+import go "example.org/wrappers/peer" as Peer
+
+Instant start = Time.fromUnix(1_700_000_000)
+
+String described[Go](Identity made) {
+  match Peer.Describe(Certificate.format(made.certificate), expose(made.privateKey)) {
+    Fail.raise(error) -> abort Go.errorMessage(error),
+    else text -> text
+  }
+}
+
+aNewCertificateHasNothingButItsName[Test, Go]() {
+  one = Certificate.selfSigned("island", start, Time.hours(24 * 3650))
+  other = Certificate.selfSigned("island", start, Time.hours(24 * 3650))
+  Test.assertEqual(
+    "v3 CN=island by CN=island, ECDSA-SHA256 on P-256, 2023-11-14T22:13:20Z to 2033-11-11T22:13:20Z, 0 extensions",
+    described(one)
+  )
+  Test.assert(one.certificate != other.certificate)
+  Test.assertEqual(
+    "tls: private key does not match public key",
+    described(Identity(...one, privateKey = other.privateKey))
+  )
+}
+
+aCertificateIsReadBack[Test, Go]() {
+  made = Certificate.selfSigned("x", start, Time.hours(1))
+  text = Certificate.format(made.certificate)
+  Test.assertEqual(Some(made.certificate), Certificate.parse(text))
+  // The key may be in the same file, and more certificates after the first.
+  Test.assertEqual(
+    Some(made.certificate),
+    Certificate.parse(expose(made.privateKey) ++ text ++ openSsl)
+  )
+}
+
+whatIsNoCertificateIsNone[Test, Go]() {
+  made = Certificate.selfSigned("x", start, Time.hours(1))
+  text = Certificate.format(made.certificate)
+  Test.assertEqual(None, Certificate.parse(""))
+  Test.assertEqual(None, Certificate.parse("island"))
+  Test.assertEqual(None, Certificate.parse(expose(made.privateKey)))
+  Test.assertEqual(None, Certificate.parse(String.slice(text, 0, 300)))
+  Test.assertEqual(
+    None,
+    Certificate.parse("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
+  )
+}
+
+openSslsCertificateIsRead[Test]() {
+  fingerprint = Functor.map(Certificate.parse(openSsl), (certificate) ->
+    Hex.encode(Hash.sha256(Certificate.toDer(certificate)))
+  )
+  Test.assertEqual(
+    Some("d86313b75be18ea630818b014fc978da7f57b83897ca3e5de748087903de3260"),
+    fingerprint
+  )
+  Test.assertEqual(
+    Some(openSsl ++ "\n"),
+    Functor.map(Certificate.parse(openSsl), Certificate.format)
+  )
+}
+
+// Made with OpenSSL 3.5 in C, for 3,650 days, without extensions.
+String openSsl = """
+  -----BEGIN CERTIFICATE-----
+  MIIBFDCBvKADAgECAgg5NCxtOyMInTAKBggqhkjOPQQDAjARMQ8wDQYDVQQDDAZp
+  c2xhbmQwHhcNMjYxMjIyMjA1MDE3WhcNMzYxMjE5MjA1MDE3WjARMQ8wDQYDVQQD
+  DAZpc2xhbmQwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQymdj9DbBaALwggPG8
+  qlGEAeLhYQpNlEmvjJuo2Xb6EbzYyiHap+317nFognU2fXfJEso6NBlZBTNeZYab
+  bVTeMAoGCCqGSM49BAMCA0cAMEQCICh//HcTaQdLZM3x6tgeTUkEO1xr5iSWaJ61
+  SZFhPtIXAiB7twX+ezPSN+UCBwFD/OiCyVhPpXbjJ8Dfjp4iJo6czA==
+  -----END CERTIFICATE-----
+  """

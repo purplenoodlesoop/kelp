@@ -30,6 +30,10 @@ Commands:
   build [-o binary] [--release] <Main.kelp>
                                      emit Go and run "go build"; --release
                                      optimizes the whole program
+  build --library -o <dir> [--c prefix] <Module.kelp>
+                                     write a Go package with the functions that
+                                     the module's library returns; --c exports
+                                     those on text, numbers and Bool to C too
   run <Main.kelp> [-- args]          build and run a program
   test [--filter name] [--timeout d] [--seed n] <file-or-dir>...
                                      run the tests of modules: those whose
@@ -96,6 +100,8 @@ type command struct {
 	name    string
 	paths   []string // check, test: files or directories; others: the main file
 	output  string   // build -o
+	library bool     // build --library
+	c       string   // build --library --c
 	check   bool     // fmt --check
 	trusted bool     // doc --trusted
 	runArgs []string // run: the program's arguments
@@ -164,6 +170,8 @@ before:
 	switch c.name {
 	case "build":
 		fs.StringVar(&c.output, "o", "", "")
+		fs.BoolVar(&c.library, "library", false, "")
+		fs.StringVar(&c.c, "c", "", "")
 	case "fmt":
 		fs.BoolVar(&c.check, "check", false, "")
 	case "test":
@@ -242,6 +250,14 @@ before:
 			c.paths = []string{"."}
 		}
 	}
+	switch {
+	case c.library && c.output == "":
+		return nil, &usageError{"build --library needs -o <dir>, the directory of the Go package"}
+	case c.c != "" && !c.library:
+		return nil, &usageError{"build --c needs --library"}
+	case c.c != "" && !cIdentifier.MatchString(c.c):
+		return nil, &usageError{fmt.Sprintf("build --c: no name in C begins with %q", c.c)}
+	}
 	if c.name == "test" {
 		switch {
 		case c.opt.Timeout < 0:
@@ -304,6 +320,10 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	case "emit":
 		ds, err = Emit(ctx, opt, c.paths[0])
 	case "build":
+		if c.library {
+			ds, err = BuildLibrary(ctx, opt, c.paths[0], c.output, c.c)
+			break
+		}
 		ds, err = Build(ctx, opt, c.paths[0], c.output)
 	case "run":
 		// Diagnostics are printed before the program's own output starts.

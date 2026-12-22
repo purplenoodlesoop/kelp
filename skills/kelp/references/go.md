@@ -123,6 +123,10 @@ calls[Test, Go]() {
 
 ## A server
 
+An application serves and fetches with the wrapper `Lib.Http` (`kelp doc
+Lib.Http`; `examples/uptime` in the Kelp repository is a whole service). What
+follows shows how such a wrapper hands Kelp functions to Go.
+
 A callback's effects become requirements of whoever hands it over, so the logic
 stays behind effects and one handler around the server serves every request.
 Go may call from several goroutines; `State` is safe for that.
@@ -190,3 +194,61 @@ serves[Test, Go]() {
 
 A Go value passes where Go wants an interface, as `recorder` does above; a Kelp
 function's parameter takes only its own type.
+
+## A library for Go and C
+
+When Go, Swift or Kotlin has the `main`, Kelp is a library: `library` handles an
+effect, and its operations are what the others call.
+
+```kelp
+import Std.Go
+import Std.String
+import go "errors" as Errors
+
+effect Names {
+  /// The number of names so far.
+  Int count(),
+  /// `(Int, error)` in Go.
+  Result<Go.Error, Int> add(String name)
+}
+
+a library[Go, Async, r](a fn[Names, Go, Async, r]() serve) {
+  (result, _) = runState(0, () -> match serve() {
+    Names.count() -> State.get(),
+    Names.add(name) -> if String.isEmpty(name) {
+      Err(Errors.New("a name has a letter"))
+    } else {
+      Ok(State.modify((n) -> (n + 1, n + 1)))
+    }
+  })
+  result
+}
+
+// A test is the caller.
+counting[Test, Go, Async]() {
+  library(() -> {
+    match Names.add("Ann") {
+      Ok(count) -> Test.assertEqual(1, count),
+      Err(error) -> unreachable(Go.errorMessage(error))
+    }
+    Test.assertEqual(1, Names.count())
+  })
+}
+```
+
+```sh
+kelp build --release --library -o names Names.kelp         # the Go package names
+kelp build --release --library -o names --c nm Names.kelp  # and nmCount, nmAdd in names/names.h
+```
+
+- Go gets `names.Count() int64` and `names.Add(string) (int64, error)`. The first
+  call starts `library`; it lives as long as the process, and with it the handlers
+  around `serve`.
+- Go may call from many goroutines at once. Shared data goes in one `State`.
+- Parameters and results are text, numbers, `Bool` and Go types, no Kelp types of
+  your own. C gets the operations on text, numbers and `Bool`.
+- A crash in an operation is its error, or a panic where it returns none. A crash
+  of `library` itself ends it for good.
+- Build it again after a change; commit the Kelp, not the package.
+- On a hot path read Go's buffers in place (`Go.bytesGet`, `Go.sliceSet`): this
+  allocates nothing.

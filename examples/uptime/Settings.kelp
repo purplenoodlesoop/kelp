@@ -1,0 +1,59 @@
+/// What the environment sets.
+
+import Lib.Ip (Endpoint)
+import Std.Int
+import Std.Time (Duration)
+
+type Settings(
+  /// UPTIME_LISTEN, `127.0.0.1:8080` by default. Whoever reaches the service can make it fetch any
+  /// address, those of the machine's own network included.
+  Endpoint listen,
+  /// UPTIME_FILE, `uptime.json` by default.
+  String file,
+  /// UPTIME_CHECKS, how many sites are checked at the same time: 8 by default.
+  Int checks,
+  /// UPTIME_TIMEOUT, after how many seconds without an answer a site is down: 10 by default.
+  Duration timeout
+)
+
+/// A variable with a value it cannot have.
+type SettingsError(String variable, String value, String expected)
+
+Settings read[Fail<SettingsError>, r](Option<String> fn[r](String) variable) {
+  Settings(
+    listen = setting(
+      variable,
+      "UPTIME_LISTEN",
+      "127.0.0.1:8080",
+      "an address and a port",
+      Ip.parseEndpoint
+    ),
+    file = getOr(variable("UPTIME_FILE"), "uptime.json"),
+    checks = setting(variable, "UPTIME_CHECKS", "8", "a number from 1", positive),
+    timeout = Time.seconds(
+      setting(variable, "UPTIME_TIMEOUT", "10", "a number of seconds from 1", positive)
+    )
+  )
+}
+
+a setting[Fail<SettingsError>, r](
+  Option<String> fn[r](String) variable,
+  String name,
+  String default,
+  String expected,
+  Option<a> fn(String) parse
+) {
+  value = getOr(variable(name), default)
+  parse(value) |> orFail(SettingsError(variable = name, value, expected))
+}
+
+Option<Int> positive(String text) {
+  match Int.parse(text) {
+    Some(number) if number > 0 -> Some(number),
+    else -> None
+  }
+}
+
+String errorMessage(SettingsError error) {
+  "${error.variable} is ${error.value}, and has to be ${error.expected}"
+}

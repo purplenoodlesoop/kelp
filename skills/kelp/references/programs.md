@@ -197,16 +197,19 @@ theOwnerPerformsTheActions[Test, Async]() {
 
 - Time is a source like any other: a task that sends `Tick`, as often as you may be
   late in noticing that a time is up. `step` finds what is due, so a deadline that
-  moves needs no care. Do not write
-  `Task.timeout(rest, () -> Chan.receive(events))` to wait for an event or a
-  deadline: when both come together, the event is received and lost.
-- A program of several modules in this shape:
+  moves needs no care. A program that is mostly idle, or has to be punctual, waits
+  for the next event or its next deadline with
+  `Chan.select([Chan.onReceive(...), Chan.onTimeout(rest, ...)])`. Do not write
+  `Task.timeout(rest, () -> Chan.receive(events))` for that: when both come
+  together, the event is received and lost.
+- Programs of several modules in this shape: `examples/uptime` in the Kelp
+  repository, a service over HTTP, and
   [kelp-island](https://github.com/island-protocol/kelp-island).
 - A caller that waits for an answer puts a channel for it into the event,
   `Ask(question, Chan<Answer> reply)`, and the owner sends the answer as an action.
 - Events wait in the channel when the owner is busy, 16 of them here; then the
   sources wait too, so memory does not grow.
 - With `Async` in `main`, the first Ctrl-C cancels the tasks, `using` releases what
-  is held, and the program exits with 130. A task notices at its next effect or Go
+  is held, and the program ends by the signal: a shell shows 130. A task notices at its next effect or Go
   call, so it can stop between two actions, not inside one. State that must survive is written by an action, with
   `File.replace`, before the action that tells anyone about it.

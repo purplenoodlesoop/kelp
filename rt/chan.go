@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unsafe"
 )
 
@@ -136,9 +137,12 @@ func N_Std_Chan__close[A any](a *H_Async, c chan<- A) struct{} {
 // Case is the Go form of Chan.Case<b>.
 type Case[B any] struct{ C *SelectCase }
 
-// SelectCase is one case of a select: receiving when Dir is SelectRecv.
+// SelectCase is one case of a select: receiving when Dir is SelectRecv. A
+// case that waits for time has no channel before the select starts.
 type SelectCase struct {
 	c      reflect.SelectCase
+	timed  bool
+	after  time.Duration
 	result func(v reflect.Value, ok bool) any
 }
 
@@ -172,6 +176,14 @@ func N_Std_Chan__onSend[A, B any](c chan<- A, value A, result func(bool) B) Case
 	}}
 }
 
+func N_Std_Chan__onTimeout[D, B any](duration D, result func() B) Case[B] {
+	return Case[B]{&SelectCase{
+		timed:  true,
+		after:  durationOf(duration),
+		result: func(reflect.Value, bool) any { return result() },
+	}}
+}
+
 // sendCase sends value, in the form the channel holds.
 func sendCase[A any](c reflect.Value, value A) reflect.SelectCase {
 	v := reflect.New(c.Type().Elem()).Elem()
@@ -184,6 +196,11 @@ func N_Std_Chan_select[B any](a *H_Async, cases []Case[B]) B {
 	cs := make([]reflect.SelectCase, len(cases))
 	for i, c := range cases {
 		cs[i] = c.C.c
+		if c.C.timed {
+			timer := time.NewTimer(c.C.after)
+			defer timer.Stop()
+			cs[i] = reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(timer.C)}
+		}
 	}
 	i, v, ok := selectCases(a, cs)
 	return Unbox[B](cases[i].C.result(v, ok))
