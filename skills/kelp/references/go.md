@@ -36,8 +36,10 @@ and effects.
   `Go.nil` passes nil.
 - A match arm `Type name` tests a Go value's type:
   `Go.Ptr<Url.Error> u -> ...`.
-- A Kelp function can be passed where Go wants a `func`. It may require `Go`,
-  and `Fail<Go.Error>` where Go expects an `error` result.
+- A Kelp function can be passed where Go wants a `func`. It may require only
+  `Go`, and `Fail<Go.Error>` where Go expects an `error` result: handle every
+  other effect inside it. A handler installed around the caller is not visible
+  in it.
 - A Go value can be passed where Go wants an interface it implements.
 - Text from Go that is not UTF-8 has the bad bytes replaced with U+FFFD.
 
@@ -101,3 +103,75 @@ calls[Test, Go]() {
   Test.assertEqual("1m30s", (90 * Time.Second).String())
 }
 ```
+
+## A server, and state that callbacks share
+
+`State` cannot reach into a callback, so what requests share lives in Go values
+behind a lock. Keep such a module apart, as a wrapper, and keep the decisions
+(routing, rules) in pure functions that the callback calls.
+
+```kelp
+import Std.Go
+import Std.Process
+import go "net/http" as Http
+import go "net/http/httptest" as Httptest
+import go "sync" as Sync
+
+type Counters(Go.Ptr<Sync.Mutex> lock, Go.Map<String, Int> counts)
+
+Counters counters[Go]() {
+  Counters(lock = Sync.Mutex(), counts = Go.arrayToMap([]))
+}
+
+Int hit[Go](Counters counters, String name) {
+  using(() -> counters.lock.Lock(), (_) -> counters.lock.Unlock(), (_) -> {
+    next = getOr(Go.mapGet(counters.counts, name), 0) + 1
+    Go.mapSet(counters.counts, name, next)
+    next
+  })
+}
+
+respond[Go](Http.ResponseWriter writer, Int status, String body) {
+  writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
+  writer.WriteHeader(status)
+  match writer.Write(Go.stringToBytes(body)) {
+    // Nothing to do when the client has gone away.
+    Fail.raise(_) -> abort (),
+    else -> ()
+  }
+}
+
+serve[Go](Counters counters, Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
+  if request.Method == "POST" {
+    respond(writer, 200, "${hit(counters, request.URL.Path)}")
+  } else {
+    respond(writer, 405, "use POST")
+  }
+}
+
+Go.Ptr<Http.ServeMux> routes[Go](Counters counters) {
+  mux = Http.NewServeMux()
+  mux.HandleFunc("/", (writer, request) -> serve(counters, writer, request))
+  mux
+}
+
+main[Go]() {
+  match Http.ListenAndServe("127.0.0.1:8080", routes(counters())) {
+    Fail.raise(error) -> abort Process.printError(Go.errorMessage(error)),
+    else -> ()
+  }
+}
+
+// `httptest` runs a server's routes without a network.
+counts[Test, Go]() {
+  shared = counters()
+  _ = hit(shared, "/a")
+  recorder = Httptest.NewRecorder()
+  routes(shared).ServeHTTP(recorder, Httptest.NewRequest("POST", "/a", Go.nil))
+  Test.assertEqual(200, recorder.Code)
+  Test.assertEqual("2", recorder.Body.String())
+}
+```
+
+A Go value passes where Go wants an interface, as `recorder` does above; a Kelp
+function's parameter takes only its own type.

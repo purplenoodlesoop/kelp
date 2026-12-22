@@ -19,7 +19,8 @@ application code never sees Go: it uses a wrapper with Kelp types and effects.
    that nobody writes it again. Ask before opening a pull request: it publishes
    the code.
 
-Look in the wrappers that ship with the compiler first (`kelp doc Lib.Name`).
+Look first in `lib/Lib/` of the Kelp repository: a module there is imported as
+`Lib.Name` and documented by `kelp doc Lib.Name`.
 
 ## Shape of a wrapper
 

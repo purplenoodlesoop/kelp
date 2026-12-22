@@ -269,6 +269,9 @@ greet[Log]() {
 }
 ```
 
+`a function passed to Go may perform only Go`: handle the other effects inside
+the callback (`references/go.md`, "A server").
+
 E0401: the handling `match` lacks an arm for an operation of the effect.
 E0402: `abort` outside an operation arm. E0404: a test requires more than
 `Test` and `Go`; handle the effect inside the test. E0406: a constant with

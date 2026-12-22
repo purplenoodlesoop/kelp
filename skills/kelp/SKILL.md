@@ -14,7 +14,8 @@ Also read, when you need them:
 - `references/testing.md`: properties, generators, fakes, benchmarks.
 - `references/library.md`: every standard module and what is in it.
 - `references/errors.md`: compile errors, their causes and fixes.
-- `references/go.md`: calling Go packages, their structs and interfaces.
+- `references/go.md`: calling Go packages, their structs and interfaces, and
+  HTTP servers.
 
 Every Kelp sample in this skill is compiled and tested.
 
@@ -224,6 +225,7 @@ tour[Test]() {
 - `"${value}"` uses `Show`, except that a `String` goes in as it is. A `Char`
   therefore appears in quotes; `String.fromArray([c])` is its text.
 - `if` without `else` only when it returns nothing.
+- `_` is never a whole arm, in a handler either: `else -> ...`.
 - `match` must cover every case. Guards (`if`) work on pattern arms; they do
   not count towards coverage.
 - No partial application or composition: write a lambda.
@@ -506,7 +508,8 @@ module: they need `import Std.Test` in the module that calls them.
 - Do not invent library functions. There is no `Array.map`, `Array.fold`,
   `take`, `drop`, `flatten`, `Option.map`, `toString` or `print` in the
   prelude. Check `references/library.md` or `kelp doc`.
-- There is no JSON, logging or concurrency module: wrap a Go library.
+- There is no JSON, logging or concurrency module (`Async`, `Task` and `Chan`
+  appear in documentation comments only): wrap a Go library.
 - Do not add `Go` to logic to silence an error; move the call into a handler.
 - Do not use `unreachable` for input you did not check.
 - Do not finish without `kelp check`, `kelp test` and `kelp fmt`.
