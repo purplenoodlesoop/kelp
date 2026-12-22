@@ -819,8 +819,28 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 	c.useHint(hint, f.Result)
 	args := make([]core.Expr, len(e.Args))
 	reads := c.readsSlice(fnCore, e)
+	// Which argument, if any, decides what the function given as another may do.
+	decides := make([]int, len(e.Args))
+	for i := range e.Args {
+		decides[i] = -1
+		if m := rowTail(f.Params[i]); m != nil {
+			for j := range i {
+				if holdsTail(f.Params[j], m) {
+					decides[i] = j
+				}
+			}
+		}
+	}
 	for i, a := range e.Args {
+		errors := len(c.diags)
 		args[i] = c.check(x, a.Value, f.Params[i])
+		if j := decides[i]; j >= 0 && len(c.diags) > errors {
+			if code := c.diags[len(c.diags)-1].Code; code == CodeUnhandledEffect || code == CodeTypeMismatch {
+				if note := c.heldRowNote(e.Args[j].Value, f.Params[j]); note != "" {
+					c.addNote("%s", note)
+				}
+			}
+		}
 	}
 	if !reads() && !c.makesSlice(fnCore, e) {
 		c.effectsOf(x, e.Span(), f.Effects, fnCore)
