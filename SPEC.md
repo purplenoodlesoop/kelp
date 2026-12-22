@@ -475,7 +475,9 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 - Evaluation is left to right: arguments, operands, the fields of a
   product as written, and array elements.
 - Tail calls, to the function itself or among mutually recursive functions,
-  never grow the stack. Other recursion is bounded by Go's stack.
+  never grow the stack when the function called is known at compile time.
+  Other recursion, tail calls through a function value or a class constraint
+  included, is bounded by Go's stack.
 - `unreachable(message)` crashes (section 15) and has any type.
 
 ### Building, updating and matching
@@ -640,7 +642,9 @@ A row may hold several effects of the same name with different type
 arguments, such as `Fail<String>` and `Fail<Go.Error>`. An operation reaches
 the effect whose name and type arguments match the call. A handler's arm
 `Fail.raise(error)` handles the one its types fit, worked out from how the arm
-uses `error` and from the row; if more than one fits, that is an error.
+uses `error` and from the row; if more than one fits, that is an error. Two different Kelp types are two
+effects even when they become the same Go type, as `Array<String>` and
+`Go.Slice<String>` do.
 
 ### Built-in effects
 
@@ -1278,6 +1282,7 @@ Approved for now:
 - Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
 - A type parameter that is used nowhere cannot have a higher kind.
 - Local functions cannot be mutually recursive.
+- A tail call through a function value or a class constraint uses the stack.
 - No index syntax (`Array.get` returns an `Option`), no tuple field access
   (`pair.0`), no range syntax (`Array.range(1, 10)`).
 - No named or default arguments and no variadic Kelp functions.
