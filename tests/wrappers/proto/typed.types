@@ -14,3 +14,6 @@ typed.Peer.level = Option<UInt8>
 typed.Peer.reach = Lib.Ip.Ip
 typed.Peer.signed_by = Lib.X25519.PublicKey
 typed.Peer.prefix = Lib.Ip.Prefix
+typed.Network.ports.key = Lib.Ip.Ip
+typed.Network.ports.value = UInt16
+typed.Network.keys.value = Lib.X25519.PublicKey

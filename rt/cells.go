@@ -63,8 +63,13 @@ func (c *Cells[A]) get(i int) A {
 	if c.flat != nil {
 		return c.flat[i]
 	}
-	return c.leaf(i)[i&(leafSize-1)]
+	return c.inTree(i)
 }
+
+// inTree is get for a tree, on its own so that Go inlines get.
+//
+//go:noinline
+func (c *Cells[A]) inTree(i int) A { return c.leaf(i)[i&(leafSize-1)] }
 
 // leaf returns the leaf of a tree that holds i.
 func (c *Cells[A]) leaf(i int) *[leafSize]A {
@@ -135,7 +140,9 @@ func (c *Cells[A]) set(i int, x A) *Cells[A] {
 func (c *Cells[A]) SetOwned(i int, x A) *Cells[A] {
 	if c.flat != nil && c.root.Load() == nil {
 		c.flat[i] = x
-		c.memo.Store(nil)
+		if c.memo.Load() != nil {
+			c.memo.Store(nil)
+		}
 		return c
 	}
 	if c.debt += leafSize; c.debt < c.n {
@@ -325,21 +332,26 @@ func slotsFor(count int) int {
 func N_Std_Map__slotsFor(count int64) int64 { return int64(slotsFor(int(count))) }
 
 // probe returns the first slot from i that is empty or whose hash matches.
-func probe(c *Cells[int64], hash uint32, i int) int {
-	if xs := c.flat; xs != nil {
-		mask := len(xs) - 1
-		for i &= mask; ; i = (i + 1) & mask {
-			if s := xs[i]; s == 0 || uint32(uint64(s)>>32) == hash {
-				return i
-			}
+func probe(c *Cells[int64], hash uint32, i int) int64 {
+	xs := c.flat
+	if len(xs) == 0 {
+		return probeTree(c, hash, i)
+	}
+	for ; ; i++ {
+		i &= len(xs) - 1
+		if s := xs[i]; uint32(uint64(s)>>32) == hash || s == 0 {
+			return int64(i)
 		}
 	}
+}
+
+func probeTree(c *Cells[int64], hash uint32, i int) int64 {
 	mask := c.n - 1
 	i &= mask
 	leaf, base := c.leaf(i), i&^(leafSize-1)
 	for {
 		if s := leaf[i-base]; s == 0 || uint32(uint64(s)>>32) == hash {
-			return i
+			return int64(i)
 		}
 		if i = (i + 1) & mask; i&^(leafSize-1) != base {
 			leaf, base = c.leaf(i), i&^(leafSize-1)
@@ -351,17 +363,11 @@ func N_Std_Map__probe(slots *Cells[int64], hash int64) int64 {
 	if slots == nil {
 		return -1
 	}
-	// Mostly the first slot is the one; this much Go inlines.
-	if i := int(uint32(hash)) & (slots.n - 1); slots.flat != nil {
-		if s := slots.flat[i]; uint32(uint64(s)>>32) == uint32(hash) {
-			return int64(i)
-		}
-	}
-	return int64(probe(slots, uint32(hash), int(uint32(hash))))
+	return probe(slots, uint32(hash), int(uint32(hash)))
 }
 
 func N_Std_Map__probeAfter(slots *Cells[int64], hash, slot int64) int64 {
-	return int64(probe(slots, uint32(hash), int(slot)+1))
+	return probe(slots, uint32(hash), int(slot)+1)
 }
 
 func N_Std_Map__position(slots *Cells[int64], slot int64) int64 {

@@ -177,7 +177,7 @@ String _message[Fail<String>](Context context, Place place) {
   path = getOr(_pathTo(context, place.path), [])
   comment = _comment(context, path, "")
   name = Naming.nameOf(context.names, place.path)
-  parts = if Foldable.any(place.message.fields, (field) -> _typeOf(context, place, field) != None) {
+  parts = if _hasTypes(context, place, place.message.fields) {
     _typedParts(context, place, path, comment)
   } else {
     fields = _fieldsOf(context, place, path, _Wire(prefix = ""))
@@ -316,6 +316,8 @@ Option<(String, String)> _member[Fail<String>](
           whole = if field.label == Repeated { "Array<${own}>" } else { own }
           "${whole} ${Names.field(field.name)}"
         },
+        None if form == _Typed && _hasTypes(context, place, [field]) ->
+          "${_typedMap(context, place, field)} ${Names.field(field.name)}",
         else -> _field(_shapeOf(context, place, field), field, form)
       }
       Some((comment, text))
@@ -428,8 +430,60 @@ Option<FieldType> _typeOf(Context context, Place place, Member field) {
   Map.get(context.types, place.path ++ "." ++ field.name)
 }
 
+// The entries of a map are messages with a `key` and a `value`, which have the
+// types: `Network.by_address.key`.
+Option<FieldType> _typeInMap(Context context, Place place, Member field, String part) {
+  Map.get(context.types, "${place.path}.${field.name}.${part}")
+}
+
 Bool _hasTypes(Context context, Place place, Array<Member> fields) {
-  Foldable.any(fields, (field) -> _typeOf(context, place, field) != None)
+  Foldable.any(fields, (field) ->
+    _typeOf(context, place, field) != None ||
+    _typeInMap(context, place, field, "key") != None ||
+    _typeInMap(context, place, field, "value") != None
+  )
+}
+
+(Member, Member) _entryOf[Fail<String>](Context context, Member field) {
+  match Functor.map(Map.get(context.entries, field.typeName), (entry) -> entry.fields) {
+    Some([key, value]) -> (key, value),
+    else -> fail("the map ${field.name} does not have a key and a value")
+  }
+}
+
+String _typedMap[Fail<String>](Context context, Place place, Member field) {
+  (key, value) = _entryOf(context, field)
+  nameOf = (Member part, String name) -> match _typeInMap(context, place, field, name) {
+    Some(fieldType) -> _nameOfType(context, fieldType),
+    None -> _single(context, part).typeName
+  }
+  "Map<${nameOf(key, "key")}, ${nameOf(value, "value")}>"
+}
+
+_Conversion _ofMap[Fail<String>](Context context, Place place, Member field) {
+  (key, value) = _entryOf(context, field)
+  name = Names.field(field.name)
+  itemOf = (Member part, String partName) -> match _typeInMap(context, place, field, partName) {
+    Some(fieldType) if fieldType.isOptional ->
+      fail("the ${partName} of ${field.name} cannot be an Option"),
+    Some(fieldType) ->
+      _item(context, part, fieldType, _label(context, place, "${field.name}.${partName}")),
+    None -> _unchanged
+  }
+  keys = itemOf(key, "key")
+  values = itemOf(value, "value")
+  change = (String map, String newKey, String newValue) ->
+    "Map.fromArray(Functor.map(Map.toArray(${map}), ((key, value)) -> (${newKey}, ${newValue})))"
+  _Conversion(
+    name,
+    write = change("message.${name}", keys.write("key"), values.write("value")),
+    read = change("wire.${name}", keys.read("key"), values.read("value"))
+  )
+}
+
+// How an error calls a field, as text of the module: `"Peer.address"`.
+String _label(Context context, Place place, String field) {
+  Show.show("${Naming.nameOf(context.names, place.path)}.${field}")
 }
 
 String _nameOfType(Context context, FieldType fieldType) {
@@ -506,6 +560,7 @@ Array<_Conversion> _conversions[Fail<String>](Context context, Place place) {
     },
     None -> Some(match _typeOf(context, place, field) {
       Some(fieldType) -> _ofField(context, place, field, fieldType),
+      None if _hasTypes(context, place, [field]) -> _ofMap(context, place, field),
       None -> _same(Names.field(field.name))
     })
   })
@@ -522,7 +577,7 @@ _Conversion _ofField[Fail<String>](
   FieldType fieldType
 ) {
   name = Names.field(field.name)
-  label = "\"${Naming.nameOf(context.names, place.path)}.${field.name}\""
+  label = _label(context, place, field.name)
   item = _item(context, field, fieldType, label)
   written = "Functor.map(message.${name}, ${_lambda(item.write)})"
   read = _lambda(item.read)
@@ -556,6 +611,8 @@ String _lambda(String fn(String) change) {
 // The code that turns one value into what is on the wire, and back.
 type _Item(String fn(String) write, String fn(String) read)
 
+_Item _unchanged = _Item(write = (value) -> value, read = (value) -> value)
+
 _Item _item[Fail<String>](Context context, Member field, FieldType fieldType, String label) {
   whole = "${fieldType.module}.${fieldType.name}"
   call = (String function) -> (String value) -> "${function}(${label}, ${value})"
@@ -574,7 +631,7 @@ _Item _item[Fail<String>](Context context, Member field, FieldType fieldType, St
     4 | 6 if whole == "Std.Time.Instant" ->
       _Item(write = (value) -> "Protobuf.secondsOf(${value})", read = call("Protobuf.instantOf")),
     else -> fail(if isMap {
-      "${field.name} is a map, whose keys and values have no types from a file yet"
+      "${field.name} is a map: its keys and values have types of their own, ${field.name}.key and ${field.name}.value"
     } else {
       "${field.name} cannot be a ${fieldType.name}: a string or bytes has any type with an instance of Textual or Binary, uint32 can be UInt16 or UInt8, and int64 or uint64 Std.Time.Instant"
     })
@@ -600,13 +657,12 @@ _Conversion _ofChoices[Fail<String>](
         _variantOf(context, place, choice)
       }
       field = Names.field(choice.name)
-      label = "\"${Naming.nameOf(context.names, place.path)}.${choice.name}\""
       item = match _typeOf(context, place, choice) {
         Some(fieldType) -> {
           if fieldType.isOptional { fail("the choice ${choice.name} cannot be an Option") }
-          _item(context, choice, fieldType, label)
+          _item(context, choice, fieldType, _label(context, place, choice.name))
         },
-        None -> _Item(write = (value) -> value, read = (value) -> value)
+        None -> _unchanged
       }
       (
         "${variant}(${field}) -> _Wire${variant}(${field} = ${item.write(field)})",

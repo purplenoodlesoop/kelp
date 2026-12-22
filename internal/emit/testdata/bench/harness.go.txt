@@ -81,6 +81,11 @@ func TestAgree(t *testing.T) {
 	if got, want := LRecords.V_pipeline(kelpItems), records.Pipeline(recItems); got != want {
 		t.Errorf("records: %v, want %v", got, want)
 	}
+	for i, x := range records.Simulate(records.Items(10000), 10) {
+		if y := LRecords.V_madeAndSimulated(10000, 10)[i]; i%997 == 0 && (y.F_id != x.F_id || y.F_active != x.F_active || y.F_price != x.F_price || y.F_qty != float64(x.F_qty)) {
+			t.Errorf("simulated: %+v, want %+v", y, x)
+		}
+	}
 	if LTree.V_workload(treeIns, treeLook) != tree.Workload(treeIns, treeLook) {
 		t.Error("tree")
 	}
@@ -157,7 +162,7 @@ func BenchmarkRecordsPipeline(b *testing.B) {
 func BenchmarkRecordsSimulate(b *testing.B) {
 	b.Run("emitted", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkA = LRecords.V_simulate(toKelpItems(recItems), 10)
+			sinkA = LRecords.V_madeAndSimulated(10000, 10)
 		}
 	})
 	b.Run("handdev", func(b *testing.B) {

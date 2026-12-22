@@ -375,6 +375,21 @@ func (f *tfn) nilCheck(b *block, v *types.GoValue, name, what string) {
 	}
 }
 
+// validTexts are Go functions whose texts are valid UTF-8 when those they get
+// are: they cut between characters, join, or write ASCII.
+var validTexts = func() map[string]bool {
+	m := map[string]bool{}
+	for pkg, names := range map[string]string{
+		"strings": "Cut CutPrefix CutSuffix Join Repeat Replace ReplaceAll ToLower ToUpper Trim TrimLeft TrimPrefix TrimRight TrimSpace TrimSuffix",
+		"strconv": "FormatBool FormatFloat FormatInt FormatUint Itoa Quote QuoteToASCII",
+	} {
+		for _, n := range strings.Fields(names) {
+			m[pkg+"."+n] = true
+		}
+	}
+	return m
+}()
+
 // goToKelp converts a Go value of v.Go to its Kelp value. code is evaluated
 // once unless needsVar says it is a variable. what names it.
 func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
@@ -391,6 +406,9 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 		}
 		if isString(v.Kelp) {
 			// Go strings may hold any bytes, Kelp's are UTF-8.
+			if validTexts[what] {
+				return code
+			}
 			return f.e.rt("Text") + "(" + code + ")"
 		}
 		if form := f.e.gt(f.env, v.Kelp); form != f.e.goForm(form) {
@@ -649,11 +667,13 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 		f.e.crosses = true
 		crossed = f.e.temp()
 		cross, more := "Cross", ""
-		if fn.Error {
+		// A failure that only its row variable stands for is not for Go.
+		fails := fn.Error && slices.ContainsFunc(labels, func(l types.Type) bool { return types.Equal(l, goFail) })
+		if fails {
 			h := f.e.handlerType(f.env, goFail)
 			cross, more = "CrossFailing", ", func(raise func(error) any) any { return &"+h[1:]+"{"+core.OpField("raise")+": raise} }"
 		}
-		f.add(b, crossed+" := "+f.e.rt(cross)+"("+f.ctxOutside(ft)+", "+strconv.FormatBool(requiresAsync(labels))+more+")")
+		f.add(b, crossed+" := "+f.e.rt(cross)+"("+f.ctxOutside(ft, fails)+", "+strconv.FormatBool(requiresAsync(labels))+more+")")
 		args = append([]string{"ctx"}, args...)
 	}
 	res := f.e.gt(f.env, ft.Result)
@@ -688,18 +708,19 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 var goFail = labelOf(types.FailEffect, []types.Type{types.GoError})
 
 // ctxOutside is the context with the handlers that a function of type ft
-// finds outside itself, all but those that a call from Go supplies.
-func (f *tfn) ctxOutside(ft *types.Func) string {
+// finds outside itself, all but those that a call from Go supplies: the scope
+// and, where Go takes an error, the failure that becomes one.
+func (f *tfn) ctxOutside(ft *types.Func, fails bool) string {
 	labels, tail := rowSplit(ft.Effects)
+	row := &types.EffectRow{Tail: tail}
 	for _, l := range labels {
-		if headOf(l) != types.AsyncEffect && !types.Equal(l, goFail) {
-			tail = l
+		if fails && types.Equal(l, goFail) {
+			fails = false
+		} else if headOf(l) != types.AsyncEffect {
+			row.Labels = append(row.Labels, l)
 		}
 	}
-	if tail == nil {
-		return "nil"
-	}
-	return f.ctx()
+	return f.ctxFor(row, nil)
 }
 
 // kelpForm renders the Go type of the Kelp value at a Go position.

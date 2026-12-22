@@ -39,7 +39,8 @@ func benchGoMod(t testing.TB) string {
 //
 // The emitted form is a release build, or with KELP_BENCH_DEV=1 a development
 // build. KELP_BENCH selects some of the benchmarks, as -bench does, and
-// KELP_BENCH_ROUNDS is how often each runs.
+// KELP_BENCH_ROUNDS is how often each runs. KELP_BENCH_HASKELL is the program of
+// bench/haskell, which then takes its turn too; `nix run .#bench` builds it.
 func TestEmittedBenchmarks(t *testing.T) {
 	if !*emitBench {
 		t.Skip("pass -emitbench to run the benchmarks")
@@ -100,6 +101,13 @@ func TestEmittedBenchmarks(t *testing.T) {
 	// The forms take turns, so that other work on the machine hits all of them.
 	for range rounds {
 		out := run(bin, "-test.run", "^$", "-test.bench", pattern, "-test.benchmem", "-test.benchtime", "100ms")
+		if haskell := os.Getenv("KELP_BENCH_HASKELL"); haskell != "" {
+			var names []string
+			if pattern != "." {
+				names = strings.Split(pattern, "|")
+			}
+			out += run(haskell, names...)
+		}
 		for _, l := range strings.Split(out, "\n") {
 			if strings.HasPrefix(l, "Benchmark") {
 				t.Log(l)

@@ -111,8 +111,8 @@ a orFail[Fail<e>](Option<a> option, e error) {
   }
 }
 
-/// The value of the result, failing with its error when there is one: `try` the other way round. For
-/// an effect whose operations return a `Result`.
+/// The value of the result, failing with its error when there is one: `try` the other way round.
+/// For an effect whose operations return a `Result`.
 a orRaise[Fail<e>](Result<e, a> result) {
   match result {
     Ok(value) -> value,
