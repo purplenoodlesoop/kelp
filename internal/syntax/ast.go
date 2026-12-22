@@ -294,8 +294,9 @@ type ClassDecl struct {
 	Methods []*FuncDecl
 }
 
-// InstanceDecl is "instance Class<Type>[context] { methods }". Instances
-// are always visible.
+// InstanceDecl is "instance Class<Type>[context] { methods }", or without the
+// body "instance Class<Type>[context]", which takes the instance derived
+// from the structure of an opaque type. Instances are always visible.
 type InstanceDecl struct {
 	Loc
 	Doc     string
@@ -303,6 +304,8 @@ type InstanceDecl struct {
 	Type    Type
 	Reqs    *Requirements
 	Methods []*InstanceMethod
+	// Derived is set when there is no body.
+	Derived bool
 }
 
 // InstanceMethod is "name(a, b) { ... }": untyped parameter names and a

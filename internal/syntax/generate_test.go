@@ -323,7 +323,11 @@ func (g *generator) decl(i int) string {
 			return g.header(g.lower(), false)
 		})
 	case 6:
-		return "instance " + g.qual() + "<" + g.typ(1) + ">" + g.reqs() + members(g.r.Intn(3), func(int) string {
+		head := "instance " + g.qual() + "<" + g.typ(1) + ">" + g.reqs()
+		if g.one(4) {
+			return head
+		}
+		return head + members(g.r.Intn(3), func(int) string {
 			return g.lower() + g.pick("()", "(a)", "(a, b)") + " " + g.block(2)
 		})
 	case 7:

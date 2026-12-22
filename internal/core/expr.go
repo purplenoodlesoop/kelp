@@ -491,6 +491,8 @@ type DictInst struct {
 	// TypeArgs instantiates the instance's Vars (types.InstanceInfo.Vars),
 	// in order.
 	TypeArgs []types.Type
+	// Info describes a written instance, which can be of another module.
+	Info *types.InstanceInfo
 	// Derived is the type that a derived instance is used at, nil for a written
 	// instance. One of another module can have methods without a function of
 	// their own, so they are called through the dictionary.
