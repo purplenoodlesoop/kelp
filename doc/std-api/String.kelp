@@ -44,10 +44,12 @@ Option<String> stripSuffix(String text, String suffix)
 /// and so is any text when the separator is empty.
 Array<String> split(String text, String separator)
 
-/// The text before and after the first separator, `None` when it does not occur.
+/// The text before and after the first separator, `None` when it does not occur. An empty
+/// separator gives `Some(("", text))`, while `split` gives one piece.
 Option<(String, String)> splitOnce(String text, String separator)
 
 /// The lines, without their line breaks. A line break at the end does not start another line.
+/// `\n` and `\r\n` break a line; a `\r` on its own stays in its line.
 Array<String> lines(String text)
 
 /// The pieces between runs of white space, none of them empty.
@@ -62,10 +64,10 @@ String replace(String text, String old, String new)
 /// The text without white space at either end.
 String trim(String text)
 
-/// The text in upper case.
+/// The text in upper case. Each character maps to one character, so `ß` stays `ß`.
 String toUpper(String text)
 
-/// The text in lower case.
+/// The text in lower case. Each character maps to one character.
 String toLower(String text)
 
 /// The text `count` times, `""` when the count is below 1.

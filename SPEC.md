@@ -544,7 +544,8 @@ Further rules:
   `Bounded` gives a type's minimum and maximum.
 - An integer literal whose type is otherwise unconstrained defaults to `Int`,
   and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`,
-  `Hash` and `Show`;
+  `Hash`, `Show`, `Bits` (of `Std.Bits`) and the classes of `Std.Json` and
+  `Std.Test`;
   otherwise a type must be stated. A float literal whose type is otherwise
   unconstrained is `Float`.
 - A literal too large for its type is a compile error when the type is

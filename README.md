@@ -26,9 +26,10 @@ and Kelp is not ready for real projects yet.
 | | Go channels and contexts | In progress |
 | **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
 | **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
-| | Prelude, arrays, maps and sets, strings, characters, bytes, all number types | Works |
+| | Prelude, arrays, strings, characters, bytes, all number types | Works |
+| | Maps and sets, hashed and sorted | Works |
 | | Time, files, random numbers, process, property tests | Works |
-| | JSON, logging | In progress |
+| | JSON, logging | Works |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
 | | `doc`, `deps`, cached tests, wrapper libraries | Works |
 | | Property tests with shrinking and replay, `bench` | Works |

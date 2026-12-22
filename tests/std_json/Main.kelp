@@ -30,9 +30,6 @@ type Tree(Int value, Array<Tree> children)
 
 type Stop
 
-// A literal alone does not say that it is an Int here.
-Int one = 1
-
 User user = User(
   id = "1",
   nickName = Some("Al"),
@@ -60,8 +57,8 @@ everyKindOfType[Test]() {
     "{\"user_id\":\"1\",\"nickName\":\"Al\",\"shapes\":[{\"Circle\":{\"radius\":1.0}},{\"Text\":\"hi\"},\"Dot\",{\"Rect\":{\"width\":2.0,\"height\":0.5}}],\"plan\":\"PaidMonthly\",\"email\":\"a@b.c\"}",
     user
   )
-  both("[1,\"a\",true]", (one, "a", True))
-  both("{\"age\":3,\"name\":\"Ann\"}", (name = "Ann", age = one + 2))
+  both("[1,\"a\",true]", (1, "a", True))
+  both("{\"age\":3,\"name\":\"Ann\"}", (name = "Ann", age = 3))
   both("null", ())
   both("null", Stop)
   both(
@@ -74,11 +71,11 @@ everyKindOfType[Test]() {
 }
 
 collections[Test]() {
-  both("{\"b\":1,\"a\":2}", Map.fromArray([("b", one), ("a", 2)]))
-  both("{\"1\":\"x\"}", Map.fromArray([(one, "x")]))
-  both("{\"a\":2,\"b\":1}", SortedMap.fromArray([("b", one), ("a", 2)]))
-  both("[2,1]", Set.fromArray([2, one]))
-  both("[1,2]", SortedSet.fromArray([2, one]))
+  both("{\"b\":1,\"a\":2}", Map.fromArray([("b", 1), ("a", 2)]))
+  both("{\"1\":\"x\"}", Map.fromArray([(1, "x")]))
+  both("{\"a\":2,\"b\":1}", SortedMap.fromArray([("b", 1), ("a", 2)]))
+  both("[2,1]", Set.fromArray([2, 1]))
+  both("[1,2]", SortedSet.fromArray([2, 1]))
   Map<Int, Int> like = Empty.empty()
   Test.assertEqual("x: the name of this field is not a valid key", errorOf(like, "{\"x\":1}"))
 }
@@ -96,7 +93,7 @@ numbers[Test]() {
   both("1.5", 1.5)
   both("1e21", 1e21)
   Test.assertEqual(Ok(3.0), try(() -> Json.decode("3")))
-  Test.assertEqual("expected a whole number, found 1.5", errorOf(one, "1.5"))
+  Test.assertEqual("expected a whole number, found 1.5", errorOf(1, "1.5"))
   Test.assertEqual("[null,null]", Json.encode([0.0 / 0.0, 1.0 / 0.0]))
   Float32 tenth = 0.1
   both("0.1", tenth)
@@ -105,7 +102,7 @@ numbers[Test]() {
 options[Test]() {
   Option<Int> none = None
   both("null", none)
-  both("[null,1]", [None, Some(one)])
+  both("[null,1]", [None, Some(1)])
   Test.assertEqual(
     Ok(User(...user, nickName = None)),
     try(
@@ -137,9 +134,9 @@ errorsSayWhere[Test]() {
     )
   )
   Test.assertEqual("expected an object, found an array", errorOf(tree, "[]"))
-  Test.assertEqual("[1]: expected a string, found true", errorOf((one, "a"), "[1,true]"))
-  Test.assertEqual("the array has only 1 items", errorOf((one, "a"), "[1]"))
-  Test.assertEqual("expected 2 items, found 3", errorOf((one, "a"), "[1,\"a\",2]"))
+  Test.assertEqual("[1]: expected a string, found true", errorOf((1, "a"), "[1,true]"))
+  Test.assertEqual("the array has only 1 items", errorOf((1, "a"), "[1]"))
+  Test.assertEqual("expected 2 items, found 3", errorOf((1, "a"), "[1,\"a\",2]"))
   Test.assertEqual(
     "expected one of Free, PaidMonthly, PaidYearly, found \"Gold\"",
     errorOf(Free, "\"Gold\"")
@@ -156,7 +153,7 @@ errorsSayWhere[Test]() {
   )
   Test.assertEqual(
     "expected a whole number, found \"${String.repeat("a", 40)}...\"",
-    errorOf(one, "\"${String.repeat("a", 41)}\"")
+    errorOf(1, "\"${String.repeat("a", 41)}\"")
   )
 }
 
