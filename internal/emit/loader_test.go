@@ -21,9 +21,16 @@ import (
 	"kelp/internal/goimport"
 	"kelp/internal/iface"
 	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
-var stdModules = []string{"Std.Prelude", "Std.Go"}
+var stdModules = []string{"Std.Prelude", "Std.Go", "Std.Time", "Std.Chan", "Std.Task"}
+
+// stdGo describes what the standard library uses of Go packages.
+var stdGo = &goimport.Fake{
+	Packages: map[string]string{"context": "context"},
+	Members:  map[string]*types.GoObject{"context.Context": goimport.TypeObject("context", "Context")},
+}
 
 var (
 	stdOnce  sync.Once
@@ -52,7 +59,7 @@ func loadStd() {
 			for k, v := range stdIface {
 				deps[k] = v
 			}
-			res, cds := check.Check(&check.Config{Module: mod, Std: true, Deps: deps}, m)
+			res, cds := check.Check(&check.Config{Module: mod, Std: true, Deps: deps, Go: stdGo}, m)
 			ds = append(ds, cds...)
 			if errs := errorsOnly(ds); len(errs) > 0 {
 				stdErr = mod + ": " + errs[0].Error()
@@ -141,7 +148,10 @@ func compileKelpWith(t testing.TB, files map[string]string, imp goimport.Importe
 	for k, v := range stdIface {
 		ifaces[k] = v
 	}
-	out := []*core.Module{stdCore["Std.Prelude"], stdCore["Std.Go"]}
+	var out []*core.Module
+	for _, mod := range stdModules {
+		out = append(out, stdCore[mod])
+	}
 	done := map[string]bool{}
 	var visit func(mod string)
 	visit = func(mod string) {

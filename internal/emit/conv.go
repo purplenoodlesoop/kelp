@@ -35,6 +35,16 @@ func (e *emitter) conv(code string, from, to view) string {
 	if a.kind == shVar && a.b.fwd != "" {
 		return a.b.fwd + "(" + code + ")"
 	}
+	if gt == "any" || gf == "any" {
+		// A channel cannot be converted, so its boxed form is the channel as
+		// it was made (rt/chan.go).
+		if s := a; gf != "any" && s.kind == shCon && types.IsChan(s.con) {
+			return "any(" + code + ")"
+		}
+		if s := b; gt != "any" && s.kind == shCon && types.IsChan(s.con) {
+			return e.rt("Unbox") + "[" + gt + "](" + code + ")"
+		}
+	}
 	if gt == "any" {
 		if b.kind == shBoxed && a.kind == shCon {
 			return "any(" + e.convCon(code, a.con, e.boxedArgs(a, b, true)) + ")"
@@ -178,6 +188,22 @@ func (e *emitter) convCon(code string, q types.QName, args []argConv) string {
 			return code
 		}
 		return e.rt("Unbox") + "[*" + args[0].to + "](" + code + ")"
+	case types.Chan.Name, types.ChanReceive.Name, types.ChanSend.Name:
+		if !changed(0) {
+			return code
+		}
+		to := map[types.QName]string{types.Chan.Name: "chan ", types.ChanReceive.Name: "<-chan ", types.ChanSend.Name: "chan<- "}[q]
+		return e.rt("Unbox") + "[" + to + "(" + args[0].to + ")](" + code + ")"
+	case types.Task.Name:
+		if !changed(0) {
+			return code
+		}
+		return e.rt("Task") + "[" + args[0].to + "](" + code + ")"
+	case types.ChanCase.Name:
+		if !changed(0) {
+			return code
+		}
+		return e.rt("Case") + "[" + args[0].to + "](" + code + ")"
 	}
 	if _, ok := q.GoPackage(); ok || builtinName(q) {
 		return code

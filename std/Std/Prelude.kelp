@@ -50,6 +50,11 @@ effect Test {
 
 (a, s) runState[r](s initial, a fn[State<s>, r]() action)
 
+// Acquires a resource, uses it, and releases it whether the use finishes,
+// fails, aborts, crashes or is cancelled, also when a signal stops the
+// program. Nothing is released when acquiring fails.
+b using[r](a fn[r]() acquire, fn[r](a) release, b fn[r](a) use)
+
 // Types
 
 type Option<a> = Some(a) | None

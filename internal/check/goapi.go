@@ -20,7 +20,7 @@ func isGoOpaque(t types.Type) bool {
 	if !ok {
 		return false
 	}
-	if _, ok := con.Name.GoPackage(); ok {
+	if _, ok := con.Name.GoPackage(); ok || types.IsChan(con.Name) {
 		return true
 	}
 	return con.Name.Module == types.GoModule
@@ -43,6 +43,9 @@ func (c *checker) goRow(fn *types.GoFunc) *types.EffectRow {
 		if fail := c.effectByQ[types.FailEffect]; fail != nil {
 			row.Labels = append(row.Labels, types.Apply(effectCon(fail), types.GoError))
 		}
+	}
+	if fn != nil && fn.Context {
+		row.Labels = append(row.Labels, &types.Con{Name: types.AsyncEffect, Kind: types.KEffect})
 	}
 	return row
 }
@@ -191,7 +194,12 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 	if want, ok := gv.Kelp.(*types.Func); ok && gv.Conv == types.ConvWrapKelpFunc {
 		if lam, ok := stripParens(a).(*syntax.Lambda); ok && len(lam.Params) == len(want.Params) {
-			ce, _ := c.inferLambda(x, lam, want, &ambOrigin{kind: originCallback, span: a.Span()})
+			// What the function performs is worked out from its body, so that
+			// only one that requires Async opens a scope for each call.
+			own := &types.Func{Params: want.Params, Result: want.Result, Effects: c.rowMeta()}
+			origin := &ambOrigin{kind: originCallback, span: a.Span()}
+			ce, _ := c.inferLambda(x, lam, own, origin)
+			c.handedOver(x, a.Span(), gv, own.Effects, origin)
 			return ce
 		}
 	} else if gv.Kelp != nil && !isGoOpaque(gv.Kelp) {
@@ -245,19 +253,9 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 		if f == nil {
 			return ce
 		}
-		report := func(err error) {
-			if ue, ok := err.(*types.UnifyError); ok && ue.Kind == types.MissingEffect && ue.LabelType != nil {
-				c.add(diag.Errorf(CodeUnhandledEffect, a.Span(), "a function passed to Go may perform only Go, but this one performs %s",
-					c.show(ue.LabelType)[0]))
-				return
-			}
-			c.mismatch(a.Span(), want, f, err)
-		}
-		if err := c.subtype(x, want, f, report); err != nil {
-			report(err)
-			return ce
-		}
-		return c.coerced(ce, want, f)
+		c.handedOver(x, a.Span(), gv, rowOf(f), nil)
+		want = &types.Func{Params: want.Params, Result: want.Result, Effects: f.Effects}
+		return c.fits(x, a, ce, want, f)
 	case isGoOpaque(gv.Kelp) && isGoOpaque(z) && len(types.FreeMetas(z)) == 0:
 		if gt, ok := goTypeOf(z); ok {
 			if !types.Equal(z, gv.Kelp) && !c.cfg.Go.AssignableTo(gt, gv.Go) {
@@ -268,6 +266,22 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 		}
 	}
 	return c.fits(x, a, ce, gv.Kelp, t)
+}
+
+// handedOver records that a function whose requirements are row is passed to
+// Go: Go calls it later, so what it requires beyond Go, Async and the failure
+// it may return is required here (SPEC.md section 9, "Functions passed to
+// Go"). lambda is the origin of the effects in its body, when it is written
+// in place.
+func (c *checker) handedOver(x *ctx, span diag.Span, gv *types.GoValue, row *types.EffectRow, lambda *ambOrigin) {
+	at := *x
+	at.origin = &ambOrigin{}
+	if x.origin != nil {
+		*at.origin = *x.origin
+	}
+	at.origin.callback = lambda
+	at.amb = &types.EffectRow{Labels: append(c.goRow(gv.Func).Labels, &types.Con{Name: types.AsyncEffect, Kind: types.KEffect}), Tail: x.amb}
+	c.effects(&at, span, row)
 }
 
 func (c *checker) goFieldRead(x *ctx, e *syntax.Select, obj *types.GoObject, recv core.Expr) (core.Expr, types.Type) {

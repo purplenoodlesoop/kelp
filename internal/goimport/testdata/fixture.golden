@@ -43,7 +43,10 @@ func example.com/fixture/shapes.Bytes: Go.Bytes fn[Go](Go.Bytes)
     conv: (assert) -> (-)
     pure: no: parameter 1 has type []byte (a slice)
 
-func example.com/fixture/shapes.Chan: unavailable: result 1: channel type chan int is not supported in v0
+func example.com/fixture/shapes.Chan: Std.Chan.Chan<Go.Int> fn[Go]()
+    go:   func() chan int
+    conv: () -> (-)
+    pure: no: result 1 has type chan int (a channel)
 
 type example.com/fixture/shapes.Circle: example.com/fixture/shapes.Circle
   method (example.com/fixture/shapes.Circle).Area: Float fn[Go]()
@@ -118,9 +121,9 @@ func example.com/fixture/shapes.Divide: (Float, Float) fn[Fail<Go.Error>, Go](Fl
     conv: (assert, assert) -> (-, -) fail
     pure: no: result 3 has type error (an interface)
 
-func example.com/fixture/shapes.Each: fn[Fail<Go.Error>, Go](Go.Slice<String>, Go.Error fn[Go](Int, String))
+func example.com/fixture/shapes.Each: fn[Fail<Go.Error>, Go](Go.Slice<String>, fn[Fail<Go.Error>, Go](Int, String))
     go:   func([]string, func(int, string) error) error
-    conv: (assert, wrap-kelp[(int>kelp, -) -> (assert)]) -> () fail
+    conv: (assert, wrap-kelp[(int>kelp, -) -> () fail]) -> () fail
     pure: no: parameter 1 has type []string (a slice)
 
 var example.com/fixture/shapes.ErrEmpty: Go.Error
@@ -132,7 +135,7 @@ func example.com/fixture/shapes.Format: fn[Fail<Go.Error>, Go](io.Writer, fmt.St
     conv: (assert, assert) -> () fail
     pure: no: parameter 1 has type io.Writer (an interface)
 
-func example.com/fixture/shapes.Funcs: unavailable: result 1 ([]func()): Go type []func(): func types inside a pointer, slice or map are not supported in v0
+func example.com/fixture/shapes.Funcs: unavailable: result 1 ([]func()): Go type []func(): func types inside a pointer, slice, map or channel are not supported in v0
 
 const example.com/fixture/shapes.Greeting: String = "hello"
     go:   string
@@ -146,9 +149,9 @@ type example.com/fixture/shapes.Handler: example.com/fixture/shapes.Handler
 
 func example.com/fixture/shapes.Hidden: unavailable: result 1: unexported Go type example.com/fixture/shapes.unexported cannot be named outside its package
 
-var example.com/fixture/shapes.Hook: Go.Error fn[Go](String)
+var example.com/fixture/shapes.Hook: fn[Fail<Go.Error>, Go](String)
     go:   func(string) error
-    conv: wrap-go[(assert) -> (-)]+nil
+    conv: wrap-go[(assert) -> () fail]+nil
 
 func example.com/fixture/shapes.Iface: unavailable: result 1: unnamed interface type interface{M()} is not supported in v0 (only any and named interfaces are)
 

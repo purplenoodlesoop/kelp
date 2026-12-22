@@ -15,39 +15,6 @@ import (
 // Go's; division and remainder truncate toward zero and an integer
 // division by zero panics, as in Go.
 
-// N_Std_Prelude_runState is the native State<s> handler: it runs action with
-// a cell and returns its result with the final value. state is the text of S
-// (see Push).
-//
-// Each operation is atomic because nothing else can run between its parts:
-// there are no tasks yet, and a function passed to Go cannot require State.
-// Once either exists, the cell must become an atomic pointer that update and
-// modify replace by compare-and-swap, running change again on a collision
-// (SPEC.md section 15, "State").
-func N_Std_Prelude_runState[S, A any](ctx *Ctx, state string, initial S, action func(*Ctx) A) struct {
-	F0 A
-	F1 S
-} {
-	cell := initial
-	h := &H_State[S]{
-		O_get:    func() S { return cell },
-		O_update: func(change func(S) S) struct{} { cell = change(cell); return struct{}{} },
-		O_modify: func(change func(S) struct {
-			F0 any
-			F1 S
-		}) any {
-			r := change(cell)
-			cell = r.F1
-			return r.F0
-		},
-	}
-	r := action(Push(ctx, "Std.Prelude.State", state, h))
-	return struct {
-		F0 A
-		F1 S
-	}{r, cell}
-}
-
 func cmp[T int32 | int64 | float64 | string](a, b T) int64 {
 	switch {
 	case a < b:

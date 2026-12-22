@@ -16,6 +16,8 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 			return Basic("string"), true
 		case types.Bool.Name:
 			return Basic("bool"), true
+		case types.Unit.Name:
+			return types.GoType{Kind: types.GoStructType}, true
 		case types.GoError.Name:
 			return ErrorType(), true
 		case types.GoAny.Name:
@@ -50,10 +52,17 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 			return Slice(gs[0]), true
 		case c.Name == types.GoMap.Name && len(gs) == 2:
 			return Map(gs[0], gs[1]), true
+		case c.Name == types.Chan.Name && len(gs) == 1:
+			return Chan(types.GoChanBoth, gs[0]), true
+		case c.Name == types.ChanReceive.Name && len(gs) == 1:
+			return Chan(types.GoChanReceive, gs[0]), true
+		case c.Name == types.ChanSend.Name && len(gs) == 1:
+			return Chan(types.GoChanSend, gs[0]), true
 		}
 		return types.GoType{}, false
 	case *types.Func:
-		if !goOnlyRow(t.Effects) {
+		fails, async, ok := goOnlyRow(t.Effects)
+		if !ok {
 			return types.GoType{}, false
 		}
 		params := make([]types.GoType, len(t.Params))
@@ -83,32 +92,45 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 			}
 			results = append(results, g)
 		}
+		if fails {
+			results = append(results, ErrorType())
+		}
+		if async {
+			params = append([]types.GoType{Named("context", "Context")}, params...)
+		}
 		return Func(params, results, false), true
 	}
 	return types.GoType{}, false
 }
 
-// goOnlyRow accepts [], [Go], and rows whose remaining tail is an unsolved
-// meta (the checker may still close it).
-func goOnlyRow(r *types.EffectRow) bool {
+// goOnlyRow accepts the rows a function that comes from Go can have: Go,
+// Fail<Go.Error> for an error result, and Async for a context parameter, also
+// with a tail that is an unsolved meta (the checker may still close it).
+func goOnlyRow(r *types.EffectRow) (fails, async, ok bool) {
 	for r != nil {
 		for _, l := range r.Labels {
-			head, _ := types.Spine(l)
-			c, ok := head.(*types.Con)
-			if !ok || c.Name != types.GoEffect {
-				return false
+			head, args := types.Spine(l)
+			c, isCon := head.(*types.Con)
+			switch {
+			case isCon && c.Name == types.GoEffect:
+			case isCon && c.Name == types.AsyncEffect:
+				async = true
+			case isCon && c.Name == types.FailEffect && !fails && types.Equal(args[0], types.GoError):
+				fails = true
+			default:
+				return false, false, false
 			}
 		}
 		switch tail := types.Resolve(r.Tail).(type) {
 		case nil:
-			return true
+			return fails, async, true
 		case *types.EffectRow:
 			r = tail
 		case *types.Meta:
-			return true
+			return fails, async, true
 		default:
-			return false
+			return false, false, false
 		}
 	}
-	return true
+	return fails, async, true
 }

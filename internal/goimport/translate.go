@@ -210,11 +210,22 @@ func (tr *translator) goType(t gotypes.Type) types.GoType {
 		}
 		return unsupported("unnamed interface type " + tr.exact(t) + " is not supported in v0 (only any and named interfaces are)")
 	case *gotypes.Struct:
+		if t.NumFields() == 0 {
+			return types.GoType{Kind: types.GoStructType}
+		}
 		return unsupported("unnamed struct type " + tr.exact(t) + " is not supported in v0")
 	case *gotypes.Array:
 		return unsupported("array type " + tr.exact(t) + " is not supported in v0")
 	case *gotypes.Chan:
-		return unsupported("channel type " + tr.exact(t) + " is not supported in v0")
+		e := tr.goType(t.Elem())
+		dir := types.GoChanBoth
+		switch t.Dir() {
+		case gotypes.SendOnly:
+			dir = types.GoChanSend
+		case gotypes.RecvOnly:
+			dir = types.GoChanReceive
+		}
+		return types.GoType{Kind: types.GoChanType, Dir: dir, Elem: &e}
 	case *gotypes.TypeParam:
 		return unsupported("type parameter " + t.Obj().Name() + " is not supported in v0")
 	}

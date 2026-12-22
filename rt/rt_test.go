@@ -105,21 +105,22 @@ func TestForeignPanicsPassThrough(t *testing.T) {
 	if _, ok := r.(interface{ RuntimeError() }); !ok {
 		t.Fatalf("runtime error changed: %#v", r)
 	}
-	// A crash while an abort unwinds is not swallowed.
+	// A crash while an abort unwinds is not swallowed, and keeps the stack it
+	// was raised on.
 	r = catch(func() {
 		Handle(f, func() int {
 			defer func() { panic(sentinel) }()
 			return Abort[int](f, 1)
 		})
 	})
-	if r != sentinel {
+	if c, ok := r.(*Crashed); !ok || c.Value != any(sentinel) || !errors.Is(c, sentinel) || !strings.Contains(string(c.Stack), "TestForeignPanicsPassThrough") {
 		t.Fatalf("got %#v", r)
 	}
 	// An abort that escaped its match reports itself.
 	h := &Frame[int]{}
 	Handle(h, func() int { return 0 })
 	r = catch(func() { Abort[int](h, 1) })
-	if text, foreign := crash(r); foreign || !strings.Contains(text, "abort") {
+	if c := crash(r); c.Stack != nil || !strings.Contains(c.Msg, "abort") {
 		t.Fatalf("escaped abort: %#v", r)
 	}
 }
@@ -184,7 +185,7 @@ func TestUnbox(t *testing.T) {
 	if !Equal(pair{1, "a"}, pairAny{int64(1), "a"}) || !Equal([]any{int64(1)}, []int64{1}) || Equal([]any{int64(1)}, []int64{2}) {
 		t.Error("Equal must not depend on the form")
 	}
-	if text, _ := crash(catch(func() { Unbox[int64]("x") })); !strings.Contains(text, "internal error") {
+	if text := crash(catch(func() { Unbox[int64]("x") })).Msg; !strings.Contains(text, "internal error") {
 		t.Errorf("mismatch: %s", text)
 	}
 }
@@ -344,7 +345,7 @@ func TestNatives(t *testing.T) {
 
 func TestNilResult(t *testing.T) {
 	r := catch(func() { NilResult("pkg.F") })
-	if text, foreign := crash(r); foreign || !strings.Contains(text, "pkg.F produced a nil value") {
+	if c := crash(r); c.Stack != nil || !strings.Contains(c.Msg, "pkg.F produced a nil value") {
 		t.Errorf("NilResult: %v", r)
 	}
 }

@@ -38,6 +38,8 @@ type emitter struct {
 
 	natives map[types.QName]bool // the natives this module declares
 
+	crosses bool // the module passes Go a function that performs effects
+
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
 	lifted map[*core.Var]*lifted
@@ -140,6 +142,9 @@ func (e *emitter) module() []byte {
 	}
 	if len(m.Tests) > 0 {
 		body = append(body, e.tests())
+	}
+	if e.crosses {
+		body = append(body, "func init() { "+e.rt("Tasks")+" = true }")
 	}
 	var code strings.Builder
 	for _, d := range body {
@@ -453,7 +458,7 @@ func (e *emitter) native(d *core.Def) string {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
 	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
-		" {\nreturn " + e.rt(types.NativeName(d.Name)) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
+		" {\nreturn " + e.rt(types.NativeName(d.Name)) + typeArgList(h.tps) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
 // constDecl declares a constant: computed on first use, or on every use when
@@ -484,8 +489,16 @@ func (e *emitter) tests() string {
 		if fd == nil {
 			e.fail("test %s: no definition %s in the module", t.Name, t.Def)
 		}
+		run := "Fn: " + fd.ident
+		if len(fd.sig.labels) > 1 {
+			var as []string
+			for _, l := range fd.sig.labels {
+				as = append(as, map[bool]string{true: "a", false: "t"}[headOf(l) == types.AsyncEffect])
+			}
+			run = "Async: func(t *" + e.rt("H_Test") + ", a *" + e.rt("H_Async") + ") struct{} { return " + fd.ident + "(" + strings.Join(as, ", ") + ") }"
+		}
 		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(t.Name)+", Pure: "+fmt.Sprint(t.Pure)+
-			", Span: "+e.spanCode(t.Span)+", Fn: "+fd.ident+"}")
+			", Span: "+e.spanCode(t.Span)+", "+run+"}")
 	}
 	return "var " + testsIdent + " = []" + e.rt("Test") + "{\n" + strings.Join(items, ",\n") + ",\n}"
 }

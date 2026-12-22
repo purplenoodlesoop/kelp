@@ -422,6 +422,7 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var) string {
 		}
 		ps[i] = name + " " + f.e.gv(from)
 	}
+	g.checkpoint(body)
 	g.tail(body, x.Body, cont{kind: kRet})
 	if loops {
 		b.add("for {\n" + body.String() + "\n}")

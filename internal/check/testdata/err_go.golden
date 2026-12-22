@@ -10,10 +10,12 @@ Main.kelp:11:15: error[E0505]: a value of type Point cannot be passed to a Go pa
 11 |   Fmt.Println(Point(x = 1, y = 2))
    |               ^~~~~~~~~~~~~~~~~~~
     note: only primitive values and Go values can be passed as any; convert the value first
-Main.kelp:13:9: error[E0400]: the effect Fail<Go.Error> is not handled: a function passed to Go may perform only Go
+Main.kelp:13:9: error[E0400]: the effect Fail<Go.Error> is not handled: main does not require it
 13 |     _ = w.Write(Go.stringToBytes(req.Method))
    |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    note: handle Fail<Go.Error> inside the function
+Main.kelp:8:5: note: main may perform only [Async, Go]
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of main
+    fix: add Fail<Go.Error> to the requirements of main
 Main.kelp:19:13: error[E0503]: Go type *os.File has no field or method Name
 19 |       _ = f.Name()
    |             ^~~~
@@ -34,6 +36,9 @@ Main.kelp:49:17: error[E0505]: a value of type (Int a, Int b) cannot be passed t
 49 |     Fmt.Println(x)
    |                 ^
     note: only primitive values and Go values can be passed as any; convert the value first
-Main.kelp:57:24: error[E0400]: a function passed to Go may perform only Go, but this one performs Fail<Go.Error>
+Main.kelp:57:24: error[E0400]: the effect Fail<Go.Error> is not handled: passes does not require it
 57 |   Http.HandleFunc("/", fails)
    |                        ^~~~~
+Main.kelp:56:7: note: passes may perform only [Async, Go]
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of passes
+    fix: add Fail<Go.Error> to the requirements of passes

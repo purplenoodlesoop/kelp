@@ -139,6 +139,11 @@ func IsError(t types.GoType) bool {
 // ErrorType is the predeclared error type.
 func ErrorType() types.GoType { return types.GoType{Kind: types.GoNamedType, Name: "error"} }
 
+// IsContext reports whether t is context.Context.
+func IsContext(t types.GoType) bool {
+	return t.Kind == types.GoNamedType && t.Pkg == "context" && t.Name == "Context"
+}
+
 // unsupportedErr builds the error for an unmappable type.
 func unsupportedErr(format string, args ...any) *Error {
 	return &Error{Code: CodeUnsupportedType, Message: fmt.Sprintf(format, args...)}
@@ -225,7 +230,12 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 			v.NilCheck = u.Kind == UnderPointer || u.Kind == UnderFunc || u.Kind == UnderInterface
 		}
 		return v, nil
-	case types.GoPointerType, types.GoSliceType, types.GoMapType:
+	case types.GoStructType:
+		v.Kelp = types.Unit
+		return v, nil
+	case types.GoPointerType, types.GoSliceType, types.GoMapType, types.GoChanType:
+		// A nil channel is not checked: Go gives one on purpose, as the Done
+		// of a context that is never cancelled.
 		lt, err := p.container(t)
 		if err != nil {
 			return v, err
@@ -292,7 +302,7 @@ func (p *Planner) container(t types.GoType) (types.Type, error) {
 			}
 			return lt, nil
 		case types.GoFuncType:
-			return nil, unsupportedErr("Go type %s: func types inside a pointer, slice or map are not supported in v0", t.String())
+			return nil, unsupportedErr("Go type %s: func types inside a pointer, slice, map or channel are not supported in v0", t.String())
 		case types.GoAnyType:
 			return types.GoAny, nil
 		case types.GoNamedType:
@@ -303,7 +313,9 @@ func (p *Planner) container(t types.GoType) (types.Type, error) {
 				return nil, unsupportedErr("Go type %s has no Kelp counterpart", e.Name)
 			}
 			return NamedCon(e.Pkg, e.Name), nil
-		case types.GoPointerType, types.GoSliceType, types.GoMapType:
+		case types.GoStructType:
+			return types.Unit, nil
+		case types.GoPointerType, types.GoSliceType, types.GoMapType, types.GoChanType:
 			return p.container(e)
 		}
 		why := e.Why
@@ -313,6 +325,12 @@ func (p *Planner) container(t types.GoType) (types.Type, error) {
 		return nil, unsupportedErr("%s", why)
 	}
 	switch t.Kind {
+	case types.GoChanType:
+		e, err := elem(*t.Elem)
+		if err != nil {
+			return nil, err
+		}
+		return types.Apply(chanCon[t.Dir], e), nil
 	case types.GoPointerType:
 		e, err := elem(*t.Elem)
 		if err != nil {
@@ -341,6 +359,10 @@ func (p *Planner) container(t types.GoType) (types.Type, error) {
 	}
 }
 
+var chanCon = map[types.GoChanDir]*types.Con{
+	types.GoChanBoth: types.Chan, types.GoChanSend: types.ChanSend, types.GoChanReceive: types.ChanReceive,
+}
+
 // planMode says what a signature is planned for.
 type planMode uint8
 
@@ -359,10 +381,12 @@ const (
 	callErrorValue
 )
 
-// funcPlan plans a signature. For a call a trailing error result is
-// removed and sets Error, and any parameters accept any Kelp value. For a
-// callback (a func-typed value passed to or returned from Go) error results
-// stay ordinary values, any is Go.Any, and variadic signatures are refused.
+// funcPlan plans a signature. A trailing error result is removed and sets
+// Error: a call fails with it, and a Kelp function given to Go fails to
+// return it. A leading context of a function that Kelp calls is removed and
+// sets Context. For a call, any parameters accept any Kelp value; for a
+// func-typed value passed to or returned from Go any is Go.Any, and variadic
+// signatures are refused.
 func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc, error) {
 	callback := mode == wrapKelp || mode == wrapGo
 	f := &types.GoFunc{}
@@ -382,6 +406,10 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		}
 		f.Variadic = &v
 	}
+	if mode != wrapKelp && len(params) > 0 && IsContext(params[0]) {
+		f.Context = true
+		params = params[1:]
+	}
 	pdir, rdir := toGo, fromGo
 	if mode == wrapKelp {
 		pdir, rdir = fromGo, toGo
@@ -394,7 +422,7 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		f.Params = append(f.Params, v)
 	}
 	results := sig.Results
-	if mode == call && len(results) > 0 && IsError(results[len(results)-1]) {
+	if mode != callErrorValue && len(results) > 0 && IsError(results[len(results)-1]) {
 		f.Error = true
 		results = results[:len(results)-1]
 	}
@@ -450,13 +478,26 @@ func resultType(rs []types.GoValue) types.Type {
 }
 
 // funcKelpType is the Kelp type of a callback plan:
-// "result fn[Go](params)". Callback plans have no any-typed (nil) parameters.
+// "result fn[Go](params)", with Fail<Go.Error> when Error is set and Async
+// when Context is. Callback plans have no any-typed (nil) parameters.
 func funcKelpType(f *types.GoFunc) *types.Func {
 	ps := make([]types.Type, len(f.Params))
 	for i, v := range f.Params {
 		ps[i] = v.Kelp
 	}
-	return &types.Func{Params: ps, Result: f.Result, Effects: GoRow()}
+	return &types.Func{Params: ps, Result: f.Result, Effects: funcRow(f)}
+}
+
+// funcRow is the effects of a planned function.
+func funcRow(f *types.GoFunc) *types.EffectRow {
+	row := GoRow()
+	if f.Error {
+		row = GoFailRow()
+	}
+	if f.Context {
+		row.Labels = append([]types.Type{&types.Con{Name: types.AsyncEffect, Kind: types.KEffect}}, row.Labels...)
+	}
+	return row
 }
 
 func sigString(s types.GoSignature) string {
@@ -620,6 +661,11 @@ func Slice(elem types.GoType) types.GoType {
 // Map returns map[key]elem.
 func Map(key, elem types.GoType) types.GoType {
 	return types.GoType{Kind: types.GoMapType, Key: &key, Elem: &elem}
+}
+
+// Chan returns a channel type.
+func Chan(dir types.GoChanDir, elem types.GoType) types.GoType {
+	return types.GoType{Kind: types.GoChanType, Dir: dir, Elem: &elem}
 }
 
 // Func returns the unnamed func type with the given signature.

@@ -638,6 +638,9 @@ func (r *Real) AssignableTo(value, target types.GoType) bool {
 	if target.Kind == types.GoAnyType {
 		return true
 	}
+	if value.Kind == types.GoChanType && value.Dir == types.GoChanBoth && target.Kind == types.GoChanType {
+		return value.Elem.String() == target.Elem.String()
+	}
 	if value.String() == target.String() {
 		return true
 	}
@@ -703,7 +706,7 @@ func hasUnsupported(t types.GoType) bool {
 	switch t.Kind {
 	case types.GoUnsupportedType:
 		return true
-	case types.GoPointerType, types.GoSliceType:
+	case types.GoPointerType, types.GoSliceType, types.GoChanType:
 		return hasUnsupported(*t.Elem)
 	case types.GoMapType:
 		return hasUnsupported(*t.Key) || hasUnsupported(*t.Elem)

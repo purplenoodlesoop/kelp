@@ -1,0 +1,46 @@
+/// Durations, instants and the current time: `import Std.Time (Clock)`, then `Clock.now()`.
+//
+// So far only the durations, which Std.Task needs.
+
+/// A length of time, to the nanosecond. It may be negative, and prints like `1m30s`.
+opaque type Duration(Int nanoseconds)
+
+/// This many milliseconds. Like the other three, a count too large for a duration, about 292 years,
+/// gives the longest one.
+Duration milliseconds(Int count) {
+  Duration(nanoseconds = _scale(count, 1_000_000))
+}
+
+Duration seconds(Int count) {
+  Duration(nanoseconds = _scale(count, 1_000_000_000))
+}
+
+Duration minutes(Int count) {
+  Duration(nanoseconds = _scale(count, 60_000_000_000))
+}
+
+Duration hours(Int count) {
+  Duration(nanoseconds = _scale(count, 3_600_000_000_000))
+}
+
+/// The whole milliseconds in a duration, cut toward zero.
+Int toMilliseconds(Duration duration) {
+  duration.nanoseconds / 1_000_000
+}
+
+instance Eq<Duration> {
+  eq(left, right) { left.nanoseconds == right.nanoseconds }
+}
+
+instance Ord<Duration> {
+  compare(left, right) { Ord.compare(left.nanoseconds, right.nanoseconds) }
+}
+
+instance Show<Duration> {
+  show(value) { _showDuration(value.nanoseconds) }
+}
+
+// Natives, in rt/duration.go. _scale multiplies, and gives the largest or the
+// smallest Int when the product does not fit.
+Int _scale(Int count, Int unit)
+String _showDuration(Int nanoseconds)

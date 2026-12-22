@@ -251,6 +251,19 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		return "*" + arg(0)
 	case types.GoMap.Name:
 		return "map[" + arg(0) + "]" + arg(1)
+	case types.Chan.Name:
+		if el := arg(0); strings.HasPrefix(el, "<-") {
+			return "chan (" + el + ")"
+		}
+		return "chan " + arg(0)
+	case types.ChanReceive.Name:
+		return "<-chan " + arg(0)
+	case types.ChanSend.Name:
+		return "chan<- " + arg(0)
+	case types.Task.Name:
+		return e.rt("Task") + "[" + arg(0) + "]"
+	case types.ChanCase.Name:
+		return e.rt("Case") + "[" + arg(0) + "]"
 	}
 	d := e.dataOf(q)
 	l := e.layoutOf(q)

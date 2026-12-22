@@ -31,6 +31,19 @@ const (
 	GoFuncType
 	// GoAnyType is any / interface{}.
 	GoAnyType
+	// GoChanType is a channel of Elem in direction Dir.
+	GoChanType
+	// GoStructType is the unnamed struct without fields, struct{}.
+	GoStructType
+)
+
+// GoChanDir is the direction of a channel type.
+type GoChanDir uint8
+
+const (
+	GoChanBoth GoChanDir = iota
+	GoChanSend
+	GoChanReceive
 )
 
 // GoType is a Go type.
@@ -39,9 +52,10 @@ type GoType struct {
 	Basic string       // GoBasicType
 	Pkg   string       // GoNamedType: import path; "" for error
 	Name  string       // GoNamedType
-	Elem  *GoType      // GoPointerType, GoSliceType, GoMapType (value)
+	Elem  *GoType      // GoPointerType, GoSliceType, GoMapType (value), GoChanType
 	Key   *GoType      // GoMapType
 	Sig   *GoSignature // GoFuncType
+	Dir   GoChanDir    // GoChanType
 	Why   string       // GoUnsupportedType: reason, for diagnostics
 }
 
@@ -88,6 +102,24 @@ func (t *GoType) write(b *strings.Builder) {
 		t.Sig.write(b)
 	case GoAnyType:
 		b.WriteString("any")
+	case GoChanType:
+		switch t.Dir {
+		case GoChanSend:
+			b.WriteString("chan<- ")
+		case GoChanReceive:
+			b.WriteString("<-chan ")
+		default:
+			b.WriteString("chan ")
+		}
+		if t.Elem.Kind == GoChanType && t.Elem.Dir == GoChanReceive {
+			b.WriteByte('(')
+			t.Elem.write(b)
+			b.WriteByte(')')
+			return
+		}
+		t.Elem.write(b)
+	case GoStructType:
+		b.WriteString("struct{}")
 	default:
 		b.WriteString("<unsupported")
 		if t.Why != "" {
@@ -199,16 +231,20 @@ type GoFunc struct {
 	// give (), one gives its value, several give a tuple in order.
 	Results []GoValue
 	// Error is set when a trailing error result was removed: the call has
-	// the effect Fail<Go.Error> and performs Fail.raise(err) when err != nil. It
-	// is never set in the plan of a callback (a func-typed parameter or
-	// result): there an error result is an ordinary Go.Error value.
+	// the effect Fail<Go.Error> and performs Fail.raise(err) when err != nil.
+	// In the plan of a Kelp function given to Go it is the other way round:
+	// the function has the effect, and its failure is the error Go gets.
 	Error bool
+	// Context is set when a leading context.Context parameter was removed: the
+	// call has the effect Async and is given the context of its scope. In the
+	// plan of a Kelp function given to Go such a parameter stays.
+	Context bool
 	// Result is the Kelp result type described by Results: (), the single
 	// result's Kelp type, or a Tuple of them.
 	//
 	// The Kelp function type of a call is then
 	// Result fn[Go](Params[i].Kelp, ...), plus Fail<Go.Error> when Error is
-	// set. The checker
+	// set and Async when Context is. The checker
 	// builds it per use, substituting a fresh type for each any-typed
 	// parameter and appending the variadic arguments.
 	Result Type

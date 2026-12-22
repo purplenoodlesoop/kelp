@@ -100,6 +100,11 @@ type ambOrigin struct {
 	name string
 	span diag.Span
 	fn   *syntax.FuncDecl // the declaration, for fixes
+	// performed collects the effects in the body of a lambda passed to Go,
+	// and callback is that lambda where they become requirements of the
+	// function that passes it.
+	performed []performed
+	callback  *ambOrigin
 }
 
 func (b *body) want(k types.Constraint, slot *core.Dict, span diag.Span) {

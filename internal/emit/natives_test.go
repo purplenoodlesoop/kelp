@@ -10,10 +10,10 @@ import (
 )
 
 // TestEveryNativeIsImplemented: each native of the standard library exists
-// in rt with the typed calling convention its scheme gives: a *Ctx first
-// when the declaration has an effect row variable, then one parameter per
-// Kelp parameter, and one result; as many type parameters as the scheme
-// has variables of kind *.
+// in rt with the typed calling convention its scheme gives: the handlers
+// of its effects, a *Ctx when the declaration has an effect row variable, then
+// one parameter per Kelp parameter, and one result; as many type parameters
+// as the scheme has variables of kind *.
 func TestEveryNativeIsImplemented(t *testing.T) {
 	loadStd()
 	if stdErr != "" {
@@ -54,7 +54,8 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 			if d.Name == unreachableName {
 				want++ // the location of the call
 			}
-			_, tail := rowSplit(fn.Effects)
+			labels, tail := rowSplit(fn.Effects)
+			want += len(labels)
 			if tail != nil {
 				want++
 			}
@@ -78,8 +79,8 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 				t.Errorf("%s: %d parameters, want %d", name, got, want)
 			}
 			if tail != nil {
-				if star, ok := fd.Type.Params.List[0].Type.(*ast.StarExpr); !ok || star.X.(*ast.Ident).Name != "Ctx" {
-					t.Errorf("%s: the first parameter must be the *Ctx of the row tail", name)
+				if star, ok := fd.Type.Params.List[len(labels)].Type.(*ast.StarExpr); !ok || star.X.(*ast.Ident).Name != "Ctx" {
+					t.Errorf("%s: the first parameter after the handlers must be the *Ctx of the row tail", name)
 				}
 			}
 			stars := 0
