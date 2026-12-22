@@ -1748,18 +1748,6 @@ Main.kelp:2:21: error[E0305]: the type of this value is not known, so its field 
 2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
   |                     ^
     note: state the type, with a typed parameter or a typed binding
-Main.kelp:2:21: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
-2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
-  |                     ^~~~~~
-    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
-Main.kelp:2:31: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
-2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
-  |                               ^~~~~
-    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
-Main.kelp:2:40: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
-2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
-  |                                        ^~~~~~
-    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
 == function of an array without its import
 Main.kelp:1:21: error[E0200]: Array is not a module, an effect or a class in scope
 1 | Option<Int> first = Array.get([1], 0)

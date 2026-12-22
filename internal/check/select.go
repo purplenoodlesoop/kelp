@@ -127,9 +127,8 @@ func (c *checker) resolveSelect(d *deferredSel) {
 	}
 	if t != nil && !types.IsError(t) {
 		c.unify(d.place.(*core.Select).Span, d.result, t)
-		if types.IsError(t) {
-			setErrors([]types.Type{d.result}) // reported: nothing follows from it
-		}
+	} else {
+		setErrors([]types.Type{d.result}) // reported: nothing follows from it
 	}
 	c.replaced[d.place] = out
 }
