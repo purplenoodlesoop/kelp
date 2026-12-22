@@ -23,7 +23,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
 | Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types; a declared type is distinct, an anonymous record type is structural and row-polymorphic |
 | Data | One form for every product: a list of fields in parentheses, named or unnamed, with or without a type name in front (section 4, "Products") |
-| Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, result type first, data in parentheses, no semicolons or colons |
+| Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, result type first, data in parentheses, requirements in brackets before the parameters, no semicolons or colons |
 | Type classes | Dictionary passing in development builds; automatic whole-program specialization in release builds |
 | Modules | One file is one module. Every top-level function states its types. A name that begins with `_` is private to its module; every other top-level name is visible |
 | Numbers | `Int` is 64-bit, `Int32` is 32-bit, `Float` is 64-bit |
@@ -101,21 +101,23 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   way that continues: the previous line's ending takes precedence, so `x =`
   followed by `(a, b)` is one step.
 - A top-level line that is not an import or a keyword declaration (`type`,
-  `opaque type`, `effect`, `class`, `instance`, or one of these after
-  requirement braces) begins a function or a constant, and so begins with a
-  type (the result type, or a constant's type), with requirement braces, or
-  with the function's name. Braces in that position are always requirements:
-  `{ Go, Async }`, `{ Show<a> }`, a row variable `{ r }`. A function-type
-  result is written in parentheses, `((Int) -> Int) adder(Int n)`; and
-  writing `()` as a result type is an error, since a function that returns
-  nothing omits it.
+  `opaque type`, `effect`, `class`, `instance`) begins a function or a
+  constant, and so begins with a type (the result type, or a constant's type)
+  or with the function's name. After the name, `[` begins requirements, `(`
+  the parameters and `=` a constant's value. A function-type result is
+  written in parentheses, `((Int) -> Int) adder(Int n)`; and writing `()` as
+  a result type is an error, since a function that returns nothing omits it.
 - A parameter's name is on the same line as its type. An import does not
   wrap onto a second line. `else` is on the same line as the closing brace
   before it.
-- Braces never hold data. They enclose a block, the arms of a `match`, a list
-  of requirements, or the members of a `type`, `effect`, `class` or
-  `instance`. In expression position braces are a block, except after
-  `match e`, and a block must end with an expression.
+- Braces hold code and members only: a block, the arms of a `match`, or the
+  members of a `type`, `effect`, `class` or `instance`. In expression position
+  braces are a block, except after `match e`, and a block must end with an
+  expression.
+- Brackets hold an array, in an expression or a pattern, or a list of
+  requirements: in a declaration after the name, in a function type before
+  its parameters, and as the right side of a requirement alias. There is no
+  index syntax, so the two never meet.
 
 ## 3. Modules
 
@@ -163,7 +165,7 @@ private type, effect or class is an error.
 itself. This is the only implicit import and it never varies.
 
 A program's entry point is `main` in the module given to the compiler:
-`{ Go, Async } main()`. It takes no parameters, returns nothing (its type is
+`main[Go, Async]()`. It takes no parameters, returns nothing (its type is
 `() -> ()`), and may require `Go`, `Async`, both or neither. The
 entry-point signature is checked only for the entry module. `Process.arguments()` and `Process.exit(code)` give
 the program's arguments and exit status.
@@ -174,8 +176,8 @@ Names are declared type first: `Type name`. A parameter is `Type` or
 `Type name`; the name is required where there is a body and optional where
 there is none (variants, effect operations, class methods).
 
-A function declaration is, in order: an optional result type, optional
-requirement braces, the name, the parameters, the body. A function that
+A function declaration is, in order: an optional result type, the name,
+optional requirements in brackets, the parameters, the body. A function that
 returns nothing (its result is `()`) has no result type written. The same
 order applies to effect operations, class methods and natives. Instance
 methods stay untyped. Constants are `Type name = value`. A declaration has no
@@ -210,8 +212,8 @@ effect UsersRepository {
   save(User)
 }
 
-// Function: result, requirements, name, parameters, body
-User { UsersRepository, Fail<String> } rename(String id, String name) {
+// Function: result, name, requirements, parameters, body
+User rename[UsersRepository, Fail<String>](String id, String name) {
   user = match find(id) {
     Some(u) -> u,
     None -> fail("not found")
@@ -231,7 +233,7 @@ class Functor<f> {
   f<b> map(f<a> value, (a) -> b fn)
 }
 
-{ Eq<a> } class Ord<a> {
+class Ord<a>[Eq<a>] {
   Ordering compare(a left, a right)
 }
 
@@ -244,7 +246,7 @@ instance Functor<Option> {
   }
 }
 
-{ Show<a> } instance Show<Option<a>> {
+instance Show<Option<a>>[Show<a>] {
   show(value) { ... }
 }
 ```
@@ -258,15 +260,18 @@ instance Functor<Option> {
   the same, and `kelp fmt` writes the short form.
 - Two types in one module cannot share a variant name; the short form
   declares a variant like any other.
-- Requirements: the braces before a function, class or instance list what it
-  needs from its context, effects and class constraints together, in any
-  order: `{ UsersRepository, Show<a> }`. No braces means none: the function
-  is pure and unconstrained. The compiler knows which names are effects and which are
-  classes. On a class, requirements are its superclasses; on an instance, its
-  context.
+- Requirements: the brackets after the name of a function, class or instance
+  list what it needs from its context, effects and class constraints
+  together, in any order: `[UsersRepository, Show<a>]`. In a function they
+  come right before the parameters, as in a function type (section 5). No
+  brackets means none: the function is pure and unconstrained. The compiler
+  knows which names are effects and which are classes. On a class,
+  requirements are its superclasses, `class Ord<a>[Eq<a>]`; on an instance,
+  its context, `instance Show<Option<a>>[Show<a>]`. The brackets never declare
+  type parameters: type variables are not declared at all.
 - Every top-level function states its parameter types and its result type,
   which is not written when the function returns nothing; they are not
-  inferred. With a class constraint: `String { Show<a> } describe(a value)`.
+  inferred. With a class constraint: `String describe[Show<a>](a value)`.
   Lower-case type names are type variables, implicitly universally
   quantified (rank 1).
 - An effect operation may have its own type variables.
@@ -347,9 +352,9 @@ Further rules:
   declaration. `opaque` may be combined with a private name, `opaque type
   _Email(String)`; the combination is redundant, since a private type is not
   visible at all.
-- An alias may name a set of requirements, `type App = { UsersRepository,
-  Fail<String>, Go }`, and be used inside requirement braces:
-  `{ App, Show<a> }`. A requirement alias holds effects only and may take type parameters.
+- An alias may name a set of requirements, `type App = [UsersRepository,
+  Fail<String>, Go]`, and be used inside requirement brackets:
+  `[App, Show<a>]`. A requirement alias holds effects only and may take type parameters.
 
 ## 5. Types
 
@@ -364,7 +369,7 @@ Type   ::= Name                       // Int, String, User
          | (Type name, ... | var)     // open record
          | (Type)                     // grouping, as for a function-type result
          | (Type, ...) -> Type        // function
-         | { Req, ... } (Type, ...) -> Type   // function with stated requirements
+         | [Req, ...] (Type, ...) -> Type     // function with stated requirements
 Req    ::= Name | Name<Type, ...> | var
 ```
 
@@ -383,10 +388,10 @@ Req    ::= Name | Name<Type, ...> | var
 - Effects of a function type: in a parameter position, a function type
   written without requirements is effect-polymorphic, and the enclosing
   function performs whatever the argument performs. Everywhere else, a
-  function type without requirements is pure. `{} (a) -> b` states a pure
-  function parameter; `{ UsersRepository } (a) -> b` restricts it to that
-  effect; a lower-case name in the braces is an effect row variable. A function type's
-  braces list effects and a row variable, not class constraints.
+  function type without requirements is pure. `[] (a) -> b` states a pure
+  function parameter; `[UsersRepository] (a) -> b` restricts it to that
+  effect; a lower-case name in the brackets is an effect row variable. A function type's
+  brackets list effects and a row variable, not class constraints.
 - Record rows have no duplicate labels. Effect rows use scoped labels:
   duplicates are allowed and a handler removes the innermost matching one
   (section 7, "Several effects of one name").
@@ -601,8 +606,8 @@ removes the one it names.
 | Effect | Meaning | Handler |
 |---|---|---|
 | `Go` | Any call into Go code | None; any function may require it, and a test that does is not cached |
-| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `Result<e, a> { r } try({ Fail<e>, r } () -> a action)`, written in Kelp |
-| `State<s>` | `s get()`, `put(s)` | `(a, s) { r } runState(s initial, { State<s>, r } () -> a action)`, native |
+| `Fail<e>` | Typed failure, declared in `Std.Prelude` | `Result<e, a> try[r]([Fail<e>, r] () -> a action)`, written in Kelp |
+| `State<s>` | `s get()`, `put(s)` | `(a, s) runState[r](s initial, [State<s>, r] () -> a action)`, native |
 | `Test` | `assert(Bool)`, `assertEqual(a, a)` (structural comparison) | The test runner |
 | `Async` | Starting and awaiting tasks (section 15) | The runtime only; a program cannot handle it itself. Any function may require it. The requirement can end only at `main`, at a test, or at a function passed to Go, each of which the runtime runs inside a scope |
 
@@ -755,7 +760,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 | fixed-size arrays | `Go.Array<T>` (opaque) |
 | anonymous structs | anonymous records |
 | channels | `Chan<a>`; one-directional channels are `Chan.Receive<a>` and `Chan.Send<a>` |
-| `func(A) R` | `{ Go, Async, r } (A) -> R`: a Kelp function passed here is wrapped and may require further effects, which become requirements of the function that passes it (see "Functions passed to Go") |
+| `func(A) R` | `[Go, Async, r] (A) -> R`: a Kelp function passed here is wrapped and may require further effects, which become requirements of the function that passes it (see "Functions passed to Go") |
 | `any` / `interface{}` | a parameter accepts any Kelp value of a primitive or Go type; a result is the opaque `Go.Any` |
 | `unsafe.Pointer` | an opaque value with no operations |
 
@@ -780,7 +785,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   effect.
 - A trailing `error` result is removed and the call gains `Fail<Go.Error>`:
   `func Open(name string) (*File, error)` becomes
-  `{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File>`.
+  `[Go, Fail<Go.Error>] (String) -> Go.Ptr<Os.File>`.
 - Exception: functions that build or transform errors return a plain
   `Go.Error` value instead of failing. A signature cannot tell these apart
   from an action such as `db.Ping()`, so they are listed: everything in
@@ -1092,7 +1097,7 @@ assertion messages. `kelp bench` runs benchmarks.
 Property testing:
 
 ```
-{ Test } reverseTwiceIsIdentity() {
+reverseTwiceIsIdentity[Test]() {
   forAll((Array<Int> items) -> assertEqual(Array.reverse(Array.reverse(items)), items))
 }
 ```
@@ -1195,7 +1200,7 @@ bugs; nothing is left to a final hardening pass.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Vertical slice (section 11) | Done |
-| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, one form for products, in parentheses, with `...` for the rest, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
+| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, one form for products, in parentheses, with `...` for the rest, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `finally` and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
@@ -1300,7 +1305,7 @@ Awaiting the owner's decision:
 ## 15. Concurrency
 
 ```
-(User, User) { Async, UsersRepository } both() {
+(User, User) both[Async, UsersRepository]() {
   scope(() -> {
     a = spawn(() -> load("1"))
     b = spawn(() -> load("2"))

@@ -19,7 +19,7 @@ done. In short:
 | # | Stage | State |
 |---|---|---|
 | 0 | Working compiler on small programs | Done |
-| 1 | 64-bit `Int`, distinct records, trailing commas, the syntax revision (result type first, `()`, one form for products, `_` for private); then typed, unboxed code and the boxed emitter deleted | Typed emitter in progress on `wip`; the changes before it not started |
+| 1 | 64-bit `Int`, distinct records, trailing commas, the syntax revision (result type first, `()`, requirements in brackets, one form for products, `_` for private); then typed, unboxed code and the boxed emitter deleted | Typed emitter in progress on `wip`; the changes before it not started |
 | 2 | Language completeness: numeric types, `Char`, derivation, guards, new patterns, laziness, literals | Not started |
 | 3 | Standard library | Not started; module APIs must be drafted and approved first |
 | 4 | Complete Go interop | Purity analysis done on `main`; extensions begun on `wip`; the rest not started |
@@ -155,6 +155,13 @@ The three questions it raised were ruled on the same day: a type whose
 one variant has a single unnamed field encodes to JSON as that field alone; a Go struct held by value is
 updated with `P.T(...value, Field = x)` and `Go.update` is for pointers only;
 a constructor with named fields is not a function value.
+
+An eighth round, the same day, moved requirements from braces before the name
+to brackets before the parameters, also unimplemented and also winning over
+the rounds above: `User rename[UsersRepository, Fail<String>](String id,
+String name)`, `main[Go, Async]()`, `class Ord<a>[Eq<a>]`, `instance
+Show<Option<a>>[Show<a>]`, function types `[Go, r] (a) -> b`, a pure function
+parameter `[] (a) -> b`, and aliases `type App = [UsersRepository, Go]`.
 
 ## The spec was consolidated
 
