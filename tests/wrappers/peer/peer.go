@@ -3,6 +3,7 @@
 package peer
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ecdsa"
@@ -165,19 +166,99 @@ func Count(address string, upto int32, most int) string {
 	})
 }
 
-// Upload calls the method that no Kelp server has.
-func Upload(address string) string {
+// Missing calls the method that no server has.
+func Missing(address string) string {
 	return with(address, false, func(ctx context.Context, c wire.TalkClient) (string, error) {
-		stream, err := c.Upload(ctx)
-		if err != nil {
-			return "", err
-		}
-		_, err = stream.CloseAndRecv()
+		_, err := c.Missing(ctx, &wire.Inner{})
 		return "", err
 	})
 }
 
-// ConnectGo makes the three calls with connect-go in one protocol, over
+// Sum sends the numbers from first to last with grpc-go and returns the answer.
+// With open it does not say that there are no more, and waits.
+func Sum(address string, first, last int32, open bool) string {
+	return with(address, false, func(ctx context.Context, c wire.TalkClient) (string, error) {
+		stream, err := c.Sum(ctx)
+		if err != nil {
+			return "", err
+		}
+		for i := first; i <= last; i++ {
+			if err := stream.Send(&wire.Inner{Value: i}); err != nil {
+				break
+			}
+		}
+		answer := &wire.Inner{}
+		if open {
+			err = stream.RecvMsg(answer)
+		} else {
+			answer, err = stream.CloseAndRecv()
+		}
+		return fmt.Sprint(answer.GetValue()), err
+	})
+}
+
+// Leave sends one number and goes away.
+func Leave(address string) string {
+	return with(address, false, func(ctx context.Context, c wire.TalkClient) (string, error) {
+		stream, err := c.Double(ctx)
+		if err != nil {
+			return "", err
+		}
+		if err := stream.Send(&wire.Inner{Value: 1}); err != nil {
+			return "", err
+		}
+		answer, err := stream.Recv()
+		return fmt.Sprint(answer.GetValue()), err
+	})
+}
+
+// Double sends each number up to one after the answer to the one before.
+func Double(address string, upto int32) string {
+	return with(address, false, func(ctx context.Context, c wire.TalkClient) (string, error) {
+		stream, err := c.Double(ctx)
+		if err != nil {
+			return "", err
+		}
+		var got []string
+		for i := range upto {
+			if err := stream.Send(&wire.Inner{Value: i + 1}); err != nil {
+				return "", err
+			}
+			answer, err := stream.Recv()
+			if err != nil {
+				return "", err
+			}
+			got = append(got, fmt.Sprint(answer.Value))
+		}
+		if err := stream.CloseSend(); err != nil {
+			return "", err
+		}
+		if _, err := stream.Recv(); err != io.EOF {
+			return "", fmt.Errorf("the stream went on: %v", err)
+		}
+		return strings.Join(got, " "), nil
+	})
+}
+
+// Slow begins a call over HTTP/1.1 and never sends the rest of its message. It
+// returns the first line of what the server says.
+func Slow(address string) (string, error) {
+	c, err := net.Dial("tcp", address)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close()
+	_, err = io.WriteString(c, "POST /everything.v1.Talk/Echo HTTP/1.1\r\nHost: x\r\n"+
+		"Content-Type: application/proto\r\nContent-Length: 100\r\n\r\nabc")
+	if err != nil {
+		return "", err
+	}
+	c.SetReadDeadline(time.Now().Add(20 * time.Second))
+	line, err := bufio.NewReader(c).ReadString('\n')
+	return strings.TrimSpace(line), err
+}
+
+// ConnectGo makes a call of each kind with connect-go in one protocol, over
 // HTTP/1.1 or HTTP/2, and returns what came back.
 func ConnectGo(address string, web, http2, compressed bool) string {
 	protocols := new(http.Protocols)
@@ -216,6 +297,19 @@ func ConnectGo(address string, web, http2, compressed bool) string {
 	}
 	if err := stream.Err(); err != nil {
 		return err.Error()
+	}
+	upload := connect.NewClient[wire.Inner, wire.Inner](client, base+"Sum", options...).CallClientStream(ctx)
+	for i := range int32(3) {
+		if err := upload.Send(&wire.Inner{Value: i + 1}); err != nil {
+			return err.Error()
+		}
+	}
+	added, err := upload.CloseAndReceive()
+	if err != nil {
+		return err.Error()
+	}
+	if added.Msg.Value != 6 {
+		return "another sum came back"
 	}
 	_, err = connect.NewClient[wire.Inner, wire.Inner](client, base+"Fail", options...).
 		CallUnary(ctx, connect.NewRequest(&wire.Inner{Value: 5}))
@@ -266,6 +360,23 @@ func Ship(address, text string) (int, string, string, error) {
 		body = body[end:]
 	}
 	return code, answer.String_, strings.ToLower(strings.TrimSpace(trailers)), nil
+}
+
+// LongAnswer makes a call over HTTP/1.1 whose answer takes 300 ms and returns
+// the HTTP status and what is wrong with the answer.
+func LongAnswer(address string) (int, string, error) {
+	message, err := proto.Marshal(&wire.Inner{Value: 102})
+	if err != nil {
+		return 0, "", err
+	}
+	code, body, err := post(address, "/everything.v1.Talk/Fail", "application/proto", message)
+	if err != nil {
+		return 0, "", err
+	}
+	if !bytes.Equal(message, body) {
+		return code, string(body), nil
+	}
+	return code, "", nil
 }
 
 // Json sends a message as JSON and returns the HTTP status and the answer.
@@ -412,6 +523,41 @@ func (t talk) Count(m *wire.Inner, stream grpc.ServerStreamingServer[wire.Inner]
 		return status.Error(codes.Aborted, "after nine")
 	}
 	return nil
+}
+
+// Sum refuses the number 9 at once, and answers at once when it gets an 8.
+func (t talk) Sum(stream grpc.ClientStreamingServer[wire.Inner, wire.Inner]) error {
+	sum := int32(0)
+	for {
+		m, err := stream.Recv()
+		switch {
+		case err == io.EOF || err == nil && m.Value == 8:
+			return stream.SendAndClose(&wire.Inner{Value: sum})
+		case err != nil:
+			t.left <- status.Code(err).String()
+			return err
+		case m.Value == 9:
+			return status.Error(codes.Aborted, "nine")
+		}
+		sum += m.Value
+	}
+}
+
+// Double ends at a 9.
+func (t talk) Double(stream grpc.BidiStreamingServer[wire.Inner, wire.Inner]) error {
+	for {
+		m, err := stream.Recv()
+		if err == io.EOF || err == nil && m.Value == 9 {
+			return nil
+		}
+		if err != nil {
+			t.left <- status.Code(err).String()
+			return err
+		}
+		if err := stream.Send(&wire.Inner{Value: 2 * m.Value}); err != nil {
+			return err
+		}
+	}
 }
 
 func (t talk) Fail(ctx context.Context, m *wire.Inner) (*wire.Inner, error) {

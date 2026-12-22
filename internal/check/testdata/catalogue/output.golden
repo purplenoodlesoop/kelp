@@ -1068,8 +1068,8 @@ Main.kelp:1:7: error[E0200]: unknown type Map
 Main.kelp:3:7: error[E0200]: unknown type Map
 3 | Int f(Map<String, Int> m) {
   |       ^~~
-    note: Map is a type of the module Std.Map: import Std.Map (Map) brings it
-    fix: import Map
+    note: the module Std.Map has Map: add it to the import's list, `import Std.Map (Map)`
+    fix: add Map to the import of Std.Map
 == dictionary
 Main.kelp:1:7: error[E0200]: unknown type HashMap
 1 | Int f(HashMap<String, Int> m) {
@@ -1081,8 +1081,8 @@ Main.kelp:1:7: error[E0200]: unknown type HashMap
 Main.kelp:2:3: error[E0200]: String is not a module, an effect or a class in scope
 2 |   String.length(s)
   |   ^~~~~~
-    note: a function is written with its module: String.length, with import Std.String
-    fix: write String.length
+    note: String is a type; the functions of the module Std.String need `import Std.String`
+    fix: add import Std.String
 == own module without its import
 Main.kelp:2:3: error[E0200]: Cart is not a module, an effect or a class in scope
 2 |   Cart.total()
@@ -1737,3 +1737,32 @@ Main.kelp:4:8: error[E0200]: the effect Test has no operation equal, and the mod
   |        ^~~~~
     note: it is called Test.assertEqual(expected, actual)
     fix: write Test.assertEqual
+== effect of a module beside a listed one
+Main.kelp:4:3: error[E0200]: Priced is not a module, an effect or a class in scope
+4 |   Priced.price(item)
+  |   ^~~~~~
+    note: the module Shop has Priced: add it to the import's list, `import Shop (Item, Priced)`
+    fix: add Priced to the import of Shop
+== parameter of unknown type
+Main.kelp:2:21: error[E0305]: the type of this value is not known, so its field name cannot be read
+2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
+  |                     ^
+    note: state the type, with a typed parameter or a typed binding
+Main.kelp:2:21: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
+2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
+  |                     ^~~~~~
+    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
+Main.kelp:2:31: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
+2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
+  |                               ^~~~~
+    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
+Main.kelp:2:40: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
+2 |   shown = (x) -> "${x.name} ${x.age} ${x.city}"
+  |                                        ^~~~~~
+    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
+== function of an array without its import
+Main.kelp:1:21: error[E0200]: Array is not a module, an effect or a class in scope
+1 | Option<Int> first = Array.get([1], 0)
+  |                     ^~~~~
+    note: Array is a type; the functions of the module Std.Array need `import Std.Array`
+    fix: add import Std.Array

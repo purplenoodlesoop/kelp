@@ -1884,3 +1884,19 @@ import Std.Test
 t[Test]() {
   Test.equal(1, 1)
 }
+
+== effect of a module beside a listed one
+import Shop (Item)
+
+Int f(Item item) {
+  Priced.price(item)
+}
+
+== parameter of unknown type
+String f() {
+  shown = (x) -> "${x.name} ${x.age} ${x.city}"
+  "a"
+}
+
+== function of an array without its import
+Option<Int> first = Array.get([1], 0)

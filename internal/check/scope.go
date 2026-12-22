@@ -627,8 +627,8 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 			}
 		})
 	}
-	if note := c.qualifierNote(q); note != "" {
-		return d.WithNote("%s", note)
+	if h, ok := c.qualifierNote(d, q); ok {
+		return h
 	}
 	if !q.IsUpper() {
 		if h, ok := c.foreignMember(d, q); ok {
@@ -658,10 +658,16 @@ func sameQualifierNote(first, second *importInfo) string {
 }
 
 // qualifierNote explains a qualifier that is a name an import brings or could
-// bring, and is not empty when it can.
-func (c *checker) qualifierNote(q *syntax.QualName) string {
+// bring; ok is false when it is neither.
+func (c *checker) qualifierNote(d diag.Diagnostic, q *syntax.QualName) (diag.Diagnostic, bool) {
+	t := c.findType(q.Qualifier)
+	if t != nil && t.data != nil {
+		if h, ok := c.typeModuleNote(d, q, t.data); ok {
+			return h, true
+		}
+	}
 	// A type written as if it were the module of its variants.
-	if t := c.findType(q.Qualifier); t != nil && t.data != nil && slices.ContainsFunc(t.data.Ctors, func(ct *types.CtorInfo) bool { return ct.Name == q.Name }) {
+	if t != nil && t.data != nil && slices.ContainsFunc(t.data.Ctors, func(ct *types.CtorInfo) bool { return ct.Name == q.Name }) {
 		how := q.Name
 		for _, info := range c.imports {
 			if info.path == t.data.Name.Module {
@@ -669,15 +675,115 @@ func (c *checker) qualifierNote(q *syntax.QualName) string {
 				break
 			}
 		}
-		return fmt.Sprintf("%s is a type, not a module: write %s", q.Qualifier, how)
+		return d.WithNote("%s is a type, not a module: write %s", q.Qualifier, how), true
 	}
 	// A name of an imported module that the import does not list.
+	return c.unlisted(d, q.Qualifier)
+}
+
+// typeModules are the built-in types of the prelude whose functions are in a
+// module of the standard library with the type's name, Std.Array for Array.
+var typeModules = map[string]bool{
+	"Array": true, "Char": true, "String": true, "Float": true, "Float32": true,
+	"Int": true, "Int8": true, "Int16": true, "Int32": true,
+	"UInt8": true, "UInt16": true, "UInt32": true, "UInt64": true,
+}
+
+// typeModuleNote explains "Array.length" where Array is the built-in type:
+// the module is not imported, or is imported under another name. ok is false
+// when the module has no such function, as Array.map.
+func (c *checker) typeModuleNote(d diag.Diagnostic, q *syntax.QualName, data *types.DataInfo) (diag.Diagnostic, bool) {
+	name := data.Name.Name
+	if q.IsUpper() || data.Name.Module != types.PreludeModule || !typeModules[name] || !c.stdHas(q) {
+		return d, false
+	}
+	path := "Std." + name
+	if path == c.name {
+		return d, false
+	}
 	for _, info := range c.imports {
-		if t := info.scope.types[q.Qualifier]; t != nil {
-			return fmt.Sprintf("list it in the import, `import %s (%s)`, or write it as %s.%s", info.path, q.Qualifier, info.qual, q.Qualifier)
+		if info.path == path {
+			full := info.qual + "." + q.Name
+			return d.WithNote("the module %s is imported as %s: write %s", path, info.qual, full).
+				WithFix("write "+full, diag.TextEdit{Span: q.Span(), NewText: full}), true
 		}
 	}
-	return ""
+	line := "import " + path
+	return d.WithNote("%s is a type; the functions of the module %s need `%s`", name, path, line).
+		WithFix("add "+line, c.addImport(line)), true
+}
+
+// addImport inserts an import line: after the last import, or else before
+// the first declaration and the comment lines directly above it.
+func (c *checker) addImport(line string) diag.TextEdit {
+	if n := len(c.mod.Imports); n > 0 {
+		at := c.mod.Imports[n-1].Span()
+		// A comment at the end of that line stays on it.
+		for _, cm := range c.mod.Comments {
+			if s := cm.Span(); s.Start.Line == at.End.Line && s.Start.Offset >= at.End.Offset {
+				at = s
+			}
+		}
+		return insertAt(at.File, at.End, "\n"+line)
+	}
+	at := c.mod.Decls[0].Span()
+	first := at.Start
+	for i := len(c.mod.Comments) - 1; i >= 0; i-- {
+		if s := c.mod.Comments[i].Span(); s.Start.Line == first.Line-1 {
+			first = s.Start
+		}
+	}
+	return insertAt(at.File, first, line+"\n\n")
+}
+
+func insertAt(file string, pos diag.Pos, text string) diag.TextEdit {
+	return diag.TextEdit{Span: diag.Span{File: file, Start: pos, End: pos}, NewText: text}
+}
+
+// unlisted explains a type, effect or class written bare that an imported
+// module has and its import does not list; ok is false when there is none.
+func (c *checker) unlisted(d diag.Diagnostic, name string) (diag.Diagnostic, bool) {
+	if syntax.IsPrivateName(name) {
+		return d, false
+	}
+	var found []*importInfo
+	seen := map[types.QName]bool{}
+	for _, info := range c.imports {
+		if t := info.scope.types[name]; t != nil && !seen[t.q] {
+			seen[t.q] = true
+			found = append(found, info)
+		}
+	}
+	for _, info := range found {
+		var names []string
+		for _, n := range info.imp.Names {
+			names = append(names, n.Text)
+		}
+		line := fmt.Sprintf("import %s (%s)", info.path, strings.Join(append(names, name), ", "))
+		if info.imp.Alias != "" {
+			line = fmt.Sprintf("import %s as %s (%s)", info.path, info.imp.Alias, strings.Join(append(names, name), ", "))
+		}
+		if info.imp.Export {
+			line = "export " + line
+		}
+		d = d.WithNote("the module %s has %s: add it to the import's list, `%s`", info.path, name, line)
+	}
+	// With two modules to choose from there is no one fix.
+	if len(found) == 1 {
+		im := found[0].imp
+		var edit diag.TextEdit
+		switch {
+		case len(im.Names) > 0:
+			at := im.Names[len(im.Names)-1].Span()
+			edit = insertAt(at.File, at.End, ", "+name)
+		case im.AliasSpan.IsValid():
+			edit = insertAt(im.AliasSpan.File, im.AliasSpan.End, " ("+name+")")
+		default:
+			edit = insertAt(im.PathSpan.File, im.PathSpan.End, " ("+name+")")
+		}
+		d = d.WithFix(fmt.Sprintf("add %s to the import of %s", name, found[0].path), edit)
+	}
+	return d, len(found) > 0
 }
 
 // stdHas reports whether the standard module that q names has q's name.

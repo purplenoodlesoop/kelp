@@ -50,6 +50,10 @@ class Priced<a> {
   Int price(a item)
 }
 
+instance Priced<Item> {
+  price(_item) { 1 }
+}
+
 Int _secret() {
   1
 }

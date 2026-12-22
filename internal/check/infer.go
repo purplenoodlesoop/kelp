@@ -1236,6 +1236,7 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 	}
 	if isMetaType(rt) {
 		c.unknownType(e.X.Span(), "the type of this value is not known, so its field %s cannot be read", e.Name)
+		setErrors([]types.Type{rt}) // once for the value, not for each field
 		return bad()
 	}
 	fields, data, ok := c.namedFields(rt)

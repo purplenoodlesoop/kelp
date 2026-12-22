@@ -100,13 +100,7 @@ func (c *checker) importStd(module string) (qual string, edits []diag.TextEdit, 
 	if c.quals[module] != nil || c.goQuals[module] != nil || path == c.name {
 		return module, nil, false
 	}
-	at, text := diag.Pos{Line: 1, Col: 1}, "import "+path+"\n\n"
-	if n := len(c.mod.Imports); n > 0 {
-		at, text = c.mod.Imports[n-1].Range.End, "\nimport "+path
-	} else if c.mod.Doc != "" || len(c.mod.Comments) > 0 {
-		return module, nil, false // the place below the first comment is not clear
-	}
-	return module, []diag.TextEdit{c.insert(at, text)}, true
+	return module, []diag.TextEdit{c.addImport("import " + path)}, true
 }
 
 func (c *checker) insert(at diag.Pos, text string) diag.TextEdit {
@@ -433,6 +427,9 @@ func (c *checker) foreignTypeName(d diag.Diagnostic, name string, at diag.Span) 
 		}
 		return d.WithNote("%s", note).WithFix("write "+to, diag.TextEdit{Span: at, NewText: to}), true
 	}
+	if h, ok := c.unlisted(d, name); ok {
+		return h, true
+	}
 	if v := c.valueNamed(name); v != nil && v.kind == valCtor {
 		return d.WithNote("%s is a variant of %s, not a type; in a pattern its fields are in parentheses, %s(value)", name, c.qualify(v.data.Name), name), true
 	}
@@ -454,28 +451,11 @@ func (c *checker) foreignTypeName(d diag.Diagnostic, name string, at diag.Span) 
 	if len(in) > 1 {
 		return d, true
 	}
-	var edits []diag.TextEdit
-	for _, info := range c.imports {
-		if info.path == "Std."+in[0] && info.imp != nil {
-			end := info.imp.Range.End
-			switch n := len(info.imp.Names); {
-			case n > 0:
-				edits = []diag.TextEdit{c.insert(info.imp.Names[n-1].Range.End, ", "+name)}
-			case info.imp.Kind == syntax.ImportNames:
-				return d, true
-			default:
-				edits = []diag.TextEdit{c.insert(end, " ("+name+")")}
-			}
-		}
+	_, edits, ok := c.importStd(in[0])
+	if !ok || len(edits) == 0 {
+		return d, true
 	}
-	if edits == nil {
-		_, add, ok := c.importStd(in[0])
-		if !ok {
-			return d, true
-		}
-		edits = add
-		edits[0].NewText = strings.Replace(edits[0].NewText, "Std."+in[0], "Std."+in[0]+" ("+name+")", 1)
-	}
+	edits[0].NewText = strings.Replace(edits[0].NewText, "Std."+in[0], "Std."+in[0]+" ("+name+")", 1)
 	if d.Span == at && name != c.textName(d) {
 		edits = append(edits, diag.TextEdit{Span: at, NewText: name})
 	}
