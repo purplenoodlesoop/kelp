@@ -589,6 +589,7 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 	inner := &block{}
 	var ps, args []string
 	tie := "nil"
+	var carriers []string // arguments that may have a context
 	params := fn.Params
 	if fn.Rest != nil {
 		params = append(slices.Clone(params), *fn.Rest)
@@ -605,6 +606,9 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 		args = append(args, g.goToKelp(inner, &params[i], p, what))
 		if tie == "nil" && goimport.IsContext(params[i].Go) {
 			tie = p
+		}
+		if k := params[i].Go.Kind; k == types.GoPointerType || k == types.GoNamedType || k == types.GoInterfaceType {
+			carriers = append(carriers, p)
 		}
 	}
 	n := len(fn.Results)
@@ -639,6 +643,9 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 	crossed := "nil"
 	if withCtx {
 		labels, _ := rowSplit(ft.Effects)
+		if tie == "nil" && requiresAsync(labels) && len(carriers) > 0 {
+			tie = f.e.rt("ContextOf") + "(" + strings.Join(carriers, ", ") + ")"
+		}
 		f.e.crosses = true
 		crossed = f.e.temp()
 		cross, more := "Cross", ""

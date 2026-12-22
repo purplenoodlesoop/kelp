@@ -78,7 +78,7 @@ import go "time" as Time
 
 // An `error` result is a failure; `try` or `mapError` handle it.
 Int port[Fail<String>](String text) {
-  mapError(() -> Strconv.Atoi(text), (error) -> Go.errorMessage(error))
+  mapError((error) -> Go.errorMessage(error), () -> Strconv.Atoi(text))
 }
 
 Array<String> fields[Go](String text) {

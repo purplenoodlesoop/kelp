@@ -228,7 +228,7 @@ Bad.kelp:65:12: error[E0409]: it is not known which Fail is meant here: Fail<Int
    |            ^~~~~~~~
     note: state the type of the value, as in `Type value = ...`
 Bad.kelp:70:7: error[E0409]: it is not known which Fail mapError takes: Fail<String> or Fail<Int>
-70 |   _ = mapError(() -> two(), (_) -> 1)
-   |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+70 |   _ = mapError((_) -> True, () -> two())
+   |       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     note: state the type where the program uses it, as in a parameter: `(String value) -> ...`
     note: the other one is passed on

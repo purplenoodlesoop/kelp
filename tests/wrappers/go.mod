@@ -6,6 +6,7 @@ require (
 	connectrpc.com/connect v1.21.1
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/spf13/pflag v1.1.0
+	github.com/tailscale/peercred v0.0.0-20250107143737-35a0c7bd7edc
 	golang.org/x/net v0.60.0
 	golang.org/x/term v0.49.0
 	google.golang.org/grpc v1.86.0

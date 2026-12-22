@@ -35,6 +35,8 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 - A Linux machine's network: `Lib.Network` (interfaces, addresses, routes and their
   changes), `Lib.WireGuard`, `Lib.Firewall`. The rules of the last are
   `Lib.PacketRules`, which decides about a packet on any system.
+- Other programs of the machine: `Lib.DBus` (the system bus of Linux),
+  `Lib.LocalSocket` (bytes over a Unix socket, with who calls).
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
   `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`
@@ -78,8 +80,8 @@ type PatternError(String message)
 /// Compiles an expression once, to be used many times.
 Pattern compile[Go, Fail<PatternError>](String expression) {
   handle = mapError(
-    () -> Regexp.Compile(expression),
-    (error) -> PatternError(message = Go.errorMessage(error))
+    (error) -> PatternError(message = Go.errorMessage(error)),
+    () -> Regexp.Compile(expression)
   )
   Pattern(handle)
 }
@@ -154,6 +156,7 @@ a run[Go, r](a fn[Web, r]() action) {
 
 Page _request[Go, Fail<WebError>](String url) {
   mapError(
+    (error) -> WebError(message = Go.errorMessage(error)),
     () -> {
       response = Http.Get(url)
       using(
@@ -164,8 +167,7 @@ Page _request[Go, Fail<WebError>](String url) {
           Page(status = response.StatusCode, body = text)
         }
       )
-    },
-    (error) -> WebError(message = Go.errorMessage(error))
+    }
   )
 }
 

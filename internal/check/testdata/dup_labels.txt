@@ -190,7 +190,7 @@ undecidedInAnArray[Fail<Int>, Fail<String>](Int fn[Fail<Int>, Fail<String>]() ac
   ()
 }
 
-undecidedParameter[Fail<Int>, Fail<String>]() {
-  _ = mapError(() -> two(), (_) -> 1)
+undecidedParameter[Fail<Bool>, Fail<Int>, Fail<String>]() {
+  _ = mapError((_) -> True, () -> two())
   ()
 }

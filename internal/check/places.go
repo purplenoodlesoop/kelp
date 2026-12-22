@@ -98,7 +98,16 @@ func (c *checker) reachPlace(b *body, at *place) []types.Type {
 			}
 		}
 	}
+	// Of several, one that the function names itself has its place there: the
+	// Fail<f> of mapError passes through.
+	if named := func(l types.Type) bool { return containsType(at.row.Labels, l) }; !allOf(out, named) {
+		out = slices.DeleteFunc(out, named)
+	}
 	return out
+}
+
+func allOf(ts []types.Type, f func(types.Type) bool) bool {
+	return !slices.ContainsFunc(ts, func(t types.Type) bool { return !f(t) })
 }
 
 // excluded reports whether the place has the type of a number literal where l has

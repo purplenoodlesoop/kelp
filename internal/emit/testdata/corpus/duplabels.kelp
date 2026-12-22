@@ -50,6 +50,11 @@ Result<e, a> tried[r](a fn[Fail<e>, r]() action) {
 
 type Job<e, r, a>(a fn[Fail<e>, r]() run)
 
+// Both may go on, and still it is clear which one is changed.
+Result<Int, Result<String, Int>> changed(Int n) {
+  try(() -> try(() -> mapError((number) -> "n${number}", () -> code(n))))
+}
+
 Int theOther[Fail<String>](Int n) {
   match try(() -> code(n)) {
     Ok(value) -> value,
@@ -70,8 +75,10 @@ tryTakesTheOneThatIsMeant[Test]() {
   }
   Test.assertEqual(3, length)
   // The type of the lambda's parameter, which is written after the failures.
-  Result<Int, Int> mapped = try(() -> mapError(() -> code(1), (String text) -> 7))
+  Result<Int, Int> mapped = try(() -> mapError((String text) -> 7, () -> code(1)))
   Test.assertEqual(Err(7), mapped)
+  // mapError fails with a String itself, so the String of the action passes through.
+  Test.assertEqual((Ok(Err("one")), Ok(Err("n-1"))), (changed(1), changed(0)))
   // A value that holds the function is decided by what is done with it.
   job = Job(run = () -> code(0))
   Result<String, Result<Int, Int>> run = try(() -> try(job.run))

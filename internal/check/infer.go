@@ -682,6 +682,10 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		case valOp:
 			return c.perform(x, e, ent.effect, ent.op)
 		}
+		if ent.q == (types.QName{Module: types.PreludeModule, Name: "mapError"}) && c.actionFirst(e) {
+			c.inferArgs(x, e.Args)
+			return errExpr(e.Span()), types.ErrorType
+		}
 		fnCore, ft := c.valueRef(x, ent, fn.Span())
 		c.hint = hint
 		return c.applyFn(x, e, fnCore, ft, q.String())

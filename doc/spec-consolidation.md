@@ -942,6 +942,15 @@ Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
 that owns some state waits for a message or until a moment, and `Task.timeout`
 around `Chan.receive` can drop a message that arrives as the time runs out.
 
+## Errors in layers, 2026-12-22
+
+Ruled by the coordinator after `examples/todo` and `examples/uptime`: errors pass
+through layers unwrapped. A function names the errors of
+the layers below it in its brackets, the caller that can act on one has an arm
+for it, and `mapError` goes around one call and never around another `mapError`.
+`mapError` takes its action last, as every function that runs one; the old order
+is an error with a fix.
+
 ## Points from running services, 2026-12-22
 
 - Section 15 ("Stopping a program"): after its cleanup a program dies by the
@@ -1003,7 +1012,9 @@ A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
    which the program does not show. A type that is stated or expected decides,
    or the context when it lets only one of the two go on, the rule that a
    handler's arm has; otherwise it is an error (section 7). It holds for every
-   function and value that takes one effect out of a function's.
+   function and value that takes one effect out of a function's. Of what an
+   action given to `mapError` fails with, the type that `mapError` fails with
+   itself passes through.
 3. **`${}` waits for the type** of its part to the end of the definition. It
    chose `Show` for a String whose type came from a failure, and printed quotes.
 ## Points from hunting bugs, 2026-12-22
@@ -1063,3 +1074,9 @@ codes over `rsc.io/qr`. Settled while building them:
 `Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
 `FileError`, and finds users by name. `Lib.Terminal` says whether there is a
 terminal and reads a line that it does not show.
+## Routes of bytes, 2026-12-22
+
+`Rpc.unaryBytes` and `Rpc.streamingBytes` answer a method with the bytes of its
+messages, for a server that hands them on to the task which owns its state and
+reads them there. `unary` and `streaming` are written with them. A caller that
+speaks JSON is served all the same, so the types of the method are still asked for.

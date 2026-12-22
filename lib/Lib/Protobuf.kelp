@@ -375,8 +375,8 @@ Array<Byte> _after(Bytes bytes, Int start) {
 
 _check[Go, Fail<ProtobufError>](Int size) {
   mapError(
-    () -> Wire.ParseError(size),
-    (error) -> ProtobufMalformed(message = "not a message: " ++ Go.errorMessage(error))
+    (error) -> ProtobufMalformed(message = "not a message: " ++ Go.errorMessage(error)),
+    () -> Wire.ParseError(size)
   )
 }
 

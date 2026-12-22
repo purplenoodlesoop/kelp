@@ -1775,3 +1775,9 @@ Main.kelp:8:9: error[E0409]: it is not known which Fail try takes: Fail<String> 
 Main.kelp:1:25: error[E0124]: "_" is not a name
 1 | type Pair(Int left, Int _)
   |                         ^
+== mapError with its action first
+Main.kelp:4:12: error[E0300]: mapError takes its action last, like every function that runs one
+4 |   mapError(() -> {
+  |            ^~~~~~~
+    note: first how the error changes, then what may fail: mapError(Storage, () -> ...)
+    fix: put the action last

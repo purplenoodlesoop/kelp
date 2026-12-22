@@ -397,20 +397,20 @@ replaceKeepsPermissionsAndLinks[Test, Go]() {
     path = "${folder}/a.txt"
     link = "${folder}/link"
     File.write(path, "old")
-    mapError(() -> Os.Chmod(path, 0o600), (error) -> File.FileDenied(path))
-    mapError(() -> Os.Symlink(path, link), (error) -> File.FileDenied(path = link))
+    mapError((error) -> File.FileDenied(path), () -> Os.Chmod(path, 0o600))
+    mapError((error) -> File.FileDenied(path = link), () -> Os.Symlink(path, link))
     File.replace(link, "new")
     Test.assertEqual("new", File.read(path))
     Test.assertEqual(["a.txt", "link"], File.list(folder))
-    info = mapError(() -> Os.Lstat(link), (error) -> File.FileDenied(path = link))
+    info = mapError((error) -> File.FileDenied(path = link), () -> Os.Lstat(link))
     Test.assert(!info.IsDir())
-    mode = mapError(() -> Os.Stat(path), (error) -> File.FileDenied(path))
+    mode = mapError((error) -> File.FileDenied(path), () -> Os.Stat(path))
     Test.assertEqual("-rw-------", mode.Mode().String())
   })
 }
 
 String modeOf[Go, Fail<FileError>](String path) {
-  info = mapError(() -> Os.Stat(path), (error) -> File.FileDenied(path))
+  info = mapError((error) -> File.FileDenied(path), () -> Os.Stat(path))
   info.Mode().String()
 }
 
@@ -420,7 +420,7 @@ writePrivateClosesTheFile[Test, Go]() {
     File.writePrivate(path, Bytes.fromArray([0, 255]))
     Test.assertEqual("-rw-------", modeOf(path))
     File.write(path, "open to all")
-    mapError(() -> Os.Chmod(path, 0o666), (error) -> File.FileDenied(path))
+    mapError((error) -> File.FileDenied(path), () -> Os.Chmod(path, 0o666))
     File.writePrivate(path, Bytes.fromArray([1]))
     Test.assertEqual("-rw-------", modeOf(path))
     Test.assertEqual(Bytes.fromArray([1]), File.readBytes(path))
@@ -438,7 +438,7 @@ createPrivateFolderClosesTheFolder[Test, Go]() {
     File.createPrivateFolder(path)
     Test.assertEqual("drwx------", modeOf(path))
     Test.assertEqual("drwx------", modeOf("${folder}/a"))
-    mapError(() -> Os.Chmod(path, 0o755), (error) -> File.FileDenied(path))
+    mapError((error) -> File.FileDenied(path), () -> Os.Chmod(path, 0o755))
     File.createPrivateFolder(path)
     Test.assertEqual("drwx------", modeOf(path))
   })

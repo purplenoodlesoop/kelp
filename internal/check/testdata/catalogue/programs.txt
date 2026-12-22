@@ -1933,3 +1933,13 @@ Int f[Fail<String>, Fail<Int>](Int n) {
 
 == a field without a name
 type Pair(Int left, Int _)
+
+== mapError with its action first
+type Wrong(String)
+
+Int f[Fail<Wrong>](Int fn[Fail<String>]() read) {
+  mapError(() -> {
+    n = read()
+    n + 1
+  }, Wrong)
+}

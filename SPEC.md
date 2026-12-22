@@ -679,6 +679,11 @@ nothing decides, it is an error that names both. Two different Kelp types are tw
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
 
+So errors pass through the layers of a program unwrapped: `run[Go,
+Fail<UsageError>, Fail<StoreError>](...)` names those of the layers below, and
+whoever can act on them has an arm for each. `mapError(change, action)` turns the
+error of one call into another where the caller could do nothing with the first.
+
 ### Built-in effects
 
 | Effect | Meaning | Handler |
@@ -1093,9 +1098,10 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   safe for `State` as it is for tasks.
 - A call from Go opens a scope only when the function requires `Async`, so a
   comparison function passed to a sort costs nothing extra. The scope ends
-  when the function returns; if an argument is a Go context the scope is
+  when the function returns; if an argument is a Go context, or has one that its method `Context()` gives, as
+  `*http.Request` does, the scope is
   tied to it, and `Task.withContext(context, () -> ...)` ties a scope to a
-  context obtained otherwise, such as `request.Context()`. It is not tied to
+  context obtained otherwise. It is not tied to
   the scope that passed the function, so requests in flight finish when that
   one is cancelled. A function may leave out a context that Go passes first.
   When the scope is cancelled, the function returns the context's error; where

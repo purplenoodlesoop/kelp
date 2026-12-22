@@ -1,5 +1,5 @@
-# The tests of the network libraries, Lib.WireGuard, Lib.Network and
-# Lib.Firewall, on the kernel of a virtual machine, which they need root for.
+# The tests of the libraries for a Linux system, Lib.WireGuard, Lib.Network,
+# Lib.Firewall and Lib.DBus, in a virtual machine, which they need root for.
 { pkgs, kelp }:
 let
   tests = import ./program.nix { inherit pkgs kelp; } {
@@ -17,6 +17,19 @@ pkgs.testers.runNixOSTest {
       "wireguard"
     ];
     environment.systemPackages = [ kelp ];
+    security.polkit.enable = true;
+    # The name that DBusTest takes for its own service.
+    services.dbus.packages = [
+      (pkgs.writeTextDir "share/dbus-1/system.d/org.example.Bell.conf" ''
+        <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
+          "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+        <busconfig>
+          <policy user="root">
+            <allow own="org.example.Bell"/>
+          </policy>
+        </busconfig>
+      '')
+    ];
   };
   testScript = ''
     # All the module's tests, since it excepts none.

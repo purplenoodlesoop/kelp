@@ -300,8 +300,8 @@ instance Options<Field<label, t, rest>>[Known<label>, FromFlag<t>, Options<rest>
       options = [option] ++ others.options,
       read = (given) -> {
         value = mapError(
-          () -> reading.read(getOr(Map.get(given, name), [])),
-          (String problem) -> "${if isArgument { name } else { "--${name}" }} ${problem}"
+          (String problem) -> "${if isArgument { name } else { "--${name}" }} ${problem}",
+          () -> reading.read(getOr(Map.get(given, name), []))
         )
         Field(value, rest = others.read(given))
       }
