@@ -47,7 +47,6 @@ rm "$work/src/L0/M0.kelp.bak"
 row "One-line edit of a body in a module of the lowest layer" "$(seconds build)" "$(built)"
 printf '\nInt more = 1\n' >>"$work/src/L$(((count - 1) / 50))/M$((count - 1)).kelp"
 row "A new constant in a module of the highest layer" "$(seconds build)" "$(built)"
-rm "$work/src/L0/M0.kelp.bak"
 cd "$work/src"
 row "kelp build, cold" "$(seconds kelp build -o "$work/bin" Main.kelp)" ""
 sed -i.bak 's/sum + part % limit/sum + part % limit + 2/' L0/M0.kelp

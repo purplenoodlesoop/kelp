@@ -137,6 +137,11 @@ pkgs.runCommand "per-module"
     curl --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:18473/hello | tee reply
     kill "$server"
     grep -q "path: /hello" reply || fail http "unexpected reply"
-    if grep -r --include='*' -l "$NIX_BUILD_TOP" ${synthetic}; then fail nix_modules "a build path in the output"; fi
+    # The directory compile-module works in.
+    if grep -r -l kelp-module- ${synthetic} ${
+      lib.concatMapStringsSep " " (m: "${m.api} ${m.impl}") (builtins.attrValues synthetic.modules)
+    }; then
+      fail nix_modules "a build path in the output"
+    fi
     touch "$out"
   ''
