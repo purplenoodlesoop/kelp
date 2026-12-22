@@ -200,7 +200,7 @@ func TestTarget(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
 	}
-	t.Setenv("KELP_GOIMPORT_CACHE", t.TempDir())
+	t.Setenv("KELP_IMPORT_CACHE", t.TempDir())
 	proj := t.TempDir()
 	writeFile(t, filepath.Join(proj, "go.mod"), "module example.org/p\n\ngo 1.23\n")
 	writeFile(t, filepath.Join(proj, "native", "native_linux.go"), "package native\n\nfunc Name() string { return \"linux\" }\n")

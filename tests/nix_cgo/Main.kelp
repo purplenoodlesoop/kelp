@@ -1,4 +1,5 @@
-// Built by the flake's check of buildProgram with cgoInputs (nix/program.nix).
+// Built by the flake's check of kelp.lib.project with cgoInputs
+// (nix/project-check.nix).
 
 import go "example.org/nix_cgo/zlib" as Zlib
 import go "fmt" as Fmt

@@ -1,6 +1,6 @@
 # The programs and tests of a Kelp project, built with one derivation per
 # module (SPEC.md section 17, doc/decisions-driver.md, "Per-module builds").
-# build-program.nix and project.nix are the functions for users.
+# project.nix is the function for users.
 {
   pkgs,
   kelp,
@@ -67,7 +67,8 @@ let
       "${value}"
     ]);
 
-  goStd = step "kelp-go-std" [ "go-std" ];
+  # Made with Go alone, so that it outlives a change of the compiler.
+  goStd = import ./go-std.nix { inherit pkgs; };
   runtime = step "kelp-runtime" [
     "runtime"
     "--std"
@@ -278,7 +279,6 @@ in
   # The directories of the Kelp packages the project uses, and of those they
   # use.
   packages ? [ ],
-  vendorHash ? null,
   cgoInputs ? [ ],
   testTimeout ? null,
   testFiles ? { },
@@ -366,13 +366,11 @@ let
     '';
   hashFile = "vendor.hash";
   hash =
-    if vendorHash != null then
-      vendorHash
-    else if builtins.pathExists (src + "/${hashFile}") then
+    if builtins.pathExists (src + "/${hashFile}") then
       lib.trim (readFile (src + "/${hashFile}"))
     else
       null;
-  # Named by what go.mod and go.sum say, so that a hash left from before a
+  # Named by go.mod, go.sum and the imports, so that a hash left from before a
   # change of theirs is an error and not the modules from before.
   goModules =
     let
@@ -394,6 +392,7 @@ let
             (src + "/go.mod")
             (src + "/go.sum")
           ]
+          + importsFile
         )
       );
     in
@@ -413,8 +412,23 @@ let
         cp -R ${files} project
         chmod -R u+w project
         cd project
-        go mod vendor -o "$out"
+        ${shellOverlay}
+        go mod vendor -overlay "$overlay" -o "$out"
       '';
+
+  # Go's own tools do not read Kelp, and leave out what only Kelp code
+  # imports. They are told with a Go file that is not in the project: -overlay
+  # makes the go command see it, in a directory that is not there either.
+  importsFile = toFile "imports.go" (
+    "package imports\n"
+    + lib.concatMapStrings (path: "import _ \"${path}\"\n") (
+      filter (path: foreignGo path && !ownGo path) goPaths
+    )
+  );
+  shellOverlay = ''
+    overlay=$(mktemp)
+    printf '{"Replace":{"%s/kelp-imports/imports.go":"%s"}}' "$PWD" ${importsFile} >"$overlay"
+  '';
 
   # Only a program with Go packages from outside the standard library may need
   # a C compiler.
@@ -675,6 +689,20 @@ else
         lib.mapAttrsToList (_: impl: "${impl}") (programOf (attrNames modules)).impls
       )
     );
+    # What nix/deps.nix completes go.mod with: the imports, and the files whose
+    # requirements the wrapper libraries and packages state.
+    deps = {
+      inherit shellOverlay;
+      requirements =
+        map (p: p.goMod) used
+        ++ lib.concatMap (
+          m:
+          let
+            file = ../lib + "/${lib.replaceStrings [ "." ] [ "/" ] m.module}.go.mod";
+          in
+          lib.optional (lib.hasPrefix "Lib." m.module && builtins.pathExists file) file
+        ) reached;
+    };
     # What the project's shell tells kelp and the tests.
     shellVariables =
       lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; }
