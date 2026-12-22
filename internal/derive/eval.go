@@ -13,9 +13,8 @@ import (
 const limit = 200000
 
 type evaluator struct {
-	x      *expander
-	method *types.MethodInfo
-	steps  int
+	x     *expander
+	steps int
 }
 
 func (e *evaluator) step() {
@@ -708,15 +707,24 @@ func (e *evaluator) stay(x *core.Call, fn core.Expr, args []*val, c *ctx, b *bui
 	e.result(y, b, k)
 }
 
+// small is the size up to which a function is evaluated for the sake of a
+// value it takes apart, such as a label, or a function it calls.
+const small = 30
+
 // callGlobal calls a function by name. One of the same module as the code
-// that calls it is evaluated when it gets a view or a function.
+// that calls it is evaluated when it gets a view, and a small one that does not
+// call itself also when it gets a value whose parts are known or a function.
 func (e *evaluator) callGlobal(x *core.Call, whole core.Expr, g *core.Global, targs []types.Type, own []core.Dict, args []*val, c *ctx, b *builder, k kont) {
-	into := anyView(targs)
+	into, parts := anyView(targs), false
 	for _, a := range args {
-		into = into || a.lam != nil && a.atom == nil
+		parts = parts || a.atom == nil && (a.con != nil || a.lam != nil)
 	}
-	if into && g.Name.Module == c.module {
-		if d := e.x.def(g.Name); d != nil && d.Body != nil && len(d.Params) == len(args) {
+	if (into || parts) && g.Name.Module == c.module {
+		d := e.x.def(g.Name)
+		if !into && d != nil && (d.Body == nil || size(d.Body) > small || e.x.recursive(d)) {
+			d = nil
+		}
+		if d != nil && d.Body != nil && len(d.Params) == len(args) {
 			in := &ctx{types: map[*types.Var]types.Type{}, dicts: map[*core.DictVar]core.Dict{}, module: c.module}
 			for i, v := range d.Scheme.Vars {
 				in.types[v] = targs[i]

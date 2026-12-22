@@ -80,7 +80,7 @@ ones there are so far.
 
 ## Derived instances
 
-- `internal/derive` writes them out before emission, from core to core: it evaluates each method with the value taken apart into its fields and the view built from them. Calls of the class's instances for the view types are followed, and so are functions of the same module that get a view or a function; matches on known variants, labels, literals that are appended, and tests of labels are decided. What is left is an ordinary instance. The evaluator is general: nothing in it is about `Eq` or `Show`, except that it can add literals, append literals and compare two known variants.
+- `internal/derive` writes them out before emission, from core to core: it evaluates each method with the value taken apart into its fields and the view built from them. Calls of the class's instances for the view types are followed, and so are functions of the same module that get a view, and small ones that get a function or a value whose parts are known, such as a label; matches on known variants, labels, literals that are appended, and tests of labels are decided. What is left is an ordinary instance. The evaluator is general: nothing in it is about `Eq` or `Show`, except that it can add literals, append literals and compare two known variants.
 - The alternative was code for four classes in the emitter. By estimate it would have been a third of the size, but it leaves the definition of `Eq` in two places and does nothing for JSON, database rows and random values.
 - The value of a type with several variants is matched first, so the code is one `switch`. Two values give a match inside a match; the variants of the second that are treated alike share an arm. Above 10000 pairs of variants, and above 200000 steps, a method is not written out.
 - A method stays as it was when a view, or a part of one, reaches code that is not followed: another module's function, an array of views, Go. `derived.go` then converts the dictionary of the view when the method is first called, since the view of a recursive type contains the dictionary being made. The view types' parameters for what is nested are erased there, or the Go types would repeat all parts at every level.
@@ -89,6 +89,8 @@ ones there are so far.
 - A dictionary that is made by a function and depends on nothing in scope is made once per module.
 - Measured in development builds against instances written by hand: `==` on two Ints 2 ns and 2 ns, on 15 fields 16 and 11 ns, on a tree of 253 nodes 471 and 454 ns; `<` 5 and 5 ns; `Hash` 3 and 3 ns; `Show` of 15 fields 1.06 and 1.35 µs, because neighbouring literals are joined. Through views the first was 80 ns.
 - 20 types of 15 fields with `Eq`, `Ord`, `Hash` and `Show`: 325 KB of Go instead of 421, 0.54 MB of program instead of 1.44, and a rebuild after an edit in 416 ms instead of 908.
+- `Std.Json` on a record of eight fields with a record, a variant and an array inside: encoding 5.5 to 2.9 µs, decoding 7.6 to 5.8 µs, where building maps is most of what remains. The generated Go grows from 29 to 43 KB, since every field has its code; for `Eq`, `Ord`, `Hash` and `Show` it shrinks.
+- For class authors, `KELP_DERIVE_TRACE=1` prints the methods that go through the view, with the reason.
 - A release build has nothing left to do for derivation but to specialize generic instances, as for written ones.
 
 ## Go calls

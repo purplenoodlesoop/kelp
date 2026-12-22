@@ -35,6 +35,7 @@ type expander struct {
 	classes map[types.QName]*types.ClassInfo
 	data    map[types.QName]*types.DataInfo
 	effects map[types.QName]*types.EffectInfo
+	loops   map[*core.Def]bool
 
 	vars, handles int
 }
@@ -62,7 +63,7 @@ func init() {
 func Expand(m *core.Module, views func(module string) *core.Module) (*core.Module, []string) {
 	x := &expander{m: m, views: views, used: map[string]*core.Module{}, insts: map[types.InstanceID]*core.Instance{},
 		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*types.ClassInfo{}, data: map[types.QName]*types.DataInfo{},
-		effects: map[types.QName]*types.EffectInfo{}, vars: 100000, handles: 100000} // apart from those of m
+		effects: map[types.QName]*types.EffectInfo{}, loops: map[*core.Def]bool{}, vars: 100000, handles: 100000} // apart from those of m
 	out := *m
 	out.Instances = nil
 	for _, in := range m.Instances {
@@ -183,6 +184,31 @@ func (x *expander) classIn(module string, q types.QName) *types.ClassInfo {
 }
 
 func (x *expander) def(q types.QName) *core.Def { return x.defs[q] }
+
+// recursive reports whether a function can call itself, through others of its
+// module too.
+func (x *expander) recursive(d *core.Def) bool {
+	if r, ok := x.loops[d]; ok {
+		return r
+	}
+	seen := map[*core.Def]bool{}
+	var reaches func(from *core.Def) bool
+	reaches = func(from *core.Def) bool {
+		if from == nil || from.Body == nil || seen[from] {
+			return false
+		}
+		seen[from] = true
+		found := false
+		core.Walk(from.Body, func(y core.Expr) {
+			if g, ok := y.(*core.Global); ok && !found && g.Name.Module == d.Name.Module {
+				found = g.Name == d.Name || reaches(x.defs[g.Name])
+			}
+		})
+		return found
+	}
+	x.loops[d] = reaches(d)
+	return x.loops[d]
+}
 
 func (x *expander) dflt(class types.QName, method string) *core.Def {
 	x.module(class.Module)
@@ -368,7 +394,7 @@ func (x *expander) method(in *core.Instance, class *types.ClassInfo, mi *types.M
 		d := &core.DictVar{Name: "d" + fmt.Sprint(i), ID: x.vars, Constraint: k}
 		impl.Dicts, dicts = append(impl.Dicts, d), append(dicts, &core.DictRef{Var: d})
 	}
-	e := &evaluator{x: x, method: mi}
+	e := &evaluator{x: x}
 	pairs := 1
 	for i, t := range ft.Params {
 		if mentions(declared.Params[i]) {
