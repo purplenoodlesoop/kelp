@@ -23,10 +23,37 @@ jobs:
         os: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      NIX_CACHE: ${{ github.workspace }}/../nix-cache
+      # A branch reads its own caches and those of the default branch, and a pull
+      # request from a fork can write to neither.
+      TOOLS: tools-${{ matrix.os }}-${{ hashFiles('flake.lock', 'go.mod', 'go.sum', 'nix/go-std.nix', 'tests/corpus/modules/*') }}
+      CHECKS: checks-${{ matrix.os }}-
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - run: nix flake check --print-build-logs
+      - uses: actions/cache/restore@v4
+        id: tools
+        with:
+          path: ${{ env.NIX_CACHE }}/tools
+          key: ${{ env.TOOLS }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.NIX_CACHE }}/checks
+          key: ${{ env.CHECKS }}${{ github.run_id }}
+          restore-keys: ${{ env.CHECKS }}
+      - run: nix run .#ci -- "$NIX_CACHE"
+      # Also after a failure: the checks that passed need not run again.
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.tools.outputs.cache-hit != 'true' }}
+        with:
+          path: ${{ env.NIX_CACHE }}/tools
+          key: ${{ env.TOOLS }}
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: ${{ env.NIX_CACHE }}/checks
+          key: ${{ env.CHECKS }}${{ github.run_id }}-${{ github.run_attempt }}

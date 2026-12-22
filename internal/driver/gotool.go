@@ -29,7 +29,7 @@ import (
 // since "go build" cannot be given packages that are compiled already.
 
 // position-independent code is what "go build" makes on macOS, and what the
-// archives of go-std and go-packages therefore hold.
+// archives of the standard library and go-packages therefore hold.
 var pie = runtime.GOOS == "darwin"
 
 // experimentVar names the Go experiment a program is compiled with, which
@@ -139,16 +139,8 @@ func (b *moduleBuild) installPackages(ps []goPackage) error {
 	return writeImportcfg(filepath.Join(b.out, importcfgName), cfg)
 }
 
-func (b *moduleBuild) goStd() error {
-	ps, err := b.exportPackages(b.tmp, b.stepEnv(false), "std")
-	if err != nil {
-		return err
-	}
-	return b.installPackages(ps)
-}
-
 // goPackagesStep compiles the Go packages a program imports that are not in
-// go-std, and asks the importer everything the checker may ask about them, so
+// the standard library, and asks the importer everything the checker may ask about them, so
 // that its cache answers in every module's step.
 func (b *moduleBuild) goPackagesStep() error {
 	if err := b.checkPackageMods(); err != nil {

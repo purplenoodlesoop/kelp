@@ -84,5 +84,14 @@ in
         ${pkgs.bash}/bin/bash ${./measure-modules.sh} "$@"
       '';
     };
+
+    ci = {
+      description = "Run the checks, taking what is unchanged from a directory and leaving it there";
+      body = ''
+        set -euo pipefail
+        ${toRoot}
+        exec ${pkgs.bash}/bin/bash ${./ci.sh} "$@"
+      '';
+    };
   };
 }
