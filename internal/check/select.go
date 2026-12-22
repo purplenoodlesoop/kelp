@@ -150,7 +150,9 @@ func (c *checker) resolveGo(x *ctx, d *deferredSel, gt types.GoType) (core.Expr,
 		return errExpr(e.Span()), types.ErrorType
 	}
 	obj, d.recv = c.inPlace(obj, d.recv)
+	c.checkReceiver(obj, d.recv, d.sel.Span())
 	obj = c.instantiateGo(x, obj, d.sel.NameSpan, d.sel.Name)
+	c.writtenTypeArgs(x, e, obj, d.sel.Name)
 	fn := obj.Func
 	if !c.goArity(e, fn, d.sel.Name) {
 		return errExpr(e.Span()), goResult(fn)
@@ -173,6 +175,7 @@ func (c *checker) applyTyped(x *ctx, d *deferredSel, fnCore core.Expr, ft types.
 		fnCore, ft = conv, t
 	}
 	e := d.call
+	c.noTypeArgs(e)
 	f := c.expectFunc(e.Fn.Span(), ft, len(e.Args), d.sel.Name)
 	if f == nil {
 		return errExpr(e.Span()), types.ErrorType

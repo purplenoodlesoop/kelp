@@ -101,20 +101,20 @@ dialing[Go, Async, Test]() {
     _ = try(() -> w.Write(Go.stringToBytes("ok")))
     ()
   })), (s) -> s.Close(), (s) -> {
-    dialer = Net.Dialer()
+    dialer = Go.ptr(Net.Dialer())
     (_, dials) = runState(0, () -> {
-      get = (Http.Client client) -> {
+      get = (Go.Ptr<Http.Client> client) -> {
         response = client.Get(s.URL)
         body = Io.ReadAll(response.Body)
         client.CloseIdleConnections()
         Go.bytesToString(body)
       }
-      r = try(() -> get(Http.Client(Transport = Http.Transport(DialContext = (network, address) -> {
+      r = try(() -> get(Go.ptr(Http.Client(Transport = Http.Transport(DialContext = (network, address) -> {
         State.update((n) -> n + 1)
         dialer.DialContext(network, address)
-      }))))
+      })))))
       Test.assertEqual("ok", match r { Ok(text) -> text, Err(e) -> Go.errorMessage(e) })
-      other = try(() -> get(Http.Client(Transport = Http.Transport(DialContext = dialer.DialContext))))
+      other = try(() -> get(Go.ptr(Http.Client(Transport = Http.Transport(DialContext = dialer.DialContext)))))
       Test.assertEqual("ok", match other { Ok(text) -> text, Err(e) -> Go.errorMessage(e) })
     })
     Test.assertEqual(1, dials)

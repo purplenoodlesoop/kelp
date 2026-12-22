@@ -192,6 +192,9 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 		leaf.goPlan, leaf.goResult = nil, nil
 		return c.goArg(&leaf, e, x.goPlan)
 	}
+	if ce, ok := c.goRecordInterface(x, e, want); ok {
+		return ce
+	}
 	switch e := e.(type) {
 	case *syntax.Ident:
 		if nilled, ok := c.goNilResult(x, e, want); ok {
@@ -315,7 +318,7 @@ func desugarPipe(p *syntax.Pipe) *syntax.Call {
 	left := &syntax.Arg{Loc: syntax.Loc{Range: p.Left.Span()}, Value: p.Left}
 	if call, ok := stripParens(p.Right).(*syntax.Call); ok && p.Right == syntax.Expr(call) {
 		args := append([]*syntax.Arg{left}, call.Args...)
-		return &syntax.Call{Loc: p.Loc, Fn: call.Fn, Spread: call.Spread, Args: args}
+		return &syntax.Call{Loc: p.Loc, Fn: call.Fn, TypeArgs: call.TypeArgs, Spread: call.Spread, Args: args}
 	}
 	return &syntax.Call{Loc: p.Loc, Fn: p.Right, Args: []*syntax.Arg{left}}
 }
@@ -379,7 +382,8 @@ func (c *checker) valueRef(x *ctx, ent *valueEnt, span diag.Span) (core.Expr, ty
 	switch ent.kind {
 	case valGlobal:
 		if types.GoSpecials[ent.q] && c.name != types.GoModule {
-			d := diag.Errorf(codeBadNil, span, "Go.%s must be called, with its arguments", ent.q.Name)
+			d := diag.Errorf(codeBadNil, span, "Go.%s must be called, with its arguments", ent.q.Name).
+				WithNote("where a function is wanted, write a lambda: `(value) -> Go.%s(value)`", ent.q.Name)
 			if ent.q.Name == "nil" {
 				d = diag.Errorf(codeBadNil, span, "Go.nil can only be passed to a Go parameter or field that accepts it").
 					WithNote("Kelp has no nil: use an Option for a value that may be missing")
@@ -412,6 +416,7 @@ func (c *checker) instantiateGlobal(x *ctx, span diag.Span, q types.QName, sc *t
 	t, cs, metas := types.Instantiate(&c.supply, sc, level)
 	t = c.openRow(t)
 	c.checkGoArgs(x, q, metaTypes(metas), span)
+	c.checkCopies(x, q, sc, metaTypes(metas), span)
 	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs), TypeArgs: metaTypes(metas), Scheme: sc}
 	if len(cs) == 0 {
 		return g, t
@@ -723,6 +728,7 @@ func (c *checker) expectFunc(span diag.Span, t types.Type, n int, what string) *
 
 func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Type, name string) (core.Expr, types.Type) {
 	hint := c.takeHint()
+	c.noTypeArgs(e)
 	if conv, t, ok := c.fromGo(fnCore, ft); ok {
 		fnCore, ft = conv, t
 	}

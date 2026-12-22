@@ -28,6 +28,9 @@ type Real struct {
 	mainModule string   // module path from dir/go.mod, "" if none
 	cacheDir   string   // "" when the on-disk cache is off
 
+	shipped  *shippedStd     // what the compiler carries of the standard library, or nil
+	analysed func(*analyzer) // called with each analysis; for ShipStd
+
 	loadMu sync.Mutex // serializes loads
 
 	// Facts of the project (kelp.facts) and their syntax errors;
@@ -90,6 +93,7 @@ func NewReal(cfg Config) *Real {
 	r.mainModule = moduleLine(filepath.Join(dir, "go.mod"))
 	r.cacheDir = cacheDir(cfg, r.env)
 	r.loadProjectFacts()
+	r.shipped = r.useShipped(embeddedStd())
 	return r
 }
 
@@ -216,6 +220,17 @@ func (r *Real) Load(paths []string) map[string]error {
 	r.mu.Unlock()
 	sort.Strings(todo)
 
+	if r.shipped != nil {
+		rest := todo[:0]
+		for _, p := range todo {
+			if d := r.shipped.desc(p); d != nil {
+				r.install(p, d, nil)
+				continue
+			}
+			rest = append(rest, p)
+		}
+		todo = rest
+	}
 	if len(todo) > 0 {
 		fp := r.fingerprint()
 		var miss []string

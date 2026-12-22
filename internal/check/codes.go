@@ -105,4 +105,6 @@ const (
 	codeBadNil            = goimport.CodeBadNil
 	codeTypeArgument      = goimport.CodeTypeArgument
 	codeWritesArray       = goimport.CodeWritesArray
+	codeWritesValue       = goimport.CodeWritesValue
+	codeWritesCopy        = goimport.CodeWritesCopy
 )
