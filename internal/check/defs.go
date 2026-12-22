@@ -121,6 +121,7 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 		row = types.PureRow()
 	}
 	x := &ctx{b: b, tvs: tvs, amb: row, origin: origin}
+	b.declared = row
 	c.body = b
 	params, en := c.bindNames(nil, names, f.Params)
 	x.env = en

@@ -91,6 +91,10 @@ a field of a type-parameter type counts as 16 bytes.
 | L3 tagged struct by value | not recursive, and the struct is at most 64 bytes | `struct { Tag uint8; <Variant>_<i> T; ... }` holding every variant's fields; no tag when there is one variant |
 | L4 pointer to tagged struct | recursive (directly or through other variants), or larger than 64 bytes | `*struct{ ... }` as L3; one variant without fields is `nil`; several are shared static values; no tag when one variant has fields and at most one has none |
 
+L2 and the exact sizes of release builds were not built: no benchmark loses time
+or memory there, so both kinds of build use the layouts of development builds
+(SPEC.md section 10).
+
 Evidence (`bench/layout`; ns per construct-and-consume across a call
 boundary unless noted):
 

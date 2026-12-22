@@ -135,3 +135,30 @@ fromFloat32IsTheSameNumber[Test]() {
   Test.assertEqual(0.10000000149011612, Float.fromFloat32(tenth))
   Test.assertEqual(-1.5, Float.fromFloat32(low))
 }
+
+whatAlwaysFitsStaysTheSame[Test]() {
+  Test.assertEqual(
+    (-128.0, 127.0),
+    (Float.fromInt8(Bounded.minimum()), Float.fromInt8(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (-32768.0, 32767.0),
+    (Float.fromInt16(Bounded.minimum()), Float.fromInt16(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (-2147483648.0, 2147483647.0),
+    (Float.fromInt32(Bounded.minimum()), Float.fromInt32(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (0.0, 255.0),
+    (Float.fromUInt8(Bounded.minimum()), Float.fromUInt8(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (0.0, 65535.0),
+    (Float.fromUInt16(Bounded.minimum()), Float.fromUInt16(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (0.0, 4294967295.0),
+    (Float.fromUInt32(Bounded.minimum()), Float.fromUInt32(Bounded.maximum()))
+  )
+}

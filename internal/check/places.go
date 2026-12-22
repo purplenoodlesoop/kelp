@@ -31,7 +31,7 @@ type place struct {
 // arguments are checked. The result is to be called after them: it decides the places that
 // one effect alone can reach, so that what follows knows their types.
 func (c *checker) openPlaces(b *body, span diag.Span, params []types.Type, result types.Type, name string) func() {
-	first, waiting, unknown := len(b.places), len(b.deferred), len(b.unknownRows)
+	first := len(b.places)
 	for _, t := range params {
 		pf, ok := types.Resolve(t).(*types.Func)
 		if !ok || pf.Effects == nil {
@@ -51,30 +51,41 @@ func (c *checker) openPlaces(b *body, span diag.Span, params []types.Type, resul
 	if len(mine) == 0 {
 		return func() {}
 	}
+	open := c.openInside(b)
 	return func() {
 		c.retryRows(b)
-		// More effects may come out of what is still open inside the arguments.
-		for _, d := range b.deferred[min(waiting, len(b.deferred)):] {
-			if d != nil && !d.noType && d.unknown() {
-				return
-			}
-		}
-		for _, r := range b.unknownRows[unknown:] {
-			if isMetaType(r) {
-				return
-			}
-		}
-		for _, p := range b.places[first+len(mine):] {
-			if len(types.FreeMetas(p.label)) > 0 && len(c.reachPlace(b, p)) > 0 {
-				return
-			}
-		}
 		for _, p := range mine {
-			if ls := c.reachPlace(b, p); len(ls) == 1 && len(types.FreeMetas(ls[0])) == 0 {
+			if open(p.label) {
+				continue
+			}
+			if ls := c.reachPlace(b, p); len(ls) == 1 && len(types.FreeMetas(ls[0])) == 0 && !c.bends(p.label, ls[0]) {
 				_ = c.supply.Unify(p.label, ls[0])
 				c.retryRows(b)
 			}
 		}
+	}
+}
+
+// openInside is called before an expression is checked. The result tells, after
+// it, whether more effects of the name of label may still arrive at it: something
+// in the expression waits for a type, or such an effect waits further inside.
+func (c *checker) openInside(b *body) func(label types.Type) bool {
+	pending, waiting, unknown := len(b.pending), len(b.deferred), len(b.unknownRows)
+	return func(label types.Type) bool {
+		for _, d := range b.deferred[waiting:] {
+			if d != nil && !d.noType && d.unknown() {
+				return true
+			}
+		}
+		q, _ := labelQName(label)
+		return slices.ContainsFunc(b.unknownRows[unknown:], isMetaType) ||
+			slices.ContainsFunc(b.pending[pending:], func(p *pendingRow) bool {
+				sup := types.ZonkRow(p.sup).Labels
+				return !p.done && !containsType(sup, label) && slices.ContainsFunc(types.ZonkRow(p.row).Labels, func(l types.Type) bool {
+					lq, _ := labelQName(l)
+					return lq == q && !containsType(sup, l)
+				})
+			})
 	}
 }
 
@@ -88,10 +99,10 @@ func (c *checker) reachPlace(b *body, at *place) []types.Type {
 		if p.done || !containsType(sup.Labels, at.label) {
 			continue
 		}
-		closed := sup.Tail == nil || !isMetaType(sup.Tail)
+		row := types.ZonkRow(at.row).Labels
 		for _, l := range types.ZonkRow(p.row).Labels {
-			if closed && containsType(sup.Labels, l) {
-				continue // it has a place of its own
+			if countType(sup.Labels, l) > countType(row, l) {
+				continue // it is handled before it gets here
 			}
 			if lq, _ := labelQName(l); lq == q && types.Compatible(l, at.label) && !types.Equal(l, at.label) && !containsType(out, l) && !c.excluded(at.label, l) {
 				out = append(out, l)
@@ -104,6 +115,16 @@ func (c *checker) reachPlace(b *body, at *place) []types.Type {
 		out = slices.DeleteFunc(out, named)
 	}
 	return out
+}
+
+func countType(ts []types.Type, t types.Type) int {
+	n := 0
+	for _, u := range ts {
+		if types.Equal(u, t) {
+			n++
+		}
+	}
+	return n
 }
 
 func allOf(ts []types.Type, f func(types.Type) bool) bool {
@@ -148,17 +169,21 @@ func (c *checker) fitPlace(b *body, at *place) {
 	if len(types.FreeMetas(at.label)) == 0 {
 		return
 	}
+	// A literal does not change its type for an effect that has its place
+	// further out: an exact match wins.
+	out := outward(b, types.ZonkRow(at.row).Tail)
+	all := slices.DeleteFunc(c.reachPlace(b, at), func(l types.Type) bool {
+		return c.bends(at.label, l) && slices.ContainsFunc(out, func(o types.Type) bool { return types.Compatible(o, l) && !c.excluded(o, l) && !c.bends(o, l) })
+	})
+	unknown := func(l types.Type) bool { return len(types.FreeMetas(l)) > 0 }
+	if known := slices.DeleteFunc(slices.Clone(all), unknown); len(known) > 0 {
+		all = known // fitLabels decides the others, by this place too
+	} else if c.defaultLiterals(at.label); !unknown(at.label) {
+		return // nothing tells its type but itself: that of a number literal
+	}
 	var cands, fit []types.Type
-	for _, l := range c.reachPlace(b, at) {
-		for _, m := range types.FreeMetas(l) {
-			if d := c.literalDefault(m); d != nil {
-				m.Ref = d
-			}
-		}
-		if len(types.FreeMetas(l)) > 0 {
-			setErrors(typeArgs(at.label)) // reported as an effect that is not known
-			return
-		}
+	for _, l := range all {
+		c.defaultLiterals(l)
 		if !containsType(cands, l) {
 			cands = append(cands, l)
 		}
@@ -181,6 +206,99 @@ func (c *checker) fitPlace(b *body, at *place) {
 	default:
 		c.ambiguousPlace(at, fit)
 		setErrors(typeArgs(at.label))
+	}
+}
+
+// bends reports whether a number literal in the type of a place would take
+// another type than its default to be l.
+func (c *checker) bends(label, l types.Type) bool {
+	args := typeArgs(l)
+	for i, a := range typeArgs(label) {
+		if m, ok := types.Resolve(a).(*types.Meta); ok && i < len(args) && len(types.FreeMetas(args[i])) == 0 {
+			if d := c.literalDefault(m); d != nil && !types.Equal(d, args[i]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// outward lists the effects that the open row tail can reach, going outwards
+// through the inclusions that wait.
+func outward(b *body, tail types.Type) []types.Type {
+	var out []types.Type
+	seen := map[types.Type]bool{}
+	for todo := []types.Type{tail}; len(todo) > 0; todo = todo[1:] {
+		t := todo[0]
+		if t == nil || !isMetaType(t) || seen[t] {
+			continue
+		}
+		seen[t] = true
+		for _, p := range b.pending {
+			if !p.done && types.ZonkRow(p.row).Tail == t {
+				sup := types.ZonkRow(p.sup)
+				out = append(out, sup.Labels...)
+				todo = append(todo, sup.Tail)
+			}
+		}
+	}
+	return out
+}
+
+// defaultLiterals gives the types of number literals in t their default.
+func (c *checker) defaultLiterals(t types.Type) {
+	for _, m := range types.FreeMetas(t) {
+		if d := c.literalDefault(m); d != nil {
+			m.Ref = d
+		}
+	}
+}
+
+// elsewhere reports whether an operation with the label l, whose type arguments
+// are unknown, could reach another effect of the body than m. It then waits for
+// its type, as in `String s = State.get()` inside of two states.
+func (c *checker) elsewhere(l, m types.Type) bool {
+	if c.body == nil {
+		return false
+	}
+	q, _ := labelQName(l)
+	other := func(o types.Type) bool {
+		oq, _ := labelQName(o)
+		return oq == q && types.Compatible(l, o) && !types.Equal(m, o) && !c.excluded(l, o)
+	}
+	return slices.ContainsFunc(c.body.places, func(p *place) bool { return other(p.label) }) ||
+		slices.ContainsFunc(c.body.handlers, func(h *handledEffect) bool { return other(h.label) }) ||
+		c.body.declared != nil && slices.ContainsFunc(c.body.declared.Labels, other)
+}
+
+// fitLabels decides at the end of a body which effects the operations of an
+// inclusion reach whose types nothing told: the only one there is, going
+// outwards. Several are an error.
+func (c *checker) fitLabels(b *body, p *pendingRow) {
+	for _, l := range types.ZonkRow(p.row).Labels {
+		if len(types.FreeMetas(l)) == 0 {
+			continue
+		}
+		q, _ := labelQName(l)
+		sup := types.ZonkRow(p.sup)
+		var cands []types.Type
+		for _, o := range append(slices.Clone(sup.Labels), outward(b, sup.Tail)...) {
+			if oq, _ := labelQName(o); oq == q && types.Compatible(l, o) && !types.Equal(l, o) && !c.excluded(l, o) && !containsType(cands, o) {
+				cands = append(cands, o)
+			}
+		}
+		if known := slices.DeleteFunc(slices.Clone(cands), func(o types.Type) bool { return len(types.FreeMetas(o)) > 0 }); len(known) > 0 {
+			cands = known // another operation of unknown type is no place
+		}
+		switch {
+		case len(cands) == 1:
+			_ = c.supply.Unify(cands[0], l)
+		case len(cands) > 1:
+			if c.defaultLiterals(l); len(types.FreeMetas(l)) > 0 {
+				c.unknownEffect(p.at, q, cands)
+				setErrors(typeArgs(l))
+			}
+		}
 	}
 }
 

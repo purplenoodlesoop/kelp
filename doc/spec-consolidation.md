@@ -1141,6 +1141,16 @@ another package keeps unnamed as a type argument, and writing the type of an
 unnamed struct with tags. The errors are E0513 and E0516; what it would take is
 in doc/decisions-goimport.md.
 
+## Small additions to the library, 2026-12-23
+
+Found by counting what std, lib and island wrote by hand, and approved by the owner's coordinator:
+
+1. `orRaise(result)` and `toOption(result)` in the prelude. An operation of an effect
+   returns a `Result`, and its callers want a failure or an `Option`.
+2. `Go.sure(reason, action)` for Go code whose error never comes. It crashes with the
+   reason and Go's message.
+3. Each number type converts from every smaller one that always fits, `Float` and
+   `Float32` included where the number stays exact. `Int` had them already.
 ## What island's authors asked of `Lib.Rpc`, 2026-12-23
 
 1. `serve` takes an action, as `Http.serve` does, and serves while it runs. The action
@@ -1152,3 +1162,14 @@ in doc/decisions-goimport.md.
    program names only what differs.
 3. A server that goes away in the middle of a stream is `Unavailable`, "the connection was
    lost", and no longer `Internal`: it is a reason to try again.
+## Speed of release builds, 2026-12-23
+
+1. `nix flake check` compares the results of the benchmark programs and counts their
+   allocations; it does not measure time, which depends on what else the machine does.
+   `nix run .#bench` measures it, next to Go and Haskell, for `doc/measurements.md`.
+2. `Option` of a pointer is laid out like every other `Option` in release builds too. The
+   nil-able pointer that section 10 had for them is gone: no benchmark asks for it.
+4. An answer turns its failures into an `RpcError`. One of another kind, for a handler
+   around `serve`, cannot get there through Go and is a crash (section 7, "Handlers and row
+   variables"): the caller gets `Internal`, "internal error", and the log the rest.
+5. What the JSON form of a method needs is made at its first call in JSON.

@@ -577,8 +577,9 @@ Further rules:
   The same holds for an explicit `fromInt`; the conversions that return
   `Option` are the safe way to narrow.
 - Numeric conversions are explicit functions named for the target type:
-  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds; narrowing
-  and `Float.truncate(x)` return an `Option`.
+  `Int.fromInt32(x)`, `Float.fromInt(x)`. Widening always succeeds, and
+  every type has it for each smaller type that always fits, `UInt32.fromUInt16(x)`;
+  narrowing and `Float.truncate(x)` return an `Option`.
 - Integer arithmetic wraps on overflow. Integer division truncates toward
   zero and its corner cases wrap, as in Go. Division by zero with `/` or `%`
   crashes (section 15) with a message and location. `Int.divide` and
@@ -677,7 +678,9 @@ is for a function that takes one effect out of another function's, as `try` and
 `mapError` do. Which of two failures `try` takes is decided by a type that is
 stated or expected, `Result<Go.Error, File> opened = try(...)`, by a pattern on
 the result, or by the context, when it lets only one of the two go on. Where
-nothing decides, it is an error that names both. Two different Kelp types are two
+nothing decides, it is an error that names both. An operation that finds an
+effect of exactly its type further out does not make a number literal nearer by
+take that type. Two different Kelp types are two
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
 
@@ -1247,8 +1250,10 @@ the operations.
 - **Once.** `serve` serves once: a second call of it is a crash of the library.
 - **The package** holds all its generated code, in its directory `internal`, and is
   part of the Go module that the directory belongs to, which must require the Go
-  modules that the library uses. The directory names the package. It must be new,
-  empty, or an earlier library, which is replaced.
+  modules that the library uses. The `go` line of that module may name an older
+  version of the language; the Go that builds it must be 1.23 or newer. The
+  directory names the package. It must be new, empty, or an earlier library, which
+  is replaced.
 - **C.** With `--c wg` the package also exports C functions, `wgSetNetwork`, for the
   operations on text, numbers and `Bool`, and holds their header, `edge.h`, which
   names the others too. A text is UTF-8 and ends with a zero byte; one that is returned
@@ -1565,9 +1570,9 @@ project runs its tests once, in a development build.
 
 ### Performance requirements
 
-The design in `doc/typed-representation.md` is approved, including that the
-nil-able pointer layout of `Option` applies to release builds only and that
-`abort` and higher-kinded code are slower in development builds.
+The design in `doc/typed-representation.md` is approved, including that `abort`
+and higher-kinded code are slower in development builds. Both kinds of build use
+the same layouts.
 
 The uniform boxed representation of stage 0 is a stepping stone; section 12
 says which stage replaces it.
@@ -1579,8 +1584,6 @@ says which stage replaces it.
   Monomorphic Kelp must compile to the Go a careful programmer would write.
 - Variants, since Go has no compact tagged union:
   - all variants without fields: a small integer;
-  - `Option` of a pointer-like type: a nil-able pointer, in release builds
-    only;
   - small and not recursive: a struct holding a tag and the fields, passed by
     value, with no heap allocation;
   - recursive or large: a pointer to such a struct, one allocation per value,
@@ -1597,9 +1600,10 @@ says which stage replaces it.
   `Map` and `Set` update in place in that case and are persistent otherwise,
   with identical results. Building a map in a loop or a fold must be within
   the 1.5x target of Go's built-in map.
-- Benchmarks are part of the repository and of `nix flake check`. For each, a
-  hand-written idiomatic Go version and a Haskell version (GHC `-O2`) are
-  kept alongside. Targets for release builds: within 1.5x of the Go version
+- Benchmarks are part of the repository. For each, a hand-written idiomatic Go
+  version and a Haskell version (GHC `-O2`) are kept alongside. `nix flake
+  check` compares their results and counts allocations, which do not depend on
+  the machine; `nix run .#bench` measures time. Targets for release builds: within 1.5x of the Go version
   on every benchmark, and no slower than the Haskell version on at least the
   service-shaped ones (parsing, JSON, maps, request handling). A benchmark
   that misses its target is a defect to be explained in
@@ -1643,7 +1647,7 @@ bugs; nothing is left to a final hardening pass.
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
 | 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; atomic `State`; `using` completed for cancellation | Concurrent examples pass under Go's race detector |
-| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; this repository's own conformance programs are built in both modes and give identical results |
+| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold or are explained, and `nix flake check` holds the allocations; this repository's own conformance programs are built in both modes and give identical results |
 | 7 | Tooling: a Nix check per pure test, property testing, the `lib/` mechanism, per-module Nix derivations, `kelp doc`, `nix run .#deps`, `kelp bench` | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
 
@@ -1926,7 +1930,9 @@ underneath where the Go function is pure.
   only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
   takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
-  matters; `orFail(option, error)` turns the first into the second.
+  matters; `orFail(option, error)` turns the first into the second. `orRaise(result)`
+  turns a `Result` back into a failure, as `try` turns a failure into one, and
+  `toOption(result)` forgets the error.
 - Loops go through the class, `Foldable.fold(items, ...)`, and an empty
   collection is `Empty.empty()`.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.

@@ -112,6 +112,14 @@ func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
 	c := newChecker(cfg, m)
 	c.declare()
 	mod := c.checkBodies()
+	if b := c.unreported; b != nil && !diag.HasErrors(c.diags) {
+		span := diag.Span{File: c.file}
+		if b.owner != nil {
+			span = b.owner.span
+		}
+		c.add(diag.Errorf(codeBug, span, "internal compiler error: a type here could not be worked out, and nothing says why").
+			WithNote("this is a bug in the compiler, not in your program; please report it with the program"))
+	}
 	ds := c.sortedDiags()
 	res := &Result{Interface: c.iface}
 	if !diag.HasErrors(ds) {
