@@ -209,9 +209,8 @@ otherFailuresKeepTheSystemsMessage[Test, Go]() {
 
 pathsAreKeptAsGiven[Test, Go]() {
   Array<String> paths = ["./no/such", "no//such/", "../no/../such", "/no/such"]
-  Foldable.forEach(
-    paths,
-    (path) -> { Test.assertEqual(FileNotFound(path = path), errorOf(() -> File.read(path))) }
+  Foldable.forEach(paths, (path) ->
+    Test.assertEqual(FileNotFound(path = path), errorOf(() -> File.read(path)))
   )
 }
 
@@ -226,9 +225,8 @@ aRelativePathStartsFromTheWorkingDirectory[Test, Go]() {
 listingIsSorted[Test, Go]() {
   inFolder((folder) -> {
     Test.assertEqual([], File.list(folder))
-    Foldable.forEach(
-      ["b", "é", "a", "Z", ".hidden", "a10", "a9"],
-      (name) -> { File.write(folder ++ "/" ++ name, "") }
+    Foldable.forEach(["b", "é", "a", "Z", ".hidden", "a10", "a9"], (name) ->
+      File.write(folder ++ "/" ++ name, "")
     )
     File.createFolder(folder ++ "/c/d")
     Test.assertEqual([".hidden", "Z", "a", "a10", "a9", "b", "c", "é"], File.list(folder))
@@ -237,23 +235,21 @@ listingIsSorted[Test, Go]() {
 }
 
 infoTellsWhatIsThere[Test, Go]() {
-  Time.runClock(
-    () -> inFolder((folder) -> {
-      before = Time.add(Clock.now(), Time.minutes(-1))
-      path = folder ++ "/file"
-      File.write(path, "héllo")
-      match (File.info(path), File.info(folder)) {
-        (Some(file), Some(around)) -> {
-          Test.assert(!file.isFolder)
-          Test.assertEqual(6, file.size)
-          Test.assert(around.isFolder)
-          Test.assert(file.modified > before)
-          Test.assert(file.modified < Time.add(Clock.now(), Time.minutes(1)))
-        },
-        else -> Test.assert(False)
-      }
-    })
-  )
+  Time.runClock(() -> inFolder((folder) -> {
+    before = Time.add(Clock.now(), Time.minutes(-1))
+    path = folder ++ "/file"
+    File.write(path, "héllo")
+    match (File.info(path), File.info(folder)) {
+      (Some(file), Some(around)) -> {
+        Test.assert(!file.isFolder)
+        Test.assertEqual(6, file.size)
+        Test.assert(around.isFolder)
+        Test.assert(file.modified > before)
+        Test.assert(file.modified < Time.add(Clock.now(), Time.minutes(1)))
+      },
+      else -> Test.assert(False)
+    }
+  }))
 }
 
 theModificationTimeIsExact[Test, Go]() {
@@ -325,13 +321,11 @@ theTemporaryFolderIsNewAndEmptyAndGoes[Test, Go]() {
 
 theTemporaryFolderGoesAfterAFailure[Test, Go]() {
   inFolder((outer) -> {
-    failed = attempt(
-      () -> File.temporary((folder) -> {
-        File.write(outer ++ "/seen", folder)
-        File.write(folder ++ "/file", "x")
-        File.read(folder ++ "/missing")
-      })
-    )
+    failed = attempt(() -> File.temporary((folder) -> {
+      File.write(outer ++ "/seen", folder)
+      File.write(folder ++ "/file", "x")
+      File.read(folder ++ "/missing")
+    }))
     folder = File.read(outer ++ "/seen")
     Test.assertEqual(Err(folder ++ "/missing: not found"), failed)
     Test.assertEqual(None, File.info(folder))
@@ -340,12 +334,10 @@ theTemporaryFolderGoesAfterAFailure[Test, Go]() {
 
 theTemporaryFolderGoesAfterAnAbort[Test, Go]() {
   inFolder((outer) -> {
-    left = leaving(
-      () -> File.temporary((folder) -> {
-        File.write(outer ++ "/seen", folder)
-        Leave.leave()
-      })
-    )
+    left = leaving(() -> File.temporary((folder) -> {
+      File.write(outer ++ "/seen", folder)
+      Leave.leave()
+    }))
     Test.assert(left)
     Test.assertEqual(None, File.info(File.read(outer ++ "/seen")))
   })

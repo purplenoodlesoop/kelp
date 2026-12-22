@@ -147,10 +147,8 @@ SortedMap<k, v> _ofSorted(Array<(k, v)> items) {
 _Tree<k, v> _build(Array<(k, v)> items, Int start, Int end) {
   middle = start + (end - start) / 2
   match Array.get(items, middle) {
-    Some(
-      (key, value)
-    ) if start <
-      end -> _node(key, value, _build(items, start, middle), _build(items, middle + 1, end)),
+    Some((key, value)) if start < end ->
+      _node(key, value, _build(items, start, middle), _build(items, middle + 1, end)),
     else -> _Leaf
   }
 }
@@ -208,15 +206,10 @@ _Tree<k, v> _turnLeft(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
       left = _Node(key = k1, value = v1, left = a, right = b, ...) as inner,
       right = c,
       ...
-    ) if _size(inner) >=
-      2 * _size(c) -> _node(k1, v1, _node(key, value, left, a), _node(k2, v2, b, c)),
-    _Node(
-      key = k2,
-      value = v2,
-      left = inner,
-      right = c,
-      ...
-    ) -> _node(k2, v2, _node(key, value, left, inner), c),
+    ) if _size(inner) >= 2 * _size(c) ->
+      _node(k1, v1, _node(key, value, left, a), _node(k2, v2, b, c)),
+    _Node(key = k2, value = v2, left = inner, right = c, ...) ->
+      _node(k2, v2, _node(key, value, left, inner), c),
     _Leaf -> _node(key, value, left, right)
   }
 }
@@ -229,15 +222,10 @@ _Tree<k, v> _turnRight(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
       left = a,
       right = _Node(key = k2, value = v2, left = b, right = c, ...) as inner,
       ...
-    ) if _size(inner) >=
-      2 * _size(a) -> _node(k2, v2, _node(k1, v1, a, b), _node(key, value, c, right)),
-    _Node(
-      key = k1,
-      value = v1,
-      left = a,
-      right = inner,
-      ...
-    ) -> _node(k1, v1, a, _node(key, value, inner, right)),
+    ) if _size(inner) >= 2 * _size(a) ->
+      _node(k2, v2, _node(k1, v1, a, b), _node(key, value, c, right)),
+    _Node(key = k1, value = v1, left = a, right = inner, ...) ->
+      _node(k1, v1, a, _node(key, value, inner, right)),
     _Leaf -> _node(key, value, left, right)
   }
 }
@@ -245,16 +233,12 @@ _Tree<k, v> _turnRight(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
 // A node over trees of any size.
 _Tree<k, v> _join(k key, v value, _Tree<k, v> left, _Tree<k, v> right) {
   match (left, right) {
-    (
-      _,
-      _Node(key = k2, value = v2, left = a, right = b, size)
-    ) if size > 3 * _size(left) &&
-      _size(left) + size > 1 -> _balance(k2, v2, _join(key, value, left, a), b),
-    (
-      _Node(key = k1, value = v1, left = a, right = b, size),
-      _
-    ) if size > 3 * _size(right) &&
-      _size(right) + size > 1 -> _balance(k1, v1, a, _join(key, value, b, right)),
+    (_, _Node(key = k2, value = v2, left = a, right = b, size))
+        if size > 3 * _size(left) && _size(left) + size > 1 ->
+      _balance(k2, v2, _join(key, value, left, a), b),
+    (_Node(key = k1, value = v1, left = a, right = b, size), _)
+        if size > 3 * _size(right) && _size(right) + size > 1 ->
+      _balance(k1, v1, a, _join(key, value, b, right)),
     else -> _node(key, value, left, right)
   }
 }
@@ -378,10 +362,8 @@ _Tree<k, v> _union[Ord<k>](_Tree<k, v> left, _Tree<k, v> right) {
   match (left, right) {
     (_Leaf, _) -> right,
     (_, _Leaf) -> left,
-    (
-      _,
-      _Node(key, value, left = a, right = b, ...)
-    ) -> _join(key, value, _union(_below(left, key), a), _union(_above(left, key), b))
+    (_, _Node(key, value, left = a, right = b, ...)) ->
+      _join(key, value, _union(_below(left, key), a), _union(_above(left, key), b))
   }
 }
 
@@ -470,9 +452,8 @@ instance Foldable<SortedMap<k>> {
 instance Traversable<SortedMap<k>> {
   traverse(map, change) {
     names = keys(map)
-    Functor.map(
-      Traversable.traverse(values(map), change),
-      (changed) -> { _ofSorted(Array.zip(names, changed)) }
+    Functor.map(Traversable.traverse(values(map), change), (changed) ->
+      _ofSorted(Array.zip(names, changed))
     )
   }
 }

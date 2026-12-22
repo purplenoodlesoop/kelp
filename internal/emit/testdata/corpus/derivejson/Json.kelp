@@ -131,68 +131,70 @@ class FromJson<a> {
   Option<a> whenMissing() { None }
 }
 
-a _mismatch[Fail<JsonError>](String message) {
-  Fail.raise(JsonError(path = "", message))
+a _mismatch[Fail<JsonError>](String path, String message) {
+  Fail.raise(JsonError(path, message))
 }
 
-// Runs a decoder for a part and puts the part's name before the path of an error.
-a _inside[Fail<JsonError>](String name, a fn[Fail<JsonError>]() decode) {
+// Runs a decoder for a part and puts where the part is before the path of an error. It is used
+// on the fields only. Around a whole view it would hide the view from the compiler, which then
+// builds it at run time.
+a _inside[Fail<JsonError>](String path, a fn[Fail<JsonError>]() decode) {
   match try(decode) {
     Ok(value) -> value,
-    Err(error) -> Fail.raise(JsonError(...error, path = "." ++ name ++ error.path))
+    Err(error) -> Fail.raise(JsonError(...error, path = path ++ error.path))
   }
 }
 
 instance FromJson<Record<label, fields>>[Known<label>, _FromFields<fields>] {
   fromJson(value, options) {
     Label<label> label = Known.label()
-    Record(fields = _fromProduct(label, value, options))
+    Record(fields = _fromProduct(label, value, "", options))
   }
 }
 
-fields _fromProduct[Fail<JsonError>, _FromFields<fields>](Label<label> label, Json value, JsonOptions options) {
+fields _fromProduct[Fail<JsonError>, _FromFields<fields>](Label<label> label, Json value, String path, JsonOptions options) {
   match (label.form, value) {
-    (Named, JsonObject(pairs)) -> _FromFields.fromPairs(pairs, options),
-    (Named, _) -> _mismatch("expected an object"),
-    (Unnamed, JsonArray(values)) -> _FromFields.fromValues(values, options),
-    (Unnamed, _) -> _mismatch("expected an array"),
-    (Single, _) -> _FromFields.fromValues([value], options),
-    (Bare, _) -> _FromFields.fromValues([], options)
+    (Named, JsonObject(pairs)) -> _FromFields.fromPairs(pairs, path, options),
+    (Named, _) -> _mismatch(path, "expected an object"),
+    (Unnamed, JsonArray(values)) -> _FromFields.fromValues(values, path, options),
+    (Unnamed, _) -> _mismatch(path, "expected an array"),
+    (Single, _) -> _FromFields.fromValues([value], path, options),
+    (Bare, _) -> _FromFields.fromValues([], path, options)
   }
 }
 
 class _FromFields<a> {
-  a fromPairs[Fail<JsonError>](Array<(String, Json)> pairs, JsonOptions options),
-  a fromValues[Fail<JsonError>](Array<Json> values, JsonOptions options)
+  a fromPairs[Fail<JsonError>](Array<(String, Json)> pairs, String path, JsonOptions options),
+  a fromValues[Fail<JsonError>](Array<Json> values, String path, JsonOptions options)
 }
 
 instance _FromFields<NoFields> {
-  fromPairs(pairs, options) { NoFields },
-  fromValues(values, options) {
+  fromPairs(pairs, path, options) { NoFields },
+  fromValues(values, path, options) {
     match values {
       [] -> NoFields,
-      else -> _mismatch("the array is too long")
+      else -> _mismatch(path, "the array is too long")
     }
   }
 }
 
 instance _FromFields<Field<label, t, rest>>[Known<label>, FromJson<t>, _FromFields<rest>] {
-  fromPairs(pairs, options) {
+  fromPairs(pairs, path, options) {
     Label<label> label = Known.label()
     name = nameOf(label, options)
     value = match _find(pairs, name) {
-      Some(json) -> _inside(name, () -> FromJson.fromJson(json, options)),
+      Some(json) -> _inside(path ++ "." ++ name, () -> FromJson.fromJson(json, options)),
       None -> match FromJson.whenMissing() {
         Some(value) -> value,
-        None -> _inside(name, () -> _mismatch("is missing"))
+        None -> _mismatch(path ++ "." ++ name, "is missing")
       }
     }
-    Field(value, rest = _FromFields.fromPairs(pairs, options))
+    Field(value, rest = _FromFields.fromPairs(pairs, path, options))
   },
-  fromValues(values, options) {
+  fromValues(values, path, options) {
     match values {
-      [first, ...others] -> Field(value = FromJson.fromJson(first, options), rest = _FromFields.fromValues(others, options)),
-      [] -> _mismatch("the array is too short")
+      [first, ...others] -> Field(value = _inside(path, () -> FromJson.fromJson(first, options)), rest = _FromFields.fromValues(others, path, options)),
+      [] -> _mismatch(path, "the array is too short")
     }
   }
 }
@@ -204,49 +206,51 @@ Option<Json> _find(Array<(String, Json)> pairs, String name) {
   })
 }
 
+// The name of the variant, what holds its fields and the path of that come first, so that there is
+// one place where the cases are read.
 instance FromJson<Variants<label, cases>>[_FromCases<cases>] {
   fromJson(value, options) {
-    cases = match (options.variants, value) {
-      (_, JsonString(name)) -> _FromCases.fromCase(name, JsonNull, options),
-      (VariantAsKey, JsonObject([(name, content)])) -> _inside(name, () -> _FromCases.fromCase(name, content, options)),
+    (name, content, path) = match (options.variants, value) {
+      (_, JsonString(name)) -> (name, JsonNull, ""),
+      (VariantAsKey, JsonObject([(name, content)])) -> (name, content, "." ++ name),
       (VariantAsField(name = tag), JsonObject(pairs)) -> match _find(pairs, tag) {
-        Some(JsonString(name)) -> _FromCases.fromCase(name, value, options),
-        else -> _inside(tag, () -> _mismatch("expected the name of a variant"))
+        Some(JsonString(name)) -> (name, value, ""),
+        else -> _mismatch("." ++ tag, "expected the name of a variant")
       },
-      else -> _mismatch("expected a variant")
+      else -> _mismatch("", "expected a variant")
     }
-    Variants(cases)
+    Variants(cases = _FromCases.fromCase(name, content, path, options))
   }
 }
 
 class _FromCases<a> {
-  a fromCase[Fail<JsonError>](String name, Json content, JsonOptions options)
+  a fromCase[Fail<JsonError>](String name, Json content, String path, JsonOptions options)
 }
 
 instance _FromCases<Case<label, fields, rest>>[Known<label>, _FromFields<fields>, _FromCases<rest>] {
-  fromCase(name, content, options) {
+  fromCase(name, content, path, options) {
     Label<label> label = Known.label()
     if nameOf(label, options) == name {
       own = match (options.variants, label.form, content) {
         (VariantAsField(...), Single, JsonObject(pairs)) -> getOr(_find(pairs, "value"), JsonNull),
         else -> content
       }
-      IsCase(_fromProduct(label, own, options))
+      IsCase(_fromProduct(label, own, path, options))
     } else {
-      OtherCase(_FromCases.fromCase(name, content, options))
+      OtherCase(_FromCases.fromCase(name, content, path, options))
     }
   }
 }
 
 instance _FromCases<NoCases> {
-  fromCase(name, content, options) { _mismatch("there is no variant " ++ name) }
+  fromCase(name, content, path, options) { _mismatch(path, "there is no variant " ++ name) }
 }
 
 instance FromJson<Int> {
   fromJson(value, options) {
     match value {
       JsonInt(number) -> number,
-      else -> _mismatch("expected a number")
+      else -> _mismatch("", "expected a number")
     }
   }
 }
@@ -255,7 +259,7 @@ instance FromJson<String> {
   fromJson(value, options) {
     match value {
       JsonString(text) -> text,
-      else -> _mismatch("expected a string")
+      else -> _mismatch("", "expected a string")
     }
   }
 }
@@ -264,7 +268,7 @@ instance FromJson<Bool> {
   fromJson(value, options) {
     match value {
       JsonBool(b) -> b,
-      else -> _mismatch("expected true or false")
+      else -> _mismatch("", "expected true or false")
     }
   }
 }
@@ -273,7 +277,7 @@ instance FromJson<Array<a>>[FromJson<a>] {
   fromJson(value, options) {
     match value {
       JsonArray(items) -> Functor.map(items, (item) -> FromJson.fromJson(item, options)),
-      else -> _mismatch("expected an array")
+      else -> _mismatch("", "expected an array")
     }
   }
 }

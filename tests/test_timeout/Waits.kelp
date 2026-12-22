@@ -1,0 +1,20 @@
+// A test that requires Async is cancelled when its time is up, and cleans up.
+
+import Std.File
+import Std.Task
+import Std.Time
+
+waits[Async, Go, Test]() {
+  _ = try(
+    () -> using(
+      () -> File.write("held", ""),
+      (_) -> File.remove("held"),
+      (_) -> Task.sleep(Time.hours(1))
+    )
+  )
+  ()
+}
+
+afterWaiting[Go, Test]() {
+  Test.assertEqual(Ok(None), try(() -> File.info("held")))
+}

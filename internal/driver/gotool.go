@@ -144,6 +144,9 @@ func (b *moduleBuild) goStd() error {
 // go-std, and asks the importer everything the checker may ask about them, so
 // that its cache answers in every module's step.
 func (b *moduleBuild) goPackagesStep() error {
+	if err := b.checkPackageMods(); err != nil {
+		return err
+	}
 	needs := func(p goPackage) bool { return !p.Standard && len(p.CgoFiles) > 0 }
 	list, err := b.goCommand(b.project, b.stepEnv(true), append([]string{"list", "-e", "-deps", "-json=ImportPath,Standard,CgoFiles", "--"}, b.args...)...)
 	if err != nil {
@@ -207,19 +210,43 @@ func (b *moduleBuild) goPackagesStep() error {
 	return nil
 }
 
+// checkPackageMods checks the project's go.mod against those of the Kelp
+// packages the program uses, as checkWrapperDeps does in kelp build.
+func (b *moduleBuild) checkPackageMods() error {
+	goMod, err := os.ReadFile(filepath.Join(b.project, "go.mod"))
+	if err != nil {
+		return err
+	}
+	p := &project{goMod: goMod}
+	s := &session{proj: p, g: &graph{mods: map[string]*module{}}}
+	for _, file := range b.packageMods {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		pkg := &kelpPackage{}
+		if pkg.name, pkg.requires, err = packageGoMod(data); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
+		s.g.mods[pkg.name] = &module{source: &source{module: pkg.name, file: "go.mod", pkg: pkg}}
+		s.g.order = append(s.g.order, pkg.name)
+	}
+	s.checkWrapperDeps()
+	if ds := s.diags.Sorted(); len(ds) > 0 {
+		return &moduleFailed{diags: ds, source: func(string) []byte { return nil }}
+	}
+	return nil
+}
+
 func (b *moduleBuild) runtimeStep() error {
 	cfg, err := readImportcfg(filepath.Join(b.std, importcfgName))
 	if err != nil {
 		return err
 	}
-	var files []emit.File
-	for _, f := range emit.Runtime() {
-		files = append(files, f)
-	}
 	if err := writeImportcfg(filepath.Join(b.out, importcfgName), cfg); err != nil {
 		return err
 	}
-	return b.compileFiles(core.RuntimePath(moduleGen), files, cfg, filepath.Join(b.out, archiveName))
+	return b.compileFiles(core.RuntimePath(moduleGen), emit.Runtime(), cfg, filepath.Join(b.out, archiveName))
 }
 
 // importcfg maps the import paths a module's Go code may use to archives:
@@ -294,6 +321,12 @@ func (b *moduleBuild) compileGo(pkg, name string, src []byte, cfg map[string]str
 	return b.compileFiles(pkg, []emit.File{{Path: name, Content: src}}, cfg, to)
 }
 
+// goBuildSelects reports whether "go build" would compile a file: of files such as
+// chan_race.go and chan_norace.go, only the one whose build constraint holds.
+func goBuildSelects(name string) (bool, error) {
+	return build.Default.MatchFile(filepath.Dir(name), filepath.Base(name))
+}
+
 // compileFiles compiles files, laid out as kelp build lays them out, so that
 // a program reports the same positions.
 func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string]string, to string) error {
@@ -312,9 +345,7 @@ func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string
 		if err := os.WriteFile(name, f.Content, 0o644); err != nil {
 			return err
 		}
-		// As go build does: of files such as chan_race.go and chan_norace.go,
-		// only the one whose build constraint holds.
-		if ok, err := build.Default.MatchFile(filepath.Dir(name), filepath.Base(name)); err != nil {
+		if ok, err := goBuildSelects(name); err != nil {
 			return err
 		} else if ok {
 			args = append(args, name)
@@ -448,7 +479,16 @@ func (b *moduleBuild) runTestsStep() error {
 		return err
 	}
 	s.opt.Timeout, s.opt.Seed = b.timeout, b.seed
-	s.dir = b.tmp
+	// Tests with effects may use the project's files, and write next to them.
+	s.dir = filepath.Join(b.tmp, "project")
+	if b.project == "" {
+		err = os.Mkdir(s.dir, 0o755)
+	} else {
+		err = os.CopyFS(s.dir, os.DirFS(b.project))
+	}
+	if err != nil {
+		return err
+	}
 	s.units = map[string]*unit{list.Module: {module: &module{source: &source{module: list.Module, file: core.PackageDir(list.Module) + ".kelp"}}}}
 	// The driver keeps its files next to the binary.
 	bin := filepath.Join(b.tmp, testsBinary)

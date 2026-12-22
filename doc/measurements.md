@@ -318,3 +318,24 @@ purity analysis of the standard library.
 The compiler carries what it needs to know about the standard library
 (`internal/goimport/shipped.go`), which adds 1.3 MB to it. A compiler built
 with plain `go build` does not, and is as slow as before the first time.
+
+## Per-module Nix builds
+
+Produced by `nix run .#measure-modules -- 500` (nix/measure-modules.sh): a
+synthetic program of modules of about 60 lines in layers of 50, each importing
+four modules of the layer below. Apple M1 Pro, `--max-jobs 3 --cores 3`, while
+other work ran on the machine. Times include evaluation.
+
+| Step on 500 modules | Time | Derivations built |
+|---|---|---|
+| First evaluation, which writes the derivations | 23.3 s | |
+| Evaluation again | 2.4 s | |
+| Cold build | 83.9 s | 1003 |
+| Build, nothing changed | 1.7 s | 0 |
+| One-line edit of a body in a module of the lowest layer | 3.3 s | 2 |
+| A new constant in a module of the highest layer | 4.6 s | 5 |
+| `kelp build`, cold | 6.9 s | |
+| `kelp build`, the same one-line edit | 0.9 s | |
+
+What all programs share, Go's standard library above all, is built once per
+version of the compiler: 11 seconds of work on a free machine.

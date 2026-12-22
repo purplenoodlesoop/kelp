@@ -52,6 +52,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 - `...With` is the same function with its settings stated: `Json.decodeWith`, `Test.forAllWith`.
 - A conversion is in the module of the type it makes: `Int.fromChar`, `String.fromBytes`.
 - A function that takes a function names a row variable, unless it must be pure.
+- A function that can wait for something requires `Async`, so that it can be cancelled:
+  `Process.readLine`, `Chan.receive`, `Task.sleep`. Reading a file ends by itself and does not.
 - A row counts `Go` and `Async` once, so a function that requires one of them and also runs the
   caller's function names it once: `a runClock[Go, r](a fn[Clock, r]() action)`. `Fail` counts every
   time, so `mapError` and `File.temporary` name it in both places.

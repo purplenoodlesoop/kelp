@@ -37,9 +37,8 @@ String run[Go, Fail<Problem>](Array<String> arguments) {
     else -> {
       path = storePath()
       mapError(
-        () -> Store.runFile(
-          path,
-          () -> mapError(() -> Time.runClock(() -> App.perform(command)), Refused)
+        () -> Store.runFile(path, () ->
+          mapError(() -> Time.runClock(() -> App.perform(command)), Refused)
         ),
         Storage
       )

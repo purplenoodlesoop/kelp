@@ -19,11 +19,12 @@ print[Go](String line)
 /// Writes a line to standard error.
 printError[Go](String line)
 
-/// The next line of standard input without its line break, `None` at the end.
-Option<String> readLine[Go]()
+/// The next line of standard input without its line break, `None` at the end. When the task is
+/// cancelled while it waits, the input is left for the next reader.
+Option<String> readLine[Go, Async]()
 
 /// Everything left on standard input, `""` at the end.
-String readAll[Go]()
+String readAll[Go, Async]()
 
 /// Ends the program at once with this status. Other tasks stop where they are and `using` releases
 /// nothing, so return from `main` where that matters. Unix keeps only the low 8 bits of a status,

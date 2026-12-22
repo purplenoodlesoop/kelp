@@ -950,7 +950,9 @@ func (p *parser) parseInstance(start diag.Pos, doc string, old *Requirements) De
 		p.oldWhere("an instance's context is written as requirements after its head: instance Show<Option<a>>[Show<a>]")
 	}
 	d.Methods = []*InstanceMethod{}
-	if open, ok := p.expect(LBrace); ok {
+	if k := p.kind(); k == Newline || k == EOF {
+		d.Derived = true
+	} else if open, ok := p.expect(LBrace); ok {
 		p.withSkip(true, func() {
 			p.commaList(RBrace, func(k Kind) bool { return k == LowerIdent }, func() {
 				d.Methods = append(d.Methods, p.parseInstanceMethod())

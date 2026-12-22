@@ -72,7 +72,7 @@ func (s *session) deps() ([]DepsAction, error) {
 		s.diags.Add(*d)
 		return nil, nil
 	}
-	proj.lib = s.libFS()
+	s.openRoots(proj)
 	s.proj = proj
 	srcs, ds := proj.rootFiles(proj.root, []string{"."})
 	s.diags.Add(ds...)
@@ -91,10 +91,11 @@ func (s *session) deps() ([]DepsAction, error) {
 	versions := map[string]string{}
 	neededBy := map[string][]string{}
 	for _, name := range g.order {
-		if !g.mods[name].lib {
+		m := g.mods[name]
+		if !m.lib && m.pkg == nil {
 			continue
 		}
-		needs, err := proj.fragment(name)
+		by, needs, err := proj.goNeeds(m)
 		if err != nil {
 			s.bug(internalError("wrapper library", name, g.mods[name].file, err.Error()))
 			return nil, nil
@@ -103,7 +104,7 @@ func (s *session) deps() ([]DepsAction, error) {
 			if semver.Compare(n.Version, versions[n.Path]) > 0 {
 				versions[n.Path] = n.Version
 			}
-			neededBy[n.Path] = append(neededBy[n.Path], name)
+			neededBy[n.Path] = append(neededBy[n.Path], by)
 		}
 	}
 

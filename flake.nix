@@ -10,7 +10,11 @@
   };
 
   outputs =
-    { core-flake, ... }:
+    {
+      self,
+      nixpkgs,
+      core-flake,
+    }:
     with core-flake;
     lib.evalFlake {
       perSystem.imports = with nixosModules; [
@@ -18,5 +22,15 @@
         ./nix/go.nix
         ./nix/tasks.nix
       ];
+      topLevel = {
+        lib = {
+          project = import ./nix/project.nix { inherit self nixpkgs; };
+        }
+        // builtins.mapAttrs (_: packages: packages.kelp.lib) self.packages;
+        templates.default = {
+          description = "A Kelp program with a test and CI";
+          path = ./template;
+        };
+      };
     };
 }

@@ -25,7 +25,7 @@ expressions() {
   _ = if a { 1 } else if b { 2 } else { 3 }
   _ = M.x.y
   _ = 3.0 > 2.5 && a >= b && a <= b && a != b
-  _ = { 42 }
+  _ = f({ 42 })
   ()
 }
 

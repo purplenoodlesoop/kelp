@@ -1,0 +1,64 @@
+/// Every use of Go.pure that is refused in a wrapper.
+
+import Std.Go
+import go "bytes" as Bytes
+import go "encoding/hex" as Hex
+
+opaque type Key(Go.Bytes bytes)
+
+type Broken(Go.Bytes cause)
+
+String emptyReason(String text) {
+  Go.pure(" ", () -> Hex.EncodeToString(Go.stringToBytes(text)))
+}
+
+String computedReason(String reason, String text) {
+  Go.pure(reason, () -> Hex.EncodeToString(Go.stringToBytes(text)))
+}
+
+Key keepsBytes(String text) {
+  Go.pure("reason", () -> Key(bytes = Go.stringToBytes(text)))
+}
+
+Int _goNumber(String text) {
+  Go.toInt(Go.pure("reason", () -> Go.fromInt(1)))
+}
+
+Option<String fn[Go]()> _keepsInFunction(String text) {
+  Go.pure("reason", () -> {
+    buffer = Bytes.NewBufferString(text)
+    Some(() -> buffer.String())
+  })
+}
+
+a _anything(a value) {
+  Go.pure("reason", () -> value)
+}
+
+String withState[State<Int>](String text) {
+  Go.pure("reason", () -> {
+    State.update((n) -> n + 1)
+    text
+  })
+}
+
+String withCallback[r](String fn[Go, r]() action) {
+  Go.pure("reason", action)
+}
+
+String failsWithGo[Fail<Broken>](String text) {
+  Go.pure("reason", () -> {
+    fail(Broken(cause = Go.stringToBytes(text)))
+  })
+}
+
+String asValue(String text) {
+  run = Go.pure
+  run("reason", () -> text)
+}
+
+/// Allowed: it performs State outside, and handles its own inside.
+String fine[State<Int>](String text) {
+  State.update((n) -> n + 1)
+  Go.pure("the slice is new", () -> Hex.EncodeToString(Go.stringToBytes(text)))
+}

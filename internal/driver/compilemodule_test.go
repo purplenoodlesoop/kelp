@@ -1,10 +1,16 @@
 package driver
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"kelp/internal/emit"
 	"kelp/internal/syntax"
 )
 
@@ -52,5 +58,40 @@ a same(a value) {
 		if reductionOf(parse(src), parse(full)) {
 			t.Errorf("%s was accepted", what)
 		}
+	}
+}
+
+// The runtime has files that exclude each other by build constraints; all of
+// them together do not compile.
+func TestSelectedRuntimeFilesDeclareNamesOnce(t *testing.T) {
+	dir := t.TempDir()
+	declared := map[string]string{}
+	for _, f := range emit.Runtime() {
+		name := filepath.Join(dir, filepath.Base(f.Path))
+		if err := os.WriteFile(name, f.Content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ok, err := goBuildSelects(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), name, f.Content, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range file.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name != "init" {
+				if other := declared[fn.Name.Name]; other != "" {
+					t.Errorf("%s is declared in %s and %s", fn.Name.Name, other, f.Path)
+				}
+				declared[fn.Name.Name] = f.Path
+			}
+		}
+	}
+	if len(declared) == 0 {
+		t.Error("no file was selected")
 	}
 }

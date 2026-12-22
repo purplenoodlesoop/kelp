@@ -62,15 +62,22 @@ func (p *project) required() map[string]string {
 // depends on it, is not checked: its Go imports could only fail.
 func (s *session) checkWrapperDeps() {
 	var required map[string]string
+	reported := map[string]bool{}
 	for _, name := range s.g.order {
 		m := s.g.mods[name]
 		for _, d := range m.deps {
 			m.broken = m.broken || s.g.mods[d].broken
 		}
-		if !m.lib {
+		if p, ok := ownGoImport(m); ok {
+			s.diags.Add(diag.Errorf(CodePackage, s.importerSpan(name), "the package %s imports %q, Go code of its own, which a program that uses the package does not have", m.pkg.name, p).
+				WithNote("publish the Go code as a Go module and require it in the package's go.mod"))
+			m.broken = true
 			continue
 		}
-		needs, err := s.proj.fragment(name)
+		if !m.lib && m.pkg == nil {
+			continue
+		}
+		by, needs, err := s.proj.goNeeds(m)
 		if err != nil {
 			s.bug(internalError("wrapper library", name, m.file, err.Error()))
 			m.broken = true
@@ -88,11 +95,25 @@ func (s *session) checkWrapperDeps() {
 			if ok {
 				what = "requires the older " + have
 			}
-			s.diags.Add(diag.Errorf(CodeWrapperDeps, s.importerSpan(name), "%s needs the Go module %s %s, but go.mod %s", name, need.Path, need.Version, what).
-				WithNote("run \"kelp deps\" to update go.mod"))
 			m.broken = true
+			if reported[by+" "+need.Path] {
+				continue
+			}
+			reported[by+" "+need.Path] = true
+			s.diags.Add(diag.Errorf(CodeWrapperDeps, s.importerSpan(name), "%s needs the Go module %s %s, but go.mod %s", by, need.Path, need.Version, what).
+				WithNote("run \"kelp deps\" to update go.mod"))
 		}
 	}
+}
+
+// goNeeds returns the Go modules that m's wrapper library or package needs
+// from the project's go.mod, and what to call the one that needs them.
+func (p *project) goNeeds(m *module) (string, []gomodule.Version, error) {
+	if m.pkg != nil {
+		return "the package " + m.pkg.name, m.pkg.requires, nil
+	}
+	needs, err := p.fragment(m.module)
+	return m.module, needs, err
 }
 
 // importerSpan is where a wrapper library was brought in: the first import
@@ -104,7 +125,7 @@ func (s *session) importerSpan(lib string) diag.Span {
 		if !slices.Contains(m.deps, lib) {
 			continue
 		}
-		if !m.lib && !m.std {
+		if !m.lib && !m.std && m.pkg == nil {
 			return s.g.importSpan(name, lib)
 		}
 		other = s.g.importSpan(name, lib)

@@ -1,6 +1,7 @@
 package rt
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -33,6 +34,9 @@ type testPlan struct {
 // still to run need a process of their own, in which the abandoned test
 // cannot act while they do.
 const restartStatus = 3
+
+// cleanupTime is how long a test that timed out may take to clean up.
+const cleanupTime = 5 * time.Second
 
 // planLine is one line of the results file.
 type planLine struct {
@@ -92,7 +96,9 @@ func runPlan(file string, groups [][]Test) int {
 	one := func(t Test) bool {
 		report(planLine{Start: true, TestResult: TestResult{Module: t.Module, Test: t.Name}})
 		done := make(chan TestResult, 1)
-		go func() { done <- RunTest(t) }()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() { done <- RunTest(ctx, t) }()
 		var expired <-chan time.Time
 		if plan.Timeout > 0 {
 			timer := time.NewTimer(time.Duration(plan.Timeout))
@@ -108,7 +114,17 @@ func runPlan(file string, groups [][]Test) int {
 				Module: t.Module, Test: t.Name, Pure: t.Pure, Status: "fail",
 				Message: "timed out after " + time.Duration(plan.Timeout).String(), Span: t.Span,
 			}})
-			return false
+			if t.Async == nil {
+				return false
+			}
+			// It can be stopped, and gets the time to release what it holds.
+			cancel()
+			select {
+			case <-done:
+				return true
+			case <-time.After(cleanupTime):
+				return false
+			}
 		}
 	}
 

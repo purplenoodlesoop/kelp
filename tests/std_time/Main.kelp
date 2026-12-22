@@ -35,9 +35,8 @@ tooLargeACountGivesTheLongest[Test]() {
     Time.hours(longest),
     Time.hours(3000000)
   ]
-  Foldable.forEach(
-    all,
-    (duration) -> Test.assertEqual("2562047h47m16.854775807s", Show.show(duration))
+  Foldable.forEach(all, (duration) ->
+    Test.assertEqual("2562047h47m16.854775807s", Show.show(duration))
   )
   Test.assertEqual("-2562047h47m16.854775808s", Show.show(Time.seconds(shortest)))
   Test.assertEqual(9223372036854, Time.toMilliseconds(Time.hours(longest)))
