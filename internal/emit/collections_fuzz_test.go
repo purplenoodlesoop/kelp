@@ -22,8 +22,12 @@ import (
 const collectionsPrelude = `import Std.Array
 import Std.Map (Map)
 import Std.Set (Set)
+import Std.String
 
-type R(Int a, Array<Int> xs, Int b)
+type Cell(Int a, String name, Int b)
+
+// Larger than a value may be, so it is behind a pointer.
+type Wide(Int a, (Int, Int, Int, Int) more, (Int, Int, Int, Int) rest, Int b)
 
 type Box(Map<Int, Int> map, Array<Int> items, Int n)
 
@@ -87,6 +91,31 @@ Int heldByAnArray(Array<Int> xs, Int n) {
   held = [xs, []]
   changed = bump(xs, n)
   total(changed) * 100 + Foldable.fold(held, 0, (sum, ys) -> sum * 7 + total(ys))
+}
+
+// Fields of the items change in place, and not in the versions that are kept.
+Array<Cell> older(Array<Cell> cells, Int n) {
+  if n <= 0 { cells } else { older(Functor.map(cells, (c) -> Cell(...c, a = c.b + n, b = c.a)), n - 1) }
+}
+
+Array<Wide> widen(Array<Wide> cells, Int n) {
+  if n <= 0 { cells } else { widen(Functor.map(cells, (c) -> Wide(...c, a = c.b + n, b = c.a)), n - 1) }
+}
+
+Int cellsOf(Array<Int> xs, Int n) {
+  first = Functor.map(xs, (x) -> Cell(a = x, name = "c${x}", b = 1))
+  changed = older(first, n)
+  again = older(changed, 2)
+  all = Functor.map(again, (c) -> "${c.a}${c.name}${c.b}")
+  Foldable.fold(first, 0, (sum, c) -> sum * 3 + c.a + c.b) + String.length(Show.show(all)) +
+    Foldable.fold(changed, 0, (sum, c) -> sum * 5 + c.a - c.b)
+}
+
+Int widesOf(Array<Int> xs, Int n) {
+  first = Functor.map(xs, (x) -> Wide(a = x, more = (1, 2, 3, x), rest = (x, 0, 0, 0), b = 1))
+  one = getOr(Array.last(first), Wide(a = 0, more = (0, 0, 0, 0), rest = (0, 0, 0, 0), b = 0))
+  changed = widen(widen(first, n), 1)
+  Foldable.fold(changed, 0, (sum, c) -> sum * 3 + c.a - c.b) + one.a * 7 + one.b
 }
 
 Int heldByAFunction(Array<Int> xs, Int n) {
@@ -236,7 +265,11 @@ func (g *collGen) mapping() string {
 
 func (g *collGen) number() string {
 	a := g.arr()
-	switch g.r.Intn(16) {
+	switch g.r.Intn(18) {
+	case 14:
+		return "cellsOf(" + a + ", " + g.k() + ")"
+	case 15:
+		return "widesOf(" + a + ", " + g.k() + ")"
 	case 10:
 		return "heldByAnArray(" + a + ", " + g.k() + ")"
 	case 11:
