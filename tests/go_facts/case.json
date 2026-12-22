@@ -1,0 +1,45 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "pure",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "arrays",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "nullable",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "nullableParameters",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "errorValues",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "inPlace",
+        "pure": false,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

@@ -39,7 +39,10 @@ func (c *checker) goTypeOfValue(t types.Type) (types.GoType, bool) {
 func (c *checker) goEffect() types.Type { return &types.Con{Name: types.GoEffect, Kind: types.KEffect} }
 
 func (c *checker) goRow(fn *types.GoFunc) *types.EffectRow {
-	row := &types.EffectRow{Labels: []types.Type{c.goEffect()}}
+	row := &types.EffectRow{}
+	if fn == nil || !fn.Pure {
+		row.Labels = append(row.Labels, c.goEffect())
+	}
 	if fn != nil && fn.Error {
 		if fail := c.effectByQ[types.FailEffect]; fail != nil {
 			row.Labels = append(row.Labels, types.Apply(effectCon(fail), types.GoError))
@@ -166,6 +169,7 @@ func goResult(fn *types.GoFunc) types.Type {
 // goCall checks a call of a Go function or method.
 func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.Expr, name string) (core.Expr, types.Type) {
 	hint := c.takeHint()
+	obj, recv = c.inPlace(obj, recv)
 	if obj.Func == nil {
 		c.inferArgs(x, e.Args)
 		return errExpr(e.Span()), types.ErrorType
@@ -182,9 +186,131 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 		args[i] = c.goArg(x, a.Value, goParam(fn, i))
 		c.coreTypes(obj)
 	}
-	c.effects(x, e.Span(), c.goRow(fn))
-	res := goResult(fn)
+	return c.goCalled(x, e, obj, recv, args)
+}
+
+// goCalled finishes a call whose arguments are checked: its requirements
+// and its result.
+func (c *checker) goCalled(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.Expr, args []core.Expr) (core.Expr, types.Type) {
+	if fn := obj.Func; !fn.Pure && fn.PureCopied && c.givesCopies(obj, args) {
+		o, f := *obj, *fn
+		f.Pure = true
+		o.Func = &f
+		obj = &o
+	}
+	c.effects(x, e.Span(), c.goRow(obj.Func))
+	res := goResult(obj.Func)
 	return &core.GoCall{Info: core.Info{Span: e.Span(), Type: res}, Obj: obj, Recv: recv, Args: args}, res
+}
+
+// givesCopies reports whether a call gives a Kelp array to every slice
+// parameter and has type arguments whose values never change, so that
+// nothing the function sees can change (GoFunc.PureCopied).
+func (c *checker) givesCopies(obj *types.GoObject, args []core.Expr) bool {
+	for i := range obj.Func.Params {
+		if obj.Func.Params[i].Elem != nil && !isArray(core.TypeOf(args[i])) {
+			return false
+		}
+	}
+	for _, t := range obj.TypeArgs {
+		h, targs := types.Spine(types.Zonk(t))
+		if con, ok := h.(*types.Con); ok && con.Name == types.GoSlice.Name && len(targs) == 1 {
+			t = targs[0] // S ~[]E, given as an array
+		}
+		if !c.unchanging(t, map[types.QName]bool{}) {
+			return false
+		}
+	}
+	return true
+}
+
+func isArray(t types.Type) bool {
+	h, _ := types.HeadName(types.Resolve(t))
+	return h == types.Array.Name
+}
+
+// unchanging reports whether values of t hold nothing that Go code could
+// change: no Go value but numbers, and no function.
+func (c *checker) unchanging(t types.Type, seen map[types.QName]bool) bool {
+	all := func(ts []types.Type) bool {
+		for _, t := range ts {
+			if !c.unchanging(t, seen) {
+				return false
+			}
+		}
+		return true
+	}
+	switch t := types.Zonk(t).(type) {
+	case *types.Tuple:
+		return all(t.Elems)
+	case *types.Record:
+		for _, f := range t.Fields {
+			if !c.unchanging(f.Type, seen) {
+				return false
+			}
+		}
+		return true
+	case *types.Con, *types.App:
+		h, args := types.Spine(t)
+		con, ok := h.(*types.Con)
+		if !ok || !all(args) {
+			return false
+		}
+		if con.Name.Module == types.GoModule {
+			return con.Name == types.GoInt.Name
+		}
+		if isGoOpaque(con) {
+			return false
+		}
+		if seen[con.Name] {
+			return true
+		}
+		seen[con.Name] = true
+		d := c.dataByQ[con.Name]
+		if d == nil {
+			return false
+		}
+		for _, ct := range d.Ctors {
+			for _, f := range ct.Fields {
+				if v, isVar := types.Resolve(f).(*types.Var); isVar && v != nil {
+					continue // an argument, checked above
+				}
+				if len(types.FreeVars(f)) == 0 && !c.unchanging(f, seen) {
+					return false
+				}
+				if len(types.FreeVars(f)) > 0 && !c.unchanging(types.Subst(f, unitVars(f)), seen) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// unitVars maps the variables of a type to ().
+func unitVars(t types.Type) map[*types.Var]types.Type {
+	out := map[*types.Var]types.Type{}
+	for _, v := range types.FreeVars(t) {
+		out[v] = types.Unit
+	}
+	return out
+}
+
+// inPlace makes pointer.Field.Method() call a method declared on the pointer
+// on the field itself, as in Go, and not on a copy of it.
+func (c *checker) inPlace(obj *types.GoObject, recv core.Expr) (*types.GoObject, core.Expr) {
+	if !obj.PtrRecv {
+		return obj, recv
+	}
+	r, ok := recv.(*core.GoRead)
+	if !ok || r.Recv == nil || !r.Obj.ViaPtr || r.Obj.Addr {
+		return obj, recv
+	}
+	read, field, method := *r, *r.Obj, *obj
+	field.Addr, method.PtrRecv = true, false
+	read.Obj = &field
+	return &method, &read
 }
 
 // goParam is the plan of argument i of a call.
@@ -219,7 +345,7 @@ func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 			ce, _ := c.inferLambda(x, lam, want, &ambOrigin{kind: originCallback, span: a.Span()})
 			return ce
 		}
-	} else if gv.Kelp != nil && !isGoOpaque(gv.Kelp) {
+	} else if gv.Kelp != nil && !isGoOpaque(gv.Kelp) && gv.Elem == nil {
 		return c.check(x, a, gv.Kelp)
 	}
 	ce, t := c.hinted(x, a, gv.Kelp)
@@ -248,6 +374,9 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 	if gv.Kelp == nil {
 		c.goAnyArg(x, a.Span(), t)
 		return ce
+	}
+	if gv.Elem != nil && isArray(z) {
+		return c.goArrayArg(x, a, ce, z, gv)
 	}
 	// A Go value is passed as it is where Go could assign it.
 	if isGoOpaque(z) && len(types.FreeMetas(z)) == 0 {
@@ -292,6 +421,28 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 		return ce
 	}
 	return c.coerced(ce, want, f)
+}
+
+// goArrayArg checks a Kelp array given to a slice parameter: the call gets a
+// copy, which is right only when the function does not write to it.
+func (c *checker) goArrayArg(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, gv *types.GoValue) core.Expr {
+	if !gv.ReadOnly {
+		c.add(diag.Errorf(codeWritesArray, a.Span(), "a Kelp array cannot be passed here: the Go function may write to the slice, and would change a copy that is thrown away").
+			WithNote("make the slice with Go.arrayToSlice, keep it, and read it back with Go.sliceToArray").
+			WithNote("if the function does not write to it, say so in kelp.facts with read-only"))
+		return ce
+	}
+	_, args := types.Spine(t)
+	if isMetaType(gv.Kelp) {
+		if g, err := goimport.ExactType(goimport.Slice(gv.Elem.Go)); err == nil {
+			_ = c.supply.Unify(gv.Kelp, g)
+		}
+	}
+	if gv.Elem.Kelp == nil {
+		c.goAnyArg(x, a.Span(), args[0])
+		return ce
+	}
+	return c.fits(x, a, ce, types.Apply(types.Array, gv.Elem.Kelp), t)
 }
 
 // goAnyArg checks that values of type t may be passed where Go takes any. A

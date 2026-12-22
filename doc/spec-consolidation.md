@@ -654,3 +654,9 @@ Ruled on by the owner, each as recommended: `Fail<Array<String>>` and
 types are `[]string` in Go, to be fixed before stage 4; and a tail call through
 a function value or a class constraint may use the stack, listed as a
 limitation.
+
+## Three points on patterns, 2026-12-22
+
+Settled with the recommended reading while building: the first matching
+alternative decides the names a guard sees; an unreachable alternative is an
+error; on a `Go.Any`, `Int` matches `int64` and `Go.Int` matches `int`.

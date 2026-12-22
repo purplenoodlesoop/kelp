@@ -95,6 +95,33 @@ func (c *checker) checkTypeArgs(obj *types.GoObject, span diag.Span, name string
 	}
 }
 
+// checkGoArgs checks what the functions of Std.Go cannot say in their types,
+// once the type argument of a use is known: a map needs keys that Go can
+// compare, and a struct that holds a lock is not copied.
+func (c *checker) checkGoArgs(x *ctx, q types.QName, args []types.Type, span diag.Span) {
+	if q.Module != types.GoModule || len(args) == 0 || c.cfg.Go == nil {
+		return
+	}
+	switch q.Name {
+	case "arrayToMap":
+		x.b.late = append(x.b.late, func() {
+			if t := types.Zonk(args[0]); !isMetaType(t) && !types.ContainsError(t) {
+				if why := c.incomparable(t); why != "" {
+					c.add(diag.Errorf(codeTypeArgument, span, "%s cannot be the key of a Go map: %s", c.show(t)[0], why))
+				}
+			}
+		})
+	case "ptr", "deref":
+		x.b.late = append(x.b.late, func() {
+			g := goimport.ExactGoType(types.Zonk(args[0]))
+			if _, noCopy := c.cfg.Go.Underlying(g); noCopy {
+				c.add(diag.Errorf(codeCannotBuild, span, "Go.%s would copy a %s, which holds a lock and must not be copied", q.Name, c.show(args[0])[0]).
+					WithNote("use the pointer itself"))
+			}
+		})
+	}
+}
+
 // unsatisfied says why t does not satisfy a constraint, or "".
 func (c *checker) unsatisfied(t types.Type, tp *types.GoTypeParam) string {
 	g := goimport.ExactGoType(t)
@@ -571,10 +598,11 @@ func (c *checker) goFields(ptr types.GoType) (map[string]types.GoValue, []string
 			plans[o.Name] = types.GoValue{Go: types.GoType{Kind: types.GoUnsupportedType, Why: o.Unsupported}}
 			continue
 		}
-		g := o.Value.Go
 		if o.Addr {
-			g = *g.Elem
+			plans[o.Name] = types.GoValue{Go: types.GoType{Kind: types.GoUnsupportedType, Why: "its value must not be copied; use the pointer that reading it gives"}}
+			continue
 		}
+		g := o.Value.Go
 		if p, err := c.cfg.Go.Plan(g, false); err == nil {
 			plans[o.Name] = p
 		}
@@ -639,7 +667,9 @@ func (c *checker) optionalResult(rs []types.GoValue) (types.Type, bool) {
 	ts := make([]types.Type, len(rs))
 	for i := range rs {
 		ts[i] = rs[i].Kelp
-		if c.optionalValue(&rs[i]) {
+		if rs[i].Nullable {
+			some = true // the facts have made it an Option already
+		} else if c.optionalValue(&rs[i]) {
 			ts[i], some = types.Apply(&types.Con{Name: types.OptionName, Kind: types.Arrow(types.KStar, types.KStar)}, ts[i]), true
 		}
 	}
@@ -652,7 +682,7 @@ func (c *checker) optionalResult(rs []types.GoValue) (types.Type, bool) {
 // optionalValue reports whether a result may be nil. A result of a type
 // parameter's type may when its type argument can.
 func (c *checker) optionalValue(v *types.GoValue) bool {
-	return !v.Nullable && c.canBeNil(goimport.Exact(v.Go))
+	return c.canBeNil(goimport.Exact(v.Go))
 }
 
 // finishGoObj finishes the Kelp types in a Go object, which a generic one

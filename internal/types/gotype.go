@@ -341,6 +341,9 @@ type GoValue struct {
 	// ReadOnly is set on a slice parameter that the function is proved, or
 	// declared, not to write to: a Kelp array may be passed there.
 	ReadOnly bool
+	// Elem is set on a slice parameter of a function: how the items of a Kelp
+	// array given there become the items of the slice.
+	Elem *GoValue
 	// NilCheck is set on results (and variable or field reads) of pointer,
 	// interface or func type, named or not: the emitted code checks the
 	// value right after the call and stops the program with a message
@@ -617,6 +620,10 @@ func (v GoValue) MapKelp(f func(Type) Type) GoValue {
 		v.Kelp = f(v.Kelp)
 	}
 	v.Func = v.Func.mapKelp(f)
+	if v.Elem != nil {
+		e := v.Elem.MapKelp(f)
+		v.Elem = &e
+	}
 	if v.Fields != nil {
 		fs := make([]GoFieldValue, len(v.Fields))
 		for i, fd := range v.Fields {

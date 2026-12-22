@@ -234,7 +234,10 @@ type If struct {
 }
 
 // Match tests Arms in order against the value of Scrutinee (evaluated
-// once) and evaluates the body of the first arm whose pattern matches.
+// once) and evaluates the body of the first arm whose pattern matches and
+// whose guard, if it has one, is true. A guard is pure, but it may crash or
+// not end, so it is evaluated only when its pattern matches and no arm
+// before it was taken.
 // Patterns stay nested: core does not compile matches into decision trees.
 // The checker has proved the arms exhaustive, so the emitter ends the
 // sequence with an unreachable panic (rt.Unreachable).
@@ -248,7 +251,10 @@ type Match struct {
 type Arm struct {
 	Span diag.Span
 	Pat  Pattern
-	Body Expr
+	// Guard is a pure condition over the pattern's variables; nil when the
+	// arm has none.
+	Guard Expr
+	Body  Expr
 }
 
 // BoolOpKind is a Bool operator.
@@ -524,9 +530,99 @@ type PRecord struct {
 	Fields []PField
 }
 
+// PAs matches what Pat matches and binds the whole value.
+type PAs struct {
+	Info
+	Var *Var
+	Pat Pattern
+}
+
+// POr matches when one of two or more alternatives does. Each binds the
+// same *Var values. The first alternative that matches binds them, and a
+// guard that is false then leaves the arm: later alternatives are not tried.
+// It occurs in match arms only.
+type POr struct {
+	Info
+	Alts []Pattern
+}
+
+// PArray matches an array of exactly len(Elems) elements or, with HasRest,
+// of at least as many. Rest is bound to the array of the remaining elements;
+// it is nil when they are only skipped.
+type PArray struct {
+	Info
+	Elems   []Pattern
+	HasRest bool
+	Rest    *Var
+}
+
+// PGoType matches a value of a Go interface type (Info.Type) whose dynamic
+// type is, or implements, Value.Go. Value is the conversion plan of the
+// value found, as for a value that comes from Go. Var is nil for "_". It is
+// only ever the whole pattern of an arm.
+type PGoType struct {
+	Info
+	Value *types.GoValue
+	Var   *Var
+}
+
+// SubPatterns returns the patterns directly inside p.
+func SubPatterns(p Pattern) []Pattern {
+	switch p := p.(type) {
+	case *PCtor:
+		return p.Args
+	case *PTuple:
+		return p.Elems
+	case *PRecord:
+		out := make([]Pattern, len(p.Fields))
+		for i, f := range p.Fields {
+			out[i] = f.Pat
+		}
+		return out
+	case *PAs:
+		return []Pattern{p.Pat}
+	case *POr:
+		return p.Alts
+	case *PArray:
+		return p.Elems
+	}
+	return nil
+}
+
+// BoundVar returns the variable that p itself binds, not one inside it; nil
+// when there is none.
+func BoundVar(p Pattern) *Var {
+	switch p := p.(type) {
+	case *PVar:
+		return p.Var
+	case *PAs:
+		return p.Var
+	case *PArray:
+		return p.Rest
+	case *PGoType:
+		return p.Var
+	}
+	return nil
+}
+
+// EachPattern calls f on p and every pattern inside it.
+func EachPattern(p Pattern, f func(Pattern)) {
+	if p == nil {
+		return
+	}
+	f(p)
+	for _, s := range SubPatterns(p) {
+		EachPattern(s, f)
+	}
+}
+
 func (*PWild) patternNode()   {}
 func (*PVar) patternNode()    {}
 func (*PLit) patternNode()    {}
 func (*PCtor) patternNode()   {}
 func (*PTuple) patternNode()  {}
 func (*PRecord) patternNode() {}
+func (*PAs) patternNode()     {}
+func (*POr) patternNode()     {}
+func (*PArray) patternNode()  {}
+func (*PGoType) patternNode() {}

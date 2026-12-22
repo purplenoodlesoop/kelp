@@ -26,6 +26,7 @@ let
           "mod"
           "sum"
           "go"
+          "facts"
         ]
       ) ../tests;
     in
@@ -84,6 +85,8 @@ let
     };
     inherit vendorHash;
     env.CGO_ENABLED = "0";
+    # The case of a Go package that needs C must not be skipped here.
+    env.KELP_E2E_CC = "required";
     buildPhase = ''
       runHook preBuild
       runHook postBuild
@@ -101,6 +104,21 @@ let
       touch "$out"
     '';
   };
+
+  buildProgram = import ./program.nix { inherit pkgs kelp; };
+
+  # A program whose Go package uses a C library from cgoInputs.
+  cgo-program =
+    let
+      program = buildProgram {
+        src = ../tests/nix_cgo;
+        cgoInputs = [ pkgs.zlib ];
+      };
+    in
+    pkgs.runCommandLocal "cgo-program" { } ''
+      [ "$(${lib.getExe program})" = 300286872 ]
+      touch "$out"
+    '';
 
   # The modules of the corpus, fetched once by hash.
   corpusModules =
@@ -211,11 +229,15 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
+    output.lib = {
+      inherit buildProgram;
+    };
     output.checks = {
       inherit
         kelp
         e2e
         corpus
+        cgo-program
         kelp-fmt-check
         fmt-check
         ;

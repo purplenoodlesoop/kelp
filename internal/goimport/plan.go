@@ -425,6 +425,9 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		if err != nil {
 			return nil, posErr(fmt.Sprintf("parameter %d", i+1)+typeLabel(t, " "), err)
 		}
+		if !callback && t.Kind == types.GoSliceType {
+			v.Elem = p.element(t)
+		}
 		f.Params = append(f.Params, v)
 	}
 	results := sig.Results
@@ -447,6 +450,15 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		f.Results = []types.GoValue{}
 	}
 	return f, nil
+}
+
+// element plans the items of a slice parameter, or returns nil.
+func (p *Planner) element(slice types.GoType) *types.GoValue {
+	e, err := p.value(*slice.Elem, toGo, true)
+	if err != nil {
+		return nil
+	}
+	return &e
 }
 
 // typeLabel renders " (T)" after a position, unless T contains an
@@ -512,6 +524,15 @@ func (p *Planner) Generic(pkg, name string, params []types.GoTypeParam, sig type
 		return o
 	}
 	p.applyNullable(f, key)
+	// A parameter of a type S ~[]E is a slice as well.
+	for i, t := range sig.Params {
+		if t.Kind != types.GoTypeParamType || i >= len(f.Params) {
+			continue
+		}
+		if ts := o.TypeParams[t.Index].Terms; len(ts) == 1 && ts[0].Type.Kind == types.GoSliceType {
+			f.Params[i].Elem = p.element(ts[0].Type)
+		}
+	}
 	o.Func = f
 	return o
 }

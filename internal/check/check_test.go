@@ -120,7 +120,7 @@ func fakeGo() *goimport.Fake {
 	handlerSig := &types.GoSignature{Params: []types.GoType{named("net/http", "ResponseWriter"), ptr(named("net/http", "Request"))}}
 
 	return &goimport.Fake{
-		Packages: map[string]string{"fmt": "fmt", "strings": "strings", "os": "os", "net/http": "http", "sort": "sort", "errors": "errors", "github.com/google/uuid": "uuid"},
+		Packages: map[string]string{"fmt": "fmt", "strings": "strings", "os": "os", "io": "io", "net/http": "http", "sort": "sort", "errors": "errors", "github.com/google/uuid": "uuid"},
 		Members: map[string]*types.GoObject{
 			"fmt.Println": {Kind: types.GoObjFunc, Pkg: "fmt", Name: "Println", Func: &types.GoFunc{
 				Variadic: &types.GoValue{Go: anyT}, Result: types.Unit}},
@@ -156,7 +156,9 @@ func fakeGo() *goimport.Fake {
 				Result:  types.Apply(types.GoPtr, con("net/http", "ServeMux"))}},
 			"os.Args": {Kind: types.GoObjVar, Pkg: "os", Name: "Args", Value: &types.GoValue{
 				Go: types.GoType{Kind: types.GoSliceType, Elem: &str}, Kelp: types.Apply(types.GoSlice, types.String)}},
-			"os.File": {Kind: types.GoObjType, Pkg: "os", Name: "File", Type: file},
+			"os.PathError": {Kind: types.GoObjType, Pkg: "os", Name: "PathError", Type: con("os", "PathError")},
+			"io.Writer":    {Kind: types.GoObjType, Pkg: "io", Name: "Writer", Type: con("io", "Writer")},
+			"os.File":      {Kind: types.GoObjType, Pkg: "os", Name: "File", Type: file},
 			"net/http.StatusOK": {Kind: types.GoObjConst, Pkg: "net/http", Name: "StatusOK", Const: "200",
 				Value: &types.GoValue{Go: intT, Kelp: types.Int, Conv: types.ConvIntFromGo}},
 			"net/http.Request":        {Kind: types.GoObjType, Pkg: "net/http", Name: "Request", Type: request},
@@ -197,7 +199,10 @@ func fakeGo() *goimport.Fake {
 			"net/http.Request": {Under: types.GoType{Kind: types.GoStructType, Fields: []types.GoField{
 				{Name: "Method", Type: str}, {Name: "ctx", Pkg: "net/http", Type: anyT}}}},
 		},
+		Interfaces: map[string]bool{"net/http.ResponseWriter": true, "net/http.Handler": true, "io.Writer": true},
 		Assignable: map[[2]string]bool{
+			{"*os.File", "io.Writer"}:                  true,
+			{"*os.PathError", "error"}:                 true,
 			{"*os.File", "net/http.Handler"}:           true,
 			{"*net/http.ServeMux", "net/http.Handler"}: true,
 			{"net/http.ResponseWriter", "io.Writer"}:   true,
@@ -533,6 +538,7 @@ func (w *metaWalker) expr(e core.Expr) {
 		w.expr(e.Scrutinee)
 		for _, a := range e.Arms {
 			w.pat(a.Pat)
+			w.expr(a.Guard)
 			w.expr(a.Body)
 		}
 	case *core.BoolOp:
@@ -579,26 +585,15 @@ func (w *metaWalker) exprs(es []core.Expr) {
 }
 
 func (w *metaWalker) pat(p core.Pattern) {
-	w.bad(fmt.Sprintf("%T", p), core.TypeOf(p))
-	if w.visit != nil {
-		w.visit(p)
-	}
-	switch p := p.(type) {
-	case *core.PCtor:
-		for _, a := range p.Args {
-			w.pat(a)
+	core.EachPattern(p, func(p core.Pattern) {
+		w.bad(fmt.Sprintf("%T", p), core.TypeOf(p))
+		if v := core.BoundVar(p); v != nil {
+			w.bad("pattern var", v.Type)
 		}
-	case *core.PTuple:
-		for _, a := range p.Elems {
-			w.pat(a)
+		if w.visit != nil {
+			w.visit(p)
 		}
-	case *core.PRecord:
-		for _, f := range p.Fields {
-			w.pat(f.Pat)
-		}
-	case *core.PVar:
-		w.bad("pattern var", p.Var.Type)
-	}
+	})
 }
 
 // compactIface renders an interface for golden files, one line per entry.

@@ -168,6 +168,7 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		e.Scrutinee = c.finishExpr(e.Scrutinee)
 		for _, a := range e.Arms {
 			c.finishPattern(a.Pat)
+			a.Guard = c.finishExpr(a.Guard)
 			a.Body = c.finishExpr(a.Body)
 		}
 		return e
@@ -247,35 +248,36 @@ func (c *checker) finishDict(d core.Dict) {
 }
 
 func (c *checker) finishPattern(p core.Pattern) {
-	switch p := p.(type) {
-	case *core.PWild:
-		c.finishInfo(&p.Info)
-	case *core.PVar:
-		c.finishInfo(&p.Info)
-		c.finishVar(p.Var)
-	case *core.PLit:
-		c.finishInfo(&p.Info)
-		c.finishInfo(&p.Lit.Info)
-		if li, ok := c.litPats[p.Lit]; ok {
-			c.finishLitPattern(p, li)
+	core.EachPattern(p, func(p core.Pattern) {
+		c.finishVar(core.BoundVar(p))
+		switch p := p.(type) {
+		case *core.PWild:
+			c.finishInfo(&p.Info)
+		case *core.PVar:
+			c.finishInfo(&p.Info)
+		case *core.PLit:
+			c.finishInfo(&p.Info)
+			c.finishInfo(&p.Lit.Info)
+			if li, ok := c.litPats[p.Lit]; ok {
+				c.finishLitPattern(p, li)
+			}
+		case *core.PCtor:
+			c.finishInfo(&p.Info)
+			c.finishTargs(p.TypeArgs)
+		case *core.PTuple:
+			c.finishInfo(&p.Info)
+		case *core.PRecord:
+			c.finishInfo(&p.Info)
+		case *core.PAs:
+			c.finishInfo(&p.Info)
+		case *core.POr:
+			c.finishInfo(&p.Info)
+		case *core.PArray:
+			c.finishInfo(&p.Info)
+		case *core.PGoType:
+			c.finishInfo(&p.Info)
 		}
-	case *core.PCtor:
-		c.finishInfo(&p.Info)
-		c.finishTargs(p.TypeArgs)
-		for _, a := range p.Args {
-			c.finishPattern(a)
-		}
-	case *core.PTuple:
-		c.finishInfo(&p.Info)
-		for _, a := range p.Elems {
-			c.finishPattern(a)
-		}
-	case *core.PRecord:
-		c.finishInfo(&p.Info)
-		for _, f := range p.Fields {
-			c.finishPattern(f.Pat)
-		}
-	}
+	})
 }
 
 func litKindOf(t types.Type) (core.LitKind, bool) {

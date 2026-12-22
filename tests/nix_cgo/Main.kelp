@@ -1,0 +1,11 @@
+// Built by the flake's check of buildProgram with cgoInputs (nix/program.nix).
+
+import go "example.org/nix_cgo/zlib" as Zlib
+import go "fmt" as Fmt
+
+main[Go]() {
+  match try(() -> Fmt.Println(Zlib.Checksum("Wikipedia"))) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

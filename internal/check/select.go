@@ -147,6 +147,7 @@ func (c *checker) resolveGo(x *ctx, d *deferredSel, gt types.GoType) (core.Expr,
 	if obj.Func == nil {
 		return errExpr(e.Span()), types.ErrorType
 	}
+	obj, d.recv = c.inPlace(obj, d.recv)
 	obj = c.instantiateGo(x, obj, d.sel.NameSpan, d.sel.Name)
 	fn := obj.Func
 	if !c.goArity(e, fn, d.sel.Name) {
@@ -160,9 +161,7 @@ func (c *checker) resolveGo(x *ctx, d *deferredSel, gt types.GoType) (core.Expr,
 		d.args[i] = c.goArgTyped(x, e.Args[i].Value, d.args[i], d.argTypes[i], goParam(fn, i))
 		c.coreTypes(obj)
 	}
-	c.effects(x, e.Span(), c.goRow(fn))
-	res := goResult(fn)
-	return &core.GoCall{Info: core.Info{Span: e.Span(), Type: res}, Obj: obj, Recv: d.recv, Args: d.args}, res
+	return c.goCalled(x, e, obj, d.recv, d.args)
 }
 
 // applyTyped calls a selected function value with arguments that were

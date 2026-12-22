@@ -36,7 +36,7 @@ var goEnvFixed = []string{
 	"GOFLAGS=",   // no extra flags
 	"GOWORK=off", // the project's go.mod alone decides dependencies
 	"GO111MODULE=on",
-	"CGO_ENABLED=0", // SPEC.md: no cgo
+	"CGO_ENABLED=0", // withCgo changes it when a package needs C
 }
 
 // cleanGoEnv builds the go command's environment from environ.

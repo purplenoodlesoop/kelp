@@ -64,7 +64,11 @@ func corpusPrograms(t *testing.T) map[string]map[string]string {
 // and runs it, and returns its results.
 func runKelpTests(t *testing.T, mods []*core.Module) ([]corpusResult, string) {
 	t.Helper()
-	o := opts()
+	return runKelpTestsWith(t, mods, opts())
+}
+
+func runKelpTestsWith(t *testing.T, mods []*core.Module, o Options) ([]corpusResult, string) {
+	t.Helper()
 	dir := t.TempDir()
 	write := func(rel string, data []byte) {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
@@ -133,6 +137,19 @@ func TestCorpus(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			mods := compileKelp(t, files)
+			if name == "patterns" {
+				o := opts()
+				o.armByArm = true
+				res, stderr := runKelpTestsWith(t, mods, o)
+				for _, r := range res {
+					if r.Status != "pass" {
+						t.Errorf("arm by arm: %s: %s (line %d)", r.Test, r.Message, r.Span.Start.Line)
+					}
+				}
+				if len(res) == 0 {
+					t.Fatal(stderr)
+				}
+			}
 			typed, stderr := runKelpTests(t, mods)
 			if len(typed) == 0 {
 				t.Fatalf("no test results\n%s", stderr)

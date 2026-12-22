@@ -91,6 +91,10 @@ type Importer interface {
 	// Plan plans the conversion of a value of a Go type to Kelp, or from
 	// Kelp to Go: what a parameter or a result of that type would have.
 	Plan(t types.GoType, toKelp bool) (types.GoValue, error)
+
+	// IsInterface reports whether t is an interface type, whose values have
+	// a dynamic type that a match can test.
+	IsInterface(t types.GoType) bool
 }
 
 // New returns an importer that reads package information with go/packages.
@@ -148,6 +152,16 @@ func Exact(t types.GoType) types.GoType {
 		}
 		return ExactGoType(x.Kelp), true
 	})
+}
+
+// ValuePlan returns the plan by which a Go value of type t, found by a type
+// test, becomes a Kelp value.
+func ValuePlan(t types.GoType) (*types.GoValue, error) {
+	v, err := zeroPlanner.value(t, fromGo, false)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
 }
 
 // Error is an importer error with a stable diagnostic code.

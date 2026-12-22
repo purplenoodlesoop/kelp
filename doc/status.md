@@ -28,8 +28,7 @@ The compiler reports these as "part of the language but not built yet"
 (E0221):
 
 - string interpolation, character literals and `Char`;
-- guards, array patterns, `pattern as name`, alternatives in patterns;
-- tests of a Go value's type; creating Go structs and interfaces; converting
+- creating Go structs and interfaces; converting
   to a Go type; `P.T(...value, Field = x)`;
 - number types other than `Int`, `Int32` and `Float`;
 - derivation.
@@ -46,7 +45,7 @@ function is rejected where Go wants a named function type
    building" in its README splits it into rows that several people can take
    without touching the same files. Row 1, `Array`, and the slices of `Go` are
    built.
-3. Patterns and guards; complete Go interop, including the importer's
+3. Complete Go interop, including the importer's
    remaining work (`kelp.facts`, purity for error results and copied slices,
    whole-program read-only variables, following function values, cache
    eviction).
@@ -59,6 +58,10 @@ is, with before and after for each change.
 
 ## Working conventions
 
+- The README is the project's public status. Whoever merges a piece updates its
+  status table and date in the same merge, and its sample and picture when the
+  syntax or a feature the sample could show changes: edit
+  `examples/readme/Plans.kelp` and follow `doc/render-sample.py`.
 - Go is not installed globally; use the flake's dev shell (`nix develop`).
 - Flake commands only see files git tracks; stage new files before running
   them.

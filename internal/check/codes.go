@@ -89,6 +89,8 @@ const (
 	CodeInfiniteData diag.Code = "E0222" // a declared type that no finite value can have
 	CodeMissingField diag.Code = "E0314" // a product built or matched without one of its fields and without "..."
 	CodeFieldNaming  diag.Code = "E0315" // a named field given by position, or a name given where there is none
+	CodeAlternatives diag.Code = "E0455" // alternatives of a pattern that bind different names
+	CodeTypeTest     diag.Code = "E0456" // a type test on a value, or for a type, that cannot be tested
 	CodeMustAbort    diag.Code = "E0410" // an arm that returns where the operation has no value to return to its caller
 )
 

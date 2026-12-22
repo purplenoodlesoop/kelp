@@ -436,7 +436,9 @@ func (r *Real) memberObject(pkg string, m memberDesc) *types.GoObject {
 		o.Builtin = m.Builtin
 		return o
 	case types.GoObjVar:
-		return r.planner.Var(pkg, m.Name, *m.Type)
+		o := r.planner.Var(pkg, m.Name, *m.Type)
+		r.byPointer(o, *m.Type)
+		return o
 	case types.GoObjConst:
 		return r.planner.Const(pkg, m.Name, *m.Type, m.Const)
 	default:
@@ -617,11 +619,32 @@ func (r *Real) selected(recv types.GoType, s selDesc, args []types.GoType) *type
 	if s.Field {
 		o := r.planner.field(recv, s.Pkg, s.Owner, s.Name, s.Type.Subst(args))
 		o.ViaPtr = s.ViaPtr || recv.Kind == types.GoPointerType
+		if o.ViaPtr {
+			r.byPointer(o, s.Type.Subst(args))
+		}
 		return o
 	}
 	o := r.planner.genericMethod(recv, s.Pkg, s.Owner, s.Name, args, s.TypeParams, *s.Sig)
 	o.PtrRecv = s.PtrRecv && recv.Kind != types.GoPointerType
 	return o
+}
+
+// byPointer makes the value read from a variable or field a pointer to it,
+// when its type t must not be copied. Callers hold mu.
+func (r *Real) byPointer(o *types.GoObject, t types.GoType) {
+	if o.Value == nil || t.Kind != types.GoNamedType {
+		return
+	}
+	d := r.index[t.Pkg+"."+t.Name]
+	if d == nil || !d.NoCopy {
+		return
+	}
+	v, err := r.planner.Plan(types.GoType{Kind: types.GoPointerType, Elem: &t}, true)
+	if err != nil {
+		return
+	}
+	v.NilCheck = false
+	o.Value, o.Addr = &v, true
 }
 
 // unnamedSelectors lists what can be selected on a value of an unnamed
@@ -773,6 +796,18 @@ func (r *Real) AssignableTo(value, target types.GoType) bool {
 	}
 	vu, tu = Exact(vu), Exact(tu)
 	return vu.String() == tu.String()
+}
+
+// IsInterface implements Importer.
+func (r *Real) IsInterface(t types.GoType) bool {
+	if IsError(t) || isInterface(t) {
+		return true
+	}
+	if t.Kind != types.GoNamedType {
+		return false
+	}
+	d := r.desc(t.Pkg, t.Name)
+	return d != nil && isInterface(d.Under)
 }
 
 var errorMethods = []types.GoMethod{{Name: "Error", Sig: errorSig}}

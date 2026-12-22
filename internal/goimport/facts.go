@@ -522,7 +522,11 @@ func validateEntry(pkgs map[string]*gotypes.Package, e *factEntry) (diag.Code, s
 		for _, f := range e.Facts {
 			// The name is what ties the fact to the parameter when a library
 			// changes, so it must be the library's own.
-			if f.Param >= 0 && ps.At(f.Param).Name() != e.Params[f.Param] {
+			// A parameter the library leaves unnamed may be given any name.
+			if f.Param < 0 {
+				continue
+			}
+			if name := ps.At(f.Param).Name(); name != "" && name != "_" && name != e.Params[f.Param] {
 				return CodeFactSignature, fmt.Sprintf("parameter %d of %s is called %s, not %s", f.Param+1, e.FullName(), ps.At(f.Param).Name(), e.Params[f.Param])
 			}
 		}

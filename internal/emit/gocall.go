@@ -43,6 +43,11 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 	hidden := c.Recv != nil && types.HoldsHidden(core.TypeOf(c.Recv))
 	for i, v := range vs {
 		gv := goParam(fn, i)
+		if fn.Pure && gv.Elem != nil && plainItems(gv.Elem) && isArray(core.TypeOf(c.Args[i])) && gv.ReadOnly {
+			// Nothing can keep or change the array, so it needs no copy.
+			args[i] = v.code
+			continue
+		}
 		args[i] = f.kelpToGo(gv, v.code, core.TypeOf(c.Args[i]))
 		hidden = hidden || f.e.unnameable(&gv.Go)
 	}
@@ -81,6 +86,16 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 		return f.goResults(b, call, fn, what, kt, core.TypeOf(c))
 	}
 	return f.goInvoke(b, call, fn, what, kt)
+}
+
+func isArray(t types.Type) bool {
+	h, _ := types.HeadName(orUnit(t))
+	return h == types.Array.Name
+}
+
+// plainItems reports whether the items of an array are what Go wants already.
+func plainItems(v *types.GoValue) bool {
+	return v.Kelp != nil && v.Func == nil && (v.Conv == types.ConvNone || v.Conv == types.ConvAssert)
 }
 
 func goParam(fn *types.GoFunc, i int) *types.GoValue {
@@ -172,7 +187,7 @@ func (f *tfn) goInvoke(b *block, call string, fn *types.GoFunc, what, kt string)
 
 // needsVar reports whether converting a Go value mentions it more than once.
 func needsVar(v *types.GoValue) bool {
-	return v.Conv == types.ConvWrapGoFunc || v.Conv == types.ConvStructFromGo || v.Conv == types.ConvArrayFromGo
+	return v.Nullable || v.Conv == types.ConvWrapGoFunc || v.Conv == types.ConvStructFromGo || v.Conv == types.ConvArrayFromGo
 }
 
 // goResults binds the results of a Go call: the error goes to the Fail
@@ -202,6 +217,10 @@ func (f *tfn) goResults(b *block, call string, fn *types.GoFunc, what, kt string
 		want := optional
 		if t, ok := optional.(*types.Tuple); ok && n > 1 {
 			want = t.Elems[i]
+		}
+		if fn.Results[i].Nullable {
+			cs[i] = f.option(b, &fn.Results[i], rs[i], fn.Results[i].Kelp)
+			continue
 		}
 		if h, _ := types.HeadName(orUnit(want)); h == types.OptionName && !types.Equal(want, fn.Results[i].Kelp) {
 			cs[i] = f.option(b, &fn.Results[i], rs[i], want)
@@ -252,7 +271,9 @@ func (f *tfn) option(b *block, v *types.GoValue, name string, t types.Type) stri
 	out := f.e.temp()
 	f.add(b, out+" := "+build(b, "None"))
 	some := &block{}
-	x := &rawExpr{Lit: &core.Lit{Info: core.Info{Type: args[0]}}, code: f.goToKelp(some, v, name)}
+	plain := *v
+	plain.Nullable, plain.Kelp = false, args[0]
+	x := &rawExpr{Lit: &core.Lit{Info: core.Info{Type: args[0]}}, code: f.goToKelp(some, &plain, name)}
 	some.add(out + " = " + build(some, "Some", x))
 	test := name + " != nil"
 	if v.Go.Kind == types.GoKelpType {
@@ -271,6 +292,12 @@ func (f *tfn) nilCheck(b *block, v *types.GoValue, name, what string) {
 // goToKelp converts a Go value of v.Go to its Kelp value. code is evaluated
 // once unless needsVar says it is a variable.
 func (f *tfn) goToKelp(b *block, v *types.GoValue, code string) string {
+	if v.Nullable {
+		if !isIdent(code) {
+			code = f.spill(b, impure(code)).code
+		}
+		return f.option(b, v, code, v.Kelp)
+	}
 	switch v.Conv {
 	case types.ConvNone, types.ConvAssert:
 		return code
@@ -351,6 +378,15 @@ func goFormed(t types.Type) bool {
 func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 	if goFormed(t) {
 		return code
+	}
+	if v.Elem != nil && isArray(t) {
+		if plainItems(v.Elem) {
+			return f.e.rt("CopySlice") + "(" + code + ")"
+		}
+		_, items := types.Spine(types.Resolve(t))
+		x := f.e.temp()
+		return f.e.rt("MapSlice") + "(" + code + ", func(" + x + " " + f.e.gt(f.env, items[0]) + ") " + f.e.goType(f.env, &v.Elem.Go) +
+			" { return " + f.kelpToGo(v.Elem, x, items[0]) + " })"
 	}
 	isFunc := false
 	if t != nil {
@@ -508,7 +544,11 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 	if r.Recv != nil {
 		recv := f.expr(b, r.Recv).code
 		if types.HoldsHidden(core.TypeOf(r.Recv)) || f.e.unnameable(&o.Value.Go) {
-			code = f.e.rt("GoField") + "[" + f.e.goType(f.env, &o.Value.Go) + "](" + recv + ", " + quote(o.Name) + ")"
+			read := "GoField"
+			if o.Addr {
+				read = "GoFieldAddr"
+			}
+			code = f.e.rt(read) + "[" + f.e.goType(f.env, &o.Value.Go) + "](" + recv + ", " + quote(o.Name) + ")"
 		} else {
 			code = addr + paren(recv) + "." + o.Name
 		}
@@ -518,7 +558,7 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 	isPure := o.Kind == types.GoObjConst
 	v := o.Value
 	switch {
-	case r.Optional:
+	case r.Optional && !v.Nullable:
 		t := f.spill(b, impure(code))
 		return pure(f.option(b, v, t.code, core.TypeOf(r)))
 	case v.NilCheck || needsVar(v):

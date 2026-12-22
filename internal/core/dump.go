@@ -450,7 +450,11 @@ func (d *dumper) exprNoType(e Expr) *sx {
 	case *Match:
 		s := head("match", d.expr(e.Scrutinee))
 		for _, a := range e.Arms {
-			s.add(head("arm", d.pattern(a.Pat), d.expr(a.Body)))
+			arm := head("arm", d.pattern(a.Pat))
+			if a.Guard != nil {
+				arm.add(head("guard", d.expr(a.Guard)))
+			}
+			s.add(arm.add(d.expr(a.Body)))
 		}
 		return s
 	case *BoolOp:
@@ -539,6 +543,32 @@ func (d *dumper) pattern(p Pattern) *sx {
 		s := head("record")
 		for _, f := range p.Fields {
 			s.add(list(atom(f.Label), d.pattern(f.Pat)))
+		}
+		return s
+	case *PAs:
+		return head("as", local(p.Var), d.pattern(p.Pat))
+	case *POr:
+		s := head("or")
+		for _, a := range p.Alts {
+			s.add(d.pattern(a))
+		}
+		return s
+	case *PArray:
+		s := head("array")
+		for _, a := range p.Elems {
+			s.add(d.pattern(a))
+		}
+		switch {
+		case p.Rest != nil:
+			s.add(head("rest", local(p.Rest)))
+		case p.HasRest:
+			s.add(atom("rest"))
+		}
+		return s
+	case *PGoType:
+		s := head("gotype", atom(p.Value.Go.String()))
+		if p.Var != nil {
+			s.add(local(p.Var))
 		}
 		return s
 	}

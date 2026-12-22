@@ -61,10 +61,6 @@ internal/strconv.float64frombits func(uint64) float64: pure  # reinterprets the 
 internal/strconv.float32frombits func(uint32) float32: pure  # reinterprets the value's bits through unsafe; touches no other memory
 internal/strconv.float64bits func(float64) uint64: pure  # reinterprets the value's bits through unsafe; touches no other memory
 internal/strconv.float32bits func(float32) uint32: pure  # reinterprets the value's bits through unsafe; touches no other memory
-strconv.ErrSyntax var error: read-only  # sentinel error: exported for comparison, never assigned by the standard library
-strconv.ErrRange var error: read-only  # sentinel error: exported for comparison, never assigned by the standard library
-path.ErrBadPattern var error: read-only  # sentinel error: exported for comparison, never assigned by the standard library
-io.EOF var error: read-only  # sentinel error: exported for comparison, never assigned by the standard library
 unicode.CaseRanges var []unicode.CaseRange: read-only  # Unicode case table: exported for reading, never assigned by the standard library
 unicode.GraphicRanges var []*unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
 unicode.PrintRanges var []*unicode.RangeTable: read-only  # Unicode table: exported for reading, never assigned by the standard library
@@ -82,3 +78,67 @@ errors.New func(string) error: error-value  # makes an error
 errors.Join func(...error) error: error-value, nullable  # combines errors; nil when all are nil
 errors.Unwrap func(error) error: error-value, nullable  # takes an error apart; nil when nothing is inside
 fmt.Errorf func(string, ...any) error: error-value  # makes an error
+crypto/tls.(*CertificateVerificationError).Unwrap func() error: error-value  # the error it holds, not a failure
+crypto/x509.(SystemRootsError).Unwrap func() error: error-value  # the error it holds, not a failure
+encoding/csv.(*ParseError).Unwrap func() error: error-value  # the error it holds, not a failure
+encoding/json.(*MarshalerError).Unwrap func() error: error-value  # the error it holds, not a failure
+encoding/json.(*UnmarshalTypeError).Unwrap func() error: error-value  # the error it holds, not a failure
+encoding/json/jsontext.(*SyntacticError).Unwrap func() error: error-value  # the error it holds, not a failure
+encoding/json/v2.(*SemanticError).Unwrap func() error: error-value  # the error it holds, not a failure
+go/types.(*ArgumentError).Unwrap func() error: error-value  # the error it holds, not a failure
+io/fs.(*PathError).Unwrap func() error: error-value  # the error it holds, not a failure
+net.(*DNSConfigError).Unwrap func() error: error-value  # the error it holds, not a failure
+net.(*DNSError).Unwrap func() error: error-value  # the error it holds, not a failure
+net.(*OpError).Unwrap func() error: error-value  # the error it holds, not a failure
+net/url.(*Error).Unwrap func() error: error-value  # the error it holds, not a failure
+os.(*LinkError).Unwrap func() error: error-value  # the error it holds, not a failure
+os.(*SyscallError).Unwrap func() error: error-value  # the error it holds, not a failure
+os/exec.(*Error).Unwrap func() error: error-value  # the error it holds, not a failure
+strconv.(*NumError).Unwrap func() error: error-value  # the error it holds, not a failure
+text/template.(ExecError).Unwrap func() error: error-value  # the error it holds, not a failure
+context.Cause func(context.Context) error: error-value, nullable  # why the context ended; nil while it has not
+container/list.(*List).Front func() *container/list.Element: nullable  # nil at the end of the list
+container/list.(*List).Back func() *container/list.Element: nullable  # nil at the end of the list
+container/list.(*Element).Next func() *container/list.Element: nullable  # nil at the end of the list
+container/list.(*Element).Prev func() *container/list.Element: nullable  # nil at the end of the list
+flag.Lookup func(string) *flag.Flag: nullable  # nil when there is no such flag
+flag.(*FlagSet).Lookup func(string) *flag.Flag: nullable  # nil when there is no such flag
+net.ParseIP func(string) net.IP: nullable  # nil when the text is no address
+net.(IP).To4 func() net.IP: nullable  # nil for an address that is not IPv4
+net.(IP).To16 func() net.IP: nullable  # nil when the length is wrong
+net/url.(URL).User var *net/url.Userinfo: nullable  # nil when the URL names no user
+net/http.(Request).TLS var *crypto/tls.ConnectionState: nullable  # nil without TLS
+net/http.(Request).Response var *net/http.Response: nullable  # nil unless the request follows a redirect
+net/http.(Request).MultipartForm var *mime/multipart.Form: nullable  # nil before ParseMultipartForm
+net/http.(Response).TLS var *crypto/tls.ConnectionState: nullable  # nil without TLS
+net/http.(Response).Request var *net/http.Request: nullable  # nil on a response read by a server
+os/exec.(Cmd).Process var *os.Process: nullable  # nil before the command starts
+os/exec.(Cmd).ProcessState var *os.ProcessState: nullable  # nil before the command ends
+path/filepath.WalkFunc type func(path string, info io/fs.FileInfo, err error) error: nullable info  # nil when err says why the file cannot be described
+io/fs.WalkDirFunc type func(path string, d io/fs.DirEntry, err error) error: nullable d  # nil when the root itself cannot be read
+runtime.FuncForPC func(uintptr) *runtime.Func: nullable  # nil when the address is in no function
+runtime/debug.ReadBuildInfo func() (*runtime/debug.BuildInfo, bool): nullable  # nil when the binary has none
+sync.(*Map).Load func(any) (any, bool): nullable  # nil when the key is missing
+sync.(*Map).LoadAndDelete func(any) (any, bool): nullable  # nil when the key is missing
+sync.(*Pool).Get func() any: nullable  # nil when the pool is empty and has no New
+text/template.(*Template).Lookup func(string) *text/template.Template: nullable  # nil when there is no such template
+html/template.(*Template).Lookup func(string) *html/template.Template: nullable  # nil when there is no such template
+regexp.(*Regexp).FindIndex func(b []byte) []int: nullable, read-only b  # nil when nothing matches; matching only reads the text
+regexp.(*Regexp).FindStringIndex func(string) []int: nullable  # nil when nothing matches
+regexp.(*Regexp).FindSubmatch func(b []byte) [][]byte: nullable, read-only b  # nil when nothing matches; matching only reads the text
+regexp.(*Regexp).FindStringSubmatch func(string) []string: nullable  # nil when nothing matches
+regexp.(*Regexp).FindSubmatchIndex func(b []byte) []int: nullable, read-only b  # nil when nothing matches; matching only reads the text
+regexp.(*Regexp).FindStringSubmatchIndex func(string) []int: nullable  # nil when nothing matches
+regexp.(*Regexp).Find func(b []byte) []byte: nullable, read-only b  # nil when nothing matches; matching only reads the text
+regexp.(*Regexp).Match func(b []byte) bool: read-only b  # matching only reads the text
+os.WriteFile func(name string, data []byte, perm os.FileMode) error: read-only data  # hands the bytes to the system, which reads them
+os.(*File).Write func(b []byte) (int, error): read-only b  # hands the bytes to the system, which reads them
+os.(*File).WriteAt func(b []byte, off int64) (int, error): read-only b  # hands the bytes to the system, which reads them
+io.(Writer).Write func(p []byte) (int, error): read-only p  # the contract of io.Writer forbids changing or keeping the slice
+net/http.(ResponseWriter).Write func(p []byte) (int, error): read-only p  # the contract of io.Writer forbids changing or keeping the slice
+net.(Conn).Write func(b []byte) (int, error): read-only b  # the contract of io.Writer forbids changing or keeping the slice
+crypto/sha256.Sum256 func(data []byte) [32]byte: pure, read-only data  # a hash of the bytes; the assembly behind it only reads them
+crypto/sha512.Sum512 func(data []byte) [64]byte: pure, read-only data  # a hash of the bytes; the assembly behind it only reads them
+crypto/sha1.Sum func(data []byte) [20]byte: pure, read-only data  # a hash of the bytes; the assembly behind it only reads them
+crypto/md5.Sum func(data []byte) [16]byte: pure, read-only data  # a hash of the bytes; the assembly behind it only reads them
+encoding/json.Unmarshal func(data []byte, v any) error: read-only data  # decoding copies what it keeps

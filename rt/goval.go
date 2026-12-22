@@ -102,6 +102,15 @@ func GoField[T any](v any, name string) T {
 	return t
 }
 
+// GoFieldAddr returns a pointer to a field of the struct behind a pointer.
+func GoFieldAddr[T any](v any, name string) T {
+	t, _ := goField(v, name).Addr().Interface().(T)
+	return t
+}
+
+// CopySlice returns a Go slice of the items of an array.
+func CopySlice[T any](xs []T) []T { return append([]T{}, xs...) }
+
 // GoSetField sets a field of the struct behind a pointer.
 func GoSetField(p any, name string, v any) {
 	f := goField(p, name)

@@ -169,10 +169,7 @@ func V_colorName(c_1 A_Color) string {
 	if c_1 == 1 {
 		return "green"
 	}
-	if c_1 == 2 {
-		return "blue"
-	}
-	panic(rt.Unreachable[any]("Main.kelp:27:3"))
+	return "blue"
 }
 
 func V_area(s_2 A_Shape) float64 {
@@ -185,59 +182,45 @@ func V_area(s_2 A_Shape) float64 {
 		h_5 := s_2.Rect_height
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0mul(w_4, h_5)
 	}
-	if s_2.Tag == 2 {
-		return float64(0)
-	}
-	panic(rt.Unreachable[any]("Main.kelp:35:3"))
+	return float64(0)
 }
 
 func V_sumList(T_1 *A_IntList, T_2 int64) int64 {
 	for {
 		xs_6, acc_7 := T_1, T_2
-		if xs_6 == nil {
-			return acc_7
-		}
 		if xs_6 != nil {
 			x_8 := xs_6.Cons_head
 			rest_9 := xs_6.Cons_tail
 			T_1, T_2 = rest_9, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(acc_7, x_8)
 			continue
 		}
-		panic(rt.Unreachable[any]("Main.kelp:43:3"))
+		return acc_7
 	}
 }
 
 func V_describe(xs_10 *A_IntList) string {
+	var x_12 int64
 	if xs_10 != nil {
 		if xs_10.Cons_head == 1 {
 			if xs_10.Cons_tail != nil {
 				y_11 := xs_10.Cons_tail.Cons_head
 				return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("one then ", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(y_11))
 			}
+			x_12 = xs_10.Cons_head
+		} else {
+			if xs_10.Cons_tail != nil {
+				rest_13 := xs_10.Cons_tail.Cons_tail
+				return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("long, rest ", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(V_sumList(rest_13, int64(0))))
+			}
+			x_12 = xs_10.Cons_head
 		}
-	}
-	if xs_10 != nil {
-		x_12 := xs_10.Cons_head
-		if xs_10.Cons_tail == nil {
-			return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("single ", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(x_12))
-		}
-	}
-	if xs_10 != nil {
-		if xs_10.Cons_tail != nil {
-			rest_13 := xs_10.Cons_tail.Cons_tail
-			return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("long, rest ", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(V_sumList(rest_13, int64(0))))
-		}
-	}
-	if xs_10 == nil {
+	} else {
 		return "empty"
 	}
-	panic(rt.Unreachable[any]("Main.kelp:50:3"))
+	return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("single ", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(x_12))
 }
 
 func V_insert[TP_a_0 any](dord_14 *LStd_Prelude.D_Ord[TP_a_0], t_15 *A_Tree[TP_a_0], k_16 TP_a_0) *A_Tree[TP_a_0] {
-	if t_15 == nil {
-		return &A_Tree[TP_a_0]{Node_left: (*A_Tree[TP_a_0])(nil), Node_key: k_16, Node_right: (*A_Tree[TP_a_0])(nil)}
-	}
 	if t_15 != nil {
 		l_17 := t_15.Node_left
 		x_18 := t_15.Node_key
@@ -252,15 +235,12 @@ func V_insert[TP_a_0 any](dord_14 *LStd_Prelude.D_Ord[TP_a_0], t_15 *A_Tree[TP_a
 			}
 		}
 	}
-	panic(rt.Unreachable[any]("Main.kelp:59:3"))
+	return &A_Tree[TP_a_0]{Node_left: (*A_Tree[TP_a_0])(nil), Node_key: k_16, Node_right: (*A_Tree[TP_a_0])(nil)}
 }
 
 func V_member[TP_a_0 any](dord_20 *LStd_Prelude.D_Ord[TP_a_0], T_3 *A_Tree[TP_a_0], T_4 TP_a_0) bool {
 	for {
 		t_21, k_22 := T_3, T_4
-		if t_21 == nil {
-			return false
-		}
 		if t_21 != nil {
 			l_23 := t_21.Node_left
 			x_24 := t_21.Node_key
@@ -277,39 +257,32 @@ func V_member[TP_a_0 any](dord_20 *LStd_Prelude.D_Ord[TP_a_0], T_3 *A_Tree[TP_a_
 				}
 			}
 		}
-		panic(rt.Unreachable[any]("Main.kelp:72:3"))
+		return false
 	}
 }
 
 func V_size[TP_a_0 any](t_26 *A_Tree[TP_a_0]) int64 {
-	if t_26 == nil {
-		return int64(0)
-	}
 	if t_26 != nil {
 		l_27 := t_26.Node_left
 		r_28 := t_26.Node_right
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_size[TP_a_0](l_27), int64(1)), V_size[TP_a_0](r_28))
 	}
-	panic(rt.Unreachable[any]("Main.kelp:85:3"))
+	return int64(0)
 }
 
 func V_eval(e_29 *A_Expr) int64 {
-	if e_29.Tag == 0 {
+	switch e_29.Tag {
+	case 0:
 		n_30 := e_29.Num_0
 		return n_30
-	}
-	if e_29.Tag == 1 {
+	case 1:
 		a_31 := e_29.Add_left
 		b_32 := e_29.Add_right
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(V_eval(a_31), V_eval(b_32))
-	}
-	if e_29.Tag == 2 {
+	case 2:
 		return int64(0)
 	}
-	if e_29.Tag == 3 {
-		return int64(1)
-	}
-	panic(rt.Unreachable[any]("Main.kelp:92:3"))
+	return int64(1)
 }
 
 func V_streamLength[TP_a_0 any](s_33 *A_Stream[TP_a_0]) int64 {
@@ -320,10 +293,7 @@ func V_streamLength[TP_a_0 any](s_33 *A_Stream[TP_a_0]) int64 {
 	if s_33.Tag == 1 {
 		return int64(0)
 	}
-	if s_33.Tag == 2 {
-		return int64(-1)
-	}
-	panic(rt.Unreachable[any]("Main.kelp:101:3"))
+	return int64(-1)
 }
 
 func V_bigSum(b_35 *A_Big) float64 {
@@ -340,10 +310,7 @@ func V_bigSum(b_35 *A_Big) float64 {
 		k_45 := b_35.Big_k
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Float_0add(a_36, c_37), d_38), e_39), f_40), g_41), h_42), i_43), j_44), k_45)
 	}
-	if b_35 == nil {
-		return float64(0)
-	}
-	panic(rt.Unreachable[any]("Main.kelp:109:3"))
+	return float64(0)
 }
 
 func V_enums(TH_0 *rt.H_Test) struct{} {
@@ -370,10 +337,7 @@ func V_showShape(s_46 A_Shape) string {
 		h_49 := s_46.Rect_height
 		return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("Rect(", LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Float_0show(w_48), LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(", ", LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Float_0show(h_49), ")"))))
 	}
-	if s_46.Tag == 2 {
-		return "Dot"
-	}
-	panic(rt.Unreachable[any]("Main.kelp:130:3"))
+	return "Dot"
 }
 
 func V_recursiveList(TH_0 *rt.H_Test) struct{} {
