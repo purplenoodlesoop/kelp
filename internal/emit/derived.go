@@ -13,14 +13,15 @@ import (
 	"kelp/internal/types"
 )
 
-// derived returns the derived instance with an ID, or nil. Derived instances
-// are always in the module that uses them, and have no method functions: their
-// methods are called through the dictionary.
-func (e *emitter) derived(id types.InstanceID) *core.Instance {
-	if in := e.insts[id]; in != nil && in.Derived != nil {
-		return in
+// viaDict reports whether a method of an instance has no function of its own
+// that is known here: one of a derived instance that internal/derive did not
+// write out, or a derived one of another module.
+func (e *emitter) viaDict(d *core.DictInst, method int) bool {
+	if d.Derived == nil {
+		return false
 	}
-	return nil
+	in := e.insts[d.ID]
+	return in == nil || in.Method(method) == nil
 }
 
 // fillDerived returns the statements that fill the dictionary d of a derived
@@ -42,6 +43,10 @@ func (e *emitter) fillDerived(in *core.Instance, d string, env *tenv) (cell stri
 	outer := newEnv(nil)
 	outer.vars[class.Param] = binding{goType: own}
 	for i, mi := range class.Methods {
+		if in.Method(i) != nil {
+			fill = append(fill, d+".M"+itoa(i)+" = "+e.methodValue(in, class, mi, env))
+			continue
+		}
 		menv := e.methodEnv(outer, mi)
 		ps := e.methodParams(menv, mi, "p")
 		names := make([]string, len(ps))

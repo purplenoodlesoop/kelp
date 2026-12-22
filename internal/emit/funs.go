@@ -76,9 +76,6 @@ func (e *emitter) collectFuns() {
 	}
 	for _, in := range e.m.Instances {
 		e.insts[in.Info.ID] = in
-		if in.Derived != nil {
-			continue
-		}
 		class := e.classOf(in.Info.ID.Class)
 		impls := map[int]*core.MethodImpl{}
 		for _, m := range in.Methods {
@@ -86,6 +83,9 @@ func (e *emitter) collectFuns() {
 		}
 		for _, mi := range class.Methods {
 			m := impls[mi.Index]
+			if m == nil && in.Derived != nil {
+				continue
+			}
 			if m == nil || !m.Default && m.Body == nil {
 				e.fail("instance %s lacks method %s", in.Info.ID, mi.Name)
 			}
@@ -373,7 +373,7 @@ func (f *tfn) defaultCallee(fd *fundef) *callee {
 	d := fd.dflt
 	info := d.in.Info
 	n := len(d.in.Context)
-	self := &core.DictInst{ID: info.ID, Module: f.e.m.Name, Args: dictRefs(fd.dicts[:n]), TypeArgs: varTypes(info.Vars)}
+	self := &core.DictInst{ID: info.ID, Module: f.e.m.Name, Args: dictRefs(fd.dicts[:n]), TypeArgs: varTypes(info.Vars), Derived: info.Type}
 	c := &callee{
 		sig: f.e.sigOf(&types.Scheme{
 			Vars:        append([]*types.Var{d.class.Param}, d.method.Scheme.Vars...),

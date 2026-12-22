@@ -249,6 +249,9 @@ func (c *checker) finishDict(d core.Dict) {
 		if d.As != nil {
 			d.As = c.finalType(d.As)
 		}
+		if d.Derived != nil {
+			d.Derived = c.finalType(d.Derived)
+		}
 		for _, a := range d.Args {
 			c.finishDict(a)
 		}
