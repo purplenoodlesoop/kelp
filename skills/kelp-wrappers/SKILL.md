@@ -23,7 +23,10 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 `kelp doc Lib.Name`:
 
 - Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
-- Other programs: `Lib.Command`.
+- Other programs: `Lib.Command`. The program's own command line: `Lib.Flags`,
+  and whoever types at it: `Lib.Terminal`.
+- Users, and the modes and owners of files: `Lib.Unix`.
+- QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
 - An HTTP server and client: `Lib.Http`.
 - Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
@@ -211,6 +214,10 @@ upWhenAnswering200[Test]() {
 - Configure a library by making its structs, `Http.Client(Timeout = 0)`, and
   plug Kelp functions into its interfaces (`references/go.md` of the `kelp`
   skill).
+- A list of Go values of several types that implement one interface is written
+  with the interface's type: `Array<Expr.Any> load = [Go.ptr(payload), Go.ptr(mask)]`.
+- An `error` that Go gives a callback is an `Option<Go.Error>`. An `error` in a field of a
+  struct is not: read it with `Go.optional` where Go leaves it nil.
 - Release with `using`, never with a last line that a failure skips.
 - Secrets that pass through take and keep `Secret<String>`, and `expose` them
   only in the call that needs the text.

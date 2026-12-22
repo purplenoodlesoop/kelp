@@ -329,13 +329,20 @@ _write[Go](GoHttp.ResponseWriter writer, Response response) {
 
 // The client
 
-// Go's defaults: proxies from the environment, HTTP/2 where the server has it, and a limit on
-// connecting.
+// The settings of Go's own client: proxies from the environment, HTTP/2 where the server has it, and
+// limits on connecting. Each client has connections of its own.
 Go.Ptr<GoHttp.Client> _client[Go]() {
-  match GoHttp.DefaultTransport {
-    Go.Ptr<GoHttp.Transport> transport -> Go.ptr(GoHttp.Client(Transport = transport.Clone())),
-    else -> unreachable("the default transport of net/http is a Transport")
-  }
+  dialer = Go.ptr(Net.Dialer(Timeout = 30 * GoTime.Second, KeepAlive = 30 * GoTime.Second))
+  transport = GoHttp.Transport(
+    Proxy = GoHttp.ProxyFromEnvironment,
+    DialContext = dialer.DialContext,
+    ForceAttemptHTTP2 = True,
+    MaxIdleConns = 100,
+    IdleConnTimeout = 90 * GoTime.Second,
+    TLSHandshakeTimeout = 10 * GoTime.Second,
+    ExpectContinueTimeout = 1 * GoTime.Second
+  )
+  Go.ptr(GoHttp.Client(Transport = transport))
 }
 
 Response _send[Go, Async, Fail<HttpError>](

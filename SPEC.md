@@ -655,7 +655,8 @@ result = match rename("1", "Anna") {
   possible. `abort` may not appear inside a lambda.
 - An arm for an operation whose result is any type, such as `Fail.raise`, must
   `abort`: every way through the arm is written as `abort`. To fail again,
-  write `abort fail(wrap(error))`.
+  write `abort fail(wrap(error))`. Where a parameter mentions that type, as in
+  `a pick(a left, a right)`, the arm has a value to return and may.
 - With no result arms, the match evaluates to the computation's own result.
 - There are no resumptions as values. A handler that needs state uses the
   `State<s>` effect, whose handler `runState` is implemented by the runtime.
@@ -1014,6 +1015,12 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   scope's context automatically (section 15, "Cancellation").
 - Whether a Go value may be passed where another Go type is expected (an
   interface, for instance) is decided by Go's own assignability rules.
+- A Go value stands wherever a Go interface is expected that its type
+  implements, also outside a call of Go: a typed binding, an argument or result of a
+  Kelp function, a field, an item of an array or tuple. `[Go.ptr(payload), Go.ptr(mask)]` is
+  an `Array<Expr.Any>` where one is expected. It keeps its own type inside, which a match
+  finds. A container of the one is not a container of the other, and for `Go.Any`
+  there is `Go.any`.
 - A Go method call works when the receiver's type is solved later in the
   function.
 - A Go panic inside a Go call fails the task that made the call, like any
@@ -1062,7 +1069,13 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - A Kelp function implementing a Go interface method or callback that
   returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
   failing returns the error. A variadic callback receives its extra
-  arguments as a `Go.Slice`.
+  arguments as a `Go.Slice`. An `error` that Go gives such a function is an
+  `Option<Go.Error>`, since nil says that there is none.
+- A Go function that is only handed on to Go stays the Go function: nothing between
+  the two is converted or checked for nil, so `Http.Transport(Proxy =
+  Http.ProxyFromEnvironment)` works although a nil result means "no proxy". This holds
+  for a function of a package, also under a local name, and for a method, a field
+  and the result of a call written where Go takes it.
 - Functions passed to Go. A Kelp function handed to Go, as a callback or as
   an interface method, may require any effect: `Go`,
   `Async`, and effects such as `UsersRepository` whose handlers are in scope. Whatever
@@ -1129,9 +1142,10 @@ the operations.
   is declared. `Int` is Go's `int64`. A tuple is several results. An operation whose result is
   `Result<Go.Error, a>` returns `(a, error)` in Go.
 - **Start.** The first call of any function starts `library`, once. It and all
-  calls that come before `serve` is called wait. Go code that `library` itself runs
-  before `serve` must not call the package and wait for the answer: that would
-  wait for ever.
+  calls that come before `serve` is called wait. When Go code that `library` itself calls
+  before `serve` calls the package, it would wait for itself, so that call fails and
+  says so. This is known only of the goroutine that runs `library`: a call from another
+  one waits, and if `library` waits for that one in turn, neither goes on.
 - **Several goroutines** may call at once, and the arms run at once. `State` is atomic, as
   for tasks. A call opens no scope of its own: tasks that an arm starts belong to the scope
   where the match is written.
@@ -1143,7 +1157,10 @@ the operations.
   over: cleanup runs, and every call from then on fails with "the library Edge is
   not running" and why, as an error or a panic. So it is when `library` returns,
   with or without having called `serve`. It is not started again. A call that is under way
-  while the library ends is cancelled like any function passed to Go.
+  while the library ends is cancelled like any function passed to Go: an operation
+  that returns an error returns that of the context, one with another result
+  panics, and **one without a result returns as if it had done its work**. Give an
+  operation whose caller must know a result.
 - **Once.** `serve` serves once: a second call of it is a crash of the library.
 - **The package** holds all its generated code, in its directory `internal`, and is
   part of the Go module that the directory belongs to, which must require the Go

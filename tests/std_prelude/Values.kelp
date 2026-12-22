@@ -104,12 +104,12 @@ usingReleasesNothingItDidNotAcquire[Test]() {
   Test.assertEqual([], events)
 }
 
-// The failure of the release is the one that counts, whatever the use did.
+// The first failure is the one that counts.
 usingWithAFailingRelease[Test]() {
   attempt = (Bool useFails) ->
     try(() -> using(() -> 1, (_) -> fail("release"), (n) -> if useFails { fail("use") } else { n }))
   Test.assertEqual(Err("release"), attempt(False))
-  Test.assertEqual(Err("release"), attempt(True))
+  Test.assertEqual(Err("use"), attempt(True))
 }
 
 lazyValues[Test]() {

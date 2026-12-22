@@ -1,0 +1,490 @@
+/// Command lines: options, arguments and commands, over `github.com/spf13/pflag`.
+///
+/// A type says what a command takes, a field for each option. `UInt16 listenPort` is
+/// `--listen-port`, which has to be given, `Option<UInt16>` one that may be left out, `Array<UInt16>`
+/// one that may be repeated, `Bool` a switch, and `Argument<UInt16>` an argument without a name.
+/// `UInt16 port as "listen"` is `--listen`. Options come in any order, before and after arguments,
+/// as `--listen 80` or `--listen=80`, and after `--` everything is an argument.
+
+import Lib.Ip (Endpoint, Ip, Prefix)
+import Std.Array
+import Std.Char
+import Std.Go
+import Std.Int
+import Std.Map (Map)
+import Std.Process
+import Std.String
+import Std.UInt16
+import Std.UInt64
+import go "errors" as Errors
+import go "github.com/spf13/pflag" as Pflag
+
+/// A program or one of its commands. What it reads is a value, such as a variant for each command.
+opaque type Command<a>(
+  String name,
+  String about,
+  // From the names that lead here and the arguments after them.
+  a fn[Fail<Stopped>](String, Array<String>) read
+)
+
+/// Why nothing was read.
+type Stopped =
+  /// The caller asked for help, which is this text.
+  | HelpAsked(String)
+  /// What is wrong, and how to use the command.
+  | Misused(String)
+
+/// Why the options, each right by itself, are wrong together.
+type Misuse(String reason)
+
+/// What help says about an option, and its value when it is left out.
+opaque type Detail(String option, String text, Option<String> otherwise)
+
+/// An argument without a name.
+type Argument<a>(a)
+
+/// Describes the option with this name, `"listen-port"`. A word between backquotes stands for the
+/// value: with ``"The port to listen on, a `PORT`"``, help shows `--listen-port PORT`.
+Detail about(String option, String text) {
+  Detail(option, text, otherwise = None)
+}
+
+/// An option that has this value when it is left out. Help shows it.
+Detail withDefault(String option, String otherwise, String text) {
+  Detail(option, text, otherwise = Some(otherwise))
+}
+
+/// A command with options. `meaning` makes its value of them, and may refuse them.
+Command<a> command[Options<o>](
+  String name,
+  String about,
+  Array<Detail> details,
+  a fn[Fail<Misuse>](o) meaning
+) {
+  Form<o> form = Options.form()
+  options = _detailed(form.options, details)
+  Command(
+    name,
+    about,
+    read = (path, arguments) -> {
+      page = _Page(path, about, options, commands = [])
+      (given, rest) = _scan(page, arguments)
+      _understood(page, form, _withArguments(page, given, rest), meaning)
+    }
+  )
+}
+
+/// A command that is a choice of others: `remote add`.
+Command<a> group(String name, String about, Array<Command<a>> commands) {
+  Command(
+    name,
+    about,
+    read = (path, arguments) -> {
+      page = _Page(path, about, options = [], commands = _named(commands))
+      (_, rest) = _scan(page, arguments)
+      _chosen(page, commands, rest)
+    }
+  )
+}
+
+/// A choice of commands with options that they share, which come before the command:
+/// `remote --dry-run add`.
+Command<b> sharing[Options<o>](
+  String name,
+  String about,
+  Array<Detail> details,
+  Array<Command<a>> commands,
+  b fn[Fail<Misuse>](o, a) meaning
+) {
+  Form<o> form = Options.form()
+  options = _detailed(form.options, details)
+  Command(
+    name,
+    about,
+    read = (path, arguments) -> {
+      page = _Page(path, about, options, commands = _named(commands))
+      (given, rest) = _scan(page, arguments)
+      // First the command, whose help needs no options of this one.
+      chosen = _chosen(page, commands, rest)
+      _understood(page, form, given, (shared) -> meaning(shared, chosen))
+    }
+  )
+}
+
+/// What the arguments say.
+a parse[Fail<Stopped>](Command<a> program, Array<String> arguments) {
+  program.read(program.name, arguments)
+}
+
+/// What the program's own arguments say. Prints the help that was asked for and ends the program,
+/// or says what is wrong and ends it with status 1.
+a run[Go](Command<a> program) {
+  arguments = Process.arguments()
+  match try(() -> parse(program, arguments)) {
+    Ok(value) -> value,
+    Err(HelpAsked(text)) -> {
+      Process.print(text)
+      Process.exit(0)
+    },
+    Err(Misused(text)) -> {
+      Process.printError(text)
+      Process.exit(1)
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Values
+
+/// A type that an option may have. A type of the program's own gets an instance in its module:
+/// `instance FromFlag<Colour> { reading() { Flags.one("COLOUR", parse) } }`.
+class FromFlag<a> {
+  Reading<a> reading()
+}
+
+/// How the value of an option is read.
+opaque type Reading<a>(
+  // What help calls the value.
+  String placeholder,
+  _Count count,
+  Bool isArgument,
+  // From every value that was given, with what is wrong with them.
+  a fn[Fail<String>](Array<String>) read
+)
+
+type _Count = _Switch | _Once | _AtMostOnce | _AnyNumber
+
+/// Reads one value with the function. Help calls it by the placeholder, `ADDRESS`.
+Reading<a> one(String placeholder, Option<a> fn(String) parse) {
+  Reading(
+    placeholder,
+    count = _Once,
+    isArgument = False,
+    read = (values) -> match Array.last(values) {
+      Some(text) -> orFail(parse(text), "takes ${placeholder}, not \"${text}\""),
+      None -> fail("is needed")
+    }
+  )
+}
+
+instance FromFlag<Bool> {
+  reading() {
+    Reading(
+      placeholder = "",
+      count = _Switch,
+      isArgument = False,
+      read = (values) -> match Array.last(values) {
+        None | Some("false") -> False,
+        Some("true") -> True,
+        Some(other) -> fail("takes no value, not \"${other}\"")
+      }
+    )
+  }
+}
+
+instance FromFlag<Option<a>>[FromFlag<a>] {
+  reading() {
+    Reading<a> inner = FromFlag.reading()
+    Reading(
+      ...inner,
+      count = _AtMostOnce,
+      read = (values) -> if Array.isEmpty(values) { None } else { Some(inner.read(values)) }
+    )
+  }
+}
+
+instance FromFlag<Array<a>>[FromFlag<a>] {
+  reading() {
+    Reading<a> inner = FromFlag.reading()
+    Reading(
+      ...inner,
+      count = _AnyNumber,
+      read = (values) -> Functor.map(values, (value) -> inner.read([value]))
+    )
+  }
+}
+
+instance FromFlag<Argument<a>>[FromFlag<a>] {
+  reading() {
+    Reading<a> inner = FromFlag.reading()
+    Reading(...inner, isArgument = True, read = (values) -> Argument(inner.read(values)))
+  }
+}
+
+/// A value that no message repeats. Others on the machine can read the arguments of a program, so
+/// this is for what is worth nothing soon, such as a code that works once.
+instance FromFlag<Secret<a>>[FromFlag<a>] {
+  reading() {
+    Reading<a> inner = FromFlag.reading()
+    Reading(
+      ...inner,
+      read = (values) -> match try(() -> inner.read(values)) {
+        Ok(value) -> secret(value),
+        Err(_) if Array.isEmpty(values) -> fail("is needed"),
+        Err(_) -> fail("takes ${inner.placeholder}")
+      }
+    )
+  }
+}
+
+instance FromFlag<String> {
+  reading() { one("TEXT", Some) }
+}
+
+instance FromFlag<Int> {
+  reading() { one("NUMBER", Int.parse) }
+}
+
+instance FromFlag<UInt16> {
+  reading() { one("NUMBER", (text) -> Monad.flatMap(Int.parse(text), UInt16.fromInt)) }
+}
+
+instance FromFlag<UInt64> {
+  reading() { one("NUMBER", UInt64.parse) }
+}
+
+instance FromFlag<Ip> {
+  reading() { one("ADDRESS", Ip.parse) }
+}
+
+instance FromFlag<Prefix> {
+  reading() { one("ADDRESS/BITS", Ip.parsePrefix) }
+}
+
+instance FromFlag<Endpoint> {
+  reading() { one("ADDRESS:PORT", Ip.parseEndpoint) }
+}
+
+// ---------------------------------------------------------------------------
+// The options of a type
+
+type _Option(
+  String name,
+  String placeholder,
+  _Count count,
+  Bool isArgument,
+  String text,
+  Option<String> otherwise
+)
+
+type _Given = Map<String, Array<String>>
+
+/// The options of a type and how to read them.
+opaque type Form<a>(Array<_Option> options, a fn[Fail<String>](_Given) read)
+
+/// Every type with one variant has it whose fields may be options.
+class Options<a> {
+  Form<a> form()
+}
+
+instance Options<Record<label, fields>>[Options<fields>] {
+  form() {
+    Form<fields> inner = Options.form()
+    Form(options = inner.options, read = (given) -> Record(fields = inner.read(given)))
+  }
+}
+
+instance Options<NoFields> {
+  form() { Form(options = [], read = (_) -> NoFields) }
+}
+
+instance Options<Field<label, t, rest>>[Known<label>, FromFlag<t>, Options<rest>] {
+  form() {
+    Label<label> label = Known.label()
+    Reading<t> reading = FromFlag.reading()
+    Form<rest> others = Options.form()
+    name = getOr(label.external, _kebab(label.name))
+    Reading(placeholder, count, isArgument, ...) = reading
+    option = _Option(name, placeholder, count, isArgument, text = "", otherwise = None)
+    Form(
+      options = [option] ++ others.options,
+      read = (given) -> {
+        value = mapError(
+          () -> reading.read(getOr(Map.get(given, name), [])),
+          (String problem) -> "${if isArgument { name } else { "--${name}" }} ${problem}"
+        )
+        Field(value, rest = others.read(given))
+      }
+    )
+  }
+}
+
+// `listenPort` is `listen-port`.
+String _kebab(String name) {
+  letters = Monad.flatMap(String.toArray(name), (letter) ->
+    if Char.isUpper(letter) { ['-', Char.toLower(letter)] } else { [letter] }
+  )
+  String.fromArray(letters)
+}
+
+Array<_Option> _detailed(Array<_Option> options, Array<Detail> details) {
+  Foldable.fold(details, options, (all, detail) -> {
+    if !Foldable.any(all, (option) -> option.name == detail.option) {
+      unreachable("a detail is about ${detail.option}, which the command does not take")
+    }
+    Functor.map(all, (option) ->
+      if option.name == detail.option {
+        _Option(...option, text = detail.text, otherwise = detail.otherwise)
+      } else {
+        option
+      }
+    )
+  })
+}
+
+a _understood[Fail<Stopped>](
+  _Page page,
+  Form<o> form,
+  _Given given,
+  a fn[Fail<Misuse>](o) meaning
+) {
+  defaults = Array.filterMap(page.options, (option) ->
+    Functor.map(option.otherwise, (value) -> (option.name, [value]))
+  )
+  match try(() -> form.read(Map.fromArray(defaults) ++ given)) {
+    Ok(options) -> match try(() -> meaning(options)) {
+      Ok(value) -> value,
+      Err(Misuse(reason)) -> _misused(page, reason)
+    },
+    Err(problem) -> _misused(page, problem)
+  }
+}
+
+// The arguments go to the fields for them in order, and one for many takes all that are left.
+_Given _withArguments[Fail<Stopped>](_Page page, _Given given, Array<String> arguments) {
+  fields = Array.filter(page.options, (option) -> option.isArgument)
+  (all, left) = Foldable.fold(fields, (given, arguments), ((before, rest), field) -> {
+    count = if field.count == _AnyNumber { Array.length(rest) } else { 1 }
+    mine = Array.slice(rest, 0, count)
+    after = if Array.isEmpty(mine) { before } else { Map.insert(before, field.name, mine) }
+    (after, Array.slice(rest, count, Array.length(rest)))
+  })
+  match left {
+    [] -> all,
+    [first, ...] -> _misused(page, "unexpected argument: ${first}")
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Commands in commands
+
+Array<(String, String)> _named(Array<Command<a>> commands) {
+  Functor.map(commands, (command) -> (command.name, command.about))
+}
+
+a _chosen[Fail<Stopped>](_Page page, Array<Command<a>> commands, Array<String> arguments) {
+  match arguments {
+    [] -> _misused(page, "a command is needed"),
+    [name, ...rest] -> match Foldable.find(commands, (command) -> command.name == name) {
+      Some(command) -> command.read("${page.path} ${name}", rest),
+      None -> _misused(page, "unknown command: ${name}")
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Help
+
+type _Page(
+  String path,
+  String about,
+  Array<_Option> options,
+  // Names, and what they do.
+  Array<(String, String)> commands
+)
+
+a _misused[Fail<Stopped>](_Page page, String problem) {
+  fail(Misused("${page.path}: ${problem}\n\n${_usage(page)}\n${page.path} --help says more."))
+}
+
+String _usage(_Page page) {
+  isNeeded = (_Option option) -> option.count == _Once && option.otherwise == None
+  named = Array.filter(page.options, (option) -> !option.isArgument)
+  needed = Array.filter(named, isNeeded)
+  arguments = Array.filter(page.options, (option) -> option.isArgument)
+  parts =
+    [page.path] ++
+    Functor.map(needed, (option) -> "--${option.name} ${_placeholderOf(option)}") ++
+    (if Array.length(named) > Array.length(needed) { ["[options]"] } else { [] }) ++
+    Functor.map(arguments, (option) -> {
+      called = _placeholderOf(option)
+      if isNeeded(option) {
+        called
+      } else if option.count == _AnyNumber {
+        "[${called}...]"
+      } else {
+        "[${called}]"
+      }
+    }) ++
+    (if Array.isEmpty(page.commands) { [] } else { ["COMMAND"] })
+  "Usage: ${String.join(parts, " ")}"
+}
+
+String _help(_Page page, String options) {
+  width = Foldable.fold(page.commands, 0, (most, (name, _)) -> Ord.max(most, String.length(name)))
+  commands = Functor.map(page.commands, ((name, about)) ->
+    "  ${String.padEnd(name, width, ' ')}   ${about}\n"
+  )
+  part = (String title, String text) ->
+    if String.isEmpty(text) { "" } else { "\n\n${title}:\n${text}" }
+  whole =
+    "${page.about}\n\n${_usage(page)}" ++
+    part("Commands", String.join(commands, "")) ++
+    part("Options", options)
+  String.trim(whole)
+}
+
+String _placeholderOf(_Option option) {
+  match String.split(option.text, "`") {
+    [_, name, _, ...] -> name,
+    else -> option.placeholder
+  }
+}
+
+// ---------------------------------------------------------------------------
+// pflag
+
+// The values of each option, and the arguments. Those of a choice of commands begin with the
+// command, and what follows that is the command's.
+(_Given, Array<String>) _scan[Fail<Stopped>](_Page page, Array<String> arguments) {
+  scanned = Go.pure("reads its arguments with a set of flags made here", () ->
+    runState(Empty.empty(), () -> {
+      flags = _flags(page)
+      match try(() -> flags.Parse(Go.arrayToSlice(arguments))) {
+        Ok(_) -> Ok(Go.sliceToArray(flags.Args())),
+        Err(error) -> if Errors.Is(error, Pflag.ErrHelp) {
+          Err(HelpAsked(_help(page, flags.FlagUsagesWrapped(100))))
+        } else {
+          Err(Misused(Go.errorMessage(error)))
+        }
+      }
+    })
+  )
+  match scanned {
+    (Ok(rest), given) -> (given, rest),
+    (Err(Misused(problem)), _) -> _misused(page, problem),
+    (Err(asked), _) -> fail(asked)
+  }
+}
+
+Go.Ptr<Pflag.FlagSet> _flags[Go, State<_Given>](_Page page) {
+  flags = Pflag.NewFlagSet(page.path, Pflag.ContinueOnError)
+  Go.update(flags, (SortFlags = False, Usage = () -> ()))
+  flags.SetInterspersed(Array.isEmpty(page.commands))
+  Foldable.forEach(Array.filter(page.options, (option) -> !option.isArgument), (option) -> {
+    flag = flags.VarPF(_recorded(option), option.name, "", option.text)
+    if option.count == _Switch { Go.update(flag, (NoOptDefVal = "true")) }
+  })
+  flags
+}
+
+// Keeps each value that is given. pflag takes the text of a flag before parsing as its default.
+Pflag.Value _recorded[Go, State<_Given>](_Option option) {
+  Pflag.Value(
+    String = () -> getOr(option.otherwise, ""),
+    Set = (text) -> State.update((given) ->
+      Map.update(given, option.name, (before) -> Some(getOr(before, []) ++ [text]))
+    ),
+    Type = () -> if option.count == _Switch { "bool" } else { option.placeholder }
+  )
+}

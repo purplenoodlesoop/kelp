@@ -13,6 +13,7 @@ import (
 	"example.org/e2e/library/double"
 	"example.org/e2e/library/early"
 	"example.org/e2e/library/filter"
+	"example.org/e2e/library/own"
 	"example.org/e2e/library/silent"
 	"example.org/e2e/library/stopping"
 )
@@ -187,6 +188,13 @@ func TestWithoutALibrary(t *testing.T) {
 		}
 		return
 	}
+}
+
+// A library that calls itself while it starts would wait for ever.
+func TestCallsItself(t *testing.T) {
+	device.Early = own.Touch
+	equal(t, "the library Own was called by its own function library before that called serve, and would wait for itself", own.Early())
+	equal(t, nil, own.Touch())
 }
 
 func read(b *testing.B, packets int, guard func(device.Device) device.Device) {

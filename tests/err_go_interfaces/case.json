@@ -1,0 +1,29 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 8,
+        "col": 3,
+        "message": "type mismatch: expected Io.Writer, found Go.Ptr\u003cStrings.Reader\u003e"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 13,
+        "col": 3,
+        "message": "type mismatch: expected Array\u003cIo.Reader\u003e, found Array\u003cGo.Ptr\u003cStrings.Reader\u003e\u003e"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 17,
+        "col": 3,
+        "message": "type mismatch: expected Go.Any, found Go.Ptr\u003cStrings.Reader\u003e"
+      }
+    ]
+  }
+}

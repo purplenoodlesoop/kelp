@@ -1,0 +1,18 @@
+// Runs Go code that calls the library before it calls serve.
+
+import Std.Go
+import go "example.org/e2e/library/device" as Device
+
+effect Own {
+  /// What the early call gave.
+  String early(),
+  Result<Go.Error, ()> touch()
+}
+
+library[Go, Async](fn[Own, Go, Async]() serve) {
+  early = Device.CallEarly()
+  match serve() {
+    Own.early() -> early,
+    Own.touch() -> Ok(())
+  }
+}
