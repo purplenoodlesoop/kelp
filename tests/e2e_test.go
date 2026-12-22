@@ -102,13 +102,15 @@ type wantBench struct {
 }
 
 type want struct {
-	Exit        int         `json:"exit"`
-	Stdout      *string     `json:"stdout,omitempty"`
-	Stderr      *string     `json:"stderr,omitempty"`
-	Tests       []wantTest  `json:"tests,omitempty"`
-	Benches     []wantBench `json:"benches,omitempty"`
-	JSON        []string    `json:"json,omitempty"`
-	Diagnostics []wantDiag  `json:"diagnostics"`
+	Exit   int     `json:"exit"`
+	Stdout *string `json:"stdout,omitempty"`
+	Stderr *string `json:"stderr,omitempty"`
+	// StderrRegexp is for a program whose output holds the time.
+	StderrRegexp string      `json:"stderrRegexp,omitempty"`
+	Tests        []wantTest  `json:"tests,omitempty"`
+	Benches      []wantBench `json:"benches,omitempty"`
+	JSON         []string    `json:"json,omitempty"`
+	Diagnostics  []wantDiag  `json:"diagnostics"`
 	// Files holds the expected contents of files after the command.
 	Files map[string]string `json:"files,omitempty"`
 }
@@ -514,6 +516,9 @@ func matches(w, g *want) bool {
 		return false
 	}
 	if w.Stdout != nil && (g.Stdout == nil || *w.Stdout != *g.Stdout) {
+		return false
+	}
+	if w.StderrRegexp != "" && (g.Stderr == nil || !regexp.MustCompile(w.StderrRegexp).MatchString(*g.Stderr)) {
 		return false
 	}
 	if w.Stderr != nil && (g.Stderr == nil || *w.Stderr != *g.Stderr) {
