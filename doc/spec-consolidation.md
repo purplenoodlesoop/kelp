@@ -733,3 +733,10 @@ the rest was settled while building.
 
 Open, in section 14: a class whose method has an effect of the class parameter
 is not derived.
+
+## Relying on Nix, 2026-12-22
+
+The owner: deep Nix integration means using Nix for what it already does, not
+building a second mechanism. The planned manifest for third-party Kelp packages
+is gone, because a package is a flake input; and `kelp.lib.project` makes a
+whole project from one call (section 17, "Projects").

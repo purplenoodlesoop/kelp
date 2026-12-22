@@ -1,5 +1,4 @@
 {
-  config,
   pkgs,
   lib,
   ...
@@ -74,10 +73,15 @@ in
             pkgs.go
             pkgs.coreutils
             pkgs.gawk
-            config.flake.packages.kelp
           ]
         }:$PATH
-        exec ${pkgs.bash}/bin/bash ${./measure-modules.sh} "$@"
+        # Built here and not taken from the flake's package: the dev shell
+        # holds every task, and would build and test the compiler first.
+        bin=$(mktemp -d)
+        trap 'rm -rf "$bin"' EXIT
+        go build -o "$bin/kelp" ./cmd/kelp
+        export PATH="$bin:$PATH"
+        ${pkgs.bash}/bin/bash ${./measure-modules.sh} "$@"
       '';
     };
   };
