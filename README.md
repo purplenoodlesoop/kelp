@@ -73,9 +73,8 @@ implements the current syntax and generates typed Go. Kelp is not ready for real
 projects until stage 8. See [`doc/status.md`](doc/status.md) for exactly where
 work stands and what comes next.
 
-Continuous integration is planned and not set up yet: there is no automatic
-check on pull requests, and `nix flake check` has only been run on
-aarch64-darwin, never on Linux. Run it locally before opening a pull request.
+Every pull request is checked with `nix flake check` on Linux (x86-64 and ARM)
+and macOS. Run it locally before opening one.
 
 ## Try it
 

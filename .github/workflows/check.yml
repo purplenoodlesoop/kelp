@@ -3,7 +3,7 @@ name: check
 on:
   pull_request:
   push:
-    branches: [main, "step-*", "s2-ci"]
+    branches: [main, "step-*"]
 
 permissions:
   contents: read
