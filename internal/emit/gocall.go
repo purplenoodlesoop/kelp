@@ -653,7 +653,7 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 			h := f.e.handlerType(f.env, goFail)
 			cross, more = "CrossFailing", ", func(raise func(error) any) any { return &"+h[1:]+"{"+core.OpField("raise")+": raise} }"
 		}
-		f.add(b, crossed+" := "+f.e.rt(cross)+"("+f.ctxOutside(ft)+", "+strconv.FormatBool(requiresAsync(labels))+more+")")
+		f.add(b, crossed+" := "+f.e.rt(cross)+"("+f.ctxOutside(ft, fn.Error)+", "+strconv.FormatBool(requiresAsync(labels))+more+")")
 		args = append([]string{"ctx"}, args...)
 	}
 	res := f.e.gt(f.env, ft.Result)
@@ -688,18 +688,19 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 var goFail = labelOf(types.FailEffect, []types.Type{types.GoError})
 
 // ctxOutside is the context with the handlers that a function of type ft
-// finds outside itself, all but those that a call from Go supplies.
-func (f *tfn) ctxOutside(ft *types.Func) string {
+// finds outside itself, all but those that a call from Go supplies: the scope
+// and, where Go takes an error, the failure that becomes one.
+func (f *tfn) ctxOutside(ft *types.Func, fails bool) string {
 	labels, tail := rowSplit(ft.Effects)
+	row := &types.EffectRow{Tail: tail}
 	for _, l := range labels {
-		if headOf(l) != types.AsyncEffect && !types.Equal(l, goFail) {
-			tail = l
+		if fails && types.Equal(l, goFail) {
+			fails = false
+		} else if headOf(l) != types.AsyncEffect {
+			row.Labels = append(row.Labels, l)
 		}
 	}
-	if tail == nil {
-		return "nil"
-	}
-	return f.ctx()
+	return f.ctxFor(row, nil)
 }
 
 // kelpForm renders the Go type of the Kelp value at a Go position.

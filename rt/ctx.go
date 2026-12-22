@@ -56,6 +56,25 @@ func (c *Ctx) find(effect, types string) any {
 	return nil
 }
 
+// Without returns c without the innermost handler of effect for the given
+// types. Code that handles an effect itself passes it on where the effects of
+// a row variable are asked for, which are for handlers further out.
+func Without(c *Ctx, effect, types string) *Ctx {
+	switch {
+	case c == nil:
+		return nil
+	case c.cross != nil:
+		return c.crossedWithout(effect, types)
+	case c.effect == effect && c.types == types:
+		return c.parent
+	}
+	rest := Without(c.parent, effect, types)
+	if rest == c.parent {
+		return c
+	}
+	return &Ctx{parent: rest, effect: c.effect, types: c.types, h: c.h, shared: c.shared}
+}
+
 // RowKey is the text of an effect row put together from the texts of labels
 // and of other rows: every label once per occurrence, in order of text, with
 // Go and Async at most once.

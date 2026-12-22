@@ -1,0 +1,281 @@
+/// A handler takes only the effects that the type of what it runs names. What
+/// a row variable stands for goes to whoever called, past every handler in
+/// between (SPEC.md section 7, "Handlers and row variables").
+
+import Std.Chan
+import Std.Task
+import go "strings" as Strings
+
+effect Ask {
+  Int ask(Int n)
+}
+
+/// Answers with 100, and says so in its type only for its own question.
+Int beside[r](Int fn[r]() action) {
+  match action() + Ask.ask(1) {
+    Ask.ask(_) -> 100
+  }
+}
+
+/// Answers the questions of the action as well: its type names them.
+Int answering[r](Int fn[Ask, r]() action) {
+  match action() + Ask.ask(1) {
+    Ask.ask(_) -> 100
+  }
+}
+
+/// Runs an action under a handler that returns the number asked.
+Int echoed[r](Int fn[Ask, r]() action) {
+  match action() {
+    Ask.ask(n) -> n
+  }
+}
+
+aRowVariableGoesPastTheHandler[Test]() {
+  Test.assertEqual(105, echoed(() -> beside(() -> Ask.ask(5))))
+  Test.assertEqual(200, answering(() -> Ask.ask(5)))
+}
+
+Int counted[r](Int fn[r]() action) {
+  (value, count) = runState(100, () -> {
+    State.update((n) -> n + 1)
+    given = action()
+    given + State.get()
+  })
+  value + count
+}
+
+aStateOfOnesOwnIsPrivate[Test]() {
+  result = runState(1, () -> counted(() -> {
+    State.update((n) -> n * 5)
+    State.get()
+  }))
+  Test.assertEqual((207, 5), result)
+}
+
+/// Its own question has the nearer handler, those of the action the next one.
+Int both[Ask, r](Int fn[r]() action) {
+  action() + 1000 * Ask.ask(1)
+}
+
+aNamedEffectBesideTheSameInTheVariable[Test]() {
+  result = match (match both(() -> Ask.ask(5)) {
+    Ask.ask(n) -> n * 2
+  }) {
+    Ask.ask(n) -> n * 7
+  }
+  Test.assertEqual(2035, result)
+}
+
+a run[r](a fn[r]() action) {
+  action()
+}
+
+/// The inner lambda names one of the two handlers and has the variable too.
+Int between[r](Int fn[r]() action) {
+  match (match run(() -> Ask.ask(0) + action()) {
+    Ask.ask(_) -> 1
+  }) {
+    Ask.ask(_) -> 10
+  }
+}
+
+handlersFurtherOutAreSkippedAlone[Test]() {
+  Test.assertEqual(101, match between(() -> Ask.ask(0)) {
+    Ask.ask(_) -> 100
+  })
+}
+
+Int deeper[r](Int n, Int fn[r]() action) {
+  if n == 0 {
+    action()
+  } else {
+    match deeper(n - 1, () -> action() + Ask.ask(n)) {
+      Ask.ask(asked) -> asked * 100
+    }
+  }
+}
+
+everyLevelHasItsOwn[Test]() {
+  Test.assertEqual(607, echoed(() -> deeper(3, () -> Ask.ask(7))))
+}
+
+type Job<r>(Int fn[r]() start)
+
+Int started[r](Job<r> job) {
+  (result, _) = runState([job], () -> {
+    Array<Job<r>> jobs = State.get()
+    match jobs {
+      [Job(start), ...] -> beside(start),
+      [] -> 0
+    }
+  })
+  result
+}
+
+aFunctionInARecordAndAState[Test]() {
+  Test.assertEqual(105, echoed(() -> started(Job(start = () -> Ask.ask(5)))))
+  Job<[Ask]> job = Job(start = () -> Ask.ask(5))
+  Test.assertEqual(105, echoed(() -> started(job)))
+}
+
+class Runner<f> {
+  Int running[r](f<a> value, Int fn[r](a) action)
+}
+
+type Held<a>(a value)
+
+instance Runner<Held> {
+  running(value, action) {
+    match action(value.value) + Ask.ask(1) {
+      Ask.ask(_) -> 100
+    }
+  }
+}
+
+Int throughAClass[Runner<f>, r](f<Int> value, Int fn[r](Int) action) {
+  Runner.running(value, action)
+}
+
+aMethodWithARow[Test]() {
+  Test.assertEqual(105, echoed(() -> Runner.running(Held(value = 5), Ask.ask)))
+  Test.assertEqual(105, echoed(() -> throughAClass(Held(value = 5), Ask.ask)))
+}
+
+Result<String, a> guarded[r](a fn[r]() action) {
+  try(() -> {
+    value = action()
+    if 1 > 0 { fail("own") } else { value }
+  })
+}
+
+Int renamed[Fail<String>, r](Int fn[r]() action) {
+  mapError(
+    () -> {
+      value = action()
+      if value > 5 { fail("large") } else { value }
+    },
+    (String error) -> error ++ "!"
+  )
+}
+
+failuresOfTheAction[Test]() {
+  Result<String, Result<String, Int>> outer = try(() -> guarded(() -> fail("outer")))
+  Test.assertEqual(Err("outer"), outer)
+  Result<String, Result<String, Int>> own = try(() -> guarded(() -> 1))
+  Test.assertEqual(Ok(Err("own")), own)
+  Result<String, Result<String, Int>> past = try(() -> try(() -> renamed(() -> fail("past"))))
+  Test.assertEqual(Err("past"), past)
+  Result<String, Result<String, Int>> large = try(() -> try(() -> renamed(() -> 6)))
+  Test.assertEqual(Ok(Err("large!")), large)
+}
+
+/// The state of type `s` and the other one are told apart, whatever `s` is.
+(Int, s) two[r](s initial, s fn(s) change, s fn[r]() action) {
+  ((kept, own), number) = runState(5, () -> runState(initial, () -> {
+    State.update(change)
+    State.update((Int n) -> n + 100)
+    _ = action()
+    Int now = State.get()
+    now
+  }))
+  (kept + number, own)
+}
+
+aTypeVariableThatBecomesTheOtherType[Test]() {
+  result = runState(1, () -> two(
+    7,
+    (n) -> n * 2,
+    () -> {
+      State.update((n) -> n + 1)
+      State.get()
+    }
+  ))
+  Test.assertEqual(((210, 14), 2), result)
+}
+
+Int released[r](Int fn[r]() action) {
+  1 +
+    (match using(
+      () -> (),
+      (_) -> {
+        _ = Ask.ask(9)
+        ()
+      },
+      (_) -> action() + Ask.ask(1)
+    ) {
+      Ask.ask(n) -> if n == 1 { abort 100 } else { n }
+    })
+}
+
+anAbortPastAHandler[Test]() {
+  Test.assertEqual(101, echoed(() -> released(() -> Ask.ask(5))))
+  Test.assertEqual(5, match released(() -> Ask.ask(5)) {
+    Ask.ask(n) -> abort n
+  })
+}
+
+Int inAnArm[r](Int fn[r]() action) {
+  match (match Ask.ask(1) {
+    Ask.ask(n) -> action() + Ask.ask(n + 1)
+  }) {
+    Ask.ask(n) -> n * 10
+  }
+}
+
+effect Do<r> {
+  Int run(Int fn[r]() action)
+}
+
+Int asOperation[r](Int fn[r]() action) {
+  match (match Do.run(action) {
+    Do.run(given) -> given() + Ask.ask(3)
+  }) {
+    Ask.ask(n) -> n * 10
+  }
+}
+
+armsAndOperationsWithFunctions[Test]() {
+  Test.assertEqual(25, echoed(() -> inAnArm(() -> Ask.ask(5))))
+  Test.assertEqual(35, echoed(() -> asOperation(() -> Ask.ask(5))))
+}
+
+Int inTasks[Async, r](Int fn[r]() action) {
+  match Task.scope(() -> {
+    first = Task.spawn(() -> action() + Ask.ask(1))
+    second = Task.spawn(() -> Task.scope(action))
+    Task.await(first) + Task.await(second) + Foldable.sum(Task.all([1, 2], 2, (_) -> action()))
+  }) {
+    Ask.ask(_) -> 100
+  }
+}
+
+tasks[Test, Async]() {
+  Test.assertEqual(120, echoed(() -> inTasks(() -> Ask.ask(5))))
+  channel = Chan.make(3)
+  _ = Chan.send(channel, 1)
+  _ = Chan.send(channel, 2)
+  Chan.close(channel)
+  // `forEach` runs the action, whose state is that of the test.
+  ((), sum) = runState(0, () -> Chan.forEach(channel, (n) -> State.update((all) -> all + n)))
+  Test.assertEqual(3, sum)
+}
+
+String mapped[Go, r](Char fn[r](Char) change) {
+  match Strings.Map(
+    (letter) -> {
+      _ = Ask.ask(1)
+      change(letter)
+    },
+    "abc"
+  ) {
+    Ask.ask(_) -> 100
+  }
+}
+
+aFunctionGivenToGo[Test, Go]() {
+  result = match mapped((letter) -> if Ask.ask(5) == 5 { 'x' } else { letter }) {
+    Ask.ask(n) -> n
+  }
+  Test.assertEqual("xxx", result)
+}

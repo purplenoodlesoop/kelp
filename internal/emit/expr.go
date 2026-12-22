@@ -587,7 +587,7 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 		vs := f.values(b, append([]core.Expr{c.Fn}, c.Args...))
 		as := codes(vs[1:])
 		if needsCtx(ft) {
-			as = append([]string{f.ctxFor(ft.Effects)}, as...)
+			as = append([]string{f.ctxFor(ft.Effects, nil)}, as...)
 		}
 		return impure(paren(vs[0].code) + f.open(c.Span) + strings.Join(as, ", ") + ")")
 	}
