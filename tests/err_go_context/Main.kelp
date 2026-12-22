@@ -1,0 +1,27 @@
+// A Go function whose first parameter is a context needs a scope to take it
+// from, and what a function passed to Go performs is required where it is
+// handed over.
+
+import go "net/http" as Http
+import go "os/exec" as Exec
+
+effect Users {
+  Int find(Int id)
+}
+
+command[Go]() {
+  _ = Exec.CommandContext("sleep", "1")
+  ()
+}
+
+serve[Go]() {
+  Http.HandleFunc("/", (_, _) -> {
+    _ = Exec.CommandContext("sleep", "1")
+    if Users.find(1) > 0 { () }
+  })
+}
+
+main[Go, Async]() {
+  _ = Exec.CommandContext("sleep", "1")
+  ()
+}

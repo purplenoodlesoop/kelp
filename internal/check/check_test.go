@@ -24,9 +24,15 @@ import (
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
 // stdModules are the standard library modules in dependency order, set by
-// loadStd. Those that import Go packages are left out: the importer here is a
-// fake, and the end-to-end tests check them.
+// loadStd. Those that import Go packages unknown to stdGo are left out: the
+// end-to-end tests check them.
 var stdModules []string
+
+// stdGo describes what the standard library uses of Go packages.
+var stdGo = &goimport.Fake{
+	Packages: map[string]string{"context": "context"},
+	Members:  map[string]*types.GoObject{"context.Context": goimport.TypeObject("context", "Context")},
+}
 
 var (
 	stdOnce  sync.Once
@@ -50,7 +56,8 @@ func loadStd() {
 		skipped := map[string]bool{}
 		for _, std := range all {
 			mod, m := std.Name, std.AST
-			if len(std.Go) > 0 || slices.ContainsFunc(std.Std, func(d string) bool { return skipped[d] }) {
+			unknown := func(p string) bool { return stdGo.Packages[p] == "" }
+			if slices.ContainsFunc(std.Go, unknown) || slices.ContainsFunc(std.Std, func(d string) bool { return skipped[d] }) {
 				skipped[mod] = true
 				continue
 			}
@@ -60,7 +67,7 @@ func loadStd() {
 			for k, v := range stdIface {
 				deps[k] = v
 			}
-			cfg := &Config{Module: mod, Std: true, Deps: deps}
+			cfg := &Config{Module: mod, Std: true, Deps: deps, Go: stdGo}
 			res, ds := Check(cfg, m)
 			stdIface[mod] = res.Interface
 			stdCore[mod] = res.Core

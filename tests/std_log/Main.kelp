@@ -1,0 +1,33 @@
+// Std.Log with a handler of a test.
+
+import Std.Array
+import Std.Log (Log, LogLevel)
+
+(a, Array<(LogLevel, String)>) logged[r](a fn[Log, r]() action) {
+  runState([], () -> match action() {
+    Log.write(
+      level,
+      message,
+      values
+    ) -> State.update(
+      (entries) -> { entries ++ [(level, message ++ Show.show(Array.length(values)))] }
+    )
+  })
+}
+
+everyLevel[Test]() {
+  (_, entries) = logged(() -> {
+    Log.debug("a", [])
+    Log.info("b", [("x", "1")])
+    Log.warning("c", [])
+    Log.error("d", [("x", "1"), ("y", "2")])
+  })
+  Test.assertEqual(
+    [(LogDebug, "a0"), (LogInfo, "b1"), (LogWarning, "c0"), (LogError, "d2")],
+    entries
+  )
+}
+
+levelsAreOrdered[Test]() {
+  Test.assert(LogDebug < LogInfo && LogInfo < LogWarning && LogWarning < LogError)
+}

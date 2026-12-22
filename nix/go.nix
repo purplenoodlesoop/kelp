@@ -56,13 +56,24 @@ let
     };
     inherit vendorHash;
     subPackages = [ "cmd/kelp" ];
+    # What the compiler carries about Go's standard library, made with the Go
+    # that Kelp is pinned to.
+    preBuild = ''
+      go run ./internal/goimport/stdgen
+    '';
+    # Not in the step that fetches the modules, which would run it as well.
+    overrideModAttrs = _: { preBuild = ""; };
     env.CGO_ENABLED = "0";
+    env.KELP_SHIPPED = "required";
     # The gate vets and tests every package, not only the subPackages that
     # buildGoModule builds.
     checkPhase = ''
       runHook preCheck
       go vet ./...
-      go test ./...
+      # Concurrent programs run under Go's race detector too, which must work
+      # here instead of being skipped.
+      KELP_REQUIRE_RACE=1 go test ./...
+      CGO_ENABLED=1 go test -race ./rt
       runHook postCheck
     '';
     meta.mainProgram = "kelp";
@@ -156,6 +167,7 @@ let
             "go"
             "mod"
             "sum"
+            "kelp"
           ]
         ) ../tests/corpus)
       ];

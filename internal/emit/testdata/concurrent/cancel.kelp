@@ -1,0 +1,345 @@
+// Where a task notices that it is cancelled, and the cleanup that follows.
+
+import Std.Chan (Chan)
+import Std.Task
+import Std.Time
+import go "example.org/t/help" as Help
+
+effect Log {
+  log(String line)
+}
+
+effect Users {
+  Int find(Int id)
+}
+
+effect Exit {
+  a leave(Int code)
+}
+
+type Lines = State<Array<String>>
+
+pause[Async]() {
+  Task.sleep(Time.minutes(10))
+}
+
+moment[Async]() {
+  Task.sleep(Time.milliseconds(3))
+}
+
+note[State<Array<String>>](String line) {
+  State.update((lines) -> lines ++ [line])
+}
+
+// Runs the action until it is cancelled after a moment. It has to end at the
+// point it is stuck at, or the test hangs.
+stops[Async, Test, r](fn[Async, r]() action) {
+  Test.assertEqual(None, Task.timeout(Time.milliseconds(5), action))
+}
+
+spin[Async]() {
+  spin()
+}
+
+Int deep[Async](Int n) {
+  if n == 0 { deep(20) + 1 } else { deep(n - 1) + deep(n - 1) }
+}
+
+even[Async](Int n) {
+  odd(n + 1)
+}
+
+odd[Async](Int n) {
+  even(n + 1)
+}
+
+generic[Async](a value) {
+  generic(value)
+}
+
+atALoop[Async, Test]() {
+  stops(() -> spin())
+  stops(() -> {
+    _ = deep(20)
+    ()
+  })
+  stops(() -> even(0))
+  stops(() -> generic("x"))
+  // A local loop of code that requires Async, though it does nothing itself.
+  stops(() -> {
+    go = (n) -> go(n + 1)
+    go(0)
+  })
+  stops(() -> {
+    inner = (n) -> if n > 0 { inner(n - 1) }
+    outer = () -> {
+      inner(10)
+      outer()
+    }
+    outer()
+  })
+  stops(() -> restart(3))
+}
+
+// The local function is part of a cycle with the one around it.
+restart[Async](Int n) {
+  go = (k) -> if k == 0 { restart(n) } else { go(k - 1) }
+  go(n)
+}
+
+// A local function that is called from a release, or that outlives a time
+// limit, does not end with the cancellation around it.
+notByTheWrongCancellation[Async, Test]() {
+  (_, lines) = runState([], () -> Task.timeout(Time.milliseconds(5), () -> {
+    count = (n) -> if n == 0 { "counted" } else { count(n - 1) }
+    using(() -> (), (_) -> note(count(10)), (_) -> pause())
+  }))
+  Test.assertEqual(["counted"], lines)
+  made = Task.timeout(Time.minutes(1), () -> {
+    count = (n) -> if n == 0 { "counted" } else { count(n - 1) }
+    count
+  })
+  Test.assertEqual("counted", match made { Some(count) -> count(10), None -> "" })
+}
+
+// A function that performs an effect, and does not require Async itself, is
+// stopped at the operation.
+ask[Users]() {
+  _ = Users.find(1)
+  ask()
+}
+
+atAnOperation[Async, Test]() {
+  match stops(() -> ask()) {
+    Users.find(id) -> id
+  }
+  // Also when the match is inside the time limit.
+  stops(() -> match ask() { Users.find(id) -> id })
+  (_, count) = runState(0, () -> stops(() -> {
+    go = () -> {
+      State.update((n) -> n + 1)
+      go()
+    }
+    go()
+  }))
+  Test.assert(count > 0)
+}
+
+atAGoCall[Async, Go, Test]() {
+  stops(() -> {
+    go = () -> {
+      Help.Yield()
+      go()
+    }
+    go()
+  })
+}
+
+// The context of the scope reaches Go functions, whose error is then not a
+// failure but the cancellation.
+insideAGoCall[Async, Go, Test]() {
+  r = try(() -> Task.timeout(Time.milliseconds(5), () -> Help.Block()))
+  Test.assertEqual(None, match r { Ok(v) -> v, Err(_) -> Some(()) })
+  // A context that is over by itself is an error like any other.
+  message = match try(() -> Task.withContext(Help.WithName("x"), () -> Help.Fail("own"))) {
+    Ok(_) -> "",
+    Err(_) -> "failed"
+  }
+  Test.assertEqual("failed", message)
+}
+
+whileWaiting[Async, Test]() {
+  stops(() -> pause())
+  stops(() -> {
+    _ = Task.await(Task.spawn(() -> pause()))
+    ()
+  })
+  stops(() -> Task.scope(() -> {
+    _ = Task.spawn(() -> pause())
+    ()
+  }))
+  stops(() -> {
+    _ = Task.all([1, 2, 3], 2, (_) -> pause())
+    ()
+  })
+  stops(() -> Task.race(() -> pause(), () -> pause()))
+  stops(() -> {
+    _ = Task.attempt(() -> pause())
+    ()
+  })
+  stops(() -> {
+    _ = Task.timeout(Time.minutes(1), () -> pause())
+    ()
+  })
+}
+
+atAChannel[Async, Test]() {
+  stops(() -> {
+    Chan<Int> c = Chan.make(0)
+    _ = Chan.receive(c)
+    ()
+  })
+  stops(() -> {
+    c = Chan.make(1)
+    _ = Chan.send(c, 1)
+    _ = Chan.send(c, 2)
+    ()
+  })
+  stops(() -> {
+    c = Chan.make(0)
+    Chan.select([Chan.onReceive(c, (_) -> ()), Chan.onSend(c, 1, (_) -> ())])
+  })
+  stops(() -> Chan.select([]))
+}
+
+// Every way a use can end, and the release that follows.
+String ending[Async](fn[Async, Exit]() action) {
+  (r, lines) = runState([], () -> match Task.timeout(Time.milliseconds(20), () -> Task.attempt(() -> using(() -> {
+    note("acquire")
+    "resource"
+  }, (name) -> {
+    moment()
+    note("release " ++ name)
+  }, (_) -> {
+    action()
+    note("used")
+  }))) {
+    Exit.leave(code) -> abort "abort " ++ Show.show(code),
+    else r -> match r {
+      None -> "cancelled",
+      Some(Ok(_)) -> "finished",
+      Some(Err(crash)) -> "crash " ++ crash.message
+    }
+  })
+  Foldable.fold(lines, "", (text, line) -> text ++ line ++ ", ") ++ r
+}
+
+releasesHoweverTheUseEnds[Async, Test]() {
+  Test.assertEqual("acquire, used, release resource, finished", ending(() -> ()))
+  Test.assertEqual("acquire, release resource, abort 4", ending(() -> Exit.leave(4)))
+  Test.assertEqual("acquire, release resource, crash no", ending(() -> unreachable("no")))
+  Test.assertEqual("acquire, release resource, cancelled", ending(() -> pause()))
+  Test.assertEqual("acquire, release resource, cancelled", ending(() -> spin()))
+}
+
+releasesInReverse[Async, Test]() {
+  (_, lines) = runState([], () -> Task.timeout(Time.milliseconds(5), () -> using(() -> "a", (x) -> note(x), (_) ->
+    using(() -> "b", (x) -> {
+      moment()
+      note(x)
+    }, (_) -> pause()))))
+  Test.assertEqual(["b", "a"], lines)
+}
+
+// Without Async using works the same.
+withoutTasks[Test]() {
+  (r, lines) = runState([], () -> try(() -> using(() -> "a", (x) -> note(x), (_) -> fail("no"))))
+  Test.assertEqual(["a"], lines)
+  Test.assertEqual("no", match r { Err(e) -> e, Ok(_) -> "" })
+}
+
+nothingToReleaseWhenAcquiringFails[Test]() {
+  (_, lines) = runState([], () -> try(() -> using(() -> fail("no"), (_) -> note("released"), (_) -> ())))
+  Test.assertEqual([], lines)
+}
+
+// In the release nothing is cancelled: operations, loops, Go calls, sleeping,
+// channels, tasks.
+cleanupIsNotCancelled[Async, Go, Test]() {
+  (_, lines) = runState([], () -> match Task.timeout(Time.milliseconds(5), () -> using(() -> (), (_) -> {
+    Log.log("start")
+    moment()
+    count = (n) -> if n > 0 { count(n - 1) }
+    count(1000)
+    if Help.Cancelled() { Log.log("cancelled in Go") }
+    c = Chan.make(0)
+    _ = Task.spawn(() -> {
+      moment()
+      Chan.send(c, "sent")
+    })
+    match Chan.receive(c) {
+      Some(text) -> Log.log(text),
+      None -> ()
+    }
+    Task.scope(() -> {
+      _ = Task.spawn(() -> {
+        moment()
+        Log.log("task")
+      })
+      ()
+    })
+  }, (_) -> pause())) {
+    // An arm runs under the cancellation of the release as well.
+    Log.log(line) -> {
+      moment()
+      if Help.Cancelled() { note("cancelled in an arm") }
+      note(line)
+    }
+  })
+  Test.assertEqual(["start", "sent", "task"], lines)
+}
+
+// The same when nothing around the using requires Async: the release performs
+// an operation whose handler was made for the cancelled task.
+usingUsers[Users]() {
+  using(() -> (), (_) -> {
+    _ = Users.find(2)
+    ()
+  }, (_) -> {
+    _ = Users.find(1)
+    ()
+  })
+}
+
+cleanupWithoutAsync[Async, Test]() {
+  (_, lines) = runState([], () -> match Task.timeout(Time.milliseconds(5), () -> usingUsers()) {
+    Users.find(id) -> {
+      if id == 1 { pause() }
+      moment()
+      note("find " ++ Show.show(id))
+      id
+    }
+  })
+  Test.assertEqual(["find 2"], lines)
+}
+
+// Cleanup can limit its own time.
+timeoutInCleanup[Async, Test]() {
+  (_, lines) = runState([], () -> Task.timeout(Time.milliseconds(5), () -> using(() -> (), (_) -> {
+    r = Task.timeout(Time.milliseconds(5), () -> pause())
+    note(match r { None -> "gave up", Some(_) -> "done" })
+  }, (_) -> pause())))
+  Test.assertEqual(["gave up"], lines)
+}
+
+// The first failure goes on, but a cancellation hides no failure.
+releaseThatFails[Async, Test]() {
+  Test.assertEqual(Err("release"), try(() -> using(() -> 1, (_) -> fail("release"), (n) -> n)))
+  Test.assertEqual(Err("use"), try(() -> using(() -> 1, (_) -> fail("release"), (_) -> if True { fail("use") } else { 1 })))
+  Test.assertEqual(Err("release"), try(() -> Task.timeout(Time.milliseconds(5), () -> using(() -> 1, (_) -> fail("release"), (_) -> pause()))))
+}
+
+// The tasks of a scope have ended when what surrounds them is released.
+releaseAfterTheTasks[Async, Test]() {
+  (_, lines) = runState([], () -> Task.timeout(Time.milliseconds(5), () -> using(() -> (), (_) -> note("outer"), (_) -> Task.scope(() -> {
+    _ = Task.spawn(() -> using(() -> (), (_) -> {
+      moment()
+      note("task")
+    }, (_) -> pause()))
+    pause()
+  }))))
+  Test.assertEqual(["task", "outer"], lines)
+}
+
+nothingIsLeft[Async, Go, Test]() {
+  before = Help.Goroutines()
+  stops(() -> Task.scope(() -> {
+    c = Chan.make(0)
+    _ = Task.spawn(() -> Chan.send(c, 1))
+    _ = Task.spawn(() -> Help.BlockValue())
+    _ = Task.spawn(() -> Chan.select([Chan.onSend(c, 2, (_) -> ())]))
+    _ = Task.withContext(Help.WithName("x"), () -> pause())
+    ()
+  }))
+  Test.assert(Help.Settled(before))
+}

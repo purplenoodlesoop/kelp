@@ -44,20 +44,7 @@ func TestCorpusCompiles(t *testing.T) {
 	} else if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"go.mod", "go.sum"} {
-		data, err := os.ReadFile(filepath.Join("modules", f))
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFile(t, filepath.Join(dir, f), string(data))
-	}
-	if v, err := filepath.EvalSymlinks(filepath.Join("modules", "vendor")); err == nil {
-		v, _ = filepath.Abs(v)
-		os.Remove(filepath.Join(dir, "vendor"))
-		if err := os.Symlink(v, filepath.Join(dir, "vendor")); err != nil {
-			t.Fatal(err)
-		}
-	}
+	useModules(t, dir)
 	var main strings.Builder
 	n := 0
 	for _, p := range append(append([]string(nil), std...), mods...) {
@@ -87,6 +74,24 @@ func TestCorpusCompiles(t *testing.T) {
 		return
 	}
 	typecheck(t, dir)
+}
+
+// useModules makes dir a project with the modules of the corpus.
+func useModules(t *testing.T, dir string) {
+	for _, f := range []string{"go.mod", "go.sum"} {
+		data, err := os.ReadFile(filepath.Join("modules", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dir, f), string(data))
+	}
+	if v, err := filepath.EvalSymlinks(filepath.Join("modules", "vendor")); err == nil {
+		v, _ = filepath.Abs(v)
+		os.Remove(filepath.Join(dir, "vendor"))
+		if err := os.Symlink(v, filepath.Join(dir, "vendor")); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func writeFile(t *testing.T, path, content string) {
@@ -166,6 +171,9 @@ func (u *user) typ(t types.Type) string {
 	p := &types.Printer{Qualify: func(q types.QName) string {
 		if pkg, ok := q.GoPackage(); ok {
 			return u.pkg(pkg) + "." + q.Name
+		}
+		if types.IsChan(q) {
+			return "Chan." + q.Name
 		}
 		return types.DefaultQualify(q)
 	}}
@@ -297,7 +305,7 @@ func (u *user) module() string {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
-	head.WriteString("import Std.Go\n")
+	head.WriteString("import Std.Go\nimport Std.Chan\n")
 	for _, p := range paths {
 		fmt.Fprintf(&head, "import go %q as %s\n", p, u.imports[p])
 	}
@@ -345,7 +353,7 @@ func (u *user) typeUses(o *types.GoObject, name string) {
 	if !noCopy && under.Kind == types.GoStructType {
 		body = body[:0]
 		for _, s := range u.imp.ListSelectors(g) {
-			if s.Unsupported == "" && len(s.TypeParams) == 0 {
+			if s.Unsupported == "" && len(s.TypeParams) == 0 && !s.MayWrite {
 				body = append(body, "use(v."+s.Name+")")
 			}
 		}

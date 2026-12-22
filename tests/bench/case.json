@@ -33,17 +33,36 @@
       },
       {
         "module": "Main",
+        "bench": "tasks",
+        "status": "pass",
+        "allocs": -1
+      },
+      {
+        "module": "Main",
+        "bench": "tasksAround",
+        "status": "pass",
+        "allocs": -1
+      },
+      {
+        "module": "Main",
+        "bench": "crashInATask",
+        "status": "fail",
+        "allocs": 0,
+        "message": "Main.kelp:36:61: in a task"
+      },
+      {
+        "module": "Main",
         "bench": "crashes",
         "status": "fail",
         "allocs": 0,
-        "message": "Main.kelp:26: integer divide by zero"
+        "message": "Main.kelp:41: integer divide by zero"
       },
       {
         "module": "Main",
         "bench": "crashesBefore",
         "status": "fail",
         "allocs": 0,
-        "message": "Main.kelp:31: integer divide by zero"
+        "message": "Main.kelp:46: integer divide by zero"
       },
       {
         "module": "Main",

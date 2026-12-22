@@ -96,19 +96,22 @@ type wantBench struct {
 	Module string `json:"module"`
 	Bench  string `json:"bench"`
 	Status string `json:"status"`
-	// Allocs is the allocations of one run.
+	// Allocs is the allocations of one run, -1 for any number: with tasks it
+	// depends on how they are scheduled.
 	Allocs  int64  `json:"allocs"`
 	Message string `json:"message,omitempty"`
 }
 
 type want struct {
-	Exit        int         `json:"exit"`
-	Stdout      *string     `json:"stdout,omitempty"`
-	Stderr      *string     `json:"stderr,omitempty"`
-	Tests       []wantTest  `json:"tests,omitempty"`
-	Benches     []wantBench `json:"benches,omitempty"`
-	JSON        []string    `json:"json,omitempty"`
-	Diagnostics []wantDiag  `json:"diagnostics"`
+	Exit   int     `json:"exit"`
+	Stdout *string `json:"stdout,omitempty"`
+	Stderr *string `json:"stderr,omitempty"`
+	// StderrRegexp is for a program whose output holds the time.
+	StderrRegexp string      `json:"stderrRegexp,omitempty"`
+	Tests        []wantTest  `json:"tests,omitempty"`
+	Benches      []wantBench `json:"benches,omitempty"`
+	JSON         []string    `json:"json,omitempty"`
+	Diagnostics  []wantDiag  `json:"diagnostics"`
 	// Files holds the expected contents of files after the command.
 	Files map[string]string `json:"files,omitempty"`
 }
@@ -516,6 +519,9 @@ func matches(w, g *want) bool {
 	if w.Stdout != nil && (g.Stdout == nil || *w.Stdout != *g.Stdout) {
 		return false
 	}
+	if w.StderrRegexp != "" && (g.Stderr == nil || !regexp.MustCompile(w.StderrRegexp).MatchString(*g.Stderr)) {
+		return false
+	}
 	if w.Stderr != nil && (g.Stderr == nil || *w.Stderr != *g.Stderr) {
 		return false
 	}
@@ -527,7 +533,7 @@ func matches(w, g *want) bool {
 	}
 	for i, r := range w.Benches {
 		x := g.Benches[i]
-		if r.Module != x.Module || r.Bench != x.Bench || r.Status != x.Status || r.Allocs != x.Allocs ||
+		if r.Module != x.Module || r.Bench != x.Bench || r.Status != x.Status || r.Allocs >= 0 && r.Allocs != x.Allocs ||
 			!strings.Contains(x.Message, r.Message) {
 			return false
 		}

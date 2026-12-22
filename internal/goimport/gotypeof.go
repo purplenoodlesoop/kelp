@@ -56,6 +56,12 @@ func ExactGoType(t types.Type) types.GoType {
 		return Slice(*arg(0))
 	case c.Name == types.GoMap.Name && len(args) == 2:
 		return Map(*arg(0), *arg(1))
+	case c.Name == types.Chan.Name && len(args) == 1:
+		return Chan(types.GoChanBoth, *arg(0))
+	case c.Name == types.ChanReceive.Name && len(args) == 1:
+		return Chan(types.GoChanReceive, *arg(0))
+	case c.Name == types.ChanSend.Name && len(args) == 1:
+		return Chan(types.GoChanSend, *arg(0))
 	case c.Name.IsGoExact():
 		if g, ok := types.ExactGo(c.Name, args); ok {
 			return Exact(g)

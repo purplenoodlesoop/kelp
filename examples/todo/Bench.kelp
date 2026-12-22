@@ -1,0 +1,39 @@
+/// How long reading, writing and listing a long task list take.
+
+import Std.Array
+import Std.Int
+import Std.Time (Instant)
+import App
+import Format
+import Todo (Task)
+
+Array<Task> many(Int count) {
+  Functor.map(
+    Array.range(0, count),
+    (
+      n
+    ) -> Task(
+      id = n + 1,
+      title = "task number ${n}",
+      created = Time.fromUnix(1_800_000_000 + n),
+      due = if n % 3 == 0 { Some(Time.fromUnix(1_800_000_000 + n * 3600)) } else { None },
+      completed = if n % 5 == 0 { Some(Time.fromUnix(1_800_000_000)) } else { None }
+    )
+  )
+}
+
+encodeAThousand[Bench]() {
+  tasks = many(1000)
+  Bench.measure(() -> Format.encode(tasks))
+}
+
+decodeAThousand[Bench]() {
+  text = Format.encode(many(1000))
+  Bench.measure(() -> try(() -> Format.decode(text)))
+}
+
+listAThousand[Bench]() {
+  tasks = many(1000)
+  now = Time.fromUnix(1_800_000_000)
+  Bench.measure(() -> App.listing(tasks, True, now))
+}

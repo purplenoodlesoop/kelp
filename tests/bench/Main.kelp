@@ -3,6 +3,7 @@
 // had removed would show none.
 
 import Std.Array
+import Std.Task
 
 // Setup before the call is not measured, and a result that is not used elsewhere is still made.
 oneArray[Bench]() {
@@ -19,6 +20,20 @@ noAllocation[Bench]() {
 two[Bench]() {
   Bench.measure(() -> Array.range(0, 10))
   Bench.measure(() -> Array.range(0, 100000))
+}
+
+// Every run has a scope of its own, whether the benchmark requires Async or only its action.
+tasks[Bench]() {
+  Bench.measure(() -> Task.all([1, 2], 2, (n) -> n))
+}
+
+tasksAround[Async, Bench]() {
+  n = Task.await(Task.spawn(() -> 3))
+  Bench.measure(() -> Task.scope(() -> n))
+}
+
+crashInATask[Bench]() {
+  Bench.measure(() -> Task.await(Task.spawn(() -> if True { unreachable("in a task") } else { 1 })))
 }
 
 crashes[Bench]() {

@@ -249,15 +249,15 @@ func (p *Printer) writeExact(b *strings.Builder, q QName, args []Type) {
 		}
 		b.WriteByte(')')
 	default:
-		b.WriteString("interface{ ")
+		b.WriteString(p.qualify(GoInterface.Name) + "<(")
 		for i, m := range t.Methods {
 			if i > 0 {
-				b.WriteString("; ")
+				b.WriteString(", ")
 			}
-			b.WriteString(m.Name + " ")
 			p.writeGoFunc(b, &m.Sig)
+			b.WriteString(" " + m.Name)
 		}
-		b.WriteString(" }")
+		b.WriteString(")>")
 	}
 }
 
