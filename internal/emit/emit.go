@@ -168,10 +168,60 @@ func TestMain(modules []*core.Module, opt Options) (File, error) {
 // testsIdent is the package-level variable holding a module's tests.
 const testsIdent = "T_tests"
 
+// benchesIdent is the package-level variable holding a module's benchmarks.
+const benchesIdent = "T_benches"
+
+func (e *emitter) benches() string {
+	var items []string
+	for _, b := range e.m.Benches {
+		fd := e.byKey[globalKey(b.Def)]
+		if fd == nil {
+			e.fail("benchmark %s: no definition %s in the module", b.Name, b.Def)
+		}
+		items = append(items, "{Module: "+quote(e.m.Name)+", Name: "+quote(b.Name)+", Span: "+e.spanCode(b.Span)+", Fn: "+fd.ident+"}")
+	}
+	return "var " + benchesIdent + " = []" + e.rt("Bench") + "{\n" + strings.Join(items, ",\n") + ",\n}"
+}
+
+// BenchMain returns "bench/main.go": package main that runs every benchmark
+// of the given modules through rt.RunBenches, timing with testing.Benchmark.
+func BenchMain(modules []*core.Module, opt Options) (File, error) {
+	if opt.GenImportPath == "" {
+		return File{}, errors.New("emit: Options.GenImportPath is empty")
+	}
+	imports := []string{quote("flag"), quote("testing"), "rt " + quote(core.RuntimePath(opt.GenImportPath))}
+	var groups []string
+	for _, m := range modules {
+		if m == nil || len(m.Benches) == 0 {
+			continue
+		}
+		pkg := core.PackageName(m.Name)
+		imports = append(imports, pkg+" "+quote(core.PackagePath(opt.GenImportPath, m.Name)))
+		groups = append(groups, pkg+"."+benchesIdent)
+	}
+	src := fileHeader + "package main\n\nimport (\n" + strings.Join(imports, "\n") + "\n)\n\n" +
+		`func main() {
+	testing.Init()
+	setTime := func(t string) error { return flag.Set("test.benchtime", t) }
+	measure := func(action func()) rt.Measurement {
+		r := testing.Benchmark(func(b *testing.B) {
+			b.ReportAllocs()
+			rt.Repeat(b.N, action)
+		})
+		return rt.Measurement{N: int64(r.N), Nanoseconds: r.T.Nanoseconds(), Allocs: int64(r.MemAllocs), Bytes: int64(r.MemBytes)}
+	}
+	rt.RunBenches(` + strings.Join(append([]string{quote(opt.ProjectFromGen), "setTime", "measure"}, groups...), ", ") + ")\n}\n"
+	out, err := format.Source([]byte(src))
+	if err != nil {
+		return File{}, fmt.Errorf("emit bench main: %v", err)
+	}
+	return File{Path: "bench/main.go", Content: out}, nil
+}
+
 // lineFile returns the file name a //line directive in a module's package
 // uses for a span file.
 func lineFile(opt Options, module, spanFile string) string {
-	if strings.HasPrefix(spanFile, "$std/") {
+	if strings.HasPrefix(spanFile, "$std/") || strings.HasPrefix(spanFile, "$lib/") {
 		return spanFile
 	}
 	ups := strings.Repeat("../", strings.Count(core.PackageDir(module), "/")+1)

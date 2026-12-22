@@ -34,6 +34,9 @@ type fundef struct {
 	grp  *group
 	slot int
 	vars []string
+	// where names the declaration in the keys of type variables that are its
+	// own business.
+	where string
 }
 
 type defaulted struct {
@@ -49,6 +52,7 @@ type defaulted struct {
 func (e *emitter) collectFuns() {
 	add := func(fd *fundef) {
 		fd.index = len(e.funs)
+		fd.where = fd.key
 		e.funs = append(e.funs, fd)
 		e.byKey[fd.key] = fd
 	}
@@ -87,7 +91,7 @@ func (e *emitter) collectFuns() {
 			}
 			fd := &fundef{
 				key: methodKey(in.Info.ID, mi.Name), ident: core.InstanceMethodIdent(in.Info.ID, mi.Name), span: m.Span,
-				sig:   e.methodSig(class, mi, in.Info.Vars, in.Info.Context, in.Info.Type),
+				sig:   e.methodSig(class, mi, in.Info.Vars, in.Info.Context, constraintClasses(in.Info.Context), in.Info.Type),
 				dicts: append(append([]*core.DictVar(nil), in.Context...), m.Dicts...), params: m.Params, body: m.Body,
 			}
 			if m.Default {
@@ -124,13 +128,14 @@ type header struct {
 	eff    *effEnv
 }
 
-func (e *emitter) headerOf(s *sig, dicts []*core.DictVar, erased []bool) *header {
+func (e *emitter) headerOf(s *sig, dicts []*core.DictVar, erased []bool, where string) *header {
 	h := &header{env: newEnv(nil), eff: &effEnv{ctx: "nil"}}
 	h.tps = h.env.bind(s.vars, erased)
+	keys := h.env.bindKeys(s.vars, s.keyed, where)
 	for i, l := range s.labels {
 		name := "TH_" + itoa(i)
 		h.hidden = append(h.hidden, param{name, e.handlerType(h.env, l)})
-		h.eff.entries = append(h.eff.entries, &effEntry{label: l, expr: name})
+		h.eff.entries = append(h.eff.entries, &effEntry{label: l, key: e.labelKey(h.env, l), expr: name})
 	}
 	if s.tail != nil {
 		h.hidden = append(h.hidden, param{"ctx", "*" + e.rt("Ctx")})
@@ -142,6 +147,7 @@ func (e *emitter) headerOf(s *sig, dicts []*core.DictVar, erased []bool) *header
 		}
 		h.hidden = append(h.hidden, param{core.LocalIdent(dicts[i].Name, dicts[i].ID), e.dictType(h.env, c)})
 	}
+	h.hidden = append(h.hidden, keys...)
 	return h
 }
 
@@ -164,7 +170,7 @@ func paramNames(ps []param) []string {
 // fun declares a function.
 func (e *emitter) fun(fd *fundef) []string {
 	dir := e.topDirective(fd.span)
-	h := e.headerOf(fd.sig, fd.dicts, fd.erased)
+	h := e.headerOf(fd.sig, fd.dicts, fd.erased, fd.where)
 	res := e.gt(h.env, fd.sig.fn.Result)
 	ident := fd.ident
 	var out []string
@@ -242,7 +248,7 @@ func (e *emitter) fun(fd *fundef) []string {
 			args = append(append(args, paramNames(h.hidden)...), paramNames(ps)...)
 			continue
 		}
-		mh := e.headerOf(m.sig, m.dicts, m.erased)
+		mh := e.headerOf(m.sig, m.dicts, m.erased, m.where)
 		for _, p := range mh.hidden {
 			args = append(args, "*new("+p.typ+")")
 		}
@@ -291,7 +297,7 @@ func (e *emitter) groupFun(g *group, dir string) string {
 	// The variables of every member first: any body may jump to any other.
 	for i, m := range g.members {
 		m.slot = i
-		h := e.headerOf(m.sig, m.dicts, m.erased)
+		h := e.headerOf(m.sig, m.dicts, m.erased, m.where)
 		res = e.gt(h.env, m.sig.fn.Result)
 		f := &tfn{e: e, env: h.env, eff: h.eff, span: m.span, stmt: m.span, fd: m}
 		b := &block{}
@@ -334,7 +340,7 @@ func (e *emitter) groupFun(g *group, dir string) string {
 // same signature with every type variable a Go type parameter, converting to
 // and from the boxed form.
 func (e *emitter) forward(fd *fundef) string {
-	h := e.headerOf(fd.sig, fd.dicts, nil)
+	h := e.headerOf(fd.sig, fd.dicts, nil, fd.where)
 	f := &tfn{e: e, env: h.env, eff: h.eff, span: fd.span, stmt: fd.span}
 	b := &block{}
 	f.openScope(b)

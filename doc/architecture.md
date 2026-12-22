@@ -8,7 +8,7 @@ choices are listed in `decisions.md`.
 ## Pipeline
 
 ```
-            driver: find project root, source roots (project dir, embedded std)
+            driver: find project root, source roots (project dir, embedded std and lib)
                │
  files ──► syntax.ParseImports ──► module graph (missing modules, cycles)
                │
@@ -321,14 +321,22 @@ same `*core.Var` values. Exhaustiveness is decided in `check/exhaust.go`, and
   `assertEqual` compares structurally (`rt.Equal`) and shows both values with
   `rt.Show`, the runtime's generic printer for Kelp values; it does not use
   `Eq` or `Show` instances.
-- The test binary prints one JSON object per test on stdout, in module then
-  source order, with exactly the fields of `driver.TestResult`:
-  `{"module", "test", "pure", "status": "pass"|"fail", "message", "span"}`;
-  `span` is the failing call site, or the test function's span when it
-  passed or crashed. `kelp test --json` prints diagnostics and these
-  objects (distinguished by the `"test"` key) and nothing else; the human
-  format prints `PASS module.name (pure)` / `FAIL module.name` with the
-  message and location.
+- `kelp test` runs the test binary with `KELP_TEST_PLAN` naming a JSON file
+  `{"results", "timeout", "run": [[module, test]]}`. The binary runs the
+  listed tests, pure ones in parallel and the others one at a time, and
+  appends to the results file one line when a test starts and one with
+  exactly the fields of `driver.TestResult` when it ends: `{"module", "test",
+  "pure", "status": "pass"|"fail", "message", "span"}`, plus `"timeout": true`
+  for a test that took too long; `span` is the failing call site, or the test
+  function's span when it passed, crashed or timed out. It exits with status
+  3 after a test with effects timed out, and the driver runs it again for the
+  tests that remain. What tests print goes to the binary's stdout and stderr,
+  which the driver forwards to stderr. Without the variable the binary runs
+  every test in order and prints the results on stdout.
+- `kelp test --json` prints diagnostics and results (distinguished by the
+  `"test"` key; a result from the cache has `"cached": true`) and nothing
+  else; the human format prints `PASS module.name (pure)`, `(pure, cached)`
+  or `FAIL module.name` with the message and location.
 
 ### Natives
 
@@ -353,7 +361,8 @@ prelude for arrays in `rt/array.go`.
 - `Span.File` is the name the driver passes to `syntax.Parse`: the
   slash-separated path relative to the project root for project files
   (`Main.kelp`, `Users/Store.kelp`), `$std/Std/Prelude.kelp` for embedded
-  standard-library files. No absolute paths ever appear in spans.
+  standard-library files, `$lib/Lib/Sqlite.kelp` for the wrapper libraries. No
+  absolute paths ever appear in spans.
 - The checker puts a diagnostic on the smallest node that explains it and
   adds related spans for the other side.
 - Core nodes carry the span of the source construct they came from;
@@ -415,8 +424,9 @@ prelude for arrays in `rt/array.go`.
 ### Canonical names
 
 - Every top-level entity has a `types.QName{Module, Name}`. Built-in types
-  belong to `Std.Prelude` (`Int Int32 Float String Bool () Never Array`) and
-  `Std.Go` (`Error Ptr Bytes Slice Map Any Int`), are listed in
+  belong to `Std.Prelude` (`Int Int8 Int16 Int32 UInt8 UInt16
+  UInt32 UInt64 Float Float32 Char String Bool () Never Array`) and
+  `Std.Go` (`Error Ptr Bytes Slice Map Any Int UInt`), are listed in
   `types.Builtins`, and are put into those modules' scopes and interfaces by
   the checker, so the normal import rules make them visible (`Go.Ptr` after
   `import Std.Go`).
@@ -486,7 +496,8 @@ emitter differs from it, `decisions-emit.md`.
 - Its Go function has a type parameter for each type variable of kind `*`,
   and parameters in this order: a pointer to a handler for each effect of its
   row, in row order, leaving out `Go` and `Async`; a `*rt.Ctx` if the row has
-  a variable; its dictionaries; its Kelp parameters. The signature follows
+  a variable; its dictionaries; a string for each type variable whose identity
+  effects need (`decisions-emit.md`, "Representation"); its Kelp parameters. The signature follows
   from the scheme alone, so importers need nothing else.
 - A function value is a Go function of its Kelp parameters, with a `*rt.Ctx`
   first when its type has an effect with a handler or a row variable.
@@ -524,7 +535,8 @@ emitter differs from it, `decisions-emit.md`.
 - Operators are methods (`types.Operators`): `+ - * /` and unary minus to
   `Num.add sub mul div negate`, `%` to `Integral.mod`, `== !=` to `Eq.eq neq`, `< <= > >=` to
   `Ord.lt le gt ge`, `++` to `Append.append`. An integer literal at a type
-  variable with `Num` becomes `Num.fromInt` applied to an `Int` literal;
+  variable with `Num` becomes `Num.fromInt` applied to an `Int` literal, a
+  float literal `Fractional.fromFloat` applied to a `Float` one;
   at a known type it is a `core.Lit`. `&& || !` are `core.BoolOp`.
 
 ### Effects at runtime
@@ -536,8 +548,8 @@ emitter differs from it, `decisions-emit.md`.
   match is written, and the value of the arm is the value of the `Perform`.
 - `rt.Ctx` is an immutable linked list of handlers, for function values and
   row variables. A handler is found there by `core.EffectKey(QName)`, the
-  effect's canonical QName string (`"Main.Users"`), and its Go type, which
-  carries the type arguments.
+  effect's canonical QName string (`"Main.Users"`), and the text of its type
+  arguments, which is equal exactly for equal Kelp types.
 - `Handle.ID` is unique within a module. `Abort{Handle: id}` occurs only
   lexically inside that handle's clauses; `rt.Abort` panics with the match's
   `rt.Frame` and `rt.Handle` recovers only its own frame's aborts.
@@ -557,6 +569,9 @@ writes exactly:
 | `ConvNone`, `ConvAssert` | either | `x`: the value has the Go type already |
 | `ConvIntToGo` | Kelp to Go | `int(x)` |
 | `ConvIntFromGo` | Go to Kelp | `int64(r)` |
+| `ConvUIntToGo`, `ConvUIntFromGo` | each way | `uint(x)`, `uint64(r)` |
+| `ConvCharToGo` | Kelp to Go | `int32(x)` |
+| `ConvCharFromGo` | Go to Kelp | `rt.ToChar(r, name)`, which crashes when the rune is no character |
 | `ConvWrapKelpFunc` | Kelp to Go | `x` when both function types are the same Go type and nothing needs checking; otherwise `func(p1 P1, ...) R { ... }`, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
 | `ConvWrapGoFunc` | Go to Kelp | the same the other way |
 
@@ -595,8 +610,8 @@ effects `Go`, `Async`, `Fail<e> { a raise(e error) }`, `State<s> { get,
 update, modify }` and `Test { assert, assertEqual, assertNotEqual }`;
 `runState` and `unreachable`; the classes with operators or literals, `Eq`
 (`eq`, `neq`), `Ord` (`lt`, `le`, `gt`, `ge`), `Num` (`add`, `sub`, `mul`,
-`div`, `negate`, `fromInt`), `Integral` (`mod`), `Append` (`append`) and
-`Show`; and `Secret`, which `rt.Show` does not print. The order of the
+`div`, `negate`, `fromInt`), `Integral` (`mod`), `Fractional` (`fromFloat`), `Append`
+(`append`) and `Show`; `_joinStrings`, which string interpolation calls; and `Secret`, which `rt.Show` does not print. The order of the
 operations of `Test` and `State` is fixed in `internal/types/builtin.go`.
 
 Everything else follows `doc/std-api/`, which a test compares with `std/`
@@ -614,6 +629,19 @@ variant type.
   `types.Builtins` and other shared values are read-only after creation.
   `goimport.Importer` and `diag.List` are safe for concurrent use.
 - Emitted Go is gofmt-formatted (`go/format`) and deterministic.
+
+### Property testing
+
+`Std.Test` is Kelp over the natives of `rt/test.go`. A `Generator` is a pure
+function of a seed and a size. Every random number is computed from the seed
+with splitmix64, so a seed gives the same values everywhere; `rt` picks a
+random one below 2^32 unless the test plan states it (`--seed`). Case `i` uses
+a seed made of the run's seed and `i`, and a size from 0 to 100. A case fails
+when an assertion in it panics or it crashes; the input is shrunk and the
+property is run once more on the smallest one, whose failure is reported with
+`property: {"input", "seed", "cases", "shrinks"}`. `map`, `flatMap` and
+`apply` of generators keep the handlers in scope where they were called, since
+a generator itself is pure.
 
 ### Testing
 

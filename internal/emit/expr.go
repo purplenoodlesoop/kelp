@@ -361,6 +361,10 @@ func (f *tfn) lit(l *core.Lit) string {
 			return f.e.rt("NegativeZero") + "()" // the Go constant -0.0 is 0
 		}
 		return "float64(" + formatFloat(l.Float) + ")"
+	case core.LitNumber:
+		return f.e.gt(f.env, l.Type) + "(" + numberText(l) + ")"
+	case core.LitChar:
+		return f.e.rt("Char") + "(" + charText(l) + ")"
 	case core.LitString:
 		return quote(l.Str)
 	case core.LitBool:
@@ -370,6 +374,26 @@ func (f *tfn) lit(l *core.Lit) string {
 	}
 	f.e.fail("unknown literal kind %d", l.Kind)
 	return ""
+}
+
+// numberText writes the value of a core.LitNumber.
+func numberText(l *core.Lit) string {
+	switch {
+	case l.Number.Float:
+		return formatFloat(l.Float)
+	case !l.Number.Signed:
+		return strconv.FormatUint(uint64(l.Int), 10)
+	}
+	return strconv.FormatInt(l.Int, 10)
+}
+
+// charText writes a core.LitChar as a Go rune literal. Brackets and quotes are
+// escaped, for the functions that look for them in Go code (util.go).
+func charText(l *core.Lit) string {
+	if strings.ContainsRune("()[]{}\"'`\\", rune(l.Int)) {
+		return "'\\x" + strconv.FormatInt(l.Int, 16) + "'"
+	}
+	return strconv.QuoteRuneToASCII(rune(l.Int))
 }
 
 // closeFunc ends a function literal inside an expression and restores the
@@ -399,7 +423,7 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var) string {
 	}
 	b := &block{}
 	g := f.sub(f.env, nil)
-	g.eff = g.valueScope(b, ft, want)
+	g.eff = g.valueScope(b, ft)
 	g.openScope(b)
 	res, to := view{ft.Result, f.env}, view{want.fn.Result, want.env}
 	if f.e.gv(res) != f.e.gv(to) {
@@ -450,7 +474,7 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var) string {
 func (f *tfn) funcValue(c *callee, ft *types.Func, want shape) string {
 	b := &block{}
 	g := f.sub(f.env, nil)
-	g.eff = g.valueScope(b, ft, want)
+	g.eff = g.valueScope(b, ft)
 	g.openScope(b)
 	from, to := c.result(), view{want.fn.Result, want.env}
 	same := !needsCtx(want.fn) && f.e.gv(from) == f.e.gv(to)
@@ -478,6 +502,7 @@ func (f *tfn) constant(g *core.Global, dicts []core.Dict) gexpr {
 	for i, d := range dicts {
 		ds[i] = f.dict(d)
 	}
+	ds = append(ds, f.keyArgs(s.keyed, g.TypeArgs)...)
 	code := f.here(g.Span) + f.e.qual(g.Name.Module) + globalIdent(g.Name) + typeArgList(targs) + "(" + strings.Join(ds, ", ") + ")"
 	return impure(f.e.conv(code, view{s.typ, env}, f.view(g)))
 }
@@ -501,24 +526,41 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 	}
 	args := codes(f.calleeArgs(b, t, c.Args))
 	code := f.here(c.Span) + f.invoke(t, args)
-	if runTimeLiteral(c) {
+	if l := runTimeLiteral(c); l != nil {
 		// The literal's type is known only at run time, so a range failure
 		// there reports the literal's location.
 		g := f.e.gv(t.result())
-		code = f.e.rt("Literal") + "(" + f.e.spanCode(c.Span) + ", func() " + g + " { return " + code + " })"
+		fn, value := "Literal", strconv.FormatInt(l.Int, 10)
+		if l.Kind == core.LitFloat {
+			fn, value = "FloatLiteral", formatFloat(l.Float)
+		}
+		code = f.e.rt(fn) + "(" + f.e.spanCode(c.Span) + ", " + value + ", func() " + g + " { return " + code + " })"
 	}
 	return impure(f.e.conv(code, t.result(), f.view(c)))
 }
 
-// runTimeLiteral recognises Num.fromInt applied to an integer literal that
-// does not fit in every integer type, of which the narrowest is Int32.
-func runTimeLiteral(c *core.Call) bool {
+// runTimeLiteral recognises Num.fromInt and Fractional.fromFloat applied to
+// a literal that some number type does not hold, and returns the literal.
+func runTimeLiteral(c *core.Call) *core.Lit {
 	m, ok := c.Fn.(*core.Method)
-	if !ok || m.Class != types.NumClass || m.Name != types.FromInt.Method || len(c.Args) != 1 {
-		return false
+	if !ok || len(c.Args) != 1 {
+		return nil
 	}
 	l, ok := c.Args[0].(*core.Lit)
-	return ok && l.Kind == core.LitInt && l.Int != int64(int32(l.Int))
+	if !ok {
+		return nil
+	}
+	switch (types.MethodRef{Class: m.Class, Method: m.Name}) {
+	case types.FromInt:
+		if l.Kind == core.LitInt && (l.Int < 0 || l.Int > math.MaxInt8) {
+			return l
+		}
+	case types.FromFloat:
+		if l.Kind == core.LitFloat && math.Abs(l.Float) > math.MaxFloat32 {
+			return l
+		}
+	}
+	return nil
 }
 
 // construct builds a value of a declared type.

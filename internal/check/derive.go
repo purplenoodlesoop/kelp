@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"kelp/internal/core"
@@ -154,7 +155,7 @@ func (c *checker) derivable(t types.Type) (s *viewShape, why string) {
 	if special != "" {
 		for _, a := range own {
 			for _, v := range types.FreeVars(a) {
-				if !containsVar(s.vars, v) {
+				if !slices.Contains(s.vars, v) {
 					s.vars = append(s.vars, v)
 				}
 			}
@@ -189,15 +190,6 @@ func (c *checker) derivable(t types.Type) (s *viewShape, why string) {
 func headSuffix(key string) string {
 	sum := sha256.Sum256([]byte(key))
 	return "$" + hex.EncodeToString(sum[:8])
-}
-
-func containsVar(vs []*types.Var, v *types.Var) bool {
-	for _, x := range vs {
-		if x == v {
-			return true
-		}
-	}
-	return false
 }
 
 func ctorForm(ct *types.CtorInfo) types.Form {
@@ -260,6 +252,9 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 	_, variants := c.instances[types.InstanceID{Class: class, Head: types.ViewVariants}]
 	if !records && !variants {
 		return nil, ""
+	}
+	if m := c.effectOfParam(cl); m != "" {
+		return nil, fmt.Sprintf("%s is not derived, because its method %s has an effect that mentions the type itself", c.qualify(class), m)
 	}
 	shape, why := c.derivable(t)
 	if shape == nil {
@@ -324,6 +319,80 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 	}
 	return d, ""
 }
+
+// effectOfParam returns the method of a class, or of a superclass, in whose
+// type an effect mentions the class parameter, as Fail<a> does. Such a
+// class is not derived: the instance for the view would perform the effect at
+// the view's type, where the caller handles it at its own.
+func (c *checker) effectOfParam(cl *types.ClassInfo) string {
+	seen := map[types.QName]bool{}
+	var mentions func(t types.Type, v *types.Var, label bool) bool
+	mentions = func(t types.Type, v *types.Var, label bool) bool {
+		any := func(ts []types.Type, label bool) bool {
+			return slices.ContainsFunc(ts, func(t types.Type) bool { return mentions(t, v, label) })
+		}
+		switch t := types.Resolve(t).(type) {
+		case *types.Var:
+			return label && t == v
+		case *types.App:
+			h, args := types.Spine(t)
+			if any(args, label) {
+				return true
+			}
+			con, ok := h.(*types.Con)
+			if !ok {
+				return false
+			}
+			// A declared type may have the effect in a function it holds.
+			d := c.dataByQ[con.Name]
+			if d == nil || seen[con.Name] {
+				return false
+			}
+			seen[con.Name] = true
+			defer delete(seen, con.Name)
+			for i, p := range d.Params {
+				if i >= len(args) || !mentionsVar(args[i], v) {
+					continue
+				}
+				for _, ct := range d.Ctors {
+					for _, f := range ct.Fields {
+						if mentions(f, p, false) {
+							return true
+						}
+					}
+				}
+			}
+		case *types.Func:
+			return any(t.Params, label) || mentions(t.Result, v, label) || t.Effects != nil && mentions(t.Effects, v, label)
+		case *types.Tuple:
+			return any(t.Elems, label)
+		case *types.Record:
+			for _, f := range t.Fields {
+				if mentions(f.Type, v, label) {
+					return true
+				}
+			}
+		case *types.EffectRow:
+			return any(t.Labels, true)
+		}
+		return false
+	}
+	for _, m := range cl.Methods {
+		if mentions(m.Scheme.Type, cl.Param, false) {
+			return m.Name
+		}
+	}
+	for _, s := range cl.Supers {
+		if sup := c.classByQ[s.Class]; sup != nil {
+			if m := c.effectOfParam(sup); m != "" {
+				return m
+			}
+		}
+	}
+	return ""
+}
+
+func mentionsVar(t types.Type, v *types.Var) bool { return slices.Contains(types.FreeVars(t), v) }
 
 // settle completes a group: every use of an instance gets a dictionary for
 // each of its requirements, which can add requirements to the instance the

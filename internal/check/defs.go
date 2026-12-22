@@ -42,6 +42,9 @@ func (c *checker) checkBodies() *core.Module {
 			d = c.checkConst(td)
 		}
 		mod.Defs = append(mod.Defs, d)
+		if td.isBench {
+			mod.Benches = append(mod.Benches, &core.Bench{Name: td.name, Def: td.q, Span: td.span})
+		}
 		if td.isTest {
 			row := &types.EffectRow{}
 			for _, l := range td.scheme.Type.(*types.Func).Effects.Labels {

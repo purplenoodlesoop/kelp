@@ -141,6 +141,46 @@ testHash[Test]() {
 
 type Perhaps = Nothing | Maybe(Int)
 
+// Ord is written here; its superclass Eq is not.
+type Version(Array<Int> numbers, String label)
+
+instance Ord<Version> {
+  compare(left, right) { Ord.compare(left.numbers, right.numbers) }
+}
+
+type Boxed<a>(a)
+
+instance Ord<Boxed<a>>[Ord<a>] {
+  compare(left, right) {
+    Boxed(x) = left
+    Boxed(y) = right
+    Ord.compare(y, x)
+  }
+}
+
+// Used by the instances derived in this module and found through them alone.
+type Library(Array<Version> versions, Option<Boxed<Version>> latest)
+
+testDerivedSuperclass[Test]() {
+  old = Version(numbers = [1, 2], label = "a")
+  new = Version(numbers = [1, 10], label = "b")
+  Test.assert(old < new)
+  Test.assert(old != new)
+  Test.assert(Boxed(new) < Boxed(old))
+  Test.assert(Boxed(new) != Boxed(old))
+  Test.assertEqual(Greater, Ord.compare(Library(versions = [old], latest = Some(Boxed(old))), Library(versions = [old], latest = Some(Boxed(new)))))
+}
+
+Bool below[Ord<a>](a x, a y) {
+  x < y && x != y
+}
+
+testDictionaries[Test]() {
+  Test.assert(below((1, Red, "a"), (1, Red, "b")))
+  Test.assert(below((x = Red), (x = Blue)))
+  Test.assert(below(Some((1, 2, 3)), None))
+}
+
 testManyFields[Test]() {
   Test.assert(many(1) == many(1))
   Test.assert(many(1) < many(2))

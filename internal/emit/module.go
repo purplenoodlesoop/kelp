@@ -6,6 +6,7 @@ package emit
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"runtime/debug"
 	"strings"
 
@@ -32,6 +33,10 @@ type emitter struct {
 	insts      map[types.InstanceID]*core.Instance
 	instErased map[types.InstanceID][]bool
 
+	// dataKeyed and classLabelled belong to keys.go.
+	dataKeyed     map[types.QName][]bool
+	classLabelled map[types.QName]bool
+
 	natives map[types.QName]bool // the natives this module declares
 
 	used   map[*core.Var]bool
@@ -50,6 +55,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		data: map[types.QName]*types.DataInfo{}, effects: map[types.QName]*types.EffectInfo{},
 		classes: map[types.QName]*types.ClassInfo{}, layouts: map[types.QName]*layout{},
 		byKey: map[string]*fundef{}, insts: map[types.InstanceID]*core.Instance{}, instErased: map[types.InstanceID][]bool{},
+		dataKeyed: map[types.QName][]bool{}, classLabelled: map[types.QName]bool{},
 		natives: map[types.QName]bool{},
 		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{}, hoisted: map[string]string{}, viewFuncs: map[viewKey]string{},
 	}
@@ -104,6 +110,7 @@ func (e *emitter) temp() string {
 func (e *emitter) module() []byte {
 	m := e.m
 	e.countUses()
+	e.computeDataKeys()
 	e.collectFuns()
 	e.liftLocals()
 	e.eraseFuncs()
@@ -138,6 +145,9 @@ func (e *emitter) module() []byte {
 	}
 	if len(m.Tests) > 0 {
 		body = append(body, e.tests())
+	}
+	if len(m.Benches) > 0 {
+		body = append(body, e.benches())
 	}
 	var code strings.Builder
 	for _, d := range append(body, e.extra...) {
@@ -271,11 +281,16 @@ func (e *emitter) classDecl(info *types.ClassInfo) []string {
 
 // methodEnv is the environment of a method's type in a dictionary field:
 // Go function values cannot be generic, so the method's own variables are
-// boxed.
-func methodEnv(class *tenv, mi *types.MethodInfo) *tenv {
-	env := newEnv(class)
-	for _, v := range mi.Scheme.Vars {
-		env.vars[v] = binding{goType: "any", boxed: true}
+// boxed, and their keys are parameters key_0, ...
+func (e *emitter) methodEnv(outer *tenv, mi *types.MethodInfo) *tenv {
+	env := newEnv(outer)
+	keyed := e.methodKeys(mi)
+	for i, v := range mi.Scheme.Vars {
+		b := binding{goType: "any", boxed: true, key: quote("?" + core.LocalIdent(v.Name, v.ID))}
+		if keyed[i] {
+			b.key = "key_" + itoa(i)
+		}
+		env.vars[v] = b
 	}
 	return env
 }
@@ -289,8 +304,8 @@ func (e *emitter) methodFunc(mi *types.MethodInfo) *types.Func {
 }
 
 // methodParams renders the parameters of a method in a dictionary: a
-// context when its row has handlers, its own dictionaries (dict_0, ...),
-// then its parameters (prefix0, ...).
+// context when its row has handlers, its own dictionaries (dict_0, ...), the
+// keys of its own variables, then its parameters (prefix0, ...).
 func (e *emitter) methodParams(env *tenv, mi *types.MethodInfo, prefix string) []string {
 	fn := e.methodFunc(mi)
 	var ps []string
@@ -300,14 +315,19 @@ func (e *emitter) methodParams(env *tenv, mi *types.MethodInfo, prefix string) [
 	for i, c := range mi.Scheme.Constraints {
 		ps = append(ps, "dict_"+itoa(i)+" "+e.dictType(env, c))
 	}
+	for i, k := range e.methodKeys(mi) {
+		if k {
+			ps = append(ps, "key_"+itoa(i)+" string")
+		}
+	}
 	for i, p := range fn.Params {
 		ps = append(ps, prefix+itoa(i)+" "+e.gt(env, p))
 	}
 	return ps
 }
 
-func (e *emitter) methodType(class *tenv, mi *types.MethodInfo) string {
-	env := methodEnv(class, mi)
+func (e *emitter) methodType(outer *tenv, mi *types.MethodInfo) string {
+	env := e.methodEnv(outer, mi)
 	ps := e.methodParams(env, mi, "p")
 	for i, p := range ps {
 		ps[i] = p[strings.IndexByte(p, ' ')+1:]
@@ -323,7 +343,9 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 	ident := core.InstanceIdent(info.ID)
 	doc := "// " + ident + " is the dictionary of " + info.ID.String() + "."
 	self := types.Constraint{Class: info.ID.Class, Type: info.Type}
-	if !instTakesArgs(stars(info.Vars), len(info.Context)) {
+	where := instKey(info.ID)
+	keyed := allKeyed(len(info.Vars), e.instKeyed(e.classOf(info.ID.Class), info.Type, constraintClasses(info.Context)))
+	if !instTakesArgs(stars(info.Vars), len(info.Context), anyOf(keyed)) {
 		t := e.dictType(newEnv(nil), self)
 		if in.Derived != nil {
 			cell, fill := e.fillDerived(in, ident, newEnv(nil))
@@ -338,11 +360,12 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 		}
 	}
 	params := func(env *tenv) string {
+		keys := env.bindKeys(info.Vars, keyed, where)
 		ps := make([]param, len(info.Context))
 		for i, c := range info.Context {
 			ps[i] = param{core.LocalIdent(in.Context[i].Name, in.Context[i].ID), e.dictType(env, c)}
 		}
-		return paramList(ps)
+		return paramList(append(ps, keys...))
 	}
 	var out []string
 	erased := e.instErased[info.ID]
@@ -353,18 +376,20 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 		tps := env.bind(info.Vars, nil)
 		f := &tfn{e: e, env: env, eff: &effEnv{ctx: "nil"}, span: in.Span, stmt: in.Span}
 		d := &core.DictInst{ID: info.ID, Module: e.m.Name, Args: dictRefs(in.Context), TypeArgs: varTypes(info.Vars)}
-		out = append(out, doc+"\nfunc "+ident+typeParamDecl(tps)+"("+params(env)+") "+e.dictType(env, self)+" { return "+f.dict(d)+" }")
+		ps := params(env)
+		out = append(out, doc+"\nfunc "+ident+typeParamDecl(tps)+"("+ps+") "+e.dictType(env, self)+" { return "+f.dict(d)+" }")
 	}
 	env := newEnv(nil)
 	tps := env.bind(info.Vars, erased)
 	t := e.dictType(env, self)
 	d := e.temp()
+	ps := params(env)
 	if in.Derived != nil {
 		cell, fill := e.fillDerived(in, d, env)
-		return append(out, doc+"\nfunc "+name+typeParamDecl(tps)+"("+params(env)+") "+t+" {\n"+d+" := &"+t[1:]+"{}\n"+cell+"\n"+
+		return append(out, doc+"\nfunc "+name+typeParamDecl(tps)+"("+ps+") "+t+" {\n"+d+" := &"+t[1:]+"{}\n"+cell+"\n"+
 			strings.Join(fill, "\n")+"\nreturn "+d+"\n}")
 	}
-	return append(out, doc+"\nfunc "+name+typeParamDecl(tps)+"("+params(env)+") "+t+" {\n"+d+" := &"+t[1:]+"{}\n"+
+	return append(out, doc+"\nfunc "+name+typeParamDecl(tps)+"("+ps+") "+t+" {\n"+d+" := &"+t[1:]+"{}\n"+
 		strings.Join(e.fillDict(in, d, env), "\n")+"\nreturn "+d+"\n}")
 }
 
@@ -397,16 +422,16 @@ func (e *emitter) methodValue(in *core.Instance, class *types.ClassInfo, mi *typ
 	} else {
 		outer.vars[class.Param] = binding{boxed: true}
 	}
-	field := methodEnv(outer, mi)
+	field := e.methodEnv(outer, mi)
 	b := &block{}
-	f := &tfn{e: e, env: methodEnv(env, mi), span: in.Span, stmt: in.Span}
+	f := &tfn{e: e, env: e.methodEnv(env, mi), span: in.Span, stmt: in.Span}
 	c := &callee{fd: e.byKey[methodKey(info.ID, mi.Name)]}
 	c.sig = c.fd.sig
 	c.dicts = dictRefs(in.Context)
 	for i, k := range mi.Scheme.Constraints {
 		c.dicts = append(c.dicts, &core.DictRef{Var: &core.DictVar{Name: "dict", ID: i, Constraint: k}})
 	}
-	f.eff = f.valueScope(b, c.sig.fn, shape{kind: shFunc, fn: fn, env: field})
+	f.eff = f.valueScope(b, c.sig.fn)
 	f.openScope(b)
 	f.instantiate(c, append(varTypes(info.Vars), varTypes(mi.Scheme.Vars)...), "", c.fd.ident)
 	hidden := f.hidden(c)
@@ -442,13 +467,22 @@ func (e *emitter) native(d *core.Def) string {
 	if len(s.cons) > 0 {
 		e.fail("the native %s takes dictionaries", d.Name)
 	}
-	h := e.headerOf(s, nil, nil)
+	h := e.headerOf(s, nil, nil, globalKey(d.Name))
 	ps := append([]param(nil), h.hidden...)
 	for i, p := range s.fn.Params {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
-	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
-		" {\nreturn " + e.rt(types.NativeName(d.Name)) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
+	list := paramList(ps)
+	// Go cannot infer a type argument that only the result has, as in
+	// Std.Process.exit.
+	targs := ""
+	for _, tp := range h.tps {
+		if !regexp.MustCompile(`\b` + tp + `\b`).MatchString(list) {
+			targs = typeArgList(h.tps)
+		}
+	}
+	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + list + ") " + e.gt(h.env, s.fn.Result) +
+		" {\nreturn " + e.rt(types.NativeName(d.Name)) + targs + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
 // constDecl declares a constant: computed on first use, or on every use when
@@ -458,7 +492,7 @@ func (e *emitter) constDecl(d *core.Def) []string {
 	if d.Body == nil || s.fn != nil {
 		e.fail("definition %s is malformed", d.Name)
 	}
-	h := e.headerOf(s, d.Dicts, nil)
+	h := e.headerOf(s, d.Dicts, nil, globalKey(d.Name))
 	f := &tfn{e: e, env: h.env, eff: h.eff, span: d.Span, stmt: d.Span}
 	b := &block{}
 	f.tail(b, d.Body, cont{kind: kRet})

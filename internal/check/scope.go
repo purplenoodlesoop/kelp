@@ -817,12 +817,6 @@ func (c *checker) lookupSelected(sel *syntax.Select) (ent *valueEnt, ok bool) {
 	return nil, false
 }
 
-// laterTypes are the built-in types of SPEC.md that belong to later stages.
-var laterTypes = map[string]bool{
-	"Int8": true, "Int16": true, "UInt8": true, "Byte": true, "UInt16": true, "UInt32": true, "UInt64": true,
-	"Float32": true, "Char": true,
-}
-
 func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {
 	return lookupIn(c, q, "type", func(s *scope) *typeEnt { return s.types[q.Name] },
 		func(v *typeEnt) bool { return v == nil }, func(t *typeEnt) string { return t.q.String() },
@@ -831,9 +825,6 @@ func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {
 			if q.Name == "Int64" {
 				return d.WithNote("Int is the 64-bit integer type").
 					WithFix("write Int", diag.TextEdit{Span: q.Span(), NewText: "Int"}), true
-			}
-			if laterTypes[q.Name] {
-				return notBuilt(q.Span(), "the type "+q.Name), true
 			}
 			return d, false
 		})

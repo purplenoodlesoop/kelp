@@ -1,0 +1,22 @@
+{
+  "command": "run",
+  "args": [
+    "Main.kelp",
+    "--",
+    "one",
+    "two words",
+    "",
+    "--json"
+  ],
+  "want": {
+    "exit": 3,
+    "stdout": "argument \"one\"\nargument \"two words\"\nargument \"\"\nargument \"--json\"\nKELP_GREETING Some(\"hello\")\nKELP_EMPTY Some(\"\")\nKELP_NOT_SET None\nline Some(\"first\")\nline Some(\"\")\nline Some(\"third\")\nrest \"and the\\nrest, with no break at the end\"\nline None\nrest \"\"\nhéllo ✓\n",
+    "stderr": "to standard error\n",
+    "diagnostics": []
+  },
+  "stdin": "first\r\n\nthird\nand the\nrest, with no break at the end",
+  "env": {
+    "KELP_EMPTY": "",
+    "KELP_GREETING": "hello"
+  }
+}

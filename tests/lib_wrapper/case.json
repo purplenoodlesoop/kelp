@@ -1,0 +1,51 @@
+{
+  "command": "test",
+  "lib": "lib",
+  "gomod": "module example.org/e2e/wrapper\n\ngo 1.23\n\nreplace example.org/greetlib =\u003e ./greetlib\n",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0012",
+        "file": "Main.kelp",
+        "line": 1,
+        "col": 8,
+        "message": "Lib.Greet needs the Go module example.org/greetlib v1.2.0, but go.mod does not require it"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 1,
+        "diagnostics": [
+          {
+            "code": "E0012",
+            "file": "Main.kelp",
+            "line": 1,
+            "col": 8,
+            "message": "Lib.Greet needs the Go module example.org/greetlib v1.2.0, but go.mod requires the older v1.1.0"
+          }
+        ]
+      }
+    },
+    {
+      "files": "steps/2",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "tests": [
+          {
+            "module": "Main",
+            "test": "greets",
+            "pure": false,
+            "status": "pass"
+          }
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

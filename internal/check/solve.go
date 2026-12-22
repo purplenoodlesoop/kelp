@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strconv"
 
 	"kelp/internal/core"
@@ -121,13 +122,13 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		s.residuals = append(s.residuals, &residual{c: types.Constraint{Class: k.Class, Type: t}, key: key, refs: []*core.DictRef{ref}, span: s.span})
 		return ref
 	case *types.Var:
-		if s.into != nil && len(args) == 0 && containsVar(s.into.info.Vars, hh) {
+		if s.into != nil && len(args) == 0 && slices.Contains(s.into.info.Vars, hh) {
 			return s.into.need(c, types.Constraint{Class: k.Class, Type: t}, joinPath(s.path))
 		}
 		s.noInstance(k, t, top)
 		return nil
-	case *types.Tuple:
-		args = hh.Elems
+	case *types.Tuple, *types.Func:
+		args = types.HeadArgs(t)
 	}
 	if l, ok := types.LabelOf(t); ok && k.Class == types.KnownClass {
 		return c.known(t, l, s.span)
@@ -142,6 +143,9 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		ie = c.instances[types.InstanceID{Class: k.Class, Head: hq}]
 	}
 	if ie == nil {
+		if served := c.servedBy(k.Class, t); served != nil {
+			return &core.DictInst{ID: served.info.ID, Module: served.info.Module, As: t}
+		}
 		if len(types.FreeMetas(t)) > 0 && !starArgsOnly(t) {
 			// Which instance is derived depends on a constructor or row that is
 			// not known yet.
@@ -156,10 +160,7 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		return s.derived(k, t, top, depth)
 	}
 	inst := ie.info
-	_, iargs := types.Spine(inst.Type)
-	if tu, ok := inst.Type.(*types.Tuple); ok {
-		iargs = tu.Elems
-	}
+	iargs := types.HeadArgs(inst.Type)
 	if len(iargs) != len(args) {
 		s.noInstance(k, t, top)
 		return nil
@@ -328,8 +329,8 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 	}
 	if _, isVar := types.Resolve(missing.Type).(*types.Var); isVar {
 		d = d.WithNote("add %s to the requirements of the declaration, as in [%s]", what, what)
-	} else if s.literal && missing.Class == types.NumClass {
-		d = d.WithNote("an integer literal needs a type with an instance of %s: Int, Int32, Float or another number type", c.qualify(missing.Class))
+	} else if s.literal && (missing.Class == types.NumClass || missing.Class == types.FractionalClass) {
+		d = d.WithNote("%s", literalNote(missing.Class))
 	} else if op := operatorOf(missing.Class); op != "" && because.path == "" {
 		d = d.WithNote("the operator %s needs an instance of %s", op, c.qualify(missing.Class))
 	}
@@ -368,7 +369,9 @@ func operatorOf(class types.QName) string {
 }
 
 // defaultable are the classes whose ambiguous variables default to Int
-// when Num (or Integral, a kind of Num) is among them.
+// when Num (or Integral, a kind of Num) is among them. A variable under
+// Fractional defaults to Float whatever else is asked of it: only float literals
+// and what is computed from them has one.
 var defaultable = map[types.QName]bool{
 	types.NumClass: true, types.IntegralClass: true, types.EqClass: true, types.OrdClass: true, types.ShowClass: true,
 	types.HashClass: true,
@@ -404,7 +407,7 @@ func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*type
 		if generalizable(m) && !mr(m) {
 			continue
 		}
-		hasNum, ok := false, true
+		hasNum, hasFloat, ok := false, false, true
 		var firstSpan diag.Span
 		var firstClass types.Constraint
 		for _, i := range byMeta[m] {
@@ -415,12 +418,19 @@ func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*type
 			if k.Class == types.NumClass || k.Class == types.IntegralClass {
 				hasNum = true
 			}
+			if k.Class == types.FractionalClass {
+				hasFloat = true
+			}
 			if !defaultable[k.Class] {
 				ok = false
 			}
 			if !firstSpan.IsValid() {
 				firstSpan, firstClass = dry.stuckSpan[i], k
 			}
+		}
+		if hasFloat && types.ResolveKind(m.Kind) == types.KStar {
+			m.Ref = types.Float
+			continue
 		}
 		if hasNum && ok && types.ResolveKind(m.Kind) == types.KStar {
 			m.Ref = types.Int

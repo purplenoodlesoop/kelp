@@ -1,0 +1,45 @@
+// Every function of Std.UInt8, and the Hash of the type.
+
+import Std.Int
+import Std.UInt8
+
+Option<UInt8> some(UInt8 value) {
+  Some(value)
+}
+
+fromIntThatFits[Test]() {
+  Test.assertEqual(some(0), UInt8.fromInt(0))
+  Test.assertEqual(some(255), UInt8.fromInt(255))
+  Test.assertEqual(some(0), UInt8.fromInt(0))
+}
+
+fromIntThatDoesNot[Test]() {
+  Test.assertEqual(None, UInt8.fromInt(256))
+  Test.assertEqual(None, UInt8.fromInt(-1))
+  Test.assertEqual(None, UInt8.fromInt(Bounded.maximum()))
+  Test.assertEqual(None, UInt8.fromInt(Bounded.minimum()))
+}
+
+backToInt[Test]() {
+  UInt8 low = Bounded.minimum()
+  UInt8 high = Bounded.maximum()
+  Test.assertEqual(0, Int.fromUInt8(low))
+  Test.assertEqual(255, Int.fromUInt8(high))
+}
+
+divideAndRemainder[Test]() {
+  UInt8 seven = 7
+  UInt8 high = Bounded.maximum()
+  Test.assertEqual(some(3), UInt8.divide(seven, 2))
+  Test.assertEqual(some(1), UInt8.remainder(seven, 2))
+  Test.assertEqual(None, UInt8.divide(seven, 0))
+  Test.assertEqual(None, UInt8.remainder(seven, 0))
+  Test.assertEqual(some(1), UInt8.divide(high, high))
+  Test.assertEqual(some(0), UInt8.divide(seven, high))
+}
+
+hashAsTheSameInt[Test]() {
+  UInt8 high = Bounded.maximum()
+  Test.assertEqual(Hash.hash(Int.fromUInt8(high), 1), Hash.hash(high, 1))
+  Test.assert(Hash.hash(high, 1) != Hash.hash(high, 2))
+}

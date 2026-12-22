@@ -87,7 +87,13 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 					m.broken = true
 					continue
 				}
-				s, found, err := gs.resolve(im.Path)
+				var s *source
+				var found bool
+				var err error
+				// A wrapper library sees only what ships with the compiler.
+				if !m.lib || isShipped(im.Path) {
+					s, found, err = gs.resolve(im.Path)
+				}
 				switch {
 				case err != nil:
 					ds = append(ds, diag.Errorf(CodeFileNotFound, im.PathSpan, "cannot read module %s: %v", im.Path, err))
@@ -138,8 +144,11 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 
 func notFound(im *syntax.Import) diag.Diagnostic {
 	where := "the project"
-	if isStdModule(im.Path) {
+	switch {
+	case isStdModule(im.Path):
 		where = "the standard library"
+	case isLibModule(im.Path):
+		where = "the wrapper libraries"
 	}
 	file := strings.ReplaceAll(im.Path, ".", "/") + ".kelp"
 	return diag.Errorf(CodeModuleNotFound, im.PathSpan, "module %s not found: there is no file %s in %s", im.Path, file, where)

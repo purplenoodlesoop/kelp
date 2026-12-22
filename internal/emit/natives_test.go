@@ -58,6 +58,14 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 			if tail != nil {
 				want++
 			}
+			// The identities of type variables that occur in effect labels.
+			e := newEmitter(stdCore[mod.Name], opts())
+			e.computeDataKeys()
+			for _, keyed := range e.sigOf(d.Scheme).keyed {
+				if keyed {
+					want++
+				}
+			}
 			got := 0
 			for _, p := range fd.Type.Params.List {
 				if len(p.Names) == 0 {

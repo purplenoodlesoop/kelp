@@ -5,6 +5,7 @@
   (data Lib.Session () (Session #0 Lib.Token token Int user))
   (class Lib.Encode a:Type (supers) (method #0 encode String fn(a)))
   (class Lib._Fields a:Type (supers) (method #0 all String fn(a)))
+  (class Lib.Check a:Type (supers) (method #0 check a fn[Fail<a>](a)))
   (instance Lib.Encode@Std.Prelude.Record Record<label, fields>
     (context ($d_fields#1 Lib._Fields<fields>))
     (supers)
@@ -28,7 +29,14 @@
     (context)
     (supers)
     (method #0 encode (value#7) (lit String "int")))
+  (instance Lib.Check@Std.Prelude.Record Record<label, fields>
+    (context)
+    (supers)
+    (method #0 check
+      (value#8)
+      (perform Std.Prelude.Fail raise #0 <Record<label, fields>, Record<label, fields>> value#8)))
   (foreign-data Std.Prelude.Field Std.Prelude.NoFields Std.Prelude.Record)
+  (foreign-effects Std.Prelude.Fail)
   (foreign-classes Std.Prelude.Append))
 == Main.kelp
 Main.kelp:16:3: error[E0304]: no instance Show<fn()>, which the field onClick of Button needs
@@ -96,3 +104,11 @@ Main.kelp:72:3: error[E0304]: no instance Encode<Secret<String>>, which the fiel
    |   ^~~~~~~~~~~~~
     note: Encode<(Int id, Secret<String> password)> is derived from the parts of the type, and each needs an instance
     note: Secret is opaque, so nothing is derived for it; only its module can write an instance
+Main.kelp:76:3: error[E0304]: no instance Check<Page>
+76 |   Check.check(page)
+   |   ^~~~~~~~~~~
+    note: Check is not derived, because its method check has an effect that mentions the type itself
+Main.kelp:80:5: error[E0304]: no instance Eq<Int fn()>, which item 3 of the tuple needs
+80 |   p == p
+   |     ^~
+    note: Eq<(Int, String, Int fn())> is derived from the parts of the type, and each needs an instance

@@ -28,6 +28,7 @@ const (
 	modeEmit
 	modeBuild
 	modeTest
+	modeBench
 )
 
 // session is one command's run of the pipeline.
@@ -54,6 +55,9 @@ type session struct {
 	cache    *cacheIndex
 	goEnv    []string
 	goKey    string
+
+	localOnce sync.Once
+	localKey  string
 
 	importerOnce sync.Once
 	importer     goimport.Importer
@@ -94,6 +98,7 @@ type unit struct {
 	emitted bool
 	files   []genFile
 	tests   []testInfo
+	benches []testInfo
 }
 
 func newSession(ctx context.Context, opt *Options, m mode) (*session, error) {
@@ -146,6 +151,23 @@ func (s *session) stdFS() fs.FS {
 	return sub
 }
 
+func (s *session) libFS() fs.FS {
+	if s.opt.libFS != nil {
+		return s.opt.libFS
+	}
+	sub, err := fs.Sub(kelp.LibFS, "lib")
+	if err != nil {
+		panic(err) // the embedded tree always has lib/
+	}
+	return sub
+}
+
+// localGoKey is project.localGoHash, computed once.
+func (s *session) localGoKey() string {
+	s.localOnce.Do(func() { s.localKey = s.proj.localGoHash() })
+	return s.localKey
+}
+
 // resolve and parseImports implement graphSource.
 func (s *session) resolve(module string) (*source, bool, error) { return s.proj.resolve(module) }
 
@@ -167,6 +189,7 @@ func (s *session) compile(paths []string) error {
 		s.tm.stop()
 		return nil
 	}
+	proj.lib = s.libFS()
 	s.proj = proj
 	srcs, ds := proj.rootFiles(s.dir, paths)
 	s.diags.Add(ds...)
@@ -179,6 +202,7 @@ func (s *session) compile(paths []string) error {
 	}
 	s.g, ds = buildGraph(s, srcs, s.par)
 	s.diags.Add(ds...)
+	s.checkWrapperDeps()
 	for _, src := range srcs {
 		s.roots = append(s.roots, src.module)
 	}
@@ -223,7 +247,7 @@ func (s *session) compile(paths []string) error {
 	if s.program() {
 		s.checkMainExported()
 	}
-	if s.mode == modeTest {
+	if s.runner() {
 		s.decideTestMain()
 	}
 	s.checkPhase()
@@ -295,7 +319,7 @@ func (s *session) mayMiss() map[string]bool {
 			mark(name)
 		}
 	}
-	if s.mode == modeTest {
+	if s.runner() {
 		for _, r := range s.roots {
 			mark(r)
 		}
@@ -407,7 +431,11 @@ func (s *session) interfaceOf(u *unit) {
 		// change its diagnostics, so it has its own cache entry.
 		src += "|entry"
 	}
-	u.key = moduleKey(s.compiler, u.module, src, deps, s.goKey)
+	goKey := s.goKey
+	if goKey != "" && slices.ContainsFunc(u.goPaths, s.proj.isLocalGo) {
+		goKey += s.localGoKey()
+	}
+	u.key = moduleKey(s.compiler, u.module, src, deps, goKey)
 	if !u.definiteMiss && u.rec != nil && u.rec.Key == u.key && (!s.emitting() || s.emitValid(u.rec)) {
 		if ifc, err := iface.Decode(bytes.NewReader(u.rec.Iface)); err == nil {
 			u.hit, u.ifaceOK, u.ifc, u.fingerprint = true, true, ifc, u.rec.Fingerprint
@@ -513,6 +541,9 @@ func (s *session) checkOne(u *unit) {
 		return
 	}
 	u.checked = true
+	if u.lib && !diag.HasErrors(u.checkDiags) {
+		u.checkDiags = append(u.checkDiags, wrapperDiags(u, cfg.Deps)...)
+	}
 	if diag.HasErrors(u.checkDiags) {
 		u.failed = true
 	}
@@ -539,6 +570,9 @@ func (s *session) checkOne(u *unit) {
 		for _, t := range u.result.Core.Tests {
 			u.tests = append(u.tests, testInfo{Name: t.Name, Pure: t.Pure, Span: t.Span})
 		}
+		for _, b := range u.result.Core.Benches {
+			u.benches = append(u.benches, testInfo{Name: b.Name, Span: b.Span})
+		}
 	}
 }
 
@@ -562,14 +596,30 @@ func (s *session) moduleDiags(u *unit) []diag.Diagnostic {
 	return ds
 }
 
+// runner reports whether the command builds a binary that runs functions of
+// the modules it names: tests or benchmarks.
+func (s *session) runner() bool { return s.mode == modeTest || s.mode == modeBench }
+
+// testModules lists the root modules with something to run: tests, or in
+// modeBench benchmarks.
 func (s *session) testModules() []string {
 	var ms []string
 	for _, r := range s.roots {
-		if u := s.units[r]; u != nil && len(u.testsInfo()) > 0 {
+		if u := s.units[r]; u != nil && len(s.runnable(u)) > 0 {
 			ms = append(ms, r)
 		}
 	}
 	return ms
+}
+
+func (s *session) runnable(u *unit) []testInfo {
+	switch {
+	case s.mode != modeBench:
+		return u.testsInfo()
+	case u.hit:
+		return u.rec.Benches
+	}
+	return u.benches
 }
 
 func (u *unit) testsInfo() []testInfo {

@@ -65,6 +65,7 @@ type topDef struct {
 	native   bool
 	exported bool
 	isTest   bool
+	isBench  bool
 	span     diag.Span
 	dicts    []*core.DictVar
 }
@@ -492,20 +493,23 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 		return
 	}
 	hq, ok := types.HeadName(head)
-	h, args := types.Spine(head)
+	h, _ := types.Spine(head)
+	args := types.HeadArgs(head)
 	if !ok {
 		c.errorf(CodeBadInstanceHead, d.Type.Span(), "an instance must be for a type constructor, not %s", c.printer().Type(head))
 		return
-	}
-	if tu, isTuple := h.(*types.Tuple); isTuple {
-		args = tu.Elems
 	}
 	seen := map[*types.Var]bool{}
 	for _, a := range args {
 		v, isVar := a.(*types.Var)
 		if !isVar || seen[v] {
-			c.errorf(CodeBadInstanceHead, d.Type.Span(), "the instance head %s must apply %s to distinct type variables",
-				c.printer().Type(head), c.qualify(hq))
+			if _, isFunc := h.(*types.Func); isFunc {
+				c.errorf(CodeBadInstanceHead, d.Type.Span(), "the parameters and result of the instance head %s must be distinct type variables",
+					c.printer().Type(head))
+			} else {
+				c.errorf(CodeBadInstanceHead, d.Type.Span(), "the instance head %s must apply %s to distinct type variables",
+					c.printer().Type(head), c.qualify(hq))
+			}
 			return
 		}
 		seen[v] = true
@@ -544,8 +548,15 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 		c.add(dg.WithNote("there can be at most one instance per class and type constructor"))
 		return
 	}
+	if c.servedBy(class.Name, head) != nil {
+		c.add(diag.Errorf(CodeDuplicateInstance, d.Type.Span(), "there is already an instance %s<%s>",
+			c.qualify(class.Name), c.show(head)[0]).
+			WithNote("a Go number type has arithmetic, comparison and literals of its own"))
+		return
+	}
 	headModule := hq.Module
-	if _, isTuple := h.(*types.Tuple); isTuple {
+	switch h.(type) {
+	case *types.Tuple, *types.Func:
 		headModule = types.PreludeModule
 	}
 	if class.Name.Module != c.name && headModule != c.name && !isGoOpaque(head) {
@@ -621,39 +632,44 @@ func isEffect(l types.Type, q types.QName) bool {
 	return ok && con.Name == q
 }
 
-// classifyTest marks a function with no parameters that requires Test as
-// a test and checks the restrictions on tests.
+// classifyTest marks a function with no parameters that requires Test as a
+// test, or Bench as a benchmark, and checks the restrictions on both.
 func (c *checker) classifyTest(td *topDef) {
 	f := td.scheme.Type.(*types.Func)
-	hasTest := false
+	var own types.QName
+	kind := ""
 	for _, l := range f.Effects.Labels {
-		if isEffect(l, types.TestEffect) {
-			hasTest = true
+		switch {
+		case isEffect(l, types.TestEffect):
+			own, kind = types.TestEffect, "test"
+		case isEffect(l, types.BenchEffect) && kind == "":
+			own, kind = types.BenchEffect, "benchmark"
 		}
 	}
-	if !hasTest || len(f.Params) > 0 {
+	if kind == "" || len(f.Params) > 0 {
 		return
 	}
-	td.isTest = true
+	td.isTest, td.isBench = own == types.TestEffect, own == types.BenchEffect
 	span := td.fn.Name.Span()
 	if td.fn.Reqs != nil {
 		span = td.fn.Reqs.Span()
 	}
 	for _, l := range f.Effects.Labels {
-		if !isEffect(l, types.TestEffect) && !runtimeEffect(l) && !types.ContainsError(l) {
-			c.add(diag.Errorf(CodeEffectfulTest, span, "the test %s requires %s; a test may require only Test, Go and Async", td.name, c.printer().Type(l)).
-				WithNote("handle the effect inside the test, for example with try or runState"))
+		if !isEffect(l, own) && !runtimeEffect(l) && !types.ContainsError(l) {
+			c.add(diag.Errorf(CodeEffectfulTest, span, "the %s %s requires %s; a %s may require only %s, Go and Async",
+				kind, td.name, c.printer().Type(l), kind, own.Name).
+				WithNote("handle the effect inside the %s, for example with try or runState", kind))
 		}
 	}
 	if f.Effects.Tail != nil && !types.IsError(f.Effects.Tail) {
-		c.errorf(CodeEffectfulTest, span, "the test %s cannot have a row variable: the test runner supplies only Test, Go and Async", td.name)
+		c.errorf(CodeEffectfulTest, span, "the %s %s cannot have a row variable: the runner supplies only %s, Go and Async", kind, td.name, own.Name)
 	}
 	if len(td.scheme.Constraints) > 0 {
-		c.errorf(CodeEffectfulTest, span, "the test %s cannot have class constraints: the test runner has no dictionaries to pass", td.name)
+		c.errorf(CodeEffectfulTest, span, "the %s %s cannot have class constraints: the runner has no dictionaries to pass", kind, td.name)
 	}
 	if td.fn.Result != nil && !types.ContainsError(f.Result) {
 		cut := diag.Span{File: span.File, Start: td.fn.Result.Span().Start, End: td.fn.Name.Span().Start}
-		c.add(diag.Errorf(CodeBadTestBody, td.fn.Result.Span(), "the test %s must return nothing, not %s", td.name, c.printer().Type(f.Result)).
+		c.add(diag.Errorf(CodeBadTestBody, td.fn.Result.Span(), "the %s %s must return nothing, not %s", kind, td.name, c.printer().Type(f.Result)).
 			WithFix("remove the result type", diag.TextEdit{Span: cut, NewText: ""}))
 	}
 }

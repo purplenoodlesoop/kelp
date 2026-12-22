@@ -42,7 +42,7 @@ func (e *emitter) fillDerived(in *core.Instance, d string, env *tenv) (cell stri
 	outer := newEnv(nil)
 	outer.vars[class.Param] = binding{goType: own}
 	for i, mi := range class.Methods {
-		menv := methodEnv(outer, mi)
+		menv := e.methodEnv(outer, mi)
 		ps := e.methodParams(menv, mi, "p")
 		names := make([]string, len(ps))
 		for j, p := range ps {
@@ -59,6 +59,7 @@ func (e *emitter) fillDerived(in *core.Instance, d string, env *tenv) (cell stri
 func (e *emitter) viewFunc(in *core.Instance, x *core.Lambda) string {
 	env := newEnv(nil)
 	tps := env.bind(in.Info.Vars, e.instErased[in.Info.ID])
+	env.bindKeys(in.Info.Vars, nil, instKey(in.Info.ID))
 	key := viewKey{x, strings.Join(tps, ",")}
 	name := e.viewFuncs[key]
 	if name == "" {

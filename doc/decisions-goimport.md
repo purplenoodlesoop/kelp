@@ -32,7 +32,10 @@ rewrite history.
 - `GoObject.Unsupported` is the reason without the object's name (`parameter 1 ([]int): ...`), because the checker's diagnostic names the object.
 
 - Superseding the `int` entry above: Go's `int` inside a pointer, slice or map is the opaque built-in `Go.Int` (`[]int` is `Go.Slice<Go.Int>`, `sort.Ints` is available), added to `types.Builtins` next to the other `Std.Go` types; a direct `int` parameter or result is `Int`, converted at the boundary, and `[]int64` is `Go.Slice<Int>`. `KelpType` and `GoTypeOf` round-trip it. Func types inside containers remain unsupported.
-- Go's `rune` is `int32` and maps to `Int32` for now. SPEC.md section 9 maps it to `Char`, which comes with the numeric types of stage 2.
+- `types.GoType.Rune` marks an `int32` that the Go source writes as `rune` (go/types keeps the two names apart, also in export data): it maps to `Char`, a plain `int32` to `Int32`. They stay one type for assignability.
+- `uint` is `UInt64` as a parameter or result and `Go.UInt` inside a container or behind a pointer, as `int` is `Int` and `Go.Int`. `uintptr` has no Kelp type; members that use it are unavailable.
+- `Importer.Number` gives the underlying basic type of a named number type, from which the checker derives its arithmetic, and the type's descriptor carries the conversion `Type(value)`.
+- Untyped integer and float constants keep every digit (`GoObject.Untyped`), so that they can take any number type. An integer constant is available when it fits in 64 bits, signed or unsigned.
 - Error constructors are data, `ErrorValueFuncs` in plan.go: every function of package `errors`, and `fmt.Errorf`. For them the trailing-error rule does not apply and the error is a plain `Go.Error` result. Only package-level functions are listed (methods never are); `Planner.ErrorValues` (with `ErrorValueList.With`) is where a per-package override file will extend the list.
 
 ## Conversions and nil checks

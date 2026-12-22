@@ -54,6 +54,8 @@ type Module struct {
 	Instances []*Instance
 	// Defs are the top-level values, in source order, including natives.
 	Defs []*Def
+	// Benches mark the Defs that are benchmarks, in source order.
+	Benches []*Bench
 	// Tests mark the Defs that are tests, in source order.
 	Tests []*Test
 
@@ -177,6 +179,14 @@ type MethodImpl struct {
 	// Params follow Def's convention for the method's instantiated type.
 	Params []*Var
 	Body   Expr
+}
+
+// Bench is a benchmark: a top-level function with no parameters and result ()
+// whose requirements include the Bench effect.
+type Bench struct {
+	Name string
+	Def  types.QName
+	Span diag.Span
 }
 
 // Test is a test: a top-level function with no parameters and result

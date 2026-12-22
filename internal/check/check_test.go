@@ -119,9 +119,25 @@ func fakeGo() *goimport.Fake {
 	handlerFunc := &types.Func{Params: []types.Type{writer, types.Apply(types.GoPtr, request)}, Result: types.Unit, Effects: goEff}
 	handlerSig := &types.GoSignature{Params: []types.GoType{named("net/http", "ResponseWriter"), ptr(named("net/http", "Request"))}}
 
+	numbers := goimport.Planner{Named: func(pkg, name string) goimport.Underlying {
+		if pkg == "time" && name == "Duration" {
+			return goimport.Underlying{Number: "int64"}
+		}
+		return goimport.Underlying{}
+	}}
+	duration := goimport.Named("time", "Duration")
+
 	return &goimport.Fake{
-		Packages: map[string]string{"fmt": "fmt", "strings": "strings", "os": "os", "io": "io", "net/http": "http", "sort": "sort", "errors": "errors", "github.com/google/uuid": "uuid"},
+		Numbers:  map[string]string{"time.Duration": "int64"},
+		Packages: map[string]string{"time": "time", "math": "math", "unicode": "unicode", "fmt": "fmt", "strings": "strings", "os": "os", "io": "io", "net/http": "http", "sort": "sort", "errors": "errors", "github.com/google/uuid": "uuid"},
 		Members: map[string]*types.GoObject{
+			"time.Duration":    numbers.Type("time", "Duration", duration),
+			"time.Second":      numbers.Const("time", "Second", duration, "1000000000"),
+			"math.MaxUint64":   goimport.UntypedConstObject("math", "MaxUint64", goimport.Basic("int"), "18446744073709551615"),
+			"math.Pi":          goimport.UntypedConstObject("math", "Pi", goimport.Basic("float64"), "3.14159265358979323846264338327950288419716939937510582097494459"),
+			"unicode.MaxRune":  goimport.ConstObject("unicode", "MaxRune", goimport.Rune(), "1114111"),
+			"unicode.ToUpper":  goimport.FuncObject("unicode", "ToUpper", types.GoSignature{Params: []types.GoType{goimport.Rune()}, Results: []types.GoType{goimport.Rune()}}),
+			"math.Float32bits": goimport.FuncObject("math", "Float32bits", types.GoSignature{Params: []types.GoType{goimport.Basic("float32")}, Results: []types.GoType{goimport.Basic("uint32")}}),
 			"fmt.Println": {Kind: types.GoObjFunc, Pkg: "fmt", Name: "Println", Func: &types.GoFunc{
 				Variadic: &types.GoValue{Go: anyT}, Result: types.Unit}},
 			"fmt.Sprintf": {Kind: types.GoObjFunc, Pkg: "fmt", Name: "Sprintf", Func: &types.GoFunc{

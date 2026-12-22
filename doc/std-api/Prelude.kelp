@@ -50,6 +50,9 @@ effect Bench {
 
 // Types
 
+/// Another name for `UInt8`.
+type Byte = UInt8
+
 /// A value that may be missing.
 type Option<a> = Some(a) | None
 

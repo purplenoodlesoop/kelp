@@ -1,0 +1,9 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "array of 2, slice of 1, number 2\narray of 2, slice of 1, number 2\nx\n",
+    "stderr": "",
+    "diagnostics": []
+  }
+}

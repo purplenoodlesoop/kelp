@@ -30,6 +30,18 @@ func (t *mtype) compare(a, b mval) int {
 	switch t.kind {
 	case mStr:
 		return cmp.Compare(a.s, b.s)
+	case mLits:
+		// The numbers are listed in order, the characters are not.
+		if t.lits.name == "Char" {
+			char := func(v mval) string {
+				s, err := strconv.Unquote(t.lits.vals[v.n])
+				if err != nil {
+					panic(err)
+				}
+				return s
+			}
+			return cmp.Compare(char(a), char(b))
+		}
 	case mTuple, mRecord:
 		return args(t.args)
 	case mOption:

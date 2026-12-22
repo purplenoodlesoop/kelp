@@ -33,6 +33,7 @@ import (
 	"context"
 	"io"
 	"io/fs"
+	"time"
 
 	"kelp/internal/diag"
 )
@@ -60,6 +61,17 @@ type Options struct {
 	Timings bool
 	// NoCache ignores the incremental cache (it is still rewritten).
 	NoCache bool
+	// Filter selects the tests whose "Module.name" contains it; empty
+	// selects all.
+	Filter string
+	// Timeout is the longest one test may take: 0 is DefaultTimeout, a
+	// negative value no limit.
+	Timeout time.Duration
+	// BenchTime is how long or how often a benchmark runs its action, as "go
+	// test -benchtime" takes it: "2s" or "100x". Empty is one second.
+	BenchTime string
+	// Seed is the seed of the properties of a test run; nil is a random one.
+	Seed *int64
 	// Stdin, Stdout and Stderr are the standard streams. Diagnostics go to
 	// Stdout with --json and to Stderr otherwise; a program started by Run
 	// is connected to all three.
@@ -73,6 +85,7 @@ type Options struct {
 	// Test hooks; zero values select the real implementations.
 	fe    frontend // the compiler phases of the other packages
 	stdFS fs.FS    // the standard library source root (holding Std/...)
+	libFS fs.FS    // the wrapper library source root (holding Lib/...)
 	exeFP string   // the compiler fingerprint
 }
 
@@ -151,10 +164,58 @@ type TestResult struct {
 	// "assert a == b" with Show, both values; or the panic message.
 	Message string    `json:"message,omitempty"`
 	Span    diag.Span `json:"span"`
+	// Property describes the failure of a property.
+	Property *PropertyFailure `json:"property,omitempty"`
+	// Cached is set when the result is that of an earlier run.
+	Cached bool `json:"cached,omitempty"`
 }
 
+// PropertyFailure is rt.PropertyFailure.
+type PropertyFailure struct {
+	// Input is the smallest failing input found.
+	Input string `json:"input"`
+	Seed  int64  `json:"seed"`
+	// Cases is how many inputs were tried, the failing one included.
+	Cases   int64 `json:"cases"`
+	Shrinks int64 `json:"shrinks"`
+}
+
+// BenchResult is one measurement of a benchmark, rt.BenchResult.
+type BenchResult struct {
+	Module string `json:"module"`
+	// Bench is the function's name, with " #2" and so on for its later calls
+	// of Bench.measure.
+	Bench string `json:"bench"`
+	// Status is "pass" or "fail".
+	Status       string    `json:"status"`
+	Runs         int64     `json:"runs"`
+	NsPerRun     float64   `json:"nsPerRun"`
+	BytesPerRun  int64     `json:"bytesPerRun"`
+	AllocsPerRun int64     `json:"allocsPerRun"`
+	Message      string    `json:"message,omitempty"`
+	Span         diag.Span `json:"span"`
+}
+
+// Bench checks the modules named by paths, compiles their benchmarks and runs
+// those the filter selects, one at a time, in module then source order.
+func Bench(ctx context.Context, opt *Options, paths []string) ([]BenchResult, []diag.Diagnostic, error) {
+	s, err := newSession(ctx, opt, modeBench)
+	if err != nil {
+		return nil, nil, err
+	}
+	var results []BenchResult
+	if err = s.compile(paths); err == nil && s.ok() && len(s.testModules()) > 0 {
+		results, err = s.bench()
+	}
+	return results, s.finish(), err
+}
+
+// DefaultTimeout is the timeout of a test when none is given.
+const DefaultTimeout = 30 * time.Second
+
 // Test checks the modules named by paths, compiles their tests and runs
-// them, returning one result per test in module then source order.
+// the selected ones, returning one result per test in module then source
+// order. A pure test whose result is cached is not run again.
 func Test(ctx context.Context, opt *Options, paths []string) ([]TestResult, []diag.Diagnostic, error) {
 	s, err := newSession(ctx, opt, modeTest)
 	if err != nil {
@@ -162,10 +223,7 @@ func Test(ctx context.Context, opt *Options, paths []string) ([]TestResult, []di
 	}
 	var results []TestResult
 	if err = s.compile(paths); err == nil && s.ok() && len(s.testModules()) > 0 {
-		bin := s.binPath("test")
-		if err = s.goBuild(testDir, bin); err == nil && s.ok() {
-			results, err = s.runTests(bin)
-		}
+		results, err = s.test()
 	}
 	return results, s.finish(), err
 }

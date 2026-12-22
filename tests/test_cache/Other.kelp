@@ -1,0 +1,7 @@
+Int one() {
+  1
+}
+
+oneIsOne[Test]() {
+  Test.assertEqual(1, one())
+}

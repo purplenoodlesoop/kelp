@@ -1,0 +1,70 @@
+/// Random numbers: `import Std.Random (Random)`, then `Random.between(1, 7)`.
+
+import Std.Array
+
+/// Choosing at random. Handle it with `run`, or with `runSeeded` in a test.
+effect Random {
+  /// A number from `start` up to but not including `end`, each as likely; always `start` when `end`
+  /// is not larger.
+  Int between(Int start, Int end),
+  /// A number from 0 up to but not including 1.
+  Float fraction()
+}
+
+/// Runs the action with the system's secure random numbers, which are fit for tokens and passwords.
+a run[Go, r](a fn[Random, r]() action) {
+  match action() {
+    Random.between(start, end) -> _secureBetween(start, end),
+    Random.fraction() -> _secureFraction()
+  }
+}
+
+/// Runs the action with numbers that follow from the seed: the same seed gives the same numbers in
+/// every version. Not for tokens and passwords.
+a runSeeded[r](Int seed, a fn[Random, r]() action) {
+  (result, _) = runState(_Seeded((seed, 0)), () -> match action() {
+    Random.between(start, end) -> State.modify((generator) -> {
+      _Seeded(state) = generator
+      (number, next) = _seededBetween(state, start, end)
+      (number, _Seeded(next))
+    }),
+    Random.fraction() -> State.modify((generator) -> {
+      _Seeded(state) = generator
+      (number, next) = _seededFraction(state)
+      (number, _Seeded(next))
+    })
+  })
+  result
+}
+
+/// One of the items, each as likely, `None` when there are none.
+Option<a> pick[Random](Array<a> items) {
+  Array.get(items, Random.between(0, Array.length(items)))
+}
+
+/// The items in a random order, every order as likely.
+Array<a> shuffle[Random](Array<a> items) {
+  // Fisher and Yates: each position in turn takes one of the items not yet placed.
+  count = Array.length(items)
+  positions = Functor.map(Array.range(0, count - 1), (index) -> Random.between(index, count))
+  _swapped(items, positions)
+}
+
+// The state of the seeded generator, a type of its own so that the action's
+// `State` effects are never taken for it.
+opaque type _Seeded((Int, Int))
+
+// Natives, in rt/random.go. The seeded ones give the number and the
+// generator's next state.
+
+Int _secureBetween[Go](Int start, Int end)
+
+Float _secureFraction[Go]()
+
+(Int, (Int, Int)) _seededBetween((Int, Int) state, Int start, Int end)
+
+(Float, (Int, Int)) _seededFraction((Int, Int) state)
+
+// The items with the one at each position i swapped with the one at
+// positions[i], for i from the first.
+Array<a> _swapped(Array<a> items, Array<Int> positions)

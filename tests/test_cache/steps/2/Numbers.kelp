@@ -1,0 +1,3 @@
+Int double(Int n) {
+  if n == 3 { 7 } else { n * 2 }
+}
