@@ -2,6 +2,8 @@
 #
 # Modules lie in layers of 50, and each imports four of the layer before it,
 # as programs do that grew over time: a few hubs, most modules used by few.
+# With SHAPE=flat each imports four of the lowest layer instead, and Main all: as
+# many modules, with next to nothing below each.
 set -euo pipefail
 dir=$1 count=$2 width=50
 mkdir -p "$dir"
@@ -17,6 +19,7 @@ for ((i = 0; i < count; i++)); do
     if ((layer > 0)); then
       for k in 0 7 19 31; do
         j=$(((layer - 1) * width + (i + k) % width))
+        if [ "${SHAPE:-}" = flat ]; then j=$((j % width)); fi
         echo "import $(module $j)"
         calls+=" + M$j.total(n - 1)"
       done
@@ -79,6 +82,7 @@ EOF
 done
 
 last=$(((count - 1) / width))
+if [ "${SHAPE:-}" = flat ]; then last=0; fi
 {
   echo 'import go "fmt" as Fmt'
   for ((i = last * width; i < count; i++)); do echo "import $(module $i)"; done
