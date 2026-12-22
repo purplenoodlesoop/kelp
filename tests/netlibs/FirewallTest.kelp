@@ -1,0 +1,153 @@
+// The kernel and `PacketRules.drops` decide the same: random rules are put in the kernel, random
+// packets are sent through it, and two counters around the rules say what became of each. It needs
+// root.
+
+import Lib.Firewall (Table)
+import Lib.PacketRules (Layer, PacketTest, Relation, Rule, Size)
+import Probe (Direction, Probe)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Random (Random)
+import Std.Test
+
+type Decision(Array<Rule> rules, Bytes packet, Bool isDropped)
+
+theKernelDecidesAsTheEvaluator[Test, Go]() {
+  Probe.use((probe) -> Foldable.forEach([Probe.Inbound, Probe.Outbound], (direction) -> {
+    (_, dropped) = runState(0, () -> Test.forAllWith(150, (Int seed) -> {
+      (rules, packets) = Random.runSeeded(seed, () -> (someRules(), somePackets()))
+      install(rules)
+      Foldable.forEach(packets, (packet) -> {
+        isDropped = !Probe.passes(probe, direction, packet)
+        if isDropped { State.update((count) -> count + 1) }
+        Test.assertEqual(
+          Decision(rules, packet, isDropped = evaluated(rules, packet)),
+          Decision(rules, packet, isDropped)
+        )
+      })
+    }))
+    // Both answers came up often, of 1,500.
+    Test.assert(dropped > 150 && dropped < 1350)
+  }))
+}
+
+// The probe makes the kernel track connections, so it puts these two together later.
+eachFragmentIsDecidedOnByItself[Test, Go]() {
+  laterFragment = PacketTest(
+    layer = NetworkHeader,
+    offset = 6,
+    size = TwoBytes,
+    mask = 0x1FFF,
+    relation = IsNot,
+    values = [0]
+  )
+  isToPort = PacketTest(
+    layer = TransportHeader,
+    offset = 2,
+    size = TwoBytes,
+    mask = 0xFFFF,
+    relation = Is,
+    values = [257]
+  )
+  body = Bytes.fromArray(Array.repeat(1, 16))
+  start = Probe.packet(5, 17, 0x2000, body)
+  end = Probe.packet(5, 17, 2, body)
+  Probe.use((probe) -> Foldable.forEach([[laterFragment], [isToPort]], (tests) -> {
+    rules = [Rule(tests)]
+    install(rules)
+    Foldable.forEach([start, end], (packet) ->
+      Test.assertEqual(!evaluated(rules, packet), Probe.passes(probe, Probe.Inbound, packet))
+    )
+  }))
+}
+
+aTableIsReplacedAndRemoved[Test, Go]() {
+  packet = Probe.packet(5, 17, 0, Bytes.fromArray([1, 1, 1, 1]))
+  passes = Probe.use((probe) -> {
+    passes = () -> Probe.passes(probe, Probe.Inbound, packet)
+    install([Rule(tests = [])])
+    refused = passes()
+    install([])
+    replaced = passes()
+    install([Rule(tests = [])])
+    sure(Firewall.run(() -> Firewall.remove("rules")))
+    removed = passes()
+    sure(Firewall.run(() -> Firewall.remove("rules")))
+    Array.repeat(refused, 1) ++ [replaced, removed]
+  })
+  Test.assertEqual([False, True, True], passes)
+}
+
+anotherInterfaceIsLeftAlone[Test, Go]() {
+  packet = Probe.packet(5, 17, 0, Bytes.fromArray([1, 1, 1, 1]))
+  drop = [Rule(tests = [])]
+  passes = Probe.use((probe) -> {
+    table =
+      Table(name = "rules", interface = "${Probe.interface}1", inbound = drop, outbound = drop)
+    sure(Firewall.run(() -> Firewall.replace(table)))
+    Functor.map([Probe.Inbound, Probe.Outbound], (direction) ->
+      Probe.passes(probe, direction, packet)
+    )
+  })
+  Test.assertEqual([True, True], passes)
+}
+
+anInterfaceNoKernelCanHaveIsAnError[Test, Go]() {
+  Foldable.forEach(["", "sixteen-letters-"], (interface) -> {
+    table = Table(name = "rules", interface, inbound = [], outbound = [])
+    match Firewall.run(() -> Firewall.replace(table)) {
+      Err(Firewall.FirewallFailed(...)) -> (),
+      else -> Test.assert(False)
+    }
+  })
+}
+
+install[Go](Array<Rule> rules) {
+  table = Table(name = "rules", interface = Probe.interface, inbound = rules, outbound = rules)
+  sure(Firewall.run(() -> Firewall.replace(table)))
+}
+
+sure(Result<Firewall.FirewallError, ()> result) {
+  match result {
+    Ok(()) -> (),
+    Err(error) -> unreachable(Firewall.errorMessage(error))
+  }
+}
+
+Bool evaluated(Array<Rule> rules, Bytes packet) {
+  PacketRules.drops(rules, (index) -> Bytes.get(packet, index))
+}
+
+// ---------------------------------------------------------------------------
+// Rules and packets whose numbers are few, so that they often meet
+
+Array<Rule> someRules[Random]() {
+  some(1, 4, () -> Rule(tests = some(0, 4, () -> PacketTest(
+    layer = one([NetworkHeader, TransportHeader]),
+    offset = Num.fromInt(Random.between(0, 32)),
+    size = one([OneByte, TwoBytes, FourBytes]),
+    mask = one([0xFFFFFFFF, 0xFFFFFFFF, 0x1FFF, 0xFF, 0x0F, 0xFFFF0000, 0]),
+    relation = one([Is, IsNot]),
+    values = some(0, 4, () -> one([0, 1, 2, 6, 17, 255, 256, 257, 0x01010101, 0x01000000]))
+  ))))
+}
+
+Array<Bytes> somePackets[Random]() {
+  some(10, 11, () -> Probe.packet(
+    Random.between(5, 16),
+    one([1, 6, 17, 255]),
+    one([0, 0, 0x4000, 0x2000, 1, 0x2002, 256]),
+    Bytes.fromArray(some(0, 40, () -> one([0, 1])))
+  ))
+}
+
+Array<a> some[Random](Int least, Int end, a fn[Random]() item) {
+  Functor.map(Array.range(0, Random.between(least, end)), (_) -> item())
+}
+
+a one[Random](Array<a> items) {
+  match Random.pick(items) {
+    Some(item) -> item,
+    None -> unreachable("there is something to pick from")
+  }
+}
