@@ -1,0 +1,25 @@
+/// 64-bit signed integers. Every other numeric type converts to and from `Int`; a float does so
+/// with `Float.fromInt` and `Float.truncate`.
+
+/// The number written in decimal, with an optional `-`. `None` for anything else, white space
+/// included, and for a number that does not fit.
+Option<Int> parse(String text) {
+  (value, ok) = _parse(text)
+  if ok { Some(value) } else { None }
+}
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<Int> divide(Int left, Int right) {
+  if right == 0 { None } else { Some(left / right) }
+}
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<Int> remainder(Int left, Int right) {
+  if right == 0 { None } else { Some(left % right) }
+}
+
+Int fromInt32(Int32 value)
+
+// Natives, in rt/int.go
+
+(Int, Bool) _parse(String)
