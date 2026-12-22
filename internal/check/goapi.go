@@ -26,6 +26,12 @@ func isGoOpaque(t types.Type) bool {
 	return con.Name.Module == types.GoModule
 }
 
+func isChan(t types.Type) bool {
+	h, _ := types.Spine(types.Zonk(t))
+	con, ok := h.(*types.Con)
+	return ok && types.IsChan(con.Name)
+}
+
 // goTypeOfValue reports whether a receiver of a selector has a Go type,
 // and which.
 func (c *checker) goTypeOfValue(t types.Type) (types.GoType, bool) {
@@ -256,6 +262,16 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 		c.handedOver(x, a.Span(), gv, rowOf(f), nil)
 		want = &types.Func{Params: want.Params, Result: want.Result, Effects: f.Effects}
 		return c.fits(x, a, ce, want, f)
+	case isChan(gv.Kelp) && isChan(z) && len(types.FreeMetas(z)) > 0:
+		// "c = Chan.make(1)" whose elements only this call fixes: a channel
+		// may be passed as either of its sides.
+		_, want := types.Spine(types.Zonk(gv.Kelp))
+		_, have := types.Spine(z)
+		if err := c.supply.Unify(want[0], have[0]); err != nil {
+			c.mismatch(a.Span(), gv.Kelp, t, err)
+			return ce
+		}
+		return c.goArgTyped(x, a, ce, t, gv)
 	case isGoOpaque(gv.Kelp) && isGoOpaque(z) && len(types.FreeMetas(z)) == 0:
 		if gt, ok := goTypeOf(z); ok {
 			if !types.Equal(z, gv.Kelp) && !c.cfg.Go.AssignableTo(gt, gv.Go) {

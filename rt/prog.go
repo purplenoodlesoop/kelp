@@ -23,7 +23,13 @@ type Error struct {
 	At Span
 }
 
-func (e *Error) Error() string { return e.Msg }
+// Error is what Go code sees that recovers the crash.
+func (e *Error) Error() string {
+	if e.At.File != "" {
+		return e.At.String() + ": " + e.Msg
+	}
+	return e.Msg
+}
 
 // RangeError is the failure of a numeric conversion whose value does not
 // fit in its target type.

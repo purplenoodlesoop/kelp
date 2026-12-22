@@ -105,6 +105,12 @@ func runKelpTests(t *testing.T, mods []*core.Module) ([]corpusResult, string) {
 		t.Fatalf("go build: %v\n%s\n%s", err, out, dump(dir))
 	}
 	r := run(t, bin)
+	return testResults(t, r), r.stderr
+}
+
+// testResults reads what a test binary printed.
+func testResults(t *testing.T, r result) []corpusResult {
+	t.Helper()
 	var res []corpusResult
 	for _, l := range strings.Split(strings.TrimSpace(r.stdout), "\n") {
 		if l == "" {
@@ -116,7 +122,7 @@ func runKelpTests(t *testing.T, mods []*core.Module) ([]corpusResult, string) {
 		}
 		res = append(res, x)
 	}
-	return res, r.stderr
+	return res
 }
 
 // TestCorpus runs every corpus program and requires every test to pass.

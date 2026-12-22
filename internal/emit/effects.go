@@ -39,7 +39,16 @@ func (f *tfn) async() string {
 			}
 		}
 	}
-	return ""
+	return f.around
+}
+
+// aroundFor returns the Async handler that the local function v may use from
+// the code around it.
+func (f *tfn) aroundFor(v *core.Var) string {
+	if !f.e.confined[v] {
+		return ""
+	}
+	return f.async()
 }
 
 // checkpoint ends a cancelled task here, in code that requires Async.
@@ -251,6 +260,9 @@ func (f *tfn) handler(label types.Type) string {
 			}
 		}
 	}
+	if headOf(label) == types.AsyncEffect && f.around != "" {
+		return f.around
+	}
 	f.e.fail("no handler in scope for %s", types.TypeString(label))
 	return ""
 }
@@ -382,6 +394,7 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 		eff.entries = append(eff.entries, &effEntry{label: label, key: e.labelKey(f.env, label), expr: name, lazy: z})
 	}
 	inner := f.sub(f.env, eff)
+	inner.around = f.around
 	if !aborts {
 		body := &block{}
 		inner.openScope(body)

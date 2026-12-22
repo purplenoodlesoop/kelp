@@ -1,0 +1,150 @@
+// State shared by tasks and by functions that Go calls.
+
+import Std.Task
+import go "example.org/t/help" as Help
+
+effect Users {
+  Int find(Int id),
+  add(Int id)
+}
+
+effect Counter {
+  Int next()
+}
+
+type Two<a>(a first, a second)
+
+times[Async, r](Int n, fn[Async, r]() action) {
+  _ = Task.all(numbers(n), n, (_) -> action())
+  ()
+}
+
+Array<Int> numbers(Int n) {
+  go = (k, items) -> if k == n { items } else { go(k + 1, items ++ [k]) }
+  go(0, [])
+}
+
+repeat[r](Int n, fn[r]() action) {
+  if n > 0 {
+    action()
+    repeat(n - 1, action)
+  }
+}
+
+// No update is lost.
+updatesFromTasks[Async, Test]() {
+  (_, total) = runState(0, () -> times(16, () -> repeat(500, () -> State.update((n) -> n + 1))))
+  Test.assertEqual(8000, total)
+}
+
+// Every task takes numbers of its own.
+modifyGivesEachNumberOnce[Async, Test]() {
+  (taken, next) = runState(0, () -> Task.all(numbers(8), 8, (_) -> {
+    take = (k, sum) -> if k == 0 { sum } else { take(k - 1, sum + State.modify((Int n) -> (n, n + 1))) }
+    take(200, 0)
+  }))
+  Test.assertEqual(1600, next)
+  Test.assertEqual(1599 * 800, arrayFold(taken, 0, (a, b) -> a + b))
+}
+
+// The arms of a handler share the state they keep.
+Int users[Async, Test](Int tasks) {
+  (_, count) = runState(0, () -> match times(tasks, () -> repeat(100, () -> {
+    Users.add(1)
+    Test.assert(Users.find(1) > 0)
+  })) {
+    Users.find(id) -> {
+      Int count = State.get()
+      count * id
+    },
+    Users.add(id) -> State.update((n) -> n + id)
+  })
+  count
+}
+
+stateBehindArms[Async, Test]() {
+  Test.assertEqual(800, users(8))
+}
+
+// Two levels: the arms of Counter perform Users, whose arms perform State.
+stateBehindTwoHandlers[Async, Test]() {
+  (_, count) = runState(0, () -> match (match times(8, () -> repeat(100, () -> {
+    _ = Counter.next()
+    ()
+  })) {
+    Counter.next() -> {
+      Users.add(2)
+      Users.find(1)
+    }
+  }) {
+    Users.find(id) -> id,
+    Users.add(id) -> State.update((n) -> n + id)
+  })
+  Test.assertEqual(1600, count)
+}
+
+// A cell whose type is a type variable, and one of several of one name.
+Two<a> bump[Async](a start, a fn(a) change) {
+  (_, end) = runState(start, () -> times(4, () -> repeat(50, () -> State.update(change))))
+  Two(first = start, second = end)
+}
+
+genericState[Async, Test]() {
+  two = bump(0, (n) -> n + 1)
+  Test.assertEqual(200, two.second)
+  words = bump(["a"], (w) -> if arrayLength(w) < 10 { w ++ ["b"] } else { w })
+  Test.assertEqual(10, arrayLength(words.second))
+}
+
+severalStates[Async, Test]() {
+  ((_, words), total) = runState(0, () -> runState("", () -> times(8, () -> repeat(20, () -> {
+    State.update((Int n) -> n + 1)
+    State.update((String s) -> s ++ "x")
+  }))))
+  Test.assertEqual(160, total)
+  Test.assertEqual(numbers(160), numbers(total))
+  Test.assertEqual(160, arrayLength(letters(words)))
+}
+
+// The number of characters is not in the library yet: compare with a text
+// built the same way.
+Array<Int> letters(String text) {
+  go = (n, built) -> if built == text { numbers(n) } else { go(n + 1, built ++ "x") }
+  go(0, "")
+}
+
+// A state made before the tasks and used by the parent and the children.
+sharedWithTheParent[Async, Test]() {
+  (_, total) = runState(1, () -> {
+    State.update((n) -> n + 1)
+    Task.scope(() -> {
+      _ = Task.spawn(() -> repeat(300, () -> State.update((n) -> n + 1)))
+      repeat(300, () -> State.update((n) -> n + 1))
+    })
+    State.update((n) -> n * 2)
+  })
+  Test.assertEqual(1204, total)
+}
+
+// Go calls the function from many goroutines at once.
+fromGoroutines[Go, Test]() {
+  (_, total) = runState(0, () -> Help.Each(16, (i) -> repeat(100, () -> State.update((n) -> n + i))))
+  Test.assertEqual(12000, total)
+}
+
+armsFromGoroutines[Go, Test]() {
+  (_, total) = runState(0, () -> match Help.Each(16, (i) -> Users.add(i)) {
+    Users.find(id) -> id,
+    Users.add(id) -> State.update((n) -> n + id)
+  })
+  Test.assertEqual(120, total)
+}
+
+// A crash in the change leaves the value as it was.
+crashInUpdate[Async, Test]() {
+  (_, value) = runState(5, () -> {
+    r = Task.attempt(() -> State.update((n) -> n / 0))
+    Test.assertEqual(True, match r { Err(_) -> True, Ok(_) -> False })
+  })
+  Test.assertEqual(5, value)
+}

@@ -158,6 +158,11 @@ func N_Std_Task__timeout[D, A, B any](a *H_Async, ctx *Ctx, duration D, action f
 	defer timer.Stop()
 	r, failed := attempt(func() A { return run(s, ctx, action) })
 	if failed == nil {
+		if context.Cause(s.async.ctx) == error(over) {
+			// The time was up before the action had ended, though it did not
+			// notice.
+			return none()
+		}
 		return some(r)
 	}
 	if c, ok := failed.(*cancellation); ok && c.cause == error(over) {
@@ -228,8 +233,8 @@ func (j joined) Value(key any) any {
 // openJoined starts a scope that is cancelled with either context.
 func openJoined(inner, outer context.Context) *scope {
 	s := open(joined{inner, outer})
-	stop := context.AfterFunc(outer, func() { s.cancel(context.Cause(outer)) })
 	cancel := s.cancel
+	stop := context.AfterFunc(outer, func() { cancel(context.Cause(outer)) })
 	s.cancel = func(cause error) { stop(); cancel(cause) }
 	return s
 }

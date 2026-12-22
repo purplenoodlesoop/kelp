@@ -1,0 +1,466 @@
+// Scopes, tasks and how they end.
+
+import Std.Task
+import Std.Time
+import go "example.org/t/help" as Help
+
+effect Users {
+  Int find(Int id)
+}
+
+type Problem = Missing(Int) | Broken
+
+effect Exit {
+  a leave(Int code)
+}
+
+// Long enough that a test that waits for it is seen to hang.
+pause[Async]() {
+  Task.sleep(Time.minutes(10))
+}
+
+moment[Async]() {
+  Task.sleep(Time.milliseconds(3))
+}
+
+Array<Int> numbers(Int n) {
+  go = (k, items) -> if k == n { items } else { go(k + 1, items ++ [k]) }
+  go(0, [])
+}
+
+String crashOf[Async, r](fn[Async, r]() action) {
+  match Task.attempt(action) {
+    Ok(_) -> "no crash",
+    Err(crash) -> crash.message
+  }
+}
+
+scopeWaitsForItsTasks[Async, Test]() {
+  (_, done) = runState(0, () -> Task.scope(() -> {
+    _ = Task.spawn(() -> {
+      moment()
+      _ = Task.spawn(() -> {
+        moment()
+        State.update((n) -> n + 1)
+      })
+      State.update((n) -> n + 1)
+    })
+    State.update((n) -> n + 1)
+  }))
+  Test.assertEqual(3, done)
+}
+
+awaitGivesTheResult[Async, Test]() {
+  t = Task.scope(() -> {
+    a = Task.spawn(() -> {
+      moment()
+      "a"
+    })
+    b = Task.spawn(() -> Task.await(a) ++ "b")
+    Test.assertEqual("ab", Task.await(b))
+    Test.assertEqual("ab", Task.await(b))
+    b
+  })
+  // Also when its scope has ended.
+  Test.assertEqual("ab", Task.await(t))
+}
+
+// main and a test run in a scope.
+spawnInTheScopeOfTheTest[Async, Test]() {
+  t = Task.spawn(() -> 5)
+  Test.assertEqual(5, Task.await(t))
+}
+
+failureCancelsTheSiblings[Async, Test]() {
+  r = try(() -> Task.scope(() -> {
+    _ = Task.spawn(() -> pause())
+    _ = Task.spawn(() -> {
+      moment()
+      fail("broken")
+    })
+    pause()
+    "finished"
+  }))
+  Test.assertEqual(Err("broken"), r)
+}
+
+bodyFailureCancelsTheTasks[Async, Test]() {
+  r = try(() -> Task.scope(() -> {
+    _ = Task.spawn(() -> pause())
+    if True { fail("body") } else { "" }
+  }))
+  Test.assertEqual(Err("body"), r)
+}
+
+awaitRaisesTheFailure[Async, Test]() {
+  r = try(() -> Task.scope(() -> {
+    t = Task.spawn(() -> {
+      moment()
+      if True { fail("task") } else { 1 }
+    })
+    Task.await(t)
+  }))
+  Test.assertEqual(Err("task"), r)
+}
+
+// The first failure is the one that counts, whatever the others do when they
+// are cancelled.
+firstFailureWins[Async, Test]() {
+  r = try(() -> Task.scope(() -> {
+    _ = Task.spawn(() -> using(() -> (), (_) -> fail("late"), (_) -> pause()))
+    _ = Task.spawn(() -> using(() -> (), (_) -> unreachable("later"), (_) -> pause()))
+    moment()
+    fail("first")
+  }))
+  Test.assertEqual(Err("first"), r)
+}
+
+abortReachesItsMatchThroughScopes[Async, Test]() {
+  code = match Task.scope(() -> Task.scope(() -> {
+    t = Task.spawn(() -> {
+      _ = Task.spawn(() -> {
+        moment()
+        Exit.leave(7)
+      })
+      pause()
+    })
+    Task.await(t)
+    0
+  })) {
+    Exit.leave(code) -> abort code
+  }
+  Test.assertEqual(7, code)
+}
+
+// The value of an abort is worked out in the arm, in the task.
+abortFromManyTasks[Async, Test]() {
+  codes = Task.all(numbers(50), 10, (i) -> match Task.scope(() -> {
+    _ = Task.all(numbers(8), 8, (_) -> Exit.leave(i))
+    0
+  }) {
+    Exit.leave(code) -> abort code + 1
+  })
+  Test.assertEqual(Task.all(numbers(50), 1, (i) -> i + 1), codes)
+}
+
+// An abort whose value is a tail call, taken by one of several tasks.
+Int retry[Async](Int n) {
+  match Task.all(numbers(4), 4, (i) -> if n > 0 { Exit.leave(n) } else { i }) {
+    Exit.leave(code) -> abort retry(code - 1),
+    else items -> arrayLength(items)
+  }
+}
+
+abortWithATailCall[Async, Test]() {
+  Test.assertEqual(4, retry(200))
+}
+
+abortInsideTheScopeOfTheTask[Async, Test]() {
+  message = crashOf(() -> Task.scope(() -> {
+    _ = try(() -> {
+      t = Task.spawn(() -> if True { fail("x") } else { 1 })
+      Task.await(t)
+    })
+    pause()
+  }))
+  Test.assertEqual("a task aborted to a match that is inside the task's own scope: write the match around the scope, or inside the task", message)
+}
+
+aMatchInsideTheTask[Async, Test]() {
+  r = Task.scope(() -> Task.await(Task.spawn(() -> try(() -> if True { fail("x") } else { 1 }))))
+  Test.assertEqual(Err("x"), r)
+}
+
+handlerThatHasFinished[Async, Test]() {
+  message = crashOf(() -> Task.scope(() -> {
+    t = match Task.spawn(() -> {
+      moment()
+      Users.find(1)
+    }) {
+      Users.find(id) -> id
+    }
+    _ = Task.await(t)
+    ()
+  }))
+  Test.assertEqual("an operation of Users was performed after its handler had finished", message)
+}
+
+stateThatHasFinished[Async, Test]() {
+  message = crashOf(() -> Task.scope(() -> {
+    (t, _) = runState(0, () -> Task.spawn(() -> {
+      moment()
+      State.update((n) -> n + 1)
+    }))
+    Task.await(t)
+  }))
+  Test.assertEqual("an operation of State was performed after its handler had finished", message)
+}
+
+crashFailsTheTask[Async, Test]() {
+  crash = match Task.attempt(() -> Task.scope(() -> {
+    _ = Task.spawn(() -> pause())
+    _ = Task.spawn(() -> {
+      moment()
+      unreachable("here")
+    })
+    pause()
+  })) {
+    Ok(_) -> Task.Crash(message = "", location = ""),
+    Err(crash) -> crash
+  }
+  Test.assertEqual("here", crash.message)
+  Test.assertEqual("Main.kelp:204:7", crash.location)
+}
+
+everyKindOfCrash[Async, Go, Test]() {
+  zero = arrayLength(numbers(0))
+  Test.assertEqual("integer divide by zero", crashOf(() -> {
+    _ = 1 / zero
+    ()
+  }))
+  Test.assertEqual("panic: from Go", crashOf(() -> Help.Panic("from Go")))
+  Test.assertEqual("panic: an error", crashOf(() -> Help.PanicError("an error")))
+  Test.assertEqual("a Go function ended the goroutine of the task (runtime.Goexit)", crashOf(() -> Help.Exit()))
+  Test.assertEqual("a Go function ended the goroutine of the task (runtime.Goexit)", crashOf(() -> Task.scope(() -> {
+    _ = Task.spawn(() -> Help.Exit())
+    pause()
+  })))
+}
+
+attemptPassesFailuresOn[Async, Test]() {
+  r = try(() -> Task.attempt(() -> if True { fail("through") } else { 1 }))
+  Test.assertEqual("through", match r { Err(e) -> e, Ok(_) -> "" })
+  code = match Task.attempt(() -> {
+    Exit.leave(3)
+    ()
+  }) {
+    Exit.leave(code) -> abort code,
+    else -> 0
+  }
+  Test.assertEqual(3, code)
+  Test.assertEqual("ok", match Task.attempt(() -> "ok") { Ok(v) -> v, Err(_) -> "" })
+}
+
+// attempt waits for what its action spawned, and catches its crashes.
+attemptIsAScope[Async, Test]() {
+  message = crashOf(() -> {
+    _ = Task.spawn(() -> {
+      moment()
+      unreachable("in the task of an attempt")
+    })
+    ()
+  })
+  Test.assertEqual("in the task of an attempt", message)
+}
+
+allKeepsTheOrder[Async, Test]() {
+  Test.assertEqual(numbers(100), Task.all(numbers(100), 7, (n) -> {
+    if n % 3 == 0 { Task.sleep(Time.milliseconds(1)) }
+    n
+  }))
+  Array<Int> none = []
+  Test.assertEqual(none, Task.all(none, 3, (n) -> n))
+}
+
+allRunsAtMostSoManyAtOnce[Async, Test]() {
+  most = (limit) -> {
+    (_, (_, seen)) = runState((0, 0), () -> Task.all(numbers(30), limit, (_) -> {
+      State.update(((Int, Int) s) -> {
+        (now, seen) = s
+        (now + 1, if now + 1 > seen { now + 1 } else { seen })
+      })
+      Task.sleep(Time.milliseconds(1))
+      State.update(((Int, Int) s) -> {
+        (now, seen) = s
+        (now - 1, seen)
+      })
+    }))
+    seen
+  }
+  Test.assert(most(4) <= 4)
+  Test.assertEqual(1, most(1))
+  Test.assertEqual(1, most(0))
+  Test.assertEqual(1, most(-5))
+}
+
+// With a limit of 1 the items after a failure are never started.
+allStopsAtTheFirstFailure[Async, Test]() {
+  (r, started) = runState(0, () -> try(() -> Task.all(numbers(10), 1, (n) -> {
+    State.update((k) -> k + 1)
+    if n == 3 { fail(n) }
+  })))
+  Test.assertEqual(3, match r { Err(n) -> n, Ok(_) -> -1 })
+  Test.assertEqual(4, started)
+}
+
+raceGivesTheFirst[Async, Test]() {
+  Test.assertEqual("fast", Task.race(() -> {
+    pause()
+    "slow"
+  }, () -> "fast"))
+  Test.assertEqual("fast", Task.race(() -> {
+    moment()
+    "fast"
+  }, () -> {
+    pause()
+    "slow"
+  }))
+}
+
+raceEndsWithTheFirstFailure[Async, Test]() {
+  r = try(() -> Task.race(() -> if True { fail("lost") } else { 1 }, () -> {
+    pause()
+    2
+  }))
+  Test.assertEqual(Err("lost"), r)
+  Test.assertEqual("crashed", crashOf(() -> {
+    _ = Task.race(() -> if True { unreachable("crashed") } else { 1 }, () -> {
+      pause()
+      2
+    })
+    ()
+  }))
+}
+
+// What the loser of a race ends with does not matter, and the match it
+// aborted to still works.
+raceDropsTheLoser[Async, Test]() {
+  r = try(() -> {
+    n = Task.race(() -> 1, () -> using(() -> (), (_) -> fail("loser"), (_) -> {
+      pause()
+      2
+    }))
+    if n == 1 { fail("winner") } else { "" }
+  })
+  Test.assertEqual(Err("winner"), r)
+}
+
+timeoutGivesNone[Async, Test]() {
+  Test.assertEqual(None, Task.timeout(Time.milliseconds(5), () -> {
+    pause()
+    1
+  }))
+  Test.assertEqual(Some(1), Task.timeout(Time.minutes(1), () -> {
+    moment()
+    1
+  }))
+  Test.assertEqual(None, Task.timeout(Time.milliseconds(0), () -> 1))
+  Test.assertEqual(None, Task.timeout(Time.milliseconds(-1), () -> 1))
+}
+
+// The outer time is up first, then the inner one.
+nestedTimeouts[Async, Test]() {
+  nested = (outer, inner) -> Task.timeout(Time.milliseconds(outer), () -> Task.timeout(Time.milliseconds(inner), () -> {
+    pause()
+    1
+  }))
+  Test.assertEqual(None, nested(5, 60000))
+  Test.assertEqual(Some(None), nested(60000, 5))
+}
+
+// A time limit reaches the tasks of the action and leaves the others alone.
+timeoutReachesTheTasksInside[Async, Test]() {
+  (r, count) = runState(0, () -> Task.scope(() -> {
+    other = Task.spawn(() -> {
+      Task.sleep(Time.milliseconds(30))
+      State.update((n) -> n + 1)
+    })
+    r = Task.timeout(Time.milliseconds(5), () -> Task.scope(() -> {
+      _ = Task.spawn(() -> {
+        pause()
+        State.update((n) -> n + 100)
+      })
+      ()
+    }))
+    Task.await(other)
+    r
+  }))
+  Test.assertEqual(None, r)
+  Test.assertEqual(1, count)
+}
+
+timeoutPassesFailuresOn[Async, Test]() {
+  Test.assertEqual(Err("no"), try(() -> Task.timeout(Time.minutes(1), () -> if True { fail("no") } else { 1 })))
+}
+
+// A handler's arms are cancelled with the task that performs the operation,
+// although the match is written outside.
+timeoutReachesTheArms[Async, Go, Test]() {
+  r = match Task.timeout(Time.milliseconds(5), () -> Users.find(1)) {
+    Users.find(id) -> {
+      pause()
+      id
+    }
+  }
+  Test.assertEqual(None, r)
+  inGo = match Task.timeout(Time.milliseconds(5), () -> Users.find(1)) {
+    Users.find(_) -> Help.BlockValue()
+  }
+  Test.assertEqual(None, inGo)
+}
+
+// The same through a function that does not require Async itself, and with
+// one handler behind another.
+Int throughUsers[Users](Int id) {
+  Users.find(id) + 1
+}
+
+timeoutReachesArmsBehindArms[Async, Test]() {
+  r = match (match Task.timeout(Time.milliseconds(5), () -> throughUsers(1)) {
+    Users.find(id) -> Exit.leave(id)
+  }) {
+    Exit.leave(code) -> {
+      if code == 1 { pause() }
+      abort Some(0)
+    }
+  }
+  Test.assertEqual(None, r)
+}
+
+// An arm starts tasks where its match is written, so they outlive the scope
+// that performed the operation.
+armsSpawnWhereTheyAreWritten[Async, Test]() {
+  (_, count) = runState(0, () -> Task.scope(() -> match Task.scope(() -> Users.find(1)) {
+    Users.find(id) -> {
+      _ = Task.spawn(() -> {
+        moment()
+        State.update((n) -> n + 1)
+      })
+      id
+    }
+  }))
+  Test.assertEqual(1, count)
+}
+
+deepScopes[Async, Test]() {
+  nest = (n) -> if n == 0 { 0 } else { Task.scope(() -> Task.await(Task.spawn(() -> nest(n - 1))) + 1) }
+  Test.assertEqual(200, nest(200))
+}
+
+manyTasks[Async, Test]() {
+  (_, total) = runState(0, () -> Task.scope(() -> {
+    go = (n) -> if n > 0 {
+      _ = Task.spawn(() -> State.update((k) -> k + 1))
+      go(n - 1)
+    }
+    go(5000)
+  }))
+  Test.assertEqual(5000, total)
+}
+
+withAGoContext[Async, Go, Test]() {
+  Test.assertEqual("ann", Task.withContext(Help.WithName("ann"), () -> Help.Name()))
+}
+
+nothingIsLeft[Async, Go, Test]() {
+  before = Help.Goroutines()
+  _ = Task.all(numbers(20), 20, (n) -> Task.timeout(Time.milliseconds(1), () -> Task.race(() -> pause(), () -> {
+    _ = Task.attempt(() -> {
+      _ = Task.spawn(() -> pause())
+      Task.sleep(Time.milliseconds(n))
+      unreachable("x")
+    })
+    pause()
+  })))
+  Test.assert(Help.Settled(before))
+}

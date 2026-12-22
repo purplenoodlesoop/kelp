@@ -38,6 +38,8 @@ type emitter struct {
 
 	natives map[types.QName]bool // the natives this module declares
 
+	confined map[*core.Var]bool // see confined.go
+
 	crosses bool // the module passes Go a function that performs effects
 
 	used   map[*core.Var]bool
@@ -55,6 +57,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		dataKeyed: map[types.QName][]bool{}, classLabelled: map[types.QName]bool{},
 		natives: map[types.QName]bool{},
 		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{},
+		confined: map[*core.Var]bool{},
 	}
 	for _, d := range m.Defs {
 		if d.Native {
@@ -109,6 +112,7 @@ func (e *emitter) module() []byte {
 	e.countUses()
 	e.computeDataKeys()
 	e.collectFuns()
+	e.findConfined()
 	e.liftLocals()
 	e.eraseFuncs()
 	e.findGroups()
