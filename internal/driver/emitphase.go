@@ -233,7 +233,7 @@ func (s *session) saveCache() error {
 		return nil
 	}
 	c := s.cache
-	dirty := c.Exe != s.stamp && s.stamp.Hash != ""
+	dirty := c.Exe != s.stamp && s.stamp.Hash != "" || s.goLearned
 	if s.stamp.Hash != "" {
 		c.Exe = s.stamp
 	}

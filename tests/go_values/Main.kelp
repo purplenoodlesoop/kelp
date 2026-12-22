@@ -1,0 +1,171 @@
+// Go structs and interfaces made in Kelp, changes through pointers, nil, and
+// fixed-size arrays and unnamed structs.
+
+import Std.Go
+import go "bytes" as Bytes
+import go "errors" as Errors
+import go "fmt" as Fmt
+import go "io" as Io
+import go "net/http" as Http
+import go "net/url" as Url
+import go "sort" as Sort
+import go "strings" as Strings
+import go "sync" as Sync
+import go "time" as Time
+
+structsByValue[Test, Go]() {
+  empty = Url.URL()
+  Test.assertEqual("", empty.Host)
+  url = Url.URL(Scheme = "https", Host = "example.com", Path = "/a")
+  Test.assertEqual("https://example.com/a", url.String())
+  other = Url.URL(...url, Path = "/b", ForceQuery = True)
+  Test.assertEqual("https://example.com/b?", other.String())
+  Test.assertEqual("/a", url.Path)
+}
+
+type Place(String Host, String Path)
+
+structsFromProducts[Test, Go]() {
+  place = Place(Host = "a.org", Path = "/x")
+  url = Url.URL(...place, Scheme = "http")
+  Test.assertEqual("http://a.org/x", url.String())
+}
+
+// Reading a field of a struct held by value needs no Go.
+String hostOf(Url.URL url) {
+  url.Host
+}
+
+fieldsArePure[Test]() {
+  Test.assertEqual("h", hostOf(Url.URL(Host = "h")))
+}
+
+structsWithLocks[Test, Go]() {
+  server = Http.Server(Addr = ":8080", MaxHeaderBytes = 10)
+  Test.assertEqual(":8080", server.Addr)
+  Go.update(server, (Addr = ":9090", ReadTimeout = Time.Duration(5)))
+  Test.assertEqual(":9090", server.Addr)
+  Test.assertEqual("5ns", server.ReadTimeout.String())
+  changes = (Addr = ":1", MaxHeaderBytes = 3)
+  Go.update(server, changes)
+  Test.assertEqual(3, server.MaxHeaderBytes)
+  group = Sync.WaitGroup()
+  group.Add(1)
+  group.Done()
+  group.Wait()
+}
+
+interfaces[Test, Go]() {
+  writer = Io.Writer(Write = (bytes) -> {
+    _ = Go.bytesToString(bytes)
+    7
+  })
+  count = match try(() -> writer.Write(Go.stringToBytes("abc"))) {
+    Ok(n) -> n,
+    Err(_) -> -1
+  }
+  Test.assertEqual(7, count)
+}
+
+failingWriter[Test, Go]() {
+  writer = Io.Writer(Write = (_) -> fail(Errors.New("full")))
+  Test.assertEqual("full", match try(() -> Fmt.Fprint(writer, "x")) {
+    Ok(_) -> "written",
+    Err(e) -> Go.errorMessage(e)
+  })
+}
+
+type Cell(Go.Slice<Go.Int> items)
+
+sorting[Test, Go]() {
+  cell = Cell(items = Go.arrayToSlice(Functor.map([3, 1, 2], Go.fromInt)))
+  at = (i) -> getOr(Go.sliceGet(cell.items, i), Go.fromInt(0))
+  Sort.Sort(
+    Sort.Interface(
+      Len = () -> Go.sliceLength(cell.items),
+      Less = (i, j) -> Go.toInt(at(i)) < Go.toInt(at(j)),
+      Swap = (i, j) -> {
+        (a, b) = (at(i), at(j))
+        _ = Go.sliceSet(cell.items, i, b)
+        _ = Go.sliceSet(cell.items, j, a)
+        ()
+      }
+    )
+  )
+  Test.assertEqual([1, 2, 3], Functor.map(Go.sliceToArray(cell.items), Go.toInt))
+}
+
+nil[Test, Go]() {
+  request = Go.ptr(Http.Request(Method = "GET"))
+  Test.assertEqual("none", match Go.optional(request.URL) {
+    Some(_) -> "some",
+    None -> "none"
+  })
+  Go.update(request, (URL = Go.ptr(Url.URL(Host = "x"))))
+  Test.assertEqual("x", match Go.optional(request.URL) {
+    Some(url) -> url.Host,
+    None -> "none"
+  })
+  Go.update(request, (URL = Go.nil))
+  Test.assertEqual(True, Go.optional(request.URL) |> isNone)
+  made = match try(() -> Http.NewRequest("GET", "http://h/", Go.nil)) {
+    Ok(r) -> r.Method,
+    Err(e) -> Go.errorMessage(e)
+  }
+  Test.assertEqual("GET", made)
+}
+
+// Each branch of an argument is an argument: a Go value, or nil.
+nilInBranches[Test, Go]() {
+  body = (
+    present
+  ) -> match try(
+    () -> Http.NewRequest(
+      "POST",
+      "http://h/",
+      if present { Strings.NewReader("abc") } else { Go.nil }
+    )
+  ) {
+    Ok(request) -> request.ContentLength,
+    Err(_) -> -1
+  }
+  Test.assertEqual(3, body(True))
+  Test.assertEqual(0, body(False))
+  url = Url.URL(Host = "h", User = Url.User("me"))
+  same = Url.URL(Host = "h", User = match url.User {
+    Some(user) -> user,
+    None -> Go.nil
+  })
+  Test.assertEqual("//me@h", same.String())
+}
+
+Bool isNone(Option<a> option) {
+  match option {
+    Some(_) -> False,
+    None -> True
+  }
+}
+
+conversions[Test, Go]() {
+  Test.assertEqual("1.5s", Time.Duration(1500000000).String())
+  names = Sort.StringSlice(Go.arrayToSlice(["b", "a"]))
+  names.Sort()
+  Test.assertEqual("b", getOr(Go.sliceGet(Go.arrayToSlice(["b"]), 0), ""))
+  header = Http.Header(Go.arrayToMap([("A", Go.arrayToSlice(["1"]))]))
+  Test.assertEqual("1", header.Get("A"))
+}
+
+// A method of a value that writes to it writes to a copy.
+copies[Test, Go]() {
+  buffer = Bytes.Buffer()
+  match try(() -> buffer.WriteString("lost")) {
+    Ok(n) -> Test.assertEqual(4, n),
+    Err(_) -> Test.assert(False)
+  }
+  Test.assertEqual(0, buffer.Len())
+  kept = Go.ptr(buffer)
+  match try(() -> kept.WriteString("kept")) {
+    Ok(_) -> Test.assertEqual("kept", kept.String()),
+    Err(_) -> Test.assert(False)
+  }
+}

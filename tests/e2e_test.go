@@ -132,6 +132,9 @@ type testCase struct {
 	Project string   `json:"project,omitempty"`
 	Command string   `json:"command"`
 	Args    []string `json:"args,omitempty"`
+	// NeedsC is set on a case whose Go packages use cgo. It is skipped where
+	// there is no C compiler, except in the flake's checks, which have one.
+	NeedsC  bool     `json:"needsC,omitempty"`
 	Flags   []string `json:"flags,omitempty"`
 	Lib     string   `json:"lib,omitempty"`
 	GoMod   string   `json:"gomod,omitempty"`
@@ -173,6 +176,11 @@ func runCase(t *testing.T, dir string) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
 		t.Fatalf("%s: %v", path, err)
+	}
+	if c.NeedsC && os.Getenv("KELP_E2E_CC") != "required" {
+		if _, err := exec.LookPath("cc"); err != nil {
+			t.Skip("no C compiler on PATH")
+		}
 	}
 	src := dir
 	if c.Project != "" {

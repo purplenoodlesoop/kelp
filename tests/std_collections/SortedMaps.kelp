@@ -1,0 +1,218 @@
+// Every function of Std.SortedMap, with the edges its documentation promises, and
+// random operations against a plain list.
+
+import Std.Array
+import Std.SortedMap (SortedMap)
+import Model (Clash, Step)
+
+SortedMap<k, Int> change[Ord<k>](SortedMap<k, Int> map, Step<k> step) {
+  match step {
+    Insert(key, value) -> SortedMap.insert(map, key, value),
+    Remove(key) -> SortedMap.remove(map, key),
+    Toggle(key) -> SortedMap.update(map, key, Model.toggled),
+    Keep(remainder) -> SortedMap.filter(map, (_, value) -> Model.keeps(remainder, value)),
+    Join(from) -> map ++ SortedMap.fromArray(Model.joined(from))
+  }
+}
+
+random[Test, Ord<k>](Int count, Int grow, k fn(Int) makeKey) {
+  Foldable.forEach(Array.range(0, 4), (seed) -> {
+    all = Model.steps(seed, count, grow, makeKey) ++
+      Model.steps(seed + 100, count, 10 - grow, makeKey)
+    Model.follows(
+      Empty.empty(),
+      (map, step) -> change(map, step),
+      SortedMap.toArray,
+      (list) -> Array.sort(list, (entry) -> {
+        (key, _) = entry
+        key
+      }),
+      all
+    )
+  })
+}
+
+randomFewKeys[Test]() {
+  random(400, 6, (n) -> n % 12)
+}
+
+randomManyKeys[Test]() {
+  random(1200, 9, (n) -> n % 700)
+}
+
+randomTextKeys[Test]() {
+  random(300, 8, (n) -> Show.show(n % 90))
+}
+
+randomCollidingKeys[Test]() {
+  random(400, 7, (n) -> Clash(n % 60))
+}
+
+fromArrayLetsTheLastValueWin[Test]() {
+  map = SortedMap.fromArray([(1, "a"), (2, "b"), (1, "c")])
+  Test.assertEqual([(1, "c"), (2, "b")], SortedMap.toArray(map))
+  SortedMap<Int, Int> none = SortedMap.fromArray([])
+  Test.assertEqual([], SortedMap.toArray(none))
+}
+
+lengthAndIsEmpty[Test]() {
+  SortedMap<Int, Int> none = Empty.empty()
+  Test.assertEqual(0, SortedMap.length(none))
+  Test.assert(SortedMap.isEmpty(none))
+  one = SortedMap.insert(none, 1, 1)
+  Test.assertEqual(1, SortedMap.length(one))
+  Test.assert(!SortedMap.isEmpty(one))
+  Test.assert(SortedMap.isEmpty(SortedMap.remove(one, 1)))
+}
+
+missingKeys[Test]() {
+  SortedMap<Int, Int> none = Empty.empty()
+  Test.assertEqual(None, SortedMap.get(none, 1))
+  Test.assert(!SortedMap.contains(none, 1))
+  Test.assertEqual(none, SortedMap.remove(none, 1))
+  map = SortedMap.fromArray([(1, "a")])
+  Test.assertEqual(None, SortedMap.get(map, 2))
+  Test.assertEqual(Some("a"), SortedMap.get(map, 1))
+  Test.assert(SortedMap.contains(map, 1))
+  Test.assertEqual(map, SortedMap.remove(map, 2))
+}
+
+updateAddsChangesAndRemoves[Test]() {
+  add = (Option<Int> n) -> Some(getOr(n, 0) + 1)
+  map = SortedMap.update(SortedMap.update(Empty.empty(), "a", add), "a", add)
+  Test.assertEqual([("a", 2)], SortedMap.toArray(map))
+  Test.assertEqual([], SortedMap.toArray(SortedMap.update(map, "a", (_) -> None)))
+  Test.assertEqual(map, SortedMap.update(map, "b", (_) -> None))
+  Test.assertEqual(Err("no"), try(() -> SortedMap.update(map, "a", (_) -> fail("no"))))
+}
+
+mapsAsValues[Test]() {
+  map = SortedMap.fromArray([(2, 20), (1, 10), (3, 30)])
+  Test.assertEqual(SortedMap.fromArray([(1, 11), (2, 21), (3, 31)]), Functor.map(map, (n) -> n + 1))
+  Test.assertEqual(60, Foldable.sum(map))
+  Test.assertEqual(SortedMap.values(map), Foldable.fold(map, [], (seen, n) -> seen ++ [n]))
+  Test.assertEqual(Some(30), Foldable.find(map, (n) -> n > 20))
+  Test.assertEqual(None, Foldable.find(map, (n) -> n > 30))
+  Test.assert(Foldable.any(map, (n) -> n == 10) && !Foldable.any(map, (n) -> n == 11))
+  Test.assert(Foldable.all(map, (n) -> n > 9) && !Foldable.all(map, (n) -> n > 10))
+  Test.assertEqual(Some(map), Traversable.traverse(map, (n) -> Some(n)))
+  Test.assertEqual(None, Traversable.traverse(map, (n) -> if n == 20 { None } else { Some(n) }))
+}
+
+// The same through a function that knows the collection only as a Functor.
+f<Int> doubled[Functor<f>, Foldable<f>](f<Int> values) {
+  Functor.map(values, (n) -> n * 2)
+}
+
+mapsBehindAClass[Test]() {
+  many = SortedMap.fromArray(Functor.map(Array.range(0, 100), (n) -> (n, n)))
+  twice = doubled(SortedMap.insert(many, 100, 100))
+  Test.assertEqual(Some(200), SortedMap.get(twice, 100))
+  Test.assertEqual(Some(14), SortedMap.get(SortedMap.insert(twice, 101, 0), 7))
+}
+
+equalityAndHashes[Test]() {
+  map = SortedMap.fromArray([(1, "a"), (2, "b")])
+  same = SortedMap.insert(
+    SortedMap.remove(SortedMap.fromArray([(2, "b"), (3, "c"), (1, "x")]), 3),
+    1,
+    "a"
+  )
+  Test.assert(map == same)
+  Test.assertEqual(map, same)
+  Test.assertEqual(Hash.hash(map, 5), Hash.hash(same, 5))
+  Test.assert(map != SortedMap.insert(map, 2, "c"))
+  Test.assert(map != SortedMap.insert(map, 3, "c"))
+  Test.assert(map != SortedMap.fromArray([(1, "a"), (3, "b")]))
+  Test.assertNotEqual(map, SortedMap.insert(map, 2, "c"))
+}
+
+showsItsEntries[Test]() {
+  Test.assertEqual("SortedMap.fromArray([(1, \"a\")])", Show.show(SortedMap.fromArray([(1, "a")])))
+}
+
+// Many versions of one map that is about to outgrow its storage.
+versionsOfOneMap[Test]() {
+  Foldable.forEach([5, 6, 7, 47, 48, 49, 95, 96, 97, 768, 769], (count) -> {
+    base = Foldable.fold(
+      Array.range(0, count),
+      Empty.empty(),
+      (map, n) -> SortedMap.insert(map, n, n)
+    )
+    versions = Functor.map(Array.range(0, 40), (n) -> SortedMap.insert(base, 1000 + n, n))
+    fewer = Functor.map(Array.range(0, 5), (n) -> SortedMap.remove(base, n))
+    Test.assertEqual(Array.range(0, count), SortedMap.keys(base))
+    Foldable.forEach(Array.indexed(versions), (one) -> {
+      (n, version) = one
+      Test.assertEqual(Array.range(0, count) ++ [1000 + n], SortedMap.keys(version))
+    })
+    Foldable.forEach(Array.indexed(fewer), (one) -> {
+      (n, version) = one
+      Test.assertEqual(
+        Array.filter(Array.range(0, count), (key) -> key != n),
+        SortedMap.keys(version)
+      )
+    })
+  })
+}
+
+emptiedAndFilledAgain[Test]() {
+  full = SortedMap.fromArray(Functor.map(Array.range(0, 500), (n) -> (n, n)))
+  empty = Foldable.fold(Array.range(0, 499), full, (map, n) -> SortedMap.remove(map, n))
+  Test.assertEqual([(499, 499)], SortedMap.toArray(empty))
+  again = Foldable.fold(Array.range(0, 300), empty, (map, n) -> SortedMap.insert(map, n, -n))
+  Test.assertEqual(301, SortedMap.length(again))
+  Test.assertEqual(Some(-299), SortedMap.get(again, 299))
+  Test.assertEqual(Some(499), SortedMap.get(again, 499))
+}
+
+joiningLargeAndSmall[Test]() {
+  large = SortedMap.fromArray(Functor.map(Array.range(0, 200), (n) -> (n, "l")))
+  small = SortedMap.fromArray([(300, "s"), (5, "s")])
+  Test.assertEqual(201, SortedMap.length(large ++ small))
+  Test.assertEqual(
+    (Some("s"), Some("l")),
+    (SortedMap.get(large ++ small, 5), SortedMap.get(large ++ small, 6))
+  )
+  Test.assertEqual(201, SortedMap.length(small ++ large))
+  Test.assertEqual(
+    (Some("l"), Some("s")),
+    (SortedMap.get(small ++ large, 5), SortedMap.get(small ++ large, 300))
+  )
+  Test.assertEqual(large, large ++ Empty.empty())
+  Test.assertEqual(large, Empty.empty() ++ large)
+}
+
+theOrderIsThatOfTheKeys[Test]() {
+  map = SortedMap.fromArray([("b", 1), ("c", 3), ("a", 2)])
+  Test.assertEqual(["a", "b", "c"], SortedMap.keys(map))
+  Test.assertEqual([2, 1, 3], SortedMap.values(map))
+}
+
+firstAndLast[Test]() {
+  map = SortedMap.fromArray([(2, "b"), (3, "c"), (1, "a")])
+  Test.assertEqual((Some((1, "a")), Some((3, "c"))), (SortedMap.first(map), SortedMap.last(map)))
+  SortedMap<Int, Int> none = Empty.empty()
+  Test.assertEqual((None, None), (SortedMap.first(none), SortedMap.last(none)))
+}
+
+sliceLeavesOutItsEnd[Test]() {
+  map = SortedMap.fromArray(Functor.map(Array.range(0, 100), (n) -> (n * 2, n)))
+  Test.assertEqual([10, 12, 14], SortedMap.keys(SortedMap.slice(map, 10, 16)))
+  Test.assertEqual([10, 12, 14], SortedMap.keys(SortedMap.slice(map, 9, 15)))
+  Test.assertEqual([], SortedMap.keys(SortedMap.slice(map, 16, 10)))
+  Test.assertEqual([], SortedMap.keys(SortedMap.slice(map, 10, 10)))
+  Test.assertEqual(map, SortedMap.slice(map, -5, 1000))
+  Foldable.forEach(Array.range(-1, 60), (start) -> {
+    expected = Array.filter(SortedMap.keys(map), (key) -> key >= start && key < start + 77)
+    Test.assertEqual(expected, SortedMap.keys(SortedMap.slice(map, start, start + 77)))
+  })
+}
+
+nanIsAKeyLikeAnyOther[Test]() {
+  nan = 0.0 / 0.0
+  map = SortedMap.fromArray([(nan, 1), (2.0, 2), (nan, 3)])
+  Test.assertEqual(2, SortedMap.length(map))
+  Test.assertEqual(Some(3), SortedMap.get(map, nan))
+  Test.assertEqual(1, SortedMap.length(SortedMap.remove(map, nan)))
+}

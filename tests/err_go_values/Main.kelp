@@ -1,0 +1,82 @@
+// What the compiler says about Go values that are made or used wrongly.
+
+import Std.Go
+import go "cmp" as Cmp
+import go "go/ast" as Ast
+import go "io" as Io
+import go "net/http" as Http
+import go "net/url" as Url
+import go "slices" as Slices
+import go "sort" as Sort
+import go "strings" as Strings
+import go "sync" as Sync
+
+type User(String name)
+
+positional[Go]() {
+  _ = Url.URL("https")
+  ()
+}
+
+wrongField[Go]() {
+  _ = Url.URL(Hots = "x")
+  _ = Url.URL(Host = 1)
+  ()
+}
+
+missingMethod[Go]() {
+  _ = Io.ReadWriter(Read = (_) -> 0)
+  ()
+}
+
+privateMethod[Go]() {
+  _ = Ast.Expr(Pos = () -> unreachable(""), End = () -> unreachable(""))
+  ()
+}
+
+copied[Go](Go.Ptr<Http.Server> server) {
+  _ = Go.deref(server)
+  _ = Http.Server(...server, Addr = "x")
+  ()
+}
+
+updateValue[Go](Url.URL url) {
+  Go.update(url, (Host = "x"))
+}
+
+updateWrong[Go](Go.Ptr<Url.URL> url) {
+  Go.update(url, (Hots = "x"))
+  Go.update(url, "x")
+}
+
+nils[Go]() {
+  _ = Strings.ToUpper(Go.nil)
+  nothing = Go.nil
+  _ = Go.optional(Strings.ToUpper("x"))
+  _ = Go.optional(1)
+  ()
+}
+
+writes[Go](Array<String> names) {
+  Sort.Strings(names)
+}
+
+typeArguments[Go](Go.Slice<User> users) {
+  Slices.Sort(users)
+  _ = Slices.Max(Go.arrayToSlice([(1, 2)]))
+  _ = Go.arrayToMap([([1], 2)])
+  ()
+}
+
+undetermined[Go]() {
+  _ = Sync.OnceValue
+  ()
+}
+
+constraint(Cmp.Ordered value) {
+  ()
+}
+
+size(Go.Array<Int, 3> items, Option<3> other) {
+  ()
+}

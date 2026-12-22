@@ -3705,11 +3705,11 @@ func V_runState[TP_s_0, TP_a_0 any](ctx *rt.Ctx, TK_s_0 string, p0 TP_s_0, p1 fu
 	F0 TP_a_0
 	F1 TP_s_0
 } {
-	return rt.N_Std_Prelude_runState(ctx, TK_s_0, p0, p1)
+	return rt.N_Std_Prelude_runState[TP_s_0, TP_a_0](ctx, TK_s_0, p0, p1)
 }
 
 func V_using[TP_a_0, TP_b_0 any](ctx *rt.Ctx, p0 func(*rt.Ctx) TP_a_0, p1 func(*rt.Ctx, TP_a_0) struct{}, p2 func(*rt.Ctx, TP_a_0) TP_b_0) TP_b_0 {
-	return rt.N_Std_Prelude_using(ctx, p0, p1, p2)
+	return rt.N_Std_Prelude_using[TP_a_0, TP_b_0](ctx, p0, p1, p2)
 }
 
 func V___intEq(p0 int64, p1 int64) bool {
@@ -4201,33 +4201,33 @@ func V___joinStrings(p0 []string) string {
 }
 
 func V___arrayLength[TP_a_0 any](p0 []TP_a_0) int64 {
-	return rt.N_Std_Prelude__arrayLength(p0)
+	return rt.N_Std_Prelude__arrayLength[TP_a_0](p0)
 }
 
 func V___arrayAt[TP_a_0 any](p0 []TP_a_0, p1 int64) TP_a_0 {
-	return rt.N_Std_Prelude__arrayAt(p0, p1)
+	return rt.N_Std_Prelude__arrayAt[TP_a_0](p0, p1)
 }
 
 func V___arrayAppend[TP_a_0 any](p0 []TP_a_0, p1 []TP_a_0) []TP_a_0 {
-	return rt.N_Std_Prelude__arrayAppend(p0, p1)
+	return rt.N_Std_Prelude__arrayAppend[TP_a_0](p0, p1)
 }
 
 func V___arrayMap[TP_a_0, TP_b_0 any](ctx *rt.Ctx, p0 []TP_a_0, p1 func(*rt.Ctx, TP_a_0) TP_b_0) []TP_b_0 {
-	return rt.N_Std_Prelude__arrayMap(ctx, p0, p1)
+	return rt.N_Std_Prelude__arrayMap[TP_a_0, TP_b_0](ctx, p0, p1)
 }
 
 func V___arrayFold[TP_a_0, TP_b_0 any](ctx *rt.Ctx, p0 []TP_a_0, p1 TP_b_0, p2 func(*rt.Ctx, TP_b_0, TP_a_0) TP_b_0) TP_b_0 {
-	return rt.N_Std_Prelude__arrayFold(ctx, p0, p1, p2)
+	return rt.N_Std_Prelude__arrayFold[TP_a_0, TP_b_0](ctx, p0, p1, p2)
 }
 
 func V___arrayFlatMap[TP_a_0, TP_b_0 any](ctx *rt.Ctx, p0 []TP_a_0, p1 func(*rt.Ctx, TP_a_0) []TP_b_0) []TP_b_0 {
-	return rt.N_Std_Prelude__arrayFlatMap(ctx, p0, p1)
+	return rt.N_Std_Prelude__arrayFlatMap[TP_a_0, TP_b_0](ctx, p0, p1)
 }
 
 func V___arrayShow[TP_a_0 any](p0 []TP_a_0, p1 func(TP_a_0) string) string {
-	return rt.N_Std_Prelude__arrayShow(p0, p1)
+	return rt.N_Std_Prelude__arrayShow[TP_a_0](p0, p1)
 }
 
 func V___once[TP_a_0 any](p0 func() TP_a_0) func() TP_a_0 {
-	return rt.N_Std_Prelude__once(p0)
+	return rt.N_Std_Prelude__once[TP_a_0](p0)
 }

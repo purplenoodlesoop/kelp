@@ -127,6 +127,9 @@ func (p *project) isLocalGo(path string) bool {
 	return path == p.modPath || strings.HasPrefix(path, p.modPath+"/")
 }
 
+// cSource are the files that cgo compiles with a package.
+var cSource = map[string]bool{".c": true, ".h": true, ".s": true, ".cc": true, ".cpp": true, ".hpp": true, ".m": true}
+
 // localGoHash hashes the project's own Go code, which no go.sum covers:
 // every .go file under the root and every file a //go:embed line of one of
 // them names.
@@ -139,6 +142,8 @@ func (p *project) localGoHash() string {
 			if path != p.root && (path == p.out || skipDir(path, d.Name())) {
 				return filepath.SkipDir
 			}
+		case cSource[filepath.Ext(path)]:
+			files[path] = true // for cgo
 		case strings.HasSuffix(d.Name(), ".go"):
 			files[path] = true
 			data, _ := os.ReadFile(path)

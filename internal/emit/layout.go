@@ -240,7 +240,7 @@ func (e *emitter) typeSize(t types.Type) int {
 			return n.Bits / 8
 		}
 		switch c.Name {
-		case types.GoPtr.Name, types.GoMap.Name:
+		case types.GoPtr.Name, types.GoMap.Name, types.Cells.Name:
 			return 8
 		case types.Char.Name:
 			return 4
