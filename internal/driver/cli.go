@@ -109,17 +109,28 @@ func (e *usageError) Error() string { return e.msg }
 // anywhere before "--" (for run: before the main file).
 func parseArgs(args []string, base Options) (*command, error) {
 	c := &command{opt: base}
-	for len(args) > 0 && (args[0] == "-C" || strings.HasPrefix(args[0], "-C=") || strings.HasPrefix(args[0], "--C=")) {
-		if args[0] == "-C" {
+	// The flags of every command may also come before it.
+before:
+	for len(args) > 0 {
+		switch {
+		case args[0] == "--timings":
+			c.opt.Timings, args = true, args[1:]
+		case args[0] == "--no-cache":
+			c.opt.NoCache, args = true, args[1:]
+		case args[0] == "--json":
+			c.opt.JSON, args = true, args[1:]
+		case args[0] == "-C":
 			if len(args) < 2 {
 				return nil, &usageError{"-C needs a directory"}
 			}
 			c.opt.Dir = absIn(c.opt.Dir, args[1])
 			args = args[2:]
-		} else {
+		case strings.HasPrefix(args[0], "-C=") || strings.HasPrefix(args[0], "--C="):
 			_, d, _ := strings.Cut(args[0], "=")
 			c.opt.Dir = absIn(c.opt.Dir, d)
 			args = args[1:]
+		default:
+			break before
 		}
 	}
 	if len(args) == 0 {
@@ -137,9 +148,9 @@ func parseArgs(args []string, base Options) (*command, error) {
 	}
 	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	fs.BoolVar(&c.opt.JSON, "json", false, "")
-	fs.BoolVar(&c.opt.Timings, "timings", false, "")
-	fs.BoolVar(&c.opt.NoCache, "no-cache", false, "")
+	fs.BoolVar(&c.opt.JSON, "json", c.opt.JSON, "")
+	fs.BoolVar(&c.opt.Timings, "timings", c.opt.Timings, "")
+	fs.BoolVar(&c.opt.NoCache, "no-cache", c.opt.NoCache, "")
 	fs.StringVar(&c.opt.Out, "out", "", "")
 	fs.Func("C", "", func(d string) error {
 		c.opt.Dir = absIn(c.opt.Dir, d)

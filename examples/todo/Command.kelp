@@ -3,10 +3,10 @@
 import Std.Array
 import Std.Int
 import Std.String
-import Std.Time (Instant)
+import Std.Time (Date)
 
 type Command =
-  | Add(String title, Option<Instant> due)
+  | Add(String title, Option<Date> due)
   | ShowList(Bool all)
   | Complete(Int)
   | Remove(Int)
@@ -33,21 +33,14 @@ Command parse[Fail<UsageError>](Array<String> arguments) {
     ["rm", ...rest] -> Remove(parseId("rm", rest)),
     ["clear"] -> ClearDone,
     ["stats"] -> Stats,
-    ["help"] -> Help,
-    ["--help"] -> Help,
-    ["clear", extra, ...] -> fail(Unexpected(extra)),
-    ["stats", extra, ...] -> fail(Unexpected(extra)),
-    ["help", extra, ...] -> fail(Unexpected(extra)),
+    ["help" | "--help"] -> Help,
+    ["clear" | "stats" | "help", extra, ...] -> fail(Unexpected(extra)),
     [name, ...] -> fail(UnknownCommand(name))
   }
 }
 
 // The words of the title may be given as one argument or several.
-Command parseAdd[Fail<UsageError>](
-  Array<String> arguments,
-  Array<String> words,
-  Option<Instant> due
-) {
+Command parseAdd[Fail<UsageError>](Array<String> arguments, Array<String> words, Option<Date> due) {
   match arguments {
     [] -> if Array.isEmpty(words) {
       fail(Missing(command = "add", what = "a title"))
@@ -68,31 +61,23 @@ Int parseId[Fail<UsageError>](String command, Array<String> arguments) {
   }
 }
 
-/// A day written `2026-12-24`, as its midnight UTC.
-Instant parseDay[Fail<UsageError>](String text) {
-  Time.parse(text ++ "T00:00:00Z") |> orFail(BadDay(text))
+Date parseDay[Fail<UsageError>](String text) {
+  Time.parseDate(text) |> orFail(BadDay(text))
 }
 
-String formatDay(Instant day) {
-  String.slice(Time.format(day), 0, 10)
-}
+String usage = """
+  usage: todo [command]
 
-String usage = String.join(
-  [
-    "usage: todo [command]",
-    "",
-    "  add TITLE [--due YYYY-MM-DD]   add a task",
-    "  list [--all]                   show open tasks, or all of them (the default command)",
-    "  done N                         mark a task as done",
-    "  rm N                           delete a task",
-    "  clear                          delete the tasks that are done",
-    "  stats                          count the tasks",
-    "  help                           show this",
-    "",
-    "Tasks are kept in the file named by TODO_FILE, or in ~/.todo.tsv."
-  ],
-  "\n"
-)
+    add TITLE [--due YYYY-MM-DD]   add a task
+    list [--all]                   show open tasks, or all of them (the default command)
+    done N                         mark a task as done
+    rm N                           delete a task
+    clear                          delete the tasks that are done
+    stats                          count the tasks
+    help                           show this
+
+  Tasks are kept in the file named by TODO_FILE, or in ~/.todo.json.
+  """
 
 String errorMessage(UsageError error) {
   match error {

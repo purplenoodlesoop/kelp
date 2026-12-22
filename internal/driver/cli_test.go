@@ -50,6 +50,9 @@ func TestParseArgs(t *testing.T) {
 			t.Errorf("%v: no usage error", bad)
 		}
 	}
+	if c, err := parseArgs([]string{"--timings", "--json", "--no-cache", "check"}, Options{}); err != nil || !c.opt.Timings || !c.opt.JSON || !c.opt.NoCache {
+		t.Errorf("flags before the command: %+v, %v", c, err)
+	}
 	c, _ := parseArgs([]string{"-C", "sub", "emit", "--out", "o", "M.kelp"}, Options{Dir: "/p"})
 	if c.opt.Dir != filepath.Join("/p", "sub") || c.opt.Out != filepath.Join("/p", "sub", "o") {
 		t.Errorf("-C/--out: %q %q", c.opt.Dir, c.opt.Out)

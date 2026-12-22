@@ -2,10 +2,10 @@
 
 import Std.Array
 import Std.String
-import Std.Time (Instant)
+import Std.Time (Date, Instant)
 
-/// A thing to do. `due` is midnight UTC of the day; `completed` is when it was done.
-type Task(Int id, String title, Instant created, Option<Instant> due, Option<Instant> completed)
+/// A thing to do, maybe by a day; `completed` is when it was done.
+type Task(Int id, String title, Instant created, Option<Date> due, Option<Instant> completed)
 
 /// Why the list cannot be changed as asked.
 type TaskError = NoSuchTask(Int) | AlreadyDone(Int) | EmptyTitle
@@ -15,7 +15,7 @@ type TaskError = NoSuchTask(Int) | AlreadyDone(Int) | EmptyTitle
   Array<Task> tasks,
   String title,
   Instant now,
-  Option<Instant> due
+  Option<Date> due
 ) {
   trimmed = String.trim(title)
   if String.isEmpty(trimmed) { fail(EmptyTitle) }
@@ -58,42 +58,28 @@ Bool isOpen(Task task) {
   }
 }
 
-Bool isOverdue(Task task, Instant now) {
+/// Still open after the day it was due.
+Bool isOverdue(Task task, Date today) {
   match task.due {
-    // The day of `due` is not over until a day after its midnight.
-    Some(due) -> isOpen(task) && Time.add(due, Time.hours(24)) <= now,
+    Some(due) -> isOpen(task) && due < today,
     None -> False
   }
 }
 
 /// Open tasks first, then by due day with those without one last, then by number.
 Array<Task> ordered(Array<Task> tasks) {
-  Array.sort(tasks, (task) -> {
-    done = if isOpen(task) { 0 } else { 1 }
-    (done, dueKey(task), task.id)
-  })
-}
-
-// Days first in order, then no day.
-(Int, Int) dueKey(Task task) {
-  match task.due {
-    Some(due) -> (0, Time.toUnix(due)),
-    None -> (1, 0)
-  }
+  // `None` comes after every `Some`.
+  Array.sort(tasks, (task) -> (!isOpen(task), task.due, task.id))
 }
 
 /// How many tasks there are of each kind.
 type Counts(Int open, Int overdue, Int done)
 
-Counts count(Array<Task> tasks, Instant now) {
-  Foldable.fold(tasks, Counts(open = 0, overdue = 0, done = 0), (counts, task) ->
-    if !isOpen(task) {
-      Counts(...counts, done = counts.done + 1)
-    } else if isOverdue(task, now) {
-      Counts(...counts, open = counts.open + 1, overdue = counts.overdue + 1)
-    } else {
-      Counts(...counts, open = counts.open + 1)
-    }
+Counts count(Array<Task> tasks, Date today) {
+  Counts(
+    open = Array.count(tasks, isOpen),
+    overdue = Array.count(tasks, (task) -> isOverdue(task, today)),
+    done = Array.count(tasks, (task) -> !isOpen(task))
   )
 }
 

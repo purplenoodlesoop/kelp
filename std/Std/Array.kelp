@@ -39,6 +39,11 @@ Option<Int> findIndex[r](Array<a> items, Bool fn[r](a) test) {
   _findIndexFrom(items, 0, test)
 }
 
+/// The number of items that pass.
+Int count[r](Array<a> items, Bool fn[r](a) test) {
+  Foldable.fold(items, 0, (n, item) -> if test(item) { n + 1 } else { n })
+}
+
 /// The items that pass, in order.
 Array<a> filter[r](Array<a> items, Bool fn[r](a) keep)
 

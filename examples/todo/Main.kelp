@@ -1,66 +1,50 @@
-/// todo: a task list in a text file. `todo add "buy milk" --due 2026-12-24`, `todo`, `todo done 1`.
+/// todo: a task list in a JSON file. `todo add "buy milk" --due 2026-12-24`, `todo`, `todo done 1`.
 ///
 /// Exit status: 0 when the command was carried out, 1 when it could not be, 2 when the command
 /// line is not understood.
 
-import Std.Array
-import Std.File (FileError)
 import Std.Process
-import Std.Time (Clock)
+import Std.Time (Clock, Zone)
 import App
 import Command (Command, UsageError)
 import Store (StoreError)
 import Todo (TaskError)
 
-type Problem = Usage(UsageError) | Refused(TaskError) | Storage(StoreError) | NoHome
-
+// Each layer fails with its own error, and each has its arm: the compiler tells the arms apart by
+// the function the error is given to.
 main[Go]() {
-  match try(() -> run(Process.arguments())) {
-    Ok(text) -> Process.print(text),
-    Err(Usage(error)) -> {
-      Process.printError("todo: ${Command.errorMessage(error)}")
-      Process.printError("run `todo help` for the commands")
-      Process.exit(2)
-    },
-    Err(problem) -> {
-      Process.printError("todo: ${explain(problem)}")
-      Process.exit(1)
-    }
+  match run(Process.arguments()) {
+    Fail.raise(error) ->
+      abort stop(2, "${Command.errorMessage(error)}\nrun `todo help` for the commands"),
+    Fail.raise(error) -> abort stop(1, Todo.errorMessage(error)),
+    Fail.raise(error) -> abort stop(1, Store.errorMessage(error)),
+    else text -> Process.print(text)
   }
 }
 
-String run[Go, Fail<Problem>](Array<String> arguments) {
-  command = mapError(() -> Command.parse(arguments), Usage)
-  match command {
+stop[Go](Int status, String message) {
+  Process.printError("todo: ${message}")
+  Process.exit(status)
+}
+
+String run[Go, Fail<UsageError>, Fail<TaskError>, Fail<StoreError>](Array<String> arguments) {
+  match Command.parse(arguments) {
     // Help needs no file.
     Command.Help -> Command.usage,
-    else -> {
+    else command -> {
       path = storePath()
-      mapError(
-        () -> Store.runFile(path, () ->
-          mapError(() -> Time.runClock(() -> App.perform(command)), Refused)
-        ),
-        Storage
-      )
+      zone = Time.localZone()
+      Store.runFile(path, () -> Time.runClock(() -> App.perform(command, zone)))
     }
   }
 }
 
-String storePath[Go, Fail<Problem>]() {
+String storePath[Go, Fail<StoreError>]() {
   match Process.variable("TODO_FILE") {
     Some(path) -> path,
     None -> {
-      home = Process.variable("HOME") |> orFail(NoHome)
-      "${home}/.todo.tsv"
+      home = Process.variable("HOME") |> orFail(Store.NoHome)
+      "${home}/.todo.json"
     }
-  }
-}
-
-String explain(Problem problem) {
-  match problem {
-    Usage(error) -> Command.errorMessage(error),
-    Refused(error) -> Todo.errorMessage(error),
-    Storage(error) -> Store.errorMessage(error),
-    NoHome -> "set TODO_FILE, since there is no HOME"
   }
 }

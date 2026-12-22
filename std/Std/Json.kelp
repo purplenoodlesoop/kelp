@@ -18,7 +18,7 @@ import Std.Set (Set)
 import Std.SortedMap (SortedMap)
 import Std.SortedSet (SortedSet)
 import Std.String
-import Std.Time (Instant)
+import Std.Time (Date, Instant)
 import Std.UInt16
 import Std.UInt32
 import Std.UInt64
@@ -504,6 +504,20 @@ instance FromJson<Instant> {
     match Time.parse(text) {
       Some(instant) -> instant,
       None -> _expected("a time like 2026-12-22T16:30:00Z", value)
+    }
+  }
+}
+
+instance ToJson<Date> {
+  toJson(value, options) { JsonString(Time.formatDate(value)) }
+}
+
+instance FromJson<Date> {
+  fromJson(value, options) {
+    String text = FromJson.fromJson(value, options)
+    match Time.parseDate(text) {
+      Some(date) -> date,
+      None -> _expected("a day like 2026-12-22", value)
     }
   }
 }

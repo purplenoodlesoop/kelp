@@ -265,11 +265,13 @@ in
         per-module
         projects
         e2e
-        corpus
         cgo-program
         kelp-fmt-check
         fmt-check
         ;
-    };
+    }
+    # It is about Go packages and not the platform, and takes longer than its
+    # time limit on CI's macOS machines.
+    // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; };
   };
 }

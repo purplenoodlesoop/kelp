@@ -212,3 +212,9 @@ aFailureInsideACallbackLeavesThrough[Test]() {
   Test.assertEqual(Err("too large"), try(() -> Array.sort([1, 3], check)))
   Test.assertEqual(Ok([2, 1]), try(() -> Array.filter([2, 1], (n) -> check(n) > 0)))
 }
+
+countIsTheNumberThatPass[Test]() {
+  Array<Int> none = []
+  Test.assertEqual(0, Array.count(none, (item) -> True))
+  Test.assertEqual(2, Array.count([1, 2, 3, 4], (item) -> item % 2 == 0))
+}
