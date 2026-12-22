@@ -124,7 +124,7 @@ Int code[Fail<String>, Fail<Int>]() {
 -- Bad.kelp --
 // The argument's type is never determined: Fail<String> or Fail<Int>?
 Int pick[Fail<String>, Fail<Int>](Array<Int> xs) {
-  fail(arrayGet([], 0))
+  fail(unreachable(""))
 }
 
 // A number cannot reach Fail<String>.

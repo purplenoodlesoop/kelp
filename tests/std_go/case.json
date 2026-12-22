@@ -1,0 +1,51 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "errors",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "pointers",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "ints",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "bytes",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "conversionsCopy",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "slices",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "forEachInOrder",
+        "pure": false,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

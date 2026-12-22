@@ -6,44 +6,44 @@
     (if ok#1 (call action#2) (call (global Std.Prelude.fail <String, a>) (lit String "closed"))))
   (foreign-effects Std.Prelude.Fail))
 == Main.kelp
-Main.kelp:38:3: error[E0400]: the Fail<String> of the function given to checked is a second one, beside the Fail<String> that checked requires itself
-38 |   checked(True, "closed", () -> parse("x"))
+Main.kelp:39:3: error[E0400]: the Fail<String> of the function given to checked is a second one, beside the Fail<String> that checked requires itself
+39 |   checked(True, "closed", () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Main.kelp:7:3: note: checked is declared here
+Main.kelp:8:3: note: checked is declared here
     note: the row variable r stands for the effects of that function, so checked would perform Fail<String> twice, with two handlers
     note: to make them the same effect, name it in the type of the parameter too: a fn[Fail<e>, r]()
     fix: name Fail<e> in the parameter of checked
-Main.kelp:42:3: error[E0400]: the Fail<String> of the function given to Lib.guarded is a second one, beside the Fail<String> that Lib.guarded requires itself
-42 |   Lib.guarded(True, () -> parse("x"))
+Main.kelp:43:3: error[E0400]: the Fail<String> of the function given to Lib.guarded is a second one, beside the Fail<String> that Lib.guarded requires itself
+43 |   Lib.guarded(True, () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     note: the row variable r stands for the effects of that function, so Lib.guarded would perform Fail<String> twice, with two handlers
     note: to make them the same effect, name it in the type of the parameter too: a fn[Fail<String>, r]()
-Main.kelp:46:3: error[E0400]: the Fail<String> of the function given to Guard.guard is a second one, beside the Fail<String> that Guard.guard requires itself
-46 |   Guard.guard(value, "closed", () -> parse("x"))
+Main.kelp:47:3: error[E0400]: the Fail<String> of the function given to Guard.guard is a second one, beside the Fail<String> that Guard.guard requires itself
+47 |   Guard.guard(value, "closed", () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Main.kelp:4:5: note: Guard.guard is declared here
+Main.kelp:5:5: note: Guard.guard is declared here
     note: the row variable r stands for the effects of that function, so Guard.guard would perform Fail<String> twice, with two handlers
     note: to make them the same effect, name it in the type of the parameter too: a fn[Fail<e>, r]()
     fix: name Fail<e> in the parameter of Guard.guard
-Main.kelp:50:9: error[E0400]: the effect Fail<String> is not handled: inLambda does not require it
-50 |   match try(() -> checked(True, "closed", () -> parse("x"))) {
+Main.kelp:51:9: error[E0400]: the effect Fail<String> is not handled: inLambda does not require it
+51 |   match try(() -> checked(True, "closed", () -> parse("x"))) {
    |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Main.kelp:49:5: note: inLambda may perform nothing: it is pure
+Main.kelp:50:5: note: inLambda may perform nothing: it is pure
     note: handle it with a match that has an arm for each of its operations, or add it to the requirements of inLambda
     fix: add Fail<String> to the requirements of inLambda
-Main.kelp:58:3: error[E0400]: the effect Fail<String> is not handled: none does not require it
-58 |   checked(True, "closed", () -> 1)
+Main.kelp:59:3: error[E0400]: the effect Fail<String> is not handled: none does not require it
+59 |   checked(True, "closed", () -> 1)
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Main.kelp:57:5: note: none may perform nothing: it is pure
+Main.kelp:58:5: note: none may perform nothing: it is pure
     note: handle it with a match that has an arm for each of its operations, or add it to the requirements of none
     fix: add Fail<String> to the requirements of none
-Main.kelp:62:3: error[E0400]: the effect Fail<String> is not handled: noneTwice does not require it
-62 |   checked(True, "closed", () -> parse("x"))
+Main.kelp:63:3: error[E0400]: the effect Fail<String> is not handled: noneTwice does not require it
+63 |   checked(True, "closed", () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Main.kelp:61:5: note: noneTwice may perform nothing: it is pure
+Main.kelp:62:5: note: noneTwice may perform nothing: it is pure
     note: handle it with a match that has an arm for each of its operations, or add it to the requirements of noneTwice
     fix: add Fail<String> to the requirements of noneTwice
-Main.kelp:70:12: error[E0300]: type mismatch: expected Int fn[Fail<String>](), found Int fn[Fail<String>, Fail<Int>]()
-70 |   applyTwo(action)
+Main.kelp:71:12: error[E0300]: type mismatch: expected Int fn[Fail<String>](), found Int fn[Fail<String>, Fail<Int>]()
+71 |   applyTwo(action)
    |            ^~~~~~
     note: the function requires Fail<Int>, which the expected type does not allow

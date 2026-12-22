@@ -1,7 +1,7 @@
 // Polymorphism over classes (bench/poly).
 
 a sumAll[Num<a>](Array<a> xs) {
-  arrayFold(xs, Num.fromInt(0), (acc, x) -> acc + x)
+  Foldable.fold(xs, Num.fromInt(0), (acc, x) -> acc + x)
 }
 
 f<Int> incAll[Functor<f>](f<Int> xs) {

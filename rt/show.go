@@ -117,6 +117,12 @@ func Show(v any) string {
 	return b.String()
 }
 
+// isSecret reports whether t is the prelude's Secret, which a failed test
+// must not print either.
+func isSecret(t reflect.Type) bool {
+	return strings.HasPrefix(t.Name(), "A_Secret[") && strings.HasSuffix(t.PkgPath(), "/Std/Prelude")
+}
+
 func show(b *strings.Builder, v reflect.Value) {
 	v = unwrap(v)
 	if !v.IsValid() {
@@ -134,6 +140,10 @@ func show(b *strings.Builder, v reflect.Value) {
 		b.WriteString(close)
 	}
 	t := v.Type()
+	if isSecret(t) {
+		b.WriteString("***")
+		return
+	}
 	if t.Implements(variantType) {
 		name, labels, fields := v.Interface().(Variant).KelpVariant()
 		b.WriteString(name)

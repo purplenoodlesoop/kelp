@@ -52,7 +52,7 @@ f<Int> incAll[Functor<f>](f<Int> xs) {
 }
 
 a sumOf[Num<a>](Array<a> xs) {
-  arrayFold(xs, 0, (acc, x) -> acc + x)
+  Foldable.fold(xs, 0, (acc, x) -> acc + x)
 }
 
 a maxOf[Ord<a>](a x, a y) {

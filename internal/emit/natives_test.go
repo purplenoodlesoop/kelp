@@ -33,8 +33,8 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 		}
 	}
 	n := 0
-	for _, mod := range stdModules {
-		for _, d := range stdCore[mod].Defs {
+	for _, mod := range stdAll {
+		for _, d := range stdCore[mod.Name].Defs {
 			if !d.Native {
 				continue
 			}

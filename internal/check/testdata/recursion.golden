@@ -12,7 +12,8 @@
   (def Main.sum : Int fn(Main.Tree) exported
     (tree#1)
     (call
-      (global Std.Prelude.arrayFold <[], Main.Tree, Int>)
+      (method Std.Prelude.Foldable fold #0 <[], Main.Tree, Int>
+        (inst Std.Prelude.Foldable@Std.Prelude.Array))
       (select tree#1 children Main.Tree)
       (select tree#1 value Main.Tree)
       (lambda
@@ -22,7 +23,7 @@
           total#2
           (call (global Main.sum) child#3)))))
   (foreign-data Std.Prelude.Option)
-  (foreign-classes Std.Prelude.Num))
+  (foreign-classes Std.Prelude.Foldable Std.Prelude.Num))
 == Bad.kelp
 Bad.kelp:1:6: error[E0222]: no finite value of the type Self exists: its only variant holds another Self
 1 | type Self(Self)
