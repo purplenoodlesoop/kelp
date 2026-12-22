@@ -1,0 +1,58 @@
+/// Where the tasks are kept. The program asks `TaskStore` and does not know about files; tests keep
+/// the tasks in memory.
+
+import Std.Array
+import Std.File (FileError)
+import Std.Go
+import go "os" as Os
+import Format (FormatError)
+import Todo (Task)
+
+effect TaskStore {
+  Array<Task> load(),
+  save(Array<Task> tasks)
+}
+
+type StoreError = CannotAccess(FileError) | Damaged(String path, FormatError problem)
+
+/// Keeps the tasks in a file; a missing file holds no tasks. The file is replaced as a whole, so a
+/// program stopped while saving leaves the old one.
+a runFile[Go, Fail<StoreError>, r](String path, a fn[TaskStore, r]() action) {
+  match action() {
+    TaskStore.load() -> loadFile(path),
+    TaskStore.save(tasks) -> saveFile(path, Format.encode(tasks))
+  }
+}
+
+Array<Task> loadFile[Go, Fail<StoreError>](String path) {
+  match try(() -> File.read(path)) {
+    Ok(text) -> mapError(() -> Format.decode(text), (problem) -> Damaged(path, problem)),
+    Err(File.FileNotFound(path = _)) -> [],
+    Err(error) -> fail(CannotAccess(error))
+  }
+}
+
+// Std.File has no rename, so Go's does the replacing.
+saveFile[Go, Fail<StoreError>](String path, String text) {
+  next = path ++ ".new"
+  mapError(() -> File.write(next, text), CannotAccess)
+  mapError(
+    () -> Os.Rename(next, path),
+    (error) -> CannotAccess(File.FileFailed(path, message = Go.errorMessage(error)))
+  )
+}
+
+/// Runs the action on the tasks given, and returns its result with the tasks it left.
+(a, Array<Task>) runMemory[r](Array<Task> initial, a fn[TaskStore, r]() action) {
+  runState(initial, () -> match action() {
+    TaskStore.load() -> State.get(),
+    TaskStore.save(tasks) -> State.update((_) -> tasks)
+  })
+}
+
+String errorMessage(StoreError error) {
+  match error {
+    CannotAccess(problem) -> File.errorMessage(problem),
+    Damaged(path, problem) -> "${path}:${problem.line}: ${problem.reason}"
+  }
+}

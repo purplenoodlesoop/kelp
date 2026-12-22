@@ -102,6 +102,7 @@ code and people read and check it.
 nix develop                                   # a shell with Go and the tools
 go run ./cmd/kelp -C examples/hello run Main.kelp
 go run ./cmd/kelp -C examples/users test .
+go run ./cmd/kelp -C examples/todo run Main.kelp -- add "buy milk" --due 2026-12-24   # a todo list
 nix flake check                               # build, unit tests, end-to-end tests, formatting
 ```
 
