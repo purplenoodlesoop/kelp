@@ -27,6 +27,9 @@ func TestCaseSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(filepath.Join(root, "tests")); os.IsNotExist(err) {
+		t.Skip("no tests/ next to the compiler's sources; the e2e check of nix/go.nix runs this test with them")
+	}
 	cases, _ := filepath.Glob(filepath.Join(root, "tests", "*", "case.json"))
 	if len(cases) == 0 {
 		t.Fatal("no cases found")
