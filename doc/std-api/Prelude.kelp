@@ -76,9 +76,10 @@ a fail[Fail<e>](e error)
 /// Runs the action and returns its failure as `Err`, its result as `Ok`.
 Result<e, a> try[r](a fn[Fail<e>, r]() action)
 
-/// Runs the action and fails with the changed error when it fails. It turns the errors of one
-/// layer into those of the next. A failure that already has the new type passes through.
-a mapError[Fail<f>, r](a fn[Fail<e>, Fail<f>, r]() action, f fn(e) change)
+/// Runs the action and fails with the changed error when it fails:
+/// `mapError(BadFile, () -> File.read(path))` turns the error of one call into the next layer's. A
+/// failure that already has the new type passes through.
+a mapError[Fail<f>, r](f fn(e) change, a fn[Fail<e>, Fail<f>, r]() action)
 
 /// The value of the option, failing with the error when it is `None`.
 a orFail[Fail<e>](Option<a> option, e error)

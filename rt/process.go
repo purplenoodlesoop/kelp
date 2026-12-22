@@ -73,7 +73,7 @@ func (in *input) lock(a *H_Async) {
 	a.Check()
 	select {
 	case in.turn <- struct{}{}:
-	case <-a.done:
+	case <-a.done():
 		panic(a.cancelled())
 	}
 }
@@ -95,7 +95,7 @@ func (in *input) fill(a *H_Async) {
 	case c := <-in.more:
 		in.more = nil
 		in.buf, in.err = append(in.buf, c.data...), c.err
-	case <-a.done:
+	case <-a.done():
 		panic(a.cancelled())
 	}
 }

@@ -16,13 +16,17 @@ opaque type Map<k, v>(Int length, Int used, _Cells<Int> slots, _Cells<_Entry<k, 
 
 /// A map of the pairs. A later pair replaces the value of an earlier one with the same key.
 Map<k, v> fromArray[Hash<k>](Array<(k, v)> entries) {
-  (slots, _, ends) = _distinct(Functor.map(entries, _first), _hash, _same)
-  items = Functor.map(ends, ((first, last)) -> {
-    (key, _) = _item(entries, first)
-    (_, value) = _item(entries, last)
-    _Entry(key, value)
-  })
-  _make(slots, items)
+  if Array.isEmpty(entries) {
+    Empty.empty()
+  } else {
+    (slots, _, ends) = _distinct(Functor.map(entries, _first), _hash, _same)
+    items = Functor.map(ends, ((first, last)) -> {
+      (key, _) = _item(entries, first)
+      (_, value) = _item(entries, last)
+      _Entry(key, value)
+    })
+    _make(slots, items)
+  }
 }
 
 /// The items grouped by key, in order within each group.

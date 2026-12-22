@@ -40,7 +40,7 @@ func Publish(name string, f any) { serving.functions[name] = f }
 func Serve(ctx context.Context) {
 	serving.ready()
 	<-ctx.Done()
-	panic(&cancellation{cause: context.Cause(ctx), err: ctx.Err()})
+	panic(&cancellation{cause: causeOf(ctx), err: ctx.Err()})
 }
 
 // ServeAlways is Serve for a library that requires no Async, which nothing can

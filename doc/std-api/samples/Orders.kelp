@@ -34,8 +34,8 @@ String run[Go, Fail<Problem>](Array<String> arguments) {
     Some(text) -> Int.parse(text) |> orFail(BadCount(text)),
     None -> 10
   }
-  input = mapError(() -> File.read(path), BadFile)
-  Array<Order> orders = mapError(() -> Json.decode(input), BadInput)
+  input = mapError(BadFile, () -> File.read(path))
+  Array<Order> orders = mapError(BadInput, () -> Json.decode(input))
   report(orders, count)
 }
 

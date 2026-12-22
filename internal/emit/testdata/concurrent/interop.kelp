@@ -81,7 +81,7 @@ muxAndNamedType[Go, Async, Test]() {
 // A request whose client has gone ends with its context.
 requestContext[Go, Async, Test]() {
   (_, ended) = runState(0, () -> {
-    handler = Http.HandlerFunc((_, request) -> Task.withContext(request.Context(), () -> using(() -> (), (_) -> State.update((n) -> n + 1), (_) -> pause())))
+    handler = Http.HandlerFunc((_, _) -> using(() -> (), (_) -> State.update((n) -> n + 1), (_) -> pause()))
     using(() -> Httptest.NewServer(handler), (s) -> s.Close(), (s) -> {
       r = Task.timeout(Time.milliseconds(50), () -> try(() -> {
         request = Http.NewRequestWithContext("GET", s.URL, Go.nil)

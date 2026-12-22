@@ -46,7 +46,6 @@ type jsonToken struct {
 
 type jsonTape struct {
 	tokens []jsonToken
-	names  nameCache
 }
 
 func (t *jsonTape) scalar(kind uint8, n int64, s string) {
@@ -573,9 +572,8 @@ type jsonOutput struct {
 	indent int
 	b      []byte
 	// tape is set to write tokens instead of text.
-	tape  *jsonTape
-	open  []openValue // on a tape, the arrays and objects not closed yet
-	names nameCache
+	tape *jsonTape
+	open []openValue // on a tape, the arrays and objects not closed yet
 }
 
 type openValue struct{ at, count int }
@@ -800,9 +798,12 @@ func N_Std_Json__writeTree[J any](w JSONWriter, v J, parts func(J) jsonParts[J])
 
 // nameCache remembers what a naming policy made of the names of fields and
 // variants, which are few and asked for again for every record. The names are
-// literals, so the address of one tells it apart quickly. A reader may be kept
-// and used by several tasks, hence the atomic pointers.
-type nameCache [64]atomic.Pointer[namedAs]
+// literals, so the address of one tells it apart quickly; what is remembered
+// keeps its name in memory, so no other text can come to that address. There is
+// one for the program, so that writing a small value does not fill its own.
+type nameCache [256]atomic.Pointer[namedAs]
+
+var jsonNames nameCache
 
 type namedAs struct {
 	name   *byte
@@ -816,7 +817,8 @@ func (c *nameCache) get(name string, naming func(string) string) string {
 		return naming(name)
 	}
 	at := unsafe.StringData(name)
-	slot := &c[(uintptr(unsafe.Pointer(at))>>1^uintptr(len(name)))%uintptr(len(c))]
+	policy := *(*uintptr)(unsafe.Pointer(&naming))
+	slot := &c[(uintptr(unsafe.Pointer(at))>>1^uintptr(len(name))^policy>>4)%uintptr(len(c))]
 	s := slot.Load()
 	if s == nil || s.name != at || s.size != len(name) || !sameFunc(s.naming, naming) {
 		s = &namedAs{at, len(name), naming, naming(name)}
@@ -831,11 +833,11 @@ func sameFunc(f, g func(string) string) bool {
 }
 
 func N_Std_Json__readName(r JSONReader, name string, naming func(string) string) string {
-	return r.tape.names.get(name, naming)
+	return jsonNames.get(name, naming)
 }
 
 func N_Std_Json__madeName(w JSONWriter, name string, naming func(string) string) string {
-	return w.to.names.get(name, naming)
+	return jsonNames.get(name, naming)
 }
 
 func appendJSONString(b []byte, s string) []byte {
