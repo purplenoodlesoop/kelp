@@ -1,4 +1,4 @@
-(Module 1:1-97:1 File="exprs.kelp"
+(Module 1:1-98:1 File="exprs.kelp"
   Imports: []
   Decls: [
     (FuncDecl 1:1-30:2
@@ -651,10 +651,10 @@
                         Name: (QualName 65:30-65:31 Name="n" NameSpan=65:30-65:31))
                       (Ident 65:33-65:34
                         Name: (QualName 65:33-65:34 Name="n" NameSpan=65:33-65:34))])))]))))
-    (FuncDecl 68:1-83:2
+    (FuncDecl 68:1-84:2
       Name: (Name 68:1-68:9 Text="longCall")
       Params: []
-      Body: (Block 68:12-83:2
+      Body: (Block 68:12-84:2
         Stmts: [
           (BindStmt 69:3-73:4
             Pattern: (VarPat 69:3-69:9 Name="result")
@@ -697,62 +697,62 @@
                         Left: (Ident 76:5-76:12
                           Name: (QualName 76:5-76:12 Name="doubled" NameSpan=76:5-76:12))
                         Right: (IntLit 76:15-76:16 Text="1" Value=1)))))]))
-          (BindStmt 78:3-81:20
+          (BindStmt 78:3-82:20
             Pattern: (VarPat 78:3-78:10 Name="logical")
-            Value: (Binary 78:13-81:20 Op="&&" OpPos=80:33-80:35
-              Left: (Binary 78:13-80:32 Op="&&" OpPos=79:34-79:36
-                Left: (Binary 78:13-79:33 Op="&&" OpPos=78:41-78:43
-                  Left: (Ident 78:13-78:40
-                    Name: (QualName 78:13-78:40 Name="firstConditionWithALongName" NameSpan=78:13-78:40))
-                  Right: (Ident 79:5-79:33
-                    Name: (QualName 79:5-79:33 Name="secondConditionWithALongName" NameSpan=79:5-79:33)))
-                Right: (Ident 80:5-80:32
-                  Name: (QualName 80:5-80:32 Name="thirdConditionWithALongName" NameSpan=80:5-80:32)))
-              Right: (Ident 81:5-81:20
-                Name: (QualName 81:5-81:20 Name="fourthCondition" NameSpan=81:5-81:20))))]
-        Result: (UnitLit 82:3-82:5)))
-    (FuncDecl 85:1-87:2
-      Name: (Name 85:1-85:7 Text="noElse")
+            Value: (Binary 79:5-82:20 Op="&&" OpPos=81:33-81:35
+              Left: (Binary 79:5-81:32 Op="&&" OpPos=80:34-80:36
+                Left: (Binary 79:5-80:33 Op="&&" OpPos=79:33-79:35
+                  Left: (Ident 79:5-79:32
+                    Name: (QualName 79:5-79:32 Name="firstConditionWithALongName" NameSpan=79:5-79:32))
+                  Right: (Ident 80:5-80:33
+                    Name: (QualName 80:5-80:33 Name="secondConditionWithALongName" NameSpan=80:5-80:33)))
+                Right: (Ident 81:5-81:32
+                  Name: (QualName 81:5-81:32 Name="thirdConditionWithALongName" NameSpan=81:5-81:32)))
+              Right: (Ident 82:5-82:20
+                Name: (QualName 82:5-82:20 Name="fourthCondition" NameSpan=82:5-82:20))))]
+        Result: (UnitLit 83:3-83:5)))
+    (FuncDecl 86:1-88:2
+      Name: (Name 86:1-86:7 Text="noElse")
       Params: [
-        (Param 85:8-85:14
-          Type: (TypeName 85:8-85:12
-            Name: (QualName 85:8-85:12 Name="Bool" NameSpan=85:8-85:12))
-          Name: (Name 85:13-85:14 Text="c"))]
-      Body: (Block 85:16-87:2
+        (Param 86:8-86:14
+          Type: (TypeName 86:8-86:12
+            Name: (QualName 86:8-86:12 Name="Bool" NameSpan=86:8-86:12))
+          Name: (Name 86:13-86:14 Text="c"))]
+      Body: (Block 86:16-88:2
         Stmts: []
-        Result: (If 86:3-86:20
-          Cond: (Ident 86:6-86:7
-            Name: (QualName 86:6-86:7 Name="c" NameSpan=86:6-86:7))
-          Then: (Block 86:8-86:20
+        Result: (If 87:3-87:20
+          Cond: (Ident 87:6-87:7
+            Name: (QualName 87:6-87:7 Name="c" NameSpan=87:6-87:7))
+          Then: (Block 87:8-87:20
             Stmts: []
-            Result: (Call 86:10-86:18
-              Fn: (Ident 86:10-86:13
-                Name: (QualName 86:10-86:13 Name="log" NameSpan=86:10-86:13))
+            Result: (Call 87:10-87:18
+              Fn: (Ident 87:10-87:13
+                Name: (QualName 87:10-87:13 Name="log" NameSpan=87:10-87:13))
               Args: [
-                (Arg 86:14-86:17
-                  Value: (StringLit 86:14-86:17 Value="x"))])))))
-    (FuncDecl 89:1-96:2
-      Result: (TypeName 89:1-89:4
-        Name: (QualName 89:1-89:4 Name="Int" NameSpan=89:1-89:4))
-      Name: (Name 89:5-89:13 Text="brokenIf")
+                (Arg 87:14-87:17
+                  Value: (StringLit 87:14-87:17 Value="x"))])))))
+    (FuncDecl 90:1-97:2
+      Result: (TypeName 90:1-90:4
+        Name: (QualName 90:1-90:4 Name="Int" NameSpan=90:1-90:4))
+      Name: (Name 90:5-90:13 Text="brokenIf")
       Params: [
-        (Param 89:14-89:20
-          Type: (TypeName 89:14-89:18
-            Name: (QualName 89:14-89:18 Name="Bool" NameSpan=89:14-89:18))
-          Name: (Name 89:19-89:20 Text="c"))]
-      Body: (Block 89:22-96:2
+        (Param 90:14-90:20
+          Type: (TypeName 90:14-90:18
+            Name: (QualName 90:14-90:18 Name="Bool" NameSpan=90:14-90:18))
+          Name: (Name 90:19-90:20 Text="c"))]
+      Body: (Block 90:22-97:2
         Stmts: []
-        Result: (If 90:3-95:4
-          Cond: (Ident 90:6-90:7
-            Name: (QualName 90:6-90:7 Name="c" NameSpan=90:6-90:7))
-          Then: (Block 90:8-93:4
+        Result: (If 91:3-96:4
+          Cond: (Ident 91:6-91:7
+            Name: (QualName 91:6-91:7 Name="c" NameSpan=91:6-91:7))
+          Then: (Block 91:8-94:4
             Stmts: [
-              (BindStmt 91:5-91:10
-                Pattern: (VarPat 91:5-91:6 Name="x")
-                Value: (IntLit 91:9-91:10 Text="1" Value=1))]
-            Result: (Ident 92:5-92:6
-              Name: (QualName 92:5-92:6 Name="x" NameSpan=92:5-92:6)))
-          Else: (Block 93:10-95:4
+              (BindStmt 92:5-92:10
+                Pattern: (VarPat 92:5-92:6 Name="x")
+                Value: (IntLit 92:9-92:10 Text="1" Value=1))]
+            Result: (Ident 93:5-93:6
+              Name: (QualName 93:5-93:6 Name="x" NameSpan=93:5-93:6)))
+          Else: (Block 94:10-96:4
             Stmts: []
-            Result: (IntLit 94:5-94:6 Text="2" Value=2)))))]
+            Result: (IntLit 95:5-95:6 Text="2" Value=2)))))]
   Comments: [])
