@@ -301,12 +301,12 @@ const (
 	posMask  = 1<<32 - 1
 )
 
-// seed makes the hashes of the collections differ between processes, so that
+// hashSeed makes the hashes of the collections differ between processes, so that
 // nobody can prepare keys that collide. Programs cannot see it: iteration is
 // in insertion order.
-var seed = rand.Int64()
+var hashSeed = rand.Int64()
 
-func N_Std_Map__seed() int64 { return seed }
+func N_Std_Map__seed() int64 { return hashSeed }
 
 func packSlot(hash int64, pos int) int64 { return int64(uint64(uint32(hash))<<32 | uint64(pos+1)) }
 

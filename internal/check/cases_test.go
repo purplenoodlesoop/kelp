@@ -45,6 +45,7 @@ func TestCaseSources(t *testing.T) {
 			var tc struct {
 				Project string
 				Command string
+				Lib     string
 				Want    struct {
 					Diagnostics []struct {
 						Code, File, Message string
@@ -59,6 +60,9 @@ func TestCaseSources(t *testing.T) {
 				if d.Code < "E0100" {
 					t.Skipf("expects %s of the driver", d.Code)
 				}
+			}
+			if tc.Lib != "" || tc.Command == "doc" || tc.Command == "deps" {
+				t.Skip("needs the driver's source roots; TestEndToEnd checks it")
 			}
 			if tc.Project == "examples/http" {
 				t.Skip("needs a third-party module; TestExamples checks it")

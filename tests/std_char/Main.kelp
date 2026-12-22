@@ -1,0 +1,77 @@
+// Every function of Std.Char, Int.fromChar, and the Hash of the type.
+
+import Std.Char
+import Std.Int
+
+fromInt[Test]() {
+  Test.assertEqual(Some('a'), Char.fromInt(97))
+  Test.assertEqual(Some('\0'), Char.fromInt(0))
+  Test.assertEqual(Some('퟿'), Char.fromInt(0xD7FF))
+  Test.assertEqual(Some(''), Char.fromInt(0xE000))
+  Test.assertEqual(Some('􏿿'), Char.fromInt(0x10FFFF))
+}
+
+fromIntWithoutACharacter[Test]() {
+  Test.assertEqual(None, Char.fromInt(-1))
+  Test.assertEqual(None, Char.fromInt(0xD800))
+  Test.assertEqual(None, Char.fromInt(0xDFFF))
+  Test.assertEqual(None, Char.fromInt(0x110000))
+  // Numbers whose low 32 bits are a character's.
+  Test.assertEqual(None, Char.fromInt(4294967393))
+  Test.assertEqual(None, Char.fromInt(Bounded.maximum()))
+  Test.assertEqual(None, Char.fromInt(Bounded.minimum()))
+}
+
+intFromChar[Test]() {
+  Test.assertEqual(97, Int.fromChar('a'))
+  Test.assertEqual(0x1F600, Int.fromChar('😀'))
+  Test.assertEqual(0x10FFFF, Int.fromChar(Bounded.maximum()))
+  Test.assertEqual(0, Int.fromChar(Bounded.minimum()))
+}
+
+letters[Test]() {
+  Array<Char> yes = ['a', 'Z', 'ж', '字', 'ß']
+  Array<Char> no = ['1', ' ', '_', '́', '😀', '\0']
+  Foldable.forEach(yes, (c) -> Test.assertEqual((c, True), (c, Char.isLetter(c))))
+  Foldable.forEach(no, (c) -> Test.assertEqual((c, False), (c, Char.isLetter(c))))
+}
+
+digitsAreAsciiOnly[Test]() {
+  Test.assert(Char.isDigit('0'))
+  Test.assert(Char.isDigit('9'))
+  Array<Char> no = ['/', ':', 'a', '١', '１', '²']
+  Foldable.forEach(no, (c) -> Test.assertEqual((c, False), (c, Char.isDigit(c))))
+}
+
+whiteSpace[Test]() {
+  Array<Char> yes = [' ', '\t', '\n', '\r', '\u{b}', '\u{c}', '', ' ', ' ', '　']
+  Array<Char> no = ['a', '\0', '​', '_']
+  Foldable.forEach(yes, (c) -> Test.assertEqual((c, True), (c, Char.isSpace(c))))
+  Foldable.forEach(no, (c) -> Test.assertEqual((c, False), (c, Char.isSpace(c))))
+}
+
+upperAndLower[Test]() {
+  Test.assert(Char.isUpper('A'))
+  Test.assert(Char.isUpper('Ж'))
+  Test.assert(!Char.isUpper('a'))
+  Test.assert(!Char.isUpper('1'))
+  Test.assert(Char.isLower('a'))
+  Test.assert(Char.isLower('ж'))
+  Test.assert(!Char.isLower('A'))
+  Test.assert(!Char.isLower('字'))
+}
+
+changingCase[Test]() {
+  Test.assertEqual('A', Char.toUpper('a'))
+  Test.assertEqual('Ж', Char.toUpper('ж'))
+  Test.assertEqual('a', Char.toLower('A'))
+  Test.assertEqual('ж', Char.toLower('Ж'))
+  Test.assertEqual('1', Char.toUpper('1'))
+  Test.assertEqual('字', Char.toLower('字'))
+  Test.assertEqual('ß', Char.toUpper('ß'))
+}
+
+hashAsItsNumber[Test]() {
+  Test.assertEqual(Hash.hash(97, 5), Hash.hash('a', 5))
+  Test.assert(Hash.hash('a', 5) != Hash.hash('b', 5))
+}

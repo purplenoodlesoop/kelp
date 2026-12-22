@@ -284,3 +284,18 @@ func TestLabelsByTypeArguments(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// Labels that differ only in what a function type requires are two effects:
+// a fully known label matches the one that equals it, not the innermost.
+func TestLabelsOfFunctionTypes(t *testing.T) {
+	failC := &Con{Name: FailEffect, Kind: Arrow(KEffect, KStar)}
+	pure := &Func{Result: Int, Effects: PureRow()}
+	effectful := &Func{Result: Int, Effects: &EffectRow{Labels: []Type{&Con{Name: GoEffect, Kind: KEffect}}}}
+	both := &EffectRow{Labels: []Type{Apply(failC, pure), Apply(failC, effectful)}}
+	s := &Supply{}
+	for _, f := range []Type{pure, effectful} {
+		if err := s.SubRow(&EffectRow{Labels: []Type{Apply(failC, f)}}, both); err != nil {
+			t.Errorf("Fail<%s>: %v", TypeString(f), err)
+		}
+	}
+}

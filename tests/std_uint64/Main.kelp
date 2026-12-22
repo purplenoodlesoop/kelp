@@ -1,0 +1,65 @@
+// Every function of Std.UInt64, and the Hash of the type.
+
+import Std.Int
+import Std.UInt64
+
+Option<UInt64> some(UInt64 value) {
+  Some(value)
+}
+
+parseDecimal[Test]() {
+  Test.assertEqual(some(0), UInt64.parse("0"))
+  Test.assertEqual(some(7), UInt64.parse("007"))
+  Test.assertEqual(some(9223372036854775808), UInt64.parse("9223372036854775808"))
+  Test.assertEqual(some(18446744073709551615), UInt64.parse("18446744073709551615"))
+}
+
+parseRejectsTheRest[Test]() {
+  Array<String> bad = [
+    "",
+    "-0",
+    "-1",
+    "+1",
+    " 1",
+    "1 ",
+    "1.0",
+    "1_000",
+    "0x10",
+    "a",
+    "１",
+    "18446744073709551616"
+  ]
+  Foldable.forEach(bad, (text) -> Test.assertEqual((text, None), (text, UInt64.parse(text))))
+}
+
+fromInt[Test]() {
+  Test.assertEqual(some(0), UInt64.fromInt(0))
+  Test.assertEqual(some(9223372036854775807), UInt64.fromInt(Bounded.maximum()))
+  Test.assertEqual(None, UInt64.fromInt(-1))
+  Test.assertEqual(None, UInt64.fromInt(Bounded.minimum()))
+}
+
+backToInt[Test]() {
+  UInt64 zero = 0
+  UInt64 largest = 9223372036854775807
+  UInt64 beyond = 9223372036854775808
+  UInt64 high = Bounded.maximum()
+  Test.assertEqual(Some(0), Int.fromUInt64(zero))
+  Test.assertEqual(Some(Bounded.maximum()), Int.fromUInt64(largest))
+  Test.assertEqual(None, Int.fromUInt64(beyond))
+  Test.assertEqual(None, Int.fromUInt64(high))
+}
+
+divideAndRemainder[Test]() {
+  UInt64 high = Bounded.maximum()
+  Test.assertEqual(some(1844674407370955161), UInt64.divide(high, 10))
+  Test.assertEqual(some(5), UInt64.remainder(high, 10))
+  Test.assertEqual(None, UInt64.divide(high, 0))
+  Test.assertEqual(None, UInt64.remainder(high, 0))
+}
+
+hash[Test]() {
+  UInt64 high = Bounded.maximum()
+  Test.assertEqual(Hash.hash(-1, 1), Hash.hash(high, 1))
+  Test.assert(Hash.hash(high, 1) != Hash.hash(high, 2))
+}

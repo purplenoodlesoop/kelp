@@ -1,0 +1,137 @@
+// Every function and constant of Std.Float.
+
+import Std.Float
+
+nanEqualsNothing[Test]() {
+  Test.assert(Float.nan != Float.nan)
+  Test.assert(Fractional.isNaN(Float.nan))
+  Test.assert(!(Float.nan < Float.infinity))
+  Test.assert(!(Float.nan > Float.infinity))
+}
+
+infinityIsBeyondEveryNumber[Test]() {
+  Test.assert(Float.infinity > 1.7976931348623157e308)
+  Test.assert(-Float.infinity < -1.7976931348623157e308)
+  Test.assert(Float.infinity == Float.infinity)
+  Test.assert(!Fractional.isNaN(Float.infinity))
+}
+
+parseDecimal[Test]() {
+  Test.assertEqual(Some(0.0), Float.parse("0"))
+  Test.assertEqual(Some(42.0), Float.parse("42"))
+  Test.assertEqual(Some(-1.5), Float.parse("-1.5"))
+  Test.assertEqual(Some(7.25), Float.parse("007.25"))
+  Test.assertEqual(Some(1500.0), Float.parse("1.5e3"))
+  Test.assertEqual(Some(1500.0), Float.parse("1.5E+3"))
+  Test.assertEqual(Some(0.0015), Float.parse("1.5e-3"))
+  Test.assertEqual(Some(2000.0), Float.parse("2e3"))
+  Test.assertEqual(Some(1.7976931348623157e308), Float.parse("1.7976931348623157e308"))
+  Test.assertEqual(Some(0.0), Float.parse("1e-999"))
+}
+
+parseKeepsTheSignOfZero[Test]() {
+  match Float.parse("-0.0") {
+    Some(zero) -> Test.assertEqual("-0.0", Show.show(zero)),
+    None -> Test.assert(False)
+  }
+}
+
+parseReadsWhatShowWrites[Test]() {
+  Array<Float> numbers = [0.1, -2.5, 1e21, 1e-7, 123456789.125, 4.9e-324]
+  Foldable.forEach(numbers, (n) -> Test.assertEqual(Some(n), Float.parse(Show.show(n))))
+}
+
+parseRejectsTheRest[Test]() {
+  Array<String> bad = [
+    "",
+    "-",
+    "+1",
+    ".5",
+    "5.",
+    "-.5",
+    "1e",
+    "1e+",
+    "e3",
+    "1.5.0",
+    "1..5",
+    "1e3.5",
+    " 1",
+    "1 ",
+    "1_000",
+    "0x1p4",
+    "1,5",
+    "nan",
+    "NaN",
+    "inf",
+    "Infinity",
+    "-Infinity",
+    "1e999",
+    "-1e999",
+    "１"
+  ]
+  Foldable.forEach(bad, (text) -> Test.assertEqual((text, None), (text, Float.parse(text))))
+}
+
+fromIntIsTheNearest[Test]() {
+  Test.assertEqual(3.0, Float.fromInt(3))
+  Test.assertEqual(-3.0, Float.fromInt(-3))
+  Test.assertEqual(9007199254740992.0, Float.fromInt(9007199254740993))
+  Test.assertEqual(9223372036854775808.0, Float.fromInt(Bounded.maximum()))
+  Test.assertEqual(-9223372036854775808.0, Float.fromInt(Bounded.minimum()))
+}
+
+truncateTowardZero[Test]() {
+  Test.assertEqual(Some(2), Float.truncate(2.9))
+  Test.assertEqual(Some(-2), Float.truncate(-2.9))
+  Test.assertEqual(Some(0), Float.truncate(-0.0))
+  Test.assertEqual(Some(0), Float.truncate(-0.9))
+  Test.assertEqual(Some(3), Float.truncate(Fractional.round(2.5)))
+}
+
+truncateWhatDoesNotFit[Test]() {
+  Test.assertEqual(None, Float.truncate(Float.nan))
+  Test.assertEqual(None, Float.truncate(Float.infinity))
+  Test.assertEqual(None, Float.truncate(-Float.infinity))
+  Test.assertEqual(None, Float.truncate(9223372036854775808.0))
+  Test.assertEqual(None, Float.truncate(-9223372036854777856.0))
+  Test.assertEqual(None, Float.truncate(1e300))
+  Test.assertEqual(Some(Bounded.minimum()), Float.truncate(-9223372036854775808.0))
+  // The largest float below 2^63.
+  Test.assertEqual(Some(9223372036854774784), Float.truncate(9223372036854774784.0))
+}
+
+formatDecimals[Test]() {
+  Test.assertEqual("2.50", Float.format(2.5, 2))
+  Test.assertEqual("-1.235", Float.format(-1.23456, 3))
+  Test.assertEqual("10", Float.format(9.75, 0))
+  Test.assertEqual("1000000000000000000000.0", Float.format(1e21, 1))
+  Test.assertEqual("0.000", Float.format(0.0, 3))
+  Test.assertEqual("-0.00", Float.format(-0.0, 2))
+  Test.assertEqual("-0.00", Float.format(-0.001, 2))
+}
+
+// The nearest at the binary value the float holds, an exact half to even.
+formatRounding[Test]() {
+  Test.assertEqual("2", Float.format(2.5, 0))
+  Test.assertEqual("4", Float.format(3.5, 0))
+  Test.assertEqual("0.12", Float.format(0.125, 2))
+  Test.assertEqual("1.00", Float.format(1.005, 2))
+}
+
+formatBelowZeroDecimals[Test]() {
+  Test.assertEqual("3", Float.format(3.25, -1))
+  Test.assertEqual("3", Float.format(3.25, Bounded.minimum()))
+}
+
+formatWhatIsNotANumber[Test]() {
+  Test.assertEqual("NaN", Float.format(Float.nan, 2))
+  Test.assertEqual("Infinity", Float.format(Float.infinity, 2))
+  Test.assertEqual("-Infinity", Float.format(-Float.infinity, 0))
+}
+
+fromFloat32IsTheSameNumber[Test]() {
+  Float32 tenth = 0.1
+  Float32 low = -1.5
+  Test.assertEqual(0.10000000149011612, Float.fromFloat32(tenth))
+  Test.assertEqual(-1.5, Float.fromFloat32(low))
+}

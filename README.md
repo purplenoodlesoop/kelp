@@ -18,18 +18,19 @@ and Kelp is not ready for real projects yet.
 |---|---|---|
 | **Language** | Types, matching, effects and handlers, type classes, tail calls | Works |
 | | Typed, unboxed Go output; incremental builds | Works |
-| | String interpolation, characters, all number types | In progress |
+| | String interpolation, characters, all number types | Works |
 | | Guards, array patterns, alternatives | Works |
 | | Derived equality, ordering, printing, JSON | Next |
 | **Go** | Calling any package, errors as effects, callbacks | Works |
 | | Creating structs and interfaces, generics, full coverage | In progress |
 | **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
 | **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
-| | Prelude, arrays, Go slices | Works |
-| | Maps, strings, JSON, time, files, random, logging | Next |
+| | Prelude, arrays, maps and sets, strings, time, files, random | Works |
+| | JSON, logging | Next |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
-| | `doc`, `deps`, cached tests, wrapper libraries | In progress |
-| | Property tests, benchmarks, per-module Nix builds | Planned |
+| | `doc`, `deps`, cached tests, wrapper libraries | Works |
+| | Property tests with shrinking and replay, `bench` | Works |
+| | Per-module Nix builds | Planned |
 | **Release builds** | Whole-program optimizer | Planned |
 | **Skills** | The language's documentation, for agents | Planned |
 

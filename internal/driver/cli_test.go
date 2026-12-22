@@ -102,12 +102,20 @@ func TestMainExitCodesAndFormats(t *testing.T) {
 }
 
 func TestTestResultFormats(t *testing.T) {
-	out, other := parseTestOutput([]byte(`{"module":"M","test":"a","pure":true,"status":"pass","span":{"file":"M.kelp","start":{"offset":0,"line":1,"col":1},"end":{"offset":0,"line":1,"col":1}}}
-printed by a test
+	// The results file of a test binary; the last line was cut by a crash.
+	lines := parseResultLines([]byte(`{"start":true,"module":"M","test":"a"}
+{"module":"M","test":"a","pure":true,"status":"pass","span":{"file":"M.kelp","start":{"offset":0,"line":1,"col":1},"end":{"offset":0,"line":1,"col":1}}}
+{"start":true,"module":"M","test":"b"}
 {"module":"M","test":"b","pure":false,"status":"fail","message":"assert x == y\n  left: 1\n  right: 2","span":{"file":"M.kelp","start":{"offset":0,"line":3,"col":3},"end":{"offset":0,"line":3,"col":9}}}
-`))
-	if len(out) != 2 || string(other) != "printed by a test\n" {
-		t.Fatalf("got %v %q", out, other)
+{"start":true,"modu`))
+	var out []TestResult
+	for _, l := range lines {
+		if !l.Start {
+			out = append(out, l.TestResult)
+		}
+	}
+	if len(lines) != 4 || len(out) != 2 {
+		t.Fatalf("got %v", lines)
 	}
 	var b bytes.Buffer
 	writeTestResults(&b, out)

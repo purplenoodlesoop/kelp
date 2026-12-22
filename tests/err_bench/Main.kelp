@@ -1,0 +1,15 @@
+effect Store {
+  Int read()
+}
+
+usesAnEffect[Bench, Store]() {
+  Bench.measure(() -> Store.read())
+}
+
+Int returnsSomething[Bench]() {
+  1
+}
+
+both[Bench, Test]() {
+  Test.assert(True)
+}

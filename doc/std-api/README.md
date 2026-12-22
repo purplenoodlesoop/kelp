@@ -159,7 +159,7 @@ module, so rows do not meet there either.
 
 | Row | Files, in order | Starts | Now | Waits |
 |---|---|---|---|---|
-| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Effects, `Option`, `Result`, classes, instances for the types that exist, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash; all built | Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. `Eq` and the like for `Ordering` and for tuples of more than two: derivation. Instances of new types: number types, `Char`. `using` under cancellation: concurrency. `Bench`: its runner, stage 7 |
+| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Effects, `Option`, `Result`, classes, instances for the built-in types, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash; all built | Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. `Eq` and the like for `Ordering` and for tuples of more than two: derivation. `Hash` of the number types beyond `Int32` and of `Char`. `using` under cancellation: concurrency. `Bench`: its runner, stage 7 |
 | 2 | `String`, `Char`, `Bytes` | After 1 | Most of `String` | `Char`, and in `String` `get`, `toArray`, `fromArray`, `padStart`, `padEnd`: `Char`. `Bytes` and `String.fromBytes`: `UInt8` |
 | 3 | `Map`, `Set`, `SortedMap`, `SortedSet` | After 1 | Built; how they work is in `doc/collections.md` | Nothing |
 | 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | `Int`, `Int32`, `Float` and `Bits` for `Int` and `Int32` | The rest: number types; `Int.fromChar`: `Char` |

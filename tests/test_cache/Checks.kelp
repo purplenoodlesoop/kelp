@@ -1,0 +1,13 @@
+import Numbers
+
+doubles[Test]() {
+  Test.assertEqual(4, Numbers.double(2))
+}
+
+wrong[Test]() {
+  Test.assertEqual(7, Numbers.double(3))
+}
+
+effectful[Go, Test]() {
+  Test.assert(True)
+}

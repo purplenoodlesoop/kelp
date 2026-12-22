@@ -27,10 +27,8 @@ for third-party packages, self-hosting.
 The compiler reports these as "part of the language but not built yet"
 (E0221):
 
-- string interpolation, character literals and `Char`;
-- creating Go structs and interfaces; converting
-  to a Go type; `P.T(...value, Field = x)`;
-- number types other than `Int`, `Int32` and `Float`;
+- creating Go structs and interfaces; converting to a Go type other than a
+  number type; `P.T(...value, Field = x)`;
 - derivation.
 
 Also missing: functions passed to Go may require only `Go`, and a Kelp
@@ -39,8 +37,8 @@ function is rejected where Go wants a named function type
 
 ## Next, in step 2
 
-1. `Char` and the number types, string interpolation, then derivation: they
-   unblock most of the library.
+1. Derivation. With `Char`, the number types and string interpolation, which are
+   done, it unblocks most of the library.
 2. The standard library. The approved API is in `doc/std-api/`, and "Order of
    building" in its README splits it into rows that several people can take
    without touching the same files. Row 1, `Array`, and the slices of `Go` are

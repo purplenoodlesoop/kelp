@@ -1,0 +1,261 @@
+// Every function of Std.String, with the edges its documentation
+// promises.
+
+import Std.Array
+import Std.String
+import go "strconv" as Strconv
+
+// "é" written as "e" and a combining accent: two characters.
+String accented = "é"
+
+lengthCountsCharacters[Test]() {
+  Test.assertEqual(0, String.length(""))
+  Test.assertEqual(3, String.length("abc"))
+  Test.assertEqual(3, String.length("жёл"))
+  Test.assertEqual(1, String.length("😀"))
+  Test.assertEqual(2, String.length(accented))
+  Test.assertEqual(1, String.length("\0"))
+}
+
+isEmpty[Test]() {
+  Test.assert(String.isEmpty(""))
+  Test.assert(!String.isEmpty(" "))
+  Test.assert(!String.isEmpty("\0"))
+}
+
+sliceCountsCharacters[Test]() {
+  text = "aжb😀c"
+  Test.assertEqual("жb", String.slice(text, 1, 3))
+  Test.assertEqual("😀c", String.slice(text, 3, 5))
+  Test.assertEqual(text, String.slice(text, 0, 5))
+  Test.assertEqual("e", String.slice(accented, 0, 1))
+  Test.assertEqual("́", String.slice(accented, 1, 2))
+}
+
+sliceCutsToTheText[Test]() {
+  Test.assertEqual("abc", String.slice("abc", -5, 10))
+  Test.assertEqual("a", String.slice("abc", -5, 1))
+  Test.assertEqual("c", String.slice("abc", 2, 10))
+  Test.assertEqual("", String.slice("abc", 3, 4))
+  Test.assertEqual("", String.slice("abc", 10, 20))
+  Test.assertEqual("", String.slice("abc", 2, 2))
+  Test.assertEqual("", String.slice("abc", 2, 1))
+  Test.assertEqual("", String.slice("abc", 0, -1))
+  Test.assertEqual("", String.slice("", 0, 1))
+  Test.assertEqual("abc", String.slice("abc", Bounded.minimum(), Bounded.maximum()))
+  Test.assertEqual("", String.slice("abc", Bounded.maximum(), Bounded.minimum()))
+}
+
+contains[Test]() {
+  Test.assert(String.contains("kelp", "el"))
+  Test.assert(String.contains("жёлудь", "лу"))
+  Test.assert(String.contains("kelp", "kelp"))
+  Test.assert(String.contains("kelp", ""))
+  Test.assert(String.contains("", ""))
+  Test.assert(!String.contains("", "a"))
+  Test.assert(!String.contains("kelp", "kelps"))
+  Test.assert(!String.contains("kelp", "E"))
+  // There is no normalization.
+  Test.assert(!String.contains(accented, "é"))
+}
+
+startsAndEndsWith[Test]() {
+  Test.assert(String.startsWith("жук", "ж"))
+  Test.assert(String.startsWith("kelp", ""))
+  Test.assert(String.startsWith("", ""))
+  Test.assert(!String.startsWith("kelp", "elp"))
+  Test.assert(!String.startsWith("ke", "kelp"))
+  Test.assert(String.endsWith("жук", "ук"))
+  Test.assert(String.endsWith("kelp", ""))
+  Test.assert(String.endsWith("", ""))
+  Test.assert(String.endsWith(accented, "́"))
+  Test.assert(!String.endsWith("kelp", "kel"))
+  Test.assert(!String.endsWith("lp", "kelp"))
+}
+
+stripPrefixAndSuffix[Test]() {
+  Test.assertEqual(Some("lp"), String.stripPrefix("kelp", "ke"))
+  Test.assertEqual(Some("kelp"), String.stripPrefix("kelp", ""))
+  Test.assertEqual(Some(""), String.stripPrefix("kelp", "kelp"))
+  Test.assertEqual(None, String.stripPrefix("kelp", "lp"))
+  Test.assertEqual(None, String.stripPrefix("", "a"))
+  Test.assertEqual(Some("ke"), String.stripSuffix("kelp", "lp"))
+  Test.assertEqual(Some("kelp"), String.stripSuffix("kelp", ""))
+  Test.assertEqual(Some(""), String.stripSuffix("kelp", "kelp"))
+  Test.assertEqual(None, String.stripSuffix("kelp", "ke"))
+  Test.assertEqual(Some("ж"), String.stripSuffix("жук", "ук"))
+}
+
+splitKeepsEmptyPieces[Test]() {
+  Test.assertEqual(["a", "b", "c"], String.split("a,b,c", ","))
+  Test.assertEqual(["", "a", "", "b", ""], String.split(",a,,b,", ","))
+  Test.assertEqual(["", ""], String.split(",", ","))
+  Test.assertEqual(["a", "b"], String.split("a—b", "—"))
+  Test.assertEqual(["", "a"], String.split("aaa", "aa"))
+  Test.assertEqual(["abc"], String.split("abc", ","))
+  Test.assertEqual([""], String.split("", ","))
+  Test.assertEqual(["abc"], String.split("abc", ""))
+  Test.assertEqual([""], String.split("", ""))
+}
+
+splitOnceAtTheFirst[Test]() {
+  Test.assertEqual(Some(("a", "b=c")), String.splitOnce("a=b=c", "="))
+  Test.assertEqual(Some(("", "")), String.splitOnce("=", "="))
+  Test.assertEqual(
+    Some(("ключ", "значение")),
+    String.splitOnce("ключ: значение", ": ")
+  )
+  Test.assertEqual(None, String.splitOnce("abc", "="))
+  Test.assertEqual(None, String.splitOnce("", "="))
+  // An empty part occurs at the start, as in `contains`.
+  Test.assertEqual(Some(("", "abc")), String.splitOnce("abc", ""))
+}
+
+linesDropTheBreaks[Test]() {
+  Array<String> none = []
+  Test.assertEqual(none, String.lines(""))
+  Test.assertEqual([""], String.lines("\n"))
+  Test.assertEqual(["", ""], String.lines("\n\n"))
+  Test.assertEqual(["a"], String.lines("a"))
+  Test.assertEqual(["a"], String.lines("a\n"))
+  Test.assertEqual(["a", "", "b"], String.lines("a\n\nb"))
+  Test.assertEqual(["a", "b"], String.lines("a\r\nb\r\n"))
+  Test.assertEqual(["", "x"], String.lines("\r\nx"))
+  Test.assertEqual(["a\rb"], String.lines("a\rb"))
+  Test.assertEqual(["a\r"], String.lines("a\r"))
+  Test.assertEqual(["a\r"], String.lines("a\r\r\n"))
+}
+
+wordsAreNeverEmpty[Test]() {
+  Array<String> none = []
+  Test.assertEqual(none, String.words(""))
+  Test.assertEqual(none, String.words(" \t\r\n"))
+  Test.assertEqual(["a", "bc", "d"], String.words("  a \t bc\n\nd  "))
+  // A no-break space and an ideographic space are white space.
+  Test.assertEqual(["a", "b", "c"], String.words("a b　c"))
+  // A zero-width space is not.
+  Test.assertEqual(["a​b"], String.words("a​b"))
+}
+
+join[Test]() {
+  Array<String> none = []
+  Test.assertEqual("", String.join(none, ", "))
+  Test.assertEqual("a", String.join(["a"], ", "))
+  Test.assertEqual("a, b, c", String.join(["a", "b", "c"], ", "))
+  Test.assertEqual("abc", String.join(["a", "b", "c"], ""))
+  Test.assertEqual(",,", String.join(["", "", ""], ","))
+  Test.assertEqual("а—б", String.join(["а", "б"], "—"))
+}
+
+replaceEveryOccurrence[Test]() {
+  Test.assertEqual("b.n.n.", String.replace("banana", "a", "."))
+  Test.assertEqual("bnn", String.replace("banana", "a", ""))
+  Test.assertEqual("xa", String.replace("aaa", "aa", "x"))
+  Test.assertEqual("aaaa", String.replace("aa", "a", "aa"))
+  Test.assertEqual("жук", String.replace("лук", "л", "ж"))
+  Test.assertEqual("abc", String.replace("abc", "", "x"))
+  Test.assertEqual("", String.replace("", "", "x"))
+  Test.assertEqual("abc", String.replace("abc", "d", "x"))
+}
+
+trimBothEnds[Test]() {
+  Test.assertEqual("a b", String.trim(" \t a b \r\n"))
+  Test.assertEqual("x", String.trim(" x　"))
+  Test.assertEqual("", String.trim("  "))
+  Test.assertEqual("", String.trim(""))
+  Test.assertEqual("​", String.trim("​"))
+}
+
+changingCase[Test]() {
+  Test.assertEqual("KELP ЖУК 1", String.toUpper("Kelp жук 1"))
+  Test.assertEqual("kelp жук 1", String.toLower("KELP ЖУК 1"))
+  Test.assertEqual("É", String.toUpper(accented))
+  Test.assertEqual("", String.toUpper(""))
+  Test.assertEqual("", String.toLower(""))
+  // One character stays one character: no special casing.
+  Test.assertEqual("ß", String.toUpper("ß"))
+  Test.assertEqual("i", String.toLower("İ"))
+}
+
+repeat[Test]() {
+  Test.assertEqual("ababab", String.repeat("ab", 3))
+  Test.assertEqual("жж", String.repeat("ж", 2))
+  Test.assertEqual("ab", String.repeat("ab", 1))
+  Test.assertEqual("", String.repeat("ab", 0))
+  Test.assertEqual("", String.repeat("ab", -1))
+  Test.assertEqual("", String.repeat("ab", Bounded.minimum()))
+  Test.assertEqual("", String.repeat("", Bounded.maximum()))
+}
+
+largeTextsStayLinear[Test]() {
+  parts = Array.repeat("ж", 200000)
+  text = String.join(parts, ",")
+  Test.assertEqual(399999, String.length(text))
+  Test.assertEqual(200000, Array.length(String.split(text, ",")))
+  Test.assertEqual("ж,ж", String.slice(text, 399996, 399999))
+}
+
+getByCharacter[Test]() {
+  Test.assertEqual(Some('a'), String.get("aжb", 0))
+  Test.assertEqual(Some('ж'), String.get("aжb", 1))
+  Test.assertEqual(Some('b'), String.get("aжb", 2))
+  Test.assertEqual(Some('́'), String.get(accented, 1))
+  Test.assertEqual(None, String.get("aжb", 3))
+  Test.assertEqual(None, String.get("aжb", -1))
+  Test.assertEqual(None, String.get("aжb", Bounded.minimum()))
+  Test.assertEqual(None, String.get("aжb", Bounded.maximum()))
+  Test.assertEqual(None, String.get("", 0))
+}
+
+toArrayAndBack[Test]() {
+  Array<Char> none = []
+  Test.assertEqual(none, String.toArray(""))
+  Test.assertEqual(['a', 'ж', '😀'], String.toArray("aж😀"))
+  Test.assertEqual(['e', '́'], String.toArray(accented))
+  Test.assertEqual("", String.fromArray(none))
+  Test.assertEqual("aж", String.fromArray(['a', 'ж']))
+  Test.assertEqual(accented, String.fromArray(String.toArray(accented)))
+}
+
+charactersKeepTheirType[Test]() {
+  Test.assertEqual("['a']", Show.show(String.toArray("a")))
+}
+
+padding[Test]() {
+  Test.assertEqual("..ab", String.padStart("ab", 4, '.'))
+  Test.assertEqual("ab..", String.padEnd("ab", 4, '.'))
+  // The width counts characters, of the text and of what is added.
+  Test.assertEqual("ёёжук", String.padStart("жук", 5, 'ё'))
+  Test.assertEqual("жукёё", String.padEnd("жук", 5, 'ё'))
+  Test.assertEqual("000", String.padStart("", 3, '0'))
+  Test.assertEqual(" " ++ accented, String.padStart(accented, 3, ' '))
+}
+
+paddingCutsNothing[Test]() {
+  Array<Int> widths = [3, 2, 0, -1, Bounded.minimum()]
+  Foldable.forEach(widths, (width) -> {
+    Test.assertEqual("abc", String.padStart("abc", width, '.'))
+    Test.assertEqual("abc", String.padEnd("abc", width, '.'))
+  })
+}
+
+// Go code can hand over text that is not UTF-8. Each bad byte counts as one
+// character, so these hold whether or not it was replaced on the way in.
+invalidBytesCountAsCharacters[Test, Go]() {
+  match try(() -> Strconv.Unquote("\"a\\xff\\xfeb\"")) {
+    Ok(text) -> {
+      Test.assertEqual(4, String.length(text))
+      Test.assertEqual("a", String.slice(text, 0, 1))
+      Test.assertEqual("b", String.slice(text, 3, 4))
+      Test.assertEqual(2, String.length(String.slice(text, 1, 3)))
+      Test.assert(String.startsWith(text, "a"))
+      Test.assert(String.endsWith(text, "b"))
+      Test.assertEqual(4, String.length(String.toUpper(text)))
+      Test.assertEqual(1, Array.length(String.words(text)))
+      Test.assertEqual(4, Array.length(String.toArray(text)))
+      Test.assertEqual(Some('b'), String.get(text, 3))
+      Test.assertEqual(6, String.length(String.padStart(text, 6, '.')))
+    },
+    Err(_) -> Test.assert(False)
+  }
+}

@@ -43,10 +43,12 @@ func (c *checker) settleDeferred(b *body) {
 				if !force {
 					continue
 				}
-				// A type known only as the type of integer literals takes the
-				// literals' default, so the message can name it.
-				if m, ok := types.Resolve(d.t).(*types.Meta); ok && c.isLiteralType(m) {
-					m.Ref = types.Int
+				// A type known only as the type of literals takes their default,
+				// so the message can name it.
+				if m, ok := types.Resolve(d.t).(*types.Meta); ok {
+					if t := c.literalDefault(m); t != nil {
+						m.Ref = t
+					}
 				}
 			}
 			b.deferred[i] = nil
@@ -181,14 +183,4 @@ func (c *checker) applyTyped(x *ctx, d *deferredSel, fnCore core.Expr, ft types.
 	}
 	c.effects(x, e.Span(), f.Effects)
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: d.args}, f.Result
-}
-
-// isLiteralType reports whether m is the type of an integer literal.
-func (c *checker) isLiteralType(m *types.Meta) bool {
-	for call := range c.litCalls {
-		if types.Resolve(call.Type) == types.Type(m) {
-			return true
-		}
-	}
-	return false
 }

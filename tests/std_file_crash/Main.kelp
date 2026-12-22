@@ -1,0 +1,42 @@
+// A crash in the action of File.temporary still removes the folder.
+
+import Std.File (FileError)
+
+import go "fmt" as Fmt
+
+main[Go]() {
+  _ = runState(
+    "",
+    () -> using(
+      () -> (),
+      (_) -> report(State.get()),
+      (_) -> match try(
+        () -> File.temporary((folder) -> {
+          State.update((_) -> folder)
+          File.write(folder ++ "/file", "x")
+          _ = 1 / Foldable.sum([1, -1])
+          say("not reached")
+        })
+      ) {
+        Ok(_) -> say("no crash"),
+        Err(error) -> say(File.errorMessage(error))
+      }
+    )
+  )
+  ()
+}
+
+report[Go](String folder) {
+  match try(() -> File.info(folder)) {
+    Ok(None) -> say(if folder == "" { "no folder" } else { "removed" }),
+    Ok(Some(_)) -> say("left behind"),
+    Err(error) -> say(File.errorMessage(error))
+  }
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

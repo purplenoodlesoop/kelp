@@ -1,7 +1,7 @@
 /// The running program: its arguments, environment variables, console and exit status.
 ///
-/// When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope and cleanup runs; see
-/// `Task`. Otherwise a signal ends the process at once.
+/// When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope and cleanup runs;
+/// see `Task`. Otherwise a signal ends the process at once.
 
 /// The arguments after the program's name.
 Array<String> arguments[Go]()

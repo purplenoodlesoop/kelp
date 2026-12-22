@@ -10,6 +10,7 @@ let
     ../internal
     ../rt
     ../std
+    ../lib
   ];
 
   # Example projects and end-to-end cases are Kelp sources plus the files a
@@ -104,13 +105,14 @@ let
           root = ../.;
           fileset = fileset.unions [
             ../std
+            ../lib
             (fileset.fileFilter (file: file.hasExt "kelp") ../examples)
           ];
         };
       }
       ''
         cd "$src"
-        ${lib.getExe kelp} fmt --check std examples
+        ${lib.getExe kelp} fmt --check std lib examples
         touch "$out"
       '';
 

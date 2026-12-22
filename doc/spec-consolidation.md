@@ -677,3 +677,9 @@ takes a seed, which keeps it pure and lets collections protect themselves
 against crafted keys; a Go map whose keys Go cannot compare is a compile error.
 Library modules may call pure Go functions from small natives until the checker
 uses the purity results.
+
+## Points from the tooling, 2026-12-22
+
+Settled while building and recorded in `doc/decisions-driver.md`. Two are
+limits, now in `SPEC.md`: a pure test that times out runs on until the run ends,
+and tests that reach Go code through a local `replace` are not cached.
