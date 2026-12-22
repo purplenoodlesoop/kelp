@@ -15,10 +15,7 @@ import (
 // leaves with the result.
 func (c *checker) goPure(x *ctx, e *syntax.Call, ent *valueEnt) (core.Expr, types.Type) {
 	span := e.Fn.Span()
-	if !strings.HasPrefix(c.name, "Std.") && !strings.HasPrefix(c.name, "Lib.") {
-		c.add(diag.Errorf(codeBadPure, span, "Go.pure can be used only in the modules of Std and Lib").
-			WithNote("put the Go code in a wrapper library, a module Lib.<Name>, and call that"))
-	}
+	c.onlyInWrappers("Go.pure", span)
 	if len(e.Args) > 0 && e.Args[0].Name == nil {
 		reason := e.Args[0].Value
 		if lit, ok := stripParens(reason).(*syntax.StringLit); !ok || strings.TrimSpace(lit.Value) == "" {
@@ -34,6 +31,14 @@ func (c *checker) goPure(x *ctx, e *syntax.Call, ent *valueEnt) (core.Expr, type
 		x.b.late = append(x.b.late, func() { c.checkPure(e, f) })
 	}
 	return call, t
+}
+
+// onlyInWrappers reports a use of name outside the modules that may have one.
+func (c *checker) onlyInWrappers(name string, span diag.Span) {
+	if !strings.HasPrefix(c.name, "Std.") && !strings.HasPrefix(c.name, "Lib.") {
+		c.add(diag.Errorf(codeBadPure, span, "%s can be used only in the modules of Std and Lib", name).
+			WithNote("put the Go code in a wrapper library, a module Lib.<Name>, and call that"))
+	}
 }
 
 // checkPure checks the requirements and the result of a call of Go.pure once

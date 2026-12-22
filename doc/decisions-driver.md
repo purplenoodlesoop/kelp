@@ -77,6 +77,12 @@ design only.
 - The http example vendors `github.com/google/uuid` in `examples/http/vendor/`, so the end-to-end check needs no network and no fixed-output derivation of its own; vendored code is exempt from gofmt checks.
 - The e2e check is its own derivation (`checks.e2e`), so editing an example or a case does not rebuild the compiler package.
 
+## Go.erasing
+
+- The go command that builds a program gets `GOEXPERIMENT=runtimesecret` when a module of `Std` or `Lib` in the program contains `.erasing` and the platform is Linux on x86-64 or ARM. Go then compiles its standard library again, once, into the same build cache. The importer's environment stays as it is: the experiment changes nothing the checker asks about.
+- `nix/program.nix` decides the same way for a project as a whole, because every archive of a program must be compiled with the same experiments, and passes it to `compile-module` as `KELP_GOEXPERIMENT`.
+- `rt/erase.go`: a failure or crash inside is caught inside and raised again outside, because a panic that passes through `secret.Do` loses its place. Only a result that is a `String` is copied out. Copying a Go value would make a second key that is never erased, and a text inside another value is erased like the rest once unused, which costs a little and changes nothing.
+
 ## kelp doc
 
 - The argument is a full module path (`Std.Map`, `Lib.Sqlite`, `Users`); for a short standard-library name the error suggests `Std.`. Modules that ship with the compiler need no project.
@@ -116,7 +122,7 @@ design only.
 
 - It covers every module under the project root and everything they import, checks no types, and takes no arguments.
 - A wrapper's fragment states the version; a requirement older than it is raised. For any other `import go` path that no requirement provides, the newest release in the Go module cache that has the package (failing that, the newest pre-release) is added; when none is cached, E0014 names `go get <path>@latest`.
-- It runs nothing and downloads nothing; it prints the `go get` command that fetches what it added and records it in go.sum, followed by `go mod vendor` in a vendoring project.
+- It runs nothing and downloads nothing; it prints `go mod tidy`, which fetches what it added and what that needs in turn, and records both in go.mod and go.sum; the file it wrote keeps the modules in go.mod; it is followed by `go mod vendor` in a vendoring project.
 - `kelp_deps.go` imports every third-party Go package the Kelp code imports, in the root's Go package (`tools` if there is none). A file of that name without the generated-code header is left alone.
 
 ## Per-module builds
@@ -126,14 +132,14 @@ design only.
 - **Interface and implementation are separate derivations.** An ordinary Nix derivation is rebuilt when any of its inputs is, whatever they produced, so importers must not have the module's source among theirs. They depend on the *api* derivation, which is made from the *reduced source*: the module without the bodies of its functions that are not generic, cut out at evaluation time. The *impl* derivation has the whole source, and only the link step depends on it.
 - Content-addressed derivations were the alternative. They are an experimental Nix feature that every user and every cache would have to turn on, and they stop fewer rebuilds: the Go export data of a package holds positions and inlined bodies, so most edits change it. With the reduced source they could still stop the rebuild after a type's edit that reaches no further; nothing here would have to change to add them.
 - **The Go package is split the same way.** The api package holds the types, the dictionaries, the generic functions and every other function without a body; the implementation, in the package `<module>/impl`, gives the bodies with `go:linkname`, as Go's runtime does for `sync`. Importers are compiled against the api package only, and the link step puts both in the program. Constants are computed on first use, so no package initialization depends on the order of the two. Functions keep their names in stack traces.
-- The split works on what `emit.Module` wrote, so the emitter knows nothing of it, and `kelp build` keeps one package per module. A module goes through the driver's phases (a session whose other modules are known already), so diagnostics and code are the same.
+- The split works on what `emit.Module` wrote, so the emitter knows nothing of it, and `kelp build` keeps one package per module. A module goes through the driver's phases (a session whose other modules are known already), so diagnostics and code are the same; `TestModulesCompileAsInABuild` compares the code byte by byte.
 - **Bodies that stay in the reduced source:** generic functions, because importers instantiate them; class defaults and instance methods, because the layout does not tell which are generic; and a function on a cycle of calls with one of those, because functions that call each other in tail position are compiled as one. "Calls" is read as "mentions the name of". What is kept by mistake costs rebuilds, never correctness.
 - Kept bodies stay on their lines, so that a crash in one reports the right place; adding a line above a generic function therefore rebuilds importers. Their byte offsets, which only `--json` test results have, are those in the reduced source.
 - The reduction relies on the canonical layout: exactly the lines that begin a declaration or a comment start in the first column. What does not look like it is kept whole. The impl step parses both sources and fails with E0015 unless the reduced one is the module minus bodies of functions that are not generic, so a wrong reduction never gets into a program.
+- In a module with instances for the types that derivation views others as (`Record`, `Field` and so on), the functions its instances call are kept too: their bodies are written out in the derived instances of other modules. For the same reason a module's session reads the reduced sources of its imports. The impl step fails if a body needed so was left out.
 - A left-out body is written `Prelude.unreachable("")`, which has any type; the api step needs no mode of the checker.
 - An error in a declaration is found by the api step, whose lines may differ from the file's; its diagnostics say so.
 - A compiled archive is an output of its own that refers to no other, and neither does an impl output. The link step has all of them as inputs, and Nix goes through everything that each input refers to: when they referred to their imports, that took 80 seconds for 2,000 modules, and linking 2.
-- Derived instances are written out from the reduced sources of the modules that declare the classes, which keep the bodies of instances. A function that they call and whose body was left out stays a call.
 - A numbered name (`T_1`, `Impl_1`) belongs to one body and is never shared between the two parts: the numbers differ between the reduced source and the whole one.
 - `module.json` in an api output names the outputs of its direct imports. A derivation is given those only and finds the rest by following them, which keeps evaluation proportional to the number of imports.
 - Module packages have the import path `kelp/gen/...` instead of one inside the project's Go module, so that all programs share the standard library's derivations. A standard library module has no impl derivation: it changes only with the compiler. Wrapper libraries (`Lib.*`) are compiled per program, since they import its Go packages.

@@ -75,11 +75,12 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 ## The outside world
 
 - `Std.Process`: `Process.arguments`, `Process.variable` (environment),
-  `Process.print`, `Process.printError`, `Process.readLine`, `Process.readAll`,
+  `Process.print`, `Process.printError`, `Process.readLine` and `Process.readAll`
+  (these two need `Async` too),
   `Process.exit`.
-- `Std.File`, text files only (`File.read` fails on bytes that are not UTF-8,
-  `File.info` follows links); for binary data or file kinds wrap Go's `os`.
-  Needs `Go` and `Fail<FileError>`: `File.read`, `File.write`,
+- `Std.File` (`File.read` is for UTF-8 text, `File.readBytes` and
+  `File.writeBytes` for the rest; `File.info` follows links), needs `Go` and
+  `Fail<FileError>`: `File.readBytes`, `File.writeBytes`, `File.read`, `File.write`,
   `File.append`, `File.list`, `File.info`, `File.createFolder`, `File.remove`,
   `File.temporary`, `File.errorMessage`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()`, handled by

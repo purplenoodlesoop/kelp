@@ -767,3 +767,8 @@ whole project from one call (section 17, "Projects").
 that contradicts the declaration: "an earlier variant is less" has no
 exception. To sort missing values last, sort by `(x == None, x)`, as the todo
 example does.
+
+## Erasing secrets, 2026-12-22
+
+Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
+`Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.

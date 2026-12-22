@@ -180,13 +180,8 @@ Bool same(Token a, Token b) {
 ```kelp
 opaque type Token(String text)
 
-instance Eq<Token> {
-  eq(left, right) {
-    Token(text = a) = left
-    Token(text = b) = right
-    a == b
-  }
-}
+// Without a body: the derived instance, chosen on purpose.
+instance Eq<Token>
 
 Bool same(Token a, Token b) {
   a == b

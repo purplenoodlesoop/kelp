@@ -1,0 +1,20 @@
+/// Bytes as hexadecimal text, over Go's `encoding/hex`.
+
+import Std.Bytes (Bytes)
+import Std.Go
+import go "encoding/hex" as Hex
+
+/// Two lower-case digits for each byte.
+String encode(Bytes bytes) {
+  Hex.EncodeToString(Bytes.toArray(bytes))
+}
+
+/// The bytes of digits in either case, `None` when a character is no digit or their number is odd.
+Option<Bytes> decode(String text) {
+  match try(() ->
+    Go.pure("a new slice read from immutable text", () -> Go.toBytes(Hex.DecodeString(text)))
+  ) {
+    Ok(bytes) -> Some(bytes),
+    Err(_) -> None
+  }
+}

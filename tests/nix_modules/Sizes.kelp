@@ -1,0 +1,25 @@
+// A class that types of other modules derive, with a function its instances
+// call: its body goes into the derived instances.
+class Size<a> {
+  Int size(a value)
+}
+
+instance Size<Int> {
+  size(value) { value }
+}
+
+instance Size<Record<label, fields>>[Size<fields>] {
+  size(value) { Size.size(value.fields) }
+}
+
+instance Size<Field<label, t, rest>>[Size<t>, Size<rest>] {
+  size(value) { _add(Size.size(value.value), Size.size(value.rest)) }
+}
+
+instance Size<NoFields> {
+  size(value) { 0 }
+}
+
+Int _add(Int left, Int right) {
+  left + right
+}
