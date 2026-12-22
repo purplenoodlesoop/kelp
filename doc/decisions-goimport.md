@@ -158,5 +158,7 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 
 ## Open points
 
+No wrapper library, example or module of island has met either so far.
+
 - A type of another package that cannot be named works in local bindings, calls, fields and Std.Go's reading functions. It cannot be a type argument of a generic Go function, nor of the functions of Std.Go that make a container or write to one (E0513). Nor can such a container be given to a generic Kelp function (E0516).
 - An unnamed struct with tags cannot be written as a Kelp type. It works where it is inferred. Its fields would need their tags in the type: `(String Name "json:\"name\"")`, the place of an external name.
