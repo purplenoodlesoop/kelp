@@ -22,10 +22,10 @@ and Kelp is not ready for real projects yet.
 | | Derived equality, ordering, hashing, printing; `Each` | Works |
 | | Typed, unboxed Go output; incremental builds | Works |
 | **Go** | Any package without bindings: calls, structs, interfaces, callbacks, generics, channels, contexts, cgo | Works |
-| | Kelp libraries that other programs call | In progress |
+| | Kelp libraries that Go and C programs call | Works |
 | **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
 | **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
-| | Wrappers of Go packages: cryptography, SSH, Protocol Buffers, RPC, SQLite, WireGuard, network and firewall | Works |
+| | Wrappers of Go packages: cryptography, SSH, Protocol Buffers, RPC, SQLite, WireGuard, network and firewall, certificates | Works |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
 | | Property tests with shrinking and replay; a Nix check per pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |

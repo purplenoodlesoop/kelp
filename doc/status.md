@@ -27,10 +27,8 @@ Nothing: everything the parser accepts is built, except what the last section of
 
 ## Being built
 
-- Kelp code as a library that Go and C programs call.
 - The optimizer: joining array operations, updating in place, data layouts.
-- JSON messages for `Lib.Rpc`, and a wrapper for certificates.
-- Better error messages.
+- JSON messages for `Lib.Rpc`.
 
 Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
 channels, `using`, and functions passed to Go that perform effects. Its
