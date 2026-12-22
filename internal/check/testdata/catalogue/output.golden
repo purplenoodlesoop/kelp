@@ -1765,6 +1765,16 @@ Main.kelp:2:14: error[E0223]: Go cannot call sizes: its result has the type Arra
 2 |   Array<Int> sizes()
   |              ^~~~~
     note: what crosses is text, numbers, Bool, the types of Go packages, and Go.Slice, Go.Map and Go.Ptr of those
+== two failures and one try
+Main.kelp:8:9: error[E0409]: it is not known which Fail try takes: Fail<String> or Fail<Int>
+8 |   match try(() -> both(n)) {
+  |         ^~~~~~~~~~~~~~~~~~
+    note: state the type of the result: `Result<String, Int> result = ...`
+    note: the other one is passed on
+== a field without a name
+Main.kelp:1:25: error[E0124]: "_" is not a name
+1 | type Pair(Int left, Int _)
+  |                         ^
 == mapError with its action first
 Main.kelp:4:12: error[E0300]: mapError takes its action last, like every function that runs one
 4 |   mapError(() -> {

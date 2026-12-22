@@ -778,7 +778,8 @@ func (p *parser) oldTypeBody(d *TypeDecl, headEnd diag.Pos) {
 }
 
 // typedName parses "Type", "Type name" and, when labels is set, "Type Name"
-// (field names may be upper-case). The old "name: Type" shape is recovered
+// (field names may be upper-case). A parameter that is not used has the name
+// "_". The old "name: Type" shape is recovered
 // silently, since the lexer reported the colon.
 func (p *parser) typedName(labels bool) (Type, *Name) {
 	start := p.cur().Span.Start
@@ -797,7 +798,7 @@ func (p *parser) typedName(labels bool) (Type, *Name) {
 		return t, nil
 	}
 	switch {
-	case n.Kind == LowerIdent || labels && n.Kind == UpperIdent:
+	case n.Kind == LowerIdent || n.Kind == Underscore && !labels || labels && n.Kind == UpperIdent:
 		p.advance()
 		return t, &Name{Loc: Loc{n.Span}, Text: n.Text}
 	case n.Kind == Underscore, n.Kind >= KwImport && n.Kind <= KwAbort && n.Kind != KwAs:
@@ -1181,9 +1182,9 @@ func (p *parser) parseInstanceMethod() *InstanceMethod {
 	m := &InstanceMethod{Doc: doc, Name: &Name{Loc: Loc{t.Span}, Text: t.Text}, Params: []*Name{}}
 	if open, ok := p.expect(LParen); ok {
 		typed := false
-		p.commaList(RParen, canStartType, func() {
+		p.commaList(RParen, func(k Kind) bool { return canStartType(k) || k == Underscore }, func() {
 			n := p.cur()
-			if n.Kind == LowerIdent {
+			if n.Kind == LowerIdent || n.Kind == Underscore {
 				if k := p.peek(1).Kind; k == Comma || k == RParen {
 					p.advance()
 					m.Params = append(m.Params, &Name{Loc: Loc{n.Span}, Text: n.Text})

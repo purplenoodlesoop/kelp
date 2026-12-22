@@ -159,7 +159,9 @@ func (s *Supply) SubRow(sub, sup *EffectRow) error {
 // pending when the inclusion has to be tried again: when the tail of sub is
 // open; when a rigid row variable has to be included in an open tail, which
 // would close it before later effects are added; and when a label is
-// ambiguous, in which case nothing is solved.
+// ambiguous, in which case nothing is solved. A label is ambiguous too when it
+// meets one with unknown type arguments in a row with an open tail: it can be
+// that one or stand beside it.
 func (s *Supply) SubRowDeferred(sub, sup *EffectRow) (pending bool, err error) {
 	u := &unifier{s: s, expected: sup, actual: sub, deferRigid: true, labels: labelsDefer}
 	err = u.subRow(sub, sup)
@@ -179,6 +181,7 @@ type unifier struct {
 	expected, actual Type
 	deferRigid       bool
 	pending          bool
+	open             bool // the row that labels are placed in has an open tail
 	// labels says how matchLabels resolves an ambiguous label.
 	labels labelMode
 }
@@ -626,11 +629,28 @@ func (u *unifier) matchLabels(as, bs []Type) (onlyA, onlyB []Type, err error) {
 				return nil, nil, errPending
 			}
 			if j >= 0 {
+				if u.open && !Equal(l, bs[j]) && len(FreeMetas(bs[j])) > 0 {
+					// It could also go into the tail, and another label here.
+					u.pending = true
+					return nil, nil, errPending
+				}
 				used[j] = true
 			}
 		}
 	}
 	used := make([]bool, len(bs))
+	if u.labels == labelsFirst {
+		// Equal labels belong together, wherever they stand.
+		as = slices.DeleteFunc(slices.Clone(as), func(l Type) bool {
+			for k, m := range bs {
+				if !used[k] && Equal(l, m) {
+					used[k] = true
+					return true
+				}
+			}
+			return false
+		})
+	}
 	for _, l := range as {
 		j, amb := u.pickLabel(l, bs, used)
 		if amb && u.labels == labelsForce && len(FreeMetas(l)) > 0 {
@@ -673,6 +693,9 @@ func (u *unifier) unifyRows(a, b *EffectRow) error {
 	la, ta := flattenRow(a)
 	lb, tb := flattenRow(b)
 	if (isMeta(ta) || isMeta(tb)) && ta != tb && sharesOnce(la, lb) {
+		return u.mutual(a, b)
+	}
+	if (ta != tb || !isMeta(ta)) && (u.openChoice(la, lb) || u.openChoice(lb, la)) {
 		return u.mutual(a, b)
 	}
 	onlyA, onlyB, err := u.matchLabels(la, lb)
@@ -725,6 +748,27 @@ func sharesOnce(as, bs []Type) bool {
 	return false
 }
 
+// openChoice reports whether one of the labels ms, with unknown type arguments,
+// could be one of several in ls that have no equal in ms. Which one is a choice
+// that waits, as in an inclusion.
+func (u *unifier) openChoice(ls, ms []Type) bool {
+	if u.s == nil || u.s.Bound == nil {
+		return false
+	}
+	for _, m := range ms {
+		n := 0
+		for _, l := range ls {
+			if sameEffect(l, m) && Compatible(l, m) && !distinct(l, m) && !u.excluded(l, m) && !slices.ContainsFunc(ms, func(o Type) bool { return Equal(o, l) }) {
+				n++
+			}
+		}
+		if n > 1 && len(FreeMetas(m)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func allOnce(ls []Type) bool {
 	for _, l := range ls {
 		if !countsOnce(l) {
@@ -746,11 +790,15 @@ func hasEffect(ls []Type, l Type) bool {
 // mutual makes two rows equal that both list an effect that counts once and
 // of which one is open: [Go | ?a] = [Go, Log]. Then ?a may be [Log] or
 // [Go, Log], and choosing here would make the result depend on what comes
-// later. Equal rows include each other, so the two inclusions are kept
-// instead, and the smallest solution is taken at the end.
+// later. So does [Fail<?e> | ?a] = [Fail<A>, Fail<B>]. Equal rows include each
+// other, so the two inclusions are kept instead, and the smallest solution is
+// taken at the end.
 func (u *unifier) mutual(a, b *EffectRow) error {
 	for _, p := range [2][2]*EffectRow{{a, b}, {b, a}} {
 		v := &unifier{s: u.s, expected: u.expected, actual: u.actual, deferRigid: true}
+		if u.s.Bound != nil {
+			v.labels = labelsDefer
+		}
 		if err := v.subRow(p[0], p[1]); err != nil {
 			return err
 		}
@@ -785,6 +833,7 @@ func (u *unifier) subRow(sub, sup *EffectRow) error {
 			places = append(places, m)
 		}
 	}
+	u.open = isMeta(tsup)
 	missing, _, err := u.matchLabels(scoped, places)
 	if err == errPending {
 		return nil
