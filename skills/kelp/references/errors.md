@@ -1,0 +1,285 @@
+# Compile errors and their fixes
+
+`kelp check` prints `file:line:column: error[CODE]: message`, often with a note
+and a fix; `--json` gives one object per error. Fix the first one first: later
+errors may follow from it. There are no warnings.
+
+Contents: syntax (E01xx), names (E02xx), types (E03xx), effects (E04xx), Go
+(E05xx).
+
+## Syntax
+
+`let`, `=>`, `export`, `->` before a result type: E0123. Colons: E0115.
+Semicolons: E0110.
+
+```kelp error=E0123
+Int f(Int x) {
+  let y = x + 1
+  y
+}
+```
+
+```kelp
+Int f(Int x) {
+  y = x + 1
+  y
+}
+```
+
+E0120, a bare name or `_` as a whole arm. Write `else`:
+
+```kelp error=E0120
+Int f(Int x) {
+  match x {
+    0 -> 1,
+    n -> n
+  }
+}
+```
+
+```kelp
+Int f(Int x) {
+  match x {
+    0 -> 1,
+    else n -> n
+  }
+}
+```
+
+E0114, `else` on its own line: write `} else {`.
+
+```kelp error=E0114
+Int f(Bool b) {
+  if b {
+    1
+  }
+  else {
+    2
+  }
+}
+```
+
+E0107, a block ends with a binding: its value is its last expression.
+
+```kelp error=E0107
+Int double(Int x) {
+  x * 2
+}
+
+check() {
+  _ = double(1)
+}
+```
+
+```kelp
+Int double(Int x) {
+  x * 2
+}
+
+check() {
+  _ = double(1)
+  ()
+}
+```
+
+E0105: an import after a declaration; imports come first. E0100, "expected end
+of line": usually a construct Kelp lacks (`return`, `for`, `xs[0]`).
+
+## Names
+
+E0200, unknown name. A module's function needs both the import and the prefix.
+
+```kelp error=E0200
+Int f(Array<Int> xs) {
+  Array.length(xs)
+}
+```
+
+E0203, the module has no such function. Run `kelp doc`. Mapping is
+`Functor.map`, folding `Foldable.fold`:
+
+```kelp error=E0203
+import Std.Array
+
+Array<Int> f(Array<Int> xs) {
+  Array.map(xs, (x) -> x + 1)
+}
+```
+
+```kelp
+Array<Int> f(Array<Int> xs) {
+  Functor.map(xs, (x) -> x + 1)
+}
+```
+
+A type, class or effect of another module written bare must be in the import
+list:
+
+```kelp error=E0200
+import Std.Time (Clock)
+
+Instant start() {
+  Time.fromUnix(0)
+}
+```
+
+```kelp
+import Std.Time (Clock, Instant)
+
+Instant start() {
+  Time.fromUnix(0)
+}
+```
+
+E0202, two imports under one name. `import Std.Time (Clock)` already gives
+`Time.format`, so one line is enough:
+
+```kelp error=E0202
+import Std.Time (Clock)
+import Std.Time
+
+Int one = 1
+```
+
+E0214, a name bound twice. Choose a new name.
+
+`the effect Test has no operation forAll`: add `import Std.Test`. A note that
+suggests `import Std.X` for a module of your own means `import X`.
+
+## Types
+
+E0300, type mismatch. An `Option` is not its value:
+
+```kelp error=E0300
+import Std.Int
+
+Int f(String text) {
+  Int.parse(text)
+}
+```
+
+```kelp
+import Std.Int
+
+Int f(String text) {
+  getOr(Int.parse(text), 0)
+}
+```
+
+E0304, no instance. `"n = " + n` is a `+` on strings: interpolate. A declared
+type has no `==` or `Show` until an instance is written:
+
+```kelp error=E0304
+type Id(Int n)
+
+Bool same(Id a, Id b) {
+  a == b
+}
+```
+
+```kelp
+type Id(Int n)
+
+instance Eq<Id> {
+  eq(left, right) { left.n == right.n }
+}
+
+Bool same(Id a, Id b) {
+  a == b
+}
+```
+
+E0305, ambiguous type: nothing says which type is meant. Bind it with a type.
+
+```kelp error=E0305
+Bool f() {
+  Bounded.minimum() == Bounded.maximum()
+}
+```
+
+```kelp
+Bool f() {
+  Int low = Bounded.minimum()
+  low == Bounded.maximum()
+}
+```
+
+E0306, result discarded: a step that is not last has a value. Use it, or
+`_ = step`.
+
+```kelp error=E0306
+Int f(Int x) {
+  x + 1
+  x
+}
+```
+
+E0308, no such field. There are no methods on Kelp values: `xs.length` is
+`Array.length(xs)`.
+
+E0304 `no instance Ord<(String, Int, String)>`: only pairs have instances; nest
+them. E0207 `orphan instance`: an instance lives in the module of its class or
+of its type, so write `instance Arbitrary<Expr>` next to `type Expr`.
+
+E0313 / E0309: an instance defines a method its class lacks, or misses one.
+
+E0315, a named field given by position:
+
+```kelp error=E0315
+type User(String id, String name)
+
+User f() {
+  User("1", "Ann")
+}
+```
+
+```kelp
+type User(String id, String name)
+
+User f() {
+  User(id = "1", name = "Ann")
+}
+```
+
+E0314: a field left out of a pattern or a value; in a pattern add `...`.
+
+## Effects
+
+E0400, an effect is used and not listed. Add it to the brackets of the
+function and of its callers, or handle it with a `match`. Every call into Go
+needs `Go`.
+
+```kelp error=E0400
+effect Log {
+  write(String line)
+}
+
+greet() {
+  Log.write("hi")
+}
+```
+
+```kelp
+effect Log {
+  write(String line)
+}
+
+greet[Log]() {
+  Log.write("hi")
+}
+```
+
+E0401: the handling `match` lacks an arm for an operation of the effect.
+E0402: `abort` outside an operation arm. E0404: a test requires more than
+`Test` and `Go`; handle the effect inside the test. E0406: a constant with
+effects; make it a function.
+
+E0450, a case is missing (named in the message). E0453, an arm nothing
+reaches.
+
+## Go
+
+E0500: the package cannot be loaded (is `go` on `PATH`, is it in `go.mod`? Run
+`kelp deps`). E0501 and after: no such member, or a member whose Go type Kelp
+cannot hold; the message says why. E0221: the construct is not supported, for
+instance building a Go struct; call the package's constructor function.

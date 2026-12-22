@@ -76,6 +76,8 @@ let
         kelpProjects
         # The library's approved API, which a test compares std/ with.
         ../doc/std-api
+        # The skills, whose samples a test compiles.
+        ../skills
       ];
     };
     inherit vendorHash;
