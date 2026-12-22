@@ -18,13 +18,13 @@ a runFile[Go, Fail<StoreError>, r](String path, a fn[SiteStore, r]() action) {
   match action() {
     SiteStore.load() -> loadFile(path),
     SiteStore.save(saved) ->
-      mapError(() -> File.replace(path, Json.encode(saved) ++ "\n"), CannotAccess)
+      mapError(CannotAccess, () -> File.replace(path, Json.encode(saved) ++ "\n"))
   }
 }
 
 Saved loadFile[Go, Fail<StoreError>](String path) {
   match try(() -> File.read(path)) {
-    Ok(text) -> mapError(() -> Json.decode(text), (problem) -> Damaged(path, problem)),
+    Ok(text) -> mapError((problem) -> Damaged(path, problem), () -> Json.decode(text)),
     Err(File.FileNotFound(...)) -> nothing,
     Err(error) -> fail(CannotAccess(error))
   }

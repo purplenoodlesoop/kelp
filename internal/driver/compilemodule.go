@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -146,6 +145,10 @@ func compileModule(ctx context.Context, args []string, opt *Options) int {
 		fmt.Fprintf(opt.Stderr, "kelp: %v\n\n%s", err, compileModuleUsage)
 		return 2
 	}
+	return st.run(ctx, opt)
+}
+
+func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 	tmp, err := os.MkdirTemp("", "kelp-module-")
 	if err == nil {
 		tmp, err = filepath.EvalSymlinks(tmp)
@@ -261,8 +264,9 @@ func readArtifact(dir string) (*artifact, error) {
 	if a.ifc, err = iface.Decode(bytes.NewReader(raw)); err != nil {
 		return nil, err
 	}
-	a.fp, err = iface.Fingerprint(a.ifc)
-	return a, err
+	// As iface.Fingerprint: the file is what iface.Marshal wrote.
+	a.fp = hashBytes(raw)
+	return a, nil
 }
 
 // closure reads the artifacts of deps and of everything they import, sorted by
@@ -356,7 +360,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	}
 	m := &module{source: src, root: true}
 	m.imports, m.importDiags = s.parseImports(src)
-	s.g = &graph{mods: map[string]*module{src.module: m}, closure: map[string][]string{}}
+	s.g = &graph{mods: map[string]*module{src.module: m}, closure: map[string][]string{}, imports: map[string][]string{}}
 	s.units = map[string]*unit{}
 	for _, d := range deps {
 		done := make(chan struct{})
@@ -371,13 +375,11 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 			}
 		}
 		s.g.mods[d.Module] = dep
+		s.g.imports[d.Module] = d.imports
 		s.g.order = append(s.g.order, d.Module)
 		s.g.closure[src.module] = append(s.g.closure[src.module], d.Module)
 		s.units[d.Module] = &unit{module: s.g.mods[d.Module], done: done, hit: true, rec: &cacheRecord{},
 			ifaceOK: true, ifc: d.ifc, fingerprint: d.fp}
-	}
-	for _, d := range deps {
-		s.g.closure[d.Module] = reachable(deps, d)
 	}
 	s.g.order = append(s.g.order, src.module)
 	known := func(name string) bool { return s.units[name] != nil }
@@ -454,25 +456,6 @@ func (c *compiled) lostViews(reduced []string) string {
 		}
 	}
 	return ""
-}
-
-// reachable lists the modules a imports, directly or not, sorted.
-func reachable(all []*artifact, a *artifact) []string {
-	byName := map[string]*artifact{}
-	for _, x := range all {
-		byName[x.Module] = x
-	}
-	seen := map[string]bool{}
-	todo := slices.Clone(a.imports)
-	for len(todo) > 0 {
-		m := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if !seen[m] {
-			seen[m] = true
-			todo = append(todo, byName[m].imports...)
-		}
-	}
-	return slices.Sorted(maps.Keys(seen))
 }
 
 func (b *moduleBuild) apiStep() error {
@@ -574,12 +557,11 @@ func (b *moduleBuild) implStep() error {
 			diag.Errorf(CodeReduced, diag.Span{File: src.file}, "the instances of other modules are derived with the function %s, whose body was left out", lost).
 				WithNote("this is a bug in Kelp's Nix library, not in your program")}}
 	}
-	pkg := core.PackagePath(moduleGen, a.Module)
 	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
 	if err != nil {
 		return err
 	}
-	goSrc, err := splitImpl(c.goSrc, apiGo, pkg, names)
+	goSrc, err := splitImpl(c.goSrc, apiGo, a.Module, names)
 	if err != nil {
 		return fmt.Errorf("internal error: the implementation of %s: %w", a.Module, err)
 	}

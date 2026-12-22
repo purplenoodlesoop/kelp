@@ -1,0 +1,98 @@
+// A Go value stands wherever a Go interface is expected that it implements, not
+// only in a call of Go. And an error that Go gives a function is an Option.
+
+import Std.Array
+import Std.Go
+import Std.Map (Map)
+import go "errors" as Errors
+import go "io" as Io
+import go "io/fs" as Fs
+import go "os" as Os
+import go "path/filepath" as Filepath
+import go "strings" as Strings
+
+type Source(String name, Io.Reader reader)
+
+effect Files {
+  Io.Reader open(String name)
+}
+
+String all[Go](Io.Reader reader) {
+  match Io.ReadAll(reader) {
+    Fail.raise(error) -> abort Go.errorMessage(error),
+    else bytes -> Go.bytesToString(bytes)
+  }
+}
+
+// Results of a function, and of the branches in it.
+Io.Reader reader[Go](String text) {
+  if text == "" {
+    Strings.NewReader("nothing")
+  } else {
+    match text {
+      "none" -> Io.LimitReader(Strings.NewReader("none"), 2),
+      else -> Strings.NewReader(text)
+    }
+  }
+}
+
+places[Test, Go]() {
+  Io.Reader bound = Strings.NewReader("bound")
+  Test.assertEqual("bound", all(bound))
+  Test.assertEqual("argument", all(Strings.NewReader("argument")))
+  Test.assertEqual(
+    ["nothing", "no", "text"],
+    Functor.map(["", "none", "text"], (text) -> all(reader(text)))
+  )
+  source = Source(name = "field", reader = Strings.NewReader("field"))
+  Test.assertEqual("field", all(source.reader))
+  Array<Io.Reader> many = [Strings.NewReader("a"), Io.LimitReader(Strings.NewReader("bc"), 1)]
+  Test.assertEqual(["a", "b"], Functor.map(many, all))
+  (Int, Io.Reader) pair = (1, Strings.NewReader("pair"))
+  (_, second) = pair
+  Test.assertEqual("pair", all(second))
+  slice = Go.arrayToSlice(many)
+  Test.assertEqual(True, Go.sliceSet(slice, 0, Strings.NewReader("set")))
+  Test.assertEqual(2, Go.sliceLength(slice))
+}
+
+arms[Test, Go]() {
+  text = match all(Files.open("x")) {
+    Files.open(name) -> Strings.NewReader("file ${name}")
+  }
+  Test.assertEqual("file x", text)
+}
+
+// An interface that promises more stands for one that promises less, and the
+// value keeps its type.
+interfacesAndTypes[Test, Go]() {
+  Io.ReadSeeker seeker = Strings.NewReader("seek")
+  Io.Reader less = seeker
+  Test.assertEqual("seek", all(less))
+  Test.assertEqual("a reader of strings", match less {
+    Go.Ptr<Strings.Reader> _ -> "a reader of strings",
+    else -> "another"
+  })
+  Go.Error error = Go.ptr(Os.PathError(Op = "open", Path = "p", Err = Errors.New("gone")))
+  Test.assertEqual("open p: gone", Go.errorMessage(error))
+}
+
+errorsOfCallbacks[Test, Go]() {
+  missing = try(() -> Filepath.WalkDir("no such place", (path, _, error) -> match error {
+    Some(why) ->
+      if Errors.Is(why, Fs.ErrNotExist) { fail(Errors.New("missing: ${path}")) } else { fail(why) },
+    None -> ()
+  }))
+  Test.assertEqual(Err("missing: no such place"), match missing {
+    Ok(_) -> Ok(()),
+    Err(error) -> Err(Go.errorMessage(error))
+  })
+  (seen, clean) = runState(True, () -> try(() -> Filepath.WalkDir(".", (_, _, error) ->
+    match error {
+      Some(_) -> State.update((_) -> False),
+      None -> ()
+    }
+  )))
+  _ = seen
+  Test.assert(clean)
+}

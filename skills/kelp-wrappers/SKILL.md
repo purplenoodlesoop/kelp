@@ -23,7 +23,10 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 `kelp doc Lib.Name`:
 
 - Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
-- Other programs: `Lib.Command`.
+- Other programs: `Lib.Command`. The program's own command line: `Lib.Flags`,
+  and whoever types at it: `Lib.Terminal`.
+- Users, and the modes and owners of files: `Lib.Unix`.
+- QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
 - An HTTP server and client: `Lib.Http`.
 - Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
@@ -32,6 +35,8 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 - A Linux machine's network: `Lib.Network` (interfaces, addresses, routes and their
   changes), `Lib.WireGuard`, `Lib.Firewall`. The rules of the last are
   `Lib.PacketRules`, which decides about a packet on any system.
+- Other programs of the machine: `Lib.DBus` (the system bus of Linux),
+  `Lib.LocalSocket` (bytes over a Unix socket, with who calls).
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
   `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`
@@ -51,6 +56,10 @@ They are also the best wrappers to learn from: `lib/Lib/` of the Kelp repository
 - An opaque type derives nothing. Give callers what they need: `instance Eq<Key>`
   without a body is the derived one, `instance Show<Ip> { show(ip) { format(ip) } }`
   your own. A secret gets no `Show`.
+- A type that is written as a text, such as an address, has `parse` and `format`, and
+  an instance of `Textual` made of them: `instance Textual<Ip> { parse(text) {
+  parse(text) }, format(ip) { format(ip) } }`. JSON, `Lib.Sqlite` and options take it
+  from there. A secret has none.
 - Reading text is `parse` and gives an `Option`, or `Fail` when the reason
   matters; writing it is `format`.
 - Reading or changing the outside world (network, disk, a database) is an
@@ -75,8 +84,8 @@ type PatternError(String message)
 /// Compiles an expression once, to be used many times.
 Pattern compile[Go, Fail<PatternError>](String expression) {
   handle = mapError(
-    () -> Regexp.Compile(expression),
-    (error) -> PatternError(message = Go.errorMessage(error))
+    (error) -> PatternError(message = Go.errorMessage(error)),
+    () -> Regexp.Compile(expression)
   )
   Pattern(handle)
 }
@@ -151,6 +160,7 @@ a run[Go, r](a fn[Web, r]() action) {
 
 Page _request[Go, Fail<WebError>](String url) {
   mapError(
+    (error) -> WebError(message = Go.errorMessage(error)),
     () -> {
       response = Http.Get(url)
       using(
@@ -161,8 +171,7 @@ Page _request[Go, Fail<WebError>](String url) {
           Page(status = response.StatusCode, body = text)
         }
       )
-    },
-    (error) -> WebError(message = Go.errorMessage(error))
+    }
   )
 }
 
@@ -211,6 +220,10 @@ upWhenAnswering200[Test]() {
 - Configure a library by making its structs, `Http.Client(Timeout = 0)`, and
   plug Kelp functions into its interfaces (`references/go.md` of the `kelp`
   skill).
+- A list of Go values of several types that implement one interface is written
+  with the interface's type: `Array<Expr.Any> load = [Go.ptr(payload), Go.ptr(mask)]`.
+- An `error` that Go gives a callback is an `Option<Go.Error>`. An `error` in a field of a
+  struct is not: read it with `Go.optional` where Go leaves it nil.
 - Release with `using`, never with a last line that a failure skips.
 - Secrets that pass through take and keep `Secret<String>`, and `expose` them
   only in the call that needs the text.

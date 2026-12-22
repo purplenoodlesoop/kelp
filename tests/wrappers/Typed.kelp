@@ -1,0 +1,180 @@
+/// The messages and methods of `typed.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Lib.Protobuf (Described, ProtoFile, ProtobufError, Schema, Value)
+import Std.Bytes (Binary, Bytes)
+import Std.Map (Map)
+import Lib.Ip
+import Lib.X25519
+import Std.Time
+
+type Contact =
+  /// An address.
+  | Reach(Ip.Ip reach)
+  | Number(Int32 number)
+  | SignedBy(X25519.PublicKey signedBy)
+
+type Plain = Word(String word as "17") | Count(Int32 count as "18")
+
+type Only(Ip.Prefix prefix)
+
+/// A machine in a network.
+type Peer(
+  /// Where it is.
+  Ip.Ip address,
+  Option<Ip.Endpoint> endpoint,
+  X25519.PublicKey key,
+  Option<X25519.PublicKey> oldKey,
+  UInt16 port,
+  Option<UInt16> otherPort,
+  Time.Instant joined,
+  Option<Time.Instant> left,
+  Array<Ip.Prefix> routes,
+  Array<X25519.PublicKey> keys,
+  Time.Date born,
+  Option<UInt8> level,
+  /// Without a type of its own.
+  String note,
+  Option<Contact> contact,
+  Option<Plain> plain,
+  Option<Only> only
+)
+
+// `Peer` as it is on the wire.
+
+type _WireContact =
+  | _WireReach(String reach as "14")
+  | _WireNumber(Int32 number as "15")
+  | _WireSignedBy(Bytes signedBy as "16")
+
+type _WireOnly(String prefix as "19")
+
+type _WirePeer(
+  String address as "1",
+  String endpoint as "2",
+  Bytes key as "3",
+  Bytes oldKey as "4",
+  UInt32 port as "5",
+  UInt32 otherPort as "6 fixed",
+  Int joined as "7",
+  UInt64 left as "8",
+  Array<String> routes as "9",
+  Array<Bytes> keys as "10",
+  Option<String> born as "11",
+  Option<UInt32> level as "12",
+  String note as "13",
+  Option<_WireContact> contact,
+  Option<Plain> plain,
+  Option<_WireOnly> only
+)
+
+_WirePeer _toWirePeer(Peer message) {
+  _WirePeer(
+    address = Textual.format(message.address),
+    endpoint = Protobuf.orMissing(Functor.map(message.endpoint, (value) -> Textual.format(value))),
+    key = Binary.toBytes(message.key),
+    oldKey = Protobuf.orMissing(Functor.map(message.oldKey, (value) -> Binary.toBytes(value))),
+    port = Protobuf.ofUInt16(message.port),
+    otherPort =
+      Protobuf.orMissing(Functor.map(message.otherPort, (value) -> Protobuf.ofUInt16(value))),
+    joined = Time.toUnix(message.joined),
+    left = Protobuf.orMissing(Functor.map(message.left, (value) -> Protobuf.secondsOf(value))),
+    routes = Functor.map(message.routes, (value) -> Textual.format(value)),
+    keys = Functor.map(message.keys, (value) -> Binary.toBytes(value)),
+    born = Some(Textual.format(message.born)),
+    level = Functor.map(message.level, (value) -> Protobuf.ofUInt8(value)),
+    note = message.note,
+    contact = Functor.map(message.contact, (choice) -> match choice {
+      Reach(reach) -> _WireReach(reach = Textual.format(reach)),
+      Number(number) -> _WireNumber(number = number),
+      SignedBy(signedBy) -> _WireSignedBy(signedBy = Binary.toBytes(signedBy))
+    }),
+    plain = message.plain,
+    only = Functor.map(message.only, (choice) -> match choice {
+      Only(prefix) -> _WireOnly(prefix = Textual.format(prefix))
+    })
+  )
+}
+
+Peer _ofWirePeer[Fail<ProtobufError>](_WirePeer wire) {
+  Peer(
+    address = Protobuf.textOf("Peer.address", Protobuf.required("Peer.address", wire.address)),
+    endpoint = Functor.map(Protobuf.present(wire.endpoint), (value) ->
+      Protobuf.textOf("Peer.endpoint", value)
+    ),
+    key = Protobuf.binaryOf("Peer.key", Protobuf.required("Peer.key", wire.key)),
+    oldKey = Functor.map(Protobuf.present(wire.oldKey), (value) ->
+      Protobuf.binaryOf("Peer.old_key", value)
+    ),
+    port = Protobuf.uint16Of("Peer.port", Protobuf.required("Peer.port", wire.port)),
+    otherPort = Functor.map(Protobuf.present(wire.otherPort), (value) ->
+      Protobuf.uint16Of("Peer.other_port", value)
+    ),
+    joined = Time.fromUnix(Protobuf.required("Peer.joined", wire.joined)),
+    left =
+      Functor.map(Protobuf.present(wire.left), (value) -> Protobuf.instantOf("Peer.left", value)),
+    routes = Functor.map(wire.routes, (value) -> Protobuf.textOf("Peer.routes", value)),
+    keys = Functor.map(wire.keys, (value) -> Protobuf.binaryOf("Peer.keys", value)),
+    born = Protobuf.textOf("Peer.born", Protobuf.there("Peer.born", wire.born)),
+    level = Functor.map(wire.level, (value) -> Protobuf.uint8Of("Peer.level", value)),
+    note = wire.note,
+    contact = Functor.map(wire.contact, (choice) -> match choice {
+      _WireReach(reach) -> Reach(reach = Protobuf.textOf("Peer.reach", reach)),
+      _WireNumber(number) -> Number(number = number),
+      _WireSignedBy(signedBy) -> SignedBy(signedBy = Protobuf.binaryOf("Peer.signed_by", signedBy))
+    }),
+    plain = wire.plain,
+    only = Functor.map(wire.only, (choice) -> match choice {
+      _WireOnly(prefix) -> Only(prefix = Protobuf.textOf("Peer.prefix", prefix))
+    })
+  )
+}
+
+instance Protobuf.Message<Peer> {
+  toBytes(message) { Protobuf.encode(_toWirePeer(message)) },
+  fromBytes(bytes) { _ofWirePeer(Protobuf.decode(bytes)) }
+}
+
+instance Value<Peer> {
+  toWire(message, encoding) { Value.toWire(_toWirePeer(message), encoding) },
+  fromWire(wire, encoding, depth) { _ofWirePeer(Value.fromWire(wire, encoding, depth)) },
+  kind(encoding) { Protobuf.messageKind() },
+  toFields(message, format) { Value.toFields(_toWirePeer(message), format) },
+  fromFields(fields, format, depth) { _ofWirePeer(Value.fromFields(fields, format, depth)) }
+}
+
+instance Described<Peer> {
+  schema() { Schema(name = "typed.Peer", file = protoFile) }
+}
+
+type Kind = KindPeer(Peer peer as "4") | Text(String text as "5")
+
+/// Holds messages with types and has none itself.
+type Network(
+  Option<Peer> edge as "1",
+  Array<Peer> peers as "2",
+  Map<String, Peer> byName as "3",
+  Option<Kind> kind
+)
+
+instance Described<Network> {
+  schema() { Schema(name = "typed.Network", file = protoFile) }
+}
+
+/// `typed.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    Cgt0eXBlZC5wcm90bxIFdHlwZWQiggQKBFBlZXISGAoHYWRkcmVzcxgBIAEoCVIHYWRkcmVzcxIaCghlbmRwb2ludBgC
+    IAEoCVIIZW5kcG9pbnQSEAoDa2V5GAMgASgMUgNrZXkSFwoHb2xkX2tleRgEIAEoDFIGb2xkS2V5EhIKBHBvcnQYBSAB
+    KA1SBHBvcnQSHQoKb3RoZXJfcG9ydBgGIAEoB1IJb3RoZXJQb3J0EhYKBmpvaW5lZBgHIAEoA1IGam9pbmVkEhIKBGxl
+    ZnQYCCABKARSBGxlZnQSFgoGcm91dGVzGAkgAygJUgZyb3V0ZXMSEgoEa2V5cxgKIAMoDFIEa2V5cxIXCgRib3JuGAsg
+    ASgJSANSBGJvcm6IAQESGQoFbGV2ZWwYDCABKA1IBFIFbGV2ZWyIAQESEgoEbm90ZRgNIAEoCVIEbm90ZRIWCgVyZWFj
+    aBgOIAEoCUgAUgVyZWFjaBIYCgZudW1iZXIYDyABKAVIAFIGbnVtYmVyEh0KCXNpZ25lZF9ieRgQIAEoDEgAUghzaWdu
+    ZWRCeRIUCgR3b3JkGBEgASgJSAFSBHdvcmQSFgoFY291bnQYEiABKAVIAVIFY291bnQSGAoGcHJlZml4GBMgASgJSAJS
+    BnByZWZpeEIJCgdjb250YWN0QgcKBXBsYWluQgYKBG9ubHlCBwoFX2Jvcm5CCAoGX2xldmVsIosCCgdOZXR3b3JrEh8K
+    BGVkZ2UYASABKAsyCy50eXBlZC5QZWVyUgRlZGdlEiEKBXBlZXJzGAIgAygLMgsudHlwZWQuUGVlclIFcGVlcnMSMwoH
+    YnlfbmFtZRgDIAMoCzIaLnR5cGVkLk5ldHdvcmsuQnlOYW1lRW50cnlSBmJ5TmFtZRIhCgRwZWVyGAQgASgLMgsudHlw
+    ZWQuUGVlckgAUgRwZWVyEhQKBHRleHQYBSABKAlIAFIEdGV4dBpGCgtCeU5hbWVFbnRyeRIQCgNrZXkYASABKAlSA2tl
+    eRIhCgV2YWx1ZRgCIAEoCzILLnR5cGVkLlBlZXJSBXZhbHVlOgI4AUIGCgRraW5kYgZwcm90bzM=
+    """,
+  imports = []
+)

@@ -226,6 +226,9 @@ const (
 	GoUpdate
 	// GoNil is the nil of type Go.
 	GoNil
+	// GoAssign is the Go value Base as a value of the type Go, to which Go
+	// can assign it: an interface that it implements, or a named func type.
+	GoAssign
 )
 
 // GoBuild makes or changes a Go value.

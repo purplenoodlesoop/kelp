@@ -599,6 +599,28 @@ func (c *checker) resultSwapped(e *syntax.Call, want types.Type) bool {
 	return true
 }
 
+// actionFirst reports a call of mapError with the action before the change, as
+// its order once was and as try suggests.
+func (c *checker) actionFirst(e *syntax.Call) bool {
+	if len(e.Args) != 2 || e.Args[0].Name != nil || e.Args[1].Name != nil {
+		return false
+	}
+	thunk := func(a *syntax.Arg) bool {
+		l, ok := a.Value.(*syntax.Lambda)
+		return ok && len(l.Params) == 0
+	}
+	if !thunk(e.Args[0]) || thunk(e.Args[1]) {
+		return false
+	}
+	action, change := e.Args[0].Span(), e.Args[1].Span()
+	d := diag.Errorf(CodeTypeMismatch, action, "mapError takes its action last, like every function that runs one").
+		WithNote("first how the error changes, then what may fail: mapError(Storage, () -> ...)").
+		WithFix("put the action last",
+			c.replace(action.Start, action.End, c.mod.Text(change)), c.replace(change.Start, change.End, c.mod.Text(action)))
+	c.add(d)
+	return true
+}
+
 // foreignMismatch adds what usually helps when a value of type found stands
 // where expected is wanted. e is the expression, or nil.
 func (c *checker) foreignMismatch(d diag.Diagnostic, e syntax.Expr, expected, found types.Type) diag.Diagnostic {

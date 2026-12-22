@@ -11,8 +11,8 @@ and its test runs on every change. The language is specified in
 
 ## Status
 
-As of 2026-12-22. The foundation is done, the rest is being built side by side,
-and Kelp is not ready for real projects yet.
+As of 2026-12-23. The language, its library and its tools work. What is left is
+hunting bugs and speed, and Kelp is not ready for real projects yet.
 
 | | | |
 |---|---|---|
@@ -25,7 +25,7 @@ and Kelp is not ready for real projects yet.
 | | Kelp libraries that Go and C programs call | Works |
 | **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
 | **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
-| | Wrappers of Go packages: cryptography, SSH, Protocol Buffers, RPC, SQLite, WireGuard, network and firewall, certificates | Works |
+| | Wrappers of Go packages: cryptography, SSH, Protocol Buffers, RPC, SQLite, WireGuard, network and firewall, certificates, command lines, other programs | Works |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
 | | Property tests with shrinking and replay; a Nix check per pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
@@ -36,29 +36,6 @@ and Kelp is not ready for real projects yet.
 After that: a JavaScript backend, and a compiler written
 in Kelp. Every change is checked on Linux (x86-64 and ARM) and macOS.
 [`doc/status.md`](doc/status.md) has the details and what comes next.
-
-## Help wanted
-
-**This project badly needs people to finish it.** The design is done; the
-implementation is well under way but far from complete, and it will not get
-finished without other contributors.
-
-- **Every design decision is settled** and written down in
-  [`SPEC.md`](SPEC.md): syntax, semantics, Go interop, the standard library's
-  conventions, build modes, and the limits the language accepts. You do not
-  have to design anything to contribute.
-- **The rails are laid.** There is a working compiler, an architecture
-  document, a staged plan with a "done when" for each stage, end-to-end tests
-  wired into `nix flake check`, and a status file saying exactly what is owed
-  next.
-- **The work is implementation.** The rest of the language, the standard
-  library, complete Go interop, concurrency, the optimizer, per-module Nix
-  builds. [`doc/status.md`](doc/status.md) lists it in order; pick the next
-  item or any later stage that does not depend on it.
-- **Design goes through issues; implementation is yours.** What the language
-  is gets decided by the owner, so a design change starts as an issue making
-  the case for it. Good ones land. How things get built is up to you: if you
-  see a better way to implement something the spec asks for, do it.
 
 ## What it is
 
@@ -75,11 +52,9 @@ finished without other contributors.
 - **Fast feedback.** Modules compile separately against interfaces. On the
   example above, a rebuild after a one-line edit takes about 210 ms.
 - **Instances from structure.** Equality, ordering, printing, JSON and
-  database rows are derived automatically from a type's shape (the mechanism
-  works; the JSON and database libraries are next).
+  database rows are derived automatically from a type's shape.
 - **Simple concurrency.** Tasks in scopes, immutable data, one atomic state
-  cell and channels. No locks, no data races, cancellation without writing it
-  (being built).
+  cell and channels. No locks, no data races, cancellation without writing it.
 - **One way to write it.** Thirteen keywords, one canonical format (`kelp fmt`),
   machine-readable diagnostics, and tests that are ordinary functions.
 - **Nix-native.** Everything builds and is checked through Nix.
@@ -136,7 +111,8 @@ nix flake check             # everything CI checks
 Start with [`doc/status.md`](doc/status.md), then the part of `SPEC.md` your
 piece implements and [`doc/architecture.md`](doc/architecture.md).
 
-Two rules:
+Changes to the language start as an issue that makes the case for them; the owner
+decides. Two rules for the implementation:
 
 - **The spec is the contract.** Build what it says. Where it is silent or
   contradicts itself, do not guess and do not decide: open an issue with the

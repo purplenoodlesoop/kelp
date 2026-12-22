@@ -32,12 +32,18 @@ func cleanup(ctx *Ctx, release func(*Ctx) struct{}) any {
 		_, failed := attempt(func() struct{} { return release(ctx) })
 		return failed
 	}
-	base := context.Background()
-	if a := ctx.async(); a != nil {
-		base = context.WithoutCancel(a.ctx)
-	}
-	_, failed := attempt(func() struct{} { return run(open(base), ctx, release) })
+	_, failed := attempt(func() struct{} { return run(apartFrom(ctx.async()), ctx, release) })
 	return failed
+}
+
+// apartFrom starts a scope that has the values of a's and is not cancelled
+// with it. a may be nil.
+func apartFrom(a *H_Async) *scope {
+	s := begin()
+	if a != nil {
+		s.outer = context.WithoutCancel(a.ctx)
+	}
+	return s
 }
 
 // async returns the cancellation the code with context c runs under, as far

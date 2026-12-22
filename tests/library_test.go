@@ -32,7 +32,7 @@ func TestLibrary(t *testing.T) {
 			proj := t.TempDir()
 			copyTree(t, "library", proj, nil)
 			kelp(t, proj, 0, "test")
-			for module, c := range map[string]string{"Filter": "wg", "Early": "edge", "Silent": "", "Double": "", "Stopping": ""} {
+			for module, c := range map[string]string{"Filter": "wg", "Early": "edge", "Silent": "", "Double": "", "Own": "", "Stopping": ""} {
 				args := []string{"build", "--library", "-o", strings.ToLower(module)}
 				if release {
 					args = append(args, "--release")
@@ -42,13 +42,9 @@ func TestLibrary(t *testing.T) {
 				}
 				kelp(t, proj, 0, append(args, module+".kelp")...)
 			}
-			test := []string{"test", "-count=1", "./use"}
+			goRun(t, proj, "test", "-count=1", "./use")
 			if *libraryBench {
-				test = append(test, "-bench=.", "-v")
-			}
-			out := goRun(t, proj, test...)
-			if *libraryBench {
-				t.Log(out)
+				t.Log(goRun(t, proj, "test", "-run=^$", "-bench=.", "-benchtime=200ms", "-count=7", "./use"))
 			}
 			if !hasC() {
 				t.Skip("no C compiler on PATH")
@@ -190,6 +186,8 @@ func TestLibraryErrors(t *testing.T) {
 		{"effect L { (Int, Option<Int>) op() }\n" + serve, "Go cannot call op: part 2 of its result has the type Option<Int>"},
 		{"effect L { Result<String, Int> op() }\n" + serve, "Go cannot call op: its result has the type Result<String, Int>"},
 		{"effect L { op(Int fn[Go](Array<Int>) f) }\nlibrary[Go](fn[L, Go]() serve) { match serve() { L.op(_) -> () } }\n", "its parameter 1 is a function that Go cannot have: its parameter 1 has the type Array<Int>"},
+		{"import Std.Go\neffect L { op(Go.Error error) }\nlibrary[Go](fn[L, Go]() serve) { match serve() { L.op(_) -> () } }\n", "its parameter 1 is Go.Error, and Go gives Option<Go.Error>"},
+		{"import Std.Go\neffect L { Go.Error op() }\n" + serve, "its result ends in a Go.Error, which in Go says that it failed"},
 		{"effect L { _op() }\nlibrary[Go](fn[L, Go]() serve) { match serve() { L._op() -> () } }\n", "a name with a leading _ is private"},
 	} {
 		proj := t.TempDir()

@@ -60,3 +60,32 @@ A class that needs names asks for `Known<label>` in the instance and reads
 `Label<label> label = Known.label()`: `label.name` is the written name,
 `label.external` the one after `as`, `label.form` whether the fields are named.
 `Eq`, `Ord`, `Show` and `Hash` are written this way in the prelude.
+
+## Types that are a text
+
+A type with an instance of `Textual`, an address or a day, is one thing to most
+classes and not its parts. A class takes all of them with an instance for `AsText`,
+which comes before `Record` and `Variants` and after an instance that is written:
+
+```kelp
+import Std.Time (Date)
+
+type Cell = Number(Int) | Written(String)
+
+class ToCell<a> {
+  Cell toCell(a value)
+}
+
+instance ToCell<Int> {
+  toCell(value) { Number(value) }
+}
+
+instance ToCell<AsText<label, a>>[Textual<a>] {
+  toCell(value) { Written(Textual.format(value.value)) }
+}
+
+aDayIsItsText[Test]() {
+  Option<Date> day = Time.parseDate("2026-12-22")
+  Test.assertEqual(Some(Written("2026-12-22")), Functor.map(day, ToCell.toCell))
+}
+```

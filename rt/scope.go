@@ -15,18 +15,18 @@ const AsyncEffect = "Std.Prelude.Async"
 // but is cancelled with the task that performed the operation.
 type H_Async struct {
 	scope *scope
-	ctx   context.Context
-	done  <-chan struct{}
+	ctx   *life
 }
 
 // Check ends the task here if it is cancelled.
 func (a *H_Async) Check() {
-	select {
-	case <-a.done:
+	if a.ctx.over.Load() {
 		panic(a.cancelled())
-	default:
 	}
 }
+
+// done is closed when the task is cancelled, for one that waits.
+func (a *H_Async) done() <-chan struct{} { return a.ctx.Done() }
 
 // Checked is Check before an operation of handler h.
 func Checked[H any](a *H_Async, h H) H {
@@ -41,18 +41,18 @@ func (a *H_Async) Context() context.Context {
 }
 
 func (a *H_Async) cancelled() *cancellation {
-	return &cancellation{cause: context.Cause(a.ctx), err: a.ctx.Err()}
+	return &cancellation{cause: a.ctx.cause, err: a.ctx.err}
 }
 
 // Rebind keeps the scope and takes the cancellation of b.
 func (a *H_Async) Rebind(b *H_Async) any {
 	switch {
-	case b == nil || b == sharing || a.done == b.done:
+	case b == nil || b == sharing || a.ctx == b.ctx:
 		return a
 	case a.scope == b.scope:
 		return b
 	}
-	return &H_Async{scope: a.scope, ctx: b.ctx, done: b.done}
+	return &H_Async{scope: a.scope, ctx: b.ctx}
 }
 
 // A panic is how code ends early. What a task or a call from Go ended with is
@@ -123,8 +123,10 @@ func attempt[A any](f func() A) (result A, failed any) {
 // scope is a running Task.scope, or what runs like one: it waits for its
 // tasks, and the first failure of any cancels all.
 type scope struct {
-	async  *H_Async
-	cancel context.CancelCauseFunc
+	async *H_Async
+	life
+	// own is the memory for the context of its body.
+	own link
 
 	mu      sync.Mutex
 	running int
@@ -136,9 +138,24 @@ type scope struct {
 
 // open starts a scope that is cancelled with parent.
 func open(parent context.Context) *scope {
-	ctx, cancel := context.WithCancelCause(parent)
-	s := &scope{cancel: cancel}
-	s.async = &H_Async{scope: s, ctx: ctx, done: ctx.Done()}
+	s := begin()
+	if p, ok := parent.(*life); ok {
+		s.live(p)
+	} else {
+		s.follow(parent)
+	}
+	return s
+}
+
+// begin makes a scope that nothing cancels yet, with its handler of Async.
+func begin() *scope {
+	both := &struct { // one allocation
+		scope
+		async H_Async
+	}{}
+	s := &both.scope
+	s.async = &both.async
+	*s.async = H_Async{scope: s, ctx: &s.life}
 	return s
 }
 
@@ -149,7 +166,7 @@ func (s *scope) handlers(c *Ctx) *Ctx { return c.crossTo(s.async, s.async) }
 func (s *scope) fail(x any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := x.(*cancellation); ok && s.async.ctx.Err() != nil {
+	if _, ok := x.(*cancellation); ok && s.over.Load() {
 		if s.stopped == nil {
 			s.stopped = x
 		}
@@ -198,8 +215,8 @@ func (s *scope) wait() {
 	<-s.idle
 }
 
-// run runs body in the scope with the handlers of c, waits for the tasks,
-// and returns the result or raises the first failure.
+// run, called once for a scope, runs body in it with the handlers of c, waits
+// for the tasks, and returns the result or raises the first failure.
 func run[A any](s *scope, c *Ctx, body func(*Ctx) A) A {
 	ended := false
 	defer func() {
@@ -208,7 +225,7 @@ func run[A any](s *scope, c *Ctx, body func(*Ctx) A) A {
 			s.wait()
 		}
 	}()
-	result, failed := attempt(func() A { return body(s.handlers(c)) })
+	result, failed := attempt(func() A { return body(c.crossIn(&s.own, s.async, s.async)) })
 	if failed != nil {
 		s.fail(failed)
 	}

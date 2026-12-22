@@ -80,6 +80,7 @@ type Comment struct {
 type Module struct {
 	Loc
 	File string
+	src  []byte
 	// Doc is the text of the "///" lines at the top of the file, when they
 	// are not directly before a declaration.
 	Doc     string
@@ -89,6 +90,9 @@ type Module struct {
 	// are not attached to nodes; the formatter places them by span.
 	Comments []*Comment
 }
+
+// Text is the source at a span of the module, for a fix that moves it.
+func (m *Module) Text(s diag.Span) string { return string(m.src[s.Start.Offset:s.End.Offset]) }
 
 // ImportKind distinguishes the import forms of SPEC.md section 3.
 type ImportKind uint8

@@ -12,7 +12,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 
 | Module | Count | What it holds | Made of |
 |---|---|---|---|
-| `Prelude` | 12 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, what `lazy` remembers, `unreachable`, the operations of built-in types, `Fractional` included |
+| `Prelude` | 13 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, what `lazy` remembers, `unreachable`, the operations of built-in types, `Fractional` included |
 | `Array` | 19 | Immutable sequences | Kelp on natives for length, reading, slicing, building; the sort is a native that takes a comparing function |
 | `Map` | 13 | Hash map in insertion order | Kelp on one native array primitive |
 | `SortedMap` | 15 | Map ordered by key | Kelp |
@@ -28,7 +28,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `Float32` | 1 | Conversion from `Float` | Native |
 | `Bits` | 0 | The class `Bits`, 7 methods | Native |
 | `Json` | 7 | `decode`, `encode`, options, the `Json` tree, 3 classes | Kelp. Native: reading tokens. Go: `strconv` for numbers |
-| `Task` | 9 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`. Go: `context` |
+| `Task` | 11 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`. Go: `context` |
 | `Chan` | 9 | Channels and `select` | Native; Kelp: `forEach` |
 | `Test` | 5 | Property testing | Kelp. Native: the seed |
 | `Process` | 7 | Arguments, environment variables, console, exit | Go: `os`, `bufio` |
@@ -102,8 +102,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     `Go.fromInt`.
 21. JSON: a variant without fields is its name, `"Free"`, and a type whose variants all have none is
     always a name, also when variants are written as a field; unknown fields are ignored; the depth
-    limit is 512; the naming policy is a function and covers fields and variants; object keys go
-    through the class `JsonKey`; `Bytes` has no JSON form, since several are common. A `UInt64`
+    limit is 512; the naming policy is a function and covers fields and variants; object keys are
+    types with an instance of `Textual`; `Bytes` has no JSON form, since several are common. A `UInt64`
     beyond the largest `Int` is text, half a surrogate pair reads as U+FFFD, and of two fields of
     one name the last counts. An error quotes what it found, except inside a `Secret`.
 22. `Secret` has only `Show`, and decoding from JSON for configuration.
@@ -174,3 +174,10 @@ and no file is in two rows. Natives go in a runtime file per module.
 | 7 | `Json`, then `Log` | After 3 and `Time` | Built | |
 | 8 | `Test` | After 3, `Time` and `Bytes` | Built: generators and `forAll` for types with a written instance, `--seed` | Nothing |
 | 9 | `Task`, `Chan` | After `Time` | Built | Nothing |
+33. `Textual` says how a type is written as a text. A type with an instance keeps functions of its own,
+    `Int.parse`, `Time.parse`, `Ip.format`, and those are what ordinary code calls, since they say
+    what they read. `Textual.parse` and `Textual.format` are for libraries and code for any type:
+    JSON, columns, options, fields of messages. One is made of the other, never a second time, and
+    tests/wrappers/TextualTest.kelp holds every type to the law and to the equality of both.
+34. `Binary`, in `Std.Bytes`, is the same for types that are bytes of their own, such as a public key:
+    `fromBytes` and `toBytes`. Fields of messages use it.

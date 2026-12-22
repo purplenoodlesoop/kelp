@@ -158,7 +158,8 @@ class FromRow<a> {
 }
 
 /// Types that can be one value of a row: numbers, `Bool` (0 or 1), `String`, `Bytes`, `Instant`
-/// (seconds since 1970), `Option` of these, and types you add, by way of one of these.
+/// (seconds since 1970), types with an instance of `Textual`, `Option` of these, and types you add,
+/// by way of one of these.
 class Column<a> {
   SqlValue toSql(a value),
   /// `None` when the value does not fit.
@@ -451,6 +452,17 @@ instance Column<Option<a>>[Column<a>] {
     match value {
       SqlNull -> Some(None),
       else -> Functor.map(Column.fromSql(value), (content) -> Some(content))
+    }
+  }
+}
+
+/// What is a text by an instance of `Textual`.
+instance Column<AsText<label, a>>[Textual<a>] {
+  toSql(value) { SqlText(Textual.format(value.value)) },
+  fromSql(value) {
+    match value {
+      SqlText(text) -> Functor.map(Textual.parse(text), (read) -> AsText(value = read)),
+      else -> None
     }
   }
 }

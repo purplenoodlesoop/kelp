@@ -49,14 +49,14 @@ Int risky[Fail<String>, Fail<Problem>](Int step) {
 }
 
 mapErrorChangesOneError[Test]() {
-  run = (Int step) -> try(() -> mapError(() -> risky(step), (cause) -> Wrapped(cause)))
+  run = (Int step) -> try(() -> mapError((cause) -> Wrapped(cause), () -> risky(step)))
   Test.assertEqual(Err(Wrapped("one")), run(1))
   Test.assertEqual(Err(Missing("two")), run(2))
   Test.assertEqual(Ok(3), run(3))
 }
 
 mapErrorKeepsTheType[Test]() {
-  Result<String, Int> result = try(() -> mapError(() -> fail("a"), (cause) -> cause ++ "b"))
+  Result<String, Int> result = try(() -> mapError((cause) -> cause ++ "b", () -> fail("a")))
   Test.assertEqual(Err("ab"), result)
 }
 
@@ -104,12 +104,12 @@ usingReleasesNothingItDidNotAcquire[Test]() {
   Test.assertEqual([], events)
 }
 
-// The failure of the release is the one that counts, whatever the use did.
+// The first failure is the one that counts.
 usingWithAFailingRelease[Test]() {
   attempt = (Bool useFails) ->
     try(() -> using(() -> 1, (_) -> fail("release"), (n) -> if useFails { fail("use") } else { n }))
   Test.assertEqual(Err("release"), attempt(False))
-  Test.assertEqual(Err("release"), attempt(True))
+  Test.assertEqual(Err("use"), attempt(True))
 }
 
 lazyValues[Test]() {

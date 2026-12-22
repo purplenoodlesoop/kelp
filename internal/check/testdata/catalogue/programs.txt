@@ -1916,3 +1916,21 @@ library[Go](fn[Edge, Go]() serve) {
     Edge.sizes() -> [1]
   }
 }
+
+== mapError with its action first
+type Wrong(String)
+
+Int f[Fail<Wrong>](Int fn[Fail<String>]() read) {
+  mapError(() -> {
+    n = read()
+    n + 1
+  }, Wrong)
+}
+
+== text of a type that nothing says
+Bool isGood(String text) {
+  match Textual.parse(text) {
+    Some(_) -> True,
+    None -> False
+  }
+}

@@ -655,7 +655,8 @@ result = match rename("1", "Anna") {
   possible. `abort` may not appear inside a lambda.
 - An arm for an operation whose result is any type, such as `Fail.raise`, must
   `abort`: every way through the arm is written as `abort`. To fail again,
-  write `abort fail(wrap(error))`.
+  write `abort fail(wrap(error))`. Where a parameter mentions that type, as in
+  `a pick(a left, a right)`, the arm has a value to return and may.
 - With no result arms, the match evaluates to the computation's own result.
 - There are no resumptions as values. A handler that needs state uses the
   `State<s>` effect, whose handler `runState` is implemented by the runtime.
@@ -669,6 +670,11 @@ the effect whose name and type arguments match the call. A handler's arm
 uses `error` and from the row; if more than one fits, that is an error. Two different Kelp types are two
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
+
+So errors pass through the layers of a program unwrapped: `run[Go,
+Fail<UsageError>, Fail<StoreError>](...)` names those of the layers below, and
+whoever can act on them has an arm for each. `mapError(change, action)` turns the
+error of one call into another where the caller could do nothing with the first.
 
 ### Built-in effects
 
@@ -885,6 +891,39 @@ part with no instance is a compile error naming the field or variant:
 the same mechanism must suffice for JSON encoders and decoders, for random
 values in property tests, and for database rows and schemas.
 
+**Types that are a text.** An address, a day or a public key is more than its
+parts: it is written as a text. The class `Textual` of the prelude says how, in
+one place, and `parse(format(value)) == Some(value)`:
+
+```
+class Textual<a> {
+  Option<a> parse(String text),
+  String format(a value)
+}
+
+type AsText<label, a>(a value)      // the view of a type that has an instance of it
+```
+
+A class takes all such types with one instance:
+
+```
+instance Column<AsText<label, a>>[Textual<a>] {
+  toSql(value) { SqlText(Textual.format(value.value)) },
+  ...
+}
+```
+
+For a type without a written instance, resolution takes the class's instance for
+`AsText` when it has one and the type has an instance of `Textual`, and otherwise the
+one for the type's structure. So a written instance always wins, no two overlap, and
+an opaque type needs no line of its own. An instance of `Textual` stands in the
+module of its type, so every module sees the same. `Eq`, `Ord`, `Show` and `Hash` have
+none for `AsText`. A secret has no instance of `Textual`.
+
+A type keeps its own functions, `Ip.parse(text)`, `Int.parse(text)`: ordinary code
+calls those, since they say what they read. `Textual` is for libraries and for code
+that works with any such type. The one is made of the other.
+
 **Speed.** The compiler writes a derived instance out: what runs compares,
 prints or encodes the fields one after another, as if it had been written by
 hand, in development builds too. A method for which it cannot goes through the
@@ -1014,6 +1053,12 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   scope's context automatically (section 15, "Cancellation").
 - Whether a Go value may be passed where another Go type is expected (an
   interface, for instance) is decided by Go's own assignability rules.
+- A Go value stands wherever a Go interface is expected that its type
+  implements, also outside a call of Go: a typed binding, an argument or result of a
+  Kelp function, a field, an item of an array or tuple. `[Go.ptr(payload), Go.ptr(mask)]` is
+  an `Array<Expr.Any>` where one is expected. It keeps its own type inside, which a match
+  finds. A container of the one is not a container of the other, and for `Go.Any`
+  there is `Go.any`.
 - A Go method call works when the receiver's type is solved later in the
   function.
 - A Go panic inside a Go call fails the task that made the call, like any
@@ -1062,7 +1107,13 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - A Kelp function implementing a Go interface method or callback that
   returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
   failing returns the error. A variadic callback receives its extra
-  arguments as a `Go.Slice`.
+  arguments as a `Go.Slice`. An `error` that Go gives such a function is an
+  `Option<Go.Error>`, since nil says that there is none.
+- A Go function that is only handed on to Go stays the Go function: nothing between
+  the two is converted or checked for nil, so `Http.Transport(Proxy =
+  Http.ProxyFromEnvironment)` works although a nil result means "no proxy". This holds
+  for a function of a package, also under a local name, and for a method, a field
+  and the result of a call written where Go takes it.
 - Functions passed to Go. A Kelp function handed to Go, as a callback or as
   an interface method, may require any effect: `Go`,
   `Async`, and effects such as `UsersRepository` whose handlers are in scope. Whatever
@@ -1072,9 +1123,10 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   safe for `State` as it is for tasks.
 - A call from Go opens a scope only when the function requires `Async`, so a
   comparison function passed to a sort costs nothing extra. The scope ends
-  when the function returns; if an argument is a Go context the scope is
+  when the function returns; if an argument is a Go context, or has one that its method `Context()` gives, as
+  `*http.Request` does, the scope is
   tied to it, and `Task.withContext(context, () -> ...)` ties a scope to a
-  context obtained otherwise, such as `request.Context()`. It is not tied to
+  context obtained otherwise. It is not tied to
   the scope that passed the function, so requests in flight finish when that
   one is cancelled. A function may leave out a context that Go passes first.
   When the scope is cancelled, the function returns the context's error; where
@@ -1128,9 +1180,10 @@ the operations.
   is declared. `Int` is Go's `int64`. A tuple is several results. An operation whose result is
   `Result<Go.Error, a>` returns `(a, error)` in Go.
 - **Start.** The first call of any function starts `library`, once. It and all
-  calls that come before `serve` is called wait. Go code that `library` itself runs
-  before `serve` must not call the package and wait for the answer: that would
-  wait for ever.
+  calls that come before `serve` is called wait. When Go code that `library` itself calls
+  before `serve` calls the package, it would wait for itself, so that call fails and
+  says so. This is known only of the goroutine that runs `library`: a call from another
+  one waits, and if `library` waits for that one in turn, neither goes on.
 - **Several goroutines** may call at once, and the arms run at once. `State` is atomic, as
   for tasks. A call opens no scope of its own: tasks that an arm starts belong to the scope
   where the match is written.
@@ -1142,7 +1195,10 @@ the operations.
   over: cleanup runs, and every call from then on fails with "the library Edge is
   not running" and why, as an error or a panic. So it is when `library` returns,
   with or without having called `serve`. It is not started again. A call that is under way
-  while the library ends is cancelled like any function passed to Go.
+  while the library ends is cancelled like any function passed to Go: an operation
+  that returns an error returns that of the context, one with another result
+  panics, and **one without a result returns as if it had done its work**. Give an
+  operation whose caller must know a result.
 - **Once.** `serve` serves once: a second call of it is a crash of the library.
 - **The package** holds all its generated code, in its directory `internal`, and is
   part of the Go module that the directory belongs to, which must require the Go
@@ -1587,6 +1643,14 @@ is built. Nothing built earlier may close the way to them.
   reserved for it (section 3), and packages come from `package.json`
   (section 10, "Dependencies").
 - **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp.
+- **Kelp on GitHub.** GitHub colours only languages in its
+  [Linguist](https://github.com/github-linguist/linguist) project. A pull request
+  there adds Kelp, with a TextMate grammar and samples, once Linguist's condition
+  is met: at least 2,000 `.kelp` files in public repositories within a year,
+  without forks, spread over many users, the language's own authors not counted
+  (read on 2026-12-23; read it again then). Until then `.gitattributes` has
+  GitHub colour `.kelp` files as Dart: `*.kelp linguist-language=Dart
+  linguist-detectable=false`.
 
 ## 14. Limitations
 
@@ -1627,6 +1691,12 @@ Approved for now:
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
   methods, but cannot appear in a top-level signature.
+- A type that another Go package keeps unnamed works in local bindings, calls and
+  fields, but cannot be a type argument: of a generic Go function, of the
+  functions of `Std.Go` that make a container or write to one, or, inside such a
+  container, of a generic Kelp function.
+- An unnamed Go struct whose fields have tags works where its type is inferred,
+  but the type cannot be written in Kelp.
 - `kelp` never downloads Go modules; Nix or `go mod download` provides them.
 - No language server, REPL or debugger; agents use `kelp check --json` and
   `kelp doc`.
@@ -1738,6 +1808,12 @@ cancellation. Cleanup
 runs with cancellation switched off: its effect operations do not check for
 it, and Go calls inside it receive a context that is not cancelled.
 `Task.timeout` still works inside cleanup, so cleanup can bound itself.
+`finally(cleanup, action)` is the same without a resource.
+
+`Task.uncancelled(action)` switches cancellation off for an action in the same
+way, and the task notices it afterwards. A service uses it for the task that has
+to answer what has arrived while the program stops. `Task.forever()` waits until
+it is cancelled.
 
 ### Channels
 
@@ -1850,6 +1926,30 @@ definition. `protoc-gen-kelp`, a package of this flake, writes a Kelp module fro
 it: each message is a declared type whose fields have their numbers as external
 names, `String host as "1"`, and derivation does the rest. The module is
 committed, and a check of the project writes it again and compares.
+
+A field can have a type of Kelp's instead of the one of Protocol Buffers. A file
+beside the `.proto`, which stays as it is, says so, one line for each field, and
+the generator takes it with `--kelp_opt=types=island.types`:
+
+```
+island.v1.Peer.address = Lib.Ip.Ip
+island.v1.Peer.endpoint = Option<Lib.Ip.Endpoint>
+island.v1.Peer.port = UInt16
+island.v1.Peer.joined = Std.Time.Instant
+```
+
+- A `string` has any type with an instance of `Textual`, `bytes` any with one of
+  `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64` or `uint64`
+  seconds since 1970, `Std.Time.Instant`. The type of a repeated field is that of its
+  items.
+- Protocol Buffers do not tell a missing field from one with its default, so the file
+  says which it is: a field with a bare type must be there, and one in `Option` is
+  `None` for the default. A field marked `optional` in the `.proto` is told apart.
+- Decoding fails for a required field that is missing and for content that is not of
+  the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc`
+  answers `InvalidArgument` with that text; `Rpc.refusing` gives a route its own answer
+  where every refusal has to be the same.
+- What is on the wire stays the same, so the other side need not know.
 
 ### Projects
 
