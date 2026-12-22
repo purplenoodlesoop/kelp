@@ -1,9 +1,9 @@
 /// Remote calls with Protocol Buffers, over `connectrpc.com/connect`. A server answers gRPC,
-/// gRPC-Web and Connect on one port, with binary messages; a client speaks gRPC over HTTP/2.
+/// gRPC-Web and Connect on one port, with messages in binary or JSON; a client speaks gRPC over HTTP/2.
 /// `protoc-gen-kelp` writes the messages and the methods from a `.proto` file.
 
 import Lib.Ip (Endpoint)
-import Lib.Protobuf (Message)
+import Lib.Protobuf (Described, JsonForm, Message, ProtobufError, Schema)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
@@ -77,7 +77,10 @@ type Caller =
   | Local
 
 /// One method and what answers it. The parameter is what else the answers need, `r` in `serve`.
-opaque type Route<r>(String path, _Answer<r> answer)
+opaque type Route<r>(String path, _Forms fn[Go]() forms, _Answer<r> answer)
+
+// How the messages of a method are written in JSON.
+type _Forms(JsonForm request, JsonForm response)
 
 type _Answer<r> =
   | _One(Bytes fn[Go, Async, Fail<RpcError>, r](Call, Bytes))
@@ -98,24 +101,30 @@ opaque type Incoming<a>(Option<Bytes> fn[Go, Async, Fail<RpcError>]() next)
 
 /// Answers a method. A failure reaches the caller as it is. A crash reaches it as `Internal`,
 /// without its message, which goes to standard error as an entry of `Std.Log`.
-Route<r> unary[Message<q>, Message<a>](
+Route<r> unary[Message<q>, Described<q>, Message<a>, Described<a>](
   Unary<q, a> method,
   a fn[Go, Async, Fail<RpcError>, r](Call, q) answer
 ) {
+  Schema<q> asked = Described.schema()
+  Schema<a> given = Described.schema()
   Route(
     path = method.path,
+    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
     answer = _One((call, request) -> Protobuf.encode(answer(call, _request(request))))
   )
 }
 
 /// Answers a method with a stream, which ends when the function returns. The function is cancelled
 /// when the caller goes away. `send` waits while the caller is slow.
-Route<r> streaming[Message<q>, Message<a>](
+Route<r> streaming[Message<q>, Described<q>, Message<a>, Described<a>](
   Streaming<q, a> method,
   fn[Go, Async, Fail<RpcError>, r](Call, q, fn[Go, Async, Fail<RpcError>](a)) answer
 ) {
+  Schema<q> asked = Described.schema()
+  Schema<a> given = Described.schema()
   Route(
     path = method.path,
+    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
     answer = _Many((call, request, send) ->
       answer(call, _request(request), (message) -> send(Protobuf.encode(message)))
     )
@@ -123,24 +132,30 @@ Route<r> streaming[Message<q>, Message<a>](
 }
 
 /// Answers a stream of messages with one.
-Route<r> clientStreaming[Message<q>, Message<a>](
+Route<r> clientStreaming[Message<q>, Described<q>, Message<a>, Described<a>](
   ClientStreaming<q, a> method,
   a fn[Go, Async, Fail<RpcError>, r](Call, Incoming<q>) answer
 ) {
+  Schema<q> asked = Described.schema()
+  Schema<a> given = Described.schema()
   Route(
     path = method.path,
+    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
     answer = _Gathered((call, next) -> Protobuf.encode(answer(call, Incoming(next))))
   )
 }
 
 /// Answers a stream of messages with another. The answers may begin before the last message came,
 /// and end when the function returns.
-Route<r> bidiStreaming[Message<q>, Message<a>](
+Route<r> bidiStreaming[Message<q>, Described<q>, Message<a>, Described<a>](
   BidiStreaming<q, a> method,
   fn[Go, Async, Fail<RpcError>, r](Call, Incoming<q>, fn[Go, Async, Fail<RpcError>](a)) answer
 ) {
+  Schema<q> asked = Described.schema()
+  Schema<a> given = Described.schema()
   Route(
     path = method.path,
+    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
     answer = _Both((call, next, send) ->
       answer(call, Incoming(next), (message) -> send(Protobuf.encode(message)))
     )
@@ -458,9 +473,11 @@ Http.Handler _handler[Go, r](
 }
 
 Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
+  forms = route.forms()
   options = Connect.WithHandlerOptions(
-    Connect.WithCodec(_codec()),
-    Connect.WithRequestGate(_binaryOnly),
+    Connect.WithCodec(_binary()),
+    Connect.WithCodec(_json("json", forms)),
+    Connect.WithCodec(_json("json; charset=utf-8", forms)),
     Connect.WithReadMaxBytes(limits.message),
     Connect.WithCompressMinBytes(1024)
   )
@@ -649,17 +666,33 @@ Endpoint _endpoint[Go](String address) {
 
 // Messages
 
-// The messages are already bytes on both sides of connect.
-Connect.Codec _codec[Go]() {
+// The messages are bytes in the binary form on both sides of connect.
+Connect.Codec _binary[Go]() {
+  _codec("proto", (bytes) -> bytes, (bytes) -> bytes)
+}
+
+Connect.Codec _json[Go](String name, _Forms forms) {
+  _codec(
+    name,
+    (bytes) -> _orError(() -> Go.stringToBytes(Protobuf.jsonOf(forms.response, Go.toBytes(bytes)))),
+    (text) -> _orError(() -> Go.fromBytes(Protobuf.ofJson(forms.request, Go.bytesToString(text))))
+  )
+}
+
+Connect.Codec _codec[Go](
+  String name,
+  Go.Bytes fn[Go, Fail<Go.Error>](Go.Bytes) write,
+  Go.Bytes fn[Go, Fail<Go.Error>](Go.Bytes) read
+) {
   Connect.Codec(
-    Name = () -> "proto",
+    Name = () -> name,
     Marshal = (message) -> match message {
-      Go.Ptr<GoBytes.Buffer> buffer -> buffer.Bytes(),
+      Go.Ptr<GoBytes.Buffer> buffer -> write(buffer.Bytes()),
       else -> unreachable("every message here is a buffer")
     },
     Unmarshal = (data, message) -> match message {
       Go.Ptr<GoBytes.Buffer> buffer -> {
-        _ = buffer.Write(data)
+        _ = buffer.Write(read(data))
         ()
       },
       else -> unreachable("every message here is a buffer")
@@ -667,18 +700,10 @@ Connect.Codec _codec[Go]() {
   )
 }
 
-Context.Context _binaryOnly[Go, Fail<Go.Error>](
-  Context.Context context,
-  Connect.Spec spec,
-  Connect.Peer peer,
-  Http.Header header
-) {
-  if String.contains(header.Get("Content-Type"), "json") {
-    _refuse(
-      RpcError(status = Unimplemented, message = "messages are answered in binary form, not JSON")
-    )
-  } else {
-    context
+a _orError[Go, Fail<Go.Error>](a fn[Go, Fail<ProtobufError>]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> fail(Errors.New(Protobuf.errorMessage(error)))
   }
 }
 
@@ -712,7 +737,7 @@ Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>> _client[Go](
     connection.client,
     connection.origin ++ path,
     Connect.WithGRPC(),
-    Connect.WithCodec(_codec()),
+    Connect.WithCodec(_binary()),
     Connect.WithReadMaxBytes(options.message)
   )
 }

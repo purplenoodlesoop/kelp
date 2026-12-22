@@ -4,14 +4,18 @@ package compare
 
 import (
 	"bytes"
+	"encoding/json"
 	"math"
 	"math/rand/v2"
+	"strings"
 
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"example.org/wrappers/wire"
+	"example.org/wrappers/wire/known"
 )
 
 // Lib.Protobuf skips fields it does not know, and Go keeps them.
@@ -217,4 +221,62 @@ func scalar(r *rand.Rand, f protoreflect.FieldDescriptor) protoreflect.Value {
 		return protoreflect.ValueOfEnum(protoreflect.EnumNumber([]int32{0, 1, 2, 10, -1, 77}[r.IntN(6)]))
 	}
 	panic("a kind of field that the test does not know")
+}
+
+// ToJson writes a message of proto/ in JSON with Go's generated code.
+func ToJson(name string, b []byte) (string, error) {
+	m := message(name)
+	if err := read.Unmarshal(b, m); err != nil {
+		return "", err
+	}
+	text, err := protojson.Marshal(m)
+	if err != nil {
+		return "", err
+	}
+	var out bytes.Buffer
+	err = json.Compact(&out, text)
+	return out.String(), err
+}
+
+// OfJson reads a message in JSON with Go's generated code, and says whether it
+// is one and what its bytes are.
+func OfJson(name, text string) (bool, []byte) {
+	m := message(name)
+	if (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal([]byte(text), m) != nil {
+		return false, nil
+	}
+	b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
+	return err == nil, b
+}
+
+func message(name string) proto.Message {
+	if name == "Known" {
+		return &known.Known{}
+	}
+	return &wire.Everything{}
+}
+
+// DamagedJson changes some of a text: characters, and values for others.
+func DamagedJson(text string, seed int64) string {
+	r := rand.New(rand.NewPCG(uint64(seed), 4))
+	values := []string{"null", "1", "1.0", "1e2", "-1", "\"7\"", "\" 7\"", "\"NaN\"", "\"COLOR_RED\"", "true",
+		"[]", "{}", "18446744073709551615", "\"_-8\"", "\"/+8=\"", "0.5", "\"\\ud800\""}
+	for range 1 + r.IntN(3) {
+		at := r.IntN(len(text))
+		if r.IntN(3) == 0 {
+			text = text[:at] + string(rune(32+r.IntN(95))) + text[at+1:]
+			continue
+		}
+		colon := strings.IndexByte(text[at:], ':')
+		if colon < 0 {
+			continue
+		}
+		start := at + colon + 1
+		end := strings.IndexAny(text[start:], ",}")
+		if end < 0 {
+			continue
+		}
+		text = text[:start] + values[r.IntN(len(values))] + text[start+end:]
+	}
+	return strings.ToValidUTF8(text, "?")
 }
