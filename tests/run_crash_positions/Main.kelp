@@ -217,7 +217,7 @@ inOneOfMany[Async, Test]() {
 inARace[Async, Test]() {
   x = Task.race(() -> first((1, 2),
     1 / zero()), // here
-    () -> 2)
+    () -> later()) // the other side must not win
   Test.assertEqual(0, x)
 }
 
@@ -265,4 +265,9 @@ anAttemptTellsThePlace[Async, Test]() {
     Ok(_) -> Test.assert(False),
     Err(c) -> Test.assertEqual("Main.kelp:263", c.location)
   }
+}
+
+Int later[Async]() {
+  Task.sleep(Time.seconds(60))
+  2
 }
