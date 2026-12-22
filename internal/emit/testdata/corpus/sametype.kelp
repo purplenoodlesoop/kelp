@@ -1,0 +1,177 @@
+// Effects for different Kelp types that are one Go type: each operation
+// reaches the handler for its own type, also through function values and
+// generic code.
+
+import Std.Go
+
+type Nested<a> = Flat(a) | Deeper(Nested<(a, a)>)
+
+type Job<e, a>(a fn[Fail<e>]() run)
+
+type Wrap<f>(f<Int>)
+
+effect Ask<a> {
+  a ask()
+}
+
+effect Pool {
+  Bool submit(a value, fn[Fail<a>]() work)
+}
+
+class Runner<f> {
+  Result<e, Int> attempt(f<e> job)
+}
+
+Int code[Fail<Array<String>>, Fail<Go.Slice<String>>](Int n) {
+  if n == 0 {
+    fail(["array"])
+  } else if n == 1 {
+    fail(Go.stringsToSlice(["slice"]))
+  } else {
+    n
+  }
+}
+
+String name(Int n) {
+  f = (k) -> code(k)
+  outer = try(() -> try(() -> f(n)))
+  match outer {
+    Err(slice) -> "outer " ++ Show.show(arrayLength(Go.sliceToArray(slice))),
+    Ok(Err(array)) -> "inner " ++ arrayGet(array, 0),
+    Ok(Ok(k)) -> Show.show(k)
+  }
+}
+
+// The handlers the other way round, and no function value.
+String swapped(Int n) {
+  match (match code(n) {
+    Fail.raise(slice) -> abort "inner " ++ Show.show(arrayLength(Go.sliceToArray(slice))),
+    else k -> Show.show(k)
+  }) {
+    Fail.raise(array) -> abort "outer " ++ arrayGet(array, 0) ++ ""
+  }
+}
+
+// Function types that differ in what they require are one Go type.
+Int ways[Fail<Int fn()>, Fail<Int fn[Go]()>](Bool first) {
+  if first {
+    Int fn() f = plain
+    fail(f)
+  } else {
+    Int fn[Go]() f = effectful
+    fail(f)
+  }
+}
+
+Int plain() {
+  1
+}
+
+Int effectful[Go]() {
+  2
+}
+
+// Class and operation variables in labels.
+type Task<e>(Int fn[Fail<e>]() run)
+
+instance Runner<Task> {
+  attempt(job) { try(() -> job.run()) }
+}
+
+Result<e, Int> runAny[Runner<f>](f<e> job) {
+  Runner.attempt(job)
+}
+
+Bool pooled[Pool]() {
+  Pool.submit("a", () -> fail("b")) && !Pool.submit(1, () -> ())
+}
+
+// Generic code that handles an effect for its own type variable.
+Result<Array<String>, Result<e, Int>> both[r](Int fn[Fail<e>, Fail<Array<String>>, r]() action) {
+  try(() -> try(() -> action()))
+}
+
+Result<e, Int> runJob(Job<e, Int> job) {
+  try(() -> job.run())
+}
+
+Result<Array<e>, Int> runNested(Job<Array<e>, Int> job) {
+  runJob(job)
+}
+
+Result<e, a> attemptTwice(Job<e, a> job) {
+  match try(() -> job.run()) {
+    Err(_) -> try(() -> job.run()),
+    Ok(x) -> Ok(x)
+  }
+}
+
+Int two[Fail<Nested<Int>>, Fail<Nested<String>>](Bool first) {
+  if first { fail(Flat(1)) } else { fail(Flat("s")) }
+}
+
+Int wrapped[Fail<Wrap<Option>>, Fail<Wrap<Array>>](Bool first) {
+  if first { fail(Wrap(Some(1))) } else { fail(Wrap([1, 2])) }
+}
+
+arraysAndSlices[Test]() {
+  Test.assertEqual("inner array", name(0))
+  Test.assertEqual("outer 1", name(1))
+  Test.assertEqual("2", name(2))
+  Test.assertEqual("outer array", swapped(0))
+  Test.assertEqual("inner 1", swapped(1))
+}
+
+functionTypes[Go, Test]() {
+  f = (first) -> ways(first)
+  Result<Int fn[Go](), Result<Int fn(), Int>> r = try(() -> try(() -> f(True)))
+  Test.assertEqual("inner 1", match r {
+    Ok(Err(g)) -> "inner " ++ Show.show(g()),
+    else -> "wrong"
+  })
+  Result<Int fn[Go](), Result<Int fn(), Int>> q = try(() -> try(() -> f(False)))
+  Test.assertEqual("outer 2", match q {
+    Err(g) -> "outer " ++ Show.show(g()),
+    else -> "wrong"
+  })
+}
+
+classesAndOperations[Test]() {
+  Test.assertEqual(Err("x"), runAny(Task(run = () -> fail("x"))))
+  Test.assertEqual(Ok(4), Runner.attempt(narrow(Task(run = () -> 4))))
+  Test.assert(match pooled() {
+    Pool.submit(value, work) -> match try(work) {
+      Err(_) -> True,
+      Ok(_) -> False
+    }
+  })
+}
+
+Task<String> narrow(Task<String> t) {
+  t
+}
+
+genericHandlers[Test]() {
+  Test.assertEqual("slice 1", described(both(() -> code(1))))
+  Test.assertEqual("array", described(both(() -> code(0))))
+  Test.assertEqual(Err("no"), runJob(Job(run = () -> fail("no"))))
+  Test.assertEqual(Err(["no"]), runNested(Job(run = () -> fail(["no"]))))
+  Test.assertEqual(Err(3), attemptTwice(Job(run = () -> fail(3))))
+}
+
+String described(Result<Array<String>, Result<Go.Slice<String>, Int>> r) {
+  match r {
+    Err(array) -> arrayGet(array, 0),
+    Ok(Err(slice)) -> "slice " ++ Show.show(arrayLength(Go.sliceToArray(slice))),
+    Ok(Ok(n)) -> Show.show(n)
+  }
+}
+
+boxedTypes[Test]() {
+  Result<Nested<String>, Result<Nested<Int>, Int>> a = try(() -> try(() -> two(True)))
+  Test.assertEqual(Ok(Err(Flat(1))), a)
+  Result<Nested<String>, Result<Nested<Int>, Int>> b = try(() -> try(() -> two(False)))
+  Test.assertEqual(Err(Flat("s")), b)
+  Result<Wrap<Array>, Result<Wrap<Option>, Int>> c = try(() -> try(() -> wrapped(False)))
+  Test.assertEqual(Err(Wrap([1, 2])), c)
+}

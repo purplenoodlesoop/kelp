@@ -137,15 +137,15 @@ func V_next(TH_0 *rt.H_State[int64]) int64 {
 }
 
 func V_evaluationOrder(TH_0 *rt.H_Test) struct{} {
-	T_9 := rt.Push(nil, "Std.Prelude.Test", TH_0)
+	T_9 := rt.Push(nil, "Std.Prelude.Test", "", TH_0)
 	T_12 := LStd_Prelude.V_runState[int64, struct {
 		F_a int64
 		F_b int64
-	}](T_9, int64(10), func(ctx *rt.Ctx) struct {
+	}](T_9, "Std.Prelude.Int", int64(10), func(ctx *rt.Ctx) struct {
 		F_a int64
 		F_b int64
 	} {
-		T_10 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State")
+		T_10 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State", "Std.Prelude.Int")
 		return struct {
 			F_a int64
 			F_b int64

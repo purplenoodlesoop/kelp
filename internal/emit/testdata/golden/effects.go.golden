@@ -128,9 +128,9 @@ func V_handlers(TH_0 *rt.H_Test) struct{} {
 }
 
 func V_multipleEffects(TH_0 *rt.H_Test) struct{} {
-	T_27 := rt.Push(nil, "Std.Prelude.Test", TH_0)
-	T_33 := LStd_Prelude.V_runState[string, int64](T_27, "", func(ctx *rt.Ctx) int64 {
-		T_28 := rt.Get[*rt.H_State[string]](ctx, "Std.Prelude.State")
+	T_27 := rt.Push(nil, "Std.Prelude.Test", "", TH_0)
+	T_33 := LStd_Prelude.V_runState[string, int64](T_27, "Std.Prelude.String", "", func(ctx *rt.Ctx) int64 {
+		T_28 := rt.Get[*rt.H_State[string]](ctx, "Std.Prelude.State", "Std.Prelude.String")
 		T_30 := &H_Ask{
 			O_ask: func() int64 {
 				return int64(5)
@@ -219,16 +219,16 @@ func V_aborts(TH_0 *rt.H_Test) struct{} {
 }
 
 func V_effectfulLambdas(TH_0 *rt.H_Test) struct{} {
-	T_58 := rt.Push(nil, "Std.Prelude.Test", TH_0)
+	T_58 := rt.Push(nil, "Std.Prelude.Test", "", TH_0)
 	var xs_21 []int64
 	T_59 := &H_Ask{
 		O_ask: func() int64 {
 			return int64(10)
 		},
 	}
-	T_60 := rt.Push(T_58, "Main.Ask", T_59)
+	T_60 := rt.Push(T_58, "Main.Ask", "", T_59)
 	xs_21 = LStd_Prelude.V_arrayMap[int64, int64](T_60, []int64{int64(1), int64(2), int64(3)}, func(ctx *rt.Ctx, x_20 int64) int64 {
-		T_61 := rt.Get[*H_Ask](ctx, "Main.Ask")
+		T_61 := rt.Get[*H_Ask](ctx, "Main.Ask", "")
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_20, T_61.O_ask())
 	})
 	_ = TH_0.O_assertEqual(any([]int64{int64(11), int64(12), int64(13)}), any(xs_21), rt.Sp("Main.kelp", 2082, 92, 3, 2116, 92, 37))
@@ -238,14 +238,14 @@ func V_effectfulLambdas(TH_0 *rt.H_Test) struct{} {
 			return int64(2)
 		},
 	}
-	T_64 := rt.Push(T_58, "Main.Tick", T_63)
+	T_64 := rt.Push(T_58, "Main.Tick", "", T_63)
 	total_24 = LStd_Prelude.V_arrayFold[int64, int64](T_64, []int64{int64(1), int64(2), int64(3)}, int64(0), func(ctx *rt.Ctx, acc_22 int64, x_23 int64) int64 {
-		T_65 := rt.Get[*H_Tick](ctx, "Main.Tick")
+		T_65 := rt.Get[*H_Tick](ctx, "Main.Tick", "")
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(acc_22, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_23, T_65.O_tick()))
 	})
 	_ = TH_0.O_assertEqual(any(int64(12)), any(total_24), rt.Sp("Main.kelp", 2221, 96, 3, 2248, 96, 30))
 	f_25 := func(ctx *rt.Ctx, y_26 int64) int64 {
-		T_67 := rt.Get[*H_Ask](ctx, "Main.Ask")
+		T_67 := rt.Get[*H_Ask](ctx, "Main.Ask", "")
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(y_26, T_67.O_ask())
 	}
 	var T_69 int64
@@ -254,7 +254,7 @@ func V_effectfulLambdas(TH_0 *rt.H_Test) struct{} {
 			return int64(100)
 		},
 	}
-	T_71 := rt.Push(T_58, "Main.Ask", T_70)
+	T_71 := rt.Push(T_58, "Main.Ask", "", T_70)
 	T_69 = f_25(T_71, int64(1))
 	_ = TH_0.O_assertEqual(any(int64(101)), any(T_69), rt.Sp("Main.kelp", 2342, 99, 3, 2396, 99, 57))
 	var T_72 int64
@@ -263,15 +263,15 @@ func V_effectfulLambdas(TH_0 *rt.H_Test) struct{} {
 			return int64(200)
 		},
 	}
-	T_74 := rt.Push(T_58, "Main.Ask", T_73)
+	T_74 := rt.Push(T_58, "Main.Ask", "", T_73)
 	T_72 = f_25(T_74, int64(1))
 	return TH_0.O_assertEqual(any(int64(201)), any(T_72), rt.Sp("Main.kelp", 2399, 100, 3, 2453, 100, 57))
 }
 
 func V_stateAndFail(TH_0 *rt.H_Test) struct{} {
-	T_75 := rt.Push(nil, "Std.Prelude.Test", TH_0)
-	T_78 := LStd_Prelude.V_runState[int64, int64](T_75, int64(10), func(ctx *rt.Ctx) int64 {
-		T_76 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State")
+	T_75 := rt.Push(nil, "Std.Prelude.Test", "", TH_0)
+	T_78 := LStd_Prelude.V_runState[int64, int64](T_75, "Std.Prelude.Int", int64(10), func(ctx *rt.Ctx) int64 {
+		T_76 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State", "Std.Prelude.Int")
 		_ = T_76.O_update(func(n_27 int64) int64 {
 			return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(n_27, int64(2))
 		})
@@ -281,18 +281,18 @@ func V_stateAndFail(TH_0 *rt.H_Test) struct{} {
 	s_29 := T_78.F1
 	_ = TH_0.O_assertEqual(any(int64(21)), any(r_28), rt.Sp("Main.kelp", 2570, 108, 3, 2593, 108, 26))
 	_ = TH_0.O_assertEqual(any(int64(20)), any(s_29), rt.Sp("Main.kelp", 2596, 109, 3, 2619, 109, 26))
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 0, Err_0: "boom"}), any(LStd_Prelude.V_try[int64, string](T_75, func(ctx *rt.Ctx) int64 {
-		T_79 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail")
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 0, Err_0: "boom"}), any(LStd_Prelude.V_try[int64, string](T_75, "Std.Prelude.String", func(ctx *rt.Ctx) int64 {
+		T_79 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail", "Std.Prelude.String")
 		return V_failing(T_79, true)
 	})), rt.Sp("Main.kelp", 2622, 110, 3, 2677, 110, 58))
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 1, Ok_0: int64(1)}), any(LStd_Prelude.V_try[int64, string](T_75, func(ctx *rt.Ctx) int64 {
-		T_81 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail")
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 1, Ok_0: int64(1)}), any(LStd_Prelude.V_try[int64, string](T_75, "Std.Prelude.String", func(ctx *rt.Ctx) int64 {
+		T_81 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail", "Std.Prelude.String")
 		return V_failing(T_81, false)
 	})), rt.Sp("Main.kelp", 2680, 111, 3, 2730, 111, 53))
-	T_88 := LStd_Prelude.V_runState[int64, LStd_Prelude.A_Result[string, int64]](T_75, int64(0), func(ctx *rt.Ctx) LStd_Prelude.A_Result[string, int64] {
-		return LStd_Prelude.V_try[int64, string](ctx, func(ctx *rt.Ctx) int64 {
-			T_85 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail")
-			T_86 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State")
+	T_88 := LStd_Prelude.V_runState[int64, LStd_Prelude.A_Result[string, int64]](T_75, "Std.Prelude.Int", int64(0), func(ctx *rt.Ctx) LStd_Prelude.A_Result[string, int64] {
+		return LStd_Prelude.V_try[int64, string](ctx, "Std.Prelude.String", func(ctx *rt.Ctx) int64 {
+			T_85 := rt.Get[*LStd_Prelude.H_Fail[string]](ctx, "Std.Prelude.Fail", "Std.Prelude.String")
+			T_86 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State", "Std.Prelude.Int")
 			_ = T_86.O_update(func(old_30 int64) int64 {
 				return int64(5)
 			})
@@ -307,7 +307,7 @@ func V_stateAndFail(TH_0 *rt.H_Test) struct{} {
 
 func V_failing(TH_0 *LStd_Prelude.H_Fail[string], b_33 bool) int64 {
 	if b_33 {
-		return LStd_Prelude.V_fail[string, int64](TH_0, "boom")
+		return LStd_Prelude.V_fail[string, int64](TH_0, "Std.Prelude.String", "boom")
 	} else {
 		return int64(1)
 	}

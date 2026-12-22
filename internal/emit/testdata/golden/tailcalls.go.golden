@@ -455,10 +455,10 @@ func V_local(n_34 int64) int64 {
 }
 
 func V_localEffect(TH_0 *H_Tick, n_38 int64) int64 {
-	T_65 := rt.Push(nil, "Main.Tick", TH_0)
+	T_65 := rt.Push(nil, "Main.Tick", "", TH_0)
 	var go_39 func(*rt.Ctx, int64, int64) int64
 	go_39 = func(ctx *rt.Ctx, T_67 int64, T_68 int64) int64 {
-		T_66 := rt.Get[*H_Tick](ctx, "Main.Tick")
+		T_66 := rt.Get[*H_Tick](ctx, "Main.Tick", "")
 		for {
 			k_40 := T_67
 			acc_41 := T_68
@@ -612,7 +612,7 @@ func V_nil() *A_List[A_Left] {
 }
 
 func V_closuresKeepTheirRound(TH_0 *rt.H_Test) struct{} {
-	T_102 := rt.Push(nil, "Std.Prelude.Test", TH_0)
+	T_102 := rt.Push(nil, "Std.Prelude.Test", "", TH_0)
 	fs_52 := V_collect(int64(4), []func() int64{})
 	return TH_0.O_assertEqual(any([]int64{int64(4), int64(3), int64(2), int64(1)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[func() int64, int64](T_102, fs_52, func(ctx *rt.Ctx, f_53 func() int64) int64 {
 		return f_53()
