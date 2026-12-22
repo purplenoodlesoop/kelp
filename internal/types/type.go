@@ -172,6 +172,11 @@ type Tuple struct {
 type Field struct {
 	Label string
 	Type  Type
+	// External is the external name that Each carries over from a declared
+	// type; HasExternal is false for the fields of every other record. It is
+	// not part of the type's identity: a record written out fits.
+	External    string
+	HasExternal bool
 }
 
 // Record is an anonymous record type, "(Int x, Int y)". It is structural

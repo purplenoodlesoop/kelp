@@ -1,0 +1,57 @@
+// Each<f, record> is the record type with every field wrapped in f.
+
+import Columns (Column, Columns, Named, User)
+
+// Later is declared after its fields are asked for.
+type Board(Each<Array, Later> rows, Int size)
+
+type Later(Int x, String y)
+
+type Pair<a, b>(a left, b right)
+
+Each<Column, User> users = Columns.columns()
+
+Each<Option, Later> none = (x = None, y = None)
+
+Option<Later> complete(Each<Option, Later> parts) {
+  match (parts.x, parts.y) {
+    (Some(x), Some(y)) -> Some(Later(x, y)),
+    else -> None
+  }
+}
+
+Each<Array, Pair<a, b>> pairs(a left, b right) {
+  (left = [left], right = [right, right])
+}
+
+testColumns[Test]() {
+  Test.assertEqual("user_id", Columns.nameOf(users.id))
+  Test.assertEqual("age", Columns.nameOf(users.age))
+  Test.assertEqual("roles", Columns.nameOf(users.roles))
+}
+
+testAlias[Test]() {
+  Each<Column, Named> columns = Columns.columns()
+  Test.assertEqual("user_id", Columns.nameOf(columns.id))
+  (Column<String> id, Column<Option<Int>> age, Column<Array<String>> roles) same = columns
+  Test.assertEqual("age", Columns.nameOf(same.age))
+}
+
+testAnonymous[Test]() {
+  Each<Column, (Int b, String a)> columns = Columns.columns()
+  Test.assertEqual("b", Columns.nameOf(columns.b))
+}
+
+testOptions[Test]() {
+  Test.assertEqual(None, complete(none))
+  Test.assertEqual(None, complete((x = Some(1), y = None)))
+  Test.assertEqual(Some(Later(x = 1, y = "a")), complete((x = Some(1), y = Some("a"))))
+}
+
+testGeneric[Test]() {
+  Test.assertEqual("(left = [1], right = [\"a\", \"a\"])", Show.show(pairs(1, "a")))
+  board = Board(rows = (x = [1, 2], y = []), size = 2)
+  Test.assertEqual("Board(rows = (x = [1, 2], y = []), size = 2)", Show.show(board))
+  Each<Result<String>, Later> results = (x = Ok(1), y = Err("no"))
+  Test.assertEqual("(x = Ok(1), y = Err(\"no\"))", Show.show(results))
+}
