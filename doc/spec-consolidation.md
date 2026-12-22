@@ -964,3 +964,10 @@ no JSON.
    back; a distance with seconds, as before standard time, is cut to minutes.
 >>=======
 >>>>>>> origin/s2-service
+
+## Certificates, 2026-12-22
+
+`Lib.Certificate` makes and reads certificates that sign themselves, over Go's
+`crypto/x509`. One it makes has a name, a time and an ECDSA key on P-256, and no
+extensions, not even the host's name, since it is for clients that pin its bytes.
+A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.

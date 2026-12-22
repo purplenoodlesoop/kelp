@@ -1,0 +1,103 @@
+/// TLS certificates that sign themselves, over Go's `crypto/x509`: for a server whose clients know
+/// the certificate itself, as `Pinned` of `Lib.Rpc` does, and not who signed it.
+
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.String
+import Std.Time (Duration, Instant)
+import go "crypto/ecdsa" as Ecdsa
+import go "crypto/elliptic" as Elliptic
+import go "crypto/rand" as Rand
+import go "crypto/x509" as X509
+import go "crypto/x509/pkix" as Pkix
+import go "encoding/pem" as Pem
+import go "math/big" as Big
+import go "time" as GoTime
+
+/// It is equal to another when they have the same bytes.
+opaque type Certificate(Bytes der)
+
+/// A certificate and its private key, the key as the text of its PEM file.
+type Identity(Certificate certificate, Secret<String> privateKey)
+
+/// A new ECDSA key on P-256 and a certificate for it, valid from now on. It says nothing but its
+/// name, not even the host it is for, so it is only for clients that pin it.
+Identity selfSigned[Go](String name, Instant now, Duration lifetime) {
+  _sure("the randomness is the system's, and a program chooses times before the year 10000", () -> {
+    key = Ecdsa.GenerateKey(Elliptic.P256(), Rand.Reader)
+    template = Go.ptr(X509.Certificate(
+      SerialNumber = _serial(),
+      Subject = Pkix.Name(CommonName = name),
+      NotBefore = _goTime(now),
+      NotAfter = _goTime(Time.add(now, lifetime)),
+      SignatureAlgorithm = X509.ECDSAWithSHA256
+    ))
+    der = X509.CreateCertificate(Rand.Reader, template, template, Go.any(key.Public()), Go.any(key))
+    Identity(
+      certificate = Certificate(der = Go.toBytes(der)),
+      privateKey = secret(_block("PRIVATE KEY", X509.MarshalPKCS8PrivateKey(Go.any(key))))
+    )
+  })
+}
+
+/// The first certificate in the text of a PEM file, as a server takes it, `None` when there is none
+/// or it is damaged.
+Option<Certificate> parse(String pem) {
+  read =
+    try(() -> Go.pure("read from a copy of immutable text", () -> _read(Go.stringToBytes(pem))))
+  match read {
+    Ok(found) -> found,
+    Err(_) -> None
+  }
+}
+
+/// The text of its PEM file.
+String format(Certificate certificate) {
+  Go.pure("written from a copy of immutable bytes", () ->
+    _block("CERTIFICATE", Go.fromBytes(certificate.der))
+  )
+}
+
+/// The certificate in DER, which is what clients pin and what a fingerprint is of.
+Bytes toDer(Certificate certificate) {
+  certificate.der
+}
+
+instance Eq<Certificate>
+
+// Blocks of other kinds, such as the key, may come before.
+Option<Certificate> _read[Go, Fail<Go.Error>](Go.Bytes text) {
+  match Go.optional(Pem.Decode(text)) {
+    (Some(block), rest) -> if block.Type == "CERTIFICATE" {
+      _ = X509.ParseCertificate(block.Bytes)
+      Some(Certificate(der = Go.toBytes(block.Bytes)))
+    } else {
+      match rest {
+        Some(more) -> _read(more),
+        None -> None
+      }
+    },
+    (None, _) -> None
+  }
+}
+
+String _block[Go](String kind, Go.Bytes content) {
+  Go.bytesToString(Pem.EncodeToMemory(Go.ptr(Pem.Block(Type = kind, Bytes = content))))
+}
+
+// 63 random bits: a serial number is positive and must not repeat.
+Go.Ptr<Big.Int> _serial[Go, Fail<Go.Error>]() {
+  Rand.Int(Rand.Reader, Big.NewInt(0).Lsh(Big.NewInt(1), 63))
+}
+
+GoTime.Time _goTime[Go](Instant instant) {
+  GoTime.Unix(Time.toUnix(instant), 0)
+}
+
+// The result of a Go function whose error, for the reason given, never comes.
+a _sure[Go, r](String reason, a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable("${reason}: ${Go.errorMessage(error)}")
+  }
+}
