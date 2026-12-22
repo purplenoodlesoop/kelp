@@ -366,7 +366,7 @@ func (l *factList) immutableSeen(t gotypes.Type, seen map[gotypes.Type]bool) boo
 	if l.readOnlyType(t) {
 		return true
 	}
-	if n, ok := gotypes.Unalias(t).(*gotypes.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "unique" && n.Obj().Name() == "Handle" {
+	if n, ok := gotypes.Unalias(t).(*gotypes.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "unique" && n.Obj().Name() == "Handle" && n.TypeArgs().Len() > 0 {
 		// A pointer inside, to a copy that nobody can reach to write it.
 		return l.immutableSeen(n.TypeArgs().At(0), seen)
 	}
