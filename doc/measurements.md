@@ -77,8 +77,8 @@ Two are slower:
   and imported nothing.
 
 Kelp's own time for a cold build is mostly the go command loading the type
-information of `fmt`, and varies between runs from 0.3 to 1.5 seconds with
-the state of the file system cache.
+information of `fmt`; it has varied from 0.3 to 1.5 seconds between runs, for
+both compilers.
 
 ## Benchmarks of emitted code
 
