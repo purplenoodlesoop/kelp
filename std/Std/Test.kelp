@@ -2,6 +2,7 @@
 /// that only asserts does not import this module.
 
 import Std.Array
+import Std.Time (Duration, Instant)
 
 // The natives are in rt/test.go. A generator is a pure function of a seed and a size: the random
 // numbers are computed from the seed alone, the same on every platform, and `--seed` sets the seed
@@ -269,6 +270,64 @@ instance Arbitrary<(a, b, c)>[Arbitrary<a>, Arbitrary<b>, Arbitrary<c>] {
     Functor.map(Arbitrary.shrink(a), (x) -> (x, b, c)) ++
       Functor.map(Arbitrary.shrink(b), (y) -> (a, y, c)) ++
       Functor.map(Arbitrary.shrink(c), (z) -> (a, b, z))
+  }
+}
+
+// Instances for times. Most are near zero and whole milliseconds; some have the smallest or the
+// largest fraction of a second, and instants go through the years 1 to 9999, which `Time.parse`
+// reads back.
+
+instance Arbitrary<Duration> {
+  generator() { Generator(run = (seed, size) -> _duration(seed, size)) },
+  shrink(value) {
+    whole = Time.toMilliseconds(value)
+    Array.filter(
+      Functor.map([whole] ++ _shrinkInt(whole), (count) -> Time.milliseconds(count)),
+      (shorter) -> shorter != value
+    )
+  }
+}
+
+instance Arbitrary<Instant> {
+  generator() {
+    Generator(run = (seed, size) -> {
+      span = size * size * size * size
+      seconds = if _between(_mix(seed, 0), 0, 10) == 0 {
+        _between(_mix(seed, 1), -62_135_596_800, 253_402_300_800)
+      } else {
+        _between(_mix(seed, 1), -span, span + 1)
+      }
+      Time.add(Time.fromUnix(seconds), _fraction(_mix(seed, 2)))
+    })
+  },
+  shrink(value) {
+    seconds = Time.toUnix(value)
+    Array.filter(
+      Functor.map([seconds] ++ _shrinkInt(seconds), (earlier) -> Time.fromUnix(earlier)),
+      (simpler) -> simpler != value
+    )
+  }
+}
+
+Duration _duration(Int seed, Int size) {
+  whole = Time.milliseconds(_between(_mix(seed, 0), -size * size, size * size + 1))
+  Time.elapsed(
+    Time.fromUnix(0),
+    Time.add(Time.add(Time.fromUnix(0), whole), _fraction(_mix(seed, 1)))
+  )
+}
+
+// Nothing, or one of the fractions of a second that are easy to get wrong.
+Duration _fraction(Int seed) {
+  text = match _between(seed, 0, 12) {
+    0 -> "000000001",
+    1 -> "999999999",
+    2 -> "5",
+    else -> "0"
+  }
+  match Time.parse("1970-01-01T00:00:00.${text}Z") {
+    Some(instant) -> Time.elapsed(Time.fromUnix(0), instant),
+    None -> unreachable("the fraction is well formed")
   }
 }
 

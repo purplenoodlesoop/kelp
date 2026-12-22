@@ -126,6 +126,18 @@
         "test": "numbersParseBackFromTheirText",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "instantsParseBackFromTheirText",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "addingAndElapsedAreInverse",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

@@ -5,6 +5,7 @@ import Std.Float
 import Std.Int
 import Std.String
 import Std.Test
+import Std.Time (Duration, Instant)
 
 // Array functions against what a fold says.
 
@@ -312,4 +313,19 @@ numbersParseBackFromTheirText[Test]() {
   Test.forAll(
     (Float x) -> { if x - x == 0.0 { Test.assertEqual(Some(x), Float.parse(Show.show(x))) } }
   )
+}
+
+// Times.
+
+instantsParseBackFromTheirText[Test]() {
+  Test.forAll((Instant t) -> Test.assertEqual(Some(t), Time.parse(Time.format(t))))
+}
+
+addingAndElapsedAreInverse[Test]() {
+  Test.forAll(((Instant, Duration) v) -> {
+    (start, duration) = v
+    end = Time.add(start, duration)
+    Test.assertEqual(duration, Time.elapsed(start, end))
+    Test.assertEqual(start <= end, duration >= Time.seconds(0))
+  })
 }
