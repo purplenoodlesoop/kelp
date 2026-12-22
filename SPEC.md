@@ -1545,6 +1545,11 @@ effect operation, every Go call, and every loop iteration in code that
 requires `Async`, local functions called where they are written included. Pure
 code is not interrupted.
 
+A function that can wait for something, such as a channel, the clock or
+standard input, requires `Async`, so that it can be cancelled. A Go function
+that waits and takes no context cannot be interrupted: the task ends when that
+function returns, and its scope waits until then.
+
 The cancellation is that of the task that runs the code. So a handler's arm
 runs under the cancellation of the task that performs the operation, and
 `Task.timeout` reaches the work of a handler installed outside it; a task the

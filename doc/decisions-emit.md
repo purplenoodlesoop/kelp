@@ -50,6 +50,9 @@ ones there are so far.
 - A send that meets a close returns `False` by recovering Go's panic. Go's race detector reports such a pair, so a build with it closes a channel only when the sends under way have left (`rt/chan_race.go`).
 - `Task.timeout` does not put its deadline into the Go context: a Go function could then fail by itself just before the time is up, and the result would be a matter of chance.
 - A function passed to Go that performs effects is called through `rt.FromGo`. A function that performs none crosses as it is.
+- A context for a new scope or task holds one `Async` handler: the ones it replaces are dropped, so a task that starts its successor does not pass on more each time.
+- Standard input is read in the background. A reader that is cancelled leaves what arrives for the next one.
+- A test that requires `Async` is cancelled when its time is up and has five seconds to clean up before it is abandoned.
 - A package-level `init` sets `rt.Tasks`, so it is decided before `main` runs.
 
 ## Tail calls
