@@ -1,6 +1,8 @@
 package core
 
 import (
+	"math"
+
 	"kelp/internal/diag"
 	"kelp/internal/types"
 )
@@ -124,6 +126,39 @@ type Call struct {
 	// argument i is not shared, so the callee may consume it. Nil means
 	// nothing is known.
 	Unique []bool
+	// Literal is written only by the release optimizer, on the call that
+	// converts a number literal which some number type does not hold: the
+	// literal, for the message (RunTimeLiteral).
+	Literal *Lit
+}
+
+// RunTimeLiteral recognises the conversion of a number literal that some
+// number type does not hold to a type known only at run time, Num.fromInt or
+// Fractional.fromFloat applied to it, and returns the literal: a range failure
+// there reports the literal and its location.
+func RunTimeLiteral(c *Call) *Lit {
+	if c.Literal != nil {
+		return c.Literal
+	}
+	m, ok := c.Fn.(*Method)
+	if !ok || len(c.Args) != 1 {
+		return nil
+	}
+	l, ok := c.Args[0].(*Lit)
+	if !ok {
+		return nil
+	}
+	switch (types.MethodRef{Class: m.Class, Method: m.Name}) {
+	case types.FromInt:
+		if l.Kind == LitInt && (l.Int < 0 || l.Int > math.MaxInt8) {
+			return l
+		}
+	case types.FromFloat:
+		if l.Kind == LitFloat && math.Abs(l.Float) > math.MaxFloat32 {
+			return l
+		}
+	}
+	return nil
 }
 
 // Perform calls an effect operation: the emitter looks up the innermost

@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -156,7 +157,8 @@ func (s *session) releasePhase() {
 		}
 		mods = append(mods, u.result.Core)
 	}
-	cfg := opt.Config{Entry: s.mainModule}
+	// KELP_VERIFY makes the optimizer check its own work; the tests set it.
+	cfg := opt.Config{Entry: s.mainModule, Verify: os.Getenv("KELP_VERIFY") != ""}
 	if s.mode == modeTest {
 		if cfg.Tests = s.testModules(); len(cfg.Tests) == 0 {
 			return

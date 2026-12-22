@@ -130,7 +130,7 @@ func (c *cloner) copy(x core.Expr) core.Expr {
 		y.Info, y.TypeArgs = c.info(x.Info), c.typList(x.TypeArgs)
 		return &y
 	case *core.Call:
-		return &core.Call{Info: c.info(x.Info), Fn: c.clone(x.Fn), Args: c.list(x.Args), Unique: x.Unique}
+		return &core.Call{Info: c.info(x.Info), Fn: c.clone(x.Fn), Args: c.list(x.Args), Unique: x.Unique, Literal: x.Literal}
 	case *core.Perform:
 		y := *x
 		y.Info, y.Args, y.TypeArgs = c.info(x.Info), c.list(x.Args), c.typList(x.TypeArgs)

@@ -26,6 +26,9 @@ type Config struct {
 	// binary, which runs the tests of the modules in Tests.
 	Entry string
 	Tests []string
+	// Roots are further definitions to keep, functions without type
+	// parameters: benchmarks call them from Go.
+	Roots []types.QName
 	// Verify checks the program after every pass.
 	Verify bool
 }

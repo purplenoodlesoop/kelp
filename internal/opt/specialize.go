@@ -17,6 +17,7 @@ package opt
 // receives dictionaries.
 
 import (
+	"math"
 	"sort"
 
 	"kelp/internal/core"
@@ -29,7 +30,8 @@ type specializer struct {
 	defs    map[types.QName]*core.Def
 	classes map[types.QName]*core.Class
 	insts   map[types.InstanceID]*core.Instance
-	growing map[string]bool // functions with an endless set of copies
+	seen    map[types.InstanceID]*types.ClassInfo // an instance's class as its module has it
+	growing map[string]bool                       // functions with an endless set of copies
 
 	out     *core.Module
 	copies  map[string]*core.Def // by definition and types
@@ -43,7 +45,7 @@ type specializer struct {
 
 func specialize(mods []*core.Module, cfg Config) *core.Module {
 	s := &specializer{
-		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{},
+		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{}, seen: map[types.InstanceID]*types.ClassInfo{},
 		out:    &core.Module{Name: ProgramModule, Whole: true},
 		copies: map[string]*core.Def{}, named: map[types.QName]int{}, generic: map[types.QName]bool{},
 		natives: map[types.QName]bool{}, keptIn: map[types.InstanceID]bool{}, keptCl: map[types.QName]bool{},
@@ -60,6 +62,7 @@ func specialize(mods []*core.Module, cfg Config) *core.Module {
 		}
 		for _, in := range m.Instances {
 			s.insts[in.Info.ID] = in
+			s.seen[in.Info.ID] = classIn(m, in.Info.ID.Class)
 		}
 		s.out.Data = append(s.out.Data, m.Data...)
 		s.out.Effects = append(s.out.Effects, m.Effects...)
@@ -70,6 +73,9 @@ func specialize(mods []*core.Module, cfg Config) *core.Module {
 			fail("no main in module %s", cfg.Entry)
 		}
 		s.ref(MainName(cfg.Entry), nil, nil)
+	}
+	for _, q := range cfg.Roots {
+		s.ref(q, nil, nil)
 	}
 	for _, m := range mods {
 		for _, name := range cfg.Tests {
@@ -91,6 +97,23 @@ func specialize(mods []*core.Module, cfg Config) *core.Module {
 	}
 	s.finish()
 	return s.out
+}
+
+// classIn returns the class as module m has it: a class read from an interface
+// file has variables of its own.
+func classIn(m *core.Module, q types.QName) *types.ClassInfo {
+	for _, c := range m.Classes {
+		if c.Info.Name == q {
+			return c.Info
+		}
+	}
+	for _, c := range m.ForeignClasses {
+		if c.Name == q {
+			return c
+		}
+	}
+	fail("module %s has no class %s", m.Name, q)
+	return nil
 }
 
 // finish adds what copies refer to by name only, in a fixed order.
@@ -271,6 +294,9 @@ func (s *specializer) keepInstance(id types.InstanceID) {
 		}
 		s.todo = append(s.todo, func() {
 			c := s.spec()
+			for i, v := range s.seen[id].Methods[m.Index].Scheme.Vars {
+				c.types[v] = s.classes[id.Class].Info.Methods[m.Index].Scheme.Vars[i]
+			}
 			k.Params, k.Body = c.bindAll(m.Params), c.clone(m.Body)
 		})
 	}
@@ -436,6 +462,14 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 		return &core.Call{Info: c.info(call.Info), Fn: fn, Args: c.list(call.Args), Unique: call.Unique}
 	}
 	k := dict.(*core.DictInst)
+	var literal *core.Lit
+	if call != nil {
+		if l := foldLiteral(m, k, call); l != nil {
+			l.Info = c.info(call.Info)
+			return l
+		}
+		literal = core.RunTimeLiteral(call)
+	}
 	d, ft := s.methodCopy(m, k, targs, own)
 	g := &core.Global{Info: core.Info{Span: m.Span, Type: ft}, Name: d.Name, Arity: len(ft.Params), Scheme: types.Mono(ft)}
 	if k.As == nil {
@@ -443,7 +477,7 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 			g.Info = c.info(info)
 			return g
 		}
-		return &core.Call{Info: c.info(call.Info), Fn: g, Args: c.list(call.Args), Unique: call.Unique}
+		return &core.Call{Info: c.info(call.Info), Fn: g, Args: c.list(call.Args), Unique: call.Unique, Literal: literal}
 	}
 	// The instance is for another number type: convert around it.
 	convert := func(x core.Expr, to types.Type) core.Expr {
@@ -456,7 +490,7 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 		for i := range args {
 			args[i] = convert(args[i], ft.Params[i])
 		}
-		r := &core.Call{Info: core.Info{Span: at.Span, Type: ft.Result}, Fn: g, Args: args}
+		r := &core.Call{Info: core.Info{Span: at.Span, Type: ft.Result}, Fn: g, Args: args, Literal: literal}
 		return convert(r, at.Type)
 	}
 	if call != nil {
@@ -473,6 +507,59 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 	}
 	lam.Body = apply(core.Info{Span: info.Span, Type: vt.Result}, args)
 	return lam
+}
+
+// foldLiteral returns the literal that a conversion of a number literal to a
+// number type makes, nil when call is something else or the literal is not in
+// the type's range.
+func foldLiteral(m *core.Method, k *core.DictInst, call *core.Call) *core.Lit {
+	n := types.Numbers[k.ID.Head]
+	if n == nil || len(call.Args) != 1 {
+		return nil
+	}
+	l, ok := call.Args[0].(*core.Lit)
+	if !ok {
+		return nil
+	}
+	f := l.Float
+	switch (types.MethodRef{Class: m.Class, Method: m.Name}) {
+	case types.FromInt:
+		if l.Kind != core.LitInt || !n.Fits(uint64(max(l.Int, -l.Int)), l.Int < 0) {
+			return nil
+		}
+		f = float64(l.Int)
+		if n.Bits == 32 {
+			f = float64(float32(l.Int))
+		}
+	case types.FromFloat:
+		if l.Kind != core.LitFloat || !n.Float {
+			return nil
+		}
+		if n.Bits == 32 {
+			f = float64(float32(f))
+		}
+		if math.IsInf(f, 0) || f == 0 && math.Signbit(f) {
+			return nil
+		}
+	default:
+		return nil
+	}
+	switch out := (&core.Lit{Kind: core.LitNumber, Number: n}); {
+	case n.Float:
+		out.Float = f
+		if k.As == nil && n.Con == types.Float {
+			out.Kind, out.Number = core.LitFloat, nil
+		}
+		return out
+	default:
+		out.Int = l.Int
+		if k.As == nil && n.Con == types.Int {
+			out.Kind, out.Number = core.LitInt, nil
+		} else if k.As == nil && n.Con == types.Int32 {
+			out.Kind, out.Number = core.LitInt32, nil
+		}
+		return out
+	}
 }
 
 func methodKey(m *core.Method, d core.Dict) string {
@@ -522,7 +609,7 @@ func (s *specializer) methodCopy(m *core.Method, k *core.DictInst, targs []types
 			}), ft
 	}
 	name := types.QName{Module: k.Module, Name: k.ID.Class.Name + "." + k.ID.Head.String() + "." + m.Name}
-	vars := append(append([]*types.Var(nil), in.Info.Vars...), mi.Scheme.Vars...)
+	vars := append(append([]*types.Var(nil), in.Info.Vars...), s.seen[k.ID].Methods[m.Index].Scheme.Vars...)
 	dvars := append(append([]*core.DictVar(nil), in.Context...), impl.Dicts...)
 	return s.copyOf(name, impl.Span, vars, append(append([]types.Type(nil), k.TypeArgs...), targs...), dvars, append(append([]core.Dict(nil), k.Args...), own...),
 		func(c *spec) *core.Def {
@@ -547,10 +634,8 @@ func findGrowing(mods []*core.Module) map[string]bool {
 		decls = append(decls, decl{key, vars})
 		n += len(vars)
 	}
-	classes := map[types.QName]*core.Class{}
 	for _, m := range mods {
 		for _, c := range m.Classes {
-			classes[c.Info.Name] = c
 			for _, d := range c.Defaults {
 				add(d.Name.String(), d.Scheme.Vars)
 			}
@@ -563,7 +648,7 @@ func findGrowing(mods []*core.Module) map[string]bool {
 		for _, in := range m.Instances {
 			add(in.Info.ID.String(), in.Info.Vars)
 			for _, mi := range in.Methods {
-				own := classes[in.Info.ID.Class].Info.Methods[mi.Index].Scheme.Vars
+				own := classIn(m, in.Info.ID.Class).Methods[mi.Index].Scheme.Vars
 				add(in.Info.ID.String()+"#"+mi.Name, append(append([]*types.Var(nil), in.Info.Vars...), own...))
 			}
 		}
@@ -651,7 +736,7 @@ func findGrowing(mods []*core.Module) map[string]bool {
 				key := id + "#" + mi.Name
 				use(id, key, asTypes(in.Info.Vars))
 				if mi.Default {
-					class := classes[in.Info.ID.Class].Info
+					class := classIn(m, in.Info.ID.Class)
 					use(key, id, asTypes(in.Info.Vars))
 					use(key, types.QName{Module: class.Name.Module, Name: core.DefaultMethodName(class.Name.Name, mi.Name)}.String(),
 						append([]types.Type{in.Info.Type}, asTypes(class.Methods[mi.Index].Scheme.Vars)...))

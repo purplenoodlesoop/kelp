@@ -520,7 +520,7 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 	}
 	args := codes(f.calleeArgs(b, t, c.Args))
 	code := f.here(c.Span) + f.invoke(t, args)
-	if l := runTimeLiteral(c); l != nil {
+	if l := core.RunTimeLiteral(c); l != nil {
 		// The literal's type is known only at run time, so a range failure
 		// there reports the literal's location.
 		g := f.e.gv(t.result())
@@ -531,30 +531,6 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 		code = f.e.rt(fn) + "(" + f.e.spanCode(c.Span) + ", " + value + ", func() " + g + " { return " + code + " })"
 	}
 	return impure(f.e.conv(code, t.result(), f.view(c)))
-}
-
-// runTimeLiteral recognises Num.fromInt and Fractional.fromFloat applied to
-// a literal that some number type does not hold, and returns the literal.
-func runTimeLiteral(c *core.Call) *core.Lit {
-	m, ok := c.Fn.(*core.Method)
-	if !ok || len(c.Args) != 1 {
-		return nil
-	}
-	l, ok := c.Args[0].(*core.Lit)
-	if !ok {
-		return nil
-	}
-	switch (types.MethodRef{Class: m.Class, Method: m.Name}) {
-	case types.FromInt:
-		if l.Kind == core.LitInt && (l.Int < 0 || l.Int > math.MaxInt8) {
-			return l
-		}
-	case types.FromFloat:
-		if l.Kind == core.LitFloat && math.Abs(l.Float) > math.MaxFloat32 {
-			return l
-		}
-	}
-	return nil
 }
 
 // construct builds a value of a declared type.

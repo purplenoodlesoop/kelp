@@ -139,6 +139,7 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("no cases found: %v", err)
 	}
 	slices.Sort(dirs)
+	os.Setenv("KELP_VERIFY", "1")
 	for _, f := range dirs {
 		dir := filepath.Dir(f)
 		t.Run(dir, func(t *testing.T) {
