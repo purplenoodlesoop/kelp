@@ -14,8 +14,9 @@ import Todo (TaskError)
 // the function the error is given to.
 main[Go]() {
   match run(Process.arguments()) {
-    Fail.raise(error) ->
-      abort stop(2, "${Command.errorMessage(error)}\nrun `todo help` for the commands"),
+    Fail.raise(
+      error
+    ) -> abort stop(2, "${Command.errorMessage(error)}\nrun `todo help` for the commands"),
     Fail.raise(error) -> abort stop(1, Todo.errorMessage(error)),
     Fail.raise(error) -> abort stop(1, Store.errorMessage(error)),
     else text -> Process.print(text)

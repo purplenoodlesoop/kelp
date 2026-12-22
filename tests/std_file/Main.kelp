@@ -346,17 +346,19 @@ messages[Test]() {
 }
 
 replaceWritesTheWholeFile[Test, Go]() {
-  inFolder((folder) -> {
-    path = "${folder}/a.txt"
-    File.replace(path, "first")
-    Test.assertEqual("first", File.read(path))
-    File.replace(path, "second, longer")
-    Test.assertEqual("second, longer", File.read(path))
-    File.replace(path, "")
-    Test.assertEqual("", File.read(path))
-    // Nothing else is left beside it.
-    Test.assertEqual(["a.txt"], File.list(folder))
-  })
+  inFolder(
+    (folder) -> {
+      path = "${folder}/a.txt"
+      File.replace(path, "first")
+      Test.assertEqual("first", File.read(path))
+      File.replace(path, "second, longer")
+      Test.assertEqual("second, longer", File.read(path))
+      File.replace(path, "")
+      Test.assertEqual("", File.read(path))
+      // Nothing else is left beside it.
+      Test.assertEqual(["a.txt"], File.list(folder))
+    }
+  )
 }
 
 replaceKeepsPermissionsAndLinks[Test, Go]() {

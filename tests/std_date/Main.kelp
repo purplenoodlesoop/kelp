@@ -51,11 +51,12 @@ theDayDependsOnTheZone[Test]() {
 }
 
 unknownZonesAreRefused[Test]() {
-  Test.assert(Foldable.all(["Europe/Nowhere", "", "Local"], (name) ->
-    match Time.zone(name) {
+  Test.assert(
+    Foldable.all(["Europe/Nowhere", "", "Local"], (name) -> match Time.zone(name) {
       Some(_) -> False,
       None -> True
-    }))
+    })
+  )
 }
 
 nineInTheMorning[Test]() {

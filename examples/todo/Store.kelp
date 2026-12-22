@@ -21,8 +21,9 @@ type StoreError =
 a runFile[Go, Fail<StoreError>, r](String path, a fn[TaskStore, r]() action) {
   match action() {
     TaskStore.load() -> loadFile(path),
-    TaskStore.save(tasks) ->
-      mapError(() -> File.replace(path, Json.encode(tasks) ++ "\n"), CannotAccess)
+    TaskStore.save(
+      tasks
+    ) -> mapError(() -> File.replace(path, Json.encode(tasks) ++ "\n"), CannotAccess)
   }
 }
 

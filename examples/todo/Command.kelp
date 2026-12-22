@@ -40,11 +40,7 @@ Command parse[Fail<UsageError>](Array<String> arguments) {
 }
 
 // The words of the title may be given as one argument or several.
-Command parseAdd[Fail<UsageError>](
-  Array<String> arguments,
-  Array<String> words,
-  Option<Date> due
-) {
+Command parseAdd[Fail<UsageError>](Array<String> arguments, Array<String> words, Option<Date> due) {
   match arguments {
     [] -> if Array.isEmpty(words) {
       fail(Missing(command = "add", what = "a title"))

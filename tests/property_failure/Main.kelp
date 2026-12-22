@@ -73,7 +73,10 @@ maps[Test]() {
 }
 
 generated[Test]() {
-  Test.forAllOf(Test.arrayOf(Test.between(100, 200)), (items) -> Test.assert(Array.length(items) < 3))
+  Test.forAllOf(
+    Test.arrayOf(Test.between(100, 200)),
+    (items) -> Test.assert(Array.length(items) < 3)
+  )
 }
 
 passes[Test]() {
