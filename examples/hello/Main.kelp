@@ -1,12 +1,9 @@
-// Prints a greeting through Go's fmt and strings packages.
-import go "fmt" as Fmt
+/// Prints a greeting that Go's `strings` package puts together.
+
+import Std.Process
 import go "strings" as Strings
 
 main[Go]() {
   banner = Strings.Repeat("=", 3)
-  greeting = banner ++ " " ++ Strings.ToUpper("hello from kelp") ++ " " ++ banner
-  match try(() -> Fmt.Println(greeting)) {
-    Ok(_) -> (),
-    Err(_) -> ()
-  }
+  Process.print("${banner} ${Strings.ToUpper("hello from kelp")} ${banner}")
 }

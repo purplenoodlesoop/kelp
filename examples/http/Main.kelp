@@ -1,40 +1,33 @@
-// An HTTP service: a Kelp function registered with Go's net/http as a
-// handler, answering every request with a plain-text greeting and a fresh
-// request id from github.com/google/uuid (required by this project's
-// go.mod). The port comes from $PORT, 8080 by default.
+/// Go's `net/http`, called from Kelp: a Kelp function answers every request with a greeting and a
+/// fresh id from `github.com/google/uuid`. The port comes from `PORT`, 8080 by default.
+///
+/// It shows how to use any Go package. A service of your own begins with `Lib.Http`, as
+/// `examples/uptime` does.
 
 import Std.Go
+import Std.Process
 import go "fmt" as Fmt
 import go "net/http" as Http
-import go "os" as Os
 import go "github.com/google/uuid" as Uuid
 
-serve[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
+main[Go]() {
+  address = ":${getOr(Process.variable("PORT"), "8080")}"
+  mux = Http.NewServeMux()
+  mux.HandleFunc("/", answer)
+  Process.print("listening on ${address}")
+  match Http.ListenAndServe(address, mux) {
+    Fail.raise(error) -> abort Process.print("server stopped: ${Go.errorMessage(error)}")
+  }
+}
+
+answer[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   id = Uuid.NewString()
   writer.Header().Set("Content-Type", "text/plain; charset=utf-8")
   writer.Header().Set("X-Request-Id", id)
-  body = "hello from Kelp\npath: %s\nrequest id: %s\n"
-  match try(() -> Fmt.Fprintf(writer, body, request.URL.Path, id)) {
-    Ok(_) -> (),
-    Err(error) -> say("writing the response failed: " ++ Go.errorMessage(error))
-  }
-}
-
-main[Go]() {
-  port = Os.Getenv("PORT")
-  address = if port == "" { ":8080" } else { ":" ++ port }
-  mux = Http.NewServeMux()
-  mux.HandleFunc("/", serve)
-  say("listening on " ++ address)
-  match try(() -> Http.ListenAndServe(address, mux)) {
-    Ok(_) -> (),
-    Err(error) -> say("server stopped: " ++ Go.errorMessage(error))
-  }
-}
-
-say[Go](String line) {
-  match try(() -> Fmt.Println(line)) {
-    Ok(_) -> (),
-    Err(_) -> ()
+  body = "hello from Kelp\npath: ${request.URL.Path}\nrequest id: ${id}\n"
+  match Fmt.Fprint(writer, body) {
+    Fail.raise(error) ->
+      abort Process.print("writing the response failed: ${Go.errorMessage(error)}"),
+    else -> ()
   }
 }
