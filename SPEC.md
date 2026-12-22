@@ -11,7 +11,7 @@ decide; they also resolve the ambiguities found in this document so far.
 
 Sections: 1 settled design, 2 lexical structure, 3 modules, 4 declarations,
 5 types, 6 expressions and patterns, 7 effects and handlers, 8 type classes and
-derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
+derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned after stage 8,
 14 limitations, 15 concurrency, 16 standard library, 17 tooling.
 
 ## 1. Settled design
@@ -1247,10 +1247,20 @@ Requirements of stages 1 to 7, and where each is specified:
   module is drafted as a file of Kelp signatures with documentation comments
   and approved by the owner before stage 3 is built.
 
-## 13. Later
+## 13. Planned after stage 8
 
-The manifest for third-party Kelp packages, the JavaScript backend,
-self-hosting.
+These are part of the plan, not ideas. They come after the stages of section
+12, and each gets its own stages and design, approved by the owner, before it
+is built. Nothing built earlier may close the way to them.
+
+- **JavaScript backend.** Kelp compiles to JavaScript as well as to Go, and
+  imports JavaScript packages the way it imports Go ones. `import js` is
+  reserved for it (section 3), and packages come from `package.json`
+  (section 10, "Dependencies").
+- **Manifest for third-party Kelp packages.** Packages written in Kelp are
+  pinned by git revision and content hash, in the manner of flake inputs,
+  with no registry (section 10, "Dependencies").
+- **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp.
 
 ## 14. Limitations
 
