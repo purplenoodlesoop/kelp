@@ -7,9 +7,7 @@ main[Go]() {
   using(
     () -> "outer",
     (name) -> say("release " ++ name),
-    (
-      _
-    ) -> using(
+    (_) -> using(
       () -> "inner",
       (name) -> say("release " ++ name),
       (name) -> say(name ++ Show.show(1 / Foldable.sum([1, -1])))

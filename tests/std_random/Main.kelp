@@ -21,17 +21,15 @@ theFirstFraction[Test]() {
 }
 
 betweenStaysInItsRange[Test]() {
-  Random.runSeeded(7, () -> {
-    Foldable.forEach(Array.range(0, 500), (_) -> {
-      small = Random.between(-3, 2)
-      Test.assert(small >= -3 && small < 2)
-      wide = Random.between(Bounded.minimum(), Bounded.maximum())
-      Test.assert(wide < Bounded.maximum())
-      Test.assertEqual(Bounded.minimum(), Random.between(Bounded.minimum(), -9223372036854775807))
-      part = Random.fraction()
-      Test.assert(part >= 0.0 && part < 1.0)
-    })
-  })
+  Random.runSeeded(7, () -> Foldable.forEach(Array.range(0, 500), (_) -> {
+    small = Random.between(-3, 2)
+    Test.assert(small >= -3 && small < 2)
+    wide = Random.between(Bounded.minimum(), Bounded.maximum())
+    Test.assert(wide < Bounded.maximum())
+    Test.assertEqual(Bounded.minimum(), Random.between(Bounded.minimum(), -9223372036854775807))
+    part = Random.fraction()
+    Test.assert(part >= 0.0 && part < 1.0)
+  }))
 }
 
 anEmptyRangeGivesItsStart[Test]() {
@@ -47,10 +45,7 @@ Int count[Eq<a>](Array<a> items, a value) {
 }
 
 everyNumberIsAsLikely[Test]() {
-  draws = Random.runSeeded(
-    3,
-    () -> { Functor.map(Array.range(0, 6000), (_) -> Random.between(0, 6)) }
-  )
+  draws = Random.runSeeded(3, () -> Functor.map(Array.range(0, 6000), (_) -> Random.between(0, 6)))
   Foldable.forEach(Array.range(0, 6), (face) -> {
     times = count(draws, face)
     Test.assert(times > 850 && times < 1150)
@@ -81,10 +76,8 @@ shuffleKeepsTheItems[Test]() {
 }
 
 everyOrderIsAsLikely[Test]() {
-  orders = Random.runSeeded(
-    11,
-    () -> { Functor.map(Array.range(0, 6000), (_) -> Random.shuffle([1, 2, 3])) }
-  )
+  orders =
+    Random.runSeeded(11, () -> Functor.map(Array.range(0, 6000), (_) -> Random.shuffle([1, 2, 3])))
   all = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
   Foldable.forEach(all, (order) -> {
     times = count(orders, order)
@@ -94,15 +87,12 @@ everyOrderIsAsLikely[Test]() {
 
 // The action's own State is not the generator's.
 theActionKeepsItsState[Test]() {
-  (result, cell) = runState(
-    (5, 5),
-    () -> Random.runSeeded(1, () -> {
-      before = State.get()
-      _ = Random.between(0, 10)
-      State.update((_) -> (6, 6))
-      before
-    })
-  )
+  (result, cell) = runState((5, 5), () -> Random.runSeeded(1, () -> {
+    before = State.get()
+    _ = Random.between(0, 10)
+    State.update((_) -> (6, 6))
+    before
+  }))
   Test.assertEqual((5, 5), result)
   Test.assertEqual((6, 6), cell)
 }

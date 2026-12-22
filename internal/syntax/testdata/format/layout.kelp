@@ -1,0 +1,147 @@
+// The body after "->" or "=" goes whole on the next line when it does not fit
+// on its own, and the parameters and the pattern before it stay together.
+bodies() {
+  seventeenth = (Instant now) ->
+    try(() -> Invitations.open(full, now, Invitations.code("one more"), None, FirstFree))
+  (smallest, shrinks) =
+    smallestFailing(value, (candidate) -> passes(() -> property(candidate)), firstStep, budgetOf)
+  message = "a string that is far too long to fit on a line is left where it is, since a line of its own does not help"
+  ()
+}
+
+// When it does not fit there either, it is broken inside its own brackets.
+brokenBodies() {
+  opened = (Instant now) -> Invitations.open(
+    Invitations.withdraw(everyInvitation, reserved),
+    now,
+    Invitations.code("one more"),
+    Some(fourDigits("1234")),
+    FirstFree
+  )
+  total = oneAmountWithALongName +
+    anotherAmountWithALongName +
+    aThirdAmountWithALongName +
+    theLastAmountWithALongName
+  ()
+}
+
+// A call whose last argument is its only lambda keeps the lambda on its line.
+lambdas() {
+  Test.forAll((Int seed) -> {
+    drawn = Random.runSeeded(seed, () -> Invitations.unusedPin(withPin(), soon))
+    Test.assertEqual(None, redeemed(withPin(), soon, ByPin(drawn)))
+  })
+  full = Foldable.fold(Array.range(0, 16), Invitations.none, (invitations, number) ->
+    opened(invitations, "code ${number}", None, FirstFree)
+  )
+  Test.assertEqual(
+    Err(PinInUse),
+    try(() -> Invitations.open(
+      withPin(),
+      soon,
+      Invitations.code("again"),
+      Some(fourDigits("1234")),
+      FirstFree
+    ))
+  )
+  pairs = Generator(run = (seed, size) -> (
+    generate(first, mix(seed, 1), size),
+    generate(second, mix(seed, 2), size),
+    generate(third, mix(seed, 3), size)
+  ))
+  counted = Foldable.fold(tasks, Counts(open = 0, done = 0), (counts, task) ->
+    if isOpen(task) {
+      Counts(...counts, open = counts.open + 1)
+    } else {
+      Counts(...counts, done = counts.done + 1)
+    }
+  )
+  (_, counts) = runState(Empty.empty(), () -> Task.scope(() -> {
+    lines = Chan.make(100)
+    Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
+  }))
+  ()
+}
+
+// With several lambdas, or a long argument before it, each has its own line.
+severalLambdas() {
+  using(
+    () -> open(path),
+    (file) -> close(file),
+    (file) -> {
+      line = readLine(file)
+      say(line)
+    }
+  )
+  Functor.map(
+    Foldable.find(entries, (entry) -> {
+      (other, _) = entry
+      other == key
+    }),
+    (entry) -> {
+      (_, value) = entry
+      value
+    }
+  )
+}
+
+// So does a last value with brackets of its own, when one line each is not
+// enough.
+values() {
+  Test.assert(
+    Foldable.all(chunks, (chunk) -> !Array.isEmpty(chunk) && Array.length(chunk) <= largestSize)
+  )
+  handlers = Side.Handlers(Go.arrayToMap([
+    ("count", (args) -> Show.show(Go.sliceLength(args))),
+    ("first", (args) -> getOr(Go.sliceGet(args, 0), "nothing"))
+  ]))
+  Go.update(hooks, (
+    After = (name, n) -> {
+      write(" after " ++ name ++ Show.show(n))
+      if n == 2 { fail(Errors.New("two")) }
+    }
+  ))
+  ()
+}
+
+Tree arms(Tree left, k key) {
+  match left {
+    Node(key = k2, value = v2, left = inner, right = c, ...) if size(inner) >= 2 * size(c) ->
+      node(k2, v2, node(key, value, left, inner), c),
+    (_, Node(key = k2, value = v2, left = a, right = b, size, height = h2, balanced = yes))
+        if size > 3 * size(left) && size(left) + size > 1 ->
+      balance(k2, v2, join(key, value, left, a), b),
+    Some(candidate) -> if passes(candidate) {
+      firstFailing(candidates, passes, index + 1, budget - 1, theRemainingArgument)
+    } else {
+      (Some(candidate), budget - 1)
+    },
+    Leaf if match key {
+      None -> True,
+      else -> False
+    } -> left,
+    else -> left
+  }
+}
+
+Array<Int> table = [
+  113, 57646, 53, 7919, 104729, 1299709, 15485863, 179424673, 2038074743, 22801763489, 252097800623,
+  2760727302517, 29996224275833, 7
+]
+
+Result<Invitation, NotOpened> pipeline[
+  UsersRepository,
+  InvitationsRepository,
+  Random,
+  Clock,
+  Fail<NotOpened>,
+  Fail<NotFound>
+]() {
+  numbers
+    |> Functor.map((n) -> n + 1)
+    |> Array.filter((n) -> {
+      half = n / 2
+      half * 2 == n
+    })
+    |> Foldable.sum
+}

@@ -3,7 +3,7 @@
   "want": {
     "exit": 1,
     "stdout": "removed\n",
-    "stderr": "error: Main.kelp:17: integer divide by zero\n",
+    "stderr": "error: Main.kelp:14: integer divide by zero\n",
     "diagnostics": []
   }
 }

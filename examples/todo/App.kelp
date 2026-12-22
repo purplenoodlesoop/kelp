@@ -45,11 +45,8 @@ String listing(Array<Task> tasks, Bool all, Instant now) {
   if Array.isEmpty(shown) {
     "nothing to do"
   } else {
-    width = Foldable.fold(
-      shown,
-      1,
-      (width, task) -> Ord.max(width, String.length(Show.show(task.id)))
-    )
+    width =
+      Foldable.fold(shown, 1, (width, task) -> Ord.max(width, String.length(Show.show(task.id))))
     String.join(Functor.map(shown, (task) -> line(task, width, now)), "\n")
   }
 }

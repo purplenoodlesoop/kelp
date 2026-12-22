@@ -86,20 +86,13 @@ Array<Task> ordered(Array<Task> tasks) {
 type Counts(Int open, Int overdue, Int done)
 
 Counts count(Array<Task> tasks, Instant now) {
-  Foldable.fold(
-    tasks,
-    Counts(open = 0, overdue = 0, done = 0),
-    (
-      counts,
-      task
-    ) -> {
-      if !isOpen(task) {
-        Counts(...counts, done = counts.done + 1)
-      } else if isOverdue(task, now) {
-        Counts(...counts, open = counts.open + 1, overdue = counts.overdue + 1)
-      } else {
-        Counts(...counts, open = counts.open + 1)
-      }
+  Foldable.fold(tasks, Counts(open = 0, overdue = 0, done = 0), (counts, task) ->
+    if !isOpen(task) {
+      Counts(...counts, done = counts.done + 1)
+    } else if isOverdue(task, now) {
+      Counts(...counts, open = counts.open + 1, overdue = counts.overdue + 1)
+    } else {
+      Counts(...counts, open = counts.open + 1)
     }
   )
 }
