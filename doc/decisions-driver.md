@@ -113,7 +113,7 @@ design only.
 
 - It covers every module under the project root and everything they import, checks no types, and takes no arguments.
 - A wrapper's fragment states the version; a requirement older than it is raised. For any other `import go` path that no requirement provides, the newest release in the Go module cache that has the package (failing that, the newest pre-release) is added; when none is cached, E0014 names `go get <path>@latest`.
-- It runs nothing and downloads nothing; it prints the `go get` command that fetches what it added and records it in go.sum, followed by `go mod vendor` in a vendoring project.
+- It runs nothing and downloads nothing; it prints `go mod tidy`, which fetches what it added and what that needs in turn, and records both in go.mod and go.sum; the file it wrote keeps the modules in go.mod; it is followed by `go mod vendor` in a vendoring project.
 - `kelp_deps.go` imports every third-party Go package the Kelp code imports, in the root's Go package (`tools` if there is none). A file of that name without the generated-code header is left alone.
 
 ## Per-module builds
