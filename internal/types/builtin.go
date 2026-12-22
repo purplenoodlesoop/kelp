@@ -122,6 +122,7 @@ var (
 	EqClass       = prelude("Eq")
 	OrdClass      = prelude("Ord")
 	ShowClass     = prelude("Show")
+	BitsClass     = QName{Module: "Std.Bits", Name: "Bits"}
 	HashClass     = prelude("Hash")
 	NumClass      = prelude("Num")
 	IntegralClass = prelude("Integral")
