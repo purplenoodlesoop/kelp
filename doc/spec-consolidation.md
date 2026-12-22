@@ -660,3 +660,11 @@ limitation.
 Settled with the recommended reading while building: the first matching
 alternative decides the names a guard sees; an unreachable alternative is an
 error; on a `Go.Any`, `Int` matches `int64` and `Go.Int` matches `int`.
+
+## Points from the number types, 2026-12-22
+
+Settled with the recommended reading while building: Go's named number types
+have no `Show`; a `rune` that is not a character crashes at the boundary;
+interpolating a type variable goes through `Show`. Left for stage 4: a function
+in `Std.Go` that turns a Go named number into an `Int`, and `uintptr`, decided
+together with `unsafe.Pointer`.
