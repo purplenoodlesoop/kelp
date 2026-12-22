@@ -184,7 +184,18 @@ Kind<a> messageKind() {
 
 /// The content of a field that must be there. A field that has its default is as good as missing.
 a required[Value<a>, Eq<a>, Fail<ProtobufError>](String field, a value) {
-  if value == Value.missing() { fail(ProtobufField(field, message = "is missing")) } else { value }
+  if value == Value.missing() {
+    Kind<a> kind = Value.kind(Varint)
+    fail(ProtobufField(
+      field,
+      message = match kind.example {
+        WireBytes(_) -> "is missing",
+        else -> "is missing, or 0, which is the same for a field that is not optional"
+      }
+    ))
+  } else {
+    value
+  }
 }
 
 /// The content of an `optional` field that must be there.

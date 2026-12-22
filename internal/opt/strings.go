@@ -55,7 +55,7 @@ func (j *joiner) expr(x core.Expr) core.Expr {
 			case *core.Let:
 				s.Value = j.expr(s.Value)
 				p, isVar := s.Pat.(*core.PVar)
-				if q, ok := s.Value.(*core.Prim); ok && isVar && q.Op == "+" && types.Equal(q.Type, types.String) && j.uses[p.Var] == 1 {
+				if isVar && j.uses[p.Var] == 1 && joins(s.Value) {
 					j.made[p.Var] = s
 				}
 			}
@@ -93,6 +93,19 @@ func (j *joiner) expr(x core.Expr) core.Expr {
 	}
 	eachChild(x, j.expr)
 	return x
+}
+
+// joins reports whether x is a string that Go can make as a part of a longer
+// one: itself joined, or the text of an Int (emit, joined).
+func joins(x core.Expr) bool {
+	switch x := x.(type) {
+	case *core.Prim:
+		return x.Op == "+" && types.Equal(x.Type, types.String)
+	case *core.Call:
+		g, ok := x.Fn.(*core.Global)
+		return ok && g.Name == preludeName("_intShow")
+	}
+	return false
 }
 
 // eachChild replaces the direct subexpressions of x.

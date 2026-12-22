@@ -23,7 +23,12 @@ type body struct {
 	deferred []*deferral
 	handlers []*handledEffect
 	dups     []*dupHandlers
+	places   []*place
+	last     []func() // run when no type will be learned any more, before constraints are solved
 	late     []func() // run when every type of the body is known
+	// unknownRows are the effects of functions whose type was not known where
+	// they were called.
+	unknownRows []types.Type
 }
 
 // wanted is a class constraint to be solved; the dictionary goes to slot.
@@ -779,6 +784,9 @@ func (c *checker) expectFunc(span diag.Span, t types.Type, n int, what string) *
 		if !c.unify(span, f, t) {
 			return nil
 		}
+		if c.body != nil {
+			c.body.unknownRows = append(c.body.unknownRows, f.Effects.Tail)
+		}
 		return f
 	}
 	if types.IsError(t) {
@@ -831,6 +839,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 			}
 		}
 	}
+	fit := c.openPlaces(x.b, e.Span(), f.Params, f.Result, name)
 	for i, a := range e.Args {
 		errors := len(c.diags)
 		args[i] = c.check(x, a.Value, f.Params[i])
@@ -845,6 +854,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 	if !reads() && !c.makesSlice(fnCore, e) {
 		c.effectsOf(x, e.Span(), f.Effects, fnCore)
 	}
+	fit()
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: args}, f.Result
 }
 

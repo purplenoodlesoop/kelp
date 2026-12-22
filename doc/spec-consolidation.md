@@ -1027,6 +1027,20 @@ Settled while building it:
 extensions, not even the host's name, since it is for clients that pin its bytes.
 A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
 
+## Three points from the island rewrite, 2026-12-22
+
+1. **`_` is a parameter** wherever one may stand, any number of times: in a
+   function, an operation, a method and an instance, as in a lambda before. It
+   is no name of a field.
+2. **Which failure `try` takes** when there are two was the first of the row,
+   which the program does not show. A type that is stated or expected decides,
+   or the context when it lets only one of the two go on, the rule that a
+   handler's arm has; otherwise it is an error (section 7). It holds for every
+   function and value that takes one effect out of a function's. Of what an
+   action given to `mapError` fails with, the type that `mapError` fails with
+   itself passes through.
+3. **`${}` waits for the type** of its part to the end of the definition. It
+   chose `Show` for a String whose type came from a failure, and printed quotes.
 ## Points from hunting bugs, 2026-12-22
 
 1. Section 7: an arm must `abort` when the operation's result is a type that no
@@ -1065,6 +1079,22 @@ effect `Commands` with one operation. Settled while building it:
 4. A cancelled program gets SIGTERM, and is killed after 5 seconds.
 5. One that ended well and left another running with its output open has ended well.
 
+## Handlers and row variables, 2026-12-23
+
+Ruled by the owner's coordinator after a test program showed the opposite: the
+types decide which handler an effect reaches (sections 5 and 7, "Handlers and row
+variables").
+
+- **Before.** An operation reached the innermost running handler of its effect. A
+  function that used `State<Int>` inside changed what a callback with a
+  `State<Int>` of its own did, and `try` inside a helper caught the callback's
+  failures.
+- **After.** A handler takes the effects named in the type of what it runs. Those of
+  a row variable go to the caller's handlers.
+- **Settled with it.** With the effect named and in the variable too, the named one
+  has the nearer handler, as the requirements of such a call always said. A
+  `Fail<Go.Error>` of a row variable in a function given to Go is a crash, where it
+  became the error returned to Go.
 ## Types that are a text, 2026-12-22
 
 Section 8 has `Textual` and `AsText`. Before, JSON, a column, an option and a field
@@ -1093,8 +1123,8 @@ codes over `rsc.io/qr`. Settled while building them:
 3. The options that a group of commands shares come before the command.
 4. A misused command line ends with status 1, help with 0.
 5. What cannot be read is repeated in the message, except in a `Secret`.
-6. `Lib.X25519.PublicKey` has no instance: every command line would then need the
-   module `golang.org/x/crypto`. A program gives a type of its own one.
+6. A type with the class `Textual` is a value of an option, and its name in capitals is
+   what help calls the value. Texts and numbers are `TEXT` and `NUMBER`.
 
 `Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
 `FileError`, and finds users by name. `Lib.Terminal` says whether there is a
@@ -1118,7 +1148,7 @@ while building it:
    a text in one message and bytes in the next.
 3. A number that is 0 counts as missing too, a port or a time for instance.
 4. A time before 1970 is written as 0 in a `uint64`; an `Instant` loses its part of a second.
-5. **Planned:** types for the keys and values of a `map`. The generator refuses them for now.
+5. The entries of a map have types too, each part on a line of its own.
 6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
    in binary or JSON. A message that is too large, or in a form that is neither, is refused
    before any route sees it.
@@ -1128,3 +1158,15 @@ The owner approved leaving out two rare cases, now in section 14: a type that
 another package keeps unnamed as a type argument, and writing the type of an
 unnamed struct with tags. The errors are E0513 and E0516; what it would take is
 in doc/decisions-goimport.md.
+
+## What island's authors asked of `Lib.Rpc`, 2026-12-23
+
+1. `serve` takes an action, as `Http.serve` does, and serves while it runs. The action
+   gets the address to call, with the port that the system chose for port 0, and it runs
+   once the server listens. A server that runs until it is stopped has
+   `(_) -> Task.forever()`.
+2. `Options.silence` ends a stream on which nothing came for so long. Only the time spent
+   waiting for a message counts. `Rpc.usual` has the options of a common call, so that a
+   program names only what differs.
+3. A server that goes away in the middle of a stream is `Unavailable`, "the connection was
+   lost", and no longer `Internal`: it is a reason to try again.

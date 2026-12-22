@@ -1,0 +1,7 @@
+/// A wrapper that uses what is shared.
+
+import Lib.Internal.Raw
+
+String swapped[Go](String text) {
+  Raw.replacer().Replace(text)
+}
