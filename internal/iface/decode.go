@@ -150,7 +150,11 @@ func (d *decoder) typ(sc *scope, w wType) types.Type {
 	case w.Record != nil:
 		r := &types.Record{}
 		for _, f := range w.Record.Fields {
-			r.Fields = append(r.Fields, types.Field{Label: f.Label, Type: d.typ(sc, f.Type)})
+			fd := types.Field{Label: f.Label, Type: d.typ(sc, f.Type)}
+			if f.External != nil {
+				fd.External, fd.HasExternal = *f.External, true
+			}
+			r.Fields = append(r.Fields, fd)
 		}
 		return r
 	case w.Row != nil:
