@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"go/build"
 	"io"
 	"os"
 	"os/exec"
@@ -211,14 +212,39 @@ func (b *moduleBuild) runtimeStep() error {
 	if err != nil {
 		return err
 	}
-	var files []emit.File
-	for _, f := range emit.Runtime() {
-		files = append(files, f)
+	files, err := b.selected(emit.Runtime())
+	if err != nil {
+		return err
 	}
 	if err := writeImportcfg(filepath.Join(b.out, importcfgName), cfg); err != nil {
 		return err
 	}
 	return b.compileFiles(core.RuntimePath(moduleGen), files, cfg, filepath.Join(b.out, archiveName))
+}
+
+// selected leaves out the files that "go build" would not compile here, by
+// their build constraints and names.
+func (b *moduleBuild) selected(files []emit.File) ([]emit.File, error) {
+	ctx := build.Default
+	ctx.CgoEnabled = false
+	ctx.OpenFile = func(name string) (io.ReadCloser, error) {
+		i := slices.IndexFunc(files, func(f emit.File) bool { return f.Path == filepath.ToSlash(name) })
+		if i < 0 {
+			return nil, os.ErrNotExist
+		}
+		return io.NopCloser(bytes.NewReader(files[i].Content)), nil
+	}
+	var out []emit.File
+	for _, f := range files {
+		ok, err := ctx.MatchFile(filepath.Dir(f.Path), filepath.Base(f.Path))
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }
 
 // importcfg maps the import paths a module's Go code may use to archives:
