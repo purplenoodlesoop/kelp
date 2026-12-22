@@ -716,7 +716,8 @@ func (p *Planner) Plan(t types.GoType, toKelp bool) (types.GoValue, error) {
 	if toKelp {
 		return p.value(t, fromGo, false)
 	}
-	return p.value(t, toGo, false)
+	// A field of type any takes what a parameter of that type does.
+	return p.value(t, toGo, true)
 }
 
 // Unsupported returns a member descriptor that exists but cannot be used.

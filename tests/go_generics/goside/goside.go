@@ -58,6 +58,9 @@ func Largest[K cmp.Ordered, V any](s Source[K, V]) (V, bool) {
 	return s.Get(max)
 }
 
+// Kind is a string with a name.
+type Kind string
+
 // Named is a slice with a name.
 type Named []string
 
@@ -90,6 +93,9 @@ func Circle(r int) interface {
 } {
 	return &circle{r}
 }
+
+// Measure takes one.
+func Measure(s interface{ Area() int }) int { return s.Area() }
 
 type circle struct{ r int }
 

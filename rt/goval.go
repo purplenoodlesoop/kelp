@@ -124,3 +124,25 @@ func goField(v any, name string) reflect.Value {
 	}
 	return r.FieldByName(name)
 }
+
+// AsInt gives the Int in a Go interface value: an int64 or an int.
+func AsInt(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return n, true
+	case int:
+		return int64(n), true
+	}
+	return 0, false
+}
+
+// AsUInt gives the UInt64 in a Go interface value: a uint64 or a uint.
+func AsUInt(v any) (uint64, bool) {
+	switch n := v.(type) {
+	case uint64:
+		return n, true
+	case uint:
+		return uint64(n), true
+	}
+	return 0, false
+}
