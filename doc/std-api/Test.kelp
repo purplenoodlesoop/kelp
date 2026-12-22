@@ -1,0 +1,47 @@
+/// Property testing. The assertions are operations of the effect `Test` in the prelude, so a test
+/// that only asserts does not import this module.
+
+import Std.Bytes (Bytes)
+import Std.Map (Map)
+import Std.Set (Set)
+import Std.SortedMap (SortedMap)
+import Std.SortedSet (SortedSet)
+
+/// How to make random values of a type. `Functor.map`, `Monad.flatMap` and `Applicative.pure`
+/// build generators from others.
+opaque type Generator<a>(a fn(Int, Int) run)
+
+/// Types that properties can be tried on. Every type has it through derivation, functions
+/// included; write an instance to generate only valid values, or for a Go type.
+class Arbitrary<a> {
+  Generator<a> generator(),
+  /// Simpler values to try when this one fails, the simplest first. The default is none.
+  Array<a> shrink(a value)
+}
+
+/// Checks the property on 100 random values, from small to large. A failing value is shrunk and
+/// reported with the seed that replays it.
+forAll[Test, Arbitrary<a>, r](fn[Test, r](a) property)
+
+/// `forAll` with the number of values to try.
+forAllWith[Test, Arbitrary<a>, r](Int count, fn[Test, r](a) property)
+
+/// A number from `start` up to but not including `end`; always `start` when `end` is not larger.
+Generator<Int> between(Int start, Int end)
+
+/// One of the values, each as likely.
+Generator<a> oneOf(a first, Array<a> others)
+
+/// Arrays of generated items, longer as the run goes on.
+Generator<Array<a>> arrayOf(Generator<a> item)
+
+// Instances beyond the derived ones.
+//
+// instance Functor<Generator>
+// instance Applicative<Generator>
+// instance Monad<Generator>
+// instance Arbitrary<Bytes>
+// instance Arbitrary<Map<k, v>>[Hash<k>, Arbitrary<k>, Arbitrary<v>]
+// instance Arbitrary<Set<a>>[Hash<a>, Arbitrary<a>]
+// instance Arbitrary<SortedMap<k, v>>[Ord<k>, Arbitrary<k>, Arbitrary<v>]
+// instance Arbitrary<SortedSet<a>>[Ord<a>, Arbitrary<a>]

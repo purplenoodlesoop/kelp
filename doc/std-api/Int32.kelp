@@ -1,0 +1,10 @@
+/// 32-bit signed integers.
+
+/// `None` when the value does not fit.
+Option<Int32> fromInt(Int value)
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<Int32> divide(Int32 left, Int32 right)
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<Int32> remainder(Int32 left, Int32 right)

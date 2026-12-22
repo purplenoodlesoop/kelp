@@ -1,0 +1,10 @@
+/// 16-bit unsigned integers.
+
+/// `None` when the value does not fit.
+Option<UInt16> fromInt(Int value)
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<UInt16> divide(UInt16 left, UInt16 right)
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<UInt16> remainder(UInt16 left, UInt16 right)

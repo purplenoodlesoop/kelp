@@ -1,0 +1,28 @@
+/// Bitwise operations: `import Std.Bits (Bits)`, then `Bits.and(flags, 0xFF)`.
+
+/// The integer types. Every method takes constant time.
+class Bits<a>[Integral<a>] {
+  a and(a left, a right),
+  a or(a left, a right),
+  a xor(a left, a right),
+  /// Every bit flipped.
+  a not(a value),
+  /// Shifts toward the high end. Shifting by the type's width or more gives 0, and a count below 0
+  /// counts as 0.
+  a shiftLeft(a value, Int count),
+  /// Shifts toward the low end, keeping the sign of signed integers. A count below 0 counts as 0.
+  a shiftRight(a value, Int count),
+  /// The number of bits that are 1.
+  Int countOnes(a value)
+}
+
+// Instances.
+//
+// instance Bits<Int>
+// instance Bits<Int8>
+// instance Bits<Int16>
+// instance Bits<Int32>
+// instance Bits<UInt8>
+// instance Bits<UInt16>
+// instance Bits<UInt32>
+// instance Bits<UInt64>

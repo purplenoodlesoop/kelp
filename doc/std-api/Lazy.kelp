@@ -1,0 +1,2 @@
+/// Empty. `lazy` and `force` are written without a module (section 6 of the specification), so they
+/// and the type `Lazy` are in the prelude; see the questions in `README.md`.

@@ -1,0 +1,262 @@
+/// Imported by every module without an import line. Its functions are the only library functions
+/// written without a module name, so there are few of them.
+///
+/// The compiler declares the built-in types here: the numeric types, `Char`, `String`, `Bool`,
+/// `()`, `Never` and `Array`.
+
+// Effects
+
+/// Calls into Go. Any function may require it.
+effect Go {}
+
+/// Starting and awaiting tasks, with the functions of `Task` and `Chan`. Only the runtime handles
+/// it.
+effect Async {}
+
+/// Failing with an error of type `e`. Handle it with `try`, or with a `match` that aborts.
+effect Fail<e> {
+  /// Abandons the computation. Called through the function `fail`.
+  a raise(e error)
+}
+
+/// One shared cell holding an `s`. Each operation is atomic, and none of them locks.
+effect State<s> {
+  /// The current value.
+  s get(),
+  /// Replaces the value with the function's result. The function may run again if two tasks
+  /// collide.
+  update(s fn(s) change),
+  /// Like `update`, and returns the first part of the pair: `State.modify((n) -> (n, n + 1))`.
+  b modify((b, s) fn(s) change)
+}
+
+/// The checks a test makes. A function with no parameters that requires `Test` is a test.
+effect Test {
+  /// Fails the test, at the place of the call, when the condition is false.
+  assert(Bool condition),
+  /// Fails the test and shows both values when they differ. Values are compared by structure.
+  assertEqual(a expected, a actual),
+  /// Fails the test and shows the value when the two are equal.
+  assertNotEqual(a unexpected, a actual)
+}
+
+// Types
+
+/// A value that may be missing.
+type Option<a> = Some(a) | None
+
+/// The outcome of something that can fail, as a value. `try` makes one from a `Fail` effect.
+type Result<e, a> = Err(e) | Ok(a)
+
+/// How two values compare.
+type Ordering = Less | Equal | Greater
+
+/// A value computed when first needed and at most once, also when several tasks need it.
+opaque type Lazy<a>(a fn() compute)
+
+/// A value that must not leak. It prints as `***` and cannot be encoded.
+opaque type Secret<a>(a)
+
+// Failing
+
+/// Abandons the computation with an error.
+a fail[Fail<e>](e error)
+
+/// Runs the action and returns its failure as `Err`, its result as `Ok`.
+Result<e, a> try[r](a fn[Fail<e>, r]() action)
+
+/// Runs the action and fails with the changed error when it fails. It turns the errors of one
+/// layer into those of the next.
+a mapError[Fail<f>, r](a fn[Fail<e>, r]() action, f fn(e) change)
+
+/// The value of the option, failing with the error when it is `None`.
+a orFail[Fail<e>](Option<a> option, e error)
+
+/// The value of the option, or the fallback when it is `None`. The fallback is evaluated either
+/// way.
+a getOr(Option<a> option, a fallback)
+
+/// Crashes with the message: a point the program can never reach.
+a unreachable(String message)
+
+// State, cleanup, laziness and secrets
+
+/// Runs the action with a new cell and returns its result with the cell's final value.
+(a, s) runState[r](s initial, a fn[State<s>, r]() action)
+
+/// Acquires a resource, uses it, and releases it whether the use finishes, fails, aborts, crashes
+/// or is cancelled. Nothing is released when acquiring fails.
+b using[r](a fn[r]() acquire, fn[r](a) release, b fn[r](a) use)
+
+/// Delays a pure computation until `force` needs it.
+Lazy<a> lazy(a fn() compute)
+
+/// The value of a delayed computation. Crashes when called from inside that same computation.
+a force(Lazy<a> value)
+
+/// Marks a value as secret.
+Secret<a> secret(a value)
+
+/// The secret value itself. Every place that reveals a secret is a call of this function.
+a expose(Secret<a> value)
+
+// Comparing, showing and hashing. Every type has these through derivation, except that floats
+// have no `Hash` and functions have none of them.
+
+/// Equality, written `==` and `!=`.
+class Eq<a> {
+  Bool eq(a left, a right),
+  /// Has a default.
+  Bool neq(a left, a right)
+}
+
+/// Order. An instance defines `compare`; the rest have defaults, and `<`, `<=`, `>` and `>=` are
+/// `lt`, `le`, `gt` and `ge`.
+class Ord<a>[Eq<a>] {
+  Ordering compare(a left, a right),
+  Bool lt(a left, a right),
+  Bool le(a left, a right),
+  Bool gt(a left, a right),
+  Bool ge(a left, a right),
+  /// The smaller value, the first when they are equal.
+  a min(a left, a right),
+  /// The larger value, the first when they are equal.
+  a max(a left, a right)
+}
+
+/// Text for people and logs, written as the value is written in Kelp.
+class Show<a> {
+  String show(a value)
+}
+
+/// What the keys of `Map` and the items of `Set` need. Equal values must have equal hashes.
+class Hash<a>[Eq<a>] {
+  Int hash(a value)
+}
+
+// Numbers
+
+/// Arithmetic. `+ - * /` and unary `-` are `add`, `sub`, `mul`, `div` and `negate`. Integers wrap
+/// on overflow.
+class Num<a> {
+  a add(a left, a right),
+  a sub(a left, a right),
+  a mul(a left, a right),
+  /// Crashes on an integer division by zero; `Int.divide` returns an `Option` instead.
+  a div(a left, a right),
+  a negate(a value),
+  /// The number at this type, crashing when it does not fit. Used for literals; to convert,
+  /// `Int32.fromInt` and the like return an `Option`.
+  a fromInt(Int value),
+  /// The distance from zero. The smallest signed integer is its own `abs`, since it wraps.
+  a abs(a value),
+  /// -1, 0 or 1.
+  a sign(a value)
+}
+
+/// Integers.
+class Integral<a>[Num<a>] {
+  /// The operator `%`. The result has the sign of the left side; crashes when the right side is
+  /// zero.
+  a mod(a left, a right)
+}
+
+/// Floating-point numbers. NaN gives NaN everywhere.
+class Fractional<a>[Num<a>] {
+  /// The nearest number at this type. Used for literals.
+  a fromFloat(Float value),
+  /// The nearest whole number below or equal.
+  a floor(a value),
+  /// The nearest whole number above or equal.
+  a ceiling(a value),
+  /// The nearest whole number; halves go away from zero.
+  a round(a value),
+  /// NaN for a negative number.
+  a squareRoot(a value),
+  a power(a base, a exponent),
+  Bool isNaN(a value)
+}
+
+/// Types with a smallest and a largest value: the integers and `Char`.
+class Bounded<a> {
+  a minimum(),
+  a maximum()
+}
+
+// Combining and containers
+
+/// Joining two values end to end, written `++`. For `Map` the right side wins where both have a
+/// key.
+class Append<a> {
+  a append(a left, a right)
+}
+
+/// Types with an empty value: `Empty.empty()` is `""`, `[]`, a map with no entries.
+class Empty<a> {
+  a empty()
+}
+
+/// Changing every value inside, keeping the shape. For `Map` these are the values, not the keys.
+class Functor<f> {
+  /// Runs the change on each value, in order.
+  f<b> map[r](f<a> value, b fn[r](a) change)
+}
+
+/// Combining several values of the same container.
+class Applicative<f>[Functor<f>] {
+  /// The value in a container of its own: `Some(value)`, `Ok(value)`, `[value]`.
+  f<a> pure(a value),
+  f<b> apply[r](f<b fn[r](a)> changes, f<a> values)
+}
+
+/// Changing each value into a container and joining the results: the next step of a chain of
+/// options, or a list for each item.
+class Monad<m>[Applicative<m>] {
+  m<b> flatMap[r](m<a> value, m<b> fn[r](a) change)
+}
+
+/// Going through the values of a container in order. An instance defines `fold`; the rest have
+/// defaults.
+class Foldable<f> {
+  /// Combines the values from the first to the last, starting from `initial`, which is the result
+  /// when there are none.
+  b fold[r](f<a> items, b initial, b fn[r](b, a) step),
+  /// Runs the action on each value.
+  forEach[r](f<a> items, fn[r](a) action),
+  /// Whether some value passes. Stops at the first that does; false when there are none.
+  Bool any[r](f<a> items, Bool fn[r](a) test),
+  /// Whether every value passes. Stops at the first that does not; true when there are none.
+  Bool all[r](f<a> items, Bool fn[r](a) test),
+  /// The first value that passes.
+  Option<a> find[r](f<a> items, Bool fn[r](a) test),
+  /// The values added up, 0 when there are none.
+  a sum[Num<a>](f<a> items)
+}
+
+/// Turning a container of steps inside out: `Traversable.traverse(words, Int.parse)` is
+/// `Some(numbers)` when every word is a number and `None` otherwise.
+class Traversable<t>[Functor<t>, Foldable<t>] {
+  f<t<b>> traverse[Applicative<f>, r](t<a> items, f<b> fn[r](a) change)
+}
+
+// Instances beyond the derived ones. `Num` is for every numeric type, `Integral` and `Bounded` for
+// the integers, `Bounded` also for `Char`, `Fractional` for `Float` and `Float32`.
+//
+// instance Show<Secret<a>>
+// instance Append<String>
+// instance Append<Array<a>>
+// instance Empty<String>
+// instance Empty<Array<a>>
+// instance Functor<Array>
+// instance Functor<Option>
+// instance Functor<Result<e>>
+// instance Applicative<Array>
+// instance Applicative<Option>
+// instance Applicative<Result<e>>
+// instance Monad<Array>
+// instance Monad<Option>
+// instance Monad<Result<e>>
+// instance Foldable<Array>
+// instance Foldable<Option>
+// instance Traversable<Array>
+// instance Traversable<Option>

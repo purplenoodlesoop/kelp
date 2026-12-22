@@ -1,0 +1,30 @@
+/// 64-bit signed integers. Every other numeric type converts to and from `Int`; a float does so
+/// with `Float.fromInt` and `Float.truncate`.
+
+/// The number written in decimal, with an optional `-`. `None` for anything else, white space
+/// included, and for a number that does not fit.
+Option<Int> parse(String text)
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<Int> divide(Int left, Int right)
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<Int> remainder(Int left, Int right)
+
+Int fromInt8(Int8 value)
+
+Int fromInt16(Int16 value)
+
+Int fromInt32(Int32 value)
+
+Int fromUInt8(UInt8 value)
+
+Int fromUInt16(UInt16 value)
+
+Int fromUInt32(UInt32 value)
+
+/// `None` when the value is larger than the largest `Int`.
+Option<Int> fromUInt64(UInt64 value)
+
+/// The character's Unicode number.
+Int fromChar(Char value)

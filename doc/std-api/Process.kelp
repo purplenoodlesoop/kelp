@@ -1,0 +1,21 @@
+/// The running program: its arguments, its console and its exit status.
+
+/// The arguments after the program's name.
+Array<String> arguments[Go]()
+
+/// Writes a line to standard output. A failed write is ignored; writing to a closed pipe ends the
+/// program, as is usual for command-line tools.
+print[Go](String line)
+
+/// Writes a line to standard error.
+printError[Go](String line)
+
+/// The next line of standard input without its line break, `None` at the end.
+Option<String> readLine[Go]()
+
+/// Everything left on standard input, `""` at the end.
+String readAll[Go]()
+
+/// Ends the program at once with this status. Other tasks stop where they are and `using` releases
+/// nothing, so return from `main` where that matters.
+a exit[Go](Int code)

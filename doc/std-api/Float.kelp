@@ -1,0 +1,26 @@
+/// 64-bit floating-point numbers. Rounding, `squareRoot`, `power` and `isNaN` are methods of the
+/// class `Fractional`.
+
+/// Not a number: the result of `0.0 / 0.0`. It equals nothing, itself included.
+Float nan
+
+/// Larger than every other number. `-Float.infinity` is smaller than every other.
+Float infinity
+
+/// The number written in decimal, with an optional `-`, fraction and exponent. `None` for anything
+/// else.
+Option<Float> parse(String text)
+
+/// The nearest float. Whole numbers beyond 2^53 may be rounded.
+Float fromInt(Int value)
+
+/// The same number.
+Float fromFloat32(Float32 value)
+
+/// The whole part, `None` for NaN and for numbers that do not fit in `Int`. To round instead,
+/// `Float.truncate(Fractional.round(value))`.
+Option<Int> truncate(Float value)
+
+/// The number with exactly this many decimals, rounded: `Float.format(2.5, 2)` is `"2.50"`. A
+/// count below 0 counts as 0.
+String format(Float value, Int decimals)

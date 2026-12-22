@@ -1,0 +1,10 @@
+/// 32-bit unsigned integers.
+
+/// `None` when the value does not fit.
+Option<UInt32> fromInt(Int value)
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<UInt32> divide(UInt32 left, UInt32 right)
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<UInt32> remainder(UInt32 left, UInt32 right)

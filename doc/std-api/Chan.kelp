@@ -1,0 +1,59 @@
+/// Channels: how tasks hand values to each other and wait for each other.
+
+/// A channel for sending and receiving.
+opaque type Chan<a>(Array<a> buffer)
+
+/// The receiving side of a channel, Go's `<-chan`.
+opaque type Receive<a>(Chan<a>)
+
+/// The sending side of a channel, Go's `chan<-`.
+opaque type Send<a>(Chan<a>)
+
+/// Channels that can be received from: `Chan` and `Receive`.
+class Source<c> {
+  /// Only the receiving side.
+  Receive<a> receiving(c<a> channel)
+}
+
+/// Channels that can be sent to: `Chan` and `Send`.
+class Sink<c> {
+  /// Only the sending side.
+  Send<a> sending(c<a> channel)
+}
+
+/// One thing `select` may wait for.
+opaque type Case<b>(b fn() run)
+
+/// A new channel holding up to `capacity` values that nobody has received yet. With 0 or less, a
+/// send waits for a receiver.
+Chan<a> make[Async](Int capacity)
+
+/// Sends a value, waiting while the channel is full. False when the channel is closed, and then
+/// nothing was sent.
+Bool send[Async, Sink<c>](c<a> channel, a value)
+
+/// The next value, waiting for one. `None` when the channel is closed and empty.
+Option<a> receive[Async, Source<c>](c<a> channel)
+
+/// Closes the channel. Values already sent can still be received; closing again does nothing.
+close[Async, Sink<c>](c<a> channel)
+
+/// Runs the action on each value until the channel is closed and empty.
+forEach[Async, Source<c>, r](c<a> channel, fn[r](a) action)
+
+/// Waits until one of the cases can go ahead and returns its result; a random one when several can.
+/// Without cases it waits until it is cancelled.
+b select[Async](Array<Case<b>> cases)
+
+/// The case of receiving from a channel, `None` when it is closed.
+Case<b> onReceive[Source<c>](c<a> channel, b fn(Option<a>) result)
+
+/// The case of sending to a channel, false when it is closed.
+Case<b> onSend[Sink<c>](c<a> channel, a value, b fn(Bool) result)
+
+// Instances.
+//
+// instance Source<Chan>
+// instance Source<Receive>
+// instance Sink<Chan>
+// instance Sink<Send>

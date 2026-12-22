@@ -1,0 +1,56 @@
+/// Maps from keys to values, iterated in the order the keys were first inserted. `left ++ right`
+/// joins two maps, `Functor.map` changes the values, and `Foldable` goes through the values.
+
+/// A persistent hash map. Looking up, inserting and removing take about constant time.
+opaque type Map<k, v>(Array<(k, v)> entries)
+
+/// A map of the pairs. A later pair replaces the value of an earlier one with the same key.
+Map<k, v> fromArray[Hash<k>](Array<(k, v)> entries)
+
+/// The items grouped by key, in order within each group.
+Map<k, Array<a>> groupBy[Hash<k>, r](Array<a> items, k fn[r](a) key)
+
+/// The entries, in order.
+Array<(k, v)> toArray(Map<k, v> map)
+
+/// The keys, in order.
+Array<k> keys(Map<k, v> map)
+
+/// The values, in the order of their keys.
+Array<v> values(Map<k, v> map)
+
+/// The number of entries.
+Int length(Map<k, v> map)
+
+/// Whether there are no entries.
+Bool isEmpty(Map<k, v> map)
+
+/// The value of a key, `None` when it is missing.
+Option<v> get[Hash<k>](Map<k, v> map, k key)
+
+/// Whether the key is present.
+Bool contains[Hash<k>](Map<k, v> map, k key)
+
+/// The map with the key set to the value. A key that was present keeps its place in the order.
+Map<k, v> insert[Hash<k>](Map<k, v> map, k key, v value)
+
+/// The map without the key; the same map when it is missing.
+Map<k, v> remove[Hash<k>](Map<k, v> map, k key)
+
+/// Changes the value of one key. The function receives `None` when the key is missing, and
+/// returning `None` removes it: `Map.update(counts, word, (n) -> Some(getOr(n, 0) + 1))`.
+Map<k, v> update[Hash<k>, r](Map<k, v> map, k key, Option<v> fn[r](Option<v>) change)
+
+/// The entries that pass, in order.
+Map<k, v> filter[Hash<k>, r](Map<k, v> map, Bool fn[r](k, v) keep)
+
+// Instances. Two maps are equal when they have the same entries, in any order.
+//
+// instance Eq<Map<k, v>>[Hash<k>, Eq<v>]
+// instance Show<Map<k, v>>[Show<k>, Show<v>]
+// instance Hash<Map<k, v>>[Hash<k>, Hash<v>]
+// instance Append<Map<k, v>>[Hash<k>]
+// instance Empty<Map<k, v>>
+// instance Functor<Map<k>>
+// instance Foldable<Map<k>>
+// instance Traversable<Map<k>>

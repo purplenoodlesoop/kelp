@@ -1,0 +1,47 @@
+/// Sets, iterated in the order the items were first inserted. `left ++ right` is the union, and
+/// `Foldable` goes through the items. To change every item, go through an array.
+
+/// A persistent hash set. Looking up, inserting and removing take about constant time.
+opaque type Set<a>(Array<a> items)
+
+/// A set of the items, each kept once. `Set.toArray(Set.fromArray(items))` removes duplicates.
+Set<a> fromArray[Hash<a>](Array<a> items)
+
+/// The items, in order.
+Array<a> toArray(Set<a> set)
+
+/// The number of items.
+Int length(Set<a> set)
+
+/// Whether there are no items.
+Bool isEmpty(Set<a> set)
+
+/// Whether the item is present.
+Bool contains[Hash<a>](Set<a> set, a item)
+
+/// The set with the item; the same set when it is present.
+Set<a> insert[Hash<a>](Set<a> set, a item)
+
+/// The set without the item; the same set when it is missing.
+Set<a> remove[Hash<a>](Set<a> set, a item)
+
+/// The items that pass, in order.
+Set<a> filter[Hash<a>, r](Set<a> set, Bool fn[r](a) keep)
+
+/// The items of the left set that are also in the right one.
+Set<a> intersection[Hash<a>](Set<a> left, Set<a> right)
+
+/// The items of the left set that are not in the right one.
+Set<a> difference[Hash<a>](Set<a> left, Set<a> right)
+
+/// Whether every item of the left set is in the right one.
+Bool isSubset[Hash<a>](Set<a> left, Set<a> right)
+
+// Instances. Two sets are equal when they have the same items, in any order.
+//
+// instance Eq<Set<a>>[Hash<a>]
+// instance Show<Set<a>>[Show<a>]
+// instance Hash<Set<a>>[Hash<a>]
+// instance Append<Set<a>>[Hash<a>]
+// instance Empty<Set<a>>
+// instance Foldable<Set>

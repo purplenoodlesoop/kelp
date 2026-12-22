@@ -1,0 +1,49 @@
+/// A concurrent worker pool: counts the words of the lines on standard input. One task reads, four
+/// count, and the counts meet in one `State`.
+
+import Std.Array
+import Std.Chan (Chan)
+import Std.Map (Map)
+import Std.Process
+import Std.String
+import Std.Task
+
+main[Go, Async]() {
+  (_, counts) = runState(
+    Empty.empty(),
+    () -> Task.scope(() -> {
+      lines = Chan.make(100)
+      _ = Task.spawn(() -> readInto(lines))
+      Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
+    })
+  )
+  Foldable.forEach(mostFrequent(counts, 10), (entry) -> {
+    (word, count) = entry
+    Process.print("${count} ${word}")
+  })
+}
+
+readInto[Go, Async](Chan<String> lines) {
+  match Process.readLine() {
+    Some(line) -> if Chan.send(lines, line) { readInto(lines) },
+    None -> Chan.close(lines)
+  }
+}
+
+countLine[State<Map<String, Int>>](String line) {
+  words = String.words(String.toLower(line))
+  State.update((counts) -> Foldable.fold(words, counts, add))
+}
+
+Map<String, Int> add(Map<String, Int> counts, String word) {
+  Map.update(counts, word, (count) -> Some(getOr(count, 0) + 1))
+}
+
+Array<(String, Int)> mostFrequent(Map<String, Int> counts, Int limit) {
+  Map.toArray(counts)
+    |> Array.sort((entry) -> {
+      (word, count) = entry
+      (-count, word)
+    })
+    |> Array.slice(0, limit)
+}
