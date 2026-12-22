@@ -2,6 +2,7 @@ package opt
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 
 	"kelp/internal/diag"
@@ -9,21 +10,30 @@ import (
 )
 
 // typeKey is a text that identifies a type: equal types, and only they,
-// have equal texts. Variables are written by name and ID.
+// have equal texts. Variables are written by name and ID. The external names of
+// fields do not count, as in the checker.
 func typeKey(t types.Type) string {
 	var b strings.Builder
-	writeKey(&b, t)
+	writeKey(&b, t, false)
 	return b.String()
 }
 
-func writeKey(b *strings.Builder, t types.Type) {
+// exactKey tells types apart by the external names of fields too, which derived
+// instances depend on.
+func exactKey(t types.Type) string {
+	var b strings.Builder
+	writeKey(&b, t, true)
+	return b.String()
+}
+
+func writeKey(b *strings.Builder, t types.Type, external bool) {
 	list := func(open string, ts []types.Type, end string) {
 		b.WriteString(open)
 		for i, t := range ts {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			writeKey(b, t)
+			writeKey(b, t, external)
 		}
 		b.WriteString(end)
 	}
@@ -33,7 +43,7 @@ func writeKey(b *strings.Builder, t types.Type) {
 	case *types.Con:
 		b.WriteString(t.Name.String())
 	case *types.App:
-		writeKey(b, t.Fun)
+		writeKey(b, t.Fun, external)
 		list("(", []types.Type{t.Arg}, ")")
 	case *types.Var:
 		b.WriteString("'" + t.Name + "/" + itoa(t.ID))
@@ -42,26 +52,30 @@ func writeKey(b *strings.Builder, t types.Type) {
 	case *types.Record:
 		b.WriteByte('{')
 		for _, f := range t.Fields {
-			b.WriteString(f.Label + ":")
-			writeKey(b, f.Type)
+			b.WriteString(f.Label)
+			if external && f.HasExternal {
+				b.WriteString(" as " + strconv.Quote(f.External))
+			}
+			b.WriteByte(':')
+			writeKey(b, f.Type, external)
 			b.WriteByte(',')
 		}
 		b.WriteByte('}')
 	case *types.Func:
 		b.WriteString("fn[")
-		writeKey(b, t.Effects)
+		writeKey(b, t.Effects, external)
 		list("](", t.Params, ")")
-		writeKey(b, t.Result)
+		writeKey(b, t.Result, external)
 	case *types.EffectRow:
 		for i, l := range t.Labels {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			writeKey(b, l)
+			writeKey(b, l, external)
 		}
 		if t.Tail != nil {
 			b.WriteByte('|')
-			writeKey(b, t.Tail)
+			writeKey(b, t.Tail, external)
 		}
 	default:
 		fail("a type without identity: %s", types.TypeString(t))
@@ -71,7 +85,7 @@ func writeKey(b *strings.Builder, t types.Type) {
 func typeKeys(ts []types.Type) string {
 	out := make([]string, len(ts))
 	for i, t := range ts {
-		out[i] = typeKey(t)
+		out[i] = exactKey(t)
 	}
 	return strings.Join(out, ";")
 }
@@ -97,7 +111,7 @@ func canonical(t types.Type) types.Type {
 	case *types.Record:
 		fs := make([]types.Field, len(t.Fields))
 		for i, f := range t.Fields {
-			fs[i] = types.Field{Label: f.Label, Type: canonical(f.Type)}
+			fs[i] = f.WithType(canonical(f.Type))
 		}
 		sort.SliceStable(fs, func(i, j int) bool { return fs[i].Label < fs[j].Label })
 		return &types.Record{Fields: fs}

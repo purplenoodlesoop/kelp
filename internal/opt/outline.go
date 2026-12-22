@@ -149,7 +149,7 @@ func (r *reducer) callGlobal(x *core.Call, g *core.Global, vs []*val, c *ctx, b 
 	t := &target{name: d.Name, params: d.Params, body: d.Body, typ: d.Scheme.Type.(*types.Func), ctx: &ctx{}, def: d}
 	if !r.recursive[d.Name] && c.depth < maxDepth && c.fn.size < maxFunction && x.Literal == nil {
 		size := r.size(d.Body)
-		known := slices.ContainsFunc(vs, func(v *val) bool { return v.lam != nil })
+		known := slices.ContainsFunc(vs, func(v *val) bool { return v.lam != nil || v.con != nil })
 		for _, l := range labelsOf(t.typ) {
 			if e := c.ev[typeKey(l)]; e != nil && e.static != nil {
 				known = true
@@ -174,6 +174,9 @@ func (r *reducer) inside(x *core.Call, t *target, c *ctx) *ctx {
 		if n.ev[k] = c.ev[k]; n.ev[k] == nil {
 			fail("no handler for %s in a call of %s", types.TypeString(l), t.name)
 		}
+	}
+	if t.clo != nil && c.ev[asyncKey] != nil {
+		n.ev[asyncKey] = c.ev[asyncKey]
 	}
 	if t.def != nil && inStd(t.def.Span) {
 		if s := c.span(x.Span); !inStd(s) {
@@ -350,7 +353,11 @@ func (m *remap) handler(h *handlerVal) *handlerVal {
 		bodies = append(bodies, cl.Body)
 	}
 	n.ctx = m.context(h.ctx, free, bodies, nil)
-	for _, l := range m.r.performed(bodies, h.ctx) {
+	need := m.r.performed(bodies, h.ctx)
+	if h.ctx.ev[asyncKey] != nil && !slices.ContainsFunc(need, func(l types.Type) bool { return typeKey(l) == asyncKey }) {
+		need = append(need, asyncLabel)
+	}
+	for _, l := range need {
 		if h.ctx.ev[typeKey(l)] != nil {
 			n.ctx.ev[typeKey(l)] = m.evidence(h.ctx, l)
 		}
@@ -402,6 +409,9 @@ func (r *reducer) outline(x *core.Call, t *target, vs []*val, c *ctx, b *builder
 			known = true
 		}
 		n.ev[k] = m.evidence(c, l)
+	}
+	if t.clo != nil && c.ev[asyncKey] != nil && n.ev[asyncKey] == nil {
+		n.ev[asyncKey] = m.evidence(c, asyncLabel) // its loops check for cancellation
 	}
 	if r.again && len(m.key.String()) > 1<<16 {
 		return
@@ -687,8 +697,14 @@ func (r *reducer) perform(x *core.Perform, c *ctx, b *builder, k kont) {
 		if x.Effect == types.TestEffect {
 			y.Span = x.Span // an argument
 		}
+		if x.Effect == types.BenchEffect && vs[0].lam != nil && vs[0].lam.lam != nil {
+			y.Args = []core.Expr{r.lambda(vs[0].lam, nil)} // compiled in place
+		}
 		k.leaf(r, c, r.let(b, &y), b)
 		return
+	}
+	if c.ev[asyncKey] != nil {
+		b.add(&core.Do{X: &core.Checkpoint{Info: core.Info{Span: info.Span, Type: types.Unit}}})
 	}
 	var cl *core.Clause
 	for _, l := range h.clauses() {
@@ -758,8 +774,33 @@ func (r *reducer) goArgs(x *core.GoCall, c *ctx, b *builder) []*val {
 	return append(vs, r.evalAll(x.Args, c, b)...)
 }
 
+func goObject(o *types.GoObject, c *ctx) *types.GoObject {
+	cl := cloner{types: c.types}
+	return cl.object(o)
+}
+
+// givenToGo requires the handlers of a function that Go is given: they go with
+// it.
+func (r *reducer) givenToGo(c *ctx, t types.Type) {
+	if _, ok := types.Resolve(t).(*types.Func); !ok {
+		return
+	}
+	for _, l := range labelsOf(t) {
+		// An error or a scope may come from the plan of the call instead.
+		if c.ev[typeKey(l)] != nil {
+			r.atHand(c, l)
+		}
+	}
+}
+
 func (r *reducer) goNode(x *core.GoCall, info core.Info, c *ctx, b *builder, vs []*val) *core.GoCall {
-	y := &core.GoCall{Info: info, Obj: x.Obj}
+	y := &core.GoCall{Info: info, Obj: goObject(x.Obj, c), Optional: x.Optional}
+	for _, v := range vs {
+		r.givenToGo(c, v.typ)
+	}
+	if x.Obj.Func.Context {
+		r.atHand(c, asyncLabel)
+	}
 	as := r.atoms(c, b, vs)
 	if x.Recv != nil {
 		y.Recv, as = as[0], as[1:]
@@ -904,8 +945,15 @@ func (r *reducer) performed(xs []core.Expr, c *ctx) []types.Type {
 			case *core.Perform:
 				add(effectLabel(x.Effect, x.TypeArgs[:len(r.effects[x.Effect].Params)]))
 			case *core.GoCall:
-				if x.Obj.Func != nil && x.Obj.Func.Error {
+				if x.Obj.Func.Error {
 					add(goFailure)
+				}
+				for _, a := range x.Args {
+					if _, ok := types.Resolve(core.TypeOf(a)).(*types.Func); ok {
+						for _, l := range labelsOf(core.TypeOf(a)) {
+							add(l)
+						}
+					}
 				}
 			case *core.Call:
 				t := core.TypeOf(x.Fn)

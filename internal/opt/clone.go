@@ -12,6 +12,7 @@ import (
 type cloner struct {
 	ids   *supply
 	types map[*types.Var]types.Type
+	done  map[types.Type]types.Type // by type, for types
 	vars  map[*core.Var]*core.Var
 	// handles maps the IDs of the handles copied so far.
 	handles map[int]int
@@ -33,7 +34,15 @@ func (c *cloner) typ(t types.Type) types.Type {
 	if t == nil {
 		return nil
 	}
-	return canonical(types.Subst(t, c.types))
+	if n, ok := c.done[t]; ok {
+		return n
+	}
+	n := canonical(types.Subst(t, c.types))
+	if c.done == nil {
+		c.done = map[types.Type]types.Type{}
+	}
+	c.done[t] = n
+	return n
 }
 
 func (c *cloner) typList(ts []types.Type) []types.Type {
@@ -144,9 +153,30 @@ func (c *cloner) copy(x core.Expr) core.Expr {
 		y.Info, y.Args, y.TypeArgs = c.info(x.Info), c.list(x.Args), c.typList(x.TypeArgs)
 		return &y
 	case *core.GoCall:
-		return &core.GoCall{Info: c.info(x.Info), Obj: x.Obj, Recv: c.clone(x.Recv), Args: c.list(x.Args)}
+		y := *x
+		y.Info, y.Obj, y.Recv, y.Args = c.info(x.Info), c.object(x.Obj), c.clone(x.Recv), c.list(x.Args)
+		return &y
 	case *core.GoRead:
-		return &core.GoRead{Info: c.info(x.Info), Obj: x.Obj, Recv: c.clone(x.Recv)}
+		y := *x
+		y.Info, y.Obj, y.Recv = c.info(x.Info), c.object(x.Obj), c.clone(x.Recv)
+		return &y
+	case *core.GoBuild:
+		y := c.goBuild(x)
+		y.Base = c.clone(x.Base)
+		for i, f := range x.Fields {
+			y.Fields[i].Value = c.clone(f.Value)
+		}
+		return y
+	case *core.CaseView:
+		return &core.CaseView{Info: c.info(x.Info), Index: x.Index, Fields: c.clone(x.Fields)}
+	case *core.CaseSwitch:
+		y := &core.CaseSwitch{Info: c.info(x.Info), View: c.clone(x.View)}
+		for _, a := range x.Arms {
+			y.Arms = append(y.Arms, &core.CaseArm{Var: c.bind(a.Var), Body: c.clone(a.Body)})
+		}
+		return y
+	case *core.Checkpoint:
+		return &core.Checkpoint{Info: c.info(x.Info)}
 	case *core.Construct:
 		y := *x
 		y.Info, y.Args, y.TypeArgs = c.info(x.Info), c.list(x.Args), c.typList(x.TypeArgs)
@@ -208,6 +238,27 @@ func (c *cloner) copy(x core.Expr) core.Expr {
 	return nil
 }
 
+// object replaces the types in the plan of a Go function, field or variable.
+func (c *cloner) object(o *types.GoObject) *types.GoObject {
+	if o == nil || len(c.types) == 0 {
+		return o
+	}
+	return o.MapKelp(c.typ)
+}
+
+// goBuild copies x without its values.
+func (c *cloner) goBuild(x *core.GoBuild) *core.GoBuild {
+	y := *x
+	y.Info, y.Base = c.info(x.Info), nil
+	y.Go = types.GoValue{Go: x.Go}.MapKelp(c.typ).Go
+	y.Plan = x.Plan.MapKelp(c.typ)
+	y.Fields = make([]core.GoSet, len(x.Fields))
+	for i, f := range x.Fields {
+		y.Fields[i] = core.GoSet{Name: f.Name, Plan: f.Plan.MapKelp(c.typ)}
+	}
+	return &y
+}
+
 func (c *cloner) handle(x *core.Handle) core.Expr {
 	c.ids.handles++
 	y := &core.Handle{Info: c.info(x.Info), ID: c.ids.handles}
@@ -224,6 +275,14 @@ func (c *cloner) handle(x *core.Handle) core.Expr {
 		y.Return = &core.ReturnClause{Span: r.Span, Param: c.bind(r.Param), Body: c.clone(r.Body)}
 	}
 	return y
+}
+
+func (c *cloner) goValue(v *types.GoValue) *types.GoValue {
+	if v == nil || len(c.types) == 0 {
+		return v
+	}
+	n := v.MapKelp(c.typ)
+	return &n
 }
 
 func (c *cloner) patterns(ps []core.Pattern) []core.Pattern {
@@ -265,7 +324,7 @@ func (c *cloner) pattern(p core.Pattern) core.Pattern {
 	case *core.PArray:
 		return &core.PArray{Info: c.info(p.Info), Elems: c.patterns(p.Elems), HasRest: p.HasRest, Rest: c.bind(p.Rest)}
 	case *core.PGoType:
-		return &core.PGoType{Info: c.info(p.Info), Value: p.Value, Var: c.bind(p.Var)}
+		return &core.PGoType{Info: c.info(p.Info), Value: c.goValue(p.Value), Var: c.bind(p.Var)}
 	}
 	fail("cannot copy the pattern %T", p)
 	return nil

@@ -1,0 +1,14 @@
+/// Looking into a program while writing it. Using this module is a compile error in a release
+/// build.
+
+/// Prints the value and the place of the call to standard error, and returns the value.
+a log[Show<a>](a value) {
+  _log(Show.show(value))
+  value
+}
+
+// Natives, in rt/debug.go
+
+// The place is that of the call of `log`: the innermost line of the stack that
+// is not in the standard library.
+_log(String text)

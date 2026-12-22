@@ -215,6 +215,10 @@ func (f *fakeFrontend) Main(entry string, opt emit.Options) (emit.File, error) {
 	return emit.File{Path: "main/main.go", Content: []byte("package main // " + entry + "\n")}, nil
 }
 
+func (f *fakeFrontend) BenchMain(ms []*core.Module, opt emit.Options) (emit.File, error) {
+	return emit.File{Path: "bench/main.go", Content: []byte("package main\n")}, nil
+}
+
 func (f *fakeFrontend) TestMain(ms []*core.Module, opt emit.Options) (emit.File, error) {
 	var names []string
 	for _, m := range ms {

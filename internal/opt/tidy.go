@@ -58,6 +58,13 @@ func (t *tidier) expr(x core.Expr) core.Expr {
 		if x.Recv != nil {
 			x.Recv = t.expr(x.Recv)
 		}
+	case *core.GoBuild:
+		for i := len(x.Fields) - 1; i >= 0; i-- {
+			x.Fields[i].Value = t.expr(x.Fields[i].Value)
+		}
+		if x.Base != nil {
+			x.Base = t.expr(x.Base)
+		}
 	case *core.Construct:
 		t.list(x.Args)
 	case *core.Tuple:
@@ -125,7 +132,9 @@ func (t *tidier) expr(x core.Expr) core.Expr {
 		}
 	case *core.Exit:
 		t.exits[x.ID]++
+		want := core.TypeOf(x.Value)
 		x.Value = t.expr(x.Value)
+		t.settle(x.Value, want)
 	case *core.Block:
 		return t.block(x)
 	}

@@ -50,6 +50,14 @@ effect Test {
   assertNotEqual(a unexpected, a actual)
 }
 
+/// Measuring speed. A function with no parameters that requires `Bench` is a benchmark, and
+/// `kelp bench` runs it.
+effect Bench {
+  /// Runs the action many times and reports the time and memory of one run. Its result is thrown
+  /// away; what comes before the call is not measured.
+  measure(a fn[Go, Async]() action)
+}
+
 // Types
 
 /// Another name for `UInt8`.
@@ -336,6 +344,56 @@ class Traversable<t>[Functor<t>, Foldable<t>] {
   f<t<b>> traverse[Applicative<f>, r](t<a> items, f<b> fn[r](a) change)
 }
 
+// Derivation: the types that a class author writes instances for, so that every other type has one
+
+/// The view of a type with one variant, of a tuple and of a record. `Record`, `Variants` and what
+/// they hold are how a class is derived: `==` on a type without an instance uses the one for its
+/// view. The labels say how things are called, and `Known` tells them.
+type Record<label, fields>(fields fields)
+
+/// The first field, and the fields after it.
+type Field<label, t, rest>(t value, rest rest)
+
+/// The end of the fields.
+type NoFields
+
+/// The view of a type with several variants.
+type Variants<label, cases>(cases cases)
+
+/// The first variant with its fields, or one of the variants after it.
+type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
+
+/// The end of the variants. No value is it.
+type NoCases(Never)
+
+/// The name behind a label: `Label<label> label = Known.label()`. Every label has an instance.
+class Known<label> {
+  Label<label> label()
+}
+
+/// What a type, a variant or a field is called.
+type Label<label>(
+  /// As written. A field without a name has its position, `"0"`, `"1"` and so on. Empty for a tuple
+  /// and a record, which have no name.
+  String name,
+  /// The external name written for a field.
+  Option<String> external,
+  /// How the fields of the type or variant are written. A field has `Named` or, without a name,
+  /// `Single`.
+  Form form
+)
+
+/// How the fields of a type or variant are written.
+type Form =
+  /// There are none: `Stop`.
+  | Bare
+  /// One without a name: `Email(String)`.
+  | Single
+  /// Several without names, which is a tuple: `(Int, Int)`.
+  | Unnamed
+  /// With names: `Point(Int x, Int y)`.
+  | Named
+
 // Helpers
 
 // Ends a walk through a container early, with what it was looking for.
@@ -449,6 +507,8 @@ Int _int8Cmp(Int8, Int8)
 
 String _int8Show(Int8)
 
+Int _int8Hash(Int8, Int seed)
+
 Int8 _int8Add(Int8, Int8)
 
 Int8 _int8Sub(Int8, Int8)
@@ -468,6 +528,8 @@ Bool _int16Eq(Int16, Int16)
 Int _int16Cmp(Int16, Int16)
 
 String _int16Show(Int16)
+
+Int _int16Hash(Int16, Int seed)
 
 Int16 _int16Add(Int16, Int16)
 
@@ -489,6 +551,8 @@ Int _uint8Cmp(UInt8, UInt8)
 
 String _uint8Show(UInt8)
 
+Int _uint8Hash(UInt8, Int seed)
+
 UInt8 _uint8Add(UInt8, UInt8)
 
 UInt8 _uint8Sub(UInt8, UInt8)
@@ -508,6 +572,8 @@ Bool _uint16Eq(UInt16, UInt16)
 Int _uint16Cmp(UInt16, UInt16)
 
 String _uint16Show(UInt16)
+
+Int _uint16Hash(UInt16, Int seed)
 
 UInt16 _uint16Add(UInt16, UInt16)
 
@@ -529,6 +595,8 @@ Int _uint32Cmp(UInt32, UInt32)
 
 String _uint32Show(UInt32)
 
+Int _uint32Hash(UInt32, Int seed)
+
 UInt32 _uint32Add(UInt32, UInt32)
 
 UInt32 _uint32Sub(UInt32, UInt32)
@@ -548,6 +616,8 @@ Bool _uint64Eq(UInt64, UInt64)
 Int _uint64Cmp(UInt64, UInt64)
 
 String _uint64Show(UInt64)
+
+Int _uint64Hash(UInt64, Int seed)
 
 UInt64 _uint64Add(UInt64, UInt64)
 
@@ -590,6 +660,8 @@ Bool _charEq(Char, Char)
 Int _charCmp(Char, Char)
 
 String _charShow(Char)
+
+Int _charHash(Char, Int seed)
 
 Bool _stringEq(String, String)
 
@@ -708,6 +780,10 @@ instance Show<Int8> {
   show(value) { _int8Show(value) }
 }
 
+instance Hash<Int8> {
+  hash(value, seed) { _int8Hash(value, seed) }
+}
+
 instance Num<Int8> {
   add(left, right) { _int8Add(left, right) },
   sub(left, right) { _int8Sub(left, right) },
@@ -738,6 +814,10 @@ instance Ord<Int16> {
 
 instance Show<Int16> {
   show(value) { _int16Show(value) }
+}
+
+instance Hash<Int16> {
+  hash(value, seed) { _int16Hash(value, seed) }
 }
 
 instance Num<Int16> {
@@ -772,6 +852,10 @@ instance Show<UInt8> {
   show(value) { _uint8Show(value) }
 }
 
+instance Hash<UInt8> {
+  hash(value, seed) { _uint8Hash(value, seed) }
+}
+
 instance Num<UInt8> {
   add(left, right) { _uint8Add(left, right) },
   sub(left, right) { _uint8Sub(left, right) },
@@ -802,6 +886,10 @@ instance Ord<UInt16> {
 
 instance Show<UInt16> {
   show(value) { _uint16Show(value) }
+}
+
+instance Hash<UInt16> {
+  hash(value, seed) { _uint16Hash(value, seed) }
 }
 
 instance Num<UInt16> {
@@ -836,6 +924,10 @@ instance Show<UInt32> {
   show(value) { _uint32Show(value) }
 }
 
+instance Hash<UInt32> {
+  hash(value, seed) { _uint32Hash(value, seed) }
+}
+
 instance Num<UInt32> {
   add(left, right) { _uint32Add(left, right) },
   sub(left, right) { _uint32Sub(left, right) },
@@ -866,6 +958,10 @@ instance Ord<UInt64> {
 
 instance Show<UInt64> {
   show(value) { _uint64Show(value) }
+}
+
+instance Hash<UInt64> {
+  hash(value, seed) { _uint64Hash(value, seed) }
 }
 
 instance Num<UInt64> {
@@ -988,6 +1084,10 @@ instance Show<Char> {
   show(value) { _charShow(value) }
 }
 
+instance Hash<Char> {
+  hash(value, seed) { _charHash(value, seed) }
+}
+
 instance Bounded<Char> {
   minimum() { '\0' },
   maximum() { '􏿿' }
@@ -1047,6 +1147,163 @@ instance Hash<()> {
 
 instance Show<()> {
   show(value) { "()" }
+}
+
+// Derived instances of Eq, Ord, Hash and Show
+
+instance Eq<Record<label, fields>>[Eq<fields>] {
+  eq(left, right) { left.fields == right.fields }
+}
+
+instance Eq<Field<label, t, rest>>[Eq<t>, Eq<rest>] {
+  eq(left, right) { left.value == right.value && left.rest == right.rest }
+}
+
+instance Eq<NoFields> {
+  eq(left, right) { True }
+}
+
+instance Eq<Variants<label, cases>>[Eq<cases>] {
+  eq(left, right) { left.cases == right.cases }
+}
+
+instance Eq<Case<label, fields, rest>>[Eq<fields>, Eq<rest>] {
+  eq(left, right) {
+    match (left, right) {
+      (IsCase(x), IsCase(y)) -> x == y,
+      (OtherCase(x), OtherCase(y)) -> x == y,
+      else -> False
+    }
+  }
+}
+
+instance Eq<NoCases> {
+  eq(left, right) { True }
+}
+
+// Fields are compared in order; an earlier variant is less than a later one.
+
+instance Ord<Record<label, fields>>[Ord<fields>] {
+  compare(left, right) { Ord.compare(left.fields, right.fields) }
+}
+
+instance Ord<Field<label, t, rest>>[Ord<t>, Ord<rest>] {
+  compare(left, right) {
+    _then(Ord.compare(left.value, right.value), () -> Ord.compare(left.rest, right.rest))
+  }
+}
+
+instance Ord<NoFields> {
+  compare(left, right) { Equal }
+}
+
+instance Ord<Variants<label, cases>>[Ord<cases>] {
+  compare(left, right) { Ord.compare(left.cases, right.cases) }
+}
+
+instance Ord<Case<label, fields, rest>>[Ord<fields>, Ord<rest>] {
+  compare(left, right) {
+    match (left, right) {
+      (IsCase(x), IsCase(y)) -> Ord.compare(x, y),
+      (IsCase(_), OtherCase(_)) -> Less,
+      (OtherCase(_), IsCase(_)) -> Greater,
+      (OtherCase(x), OtherCase(y)) -> Ord.compare(x, y)
+    }
+  }
+}
+
+instance Ord<NoCases> {
+  compare(left, right) { Equal }
+}
+
+// The hash of one part is the seed of the next, and a type with several
+// variants starts from the number of the variant.
+
+instance Hash<Record<label, fields>>[Hash<fields>] {
+  hash(value, seed) { Hash.hash(value.fields, seed) }
+}
+
+instance Hash<Field<label, t, rest>>[Hash<t>, Hash<rest>] {
+  hash(value, seed) { Hash.hash(value.rest, Hash.hash(value.value, seed)) }
+}
+
+instance Hash<NoFields> {
+  hash(value, seed) { seed }
+}
+
+instance Hash<Variants<label, cases>>[_HashCases<cases>] {
+  hash(value, seed) { _HashCases.hashCase(value.cases, 0, seed) }
+}
+
+class _HashCases<a>[Eq<a>] {
+  Int hashCase(a value, Int number, Int seed)
+}
+
+instance _HashCases<Case<label, fields, rest>>[Hash<fields>, _HashCases<rest>] {
+  hashCase(value, number, seed) {
+    match value {
+      IsCase(fields) -> Hash.hash(fields, _intHash(number, seed)),
+      OtherCase(rest) -> _HashCases.hashCase(rest, number + 1, seed)
+    }
+  }
+}
+
+instance _HashCases<NoCases> {
+  hashCase(value, number, seed) { seed }
+}
+
+instance Show<Record<label, fields>>[Known<label>, _ShowFields<fields>] {
+  show(value) {
+    Label<label> label = Known.label()
+    _showProduct(label, value.fields)
+  }
+}
+
+instance Show<Variants<label, cases>>[Show<cases>] {
+  show(value) { Show.show(value.cases) }
+}
+
+instance Show<Case<label, fields, rest>>[Known<label>, _ShowFields<fields>, Show<rest>] {
+  show(value) {
+    match value {
+      IsCase(fields) -> {
+        Label<label> label = Known.label()
+        _showProduct(label, fields)
+      },
+      OtherCase(rest) -> Show.show(rest)
+    }
+  }
+}
+
+instance Show<NoCases> {
+  show(value) { "" }
+}
+
+String _showProduct[_ShowFields<fields>](Label<label> label, fields fields) {
+  match label.form {
+    Bare -> label.name,
+    else -> label.name ++ "(" ++ _ShowFields.showAll(fields, "") ++ ")"
+  }
+}
+
+// Fields with what stands before the first of them.
+class _ShowFields<a> {
+  String showAll(a fields, String before)
+}
+
+instance _ShowFields<Field<label, t, rest>>[Known<label>, Show<t>, _ShowFields<rest>] {
+  showAll(fields, before) {
+    Label<label> label = Known.label()
+    name = match label.form {
+      Named -> label.name ++ " = ",
+      else -> ""
+    }
+    before ++ name ++ Show.show(fields.value) ++ _ShowFields.showAll(fields.rest, ", ")
+  }
+}
+
+instance _ShowFields<NoFields> {
+  showAll(fields, before) { "" }
 }
 
 // Instances for Option, Result and Array

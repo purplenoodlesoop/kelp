@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"kelp/internal/core"
+	"kelp/internal/diag"
 	"kelp/internal/types"
 )
 
@@ -38,11 +39,23 @@ type emitter struct {
 
 	natives map[types.QName]bool // the natives this module declares
 
+	confined map[*core.Var]bool // see confined.go
+
+	crosses bool // the module passes Go a function that performs effects
+
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
 	// catches are the targets of the exits of core.Catch, by its ID.
 	catches map[int]*catchTarget
 	lifted  map[*core.Var]*lifted
+
+	readsOnly bool      // copies of Go containers are allowed (conv.go)
+	where     diag.Span // the source of the code being compiled
+
+	hoisted   map[string]string // code -> the variable that holds its value
+	viewFuncs map[viewKey]string
+	extra     []string // declarations that the code of functions needs
+	impls     int      // the implementations of Go interfaces among them
 }
 
 func newEmitter(m *core.Module, opt Options) *emitter {
@@ -54,7 +67,8 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		byKey: map[string]*fundef{}, insts: map[types.InstanceID]*core.Instance{}, instErased: map[types.InstanceID][]bool{},
 		dataKeyed: map[types.QName][]bool{}, classLabelled: map[types.QName]bool{},
 		natives: map[types.QName]bool{},
-		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, catches: map[int]*catchTarget{}, lifted: map[*core.Var]*lifted{},
+		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, catches: map[int]*catchTarget{}, lifted: map[*core.Var]*lifted{}, hoisted: map[string]string{}, viewFuncs: map[viewKey]string{},
+		confined: map[*core.Var]bool{},
 	}
 	for _, d := range m.Defs {
 		if d.Native {
@@ -109,6 +123,7 @@ func (e *emitter) module() []byte {
 	e.countUses()
 	e.computeDataKeys()
 	e.collectFuns()
+	e.findConfined()
 	e.liftLocals()
 	e.eraseFuncs()
 	e.findGroups()
@@ -145,6 +160,13 @@ func (e *emitter) module() []byte {
 	if len(m.Tests) > 0 {
 		body = append(body, e.tests())
 	}
+	if e.crosses {
+		body = append(body, "func init() { "+e.rt("Tasks")+" = true }")
+	}
+	if len(m.Benches) > 0 {
+		body = append(body, e.benches())
+	}
+	body = append(body, e.extra...)
 	var code strings.Builder
 	for _, d := range body {
 		if d != "" {
@@ -343,6 +365,13 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 	keyed := allKeyed(len(info.Vars), e.instKeyed(e.classOf(info.ID.Class), info.Type, constraintClasses(info.Context)))
 	if !instTakesArgs(stars(info.Vars), len(info.Context), anyOf(keyed)) {
 		t := e.dictType(newEnv(nil), self)
+		if in.Derived != nil {
+			cell, fill := e.fillDerived(in, ident, newEnv(nil))
+			return []string{
+				doc + "\nvar " + ident + " = &" + t[1:] + "{}", cell,
+				"func init() {\n" + strings.Join(fill, "\n") + "\n}",
+			}
+		}
 		return []string{
 			doc + "\nvar " + ident + " = &" + t[1:] + "{}",
 			"func init() {\n" + strings.Join(e.fillDict(in, ident, newEnv(nil)), "\n") + "\n}",
@@ -373,6 +402,11 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 	t := e.dictType(env, self)
 	d := e.temp()
 	ps := params(env)
+	if in.Derived != nil {
+		cell, fill := e.fillDerived(in, d, env)
+		return append(out, doc+"\nfunc "+name+typeParamDecl(tps)+"("+ps+") "+t+" {\n"+d+" := &"+t[1:]+"{}\n"+cell+"\n"+
+			strings.Join(fill, "\n")+"\nreturn "+d+"\n}")
+	}
 	return append(out, doc+"\nfunc "+name+typeParamDecl(tps)+"("+ps+") "+t+" {\n"+d+" := &"+t[1:]+"{}\n"+
 		strings.Join(e.fillDict(in, d, env), "\n")+"\nreturn "+d+"\n}")
 }
@@ -457,7 +491,7 @@ func (e *emitter) native(d *core.Def) string {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
 	return e.topDirective(d.Span) + "func " + e.globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
-		" {\nreturn " + e.rt(types.NativeName(d.Name)) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
+		" {\nreturn " + e.rt(types.NativeName(d.Name)) + typeArgList(h.tps) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
 // constDecl declares a constant: computed on first use, or on every use when
@@ -492,8 +526,23 @@ func (e *emitter) tests() string {
 		if t.Module != "" {
 			module = t.Module
 		}
+		run := e.runBy("H_Test", fd)
 		items = append(items, "{Module: "+quote(module)+", Name: "+quote(t.Name)+", Pure: "+fmt.Sprint(t.Pure)+
-			", Span: "+e.spanCode(t.Span)+", Fn: "+fd.ident+"}")
+			", Span: "+e.spanCode(t.Span)+", "+run+"}")
 	}
 	return "var " + testsIdent + " = []" + e.rt("Test") + "{\n" + strings.Join(items, ",\n") + ",\n}"
+}
+
+// runBy is the field of a test or a benchmark that holds its function: Async
+// when it requires Async, and Fn otherwise. handler is the type of the runner's
+// handler.
+func (e *emitter) runBy(handler string, fd *fundef) string {
+	if !requiresAsync(fd.sig.labels) {
+		return "Fn: " + fd.ident
+	}
+	var as []string
+	for _, l := range fd.sig.labels {
+		as = append(as, map[bool]string{true: "a", false: "h"}[headOf(l) == types.AsyncEffect])
+	}
+	return "Async: func(h *" + e.rt(handler) + ", a *" + e.rt("H_Async") + ") struct{} { return " + fd.ident + "(" + strings.Join(as, ", ") + ") }"
 }

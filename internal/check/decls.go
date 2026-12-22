@@ -31,6 +31,8 @@ type localData struct {
 	decl *syntax.TypeDecl
 	info *types.DataInfo
 	con  *types.Con
+	// state says how far declareData is.
+	state aliasState
 }
 
 type localEffect struct {
@@ -63,6 +65,7 @@ type topDef struct {
 	native   bool
 	exported bool
 	isTest   bool
+	isBench  bool
 	span     diag.Span
 	dicts    []*core.DictVar
 }
@@ -198,6 +201,11 @@ func (c *checker) declare() {
 }
 
 func (c *checker) declareData(ld *localData) {
+	if ld.state != aliasTodo {
+		return // Each asked for its fields before
+	}
+	ld.state = aliasBusy
+	defer func() { ld.state = aliasDone }()
 	sc := newTV(nil, false)
 	for _, p := range ld.info.Params {
 		sc.add(p)
@@ -485,20 +493,23 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 		return
 	}
 	hq, ok := types.HeadName(head)
-	h, args := types.Spine(head)
+	h, _ := types.Spine(head)
+	args := types.HeadArgs(head)
 	if !ok {
 		c.errorf(CodeBadInstanceHead, d.Type.Span(), "an instance must be for a type constructor, not %s", c.printer().Type(head))
 		return
-	}
-	if tu, isTuple := h.(*types.Tuple); isTuple {
-		args = tu.Elems
 	}
 	seen := map[*types.Var]bool{}
 	for _, a := range args {
 		v, isVar := a.(*types.Var)
 		if !isVar || seen[v] {
-			c.errorf(CodeBadInstanceHead, d.Type.Span(), "the instance head %s must apply %s to distinct type variables",
-				c.printer().Type(head), c.qualify(hq))
+			if _, isFunc := h.(*types.Func); isFunc {
+				c.errorf(CodeBadInstanceHead, d.Type.Span(), "the parameters and result of the instance head %s must be distinct type variables",
+					c.printer().Type(head))
+			} else {
+				c.errorf(CodeBadInstanceHead, d.Type.Span(), "the instance head %s must apply %s to distinct type variables",
+					c.printer().Type(head), c.qualify(hq))
+			}
 			return
 		}
 		seen[v] = true
@@ -544,7 +555,8 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 		return
 	}
 	headModule := hq.Module
-	if _, isTuple := h.(*types.Tuple); isTuple {
+	switch h.(type) {
+	case *types.Tuple, *types.Func:
 		headModule = types.PreludeModule
 	}
 	if class.Name.Module != c.name && headModule != c.name && !isGoOpaque(head) {
@@ -620,39 +632,44 @@ func isEffect(l types.Type, q types.QName) bool {
 	return ok && con.Name == q
 }
 
-// classifyTest marks a function with no parameters that requires Test as
-// a test and checks the restrictions on tests.
+// classifyTest marks a function with no parameters that requires Test as a
+// test, or Bench as a benchmark, and checks the restrictions on both.
 func (c *checker) classifyTest(td *topDef) {
 	f := td.scheme.Type.(*types.Func)
-	hasTest := false
+	var own types.QName
+	kind := ""
 	for _, l := range f.Effects.Labels {
-		if isEffect(l, types.TestEffect) {
-			hasTest = true
+		switch {
+		case isEffect(l, types.TestEffect):
+			own, kind = types.TestEffect, "test"
+		case isEffect(l, types.BenchEffect) && kind == "":
+			own, kind = types.BenchEffect, "benchmark"
 		}
 	}
-	if !hasTest || len(f.Params) > 0 {
+	if kind == "" || len(f.Params) > 0 {
 		return
 	}
-	td.isTest = true
+	td.isTest, td.isBench = own == types.TestEffect, own == types.BenchEffect
 	span := td.fn.Name.Span()
 	if td.fn.Reqs != nil {
 		span = td.fn.Reqs.Span()
 	}
 	for _, l := range f.Effects.Labels {
-		if !isEffect(l, types.TestEffect) && !runtimeEffect(l) && !types.ContainsError(l) {
-			c.add(diag.Errorf(CodeEffectfulTest, span, "the test %s requires %s; a test may require only Test, Go and Async", td.name, c.printer().Type(l)).
-				WithNote("handle the effect inside the test, for example with try or runState"))
+		if !isEffect(l, own) && !runtimeEffect(l) && !types.ContainsError(l) {
+			c.add(diag.Errorf(CodeEffectfulTest, span, "the %s %s requires %s; a %s may require only %s, Go and Async",
+				kind, td.name, c.printer().Type(l), kind, own.Name).
+				WithNote("handle the effect inside the %s, for example with try or runState", kind))
 		}
 	}
 	if f.Effects.Tail != nil && !types.IsError(f.Effects.Tail) {
-		c.errorf(CodeEffectfulTest, span, "the test %s cannot have a row variable: the test runner supplies only Test, Go and Async", td.name)
+		c.errorf(CodeEffectfulTest, span, "the %s %s cannot have a row variable: the runner supplies only %s, Go and Async", kind, td.name, own.Name)
 	}
 	if len(td.scheme.Constraints) > 0 {
-		c.errorf(CodeEffectfulTest, span, "the test %s cannot have class constraints: the test runner has no dictionaries to pass", td.name)
+		c.errorf(CodeEffectfulTest, span, "the %s %s cannot have class constraints: the runner has no dictionaries to pass", kind, td.name)
 	}
 	if td.fn.Result != nil && !types.ContainsError(f.Result) {
 		cut := diag.Span{File: span.File, Start: td.fn.Result.Span().Start, End: td.fn.Name.Span().Start}
-		c.add(diag.Errorf(CodeBadTestBody, td.fn.Result.Span(), "the test %s must return nothing, not %s", td.name, c.printer().Type(f.Result)).
+		c.add(diag.Errorf(CodeBadTestBody, td.fn.Result.Span(), "the %s %s must return nothing, not %s", kind, td.name, c.printer().Type(f.Result)).
 			WithFix("remove the result type", diag.TextEdit{Span: cut, NewText: ""}))
 	}
 }
@@ -694,14 +711,9 @@ func (c *checker) buildInterface() {
 			i.Aliases = append(i.Aliases, la.info)
 		}
 	}
-	data, effects := c.interfaceTypes()
+	data, effects, classes := c.interfaceTypes()
 	i.Data = append(i.Data, data...)
-	i.Effects = effects
-	for _, lc := range c.classes {
-		if !syntax.IsPrivateName(lc.info.Name.Name) {
-			i.Classes = append(i.Classes, lc.info)
-		}
-	}
+	i.Effects, i.Classes = effects, classes
 	for _, li := range c.insts {
 		i.Instances = append(i.Instances, li.info)
 	}
@@ -733,10 +745,11 @@ func (c *checker) reexportClash(r iface.Reexport, own diag.Span) {
 	}
 }
 
-// interfaceTypes returns the declared types and effects an importer needs:
-// the visible ones, and the private ones that the fields of an opaque type
-// lead to, which only serve to compute layouts.
-func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.EffectInfo) {
+// interfaceTypes returns the declared types, effects and classes an importer
+// needs: the visible ones, the private ones that the fields of an opaque
+// type lead to, which only serve to compute layouts, and the private classes
+// that instances require, which are solved where the instance is used.
+func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.EffectInfo, classes []*types.ClassInfo) {
 	seen := map[types.QName]bool{}
 	var typ func(types.Type)
 	var addData func(*types.DataInfo)
@@ -779,6 +792,35 @@ func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.Eff
 			}
 		})
 	}
+	var addClass func(*types.ClassInfo)
+	reqs := func(ks []types.Constraint) {
+		for _, k := range ks {
+			typ(k.Type)
+			if cl := c.classByQ[k.Class]; cl != nil && k.Class.Module == c.name {
+				addClass(cl)
+			}
+		}
+	}
+	addClass = func(cl *types.ClassInfo) {
+		if seen[cl.Name] {
+			return
+		}
+		seen[cl.Name] = true
+		classes = append(classes, cl)
+		reqs(cl.Supers)
+		for _, m := range cl.Methods {
+			reqs(m.Scheme.Constraints)
+			typ(m.Scheme.Type)
+		}
+	}
+	for _, lc := range c.classes {
+		if !syntax.IsPrivateName(lc.info.Name.Name) {
+			addClass(lc.info)
+		}
+	}
+	for _, li := range c.insts {
+		reqs(li.info.Context)
+	}
 	for _, ld := range c.datas {
 		if !syntax.IsPrivateName(ld.info.Name.Name) {
 			addData(ld.info)
@@ -789,7 +831,7 @@ func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.Eff
 			addEffect(le.info)
 		}
 	}
-	return data, effects
+	return data, effects, classes
 }
 
 // eachCon calls f on every type constructor in t.

@@ -875,7 +875,7 @@ func (w *matchWriter) write(b *block, t plan) {
 		}
 		w.write(inner, t.yes)
 		ok := f.e.temp()
-		w.branch(b, name+", "+ok+" := "+paren(t.of.code.code)+".("+f.e.goType(&v.Go)+"); "+ok, inner, t.yes, func(b *block) { w.write(b, t.no) })
+		w.branch(b, name+", "+ok+" := "+f.goTest(t.of.code.code, v)+"; "+ok, inner, t.yes, func(b *block) { w.write(b, t.no) })
 	default:
 		f.e.fail("unknown plan %T", t)
 	}
@@ -1128,4 +1128,16 @@ func (w *matchWriter) condition(l caseLabel, subj string) string {
 		return "!" + paren(subj)
 	}
 	return paren(subj) + " == " + w.f.e.litText(l.lit)
+}
+
+// goTest is the Go expression that tests an interface value for the type of v
+// and gives the value and whether it is one.
+func (f *tfn) goTest(code string, v *types.GoValue) string {
+	switch v.Conv {
+	case types.ConvIntFromGo:
+		return f.e.rt("AsInt") + "(" + code + ")"
+	case types.ConvUIntFromGo:
+		return f.e.rt("AsUInt") + "(" + code + ")"
+	}
+	return paren(code) + ".(" + f.e.goType(f.env, &v.Go) + ")"
 }

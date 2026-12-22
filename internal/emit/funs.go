@@ -76,6 +76,9 @@ func (e *emitter) collectFuns() {
 	}
 	for _, in := range e.m.Instances {
 		e.insts[in.Info.ID] = in
+		if in.Derived != nil {
+			continue
+		}
 		class := e.classOf(in.Info.ID.Class)
 		impls := map[int]*core.MethodImpl{}
 		for _, m := range in.Methods {
@@ -203,6 +206,7 @@ func (e *emitter) fun(fd *fundef) []string {
 	if fd.grp == nil {
 		b := &block{}
 		f.openScope(b)
+		f.checkpoint(b)
 		f.tail(b, fd.body, cont{kind: kRet})
 		declare(ident, direct(), res, b.String())
 		return out
@@ -214,6 +218,7 @@ func (e *emitter) fun(fd *fundef) []string {
 		b, round := &block{}, &block{}
 		f.openScope(b)
 		ps := f.rebind(round, fd)
+		f.checkpoint(round)
 		if fd.grp.mode == modeBounce {
 			f.ret = func(code string) string { return "return " + code + ", nil" }
 		}
@@ -311,6 +316,7 @@ func (e *emitter) groupFun(g *group, dir string) string {
 	for i, m := range g.members {
 		f, b := bodies[i].f, bodies[i].b
 		f.openScope(b)
+		f.checkpoint(b)
 		f.tail(b, m.body, cont{kind: kRet})
 		if len(g.members) == 1 {
 			out = b.String()

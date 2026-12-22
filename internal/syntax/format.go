@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -491,6 +492,8 @@ func (f *formatter) typ(t Type) doc {
 		return cat(text(t.Name), f.typeArgs(t.Args))
 	case *StringType:
 		return text(quoteString(t.Value))
+	case *SizeType:
+		return text(strconv.FormatUint(t.Value, 10))
 	case *TupleType:
 		return f.list("(", ")", f.typeSlots(t.Elems), t.Range)
 	case *UnitType:
@@ -703,7 +706,10 @@ func (f *formatter) expr(e Expr) doc {
 		fn := f.expr(e.Fn)
 		as := e.Range
 		as.Start = e.Fn.Span().End
-		return cat(fn, f.args(e, as))
+		if n := len(e.TypeArgs); n > 0 {
+			as.Start = e.TypeArgs[n-1].Span().End
+		}
+		return cat(fn, f.typeArgs(e.TypeArgs), f.args(e, as))
 	case *Lambda:
 		items := make([]slot, len(e.Params))
 		for i, p := range e.Params {

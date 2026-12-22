@@ -1,15 +1,18 @@
 package rt
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Error is a crash detected by the runtime: unreachable, a nil Go result, a
@@ -20,7 +23,13 @@ type Error struct {
 	At Span
 }
 
-func (e *Error) Error() string { return e.Msg }
+// Error is what Go code sees that recovers the crash.
+func (e *Error) Error() string {
+	if e.At.File != "" {
+		return e.At.String() + ": " + e.Msg
+	}
+	return e.Msg
+}
 
 // RangeError is the failure of a numeric conversion whose value does not
 // fit in its target type.
@@ -50,62 +59,134 @@ type Never struct{ never }
 
 type never struct{}
 
-// crash describes a recovered panic: the source location, as far as it is
-// known, before the message. foreign is set for a panic raised by Go code,
-// whose Go stack is worth showing. It must be called by the deferred
-// function that recovered.
-func crash(r any) (text string, foreign bool) {
-	loc := ""
+// Crashed is a crash that was recovered: what it says and where it happened.
+// Where it is raised again, it keeps both.
+type Crashed struct {
+	Msg string
+	Loc string // "file:line" or "file:line:col", "" when unknown
+	// Stack is the Go stack, for a panic raised by Go code.
+	Stack []byte
+	// Value is the value of the Go panic.
+	Value any
+}
+
+func (c *Crashed) Error() string {
+	if c.Loc == "" {
+		return c.Msg
+	}
+	return c.Loc + ": " + c.Msg
+}
+
+// Unwrap returns the error a Go panic was raised with, if it was one.
+func (c *Crashed) Unwrap() error {
+	err, _ := c.Value.(error)
+	return err
+}
+
+// crash describes a panic. It must be called while the stack of the panic
+// is there, by the deferred function that recovered it.
+func crash(r any) *Crashed {
+	c := &Crashed{Value: r}
 	switch r := r.(type) {
+	case *Crashed:
+		return r
 	case *Error:
-		text = r.Msg
+		c.Msg = r.Msg
 		if r.At.File != "" {
-			loc = r.At.String()
+			c.Loc = r.At.String()
 		}
 	case *RangeError:
-		text = r.Error()
-	case interface {
-		error
-		abortSignal()
-	}:
-		text = r.Error()
+		c.Msg = r.Error()
+	case abortSignal:
+		c.Msg = r.Error()
+	case *cancellation:
+		c.Msg = r.Error()
 	case runtime.Error:
-		text = strings.TrimPrefix(r.Error(), "runtime error: ")
+		c.Msg = strings.TrimPrefix(r.Error(), "runtime error: ")
 	case error:
-		text, foreign = "panic: "+r.Error(), true
+		c.Msg, c.Stack = "panic: "+r.Error(), debug.Stack()
 	default:
-		text, foreign = "panic: "+fmt.Sprint(r), true
+		c.Msg, c.Stack = "panic: "+fmt.Sprint(r), debug.Stack()
 	}
-	if loc == "" {
-		loc = kelpLocation()
+	if c.Loc == "" {
+		c.Loc = kelpLocation()
 	}
-	if loc != "" {
-		text = loc + ": " + text
-	}
-	return text, foreign
+	return c
 }
 
 // Main runs a program's entry function. A crash prints "error:", its
 // location and its message on stderr, and the program exits with status 1; a
 // panic raised by Go code prints its Go stack too.
 //
+// A main that requires Async runs in a scope. The first SIGINT or SIGTERM
+// cancels it, and a second ends the process at once. A program that a signal
+// ended exits with status 128 plus the number of the signal.
+//
 // projectFromGen is the project's directory relative to the generated
 // code's, for printing locations.
-func Main(projectFromGen string, f func() struct{}) {
+func Main[F func() struct{} | func(*H_Async) struct{}](projectFromGen string, f F) {
 	setProject(projectFromGen)
 	defer func() {
-		r := recover()
-		if r == nil {
-			return
+		if r := recover(); r != nil {
+			fatal(crash(r))
 		}
-		text, foreign := crash(r)
-		fmt.Fprintln(os.Stderr, "error: "+text)
-		if foreign {
-			fmt.Fprintf(os.Stderr, "\n%s", debug.Stack())
-		}
-		os.Exit(1)
 	}()
-	f()
+	switch f := any(f).(type) {
+	case func() struct{}:
+		f()
+	case func(*H_Async) struct{}:
+		if x := runAsync(context.Background(), f); x != nil {
+			if c, ok := x.(*cancellation); ok {
+				if s, ok := c.cause.(*signalled); ok {
+					os.Exit(s.status())
+				}
+			}
+			fatal(crash(x))
+		}
+	}
+}
+
+func fatal(c *Crashed) {
+	fmt.Fprintln(os.Stderr, "error: "+c.Error())
+	if c.Stack != nil {
+		fmt.Fprintf(os.Stderr, "\n%s", c.Stack)
+	}
+	os.Exit(1)
+}
+
+// signalled is the cause of the cancellation when a signal arrives.
+type signalled struct{ sig os.Signal }
+
+func (s *signalled) Error() string { return "signal: " + s.sig.String() }
+
+func (s *signalled) status() int {
+	if n, ok := s.sig.(syscall.Signal); ok {
+		return 128 + int(n)
+	}
+	return 1
+}
+
+// runAsync runs main in its scope and returns what it ended with, nil when
+// it returned.
+func runAsync(ctx context.Context, f func(*H_Async) struct{}) any {
+	Tasks = true
+	s := open(ctx)
+	sigs := make(chan os.Signal, 2)
+	for _, sig := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
+		// One that was ignored when the program started stays so, as for a
+		// job in the background of a script.
+		if !signal.Ignored(sig) {
+			signal.Notify(sigs, sig)
+		}
+	}
+	go func() {
+		s.cancel(&signalled{<-sigs})
+		os.Exit((&signalled{<-sigs}).status())
+	}()
+	_, failed := attempt(func() struct{} {
+		return run(s, nil, func(*Ctx) struct{} { return f(s.async) })
+	})
+	return failed
 }
 
 // project is the directory of the project's sources when it was compiled.
@@ -179,32 +260,50 @@ type H_Test struct {
 	O_assert         func(cond bool, at Span) struct{}
 	O_assertEqual    func(expected, actual any, at Span) struct{}
 	O_assertNotEqual func(unexpected, actual any, at Span) struct{}
+	S                *Shared
 }
 
-// H_State is the handler of Std.Prelude.State<s>.
-type H_State[S any] struct {
-	O_get    func() S
-	O_update func(change func(S) S) struct{}
-	O_modify func(change func(S) struct {
-		F0 any
-		F1 S
-	}) any
+// Rebind returns the handler for a task or a call from Go (share.go).
+func (h *H_Test) Rebind(a *H_Async) any {
+	s, b, ok := Crossing(h, h.S, a)
+	if !ok {
+		return h
+	}
+	return &H_Test{
+		O_assert: func(cond bool, at Span) struct{} {
+			s.Check("Test")
+			return b.O_assert(cond, at)
+		},
+		O_assertEqual: func(expected, actual any, at Span) struct{} {
+			s.Check("Test")
+			return b.O_assertEqual(expected, actual, at)
+		},
+		O_assertNotEqual: func(unexpected, actual any, at Span) struct{} {
+			s.Check("Test")
+			return b.O_assertNotEqual(unexpected, actual, at)
+		},
+		S: s,
+	}
 }
 
 // Test is one test of a module: a function without parameters that
-// requires the Test effect (and possibly Go).
+// requires the Test effect (and possibly Go and Async).
 type Test struct {
 	Module string
 	Name   string
 	Pure   bool
 	Span   Span
 	Fn     func(*H_Test) struct{}
+	// Async is set instead of Fn for a test that requires Async.
+	Async func(*H_Test, *H_Async) struct{}
 }
 
 // AssertError is the panic of a failed assertion.
 type AssertError struct {
 	Msg  string
 	Span Span
+	// Property is set when the assertion failed in a property.
+	Property *PropertyFailure
 }
 
 func (e *AssertError) Error() string { return e.Msg }
@@ -244,6 +343,8 @@ type TestResult struct {
 	Status  string `json:"status"`
 	Message string `json:"message,omitempty"`
 	Span    Span   `json:"span"`
+	// Property describes the failure of a property.
+	Property *PropertyFailure `json:"property,omitempty"`
 }
 
 // RunTests runs tests, each isolated with recover and given TestHandler, as
@@ -252,6 +353,11 @@ type TestResult struct {
 // any test failed. projectFromGen is as in Main.
 func RunTests(projectFromGen string, groups ...[]Test) {
 	setProject(projectFromGen)
+	for _, g := range groups {
+		for _, t := range g {
+			Tasks = Tasks || t.Async != nil
+		}
+	}
 	if plan := os.Getenv(planEnv); plan != "" {
 		os.Unsetenv(planEnv)
 		os.Exit(runPlan(plan, groups))
@@ -290,15 +396,24 @@ func RunTest(t Test) (r TestResult) {
 		}
 		r.Status = "fail"
 		if a, ok := x.(*AssertError); ok {
-			r.Message, r.Span = a.Msg, a.Span
+			r.Message, r.Property = a.Msg, a.Property
+			// A crash inside a property has no call site of its own.
+			if a.Span.File != "" {
+				r.Span = a.Span
+			}
 			return
 		}
-		text, foreign := crash(x)
-		r.Message = text
-		if foreign {
-			r.Message += "\n" + trimStack(debug.Stack())
+		c := crash(x)
+		r.Message = c.Error()
+		if c.Stack != nil {
+			r.Message += "\n" + trimStack(c.Stack)
 		}
 	}()
+	if t.Async != nil {
+		s := open(context.Background())
+		run(s, nil, func(*Ctx) struct{} { return t.Async(TestHandler, s.async) })
+		return r
+	}
 	t.Fn(TestHandler)
 	return r
 }

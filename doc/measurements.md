@@ -141,7 +141,69 @@ rough ratios mean anything:
 `traverse` copies n log n items, not n squared. Its cost is higher-kinded code:
 the functions it keeps inside the container are converted by reflection.
 
+### Maps and JSON
+
+`Emitted` is a development build. `In place` is what the optimizer should make
+of `Std.Map` where a map is not shared (`doc/collections.md`), written by hand;
+its target is 1.5 times Go. Medians of five runs, on machines that did other
+work at the same time.
+
+Building by one insertion after another, `Int` to `Int`, Apple M1 Pro:
+
+| Entries | Emitted | `Map.fromArray` | In place | Go | In place / Go |
+|---|---|---|---|---|---|
+| 10 | 1.5 µs | 0.4 µs | 0.4 µs | 0.3 µs | 1.3 |
+| 1,000 | 364 µs | 31 µs | 50 µs | 50 µs | 1.0 |
+| 100,000 | 57 ms | 4.9 ms | 5.2 ms | 3.7 ms | 1.4 |
+| 1,000,000 | 755 ms | 50 ms | 56 ms | 56 ms | 1.0 |
+
+An insertion that has to keep the old version makes about 10 allocations and
+2 KB at 100,000 entries.
+
+The rest on the Linux build machine, Intel i5-13400F:
+
+| Benchmark | Emitted | In place | Go | Ratio to Go |
+|---|---|---|---|---|
+| Look up 1,000 of 1,000 | 30 µs | 8.8 µs | 5.4 µs | 1.6, a miss |
+| Look up 100,000 of 100,000 | 4.8 ms | 1.2 ms | 0.92 ms | 1.3 |
+| Count 100,000 words with `Map.update` | 27.8 ms | | 1.4 ms | 19 |
+| `Json.decode`, 1,000 records (about 150 KB) | 5.2 ms, 140,000 allocs | | 1.3 ms, 5,000 allocs | 4.0 |
+| `Json.encode`, the same | 3.4 ms, 76,000 allocs | | 0.57 ms, 4 allocs | 6.0 |
+
+- A lookup in a small map is above the target. Go finds the slot and the key in
+  one place; `Std.Map` reads the slot, then the entry.
+- JSON goes through the tree of `Json` values, with a map for every object.
+  Reaching the target in release builds needs derived instances that read and
+  write the text directly, as question 20 of the library's README allows.
+
+A `SortedMap` of 100,000 entries grown one by one and looked up takes 71 ms,
+against 177 ms for the hand-written unbalanced tree of `bench/tree`; made at
+once it takes 20 ms, against 5 ms for sorting a Go slice.
+
 Development builds have no speed target; the release build of stage 6 does.
+
+### What concurrency costs code without `Async`
+
+The same programs, emitted before and after stage 5 and run in turn as short
+runs of 150 ms, on the same machine while other work ran on it. The generated
+code of all but the effects program is the same, byte for byte. The ratios are
+after / before.
+
+| Benchmark | Fastest run | Lower quartile | Runs of each |
+|---|---|---|---|
+| Abort: `try` | 0.99 | 0.98 | 20 |
+| Option/Result pipeline (uses `try`) | 0.95 | 0.96 | 20 |
+| Service | 0.99 | 0.97 | 20 |
+| Effect op, depth 5 | 1.00 | 1.00 | 20 |
+| `sum` over `Num` | 1.00 | 1.01 | 14 |
+| Binary tree | 1.02 | 1.01 | 14 |
+| List | 1.04 | 0.97 | 14 |
+| Records: map/filter/fold, repeated update | 1.01, 0.84 | 0.92, 1.08 | 14 |
+| `map` over `Functor`: Array, Option | 0.97, 1.01 | 0.96, 1.00 | 14 |
+
+The spread of the lines whose code did not change is the noise. A handler and
+an abort frame have a field more each, which made `try` 12% slower until the
+two were allocated together.
 
 ## Typed representation prototype (milestone 2)
 
@@ -203,3 +265,56 @@ Misses against the release target (within 1.5x of Go):
   structure: against the same algorithm in Go it is at 0.93x. See
   `doc/typed-representation.md` section 13 for the recommended benchmark
   change.
+
+## Go coverage: the corpus
+
+Produced by `nix develop -c go test ./tests/corpus -v` on darwin/arm64 with Go
+1.27.4: every exported member of the importable packages of the standard
+library and of the packages of widely used modules listed in
+`tests/corpus/modules/corpus.go`, with the fields and methods of their types,
+that Kelp cannot use, by reason. `nix flake check` runs the same with the
+modules vendored by hash.
+
+| | Packages | Members, fields, methods | Unavailable before | Unavailable now |
+|---|---|---|---|---|
+| Standard library | 180 | 14510, now 14525 | 1544 | 14 |
+| Modules | 61 | 31431, now 31845 | 2159 | 92 |
+
+There are more members now because the methods and fields of generic types are
+counted too. On Linux the standard library has 14862.
+
+What is left, standard library and modules: members with channels, 12 and 85,
+which come with concurrency; `unsafe.Offsetof`, 1. The report also lists 1 and
+7 constraints such as `cmp.Ordered`, of which Go has no values either.
+
+Before: number types 1226 and 1469, generic functions 78 and 409, fixed-size
+arrays 87 and 17, types of internal packages 55 and 57, generic types 46 and
+50, unexported types 15 and 55, channels 12 and 64, function types inside a
+container 2 and 13, variadic callbacks 1 and 10, `unsafe.Pointer` 10, builtins
+of `unsafe` 8, anonymous interfaces 7, anonymous structs 7, constants out of
+range 4 and 1.
+
+A second test, `TestCorpusCompiles`, writes Kelp that uses the available
+members of the corpus (functions and methods as values, fields read and set,
+structs and interfaces made) and checks that Go accepts the generated code. It
+leaves out types that cannot be named, and generic members whose constraints
+have methods.
+
+## First check of a program
+
+Produced by `sh nix/firstbuild.sh <kelp> examples/hello examples/users
+examples/http` on the shared Linux build machine (x86-64, under load, so the
+small numbers matter less than the ratios): medians of five `kelp check
+--no-cache`, cold with an empty import cache and warm with a filled one.
+"Before" is `main` before Go interop was completed; its cold time was the
+purity analysis of the standard library.
+
+| Example | Cold, before | Cold, now | Warm, before | Warm, now |
+|---|---|---|---|---|
+| hello | 922 ms | 9 ms | 8 ms | 9 ms |
+| users | 914 ms | 10 ms | 10 ms | 10 ms |
+| http (one third-party module) | 2034 ms | 694 ms | 70 ms | 71 ms |
+
+The compiler carries what it needs to know about the standard library
+(`internal/goimport/shipped.go`), which adds 1.3 MB to it. A compiler built
+with plain `go build` does not, and is as slow as before the first time.

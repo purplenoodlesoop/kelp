@@ -35,9 +35,23 @@ func Children(x Expr, fn func(Expr)) {
 		if x.Recv != nil {
 			fn(x.Recv)
 		}
+	case *GoBuild:
+		if x.Base != nil {
+			fn(x.Base)
+		}
+		for _, fl := range x.Fields {
+			fn(fl.Value)
+		}
 	case *Construct:
 		for _, a := range x.Args {
 			fn(a)
+		}
+	case *CaseView:
+		fn(x.Fields)
+	case *CaseSwitch:
+		fn(x.View)
+		for _, a := range x.Arms {
+			fn(a.Body)
 		}
 	case *Lambda:
 		fn(x.Body)

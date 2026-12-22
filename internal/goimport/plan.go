@@ -2,7 +2,7 @@ package goimport
 
 import (
 	"fmt"
-	"strings"
+	"sync"
 
 	"kelp/internal/types"
 )
@@ -15,93 +15,88 @@ import (
 // constructors used to build Fake tables all go through it, so they cannot
 // disagree.
 
-// UnderKind classifies the underlying type of a Go named type, as far as
-// planning needs it: whether its values can be nil and whether it is a
-// named func type that a Kelp function can be converted to.
-type UnderKind uint8
-
-const (
-	// UnderOther is any underlying type that is never nil: basic types,
-	// structs, arrays, channels are treated as such (channels can be nil
-	// but are unsupported in v0, so their named types are opaque).
-	UnderOther UnderKind = iota
-	UnderPointer
-	UnderSlice
-	UnderMap
-	UnderFunc
-	UnderInterface
-)
-
-// Underlying describes the underlying type of a Go named type.
-type Underlying struct {
-	Kind UnderKind
-	// Sig is the underlying signature when Kind is UnderFunc.
-	Sig *types.GoSignature
-	// Number is the underlying basic type of a named number type ("int64" for
-	// time.Duration), and "" for other types.
-	Number string
-}
-
 // Planner builds Kelp descriptors from Go types. Named, when set, tells it
 // the underlying type of a named type (needed for nil checks and for named
-// func types); nil, or an answer of UnderOther, makes the named type an
-// opaque, never-nil value. The real importer passes its type index; tests
+// func types); nil, or the answer nil, makes the named type an opaque,
+// never-nil value. The real importer passes its type index; tests
 // building Fake tables may use the zero Planner.
 type Planner struct {
-	Named func(pkg, name string) Underlying
-	// ErrorValues lists the functions whose trailing error result is a
-	// plain value; nil means ErrorValueFuncs.
-	ErrorValues ErrorValueList
+	Named func(t types.GoType) *types.GoType
+	// Facts are the facts about Go members; nil means those of the standard
+	// library.
+	Facts *factList
 }
 
-func (p *Planner) errorValues() ErrorValueList {
-	if p == nil || p.ErrorValues == nil {
-		return ErrorValueFuncs
+var stdFacts = sync.OnceValue(func() *factList { return newFactList(stdFactList()) })
+
+func (p *Planner) facts() *factList {
+	if p == nil || p.Facts == nil {
+		return stdFacts()
 	}
-	return p.ErrorValues
+	return p.Facts
 }
 
-// ErrorValueList names package-level functions that build or transform
-// errors: for them the trailing-error rule does not apply and the error is
-// returned as a plain Go.Error value (SPEC.md section 9). A signature
-// cannot tell errors.New from db.Ping, so this is data. Keys are import
-// paths; a value of {"*"} lists every function of the package.
-type ErrorValueList map[string][]string
+// mayBeNil makes a value that the facts say may be nil an Option.
+func mayBeNil(v *types.GoValue) {
+	if v.Kelp == nil || v.Nullable {
+		return
+	}
+	option := &types.Con{Name: types.OptionName, Kind: types.Arrow(types.KStar, types.KStar)}
+	v.Nullable, v.NilCheck, v.Kelp = true, false, types.Apply(option, v.Kelp)
+}
 
-// Has reports whether pkg.name is listed.
-func (l ErrorValueList) Has(pkg, name string) bool {
-	for _, n := range l[pkg] {
-		if n == "*" || n == name {
-			return true
+// callMode is how a member is called: one that makes errors returns them.
+func (p *Planner) callMode(key string) planMode {
+	if p.facts().is(key, factErrorValue, -1) {
+		return callErrorValue
+	}
+	return call
+}
+
+// applyNullable applies the nullable facts of a function to its results.
+func (p *Planner) applyNullable(f *types.GoFunc, key string) {
+	if !p.facts().is(key, factNullable, -1) {
+		return
+	}
+	for i := range f.Results {
+		if r := &f.Results[i]; p.canBeNil(r.Go) {
+			mayBeNil(r)
 		}
 	}
-	return false
+	f.Result = resultType(f.Results)
 }
 
-// With returns a copy of l extended by more (for a per-package override
-// file).
-func (l ErrorValueList) With(more ErrorValueList) ErrorValueList {
-	out := ErrorValueList{}
-	for _, m := range []ErrorValueList{l, more} {
-		for pkg, names := range m {
-			out[pkg] = append(append([]string(nil), out[pkg]...), names...)
+// canBeNil reports whether Go has a nil of the type.
+func (p *Planner) canBeNil(t types.GoType) bool {
+	if t.Kind == types.GoNamedType && !IsError(t) {
+		if u := p.under(t); u != nil {
+			t = *u
 		}
 	}
-	return out
+	return IsError(t) || nilable(&t) || t.Kind == types.GoSliceType || t.Kind == types.GoMapType || t.Kind == types.GoChanType
 }
 
-// ErrorValueFuncs is the built-in list: every function of package errors,
-// and fmt.Errorf.
-var ErrorValueFuncs = ErrorValueList{
-	"errors": {"*"},
-	"fmt":    {"Errorf"},
-}
-
-func (p *Planner) under(pkg, name string) Underlying {
+// under returns the underlying type of a named type, or nil.
+func (p *Planner) under(t types.GoType) *types.GoType {
 	if p == nil || p.Named == nil {
-		return Underlying{}
+		return nil
 	}
-	return p.Named(pkg, name)
+	return p.Named(t)
+}
+
+// nilable reports whether a value of a type with underlying type u may be
+// nil where that is not a normal value of it.
+func nilable(u *types.GoType) bool {
+	if u == nil {
+		return false
+	}
+	switch u.Kind {
+	case types.GoPointerType, types.GoFuncType, types.GoInterfaceType, types.GoAnyType:
+		return true
+	}
+	// Not a channel: Go gives a nil one on purpose, as the Done of a context
+	// that is never cancelled.
+	return false
 }
 
 // direction of a value position.
@@ -134,6 +129,28 @@ func NamedCon(pkg, name string) *types.Con {
 	return &types.Con{Name: types.GoQName(pkg, name), Kind: types.KStar}
 }
 
+// namedType maps a named type, applied to its type arguments.
+func namedType(t types.GoType) (types.Type, error) {
+	c := NamedCon(t.Pkg, t.Name)
+	if t.Hidden {
+		c.Name.Name = types.GoHiddenPrefix + t.Name
+	}
+	if len(t.Args) == 0 {
+		return c, nil
+	}
+	args := make([]types.Type, len(t.Args))
+	ks := make([]types.Kind, len(t.Args))
+	for i := range t.Args {
+		a, err := exactType(&t.Args[i])
+		if err != nil {
+			return nil, err
+		}
+		args[i], ks[i] = a, types.KStar
+	}
+	c.Kind = types.Arrow(types.KStar, ks...)
+	return types.Apply(c, args...), nil
+}
+
 // IsError reports whether t is the predeclared error type.
 func IsError(t types.GoType) bool {
 	return t.Kind == types.GoNamedType && t.Pkg == "" && t.Name == "error"
@@ -141,6 +158,11 @@ func IsError(t types.GoType) bool {
 
 // ErrorType is the predeclared error type.
 func ErrorType() types.GoType { return types.GoType{Kind: types.GoNamedType, Name: "error"} }
+
+// IsContext reports whether t is context.Context.
+func IsContext(t types.GoType) bool {
+	return t.Kind == types.GoNamedType && t.Pkg == "context" && t.Name == "Context"
+}
 
 // unsupportedErr builds the error for an unmappable type.
 func unsupportedErr(format string, args ...any) *Error {
@@ -160,8 +182,10 @@ func basicKelp(t types.GoType) (types.Type, bool) {
 		return types.Bool, true
 	case "int":
 		return types.Int, true
-	case "uint":
+	case "uint", "uintptr":
 		return types.UInt64, true
+	case "complex64", "complex128":
+		return types.GoComplex, true
 	}
 	if n := types.NumberOfGo(t.Basic); n != nil {
 		return n.Con, true
@@ -170,12 +194,6 @@ func basicKelp(t types.GoType) (types.Type, bool) {
 }
 
 func basicReason(name string) string {
-	switch {
-	case strings.HasPrefix(name, "complex"):
-		return fmt.Sprintf("Go type %s: complex numbers are not supported yet", name)
-	case name == "unsafe.Pointer":
-		return "Go type unsafe.Pointer is not supported"
-	}
 	return fmt.Sprintf("Go type %s has no Kelp counterpart", name)
 }
 
@@ -189,6 +207,8 @@ func basicConvs(t types.GoType) (toGo, fromGo types.GoConv) {
 		return types.ConvIntToGo, types.ConvIntFromGo
 	case t.Basic == "uint":
 		return types.ConvUIntToGo, types.ConvUIntFromGo
+	case t.Basic == "uintptr" || t.Basic == "complex64":
+		return types.ConvBasic, types.ConvBasic
 	}
 	return types.ConvAssert, types.ConvNone
 }
@@ -198,6 +218,9 @@ func basicConvs(t types.GoType) (toGo, fromGo types.GoConv) {
 // positions where any maps to "any Kelp value" (Kelp == nil).
 func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue, error) {
 	v := types.GoValue{Go: t}
+	if dir == toGo {
+		v.Conv = types.ConvAssert
+	}
 	switch t.Kind {
 	case types.GoBasicType:
 		lt, ok := basicKelp(t)
@@ -211,154 +234,173 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 			v.Conv = to
 		}
 		return v, nil
-	case types.GoNamedType:
-		if IsError(t) {
-			v.Kelp = types.GoError
-			if dir == toGo {
-				v.Conv = types.ConvAssert
-			}
-			// A nil error is the normal "no error" value, never a broken
-			// promise (decisions-goimport.md), so it is not nil-checked.
-			return v, nil
-		}
-		if t.Pkg == "" {
-			return v, unsupportedErr("Go type %s has no Kelp counterpart", t.Name)
-		}
-		v.Kelp = NamedCon(t.Pkg, t.Name)
-		u := p.under(t.Pkg, t.Name)
-		if dir == toGo {
-			v.Conv = types.ConvAssert
-			if u.Kind == UnderFunc && u.Sig != nil {
-				// A Kelp function may be passed where a named func type
-				// is expected (Go assignability of an unnamed func
-				// value); Func tells the emitter how to wrap it.
-				if f, err := p.funcPlan(*u.Sig, wrapKelp); err == nil {
-					v.Func = f
-				}
-			}
-		} else {
-			// Slices and maps are not checked: nil is their valid empty
-			// value in Go.
-			v.NilCheck = u.Kind == UnderPointer || u.Kind == UnderFunc || u.Kind == UnderInterface
-		}
-		return v, nil
-	case types.GoPointerType, types.GoSliceType, types.GoMapType:
-		lt, err := p.container(t)
-		if err != nil {
-			return v, err
-		}
-		v.Kelp = lt
-		if dir == toGo {
-			v.Conv = types.ConvAssert
-		} else {
-			v.NilCheck = t.Kind == types.GoPointerType
-		}
-		return v, nil
 	case types.GoFuncType:
 		mode := wrapGo
+		v.Conv, v.NilCheck = types.ConvWrapGoFunc, true
 		if dir == toGo {
 			mode = wrapKelp
+			v.Conv, v.NilCheck = types.ConvWrapKelpFunc, false
 		}
 		f, err := p.funcPlan(*t.Sig, mode)
 		if err != nil {
 			return v, err
 		}
 		v.Func = f
-		v.Kelp = funcKelpType(f)
-		if dir == toGo {
-			v.Conv = types.ConvWrapKelpFunc
-		} else {
-			v.Conv = types.ConvWrapGoFunc
-			v.NilCheck = true
-		}
+		v.Kelp = f.KelpType()
 		return v, nil
 	case types.GoAnyType:
 		if top && dir == toGo {
+			v.Conv = types.ConvNone
 			return v, nil // Kelp == nil: any Kelp value of a primitive or Go type
 		}
+		if dir == toGo {
+			v.Conv = types.ConvNone
+		}
 		v.Kelp = types.GoAny
-		if dir == fromGo {
-			v.NilCheck = true
+		v.NilCheck = dir == fromGo
+		return v, nil
+	case types.GoArrayType:
+		e, err := exactType(t.Elem)
+		if err != nil {
+			return v, err
+		}
+		v.Kelp = types.Apply(types.GoArray, e)
+		v.Conv = types.ConvArrayFromGo
+		if dir == toGo {
+			v.Conv = types.ConvArrayToGo
+		}
+		return v, nil
+	case types.GoStructType:
+		if len(t.Fields) == 0 {
+			v.Kelp = types.Unit
+			return v, nil
+		}
+		if unexportedFields(t) {
+			break
+		}
+		r := &types.Record{}
+		for _, fd := range t.Fields {
+			fv, err := p.value(fd.Type, dir, false)
+			if err != nil {
+				return v, posErr("field "+fd.Name, err)
+			}
+			v.Fields = append(v.Fields, types.GoFieldValue{Name: fd.Name, Value: fv})
+			r.Fields = append(r.Fields, types.Field{Label: fd.Name, Type: fv.Kelp})
+		}
+		v.Kelp = types.Zonk(r)
+		v.Conv = types.ConvStructFromGo
+		if dir == toGo {
+			v.Conv = types.ConvStructToGo
 		}
 		return v, nil
 	}
-	why := t.Why
-	if why == "" {
-		why = "unsupported Go type"
+	lt, err := exactType(&t)
+	if err != nil {
+		return v, err
 	}
-	return v, unsupportedErr("%s", why)
+	v.Kelp = lt
+	u := &t
+	if t.Kind == types.GoNamedType {
+		// A nil error is the normal "no error" value, never a broken promise
+		// (decisions-goimport.md), so it is not nil-checked.
+		u = nil
+		if !IsError(t) {
+			u = p.under(t)
+		}
+	}
+	if dir == fromGo {
+		// Slices and maps are not checked: nil is their valid empty value in
+		// Go.
+		v.NilCheck = nilable(u)
+	} else if u != nil && u.Kind == types.GoFuncType {
+		// A Kelp function may be passed where a named func type is expected;
+		// Func tells the emitter how to wrap it.
+		if f, err := p.funcPlan(*u.Sig, wrapKelp); err == nil {
+			for i := range f.Params {
+				if p.facts().is(factKey(t.Pkg, "", t.Name), factNullable, i) {
+					mayBeNil(&f.Params[i])
+				}
+			}
+			v.Func = f
+		}
+	}
+	return v, nil
 }
 
-// container maps a pointer, slice or map type. Their values are held by
-// Kelp as the Go value itself, so the element types must map to Kelp
-// types injectively: Go's int is the opaque Go.Int there (Int is Go's
-// int64, and a Go []int is not a []int64), uint likewise, and func types are
-// refused (their Kelp types merge int and int64).
-func (p *Planner) container(t types.GoType) (types.Type, error) {
-	elem := func(e types.GoType) (types.Type, error) {
-		switch e.Kind {
-		case types.GoBasicType:
-			// Kelp holds the container as the Go value itself, so Go's int
-			// and uint keep types of their own there (Int is int64).
-			switch e.Basic {
-			case "int":
-				return types.GoInt, nil
-			case "uint":
-				return types.GoUInt, nil
-			}
-			lt, ok := basicKelp(e)
-			if !ok {
-				return nil, unsupportedErr("Go type %s: %s", t.String(), basicReason(e.Basic))
-			}
-			return lt, nil
-		case types.GoFuncType:
-			return nil, unsupportedErr("Go type %s: func types inside a pointer, slice or map are not supported in v0", t.String())
-		case types.GoAnyType:
-			return types.GoAny, nil
-		case types.GoNamedType:
-			if IsError(e) {
-				return types.GoError, nil
-			}
-			if e.Pkg == "" {
-				return nil, unsupportedErr("Go type %s has no Kelp counterpart", e.Name)
-			}
-			return NamedCon(e.Pkg, e.Name), nil
-		case types.GoPointerType, types.GoSliceType, types.GoMapType:
-			return p.container(e)
+// unexportedFields reports whether an unnamed struct has fields that only its
+// own package can name, so that no other can build or convert one.
+func unexportedFields(t types.GoType) bool {
+	for i := range t.Fields {
+		if t.Fields[i].Pkg != "" {
+			return true
 		}
-		why := e.Why
-		if why == "" {
-			why = "unsupported Go type"
+	}
+	return false
+}
+
+// exactType maps a Go type to the Kelp type that stands for exactly it: what
+// Kelp holds inside a container (internal/types/goexact.go). There int is
+// Go.Int, because Int is Go's int64 and a []int is not a []int64.
+func exactType(t *types.GoType) (types.Type, error) {
+	elems := func(con types.Type, ts ...*types.GoType) (types.Type, error) {
+		args := make([]types.Type, len(ts))
+		for i := range ts {
+			a, err := exactType(ts[i])
+			if err != nil {
+				return nil, err
+			}
+			args[i] = a
 		}
-		return nil, unsupportedErr("%s", why)
+		return types.Apply(con, args...), nil
 	}
 	switch t.Kind {
-	case types.GoPointerType:
-		e, err := elem(*t.Elem)
-		if err != nil {
-			return nil, err
+	case types.GoBasicType:
+		switch t.Basic {
+		case "int":
+			return types.GoInt, nil
+		case "uint":
+			return types.GoUInt, nil
+		case "uintptr", "complex64":
+			return types.ExactType(t, exactType)
 		}
-		return types.Apply(types.GoPtr, e), nil
+		lt, ok := basicKelp(*t)
+		if !ok {
+			return nil, unsupportedErr("%s", basicReason(t.Basic))
+		}
+		return lt, nil
+	case types.GoNamedType:
+		if IsError(*t) {
+			return types.GoError, nil
+		}
+		if t.Pkg == "" {
+			return nil, unsupportedErr("Go type %s has no Kelp counterpart", t.Name)
+		}
+		return namedType(*t)
+	case types.GoAnyType:
+		return types.GoAny, nil
+	case types.GoPointerType:
+		return elems(types.GoPtr, t.Elem)
 	case types.GoSliceType:
 		if t.Elem.Kind == types.GoBasicType && t.Elem.Basic == "uint8" {
 			return types.GoBytes, nil
 		}
-		e, err := elem(*t.Elem)
-		if err != nil {
-			return nil, err
-		}
-		return types.Apply(types.GoSlice, e), nil
-	default:
-		k, err := elem(*t.Key)
-		if err != nil {
-			return nil, err
-		}
-		e, err := elem(*t.Elem)
-		if err != nil {
-			return nil, err
-		}
-		return types.Apply(types.GoMap, k, e), nil
+		return elems(types.GoSlice, t.Elem)
+	case types.GoMapType:
+		return elems(types.GoMap, t.Key, t.Elem)
+	case types.GoFuncType, types.GoArrayType, types.GoStructType, types.GoInterfaceType:
+		return types.ExactType(t, exactType)
+	case types.GoChanType:
+		return elems(chanCon[t.Dir], t.Elem)
+	case types.GoKelpType:
+		return t.Kelp, nil
+	case types.GoTypeParamType:
+		return nil, unsupportedErr("type parameter %s has no argument", t.Name)
 	}
+	return nil, unsupportedErr("%s", t.Why)
+}
+
+var chanCon = map[types.GoChanDir]*types.Con{
+	types.GoChanBoth: types.Chan, types.GoChanSend: types.ChanSend, types.GoChanReceive: types.ChanReceive,
 }
 
 // planMode says what a signature is planned for.
@@ -375,46 +417,55 @@ const (
 	// Kelp calls it like a Go function.
 	wrapGo
 	// callErrorValue: a call of a function that builds or transforms
-	// errors (ErrorValueFuncs): its error result is a plain value.
+	// errors (the error-value fact): its error result is a plain value.
 	callErrorValue
 )
 
-// funcPlan plans a signature. For a call a trailing error result is
-// removed and sets Error, and any parameters accept any Kelp value. For a
-// callback (a func-typed value passed to or returned from Go) error results
-// stay ordinary values, any is Go.Any, and variadic signatures are refused.
+// funcPlan plans a signature. A trailing error result is removed and sets
+// Error: a call fails with it, and a Kelp function given to Go fails to
+// return it. A leading context of a function that Kelp calls is removed and
+// sets Context. For a call, any parameters accept any Kelp value; for a
+// func-typed value passed to or returned from Go any is Go.Any.
 func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc, error) {
 	callback := mode == wrapKelp || mode == wrapGo
 	f := &types.GoFunc{}
-	params := sig.Params
-	if sig.Variadic && len(params) > 0 {
-		last := params[len(params)-1]
-		params = params[:len(params)-1]
-		if callback {
-			return nil, unsupportedErr("variadic func type func%s is not supported as a callback in v0", sigString(sig))
-		}
-		if last.Kind != types.GoSliceType {
-			return nil, unsupportedErr("malformed variadic parameter %s", last.String())
-		}
-		v, err := p.value(*last.Elem, toGo, true)
-		if err != nil {
-			return nil, posErr("variadic parameter "+typeLabel(*last.Elem, "..."), err)
-		}
-		f.Variadic = &v
-	}
 	pdir, rdir := toGo, fromGo
 	if mode == wrapKelp {
 		pdir, rdir = fromGo, toGo
+	}
+	params := sig.Params
+	if mode != wrapKelp && len(params) > 0 && IsContext(params[0]) {
+		f.Context = true
+		params = params[1:]
+	}
+	if sig.Variadic && len(params) > 0 {
+		last := params[len(params)-1]
+		params = params[:len(params)-1]
+		if last.Kind != types.GoSliceType {
+			return nil, unsupportedErr("malformed variadic parameter %s", last.String())
+		}
+		v, err := p.value(*last.Elem, pdir, !callback)
+		if err != nil {
+			return nil, posErr("variadic parameter "+typeLabel(*last.Elem, "..."), err)
+		}
+		rest, err := p.value(last, pdir, false)
+		if err != nil {
+			return nil, posErr("variadic parameter "+typeLabel(*last.Elem, "..."), err)
+		}
+		f.Variadic, f.Rest = &v, &rest
 	}
 	for i, t := range params {
 		v, err := p.value(t, pdir, !callback)
 		if err != nil {
 			return nil, posErr(fmt.Sprintf("parameter %d", i+1)+typeLabel(t, " "), err)
 		}
+		if !callback && t.Kind == types.GoSliceType {
+			v.Elem = p.element(t)
+		}
 		f.Params = append(f.Params, v)
 	}
 	results := sig.Results
-	if mode == call && len(results) > 0 && IsError(results[len(results)-1]) {
+	if mode != callErrorValue && len(results) > 0 && IsError(results[len(results)-1]) {
 		f.Error = true
 		results = results[:len(results)-1]
 	}
@@ -433,6 +484,15 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		f.Results = []types.GoValue{}
 	}
 	return f, nil
+}
+
+// element plans the items of a slice parameter, or returns nil.
+func (p *Planner) element(slice types.GoType) *types.GoValue {
+	e, err := p.value(*slice.Elem, toGo, true)
+	if err != nil {
+		return nil
+	}
+	return &e
 }
 
 // typeLabel renders " (T)" after a position, unless T contains an
@@ -469,21 +529,6 @@ func resultType(rs []types.GoValue) types.Type {
 	return &types.Tuple{Elems: elems}
 }
 
-// funcKelpType is the Kelp type of a callback plan:
-// "result fn[Go](params)". Callback plans have no any-typed (nil) parameters.
-func funcKelpType(f *types.GoFunc) *types.Func {
-	ps := make([]types.Type, len(f.Params))
-	for i, v := range f.Params {
-		ps[i] = v.Kelp
-	}
-	return &types.Func{Params: ps, Result: f.Result, Effects: GoRow()}
-}
-
-func sigString(s types.GoSignature) string {
-	t := types.GoType{Kind: types.GoFuncType, Sig: &s}
-	return strings.TrimPrefix(t.String(), "func")
-}
-
 // ---------------------------------------------------------------------------
 // Objects
 
@@ -495,18 +540,36 @@ func unsupportedReason(_ string, err error) string {
 
 // Func returns the descriptor of package-level function pkg.name.
 //
-// The trailing-error rule applies unless the function is listed as an
-// error constructor (the Planner's ErrorValues, else ErrorValueFuncs).
+// The trailing-error rule applies unless the facts say that the function
+// makes errors.
 func (p *Planner) Func(pkg, name string, sig types.GoSignature) *types.GoObject {
+	return p.Generic(pkg, name, nil, sig)
+}
+
+// Generic is Func for a function with type parameters. Its plan mentions them
+// as type variables, which a call replaces.
+func (p *Planner) Generic(pkg, name string, params []types.GoTypeParam, sig types.GoSignature) *types.GoObject {
 	o := &types.GoObject{Kind: types.GoObjFunc, Pkg: pkg, Name: name}
-	mode := call
-	if p.errorValues().Has(pkg, name) {
-		mode = callErrorValue
-	}
-	f, err := p.funcPlan(sig, mode)
+	args := setTypeParams(o, nil, params)
+	key := factKey(pkg, "", name)
+	f, err := p.funcPlan(sig.Subst(args), p.callMode(key))
 	if err != nil {
 		o.Unsupported = unsupportedReason("func "+pkg+"."+name, err)
 		return o
+	}
+	p.applyNullable(f, key)
+	// A parameter of a type S ~[]E is a slice as well.
+	planned := sig.Params
+	if f.Context {
+		planned = planned[1:]
+	}
+	for i, t := range planned {
+		if t.Kind != types.GoTypeParamType || i >= len(f.Params) {
+			continue
+		}
+		if ts := o.TypeParams[t.Index].Terms; len(ts) == 1 && ts[0].Type.Kind == types.GoSliceType {
+			f.Params[i].Elem = p.element(ts[0].Type)
+		}
 	}
 	o.Func = f
 	return o
@@ -515,22 +578,45 @@ func (p *Planner) Func(pkg, name string, sig types.GoSignature) *types.GoObject 
 // Method returns the descriptor of method name, declared in package pkg,
 // selected on a value of Go type recv.
 func (p *Planner) Method(recv types.GoType, pkg, name string, sig types.GoSignature) *types.GoObject {
+	return p.genericMethod(recv, pkg, ownerName(recv), name, nil, nil, sig)
+}
+
+// ownerName names the type of a receiver.
+func ownerName(recv types.GoType) string {
+	if recv.Kind == types.GoPointerType {
+		return recv.Elem.Name
+	}
+	return recv.Name
+}
+
+// genericMethod is Method for a method with type parameters params, declared
+// by the type owner and selected on a type with type arguments args.
+func (p *Planner) genericMethod(recv types.GoType, pkg, owner, name string, args []types.GoType, params []types.GoTypeParam, sig types.GoSignature) *types.GoObject {
 	r := recv
 	o := &types.GoObject{Kind: types.GoObjMethod, Pkg: pkg, Name: name, Recv: &r}
-	f, err := p.funcPlan(sig, call)
+	if len(params) > 0 {
+		args = setTypeParams(o, args, params)
+	}
+	sig = sig.Subst(args)
+	key := factKey(pkg, owner, name)
+	f, err := p.funcPlan(sig, p.callMode(key))
 	if err != nil {
 		o.Unsupported = unsupportedReason("method ("+recv.String()+")."+name, err)
 		return o
 	}
+	p.applyNullable(f, key)
 	o.Func = f
 	return o
 }
 
-func (p *Planner) read(o *types.GoObject, what string, t types.GoType) *types.GoObject {
+func (p *Planner) read(o *types.GoObject, what, key string, t types.GoType) *types.GoObject {
 	v, err := p.value(t, fromGo, false)
 	if err != nil {
 		o.Unsupported = unsupportedReason(what, err)
 		return o
+	}
+	if p.facts().is(key, factNullable, -1) {
+		mayBeNil(&v)
 	}
 	o.Value = &v
 	return o
@@ -538,13 +624,13 @@ func (p *Planner) read(o *types.GoObject, what string, t types.GoType) *types.Go
 
 // Var returns the descriptor of package-level variable pkg.name of type t.
 func (p *Planner) Var(pkg, name string, t types.GoType) *types.GoObject {
-	return p.read(&types.GoObject{Kind: types.GoObjVar, Pkg: pkg, Name: name}, "var "+pkg+"."+name, t)
+	return p.read(&types.GoObject{Kind: types.GoObjVar, Pkg: pkg, Name: name}, "var "+pkg+"."+name, factKey(pkg, "", name), t)
 }
 
 // Const returns the descriptor of constant pkg.name of type t (for an
 // untyped constant, its default type) with exact value val.
 func (p *Planner) Const(pkg, name string, t types.GoType, val string) *types.GoObject {
-	return p.read(&types.GoObject{Kind: types.GoObjConst, Pkg: pkg, Name: name, Const: val}, "const "+pkg+"."+name, t)
+	return p.read(&types.GoObject{Kind: types.GoObjConst, Pkg: pkg, Name: name, Const: val}, "const "+pkg+"."+name, "", t)
 }
 
 // UntypedConst returns the descriptor of an untyped numeric constant: t is
@@ -558,31 +644,80 @@ func (p *Planner) UntypedConst(pkg, name string, t types.GoType, val string) *ty
 // Field returns the descriptor of field name, declared in package pkg,
 // selected on a value of Go type recv.
 func (p *Planner) Field(recv types.GoType, pkg, name string, t types.GoType) *types.GoObject {
+	return p.field(recv, pkg, ownerName(recv), name, t)
+}
+
+func (p *Planner) field(recv types.GoType, pkg, owner, name string, t types.GoType) *types.GoObject {
 	r := recv
-	return p.read(&types.GoObject{Kind: types.GoObjField, Pkg: pkg, Name: name, Recv: &r}, "field ("+recv.String()+")."+name, t)
+	return p.read(&types.GoObject{Kind: types.GoObjField, Pkg: pkg, Name: name, Recv: &r}, "field ("+recv.String()+")."+name, factKey(pkg, owner, name), t)
+}
+
+// setTypeParams gives an object its type parameters, each with a variable,
+// and returns the types to put in their place, after those of outer.
+func setTypeParams(o *types.GoObject, outer []types.GoType, params []types.GoTypeParam) []types.GoType {
+	args := append([]types.GoType(nil), outer...)
+	for i, tp := range params {
+		tp.Var = &types.Var{Name: tp.Name, ID: i + 1, Kind: types.KStar}
+		o.TypeParams = append(o.TypeParams, tp)
+		args = append(args, types.GoType{Kind: types.GoKelpType, Kelp: tp.Var})
+	}
+	for i := range o.TypeParams {
+		tp := &o.TypeParams[i]
+		tp.Methods = substMethods(tp.Methods, args)
+		if tp.Terms != nil {
+			ts := make([]types.GoTerm, len(tp.Terms))
+			for j, t := range tp.Terms {
+				ts[j] = types.GoTerm{Tilde: t.Tilde, Type: t.Type.Subst(args)}
+			}
+			tp.Terms = ts
+		}
+	}
+	return args
 }
 
 // Type returns the descriptor of the type member pkg.name whose Go type is
 // t: the named type itself, or for an alias the type it denotes.
 func (p *Planner) Type(pkg, name string, t types.GoType) *types.GoObject {
+	return p.GenericType(pkg, name, nil, t)
+}
+
+// GenericType is Type for a type with type parameters, which its Type
+// mentions as their variables. A type that is not a struct or an interface has
+// a conversion, Func, from a value of its underlying type.
+func (p *Planner) GenericType(pkg, name string, params []types.GoTypeParam, t types.GoType) *types.GoObject {
 	o := &types.GoObject{Kind: types.GoObjType, Pkg: pkg, Name: name}
-	lt, err := p.KelpType(t)
+	args := setTypeParams(o, nil, params)
+	if t.Kind == types.GoNamedType && len(params) > 0 && len(t.Args) == 0 {
+		t.Args = args
+	}
+	t = t.Subst(args)
+	v, err := p.value(t, fromGo, false)
 	if err != nil {
 		o.Unsupported = unsupportedReason("type "+pkg+"."+name, err)
 		return o
 	}
-	o.Type = lt
-	if t.Kind == types.GoNamedType {
-		if n := p.under(t.Pkg, t.Name).Number; n != "" {
-			// The conversion Type(value).
-			f, err := p.funcPlan(types.GoSignature{Params: []types.GoType{Basic(n)}, Results: []types.GoType{t}}, call)
-			if err == nil {
-				f.Pure = true
-				o.Func = f
-			}
-		}
+	o.Type = v.Kelp
+	if t.Kind != types.GoNamedType || IsError(t) {
+		return o
+	}
+	u := p.under(t)
+	if u == nil || u.Kind == types.GoStructType && len(u.Fields) > 0 || isInterface(*u) {
+		return o
+	}
+	if from, err := p.value(*u, toGo, false); err == nil {
+		v.NilCheck = false
+		o.Func = &types.GoFunc{Params: []types.GoValue{from}, Results: []types.GoValue{v}, Result: v.Kelp, Pure: true}
 	}
 	return o
+}
+
+// Plan plans a value of Go type t crossing to Kelp or to Go.
+func (p *Planner) Plan(t types.GoType, toKelp bool) (types.GoValue, error) {
+	if toKelp {
+		return p.value(t, fromGo, false)
+	}
+	// A field of type any takes what a parameter of that type does.
+	return p.value(t, toGo, true)
 }
 
 // Unsupported returns a member descriptor that exists but cannot be used.
@@ -593,7 +728,7 @@ func Unsupported(kind types.GoObjectKind, pkg, name, reason string) *types.GoObj
 // KelpType maps a Go type to the Kelp type of its values, with the
 // planner's knowledge of named types.
 func (p *Planner) KelpType(t types.GoType) (types.Type, error) {
-	v, err := p.value(t, fromGo, false)
+	v, err := p.Plan(t, true)
 	if err != nil {
 		return nil, err
 	}
@@ -668,9 +803,19 @@ func Map(key, elem types.GoType) types.GoType {
 	return types.GoType{Kind: types.GoMapType, Key: &key, Elem: &elem}
 }
 
+// Chan returns a channel type.
+func Chan(dir types.GoChanDir, elem types.GoType) types.GoType {
+	return types.GoType{Kind: types.GoChanType, Dir: dir, Elem: &elem}
+}
+
 // Func returns the unnamed func type with the given signature.
 func Func(params, results []types.GoType, variadic bool) types.GoType {
 	return types.GoType{Kind: types.GoFuncType, Sig: &types.GoSignature{Params: params, Results: results, Variadic: variadic}}
+}
+
+// Array returns [n]elem.
+func Array(n int64, elem types.GoType) types.GoType {
+	return types.GoType{Kind: types.GoArrayType, Len: n, Elem: &elem}
 }
 
 // Any returns any.

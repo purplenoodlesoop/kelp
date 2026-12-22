@@ -6,6 +6,8 @@ import "kelp/internal/core"
 
 func walkExpr(x core.Expr, fn func(core.Expr)) { core.Walk(x, fn) }
 
+func forChildren(x core.Expr, fn func(core.Expr)) { core.Children(x, fn) }
+
 // countUses records every variable that is referenced, so that bindings
 // of unused variables can be dropped (Go rejects unused locals).
 func (e *emitter) countUses() {
@@ -22,6 +24,10 @@ func (e *emitter) countUses() {
 		}
 	}
 	for _, in := range e.m.Instances {
+		if v := in.Derived; v != nil {
+			count(v.To)
+			count(v.From)
+		}
 		for _, mi := range in.Methods {
 			count(mi.Body)
 		}
@@ -55,6 +61,10 @@ func eachBound(x core.Expr, fn func(*core.Var)) {
 		case *core.Match:
 			for _, a := range x.Arms {
 				pat(a.Pat)
+			}
+		case *core.CaseSwitch:
+			for _, a := range x.Arms {
+				fn(a.Var)
 			}
 		case *core.Handle:
 			for _, hd := range x.Effects {

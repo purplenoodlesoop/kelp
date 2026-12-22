@@ -31,7 +31,11 @@ func (c *checker) checkBodies() *core.Module {
 	for _, le := range c.effDecls {
 		mod.Effects = append(mod.Effects, le.info)
 	}
+	c.checkCopiedDecls()
 	for _, td := range c.defs {
+		if types.GoSpecials[td.q] {
+			continue // the checker compiles their uses
+		}
 		var d *core.Def
 		switch {
 		case td.native:
@@ -42,6 +46,9 @@ func (c *checker) checkBodies() *core.Module {
 			d = c.checkConst(td)
 		}
 		mod.Defs = append(mod.Defs, d)
+		if td.isBench {
+			mod.Benches = append(mod.Benches, &core.Bench{Name: td.name, Def: td.q, Span: td.span})
+		}
 		if td.isTest {
 			row := &types.EffectRow{}
 			for _, l := range td.scheme.Type.(*types.Func).Effects.Labels {
@@ -57,6 +64,10 @@ func (c *checker) checkBodies() *core.Module {
 	}
 	for _, li := range c.insts {
 		mod.Instances = append(mod.Instances, c.checkInstance(li))
+	}
+	for _, in := range c.derivedInsts {
+		c.finishDerived(in)
+		mod.Instances = append(mod.Instances, in)
 	}
 	c.checkConstantCycles(mod)
 	c.collectForeign(mod)

@@ -5,7 +5,9 @@ package emit
 
 import (
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"kelp/internal/core"
@@ -66,7 +68,7 @@ func TestReleaseCorpus(t *testing.T) {
 	}
 }
 
-// TestDumpRelease prints the optimized Go of a Kelp file, for development:
+// TestDumpRelease prints the optimized Go of a Kelp file or folder, for development:
 //
 //	KELP_DUMP=path/Main.kelp go test ./internal/emit -run TestDumpRelease -v
 func TestDumpRelease(t *testing.T) {
@@ -74,11 +76,23 @@ func TestDumpRelease(t *testing.T) {
 	if path == "" {
 		t.Skip("set KELP_DUMP to a Kelp file")
 	}
-	src, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
+	files := map[string]string{}
+	srcs, _ := filepath.Glob(filepath.Join(path, "*.kelp"))
+	if len(srcs) == 0 {
+		srcs = []string{path}
 	}
-	mods := compileKelp(t, map[string]string{"Main": string(src)})
+	for _, p := range srcs {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := "Main"
+		if len(srcs) > 1 {
+			name = strings.TrimSuffix(filepath.Base(p), ".kelp")
+		}
+		files[name] = string(src)
+	}
+	mods := compileKelp(t, files)
 	entry := "Main"
 	for _, m := range mods {
 		if len(m.Tests) > 0 {
@@ -87,9 +101,9 @@ func TestDumpRelease(t *testing.T) {
 	}
 	o := opts()
 	o.NoLineDirectives = true
-	files, err := Module(optimize(t, mods, entry)[0], o)
+	out, err := Module(optimize(t, mods, entry)[0], o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Log("\n" + string(files[0].Content))
+	t.Log("\n" + string(out[0].Content))
 }

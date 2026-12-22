@@ -1,0 +1,104 @@
+/// Sets, iterated in the order the items were first inserted. `left ++ right` is the union, and
+/// `Foldable` goes through the items. To change every item, go through an array.
+
+import Std.Map (Map)
+
+/// A persistent hash set. Looking up, inserting and removing take about constant time.
+opaque type Set<a>(Map<a, ()>)
+
+/// A set of the items, each kept once. `Set.toArray(Set.fromArray(items))` removes duplicates.
+Set<a> fromArray[Hash<a>](Array<a> items) {
+  Set(Map.fromArray(Functor.map(items, (item) -> (item, ()))))
+}
+
+/// The items, in order.
+Array<a> toArray(Set<a> set) {
+  Set(map) = set
+  Map.keys(map)
+}
+
+/// The number of items.
+Int length(Set<a> set) {
+  Set(map) = set
+  Map.length(map)
+}
+
+/// Whether there are no items.
+Bool isEmpty(Set<a> set) {
+  length(set) == 0
+}
+
+/// Whether the item is present.
+Bool contains[Hash<a>](Set<a> set, a item) {
+  Set(map) = set
+  Map.contains(map, item)
+}
+
+/// The set with the item; the same set when it is present.
+Set<a> insert[Hash<a>](Set<a> set, a item) {
+  Set(map) = set
+  if Map.contains(map, item) { set } else { Set(Map.insert(map, item, ())) }
+}
+
+/// The set without the item; the same set when it is missing.
+Set<a> remove[Hash<a>](Set<a> set, a item) {
+  Set(map) = set
+  Set(Map.remove(map, item))
+}
+
+/// The items that pass, in order.
+Set<a> filter[Hash<a>, r](Set<a> set, Bool fn[r](a) keep) {
+  Set(map) = set
+  Set(Map.filter(map, (item, _) -> keep(item)))
+}
+
+/// The items of the left set that are also in the right one.
+Set<a> intersection[Hash<a>](Set<a> left, Set<a> right) {
+  filter(left, (item) -> contains(right, item))
+}
+
+/// The items of the left set that are not in the right one.
+Set<a> difference[Hash<a>](Set<a> left, Set<a> right) {
+  filter(left, (item) -> !contains(right, item))
+}
+
+/// Whether every item of the left set is in the right one.
+Bool isSubset[Hash<a>](Set<a> left, Set<a> right) {
+  length(left) <= length(right) && Foldable.all(left, (item) -> contains(right, item))
+}
+
+// Instances. Two sets are equal when they have the same items, in any order.
+
+instance Eq<Set<a>>[Hash<a>] {
+  eq(left, right) { length(left) == length(right) && isSubset(left, right) }
+}
+
+instance Show<Set<a>>[Show<a>] {
+  show(set) { "Set.fromArray(" ++ Show.show(toArray(set)) ++ ")" }
+}
+
+instance Hash<Set<a>>[Hash<a>] {
+  hash(set, seed) {
+    Set(map) = set
+    Hash.hash(map, seed)
+  }
+}
+
+instance Append<Set<a>>[Hash<a>] {
+  append(left, right) {
+    Set(first) = left
+    Set(second) = right
+    Set(first ++ second)
+  }
+}
+
+instance Empty<Set<a>> {
+  empty() { Set(Empty.empty()) }
+}
+
+instance Foldable<Set> {
+  fold(set, initial, step) { Foldable.fold(toArray(set), initial, step) },
+  any(set, test) { Foldable.any(toArray(set), test) },
+  all(set, test) { Foldable.all(toArray(set), test) },
+  find(set, test) { Foldable.find(toArray(set), test) }
+}

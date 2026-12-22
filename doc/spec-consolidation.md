@@ -683,3 +683,53 @@ uses the purity results.
 Settled while building and recorded in `doc/decisions-driver.md`. Two are
 limits, now in `SPEC.md`: a pure test that times out runs on until the run ends,
 and tests that reach Go code through a local `replace` are not cached.
+
+## Points from Go interop and concurrency, 2026-12-22
+
+Settled while building; the details are in `doc/decisions-goimport.md`,
+`doc/decisions-check.md` and `doc/decisions-emit.md`.
+
+Go interop: `Go.arrayToFixed(items)` makes a fixed-size array and takes the size
+from where it is used; `Go.Array<Byte, 32>` states a size where a container
+needs one; a member with the nullable fact gives an `Option`; declared Kelp
+types cannot be keys of Go maps. Calling a pointer method on a struct held by
+value, which would change a copy and lose the change, is to be a compile error,
+as is writing through a generic function to a copy of a slice.
+
+Concurrency: a handler's arm runs under the cancellation of the task that
+performs the operation; a call from Go is not tied to the scope that passed the
+function, so requests in flight finish after a SIGINT; a program ended by a
+signal exits with 128 plus its number; when both the use and the release of
+`using` fail, the first failure wins, except over a cancellation.
+
+## Derivation, 2026-12-22
+
+Section 8 now shows the parts as they are declared in the prelude, with `Eq`,
+`Show` and a JSON encoder as examples. Three gaps were closed as recommended;
+the rest was settled while building.
+
+1. **What an instance builds and matches.** `Record`, `Field`, `NoFields`,
+   `Variants`, `Case` and `NoCases` are ordinary types of the prelude. A
+   label's text comes from the class `Known`, whose method needs no value:
+   `Label<label> label = Known.label()`.
+2. **How fields are written.** `Label.form` is `Bare`, `Single`, `Unnamed` or
+   `Named`, so an encoder tells `Email("a@b.c")`, a tuple and an object apart.
+3. **The type's name.** `Record` and `Variants` have a label of their own, the
+   name of the type. It is empty for a tuple and an anonymous record.
+4. `Label.external` is the external name as written, apart from `name`, so that
+   a naming policy leaves it alone.
+5. The view has one more label than the old text said, `Record<label, fields>`,
+   and `Known` gives a `Label`, not a string.
+6. An opaque type is not derived in its own module either.
+7. A class with an instance for only one of `Record` and `Variants` is derived for
+   that kind of type only.
+8. A type parameter of a higher kind: the instance is derived for the
+   constructor it is used with, `Wrap<Option>`, since a requirement like
+   `Show<f<Int>>` cannot be stated.
+9. The prelude's written instances for `()`, `Option`, `Result`, `Array` and pairs
+   stay: they mean the same as derived ones and are faster.
+10. `Each` of an opaque type is an error outside the type's module, since it would
+    show its fields. `Each<f, T>` cannot be used in the declaration of `T` itself.
+
+Open, in section 14: a class whose method has an effect of the class parameter
+is not derived.

@@ -1,0 +1,329 @@
+// What Std.Json promises: the text of every kind of type, the errors, the
+// options, and that whatever was encoded decodes to the same value.
+
+import Std.Array
+import Std.Int8
+import Std.Json (FromJson, Json, JsonError, JsonKey, JsonOptions, JsonVariants, ToJson)
+import Std.Map (Map)
+import Std.Set (Set)
+import Std.SortedMap (SortedMap)
+import Std.SortedSet (SortedSet)
+import Std.String
+import Std.Test (Arbitrary)
+import Std.Time (Instant)
+
+type Shape = Circle(Float radius) | Rect(Float width, Float height) | Text(String) | Dot
+
+type Plan = Free | PaidMonthly | PaidYearly
+
+type Email(String)
+
+type User(
+  String id as "user_id",
+  Option<String> nickName,
+  Array<Shape> shapes,
+  Plan plan,
+  Email email
+)
+
+type Tree(Int value, Array<Tree> children)
+
+type Stop
+
+User user = User(
+  id = "1",
+  nickName = Some("Al"),
+  shapes = [Circle(radius = 1.0), Text("hi"), Dot, Rect(width = 2.0, height = 0.5)],
+  plan = PaidMonthly,
+  email = Email("a@b.c")
+)
+
+both[Test, ToJson<a>, FromJson<a>](String text, a value) {
+  Test.assertEqual(text, Json.encode(value))
+  Test.assertEqual(Ok(value), try(() -> Json.decode(text)))
+}
+
+// The one line that says why the text does not decode to a type like `like`.
+String errorOf[FromJson<a>](a like, String text) {
+  Result<JsonError, a> result = try(() -> Json.decode(text))
+  match result {
+    Ok(_) -> "it decodes",
+    Err(error) -> Json.errorMessage(error)
+  }
+}
+
+everyKindOfType[Test]() {
+  both(
+    "{\"user_id\":\"1\",\"nickName\":\"Al\",\"shapes\":[{\"Circle\":{\"radius\":1.0}},{\"Text\":\"hi\"},\"Dot\",{\"Rect\":{\"width\":2.0,\"height\":0.5}}],\"plan\":\"PaidMonthly\",\"email\":\"a@b.c\"}",
+    user
+  )
+  both("[1,\"a\",true]", (1, "a", True))
+  both("{\"age\":3,\"name\":\"Ann\"}", (name = "Ann", age = 3))
+  both("null", ())
+  both("null", Stop)
+  both(
+    "{\"value\":1,\"children\":[{\"value\":2,\"children\":[]}]}",
+    Tree(value = 1, children = [Tree(value = 2, children = [])])
+  )
+  Result<String, Int> failed = Err("no")
+  both("{\"Err\":\"no\"}", failed)
+  both("\"é\"", 'é')
+}
+
+collections[Test]() {
+  both("{\"b\":1,\"a\":2}", Map.fromArray([("b", 1), ("a", 2)]))
+  both("{\"1\":\"x\"}", Map.fromArray([(1, "x")]))
+  both("{\"a\":2,\"b\":1}", SortedMap.fromArray([("b", 1), ("a", 2)]))
+  both("[2,1]", Set.fromArray([2, 1]))
+  both("[1,2]", SortedSet.fromArray([2, 1]))
+  Map<Int, Int> like = Empty.empty()
+  Test.assertEqual("x: the name of this field is not a valid key", errorOf(like, "{\"x\":1}"))
+}
+
+numbers[Test]() {
+  Int smallest = Bounded.minimum()
+  both("-9223372036854775808", smallest)
+  UInt64 largest = Bounded.maximum()
+  both("\"18446744073709551615\"", largest)
+  UInt64 seven = 7
+  both("7", seven)
+  Int8 low = -128
+  both("-128", low)
+  Test.assertEqual("128 does not fit in Int8", errorOf(low, "128"))
+  both("1.5", 1.5)
+  both("1e21", 1e21)
+  Test.assertEqual(Ok(3.0), try(() -> Json.decode("3")))
+  Test.assertEqual("expected a whole number, found 1.5", errorOf(1, "1.5"))
+  Test.assertEqual("[null,null]", Json.encode([0.0 / 0.0, 1.0 / 0.0]))
+  Float32 tenth = 0.1
+  both("0.1", tenth)
+}
+
+options[Test]() {
+  Option<Int> none = None
+  both("null", none)
+  both("[null,1]", [None, Some(1)])
+  Test.assertEqual(
+    Ok(User(...user, nickName = None)),
+    try(
+      () -> {
+        Json.decode(
+          "{\"user_id\":\"1\",\"shapes\":[{\"Circle\":{\"radius\":1}},{\"Text\":\"hi\"},\"Dot\",{\"Rect\":{\"height\":0.5,\"width\":2}}],\"plan\":\"PaidMonthly\",\"email\":\"a@b.c\",\"more\":[1]}"
+        )
+      }
+    )
+  )
+}
+
+times[Test]() {
+  both("\"1970-01-01T00:00:01Z\"", Time.fromUnix(1))
+  Test.assertEqual(
+    "expected a time like 2026-12-22T16:30:00Z, found \"soon\"",
+    errorOf(Time.fromUnix(1), "\"soon\"")
+  )
+}
+
+errorsSayWhere[Test]() {
+  tree = Tree(value = 1, children = [])
+  Test.assertEqual("value: this field is missing", errorOf(tree, "{\"children\":[]}"))
+  Test.assertEqual(
+    "children[1].children[0].value: expected a whole number, found \"x\"",
+    errorOf(
+      tree,
+      "{\"value\":1,\"children\":[{\"value\":1,\"children\":[]},{\"value\":1,\"children\":[{\"value\":\"x\",\"children\":[]}]}]}"
+    )
+  )
+  Test.assertEqual("expected an object, found an array", errorOf(tree, "[]"))
+  Test.assertEqual("[1]: expected a string, found true", errorOf((1, "a"), "[1,true]"))
+  Test.assertEqual("the array has only 1 items", errorOf((1, "a"), "[1]"))
+  Test.assertEqual("expected 2 items, found 3", errorOf((1, "a"), "[1,\"a\",2]"))
+  Test.assertEqual(
+    "expected one of Free, PaidMonthly, PaidYearly, found \"Gold\"",
+    errorOf(Free, "\"Gold\"")
+  )
+  Test.assertEqual("expected one of Free, PaidMonthly, PaidYearly, found 1", errorOf(Free, "1"))
+  Test.assertEqual(
+    "Circle.radius: expected a number, found null",
+    errorOf(Dot, "{\"Circle\":{\"radius\":null}}")
+  )
+  Test.assertEqual("the variant Circle has fields, which are missing", errorOf(Dot, "\"Circle\""))
+  Test.assertEqual(
+    "expected an object with one field, one of Circle, Rect, Text, Dot",
+    errorOf(Dot, "{\"Circle\":{\"radius\":1},\"Text\":\"a\"}")
+  )
+  Test.assertEqual(
+    "expected a whole number, found \"${String.repeat("a", 40)}...\"",
+    errorOf(1, "\"${String.repeat("a", 41)}\"")
+  )
+}
+
+textThatIsNotJson[Test]() {
+  Foldable.forEach(
+    [
+      ("", "line 1, column 1: expected a value, found the end of the text"),
+      ("[1,\n 2,]", "line 2, column 4: expected a value, found ']'"),
+      ("[1 2]", "line 1, column 4: expected \",\" or \"]\", found '2'"),
+      ("{\"é\" 1}", "line 1, column 6: expected \":\", found '1'"),
+      ("{a:1}", "line 1, column 2: expected a name in quotes, found 'a'"),
+      ("{\"a\":1,}", "line 1, column 8: expected a name in quotes, found '}'"),
+      ("1 2", "line 1, column 3: expected the end of the text"),
+      ("01", "line 1, column 2: a number does not begin with 0"),
+      ("1.", "line 1, column 3: expected a digit, found the end of the text"),
+      ("1e999", "line 1, column 1: the number is too large"),
+      ("\"a\nb\"", "line 1, column 3: a control character in a string is written with \\"),
+      ("\"a", "line 1, column 3: expected the closing quote, found the end of the text"),
+      ("\"\\x\"", "line 1, column 3: expected one of \" \\ / b f n r t u after \\, found 'x'"),
+      ("\"\\u12\"", "line 1, column 4: expected four hexadecimal digits after \\u"),
+      ("nul", "line 1, column 1: expected a value, found 'n'")
+    ],
+    (one) -> {
+      (text, message) = one
+      Test.assertEqual(message, errorOf(JsonNull, text))
+    }
+  )
+}
+
+stringsAndEscapes[Test]() {
+  both("\"\\\"\\\\\\n\\t\\r\\u0001 é 😀\"", "\"\\\n\t\r\u{1} é 😀")
+  Test.assertEqual(
+    Ok("/\u{8}\u{c}é😀�!"),
+    try(() -> { Json.decode("\"\\/\\b\\f\\u00e9\\uD83D\\ude00\\ud83d!\"") })
+  )
+}
+
+nestingHasALimit[Test]() {
+  nested = (Int depth) -> String.repeat("[", depth) ++ String.repeat("]", depth)
+  Test.assertEqual("it decodes", errorOf(JsonNull, nested(512)))
+  Test.assertEqual("nested deeper than 512 levels", errorOf(JsonNull, nested(513)))
+  Test.assertEqual("nested deeper than 512 levels", errorOf(JsonNull, String.repeat("[", 1000000)))
+  Result<JsonError, Json> result = try(
+    () -> { Json.decodeWith(nested(3), JsonOptions(...Json.defaults, maxDepth = 2)) }
+  )
+  Test.assertEqual(Err(JsonTooDeep(limit = 2)), result)
+}
+
+anyValue[Test]() {
+  text = "{\"a\":[1,2.0,null,true,\"x\"],\"b\":{}}"
+  tree = JsonObject(
+    Map.fromArray(
+      [
+        ("a", JsonArray([JsonInt(1), JsonFloat(2.0), JsonNull, JsonBool(True), JsonString("x")])),
+        ("b", JsonObject(Empty.empty()))
+      ]
+    )
+  )
+  both(text, tree)
+  Test.assertEqual(
+    Ok(JsonObject(Map.fromArray([("a", JsonInt(2))]))),
+    try(() -> Json.decode("{\"a\":1,\"a\":2}"))
+  )
+}
+
+namesAndIndentation[Test]() {
+  Test.assertEqual(
+    ["created_at", "http_server", "user_id", "line2", "in_progress", "a", "already_snake"],
+    Functor.map(
+      ["createdAt", "HTTPServer", "userID", "line2", "InProgress", "A", "already_snake"],
+      Json.snakeCase
+    )
+  )
+  snake = JsonOptions(...Json.defaults, naming = Json.snakeCase, indent = 2)
+  text = """
+    {
+      "user_id": "1",
+      "nick_name": null,
+      "shapes": [
+        "dot"
+      ],
+      "plan": "paid_yearly",
+      "email": "a@b.c"
+    }
+    """
+  other = User(...user, nickName = None, shapes = [Dot], plan = PaidYearly)
+  Test.assertEqual(text, Json.encodeWith(other, snake))
+  Test.assertEqual(Ok(other), try(() -> Json.decodeWith(text, snake)))
+  Test.assertEqual("[]", Json.encodeWith(JsonArray([]), snake))
+}
+
+variantsAsAField[Test]() {
+  tagged = JsonOptions(...Json.defaults, variants = VariantAsField(name = "type"))
+  text = "[{\"type\":\"Circle\",\"radius\":1.0},{\"type\":\"Text\",\"value\":\"hi\"},{\"type\":\"Dot\"}]"
+  shapes = [Circle(radius = 1.0), Text("hi"), Dot]
+  Test.assertEqual(text, Json.encodeWith(shapes, tagged))
+  Test.assertEqual(Ok(shapes), try(() -> Json.decodeWith(text, tagged)))
+  Test.assertEqual("\"Free\"", Json.encodeWith(Free, tagged))
+  Test.assertEqual(Ok(Free), try(() -> Json.decodeWith("\"Free\"", tagged)))
+  wrong = (String other) -> {
+    Result<JsonError, Shape> result = try(() -> Json.decodeWith(other, tagged))
+    result
+  }
+  Test.assertEqual(Err(JsonMismatch(path = "type", message = "this field is missing")), wrong("{}"))
+  Test.assertEqual(
+    Err(JsonMismatch(path = "value", message = "this field is missing")),
+    wrong("{\"type\":\"Text\"}")
+  )
+}
+
+secretsAreReadAndNotShown[Test]() {
+  Result<JsonError, Secret<String>> result = try(() -> Json.decode("\"hunter2\""))
+  Test.assertEqual(Ok("hunter2"), Functor.map(result, (token) -> expose(token)))
+  Test.assertEqual(
+    "token: this secret does not have the expected form",
+    errorOf((token = secret("")), "{\"token\":12345}")
+  )
+}
+
+// Any JSON value without NaN and infinities.
+type Any(Json)
+
+Test.Generator<Json> anyJson(Int depth) {
+  Monad.flatMap(Test.between(0, if depth > 0 { 7 } else { 5 }), (kind) -> match kind {
+    0 -> Applicative.pure(JsonNull),
+    1 -> Functor.map(Arbitrary.generator(), JsonBool),
+    2 -> Functor.map(Arbitrary.generator(), JsonInt),
+    3 -> Functor.map(
+      Arbitrary.generator(),
+      (number) -> { JsonFloat(if number - number == 0.0 { number } else { 0.5 }) }
+    ),
+    4 -> Functor.map(Arbitrary.generator(), JsonString),
+    5 -> Functor.map(few(anyJson(depth - 1)), JsonArray),
+    else -> Functor.map(few(named(anyJson(depth - 1))), (pairs) -> JsonObject(Map.fromArray(pairs)))
+  })
+}
+
+Test.Generator<Array<a>> few(Test.Generator<a> item) {
+  Functor.map(Test.arrayOf(item), (items) -> Array.slice(items, 0, 4))
+}
+
+Test.Generator<(String, a)> named(Test.Generator<a> value) {
+  Monad.flatMap(Arbitrary.generator(), (name) -> Functor.map(value, (item) -> (name, item)))
+}
+
+instance Arbitrary<Any> {
+  generator() { Functor.map(anyJson(3), Any) }
+}
+
+whatIsWrittenIsRead[Test]() {
+  Test.forAllWith(300, (Any any) -> {
+    Any(value) = any
+    Foldable.forEach([0, 3], (indent) -> {
+      text = Json.encodeWith(value, JsonOptions(...Json.defaults, indent))
+      Test.assertEqual(Ok(value), try(() -> Json.decode(text)))
+    })
+  })
+}
+
+textIsReadBack[Test]() {
+  Test.forAll(
+    (String text) -> Test.assertEqual(Ok(text), try(() -> Json.decode(Json.encode(text))))
+  )
+}
+
+keysOfEveryInteger[Test]() {
+  Test.forAll((Array<(Int8, Int)> entries) -> {
+    map = Map.fromArray(entries)
+    Test.assertEqual(Ok(map), try(() -> Json.decode(Json.encode(map))))
+  })
+  Option<Int8> none = JsonKey.fromKey("200")
+  Test.assertEqual(None, none)
+}

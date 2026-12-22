@@ -31,6 +31,7 @@ type frontend interface {
 	Runtime() []emit.File
 	Main(entryModule string, opt emit.Options) (emit.File, error)
 	TestMain(modules []*core.Module, opt emit.Options) (emit.File, error)
+	BenchMain(modules []*core.Module, opt emit.Options) (emit.File, error)
 	// EmitProgram optimizes a whole program and returns its package and its
 	// entry package or test runner.
 	EmitProgram(mods []*core.Module, cfg opt.Config, o emit.Options) ([]emit.File, error)
@@ -62,6 +63,9 @@ func (realFrontend) Main(entry string, opt emit.Options) (emit.File, error) {
 func (realFrontend) TestMain(ms []*core.Module, opt emit.Options) (emit.File, error) {
 	return emit.TestMain(ms, opt)
 }
+func (realFrontend) BenchMain(ms []*core.Module, opt emit.Options) (emit.File, error) {
+	return emit.BenchMain(ms, opt)
+}
 
 func (realFrontend) EmitProgram(mods []*core.Module, cfg opt.Config, o emit.Options) ([]emit.File, error) {
 	m, err := opt.Program(mods, cfg)
@@ -75,6 +79,8 @@ func (realFrontend) EmitProgram(mods []*core.Module, cfg opt.Config, o emit.Opti
 	var main emit.File
 	if cfg.Entry != "" {
 		main, err = emit.WholeMain(m, cfg.Entry, o)
+	} else if len(cfg.Benches) > 0 {
+		main, err = emit.BenchMain([]*core.Module{m}, o)
 	} else {
 		main, err = emit.TestMain([]*core.Module{m}, o)
 	}

@@ -1,0 +1,9 @@
+// An effect that does not exist, in a visible signature.
+
+f[Nope]() {
+  ()
+}
+
+main() {
+  ()
+}

@@ -1,0 +1,276 @@
+// Channels, select, and channels that come from Go or go there.
+
+import Std.Chan (Chan, Sink, Source)
+import Std.Go
+import Std.Task
+import Std.Time
+import go "example.org/t/help" as Help
+
+// A type that is a channel in another way: its instances wrap one.
+type Mailbox<a>(Chan<a> inside, Int size)
+
+instance Source<Mailbox> {
+  receiving(mailbox) {
+    Source.receiving(mailbox.inside)
+  }
+}
+
+instance Sink<Mailbox> {
+  sending(mailbox) {
+    Sink.sending(mailbox.inside)
+  }
+}
+
+Array<Int> numbers(Int n) {
+  go = (k, items) -> if k == n { items } else { go(k + 1, items ++ [k]) }
+  go(0, [])
+}
+
+Int sum(Array<Int> items) {
+  Foldable.fold(items, 0, (a, b) -> a + b)
+}
+
+handsOver[Async, Test]() {
+  c = Chan.make(0)
+  Task.scope(() -> {
+    _ = Task.spawn(() -> Test.assertEqual([True, True], [Chan.send(c, "a"), Chan.send(c, "b")]))
+    Test.assertEqual([Some("a"), Some("b")], [Chan.receive(c), Chan.receive(c)])
+  })
+}
+
+closing[Async, Test]() {
+  c = Chan.make(2)
+  Test.assertEqual(True, Chan.send(c, 1))
+  Test.assertEqual(True, Chan.send(c, 2))
+  Chan.close(c)
+  Chan.close(c)
+  Test.assertEqual(False, Chan.send(c, 3))
+  Test.assertEqual([Some(1), Some(2), None, None], [Chan.receive(c), Chan.receive(c), Chan.receive(c), Chan.receive(c)])
+}
+
+negativeCapacity[Async, Test]() {
+  c = Chan.make(-3)
+  Task.scope(() -> {
+    _ = Task.spawn(() -> Chan.send(c, ()))
+    Test.assertEqual(Some(()), Chan.receive(c))
+  })
+}
+
+// Senders that wait when the channel is closed are told that nothing was
+// sent.
+closeWhileSending[Async, Test]() {
+  _ = Task.all(numbers(200), 4, (_) -> {
+    c = Chan.make(0)
+    sent = Task.scope(() -> {
+      senders = Task.spawn(() -> Task.all(numbers(4), 4, (i) -> if Chan.send(c, i) { 1 } else { 0 }))
+      got = Chan.receive(c)
+      Chan.close(c)
+      rest = count(c)
+      Test.assertEqual(sum(Task.await(senders)), rest + (match got { Some(_) -> 1, None -> 0 }))
+    })
+    sent
+  })
+  ()
+}
+
+Int count[Async](Chan<a> c) {
+  go = (n) -> match Chan.receive(c) { Some(_) -> go(n + 1), None -> n }
+  go(0)
+}
+
+// Every value arrives once, whoever takes it.
+producersAndConsumers[Async, Test]() {
+  c = Chan.make(3)
+  (_, total) = runState(0, () -> Task.scope(() -> {
+    _ = Task.spawn(() -> {
+      _ = Task.all(numbers(8), 8, (p) -> Task.all(numbers(100), 1, (i) -> Chan.send(c, p * 100 + i)))
+      Chan.close(c)
+    })
+    _ = Task.all(numbers(5), 5, (_) -> Chan.forEach(c, (v) -> State.update((n) -> n + v)))
+    ()
+  }))
+  Test.assertEqual(sum(numbers(800)), total)
+}
+
+selecting[Async, Test]() {
+  a = Chan.make(1)
+  b = Chan.make(1)
+  pick = () -> Chan.select([Chan.onReceive(a, (v) -> ("a", v)), Chan.onReceive(b, (v) -> ("b", v))])
+  _ = Chan.send(b, 5)
+  Test.assertEqual(("b", Some(5)), pick())
+  _ = Chan.send(a, 6)
+  Test.assertEqual(("a", Some(6)), pick())
+  Chan.close(a)
+  Test.assertEqual(("a", None), pick())
+  c = Chan.make(1)
+  Test.assertEqual("sent True", Chan.select([Chan.onSend(c, 1, (ok) -> "sent " ++ Show.show(ok)), Chan.onReceive(b, (_) -> "received")]))
+  Chan.close(c)
+  Test.assertEqual("sent False", Chan.select([Chan.onReceive(b, (_) -> "received"), Chan.onSend(c, 2, (ok) -> "sent " ++ Show.show(ok))]))
+}
+
+selectWaits[Async, Test]() {
+  a = Chan.make(0)
+  b = Chan.make(0)
+  Task.scope(() -> {
+    _ = Task.spawn(() -> {
+      Task.sleep(Time.milliseconds(3))
+      Chan.send(a, "late")
+    })
+    Test.assertEqual(Some("late"), Chan.select([Chan.onReceive(b, (v) -> v), Chan.onReceive(a, (v) -> v)]))
+  })
+}
+
+// A select that waits to send notices that its channel is closed.
+selectAndClose[Async, Test]() {
+  results = Task.all(numbers(100), 8, (_) -> {
+    a = Chan.make(0)
+    b = Chan.make(0)
+    Task.scope(() -> {
+      _ = Task.spawn(() -> Chan.close(a))
+      Chan.select([Chan.onSend(a, 1, (ok) -> ok), Chan.onSend(b, 1, (ok) -> ok)])
+    })
+  })
+  Test.assertEqual(Task.all(numbers(100), 1, (_) -> False), results)
+}
+
+// Several can go ahead: each is chosen at times.
+selectIsFair[Async, Test]() {
+  a = Chan.make(0)
+  b = Chan.make(0)
+  Chan.close(a)
+  Chan.close(b)
+  picks = Task.all(numbers(200), 1, (_) -> Chan.select([Chan.onReceive(a, (_) -> 1), Chan.onReceive(b, (_) -> 0)]))
+  Test.assert(sum(picks) > 20)
+  Test.assert(sum(picks) < 180)
+}
+
+oneSide[Async, Test]() {
+  c = Chan.make(1)
+  _ = Chan.send(Sink.sending(c), "x")
+  Test.assertEqual(Some("x"), Chan.receive(Source.receiving(c)))
+  Chan.close(Sink.sending(c))
+  Test.assertEqual(None, Chan.receive(Source.receiving(Source.receiving(c))))
+}
+
+// Through instances of a type of the program, where elements are boxed.
+Bool relay[Async, Source<c>, Sink<d>](c<a> from, d<a> to) {
+  match Chan.receive(from) {
+    Some(value) -> Chan.send(to, value),
+    None -> False
+  }
+}
+
+mailboxes[Async, Test]() {
+  a = Mailbox(inside = Chan.make(2), size = 2)
+  b = Chan.make(2)
+  _ = Chan.send(a, 41)
+  Test.assertEqual(True, relay(a, b))
+  Test.assertEqual(True, relay(b, a))
+  Test.assertEqual(Some(41), Chan.receive(a))
+  Test.assertEqual(41, Chan.select([Chan.onSend(a, 1, (_) -> 41)]))
+  Test.assertEqual(Some(1), Chan.select([Chan.onReceive(a, (v) -> v)]))
+  _ = Chan.send(b, 7)
+  Chan.close(a)
+  Test.assertEqual(False, relay(b, a))
+  Test.assertEqual(None, Chan.receive(a.inside))
+}
+
+// Code that knows a channel only as Chan<a> with an unknown a: the arm of an
+// operation with a type of its own.
+effect Post {
+  Option<a> swap(Chan<a> c, a value)
+}
+
+boxedOperations[Async, Test]() {
+  match (() -> {
+    ints = Chan.make(1)
+    pairs = Chan.make(1)
+    Test.assertEqual(Some(3), Post.swap(ints, 3))
+    Test.assertEqual(Some((1, "x")), Post.swap(pairs, (1, "x")))
+    _ = Chan.send(ints, 9)
+    Test.assertEqual(Some(9), Chan.receive(ints))
+  })() {
+    Post.swap(c, value) -> {
+      _ = Chan.send(c, value)
+      got = Chan.select([Chan.onReceive(c, (v) -> v)])
+      match got {
+        Some(v) -> {
+          _ = Chan.select([Chan.onSend(c, v, (ok) -> ok)])
+          Chan.receive(c)
+        },
+        None -> None
+      }
+    }
+  }
+}
+
+channelsOfChannels[Async, Test]() {
+  outer = Chan.make(1)
+  inner = Chan.make(1)
+  _ = Chan.send(outer, inner)
+  _ = Chan.send(inner, "deep")
+  Test.assertEqual(Some("deep"), match Chan.receive(outer) { Some(c) -> Chan.receive(c), None -> None })
+}
+
+fromGo[Async, Go, Test]() {
+  c = Help.Count(4)
+  (_, total) = runState(0, () -> Chan.forEach(c, (v) -> State.update((n) -> n + Go.toInt(v))))
+  Test.assertEqual(6, total)
+  Test.assertEqual(None, Chan.receive(c))
+  // Closed by Go.
+  Test.assertEqual(False, Chan.send(Help.Closed(), 1))
+}
+
+toGo[Async, Go, Test]() {
+  c = Chan.make(0)
+  total = Task.scope(() -> {
+    _ = Task.spawn(() -> {
+      _ = Task.all(numbers(10), 3, (i) -> Chan.send(c, i))
+      Chan.close(c)
+    })
+    Help.Sum(c)
+  })
+  Test.assertEqual(45, total)
+  words = Chan.make(2)
+  Help.Feed(words)
+  Test.assertEqual([Some("a"), Some("b")], [Chan.receive(words), Chan.receive(words)])
+}
+
+channelsInsideGoValues[Async, Go, Test]() {
+  Test.assertEqual([True, True], Functor.map(Go.sliceToArray(Help.Channels()), (c) -> Chan.send(c, "x")))
+  Test.assertEqual(Some(0), match Chan.receive(Help.Nested()) {
+    Some(c) -> match Chan.receive(c) { Some(v) -> Some(Go.toInt(v)), None -> None },
+    None -> None
+  })
+  c = Help.Buffered(1)
+  Test.assertEqual(True, Chan.send(c, "x"))
+  Test.assertEqual(Some("x"), Chan.receive(c))
+  ticker = Help.Ticks()
+  Test.assertEqual(True, match Chan.receive(ticker.C) { Some(_) -> True, None -> False })
+  ticker.Stop()
+}
+
+// A nil channel, like the Done of a context that nobody cancels, never has
+// anything.
+neverReady[Async, Go, Test]() {
+  Test.assertEqual(None, Task.timeout(Time.milliseconds(5), () -> Chan.receive(Help.Never())))
+  Test.assertEqual("other", Chan.select([Chan.onReceive(Help.Never(), (_) -> "never"), Chan.onSend(Help.Buffered(1), "x", (_) -> "other")]))
+}
+
+// The elements are any in Go.
+dynamicElements[Async, Go, Test]() {
+  Test.assertEqual(True, match Chan.receive(Help.Any()) { Some(_) -> True, None -> False })
+}
+
+// Go's rune is a type of its own in Kelp.
+characters[Async, Go, Test]() {
+  (_, text) = runState("", () -> Chan.forEach(Help.Runes("añ"), (c) -> State.update((s) -> s ++ "${c}")))
+  Test.assertEqual("'a''ñ'", text)
+  c = Chan.make(1)
+  Help.FeedRunes(c)
+  Test.assertEqual(Some('é'), Chan.receive(c))
+  Test.assertEqual(Some('é'), {
+    _ = Chan.send(c, 'é')
+    Chan.select([Chan.onReceive(c, (v) -> v)])
+  })
+}

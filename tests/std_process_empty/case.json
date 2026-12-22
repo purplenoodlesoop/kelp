@@ -1,0 +1,10 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "[]\nNone\nNone\n\"\"\n\n",
+    "stderr": "",
+    "diagnostics": []
+  },
+  "stdin": ""
+}

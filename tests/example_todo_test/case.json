@@ -1,0 +1,76 @@
+{
+  "project": "examples/todo",
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Tests",
+        "test": "addingGivesTheNextNumber",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "aNumberIsNotUsedAgainWhileAHigherOneExists",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "doneMarksWithTheTimeAndOnlyOnce",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "aMissingTaskIsReported",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "anEmptyTitleIsRefused",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "theListShowsOpenTasksByDay",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "aTaskIsOverdueOnlyAfterItsDay",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "clearingRemovesOnlyWhatIsDone",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "commandLinesThatAreNotUnderstood",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "savedTasksAreReadBack",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "aDamagedLineIsNamed",
+        "pure": true,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

@@ -15,39 +15,6 @@ import (
 // Go's; division and remainder truncate toward zero and an integer
 // division by zero panics, as in Go.
 
-// N_Std_Prelude_runState is the native State<s> handler: it runs action with
-// a cell and returns its result with the final value. state is the text of S
-// (see Push).
-//
-// Each operation is atomic because nothing else can run between its parts:
-// there are no tasks yet, and a function passed to Go cannot require State.
-// Once either exists, the cell must become an atomic pointer that update and
-// modify replace by compare-and-swap, running change again on a collision
-// (SPEC.md section 15, "State").
-func N_Std_Prelude_runState[S, A any](ctx *Ctx, state string, initial S, action func(*Ctx) A) struct {
-	F0 A
-	F1 S
-} {
-	cell := initial
-	h := &H_State[S]{
-		O_get:    func() S { return cell },
-		O_update: func(change func(S) S) struct{} { cell = change(cell); return struct{}{} },
-		O_modify: func(change func(S) struct {
-			F0 any
-			F1 S
-		}) any {
-			r := change(cell)
-			cell = r.F1
-			return r.F0
-		},
-	}
-	r := action(Push(ctx, "Std.Prelude.State", state, h))
-	return struct {
-		F0 A
-		F1 S
-	}{r, cell}
-}
-
 func cmp[T int32 | int64 | float64 | string](a, b T) int64 {
 	switch {
 	case a < b:
@@ -176,15 +143,6 @@ func N_Std_Prelude_unreachable[A any](at Span, message string) A {
 	panic(&Error{Msg: message, At: at})
 }
 
-// N_Std_Prelude_using releases what it acquired however use ends: a defer
-// also runs while an abort or a crash unwinds. An abort or a crash of release
-// itself takes the place of the one under way.
-func N_Std_Prelude_using[A, B any](ctx *Ctx, acquire func(*Ctx) A, release func(*Ctx, A) struct{}, use func(*Ctx, A) B) B {
-	a := acquire(ctx)
-	defer release(ctx, a)
-	return use(ctx, a)
-}
-
 // N_Std_Prelude__once is what a Lazy holds. A computation that crashes is
 // run again by the next force. No Kelp program can make a lazy value that
 // needs itself, since only functions can refer to themselves, so waiting for
@@ -218,7 +176,10 @@ func mix(x uint64) uint64 {
 	return x ^ x>>31
 }
 
-func N_Std_Prelude__intHash(a, seed int64) int64 { return int64(mix(uint64(a) ^ mix(uint64(seed)))) }
+func N_Std_Prelude__intHash(a, seed int64) int64 {
+	// The product keeps hash(1, 2) and hash(2, 1) apart.
+	return int64(mix(uint64(a) ^ uint64(seed)*0xa0761d6478bd642f))
+}
 
 func N_Std_Prelude__int32Hash(a int32, seed int64) int64 {
 	return N_Std_Prelude__intHash(int64(a), seed)

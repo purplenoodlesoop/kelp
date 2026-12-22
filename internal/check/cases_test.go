@@ -45,6 +45,7 @@ func TestCaseSources(t *testing.T) {
 			var tc struct {
 				Project string
 				Command string
+				NeedsC  bool
 				Lib     string
 				Want    struct {
 					Diagnostics []struct {
@@ -57,6 +58,9 @@ func TestCaseSources(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, d := range tc.Want.Diagnostics {
+				if d.File == "kelp.facts" {
+					t.Skip("the driver checks kelp.facts")
+				}
 				if d.Code < "E0100" {
 					t.Skipf("expects %s of the driver", d.Code)
 				}
@@ -69,6 +73,27 @@ func TestCaseSources(t *testing.T) {
 			}
 			if tc.Project != "" {
 				dir = filepath.Join(root, tc.Project)
+			}
+			importer := importer
+			if gos, _ := filepath.Glob(filepath.Join(dir, "*", "*.go")); len(gos) > 0 && tc.Project == "" {
+				// The case has Go packages of its own, in the module the
+				// end-to-end harness gives it.
+				proj := t.TempDir()
+				if err := os.CopyFS(proj, os.DirFS(dir)); err != nil {
+					t.Fatal(err)
+				}
+				mod := "module example.org/e2e/" + filepath.Base(dir) + "\n\ngo 1.23\n"
+				if err := os.WriteFile(filepath.Join(proj, "go.mod"), []byte(mod), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				env := os.Environ()
+				if tc.NeedsC {
+					if _, err := exec.LookPath("cc"); err != nil && os.Getenv("KELP_E2E_CC") != "required" {
+						t.Skip("no C compiler on PATH")
+					}
+					env = append(env, "CGO_ENABLED=1")
+				}
+				importer = goimport.New(goimport.Config{Dir: proj, Env: env})
 			}
 			got := checkDir(t, dir, importer, tc.Command != "check" && tc.Command != "test")
 			if len(got) != len(tc.Want.Diagnostics) {

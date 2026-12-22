@@ -108,9 +108,21 @@ func (v *verifier) same(x any, what string, got, want types.Type) {
 		v.fail(x, "%s has no type", what)
 	}
 	g, w := canonical(got), canonical(want)
-	if typeKey(g) != typeKey(w) {
+	if typeKey(g) != typeKey(w) && !goAssigns(g, w) {
 		v.fail(x, "%s has type %s, not %s", what, types.TypeString(g), types.TypeString(w))
 	}
+}
+
+// goAssigns reports whether a Go value of type got may be where want is
+// expected without a conversion, as a pointer where an interface is: the
+// checker leaves that to Go, whose compiler checks it again.
+func goAssigns(got, want types.Type) bool {
+	isGo := func(t types.Type) bool {
+		h, ok := types.HeadName(t)
+		_, pkg := h.GoPackage()
+		return ok && (pkg || h.IsGoExact() || h.Module == types.GoModule)
+	}
+	return isGo(got) && isGo(want)
 }
 
 // fits is same for a reference to a function, whose requirements the checker
@@ -211,7 +223,7 @@ func (v *verifier) instance(in *core.Instance) {
 	if class == nil {
 		v.fail(nil, "no class")
 	}
-	if len(in.Methods) != len(class.Methods) || len(in.Supers) != len(class.Supers) {
+	if in.Derived == nil && len(in.Methods) != len(class.Methods) || len(in.Supers) != len(class.Supers) {
 		v.fail(nil, "its methods or superclasses are not those of the class")
 	}
 	v.withDicts(in.Context, func() {
@@ -230,6 +242,7 @@ func (v *verifier) instance(in *core.Instance) {
 
 func (v *verifier) dict(x any, d core.Dict) {
 	switch d := d.(type) {
+	case *core.DictKnown:
 	case *core.DictRef:
 		if !v.dicts[d.Var] {
 			v.fail(x, "the dictionary %s is not in scope", d.Var.Name)
@@ -365,6 +378,24 @@ func (v *verifier) expr(x core.Expr) {
 	case *core.GoRead:
 		if x.Recv != nil {
 			v.expr(x.Recv)
+		}
+	case *core.GoBuild:
+		if x.Base != nil {
+			v.expr(x.Base)
+		}
+		for _, f := range x.Fields {
+			v.expr(f.Value)
+		}
+	case *core.Checkpoint:
+		v.same(x, "the checkpoint", types.Unit, t)
+	case *core.CaseView:
+		v.expr(x.Fields)
+	case *core.CaseSwitch:
+		v.expr(x.View)
+		for _, a := range x.Arms {
+			v.bind(x, a.Var)
+			v.sub(a.Body, "the arm", t)
+			v.leave(a.Var)
 		}
 	case *core.Construct:
 		d := v.data[x.Data]

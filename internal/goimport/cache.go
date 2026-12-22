@@ -43,7 +43,7 @@ import (
 
 // cacheSchema changes whenever the entry format or the translation rules
 // change.
-const cacheSchema = "goimport-cache-2-numbers"
+const cacheSchema = "async-goimport-cache-4"
 
 // cacheDir decides where the cache lives: Config.CacheDir, else
 // $KELP_GOIMPORT_CACHE, else <user cache dir>/kelp/goimport. "off" (or
@@ -157,13 +157,8 @@ func (r *Real) fingerprint() string {
 		return ""
 	}
 	h.add("go", id)
-	goroot, _ := lookupEnv(r.env, "GOROOT")
-	if goroot == "" {
-		if resolved, err := filepath.EvalSymlinks(gobin); err == nil {
-			goroot = filepath.Dir(filepath.Dir(resolved))
-		}
-	}
-	h.add("goroot", goroot, fileContent(filepath.Join(goroot, "VERSION")))
+	root := goroot(r.env)
+	h.add("goroot", root, fileContent(filepath.Join(root, "VERSION")))
 
 	var vars []string
 	for _, kv := range r.env {
@@ -290,7 +285,7 @@ func (r *Real) validators(root *packages.Package) ([]validator, bool) {
 			}
 			return
 		}
-		if usesCgo(p) {
+		if usesCgo(p) && !r.cfg.CacheCgo {
 			ok = false
 			return
 		}
@@ -347,7 +342,8 @@ func (r *Real) entryPath(fp, path string) string {
 
 // cacheGet returns the cached description of path, or nil.
 func (r *Real) cacheGet(fp, path string) *pkgDesc {
-	data, err := os.ReadFile(r.entryPath(fp, path))
+	file := r.entryPath(fp, path)
+	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil
 	}
@@ -360,6 +356,7 @@ func (r *Real) cacheGet(fp, path string) *pkgDesc {
 			return nil
 		}
 	}
+	used(file)
 	return e.Desc
 }
 

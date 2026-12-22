@@ -48,6 +48,10 @@ func equal(a, b reflect.Value) bool {
 		if !b.Type().Implements(variantType) {
 			return false
 		}
+		if ac, ok := contentsOf(t, a.Interface().(Variant)); ok {
+			bc, ok := contentsOf(b.Type(), b.Interface().(Variant))
+			return ok && equalContents(ac, bc)
+		}
 		an, _, af := a.Interface().(Variant).KelpVariant()
 		bn, _, bf := b.Interface().(Variant).KelpVariant()
 		if an != bn || len(af) != len(bf) {
@@ -123,7 +127,8 @@ func Show(v any) string {
 // isSecret reports whether t is the prelude's Secret, which a failed test
 // must not print either.
 func isSecret(t reflect.Type) bool {
-	return strings.HasPrefix(t.Name(), "A_Secret[") && strings.HasSuffix(t.PkgPath(), "/Std/Prelude")
+	module, name := stdType(t)
+	return module == "Prelude" && name == "Secret"
 }
 
 func show(b *strings.Builder, v reflect.Value) {
@@ -148,6 +153,10 @@ func show(b *strings.Builder, v reflect.Value) {
 		return
 	}
 	if t.Implements(variantType) {
+		if c, ok := contentsOf(t, v.Interface().(Variant)); ok {
+			showContents(b, c)
+			return
+		}
 		name, labels, fields := v.Interface().(Variant).KelpVariant()
 		b.WriteString(name)
 		if len(fields) > 0 {

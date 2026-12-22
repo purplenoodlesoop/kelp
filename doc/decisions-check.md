@@ -71,7 +71,10 @@ specification. `internal/emit` does not compile until it does.
 - A handling `match` adds the handled effects in front of the context row for its scrutinee; operation arms run in the context row. An operation's own type variables (the `a` of `a raise(e error)`) are rigid in its arm.
 - "Must `abort`" is read strictly: the arm's body, or each branch of its `if` or `match`, is written as `abort`. A call that never returns, such as `fail`, does not count.
 - A handler's unknown type arguments are held until they are decided: after the matched expression when it has a single effect of that name, otherwise after the arms (`fitHandler`). Until then, an effect that could reach the handler waits.
-- A lambda passed for a Go callback is checked with `[Go]` as its row, so an effect performed inside it is reported where it is performed; a named function is accepted when its row is included in `[Go]`.
+- What a function passed to Go performs is worked out from its body, so that only one that requires `Async` opens a scope. What it requires beyond `Go`, `Async` and the `Fail<Go.Error>` of a callback that returns an error is included in the row of the function that hands it over; an effect missing there is reported where it is performed.
+- A call of a Go function that takes a context first requires `Async`.
+- A function passed to Go may leave out a context that Go passes first, `(network, address) -> ...` for `func(ctx, network, address)`. The scope of the call is tied to it all the same, and a Go function read as a value has it left out already, so `Transport(DialContext = dialer.DialContext)` fits.
+- A channel whose element type is not known yet may be passed to Go as either of its sides.
 - "Effect not handled" (E0400) carries the declaration's requirements as a related span and a fix that adds the effect to them.
 
 ## Effect rows
@@ -149,9 +152,30 @@ specification. `internal/emit` does not compile until it does.
 - A type test needs a value of a Go interface type (E0456 otherwise). A type that is not an interface must have the methods of the value's type, or it could never be there; Go rejects such a test too. An arm for a type that an interface tested before covers is unreachable.
 - A type test for `Int` finds Go's `int64`, and `Go.Int` finds `int`, as inside slices and maps: the value is held as Go holds it.
 
-## Not built yet
+## Go values
 
-These parse and are reported as E0221, "part of the language but not built
-yet": creating a Go struct or interface, converting to a Go type that is not a
-number type and `P.T(...value, Field = x)`; and the types of derivation with their
-labels.
+- A type expected of a call is handed to it before its arguments are checked (`hinted`), only where it is a Go type or holds a Go form. So `Go.ptr(5)` is a pointer to a Go `int` where a `*int` is wanted, and `Go.arrayToSlice([f])` a slice of Go functions.
+- A Kelp function, record or `Go.Array` and the exact Go form of the same type convert into each other where a value of one meets the type of the other (`fits`). A value of a named func type can be called, and given where a Kelp function is expected.
+- `Go.nil` is accepted as an argument of a Go call, as a field given to `P.T(...)` or `Go.update`, in the branches of an `if`, `match` or block written there, and as a result (or part of a tuple result) of a function handed to Go. Elsewhere it is E0512.
+- `Go.optional` makes an Option of every result of the call that can be nil in Go, slices, maps and errors included. On a member that the facts call nullable it changes nothing.
+- `Go.update`, `Go.nil` and `Go.optional` are compiled by the checker (`types.GoSpecials`), so they have no native and cannot be used as values.
+- A call of a proved-pure Go function has no `Go` label. A function with slice or type parameters is pure for a call that gives it Kelp arrays and types of unchanging values.
+- `pointer.Field.Method()` with a method declared on the pointer runs on the field itself, as in Go. On a struct held by value a method that may write to it is E0515: the write would be lost. The purity analysis, or a fact, says which methods only read.
+- A field or variable whose struct type must not be copied reads as a pointer to it; `Go.ptr` and `Go.deref` at such a type are E0511.
+- A Go map's keys are strings, numbers, booleans, Go values Go can compare, and tuples and records of those. A declared Kelp type is refused, because Go would compare a large one by address.
+- A type argument that no use determines is E0305, as for Kelp's own. A call of a Go function or type may state them, `Reflect.TypeFor<Int>()`, all or the first ones, as in Go. `Name<...>(` after an upper-case name could mean nothing else, since comparisons do not chain. Kelp functions take none: a typed binding does it.
+- Generated code copies a Go container where the form of its items is not known. Wherever a write to such a copy could happen the program is refused, E0516; `check/gocopies.go` lists the places, and the emitter refuses what is left.
+- `Go.any(value)` makes a `Go.Any`, for slices and maps of them, and is the only way to: nothing becomes one by itself except as an argument or a field of type `any`.
+- A type test gives the value exactly the type written, with one exception: `Int` also finds a Go `int` and `UInt64` a `uint`, since libraries put those into `any`, and Kelp makes no difference between them in parameters and results. In a match that has an arm for `Go.Int` or `Go.UInt`, that arm gets them.
+- `Go.underlying` turns a value of a Go named type into the type it is made from. The checker compiles it.
+- `Go.Interface<(...)>` writes an unnamed Go interface as a record of its methods, and a record of functions given where one is expected makes it.
+
+## Derivation
+
+- `internal/check/derive.go`. A derived instance is a `core.Instance` with `Derived` set and no methods. Each module has its own of those it uses, once per class and type constructor; they are in no interface, so a type's module does not decide what is derived for it.
+- The requirements on the type's variables are found by solving the class for the view; every requirement that ends at a variable becomes one. Types that lead back to themselves are derived together: a use of an instance still being derived gets its arguments when the requirements of the whole group no longer grow. Nothing is reported while deriving; the error comes where the instance is used and names the first part that failed.
+- Going along the fields or variants does not count towards the depth limit of 64, so a type can have more of them than that.
+- A label is a `types.Con` in a module of its own (`types.LabelCon`), so labels are compared, sent through interfaces and printed as other types. `core.DictKnown` is the dictionary of `Known` for one.
+- `core.CaseView` and `core.CaseSwitch` stand for the nested `OtherCase` of a variant. Written out they would grow with the square of the number of variants.
+- Private classes that an instance requires are in the module's interface (`iface.Hidden`), because the requirement is solved where the instance is used.
+- `types.Field.External` carries an external name through `Each`. It is not part of the record type's identity: records that differ in it only are the same type, and the instance follows from the type as it is written where the class is used.

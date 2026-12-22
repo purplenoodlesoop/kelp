@@ -255,10 +255,19 @@ func (p *parser) typeArgs() []Type {
 	open := p.advance() // <
 	args := []Type{}
 	p.withSkip(true, func() {
-		p.commaList(Gt, canStartType, func() {
+		p.commaList(Gt, func(k Kind) bool { return k == Int || canStartType(k) }, func() {
 			if t := p.cur(); t.Kind == String && !strings.HasPrefix(t.Text, `"""`) {
 				p.advance()
 				args = append(args, &StringType{Loc: Loc{t.Span}, Value: decodeString(t.Text)})
+				return
+			}
+			if t := p.cur(); t.Kind == Int {
+				p.advance()
+				v, err := parseInt(t.Text)
+				if err != nil {
+					p.errorf(CodeBadNumber, t.Span, "integer literal %s does not fit in 64 bits", t.Text)
+				}
+				args = append(args, &SizeType{Loc: Loc{t.Span}, Value: v})
 				return
 			}
 			args = append(args, p.parseType())
@@ -417,6 +426,20 @@ func (p *parser) postfix(x Expr) Expr {
 		switch t := p.cur(); t.Kind {
 		case LParen:
 			x = p.parseCall(x)
+		case Lt:
+			// Type arguments, and not a comparison: comparisons do not chain, so
+			// "Name<...>(" means nothing else.
+			if end := p.argsEnd(p.pos); !endsUpper(x) || end < 0 || p.kindAt(end) != LParen {
+				return x
+			}
+			args := p.typeArgs()
+			if p.kind() != LParen {
+				return x
+			}
+			x = p.parseCall(x)
+			if c, ok := x.(*Call); ok {
+				c.TypeArgs = args
+			}
 		case Dot:
 			p.advance()
 			n := p.cur()
@@ -435,6 +458,18 @@ func (p *parser) postfix(x Expr) Expr {
 			return x
 		}
 	}
+}
+
+// endsUpper reports whether x is a name, or a selection, whose last part is
+// upper-case.
+func endsUpper(x Expr) bool {
+	switch x := x.(type) {
+	case *Ident:
+		return x.Name.IsUpper()
+	case *Select:
+		return IsUpperName(x.Name)
+	}
+	return false
 }
 
 // argList parses the items of a call or of a product: "...value", "name =

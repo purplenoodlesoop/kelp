@@ -1,0 +1,147 @@
+// Generic Go functions and types, fixed-size arrays, unnamed structs and
+// interfaces, and types that their package does not export.
+
+import Std.Bytes
+import Std.Go
+import go "example.org/e2e/go_generics/goside" as Side
+import go "maps" as Maps
+import go "reflect" as Reflect
+import go "slices" as Slices
+import go "strings" as Strings
+import go "sync/atomic" as Atomic
+import go "time" as Time
+
+functions[Test, Go]() {
+  names = Go.arrayToSlice(["b", "c", "a"])
+  copy = Slices.Clone(names)
+  Slices.Sort(copy)
+  Test.assertEqual(["a", "b", "c"], Go.sliceToArray(copy))
+  Test.assertEqual(["b", "c", "a"], Go.sliceToArray(names))
+  Test.assertEqual(True, Slices.Contains(names, "c"))
+  Test.assertEqual(2, Slices.Index(names, "a"))
+  ages = Go.arrayToMap([("ann", 3), ("bob", 5)])
+  keys = Slices.Collect(Maps.Keys(ages))
+  Slices.Sort(keys)
+  Test.assertEqual(["ann", "bob"], Go.sliceToArray(keys))
+  Test.assertEqual(3, Slices.IndexFunc(Go.arrayToSlice([1, 2, 3, 40]), (n) -> n > 9))
+}
+
+type User(String name, Int age)
+
+ofKelpTypes[Test, Go]() {
+  users = Go.arrayToSlice([User(name = "ann", age = 30), User(name = "bob", age = 20)])
+  Slices.SortFunc(users, (a, b) -> a.age - b.age)
+  Test.assertEqual(["bob", "ann"], Functor.map(Go.sliceToArray(users), (u) -> u.name))
+  Go.Ptr<Side.Stack<User>> stack = Side.New(1)
+  Test.assertEqual(True, stack.Push(User(name = "x", age = 1)))
+  Test.assertEqual(False, stack.Push(User(name = "y", age = 2)))
+  (user, found) = stack.Pop()
+  Test.assertEqual((User(name = "x", age = 1), True), (user, found))
+}
+
+types[Test, Go]() {
+  stack = Go.ptr(Side.Stack(Items = Go.arrayToSlice(["a", "b"]), Limit = 3))
+  Test.assertEqual(True, stack.Push("c"))
+  texts = Strings.Builder() |> Go.ptr
+  Test.assertEqual("fine", match try(
+    () -> stack.Each((i, x) -> {
+      _ = texts.WriteString(Show.show(i) ++ x)
+      ()
+    })
+  ) {
+    Ok(()) -> "fine",
+    Err(e) -> Go.errorMessage(e)
+  })
+  Test.assertEqual("0a1b2c", texts.String())
+  Go.Ptr<Atomic.Pointer<User>> cell = Atomic.Pointer()
+  Test.assertEqual(None, Functor.map(Go.optional(cell.Load()), (p) -> Go.deref(p).name))
+  cell.Store(Go.ptr(User(name = "z", age = 0)))
+  Test.assertEqual(Some("z"), Functor.map(Go.optional(cell.Load()), (p) -> Go.deref(p).name))
+}
+
+interfaces[Test, Go]() {
+  source = Side.Source(
+    Get = (key) -> ("value of " ++ key, True),
+    Keys = () -> Go.arrayToSlice(["k1", "k3", "k2"])
+  )
+  Test.assertEqual(("value of k3", True), Side.Largest(source))
+}
+
+arrays[Test, Go]() {
+  dims = Go.arrayToFixed(Functor.map([5, 6], Go.fromInt))
+  moved = Side.Shift((X = 1, Y = 2), dims)
+  Test.assertEqual((X = 6, Y = 8), moved)
+  Test.assertEqual(0, Side.Origin().X)
+  Go.Ptr<Go.Array<Go.Int, 2>> pair = Go.ptr(dims)
+  Side.Flip(pair)
+  Test.assertEqual([6, 5], ints(Go.deref(pair)))
+}
+
+Array<Int> ints(Go.Array<Go.Int> items) {
+  Functor.map(Go.fixedToArray(items), Go.toInt)
+}
+
+structs[Test, Go]() {
+  rows = Go.sliceToArray(Side.Rows)
+  Test.assertEqual(["a", "b"], Functor.map(rows, (row) -> row.Name))
+  Test.assertEqual([[1, 2], [3, 4]], Functor.map(rows, (row) -> ints(row.Dims)))
+}
+
+unnamedInterfaces[Test, Go]() {
+  circle = Side.Circle(1)
+  circle.Grow(1)
+  Test.assertEqual(12, circle.Area())
+  Test.assertEqual(12, Side.Measure(circle))
+  Test.assertEqual(5, Side.Measure((Area = () -> 5)))
+  Go.Interface<(Int fn[Go]() Area)> seven = (Area = () -> 7)
+  Test.assertEqual(7, areaOf(seven))
+}
+
+Int areaOf[Go](Go.Interface<(Int fn[Go]() Area)> shape) {
+  shape.Area()
+}
+
+writtenTypeArguments[Test, Go]() {
+  Test.assertEqual("string", Reflect.TypeFor<String>().String())
+  Test.assertEqual("[]int", Reflect.TypeFor<Go.Slice<Go.Int>>().String())
+  cell = Atomic.Pointer<User>()
+  cell.Store(Go.ptr(User(name = "q", age = 1)))
+  Test.assertEqual(Some("q"), Functor.map(Go.optional(cell.Load()), (p) -> Go.deref(p).name))
+  stack = Side.New<String>(2)
+  Test.assertEqual(True, stack.Push("a"))
+}
+
+underlying[Test, Go]() {
+  Test.assertEqual(1000000000, Go.underlying(Time.Second))
+  Test.assertEqual("1000000000", Show.show(Go.underlying(Time.Second)))
+  named = Side.Named(Go.arrayToSlice(["a", "b"]))
+  Test.assertEqual(["a", "b"], Go.sliceToArray(Go.underlying(named)))
+  Test.assertEqual("file", Go.underlying(Side.Kind("file")))
+}
+
+bytes[Test, Go]() {
+  bytes = Go.stringToBytes("hé")
+  copy = Go.toBytes(bytes)
+  Test.assertEqual([104, 195, 169], Bytes.toArray(copy))
+  Test.assertEqual("hé", Go.bytesToString(Go.fromBytes(copy)))
+}
+
+unexported[Test, Go]() {
+  machine = Side.NewMachine("m")
+  Test.assertEqual("m", machine.Name)
+  Go.update(machine.Faster(2), (Name = "n"))
+  Test.assertEqual("n2", match try(() -> machine.Describe()) {
+    Ok(text) -> text,
+    Err(e) -> Go.errorMessage(e)
+  })
+  Test.assertEqual(
+    8,
+    Side.Twice(machine, (m) -> {
+      _ = m.Faster(3)
+      ()
+    })
+  )
+  Test.assertEqual([1, 2], Functor.map(Go.sliceToArray(machine.Parts()), (part) -> part.Size))
+  kept = [machine, Side.NewMachine("o")]
+  Test.assertEqual(["n", "o"], Functor.map(kept, (m) -> m.Name))
+}

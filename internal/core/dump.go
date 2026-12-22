@@ -182,6 +182,9 @@ func (d *dumper) module(m *Module) *sx {
 		}
 		s.add(head("test", quote(t.Name), atom(purity), qn(t.Def)))
 	}
+	for _, b := range m.Benches {
+		s.add(head("bench", quote(b.Name), qn(b.Def)))
+	}
 	return s
 }
 
@@ -260,6 +263,9 @@ func (d *dumper) instance(in *Instance) *sx {
 		supers.add(dict(sd))
 	}
 	s.add(supers)
+	if v := in.Derived; v != nil {
+		s.add(head("derived", ty(v.View), dict(v.Dict), d.expr(v.To), d.expr(v.From)))
+	}
 	for _, m := range in.Methods {
 		if m.Default {
 			s.add(head("method", num(m.Index), atom(m.Name), atom("default")))
@@ -321,6 +327,8 @@ func dict(x Dict) *sx {
 			s.add(atom("as"), atom(types.TypeString(x.As)))
 		}
 		return s
+	case *DictKnown:
+		return head("known", ty(x.Type))
 	case *DictSuper:
 		return head("super", qn(x.Class), num(x.Index), dict(x.Of))
 	}
@@ -422,18 +430,46 @@ func (d *dumper) exprNoType(e Expr) *sx {
 		return d.exprs(head("perform", qn(e.Effect), atom(e.Op), num(e.Index)).addTargs(e.TypeArgs), e.Args)
 	case *GoCall:
 		s := head("gocall", goObj(e.Obj))
+		if e.Optional {
+			s.add(atom("optional"))
+		}
 		if e.Recv != nil {
 			s.add(head("recv", d.expr(e.Recv)))
 		}
 		return d.exprs(s, e.Args)
+	case *GoBuild:
+		kinds := [...]string{GoConvert: "from-go", GoStruct: "struct", GoImplement: "implement", GoUpdate: "update", GoNil: "nil"}
+		kind := kinds[e.Kind]
+		if e.Kind == GoConvert && e.ToGo {
+			kind = "to-go"
+		}
+		s := head("gobuild", atom(kind), atom(e.Go.String()))
+		if e.Base != nil {
+			s.add(d.expr(e.Base))
+		}
+		for _, f := range e.Fields {
+			s.add(head(f.Name, d.expr(f.Value)))
+		}
+		return s
 	case *GoRead:
 		s := head("goread", goObj(e.Obj))
+		if e.Optional {
+			s.add(atom("optional"))
+		}
 		if e.Recv != nil {
 			s.add(head("recv", d.expr(e.Recv)))
 		}
 		return s
 	case *Construct:
 		return d.exprs(head("con", qn(e.Data), atom(e.Ctor), num(e.Tag)).addTargs(e.TypeArgs), e.Args)
+	case *CaseView:
+		return head("case-view", num(e.Index), d.expr(e.Fields))
+	case *CaseSwitch:
+		s := head("case-switch", d.expr(e.View))
+		for _, a := range e.Arms {
+			s.add(head("arm", d.params([]*Var{a.Var}), d.expr(a.Body)))
+		}
+		return s
 	case *Lambda:
 		return head("lambda", d.params(e.Params), d.expr(e.Body))
 	case *Block:
@@ -499,6 +535,8 @@ func (d *dumper) exprNoType(e Expr) *sx {
 		return s
 	case *Convert:
 		return head("convert", ty(e.Type), d.expr(e.X))
+	case *Checkpoint:
+		return head("checkpoint")
 	case *Prim:
 		return head("prim", atom(e.Op), d.expr(e.X), d.expr(e.Y))
 	case *Catch:

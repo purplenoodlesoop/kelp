@@ -24,32 +24,25 @@ for third-party packages, self-hosting.
 
 ## Parsed but not built yet
 
-The compiler reports these as "part of the language but not built yet"
-(E0221):
-
-- creating Go structs and interfaces; converting to a Go type other than a
-  number type; `P.T(...value, Field = x)`;
-- derivation.
-
-Also missing: functions passed to Go may require only `Go`, and a Kelp
-function is rejected where Go wants a named function type
-(`filepath.WalkFunc`).
+Nothing: everything the parser accepts is built, except what the last section of
+`doc/decisions-goimport.md` lists for Go interop.
 
 ## Next, in step 2
 
-1. Derivation. With `Char`, the number types and string interpolation, which are
-   done, it unblocks most of the library.
+1. JSON and derived random values in `Std.Test`, now that derivation is built.
+   `internal/emit/testdata/corpus/derivejson` and `derivearbitrary` are working
+   versions of both, written for tests.
 2. The standard library. The approved API is in `doc/std-api/`, and "Order of
    building" in its README splits it into rows that several people can take
    without touching the same files. Row 1, `Array`, and the slices of `Go` are
    built.
-3. Complete Go interop, including the importer's
-   remaining work (`kelp.facts`, purity for error results and copied slices,
-   whole-program read-only variables, following function values, cache
-   eviction).
-4. Concurrency. What the generated code needs for it: `State` with
-   compare-and-swap, a handler for `Async` that carries the scope, and `abort`
-   going through the task's scope.
+3. The rest of Go interop: the points at the end of
+   `doc/decisions-goimport.md`.
+
+Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
+channels, `using`, and functions passed to Go that perform effects. Its
+programs run under Go's race detector. How it works is in
+`doc/decisions-emit.md`, "Concurrency".
 
 `doc/spec-consolidation.md` records how the specification came to be what it
 is, with before and after for each change.

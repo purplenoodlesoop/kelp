@@ -1,0 +1,176 @@
+// Random values of any type through derivation, with the class that
+// doc/std-api/Test.kelp has. Only for this test.
+
+/// `depth` is how many types a value nests at least, as far as the limit
+/// tells; `make` takes a seed and how many types may still be nested.
+opaque type Generator<a>(Int fn(Int) depth, a fn(Int, Int) make)
+
+class Arbitrary<a> {
+  Generator<a> generator(),
+  Array<a> shrink(a value) { [] }
+}
+
+Int next(Int seed) {
+  value = (seed * 1103515245 + 12345) % 2147483648
+  if value < 0 { value + 2147483648 } else { value }
+}
+
+a run(Generator<a> generator, Int seed, Int size) {
+  make = generator.make
+  make(seed, size)
+}
+
+Int _depth(Generator<a> generator, Int limit) {
+  depth = generator.depth
+  depth(limit)
+}
+
+instance Arbitrary<Int> {
+  generator() { Generator(depth = (_) -> 0, make = (seed, size) -> next(seed) / 65536 % (1 + Ord.max(size, 0))) },
+  shrink(value) { if value == 0 { [] } else { [0, value / 2] } }
+}
+
+instance Arbitrary<Bool> {
+  generator() { Generator(depth = (_) -> 0, make = (seed, _) -> next(seed) / 65536 % 2 == 0) },
+  shrink(value) { if value { [False] } else { [] } }
+}
+
+instance Arbitrary<Array<a>>[Arbitrary<a>] {
+  generator() {
+    Generator(
+      depth = (_) -> 0,
+      make = (seed, size) -> if size <= 0 || next(seed) / 65536 % 3 == 0 { [] } else {
+        rest = run(Arbitrary.generator(), next(seed + 1), size - 1)
+        [run(Arbitrary.generator(), next(seed), size - 1)] ++ rest
+      }
+    )
+  }
+}
+
+// A type inside itself asks for its own generator, so the parts' generators
+// are asked for inside the functions only.
+
+instance Arbitrary<Record<label, fields>>[Arbitrary<fields>] {
+  generator() {
+    Generator(
+      depth = (limit) -> {
+        Generator<fields> fields = Arbitrary.generator()
+        if limit <= 0 { 1000 } else { 1 + _depth(fields, limit - 1) }
+      },
+      make = (seed, size) -> Record(fields = run(Arbitrary.generator(), seed, size - 1))
+    )
+  },
+  shrink(value) { Functor.map(Arbitrary.shrink(value.fields), (fields) -> Record(fields)) }
+}
+
+instance Arbitrary<NoFields> {
+  generator() { Generator(depth = (_) -> 0, make = (_, _) -> NoFields) }
+}
+
+instance Arbitrary<Field<label, t, rest>>[Arbitrary<t>, Arbitrary<rest>] {
+  generator() {
+    Generator(
+      depth = (limit) -> {
+        Generator<t> value = Arbitrary.generator()
+        Generator<rest> rest = Arbitrary.generator()
+        Ord.max(_depth(value, limit), _depth(rest, limit))
+      },
+      make = (seed, size) -> Field(
+        value = run(Arbitrary.generator(), next(seed), size),
+        rest = run(Arbitrary.generator(), next(seed + 7), size)
+      )
+    )
+  },
+  shrink(field) {
+    values = Functor.map(Arbitrary.shrink(field.value), (value) -> Field(...field, value))
+    values ++ Functor.map(Arbitrary.shrink(field.rest), (rest) -> Field(...field, rest))
+  }
+}
+
+instance Arbitrary<Variants<label, cases>>[_Choices<cases>] {
+  generator() {
+    Generator(
+      depth = (limit) -> if limit <= 0 { 1000 } else {
+        Array<Generator<cases>> choices = _Choices.choices()
+        Foldable.fold(choices, 1000, (least, choice) -> Ord.min(least, 1 + _depth(choice, limit - 1)))
+      },
+      make = (seed, size) -> {
+        // The variants that can end within the size, or else the ones that end soonest.
+        limit = 4
+        Array<Generator<cases>> choices = _Choices.choices()
+        depths = Functor.map(choices, (choice) -> (_depth(choice, limit), choice))
+        least = Foldable.fold(depths, 1000, (least, choice) -> {
+          (depth, _) = choice
+          Ord.min(least, depth)
+        })
+        fitting = Monad.flatMap(depths, (choice) -> {
+          (depth, generator) = choice
+          if depth <= Ord.max(least, size - 1) { [generator] } else { [] }
+        })
+        Variants(cases = run(_pick(fitting, next(seed) / 65536), next(seed), size / 2))
+      }
+    )
+  },
+  shrink(value) { Functor.map(_Choices.shrinkCase(value.cases), (cases) -> Variants(cases)) }
+}
+
+Generator<a> _pick(Array<Generator<a>> from, Int number) {
+  match from {
+    [] -> unreachable("a type without values"),
+    [only] -> only,
+    [first, ...rest] -> if number % (1 + Foldable.fold(rest, 0, (n, _) -> n + 1)) == 0 { first } else { _pick(rest, number / 2) }
+  }
+}
+
+class _Choices<a> {
+  Array<Generator<a>> choices(),
+  Array<a> shrinkCase(a value)
+}
+
+instance _Choices<Case<label, fields, rest>>[Arbitrary<fields>, _Choices<rest>] {
+  choices() {
+    own = Generator(
+      depth = (limit) -> {
+        Generator<fields> fields = Arbitrary.generator()
+        _depth(fields, limit)
+      },
+      make = (seed, size) -> IsCase(run(Arbitrary.generator(), seed, size))
+    )
+    [own] ++ Functor.map(_Choices.choices(), (choice) -> Generator(
+      depth = choice.depth,
+      make = (seed, size) -> OtherCase(run(choice, seed, size))
+    ))
+  },
+  shrinkCase(value) {
+    match value {
+      IsCase(fields) -> Functor.map(Arbitrary.shrink(fields), IsCase),
+      OtherCase(rest) -> Functor.map(_Choices.shrinkCase(rest), OtherCase)
+    }
+  }
+}
+
+instance _Choices<NoCases> {
+  choices() { [] },
+  shrinkCase(value) { [] }
+}
+
+/// The first of 200 random values that does not satisfy the test, made as
+/// simple as it can be.
+Option<a> counterexample[Arbitrary<a>](Bool fn(a) holds) {
+  _search(Arbitrary.generator(), 1, holds)
+}
+
+Option<a> _search[Arbitrary<a>](Generator<a> generator, Int round, Bool fn(a) holds) {
+  if round > 200 { None } else {
+    value = run(generator, round * 7919, round / 10)
+    if holds(value) { _search(generator, round + 1, holds) } else { Some(_simplify(value, holds)) }
+  }
+}
+
+a _simplify[Arbitrary<a>](a value, Bool fn(a) holds) {
+  failing = Monad.flatMap(Arbitrary.shrink(value), (simpler) -> if holds(simpler) { [] } else { [simpler] })
+  match failing {
+    [first, ...] -> _simplify(first, holds),
+    [] -> value
+  }
+}

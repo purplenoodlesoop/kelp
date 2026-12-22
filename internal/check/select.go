@@ -94,6 +94,11 @@ func (c *checker) deferSelect(x *ctx, sel *syntax.Select, call *syntax.Call, rec
 	if call != nil {
 		span = call.Span()
 		for _, a := range call.Args {
+			if c.isGoNil(x, a.Value) {
+				// Its type is that of the parameter.
+				d.args, d.argTypes = append(d.args, errExpr(a.Span())), append(d.argTypes, nil)
+				continue
+			}
 			ce, t := c.infer(x, a.Value)
 			d.args = append(d.args, ce)
 			d.argTypes = append(d.argTypes, t)
@@ -140,36 +145,37 @@ func (c *checker) resolveGo(x *ctx, d *deferredSel, gt types.GoType) (core.Expr,
 		fc, ft := c.goFieldRead(x, d.sel, obj, d.recv)
 		return c.applyTyped(x, d, fc, ft)
 	}
-	fn := obj.Func
 	e := d.call
-	if fn == nil {
+	if obj.Func == nil {
 		return errExpr(e.Span()), types.ErrorType
 	}
-	n := len(fn.Params)
-	if len(e.Args) < n || (fn.Variadic == nil && len(e.Args) > n) {
-		if fn.Variadic != nil {
-			c.errorf(CodeArityMismatch, e.Span(), "%s takes at least %d argument%s, but %d %s given", d.sel.Name, n, plural(n), len(e.Args), isAre(len(e.Args)))
-		} else {
-			c.arityError(e, d.sel.Name, n)
-		}
+	obj, d.recv = c.inPlace(obj, d.recv)
+	c.checkReceiver(obj, d.recv, d.sel.Span())
+	obj = c.instantiateGo(x, obj, d.sel.NameSpan, d.sel.Name)
+	c.writtenTypeArgs(x, e, obj, d.sel.Name)
+	fn := obj.Func
+	if !c.goArity(e, fn, d.sel.Name) {
 		return errExpr(e.Span()), goResult(fn)
 	}
 	for i := range e.Args {
-		gv := fn.Variadic
-		if i < n {
-			gv = &fn.Params[i]
+		if d.argTypes[i] == nil {
+			d.args[i] = c.goNil(e.Args[i].Span(), goParam(fn, i).Go)
+			continue
 		}
-		d.args[i] = c.goArgTyped(x, e.Args[i].Value, d.args[i], d.argTypes[i], gv)
+		d.args[i] = c.goArgTyped(x, e.Args[i].Value, d.args[i], d.argTypes[i], goParam(fn, i))
+		c.coreTypes(obj)
 	}
-	c.effects(x, e.Span(), c.goRow(fn))
-	res := goResult(fn)
-	return &core.GoCall{Info: core.Info{Span: e.Span(), Type: res}, Obj: obj, Recv: d.recv, Args: d.args}, res
+	return c.goCalled(x, e, obj, d.recv, d.args)
 }
 
 // applyTyped calls a selected function value with arguments that were
 // already inferred.
 func (c *checker) applyTyped(x *ctx, d *deferredSel, fnCore core.Expr, ft types.Type) (core.Expr, types.Type) {
+	if conv, t, ok := c.fromGo(fnCore, ft); ok {
+		fnCore, ft = conv, t
+	}
 	e := d.call
+	c.noTypeArgs(e)
 	f := c.expectFunc(e.Fn.Span(), ft, len(e.Args), d.sel.Name)
 	if f == nil {
 		return errExpr(e.Span()), types.ErrorType
@@ -179,6 +185,10 @@ func (c *checker) applyTyped(x *ctx, d *deferredSel, fnCore core.Expr, ft types.
 		return errExpr(e.Span()), f.Result
 	}
 	for i, a := range e.Args {
+		if d.argTypes[i] == nil {
+			c.infer(x, a.Value)
+			continue
+		}
 		d.args[i] = c.fits(x, a.Value, d.args[i], f.Params[i], d.argTypes[i])
 	}
 	c.effects(x, e.Span(), f.Effects)

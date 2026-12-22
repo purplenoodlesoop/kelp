@@ -7,6 +7,7 @@ import (
 	LStd_Go "example.org/t/_kelp/gen/Std/Go"
 	LStd_Prelude "example.org/t/_kelp/gen/Std/Prelude"
 	rt "example.org/t/_kelp/gen/rt"
+	_ "math"
 	G_Url "net/url"
 	G_Reflect "reflect"
 	G_Sort "sort"
@@ -46,7 +47,7 @@ func V_errorsAsFail(TH_0 *rt.H_Test) struct{} {
 }
 
 func V_callbacks(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any("a-b-c"), any(G_Strings.Map(func(T_6 int32) int32 {
+	_ = TH_0.O_assertEqual(any("a-b-c"), any(rt.Text(G_Strings.Map(func(T_6 int32) int32 {
 		T_7 := (func(c_8 rt.Char) rt.Char {
 			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Char_0eq(c_8, rt.Char(' ')) {
 				return rt.Char('-')
@@ -55,7 +56,7 @@ func V_callbacks(TH_0 *rt.H_Test) struct{} {
 			}
 		})(rt.ToChar(T_6, "parameter 1 of a callback of type func(int32) int32"))
 		return int32(T_7)
-	}, "a b c")), rt.Sp("Main.kelp", 858, 34, 3, 944, 34, 89))
+	}, "a b c"))), rt.Sp("Main.kelp", 858, 34, 3, 944, 34, 89))
 	parts_10 := LStd_Go.V_sliceToArray[string](G_Strings.FieldsFunc("a,b,,c", func(T_8 int32) bool {
 		T_9 := (func(c_9 rt.Char) bool {
 			return LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Char_0eq(c_9, rt.Char(','))
@@ -85,7 +86,7 @@ func V_methodsAndFields(TH_0 *rt.H_Test) struct{} {
 		rt.NilResult("strings.NewReplacer")
 	}
 	r_13 := T_15
-	_ = TH_0.O_assertEqual(any("bomomo"), any(r_13.Replace("banana")), rt.Sp("Main.kelp", 1308, 48, 3, 1355, 48, 50))
+	_ = TH_0.O_assertEqual(any("bomomo"), any(rt.Text(r_13.Replace("banana"))), rt.Sp("Main.kelp", 1308, 48, 3, 1355, 48, 50))
 	T_19 := LStd_Prelude.V_try[*G_Url.URL, error](nil, "Std.Go.Error", func(ctx *rt.Ctx) *G_Url.URL {
 		T_16 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
 		T_17, T_18 := G_Url.Parse("http://example.com/x")
@@ -100,7 +101,7 @@ func V_methodsAndFields(TH_0 *rt.H_Test) struct{} {
 	})
 	if T_19.Tag == 1 {
 		u_14 := T_19.Ok_0
-		T_20 := u_14.Host
+		T_20 := rt.Text(u_14.Host)
 		return TH_0.O_assertEqual(any("example.com"), any(T_20), rt.Sp("Main.kelp", 1424, 50, 14, 1463, 50, 53))
 	}
 	return TH_0.O_assert(false, rt.Sp("Main.kelp", 1479, 51, 15, 1497, 51, 33))

@@ -1,0 +1,161 @@
+package rt
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"syscall"
+	"time"
+	"unicode/utf8"
+)
+
+// Natives of Std.File (std/Std/File.kelp). Each gives a status and a message,
+// since a native cannot make a FileError.
+
+const (
+	fileDone = iota
+	fileNotFound
+	fileDenied
+	fileNotText
+	fileFailed
+)
+
+type fileStatus = struct {
+	F0 int64
+	F1 string
+}
+
+// statusOf sorts an error of Go's into the cases of FileError. The message is
+// the system's own, without the operation and the path that Go puts before it.
+func statusOf(err error) fileStatus {
+	switch {
+	case err == nil:
+		return fileStatus{fileDone, ""}
+	case errors.Is(err, fs.ErrNotExist):
+		return fileStatus{fileNotFound, ""}
+	case errors.Is(err, fs.ErrPermission):
+		return fileStatus{fileDenied, ""}
+	}
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		err = pe.Err
+	}
+	return fileStatus{fileFailed, kelpText(err.Error())}
+}
+
+func N_Std_File__read(path string) fileStatus {
+	data, err := os.ReadFile(path)
+	switch {
+	case err != nil:
+		return statusOf(err)
+	case !utf8.Valid(data):
+		return fileStatus{fileNotText, ""}
+	}
+	return fileStatus{fileDone, string(data)}
+}
+
+func N_Std_File__write(path, text string) fileStatus {
+	return statusOf(os.WriteFile(path, []byte(text), 0o666))
+}
+
+func N_Std_File__append(path, text string) fileStatus {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o666)
+	if err != nil {
+		return statusOf(err)
+	}
+	_, err = f.WriteString(text)
+	return statusOf(errors.Join(err, f.Close()))
+}
+
+// N_Std_File__list gives the names in os.ReadDir's order, that of their bytes,
+// which for UTF-8 is that of Kelp's strings.
+func N_Std_File__list(path string) struct {
+	F0 int64
+	F1 string
+	F2 []string
+} {
+	entries, err := os.ReadDir(path)
+	s := statusOf(err)
+	names := []string{}
+	if err == nil {
+		for _, e := range entries {
+			names = append(names, kelpText(e.Name()))
+		}
+	}
+	return struct {
+		F0 int64
+		F1 string
+		F2 []string
+	}{s.F0, s.F1, names}
+}
+
+type fileInfo = struct {
+	F0 int64
+	F1 string
+	F2 bool
+	F3 struct {
+		F0 bool
+		F1 int64
+	}
+	F4 struct {
+		F0 int64
+		F1 string
+	}
+}
+
+// N_Std_File__info finds nothing, without failing, also where a part of the
+// path before the last is a file.
+func N_Std_File__info(path string) fileInfo {
+	var r fileInfo
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR):
+	case err != nil:
+		s := statusOf(err)
+		r.F0, r.F1 = s.F0, s.F1
+	default:
+		r.F2 = true
+		r.F3.F0, r.F3.F1 = info.IsDir(), info.Size()
+		t := info.ModTime()
+		r.F4.F0, r.F4.F1 = t.Unix(), t.UTC().Format(time.RFC3339Nano)
+	}
+	return r
+}
+
+func N_Std_File__createFolder(path string) fileStatus { return statusOf(os.MkdirAll(path, 0o777)) }
+
+func N_Std_File__remove(path string) fileStatus { return statusOf(os.Remove(path)) }
+
+func N_Std_File__makeTemporary() struct {
+	F0 int64
+	F1 string
+	F2 string
+} {
+	folder, err := os.MkdirTemp("", "kelp-")
+	s := statusOf(err)
+	if err != nil {
+		folder = os.TempDir() // what the error is about
+	}
+	return struct {
+		F0 int64
+		F1 string
+		F2 string
+	}{s.F0, s.F1, folder}
+}
+
+// N_Std_File__removeAll removes a folder and what is in it. A folder in it that
+// the action made read-only is made writable first.
+func N_Std_File__removeAll(path string) fileStatus {
+	err := os.RemoveAll(path)
+	if err != nil {
+		filepath.WalkDir(path, func(p string, d fs.DirEntry, _ error) error {
+			if d != nil && d.IsDir() {
+				os.Chmod(p, 0o700) // best effort: RemoveAll reports what is left
+			}
+			return nil
+		})
+		err = os.RemoveAll(path)
+	}
+	return statusOf(err)
+}

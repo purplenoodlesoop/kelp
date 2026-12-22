@@ -67,7 +67,7 @@ func reduce(m *core.Module) *core.Module {
 			effects: map[types.QName]*types.EffectInfo{}, recursive: map[types.QName]bool{}, uses: map[types.QName]int{},
 			copies: map[types.QName]int{}, numbers: map[any]int{}, sizes: map[core.Expr]int{}, free: map[core.Expr][]*core.Var{},
 			onlyCalls: map[callKey]bool{}, exits: map[int]*types.DataInfo{}, library: map[string]*core.Def{}, budget: 200000 + 2000*len(m.Defs),
-			out: &core.Module{Name: m.Name, Whole: true, File: m.File, Effects: m.Effects, Tests: m.Tests},
+			out: &core.Module{Name: m.Name, Whole: true, File: m.File, Effects: m.Effects, Tests: m.Tests, Benches: m.Benches},
 		}
 		before := len(dynamic) + len(asNative)
 		large := r.try()
@@ -130,9 +130,16 @@ func (r *reducer) run() {
 		for _, m := range in.Methods {
 			kept(m.Body)
 		}
+		if in.Derived != nil {
+			kept(in.Derived.To)
+			kept(in.Derived.From)
+		}
 	}
 	for _, q := range r.in.Roots {
 		r.request(q)
+	}
+	for _, b := range r.in.Benches {
+		r.request(b.Def)
 	}
 	for _, t := range r.in.Tests {
 		r.request(t.Def)
@@ -498,8 +505,21 @@ func (r *reducer) eval(x core.Expr, c *ctx, b *builder) *val {
 		}
 		vs := r.goArgs(x, c, b)
 		return r.let(b, r.goNode(x, info, c, b, vs))
+	case *core.GoBuild:
+		cl := newCloner(r.ids)
+		cl.types, cl.span = c.types, c.span
+		y := cl.goBuild(x)
+		if x.Base != nil {
+			y.Base = r.atom(c, b, r.eval(x.Base, c, b))
+		}
+		for i, f := range x.Fields {
+			v := r.eval(f.Value, c, b)
+			r.givenToGo(c, v.typ)
+			y.Fields[i].Value = r.atom(c, b, v)
+		}
+		return r.let(b, y)
 	case *core.GoRead:
-		y := &core.GoRead{Info: info, Obj: x.Obj}
+		y := &core.GoRead{Info: info, Obj: goObject(x.Obj, c), Optional: x.Optional}
 		if x.Recv != nil {
 			y.Recv = r.atom(c, b, r.eval(x.Recv, c, b))
 		}

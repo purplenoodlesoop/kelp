@@ -506,6 +506,11 @@ func (p *parser) argsEnd(i int) int {
 				return -1
 			}
 		case UpperIdent, LowerIdent, Dot, Comma, String, KwFn:
+		case Int:
+			// The size of Go.Array<Byte, 32>, and not a comparison with 32.
+			if p.toks[i-1].Kind != Comma || p.toks[i+1].Kind != Gt {
+				return -1
+			}
 		default:
 			return -1
 		}

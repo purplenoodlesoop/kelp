@@ -5,6 +5,8 @@
 /// Slices, maps and bytes can change, so everything that touches one requires `Go`. Conversions
 /// copy.
 
+import Std.Bytes as KelpBytes
+
 // Natives are implemented in rt/stdgo.go as N_Std_Go_<name>.
 
 // Errors, pointers and nil
@@ -18,6 +20,25 @@ Ptr<a> ptr[Go](a value)
 /// The value behind the pointer.
 a deref[Go](Ptr<a> pointer)
 
+/// Changes fields of the struct behind the pointer: `Go.update(server, (Addr = ":80"))`. The
+/// compiler checks the fields against the struct.
+update[Go](Ptr<a> pointer, fields changes)
+
+/// Go's nil, for a parameter that accepts it. The compiler allows it only there.
+a nil
+
+/// Receives a Go result that may be nil: `Go.optional(request.TLS)`. The compiler leaves out the
+/// nil check of the call it is given.
+Option<a> optional(a call)
+
+/// The value of a Go named type as the type it is made from: `Go.underlying(Time.Second)` is an
+/// `Int`. The compiler finds the type.
+b underlying(a value)
+
+/// The value as Go's `any`, for a slice or map of them, as in `[Go.any(1), Go.any("x")]`. It takes
+/// numbers, text and Go values, and `Go.nil`.
+Any any(a value)
+
 // Numbers
 
 /// Kelp's `Int` as Go's `int`, for use inside a slice or map or behind a pointer.
@@ -26,7 +47,29 @@ Int fromInt(Prelude.Int value)
 /// Go's `int` as Kelp's `Int`.
 Prelude.Int toInt(Int value)
 
+/// A `UInt64` as Go's `uint`.
+UInt fromUInt64(UInt64 value)
+
+/// Go's `uint` as a `UInt64`.
+UInt64 toUInt64(UInt value)
+
+/// A complex number.
+Complex complex(Float real, Float imaginary)
+
+/// The real and the imaginary part.
+(Float, Float) complexParts(Complex value)
+
 // Bytes
+
+/// An immutable copy of a Go byte slice.
+KelpBytes.Bytes toBytes[Go](Bytes bytes) {
+  KelpBytes.fromArray(_bytesToArray(bytes))
+}
+
+/// A new Go byte slice.
+Bytes fromBytes[Go](KelpBytes.Bytes bytes) {
+  _arrayToBytes(KelpBytes.toArray(bytes))
+}
 
 /// The text in UTF-8 bytes. Invalid bytes become U+FFFD.
 String bytesToString[Go](Bytes bytes)
@@ -59,5 +102,51 @@ Slice<a> sliceAppend[Go](Slice<a> slice, a value)
 /// Runs the action on each item, without copying the slice.
 sliceForEach[Go, r](Slice<a> slice, fn[r](a) action)
 
+// Maps
+
+/// A new Go map of the pairs. A later pair replaces an earlier one with the same key.
+Map<k, v> arrayToMap[Go](Prelude.Array<(k, v)> entries)
+
+/// The entries, in no particular order.
+Prelude.Array<(k, v)> mapToArray[Go](Map<k, v> map)
+
+/// The keys, in no particular order.
+Prelude.Array<k> mapKeys[Go](Map<k, v> map)
+
+/// The number of entries.
+Prelude.Int mapLength[Go](Map<k, v> map)
+
+/// The value of a key, `None` when it is missing.
+Option<v> mapGet[Go](Map<k, v> map, k key) {
+  if _mapHas(map, key) { Some(_mapAt(map, key)) } else { None }
+}
+
+/// Sets the key to the value.
+mapSet[Go](Map<k, v> map, k key, v value)
+
+/// Removes the key, if it is there.
+mapRemove[Go](Map<k, v> map, k key)
+
+/// Runs the action on each entry, in no particular order, without copying the map.
+mapForEach[Go, r](Map<k, v> map, fn[r](k, v) action)
+
+// Fixed-size arrays
+
+/// The items of a fixed-size array, such as a checksum.
+Prelude.Array<a> fixedToArray(Array<a> items)
+
+/// A fixed-size array of the items. Its size is the one of the Go parameter or field it is given
+/// to; the program stops there when the number of items is another.
+Array<a> arrayToFixed(Prelude.Array<a> items)
+
 // Not checked: the position must be in range.
 a _sliceAt[Go](Slice<a>, Prelude.Int)
+
+Bool _mapHas[Go](Map<k, v>, k)
+
+// Not checked: the key must be there.
+v _mapAt[Go](Map<k, v>, k)
+
+// Both copy.
+Prelude.Array<Byte> _bytesToArray[Go](Bytes)
+Bytes _arrayToBytes[Go](Prelude.Array<Byte>)

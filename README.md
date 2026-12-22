@@ -17,21 +17,21 @@ and Kelp is not ready for real projects yet.
 | | | |
 |---|---|---|
 | **Language** | Types, matching, effects and handlers, type classes, tail calls | Works |
-| | Typed, unboxed Go output; incremental builds | Works |
-| | String interpolation, characters, all number types | Works |
+| | Strings with `${...}`, characters, all number types | Works |
 | | Guards, array patterns, alternatives | Works |
-| | Derived equality, ordering, printing, JSON | Next |
-| **Go** | Calling any package, errors as effects, callbacks | Works |
-| | Creating structs and interfaces, generics, full coverage | In progress |
-| **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
-| **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
-| | Prelude, arrays, Go slices | Works |
-| | Maps, strings, JSON, time, files, random, logging | Next |
-| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
-| | `doc`, `deps`, cached tests, wrapper libraries | Works |
-| | Property tests, benchmarks, per-module Nix builds | Planned |
-| **Release builds** | Whole-program optimizer | Planned |
-| **Skills** | The language's documentation, for agents | Planned |
+| | Derived equality, ordering, hashing, printing; `Each` | Works |
+| | Typed, unboxed Go output; incremental builds | Works |
+| **Go** | Any package without bindings: calls, structs, interfaces, callbacks, generics, channels, contexts, cgo | Works |
+| | Kelp libraries that other programs call | In progress |
+| **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
+| **Library** | Text, numbers, arrays, maps, sets, JSON, time, files, random, logging, tests | Works |
+| | Calendar dates | In progress |
+| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `deps`, `bench`, `emit` | Works |
+| | Property tests with shrinking and replay; cached tests | Works |
+| | One Nix derivation per module | Works |
+| **Release builds** | Whole-program optimizer | In progress |
+| **Skills** | The language's documentation, for agents | In progress |
+| **In use** | [`examples/todo`](examples/todo), a small tool; the backend of [private island](https://github.com/island-protocol/private-island), being rewritten | In progress |
 
 After that: a JavaScript backend, third-party packages, and a compiler written
 in Kelp. Every change is checked on Linux (x86-64 and ARM) and macOS.
@@ -75,8 +75,8 @@ finished without other contributors.
 - **Fast feedback.** Modules compile separately against interfaces. On the
   example above, a rebuild after a one-line edit takes about 210 ms.
 - **Instances from structure.** Equality, ordering, printing, JSON and
-  database rows are derived automatically from a type's shape (designed, not
-  built yet).
+  database rows are derived automatically from a type's shape (the mechanism
+  works; the JSON and database libraries are next).
 - **Simple concurrency.** Tasks in scopes, immutable data, one atomic state
   cell and channels. No locks, no data races, cancellation without writing it
   (being built).
@@ -98,6 +98,7 @@ code and people read and check it.
 nix develop                                   # a shell with Go and the tools
 go run ./cmd/kelp -C examples/hello run Main.kelp
 go run ./cmd/kelp -C examples/users test .
+go run ./cmd/kelp -C examples/todo run Main.kelp -- add "buy milk" --due 2026-12-24   # a todo list
 nix flake check                               # build, unit tests, end-to-end tests, formatting
 ```
 

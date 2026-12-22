@@ -13,7 +13,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"kelp/internal/diag"
 )
@@ -29,11 +31,17 @@ Commands:
                                      emit Go and run "go build"; --release
                                      optimizes the whole program
   run <Main.kelp> [-- args]          build and run a program
-  test [--filter name] [--timeout d] <file-or-dir>...
+  test [--filter name] [--timeout d] [--seed n] <file-or-dir>...
                                      run the tests of modules: those whose
                                      Module.name contains --filter, each for
                                      at most --timeout (default 30s, 0 none);
-                                     pure results are cached
+                                     pure results are cached. --seed replays
+                                     the properties of an earlier run and
+                                     runs every test
+  bench [--filter name] [--benchtime t] <file-or-dir>...
+                                     run the benchmarks of modules, one at a
+                                     time; each measures for --benchtime
+                                     (default 1s; "100x" is 100 runs)
   emit [--out dir] <Main.kelp>       emit Go without building
   fmt [--check] <file-or-dir>...     rewrite files in the canonical layout;
                                      --check only lists files that would change
@@ -42,23 +50,24 @@ Commands:
   deps                               add the Go modules the project's imports
                                      and wrapper libraries need to go.mod;
                                      downloads nothing
+  compile-module <step> ...          compile one module, for build systems
   version                            print the compiler version
   help [command]                     print this help
 
 Flags of every command:
   -C dir        run as if started in dir
   --json        machine-readable output on stdout: one JSON object per
-                diagnostic (and per test result for "test"), nothing else
+                diagnostic (and per result for "test" and "bench"), nothing else
   --out dir     output directory, inside the project (default <project>/_kelp)
   --timings     print the wall time of every phase to stderr
   --no-cache    ignore the caches under <out>/cache
-  --release     for build, run, test and emit: a release build, which behaves
+  --release     for build, run, test, bench and emit: a release build, which behaves
                 the same, runs faster and takes longer to make; its output
                 directory is <out>/release
 
 The project is the nearest directory at or above the working directory
-holding a go.mod; check and test default to the whole project. Exit status:
-0 on success, 1 when errors were reported or a test failed, 2 on usage
+holding a go.mod; check, test and bench default to the whole project. Exit status:
+0 on success, 1 when errors were reported or a test or benchmark failed, 2 on usage
 errors and internal compiler errors.
 `
 
@@ -138,7 +147,7 @@ func parseArgs(args []string, base Options) (*command, error) {
 		return nil
 	})
 	switch c.name {
-	case "build", "run", "test", "emit":
+	case "build", "run", "test", "emit", "bench":
 		fs.BoolVar(&c.opt.Release, "release", false, "")
 	}
 	switch c.name {
@@ -149,6 +158,26 @@ func parseArgs(args []string, base Options) (*command, error) {
 	case "test":
 		fs.StringVar(&c.opt.Filter, "filter", "", "")
 		fs.DurationVar(&c.opt.Timeout, "timeout", DefaultTimeout, "")
+		fs.Func("seed", "", func(v string) error {
+			n, err := strconv.ParseInt(v, 10, 64)
+			c.opt.Seed = &n
+			return err
+		})
+	case "bench":
+		fs.StringVar(&c.opt.Filter, "filter", "", "")
+		fs.Func("benchtime", "", func(v string) error {
+			c.opt.BenchTime = v
+			if n, ok := strings.CutSuffix(v, "x"); ok {
+				if i, err := strconv.Atoi(n); err != nil || i <= 0 {
+					return errors.New("want a positive count before x")
+				}
+				return nil
+			}
+			if d, err := time.ParseDuration(v); err != nil || d <= 0 {
+				return errors.New(`want a duration such as 2s, or a count such as 100x`)
+			}
+			return nil
+		})
 	case "check", "run", "emit", "doc", "deps":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
@@ -224,6 +253,9 @@ func dirOr(d string) string {
 }
 
 func mainWith(ctx context.Context, args []string, base *Options) int {
+	if len(args) > 0 && args[0] == "compile-module" {
+		return compileModule(ctx, args[1:], base)
+	}
 	c, err := parseArgs(args, *base)
 	if err != nil {
 		fmt.Fprintf(base.Stderr, "kelp: %v\n\n%s", err, usage)
@@ -242,6 +274,7 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	opt.Stats = stats
 	var ds []diag.Diagnostic
 	var results []TestResult
+	var benches []BenchResult
 	status := -1
 	switch c.name {
 	case "deps":
@@ -263,6 +296,8 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 		status, ds, err = Run(ctx, opt, c.paths[0], c.runArgs)
 	case "test":
 		results, ds, err = Test(ctx, opt, c.paths)
+	case "bench":
+		benches, ds, err = Bench(ctx, opt, c.paths)
 	case "fmt":
 		var changed []string
 		changed, ds, err = Fmt(ctx, opt, c.paths, c.check)
@@ -280,6 +315,12 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 			fmt.Fprintf(opt.Stderr, "kelp: no test matches %q\n", opt.Filter)
 		}
 	}
+	if c.name == "bench" {
+		writeBenches(opt, benches)
+		if len(benches) == 0 && err == nil && !diag.HasErrors(ds) {
+			fmt.Fprintln(opt.Stderr, "kelp: no benchmarks to run")
+		}
+	}
 	if opt.Timings {
 		writeTimings(opt.Stderr, stats)
 	}
@@ -295,6 +336,11 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 		return status
 	}
 	for _, r := range results {
+		if r.Status != "pass" {
+			return 1
+		}
+	}
+	for _, r := range benches {
 		if r.Status != "pass" {
 			return 1
 		}

@@ -1,0 +1,109 @@
+// Every function of Std.SortedSet, with the edges its documentation promises, and
+// random operations against a plain list.
+
+import Std.Array
+import Std.SortedSet (SortedSet)
+import Model (Clash, Step)
+
+SortedSet<k> change[Ord<k>](SortedSet<k> set, Step<k> step) {
+  match step {
+    Insert(key, ...) -> SortedSet.insert(set, key),
+    Remove(key) -> SortedSet.remove(set, key),
+    Toggle(
+      key
+    ) -> if SortedSet.contains(set, key) {
+      SortedSet.remove(set, key)
+    } else {
+      SortedSet.insert(set, key)
+    },
+    Keep(_) -> SortedSet.filter(set, (key) -> SortedSet.contains(set, key)),
+    Join(from) -> set ++ SortedSet.fromArray([from, from])
+  }
+}
+
+// A set as a list of pairs whose values are all odd, so that Toggle and Keep
+// mean the same for both.
+random[Test, Ord<k>](Int count, Int grow, k fn(Int) makeKey) {
+  Foldable.forEach(Array.range(0, 4), (seed) -> {
+    all = Array.filter(Model.steps(seed, count, grow, makeKey), (step) -> match step {
+      Toggle(_) | Keep(_) | Join(_) -> False,
+      else -> True
+    })
+    plain = Functor.map(all, (step) -> match step {
+      Insert(key = item, ...) -> Insert(key = item, value = 1),
+      else -> step
+    })
+    entries = (SortedSet<k> set) -> Functor.map(SortedSet.toArray(set), (item) -> (item, 1))
+    Model.follows(
+      Empty.empty(),
+      (set, step) -> change(set, step),
+      entries,
+      (list) -> Array.sort(list, (entry) -> {
+        (key, _) = entry
+        key
+      }),
+      plain
+    )
+  })
+}
+
+randomFewItems[Test]() {
+  random(400, 6, (n) -> n % 12)
+}
+
+randomManyItems[Test]() {
+  random(1200, 9, (n) -> n % 700)
+}
+
+randomCollidingItems[Test]() {
+  random(400, 7, (n) -> Clash(n % 60))
+}
+
+edges[Test]() {
+  SortedSet<Int> none = Empty.empty()
+  Test.assert(
+    SortedSet.isEmpty(none) && SortedSet.length(none) == 0 && !SortedSet.contains(none, 1)
+  )
+  Test.assertEqual(none, SortedSet.remove(none, 1))
+  set = SortedSet.fromArray([1, 2, 1])
+  Test.assertEqual([1, 2], SortedSet.toArray(set))
+  Test.assertEqual(set, SortedSet.insert(set, 1))
+  Test.assertEqual(set, SortedSet.remove(set, 3))
+  Test.assertEqual([1, 2, 3], SortedSet.toArray(set ++ SortedSet.fromArray([2, 3])))
+}
+
+comparingSets[Test]() {
+  odd = SortedSet.fromArray([1, 3, 5, 7])
+  low = SortedSet.fromArray([1, 2, 3])
+  Test.assertEqual(SortedSet.fromArray([1, 3]), SortedSet.intersection(odd, low))
+  Test.assertEqual(SortedSet.fromArray([5, 7]), SortedSet.difference(odd, low))
+  Test.assert(SortedSet.isSubset(SortedSet.fromArray([3, 1]), odd))
+  Test.assert(!SortedSet.isSubset(low, odd))
+  Test.assert(SortedSet.isSubset(Empty.empty(), odd))
+  Test.assert(SortedSet.isSubset(odd, odd))
+}
+
+asAContainer[Test]() {
+  set = SortedSet.fromArray([1, 2, 3])
+  Test.assertEqual(6, Foldable.sum(set))
+  Test.assertEqual(Some(2), Foldable.find(set, (n) -> n > 1))
+  Test.assert(Foldable.any(set, (n) -> n == 3) && Foldable.all(set, (n) -> n < 4))
+}
+
+equalityHashesAndText[Test]() {
+  set = SortedSet.fromArray([1, 2])
+  same = SortedSet.remove(SortedSet.fromArray([3, 2, 1]), 3)
+  Test.assert(set == same && set != SortedSet.fromArray([1, 3]) && set != SortedSet.fromArray([1]))
+  Test.assertEqual(set, same)
+  Test.assertEqual(Hash.hash(set, 5), Hash.hash(same, 5))
+  Test.assertEqual("SortedSet.fromArray([1, 2])", Show.show(set))
+}
+
+orderedFunctions[Test]() {
+  set = SortedSet.fromArray(["c", "a", "b"])
+  Test.assertEqual(["a", "b", "c"], SortedSet.toArray(set))
+  Test.assertEqual((Some("a"), Some("c")), (SortedSet.first(set), SortedSet.last(set)))
+  Test.assertEqual(["b"], SortedSet.toArray(SortedSet.slice(set, "aa", "c")))
+  SortedSet<Int> none = Empty.empty()
+  Test.assertEqual((None, None), (SortedSet.first(none), SortedSet.last(none)))
+}

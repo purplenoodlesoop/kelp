@@ -80,6 +80,12 @@
         "test": "formatWhatIsNotANumber",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "fromFloat32IsTheSameNumber",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

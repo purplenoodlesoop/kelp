@@ -79,22 +79,17 @@ func TestNilCheckFires(t *testing.T) {
 	t.Parallel()
 	mods := compileKelp(t, map[string]string{"Main": `
 import Std.Go
-import go "net/url" as Url
+import go "os/exec" as Exec
 import go "fmt" as Fmt
 
 main[Go]() {
-  match try(() -> Url.Parse("http://example.com/x")) {
-    Ok(u) -> {
-      info = u.User
-      _ = try(() -> Fmt.Println("not reached", info.Username()))
-      ()
-    },
-    Err(_) -> ()
-  }
+  attributes = Exec.Command("true").SysProcAttr
+  _ = try(() -> Fmt.Println("not reached", attributes.Chroot))
+  ()
 }
 `})
 	r := runKelpMain(t, mods)
-	if r.code != 1 || !strings.Contains(r.stderr, "User") || !strings.Contains(r.stderr, "nil") || strings.Contains(r.stdout, "not reached") {
+	if r.code != 1 || !strings.Contains(r.stderr, "SysProcAttr") || !strings.Contains(r.stderr, "nil") || strings.Contains(r.stdout, "not reached") {
 		t.Fatalf("want exit 1 naming the field, got %d\nstdout %q\nstderr %s", r.code, r.stdout, r.stderr)
 	}
 }

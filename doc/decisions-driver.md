@@ -24,7 +24,7 @@ design only.
 - Every call into another package runs under `recover`: a panic becomes an E0009 diagnostic naming the phase, the module and the panicking function, and that module's dependents are skipped; other modules continue.
 - `emit.Module` runs for every module checked without errors even when another module failed, so that the next run after the fix finds them cached; `emit.Main`/`emit.TestMain`, the runtime and `go build` run only for an error-free program.
 - Parallelism is `GOMAXPROCS` workers for parsing, checking, emitting and formatting; interfaces run as a dependency-ordered DAG over the same number of workers.
-- `go import` runs before the interface phase (signatures mention Go types) and loads only the packages of modules that may miss the cache, so a fully cached build never starts the go command for type information.
+- `go import` runs before the interface phase (signatures mention Go types) and loads the Go packages of the whole program at once, when a module that imports one may miss the cache: whether a package variable is ever written depends on all of them. So a fully cached build never starts the go command for type information.
 - Exit status 2 is used for internal compiler errors (E0009, E0700, and E0006, "go build rejected the generated code") as well as usage errors, so a compiler bug is never mistaken for an error in the user's program.
 
 ## Output layout
@@ -38,10 +38,9 @@ design only.
 ## Cache
 
 - One index, `<out>/cache/index.json`, written atomically, holds one record per module: key, source hash, interface (`iface.Marshal`), interface fingerprint, non-error diagnostics (replayed on a hit), tests (name, purity, span) and, after an emitting command, the generated files with their hashes and the emit options they were made with.
-- Key: SHA-256 over length-prefixed fields: cache format, `iface.Version`, the compiler fingerprint, module path, span file name, standard-library flag, source hash, every transitive dependency's path and interface fingerprint, and for modules with Go imports the Go environment key and the Go import paths.
+- Key: SHA-256 over length-prefixed fields: cache format, `iface.Version`, the compiler fingerprint, module path, span file name, standard-library flag, source hash, every transitive dependency's path and interface fingerprint, and for modules with Go imports the Go environment key.
 - The compiler fingerprint is `Version` plus the SHA-256 of the compiler executable (which embeds `rt/` and `std/`), so any rebuilt compiler invalidates everything; the hash is remembered by the executable's path, size and modification time. If the executable cannot be read, caching is off.
-- A module that imports a Go package of the project's own module also has every `.go` file of the project, and every file their `//go:embed` lines name, in its key.
-- The Go environment key hashes go.mod, go.sum, vendor/modules.txt, the resolved go binary's path, size and modification time, and the go command's GOROOT, GOTOOLCHAIN, GOFLAGS, GOWORK, GO111MODULE, CGO_ENABLED and GOENV (not PATH or TMPDIR, which change between shell sessions). A go.mod with a local-directory `replace` disables caching of modules with Go imports, since the replaced directory's contents are not tracked.
+- The Go environment key covers the Go import paths of the whole program, kelp.facts, and when one of the project's own Go packages is imported every `.go` and C file of the project and every file their `//go:embed` lines name. It also hashes go.mod, go.sum, vendor/modules.txt, the resolved go binary's path, size and modification time, and the go command's GOROOT, GOTOOLCHAIN, GOFLAGS, GOWORK, GO111MODULE, CGO_ENABLED and GOENV (not PATH or TMPDIR, which change between shell sessions). A go.mod with a local-directory `replace` disables caching of modules with Go imports, since the replaced directory's contents are not tracked.
 - Transitive (not direct) dependencies are in the key because `check.Config.Deps` is the transitive closure and instances of every transitive dependency are visible.
 - Modules with errors are never recorded, so their diagnostics are recomputed and reported on every run.
 - A hit for an emitting command also needs the record's files on disk with the recorded hashes; otherwise the module is checked and emitted again (the cache does not keep core).
@@ -51,7 +50,9 @@ design only.
 
 ## The go command
 
-- The go command runs with an allow-list of the process environment (PATH, HOME, temporary directories, GOROOT, GOPATH, GOCACHE, GOMODCACHE, GOTOOLCHAIN, proxy, checksum, private-module and TLS settings) plus fixed values: `GOPROXY=off` (`kelp` never downloads modules; a missing one is an error that names what to run), `GOENV=off` (no `go env -w` settings), `GOFLAGS=` (empty), `GOWORK=off`, `GO111MODULE=on`, `CGO_ENABLED=0` (SPEC.md: no cgo), and `GOTOOLCHAIN=local` unless set. GOOS and GOARCH are not passed: v0 builds for the host.
+- The go command runs with an allow-list of the process environment (PATH, HOME, temporary directories, GOROOT, GOPATH, GOCACHE, GOMODCACHE, GOTOOLCHAIN, proxy, checksum, private-module and TLS settings) plus fixed values: `GOPROXY=off` (`kelp` never downloads modules; a missing one is an error that names what to run), `GOENV=off` (no `go env -w` settings), `GOFLAGS=` (empty), `GOWORK=off`, `GO111MODULE=on`, `CGO_ENABLED=0`, and `GOTOOLCHAIN=local` unless set. GOOS and GOARCH are not passed: v0 builds for the host.
+- cgo is on when `go list -deps` finds a package outside the standard library with files that use C. The question is asked only when a program imports such a package, and the answer is kept in the cache index. The variables that set a C compiler up (`CC`, `CGO_*`, `PKG_CONFIG*`, `NIX_*`, the macOS SDK) reach the go command only then.
+- `kelp.facts` is checked on every run until it is right, and again when it or the Go side changes.
 - `go build -buildvcs=false`: the generated packages are inside the user's repository, and stamping VCS information would run git on every build.
 - A go build error located in generated code, directly or through a `//line` directive, is a compiler bug: E0006 at the Kelp location with the generated location as a related span and a note saying so. Other go build failures (a missing dependency, a broken go.mod) are E0011 with go's output.
 - Programs started by `kelp run` and test binaries get the user's full environment, not the go command's.
@@ -92,6 +93,14 @@ design only.
 - The pure-test cache is `<out>/cache/tests.json`. Passing and failing results are kept, timeouts and crashes of the binary are not. A module's key covers the compiler, the sources of the module and of everything it imports, and, where Go is imported, the toolchain and go.mod; for Go imports outside the standard library also go.sum and vendor/modules.txt, and for the project's own Go packages their sources and embedded files. A go.mod with a local `replace` disables it for modules whose imports outside `Std` use Go.
 - `--no-cache` runs every test and records the new results. When every selected result is cached, no test binary is built.
 
+## Properties and `kelp bench`
+
+- A run's seed is random, below 2^32, unless `--seed` states it. With `--seed` every selected test runs, and the results are not recorded, so the cache keeps those of ordinary runs. A cached pass of a property stays until the sources change; a cached failure reports the seed it was found with.
+- A property runs sizes from 0 to 100. Numbers are at most the size away from 0, one in ten being an edge (0, 1, -1, the smallest, the largest; for `Float` also NaN, the infinities and -0). Shrinking tries at most 5000 inputs.
+- A benchmark is a function without parameters that requires `Bench`, and may also require `Go` and `Async`. Benchmarks run one at a time, in module then source order, with no timeout and no cache, in a development build. Each call of `Bench.measure` is a result; the second and later are named `name #2` and so on. A benchmark that never calls it fails.
+- Times come from Go's `testing.Benchmark`, which only the generated runner imports. `--benchtime` is Go's: a duration, or a count as `100x`.
+- The human output is one line per measurement with fixed units, `ns/run`, `B/run` and `allocs/run`, so that runs compare line by line.
+
 ## Wrapper libraries
 
 - `lib/` is embedded in the compiler. `Lib.*` is reserved; a project module named `Lib` is allowed, as only `Lib.*` is. A wrapper imports only `Std.*` and `Lib.*` modules.
@@ -106,3 +115,26 @@ design only.
 - A wrapper's fragment states the version; a requirement older than it is raised. For any other `import go` path that no requirement provides, the newest release in the Go module cache that has the package (failing that, the newest pre-release) is added; when none is cached, E0014 names `go get <path>@latest`.
 - It runs nothing and downloads nothing; it prints the `go get` command that fetches what it added and records it in go.sum, followed by `go mod vendor` in a vendoring project.
 - `kelp_deps.go` imports every third-party Go package the Kelp code imports, in the root's Go package (`tools` if there is none). A file of that name without the generated-code header is left alone.
+
+## Per-module builds
+
+`kelp compile-module` (compilemodule.go, gosplit.go, gotool.go) and the Nix library (nix/program.nix, nix/reduce.nix).
+
+- **Interface and implementation are separate derivations.** An ordinary Nix derivation is rebuilt when any of its inputs is, whatever they produced, so importers must not have the module's source among theirs. They depend on the *api* derivation, which is made from the *reduced source*: the module without the bodies of its functions that are not generic, cut out at evaluation time. The *impl* derivation has the whole source, and only the link step depends on it.
+- Content-addressed derivations were the alternative. They are an experimental Nix feature that every user and every cache would have to turn on, and they stop fewer rebuilds: the Go export data of a package holds positions and inlined bodies, so most edits change it. With the reduced source they could still stop the rebuild after a type's edit that reaches no further; nothing here would have to change to add them.
+- **The Go package is split the same way.** The api package holds the types, the dictionaries, the generic functions and every other function without a body; the implementation, in the package `<module>/impl`, gives the bodies with `go:linkname`, as Go's runtime does for `sync`. Importers are compiled against the api package only, and the link step puts both in the program. Constants are computed on first use, so no package initialization depends on the order of the two. Functions keep their names in stack traces.
+- The split works on what `emit.Module` wrote, so the emitter knows nothing of it, and `kelp build` keeps one package per module. A module goes through the driver's phases (a session whose other modules are known already), so diagnostics and code are the same.
+- **Bodies that stay in the reduced source:** generic functions, because importers instantiate them; class defaults and instance methods, because the layout does not tell which are generic; and a function on a cycle of calls with one of those, because functions that call each other in tail position are compiled as one. "Calls" is read as "mentions the name of". What is kept by mistake costs rebuilds, never correctness.
+- Kept bodies stay on their lines, so that a crash in one reports the right place; adding a line above a generic function therefore rebuilds importers. Their byte offsets, which only `--json` test results have, are those in the reduced source.
+- The reduction relies on the canonical layout: exactly the lines that begin a declaration or a comment start in the first column. What does not look like it is kept whole. The impl step parses both sources and fails with E0015 unless the reduced one is the module minus bodies of functions that are not generic, so a wrong reduction never gets into a program.
+- A left-out body is written `Prelude.unreachable("")`, which has any type; the api step needs no mode of the checker.
+- An error in a declaration is found by the api step, whose lines may differ from the file's; its diagnostics say so.
+- `module.json` in an api output names the outputs of its direct imports. A derivation is given those only and finds the rest by following them, which keeps evaluation proportional to the number of imports.
+- Module packages have the import path `kelp/gen/...` instead of one inside the project's Go module, so that all programs share the standard library's derivations. A standard library module has no impl derivation: it changes only with the compiler. Wrapper libraries (`Lib.*`) are compiled per program, since they import its Go packages.
+- Go's compiler and linker are run directly, with `-trimpath`: `go build` accepts no compiled packages. The link step passes what `go build` would: the GODEBUG default that follows from go.mod, `-buildmode=pie` on macOS, a build ID.
+- The Go standard library is compiled once for everything, the Go packages of a program once per program. That step also asks the importer about them and keeps its cache, which the modules' steps read, so none of them runs `go list`. The checker looks at a program's Go packages together, so a new Go import rebuilds the modules that import Go packages, and no others.
+- Whether a program needs cgo is found out while building. A program that imports Go packages from outside the standard library gets a C compiler and `cgoInputs` in the step that compiles them and in the link step.
+- Module derivations use `derivation` with the compiler as builder, not `mkDerivation`: no shell starts, and evaluation takes a fraction of the time.
+- Import cycles and missing modules are reported by Nix at evaluation time.
+- Tests are found by their header, `name[Test]()`. One whose requirement is an alias, or that has effects, is run by the module's `-other` check, so no test is missed. A pure test the scan found must exist in the compiled module.
+- `checks.per-module` builds every end-to-end case that runs a program or tests, `examples/http` and `tests/nix_modules` this way, and compares them with the output expected of `kelp run` and `kelp test`.

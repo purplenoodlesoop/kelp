@@ -544,7 +544,8 @@ Further rules:
   `Bounded` gives a type's minimum and maximum.
 - An integer literal whose type is otherwise unconstrained defaults to `Int`,
   and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`,
-  `Hash` and `Show`;
+  `Hash`, `Show`, `Bits` (of `Std.Bits`) and the classes of `Std.Json` and
+  `Std.Test`;
   otherwise a type must be stated. A float literal whose type is otherwise
   unconstrained is `Float`.
 - A literal too large for its type is a compile error when the type is
@@ -672,7 +673,8 @@ lock. `State` is safe to share because each of its operations is atomic
 
 An `abort` reached from inside a task cancels the scope the task belongs to;
 the scope waits for its tasks, and the abort then continues from the scope
-outward to its `match`.
+outward to its `match`. An abort to a `match` inside the scope of the task is a
+crash, and so is an operation whose handler has finished.
 
 ## 8. Type classes and derivation
 
@@ -687,6 +689,10 @@ outward to its `match`.
   program may contain at most one per class and type, checked when it is
   built.
 - An instance declared for an alias is an instance for the type it names.
+- A pure function type has one head per number of parameters, so an instance
+  can be written for `b fn(a)`: its parameters and result are distinct type
+  variables. Like one for tuples, it is declared with its class. A function
+  with effects has no instance.
 - `Std.Prelude` declares at least `Eq`, `Ord`, `Show`, `Num`, `Append`,
   `Functor`, `Applicative`, `Monad`, with instances for the built-in types,
   `Option`, `Result` and `Array` where they make sense. `Eq`, `Ord` and
@@ -696,32 +702,168 @@ outward to its `match`.
 ### Derivation
 
 Derivation works from type structure, with no macros and no keyword. The
-compiler can view any type as a list of its parts, and a class author writes
-instances for those parts once. The views describe types, not declaration
-syntax:
+compiler can view any type as a value built from its parts, whose types are
+ordinary types of the prelude:
 
-- a product is viewed as `Record<fields>`, with fields built from
-  `Field<label, t, rest>` and `NoFields`: an anonymous record, a tuple, and a
-  type with one variant (`type User(...)`);
-- a type with several variants is viewed as `Variants<cases>`, with cases built
-  from `Case<label, fields, rest>` and `NoCases`;
-- a named field appears with its label, and an unnamed one is labelled by
-  position, `"0"`, `"1"` and so on;
-- `Known<label>` gives a field's or case's name as a string.
+```
+type Record<label, fields>(fields fields)              // a product
+type Field<label, t, rest>(t value, rest rest)         // a field, then the others
+type NoFields
 
-When no instance is written for a type, instance resolution uses the
-instance for its view, so every fitting type has the instance automatically;
-a written instance, for a declared type, takes precedence. A part with no
-instance is a compile error naming the field or case. `Eq`, `Ord` and `Show`
-are ordinary standard-library instances written this way, and the same
-mechanism must suffice for JSON encoders and decoders and for database rows
-and schemas. Release builds specialize derived instances into straight-line
-code per type.
+type Variants<label, cases>(cases cases)               // a type with several variants
+type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
+type NoCases(Never)
+```
 
-Labels are string literals in types, `Field<"id", String, rest>`. Fields
-come in the order given in section 4 ("Products"): declaration order for a
-declared type and name order for an anonymous record. Recursive types work. A
-variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, and an
+A class author writes instances for these, once, and every fitting type has
+the class. The view describes the type, not how it was declared:
+
+- an anonymous record, a tuple, `()` and a type with one variant are a
+  `Record`, and a type with several variants is `Variants`; `Never` is
+  `Variants` without cases;
+- the view of `type Shape = Circle(Float radius) | Dot` is
+  `Variants<Shape, Case<Circle, Field<radius, Float, NoFields>, Case<Dot,
+  NoFields, NoCases>>>`, where the names are labels, and `Dot` is the value
+  `Variants(OtherCase(IsCase(NoFields)))`;
+- fields come in the order given in section 4 ("Products"): declaration order
+  for a declared type and name order for an anonymous record.
+
+Equality needs nothing but the parts:
+
+```
+instance Eq<Record<label, fields>>[Eq<fields>] {
+  eq(left, right) { left.fields == right.fields }
+}
+
+instance Eq<Field<label, t, rest>>[Eq<t>, Eq<rest>] {
+  eq(left, right) { left.value == right.value && left.rest == right.rest }
+}
+
+instance Eq<NoFields> {
+  eq(left, right) { True }
+}
+
+instance Eq<Variants<label, cases>>[Eq<cases>] {
+  eq(left, right) { left.cases == right.cases }
+}
+
+instance Eq<Case<label, fields, rest>>[Eq<fields>, Eq<rest>] {
+  eq(left, right) {
+    match (left, right) {
+      (IsCase(x), IsCase(y)) -> x == y,
+      (OtherCase(x), OtherCase(y)) -> x == y,
+      else -> False
+    }
+  }
+}
+
+instance Eq<NoCases> {
+  eq(left, right) { True }
+}
+```
+
+**Labels.** A label is a type that stands for the name of a type, a variant or
+a field. The class `Known` has an instance for every label and gives its text
+without a value, so a decoder can use it before there is one:
+`Label<label> label = Known.label()`.
+
+```
+class Known<label> {
+  Label<label> label()
+}
+
+type Label<label>(String name, Option<String> external, Form form)
+
+type Form = Bare | Single | Unnamed | Named
+```
+
+`name` is the name as written; a field without a name has its position,
+`"0"`, `"1"` and so on, and a tuple and an anonymous record have the empty
+name. `external` is the external name written for a field (section 4). `form`
+says how the fields of the type or variant are written: none (`Stop`), one
+without a name (`Email(String)`), several without names (a tuple), or with
+names. In source, a label of a field is a string literal in a type,
+`Field<"id", String, rest>`.
+
+Printing needs the names, and a class of its own for the fields, which are not
+a value to print. Such a helper class can be private:
+
+```
+instance Show<Record<label, fields>>[Known<label>, _ShowFields<fields>] {
+  show(value) {
+    Label<label> label = Known.label()
+    label.name ++ "(" ++ _ShowFields.all(value.fields, "") ++ ")"
+  }
+}
+
+class _ShowFields<a> {
+  String all(a fields, String before)
+}
+
+instance _ShowFields<Field<label, t, rest>>[Known<label>, Show<t>, _ShowFields<rest>] {
+  all(fields, before) {
+    Label<label> label = Known.label()
+    name = if label.form == Named { label.name ++ " = " } else { "" }
+    before ++ name ++ Show.show(fields.value) ++ _ShowFields.all(fields.rest, ", ")
+  }
+}
+
+instance _ShowFields<NoFields> {
+  all(fields, before) { "" }
+}
+```
+
+A JSON encoder is the same with external names, and with a variant as the only
+key of an object:
+
+```
+instance ToJson<Record<label, fields>>[_ToFields<fields>] {
+  toJson(value) { "{" ++ _ToFields.all(value.fields, "") ++ "}" }
+}
+
+instance ToJson<Variants<label, cases>>[ToJson<cases>] {
+  toJson(value) { ToJson.toJson(value.cases) }
+}
+
+instance ToJson<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, ToJson<rest>] {
+  toJson(value) {
+    Label<label> label = Known.label()
+    name = Show.show(label.name)
+    match value {
+      IsCase(_) if label.form == Bare -> name,
+      IsCase(fields) -> "{" ++ name ++ ": {" ++ _ToFields.all(fields, "") ++ "}}",
+      OtherCase(rest) -> ToJson.toJson(rest)
+    }
+  }
+}
+
+instance _ToFields<Field<label, t, rest>>[Known<label>, ToJson<t>, _ToFields<rest>] {
+  all(fields, before) {
+    Label<label> label = Known.label()
+    name = getOr(label.external, label.name)
+    before ++ Show.show(name) ++ ": " ++ ToJson.toJson(fields.value) ++ _ToFields.all(fields.rest, ", ")
+  }
+}
+```
+
+(The instances for `NoCases` and `NoFields` give the empty text. A decoder
+builds the view instead of taking it apart: `Record(fields = ...)`.)
+
+**Resolution.** When no instance is written for a type, instance resolution
+uses the instance for its view, so every fitting type has the instance
+automatically; a written instance, for a declared type, takes precedence, also
+where the type is a part of another. A derived instance requires of the type's
+parameters what its parts require. Recursive types work, also through each
+other. A class with an instance for `Record` alone is derived for products
+only, and one for `Variants` alone for types with several variants only. A
+part with no instance is a compile error naming the field or variant:
+"no instance Show<fn()>, which the field onClick of Button needs". `Eq`, `Ord`,
+`Hash` and `Show` are ordinary instances of the prelude written this way, and
+the same mechanism must suffice for JSON encoders and decoders, for random
+values in property tests, and for database rows and schemas. Release builds
+specialize derived instances into straight-line code per type.
+
+**JSON.** A variant encodes as `{"Circle": {"radius": 1.0}}`, and an
 unnamed field as its value alone: `Text("hi")` of a type with several variants
 is `{"Text": "hi"}` and `Email("a@b.c")` is `"a@b.c"`. `Option` is the
 exception: `Some(x)` is `x`, `None` is `null`, and a missing field decodes to
@@ -884,7 +1026,11 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   comparison function passed to a sort costs nothing extra. The scope ends
   when the function returns; if an argument is a Go context the scope is
   tied to it, and `Task.withContext(context, () -> ...)` ties a scope to a
-  context obtained otherwise, such as `request.Context()`.
+  context obtained otherwise, such as `request.Context()`. It is not tied to
+  the scope that passed the function, so requests in flight finish when that
+  one is cancelled. A function may leave out a context that Go passes first.
+  When the scope is cancelled, the function returns the context's error; where
+  it returns none it returns, or panics if it has another result.
 - A library may keep such a function and call it after the `match` that
   handled its effects has finished. Performing an operation whose handler
   has finished is a crash naming the effect; this covers `State` after a
@@ -1047,12 +1193,13 @@ kelp check [--json] <file-or-dir>...             type-check only
 kelp build [--release] [-o binary] <Main.kelp>   emit Go and run `go build`
 kelp run <Main.kelp> [-- args]                   build and run
 kelp test [--json] [--filter name] [--seed n] <file-or-dir>...   run tests
-kelp bench <file-or-dir>...                      run benchmarks
+kelp bench [--json] [--filter name] [--benchtime t] <file-or-dir>...
+                                                 run benchmarks
 kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API
 kelp deps                                        add missing Go modules to go.mod
-kelp compile-module ...                          compile one module
+kelp compile-module <step> ...                   compile one module, for build systems
 
 Every command accepts -C <dir>, --timings and --no-cache.
 ```
@@ -1328,6 +1475,9 @@ Approved for now:
 - An instance head must be a constructor applied to distinct variables.
 - A local binding's type annotation cannot introduce new type variables.
 - A match on numbers or strings always needs an `else` arm.
+- A class is not derived when an effect of one of its methods mentions the class
+  parameter, as in `a check[Fail<a>](a value)`. The instance for the view would
+  raise a view where the caller handles the type.
 
 Awaiting the owner's decision:
 
@@ -1368,12 +1518,21 @@ with the `Async` handler as a hidden argument. It is supplied automatically to
 any Go function whose first parameter is a `context.Context`, which therefore
 does not appear in the Kelp signature. A task checks for cancellation at every
 effect operation, every Go call, and every loop iteration in code that
-requires `Async`.
+requires `Async`, local functions called where they are written included. Pure
+code is not interrupted.
+
+The cancellation is that of the task that runs the code. So a handler's arm
+runs under the cancellation of the task that performs the operation, and
+`Task.timeout` reaches the work of a handler installed outside it; a task the
+arm spawns belongs to the scope where the match is written. When a Go context
+given to `Task.withContext` ends, the cancellation goes on outward like a
+failure, which `Task.attempt` does not catch.
 
 ### Stopping a program
 
 When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so
-cleanup runs; a second one ends the process at once.
+cleanup runs; a second one ends the process at once. A program that a signal
+ended exits with status 128 plus the signal's number.
 
 ### Crashes
 
@@ -1394,7 +1553,9 @@ status 1.
 ### Cleanup
 
 `using(acquire, release, use)` runs the release
-whether the use finishes, aborts, fails, crashes or is cancelled. Cleanup
+whether the use finishes, aborts, fails, crashes or is cancelled. When both the
+use and the release fail, the first failure goes on, unless it was only a
+cancellation. Cleanup
 runs with cancellation switched off: its effect operations do not check for
 it, and Go calls inside it receive a context that is not cancelled.
 `Task.timeout` still works inside cleanup, so cleanup can bound itself.
@@ -1501,11 +1662,19 @@ API.
 
 ### Per-module Nix
 
-`kelp.lib.buildProgram { src = ./.; main = "Main"; }`. Nix reads each file's
-import header and makes one derivation per module, which outputs the
-interface, the Go source and the compiled Go archive; a final derivation
-links. Each pure test is its own check. Go dependencies are vendored and
-compiled once. The inner edit loop stays `kelp build`.
+`kelp.lib.buildProgram { src = ./.; main = "Main"; }`, where `kelp` is the
+compiler's package; the flake has the same function as
+`lib.<system>.buildProgram`. Nix reads the project's files and makes two
+derivations per module: its interface, which is what importers depend on, and
+its implementation. Both keep the Go source and the compiled Go archive, and a
+final derivation links. An edit of a function's body rebuilds that module's
+implementation and links again; an edit of a generic function's body, or of an
+instance's, also rebuilds the importers, into which such bodies are compiled.
+The result's `checks` has one check for each pure test, and one for the other
+tests of each module. Go dependencies are vendored and compiled once,
+`cgoInputs` gives the C libraries, and `release = true` makes a release build,
+which is one derivation. There is no import-from-derivation and no generated
+file to commit. The inner edit loop stays `kelp build`.
 
 ### Skills
 

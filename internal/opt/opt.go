@@ -27,6 +27,8 @@ type Config struct {
 	// binary, which runs the tests of the modules in Tests.
 	Entry string
 	Tests []string
+	// Benches are the modules whose benchmarks the binary runs.
+	Benches []string
 	// Roots are further definitions to keep, functions without type
 	// parameters: benchmarks call them from Go.
 	Roots []types.QName

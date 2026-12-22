@@ -1,6 +1,9 @@
 package rt
 
-import "strconv"
+import (
+	"math"
+	"strconv"
+)
 
 // Natives of Std.Float (std/Std/Float.kelp).
 
@@ -64,4 +67,21 @@ func N_Std_Float_format(v float64, decimals int64) string {
 		return showFloat(v)
 	}
 	return strconv.FormatFloat(v, 'f', int(max(decimals, 0)), 64)
+}
+
+func N_Std_Float_fromFloat32(v float32) float64 { return float64(v) }
+
+// Natives of Std.Float32 (std/Std/Float32.kelp).
+
+// N_Std_Float32__fromFloat refuses a finite number that rounds to an infinity.
+func N_Std_Float32__fromFloat(v float64) struct {
+	F0 float32
+	F1 bool
+} {
+	r := float32(v)
+	ok := !math.IsInf(float64(r), 0) || math.IsInf(v, 0)
+	return struct {
+		F0 float32
+		F1 bool
+	}{r, ok}
 }

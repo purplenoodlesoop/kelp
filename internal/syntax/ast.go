@@ -353,6 +353,13 @@ type StringType struct {
 	Value string
 }
 
+// SizeType is the size of a fixed-size Go array, "32" in Go.Array<Byte, 32>.
+// It appears only as a type argument.
+type SizeType struct {
+	Loc
+	Value uint64
+}
+
 // TupleType is "(T1, T2, ...)" with two or more elements.
 type TupleType struct {
 	Loc
@@ -408,6 +415,7 @@ func (*ParenType) typeNode()  {}
 func (*FuncType) typeNode()   {}
 func (*RecordType) typeNode() {}
 func (*StringType) typeNode() {}
+func (*SizeType) typeNode()   {}
 
 // ---------------------------------------------------------------------------
 // Expressions
@@ -498,6 +506,10 @@ type Ident struct {
 type Call struct {
 	Loc
 	Fn Expr
+	// TypeArgs are the type arguments written after an upper-case name, as in
+	// Reflect.TypeFor<Int>(); nil when there are none. Only Go functions and
+	// types take them.
+	TypeArgs []Type
 	// Spread is e in "C(...e, ...)", nil when absent. It is always written
 	// first.
 	Spread Expr

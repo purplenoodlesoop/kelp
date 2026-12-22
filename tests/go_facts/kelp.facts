@@ -1,0 +1,5 @@
+# What the project knows about its own Go package.
+example.org/e2e/go_facts/goside.Total func(xs []int) int: pure, read-only xs  # adds the items up
+example.org/e2e/go_facts/goside.(Node).Next var *example.org/e2e/go_facts/goside.Node: nullable  # nil at the end
+example.org/e2e/go_facts/goside.Explain func(string) error: error-value  # makes an error
+example.org/e2e/go_facts/goside.Visit type func(n *example.org/e2e/go_facts/goside.Node, depth int): nullable n  # nil after the last node

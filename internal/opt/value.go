@@ -211,11 +211,17 @@ func labelsOf(t types.Type) []types.Type {
 	return out
 }
 
-// plainEffect reports whether l is Go or Async, which have no handlers.
+// plainEffect reports whether l is Go, which has no handler.
 func plainEffect(l types.Type) bool {
 	h, _ := types.HeadName(l)
-	return h == types.GoEffect || h == types.AsyncEffect
+	return h == types.GoEffect
 }
+
+// asyncLabel is the effect whose handler carries the scope and the
+// cancellation of the running task. It has no operations, so no match handles it.
+var asyncLabel = effectLabel(types.AsyncEffect, nil)
+
+var asyncKey = typeKey(asyncLabel)
 
 func effectLabel(q types.QName, args []types.Type) types.Type {
 	return types.Apply(&types.Con{Name: q, Kind: types.KEffect}, args...)

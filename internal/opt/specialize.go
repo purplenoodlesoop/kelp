@@ -30,6 +30,7 @@ type specializer struct {
 	defs    map[types.QName]*core.Def
 	classes map[types.QName]*core.Class
 	insts   map[types.InstanceID]*core.Instance
+	data    map[types.QName]*types.DataInfo
 	seen    map[types.InstanceID]*types.ClassInfo // an instance's class as its module has it
 	growing map[string]bool                       // functions with an endless set of copies
 
@@ -45,7 +46,7 @@ type specializer struct {
 
 func specialize(mods []*core.Module, cfg Config) *core.Module {
 	s := &specializer{
-		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{}, seen: map[types.InstanceID]*types.ClassInfo{},
+		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{}, seen: map[types.InstanceID]*types.ClassInfo{}, data: map[types.QName]*types.DataInfo{},
 		out:    &core.Module{Name: ProgramModule, Whole: true},
 		copies: map[string]*core.Def{}, named: map[types.QName]int{}, generic: map[types.QName]bool{},
 		natives: map[types.QName]bool{}, keptIn: map[types.InstanceID]bool{}, keptCl: map[types.QName]bool{},
@@ -65,6 +66,9 @@ func specialize(mods []*core.Module, cfg Config) *core.Module {
 			s.seen[in.Info.ID] = classIn(m, in.Info.ID.Class)
 		}
 		s.out.Data = append(s.out.Data, m.Data...)
+		for _, d := range m.Data {
+			s.data[d.Name] = d
+		}
 		s.out.Effects = append(s.out.Effects, m.Effects...)
 	}
 	s.growing = findGrowing(mods)
@@ -80,6 +84,17 @@ func specialize(mods []*core.Module, cfg Config) *core.Module {
 		s.out.Roots = append(s.out.Roots, q)
 	}
 	for _, m := range mods {
+		for _, name := range cfg.Benches {
+			if m.Name != name {
+				continue
+			}
+			for _, b := range m.Benches {
+				n := *b
+				n.Module = m.Name
+				n.Def, _ = s.ref(b.Def, nil, nil)
+				s.out.Benches = append(s.out.Benches, &n)
+			}
+		}
 		for _, name := range cfg.Tests {
 			if m.Name != name {
 				continue
@@ -259,6 +274,8 @@ func (s *specializer) keepClass(q types.QName) {
 // names is there.
 func (s *specializer) keepDict(d core.Dict) {
 	switch d := d.(type) {
+	case *core.DictKnown:
+		s.keepClass(types.KnownClass)
 	case *core.DictInst:
 		s.keepInstance(d.ID)
 		for _, a := range d.Args {
@@ -288,6 +305,14 @@ func (s *specializer) keepInstance(id types.InstanceID) {
 	for _, d := range in.Supers {
 		s.keepDict(d)
 	}
+	if v := in.Derived; v != nil {
+		s.keepDict(v.Dict)
+		n.Derived = &core.Derived{View: v.View, Dict: v.Dict, To: v.To, From: v.From}
+		s.todo = append(s.todo, func() {
+			c := s.spec()
+			n.Derived.To, n.Derived.From = c.clone(v.To).(*core.Lambda), c.clone(v.From).(*core.Lambda)
+		})
+	}
 	for _, m := range in.Methods {
 		k := *m
 		n.Methods = append(n.Methods, &k)
@@ -312,6 +337,8 @@ func (c *spec) dict(d core.Dict) core.Dict {
 			return k
 		}
 		return d
+	case *core.DictKnown:
+		return &core.DictKnown{Type: c.typ(d.Type), Label: d.Label}
 	case *core.DictInst:
 		n := *d
 		n.TypeArgs, n.Args = c.typList(d.TypeArgs), c.dictList(d.Args)
@@ -369,6 +396,9 @@ func (s *specializer) super(d *core.DictInst, index int) core.Dict {
 // known reports whether a dictionary is an instance at closed types all the
 // way down.
 func known(d core.Dict) bool {
+	if k, ok := d.(*core.DictKnown); ok {
+		return closed([]types.Type{k.Type})
+	}
 	k, ok := d.(*core.DictInst)
 	if !ok || !closed(k.TypeArgs) || k.As != nil && !closed([]types.Type{k.As}) {
 		return false
@@ -384,6 +414,14 @@ func known(d core.Dict) bool {
 // rewrite resolves references while a definition is copied.
 func (c *spec) rewrite(x core.Expr) core.Expr {
 	switch x := x.(type) {
+	case *core.CaseView:
+		if closed([]types.Type{c.typ(x.Type)}) {
+			return c.caseView(x)
+		}
+	case *core.CaseSwitch:
+		if closed([]types.Type{c.typ(core.TypeOf(x.View))}) {
+			return c.caseSwitch(x)
+		}
 	case *core.Global:
 		return c.global(x, x.Info, nil)
 	case *core.DictApp:
@@ -446,7 +484,7 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 	for _, d := range own {
 		ownKnown = ownKnown && known(d)
 	}
-	if !known(dict) || !ownKnown || s.growing[methodKey(m, dict)] {
+	if !known(dict) || !ownKnown || s.growing[methodKey(m, dict)] || s.growing[instKey(dict)] || !s.convertible(m, dict) {
 		// Stays a method of a dictionary, or a function with type parameters.
 		n := *m
 		n.Info, n.TypeArgs, n.Dict = c.info(m.Info), targs, dict
@@ -462,6 +500,14 @@ func (c *spec) method(m *core.Method, info core.Info, own []core.Dict, call *cor
 			return fn
 		}
 		return &core.Call{Info: c.info(call.Info), Fn: fn, Args: c.list(call.Args), Unique: call.Unique}
+	}
+	if l, ok := dict.(*core.DictKnown); ok {
+		// The only method of Known returns the label.
+		label := s.spec().clone(l.Label)
+		if call != nil {
+			return label
+		}
+		return &core.Lambda{Info: c.info(info), Body: label}
 	}
 	k := dict.(*core.DictInst)
 	var literal *core.Lit
@@ -583,6 +629,13 @@ func foldLiteral(m *core.Method, k *core.DictInst, call *core.Call) *core.Lit {
 	}
 }
 
+func instKey(d core.Dict) string {
+	if k, ok := d.(*core.DictInst); ok {
+		return k.ID.String()
+	}
+	return ""
+}
+
 func methodKey(m *core.Method, d core.Dict) string {
 	if k, ok := d.(*core.DictInst); ok {
 		return k.ID.String() + "#" + m.Name
@@ -602,6 +655,9 @@ func (s *specializer) methodCopy(m *core.Method, k *core.DictInst, targs []types
 		sub[v] = targs[i]
 	}
 	ft := canonical(types.Subst(mi.Scheme.Type, sub)).(*types.Func)
+	if in.Derived != nil {
+		return s.derivedMethod(m, k, targs, own, ft), ft
+	}
 	var impl *core.MethodImpl
 	for _, i := range in.Methods {
 		if i.Index == m.Index {
@@ -752,6 +808,9 @@ func findGrowing(mods []*core.Module) map[string]bool {
 			id := in.Info.ID.String()
 			for _, d := range in.Supers {
 				useDict(id, d)
+			}
+			if in.Derived != nil {
+				useDict(id, in.Derived.Dict)
 			}
 			for _, mi := range in.Methods {
 				key := id + "#" + mi.Name

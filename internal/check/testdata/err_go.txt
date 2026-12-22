@@ -39,7 +39,7 @@ named[Go]() {
 }
 
 struct() {
-  _ = Http.Request(Method = "GET")
+  _ = Http.Request(Method = "GET", Methd = "GET")
   ()
 }
 

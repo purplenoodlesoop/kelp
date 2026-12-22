@@ -8,18 +8,21 @@
 //	  "project": "examples/hello",     // optional: sources from this directory
 //	                                   // (relative to the repository root)
 //	                                   // instead of the case directory
-//	  "command": "check" | "build" | "run" | "test" | "doc" | "deps",
+//	  "command": "check" | "build" | "run" | "test" | "bench" | "doc" | "deps",
 //	  "args": ["Main.kelp"],             // default: Main.kelp for build/run, "." otherwise
 //	  "flags": ["--filter", "add"],    // optional, flags of the command
 //	  "lib": "lib",                    // optional: a fixture directory used as
 //	                                   // the root of the Lib.* modules
 //	  "gomod": "module ...",           // optional: the project's go.mod
 //	  "serve": {...},                  // optional, after build: start the binary
+//	  "stdin": "...",                  // optional, run: the program's standard input
+//	  "env": {"NAME": "value"},        // optional, run: added to its environment
 //	  "want": {
 //	    "exit": 0,
 //	    "stdout": "...",               // run: the program's exact stdout
 //	    "stderr": "...",               // run: its exact stderr, if checked
 //	    "tests": [...],                // test: results; "message" is a substring
+//	    "benches": [...],              // bench: results; the times are only checked to be positive
 //	    "json": [...],                 // doc, deps: the --json lines that are
 //	                                   // not diagnostics, exactly
 //	    "files": {"go.mod": "..."},    // files of the project after the command
@@ -48,6 +51,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -91,13 +95,26 @@ type wantTest struct {
 	Cached  bool   `json:"cached,omitempty"`
 }
 
+type wantBench struct {
+	Module string `json:"module"`
+	Bench  string `json:"bench"`
+	Status string `json:"status"`
+	// Allocs is the allocations of one run, -1 for any number: with tasks it
+	// depends on how they are scheduled.
+	Allocs  int64  `json:"allocs"`
+	Message string `json:"message,omitempty"`
+}
+
 type want struct {
-	Exit        int        `json:"exit"`
-	Stdout      *string    `json:"stdout,omitempty"`
-	Stderr      *string    `json:"stderr,omitempty"`
-	Tests       []wantTest `json:"tests,omitempty"`
-	JSON        []string   `json:"json,omitempty"`
-	Diagnostics []wantDiag `json:"diagnostics"`
+	Exit   int     `json:"exit"`
+	Stdout *string `json:"stdout,omitempty"`
+	Stderr *string `json:"stderr,omitempty"`
+	// StderrRegexp is for a program whose output holds the time.
+	StderrRegexp string      `json:"stderrRegexp,omitempty"`
+	Tests        []wantTest  `json:"tests,omitempty"`
+	Benches      []wantBench `json:"benches,omitempty"`
+	JSON         []string    `json:"json,omitempty"`
+	Diagnostics  []wantDiag  `json:"diagnostics"`
 	// Files holds the expected contents of files after the command.
 	Files map[string]string `json:"files,omitempty"`
 }
@@ -121,6 +138,9 @@ type testCase struct {
 	Project string   `json:"project,omitempty"`
 	Command string   `json:"command"`
 	Args    []string `json:"args,omitempty"`
+	// NeedsC is set on a case whose Go packages use cgo. It is skipped where
+	// there is no C compiler, except in the flake's checks, which have one.
+	NeedsC  bool     `json:"needsC,omitempty"`
 	Flags   []string `json:"flags,omitempty"`
 	Lib     string   `json:"lib,omitempty"`
 	GoMod   string   `json:"gomod,omitempty"`
@@ -128,6 +148,9 @@ type testCase struct {
 	Checked []string `json:"checked,omitempty"`
 	Want    want     `json:"want"`
 	Steps   []step   `json:"steps,omitempty"`
+
+	Stdin *string           `json:"stdin,omitempty"`
+	Env   map[string]string `json:"env,omitempty"`
 }
 
 func TestEndToEnd(t *testing.T) {
@@ -160,6 +183,11 @@ func runCase(t *testing.T, dir string) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
 		t.Fatalf("%s: %v", path, err)
+	}
+	if c.NeedsC && os.Getenv("KELP_E2E_CC") != "required" {
+		if _, err := exec.LookPath("cc"); err != nil {
+			t.Skip("no C compiler on PATH")
+		}
 	}
 	src := dir
 	if c.Project != "" {
@@ -379,7 +407,12 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 			serveAndProbe(t, proj, c.Serve)
 		}
 	case "run":
-		r := line(lib, proj, append(flags, args...)...)
+		var r result
+		if c.Stdin == nil && c.Env == nil {
+			r = line(lib, proj, append(flags, args...)...)
+		} else {
+			r = buildAndExec(t, proj, lib, c, args)
+		}
 		outputs = append(outputs, r.stdout, r.stderr)
 		g.Exit = r.exit
 		g.Stdout, g.Stderr = &r.stdout, &r.stderr
@@ -425,6 +458,38 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 		if human.exit != js.exit {
 			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
 		}
+	case "bench":
+		js := line(lib, proj, append(append(slices.Clone(flags), "--json"), args...)...)
+		human := line(lib, proj, append(slices.Clone(flags), args...)...)
+		outputs = append(outputs, js.stdout, js.stderr, human.stdout, human.stderr)
+		var ds []diag.Diagnostic
+		for _, l := range strings.Split(strings.TrimSpace(js.stdout), "\n") {
+			if l == "" {
+				continue
+			}
+			var r driver.BenchResult
+			var d diag.Diagnostic
+			err := json.Unmarshal([]byte(l), &r)
+			if err == nil && r.Bench != "" {
+				if r.Status == "pass" && (r.Runs <= 0 || r.NsPerRun <= 0) {
+					t.Errorf("%s.%s measured nothing: %s", r.Module, r.Bench, l)
+				}
+				g.Benches = append(g.Benches, wantBench{r.Module, r.Bench, r.Status, r.AllocsPerRun, r.Message})
+				if !strings.Contains(human.stdout, r.Module+"."+r.Bench) {
+					t.Errorf("human bench output lacks %s.%s:\n%s", r.Module, r.Bench, human.stdout)
+				}
+				continue
+			}
+			if err := json.Unmarshal([]byte(l), &d); err != nil {
+				t.Errorf("bad line %q: %v", l, err)
+			}
+			ds = append(ds, d)
+		}
+		g.Exit = js.exit
+		g.Diagnostics = toWant(ds)
+		if human.exit != js.exit {
+			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
+		}
 	default:
 		t.Fatalf("unknown command %q", command)
 	}
@@ -446,7 +511,7 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 			if w.Stderr != nil {
 				w.Stderr = g.Stderr
 			}
-			w.Exit, w.Diagnostics, w.Tests, w.JSON, w.Files = g.Exit, g.Diagnostics, g.Tests, g.JSON, g.Files
+			w.Exit, w.Diagnostics, w.Tests, w.Benches, w.JSON, w.Files = g.Exit, g.Diagnostics, g.Tests, g.Benches, g.JSON, g.Files
 			return true
 		}
 		return false
@@ -466,11 +531,24 @@ func matches(w, g *want) bool {
 	if w.Stdout != nil && (g.Stdout == nil || *w.Stdout != *g.Stdout) {
 		return false
 	}
+	if w.StderrRegexp != "" && (g.Stderr == nil || !regexp.MustCompile(w.StderrRegexp).MatchString(*g.Stderr)) {
+		return false
+	}
 	if w.Stderr != nil && (g.Stderr == nil || *w.Stderr != *g.Stderr) {
 		return false
 	}
 	if !slices.Equal(w.JSON, g.JSON) || !maps.Equal(w.Files, g.Files) {
 		return false
+	}
+	if len(w.Benches) != len(g.Benches) {
+		return false
+	}
+	for i, r := range w.Benches {
+		x := g.Benches[i]
+		if r.Module != x.Module || r.Bench != x.Bench || r.Status != x.Status || r.Allocs >= 0 && r.Allocs != x.Allocs ||
+			!strings.Contains(x.Message, r.Message) {
+			return false
+		}
 	}
 	for i, d := range w.Diagnostics {
 		x := g.Diagnostics[i]
@@ -558,6 +636,37 @@ func checkedModules(timings string) []string {
 		}
 	}
 	return nil
+}
+
+// buildAndExec is "run" for a case that states the program's input or
+// environment, which driver.Main takes from the test process: it builds the
+// program and starts the binary. args are those of "run": the main file, then
+// the program's after "--".
+func buildAndExec(t *testing.T, proj string, lib fs.FS, c *testCase, args []string) result {
+	t.Helper()
+	var programArgs []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, programArgs = args[:i], args[i+1:]
+	}
+	if r := line(lib, proj, append([]string{"build"}, args...)...); r.exit != 0 {
+		return r
+	}
+	cmd := exec.Command(filepath.Join(proj, "main"), programArgs...)
+	cmd.Dir = proj
+	cmd.Env = os.Environ()
+	for name, value := range c.Env {
+		cmd.Env = append(cmd.Env, name+"="+value)
+	}
+	if c.Stdin != nil {
+		cmd.Stdin = strings.NewReader(*c.Stdin)
+	}
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	var exit *exec.ExitError
+	if err := cmd.Run(); err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return result{cmd.ProcessState.ExitCode(), out.String(), errb.String()}
 }
 
 func serveAndProbe(t *testing.T, proj string, s *serve) {

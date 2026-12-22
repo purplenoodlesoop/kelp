@@ -1,0 +1,5 @@
+strings.ToUpper func(string) string: pure  # fine, and proved anyway
+strings.ToUper func(string) string: pure  # misspelt
+strings.ToLower func(string) int: pure  # another signature
+sort.Strings func(y []string): read-only y  # another parameter name
+strings.Title func(string) string: pure

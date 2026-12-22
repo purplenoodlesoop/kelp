@@ -91,6 +91,14 @@ func (e *emitter) resolveImports(src string) (string, []string) {
 		b.WriteString(name)
 		src = src[i+2+j:]
 	}
+	// A Go package may do its work by being imported: a database driver
+	// registers itself.
+	for _, g := range e.m.GoImports {
+		if !seen[g.Path] {
+			seen[g.Path] = true
+			imports = append(imports, "_ "+quote(g.Path))
+		}
+	}
 	sort.Strings(imports)
 	return b.String(), imports
 }

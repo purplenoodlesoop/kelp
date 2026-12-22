@@ -1,0 +1,132 @@
+// The two handlers of Random, pick and shuffle, and a handler of one's own.
+
+import Std.Array
+import Std.Random (Random)
+
+// Numbers from a seed, the first ones written down: they must never change.
+Array<Int> six[Random]() {
+  Functor.map(Array.range(0, 6), (_) -> Random.between(1, 7))
+}
+
+theSameSeedGivesTheSameNumbers[Test]() {
+  Test.assertEqual([4, 3, 3, 1, 3, 1], Random.runSeeded(1, six))
+  Test.assertEqual(Random.runSeeded(1, six), Random.runSeeded(1, six))
+  Test.assertNotEqual(Random.runSeeded(1, six), Random.runSeeded(2, six))
+  Test.assertEqual([3, 2, 6, 4, 4, 3], Random.runSeeded(0, six))
+  Test.assertEqual([5, 2, 4, 4, 1, 6], Random.runSeeded(-1, six))
+}
+
+theFirstFraction[Test]() {
+  Test.assertEqual(0.5982609488236689, Random.runSeeded(1, () -> Random.fraction()))
+}
+
+betweenStaysInItsRange[Test]() {
+  Random.runSeeded(7, () -> {
+    Foldable.forEach(Array.range(0, 500), (_) -> {
+      small = Random.between(-3, 2)
+      Test.assert(small >= -3 && small < 2)
+      wide = Random.between(Bounded.minimum(), Bounded.maximum())
+      Test.assert(wide < Bounded.maximum())
+      Test.assertEqual(Bounded.minimum(), Random.between(Bounded.minimum(), -9223372036854775807))
+      part = Random.fraction()
+      Test.assert(part >= 0.0 && part < 1.0)
+    })
+  })
+}
+
+anEmptyRangeGivesItsStart[Test]() {
+  Random.runSeeded(1, () -> {
+    Test.assertEqual(5, Random.between(5, 5))
+    Test.assertEqual(5, Random.between(5, -5))
+    Test.assertEqual(Bounded.maximum(), Random.between(Bounded.maximum(), Bounded.minimum()))
+  })
+}
+
+Int count[Eq<a>](Array<a> items, a value) {
+  Array.length(Array.filter(items, (item) -> item == value))
+}
+
+everyNumberIsAsLikely[Test]() {
+  draws = Random.runSeeded(
+    3,
+    () -> { Functor.map(Array.range(0, 6000), (_) -> Random.between(0, 6)) }
+  )
+  Foldable.forEach(Array.range(0, 6), (face) -> {
+    times = count(draws, face)
+    Test.assert(times > 850 && times < 1150)
+  })
+}
+
+pickTakesOneOrNone[Test]() {
+  Random.runSeeded(1, () -> {
+    Array<Int> none = []
+    Test.assertEqual(None, Random.pick(none))
+    Test.assertEqual(Some("only"), Random.pick(["only"]))
+    picks = Functor.map(Array.range(0, 300), (_) -> Random.pick([1, 2, 3]))
+    Foldable.forEach([1, 2, 3], (item) -> Test.assert(count(picks, Some(item)) > 60))
+  })
+}
+
+shuffleKeepsTheItems[Test]() {
+  Random.runSeeded(1, () -> {
+    Array<Int> none = []
+    Test.assertEqual(none, Random.shuffle(none))
+    Test.assertEqual([1], Random.shuffle([1]))
+    many = Array.range(0, 100)
+    mixed = Random.shuffle(many)
+    Test.assertNotEqual(many, mixed)
+    Test.assertEqual(many, Array.sort(mixed, (item) -> item))
+    Test.assertEqual(["a", "a"], Random.shuffle(["a", "a"]))
+  })
+}
+
+everyOrderIsAsLikely[Test]() {
+  orders = Random.runSeeded(
+    11,
+    () -> { Functor.map(Array.range(0, 6000), (_) -> Random.shuffle([1, 2, 3])) }
+  )
+  all = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]]
+  Foldable.forEach(all, (order) -> {
+    times = count(orders, order)
+    Test.assert(times > 850 && times < 1150)
+  })
+}
+
+// The action's own State is not the generator's.
+theActionKeepsItsState[Test]() {
+  (result, cell) = runState(
+    (5, 5),
+    () -> Random.runSeeded(1, () -> {
+      before = State.get()
+      _ = Random.between(0, 10)
+      State.update((_) -> (6, 6))
+      before
+    })
+  )
+  Test.assertEqual((5, 5), result)
+  Test.assertEqual((6, 6), cell)
+}
+
+theSecureSource[Test, Go]() {
+  Random.run(() -> {
+    first = Random.between(0, Bounded.maximum())
+    second = Random.between(0, Bounded.maximum())
+    Test.assertNotEqual(first, second)
+    Test.assertEqual(4, Random.between(4, 4))
+    Foldable.forEach(Array.range(0, 200), (_) -> {
+      die = Random.between(1, 7)
+      Test.assert(die >= 1 && die < 7)
+      part = Random.fraction()
+      Test.assert(part >= 0.0 && part < 1.0)
+    })
+  })
+}
+
+// A test says what is drawn.
+aHandlerOfOnesOwn[Test]() {
+  highest = match Random.pick(["a", "b", "c"]) {
+    Random.between(_, end) -> end - 1,
+    Random.fraction() -> 0.5
+  }
+  Test.assertEqual(Some("c"), highest)
+}

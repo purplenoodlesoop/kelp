@@ -1,0 +1,77 @@
+// What a failing property reports: the smallest input found, the place of the failing assertion
+// and what replays it. The seed is fixed, so the numbers are the same on every platform.
+
+import Std.Array
+import Std.Map
+import Std.Test
+
+small[Test]() {
+  Test.forAll((Int n) -> Test.assert(n < 10))
+}
+
+shortArrays[Test]() {
+  Test.forAll((Array<Int> items) -> Test.assert(Array.length(items) < 3))
+}
+
+noSeven[Test]() {
+  Test.forAll((String text) -> Test.assert(text == ""))
+}
+
+sumStaysSmall[Test]() {
+  Test.forAll(((Int, Int) value) -> {
+    (a, b) = value
+    Test.assertEqual(True, a < 5 || b < 5)
+  })
+}
+
+crashes[Test]() {
+  Test.forAll((Int n) -> Test.assert(1000 / (n - n) > 0))
+}
+
+options[Test]() {
+  Test.forAll((Option<Int> value) -> Test.assertEqual(None, value))
+}
+
+floats[Test]() {
+  Test.forAll((Float x) -> Test.assert(x < 3.5))
+}
+
+functions[Test]() {
+  Test.forAll((Int fn(Int) change) -> Test.assert(change(0) < 5))
+}
+
+unsigned[Test]() {
+  Test.forAll((UInt8 n) -> Test.assert(n < 10))
+}
+
+characters[Test]() {
+  Test.forAll((Char c) -> Test.assertEqual('a', c))
+}
+
+counted[Test]() {
+  Test.forAllWith(1000, (Int n) -> Test.assert(n < 90))
+}
+
+type Shape = Circle(Float radius) | Dot | Group(Array<Shape> parts)
+
+type Point(Int x, Int y)
+
+points[Test]() {
+  Test.forAll((Point point) -> Test.assert(point.x < 5))
+}
+
+shapes[Test]() {
+  Test.forAll((Shape shape) -> Test.assert(shape == Dot))
+}
+
+lists[Test]() {
+  Test.forAll((Array<Shape> shapes) -> Test.assert(Array.length(shapes) < 2))
+}
+
+maps[Test]() {
+  Test.forAll((Map.Map<Int, Int> map) -> Test.assert(Map.length(map) < 2))
+}
+
+passes[Test]() {
+  Test.forAll((Int n) -> Test.assertEqual(n, n))
+}

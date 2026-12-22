@@ -34,8 +34,9 @@ type wCon struct {
 }
 
 type wField struct {
-	Label string `json:"label"`
-	Type  wType  `json:"type"`
+	Label    string  `json:"label"`
+	Type     wType   `json:"type"`
+	External *string `json:"external,omitempty"`
 }
 
 type wRow struct {
@@ -333,6 +334,10 @@ func (e *encoder) varRef(sc *scope, t types.Type) string {
 		}
 		return t.Name
 	}
+	// A row with an unknown name in it, which the checker has reported.
+	if types.IsError(t) {
+		return ""
+	}
 	e.fail("row tail is not a variable: %s", types.TypeString(t))
 	return ""
 }
@@ -352,7 +357,11 @@ func (e *encoder) typ(sc *scope, t types.Type) wType {
 	case *types.Record:
 		r := &wRecord{}
 		for _, f := range t.Fields {
-			r.Fields = append(r.Fields, wField{Label: f.Label, Type: e.typ(sc, f.Type)})
+			w := wField{Label: f.Label, Type: e.typ(sc, f.Type)}
+			if f.HasExternal {
+				w.External = &f.External
+			}
+			r.Fields = append(r.Fields, w)
 		}
 		return wType{Record: r}
 	case *types.EffectRow:
