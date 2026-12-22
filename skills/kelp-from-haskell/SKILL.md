@@ -45,12 +45,12 @@ behaves differently.
 | `x & f y` | `x \|> f(y)` |
 | `[a]` | `Array<a>`; no cons, so build with `++` or `fold` |
 | `Text`, `String` | `String` |
-| `Data.Map`, `Data.Set` | an `Array` of pairs, or wrap a Go type |
+| `Data.Map`, `Data.Set` | `SortedMap`, `SortedSet`; `Map`, `Set` keep insertion order |
 | `where` | bindings above the use, or private `_helper` functions |
 | `case` with guards | `match` with `if` guards, `else` for the rest |
 | `error`, `undefined` | `unreachable("why")`, only for bugs |
 | `bracket`, `finally` | `using` |
-| `deriving (Eq, Ord, Show)` | write the instances |
+| `deriving (Eq, Ord, Show, Hashable)` | write the instances |
 | QuickCheck `property` | `Test.forAll`, `instance Arbitrary` |
 | `import qualified A.B as C` | `import A.B as C` |
 

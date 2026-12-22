@@ -9,40 +9,50 @@ and effects.
 
 ## The rules
 
-- Every call into Go needs `Go` in the brackets, also a harmless one.
+- A call needs `Go` in the brackets unless the compiler proves the function
+  pure (`strings.ToUpper`, `strconv.Atoi`). If it does not compile without,
+  add it.
 - A last result of type `error` disappears and becomes `Fail<Go.Error>`.
   `Go.errorMessage` reads it.
 - Several results are a tuple; none is `()`.
-- A Go named type `T` of package `P` is the opaque type `P.T`, `*T` is
-  `Go.Ptr<P.T>`. Methods and fields are reached with `.`.
+- A Go named type `T` of package `P` is `P.T`, `*T` is `Go.Ptr<P.T>`. Methods
+  and fields are reached with `.`, without importing further packages.
 - `int` and `int64` are `Int`, `int32` `Int32`, `rune` `Char`, `byte` `Byte`,
   `float64` `Float`. Inside a slice or map or behind a pointer Go's `int` is
   `Go.Int` (`Go.toInt`, `Go.fromInt`).
-- `[]T` is `Go.Slice<T>`, `[]byte` `Go.Bytes`; they are mutable Go values.
-  `Go.arrayToSlice` and `Go.sliceToArray` copy. All operations on them need
-  `Go`.
-- `Go.sliceGet(slice, i)` takes an `Int` index and gives an `Option`.
+- `[]T` is `Go.Slice<T>`, `[]byte` `Go.Bytes`, `map[K]V` `Go.Map<K, V>`; they
+  are mutable Go values. `Go.arrayToSlice`, `Go.sliceToArray`,
+  `Go.arrayToMap`, `Go.mapToArray` copy; `Go.sliceGet` and `Go.mapGet` give an
+  `Option`. All operations on them need `Go`. An `Array` can be passed where Go
+  only reads the slice.
+- A struct or interface is made like a declared type, `Http.Cookie(Name = "a")`,
+  `Io.Writer(Write = (bytes) -> ...)` (one function per method). A struct that
+  must not be copied (`Http.Server`) comes as a pointer.
+- A struct value never changes: `Http.Cookie(...cookie, Value = "c")`. Through
+  a pointer, `Go.update(server, (Addr = ":1"))`; reading a field through a
+  pointer needs `Go`.
 - A pointer, interface or function result is assumed not nil, and nil crashes
-  naming the function.
-- A Kelp function can be passed where Go wants a `func`.
-- A Go value can be passed where Go wants an interface it implements: an
-  `*os.File` as an `io.Reader`, a `hash.Hash` as an `io.Writer`.
-- There is no `nil` to pass; give an empty value instead, as
-  `Go.stringToBytes("")` for a `[]byte`.
-- Methods of a Go value can be called without importing their package.
-- Kelp cannot build a Go struct value or implement a Go interface: use the
-  package's constructor functions (`Http.NewServeMux()`).
+  naming the function. `Go.optional(call)` gives an `Option` instead, and
+  `Go.nil` passes nil.
+- A match arm `Type name` tests a Go value's type:
+  `Go.Ptr<Url.Error> u -> ...`.
+- A Kelp function can be passed where Go wants a `func`. It may require `Go`,
+  and `Fail<Go.Error>` where Go expects an `error` result.
+- A Go value can be passed where Go wants an interface it implements.
+- Text from Go that is not UTF-8 has the bad bytes replaced with U+FFFD.
 
 ```kelp
 import Std.Go
 import Std.String
+import go "net/http" as Http
+import go "net/url" as Url
 import go "sort" as Sort
 import go "strconv" as Strconv
 import go "strings" as Strings
 import go "time" as Time
 
 // An `error` result is a failure; `try` or `mapError` handle it.
-Int port[Go, Fail<String>](String text) {
+Int port[Fail<String>](String text) {
   mapError(() -> Strconv.Atoi(text), (error) -> Go.errorMessage(error))
 }
 
@@ -61,6 +71,25 @@ Int size(Option<String> word) {
   match word {
     Some(text) -> String.length(text),
     None -> 0
+  }
+}
+
+structs[Test, Go]() {
+  cookie = Http.Cookie(Name = "session", Value = "a")
+  Test.assertEqual("b", Http.Cookie(...cookie, Value = "b").Value)
+  server = Http.Server(Addr = ":1")
+  Go.update(server, (Addr = ":2"))
+  Test.assertEqual(":2", server.Addr)
+  table = Go.arrayToMap([("a", 1)])
+  Go.mapSet(table, "b", 2)
+  Test.assertEqual(Some(2), Go.mapGet(table, "b"))
+}
+
+// Reading a field through a pointer is a Go effect.
+String operation[Go](Go.Error error) {
+  match error {
+    Go.Ptr<Url.Error> url -> url.Op,
+    else -> "other"
   }
 }
 

@@ -45,7 +45,7 @@ argument: a `func` parameter accepts one.
 | `x.field = v` | `User(...x, field = v)`, a new value |
 | a variable changed in a loop | the accumulator of `fold` |
 | a mutex and a shared struct | `State<s>` |
-| `map[K]V` | an `Array` of pairs, or `Go.Map` kept in a wrapper |
+| `map[K]V` | `Map<k, v>` (insertion order) or `SortedMap<k, v>` |
 | `[]T` | `Array<T>`, immutable |
 | `fmt.Sprintf("%d", n)` | `"${n}"` |
 | `strings.X` | `String.X` |
@@ -134,8 +134,9 @@ payingMarksTheOrder[Test]() {
 - Integer division by zero crashes, as a panic does; `Int.divide` is checked.
 - Strings count and index characters, not bytes: `len(s)` is
   `Bytes.length(Bytes.fromString(s))`, `len([]rune(s))` is `String.length(s)`.
-- Iterating a Go `map` had random order; keep a decided order.
+- Iterating a Go `map` had random order; `Map` keeps insertion order. A key of
+  your own type needs `instance Eq` and `instance Hash`.
 - Goroutines and channels have no Kelp form: keep that code in Go, in a
   package a wrapper calls.
-- Keep JSON and database row handling in Go structs and functions, and call
-  them: Kelp cannot build a Go struct.
+- Keep JSON and database row handling in Go structs and functions: Kelp has no
+  struct tags of its own to drive them.

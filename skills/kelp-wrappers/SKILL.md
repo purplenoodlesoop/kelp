@@ -174,13 +174,13 @@ upWhenAnswering200[Test]() {
 
 ## Things that bite
 
-- Every Go call needs `Go`, and a `(T, error)` function also
+- A Go call needs `Go` unless proved pure, and a `(T, error)` function
   `Fail<Go.Error>`.
 - A nil pointer, interface or function result crashes with the Go function's
   name.
-- Kelp cannot build a Go struct value or implement a Go interface. Use the
-  package's constructors and functions. A library that only works through
-  struct literals needs a different entry point, or a different library.
+- Configure a library by making its structs, `Http.Client(Timeout = 0)`, and
+  plug Kelp functions into its interfaces (`references/go.md` of the `kelp`
+  skill). Go channels cannot be used: keep such code in a Go package.
 - Release with `using`, never with a last line that a failure skips.
 - Secrets that pass through take and keep `Secret<String>`, and `expose` them
   only in the call that needs the text.

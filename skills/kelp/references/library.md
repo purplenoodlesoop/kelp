@@ -45,6 +45,19 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 - `Std.Bytes`: `Bytes.fromString`, `Bytes.fromArray`, `Bytes.toArray`,
   `Bytes.length`, `Bytes.isEmpty`, `Bytes.get`, `Bytes.slice`.
 
+- `Std.Map` (insertion order, hashed) and `Std.SortedMap` (key order):
+  `Map.fromArray`, `Map.groupBy`, `Map.toArray`, `Map.keys`, `Map.values`,
+  `Map.length`, `Map.isEmpty`, `Map.get`, `Map.contains`, `Map.insert`,
+  `Map.remove`, `Map.update` (an `Option` in, an `Option` out), `Map.filter`;
+  `SortedMap.first`, `SortedMap.last`, `SortedMap.slice` besides. `++` joins,
+  the right side winning; `Functor.map` changes values, `Foldable` goes through
+  them.
+- `Std.Set` and `Std.SortedSet`: `Set.fromArray`, `Set.toArray`, `Set.length`,
+  `Set.isEmpty`, `Set.contains`, `Set.insert`, `Set.remove`, `Set.filter`,
+  `Set.intersection`, `Set.difference`, `Set.isSubset`; union is `++`.
+  `SortedSet.first`, `SortedSet.last`, `SortedSet.slice` besides.
+- An empty one is `Empty.empty()`.
+
 ## Numbers
 
 - `Std.Int`: `Int.parse`, `Int.divide`, `Int.remainder`, `Int.fromInt32`
@@ -80,6 +93,50 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 - `Std.Test`: `Test.forAll`, `Test.forAllWith`, `Test.between`, `Test.oneOf`,
   `Test.arrayOf`, the class `Arbitrary`.
 - `Std.Go`: Go's pointers, slices, bytes and `Go.Error` (`references/go.md`).
+
+## Maps and sets
+
+`Std.Map` and `Std.Set` are persistent and iterate in insertion order;
+`Std.SortedMap` and `Std.SortedSet` in key order. A key of your own type needs
+`Eq` and `Hash` (sorted ones `Ord`).
+
+```kelp
+import Std.Array
+import Std.Map (Map)
+
+type UserId(Int)
+
+instance Eq<UserId> {
+  eq(left, right) {
+    UserId(a) = left
+    UserId(b) = right
+    a == b
+  }
+}
+
+instance Hash<UserId> {
+  hash(value, seed) {
+    UserId(n) = value
+    Hash.hash(n, seed)
+  }
+}
+
+Map<String, Int> counts(Array<String> words) {
+  Foldable.fold(
+    words,
+    Empty.empty(),
+    (seen, word) -> { Map.update(seen, word, (old) -> Some(getOr(old, 0) + 1)) }
+  )
+}
+
+counting[Test]() {
+  seen = counts(["b", "a", "b"])
+  Test.assertEqual(Some(2), Map.get(seen, "b"))
+  Test.assertEqual(["b", "a"], Map.keys(seen))
+  names = Map.insert(Empty.empty(), UserId(1), "Ann")
+  Test.assert(Map.contains(names, UserId(1)))
+}
+```
 
 ## A sample
 

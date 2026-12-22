@@ -246,8 +246,8 @@ E0314: a field left out of a pattern or a value; in a pattern add `...`.
 ## Effects
 
 E0400, an effect is used and not listed. Add it to the brackets of the
-function and of its callers, or handle it with a `match`. Every call into Go
-needs `Go`.
+function and of its callers, or handle it with a `match`. A call into Go needs
+`Go` unless the compiler proves the function pure.
 
 ```kelp error=E0400
 effect Log {
@@ -281,5 +281,6 @@ reaches.
 
 E0500: the package cannot be loaded (is `go` on `PATH`, is it in `go.mod`? Run
 `kelp deps`). E0501 and after: no such member, or a member whose Go type Kelp
-cannot hold; the message says why. E0221: the construct is not supported, for
-instance building a Go struct; call the package's constructor function.
+cannot hold (channels, for one); the message says why. `Go.update takes a
+pointer`: a struct held by value is rebuilt, `P.T(...value, Field = x)`.
+E0221: the construct is not supported; write it another way.

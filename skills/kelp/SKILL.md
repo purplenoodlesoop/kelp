@@ -14,7 +14,7 @@ Also read, when you need them:
 - `references/testing.md`: properties, generators, fakes, benchmarks.
 - `references/library.md`: every standard module and what is in it.
 - `references/errors.md`: compile errors, their causes and fixes.
-- `references/go.md`: calling Go packages.
+- `references/go.md`: calling Go packages, their structs and interfaces.
 
 Every Kelp sample in this skill is compiled and tested.
 
@@ -307,7 +307,7 @@ renaming[Test]() {
 - `abort` is only valid in an operation arm, never inside a lambda.
 - `State.get()`, `State.update(change)`, `State.modify((s) -> (result, new))`
   are all there is. There is no `State.set`.
-- Built in: `Go` (calls into Go; no handler), `Fail<e>`, `State<s>`, `Test`,
+- Built in: `Go` (impure calls into Go; no handler), `Fail<e>`, `State<s>`, `Test`,
   `Bench`. From the library: `Clock` (`Time.runClock`), `Random`
   (`Random.run`, `Random.runSeeded`).
 - `type Storage = [Users, Fail<Missing>]` names a set of effects for brackets.
@@ -408,6 +408,10 @@ pricing[Test]() {
   `Bounded`, `Append`, `Empty`, `Functor`, `Applicative`, `Monad`,
   `Foldable` (`fold`, `forEach`, `any`, `all`, `find`, `sum`), `Traversable`.
 
+Maps and sets are `Std.Map`, `Std.Set`, `Std.SortedMap` and `Std.SortedSet`
+(`references/library.md`). A key of your own type needs `instance Eq` and
+`instance Hash` (`Ord` for the sorted ones).
+
 ## Modules
 
 A file is a module; `Shop/Cart.kelp` is `Shop.Cart`. Imports come first.
@@ -498,13 +502,11 @@ module: they need `import Std.Test` in the module that calls them.
 ## What not to do
 
 - Only what this skill and its references list exists. Some documentation
-  comments that `kelp doc` prints mention maps, sets or derivation; there are
-  none.
+  comments that `kelp doc` prints mention derivation; there is none.
 - Do not invent library functions. There is no `Array.map`, `Array.fold`,
   `take`, `drop`, `flatten`, `Option.map`, `toString` or `print` in the
   prelude. Check `references/library.md` or `kelp doc`.
-- There is no map, set, JSON, logging or concurrency module. Keep pairs in an
-  `Array`, or wrap a Go library.
+- There is no JSON, logging or concurrency module: wrap a Go library.
 - Do not add `Go` to logic to silence an error; move the call into a handler.
 - Do not use `unreachable` for input you did not check.
 - Do not finish without `kelp check`, `kelp test` and `kelp fmt`.
