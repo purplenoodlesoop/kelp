@@ -1,0 +1,37 @@
+type Plan = Free | Paid(Int seats)
+
+type User(String id, Plan plan)
+
+effect UsersRepository {
+  Option<User> find(String id),
+  save(User user)
+}
+
+// Everything a function needs is in the brackets. No brackets: it is pure.
+User upgrade[UsersRepository, Fail<String>](String id, Int seats) {
+  match UsersRepository.find(id) {
+    Some(user) -> {
+      upgraded = User(...user, plan = Paid(seats))
+      UsersRepository.save(upgraded)
+      upgraded
+    },
+    None -> fail("no user " ++ id)
+  }
+}
+
+// A handler gives an effect its meaning. This one has one user and no database.
+Result<String, User> upgradeOnly(User user, String id) {
+  match upgrade(id, 5) {
+    UsersRepository.find(wanted) -> if wanted == user.id { Some(user) } else { None },
+    UsersRepository.save(_) -> (),
+    Fail.raise(message) -> abort Err(message),
+    else upgraded -> Ok(upgraded)
+  }
+}
+
+// A test is a function that needs Test.
+upgradeSetsThePlan[Test]() {
+  ann = User(id = "1", plan = Free)
+  Test.assertEqual(Ok(User(...ann, plan = Paid(seats = 5))), upgradeOnly(ann, "1"))
+  Test.assertEqual(Err("no user 2"), upgradeOnly(ann, "2"))
+}

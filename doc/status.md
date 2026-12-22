@@ -59,6 +59,10 @@ is, with before and after for each change.
 
 ## Working conventions
 
+- The README is the project's public status. Whoever merges a piece updates its
+  status table and date in the same merge, and its sample and picture when the
+  syntax or a feature the sample could show changes: edit
+  `examples/readme/Plans.kelp` and follow `doc/render-sample.py`.
 - Go is not installed globally; use the flake's dev shell (`nix develop`).
 - Flake commands only see files git tracks; stage new files before running
   them.
