@@ -7,7 +7,6 @@ import Std.Chan (Chan)
 import Std.Go
 import Std.Int
 import Std.Task
-import Std.Time
 import Std.UInt32
 import go "github.com/tailscale/peercred" as Peercred
 import go "io" as Io
@@ -80,10 +79,8 @@ a connect[Go, Async, Fail<SocketError>, r](
 /// sent them all.
 Option<Bytes> receive[Go, Async](Connection connection, Int count) {
   buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, count)))
-  match try(() -> Io.ReadFull(connection.connection, buffer)) {
-    Ok(_) -> Some(Go.toBytes(buffer)),
-    Err(_) -> None
-  }
+  read = try(() -> Io.ReadFull(connection.connection, buffer))
+  Functor.map(toOption(read), (_) -> Go.toBytes(buffer))
 }
 
 /// Sends the bytes, waiting while the other end takes none. False when it is gone.
@@ -132,13 +129,7 @@ a _closable[Go, Async, r](Net.Conn connection, a fn[r](Connection) action) {
 }
 
 a _whenCancelled[Go, Async](fn[Go]() action) {
-  using(() -> (), (_) -> action(), (_) -> _forever())
-}
-
-// Runs until its task is cancelled.
-a _forever[Async]() {
-  Task.sleep(Time.hours(24))
-  _forever()
+  finally(action, () -> Task.forever())
 }
 
 _close[Go](Net.Conn connection) {
@@ -174,10 +165,7 @@ Net.Listener _listener[Go, Fail<SocketError>](Listen listen) {
     (folder) -> {
       made = "${folder}/s"
       listener = Net.Listen("unix", made)
-      match owner {
-        Some(number) -> Os.Chown(made, -1, number),
-        None -> ()
-      }
+      Foldable.forEach(owner, (number) -> Os.Chown(made, -1, number))
       Os.Chmod(made, Os.FileMode(mode))
       Os.Rename(made, path)
       listener

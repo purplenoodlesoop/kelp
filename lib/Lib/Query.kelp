@@ -23,8 +23,5 @@ Option<Array<(String, String)>> decode(String query) {
 }
 
 Option<String> _unescaped(String text) {
-  match try(() -> Url.QueryUnescape(text)) {
-    Ok(meant) -> Some(meant),
-    Err(_) -> None
-  }
+  toOption(try(() -> Url.QueryUnescape(text)))
 }

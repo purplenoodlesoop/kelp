@@ -118,7 +118,6 @@ WireGuardError _errorOf[Go](String interface, Go.Error error) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // From the kernel
 
 Device _device[Go](Go.Ptr<Wgtypes.Device> read) {
@@ -172,7 +171,6 @@ Option<Endpoint> _endpoint[Go](Go.Ptr<Net.UDPAddr> address) {
   Ip.parseEndpoint(Netip.AddrPortFrom(ip, read.Port()).String())
 }
 
-// ---------------------------------------------------------------------------
 // To the kernel
 
 Wgtypes.Config _config[Go, Fail<Go.Error>](DeviceChange change) {

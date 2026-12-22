@@ -17,23 +17,19 @@ type PhraseError =
 
 /// The words, with a space between them.
 Secret<String> format(Key secret) {
-  made = try(() -> Go.pure("made from a copy of the bytes and the constant word list", () ->
-    Bip39.NewMnemonic(Go.fromBytes(expose(Key.toBytes(secret))))
-  ))
-  match made {
-    Ok(words) -> Prelude.secret(words),
-    Err(error) -> unreachable("32 bytes have a phrase: ${Go.errorMessage(error)}")
-  }
+  words = Go.sure("32 bytes have a phrase", () ->
+    Go.pure("made from a copy of the bytes and the constant word list", () ->
+      Bip39.NewMnemonic(Go.fromBytes(expose(Key.toBytes(secret))))
+    )
+  )
+  Prelude.secret(words)
 }
 
 /// The secret behind the words, in any case and with any white space between them.
 Key parse[Fail<PhraseError>](Secret<String> text) {
   words = String.words(String.toLower(expose(text)))
   if Array.length(words) != 24 { fail(WrongLength(words = Array.length(words))) }
-  match Foldable.find(words, (word) -> !_isListed(word)) {
-    Some(word) -> fail(UnknownWord(word)),
-    None -> ()
-  }
+  Foldable.forEach(words, (word) -> if !_isListed(word) { fail(UnknownWord(word)) })
   read = try(() -> Go.pure("read from immutable text and the constant word list", () ->
     Go.toBytes(Bip39.MnemonicToByteArray(String.join(words, " ")))
   ))
