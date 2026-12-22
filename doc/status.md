@@ -168,6 +168,11 @@ unimplemented: `type Plan = Free | Paid(Int seats)`, on several lines with a
 leading `|` on each; `type User(...)` stays as it is and is the only form for
 one variant.
 
+A tenth round, the same day, also unimplemented: a declared type or variant
+may leave its field unnamed only when it has exactly one; with two or more,
+all are named. In JSON an unnamed field is its value alone, `{"Some": 1}`, and
+only tuples become arrays.
+
 ## The spec was consolidated
 
 `SPEC.md` was rewritten on 2026-12-20 so that each subject has one account:
