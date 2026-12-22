@@ -57,10 +57,10 @@ func (l *life) follow(c context.Context) {
 		return
 	}
 	if err := c.Err(); err != nil {
-		l.finish(context.Cause(c), err)
+		l.finish(causeOf(c), err)
 		return
 	}
-	stop := context.AfterFunc(c, func() { l.finish(context.Cause(c), c.Err()) })
+	stop := context.AfterFunc(c, func() { l.finish(causeOf(c), c.Err()) })
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.over.Load() {
@@ -68,6 +68,14 @@ func (l *life) follow(c context.Context) {
 	} else {
 		l.stop = stop
 	}
+}
+
+// causeOf is context.Cause, which knows only the contexts of its own package.
+func causeOf(c context.Context) error {
+	if l, ok := c.(*life); ok && l.over.Load() {
+		return l.cause
+	}
+	return context.Cause(c)
 }
 
 // with adds e to what ends with l, and reports false when l is over.

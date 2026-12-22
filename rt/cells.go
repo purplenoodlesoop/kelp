@@ -375,11 +375,6 @@ func N_Std_Map__occupy(slots *Cells[int64], slot, hash, pos int64) *Cells[int64]
 	return slots.set(int(slot), packSlot(hash, int(pos)))
 }
 
-// N_Owned_Map__occupy is _occupy as the optimizer calls it, see SetOwned.
-func N_Owned_Map__occupy(slots *Cells[int64], slot, hash, pos int64) *Cells[int64] {
-	return slots.SetOwned(int(slot), packSlot(hash, int(pos)))
-}
-
 // place puts a used slot into the first free one of its place.
 func place(slots []int64, s int64) {
 	mask := len(slots) - 1

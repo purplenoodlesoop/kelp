@@ -9,6 +9,8 @@ import Std.Test
 import go "bytes" as GoBytes
 import go "example.org/wrappers/compare" as Compare
 import Everything (Everything, EverythingInner, Level)
+import Google.Protobuf.Timestamp (Timestamp)
+import Known (Known)
 
 Bytes random[Go](Int seed, Bool withChoices) {
   match Compare.Random(seed, withChoices) {
@@ -128,4 +130,78 @@ nestingHasALimit[Test]() {
   }
   Test.assertEqual(Ok(nested(99)), decoded(99))
   Test.assertEqual(Err(ProtobufTooDeep), decoded(101))
+}
+
+// JSON
+
+String goesToJson[Go](String name, Bytes bytes) {
+  match Compare.ToJson(name, Go.fromBytes(bytes)) {
+    Fail.raise(error) -> abort Go.errorMessage(error),
+    else text -> text
+  }
+}
+
+writesTheJsonThatGoWrites[Test, Go]() {
+  Foldable.forEach(Array.range(0, 300), (seed) -> {
+    bytes = random(seed, True)
+    match read(bytes) {
+      Ok(message) -> Test.assertEqual(
+        (seed, Ok(goesToJson("Everything", bytes))),
+        (seed, try(() -> Protobuf.toJson(message)))
+      ),
+      Err(error) -> Test.assertEqual("", Protobuf.errorMessage(error))
+    }
+  })
+}
+
+// JSON as Go writes it, and damaged, is read by both or by neither.
+readsTheJsonThatGoReads[Test, Go]() {
+  Foldable.forEach(Array.range(0, 1500), (seed) -> {
+    written = goesToJson("Everything", random(seed, True))
+    agreesOnJson(seed, written)
+    agreesOnJson(seed, Compare.DamagedJson(written, seed))
+  })
+}
+
+agreesOnJson[Test, Go](Int seed, String text) {
+  (accepted, bytes) = Compare.OfJson("Everything", text)
+  Result<ProtobufError, Everything> message = try(() -> Protobuf.fromJson(text))
+  match message {
+    Ok(found) -> Test.assertEqual(
+      (seed, True, ""),
+      (seed, accepted, difference(Go.toBytes(bytes), Protobuf.encode(found)))
+    ),
+    Err(_) -> Test.assertEqual((seed, text, False), (seed, text, accepted))
+  }
+}
+
+Result<ProtobufError, Known> known(String text) {
+  try(() -> Protobuf.fromJson(text))
+}
+
+// The names of the `.proto`, and the messages of Google's, have forms of their own.
+messagesOfGooglesHaveTheirForms[Test, Go]() {
+  text = "{\"at\":\"2026-12-22T10:00:00.500Z\",\"lasting\":\"1.500s\",\"mask\":\"a,bC\",\"object\":{\"x\":[1,null,\"y\",{}]},\"value\":true,\"large\":\"9007199254740993\",\"text\":\"t\",\"any\":{\"@type\":\"type.googleapis.com/google.protobuf.Duration\",\"value\":\"3s\"},\"otherName\":\"r\",\"snakeCase1\":\"s\"}"
+  match known(text) {
+    Ok(message) -> {
+      Test.assertEqual(Some(500_000_000), Functor.map(message.at, (at) -> at.nanos))
+      Test.assertEqual(Ok(text), try(() -> Protobuf.toJson(message)))
+      Test.assertEqual(text, goesToJson("Known", Protobuf.encode(message)))
+    },
+    Err(error) -> Test.assertEqual("", Protobuf.errorMessage(error))
+  }
+  Test.assertEqual(known("{\"snakeCase1\": \"s\"}"), known("{\"snake_Case_1\": \"s\"}"))
+}
+
+whatHasNoJsonFormFails[Test]() {
+  late = Functor.map(known("{}"), (empty) ->
+    Known(...empty, at = Some(Timestamp(seconds = 999_999_999_999, nanos = 0)))
+  )
+  match late {
+    Ok(message) -> match try(() -> Protobuf.toJson(message)) {
+      Err(ProtobufMalformed(...)) -> (),
+      else -> Test.assert(False)
+    },
+    Err(error) -> Test.assertEqual("", Protobuf.errorMessage(error))
+  }
 }

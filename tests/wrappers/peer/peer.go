@@ -281,12 +281,6 @@ func Slow(address string) (string, error) {
 // ConnectGo makes a call of each kind with connect-go in one protocol, over
 // HTTP/1.1 or HTTP/2, and returns what came back.
 func ConnectGo(address string, web, http2, compressed bool) string {
-	protocols := new(http.Protocols)
-	protocols.SetHTTP1(!http2)
-	protocols.SetUnencryptedHTTP2(http2)
-	transport := &http.Transport{Protocols: protocols}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: 20 * time.Second}
 	var options []connect.ClientOption
 	if web {
 		options = append(options, connect.WithGRPCWeb())
@@ -294,6 +288,16 @@ func ConnectGo(address string, web, http2, compressed bool) string {
 	if compressed {
 		options = append(options, connect.WithSendGzip())
 	}
+	return connectGo(address, http2, options...)
+}
+
+func connectGo(address string, http2 bool, options ...connect.ClientOption) string {
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(!http2)
+	protocols.SetUnencryptedHTTP2(http2)
+	transport := &http.Transport{Protocols: protocols}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 20 * time.Second}
 	ctx, base := context.Background(), "http://"+address+"/everything.v1.Talk/"
 
 	text := strings.Repeat("long ", 2000)
@@ -400,9 +404,14 @@ func LongAnswer(address string) (int, string, error) {
 }
 
 // Json sends a message as JSON and returns the HTTP status and the answer.
-func Json(address string) (int, string, error) {
-	code, body, err := post(address, "/everything.v1.Talk/Echo", "application/json", []byte("{}"))
+func Json(address, method, message string) (int, string, error) {
+	code, body, err := post(address, "/everything.v1.Talk/"+method, "application/json", []byte(message))
 	return code, string(body), err
+}
+
+// ConnectGoJson is ConnectGo over HTTP/2 with messages in JSON.
+func ConnectGoJson(address string) string {
+	return connectGo(address, true, connect.WithProtoJSON())
 }
 
 // Headers sends a header of so many bytes over HTTP/1.1 or HTTP/2 and returns
