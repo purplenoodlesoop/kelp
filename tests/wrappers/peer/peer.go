@@ -414,6 +414,51 @@ func ConnectGoJson(address string) string {
 	return connectGo(address, true, connect.WithProtoJSON())
 }
 
+// Block takes so long and cannot be cancelled.
+func Block(milliseconds int) { time.Sleep(time.Duration(milliseconds) * time.Millisecond) }
+
+// Patient makes a call in gRPC that states a deadline of 50 ms and waits for the
+// server however long it takes. It returns the status that the server gave. With
+// leave it states no deadline and goes away when the first answer comes.
+func Patient(address, method string, value int32, leave bool) (string, error) {
+	message, err := proto.Marshal(&wire.Inner{Value: value})
+	if err != nil {
+		return "", err
+	}
+	frame := append([]byte{0}, binary.BigEndian.AppendUint32(nil, uint32(len(message)))...)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, "POST", "http://"+address+"/everything.v1.Talk/"+method, bytes.NewReader(append(frame, message...)))
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/grpc")
+	request.Header.Set("Te", "trailers")
+	if !leave {
+		request.Header.Set("Grpc-Timeout", "50m")
+	}
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	transport := &http.Transport{Protocols: protocols}
+	defer transport.CloseIdleConnections()
+	response, err := transport.RoundTrip(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if leave {
+		_, err := io.ReadFull(response.Body, make([]byte, 1))
+		return "", err
+	}
+	if _, err := io.Copy(io.Discard, response.Body); err != nil {
+		return "", err
+	}
+	if status := response.Header.Get("Grpc-Status"); status != "" {
+		return status, nil
+	}
+	return response.Trailer.Get("Grpc-Status"), nil
+}
+
 // Headers sends a header of so many bytes over HTTP/1.1 or HTTP/2 and returns
 // the HTTP status.
 func Headers(address string, size int, http2 bool) (int, error) {

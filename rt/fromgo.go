@@ -25,6 +25,7 @@ func Cross(ctx *Ctx, scope bool) *Crossed { return &Crossed{ctx.Rebind(nil), sco
 func CrossFailing(ctx *Ctx, scope bool, fail func(raise func(error) any) any) *Crossed {
 	c := Cross(ctx, scope)
 	c.ctx = Push(c.ctx, "Std.Prelude.Fail", "Std.Go.Error", fail(func(err error) any { panic(&raised{c, err}) }))
+	c.ctx.share() // calls on several goroutines have it
 	return c
 }
 
