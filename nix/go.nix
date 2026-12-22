@@ -15,28 +15,33 @@ let
   # Example projects and end-to-end cases are Kelp sources plus the files a
   # Go module needs; generated output (_kelp, binaries) never enters the
   # store.
-  kelpProjects = fileset.unions [
-    (fileset.fileFilter (
-      file:
-      lib.any file.hasExt [
-        "kelp"
-        "json"
-        "mod"
-        "sum"
-        "go"
-      ]
-    ) ../tests)
-    (fileset.fileFilter (
-      file:
-      lib.any file.hasExt [
-        "kelp"
-        "mod"
-        "sum"
-        "go"
-      ]
-    ) ../examples)
-    ../examples/http/vendor
-  ];
+  kelpProjects =
+    let
+      # The corpus test has a check of its own.
+      cases = fileset.fileFilter (
+        file:
+        lib.any file.hasExt [
+          "kelp"
+          "json"
+          "mod"
+          "sum"
+          "go"
+        ]
+      ) ../tests;
+    in
+    fileset.unions [
+      (fileset.difference cases ../tests/corpus)
+      (fileset.fileFilter (
+        file:
+        lib.any file.hasExt [
+          "kelp"
+          "mod"
+          "sum"
+          "go"
+        ]
+      ) ../examples)
+      ../examples/http/vendor
+    ];
 
   vendorHash = "sha256-/EMOJw54/i6fSfxTPheLarhDo7CK3YkSPENg8Wf7jtw=";
 
@@ -83,11 +88,63 @@ let
     '';
     checkPhase = ''
       runHook preCheck
-      go vet ./tests/...
-      go test ./tests/...
+      go vet ./tests
+      go test ./tests
       # The one test of a compiler package that reads the cases, which the
       # package above is built without.
       go test ./internal/check -run TestCaseSources
+      runHook postCheck
+    '';
+    installPhase = ''
+      touch "$out"
+    '';
+  };
+
+  # The modules of the corpus, fetched once by hash.
+  corpusModules =
+    (pkgs.buildGoModule {
+      pname = "kelp-corpus";
+      version = "0.1.0";
+      src = fileset.toSource {
+        root = ../tests/corpus/modules;
+        fileset = fileset.unions [
+          ../tests/corpus/modules/go.mod
+          ../tests/corpus/modules/go.sum
+          ../tests/corpus/modules/corpus.go
+        ];
+      };
+      vendorHash = "sha256-ARXmejE614VDLtToUUcb64iZUpRHUHq8OUA0wRy9EMA=";
+    }).goModules;
+
+  # Imports the standard library and widely used modules into Kelp and
+  # reports what is unavailable.
+  corpus = pkgs.buildGoModule {
+    pname = "kelp-corpus-test";
+    version = "0.1.0";
+    src = fileset.toSource {
+      root = ../.;
+      fileset = fileset.unions [
+        goSource
+        (fileset.fileFilter (
+          file:
+          lib.any file.hasExt [
+            "go"
+            "mod"
+            "sum"
+          ]
+        ) ../tests/corpus)
+      ];
+    };
+    inherit vendorHash;
+    env.KELP_CORPUS = "required";
+    buildPhase = ''
+      runHook preBuild
+      runHook postBuild
+    '';
+    checkPhase = ''
+      runHook preCheck
+      ln -s ${corpusModules} tests/corpus/modules/vendor
+      go test ./tests/corpus -v
       runHook postCheck
     '';
     installPhase = ''
@@ -156,6 +213,7 @@ in
       inherit
         kelp
         e2e
+        corpus
         kelp-fmt-check
         fmt-check
         ;
