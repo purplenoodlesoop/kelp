@@ -1,7 +1,7 @@
-# Standard library API, draft
+# Standard library API
 
-Signatures and documentation only; nothing here is built. It follows section 16 of `SPEC.md` and
-waits for the owner's approval before stage 3. Each file is one module of `Std`, and `samples/`
+Signatures and documentation only; nothing here is built. The owner approved it on 2026-12-22, and
+section 16 of `SPEC.md` refers to it. Each file is one module of `Std`, and `samples/`
 holds three programs written only against it.
 
 ## Modules
@@ -12,7 +12,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 
 | Module | Count | What it holds | Made of |
 |---|---|---|---|
-| `Prelude` | 12 | Effects, `Option`, `Result`, `Lazy`, `Secret`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, `lazy`, `force`, `unreachable`, arithmetic and comparison of built-in types. Go: `math` for `Fractional` |
+| `Prelude` | 12 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, `lazy`, `force`, `unreachable`, arithmetic and comparison of built-in types. Go: `math` for `Fractional` |
 | `Array` | 19 | Immutable sequences | Kelp on natives for length, reading, slicing, building; the sort is a native that takes a comparing function |
 | `Map` | 13 | Hash map in insertion order | Kelp on one native array primitive |
 | `SortedMap` | 15 | Map ordered by key | Kelp |
@@ -28,13 +28,16 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `Float32` | 1 | Conversion from `Float` | Native |
 | `Bits` | 0 | The class `Bits`, 7 methods | Native |
 | `Json` | 7 | `decode`, `encode`, options, the `Json` tree, 3 classes | Kelp. Native: reading tokens. Go: `strconv` for numbers |
-| `Task` | 9 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout` |
+| `Task` | 9 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`. Go: `context` |
 | `Chan` | 8 | Channels and `select` | Native; Kelp: `forEach` |
 | `Test` | 5 | Property testing | Kelp. Native: the seed |
-| `Process` | 6 | Arguments, console, exit | Go: `os`, `bufio` |
+| `Process` | 7 | Arguments, environment variables, console, exit | Go: `os`, `bufio` |
 | `Debug` | 1 | `log` | Native |
 | `Go` | 32 | Pointers, nil, and Go's numbers, bytes, slices, maps, arrays | Native; `update`, `nil` and `optional` are known to the compiler |
-| `Lazy` | 0 | Nothing (question 17) | |
+| `Time` | 12 | `Duration`, `Instant`, the effect `Clock` | Go: `time` for the clock and RFC 3339. Kelp: the rest |
+| `File` | 11 | Reading, writing, listing, removing, `FileError` | Go: `os`. Kelp: errors, `temporary` |
+| `Random` | 4 | The effect `Random`, a secure and a seeded handler | Go: `crypto/rand`, `math/rand/v2`. Kelp: `pick`, `shuffle` |
+| `Log` | 5 | The effect `Log`, four levels, a JSON-lines handler | Kelp, on `Json`, `Time` and `Process` |
 
 ## Conventions
 
@@ -42,13 +45,18 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 - One idea has one name everywhere: `length`, `isEmpty`, `get`, `contains`, `insert`, `remove`,
   `update`, `filter`, `slice`, `first`, `last`, `fromArray`, `toArray`, `parse`, `format`,
   `errorMessage`, `forEach`.
-- A range is `start` and `end`, the start included and the end not (question 6).
+- A range is `start` and `end`, the start included and the end not.
 - Missing gives `Option`. Positions outside a range are cut to it, never an error.
-- `parse` gives an `Option`; what can fail for several reasons uses `Fail` with an error type
-  (question 4).
+- `parse` gives an `Option`; what can fail for several reasons uses `Fail` with an error type.
+  `orFail` turns the first into the second.
 - `...With` is the same function with its settings stated: `Json.decodeWith`, `Test.forAllWith`.
 - A conversion is in the module of the type it makes: `Int.fromChar`, `String.fromBytes`.
 - A function that takes a function names a row variable, unless it must be pure.
+- A function that itself requires an effect with no handler of its own, and also runs the caller's
+  function, lists that effect in both places: `a runClock[Go, r](a fn[Clock, Go, r]() action)`.
+  Without the second `Go`, `r` would hold another one, and a caller that has `Go` once is rejected.
+- The handler that runs an effect for real is `run` in its module, `Random.run`, `Log.run`, and
+  `Time.runClock` for `Clock`. A test handles the effect with a `match`, or with `runSeeded`.
 - Instance methods cannot be written without bodies, so instances are listed in a comment at the end
   of a file. Derived ones are not listed.
 
@@ -81,7 +89,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     no default case; `Task.timeout` bounds the waiting.
 16. No `Task.cancel`: `Task.race` ends a background loop, and closing a channel ends its workers.
 17. `Process.exit` is immediate, as in Go; nothing is released.
-18. The effect `Test` is in the prelude and `forAll` in `Std.Test`; both are written `Test.name`.
+18. The effects `Test` and `Bench` are in the prelude and `forAll` in `Std.Test`; `Test.assert`
+    and `Test.forAll` read alike.
 19. A property reports its failing value by structure, like `assertEqual`, so functions can be
     inputs.
 20. Everything in `Go` that touches a slice, map or byte slice requires `Go`, the conversions
@@ -92,116 +101,74 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     limit is 512; the naming policy is a function and covers fields and variants; object keys go
     through the class `JsonKey`; `Bytes` has no JSON form, since several are common.
 22. `Secret` has only `Show`, and decoding from JSON for configuration.
-23. The parts derivation is written with (`Record`, `Field`, `Variants`, `Known` and so on) belong
+23. `FromJson.whenMissing` is what lets a missing field be `None`: only `Option` defines it.
+24. The parts derivation is written with (`Record`, `Field`, `Variants`, `Known` and so on) belong
     to stage 2 and are not drafted.
+25. `File` functions require `Go`, not an effect of their own. An operation cannot require `Fail`, so
+    an effect would need every function twice, and a test can use real files through
+    `File.temporary`. Code that should not know about files defines its own effect, as
+    `UsersRepository` does.
+26. `Clock`, `Random` and `Log` are effects because a test cannot otherwise control or see them.
+27. `Clock` is the wall clock, and only `now`. Waiting is `Task.sleep`, and `Task.timeout` is not
+    affected when the clock is set.
+28. `Time` has no calendar dates and no time zones other than UTC in `format`; for those, import Go's
+    `time`.
+29. `Random.run` is always the secure source, so no one has to choose. `Random.pick` returns an
+    `Option`, while `Test.oneOf` takes the first value apart, because its values are written out.
+30. `Log` entries carry text values only, and the levels are functions; `Log.write` is for handlers.
+31. `Bench.measure` lets the action use `Go` and `Async`, since benchmarks are never cached.
+32. A `Duration` has no JSON form, since services disagree on the unit; an `Instant` is RFC 3339.
 
-## Questions for the owner
+## Decided
 
-There are 21, more than the 15 aimed at: six ask for a home for something section 16 leaves out.
+The owner's rulings of 2026-12-22, all as recommended:
 
-1. **How is an `Option` written in JSON?** Section 8 gives `Some(1)` as `{"Some": 1}`, so an
-   optional field would read `{"nickname": {"Some": "Al"}}`, which no other system sends.
-   Recommendation: `Some(x)` is `x`, `None` is `null`, and a missing field decodes to `None`; the
-   sample in section 8 uses another type.
-   ```
-   type User(String id, Option<String> nickname)
-   // {"id": "1", "nickname": "Al"}, {"id": "1", "nickname": null} and {"id": "1"} all decode
-   ```
-2. **Does time get a module?** `Task.timeout` and `Task.sleep` take milliseconds as an `Int` today,
-   and nothing gives the current time. Recommendation: yes, `Std.Time` with `Duration`, `Instant`,
-   parsing and formatting of RFC 3339, and an effect `Clock` that tests can handle; `Task` then takes
-   a `Duration`.
-   ```
-   Task.timeout(Time.seconds(5), () -> load(id))
-   now = Clock.now()
-   ```
-3. **Do files get a module?** Go's `os` works but gives `Go.Error`, `Go.Bytes` and nil checks in
-   every small tool; the sample tool reads standard input for this reason. Recommendation: yes,
-   `Std.File` with reading, writing, listing and removing, failing with a `FileError`.
-   ```
-   text = File.read("orders.json")        // [Go, Fail<FileError>]
-   ```
-4. **`Option` or `Fail` for parsing?** Recommendation: `Option` when there is only one thing to say,
-   "it is not a number", and `Fail` when the reason matters, as in JSON. `orFail` joins them.
-   ```
-   port = Int.parse(text) |> orFail(BadPort(text))
-   ```
-5. **One `Array.sort`, always with a key?** Recommendation: yes. A second function without a key
-   would save `(name) -> name`, and a tuple as key covers sorting by several things.
-   ```
-   Array.sort(users, (user) -> (-user.score, user.name))
-   Array.sort(names, (name) -> name)
-   ```
-6. **Does `Array.range(1, 10)` include 10?** Section 14 names it without saying. Recommendation: no;
-   every range in the library leaves its end out, so `range(0, length)` is every position.
-7. **Can `Json.encode` fail?** Section 16 reads as if both directions have `Fail<JsonError>`; only
-   NaN and the infinities can cause it, and every request handler then carries the error.
-   Recommendation: `encode` is pure and writes those as `null`, as JavaScript does.
-8. **What does sending on a closed channel do?** Go panics, and section 15 does not list that as a
-   crash. Recommendation: `Chan.send` returns whether the value was sent, as `receive` returns
-   `None`; ignoring it is written `_ = Chan.send(...)`.
-   ```
-   if Chan.send(lines, line) { readInto(lines) }
-   ```
-9. **What shape has `Task.all`?** Recommendation: a function over items with a limit that must be
-   stated, so nobody starts ten thousand requests by accident. A few different things are spawned one
-   by one.
-   ```
-   pages = Task.all(urls, 8, (url) -> fetch(url))
-   ```
-10. **Is `Foldable.fold(items, ...)` how loops should read?** The rule against second copies forces
-    the class name for `fold`, `forEach`, `any`, `all`, `find` and `sum`, while `Array.filter` and
-    `Array.sort` keep the module. Recommendation: keep it; the rule is worth more than the few
-    letters.
-    ```
-    Foldable.forEach(users, (user) -> notify(user))
-    ```
-11. **How does a service stop on SIGTERM?** Nothing says so, and Go's default skips `using`.
-    Recommendation: the runtime cancels `main`'s scope on the first SIGINT or SIGTERM when `main`
-    requires `Async`, so cleanup runs; a second signal ends the process. No API.
-12. **Do random numbers get a module?** Property tests have their own. Recommendation: yes,
-    `Std.Random`, an effect with a handler from the system and one from a seed, so code that uses it
-    can be tested.
-    ```
-    Random.between(1, 7)                   // [Random]
-    ```
-13. **Where do environment variables go?** Recommendation: `Process`, beside the arguments. The
-    console functions (`print`, `printError`, `readLine`, `readAll`) were put there too, because every
-    example had its own `say`; confirm both.
-    ```
-    port = getOr(Process.variable("PORT"), "8080")
-    ```
-14. **Does logging get a module?** Libraries in `lib/` need one to share. Recommendation: yes,
-    `Std.Log`, an effect with levels and named values, whose usual handler writes JSON lines to
-    standard error.
-    ```
-    Log.info("order placed", [("order", order.id)])
-    ```
-15. **Do regular expressions get a module?** `splitOnce`, `stripPrefix` and `words` cover commands
-    and simple formats. Recommendation: not in `Std`; a `Lib.Regex` when a rewrite needs it.
-16. **Are `Bytes` and `Go.Bytes` one type?** One is immutable and the other is not, but the
-    `Io.Writer` sample in section 9 calls `Bytes.length` on what Go passes in. Recommendation: two
-    types, converted by copying, and the sample is corrected.
-    ```
-    Io.Writer(Write = (bytes) -> Bytes.length(Go.toBytes(bytes)))
-    ```
-17. **Is there a module `Lazy`?** Section 16 lists it, but `lazy` and `force` are written bare, which
-    puts them and the type in the prelude, and nothing is left. Recommendation: remove it from the
-    list.
-18. **Is `Empty.empty()` how an empty map is written?** A constant `Map.empty` would be a second copy
-    of a method. Recommendation: keep `Empty.empty()`.
-    ```
-    (_, counts) = runState(Empty.empty(), () -> countAll(lines))
-    ```
-19. **How is a benchmark declared?** `kelp bench` exists, but nothing says what it runs.
-    Recommendation: an effect `Bench` like `Test`; a function without parameters that requires it is
-    a benchmark.
-    ```
-    sortsUsers[Bench]() { Bench.measure(() -> Array.sort(users, (user) -> user.name)) }
-    ```
-20. **How is JSON decoded fast?** Written instances go through a `Json` tree, which is simple but
-    allocates, and the target is 1.5 times Go. Recommendation: keep the tree for written instances,
-    and let derived ones read the text directly if the benchmark asks for it; the API stays the same.
-21. **How is a Go fixed-size array made?** `Go.Array<T>` does not carry its size, so Kelp can read
-    one (`Go.fixedToArray`) but not make one. Recommendation: decide with stage 4, where the compiler
-    can take the size from the Go parameter it is passed to.
+1. `Option` in JSON: `Some(x)` is `x`, `None` is `null`, a missing field decodes to `None`.
+2. Time has a module, `Time`, with the effect `Clock`; `Task` takes a `Duration`.
+3. Files have a module, `File`, failing with `FileError`.
+4. Parsing returns an `Option` when there is one thing to say, and uses `Fail` when the reason
+   matters.
+5. There is one `Array.sort`, and it takes a key.
+6. Ranges leave out their end.
+7. `Json.encode` is pure; NaN and the infinities are `null`.
+8. `Chan.send` returns whether the value was sent.
+9. `Task.all` takes the items, a stated limit and the work.
+10. Loops go through the class, `Foldable.fold(items, ...)`.
+11. The first SIGINT or SIGTERM cancels `main`'s scope when it requires `Async`; the second ends the
+    process.
+12. Random numbers have a module, `Random`, an effect with a system and a seeded handler.
+13. Environment variables are `Process.variable`, and the console is in `Process`.
+14. Logging has a module, `Log`, an effect.
+15. Regular expressions are a wrapper library, not part of `Std`.
+16. `Bytes` and `Go.Bytes` are two types, converted by copying.
+17. There is no module `Lazy`; `lazy` and `force` are in the prelude.
+18. An empty collection is `Empty.empty()`.
+19. A benchmark is a function that requires `Bench`.
+20. Written JSON instances use the `Json` tree; derived ones may read the text directly.
+21. Making a Go fixed-size array is decided with stage 4; reading one is `Go.fixedToArray`.
+
+Approved with them: `Monad.bind` becomes `flatMap`, and the conversions of `Std.Go` are the generic
+ones that require `Go`.
+
+## Order of building
+
+"Now" means the checker has what the file needs; it was read from the checker, not tried through code
+generation. Each row is one engineer's, and no file is in two rows. Natives go in a runtime file per
+module, so rows do not meet there either.
+
+| Row | Files, in order | Starts | Now | Waits |
+|---|---|---|---|---|
+| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Effects, `Option`, `Result`, classes, instances for the types that exist, `mapError`, `orFail`, `Secret`, `using` for failure, abort and crash | `lazy` and `force`: their runtime. Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. Instances of new types: number types, `Char`. `using` under cancellation: concurrency. `Bench`: its runner, stage 7 |
+| 2 | `Array`, `String`, `Char`, `Bytes` | After 1 | `Array`; most of `String` | `Char`, and in `String` `get`, `toArray`, `fromArray`, `padStart`, `padEnd`: `Char`. `Bytes` and `String.fromBytes`: `UInt8` |
+| 3 | `Map`, `Set`, `SortedMap`, `SortedSet` | After 1 | All | Nothing |
+| 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | `Int`, `Int32`, `Float` and `Bits` for `Int` and `Int32` | The rest: number types; `Int.fromChar`: `Char` |
+| 5 | `Time`, `Process`, `Debug`, `Random`, `File` | After 1 | All but what is on the right; `File.info` follows `Time` | `File.readBytes` and `writeBytes`: `Bytes`. The release-build error of `Debug`: release builds. Signals: concurrency |
+| 6 | `Go` | After 1 | Pointers, slices, maps, `Int`, `errorMessage` | `toBytes`, `fromBytes`: `Bytes`. `UInt`, `Complex`, fixed-size arrays, `nil`, `optional`, `update`: stage 4 |
+| 7 | `Json`, then `Log` | After 3 and `Time` | The tree, reading, writing, options, instances for the types that exist | Instances for declared types: derivation. `Log.run` follows `Json` |
+| 8 | `Test` | After 3, `Time` and `Bytes` | Generators and `forAll` for types with a written instance | `Arbitrary` for declared types: derivation. `--seed`: stage 7 |
+| 9 | `Task`, `Chan` | After `Time` | Nothing | Concurrency, stage 5 |
+
+Rows 2 to 6 can run side by side. What unblocks most is, in order: `Char` and the number types
+(rows 2, 4, 5, 6, 8), then derivation (1, 7, 8), then concurrency (1, 5, 9). Of the samples, `Slug`
+needs `Char` and row 8, `Orders` derivation, and `WordCount` row 9; all three also need string
+interpolation.

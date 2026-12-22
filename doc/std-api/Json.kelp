@@ -1,14 +1,15 @@
 /// JSON for any type, through derivation: `Order order = Json.decode(text)`.
 ///
 /// A record is an object, an array or a set is an array, and `type Email(String)` is its text. A
-/// variant is `{"Circle": {"radius": 1.0}}`, and one without fields is its name, `"Free"`. An
-/// `Option` is a variant like any other (question 1 in `README.md`). A `Secret` can be decoded and
-/// not encoded.
+/// variant is `{"Circle": {"radius": 1.0}}`, and one without fields is its name, `"Free"`. 
+/// `Some(x)` is `x` and `None` is `null`, so an `Option` inside another loses the difference. A
+/// `Secret` can be decoded and not encoded.
 
 import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)
 import Std.SortedSet (SortedSet)
+import Std.Time (Instant)
 
 /// Any JSON value. Decode to it when the shape is not known in advance.
 type Json =
@@ -16,13 +17,13 @@ type Json =
   | JsonBool(Bool)
   /// A number without fraction or exponent that fits in `Int`.
   | JsonInt(Int)
-  /// Every other number.
+  /// Every other number. NaN and the infinities are written as `null`.
   | JsonFloat(Float)
   | JsonString(String)
   | JsonArray(Array<Json>)
   | JsonObject(Map<String, Json>)
 
-/// Why decoding or encoding failed. A path reads `users[2].name` and is empty for the whole value.
+/// Why decoding failed. A path reads `users[2].name` and is empty for the whole value.
 type JsonError =
   /// The text is not JSON.
   | JsonSyntax(Int line, Int column, String message)
@@ -30,8 +31,6 @@ type JsonError =
   | JsonMismatch(String path, String message)
   /// The value is nested deeper than the limit.
   | JsonTooDeep(Int limit)
-  /// NaN or an infinity, which JSON cannot hold.
-  | JsonNotFinite(String path)
 
 /// How a variant with fields is written.
 type JsonVariants =
@@ -47,7 +46,7 @@ type JsonOptions(
   JsonVariants variants,
   /// Spaces per level when encoding; 0 writes one line.
   Int indent,
-  /// How deep values may be nested.
+  /// How deep the text may be nested when decoding.
   Int maxDepth
 )
 
@@ -57,17 +56,18 @@ JsonOptions defaults
 /// A naming for `JsonOptions`: `createdAt` becomes `created_at`.
 String snakeCase(String name)
 
-/// The value a JSON text holds. Unknown fields are ignored; a missing one is an error.
+/// The value a JSON text holds. Unknown fields are ignored. A missing one is `None` for an
+/// `Option` and an error for any other type.
 a decode[FromJson<a>, Fail<JsonError>](String text)
 
 /// `decode` with options.
 a decodeWith[FromJson<a>, Fail<JsonError>](String text, JsonOptions options)
 
 /// The value as JSON text. Fields come in the order of the type.
-String encode[ToJson<a>, Fail<JsonError>](a value)
+String encode[ToJson<a>](a value)
 
 /// `encode` with options.
-String encodeWith[ToJson<a>, Fail<JsonError>](a value, JsonOptions options)
+String encodeWith[ToJson<a>](a value, JsonOptions options)
 
 /// One line for people, with the place: `users[2].name: expected a string, found 3`.
 String errorMessage(JsonError error)
@@ -80,7 +80,9 @@ class ToJson<a> {
 /// Types that can be read from JSON. A written instance may fail with a `JsonMismatch` whose path
 /// is empty; what surrounds it is added on the way out.
 class FromJson<a> {
-  a fromJson[Fail<JsonError>](Json value, JsonOptions options)
+  a fromJson[Fail<JsonError>](Json value, JsonOptions options),
+  /// The value of a field that is missing, `None` when it must be there, which is the default.
+  Option<a> whenMissing()
 }
 
 /// Types that can be the keys of a JSON object: `String`, the integers, and types you add.
@@ -94,6 +96,10 @@ class JsonKey<k> {
 //
 // instance ToJson<Json>
 // instance FromJson<Json>
+// instance ToJson<Option<a>>[ToJson<a>]
+// instance FromJson<Option<a>>[FromJson<a>]
+// instance ToJson<Instant>
+// instance FromJson<Instant>
 // instance ToJson<Map<k, v>>[JsonKey<k>, ToJson<v>]
 // instance FromJson<Map<k, v>>[JsonKey<k>, Hash<k>, FromJson<v>]
 // instance ToJson<SortedMap<k, v>>[JsonKey<k>, ToJson<v>]
@@ -106,4 +112,4 @@ class JsonKey<k> {
 // instance JsonKey<String>
 // instance JsonKey<Int>
 //
-// `JsonKey` is also for every other integer type.
+// `JsonKey` is also for every other integer type. An `Instant` is the text `Time.format` gives.

@@ -1,0 +1,62 @@
+/// Durations, instants and the current time: `import Std.Time (Clock)`, then `Clock.now()`.
+
+/// A length of time, to the nanosecond. It may be negative, and prints like `1m30s`.
+opaque type Duration(Int nanoseconds)
+
+/// A point in time, the same everywhere on Earth, to the nanosecond. It prints as `format` writes
+/// it.
+opaque type Instant(Int seconds, Int nanoseconds)
+
+/// Reading the time. `runClock` gives the real time; a test handles it with an arm,
+/// `Clock.now() -> noon`.
+effect Clock {
+  Instant now()
+}
+
+/// Runs the action with the system's clock. The clock may be set back while a program runs, so two
+/// readings can be in the wrong order.
+a runClock[Go, r](a fn[Clock, Go, r]() action)
+
+/// This many milliseconds. Like the other three, a count too large for a duration, about 292 years,
+/// gives the longest one.
+Duration milliseconds(Int count)
+
+Duration seconds(Int count)
+
+Duration minutes(Int count)
+
+Duration hours(Int count)
+
+/// The whole milliseconds in a duration, cut toward zero.
+Int toMilliseconds(Duration duration)
+
+/// The time from the start to the end, negative when the end is earlier.
+Duration elapsed(Instant start, Instant end)
+
+/// The instant this much later, or earlier for a negative duration.
+Instant add(Instant instant, Duration duration)
+
+/// Reads a time like `2026-12-22T16:30:00Z` or `2026-12-22T18:30:00.5+02:00` (RFC 3339), `None` for
+/// anything else.
+Option<Instant> parse(String text)
+
+/// The instant in UTC, like `2026-12-22T16:30:00Z` (RFC 3339), with a fraction only when there is
+/// one.
+String format(Instant instant)
+
+/// The instant this many seconds after the start of 1970 in UTC, as many services send it.
+Instant fromUnix(Int seconds)
+
+/// The whole seconds since the start of 1970 in UTC, negative before it.
+Int toUnix(Instant instant)
+
+// Instances.
+//
+// instance Eq<Duration>
+// instance Ord<Duration>
+// instance Show<Duration>
+// instance Hash<Duration>
+// instance Eq<Instant>
+// instance Ord<Instant>
+// instance Show<Instant>
+// instance Hash<Instant>

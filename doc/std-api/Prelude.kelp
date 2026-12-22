@@ -40,6 +40,14 @@ effect Test {
   assertNotEqual(a unexpected, a actual)
 }
 
+/// Measuring speed. A function with no parameters that requires `Bench` is a benchmark, and
+/// `kelp bench` runs it.
+effect Bench {
+  /// Runs the action many times and reports the time and memory of one run. Its result is thrown
+  /// away; what comes before the call is not measured.
+  measure(a fn[Go, Async]() action)
+}
+
 // Types
 
 /// A value that may be missing.
@@ -66,8 +74,8 @@ a fail[Fail<e>](e error)
 Result<e, a> try[r](a fn[Fail<e>, r]() action)
 
 /// Runs the action and fails with the changed error when it fails. It turns the errors of one
-/// layer into those of the next.
-a mapError[Fail<f>, r](a fn[Fail<e>, r]() action, f fn(e) change)
+/// layer into those of the next. A failure that already has the new type passes through.
+a mapError[Fail<f>, r](a fn[Fail<e>, Fail<f>, r]() action, f fn(e) change)
 
 /// The value of the option, failing with the error when it is `None`.
 a orFail[Fail<e>](Option<a> option, e error)
@@ -85,7 +93,8 @@ a unreachable(String message)
 (a, s) runState[r](s initial, a fn[State<s>, r]() action)
 
 /// Acquires a resource, uses it, and releases it whether the use finishes, fails, aborts, crashes
-/// or is cancelled. Nothing is released when acquiring fails.
+/// or is cancelled, also when a signal stops the program. Nothing is released when acquiring
+/// fails.
 b using[r](a fn[r]() acquire, fn[r](a) release, b fn[r](a) use)
 
 /// Delays a pure computation until `force` needs it.

@@ -6,6 +6,7 @@ import Std.Map (Map)
 import Std.Set (Set)
 import Std.SortedMap (SortedMap)
 import Std.SortedSet (SortedSet)
+import Std.Time (Duration, Instant)
 
 /// How to make random values of a type. `Functor.map`, `Monad.flatMap` and `Applicative.pure`
 /// build generators from others.
@@ -41,6 +42,8 @@ Generator<Array<a>> arrayOf(Generator<a> item)
 // instance Applicative<Generator>
 // instance Monad<Generator>
 // instance Arbitrary<Bytes>
+// instance Arbitrary<Duration>
+// instance Arbitrary<Instant>
 // instance Arbitrary<Map<k, v>>[Hash<k>, Arbitrary<k>, Arbitrary<v>]
 // instance Arbitrary<Set<a>>[Hash<a>, Arbitrary<a>]
 // instance Arbitrary<SortedMap<k, v>>[Ord<k>, Arbitrary<k>, Arbitrary<v>]

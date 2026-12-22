@@ -1,6 +1,10 @@
 /// Tasks: green threads that live inside a scope. A task inherits the handlers in scope where it
 /// was spawned, and cancellation reaches it by itself.
+///
+/// When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so `using` releases
+/// what is held; a second one ends the process at once.
 
+import Std.Time (Duration)
 import go "context" as Context
 
 /// A running task with a result of type `a`.
@@ -28,14 +32,14 @@ Array<b> all[Async, r](Array<a> items, Int limit, b fn[Async, r](a) work)
 a race[Async, r](a fn[Async, r]() first, a fn[Async, r]() second)
 
 /// Runs the action and cancels it when the time is up, which gives `None`.
-Option<a> timeout[Async, r](Int milliseconds, a fn[Async, r]() action)
+Option<a> timeout[Async, r](Duration duration, a fn[Async, r]() action)
 
-/// Waits. A time below 1 does not wait.
-sleep[Async](Int milliseconds)
+/// Waits. A duration of zero or less does not wait.
+sleep[Async](Duration duration)
 
 /// Runs the action as a task of its own and returns a crash as `Err`. Failures and aborts pass
 /// through.
 Result<Crash, a> attempt[Async, r](a fn[Async, r]() action)
 
 /// Runs the action in a scope that is also cancelled when the Go context is.
-a withContext[Go, Async, r](Context.Context context, a fn[Async, r]() action)
+a withContext[Go, Async, r](Context.Context context, a fn[Go, Async, r]() action)

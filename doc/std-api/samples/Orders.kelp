@@ -1,7 +1,8 @@
-/// A command-line tool: reads a JSON array of orders from standard input and prints what each
-/// customer spent, the largest total first. `orders 3 < orders.json` prints the first three.
+/// A command-line tool: reads a JSON array of orders from a file and prints what each customer
+/// spent, the largest total first. `orders orders.json 3` prints the first three.
 
 import Std.Array
+import Std.File (FileError)
 import Std.Float
 import Std.Int
 import Std.Json (JsonError)
@@ -15,10 +16,10 @@ type Order(String id, String customer as "customer_name", Array<Item> items)
 
 type Total(String customer, Int orders, Float amount)
 
-type Problem = BadCount(String text) | BadInput(JsonError)
+type Problem = NoFile | BadCount(String text) | BadFile(FileError) | BadInput(JsonError)
 
 main[Go]() {
-  match try(() -> report(Process.arguments(), Process.readAll())) {
+  match try(() -> run(Process.arguments())) {
     Ok(text) -> Process.print(text),
     Err(problem) -> {
       Process.printError(explain(problem))
@@ -27,12 +28,18 @@ main[Go]() {
   }
 }
 
-String report[Fail<Problem>](Array<String> arguments, String input) {
-  count = match Array.get(arguments, 0) {
+String run[Go, Fail<Problem>](Array<String> arguments) {
+  path = Array.get(arguments, 0) |> orFail(NoFile)
+  count = match Array.get(arguments, 1) {
     Some(text) -> Int.parse(text) |> orFail(BadCount(text)),
     None -> 10
   }
+  input = mapError(() -> File.read(path), BadFile)
   Array<Order> orders = mapError(() -> Json.decode(input), BadInput)
+  report(orders, count)
+}
+
+String report(Array<Order> orders, Int count) {
   totals(orders)
     |> Array.sort((total) -> (-total.amount, total.customer))
     |> Array.slice(0, count)
@@ -61,6 +68,8 @@ String row(Total total) {
 
 String explain(Problem problem) {
   match problem {
+    NoFile -> "usage: orders FILE [COUNT]",
+    BadFile(error) -> File.errorMessage(error),
     BadCount(text) -> "the count must be a whole number, not ${text}",
     BadInput(error) -> "the input is not a list of orders: ${Json.errorMessage(error)}"
   }

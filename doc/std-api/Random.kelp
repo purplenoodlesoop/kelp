@@ -1,0 +1,23 @@
+/// Random numbers: `import Std.Random (Random)`, then `Random.between(1, 7)`.
+
+/// Choosing at random. Handle it with `run`, or with `runSeeded` in a test.
+effect Random {
+  /// A number from `start` up to but not including `end`, each as likely; always `start` when `end`
+  /// is not larger.
+  Int between(Int start, Int end),
+  /// A number from 0 up to but not including 1.
+  Float fraction()
+}
+
+/// Runs the action with the system's secure random numbers, which are fit for tokens and passwords.
+a run[Go, r](a fn[Random, Go, r]() action)
+
+/// Runs the action with numbers that follow from the seed: the same seed gives the same numbers in
+/// every version. Not for tokens and passwords.
+a runSeeded[r](Int seed, a fn[Random, r]() action)
+
+/// One of the items, each as likely, `None` when there are none.
+Option<a> pick[Random](Array<a> items)
+
+/// The items in a random order, every order as likely.
+Array<a> shuffle[Random](Array<a> items)

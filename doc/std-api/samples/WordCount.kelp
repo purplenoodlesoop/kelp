@@ -1,5 +1,5 @@
 /// A concurrent worker pool: counts the words of the lines on standard input. One task reads, four
-/// count, and the counts meet in one `State`.
+/// count, and the counts meet in one `State`. The time it took goes to standard error.
 
 import Std.Array
 import Std.Chan (Chan)
@@ -7,8 +7,18 @@ import Std.Map (Map)
 import Std.Process
 import Std.String
 import Std.Task
+import Std.Time (Clock)
 
 main[Go, Async]() {
+  Time.runClock(() -> {
+    start = Clock.now()
+    printCounts(countInput())
+    duration = Time.elapsed(start, Clock.now())
+    Process.printError("${Time.toMilliseconds(duration)} ms")
+  })
+}
+
+Map<String, Int> countInput[Go, Async]() {
   (_, counts) = runState(
     Empty.empty(),
     () -> Task.scope(() -> {
@@ -17,6 +27,10 @@ main[Go, Async]() {
       Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
     })
   )
+  counts
+}
+
+printCounts[Go](Map<String, Int> counts) {
   Foldable.forEach(mostFrequent(counts, 10), (entry) -> {
     (word, count) = entry
     Process.print("${count} ${word}")
