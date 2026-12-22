@@ -204,7 +204,7 @@ repository it is `lib/Lib/<Name>.kelp`, imported as `Lib.<Name>`, and ships with
 the compiler. A third-party Go module it needs is stated beside it in
 `lib/Lib/<Name>.go.mod` as `require` lines, for instance
 `require github.com/google/uuid v1.6.0`. A project that imports the wrapper is
-told when its `go.mod` lacks one (E0012), and `kelp deps` adds it. A visible Go
+told when its `go.mod` lacks one (E0012), and `nix run .#deps` adds it. A visible Go
 type in a `Lib` module is an error (E0013).
 
 Before sending it: `kelp fmt`, tests as an end-to-end case under

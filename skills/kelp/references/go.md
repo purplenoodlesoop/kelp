@@ -2,7 +2,7 @@
 
 `import go "path" as Name` gives a package's exported functions, variables,
 constants and types. There are no bindings to write. A third-party package
-must be required by the project's `go.mod` (`kelp deps` adds it).
+must be required by the project's `go.mod` (`nix run .#deps` adds it).
 
 Keep this in wrapper modules. Application code calls the wrapper's Kelp types
 and effects.

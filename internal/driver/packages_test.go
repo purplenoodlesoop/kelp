@@ -19,7 +19,7 @@ func TestPackages(t *testing.T) {
 	greeting := pkg("greeting", "", map[string]string{"Greeting.kelp": "sig hello\n", "Own/Main.kelp": "sig x\n"})
 	other := pkg("other", "", map[string]string{"Greeting.kelp": "sig hello\n"})
 	nosy := pkg("nosy", "", map[string]string{"Nosy.kelp": "import Main\nsig x\n"})
-	needy := pkg("needy", "\nrequire example.org/lib v1.2.0\n", map[string]string{"Needy.kelp": "sig x\n"})
+	needy := pkg("needy", "\nrequire example.org/lib v1.2.0\n", map[string]string{"Needy.kelp": "import go \"example.org/lib/part\"\nsig x\n"})
 
 	for name, c := range map[string]struct {
 		files    map[string]string

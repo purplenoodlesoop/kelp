@@ -35,29 +35,21 @@ func (s *session) selectTests() []selected {
 	return ts
 }
 
-// test takes the results of the selected tests from the cache where it can,
-// builds the test binary and runs the others, and records the new results
-// of pure tests.
+// test builds the test binary and runs the selected tests. No result is kept:
+// each pure test is a check of its own under Nix, which runs it again only when
+// something it depends on changed.
 func (s *session) test() ([]TestResult, error) {
 	tests := s.selectTests()
-	cache := s.loadTestCache()
 	done := map[[2]string]TestResult{}
 	var todo [][2]string
 	for _, t := range tests {
-		// A stated seed is for replaying: every test runs, and none of the
-		// results replace those of ordinary runs.
-		if r, ok := cache.lookup(t); ok && !s.noCache && s.opt.Seed == nil {
-			r.Cached = true
-			done[[2]string{t.module, t.Name}] = r
-			continue
-		}
 		todo = append(todo, [2]string{t.module, t.Name})
 	}
 	var err error
 	if len(todo) > 0 {
 		bin := s.binPath("test")
 		if err = s.goBuild(testDir, bin); err == nil && s.ok() {
-			err = s.runTests(bin, todo, done, cache)
+			err = s.runTests(bin, todo, done)
 		}
 	}
 	var results []TestResult
@@ -65,9 +57,6 @@ func (s *session) test() ([]TestResult, error) {
 		if r, ok := done[[2]string{t.module, t.Name}]; ok {
 			results = append(results, r)
 		}
-	}
-	if err == nil {
-		err = cache.save(s.proj.out)
 	}
 	return results, err
 }
@@ -90,7 +79,7 @@ type testPlan struct {
 // Stderr. A binary that stops after a test with effects timed out is run
 // again for the rest; one that exits before reporting every test for any
 // other reason is reported with CodeTestCrashed.
-func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]TestResult, cache *testCache) error {
+func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]TestResult) error {
 	s.tm.start("run tests")
 	defer s.tm.stop()
 	dir, err := os.MkdirTemp(filepath.Dir(bin), "test-run-*")
@@ -140,9 +129,6 @@ func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]Test
 				running = append(running, name)
 			default:
 				done[name] = l.TestResult
-				if !l.Timeout && s.opt.Seed == nil {
-					cache.record(l.TestResult)
-				}
 			}
 		}
 		var rest, unfinished [][2]string
@@ -189,8 +175,7 @@ func testNames(ts [][2]string) string {
 // resultLine is one line of a test binary's results file: a test starting,
 // or its result.
 type resultLine struct {
-	Start   bool `json:"start"`
-	Timeout bool `json:"timeout"`
+	Start bool `json:"start"`
 	TestResult
 }
 
@@ -219,7 +204,6 @@ func lastLines(s string, n int) string {
 // (doc/architecture.md, "Tests"):
 //
 //	PASS Module.name (pure)
-//	PASS Module.name (pure, cached)
 //	FAIL Module.name
 //	    file:line:col
 //	    message
@@ -236,8 +220,6 @@ func writeTestResults(w io.Writer, results []TestResult) {
 		}
 		fmt.Fprintf(&b, "%s %s.%s", status, r.Module, r.Test)
 		switch {
-		case r.Cached:
-			b.WriteString(" (pure, cached)")
 		case r.Pure:
 			b.WriteString(" (pure)")
 		}
