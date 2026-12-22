@@ -41,10 +41,10 @@ class Folding<f> {
 }
 
 instance Folding<Array> {
-  total(values) { arrayFold(values, 0, (acc, x) -> acc + x) },
-  has(values, wanted) { arrayFold(values, False, (acc, x) -> acc || x == wanted) },
+  total(values) { Foldable.fold(values, 0, (acc, x) -> acc + x) },
+  has(values, wanted) { Foldable.fold(values, False, (acc, x) -> acc || x == wanted) },
   best(values, start) {
-    Show.show(arrayFold(values, start, (acc, x) -> if x > acc { x } else { acc }))
+    Show.show(Foldable.fold(values, start, (acc, x) -> if x > acc { x } else { acc }))
   },
   spread(values, make) { Functor.map(values, make) }
 }
@@ -85,7 +85,7 @@ f<Int> composed[Applicative<f>](f<Int fn(Int)> fns, f<Int> values) {
 type Tree<f>(Int label, f<Tree<f>> children)
 
 Int treeSize(Tree<Array> t) {
-  arrayFold(t.children, 1, (n, child) -> n + treeSize(child))
+  Foldable.fold(t.children, 1, (n, child) -> n + treeSize(child))
 }
 
 type Runner(Int fn(Int) run, String name)

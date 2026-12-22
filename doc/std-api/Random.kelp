@@ -10,7 +10,7 @@ effect Random {
 }
 
 /// Runs the action with the system's secure random numbers, which are fit for tokens and passwords.
-a run[Go, r](a fn[Random, Go, r]() action)
+a run[Go, r](a fn[Random, r]() action)
 
 /// Runs the action with numbers that follow from the seed: the same seed gives the same numbers in
 /// every version. Not for tokens and passwords.

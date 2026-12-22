@@ -2,17 +2,19 @@
 // (bench/records). Quantities are Float because the Prelude's Int to Float
 // conversion is not visible to other modules.
 
+import Std.Array
+
 type Item(Bool active, Int id, Float price, Float qty)
 
 Float pipeline(Array<Item> items) {
   items
-    |> arrayMap((i) -> Item(...i, qty = i.qty + 1.0))
-    |> arrayFilter((i) -> i.active)
-    |> arrayFold(0.0, (acc, i) -> acc + i.qty * i.price)
+    |> Functor.map((i) -> Item(...i, qty = i.qty + 1.0))
+    |> Array.filter((i) -> i.active)
+    |> Foldable.fold(0.0, (acc, i) -> acc + i.qty * i.price)
 }
 
 Array<Item> step(Array<Item> items) {
-  arrayMap(items, (i) -> Item(...i, qty = i.qty + 1.0))
+  Functor.map(items, (i) -> Item(...i, qty = i.qty + 1.0))
 }
 
 Array<Item> simulate(Array<Item> items, Int k) {

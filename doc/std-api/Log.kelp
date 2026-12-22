@@ -12,7 +12,7 @@ effect Log {
 
 /// Runs the action and writes entries of at least this level to standard error, each a line of JSON
 /// with the time, the level, the message and the values. A failed write is ignored.
-a run[Go, r](LogLevel minimum, a fn[Log, Go, r]() action)
+a run[Go, r](LogLevel minimum, a fn[Log, r]() action)
 
 /// Details for whoever is looking for a fault.
 debug[Log](String message, Array<(String, String)> values)

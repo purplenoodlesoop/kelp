@@ -92,7 +92,7 @@
     (dicts ($dnum#4 Num<a>))
     (xs#5)
     (call
-      (global Std.Prelude.arrayFold <[], a, a>)
+      (method Std.Prelude.Foldable fold #0 <[], a, a> (inst Std.Prelude.Foldable@Std.Prelude.Array))
       xs#5
       (call (method Std.Prelude.Num fromInt #5 $dnum#4) (lit Int 0))
       (lambda (acc#6 x#7) (call (method Std.Prelude.Num add #0 $dnum#4) acc#6 x#7))))
@@ -172,6 +172,6 @@
           (lit Int 4)))))
   (foreign-data Std.Prelude.Option Std.Prelude.Ordering)
   (foreign-effects Std.Prelude.Test)
-  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Functor Std.Prelude.Integral Std.Prelude.Num Std.Prelude.Ord
+  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Foldable Std.Prelude.Functor Std.Prelude.Integral Std.Prelude.Num Std.Prelude.Ord
     Std.Prelude.Show)
   (test "functorAtTwoInstances" pure Main.functorAtTwoInstances))

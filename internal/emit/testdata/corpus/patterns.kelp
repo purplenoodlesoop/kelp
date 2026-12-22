@@ -1,6 +1,7 @@
 // Every form of pattern: guards, alternatives, arrays, `as`, and the order in
 // which arms and guards are tried.
 
+import Std.Array
 import Std.Go
 import go "errors" as Errors
 import go "io" as Io
@@ -151,7 +152,7 @@ String lengths(Array<Int> xs) {
   match xs {
     [] -> "none",
     [x] -> "one " ++ Show.show(x),
-    [0, ...rest] -> "zero then " ++ Show.show(arrayLength(rest)),
+    [0, ...rest] -> "zero then " ++ Show.show(Array.length(rest)),
     [a, b] | [a, _, b] -> Show.show(a) ++ " to " ++ Show.show(b),
     [a, _, ...] -> "many from " ++ Show.show(a)
   }
@@ -396,10 +397,10 @@ anyTests[Go, Test]() {
   kind = (value) -> anyKind(value)
   Test.assertEqual("large", kind(Reflect.ValueOf(101).Interface()))
   Test.assertEqual("Int 7", kind(Reflect.ValueOf(7).Interface()))
-  Test.assertEqual("Go's int", kind(Reflect.ValueOf(Go.int64ToInt(7)).Interface()))
+  Test.assertEqual("Go's int", kind(Reflect.ValueOf(Go.fromInt(7)).Interface()))
   Test.assertEqual("String x", kind(Reflect.ValueOf("x").Interface()))
   Test.assertEqual("Bool", kind(Reflect.ValueOf(True).Interface()))
-  Test.assertEqual("strings", kind(Reflect.ValueOf(Go.stringsToSlice(["x"])).Interface()))
+  Test.assertEqual("strings", kind(Reflect.ValueOf(Go.arrayToSlice(["x"])).Interface()))
   Test.assertEqual("something else", kind(Reflect.ValueOf(1.5).Interface()))
 }
 
