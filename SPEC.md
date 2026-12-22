@@ -71,7 +71,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 
 - Integers: `42`, `1_000_000`, `0xFF`, `0b1010`, typed by `Num` with the
   defaulting of section 6. Underscores only between digits; `0x`, `0b` and
-  `0o` in lower case. A decimal number has no leading zero: `007` is an error.
+  `0o` in lower case. A decimal number has no leading zero, nor has an exponent:
+  `007` and `1e09` are errors.
 - Floats: `1.5`, `1.5e9`; exponents as `1e9` and `1.5e-9`, not `1E9` or
   `1e+9`; `.5` and `5.` are not numbers.
 - `-5` is one literal, in expressions and in patterns.
@@ -355,7 +356,9 @@ Further rules:
   declared; an anonymous record in order of field name.
 - External names: a named field may state an external name, `type User(String
   id as "user_id", String name)`, which derived instances use (section 8).
-  Only a declared type may state external names. A field cannot be named like
+  Only a declared type may state external names. Within one product, two
+  fields may not have the same external name, nor may an external name equal
+  another field's own name. A field cannot be named like
   a keyword; name it otherwise and give its external name, `String kind as
   "type"`.
 
@@ -513,6 +516,8 @@ Further rules:
 - A constructor with an unnamed field is also a function, `Functor.map(items,
   Some)`. One with named fields is not, because its fields go by name; write
   `(id, name) -> User(id, name)`.
+- A constructor with named fields cannot follow `|>`, because the piped value
+  has no field name.
 - Ordinary functions have no named arguments; naming is for the fields of a
   product only.
 - `value.field` reads a named field of an anonymous record or of a type with
@@ -563,12 +568,15 @@ Further rules:
   position, and `...` for the rest ("Building, updating and matching" above).
 - Further patterns: `pattern as name` binds the whole value, and alternatives
   under it need parentheses, `(A | B) as x`; `[]`, `[a, b]`,
-  `[first, ...rest]` and `[first, ...]` match arrays. Strings match only as literals. Float
+  `[first, ...rest]` and `[first, ...]` match arrays; any array is `_`, not
+  `[...]`. Strings match only as literals. Float
   literals are not allowed in patterns.
 - Match arms are `pattern -> expression`. The catch-all arm is written with
   `else`: `else -> e`, or `else name -> e` to name the value. A bare variable
   or `_` is not allowed as a whole arm. `match` must be exhaustive;
-  non-exhaustive is an error that names a missing case. An unreachable match
+  non-exhaustive is an error that names a missing case. A case that would need
+  a value of `Never` cannot happen and needs no arm, so a `Result<Never, a>`
+  is matched by `Ok(value)` alone. An unreachable match
   arm is an error.
 - A match arm may have a guard, `Some(x) if x > 0 -> e`, and may list
   alternatives that bind the same names, `Circle(...) | Rect(...) -> e`. A
@@ -617,7 +625,8 @@ result = match rename("1", "Anna") {
   type of the whole `match`. The value of `abort` extends as far right as
   possible. `abort` may not appear inside a lambda.
 - An arm for an operation whose result is any type, such as `Fail.raise`, must
-  `abort`.
+  `abort`: every way through the arm is written as `abort`. To fail again,
+  write `abort fail(wrap(error))`.
 - With no result arms, the match evaluates to the computation's own result.
 - There are no resumptions as values. A handler that needs state uses the
   `State<s>` effect, whose handler `runState` is implemented by the runtime.
