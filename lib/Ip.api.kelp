@@ -1,0 +1,43 @@
+/// IP addresses, networks and endpoints, over Go's `net/netip`. Everything here is pure.
+
+/// An IPv4 or IPv6 address. IPv4 sorts before IPv6, each in the order of its bits.
+opaque type Ip(String text)
+
+/// An address with the number of bits its network shares, `10.20.0.1/24`.
+type Prefix(Ip ip, Int bits)
+
+/// An address with a port, `192.0.2.1:51820` or `[2001:db8::1]:51820`.
+type Endpoint(Ip ip, Int port)
+
+/// The address in its one usual spelling, `None` for anything else: leading zeros, a long form of
+/// IPv6, a zone.
+Option<Ip> parse(String text)
+
+Option<Prefix> parsePrefix(String text)
+
+Option<Endpoint> parseEndpoint(String text)
+
+String format(Ip ip)
+
+String formatPrefix(Prefix prefix)
+
+String formatEndpoint(Endpoint endpoint)
+
+Bool isV4(Ip ip)
+
+/// The address as 4 or 16 bytes.
+Bytes toBytes(Ip ip)
+
+/// `None` unless there are 4 or 16 bytes.
+Option<Ip> fromBytes(Bytes bytes)
+
+/// The address after this one, `None` after the last of its kind.
+Option<Ip> next(Ip ip)
+
+/// Whether the network holds the address. An address of the other kind is never in it.
+Bool contains(Prefix network, Ip ip)
+
+/// The network itself: the prefix with every bit after its length cleared.
+Prefix network(Prefix prefix)
+
+// Instances: Eq, Ord, Show and Hash for Ip.

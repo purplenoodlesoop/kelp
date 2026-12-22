@@ -1,0 +1,40 @@
+/// Protocol Buffers (proto3) for Kelp types, through derivation, over the wire functions of
+/// `google.golang.org/protobuf`.
+///
+/// `protoc-gen-kelp` writes the types from a `.proto` file, which stays the one definition. The
+/// external name of a field is its number:
+///
+///     type Candidate(String host as "1", UInt32 port as "2")
+///
+/// | Proto | Kelp |
+/// |---|---|
+/// | a message | a type whose fields are in the order of their numbers |
+/// | a field holding a message | `Option` of its type |
+/// | `repeated` | `Array` |
+/// | `bytes`, `string`, `bool` | `Bytes`, `String`, `Bool` |
+/// | `int64`, `int32`, `uint64`, `uint32` | `Int`, `Int32`, `UInt64`, `UInt32` |
+/// | `oneof` | `Option` of a type with one variant per choice, `Pin(String pin as "2")` |
+/// | an enum | a type with one variant per value, by position, and one for unknown numbers |
+/// | a service | one `Rpc.Unary` or `Rpc.Streaming` constant per method |
+
+type ProtobufError =
+  /// The bytes are not a message, or a text in them is not UTF-8.
+  | ProtobufMalformed(String message)
+  /// Messages are nested deeper than 100 levels.
+  | ProtobufTooDeep
+
+/// The message in bytes: fields in the order of their numbers, defaults left out. One value always
+/// gives the same bytes.
+Bytes encode[Message<a>](a message)
+
+/// The message in the bytes. Fields it does not know are skipped, and a missing one has its
+/// default, so `encode(decode(bytes)) == bytes` holds only for bytes that `encode` could have written.
+a decode[Message<a>, Fail<ProtobufError>](Bytes bytes)
+
+/// Types that are messages, through derivation.
+class Message<a> {
+  Bytes toBytes(a message),
+  a fromBytes[Fail<ProtobufError>](Bytes bytes)
+}
+
+String errorMessage(ProtobufError error)
