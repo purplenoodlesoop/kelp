@@ -127,7 +127,7 @@ Int codeShape(Shape<a> s, Int fn(a) code) {
 }
 
 Int codeArray(Array<a> xs, Int fn(a) code) {
-  arrayFold(xs, 17, (acc, x) -> acc * 3 + code(x))
+  Foldable.fold(xs, 17, (acc, x) -> acc * 3 + code(x))
 }
 
 `

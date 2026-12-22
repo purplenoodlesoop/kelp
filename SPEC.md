@@ -85,7 +85,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 - Strings: `"..."`, with interpolation `"hello ${name}"`, which uses `Show`.
   Interpolation takes any expression inside `${...}`, has no format
   specifiers, is not allowed in patterns, and inserts a `String` as it is,
-  without quotes.
+  without quotes. A value whose type is a type variable always goes through
+  `Show`, so a `String` passed to a generic function appears in quotes.
 - Multi-line strings: `"""..."""`. The text starts on the line after the
   opening quotes, and the closing quotes are on a line of their own. The line
   breaks after the opening quotes and before the closing ones are not part of
@@ -542,8 +543,8 @@ Further rules:
   `sign`; `Integral` adds `%`; `Fractional` holds what only floats have;
   `Bounded` gives a type's minimum and maximum.
 - An integer literal whose type is otherwise unconstrained defaults to `Int`,
-  and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`
-  and `Show`;
+  and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`,
+  `Hash` and `Show`;
   otherwise a type must be stated. A float literal whose type is otherwise
   unconstrained is `Float`.
 - A literal too large for its type is a compile error when the type is
@@ -793,7 +794,8 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - An untyped Go constant adapts like a Kelp literal.
 - A Go named type whose underlying type is a number has arithmetic,
   comparison and literals, so `5 * Time.Second` works; `Time.Duration(5)`
-  converts.
+  converts. It has no `Show`, since the bare number would mislead: call its own
+  method, `d.String()`.
 - Type arguments of generic Go functions are inferred, or fixed by a typed
   binding. There is no explicit type-argument syntax.
 - Until coverage is complete, a member whose signature uses a Go type Kelp
@@ -836,6 +838,8 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   naming the Go function if it is nil. Slices and maps are not checked,
   because nil is their valid empty value in Go, and neither are `error`
   values.
+- A `rune` from Go that is not a character (-1, a surrogate) crashes naming the
+  Go function, like an unexpected nil. Characters inside a slice are not checked.
 - `Go.nil` passes nil to a Go parameter that accepts it. `Go.optional(call)`
   receives a result as an `Option` instead of checking it for nil.
 
@@ -1372,7 +1376,7 @@ cleanup runs; a second one ends the process at once.
 
 Crashes fail the task, not the process: a crash fails the current task,
 exactly as a Go panic does. A crash carries a message and its location. A
-crash happens only on integer division by zero, a failed nil check at the Go
+crash happens only on integer division by zero, a failed check of a nil or a `rune` at the Go
 boundary, a literal or explicit `fromInt` out of range at run time,
 `unreachable`, forcing a lazy value from inside itself, a Go panic inside a Go call, a stack
 overflow, a panic in a goroutine that a Go library started itself, or a
@@ -1440,7 +1444,9 @@ underneath where the Go function is pure.
 - Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`, `Functor`,
   `Applicative`, `Monad`, `Foldable`, `Traversable`.
 - `Map` and `Set` are hashed and iterate in insertion order, so results are
-  deterministic; `SortedMap` and `SortedSet` are ordered by key. `Map` and
+  deterministic. `Hash.hash(value, seed)` takes the seed as an argument, so it
+  is pure; collections pass one chosen when the process starts, which protects
+  them against crafted keys and cannot be observed; `SortedMap` and `SortedSet` are ordered by key. `Map` and
   `Set` are written in Kelp on one native array primitive; natives never take
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.
