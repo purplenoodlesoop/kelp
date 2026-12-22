@@ -145,6 +145,9 @@ var GoWrites = map[string]bool{"sliceSet": true, "sliceAppend": true, "arrayToSl
 // to its rules (doc/decisions-check.md, "Go values").
 var GoPure = stdGo("pure")
 
+// GoErasing is Go.erasing, for wrappers only too.
+var GoErasing = stdGo("erasing")
+
 // Operation indices of the Fail and State effects, fixed by their
 // declaration order in std/Std/Prelude.kelp.
 const (

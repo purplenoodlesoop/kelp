@@ -17,7 +17,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        # Work branches are checked on one platform, since macOS machines are few
+        # and each run would wait for them; the branches they merge into, and
+        # pull requests, on all three.
+        os: ${{ fromJSON(startsWith(github.ref_name, 's2-') && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

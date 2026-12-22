@@ -26,6 +26,12 @@ Bytes readBytes[Go, Fail<FileError>](String path)
 /// exist.
 write[Go, Fail<FileError>](String path, String text)
 
+/// Makes the text the whole content of the file, creating it when it is missing, so that it is
+/// never found half written: the text goes to a new file in the same folder, which then takes the
+/// place of the old one. A file keeps its permissions, and a link keeps pointing at the file. Use
+/// it rather than `write` for what must not be lost.
+replace[Go, Fail<FileError>](String path, String text)
+
 /// Makes the bytes the whole content of the file, creating it when it is missing.
 writeBytes[Go, Fail<FileError>](String path, Bytes bytes)
 

@@ -206,7 +206,11 @@ func (c *checker) convReqs(r *syntax.Requirements, sc *tvScope) *reqs {
 					continue
 				}
 			}
-			ent, ok := c.lookupType(q)
+			what := "effect"
+			if len(it.Args) > 0 {
+				what = "effect or class"
+			}
+			ent, ok := c.lookupTypeAs(q, what)
 			if !ok {
 				out.hasErr = true
 				continue

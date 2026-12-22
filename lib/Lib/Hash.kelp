@@ -1,0 +1,10 @@
+/// Cryptographic hashes, over Go's `crypto/sha256`.
+
+import Std.Bytes (Bytes)
+import Std.Go
+import go "crypto/sha256" as Sha256
+
+/// The 32-byte SHA-256 of the bytes.
+Bytes sha256(Bytes bytes) {
+  Bytes.fromArray(Go.fixedToArray(Sha256.Sum256(Bytes.toArray(bytes))))
+}

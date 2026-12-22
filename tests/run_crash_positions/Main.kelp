@@ -217,7 +217,7 @@ inOneOfMany[Async, Test]() {
 inARace[Async, Test]() {
   x = Task.race(() -> first((1, 2),
     1 / zero()), // here
-    () -> later()) // the other side must not win
+    () -> late())
   Test.assertEqual(0, x)
 }
 
@@ -267,7 +267,8 @@ anAttemptTellsThePlace[Async, Test]() {
   }
 }
 
-Int later[Async]() {
+// Never first in a race.
+Int late[Async]() {
   Task.sleep(Time.seconds(60))
   2
 }

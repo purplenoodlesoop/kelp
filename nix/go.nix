@@ -158,7 +158,7 @@ let
           ../tests/corpus/modules/corpus.go
         ];
       };
-      vendorHash = "sha256-ARXmejE614VDLtToUUcb64iZUpRHUHq8OUA0wRy9EMA=";
+      vendorHash = "sha256-pMvwo6cX+GQ3RSjcpSE29Gg3uCGw7DRtx2U3h1UQQHA=";
     }).goModules;
 
   # Imports the standard library and widely used modules into Kelp and
@@ -190,7 +190,7 @@ let
     checkPhase = ''
       runHook preCheck
       ln -s ${corpusModules} tests/corpus/modules/vendor
-      go test ./tests/corpus -v
+      go test ./tests/corpus -v -timeout 40m
       runHook postCheck
     '';
     installPhase = ''
@@ -265,11 +265,13 @@ in
         per-module
         projects
         e2e
-        corpus
         cgo-program
         kelp-fmt-check
         fmt-check
         ;
-    };
+    }
+    # It is about Go packages and not the platform, and takes longer than its
+    # time limit on CI's macOS machines.
+    // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; };
   };
 }

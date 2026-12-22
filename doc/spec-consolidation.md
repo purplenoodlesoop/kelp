@@ -759,3 +759,8 @@ The owner: deep Nix integration means using Nix for what it already does, not
 building a second mechanism. The planned manifest for third-party Kelp packages
 is gone, because a package is a flake input; and `kelp.lib.project` makes a
 whole project from one call (section 17, "Projects").
+
+## Erasing secrets, 2026-12-22
+
+Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
+`Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.

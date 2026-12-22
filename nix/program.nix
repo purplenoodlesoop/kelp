@@ -1,7 +1,13 @@
 # The programs and tests of a Kelp project, built with one derivation per
 # module (SPEC.md section 17, doc/decisions-driver.md, "Per-module builds").
 # build-program.nix and project.nix are the functions for users.
-{ pkgs, kelp }:
+{
+  pkgs,
+  kelp,
+  # Whether the project is compiled for Go.erasing. Go's packages then differ
+  # from the usual ones, the standard library included.
+  erasing ? false,
+}:
 let
   inherit (pkgs) lib;
   inherit (builtins)
@@ -22,13 +28,22 @@ let
     ;
   reduce = import ./reduce.nix { inherit lib; };
 
+  # As in buildEnv of internal/driver/goprogram.go.
+  experiment = lib.optionalAttrs erasing { KELP_GOEXPERIMENT = "runtimesecret"; };
+  canErase =
+    let
+      platform = pkgs.stdenv.hostPlatform;
+    in
+    platform.isLinux && (platform.isx86_64 || platform.isAarch64);
+
   # Not mkDerivation: these are most of a program's derivations, and neither
   # they nor their evaluation should pay for a shell environment.
   step = name: args: stepWith name args { };
   stepWith =
     name: args: more:
     derivation (
-      more
+      experiment
+      // more
       // {
         inherit name;
         inherit (pkgs.stdenv.hostPlatform) system;
@@ -268,7 +283,7 @@ in
   testTimeout ? null,
   testFiles ? { },
   goMod ? src + "/go.mod",
-}:
+}@project:
 let
   modules = scan (projectModules src);
   used = map packageOf packages;
@@ -407,7 +422,8 @@ let
     name: args: more:
     pkgs.runCommandCC name
       (
-        more
+        experiment
+        // more
         // {
           nativeBuildInputs = [
             kelp
@@ -424,15 +440,20 @@ let
   # The checker looks at the Go packages of a program together, so they are
   # one derivation: for the whole project, so that its programs and tests share
   # the modules that import Go packages. The others do not depend on it.
-  goPaths =
+  goPaths = lib.naturalSort (lib.unique (lib.concatMap (m: m.go) reached));
+  # The modules of the project and all they import.
+  reached =
     let
       known = std.modules // sources;
-      reached = genericClosure {
-        startSet = map (key: { inherit key; }) (attrNames modules);
-        operator = { key }: map (key: { inherit key; }) (filter (d: hasAttr d known) known.${key}.deps);
-      };
     in
-    lib.naturalSort (lib.unique (lib.concatMap (n: known.${n.key}.go) reached));
+    map (n: known.${n.key} // { module = n.key; }) (genericClosure {
+      startSet = map (key: { inherit key; }) (attrNames modules);
+      operator = { key }: map (key: { inherit key; }) (filter (d: hasAttr d known) known.${key}.deps);
+    });
+  # Only shipped modules can use Go.erasing, always by a qualified name.
+  erases = lib.any (
+    m: shipped m.module && m.module != "Std.Go" && lib.hasInfix ".erasing" m.text
+  ) reached;
   foreign = lib.any foreignGo goPaths;
   goProject = goProjectFor goPaths;
   goPackages = (if foreign then withC else stepWith) "kelp-go-packages" (
@@ -635,21 +656,27 @@ let
         build name main // { meta.mainProgram = name; }
     ) mains;
 in
-{
-  development = programs development;
-  release = programs release;
-  # The tests of every module of the project, as checks for a flake.
-  inherit checks;
-  # The binary that runs a module's tests.
-  testBinaries = lib.genAttrs testModules testBinary;
-  # Every module of the project, also those no program uses.
-  types = pkgs.writeText "${name}-types" (
-    concatStringsSep "\n" (
-      lib.mapAttrsToList (_: impl: "${impl}") (programOf (attrNames modules)).impls
-    )
-  );
-  # What the project's shell tells kelp and the tests.
-  shellVariables =
-    lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; }
-    // lib.optionalAttrs (testFiles != { }) { KELP_TEST_FILES = "${testFilesDir}"; };
-}
+if erases && canErase && !erasing then
+  import ./program.nix {
+    inherit pkgs kelp;
+    erasing = true;
+  } project
+else
+  {
+    development = programs development;
+    release = programs release;
+    # The tests of every module of the project, as checks for a flake.
+    inherit checks;
+    # The binary that runs a module's tests.
+    testBinaries = lib.genAttrs testModules testBinary;
+    # Every module of the project, also those no program uses.
+    types = pkgs.writeText "${name}-types" (
+      concatStringsSep "\n" (
+        lib.mapAttrsToList (_: impl: "${impl}") (programOf (attrNames modules)).impls
+      )
+    );
+    # What the project's shell tells kelp and the tests.
+    shellVariables =
+      lib.optionalAttrs (used != [ ]) { KELP_PACKAGES = packagePath; }
+      // lib.optionalAttrs (testFiles != { }) { KELP_TEST_FILES = "${testFilesDir}"; };
+  }

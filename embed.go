@@ -20,7 +20,8 @@ var RuntimeFS embed.FS
 var StdFS embed.FS
 
 // LibFS holds lib/, the source root of the Lib.* modules: the official
-// wrapper libraries (SPEC.md section 17).
+// wrapper libraries (SPEC.md section 17). What lies beside lib/Lib, such as the
+// APIs of wrappers still to be written, does not ship.
 //
-//go:embed lib
+//go:embed lib/Lib
 var LibFS embed.FS

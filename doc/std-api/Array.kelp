@@ -27,6 +27,9 @@ Bool contains[Eq<a>](Array<a> items, a value)
 /// The position of the first item that passes, `None` when none does.
 Option<Int> findIndex[r](Array<a> items, Bool fn[r](a) test)
 
+/// The number of items that pass.
+Int count[r](Array<a> items, Bool fn[r](a) test)
+
 /// The items that pass, in order.
 Array<a> filter[r](Array<a> items, Bool fn[r](a) keep)
 

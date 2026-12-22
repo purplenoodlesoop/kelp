@@ -170,6 +170,10 @@ func (e *emitter) module() []byte {
 		}
 	}
 	text, imports := e.resolveImports(code.String())
+	if m.Name == "Std.Time" {
+		// The zone database, for machines that have none (Std.Time.zone).
+		imports = append(imports, `_ "time/tzdata"`)
+	}
 	var b strings.Builder
 	b.WriteString(fileHeader)
 	b.WriteString("package " + core.PackageName(m.Name) + "\n\n")

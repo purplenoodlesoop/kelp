@@ -1,0 +1,159 @@
+/// IP addresses, networks and endpoints, over Go's `net/netip`. Everything here is pure.
+///
+/// Reading accepts only the usual spelling, the one that `format` writes: no leading zeros, no long
+/// form of IPv6, no zone. So two texts are the same address only when they are the same text.
+
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Int
+import Std.String
+import go "net/netip" as Netip
+
+/// An IPv4 or IPv6 address. IPv4 sorts before IPv6, each in the order of its bits.
+opaque type Ip(Bytes bytes)
+
+/// An address with the number of bits its network shares, `10.20.0.1/24`.
+opaque type Prefix(Ip ip, Int bits)
+
+/// An address with a port, `192.0.2.1:51820` or `[2001:db8::1]:51820`.
+type Endpoint(Ip ip, UInt16 port)
+
+Option<Ip> parse(String text) {
+  match try(() -> Go.pure("read from immutable text", () -> _of(Netip.ParseAddr(text)))) {
+    Ok(ip) if format(ip) == text -> Some(ip),
+    else -> None
+  }
+}
+
+String format(Ip ip) {
+  Go.pure("written from a copy of the bytes", () -> _address(ip).String())
+}
+
+/// `None` unless there are 4 or 16 bytes.
+Option<Ip> fromBytes(Bytes bytes) {
+  match Bytes.length(bytes) {
+    4 | 16 -> Some(Ip(bytes)),
+    else -> None
+  }
+}
+
+Bytes toBytes(Ip ip) {
+  ip.bytes
+}
+
+Bool isV4(Ip ip) {
+  Bytes.length(ip.bytes) == 4
+}
+
+/// The address after this one, `None` after the last of its kind.
+Option<Ip> next(Ip ip) {
+  Go.pure("computed from a copy of the bytes", () -> {
+    following = _address(ip).Next()
+    if following.IsValid() { Some(_of(following)) } else { None }
+  })
+}
+
+/// The address in a network that shares so many bits, `None` when an address does not have as many.
+Option<Prefix> prefix(Ip ip, Int bits) {
+  if bits >= 0 && bits <= _width(ip) { Some(Prefix(ip, bits)) } else { None }
+}
+
+/// The network of this one address, `/32` or `/128`.
+Prefix alone(Ip ip) {
+  Prefix(ip, bits = _width(ip))
+}
+
+Option<Prefix> parsePrefix(String text) {
+  match String.splitOnce(text, "/") {
+    Some((address, length)) -> {
+      read = Monad.flatMap(parse(address), (ip) ->
+        Monad.flatMap(Int.parse(length), (bits) -> prefix(ip, bits))
+      )
+      match read {
+        Some(found) if formatPrefix(found) == text -> read,
+        else -> None
+      }
+    },
+    None -> None
+  }
+}
+
+String formatPrefix(Prefix prefix) {
+  "${prefix.ip}/${prefix.bits}"
+}
+
+Ip address(Prefix prefix) {
+  prefix.ip
+}
+
+Int bits(Prefix prefix) {
+  prefix.bits
+}
+
+/// The network itself: the prefix with every bit after its length cleared.
+Prefix network(Prefix prefix) {
+  ip = Go.pure("computed from a copy of the bytes", () -> _of(_prefix(prefix).Masked().Addr()))
+  Prefix(...prefix, ip)
+}
+
+/// Whether the network holds the address. An address of the other kind is never in it.
+Bool contains(Prefix network, Ip ip) {
+  Go.pure("computed from copies of the bytes", () -> _prefix(network).Contains(_address(ip)))
+}
+
+Option<Endpoint> parseEndpoint(String text) {
+  read = try(() -> Go.pure("read from immutable text", () -> {
+    found = Netip.ParseAddrPort(text)
+    Endpoint(ip = _of(found.Addr()), port = found.Port())
+  }))
+  match read {
+    Ok(endpoint) if formatEndpoint(endpoint) == text -> Some(endpoint),
+    else -> None
+  }
+}
+
+String formatEndpoint(Endpoint endpoint) {
+  host = if isV4(endpoint.ip) { format(endpoint.ip) } else { "[${endpoint.ip}]" }
+  "${host}:${endpoint.port}"
+}
+
+Int _width(Ip ip) {
+  Bytes.length(ip.bytes) * 8
+}
+
+Ip _of[Go](Netip.Addr address) {
+  Ip(bytes = Go.toBytes(address.AsSlice()))
+}
+
+Netip.Addr _address[Go](Ip ip) {
+  (address, _) = Netip.AddrFromSlice(Go.fromBytes(ip.bytes))
+  address
+}
+
+Netip.Prefix _prefix[Go](Prefix prefix) {
+  Netip.PrefixFrom(_address(prefix.ip), prefix.bits)
+}
+
+instance Eq<Ip>
+
+instance Ord<Ip> {
+  compare(left, right) { Ord.compare((_width(left), left.bytes), (_width(right), right.bytes)) }
+}
+
+instance Hash<Ip>
+
+instance Show<Ip> {
+  show(ip) { format(ip) }
+}
+
+instance Eq<Prefix>
+
+instance Hash<Prefix>
+
+instance Show<Prefix> {
+  show(prefix) { formatPrefix(prefix) }
+}
+
+instance Show<Endpoint> {
+  show(endpoint) { formatEndpoint(endpoint) }
+}

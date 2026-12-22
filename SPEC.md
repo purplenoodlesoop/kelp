@@ -1159,6 +1159,21 @@ compiler holds it to what can be checked:
 - It is called where it is written; it is not a value.
 - A crash inside is an ordinary crash.
 
+### Secrets
+
+`a Go.erasing[Go, r](a fn[Go, r]() action)` runs an action so that what it leaves in
+memory is erased: registers and stack when it ends, and what it allocated when a
+garbage collection finds it unused. Like `Go.pure` it is for the modules of
+`Std` and `Lib`. It is Go's `runtime/secret`, which works on Linux on x86-64 and
+ARM; `kelp build` turns the experiment on when the program uses `Go.erasing`
+there, and elsewhere the action just runs.
+
+- It requires `Go`, so a random key is never taken for a pure value. Where the
+  code is pure, `Go.pure` around it says so.
+- A key leaves in a Go value that an opaque type holds, and is erased after its
+  last use. A `String` that is the whole result is copied outside and is not
+  erased.
+
 ### Complete coverage
 
 Inheriting the Go ecosystem means every exported Go API is usable from Kelp.
@@ -1515,8 +1530,6 @@ Approved for now:
 - No GADTs, type families or higher-rank types.
 - No type holes and no type annotation on an expression; a typed binding
   does that.
-- `Time` has no calendar dates or time zones until a rewrite needs them; Go's
-  `time` package serves meanwhile.
 - No local mutable variables or mutable arrays; the compiler's in-place
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
@@ -1686,8 +1699,8 @@ underneath where the Go function is pure.
   `Set` are written in Kelp on one native array primitive; natives never take
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.
-- `Time` has durations, instants, RFC 3339 text and an effect `Clock`.
-  Calendar dates and time zones are added when the first rewrite needs them; `Random` is an effect
+- `Time` has durations, instants, RFC 3339 text, calendar days (`Date`) with
+  zones of the IANA database, and an effect `Clock`; `Random` is an effect
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a

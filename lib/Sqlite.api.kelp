@@ -1,0 +1,52 @@
+/// SQLite databases in a file, over `modernc.org/sqlite`.
+///
+/// Rows and parameters are records. A field `publicKey` is the column or parameter `public_key`,
+/// unless it states an external name: `Sqlite.execute("DELETE FROM members WHERE name = :name",
+/// (name = "phone"))`.
+
+/// One open database. Everything goes through the functions below.
+effect Sqlite {
+  Result<SqliteError, SqliteResult> run(String sql, Array<(String, SqlValue)> parameters)
+}
+
+type SqlValue = SqlNull | SqlInt(Int) | SqlFloat(Float) | SqlText(String) | SqlBytes(Bytes)
+
+/// What a statement gave back: its rows, and how many rows it changed.
+type SqliteResult(Array<String> columns, Array<Array<SqlValue>> rows, Int changed)
+
+type SqliteError =
+  /// A unique or other constraint of the table refused the change.
+  | SqliteConstraint(String message)
+  /// A row does not fit the type asked for.
+  | SqliteMismatch(String column, String message)
+  | SqliteFailed(String message)
+
+/// Opens the file, creating it with mode 0600 when it is missing, runs the action and closes it.
+/// Statements of several tasks run one after another. Waits up to 5 s for another process's lock.
+a open[Go, Fail<SqliteError>, r](String path, a fn[Sqlite, Fail<SqliteError>, r]() action)
+
+/// The same with a database in memory, for tests.
+a inMemory[Go, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action)
+
+/// Runs a statement and returns how many rows it changed. `()` stands for no parameters.
+Int execute[Sqlite, ToRow<p>, Fail<SqliteError>](String sql, p parameters)
+
+/// The rows of a query. Columns the type does not have are ignored; `Option` takes a null.
+Array<a> query[Sqlite, ToRow<p>, FromRow<a>, Fail<SqliteError>](String sql, p parameters)
+
+/// Runs the action as one change: it happens whole, or not at all when the action fails, aborts or
+/// crashes. Other tasks wait. A transaction inside another is part of it.
+a transaction[Sqlite, r](a fn[r]() action)
+
+/// Records that can be parameters, through derivation. Fields are numbers, `Bool` (0 or 1),
+/// `String`, `Bytes`, `Instant` (seconds since 1970) and `Option` of these.
+class ToRow<a> {
+  Array<(String, SqlValue)> toRow(a value)
+}
+
+/// Records that can be read from a row, through derivation.
+class FromRow<a> {
+  a fromRow[Fail<SqliteError>](Array<(String, SqlValue)> row)
+}
+
+String errorMessage(SqliteError error)

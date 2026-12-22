@@ -440,7 +440,7 @@ func (c *checker) resolveImports() {
 		if prev, dup := seenQual[info.qual]; dup {
 			c.add(diag.Errorf(CodeDuplicateDefinition, qs, "the qualifier %s is used by two imports", info.qual).
 				WithRelated(prev, "first used here").
-				WithNote("give one of them an alias with `as`"))
+				WithNote("%s", sameQualifierNote(c.quals[info.qual], info)))
 		} else {
 			seenQual[info.qual] = qs
 			c.quals[info.qual] = info
@@ -613,11 +613,45 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 			}
 		})
 	}
+	if note := c.qualifierNote(q); note != "" {
+		return d.WithNote("%s", note)
+	}
 	d = c.suggest(d, q.QualSpan, q.Qualifier, cands)
 	if len(cands) == 0 || d.Fix == nil {
 		d = d.WithNote("import the module first, for example `import Std.%s`", q.Qualifier)
 	}
 	return d
+}
+
+// sameQualifierNote says what to do about two imports with one qualifier.
+func sameQualifierNote(first, second *importInfo) string {
+	if first != nil && first.path == second.path {
+		return fmt.Sprintf("one line does both: `import %s (Name)` brings the listed names and the qualifier %s", second.path, second.qual)
+	}
+	return "give one of them an alias with `as`"
+}
+
+// qualifierNote explains a qualifier that is a name an import brings or could
+// bring, and is not empty when it can.
+func (c *checker) qualifierNote(q *syntax.QualName) string {
+	// A type written as if it were the module of its variants.
+	if t := c.findType(q.Qualifier); t != nil && t.data != nil {
+		how := q.Name
+		for _, info := range c.imports {
+			if info.path == t.data.Name.Module {
+				how = info.qual + "." + q.Name
+				break
+			}
+		}
+		return fmt.Sprintf("%s is a type, not a module: write %s", q.Qualifier, how)
+	}
+	// A name of an imported module that the import does not list.
+	for _, info := range c.imports {
+		if t := info.scope.types[q.Qualifier]; t != nil {
+			return fmt.Sprintf("list it in the import, `import %s (%s)`, or write it as %s.%s", info.path, q.Qualifier, info.qual, q.Qualifier)
+		}
+	}
+	return ""
 }
 
 // keysOf lists the names of a namespace that source can spell, sorted.
@@ -825,7 +859,13 @@ func (c *checker) lookupSelected(sel *syntax.Select) (ent *valueEnt, ok bool) {
 }
 
 func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {
-	return lookupIn(c, q, "type", func(s *scope) *typeEnt { return s.types[q.Name] },
+	return c.lookupTypeAs(q, "type")
+}
+
+// lookupTypeAs is lookupType for a place where only some kinds of name can
+// stand, which what says.
+func (c *checker) lookupTypeAs(q *syntax.QualName, what string) (*typeEnt, bool) {
+	return lookupIn(c, q, what, func(s *scope) *typeEnt { return s.types[q.Name] },
 		func(v *typeEnt) bool { return v == nil }, func(t *typeEnt) string { return t.q.String() },
 		func(s *scope) []string { return keysOf(s.types) },
 		func(d diag.Diagnostic) (diag.Diagnostic, bool) {

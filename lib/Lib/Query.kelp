@@ -1,0 +1,37 @@
+/// The query of a URL, `name=value&other=value`, over Go's `net/url`.
+
+import Std.Go
+import Std.String
+import Std.Array
+import go "net/url" as Url
+
+/// The fields in their order, with every character that means something in a URL escaped.
+String encode(Array<(String, String)> fields) {
+  written = Functor.map(fields, (field) -> {
+    (name, value) = field
+    "${_escaped(name)}=${_escaped(value)}"
+  })
+  String.join(written, "&")
+}
+
+/// The fields in their order, `None` when an escape is malformed or a field has no value.
+Option<Array<(String, String)>> decode(String query) {
+  Traversable.traverse(String.split(query, "&"), (field) -> match String.splitOnce(field, "=") {
+    Some((name, value)) -> match (_unescaped(name), _unescaped(value)) {
+      (Some(read), Some(meant)) -> Some((read, meant)),
+      else -> None
+    },
+    None -> None
+  })
+}
+
+String _escaped(String text) {
+  Go.pure("made from immutable text", () -> Url.QueryEscape(text))
+}
+
+Option<String> _unescaped(String text) {
+  match try(() -> Go.pure("read from immutable text", () -> Url.QueryUnescape(text))) {
+    Ok(meant) -> Some(meant),
+    Err(_) -> None
+  }
+}
