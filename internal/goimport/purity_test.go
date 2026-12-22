@@ -199,6 +199,36 @@ func TestReadOnlyParams(t *testing.T) {
 	}
 }
 
+// TestFreshResults: which functions return a slice that nobody else holds, so
+// that a call whose result is read at once is pure.
+func TestFreshResults(t *testing.T) {
+	imp := newReal(t, fixtureDir(t), "")
+	pkgs := []string{purityPkg, "strings", "strconv", "bytes", "encoding/hex", "os", "slices"}
+	if errs := imp.Load(pkgs); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	for _, p := range pkgs {
+		imp.ensurePurity(p)
+	}
+	for _, c := range []struct {
+		pkg, name string
+		want      bool
+	}{
+		{purityPkg, "Digits", true}, {purityPkg, "DigitsOrError", true},
+		{purityPkg, "FirstOf", true}, {purityPkg, "Append", true}, // of a copy
+		{purityPkg, "Ones", false}, {purityPkg, "Remembered", false}, {purityPkg, "Rows", false},
+		{purityPkg, "Counted", false}, {purityPkg, "WithReader", false}, {purityPkg, "Sum", false},
+		{"strings", "Split", true}, {"strings", "Fields", true}, {"strconv", "AppendInt", true},
+		{"bytes", "ToUpper", true}, {"encoding/hex", "DecodeString", true}, {"slices", "Clone", true},
+		{"os", "ReadFile", false}, {"os", "Environ", false},
+	} {
+		v, ok := imp.pure[c.pkg].Funcs[c.name]
+		if !ok || v.Fresh != c.want {
+			t.Errorf("%s.%s: fresh %v, want %v (analysed: %v, %s)", c.pkg, c.name, v.Fresh, c.want, ok, v.Why)
+		}
+	}
+}
+
 // TestPurityCgo: functions calling C are not pure.
 func TestPurityCgo(t *testing.T) {
 	imp := newReal(t, fixtureDir(t), "")
@@ -236,6 +266,9 @@ func TestPurityStd(t *testing.T) {
 		{"strconv", "ParseInt", "pure"},
 		{"strconv", "ParseFloat", "pure"},
 		{"time", "ParseDuration", "pure"},
+		{"net/netip", "ParseAddr", "pure"},
+		{"net/netip", "ParsePrefix", "not pure: calls interface method (error).Error"},
+		{"net/netip", "MustParseAddr", "pure"},
 		{"net/http", "CanonicalHeaderKey", "not pure: reads mutable package variable net/textproto.commonHeader"},
 	}
 	var paths []string
@@ -249,6 +282,9 @@ func TestPurityStd(t *testing.T) {
 		checkVerdict(t, c.pkg+"."+c.name, funcVerdict(t, imp, c.pkg, c.name), c.want)
 	}
 	checkVerdict(t, "time.Duration.String", methodVerdict(t, imp, Named("time", "Duration"), "String"), "pure")
+	checkVerdict(t, "netip.Addr.String", methodVerdict(t, imp, Named("net/netip", "Addr"), "String"), "pure")
+	checkVerdict(t, "netip.Addr.Is4", methodVerdict(t, imp, Named("net/netip", "Addr"), "Is4"), "pure")
+	checkVerdict(t, "netip.Prefix.Contains", methodVerdict(t, imp, Named("net/netip", "Prefix"), "Contains"), "pure")
 	checkVerdict(t, "(*strings.Builder).WriteString", methodVerdict(t, imp, Pointer(Named("strings", "Builder")), "WriteString"), "not pure: the receiver")
 	// Which verdicts come from the list.
 	imp.ensurePurity("math")

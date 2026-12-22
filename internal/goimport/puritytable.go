@@ -35,6 +35,10 @@ type verdict struct {
 	// a Kelp array, which is copied for the call, and its type arguments are
 	// types of immutable values. Pure implies nothing more is needed.
 	Copied bool `json:"copied,omitempty"`
+	// Fresh: as Copied, except that a result is a slice of immutable values
+	// that nothing else holds, so that a call whose result is read at once,
+	// and only then, is pure.
+	Fresh bool `json:"fresh,omitempty"`
 	// ReadOnly lists the slice parameters, receiver not counted, that the
 	// function does not write to.
 	ReadOnly []int `json:"readOnly,omitempty"`
@@ -116,8 +120,8 @@ func kindWord(t gotypes.Type) string {
 // A variadic ...T counts as T: Kelp passes a fresh slice per call. A trailing
 // error is no reason, because Kelp turns it into a failure. With copied, slice
 // parameters of immutable values and type parameters are none either (see
-// verdict.Copied).
-func signatureReason(f *gotypes.Func, copied bool) string {
+// verdict.Copied), and with fresh neither are slice results (verdict.Fresh).
+func signatureReason(f *gotypes.Func, copied, fresh bool) string {
 	sig := f.Type().(*gotypes.Signature)
 	if !copied && (sig.TypeParams().Len() > 0 || sig.RecvTypeParams().Len() > 0) {
 		return "is generic"
@@ -146,6 +150,9 @@ func signatureReason(f *gotypes.Func, copied bool) string {
 	for i := 0; i < sig.Results().Len(); i++ {
 		t := sig.Results().At(i).Type()
 		if i == sig.Results().Len()-1 && isErrorType(t) {
+			continue
+		}
+		if e := coreSlice(t); fresh && e != nil && fine(e) {
 			continue
 		}
 		if !fine(t) {
@@ -212,8 +219,11 @@ func (a *analyzer) verdict(f *gotypes.Func) verdict {
 		}
 	}
 	bodyOK := quiet || listed
-	v.Copied = (bodyOK || s.effect == "" && len(s.callsParam) == 0 && invisible) && signatureReason(f, true) == ""
-	why := signatureReason(f, false)
+	if bodyOK || s.effect == "" && len(s.callsParam) == 0 && invisible {
+		v.Copied = signatureReason(f, true, false) == ""
+		v.Fresh = !v.Copied && signatureReason(f, true, true) == "" && !s.resultsShared()
+	}
+	why := signatureReason(f, false, false)
 	// An effect in the body is the more fundamental reason, so it is
 	// reported before a signature that is not made of immutable values.
 	switch {
@@ -271,7 +281,7 @@ func buildTable(a *analyzer, lp *packages.Package, d *pkgDesc) *purityTable {
 				continue
 			}
 			v := a.verdict(f)
-			v.Copied = v.Copied && imm
+			v.Copied, v.Fresh = v.Copied && imm, v.Fresh && imm
 			if v.Pure && !imm {
 				v = verdict{Why: fmt.Sprintf("the receiver type %s is not an immutable value (%s)", typeString(T), kindWord(T)), BodyPure: true, ReadOnly: v.ReadOnly, Keeps: v.Keeps}
 			}
@@ -360,6 +370,7 @@ func applyVerdict(o *types.GoObject, v verdict) {
 	}
 	o.Func.Pure = v.Pure
 	o.Func.PureCopied = v.Copied
+	o.Func.PureFresh = v.Fresh
 	o.MayWrite = o.PtrRecv && !v.Keeps
 	for _, i := range v.ReadOnly {
 		if o.Func.Context {

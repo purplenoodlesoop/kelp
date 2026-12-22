@@ -412,6 +412,10 @@ type GoFunc struct {
 	// a Kelp array, which the call copies, and every type argument is a type
 	// of immutable values.
 	PureCopied bool
+	// PureFresh is PureCopied for a function that returns a slice of its own
+	// making: the call is pure when, besides, that slice is only read, and at
+	// once, by the function of Std.Go that the call is an argument of.
+	PureFresh bool
 	// ImpureReason says why a function or method is not pure, for
 	// diagnostics and the importer's debug printer; empty when Pure.
 	ImpureReason string

@@ -141,3 +141,29 @@ func Largest[S ~[]E, E int | string](xs S) (max E) {
 
 // SortedLen writes the slice it is given, and nothing else.
 func SortedLen(xs []int) int { Zero(xs); return len(xs) }
+
+// Whose memory a slice result is.
+
+var ones = []int{1, 1, 1}
+
+func Digits(n int) []int {
+	var out []int
+	for ; n > 0; n /= 10 {
+		out = append(out, n%10)
+	}
+	return out
+}
+func DigitsOrError(n int) ([]int, error) {
+	if n < 0 {
+		return nil, io.EOF
+	}
+	return Digits(n), nil
+}
+func Ones(n int) []int       { return ones[:n] }
+func Remembered(n int) []int { xs := Digits(n); shared = xs; return xs }
+func Rows(n int) [][]int     { return [][]int{Digits(n)} }
+func Counted(n int) []int    { counter++; return Digits(n) }
+func WithReader(n int) ([]int, func() int) {
+	xs := Digits(n)
+	return xs, func() int { return xs[0] }
+}

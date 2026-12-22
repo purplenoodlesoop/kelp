@@ -1,0 +1,56 @@
+// Go slices that only one call sees need no `Go`: one that Go returns and
+// Std.Go reads at once, and one that Std.Go makes for a call.
+
+import Std.Bytes
+import Std.Go
+import go "bytes" as GoBytes
+import go "encoding/hex" as Hex
+import go "net/netip" as Netip
+import go "strings" as Strings
+
+String hex(String text) {
+  Hex.EncodeToString(Go.stringToBytes(text))
+}
+
+String unhex[Fail<Go.Error>](String digits) {
+  Go.bytesToString(Hex.DecodeString(digits))
+}
+
+Array<String> words(String text) {
+  Strings.Fields(text) |> Go.sliceToArray
+}
+
+Bytes.Bytes upper(Bytes.Bytes text) {
+  Go.toBytes(GoBytes.ToUpper(Go.fromBytes(text)))
+}
+
+reads[Test]() {
+  Test.assertEqual(["a", "b"], words(" a  b "))
+  Test.assertEqual("kelp", unhexOr(hex("kelp"), "bad"))
+  Test.assertEqual("bad", unhexOr("zz", "bad"))
+  Test.assertEqual(3, Go.sliceLength(Strings.Split("a,b,c", ",")))
+  Test.assertEqual(Some("b"), Go.sliceGet(Strings.Split("a,b,c", ","), 1))
+}
+
+readsWhatItMakes[Test]() {
+  Test.assertEqual(Bytes.fromString("KELP"), upper(Bytes.fromString("kelp")))
+}
+
+addresses[Test]() {
+  Test.assertEqual("2001:db8::1", address("2001:0DB8:0::0001"))
+  Test.assertEqual("no address", address("2001:zz"))
+}
+
+String unhexOr(String digits, String otherwise) {
+  match unhex(digits) {
+    Fail.raise(_) -> abort otherwise,
+    else text -> text
+  }
+}
+
+String address(String text) {
+  match Netip.ParseAddr(text) {
+    Fail.raise(_) -> abort "no address",
+    else parsed -> parsed.String()
+  }
+}

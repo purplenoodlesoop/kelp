@@ -1,0 +1,57 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 9,
+        "col": 11,
+        "message": "the effect Go is not handled: named does not require it"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 10,
+        "col": 3,
+        "message": "the effect Go is not handled: named does not require it"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 14,
+        "col": 11,
+        "message": "the effect Go is not handled: namedResult does not require it"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 15,
+        "col": 3,
+        "message": "the effect Go is not handled: namedResult does not require it"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 19,
+        "col": 3,
+        "message": "the effect Go is not handled: handedOut does not require it"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 23,
+        "col": 3,
+        "message": "the effect Go is not handled: notItsOwn does not require it"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 23,
+        "col": 19,
+        "message": "the effect Go is not handled: notItsOwn does not require it"
+      }
+    ]
+  }
+}

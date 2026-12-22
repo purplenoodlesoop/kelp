@@ -131,6 +131,9 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 - A trailing `error` result does not prevent purity: Kelp turns it into a failure.
 - A summary says of each parameter whether its memory may be written or kept, also for a function with an effect. Any construct whose parts are not looked at makes all of them count as written. This proves slice parameters read-only.
 - A slice parameter of unchanging items does not prevent purity when the call copies an array for it, and neither do type parameters (`GoFunc.PureCopied`); writing such a copy is invisible.
+- A slice result of unchanging items does not prevent purity when no memory outside the call's own arguments shares it (`GoFunc.PureFresh`) and the checker sees it read at once (`internal/check/goslices.go`).
+- `unique.Handle` counts as an immutable value, since nobody can reach the copy it points to, and `unique.Make` is a fact. With that `netip.ParseAddr` and the methods of `netip.Addr` are proved.
+- `*base64.Encoding` stays mutable, although nothing writes one: proving it needs an argument about every pointer to such a value in the program, `reflect` included.
 - All Go packages of a program are analysed together. An exported variable is constant when it holds an immutable value, or an error made by `errors.New`, and no package assigns it or takes its address. Other exported variables need a fact, because Kelp code can reach and change what they point to.
 - A call through a local variable, or an unexported package variable nobody writes, is followed when every value assigned to it is a declared function. A call through an interface variable is followed when every value assigned to it has a known concrete type. What a caller passes in is not followed.
 

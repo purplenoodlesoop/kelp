@@ -1114,7 +1114,11 @@ not depend on map iteration order; and everything it calls is pure.
   a copy that is thrown away (`Sort.Strings(names)`). The error says to make
   the slice with `Go.arrayToSlice`, keep it, and read it back afterwards.
 - A slice parameter does not prevent purity when the call passes a Kelp
-  array, because the conversion copies.
+  array, because the conversion copies. A slice made in the argument itself,
+  `Hex.EncodeToString(Go.fromBytes(bytes))`, counts as such a copy.
+- A slice result does not prevent purity when the function is proved to make it
+  and a function of `Std.Go` reads it at once: `Go.toBytes(Hex.DecodeString(text))`
+  needs no `Go`. A slice that gets a name can change, and needs it.
 - The compiler works out from Go source which functions are pure. What it
   cannot see through (interface calls, assembly, `unsafe`) is effectful
   unless listed in `kelp.facts`; a project can declare purity for its own

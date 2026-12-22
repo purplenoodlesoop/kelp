@@ -68,6 +68,17 @@ func (s *summary) untouched(i int) bool {
 	return true
 }
 
+// resultsShared reports whether a result may be, or hold, memory that
+// something besides the parameters holds after the call.
+func (s *summary) resultsShared() bool {
+	for _, g := range s.groups {
+		if g[0] < 0 && g[len(g)-1] >= len(s.writes) {
+			return true
+		}
+	}
+	return false
+}
+
 // opaqueSummary is that of a function the analysis cannot see into.
 func opaqueSummary(effect string, n int) *summary {
 	s := &summary{effect: effect, writes: make([]bool, n), kept: make([]bool, n)}
@@ -346,6 +357,10 @@ func immutableSeen(t gotypes.Type, seen map[gotypes.Type]bool) bool {
 		return true
 	}
 	seen[t] = true
+	if n, ok := gotypes.Unalias(t).(*gotypes.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "unique" && n.Obj().Name() == "Handle" {
+		// A pointer inside, to a copy that nobody can reach to write it.
+		return immutableSeen(n.TypeArgs().At(0), seen)
+	}
 	switch u := gotypes.Unalias(t).Underlying().(type) {
 	case *gotypes.Basic:
 		return u.Kind() != gotypes.UnsafePointer && u.Kind() != gotypes.UntypedNil && u.Kind() != gotypes.Invalid

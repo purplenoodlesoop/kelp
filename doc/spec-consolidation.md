@@ -763,4 +763,5 @@ whole project from one call (section 17, "Projects").
 ## Erasing secrets, 2026-12-22
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
-`Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.
+`Go.bytesGet` and `Go.bytesLength` read a Go buffer in place. "Purity" covers Go
+slices that only one call sees.

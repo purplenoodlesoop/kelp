@@ -142,3 +142,4 @@ crypto/sha512.Sum512 func(data []byte) [64]byte: pure, read-only data  # a hash 
 crypto/sha1.Sum func(data []byte) [20]byte: pure, read-only data  # a hash of the bytes; the assembly behind it only reads them
 crypto/md5.Sum func(data []byte) [16]byte: pure, read-only data  # a hash of the bytes; the assembly behind it only reads them
 encoding/json.Unmarshal func(data []byte, v any) error: read-only data  # decoding copies what it keeps
+unique.Make func(T) unique.Handle[T]: pure  # equal values give equal handles; the table behind it keeps a copy that nothing writes

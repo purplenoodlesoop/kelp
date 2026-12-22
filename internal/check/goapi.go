@@ -197,6 +197,9 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 	c.useHint(hint, goResult(fn))
 	args := make([]core.Expr, len(e.Args))
 	for i, a := range e.Args {
+		if i < len(fn.Params) && fn.Params[i].Elem != nil && (fn.PureCopied || fn.PureFresh) {
+			c.offerSlice(argCall(e, i))
+		}
 		args[i] = c.goArg(x, a.Value, goParam(fn, i))
 		c.coreTypes(obj)
 	}
@@ -206,23 +209,29 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 // goCalled finishes a call whose arguments are checked: its requirements
 // and its result.
 func (c *checker) goCalled(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.Expr, args []core.Expr) (core.Expr, types.Type) {
-	if fn := obj.Func; !fn.Pure && fn.PureCopied && c.givesCopies(obj, args) {
+	fresh := obj.Func.PureFresh && c.slices.read == e
+	if fn := obj.Func; !fn.Pure && (fn.PureCopied || fresh) && c.givesCopies(obj, e, args) {
 		o, f := *obj, *fn
 		f.Pure = true
 		o.Func = &f
 		obj = &o
+		if fresh {
+			c.slices.pure = e
+		}
+	} else {
+		c.goSlicesKept(x, e)
 	}
 	c.effects(x, e.Span(), c.goRow(obj.Func))
 	res := goResult(obj.Func)
 	return &core.GoCall{Info: core.Info{Span: e.Span(), Type: res}, Obj: obj, Recv: recv, Args: args}, res
 }
 
-// givesCopies reports whether a call gives a Kelp array to every slice
-// parameter and has type arguments whose values never change, so that
+// givesCopies reports whether a call gives a Kelp array, or a slice made for
+// it (goSlices), to every slice parameter and has type arguments whose values never change, so that
 // nothing the function sees can change (GoFunc.PureCopied).
-func (c *checker) givesCopies(obj *types.GoObject, args []core.Expr) bool {
+func (c *checker) givesCopies(obj *types.GoObject, e *syntax.Call, args []core.Expr) bool {
 	for i := range obj.Func.Params {
-		if obj.Func.Params[i].Elem != nil && !isArray(core.TypeOf(args[i])) {
+		if obj.Func.Params[i].Elem != nil && !isArray(core.TypeOf(args[i])) && !c.slices.made[argCall(e, i)] {
 			return false
 		}
 	}

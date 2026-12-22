@@ -1,0 +1,24 @@
+// A Go slice that has a name, or that Go may keep, needs `Go`.
+
+import Std.Go
+import go "encoding/hex" as Hex
+import go "os" as Os
+import go "strings" as Strings
+
+String named(String text) {
+  bytes = Go.stringToBytes(text)
+  Hex.EncodeToString(bytes)
+}
+
+Array<String> namedResult(String text) {
+  words = Strings.Fields(text)
+  Go.sliceToArray(words)
+}
+
+Go.Slice<String> handedOut(String text) {
+  Strings.Fields(text)
+}
+
+Array<String> notItsOwn() {
+  Go.sliceToArray(Os.Environ())
+}
