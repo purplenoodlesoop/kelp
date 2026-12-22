@@ -1,0 +1,10 @@
+// Never calls serve.
+
+effect Silent {
+  Int number()
+}
+
+library[Go](fn[Silent, Go]() serve) {
+  _ = serve
+  ()
+}

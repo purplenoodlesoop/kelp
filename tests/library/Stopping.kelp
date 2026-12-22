@@ -1,0 +1,39 @@
+// A library that starts slowly, and that ends when a task of its own crashes.
+
+import Std.Chan
+import Std.Go
+import Std.Task
+import Std.Time
+import go "example.org/e2e/library/device" as Device
+
+effect Stopping {
+  Int calls(),
+  stop()
+}
+
+library[Go, Async](fn[Stopping, Go, Async]() serve) {
+  _ = Device.Started.Add(1)
+  Task.sleep(Time.milliseconds(50))
+  stop = Chan.make(1)
+  _ = Task.spawn(() -> {
+    _ = Chan.receive(stop)
+    unreachable("a task of the library")
+  })
+  using(
+    () -> (),
+    (_) -> {
+      _ = Device.Released.Add(1)
+      ()
+    },
+    (_) -> {
+      _ = runState(0, () -> match serve() {
+        Stopping.calls() -> State.modify((n) -> (n + 1, n + 1)),
+        Stopping.stop() -> {
+          _ = Chan.send(stop, ())
+          ()
+        }
+      })
+      ()
+    }
+  )
+}
