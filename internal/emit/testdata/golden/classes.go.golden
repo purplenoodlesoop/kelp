@@ -109,7 +109,7 @@ func I_Main_0Describe_0Main_0Pair[TP_a_0, TP_b_0 any](ddescribe_39 *D_Describe[T
 var I_Std_Prelude_0Functor_0Main_0Box = &LStd_Prelude.D_Functor{}
 
 func init() {
-	I_Std_Prelude_0Functor_0Main_0Box.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+	I_Std_Prelude_0Functor_0Main_0Box.M0 = func(ctx *rt.Ctx, key_1 string, key_2 string, p0 any, p1 func(*rt.Ctx, any) any) any {
 		return any(I_Std_Prelude_0Functor_0Main_0Box_0map[any, any](ctx, rt.Unbox[A_Box[any]](p0), p1))
 	}
 }
@@ -188,25 +188,25 @@ func V_unbox[TP_a_0 any](b_19 A_Box[TP_a_0]) TP_a_0 {
 }
 
 func V_increment(dfunctor_21 *LStd_Prelude.D_Functor, values_22 any) any {
-	return dfunctor_21.M0(nil, values_22, func(ctx *rt.Ctx, T_4 any) any {
+	return dfunctor_21.M0(nil, "Std.Prelude.Int", "Std.Prelude.Int", values_22, func(ctx *rt.Ctx, T_4 any) any {
 		x_23 := rt.Unbox[int64](T_4)
 		return any(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_23, int64(1)))
 	})
 }
 
 func V_labels(dfunctor_24 *LStd_Prelude.D_Functor, values_25 any) any {
-	return dfunctor_24.M0(nil, values_25, func(ctx *rt.Ctx, T_5 any) any {
+	return dfunctor_24.M0(nil, "Std.Prelude.Int", "Std.Prelude.String", values_25, func(ctx *rt.Ctx, T_5 any) any {
 		x_26 := rt.Unbox[int64](T_5)
 		return any(LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append("#", LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(x_26)))
 	})
 }
 
-func V_pairUp[TP_a_0, TP_b_0 any](dmonad_27 *LStd_Prelude.D_Monad, ma_28 any, mb_29 any) any {
-	return dmonad_27.M0(nil, ma_28, func(ctx *rt.Ctx, T_6 any) any {
+func V_pairUp[TP_a_0, TP_b_0 any](dmonad_27 *LStd_Prelude.D_Monad, TK_a_0 string, TK_b_0 string, ma_28 any, mb_29 any) any {
+	return dmonad_27.M0(nil, TK_a_0, "#("+TK_a_0+","+TK_b_0+")", ma_28, func(ctx *rt.Ctx, T_6 any) any {
 		a_30 := rt.Unbox[TP_a_0](T_6)
-		return dmonad_27.M0(nil, mb_29, func(ctx *rt.Ctx, T_7 any) any {
+		return dmonad_27.M0(nil, TK_b_0, "#("+TK_a_0+","+TK_b_0+")", mb_29, func(ctx *rt.Ctx, T_7 any) any {
 			b_31 := rt.Unbox[TP_b_0](T_7)
-			return dmonad_27.S0.M0(any(struct {
+			return dmonad_27.S0.M0("#("+TK_a_0+","+TK_b_0+")", any(struct {
 				F0 TP_a_0
 				F1 TP_b_0
 			}{a_30, b_31}))
@@ -249,7 +249,7 @@ func V_monads(TH_0 *rt.H_Test) struct{} {
 	}{int64(1), "a"}}), any(LStd_Prelude.B_Option[any, struct {
 		F0 int64
 		F1 string
-	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_38 int64) any { return any(T_38) }, func(T_39 any) int64 { return rt.Unbox[int64](T_39) })), any(LStd_Prelude.B_Option[string, any](LStd_Prelude.A_Option[string]{Tag: 0, Some_0: "a"}, func(T_40 string) any { return any(T_40) }, func(T_41 any) string { return rt.Unbox[string](T_41) })))), func(T_43 any) struct {
+	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, "Std.Prelude.Int", "Std.Prelude.String", any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_38 int64) any { return any(T_38) }, func(T_39 any) int64 { return rt.Unbox[int64](T_39) })), any(LStd_Prelude.B_Option[string, any](LStd_Prelude.A_Option[string]{Tag: 0, Some_0: "a"}, func(T_40 string) any { return any(T_40) }, func(T_41 any) string { return rt.Unbox[string](T_41) })))), func(T_43 any) struct {
 		F0 int64
 		F1 string
 	} {
@@ -269,7 +269,7 @@ func V_monads(TH_0 *rt.H_Test) struct{} {
 	}]{Tag: 1}), any(LStd_Prelude.B_Option[any, struct {
 		F0 int64
 		F1 string
-	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_44 int64) any { return any(T_44) }, func(T_45 any) int64 { return rt.Unbox[int64](T_45) })), any(LStd_Prelude.B_Option[string, any](V_getNothing(), func(T_46 string) any { return any(T_46) }, func(T_47 any) string { return rt.Unbox[string](T_47) })))), func(T_49 any) struct {
+	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, "Std.Prelude.Int", "Std.Prelude.String", any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_44 int64) any { return any(T_44) }, func(T_45 any) int64 { return rt.Unbox[int64](T_45) })), any(LStd_Prelude.B_Option[string, any](V_getNothing(), func(T_46 string) any { return any(T_46) }, func(T_47 any) string { return rt.Unbox[string](T_47) })))), func(T_49 any) struct {
 		F0 int64
 		F1 string
 	} {
@@ -298,7 +298,7 @@ func V_monads(TH_0 *rt.H_Test) struct{} {
 	}{int64(2), true}, struct {
 		F0 int64
 		F1 bool
-	}{int64(2), false}}), any(rt.MapSlice(rt.Unbox[[]any](V_pairUp[int64, bool](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1), int64(2)}, func(T_50 int64) any { return any(T_50) })), any(rt.MapSlice([]bool{true, false}, func(T_52 bool) any { return any(T_52) })))), func(T_55 any) struct {
+	}{int64(2), false}}), any(rt.MapSlice(rt.Unbox[[]any](V_pairUp[int64, bool](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Array, "Std.Prelude.Int", "Std.Prelude.Bool", any(rt.MapSlice([]int64{int64(1), int64(2)}, func(T_50 int64) any { return any(T_50) })), any(rt.MapSlice([]bool{true, false}, func(T_52 bool) any { return any(T_52) })))), func(T_55 any) struct {
 		F0 int64
 		F1 bool
 	} {

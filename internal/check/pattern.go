@@ -547,8 +547,8 @@ func (c *checker) litPattern(x *ctx, p *syntax.LitPat, t types.Type) core.Patter
 	lit := &core.Lit{Info: info}
 	switch l := p.Lit.(type) {
 	case *syntax.CharLit:
-		c.add(notBuilt(p.Span(), "a character literal"))
-		return badPattern(p.Span())
+		c.unify(p.Span(), t, types.Char)
+		lit.Kind, lit.Int = core.LitChar, int64(l.Value)
 	case *syntax.IntLit:
 		// The literal's kind follows the scrutinee's type once known
 		// (finish); here it must be a Num type.

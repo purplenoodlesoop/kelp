@@ -25,19 +25,20 @@
 Bad.kelp:1:18: error[E0312]: the literal -2147483649 does not fit in Int32
 1 | Int32 tooSmall = -2147483649
   |                  ^~~~~~~~~~~
-    note: Int32 is 32-bit; use Int for larger numbers
+    note: Int32 holds the numbers from -2147483648 to 2147483647
 Bad.kelp:2:16: error[E0312]: the literal 2147483648 does not fit in Int32
 2 | Int32 tooBig = 2147483648
   |                ^~~~~~~~~~
-    note: Int32 is 32-bit; use Int for larger numbers
+    note: Int32 holds the numbers from -2147483648 to 2147483647
 Bad.kelp:3:25: error[E0312]: the literal 2147483648 does not fit in Int32
 3 | Int32 parenthesized = -(2147483648)
   |                         ^~~~~~~~~~
-    note: Int32 is 32-bit; use Int for larger numbers
+    note: Int32 holds the numbers from -2147483648 to 2147483647
 Bad.kelp:4:14: error[E0312]: the literal 9223372036854775808 does not fit in Int
 4 | Int beyond = 9223372036854775808
   |              ^~~~~~~~~~~~~~~~~~~
+    note: Int holds the numbers from -9223372036854775808 to 9223372036854775807
 Bad.kelp:8:5: error[E0312]: the literal -2147483649 does not fit in Int32
 8 |     -2147483649 -> 0,
   |     ^~~~~~~~~~~
-    note: Int32 is 32-bit; use Int for larger numbers
+    note: Int32 holds the numbers from -2147483648 to 2147483647

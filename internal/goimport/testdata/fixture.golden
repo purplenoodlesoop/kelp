@@ -2,7 +2,7 @@ package example.com/fixture/shapes (shapes)
 
 func example.com/fixture/shapes.Anon: unavailable: result 1: unnamed struct type struct{X int} is not supported in v0
 
-const example.com/fixture/shapes.Answer: Int = 42
+const example.com/fixture/shapes.Answer: Int = 42 (untyped)
     go:   int
     conv: int>kelp
 
@@ -34,7 +34,7 @@ type example.com/fixture/shapes.Base: example.com/fixture/shapes.Base
       conv: (assert) -> ()
       pure: no: the receiver has type *example.com/fixture/shapes.Base (a pointer)
 
-const example.com/fixture/shapes.Big: unavailable: value 1180591620717411303424 overflows int
+const example.com/fixture/shapes.Big: unavailable: value 1180591620717411303424 does not fit in 64 bits
 
 type example.com/fixture/shapes.Box: unavailable: generic types are not supported in v0
 
@@ -91,7 +91,7 @@ type example.com/fixture/shapes.Circle: example.com/fixture/shapes.Circle
       go:   int64
       conv: -
 
-func example.com/fixture/shapes.Complex: unavailable: result 1 (complex128): Go type complex128: complex numbers are not supported in v0
+func example.com/fixture/shapes.Complex: unavailable: result 1 (complex128): Go type complex128: complex numbers are not supported yet
 
 func example.com/fixture/shapes.Count: Int fn[Go](...Int)
     go:   func(...int) int
@@ -170,9 +170,9 @@ const example.com/fixture/shapes.Kind: example.com/fixture/shapes.ShapeKind = 2
 
 type example.com/fixture/shapes.Labels: example.com/fixture/shapes.Labels
 
-const example.com/fixture/shapes.Letter: Int32 = 120
+const example.com/fixture/shapes.Letter: Char = 120
     go:   int32
-    conv: -
+    conv: char>kelp
 
 func example.com/fixture/shapes.Logf: unavailable: parameter 1 (func(string, ...any)): variadic func type func(string, ...any) is not supported as a callback in v0
 
@@ -210,7 +210,7 @@ func example.com/fixture/shapes.Parse: example.com/fixture/shapes.Shape fn[Fail<
     conv: (assert) -> (-+nil) fail
     pure: no: reads mutable package variable example.com/fixture/shapes.ErrEmpty
 
-const example.com/fixture/shapes.Pi: Float = 3.14159
+const example.com/fixture/shapes.Pi: Float = 3.14159 (untyped)
     go:   float64
     conv: -
 
@@ -254,12 +254,16 @@ type example.com/fixture/shapes.Shape: example.com/fixture/shapes.Shape
       pure: no: is an interface method (dynamic dispatch)
 
 type example.com/fixture/shapes.ShapeKind: example.com/fixture/shapes.ShapeKind
+    from: Int
   method (example.com/fixture/shapes.ShapeKind).String: String fn[Go]()
       go:   func() string
       conv: () -> (-)
       pure: yes
 
-func example.com/fixture/shapes.Small: unavailable: parameter 1 (int8): Go type int8 has no Kelp counterpart in v0 (only int, int32, int64, float64, string and bool map to Kelp types)
+func example.com/fixture/shapes.Small: fn[Go](Int8)
+    go:   func(int8)
+    conv: (assert) -> ()
+    pure: yes
 
 func example.com/fixture/shapes.Split: Go.Slice<String> fn[Fail<Go.Error>, Go](String, Int)
     go:   func(string, int) ([]string, error)
@@ -295,7 +299,7 @@ const example.com/fixture/shapes.Typed: Int32 = 7
     go:   int32
     conv: -
 
-const example.com/fixture/shapes.Version: Int = 1
+const example.com/fixture/shapes.Version: Int = 1 (untyped)
     go:   int
     conv: int>kelp
 

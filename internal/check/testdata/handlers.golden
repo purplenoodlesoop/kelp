@@ -133,7 +133,7 @@ Bad.kelp:16:36: error[E0304]: no instance Num<String>
 Bad.kelp:16:38: error[E0300]: type mismatch: expected String, found an integer literal
 16 |     Fail.raise(code) -> abort code + 1,
    |                                      ^
-    note: integer literals have a number type: Int, Int32, Float or another type with a Num instance
+    note: integer literals have a number type: Int, Float, another number type or a type with a Num instance
 Bad.kelp:23:3: error[E0400]: the effect Fail<String> is not handled: escapes does not require it
 23 |   f()
    |   ^~~

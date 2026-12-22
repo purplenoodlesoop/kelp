@@ -507,7 +507,7 @@ func sameEffect(a, b Type) bool {
 func pickLabel(l Type, bs []Type, used []bool) (j int, ambiguous bool) {
 	j = -1
 	for k, m := range bs {
-		if used[k] || !sameEffect(l, m) || !Compatible(l, m) {
+		if used[k] || !sameEffect(l, m) || !Compatible(l, m) || distinct(l, m) {
 			continue
 		}
 		if j < 0 {
@@ -520,6 +520,13 @@ func pickLabel(l Type, bs []Type, used []bool) (j int, ambiguous bool) {
 		return j, true
 	}
 	return j, false
+}
+
+// distinct reports whether two labels are fully known and different:
+// Compatible does not look at the rows of function types.
+func distinct(l, m Type) bool {
+	l, m = Zonk(l), Zonk(m)
+	return !Equal(l, m) && !ContainsError(l) && !ContainsError(m) && len(FreeMetas(l)) == 0 && len(FreeMetas(m)) == 0
 }
 
 // Compatible reports whether a and b could be made equal, treating
