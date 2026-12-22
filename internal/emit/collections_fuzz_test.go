@@ -82,6 +82,39 @@ Array<Int> tail(Array<Int> xs) {
 
 Int total(Array<Int> xs) { Foldable.fold(xs, 0, (sum, x) -> sum * 3 + x) }
 
+// The array is last named before what holds it is looked at.
+Int heldByAnArray(Array<Int> xs, Int n) {
+  held = [xs, []]
+  changed = bump(xs, n)
+  total(changed) * 100 + Foldable.fold(held, 0, (sum, ys) -> sum * 7 + total(ys))
+}
+
+Int heldByAFunction(Array<Int> xs, Int n) {
+  later = () -> total(xs)
+  changed = bump(xs, n)
+  total(changed) * 100 + later()
+}
+
+Int heldByAState(Array<Int> xs, Map<Int, Int> m, Int n) {
+  ((sum, other), (ys, k)) = runState((xs, m), () -> {
+    changed = bump(xs, n)
+    more = fill(m, n)
+    (old, _) = State.get()
+    State.update((both) -> {
+      (_, k) = both
+      (changed, k)
+    })
+    (total(old), Foldable.sum(more))
+  })
+  sum * 100 + other * 10 + total(ys) + Foldable.sum(k)
+}
+
+Int heldByAMap(Array<Int> xs, Int n) {
+  held = Map.insert(Map.fromArray([(1, [2])]), 2, xs)
+  changed = bump(xs, n)
+  total(changed) * 100 + total(getOr(Map.get(held, 2), []))
+}
+
 String showMap(Map<Int, Int> m) { Show.show(Map.toArray(m)) }
 
 `
@@ -203,7 +236,15 @@ func (g *collGen) mapping() string {
 
 func (g *collGen) number() string {
 	a := g.arr()
-	switch g.r.Intn(12) {
+	switch g.r.Intn(16) {
+	case 10:
+		return "heldByAnArray(" + a + ", " + g.k() + ")"
+	case 11:
+		return "heldByAFunction(" + a + ", " + g.k() + ")"
+	case 12:
+		return "heldByAState(" + a + ", " + g.pick(g.maps) + ", " + g.k() + ")"
+	case 13:
+		return "heldByAMap(" + a + ", " + g.k() + ")"
 	case 0:
 		return "Array.length(" + a + ")"
 	case 1:

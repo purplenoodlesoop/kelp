@@ -366,6 +366,9 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 		f.checkpoint(b)
 		return pure("struct{}{}")
 	case *core.Prim:
+		if x.Op == "+" && isString(x.Type) {
+			return f.joined(b, x)
+		}
 		vs := f.values(b, []core.Expr{x.X, x.Y})
 		return gexpr{code: "(" + paren(vs[0].code) + " " + x.Op + " " + paren(vs[1].code) + ")", pure: allPure(vs)}
 	case *core.Convert:
@@ -375,6 +378,40 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 	f.e.fail("unknown expression %T", x)
 	return gexpr{}
 }
+
+// joined is a string made of several in one step, so that Go allocates it once.
+// The digits of an Int in it are written to the stack first.
+func (f *tfn) joined(b *block, x *core.Prim) gexpr {
+	var parts, args []core.Expr
+	var flat func(x core.Expr)
+	flat = func(x core.Expr) {
+		if p, ok := x.(*core.Prim); ok && p.Op == "+" {
+			flat(p.X)
+			flat(p.Y)
+			return
+		}
+		parts, args = append(parts, x), append(args, x)
+		if c, ok := x.(*core.Call); ok {
+			if g, ok := c.Fn.(*core.Global); ok && g.Name == intShowName {
+				args[len(args)-1] = c.Args[0]
+			}
+		}
+	}
+	flat(x)
+	vs := f.values(b, args)
+	code := make([]string, len(vs))
+	for i, v := range vs {
+		code[i] = paren(v.code)
+		if parts[i] != args[i] {
+			digits := f.e.temp()
+			f.add(b, "var "+digits+" [20]byte")
+			code[i] = "string(" + f.e.rt("AppendInt") + "(" + digits + "[:0], " + v.code + "))"
+		}
+	}
+	return gexpr{code: "(" + strings.Join(code, " + ") + ")", pure: allPure(vs)}
+}
+
+var intShowName = types.QName{Module: types.PreludeModule, Name: "_intShow"}
 
 // catchTarget is where the exits of a core.Catch go.
 type catchTarget struct {

@@ -375,6 +375,21 @@ func (f *tfn) nilCheck(b *block, v *types.GoValue, name, what string) {
 	}
 }
 
+// validTexts are Go functions whose texts are valid UTF-8 when those they get
+// are: they cut between characters, join, or write ASCII.
+var validTexts = func() map[string]bool {
+	m := map[string]bool{}
+	for pkg, names := range map[string]string{
+		"strings": "Cut CutPrefix CutSuffix Join Repeat Replace ReplaceAll ToLower ToUpper Trim TrimLeft TrimPrefix TrimRight TrimSpace TrimSuffix",
+		"strconv": "FormatBool FormatFloat FormatInt FormatUint Itoa Quote QuoteToASCII",
+	} {
+		for _, n := range strings.Fields(names) {
+			m[pkg+"."+n] = true
+		}
+	}
+	return m
+}()
+
 // goToKelp converts a Go value of v.Go to its Kelp value. code is evaluated
 // once unless needsVar says it is a variable. what names it.
 func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
@@ -391,6 +406,9 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 		}
 		if isString(v.Kelp) {
 			// Go strings may hold any bytes, Kelp's are UTF-8.
+			if validTexts[what] {
+				return code
+			}
 			return f.e.rt("Text") + "(" + code + ")"
 		}
 		if form := f.e.gt(f.env, v.Kelp); form != f.e.goForm(form) {
