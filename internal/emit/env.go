@@ -20,6 +20,9 @@ type binding struct {
 	// boxed marks a higher-kinded variable: Go has no type constructor
 	// parameters, so every application of it is an any.
 	boxed bool
+	// key is the Go expression for the text that identifies what the variable
+	// stands for (keys.go).
+	key string
 	// fwd and back name the functions that convert values of the variable
 	// inside a converter (boxConvDecl); empty elsewhere.
 	fwd, back string
@@ -43,7 +46,7 @@ func (env *tenv) lookup(v *types.Var) (binding, bool) {
 			return b, true
 		}
 		if e.rigid && e.parent == nil {
-			return binding{goType: "any", boxed: true}, true
+			return binding{goType: "any", boxed: true, key: quote("?" + core.LocalIdent(v.Name, v.ID))}, true
 		}
 	}
 	return binding{}, false

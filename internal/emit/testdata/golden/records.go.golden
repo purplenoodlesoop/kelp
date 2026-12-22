@@ -140,11 +140,11 @@ func V_evaluationOrder(TH_0 *rt.H_Test) struct{} {
 	T_11 := LStd_Prelude.V_runState[int64, struct {
 		F_a int64
 		F_b int64
-	}](nil, int64(10), func(ctx *rt.Ctx) struct {
+	}](nil, "Std.Prelude.Int", int64(10), func(ctx *rt.Ctx) struct {
 		F_a int64
 		F_b int64
 	} {
-		T_10 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State")
+		T_10 := rt.Get[*rt.H_State[int64]](ctx, "Std.Prelude.State", "Std.Prelude.Int")
 		return struct {
 			F_a int64
 			F_b int64

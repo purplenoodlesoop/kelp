@@ -386,7 +386,7 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var) string {
 	}
 	b := &block{}
 	g := f.sub(f.env, nil)
-	g.eff = g.valueScope(b, ft, want)
+	g.eff = g.valueScope(b, ft)
 	g.openScope(b)
 	res, to := view{ft.Result, f.env}, view{want.fn.Result, want.env}
 	if f.e.gv(res) != f.e.gv(to) {
@@ -437,7 +437,7 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var) string {
 func (f *tfn) funcValue(c *callee, ft *types.Func, want shape) string {
 	b := &block{}
 	g := f.sub(f.env, nil)
-	g.eff = g.valueScope(b, ft, want)
+	g.eff = g.valueScope(b, ft)
 	g.openScope(b)
 	from, to := c.result(), view{want.fn.Result, want.env}
 	same := !needsCtx(want.fn) && f.e.gv(from) == f.e.gv(to)
@@ -465,6 +465,7 @@ func (f *tfn) constant(g *core.Global, dicts []core.Dict) gexpr {
 	for i, d := range dicts {
 		ds[i] = f.dict(d)
 	}
+	ds = append(ds, f.keyArgs(s.keyed, g.TypeArgs)...)
 	code := f.here(g.Span) + f.e.qual(g.Name.Module) + globalIdent(g.Name) + typeArgList(targs) + "(" + strings.Join(ds, ", ") + ")"
 	return impure(f.e.conv(code, view{s.typ, env}, f.view(g)))
 }

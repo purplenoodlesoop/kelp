@@ -217,13 +217,6 @@ func (e *emitter) convFunc(code string, a, b shape) string {
 		ctx := "nil"
 		if needsCtx(b.fn) {
 			ctx = "ctx"
-			// Handlers whose type arguments have another form are converted.
-			for _, l := range pairLabels(b.fn.Effects, a.fn.Effects) {
-				hf, ht := e.handlerType(b.env, l[0]), e.handlerType(a.env, l[1])
-				if hf != ht {
-					ctx = e.push(ctx, l[1], e.rt("Unbox")+"["+ht+"]("+e.get(hf, l[0], "ctx")+")")
-				}
-			}
 		}
 		as = append(as, ctx)
 	}
@@ -345,7 +338,7 @@ func (e *emitter) dictConvDecl(info *types.ClassInfo) string {
 		fs = append(fs, "S"+itoa(i)+": "+e.convDict("d.S"+itoa(i), s.Class, view{s.Type, from}, view{s.Type, to}))
 	}
 	for i, m := range info.Methods {
-		a, b := methodEnv(from, m), methodEnv(to, m)
+		a, b := e.methodEnv(from, m), e.methodEnv(to, m)
 		fn := e.methodFunc(m)
 		p := "p"
 		ps := e.methodParams(b, m, p)
@@ -355,6 +348,11 @@ func (e *emitter) dictConvDecl(info *types.ClassInfo) string {
 		}
 		for j, c := range m.Scheme.Constraints {
 			as = append(as, e.convDict("dict_"+itoa(j), c.Class, view{c.Type, b}, view{c.Type, a}))
+		}
+		for j, k := range e.methodKeys(m) {
+			if k {
+				as = append(as, "key_"+itoa(j))
+			}
 		}
 		for j, t := range fn.Params {
 			as = append(as, e.conv(p+itoa(j), view{t, b}, view{t, a}))

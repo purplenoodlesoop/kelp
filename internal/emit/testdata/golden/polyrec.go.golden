@@ -324,16 +324,14 @@ func E_V_describeSome(dshow_28 *LStd_Prelude.D_Show[any], x_29 LStd_Prelude.A_Op
 	return T_28(1, *new(*LStd_Prelude.D_Show[any]), *new(any), *new(int64), dshow_28, x_29, n_30)
 }
 
-func V_emitAll[TP_a_0 any](TH_0 *H_Emit[TP_a_0], p0 TP_a_0, p1 int64, p2 func(*rt.Ctx, TP_a_0) struct{}) struct{} {
-	return E_V_emitAll(rt.Unbox[*H_Emit[any]](TH_0), any(p0), p1, func(T_43 func(*rt.Ctx, TP_a_0) struct{}) func(*rt.Ctx, any) struct{} {
-		return func(ctx *rt.Ctx, T_44_0 any) struct{} {
-			return T_43(rt.Push(ctx, "Main.Emit", rt.Unbox[*H_Emit[TP_a_0]](rt.Get[*H_Emit[any]](ctx, "Main.Emit"))), rt.Unbox[TP_a_0](T_44_0))
-		}
+func V_emitAll[TP_a_0 any](TH_0 *H_Emit[TP_a_0], TK_a_0 string, p0 TP_a_0, p1 int64, p2 func(*rt.Ctx, TP_a_0) struct{}) struct{} {
+	return E_V_emitAll(rt.Unbox[*H_Emit[any]](TH_0), TK_a_0, any(p0), p1, func(T_43 func(*rt.Ctx, TP_a_0) struct{}) func(*rt.Ctx, any) struct{} {
+		return func(ctx *rt.Ctx, T_44_0 any) struct{} { return T_43(ctx, rt.Unbox[TP_a_0](T_44_0)) }
 	}(p2))
 }
 
-func E_V_emitAll(TH_0 *H_Emit[any], x_31 any, n_32 int64, extra_33 func(*rt.Ctx, any) struct{}) struct{} {
-	T_45 := rt.Push(nil, "Main.Emit", TH_0)
+func E_V_emitAll(TH_0 *H_Emit[any], TK_a_0 string, x_31 any, n_32 int64, extra_33 func(*rt.Ctx, any) struct{}) struct{} {
+	T_45 := rt.Push(nil, "Main.Emit", TK_a_0, TH_0)
 	_ = TH_0.O_emit(x_31)
 	_ = extra_33(T_45, x_31)
 	if LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0gt(n_32, int64(0)) {
@@ -349,18 +347,18 @@ func E_V_emitAll(TH_0 *H_Emit[any], x_31 any, n_32 int64, extra_33 func(*rt.Ctx,
 				return TH_0.O_emit(left_36)
 			},
 		}
-		return E_V_emitAll(rt.Unbox[*H_Emit[any]](T_46), any(struct {
+		return E_V_emitAll(rt.Unbox[*H_Emit[any]](T_46), "#("+TK_a_0+","+TK_a_0+")", any(struct {
 			F0 any
 			F1 any
-		}{x_31, x_31}), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_32, int64(1)), func(ctx *rt.Ctx, T_50 any) struct{} {
-			T_48 := rt.Unbox[*H_Emit[struct {
+		}{x_31, x_31}), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_32, int64(1)), func(ctx *rt.Ctx, T_49 any) struct{} {
+			T_48 := rt.Get[*H_Emit[struct {
 				F0 any
 				F1 any
-			}]](rt.Get[*H_Emit[any]](ctx, "Main.Emit"))
+			}]](ctx, "Main.Emit", "#("+TK_a_0+","+TK_a_0+")")
 			both_34 := rt.Unbox[struct {
 				F0 any
 				F1 any
-			}](T_50)
+			}](T_49)
 			return T_48.O_emit(both_34)
 		})
 	} else {
@@ -372,24 +370,24 @@ func V_functions(TH_0 *rt.H_Test) struct{} {
 	_ = TH_0.O_assertEqual(any(int64(2)), any(E_V_depth(V_three())), rt.Sp("Main.kelp", 1837, 94, 3, 1870, 94, 36))
 	_ = TH_0.O_assert(E_V_hasFlat(V_three()), rt.Sp("Main.kelp", 1873, 95, 3, 1900, 95, 30))
 	_ = TH_0.O_assertEqual(any(int64(1)), any(rt.Unbox[int64](E_V_first(V_three()))), rt.Sp("Main.kelp", 1903, 96, 3, 1936, 96, 36))
-	_ = TH_0.O_assertEqual(any([]int64{int64(1), int64(2), int64(3), int64(4)}), any(rt.MapSlice(E_V_flatten(V_three()), func(T_52 any) int64 { return rt.Unbox[int64](T_52) })), rt.Sp("Main.kelp", 1939, 97, 3, 1985, 97, 49))
+	_ = TH_0.O_assertEqual(any([]int64{int64(1), int64(2), int64(3), int64(4)}), any(rt.MapSlice(E_V_flatten(V_three()), func(T_51 any) int64 { return rt.Unbox[int64](T_51) })), rt.Sp("Main.kelp", 1939, 97, 3, 1985, 97, 49))
 	return TH_0.O_assertEqual(any("a"), any(rt.Unbox[string](E_V_first(&A_Nested{Tag: 0, Flat_0: any("a")}))), rt.Sp("Main.kelp", 1988, 98, 3, 2027, 98, 42))
 }
 
 func V_rebuilt(TH_0 *rt.H_Test) struct{} {
-	doubled_38 := E_V_mapNested(V_three(), func(T_55 any) any {
-		x_37 := rt.Unbox[int64](T_55)
+	doubled_38 := E_V_mapNested(V_three(), func(T_54 any) any {
+		x_37 := rt.Unbox[int64](T_54)
 		return any(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_37, int64(2)))
 	})
-	_ = TH_0.O_assertEqual(any([]int64{int64(2), int64(4), int64(6), int64(8)}), any(rt.MapSlice(E_V_flatten(doubled_38), func(T_56 any) int64 { return rt.Unbox[int64](T_56) })), rt.Sp("Main.kelp", 2094, 103, 3, 2142, 103, 51))
+	_ = TH_0.O_assertEqual(any([]int64{int64(2), int64(4), int64(6), int64(8)}), any(rt.MapSlice(E_V_flatten(doubled_38), func(T_55 any) int64 { return rt.Unbox[int64](T_55) })), rt.Sp("Main.kelp", 2094, 103, 3, 2142, 103, 51))
 	_ = TH_0.O_assertEqual(any(&A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 0, Flat_0: any(struct {
 		F0 string
 		F1 string
 	}{"1", "2"})}}), any(E_V_mapNested(&A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 0, Flat_0: any(struct {
 		F0 int64
 		F1 int64
-	}{int64(1), int64(2)})}}, func(T_58 any) any {
-		x_39 := rt.Unbox[int64](T_58)
+	}{int64(1), int64(2)})}}, func(T_57 any) any {
+		x_39 := rt.Unbox[int64](T_57)
 		return any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(x_39))
 	})), rt.Sp("Main.kelp", 2145, 104, 3, 2241, 104, 99))
 	return TH_0.O_assertEqual(any(struct {
@@ -417,33 +415,33 @@ func V_rebuilt(TH_0 *rt.H_Test) struct{} {
 }
 
 func V_dictionaries(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any("<<((1, 2), (3, 4))>>"), any(E_I_Std_Prelude_0Show_0Main_0Nested_0show(LStd_Prelude.DC_Show[int64, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, func(T_60 int64) any { return any(T_60) }, func(T_61 any) int64 { return rt.Unbox[int64](T_61) }), V_three())), rt.Sp("Main.kelp", 2342, 109, 3, 2400, 109, 61))
-	_ = TH_0.O_assertEqual(any("[<(1, 2)>]"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[*A_Nested](E_I_Std_Prelude_0Show_0Main_0Nested(LStd_Prelude.DC_Show[int64, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, func(T_62 int64) any { return any(T_62) }, func(T_63 any) int64 { return rt.Unbox[int64](T_63) })), []*A_Nested{&A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 0, Flat_0: any(struct {
+	_ = TH_0.O_assertEqual(any("<<((1, 2), (3, 4))>>"), any(E_I_Std_Prelude_0Show_0Main_0Nested_0show(LStd_Prelude.DC_Show[int64, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, func(T_59 int64) any { return any(T_59) }, func(T_60 any) int64 { return rt.Unbox[int64](T_60) }), V_three())), rt.Sp("Main.kelp", 2342, 109, 3, 2400, 109, 61))
+	_ = TH_0.O_assertEqual(any("[<(1, 2)>]"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[*A_Nested](E_I_Std_Prelude_0Show_0Main_0Nested(LStd_Prelude.DC_Show[int64, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, func(T_61 int64) any { return any(T_61) }, func(T_62 any) int64 { return rt.Unbox[int64](T_62) })), []*A_Nested{&A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 0, Flat_0: any(struct {
 		F0 int64
 		F1 int64
 	}{int64(1), int64(2)})}}})), rt.Sp("Main.kelp", 2403, 110, 3, 2468, 110, 68))
-	_ = TH_0.O_assertEqual(any("((1, 1), (1, 1))"), any(E_V_shown(LStd_Prelude.DC_Show[int64, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, func(T_64 int64) any { return any(T_64) }, func(T_65 any) int64 { return rt.Unbox[int64](T_65) }), any(int64(1)), int64(2))), rt.Sp("Main.kelp", 2471, 111, 3, 2520, 111, 52))
-	_ = TH_0.O_assertEqual(any("Some(\"a\")"), any(E_V_describe(LStd_Prelude.DC_Show[string, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0String, func(T_66 string) any { return any(T_66) }, func(T_67 any) string { return rt.Unbox[string](T_67) }), any("a"), int64(1))), rt.Sp("Main.kelp", 2523, 112, 3, 2572, 112, 52))
-	return TH_0.O_assertEqual(any("[(Some(1), 1)]"), any(E_V_describe(LStd_Prelude.DC_Show[int64, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, func(T_68 int64) any { return any(T_68) }, func(T_69 any) int64 { return rt.Unbox[int64](T_69) }), any(int64(1)), int64(2))), rt.Sp("Main.kelp", 2575, 113, 3, 2625, 113, 53))
+	_ = TH_0.O_assertEqual(any("((1, 1), (1, 1))"), any(E_V_shown(LStd_Prelude.DC_Show[int64, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, func(T_63 int64) any { return any(T_63) }, func(T_64 any) int64 { return rt.Unbox[int64](T_64) }), any(int64(1)), int64(2))), rt.Sp("Main.kelp", 2471, 111, 3, 2520, 111, 52))
+	_ = TH_0.O_assertEqual(any("Some(\"a\")"), any(E_V_describe(LStd_Prelude.DC_Show[string, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0String, func(T_65 string) any { return any(T_65) }, func(T_66 any) string { return rt.Unbox[string](T_66) }), any("a"), int64(1))), rt.Sp("Main.kelp", 2523, 112, 3, 2572, 112, 52))
+	return TH_0.O_assertEqual(any("[(Some(1), 1)]"), any(E_V_describe(LStd_Prelude.DC_Show[int64, any](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, func(T_67 int64) any { return any(T_67) }, func(T_68 any) int64 { return rt.Unbox[int64](T_68) }), any(int64(1)), int64(2))), rt.Sp("Main.kelp", 2575, 113, 3, 2625, 113, 53))
 }
 
 func V_effects(TH_0 *rt.H_Test) struct{} {
-	T_77 := LStd_Prelude.V_runState[[]int64, struct{}](nil, []int64{}, func(ctx *rt.Ctx) struct{} {
-		T_71 := rt.Get[*rt.H_State[[]int64]](ctx, "Std.Prelude.State")
-		T_72 := &H_Emit[int64]{
+	T_75 := LStd_Prelude.V_runState[[]int64, struct{}](nil, "Std.Prelude.Array(Std.Prelude.Int)", []int64{}, func(ctx *rt.Ctx) struct{} {
+		T_70 := rt.Get[*rt.H_State[[]int64]](ctx, "Std.Prelude.State", "Std.Prelude.Array(Std.Prelude.Int)")
+		T_71 := &H_Emit[int64]{
 			O_emit: func(x_41 int64) struct{} {
-				return T_71.O_update(func(xs_42 []int64) []int64 {
+				return T_70.O_update(func(xs_42 []int64) []int64 {
 					return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0Array_0append[int64](xs_42, []int64{x_41})
 				})
 			},
 		}
-		return E_V_emitAll(rt.Unbox[*H_Emit[any]](T_72), any(int64(1)), int64(1), func(ctx *rt.Ctx, T_76 any) struct{} {
-			T_74 := rt.Unbox[*H_Emit[int64]](rt.Get[*H_Emit[any]](ctx, "Main.Emit"))
-			x_40 := rt.Unbox[int64](T_76)
-			return T_74.O_emit(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_40, int64(1)))
+		return E_V_emitAll(rt.Unbox[*H_Emit[any]](T_71), "Std.Prelude.Int", any(int64(1)), int64(1), func(ctx *rt.Ctx, T_74 any) struct{} {
+			T_73 := rt.Get[*H_Emit[int64]](ctx, "Main.Emit", "Std.Prelude.Int")
+			x_40 := rt.Unbox[int64](T_74)
+			return T_73.O_emit(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_40, int64(1)))
 		})
 	})
-	seen_43 := T_77.F1
+	seen_43 := T_75.F1
 	return TH_0.O_assertEqual(any([]int64{int64(1), int64(2), int64(1), int64(1)}), any(seen_43), rt.Sp("Main.kelp", 2786, 120, 3, 2822, 120, 39))
 }
 
@@ -475,10 +473,10 @@ func V_growingArrays(TH_0 *rt.H_Test) struct{} {
 	return TH_0.O_assertEqual(any(int64(9)), any(n_49), rt.Sp("Main.kelp", 3077, 130, 3, 3099, 130, 25))
 }
 
-var T_79 rt.Lazy[*A_Nested]
+var T_77 rt.Lazy[*A_Nested]
 
 func V_three() *A_Nested {
-	return T_79.Get(func() *A_Nested {
+	return T_77.Get(func() *A_Nested {
 		return &A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 0, Flat_0: any(struct {
 			F0 struct {
 				F0 int64

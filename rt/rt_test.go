@@ -21,30 +21,46 @@ type hFail[E any] struct{ O_raise func(E) any }
 
 func TestCtxPushGet(t *testing.T) {
 	inner, outer := &hAsk{func() int64 { return 1 }}, &hAsk{func() int64 { return 2 }}
-	c := Push(Push(Push(nil, "Ask", outer), "Other", 7), "Ask", inner)
-	if Get[*hAsk](c, "Ask") != inner || Get[int](c, "Other") != 7 {
+	c := Push(Push(Push(nil, "Ask", "", outer), "Other", "", 7), "Ask", "", inner)
+	if Get[*hAsk](c, "Ask", "") != inner || Get[int](c, "Other", "") != 7 {
 		t.Fatal("lookup")
 	}
-	// Labels of one effect with different type arguments, in either
-	// order: the handler's Go type tells them apart.
-	fi, fs := &hFail[int64]{}, &hFail[string]{}
-	for _, c := range []*Ctx{Push(Push(nil, "Fail", fi), "Fail", fs), Push(Push(nil, "Fail", fs), "Fail", fi)} {
-		if Get[*hFail[int64]](c, "Fail") != fi || Get[*hFail[string]](c, "Fail") != fs {
-			t.Fatal("labels with different arguments")
+	// Labels of one effect for different Kelp types, in either order, also
+	// when both are one Go type.
+	fi, fs := &hFail[[]string]{}, &hFail[[]string]{}
+	for _, c := range []*Ctx{Push(Push(nil, "Fail", "a", fi), "Fail", "b", fs), Push(Push(nil, "Fail", "b", fs), "Fail", "a", fi)} {
+		if Get[*hFail[[]string]](c, "Fail", "a") != fi || Get[*hFail[[]string]](c, "Fail", "b") != fs {
+			t.Fatal("labels with different types")
 		}
 	}
 	// Among identical labels the innermost wins.
-	fi2 := &hFail[int64]{}
-	if Get[*hFail[int64]](Push(Push(nil, "Fail", fi), "Fail", fi2), "Fail") != fi2 {
+	fi2 := &hFail[[]string]{}
+	if Get[*hFail[[]string]](Push(Push(nil, "Fail", "a", fi), "Fail", "a", fi2), "Fail", "a") != fi2 {
 		t.Fatal("innermost")
 	}
-	r := catch(func() { Get[*hAsk](c, "Missing") })
-	if e, ok := r.(*Error); !ok || !strings.Contains(e.Msg, "unhandled effect Missing") {
+	// A handler pushed in a boxed form.
+	boxed := &hFail[any]{func(e any) any { return e }}
+	if got := Get[*hFail[int64]](Push(nil, "Fail", "i", boxed), "Fail", "i").O_raise(3); got != int64(3) {
+		t.Fatalf("boxed: %v", got)
+	}
+	r := catch(func() { Get[*hAsk](c, "Missing", "x") })
+	if e, ok := r.(*Error); !ok || e.Msg != "unhandled effect Missing<x>" {
 		t.Fatalf("unhandled: %v", r)
 	}
-	r = catch(func() { Get[*hFail[float64]](Push(nil, "Fail", fi), "Fail") })
-	if e, ok := r.(*Error); !ok || !strings.Contains(e.Msg, "hFail[float64]") {
-		t.Fatalf("unhandled label: %v", r)
+}
+
+func TestRowKey(t *testing.T) {
+	cases := []struct {
+		parts []string
+		want  string
+	}{
+		{nil, ""}, {[]string{"b", "a"}, "a,b"}, {[]string{"b,a(x,y)", "", "a(x,y)"}, "a(x,y),a(x,y),b"},
+		{[]string{"Std.Prelude.Go", "f,Std.Prelude.Go"}, "Std.Prelude.Go,f"},
+	}
+	for _, c := range cases {
+		if got := RowKey(c.parts...); got != c.want {
+			t.Errorf("RowKey(%q) = %q, want %q", c.parts, got, c.want)
+		}
 	}
 }
 
@@ -109,8 +125,8 @@ func TestForeignPanicsPassThrough(t *testing.T) {
 }
 
 func TestRunState(t *testing.T) {
-	r := N_Std_Prelude_runState(nil, int64(10), func(c *Ctx) string {
-		h := Get[*H_State[int64]](c, "Std.Prelude.State")
+	r := N_Std_Prelude_runState(nil, "Int", int64(10), func(c *Ctx) string {
+		h := Get[*H_State[int64]](c, "Std.Prelude.State", "Int")
 		h.O_update(func(n int64) int64 { return n + 5 })
 		return h.O_modify(func(n int64) struct {
 			F0 any
@@ -126,8 +142,8 @@ func TestRunState(t *testing.T) {
 		t.Fatalf("got %+v", r)
 	}
 	// A change that crashes leaves the value.
-	r2 := N_Std_Prelude_runState(nil, int64(1), func(c *Ctx) bool {
-		h := Get[*H_State[int64]](c, "Std.Prelude.State")
+	r2 := N_Std_Prelude_runState(nil, "Int", int64(1), func(c *Ctx) bool {
+		h := Get[*H_State[int64]](c, "Std.Prelude.State", "Int")
 		return catch(func() { h.O_update(func(n int64) int64 { return n / zero(n) }) }) != nil
 	})
 	if !r2.F0 || r2.F1 != 1 {

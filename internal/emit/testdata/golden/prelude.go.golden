@@ -181,20 +181,20 @@ func DC_Append[TA_0, TB_0 any](d *D_Append[TA_0], f_0 func(TA_0) TB_0, g_0 func(
 
 // D_Functor is a dictionary of class Functor.
 type D_Functor struct {
-	M0 func(*rt.Ctx, any, func(*rt.Ctx, any) any) any
+	M0 func(*rt.Ctx, string, string, any, func(*rt.Ctx, any) any) any
 }
 
 // D_Applicative is a dictionary of class Applicative.
 type D_Applicative struct {
 	S0 *D_Functor
-	M0 func(any) any
-	M1 func(*rt.Ctx, any, any) any
+	M0 func(string, any) any
+	M1 func(*rt.Ctx, string, string, string, any, any) any
 }
 
 // D_Monad is a dictionary of class Monad.
 type D_Monad struct {
 	S0 *D_Applicative
-	M0 func(*rt.Ctx, any, func(*rt.Ctx, any) any) any
+	M0 func(*rt.Ctx, string, string, any, func(*rt.Ctx, any) any) any
 }
 
 // I_Std_Prelude_0Eq_0Std_Prelude_0Int is the dictionary of Std.Prelude.Eq@Std.Prelude.Int.
@@ -425,7 +425,7 @@ func I_Std_Prelude_0Show_0Std_Prelude_0Option[TP_a_0 any](dshow_185 *D_Show[TP_a
 var I_Std_Prelude_0Functor_0Std_Prelude_0Option = &D_Functor{}
 
 func init() {
-	I_Std_Prelude_0Functor_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+	I_Std_Prelude_0Functor_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, key_1 string, key_2 string, p0 any, p1 func(*rt.Ctx, any) any) any {
 		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[any, any](ctx, rt.Unbox[A_Option[any]](p0), p1))
 	}
 }
@@ -435,10 +435,10 @@ var I_Std_Prelude_0Applicative_0Std_Prelude_0Option = &D_Applicative{}
 
 func init() {
 	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.S0 = I_Std_Prelude_0Functor_0Std_Prelude_0Option
-	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.M0 = func(p0 any) any {
+	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.M0 = func(key_0 string, p0 any) any {
 		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0pure[any](p0))
 	}
-	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.M1 = func(ctx *rt.Ctx, p0 any, p1 any) any {
+	I_Std_Prelude_0Applicative_0Std_Prelude_0Option.M1 = func(ctx *rt.Ctx, key_0 string, key_1 string, key_2 string, p0 any, p1 any) any {
 		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Option_0apply[any, any](ctx, B_Option[any, func(*rt.Ctx, any) any](rt.Unbox[A_Option[any]](p0), func(T_7 any) func(*rt.Ctx, any) any { return rt.Unbox[func(*rt.Ctx, any) any](T_7) }, func(T_6 func(*rt.Ctx, any) any) any { return any(T_6) }), rt.Unbox[A_Option[any]](p1)))
 	}
 }
@@ -448,7 +448,7 @@ var I_Std_Prelude_0Monad_0Std_Prelude_0Option = &D_Monad{}
 
 func init() {
 	I_Std_Prelude_0Monad_0Std_Prelude_0Option.S0 = I_Std_Prelude_0Applicative_0Std_Prelude_0Option
-	I_Std_Prelude_0Monad_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+	I_Std_Prelude_0Monad_0Std_Prelude_0Option.M0 = func(ctx *rt.Ctx, key_1 string, key_2 string, p0 any, p1 func(*rt.Ctx, any) any) any {
 		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Option_0bind[any, any](ctx, rt.Unbox[A_Option[any]](p0), func(T_11 func(*rt.Ctx, any) any) func(*rt.Ctx, any) A_Option[any] {
 			return func(ctx *rt.Ctx, T_12_0 any) A_Option[any] { return rt.Unbox[A_Option[any]](T_11(ctx, T_12_0)) }
 		}(p1)))
@@ -479,7 +479,7 @@ func I_Std_Prelude_0Show_0Std_Prelude_0Result[TP_e_0, TP_a_0 any](dshow_207 *D_S
 // I_Std_Prelude_0Functor_0Std_Prelude_0Result is the dictionary of Std.Prelude.Functor@Std.Prelude.Result.
 func I_Std_Prelude_0Functor_0Std_Prelude_0Result[TP_e_0 any]() *D_Functor {
 	T_17 := &D_Functor{}
-	T_17.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+	T_17.M0 = func(ctx *rt.Ctx, key_1 string, key_2 string, p0 any, p1 func(*rt.Ctx, any) any) any {
 		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[TP_e_0, any, any](ctx, rt.Unbox[A_Result[TP_e_0, any]](p0), p1))
 	}
 	return T_17
@@ -489,10 +489,10 @@ func I_Std_Prelude_0Functor_0Std_Prelude_0Result[TP_e_0 any]() *D_Functor {
 func I_Std_Prelude_0Applicative_0Std_Prelude_0Result[TP_e_0 any]() *D_Applicative {
 	T_22 := &D_Applicative{}
 	T_22.S0 = I_Std_Prelude_0Functor_0Std_Prelude_0Result[TP_e_0]()
-	T_22.M0 = func(p0 any) any {
+	T_22.M0 = func(key_0 string, p0 any) any {
 		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0pure[TP_e_0, any](p0))
 	}
-	T_22.M1 = func(ctx *rt.Ctx, p0 any, p1 any) any {
+	T_22.M1 = func(ctx *rt.Ctx, key_0 string, key_1 string, key_2 string, p0 any, p1 any) any {
 		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Result_0apply[TP_e_0, any, any](ctx, B_Result[TP_e_0, any, TP_e_0, func(*rt.Ctx, any) any](rt.Unbox[A_Result[TP_e_0, any]](p0), func(T_27 TP_e_0) TP_e_0 { return T_27 }, func(T_27 TP_e_0) TP_e_0 { return T_27 }, func(T_26 any) func(*rt.Ctx, any) any { return rt.Unbox[func(*rt.Ctx, any) any](T_26) }, func(T_25 func(*rt.Ctx, any) any) any { return any(T_25) }), rt.Unbox[A_Result[TP_e_0, any]](p1)))
 	}
 	return T_22
@@ -502,7 +502,7 @@ func I_Std_Prelude_0Applicative_0Std_Prelude_0Result[TP_e_0 any]() *D_Applicativ
 func I_Std_Prelude_0Monad_0Std_Prelude_0Result[TP_e_0 any]() *D_Monad {
 	T_32 := &D_Monad{}
 	T_32.S0 = I_Std_Prelude_0Applicative_0Std_Prelude_0Result[TP_e_0]()
-	T_32.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+	T_32.M0 = func(ctx *rt.Ctx, key_1 string, key_2 string, p0 any, p1 func(*rt.Ctx, any) any) any {
 		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Result_0bind[TP_e_0, any, any](ctx, rt.Unbox[A_Result[TP_e_0, any]](p0), func(T_35 func(*rt.Ctx, any) any) func(*rt.Ctx, any) A_Result[TP_e_0, any] {
 			return func(ctx *rt.Ctx, T_36_0 any) A_Result[TP_e_0, any] {
 				return rt.Unbox[A_Result[TP_e_0, any]](T_35(ctx, T_36_0))
@@ -592,7 +592,7 @@ func I_Std_Prelude_0Append_0Std_Prelude_0Array[TP_a_0 any]() *D_Append[[]TP_a_0]
 var I_Std_Prelude_0Functor_0Std_Prelude_0Array = &D_Functor{}
 
 func init() {
-	I_Std_Prelude_0Functor_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+	I_Std_Prelude_0Functor_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, key_1 string, key_2 string, p0 any, p1 func(*rt.Ctx, any) any) any {
 		return any(I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[any, any](ctx, rt.Unbox[[]any](p0), p1))
 	}
 }
@@ -602,10 +602,10 @@ var I_Std_Prelude_0Applicative_0Std_Prelude_0Array = &D_Applicative{}
 
 func init() {
 	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.S0 = I_Std_Prelude_0Functor_0Std_Prelude_0Array
-	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.M0 = func(p0 any) any {
+	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.M0 = func(key_0 string, p0 any) any {
 		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0pure[any](p0))
 	}
-	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.M1 = func(ctx *rt.Ctx, p0 any, p1 any) any {
+	I_Std_Prelude_0Applicative_0Std_Prelude_0Array.M1 = func(ctx *rt.Ctx, key_0 string, key_1 string, key_2 string, p0 any, p1 any) any {
 		return any(I_Std_Prelude_0Applicative_0Std_Prelude_0Array_0apply[any, any](ctx, rt.MapSlice(rt.Unbox[[]any](p0), func(T_47 any) func(*rt.Ctx, any) any { return rt.Unbox[func(*rt.Ctx, any) any](T_47) }), rt.Unbox[[]any](p1)))
 	}
 }
@@ -615,7 +615,7 @@ var I_Std_Prelude_0Monad_0Std_Prelude_0Array = &D_Monad{}
 
 func init() {
 	I_Std_Prelude_0Monad_0Std_Prelude_0Array.S0 = I_Std_Prelude_0Applicative_0Std_Prelude_0Array
-	I_Std_Prelude_0Monad_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, p0 any, p1 func(*rt.Ctx, any) any) any {
+	I_Std_Prelude_0Monad_0Std_Prelude_0Array.M0 = func(ctx *rt.Ctx, key_1 string, key_2 string, p0 any, p1 func(*rt.Ctx, any) any) any {
 		return any(I_Std_Prelude_0Monad_0Std_Prelude_0Array_0bind[any, any](ctx, rt.Unbox[[]any](p0), func(T_48 func(*rt.Ctx, any) any) func(*rt.Ctx, any) []any {
 			return func(ctx *rt.Ctx, T_49_0 any) []any { return rt.Unbox[[]any](T_48(ctx, T_49_0)) }
 		}(p1)))
@@ -1210,11 +1210,11 @@ func I_Std_Prelude_0Monad_0Std_Prelude_0Array_0bind[TP_a_0, TP_b_0 any](ctx *rt.
 	return rt.N_Std_Prelude_arrayFlatMap[TP_a_0, TP_b_0](ctx, value_257, change_258)
 }
 
-func V_fail[TP_e_0, TP_a_0 any](TH_0 *H_Fail[TP_e_0], error_1 TP_e_0) TP_a_0 {
+func V_fail[TP_e_0, TP_a_0 any](TH_0 *H_Fail[TP_e_0], TK_e_0 string, error_1 TP_e_0) TP_a_0 {
 	return rt.Unbox[TP_a_0](TH_0.O_raise(error_1))
 }
 
-func V_try[TP_a_0, TP_e_0 any](ctx *rt.Ctx, action_4 func(*rt.Ctx) TP_a_0) A_Result[TP_e_0, TP_a_0] {
+func V_try[TP_a_0, TP_e_0 any](ctx *rt.Ctx, TK_e_0 string, action_4 func(*rt.Ctx) TP_a_0) A_Result[TP_e_0, TP_a_0] {
 	T_56 := &rt.Frame[A_Result[TP_e_0, TP_a_0]]{}
 	T_57 := &H_Fail[TP_e_0]{
 		O_raise: func(error_7 TP_e_0) any {
@@ -1222,7 +1222,7 @@ func V_try[TP_a_0, TP_e_0 any](ctx *rt.Ctx, action_4 func(*rt.Ctx) TP_a_0) A_Res
 		},
 	}
 	T_59, T_60 := rt.Handle(T_56, func() TP_a_0 {
-		T_58 := rt.Push(ctx, "Std.Prelude.Fail", T_57)
+		T_58 := rt.Push(ctx, "Std.Prelude.Fail", TK_e_0, T_57)
 		return action_4(T_58)
 	})
 	if !T_60 {
@@ -1283,11 +1283,11 @@ func V___arrayEqFrom[TP_a_0 any](deq_85 *D_Eq[TP_a_0], T_61 []TP_a_0, T_62 []TP_
 	}
 }
 
-func V_runState[TP_s_0, TP_a_0 any](ctx *rt.Ctx, p0 TP_s_0, p1 func(*rt.Ctx) TP_a_0) struct {
+func V_runState[TP_s_0, TP_a_0 any](ctx *rt.Ctx, TK_s_0 string, p0 TP_s_0, p1 func(*rt.Ctx) TP_a_0) struct {
 	F0 TP_a_0
 	F1 TP_s_0
 } {
-	return rt.N_Std_Prelude_runState(ctx, p0, p1)
+	return rt.N_Std_Prelude_runState(ctx, TK_s_0, p0, p1)
 }
 
 func V___intEq(p0 int64, p1 int64) bool {

@@ -145,8 +145,10 @@ func (e *emitter) liftLocals() {
 			key: globalKey(name), index: len(e.funs), ident: core.ValueIdent(name.Name), span: l.lam.Span,
 			sig: e.sigOf(&types.Scheme{Vars: l.owner.sig.vars, Constraints: l.owner.sig.cons,
 				Type: &types.Func{Params: ts, Result: ft.Result, Effects: ft.Effects}}),
-			dicts: l.owner.dicts, params: params, body: l.lam.Body,
+			dicts: l.owner.dicts, params: params, body: l.lam.Body, where: l.owner.where,
 		}
+		// The variables are the owner's, and so are their keys.
+		own.fd.sig.keyed = l.owner.sig.keyed
 		e.funs = append(e.funs, own.fd)
 		e.byKey[own.fd.key] = own.fd
 	}
