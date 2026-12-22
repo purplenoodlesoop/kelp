@@ -54,7 +54,7 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 		}
 		args[i] = f.kelpToGo(gv, v.code, core.TypeOf(c.Args[i]))
 	}
-	call := f.here(c.Span) + callee + "(" + strings.Join(args, ", ") + ")"
+	call := callee + f.open(c.Span) + strings.Join(args, ", ") + ")"
 	return f.goInvoke(b, call, fn, o.String(), f.e.gv(f.view(c)))
 }
 
@@ -118,7 +118,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 	case types.ConvNone, types.ConvAssert:
 		if v.Kelp != nil {
 			if form := f.e.gt(f.env, v.Kelp); form != f.e.goForm(form) {
-				return f.e.rt("Cast") + "[" + form + "](" + code + ")"
+				return f.e.rt("Cast") + "[" + form + "]" + f.open(f.span) + code + ")"
 			}
 		}
 		return code
@@ -127,7 +127,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 	case types.ConvUIntFromGo:
 		return "uint64(" + code + ")"
 	case types.ConvCharFromGo:
-		return f.e.rt("ToChar") + "(" + code + ", " + quote(what) + ")"
+		return f.e.rt("ToChar") + f.open(f.span) + code + ", " + quote(what) + ")"
 	case types.ConvWrapGoFunc:
 		if v.Func == nil {
 			f.e.fail("func conversion without plan")
@@ -238,7 +238,7 @@ func (f *tfn) callback(v *types.GoValue, code string) string {
 		ps = append(ps, p+" ..."+f.e.goType(&fn.Variadic.Go))
 		args = append(args, p)
 	}
-	call := paren(code) + "(" + strings.Join(args, ", ") + ")"
+	call := paren(code) + f.open(f.span) + strings.Join(args, ", ") + ")"
 	sig := "func(" + strings.Join(ps, ", ") + ")"
 	rts, outs := make([]string, len(fn.Results)), make([]string, len(fn.Results))
 	r := f.e.temp()
@@ -283,7 +283,9 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 	}
 	code := f.e.goPkg(o.Pkg) + "." + o.Name
 	if r.Recv != nil {
-		code = paren(f.expr(b, r.Recv).code) + "." + o.Name
+		// A variable, so that a nil receiver is reported in a statement of one
+		// line, at its position.
+		code = paren(f.atom(b, f.expr(b, r.Recv)).code) + "." + o.Name
 	}
 	isPure := o.Kind == types.GoObjConst
 	if o.Value.NilCheck {

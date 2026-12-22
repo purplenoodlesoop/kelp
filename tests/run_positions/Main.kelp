@@ -1,0 +1,122 @@
+// Every call of Debug.log here carries the number of its own line, so each line
+// of standard error must read "Main.kelp:N: N". The constructs are those whose
+// Go code spans lines or holds several calls in one statement. The layout is
+// not the formatter's on purpose.
+
+import Std.Debug
+import Std.Go
+import Std.Process
+
+import go "strings" as Strings
+
+type Point(Int x, Int y)
+
+type Shape = Round(Int radius) | Flat((Int, Int) size)
+
+effect Ask {
+  Int ask((Int, Int) question)
+}
+
+class Describe<a> {
+  String describe(a value)
+}
+
+instance Describe<Point> {
+  describe(value) {
+    _ = Debug.log(26)
+    "point"
+  }
+}
+
+Int both(Int left, Int right) {
+  left + right
+}
+
+Int asked[Ask]() {
+  Ask.ask(
+    (Debug.log(37),
+      Debug.log(38))
+  )
+}
+
+Int down(Int n) {
+  if n == 0 {
+    Debug.log(44)
+  } else {
+    down(
+      n - 1
+    )
+  }
+}
+
+Point record() {
+  Point(x = 1, y = 2)
+}
+
+main[Go]() {
+  pair = Debug.log((57, "57"))
+  point = Debug.log(
+    (58, (58, 58))
+  )
+  // Records have no Show yet.
+  total = both(
+    Debug.log(63),
+    Debug.log(64)
+  )
+  sum = Debug.log(66) +
+    Debug.log(67)
+  nested = both(both(Debug.log(68), 1),
+    Debug.log(69))
+  mapped = Functor.map([(1, 2)], (item) -> {
+    (a, b) = item
+    both(a, Debug.log(72))
+  })
+  after = both(Foldable.sum(Functor.map([1], (n) -> both(n,
+    Debug.log(75)))), Debug.log(75))
+  chosen = if Debug.log((76, 76)) ==
+    (0, 0) {
+    (0, 0)
+  } else {
+    Debug.log((80, 80))
+  }
+  matched = match Debug.log((82, 82)) {
+    (a, _) if Debug.log((83, a)) != (0, 0) -> Debug.log(83),
+    else -> 0
+  }
+  piped = (86, 86) |> Debug.log
+  interpolated = "${Show.show(Debug.log((87, 87)))} ${Show.show(Debug.log(
+    87
+  ))}"
+  items = [
+    Debug.log((91, 91)),
+    Debug.log((92, 92))
+  ]
+  short = Debug.log((94, 94)) == (0, 0) ||
+    Debug.log((95, 95)) == (0, 0)
+  answered = match asked() {
+    Ask.ask(question) -> {
+      (a, b) = question
+      both(a, Debug.log(99))
+    }
+  }
+  described = Describe.describe(Point(x = 1, y = 2))
+  shape = Flat(size = Debug.log((103, 103)))
+  counted = down(3)
+  upper = Strings.ToUpper(
+    Strings.Repeat(Debug.log("106"), 1)
+  )
+  (result, cell) = runState((0, 0), () -> {
+    State.update((old) -> {
+      (a, _) = old
+      (a + 1, Debug.log(111))
+    })
+    Debug.log((113, 113))
+  })
+  moved = Point(...record(), y = Debug.log(115))
+  update = using(() -> Debug.log((116, 116)), (held) -> {
+    _ = Debug.log((117, held))
+    ()
+  }, (held) ->
+    Debug.log((120, held)))
+  Process.print(interpolated)
+}

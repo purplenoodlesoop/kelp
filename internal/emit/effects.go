@@ -248,7 +248,7 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 	if p.Effect == types.BenchEffect {
 		// The action is passed in its own type, so that the runner can call it
 		// without boxing its result.
-		call := f.here(p.Span) + f.e.rt("Measure") + "(" + f.handler(labelOf(p.Effect, args)) + ", " + f.expr(b, p.Args[0]).code + ")"
+		call := f.e.rt("Measure") + f.open(p.Span) + f.handler(labelOf(p.Effect, args)) + ", " + f.expr(b, p.Args[0]).code + ")"
 		return impure(call)
 	}
 	env := f.e.opEnv(f.env, info, args, op)
@@ -256,7 +256,7 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 	if p.Effect == types.TestEffect {
 		cs = append(cs, f.e.spanCode(p.Span))
 	}
-	call := f.here(p.Span) + f.handler(labelOf(p.Effect, args)) + "." + core.OpField(op.Name) + "(" + strings.Join(cs, ", ") + ")"
+	call := f.handler(labelOf(p.Effect, args)) + "." + core.OpField(op.Name) + f.open(p.Span) + strings.Join(cs, ", ") + ")"
 	return impure(f.e.conv(call, view{op.Result, env}, f.view(p)))
 }
 
@@ -460,7 +460,7 @@ func (f *tfn) abort(b *block, x *core.Abort) gexpr {
 	} else {
 		value = f.expr(b, x.Value).code
 	}
-	return impure(f.e.rt("Abort") + "[" + f.e.gv(f.view(x)) + "](" + fr.name + ", " + value + ")")
+	return impure(f.e.rt("Abort") + "[" + f.e.gv(f.view(x)) + "]" + f.open(core.SpanOf(x)) + fr.name + ", " + value + ")")
 }
 
 // handleAborts reports whether some clause of h aborts to it.

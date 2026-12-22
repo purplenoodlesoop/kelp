@@ -1,0 +1,177 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "afterATupleArgument",
+        "pure": true,
+        "status": "fail",
+        "line": 47,
+        "message": "Main.kelp:49: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "afterAGenericCallWithATupleType",
+        "pure": true,
+        "status": "fail",
+        "line": 53,
+        "message": "Main.kelp:54: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "aTupleArgumentOfTheCallThatCrashes",
+        "pure": true,
+        "status": "fail",
+        "line": 58,
+        "message": "Main.kelp:62: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "afterAnotherCallInTheStatement",
+        "pure": true,
+        "status": "fail",
+        "line": 67,
+        "message": "Main.kelp:68: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "beforeAnotherCallInTheStatement",
+        "pure": true,
+        "status": "fail",
+        "line": 73,
+        "message": "Main.kelp:75: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "onTheLineOfTheStatementAfterACallBelow",
+        "pure": true,
+        "status": "fail",
+        "line": 80,
+        "message": "Main.kelp:82: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "afterALambdaArgument",
+        "pure": true,
+        "status": "fail",
+        "line": 87,
+        "message": "Main.kelp:88: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "insideALambda",
+        "pure": true,
+        "status": "fail",
+        "line": 94,
+        "message": "Main.kelp:96: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inAGuard",
+        "pure": true,
+        "status": "fail",
+        "line": 101,
+        "message": "Main.kelp:103: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inAnArm",
+        "pure": true,
+        "status": "fail",
+        "line": 109,
+        "message": "Main.kelp:112: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inACondition",
+        "pure": true,
+        "status": "fail",
+        "line": 118,
+        "message": "Main.kelp:120: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inAShortCircuit",
+        "pure": true,
+        "status": "fail",
+        "line": 128,
+        "message": "Main.kelp:130: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inAnOperationArm",
+        "pure": true,
+        "status": "fail",
+        "line": 134,
+        "message": "Main.kelp:138: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inAnInstanceMethod",
+        "pure": true,
+        "status": "fail",
+        "line": 144,
+        "message": "Main.kelp:20: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inAnInterpolation",
+        "pure": true,
+        "status": "fail",
+        "line": 148,
+        "message": "Main.kelp:150: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inAnArray",
+        "pure": true,
+        "status": "fail",
+        "line": 154,
+        "message": "Main.kelp:157: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inATailRecursion",
+        "pure": true,
+        "status": "fail",
+        "line": 162,
+        "message": "Main.kelp:39: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inAFunctionUsedAsAValue",
+        "pure": true,
+        "status": "fail",
+        "line": 166,
+        "message": "Main.kelp:169: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "inState",
+        "pure": true,
+        "status": "fail",
+        "line": 174,
+        "message": "Main.kelp:178: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "test": "aGoPanic",
+        "pure": false,
+        "status": "fail",
+        "line": 185,
+        "message": "Main.kelp:186: panic: strings: negative Repeat count"
+      },
+      {
+        "module": "Main",
+        "test": "unreachableAfterATuple",
+        "pure": true,
+        "status": "fail",
+        "line": 191,
+        "message": "Main.kelp:193:5: never"
+      }
+    ],
+    "diagnostics": []
+  }
+}
