@@ -1,5 +1,6 @@
 == Main.kelp
 (module Main
+  (import Std.Array)
   (import Std.Prelude)
   (data Main.Runner (r:EffectRow) (Runner #0 Int fn[r]() run))
   (effect Main.Log () (op #0 log () (String) ()))
@@ -15,7 +16,7 @@
             (text#3)
             (abort #2
               (call
-                (global Std.Prelude.arrayLength <String>)
+                (global Std.Array.length <String>)
                 (array
                   (call
                     (method Std.Prelude.Append append #0
@@ -45,7 +46,7 @@
               (text#7)
               (abort #3
                 (call
-                  (global Std.Prelude.arrayLength <String>)
+                  (global Std.Array.length <String>)
                   (array
                     (call
                       (method Std.Prelude.Append append #0

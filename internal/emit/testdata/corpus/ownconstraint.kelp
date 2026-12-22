@@ -7,7 +7,7 @@ class Container<f> {
 
 instance Container<Array> {
   describeAll(values) {
-    arrayFold(values, "", (acc, x) -> acc ++ Show.show(x))
+    Foldable.fold(values, "", (acc, x) -> acc ++ Show.show(x))
   }
 }
 

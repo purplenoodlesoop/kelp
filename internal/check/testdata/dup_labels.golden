@@ -165,7 +165,7 @@
   (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Num))
 == Bad.kelp
 Bad.kelp:3:3: error[E0409]: it is not known which Fail this reaches: Fail<String> or Fail<Int>
-3 |   fail(arrayGet([], 0))
+3 |   fail(unreachable(""))
   |   ^~~~~~~~~~~~~~~~~~~~~
     note: an operation reaches the effect whose type arguments match the call; here they are never determined
     note: state the type with a binding before the call, for example `String value = ...`, and pass that value

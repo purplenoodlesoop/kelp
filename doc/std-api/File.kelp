@@ -46,7 +46,7 @@ remove[Go, Fail<FileError>](String path)
 
 /// Runs the action with the path of a new empty folder, and removes the folder and what is in it
 /// afterwards. For tests and for intermediate files.
-a temporary[Go, Fail<FileError>, r](a fn[Go, Fail<FileError>, r](String) action)
+a temporary[Go, Fail<FileError>, r](a fn[Fail<FileError>, r](String) action)
 
 /// One line for people: `orders.json: not found`.
 String errorMessage(FileError error)

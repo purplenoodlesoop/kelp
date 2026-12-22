@@ -29,7 +29,8 @@
   (def Main.total : Int fn(Array<Int>) exported
     (xs#9)
     (call
-      (global Std.Prelude.arrayFold <[], Int, Int>)
+      (method Std.Prelude.Foldable fold #0 <[], Int, Int>
+        (inst Std.Prelude.Foldable@Std.Prelude.Array))
       xs#9
       (lit Int 0)
       (lambda
@@ -141,5 +142,5 @@
     ()
     (call (global Std.Prelude.unreachable <Int>) (lit String "never called")))
   (foreign-data Std.Prelude.Option Std.Prelude.Ordering)
-  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Integral Std.Prelude.Num Std.Prelude.Ord
+  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Foldable Std.Prelude.Integral Std.Prelude.Num Std.Prelude.Ord
     Std.Prelude.Show))

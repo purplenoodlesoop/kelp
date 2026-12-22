@@ -23,6 +23,7 @@
   (foreign-effects Std.Prelude.Fail))
 == InMemory.kelp
 (module InMemory
+  (import Std.Array)
   (import Std.Prelude)
   (import Users)
   (def InMemory.inMemory : (a, Array<Users.User>) fn[r](Array<Users.User>, a fn[Users.UsersRepository, r]()) exported
@@ -54,7 +55,8 @@
   (def InMemory._findIn : Option<Users.User> fn(Array<Users.User>, String)
     (users#6 id#7)
     (call
-      (global Std.Prelude.arrayFold <[], Users.User, Option<Users.User>>)
+      (method Std.Prelude.Foldable fold #0 <[], Users.User, Option<Users.User>>
+        (inst Std.Prelude.Foldable@Std.Prelude.Array))
       users#6
       (con Std.Prelude.Option None #1 <Users.User>)
       (lambda
@@ -81,7 +83,7 @@
               (lambda () (call (global Users.rename) (lit String "1") (lit String "Anna")))))))
       (do
         (perform Std.Prelude.Test assertEqual #1 <Int>
-          (call (global Std.Prelude.arrayLength <Users.User>) users#11)
+          (call (global Std.Array.length <Users.User>) users#11)
           (lit Int 2)))
       (match result#10
         (arm
@@ -107,6 +109,6 @@
         (con Std.Prelude.Result Err #0 <String, Users.User> (lit String "not found")))))
   (foreign-data Std.Prelude.Option Std.Prelude.Result Users.User)
   (foreign-effects Std.Prelude.Fail Std.Prelude.State Std.Prelude.Test Users.UsersRepository)
-  (foreign-classes Std.Prelude.Append Std.Prelude.Eq)
+  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Foldable Std.Prelude.Num)
   (test "renameWorks" pure InMemory.renameWorks)
   (test "renameFails" pure InMemory.renameFails))

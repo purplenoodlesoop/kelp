@@ -1,5 +1,7 @@
 // Literals, arithmetic through the Num instances, comparison, Show.
 
+import Std.Array
+
 intArithmetic[Test]() {
   Test.assertEqual(7, 3 + 4)
   Test.assertEqual(-1, 3 - 4)
@@ -57,7 +59,7 @@ ifExpressions[Test]() {
 
 shortCircuit[Test]() {
   xs = [1, 2]
-  // arrayGet(xs, 5) would crash; && must not evaluate it
-  Test.assert(!(arrayLength(xs) > 5 && arrayGet(xs, 5) == 0))
-  Test.assert(arrayLength(xs) < 5 || arrayGet(xs, 5) == 0)
+  // unreachable would crash; && must not evaluate it
+  Test.assert(!(Array.length(xs) > 5 && unreachable("evaluated")))
+  Test.assert(Array.length(xs) < 5 || unreachable("evaluated"))
 }

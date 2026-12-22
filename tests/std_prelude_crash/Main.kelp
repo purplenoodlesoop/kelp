@@ -1,0 +1,26 @@
+// A crash inside `using` runs the releases, the inner one first, and is then
+// reported where it happened.
+
+import go "fmt" as Fmt
+
+main[Go]() {
+  using(
+    () -> "outer",
+    (name) -> say("release " ++ name),
+    (
+      _
+    ) -> using(
+      () -> "inner",
+      (name) -> say("release " ++ name),
+      (name) -> say(name ++ Show.show(1 / Foldable.sum([1, -1])))
+    )
+  )
+  say("not reached")
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

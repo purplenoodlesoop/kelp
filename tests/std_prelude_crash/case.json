@@ -1,0 +1,4 @@
+{"command": "run", "want": {"exit": 1, "stdout": "release inner
+release outer
+", "stderr": "error: Main.kelp:13: integer divide by zero
+", "diagnostics": []}}

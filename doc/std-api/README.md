@@ -52,9 +52,9 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 - `...With` is the same function with its settings stated: `Json.decodeWith`, `Test.forAllWith`.
 - A conversion is in the module of the type it makes: `Int.fromChar`, `String.fromBytes`.
 - A function that takes a function names a row variable, unless it must be pure.
-- A function that itself requires an effect with no handler of its own, and also runs the caller's
-  function, lists that effect in both places: `a runClock[Go, r](a fn[Clock, Go, r]() action)`.
-  Without the second `Go`, `r` would hold another one, and a caller that has `Go` once is rejected.
+- A row counts `Go` and `Async` once, so a function that requires one of them and also runs the
+  caller's function names it once: `a runClock[Go, r](a fn[Clock, r]() action)`. `Fail` counts every
+  time, so `mapError` and `File.temporary` name it in both places.
 - The handler that runs an effect for real is `run` in its module, `Random.run`, `Log.run`, and
   `Time.runClock` for `Clock`. A test handles the effect with a `match`, or with `runSeeded`.
 - Instance methods cannot be written without bodies, so instances are listed in a comment at the end

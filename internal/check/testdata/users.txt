@@ -18,6 +18,7 @@ User rename[UsersRepository, Fail<String>](String id, String name) {
   updated
 }
 -- InMemory.kelp --
+import Std.Array
 import Users (User, UsersRepository)
 
 (a, Array<User>) inMemory[r](Array<User> initial, a fn[UsersRepository, r]() action) {
@@ -28,12 +29,12 @@ import Users (User, UsersRepository)
 }
 
 Option<User> _findIn(Array<User> users, String id) {
-  arrayFold(users, None, (found, u) -> if u.id == id { Some(u) } else { found })
+  Foldable.fold(users, None, (found, u) -> if u.id == id { Some(u) } else { found })
 }
 
 renameWorks[Test]() {
   (result, users) = inMemory([User(id = "1", name = "Ann")], () -> try(() -> Users.rename("1", "Anna")))
-  Test.assertEqual(arrayLength(users), 2)
+  Test.assertEqual(Array.length(users), 2)
   match result {
     Ok(u) -> Test.assertEqual(u.name, "Anna"),
     Err(_) -> Test.assert(False)

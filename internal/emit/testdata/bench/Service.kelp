@@ -25,12 +25,12 @@ Option<Order> parseLine[Go](String line) {
 
 String respond[Go](Go.Bytes body, Go.Ptr<Prices.Prices> prices) {
   lines = Go.sliceToArray(Strings.Split(Go.bytesToString(body), "\n"))
-  out = arrayFlatMap(lines, (l) -> match parseLine(l) {
+  out = Monad.flatMap(lines, (l) -> match parseLine(l) {
     Some(o) -> {
       (p, ok) = prices.Get(o.user)
       if ok { [o.user ++ ":" ++ Show.show(o.qty * p)] } else { [] }
     },
     None -> []
   })
-  Strings.Join(Go.stringsToSlice(out), "\n")
+  Strings.Join(Go.arrayToSlice(out), "\n")
 }

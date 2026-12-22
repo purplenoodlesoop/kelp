@@ -7,14 +7,26 @@
   (def Main.sorted : Array<Int> fn[Go](Array<Int>) exported
     (xs#1)
     (block
-      (let ints#2 (call (global Std.Go.arrayToInts) xs#1))
+      (let ints#2
+        (call
+          (global Std.Go.arrayToSlice <Go.Int>)
+          (call
+            (method Std.Prelude.Functor map #0 <[Go], Int, Go.Int>
+              (inst Std.Prelude.Functor@Std.Prelude.Array))
+            xs#1
+            (global Std.Go.fromInt))))
       (do (gocall sort.Ints ints#2))
-      (call (global Std.Go.intsToArray) ints#2)))
+      (call
+        (method Std.Prelude.Functor map #0 <[Go], Go.Int, Int>
+          (inst Std.Prelude.Functor@Std.Prelude.Array))
+        (call (global Std.Go.sliceToArray <Go.Int>) ints#2)
+        (global Std.Go.toInt))))
   (def Main.oops : String fn[Go]() exported
     ()
     (call (global Std.Go.errorMessage) (gocall errors.New (lit String "oops"))))
-  (def Main.one : Go.Int fn() exported () (call (global Std.Go.int64ToInt) (lit Int 1)))
-  (foreign-effects Std.Prelude.Go))
+  (def Main.one : Go.Int fn() exported () (call (global Std.Go.fromInt) (lit Int 1)))
+  (foreign-effects Std.Prelude.Go)
+  (foreign-classes Std.Prelude.Functor))
 == Bad.kelp
 Bad.kelp:4:13: error[E0300]: type mismatch: expected Go.Slice<Go.Int>, found Array<Int>
 4 |   Sort.Ints(xs)

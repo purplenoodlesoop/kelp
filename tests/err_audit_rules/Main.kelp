@@ -25,5 +25,5 @@ Int first(Option<Int> o) {
 }
 
 Int pick[Fail<String>, Fail<Int>]() {
-  fail(arrayGet([], 0))
+  fail(unreachable(""))
 }
