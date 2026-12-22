@@ -486,8 +486,10 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
       limits,
       Connect.NewUnaryHandlerSimple(
         route.path,
-        (Go.Ptr<GoBytes.Buffer> request) ->
-          _isolated(route.path, () -> _buffer(answer(_call(listen), Go.toBytes(request.Bytes())))),
+        (Context.Context context, Go.Ptr<GoBytes.Buffer> request) ->
+          _isolated(route.path, context, () ->
+            _buffer(answer(_call(listen), Go.toBytes(request.Bytes())))
+          ),
         options
       )
     ),
@@ -495,12 +497,15 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
       limits,
       Connect.NewServerStreamHandlerSimple(
         route.path,
-        (Go.Ptr<GoBytes.Buffer> request, Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream) ->
-          _isolated(route.path, () ->
-            answer(_call(listen), Go.toBytes(request.Bytes()), (message) ->
-              _sendBack(() -> stream.Send(_buffer(message)))
-            )
-          ),
+        (
+          Context.Context context,
+          Go.Ptr<GoBytes.Buffer> request,
+          Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream
+        ) -> _isolated(route.path, context, () ->
+          answer(_call(listen), Go.toBytes(request.Bytes()), (message) ->
+            _sendBack(() -> stream.Send(_buffer(message)))
+          )
+        ),
         options
       )
     ),
@@ -508,18 +513,21 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
     _Gathered(answer) -> Http.Handler(ServeHTTP = (writer, request) ->
       Connect.NewClientStreamHandlerSimple(
         route.path,
-        (Go.Ptr<Connect.ClientStream<GoBytes.Buffer>> stream) -> _isolated(route.path, () ->
-          _reading(writer, request, stream.Conn(), (next) -> _buffer(answer(_call(listen), next)))
-        ),
+        (Context.Context context, Go.Ptr<Connect.ClientStream<GoBytes.Buffer>> stream) ->
+          _isolated(route.path, context, () ->
+            _reading(writer, request, stream.Conn(), (next) -> _buffer(answer(_call(listen), next)))
+          ),
         options
       ).ServeHTTP(writer, request)
     ),
     _Both(answer) -> Http.Handler(ServeHTTP = (writer, request) -> Connect.NewBidiStreamHandler(
       route.path,
-      (Go.Ptr<Connect.BidiStream<GoBytes.Buffer, GoBytes.Buffer>> stream) ->
-        _isolated(route.path, () -> _reading(writer, request, stream.Conn(), (next) ->
-          answer(_call(listen), next, (message) -> _sendBack(() -> stream.Send(_buffer(message))))
-        )),
+      (
+        Context.Context context,
+        Go.Ptr<Connect.BidiStream<GoBytes.Buffer, GoBytes.Buffer>> stream
+      ) -> _isolated(route.path, context, () -> _reading(writer, request, stream.Conn(), (next) ->
+        answer(_call(listen), next, (message) -> _sendBack(() -> stream.Send(_buffer(message))))
+      )),
       options
     ).ServeHTTP(writer, request))
   }
@@ -610,23 +618,30 @@ _read[Go, Async, r](
   }
 }
 
-// Turns what goes wrong into what the caller may read.
+// Turns what goes wrong into what the caller may read. After the caller's
+// deadline that is how the call ended, also when the clock here is ahead of the
+// timer that cancels it.
 a _isolated[Go, Async, Fail<Go.Error>, r](
   String path,
+  Context.Context context,
   a fn[Go, Async, Fail<RpcError>, r]() answer
 ) {
-  match try(() -> Task.attempt(answer)) {
-    Ok(Ok(value)) -> value,
-    Ok(Err(crash)) -> {
-      Log.run(Log.LogError, () -> Log.error(
-        "a call crashed",
-        [("method", path), ("message", crash.message), ("location", crash.location)]
-      ))
-      _refuse(RpcError(status = Internal, message = "internal error"))
-    },
-    Err(error) -> {
-      _endIfCancelled()
-      _refuse(error)
+  result = try(() -> Task.attempt(answer))
+  match result {
+    Ok(Err(crash)) -> Log.run(Log.LogError, () -> Log.error(
+      "a call crashed",
+      [("method", path), ("message", crash.message), ("location", crash.location)]
+    )),
+    else -> ()
+  }
+  (deadline, hasDeadline) = context.Deadline()
+  if hasDeadline && !GoTime.Now().Before(deadline) {
+    _refuse(RpcError(status = DeadlineExceeded, message = "the deadline has passed"))
+  } else {
+    match result {
+      Ok(Ok(value)) -> value,
+      Ok(Err(_)) -> _refuse(RpcError(status = Internal, message = "internal error")),
+      Err(error) -> _refuse(error)
     }
   }
 }

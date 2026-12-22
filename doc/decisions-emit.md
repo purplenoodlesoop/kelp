@@ -54,6 +54,32 @@ builds change is in "Release builds" and "Release builds and other goroutines".
 - A test that requires `Async` is cancelled when its time is up and has five seconds to clean up before it is abandoned.
 - A package-level `init` sets `rt.Tasks`, so it is decided before `main` runs.
 
+## Release builds
+
+- `internal/opt` goes from core to core over the whole program: specialization, reduction (functions and handlers that are known are followed to their calls; small functions are inlined), fusion inside reduction, in-place update, and joined strings. The result is one module, `Program`, for the same emitter. `KELP_VERIFY=1` checks the types after every pass; the tests set it.
+- Fusion (`fusion.go`) remembers what `map`, `filter`, `filterMap`, `flatMap` and the library's own `_build` make as a source with stages, and writes the stages into the loop that uses the array. It needs pure functions and one use. Stages run item by item then, so at most one of them may crash or not end (`total.go`), and that one only right before a use that cannot do either. Everything else makes the array where it was written, in one loop for all stages.
+- Totality is judged from the source: a function that calls itself does not count, nor does a division by a number that is not a literal.
+- In-place update (`unique.go`) follows the storage of arrays through variables, fields, variants and calls. A function that is given arrays it may change has a second version for that, at most eight. `map` with items of one type writes into its own array when nobody else uses it.
+- What the pass does not follow, and so copies as before: arrays inside arrays, inside a `State`, or taken out of a function value.
+- Locations in the library (`$std`, `$lib`, `$pkg`) become that of the call in the program when the function is inlined, since a crash is reported at the innermost line of the program.
+
+## Release builds and other goroutines
+
+A release build replaces some shared things by unsynchronised ones. Each of
+these is safe only while no other goroutine can reach it, for this reason:
+
+- **A `State` in a cell** (`runState` in `internal/opt/library.go`). The only mutable thing that code of the program can name, and so the only one that needs a check of its own: `internal/opt/cells.go`, for each `State` by itself. A program has other goroutines when something requires `Async`, or when Go gets a function that may perform effects, also inside a slice or a map, or with requirements that are still a variable. Then a cell may be used only by the function that made it and by those it is passed to, never by a function value or an arm.
+- **An operation replaced by the code of its arm.** It runs on the goroutine that performs, as the arm does otherwise. An arm holds nothing that changes but cells, which the check above sees, and outer handlers, which are either replaced in the same way or the ones at hand there (`atHand`), rebound where they cross.
+- **An abort replaced by a jump or a returned value** stays inside one Go function and those it calls; from a function value or an arm kept as one it is not done (`exit`).
+- **An array that a loop fills** (`_arraySet`, `_arrayAdd`, `_arrayPush`, `_arrayAddAll`) is a parameter of the loop. The program's functions that the loop calls get items, never the array, so nobody can pass it on before the loop returns it.
+- **Fusion** only moves pure code within one function, over arrays that do not change; no `State` is read in it.
+- **An array, map or set changed in place** (`internal/opt/unique.go`) must be owned. To reach another goroutine a value has to be captured by a function or an arm, given to a native, to Go or to an operation, put into another array, or stored in a `State`, and each of these gives up ownership for good; what comes from another goroutine, out of a `Task`, a channel or a `State`, is never owned. So every change happens before the value is handed over, and Go's memory model orders the two. A version of a map that shares parts with an owned one is not touched either: `SetOwned` copies as soon as the array has ever given a part away.
+- **`_remember` left out** for an owned map only.
+- **Constants** keep `rt.Lazy`, which is synchronised.
+
+`TestRandomConcurrency` compares both builds on random programs with tasks,
+channels, callbacks from Go and handlers around them, under the race detector.
+
 ## Handlers that cross
 
 Opening a scope used to rebind every handler in the context. A request of an HTTP server opens five scopes, and with ten handlers installed around the server that was half of all it allocated. Now a scope adds one link to the context, and a handler is rebound when it is looked up (`rt/ctx.go`, `rt/share.go`).
@@ -83,32 +109,6 @@ Measured with `examples/uptime` (`tests/load`), requests over HTTP on an M-serie
 | `/health` | 953, 126 us | 86, 43 us | 452, 81 us | 63, 40 us | 34, 32 us |
 | `DELETE`, through the owner task | 1005, 156 us | 145, 60 us | 477, 98 us | 101, 53 us | 37, 35 us |
 | `/sites`, 25 kB | 1104, 578 us | 226, 350 us | 988, 608 us | 202, 365 us | 636, 272 us |
-
-## Release builds
-
-- `internal/opt` goes from core to core over the whole program: specialization, reduction (functions and handlers that are known are followed to their calls; small functions are inlined), fusion inside reduction, in-place update, and joined strings. The result is one module, `Program`, for the same emitter. `KELP_VERIFY=1` checks the types after every pass; the tests set it.
-- Fusion (`fusion.go`) remembers what `map`, `filter`, `filterMap`, `flatMap` and the library's own `_build` make as a source with stages, and writes the stages into the loop that uses the array. It needs pure functions and one use. Stages run item by item then, so at most one of them may crash or not end (`total.go`), and that one only right before a use that cannot do either. Everything else makes the array where it was written, in one loop for all stages.
-- Totality is judged from the source: a function that calls itself does not count, nor does a division by a number that is not a literal.
-- In-place update (`unique.go`) follows the storage of arrays through variables, fields, variants and calls. A function that is given arrays it may change has a second version for that, at most eight. `map` with items of one type writes into its own array when nobody else uses it.
-- What the pass does not follow, and so copies as before: arrays inside arrays, inside a `State`, or taken out of a function value.
-- Locations in the library (`$std`, `$lib`, `$pkg`) become that of the call in the program when the function is inlined, since a crash is reported at the innermost line of the program.
-
-## Release builds and other goroutines
-
-A release build replaces some shared things by unsynchronised ones. Each of
-these is safe only while no other goroutine can reach it, for this reason:
-
-- **A `State` in a cell** (`runState` in `internal/opt/library.go`). The only mutable thing that code of the program can name, and so the only one that needs a check of its own: `internal/opt/cells.go`, for each `State` by itself. A program has other goroutines when something requires `Async`, or when Go gets a function that may perform effects, also inside a slice or a map, or with requirements that are still a variable. Then a cell may be used only by the function that made it and by those it is passed to, never by a function value or an arm.
-- **An operation replaced by the code of its arm.** It runs on the goroutine that performs, as the arm does otherwise. An arm holds nothing that changes but cells, which the check above sees, and outer handlers, which are either replaced in the same way or the ones at hand there (`atHand`), rebound where they cross.
-- **An abort replaced by a jump or a returned value** stays inside one Go function and those it calls; from a function value or an arm kept as one it is not done (`exit`).
-- **An array that a loop fills** (`_arraySet`, `_arrayAdd`, `_arrayPush`, `_arrayAddAll`) is a parameter of the loop. The program's functions that the loop calls get items, never the array, so nobody can pass it on before the loop returns it.
-- **Fusion** only moves pure code within one function, over arrays that do not change; no `State` is read in it.
-- **An array, map or set changed in place** (`internal/opt/unique.go`) must be owned. To reach another goroutine a value has to be captured by a function or an arm, given to a native, to Go or to an operation, put into another array, or stored in a `State`, and each of these gives up ownership for good; what comes from another goroutine, out of a `Task`, a channel or a `State`, is never owned. So every change happens before the value is handed over, and Go's memory model orders the two. A version of a map that shares parts with an owned one is not touched either: `SetOwned` copies as soon as the array has ever given a part away.
-- **`_remember` left out** for an owned map only.
-- **Constants** keep `rt.Lazy`, which is synchronised.
-
-`TestRandomConcurrency` compares both builds on random programs with tasks,
-channels, callbacks from Go and handlers around them, under the race detector.
 
 ## Tail calls
 

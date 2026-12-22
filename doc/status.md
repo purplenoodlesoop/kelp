@@ -15,7 +15,7 @@ They are worked on in three steps:
 |---|---|---|
 | 1. Foundation, in order | 0 and 1 | Done |
 | 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Built, except what is listed below |
-| 3. Optimizer and skills | 6 and 8 | The skills are written. Release builds lose `State` updates in some concurrent programs, being fixed; more optimization is in progress |
+| 3. Optimizer and skills | 6 and 8 | Release builds work and the skills are written; more optimization is in progress |
 
 Section 13 lists what is planned after that: a JavaScript backend, a manifest
 for third-party packages, self-hosting.
@@ -27,8 +27,8 @@ Nothing: everything the parser accepts is built, except what the last section of
 
 ## Being built
 
-- The optimizer: joining array operations, updating in place, data layouts.
-- JSON messages for `Lib.Rpc`.
+- The optimizer: the last cases that are slower than Go written by hand, and measurements of all.
+- A hunt for bugs through the whole specification.
 
 Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
 channels, `using`, and functions passed to Go that perform effects. Its
