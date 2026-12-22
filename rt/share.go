@@ -133,12 +133,20 @@ type crossing struct {
 	async *H_Async
 	// bound are the handlers rebound so far.
 	bound atomic.Pointer[bound]
+	// parts are the contexts without one of the handlers made so far.
+	parts atomic.Pointer[part]
 }
 
 type bound struct {
 	next          *bound
 	effect, types string
 	h             any
+}
+
+type part struct {
+	next          *part
+	effect, types string
+	ctx           *Ctx
 }
 
 // Rebind returns the context for use under the cancellation of a. With a nil
@@ -231,4 +239,24 @@ func (c *Ctx) findCrossed(effect, types string) any {
 	// made again when it is needed again.
 	x.bound.CompareAndSwap(known, &bound{known, effect, types, h})
 	return h
+}
+
+// crossedWithout is Without where c is a crossing. The rest crosses anew, so
+// neighbouring crossings join, and is remembered here: the handlers rebound
+// for it are then found again as well.
+func (c *Ctx) crossedWithout(effect, types string) *Ctx {
+	x := c.cross
+	known := x.parts.Load()
+	for p := known; p != nil; p = p.next {
+		if p.effect == effect && p.types == types {
+			return p.ctx
+		}
+	}
+	rest := Without(c.parent, effect, types)
+	if rest == c.parent {
+		return c
+	}
+	rest = rest.crossTo(x.a, x.async)
+	x.parts.CompareAndSwap(known, &part{known, effect, types, rest})
+	return rest
 }

@@ -2342,78 +2342,80 @@ func M_Foldable_0forEach[TP_a_0 any](ctx *rt.Ctx, dfoldable_324 *D_Foldable, TK_
 }
 
 func M_Foldable_0any[TP_a_0 any](ctx *rt.Ctx, dfoldable_329 *D_Foldable, TK_a_0 string, items_330 any, test_331 func(*rt.Ctx, TP_a_0) bool) bool {
-	T_100 := &rt.Framed[bool, H___Stop[struct{}]]{}
-	T_93 := &T_100.Frame
+	T_101 := &rt.Framed[bool, H___Stop[struct{}]]{}
+	T_93 := &T_101.Frame
 	T_94 := T_93.Enter()
-	T_96 := &T_100.Handler
+	T_96 := &T_101.Handler
 	*T_96 = H___Stop[struct{}]{
 		O_stop: func(_ struct{}) struct{} {
 			return rt.Abort[struct{}](T_93, true)
 		},
 		S: T_94.Shared(nil),
 	}
-	T_101, T_102 := rt.Handle(T_93, func() struct{} {
+	T_102, T_103 := rt.Handle(T_93, func() struct{} {
 		T_97 := rt.Push(ctx, "Std.Prelude._Stop", "Std.Prelude.()", T_96)
 		return dfoldable_329.M1(T_97, TK_a_0, items_330, func(ctx *rt.Ctx, T_99 any) struct{} {
 			T_98 := rt.Get[*H___Stop[struct{}]](ctx, "Std.Prelude._Stop", "Std.Prelude.()")
+			T_100 := rt.Without(ctx, "Std.Prelude._Stop", "Std.Prelude.()")
 			item_332 := rt.Unbox[TP_a_0](T_99)
-			if test_331(ctx, item_332) {
+			if test_331(T_100, item_332) {
 				return T_98.O_stop(struct{}{})
 			} else {
 				return struct{}{}
 			}
 		})
 	})
-	if !T_102 {
+	if !T_103 {
 		return T_93.Value
 	}
-	result_333 := T_101
+	result_333 := T_102
 	_ = result_333
 	return false
 }
 
 func M_Foldable_0all[TP_a_0 any](ctx *rt.Ctx, dfoldable_335 *D_Foldable, TK_a_0 string, items_336 any, test_337 func(*rt.Ctx, TP_a_0) bool) bool {
-	return !dfoldable_335.M2(ctx, TK_a_0, items_336, func(ctx *rt.Ctx, T_103 any) bool {
-		item_338 := rt.Unbox[TP_a_0](T_103)
+	return !dfoldable_335.M2(ctx, TK_a_0, items_336, func(ctx *rt.Ctx, T_104 any) bool {
+		item_338 := rt.Unbox[TP_a_0](T_104)
 		return !test_337(ctx, item_338)
 	})
 }
 
 func M_Foldable_0find[TP_a_0 any](ctx *rt.Ctx, dfoldable_339 *D_Foldable, TK_a_0 string, items_340 any, test_341 func(*rt.Ctx, TP_a_0) bool) A_Option[TP_a_0] {
-	T_111 := &rt.Framed[A_Option[TP_a_0], H___Stop[TP_a_0]]{}
-	T_104 := &T_111.Frame
-	T_105 := T_104.Enter()
-	T_107 := &T_111.Handler
-	*T_107 = H___Stop[TP_a_0]{
+	T_113 := &rt.Framed[A_Option[TP_a_0], H___Stop[TP_a_0]]{}
+	T_105 := &T_113.Frame
+	T_106 := T_105.Enter()
+	T_108 := &T_113.Handler
+	*T_108 = H___Stop[TP_a_0]{
 		O_stop: func(item_344 TP_a_0) struct{} {
-			return rt.Abort[struct{}](T_104, A_Option[TP_a_0]{Tag: 1, Some_0: item_344})
+			return rt.Abort[struct{}](T_105, A_Option[TP_a_0]{Tag: 1, Some_0: item_344})
 		},
-		S: T_105.Shared(nil),
+		S: T_106.Shared(nil),
 	}
-	T_112, T_113 := rt.Handle(T_104, func() struct{} {
-		T_108 := rt.Push(ctx, "Std.Prelude._Stop", TK_a_0, T_107)
-		return dfoldable_339.M1(T_108, TK_a_0, items_340, func(ctx *rt.Ctx, T_110 any) struct{} {
-			T_109 := rt.Get[*H___Stop[TP_a_0]](ctx, "Std.Prelude._Stop", TK_a_0)
-			item_342 := rt.Unbox[TP_a_0](T_110)
-			if test_341(ctx, item_342) {
-				return T_109.O_stop(item_342)
+	T_114, T_115 := rt.Handle(T_105, func() struct{} {
+		T_109 := rt.Push(ctx, "Std.Prelude._Stop", TK_a_0, T_108)
+		return dfoldable_339.M1(T_109, TK_a_0, items_340, func(ctx *rt.Ctx, T_111 any) struct{} {
+			T_110 := rt.Get[*H___Stop[TP_a_0]](ctx, "Std.Prelude._Stop", TK_a_0)
+			T_112 := rt.Without(ctx, "Std.Prelude._Stop", TK_a_0)
+			item_342 := rt.Unbox[TP_a_0](T_111)
+			if test_341(T_112, item_342) {
+				return T_110.O_stop(item_342)
 			} else {
 				return struct{}{}
 			}
 		})
 	})
-	if !T_113 {
-		return T_104.Value
+	if !T_115 {
+		return T_105.Value
 	}
-	result_343 := T_112
+	result_343 := T_114
 	_ = result_343
 	return A_Option[TP_a_0]{Tag: 0}
 }
 
 func M_Foldable_0sum[TP_a_0 any](dfoldable_345 *D_Foldable, dnum_346 *D_Num[TP_a_0], TK_a_0 string, items_347 any) TP_a_0 {
-	return rt.Unbox[TP_a_0](dfoldable_345.M0(nil, TK_a_0, items_347, any(dnum_346.M5(int64(0))), func(ctx *rt.Ctx, T_114 any, T_115 any) any {
-		total_348 := rt.Unbox[TP_a_0](T_114)
-		item_349 := rt.Unbox[TP_a_0](T_115)
+	return rt.Unbox[TP_a_0](dfoldable_345.M0(nil, TK_a_0, items_347, any(dnum_346.M5(int64(0))), func(ctx *rt.Ctx, T_116 any, T_117 any) any {
+		total_348 := rt.Unbox[TP_a_0](T_116)
+		item_349 := rt.Unbox[TP_a_0](T_117)
 		return any(dnum_346.M0(total_348, item_349))
 	}))
 }
@@ -3563,13 +3565,13 @@ func I_Std_Prelude_0Ord_0Std_Prelude_0Bool_0max(p0 bool, p1 bool) bool {
 }
 
 func I_Std_Prelude_0Hash_0Std_Prelude_0Bool_0hash(value_604 bool, seed_605 int64) int64 {
-	var T_116 int64
+	var T_118 int64
 	if value_604 {
-		T_116 = int64(1)
+		T_118 = int64(1)
 	} else {
-		T_116 = int64(0)
+		T_118 = int64(0)
 	}
-	return rt.N_Std_Prelude__intHash(T_116, seed_605)
+	return rt.N_Std_Prelude__intHash(T_118, seed_605)
 }
 
 func I_Std_Prelude_0Show_0Std_Prelude_0Bool_0show(value_606 bool) string {
@@ -3633,9 +3635,9 @@ func I_Std_Prelude_0Textual_0Std_Prelude_0String_0format(value_615 string) strin
 }
 
 func I_Std_Prelude_0Textual_0Std_Prelude_0Char_0parse(text_616 string) A_Option[rt.Char] {
-	T_117 := rt.N_Std_Prelude__characters(text_616)
-	if len(T_117) == 1 {
-		character_617 := T_117[0]
+	T_119 := rt.N_Std_Prelude__characters(text_616)
+	if len(T_119) == 1 {
+		character_617 := T_119[0]
 		return A_Option[rt.Char]{Tag: 1, Some_0: character_617}
 	}
 	return A_Option[rt.Char]{Tag: 0}
@@ -3769,24 +3771,24 @@ func I_Std_Prelude_0Eq_0Std_Prelude_0Variants_0neq[TP_label_0, TP_cases_0 any](d
 
 func I_Std_Prelude_0Eq_0Std_Prelude_0Case_0eq[TP_label_0, TP_fields_0, TP_rest_0 any](deq_651 *D_Eq[TP_fields_0], deq_652 *D_Eq[TP_rest_0], left_653 A_Case[TP_label_0], right_654 A_Case[TP_label_0]) bool {
 	if left_653.Tag == 0 {
-		T_118 := rt.Unbox[TP_fields_0](left_653.IsCase_0)
-		_ = T_118
+		T_120 := rt.Unbox[TP_fields_0](left_653.IsCase_0)
+		_ = T_120
 		if right_654.Tag == 0 {
-			T_119 := rt.Unbox[TP_fields_0](right_654.IsCase_0)
-			_ = T_119
-			x_655 := T_118
-			y_656 := T_119
+			T_121 := rt.Unbox[TP_fields_0](right_654.IsCase_0)
+			_ = T_121
+			x_655 := T_120
+			y_656 := T_121
 			return deq_651.M0(x_655, y_656)
 		}
 		return false
 	}
-	T_120 := rt.Unbox[TP_rest_0](left_653.OtherCase_0)
-	_ = T_120
+	T_122 := rt.Unbox[TP_rest_0](left_653.OtherCase_0)
+	_ = T_122
 	if right_654.Tag == 1 {
-		T_121 := rt.Unbox[TP_rest_0](right_654.OtherCase_0)
-		_ = T_121
-		x_657 := T_120
-		y_658 := T_121
+		T_123 := rt.Unbox[TP_rest_0](right_654.OtherCase_0)
+		_ = T_123
+		x_657 := T_122
+		y_658 := T_123
 		return deq_652.M0(x_657, y_658)
 	}
 	return false
@@ -3920,24 +3922,24 @@ func I_Std_Prelude_0Ord_0Std_Prelude_0Variants_0max[TP_label_0, TP_cases_0 any](
 
 func I_Std_Prelude_0Ord_0Std_Prelude_0Case_0compare[TP_label_0, TP_fields_0, TP_rest_0 any](dord_673 *D_Ord[TP_fields_0], dord_674 *D_Ord[TP_rest_0], left_675 A_Case[TP_label_0], right_676 A_Case[TP_label_0]) A_Ordering {
 	if left_675.Tag == 0 {
-		T_122 := rt.Unbox[TP_fields_0](left_675.IsCase_0)
-		_ = T_122
+		T_124 := rt.Unbox[TP_fields_0](left_675.IsCase_0)
+		_ = T_124
 		if right_676.Tag == 0 {
-			T_123 := rt.Unbox[TP_fields_0](right_676.IsCase_0)
-			_ = T_123
-			x_677 := T_122
-			y_678 := T_123
+			T_125 := rt.Unbox[TP_fields_0](right_676.IsCase_0)
+			_ = T_125
+			x_677 := T_124
+			y_678 := T_125
 			return dord_673.M0(x_677, y_678)
 		}
 		return A_Ordering(0)
 	}
-	T_124 := rt.Unbox[TP_rest_0](left_675.OtherCase_0)
-	_ = T_124
+	T_126 := rt.Unbox[TP_rest_0](left_675.OtherCase_0)
+	_ = T_126
 	if right_676.Tag == 1 {
-		T_125 := rt.Unbox[TP_rest_0](right_676.OtherCase_0)
-		_ = T_125
-		x_679 := T_124
-		y_680 := T_125
+		T_127 := rt.Unbox[TP_rest_0](right_676.OtherCase_0)
+		_ = T_127
+		x_679 := T_126
+		y_680 := T_127
 		return dord_674.M0(x_679, y_680)
 	}
 	return A_Ordering(2)
@@ -4013,14 +4015,14 @@ func I_Std_Prelude_0Hash_0Std_Prelude_0Variants_0hash[TP_label_0, TP_cases_0 any
 
 func I_Std_Prelude_0__HashCases_0Std_Prelude_0Case_0hashCase[TP_label_0, TP_fields_0, TP_rest_0 any](dhash_695 *D_Hash[TP_fields_0], d__hashcases_696 *D___HashCases[TP_rest_0], value_697 A_Case[TP_label_0], number_698 int64, seed_699 int64) int64 {
 	if value_697.Tag == 0 {
-		T_126 := rt.Unbox[TP_fields_0](value_697.IsCase_0)
-		_ = T_126
-		fields_700 := T_126
+		T_128 := rt.Unbox[TP_fields_0](value_697.IsCase_0)
+		_ = T_128
+		fields_700 := T_128
 		return dhash_695.M0(fields_700, rt.N_Std_Prelude__intHash(number_698, seed_699))
 	}
-	T_127 := rt.Unbox[TP_rest_0](value_697.OtherCase_0)
-	_ = T_127
-	rest_701 := T_127
+	T_129 := rt.Unbox[TP_rest_0](value_697.OtherCase_0)
+	_ = T_129
+	rest_701 := T_129
 	return d__hashcases_696.M0(rest_701, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(number_698, int64(1)), seed_699)
 }
 
@@ -4039,15 +4041,15 @@ func I_Std_Prelude_0Show_0Std_Prelude_0Variants_0show[TP_label_0, TP_cases_0 any
 
 func I_Std_Prelude_0Show_0Std_Prelude_0Case_0show[TP_label_0, TP_fields_0, TP_rest_0 any](dknown_711 *D_Known[TP_label_0], dshow_712 *D_Show[TP_rest_0], d__showfields_713 *D___ShowFields[TP_fields_0], value_714 A_Case[TP_label_0]) string {
 	if value_714.Tag == 0 {
-		T_128 := rt.Unbox[TP_fields_0](value_714.IsCase_0)
-		_ = T_128
-		fields_715 := T_128
+		T_130 := rt.Unbox[TP_fields_0](value_714.IsCase_0)
+		_ = T_130
+		fields_715 := T_130
 		label_716 := dknown_711.M0()
 		return V___showProduct[TP_fields_0, TP_label_0](d__showfields_713, label_716, fields_715)
 	}
-	T_129 := rt.Unbox[TP_rest_0](value_714.OtherCase_0)
-	_ = T_129
-	rest_717 := T_129
+	T_131 := rt.Unbox[TP_rest_0](value_714.OtherCase_0)
+	_ = T_131
+	rest_717 := T_131
 	return dshow_712.M0(rest_717)
 }
 
@@ -4184,7 +4186,7 @@ func I_Std_Prelude_0Foldable_0Std_Prelude_0Option_0fold[TP_a_0, TP_b_0 any](ctx 
 }
 
 func I_Std_Prelude_0Foldable_0Std_Prelude_0Option_0forEach[TP_a_0 any](ctx *rt.Ctx, p0 A_Option[TP_a_0], p1 func(*rt.Ctx, TP_a_0) struct{}) struct{} {
-	return M_Foldable_0forEach[TP_a_0](ctx, I_Std_Prelude_0Foldable_0Std_Prelude_0Option, "?I:Std.Prelude.Foldable@Std.Prelude.Option#forEach.a_0", any(B_Option[TP_a_0, any](p0, func(T_130 TP_a_0) any { return any(T_130) }, func(T_131 any) TP_a_0 { return rt.Unbox[TP_a_0](T_131) })), p1)
+	return M_Foldable_0forEach[TP_a_0](ctx, I_Std_Prelude_0Foldable_0Std_Prelude_0Option, "?I:Std.Prelude.Foldable@Std.Prelude.Option#forEach.a_0", any(B_Option[TP_a_0, any](p0, func(T_132 TP_a_0) any { return any(T_132) }, func(T_133 any) TP_a_0 { return rt.Unbox[TP_a_0](T_133) })), p1)
 }
 
 func I_Std_Prelude_0Foldable_0Std_Prelude_0Option_0any[TP_a_0 any](ctx *rt.Ctx, items_760 A_Option[TP_a_0], test_761 func(*rt.Ctx, TP_a_0) bool) bool {
@@ -4216,14 +4218,14 @@ func I_Std_Prelude_0Foldable_0Std_Prelude_0Option_0find[TP_a_0 any](ctx *rt.Ctx,
 }
 
 func I_Std_Prelude_0Foldable_0Std_Prelude_0Option_0sum[TP_a_0 any](dict_0 *D_Num[TP_a_0], p0 A_Option[TP_a_0]) TP_a_0 {
-	return M_Foldable_0sum[TP_a_0](I_Std_Prelude_0Foldable_0Std_Prelude_0Option, dict_0, "?I:Std.Prelude.Foldable@Std.Prelude.Option#sum.a_0", any(B_Option[TP_a_0, any](p0, func(T_132 TP_a_0) any { return any(T_132) }, func(T_133 any) TP_a_0 { return rt.Unbox[TP_a_0](T_133) })))
+	return M_Foldable_0sum[TP_a_0](I_Std_Prelude_0Foldable_0Std_Prelude_0Option, dict_0, "?I:Std.Prelude.Foldable@Std.Prelude.Option#sum.a_0", any(B_Option[TP_a_0, any](p0, func(T_134 TP_a_0) any { return any(T_134) }, func(T_135 any) TP_a_0 { return rt.Unbox[TP_a_0](T_135) })))
 }
 
 func I_Std_Prelude_0Traversable_0Std_Prelude_0Option_0traverse[TP_a_0, TP_b_0 any](ctx *rt.Ctx, dapplicative_769 *D_Applicative, TK_b_0 string, items_770 A_Option[TP_a_0], change_771 func(*rt.Ctx, TP_a_0) any) any {
 	if items_770.Tag == 1 {
 		x_772 := items_770.Some_0
-		return dapplicative_769.S0.M0(nil, TK_b_0, "Std.Prelude.Option("+TK_b_0+")", change_771(ctx, x_772), func(ctx *rt.Ctx, T_134 any) any {
-			y_773 := rt.Unbox[TP_b_0](T_134)
+		return dapplicative_769.S0.M0(nil, TK_b_0, "Std.Prelude.Option("+TK_b_0+")", change_771(ctx, x_772), func(ctx *rt.Ctx, T_136 any) any {
+			y_773 := rt.Unbox[TP_b_0](T_136)
 			return any(A_Option[TP_b_0]{Tag: 1, Some_0: y_773})
 		})
 	}
@@ -4571,7 +4573,7 @@ func I_Std_Prelude_0Foldable_0Std_Prelude_0Array_0fold[TP_a_0, TP_b_0 any](ctx *
 }
 
 func I_Std_Prelude_0Foldable_0Std_Prelude_0Array_0forEach[TP_a_0 any](ctx *rt.Ctx, p0 []TP_a_0, p1 func(*rt.Ctx, TP_a_0) struct{}) struct{} {
-	return M_Foldable_0forEach[TP_a_0](ctx, I_Std_Prelude_0Foldable_0Std_Prelude_0Array, "?I:Std.Prelude.Foldable@Std.Prelude.Array#forEach.a_0", any(rt.MapSlice(p0, func(T_135 TP_a_0) any { return any(T_135) })), p1)
+	return M_Foldable_0forEach[TP_a_0](ctx, I_Std_Prelude_0Foldable_0Std_Prelude_0Array, "?I:Std.Prelude.Foldable@Std.Prelude.Array#forEach.a_0", any(rt.MapSlice(p0, func(T_137 TP_a_0) any { return any(T_137) })), p1)
 }
 
 func I_Std_Prelude_0Foldable_0Std_Prelude_0Array_0any[TP_a_0 any](ctx *rt.Ctx, items_871 []TP_a_0, test_872 func(*rt.Ctx, TP_a_0) bool) bool {
@@ -4589,7 +4591,7 @@ func I_Std_Prelude_0Foldable_0Std_Prelude_0Array_0find[TP_a_0 any](ctx *rt.Ctx, 
 }
 
 func I_Std_Prelude_0Foldable_0Std_Prelude_0Array_0sum[TP_a_0 any](dict_0 *D_Num[TP_a_0], p0 []TP_a_0) TP_a_0 {
-	return M_Foldable_0sum[TP_a_0](I_Std_Prelude_0Foldable_0Std_Prelude_0Array, dict_0, "?I:Std.Prelude.Foldable@Std.Prelude.Array#sum.a_0", any(rt.MapSlice(p0, func(T_137 TP_a_0) any { return any(T_137) })))
+	return M_Foldable_0sum[TP_a_0](I_Std_Prelude_0Foldable_0Std_Prelude_0Array, dict_0, "?I:Std.Prelude.Foldable@Std.Prelude.Array#sum.a_0", any(rt.MapSlice(p0, func(T_139 TP_a_0) any { return any(T_139) })))
 }
 
 func I_Std_Prelude_0Traversable_0Std_Prelude_0Array_0traverse[TP_a_0, TP_b_0 any](ctx *rt.Ctx, dapplicative_878 *D_Applicative, TK_b_0 string, items_879 []TP_a_0, change_880 func(*rt.Ctx, TP_a_0) any) any {
@@ -4609,36 +4611,36 @@ func V_fail[TP_e_0, TP_a_0 any](TH_0 *H_Fail[TP_e_0], TK_e_0 string, error_1 TP_
 }
 
 func V_try[TP_a_0, TP_e_0 any](ctx *rt.Ctx, TK_e_0 string, action_2 func(*rt.Ctx) TP_a_0) A_Result[TP_e_0, TP_a_0] {
-	T_145 := &rt.Framed[A_Result[TP_e_0, TP_a_0], H_Fail[TP_e_0]]{}
-	T_140 := &T_145.Frame
-	T_141 := T_140.Enter()
-	T_143 := &T_145.Handler
-	*T_143 = H_Fail[TP_e_0]{
+	T_147 := &rt.Framed[A_Result[TP_e_0, TP_a_0], H_Fail[TP_e_0]]{}
+	T_142 := &T_147.Frame
+	T_143 := T_142.Enter()
+	T_145 := &T_147.Handler
+	*T_145 = H_Fail[TP_e_0]{
 		O_raise: func(error_5 TP_e_0) any {
-			return rt.Abort[any](T_140, A_Result[TP_e_0, TP_a_0]{Tag: 0, Err_0: error_5})
+			return rt.Abort[any](T_142, A_Result[TP_e_0, TP_a_0]{Tag: 0, Err_0: error_5})
 		},
-		S: T_141.Shared(nil),
+		S: T_143.Shared(nil),
 	}
-	T_146, T_147 := rt.Handle(T_140, func() TP_a_0 {
-		T_144 := rt.Push(ctx, "Std.Prelude.Fail", TK_e_0, T_143)
-		return action_2(T_144)
+	T_148, T_149 := rt.Handle(T_142, func() TP_a_0 {
+		T_146 := rt.Push(ctx, "Std.Prelude.Fail", TK_e_0, T_145)
+		return action_2(T_146)
 	})
-	if !T_147 {
-		return T_140.Value
+	if !T_149 {
+		return T_142.Value
 	}
-	result_3 := T_146
+	result_3 := T_148
 	value_4 := result_3
 	return A_Result[TP_e_0, TP_a_0]{Tag: 1, Ok_0: value_4}
 }
 
 func V_mapError[TP_f_0, TP_e_0, TP_a_0 any](TH_0 *H_Fail[TP_f_0], ctx *rt.Ctx, TK_f_0 string, TK_e_0 string, change_6 func(TP_e_0) TP_f_0, action_7 func(*rt.Ctx) TP_a_0) TP_a_0 {
-	T_148 := rt.Push(ctx, "Std.Prelude.Fail", TK_f_0, TH_0)
-	T_149 := V_try[TP_a_0, TP_e_0](T_148, TK_e_0, action_7)
-	if T_149.Tag == 1 {
-		value_8 := T_149.Ok_0
+	T_150 := rt.Push(ctx, "Std.Prelude.Fail", TK_f_0, TH_0)
+	T_151 := V_try[TP_a_0, TP_e_0](T_150, TK_e_0, action_7)
+	if T_151.Tag == 1 {
+		value_8 := T_151.Ok_0
 		return value_8
 	}
-	error_9 := T_149.Err_0
+	error_9 := T_151.Err_0
 	return V_fail[TP_f_0, TP_a_0](TH_0, TK_f_0, change_6(error_9))
 }
 
@@ -4725,9 +4727,9 @@ func V___read[TP_a_0 any](parsed_260 struct {
 }
 
 func V___within[TP_a_0 any](text_263 string, least_264 int64, most_265 int64, small_266 func(int64) TP_a_0) A_Option[TP_a_0] {
-	T_151 := V___read[int64](rt.N_Std_Prelude__parseInt(text_263))
-	if T_151.Tag == 1 {
-		number_267 := T_151.Some_0
+	T_153 := V___read[int64](rt.N_Std_Prelude__parseInt(text_263))
+	if T_153.Tag == 1 {
+		number_267 := T_153.Some_0
 		if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(number_267, least_264) && I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le(number_267, most_265) {
 			return A_Option[TP_a_0]{Tag: 1, Some_0: small_266(number_267)}
 		}
@@ -4742,55 +4744,55 @@ func V___showProduct[TP_fields_0, TP_label_0 any](d__showfields_273 *D___ShowFie
 	return I_Std_Prelude_0Append_0Std_Prelude_0String_0append(label_274.F_name, I_Std_Prelude_0Append_0Std_Prelude_0String_0append("(", I_Std_Prelude_0Append_0Std_Prelude_0String_0append(d__showfields_273.M0(fields_275, ""), ")")))
 }
 
-func V___arrayEqFrom[TP_a_0 any](deq_276 *D_Eq[TP_a_0], T_152 []TP_a_0, T_153 []TP_a_0, T_154 int64) bool {
+func V___arrayEqFrom[TP_a_0 any](deq_276 *D_Eq[TP_a_0], T_154 []TP_a_0, T_155 []TP_a_0, T_156 int64) bool {
 	for {
-		left_277, right_278, index_279 := T_152, T_153, T_154
+		left_277, right_278, index_279 := T_154, T_155, T_156
 		if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(index_279, rt.N_Std_Prelude__arrayLength[TP_a_0](left_277)) {
 			return true
 		} else {
 			if !deq_276.M0(rt.N_Std_Prelude__arrayAt[TP_a_0](left_277, index_279), rt.N_Std_Prelude__arrayAt[TP_a_0](right_278, index_279)) {
 				return false
 			}
-			T_152, T_153, T_154 = left_277, right_278, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_279, int64(1))
+			T_154, T_155, T_156 = left_277, right_278, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_279, int64(1))
 			continue
 		}
 	}
 }
 
-func V___arrayCompareFrom[TP_a_0 any](dord_280 *D_Ord[TP_a_0], T_155 []TP_a_0, T_156 []TP_a_0, T_157 int64) A_Ordering {
+func V___arrayCompareFrom[TP_a_0 any](dord_280 *D_Ord[TP_a_0], T_157 []TP_a_0, T_158 []TP_a_0, T_159 int64) A_Ordering {
 	for {
-		left_281, right_282, index_283 := T_155, T_156, T_157
+		left_281, right_282, index_283 := T_157, T_158, T_159
 		if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(index_283, rt.N_Std_Prelude__arrayLength[TP_a_0](left_281)) || I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(index_283, rt.N_Std_Prelude__arrayLength[TP_a_0](right_282)) {
 			return I_Std_Prelude_0Ord_0Std_Prelude_0Int_0compare(rt.N_Std_Prelude__arrayLength[TP_a_0](left_281), rt.N_Std_Prelude__arrayLength[TP_a_0](right_282))
 		} else {
-			T_158 := dord_280.M0(rt.N_Std_Prelude__arrayAt[TP_a_0](left_281, index_283), rt.N_Std_Prelude__arrayAt[TP_a_0](right_282, index_283))
-			if T_158 == 1 {
-				T_155, T_156, T_157 = left_281, right_282, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_283, int64(1))
+			T_160 := dord_280.M0(rt.N_Std_Prelude__arrayAt[TP_a_0](left_281, index_283), rt.N_Std_Prelude__arrayAt[TP_a_0](right_282, index_283))
+			if T_160 == 1 {
+				T_157, T_158, T_159 = left_281, right_282, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_283, int64(1))
 				continue
 			}
-			order_284 := T_158
+			order_284 := T_160
 			return order_284
 		}
 	}
 }
 
-func V___arrayAnyFrom[TP_a_0 any](ctx *rt.Ctx, T_159 []TP_a_0, T_160 int64, T_161 func(*rt.Ctx, TP_a_0) bool) bool {
+func V___arrayAnyFrom[TP_a_0 any](ctx *rt.Ctx, T_161 []TP_a_0, T_162 int64, T_163 func(*rt.Ctx, TP_a_0) bool) bool {
 	for {
-		items_285, index_286, test_287 := T_159, T_160, T_161
+		items_285, index_286, test_287 := T_161, T_162, T_163
 		if !I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(index_286, rt.N_Std_Prelude__arrayLength[TP_a_0](items_285)) {
 			return false
 		}
 		if test_287(ctx, rt.N_Std_Prelude__arrayAt[TP_a_0](items_285, index_286)) {
 			return true
 		}
-		T_159, T_160, T_161 = items_285, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_286, int64(1)), test_287
+		T_161, T_162, T_163 = items_285, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_286, int64(1)), test_287
 		continue
 	}
 }
 
-func V___arrayFindFrom[TP_a_0 any](ctx *rt.Ctx, T_162 []TP_a_0, T_163 int64, T_164 func(*rt.Ctx, TP_a_0) bool) A_Option[TP_a_0] {
+func V___arrayFindFrom[TP_a_0 any](ctx *rt.Ctx, T_164 []TP_a_0, T_165 int64, T_166 func(*rt.Ctx, TP_a_0) bool) A_Option[TP_a_0] {
 	for {
-		items_288, index_289, test_290 := T_162, T_163, T_164
+		items_288, index_289, test_290 := T_164, T_165, T_166
 		if I_Std_Prelude_0Ord_0Std_Prelude_0Int_0ge(index_289, rt.N_Std_Prelude__arrayLength[TP_a_0](items_288)) {
 			return A_Option[TP_a_0]{Tag: 0}
 		} else {
@@ -4798,7 +4800,7 @@ func V___arrayFindFrom[TP_a_0 any](ctx *rt.Ctx, T_162 []TP_a_0, T_163 int64, T_1
 			if test_290(ctx, item_291) {
 				return A_Option[TP_a_0]{Tag: 1, Some_0: item_291}
 			} else {
-				T_162, T_163, T_164 = items_288, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_289, int64(1)), test_290
+				T_164, T_165, T_166 = items_288, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(index_289, int64(1)), test_290
 				continue
 			}
 		}
@@ -4807,16 +4809,16 @@ func V___arrayFindFrom[TP_a_0 any](ctx *rt.Ctx, T_162 []TP_a_0, T_163 int64, T_1
 
 func V___arrayTraverse[TP_a_0, TP_b_0 any](ctx *rt.Ctx, dapplicative_292 *D_Applicative, TK_b_0 string, items_293 []TP_a_0, start_294 int64, end_295 int64, change_296 func(*rt.Ctx, TP_a_0) any) any {
 	if I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(end_295, start_294), int64(1)) {
-		return dapplicative_292.S0.M0(nil, TK_b_0, "Std.Prelude.Array("+TK_b_0+")", change_296(ctx, rt.N_Std_Prelude__arrayAt[TP_a_0](items_293, start_294)), func(ctx *rt.Ctx, T_165 any) any {
-			item_297 := rt.Unbox[TP_b_0](T_165)
+		return dapplicative_292.S0.M0(nil, TK_b_0, "Std.Prelude.Array("+TK_b_0+")", change_296(ctx, rt.N_Std_Prelude__arrayAt[TP_a_0](items_293, start_294)), func(ctx *rt.Ctx, T_167 any) any {
+			item_297 := rt.Unbox[TP_b_0](T_167)
 			return any([]TP_b_0{item_297})
 		})
 	} else {
 		middle_298 := I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(start_294, I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(end_295, start_294), int64(2)))
 		left_299 := V___arrayTraverse[TP_a_0, TP_b_0](ctx, dapplicative_292, TK_b_0, items_293, start_294, middle_298, change_296)
 		right_300 := V___arrayTraverse[TP_a_0, TP_b_0](ctx, dapplicative_292, TK_b_0, items_293, middle_298, end_295, change_296)
-		return dapplicative_292.M1(nil, "", "Std.Prelude.Array("+TK_b_0+")", "Std.Prelude.Array("+TK_b_0+")", dapplicative_292.S0.M0(nil, "Std.Prelude.Array("+TK_b_0+")", "fn[](Std.Prelude.Array("+TK_b_0+"))Std.Prelude.Array("+TK_b_0+")", left_299, func(ctx *rt.Ctx, T_166 any) any {
-			first_301 := rt.Unbox[[]TP_b_0](T_166)
+		return dapplicative_292.M1(nil, "", "Std.Prelude.Array("+TK_b_0+")", "Std.Prelude.Array("+TK_b_0+")", dapplicative_292.S0.M0(nil, "Std.Prelude.Array("+TK_b_0+")", "fn[](Std.Prelude.Array("+TK_b_0+"))Std.Prelude.Array("+TK_b_0+")", left_299, func(ctx *rt.Ctx, T_168 any) any {
+			first_301 := rt.Unbox[[]TP_b_0](T_168)
 			return any(func(second_302 []TP_b_0) []TP_b_0 {
 				return I_Std_Prelude_0Append_0Std_Prelude_0Array_0append[TP_b_0](first_301, second_302)
 			})

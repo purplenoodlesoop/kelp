@@ -131,3 +131,23 @@ growingArrays[Test]() {
   }
   Test.assertEqual(9, n)
 }
+
+effect Ask {
+  Int ask(Int x)
+}
+
+// Calls itself with one more effect in front of r each time.
+Int nest[r](Int n, Int fn[r]() f) {
+  if n == 0 {
+    f()
+  } else {
+    match nest(n - 1, () -> f() + Ask.ask(n)) {
+      Ask.ask(x) -> x * 100
+    }
+  }
+}
+
+growingEffects[Test]() {
+  Test.assertEqual(100, nest(1, () -> 0))
+  Test.assertEqual(600, nest(3, () -> 0))
+}

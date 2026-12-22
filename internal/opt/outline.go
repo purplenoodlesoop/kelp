@@ -47,24 +47,51 @@ func (r *reducer) fallback(h *handlerVal) {
 
 // atHand requires the residual code at c to have the handler that c's
 // operations of the label reach.
-func (r *reducer) atHand(c *ctx, label types.Type) {
-	k := typeKey(label)
-	e := c.ev[k]
-	switch {
-	case e == nil:
-		fail("no handler for %s", types.TypeString(label))
-	case e.static != nil:
-		r.fallback(e.static)
-	case c.scope[k] != e.dyn:
-		// The arm of a known handler runs where another handler of the same
-		// effect is in between.
-		r.fallback(c.clause)
+func (r *reducer) atHand(c *ctx, label types.Type) { r.manyAtHand(c, need{label, 1}) }
+
+// need is how many handlers of a label some code takes, the nearest first.
+type need struct {
+	label types.Type
+	count int
+}
+
+// needs counts the labels of a row.
+func needs(row types.Type) []need {
+	var out []need
+	for _, l := range labelsOf(row) { // equal ones stand together
+		if n := len(out); n > 0 && typeKey(out[n-1].label) == typeKey(l) {
+			out[n-1].count++
+			continue
+		}
+		out = append(out, need{l, 1})
+	}
+	return out
+}
+
+func (r *reducer) manyAtHand(c *ctx, n need) {
+	k := typeKey(n.label)
+	e, scope := c.ev[k], c.scope[k]
+	missing := false
+	for i := range n.count {
+		switch {
+		case e == nil:
+			fail("no handler for %s", types.TypeString(n.label))
+		case e.static != nil:
+			r.fallback(e.static)
+			missing = true
+		case missing: // the others follow it, once it is there
+		case i >= len(scope) || scope[i] != e.dyn:
+			// The arm of a known handler runs where another handler of the same
+			// effect is in between.
+			r.fallback(c.clause)
+		}
+		e = e.next
 	}
 }
 
 func (r *reducer) allAtHand(c *ctx, row types.Type) {
-	for _, l := range labelsOf(row) {
-		r.atHand(c, l)
+	for _, n := range needs(row) {
+		r.manyAtHand(c, n)
 	}
 }
 
@@ -222,10 +249,10 @@ type remap struct {
 	key    strings.Builder
 	params []*core.Var
 	args   []core.Expr
-	places map[*core.Var]int // of residual variables among the parameters
-	dyn    map[string]*evid  // handlers that the copy takes, as they are at the call
-	labels []types.Type      // theirs, in order
-	given  map[string]int    // their numbers in the copy
+	places map[*core.Var]int  // of residual variables among the parameters
+	dyn    map[string][]*evid // handlers that the copy takes, as they are at the call, nearest first
+	labels []types.Type       // theirs, in order
+	given  map[string][]int   // their numbers in the copy
 	hands  map[*handlerVal]*handlerVal
 	outer  []*handlerVal // the handlers of fn.conv as they are at the call
 	stack  []any
@@ -313,13 +340,25 @@ func (m *remap) context(c *ctx, free []*core.Var, bodies []core.Expr, self *core
 	return n
 }
 
-// evidence moves the handler that c's operations of the label reach.
-func (m *remap) evidence(c *ctx, label types.Type) *evid {
-	k := typeKey(label)
-	e := c.ev[k]
-	if e == nil {
-		fail("no handler for %s for a copy", types.TypeString(label))
+// evidence moves the handlers of a label that c has.
+func (m *remap) evidence(c *ctx, n need) *evid {
+	e := c.ev[typeKey(n.label)]
+	var all []*evid
+	for range n.count {
+		if e == nil {
+			fail("no handler for %s for a copy", types.TypeString(n.label))
+		}
+		all = append(all, m.oneEvidence(e, n.label))
+		e = e.next
 	}
+	for i := len(all) - 1; i > 0; i-- {
+		all[i-1].next = all[i]
+	}
+	return all[0]
+}
+
+func (m *remap) oneEvidence(e *evid, label types.Type) *evid {
+	k := typeKey(label)
 	if e.static != nil {
 		m.key.WriteString("!" + k + ":")
 		h := m.handler(e.static)
@@ -328,19 +367,22 @@ func (m *remap) evidence(c *ctx, label types.Type) *evid {
 		}
 		return &evid{label: label, static: h}
 	}
-	m.key.WriteString("?")
-	if old := m.dyn[k]; old == nil {
-		m.dyn[k] = e
-		m.labels = append(m.labels, label)
-		m.r.ids.handles++
-		m.given[k] = m.r.ids.handles
-		if m.from.scope[k] != e.dyn {
+	at := slices.IndexFunc(m.dyn[k], func(old *evid) bool { return old.dyn == e.dyn })
+	if at < 0 {
+		// The copy gets the handlers that the caller has at hand, in their order,
+		// so also those that stand before this one.
+		scope := m.from.scope[k]
+		if at = slices.Index(scope, e.dyn); at < 0 {
 			m.r.fallback(m.from.clause)
+			return &evid{label: label, dyn: e.dyn}
 		}
-	} else if old.dyn != e.dyn {
-		m.r.fallback(m.from.clause)
+		for _, dyn := range scope[len(m.dyn[k]) : at+1] {
+			m.r.ids.handles++
+			m.dyn[k], m.given[k], m.labels = append(m.dyn[k], &evid{label: label, dyn: dyn}), append(m.given[k], m.r.ids.handles), append(m.labels, label)
+		}
 	}
-	return &evid{label: label, dyn: m.given[k]}
+	m.key.WriteString("?" + itoa(at))
+	return &evid{label: label, dyn: m.given[k][at]}
 }
 
 func (m *remap) handler(h *handlerVal) *handlerVal {
@@ -368,13 +410,13 @@ func (m *remap) handler(h *handlerVal) *handlerVal {
 		bodies = append(bodies, cl.Body)
 	}
 	n.ctx = m.context(h.ctx, free, bodies, nil)
-	need := m.r.performed(bodies, h.ctx)
-	if h.ctx.ev[asyncKey] != nil && !slices.ContainsFunc(need, func(l types.Type) bool { return typeKey(l) == asyncKey }) {
-		need = append(need, asyncLabel)
+	take := m.r.performed(bodies, h.ctx)
+	if h.ctx.ev[asyncKey] != nil && !slices.ContainsFunc(take, func(n need) bool { return typeKey(n.label) == asyncKey }) {
+		take = append(take, need{asyncLabel, 1})
 	}
-	for _, l := range need {
-		if h.ctx.ev[typeKey(l)] != nil {
-			n.ctx.ev[typeKey(l)] = m.evidence(h.ctx, l)
+	for _, t := range take {
+		if h.ctx.ev[typeKey(t.label)] != nil {
+			n.ctx.ev[typeKey(t.label)] = m.evidence(h.ctx, t)
 		}
 	}
 	m.key.WriteString("}")
@@ -391,7 +433,7 @@ func (m *remap) handler(h *handlerVal) *handlerVal {
 func (r *reducer) outline(x *core.Call, t *target, vs []*val, c *ctx, b *builder, k kont) {
 	r.ids.handles++
 	m := &remap{
-		r: r, from: c, b: b, fn: &fnState{catch: r.ids.handles}, places: map[*core.Var]int{}, dyn: map[string]*evid{}, given: map[string]int{},
+		r: r, from: c, b: b, fn: &fnState{catch: r.ids.handles}, places: map[*core.Var]int{}, dyn: map[string][]*evid{}, given: map[string][]int{},
 		hands: map[*handlerVal]*handlerVal{},
 	}
 	n := &ctx{}
@@ -418,15 +460,15 @@ func (r *reducer) outline(x *core.Call, t *target, vs []*val, c *ctx, b *builder
 		m.places = map[*core.Var]int{}
 		n = n.with(p, m.unknown(p.Name, vs[i]))
 	}
-	for _, l := range labelsOf(t.typ) {
-		k := typeKey(l)
-		if e := c.ev[k]; e != nil && e.static != nil {
-			known = true
+	for _, l := range needs(t.typ) {
+		k := typeKey(l.label)
+		for e := c.ev[k]; e != nil; e = e.next {
+			known = known || e.static != nil
 		}
 		n.ev[k] = m.evidence(c, l)
 	}
 	if t.clo != nil && c.ev[asyncKey] != nil && n.ev[asyncKey] == nil {
-		n.ev[asyncKey] = m.evidence(c, asyncLabel) // its loops check for cancellation
+		n.ev[asyncKey] = m.evidence(c, need{asyncLabel, 1}) // its loops check for cancellation
 	}
 	if r.again && len(m.key.String()) > 1<<16 {
 		return
@@ -592,7 +634,7 @@ func (r *reducer) handle(x *core.Handle, c *ctx, b *builder, k kont) {
 	}
 	for i, h := range x.Effects {
 		l := c.typ(effectLabel(h.Effect, h.TypeArgs))
-		n.ev[typeKey(l)] = &evid{label: l, static: &handlerVal{origin: x, index: i, ctx: c, aborts: handleAborts(x, i), fn: c.fn, k: k, wrap: id}}
+		n.ev[typeKey(l)] = &evid{label: l, static: &handlerVal{origin: x, index: i, ctx: c, aborts: handleAborts(x, i), fn: c.fn, k: k, wrap: id}, next: c.ev[typeKey(l)]}
 	}
 	cb := newBuilder(info)
 	if slices.ContainsFunc(x.Effects, func(h *core.Handler) bool { return handleAborts(x, slices.Index(x.Effects, h)) }) {
@@ -628,7 +670,7 @@ func (r *reducer) handleAsIs(x *core.Handle, c *ctx, b *builder, k kont) {
 	r.ids.handles++
 	y := &core.Handle{Info: core.Info{Span: c.span(x.Span), Type: rk.typ}, ID: r.ids.handles}
 	n := *c
-	n.fn, n.ev, n.scope = &fnState{}, map[string]*evid{}, map[string]int{}
+	n.fn, n.ev, n.scope = &fnState{}, map[string]*evid{}, map[string][]int{}
 	for l, e := range c.ev {
 		n.ev[l] = e
 	}
@@ -798,10 +840,10 @@ func goObject(o *types.GoObject, c *ctx) *types.GoObject {
 // it.
 func (r *reducer) givenToGo(c *ctx, t types.Type) {
 	for _, fn := range functionsIn(t) {
-		for _, l := range labelsOf(fn) {
+		for _, n := range needs(fn) {
 			// An error or a scope may come from the plan of the call instead.
-			if c.ev[typeKey(l)] != nil {
-				r.atHand(c, l)
+			if c.ev[typeKey(n.label)] != nil {
+				r.manyAtHand(c, n)
 			}
 		}
 	}
@@ -968,21 +1010,26 @@ func freeAborts(x core.Expr) []int {
 
 // performed lists the effects that code may need handlers for: those of its
 // operations and of the functions it calls.
-func (r *reducer) performed(xs []core.Expr, c *ctx) []types.Type {
-	var out []types.Type
-	seen := map[string]bool{}
+func (r *reducer) performed(xs []core.Expr, c *ctx) []need {
+	var out []need
+	at := map[string]int{}
 	add := func(l types.Type) {
-		if l = c.typ(l); !seen[typeKey(l)] {
-			seen[typeKey(l)] = true
-			out = append(out, l)
+		if l = c.typ(l); at[typeKey(l)] == 0 {
+			out = append(out, need{l, 1})
+			at[typeKey(l)] = len(out)
+		}
+	}
+	row := func(t types.Type) {
+		for _, n := range needs(c.typ(t)) {
+			add(n.label)
+			have := &out[at[typeKey(n.label)]-1]
+			have.count = max(have.count, n.count)
 		}
 	}
 	given := func(x core.Expr) {
 		if x != nil {
 			for _, fn := range functionsIn(core.TypeOf(x)) {
-				for _, l := range labelsOf(fn) {
-					add(l)
-				}
+				row(fn)
 			}
 		}
 	}
@@ -1008,9 +1055,7 @@ func (r *reducer) performed(xs []core.Expr, c *ctx) []types.Type {
 				if g, ok := x.Fn.(*core.Global); ok {
 					t = types.Subst(r.defs[g.Name].Scheme.Type, subst(r.defs[g.Name].Scheme.Vars, g.TypeArgs))
 				}
-				for _, l := range labelsOf(t) {
-					add(l)
-				}
+				row(t)
 			}
 		})
 	}
