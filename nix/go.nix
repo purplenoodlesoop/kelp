@@ -7,7 +7,8 @@
 let
   inherit (lib) fileset;
 
-  goSource = fileset.unions [
+  # What the compiler is built from; its tests are checks of their own.
+  goSource = fileset.difference (fileset.unions [
     ../go.mod
     ../go.sum
     ../embed.go
@@ -16,39 +17,7 @@ let
     ../rt
     ../std
     ../lib
-  ];
-
-  # Example projects and end-to-end cases are Kelp sources plus the files a
-  # Go module needs; generated output (_kelp, binaries) never enters the
-  # store.
-  kelpProjects =
-    let
-      # The corpus test has a check of its own.
-      cases = fileset.fileFilter (
-        file:
-        lib.any file.hasExt [
-          "kelp"
-          "json"
-          "mod"
-          "sum"
-          "go"
-          "facts"
-        ]
-      ) ../tests;
-    in
-    fileset.unions [
-      (fileset.difference cases ../tests/corpus)
-      (fileset.fileFilter (
-        file:
-        lib.any file.hasExt [
-          "kelp"
-          "mod"
-          "sum"
-          "go"
-        ]
-      ) ../examples)
-      ../examples/http/vendor
-    ];
+  ]) (fileset.fileFilter (file: lib.hasSuffix "_test.go" file.name) ../.);
 
   vendorHash = "sha256-/EMOJw54/i6fSfxTPheLarhDo7CK3YkSPENg8Wf7jtw=";
 
@@ -61,26 +30,16 @@ let
     };
     inherit vendorHash;
     subPackages = [ "cmd/kelp" ];
-    # What the compiler carries about Go's standard library, made with the Go
-    # that Kelp is pinned to.
     preBuild = ''
-      go run ./internal/goimport/stdgen
+      cp -f ${shipped} internal/goimport/stdcache/std.zip
+      ${goCache.use}
     '';
-    # Not in the step that fetches the modules, which would run it as well.
+    # Not in the step that fetches the modules.
     overrideModAttrs = _: { preBuild = ""; };
     env.CGO_ENABLED = "0";
-    env.KELP_SHIPPED = "required";
-    # The gate vets and tests every package, not only the subPackages that
-    # buildGoModule builds.
-    checkPhase = ''
-      runHook preCheck
-      go vet ./...
-      # Concurrent programs run under Go's race detector too, which must work
-      # here instead of being skipped.
-      KELP_REQUIRE_RACE=1 go test ./...
-      CGO_ENABLED=1 go test -race ./rt
-      runHook postCheck
-    '';
+    # The tests are checks of their own (nix/tests.nix), which run while what
+    # needs the compiler is built.
+    doCheck = false;
     meta.mainProgram = "kelp";
     # kelp.lib.buildProgram, for whoever holds the package.
     passthru.lib = { inherit buildProgram; };
@@ -134,45 +93,49 @@ let
         touch "$out"
       '';
 
-  # The end-to-end harness drives the compiler in-process, so it is a Go
-  # test of this module; kept apart from the package so that editing an
-  # example or a case does not rebuild the compiler. The examples carry
-  # their own Go dependencies in vendor/, so it runs offline.
-  e2e = pkgs.buildGoModule {
-    pname = "kelp-e2e";
-    version = "0.1.0";
-    src = fileset.toSource {
-      root = ../.;
-      fileset = fileset.unions [
-        goSource
-        kelpProjects
-        # The library's approved API, which a test compares std/ with.
-        ../doc/std-api
-        # The skills, whose samples a test compiles.
-        ../skills
-      ];
-    };
-    inherit vendorHash;
-    env.CGO_ENABLED = "0";
-    # The case of a Go package that needs C must not be skipped here.
-    env.KELP_E2E_CC = "required";
-    buildPhase = ''
-      runHook preBuild
-      runHook postBuild
-    '';
-    checkPhase = ''
-      runHook preCheck
-      go vet ./tests
-      go test ./tests
-      # The tests of compiler packages that read the cases and examples, which
-      # the package above is built without.
-      go test ./internal/check -run TestCaseSources
-      go test ./internal/driver -run TestModulesCompileAsInABuild
-      runHook postCheck
-    '';
-    installPhase = ''
-      touch "$out"
-    '';
+  # What the compiler carries about Go's standard library, made with the Go
+  # that Kelp is pinned to.
+  shipped =
+    pkgs.runCommand "kelp-std.zip"
+      {
+        nativeBuildInputs = [ pkgs.go ];
+        src = fileset.toSource {
+          root = ../.;
+          fileset = fileset.difference (fileset.unions [
+            ../go.mod
+            ../go.sum
+            ../internal/goimport
+            ../internal/types
+            ../internal/diag
+          ]) (fileset.fileFilter (file: lib.hasSuffix "_test.go" file.name) ../.);
+        };
+      }
+      ''
+        export HOME=$TMPDIR GOPROXY=off GOCACHE=$TMPDIR/go-cache CGO_ENABLED=0
+        ${goCache.use}
+        cp -R "$src" project
+        chmod -R u+w project
+        cd project
+        ln -s ${kelp.goModules} vendor
+        go run ./internal/goimport/stdgen
+        mv internal/goimport/stdcache/std.zip "$out"
+      '';
+
+  caches = import ./go-cache.nix {
+    inherit pkgs;
+    inherit (kelp) goModules;
+  };
+  inherit (caches) goCache corpusModules corpusCache;
+
+  goTests = import ./tests.nix {
+    inherit
+      pkgs
+      goCache
+      shipped
+      corpusModules
+      corpusCache
+      ;
+    inherit (kelp) goModules;
   };
 
   # A program whose Go package uses a C library from cgoInputs.
@@ -187,59 +150,6 @@ let
       [ "$(${lib.getExe program})" = 300286872 ]
       touch "$out"
     '';
-
-  # The modules of the corpus, fetched once by hash.
-  corpusModules =
-    (pkgs.buildGoModule {
-      pname = "kelp-corpus";
-      version = "0.1.0";
-      src = fileset.toSource {
-        root = ../tests/corpus/modules;
-        fileset = fileset.unions [
-          ../tests/corpus/modules/go.mod
-          ../tests/corpus/modules/go.sum
-          ../tests/corpus/modules/corpus.go
-        ];
-      };
-      vendorHash = "sha256-pMvwo6cX+GQ3RSjcpSE29Gg3uCGw7DRtx2U3h1UQQHA=";
-    }).goModules;
-
-  # Imports the standard library and widely used modules into Kelp and
-  # reports what is unavailable.
-  corpus = pkgs.buildGoModule {
-    pname = "kelp-corpus-test";
-    version = "0.1.0";
-    src = fileset.toSource {
-      root = ../.;
-      fileset = fileset.unions [
-        goSource
-        (fileset.fileFilter (
-          file:
-          lib.any file.hasExt [
-            "go"
-            "mod"
-            "sum"
-            "kelp"
-          ]
-        ) ../tests/corpus)
-      ];
-    };
-    inherit vendorHash;
-    env.KELP_CORPUS = "required";
-    buildPhase = ''
-      runHook preBuild
-      runHook postBuild
-    '';
-    checkPhase = ''
-      runHook preCheck
-      ln -s ${corpusModules} tests/corpus/modules/vendor
-      go test ./tests/corpus -v -timeout 40m
-      runHook postCheck
-    '';
-    installPhase = ''
-      touch "$out"
-    '';
-  };
 
   kelp-fmt-check =
     pkgs.runCommandLocal "kelp-fmt-check"
@@ -272,12 +182,13 @@ let
         src = fileset.toSource {
           root = ../.;
           fileset = fileset.unions [
-            goSource
-            kelpProjects
-            ../flake.nix
-            ../nix
-            ../template/flake.nix
-            (fileset.fileFilter (file: file.name == "flake.nix") ../examples)
+            (fileset.fileFilter (
+              file:
+              lib.any file.hasExt [
+                "go"
+                "nix"
+              ]
+            ) ../.)
           ];
         };
       }
@@ -292,6 +203,44 @@ let
         fi
         touch "$out"
       '';
+  # GitHub refuses an invalid workflow without saying where the mistake is.
+  workflow-check =
+    pkgs.runCommandLocal "workflow-check" { nativeBuildInputs = [ pkgs.actionlint ]; }
+      ''
+        actionlint ${../.github/workflows/check.yml}
+        touch "$out"
+      '';
+  checks = goTests // {
+    inherit
+      kelp
+      per-module
+      projects
+      cgo-program
+      wrappers
+      wrappers-generated
+      kelp-fmt-check
+      fmt-check
+      workflow-check
+      # Not a check, but kept with them by CI, and as slow to make.
+      shipped
+      ;
+  };
+
+  # What CI runs on one machine each where it has several (nix/ci.sh).
+  ciParts = {
+    compiler = [
+      "test-base"
+      "test-check"
+      "test-emit"
+      "test-goimport"
+      "test-rt"
+    ];
+    programs = [
+      "case-sources"
+      "e2e"
+      "test-driver"
+    ];
+  };
 in
 {
   flake = {
@@ -304,22 +253,16 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.checks =
-      {
-        inherit
-          kelp
-          per-module
-          projects
-          e2e
-          cgo-program
-          wrappers
-          wrappers-generated
-          kelp-fmt-check
-          fmt-check
-          ;
-      }
-      # It is about Go packages and not the platform, and takes longer than its
-      # time limit on CI's macOS machines.
-      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; };
+    output.checks = checks;
+    output.ciParts = ciParts // {
+      rest = lib.subtractLists (lib.concatLists (lib.attrValues ciParts)) (lib.attrNames checks);
+    };
+    # What CI keeps between runs besides the checks (nix/ci.sh).
+    output.ciKeeps = {
+      inherit (goCache) cache;
+      inherit corpusModules corpusCache;
+      inherit (kelp) goModules;
+      goStd = import ./go-std.nix { inherit pkgs; };
+    };
   };
 }

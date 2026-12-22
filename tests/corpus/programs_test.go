@@ -21,7 +21,7 @@ func TestPrograms(t *testing.T) {
 	}
 	for _, src := range dirs {
 		t.Run(filepath.Base(src), func(t *testing.T) {
-			dir := t.TempDir()
+			dir := programDir(t, filepath.Base(src))
 			if err := os.CopyFS(dir, os.DirFS(src)); err != nil {
 				t.Fatal(err)
 			}
@@ -45,4 +45,18 @@ func TestPrograms(t *testing.T) {
 			}
 		})
 	}
+}
+
+// programDir is where a program is built. Go's cache knows a package by its
+// directory, so the flake's check, which brings SQLite compiled, states one.
+func programDir(t *testing.T, name string) string {
+	base := os.Getenv("KELP_CORPUS_DIR")
+	if base == "" {
+		return t.TempDir()
+	}
+	dir := filepath.Join(base, name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

@@ -2,7 +2,10 @@
 ///
 /// Rows and parameters are records. A field `publicKey` is the column or parameter `public_key`,
 /// unless it states an external name: `Sqlite.execute("DELETE FROM members WHERE name = :name",
-/// (name = "phone"))`. Foreign keys are enforced.
+/// (name = "phone"))`.
+///
+/// Foreign keys are enforced, and what is deleted is overwritten in the file. In a column declared
+/// `DATE`, `DATETIME` or `TIMESTAMP`, a text that is a time is read in the form of RFC 3339.
 
 import Std.Array
 import Std.Bytes (Bytes)
@@ -54,11 +57,13 @@ type SqliteError =
   | SqliteConstraint(String message)
   /// A row does not fit the type asked for.
   | SqliteMismatch(String column, String message)
+  /// Another process held the file for longer than 5 s.
+  | SqliteBusy
   | SqliteFailed(String message)
 
 /// Opens the file, creating it with mode 0600 when it is missing, runs the action and closes it.
-/// Statements of several tasks run one after another. Waits up to 5 s for another process's lock.
-a open[Go, Fail<SqliteError>, r](String path, a fn[Sqlite, Fail<SqliteError>, r]() action) {
+/// Statements of several tasks run one after another, and wait up to 5 s for another process.
+a open[Go, Async, Fail<SqliteError>, r](String path, a fn[Sqlite, Fail<SqliteError>, r]() action) {
   _failing(() -> {
     file = Os.OpenFile(path, Os.O_RDWR + Os.O_CREATE, 0o600)
     file.Close()
@@ -67,11 +72,34 @@ a open[Go, Fail<SqliteError>, r](String path, a fn[Sqlite, Fail<SqliteError>, r]
 }
 
 /// The same with a database in memory, for tests.
-a inMemory[Go, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
+a inMemory[Go, Async, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
   _opened("file::memory:", action)
 }
 
-/// Runs a statement and returns how many rows it changed. `()` stands for no parameters.
+/// Brings the tables up to date: runs the steps that this file has not had, in order and as one
+/// change. Call it first, and only ever add steps at the end, since the file keeps their number in
+/// `user_version`. Fails when the file has had more steps than there are.
+///
+///     Sqlite.migrate([
+///       () -> Sqlite.execute("CREATE TABLE members (name TEXT PRIMARY KEY)", ()),
+///       () -> Sqlite.execute("ALTER TABLE members ADD COLUMN joined INTEGER", ())
+///     ])
+///
+/// Foreign keys are not enforced meanwhile, so that a step can replace a table, and are checked at
+/// the end.
+migrate[Sqlite, Fail<SqliteError>, r](Array<a fn[Sqlite, Fail<SqliteError>, r]()> steps) {
+  using(
+    () -> execute("PRAGMA foreign_keys = OFF", ()),
+    (_) -> {
+      _ = execute("PRAGMA foreign_keys = ON", ())
+      ()
+    },
+    (_) -> transaction(() -> _runSteps(steps))
+  )
+}
+
+/// Runs a statement and returns how many rows an `INSERT`, `UPDATE` or `DELETE` changed; for others
+/// the number means nothing. `()` stands for no parameters.
 Int execute[Sqlite, ToRow<p>, Fail<SqliteError>](String sql, p parameters) {
   match _ask(Change(sql, parameters = ToRow.toRow(parameters))) {
     Changed(count) -> count,
@@ -87,37 +115,34 @@ Array<a> query[Sqlite, ToRow<p>, FromRow<a>, Fail<SqliteError>](String sql, p pa
   }
 }
 
-/// Runs the action as one change: it happens whole, or not at all when the action fails, aborts or
-/// crashes. Other tasks wait. A transaction inside another is part of it.
+/// Runs the action as one change: it happens whole, or not at all when the action fails, aborts,
+/// crashes or is cancelled. Other tasks wait. A transaction inside another is part of it, and when
+/// the inner one does not happen, neither does the outer.
 a transaction[Sqlite, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
-  match _ask(Begin) {
-    Begun(own) -> {
-      (result, _) = runState(False, () -> using(
-        () -> own,
-        // The one way here without a commit is a failure of some kind, which
-        // goes on after this; one of the rollback would only hide it.
-        (_) -> if !State.get() {
-          _ = Sqlite.ask(Some(own), Rollback)
-          ()
-        },
-        (_) -> {
-          result = _within(own, action)
-          _ = _committed(own)
-          State.update((_) -> True)
-          result
-        }
-      ))
-      result
+  (result, _) = runState(False, () -> using(
+    _begun,
+    // The one way here without a commit is a failure of some kind, which
+    // goes on after this; one of the rollback would only hide it.
+    (own) -> if !State.get() {
+      _ = Sqlite.ask(Some(own), Rollback)
+      ()
     },
-    else -> unreachable("the handler of Sqlite answers Begin with Begun")
-  }
+    (own) -> {
+      result = _within(own, action)
+      _ = _orFail(Sqlite.ask(Some(own), Commit))
+      State.update((_) -> True)
+      result
+    }
+  ))
+  result
 }
 
 /// One line for people.
 String errorMessage(SqliteError error) {
   match error {
     SqliteConstraint(message) | SqliteFailed(message) -> message,
-    SqliteMismatch(column, message) -> "column ${column}: ${message}"
+    SqliteMismatch(column, message) -> "column ${column}: ${message}",
+    SqliteBusy -> "another process is using the database"
   }
 }
 
@@ -152,12 +177,15 @@ a _orFail[Fail<SqliteError>](Result<SqliteError, a> result) {
   }
 }
 
-SqliteAnswer _committed[Sqlite, Fail<SqliteError>](SqliteTransaction own) {
-  _orFail(Sqlite.ask(Some(own), Commit))
+SqliteTransaction _begun[Sqlite, Fail<SqliteError>]() {
+  match _ask(Begin) {
+    Begun(own) -> own,
+    else -> unreachable("the handler of Sqlite answers Begin with Begun")
+  }
 }
 
-// Every statement of the action goes to the transaction. One that begins
-// inside it is part of it: only the outer one ends it.
+// Every statement of the action goes to the transaction, also when it begins
+// another. Only the outer one commits, and either undoes all.
 a _within[Sqlite, Fail<SqliteError>, r](
   SqliteTransaction own,
   a fn[Sqlite, Fail<SqliteError>, r]() action
@@ -165,10 +193,38 @@ a _within[Sqlite, Fail<SqliteError>, r](
   match action() {
     Sqlite.ask(_, request) -> match request {
       Begin -> Ok(Begun(own)),
-      Commit | Rollback -> Ok(Ended),
+      Commit -> Ok(Ended),
       else -> Sqlite.ask(Some(own), request)
     }
   }
+}
+
+_runSteps[Sqlite, Fail<SqliteError>, r](Array<a fn[Sqlite, Fail<SqliteError>, r]()> steps) {
+  Array<(Int userVersion)> versions = query("PRAGMA user_version", ())
+  done = Foldable.fold(versions, 0, (_, row) -> row.userVersion)
+  known = Array.length(steps)
+  if done > known {
+    fail(SqliteFailed(
+      message = "the file is from a newer program: it has had ${done} steps of ${known}"
+    ))
+  }
+  if done < known {
+    before = _danglingKeys()
+    Foldable.forEach(Array.slice(steps, done, known), (step) -> {
+      _ = step()
+      ()
+    })
+    if _danglingKeys() > before {
+      fail(SqliteConstraint(message = "a foreign key refers to nothing after the steps"))
+    }
+    _ = execute("PRAGMA user_version = ${known}", ())
+    ()
+  }
+}
+
+Int _danglingKeys[Sqlite, Fail<SqliteError>]() {
+  Array<(String table)> rows = query("PRAGMA foreign_key_check", ())
+  Array.length(rows)
 }
 
 // The path as part of a URI.
@@ -176,15 +232,26 @@ String _escaped(String path) {
   String.join(Functor.map(String.split(path, "/"), Url.PathEscape), "/")
 }
 
-a _opened[Go, Fail<SqliteError>, r](String address, a fn[Sqlite, Fail<SqliteError>, r]() action) {
-  options = "?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"
+a _opened[Go, Async, Fail<SqliteError>, r](
+  String address,
+  a fn[Sqlite, Fail<SqliteError>, r]() action
+) {
+  options = String.join(
+    [
+      "?_pragma=busy_timeout(5000)",
+      "_pragma=foreign_keys(1)",
+      "_pragma=secure_delete(1)",
+      "_txlock=immediate"
+    ],
+    "&"
+  )
   using(
     () -> _failing(() -> {
       database = Sql.OpenDB(Driver.NewConnector(address ++ options))
       // One connection: a database in memory is its connection's, and a
       // transaction keeps the others waiting.
       database.SetMaxOpenConns(1)
-      database.Ping()
+      database.PingContext()
       database
     }),
     (database) -> _failing(() -> database.Close()),
@@ -194,7 +261,7 @@ a _opened[Go, Fail<SqliteError>, r](String address, a fn[Sqlite, Fail<SqliteErro
   )
 }
 
-SqliteAnswer _answer[Go, Fail<Go.Error>](
+SqliteAnswer _answer[Go, Async, Fail<Go.Error>](
   Go.Ptr<Sql.DB> database,
   Option<SqliteTransaction> within,
   SqliteRequest request
@@ -202,20 +269,20 @@ SqliteAnswer _answer[Go, Fail<Go.Error>](
   match request {
     Change(sql, parameters) -> {
       run = match within {
-        Some(SqliteTransaction(own)) -> own.Exec,
-        None -> database.Exec
+        Some(SqliteTransaction(own)) -> own.ExecContext,
+        None -> database.ExecContext
       }
       result = run(sql, _named(parameters))
       Changed(result.RowsAffected())
     },
     Read(sql, parameters) -> {
       run = match within {
-        Some(SqliteTransaction(own)) -> own.Query,
-        None -> database.Query
+        Some(SqliteTransaction(own)) -> own.QueryContext,
+        None -> database.QueryContext
       }
       using(() -> run(sql, _named(parameters)), (rows) -> rows.Close(), _rows)
     },
-    Begin -> Begun(SqliteTransaction(database.Begin())),
+    Begin -> Begun(SqliteTransaction(database.BeginTx(Go.nil))),
     Commit | Rollback -> {
       match (request, within) {
         (Commit, Some(SqliteTransaction(own))) -> own.Commit(),
@@ -285,12 +352,15 @@ a _failing[Go, Fail<SqliteError>, r](a fn[Fail<Go.Error>, r]() action) {
   }
 }
 
-// The low byte of a code says what kind of error it is; 19 is a constraint.
+// The low byte of a code says what kind of error it is.
 SqliteError _errorOf[Go](Go.Error error) {
   message = Go.errorMessage(error)
   match error {
-    Go.Ptr<Driver.Error> own ->
-      if own.Code() % 256 == 19 { SqliteConstraint(message) } else { SqliteFailed(message) },
+    Go.Ptr<Driver.Error> own -> match own.Code() % 256 {
+      5 -> SqliteBusy,
+      19 -> SqliteConstraint(message),
+      else -> SqliteFailed(message)
+    },
     else -> SqliteFailed(message)
   }
 }

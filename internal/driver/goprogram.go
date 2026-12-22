@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -88,6 +87,9 @@ func (s *session) goProgram() {
 	if len(s.goPaths) == 0 || !slices.ContainsFunc(s.goPaths, func(p string) bool { return !s.proj.isStdGo(p) }) {
 		return // the standard library works without C
 	}
+	if !mayUseC(os.Environ()) {
+		return
+	}
 	rec := s.cache.Cgo
 	if s.noCache || s.goKey == "" || rec == nil || rec.Key != s.goKey {
 		needs, ok := s.needsCgo()
@@ -148,7 +150,7 @@ const eraseEnv = "GOEXPERIMENT=runtimesecret"
 // differs from that of the importer, for which a Go experiment would change
 // nothing but the keys of its cache.
 func (s *session) buildEnv() []string {
-	if canErase(runtime.GOOS, runtime.GOARCH) && s.g.erases() {
+	if canErase(target(s.goEnv)) && s.g.erases() {
 		return append(slices.Clone(s.goEnv), eraseEnv)
 	}
 	return s.goEnv
