@@ -18,6 +18,7 @@ package opt
 
 import (
 	"math"
+	"slices"
 	"sort"
 
 	"kelp/internal/core"
@@ -44,7 +45,37 @@ type specializer struct {
 	todo    []func()
 }
 
+// specialize tries again when a function turns out to have too many copies: it
+// then stays polymorphic like the ones that findGrowing sees.
 func specialize(mods []*core.Module, cfg Config) *core.Module {
+	growing := findGrowing(mods)
+	for {
+		m, endless := trySpecialize(mods, cfg, growing)
+		if endless == "" {
+			return m
+		}
+		if growing[endless] {
+			fail("no end of copies of %s", endless)
+		}
+		growing[endless] = true
+	}
+}
+
+// maxCopies is the number of copies of one function that no program needs.
+const maxCopies = 3000
+
+type endlessCopies struct{ of string }
+
+func trySpecialize(mods []*core.Module, cfg Config, growing map[string]bool) (m *core.Module, endless string) {
+	defer func() {
+		if x := recover(); x != nil {
+			e, ok := x.(endlessCopies)
+			if !ok {
+				panic(x)
+			}
+			m, endless = nil, e.of
+		}
+	}()
 	s := &specializer{
 		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*core.Class{}, insts: map[types.InstanceID]*core.Instance{}, seen: map[types.InstanceID]*types.ClassInfo{}, data: map[types.QName]*types.DataInfo{},
 		out:    &core.Module{Name: ProgramModule, Whole: true},
@@ -71,7 +102,7 @@ func specialize(mods []*core.Module, cfg Config) *core.Module {
 		}
 		s.out.Effects = append(s.out.Effects, m.Effects...)
 	}
-	s.growing = findGrowing(mods)
+	s.growing = growing
 	if cfg.Entry != "" {
 		if s.defs[MainName(cfg.Entry)] == nil {
 			fail("no main in module %s", cfg.Entry)
@@ -113,7 +144,7 @@ func specialize(mods []*core.Module, cfg Config) *core.Module {
 		next()
 	}
 	s.finish()
-	return s.out
+	return s.out, ""
 }
 
 // classIn returns the class as module m has it: a class read from an interface
@@ -173,7 +204,7 @@ func (s *specializer) ref(q types.QName, targs []types.Type, dicts []core.Dict) 
 		s.keep(d)
 		return q, true
 	}
-	return s.copyOf(q, d.Span, d.Scheme.Vars, targs, d.Dicts, dicts, func(c *spec) *core.Def {
+	return s.copyOf(q, q.String(), d.Span, d.Scheme.Vars, targs, d.Dicts, dicts, func(c *spec) *core.Def {
 		return &core.Def{Scheme: types.Mono(c.typ(d.Scheme.Type)), Params: c.bindAll(d.Params), Body: c.clone(d.Body)}
 	}).Name, false
 }
@@ -187,7 +218,8 @@ type spec struct {
 
 // copyOf returns the copy of a definition for closed types, made by build
 // when it is new.
-func (s *specializer) copyOf(q types.QName, span diagSpan, vars []*types.Var, targs []types.Type, dvars []*core.DictVar, dicts []core.Dict, build func(*spec) *core.Def) *core.Def {
+// growing is the key of the definition in specializer.growing.
+func (s *specializer) copyOf(q types.QName, growing string, span diagSpan, vars []*types.Var, targs []types.Type, dvars []*core.DictVar, dicts []core.Dict, build func(*spec) *core.Def) *core.Def {
 	key := q.String() + "<" + typeKeys(targs) + ">"
 	if d := s.copies[key]; d != nil {
 		return d
@@ -199,7 +231,9 @@ func (s *specializer) copyOf(q types.QName, span diagSpan, vars []*types.Var, ta
 	if n := s.named[q]; n > 0 || len(targs) > 0 {
 		name.Name += "#" + itoa(n+1)
 	}
-	s.named[q]++
+	if s.named[q]++; s.named[q] > maxCopies {
+		panic(endlessCopies{growing})
+	}
 	d := &core.Def{Name: name, Span: span}
 	s.copies[key] = d
 	s.out.Defs = append(s.out.Defs, d)
@@ -683,7 +717,7 @@ func (s *specializer) methodCopy(m *core.Method, k *core.DictInst, targs []types
 			fail("class %s has no default for %s", class.Info.Name, m.Name)
 		}
 		name := types.QName{Module: class.Info.Name.Module, Name: class.Info.Name.Name + "." + m.Name}
-		return s.copyOf(name, d.Span, d.Scheme.Vars, append([]types.Type{at}, targs...), d.Dicts, append([]core.Dict{&plain}, own...),
+		return s.copyOf(name, methodKey(m, k), d.Span, d.Scheme.Vars, append([]types.Type{at}, targs...), d.Dicts, append([]core.Dict{&plain}, own...),
 			func(c *spec) *core.Def {
 				return &core.Def{Scheme: types.Mono(ft), Params: c.bindAll(d.Params), Body: c.clone(d.Body)}
 			}), ft
@@ -691,7 +725,7 @@ func (s *specializer) methodCopy(m *core.Method, k *core.DictInst, targs []types
 	name := types.QName{Module: k.Module, Name: k.ID.Class.Name + "." + k.ID.Head.String() + "." + m.Name}
 	vars := append(append([]*types.Var(nil), in.Info.Vars...), s.seen[k.ID].Methods[m.Index].Scheme.Vars...)
 	dvars := append(append([]*core.DictVar(nil), in.Context...), impl.Dicts...)
-	return s.copyOf(name, impl.Span, vars, append(append([]types.Type(nil), k.TypeArgs...), targs...), dvars, append(append([]core.Dict(nil), k.Args...), own...),
+	return s.copyOf(name, methodKey(m, k), impl.Span, vars, append(append([]types.Type(nil), k.TypeArgs...), targs...), dvars, append(append([]core.Dict(nil), k.Args...), own...),
 		func(c *spec) *core.Def {
 			return &core.Def{Scheme: types.Mono(ft), Params: c.bindAll(impl.Params), Body: c.clone(impl.Body)}
 		}), ft
@@ -744,10 +778,35 @@ func findGrowing(mods []*core.Module) map[string]bool {
 			return
 		}
 		for j, v := range vars[to] {
-			if j >= len(args) || isRow(v.Kind) {
+			if j >= len(args) {
 				continue
 			}
 			arg := types.Resolve(args[j])
+			if isRow(v.Kind) {
+				// A row grows by its labels, but Go and Async count once in it.
+				row, _ := arg.(*types.EffectRow)
+				row = canonicalRow(row)
+				more := 0
+				for _, l := range row.Labels {
+					if h, _ := types.HeadName(l); h != types.GoEffect && h != types.AsyncEffect {
+						more = 1
+					}
+				}
+				if tail, ok := arg.(*types.Var); ok {
+					row.Tail = tail
+				}
+				for i, own := range vars[from] {
+					if row.Tail == types.Type(own) {
+						g.Add(first[from]+i, target+j, more)
+					}
+					for _, l := range row.Labels {
+						if slices.Contains(types.FreeVars(l), own) {
+							g.Add(first[from]+i, target+j, 1)
+						}
+					}
+				}
+				continue
+			}
 			free := types.FreeVars(arg)
 			for i, own := range vars[from] {
 				if arg == types.Type(own) {
