@@ -98,6 +98,10 @@ func (f *tfn) resolve(x core.Expr) *callee {
 			f.e.fail("%s is called but is not a function", x.Name)
 		}
 		f.instantiate(c, x.TypeArgs, f.e.qual(x.Name.Module), globalIdent(x.Name))
+		if f.e.natives[x.Name] {
+			// One function less for Go to inline in every operator.
+			c.name = f.e.rt(types.NativeName(x.Name)) + typeArgList(c.targs)
+		}
 		if x.Name == unreachableName {
 			// The native takes the location of the call; no function stands
 			// between them.

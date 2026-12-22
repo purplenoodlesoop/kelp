@@ -31,6 +31,8 @@ func benchGoMod(t testing.TB) string {
 // the idiomatic Go of bench/:
 //
 //	go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v
+//
+// KELP_BENCH selects some of them, as -bench does.
 func TestEmittedBenchmarks(t *testing.T) {
 	if !*emitBench {
 		t.Skip("pass -emitbench to run the benchmarks")
@@ -64,7 +66,11 @@ func TestEmittedBenchmarks(t *testing.T) {
 		t.Fatal(err)
 	}
 	write("harness/harness_test.go", src)
-	args := []string{"test", "-run", "^$", "-bench", ".", "-benchmem", "-count", "5", "./harness"}
+	pattern := os.Getenv("KELP_BENCH")
+	if pattern == "" {
+		pattern = "."
+	}
+	args := []string{"test", "-run", "^$", "-bench", pattern, "-benchmem", "-count", "5", "-timeout", "30m", "./harness"}
 	if os.Getenv("KELP_BENCH_QUICK") != "" {
 		args = []string{"test", "-run", ".", "-bench", ".", "-benchtime", "1x", "./harness"}
 	}

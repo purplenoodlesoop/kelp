@@ -32,6 +32,8 @@ type emitter struct {
 	insts      map[types.InstanceID]*core.Instance
 	instErased map[types.InstanceID][]bool
 
+	natives map[types.QName]bool // the natives this module declares
+
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
 	lifted map[*core.Var]*lifted
@@ -44,7 +46,13 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		data: map[types.QName]*types.DataInfo{}, effects: map[types.QName]*types.EffectInfo{},
 		classes: map[types.QName]*types.ClassInfo{}, layouts: map[types.QName]*layout{},
 		byKey: map[string]*fundef{}, insts: map[types.InstanceID]*core.Instance{}, instErased: map[types.InstanceID][]bool{},
-		used: map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{},
+		natives: map[types.QName]bool{},
+		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{},
+	}
+	for _, d := range m.Defs {
+		if d.Native {
+			e.natives[d.Name] = true
+		}
 	}
 	for _, g := range m.GoImports {
 		if _, ok := e.goNames[g.Path]; !ok {
