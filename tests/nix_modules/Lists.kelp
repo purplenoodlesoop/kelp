@@ -1,0 +1,26 @@
+// Generic functions, one of which calls a plain function that calls it back
+// in tail position: compiled apart, the two would grow the stack.
+
+/// The first item, or the one given.
+a first(Array<a> items, a other) {
+  match items {
+    [item, ...] -> item,
+    [] -> other
+  }
+}
+
+Int countDown(Array<a> items, Int n) {
+  if n == 0 { 0 } else { _again(n) }
+}
+
+Int _again(Int n) {
+  countDown([n], n - 1)
+}
+
+Int _twice(Int n) {
+  n * 2
+}
+
+Int doubled(Int n) {
+  _twice(n)
+}

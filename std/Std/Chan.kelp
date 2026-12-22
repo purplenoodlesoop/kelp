@@ -1,0 +1,97 @@
+/// Channels: how tasks hand values to each other and wait for each other.
+
+// The types Chan, Receive, Send and Case are declared by the compiler
+// (types.Builtins): the first three are Go's `chan`, `<-chan` and `chan<-`. The
+// natives are in rt/chan.go.
+
+/// Channels that can be received from: `Chan` and `Receive`.
+class Source<c> {
+  /// Only the receiving side.
+  Receive<a> receiving(c<a> channel)
+}
+
+/// Channels that can be sent to: `Chan` and `Send`.
+class Sink<c> {
+  /// Only the sending side.
+  Send<a> sending(c<a> channel)
+}
+
+/// A new channel holding up to `capacity` values that nobody has received yet. With 0 or less, a
+/// send waits for a receiver.
+Chan<a> make[Async](Int capacity)
+
+/// Sends a value, waiting while the channel is full. False when the channel is closed, and then
+/// nothing was sent.
+Bool send[Async, Sink<c>](c<a> channel, a value) {
+  _send(_sink(channel), value)
+}
+
+/// The next value, waiting for one. `None` when the channel is closed and empty.
+Option<a> receive[Async, Source<c>](c<a> channel) {
+  _receive(_source(channel), Some, () -> None)
+}
+
+/// Closes the channel. Values already sent can still be received; closing again does nothing.
+close[Async, Sink<c>](c<a> channel) {
+  _close(_sink(channel))
+}
+
+/// Runs the action on each value until the channel is closed and empty.
+forEach[Async, Source<c>, r](c<a> channel, fn[r](a) action) {
+  match receive(channel) {
+    Some(value) -> {
+      action(value)
+      forEach(channel, action)
+    },
+    None -> ()
+  }
+}
+
+/// Waits until one of the cases can go ahead and returns its result; a random one when several can.
+/// Without cases it waits until it is cancelled.
+b select[Async](Array<Case<b>> cases)
+
+/// The case of receiving from a channel, `None` when it is closed.
+Case<b> onReceive[Source<c>](c<a> channel, b fn(Option<a>) result) {
+  _onReceive(_source(channel), (value) -> result(Some(value)), () -> result(None))
+}
+
+/// The case of sending to a channel, false when it is closed.
+Case<b> onSend[Sink<c>](c<a> channel, a value, b fn(Bool) result) {
+  _onSend(_sink(channel), value, result)
+}
+
+instance Source<Chan> {
+  receiving(channel) { _receiving(channel) }
+}
+
+instance Source<Receive> {
+  receiving(channel) { channel }
+}
+
+instance Sink<Chan> {
+  sending(channel) { _sending(channel) }
+}
+
+instance Sink<Send> {
+  sending(channel) { channel }
+}
+
+// The two sides of a channel. The methods work on boxed elements, so they are
+// only for types from outside this module.
+Receive<a> _source[Source<c>](c<a> channel) {
+  if _isChannel(channel) { _receiving(channel) } else { Source.receiving(channel) }
+}
+
+Send<a> _sink[Sink<c>](c<a> channel) {
+  if _isChannel(channel) { _sending(channel) } else { Sink.sending(channel) }
+}
+
+Bool _isChannel(c<a> channel)
+Receive<a> _receiving(c<a> channel)
+Send<a> _sending(c<a> channel)
+Bool _send[Async](Send<a> channel, a value)
+b _receive[Async](Receive<a> channel, b fn(a) some, b fn() none)
+_close[Async](Send<a> channel)
+Case<b> _onReceive(Receive<a> channel, b fn(a) some, b fn() none)
+Case<b> _onSend(Send<a> channel, a value, b fn(Bool) result)

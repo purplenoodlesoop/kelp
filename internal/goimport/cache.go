@@ -43,7 +43,7 @@ import (
 
 // cacheSchema changes whenever the entry format or the translation rules
 // change.
-const cacheSchema = "goimport-cache-4"
+const cacheSchema = "async-goimport-cache-4"
 
 // cacheDir decides where the cache lives: Config.CacheDir, else
 // $KELP_GOIMPORT_CACHE, else <user cache dir>/kelp/goimport. "off" (or
@@ -290,7 +290,7 @@ func (r *Real) validators(root *packages.Package) ([]validator, bool) {
 			}
 			return
 		}
-		if usesCgo(p) {
+		if usesCgo(p) && !r.cfg.CacheCgo {
 			ok = false
 			return
 		}

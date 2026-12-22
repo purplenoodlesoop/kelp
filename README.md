@@ -29,7 +29,7 @@ and Kelp is not ready for real projects yet.
 | | Prelude, arrays, strings, characters, bytes, all number types | Works |
 | | Maps and sets, hashed and sorted | Works |
 | | Time, files, random numbers, process, property tests | Works |
-| | JSON, logging | In progress |
+| | JSON, logging | Works |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
 | | `doc`, `deps`, cached tests, wrapper libraries | Works |
 | | Property tests with shrinking and replay, `bench` | Works |
@@ -102,6 +102,7 @@ code and people read and check it.
 nix develop                                   # a shell with Go and the tools
 go run ./cmd/kelp -C examples/hello run Main.kelp
 go run ./cmd/kelp -C examples/users test .
+go run ./cmd/kelp -C examples/todo run Main.kelp -- add "buy milk" --due 2026-12-24   # a todo list
 nix flake check                               # build, unit tests, end-to-end tests, formatting
 ```
 

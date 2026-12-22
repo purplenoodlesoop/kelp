@@ -1,0 +1,22 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 13,
+        "col": 7,
+        "message": "the effect Async is not handled: command does not require it"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 20,
+        "col": 8,
+        "message": "the effect Users is not handled: serve does not require it"
+      }
+    ]
+  }
+}

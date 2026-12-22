@@ -1,0 +1,178 @@
+// Every way Go can hold a function: named types, struct fields, interfaces,
+// slices, results. The handlers of effects, a scope for Async, and the
+// failures are the same everywhere.
+
+import Std.Array
+import Std.Go
+import Std.Task
+import Std.Time
+import go "bufio" as Bufio
+import go "example.org/t/help" as Help
+import go "io" as Io
+import go "net" as Net
+import go "net/http" as Http
+import go "net/http/httptest" as Httptest
+import go "path/filepath" as Filepath
+import go "slices" as Slices
+
+effect Users {
+  String find(String id)
+}
+
+pause[Async]() {
+  Task.sleep(Time.minutes(10))
+}
+
+// Two lookups at once, each through the repository.
+answer[Users, Go, Async](Http.ResponseWriter w, Go.Ptr<Http.Request> request) {
+  names = Task.all(["1", request.URL.Path], 2, (id) -> Users.find(id))
+  _ = try(() -> w.Write(Go.stringToBytes(Foldable.fold(names, "", (a, b) -> a ++ b))))
+  ()
+}
+
+String fetch[Go, Async](String url) {
+  match try(() -> {
+    response = Http.Get(url)
+    body = Io.ReadAll(response.Body)
+    response.Body.Close()
+    "${response.StatusCode} ${Go.bytesToString(body)}"
+  }) {
+    Ok(text) -> text,
+    Err(error) -> "failed: " ++ Go.errorMessage(error)
+  }
+}
+
+a withUsers[Async, r](a fn[Users, r]() action) {
+  match action() {
+    Users.find(id) -> {
+      Task.sleep(Time.milliseconds(1))
+      if id == "/crash" { unreachable("no user") }
+      "<" ++ id ++ ">"
+    }
+  }
+}
+
+served[Go, Async, Test, Users](Go.Ptr<Httptest.Server> server) {
+  using(() -> server, (s) -> s.Close(), (s) -> {
+    pages = Task.all(Array.range(0, 20), 10, (n) -> fetch(s.URL ++ "/${n}"))
+    Test.assertEqual(Functor.map(Array.range(0, 20), (n) -> "200 <1></${n}>"), pages)
+    // net/http drops the request whose handler crashed, and goes on.
+    Test.assert(fetch(s.URL ++ "/crash") != "200 ")
+    Test.assertEqual("200 <1></after>", fetch(s.URL ++ "/after"))
+  })
+}
+
+handlerFunc[Go, Async, Test]() {
+  withUsers(() -> served(Httptest.NewServer(Http.HandlerFunc((w, request) -> answer(w, request)))))
+}
+
+handlerInterface[Go, Async, Test]() {
+  withUsers(() -> served(Httptest.NewServer(Http.Handler(ServeHTTP = answer))))
+}
+
+muxAndNamedType[Go, Async, Test]() {
+  withUsers(() -> {
+    mux = Http.NewServeMux()
+    mux.HandleFunc("/", answer)
+    served(Httptest.NewServer(mux))
+  })
+}
+
+// A request whose client has gone ends with its context.
+requestContext[Go, Async, Test]() {
+  (_, ended) = runState(0, () -> {
+    handler = Http.HandlerFunc((_, request) -> Task.withContext(request.Context(), () -> using(() -> (), (_) -> State.update((n) -> n + 1), (_) -> pause())))
+    using(() -> Httptest.NewServer(handler), (s) -> s.Close(), (s) -> {
+      r = Task.timeout(Time.milliseconds(50), () -> try(() -> {
+        request = Http.NewRequestWithContext("GET", s.URL, Go.nil)
+        _ = Http.DefaultClient.Do(request)
+        ()
+      }))
+      Test.assertEqual(True, match r { None -> True, Some(_) -> False })
+    })
+  })
+  Test.assertEqual(1, ended)
+}
+
+// A struct field whose function leaves the context out: one written here, and
+// one that Go has.
+dialing[Go, Async, Test]() {
+  using(() -> Httptest.NewServer(Http.HandlerFunc((w, _) -> {
+    _ = try(() -> w.Write(Go.stringToBytes("ok")))
+    ()
+  })), (s) -> s.Close(), (s) -> {
+    dialer = Net.Dialer()
+    (_, dials) = runState(0, () -> {
+      get = (Http.Client client) -> {
+        response = client.Get(s.URL)
+        body = Io.ReadAll(response.Body)
+        client.CloseIdleConnections()
+        Go.bytesToString(body)
+      }
+      r = try(() -> get(Http.Client(Transport = Http.Transport(DialContext = (network, address) -> {
+        State.update((n) -> n + 1)
+        dialer.DialContext(network, address)
+      }))))
+      Test.assertEqual("ok", match r { Ok(text) -> text, Err(e) -> Go.errorMessage(e) })
+      other = try(() -> get(Http.Client(Transport = Http.Transport(DialContext = dialer.DialContext))))
+      Test.assertEqual("ok", match other { Ok(text) -> text, Err(e) -> Go.errorMessage(e) })
+    })
+    Test.assertEqual(1, dials)
+  })
+}
+
+// An interface whose method performs effects and fails.
+readerWithEffects[Go, Async, Test]() {
+  (lines, reads) = runState(0, () -> {
+    reader = Io.Reader(Read = (buffer) -> {
+      n = State.modify((Int n) -> (n, n + 1))
+      Task.sleep(Time.milliseconds(1))
+      if n == 3 { fail(Io.EOF) }
+      Help.Fill(buffer, "line ${n}\n")
+    })
+    scanner = Bufio.NewScanner(reader)
+    go = (lines) -> if scanner.Scan() { go(lines ++ [scanner.Text()]) } else { lines }
+    go([])
+  })
+  Test.assertEqual(["line 0", "line 1", "line 2"], lines)
+  Test.assertEqual(4, reads)
+}
+
+// Named func types with an error result: a crash becomes the error.
+walking[Go, Async, Test]() {
+  (r, seen) = runState(0, () -> try(() -> Filepath.WalkDir(".", (path, _, _) -> {
+    State.update((n) -> n + 1)
+    Task.sleep(Time.milliseconds(1))
+    unreachable("at " ++ path)
+  })))
+  Test.assertEqual("Main.kelp:146:5: at .", match r { Ok(_) -> "", Err(e) -> Go.errorMessage(e) })
+  Test.assertEqual(1, seen)
+}
+
+// Functions inside a Go slice.
+functionsInASlice[Go, Test]() {
+  (_, total) = runState(0, () -> Help.RunAll(Go.arrayToSlice([
+    () -> State.update((n) -> n + 1),
+    () -> {
+      _ = Task.all([10, 20], 2, (k) -> State.update((n) -> n + k))
+      ()
+    }
+  ])))
+  Test.assertEqual(31, total)
+}
+
+// A Kelp array after a context.
+arrayAfterAContext[Go, Async, Test]() {
+  Test.assertEqual(6, Help.SumContext([1, 2, 3]))
+}
+
+// A generic function with a function that performs effects.
+sorting[Go, Test]() {
+  items = Go.arrayToSlice([3, 1, 2])
+  (_, compared) = runState(0, () -> Slices.SortFunc(items, (a, b) -> {
+    State.update((n) -> n + 1)
+    a - b
+  }))
+  Test.assertEqual([1, 2, 3], Go.sliceToArray(items))
+  Test.assert(compared > 1)
+}

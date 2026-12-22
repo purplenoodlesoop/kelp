@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"kelp/internal/core"
+	"kelp/internal/goimport"
 	"kelp/internal/types"
 )
 
@@ -49,11 +50,17 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 			args[i] = v.code
 			continue
 		}
-		args[i] = f.kelpToGo(gv, v.code, core.TypeOf(c.Args[i]))
+		args[i] = f.kelpToGo(b, gv, v.code, core.TypeOf(c.Args[i]))
 		hidden = hidden || f.e.unnameable(&gv.Go)
 	}
 	for i := range fn.Results {
 		hidden = hidden || f.e.unnameable(&fn.Results[i].Go)
+	}
+	switch {
+	case fn.Context:
+		args = append([]string{f.handler(asyncLabel) + ".Context()"}, args...)
+	case !fn.Pure:
+		f.checkpoint(b)
 	}
 	what, kt := o.String(), f.e.gv(f.view(c))
 	if hidden {
@@ -242,8 +249,13 @@ func (f *tfn) goResults(b *block, call string, fn *types.GoFunc, what, kt string
 	f.add(b, strings.Join(lhs, ", ")+" := "+call)
 	if fn.Error {
 		// Raising never returns: its arm must abort.
-		raise := f.handler(labelOf(types.FailEffect, []types.Type{types.GoError}))
-		f.add(b, "if "+errV+" != nil {\n"+raise+"."+core.OpField("raise")+"("+errV+")\n}")
+		raise := f.handler(goFail)
+		// A call that failed because the task was cancelled ends the task.
+		check := ""
+		if a := f.async(); a != "" {
+			check = a + ".Check()\n"
+		}
+		f.add(b, "if "+errV+" != nil {\n"+check+raise+"."+core.OpField("raise")+"("+errV+")\n}")
 	}
 	cs := make([]string, n)
 	for i := range fn.Results {
@@ -393,6 +405,9 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 		if needsCtx(kelp) {
 			ps = append(ps, "ctx *"+f.e.rt("Ctx"))
 		}
+		if v.Func.Context {
+			args = append(args, g.handler(asyncLabel)+".Context()")
+		}
 		params, dots := v.Func.Params, ""
 		if v.Func.Rest != nil {
 			params, dots = append(slices.Clone(params), *v.Func.Rest), "..."
@@ -401,7 +416,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 			p := &params[i]
 			name := f.e.temp()
 			ps = append(ps, name+" "+f.kelpForm(p))
-			args = append(args, g.kelpToGo(p, name, p.Kelp))
+			args = append(args, g.kelpToGo(inner, p, name, p.Kelp))
 		}
 		res := f.kelpResult(v.Func)
 		r := g.goInvoke(inner, code+"("+strings.Join(args, ", ")+dots+")", v.Func, v.Go.String(), res)
@@ -427,7 +442,7 @@ func goFormed(t types.Type) bool {
 }
 
 // kelpToGo converts a Kelp value of type t to the Go type of v.
-func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
+func (f *tfn) kelpToGo(b *block, v *types.GoValue, code string, t types.Type) string {
 	if goFormed(t) {
 		return f.castToGo(code, t)
 	}
@@ -438,7 +453,7 @@ func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 		_, items := types.Spine(types.Resolve(t))
 		x := f.e.temp()
 		return f.e.rt("MapSlice") + "(" + code + ", func(" + x + " " + f.e.gt(f.env, items[0]) + ") " + f.e.goType(f.env, &v.Elem.Go) +
-			" { return " + f.kelpToGo(v.Elem, x, items[0]) + " })"
+			" { return " + f.kelpToGo(b, v.Elem, x, items[0]) + " })"
 	}
 	isFunc := false
 	if t != nil {
@@ -457,10 +472,10 @@ func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 		if v.Func == nil {
 			f.e.fail("callback conversion without plan")
 		}
-		if f.sameFunc(v) {
+		if f.sameFunc(v) && (t == nil || f.e.gt(f.env, t) == f.e.goType(f.env, &v.Go)) {
 			return code
 		}
-		return f.callback(v, code)
+		return f.callback(b, v, code, t)
 	case types.ConvArrayToGo:
 		items := f.e.rt("Sized") + "(" + code + ", " + itoa(int(v.Go.Len)) + ")"
 		return "[" + itoa(int(v.Go.Len)) + "]" + f.e.goType(f.env, v.Go.Elem) + "(" + f.castToGo(items, v.Kelp) + ")"
@@ -469,14 +484,14 @@ func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 		fs := make([]string, len(v.Fields))
 		for i := range v.Fields {
 			fd := &v.Fields[i]
-			fs[i] = fd.Name + ": " + f.kelpToGo(&fd.Value, x+"."+fieldName(fd.Name), fd.Value.Kelp)
+			fs[i] = fd.Name + ": " + f.kelpToGo(b, &fd.Value, x+"."+fieldName(fd.Name), fd.Value.Kelp)
 		}
 		g := f.e.goType(f.env, &v.Go)
 		return "func(" + x + " " + f.kelpForm(v) + ") " + g + " { return " + g + "{" + strings.Join(fs, ", ") + "} }(" + code + ")"
 	case types.ConvNone, types.ConvAssert:
 		if v.Func != nil && isFunc {
 			// A Kelp function for a named Go func type.
-			return f.e.goType(f.env, &v.Go) + "(" + f.callback(v, code) + ")"
+			return f.e.goType(f.env, &v.Go) + "(" + f.callback(b, v, code, t) + ")"
 		}
 		if h, _ := types.HeadName(orUnit(t)); v.Kelp == nil && h == types.GoArray.Name {
 			return f.e.rt("ArrayAny") + "(" + code + ")"
@@ -491,7 +506,7 @@ func (f *tfn) kelpToGo(v *types.GoValue, code string, t types.Type) string {
 // nothing to check on the way, so that it crosses as it is.
 func (f *tfn) sameFunc(v *types.GoValue) bool {
 	fn := v.Func
-	if v.Kelp == nil || fn.Error || fn.Variadic != nil || len(fn.Results) != 1 || v.Go.Kind != types.GoFuncType {
+	if v.Kelp == nil || fn.Error || fn.Context || fn.Variadic != nil || len(fn.Results) != 1 || v.Go.Kind != types.GoFuncType {
 		return false
 	}
 	// The values that come from Go: they may hold strings to check.
@@ -514,15 +529,25 @@ func (f *tfn) sameFunc(v *types.GoValue) bool {
 	return f.e.gt(f.env, v.Kelp) == f.e.goType(f.env, &v.Go)
 }
 
-// callback wraps a Kelp function as a Go func: its parameters convert Go to
-// Kelp, its results Kelp to Go. Where the Go func returns an error, the Kelp
-// function fails with it instead.
-func (f *tfn) callback(v *types.GoValue, code string) string {
+// callback wraps a Kelp function of type t as a Go func: its parameters
+// convert Go to Kelp, its results Kelp to Go. A function that performs effects
+// runs with the handlers in scope here, made safe for any goroutine, and in a
+// scope of its own when it requires Async. A failure or a crash becomes the
+// error it returns, where it returns one (rt/fromgo.go).
+func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) string {
 	fn := v.Func
-	kelp := fn.KelpType()
+	ft, ok := types.Resolve(orUnit(t)).(*types.Func)
+	if !ok {
+		ft = fn.KelpType()
+	}
+	withCtx := needsCtx(ft)
+	if withCtx && !isIdent(code) && !strings.HasPrefix(code, "func(") {
+		code = f.spill(b, impure(code)).code
+	}
 	g := f.sub(f.env, &effEnv{ctx: "nil"})
 	inner := &block{}
 	var ps, args []string
+	tie := "nil"
 	params := fn.Params
 	if fn.Rest != nil {
 		params = append(slices.Clone(params), *fn.Rest)
@@ -537,57 +562,95 @@ func (f *tfn) callback(v *types.GoValue, code string) string {
 		what := "parameter " + itoa(i+1) + " of a callback of type " + v.Go.String()
 		g.nilCheck(inner, &params[i], p, what)
 		args = append(args, g.goToKelp(inner, &params[i], p, what))
+		if tie == "nil" && goimport.IsContext(params[i].Go) {
+			tie = p
+		}
 	}
+	n := len(fn.Results)
 	sig := "func(" + strings.Join(ps, ", ") + ")"
-	rts := make([]string, len(fn.Results), len(fn.Results)+1)
+	rts := make([]string, n, n+1)
 	for i := range fn.Results {
 		rts[i] = f.e.goType(f.env, &fn.Results[i].Go)
 	}
 	r := f.e.temp()
 	outs := func() []string {
-		outs := make([]string, len(fn.Results), len(fn.Results)+1)
+		outs := make([]string, n, n+1)
 		for i := range fn.Results {
 			one := r
-			if len(outs) > 1 {
+			if n > 1 {
 				one += ".F" + itoa(i)
 			}
-			outs[i] = g.kelpToGo(&fn.Results[i], one, fn.Results[i].Kelp)
+			outs[i] = g.kelpToGo(inner, &fn.Results[i], one, fn.Results[i].Kelp)
 		}
 		return outs
 	}
-	if !fn.Error {
+	if !withCtx && !fn.Error {
 		call := paren(code) + "(" + strings.Join(args, ", ") + ")"
-		if len(rts) == 0 {
+		if n == 0 {
 			inner.add(call)
 		} else {
 			sig += " (" + strings.Join(rts, ", ") + ")"
-			inner.add(r+" := "+call, "return "+strings.Join(outs(), ", "))
+			inner.add(r + " := " + call)
+			inner.add("return " + strings.Join(outs(), ", "))
 		}
 		return sig + " {\n" + inner.String() + f.closeFunc()
 	}
-	// The results are named, so that a failure returns their zero values.
-	named := make([]string, 0, len(rts)+1)
-	for _, t := range rts {
-		named = append(named, f.e.temp()+" "+t)
+	crossed, fail := "nil", "nil"
+	if withCtx {
+		labels, _ := rowSplit(ft.Effects)
+		f.e.crosses = true
+		crossed = f.e.temp()
+		f.add(b, crossed+" := "+f.e.rt("Cross")+"("+f.ctxOutside(ft)+", "+strconv.FormatBool(requiresAsync(labels))+")")
+		args = append([]string{"ctx"}, args...)
 	}
-	errV, frame, ok, e := f.e.temp(), f.e.temp(), f.e.temp(), f.e.temp()
-	sig += " (" + strings.Join(append(named, errV+" error"), ", ") + ")"
-	label := labelOf(types.FailEffect, []types.Type{types.GoError})
-	info := f.e.effectOf(types.FailEffect)
-	op := info.Ops[types.FailRaise]
-	res := f.e.gt(f.e.opEnv(f.env, info, []types.Type{types.GoError}, op), op.Result)
-	raise := "&" + f.e.handlerType(f.env, label)[1:] + "{" + core.OpField(op.Name) + ": func(" + e + " error) " + res +
-		" { return " + f.e.rt("Abort") + "[" + res + "](" + frame + ", " + e + ") }}"
-	call := paren(code) + "(" + strings.Join(append([]string{f.e.push("nil", label, f.e.labelKey(f.env, label), raise)}, args...), ", ") + ")"
+	if fn.Error {
+		h := f.e.handlerType(f.env, goFail)
+		fail = "func(raise func(error) any) any { return &" + h[1:] + "{" + core.OpField("raise") + ": raise} }"
+	}
+	res := f.e.gt(f.env, ft.Result)
+	x := f.e.temp()
 	kept := r
-	if len(rts) == 0 {
+	if n == 0 {
 		kept = "_"
 	}
-	inner.add(frame+" := &"+f.e.rt("Frame")+"[error]{}",
-		kept+", "+ok+" := "+f.e.rt("Handle")+"("+frame+", func() "+f.e.gt(f.env, kelp.Result)+" { return "+call+" })",
-		"if !"+ok+" {\n"+errV+" = "+frame+".Value\nreturn\n}",
-		"return "+strings.Join(append(outs(), "nil"), ", "))
+	inner.add(kept + ", " + x + " := " + f.e.rt("FromGo") + "(" + crossed + ", " + tie + ", " + fail + ", func(ctx *" + f.e.rt("Ctx") + ") " + res +
+		" {\nreturn " + paren(code) + "(" + strings.Join(args, ", ") + ")\n})")
+	fails := x + ".Raise(" + strconv.FormatBool(n > 0) + ")"
+	if fn.Error {
+		zeros := make([]string, n, n+1)
+		for i := range zeros {
+			zeros[i] = "*new(" + rts[i] + ")"
+		}
+		fails = "return " + strings.Join(append(zeros, x+".Err()"), ", ")
+	}
+	inner.add("if " + x + " != nil {\n" + fails + "\n}")
+	values := outs()
+	if fn.Error {
+		rts, values = append(rts, "error"), append(values, "nil")
+	}
+	if len(rts) > 0 {
+		sig += " (" + strings.Join(rts, ", ") + ")"
+		inner.add("return " + strings.Join(values, ", "))
+	}
 	return sig + " {\n" + inner.String() + f.closeFunc()
+}
+
+// goFail is the effect a function passed to Go fails with.
+var goFail = labelOf(types.FailEffect, []types.Type{types.GoError})
+
+// ctxOutside is the context with the handlers that a function of type ft
+// finds outside itself, all but those that a call from Go supplies.
+func (f *tfn) ctxOutside(ft *types.Func) string {
+	labels, tail := rowSplit(ft.Effects)
+	for _, l := range labels {
+		if headOf(l) != types.AsyncEffect && !types.Equal(l, goFail) {
+			tail = l
+		}
+	}
+	if tail == nil {
+		return "nil"
+	}
+	return f.ctx()
 }
 
 // kelpForm renders the Go type of the Kelp value at a Go position.
@@ -661,7 +724,7 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 			return gexpr{code: f.goToKelp(b, &x.Plan, v.code, x.Go.String()), pure: v.pure}
 		}
 		v := f.goOperands(b, []core.Expr{x.Base})[0]
-		return gexpr{code: f.kelpToGo(&x.Plan, v.code, core.TypeOf(x.Base)), pure: v.pure}
+		return gexpr{code: f.kelpToGo(b, &x.Plan, v.code, core.TypeOf(x.Base)), pure: v.pure}
 	}
 	es := make([]core.Expr, 0, len(x.Fields)+1)
 	if x.Base != nil {
@@ -678,7 +741,7 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 	}
 	set := make([]string, len(vs))
 	for i, v := range vs {
-		set[i] = f.kelpToGo(&x.Fields[i].Plan, v.code, core.TypeOf(x.Fields[i].Value))
+		set[i] = f.kelpToGo(b, &x.Fields[i].Plan, v.code, core.TypeOf(x.Fields[i].Value))
 	}
 	switch x.Kind {
 	case core.GoUpdate:
