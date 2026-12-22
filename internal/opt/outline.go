@@ -71,12 +71,15 @@ func needs(row types.Type) []need {
 func (r *reducer) manyAtHand(c *ctx, n need) {
 	k := typeKey(n.label)
 	e, scope := c.ev[k], c.scope[k]
+	missing := false
 	for i := range n.count {
 		switch {
 		case e == nil:
 			fail("no handler for %s", types.TypeString(n.label))
 		case e.static != nil:
 			r.fallback(e.static)
+			missing = true
+		case missing: // the others follow it, once it is there
 		case i >= len(scope) || scope[i] != e.dyn:
 			// The arm of a known handler runs where another handler of the same
 			// effect is in between.
@@ -366,13 +369,17 @@ func (m *remap) oneEvidence(e *evid, label types.Type) *evid {
 	}
 	at := slices.IndexFunc(m.dyn[k], func(old *evid) bool { return old.dyn == e.dyn })
 	if at < 0 {
-		// The copy gets the handlers that the caller has at hand, in their order.
-		at = len(m.dyn[k])
-		if scope := m.from.scope[k]; at >= len(scope) || scope[at] != e.dyn {
+		// The copy gets the handlers that the caller has at hand, in their order,
+		// so also those that stand before this one.
+		scope := m.from.scope[k]
+		if at = slices.Index(scope, e.dyn); at < 0 {
 			m.r.fallback(m.from.clause)
+			return &evid{label: label, dyn: e.dyn}
 		}
-		m.r.ids.handles++
-		m.dyn[k], m.given[k], m.labels = append(m.dyn[k], e), append(m.given[k], m.r.ids.handles), append(m.labels, label)
+		for _, dyn := range scope[len(m.dyn[k]) : at+1] {
+			m.r.ids.handles++
+			m.dyn[k], m.given[k], m.labels = append(m.dyn[k], &evid{label: label, dyn: dyn}), append(m.given[k], m.r.ids.handles), append(m.labels, label)
+		}
 	}
 	m.key.WriteString("?" + itoa(at))
 	return &evid{label: label, dyn: m.given[k][at]}
