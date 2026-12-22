@@ -99,4 +99,8 @@ const (
 	codeUnknownSelector   = goimport.CodeUnknownSelector
 	codeNotAssignable     = goimport.CodeNotAssignable
 	codeNotAFunction      = goimport.CodeNotAFunction
+	codeCannotBuild       = goimport.CodeCannotBuild
+	codeBadNil            = goimport.CodeBadNil
+	codeTypeArgument      = goimport.CodeTypeArgument
+	codeWritesArray       = goimport.CodeWritesArray
 )

@@ -21,9 +21,12 @@ type translator struct {
 	descs      map[string]*typeDesc
 	queued     map[*gotypes.TypeName]bool
 	pending    []*gotypes.Named
-	// keyOnly suppresses queueing while computing exact keys of types that
-	// Kelp never sees (unexported methods, underlying struct types).
+	// keyOnly suppresses queueing while translating what Kelp never sees
+	// (unexported methods and fields).
 	keyOnly bool
+	// own numbers the type parameters of a generic method, which follow those
+	// of the type it belongs to.
+	own map[*gotypes.TypeParam]int
 }
 
 func translate(pkg *gotypes.Package, mainModule string) *pkgDesc {
@@ -57,10 +60,7 @@ func (tr *translator) member(obj gotypes.Object) memberDesc {
 	case *gotypes.Func:
 		m.Kind = types.GoObjFunc
 		sig := obj.Type().(*gotypes.Signature)
-		if sig.TypeParams().Len() > 0 {
-			m.Unsupported = "generic functions are not supported in v0"
-			return m
-		}
+		m.TypeParams = tr.typeParams(sig.TypeParams())
 		s := tr.sig(sig)
 		m.Sig = &s
 	case *gotypes.Var:
@@ -82,22 +82,140 @@ func (tr *translator) member(obj gotypes.Object) memberDesc {
 		m.Type = &t
 	case *gotypes.TypeName:
 		m.Kind = types.GoObjType
-		if obj.IsAlias() {
-			if a, ok := obj.Type().(*gotypes.Alias); ok && a.TypeParams().Len() > 0 {
-				m.Unsupported = "generic type aliases are not supported in v0"
-				return m
-			}
-		} else if n, ok := obj.Type().(*gotypes.Named); ok && n.TypeParams().Len() > 0 {
-			m.Unsupported = "generic types are not supported in v0"
+		ot := obj.Type()
+		if a, ok := ot.(*gotypes.Alias); ok {
+			m.TypeParams = tr.typeParams(a.TypeParams())
+		} else if n, ok := ot.(*gotypes.Named); ok {
+			m.TypeParams = tr.typeParams(n.TypeParams())
+		}
+		if it, ok := ot.Underlying().(*gotypes.Interface); ok && !it.IsMethodSet() {
+			m.Unsupported = "it is a constraint, which limits the type arguments of generic functions and types; Go has no values of such a type"
 			return m
 		}
-		t := tr.goType(obj.Type())
+		t := tr.goType(ot)
 		m.Type = &t
 	default: // *types.Builtin (package unsafe), *types.Nil
 		m.Kind = types.GoObjFunc
-		m.Unsupported = "builtin functions of package unsafe cannot be used from Kelp"
+		if ps, s, ok := unsafeBuiltin(obj.Name()); ok {
+			m.Builtin, m.TypeParams, m.Sig = true, ps, &s
+			return m
+		}
+		m.Unsupported = "it takes a selector, not a value"
 	}
 	return m
+}
+
+// unsafeBuiltin gives the functions of package unsafe, which are built into
+// Go, the signatures they behave as.
+func unsafeBuiltin(name string) ([]types.GoTypeParam, types.GoSignature, bool) {
+	t := types.GoType{Kind: types.GoTypeParamType, Name: "T"}
+	pointer := Named("unsafe", "Pointer")
+	any1 := []types.GoTypeParam{{Name: "T"}}
+	sig := func(result types.GoType, params ...types.GoType) types.GoSignature {
+		return types.GoSignature{Params: params, Results: []types.GoType{result}}
+	}
+	switch name {
+	case "Add":
+		return nil, sig(pointer, pointer, Basic("int")), true
+	case "Alignof", "Sizeof":
+		return any1, sig(Basic("uintptr"), t), true
+	case "Slice":
+		return any1, sig(Slice(t), Pointer(t), Basic("int")), true
+	case "SliceData":
+		return any1, sig(Pointer(t), Slice(t)), true
+	case "String":
+		return nil, sig(Basic("string"), Pointer(Basic("uint8")), Basic("int")), true
+	case "StringData":
+		return nil, sig(Pointer(Basic("uint8")), Basic("string")), true
+	}
+	return nil, types.GoSignature{}, false
+}
+
+// typeParams describes the type parameters of a generic declaration.
+func (tr *translator) typeParams(l *gotypes.TypeParamList) []types.GoTypeParam {
+	var out []types.GoTypeParam
+	for i := 0; i < l.Len(); i++ {
+		tp := l.At(i)
+		p := types.GoTypeParam{Name: tp.Obj().Name()}
+		it := tp.Constraint().Underlying().(*gotypes.Interface)
+		p.Comparable = it.IsComparable()
+		p.Methods = tr.methods(it)
+		if terms, all := tr.terms(it); !all {
+			p.Terms = terms
+			if terms == nil {
+				p.Terms = []types.GoTerm{}
+			}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// terms computes the types that satisfy the unions of a constraint; all is
+// set when it has none.
+func (tr *translator) terms(it *gotypes.Interface) (out []types.GoTerm, all bool) {
+	all = true
+	for i := 0; i < it.NumEmbeddeds(); i++ {
+		var ts []types.GoTerm
+		any1 := false
+		switch e := gotypes.Unalias(it.EmbeddedType(i)).(type) {
+		case *gotypes.Union:
+			for j := 0; j < e.Len(); j++ {
+				if ut, ok := e.Term(j).Type().Underlying().(*gotypes.Interface); ok {
+					inner, innerAll := tr.terms(ut)
+					ts, any1 = append(ts, inner...), any1 || innerAll
+					continue
+				}
+				ts = append(ts, types.GoTerm{Tilde: e.Term(j).Tilde(), Type: tr.goType(e.Term(j).Type())})
+			}
+		default:
+			if ut, ok := e.Underlying().(*gotypes.Interface); ok {
+				ts, any1 = tr.terms(ut)
+				break
+			}
+			ts = []types.GoTerm{{Type: tr.goType(e)}}
+		}
+		if any1 {
+			continue
+		}
+		if all {
+			out, all = ts, false
+			continue
+		}
+		var both []types.GoTerm
+		for _, a := range out {
+			for _, b := range ts {
+				if a.Type.String() == b.Type.String() {
+					both = append(both, types.GoTerm{Tilde: a.Tilde && b.Tilde, Type: a.Type})
+				}
+			}
+		}
+		out = both
+	}
+	return out, all
+}
+
+// methods describes the methods of an interface, sorted by name.
+func (tr *translator) methods(it *gotypes.Interface) []types.GoMethod {
+	var ms []types.GoMethod
+	for i := 0; i < it.NumMethods(); i++ {
+		m := it.Method(i)
+		g := types.GoMethod{Name: m.Name(), Sig: tr.sig(m.Type().(*gotypes.Signature))}
+		if !m.Exported() && m.Pkg() != nil {
+			g.Pkg = m.Pkg().Path()
+		}
+		ms = append(ms, g)
+	}
+	sort.Slice(ms, func(i, j int) bool { return methodName(ms[i]) < methodName(ms[j]) })
+	return ms
+}
+
+// methodName identifies a method: an unexported one belongs to its package.
+func methodName(m types.GoMethod) string {
+	if m.Pkg != "" {
+		return m.Pkg + "." + m.Name
+	}
+	return m.Name
 }
 
 // constString is the exact constant value (go/constant's ExactString),
@@ -141,30 +259,16 @@ func (tr *translator) sig(s *gotypes.Signature) types.GoSignature {
 	return g
 }
 
-// qualifier writes full import paths, matching types.GoType.String.
-func qualifier(p *gotypes.Package) string { return p.Path() }
-
-func typeString(t gotypes.Type) string { return gotypes.TypeString(t, qualifier) }
-
-func unsupported(why string) types.GoType {
-	return types.GoType{Kind: types.GoUnsupportedType, Why: why}
-}
-
-// goType converts a go/types type. Everything types.GoType can express is
-// converted exactly; the rest becomes GoUnsupportedType whose Why names
-// the construct and contains the full type, so that the String of the
-// result is still an (almost always) exact identity key.
+// goType converts a go/types type exactly: the String of the result is the
+// identity of the type.
 func (tr *translator) goType(t gotypes.Type) types.GoType {
 	switch t := gotypes.Unalias(t).(type) {
 	case *gotypes.Basic:
 		if t.Info()&gotypes.IsUntyped != 0 {
-			if t.Kind() == gotypes.UntypedNil {
-				return unsupported("untyped nil")
-			}
 			t = gotypes.Default(t).(*gotypes.Basic)
 		}
 		if t.Kind() == gotypes.UnsafePointer {
-			return types.GoType{Kind: types.GoBasicType, Basic: "unsafe.Pointer"}
+			return Named("unsafe", "Pointer")
 		}
 		return types.GoType{Kind: types.GoBasicType, Basic: gotypes.Typ[t.Kind()].Name()}
 	case *gotypes.Named:
@@ -173,147 +277,81 @@ func (tr *translator) goType(t gotypes.Type) types.GoType {
 			if obj.Name() == "error" {
 				return ErrorType()
 			}
-			return unsupported("predeclared type " + obj.Name())
-		}
-		if t.TypeParams().Len() > 0 || t.TypeArgs().Len() > 0 {
-			return unsupported("generic type " + tr.exact(t) + " is not supported in v0")
-		}
-		if why := tr.nameable(obj); why != "" {
-			return unsupported(why)
+			return types.GoType{Kind: types.GoUnsupportedType, Why: "the constraint " + obj.Name()}
 		}
 		if !tr.keyOnly && !tr.queued[obj] {
 			tr.queued[obj] = true
-			tr.pending = append(tr.pending, t)
+			tr.pending = append(tr.pending, t.Origin())
 		}
-		return Named(obj.Pkg().Path(), obj.Name())
+		g := Named(obj.Pkg().Path(), obj.Name())
+		g.Hidden = !tr.nameable(obj)
+		if obj.Parent() != nil && obj.Parent() != obj.Pkg().Scope() {
+			// Types of two functions may share a name.
+			g.Name += "·" + strconv.Itoa(int(obj.Pos()))
+		}
+		for i := 0; i < t.TypeArgs().Len(); i++ {
+			g.Args = append(g.Args, tr.goType(t.TypeArgs().At(i)))
+		}
+		return g
 	case *gotypes.Pointer:
 		e := tr.goType(t.Elem())
 		return types.GoType{Kind: types.GoPointerType, Elem: &e}
 	case *gotypes.Slice:
 		e := tr.goType(t.Elem())
 		return types.GoType{Kind: types.GoSliceType, Elem: &e}
+	case *gotypes.Array:
+		e := tr.goType(t.Elem())
+		return types.GoType{Kind: types.GoArrayType, Len: t.Len(), Elem: &e}
 	case *gotypes.Map:
 		k, e := tr.goType(t.Key()), tr.goType(t.Elem())
 		return types.GoType{Kind: types.GoMapType, Key: &k, Elem: &e}
-	case *gotypes.Signature:
-		if t.TypeParams().Len() > 0 {
-			return unsupported("generic func type " + typeString(t) + " is not supported in v0")
+	case *gotypes.Chan:
+		e := tr.goType(t.Elem())
+		dir := types.GoChanBoth
+		switch t.Dir() {
+		case gotypes.SendOnly:
+			dir = types.GoChanSend
+		case gotypes.RecvOnly:
+			dir = types.GoChanReceive
 		}
+		return types.GoType{Kind: types.GoChanType, Dir: dir, Elem: &e}
+	case *gotypes.Signature:
 		s := tr.sig(t)
 		return types.GoType{Kind: types.GoFuncType, Sig: &s}
 	case *gotypes.Interface:
-		if t.IsMethodSet() && t.NumMethods() == 0 {
+		if !t.IsMethodSet() {
+			return types.GoType{Kind: types.GoUnsupportedType, Why: "a constraint"}
+		}
+		if t.NumMethods() == 0 {
 			return types.GoType{Kind: types.GoAnyType}
 		}
-		if !t.IsMethodSet() {
-			return unsupported("constraint interface " + typeString(t) + " is not supported")
-		}
-		return unsupported("unnamed interface type " + tr.exact(t) + " is not supported in v0 (only any and named interfaces are)")
+		return types.GoType{Kind: types.GoInterfaceType, Methods: tr.methods(t)}
 	case *gotypes.Struct:
-		return unsupported("unnamed struct type " + tr.exact(t) + " is not supported in v0")
-	case *gotypes.Array:
-		return unsupported("array type " + tr.exact(t) + " is not supported in v0")
-	case *gotypes.Chan:
-		return unsupported("channel type " + tr.exact(t) + " is not supported in v0")
-	case *gotypes.TypeParam:
-		return unsupported("type parameter " + t.Obj().Name() + " is not supported in v0")
-	}
-	return unsupported("Go type " + typeString(t) + " is not supported")
-}
-
-// exact renders a type that types.GoType cannot express in Go syntax with
-// full import paths and canonical basic names (uint8, not byte), so that
-// the Why of an unsupported type, and with it the GoType's String, is an
-// exact identity.
-func (tr *translator) exact(t gotypes.Type) string {
-	switch t := gotypes.Unalias(t).(type) {
-	case *gotypes.Array:
-		return "[" + strconv.FormatInt(t.Len(), 10) + "]" + tr.exact(t.Elem())
-	case *gotypes.Chan:
-		prefix := "chan "
-		switch t.Dir() {
-		case gotypes.SendOnly:
-			prefix = "chan<- "
-		case gotypes.RecvOnly:
-			prefix = "<-chan "
-		}
-		elem := tr.exact(t.Elem())
-		if c, ok := t.Elem().(*gotypes.Chan); ok && c.Dir() == gotypes.RecvOnly {
-			elem = "(" + elem + ")"
-		}
-		return prefix + elem
-	case *gotypes.Struct:
-		var fs []string
+		g := types.GoType{Kind: types.GoStructType}
 		for i := 0; i < t.NumFields(); i++ {
 			f := t.Field(i)
-			s := tr.exact(f.Type())
-			if !f.Embedded() {
-				name := f.Name()
-				if !f.Exported() && f.Pkg() != nil {
-					name = f.Pkg().Path() + "." + name
-				}
-				s = name + " " + s
+			gf := types.GoField{Name: f.Name(), Embedded: f.Embedded(), Tag: t.Tag(i)}
+			saved := tr.keyOnly
+			if !f.Exported() && f.Pkg() != nil {
+				gf.Pkg = f.Pkg().Path()
+				tr.keyOnly = tr.keyOnly || !f.Embedded()
 			}
-			if tag := t.Tag(i); tag != "" {
-				s += " " + strconv.Quote(tag)
-			}
-			fs = append(fs, s)
+			gf.Type = tr.goType(f.Type())
+			tr.keyOnly = saved
+			g.Fields = append(g.Fields, gf)
 		}
-		return "struct{" + strings.Join(fs, "; ") + "}"
-	case *gotypes.Interface:
-		if !t.IsMethodSet() || t.NumMethods() == 0 {
-			break
-		}
-		var ms []string
-		for i := 0; i < t.NumMethods(); i++ { // sorted by Id
-			m := t.Method(i)
-			name := m.Name()
-			if !m.Exported() && m.Pkg() != nil {
-				name = m.Pkg().Path() + "." + name
-			}
-			ms = append(ms, name+strings.TrimPrefix(tr.sigKey(m.Type().(*gotypes.Signature)), "func"))
-		}
-		return "interface{" + strings.Join(ms, "; ") + "}"
-	case *gotypes.Named:
-		if t.TypeArgs().Len() > 0 {
-			var as []string
-			for i := 0; i < t.TypeArgs().Len(); i++ {
-				as = append(as, tr.exact(t.TypeArgs().At(i)))
-			}
-			return t.Obj().Pkg().Path() + "." + t.Obj().Name() + "[" + strings.Join(as, ", ") + "]"
-		}
-		if t.TypeParams().Len() > 0 {
-			return t.Obj().Pkg().Path() + "." + t.Obj().Name()
-		}
+		return g
 	case *gotypes.TypeParam:
-		return t.Obj().Name()
+		return types.GoType{Kind: types.GoTypeParamType, Name: t.Obj().Name(), Index: t.Index() + tr.own[t]}
 	}
-	return tr.key(t)
+	return types.GoType{Kind: types.GoUnsupportedType, Why: gotypes.TypeString(t, func(p *gotypes.Package) string { return p.Path() })}
 }
 
-// key is the exact identity of a type, in types.GoType String syntax.
-func (tr *translator) key(t gotypes.Type) string {
-	saved := tr.keyOnly
-	tr.keyOnly = true
-	g := tr.goType(t)
-	tr.keyOnly = saved
-	return g.String()
-}
-
-// nameable reports why generated Go code (a package inside the user's
-// module) cannot name the type, or "" when it can.
-func (tr *translator) nameable(obj *gotypes.TypeName) string {
-	path := obj.Pkg().Path()
-	if !obj.Exported() {
-		return fmt.Sprintf("unexported Go type %s.%s cannot be named outside its package", path, obj.Name())
-	}
-	if obj.Parent() != nil && obj.Parent() != obj.Pkg().Scope() {
-		return fmt.Sprintf("Go type %s.%s is local to a function", path, obj.Name())
-	}
-	if why := importable(path, tr.mainModule); why != "" {
-		return fmt.Sprintf("Go type %s.%s: %s", path, obj.Name(), why)
-	}
-	return ""
+// nameable reports whether generated Go code (a package inside the user's
+// module) can name the type.
+func (tr *translator) nameable(obj *gotypes.TypeName) bool {
+	return obj.Exported() && (obj.Parent() == nil || obj.Parent() == obj.Pkg().Scope()) &&
+		importable(obj.Pkg().Path(), tr.mainModule) == ""
 }
 
 // importable reports why a package inside module mainModule cannot import
@@ -337,91 +375,142 @@ func importable(path, mainModule string) string {
 }
 
 func (tr *translator) typeDesc(n *gotypes.Named) *typeDesc {
-	obj := n.Obj()
-	d := &typeDesc{Pkg: obj.Pkg().Path(), Name: obj.Name()}
+	named := tr.goType(n)
+	d := &typeDesc{Pkg: named.Pkg, Name: named.Name, Hidden: named.Hidden, TypeParams: tr.typeParams(n.TypeParams())}
 	u := n.Underlying()
-	iface := false
+	iface, isPtr := false, false
 	switch u := u.(type) {
-	case *gotypes.Pointer:
-		d.Under = UnderPointer
-	case *gotypes.Slice:
-		d.Under = UnderSlice
-	case *gotypes.Map:
-		d.Under = UnderMap
-	case *gotypes.Signature:
-		d.Under = UnderFunc
-		s := tr.sig(u)
-		d.UnderSig = &s
 	case *gotypes.Interface:
-		d.Under = UnderInterface
 		iface = true
+		if !u.IsMethodSet() {
+			d.Under = types.GoType{Kind: types.GoUnsupportedType, Why: "a constraint"}
+			return d
+		}
+	case *gotypes.Pointer:
+		isPtr = true
 	}
-	d.UnderKey = tr.key(u)
-
-	d.ValueSet = tr.methodKeys(gotypes.NewMethodSet(n))
-	if !iface && d.Under != UnderPointer {
-		d.PtrSet = tr.methodKeys(gotypes.NewMethodSet(gotypes.NewPointer(n)))
+	d.Under = tr.goType(u)
+	d.NoCopy = noCopy(n, map[gotypes.Type]bool{})
+	if !iface {
+		d.ValueSet = tr.methodSet(gotypes.NewMethodSet(n))
+		if !isPtr {
+			d.PtrSet = tr.methodSet(gotypes.NewMethodSet(gotypes.NewPointer(n)))
+		}
 	}
+	d.Selectors = tr.selectors(n, n.TypeParams().Len(), !iface && !isPtr)
+	return d
+}
 
-	// Candidate selector names: exported methods of the addressable
-	// method set and exported fields at any embedding depth; Go's own
-	// lookup then decides depth and ambiguity.
+// selectors lists the exported fields and methods selectable on a value of
+// type t. The candidates are the exported methods of the addressable method
+// set and exported fields at any embedding depth; Go's own lookup then
+// decides depth and ambiguity. params is the number of type parameters of t.
+func (tr *translator) selectors(t gotypes.Type, params int, addressable bool) []selDesc {
 	names := map[string]bool{}
-	set := gotypes.NewMethodSet(n)
-	if !iface && d.Under != UnderPointer {
-		set = gotypes.NewMethodSet(gotypes.NewPointer(n))
+	value := gotypes.NewMethodSet(t)
+	set := value
+	if addressable {
+		set = gotypes.NewMethodSet(gotypes.NewPointer(t))
 	}
 	for i := 0; i < set.Len(); i++ {
 		if m := set.At(i).Obj(); m.Exported() {
 			names[m.Name()] = true
 		}
 	}
-	fieldNames(u, map[*gotypes.Named]bool{n: true}, names)
+	seen := map[*gotypes.Named]bool{}
+	if n, ok := t.(*gotypes.Named); ok {
+		seen[n] = true
+	}
+	fieldNames(t.Underlying(), seen, names)
 	sorted := make([]string, 0, len(names))
 	for name := range names {
 		sorted = append(sorted, name)
 	}
 	sort.Strings(sorted)
+	var out []selDesc
 	for _, name := range sorted {
-		o, _, _ := gotypes.LookupFieldOrMethod(n, true, nil, name)
+		o, _, indirect := gotypes.LookupFieldOrMethod(t, true, nil, name)
 		switch o := o.(type) {
 		case *gotypes.Var:
-			t := tr.goType(o.Type())
-			d.Selectors = append(d.Selectors, selDesc{Name: name, Field: true, Pkg: o.Pkg().Path(), Type: &t})
+			ft := tr.goType(o.Type())
+			out = append(out, selDesc{Name: name, Field: true, Pkg: o.Pkg().Path(), Type: &ft, ViaPtr: indirect})
 		case *gotypes.Func:
-			s := tr.sig(o.Type().(*gotypes.Signature))
+			sig := o.Type().(*gotypes.Signature)
+			for i := 0; i < sig.TypeParams().Len(); i++ {
+				if tr.own == nil {
+					tr.own = map[*gotypes.TypeParam]int{}
+				}
+				tr.own[sig.TypeParams().At(i)] = params
+			}
+			s := tr.sig(sig)
 			pkg := ""
 			if o.Pkg() != nil {
 				pkg = o.Pkg().Path()
 			}
-			d.Selectors = append(d.Selectors, selDesc{Name: name, Pkg: pkg, Sig: &s})
+			out = append(out, selDesc{Name: name, Pkg: pkg, Sig: &s, TypeParams: tr.typeParams(sig.TypeParams()), PtrRecv: addressable && value.Lookup(o.Pkg(), name) == nil})
 		}
 	}
-	return d
+	return out
 }
 
-func (tr *translator) methodKeys(set *gotypes.MethodSet) []methodKey {
-	var ks []methodKey
-	for i := 0; i < set.Len(); i++ {
-		f := set.At(i).Obj().(*gotypes.Func)
-		name := f.Name()
-		if !f.Exported() && f.Pkg() != nil {
-			name = f.Pkg().Path() + "." + name
-		}
-		ks = append(ks, methodKey{Name: name, Sig: tr.sigKey(f.Type().(*gotypes.Signature))})
-	}
-	sort.Slice(ks, func(i, j int) bool { return ks[i].Name < ks[j].Name })
-	return ks
-}
-
-// sigKey is the exact identity of a method signature without receiver.
-func (tr *translator) sigKey(s *gotypes.Signature) string {
+func (tr *translator) methodSet(set *gotypes.MethodSet) []types.GoMethod {
+	var ms []types.GoMethod
 	saved := tr.keyOnly
 	tr.keyOnly = true
-	g := tr.sig(s)
+	for i := 0; i < set.Len(); i++ {
+		f := set.At(i).Obj().(*gotypes.Func)
+		m := types.GoMethod{Name: f.Name(), Sig: tr.sig(f.Type().(*gotypes.Signature))}
+		if !f.Exported() && f.Pkg() != nil {
+			m.Pkg = f.Pkg().Path()
+		}
+		ms = append(ms, m)
+	}
 	tr.keyOnly = saved
-	t := types.GoType{Kind: types.GoFuncType, Sig: &g}
-	return t.String()
+	sort.Slice(ms, func(i, j int) bool { return methodName(ms[i]) < methodName(ms[j]) })
+	return ms
+}
+
+// noCopy reports whether values of t must not be copied, by the rule of go
+// vet's copylocks check: t, or a field or array element in it, has Lock and
+// Unlock methods on its pointer and not on its value.
+func noCopy(t gotypes.Type, seen map[gotypes.Type]bool) bool {
+	t = gotypes.Unalias(t)
+	if seen[t] {
+		return false
+	}
+	seen[t] = true
+	if n, ok := t.(*gotypes.Named); ok {
+		if _, isIface := n.Underlying().(*gotypes.Interface); !isIface && locks(gotypes.NewPointer(n)) && !locks(n) {
+			return true
+		}
+	}
+	switch u := t.Underlying().(type) {
+	case *gotypes.Struct:
+		for i := 0; i < u.NumFields(); i++ {
+			if noCopy(u.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	case *gotypes.Array:
+		return noCopy(u.Elem(), seen)
+	}
+	return false
+}
+
+// locks reports whether t has methods Lock and Unlock without parameters and
+// results.
+func locks(t gotypes.Type) bool {
+	set := gotypes.NewMethodSet(t)
+	for _, name := range []string{"Lock", "Unlock"} {
+		m := set.Lookup(nil, name)
+		if m == nil {
+			return false
+		}
+		if s, ok := m.Type().(*gotypes.Signature); !ok || s.Params().Len() > 0 || s.Results().Len() > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // fieldNames adds the exported field names of struct type u and of the

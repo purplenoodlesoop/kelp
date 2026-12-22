@@ -323,3 +323,8 @@ func validateEntry(pkgs map[string]*gotypes.Package, e *PureEntry) (diag.Code, s
 	}
 	return "", ""
 }
+
+// qualifier writes full import paths, matching types.GoType.String.
+func qualifier(p *gotypes.Package) string { return p.Path() }
+
+func typeString(t gotypes.Type) string { return gotypes.TypeString(t, qualifier) }

@@ -25,6 +25,9 @@ type pkgDesc struct {
 type memberDesc struct {
 	Name string             `json:"name"`
 	Kind types.GoObjectKind `json:"kind"`
+	// TypeParams are the parameters of a generic function or type; the other
+	// types mention them by index.
+	TypeParams []types.GoTypeParam `json:"typeParams,omitempty"`
 	// Sig is the signature of a function.
 	Sig *types.GoSignature `json:"sig,omitempty"`
 	// Type is the type of a variable or constant (its default type when
@@ -32,30 +35,31 @@ type memberDesc struct {
 	Type *types.GoType `json:"type,omitempty"`
 	// Const is the exact constant value.
 	Const string `json:"const,omitempty"`
-	// Unsupported is a reason found while extracting (generic function,
-	// builtin, unrepresentable constant). Reasons that follow from the Go
-	// types alone are found again by the Planner.
+	// Builtin marks a function built into Go, which takes no written type
+	// arguments.
+	Builtin bool `json:"builtin,omitempty"`
+	// Unsupported is a reason found while extracting (a constraint, an
+	// unrepresentable constant). Reasons that follow from the Go types alone
+	// are found again by the Planner.
 	Unsupported string `json:"unsupported,omitempty"`
 }
 
-// typeDesc describes a Go named type.
+// typeDesc describes a Go named type. For a generic type everything mentions
+// its type parameters by index.
 type typeDesc struct {
-	Pkg  string `json:"pkg"`
-	Name string `json:"name"`
-	// Under classifies the underlying type; UnderSig is the signature of a
-	// named func type.
-	Under    UnderKind          `json:"under,omitempty"`
-	UnderSig *types.GoSignature `json:"underSig,omitempty"`
-	// UnderKey is the exact identity of the underlying type (types.GoType
-	// String syntax; see key in translate.go), for Go's rule that values of
-	// identical underlying types are assignable when one side is unnamed.
-	UnderKey string `json:"underKey"`
-	// ValueSet and PtrSet are the method sets of T and *T (for an
-	// interface: its methods, and PtrSet is empty), exported and
-	// unexported, by qualified name and exact signature, for
-	// implementation checks.
-	ValueSet []methodKey `json:"valueSet,omitempty"`
-	PtrSet   []methodKey `json:"ptrSet,omitempty"`
+	Pkg        string              `json:"pkg"`
+	Name       string              `json:"name"`
+	Hidden     bool                `json:"hidden,omitempty"`
+	TypeParams []types.GoTypeParam `json:"typeParams,omitempty"`
+	// Under is the exact underlying type.
+	Under types.GoType `json:"under"`
+	// NoCopy is set when values must not be copied (go vet's copylocks).
+	NoCopy bool `json:"noCopy,omitempty"`
+	// ValueSet and PtrSet are the method sets of T and *T, exported and
+	// unexported, sorted by methodName, for implementation checks. An
+	// interface has neither: Under has its methods.
+	ValueSet []types.GoMethod `json:"valueSet,omitempty"`
+	PtrSet   []types.GoMethod `json:"ptrSet,omitempty"`
 	// Selectors are the exported fields and methods selectable on an
 	// addressable value of type T (promoted ones included, ambiguous ones
 	// excluded), sorted by name.
@@ -64,13 +68,6 @@ type typeDesc struct {
 
 func (d *typeDesc) key() string { return d.Pkg + "." + d.Name }
 
-// methodKey is a method in a method set: Name is qualified by its package
-// path when unexported ("io/fs.private"), Sig is its exact signature.
-type methodKey struct {
-	Name string `json:"name"`
-	Sig  string `json:"sig"`
-}
-
 // selDesc is a selectable field or method.
 type selDesc struct {
 	Name  string             `json:"name"`
@@ -78,4 +75,11 @@ type selDesc struct {
 	Pkg   string             `json:"pkg"`            // declaring package
 	Type  *types.GoType      `json:"type,omitempty"` // field type
 	Sig   *types.GoSignature `json:"sig,omitempty"`  // method signature
+	// TypeParams are the own type parameters of a generic method, which the
+	// signature mentions after those of the type.
+	TypeParams []types.GoTypeParam `json:"typeParams,omitempty"`
+	// ViaPtr: the field is reached through an embedded pointer. PtrRecv: the
+	// method is declared on the pointer.
+	ViaPtr  bool `json:"viaPtr,omitempty"`
+	PtrRecv bool `json:"ptrRecv,omitempty"`
 }

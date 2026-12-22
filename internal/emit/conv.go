@@ -57,6 +57,9 @@ func (e *emitter) conv(code string, from, to view) string {
 	}
 	switch a.kind {
 	case shCon:
+		if _, isGo := a.con.GoPackage(); isGo || a.con.IsGoExact() || a.con == types.GoMap.Name || a.con == types.GoPtr.Name {
+			return e.rt("Unbox") + "[" + gt + "](" + code + ")"
+		}
 		args := make([]argConv, len(a.args))
 		for i := range a.args {
 			args[i] = e.argConv(a.args[i], b.args[i])
@@ -168,6 +171,11 @@ func (e *emitter) convCon(code string, q types.QName, args []argConv) string {
 			return code
 		}
 		return e.rt("MapSlice") + "(" + code + ", " + args[0].fwd + ")"
+	case types.GoArray.Name:
+		if !changed(0) {
+			return code
+		}
+		return e.rt("Fixed") + "[" + args[0].to + "](" + e.rt("MapSlice") + "(" + code + ", " + args[0].fwd + "))"
 	case types.GoMap.Name:
 		if !changed(0) && !changed(1) {
 			return code
@@ -179,7 +187,7 @@ func (e *emitter) convCon(code string, q types.QName, args []argConv) string {
 		}
 		return e.rt("Unbox") + "[*" + args[0].to + "](" + code + ")"
 	}
-	if _, ok := q.GoPackage(); ok || builtinName(q) {
+	if _, ok := q.GoPackage(); ok || q.IsGoExact() || builtinName(q) {
 		return code
 	}
 	d, l := e.dataOf(q), e.layoutOf(q)

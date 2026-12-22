@@ -290,6 +290,10 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 		return f.perform(b, x)
 	case *core.GoCall:
 		return f.goCall(b, x)
+	case *core.GoBuild:
+		return f.goBuild(b, x)
+	case *rawExpr:
+		return pure(x.code)
 	case *core.GoRead:
 		return f.goRead(b, x)
 	case *core.Construct:

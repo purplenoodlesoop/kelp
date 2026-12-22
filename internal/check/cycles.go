@@ -118,6 +118,11 @@ func refs(e core.Expr, eager bool, f func(types.QName)) {
 			walkAll(e.Args)
 		case *core.GoRead:
 			walk(e.Recv)
+		case *core.GoBuild:
+			walk(e.Base)
+			for _, fd := range e.Fields {
+				walk(fd.Value)
+			}
 		case *core.Construct:
 			walkAll(e.Args)
 		case *core.Lambda:

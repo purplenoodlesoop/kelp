@@ -34,4 +34,14 @@ const (
 	// CodePureSignature: a kelp.pure entry's signature differs from the Go
 	// declaration.
 	CodePureSignature diag.Code = "E0510"
+	// CodeCannotBuild: a Go value that Kelp cannot make: an interface with
+	// methods private to its package, a copy of a struct that holds a lock.
+	CodeCannotBuild diag.Code = "E0511"
+	// CodeBadNil: Go.nil or Go.optional where nothing can be nil.
+	CodeBadNil diag.Code = "E0512"
+	// CodeTypeArgument: a type argument that does not satisfy its constraint.
+	CodeTypeArgument diag.Code = "E0513"
+	// CodeWritesArray: a Kelp array given to a Go function that may write to
+	// the slice.
+	CodeWritesArray diag.Code = "E0514"
 )

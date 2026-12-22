@@ -81,6 +81,9 @@ type ctx struct {
 	// lambdaInClause is set inside a lambda written in an operation arm,
 	// where abort is not allowed (SPEC.md section 7).
 	lambdaInClause bool
+	// goResult is the result type of the function given to Go whose body
+	// this is, where Go.nil may be returned.
+	goResult types.Type
 }
 
 type originKind uint8
@@ -175,7 +178,37 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 	case *syntax.Match:
 		ce, _ := c.inferMatch(x, e, want)
 		return ce
+	case *syntax.Ident:
+		if nilled, ok := c.goNilResult(x, e, want); ok {
+			return nilled
+		}
+	case *syntax.Tuple:
+		if t, ok := want.(*types.Tuple); ok && want == x.goResult && len(t.Elems) == len(e.Elems) {
+			elems := make([]core.Expr, len(e.Elems))
+			for i, el := range e.Elems {
+				elems[i] = c.check(x, el, t.Elems[i])
+			}
+			return &core.Tuple{Info: core.Info{Span: e.Span(), Type: t}, Elems: elems}
+		}
+	case *syntax.Array:
+		if h, args := types.Spine(types.Resolve(want)); len(args) == 1 && holdsGoForm(args[0]) {
+			if con, ok := h.(*types.Con); ok && con.Name == types.Array.Name {
+				elems := make([]core.Expr, len(e.Elems))
+				for i, el := range e.Elems {
+					elems[i] = c.check(x, el, args[0])
+				}
+				return &core.Array{Info: core.Info{Span: e.Span(), Type: want}, Elems: elems}
+			}
+		}
 	case *syntax.Lambda:
+		if g, ok := c.goFormed(want); ok && g.Kind != types.GoArrayType {
+			if t, p, ok := c.kelpForm(g, false); ok {
+				if f, ok := t.(*types.Func); ok && len(f.Params) == len(e.Params) {
+					ce, _ := c.inferLambda(x, e, f, &ambOrigin{kind: originCallback, span: e.Span()})
+					return &core.GoBuild{Info: core.Info{Span: e.Span(), Type: want}, Kind: core.GoConvert, Go: g, Base: ce, Plan: p, ToGo: true}
+				}
+			}
+		}
 		if f, ok := types.Resolve(want).(*types.Func); ok && len(f.Params) == len(e.Params) {
 			origin := &ambOrigin{kind: originExpected, span: e.Span()}
 			if x.origin != nil && x.origin.kind == originCallback {
@@ -191,7 +224,7 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 		ce, _ := c.infer(x, e)
 		return ce
 	}
-	ce, got := c.infer(x, e)
+	ce, got := c.hinted(x, e, want)
 	return c.fits(x, e, ce, want, got)
 }
 
@@ -381,6 +414,15 @@ func (c *checker) inferIdent(x *ctx, e *syntax.Ident) (core.Expr, types.Type) {
 func (c *checker) valueRef(x *ctx, ent *valueEnt, span diag.Span) (core.Expr, types.Type) {
 	switch ent.kind {
 	case valGlobal:
+		if types.GoSpecials[ent.q] && c.name != types.GoModule {
+			d := diag.Errorf(codeBadNil, span, "Go.%s must be called, with its arguments", ent.q.Name)
+			if ent.q.Name == "nil" {
+				d = diag.Errorf(codeBadNil, span, "Go.nil can only be passed to a Go parameter or field that accepts it").
+					WithNote("Kelp has no nil: use an Option for a value that may be missing")
+			}
+			c.add(d)
+			return errExpr(span), types.ErrorType
+		}
 		if td := ent.def; td != nil {
 			return c.instantiateGlobal(x, span, td.q, td.scheme)
 		}
@@ -553,6 +595,10 @@ func (c *checker) opValue(x *ctx, e *types.EffectInfo, op *types.OpInfo, span di
 // Calls
 
 func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
+	if name := c.goSpecial(x, e.Fn); name != "" {
+		return c.goSpecialCall(x, e, name)
+	}
+	hint := c.takeHint()
 	switch fn := stripParens(e.Fn).(type) {
 	case *syntax.Ident:
 		q := fn.Name
@@ -573,8 +619,8 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 					return bad()
 				}
 				if obj.Kind == types.GoObjType {
-					c.add(notBuilt(e.Span(), "creating or converting to a value of a Go type ("+q.String()+")"))
-					return bad()
+					c.hint = hint
+					return c.goMake(x, e, obj, q.String())
 				}
 				if c.namedArgs(e, "the Go function "+q.String()) {
 					return bad()
@@ -582,6 +628,7 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 				if obj.Kind != types.GoObjFunc {
 					break
 				}
+				c.hint = hint
 				return c.goCall(x, e, obj, nil, q.String())
 			}
 		}
@@ -600,6 +647,7 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 			return c.perform(x, e, ent.effect, ent.op)
 		}
 		fnCore, ft := c.valueRef(x, ent, fn.Span())
+		c.hint = hint
 		return c.applyFn(x, e, fnCore, ft, q.String())
 	case *syntax.Select:
 		if ent, ok := c.lookupSelected(fn); !ok {
@@ -610,6 +658,7 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 				return c.perform(x, e, ent.effect, ent.op)
 			}
 			fnCore, ft := c.valueRef(x, ent, fn.Span())
+			c.hint = hint
 			return c.applyFn(x, e, fnCore, ft, fn.Name)
 		}
 		recv, rt := c.infer(x, fn.X)
@@ -623,12 +672,15 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 				return errExpr(e.Span()), types.ErrorType
 			}
 			if obj.Kind == types.GoObjMethod {
+				c.hint = hint
 				return c.goCall(x, e, obj, recv, fn.Name)
 			}
 			fc, ft := c.goFieldRead(x, fn, obj, recv)
+			c.hint = hint
 			return c.applyFn(x, e, fc, ft, fn.Name)
 		}
 		fc, ft := c.fieldSelect(x, fn, recv, rt)
+		c.hint = hint
 		return c.applyFn(x, e, fc, ft, fn.Name)
 	}
 	fnCore, ft := c.infer(x, e.Fn)
@@ -636,6 +688,7 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 	if id, ok := stripParens(e.Fn).(*syntax.Ident); ok {
 		name = id.Name.String()
 	}
+	c.hint = hint
 	return c.applyFn(x, e, fnCore, ft, name)
 }
 
@@ -708,6 +761,10 @@ func (c *checker) expectFunc(span diag.Span, t types.Type, n int, what string) *
 }
 
 func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Type, name string) (core.Expr, types.Type) {
+	hint := c.takeHint()
+	if conv, t, ok := c.fromGo(fnCore, ft); ok {
+		fnCore, ft = conv, t
+	}
 	f := c.expectFunc(e.Fn.Span(), ft, len(e.Args), name)
 	if f == nil {
 		c.inferArgs(x, e.Args)
@@ -718,6 +775,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 		c.inferArgs(x, e.Args)
 		return errExpr(e.Span()), f.Result
 	}
+	c.useHint(hint, f.Result)
 	args := make([]core.Expr, len(e.Args))
 	for i, a := range e.Args {
 		args[i] = c.check(x, a.Value, f.Params[i])
@@ -896,6 +954,9 @@ func (c *checker) inferLambda(x *ctx, e *syntax.Lambda, want *types.Func, origin
 	}
 	params, en, lets := c.bindParams(x, pats, ps)
 	inner := &ctx{b: x.b, tvs: x.tvs, env: en, amb: row, origin: origin, lambdaInClause: x.clause != nil || x.lambdaInClause}
+	if origin != nil && origin.kind == originCallback {
+		inner.goResult = res
+	}
 	var bodyCore core.Expr
 	if res != nil {
 		bodyCore = c.check(inner, e.Body, res)

@@ -128,6 +128,8 @@ var roots = []struct {
 	{"a constraint interface", regexp.MustCompile(`constraint interface`)},
 	{"a generic function", regexp.MustCompile(`generic func`)},
 	{"a generic type", regexp.MustCompile(`generic type|type parameter`)},
+	{"a constraint, of which Go has no values either", regexp.MustCompile(`^it is a constraint`)},
+	{"a builtin function that takes a selector", regexp.MustCompile(`^it takes a selector`)},
 	{"a function type inside a container", regexp.MustCompile(`func types inside`)},
 	{"a variadic callback", regexp.MustCompile(`variadic func type`)},
 	{"an unexported type", regexp.MustCompile(`unexported Go type`)},
@@ -184,7 +186,10 @@ func countPackage(t *testing.T, imp *goimport.Real, path string, n *count, seen 
 		if o.Kind != types.GoObjType {
 			continue
 		}
-		recv := goimport.Named(path, o.Name)
+		if o.Type == nil {
+			continue
+		}
+		recv := goimport.ExactGoType(o.Type)
 		for _, s := range imp.ListSelectors(recv) {
 			// A promoted member is counted once, where it is declared.
 			if key := recv.String() + "." + s.Name; !seen[key] {

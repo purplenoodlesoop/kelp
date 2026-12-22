@@ -75,9 +75,22 @@ type Importer interface {
 	// binds the receiver to a local variable before calling).
 	Selector(recv types.GoType, name string) (*types.GoObject, error)
 
+	// ListSelectors lists the fields and methods selectable on a value of
+	// Go type recv, sorted by name.
+	ListSelectors(recv types.GoType) []*types.GoObject
+
 	// AssignableTo reports whether a value of Go type value may be passed
 	// where Go type target is expected, by Go's assignability rules.
 	AssignableTo(value, target types.GoType) bool
+
+	// Underlying returns the underlying type of a named type, and whether
+	// its values must not be copied (they hold a lock); any other type is
+	// returned as it is.
+	Underlying(t types.GoType) (under types.GoType, noCopy bool)
+
+	// Plan plans the conversion of a value of a Go type to Kelp, or from
+	// Kelp to Go: what a parameter or a result of that type would have.
+	Plan(t types.GoType, toKelp bool) (types.GoValue, error)
 }
 
 // New returns an importer that reads package information with go/packages.
@@ -92,39 +105,49 @@ func New(cfg Config) Importer {
 	return NewReal(cfg)
 }
 
-// KelpType maps a Go type to its Kelp type by the table of SPEC.md section
-// 9: string, bool, float64 to String, Bool, Float; int32 (rune) to Int32;
-// int, int64 to Int; error to Go.Error; a named type P.T to the opaque
-// *types.Con with QName go:P.T; *T to Go.Ptr<T>; []byte to Go.Bytes; []T
-// and map[K]V to Go.Slice<T> and Go.Map<K, V>; func(A) R to
-// R fn[Go](A); any to Go.Any. Anything else is an *Error with
-// CodeUnsupportedType.
+// KelpType maps a Go type to the Kelp type of its values by the table of
+// SPEC.md section 9: what a result of that type is. Anything it cannot map is
+// an *Error with CodeUnsupportedType.
 //
-// Named types are treated as opaque values here; the result does not
-// depend on what the named type is. int inside a pointer, slice or map is
-// the opaque Go.Int ([]int is Go.Slice<Go.Int>), because Kelp's Int is
-// Go's int64 and a []int is not a []int64; func types there are refused.
-// A func type maps with callback rules: an error result stays a Go.Error
-// value.
+// Named types are treated as opaque values here; the result does not depend
+// on what the named type is.
 func KelpType(t types.GoType) (types.Type, error) {
 	return zeroPlanner.KelpType(t)
 }
 
+// ExactType maps a Go type to the Kelp type that stands for exactly it,
+// which is what a container of it holds: int is Go.Int, and a func, array or
+// unnamed struct has a constructor of its own (internal/types/goexact.go).
+func ExactType(t types.GoType) (types.Type, error) { return exactType(&t) }
+
 // GoTypeOf maps a Kelp type back to the Go type of its values, for
-// assignability questions and for the emitter's type assertions. It
-// reports false for Kelp types with no Go counterpart (data types,
-// records, tuples, Array, functions with effects other than Go).
+// assignability questions. It reports false for Kelp types with no Go
+// counterpart (declared types, records, tuples, Array, functions), also
+// inside a Go container.
 //
 // Int32 is int32, Int is int64 (never int: KelpType merges the two, so the
 // inverse picks the Kelp type's own representation), Float float64, String
-// string, Bool bool, Go.Error error, Go.Any any, Go.Bytes []byte, Go.Int
-// int, Go.Ptr,
-// Go.Slice and Go.Map their Go counterparts, a go: constructor its named
-// type. A function type maps to a func type when its row has only Go
-// labels (or none) and no tail other than an unsolved meta; () as result
-// means no result and a tuple several.
+// string, Bool bool, () struct{}, and the types of Std.Go and of Go packages
+// their Go counterparts.
 func GoTypeOf(t types.Type) (types.GoType, bool) {
-	return goTypeOf(t)
+	g := ExactGoType(t)
+	ok := true
+	g.Map(func(x types.GoType) (types.GoType, bool) {
+		ok = ok && x.Kind != types.GoKelpType
+		return x, false
+	})
+	return g, ok
+}
+
+// Exact replaces the Kelp types in a Go type by the Go types they stand for,
+// as far as they stand for one.
+func Exact(t types.GoType) types.GoType {
+	return t.Map(func(x types.GoType) (types.GoType, bool) {
+		if x.Kind != types.GoKelpType {
+			return x, false
+		}
+		return ExactGoType(x.Kelp), true
+	})
 }
 
 // Error is an importer error with a stable diagnostic code.

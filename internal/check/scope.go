@@ -60,6 +60,12 @@ type checker struct {
 	// resolution.
 	replaced map[core.Expr]core.Expr
 
+	// hint is the type expected of the call that is checked next (hinted).
+	hint types.Type
+
+	// updates holds the record of a Go.update that is not written in place.
+	updates map[*core.GoBuild]*core.Let
+
 	// recVars are the variables of bound lambdas while their own bodies are
 	// checked; the value says whether the lambda mentions itself.
 	recVars map[*core.Var]bool
@@ -221,6 +227,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		defByName: map[string]*topDef{},
 		litCalls:  map[*core.Call]litInfo{},
 		litPats:   map[*core.Lit]litInfo{},
+		updates:   map[*core.GoBuild]*core.Let{},
 		replaced:  map[core.Expr]core.Expr{},
 		recVars:   map[*core.Var]bool{},
 		neverIn:   map[types.QName]bool{},

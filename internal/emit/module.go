@@ -37,6 +37,9 @@ type emitter struct {
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
 	lifted map[*core.Var]*lifted
+
+	extra []string // declarations that the code of functions needs
+	impls int      // the implementations of Go interfaces among them
 }
 
 func newEmitter(m *core.Module, opt Options) *emitter {
@@ -135,6 +138,7 @@ func (e *emitter) module() []byte {
 	if len(m.Tests) > 0 {
 		body = append(body, e.tests())
 	}
+	body = append(body, e.extra...)
 	var code strings.Builder
 	for _, d := range body {
 		if d != "" {
