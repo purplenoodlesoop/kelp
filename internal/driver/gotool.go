@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,7 +29,7 @@ import (
 
 // position-independent code is what "go build" makes on macOS, and what the
 // archives of the standard library and go-packages therefore hold.
-var pie = runtime.GOOS == "darwin"
+var pie = func() bool { goos, _ := target(os.Environ()); return goos == "darwin" }()
 
 // experimentVar names the Go experiment a program is compiled with, which
 // nix/program.nix sets for one that uses Go.erasing.
@@ -159,6 +158,7 @@ func (b *moduleBuild) goPackagesStep() error {
 		}
 		cgo, foreign = cgo || needs(p), foreign || !p.Standard
 	}
+	cgo = cgo && mayUseC(os.Environ())
 	var own []goPackage
 	if foreign {
 		ps, err := b.exportPackages(b.project, b.stepEnv(cgo), b.args...)

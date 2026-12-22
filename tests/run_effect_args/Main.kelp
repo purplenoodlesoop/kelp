@@ -10,11 +10,11 @@ Route<[]> greeting() {
 }
 
 main[Go]() {
-  (answers, count) = runState(1, () -> match Functor.map(["a", "b"], (name) ->
-    Routes.answer(counting(), name)
-  ) {
-    Counter.next() -> State.modify((n) -> (n, n + 1))
-  })
+  (answers, count) = runState(1, () ->
+    match Functor.map(["a", "b"], (name) -> Routes.answer(counting(), name)) {
+      Counter.next() -> State.modify((n) -> (n, n + 1))
+    }
+  )
   _ = try(() -> Fmt.Println("${answers} ${count} ${Routes.answer(greeting(), "you")}"))
   ()
 }

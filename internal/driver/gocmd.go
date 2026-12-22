@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,11 +23,12 @@ import (
 // The go command runs with a clean environment (doc/decisions-driver.md,
 // "The go command"): only the variables in goEnvPass are taken from the
 // process environment, and goEnvFixed is always set, so that a user's
-// GOFLAGS, go.work, cgo setup or cross-compilation settings cannot change
-// what the compiler builds.
+// GOFLAGS, go.work or cgo setup cannot change what the compiler builds. The
+// platform it builds for is the user's to choose, as with Go.
 var goEnvPass = []string{
 	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "XDG_CACHE_HOME",
 	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE",
+	"GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64",
 }
 
 var goEnvFixed = []string{
@@ -51,6 +53,39 @@ func cleanGoEnv(environ []string) []string {
 	env = append(env, goEnvFixed...)
 	slices.Sort(env)
 	return env
+}
+
+// envValue is the value of a variable in environ, "" when it is not set.
+func envValue(environ []string, name string) string {
+	v := ""
+	for _, kv := range environ {
+		if k, x, _ := strings.Cut(kv, "="); k == name {
+			v = x
+		}
+	}
+	return v
+}
+
+// target is the platform the go command builds for in an environment.
+func target(environ []string) (goos, goarch string) {
+	if goos = envValue(environ, "GOOS"); goos == "" {
+		goos = runtime.GOOS
+	}
+	if goarch = envValue(environ, "GOARCH"); goarch == "" {
+		goarch = runtime.GOARCH
+	}
+	return goos, goarch
+}
+
+// mayUseC reports whether a program that needs C is built with it. As for
+// the go command, CGO_ENABLED decides, and without it a program for another
+// platform gets C only when CC names a compiler for that.
+func mayUseC(environ []string) bool {
+	if v := envValue(environ, "CGO_ENABLED"); v != "" {
+		return v != "0"
+	}
+	goos, goarch := target(environ)
+	return goos == runtime.GOOS && goarch == runtime.GOARCH || envValue(environ, "CC") != ""
 }
 
 // goBuild runs "go build" for gen/<pkg> in the project root.

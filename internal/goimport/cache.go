@@ -42,7 +42,7 @@ import (
 
 // cacheSchema changes whenever the entry format or the translation rules
 // change.
-const cacheSchema = "async-goimport-cache-4"
+const cacheSchema = "async-goimport-cache-5"
 
 type hasher struct{ h [][]string }
 

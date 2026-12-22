@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package other;
+
+option go_package = "example.org/wrappers/wire/other";
+
+// Bytes only inside an Array, and no Map in it.
+message Shared {
+  repeated bytes parts = 1;
+}

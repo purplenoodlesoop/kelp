@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -163,15 +165,58 @@ func TestGoBuildErrorsInGeneratedCode(t *testing.T) {
 }
 
 func TestCleanGoEnv(t *testing.T) {
-	env := cleanGoEnv([]string{"PATH=/bin", "GOFLAGS=-mod=mod", "GOOS=plan9", "SECRET=x", "GOCACHE=/c"})
-	for _, kv := range []string{"PATH=/bin", "GOCACHE=/c", "GOFLAGS=", "GOENV=off", "CGO_ENABLED=0", "GOWORK=off", "GOTOOLCHAIN=local"} {
+	env := cleanGoEnv([]string{"PATH=/bin", "GOFLAGS=-mod=mod", "GOOS=plan9", "CGO_ENABLED=1", "SECRET=x", "GOCACHE=/c"})
+	for _, kv := range []string{"PATH=/bin", "GOCACHE=/c", "GOFLAGS=", "GOENV=off", "CGO_ENABLED=0", "GOWORK=off", "GOTOOLCHAIN=local", "GOOS=plan9"} {
 		if !slices.Contains(env, kv) {
 			t.Errorf("missing %s in %v", kv, env)
 		}
 	}
 	for _, kv := range env {
-		if strings.HasPrefix(kv, "SECRET=") || strings.HasPrefix(kv, "GOOS=") || kv == "GOFLAGS=-mod=mod" {
+		if strings.HasPrefix(kv, "SECRET=") || kv == "CGO_ENABLED=1" || kv == "GOFLAGS=-mod=mod" {
 			t.Errorf("leaked %s", kv)
+		}
+	}
+}
+
+func TestMayUseC(t *testing.T) {
+	other := "GOOS=plan9"
+	for _, c := range []struct {
+		env  []string
+		want bool
+	}{
+		{nil, true}, {[]string{"CGO_ENABLED=0"}, false}, {[]string{"GOOS=" + runtime.GOOS}, true},
+		{[]string{other}, false}, {[]string{other, "CC=9c"}, true}, {[]string{other, "CGO_ENABLED=1"}, true},
+		{[]string{other, "CC=9c", "CGO_ENABLED=0"}, false},
+	} {
+		if got := mayUseC(c.env); got != c.want {
+			t.Errorf("%v: %v, want %v", c.env, got, c.want)
+		}
+	}
+}
+
+// TestTarget: Go packages are those of the platform that GOOS and GOARCH name,
+// also when the caches hold what another platform has.
+func TestTarget(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	t.Setenv("KELP_IMPORT_CACHE", t.TempDir())
+	proj := t.TempDir()
+	writeFile(t, filepath.Join(proj, "go.mod"), "module example.org/p\n\ngo 1.23\n")
+	writeFile(t, filepath.Join(proj, "native", "native_linux.go"), "package native\n\nfunc Name() string { return \"linux\" }\n")
+	writeFile(t, filepath.Join(proj, "native", "native_windows.go"), "package native\n\nfunc Handle() int { return 1 }\n")
+	writeFile(t, filepath.Join(proj, "Linux.kelp"), "import go \"example.org/p/native\" as Native\nimport go \"syscall\" as Syscall\n\nString name() {\n  Native.Name()\n}\n\nInt events() {\n  Syscall.EPOLLIN\n}\n")
+	for _, c := range []struct {
+		goos string
+		exit int
+	}{{"linux", 0}, {"windows", 1}, {"linux", 0}, {"windows", 1}} {
+		t.Setenv("GOOS", c.goos)
+		t.Setenv("GOARCH", "arm64")
+		var out, errb bytes.Buffer
+		if code := Main([]string{"-C", proj, "check"}, &out, &errb); code != c.exit {
+			t.Fatalf("GOOS=%s: exit %d, want %d\n%s%s", c.goos, code, c.exit, out.String(), errb.String())
+		} else if code != 0 && !strings.Contains(out.String()+errb.String(), "no exported member Name") {
+			t.Fatalf("GOOS=%s:\n%s%s", c.goos, out.String(), errb.String())
 		}
 	}
 }

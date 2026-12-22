@@ -27,7 +27,9 @@ Usage:
 
 Commands:
   check [--json] <file-or-dir>...    type-check modules and their imports
-  build [-o binary] <Main.kelp>      emit Go and run "go build"
+  build [-o binary] [--release] <Main.kelp>
+                                     emit Go and run "go build"; --release
+                                     optimizes the whole program
   run <Main.kelp> [-- args]          build and run a program
   test [--filter name] [--timeout d] [--seed n] <file-or-dir>...
                                      run the tests of modules: those whose
@@ -58,6 +60,9 @@ Flags of every command:
   --out dir     output directory, inside the project (default <project>/_kelp)
   --timings     print the wall time of every phase to stderr
   --no-cache    ignore the caches under <out>/cache
+  --release     for build, run, test, bench and emit: a release build, which behaves
+                the same, runs faster and takes longer to make; its output
+                directory is <out>/release
 
 The project is the nearest directory at or above the working directory
 holding a go.mod; check, test and bench default to the whole project. Exit status:
@@ -152,6 +157,10 @@ before:
 		c.opt.Dir = absIn(c.opt.Dir, d)
 		return nil
 	})
+	switch c.name {
+	case "build", "run", "test", "emit", "bench":
+		fs.BoolVar(&c.opt.Release, "release", false, "")
+	}
 	switch c.name {
 	case "build":
 		fs.StringVar(&c.output, "o", "", "")

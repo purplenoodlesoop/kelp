@@ -18,7 +18,8 @@ brokenBodies() {
     Some(fourDigits("1234")),
     FirstFree
   )
-  total = oneAmountWithALongName +
+  total =
+    oneAmountWithALongName +
     anotherAmountWithALongName +
     aThirdAmountWithALongName +
     theLastAmountWithALongName
@@ -61,6 +62,33 @@ lambdas() {
     Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
   }))
   ()
+}
+
+// A body that would come apart before its first bracket opens begins on the
+// next line: a match keeps what it looks at, a call its lambda's parameters.
+nextLine() {
+  opened = Foldable.fold(invitations, Empty.empty(), (open, invitation) ->
+    match opening(open, theSecondOneStarts, invitation) {
+      Ok(more) -> more,
+      Err(reason) -> unreachable("the invitation was not opened: ${reason}")
+    }
+  )
+  sections = Array.filterMap(Array.slice(pieces, 1, Array.length(pieces)), (piece) ->
+    Functor.map(String.splitOnce(piece, "]"), (parts) -> {
+      (name, rest) = parts
+      Section(name, fields = Array.filterMap(String.lines(rest), field))
+    })
+  )
+  (_, found) =
+    Foldable.fold(Array.range(1, last + 1), (begun, [(0, Ladder.target(begun))]), (sofar, now) -> {
+      (trial, seen) = sofar
+      (Ladder.climb(trial, now), seen)
+    })
+  Foldable.all(String.toArray(text), (character) ->
+    character <= '~' && Char.isLetter(character) ||
+    Char.isDigit(character) ||
+    String.contains(signs, String.fromArray([character]))
+  )
 }
 
 // With several lambdas, or a long argument before it, each has its own line.

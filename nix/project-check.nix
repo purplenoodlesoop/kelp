@@ -2,16 +2,13 @@
 # with this compiler as the input kelp, and builds what they give.
 {
   pkgs,
-  nixpkgs,
   kelp,
+  project,
 }:
 let
   inherit (pkgs) lib;
   inherit (pkgs.stdenv.hostPlatform) system;
-  input.lib.project = import ./project.nix {
-    self.packages.${system} = { inherit kelp; };
-    inherit nixpkgs;
-  };
+  input.lib = { inherit project; };
   flake = dir: inputs: (import (dir + "/flake.nix")).outputs ({ kelp = input; } // inputs);
 
   todo = flake ../examples/todo { };

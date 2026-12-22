@@ -1,0 +1,5 @@
+/// The messages and methods of `shared.proto`, written by protoc-gen-kelp. Do not edit.
+
+type Kind = KindUnspecified | KindSome | UnknownKind(Int32)
+
+type Shared(String id as "1", Kind kind as "2")

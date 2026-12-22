@@ -242,7 +242,7 @@ func addGoEnv(h *hasher, env []string) {
 // goEnvKeyVars are the variables of the go command's environment that can
 // change what a Go package's API looks like. Others (PATH, TMPDIR, caches,
 // proxies) cannot, and some differ in every shell session.
-var goEnvKeyVars = []string{"GOROOT", "CGO_ENABLED"}
+var goEnvKeyVars = []string{"GOROOT", "CGO_ENABLED", "GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64"}
 
 // testMainKey identifies the generated test runner: it depends only on
 // the test modules (their keys) and the emit options.

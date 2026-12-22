@@ -6,6 +6,7 @@
 }:
 let
   inherit (lib) fileset;
+  inherit (pkgs.stdenv.hostPlatform) system;
 
   # What the compiler is built from; its tests are checks of their own.
   goSource = fileset.difference (fileset.unions [
@@ -43,9 +44,54 @@ let
     meta.mainProgram = "kelp";
   };
 
-  projects = import ./project-check.nix { inherit pkgs nixpkgs kelp; };
+  # kelp.lib.project of the flake, for this system.
+  project = import ./project.nix {
+    self.packages.${system} = { inherit kelp; };
+    inherit nixpkgs;
+  };
+
+  projects = import ./project-check.nix { inherit pkgs kelp project; };
 
   per-module = import ./program-check.nix { inherit pkgs kelp; };
+
+  # The protoc plugin that writes modules for Lib.Protobuf and Lib.Rpc.
+  protoc-gen-kelp =
+    (project {
+      src = ../tools/protoc-gen-kelp;
+      main = "Main";
+    }).packages.${system}.release;
+
+  # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations.
+  wrappers =
+    pkgs.linkFarm "wrappers"
+      (project {
+        src = ../tests/wrappers;
+        testTimeout = "3m";
+      }).checks.${system};
+
+  # The modules committed there are what the generator writes now.
+  wrappers-generated =
+    pkgs.runCommandLocal "wrappers-generated"
+      {
+        nativeBuildInputs = [
+          kelp
+          protoc-gen-kelp
+          pkgs.protobuf
+          pkgs.protoc-gen-go
+          pkgs.protoc-gen-go-grpc
+        ];
+      }
+      ''
+        mkdir new
+        sh ${../tests/wrappers}/generate.sh "$PWD/new"
+        find new -name '*.kelp' | while read -r file; do
+          diff -u "${../tests/wrappers}/''${file#new/}" "$file" || {
+            echo "run: nix run .#wrappers-generate"
+            exit 1
+          }
+        done
+        touch "$out"
+      '';
 
   # What the compiler carries about Go's standard library, made with the Go
   # that Kelp is pinned to.
@@ -102,12 +148,14 @@ let
             ../lib
             (fileset.fileFilter (file: file.hasExt "kelp") ../examples)
             (fileset.fileFilter (file: file.hasExt "kelp") ../template)
+            (fileset.fileFilter (file: file.hasExt "kelp") ../tests/wrappers)
+            (fileset.fileFilter (file: file.hasExt "kelp") ../tools)
           ];
         };
       }
       ''
         cd "$src"
-        ${lib.getExe kelp} fmt --check std lib examples template
+        ${lib.getExe kelp} fmt --check std lib examples template tests/wrappers tools
         touch "$out"
       '';
 
@@ -154,6 +202,8 @@ let
       kelp
       per-module
       projects
+      wrappers
+      wrappers-generated
       kelp-fmt-check
       fmt-check
       workflow-check
@@ -181,7 +231,7 @@ in
 {
   flake = {
     packages = {
-      inherit kelp;
+      inherit kelp protoc-gen-kelp;
       default = kelp;
     };
     shell = [

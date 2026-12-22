@@ -75,7 +75,8 @@ longCall() {
     doubled = item * 2
     doubled + 1
   })
-  logical = firstConditionWithALongName &&
+  logical =
+    firstConditionWithALongName &&
     secondConditionWithALongName &&
     thirdConditionWithALongName &&
     fourthCondition

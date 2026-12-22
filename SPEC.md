@@ -1118,11 +1118,18 @@ not depend on map iteration order; and everything it calls is pure.
   a copy that is thrown away (`Sort.Strings(names)`). The error says to make
   the slice with `Go.arrayToSlice`, keep it, and read it back afterwards.
 - A slice parameter does not prevent purity when the call passes a Kelp
-  array, because the conversion copies.
+  array, because the conversion copies. A slice made in the argument itself,
+  `Hex.EncodeToString(Go.fromBytes(bytes))`, counts as such a copy, and so does
+  the new slice that another pure function returns there.
+- A slice result does not prevent purity when the function is proved to make it
+  and a function of `Std.Go` reads it at once: `Go.toBytes(Hex.DecodeString(text))`
+  needs no `Go`. A slice that gets a name can change, and needs it.
 - The compiler works out from Go source which functions are pure. What it
   cannot see through (interface calls, assembly, `unsafe`) is effectful
   unless listed in `kelp.facts`; a project can declare purity for its own
   dependencies there.
+- Reading a Go variable needs no `Go` when nothing in the program changes it or
+  what it holds: `Io.EOF`, `Base64.StdEncoding`.
 - Purity analysis also proves exported package variables read-only by
   checking the whole program, follows function values, and resolves
   interface calls where the concrete type is known.
@@ -1134,7 +1141,9 @@ not depend on map iteration order; and everything it calls is pure.
 ### Facts
 
 Declared facts about Go members live in `kelp.facts`, one line per member:
-its signature, a fact (pure, error-value, nullable, or read-only for a named
+its signature, a fact (pure, error-value, nullable, read-only for a struct type
+that nobody writes once it is made, whose pointers then count as immutable
+values, or read-only for a named
 parameter the function does not write to) and a required
 justification, validated against the real package. Kelp ships such a list for
 Go's standard library, validated on every platform the checks run on.
@@ -1734,7 +1743,8 @@ underneath where the Go function is pure.
 
 - `kelp doc` prints the signatures and documentation comments of a module's
   visible names.
-- Cross-compilation passes the target through to Go.
+- Cross-compilation passes the target through to Go: `GOOS`, `GOARCH` and
+  `CGO_ENABLED` mean what they mean to the `go` command, for `kelp check` too.
 - Go's tools do not read Kelp. `nix run .#deps` tells them what Kelp code
   imports, without a file in the project.
 
@@ -1750,6 +1760,12 @@ against them, and `nix run .#deps` adds missing ones to the project's
 `go.mod`. A
 wrapper exposes only Kelp types and effects; no Go type appears in its public
 API.
+
+`Lib.Protobuf` and `Lib.Rpc` start from a `.proto` file, which stays the one
+definition. `protoc-gen-kelp`, a package of this flake, writes a Kelp module from
+it: each message is a declared type whose fields have their numbers as external
+names, `String host as "1"`, and derivation does the rest. The module is
+committed, and a check of the project writes it again and compares.
 
 ### Projects
 

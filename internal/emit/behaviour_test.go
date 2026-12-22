@@ -13,9 +13,24 @@ import (
 	"kelp/internal/core"
 )
 
-// runKelpMain emits mods with the program entry, builds
-// and runs it.
+// runKelpMain builds mods with the program entry and runs it, as a
+// development and as a release build, which must agree.
 func runKelpMain(t *testing.T, mods []*core.Module) result {
+	t.Helper()
+	dev := runKelpMainAs(t, mods, false)
+	rel := runKelpMainAs(t, optimize(t, mods, "Main"), true)
+	// The stack that follows a panic of Go code names Go functions.
+	plain := func(r result) result {
+		r.stderr, _, _ = strings.Cut(r.stderr, "\ngoroutine ")
+		return r
+	}
+	if plain(rel) != plain(dev) {
+		t.Errorf("a release build: exit %d\nstdout %q\nstderr %s\na development build: exit %d\nstdout %q\nstderr %s", rel.code, rel.stdout, rel.stderr, dev.code, dev.stdout, dev.stderr)
+	}
+	return dev
+}
+
+func runKelpMainAs(t *testing.T, mods []*core.Module, release bool) result {
 	t.Helper()
 	o := opts()
 	dir := t.TempDir()
@@ -42,6 +57,9 @@ func runKelpMain(t *testing.T, mods []*core.Module) result {
 		}
 	}
 	main, err := Main("Main", o)
+	if release {
+		main, err = WholeMain(mods[0], "Main", o)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +157,7 @@ crashes[Test]() {
 }
 `})
 	func() {
-		res, _ := runKelpTests(t, mods)
+		res, _ := runKelpTestsBoth(t, mods)
 		want := []struct {
 			test, status, msg string
 			line              int

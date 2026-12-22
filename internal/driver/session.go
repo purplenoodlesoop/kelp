@@ -193,6 +193,9 @@ func (s *session) compile(paths []string) error {
 		return nil
 	}
 	s.openRoots(proj)
+	if s.opt.Release {
+		proj.out, proj.outRel = filepath.Join(proj.out, "release"), proj.outRel+"/release"
+	}
 	s.proj = proj
 	srcs, ds := proj.rootFiles(s.dir, paths)
 	s.diags.Add(ds...)
@@ -229,7 +232,9 @@ func (s *session) compile(paths []string) error {
 	for _, name := range s.g.order {
 		m := s.g.mods[name]
 		u := &unit{module: m, srcHash: hashBytes(m.src), done: make(chan struct{})}
-		if !s.noCache {
+		// A release build needs the core of every module, which the cache does
+		// not keep.
+		if !s.noCache && !s.opt.Release {
 			u.rec = s.cache.Modules[name]
 		}
 		u.definiteMiss = u.rec == nil || u.rec.SrcHash != u.srcHash ||
@@ -250,7 +255,7 @@ func (s *session) compile(paths []string) error {
 	if s.program() {
 		s.checkMainExported()
 	}
-	if s.runner() {
+	if s.runner() && !s.opt.Release {
 		s.decideTestMain()
 	}
 	s.checkPhase()
