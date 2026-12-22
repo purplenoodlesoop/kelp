@@ -52,6 +52,15 @@ func N_Std_Test__mix(a, b int64) int64 {
 	return int64(scramble(scramble(uint64(a)+0x9e3779b97f4a7c15) + uint64(b)))
 }
 
+func N_Std_Test__turn(place int64) int64 {
+	for round := int64(1); ; round++ {
+		if place <= round {
+			return place - 1
+		}
+		place -= round
+	}
+}
+
 func N_Std_Test__between(seed, start, end int64) int64 {
 	if end <= start {
 		return start
@@ -272,18 +281,18 @@ func counted(n int64, what string) string {
 }
 
 // caught runs the action and returns its failure: a failed assertion, or a
-// crash with its location. An abort is neither and passes through.
+// crash with its location. An abort and a cancellation are neither and pass
+// through.
 func caught(action func()) (failure *AssertError) {
 	defer func() {
 		switch x := recover().(type) {
 		case nil:
-		case interface{ abortSignal() }:
+		case abortSignal, *cancellation:
 			panic(x)
 		case *AssertError:
 			failure = x
 		default:
-			text, _ := crash(x)
-			failure = &AssertError{Msg: text}
+			failure = &AssertError{Msg: crash(x).Error()}
 		}
 	}()
 	action()

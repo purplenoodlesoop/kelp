@@ -1,0 +1,17 @@
+import go "strings" as Strings
+import Shapes.Area
+import Shapes.Shape (Shape)
+
+rectangle[Test]() {
+  Test.assertEqual(6, Area.area(Rect(width = 2, height = 3)))
+}
+
+circle[Test]() {
+  Test.assertEqual(12, Area.area(Circle(radius = 2)))
+}
+
+type Checks = [Test, Go]
+
+throughGo[Checks]() {
+  Test.assertEqual("AB", Strings.ToUpper("ab"))
+}

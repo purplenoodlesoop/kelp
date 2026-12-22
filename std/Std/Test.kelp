@@ -2,6 +2,13 @@
 /// that only asserts does not import this module.
 
 import Std.Array
+import Std.String
+import Std.Bytes (Bytes)
+import Std.Map (Map)
+import Std.Set (Set)
+import Std.SortedMap (SortedMap)
+import Std.SortedSet (SortedSet)
+import Std.Time (Duration, Instant)
 
 // The natives are in rt/test.go. A generator is a pure function of a seed and a size: the random
 // numbers are computed from the seed alone, the same on every platform, and `--seed` sets the seed
@@ -245,23 +252,207 @@ instance Arbitrary<Array<a>>[Arbitrary<a>] {
   shrink(value) { _shrinkArray(value, (item) -> Arbitrary.shrink(item)) }
 }
 
-instance Arbitrary<(a, b)>[Arbitrary<a>, Arbitrary<b>] {
-  generator() { _pairs(Arbitrary.generator(), Arbitrary.generator()) },
+// Instances for times. Most are near zero and whole milliseconds; some have the smallest or the
+// largest fraction of a second, and instants go through the years 1 to 9999, which `Time.parse`
+// reads back.
+
+instance Arbitrary<Bytes> {
+  generator() { Functor.map(arrayOf(Arbitrary.generator()), Bytes.fromArray) },
   shrink(value) {
-    (a, b) = value
-    Functor.map(Arbitrary.shrink(a), (x) -> (x, b)) ++
-      Functor.map(Arbitrary.shrink(b), (y) -> (a, y))
+    Functor.map(_shrinkArray(Bytes.toArray(value), (byte) -> _shrinkUInt8(byte)), Bytes.fromArray)
   }
 }
 
-instance Arbitrary<(a, b, c)>[Arbitrary<a>, Arbitrary<b>, Arbitrary<c>] {
-  generator() { _triples(Arbitrary.generator(), Arbitrary.generator(), Arbitrary.generator()) },
+instance Arbitrary<Duration> {
+  generator() { Generator(run = (seed, size) -> _duration(seed, size)) },
   shrink(value) {
-    (a, b, c) = value
-    Functor.map(Arbitrary.shrink(a), (x) -> (x, b, c)) ++
-      Functor.map(Arbitrary.shrink(b), (y) -> (a, y, c)) ++
-      Functor.map(Arbitrary.shrink(c), (z) -> (a, b, z))
+    whole = Time.toMilliseconds(value)
+    Array.filter(
+      Functor.map([whole] ++ _shrinkInt(whole), (count) -> Time.milliseconds(count)),
+      (shorter) -> shorter != value
+    )
   }
+}
+
+instance Arbitrary<Instant> {
+  generator() {
+    Generator(run = (seed, size) -> {
+      span = size * size * size * size
+      seconds = if _between(_mix(seed, 0), 0, 10) == 0 {
+        _between(_mix(seed, 1), -62_135_596_800, 253_402_300_800)
+      } else {
+        _between(_mix(seed, 1), -span, span + 1)
+      }
+      Time.add(Time.fromUnix(seconds), _fraction(_mix(seed, 2)))
+    })
+  },
+  shrink(value) {
+    seconds = Time.toUnix(value)
+    Array.filter(
+      Functor.map([seconds] ++ _shrinkInt(seconds), (earlier) -> Time.fromUnix(earlier)),
+      (simpler) -> simpler != value
+    )
+  }
+}
+
+Duration _duration(Int seed, Int size) {
+  whole = Time.milliseconds(_between(_mix(seed, 0), -size * size, size * size + 1))
+  Time.elapsed(
+    Time.fromUnix(0),
+    Time.add(Time.add(Time.fromUnix(0), whole), _fraction(_mix(seed, 1)))
+  )
+}
+
+// Nothing, or one of the fractions of a second that are easy to get wrong.
+Duration _fraction(Int seed) {
+  text = match _between(seed, 0, 12) {
+    0 -> "000000001",
+    1 -> "999999999",
+    2 -> "5",
+    else -> "0"
+  }
+  match Time.parse("1970-01-01T00:00:00.${text}Z") {
+    Some(instant) -> Time.elapsed(Time.fromUnix(0), instant),
+    None -> unreachable("the fraction is well formed")
+  }
+}
+
+// Instances for maps and sets. A map is made of entries, so it may hold fewer than were made.
+
+instance Arbitrary<Map<k, v>>[Hash<k>, Arbitrary<k>, Arbitrary<v>] {
+  generator() { Functor.map(arrayOf(_entries()), Map.fromArray) },
+  shrink(value) {
+    Functor.map(_shrinkArray(Map.toArray(value), (entry) -> Arbitrary.shrink(entry)), Map.fromArray)
+  }
+}
+
+instance Arbitrary<Set<a>>[Hash<a>, Arbitrary<a>] {
+  generator() { Functor.map(arrayOf(Arbitrary.generator()), Set.fromArray) },
+  shrink(value) {
+    Functor.map(_shrinkArray(Set.toArray(value), (item) -> Arbitrary.shrink(item)), Set.fromArray)
+  }
+}
+
+instance Arbitrary<SortedMap<k, v>>[Ord<k>, Arbitrary<k>, Arbitrary<v>] {
+  generator() { Functor.map(arrayOf(_entries()), SortedMap.fromArray) },
+  shrink(value) {
+    Functor.map(
+      _shrinkArray(SortedMap.toArray(value), (entry) -> Arbitrary.shrink(entry)),
+      SortedMap.fromArray
+    )
+  }
+}
+
+instance Arbitrary<SortedSet<a>>[Ord<a>, Arbitrary<a>] {
+  generator() { Functor.map(arrayOf(Arbitrary.generator()), SortedSet.fromArray) },
+  shrink(value) {
+    Functor.map(
+      _shrinkArray(SortedSet.toArray(value), (item) -> Arbitrary.shrink(item)),
+      SortedSet.fromArray
+    )
+  }
+}
+
+Generator<(k, v)> _entries[Arbitrary<k>, Arbitrary<v>]() {
+  Arbitrary.generator()
+}
+
+// Derived instances: declared types, records and tuples. A value inside a declared type is made
+// at half the size, and from a size below 0 on, the variants of a type take turns, so that a type
+// that holds itself comes to an end. The generators of the parts are asked for only when a value
+// is made, since a type's generator may be among them.
+
+instance Arbitrary<Record<label, fields>>[Known<label>, Arbitrary<fields>] {
+  generator() {
+    Generator(run = (seed, size) -> {
+      Label<label> label = Known.label()
+      // A tuple and a record without a name hold no type inside itself.
+      inside = if label.name == "" { size } else { _inside(size) }
+      Record(fields = _generate(Arbitrary.generator(), seed, inside))
+    })
+  },
+  shrink(value) { Functor.map(Arbitrary.shrink(value.fields), (fields) -> Record(fields)) }
+}
+
+instance Arbitrary<NoFields> {
+  generator() { Generator(run = (_, _) -> NoFields) }
+}
+
+instance Arbitrary<Field<label, t, rest>>[Arbitrary<t>, Arbitrary<rest>] {
+  generator() {
+    Generator(run = (seed, size) -> Field(
+      value = _generate(Arbitrary.generator(), _mix(seed, 1), size),
+      rest = _generate(Arbitrary.generator(), _mix(seed, 2), size)
+    ))
+  },
+  shrink(field) {
+    Functor.map(Arbitrary.shrink(field.value), (value) -> Field(...field, value)) ++
+      Functor.map(Arbitrary.shrink(field.rest), (rest) -> Field(...field, rest))
+  }
+}
+
+instance Arbitrary<Variants<label, cases>>[_Choices<cases>] {
+  generator() {
+    Generator(run = (seed, size) -> {
+      Array<cases fn(Int, Int)> choices = _Choices.choices()
+      count = Array.length(choices)
+      index = _variant(_mix(seed, 0), size, count)
+      match Array.get(choices, index) {
+        Some(choice) -> Variants(cases = choice(_mix(seed, 1), _inside(size))),
+        None -> unreachable("a variant of the type")
+      }
+    })
+  },
+  // Every variant whose fields are written shorter, then the same variant with simpler fields.
+  shrink(value) {
+    Array<cases fn(Int, Int)> choices = _Choices.choices()
+    length = String.length(_Choices.fieldsShown(value.cases))
+    others = Functor.map(choices, (choice) -> choice(0, -1))
+    shorter = Array.filter(others, (other) -> String.length(_Choices.fieldsShown(other)) < length)
+    Functor.map(shorter ++ _Choices.shrinkCase(value.cases), (cases) -> Variants(cases))
+  }
+}
+
+class _Choices<a> {
+  Array<a fn(Int, Int)> choices(),
+  Array<a> shrinkCase(a value),
+  String fieldsShown(a value)
+}
+
+instance _Choices<Case<label, fields, rest>>[Arbitrary<fields>, _Choices<rest>] {
+  choices() {
+    first = (seed, size) -> IsCase(_generate(Arbitrary.generator(), seed, size))
+    Array<rest fn(Int, Int)> others = _Choices.choices()
+    [first] ++ Functor.map(others, (choice) -> (seed, size) -> OtherCase(choice(seed, size)))
+  },
+  shrinkCase(value) {
+    match value {
+      IsCase(fields) -> Functor.map(Arbitrary.shrink(fields), (simpler) -> IsCase(simpler)),
+      OtherCase(rest) -> Functor.map(_Choices.shrinkCase(rest), (simpler) -> OtherCase(simpler))
+    }
+  },
+  fieldsShown(value) {
+    match value {
+      IsCase(fields) -> _describe(fields),
+      OtherCase(rest) -> _Choices.fieldsShown(rest)
+    }
+  }
+}
+
+instance _Choices<NoCases> {
+  choices() { [] },
+  shrinkCase(value) { [] },
+  fieldsShown(value) { "" }
+}
+
+// The size of what a declared type holds.
+Int _inside(Int size) {
+  if size > 0 { size / 2 } else { size - 1 }
+}
+
+// Which of so many variants: any of them, and below size 0 each in turn.
+Int _variant(Int seed, Int size, Int count) {
+  if size >= 0 { _between(seed, 0, count) } else { _turn(-size) % count }
 }
 
 // Instances for functions. A generated function is pure: what it returns for an argument is
@@ -288,33 +479,23 @@ instance Arbitrary<e fn(a, b, c, d)>[Show<a>, Show<b>, Show<c>, Show<d>, Arbitra
 }
 
 Generator<Option<a>> _options(Generator<a> item) {
-  Generator(run = (seed, size) -> if _between(_mix(seed, 0), 0, 4) == 0 {
-    None
-  } else {
-    Some(_generate(item, _mix(seed, 1), size))
-  })
-}
-
-Generator<Result<e, a>> _results(Generator<e> error, Generator<a> ok) {
-  Generator(run = (seed, size) -> if _between(_mix(seed, 0), 0, 2) == 0 {
-    Err(_generate(error, _mix(seed, 1), size))
-  } else {
-    Ok(_generate(ok, _mix(seed, 2), size))
-  })
-}
-
-Generator<(a, b)> _pairs(Generator<a> first, Generator<b> second) {
   Generator(run = (seed, size) ->
-    (_generate(first, _mix(seed, 1), size), _generate(second, _mix(seed, 2), size))
+    if _between(_mix(seed, 0), 0, 4) == 0 {
+      None
+    } else {
+      Some(_generate(item, _mix(seed, 1), size))
+    }
   )
 }
 
-Generator<(a, b, c)> _triples(Generator<a> first, Generator<b> second, Generator<c> third) {
-  Generator(run = (seed, size) -> (
-    _generate(first, _mix(seed, 1), size),
-    _generate(second, _mix(seed, 2), size),
-    _generate(third, _mix(seed, 3), size)
-  ))
+Generator<Result<e, a>> _results(Generator<e> error, Generator<a> ok) {
+  Generator(run = (seed, size) ->
+    if _between(_mix(seed, 0), 0, 2) == 0 {
+      Err(_generate(error, _mix(seed, 1), size))
+    } else {
+      Ok(_generate(ok, _mix(seed, 2), size))
+    }
+  )
 }
 
 Generator<b fn()> _thunks(Generator<b> result) {
@@ -384,6 +565,9 @@ Array<String> _shrinkCharacter(String character) {
 }
 
 // Natives
+
+// 0; 0, 1; 0, 1, 2 and so on: the number at a place counted from 1. No pattern of turns repeats.
+Int _turn(Int place)
 
 // The seed of this run.
 Int _seed()

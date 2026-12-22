@@ -444,7 +444,10 @@ func time.Parse: time.Time fn[Fail<Go.Error>, Go](String, String)
     go:   func(string, string) (time.Time, error)
     conv: (assert, assert) -> (-) fail
     pure: no: calls time.parseRFC3339: calls time.Date: calls ...: calls a function value copyenv
-func time.After: unavailable: result 1 (<-chan time.Time): channel type <-chan time.Time is not supported yet
+func time.After: Std.Chan.Receive<time.Time> fn[Go](time.Duration)
+    go:   func(time.Duration) <-chan time.Time
+    conv: (assert) -> (-)
+    pure: no: calls time.NewTimer: makes a channel
 func time.AfterFunc: Go.Ptr<time.Timer> fn[Go](time.Duration, fn[Go]())
     go:   func(time.Duration, func()) *time.Timer
     conv: (assert, wrap-kelp[() -> ()]) -> (-+nil)
@@ -485,7 +488,9 @@ method (time.Time).Month: time.Month fn[Go]()
     go:   func() time.Month
     conv: () -> (-)
     pure: no: calls (time.Time).absSec: calls (*time.Location).get: passes time.initLocal to (*sync.Once).Do, which calls it: calls syscall.Getenv: calls a function value copyenv
-field (*time.Ticker).C: unavailable: channel type <-chan time.Time is not supported yet
+field (*time.Ticker).C: Std.Chan.Receive<time.Time>
+    go:   <-chan time.Time
+    conv: -
 method (*time.Ticker).Stop: fn[Go]()
     go:   func()
     conv: () -> ()

@@ -177,7 +177,8 @@ An argument list that does not fit on one line:
 - **The last argument is a lambda, and the only one.** It stays on the call's
   line up to its `->`. Its body then goes whole on the next line, with the
   closing parenthesis on a line of its own; or, when that is not enough and the
-  body has brackets of its own, it begins on the call's line.
+  body has brackets of its own, it begins on the call's line. An `if` always
+  begins on the next line, so that its branches do not line up with the call.
 
   ```
   full = Foldable.fold(Array.range(0, 16), Invitations.none, (invitations, number) ->

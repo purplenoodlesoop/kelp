@@ -31,6 +31,7 @@ func (c *checker) checkBodies() *core.Module {
 	for _, le := range c.effDecls {
 		mod.Effects = append(mod.Effects, le.info)
 	}
+	c.checkCopiedDecls()
 	for _, td := range c.defs {
 		if types.GoSpecials[td.q] {
 			continue // the checker compiles their uses

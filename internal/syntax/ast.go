@@ -516,6 +516,10 @@ type Ident struct {
 type Call struct {
 	Loc
 	Fn Expr
+	// TypeArgs are the type arguments written after an upper-case name, as in
+	// Reflect.TypeFor<Int>(); nil when there are none. Only Go functions and
+	// types take them.
+	TypeArgs []Type
 	// Spread is e in "C(...e, ...)", nil when absent. It is always written
 	// first.
 	Spread Expr

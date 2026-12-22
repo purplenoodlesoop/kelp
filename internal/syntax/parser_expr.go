@@ -434,6 +434,20 @@ func (p *parser) postfix(x Expr) Expr {
 		switch t := p.cur(); t.Kind {
 		case LParen:
 			x = p.parseCall(x)
+		case Lt:
+			// Type arguments, and not a comparison: comparisons do not chain, so
+			// "Name<...>(" means nothing else.
+			if end := p.argsEnd(p.pos); !endsUpper(x) || end < 0 || p.kindAt(end) != LParen {
+				return x
+			}
+			args := p.typeArgs()
+			if p.kind() != LParen {
+				return x
+			}
+			x = p.parseCall(x)
+			if c, ok := x.(*Call); ok {
+				c.TypeArgs = args
+			}
 		case Dot:
 			p.advance()
 			n := p.cur()
@@ -452,6 +466,18 @@ func (p *parser) postfix(x Expr) Expr {
 			return x
 		}
 	}
+}
+
+// endsUpper reports whether x is a name, or a selection, whose last part is
+// upper-case.
+func endsUpper(x Expr) bool {
+	switch x := x.(type) {
+	case *Ident:
+		return x.Name.IsUpper()
+	case *Select:
+		return IsUpperName(x.Name)
+	}
+	return false
 }
 
 // argList parses the items of a call or of a product: "...value", "name =

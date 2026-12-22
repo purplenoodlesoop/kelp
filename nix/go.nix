@@ -56,17 +56,34 @@ let
     };
     inherit vendorHash;
     subPackages = [ "cmd/kelp" ];
+    # What the compiler carries about Go's standard library, made with the Go
+    # that Kelp is pinned to.
+    preBuild = ''
+      go run ./internal/goimport/stdgen
+    '';
+    # Not in the step that fetches the modules, which would run it as well.
+    overrideModAttrs = _: { preBuild = ""; };
     env.CGO_ENABLED = "0";
+    env.KELP_SHIPPED = "required";
     # The gate vets and tests every package, not only the subPackages that
     # buildGoModule builds.
     checkPhase = ''
       runHook preCheck
       go vet ./...
-      go test ./...
+      # Concurrent programs run under Go's race detector too, which must work
+      # here instead of being skipped.
+      KELP_REQUIRE_RACE=1 go test ./...
+      CGO_ENABLED=1 go test -race ./rt
       runHook postCheck
     '';
     meta.mainProgram = "kelp";
+    # kelp.lib.buildProgram, for whoever holds the package.
+    passthru.lib = { inherit buildProgram; };
   };
+
+  buildProgram = import ./program.nix { inherit pkgs kelp; };
+
+  per-module = import ./program-check.nix { inherit pkgs kelp; };
 
   # The end-to-end harness drives the compiler in-process, so it is a Go
   # test of this module; kept apart from the package so that editing an
@@ -105,8 +122,6 @@ let
       touch "$out"
     '';
   };
-
-  buildProgram = import ./program.nix { inherit pkgs kelp; };
 
   # A program whose Go package uses a C library from cgoInputs.
   cgo-program =
@@ -152,6 +167,7 @@ let
             "go"
             "mod"
             "sum"
+            "kelp"
           ]
         ) ../tests/corpus)
       ];
@@ -231,12 +247,11 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.lib = {
-      inherit buildProgram;
-    };
+    output.lib = { inherit buildProgram; };
     output.checks = {
       inherit
         kelp
+        per-module
         e2e
         corpus
         cgo-program

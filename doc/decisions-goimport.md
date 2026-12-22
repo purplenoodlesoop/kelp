@@ -119,6 +119,13 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 | net/http | 873 ms | 971 ms | 0.5 ms |
 | all eight, one call | 926 ms | 980 ms | 0.9 ms |
 
+## Contexts, channels and callbacks
+
+- A leading `context.Context` parameter of a function, a method or a function value from Go is removed and sets `GoFunc.Context`; the call then has the effect `Async`. In a function that Go calls it stays, so that it can be passed on, and the scope of the call is tied to it. A context elsewhere in a signature is an ordinary value.
+- A trailing `error` result of a function that Go calls is removed as in a call: the Kelp function has `Fail<Go.Error>`, and its failure is the error Go gets.
+- Channels map to the three types of `Std.Chan` with their elements mapped as in a container (`chan int` is `Chan<Go.Int>`), and `struct{}` is `()`.
+- A nil channel is not checked: Go returns one on purpose, as the `Done` of a context that is never cancelled, and it never has a value.
+
 ### What the analysis adds for complete interop
 
 - A trailing `error` result does not prevent purity: Kelp turns it into a failure.
@@ -126,6 +133,13 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 - A slice parameter of unchanging items does not prevent purity when the call copies an array for it, and neither do type parameters (`GoFunc.PureCopied`); writing such a copy is invisible.
 - All Go packages of a program are analysed together. An exported variable is constant when it holds an immutable value, or an error made by `errors.New`, and no package assigns it or takes its address. Other exported variables need a fact, because Kelp code can reach and change what they point to.
 - A call through a local variable, or an unexported package variable nobody writes, is followed when every value assigned to it is a declared function. A call through an interface variable is followed when every value assigned to it has a known concrete type. What a caller passes in is not followed.
+
+## What the compiler carries
+
+- `stdcache/std.zip` holds, for every importable package of the standard library, its description and purity verdicts, and for every package behind them the summaries that the analysis of other packages needs. `stdgen` writes it in the Nix build of the compiler; it is not in git.
+- It is used only when the toolchain's version, the platform, cgo and the shipped facts are those it was made with, and no Go flag or experiment is set. Otherwise everything is found out as before.
+- Its verdicts are those of a program that imports the whole standard library, so they can only be more cautious than a program's own. When code outside the library assigns a variable they take to be constant, or `kelp.facts` speaks of the library, the program is analysed in full.
+- Bodies are left unread only in packages whose summaries are there. A package with neither would look as if it did nothing.
 
 ## Facts
 
@@ -136,6 +150,5 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 
 ## Open points
 
-- `reflect.TypeFor[T]()` and any other function whose type parameter is in no parameter or result cannot be called: nothing determines the type, and there is no syntax for type arguments.
-- A type of another package that cannot be named works in local bindings, calls, fields and Std.Go's reading functions. It cannot be a type argument of a generic Go function, nor of the functions of Std.Go that make a container or write to one (E0513). A generic Kelp function that writes to a `Go.Slice<a>` it is given would write to a copy of such a slice.
-- An unnamed interface, and an unnamed struct with tags, cannot be written as a Kelp type. They work where they are inferred.
+- A type of another package that cannot be named works in local bindings, calls, fields and Std.Go's reading functions. It cannot be a type argument of a generic Go function, nor of the functions of Std.Go that make a container or write to one (E0513). Nor can such a container be given to a generic Kelp function (E0516).
+- An unnamed struct with tags cannot be written as a Kelp type. It works where it is inferred. Its fields would need their tags in the type: `(String Name "json:\"name\"")`, the place of an external name.

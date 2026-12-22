@@ -249,7 +249,7 @@ func (c *checker) typePattern(x *ctx, p *syntax.TypePat, t types.Type, binds map
 		to, ok := goTypeOf(want)
 		var plan *types.GoValue
 		if ok {
-			plan, _ = goimport.ValuePlan(to)
+			plan = goimport.ValuePlan(to, types.Zonk(want))
 		}
 		if plan == nil {
 			fail(diag.Errorf(CodeTypeTest, p.Type.Span(), "no Go value has the type %s", c.show(want)[0]).

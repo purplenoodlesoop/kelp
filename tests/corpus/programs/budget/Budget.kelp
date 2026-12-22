@@ -1,0 +1,41 @@
+/// A household budget in a YAML file, and the commands that report on it.
+
+import Std.Array
+import Std.Float
+import Yaml (Yaml)
+
+type Entry(String name, Float amount, String kind)
+
+/// Reads the entries of a budget.
+Array<Entry> entries[Fail<String>](Yaml budget) {
+  match Yaml.field(budget, "entries") {
+    Some(List(items)) -> Functor.map(items, _entry),
+    else -> fail("the budget has no list of entries")
+  }
+}
+
+Entry _entry[Fail<String>](Yaml item) {
+  match (Yaml.field(item, "name"), Yaml.field(item, "amount")) {
+    (Some(Text(name)), Some(amount)) -> Entry(
+      name,
+      amount = match amount {
+        Whole(number) -> Float.fromInt(number),
+        Number(number) -> number,
+        else -> fail(name ++ " has an amount that is no number")
+      },
+      kind = match Yaml.field(item, "kind") {
+        Some(Text(kind)) -> kind,
+        else -> "other"
+      }
+    ),
+    else -> fail("an entry needs a name and an amount")
+  }
+}
+
+/// What was spent, of one kind or in all when it is empty.
+Float total(Array<Entry> entries, String kind) {
+  Foldable.sum(Functor.map(
+    Array.filter(entries, (entry) -> kind == "" || entry.kind == kind),
+    (entry) -> entry.amount
+  ))
+}

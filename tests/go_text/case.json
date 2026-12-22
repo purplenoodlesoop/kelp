@@ -29,6 +29,12 @@
       },
       {
         "module": "Main",
+        "test": "typeTests",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "runes",
         "pure": false,
         "status": "pass"

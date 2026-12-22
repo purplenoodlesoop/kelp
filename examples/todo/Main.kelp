@@ -1,0 +1,66 @@
+/// todo: a task list in a text file. `todo add "buy milk" --due 2026-12-24`, `todo`, `todo done 1`.
+///
+/// Exit status: 0 when the command was carried out, 1 when it could not be, 2 when the command
+/// line is not understood.
+
+import Std.Array
+import Std.File (FileError)
+import Std.Process
+import Std.Time (Clock)
+import App
+import Command (Command, UsageError)
+import Store (StoreError)
+import Todo (TaskError)
+
+type Problem = Usage(UsageError) | Refused(TaskError) | Storage(StoreError) | NoHome
+
+main[Go]() {
+  match try(() -> run(Process.arguments())) {
+    Ok(text) -> Process.print(text),
+    Err(Usage(error)) -> {
+      Process.printError("todo: ${Command.errorMessage(error)}")
+      Process.printError("run `todo help` for the commands")
+      Process.exit(2)
+    },
+    Err(problem) -> {
+      Process.printError("todo: ${explain(problem)}")
+      Process.exit(1)
+    }
+  }
+}
+
+String run[Go, Fail<Problem>](Array<String> arguments) {
+  command = mapError(() -> Command.parse(arguments), Usage)
+  match command {
+    // Help needs no file.
+    Command.Help -> Command.usage,
+    else -> {
+      path = storePath()
+      mapError(
+        () -> Store.runFile(path, () ->
+          mapError(() -> Time.runClock(() -> App.perform(command)), Refused)
+        ),
+        Storage
+      )
+    }
+  }
+}
+
+String storePath[Go, Fail<Problem>]() {
+  match Process.variable("TODO_FILE") {
+    Some(path) -> path,
+    None -> {
+      home = Process.variable("HOME") |> orFail(NoHome)
+      "${home}/.todo.tsv"
+    }
+  }
+}
+
+String explain(Problem problem) {
+  match problem {
+    Usage(error) -> Command.errorMessage(error),
+    Refused(error) -> Todo.errorMessage(error),
+    Storage(error) -> Store.errorMessage(error),
+    NoHome -> "set TODO_FILE, since there is no HOME"
+  }
+}

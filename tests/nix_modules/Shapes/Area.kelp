@@ -1,0 +1,11 @@
+import Shapes.Shape (Shape)
+
+/// Used by every area, computed once.
+Int unit = 1
+
+Int area(Shape shape) {
+  match shape {
+    Circle(radius) -> 3 * radius * radius * unit,
+    Rect(width, height) -> width * height * unit
+  }
+}

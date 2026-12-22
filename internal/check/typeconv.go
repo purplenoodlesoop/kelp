@@ -1,6 +1,9 @@
 package check
 
 import (
+	"slices"
+	"strings"
+
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
 	"kelp/internal/syntax"
@@ -283,6 +286,9 @@ func (c *checker) applyArgs(head types.Type, k types.Kind, name string, args []s
 	if con, ok := head.(*types.Con); ok {
 		_, named := con.Name.GoPackage()
 		goHead = named || con.Name.Module == types.GoModule
+		if con.Name == types.GoInterface.Name && len(args) == 1 {
+			return c.goInterface(args[0], sc), types.KStar
+		}
 		if con.Name == types.GoArray.Name && len(args) == 2 {
 			if size, ok := args[1].(*syntax.SizeType); ok {
 				el := c.exactGo(args[0], c.convType(args[0], sc, types.KStar))
@@ -312,6 +318,50 @@ func (c *checker) applyArgs(head types.Type, k types.Kind, name string, args []s
 		k = to
 	}
 	return res, k
+}
+
+// goInterface is the unnamed Go interface that Go.Interface<(...)> stands for:
+// one function type per method.
+func (c *checker) goInterface(a syntax.Type, sc *tvScope) types.Type {
+	bad := func() types.Type {
+		c.add(diag.Errorf(CodeTypeMismatch, a.Span(), "Go.Interface takes a record of function types that require Go, one for each method").
+			WithNote("as in Go.Interface<(Int fn[Go, Fail<Go.Error>](Go.Bytes) Write)>"))
+		return types.ErrorType
+	}
+	t := c.convType(a, sc, types.KStar)
+	if types.ContainsError(t) {
+		return types.ErrorType
+	}
+	for {
+		p, ok := a.(*syntax.ParenType)
+		if !ok {
+			break
+		}
+		a = p.Inner
+	}
+	rt, isRecord := a.(*syntax.RecordType)
+	rec, ok := t.(*types.Record)
+	if !isRecord || !ok {
+		return bad()
+	}
+	g := types.GoType{Kind: types.GoInterfaceType}
+	for _, f := range rt.Fields {
+		if f.Name == nil {
+			return bad()
+		}
+		ft, _ := recordField(rec, f.Name.Text)
+		m := goimport.ExactGoType(c.exactGo(f.Type, ft))
+		if m.Kind != types.GoFuncType || !syntax.IsUpperName(f.Name.Text) {
+			return bad()
+		}
+		g.Methods = append(g.Methods, types.GoMethod{Name: f.Name.Text, Sig: *m.Sig})
+	}
+	slices.SortFunc(g.Methods, func(a, b types.GoMethod) int { return strings.Compare(a.Name, b.Name) })
+	e, err := goimport.ExactType(g)
+	if err != nil {
+		return bad()
+	}
+	return e
 }
 
 // exactGo is the type t, written as a, where a Go container or the type

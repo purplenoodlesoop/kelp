@@ -147,17 +147,15 @@ conversions[Test, Go]() {
   Test.assertEqual("1", header.Get("A"))
 }
 
-// A method of a value that writes to it writes to a copy.
+// A struct held by value never changes: a method that writes to it needs a
+// pointer, and one that only reads does not.
 copies[Test, Go]() {
   buffer = Bytes.Buffer()
-  match try(() -> buffer.WriteString("lost")) {
-    Ok(n) -> Test.assertEqual(4, n),
-    Err(_) -> Test.assert(False)
-  }
   Test.assertEqual(0, buffer.Len())
   kept = Go.ptr(buffer)
   match try(() -> kept.WriteString("kept")) {
     Ok(_) -> Test.assertEqual("kept", kept.String()),
     Err(_) -> Test.assert(False)
   }
+  Test.assertEqual(0, buffer.Len())
 }
