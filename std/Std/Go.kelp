@@ -50,7 +50,8 @@ a pure[r](String reason, a fn[Go, r]() action)
 ///
 /// A `String` that is the whole result is copied and is not erased; a key goes out in a Go value
 /// held by an opaque type, and is erased after its last use. Erasing works on Linux on x86-64 and
-/// ARM, where `kelp build` turns it on for a program that uses this; elsewhere the action just runs.
+/// ARM, where `kelp build` turns it on for a program that uses this; elsewhere the action just
+/// runs.
 a erasing[Go, r](a fn[Go, r]() action)
 
 /// The value of a Go named type as the type it is made from: `Go.underlying(Time.Second)` is an
@@ -102,7 +103,8 @@ Bytes stringToBytes[Go](String text)
 /// The number of bytes.
 Prelude.Int bytesLength[Go](Bytes bytes)
 
-/// The byte at a position, `None` when it is out of range. Reading one copies and allocates nothing.
+/// The byte at a position, `None` when it is out of range. Reading one copies and allocates
+/// nothing.
 Option<Byte> bytesGet[Go](Bytes bytes, Prelude.Int index) {
   if index >= 0 && index < bytesLength(bytes) { Some(_byteAt(bytes, index)) } else { None }
 }
