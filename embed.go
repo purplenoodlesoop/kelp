@@ -1,5 +1,6 @@
 // Package kelp embeds the files the compiler ships inside its binary: the
-// runtime sources written next to emitted code, and the standard library.
+// runtime sources written next to emitted code, the standard library and the
+// wrapper libraries.
 // It lives at the module root because go:embed cannot reach parent
 // directories.
 package kelp
@@ -17,3 +18,9 @@ var RuntimeFS embed.FS
 //
 //go:embed std
 var StdFS embed.FS
+
+// LibFS holds lib/, the source root of the Lib.* modules: the official
+// wrapper libraries (SPEC.md section 17).
+//
+//go:embed lib
+var LibFS embed.FS

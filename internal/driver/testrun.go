@@ -1,98 +1,207 @@
 package driver
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"kelp/internal/diag"
 )
 
-// runTests runs the test binary and reads its results: one JSON object
-// per test on stdout (doc/architecture.md, "Tests"). Other output of the
-// binary (tests may perform Go effects that print) goes to Stderr. A
-// binary that exits before reporting every test is reported with
-// CodeTestCrashed, naming the tests that have no result.
-func (s *session) runTests(bin string) ([]TestResult, error) {
-	s.tm.start("run tests")
-	defer s.tm.stop()
-	cmd := exec.CommandContext(s.ctx, bin)
-	cmd.Dir = s.dir
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	var ee *exec.ExitError
-	if err != nil && !errors.As(err, &ee) {
-		return nil, fmt.Errorf("running the tests: %w", err)
-	}
-	if s.ctx.Err() != nil {
-		return nil, s.ctx.Err()
-	}
-	results, other := parseTestOutput(stdout.Bytes())
-	if len(other) > 0 {
-		s.opt.Stderr.Write(other)
-	}
-	s.opt.Stderr.Write(stderr.Bytes())
-
-	var expected []string
-	reported := map[[2]string]bool{}
-	for _, r := range results {
-		reported[[2]string{r.Module, r.Test}] = true
-	}
-	var file string
-	for _, m := range s.testModules() {
-		for _, t := range s.units[m].testsInfo() {
-			if !reported[[2]string{m, t.Name}] {
-				expected = append(expected, fmt.Sprintf("%s %q", m, t.Name))
-				if file == "" {
-					file = s.units[m].file
-				}
-			}
-		}
-	}
-	if len(expected) > 0 {
-		status := "0"
-		if ee != nil {
-			status = fmt.Sprint(ee.ExitCode())
-		}
-		d := diag.Errorf(CodeTestCrashed, diag.Span{File: file}, "the test binary exited with status %s without reporting %d test(s): %s", status, len(expected), strings.Join(expected, ", "))
-		if e := strings.TrimSpace(stderr.String()); e != "" {
-			d = d.WithNote("its error output was:\n%s", lastLines(e, 20))
-		}
-		s.diags.Add(d)
-	}
-	return results, nil
+// selected is one test chosen by the command, in module then source order.
+type selected struct {
+	module string
+	testInfo
 }
 
-// parseTestOutput separates the result lines (JSON objects with a "test"
-// key) from any other output.
-func parseTestOutput(out []byte) ([]TestResult, []byte) {
+// selectTests lists the tests of the root modules that the filter selects.
+func (s *session) selectTests() []selected {
+	var ts []selected
+	for _, m := range s.testModules() {
+		for _, t := range s.units[m].testsInfo() {
+			if strings.Contains(m+"."+t.Name, s.opt.Filter) {
+				ts = append(ts, selected{m, t})
+			}
+		}
+	}
+	return ts
+}
+
+// test takes the results of the selected tests from the cache where it can,
+// builds the test binary and runs the others, and records the new results
+// of pure tests.
+func (s *session) test() ([]TestResult, error) {
+	tests := s.selectTests()
+	cache := s.loadTestCache()
+	done := map[[2]string]TestResult{}
+	var todo [][2]string
+	for _, t := range tests {
+		if r, ok := cache.lookup(t); ok && !s.noCache {
+			r.Cached = true
+			done[[2]string{t.module, t.Name}] = r
+			continue
+		}
+		todo = append(todo, [2]string{t.module, t.Name})
+	}
+	var err error
+	if len(todo) > 0 {
+		bin := s.binPath("test")
+		if err = s.goBuild(testDir, bin); err == nil && s.ok() {
+			err = s.runTests(bin, todo, done, cache)
+		}
+	}
 	var results []TestResult
-	var other bytes.Buffer
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
-	for sc.Scan() {
-		line := sc.Bytes()
-		var probe map[string]json.RawMessage
-		if bytes.HasPrefix(bytes.TrimSpace(line), []byte("{")) && json.Unmarshal(line, &probe) == nil {
-			if _, ok := probe["test"]; ok {
-				var r TestResult
-				if json.Unmarshal(line, &r) == nil {
-					results = append(results, r)
-					continue
+	for _, t := range tests {
+		if r, ok := done[[2]string{t.module, t.Name}]; ok {
+			results = append(results, r)
+		}
+	}
+	if err == nil {
+		err = cache.save(s.proj.out)
+	}
+	return results, err
+}
+
+// The test binary's side of this protocol is rt/testrun.go.
+const (
+	planEnv       = "KELP_TEST_PLAN"
+	restartStatus = 3
+)
+
+type testPlan struct {
+	Results string      `json:"results"`
+	Timeout int64       `json:"timeout"`
+	Run     [][2]string `json:"run"`
+}
+
+// runTests runs the tests named by todo and adds their results to done.
+// What the binary prints (tests may perform Go effects that print) goes to
+// Stderr. A binary that stops after a test with effects timed out is run
+// again for the rest; one that exits before reporting every test for any
+// other reason is reported with CodeTestCrashed.
+func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]TestResult, cache *testCache) error {
+	s.tm.start("run tests")
+	defer s.tm.stop()
+	dir, err := os.MkdirTemp(filepath.Dir(bin), "test-run-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	timeout := s.opt.Timeout
+	if timeout == 0 {
+		timeout = DefaultTimeout
+	}
+	for round := 0; len(todo) > 0; round++ {
+		results := filepath.Join(dir, fmt.Sprintf("results-%d", round))
+		plan, err := json.Marshal(testPlan{Results: results, Timeout: max(int64(timeout), 0), Run: todo})
+		if err != nil {
+			return err
+		}
+		planFile := filepath.Join(dir, "plan")
+		if err := os.WriteFile(planFile, plan, 0o644); err != nil {
+			return err
+		}
+		cmd := exec.CommandContext(s.ctx, bin)
+		cmd.Dir = s.dir
+		cmd.Env = append(os.Environ(), planEnv+"="+planFile)
+		var out, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &stderr
+		err = cmd.Run()
+		var ee *exec.ExitError
+		if err != nil && !errors.As(err, &ee) {
+			return fmt.Errorf("running the tests: %w", err)
+		}
+		if s.ctx.Err() != nil {
+			return s.ctx.Err()
+		}
+		s.opt.Stderr.Write(out.Bytes())
+		s.opt.Stderr.Write(stderr.Bytes())
+
+		data, err := os.ReadFile(results)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		var running [][2]string
+		for _, l := range parseResultLines(data) {
+			name := [2]string{l.Module, l.Test}
+			switch {
+			case l.Start:
+				running = append(running, name)
+			default:
+				done[name] = l.TestResult
+				if !l.Timeout {
+					cache.record(l.TestResult)
 				}
 			}
 		}
-		other.Write(line)
-		other.WriteByte('\n')
+		var rest, unfinished [][2]string
+		for _, t := range todo {
+			if _, ok := done[t]; ok {
+				continue
+			}
+			rest = append(rest, t)
+			if slices.Contains(running, t) {
+				unfinished = append(unfinished, t)
+			}
+		}
+		status := 0
+		if ee != nil {
+			status = ee.ExitCode()
+		}
+		if status == restartStatus && len(rest) < len(todo) {
+			todo = rest
+			continue
+		}
+		if len(rest) > 0 {
+			d := diag.Errorf(CodeTestCrashed, diag.Span{File: s.units[rest[0][0]].file}, "the test binary exited with status %d without reporting %d test(s): %s", status, len(rest), testNames(rest))
+			if len(unfinished) > 0 {
+				d = d.WithNote("running at that moment: %s", testNames(unfinished))
+			}
+			if e := strings.TrimSpace(stderr.String()); e != "" {
+				d = d.WithNote("its error output was:\n%s", lastLines(e, 20))
+			}
+			s.diags.Add(d)
+		}
+		break
 	}
-	return results, other.Bytes()
+	return nil
+}
+
+func testNames(ts [][2]string) string {
+	names := make([]string, len(ts))
+	for i, t := range ts {
+		names[i] = fmt.Sprintf("%s %q", t[0], t[1])
+	}
+	return strings.Join(names, ", ")
+}
+
+// resultLine is one line of a test binary's results file: a test starting,
+// or its result.
+type resultLine struct {
+	Start   bool `json:"start"`
+	Timeout bool `json:"timeout"`
+	TestResult
+}
+
+// parseResultLines reads a results file; a line cut short by a crash is
+// dropped.
+func parseResultLines(data []byte) []resultLine {
+	var ls []resultLine
+	for _, line := range bytes.Split(data, []byte("\n")) {
+		var l resultLine
+		if len(line) > 0 && json.Unmarshal(line, &l) == nil {
+			ls = append(ls, l)
+		}
+	}
+	return ls
 }
 
 func lastLines(s string, n int) string {
@@ -107,6 +216,7 @@ func lastLines(s string, n int) string {
 // (doc/architecture.md, "Tests"):
 //
 //	PASS Module.name (pure)
+//	PASS Module.name (pure, cached)
 //	FAIL Module.name
 //	    file:line:col
 //	    message
@@ -122,7 +232,10 @@ func writeTestResults(w io.Writer, results []TestResult) {
 			pass++
 		}
 		fmt.Fprintf(&b, "%s %s.%s", status, r.Module, r.Test)
-		if r.Pure {
+		switch {
+		case r.Cached:
+			b.WriteString(" (pure, cached)")
+		case r.Pure:
 			b.WriteString(" (pure)")
 		}
 		b.WriteByte('\n')

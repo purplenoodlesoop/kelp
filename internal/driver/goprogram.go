@@ -2,7 +2,6 @@ package driver
 
 import (
 	"bytes"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,11 +27,6 @@ func (g *graph) allGoPaths() []string {
 	return slices.Compact(out)
 }
 
-// ownGo reports whether a Go import path belongs to the project's module.
-func (p *project) ownGo(path string) bool {
-	return p.modPath != "" && (path == p.modPath || strings.HasPrefix(path, p.modPath+"/"))
-}
-
 // ownGoFiles adds the project's own Go files, and the facts it states about
 // Go packages, to a key. They can change without go.mod changing.
 func (p *project) ownGoFiles(h *hasher, paths []string) {
@@ -42,29 +36,9 @@ func (p *project) ownGoFiles(h *hasher, paths []string) {
 	} else {
 		h.add("facts", string(facts))
 	}
-	if !slices.ContainsFunc(paths, p.ownGo) {
-		return
+	if slices.ContainsFunc(paths, p.isLocalGo) {
+		h.add("local", p.localGoHash())
 	}
-	_ = filepath.WalkDir(p.root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		name := d.Name()
-		if d.IsDir() {
-			if path != p.root && (path == p.out || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == "vendor" || name == "testdata") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		switch filepath.Ext(name) {
-		case ".go", ".c", ".h", ".s", ".cc", ".cpp", ".hpp", ".m":
-			if data, err := os.ReadFile(path); err == nil {
-				rel, _ := filepath.Rel(p.root, path)
-				h.add(rel, string(data))
-			}
-		}
-		return nil
-	})
 }
 
 // isStdGo reports whether a Go import path is one of the standard library:
@@ -72,7 +46,7 @@ func (p *project) ownGoFiles(h *hasher, paths []string) {
 // path too.
 func (p *project) isStdGo(path string) bool {
 	first, _, _ := strings.Cut(path, "/")
-	return !strings.Contains(first, ".") && !p.ownGo(path)
+	return !strings.Contains(first, ".") && !p.isLocalGo(path)
 }
 
 // cgoEnvPass are the variables a C compiler is found and set up with. They

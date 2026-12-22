@@ -1,0 +1,15 @@
+Int deep(Int n) {
+  1 + deep(n + 1)
+}
+
+before[Go, Test]() {
+  Test.assert(True)
+}
+
+overflows[Go, Test]() {
+  Test.assertEqual(0, deep(0))
+}
+
+divides[Test]() {
+  Test.assertEqual(1, 1 / 0)
+}

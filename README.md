@@ -29,7 +29,7 @@ and Kelp is not ready for real projects yet.
 | | Prelude, arrays, Go slices | Works |
 | | Maps, strings, JSON, time, files, random, logging | Next |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
-| | `doc`, `deps`, cached tests, wrapper libraries | In progress |
+| | `doc`, `deps`, cached tests, wrapper libraries | Works |
 | | Property tests, benchmarks, per-module Nix builds | Planned |
 | **Release builds** | Whole-program optimizer | Planned |
 | **Skills** | The language's documentation, for agents | Planned |

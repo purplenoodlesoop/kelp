@@ -18,6 +18,9 @@ import (
 // (doc/architecture.md, "Spans and file names").
 const stdPrefix = "$std/"
 
+// libPrefix starts the span file name of every wrapper-library file.
+const libPrefix = "$lib/"
+
 // project is a project root with its go.mod and output directory.
 type project struct {
 	root    string // absolute directory holding go.mod
@@ -29,6 +32,7 @@ type project struct {
 	out          string // absolute output directory, inside root
 	outRel       string // out relative to root, slash-separated
 	std          fs.FS  // standard library source root, holding Std/...
+	lib          fs.FS  // wrapper library source root, holding Lib/...
 
 	dirMu   sync.Mutex
 	dirList map[string][]string // directory -> entry names, for exact-case lookups
@@ -100,6 +104,7 @@ type source struct {
 	module string // "Users.Store"
 	file   string // span name: "Users/Store.kelp" or "$std/Std/Prelude.kelp"
 	std    bool
+	lib    bool // a wrapper library shipped with the compiler
 	src    []byte
 }
 
@@ -137,6 +142,9 @@ func moduleOfFile(rel string) (string, string) {
 	if parts[0] == "Std" {
 		return "", "Std.* modules always come from the standard library; a project cannot define modules under Std/"
 	}
+	if parts[0] == "Lib" && len(parts) > 1 {
+		return "", "Lib.* modules are the wrapper libraries shipped with the compiler; a project cannot define modules under Lib/"
+	}
 	return strings.Join(parts, "."), ""
 }
 
@@ -145,6 +153,13 @@ func quote(s string) string { return "\"" + s + "\"" }
 // isStdModule reports whether a module path belongs to the embedded
 // standard library.
 func isStdModule(m string) bool { return m == "Std" || strings.HasPrefix(m, "Std.") }
+
+// isLibModule reports whether a module path belongs to the wrapper
+// libraries. A project module may be called "Lib"; only Lib.* is reserved.
+func isLibModule(m string) bool { return strings.HasPrefix(m, "Lib.") }
+
+// isShipped reports whether a module ships with the compiler.
+func isShipped(m string) bool { return isStdModule(m) || isLibModule(m) }
 
 // validModulePath reports whether every component of a dotted module path
 // is an upper-case identifier.
@@ -158,7 +173,7 @@ func validModulePath(m string) bool {
 }
 
 // resolve finds the file of a module: "Std.*" in the standard library,
-// anything else under the project root. found is false when no such file
+// "Lib.*" in the wrapper libraries, anything else under the project root. found is false when no such file
 // exists (with exactly this spelling: case-insensitive file systems must
 // not make "Users.store" open Users/Store.kelp).
 func (p *project) resolve(module string) (s *source, found bool, err error) {
@@ -175,6 +190,19 @@ func (p *project) resolve(module string) (s *source, found bool, err error) {
 			return nil, false, err
 		}
 		return &source{module: module, file: stdPrefix + rel, std: true, src: data}, true, nil
+	}
+	if isLibModule(module) {
+		if p.lib == nil {
+			return nil, false, nil
+		}
+		data, err := fs.ReadFile(p.lib, rel)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		return &source{module: module, file: libPrefix + rel, lib: true, src: data}, true, nil
 	}
 	if !p.existsExact(rel) {
 		return nil, false, nil

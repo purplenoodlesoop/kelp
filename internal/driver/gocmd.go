@@ -26,7 +26,7 @@ var goEnvPass = []string{
 	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP",
 	"SYSTEMROOT", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
 	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE", "GOTOOLCHAIN",
-	"GOPROXY", "GOSUMDB", "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOVCS", "GOAUTH",
+	"GOSUMDB", "GONOSUMDB", "GOPRIVATE", "GONOPROXY", "GOINSECURE", "GOVCS", "GOAUTH",
 	"SSL_CERT_FILE", "SSL_CERT_DIR", "NIX_SSL_CERT_FILE",
 	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
 }
@@ -37,6 +37,7 @@ var goEnvFixed = []string{
 	"GOWORK=off", // the project's go.mod alone decides dependencies
 	"GO111MODULE=on",
 	"CGO_ENABLED=0", // withCgo changes it when a package needs C
+	"GOPROXY=off",   // SPEC.md: kelp never downloads modules
 }
 
 // cleanGoEnv builds the go command's environment from environ.
@@ -153,7 +154,11 @@ func goBuildDiags(output string, p *project, kelpFiles map[string]bool) ([]diag.
 		return ds, true
 	}
 	out := strings.TrimSpace(output)
-	return []diag.Diagnostic{diag.Errorf(CodeGoCommand, diag.Span{File: "go.mod"}, "go build failed:\n%s", out)}, false
+	d := diag.Errorf(CodeGoCommand, diag.Span{File: "go.mod"}, "go build failed:\n%s", out)
+	if strings.Contains(out, "GOPROXY=off") || strings.Contains(out, "go.sum") || strings.Contains(out, "no required module") {
+		d = d.WithNote("kelp downloads no modules: run \"go mod download\" (or \"go get\" for a new one), and \"kelp deps\" for what go.mod lacks")
+	}
+	return []diag.Diagnostic{d}, false
 }
 
 func spanAt(file string, line, col int) diag.Span {

@@ -21,25 +21,35 @@ import (
 const usage = `Kelp compiles Kelp programs to Go.
 
 Usage:
-  kelp [-C dir] <command> [flags] [arguments]
+  kelp <command> [flags] [arguments]
 
 Commands:
   check [--json] <file-or-dir>...    type-check modules and their imports
   build [-o binary] <Main.kelp>      emit Go and run "go build"
   run <Main.kelp> [-- args]          build and run a program
-  test [--json] <file-or-dir>...     run the test blocks of modules
+  test [--filter name] [--timeout d] <file-or-dir>...
+                                     run the tests of modules: those whose
+                                     Module.name contains --filter, each for
+                                     at most --timeout (default 30s, 0 none);
+                                     pure results are cached
   emit [--out dir] <Main.kelp>       emit Go without building
   fmt [--check] <file-or-dir>...     rewrite files in the canonical layout;
                                      --check only lists files that would change
+  doc <Module>                       print a module's visible API and its
+                                     documentation comments
+  deps                               add the Go modules the project's imports
+                                     and wrapper libraries need to go.mod;
+                                     downloads nothing
   version                            print the compiler version
   help [command]                     print this help
 
 Flags of every command:
+  -C dir        run as if started in dir
   --json        machine-readable output on stdout: one JSON object per
                 diagnostic (and per test result for "test"), nothing else
   --out dir     output directory, inside the project (default <project>/_kelp)
   --timings     print the wall time of every phase to stderr
-  --no-cache    ignore the incremental cache under <out>/cache
+  --no-cache    ignore the caches under <out>/cache
 
 The project is the nearest directory at or above the working directory
 holding a go.mod; check and test default to the whole project. Exit status:
@@ -52,9 +62,20 @@ errors and internal compiler errors.
 // error were reported or a test failed, 2 on usage errors and internal
 // compiler errors. For "run" it is the program's own exit status.
 func Main(args []string, stdout, stderr io.Writer) int {
+	return run(args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr})
+}
+
+// MainLib is Main with lib as the source root of the Lib.* modules in place
+// of the libraries shipped with the compiler. It exists for tests of the
+// wrapper library mechanism.
+func MainLib(lib fs.FS, args []string, stdout, stderr io.Writer) int {
+	return run(args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr, libFS: lib})
+}
+
+func run(args []string, opt *Options) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	return mainWith(ctx, args, &Options{Stdin: os.Stdin, Stdout: stdout, Stderr: stderr})
+	return mainWith(ctx, args, opt)
 }
 
 // command is a parsed command line.
@@ -107,12 +128,19 @@ func parseArgs(args []string, base Options) (*command, error) {
 	fs.BoolVar(&c.opt.Timings, "timings", false, "")
 	fs.BoolVar(&c.opt.NoCache, "no-cache", false, "")
 	fs.StringVar(&c.opt.Out, "out", "", "")
+	fs.Func("C", "", func(d string) error {
+		c.opt.Dir = absIn(c.opt.Dir, d)
+		return nil
+	})
 	switch c.name {
 	case "build":
 		fs.StringVar(&c.output, "o", "", "")
 	case "fmt":
 		fs.BoolVar(&c.check, "check", false, "")
-	case "check", "test", "run", "emit":
+	case "test":
+		fs.StringVar(&c.opt.Filter, "filter", "", "")
+		fs.DurationVar(&c.opt.Timeout, "timeout", DefaultTimeout, "")
+	case "check", "run", "emit", "doc", "deps":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
 	}
@@ -144,6 +172,15 @@ func parseArgs(args []string, base Options) (*command, error) {
 		if len(c.paths) != 1 {
 			return nil, &usageError{"run needs exactly one main file: kelp run <Main.kelp> [-- args]"}
 		}
+	case "deps":
+		if len(c.paths)+len(after) != 0 {
+			return nil, &usageError{"deps takes no arguments: it covers the whole project"}
+		}
+	case "doc":
+		c.paths = append(c.paths, after...)
+		if len(c.paths) != 1 {
+			return nil, &usageError{"doc needs exactly one module: kelp doc <Module>, for example kelp doc Std.Prelude"}
+		}
 	case "build", "emit":
 		c.paths = append(c.paths, after...)
 		if len(c.paths) != 1 {
@@ -153,6 +190,14 @@ func parseArgs(args []string, base Options) (*command, error) {
 		c.paths = append(c.paths, after...)
 		if len(c.paths) == 0 {
 			c.paths = []string{"."}
+		}
+	}
+	if c.name == "test" {
+		switch {
+		case c.opt.Timeout < 0:
+			return nil, &usageError{"test: --timeout cannot be negative"}
+		case c.opt.Timeout == 0:
+			c.opt.Timeout = -1 // no limit
 		}
 	}
 	if c.opt.Out != "" {
@@ -190,6 +235,14 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	var results []TestResult
 	status := -1
 	switch c.name {
+	case "deps":
+		var actions []DepsAction
+		actions, ds, err = Deps(ctx, opt)
+		writeDeps(opt.Stdout, actions, opt.JSON, diag.HasErrors(ds) || err != nil)
+	case "doc":
+		var items []DocItem
+		items, ds, err = Doc(ctx, opt, c.paths[0])
+		writeDoc(opt.Stdout, items, opt.JSON)
 	case "check":
 		ds, err = Check(ctx, opt, c.paths)
 	case "emit":
@@ -214,6 +267,9 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	}
 	if c.name == "test" {
 		writeResults(opt, results)
+		if opt.Filter != "" && len(results) == 0 && err == nil && !diag.HasErrors(ds) {
+			fmt.Fprintf(opt.Stderr, "kelp: no test matches %q\n", opt.Filter)
+		}
 	}
 	if opt.Timings {
 		writeTimings(opt.Stderr, stats)
@@ -280,6 +336,7 @@ func sourceLoader(opt *Options) func(string) []byte {
 	} else {
 		std = (&session{opt: opt}).stdFS()
 	}
+	lib := (&session{opt: opt}).libFS()
 	root := ""
 	if p, d := findProject(dirOr(opt.Dir), "", std); d == nil {
 		root = p.root
@@ -287,6 +344,10 @@ func sourceLoader(opt *Options) func(string) []byte {
 	return func(file string) []byte {
 		if rest, ok := strings.CutPrefix(file, stdPrefix); ok {
 			data, _ := fs.ReadFile(std, rest)
+			return data
+		}
+		if rest, ok := strings.CutPrefix(file, libPrefix); ok {
+			data, _ := fs.ReadFile(lib, rest)
 			return data
 		}
 		if root == "" || file == "" || filepath.IsAbs(file) || strings.HasPrefix(file, "..") {
