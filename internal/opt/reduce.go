@@ -66,8 +66,9 @@ type reducer struct {
 	nativeSet map[types.QName]bool
 }
 
-// reduce returns the reduced program. m is not changed.
-func reduce(m *core.Module) *core.Module {
+// reduce returns the reduced program and the numbers it left. m is not
+// changed.
+func reduce(m *core.Module) (*core.Module, *supply) {
 	dynamic, asNative, unfused := map[*core.Handle]bool{}, map[string]bool{}, map[*core.Call]bool{}
 	ids := &supply{vars: 1 << 20, handles: 1 << 20} // apart from those of m
 	for {
@@ -86,10 +87,10 @@ func reduce(m *core.Module) *core.Module {
 			continue
 		}
 		if large || r.again {
-			return m // correct, and as fast as specialization made it
+			return m, ids // correct, and as fast as specialization made it
 		}
 		tidy(r.out)
-		return r.out
+		return r.out, ids
 	}
 }
 

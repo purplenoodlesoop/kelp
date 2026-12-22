@@ -1,11 +1,13 @@
 package emit
 
 import (
+	"cmp"
 	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -36,7 +38,8 @@ func benchGoMod(t testing.TB) string {
 //	go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v
 //
 // The emitted form is a release build, or with KELP_BENCH_DEV=1 a development
-// build. KELP_BENCH selects some of the benchmarks, as -bench does.
+// build. KELP_BENCH selects some of the benchmarks, as -bench does, and
+// KELP_BENCH_ROUNDS is how often each runs.
 func TestEmittedBenchmarks(t *testing.T) {
 	if !*emitBench {
 		t.Skip("pass -emitbench to run the benchmarks")
@@ -73,24 +76,34 @@ func TestEmittedBenchmarks(t *testing.T) {
 		}
 	}
 	write("harness/harness_test.go", src)
-	pattern := os.Getenv("KELP_BENCH")
-	if pattern == "" {
-		pattern = "."
+	run := func(name string, args ...string) string {
+		cmd := exec.Command(name, args...)
+		cmd.Dir = filepath.Join(dir, "harness")
+		cmd.Env = goEnv()
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s %v: %v\n%s\n%s", name, args, err, out, dump(dir))
+		}
+		return string(out)
 	}
-	args := []string{"test", "-run", "^$", "-bench", pattern, "-benchmem", "-count", "5", "-timeout", "30m", "./harness"}
+	bin := filepath.Join(dir, "harness.test")
+	run(goTool(t), "test", "-c", "-o", bin, ".")
+	run(bin, "-test.run", ".")
 	if os.Getenv("KELP_BENCH_QUICK") != "" {
-		args = []string{"test", "-run", ".", "-bench", ".", "-benchtime", "1x", "./harness"}
+		run(bin, "-test.run", "^$", "-test.bench", ".", "-test.benchtime", "1x")
+		return
 	}
-	cmd := exec.Command(goTool(t), args...)
-	cmd.Dir = dir
-	cmd.Env = goEnv()
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("go test -bench: %v\n%s\n%s", err, out, dump(dir))
+	pattern, rounds := cmp.Or(os.Getenv("KELP_BENCH"), "."), 10
+	if n, err := strconv.Atoi(os.Getenv("KELP_BENCH_ROUNDS")); err == nil {
+		rounds = n
 	}
-	for _, l := range strings.Split(string(out), "\n") {
-		if strings.HasPrefix(l, "Benchmark") || strings.HasPrefix(l, "cpu:") || strings.HasPrefix(l, "goos") {
-			t.Log(l)
+	// The forms take turns, so that other work on the machine hits all of them.
+	for range rounds {
+		out := run(bin, "-test.run", "^$", "-test.bench", pattern, "-test.benchmem", "-test.benchtime", "100ms")
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, "Benchmark") {
+				t.Log(l)
+			}
 		}
 	}
 }

@@ -31,6 +31,8 @@ effect Out {
   out(Int n)
 }
 
+Array<Int> noInts() { [] }
+
 // Crashes at k.
 Int risky(Int x, Int k) { 100 / (x - k) }
 
@@ -152,7 +154,7 @@ func (g *collGen) arr() string {
 		return "Array.filterMap(" + g.arr() + ", (x) -> if " + g.test("x") + " { Some(" + g.scalar("x") + ") } else { None })"
 	case 10, 11:
 		return "Monad.flatMap(" + g.arr() + ", (x) -> if " + g.test("x") + " { [" + []string{"", "x", "x, " + g.scalar("x"), "x, x, x"}[g.r.Intn(4)] + "] } else { " +
-			[]string{"[]", "[" + g.scalar("x") + "]", g.pick(g.arrs), "Array.range(0, 3)", "Functor.map([x, 2], (y) -> x + y)"}[g.r.Intn(5)] + " })"
+			[]string{"noInts()", "[" + g.scalar("x") + "]", g.pick(g.arrs), "Array.range(0, 3)", "Functor.map([x, 2], (y) -> x + y)"}[g.r.Intn(5)] + " })"
 	case 12:
 		return "Array.range(" + g.k() + ", " + g.k() + ")"
 	case 13:

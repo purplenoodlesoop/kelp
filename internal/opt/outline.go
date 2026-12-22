@@ -151,6 +151,9 @@ func (r *reducer) callDef(x *core.Call, g *core.Global, d *core.Def, vs []*val, 
 				y.Span = g.Span // that of the function value
 			}
 		}
+		if g.Name == rememberName && vs[1].lam != nil && vs[1].lam.lam != nil {
+			y.Args[1] = r.lambda(vs[1].lam, nil) // where updateInPlace looks for it
+		}
 		k.leaf(r, c, r.let(b, y), b)
 		return
 	}

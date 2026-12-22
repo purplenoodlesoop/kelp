@@ -445,7 +445,7 @@ func (r *reducer) knownItems(x *core.Call, g *core.Global, vs []*val, c *ctx, b 
 		return true
 	case "Std.Prelude._arrayFold":
 		xs, ok := items(vs[0])
-		if !ok || vs[2].lam == nil || len(xs) > 1 && (len(xs) > 4 || vs[2].lam.lam == nil || r.size(vs[2].lam.lam.Body)*len(xs) > inlineKnownSize) {
+		if !ok || vs[2].lam == nil || len(xs) > 1 && (len(xs) > 4 || vs[2].lam.lam == nil || r.deepSize(vs[2].lam.lam.Body, inlineKnownSize)*len(xs) > inlineKnownSize) {
 			return false
 		}
 		if len(xs) == 0 {
@@ -464,6 +464,23 @@ func (r *reducer) knownItems(x *core.Call, g *core.Global, vs []*val, c *ctx, b 
 		return true
 	}
 	return false
+}
+
+// deepSize is the size of x with the functions that it calls, up to a limit.
+func (r *reducer) deepSize(x core.Expr, limit int) int {
+	n := r.size(x)
+	core.Walk(x, func(x core.Expr) {
+		if g, ok := x.(*core.Global); ok && n <= limit {
+			if d := r.defs[g.Name]; d != nil && d.Body != nil {
+				if r.recursive[g.Name] {
+					n = limit + 1
+				} else {
+					n += r.deepSize(d.Body, limit-n)
+				}
+			}
+		}
+	})
+	return n
 }
 
 // countUses counts the uses of the variables that code binds. A use inside a

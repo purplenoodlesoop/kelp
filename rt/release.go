@@ -24,3 +24,11 @@ func N_Std_Prelude__cellSet[S any](c []S, x S) struct{} {
 	c[0] = x
 	return struct{}{}
 }
+
+// Natives that change an array which nothing else can reach (Cells.SetOwned).
+
+func N_Std_Map__setOwned[A any](c *Cells[A], i int64, x A) *Cells[A] { return c.SetOwned(int(i), x) }
+
+func N_Std_Map__occupyOwned(slots *Cells[int64], slot, hash, pos int64) *Cells[int64] {
+	return slots.SetOwned(int(slot), packSlot(hash, int(pos)))
+}
