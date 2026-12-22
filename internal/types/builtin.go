@@ -9,6 +9,7 @@ const (
 	TaskModule    = "Std.Task"
 	ChanModule    = "Std.Chan"
 	MapModule     = "Std.Map"
+	JSONModule    = "Std.Json"
 )
 
 func prelude(name string) QName { return QName{Module: PreludeModule, Name: name} }
@@ -75,6 +76,11 @@ var (
 	ChanReceive = &Con{Name: stdChan("Receive"), Kind: Arrow(KStar, KStar)}
 	ChanSend    = &Con{Name: stdChan("Send"), Kind: Arrow(KStar, KStar)}
 	ChanCase    = &Con{Name: stdChan("Case"), Kind: Arrow(KStar, KStar)}
+	// JSONReader and JSONWriter are what Std.Json reads values from and
+	// writes them to: rt.JSONReader and rt.JSONWriter.
+	JSONReader = &Con{Name: QName{Module: JSONModule, Name: "JsonReader"}, Kind: KStar}
+	JSONWriter = &Con{Name: QName{Module: JSONModule, Name: "JsonWriter"}, Kind: KStar}
+
 	// Cells is the array under Map and Set, private to Std.Map: *rt.Cells[A].
 	Cells = &Con{Name: QName{Module: MapModule, Name: "_Cells"}, Kind: Arrow(KStar, KStar)}
 )
@@ -90,6 +96,7 @@ var Builtins = map[string][]*DataInfo{
 	TaskModule:    builtinData(Task),
 	ChanModule:    builtinData(Chan, ChanReceive, ChanSend, ChanCase),
 	MapModule:     builtinData(Cells),
+	JSONModule:    builtinData(JSONReader, JSONWriter),
 }
 
 func builtinData(cons ...*Con) []*DataInfo {

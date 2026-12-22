@@ -40,8 +40,12 @@ Array<b> filterMap[r](Array<a> items, Option<b> fn[r](a) change)
 Array<a> reverse(Array<a> items)
 
 /// The items from the smallest key to the largest. Items with equal keys keep their order, and a
-/// tuple as key sorts by its parts in turn.
+/// tuple as key sorts by its parts in turn. `Descending` turns the order of a key around.
 Array<a> sort[Ord<k>, r](Array<a> items, k fn[r](a) key)
+
+/// A key that sorts from the largest to the smallest, alone or as a part of a tuple:
+/// `Array.sort(users, (user) -> (Descending(user.city), user.name))`.
+type Descending<k>(k)
 
 /// The item with the smallest key, the first of several, `None` when there are no items.
 Option<a> minimum[Ord<k>, r](Array<a> items, k fn[r](a) key)
@@ -63,3 +67,6 @@ Array<Int> range(Int start, Int end)
 
 /// The value `count` times, none when the count is below 1.
 Array<a> repeat(a value, Int count)
+
+// Instances. The others of `Descending` are derived.
+// instance Ord<Descending<k>>[Ord<k>]

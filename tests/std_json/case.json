@@ -98,6 +98,24 @@
         "test": "keysOfEveryInteger",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "writtenInstancesInsideDerivedOnes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "days",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "writersAreValues",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

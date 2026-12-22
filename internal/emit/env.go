@@ -277,6 +277,10 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		return "[]byte"
 	case types.GoPtr.Name:
 		return "*" + arg(0)
+	case types.JSONReader.Name:
+		return e.rt("JSONReader")
+	case types.JSONWriter.Name:
+		return e.rt("JSONWriter")
 	case types.Cells.Name:
 		return "*" + e.rt("Cells") + "[" + arg(0) + "]"
 	case types.GoComplex.Name:
@@ -345,6 +349,16 @@ func isEffectRow(k types.Kind) bool { return types.ResolveKind(k) == types.Kind(
 // typeParam returns the Go name of the type parameter for v.
 func typeParam(v *types.Var) string { return "TP_" + core.LocalIdent(v.Name, v.ID) }
 
+// has reports whether a type parameter is named p.
+func (env *tenv) has(p string) bool {
+	for _, b := range env.vars {
+		if b.goType == p {
+			return true
+		}
+	}
+	return false
+}
+
 // bind declares the variables of a declaration in env and returns its Go
 // type parameters: one per variable of kind * that is not erased.
 func (env *tenv) bind(vs []*types.Var, erased []bool) []string {
@@ -357,7 +371,11 @@ func (env *tenv) bind(vs []*types.Var, erased []bool) []string {
 		case i < len(erased) && erased[i]:
 			env.vars[v] = binding{goType: "any"}
 		default:
+			// A method and its instance can each have a variable of one name.
 			p := typeParam(v)
+			for env.has(p) {
+				p += "x"
+			}
 			env.vars[v] = binding{goType: p}
 			params = append(params, p)
 		}

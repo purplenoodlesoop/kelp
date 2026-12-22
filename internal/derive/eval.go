@@ -14,6 +14,7 @@ const limit = 200000
 
 type evaluator struct {
 	x     *expander
+	self  *self // set while values of the type are not taken apart
 	steps int
 }
 
@@ -762,7 +763,9 @@ func (e *evaluator) callMethod(x *core.Call, m *core.Method, own []core.Dict, c 
 		if b.done {
 			return true
 		}
-		e.inInstance(inst, in, m.Index, c.typList(m.TypeArgs), e.x.dictList(own, c), args, b, k)
+		if !e.callSelf(x, m, inst, own, args, c, b, k) {
+			e.inInstance(inst, in, m.Index, c.typList(m.TypeArgs), e.x.dictList(own, c), args, b, k)
+		}
 		return true
 	}
 	if inst.ID.Class.Module != types.PreludeModule || len(x.Args) != 2 {
@@ -777,6 +780,68 @@ func (e *evaluator) callMethod(x *core.Call, m *core.Method, own []core.Dict, c 
 		return true
 	}
 	e.stay(x, e.function(x.Fn, c), args, c, b, k)
+	return true
+}
+
+// self is the instance that is being written out.
+type self struct {
+	in    *core.Instance
+	class *types.ClassInfo
+	view  *core.DictInst // the instance for its view
+}
+
+// callSelf keeps the call of a method of the instance that is being written
+// out with a whole value of the type, and reports whether it did.
+func (e *evaluator) callSelf(x *core.Call, m *core.Method, d *core.DictInst, own []core.Dict, args []*val, c *ctx, b *builder, k kont) bool {
+	s := e.self
+	if s == nil || d.ID != s.view.ID || !slices.EqualFunc(d.TypeArgs, s.view.TypeArgs, types.Equal) {
+		return false
+	}
+	targs := c.typList(m.TypeArgs)
+	declared := s.class.Methods[m.Index].Scheme.Type.(*types.Func)
+	mentions := func(t types.Type) bool { return slices.Contains(types.FreeVars(t), s.class.Param) }
+	isParam := func(t types.Type) bool { return types.Resolve(t) == types.Type(s.class.Param) }
+	if anyView(targs) || mentions(declared.Result) && !isParam(declared.Result) {
+		return false
+	}
+	ft := *types.Resolve(c.typ(m.Type)).(*types.Func)
+	ft.Params = slices.Clone(ft.Params)
+	for i, p := range declared.Params {
+		if isParam(p) && args[i].whole != nil {
+			ft.Params[i] = s.in.Info.Type
+		} else if mentions(p) {
+			return false
+		}
+	}
+	view := ft.Result
+	if isParam(declared.Result) {
+		ft.Result = s.in.Info.Type
+	}
+	dict := &core.DictInst{ID: s.in.Info.ID, Module: e.x.m.Name, Derived: s.in.Info.Type}
+	for _, v := range s.in.Info.Vars {
+		dict.TypeArgs = append(dict.TypeArgs, v)
+	}
+	for _, v := range s.in.Context {
+		dict.Args = append(dict.Args, &core.DictRef{Var: v})
+	}
+	info := core.Info{Span: core.SpanOf(x.Fn), Type: &ft}
+	var fn core.Expr = &core.Method{Info: info, Dict: dict, Class: m.Class, Name: m.Name, Index: m.Index, TypeArgs: targs}
+	if len(own) > 0 {
+		fn = &core.DictApp{Info: info, Fn: fn, Dicts: e.x.dictList(own, c)}
+	}
+	y := &core.Call{Info: core.Info{Span: x.Span, Type: ft.Result}, Fn: fn}
+	for i, a := range args {
+		if isParam(declared.Params[i]) {
+			y.Args = append(y.Args, a.whole)
+		} else {
+			y.Args = append(y.Args, e.atom(b, a))
+		}
+	}
+	if isParam(declared.Result) {
+		k.leaf(e, &val{typ: view, whole: e.let(b, y).atom}, b)
+	} else {
+		e.result(y, b, k)
+	}
 	return true
 }
 

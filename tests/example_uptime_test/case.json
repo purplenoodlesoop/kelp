@@ -1,0 +1,64 @@
+{
+  "project": "examples/uptime",
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Tests",
+        "test": "aNewSiteIsSavedThenAnsweredThenChecked",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "aRefusalChangesNothing",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "aSiteIsCheckedAgainWhenItsTimeHasCome",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "onlyAChangeIsAnnounced",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "checksKeepToTheirLimit",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "settingsHaveDefaultsAndSayWhatIsWrong",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "requestsAndTheirAnswers",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "aSiteThatAnswersTooLateIsDown",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Tests",
+        "test": "theWholeService",
+        "pure": false,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

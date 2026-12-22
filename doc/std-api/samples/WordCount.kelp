@@ -28,10 +28,7 @@ Map<String, Int> countInput[Go, Async]() {
 }
 
 printCounts[Go](Map<String, Int> counts) {
-  Foldable.forEach(mostFrequent(counts, 10), (entry) -> {
-    (word, count) = entry
-    Process.print("${count} ${word}")
-  })
+  Foldable.forEach(mostFrequent(counts, 10), ((word, count)) -> Process.print("${count} ${word}"))
 }
 
 readInto[Go, Async](Chan<String> lines) {
@@ -51,10 +48,5 @@ Map<String, Int> add(Map<String, Int> counts, String word) {
 }
 
 Array<(String, Int)> mostFrequent(Map<String, Int> counts, Int limit) {
-  Map.toArray(counts)
-    |> Array.sort((entry) -> {
-      (word, count) = entry
-      (-count, word)
-    })
-    |> Array.slice(0, limit)
+  Map.toArray(counts) |> Array.sort(((word, count)) -> (-count, word)) |> Array.slice(0, limit)
 }

@@ -1,5 +1,6 @@
 import go "fmt" as Fmt
 import Lists
+import Private
 import Shapes.Area
 import Sizes (Size)
 import Shapes.Shape (Shape, Describe)
@@ -15,6 +16,7 @@ main[Go]() {
   say("first " ++ Show.show(Lists.first([7, 8], 0)))
   say("doubled " ++ Show.show(Lists.doubled(4)))
   say("size " ++ Show.show(Size.size(Point(x = 3, y = 4))))
+  say("private " ++ Private.read(3) ++ " " ++ Show.show(Private.sum(4) + Private.counted()))
   say("counted to " ++ Show.show(Lists.countDown([1], 30000000)))
 }
 

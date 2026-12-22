@@ -84,6 +84,10 @@ const (
 	Star     // *
 	Slash    // /
 	Percent  // %
+
+	// Other is a printable character that no token of Kelp has, "?" or "$". The
+	// parser never accepts one, and reports it where it stands.
+	Other
 	numKinds
 )
 
@@ -100,7 +104,7 @@ var kindNames = [...]string{
 	Comma: ",", Dot: ".", Ellipsis: "...", Assign: "=",
 	Arrow: "->", Bang: "!", Bar: "|", PipeGt: "|>", OrOr: "||", AndAnd: "&&",
 	EqEq: "==", NotEq: "!=", Lt: "<", LtEq: "<=", Gt: ">", GtEq: ">=",
-	PlusPlus: "++", Plus: "+", Minus: "-", Star: "*", Slash: "/", Percent: "%",
+	PlusPlus: "++", Plus: "+", Minus: "-", Star: "*", Slash: "/", Percent: "%", Other: "character",
 }
 
 // String returns the source spelling of punctuation and keywords and a

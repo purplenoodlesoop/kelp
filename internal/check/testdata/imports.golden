@@ -24,7 +24,8 @@ NoImport.kelp:2:22: error[E0200]: String is not a module, an effect or a class i
 NoImport.kelp:7:3: error[E0200]: Array is not a module, an effect or a class in scope
 7 |   Array.sum(xs)
   |   ^~~~~
-    note: Array is a type, not a module: write sum
+    note: sum is a method of the class Foldable, which works on every type that has an instance: Foldable.sum(...)
+    fix: write Foldable.sum
 NoImport.kelp:13:3: error[E0200]: unknown module qualifier Shape
 13 |   Shape.Circle
    |   ^~~~~
@@ -53,7 +54,8 @@ Unlisted.kelp:20:10: error[E0200]: unknown type Animal
 Unlisted.kelp:21:3: error[E0200]: Animal is not a module, an effect or a class in scope
 21 |   Animal.sound(animal)
    |   ^~~~~~
-    note: list it in the import, `import Zoo.Animals (Animal)`, or write it as Animals.Animal
+    note: the module Zoo.Animals has Animal: add it to the import's list, `import Zoo.Animals (Animal)`
+    fix: add Animal to the import of Zoo.Animals
 Unlisted.kelp:25:1: error[E0200]: unknown type Chat
 25 | Chat i(Chat c) {
    | ^~~~

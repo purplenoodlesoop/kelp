@@ -379,19 +379,17 @@ messages[Test]() {
 }
 
 replaceWritesTheWholeFile[Test, Go]() {
-  inFolder(
-    (folder) -> {
-      path = "${folder}/a.txt"
-      File.replace(path, "first")
-      Test.assertEqual("first", File.read(path))
-      File.replace(path, "second, longer")
-      Test.assertEqual("second, longer", File.read(path))
-      File.replace(path, "")
-      Test.assertEqual("", File.read(path))
-      // Nothing else is left beside it.
-      Test.assertEqual(["a.txt"], File.list(folder))
-    }
-  )
+  inFolder((folder) -> {
+    path = "${folder}/a.txt"
+    File.replace(path, "first")
+    Test.assertEqual("first", File.read(path))
+    File.replace(path, "second, longer")
+    Test.assertEqual("second, longer", File.read(path))
+    File.replace(path, "")
+    Test.assertEqual("", File.read(path))
+    // Nothing else is left beside it.
+    Test.assertEqual(["a.txt"], File.list(folder))
+  })
 }
 
 replaceKeepsPermissionsAndLinks[Test, Go]() {
@@ -408,6 +406,41 @@ replaceKeepsPermissionsAndLinks[Test, Go]() {
     Test.assert(!info.IsDir())
     mode = mapError(() -> Os.Stat(path), (error) -> File.FileDenied(path))
     Test.assertEqual("-rw-------", mode.Mode().String())
+  })
+}
+
+String modeOf[Go, Fail<FileError>](String path) {
+  info = mapError(() -> Os.Stat(path), (error) -> File.FileDenied(path))
+  info.Mode().String()
+}
+
+writePrivateClosesTheFile[Test, Go]() {
+  inFolder((folder) -> {
+    path = "${folder}/key"
+    File.writePrivate(path, Bytes.fromArray([0, 255]))
+    Test.assertEqual("-rw-------", modeOf(path))
+    File.write(path, "open to all")
+    mapError(() -> Os.Chmod(path, 0o666), (error) -> File.FileDenied(path))
+    File.writePrivate(path, Bytes.fromArray([1]))
+    Test.assertEqual("-rw-------", modeOf(path))
+    Test.assertEqual(Bytes.fromArray([1]), File.readBytes(path))
+    Test.assertEqual(["key"], File.list(folder))
+    Test.assertEqual(
+      Err("${folder}/no/key: not found"),
+      attempt(() -> File.writePrivate("${folder}/no/key", Empty.empty()))
+    )
+  })
+}
+
+createPrivateFolderClosesTheFolder[Test, Go]() {
+  inFolder((folder) -> {
+    path = "${folder}/a/b"
+    File.createPrivateFolder(path)
+    Test.assertEqual("drwx------", modeOf(path))
+    Test.assertEqual("drwx------", modeOf("${folder}/a"))
+    mapError(() -> Os.Chmod(path, 0o755), (error) -> File.FileDenied(path))
+    File.createPrivateFolder(path)
+    Test.assertEqual("drwx------", modeOf(path))
   })
 }
 

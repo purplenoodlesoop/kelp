@@ -1,9 +1,10 @@
 # Measures per-module builds on a synthetic codebase (SPEC.md section 12,
 # stage 7) and prints a section for doc/measurements.md. Run through
-# "nix run .#measure-modules -- [modules]"; JOBS sets --max-jobs.
+# "nix run .#measure-modules -- [modules]"; JOBS sets
+# --max-jobs, one for each processor otherwise.
 set -euo pipefail
 count=${1:-2000}
-jobs=${JOBS:-3}
+jobs=${JOBS:-$(nproc)}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 # Nix resolves the path; so must the script, to edit the same files.
@@ -29,7 +30,7 @@ expr="((builtins.getFlake \"git+file://$repo\").lib.project {
   main = \"Main\";
 }).packages.\${builtins.currentSystem}.default"
 evaluate() { nix eval --impure --raw --expr "($expr).drvPath"; }
-build() { nix build --impure --no-link --max-jobs "$jobs" --cores 3 --expr "$expr"; }
+build() { nix build --impure --no-link --max-jobs "$jobs" --expr "$expr"; }
 built() { grep -c "^building '" "$work/log" || true; }
 
 # The library and the Go standard library are built once for all programs.

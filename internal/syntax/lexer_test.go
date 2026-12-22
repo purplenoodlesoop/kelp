@@ -130,7 +130,7 @@ func TestLexSpans(t *testing.T) {
 
 func TestLexErrors(t *testing.T) {
 	cases := []struct{ src, want string }{
-		{"a # b", "E0101 1:3-1:4"},
+		{"a # b", "E0123 1:3-1:4"},
 		{"a ; b", "E0110 1:3-1:4"},
 		{"a : b", "E0115 1:3-1:4"},
 		{"a => b", "E0123 1:3-1:5"},

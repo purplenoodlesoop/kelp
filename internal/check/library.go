@@ -4,6 +4,7 @@ import (
 	"go/token"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -141,7 +142,11 @@ func (c *checker) addLibrary(mod *core.Module) {
 			lf.Plan, why = c.libraryPlan(call.Type.(*types.Func), effect)
 		}
 		if why != "" {
-			c.errorf(CodeBadLibrary, at, "Go cannot call %s: %s", op.Name, why)
+			d := diag.Errorf(CodeBadLibrary, at, "Go cannot call %s: %s", op.Name, why)
+			if strings.HasSuffix(why, notInGo) {
+				d = d.WithNote("what crosses is text, numbers, Bool, the types of Go packages, and Go.Slice, Go.Map and Go.Ptr of those")
+			}
+			c.add(d)
 			continue
 		}
 		body.Stmts = append(body.Stmts, runtime(at, "Publish", false,
@@ -299,6 +304,8 @@ func (c *checker) goSignature(f *types.Func, handled types.Type) (types.GoType, 
 	return goimport.Func(params, slices.Clip(results), false), ""
 }
 
+const notInGo = ", which is not one of Go's"
+
 // goSide is the Go type of a value that crosses, or why there is none.
 func (c *checker) goSide(t types.Type) (types.GoType, string) {
 	if f, ok := types.Resolve(t).(*types.Func); ok {
@@ -311,7 +318,7 @@ func (c *checker) goSide(t types.Type) (types.GoType, string) {
 	g, ok := goimport.GoTypeOf(t)
 	switch {
 	case !ok:
-		return g, "has the type " + c.show(t)[0] + ", which is not one of Go's"
+		return g, "has the type " + c.show(t)[0] + notInGo
 	case types.HoldsHidden(t):
 		return g, "has the type " + c.show(t)[0] + ", which its Go package keeps to itself"
 	}

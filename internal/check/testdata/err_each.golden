@@ -52,3 +52,4 @@ Main.kelp:23:23: error[E0300]: Each needs a record type, and Int is none
 Main.kelp:26:5: error[E0308]: the type (Array<Int> id) has no field name
 26 |   x.name
    |     ^~~~
+    note: its fields: id

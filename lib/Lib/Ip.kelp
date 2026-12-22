@@ -6,6 +6,7 @@
 import Std.Bytes (Bytes)
 import Std.Go
 import Std.Int
+import Std.Json (FromJson, Json, JsonError, ToJson)
 import Std.String
 import go "net/netip" as Netip
 
@@ -154,4 +155,30 @@ instance Show<Prefix> {
 
 instance Show<Endpoint> {
   show(endpoint) { formatEndpoint(endpoint) }
+}
+
+/// In JSON an address is its text.
+instance ToJson<Ip> {
+  toJson(ip, options) { JsonString(format(ip)) }
+}
+
+instance FromJson<Ip> {
+  fromJson(value, options) { _fromText(value, parse, "an IP address") }
+}
+
+/// In JSON a network is its text, `10.20.0.0/24`.
+instance ToJson<Prefix> {
+  toJson(prefix, options) { JsonString(formatPrefix(prefix)) }
+}
+
+instance FromJson<Prefix> {
+  fromJson(value, options) { _fromText(value, parsePrefix, "a network such as 10.20.0.0/24") }
+}
+
+a _fromText[Fail<JsonError>](Json value, Option<a> fn(String) read, String expected) {
+  match value {
+    JsonString(text) ->
+      orFail(read(text), JsonMismatch(path = "", message = "expected ${expected}")),
+    else -> fail(JsonMismatch(path = "", message = "expected ${expected}"))
+  }
 }
