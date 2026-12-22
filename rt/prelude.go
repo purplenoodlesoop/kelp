@@ -209,7 +209,9 @@ func N_Std_Prelude__floatRound(a float64) float64      { return math.Round(a) }
 func N_Std_Prelude__floatSquareRoot(a float64) float64 { return math.Sqrt(a) }
 func N_Std_Prelude__floatPower(a, b float64) float64   { return math.Pow(a, b) }
 
-// Hashes are the same in every run, so that a pure function of them is too.
+// Hashes depend on nothing but the value and the seed, so hashing is pure. The
+// collections pass a seed of their own that no program can see (rt/cells.go).
+
 // mix is a bijection that spreads every bit of its input over the result
 // (the finalizer of SplitMix64).
 func mix(x uint64) uint64 {
@@ -219,19 +221,21 @@ func mix(x uint64) uint64 {
 	return x ^ x>>31
 }
 
-func N_Std_Prelude__intHash(a int64) int64     { return int64(mix(uint64(a))) }
-func N_Std_Prelude__int32Hash(a int32) int64   { return int64(mix(uint64(int64(a)))) }
-func N_Std_Prelude__hashNext(h, a int64) int64 { return int64(mix(uint64(h)*31 + uint64(a))) }
+func N_Std_Prelude__intHash(a, seed int64) int64 { return int64(mix(uint64(a) ^ mix(uint64(seed)))) }
+
+func N_Std_Prelude__int32Hash(a int32, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}
 
 // N_Std_Prelude__stringHash reads eight bytes at a time, folding each into
 // the state with a 128-bit product.
-func N_Std_Prelude__stringHash(s string) int64 {
+func N_Std_Prelude__stringHash(s string, seed int64) int64 {
 	const k0, k1 = 0xa0761d6478bd642f, 0xe7037ed1a0b428db
 	fold := func(a, b uint64) uint64 {
 		hi, lo := bits.Mul64(a, b)
 		return hi ^ lo
 	}
-	h := uint64(len(s)) ^ k0
+	h := mix(uint64(seed)) ^ uint64(len(s))
 	for len(s) >= 8 {
 		w := uint64(s[0]) | uint64(s[1])<<8 | uint64(s[2])<<16 | uint64(s[3])<<24 |
 			uint64(s[4])<<32 | uint64(s[5])<<40 | uint64(s[6])<<48 | uint64(s[7])<<56
