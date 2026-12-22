@@ -425,7 +425,9 @@ Req    ::= Name | Name<Arg, ...> | var
   given where one with more requirements is expected, so a pure one fits
   everywhere and `fn[Go]` fits `fn[Go, Async]`; this holds for function types
   nested in parameters and results too. A function type's brackets
-  list effects and a row variable, not class constraints.
+  list effects and a row variable, not class constraints. What a row variable
+  stands for belongs to the caller, whatever the effects are called (section 7,
+  "Handlers and row variables").
 - A type parameter may stand for effects, as `r` does in `type Route<r>(String
   path, String fn[Go, r](String) answer)`. Its argument is a list of
   requirements, `Route<[UsersRepository, Fail<String>]>`, a requirement alias,
@@ -669,6 +671,41 @@ the effect whose name and type arguments match the call. A handler's arm
 uses `error` and from the row; if more than one fits, that is an error. Two different Kelp types are two
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
+
+### Handlers and row variables
+
+A handler takes only the effects that the type of what it runs names. The
+effects that a row variable stands for go to whoever called the function, past
+every handler in between, also when they have the same name and types:
+
+```
+Int counted[r](Int fn[r]() action) {
+  (value, count) = runState(100, () -> {
+    State.update((n) -> n + 1)
+    given = action()
+    given + State.get()
+  })
+  value + count
+}
+
+runState(1, () -> counted(() -> {   // (207, 5)
+  State.update((n) -> n * 5)
+  State.get()
+}))
+```
+
+The action has its caller's `State<Int>`, and that of `counted` stays 101. So a
+function may use any effect inside without its callers noticing. To handle an
+effect of the action, name it: `a fn[State<Int>, r]() action`.
+
+- Where a function names an effect and the row variable has the same one, the
+  named one is served by the nearest handler and the other by the next one
+  further out: `Int both[Ask, r](Int fn[r]() action)` called with an action that
+  asks needs two handlers of `Ask`.
+- This holds wherever the function goes: in a record or a `State`, in a task, in
+  an operation, through a class method. A function given to Go fails into Go only
+  with a `Fail<Go.Error>` that its type names; one of a row variable goes past Go
+  and is a crash there, since it cannot unwind through Go's stack.
 
 ### Built-in effects
 
