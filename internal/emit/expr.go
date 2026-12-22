@@ -33,6 +33,8 @@ type tfn struct {
 	// around is the Async handler of the code around a local function that
 	// runs only there (confined.go), or "".
 	around string
+	// exits is the Go call being compiled when its error is a value.
+	exits *core.GoCall
 	// self is the derived instance whose dictionary, selfDict, is being
 	// filled (derived.go).
 	self     *core.Instance
@@ -200,6 +202,12 @@ func (f *tfn) tail(b *block, x core.Expr, k cont) {
 	case *core.Handle:
 		f.handle(b, x, k)
 		return
+	case *core.Catch:
+		f.catch(b, x, k)
+		return
+	case *core.Exit:
+		f.exit(b, x)
+		return
 	case *core.BoolOp:
 		// The right operand is in tail position.
 		if k.kind == kRet && x.Op != core.Not && f.hasJump(x) {
@@ -240,7 +248,7 @@ func (f *tfn) stmts(b *block, ss []core.Stmt) {
 
 func isControl(x core.Expr) bool {
 	switch x.(type) {
-	case *core.If, *core.Match, *core.Block, *core.Handle:
+	case *core.If, *core.Match, *core.Block, *core.Handle, *core.Catch, *core.Exit:
 		return true
 	}
 	return false
@@ -324,7 +332,7 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 	case *core.Block:
 		f.stmts(b, x.Stmts)
 		return f.expr(b, x.Result)
-	case *core.If, *core.Match, *core.Handle:
+	case *core.If, *core.Match, *core.Handle, *core.Catch:
 		t := f.e.temp()
 		f.add(b, "var "+t+" "+f.e.gv(f.view(x)))
 		f.tail(b, x, cont{kind: kAssign, name: t})
@@ -351,9 +359,54 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 		return f.update(b, x)
 	case *core.Abort:
 		return f.abort(b, x)
+	case *core.Exit:
+		f.exit(b, x)
+		return pure("*new(" + f.e.gv(f.view(x)) + ")") // never reached
+	case *core.Checkpoint:
+		f.checkpoint(b)
+		return pure("struct{}{}")
+	case *core.Prim:
+		vs := f.values(b, []core.Expr{x.X, x.Y})
+		return gexpr{code: "(" + paren(vs[0].code) + " " + x.Op + " " + paren(vs[1].code) + ")", pure: allPure(vs)}
+	case *core.Convert:
+		v := f.expr(b, x.X)
+		return gexpr{code: f.e.gv(f.view(x)) + "(" + v.code + ")", pure: v.pure}
 	}
 	f.e.fail("unknown expression %T", x)
 	return gexpr{}
+}
+
+// catchTarget is where the exits of a core.Catch go.
+type catchTarget struct {
+	k     cont
+	label string
+	used  bool
+}
+
+// catch compiles a core.Catch: a labelled switch that its exits break out of,
+// or nothing at all where they return.
+func (f *tfn) catch(b *block, x *core.Catch, k cont) {
+	t := &catchTarget{k: k, label: "X_" + itoa(x.ID)}
+	f.e.catches[x.ID] = t
+	body := &block{}
+	f.tail(body, x.Body, k)
+	if !t.used {
+		b.stmts = append(b.stmts, body.stmts...)
+		return
+	}
+	b.add(t.label + ":\nswitch {\ndefault:\n" + body.String() + "\n}")
+}
+
+func (f *tfn) exit(b *block, x *core.Exit) {
+	t := f.e.catches[x.ID]
+	if t == nil {
+		f.e.fail("exit of catch #%d outside of it", x.ID)
+	}
+	f.tail(b, x.Value, t.k)
+	if t.k.kind != kRet {
+		t.used = true
+		b.add("break " + t.label)
+	}
 }
 
 func (f *tfn) aggregate(b *block, x core.Expr, es []core.Expr, labels []string) gexpr {
@@ -520,7 +573,7 @@ func (f *tfn) constant(g *core.Global, dicts []core.Dict) gexpr {
 		ds[i] = f.dict(d)
 	}
 	ds = append(ds, f.keyArgs(s.keyed, g.TypeArgs)...)
-	code := f.e.qual(g.Name.Module) + globalIdent(g.Name) + typeArgList(targs) + f.open(g.Span) + strings.Join(ds, ", ") + ")"
+	code := f.e.qual(g.Name.Module) + f.e.globalIdent(g.Name) + typeArgList(targs) + f.open(g.Span) + strings.Join(ds, ", ") + ")"
 	return impure(f.e.conv(code, view{s.typ, env}, f.view(g)))
 }
 
@@ -545,7 +598,7 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 	reads := onlyReads(c.Fn)
 	f.e.reading(reads, func() { args = codes(f.calleeArgs(b, t, c.Args)) })
 	code := f.invoke(t, args)
-	if l := runTimeLiteral(c); l != nil {
+	if l := core.RunTimeLiteral(c); l != nil {
 		// The literal's type is known only at run time, so a range failure
 		// there reports the literal's location.
 		g := f.e.gv(t.result())
@@ -568,30 +621,6 @@ func onlyReads(x core.Expr) bool {
 	return ok && g.Name.Module == types.GoModule && !types.GoWrites[g.Name.Name]
 }
 
-// runTimeLiteral recognises Num.fromInt and Fractional.fromFloat applied to
-// a literal that some number type does not hold, and returns the literal.
-func runTimeLiteral(c *core.Call) *core.Lit {
-	m, ok := c.Fn.(*core.Method)
-	if !ok || len(c.Args) != 1 {
-		return nil
-	}
-	l, ok := c.Args[0].(*core.Lit)
-	if !ok {
-		return nil
-	}
-	switch (types.MethodRef{Class: m.Class, Method: m.Name}) {
-	case types.FromInt:
-		if l.Kind == core.LitInt && (l.Int < 0 || l.Int > math.MaxInt8) {
-			return l
-		}
-	case types.FromFloat:
-		if l.Kind == core.LitFloat && math.Abs(l.Float) > math.MaxFloat32 {
-			return l
-		}
-	}
-	return nil
-}
-
 // construct builds a value of a declared type.
 func (f *tfn) construct(b *block, c *core.Construct) gexpr {
 	e := f.e
@@ -609,7 +638,7 @@ func (f *tfn) construct(b *block, c *core.Construct) gexpr {
 			return pure("(" + ptr + ")(nil)")
 		}
 		if !l.generic {
-			return pure(e.qual(c.Data.Module) + core.CtorIdent(c.Ctor))
+			return pure(e.qual(c.Data.Module) + core.CtorIdent(e.name(types.QName{Module: c.Data.Module, Name: c.Ctor})))
 		}
 		return pure("&" + name + "{Tag: " + itoa(c.Tag) + "}")
 	}

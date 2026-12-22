@@ -1,0 +1,89 @@
+/// What `protoc` tells a plugin, and what it expects back: the parts of
+/// `google/protobuf/descriptor.proto` and `compiler/plugin.proto` that the generator reads.
+
+import Std.Array
+import Std.Int
+
+type Request(
+  /// The files to write modules for. `files` also has those they import.
+  Array<String> wanted as "1",
+  String parameter as "2",
+  Array<File> files as "15"
+)
+
+type Response(
+  Option<String> error as "1",
+  /// 1 says that the generator knows `optional` fields.
+  UInt64 features as "2",
+  Array<Output> files as "15"
+)
+
+type Output(String name as "1", String content as "15")
+
+type File(
+  String name as "1",
+  String package as "2",
+  Array<String> imports as "3",
+  Array<Message> messages as "4",
+  Array<Enum> enums as "5",
+  Array<Service> services as "6",
+  Option<Source> source as "9",
+  String syntax as "12"
+)
+
+type Message(
+  String name as "1",
+  Array<Member> fields as "2",
+  Array<Message> messages as "3",
+  Array<Enum> enums as "4",
+  Option<MessageOptions> options as "7",
+  Array<Named> oneofs as "8"
+)
+
+type MessageOptions(
+  /// The message stands for the entries of a `map` field.
+  Bool isMapEntry as "7"
+)
+
+type Member(
+  String name as "1",
+  Int32 number as "3",
+  Label label as "4",
+  Int32 kind as "5",
+  /// The full name of the message or enum, with a dot in front.
+  String typeName as "6",
+  Option<Int32> oneof as "9",
+  /// Marked `optional`. Such a field is alone in a `oneof` that is only there for old readers.
+  Bool isOptional as "17"
+)
+
+type Label = NoLabel | Optional | Required | Repeated | OtherLabel(Int32)
+
+type Named(String name as "1")
+
+type Enum(String name as "1", Array<EnumValue> values as "2")
+
+type EnumValue(String name as "1", Int32 number as "2")
+
+type Service(String name as "1", Array<Method> methods as "2")
+
+type Method(
+  String name as "1",
+  String input as "2",
+  String output as "3",
+  Bool sendsStream as "5",
+  Bool answersStream as "6"
+)
+
+/// The comments of a file.
+type Source(Array<Location> locations as "1")
+
+/// The comment before what a path leads to: numbers of fields and positions, from the file down.
+type Location(Array<Int32> path as "1", String comment as "3")
+
+/// The fields of a message's `oneof`, none for one that only stands for an `optional` field.
+Array<Member> choicesOf(Message message, Int oneof) {
+  Array.filter(message.fields, (field) ->
+    !field.isOptional && Functor.map(field.oneof, Int.fromInt32) == Some(oneof)
+  )
+}

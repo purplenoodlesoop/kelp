@@ -27,6 +27,10 @@ type (
 	docBreakParent struct{}
 	// docFlat prints d without optional line breaks, whatever its width.
 	docFlat struct{ d doc }
+	// docHead is the part of a construct that belongs on the line where it
+	// begins: what a "match" or an "if" looks at. It is printed as d, but a
+	// place where it has to be broken is no good place to begin.
+	docHead struct{ d doc }
 	// docChoice prints a when all of it fits on the line, and b otherwise.
 	docChoice struct{ a, b doc }
 	// docFill prints items separated by spaces, starting a new line where the
@@ -35,11 +39,12 @@ type (
 	// docBody is what follows "->" or "=", with the space before it. In order:
 	// all of it on this line; all of it on the next line, indented; begun on
 	// this line and broken inside; begun on the next line, if it can be
-	// begun there. With stay it never
-	// moves to the next line whole (a lambda, whose own body moves instead).
+	// begun there. With stay it never moves to the next line whole (a lambda,
+	// whose own body moves instead); with fresh it is only ever broken there
+	// (an operator chain, whose operands then line up).
 	docBody struct {
-		d    doc
-		stay bool
+		d           doc
+		stay, fresh bool
 	}
 	// docArgs is a parenthesized argument list. See renderer.args.
 	docArgs struct {
@@ -50,6 +55,7 @@ type (
 		// and the value.
 		head, body doc
 		opens      bool // body ends in a bracket of its own
+		block      bool // body is a block, which never begins on the next line
 	}
 )
 
@@ -86,6 +92,15 @@ func join(sep doc, ds []doc) doc {
 		out = append(out, d)
 	}
 	return out
+}
+
+// start is the call's line up to the last argument's body.
+func (x docArgs) start() doc {
+	head := docCat{text("(")}
+	for _, d := range x.items[:len(x.items)-1] {
+		head = append(head, d, text(", "))
+	}
+	return docFlat{append(head, x.head)}
 }
 
 type renderItem struct {
@@ -152,6 +167,8 @@ func (r *renderer) item(it renderItem) {
 		r.push(it.ind+1, it.flat, x.d)
 	case docFlat:
 		r.push(it.ind, true, x.d)
+	case docHead:
+		r.push(it.ind, it.flat, x.d)
 	case docGroup:
 		r.push(it.ind, it.flat || fits(r.width(), x.d, r.stack), x.d)
 	case docChoice:
@@ -199,11 +216,20 @@ func (r *renderer) body(it renderItem, x docBody) {
 		r.push(it.ind, true, text(" "), x.d)
 	case !x.stay && fits(below(it), x.d, r.stack):
 		r.push(it.ind, false, nextLine(x.d, true))
-	case x.stay || begins(r.width()-1, x.d, r.stack) || !begins(below(it), x.d, r.stack):
+	case !x.fresh && (x.stay || r.beginsHere(it, 1, nil, x.d, r.stack)):
 		r.push(it.ind, false, text(" "), x.d)
 	default:
 		r.push(it.ind, false, nextLine(x.d, false))
 	}
+}
+
+// beginsHere decides where d, which has to be broken, begins: on this line
+// after start and n more columns, or else on the next. It is this line if d
+// begins well here, or no better on the next.
+func (r *renderer) beginsHere(it renderItem, n int, start, d doc, rest []renderItem) bool {
+	here := func(well bool) bool { return begins(r.width()-n, well, cat(start, d), rest) }
+	next := func(well bool) bool { return begins(below(it), well, d, rest) }
+	return here(true) || !next(true) && (here(false) || !next(false))
 }
 
 // args lays out an argument list:
@@ -211,8 +237,8 @@ func (r *renderer) body(it renderItem, x docBody) {
 //   - on one line when it fits;
 //   - with a last lambda, the call's line ends with the lambda's "->" or runs
 //     into its body: the body goes whole on the next line, or is broken where
-//     it stands when it has brackets of its own, or is broken on the next
-//     lines;
+//     it stands when it has brackets of its own and begins well there, or is
+//     broken on the next lines;
 //   - with a last value that has brackets of its own, one argument per line
 //     when that is enough, and otherwise the brackets open on the call's line;
 //   - one argument per line.
@@ -227,18 +253,13 @@ func (r *renderer) args(it renderItem, x docArgs) {
 		r.push(it.ind, false, broken)
 		return
 	}
-	// The call's line up to the last argument's body.
-	head := docCat{text("(")}
-	for _, d := range x.items[:len(x.items)-1] {
-		head = append(head, d, text(", "))
-	}
-	start := docFlat{append(head, x.head)}
+	start := x.start()
 	if x.last == argOpen {
 		alone := true
 		for _, d := range x.items {
 			alone = alone && fits(below(it)-1, d, nil)
 		}
-		if !alone && fits(r.width(), start, nil) && begins(r.width(), cat(start, x.body), nil) {
+		if !alone && fits(r.width(), start, nil) && begins(r.width(), false, cat(start, x.body), nil) {
 			r.push(it.ind, false, start, x.body, text(")"))
 		} else {
 			r.push(it.ind, false, broken)
@@ -250,9 +271,9 @@ func (r *renderer) args(it renderItem, x docArgs) {
 		r.push(it.ind, false, broken)
 	case fits(below(it), x.body, nil):
 		r.push(it.ind, false, start, nextLine(x.body, true), hardline, text(")"))
-	case x.opens && begins(r.width()-1, cat(start, x.body), nil):
+	case x.opens && r.beginsHere(it, 1, start, x.body, nil):
 		r.push(it.ind, false, start, text(" "), x.body, text(")"))
-	case x.opens:
+	case x.block:
 		r.push(it.ind, false, broken)
 	default:
 		r.push(it.ind, false, start, nextLine(x.body, false), hardline, text(")"))
@@ -263,18 +284,20 @@ func (r *renderer) args(it renderItem, x docArgs) {
 // to the next place where the line can end, fits in w columns. A hard line
 // inside d means that d cannot be flat.
 func fits(w int, d doc, rest []renderItem) bool {
-	return measure(w, fitItem{true, false, d}, rest)
+	return measure(w, fitItem{true, false, false, d}, rest)
 }
 
 // begins reports whether d fits in w columns up to the first place where a
-// line can end inside it, or after it.
-func begins(w int, d doc, rest []renderItem) bool {
-	return measure(w, fitItem{false, true, d}, rest)
+// line can end inside it, or after it. It begins well if, besides, a docHead
+// fits and a call whose last argument is a lambda fits up to its "->".
+func begins(w int, well bool, d doc, rest []renderItem) bool {
+	return measure(w, fitItem{false, true, well, d}, rest)
 }
 
 type fitItem struct {
 	flat bool
 	open bool // the line may end inside: d is measured only up to there
+	well bool // see begins
 	d    doc
 }
 
@@ -286,7 +309,7 @@ func measure(w int, first fitItem, rest []renderItem) bool {
 			if ri < 0 {
 				return true
 			}
-			stack = append(stack, fitItem{rest[ri].flat, true, rest[ri].d})
+			stack = append(stack, fitItem{rest[ri].flat, true, false, rest[ri].d})
 			ri--
 			continue
 		}
@@ -294,7 +317,7 @@ func measure(w int, first fitItem, rest []renderItem) bool {
 		stack = stack[:len(stack)-1]
 		push := func(flat bool, ds ...doc) {
 			for i := len(ds) - 1; i >= 0; i-- {
-				stack = append(stack, fitItem{flat, it.open, ds[i]})
+				stack = append(stack, fitItem{flat, it.open, it.well, ds[i]})
 			}
 		}
 		switch x := it.d.(type) {
@@ -311,6 +334,8 @@ func measure(w int, first fitItem, rest []renderItem) bool {
 			push(it.flat, x.d)
 		case docFlat:
 			push(true, x.d)
+		case docHead:
+			push(it.flat || it.well, x.d)
 		case docGroup:
 			push(it.flat, x.d)
 		case docChoice:
@@ -330,6 +355,9 @@ func measure(w int, first fitItem, rest []renderItem) bool {
 			push(it.flat, text(" "), x.d)
 		case docArgs:
 			if len(x.items) > 0 && !it.flat {
+				if it.well && x.last == argLambda {
+					return fits(w, x.start(), nil)
+				}
 				return w >= 1
 			}
 			push(it.flat, text("("), join(text(", "), x.items), text(")"))

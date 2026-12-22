@@ -124,10 +124,13 @@ nilInBranches[Test, Go]() {
   Test.assertEqual(3, body(True))
   Test.assertEqual(0, body(False))
   url = Url.URL(Host = "h", User = Url.User("me"))
-  same = Url.URL(Host = "h", User = match url.User {
-    Some(user) -> user,
-    None -> Go.nil
-  })
+  same = Url.URL(
+    Host = "h",
+    User = match url.User {
+      Some(user) -> user,
+      None -> Go.nil
+    }
+  )
   Test.assertEqual("//me@h", same.String())
 }
 

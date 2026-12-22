@@ -772,3 +772,21 @@ example does.
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
 `Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.
+
+## Protocol Buffers, 2026-12-22
+
+Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
+`Lib.Protobuf`:
+
+1. **Names.** A method is a constant with the service's name, `islandInvite`; a
+   variant of an enum has the enum's, `ColorRed`, since a module has one name for
+   one thing. A message or enum inside another keeps its short name where that is
+   free and gets the outer one's in front where it is not.
+2. **Enums** have one more variant for numbers that the `.proto` does not name,
+   `UnknownColor(Int32)`, so that nothing is lost when a newer program sent it.
+3. **Unknown fields** are skipped and not kept: a program that passes messages on
+   passes on the bytes.
+4. **Nesting** ends at 100 levels, as `Json` has a limit; Go's own is 10,000.
+5. **proto3 only.** A file in proto2 or with editions is refused by the generator.
+6. **Two files of one name** in different packages are imported under their
+   whole names, `import Other.Shared as OtherShared`.
