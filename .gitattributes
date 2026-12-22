@@ -1,0 +1,2 @@
+# Everybody adds sections to its end; a merge keeps both sides.
+doc/spec-consolidation.md merge=union
