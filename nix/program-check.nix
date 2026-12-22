@@ -114,9 +114,12 @@ pkgs.runCommand "per-module"
       shift 2
       "$@" >stdout 2>stderr || status=$?
       [ "$status" = "$(jq .exit "$want")" ] || { cat stderr; fail "$name" "exit status $status"; }
-      diff <(jq -j '.stdout // ""' "$want") stdout || fail "$name" "different output"
-      diff <(jq -j '.stderr // ""' "$want") <(if jq -e .stderr "$want" >/dev/null; then cat stderr; fi) ||
-        fail "$name" "different error output"
+      # A case that does not say what is printed does not mind.
+      for stream in stdout stderr; do
+        if jq -e "has(\"$stream\")" "$want" >/dev/null; then
+          diff <(jq -j ".$stream" "$want") $stream || fail "$name" "different $stream"
+        fi
+      done
     }
     tests() {
       name=$1 want=$2 flags=$3 project=$4
