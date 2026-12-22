@@ -2,8 +2,8 @@
   "command": "run",
   "want": {
     "exit": 0,
-    "stdout": "(87, 87) 87\n",
-    "stderr": "Main.kelp:57: (57, \"57\")\nMain.kelp:58: (58, (58, 58))\nMain.kelp:61: (x = 61, y = 61)\nMain.kelp:63: 63\nMain.kelp:64: 64\nMain.kelp:66: 66\nMain.kelp:67: 67\nMain.kelp:68: 68\nMain.kelp:69: 69\nMain.kelp:72: 72\nMain.kelp:75: 75\nMain.kelp:75: 75\nMain.kelp:76: (76, 76)\nMain.kelp:80: (80, 80)\nMain.kelp:82: (82, 82)\nMain.kelp:83: (83, 82)\nMain.kelp:83: 83\nMain.kelp:86: (86, 86)\nMain.kelp:87: (87, 87)\nMain.kelp:87: 87\nMain.kelp:91: (91, 91)\nMain.kelp:92: (92, 92)\nMain.kelp:94: (94, 94)\nMain.kelp:95: (95, 95)\nMain.kelp:37: 37\nMain.kelp:38: 38\nMain.kelp:99: 99\nMain.kelp:26: 26\nMain.kelp:103: (103, 103)\nMain.kelp:44: 44\nMain.kelp:106: \"106\"\nMain.kelp:111: 111\nMain.kelp:113: (113, 113)\nMain.kelp:115: 115\nMain.kelp:116: (116, 116)\nMain.kelp:120: (120, (116, 116))\nMain.kelp:117: (117, (116, 116))\n",
+    "stdout": "(90, 90) 90\n",
+    "stderr": "Main.kelp:60: (60, \"60\")\nMain.kelp:61: (61, (61, 61))\nMain.kelp:64: (x = 64, y = 64)\nMain.kelp:66: 66\nMain.kelp:67: 67\nMain.kelp:69: 69\nMain.kelp:70: 70\nMain.kelp:71: 71\nMain.kelp:72: 72\nMain.kelp:75: 75\nMain.kelp:78: 78\nMain.kelp:78: 78\nMain.kelp:79: (79, 79)\nMain.kelp:83: (83, 83)\nMain.kelp:85: (85, 85)\nMain.kelp:86: (86, 85)\nMain.kelp:86: 86\nMain.kelp:89: (89, 89)\nMain.kelp:90: (90, 90)\nMain.kelp:90: 90\nMain.kelp:94: (94, 94)\nMain.kelp:95: (95, 95)\nMain.kelp:97: (97, 97)\nMain.kelp:98: (98, 98)\nMain.kelp:40: 40\nMain.kelp:41: 41\nMain.kelp:102: 102\nMain.kelp:29: 29\nMain.kelp:106: (106, 106)\nMain.kelp:47: 47\nMain.kelp:109: \"109\"\nMain.kelp:114: 114\nMain.kelp:116: (116, 116)\nMain.kelp:118: 118\nMain.kelp:119: (119, 119)\nMain.kelp:123: (123, (119, 119))\nMain.kelp:120: (120, (119, 119))\nMain.kelp:134: (134, 134)\nMain.kelp:140: 140\nMain.kelp:142: (142, 142)\nMain.kelp:147: (147, 147)\nMain.kelp:148: (148, 148)\nMain.kelp:157: (157, 157)\nMain.kelp:161: 161\nMain.kelp:170: 170\nMain.kelp:174: (174, 174)\nMain.kelp:186: 186\nMain.kelp:193: (193, \"Holder(first = Noisy(186), second = (1, 2))\")\n",
     "diagnostics": []
   }
 }

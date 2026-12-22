@@ -1,6 +1,10 @@
 // Each test crashes on the line marked "here", which the report must name. The
 // layout is not the formatter's on purpose.
 
+import Std.Chan
+import Std.Task
+import Std.Time
+
 import go "strings" as Strings
 
 type Point(Int x, Int y)
@@ -192,4 +196,73 @@ unreachableAfterATuple[Test]() {
   x = first(same((1, 2)),
     unreachable("never")) // here
   Test.assertEqual(0, x)
+}
+
+inATask[Async, Test]() {
+  x = Task.scope(() -> {
+    task = Task.spawn(() -> same((1, 2))
+      == (1 / zero(), 2)) // here
+    Task.await(task)
+  })
+  Test.assert(x)
+}
+
+inOneOfMany[Async, Test]() {
+  x = Task.all([(1, 2)], 1, (pair) -> {
+    first(pair, 1 / zero()) // here
+  })
+  Test.assertEqual([], x)
+}
+
+inARace[Async, Test]() {
+  x = Task.race(() -> first((1, 2),
+    1 / zero()), // here
+    () -> 2)
+  Test.assertEqual(0, x)
+}
+
+underATimeout[Async, Test]() {
+  x = Task.timeout(Time.seconds(60), () -> {
+    first((1, 2), 1 / zero()) // here
+  })
+  Test.assertEqual(None, x)
+}
+
+onTheWayToAChannel[Async, Test]() {
+  channel = Chan.make(1)
+  _ = Chan.send(channel, first((1, 2),
+    1 / zero())) // here
+  Test.assertEqual(None, Chan.receive(channel))
+}
+
+inACallbackOfGo[Test, Go]() {
+  at = Strings.IndexFunc("ab",
+    (c) -> first((1, 2),
+      1 / zero()) > 0) // here
+  Test.assertEqual(0, at)
+}
+
+type Noisy(Int n)
+
+type Holder((Int, Int) pair, Noisy noisy)
+
+instance Eq<Noisy> {
+  eq(left, right) {
+    left.n / zero() == right.n // here
+  }
+}
+
+underADerivedInstance[Test]() {
+  holder = Holder(pair = (1, 2), noisy = Noisy(n = 1))
+  Test.assert(holder == holder)
+}
+
+// The place an attempt reports.
+anAttemptTellsThePlace[Async, Test]() {
+  crash = Task.attempt(() -> first((1, 2),
+    1 / zero()))
+  match crash {
+    Ok(_) -> Test.assert(False),
+    Err(c) -> Test.assertEqual("Main.kelp:263", c.location)
+  }
 }
