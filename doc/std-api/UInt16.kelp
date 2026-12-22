@@ -11,3 +11,6 @@ Option<UInt16> divide(UInt16 left, UInt16 right)
 
 /// What `%` gives, `None` when the divisor is zero.
 Option<UInt16> remainder(UInt16 left, UInt16 right)
+
+/// The same number, which always fits.
+UInt16 fromUInt8(UInt8 value)

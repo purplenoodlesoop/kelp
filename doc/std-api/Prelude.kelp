@@ -353,3 +353,10 @@ type Form =
 // instance Foldable<Option>
 // instance Traversable<Array>
 // instance Traversable<Option>
+
+/// The value of the result, failing with its error when there is one: `try` the other way round.
+/// For an effect whose operations return a `Result`.
+a orRaise[Fail<e>](Result<e, a> result)
+
+/// The value of the result, `None` when it is an error, for whoever does not need to know which.
+Option<a> toOption(Result<e, a> result)

@@ -13,3 +13,8 @@ Option<UInt32> divide(UInt32 left, UInt32 right)
 
 /// What `%` gives, `None` when the divisor is zero.
 Option<UInt32> remainder(UInt32 left, UInt32 right)
+
+/// The same number, which always fits.
+UInt32 fromUInt8(UInt8 value)
+
+UInt32 fromUInt16(UInt16 value)

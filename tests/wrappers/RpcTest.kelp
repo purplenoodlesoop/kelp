@@ -13,6 +13,7 @@ import Std.String
 import Std.Task
 import Std.Test
 import Std.Time (Clock)
+import go "errors" as Errors
 import go "example.org/wrappers/peer" as Peer
 import go "os" as Os
 import Everything (Everything, Inner)
@@ -368,6 +369,21 @@ aRouteDecidesWhatAWrongMessageGets[Test, Go, Async]() {
     // protojson puts a space of another kind after its name in some builds.
     Functor.map(answers, (all) -> Functor.map(all, (answer) -> String.replace(answer, " ", " ")))
   )
+}
+
+// It is meant for a handler around the server, which it cannot reach through Go.
+aFailureOfAnotherKindIsACrash[Test, Go, Async]() {
+  broken = Rpc.unary(Everything.talkFail, (_, _) -> fail(Errors.New("the reason")))
+  Result<Go.Error, Result<RpcError, String>> served = try(() -> try(() ->
+    Rpc.serve(Plain(here), Rpc.defaults, [broken], (address) ->
+      Peer.Fail(textOf(address), 1, 10_000)
+    )
+  ))
+  Test.assertEqual("Internal: internal error", match served {
+    Ok(Ok(said)) -> said,
+    Ok(Err(error)) -> Rpc.errorMessage(error),
+    Err(error) -> "around the server: ${Go.errorMessage(error)}"
+  })
 }
 
 messagesAndConnectionsAreLimited[Test, Go, Async]() {
