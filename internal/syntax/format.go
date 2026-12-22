@@ -601,7 +601,11 @@ func (f *formatter) hasCommentsIn(s diag.Span) bool {
 func (f *formatter) body(x Expr) doc {
 	x = f.unbraced(x)
 	d, chain := f.bodyExpr(x)
-	_, stay := x.(*Lambda)
+	stay := false
+	switch x.(type) {
+	case *Lambda, *Block:
+		stay = true
+	}
 	return docBody{d, stay, chain}
 }
 
@@ -1022,11 +1026,11 @@ func (f *formatter) blockItems(b *Block) []slot {
 	return append(items, slot{b.Result.Span(), func() doc { return f.expr(b.Result) }})
 }
 
-// commentsBelow reports whether a comment starts on a later line than from and
-// before the offset end.
+// commentsBelow reports whether an unprinted comment starts on a later line than
+// from and before the offset end.
 func (f *formatter) commentsBelow(from diag.Pos, end int) bool {
 	i := sort.Search(len(f.comments), func(i int) bool { return f.comments[i].Range.Start.Offset >= from.Offset })
-	for ; i < len(f.comments) && f.comments[i].Range.Start.Offset < end; i++ {
+	for i = max(i, f.next); i < len(f.comments) && f.comments[i].Range.Start.Offset < end; i++ {
 		if f.comments[i].Range.Start.Line > from.Line {
 			return true
 		}
