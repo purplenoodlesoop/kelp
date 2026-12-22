@@ -21,7 +21,9 @@ type Table(
   /// For what comes in, as it was on the wire: before fragments are put together and before the
   /// host tracks connections.
   Array<Rule> inbound,
-  /// For what this machine itself sends, not for what it forwards.
+  /// For what this machine itself sends, not for what it forwards, with the address it goes to
+  /// after the host's own translation. Fragments that a program sends are put together first when
+  /// the host tracks connections, and decided on as one packet.
   Array<Rule> outbound
 )
 

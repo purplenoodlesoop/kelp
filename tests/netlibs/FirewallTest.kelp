@@ -14,8 +14,12 @@ type Decision(Array<Rule> rules, Bytes packet, Bool isDropped)
 
 theKernelDecidesAsTheEvaluator[Test, Go]() {
   Probe.use((probe) -> Foldable.forEach([Probe.Inbound, Probe.Outbound], (direction) -> {
+    fragments = match direction {
+      Probe.Inbound -> [0x2000, 1, 0x2002, 256],
+      Probe.Outbound -> []
+    }
     (_, dropped) = runState(0, () -> Test.forAllWith(150, (Int seed) -> {
-      (rules, packets) = Random.runSeeded(seed, () -> (someRules(), somePackets()))
+      (rules, packets) = Random.runSeeded(seed, () -> (someRules(), somePackets(fragments)))
       install(rules)
       Foldable.forEach(packets, (packet) -> {
         isDropped = !Probe.passes(probe, direction, packet)
@@ -31,34 +35,46 @@ theKernelDecidesAsTheEvaluator[Test, Go]() {
   }))
 }
 
-// The probe makes the kernel track connections, so it puts these two together later.
-eachFragmentIsDecidedOnByItself[Test, Go]() {
-  laterFragment = PacketTest(
-    layer = NetworkHeader,
-    offset = 6,
-    size = TwoBytes,
-    mask = 0x1FFF,
-    relation = IsNot,
-    values = [0]
-  )
-  isToPort = PacketTest(
-    layer = TransportHeader,
-    offset = 2,
-    size = TwoBytes,
-    mask = 0xFFFF,
-    relation = Is,
-    values = [257]
-  )
-  body = Bytes.fromArray(Array.repeat(1, 16))
-  start = Probe.packet(5, 17, 0x2000, body)
-  end = Probe.packet(5, 17, 2, body)
-  Probe.use((probe) -> Foldable.forEach([[laterFragment], [isToPort]], (tests) -> {
-    rules = [Rule(tests)]
+// Two fragments of one packet. The probe makes the kernel track connections, so it puts them
+// together: after the rules for what comes in, and before the rules for what goes out.
+Bytes start = Probe.packet(5, 17, 0x2000, Bytes.fromArray(Array.repeat(1, 16)))
+
+Bytes end = Probe.packet(5, 17, 2, Bytes.fromArray(Array.repeat(1, 16)))
+
+PacketTest isLaterFragment = PacketTest(
+  layer = NetworkHeader,
+  offset = 6,
+  size = TwoBytes,
+  mask = 0x1FFF,
+  relation = IsNot,
+  values = [0]
+)
+
+PacketTest isToPort = PacketTest(
+  layer = TransportHeader,
+  offset = 2,
+  size = TwoBytes,
+  mask = 0xFFFF,
+  relation = Is,
+  values = [257]
+)
+
+aFragmentThatComesInIsDecidedOnByItself[Test, Go]() {
+  Probe.use((probe) -> Foldable.forEach([isLaterFragment, isToPort], (test) -> {
+    rules = [Rule(tests = [test])]
     install(rules)
     Foldable.forEach([start, end], (packet) ->
       Test.assertEqual(!evaluated(rules, packet), Probe.passes(probe, Probe.Inbound, packet))
     )
   }))
+}
+
+fragmentsThatGoOutAreDecidedOnAsOnePacket[Test, Go]() {
+  counts = Probe.use((probe) -> Functor.map([isLaterFragment, isToPort], (test) -> {
+    install([Rule(tests = [test])])
+    Functor.map([start, end], (packet) -> Probe.send(probe, Probe.Outbound, packet))
+  }))
+  Test.assertEqual([[(0, 0), (1, 1)], [(0, 0), (1, 0)]], counts)
 }
 
 aTableIsReplacedAndRemoved[Test, Go]() {
@@ -132,11 +148,11 @@ Array<Rule> someRules[Random]() {
   ))))
 }
 
-Array<Bytes> somePackets[Random]() {
+Array<Bytes> somePackets[Random](Array<Int> fragments) {
   some(10, 11, () -> Probe.packet(
     Random.between(5, 16),
     one([1, 6, 17, 255]),
-    one([0, 0, 0x4000, 0x2000, 1, 0x2002, 256]),
+    one([0, 0, 0x4000] ++ fragments),
     Bytes.fromArray(some(0, 40, () -> one([0, 1])))
   ))
 }

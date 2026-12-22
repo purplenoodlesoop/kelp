@@ -785,7 +785,10 @@ drafts. What differs from the drafts:
    so leaving something out never gets a packet through.
 3. Rules for incoming packets run at priority -450, before the kernel puts
    fragments together, so that the kernel is asked about the packets that
-   `PacketRules.drops` is asked about.
+   `PacketRules.drops` is asked about. Rules for outgoing packets run at 0, after
+   the host's address translation, which could otherwise lead a packet past them.
+   A host that tracks connections has by then put together the fragments that a
+   program sends itself, so there the kernel decides on the whole packet.
 4. `PacketRules.drops` reads the packet through a function, since a wrapper shows
    no `Go.Bytes` and copying each packet is too slow.
 5. `Network.run` requires `Async`, because resolving a name waits. Link-local IPv6
