@@ -7,6 +7,7 @@
   goCache,
   shipped,
   corpusModules,
+  corpusCache,
 }:
 let
   inherit (pkgs) lib;
@@ -135,7 +136,11 @@ let
   ];
   corpus = {
     packages = [ "tests/corpus" ];
-    env.KELP_CORPUS = "required";
+    env = {
+      KELP_CORPUS = "required";
+      # go-sqlite3 has other declarations without C.
+      CGO_ENABLED = "1";
+    };
   };
   corpusFiles = ofType [
     "go"
@@ -145,6 +150,7 @@ let
   ] ../tests/corpus;
   corpusScript = pattern: ''
     ln -s ${corpusModules} tests/corpus/modules/vendor
+    export KELP_CORPUS_DIR=$NIX_BUILD_TOP/programs
     go test ./tests/corpus -v -timeout 40m -run ${lib.escapeShellArg pattern}
   '';
 in
@@ -191,7 +197,6 @@ lib.mapAttrs goTest (
     e2e = {
       packages = [
         "tests"
-        "internal/check"
         "cmd/kelp"
       ];
       reads = [
@@ -204,12 +209,20 @@ lib.mapAttrs goTest (
       ];
       # The case of a Go package that needs C must not be skipped here.
       env.KELP_E2E_CC = "required";
-      # The test of internal/check is the one that reads the cases.
       script = ''
         go vet ./tests
         go test ./tests
-        go test ./internal/check -run TestCaseSources
       '';
+    };
+    case-sources = {
+      packages = [ "internal/check" ];
+      reads = [
+        cases
+        examples
+        ../skills
+      ];
+      env.KELP_E2E_CC = "required";
+      script = "go test ./internal/check -run TestCaseSources";
     };
   }
   # GitHub's macOS machines have too little memory for the corpus.
@@ -229,7 +242,11 @@ lib.mapAttrs goTest (
     };
     corpus-use = corpus // {
       reads = [ corpusFiles ];
-      script = corpusScript "^(TestCorpusCompiles|TestPrograms)$";
+      script = ''
+        cp -R ${corpusCache}/. "$GOCACHE"
+        chmod -R u+w "$GOCACHE"
+        ${corpusScript "^(TestCorpusCompiles|TestPrograms)$"}
+      '';
     };
   }
 )

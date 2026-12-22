@@ -12,9 +12,9 @@
       (let user#4
         (match
           (perform Users.UsersRepository find #0 id#1)
-          (arm (Some #0 <Users.User> u#3) u#3)
+          (arm (Some #1 <Users.User> u#3) u#3)
           (arm
-            (None #1 <Users.User>)
+            (None #0 <Users.User>)
             (call (global Std.Prelude.fail <String, Users.User>) (lit String "not found")))))
       (let updated#5 (update user#4 Users.User (name name#2)))
       (do (perform Users.UsersRepository save #1 updated#5))
@@ -58,7 +58,7 @@
       (method Std.Prelude.Foldable fold #0 <[], Users.User, Option<Users.User>>
         (inst Std.Prelude.Foldable@Std.Prelude.Array))
       users#6
-      (con Std.Prelude.Option None #1 <Users.User>)
+      (con Std.Prelude.Option None #0 <Users.User>)
       (lambda
         (found#8 u#9)
         (if
@@ -66,7 +66,7 @@
             (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
             (select u#9 id Users.User)
             id#7)
-          (con Std.Prelude.Option Some #0 <Users.User> u#9)
+          (con Std.Prelude.Option Some #1 <Users.User> u#9)
           found#8))))
   (def InMemory.renameWorks : fn[Test]() exported
     ()

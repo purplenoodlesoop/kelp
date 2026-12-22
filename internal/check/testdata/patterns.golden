@@ -15,12 +15,12 @@
     (o#1 limit#2)
     (match o#1
       (arm
-        (Some #0 <Int> x#3)
+        (Some #1 <Int> x#3)
         (guard
           (call (method Std.Prelude.Ord gt #3 (inst Std.Prelude.Ord@Std.Prelude.Int)) x#3 limit#2))
         x#3)
       (arm
-        (Some #0 <Int> (lit Int 0))
+        (Some #1 <Int> (lit Int 0))
         (guard
           (call
             (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Int))
@@ -28,12 +28,12 @@
             (lit Int 0)))
         (lit Int 1))
       (arm
-        (Some #0 <Int> x#4)
+        (Some #1 <Int> x#4)
         (call
           (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
           x#4
           (lit Int 1)))
-      (arm (None #1 <Int>) (lit Int 0))))
+      (arm (None #0 <Int>) (lit Int 0))))
   (def Main.alternatives : Float fn(Main.Shape) exported
     (s#5)
     (match s#5
@@ -45,16 +45,16 @@
       (tuple a#8 b#9)
       (arm
         (tuple
-          (Some #0 <Int> (or (lit Int 1) (lit Int 2)))
-          (or (None #1 <Int>) (Some #0 <Int> (lit Int 3))))
+          (Some #1 <Int> (or (lit Int 1) (lit Int 2)))
+          (or (None #0 <Int>) (Some #1 <Int> (lit Int 3))))
         (lit Int 1))
-      (arm (or (tuple (Some #0 <Int> x#10) _) (tuple (None #1 <Int>) (Some #0 <Int> x#10))) x#10)
-      (arm (tuple (None #1 <Int>) (None #1 <Int>)) (lit Int 0))))
+      (arm (or (tuple (Some #1 <Int> x#10) _) (tuple (None #0 <Int>) (Some #1 <Int> x#10))) x#10)
+      (arm (tuple (None #0 <Int>) (None #0 <Int>)) (lit Int 0))))
   (def Main.swapped : Int fn((Option<Int>, Int)) exported
     (pair#12)
     (match pair#12
       (arm
-        (or (tuple (Some #0 <Int> a#13) b#14) (tuple (None #1 <Int>) (as a#13 b#14)))
+        (or (tuple (Some #1 <Int> a#13) b#14) (tuple (None #0 <Int>) (as a#13 b#14)))
         (call (method Std.Prelude.Num sub #1 (inst Std.Prelude.Num@Std.Prelude.Int)) a#13 b#14))))
   (def Main.sum : Int fn(Array<Int>, Int) exported
     (xs#17 total#18)
@@ -101,9 +101,9 @@
     (o#30)
     (match o#30
       (arm
-        (as small#31 (or (Some #0 <Int> (lit Int 1)) (None #1 <Int>)))
+        (as small#31 (or (Some #1 <Int> (lit Int 1)) (None #0 <Int>)))
         (tuple (lit Int 1) small#31))
-      (arm (as other#33 (Some #0 <Int> n#32)) (tuple n#32 other#33))))
+      (arm (as other#33 (Some #1 <Int> n#32)) (tuple n#32 other#33))))
   (def Main.bound : Int fn((Int, Int)) exported
     (pair#34)
     (block
@@ -132,8 +132,8 @@
     (block
       (let (array) none#44)
       (match some#45
-        (arm (Some #0 <Array<Never>> (array)) (lit Int 1))
-        (arm (None #1 <Array<Never>>) (lit Int 0)))))
+        (arm (Some #1 <Array<Never>> (array)) (lit Int 1))
+        (arm (None #0 <Array<Never>>) (lit Int 0)))))
   (def Main.typeTests : String fn[Go](Go.Error) exported
     (error#46)
     (match error#46

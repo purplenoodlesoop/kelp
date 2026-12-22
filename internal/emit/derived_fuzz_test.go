@@ -47,8 +47,7 @@ func (t *mtype) compare(a, b mval) int {
 	case mTuple, mRecord:
 		return args(t.args)
 	case mOption:
-		// Some is declared before None.
-		if c := cmp.Compare(b.n, a.n); c != 0 || a.n == 0 {
+		if c := cmp.Compare(a.n, b.n); c != 0 || a.n == 0 {
 			return c
 		}
 		return args(t.args)

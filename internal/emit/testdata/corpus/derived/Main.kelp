@@ -1,7 +1,7 @@
 // Instances that nobody wrote: Eq, Ord, Hash and Show of every kind of type.
 
 import Shapes (Deep, Email, Point)
-import Vault (Box, Pin, Twice)
+import Vault (Box, Pin, Read, Twice)
 
 type Stop
 
@@ -192,6 +192,21 @@ testOpaque[Test]() {
   Test.assert(Entry(pin = Vault.pin(1), box = Vault.box(1)) == Entry(pin = Vault.pin(1), box = Vault.box(1)))
 }
 
+type One(Int)
+
+testChecksBeforeReading[Test]() {
+  Result<String, Point> point = try(() -> Read.read([7, 8], 0))
+  Test.assertEqual(Ok(Point(x = 7, y = 8)), point)
+  Result<String, Point> short = try(() -> Read.read([7], 0))
+  Test.assertEqual(Err("nothing at 1"), short)
+  Result<String, Point> before = try(() -> Read.read([7], -1))
+  Test.assertEqual(Err("no place for x"), before)
+  Result<String, One> one = try(() -> Read.read([7, 8], 1))
+  Test.assertEqual(Ok(One(8)), one)
+  Result<String, One> far = try(() -> Read.read([0, 1, 2, 3, 4, 5, 6], 5))
+  Test.assertEqual(Err("too far"), far)
+}
+
 testThroughTheView[Test]() {
   Test.assertEqual([Vault.box(1), Vault.box(1)], Twice.twice(Vault.box(1)))
   Test.assertEqual(2, both(Vault.box("a")))
@@ -204,7 +219,8 @@ Int both[Twice<a>](a value) {
 testDictionaries[Test]() {
   Test.assert(below((1, Red, "a"), (1, Red, "b")))
   Test.assert(below((x = Red), (x = Blue)))
-  Test.assert(below(Some((1, 2, 3)), None))
+  Test.assert(below(None, Some((1, 2, 3))))
+  Test.assert(None < Some(Red))
 }
 
 testManyFields[Test]() {
