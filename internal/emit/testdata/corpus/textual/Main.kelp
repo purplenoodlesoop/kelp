@@ -1,0 +1,69 @@
+// Types with an instance of Textual, in classes that have one for AsText.
+
+import Std.Json
+import Std.Map (Map)
+import Cell (Cell, Shape, Value)
+import Names (Colour, Name, Port, Quoted)
+
+Int seven = 7
+
+Name name(String text) {
+  match Textual.parse(text) {
+    Some(found) -> found,
+    None -> unreachable("the text is not empty")
+  }
+}
+
+aTextIsACell[Test]() {
+  Test.assertEqual(Written("ann"), Cell.toCell(name("ann")))
+  Test.assertEqual(Some(name("ann")), Cell.ofCell(Written("ann")))
+  Option<Name> none = Cell.ofCell(Written(""))
+  Test.assertEqual(None, none)
+  Test.assertEqual(Written("7"), Cell.toCell(Port(number = 7)))
+  Test.assertEqual(Number(7), Cell.toCell(seven))
+  Test.assertEqual(Written("true"), Cell.toCell(True))
+}
+
+itsNameIsKnown[Test]() {
+  Test.assertEqual("Name", Cell.called(name("ann")))
+  Test.assertEqual("Quoted", Cell.called(Quoted(content = seven)))
+  Test.assertEqual("anything", Cell.called(seven))
+}
+
+defaultsWork[Test]() {
+  Test.assertEqual([name("a"), name("a")], Cell.several(Written("a")))
+  Test.assertEqual([seven, seven], Cell.several(Number(7)))
+}
+
+variablesHaveRequirements[Test]() {
+  Test.assertEqual(Written("''x"), Cell.toCell(Quoted(content = Quoted(content = "x"))))
+  Test.assertEqual(Some(Quoted(content = seven)), Cell.ofCell(Written("'7")))
+}
+
+String quotedShape[Textual<a>](a value) {
+  Shape.shape(Quoted(content = value))
+}
+
+theTextComesBeforeTheStructure[Test]() {
+  Test.assertEqual("text", Shape.shape(Port(number = 1)))
+  Test.assertEqual("{text number text .}", Shape.shape((name("a"), seven, Port(number = 2))))
+  Test.assertEqual("own", Shape.shape(Red))
+  Test.assertEqual("text", quotedShape(Port(number = 1)))
+  // Classes without an instance for AsText see the structure.
+  Test.assertEqual("Port(number = 1)", "${Port(number = 1)}")
+  Test.assert(Port(number = 1) < Port(number = 2))
+}
+
+type Service(Name name, Array<Port> ports, Map<Port, Colour> lamps, Option<Quoted<Name>> note)
+
+jsonTakesThem[Test]() {
+  service = Service(
+    name = name("web"),
+    ports = [Port(number = 80)],
+    lamps = Map.fromArray([(Port(number = 1), Green)]),
+    note = Some(Quoted(content = name("x")))
+  )
+  text = "{\"name\":\"web\",\"ports\":[\"80\"],\"lamps\":{\"1\":\"green\"},\"note\":\"'x\"}"
+  Test.assertEqual(text, Json.encode(service))
+  Test.assertEqual(Ok(service), try(() -> Json.decode(text)))
+}

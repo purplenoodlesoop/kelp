@@ -145,6 +145,9 @@ func N_Std_String__get(s string, index int64) struct {
 // []rune replaces every invalid byte, so what comes out is always characters.
 func N_Std_String_toArray(s string) []Char { return Cast[[]Char]([]rune(s)) }
 
+func N_Std_Prelude__characters(s string) []Char { return N_Std_String_toArray(s) }
+func N_Std_Prelude__charText(c Char) string     { return string(rune(c)) }
+
 func N_Std_String_fromArray(cs []Char) string { return string(Cast[[]rune](cs)) }
 
 func N_Std_String__fromUtf8(b []byte) struct {

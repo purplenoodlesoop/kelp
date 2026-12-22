@@ -1,0 +1,59 @@
+/// Types that are texts.
+
+import Std.String
+import Cell (Shape)
+
+opaque type Name(String text)
+
+instance Eq<Name>
+
+instance Show<Name>
+
+instance Textual<Name> {
+  parse(text) { if String.isEmpty(text) { None } else { Some(Name(text)) } },
+  format(name) { name.text }
+}
+
+/// Not opaque: its structure would do too.
+type Port(Int number)
+
+instance Textual<Port> {
+  parse(text) { Functor.map(Textual.parse(text), (number) -> Port(number)) },
+  format(port) { "${port.number}" }
+}
+
+/// With a variable, and a requirement on it.
+type Quoted<a>(a content)
+
+instance Textual<Quoted<a>>[Textual<a>] {
+  parse(text) {
+    match String.stripPrefix(text, "'") {
+      Some(rest) -> Functor.map(Textual.parse(rest), (content) -> Quoted(content)),
+      None -> None
+    }
+  },
+  format(quoted) { "'" ++ Textual.format(quoted.content) }
+}
+
+/// A written instance comes before both.
+type Colour = Red | Green
+
+instance Textual<Colour> {
+  parse(text) {
+    match text {
+      "red" -> Some(Red),
+      "green" -> Some(Green),
+      else -> None
+    }
+  },
+  format(colour) {
+    match colour {
+      Red -> "red",
+      Green -> "green"
+    }
+  }
+}
+
+instance Shape<Colour> {
+  shape(colour) { "own" }
+}

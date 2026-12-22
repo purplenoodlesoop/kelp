@@ -1,0 +1,40 @@
+// The file of types.
+
+import Std.Map
+import Std.String
+import Types (FieldType)
+
+linesAndCommentsAreRead[Test]() {
+  text = """
+    # Where things are.
+    a.B.address = Lib.Ip.Ip
+
+      a.B.port=Option<UInt16>  # may be missing
+    """
+  Test.assertEqual(
+    Ok(Map.fromArray([
+      (".a.B.address", FieldType(module = "Lib.Ip", name = "Ip", isOptional = False)),
+      (".a.B.port", FieldType(module = "", name = "UInt16", isOptional = True))
+    ])),
+    try(() -> Types.parse(text))
+  )
+}
+
+mistakesAreNamed[Test]() {
+  Foldable.forEach(
+    [
+      ("a.B.c Lib.Ip.Ip", "has the line \"a.B.c Lib.Ip.Ip\""),
+      ("a.B.c = Int", "Int is not a type of a field"),
+      ("a.B.c = Ip", "Ip is not a type of a field"),
+      ("a.B.c = Array<Lib.Ip.Ip>", "Array<Lib.Ip.Ip> is not a type of a field"),
+      ("a.B.c = UInt8\na.B.c = UInt8", "has the field a.B.c twice")
+    ],
+    ((text, message)) -> {
+      said = match try(() -> Types.parse(text)) {
+        Ok(_) -> "nothing",
+        Err(error) -> error
+      }
+      Test.assertEqual((text, True), (text, String.contains(said, message)))
+    }
+  )
+}

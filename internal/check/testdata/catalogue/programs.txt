@@ -1943,3 +1943,11 @@ Int f[Fail<Wrong>](Int fn[Fail<String>]() read) {
     n + 1
   }, Wrong)
 }
+
+== text of a type that nothing says
+Bool isGood(String text) {
+  match Textual.parse(text) {
+    Some(_) -> True,
+    None -> False
+  }
+}

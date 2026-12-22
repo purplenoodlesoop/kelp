@@ -1,0 +1,171 @@
+// The laws of Textual and Binary, for every type of Std and Lib that has an instance, and that a type's own
+// functions are the same as its instance. A Go test compares the names here with the instances
+// there are (tests/textual_test.go).
+
+import Lib.Certificate
+import Lib.Ed25519
+import Lib.Ip
+import Lib.Key
+import Lib.MlDsa
+import Lib.MlKem
+import Lib.Ssh
+import Lib.X25519
+import Std.Array
+import Std.Bytes (Binary, Bytes)
+import Std.Char
+import Std.Float
+import Std.Int
+import Std.String
+import Std.Test
+import Std.Time
+import Std.UInt64
+
+holds[Test, Textual<a>, Eq<a>](String type_, Array<a> values) {
+  wrong = Array.filter(values, (value) -> Textual.parse(Textual.format(value)) != Some(value))
+  Test.assertEqual(
+    (type_, True, []),
+    (type_, !Array.isEmpty(values), Functor.map(wrong, (value) -> Textual.format(value)))
+  )
+}
+
+// Reading gives the same both ways, also for texts that are not of the type.
+readsAlike[Test, Textual<a>, Eq<a>](String type_, Array<String> texts, Option<a> fn(String) parse) {
+  others = ["", " ", "-", "+1", "01", "1 ", "x", "1.2.3", "/", ":", "é", "nan", "true"]
+  Test.assertEqual(
+    (type_, []),
+    (type_, Array.filter(texts ++ others, (text) -> Textual.parse(text) != parse(text)))
+  )
+}
+
+writesAlike[Test, Textual<a>](String type_, Array<a> values, String fn(a) format) {
+  Test.assertEqual(
+    (type_, Functor.map(values, format)),
+    (type_, Functor.map(values, (value) -> Textual.format(value)))
+  )
+}
+
+isBinary[Test, Binary<a>, Eq<a>](
+  String type_,
+  Array<a> values,
+  Option<a> fn(Bytes) read,
+  Bytes fn(a) write
+) {
+  others = [Empty.empty(), Bytes.fromArray([1]), Bytes.fromArray(Array.repeat(7, 32))]
+  texts = Functor.map(values, (value) -> Binary.toBytes(value))
+  Test.assertEqual(
+    (type_, Functor.map(values, (value) -> Some(value))),
+    (type_, Functor.map(texts, (bytes) -> Binary.fromBytes(bytes)))
+  )
+  Test.assertEqual((type_, Functor.map(values, write)), (type_, texts))
+  Test.assertEqual(
+    (type_, []),
+    (type_, Array.filter(texts ++ others, (bytes) -> Binary.fromBytes(bytes) != read(bytes)))
+  )
+}
+
+typesThatAreBytes[Test, Go]() {
+  isBinary("Ip.Ip", valuesOf(["10.20.0.1", "2001:db8::1"]), Ip.fromBytes, Ip.toBytes)
+  own = X25519.publicOf(X25519.random())
+  isBinary("X25519.PublicKey", [own], X25519.fromBytes, X25519.toBytes)
+  seed = Key.random()
+  signing = Ed25519.publicOf(Ed25519.fromSeed(seed))
+  isBinary("Ed25519.PublicKey", [signing], Ed25519.parse, Ed25519.toBytes)
+  (_, long) = MlDsa.fromSeed(seed)
+  isBinary("MlDsa.PublicKey", [long], MlDsa.parse, MlDsa.toBytes)
+  (_, sealing) = MlKem.oneTime()
+  isBinary("MlKem.PublicKey", [sealing], MlKem.parse, MlKem.toBytes)
+}
+
+// The values that some texts stand for. All must be read.
+Array<a> valuesOf[Textual<a>](Array<String> texts) {
+  Functor.map(texts, (text) -> match Textual.parse(text) {
+    Some(value) -> value,
+    None -> unreachable("${text} is not read")
+  })
+}
+
+basicTypes[Test]() {
+  Test.forAll((String value) -> holds("Prelude.String", [value]))
+  Test.forAll((Char value) -> holds("Prelude.Char", [value]))
+  Test.forAll((Int8 value) -> holds("Prelude.Int8", [value]))
+  Test.forAll((Int16 value) -> holds("Prelude.Int16", [value]))
+  Test.forAll((Int32 value) -> holds("Prelude.Int32", [value]))
+  Test.forAll((UInt8 value) -> holds("Prelude.UInt8", [value]))
+  Test.forAll((UInt16 value) -> holds("Prelude.UInt16", [value]))
+  Test.forAll((UInt32 value) -> holds("Prelude.UInt32", [value]))
+  holds("Prelude.Bool", [True, False])
+}
+
+numbersWithFunctions[Test]() {
+  Test.forAll((Int value) -> {
+    holds("Prelude.Int", [value])
+    readsAlike("Prelude.Int", [Textual.format(value)], Int.parse)
+  })
+  Test.forAll((UInt64 value) -> {
+    holds("Prelude.UInt64", [value])
+    readsAlike("Prelude.UInt64", [Textual.format(value)], UInt64.parse)
+  })
+  // The infinities and NaN are no decimal numbers.
+  Test.forAll((Float value) ->
+    if value - value == 0.0 {
+      holds("Prelude.Float", [value])
+      readsAlike("Prelude.Float", [Textual.format(value)], Float.parse)
+    }
+  )
+}
+
+smallNumbersHaveTheirEnds[Test]() {
+  Option<Int8> small = Textual.parse("128")
+  Option<UInt16> port = Textual.parse("65536")
+  Option<UInt32> negative = Textual.parse("-1")
+  Test.assertEqual((None, None, None), (small, port, negative))
+}
+
+timesAndDays[Test]() {
+  times = ["1970-01-01T00:00:00Z", "2026-12-22T16:30:00.5Z", "0001-01-01T00:00:00.000000001Z"]
+  holds("Time.Instant", Functor.map(times, (text) -> orFirst(Time.parse(text))))
+  readsAlike("Time.Instant", times ++ ["2026-12-22T18:30:00+02:00", "2026-12-22"], Time.parse)
+  writesAlike("Time.Instant", valuesOf(times), Time.format)
+  days = ["1970-01-01", "2024-02-29", "9999-12-31"]
+  holds("Time.Date", Functor.map(days, (text) -> orFirst(Time.parseDate(text))))
+  readsAlike("Time.Date", days ++ ["2023-02-29"], Time.parseDate)
+  writesAlike("Time.Date", valuesOf(days), Time.formatDate)
+}
+
+a orFirst(Option<a> found) {
+  match found {
+    Some(value) -> value,
+    None -> unreachable("the text is right")
+  }
+}
+
+addresses[Test]() {
+  ips = ["0.0.0.0", "192.0.2.1", "2001:db8::1", "::"]
+  holds("Ip.Ip", Functor.map(ips, (text) -> orFirst(Ip.parse(text))))
+  readsAlike("Ip.Ip", ips ++ ["10.020.0.1", "2001:DB8::1", "::ffff:1.2.3.4"], Ip.parse)
+  writesAlike("Ip.Ip", valuesOf(ips), Ip.format)
+  prefixes = ["10.20.0.0/24", "10.20.0.1/32", "2001:db8::/32"]
+  holds("Ip.Prefix", Functor.map(prefixes, (text) -> orFirst(Ip.parsePrefix(text))))
+  readsAlike("Ip.Prefix", prefixes ++ ["10.0.0.0/33", "10.0.0.0/08"], Ip.parsePrefix)
+  writesAlike("Ip.Prefix", valuesOf(prefixes), Ip.formatPrefix)
+  endpoints = ["192.0.2.1:51820", "[2001:db8::1]:1"]
+  holds("Ip.Endpoint", Functor.map(endpoints, (text) -> orFirst(Ip.parseEndpoint(text))))
+  readsAlike("Ip.Endpoint", endpoints ++ ["192.0.2.1", "192.0.2.1:65536"], Ip.parseEndpoint)
+  writesAlike("Ip.Endpoint", valuesOf(endpoints), Ip.formatEndpoint)
+}
+
+keys[Test, Go]() {
+  own = X25519.publicOf(X25519.random())
+  holds("X25519.PublicKey", [own])
+  readsAlike("X25519.PublicKey", [X25519.format(own), "AAAA"], X25519.parse)
+  writesAlike("X25519.PublicKey", [own], X25519.format)
+  line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDtqJ7zOtqQtYqOo0CpvDXNlMhV3HeJDpjrASKGLWdop"
+  key = orFirst(Ssh.parse(line ++ " ann@example.org"))
+  holds("Ssh.PublicKey", [key])
+  readsAlike("Ssh.PublicKey", [line, line ++ " a comment"], Ssh.parse)
+  writesAlike("Ssh.PublicKey", [key], Ssh.format)
+  made = Certificate.selfSigned("x", Time.fromUnix(1_700_000_000), Time.hours(1)).certificate
+  holds("Certificate.Certificate", [made])
+  readsAlike("Certificate.Certificate", [Certificate.format(made)], Certificate.parse)
+  writesAlike("Certificate.Certificate", [made], Certificate.format)
+}

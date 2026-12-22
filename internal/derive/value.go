@@ -179,6 +179,7 @@ func anyView(ts []types.Type) bool {
 var viewTypes = map[types.QName]bool{
 	types.ViewRecord: true, types.ViewField: true, types.ViewNoFields: true,
 	types.ViewVariants: true, types.ViewCase: true, types.ViewNoCases: true,
+	types.ViewAsText: true,
 }
 
 func eachCon(t types.Type, f func(types.QName)) {

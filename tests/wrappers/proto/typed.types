@@ -1,0 +1,16 @@
+# The types of the fields of typed.proto.
+typed.Peer.address = Lib.Ip.Ip
+typed.Peer.endpoint = Option<Lib.Ip.Endpoint>
+typed.Peer.key = Lib.X25519.PublicKey
+typed.Peer.old_key = Option<Lib.X25519.PublicKey>
+typed.Peer.port = UInt16
+typed.Peer.other_port = Option<UInt16>
+typed.Peer.joined = Std.Time.Instant
+typed.Peer.left = Option<Std.Time.Instant>
+typed.Peer.routes = Lib.Ip.Prefix
+typed.Peer.keys = Lib.X25519.PublicKey
+typed.Peer.born = Std.Time.Date       # must be there, though optional
+typed.Peer.level = Option<UInt8>
+typed.Peer.reach = Lib.Ip.Ip
+typed.Peer.signed_by = Lib.X25519.PublicKey
+typed.Peer.prefix = Lib.Ip.Prefix

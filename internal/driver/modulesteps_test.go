@@ -1,0 +1,331 @@
+package driver
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"kelp/internal/syntax"
+)
+
+// These tests build programs with the steps of kelp compile-module, as
+// nix/program.nix runs them, in this process, and compare them with what kelp
+// build makes of the same sources.
+
+// shippedSteps are the outputs that all programs share.
+type shippedSteps struct {
+	dir  string
+	mu   sync.Mutex
+	apis map[string]string
+}
+
+var shippedOnce = sync.OnceValues(func() (*shippedSteps, error) {
+	dir, err := os.MkdirTemp("", "kelp-steps-")
+	if err != nil {
+		return nil, err
+	}
+	s := &shippedSteps{dir: dir, apis: map[string]string{}}
+	b := &moduleBuild{ctx: context.Background(), opt: &Options{}, moduleStep: &moduleStep{}, tmp: dir}
+	ps, err := b.exportPackages(dir, append(b.stepEnv(false), "GOCACHE="+goCacheDir()), "std")
+	if err != nil {
+		return nil, err
+	}
+	cfg := map[string]string{}
+	for _, p := range ps {
+		if p.Export != "" {
+			cfg[p.ImportPath] = p.Export
+		}
+	}
+	return s, writeImportcfg(filepath.Join(dir, importcfgName), cfg)
+})
+
+func goCacheDir() string {
+	out, _ := exec.Command("go", "env", "GOCACHE").Output()
+	return strings.TrimSpace(string(out))
+}
+
+func step(t *testing.T, source, modules string, args ...string) {
+	t.Helper()
+	st, err := parseModuleStep(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.source, st.modules = source, modules
+	var out bytes.Buffer
+	if code := st.run(context.Background(), &Options{Stdout: &out, Stderr: &out}); code != 0 {
+		t.Fatalf("compile-module %s: exit %d\n%s", strings.Join(args, " "), code, out.String())
+	}
+}
+
+// reduced leaves out the bodies that nix/reduce.nix may leave out: those of
+// functions and constants that are not generic.
+func reduced(t *testing.T, file string, src []byte) []byte {
+	t.Helper()
+	m, ds := syntax.Parse(file, src)
+	if len(ds) > 0 {
+		t.Fatalf("%s: %v", file, ds)
+	}
+	const absent = `Prelude.unreachable("")`
+	var out bytes.Buffer
+	at := 0
+	cut := func(from, to int, with string) {
+		out.Write(src[at:from])
+		out.WriteString(with)
+		at = to
+	}
+	for _, d := range m.Decls {
+		switch d := d.(type) {
+		case *syntax.FuncDecl:
+			if d.Body != nil && !genericDecl(d.Result, d.Reqs, d.Params) {
+				s := d.Body.Span()
+				cut(s.Start.Offset, s.End.Offset, "{ "+absent+" }")
+			}
+		case *syntax.ConstDecl:
+			if d.Value != nil && !mentionsTypeVar(reflect.ValueOf(&d.Type).Elem()) {
+				s := d.Value.Span()
+				cut(s.Start.Offset, s.End.Offset, absent)
+			}
+		}
+	}
+	out.Write(src[at:])
+	return out.Bytes()
+}
+
+// buildInSteps builds the program Main of the project in dir, which imports no
+// Go package from outside the standard library, and returns its binary.
+func buildInSteps(t *testing.T, dir string) string {
+	t.Helper()
+	shipped, err := shippedOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newSession(context.Background(), &Options{Dir: dir, NoCache: true}, modeCheck)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.compile([]string{"Main.kelp"}); err != nil {
+		t.Fatal(err)
+	}
+	if ds := s.finish(); len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	out := t.TempDir()
+	runtimeDir := filepath.Join(shipped.dir, "runtime")
+	shipped.mu.Lock()
+	if _, err := os.Stat(runtimeDir); err != nil {
+		step(t, "", "", "runtime", "--out", runtimeDir, "--std", shipped.dir)
+	}
+	shipped.mu.Unlock()
+
+	goPkgs := ""
+	if len(s.goPaths) > 0 {
+		goPkgs = filepath.Join(out, "go")
+		step(t, "", "", append([]string{"go-packages", "--out", goPkgs, "--std", shipped.dir, "--project", dir, "--"}, s.goPaths...)...)
+	}
+	apis := map[string]string{}
+	var list strings.Builder
+	for _, name := range s.g.order {
+		u := s.units[name]
+		at := filepath.Join(out, "api", name)
+		if u.std {
+			at = filepath.Join(shipped.dir, "api", name)
+		}
+		args := []string{"api", "--out", at, "--archive", at + ".archive", "--runtime", runtimeDir, "--module", name}
+		for _, d := range u.deps {
+			args = append(args, "--dep", apis[d])
+		}
+		if len(u.goPaths) > 0 && !u.std {
+			args = append(args, "--go-packages", goPkgs, "--project", dir)
+		}
+		apis[name] = at
+		list.WriteString("api " + name + " " + at + ".archive\n")
+		if u.std {
+			shipped.mu.Lock()
+			if shipped.apis[name] == "" {
+				step(t, "", "", args...)
+				shipped.apis[name] = at
+			}
+			shipped.mu.Unlock()
+			continue
+		}
+		file := filepath.Join(out, name+".kelp")
+		whole := filepath.Join(out, name+".whole.kelp")
+		writeFile(t, file, string(reduced(t, u.file, u.src)))
+		writeFile(t, whole, string(u.src))
+		step(t, file, "", args...)
+		impl := filepath.Join(out, "impl", name)
+		args = []string{"impl", "--out", impl, "--api", at}
+		if name == "Main" {
+			args = append(args, "--entry")
+		}
+		step(t, whole, "", args...)
+		list.WriteString("impl " + name + " " + impl + "\n")
+	}
+	modules := filepath.Join(out, "modules")
+	writeFile(t, modules, list.String())
+	args := []string{"link", "--out", out, "--name", "main", "--main", "Main", "--runtime", runtimeDir, "--go-mod", filepath.Join(dir, "go.mod")}
+	if goPkgs != "" {
+		args = append(args, "--go-packages", goPkgs)
+	}
+	step(t, "", modules, args...)
+	return filepath.Join(out, "bin", "main")
+}
+
+// sameInSteps checks that a program behaves the same however it is built.
+func sameInSteps(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "go.mod"), "module example.org/p\n\ngo 1.23\n")
+	for name, src := range files {
+		writeFile(t, filepath.Join(dir, filepath.FromSlash(name)), src)
+	}
+	whole := filepath.Join(dir, "whole")
+	var log bytes.Buffer
+	if code := Main([]string{"-C", dir, "build", "-o", whole, "Main.kelp"}, &log, &log); code != 0 {
+		t.Fatalf("kelp build: exit %d\n%s", code, log.String())
+	}
+	run := func(bin string) string {
+		out, err := exec.Command(bin).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return string(out)
+	}
+	want := run(whole)
+	if got := run(buildInSteps(t, dir)); got != want {
+		t.Errorf("built in steps the program prints\n%s\nand built as a whole\n%s", got, want)
+	}
+	return want
+}
+
+// Modules that use the same names for different things.
+func TestStepsKeepModulesApart(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	module := func(imports, number string) string {
+		return strings.ReplaceAll(imports+twin, "11", number)
+	}
+	want := sameInSteps(t, map[string]string{
+		"One.kelp":        module("", "101"),
+		"Two.kelp":        module("import One\n", "202") + "\nString below() {\n  One.report()\n}\n",
+		"Deep/One.kelp":   module("import Two\n", "303") + "\nString below() {\n  Two.report() ++ Two.below()\n}\n",
+		"Deep_One.kelp":   module("", "404"),
+		"Deep/Under.kelp": "import Deep.One\n\nString report() {\n  One.report()\n}\n",
+		"Main.kelp":       "import One\nimport Two\nimport Deep.One as Third\nimport Deep_One as Fourth\nimport Deep.Under\nimport Std.Process\n\nmain[Go]() {\n  Process.print(One.report())\n  Process.print(Two.report())\n  Process.print(Third.report())\n  Process.print(Fourth.report())\n  Process.print(Under.report())\n  Process.print(Two.below())\n  Process.print(Third.below())\n}\n",
+	})
+	for _, n := range []string{"101", "202", "303", "404"} {
+		if !slices.ContainsFunc(strings.Split(want, "\n"), func(l string) bool { return strings.Contains(l, n) }) {
+			t.Errorf("no module reports %s:\n%s", n, want)
+		}
+	}
+}
+
+// twin has the number 11 in everything that can be mixed up.
+const twin = `
+import Std.String
+import Std.Time (Duration)
+
+type Point(Int x, Int y)
+
+type _Secret = _Hidden(Int code) | _Open
+
+class Named<a> {
+  String nameOf(a value)
+}
+
+instance Named<Point> {
+  nameOf(value) { "point 11 " ++ Show.show(value.x) }
+}
+
+instance Named<_Secret> {
+  nameOf(value) {
+    match value {
+      _Hidden(code) -> "hidden 11 " ++ Show.show(code),
+      _Open -> "open 11"
+    }
+  }
+}
+
+effect Ask {
+  Int ask(Int n)
+}
+
+Int number = 11
+
+Int _private = 11 + 1
+
+String text = "text 11"
+
+Duration retry = Time.seconds(11)
+
+Point point = Point(x = 11, y = 2)
+
+Array<Int> items = Functor.map([1, 2], (n) -> n * 11)
+
+Int fn(Int) adder = (n) -> n + 11
+
+Int applied() {
+  adder(1) + _private
+}
+
+Int summed(Int n) {
+  Foldable.fold(items, n, (sum, item) -> sum + item * 11)
+}
+
+Int nested() {
+  outer = (Int a) -> {
+    inner = (Int b) -> a * b + 11
+    inner(3)
+  }
+  outer(2)
+}
+
+Int _asked[Ask]() {
+  Ask.ask(1) + Ask.ask(2)
+}
+
+Int handled() {
+  match _asked() {
+    Ask.ask(n) -> n * 11,
+    else value -> value
+  }
+}
+
+a chosen(a value, a other, Bool fn(a) keep) {
+  if keep(value) { value } else { other }
+}
+
+Int viaGeneric() {
+  chosen(11, 1, (n) -> n > 5)
+}
+
+Duration first() {
+  retry
+}
+
+String report() {
+  String.join([
+    Show.show(number),
+    text,
+    Show.show(first()),
+    Show.show(point),
+    Show.show(items),
+    Show.show(applied()),
+    Show.show(summed(1)),
+    Show.show(nested()),
+    Show.show(handled()),
+    Show.show(viaGeneric()),
+    Named.nameOf(point),
+    Named.nameOf(_Hidden(code = 4)),
+    Named.nameOf(_Open)
+  ], ", ")
+}
+`
