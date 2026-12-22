@@ -26,7 +26,7 @@ Main.kelp:23:19: error[E0217]: a class constraint cannot appear among the effect
 Main.kelp:25:24: error[E0213]: Int is a type; requirements name effects, classes, requirement aliases and a row variable
 25 | Int notAnEffect(Route<[Int]> route) { 1 }
    |                        ^~~
-Main.kelp:27:20: error[E0200]: unknown type Missing
+Main.kelp:27:20: error[E0200]: unknown effect Missing
 27 | Int unknown(Route<[Missing]> route) { 1 }
    |                    ^~~~~~~
 Main.kelp:29:20: error[E0218]: the function private is visible to other modules but mentions the private effect _Hidden

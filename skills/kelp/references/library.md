@@ -106,10 +106,8 @@ import Std.Map (Map)
 type UserId(Int)
 
 Map<String, Int> counts(Array<String> words) {
-  Foldable.fold(
-    words,
-    Empty.empty(),
-    (seen, word) -> { Map.update(seen, word, (old) -> Some(getOr(old, 0) + 1)) }
+  Foldable.fold(words, Empty.empty(), (seen, word) ->
+    Map.update(seen, word, (old) -> Some(getOr(old, 0) + 1))
   )
 }
 
@@ -165,12 +163,10 @@ reports[Test]() {
 }
 
 files[Test, Go]() {
-  written = try(
-    () -> File.temporary((folder) -> {
-      File.write(folder ++ "/a", "1\n")
-      report(File.read(folder ++ "/a"))
-    })
-  )
+  written = try(() -> File.temporary((folder) -> {
+    File.write(folder ++ "/a", "1\n")
+    report(File.read(folder ++ "/a"))
+  }))
   Test.assertEqual(Ok("1 amounts, 1 in total"), written)
 }
 ```

@@ -277,19 +277,9 @@ Result<Missing, User> renameIn(User only, String id, String name) {
 (a, Array<User>) inMemory[r](Array<User> users, a fn[Users, r]() action) {
   runState(users, () -> match action() {
     Users.find(id) -> Foldable.find(State.get(), (user) -> user.id == id),
-    Users.save(
-      user
-    ) -> State.update(
-      (
-        all
-      ) -> {
-        Foldable.fold(
-          all,
-          [user],
-          (kept, other) -> { if other.id == user.id { kept } else { kept ++ [other] } }
-        )
-      }
-    )
+    Users.save(user) -> State.update((all) -> Foldable.fold(all, [user], (kept, other) ->
+      if other.id == user.id { kept } else { kept ++ [other] }
+    ))
   })
 }
 
@@ -335,10 +325,13 @@ type Refused(String reason)
 
 // `mapError` turns one layer's errors into the next layer's.
 Int order[Fail<Refused>](String text) {
-  mapError(() -> amount(text), (error) -> match error {
-    NotANumber(text = bad) -> Refused(reason = "${bad} is not a number"),
-    Negative(value) -> Refused(reason = "${value} is below zero")
-  })
+  mapError(
+    () -> amount(text),
+    (error) -> match error {
+      NotANumber(text = bad) -> Refused(reason = "${bad} is not a number"),
+      Negative(value) -> Refused(reason = "${value} is below zero")
+    }
+  )
 }
 
 failing[Test]() {
@@ -477,9 +470,7 @@ reversingTwice[Test]() {
   Test.assertNotEqual(1, 2)
   Test.assert(Array.isEmpty([]))
   // A property: tried on 100 generated values, a failing one is shrunk.
-  Test.forAll(
-    (Array<Int> items) -> { Test.assertEqual(items, Array.reverse(Array.reverse(items))) }
-  )
+  Test.forAll((Array<Int> items) -> Test.assertEqual(items, Array.reverse(Array.reverse(items))))
 }
 ```
 
