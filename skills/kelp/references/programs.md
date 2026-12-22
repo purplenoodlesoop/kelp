@@ -133,8 +133,11 @@ main[Go, Async]() {
   events = Chan.make(16)
   Task.scope(() -> {
     _ = Task.spawn(() -> readBeats(events))
-    _ = Task.spawn(() -> tick(events))
-    Time.runClock(() -> printing(() -> own(events, Empty.empty())))
+    // The clock never ends by itself: the race stops it when the owner is done.
+    Task.race(
+      () -> Time.runClock(() -> printing(() -> own(events, Empty.empty()))),
+      () -> tick(events)
+    )
   })
 }
 
@@ -157,7 +160,7 @@ perform[Announcer](Action action) {
   }
 }
 
-// The sources only send events. The end of the input closes the channel, which ends the others.
+// The sources only send events. The end of the input closes the channel, which ends the owner.
 readBeats[Go, Async](Chan<Event> events) {
   match Process.readLine() {
     Some(name) -> {
@@ -170,7 +173,8 @@ readBeats[Go, Async](Chan<Event> events) {
 
 tick[Async](Chan<Event> events) {
   Task.sleep(Time.seconds(1))
-  if Chan.send(events, Tick) { tick(events) }
+  _ = Chan.send(events, Tick)
+  tick(events)
 }
 
 a printing[Go, r](a fn[Announcer, r]() action) {
@@ -196,6 +200,8 @@ theOwnerPerformsTheActions[Test, Async]() {
 - Time is a source like any other: a task that sends `Tick`. Do not write
   `Task.timeout(rest, () -> Chan.receive(events))` to wait for an event or a
   deadline: when both come together, the event is received and lost.
+- A program of several modules in this shape:
+  [kelp-island](https://github.com/island-protocol/kelp-island).
 - A caller that waits for an answer puts a channel for it into the event,
   `Ask(question, Chan<Answer> reply)`, and the owner sends the answer as an action.
 - Events wait in the channel when the owner is busy, 16 of them here; then the

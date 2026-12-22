@@ -193,6 +193,24 @@ func checkSample(t *testing.T, s *sample) {
 	}
 }
 
+// The wrapper skill names every wrapper library: one that nobody finds is
+// written again.
+func TestSkillsNameTheWrappers(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join(skillsDir, "kelp-wrappers", "SKILL.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob("../lib/Lib/*.kelp")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no wrapper libraries: %v", err)
+	}
+	for _, f := range files {
+		if module := "Lib." + strings.TrimSuffix(filepath.Base(f), ".kelp"); !strings.Contains(string(text), "`"+module+"`") {
+			t.Errorf("kelp-wrappers/SKILL.md does not mention `%s`", module)
+		}
+	}
+}
+
 // The library reference of the general skill names every module of the
 // standard library, and nothing a module does not have, so that it follows the
 // library as it grows.

@@ -19,8 +19,17 @@ application code never sees Go: it uses a wrapper with Kelp types and effects.
    that nobody writes it again. Ask before opening a pull request: it publishes
    the code.
 
-Look first in `lib/Lib/` of the Kelp repository: a module there is imported as
-`Lib.Name` and documented by `kelp doc Lib.Name`.
+These exist and ship with the compiler, imported as `Lib.Name` and documented by
+`kelp doc Lib.Name`:
+
+- Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
+- Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
+- Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
+  `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
+  `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Bip39` (keys
+  as words).
+
+They are also the best wrappers to learn from: `lib/Lib/` of the Kelp repository.
 
 ## Shape of a wrapper
 
@@ -218,14 +227,15 @@ Option<Bytes> decode(String text) {
 }
 ```
 
+- In a project, a library that is pure by nature still asks for `Go`. Call it once,
+  at the edge, into a type of your own; the rules after that are pure.
 - The reason is checked by people: `kelp doc --trusted` lists them all. Say why no
   one can see a change and nothing but the arguments counts. A false one gives
   wrong results, since pure calls are cached, shared and reordered.
 - The action may perform only `Go` and `Fail`, and returns Kelp values: copy with
   `Go.toBytes` or `Go.sliceToArray` before it ends.
 - Never declare what reads a clock, a file, the network or random numbers.
-- It exists only in `Lib`, so a wrapper in your own project keeps `Go` in its
-  signatures until it is sent to the Kelp repository.
+- It exists only in `Lib`.
 
 ## Where it goes
 

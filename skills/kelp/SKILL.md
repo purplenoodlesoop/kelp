@@ -51,6 +51,7 @@ repeat:
 kelp check                  # type-check the project; --json for one object per error
 kelp test                   # run every test; --filter Name
 kelp run Main.kelp -- a b   # build and run
+kelp build -o jobs Main.kelp   # only build, to run it as a process of its own
 kelp fmt .                  # the one layout; run it before you finish
 kelp doc Std.String         # signatures and documentation of a module (or your own)
 ```
@@ -238,15 +239,24 @@ tour[Test]() {
 - A step that is not last and is not a binding must return nothing. Discard a
   value with `_ = f()`. A block ends with an expression, so when the discarding
   binding would be last, write `()` after it.
-- Literals: `'a'` is a `Char`; strings escape `\n \t \r \" \\ \$ \u{1F600}`
-  and `"""` opens a multi-line string.
+- Literals: `'a'` is a `Char`; strings escape `\n \t \r \" \\ \$ \u{1F600}`.
+  The text between `"""` and `"""` starts on the line after the first and ends on
+  the line before the second, whose indentation is taken off every line.
 - `"${value}"` uses `Show`, except that a `String` goes in as it is. A `Char`
   therefore appears in quotes; `String.fromArray([c])` is its text.
 - `if` without `else` only when it returns nothing.
-- `_` is never a whole arm, in a handler either: `else -> ...`.
+- The last arm is `else -> ...`, or `else name -> ...` to use the value. `_` and
+  `else _` are errors, in a handler too.
 - `match` must cover every case. Guards (`if`) work on pattern arms; they do
   not count towards coverage.
 - No partial application or composition: write a lambda.
+- What you pass to `Functor.map`, `Array.filter`, `Foldable.fold` and the like may
+  have effects and fail; it runs on the items in order, and the first failure ends
+  it: `Functor.map(rows, parseRow)` where `parseRow` requires `Fail<BadRow>`.
+  `Traversable.traverse` is only for a function that returns an `Option` or
+  `Result`.
+- A lambda whose parameter's fields are read before anything says its type states
+  it: `(BadRow bad) -> "line ${bad.line}"`.
 - `Int` is 64-bit and wraps. `/` and `%` by zero crash; `Int.divide` returns an
   `Option`. Numbers never convert by themselves: `Float.fromInt(n)`.
 - A literal takes the type expected of it: `Int32 small = 5`, `Float x = 2`.
@@ -315,6 +325,9 @@ renaming[Test]() {
 - An effect operation is always written with its effect: `Users.find(id)`.
 - A `match` that handles an effect needs an arm for each of its operations.
 - `abort` is only valid in an operation arm, never inside a lambda.
+- An arm runs outside the `match` it is in: when it fails itself, the `Fail.raise`
+  arm beside it does not see that. Give the arm a function that handles its own
+  failures.
 - `State.get()`, `State.update(change)`, `State.modify((s) -> (result, new))`
   are all there is. There is no `State.set`.
 - Built in: `Go` (impure calls into Go) and `Async` (tasks), which have no
@@ -341,7 +354,7 @@ Int amount[Fail<Invalid>](String text) {
 
 type Refused(String reason)
 
-// `mapError` turns one layer's errors into the next layer's.
+// `mapError` turns one layer's errors into the next layer's, with a pure function.
 Int order[Fail<Refused>](String text) {
   mapError(
     () -> amount(text),
@@ -411,14 +424,12 @@ pricing[Test]() {
 }
 ```
 
-- Instance methods have no types and a block body. Superclasses and instance
+- Instance methods have no types and a block body, and commas between them.
+  Superclasses and instance
   contexts are requirements: `class Ord<a>[Eq<a>]`,
   `instance Show<Box<a>>[Show<a>]`.
 - One instance per class and type, in the module of the class or of the type.
-- Prelude classes: `Eq`, `Ord` (`compare`, `min`, `max`), `Show`, `Hash`,
-  `Num`, `Integral`, `Fractional` (`floor`, `round`, `squareRoot`, `power`),
-  `Bounded`, `Append`, `Empty`, `Functor`, `Applicative`, `Monad`,
-  `Foldable` (`fold`, `forEach`, `any`, `all`, `find`, `sum`), `Traversable`.
+- `references/library.md` lists the classes of the prelude and their methods.
 
 Maps and sets are `Std.Map`, `Std.Set`, `Std.SortedMap` and `Std.SortedSet`
 (`references/library.md`). Writing a class that is derived too:
@@ -430,8 +441,10 @@ A file is a module; `Shop/Cart.kelp` is `Shop.Cart`. Imports come first.
 Functions and constants are always written with their module
 (`Cart.total`); a list in parentheses brings only types, classes and effects
 into scope, and each one you name bare must be in it: `Instant` in a signature
-needs `import Std.Time (Clock, Instant)`. A listed type brings its variants;
-otherwise write `Shop.Cart`, `Lending.UnknownBook(...)`. `Std.Prelude` alone is
+needs `import Std.Time (Clock, Instant)`, and `instance ToJson<Id>` needs
+`import Std.Json (ToJson)`. A listed type brings its variants, so matching on
+`Paid` needs its type in the list; otherwise write `Shop.Cart`,
+`Lending.UnknownBook(...)`. `Std.Prelude` alone is
 imported for you.
 
 ```kelp shop/Shop/Cart.kelp
@@ -475,10 +488,9 @@ adds[Test]() {
 
 ## Tests
 
-A test is a top-level function with no parameters that requires `Test`. It may
-also require `Go` and `Async`; every other effect is handled inside it. Tests without `Go`
-are pure and cached. `references/testing.md` has properties, generators for your
-own types, controlling time and randomness, and benchmarks.
+A test is a top-level function with no parameters that requires `Test`, in the
+module or in `CartTests.kelp` beside it. It may also require `Go` and `Async`; every
+other effect is handled inside it. `references/testing.md` has more.
 
 ```kelp
 import Std.Array
@@ -486,8 +498,6 @@ import Std.Test
 
 reversingTwice[Test]() {
   Test.assertEqual([1, 2], Array.reverse([2, 1]))
-  Test.assertNotEqual(1, 2)
-  Test.assert(Array.isEmpty([]))
   // A property: tried on 100 generated values, a failing one is shrunk.
   Test.forAll((Array<Int> items) -> Test.assertEqual(items, Array.reverse(Array.reverse(items))))
 }

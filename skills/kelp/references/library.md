@@ -22,7 +22,9 @@ functions.
   `Foldable.fold`, `Foldable.forEach`, `Foldable.any`, `Foldable.all`,
   `Foldable.find`, `Foldable.sum`, `Traversable.traverse`, `Ord.compare`,
   `Ord.min`, `Ord.max`, `Show.show`, `Num.abs`, `Bounded.minimum`,
-  `Bounded.maximum`, `Empty.empty`, `Fractional.round`.
+  `Bounded.maximum`, `Empty.empty`, `Fractional.round`, `Fractional.floor`,
+  `Fractional.squareRoot`, `Fractional.power`, `Hash.hash`, `Applicative.pure`;
+  `Num`, `Integral`, `Append` (`++`) and `Eq` are behind the operators.
 
 There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 `Functor.map` and `Monad.flatMap`.
@@ -85,7 +87,8 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
   `Fail<FileError>`: `File.readBytes`, `File.writeBytes`, `File.read`, `File.write`,
   `File.replace` (never half written: for state that must not be lost),
   `File.append`, `File.list`, `File.info`, `File.createFolder`, `File.remove`,
-  `File.temporary`, `File.errorMessage`.
+  `File.temporary`, `File.errorMessage`. New files have the usual permissions;
+  setting others, renaming and streaming are for a wrapper over Go's `os`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()`, handled by
   `Time.runClock`; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
   `Time.hours`, `Time.toMilliseconds`, `Time.elapsed`, `Time.add`,

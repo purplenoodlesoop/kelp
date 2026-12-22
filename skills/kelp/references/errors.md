@@ -141,10 +141,18 @@ import Std.Time
 Int one = 1
 ```
 
+The notes of E0200 guess, and guess wrong when an import is what is missing.
+Before you follow one, check:
+
+- `Array is a type, not a module: write length`: `import Std.Array` is missing.
+- `Lines is not a module ... import Std.Lines` for a module of your own: `import
+  Lines`.
+- `unknown type Chan, did you mean Char`, `unknown type ToJson, did you mean Json`:
+  add the name to the list, `import Std.Chan (Chan)`.
+
 E0214, a name bound twice. Choose a new name.
 
-`the effect Test has no operation forAll`: add `import Std.Test`. A note that
-suggests `import Std.X` for a module of your own means `import X`.
+`the effect Test has no operation forAll`: add `import Std.Test`.
 
 ## Types
 
@@ -188,7 +196,12 @@ Bool same(Token a, Token b) {
 }
 ```
 
-E0305, ambiguous type: nothing says which type is meant. Bind it with a type.
+`expected Array<A>, found Array<Array<?a>>` at `Traversable.traverse`: the function
+does not return an `Option` or `Result`. For one with effects or `Fail`, use
+`Functor.map`.
+
+E0305, ambiguous type: nothing says which type is meant. Bind it with a type; give
+a lambda's parameter one, `(BadRow bad) -> bad.line`.
 
 ```kelp error=E0305
 Bool f() {
@@ -246,7 +259,10 @@ E0314: a field left out of a pattern or a value; in a pattern add `...`.
 
 E0400, an effect is used and not listed. Add it to the brackets of the
 function and of its callers, or handle it with a `match`. A call into Go needs
-`Go` unless the compiler proves the function pure.
+`Go` unless the compiler proves the function pure. In the function given to
+`mapError`, which is pure, nothing can be added: use `match try(...)`. In a
+handler's arm, let the function it calls handle the failure instead of adding
+`Fail` around the `match`.
 
 ```kelp error=E0400
 effect Log {

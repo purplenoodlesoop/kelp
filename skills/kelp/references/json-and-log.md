@@ -9,7 +9,48 @@ without fields is its name, one with fields is `{"Circle": {"radius": 1.0}}`.
 `Json.errorMessage` says where. `String id as "user_id"` sets the JSON name of
 a field. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
 Json.snakeCase))`. A shape not known in advance decodes to the `Json` tree.
-Opaque types need `ToJson` and `FromJson` instances.
+A variant whose field has no name holds it directly, `{"Running": 5}`. `Instant`,
+`Date`, `Set` and `Map` have their forms already; a map is an object when its
+keys are text or numbers, or a type of yours with a `JsonKey` instance.
+
+An opaque type needs instances, so that reading keeps its rule. The classes are in
+the import list:
+
+```kelp
+import Std.Json (FromJson, Json, JsonError, ToJson)
+import Std.String
+
+opaque type Name(String text)
+
+Option<Name> parse(String text) {
+  if String.isEmpty(text) { None } else { Some(Name(text)) }
+}
+
+instance ToJson<Name> {
+  toJson(name, options) { JsonString(name.text) }
+}
+
+instance FromJson<Name> {
+  fromJson(value, options) {
+    // The path is filled in by what surrounds the value.
+    refusal = JsonMismatch(path = "", message = "expected a name")
+    match value {
+      JsonString(text) -> orFail(parse(text), refusal),
+      else -> fail(refusal)
+    }
+  }
+}
+
+anEmptyNameIsRefused[Test]() {
+  Result<JsonError, Array<Name>> read = try(() -> Json.decode("[\"Ann\", \"\"]"))
+  Test.assertEqual("[1]: expected a name", match read {
+    Ok(_) -> "read",
+    Err(error) -> Json.errorMessage(error)
+  })
+}
+```
+
+## A record and a variant
 
 ```kelp
 import Std.Json (JsonError, JsonOptions)
