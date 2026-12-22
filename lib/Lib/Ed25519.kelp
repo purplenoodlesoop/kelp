@@ -51,3 +51,5 @@ Bool isSigned(PublicKey key, Bytes message, Bytes signature) {
     Ed25519.Verify(Go.fromBytes(key.bytes), Go.fromBytes(message), Go.fromBytes(signature))
   )
 }
+
+instance Eq<PublicKey>

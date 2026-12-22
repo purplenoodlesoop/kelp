@@ -133,3 +133,5 @@ Key _secret(Bytes shared) {
     None -> unreachable("ML-KEM-768 agrees 32 bytes")
   }
 }
+
+instance Eq<PublicKey>
