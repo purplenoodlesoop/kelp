@@ -21,8 +21,9 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 | Evaluation | Strict. Laziness only through an explicit `Lazy<a>` type |
 | Purity | All side effects appear in a function's effect row |
 | Effects | Algebraic effects with effect rows. Handlers are tail-resumptive or abort; no captured continuations |
-| Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types; declared records are distinct types, inline record types are row-polymorphic |
-| Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, result type first, named fields in parentheses, no semicolons or colons |
+| Types | Hindley-Milner inference, algebraic data types, type classes, higher-kinded types; a declared type is distinct, an anonymous record type is structural and row-polymorphic |
+| Data | One form for every product: a list of fields in parentheses, named or unnamed, with or without a type name in front (section 4, "Products") |
+| Syntax | C-family surface: braces, commas between members, newline-separated steps, type before name, result type first, data in parentheses, no semicolons or colons |
 | Type classes | Dictionary passing in development builds; automatic whole-program specialization in release builds |
 | Modules | One file is one module. Every top-level function states its types. A name that begins with `_` is private to its module; every other top-level name is visible |
 | Numbers | `Int` is 64-bit, `Int32` is 32-bit, `Float` is 64-bit |
@@ -87,7 +88,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 
 ### Braces, commas and newlines
 
-- Members are separated by commas: record fields,
+- Members are separated by commas: fields,
   variants, effect operations, class methods, instance methods, match arms,
   requirements, arguments. Newlines between members are insignificant. A
   trailing comma is accepted and removed by `kelp fmt`, whose canonical form
@@ -103,21 +104,18 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   `opaque type`, `effect`, `class`, `instance`, or one of these after
   requirement braces) begins a function or a constant, and so begins with a
   type (the result type, or a constant's type), with requirement braces, or
-  with the function's name. Braces in that position are told apart by their
-  members: requirement braces hold bare names, with or without type arguments
-  (`{ Go, Async }`, `{ Show<a> }`, a row variable `{ r }`), while an inline
-  record type holds `Type name` members (`{ String id, String name }`). In
-  that position `{}` is never a result type; a function-type result is
-  written in parentheses, `((Int) -> Int) adder(Int n)`; and writing `()` as a
-  result type is an error, since a function that returns nothing omits it.
+  with the function's name. Braces in that position are always requirements:
+  `{ Go, Async }`, `{ Show<a> }`, a row variable `{ r }`. A function-type
+  result is written in parentheses, `((Int) -> Int) adder(Int n)`; and
+  writing `()` as a result type is an error, since a function that returns
+  nothing omits it.
 - A parameter's name is on the same line as its type. An import does not
   wrap onto a second line. `else` is on the same line as the closing brace
   before it.
-- A block must end with an expression. So in expression position `{ x = 1 }`
-  and `{ x = 1, y }` are records, and `{ x = 1 \n f(x) }` is a block. `{ x }`
-  is a block; a one-field record is written `{ x = x }`. A
-  function body is always a block; to return a record literal from one, write
-  it in its own braces.
+- Braces never hold data. They enclose a block, the arms of a `match`, a list
+  of requirements, or the members of a `type`, `effect`, `class` or
+  `instance`. In expression position braces are a block, except after
+  `match e`, and a block must end with an expression.
 
 ## 3. Modules
 
@@ -154,7 +152,7 @@ hidden prelude name is reachable as `Prelude.name`.
 A top-level name that begins with `_` is private to its module; every other
 top-level name is visible to other modules. Declarations carry no `export`;
 the keyword appears only in the re-export form above. A visible type makes
-its variants visible, except for an opaque type (section 4). The underscore
+its variants and fields visible, except for an opaque type (section 4). The underscore
 applies to top-level names only: a leading `_` on a field, variant, effect
 operation or method does not make it private. Instances are always visible;
 an instance for a private type is usable only where the type is. A visible
@@ -184,10 +182,11 @@ methods stay untyped. Constants are `Type name = value`. A declaration has no
 trailing `-> Type`; `->` belongs to lambdas, match arms and function types.
 
 ```
-// Record type: a distinct type with these fields
+// A type with one product: named fields, or unnamed ones
 type User(String id, String name)
+type Email(String)
 
-// Variants: a new type
+// A type with several variants, each a product
 type Option<a> {
   Some(a),
   None
@@ -198,8 +197,9 @@ type Shape {
   Rect(Float width, Float height)
 }
 
-// Alias
+// Aliases: another name for the same type
 type UserId = String
+type Point = (Int x, Int y)
 
 // Constant
 Int answer = 42
@@ -216,7 +216,7 @@ User { UsersRepository, Fail<String> } rename(String id, String name) {
     Some(u) -> u,
     None -> fail("not found")
   }
-  updated = { ...user, name }
+  updated = User(...user, name)
   save(updated)
   updated
 }
@@ -249,14 +249,15 @@ instance Functor<Option> {
 }
 ```
 
-- A declared record lists its named fields in parentheses after its name,
-  like function parameters, and has no braces: `type User(String id, String
-  name)`. The braces of a `type` declaration list only variants: `type Shape
-  { Circle(Float radius), Rect(Float width, Float height) }`; a variant's
-  fields are in parentheses, all named or all positional (`Some(a)`, `None`),
-  and mixing named and positional fields in one variant is an error. A
-  declared record's fields are all named. Two types in one module cannot
-  share a variant name.
+- A `type` declaration lists variants in braces, and each variant is a name
+  with a product: `type Shape { Circle(Float radius), Rect(Float width, Float
+  height) }`. A variant without fields is written without parentheses,
+  `None`.
+- `type User(String id, String name)` is short for a type with one variant of
+  the same name, `type User { User(String id, String name) }`. The two mean
+  the same, and `kelp fmt` writes the short form.
+- Two types in one module cannot share a variant name; the short form
+  declares a variant like any other.
 - Requirements: the braces before a function, class or instance list what it
   needs from its context, effects and class constraints together, in any
   order: `{ UsersRepository, Show<a> }`. No braces means none: the function
@@ -279,51 +280,73 @@ instance Functor<Option> {
   mutually recursive. Constants may not depend on each other in a cycle.
   Constants are evaluated once, on first use.
 
-### Records
+### Products
 
-- A record declaration makes a distinct type: `User` and `Project` are
-  different types even with the same fields, and a declared record may have
-  its own instances. A record type written inline, `{ String id, String
-  name }`, is structural, and row polymorphism works over inline record
+A product is a list of fields in parentheses. There is one form for all of
+them, used to write the type, to build a value and to match one:
+
+| | Without a type name | With a type name |
+|---|---|---|
+| Unnamed fields | `("1", 42)` | `Email("a@b.c")` |
+| Named fields | `(id = "1", age = 42)` | `User(id = "1", age = 42)` |
+
+- The fields of a product are all named or all unnamed; mixing is an error.
+- Without a type name a product is anonymous: with unnamed fields it is a
+  tuple, with named fields an anonymous record, and `()` is the empty
+  product. One unnamed field in parentheses is grouping, not a product;
+  `(id = "1")` is a record with one field.
+- With a name in front it is a value of the declared type. Declared types are
+  distinct: `User` and `Project` are different types even with the same
+  fields, and each may have its own instances. Anonymous types are
+  structural: two with the same fields are the same type, whatever order
+  named fields are written in. Row polymorphism works over anonymous record
   types.
-- A declared record may refer to itself wherever a finite value is possible,
-  through an `Array`, an `Option` or any variant; a field that is directly
-  the record itself is an error. An inline record type cannot refer to
-  itself.
-- A declared record is built only by naming its fields, `User(id = "1",
-  name = "Ann")`, like a variant with named fields (section 6, "Records and
-  variants"). Inline records keep braces: the type `{ String id, String
-  name }` and the literal `{ id = "1", name = "Ann" }`, which always makes an
-  inline record.
-- A value of a declared record type may be passed where an inline record type
-  with those fields (or an open one, `{ String name | r }`) is expected; the
-  result is then of the inline type, not the declared one. The declared
-  type's name converts back, `User(rename(user))`, when the fields match
-  exactly; this cannot be confused with construction, which always names its
-  fields. A type error caused by a missing conversion offers it as a fix. A
-  brace literal where a declared record is expected is that same error; when
-  the literal writes its fields out, the fix offers the constructor form,
-  `User(id = "1", name = "Ann")`.
-- A function that takes an inline record type may be used where a function on
-  a declared record with those fields is expected, and the compiler inserts
+- A product always has the type it is written with: `User(...)` is a `User`
+  and `(...)` is anonymous. No product takes its type from what is expected
+  of it.
+- Named fields go by name and unnamed fields by position. Building and
+  matching are described in section 6 ("Building, updating and matching").
+- A function's parameter list has the same look but is not a value: `f(a, b)`
+  passes two arguments and `f((a, b))` passes one tuple.
+
+Declared and anonymous types meet in these ways:
+
+- A value of a type with one variant whose fields are named may be passed
+  where an anonymous record type with those fields (or an open one,
+  `(String name | r)`) is expected; the result is then of the anonymous
+  type, not the declared one. To go back, build the declared type from it:
+  `User(...plain)`. A type error caused by an anonymous record where a
+  declared type is expected offers that form as a fix, or the constructor
+  form when the record is written out.
+- A function that takes an anonymous record type may be used where a function
+  on a declared type with those fields is expected, and the compiler inserts
   the conversion; a local lambda such as `(u) -> u.name` takes its parameter
   type from its use.
-- A declared record prints, compares and derives in the order its fields are
-  declared; an inline record in order of field name.
-- External names: a field may state an external name, `type User(String id
-  as "user_id", String name)`, which derived instances use (section 8). The
-  external name is part of the record type, so two records that differ only in external names
-  are different types; a record literal takes its external names from the
-  inline record type expected of it. A field cannot be named like a keyword; name it
-  otherwise and give its external name, `String kind as "type"`.
+
+Further rules:
+
+- A declared type may refer to itself wherever a finite value is possible,
+  through an `Array`, an `Option` or any type with a variant that ends the
+  recursion; a type whose only variant directly holds the type itself is an
+  error. An anonymous type cannot refer to itself.
+- A declared type prints, compares and derives in the order its fields are
+  declared; an anonymous record in order of field name.
+- External names: a named field may state an external name, `type User(String
+  id as "user_id", String name)`, which derived instances use (section 8).
+  The external name is part of an anonymous record type, so two that differ
+  only in external names are different types; an anonymous record value takes
+  its external names from the anonymous record type expected of it. A field
+  cannot be named like a keyword; name it otherwise and give its external
+  name, `String kind as "type"`.
 
 ### Opaque types and aliases
 
-- `opaque type Email { Email(String) }` makes the type visible without its
-  variants, so only the declaring module can construct or match it. `opaque`
-  is written only as `opaque type` on a variant type. `opaque` may be
-  combined with a private name, `opaque type _Email { ... }`; the
-  combination is redundant, since a private type is not visible at all.
+- `opaque type Email(String)` makes the type visible without its variants and
+  fields, so only the declaring module can build it, match it or read its
+  fields. `opaque` is written only as `opaque type`, before either form of
+  declaration. `opaque` may be combined with a private name, `opaque type
+  _Email(String)`; the combination is redundant, since a private type is not
+  visible at all.
 - An alias may name a set of requirements, `type App = { UsersRepository,
   Fail<String>, Go }`, and be used inside requirement braces:
   `{ App, Show<a> }`. A requirement alias holds effects only and may take type parameters.
@@ -335,13 +358,13 @@ Type   ::= Name                       // Int, String, User
          | Name<Type, ...>            // Option<Int>
          | var                        // a
          | var<Type, ...>             // f<a>
+         | ()                         // the empty product, the unit type
          | (Type, Type, ...)          // tuple, two or more
+         | (Type name, ...)           // closed record, one or more
+         | (Type name, ... | var)     // open record
          | (Type)                     // grouping, as for a function-type result
-         | ()                         // the unit type
          | (Type, ...) -> Type        // function
          | { Req, ... } (Type, ...) -> Type   // function with stated requirements
-         | { Type name, ... }         // closed record
-         | { Type name, ... | var }   // open record
 Req    ::= Name | Name<Type, ...> | var
 ```
 
@@ -354,7 +377,9 @@ Req    ::= Name | Name<Type, ...> | var
 - Numeric and character types: `Int8`, `Int16`, `UInt8` (also `Byte`),
   `UInt16`, `UInt32`, `UInt64`, `Float32` and `Char`, alongside `Int`,
   `Int32` and `Float`, with no implicit conversions between them.
-- Functions take an argument list and are not curried.
+- Functions take an argument list and are not curried. A function type's
+  parameters have no names, so a function on one anonymous record is written
+  with the record's own parentheses: `((Int x, Int y)) -> Int`.
 - Effects of a function type: in a parameter position, a function type
   written without requirements is effect-polymorphic, and the enclosing
   function performs whatever the argument performs. Everywhere else, a
@@ -383,13 +408,13 @@ f(a, b)                                  // call
 user = find(id)                          // binding
 User admin = User(id = "1", name = "Ann")  // binding with a stated type
 (left, right) = pair                     // binding with an irrefutable pattern
-{ id, name } = user                      // destructuring a record; a declared one also as User(id, name) = user
+User(id, name) = user                    // matching a declared type; Email(text) = email
 if c { a } else { b }                    // else is required unless the type is ()
 match e { Some(x) -> x, None -> 0 }      // pattern matching, section 7 for effects
-{ id = "1", name }                       // record literal; `name` is short for `name = name`
-{ ...user, name = "Anna" }               // record update
-User(id = "1", name = "Ann")             // constructing a declared record: fields by name
-Circle(radius = 1.0)   Some(42)          // variants: named fields by name, unnamed by position
+User(id = "1", name)                     // building: named fields by name; `name` is short for `name = name`
+User(...user, name = "Anna")             // updating: the rest comes from `user`
+Some(42)   Email("a@b.c")                // unnamed fields by position
+(id = "1", name = "Ann")                 // anonymous record
 user.name                                // field access
 (a, b)   [1, 2, 3]                       // tuple, array
 x |> f(y)                                // same as f(x, y); x |> f is f(x)
@@ -414,31 +439,52 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   missing arguments, so `add(_, 1)` is `(x) -> add(x, 1)`. There is no
   composition operator and there are no operator sections.
 - `if` chains with `else if`.
-- Evaluation is left to right: arguments, operands, record fields, tuple and
-  array elements.
+- Evaluation is left to right: arguments, operands, the fields of a
+  product as written, and array elements.
 - Tail calls, to the function itself or among mutually recursive functions,
   never grow the stack. Other recursion is bounded by Go's stack.
 - `unreachable(message)` crashes (section 15) and has any type.
 
-### Records and variants
+### Building, updating and matching
 
-- A brace literal always makes an inline record; it never takes a declared
-  record type expected of it. A declared record is built only with its
-  constructor, `User(id = "1", name = "Ann")` (section 4).
-- A record update that keeps the same fields at the same types keeps the
-  declared type, so updating a `User` gives a `User`. Record update may add a
-  field, `{ ...user, age = 30 }`, when the record's fields are fully known;
-  an update that adds a field gives an inline record. Fields cannot be
-  removed.
-- A declared record or a variant is constructed by naming its fields: fields
-  declared with a name are given by name, `User(id = "1", name = "Ann")`,
-  `Circle(radius = 1.0)`, and unnamed ones stay positional, `Some(42)`.
-  There is no shorthand when constructing: `User(id, name)` does not mean
-  `User(id = id, name = name)`, so `User(plain)` is always the conversion of
-  section 4. Ordinary functions have no named arguments; naming is for
-  constructing a value from its fields only.
-- `value.field` reads a field of a declared record, of an inline record, or
-  of a type with a single variant whose fields are named.
+One form is used in both directions, and the type's declaration decides how
+fields are given:
+
+- **Unnamed fields** go by position: `Some(42)` builds, `Some(x)` matches.
+- **Named fields** go by name, in any order: `Rect(width = 2.0, height =
+  1.0)` builds, `Rect(width = w, height = h)` matches. A bare name stands for
+  the field of that name, so `User(id, name)` means `User(id = id, name =
+  name)` when building and when matching. Any other expression or pattern
+  without a name is an error, so `Rect(height, width)` cannot swap two values
+  and `Circle(r)` is an error naming the field `radius`.
+- An anonymous product has no declaration to look at, so there a field is
+  named only when its name is written: `(id, name)` is a tuple, and the record
+  is `(id = id, name = name)`.
+- **`...` stands for the rest.** When building, `...value` comes first and
+  supplies every field not given: `User(...user, name = "Anna")`. When
+  matching, a plain `...` comes last and skips every field not mentioned:
+  `User(id, ...)`, `Circle(...)`. Leaving out a field without `...` is an
+  error in both directions.
+
+Rules for `...value` when building:
+
+- The value is an anonymous record, or of a type with one variant whose
+  fields are named. Its fields are taken by name.
+- Building a declared type, every field of the value must be a field of that
+  type, and the fields it lacks must be given. So `User(...plain)` turns an
+  anonymous record into a `User`, and `Admin(...user, level = 3)` builds one
+  type from another.
+- Building an anonymous record, fields may be added, `(...user, age = 30)`,
+  when the value's fields are fully known. Fields cannot be removed.
+
+Further rules:
+
+- An anonymous record pattern matches anonymous records only; a declared type
+  is matched with its name.
+- Ordinary functions have no named arguments; naming is for the fields of a
+  product only.
+- `value.field` reads a named field of an anonymous record or of a type with
+  one variant.
 
 ### Operators
 
@@ -478,16 +524,10 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 
 ### Patterns and match
 
-- Patterns: `_`, variable, literal, variant `C(p, ...)`, tuple, record
-  `{ field, other = p }`. Record patterns match records with further fields.
-- In a pattern for named fields (a variant's or a declared record's), a pattern is
-  either positional or by name. Positional: one `_` per field, `Circle(_)`,
-  `Rect(_, _)`. By name: a name binds the field of that name, so
-  `Circle(radius)` binds `radius`, and fields not mentioned are ignored.
-  Mixing `_` with names in one pattern is an error. By name,
-  `field = pattern` renames or matches further, `Rect(width = w, height =
-  h)`. A declared record can be destructured both ways: `User(id, name) =
-  user` and `{ id, name } = user`.
+- Patterns: `_`, variable, literal, variant `C(p, ...)`, tuple `(p, q)`,
+  anonymous record `(field = p)`.
+- Fields are matched as they are built: named ones by name, unnamed ones by
+  position, and `...` for the rest ("Building, updating and matching" above).
 - Further patterns: `pattern as name` binds the whole value; `[]`, `[a, b]`
   and `[first, ...rest]` match arrays. Strings match only as literals. Float
   literals are not allowed in patterns.
@@ -497,7 +537,7 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   non-exhaustive is an error that names a missing case. An unreachable match
   arm is an error.
 - A match arm may have a guard, `Some(x) if x > 0 -> e`, and may list
-  alternatives that bind the same names, `Circle(_) | Rect(_, _) -> e`. A
+  alternatives that bind the same names, `Circle(...) | Rect(...) -> e`. A
   guarded arm does not count towards exhaustiveness. Guards are allowed on
   pattern arms only and must be pure. Alternatives may be nested, as in
   `Some(1 | 2)`, appear in match arms only, and each must bind the same names
@@ -611,7 +651,7 @@ outward to its `match`.
   requirements.
 - Coherence: at most one instance per class and type constructor, and an
   instance must be declared in the module of its class or of its type's
-  head constructor (no orphans). Instances cannot be declared for inline
+  head constructor (no orphans). Instances cannot be declared for anonymous
   record types. An instance for a Go type may be declared in any module; a
   program may contain at most one per class and type, checked when it is
   built.
@@ -629,18 +669,18 @@ compiler can view any type as a list of its parts, and a class author writes
 instances for those parts once. The views describe types, not declaration
 syntax:
 
-- a record type, declared or inline, is viewed as `Record<fields>`, with
-  fields built from `Field<label, t, rest>` and `NoFields`;
-- a variant type is viewed as `Variants<cases>`, with cases built from
-  `Case<label, fields, rest>` and `NoCases`; a variant's named fields appear
-  with their labels, and positional fields are labelled by position, `"0"`,
-  `"1"` and so on;
+- a product is viewed as `Record<fields>`, with fields built from
+  `Field<label, t, rest>` and `NoFields`: an anonymous record, a tuple, and a
+  type whose one variant has the type's own name (`type User(...)`);
+- any other declared type is viewed as `Variants<cases>`, with cases built
+  from `Case<label, fields, rest>` and `NoCases`;
+- a named field appears with its label, and an unnamed one is labelled by
+  position, `"0"`, `"1"` and so on;
 - `Known<label>` gives a field's or case's name as a string.
 
 When no instance is written for a type, instance resolution uses the
 instance for its view, so every fitting type has the instance automatically;
-a written instance, for a variant type or a declared record, takes
-precedence. A part with no
+a written instance, for a declared type, takes precedence. A part with no
 instance is a compile error naming the field or case. `Eq`, `Ord` and `Show`
 are ordinary standard-library instances written this way, and the same
 mechanism must suffice for JSON encoders and decoders and for database rows
@@ -648,9 +688,9 @@ and schemas. Release builds specialize derived instances into straight-line
 code per type.
 
 Labels are string literals in types, `Field<"id", String, rest>`. Fields
-come in the order given in section 4 ("Records"): declaration order for a
-declared record and name order for an inline one. Recursive types work. A
-variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, with positional
+come in the order given in section 4 ("Products"): declaration order for a
+declared type and name order for an anonymous record. Recursive types work. A
+variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, with unnamed
 fields as an array, and another encoding can be chosen per call.
 
 Names in derived instances: a derived encoder or schema takes a naming policy
@@ -667,9 +707,10 @@ handled deliberately.
 
 `Each<f, record>` is a built-in type operator giving the record type with the
 same fields, each field's type wrapped in `f`, so that `Each<Column, User>` is
-`{ Column<String> id, Column<String> name }`. It exists for typed database
+`(Column<String> id, Column<String> name)`. It exists for typed database
 columns and is not a general type-level language. It applies to closed
-records only, one level deep, and sees through aliases.
+records and to types with one variant whose fields are named, one level deep,
+and sees through aliases.
 
 ## 9. Go import
 
@@ -681,7 +722,7 @@ hand-written bindings.
 ```
 server = Http.Server(Addr = ":8080", Handler = mux)        // create a Go struct
 writer = Io.Writer(Write = (bytes) -> Bytes.length(bytes))  // implement a Go interface
-Go.update(server, { Addr = ":9090" })                      // server is a pointer: changed in place
+Go.update(server, (Addr = ":9090"))                        // server is a pointer: changed in place
 message = match err {                                      // type assertion
   Go.Ptr<Os.PathError> pathError -> pathError.Path,
   else -> "other"
@@ -706,7 +747,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 | `[]byte` | `Go.Bytes` |
 | `[]T`, `map[K]V` | `Go.Slice<T>`, `Go.Map<K, V>` (opaque) |
 | fixed-size arrays | `Go.Array<T>` (opaque) |
-| anonymous structs | ordinary Kelp records |
+| anonymous structs | anonymous records |
 | channels | `Chan<a>`; one-directional channels are `Chan.Receive<a>` and `Chan.Send<a>` |
 | `func(A) R` | `{ Go, Async, r } (A) -> R`: a Kelp function passed here is wrapped and may require further effects, which become requirements of the function that passes it (see "Functions passed to Go") |
 | `any` / `interface{}` | a parameter accepts any Kelp value of a primitive or Go type; a result is the opaque `Go.Any` |
@@ -777,12 +818,12 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   creating one with `Type(Field = value, ...)` gives a `Go.Ptr<Type>`;
   creating a struct that may be copied gives a value. The compiler decides which by the rule
   Go's own vet tool uses for copied locks.
-- A Go struct or interface is created the way a declared record is, by
+- A Go struct or interface is created the way a declared type is, by
   naming its fields after the type's name: `Http.Server(Addr = ":8080",
   Handler = mux)`, `Io.Writer(Write = (bytes) -> Bytes.length(bytes))`. For a
   struct the named fields are set (the rest are zero); for an interface one
   function is given per method.
-- `Go.update(value, { ... })` writes fields; the record is checked against
+- `Go.update(value, (Field = x, ...))` writes fields; the record is checked against
   the struct. There is no assignment in Kelp.
 - A match arm of the form `Type name` tests a Go value's dynamic type: a
   type-assertion arm is a type followed by a lower-case name, and several in
@@ -1146,7 +1187,7 @@ bugs; nothing is left to a final hardening pass.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Vertical slice (section 11) | Done |
-| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared records with their conversions, update typing and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, named fields in parentheses, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
+| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, one form for products, in parentheses, with `...` for the rest, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `finally` and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
@@ -1205,7 +1246,7 @@ Approved for now:
 - Local bindings are not generalized.
 - Top-level constants must be pure.
 - Functions are not curried.
-- Instances cannot be declared for inline record types; declare the record.
+- Instances cannot be declared for anonymous record types; declare the type.
 - Handlers have no state of their own; they use the `State` effect.
 - `assertEqual` compares and prints structurally.
 - Hand-written Go cannot call Kelp code; Kelp calls Go, not the reverse.
@@ -1244,9 +1285,14 @@ Approved for now:
 - A local binding's type annotation cannot introduce new type variables.
 - A match on numbers or strings always needs an `else` arm.
 
-Awaiting the owner's decision:
+Awaiting the owner's decision (recommendations in the last section of
+`doc/spec-consolidation.md`):
 
-- None.
+- Whether a type with a single unnamed field encodes to JSON as that field
+  alone.
+- Whether a Go struct held by value is updated as `P.T(...value, Field = x)`
+  instead of with `Go.update`.
+- Whether a constructor with named fields can be used as a function value.
 
 ## 15. Concurrency
 

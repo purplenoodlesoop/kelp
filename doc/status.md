@@ -1,6 +1,7 @@
 # Status
 
-Last updated 2026-12-20, when work was paused.
+Last updated 2026-12-22. Work has been paused since 2026-12-20; only the
+specification has changed since.
 
 ## Branches
 
@@ -18,7 +19,7 @@ done. In short:
 | # | Stage | State |
 |---|---|---|
 | 0 | Working compiler on small programs | Done |
-| 1 | 64-bit `Int`, distinct records, trailing commas, the syntax revision (result type first, `()`, fields in parentheses, `_` for private); then typed, unboxed code and the boxed emitter deleted | Typed emitter in progress on `wip`; the changes before it not started |
+| 1 | 64-bit `Int`, distinct records, trailing commas, the syntax revision (result type first, `()`, one form for products, `_` for private); then typed, unboxed code and the boxed emitter deleted | Typed emitter in progress on `wip`; the changes before it not started |
 | 2 | Language completeness: numeric types, `Char`, derivation, guards, new patterns, laziness, literals | Not started |
 | 3 | Standard library | Not started; module APIs must be drafted and approved first |
 | 4 | Complete Go interop | Purity analysis done on `main`; extensions begun on `wip`; the rest not started |
@@ -47,8 +48,8 @@ done. In short:
 1. The three decided changes that alter what is already built, before any
    more work on the typed emitter, because all three change what it
    generates: `Int` becomes 64-bit with `Int32` explicit; declared records
-   become distinct types, with `User(record)` to convert and functions on
-   inline record types usable where functions on declared records are
+   become distinct types, with `User(...record)` to convert and functions on
+   anonymous record types usable where functions on declared types are
    expected; trailing commas are accepted and removed by `kelp fmt`. The
    half-built typed emitter on `wip` assumes a 32-bit `Int`.
 2. Finish the typed emitter and delete the boxed one. Besides the design
@@ -132,6 +133,26 @@ part of it. Among them, a brace literal always makes an inline record and a
 declared record is built only with `User(id = "1", name = "Ann")`, which
 changes the earlier plan for distinct records: no literal converts on its
 own.
+
+A seventh round, on 2026-12-22, replaced the several ways of writing data with
+one, also unimplemented (`SPEC.md` section 4, "Products", and section 6,
+"Building, updating and matching"). Where it differs from the rounds above, it
+wins:
+
+- a product is a list of fields in parentheses, with or without a type name:
+  tuples, anonymous records `(id = "1")`, `User(id = "1")`, `Email("a")`;
+  braces no longer hold data;
+- `type User(...)` is short for one variant of the same name, so records and
+  newtypes are ordinary one-variant types; `opaque type Email(String)`;
+- named fields always go by name, unnamed ones by position, and a bare `name`
+  means `name = name` both when building and when matching;
+- `...` is the rest: `User(...user, name)` updates, `User(...plain)` converts,
+  `Circle(...)` skips fields in a pattern, and leaving fields out without it
+  is an error;
+- a product has the type it is written with, so an update names its type.
+
+Three questions it raised are open, at the end of
+`doc/spec-consolidation.md`.
 
 ## The spec was consolidated
 
