@@ -50,6 +50,13 @@ func forChildren(x core.Expr, fn func(core.Expr)) {
 		for _, a := range x.Args {
 			fn(a)
 		}
+	case *core.CaseView:
+		fn(x.Fields)
+	case *core.CaseSwitch:
+		fn(x.View)
+		for _, a := range x.Arms {
+			fn(a.Body)
+		}
 	case *core.Lambda:
 		fn(x.Body)
 	case *core.Block:
@@ -129,6 +136,10 @@ func (e *emitter) countUses() {
 		}
 	}
 	for _, in := range e.m.Instances {
+		if v := in.Derived; v != nil {
+			count(v.To)
+			count(v.From)
+		}
 		for _, mi := range in.Methods {
 			count(mi.Body)
 		}
@@ -162,6 +173,10 @@ func eachBound(x core.Expr, fn func(*core.Var)) {
 		case *core.Match:
 			for _, a := range x.Arms {
 				pat(a.Pat)
+			}
+		case *core.CaseSwitch:
+			for _, a := range x.Arms {
+				fn(a.Var)
 			}
 		case *core.Handle:
 			for _, hd := range x.Effects {

@@ -1,0 +1,35 @@
+Each needs a record type whose fields are known.
+-- Lib.kelp --
+opaque type Hidden(Int code)
+
+Int codes(Each<Array, Hidden> parts) {
+  Foldable.fold(parts.code, 0, (total, code) -> total + code)
+}
+-- Main.kelp --
+import Lib (Hidden)
+
+type Shape = Circle(Float radius) | Dot
+
+type Email(String)
+
+type Knot(Each<Option, Knot> parts)
+
+Int one(Each<Array, Shape> x) { 1 }
+
+Int two(Each<Array, Email> x) { 1 }
+
+Int three(Each<Array, a> x) { 1 }
+
+Int four(Each<Array, (Int, Int)> x) { 1 }
+
+Int five(Each<Array> x) { 1 }
+
+Int six(Each<Int, (Int id)> x) { 1 }
+
+Int seven(Each<Array, Hidden> x) { 1 }
+
+Int eight(Each<Array, Int> x) { 1 }
+
+Int nine(Each<Array, (Int id)> x) {
+  x.name
+}

@@ -68,20 +68,20 @@ func TestUnifyRecords(t *testing.T) {
 	x := s.Meta(KStar, 1)
 	// Structural: the order fields are written in does not matter.
 	mustUnify(t, s,
-		&Record{Fields: []Field{{"name", x}, {"id", String}}},
-		&Record{Fields: []Field{{"id", String}, {"name", Int}}})
+		&Record{Fields: []Field{{Label: "name", Type: x}, {Label: "id", Type: String}}},
+		&Record{Fields: []Field{{Label: "id", Type: String}, {Label: "name", Type: Int}}})
 	if got := TypeString(Zonk(x)); got != "Int" {
 		t.Errorf("x = %s", got)
 	}
-	id := &Record{Fields: []Field{{"id", String}}}
-	both := &Record{Fields: []Field{{"id", String}, {"name", String}}}
+	id := &Record{Fields: []Field{{Label: "id", Type: String}}}
+	both := &Record{Fields: []Field{{Label: "id", Type: String}, {Label: "name", Type: String}}}
 	if ue := mustFail(t, s, id, both, ExtraField); ue.Label != "name" {
 		t.Errorf("label %s", ue.Label)
 	}
 	if ue := mustFail(t, s, both, id, MissingField); ue.Label != "name" {
 		t.Errorf("label %s", ue.Label)
 	}
-	mustFail(t, s, both, &Record{Fields: []Field{{"id", String}, {"name", Int}}}, Mismatch)
+	mustFail(t, s, both, &Record{Fields: []Field{{Label: "id", Type: String}, {Label: "name", Type: Int}}}, Mismatch)
 	// A declared type is not the anonymous record with its fields.
 	user := &Con{Name: QName{"Main", "User"}, Kind: KStar}
 	mustFail(t, s, user, both, Mismatch)

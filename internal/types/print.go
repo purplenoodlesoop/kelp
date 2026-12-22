@@ -111,6 +111,10 @@ func (p *Printer) write(b *strings.Builder, t Type) {
 	case *Var:
 		p.writeVar(b, t)
 	case *Con:
+		if l, ok := t.Name.Label(); ok {
+			b.WriteString(strconv.Quote(l.Name))
+			return
+		}
 		if t.Name.IsGoExact() {
 			p.writeExact(b, t.Name, nil)
 			return

@@ -68,6 +68,16 @@ func (g *varGraph) erased() map[string][]bool {
 	return out
 }
 
+// viewParts are the parameters of the view types (SPEC.md section 8) that
+// hold what is nested in a view. They are erased as well: the Go type of a
+// view would otherwise repeat the types of all parts at every level.
+var viewParts = map[types.QName][]int{
+	types.ViewRecord:   {1},
+	types.ViewField:    {2},
+	types.ViewVariants: {1},
+	types.ViewCase:     {1, 2},
+}
+
 // erasedData decides the erased parameters of every known declared type.
 func (e *emitter) erasedData(names []types.QName) map[types.QName][]bool {
 	g := newVarGraph()
@@ -86,6 +96,11 @@ func (e *emitter) erasedData(names []types.QName) map[types.QName][]bool {
 	out := map[types.QName][]bool{}
 	for _, q := range names {
 		out[q] = byKey[q.String()]
+		for _, i := range viewParts[q] {
+			if i < len(out[q]) {
+				out[q][i] = true
+			}
+		}
 	}
 	return out
 }
@@ -176,6 +191,9 @@ func (e *emitter) eraseFuncs() {
 	}
 	for _, in := range e.m.Instances {
 		key := instKey(in.Info.ID)
+		if v := in.Derived; v != nil {
+			useDict(key, v.Dict)
+		}
 		for _, m := range in.Methods {
 			g.use(key, methodKey(in.Info.ID, m.Name), varTypes(in.Info.Vars))
 		}
