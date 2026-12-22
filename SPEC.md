@@ -607,7 +607,8 @@ Further rules:
   or `_` is not allowed as a whole arm. `match` must be exhaustive;
   non-exhaustive is an error that names a missing case. A case that would need
   a value of `Never` cannot happen and needs no arm, so a `Result<Never, a>`
-  is matched by `Ok(value)` alone. An unreachable match
+  is matched by `Ok(value)` alone. That is also what `try` gives when nothing in
+  its action can fail and nothing else says the type of the error. An unreachable match
   arm is an error.
 - A match arm may have a guard, `Some(x) if x > 0 -> e`, and may list
   alternatives that bind the same names, `Circle(...) | Rect(...) -> e`. A

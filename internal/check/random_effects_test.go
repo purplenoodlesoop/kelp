@@ -101,6 +101,11 @@ func (g *effectGen) step(d int, in reach) (step, value string, fails []string) {
 				return v + " = 1", v, nil // nothing around takes the others
 			}
 		}
+		if len(fs) == 0 && g.r.Intn(2) == 0 {
+			// Nothing can fail, and classes are asked for all the same.
+			ask := []string{"isString(\"${%s}\")", "ofBool(%s == Ok(1))", "ofBool(Ok(1) <= %s)", "Hash.hash(%s, 1)", "isString(Show.show((%s, [1.5])))"}[g.r.Intn(5)]
+			return fmt.Sprintf("%s = try(() -> {\n%s\n})", v, body), fmt.Sprintf(ask, v), nil
+		}
 		how := g.r.Intn(4)
 		if !only(fs, t) || len(fs) == 0 {
 			how %= 3
@@ -122,7 +127,7 @@ func (g *effectGen) program() string {
 	for _, t := range effectTypes {
 		fmt.Fprintf(&b, "Int is%s(%s _) {\n  1\n}\n\n%s same%s(%s value) {\n  value\n}\n\n", t, t, t, t, t)
 	}
-	b.WriteString("Int ofResult(Result<e, Int> _) {\n  1\n}\n\na block[r](a fn[r]() action) {\n  action()\n}\n\n")
+	b.WriteString("Int ofResult(Result<e, Int> _) {\n  1\n}\n\nInt ofBool(Bool _) {\n  1\n}\n\na block[r](a fn[r]() action) {\n  action()\n}\n\n")
 	for i := range 20 {
 		in := reach{}
 		var row []string

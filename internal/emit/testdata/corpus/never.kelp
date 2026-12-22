@@ -90,3 +90,16 @@ inLambdas[Test]() {
 Option<Never> nothing() {
   None
 }
+
+// Nothing in the action can fail, so the error is of the type Never, which has
+// the instances of every derived type.
+nothingFails[Test]() {
+  sure = try(() -> 1)
+  Test.assertEqual(Ok(1), sure)
+  Test.assertEqual("Ok(1)", "${sure}")
+  Test.assert(try(() -> 1) < Ok(2))
+  Test.assertEqual(Hash.hash(sure, 3), Hash.hash(try(() -> 1), 3))
+  Test.assertEqual("Ok(Ok(1))", "${try(() -> try(() -> 1))}")
+  Ok(one) = sure
+  Test.assertEqual(1, one)
+}
