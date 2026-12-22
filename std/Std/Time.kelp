@@ -100,7 +100,7 @@ instance Show<Duration> {
 }
 
 instance Hash<Duration> {
-  hash(value) { Hash.hash(value.nanoseconds) }
+  hash(value, seed) { Hash.hash(value.nanoseconds, seed) }
 }
 
 instance Eq<Instant> {
@@ -118,7 +118,7 @@ instance Show<Instant> {
 }
 
 instance Hash<Instant> {
-  hash(value) { Hash.hash((value.seconds, value.nanoseconds)) }
+  hash(value, seed) { Hash.hash((value.seconds, value.nanoseconds), seed) }
 }
 
 // Natives, in rt/duration.go. _scale multiplies, and gives the largest or the
