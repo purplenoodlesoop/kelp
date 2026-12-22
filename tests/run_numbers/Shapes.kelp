@@ -1,0 +1,21 @@
+// Number types, characters and a Go number type in another module's types.
+import go "time" as Time
+
+type Pixel(Byte red, Byte green, Byte blue, Float32 alpha)
+
+type Key = Letter(Char) | Code(UInt64)
+
+Time.Duration frame = Time.Second / 60
+
+a brighten[Num<a>, Ord<a>, Bounded<a>](a value, a by) {
+  if value > Bounded.maximum() - by { Bounded.maximum() } else { value + by }
+}
+
+String describe(Key key) {
+  match key {
+    Letter('\n') -> "newline",
+    Letter(c) -> "letter ${c}",
+    Code(18446744073709551615) -> "the last code",
+    Code(n) -> "code ${n}"
+  }
+}

@@ -1,0 +1,83 @@
+// Go's number types: named ones with arithmetic, comparison and literals, int
+// and uint inside containers, untyped constants, conversion by width.
+
+import Std.Go
+import go "time" as Time
+import go "math" as Math
+import go "math/bits" as Bits
+import go "strconv" as Strconv
+import go "io/fs" as Fs
+import go "fmt" as Fmt
+
+Time.Duration timeout = 5 * Time.Second
+
+a doubled[Num<a>](a x) {
+  x * 2
+}
+
+Array<a> sorted2[Ord<a>](a x, a y) {
+  if x < y { [x, y] } else { [y, x] }
+}
+
+durations[Go, Test]() {
+  Test.assertEqual("5s", timeout.String())
+  Test.assertEqual("1m30s", (Time.Minute + 30 * Time.Second).String())
+  Test.assert(Time.Second < Time.Minute && Time.Second == Time.Millisecond * 1000)
+  Test.assertEqual("3s", doubled(Time.Second * 3 / 2).String())
+  Test.assertEqual("1ns", (Time.Duration(7) % 2).String())
+  n = 250
+  Test.assertEqual("250ms", (Time.Duration(n) * Time.Millisecond).String())
+  Test.assertEqual("-1s", (-Time.Second).String())
+  ds = sorted2(Time.Hour, Time.Minute)
+  Test.assertEqual("1m0s", arrayGet(ds, 0).String())
+}
+
+// The underlying type is uint32.
+modes[Go, Test]() {
+  Fs.FileMode mode = 0o755
+  Test.assertEqual("-rwxr-xr-x", mode.String())
+  Test.assertEqual("-rwxr-xr--", (mode - 1).String())
+  Test.assert(Fs.ModeDir > mode)
+}
+
+containers[Go, Test]() {
+  xs = Go.sliceToArray(Go.arrayToInts([3, 1]))
+  Test.assertEqual(4, Go.intToInt64(arrayFold(xs, 0, (n, x) -> n + x)))
+  Test.assertEqual("[3, 1]", Show.show(xs))
+  Test.assert(arrayGet(xs, 0) > arrayGet(xs, 1))
+  Go.Int top = Bounded.maximum()
+  Test.assertEqual(Bounded.minimum(), top + 1)
+}
+
+untyped[Go, Test]() {
+  UInt64 all = Math.MaxUint64
+  Test.assertEqual(18446744073709551615, all)
+  Int8 small = Math.MaxInt8
+  Test.assertEqual(127, small)
+  Test.assertEqual(9223372036854775807, Math.MaxInt64)
+  Float32 pi = Math.Pi
+  Test.assertEqual("3.1415927", Show.show(pi))
+  Test.assertEqual(3.141592653589793, Math.Pi)
+  Float whole = Math.MaxInt8
+  Test.assertEqual(127.0, whole)
+}
+
+byWidth[Go, Test]() {
+  Test.assertEqual(3, Bits.OnesCount8(7))
+  Test.assertEqual(64, Bits.LeadingZeros64(0))
+  Test.assertEqual(2147483648, Bits.Reverse32(1))
+  Test.assertEqual("1.5", Strconv.FormatFloat(1.5, 102, -1, 64))
+  Test.assertEqual(1065353216, Math.Float32bits(1))
+  (hi, lo) = Bits.Mul64(Math.MaxUint64, 2)
+  Test.assertEqual((1, 18446744073709551614), (hi, lo))
+  Test.assertEqual(Ok(200), try(() -> Strconv.ParseUint("200", 10, 8)) |> quiet)
+  UInt16 port = 8080
+  Test.assertEqual("8080 uint16", Fmt.Sprintf("%d %T", port, port))
+}
+
+Result<String, UInt64> quiet(Result<Go.Error, UInt64> r) {
+  match r {
+    Ok(n) -> Ok(n),
+    Err(e) -> Err(Go.errorMessage(e))
+  }
+}

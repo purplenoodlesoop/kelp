@@ -4,7 +4,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -16,14 +15,15 @@ import (
 // division by zero panics, as in Go.
 
 // N_Std_Prelude_runState is the native State<s> handler: it runs action with
-// a cell and returns its result with the final value.
+// a cell and returns its result with the final value. state is the text of S
+// (see Push).
 //
 // Each operation is atomic because nothing else can run between its parts:
 // there are no tasks yet, and a function passed to Go cannot require State.
 // Once either exists, the cell must become an atomic pointer that update and
 // modify replace by compare-and-swap, running change again on a collision
 // (SPEC.md section 15, "State").
-func N_Std_Prelude_runState[S, A any](ctx *Ctx, initial S, action func(*Ctx) A) struct {
+func N_Std_Prelude_runState[S, A any](ctx *Ctx, state string, initial S, action func(*Ctx) A) struct {
 	F0 A
 	F1 S
 } {
@@ -40,7 +40,7 @@ func N_Std_Prelude_runState[S, A any](ctx *Ctx, initial S, action func(*Ctx) A) 
 			return r.F0
 		},
 	}
-	r := action(Push(ctx, "Std.Prelude.State", h))
+	r := action(Push(ctx, "Std.Prelude.State", state, h))
 	return struct {
 		F0 A
 		F1 S
@@ -116,14 +116,16 @@ func N_Std_Prelude__floatCmp(a, b float64) int64 {
 
 // showFloat renders the shortest representation that reads back as the
 // same Float, with ".0" added when it would otherwise look like an Int.
-func showFloat(f float64) string {
+func showFloat(f float64) string { return showFloatBits(f, 64) }
+
+func showFloatBits(f float64, bits int) string {
 	switch {
 	case math.IsInf(f, 1):
 		return "Infinity"
 	case math.IsInf(f, -1):
 		return "-Infinity"
 	}
-	s := strconv.FormatFloat(f, 'g', -1, 64)
+	s := strconv.FormatFloat(f, 'g', -1, bits)
 	if strings.ContainsAny(s, ".eIN") {
 		return s
 	}
@@ -135,8 +137,9 @@ func N_Std_Prelude__stringCmp(a, b string) int64     { return cmp(a, b) }
 func N_Std_Prelude__stringQuote(a string) string     { return Quote(a) }
 func N_Std_Prelude__stringAppend(a, b string) string { return a + b }
 
-// Quote renders s as a Kelp string literal: \" \\ \n \t are escaped,
-// other non-printable characters and invalid bytes become \u{...}.
+// Quote renders s as a Kelp string literal: characters that cannot stand in
+// one are escaped, and so are "${", which would begin an interpolation, and
+// invalid bytes.
 func Quote(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
@@ -145,18 +148,12 @@ func Quote(s string) string {
 		switch {
 		case r == '"':
 			b.WriteString(`\"`)
-		case r == '\\':
-			b.WriteString(`\\`)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\t':
-			b.WriteString(`\t`)
+		case r == '$' && strings.HasPrefix(s[i:], "${"):
+			b.WriteString(`\$`)
 		case r == utf8.RuneError && n == 1:
 			b.WriteString(`\u{` + strconv.FormatUint(uint64(s[i]), 16) + `}`)
-		case unicode.IsPrint(r):
-			b.WriteRune(r)
 		default:
-			b.WriteString(`\u{` + strconv.FormatUint(uint64(r), 16) + `}`)
+			b.WriteString(escape(r))
 		}
 		i += n
 	}

@@ -37,6 +37,10 @@ const (
 	gtSmall // Int32
 	gtUser  // a declared product
 	gtNest  // a type that holds itself at a larger type
+	gtInt8
+	gtByte
+	gtUInt64
+	gtChar
 	numGt
 )
 
@@ -89,7 +93,7 @@ func lit(t gtype, v any) string {
 		}
 		return "False"
 	case gtStr:
-		return strconv.Quote(v.(string))
+		return strings.ReplaceAll(strconv.Quote(v.(string)), "${", "\\${")
 	case gtPair:
 		p := v.(pairV)
 		return "(" + lit(gtInt, p.a) + ", " + lit(gtStr, p.b) + ")"
@@ -130,6 +134,14 @@ func lit(t gtype, v any) string {
 		return "[" + strings.Join(parts, ", ") + "]"
 	case gtSmall:
 		return "toSmall(" + lit(gtInt, int64(v.(smallV))) + ")"
+	case gtInt8:
+		return "toInt8(" + lit(gtInt, int64(v.(int8))) + ")"
+	case gtByte:
+		return "toByte(" + strconv.Itoa(int(v.(uint8))) + ")"
+	case gtUInt64:
+		return "toUInt64(" + strconv.FormatUint(v.(uint64), 10) + ")"
+	case gtChar:
+		return charLits[v.(rune)]
 	case gtUser:
 		p := v.(pairV)
 		return "User(name = " + lit(gtStr, p.b) + ", age = " + lit(gtInt, p.a) + ")"
@@ -147,6 +159,11 @@ func lit(t gtype, v any) string {
 	}
 	panic("bad type")
 }
+
+// charLits are the characters the programs use, as Kelp writes them.
+var charLits = map[rune]string{'a': "'a'", 'z': "'z'", '(': "'('", '"': `'"'`, '\'': `'\''`, '\\': `'\\'`, '{': "'{'", 'é': "'é'", '\n': `'\n'`, '😀': "'😀'"}
+
+var chars = []rune{'a', 'z', '(', '"', '\'', '\\', '{', 'é', '\n', '😀'}
 
 // smallV is an Int32 value.
 type smallV int32
@@ -170,6 +187,14 @@ func (g *gen) randValue(t gtype) any {
 		return pairV{g.small(), g.word()}
 	case gtSmall:
 		return smallV(g.r.Int31() - 1<<30)
+	case gtInt8:
+		return int8(g.r.Intn(256) - 128)
+	case gtByte:
+		return uint8(g.r.Intn(256))
+	case gtUInt64:
+		return g.r.Uint64()
+	case gtChar:
+		return chars[g.r.Intn(len(chars))]
 	case gtNest:
 		n := nestV{deep: g.r.Intn(3)}
 		for range 1 << n.deep {
@@ -229,7 +254,15 @@ func (g *gen) expr(t gtype, depth int) (string, any) {
 	case gtBool:
 		return g.boolExpr(d)
 	case gtStr:
-		switch g.r.Intn(3) {
+		switch g.r.Intn(4) {
+		case 2:
+			// A String goes in as it is, the rest through Show.
+			a, av := g.expr(gtStr, d)
+			b, bv := g.expr(gtInt, d)
+			c, cv := g.expr(gtUInt64, d)
+			e, ev := g.expr(gtInt8, d)
+			return "\"<${" + a + "}, ${" + b + "} \\${ ${" + c + "}${" + e + "}>\"",
+				fmt.Sprintf("<%s, %d ${ %d%d>", av, bv, cv, ev)
 		case 0:
 			a, av := g.expr(gtStr, d)
 			b, bv := g.expr(gtStr, d)
@@ -322,6 +355,32 @@ func (g *gen) expr(t gtype, depth int) (string, any) {
 			return "(" + a + " * " + b + ")", x * y
 		}
 		return "dbl(" + a + ")", x * 2
+	case gtInt8:
+		a, av := g.expr(gtInt8, d)
+		b, bv := g.expr(gtInt8, d)
+		op, v := arith(g.r.Intn(5), av.(int8), bv.(int8))
+		return op(a, b), v
+	case gtByte:
+		a, av := g.expr(gtByte, d)
+		b, bv := g.expr(gtByte, d)
+		op, v := arith(g.r.Intn(5), av.(uint8), bv.(uint8))
+		return op(a, b), v
+	case gtUInt64:
+		a, av := g.expr(gtUInt64, d)
+		b, bv := g.expr(gtUInt64, d)
+		op, v := arith(g.r.Intn(5), av.(uint64), bv.(uint64))
+		return op(a, b), v
+	case gtChar:
+		a, av := g.expr(gtChar, d)
+		b, bv := g.expr(gtChar, d)
+		if g.r.Intn(2) == 0 {
+			return "later(" + a + ", " + b + ")", max(av.(rune), bv.(rune))
+		}
+		v := bv.(rune)
+		if av.(rune) == '(' {
+			v = 'a'
+		}
+		return "match " + a + " {\n  '(' -> 'a',\n  else -> " + b + "\n}", v
 	case gtUser:
 		if g.r.Intn(2) == 0 {
 			u, uv := g.expr(gtUser, d)
@@ -343,6 +402,33 @@ func (g *gen) expr(t gtype, depth int) (string, any) {
 	}
 	v := g.randValue(t)
 	return lit(t, v), v
+}
+
+// arith picks an operation on a number type and computes it with Go's
+// arithmetic of the same width. Division by zero gives the other operand.
+func arith[T int8 | uint8 | uint64](n int, x, y T) (func(a, b string) string, T) {
+	bin := func(op string) func(a, b string) string {
+		return func(a, b string) string { return "(" + a + " " + op + " " + b + ")" }
+	}
+	switch n {
+	case 0:
+		return bin("+"), x + y
+	case 1:
+		return bin("-"), x - y
+	case 2:
+		return bin("*"), x * y
+	case 3:
+		v := x
+		if y != 0 {
+			v = x / y
+		}
+		return func(a, b string) string { return "divided(" + a + ", " + b + ")" }, v
+	}
+	v := x
+	if y != 0 {
+		v = x % y
+	}
+	return func(a, b string) string { return "left(" + a + ", " + b + ")" }, v
 }
 
 func (g *gen) intExpr(d int) (string, any) {
@@ -620,6 +706,30 @@ Array<Int> noInts() {
 // The value of a literal that fits, through Int.
 Int32 toSmall(Int n) {
   Num.fromInt(n)
+}
+
+Int8 toInt8(Int n) {
+  Num.fromInt(n)
+}
+
+Byte toByte(Byte n) {
+  n
+}
+
+UInt64 toUInt64(UInt64 n) {
+  n
+}
+
+a divided[Integral<a>, Eq<a>](a x, a y) {
+  if y == 0 { x } else { x / y }
+}
+
+a left[Integral<a>, Eq<a>](a x, a y) {
+  if y == 0 { x } else { x % y }
+}
+
+Char later(Char a, Char b) {
+  if a < b { b } else { a }
 }
 
 User fromPlain((Int a, String b) p) {

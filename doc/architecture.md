@@ -412,8 +412,9 @@ called by `rt` with the context it was given.
 ### Canonical names
 
 - Every top-level entity has a `types.QName{Module, Name}`. Built-in types
-  belong to `Std.Prelude` (`Int Int32 Float String Bool () Never Array`) and
-  `Std.Go` (`Error Ptr Bytes Slice Map Any Int`), are listed in
+  belong to `Std.Prelude` (`Int Int8 Int16 Int32 UInt8 UInt16
+  UInt32 UInt64 Float Float32 Char String Bool () Never Array`) and
+  `Std.Go` (`Error Ptr Bytes Slice Map Any Int UInt`), are listed in
   `types.Builtins`, and are put into those modules' scopes and interfaces by
   the checker, so the normal import rules make them visible (`Go.Ptr` after
   `import Std.Go`).
@@ -483,7 +484,8 @@ emitter differs from it, `decisions-emit.md`.
 - Its Go function has a type parameter for each type variable of kind `*`,
   and parameters in this order: a pointer to a handler for each effect of its
   row, in row order, leaving out `Go` and `Async`; a `*rt.Ctx` if the row has
-  a variable; its dictionaries; its Kelp parameters. The signature follows
+  a variable; its dictionaries; a string for each type variable whose identity
+  effects need (`decisions-emit.md`, "Representation"); its Kelp parameters. The signature follows
   from the scheme alone, so importers need nothing else.
 - A function value is a Go function of its Kelp parameters, with a `*rt.Ctx`
   first when its type has an effect with a handler or a row variable.
@@ -521,7 +523,8 @@ emitter differs from it, `decisions-emit.md`.
 - Operators are methods (`types.Operators`): `+ - * /` and unary minus to
   `Num.add sub mul div negate`, `%` to `Integral.mod`, `== !=` to `Eq.eq neq`, `< <= > >=` to
   `Ord.lt le gt ge`, `++` to `Append.append`. An integer literal at a type
-  variable with `Num` becomes `Num.fromInt` applied to an `Int` literal;
+  variable with `Num` becomes `Num.fromInt` applied to an `Int` literal, a
+  float literal `Fractional.fromFloat` applied to a `Float` one;
   at a known type it is a `core.Lit`. `&& || !` are `core.BoolOp`.
 
 ### Effects at runtime
@@ -533,8 +536,8 @@ emitter differs from it, `decisions-emit.md`.
   match is written, and the value of the arm is the value of the `Perform`.
 - `rt.Ctx` is an immutable linked list of handlers, for function values and
   row variables. A handler is found there by `core.EffectKey(QName)`, the
-  effect's canonical QName string (`"Main.Users"`), and its Go type, which
-  carries the type arguments.
+  effect's canonical QName string (`"Main.Users"`), and the text of its type
+  arguments, which is equal exactly for equal Kelp types.
 - `Handle.ID` is unique within a module. `Abort{Handle: id}` occurs only
   lexically inside that handle's clauses; `rt.Abort` panics with the match's
   `rt.Frame` and `rt.Handle` recovers only its own frame's aborts.
@@ -554,6 +557,9 @@ writes exactly:
 | `ConvNone`, `ConvAssert` | either | `x`: the value has the Go type already |
 | `ConvIntToGo` | Kelp to Go | `int(x)` |
 | `ConvIntFromGo` | Go to Kelp | `int64(r)` |
+| `ConvUIntToGo`, `ConvUIntFromGo` | each way | `uint(x)`, `uint64(r)` |
+| `ConvCharToGo` | Kelp to Go | `int32(x)` |
+| `ConvCharFromGo` | Go to Kelp | `rt.ToChar(r, name)`, which crashes when the rune is no character |
 | `ConvWrapKelpFunc` | Kelp to Go | `x` when both function types are the same Go type and nothing needs checking; otherwise `func(p1 P1, ...) R { ... }`, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
 | `ConvWrapGoFunc` | Go to Kelp | the same the other way |
 

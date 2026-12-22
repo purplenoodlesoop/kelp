@@ -803,8 +803,7 @@ func (c *checker) lookupSelected(sel *syntax.Select) (ent *valueEnt, ok bool) {
 
 // laterTypes are the built-in types of SPEC.md that belong to later stages.
 var laterTypes = map[string]bool{
-	"Int8": true, "Int16": true, "UInt8": true, "Byte": true, "UInt16": true, "UInt32": true, "UInt64": true,
-	"Float32": true, "Char": true, "Lazy": true, "Each": true, "Record": true, "Field": true, "NoFields": true,
+	"Lazy": true, "Each": true, "Record": true, "Field": true, "NoFields": true,
 	"Variants": true, "Case": true, "NoCases": true, "Known": true,
 }
 

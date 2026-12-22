@@ -15,7 +15,10 @@ type Variant interface {
 	KelpVariant() (name string, labels []string, fields []any)
 }
 
-var variantType = reflect.TypeOf((*Variant)(nil)).Elem()
+var (
+	variantType = reflect.TypeFor[Variant]()
+	charType    = reflect.TypeFor[Char]()
+)
 
 // kind classifies a Kelp record or tuple, an unnamed struct whose field
 // names follow the emitter's convention.
@@ -147,13 +150,20 @@ func show(b *strings.Builder, v reflect.Value) {
 		}
 		return
 	}
+	if t == charType {
+		b.WriteString(QuoteChar(Char(v.Int())))
+		return
+	}
 	if t.PkgPath() == "" {
 		switch t.Kind() {
-		case reflect.Int32, reflect.Int64:
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 			b.WriteString(strconv.FormatInt(v.Int(), 10))
 			return
-		case reflect.Float64:
-			b.WriteString(showFloat(v.Float()))
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+			b.WriteString(strconv.FormatUint(v.Uint(), 10))
+			return
+		case reflect.Float32, reflect.Float64:
+			b.WriteString(showFloatBits(v.Float(), t.Bits()))
 			return
 		case reflect.String:
 			b.WriteString(Quote(v.String()))

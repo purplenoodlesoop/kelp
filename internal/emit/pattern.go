@@ -30,7 +30,173 @@ func (f *tfn) bindPat(b *block, p core.Pattern, subj gexpr) {
 	case *core.PAs:
 		f.bindPat(b, p.Pat, subj)
 	case *core.PCtor:
+<<<<<<< HEAD
 		if c := f.ctorTest(p.Data, p.Tag, subj.code); c != "" {
+||||||| 57baf52
+		if d := e.dataOf(p.Data); len(d.Ctors) != 1 {
+			return false
+		}
+		for _, x := range p.Args {
+			if !e.irrefutable(x) {
+				return false
+			}
+		}
+		return true
+	case *core.PTuple:
+		for _, x := range p.Elems {
+			if !e.irrefutable(x) {
+				return false
+			}
+		}
+		return true
+	case *core.PRecord:
+		for _, x := range p.Fields {
+			if !e.irrefutable(x.Pat) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// pat emits code testing subj against p and binding its variables, then
+// calls inner to emit the code that runs on a match. When sure is set the
+// pattern is known to match.
+func (f *tfn) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(*block)) {
+	e := f.e
+	test := func(c string) {
+		if sure || c == "" {
+			inner(b)
+			return
+		}
+		ib := &block{}
+		inner(ib)
+		b.add("if " + cond(c) + " {\n" + ib.String() + "\n}")
+	}
+	if _, isVar := p.(*core.PVar); !isVar && !e.trivial(p) && strings.Contains(subj.code, "(") {
+		// A converted value that may be looked at more than once.
+		t := e.temp()
+		b.add(t+" := "+subj.code, "_ = "+t)
+		subj = pure(t)
+	}
+	switch p := p.(type) {
+	case *core.PWild:
+		inner(b)
+	case *core.PVar:
+		if e.used[p.Var] {
+			b.add(e.local(p.Var) + " := " + subj.code)
+		}
+		inner(b)
+	case *core.PLit:
+		if p.Lit == nil {
+			e.fail("literal pattern without literal")
+		}
+		switch l := p.Lit; l.Kind {
+		case core.LitUnit:
+			inner(b)
+		case core.LitBool:
+			if l.Bool {
+				test(subj.code)
+			} else {
+				test("!" + paren(subj.code))
+			}
+		case core.LitInt, core.LitInt32:
+			test(paren(subj.code) + " == " + strconv.FormatInt(l.Int, 10))
+		case core.LitString:
+			test(paren(subj.code) + " == " + quote(l.Str))
+		default:
+			e.fail("unknown literal pattern kind %d", l.Kind)
+		}
+	case *core.PCtor:
+		subs := f.ctorFields(p, subj)
+		c := f.ctorTest(p, subj.code)
+		if c != "" && sure {
+=======
+		if d := e.dataOf(p.Data); len(d.Ctors) != 1 {
+			return false
+		}
+		for _, x := range p.Args {
+			if !e.irrefutable(x) {
+				return false
+			}
+		}
+		return true
+	case *core.PTuple:
+		for _, x := range p.Elems {
+			if !e.irrefutable(x) {
+				return false
+			}
+		}
+		return true
+	case *core.PRecord:
+		for _, x := range p.Fields {
+			if !e.irrefutable(x.Pat) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// pat emits code testing subj against p and binding its variables, then
+// calls inner to emit the code that runs on a match. When sure is set the
+// pattern is known to match.
+func (f *tfn) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(*block)) {
+	e := f.e
+	test := func(c string) {
+		if sure || c == "" {
+			inner(b)
+			return
+		}
+		ib := &block{}
+		inner(ib)
+		b.add("if " + cond(c) + " {\n" + ib.String() + "\n}")
+	}
+	if _, isVar := p.(*core.PVar); !isVar && !e.trivial(p) && strings.Contains(subj.code, "(") {
+		// A converted value that may be looked at more than once.
+		t := e.temp()
+		b.add(t+" := "+subj.code, "_ = "+t)
+		subj = pure(t)
+	}
+	switch p := p.(type) {
+	case *core.PWild:
+		inner(b)
+	case *core.PVar:
+		if e.used[p.Var] {
+			b.add(e.local(p.Var) + " := " + subj.code)
+		}
+		inner(b)
+	case *core.PLit:
+		if p.Lit == nil {
+			e.fail("literal pattern without literal")
+		}
+		switch l := p.Lit; l.Kind {
+		case core.LitUnit:
+			inner(b)
+		case core.LitBool:
+			if l.Bool {
+				test(subj.code)
+			} else {
+				test("!" + paren(subj.code))
+			}
+		case core.LitInt, core.LitInt32:
+			test(paren(subj.code) + " == " + strconv.FormatInt(l.Int, 10))
+		case core.LitNumber:
+			test(paren(subj.code) + " == " + numberText(l))
+		case core.LitChar:
+			test(paren(subj.code) + " == " + charText(l))
+		case core.LitString:
+			test(paren(subj.code) + " == " + quote(l.Str))
+		default:
+			e.fail("unknown literal pattern kind %d", l.Kind)
+		}
+	case *core.PCtor:
+		subs := f.ctorFields(p, subj)
+		c := f.ctorTest(p, subj.code)
+		if c != "" && sure {
+>>>>>>> s2-types
 			// The other variants would need a value of Never.
 			b.add("if !(" + c + ") {\n" + f.unreachable(core.SpanOf(p)) + "\n}")
 		}
