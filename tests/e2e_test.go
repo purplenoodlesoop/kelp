@@ -11,6 +11,8 @@
 //	  "command": "check" | "build" | "run" | "test",
 //	  "args": ["Main.kelp"],             // default: Main.kelp for build/run, "." otherwise
 //	  "serve": {...},                  // optional, after build: start the binary
+//	  "stdin": "...",                  // optional, run: the program's standard input
+//	  "env": {"NAME": "value"},        // optional, run: added to its environment
 //	  "want": {
 //	    "exit": 0,
 //	    "stdout": "...",               // run: the program's exact stdout
@@ -38,6 +40,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -108,6 +111,9 @@ type testCase struct {
 	Checked []string `json:"checked,omitempty"`
 	Want    want     `json:"want"`
 	Steps   []step   `json:"steps,omitempty"`
+
+	Stdin *string           `json:"stdin,omitempty"`
+	Env   map[string]string `json:"env,omitempty"`
 }
 
 func TestEndToEnd(t *testing.T) {
@@ -316,7 +322,12 @@ func run(t *testing.T, proj string, c *testCase, command string, args, checked [
 			serveAndProbe(t, proj, c.Serve)
 		}
 	case "run":
-		r := line(proj, append(flags, args...)...)
+		var r result
+		if c.Stdin == nil && c.Env == nil {
+			r = line(proj, append(flags, args...)...)
+		} else {
+			r = buildAndExec(t, proj, c, args)
+		}
 		outputs = append(outputs, r.stdout, r.stderr)
 		g.Exit = r.exit
 		g.Stdout, g.Stderr = &r.stdout, &r.stderr
@@ -444,6 +455,37 @@ func checkedModules(timings string) []string {
 		}
 	}
 	return nil
+}
+
+// buildAndExec is "run" for a case that states the program's input or
+// environment, which driver.Main takes from the test process: it builds the
+// program and starts the binary. args are those of "run": the main file, then
+// the program's after "--".
+func buildAndExec(t *testing.T, proj string, c *testCase, args []string) result {
+	t.Helper()
+	var programArgs []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, programArgs = args[:i], args[i+1:]
+	}
+	if r := line(proj, append([]string{"build"}, args...)...); r.exit != 0 {
+		return r
+	}
+	cmd := exec.Command(filepath.Join(proj, "main"), programArgs...)
+	cmd.Dir = proj
+	cmd.Env = os.Environ()
+	for name, value := range c.Env {
+		cmd.Env = append(cmd.Env, name+"="+value)
+	}
+	if c.Stdin != nil {
+		cmd.Stdin = strings.NewReader(*c.Stdin)
+	}
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	var exit *exec.ExitError
+	if err := cmd.Run(); err != nil && !errors.As(err, &exit) {
+		t.Fatal(err)
+	}
+	return result{cmd.ProcessState.ExitCode(), out.String(), errb.String()}
 }
 
 func serveAndProbe(t *testing.T, proj string, s *serve) {
