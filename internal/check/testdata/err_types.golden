@@ -97,4 +97,5 @@ Main.kelp:112:29: error[E0200]: Int is not a module, an effect or a class in sco
 Main.kelp:114:33: error[E0200]: Array is not a module, an effect or a class in scope
 114 | Option<Int> alsoWithoutImport = Array.get([1], 0)
     |                                 ^~~~~
-    note: Array is a type, not a module: write get
+    note: Array is a type; the functions of the module Std.Array need `import Std.Array`
+    fix: add import Std.Array

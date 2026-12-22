@@ -953,3 +953,14 @@ around `Chan.receive` can drop a message that arrives as the time runs out.
 JSON, so that a configuration's type holds them directly and a mistake is reported
 with its place, `hub.address: expected an IP address`. Private and shared keys have
 no JSON.
+## Three gaps in the library, 2026-12-22
+
+1. `Time.year`, `Time.month` and `Time.day` give the parts of a `Date`.
+2. `Array.Descending` is a key that sorts from the largest to the smallest. It is
+   a type and not a second function for sorting, so that it works for a part of a
+   tuple, for `minimum` and `maximum` and for the keys of a `SortedMap`.
+3. `Time.formatIn(instant, zone)` writes an instant as RFC 3339 with the zone's
+   distance from UTC, named as `dateIn` is. `Time.parse` reads the same instant
+   back; a distance with seconds, as before standard time, is cut to minutes.
+>>=======
+>>>>>>> origin/s2-service
