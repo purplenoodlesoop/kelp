@@ -1,8 +1,19 @@
 /// 16-bit signed integers.
 
+import Std.Int
+
 /// `None` when the value does not fit.
 Option<Int16> fromInt(Int value) {
   if value >= -32768 && value <= 32767 { Some(Num.fromInt(value)) } else { None }
+}
+
+/// The same number, which always fits.
+Int16 fromInt8(Int8 value) {
+  Num.fromInt(Int.fromInt8(value))
+}
+
+Int16 fromUInt8(UInt8 value) {
+  Num.fromInt(Int.fromUInt8(value))
 }
 
 /// Division toward zero, `None` when the divisor is zero.

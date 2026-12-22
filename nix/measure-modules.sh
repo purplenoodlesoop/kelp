@@ -18,12 +18,24 @@ kelp -C "$work/src" fmt . >/dev/null
 stamp=$(date +%s)
 for f in "$work"/src/L*/*.kelp; do printf '\nInt stamp = %s\n' "$stamp" >>"$f"; done
 
+# The processor time that the whole machine has spent, in seconds, where the
+# kernel tells: Nix builds in processes that are not ours.
+spent() {
+  if [ -r /proc/stat ]; then
+    awk '/^cpu / { printf "%.2f", ($2 + $3 + $4 + $7 + $8) / 100 }' /proc/stat
+  else
+    echo 0
+  fi
+}
+# seconds <command>: "<time> | <processor time>"
 seconds() {
-  local start end
+  local start end before after
+  before=$(spent)
   start=$(date +%s.%N)
   "$@" >"$work/log" 2>&1 || { tail -40 "$work/log" >&2; exit 1; }
   end=$(date +%s.%N)
-  awk -v a="$start" -v b="$end" 'BEGIN { printf "%.1f s", b - a }'
+  after=$(spent)
+  awk -v a="$start" -v b="$end" -v c="$before" -v d="$after" 'BEGIN { printf "%.1f s | %.1f s", b - a, d - c }'
 }
 expr="import $repo/nix/measure-modules.nix { repo = \"$repo\"; src = $work/src; }"
 evaluate() { nix eval --impure --raw --expr "($expr).drvPath"; }
@@ -37,8 +49,8 @@ printf 'import go "fmt" as Fmt\n\nmain[Go]() {\n  _ = try(() -> Fmt.Println(1))\
 shared=$(seconds nix build --impure --no-link --max-jobs "$jobs" --expr "${expr/$work\/src/$work/small}")
 
 row() { echo "| $1 | $2 | $3 |"; }
-echo "| Step on $count modules | Time | Derivations built |"
-echo "|---|---|---|"
+echo "| Step on $count modules | Time | Processor time | Derivations built, or modules checked |"
+echo "|---|---|---|---|"
 row "What all programs share, with a program of one module" "$shared" "$(built)"
 row "First evaluation, which writes the derivations" "$(seconds evaluate)" ""
 row "Evaluation again" "$(seconds evaluate)" ""
@@ -54,13 +66,25 @@ row "One-line edit of a body in a module of the lowest layer" "$(seconds build)"
 printf '\nInt more = 1\n' >>"$work/src/L$(((count - 1) / 50))/M$((count - 1)).kelp"
 row "A new constant in a module of the highest layer" "$(seconds build)" "$(built)"
 mid=$((count / 2))
-sed -i.bak "s/^Int weight(Item$mid item)/Int weight(Item$mid item, Int extra)/; s/weight(make(n))/weight(make(n), 0)/g" "$work/src/L$((mid / 50))/M$mid.kelp"
-rm "$work/src/L$((mid / 50))/M$mid.kelp.bak"
+midfile=$work/src/L$((mid / 50))/M$mid.kelp
+# Only the module itself uses the function whose signature changes.
+sed -i.bak "s/^Int weight(Item$mid item)/Int weight(Item$mid item, Int extra)/; s/weight(make(n))/weight(make(n), 0)/g" "$midfile"
+rm "$midfile.bak"
 row "A changed signature in a module of the middle layer" "$(seconds build)" "$(built)"
 cd "$work/src"
-row "kelp build, cold" "$(seconds kelp build -o "$work/bin" Main.kelp)" ""
+kelpBuild() { kelp build --timings -o "$work/bin" Main.kelp; }
+checkedModules() { sed -n 's/^modules: .*checked \([0-9]*\),.*/\1/p' "$work/log"; }
+row "kelp build, cold" "$(seconds kelpBuild)" "$(checkedModules)"
+row "kelp build, nothing changed" "$(seconds kelpBuild)" "$(checkedModules)"
 sed -i.bak 's/sum + part % limit/sum + part % limit + 2/' L0/M0.kelp
 rm L0/M0.kelp.bak
-row "kelp build, the same one-line edit" "$(seconds kelp build -o "$work/bin" Main.kelp)" ""
+row "kelp build, a body in a module of the lowest layer" "$(seconds kelpBuild)" "$(checkedModules)"
+cp "$work/log" "$work/bodylog"
+sed -i.bak "s/, Int extra)/, Int extra, Int more)/; s/weight(make(n), 0)/weight(make(n), 0, 0)/g" "$midfile"
+rm "$midfile.bak"
+row "kelp build, a changed signature in a module of the middle layer" "$(seconds kelpBuild)" "$(checkedModules)"
+echo
+echo "Phases of kelp build after the edit of a body:"
+sed -n 's/^  //p' "$work/bodylog"
 echo
 echo "The steps of the cold build themselves: $steps."

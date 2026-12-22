@@ -51,3 +51,18 @@ hash[Test]() {
   Test.assertEqual(Hash.hash(-1, 1), Hash.hash(high, 1))
   Test.assert(Hash.hash(high, 1) != Hash.hash(high, 2))
 }
+
+whatAlwaysFitsStaysTheSame[Test]() {
+  Test.assertEqual(
+    (0, 255),
+    (UInt64.fromUInt8(Bounded.minimum()), UInt64.fromUInt8(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (0, 65535),
+    (UInt64.fromUInt16(Bounded.minimum()), UInt64.fromUInt16(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (0, 4294967295),
+    (UInt64.fromUInt32(Bounded.minimum()), UInt64.fromUInt32(Bounded.maximum()))
+  )
+}

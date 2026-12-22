@@ -29,6 +29,9 @@ type Supply struct {
 	// Excludes, when set, reports that an unsolved meta cannot be t: the type
 	// of a number literal is no String. It only tells effect labels apart.
 	Excludes func(m *Meta, t Type) bool
+	// Elsewhere, when set, reports that a label with unknown type arguments
+	// could be another one than m, which it met first in an open row.
+	Elsewhere func(l, m Type) bool
 }
 
 // Binds counts the metas solved so far; it tells whether trying a deferred
@@ -182,6 +185,7 @@ type unifier struct {
 	deferRigid       bool
 	pending          bool
 	open             bool // the row that labels are placed in has an open tail
+	split            bool // the labels are a part of a row whose rest is open: any division will do
 	// labels says how matchLabels resolves an ambiguous label.
 	labels labelMode
 }
@@ -629,7 +633,7 @@ func (u *unifier) matchLabels(as, bs []Type) (onlyA, onlyB []Type, err error) {
 				return nil, nil, errPending
 			}
 			if j >= 0 {
-				if u.open && !Equal(l, bs[j]) && len(FreeMetas(bs[j])) > 0 {
+				if u.open && !Equal(l, bs[j]) && (len(FreeMetas(bs[j])) > 0 || len(FreeMetas(l)) > 0 && !u.split && u.s.Elsewhere != nil && u.s.Elsewhere(l, bs[j])) {
 					// It could also go into the tail, and another label here.
 					u.pending = true
 					return nil, nil, errPending
@@ -833,7 +837,7 @@ func (u *unifier) subRow(sub, sup *EffectRow) error {
 			places = append(places, m)
 		}
 	}
-	u.open = isMeta(tsup)
+	u.open, u.split = isMeta(tsup), isMeta(ts)
 	missing, _, err := u.matchLabels(scoped, places)
 	if err == errPending {
 		return nil

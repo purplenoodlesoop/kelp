@@ -121,6 +121,7 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 		row = types.PureRow()
 	}
 	x := &ctx{b: b, tvs: tvs, amb: row, origin: origin}
+	b.declared = row
 	c.body = b
 	params, en := c.bindNames(nil, names, f.Params)
 	x.env = en
@@ -148,8 +149,7 @@ func (c *checker) settle(b *body, gs []given) {
 	for _, f := range b.last {
 		f()
 	}
-	never := func(*types.Meta) bool { return false }
-	c.solveWanted(b.wanted, gs, never, never)
+	c.solveWanted(b.wanted, gs)
 	for _, f := range b.late {
 		f()
 	}

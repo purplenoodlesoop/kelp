@@ -332,6 +332,12 @@ func (c *checker) settleRows(b *body) {
 		c.fitPlace(b, at)
 		retry()
 	}
+	for _, p := range b.pending {
+		if !p.done {
+			c.fitLabels(b, p)
+		}
+	}
+	retry()
 	for c.force(b, false) {
 		retry()
 	}
@@ -357,6 +363,9 @@ func (c *checker) settleRows(b *body) {
 	}
 	c.eachPending(b, func(p *pendingRow) (bool, error) { return false, c.supply.SubRowLabels(p.row, p.sup) })
 	c.eachPending(b, func(p *pendingRow) (bool, error) { return false, c.supply.SubRow(p.row, p.sup) })
+	for _, at := range b.places {
+		neverPerformed(at.label)
+	}
 	b.pending = nil
 }
 
@@ -847,9 +856,13 @@ func (c *checker) inferHandlingMatch(x *ctx, e *syntax.Match, want types.Type) (
 	x.b.handlers = append(x.b.handlers, effs...)
 	// Once the computation is checked, its row usually tells which effect an
 	// arm handles, which helps to check the arm.
+	open := c.openInside(x.b)
 	scrutinized := func() {
+		c.retryRows(x.b)
 		for _, he := range effs {
-			c.fitHandler(x.b, he, false)
+			if !open(he.label) {
+				c.fitHandler(x.b, he, false)
+			}
 		}
 		c.retryRows(x.b)
 	}
@@ -1152,11 +1165,20 @@ func (c *checker) ambiguousEffect(x *ctx, span diag.Span, ue *types.UnifyError) 
 		return
 	}
 	q, _ := labelQName(ue.LabelType)
-	var cands []string
+	var cands []types.Type
 	for _, l := range types.ZonkRow(x.amb).Labels {
 		if lq, _ := labelQName(l); lq == q {
-			cands = append(cands, c.show(l)[0])
+			cands = append(cands, l)
 		}
+	}
+	c.unknownEffect(span, q, cands)
+}
+
+// unknownEffect reports an operation of the effect q that could reach several.
+func (c *checker) unknownEffect(span diag.Span, q types.QName, labels []types.Type) {
+	var cands []string
+	for _, l := range labels {
+		cands = append(cands, c.show(l)[0])
 	}
 	d := diag.Errorf(CodeAmbiguousEffect, span, "it is not known which %s this reaches: %s", c.qualify(q), strings.Join(cands, " or "))
 	d = d.WithNote("an operation reaches the effect whose type arguments match the call; here they are never determined")
