@@ -67,6 +67,9 @@ type Options struct {
 	// Timeout is the longest one test may take: 0 is DefaultTimeout, a
 	// negative value no limit.
 	Timeout time.Duration
+	// BenchTime is how long or how often a benchmark runs its action, as "go
+	// test -benchtime" takes it: "2s" or "100x". Empty is one second.
+	BenchTime string
 	// Seed is the seed of the properties of a test run; nil is a random one.
 	Seed *int64
 	// Stdin, Stdout and Stderr are the standard streams. Diagnostics go to
@@ -175,6 +178,36 @@ type PropertyFailure struct {
 	// Cases is how many inputs were tried, the failing one included.
 	Cases   int64 `json:"cases"`
 	Shrinks int64 `json:"shrinks"`
+}
+
+// BenchResult is one measurement of a benchmark, rt.BenchResult.
+type BenchResult struct {
+	Module string `json:"module"`
+	// Bench is the function's name, with " #2" and so on for its later calls
+	// of Bench.measure.
+	Bench string `json:"bench"`
+	// Status is "pass" or "fail".
+	Status       string    `json:"status"`
+	Runs         int64     `json:"runs"`
+	NsPerRun     float64   `json:"nsPerRun"`
+	BytesPerRun  int64     `json:"bytesPerRun"`
+	AllocsPerRun int64     `json:"allocsPerRun"`
+	Message      string    `json:"message,omitempty"`
+	Span         diag.Span `json:"span"`
+}
+
+// Bench checks the modules named by paths, compiles their benchmarks and runs
+// those the filter selects, one at a time, in module then source order.
+func Bench(ctx context.Context, opt *Options, paths []string) ([]BenchResult, []diag.Diagnostic, error) {
+	s, err := newSession(ctx, opt, modeBench)
+	if err != nil {
+		return nil, nil, err
+	}
+	var results []BenchResult
+	if err = s.compile(paths); err == nil && s.ok() && len(s.testModules()) > 0 {
+		results, err = s.bench()
+	}
+	return results, s.finish(), err
 }
 
 // DefaultTimeout is the timeout of a test when none is given.

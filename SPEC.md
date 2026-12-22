@@ -1051,7 +1051,8 @@ kelp check [--json] <file-or-dir>...             type-check only
 kelp build [--release] [-o binary] <Main.kelp>   emit Go and run `go build`
 kelp run <Main.kelp> [-- args]                   build and run
 kelp test [--json] [--filter name] [--seed n] <file-or-dir>...   run tests
-kelp bench <file-or-dir>...                      run benchmarks
+kelp bench [--json] [--filter name] [--benchtime t] <file-or-dir>...
+                                                 run benchmarks
 kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API

@@ -81,6 +81,8 @@ var (
 	// assertEqual (TestAssert, TestAssertEqual); every Perform of them
 	// carries its call site to the runtime (doc/architecture.md, "Tests").
 	TestEffect = prelude("Test")
+	// BenchEffect marks benchmarks as TestEffect marks tests.
+	BenchEffect = prelude("Bench")
 	// AsyncEffect is the requirement of functions that start or await tasks
 	// (SPEC.md section 15). Only the runtime handles it.
 	AsyncEffect = prelude("Async")

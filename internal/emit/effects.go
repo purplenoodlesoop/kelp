@@ -19,7 +19,7 @@ import (
 
 // rtEffects are the effects whose handler types live in the runtime,
 // because the runtime builds or calls those handlers.
-var rtEffects = map[types.QName]bool{types.StateEffect: true, types.TestEffect: true}
+var rtEffects = map[types.QName]bool{types.StateEffect: true, types.TestEffect: true, types.BenchEffect: true}
 
 func effectHasHandler(q types.QName) bool { return q != types.GoEffect && q != types.AsyncEffect }
 
@@ -270,6 +270,12 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 	}
 	op := info.Ops[p.Index]
 	args := p.TypeArgs[:len(info.Params)]
+	if p.Effect == types.BenchEffect {
+		// The action is passed in its own type, so that the runner can call it
+		// without boxing its result.
+		call := f.here(p.Span) + f.e.rt("Measure") + "(" + f.handler(labelOf(p.Effect, args)) + ", " + f.expr(b, p.Args[0]).code + ")"
+		return impure(call)
+	}
 	env := f.e.opEnv(f.env, info, args, op)
 	cs := codes(f.args(b, p.Args, op.Params, env))
 	if p.Effect == types.TestEffect {

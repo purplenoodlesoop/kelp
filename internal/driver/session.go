@@ -28,6 +28,7 @@ const (
 	modeEmit
 	modeBuild
 	modeTest
+	modeBench
 )
 
 // session is one command's run of the pipeline.
@@ -97,6 +98,7 @@ type unit struct {
 	emitted bool
 	files   []genFile
 	tests   []testInfo
+	benches []testInfo
 }
 
 func newSession(ctx context.Context, opt *Options, m mode) (*session, error) {
@@ -245,7 +247,7 @@ func (s *session) compile(paths []string) error {
 	if s.program() {
 		s.checkMainExported()
 	}
-	if s.mode == modeTest {
+	if s.runner() {
 		s.decideTestMain()
 	}
 	s.checkPhase()
@@ -317,7 +319,7 @@ func (s *session) mayMiss() map[string]bool {
 			mark(name)
 		}
 	}
-	if s.mode == modeTest {
+	if s.runner() {
 		for _, r := range s.roots {
 			mark(r)
 		}
@@ -568,6 +570,9 @@ func (s *session) checkOne(u *unit) {
 		for _, t := range u.result.Core.Tests {
 			u.tests = append(u.tests, testInfo{Name: t.Name, Pure: t.Pure, Span: t.Span})
 		}
+		for _, b := range u.result.Core.Benches {
+			u.benches = append(u.benches, testInfo{Name: b.Name, Span: b.Span})
+		}
 	}
 }
 
@@ -591,14 +596,30 @@ func (s *session) moduleDiags(u *unit) []diag.Diagnostic {
 	return ds
 }
 
+// runner reports whether the command builds a binary that runs functions of
+// the modules it names: tests or benchmarks.
+func (s *session) runner() bool { return s.mode == modeTest || s.mode == modeBench }
+
+// testModules lists the root modules with something to run: tests, or in
+// modeBench benchmarks.
 func (s *session) testModules() []string {
 	var ms []string
 	for _, r := range s.roots {
-		if u := s.units[r]; u != nil && len(u.testsInfo()) > 0 {
+		if u := s.units[r]; u != nil && len(s.runnable(u)) > 0 {
 			ms = append(ms, r)
 		}
 	}
 	return ms
+}
+
+func (s *session) runnable(u *unit) []testInfo {
+	switch {
+	case s.mode != modeBench:
+		return u.testsInfo()
+	case u.hit:
+		return u.rec.Benches
+	}
+	return u.benches
 }
 
 func (u *unit) testsInfo() []testInfo {

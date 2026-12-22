@@ -92,6 +92,14 @@ design only.
 - The pure-test cache is `<out>/cache/tests.json`. Passing and failing results are kept, timeouts and crashes of the binary are not. A module's key covers the compiler, the sources of the module and of everything it imports, and, where Go is imported, the toolchain and go.mod; for Go imports outside the standard library also go.sum and vendor/modules.txt, and for the project's own Go packages their sources and embedded files. A go.mod with a local `replace` disables it for modules whose imports outside `Std` use Go.
 - `--no-cache` runs every test and records the new results. When every selected result is cached, no test binary is built.
 
+## Properties and `kelp bench`
+
+- A run's seed is random, below 2^32, unless `--seed` states it. With `--seed` every selected test runs, and the results are not recorded, so the cache keeps those of ordinary runs. A cached pass of a property stays until the sources change; a cached failure reports the seed it was found with.
+- A property runs sizes from 0 to 100. Numbers are at most the size away from 0, one in ten being an edge (0, 1, -1, the smallest, the largest; for `Float` also NaN, the infinities and -0). Shrinking tries at most 5000 inputs.
+- A benchmark is a function without parameters that requires `Bench`, and may also require `Go` and `Async`. Benchmarks run one at a time, in module then source order, with no timeout and no cache, in a development build. Each call of `Bench.measure` is a result; the second and later are named `name #2` and so on. A benchmark that never calls it fails.
+- Times come from Go's `testing.Benchmark`, which only the generated runner imports. `--benchtime` is Go's: a duration, or a count as `100x`.
+- The human output is one line per measurement with fixed units, `ns/run`, `B/run` and `allocs/run`, so that runs compare line by line.
+
 ## Wrapper libraries
 
 - `lib/` is embedded in the compiler. `Lib.*` is reserved; a project module named `Lib` is allowed, as only `Lib.*` is. A wrapper imports only `Std.*` and `Lib.*` modules.

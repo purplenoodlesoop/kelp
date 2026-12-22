@@ -26,7 +26,7 @@ type selected struct {
 func (s *session) selectTests() []selected {
 	var ts []selected
 	for _, m := range s.testModules() {
-		for _, t := range s.units[m].testsInfo() {
+		for _, t := range s.runnable(s.units[m]) {
 			if strings.Contains(m+"."+t.Name, s.opt.Filter) {
 				ts = append(ts, selected{m, t})
 			}

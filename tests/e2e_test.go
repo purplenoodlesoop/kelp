@@ -8,7 +8,7 @@
 //	  "project": "examples/hello",     // optional: sources from this directory
 //	                                   // (relative to the repository root)
 //	                                   // instead of the case directory
-//	  "command": "check" | "build" | "run" | "test" | "doc" | "deps",
+//	  "command": "check" | "build" | "run" | "test" | "bench" | "doc" | "deps",
 //	  "args": ["Main.kelp"],             // default: Main.kelp for build/run, "." otherwise
 //	  "flags": ["--filter", "add"],    // optional, flags of the command
 //	  "lib": "lib",                    // optional: a fixture directory used as
@@ -20,6 +20,7 @@
 //	    "stdout": "...",               // run: the program's exact stdout
 //	    "stderr": "...",               // run: its exact stderr, if checked
 //	    "tests": [...],                // test: results; "message" is a substring
+//	    "benches": [...],              // bench: results; the times are only checked to be positive
 //	    "json": [...],                 // doc, deps: the --json lines that are
 //	                                   // not diagnostics, exactly
 //	    "files": {"go.mod": "..."},    // files of the project after the command
@@ -88,13 +89,23 @@ type wantTest struct {
 	Cached  bool   `json:"cached,omitempty"`
 }
 
+type wantBench struct {
+	Module string `json:"module"`
+	Bench  string `json:"bench"`
+	Status string `json:"status"`
+	// Allocs is the allocations of one run.
+	Allocs  int64  `json:"allocs"`
+	Message string `json:"message,omitempty"`
+}
+
 type want struct {
-	Exit        int        `json:"exit"`
-	Stdout      *string    `json:"stdout,omitempty"`
-	Stderr      *string    `json:"stderr,omitempty"`
-	Tests       []wantTest `json:"tests,omitempty"`
-	JSON        []string   `json:"json,omitempty"`
-	Diagnostics []wantDiag `json:"diagnostics"`
+	Exit        int         `json:"exit"`
+	Stdout      *string     `json:"stdout,omitempty"`
+	Stderr      *string     `json:"stderr,omitempty"`
+	Tests       []wantTest  `json:"tests,omitempty"`
+	Benches     []wantBench `json:"benches,omitempty"`
+	JSON        []string    `json:"json,omitempty"`
+	Diagnostics []wantDiag  `json:"diagnostics"`
 	// Files holds the expected contents of files after the command.
 	Files map[string]string `json:"files,omitempty"`
 }
@@ -413,6 +424,38 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 		if human.exit != js.exit {
 			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
 		}
+	case "bench":
+		js := line(lib, proj, append(append(slices.Clone(flags), "--json"), args...)...)
+		human := line(lib, proj, append(slices.Clone(flags), args...)...)
+		outputs = append(outputs, js.stdout, js.stderr, human.stdout, human.stderr)
+		var ds []diag.Diagnostic
+		for _, l := range strings.Split(strings.TrimSpace(js.stdout), "\n") {
+			if l == "" {
+				continue
+			}
+			var r driver.BenchResult
+			var d diag.Diagnostic
+			err := json.Unmarshal([]byte(l), &r)
+			if err == nil && r.Bench != "" {
+				if r.Status == "pass" && (r.Runs <= 0 || r.NsPerRun <= 0) {
+					t.Errorf("%s.%s measured nothing: %s", r.Module, r.Bench, l)
+				}
+				g.Benches = append(g.Benches, wantBench{r.Module, r.Bench, r.Status, r.AllocsPerRun, r.Message})
+				if !strings.Contains(human.stdout, r.Module+"."+r.Bench) {
+					t.Errorf("human bench output lacks %s.%s:\n%s", r.Module, r.Bench, human.stdout)
+				}
+				continue
+			}
+			if err := json.Unmarshal([]byte(l), &d); err != nil {
+				t.Errorf("bad line %q: %v", l, err)
+			}
+			ds = append(ds, d)
+		}
+		g.Exit = js.exit
+		g.Diagnostics = toWant(ds)
+		if human.exit != js.exit {
+			t.Errorf("exit status %d with --json, %d without", js.exit, human.exit)
+		}
 	default:
 		t.Fatalf("unknown command %q", command)
 	}
@@ -434,7 +477,7 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 			if w.Stderr != nil {
 				w.Stderr = g.Stderr
 			}
-			w.Exit, w.Diagnostics, w.Tests, w.JSON, w.Files = g.Exit, g.Diagnostics, g.Tests, g.JSON, g.Files
+			w.Exit, w.Diagnostics, w.Tests, w.Benches, w.JSON, w.Files = g.Exit, g.Diagnostics, g.Tests, g.Benches, g.JSON, g.Files
 			return true
 		}
 		return false
@@ -459,6 +502,16 @@ func matches(w, g *want) bool {
 	}
 	if !slices.Equal(w.JSON, g.JSON) || !maps.Equal(w.Files, g.Files) {
 		return false
+	}
+	if len(w.Benches) != len(g.Benches) {
+		return false
+	}
+	for i, r := range w.Benches {
+		x := g.Benches[i]
+		if r.Module != x.Module || r.Bench != x.Bench || r.Status != x.Status || r.Allocs != x.Allocs ||
+			!strings.Contains(x.Message, r.Message) {
+			return false
+		}
 	}
 	for i, d := range w.Diagnostics {
 		x := g.Diagnostics[i]

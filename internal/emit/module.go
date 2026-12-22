@@ -135,6 +135,9 @@ func (e *emitter) module() []byte {
 	if len(m.Tests) > 0 {
 		body = append(body, e.tests())
 	}
+	if len(m.Benches) > 0 {
+		body = append(body, e.benches())
+	}
 	var code strings.Builder
 	for _, d := range body {
 		if d != "" {

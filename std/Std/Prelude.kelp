@@ -50,6 +50,14 @@ effect Test {
   assertNotEqual(a unexpected, a actual)
 }
 
+/// Measuring speed. A function with no parameters that requires `Bench` is a benchmark, and
+/// `kelp bench` runs it.
+effect Bench {
+  /// Runs the action many times and reports the time and memory of one run. Its result is thrown
+  /// away; what comes before the call is not measured.
+  measure(a fn[Go, Async]() action)
+}
+
 // Types
 
 /// A value that may be missing.
