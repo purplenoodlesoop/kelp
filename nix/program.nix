@@ -111,6 +111,16 @@ let
       }
     ) files;
 
+  # A module's archive is an output of its own, which refers to nothing else.
+  # The link step has every archive as an input, and Nix goes through all that
+  # each input refers to: with 2,000 modules, that took it over a minute.
+  archive = {
+    outputs = [
+      "out"
+      "archive"
+    ];
+  };
+
   # In the derivation, not a file of its own in the store: Nix writes those one
   # by one, which is most of the time of a first evaluation.
   withSource = source: {
@@ -128,6 +138,8 @@ let
     stepWith "kelp-${module}" (
       [
         "api"
+        "--archive"
+        (placeholder "archive")
         "--runtime"
         "${runtime}"
         "--module"
@@ -135,7 +147,7 @@ let
       ]
       ++ flags "--dep" deps
       ++ more
-    ) env;
+    ) (archive // env);
 
   # The standard library's modules, shared by every program.
   std =
@@ -340,7 +352,8 @@ let
   programOf =
     roots:
     let
-      names = own (checked modules roots);
+      linked = checked modules roots;
+      names = own linked;
       goPaths = lib.naturalSort (lib.unique (lib.concatMap (m: sources.${m}.go) names));
       foreign = lib.any foreignGo goPaths;
       goProject = goProjectFor goPaths;
@@ -407,8 +420,11 @@ let
           )
           {
             # Too long for a command line in a large program.
-            impls = concatStringsSep "\n" (lib.mapAttrsToList (_: impl: "${impl}") impls);
-            passAsFile = [ "impls" ];
+            modules = concatStringsSep "\n" (
+              map (m: "api ${m} ${apis.${m}.archive}") linked
+              ++ lib.mapAttrsToList (m: impl: "impl ${m} ${impl}") impls
+            );
+            passAsFile = [ "modules" ];
           };
     };
 

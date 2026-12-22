@@ -249,8 +249,8 @@ func (b *moduleBuild) importcfg(arts []*artifact) (map[string]string, error) {
 		if err := add(a.GoPackages); err != nil {
 			return nil, err
 		}
-		if a.dir != "" {
-			cfg[core.PackagePath(moduleGen, a.Module)] = filepath.Join(a.dir, archiveName)
+		if a.Module != "" {
+			cfg[core.PackagePath(moduleGen, a.Module)] = a.Archive
 		}
 	}
 	return cfg, nil
@@ -286,11 +286,11 @@ func readImportcfg(file string) (map[string]string, error) {
 
 // compileGo compiles the one Go file of a module's package to the output,
 // where its source is kept too.
-func (b *moduleBuild) compileGo(pkg, name string, src []byte, cfg map[string]string) error {
+func (b *moduleBuild) compileGo(pkg, name string, src []byte, cfg map[string]string, to string) error {
 	if err := os.WriteFile(filepath.Join(b.out, goFileName), src, 0o644); err != nil {
 		return err
 	}
-	return b.compileFiles(pkg, []emit.File{{Path: name, Content: src}}, cfg, filepath.Join(b.out, archiveName))
+	return b.compileFiles(pkg, []emit.File{{Path: name, Content: src}}, cfg, to)
 }
 
 // compileFiles compiles files, laid out as kelp build lays them out, so that
@@ -324,33 +324,59 @@ func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string
 // ---------------------------------------------------------------------------
 // Programs
 
-// readImpls reads the list of the program's implementation directories.
-func (b *moduleBuild) readImpls() (impls []*implFile, dirs, apis []string, err error) {
-	list, err := os.ReadFile(b.impls)
+// linked is a program as the link steps are given it.
+type linked struct {
+	impls []*implFile
+	cfg   map[string]string
+	dirs  []string // of the implementations
+}
+
+func (b *moduleBuild) readModules() (*linked, error) {
+	list, err := os.ReadFile(b.modules)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
-	for _, dir := range strings.Fields(string(list)) {
+	// Later archives replace earlier ones: with cgo, the program's packages
+	// include some of the standard library.
+	l := &linked{}
+	if l.cfg, err = b.importcfg([]*artifact{{Runtime: b.runtime, GoPackages: b.goPackages}}); err != nil {
+		return nil, err
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(list)), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 3 {
+			return nil, fmt.Errorf("bad line in the list of modules: %q", line)
+		}
+		kind, module, dir := f[0], f[1], f[2]
+		if kind == "api" {
+			l.cfg[core.PackagePath(moduleGen, module)] = filepath.Join(dir, archiveName)
+			continue
+		}
 		data, err := os.ReadFile(filepath.Join(dir, implName))
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, err
 		}
-		var f implFile
-		if err := json.Unmarshal(data, &f); err != nil {
-			return nil, nil, nil, err
+		var im implFile
+		if err := json.Unmarshal(data, &im); err != nil {
+			return nil, err
 		}
-		impls, dirs, apis = append(impls, &f), append(dirs, dir), append(apis, f.API)
+		l.cfg[implPath(module)] = filepath.Join(dir, archiveName)
+		l.impls, l.dirs = append(l.impls, &im), append(l.dirs, dir)
 	}
-	return impls, dirs, apis, nil
+	return l, nil
 }
 
 func (b *moduleBuild) linkStep() error {
+	l, err := b.readModules()
+	if err != nil {
+		return err
+	}
 	f, err := emit.Main(b.main, emit.Options{GenImportPath: moduleGen, ProjectFromGen: "../.."})
 	if err != nil {
 		return err
 	}
 	f.Path = relocate(f.Path, "main/", entryDir)
-	return b.linkProgram(f, filepath.Join(b.out, "bin", b.name))
+	return b.linkProgram(l, f, filepath.Join(b.out, "bin", b.name))
 }
 
 const (
@@ -360,10 +386,11 @@ const (
 
 // linkTestsStep links the tests of one module, with a list of them.
 func (b *moduleBuild) linkTestsStep() error {
-	impls, _, _, err := b.readImpls()
+	l, err := b.readModules()
 	if err != nil {
 		return err
 	}
+	impls := l.impls
 	i := slices.IndexFunc(impls, func(f *implFile) bool { return f.Module == b.main })
 	if i < 0 {
 		return fmt.Errorf("no implementation of module %s", b.main)
@@ -389,7 +416,7 @@ func (b *moduleBuild) linkTestsStep() error {
 		src += "\ttests " + strconv.Quote(implPath(b.main)) + "\n"
 	}
 	src += "\trt " + strconv.Quote(core.RuntimePath(moduleGen)) + "\n)\n\nfunc main() { rt.RunTests(\"../..\"" + groups + ") }\n"
-	return b.linkProgram(emit.File{Path: testDir + "/main.go", Content: []byte(src)}, filepath.Join(b.out, testsBinary))
+	return b.linkProgram(l, emit.File{Path: testDir + "/main.go", Content: []byte(src)}, filepath.Join(b.out, testsBinary))
 }
 
 // runTestsStep runs the tests named by the arguments, or with --except all
@@ -452,30 +479,17 @@ func (b *moduleBuild) runTestsStep() error {
 }
 
 // linkProgram compiles package main and links it with every implementation.
-func (b *moduleBuild) linkProgram(mainFile emit.File, to string) error {
-	impls, dirs, apiDirs, err := b.readImpls()
-	if err != nil {
-		return err
-	}
-	arts, err := closure(apiDirs)
-	if err != nil {
-		return err
-	}
-	cfg, err := b.importcfg(arts)
-	if err != nil {
-		return err
-	}
+func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) error {
 	// Nothing in the program imports the implementations, so main does.
 	var load strings.Builder
 	load.WriteString("package main\n\nimport (\n")
-	for i, f := range impls {
-		cfg[implPath(f.Module)] = filepath.Join(dirs[i], archiveName)
+	for _, f := range l.impls {
 		load.WriteString("\t_ " + strconv.Quote(implPath(f.Module)) + "\n")
 	}
 	load.WriteString(")\n")
 	files := []emit.File{mainFile, {Path: filepath.ToSlash(filepath.Dir(mainFile.Path)) + "/modules.go", Content: []byte(load.String())}}
 	mainArchive := filepath.Join(b.tmp, "main.a")
-	if err := b.compileFiles("main", files, cfg, mainArchive); err != nil {
+	if err := b.compileFiles("main", files, l.cfg, mainArchive); err != nil {
 		return err
 	}
 	cgo := false
@@ -495,7 +509,7 @@ func (b *moduleBuild) linkProgram(mainFile emit.File, to string) error {
 	// all; macOS wants a build ID in each binary.
 	id := sha256.New()
 	id.Write(data)
-	for _, d := range dirs {
+	for _, d := range l.dirs {
 		id.Write([]byte(d))
 	}
 	args := []string{"tool", "link", "-importcfg", filepath.Join(b.tmp, importcfgName), "-buildid", hex.EncodeToString(id.Sum(nil)), "-o", to}

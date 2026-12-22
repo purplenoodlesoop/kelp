@@ -28,8 +28,12 @@ import (
 // imports the api package with a dot, whose names it must not repeat.
 const implPrefix = "X_"
 
-// tempPrefix starts the names of declarations that belong to one body.
-const tempPrefix = "T_"
+// numbered reports whether a declaration belongs to a body: a temporary, or
+// the type of a Go interface's value made there. Such names are numbered
+// through a file, so one name can mean two things in the two parts.
+func numbered(name string) bool {
+	return strings.HasPrefix(name, "T_") || strings.HasPrefix(name, "Impl_")
+}
 
 // goFile is an emitted Go file, cut into declarations.
 type goFile struct {
@@ -45,7 +49,8 @@ type goDecl struct {
 	node ast.Decl
 	name string // "" for a method, an init function and imports
 	fn   *ast.FuncDecl
-	from int // offset of the first byte, with the comments before it
+	recv string // the type of a method
+	from int    // offset of the first byte, with the comments before it
 }
 
 func parseGo(src []byte) (*goFile, error) {
@@ -64,7 +69,9 @@ func parseGo(src []byte) (*goFile, error) {
 		switch d := d.(type) {
 		case *ast.FuncDecl:
 			gd.fn, doc = d, d.Doc
-			if d.Recv == nil && d.Name.Name != "init" {
+			if d.Recv != nil {
+				gd.recv = receiver(d.Recv.List[0].Type)
+			} else if d.Name.Name != "init" {
 				gd.name = d.Name.Name
 			}
 		case *ast.GenDecl:
@@ -91,6 +98,24 @@ func parseGo(src []byte) (*goFile, error) {
 		}
 	}
 	return g, nil
+}
+
+// receiver is the name of a method's type, without "*" and type arguments.
+func receiver(t ast.Expr) string {
+	for {
+		switch x := t.(type) {
+		case *ast.StarExpr:
+			t = x.X
+		case *ast.IndexExpr:
+			t = x.X
+		case *ast.IndexListExpr:
+			t = x.X
+		case *ast.Ident:
+			return x.Name
+		default:
+			return ""
+		}
+	}
 }
 
 // offset ignores //line directives, which emitted code is full of.
@@ -193,11 +218,7 @@ func splitImpl(src, api []byte, pkg string, reduced []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Temporary names are numbered through a file, so one name can mean two
-	// things in the two files.
-	provided := func(d *goDecl) bool {
-		return a.byName[d.name] != nil && !bodies[d.name] && !strings.HasPrefix(d.name, tempPrefix)
-	}
+	provided := func(d *goDecl) bool { return a.byName[d.name] != nil && !bodies[d.name] && !numbered(d.name) }
 	keep := map[*goDecl]bool{}
 	var visit func(d *goDecl)
 	visit = func(d *goDecl) {
@@ -205,6 +226,11 @@ func splitImpl(src, api []byte, pkg string, reduced []string) ([]byte, error) {
 			return
 		}
 		keep[d] = true
+		for _, m := range g.decls {
+			if m.recv != "" && m.recv == d.name {
+				visit(m)
+			}
+		}
 		ast.Inspect(d.node, func(n ast.Node) bool {
 			if id, ok := n.(*ast.Ident); ok {
 				if to := g.global(id); to != nil {
@@ -237,7 +263,7 @@ func splitImpl(src, api []byte, pkg string, reduced []string) ([]byte, error) {
 			if !ok {
 				return true
 			}
-			if to := g.global(id); to != nil && keep[to] || d.fn != nil && id == d.fn.Name {
+			if to := g.global(id); to != nil && keep[to] || d.name != "" && d.fn != nil && id == d.fn.Name {
 				o := g.offset(id.Pos())
 				out.Write(src[at:o])
 				out.WriteString(implPrefix)

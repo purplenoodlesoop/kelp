@@ -45,14 +45,15 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-std
   go-packages --std dir --project dir <Go package>...
   runtime     --std dir
-  api         --runtime dir --module name [--dep dir]... [--go-packages dir] [--project dir]
+  api         --archive dir --runtime dir --module name [--dep dir]... [--go-packages dir] [--project dir]
   impl        --api dir [--entry]
-  link        --name name --main module --go-mod file [--go-packages dir]
-  link-tests  --name name --main module --go-mod file [--go-packages dir] [--expect name]...
+  link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
+  link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--except] [--timeout d] [--seed n] <test>...
 
 The api and impl steps read the module from the file that $sourcePath names, and
-the link steps the outputs of the impl steps, one per line, from $implsPath.
+the link steps the program's modules from $modulesPath: lines "api <module>
+<archive>" and "impl <module> <dir>".
 `
 
 // moduleGen is the import path of the packages of a per-module build. It is
@@ -65,11 +66,11 @@ const buildRoot = "/kelp"
 type moduleStep struct {
 	step                       string
 	out, std, project, runtime string
-	goPackages                 string
+	goPackages, archive        string
 	module, source, api        string
 	deps                       []string
 	entry                      bool
-	name, main, goMod, impls   string
+	name, main, goMod, modules string
 	expect                     []string
 	tests                      string
 	except                     bool
@@ -95,6 +96,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.project, "project", "", "")
 	fs.StringVar(&st.runtime, "runtime", "", "")
 	fs.StringVar(&st.goPackages, "go-packages", "", "")
+	fs.StringVar(&st.archive, "archive", "", "")
 	fs.StringVar(&st.module, "module", "", "")
 	fs.StringVar(&st.api, "api", "", "")
 	fs.Var((*listFlag)(&st.deps), "dep", "")
@@ -116,11 +118,11 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	}
 	st.args = fs.Args()
 	// Nix's passAsFile puts long values in files and names them so.
-	st.source, st.impls = os.Getenv("sourcePath"), os.Getenv("implsPath")
+	st.source, st.modules = os.Getenv("sourcePath"), os.Getenv("modulesPath")
 	required := map[string][]string{
 		"go-std": {"out"}, "go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
-		"api": {"out", "runtime", "module"}, "impl": {"out", "api"},
-		"link": {"out", "name", "main", "go-mod"}, "link-tests": {"out", "name", "main", "go-mod"},
+		"api": {"out", "archive", "runtime", "module"}, "impl": {"out", "api"},
+		"link": {"out", "name", "main", "runtime", "go-mod"}, "link-tests": {"out", "name", "main", "runtime", "go-mod"},
 		"run-tests": {"out", "tests"},
 	}[st.step]
 	if required == nil {
@@ -207,8 +209,13 @@ type moduleBuild struct {
 // artifact is the output directory of the api step, described by its
 // module.json. It names the directories it was made from, so that a module is
 // given its direct imports only and finds the rest from there.
+//
+// The archive is a directory of its own, which names no other: the link step
+// needs every archive of a program, and Nix looks through all that each input
+// refers to.
 type artifact struct {
 	dir        string
+	Archive    string   `json:"archive"`
 	Module     string   `json:"module"`
 	Deps       []string `json:"deps"`
 	Runtime    string   `json:"runtime"`
@@ -442,7 +449,7 @@ func (b *moduleBuild) apiStep() error {
 	if err != nil {
 		return err
 	}
-	a := &artifact{Module: b.module, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project}
+	a := &artifact{Archive: filepath.Join(b.archive, archiveName), Module: b.module, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project}
 	if a.Deps == nil {
 		a.Deps = []string{}
 	}
@@ -459,7 +466,10 @@ func (b *moduleBuild) apiStep() error {
 	if err != nil {
 		return err
 	}
-	return b.compileGo(core.PackagePath(moduleGen, b.module), core.PackageDir(b.module)+"/"+goFileName, goSrc, cfg)
+	if err := os.MkdirAll(b.archive, 0o755); err != nil {
+		return err
+	}
+	return b.compileGo(core.PackagePath(moduleGen, b.module), core.PackageDir(b.module)+"/"+goFileName, goSrc, cfg, a.Archive)
 }
 
 func (b *moduleBuild) implStep() error {
@@ -503,22 +513,21 @@ func (b *moduleBuild) implStep() error {
 	if err != nil {
 		return err
 	}
-	cfg[pkg] = filepath.Join(b.api, archiveName)
-	meta, err := json.MarshalIndent(&implFile{API: b.api, Module: a.Module, Tests: append([]testInfo{}, c.u.tests...)}, "", "  ")
+	meta, err := json.MarshalIndent(&implFile{Module: a.Module, Tests: append([]testInfo{}, c.u.tests...)}, "", "  ")
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(b.out, implName), meta, 0o644); err != nil {
 		return err
 	}
-	return b.compileGo(implPath(a.Module), core.PackageDir(a.Module)+"/"+goFileName, goSrc, cfg)
+	return b.compileGo(implPath(a.Module), core.PackageDir(a.Module)+"/"+goFileName, goSrc, cfg, filepath.Join(b.out, archiveName))
 }
 
 const implName = "impl.json"
 
-// implFile describes the output of the impl step.
+// implFile describes the output of the impl step. It must name no other
+// output, for the reason given at artifact.
 type implFile struct {
-	API    string     `json:"api"`
 	Module string     `json:"module"`
 	Tests  []testInfo `json:"tests"`
 }
