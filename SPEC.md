@@ -1761,6 +1761,12 @@ cancellation. Cleanup
 runs with cancellation switched off: its effect operations do not check for
 it, and Go calls inside it receive a context that is not cancelled.
 `Task.timeout` still works inside cleanup, so cleanup can bound itself.
+`finally(cleanup, action)` is the same without a resource.
+
+`Task.uncancelled(action)` switches cancellation off for an action in the same
+way, and the task notices it afterwards. A service uses it for the task that has
+to answer what has arrived while the program stops. `Task.forever()` waits until
+it is cancelled.
 
 ### Channels
 
