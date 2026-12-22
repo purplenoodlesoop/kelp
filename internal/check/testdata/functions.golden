@@ -15,7 +15,7 @@
     (call (global Main.run) (lambda (a#5) (call f#4 a#5))))
   (def Main.throughRow : Int fn[Main.Log, r](Int fn[r]()) exported
     (f#6)
-    (block (let apply#7 (lambda (g#8) (call g#8))) (call apply#7 (lambda () (call f#6)))))
+    (block (let apply#7 (lambda (g#8) (call g#8))) (call apply#7 f#6)))
   (def Main.build : Main.Handlers fn(Int fn(Int), fn()) exported
     (f#9 end#10)
     (con Main.Handlers Handlers #0 (lambda (a#11) (call f#9 a#11)) (lambda () (call end#10))))
@@ -40,12 +40,9 @@
     (f#24 g#25)
     (call
       (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+      (call (global Main.two <[Main.Log]>) f#24 (lambda () (call g#25)))
       (call
-        (global Main.two <[Main.Ask, Main.Log]>)
-        (lambda () (call f#24))
-        (lambda () (call g#25)))
-      (call
-        (global Main.two <[Main.Ask, Main.Log]>)
+        (global Main.two <[Main.Ask]>)
         (lambda () (call g#25))
         (lambda () (perform Main.Ask ask #0)))))
   (foreign-classes Std.Prelude.Num))

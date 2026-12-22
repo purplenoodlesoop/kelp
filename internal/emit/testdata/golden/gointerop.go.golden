@@ -74,31 +74,30 @@ func V_goFuncResults(TH_0 *rt.H_Test) struct{} {
 }
 
 func V_methodsAndFields(TH_0 *rt.H_Test) struct{} {
-	T_10 := rt.Push(nil, "Std.Prelude.Test", TH_0)
 	T_11 := G_Strings.NewReplacer("a", "o", "n", "m")
 	if T_11 == nil {
 		rt.NilResult("strings.NewReplacer")
 	}
 	r_13 := T_11
 	_ = TH_0.O_assertEqual(any("bomomo"), any(r_13.Replace("banana")), rt.Sp("Main.kelp", 1276, 48, 3, 1323, 48, 50))
-	T_16 := LStd_Prelude.V_try[*G_Url.URL, error](T_10, func(ctx *rt.Ctx) *G_Url.URL {
+	T_15 := LStd_Prelude.V_try[*G_Url.URL, error](nil, func(ctx *rt.Ctx) *G_Url.URL {
 		T_12 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail")
-		T_14, T_15 := G_Url.Parse("http://example.com/x")
-		if T_15 != nil {
-			T_12.O_raise(T_15)
+		T_13, T_14 := G_Url.Parse("http://example.com/x")
+		if T_14 != nil {
+			T_12.O_raise(T_14)
 		}
-		if T_14 == nil {
+		if T_13 == nil {
 			rt.NilResult("net/url.Parse")
 		}
-		_ = T_14
-		return T_14
+		_ = T_13
+		return T_13
 	})
-	if T_16.Tag == 1 {
-		u_14 := T_16.Ok_0
-		T_17 := u_14.Host
-		return TH_0.O_assertEqual(any("example.com"), any(T_17), rt.Sp("Main.kelp", 1392, 50, 14, 1431, 50, 53))
+	if T_15.Tag == 1 {
+		u_14 := T_15.Ok_0
+		T_16 := u_14.Host
+		return TH_0.O_assertEqual(any("example.com"), any(T_16), rt.Sp("Main.kelp", 1392, 50, 14, 1431, 50, 53))
 	}
-	if T_16.Tag == 0 {
+	if T_15.Tag == 0 {
 		return TH_0.O_assert(false, rt.Sp("Main.kelp", 1447, 51, 15, 1465, 51, 33))
 	}
 	panic(rt.Unreachable[any]("Main.kelp:49:3"))

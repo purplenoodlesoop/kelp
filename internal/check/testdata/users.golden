@@ -72,12 +72,12 @@
       (let
         (tuple result#10 users#11)
         (call
-          (global InMemory.inMemory <[Test], Result<String, Users.User>>)
+          (global InMemory.inMemory <[], Result<String, Users.User>>)
           (array (con Users.User User #0 (lit String "1") (lit String "Ann")))
           (lambda
             ()
             (call
-              (global Std.Prelude.try <[Test, Users.UsersRepository], Users.User, String>)
+              (global Std.Prelude.try <[Users.UsersRepository], Users.User, String>)
               (lambda () (call (global Users.rename) (lit String "1") (lit String "Anna")))))))
       (do
         (perform Std.Prelude.Test assertEqual #1 <Int>
@@ -96,12 +96,12 @@
       (let
         (tuple result#13 _)
         (call
-          (global InMemory.inMemory <[Test], Result<String, Users.User>>)
+          (global InMemory.inMemory <[], Result<String, Users.User>>)
           (array)
           (lambda
             ()
             (call
-              (global Std.Prelude.try <[Test, Users.UsersRepository], Users.User, String>)
+              (global Std.Prelude.try <[Users.UsersRepository], Users.User, String>)
               (lambda () (call (global Users.rename) (lit String "1") (lit String "Anna")))))))
       (perform Std.Prelude.Test assertEqual #1 <Result<String, Users.User>> result#13
         (con Std.Prelude.Result Err #0 <String, Users.User> (lit String "not found")))))

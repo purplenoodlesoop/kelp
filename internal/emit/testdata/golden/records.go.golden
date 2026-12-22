@@ -137,11 +137,10 @@ func V_next(TH_0 *rt.H_State[int64]) int64 {
 }
 
 func V_evaluationOrder(TH_0 *rt.H_Test) struct{} {
-	T_9 := rt.Push(nil, "Std.Prelude.Test", TH_0)
-	T_12 := LStd_Prelude.V_runState[int64, struct {
+	T_11 := LStd_Prelude.V_runState[int64, struct {
 		F_a int64
 		F_b int64
-	}](T_9, int64(10), func(ctx *rt.Ctx) struct {
+	}](nil, int64(10), func(ctx *rt.Ctx) struct {
 		F_a int64
 		F_b int64
 	} {
@@ -151,22 +150,22 @@ func V_evaluationOrder(TH_0 *rt.H_Test) struct{} {
 			F_b int64
 		}{F_b: V_next(T_10), F_a: V_next(T_10)}
 	})
-	r_18 := T_12.F0
+	r_18 := T_11.F0
 	_ = TH_0.O_assertEqual(any(int64(10)), any(r_18.F_b), rt.Sp("Main.kelp", 1722, 67, 3, 1747, 67, 28))
 	return TH_0.O_assertEqual(any(int64(11)), any(r_18.F_a), rt.Sp("Main.kelp", 1750, 68, 3, 1775, 68, 28))
 }
 
 func V_largeProducts(TH_0 *rt.H_Test) struct{} {
 	w_19 := &A_Wide{F_a: "a", F_b: "b", F_c: "c", F_d: "d", F_e: "e", F_n: int64(1)}
-	T_14 := *w_19
-	T_14.F_n, T_14.F_a = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(w_19.F_n, int64(1)), "z"
-	v_20 := &T_14
+	T_13 := *w_19
+	T_13.F_n, T_13.F_a = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(w_19.F_n, int64(1)), "z"
+	v_20 := &T_13
 	_ = TH_0.O_assertEqual(any("a"), any(w_19.F_a), rt.Sp("Main.kelp", 2034, 77, 3, 2060, 77, 29))
 	_ = TH_0.O_assertEqual(any(int64(1)), any(w_19.F_n), rt.Sp("Main.kelp", 2063, 78, 3, 2087, 78, 27))
 	_ = TH_0.O_assertEqual(any("z2"), any(LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(v_20.F_a, LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int_0show(v_20.F_n))), rt.Sp("Main.kelp", 2090, 79, 3, 2135, 79, 48))
-	T_15 := *w_19
-	T_15.F_a, T_15.F_n = "z", int64(2)
-	return TH_0.O_assertEqual(any(&T_15), any(v_20), rt.Sp("Main.kelp", 2138, 80, 3, 2185, 80, 50))
+	T_14 := *w_19
+	T_14.F_a, T_14.F_n = "z", int64(2)
+	return TH_0.O_assertEqual(any(&T_14), any(v_20), rt.Sp("Main.kelp", 2138, 80, 3, 2185, 80, 50))
 }
 
 var T_tests = []rt.Test{

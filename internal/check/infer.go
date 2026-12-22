@@ -114,6 +114,7 @@ func (c *checker) rowMeta() *types.EffectRow {
 
 // unify reports a mismatch at span and returns false on failure.
 func (c *checker) unify(span diag.Span, expected, found types.Type) bool {
+	c.at = span
 	if err := c.supply.Unify(expected, found); err != nil {
 		c.mismatch(span, expected, found, err)
 		return false
@@ -721,7 +722,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 	for i, a := range e.Args {
 		args[i] = c.check(x, a.Value, f.Params[i])
 	}
-	c.effects(x, e.Span(), f.Effects)
+	c.effectsOf(x, e.Span(), f.Effects, fnCore)
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: args}, f.Result
 }
 
@@ -1189,7 +1190,7 @@ func (c *checker) inferBinary(x *ctx, e *syntax.Binary) (core.Expr, types.Type) 
 	f := types.Resolve(ft).(*types.Func)
 	l := c.check(x, e.Left, f.Params[0])
 	r := c.check(x, e.Right, f.Params[1])
-	c.effects(x, e.Span(), f.Effects)
+	c.effectsOf(x, e.Span(), f.Effects, fn)
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fn, Args: []core.Expr{l, r}}, f.Result
 }
 

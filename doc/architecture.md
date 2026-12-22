@@ -205,8 +205,8 @@ requirement alias hold requirements. The checker classifies each item:
    and classes share (one module cannot declare a type and an effect with
    the same name). An effect gives an effect label; a class gives a class
    constraint; a requirement alias gives its effects; anything else is
-   `check.CodeNotEffectOrClass`. An effect listed twice, directly or through
-   an alias, counts once.
+   `check.CodeNotEffectOrClass`. An effect listed twice in one list, directly
+   or through an alias, counts once.
 3. On a class only classes applied to the class parameter are allowed
    (superclasses); on an instance only classes (context); on a function type
    only effects and a row variable; in an alias only effects. Violations are
