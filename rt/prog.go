@@ -33,21 +33,6 @@ func (e *RangeError) Error() string {
 	return "the value " + strconv.FormatInt(e.Value, 10) + " does not fit in " + e.Type
 }
 
-// Literal evaluates the conversion of an integer literal whose target type
-// is known only at run time and gives a range failure the literal's
-// location.
-func Literal[T any](at Span, f func() T) T {
-	defer func() {
-		if r := recover(); r != nil {
-			if re, ok := r.(*RangeError); ok {
-				panic(&Error{Msg: "the literal " + strconv.FormatInt(re.Value, 10) + " does not fit in " + re.Type, At: at})
-			}
-			panic(r)
-		}
-	}()
-	return f()
-}
-
 // Unreachable is the panic at the end of a compiled match. The checker
 // proves matches exhaustive, so reaching it is a compiler bug.
 func Unreachable[T any](where string) T {

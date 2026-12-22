@@ -61,25 +61,6 @@ func rowSplit(r *types.EffectRow) ([]types.Type, types.Type) {
 	return labels, tail
 }
 
-// pairLabels pairs the labels of a declared row with those of an
-// instantiation of it: the n-th label of an effect with the n-th.
-func pairLabels(declared, inst *types.EffectRow) [][2]types.Type {
-	dl, _ := rowSplit(declared)
-	il, _ := rowSplit(inst)
-	used := make([]bool, len(il))
-	var out [][2]types.Type
-	for _, d := range dl {
-		for i, l := range il {
-			if !used[i] && headOf(l) == headOf(d) {
-				used[i] = true
-				out = append(out, [2]types.Type{d, l})
-				break
-			}
-		}
-	}
-	return out
-}
-
 func (e *emitter) effectOf(q types.QName) *types.EffectInfo {
 	info := e.effects[q]
 	if info == nil {
@@ -100,13 +81,14 @@ func (e *emitter) handlerType(env *tenv, label types.Type) string {
 	return "*" + e.qual(q.Module) + name
 }
 
-// get looks a handler of the given Go type up in a context; push adds one.
-func (e *emitter) get(handler string, label types.Type, ctx string) string {
-	return e.rt("Get") + "[" + handler + "](" + ctx + ", " + quote(core.EffectKey(headOf(label))) + ")"
+// get looks the handler of a label up in a context; push adds one. env is
+// the scope the label is written in.
+func (e *emitter) get(env *tenv, label types.Type, ctx string) string {
+	return e.rt("Get") + "[" + e.handlerType(env, label) + "](" + ctx + ", " + quote(core.EffectKey(headOf(label))) + ", " + e.labelKey(env, label) + ")"
 }
 
-func (e *emitter) push(ctx string, label types.Type, handler string) string {
-	return e.rt("Push") + "(" + ctx + ", " + quote(core.EffectKey(headOf(label))) + ", " + handler + ")"
+func (e *emitter) push(ctx string, label types.Type, key, handler string) string {
+	return e.rt("Push") + "(" + ctx + ", " + quote(core.EffectKey(headOf(label))) + ", " + key + ", " + handler + ")"
 }
 
 // opEnv is the environment of an operation's declared types in the handler
@@ -128,6 +110,11 @@ func (e *emitter) handlerDecl(info *types.EffectInfo) string {
 	for _, op := range info.Ops {
 		oenv := e.opEnv(env, info, varTypes(info.Params), op)
 		var ps []string
+		for _, k := range e.opKeys(op) {
+			if k {
+				ps = append(ps, "string")
+			}
+		}
 		for _, p := range op.Params {
 			ps = append(ps, e.gt(oenv, p))
 		}
@@ -141,6 +128,8 @@ func (e *emitter) handlerDecl(info *types.EffectInfo) string {
 // effEntry is one handler in scope.
 type effEntry struct {
 	label types.Type
+	// key identifies the label's types in a context.
+	key string
 	// expr is the Go expression of the handler; lazy, when set, is the
 	// declaration it needs.
 	expr string
@@ -195,7 +184,7 @@ func (e *emitter) ctxOf(eff *effEnv) string {
 		e.fail("effect scope was not opened")
 	}
 	for i := len(eff.entries) - 1; i >= 0; i-- {
-		base = e.push(base, eff.entries[i].label, eff.entries[i].use())
+		base = e.push(base, eff.entries[i].label, eff.entries[i].key, eff.entries[i].use())
 	}
 	eff.full.used = true
 	eff.full.text = eff.full.name + " := " + base
@@ -231,33 +220,19 @@ func (f *tfn) ctxFor(t types.Type) string {
 	return f.ctx()
 }
 
-// valueScope is the effect scope of a function value of type ft, called in
-// the form want: its handlers are looked up in its context, each at most
-// once per call.
-func (f *tfn) valueScope(b *block, ft *types.Func, want shape) *effEnv {
+// valueScope is the effect scope of a function value of type ft: its
+// handlers are looked up in its context, each at most once per call.
+func (f *tfn) valueScope(b *block, ft *types.Func) *effEnv {
 	if !needsCtx(ft) {
 		return &effEnv{ctx: "nil"}
 	}
 	eff := &effEnv{ctx: "ctx", inCtx: true}
 	labels, _ := rowSplit(ft.Effects)
-	pairs := pairLabels(want.fn.Effects, ft.Effects)
 	for _, l := range labels {
-		own := f.e.handlerType(f.env, l)
-		expr := f.e.get(own, l, "ctx")
-		for _, p := range pairs {
-			if p[1] != l {
-				continue
-			}
-			if form := f.e.handlerType(want.env, p[0]); form != own {
-				expr = f.e.rt("Unbox") + "[" + own + "](" + f.e.get(form, l, "ctx") + ")"
-				// Function values called from here look for their own form.
-				eff.inCtx = false
-			}
-		}
 		name := f.e.temp()
-		z := &lazy{name: name, text: name + " := " + expr}
+		z := &lazy{name: name, text: name + " := " + f.e.get(f.env, l, "ctx")}
 		b.lazy(z)
-		eff.entries = append(eff.entries, &effEntry{label: l, expr: name, lazy: z})
+		eff.entries = append(eff.entries, &effEntry{label: l, key: f.e.labelKey(f.env, l), expr: name, lazy: z})
 	}
 	return eff
 }
@@ -277,7 +252,7 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 		return impure(call)
 	}
 	env := f.e.opEnv(f.env, info, args, op)
-	cs := codes(f.args(b, p.Args, op.Params, env))
+	cs := append(f.keyArgs(f.e.opKeys(op), p.TypeArgs[len(info.Params):]), codes(f.args(b, p.Args, op.Params, env))...)
 	if p.Effect == types.TestEffect {
 		cs = append(cs, f.e.spanCode(p.Span))
 	}
@@ -349,7 +324,7 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 			z.text = name + " := &" + e.handlerType(f.env, label)[1:] + "{}"
 		}
 		b.lazy(z)
-		eff.entries = append(eff.entries, &effEntry{label: label, expr: name, lazy: z})
+		eff.entries = append(eff.entries, &effEntry{label: label, key: e.labelKey(f.env, label), expr: name, lazy: z})
 	}
 	inner := f.sub(f.env, eff)
 	if !aborts {
@@ -433,6 +408,20 @@ func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInf
 	g := f.sub(rigidEnv(f.env), f.eff)
 	b := &block{}
 	var ps []string
+	for i, k := range e.opKeys(op) {
+		if !k {
+			continue
+		}
+		name := "TK_" + itoa(i) + "_" + itoa(c.Index)
+		ps = append(ps, name+" string")
+		for j, p := range op.Params {
+			if j < len(c.Params) {
+				if v := counterpart(op.Vars[i], p, c.Params[j].Type); v != nil {
+					g.env.vars[v] = binding{goType: "any", boxed: true, key: name}
+				}
+			}
+		}
+	}
 	for i, p := range op.Params {
 		name := "_"
 		if i < len(c.Params) && e.used[c.Params[i]] {
@@ -486,5 +475,60 @@ func handleAborts(h *core.Handle) bool {
 			})
 		}
 	}
+	return found
+}
+
+// counterpart finds the variable that stands in t where v stands in
+// declared: the arm of an operation has variables of its own for those of the
+// operation.
+func counterpart(v *types.Var, declared, t types.Type) *types.Var {
+	var found *types.Var
+	var walk func(a, b types.Type)
+	walk = func(a, b types.Type) {
+		if found != nil || a == nil || b == nil {
+			return
+		}
+		a, b = types.Resolve(a), types.Resolve(b)
+		all := func(as, bs []types.Type) {
+			for i := range min(len(as), len(bs)) {
+				walk(as[i], bs[i])
+			}
+		}
+		switch a := a.(type) {
+		case *types.Var:
+			if w, ok := b.(*types.Var); ok && a == v {
+				found = w
+			}
+		case *types.App:
+			if b, ok := b.(*types.App); ok {
+				walk(a.Fun, b.Fun)
+				walk(a.Arg, b.Arg)
+			}
+		case *types.Func:
+			if b, ok := b.(*types.Func); ok {
+				all(a.Params, b.Params)
+				walk(a.Result, b.Result)
+				walk(a.Effects, b.Effects)
+			}
+		case *types.Tuple:
+			if b, ok := b.(*types.Tuple); ok {
+				all(a.Elems, b.Elems)
+			}
+		case *types.Record:
+			if b, ok := b.(*types.Record); ok {
+				for i := range min(len(a.Fields), len(b.Fields)) {
+					walk(a.Fields[i].Type, b.Fields[i].Type)
+				}
+			}
+		case *types.EffectRow:
+			if b, ok := b.(*types.EffectRow); ok {
+				all(a.Labels, b.Labels)
+				if a.Tail != nil && b.Tail != nil {
+					walk(a.Tail, b.Tail)
+				}
+			}
+		}
+	}
+	walk(declared, t)
 	return found
 }

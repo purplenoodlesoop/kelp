@@ -1,0 +1,30 @@
+// Literals of every width, wrapping, Go named number types, characters across
+// the Go boundary, and interpolation.
+import go "fmt" as Fmt
+import go "math" as Math
+import go "strings" as Strings
+import go "time" as Time
+import Shapes (Pixel, Key)
+
+main[Go]() {
+  p = Pixel(red = 250, green = 3, blue = 0, alpha = 0.1)
+  say("${Shapes.brighten(p.red, 10)} ${Shapes.brighten(p.green, 10)} ${p.blue - 1} ${p.alpha}")
+  name = "frame"
+  say("${name}: ${Shapes.frame.String()}, ten: ${(Shapes.frame * 10).String()}")
+  wait = Time.Duration(1500) * Time.Millisecond
+  say("${wait.String()} ${if wait > Time.Second { "long" } else { "short" }}")
+  say("${Shapes.describe(Letter('é'))}, ${Shapes.describe(Letter('\n'))}")
+  say("${Shapes.describe(Code(Math.MaxUint64))}, ${Shapes.describe(Code(7))}")
+  say(Strings.Map((c) -> if c < 'a' { '_' } else { c }, "Kelp Lang"))
+  say("""
+    {"name": "${name}", "size": ${[1, 2]}}
+      ${"nested ${name}"} costs \${5}
+    """)
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

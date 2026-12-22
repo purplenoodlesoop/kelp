@@ -4,7 +4,8 @@ package emit
 // known instance, and methods in a dictionary.
 //
 // Go parameters come in this order: the handlers of the row's effects, the
-// *rt.Ctx of its row variable, the dictionaries, then the Kelp parameters.
+// *rt.Ctx of its row variable, the dictionaries, the keys of type variables
+// (keys.go), then the Kelp parameters.
 
 import (
 	"strings"
@@ -21,6 +22,8 @@ type sig struct {
 	fn     *types.Func // nil for a constant
 	labels []types.Type
 	tail   types.Type
+	// keyed marks the variables whose identity is passed along (keys.go).
+	keyed []bool
 }
 
 func (e *emitter) sigOf(sc *types.Scheme) *sig {
@@ -32,6 +35,7 @@ func (e *emitter) sigOf(sc *types.Scheme) *sig {
 		s.fn = f
 		s.labels, s.tail = rowSplit(f.Effects)
 	}
+	s.keyed = markVars(s.vars, e.keyVars(s.cons, s.typ))
 	return s
 }
 
@@ -142,6 +146,7 @@ func (f *tfn) resolveMethod(m *core.Method, dicts []core.Dict) *callee {
 	di, ok := m.Dict.(*core.DictInst)
 	if !ok {
 		c := &callee{sig: e.sigOf(mi.Scheme), dicts: dicts, field: true}
+		c.sig.keyed = e.methodKeys(mi)
 		c.sub = c.sig.subst(m.TypeArgs)
 		t := f.dictFor(m.Dict)
 		c.sub[class.Param] = t
@@ -168,7 +173,7 @@ func (f *tfn) resolveMethod(m *core.Method, dicts []core.Dict) *callee {
 		for i, t := range di.TypeArgs {
 			vars[i] = &types.Var{Name: "i" + itoa(i), Kind: types.KindOf(t)}
 		}
-		c.sig = e.methodSig(class, mi, vars, nil, e.headType(di.ID.Head, varTypes(vars)))
+		c.sig = e.methodSig(class, mi, vars, nil, f.dictClasses(di.Args), e.headType(di.ID.Head, varTypes(vars)))
 	}
 	targs := append(append([]types.Type(nil), di.TypeArgs...), m.TypeArgs...)
 	f.instantiate(c, targs, e.qual(instModule(di)), core.InstanceMethodIdent(di.ID, mi.Name))
@@ -177,20 +182,59 @@ func (f *tfn) resolveMethod(m *core.Method, dicts []core.Dict) *callee {
 
 // methodSig is the signature of an instance's method function: the
 // instance's variables then the method's own, its context then the method's
-// own constraints, and the method's type at the instance's type.
-func (e *emitter) methodSig(class *types.ClassInfo, mi *types.MethodInfo, vars []*types.Var, context []types.Constraint, t types.Type) *sig {
+// own constraints, and the method's type at the instance's type. classes are
+// those of the context, which are known also where the context is not.
+func (e *emitter) methodSig(class *types.ClassInfo, mi *types.MethodInfo, vars []*types.Var, context []types.Constraint, classes []types.QName, t types.Type) *sig {
 	sub := map[*types.Var]types.Type{class.Param: t}
-	return e.sigOf(&types.Scheme{
+	s := e.sigOf(&types.Scheme{
 		Vars:        append(append([]*types.Var(nil), vars...), mi.Scheme.Vars...),
 		Constraints: append(append([]types.Constraint(nil), context...), types.SubstConstraints(mi.Scheme.Constraints, sub)...),
 		Type:        types.Subst(mi.Scheme.Type, sub),
 	})
+	keyed := e.instKeyed(class, t, classes)
+	for i := range vars {
+		s.keyed[i] = keyed
+	}
+	return s
+}
+
+func constraintClasses(cs []types.Constraint) []types.QName {
+	out := make([]types.QName, len(cs))
+	for i, c := range cs {
+		out[i] = c.Class
+	}
+	return out
+}
+
+// dictClasses returns the classes of dictionaries.
+func (f *tfn) dictClasses(ds []core.Dict) []types.QName {
+	out := make([]types.QName, len(ds))
+	for i, d := range ds {
+		switch d := d.(type) {
+		case *core.DictRef:
+			out[i] = d.Var.Constraint.Class
+		case *core.DictInst:
+			out[i] = d.ID.Class
+		case *core.DictSuper:
+			out[i] = f.e.classOf(d.Class).Supers[d.Index].Class
+		}
+	}
+	return out
 }
 
 // instTakesArgs reports whether an instance's dictionary is made by a
 // function rather than held in a variable: it has type variables of kind *,
-// or a context.
-func instTakesArgs(stars, context int) bool { return stars > 0 || context > 0 }
+// a context, or keys.
+func instTakesArgs(stars, context int, keyed bool) bool { return stars > 0 || context > 0 || keyed }
+
+// allKeyed returns a list of n marks, all set or none.
+func allKeyed(n int, keyed bool) []bool {
+	out := make([]bool, n)
+	for i := range out {
+		out[i] = keyed
+	}
+	return out
+}
 
 func stars(vs []*types.Var) int {
 	n := 0
@@ -242,6 +286,9 @@ func (f *tfn) dictFor(d core.Dict) types.Type {
 	case *core.DictSuper:
 		return f.dictFor(d.Of)
 	case *core.DictInst:
+		if d.As != nil {
+			return d.As
+		}
 		return f.e.headType(d.ID.Head, d.TypeArgs)
 	}
 	f.e.fail("malformed dictionary %T", d)
@@ -280,6 +327,9 @@ func (f *tfn) dict(d core.Dict) string {
 		in := e.insts[d.ID]
 		erased := e.instErased[d.ID]
 		var as []string
+		keyed := e.instKeyed(e.classOf(d.ID.Class), f.instType(d, in), f.dictClasses(d.Args))
+		keyed = keyed && len(d.TypeArgs) > 0
+		keys := f.keyArgs(allKeyed(len(d.TypeArgs), keyed), d.TypeArgs)
 		if in == nil {
 			for _, a := range d.Args {
 				as = append(as, f.dict(a))
@@ -289,10 +339,14 @@ func (f *tfn) dict(d core.Dict) string {
 				vars[i] = &types.Var{Name: "i", Kind: types.KindOf(t)}
 			}
 			_, targs := e.instEnv(f.env, vars, d.TypeArgs, nil)
-			if !instTakesArgs(len(targs), len(as)) {
-				return e.qual(instModule(d)) + ident
+			if !instTakesArgs(len(targs), len(as), keyed) {
+				code := e.qual(instModule(d)) + ident
+				if d.As != nil {
+					code = e.convDict(code, d.ID.Class, view{e.headType(d.ID.Head, nil), f.env}, view{d.As, f.env})
+				}
+				return code
 			}
-			return e.qual(instModule(d)) + ident + typeArgList(targs) + "(" + strings.Join(as, ", ") + ")"
+			return e.qual(instModule(d)) + ident + typeArgList(targs) + "(" + strings.Join(append(as, keys...), ", ") + ")"
 		}
 		env, targs := e.instEnv(f.env, in.Info.Vars, d.TypeArgs, erased)
 		for i, a := range d.Args {
@@ -303,13 +357,26 @@ func (f *tfn) dict(d core.Dict) string {
 			ident = core.ErasedIdent(ident)
 		}
 		code := ident + typeArgList(targs)
-		if instTakesArgs(stars(in.Info.Vars), len(in.Info.Context)) {
-			code += "(" + strings.Join(as, ", ") + ")"
+		if instTakesArgs(stars(in.Info.Vars), len(in.Info.Context), keyed) {
+			code += "(" + strings.Join(append(as, keys...), ", ") + ")"
 		}
 		return e.convDict(code, d.ID.Class, view{in.Info.Type, env}, view{f.dictFor(d), f.env})
 	}
 	e.fail("malformed dictionary %T", d)
 	return ""
+}
+
+// instType is the head of an instance over variables: its own when it is
+// declared in this module, ones that stand for them otherwise.
+func (f *tfn) instType(d *core.DictInst, in *core.Instance) types.Type {
+	if in != nil {
+		return in.Info.Type
+	}
+	vars := make([]types.Type, len(d.TypeArgs))
+	for i, t := range d.TypeArgs {
+		vars[i] = &types.Var{Name: "i" + itoa(i), Kind: types.KindOf(t)}
+	}
+	return f.e.headType(d.ID.Head, vars)
 }
 
 // hidden returns the arguments of c before its Kelp ones.
@@ -318,13 +385,13 @@ func (f *tfn) hidden(c *callee) []string {
 	out := append([]string(nil), c.first...)
 	inst := func(t types.Type) types.Type { return types.Subst(t, c.sub) }
 	// form converts a handler in scope to the form the callee has it in.
-	form := func(l types.Type) (string, bool) {
+	form := func(l types.Type) string {
 		il := inst(l)
 		h, own, want := f.handler(il), e.handlerType(f.env, il), e.handlerType(c.env, l)
 		if own == want {
-			return h, false
+			return h
 		}
-		return e.rt("Unbox") + "[" + want + "](" + h + ")", true
+		return e.rt("Unbox") + "[" + want + "](" + h + ")"
 	}
 	switch {
 	case c.field:
@@ -333,17 +400,11 @@ func (f *tfn) hidden(c *callee) []string {
 			if r, ok := inst(c.sig.fn.Effects).(*types.EffectRow); ok {
 				ctx = f.ctxFor(r)
 			}
-			for _, l := range c.sig.labels {
-				if h, changed := form(l); changed {
-					ctx = e.push(ctx, l, h)
-				}
-			}
 			out = append(out, ctx)
 		}
 	default:
 		for _, l := range c.sig.labels {
-			h, _ := form(l)
-			out = append(out, h)
+			out = append(out, form(l))
 		}
 		if c.sig.tail != nil {
 			out = append(out, f.ctxFor(inst(c.sig.tail)))
@@ -357,7 +418,11 @@ func (f *tfn) hidden(c *callee) []string {
 		}
 		out = append(out, code)
 	}
-	return out
+	args := make([]types.Type, len(c.sig.vars))
+	for i, v := range c.sig.vars {
+		args[i] = c.sub[v]
+	}
+	return append(out, f.keyArgs(c.sig.keyed, args)...)
 }
 
 // invoke calls c with compiled arguments and returns the result in the form

@@ -1,0 +1,80 @@
+// The class Bits for the integer types that exist.
+
+import Std.Bits (Bits)
+
+// A literal alone does not decide the type: `Bits` is not a class that
+// defaults.
+Int int(Int value) {
+  value
+}
+
+andOrXorNot[Test]() {
+  Test.assertEqual(0b1000, Bits.and(int(0b1100), 0b1010))
+  Test.assertEqual(0b1110, Bits.or(int(0b1100), 0b1010))
+  Test.assertEqual(0b0110, Bits.xor(int(0b1100), 0b1010))
+  Test.assertEqual(-1, Bits.not(int(0)))
+  Test.assertEqual(Bounded.minimum(), Bits.not(int(Bounded.maximum())))
+  Test.assertEqual(255, Bits.and(int(-1), 0xFF))
+}
+
+shiftLeft[Test]() {
+  Test.assertEqual(8, Bits.shiftLeft(int(1), 3))
+  Test.assertEqual(Bounded.minimum(), Bits.shiftLeft(int(1), 63))
+  Test.assertEqual(0, Bits.shiftLeft(int(1), 64))
+  Test.assertEqual(0, Bits.shiftLeft(int(-1), Bounded.maximum()))
+  Test.assertEqual(5, Bits.shiftLeft(int(5), -1))
+  Test.assertEqual(5, Bits.shiftLeft(int(5), Bounded.minimum()))
+}
+
+shiftRightKeepsTheSign[Test]() {
+  Test.assertEqual(2, Bits.shiftRight(int(8), 2))
+  Test.assertEqual(-2, Bits.shiftRight(int(-8), 2))
+  Test.assertEqual(0, Bits.shiftRight(int(8), 64))
+  Test.assertEqual(-1, Bits.shiftRight(int(-8), 64))
+  Test.assertEqual(-1, Bits.shiftRight(int(-1), Bounded.maximum()))
+  Test.assertEqual(-8, Bits.shiftRight(int(-8), -1))
+}
+
+countOnes[Test]() {
+  Test.assertEqual(0, Bits.countOnes(int(0)))
+  Test.assertEqual(3, Bits.countOnes(int(0b10101)))
+  Test.assertEqual(64, Bits.countOnes(int(-1)))
+  Test.assertEqual(63, Bits.countOnes(int(Bounded.maximum())))
+  Test.assertEqual(1, Bits.countOnes(int(Bounded.minimum())))
+}
+
+int32KeepsItsWidth[Test]() {
+  Int32 low = Bounded.minimum()
+  Int32 high = Bounded.maximum()
+  Int32 one = 1
+  Int32 minus = -1
+  Int32 zero = 0
+  Test.assertEqual(high, Bits.not(low))
+  Test.assertEqual(minus, Bits.not(zero))
+  Test.assertEqual(minus, Bits.or(low, high))
+  Test.assertEqual(minus, Bits.xor(low, high))
+  Test.assertEqual(zero, Bits.and(low, high))
+  Test.assertEqual(low, Bits.shiftLeft(one, 31))
+  Test.assertEqual(zero, Bits.shiftLeft(one, 32))
+  Test.assertEqual(zero, Bits.shiftLeft(minus, 64))
+  Test.assertEqual(one, Bits.shiftLeft(one, -3))
+  Test.assertEqual(minus, Bits.shiftRight(low, 31))
+  Test.assertEqual(minus, Bits.shiftRight(low, 100))
+  Test.assertEqual(zero, Bits.shiftRight(high, 32))
+  Test.assertEqual(low, Bits.shiftRight(low, -1))
+  Test.assertEqual(32, Bits.countOnes(minus))
+  Test.assertEqual(1, Bits.countOnes(low))
+  Test.assertEqual(31, Bits.countOnes(high))
+}
+
+// The methods work through the class too.
+a lowByte[Bits<a>](a value) {
+  Bits.and(value, 0xFF)
+}
+
+throughTheClass[Test]() {
+  Int32 value = 0x1234
+  Int32 low = 0x34
+  Test.assertEqual(low, lowByte(value))
+  Test.assertEqual(0x34, lowByte(int(0x1234)))
+}

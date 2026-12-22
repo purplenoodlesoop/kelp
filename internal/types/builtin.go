@@ -17,10 +17,20 @@ func stdGo(name string) QName   { return QName{Module: GoModule, Name: name} }
 // so they are imported like any other type: unqualified everywhere through
 // the Prelude, and as Go.Ptr etc. after "import Std.Go".
 var (
-	// Int is 64-bit and Int32 is 32-bit.
-	Int    = &Con{Name: prelude("Int"), Kind: KStar}
-	Int32  = &Con{Name: prelude("Int32"), Kind: KStar}
-	Float  = &Con{Name: prelude("Float"), Kind: KStar}
+	// Int is 64-bit; the others have their width in their name, and Float is
+	// 64-bit. Byte is an alias of UInt8, declared in Std.Prelude.
+	Int     = &Con{Name: prelude("Int"), Kind: KStar}
+	Int8    = &Con{Name: prelude("Int8"), Kind: KStar}
+	Int16   = &Con{Name: prelude("Int16"), Kind: KStar}
+	Int32   = &Con{Name: prelude("Int32"), Kind: KStar}
+	UInt8   = &Con{Name: prelude("UInt8"), Kind: KStar}
+	UInt16  = &Con{Name: prelude("UInt16"), Kind: KStar}
+	UInt32  = &Con{Name: prelude("UInt32"), Kind: KStar}
+	UInt64  = &Con{Name: prelude("UInt64"), Kind: KStar}
+	Float   = &Con{Name: prelude("Float"), Kind: KStar}
+	Float32 = &Con{Name: prelude("Float32"), Kind: KStar}
+	// Char is one Unicode scalar value.
+	Char   = &Con{Name: prelude("Char"), Kind: KStar}
 	String = &Con{Name: prelude("String"), Kind: KStar}
 	Bool   = &Con{Name: prelude("Bool"), Kind: KStar}
 	// Unit is the type (), written so in source and in every message. Its
@@ -42,13 +52,15 @@ var (
 	// (Go's int64) would be a different Go type. A direct int parameter
 	// or result is Int, converted at the boundary.
 	GoInt = &Con{Name: stdGo("Int"), Kind: KStar}
+	// GoUInt is Go's uint in the same places; a direct one is UInt64.
+	GoUInt = &Con{Name: stdGo("UInt"), Kind: KStar}
 )
 
 // Builtins lists, per module, the opaque data descriptors of the built-in
 // types declared by that module.
 var Builtins = map[string][]*DataInfo{
-	PreludeModule: builtinData(Int, Int32, Float, String, Bool, Unit, Never, Array),
-	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt),
+	PreludeModule: builtinData(Int, Int8, Int16, Int32, UInt8, UInt16, UInt32, UInt64, Float, Float32, Char, String, Bool, Unit, Never, Array),
+	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt),
 }
 
 func builtinData(cons ...*Con) []*DataInfo {
@@ -114,6 +126,9 @@ var (
 	NumClass      = prelude("Num")
 	IntegralClass = prelude("Integral")
 	AppendClass   = prelude("Append")
+	// FractionalClass is for the types of float literals.
+	FractionalClass = prelude("Fractional")
+	BoundedClass    = prelude("Bounded")
 )
 
 // MethodRef names a class method.
@@ -146,6 +161,14 @@ var Operators = map[string]MethodRef{
 // is a type variable constrained by Num: "a fromInt(Int value)". At a known
 // type (Int, Int32, Float) the literal is emitted directly.
 var FromInt = MethodRef{NumClass, "fromInt"}
+
+// FromFloat is the same for float literals: "a fromFloat(Float value)" of
+// Fractional.
+var FromFloat = MethodRef{FractionalClass, "fromFloat"}
+
+// JoinStrings is the native "String _joinStrings(Array<String>)" that string
+// interpolation elaborates to.
+var JoinStrings = prelude("_joinStrings")
 
 // TupleHead is the pseudo constructor name that identifies tuples of n
 // elements as an instance head ("Std.Prelude.Tuple2"). Instances on tuples

@@ -541,6 +541,12 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 		c.add(dg.WithNote("there can be at most one instance per class and type constructor"))
 		return
 	}
+	if c.servedBy(class.Name, head) != nil {
+		c.add(diag.Errorf(CodeDuplicateInstance, d.Type.Span(), "there is already an instance %s<%s>",
+			c.qualify(class.Name), c.show(head)[0]).
+			WithNote("a Go number type has arithmetic, comparison and literals of its own"))
+		return
+	}
 	headModule := hq.Module
 	switch h.(type) {
 	case *types.Tuple, *types.Func:

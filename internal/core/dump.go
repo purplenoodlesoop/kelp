@@ -320,6 +320,9 @@ func dict(x Dict) *sx {
 		for _, a := range x.Args {
 			s.add(dict(a))
 		}
+		if x.As != nil {
+			s.add(atom("as"), atom(types.TypeString(x.As)))
+		}
 		return s
 	case *DictSuper:
 		return head("super", qn(x.Class), num(x.Index), dict(x.Of))
@@ -341,7 +344,7 @@ func (d *dumper) fields(s *sx, fs []Field) *sx {
 	return s
 }
 
-var litNames = [...]string{LitInt: "Int", LitInt32: "Int32", LitFloat: "Float", LitString: "String", LitBool: "Bool", LitUnit: "()"}
+var litNames = [...]string{LitInt: "Int", LitInt32: "Int32", LitFloat: "Float", LitString: "String", LitBool: "Bool", LitUnit: "()", LitChar: "Char"}
 
 func lit(l *Lit) *sx {
 	var v string
@@ -356,8 +359,22 @@ func lit(l *Lit) *sx {
 		v = strconv.FormatBool(l.Bool)
 	case LitUnit:
 		v = "()"
+	case LitChar:
+		v = strconv.QuoteRune(rune(l.Int))
 	}
-	return head("lit", atom(litNames[l.Kind]), atom(v))
+	name := ""
+	if l.Kind != LitNumber {
+		name = litNames[l.Kind]
+	} else {
+		name = types.TypeString(l.Type)
+		v = strconv.FormatInt(l.Int, 10)
+		if n := l.Number; n != nil && n.Float {
+			v = strconv.FormatFloat(l.Float, 'g', -1, 64)
+		} else if n != nil && !n.Signed {
+			v = strconv.FormatUint(uint64(l.Int), 10)
+		}
+	}
+	return head("lit", atom(name), atom(v))
 }
 
 func goObj(o *types.GoObject) *sx {
