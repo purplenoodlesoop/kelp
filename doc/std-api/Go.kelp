@@ -114,6 +114,9 @@ mapForEach[Go, r](Map<k, v> map, fn[r](k, v) action)
 
 // Fixed-size arrays
 
-/// The items of a fixed-size array, such as a checksum. How Kelp makes one is decided with the
-/// complete Go interop, stage 4.
-Prelude.Array<a> fixedToArray[Go](Array<a> items)
+/// The items of a fixed-size array, such as a checksum.
+Prelude.Array<a> fixedToArray(Array<a> items)
+
+/// A fixed-size array of the items. Its size is the one of the Go parameter or field it is given
+/// to; the program stops there when the number of items is another.
+Array<a> arrayToFixed(Prelude.Array<a> items)

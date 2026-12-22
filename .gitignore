@@ -7,3 +7,4 @@ example.png
 /examples/*/hello
 /examples/*/users
 /examples/*/http
+/tests/corpus/modules/vendor/

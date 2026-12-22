@@ -255,10 +255,19 @@ func (p *parser) typeArgs() []Type {
 	open := p.advance() // <
 	args := []Type{}
 	p.withSkip(true, func() {
-		p.commaList(Gt, canStartType, func() {
+		p.commaList(Gt, func(k Kind) bool { return k == Int || canStartType(k) }, func() {
 			if t := p.cur(); t.Kind == String && !strings.HasPrefix(t.Text, `"""`) {
 				p.advance()
 				args = append(args, &StringType{Loc: Loc{t.Span}, Value: decodeString(t.Text)})
+				return
+			}
+			if t := p.cur(); t.Kind == Int {
+				p.advance()
+				v, err := parseInt(t.Text)
+				if err != nil {
+					p.errorf(CodeBadNumber, t.Span, "integer literal %s does not fit in 64 bits", t.Text)
+				}
+				args = append(args, &SizeType{Loc: Loc{t.Span}, Value: v})
 				return
 			}
 			args = append(args, p.parseType())

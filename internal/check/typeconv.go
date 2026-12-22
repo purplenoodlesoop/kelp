@@ -2,6 +2,7 @@ package check
 
 import (
 	"kelp/internal/diag"
+	"kelp/internal/goimport"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
 )
@@ -90,6 +91,9 @@ func (c *checker) convType(t syntax.Type, sc *tvScope, want types.Kind) types.Ty
 		return c.expectKind(t.Span(), types.Zonk(c.convFields(t.Fields, sc)), types.KStar, want)
 	case *syntax.StringType:
 		c.add(notBuilt(t.Span(), "a label in a type"))
+		return types.ErrorType
+	case *syntax.SizeType:
+		c.errorf(CodeTypeMismatch, t.Span(), "a number is not a type; only the size of a fixed-size Go array is written so, Go.Array<Byte, 32>")
 		return types.ErrorType
 	case *syntax.BadType, nil:
 		return types.ErrorType
@@ -265,6 +269,19 @@ func (c *checker) convRowReqs(r *syntax.Requirements, sc *tvScope) *types.Effect
 // applyArgs applies a head of kind k to written arguments, inferring kinds.
 func (c *checker) applyArgs(head types.Type, k types.Kind, name string, args []syntax.Type, sc *tvScope) (types.Type, types.Kind) {
 	res := head
+	goHead := false
+	if con, ok := head.(*types.Con); ok {
+		_, named := con.Name.GoPackage()
+		goHead = named || con.Name.Module == types.GoModule
+		if con.Name == types.GoArray.Name && len(args) == 2 {
+			if size, ok := args[1].(*syntax.SizeType); ok {
+				el := c.exactGo(args[0], c.convType(args[0], sc, types.KStar))
+				t, _ := goimport.ExactType(types.GoType{Kind: types.GoArrayType, Len: int64(size.Value),
+					Elem: &types.GoType{Kind: types.GoKelpType, Kelp: el}})
+				return t, types.KStar
+			}
+		}
+	}
 	for i, a := range args {
 		var from, to types.Kind
 		switch kk := types.ResolveKind(k).(type) {
@@ -278,10 +295,103 @@ func (c *checker) applyArgs(head types.Type, k types.Kind, name string, args []s
 			return types.ErrorType, types.KStar
 		}
 		arg := c.convType(a, sc, from)
+		if goHead {
+			arg = c.exactGo(a, arg)
+		}
 		res = &types.App{Fun: res, Arg: arg}
 		k = to
 	}
 	return res, k
+}
+
+// exactGo is the type t, written as a, where a Go container or the type
+// argument of a Go type holds it: a function type that a Go function can have
+// and a record there are the Go func and struct types they describe
+// (internal/types/goexact.go).
+func (c *checker) exactGo(a syntax.Type, t types.Type) types.Type {
+	for {
+		p, ok := a.(*syntax.ParenType)
+		if !ok {
+			break
+		}
+		a = p.Inner
+	}
+	kelp := func(t types.Type) types.GoType { return types.GoType{Kind: types.GoKelpType, Kelp: t} }
+	var g types.GoType
+	switch t := t.(type) {
+	case *types.Func:
+		fails, isGo := false, false
+		labels, tail := flatRow(t.Effects)
+		for _, l := range labels {
+			h, args := types.Spine(l)
+			con, _ := h.(*types.Con)
+			switch {
+			case con != nil && (con.Name == types.GoEffect || con.Name == types.AsyncEffect):
+				isGo = true
+			case con != nil && con.Name == types.FailEffect && len(args) == 1 && types.Equal(args[0], types.GoError):
+				fails = true
+			default:
+				return t
+			}
+		}
+		if !isGo || tail != nil {
+			return t
+		}
+		sig := types.GoSignature{Params: []types.GoType{}, Results: []types.GoType{}}
+		ft, _ := a.(*syntax.FuncType)
+		part := func(i int, t types.Type) types.GoType {
+			if ft != nil && i < len(ft.Params) {
+				return kelp(c.exactGo(ft.Params[i], t))
+			}
+			return kelp(c.exactGo(nil, t))
+		}
+		for i, p := range t.Params {
+			sig.Params = append(sig.Params, part(i, p))
+		}
+		switch r := t.Result.(type) {
+		case *types.Tuple:
+			for _, e := range r.Elems {
+				sig.Results = append(sig.Results, kelp(c.exactGo(nil, e)))
+			}
+		default:
+			if !types.Equal(r, types.Unit) {
+				sig.Results = append(sig.Results, kelp(c.exactGo(nil, r)))
+			}
+		}
+		if fails {
+			sig.Results = append(sig.Results, goimport.ErrorType())
+		}
+		g = types.GoType{Kind: types.GoFuncType, Sig: &sig}
+	case *types.Record:
+		g = types.GoType{Kind: types.GoStructType}
+		if rt, ok := a.(*syntax.RecordType); ok {
+			// Go's structs have an order, the written one.
+			for _, f := range rt.Fields {
+				if f.Name == nil {
+					continue
+				}
+				if fd, ok := recordField(t, f.Name.Text); ok {
+					g.Fields = append(g.Fields, types.GoField{Name: f.Name.Text, Type: kelp(c.exactGo(f.Type, fd))})
+				}
+			}
+			break
+		}
+		for _, f := range t.Fields {
+			g.Fields = append(g.Fields, types.GoField{Name: f.Label, Type: kelp(c.exactGo(nil, f.Type))})
+		}
+	default:
+		return t
+	}
+	for _, f := range g.Fields {
+		if f.Name == "" || !syntax.IsUpperName(f.Name) {
+			// Not a struct that another Go package could have.
+			return t
+		}
+	}
+	if e, err := goimport.ExactType(g); err == nil {
+		return e
+	}
+	return t
 }
 
 func plural(n int) string {
@@ -315,7 +425,8 @@ func (c *checker) convTypeName(t *syntax.TypeName, sc *tvScope, want types.Kind)
 	q := t.Name
 	if q.Qualifier != "" {
 		if g, ok := c.goQuals[q.Qualifier]; ok {
-			return c.expectKind(t.Span(), c.goNamedType(g, q, t), types.KStar, want)
+			res, k := c.goNamedType(g, q, t, sc)
+			return c.expectKind(t.Span(), res, k, want)
 		}
 	}
 	ent, ok := c.lookupType(q)
@@ -348,30 +459,53 @@ func (c *checker) convTypeName(t *syntax.TypeName, sc *tvScope, want types.Kind)
 }
 
 // goNamedType resolves Name.Member in type position for a Go import.
-func (c *checker) goNamedType(g *goImportInfo, q *syntax.QualName, t *syntax.TypeName) types.Type {
+func (c *checker) goNamedType(g *goImportInfo, q *syntax.QualName, t *syntax.TypeName, sc *tvScope) (types.Type, types.Kind) {
+	bad := func() (types.Type, types.Kind) { return types.ErrorType, types.KStar }
 	if !g.ok {
-		return types.ErrorType
+		return bad()
 	}
 	obj, err := c.cfg.Go.Member(g.path, q.Name)
 	if err != nil {
 		c.goError(err, q.NameSpan)
-		return types.ErrorType
+		return bad()
 	}
 	if obj.Kind != types.GoObjType {
 		c.errorf(CodeTypeMismatch, q.Span(), "%s is a Go value, not a type", q.String())
-		return types.ErrorType
+		return bad()
 	}
 	if obj.Unsupported != "" {
 		c.errorf(codeUnsupportedMember, q.Span(), "the Go type %s cannot be used: %s", q.String(), obj.Unsupported)
-		return types.ErrorType
-	}
-	if len(t.Args) > 0 {
-		c.errorf(CodeArityMismatch, t.Span(), "the Go type %s takes no type arguments", q.String())
+		return bad()
 	}
 	if obj.Type == nil {
-		return types.ErrorType
+		return bad()
 	}
-	return obj.Type
+	n := len(obj.TypeParams)
+	if n == 0 {
+		if len(t.Args) > 0 {
+			c.errorf(CodeArityMismatch, t.Span(), "the Go type %s takes no type arguments", q.String())
+		}
+		return obj.Type, types.KStar
+	}
+	if len(t.Args) != n {
+		c.errorf(CodeArityMismatch, t.Span(), "the Go type %s takes %d type argument%s, but %d %s given", q.String(), n, plural(n), len(t.Args), isAre(len(t.Args)))
+		return bad()
+	}
+	sub := map[*types.Var]types.Type{}
+	for i, a := range t.Args {
+		sub[obj.TypeParams[i].Var] = c.exactGo(a, c.convType(a, sc, types.KStar))
+	}
+	apply := func(t types.Type) types.Type { return types.Subst(t, sub) }
+	for i, tp := range obj.TypeParams {
+		arg := sub[tp.Var]
+		if tp = tp.MapKelp(apply); types.ContainsError(arg) {
+			continue
+		}
+		if why := c.unsatisfied(arg, &tp); why != "" {
+			c.add(diag.Errorf(codeTypeArgument, t.Args[i].Span(), "%s cannot be the type argument %s of %s: %s", c.show(arg)[0], tp.Name, q.String(), why))
+		}
+	}
+	return apply(obj.Type), types.KStar
 }
 
 // aliasInfo returns an alias descriptor and the kind of its body,

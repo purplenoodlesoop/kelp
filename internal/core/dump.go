@@ -425,12 +425,32 @@ func (d *dumper) exprNoType(e Expr) *sx {
 		return d.exprs(head("perform", qn(e.Effect), atom(e.Op), num(e.Index)).addTargs(e.TypeArgs), e.Args)
 	case *GoCall:
 		s := head("gocall", goObj(e.Obj))
+		if e.Optional {
+			s.add(atom("optional"))
+		}
 		if e.Recv != nil {
 			s.add(head("recv", d.expr(e.Recv)))
 		}
 		return d.exprs(s, e.Args)
+	case *GoBuild:
+		kinds := [...]string{GoConvert: "from-go", GoStruct: "struct", GoImplement: "implement", GoUpdate: "update", GoNil: "nil"}
+		kind := kinds[e.Kind]
+		if e.Kind == GoConvert && e.ToGo {
+			kind = "to-go"
+		}
+		s := head("gobuild", atom(kind), atom(e.Go.String()))
+		if e.Base != nil {
+			s.add(d.expr(e.Base))
+		}
+		for _, f := range e.Fields {
+			s.add(head(f.Name, d.expr(f.Value)))
+		}
+		return s
 	case *GoRead:
 		s := head("goread", goObj(e.Obj))
+		if e.Optional {
+			s.add(atom("optional"))
+		}
 		if e.Recv != nil {
 			s.add(head("recv", d.expr(e.Recv)))
 		}

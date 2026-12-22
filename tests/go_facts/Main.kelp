@@ -1,0 +1,106 @@
+// Pure Go calls, and what kelp.facts says about a Go package.
+
+import Std.Go
+import go "example.org/e2e/go_facts/goside" as Side
+import go "crypto/sha256" as Sha256
+import go "path/filepath" as Filepath
+import go "regexp" as Regexp
+import go "slices" as Slices
+import go "strconv" as Strconv
+import go "strings" as Strings
+
+// Pure Go functions need no requirement, also with arrays and errors.
+String shout(Array<String> words) {
+  Strings.ToUpper(Strings.Join(words, " "))
+}
+
+Option<Int> number(String text) {
+  match try(() -> Strconv.Atoi(text)) {
+    Ok(n) -> Some(n),
+    Err(_) -> None
+  }
+}
+
+Int position(Array<Int> items, Int item) {
+  Slices.Index(items, item)
+}
+
+Int total(Array<Int> items) {
+  Side.Total(items)
+}
+
+String limit = Strings.Repeat("=", 3)
+
+pure[Test]() {
+  Test.assertEqual("A B", shout(["a", "b"]))
+  Test.assertEqual((Some(42), None), (number("42"), number("x")))
+  Test.assertEqual((1, -1), (position([5, 7], 7), position([5, 7], 9)))
+  Test.assertEqual(6, total([1, 2, 3]))
+  Test.assertEqual("===", limit)
+}
+
+arrays[Test, Go]() {
+  Test.assertEqual("a-b-**", Side.Joined("-", ["a", "b"], [1, 2]))
+}
+
+nullable[Test, Go]() {
+  Test.assertEqual(["x", "y", "z"], names(Side.Chain("x", "y", "z")))
+  match Regexp.MustCompile("b+").FindStringIndex("abbc") {
+    Some(range) -> Test.assertEqual([1, 3], Functor.map(Go.sliceToArray(range), Go.toInt)),
+    None -> Test.assert(False)
+  }
+  Test.assertEqual(True, match Regexp.MustCompile("b+").FindStringIndex("ac") {
+    Some(_) -> False,
+    None -> True
+  })
+}
+
+Array<String> names[Go](Go.Ptr<Side.Node> node) {
+  match node.Next {
+    Some(next) -> [node.Name] ++ names(next),
+    None -> [node.Name]
+  }
+}
+
+nullableParameters[Test, Go]() {
+  seen = Go.ptr(Strings.Builder())
+  write = (text) -> match try(() -> seen.WriteString(text)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+  Side.Walk(Side.Chain("x", "y"), (node, depth) -> match node {
+    Some(n) -> write(n.Name ++ Show.show(depth)),
+    None -> write("end" ++ Show.show(depth))
+  })
+  Test.assertEqual("x0y1end2", seen.String())
+  told = match try(
+    () -> Filepath.WalkDir("no such place", (_, entry, err) -> match entry {
+      Some(_) -> (),
+      None -> fail(err)
+    })
+  ) {
+    Ok(()) -> "walked",
+    Err(
+      e
+    ) -> if Strings.Contains(Go.errorMessage(e), "no such place") {
+      "missing"
+    } else {
+      Go.errorMessage(e)
+    }
+  }
+  Test.assertEqual("missing", told)
+}
+
+errorValues[Test, Go]() {
+  Test.assertEqual("explained: x", Go.errorMessage(Side.Explain("x")))
+}
+
+inPlace[Test, Go]() {
+  panel = Side.Panel()
+  panel.Speed.Add(3)
+  panel.Speed.Add(4)
+  Test.assertEqual(7, panel.Speed.Read())
+  panel.Lock.Lock()
+  Test.assertEqual(False, panel.Lock.TryLock())
+  panel.Lock.Unlock()
+}

@@ -10,6 +10,15 @@ import (
 
 // These tests need no go command.
 
+// structOf builds an unnamed struct of (name, type) pairs.
+func structOf(pairs ...any) types.GoType {
+	t := types.GoType{Kind: types.GoStructType}
+	for i := 0; i < len(pairs); i += 2 {
+		t.Fields = append(t.Fields, types.GoField{Name: pairs[i].(string), Type: pairs[i+1].(types.GoType)})
+	}
+	return t
+}
+
 func TestKelpType(t *testing.T) {
 	http := func(n string) types.GoType { return Named("net/http", n) }
 	cases := []struct {
@@ -33,24 +42,30 @@ func TestKelpType(t *testing.T) {
 		{Pointer(Basic("int64")), "Go.Ptr<Int>"},
 		{Slice(Any()), "Go.Slice<Go.Any>"},
 		{Slice(ErrorType()), "Go.Slice<Go.Error>"},
-		{Func([]types.GoType{Basic("string")}, []types.GoType{Basic("int"), ErrorType()}, false), "(Int, Go.Error) fn[Go](String)"},
+		{Func([]types.GoType{Basic("string")}, []types.GoType{Basic("int"), ErrorType()}, false), "Int fn[Fail<Go.Error>, Go](String)"},
 		{Func(nil, nil, false), "fn[Go]()"},
 		{Func([]types.GoType{Func([]types.GoType{Basic("int32")}, nil, false)}, nil, false), "fn[Go](fn[Go](Int32))"},
 		{Basic("int8"), "Int8"}, {Basic("int16"), "Int16"}, {Basic("uint8"), "UInt8"}, {Basic("uint16"), "UInt16"},
 		{Basic("uint32"), "UInt32"}, {Basic("uint64"), "UInt64"}, {Basic("uint"), "UInt64"}, {Basic("float32"), "Float32"},
 		{Rune(), "Char"}, {Slice(Rune()), "Go.Slice<Char>"}, {Slice(Basic("int32")), "Go.Slice<Int32>"},
 		{Slice(Basic("uint")), "Go.Slice<Go.UInt>"}, {Pointer(Basic("float32")), "Go.Ptr<Float32>"},
-		{Basic("uintptr"), "error: uintptr has no Kelp counterpart"},
-		{Basic("complex128"), "error: complex numbers"},
-		{Basic("unsafe.Pointer"), "error: unsafe.Pointer"},
+		{Basic("uintptr"), "UInt64"}, {Slice(Basic("uintptr")), "Go.Slice<uintptr>"},
+		{Basic("complex128"), "Go.Complex"}, {Basic("complex64"), "Go.Complex"}, {Slice(Basic("complex128")), "Go.Slice<Go.Complex>"}, {Slice(Basic("complex64")), "Go.Slice<complex64>"},
+		{Named("unsafe", "Pointer"), "unsafe.Pointer"},
 		{Slice(Basic("int")), "Go.Slice<Go.Int>"},
 		{Map(Basic("int"), Slice(Basic("int"))), "Go.Map<Go.Int, Go.Slice<Go.Int>>"},
 		{Pointer(Basic("int")), "Go.Ptr<Go.Int>"},
 		{Slice(Basic("int64")), "Go.Slice<Int>"},
-		{Slice(Func(nil, nil, false)), "error: func types inside"},
-		{Func([]types.GoType{Basic("string"), Slice(Any())}, nil, true), "error: variadic func type"},
-		{types.GoType{Kind: types.GoUnsupportedType, Why: "channel type chan int is not supported in v0"}, "error: channel type chan int"},
-		{Slice(types.GoType{Kind: types.GoUnsupportedType, Why: "array type [4]int"}), "error: array type [4]int"},
+		{Slice(Func([]types.GoType{Basic("int")}, []types.GoType{ErrorType()}, false)), "Go.Slice<fn[Go, Fail<Go.Error>](Go.Int)>"},
+		{Func([]types.GoType{Basic("string"), Slice(Any())}, nil, true), "fn[Go](String, Go.Slice<Go.Any>)"},
+		{Array(4, Basic("int")), "Go.Array<Go.Int>"},
+		{Pointer(Array(4, Basic("int"))), "Go.Ptr<Go.Array<Go.Int, 4>>"},
+		{structOf("Y", Basic("int"), "X", Basic("string")), "(String X, Int Y)"},
+		{Slice(structOf("Y", Basic("int"), "X", Basic("string"))), "Go.Slice<(Go.Int Y, String X)>"},
+		{structOf(), "()"},
+		{types.GoType{Kind: types.GoNamedType, Pkg: "a", Name: "thing", Hidden: true}, "a.thing"},
+		{types.GoType{Kind: types.GoNamedType, Pkg: "sync/atomic", Name: "Pointer", Args: []types.GoType{Basic("int")}}, "sync/atomic.Pointer<Go.Int>"},
+		{types.GoType{Kind: types.GoUnsupportedType, Why: "the constraint comparable"}, "error: the constraint comparable"},
 	}
 	for _, c := range cases {
 		lt, err := KelpType(c.in)
@@ -76,7 +91,6 @@ func TestKelpType(t *testing.T) {
 
 func TestGoTypeOf(t *testing.T) {
 	req := NamedCon("net/http", "Request")
-	meta := &types.Meta{ID: 1, Kind: types.KEffectRow}
 	cases := []struct {
 		in   types.Type
 		want string // "" for no Go type
@@ -96,12 +110,11 @@ func TestGoTypeOf(t *testing.T) {
 		{types.Apply(types.GoPtr, req), "*net/http.Request"},
 		{types.Apply(types.GoSlice, types.String), "[]string"},
 		{types.Apply(types.GoMap, types.String, types.Apply(types.GoSlice, types.String)), "map[string][]string"},
-		{&types.Func{Params: []types.Type{NamedCon("net/http", "ResponseWriter"), types.Apply(types.GoPtr, req)}, Result: types.Unit, Effects: GoRow()}, "func(net/http.ResponseWriter, *net/http.Request)"},
-		{&types.Func{Params: []types.Type{types.Int}, Result: &types.Tuple{Elems: []types.Type{types.String, types.GoError}}, Effects: types.PureRow()}, "func(int64) (string, error)"},
-		{&types.Func{Params: nil, Result: types.Bool, Effects: &types.EffectRow{Tail: meta}}, "func() bool"},
+		{&types.Func{Params: []types.Type{types.Int}, Result: types.Unit, Effects: types.PureRow()}, ""},
 		{&types.Meta{ID: 2, Kind: types.KStar, Ref: types.String}, "string"},
-		{types.Unit, ""},
+		{types.Unit, "struct{}"},
 		{types.Apply(types.Array, types.Int), ""},
+		{types.Apply(types.GoSlice, types.Apply(types.Array, types.Int)), ""},
 		{&types.Tuple{Elems: []types.Type{types.Int, types.Int}}, ""},
 		{&types.Record{}, ""},
 		{&types.Con{Name: types.QName{Module: "Main", Name: "User"}, Kind: types.KStar}, ""},
@@ -121,39 +134,42 @@ func TestGoTypeOf(t *testing.T) {
 	}
 }
 
-// KelpType and GoTypeOf are inverse on every type whose mapping is
-// injective (everything but a direct int, which KelpType merges into
-// Int; inside containers int is Go.Int and round-trips).
+// ExactType and GoTypeOf are inverse.
 func TestRoundTrip(t *testing.T) {
 	for _, g := range []types.GoType{
 		Basic("string"), Basic("int32"), Basic("int64"), Basic("float64"), Basic("bool"),
 		ErrorType(), Any(), Named("os", "File"), Pointer(Named("os", "File")),
 		Slice(Basic("uint8")), Slice(Pointer(Named("os", "File"))), Map(Basic("string"), Any()),
 		Slice(Basic("int")), Slice(Basic("int64")), Map(Basic("int"), Pointer(Basic("int"))),
+		Basic("int"), Basic("uint"), Basic("uintptr"), Slice(Basic("complex64")), Rune(), Slice(Rune()), Named("unsafe", "Pointer"), Slice(Map(Array(3, Basic("int")), structOf())),
 		Func([]types.GoType{Basic("string")}, []types.GoType{Basic("bool"), ErrorType()}, false),
+		Pointer(Func([]types.GoType{Slice(Any())}, nil, true)),
+		{Kind: types.GoStructType, Fields: []types.GoField{{Name: "A", Tag: `json:"a"`, Type: Basic("int")}, {Name: "File", Embedded: true, Type: Pointer(Named("os", "File"))}, {Name: "x", Pkg: "p", Type: Basic("bool")}}},
+		{Kind: types.GoInterfaceType, Methods: []types.GoMethod{{Name: "Do", Sig: *Func([]types.GoType{Basic("int")}, []types.GoType{ErrorType()}, false).Sig}, {Name: "x", Pkg: "p"}}},
+		{Kind: types.GoNamedType, Pkg: "p", Name: "Pair", Args: []types.GoType{Basic("int"), {Kind: types.GoNamedType, Pkg: "p", Name: "t", Hidden: true}}},
 	} {
-		lt, err := KelpType(g)
+		lt, err := ExactType(g)
 		if err != nil {
-			t.Fatalf("KelpType(%s): %v", g.String(), err)
+			t.Fatalf("ExactType(%s): %v", g.String(), err)
 		}
 		back, ok := GoTypeOf(lt)
 		if !ok || back.String() != g.String() {
-			t.Errorf("GoTypeOf(KelpType(%s)) = %s, %v", g.String(), back.String(), ok)
+			t.Errorf("GoTypeOf(ExactType(%s)) = %s, %v", g.String(), back.String(), ok)
 		}
 	}
 }
 
 func TestPlans(t *testing.T) {
-	iface := Planner{Named: func(pkg, name string) Underlying {
-		switch name {
-		case "Handler":
-			return Underlying{Kind: UnderInterface}
-		case "HandlerFunc":
-			return Underlying{Kind: UnderFunc, Sig: &types.GoSignature{Params: []types.GoType{Named("net/http", "ResponseWriter"), Pointer(Named("net/http", "Request"))}}}
-		case "Header":
-			return Underlying{Kind: UnderMap}
+	iface := Planner{Named: func(t types.GoType) *types.GoType {
+		under := map[string]types.GoType{
+			"Handler":     {Kind: types.GoInterfaceType},
+			"HandlerFunc": Func([]types.GoType{Named("net/http", "ResponseWriter"), Pointer(Named("net/http", "Request"))}, nil, false),
+			"Header":      Map(Basic("string"), Slice(Basic("string"))),
 		}
-		return Underlying{}
+		if u, ok := under[t.Name]; ok {
+			return &u
+		}
+		return nil
 	}}
 	sig := func(params, results []types.GoType, variadic bool) types.GoSignature {
 		return types.GoSignature{Params: params, Results: results, Variadic: variadic}
@@ -177,15 +193,15 @@ func TestPlans(t *testing.T) {
 		{iface.Func("p", "Err", sig(nil, []types.GoType{ErrorType(), ErrorType()}, false)),
 			"func p.Err: Go.Error fn[Fail<Go.Error>, Go]()\n    go:   func() (error, error)\n    conv: () -> (-) fail\n"},
 		{iface.Func("p", "Cb", sig([]types.GoType{Func([]types.GoType{Basic("int")}, []types.GoType{ErrorType()}, false)}, []types.GoType{Func(nil, []types.GoType{Basic("int")}, false)}, false)),
-			"func p.Cb: Int fn[Go]() fn[Go](Go.Error fn[Go](Int))\n    go:   func(func(int) error) func() int\n    conv: (wrap-kelp[(int>kelp) -> (assert)]) -> (wrap-go[() -> (int>kelp)]+nil)\n"},
+			"func p.Cb: Int fn[Go]() fn[Go](fn[Fail<Go.Error>, Go](Int))\n    go:   func(func(int) error) func() int\n    conv: (wrap-kelp[(int>kelp) -> () fail]) -> (wrap-go[() -> (int>kelp)]+nil)\n"},
 		{iface.Var("net/http", "Hdr", Named("net/http", "Header")),
 			"var net/http.Hdr: net/http.Header\n    go:   net/http.Header\n    conv: -\n"},
 		{iface.Const("net/http", "StatusOK", Basic("int"), "200"),
 			"const net/http.StatusOK: Int = 200\n    go:   int\n    conv: int>kelp\n"},
 		{iface.Field(Pointer(Named("net/http", "Request")), "net/http", "Method", Basic("string")),
 			"field (*net/http.Request).Method: String\n    go:   string\n    conv: -\n"},
-		{iface.Func("p", "Bad", sig([]types.GoType{Basic("string"), Basic("uintptr")}, nil, false)),
-			"func p.Bad: unavailable: parameter 2 (uintptr): Go type uintptr has no Kelp counterpart\n"},
+		{iface.Func("p", "Bad", sig([]types.GoType{Basic("string"), types.GoType{Kind: types.GoUnsupportedType, Why: "a constraint"}}, nil, false)),
+			"func p.Bad: unavailable: parameter 2: a constraint\n"},
 		{TypeObject("net/http", "Request"), "type net/http.Request: net/http.Request\n"},
 	}
 	for _, c := range cases {
@@ -196,11 +212,12 @@ func TestPlans(t *testing.T) {
 }
 
 func TestNilChecks(t *testing.T) {
-	p := Planner{Named: func(pkg, name string) Underlying {
-		return map[string]Underlying{
-			"Ptr": {Kind: UnderPointer}, "Fn": {Kind: UnderFunc, Sig: &types.GoSignature{}}, "If": {Kind: UnderInterface},
-			"Sl": {Kind: UnderSlice}, "Mp": {Kind: UnderMap}, "St": {Kind: UnderOther},
-		}[name]
+	p := Planner{Named: func(t types.GoType) *types.GoType {
+		u := map[string]types.GoType{
+			"Ptr": Pointer(Basic("int")), "Fn": Func(nil, nil, false), "If": {Kind: types.GoInterfaceType},
+			"Sl": Slice(Basic("int")), "Mp": Map(Basic("int"), Basic("int")), "St": structOf(),
+		}[t.Name]
+		return &u
 	}}
 	for _, c := range []struct {
 		t    types.GoType
@@ -228,7 +245,7 @@ func TestNilChecks(t *testing.T) {
 	}
 }
 
-func TestErrorValueFuncs(t *testing.T) {
+func TestFactsInPlans(t *testing.T) {
 	errSig := types.GoSignature{Params: []types.GoType{Basic("string")}, Results: []types.GoType{ErrorType()}}
 	var p Planner
 	if o := p.Func("errors", "New", errSig); o.Func.Error || types.TypeString(o.Func.Result) != "Go.Error" {
@@ -240,20 +257,48 @@ func TestErrorValueFuncs(t *testing.T) {
 	if o := p.Func("fmt", "Println", errSig); !o.Func.Error {
 		t.Errorf("fmt.Println keeps the trailing-error rule: %s", DescribeObject(o))
 	}
-	// Methods are never listed.
 	if o := p.Method(Named("errors", "X"), "errors", "New", errSig); !o.Func.Error {
-		t.Errorf("method: %s", DescribeObject(o))
+		t.Errorf("a fact about a function is not one about a method: %s", DescribeObject(o))
 	}
-	// An override list extends the built-in one.
-	ext := Planner{ErrorValues: ErrorValueFuncs.With(ErrorValueList{"example.com/errs": {"Wrap"}})}
-	if o := ext.Func("example.com/errs", "Wrap", errSig); o.Func.Error {
-		t.Errorf("extended list: %s", DescribeObject(o))
+	own, diags := parseFacts("kelp.facts", []byte(`
+example.com/errs.Wrap func(string) error: error-value  # wraps
+example.com/errs.(*Box).Cause func(string) error: error-value  # unwraps
+example.com/errs.(Box).Owner var *example.com/errs.Box: nullable  # only inner boxes have one
+example.com/errs.Find func(string) (*example.com/errs.Box, bool): nullable  # nil when missing
+example.com/errs.Walk type func(b *example.com/errs.Box, depth int): nullable b  # nil at the end
+`))
+	if len(diags) > 0 {
+		t.Fatal(diags)
 	}
-	if o := ext.Func("errors", "Join", errSig); o.Func.Error {
-		t.Errorf("extended list keeps the built-in entries: %s", DescribeObject(o))
+	box := Pointer(Named("example.com/errs", "Box"))
+	walk := Func([]types.GoType{box, Basic("int")}, nil, false)
+	ext := Planner{Facts: newFactList(stdFactList(), own), Named: func(t types.GoType) *types.GoType {
+		if t.Name == "Walk" {
+			return &walk
+		}
+		return nil
+	}}
+	const pkg = "example.com/errs"
+	find := types.GoSignature{Params: []types.GoType{Basic("string")}, Results: []types.GoType{box, Basic("bool")}}
+	for _, c := range []struct {
+		o    *types.GoObject
+		want string
+	}{
+		{ext.Func(pkg, "Wrap", errSig), "Go.Error fn[Go](String)"},
+		{ext.Method(box, pkg, "Cause", errSig), "Go.Error fn[Go](String)"},
+		{ext.Func("errors", "New", errSig), "Go.Error fn[Go](String)"},
+		{ext.Func(pkg, "Find", find), "(Option<Go.Ptr<example.com/errs.Box>>, Bool) fn[Go](String)"},
+	} {
+		if got := types.TypeString(c.o.Func.KelpType()); got != c.want {
+			t.Errorf("%s: %s, want %s", c.o, got, c.want)
+		}
 	}
-	if len(ErrorValueFuncs["fmt"]) != 1 {
-		t.Error("With modified the built-in list")
+	if o := ext.Field(box, pkg, "Owner", box); types.TypeString(o.Value.Kelp) != "Option<Go.Ptr<example.com/errs.Box>>" || o.Value.NilCheck {
+		t.Errorf("Owner: %s", DescribeObject(o))
+	}
+	v, err := ext.Plan(Named(pkg, "Walk"), false)
+	if err != nil || types.TypeString(v.Func.KelpType()) != "fn[Go](Option<Go.Ptr<example.com/errs.Box>>, Int)" {
+		t.Errorf("Walk: %v %v", types.TypeString(v.Func.KelpType()), err)
 	}
 }
 
@@ -263,10 +308,7 @@ func TestFakeDefaults(t *testing.T) {
 		t.Errorf("Fake error.Error = %v, %v", o, err)
 	}
 	fn := Func(nil, nil, false)
-	if f.AssignableTo(fn, Any()) {
-		t.Error("Fake: a Kelp function must not be assignable to any")
-	}
-	if !f.AssignableTo(Basic("string"), Any()) || !f.AssignableTo(Named("os", "File"), Named("os", "File")) {
+	if !f.AssignableTo(fn, Any()) || !f.AssignableTo(Basic("string"), Any()) || !f.AssignableTo(Named("os", "File"), Named("os", "File")) {
 		t.Error("Fake: identical types and any targets are assignable")
 	}
 	if _, err := f.Member("nope", "X"); err == nil || err.(*Error).Code != CodePackageNotFound {
