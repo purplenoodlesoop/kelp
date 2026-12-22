@@ -1,0 +1,49 @@
+// Lib.Qr, read back by another library.
+
+import Lib.Qr
+import Std.Array
+import Std.Go
+import Std.String
+import go "example.org/wrappers/peer" as Peer
+
+aCodeReadsBack[Test, Go]() {
+  Foldable.forEach(["x", "island:enrol?code=1f&edge=edge.example:7443", "Привет"], (text) ->
+    match Qr.encode(text) {
+      Some(code) -> Test.assertEqual(text, readBack(Qr.rows(code))),
+      None -> Test.assert(False)
+    }
+  )
+}
+
+aTextThatDoesNotFitIsNone[Test]() {
+  Test.assert(Qr.encode(String.repeat("x", 2331)) != None)
+  Test.assert(Qr.encode(String.repeat("x", 2332)) == None)
+}
+
+aTerminalShowsTwoRowsInALine[Test]() {
+  match Qr.encode("x") {
+    None -> Test.assert(False),
+    Some(code) -> {
+      // The smallest code has 21 modules on a side, and the margin is 2 on each.
+      lines = String.lines(Qr.toTerminal(code))
+      Test.assertEqual((21, 13), (Array.length(Qr.rows(code)), Array.length(lines)))
+      row = "\u{1b}[30;107m" ++ String.repeat(" ", 25) ++ "\u{1b}[0m"
+      Test.assertEqual(Some(row), Array.get(lines, 0))
+      // The corner of a code is a square of 7 dark modules around one of 5 light ones.
+      Test.assertEqual(
+        Some("\u{1b}[30;107m  █▀▀▀▀▀█"),
+        Functor.map(Array.get(lines, 1), (line) -> String.slice(line, 0, 18))
+      )
+    }
+  }
+}
+
+String readBack[Go](Array<Array<Bool>> rows) {
+  drawn = Functor.map(rows, (row) ->
+    String.fromArray(Functor.map(row, (isDark) -> if isDark { '#' } else { ' ' }))
+  )
+  match Peer.ReadQr(String.join(drawn, "\n")) {
+    Fail.raise(error) -> abort Go.errorMessage(error),
+    else text -> text
+  }
+}
