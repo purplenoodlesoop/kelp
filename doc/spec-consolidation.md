@@ -646,3 +646,11 @@ Ruled on by the owner, each as recommended:
    used `Go`. Every other effect keeps scoped duplicates.
 2. `Time` starts without calendar dates and time zones; they are added when the
    first rewrite needs them.
+
+## Two points from code generation, 2026-12-22
+
+Ruled on by the owner, each as recommended: `Fail<Array<String>>` and
+`Fail<Go.Slice<String>>` must never reach each other's handler although both
+types are `[]string` in Go, to be fixed before stage 4; and a tail call through
+a function value or a class constraint may use the stack, listed as a
+limitation.
