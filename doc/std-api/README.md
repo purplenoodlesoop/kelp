@@ -153,23 +153,21 @@ ones that require `Go`.
 
 ## Order of building
 
-Row 1 is built, and with it `Array` and the slices, pointers and `Int` of `Go`. "Now" for the others
-means the checker has what the file needs. Each row is one engineer's, and no file is in two rows. Natives go in a runtime file per
-module, so rows do not meet there either.
+"Now" says what is built or can be, "Waits" what it is waiting for. Each row is one engineer's, and
+no file is in two rows. Natives go in a runtime file per module, so rows do not meet there either.
 
 | Row | Files, in order | Starts | Now | Waits |
 |---|---|---|---|---|
-| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Effects, `Option`, `Result`, classes, instances for the built-in types, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash; all built | Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. `Eq` and the like for `Ordering` and for tuples of more than two: derivation. `Hash` of the number types beyond `Int32` and of `Char`. `using` under cancellation: concurrency. `Bench`: its runner, stage 7 |
-| 2 | `String`, `Char`, `Bytes` | After 1 | Most of `String` | `Char`, and in `String` `get`, `toArray`, `fromArray`, `padStart`, `padEnd`: `Char`. `Bytes` and `String.fromBytes`: `UInt8` |
+| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Built: effects, `Option`, `Result`, classes, instances for the built-in types, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash, `Bench` | Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. `Eq` and the like for `Ordering` and for tuples of more than two: derivation. `using` under cancellation: concurrency |
+| 2 | `String`, `Char`, `Bytes` | After 1 | Built | Nothing |
 | 3 | `Map`, `Set`, `SortedMap`, `SortedSet` | After 1 | All | Nothing |
-| 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | `Int`, `Int32`, `Float` and `Bits` for `Int` and `Int32` | The rest: number types; `Int.fromChar`: `Char` |
-| 5 | `Time`, `Process`, `Debug`, `Random`, `File` | After 1 | All but what is on the right; `File.info` follows `Time` | `File.readBytes` and `writeBytes`: `Bytes`. The release-build error of `Debug`: release builds. Signals: concurrency |
-| 6 | `Go` | After 1 | Built: `errorMessage`, `ptr`, `deref`, `fromInt`, `toInt`, text and bytes, slices | Maps: the emitter cannot write a Go map whose key type is a variable. `toBytes`, `fromBytes`: `Bytes`. `UInt`, `Complex`, fixed-size arrays, `nil`, `optional`, `update`: stage 4 |
+| 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | Built | Nothing |
+| 5 | `Time`, `Process`, `Debug`, `Random`, `File` | After 1 | Built | The release-build error of `Debug`: release builds. Signals: concurrency |
+| 6 | `Go` | After 1 | Built, all but `toBytes` and `fromBytes` | `toBytes` and `fromBytes`: to be written, `Bytes` is there |
 | 7 | `Json`, then `Log` | After 3 and `Time` | The tree, reading, writing, options, instances for the types that exist | Instances for declared types: derivation. `Log.run` follows `Json` |
-| 8 | `Test` | After 3, `Time` and `Bytes` | Generators and `forAll` for types with a written instance | `Arbitrary` for declared types: derivation. `--seed`: stage 7 |
+| 8 | `Test` | After 3, `Time` and `Bytes` | Built: generators and `forAll` for types with a written instance, `--seed` | `Arbitrary` for declared types: derivation |
 | 9 | `Task`, `Chan` | After `Time` | Nothing | Concurrency, stage 5 |
 
-Rows 2 to 6 can run side by side. What unblocks most is, in order: `Char` and the number types
-(rows 2, 4, 5, 6, 8), then derivation (1, 7, 8), then concurrency (1, 5, 9). Of the samples, `Slug`
-needs `Char` and row 8, `Orders` derivation, and `WordCount` row 9; all three also need string
-interpolation.
+Rows 2 to 6 can run side by side. What unblocks most now is derivation (rows 1, 7, 8), then
+concurrency (1, 5, 9). Of the samples, `Slug` needs `Json`, `Orders` derivation, and `WordCount`
+row 9.
