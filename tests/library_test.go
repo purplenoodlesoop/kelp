@@ -144,7 +144,8 @@ func TestLibraryOldModule(t *testing.T) {
 	for _, args := range [][]string{nil, {"--release"}} {
 		proj := t.TempDir()
 		write(t, filepath.Join(proj, "go.mod"), "module example.org/old\n\ngo 1.17\n")
-		write(t, filepath.Join(proj, "Words.kelp"), `import Std.Go
+		write(t, filepath.Join(proj, "Words.kelp"), `import Std.Array
+import Std.Go
 import Std.String
 
 effect Words {
@@ -153,7 +154,7 @@ effect Words {
 
 library[Go](fn[Words, Go]() serve) {
   match serve() {
-    Words.count(text) -> Foldable.length(String.split(text, " "))
+    Words.count(text) -> Array.length(String.split(text, " "))
   }
 }
 `)

@@ -414,18 +414,21 @@ func (s *session) config(u *unit) (*check.Config, bool) {
 	if s.mainModule != "" && u.module.module == s.mainModule {
 		cfg.Entry, cfg.Library = s.library == nil, s.library != nil
 	}
+	// A module that imports no Go package itself still meets unnamed Go types
+	// through Std.Go, and types of packages through other modules.
+	usesGo := len(u.goPaths) > 0
 	for _, d := range s.g.closureOf(u.module.module) {
 		du := s.units[d]
+		usesGo = usesGo || d == "Std.Go" || len(du.goPaths) > 0
 		if !du.ifaceOK || du.ifc == nil {
 			return nil, false
 		}
 		cfg.Deps[d] = du.ifc
 	}
-	// Also for a module that imports no Go package: Std.Go has unnamed Go
-	// types, and types of Go packages come through other modules. The importer
-	// does nothing until it is asked.
-	if cfg.Go = s.goImporter(); cfg.Go == nil {
-		return nil, false
+	if usesGo {
+		if cfg.Go = s.goImporter(); cfg.Go == nil {
+			return nil, false
+		}
 	}
 	return cfg, true
 }
