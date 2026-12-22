@@ -421,12 +421,11 @@ func (s *session) config(u *unit) (*check.Config, bool) {
 		}
 		cfg.Deps[d] = du.ifc
 	}
-	if len(u.goPaths) > 0 {
-		imp := s.goImporter()
-		if imp == nil {
-			return nil, false
-		}
-		cfg.Go = imp
+	// Also for a module that imports no Go package: Std.Go has unnamed Go
+	// types, and types of Go packages come through other modules. The importer
+	// does nothing until it is asked.
+	if cfg.Go = s.goImporter(); cfg.Go == nil {
+		return nil, false
 	}
 	return cfg, true
 }
