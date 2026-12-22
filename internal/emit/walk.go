@@ -62,6 +62,9 @@ func forChildren(x core.Expr, fn func(core.Expr)) {
 	case *core.Match:
 		fn(x.Scrutinee)
 		for _, a := range x.Arms {
+			if a.Guard != nil {
+				fn(a.Guard)
+			}
 			fn(a.Body)
 		}
 	case *core.BoolOp:
@@ -130,24 +133,12 @@ func (e *emitter) countUses() {
 
 // eachBound calls fn on every variable that x binds, at any depth.
 func eachBound(x core.Expr, fn func(*core.Var)) {
-	var pat func(p core.Pattern)
-	pat = func(p core.Pattern) {
-		switch p := p.(type) {
-		case *core.PVar:
-			fn(p.Var)
-		case *core.PCtor:
-			for _, a := range p.Args {
-				pat(a)
+	pat := func(p core.Pattern) {
+		core.EachPattern(p, func(p core.Pattern) {
+			if v := core.BoundVar(p); v != nil {
+				fn(v)
 			}
-		case *core.PTuple:
-			for _, a := range p.Elems {
-				pat(a)
-			}
-		case *core.PRecord:
-			for _, a := range p.Fields {
-				pat(a.Pat)
-			}
-		}
+		})
 	}
 	walkExpr(x, func(x core.Expr) {
 		switch x := x.(type) {

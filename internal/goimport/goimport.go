@@ -78,6 +78,10 @@ type Importer interface {
 	// AssignableTo reports whether a value of Go type value may be passed
 	// where Go type target is expected, by Go's assignability rules.
 	AssignableTo(value, target types.GoType) bool
+
+	// IsInterface reports whether t is an interface type, whose values have
+	// a dynamic type that a match can test.
+	IsInterface(t types.GoType) bool
 }
 
 // New returns an importer that reads package information with go/packages.
@@ -125,6 +129,16 @@ func KelpType(t types.GoType) (types.Type, error) {
 // means no result and a tuple several.
 func GoTypeOf(t types.Type) (types.GoType, bool) {
 	return goTypeOf(t)
+}
+
+// ValuePlan returns the plan by which a Go value of type t, found by a type
+// test, becomes a Kelp value.
+func ValuePlan(t types.GoType) (*types.GoValue, error) {
+	v, err := zeroPlanner.value(t, fromGo, false)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
 }
 
 // Error is an importer error with a stable diagnostic code.

@@ -1,37 +1,13 @@
 == Main.kelp
-Main.kelp:4:3: error[E0221]: string interpolation is part of the language but not built yet
-4 |   "hello ${name}"
+Main.kelp:2:3: error[E0221]: string interpolation is part of the language but not built yet
+2 |   "hello ${name}"
   |   ^~~~~~~~~~~~~~~
-Main.kelp:8:3: error[E0221]: a character literal is part of the language but not built yet
-8 |   'a'
+Main.kelp:6:3: error[E0221]: a character literal is part of the language but not built yet
+6 |   'a'
   |   ^~~
-Main.kelp:13:16: error[E0221]: a guard on a match arm is part of the language but not built yet
-13 |     Some(x) if x > 0 -> x,
-   |                ^~~~~
-Main.kelp:20:5: error[E0221]: an array pattern is part of the language but not built yet
-20 |     [] -> 0,
-   |     ^~
-Main.kelp:21:5: error[E0221]: an array pattern is part of the language but not built yet
-21 |     [first, ...rest] -> first,
-   |     ^~~~~~~~~~~~~~~~
-Main.kelp:22:5: error[E0221]: an array pattern is part of the language but not built yet
-22 |     [first, second, ...] -> second,
-   |     ^~~~~~~~~~~~~~~~~~~~
-Main.kelp:29:5: error[E0221]: a pattern with `as` is part of the language but not built yet
-29 |     Some(1) as one -> 1,
-   |     ^~~~~~~~~~~~~~
-Main.kelp:36:5: error[E0221]: a pattern with alternatives is part of the language but not built yet
-36 |     Some(1) | None -> 1,
-   |     ^~~~~~~~~~~~~~
-Main.kelp:43:5: error[E0221]: a test of a Go value's type is part of the language but not built yet
-43 |     Os.File f -> 1,
-   |     ^~~~~~~~~
-Main.kelp:44:5: error[E0221]: a test of a Go value's type is part of the language but not built yet
-44 |     Os.File _ -> 2,
-   |     ^~~~~~~~~
-Main.kelp:49:11: error[E0221]: the type Known is part of the language but not built yet
-49 | Int label(Known<"id"> x) {
-   |           ^~~~~
-Main.kelp:53:1: error[E0221]: the type Float32 is part of the language but not built yet
-53 | Float32 narrow = 1.5
+Main.kelp:9:11: error[E0221]: the type Known is part of the language but not built yet
+9 | Int label(Known<"id"> x) {
+  |           ^~~~~
+Main.kelp:13:1: error[E0221]: the type Float32 is part of the language but not built yet
+13 | Float32 narrow = 1.5
    | ^~~~~~~

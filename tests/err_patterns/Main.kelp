@@ -1,0 +1,40 @@
+// What the compiler says about patterns that leave cases out or repeat them.
+
+import Std.Go
+
+type Shape = Circle(Float radius) | Square(Float side)
+
+Int lengths(Array<Int> xs) {
+  match xs {
+    [] -> 0,
+    [_, _, ...] -> 2
+  }
+}
+
+Int guarded(Option<Int> o) {
+  match o {
+    Some(x) if x > 0 -> x,
+    None -> 0
+  }
+}
+
+Float sizes(Shape shape) {
+  match shape {
+    Circle(radius) | Square(side) -> 1.0
+  }
+}
+
+Int repeated(Option<Int> o) {
+  match o {
+    Some(1 | 2) -> 1,
+    Some(3 | 2) -> 2,
+    else -> 0
+  }
+}
+
+Int tested(Go.Error error) {
+  match error {
+    String text -> 1,
+    else -> 0
+  }
+}

@@ -41,6 +41,10 @@ type Options struct {
 	// NoLineDirectives disables //line directives (for readable golden
 	// files).
 	NoLineDirectives bool
+
+	// armByArm compiles every match as those whose decision tree would be
+	// too large (match.go); tests set it.
+	armByArm bool
 }
 
 // File is one generated file.

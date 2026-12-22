@@ -28,8 +28,7 @@ The compiler reports these as "part of the language but not built yet"
 (E0221):
 
 - string interpolation, character literals and `Char`;
-- guards, array patterns, `pattern as name`, alternatives in patterns;
-- tests of a Go value's type; creating Go structs and interfaces; converting
+- creating Go structs and interfaces; converting
   to a Go type; `P.T(...value, Field = x)`;
 - number types other than `Int`, `Int32` and `Float`;
 - `Lazy`, and derivation.
@@ -45,7 +44,7 @@ function is rejected where Go wants a named function type
 2. The standard library. The approved API is in `doc/std-api/`, and "Order of
    building" in its README splits it into rows that several people can take
    without touching the same files.
-3. Patterns and guards; complete Go interop, including the importer's
+3. Complete Go interop, including the importer's
    remaining work (`kelp.facts`, purity for error results and copied slices,
    whole-program read-only variables, following function values, cache
    eviction).

@@ -183,7 +183,7 @@ String path[Go](Go.Ptr<Http.Request> request) {
 // standard library with testdata/golden. Run with -update to rewrite.
 func TestGolden(t *testing.T) {
 	progs := corpusPrograms(t)
-	cases := map[string]string{"variants": "Main", "records": "Main", "effects": "Main", "classes": "Main", "gointerop": "Main", "tailcalls": "Main", "polyrec": "Main", "prelude": "Std.Prelude"}
+	cases := map[string]string{"variants": "Main", "records": "Main", "effects": "Main", "classes": "Main", "gointerop": "Main", "tailcalls": "Main", "polyrec": "Main", "patterns": "Main", "prelude": "Std.Prelude"}
 	for name, module := range cases {
 		files := progs[name]
 		if files == nil {

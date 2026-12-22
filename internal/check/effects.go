@@ -530,6 +530,9 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 	case originMethod:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s: the method type allows %s", what, onlyUnlessNothing(amb)).
 			WithRelated(o.span, "the method's type")
+	case originGuard:
+		d = diag.Errorf(CodeUnhandledEffect, span, "a guard must be pure, but this performs %s", label).
+			WithNote("bind the value before the match, or test it in the body of the arm")
 	case originCallback:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s: a function passed to Go may perform only Go", what).
 			WithNote("handle %s inside the function", label)

@@ -122,10 +122,7 @@ func I_Main_0Describe_0Main_0Pet_0describe(value_37 A_Pet) string {
 	if value_37 == 0 {
 		return "cat"
 	}
-	if value_37 == 1 {
-		return "dog"
-	}
-	panic(rt.Unreachable[any]("Main.kelp:19:5"))
+	return "dog"
 }
 
 func I_Main_0Describe_0Main_0Pet_0loud(p0 A_Pet) string {
