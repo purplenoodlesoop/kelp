@@ -100,13 +100,16 @@ func (h *H_State[S]) share() {
 	}
 }
 
-// Rebind makes the cell atomic and guards its operations.
+// Rebind guards the operations; asked to share, it makes the cell atomic.
 func (h *H_State[S]) Rebind(a *H_Async) any {
+	if a == sharing {
+		h.share()
+		return h
+	}
 	s, b, ok := Crossing(h, h.S, a)
 	if !ok {
 		return h
 	}
-	b.share()
 	return &H_State[S]{
 		O_get:    func() S { s.Check("State"); return b.O_get() },
 		O_update: func(change func(S) S) struct{} { s.Check("State"); return b.O_update(change) },
