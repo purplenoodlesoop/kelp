@@ -45,6 +45,9 @@ Commands:
                                      --check only lists files that would change
   doc <Module>                       print a module's visible API and its
                                      documentation comments
+  doc --trusted [<Module>]           list the uses of Go.pure, with their
+                                     reasons: in one module, or in all of Std
+                                     and Lib
   deps                               add the Go modules the project's imports
                                      and wrapper libraries need to go.mod;
                                      downloads nothing
@@ -92,6 +95,7 @@ type command struct {
 	paths   []string // check, test: files or directories; others: the main file
 	output  string   // build -o
 	check   bool     // fmt --check
+	trusted bool     // doc --trusted
 	runArgs []string // run: the program's arguments
 	opt     Options
 }
@@ -168,7 +172,9 @@ func parseArgs(args []string, base Options) (*command, error) {
 			}
 			return nil
 		})
-	case "check", "run", "emit", "doc", "deps":
+	case "doc":
+		fs.BoolVar(&c.trusted, "trusted", false, "")
+	case "check", "run", "emit", "deps":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
 	}
@@ -206,6 +212,9 @@ func parseArgs(args []string, base Options) (*command, error) {
 		}
 	case "doc":
 		c.paths = append(c.paths, after...)
+		if len(c.paths) == 0 && c.trusted {
+			c.paths = []string{""} // every module that can have one
+		}
 		if len(c.paths) != 1 {
 			return nil, &usageError{"doc needs exactly one module: kelp doc <Module>, for example kelp doc Std.Prelude"}
 		}
@@ -269,6 +278,12 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 		actions, ds, err = Deps(ctx, opt)
 		writeDeps(opt.Stdout, actions, opt.JSON, diag.HasErrors(ds) || err != nil)
 	case "doc":
+		if c.trusted {
+			var uses []Trust
+			uses, ds, err = Trusted(ctx, opt, c.paths[0])
+			writeTrusted(opt.Stdout, uses, opt.JSON)
+			break
+		}
 		var items []DocItem
 		items, ds, err = Doc(ctx, opt, c.paths[0])
 		writeDoc(opt.Stdout, items, opt.JSON)

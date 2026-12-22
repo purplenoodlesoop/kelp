@@ -83,7 +83,9 @@ design only.
 - Order: the module's own documentation, its re-exports in import order, then declarations in source order. Re-exports show the declaring module's documentation and `// from M`.
 - Signatures are the canonical layout of the formatter without function bodies, constant values and instance methods. `Std.Prelude` and `Std.Go` also list the types built into the compiler.
 - An opaque type is `opaque type Name<params>` alone. Instances are listed by head, except those of a private class or type. A class's methods with a default are named in a `// with defaults:` line (`"defaults"` in JSON), since their bodies are not shown.
-- `--json` prints one object per line: `module`, `name`, `kind`, `signature`, `doc`, `defaults`, `from`, `file`, `line`.
+- A declaration that rests on `Go.pure` has a line `// trusted to be pure: <reason>` for each reason (`"trusted"` in JSON), its own uses and those of the declarations of its module that it names, directly or through others. It follows names, not scopes, so a local variable named like such a declaration counts too. What another module declares is shown there.
+- `kelp doc --trusted` lists every use of `Go.pure` in `Std` and `Lib`, the only modules that can have one, or in one module: file, line, declaration and reason (`module`, `name`, `reason`, `file`, `line` in JSON).
+- `--json` prints one object per line: `module`, `name`, `kind`, `signature`, `doc`, `defaults`, `trusted`, `from`, `file`, `line`.
 
 ## kelp test
 

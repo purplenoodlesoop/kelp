@@ -382,6 +382,10 @@ func (c *checker) valueRef(x *ctx, ent *valueEnt, span diag.Span) (core.Expr, ty
 			c.add(d)
 			return errExpr(span), types.ErrorType
 		}
+		if ent.q == types.GoPure {
+			c.errorf(codeBadPure, span, "Go.pure must be called where it is written, with its reason")
+			return errExpr(span), types.ErrorType
+		}
 		if td := ent.def; td != nil {
 			return c.instantiateGlobal(x, span, td.q, td.scheme)
 		}
@@ -557,6 +561,9 @@ func (c *checker) opValue(x *ctx, e *types.EffectInfo, op *types.OpInfo, span di
 func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 	if name := c.goSpecial(x, e.Fn); name != "" {
 		return c.goSpecialCall(x, e, name)
+	}
+	if ent := c.stdGoValue(x, e.Fn); ent != nil && ent.q == types.GoPure {
+		return c.goPure(x, e, ent)
 	}
 	hint := c.takeHint()
 	switch fn := stripParens(e.Fn).(type) {

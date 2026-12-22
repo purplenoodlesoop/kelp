@@ -1079,6 +1079,8 @@ not depend on map iteration order; and everything it calls is pure.
 - Purity analysis also proves exported package variables read-only by
   checking the whole program, follows function values, and resolves
   interface calls where the concrete type is known.
+- What the analysis cannot prove, a wrapper may declare with
+  `Go.pure(reason, action)`; see "Facts".
 - The optimizer may reorder and deduplicate pure Go calls but never drops one
   or moves it to where it would not have run.
 
@@ -1089,6 +1091,30 @@ its signature, a fact (pure, error-value, nullable, or read-only for a named
 parameter the function does not write to) and a required
 justification, validated against the real package. Kelp ships such a list for
 Go's standard library, validated on every platform the checks run on.
+
+A fact is about one Go member. For code that is pure only as a whole, such as an
+HMAC, where a hash object is made, written to and read, a wrapper uses
+`a Go.pure[r](String reason, a fn[Go, r]() action)`:
+
+```
+String hmac(String key, String message) {
+  Go.pure("the hash object is made and used up here", () -> _hmac(key, message))
+}
+```
+
+It is a promise that the result depends only on what the code is given and that
+nothing outside changes, and the compiler treats the call as any pure call. The
+compiler holds it to what can be checked:
+
+- Only modules of `Std` and `Lib` may use it, so application code relies on a
+  wrapper and never on a promise of its own.
+- The reason is a string literal and not empty. `kelp doc` shows it with every
+  function that rests on it, and `kelp doc --trusted` lists all uses.
+- The code may perform `Go` and `Fail`, and nothing else.
+- The result, and what it fails with, holds no Go value and no function, because Go
+  code could change it later. `Go.Error` is allowed as the error of `Fail`.
+- It is called where it is written; it is not a value.
+- A crash inside is an ordinary crash.
 
 ### Complete coverage
 
@@ -1192,6 +1218,7 @@ kelp bench [--json] [--filter name] [--benchtime t] <file-or-dir>...
 kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API
+kelp doc --trusted [<Module>]                    list the uses of Go.pure
 kelp deps                                        add missing Go modules to go.mod
 kelp compile-module ...                          compile one module
 

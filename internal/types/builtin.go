@@ -118,6 +118,10 @@ var OptionName = prelude("Option")
 // them at run time.
 var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true}
 
+// GoPure is Go.pure, which declares Go code pure. The checker holds each call
+// to its rules (doc/decisions-check.md, "Go values").
+var GoPure = stdGo("pure")
+
 // Operation indices of the Fail and State effects, fixed by their
 // declaration order in std/Std/Prelude.kelp.
 const (

@@ -733,3 +733,9 @@ the rest was settled while building.
 
 Open, in section 14: a class whose method has an effect of the class parameter
 is not derived.
+
+## Declared purity, 2026-12-22
+
+Section 9 ("Purity", "Facts") has `Go.pure(reason, action)`, with which modules of
+`Std` and `Lib` declare Go code pure that the analysis cannot prove. `kelp doc`
+marks what rests on it and `kelp doc --trusted` lists every use (section 10).
