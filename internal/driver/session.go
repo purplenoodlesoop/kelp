@@ -398,7 +398,7 @@ func (s *session) importCache() string {
 func (s *session) goImporter() goimport.Importer {
 	s.importerOnce.Do(func() {
 		if d := guard("go import", "", "", func() {
-			s.importer = s.fe.NewImporter(goimport.Config{Dir: s.proj.root, Env: s.goEnv, CacheDir: s.importCache(), CacheCgo: s.goImportCache != ""})
+			s.importer = s.fe.NewImporter(goimport.Config{Dir: s.proj.root, Env: s.goEnv, Program: s.goPaths, CacheDir: s.importCache(), CacheCgo: s.goImportCache != ""})
 		}); d != nil {
 			s.bug(*d)
 			s.importer = nil
