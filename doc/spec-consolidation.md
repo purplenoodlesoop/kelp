@@ -942,6 +942,12 @@ Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
 that owns some state waits for a message or until a moment, and `Task.timeout`
 around `Chan.receive` can drop a message that arrives as the time runs out.
 
+## Stopping in good order, 2026-12-23
+
+Section 15 ("Cleanup") has `finally(cleanup, action)`, `Task.uncancelled(action)`
+and `Task.forever()`. All three were written as `using` or `Chan.select` with
+empty arguments in the first real service.
+
 ## Errors in layers, 2026-12-22
 
 Ruled by the coordinator after `examples/todo` and `examples/uptime`: errors pass

@@ -346,3 +346,50 @@ nothingIsLeft[Async, Go, Test]() {
   }))
   Test.assert(Help.Settled(before))
 }
+
+// The cleanup of finally runs in every case, after the action.
+finallyRunsAlways[Async, Test]() {
+  outcome = (Int fn[Fail<String>, Async, State<Array<String>>]() action) -> runState([], () ->
+    Task.timeout(Time.milliseconds(5), () -> Task.attempt(() -> try(() ->
+      finally(() -> note("after"), () -> {
+        note("in")
+        action()
+      })))) |> Functor.map((r) -> match r {
+        Ok(Ok(n)) -> "${n}",
+        Ok(Err(e)) -> e,
+        Err(_) -> "crash"
+      }))
+  Test.assertEqual((Some("1"), ["in", "after"]), outcome(() -> 1))
+  Test.assertEqual((Some("no"), ["in", "after"]), outcome(() -> fail("no")))
+  Test.assertEqual((Some("crash"), ["in", "after"]), outcome(() -> unreachable("x")))
+  Test.assertEqual((None, ["in", "after"]), outcome(() -> {
+    pause()
+    1
+  }))
+}
+
+// What is uncancelled goes on to its end, its tasks and a time limit of its own
+// too, and the task is cancelled after it.
+uncancelledGoesOn[Go, Async, Test]() {
+  (r, lines) = runState([], () -> Task.timeout(Time.milliseconds(2), () -> {
+    Task.uncancelled(() -> {
+      Test.assertEqual(None, Task.timeout(Time.milliseconds(5), () -> pause()))
+      Task.scope(() -> {
+        _ = Task.spawn(() -> {
+          moment()
+          note("a task")
+        })
+        ()
+      })
+      Test.assertEqual(False, Help.Cancelled())
+      note("the end")
+    })
+    note("not reached")
+  }))
+  Test.assertEqual((None, ["a task", "the end"]), (r, lines))
+}
+
+foreverEnds[Async, Test]() {
+  Test.assertEqual(None, Task.timeout(Time.milliseconds(2), () -> Task.forever()))
+  Test.assertEqual(1, Task.race(() -> Task.forever(), () -> 1))
+}
