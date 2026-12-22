@@ -99,6 +99,11 @@ func TestSelectedRuntimeFilesDeclareNamesOnce(t *testing.T) {
 
 // A module compiled by itself must give the Go code that kelp build gives it.
 func TestModulesCompileAsInABuild(t *testing.T) {
+	_, noExamples := os.Stat("../../examples")
+	_, noTests := os.Stat("../../tests")
+	if os.IsNotExist(noExamples) && os.IsNotExist(noTests) {
+		t.Skip("no projects next to the compiler's sources; the e2e check of nix/go.nix runs this test with them")
+	}
 	for _, project := range []string{"../../examples/todo", "../../tests/nix_modules"} {
 		t.Run(filepath.Base(project), func(t *testing.T) {
 			t.Parallel()

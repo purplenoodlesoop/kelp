@@ -122,9 +122,10 @@ let
       runHook preCheck
       go vet ./tests
       go test ./tests
-      # The one test of a compiler package that reads the cases, which the
-      # package above is built without.
+      # The tests of compiler packages that read the cases and examples, which
+      # the package above is built without.
       go test ./internal/check -run TestCaseSources
+      go test ./internal/driver -run TestModulesCompileAsInABuild
       runHook postCheck
     '';
     installPhase = ''

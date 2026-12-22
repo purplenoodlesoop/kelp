@@ -391,15 +391,15 @@ func V_singleVariant(TH_0 *rt.H_Test) struct{} {
 }
 
 func V_optionsAndResults(TH_0 *rt.H_Test) struct{} {
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(3)}), any(LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(int64(1), int64(2))}), rt.Sp("Main.kelp", 5132, 192, 3, 5170, 192, 41))
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int64]{Tag: 1, Some_0: int64(3)}), any(LStd_Prelude.A_Option[int64]{Tag: 1, Some_0: LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(int64(1), int64(2))}), rt.Sp("Main.kelp", 5132, 192, 3, 5170, 192, 41))
 	_ = TH_0.O_assertEqual(any("None"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Option_0show[int64](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, V_getNone())), rt.Sp("Main.kelp", 5173, 193, 3, 5219, 193, 49))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 0, Err_0: "bad"}), any(V_parsePositive(int64(-1))), rt.Sp("Main.kelp", 5222, 194, 3, 5269, 194, 50))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, int64]{Tag: 1, Ok_0: int64(4)}), any(V_parsePositive(int64(4))), rt.Sp("Main.kelp", 5272, 195, 3, 5313, 195, 44))
-	return TH_0.O_assertEqual(any(int64(7)), any(LStd_Prelude.V_getOr[int64](LStd_Prelude.A_Option[int64]{Tag: 1}, int64(7))), rt.Sp("Main.kelp", 5316, 196, 3, 5351, 196, 38))
+	return TH_0.O_assertEqual(any(int64(7)), any(LStd_Prelude.V_getOr[int64](LStd_Prelude.A_Option[int64]{Tag: 0}, int64(7))), rt.Sp("Main.kelp", 5316, 196, 3, 5351, 196, 38))
 }
 
 func V_getNone() LStd_Prelude.A_Option[int64] {
-	return LStd_Prelude.A_Option[int64]{Tag: 1}
+	return LStd_Prelude.A_Option[int64]{Tag: 0}
 }
 
 func V_parsePositive(n_58 int64) LStd_Prelude.A_Result[string, int64] {

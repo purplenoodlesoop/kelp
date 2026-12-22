@@ -42,3 +42,45 @@ instance Twice<Record<label, fields>> {
 }
 
 instance Twice<Box<a>>
+
+// Checks before it reads, with a step that does not return.
+class Read<a> {
+  a read[Fail<String>](Array<Int> from, Int at)
+}
+
+instance Read<Int> {
+  read(from, at) {
+    match Foldable.fold(from, (0, None), (state, number) -> {
+      (place, found) = state
+      (place + 1, if place == at { Some(number) } else { found })
+    }) {
+      (_, Some(number)) -> number,
+      else -> fail("nothing at ${at}")
+    }
+  }
+}
+
+instance Read<Record<label, fields>>[_ReadFields<fields>] {
+  read(from, at) { Record(fields = _ReadFields.fields(from, at)) }
+}
+
+class _ReadFields<a> {
+  a fields[Fail<String>](Array<Int> from, Int at)
+}
+
+instance _ReadFields<NoFields> {
+  fields(from, at) {
+    if at > 5 { fail("too far") }
+    NoFields
+  }
+}
+
+instance _ReadFields<Field<label, t, rest>>[Known<label>, Read<t>, _ReadFields<rest>] {
+  fields(from, at) {
+    Label<label> label = Known.label()
+    if at < 0 { fail("no place for ${label.name}") }
+    value = Read.read(from, at)
+    if at > 100 { fail("too many") }
+    Field(value, rest = _ReadFields.fields(from, at + 1))
+  }
+}

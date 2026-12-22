@@ -8,7 +8,7 @@
     (call
       (method Std.Prelude.Functor map #0 <[], Int, Int>
         (inst Std.Prelude.Functor@Std.Prelude.Option))
-      (con Std.Prelude.Option Some #0 <Int> (call (global Main.getOr <Int>) (lit Int 1)))
+      (con Std.Prelude.Option Some #1 <Int> (call (global Main.getOr <Int>) (lit Int 1)))
       (lambda
         (n#2)
         (call
@@ -19,7 +19,7 @@
     ()
     (call
       (global Std.Prelude.getOr <Int>)
-      (con Std.Prelude.Option Some #0 <Int> (lit Int 1))
+      (con Std.Prelude.Option Some #1 <Int> (lit Int 1))
       (lit Int 2)))
   (def Main.local : Main.Option<Int> fn() exported () (con Main.Option Just #1 <Int> (lit Int 1)))
   (def Main.a : Int exported (lit Int 1))

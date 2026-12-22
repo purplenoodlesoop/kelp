@@ -207,7 +207,7 @@ type User(String id, String name)
 type Email(String)
 
 // A type with several variants, each a product
-type Option<a> = Some(a) | None
+type Option<a> = None | Some(a)
 
 type Shape =
   | Circle(Float radius)
@@ -773,6 +773,10 @@ instance Eq<NoCases> {
   eq(left, right) { True }
 }
 ```
+
+`Ord` compares fields in order, and a variant declared earlier is less than a
+later one: `Low < High` for `type Level = Low | High`, and `None` is less than
+every `Some`.
 
 **Labels.** A label is a type that stands for the name of a type, a variant or
 a field. The class `Known` has an instance for every label and gives its text

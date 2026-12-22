@@ -273,7 +273,7 @@ func T_28(T_29 int, T_30 *LStd_Prelude.D_Show[any], T_31 any, T_32 int64, T_33 *
 			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(n_27, int64(0)) {
 				return LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[any](dshow_25, []any{x_26})
 			} else {
-				T_33, T_34, T_35 = dshow_25, LStd_Prelude.A_Option[any]{Tag: 0, Some_0: x_26}, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_27, int64(1))
+				T_33, T_34, T_35 = dshow_25, LStd_Prelude.A_Option[any]{Tag: 1, Some_0: x_26}, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_27, int64(1))
 				T_29 = 1
 				continue
 			}
