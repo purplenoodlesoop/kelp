@@ -422,6 +422,15 @@ type DictSuper struct {
 	Index int
 }
 
+// DictKnown is the dictionary of the class Known for a label: its only
+// method returns Label, an expression without variables.
+type DictKnown struct {
+	// Type is the label.
+	Type  types.Type
+	Label Expr
+}
+
+func (*DictKnown) dictNode() {}
 func (*DictRef) dictNode()   {}
 func (*DictInst) dictNode()  {}
 func (*DictSuper) dictNode() {}

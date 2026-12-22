@@ -458,6 +458,9 @@ func (w *metaWalker) dict(d core.Dict) {
 		for _, a := range d.Args {
 			w.dict(a)
 		}
+	case *core.DictKnown:
+		w.bad("label", d.Type)
+		w.expr(d.Label)
 	case *core.DictSuper:
 		w.dict(d.Of)
 	}

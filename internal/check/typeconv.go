@@ -89,8 +89,7 @@ func (c *checker) convType(t syntax.Type, sc *tvScope, want types.Kind) types.Ty
 	case *syntax.RecordType:
 		return c.expectKind(t.Span(), types.Zonk(c.convFields(t.Fields, sc)), types.KStar, want)
 	case *syntax.StringType:
-		c.add(notBuilt(t.Span(), "a label in a type"))
-		return types.ErrorType
+		return c.expectKind(t.Span(), types.LabelCon(types.FieldLabel(t.Value, "", false)), types.KStar, want)
 	case *syntax.BadType, nil:
 		return types.ErrorType
 	}

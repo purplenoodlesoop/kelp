@@ -69,6 +69,13 @@ type solver struct {
 	span      diag.Span
 	literal   bool
 	failed    bool
+
+	// into is set while an instance is derived: requirements on its variables
+	// are added to it, and nothing is reported. why is then what is missing,
+	// and path leads to the part being looked at, outermost first.
+	into *derivedInst
+	path []string
+	why  *deriveFail
 }
 
 func constraintKey(k types.Constraint) string {
@@ -108,20 +115,39 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		s.residuals = append(s.residuals, &residual{c: types.Constraint{Class: k.Class, Type: t}, key: key, refs: []*core.DictRef{ref}, span: s.span})
 		return ref
 	case *types.Var:
+		if s.into != nil && len(args) == 0 && containsVar(s.into.info.Vars, hh) {
+			return s.into.need(c, types.Constraint{Class: k.Class, Type: t})
+		}
 		s.noInstance(k, t, top)
 		return nil
 	case *types.Tuple:
 		args = hh.Elems
 	}
+	if l, ok := types.LabelOf(t); ok && k.Class == types.KnownClass {
+		return c.known(t, l, s.span)
+	}
 	hq, ok := types.HeadName(t)
-	if !ok || depth > 64 {
+	if depth > 64 {
 		s.noInstance(k, t, top)
 		return nil
 	}
-	ie := c.instances[types.InstanceID{Class: k.Class, Head: hq}]
+	var ie *instEnt
+	if ok {
+		ie = c.instances[types.InstanceID{Class: k.Class, Head: hq}]
+	}
 	if ie == nil {
-		s.noInstance(k, t, top)
-		return nil
+		if len(types.FreeMetas(t)) > 0 && !starArgsOnly(t) {
+			// Which instance is derived depends on a constructor or row that is
+			// not known yet.
+			if s.dry {
+				s.stuck = append(s.stuck, types.Constraint{Class: k.Class, Type: t})
+				s.stuckSpan = append(s.stuckSpan, s.span)
+				return nil
+			}
+			s.noInstance(k, t, top)
+			return nil
+		}
+		return s.derived(k, t, top, depth)
 	}
 	inst := ie.info
 	_, iargs := types.Spine(inst.Type)
@@ -147,6 +173,93 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		}
 	}
 	for _, ck := range types.SubstConstraints(inst.Context, sub) {
+		next := depth + 1
+		if s.into != nil {
+			// Going along the fields of a type is not going deeper.
+			if part, rest := s.part(hq, args, ck); part != "" {
+				s.path = append(s.path, part)
+				sd := s.entail(ck, top, next)
+				s.path = s.path[:len(s.path)-1]
+				if sd == nil {
+					return nil
+				}
+				d.Args = append(d.Args, sd)
+				continue
+			} else if rest {
+				next = depth
+			}
+		}
+		sd := s.entail(ck, top, next)
+		if sd == nil {
+			return nil
+		}
+		d.Args = append(d.Args, sd)
+	}
+	return d
+}
+
+// part says which part of a type a requirement of an instance for Field or
+// Case is about: a field, or a variant. rest is set when it is about the
+// fields or cases after it.
+func (s *solver) part(head types.QName, args []types.Type, k types.Constraint) (part string, rest bool) {
+	if len(args) != 3 || (head != types.ViewField && head != types.ViewCase) {
+		return "", false
+	}
+	if types.Equal(k.Type, args[2]) {
+		return "", true
+	}
+	l, ok := types.LabelOf(args[0])
+	if !ok || !types.Equal(k.Type, args[1]) {
+		return "", false
+	}
+	switch {
+	case head == types.ViewCase:
+		return "the variant " + l.Name, false
+	case l.Form != types.FormNamed:
+		return "the field without a name", false
+	}
+	return "the field " + l.Name, false
+}
+
+// starArgsOnly reports whether the unknowns of a declared type are all in
+// parameters that hold ordinary types.
+func starArgsOnly(t types.Type) bool {
+	_, args := types.Spine(t)
+	for _, a := range args {
+		if types.KindOf(a) != types.Kind(types.KStar) && len(types.FreeMetas(a)) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// derived returns a dictionary of a derived instance, or reports that there
+// is none.
+func (s *solver) derived(k types.Constraint, t types.Type, top types.Constraint, depth int) core.Dict {
+	di, why := s.derive(k.Class, t)
+	switch {
+	case di == nil:
+		s.noInstanceBecause(k, t, top, &deriveFail{why: why})
+		return nil
+	case di.fail != nil:
+		s.noInstanceBecause(k, t, top, di.fail)
+		return nil
+	}
+	sub := map[*types.Var]types.Type{}
+	matchArgs(di.info.Type, t, sub)
+	d := &core.DictInst{ID: di.info.ID, Module: di.info.Module}
+	for _, v := range di.info.Vars {
+		a := sub[v]
+		if a == nil {
+			a = v
+		}
+		d.TypeArgs = append(d.TypeArgs, a)
+	}
+	if di.busy {
+		s.c.deriving.open = append(s.c.deriving.open, openArgs{inst: d, to: di, sub: sub, by: s, top: top})
+		return d
+	}
+	for _, ck := range types.SubstConstraints(di.info.Context, sub) {
 		sd := s.entail(ck, top, depth+1)
 		if sd == nil {
 			return nil
@@ -157,11 +270,44 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 }
 
 func (s *solver) noInstance(k types.Constraint, t types.Type, top types.Constraint) {
+	s.noInstanceBecause(k, t, top, &deriveFail{})
+}
+
+// noInstanceBecause reports a missing instance. because says why none was
+// derived: the part of the type that has no instance, or another reason.
+func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.Constraint, because *deriveFail) {
 	s.failed = true
 	if s.dry {
 		return
 	}
 	c := s.c
+	if s.into != nil {
+		if s.why != nil {
+			return
+		}
+		s.why = because
+		if because.path == "" {
+			path := ""
+			for i := len(s.path) - 1; i >= 0; i-- {
+				if path != "" {
+					path += " of "
+				}
+				path += s.path[i]
+			}
+			s.why = &deriveFail{k: types.Constraint{Class: k.Class, Type: t}, path: path, why: because.why}
+		}
+		return
+	}
+	if because.path != "" {
+		part := c.show(because.k.Type, t)
+		d := diag.Errorf(CodeNoInstance, s.span, "no instance %s<%s>, which %s needs", c.qualify(because.k.Class), part[0], because.path).
+			WithNote("%s<%s> is derived from the parts of the type, and each needs an instance", c.qualify(k.Class), part[1])
+		if because.why != "" {
+			d = d.WithNote("%s", because.why)
+		}
+		c.add(d.WithNote("write an instance of %s for that type, or for the type around it", c.qualify(because.k.Class)))
+		return
+	}
 	shown := c.show(t, top.Type)
 	d := diag.Errorf(CodeNoInstance, s.span, "no instance %s<%s>", c.qualify(k.Class), shown[0])
 	if top.Class != k.Class || shown[1] != shown[0] {
@@ -173,6 +319,9 @@ func (s *solver) noInstance(k types.Constraint, t types.Type, top types.Constrai
 		d = d.WithNote("an integer literal needs a type with an instance of %s: Int, Int32, Float or another number type", c.qualify(k.Class))
 	} else if op := operatorOf(k.Class); op != "" {
 		d = d.WithNote("the operator %s needs an instance of %s", op, c.qualify(k.Class))
+	}
+	if because.why != "" {
+		d = d.WithNote("%s", because.why)
 	}
 	c.add(d)
 }

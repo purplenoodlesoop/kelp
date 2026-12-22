@@ -688,14 +688,9 @@ func (c *checker) buildInterface() {
 			i.Aliases = append(i.Aliases, la.info)
 		}
 	}
-	data, effects := c.interfaceTypes()
+	data, effects, classes := c.interfaceTypes()
 	i.Data = append(i.Data, data...)
-	i.Effects = effects
-	for _, lc := range c.classes {
-		if !syntax.IsPrivateName(lc.info.Name.Name) {
-			i.Classes = append(i.Classes, lc.info)
-		}
-	}
+	i.Effects, i.Classes = effects, classes
 	for _, li := range c.insts {
 		i.Instances = append(i.Instances, li.info)
 	}
@@ -727,10 +722,11 @@ func (c *checker) reexportClash(r iface.Reexport, own diag.Span) {
 	}
 }
 
-// interfaceTypes returns the declared types and effects an importer needs:
-// the visible ones, and the private ones that the fields of an opaque type
-// lead to, which only serve to compute layouts.
-func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.EffectInfo) {
+// interfaceTypes returns the declared types, effects and classes an importer
+// needs: the visible ones, the private ones that the fields of an opaque
+// type lead to, which only serve to compute layouts, and the private classes
+// that instances require, which are solved where the instance is used.
+func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.EffectInfo, classes []*types.ClassInfo) {
 	seen := map[types.QName]bool{}
 	var typ func(types.Type)
 	var addData func(*types.DataInfo)
@@ -773,6 +769,35 @@ func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.Eff
 			}
 		})
 	}
+	var addClass func(*types.ClassInfo)
+	reqs := func(ks []types.Constraint) {
+		for _, k := range ks {
+			typ(k.Type)
+			if cl := c.classByQ[k.Class]; cl != nil && k.Class.Module == c.name {
+				addClass(cl)
+			}
+		}
+	}
+	addClass = func(cl *types.ClassInfo) {
+		if seen[cl.Name] {
+			return
+		}
+		seen[cl.Name] = true
+		classes = append(classes, cl)
+		reqs(cl.Supers)
+		for _, m := range cl.Methods {
+			reqs(m.Scheme.Constraints)
+			typ(m.Scheme.Type)
+		}
+	}
+	for _, lc := range c.classes {
+		if !syntax.IsPrivateName(lc.info.Name.Name) {
+			addClass(lc.info)
+		}
+	}
+	for _, li := range c.insts {
+		reqs(li.info.Context)
+	}
 	for _, ld := range c.datas {
 		if !syntax.IsPrivateName(ld.info.Name.Name) {
 			addData(ld.info)
@@ -783,7 +808,7 @@ func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.Eff
 			addEffect(le.info)
 		}
 	}
-	return data, effects
+	return data, effects, classes
 }
 
 // eachCon calls f on every type constructor in t.

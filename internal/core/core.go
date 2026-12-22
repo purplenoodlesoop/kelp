@@ -144,8 +144,23 @@ type Instance struct {
 	// class's Supers order, built from Context and other instances.
 	Supers []Dict
 	// Methods holds one entry per class method, in the class's method
-	// order.
+	// order; it is empty for a derived instance.
 	Methods []*MethodImpl
+	// Derived is set for an instance the compiler derived. Each module has
+	// its own of those it uses; they are in no interface.
+	Derived *Derived
+}
+
+// Derived makes an instance from the one for the type's view (SPEC.md
+// section 8, "Derivation").
+type Derived struct {
+	// View is the type built from the parts of the instance's type.
+	View types.Type
+	// Dict is the dictionary of the class at View, over the instance's
+	// Context.
+	Dict Dict
+	// To and From convert between the instance's type and View.
+	To, From *Lambda
 }
 
 // MethodImpl is one method implementation in an instance.

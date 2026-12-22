@@ -235,6 +235,9 @@ func (c *checker) finishDict(d core.Dict) {
 		for _, a := range d.Args {
 			c.finishDict(a)
 		}
+	case *core.DictKnown:
+		d.Type = c.finalType(d.Type)
+		d.Label = c.finishExpr(d.Label)
 	case *core.DictSuper:
 		c.finishDict(d.Of)
 	case *core.DictRef:
@@ -242,6 +245,19 @@ func (c *checker) finishDict(d core.Dict) {
 			d.Var.Constraint.Type = c.finalType(d.Var.Constraint.Type)
 		}
 	}
+}
+
+func (c *checker) finishDerived(in *core.Instance) {
+	for _, dv := range in.Context {
+		dv.Constraint.Type = c.finalType(dv.Constraint.Type)
+	}
+	for _, d := range in.Supers {
+		c.finishDict(d)
+	}
+	v := in.Derived
+	v.View = c.finalType(v.View)
+	c.finishDict(v.Dict)
+	v.To, v.From = c.finishExpr(v.To).(*core.Lambda), c.finishExpr(v.From).(*core.Lambda)
 }
 
 func (c *checker) finishPattern(p core.Pattern) {

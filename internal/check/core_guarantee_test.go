@@ -165,6 +165,10 @@ func assertCoreComplete(t *testing.T, m *core.Module, deps map[string]*iface.Int
 			if classes[n.ID.Class] == nil {
 				t.Errorf("%s: dictionary of %s without a class descriptor", m.Name, n.ID.Class)
 			}
+		case *core.DictKnown:
+			if classes[types.KnownClass] == nil {
+				t.Errorf("%s: a label without the descriptor of Known", m.Name)
+			}
 		case *core.DictSuper:
 			if classes[n.Class] == nil {
 				t.Errorf("%s: superclass projection from %s without a class descriptor", m.Name, n.Class)
@@ -184,6 +188,11 @@ func assertCoreComplete(t *testing.T, m *core.Module, deps map[string]*iface.Int
 	for _, in := range m.Instances {
 		for _, d := range in.Supers {
 			w.dict(d)
+		}
+		if v := in.Derived; v != nil {
+			w.dict(v.Dict)
+			w.expr(v.To)
+			w.expr(v.From)
 		}
 		for _, mi := range in.Methods {
 			w.expr(mi.Body)

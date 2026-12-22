@@ -260,6 +260,9 @@ func (d *dumper) instance(in *Instance) *sx {
 		supers.add(dict(sd))
 	}
 	s.add(supers)
+	if v := in.Derived; v != nil {
+		s.add(head("derived", ty(v.View), dict(v.Dict), d.expr(v.To), d.expr(v.From)))
+	}
 	for _, m := range in.Methods {
 		if m.Default {
 			s.add(head("method", num(m.Index), atom(m.Name), atom("default")))
@@ -318,6 +321,8 @@ func dict(x Dict) *sx {
 			s.add(dict(a))
 		}
 		return s
+	case *DictKnown:
+		return head("known", ty(x.Type))
 	case *DictSuper:
 		return head("super", qn(x.Class), num(x.Index), dict(x.Of))
 	}

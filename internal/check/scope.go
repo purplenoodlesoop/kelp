@@ -72,6 +72,12 @@ type checker struct {
 	body *body
 	at   diag.Span
 
+	// Derived instances by class and type, the finished ones in order, and the
+	// group being derived (derive.go).
+	derived      map[string]*derivedInst
+	derivedInsts []*core.Instance
+	deriving     *derivation
+
 	// neverIn caches mentionsNever by type constructor.
 	neverIn map[types.QName]bool
 }
@@ -224,6 +230,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		litPats:   map[*core.Lit]litInfo{},
 		replaced:  map[core.Expr]core.Expr{},
 		recVars:   map[*core.Var]bool{},
+		derived:   map[string]*derivedInst{},
 		neverIn:   map[types.QName]bool{},
 	}
 	c.supply.Bound = func(sub, sup *types.EffectRow, expected, actual types.Type) {
@@ -336,6 +343,9 @@ func ownScope(i *iface.Interface) *scope {
 		}
 	}
 	for _, cl := range i.Classes {
+		if iface.Hidden(cl.Name.Name) {
+			continue
+		}
 		s.types[cl.Name.Name] = &typeEnt{q: cl.Name, class: cl}
 	}
 	for _, v := range i.Values {
@@ -804,8 +814,7 @@ func (c *checker) lookupSelected(sel *syntax.Select) (ent *valueEnt, ok bool) {
 // laterTypes are the built-in types of SPEC.md that belong to later stages.
 var laterTypes = map[string]bool{
 	"Int8": true, "Int16": true, "UInt8": true, "Byte": true, "UInt16": true, "UInt32": true, "UInt64": true,
-	"Float32": true, "Char": true, "Lazy": true, "Each": true, "Record": true, "Field": true, "NoFields": true,
-	"Variants": true, "Case": true, "NoCases": true, "Known": true,
+	"Float32": true, "Char": true, "Lazy": true, "Each": true,
 }
 
 func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {

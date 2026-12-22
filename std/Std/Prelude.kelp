@@ -138,6 +138,63 @@ class Monad<m>[Applicative<m>] {
   m<b> bind[r](m<a> value, m<b> fn[r](a) change)
 }
 
+// Derivation
+
+// A class is derived for a type when it has an instance for the type's view:
+// Record for a type with one variant, a tuple or a record, and Variants for a
+// type with several variants. The view of
+//
+//   type Shape = Circle(Float radius) | Dot
+//
+// is Variants<Shape, Case<Circle, Field<radius, Float, NoFields>,
+// Case<Dot, NoFields, NoCases>>>, where each name stands for a type that only
+// says how something is called; Known.label() gives the name as a value.
+
+/// How the fields of a type or a variant are written.
+type Form =
+  /// No fields.
+  | Bare
+  /// One field without a name.
+  | Single
+  /// Several fields without names: a tuple.
+  | Unnamed
+  /// Fields with names.
+  | Named
+
+/// What a type, a variant or a field is called.
+///
+/// `name` is empty for a tuple and for a record without a declared type; a
+/// field without a name has its position, counted from 0. `external` is the
+/// external name written for a field. `form` says how the fields of the type
+/// or variant are written; for a field it is `Named`, or `Single` when it has
+/// no name.
+type Label<l>(String name, Option<String> external, Form form)
+
+/// The names of a view, which the compiler knows: every view a class is
+/// derived through has an instance for each of its names.
+class Known<l> {
+  Label<l> label()
+}
+
+/// The view of a type with one variant, of a tuple and of a record.
+type Record<label, fields>(fields fields)
+
+/// The first field of a type or variant, and the fields after it.
+type Field<label, t, rest>(t value, rest rest)
+
+/// The end of the fields.
+type NoFields
+
+/// The view of a type with several variants.
+type Variants<label, cases>(cases cases)
+
+/// The first variant of a type with its fields, or one of the variants after
+/// it.
+type Case<label, fields, rest> = IsCase(fields) | OtherCase(rest)
+
+/// The end of the variants: there is no value of it.
+type NoCases(Never)
+
 // Helpers
 
 Ordering _ordering(Int c) {
@@ -343,6 +400,38 @@ instance Eq<()> {
 
 instance Show<()> {
   show(value) { "()" }
+}
+
+// Derived instances of Eq, Ord and Show
+
+instance Eq<Record<label, fields>>[Eq<fields>] {
+  eq(left, right) { left.fields == right.fields }
+}
+
+instance Eq<Field<label, t, rest>>[Eq<t>, Eq<rest>] {
+  eq(left, right) { left.value == right.value && left.rest == right.rest }
+}
+
+instance Eq<NoFields> {
+  eq(left, right) { True }
+}
+
+instance Eq<Variants<label, cases>>[Eq<cases>] {
+  eq(left, right) { left.cases == right.cases }
+}
+
+instance Eq<Case<label, fields, rest>>[Eq<fields>, Eq<rest>] {
+  eq(left, right) {
+    match (left, right) {
+      (IsCase(x), IsCase(y)) -> x == y,
+      (OtherCase(x), OtherCase(y)) -> x == y,
+      else -> False
+    }
+  }
+}
+
+instance Eq<NoCases> {
+  eq(left, right) { True }
 }
 
 // Instances for Option, Result and Array
