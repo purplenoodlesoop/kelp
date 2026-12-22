@@ -155,11 +155,11 @@ Result<String, a> guarded[r](a fn[r]() action) {
 
 Int renamed[Fail<String>, r](Int fn[r]() action) {
   mapError(
+    (String error) -> error ++ "!",
     () -> {
       value = action()
       if value > 5 { fail("large") } else { value }
-    },
-    (String error) -> error ++ "!"
+    }
   )
 }
 
