@@ -80,7 +80,7 @@ type Comment struct {
 type Module struct {
 	Loc
 	File string
-	src []byte
+	src  []byte
 	// Doc is the text of the "///" lines at the top of the file, when they
 	// are not directly before a declaration.
 	Doc     string
