@@ -1,0 +1,49 @@
+== Lib.kelp
+Lib.kelp:23:13: error[E0304]: no instance Eq<a>, which the field value of Box needs
+23 | instance Eq<Box<a>>
+   |             ^~~~~~
+    note: Eq<Box<a>> is derived from the parts of the type, and each needs an instance
+    note: add Eq<a> to the requirements of the declaration, as in [Eq<a>]
+Lib.kelp:25:13: error[E0304]: no instance Eq<Int fn(Int)>, which the field run of Handler needs
+25 | instance Eq<Handler>
+   |             ^~~~~~~
+    note: Eq<Handler> is derived from the parts of the type, and each needs an instance
+Lib.kelp:27:1: error[E0316]: Open is not opaque, so it has the instance Show<Open> without this line
+27 | instance Show<Open>
+   | ^~~~~~~~~~~~~~~~~~~
+    note: every type that is not opaque has the instances that can be derived from its parts
+    fix: remove it
+Lib.kelp:29:15: error[E0316]: the instance Size<Pin> needs a body: Size is not derived
+29 | instance Size<Pin>
+   |               ^~~
+    note: a class is derived when it has instances for Record and Variants, the views of a type
+Lib.kelp:31:15: error[E0316]: the instance Wide<Way> needs a body: Wide is not derived
+31 | instance Wide<Way>
+   |               ^~~
+    note: Wide is derived for types with one variant only
+Lib.kelp:33:14: error[E0304]: the instance Ord<Pin> needs an instance Eq<Pin>
+33 | instance Ord<Pin>
+   |              ^~~
+    note: Eq is a superclass of Ord
+Lib.kelp:35:15: error[E0316]: the instance Wide<Int> needs a body
+35 | instance Wide<Int>
+   |               ^~~
+    note: an instance without a body is derived from the structure of an opaque type declared in this module
+Lib.kelp:37:15: error[E0316]: the instance Wide<(a, b)> needs a body
+37 | instance Wide<(a, b)>
+   |               ^~~~~~
+    note: an instance without a body is derived from the structure of an opaque type declared in this module
+Lib.kelp:41:15: error[E0208]: there is already an instance Show<Pin>
+41 | instance Show<Pin> {
+   |               ^~~
+Lib.kelp:39:15: note: the other instance
+    note: there can be at most one instance per class and type constructor
+== Main.kelp
+Main.kelp:11:15: error[E0316]: the instance Mine<Pin> needs a body
+11 | instance Mine<Pin>
+   |               ^~~
+    note: without one it is derived from the structure of an opaque type, which only the type's module Lib can ask for
+Main.kelp:13:15: error[E0207]: orphan instance: Hash<Pin> must be declared in module Std.Prelude or in module Lib
+13 | instance Hash<Pin>
+   |               ^~~
+    note: an instance lives with its class or with its type, so that it is always visible

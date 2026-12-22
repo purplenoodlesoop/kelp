@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -43,13 +44,13 @@ import (
 
 const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-std
-  go-packages --std dir --project dir <Go package>...
+  go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
   runtime     --std dir
-  api         --archive dir --runtime dir --module name [--dep dir]... [--go-packages dir] [--project dir]
+  api         --archive dir --runtime dir --module name [--package name] [--dep dir]... [--go-packages dir] [--project dir]
   impl        --api dir [--entry]
   link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
   link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
-  run-tests   --tests dir [--except] [--timeout d] [--seed n] <test>...
+  run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
 
 The api and impl steps read the module from the file that $sourcePath names, and
 the link steps the program's modules from $modulesPath: lines "api <module>
@@ -72,6 +73,8 @@ type moduleStep struct {
 	entry                      bool
 	name, main, goMod, modules string
 	expect                     []string
+	pkg                        string
+	packageMods                []string
 	tests                      string
 	except                     bool
 	timeout                    time.Duration
@@ -96,6 +99,8 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.project, "project", "", "")
 	fs.StringVar(&st.runtime, "runtime", "", "")
 	fs.StringVar(&st.goPackages, "go-packages", "", "")
+	fs.StringVar(&st.pkg, "package", "", "")
+	fs.Var((*listFlag)(&st.packageMods), "package-mod", "")
 	fs.StringVar(&st.archive, "archive", "", "")
 	fs.StringVar(&st.module, "module", "", "")
 	fs.StringVar(&st.api, "api", "", "")
@@ -217,10 +222,13 @@ type artifact struct {
 	dir        string
 	Archive    string   `json:"archive"`
 	Module     string   `json:"module"`
+	File       string   `json:"file"` // its name in spans
 	Deps       []string `json:"deps"`
 	Runtime    string   `json:"runtime"`
 	GoPackages string   `json:"goPackages,omitempty"`
 	Project    string   `json:"project,omitempty"`
+	imports    []string // the modules of Deps
+	source     []byte   // the reduced source
 	ifc        *iface.Interface
 	fp         string
 }
@@ -250,6 +258,9 @@ func readArtifact(dir string) (*artifact, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.source, err = os.ReadFile(filepath.Join(dir, reducedFile)); err != nil {
+		return nil, err
+	}
 	if a.ifc, err = iface.Decode(bytes.NewReader(raw)); err != nil {
 		return nil, err
 	}
@@ -277,6 +288,9 @@ func closure(deps []string) ([]*artifact, error) {
 	}
 	out := make([]*artifact, 0, len(seen))
 	for _, a := range seen {
+		for _, d := range a.Deps {
+			a.imports = append(a.imports, seen[d].Module)
+		}
 		out = append(out, a)
 	}
 	slices.SortFunc(out, func(a, b *artifact) int { return strings.Compare(a.Module, b.Module) })
@@ -313,6 +327,13 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		return nil, err
 	}
 	s.compiler, s.noCache = Version, true
+	// Code that a module takes from another (viewsOf) may mention Go packages
+	// though its own source does not.
+	for _, d := range deps {
+		if goPkgs == "" {
+			projectDir, goPkgs = d.Project, d.GoPackages
+		}
+	}
 	s.proj = &project{root: projectDir, lib: s.libFS()}
 	if projectDir != "" {
 		if s.proj.goMod, err = os.ReadFile(filepath.Join(projectDir, "go.mod")); err != nil {
@@ -343,11 +364,23 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	for _, d := range deps {
 		done := make(chan struct{})
 		close(done)
-		s.g.mods[d.Module] = &module{source: &source{module: d.Module, std: isStdModule(d.Module)}}
+		// The reduced source has the bodies of instances, from which derived
+		// instances of other modules are made.
+		dep := &module{source: &source{module: d.Module, file: d.File, std: isStdModule(d.Module), lib: isLibModule(d.Module), src: d.source}}
+		dep.imports, _ = s.parseImports(dep.source)
+		for _, im := range dep.imports {
+			if im.Kind == syntax.ImportGo {
+				dep.goPaths = append(dep.goPaths, im.Path)
+			}
+		}
+		s.g.mods[d.Module] = dep
 		s.g.order = append(s.g.order, d.Module)
 		s.g.closure[src.module] = append(s.g.closure[src.module], d.Module)
 		s.units[d.Module] = &unit{module: s.g.mods[d.Module], done: done, hit: true, rec: &cacheRecord{},
 			ifaceOK: true, ifc: d.ifc, fingerprint: d.fp}
+	}
+	for _, d := range deps {
+		s.g.closure[d.Module] = reachable(deps, d)
 	}
 	s.g.order = append(s.g.order, src.module)
 	known := func(name string) bool { return s.units[name] != nil }
@@ -409,6 +442,42 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	return c, nil
 }
 
+// lostViews returns a function among those reduced to nothing that other
+// modules take the body of (viewsOf), or "".
+func (c *compiled) lostViews(reduced []string) string {
+	cfg, ok := c.s.config(c.u)
+	if !ok || len(reduced) == 0 {
+		return ""
+	}
+	if views := c.s.fe.Views(cfg, c.u.ast); views != nil {
+		for _, d := range views.Defs {
+			if slices.Contains(reduced, core.ValueIdent(d.Name.Name)) {
+				return d.Name.Name
+			}
+		}
+	}
+	return ""
+}
+
+// reachable lists the modules a imports, directly or not, sorted.
+func reachable(all []*artifact, a *artifact) []string {
+	byName := map[string]*artifact{}
+	for _, x := range all {
+		byName[x.Module] = x
+	}
+	seen := map[string]bool{}
+	todo := slices.Clone(a.imports)
+	for len(todo) > 0 {
+		m := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if !seen[m] {
+			seen[m] = true
+			todo = append(todo, byName[m].imports...)
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
 func (b *moduleBuild) apiStep() error {
 	src := &source{module: b.module, file: core.PackageDir(b.module) + ".kelp"}
 	if isShipped(b.module) {
@@ -425,6 +494,9 @@ func (b *moduleBuild) apiStep() error {
 		var err error
 		if src.src, err = os.ReadFile(b.source); err != nil {
 			return err
+		}
+		if b.pkg != "" {
+			src.file = (&kelpPackage{name: b.pkg}).spanFile(b.module)
 		}
 	}
 	deps, err := closure(b.deps)
@@ -449,7 +521,7 @@ func (b *moduleBuild) apiStep() error {
 	if err != nil {
 		return err
 	}
-	a := &artifact{Archive: filepath.Join(b.archive, archiveName), Module: b.module, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project}
+	a := &artifact{Archive: filepath.Join(b.archive, archiveName), Module: b.module, File: src.file, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project}
 	if a.Deps == nil {
 		a.Deps = []string{}
 	}
@@ -477,7 +549,7 @@ func (b *moduleBuild) implStep() error {
 	if err != nil {
 		return err
 	}
-	src := &source{module: a.Module, file: core.PackageDir(a.Module) + ".kelp"}
+	src := &source{module: a.Module, file: a.File}
 	if src.src, err = os.ReadFile(b.source); err != nil {
 		return err
 	}
@@ -500,6 +572,11 @@ func (b *moduleBuild) implStep() error {
 				WithNote("the Nix library finds declarations by the canonical layout; run \"kelp fmt\" on the file")}}
 	}
 	names := reducedNames(red)
+	if lost := c.lostViews(names); lost != "" {
+		return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
+			diag.Errorf(CodeReduced, diag.Span{File: src.file}, "the instances of other modules are derived with the function %s, whose body was left out", lost).
+				WithNote("this is a bug in Kelp's Nix library, not in your program")}}
+	}
 	pkg := core.PackagePath(moduleGen, a.Module)
 	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
 	if err != nil {

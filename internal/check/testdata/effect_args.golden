@@ -1,0 +1,58 @@
+== Lib.kelp
+(module Lib
+  (import Std.Prelude)
+  (data Lib.Route (r:EffectRow) (Route #0 String path String fn[r](String) answer))
+  (effect Lib.Store () (op #0 load () (String) String))
+  (def Lib.stored : Lib.Route<[Lib.Store, Fail<String>]> fn() exported
+    ()
+    (con Lib.Route Route #0 <[Lib.Store, Fail<String>]>
+      (lit String "/")
+      (lambda
+        (key#1)
+        (if
+          (call
+            (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
+            key#1
+            (lit String ""))
+          (call (global Std.Prelude.fail <String, String>) (lit String "no key"))
+          (perform Lib.Store load #0 key#1)))))
+  (def Lib.aliased : Lib.Route<[Lib.Store, Fail<String>]> fn() exported
+    ()
+    (call (global Lib.stored)))
+  (def Lib.reordered : Lib.Route<[Fail<String>, Lib.Store]> fn() exported
+    ()
+    (call (global Lib.aliased)))
+  (def Lib.plain : Lib.Route<[]> fn() exported
+    ()
+    (con Lib.Route Route #0 <[]> (lit String "/plain") (lambda (key#2) key#2)))
+  (def Lib.answer : String fn[r](Lib.Route<r>, String) exported
+    (route#3 key#4)
+    (block (let (Route #0 <r> _ answer#5) route#3) (call answer#5 key#4)))
+  (def Lib.after : Lib.Route<[Lib.Store, r]> fn[r](Lib.Route<[Lib.Store, r]>) exported
+    (route#6)
+    route#6)
+  (def Lib.many : Array<Lib.Route<[]>> fn() exported
+    ()
+    (array (call (global Lib.plain)) (call (global Lib.plain))))
+  (foreign-effects Std.Prelude.Fail)
+  (foreign-classes Std.Prelude.Eq))
+== Main.kelp
+(module Main
+  (import Lib)
+  (import Std.Prelude)
+  (def Main.local : String fn[Lib.Store](String) exported
+    (key#1)
+    (block
+      (let route#3
+        (con Lib.Route Route #0 <[Lib.Store]>
+          (lit String "/")
+          (lambda (k#2) (perform Lib.Store load #0 k#2))))
+      (call (global Lib.answer <[Lib.Store]>) route#3 key#1)))
+  (def Main.pure : String fn(String) exported
+    (key#4)
+    (call (global Lib.answer <[]>) (call (global Lib.plain)) key#4))
+  (def Main.remote : String fn[Lib.Store, Fail<String>](String) exported
+    (key#5)
+    (call (global Lib.answer <[Lib.Store, Fail<String>]>) (call (global Lib.stored)) key#5))
+  (foreign-data Lib.Route)
+  (foreign-effects Lib.Store Std.Prelude.Fail))

@@ -1,5 +1,4 @@
 {
-  config,
   pkgs,
   lib,
   ...
@@ -26,10 +25,10 @@ in
       body = ''
         set -euo pipefail
         ${toRoot}
-        ${pkgs.nixfmt}/bin/nixfmt flake.nix nix/*.nix
+        ${pkgs.nixfmt}/bin/nixfmt flake.nix nix/*.nix template/flake.nix examples/*/flake.nix
         ${pkgs.findutils}/bin/find . -name '*.go' -not -path '*/vendor/*' -print0 \
           | ${pkgs.findutils}/bin/xargs -0 ${pkgs.go}/bin/gofmt -w
-        ${go} run ./cmd/kelp fmt std lib examples
+        ${go} run ./cmd/kelp fmt std lib examples template
       '';
     };
 
@@ -74,10 +73,15 @@ in
             pkgs.go
             pkgs.coreutils
             pkgs.gawk
-            config.flake.packages.kelp
           ]
         }:$PATH
-        exec ${pkgs.bash}/bin/bash ${./measure-modules.sh} "$@"
+        # Built here and not taken from the flake's package: the dev shell
+        # holds every task, and would build and test the compiler first.
+        bin=$(mktemp -d)
+        trap 'rm -rf "$bin"' EXIT
+        go build -o "$bin/kelp" ./cmd/kelp
+        export PATH="$bin:$PATH"
+        ${pkgs.bash}/bin/bash ${./measure-modules.sh} "$@"
       '';
     };
   };

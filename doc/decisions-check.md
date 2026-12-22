@@ -159,6 +159,8 @@ specification. `internal/emit` does not compile until it does.
 - `Go.nil` is accepted as an argument of a Go call, as a field given to `P.T(...)` or `Go.update`, in the branches of an `if`, `match` or block written there, and as a result (or part of a tuple result) of a function handed to Go. Elsewhere it is E0512.
 - `Go.optional` makes an Option of every result of the call that can be nil in Go, slices, maps and errors included. On a member that the facts call nullable it changes nothing.
 - `Go.update`, `Go.nil` and `Go.optional` are compiled by the checker (`types.GoSpecials`), so they have no native and cannot be used as values.
+- `Go.pure` is an ordinary native; the checker holds each call to its rules (`internal/check/gopure.go`, E0517). Requirements and result are checked when the body's types are known. A row variable is refused like `State`, since it can stand for it, and so is an effect of the program: only `Fail` passes. Private fields count when looking for a Go value in the result.
+- `Go.erasing` is an ordinary native too, refused outside `Std` and `Lib` (E0517) wherever it is named.
 - A call of a proved-pure Go function has no `Go` label. A function with slice or type parameters is pure for a call that gives it Kelp arrays and types of unchanging values.
 - `pointer.Field.Method()` with a method declared on the pointer runs on the field itself, as in Go. On a struct held by value a method that may write to it is E0515: the write would be lost. The purity analysis, or a fact, says which methods only read.
 - A field or variable whose struct type must not be copied reads as a pointer to it; `Go.ptr` and `Go.deref` at such a type are E0511.

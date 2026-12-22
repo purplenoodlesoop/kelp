@@ -81,7 +81,7 @@ func (e *emitter) findConfined() {
 			}
 			return
 		}
-		forChildren(x, func(c core.Expr) { walk(c, at) })
+		core.Children(x, func(c core.Expr) { walk(c, at) })
 	}
 	for _, fd := range e.funs {
 		walk(fd.body, &level{})

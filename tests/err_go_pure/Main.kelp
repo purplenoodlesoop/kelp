@@ -1,0 +1,15 @@
+import Lib.Bad
+import Std.Go
+import go "encoding/hex" as Hex
+
+String encoded(String text) {
+  Go.pure("the slice is new", () -> Hex.EncodeToString(Go.stringToBytes(text)))
+}
+
+String wrapped(String text) {
+  Bad.emptyReason(text)
+}
+
+String hidden[Go](String text) {
+  Go.erasing(() -> text)
+}

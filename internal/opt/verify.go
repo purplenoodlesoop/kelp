@@ -230,11 +230,11 @@ func (v *verifier) instance(in *core.Instance) {
 		for _, d := range in.Supers {
 			v.dict(nil, d)
 		}
-		for i, m := range in.Methods {
-			if m.Default {
+		for _, m := range in.Methods {
+			if m.Default || m.Viewed {
 				continue
 			}
-			t := types.Subst(class.Methods[i].Scheme.Type, map[*types.Var]types.Type{class.Param: in.Info.Type})
+			t := types.Subst(class.Methods[m.Index].Scheme.Type, map[*types.Var]types.Type{class.Param: in.Info.Type})
 			v.withDicts(m.Dicts, func() { v.body(m.Params, m.Body, t) })
 		}
 	})

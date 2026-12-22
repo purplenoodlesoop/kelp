@@ -137,7 +137,7 @@ func (r *reducer) callGlobal(x *core.Call, g *core.Global, vs []*val, c *ctx, b 
 		fn := r.atom(c, b, &val{atom: g}).(*core.Global)
 		r.allAtHand(c, types.Subst(d.Scheme.Type, subst(d.Scheme.Vars, g.TypeArgs)))
 		y := &core.Call{Info: info, Fn: fn, Args: r.atoms(c, b, vs), Literal: x.Literal}
-		if x.Literal != nil || g.Name.Name == "unreachable" && inStd(d.Span) {
+		if x.Literal != nil || g.Name == preludeName("unreachable") {
 			y.Span = x.Span // the location is an argument
 			if _, named := x.Fn.(*core.Global); !named {
 				y.Span = g.Span // that of the function value
@@ -178,8 +178,8 @@ func (r *reducer) inside(x *core.Call, t *target, c *ctx) *ctx {
 	if t.clo != nil && c.ev[asyncKey] != nil {
 		n.ev[asyncKey] = c.ev[asyncKey]
 	}
-	if t.def != nil && inStd(t.def.Span) {
-		if s := c.span(x.Span); !inStd(s) {
+	if t.def != nil && inLibrary(t.def.Span) {
+		if s := c.span(x.Span); !inLibrary(s) {
 			n.at = &s
 		}
 	}

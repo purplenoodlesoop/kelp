@@ -13,6 +13,7 @@ package syntax
 
 import (
 	"io"
+	"slices"
 
 	"kelp/internal/diag"
 )
@@ -48,7 +49,27 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	}
 	m.Range = diag.Span{File: filename, Start: diag.Pos{Line: 1, Col: 1}, End: l.toks[len(l.toks)-1].Span.End}
 	diag.Sort(diags)
-	return m, diags
+	return m, untilUnterminated(diags)
+}
+
+// untilUnterminated drops what follows from a string without its closing
+// quote: everything reported from its line on is about text read wrongly, so
+// the string is the one error.
+func untilUnterminated(diags []diag.Diagnostic) []diag.Diagnostic {
+	i := slices.IndexFunc(diags, func(d diag.Diagnostic) bool { return d.Code == CodeUnterminatedString })
+	if i < 0 {
+		return diags
+	}
+	bad := diags[i]
+	kept := diags[:0:0]
+	for _, d := range diags {
+		if d.Span.Start.Line < bad.Span.Start.Line {
+			kept = append(kept, d)
+		}
+	}
+	kept = append(kept, bad)
+	diag.Sort(kept)
+	return kept
 }
 
 // ParseImports reads only the import header of a file: it stops at the

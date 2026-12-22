@@ -80,7 +80,7 @@ func (g *generator) typ(d int) string {
 	}
 	switch g.r.Intn(8) {
 	case 0:
-		return g.qual() + "<" + g.typ(d-1) + g.pick("", ", \"id\"", ", "+g.typ(d-1)) + ">"
+		return g.qual() + "<" + g.typ(d-1) + g.pick("", ", \"id\"", ", "+g.typ(d-1), ", []", ", "+g.list("[", "]", 1+g.r.Intn(3), func(int) string { return g.pick("Go", "r", "Fail<String>", g.qual()) })) + ">"
 	case 1:
 		return "f<" + g.typ(d-1) + ">"
 	case 2:
@@ -143,6 +143,19 @@ func (g *generator) simple(d int) string {
 	case 9:
 		return "\"\"\"\n    a ${" + g.expr(d-1) + "}\n      b\n    \"\"\""
 	case 10:
+		switch g.r.Intn(3) {
+		case 0:
+			return g.list("[", "]", 1+g.r.Intn(40), func(int) string { return g.pick("1", "0xFF", "123456789", "'x'") })
+		case 1:
+			// A call whose last argument is a lambda, among other lambdas or not.
+			return g.lower() + g.list("(", ")", 1+g.r.Intn(3), func(i int) string {
+				if g.one(3) {
+					return g.expr(d - 1)
+				}
+				return g.pick("(x)", "()", "(Int "+g.lower()+")", "(x) -> (y)") + " ->" + g.pick(" ", "\n", " // why\n") +
+					g.pick(g.expr(d-1), "{ "+g.expr(d-1)+" }", "{\n// why\n"+g.expr(d-1)+" }", g.block(d-1))
+			})
+		}
 		return g.block(d - 1)
 	case 11:
 		s := "if " + g.simple(0) + " " + g.block(d-1)
@@ -323,7 +336,11 @@ func (g *generator) decl(i int) string {
 			return g.header(g.lower(), false)
 		})
 	case 6:
-		return "instance " + g.qual() + "<" + g.typ(1) + ">" + g.reqs() + members(g.r.Intn(3), func(int) string {
+		head := "instance " + g.qual() + "<" + g.typ(1) + ">" + g.reqs()
+		if g.one(4) {
+			return head
+		}
+		return head + members(g.r.Intn(3), func(int) string {
 			return g.lower() + g.pick("()", "(a)", "(a, b)") + " " + g.block(2)
 		})
 	case 7:

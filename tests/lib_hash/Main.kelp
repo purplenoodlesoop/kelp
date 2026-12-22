@@ -1,0 +1,21 @@
+// The wrappers over Go's hashes and hexadecimal text.
+
+import Lib.Hash
+import Lib.Hex
+import Std.Bytes (Bytes)
+
+// The examples of FIPS 180-2, and the hash of nothing.
+sha256MatchesTheStandard[Test]() {
+  Test.assertEqual(
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+    Hex.encode(Hash.sha256(Bytes.fromString("abc")))
+  )
+  Test.assertEqual(
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    Hex.encode(Hash.sha256(Empty.empty()))
+  )
+}
+
+hexIsLowerCase[Test]() {
+  Test.assertEqual("00ff0a", Hex.encode(Bytes.fromArray([0, 255, 10])))
+}

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"kelp/internal/core"
+	"kelp/internal/derive"
 	"kelp/internal/diag"
 	"kelp/internal/emit"
 	"kelp/internal/iface"
@@ -61,7 +62,22 @@ func (s *session) emitPhase() {
 		u := todo[i]
 		var files []emit.File
 		var err error
-		if d := guard("emit", u.module.module, u.file, func() { files, err = s.fe.EmitModule(u.result.Core, s.emitOpt) }); d != nil {
+		m, broken := u.result.Core, false
+		if d := guard("deriving", u.module.module, u.file, func() {
+			m, u.usedViews = derive.Expand(m, func(name string) *core.Module {
+				v := s.viewsOf(name)
+				broken = broken || v == nil
+				return v
+			})
+		}); d != nil {
+			s.bug(*d)
+			u.failed = true
+			return
+		}
+		if broken {
+			return // the other module has errors, which are reported there
+		}
+		if d := guard("emit", u.module.module, u.file, func() { files, err = s.fe.EmitModule(m, s.emitOpt) }); d != nil {
 			s.bug(*d)
 			u.failed = true
 			return
@@ -90,7 +106,7 @@ func (s *session) emitPhase() {
 	})
 	s.genFiles = nil
 	for i, u := range todo {
-		if u.failed {
+		if u.failed || out[i] == nil {
 			continue
 		}
 		u.emitted = true
@@ -213,6 +229,35 @@ func (s *session) releasePhase() {
 	s.runtimeOK = true
 }
 
+// viewsOf returns the core of a module with the instances that other modules
+// need the bodies of: the whole core when the module was checked in this run,
+// and otherwise check.Views. It is nil for a module with errors.
+func (s *session) viewsOf(name string) *core.Module {
+	u := s.units[name]
+	if u == nil || u.failed {
+		return nil
+	}
+	if u.checked {
+		return u.result.Core
+	}
+	u.viewsOnce.Do(func() {
+		s.parse(u)
+		cfg, ok := s.config(u)
+		if u.ast == nil || !ok {
+			return
+		}
+		if d := guard("deriving", name, u.file, func() {
+			if len(u.goPaths) > 0 {
+				cfg.Go.Load(s.goPaths)
+			}
+			u.views = s.fe.Views(cfg, u.ast)
+		}); d != nil {
+			s.bug(*d)
+		}
+	})
+	return u.views
+}
+
 // The program entry and the test runner are written to gen/_main and
 // gen/_test rather than the gen/main and gen/test that emit names: on a
 // case-insensitive file system (macOS, Windows) gen/main is the same
@@ -291,7 +336,7 @@ func filepathWalkKeep(gen string, keep map[string]bool) error {
 }
 
 func (s *session) moduleExists(module string) bool {
-	if isShipped(module) {
+	if isShipped(module) || s.proj.packages[module] != nil {
 		_, found, _ := s.proj.resolve(module)
 		return found
 	}
@@ -337,6 +382,12 @@ func (s *session) saveCache() error {
 		}
 		if u.emitted {
 			r.EmitKey, r.Files = s.emitKey, u.files
+			for _, m := range u.usedViews {
+				if r.Views == nil {
+					r.Views = map[string]string{}
+				}
+				r.Views[m] = s.units[m].srcHash
+			}
 			slices.SortFunc(r.Files, func(a, b genFile) int { return strings.Compare(a.Path, b.Path) })
 		}
 		c.Modules[name] = r

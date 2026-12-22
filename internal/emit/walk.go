@@ -4,9 +4,8 @@ package emit
 
 import "kelp/internal/core"
 
+// walkExpr calls fn on x and every expression nested in it.
 func walkExpr(x core.Expr, fn func(core.Expr)) { core.Walk(x, fn) }
-
-func forChildren(x core.Expr, fn func(core.Expr)) { core.Children(x, fn) }
 
 // countUses records every variable that is referenced, so that bindings
 // of unused variables can be dropped (Go rejects unused locals).

@@ -105,12 +105,8 @@ Map<k, v> filter[Hash<k>, r](Map<k, v> map, Bool fn[r](k, v) keep) {
     _Entry(key, value) -> if keep(key, value) { entry } else { _Gone },
     _Gone -> _Gone
   })
-  length = _fold(
-    entries,
-    map.used,
-    0,
-    (count, entry) -> if _isEntry(entry) { count + 1 } else { count }
-  )
+  length =
+    _fold(entries, map.used, 0, (count, entry) -> if _isEntry(entry) { count + 1 } else { count })
   if length == map.length { map } else { _rebuild(Map(...map, length, entries)) }
 }
 

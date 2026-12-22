@@ -2,13 +2,13 @@
 // in a temporary folder.
 
 import Std.Array
+import Std.Bytes (Bytes)
 import Std.File (FileError, FileInfo)
 import Std.Go
 import Std.Time (Clock)
 
 import go "os" as Os
 import go "os/exec" as Exec
-import go "encoding/hex" as Hex
 import go "time" as GoTime
 
 // The result of an action on files, or the line of its error.
@@ -84,6 +84,50 @@ Int sizeOf(FileInfo info) {
   info.size
 }
 
+bytesAreKeptAsTheyAre[Test, Go]() {
+  inFolder((folder) -> {
+    path = folder ++ "/bytes"
+    File.writeBytes(path, Bytes.fromArray([0, 104, 255, 10, 13]))
+    Test.assertEqual(Bytes.fromArray([0, 104, 255, 10, 13]), File.readBytes(path))
+    File.writeBytes(path, Bytes.fromString("hé"))
+    Test.assertEqual("hé", File.read(path))
+    File.writeBytes(path, Empty.empty())
+    Test.assertEqual(Bytes.fromArray([]), File.readBytes(path))
+  })
+}
+
+manyBytes[Test, Go]() {
+  inFolder((folder) -> {
+    bytes = Bytes.fromString(doubled("0123456789abcdef", 18))
+    File.writeBytes(folder ++ "/large", bytes)
+    Test.assert(File.readBytes(folder ++ "/large") == bytes)
+  })
+}
+
+bytesFailAsTextDoes[Test, Go]() {
+  inFolder((folder) -> {
+    missing = folder ++ "/missing"
+    deeper = missing ++ "/file"
+    Test.assertEqual(FileNotFound(path = missing), errorOf(() -> File.readBytes(missing)))
+    Test.assertEqual(
+      FileNotFound(path = deeper),
+      errorOf(() -> File.writeBytes(deeper, Empty.empty()))
+    )
+    Test.assertEqual(
+      FileFailed(path = folder, message = "is a directory"),
+      errorOf(() -> File.readBytes(folder))
+    )
+    secret = folder ++ "/secret"
+    File.write(secret, "x")
+    mode(secret, "000")
+    Test.assertEqual(FileDenied(path = secret), errorOf(() -> File.readBytes(secret)))
+    Test.assertEqual(
+      FileDenied(path = secret),
+      errorOf(() -> File.writeBytes(secret, Empty.empty()))
+    )
+  })
+}
+
 whatIsMissing[Test, Go]() {
   inFolder((folder) -> {
     missing = folder ++ "/missing"
@@ -129,10 +173,7 @@ whatIsDenied[Test, Go]() {
 bytesThatAreNotText[Test, Go]() {
   inFolder((folder) -> {
     path = folder ++ "/binary"
-    match try(() -> Os.WriteFile(path, Hex.DecodeString("68ff00"), Os.ModePerm)) {
-      Ok(_) -> (),
-      Err(error) -> unreachable(Go.errorMessage(error))
-    }
+    File.writeBytes(path, Bytes.fromArray([104, 255, 0]))
     Test.assertEqual(FileNotText(path = path), errorOf(() -> File.read(path)))
     File.write(path, "a\0b")
     Test.assertEqual("a\0b", File.read(path))
@@ -168,9 +209,8 @@ otherFailuresKeepTheSystemsMessage[Test, Go]() {
 
 pathsAreKeptAsGiven[Test, Go]() {
   Array<String> paths = ["./no/such", "no//such/", "../no/../such", "/no/such"]
-  Foldable.forEach(
-    paths,
-    (path) -> { Test.assertEqual(FileNotFound(path = path), errorOf(() -> File.read(path))) }
+  Foldable.forEach(paths, (path) ->
+    Test.assertEqual(FileNotFound(path = path), errorOf(() -> File.read(path)))
   )
 }
 
@@ -185,9 +225,8 @@ aRelativePathStartsFromTheWorkingDirectory[Test, Go]() {
 listingIsSorted[Test, Go]() {
   inFolder((folder) -> {
     Test.assertEqual([], File.list(folder))
-    Foldable.forEach(
-      ["b", "é", "a", "Z", ".hidden", "a10", "a9"],
-      (name) -> { File.write(folder ++ "/" ++ name, "") }
+    Foldable.forEach(["b", "é", "a", "Z", ".hidden", "a10", "a9"], (name) ->
+      File.write(folder ++ "/" ++ name, "")
     )
     File.createFolder(folder ++ "/c/d")
     Test.assertEqual([".hidden", "Z", "a", "a10", "a9", "b", "c", "é"], File.list(folder))
@@ -196,23 +235,21 @@ listingIsSorted[Test, Go]() {
 }
 
 infoTellsWhatIsThere[Test, Go]() {
-  Time.runClock(
-    () -> inFolder((folder) -> {
-      before = Time.add(Clock.now(), Time.minutes(-1))
-      path = folder ++ "/file"
-      File.write(path, "héllo")
-      match (File.info(path), File.info(folder)) {
-        (Some(file), Some(around)) -> {
-          Test.assert(!file.isFolder)
-          Test.assertEqual(6, file.size)
-          Test.assert(around.isFolder)
-          Test.assert(file.modified > before)
-          Test.assert(file.modified < Time.add(Clock.now(), Time.minutes(1)))
-        },
-        else -> Test.assert(False)
-      }
-    })
-  )
+  Time.runClock(() -> inFolder((folder) -> {
+    before = Time.add(Clock.now(), Time.minutes(-1))
+    path = folder ++ "/file"
+    File.write(path, "héllo")
+    match (File.info(path), File.info(folder)) {
+      (Some(file), Some(around)) -> {
+        Test.assert(!file.isFolder)
+        Test.assertEqual(6, file.size)
+        Test.assert(around.isFolder)
+        Test.assert(file.modified > before)
+        Test.assert(file.modified < Time.add(Clock.now(), Time.minutes(1)))
+      },
+      else -> Test.assert(False)
+    }
+  }))
 }
 
 theModificationTimeIsExact[Test, Go]() {
@@ -284,13 +321,11 @@ theTemporaryFolderIsNewAndEmptyAndGoes[Test, Go]() {
 
 theTemporaryFolderGoesAfterAFailure[Test, Go]() {
   inFolder((outer) -> {
-    failed = attempt(
-      () -> File.temporary((folder) -> {
-        File.write(outer ++ "/seen", folder)
-        File.write(folder ++ "/file", "x")
-        File.read(folder ++ "/missing")
-      })
-    )
+    failed = attempt(() -> File.temporary((folder) -> {
+      File.write(outer ++ "/seen", folder)
+      File.write(folder ++ "/file", "x")
+      File.read(folder ++ "/missing")
+    }))
     folder = File.read(outer ++ "/seen")
     Test.assertEqual(Err(folder ++ "/missing: not found"), failed)
     Test.assertEqual(None, File.info(folder))
@@ -299,12 +334,10 @@ theTemporaryFolderGoesAfterAFailure[Test, Go]() {
 
 theTemporaryFolderGoesAfterAnAbort[Test, Go]() {
   inFolder((outer) -> {
-    left = leaving(
-      () -> File.temporary((folder) -> {
-        File.write(outer ++ "/seen", folder)
-        Leave.leave()
-      })
-    )
+    left = leaving(() -> File.temporary((folder) -> {
+      File.write(outer ++ "/seen", folder)
+      Leave.leave()
+    }))
     Test.assert(left)
     Test.assertEqual(None, File.info(File.read(outer ++ "/seen")))
   })
@@ -343,4 +376,52 @@ messages[Test]() {
   Test.assertEqual("a: permission denied", File.errorMessage(FileDenied(path = "a")))
   Test.assertEqual("a: not UTF-8 text", File.errorMessage(FileNotText(path = "a")))
   Test.assertEqual("a: disk full", File.errorMessage(FileFailed(path = "a", message = "disk full")))
+}
+
+replaceWritesTheWholeFile[Test, Go]() {
+  inFolder(
+    (folder) -> {
+      path = "${folder}/a.txt"
+      File.replace(path, "first")
+      Test.assertEqual("first", File.read(path))
+      File.replace(path, "second, longer")
+      Test.assertEqual("second, longer", File.read(path))
+      File.replace(path, "")
+      Test.assertEqual("", File.read(path))
+      // Nothing else is left beside it.
+      Test.assertEqual(["a.txt"], File.list(folder))
+    }
+  )
+}
+
+replaceKeepsPermissionsAndLinks[Test, Go]() {
+  inFolder((folder) -> {
+    path = "${folder}/a.txt"
+    link = "${folder}/link"
+    File.write(path, "old")
+    mapError(() -> Os.Chmod(path, 0o600), (error) -> File.FileDenied(path))
+    mapError(() -> Os.Symlink(path, link), (error) -> File.FileDenied(path = link))
+    File.replace(link, "new")
+    Test.assertEqual("new", File.read(path))
+    Test.assertEqual(["a.txt", "link"], File.list(folder))
+    info = mapError(() -> Os.Lstat(link), (error) -> File.FileDenied(path = link))
+    Test.assert(!info.IsDir())
+    mode = mapError(() -> Os.Stat(path), (error) -> File.FileDenied(path))
+    Test.assertEqual("-rw-------", mode.Mode().String())
+  })
+}
+
+replaceFailsAsWriteDoes[Test, Go]() {
+  inFolder((folder) -> {
+    Test.assertEqual(
+      Err("${folder}/no/file: not found"),
+      attempt(() -> File.replace("${folder}/no/file", "x"))
+    )
+    File.createFolder("${folder}/sub")
+    match attempt(() -> File.replace("${folder}/sub", "x")) {
+      Ok(_) -> Test.assert(False),
+      Err(_) -> ()
+    }
+    Test.assertEqual(["sub"], File.list(folder))
+  })
 }

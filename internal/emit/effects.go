@@ -318,7 +318,7 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 		} else {
 			f.e.crosses = true
 		}
-		return impure(f.here(p.Span) + f.e.rt(measure) + "(" + f.handler(labelOf(p.Effect, args)) + ", " + f.expr(b, action).code + ")")
+		return impure(f.e.rt(measure) + f.open(p.Span) + f.handler(labelOf(p.Effect, args)) + ", " + f.expr(b, action).code + ")")
 	}
 	env := f.e.opEnv(f.env, info, args, op)
 	cs := append(f.keyArgs(f.e.opKeys(op), p.TypeArgs[len(info.Params):]), codes(f.args(b, p.Args, op.Params, env))...)
@@ -329,7 +329,7 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 	if a := f.async(); a != "" {
 		h = f.e.rt("Checked") + "(" + a + ", " + h + ")"
 	}
-	call := f.here(p.Span) + h + "." + core.OpField(op.Name) + "(" + strings.Join(cs, ", ") + ")"
+	call := h + "." + core.OpField(op.Name) + f.open(p.Span) + strings.Join(cs, ", ") + ")"
 	return impure(f.e.conv(call, view{op.Result, env}, f.view(p)))
 }
 

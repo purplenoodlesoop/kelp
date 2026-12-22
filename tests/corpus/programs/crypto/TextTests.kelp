@@ -1,0 +1,127 @@
+// Values that travel as text: hexadecimal, base64, addresses, phrases and SSH keys.
+
+import Known
+import Lib.Base64
+import Lib.Bip39 (PhraseError)
+import Lib.Hash
+import Lib.Hex
+import Lib.Ip (Endpoint, Ip)
+import Lib.Query
+import Lib.Ssh (Kind)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.String
+import Std.Test
+import Std.Time
+
+bytesReadBack[Test]() {
+  Test.forAll((Bytes bytes) -> {
+    Test.assertEqual(Some(bytes), Hex.decode(Hex.encode(bytes)))
+    Test.assertEqual(Some(bytes), Base64.decode(Base64.encode(bytes)))
+    Test.assertEqual(Some(bytes), Base64.decodeUrl(Base64.encodeUrl(bytes)))
+  })
+}
+
+base64HasOneSpelling[Test]() {
+  Test.assertEqual("+/8=", Base64.encode(Bytes.fromArray([251, 255])))
+  Test.assertEqual("-_8", Base64.encodeUrl(Bytes.fromArray([251, 255])))
+  Test.assertEqual([], Array.filterMap(["AR==", "AQ", "AQ==\n", "A?==", "-_8="], Base64.decode))
+  Test.assertEqual([], Array.filterMap(["AR", "AQ==", "+/8"], Base64.decodeUrl))
+  Test.assertEqual([], Array.filterMap(["0", "0g", "00 "], Hex.decode))
+}
+
+anAddressHasOneSpelling[Test]() {
+  usual = ["0.0.0.0", "10.20.0.1", "::", "::1", "2001:db8::1", "::ffff:192.0.2.1"]
+  others = ["", "10.0.0", "10.0.0.256", "10.0.0.01", "::1::", "fe80::1%eth0", "2001:DB8::1", "a.b"]
+  Test.assertEqual(usual, Functor.map(Array.filterMap(usual, Ip.parse), Ip.format))
+  Test.assertEqual([], Array.filterMap(others, Ip.parse))
+}
+
+addressesAreOrderedByTheirBits[Test]() {
+  ordered = ["9.0.0.0", "10.0.0.0", "10.0.0.255", "::", "::1", "fd00::"]
+  ips = Array.filterMap(ordered, Ip.parse)
+  Test.assertEqual(ips, Array.sort(Array.reverse(ips), (ip) -> ip))
+  Test.assertEqual(
+    [Some("10.0.1.0"), None],
+    Functor.map(["10.0.0.255", "255.255.255.255"], (text) ->
+      Functor.map(Monad.flatMap(Ip.parse(text), Ip.next), Ip.format)
+    )
+  )
+}
+
+aNetworkHoldsItsAddresses[Test]() {
+  network = Known.found(Ip.parsePrefix("10.20.0.7/24"))
+  isIn = (String text) -> Ip.contains(network, Known.found(Ip.parse(text)))
+  Test.assertEqual("10.20.0.0/24", Ip.formatPrefix(Ip.network(network)))
+  Test.assertEqual([True, False, False], Functor.map(["10.20.0.255", "10.20.1.0", "fd00::"], isIn))
+  others = ["10.0.0.1/33", "10.0.0.1/08", "10.0.0.1/-1", "10.0.0.1", "::/129"]
+  Test.assertEqual([], Array.filterMap(others, Ip.parsePrefix))
+}
+
+endpointsReadBack[Test]() {
+  texts = ["192.0.2.1:51820", "[2001:db8::1]:65535"]
+  others = ["192.0.2.1", "192.0.2.1:65536", "192.0.2.1:01", "2001:db8::1:1", "host:1"]
+  Test.assertEqual(texts, Functor.map(Array.filterMap(texts, Ip.parseEndpoint), Ip.formatEndpoint))
+  Test.assertEqual([], Array.filterMap(others, Ip.parseEndpoint))
+}
+
+phrasesFollowTheStandard[Test]() {
+  zero = Known.key(Bytes.fromArray(Array.repeat(0, 32)))
+  phrase = "${String.repeat("abandon ", 23)}art"
+  Test.assertEqual(phrase, expose(Bip39.format(zero)))
+  Test.assertEqual(Ok(zero), try(() -> Bip39.parse(secret(String.toUpper(phrase)))))
+  wrong = (String text) -> try(() -> Bip39.parse(secret(text)))
+  Test.assertEqual(Err(WrongLength(words = 1)), wrong("art"))
+  Test.assertEqual(Err(WrongChecksum), wrong(String.replace(phrase, "art", "abandon")))
+  Test.assertEqual(Err(UnknownWord(word = "kelp")), wrong(String.replace(phrase, "art", "kelp")))
+}
+
+thePhraseWordsAreTheStandards[Test]() {
+  list = String.join(Functor.map(Bip39.words(), (word) -> "${word}\n"), "")
+  Test.assertEqual(
+    "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda",
+    Hex.encode(Hash.sha256(Bytes.fromString(list)))
+  )
+}
+
+queriesReadBack[Test]() {
+  Test.forAll((Array<(String, String)> fields) -> {
+    // No fields and one empty field without a value are written alike, as nothing.
+    if !Array.isEmpty(fields) { Test.assertEqual(Some(fields), Query.decode(Query.encode(fields))) }
+  })
+  Test.assertEqual("edge=a%3A1&name=x+%26+y", Query.encode([("edge", "a:1"), ("name", "x & y")]))
+  Test.assertEqual([], Array.filterMap(["", "a", "a=%3", "a=1&&b=2"], Query.decode))
+}
+
+anSshKeyIsReadWithoutItsComment[Test]() {
+  Test.assertEqual(Some(sshKey), Functor.map(Ssh.parse("${sshKey} a comment"), Ssh.format))
+  others = [
+    "",
+    "ssh-ed25519",
+    "ssh-ed25519 AAAA",
+    "command=\"x\" ${sshKey}",
+    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAAQ=="
+  ]
+  Test.assertEqual([], Array.filterMap(others, Ssh.parse))
+}
+
+// Made by OpenSSH for the key above, by an authority whose private key was thrown away.
+anSshCertificateIsRead[Test]() {
+  read = Known.found(Ssh.parseCertificate(certificate))
+  Test.assertEqual((sshKey, authority), (Ssh.format(read.key), Ssh.format(read.authority)))
+  Test.assertEqual((7, User, "laptop/7"), (read.serial, read.kind, read.id))
+  Test.assertEqual(["laptop", "other"], read.principals)
+  Test.assertEqual(
+    (Time.fromUnix(1829264608), Time.fromUnix(1829264639)),
+    (read.validFrom, read.validUntil)
+  )
+  Test.assertEqual((None, None), (Ssh.parse(certificate), Ssh.parseCertificate(sshKey)))
+}
+
+// The key of thirty-two ones.
+String sshKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB"
+
+String authority =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHbaj90jS2r+fME1kOBx8/43kbFXKKR9qC0d2hKKGFJo"
+
+String certificate = "ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIAednPecSyYwz87OAOmMs5MjYoso7LqvvlkhqdmIGUULAAAAIAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAAAAAAcAAAABAAAACGxhcHRvcC83AAAAEwAAAAZsYXB0b3AAAAAFb3RoZXIAAAAAbQhc4AAAAABtCFz/AAAAAAAAAIIAAAAVcGVybWl0LVgxMS1mb3J3YXJkaW5nAAAAAAAAABdwZXJtaXQtYWdlbnQtZm9yd2FyZGluZwAAAAAAAAAWcGVybWl0LXBvcnQtZm9yd2FyZGluZwAAAAAAAAAKcGVybWl0LXB0eQAAAAAAAAAOcGVybWl0LXVzZXItcmMAAAAAAAAAAAAAADMAAAALc3NoLWVkMjU1MTkAAAAgdtqP3SNLav58wTWQ4HHz/jeRsVcopH2oLR3aEooYUmgAAABTAAAAC3NzaC1lZDI1NTE5AAAAQDgPFt+stM7gE/qHHWt2NBDHxwD+hUQsA9ODGy43y3JhiKuqZcp7EWENcsXb9EybZ9CId7fJXBgSgshkpaIFnQo="

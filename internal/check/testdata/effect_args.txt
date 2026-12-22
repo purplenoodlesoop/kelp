@@ -1,0 +1,53 @@
+Effects written out as type arguments: a list, an alias, a row variable, none.
+-- Lib.kelp --
+type Route<r>(String path, String fn[r](String) answer)
+
+effect Store {
+  String load(String key)
+}
+
+type App = [Store, Fail<String>]
+
+Route<[Store, Fail<String>]> stored() {
+  Route(path = "/", answer = (key) -> if key == "" { fail("no key") } else { Store.load(key) })
+}
+
+Route<App> aliased() {
+  stored()
+}
+
+Route<[Fail<String>, Store]> reordered() {
+  aliased()
+}
+
+Route<[]> plain() {
+  Route(path = "/plain", answer = (key) -> key)
+}
+
+String answer[r](Route<r> route, String key) {
+  Route(answer, ...) = route
+  answer(key)
+}
+
+Route<[Store, r]> after[r](Route<[Store, r]> route) {
+  route
+}
+
+Array<Route<[]>> many() {
+  [plain(), plain()]
+}
+-- Main.kelp --
+import Lib (Route, Store, App)
+
+String local[Store](String key) {
+  Route<[Store]> route = Route(path = "/", answer = (k) -> Store.load(k))
+  Lib.answer(route, key)
+}
+
+String pure(String key) {
+  Lib.answer(Lib.plain(), key)
+}
+
+String remote[Store, Fail<String>](String key) {
+  Lib.answer(Lib.stored(), key)
+}

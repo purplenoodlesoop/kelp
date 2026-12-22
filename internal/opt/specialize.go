@@ -316,7 +316,7 @@ func (s *specializer) keepInstance(id types.InstanceID) {
 	for _, m := range in.Methods {
 		k := *m
 		n.Methods = append(n.Methods, &k)
-		if m.Default {
+		if m.Default || m.Viewed {
 			continue
 		}
 		s.todo = append(s.todo, func() {
@@ -344,6 +344,9 @@ func (c *spec) dict(d core.Dict) core.Dict {
 		n.TypeArgs, n.Args = c.typList(d.TypeArgs), c.dictList(d.Args)
 		if d.As != nil {
 			n.As = c.typ(d.As)
+		}
+		if d.Derived != nil {
+			n.Derived = c.typ(d.Derived)
 		}
 		return &n
 	case *core.DictSuper:
@@ -655,7 +658,7 @@ func (s *specializer) methodCopy(m *core.Method, k *core.DictInst, targs []types
 		sub[v] = targs[i]
 	}
 	ft := canonical(types.Subst(mi.Scheme.Type, sub)).(*types.Func)
-	if in.Derived != nil {
+	if in.Derived != nil && in.Method(m.Index) == nil {
 		return s.derivedMethod(m, k, targs, own, ft), ft
 	}
 	var impl *core.MethodImpl

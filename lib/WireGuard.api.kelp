@@ -1,0 +1,57 @@
+/// The WireGuard interfaces of a Linux kernel, over `golang.zx2c4.com/wireguard/wgctrl`. The
+/// interface itself, its addresses and routes are `Lib.Network`'s.
+
+/// The kernel's WireGuard. `run` handles it for real.
+effect WireGuard {
+  Result<WireGuardError, Device> read(String interface),
+  /// Everything in the change happens in one call to the kernel, peers in order.
+  Result<WireGuardError, ()> change(String interface, DeviceChange change)
+}
+
+type WireGuardError =
+  | NoSuchInterface(String interface)
+  /// The program may not: it needs `CAP_NET_ADMIN`.
+  | WireGuardDenied
+  | WireGuardFailed(String message)
+
+/// An interface as it is now.
+type Device(Option<PrivateKey> privateKey, Int listenPort, Array<Peer> peers)
+
+/// A peer as it is now.
+type Peer(
+  PublicKey publicKey,
+  Option<Key> presharedKey,
+  Option<Endpoint> endpoint,
+  /// The last handshake to the nanosecond, `None` when there was none.
+  Option<Instant> handshake,
+  Array<Prefix> allowed,
+  Option<Duration> keepalive
+)
+
+/// What to change on an interface. `None` leaves a thing as it is.
+type DeviceChange(Option<PrivateKey> privateKey, Option<Int> listenPort, Array<PeerChange> peers)
+
+type PeerChange =
+  /// Adds the peer, or changes the one that is there.
+  | SetPeer(PublicKey publicKey, PeerSettings settings)
+  /// Nothing happens when it is not there.
+  | RemovePeer(PublicKey publicKey)
+
+/// What to set on a peer. `None` leaves a thing as it is; `allowed` replaces the whole list.
+type PeerSettings(
+  Option<Key> presharedKey,
+  Option<Endpoint> endpoint,
+  Option<Array<Prefix>> allowed,
+  Option<Duration> keepalive
+)
+
+/// Settings that change nothing: `PeerSettings(...WireGuard.unchanged, endpoint = Some(at))`.
+PeerSettings unchanged
+
+/// The changes that remove a peer and add it again as it was, with this pre-shared key, so its next
+/// packet starts a handshake.
+Array<PeerChange> restarted(Peer peer, Key presharedKey)
+
+a run[Go, r](a fn[WireGuard, r]() action)
+
+String errorMessage(WireGuardError error)

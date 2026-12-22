@@ -1,0 +1,42 @@
+/// Bytes as base64 text, over Go's `encoding/base64`.
+
+import Std.Bytes (Bytes)
+import Std.Go
+import go "encoding/base64" as Base64
+
+/// The standard alphabet, with padding.
+String encode(Bytes bytes) {
+  Go.pure("text made from a copy of the bytes", () ->
+    Base64.StdEncoding.EncodeToString(Go.fromBytes(bytes))
+  )
+}
+
+/// The bytes of a text that `encode` could have written, `None` for any other, so bytes have one
+/// spelling.
+Option<Bytes> decode(String text) {
+  _exactly(text, encode, () -> Base64.StdEncoding.DecodeString(text))
+}
+
+/// The alphabet for addresses, `-` and `_`, without padding.
+String encodeUrl(Bytes bytes) {
+  Go.pure("text made from a copy of the bytes", () ->
+    Base64.RawURLEncoding.EncodeToString(Go.fromBytes(bytes))
+  )
+}
+
+/// The bytes of a text that `encodeUrl` could have written, `None` for any other.
+Option<Bytes> decodeUrl(String text) {
+  _exactly(text, encodeUrl, () -> Base64.RawURLEncoding.DecodeString(text))
+}
+
+// Go skips line breaks and ignores spare bits, so what it read is written again and compared.
+Option<Bytes> _exactly(
+  String text,
+  String fn(Bytes) written,
+  Go.Bytes fn[Go, Fail<Go.Error>]() read
+) {
+  match try(() -> Go.pure("a new slice read from immutable text", () -> Go.toBytes(read()))) {
+    Ok(bytes) if written(bytes) == text -> Some(bytes),
+    else -> None
+  }
+}

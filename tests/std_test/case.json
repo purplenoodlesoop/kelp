@@ -96,6 +96,12 @@
         "test": "mapsAndSets",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "forAllOfUsesTheGenerator",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

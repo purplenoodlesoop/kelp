@@ -54,13 +54,17 @@ func (f *tfn) at(s diag.Span) diag.Span {
 	return old
 }
 
-// here returns a position directive for a call that is not on the line where
-// its statement starts, so that a crash inside it is reported at its line.
-func (f *tfn) here(s diag.Span) string {
-	if !s.IsValid() || s.File != f.stmt.File || s.Start.Line == f.stmt.Start.Line {
-		return ""
+// open is the parenthesis that opens the arguments of a call, with the
+// position of the source just before it. Go gives a call the line of that
+// parenthesis, and code before it may span lines (go/format spreads a struct
+// type, as of a tuple, over several) or carry the positions of other calls, so
+// nothing may come between the two. A call with no span of its own has that of
+// the code being compiled.
+func (f *tfn) open(s diag.Span) string {
+	if !s.IsValid() {
+		s = f.span
 	}
-	return f.e.directive(s)
+	return strings.TrimSuffix(f.e.directive(s), " ") + "("
 }
 
 // sub returns a compiler for a nested Go function.
@@ -555,7 +559,7 @@ func (f *tfn) funcValue(c *callee, ft *types.Func, want shape) string {
 	if same && len(hidden) == 0 {
 		return c.name
 	}
-	call := c.name + "(" + strings.Join(append(hidden, args...), ", ") + ")"
+	call := c.name + f.open(f.span) + strings.Join(append(hidden, args...), ", ") + ")"
 	g.add(b, "return "+f.e.conv(call, from, to))
 	return "func(" + strings.Join(ps, ", ") + ") " + f.e.gv(to) + " {\n" + b.String() + f.closeFunc()
 }
@@ -569,7 +573,7 @@ func (f *tfn) constant(g *core.Global, dicts []core.Dict) gexpr {
 		ds[i] = f.dict(d)
 	}
 	ds = append(ds, f.keyArgs(s.keyed, g.TypeArgs)...)
-	code := f.here(g.Span) + f.e.qual(g.Name.Module) + f.e.globalIdent(g.Name) + typeArgList(targs) + "(" + strings.Join(ds, ", ") + ")"
+	code := f.e.qual(g.Name.Module) + f.e.globalIdent(g.Name) + typeArgList(targs) + f.open(g.Span) + strings.Join(ds, ", ") + ")"
 	return impure(f.e.conv(code, view{s.typ, env}, f.view(g)))
 }
 
@@ -585,7 +589,7 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 		if needsCtx(ft) {
 			as = append([]string{f.ctxFor(ft.Effects)}, as...)
 		}
-		return impure(f.here(c.Span) + paren(vs[0].code) + "(" + strings.Join(as, ", ") + ")")
+		return impure(paren(vs[0].code) + f.open(c.Span) + strings.Join(as, ", ") + ")")
 	}
 	if len(t.first) > 0 {
 		t.first = []string{f.e.spanCode(c.Span)}
@@ -593,7 +597,7 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 	var args []string
 	reads := onlyReads(c.Fn)
 	f.e.reading(reads, func() { args = codes(f.calleeArgs(b, t, c.Args)) })
-	code := f.here(c.Span) + f.invoke(t, args)
+	code := f.invoke(t, args)
 	if l := core.RunTimeLiteral(c); l != nil {
 		// The literal's type is known only at run time, so a range failure
 		// there reports the literal's location.

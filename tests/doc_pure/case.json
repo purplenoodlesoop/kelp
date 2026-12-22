@@ -1,0 +1,20 @@
+{
+  "command": "doc",
+  "args": [
+    "Lib.Digest"
+  ],
+  "lib": "lib",
+  "want": {
+    "exit": 0,
+    "stdout": "module Lib.Digest\n\n/// Digests and encodings as a wrapper offers them: without Go types and without `Go`.\n\n/// Text that is not hexadecimal.\ntype BadHex(String text)\n\n// trusted to be pure: the hash object is made and used up here, and its Write never fails\n/// The HMAC-SHA-256 of a message, in hexadecimal.\nString mac(String key, String message)\n\n// trusted to be pure: decodes into a new slice, which only this code sees\n/// The text that hexadecimal digits stand for.\nString unhex[Fail\u003cBadHex\u003e](String digits)\n\n// trusted to be pure: decodes into a new slice, which only this code sees\n/// The same with Go's own error.\nString unhexRaw[Fail\u003cString\u003e](String digits)\n\n/// Unrelated to the rest.\nInt size(String key)\n",
+    "json": [
+      "{\"module\":\"Lib.Digest\",\"kind\":\"module\",\"doc\":\"Digests and encodings as a wrapper offers them: without Go types and without `Go`.\",\"file\":\"$lib/Lib/Digest.kelp\"}",
+      "{\"module\":\"Lib.Digest\",\"name\":\"BadHex\",\"kind\":\"type\",\"signature\":\"type BadHex(String text)\",\"doc\":\"Text that is not hexadecimal.\",\"file\":\"$lib/Lib/Digest.kelp\",\"line\":10}",
+      "{\"module\":\"Lib.Digest\",\"name\":\"mac\",\"kind\":\"function\",\"signature\":\"String mac(String key, String message)\",\"doc\":\"The HMAC-SHA-256 of a message, in hexadecimal.\",\"trusted\":[\"the hash object is made and used up here, and its Write never fails\"],\"file\":\"$lib/Lib/Digest.kelp\",\"line\":13}",
+      "{\"module\":\"Lib.Digest\",\"name\":\"unhex\",\"kind\":\"function\",\"signature\":\"String unhex[Fail\u003cBadHex\u003e](String digits)\",\"doc\":\"The text that hexadecimal digits stand for.\",\"trusted\":[\"decodes into a new slice, which only this code sees\"],\"file\":\"$lib/Lib/Digest.kelp\",\"line\":24}",
+      "{\"module\":\"Lib.Digest\",\"name\":\"unhexRaw\",\"kind\":\"function\",\"signature\":\"String unhexRaw[Fail\u003cString\u003e](String digits)\",\"doc\":\"The same with Go's own error.\",\"trusted\":[\"decodes into a new slice, which only this code sees\"],\"file\":\"$lib/Lib/Digest.kelp\",\"line\":29}",
+      "{\"module\":\"Lib.Digest\",\"name\":\"size\",\"kind\":\"function\",\"signature\":\"Int size(String key)\",\"doc\":\"Unrelated to the rest.\",\"file\":\"$lib/Lib/Digest.kelp\",\"line\":39}"
+    ],
+    "diagnostics": []
+  }
+}

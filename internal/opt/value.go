@@ -1,6 +1,8 @@
 package opt
 
 import (
+	"strings"
+
 	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/types"
@@ -135,11 +137,13 @@ func (c *ctx) typList(ts []types.Type) []types.Type {
 	return out
 }
 
-func inStd(s diag.Span) bool { return len(s.File) > 5 && s.File[:5] == "$std/" }
+// inLibrary reports whether s is in code outside the project ($std, $lib and
+// $pkg), whose locations a crash does not report while the project has one.
+func inLibrary(s diag.Span) bool { return strings.HasPrefix(s.File, "$") }
 
 // span is the location to give to residual code for s.
 func (c *ctx) span(s diag.Span) diag.Span {
-	if c.at != nil && inStd(s) {
+	if c.at != nil && inLibrary(s) {
 		return *c.at
 	}
 	return s

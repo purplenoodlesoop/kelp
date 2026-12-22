@@ -96,7 +96,7 @@ func TestEmittedBenchmarks(t *testing.T) {
 }
 
 var (
-	benchImport = regexp.MustCompile("\tL\\w+ \"" + genPath + "/.*\n")
+	benchImport = regexp.MustCompile("\tL(\\w+) \"" + genPath + "/(.*)\"\n")
 	benchName   = regexp.MustCompile(`\bL(\w+)\.([VA])_(\w+)`)
 )
 
@@ -104,19 +104,18 @@ var (
 // use the names of its package.
 func releaseBench(t *testing.T, src []byte, mods []*core.Module) ([]byte, []*core.Module) {
 	cfg := opt.Config{Verify: true}
-	seen := map[string]bool{}
+	modules, seen := map[string]string{}, map[types.QName]bool{}
+	for _, p := range benchImport.FindAllStringSubmatch(string(src), -1) {
+		modules[p[1]] = strings.ReplaceAll(p[2], "/", ".")
+	}
 	out := benchName.ReplaceAllStringFunc(string(src), func(s string) string {
 		p := benchName.FindStringSubmatch(s)
-		module := p[1]
-		if module == "Prelude" {
-			module = types.PreludeModule
-		}
-		q := types.QName{Module: module, Name: p[3]}
+		q := types.QName{Module: modules[p[1]], Name: p[3]}
 		if p[2] == "A" {
 			return "LProgram." + core.DataIdent(q.String())
 		}
-		if !seen[p[3]] {
-			seen[p[3]] = true
+		if !seen[q] {
+			seen[q] = true
 			cfg.Roots = append(cfg.Roots, q)
 		}
 		return "LProgram." + core.ValueIdent(q.String())

@@ -1,0 +1,105 @@
+// Calendar days and zones. Europe/Kyiv sets its clocks forward on 2027-03-28 at 03:00 and back on
+// 2027-10-31 at 04:00.
+
+import Std.Array
+import Std.Json
+import Std.Test
+import Std.Time (Clock, Date, Instant, Zone)
+
+Date day(String text) {
+  match Time.parseDate(text) {
+    Some(date) -> date,
+    None -> unreachable("not a day: ${text}")
+  }
+}
+
+Zone kyiv() {
+  match Time.zone("Europe/Kyiv") {
+    Some(zone) -> zone,
+    None -> unreachable("the zone database has no Europe/Kyiv")
+  }
+}
+
+String at(String date, Int hour, Int minute, Zone zone) {
+  match Time.at(day(date), hour, minute, zone) {
+    Some(instant) -> Time.format(instant),
+    None -> "none"
+  }
+}
+
+daysParseAndFormat[Test]() {
+  Test.assertEqual("2026-12-22", Time.formatDate(day("2026-12-22")))
+  Test.assertEqual("2028-02-29", Time.formatDate(day("2028-02-29")))
+  Test.assertEqual("1969-12-31", Time.formatDate(day("1969-12-31")))
+  Test.assertEqual("0001-01-01", Time.formatDate(day("0001-01-01")))
+  wrong = ["2027-02-29", "2026-13-01", "2026-1-01", "26-01-01", "2026-12-22T00:00:00Z", ""]
+  Test.assert(Foldable.all(wrong, (text) -> Time.parseDate(text) == None))
+}
+
+daysAreCountedAndAdded[Test]() {
+  Test.assertEqual(10, Time.daysBetween(day("2026-12-22"), day("2027-01-01")))
+  Test.assertEqual(-1, Time.daysBetween(day("2027-01-01"), day("2026-12-31")))
+  Test.assertEqual(day("2027-03-01"), Time.addDays(day("2027-02-28"), 1))
+  Test.assertEqual(day("2026-12-31"), Time.addDays(day("2027-01-01"), -1))
+  Test.assert(day("2026-12-31") < day("2027-01-01"))
+}
+
+theDayDependsOnTheZone[Test]() {
+  instant = Time.fromUnix(1_798_761_600 - 3600)
+  Test.assertEqual(day("2026-12-31"), Time.dateIn(instant, Time.utc))
+  Test.assertEqual(day("2027-01-01"), Time.dateIn(instant, kyiv()))
+}
+
+unknownZonesAreRefused[Test]() {
+  Test.assert(
+    Foldable.all(["Europe/Nowhere", "", "Local"], (name) -> match Time.zone(name) {
+      Some(_) -> False,
+      None -> True
+    })
+  )
+}
+
+nineInTheMorning[Test]() {
+  Test.assertEqual("2027-01-15T07:00:00Z", at("2027-01-15", 9, 0, kyiv()))
+  Test.assertEqual("2027-07-15T06:00:00Z", at("2027-07-15", 9, 0, kyiv()))
+  Test.assertEqual("2027-07-15T09:00:00Z", at("2027-07-15", 9, 0, Time.utc))
+  Test.assertEqual("none", at("2027-07-15", 24, 0, Time.utc))
+  Test.assertEqual("none", at("2027-07-15", 9, 60, Time.utc))
+  Test.assertEqual("none", at("2027-07-15", -1, 0, Time.utc))
+}
+
+aSkippedTimeMovesForward[Test]() {
+  Test.assertEqual("2027-03-28T00:59:00Z", at("2027-03-28", 2, 59, kyiv()))
+  // 03:30 is skipped, and is read as 04:30.
+  Test.assertEqual("2027-03-28T01:30:00Z", at("2027-03-28", 3, 30, kyiv()))
+  Test.assertEqual(at("2027-03-28", 4, 30, kyiv()), at("2027-03-28", 3, 30, kyiv()))
+  Test.assertEqual("2027-03-28T01:00:00Z", at("2027-03-28", 4, 0, kyiv()))
+}
+
+aRepeatedTimeIsTheFirst[Test]() {
+  Test.assertEqual("2027-10-31T00:30:00Z", at("2027-10-31", 3, 30, kyiv()))
+  Test.assertEqual("2027-10-31T02:00:00Z", at("2027-10-31", 4, 0, kyiv()))
+}
+
+todayComesFromTheClock[Test]() {
+  today = match Time.today(kyiv()) {
+    Clock.now() -> Time.fromUnix(1_798_761_600 - 3600)
+  }
+  Test.assertEqual(day("2027-01-01"), today)
+}
+
+daysAreTextInJson[Test]() {
+  Test.assertEqual("\"2026-12-22\"", Json.encode(day("2026-12-22")))
+  Test.forAll((Date date) -> {
+    Result<Json.JsonError, Date> back = try(() -> Json.decode(Json.encode(date)))
+    Test.assertEqual(Ok(date), back)
+  })
+}
+
+addingDaysAndCountingThemAgree[Test]() {
+  Test.forAll(((Date, Int) v) -> {
+    (date, days) = v
+    Test.assertEqual(days, Time.daysBetween(date, Time.addDays(date, days)))
+    Test.assertEqual(Some(date), Time.parseDate(Time.formatDate(date)))
+  })
+}

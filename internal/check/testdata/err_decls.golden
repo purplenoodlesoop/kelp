@@ -112,7 +112,7 @@ Main.kelp:74:17: error[E0200]: unknown type variable r
 Main.kelp:76:16: error[E0217]: a requirement alias holds effects only, not a row variable
 76 | type Open<r> = [Go, r]
    |                ^~~~~~~
-Main.kelp:78:18: error[E0217]: a class constraint cannot appear in a function type's requirements
+Main.kelp:78:18: error[E0217]: a class constraint cannot appear in a requirement alias
 78 | type Shown<a> = [Show<a>]
    |                  ^~~~~~~
     note: put Show<a> in the requirements of a function, class or instance

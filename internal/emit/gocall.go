@@ -95,7 +95,7 @@ func (f *tfn) goCall(b *block, c *core.GoCall) gexpr {
 	if o.Spread {
 		dots = "..."
 	}
-	call := f.here(c.Span) + callee + "(" + strings.Join(args, ", ") + dots + ")"
+	call := callee + f.open(c.Span) + strings.Join(args, ", ") + dots + ")"
 	if c.Optional {
 		return f.goResults(b, call, fn, what, kt, t)
 	}
@@ -140,7 +140,7 @@ func (f *tfn) castToGo(code string, t types.Type) string {
 	case g == "int32":
 		return "int32(" + code + ")"
 	default:
-		return f.e.rt("Cast") + "[" + g + "](" + code + ")"
+		return f.e.rt("Cast") + "[" + g + "]" + f.open(f.span) + code + ")"
 	}
 }
 
@@ -187,23 +187,23 @@ func (f *tfn) goReflect(b *block, c *core.GoCall, recv string, args []string, wh
 	}
 	callee := f.e.goPkg(o.Pkg) + "." + o.Name
 	if c.Recv != nil {
-		callee = f.e.rt("GoMethod") + "(" + recv + ", " + quote(o.Name) + ")"
+		callee = f.e.rt("GoMethod") + f.open(c.Span) + recv + ", " + quote(o.Name) + ")"
 	}
 	name := "GoCall"
 	if o.Spread {
 		name = "GoCallSlice"
 	}
 	rs := f.e.temp()
-	f.add(b, rs+" := "+f.here(c.Span)+f.e.rt(name)+"("+strings.Join(append([]string{callee}, args...), ", ")+")")
+	f.add(b, rs+" := "+f.e.rt(name)+f.open(c.Span)+strings.Join(append([]string{callee}, args...), ", ")+")")
 	plain := *fn
 	plain.Results = slices.Clone(fn.Results)
 	parts := make([]string, 0, len(fn.Results)+1)
 	for i := range fn.Results {
 		r := &plain.Results[i]
-		parts = append(parts, f.e.rt("GoResult")+"["+f.e.goType(f.env, &r.Go)+"]("+rs+", "+itoa(i)+")")
+		parts = append(parts, f.e.rt("GoResult")+"["+f.e.goType(f.env, &r.Go)+"]"+f.open(c.Span)+rs+", "+itoa(i)+")")
 	}
 	if fn.Error {
-		parts = append(parts, f.e.rt("GoResult")+"[error]("+rs+", "+itoa(len(fn.Results))+")")
+		parts = append(parts, f.e.rt("GoResult")+"[error]"+f.open(c.Span)+rs+", "+itoa(len(fn.Results))+")")
 	}
 	if len(parts) == 0 {
 		f.add(b, "_ = "+rs)
@@ -265,7 +265,7 @@ func (f *tfn) goResults(b *block, call string, fn *types.GoFunc, what, kt string
 		if a := f.async(); a != "" {
 			check = a + ".Check()\n"
 		}
-		f.add(b, "if "+errV+" != nil {\n"+check+raise+"."+core.OpField("raise")+"("+errV+")\n}")
+		f.add(b, "if "+errV+" != nil {\n"+check+raise+"."+core.OpField("raise")+f.open(f.span)+errV+")\n}")
 	}
 	r := f.goValues(b, rs, fn, what, kt, optional)
 	if n == 1 && errV != "" && r.code == rs[0] {
@@ -371,7 +371,7 @@ func (f *tfn) option(b *block, v *types.GoValue, name string, t types.Type, what
 
 func (f *tfn) nilCheck(b *block, v *types.GoValue, name, what string) {
 	if v.NilCheck {
-		f.add(b, "if "+name+" == nil {\n"+f.e.rt("NilResult")+"("+quote(what)+")\n}")
+		f.add(b, "if "+name+" == nil {\n"+f.e.rt("NilResult")+f.open(f.span)+quote(what)+")\n}")
 	}
 }
 
@@ -394,7 +394,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 			return f.e.rt("Text") + "(" + code + ")"
 		}
 		if form := f.e.gt(f.env, v.Kelp); form != f.e.goForm(form) {
-			return f.e.rt("Cast") + "[" + form + "](" + code + ")"
+			return f.e.rt("Cast") + "[" + form + "]" + f.open(f.span) + code + ")"
 		}
 		return code
 	case types.ConvIntFromGo:
@@ -402,7 +402,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 	case types.ConvUIntFromGo:
 		return "uint64(" + code + ")"
 	case types.ConvCharFromGo:
-		return f.e.rt("ToChar") + "(" + code + ", " + quote(what) + ")"
+		return f.e.rt("ToChar") + f.open(f.span) + code + ", " + quote(what) + ")"
 	case types.ConvBasic:
 		return f.kelpForm(v) + "(" + code + ")"
 	case types.ConvArrayFromGo:
@@ -410,7 +410,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 			code = f.spill(b, impure(code)).code
 		}
 		if form := f.kelpForm(v); form != f.e.goForm(form) {
-			return f.e.rt("Cast") + "[" + form + "](" + code + "[:])"
+			return f.e.rt("Cast") + "[" + form + "]" + f.open(f.span) + code + "[:])"
 		}
 		return f.kelpForm(v) + "(" + code + "[:])"
 	case types.ConvStructFromGo:
@@ -460,7 +460,7 @@ func (f *tfn) goToKelp(b *block, v *types.GoValue, code, what string) string {
 			args = append(args, g.kelpToGo(inner, p, name, p.Kelp))
 		}
 		res := f.kelpResult(v.Func)
-		r := g.goInvoke(inner, code+"("+strings.Join(args, ", ")+dots+")", v.Func, v.Go.String(), res)
+		r := g.goInvoke(inner, code+g.open(g.span)+strings.Join(args, ", ")+dots+")", v.Func, v.Go.String(), res)
 		inner.add("return " + r.code)
 		return "func(" + strings.Join(ps, ", ") + ") " + res + " {\n" + inner.String() + f.closeFunc()
 	}
@@ -518,7 +518,7 @@ func (f *tfn) kelpToGo(b *block, v *types.GoValue, code string, t types.Type) st
 		}
 		return f.callback(b, v, code, t)
 	case types.ConvArrayToGo:
-		items := f.e.rt("Sized") + "(" + code + ", " + itoa(int(v.Go.Len)) + ")"
+		items := f.e.rt("Sized") + f.open(f.span) + code + ", " + itoa(int(v.Go.Len)) + ")"
 		return "[" + itoa(int(v.Go.Len)) + "]" + f.e.goType(f.env, v.Go.Elem) + "(" + f.castToGo(items, v.Kelp) + ")"
 	case types.ConvStructToGo:
 		x := f.e.temp()
@@ -626,7 +626,7 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 		return outs
 	}
 	if !withCtx && !fn.Error {
-		call := paren(code) + "(" + strings.Join(args, ", ") + ")"
+		call := paren(code) + f.open(f.span) + strings.Join(args, ", ") + ")"
 		if n == 0 {
 			inner.add(call)
 		} else {
@@ -655,7 +655,7 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 		kept = "_"
 	}
 	inner.add(kept + ", " + x + " := " + f.e.rt("FromGo") + "(" + crossed + ", " + tie + ", " + fail + ", func(ctx *" + f.e.rt("Ctx") + ") " + res +
-		" {\nreturn " + paren(code) + "(" + strings.Join(args, ", ") + ")\n})")
+		" {\nreturn " + paren(code) + f.open(f.span) + strings.Join(args, ", ") + ")\n})")
 	fails := x + ".Raise(" + strconv.FormatBool(n > 0) + ")"
 	if fn.Error {
 		zeros := make([]string, n, n+1)
@@ -722,8 +722,13 @@ func (f *tfn) goRead(b *block, r *core.GoRead) gexpr {
 			if o.Addr {
 				read = "GoFieldAddr"
 			}
-			code = f.e.rt(read) + "[" + f.e.goType(f.env, &o.Value.Go) + "](" + recv + ", " + quote(o.Name) + ")"
+			code = f.e.rt(read) + "[" + f.e.goType(f.env, &o.Value.Go) + "]" + f.open(f.span) + recv + ", " + quote(o.Name) + ")"
 		} else {
+			// A variable, so that a nil receiver is reported in a statement
+			// of one line. An address is taken of the value itself.
+			if !o.Addr && !isIdent(recv) {
+				recv = f.spill(b, impure(recv)).code
+			}
 			code = addr + paren(recv) + "." + o.Name
 		}
 	} else {
@@ -799,7 +804,7 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 		}
 		if f.e.unnameable(&x.Go) {
 			for i := range set {
-				f.add(b, f.e.rt("GoSetField")+"("+base+", "+quote(x.Fields[i].Name)+", "+set[i]+")")
+				f.add(b, f.e.rt("GoSetField")+f.open(f.span)+base+", "+quote(x.Fields[i].Name)+", "+set[i]+")")
 			}
 			return pure("struct{}{}")
 		}

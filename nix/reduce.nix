@@ -151,10 +151,19 @@ let
         reduced = "${before}{ ${absent} }";
       };
 
+  viewTypes = [
+    "Record<"
+    "Field<"
+    "NoFields"
+    "Variants<"
+    "Case<"
+    "NoCases"
+  ];
+
   # Functions that call each other in tail position are compiled together, so
   # one whose body is left out must not be on a cycle with one whose body is
   # kept. Mentioning a name counts as calling it.
-  onCycles =
+  keptFor =
     items:
     let
       functions = filter (i: i.kind == "function") items;
@@ -188,7 +197,12 @@ let
     if functions == [ ] || generics == [ ] && members == [ ] then
       [ ]
     else
-      map (n: n.key) (filter (n: back n.item) (reach (map (i: i.text) (generics ++ members))));
+      map (n: n.key) (filter (n: back n.item) (reach (map (i: i.text) (generics ++ members))))
+      # Derived instances of other modules are written out from the bodies of
+      # the instances for these types and of the functions they call.
+      ++ lib.optionals (any (i: any (t: has t i.text) viewTypes) (filter (i: i.kind == "bodies") items)) (
+        map (n: n.key) (reach (map (i: i.text) members))
+      );
 
   lines = count "\n";
 
@@ -278,7 +292,7 @@ let
 in
 {
   imports = filter (i: i != null) (map (i: importOf i.line) (filter (i: i.kind == "import") items));
-  reduced = if strays then text else render items (onCycles items);
+  reduced = if strays then text else render items (keptFor items);
   pureTests = map (t: t.name) (filter (t: t.requires == "Test") tests);
   # A requirement may be an alias that holds Test.
   mayTest = any (

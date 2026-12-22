@@ -1,10 +1,17 @@
 package driver
 
 import (
+	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"kelp/internal/emit"
 	"kelp/internal/syntax"
 )
 
@@ -52,5 +59,88 @@ a same(a value) {
 		if reductionOf(parse(src), parse(full)) {
 			t.Errorf("%s was accepted", what)
 		}
+	}
+}
+
+// The runtime has files that exclude each other by build constraints; all of
+// them together do not compile.
+func TestSelectedRuntimeFilesDeclareNamesOnce(t *testing.T) {
+	dir := t.TempDir()
+	declared := map[string]string{}
+	for _, f := range emit.Runtime() {
+		name := filepath.Join(dir, filepath.Base(f.Path))
+		if err := os.WriteFile(name, f.Content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ok, err := goBuildSelects(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			continue
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), name, f.Content, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range file.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name != "init" {
+				if other := declared[fn.Name.Name]; other != "" {
+					t.Errorf("%s is declared in %s and %s", fn.Name.Name, other, f.Path)
+				}
+				declared[fn.Name.Name] = f.Path
+			}
+		}
+	}
+	if len(declared) == 0 {
+		t.Error("no file was selected")
+	}
+}
+
+// A module compiled by itself must give the Go code that kelp build gives it.
+func TestModulesCompileAsInABuild(t *testing.T) {
+	for _, project := range []string{"../../examples/todo", "../../tests/nix_modules"} {
+		t.Run(filepath.Base(project), func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS(project)); err != nil {
+				t.Fatal(err)
+			}
+			_ = os.RemoveAll(filepath.Join(dir, "_kelp"))
+			s, err := newSession(context.Background(), &Options{Dir: dir, NoCache: true}, modeEmit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.compile([]string{"Main.kelp"}); err != nil {
+				t.Fatal(err)
+			}
+			if ds := s.finish(); len(ds) > 0 {
+				t.Fatal(ds)
+			}
+			b := &moduleBuild{ctx: context.Background(), opt: &Options{}, moduleStep: &moduleStep{}, tmp: t.TempDir()}
+			arts := map[string]*artifact{}
+			for _, name := range s.g.order {
+				u := s.units[name]
+				var deps []*artifact
+				for _, d := range s.g.closure[name] {
+					deps = append(deps, arts[d])
+				}
+				arts[name] = &artifact{Module: name, File: u.file, imports: u.deps, source: u.src, ifc: u.ifc, fp: u.fingerprint}
+				if len(u.goPaths) > 0 {
+					continue // needs the output of the go-packages step
+				}
+				c, err := b.front(u.source, deps, "", "", name == "Main")
+				if err != nil {
+					t.Fatalf("%s: %v %v", name, err, c.ds)
+				}
+				want, err := os.ReadFile(filepath.Join(s.genDir(), filepath.FromSlash(u.files[0].Path)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.ReplaceAll(string(c.goSrc), moduleGen, s.emitOpt.GenImportPath); got != string(want) {
+					t.Errorf("%s: the Go code differs from that of kelp emit", name)
+				}
+			}
+		})
 	}
 }

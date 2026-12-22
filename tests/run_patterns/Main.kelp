@@ -43,9 +43,8 @@ run[Go](Command command) {
     Add(numbers) -> say(Show.show(Foldable.fold(numbers, 0, (a, b) -> a + b))),
     Say(text, loud = True) -> say(Strings.ToUpper(text)),
     Say(text, ...) -> say(text),
-    Unknown(
-      words = [first, ...rest]
-    ) -> say("unknown command " ++ first ++ " with " ++ Show.show(Array.length(rest))),
+    Unknown(words = [first, ...rest]) ->
+      say("unknown command " ++ first ++ " with " ++ Show.show(Array.length(rest))),
     Unknown(...) -> ()
   }
 }

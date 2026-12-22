@@ -1,0 +1,50 @@
+/// Digests and encodings as a wrapper offers them: without Go types and without `Go`.
+
+import Std.Go
+import Std.String
+import go "crypto/hmac" as Hmac
+import go "crypto/sha256" as Sha256
+import go "encoding/hex" as Hex
+
+/// Text that is not hexadecimal.
+type BadHex(String text)
+
+/// The HMAC-SHA-256 of a message, in hexadecimal.
+String mac(String key, String message) {
+  Go.pure("the hash object is made and used up here, and its Write never fails", () -> {
+    hash = Hmac.New(Sha256.New, Go.stringToBytes(key))
+    match hash.Write(Go.stringToBytes(message)) {
+      Fail.raise(error) -> abort unreachable(Go.errorMessage(error)),
+      else -> Hex.EncodeToString(hash.Sum(Go.nil))
+    }
+  })
+}
+
+/// The text that hexadecimal digits stand for.
+String unhex[Fail<BadHex>](String digits) {
+  _decode(digits)
+}
+
+/// The same with Go's own error.
+String unhexRaw[Fail<String>](String digits) {
+  match Go.pure("decodes into a new slice, which only this code sees", () ->
+    Go.bytesToString(Hex.DecodeString(digits))
+  ) {
+    Fail.raise(error) -> abort fail(Go.errorMessage(error)),
+    else text -> text
+  }
+}
+
+/// Unrelated to the rest.
+Int size(String key) {
+  String.length(key)
+}
+
+String _decode[Fail<BadHex>](String digits) {
+  Go.pure("decodes into a new slice, which only this code sees", () -> match Go.bytesToString(
+    Hex.DecodeString(digits)
+  ) {
+    Fail.raise(_) -> abort fail(BadHex(text = digits)),
+    else text -> text
+  })
+}

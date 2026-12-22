@@ -3,9 +3,7 @@
 
 import Std.Array
 import Std.File (FileError)
-import Std.Go
-import go "os" as Os
-import Format (FormatError)
+import Std.Json (JsonError)
 import Todo (Task)
 
 effect TaskStore {
@@ -13,33 +11,27 @@ effect TaskStore {
   save(Array<Task> tasks)
 }
 
-type StoreError = CannotAccess(FileError) | Damaged(String path, FormatError problem)
+type StoreError =
+  | CannotAccess(FileError)
+  | Damaged(String path, JsonError problem)
+  /// There is no TODO_FILE and no HOME to keep the file in.
+  | NoHome
 
-/// Keeps the tasks in a file; a missing file holds no tasks. The file is replaced as a whole, so a
-/// program stopped while saving leaves the old one.
+/// Keeps the tasks in a file as a JSON array; a missing file holds no tasks.
 a runFile[Go, Fail<StoreError>, r](String path, a fn[TaskStore, r]() action) {
   match action() {
     TaskStore.load() -> loadFile(path),
-    TaskStore.save(tasks) -> saveFile(path, Format.encode(tasks))
+    TaskStore.save(tasks) ->
+      mapError(() -> File.replace(path, Json.encode(tasks) ++ "\n"), CannotAccess)
   }
 }
 
 Array<Task> loadFile[Go, Fail<StoreError>](String path) {
   match try(() -> File.read(path)) {
-    Ok(text) -> mapError(() -> Format.decode(text), (problem) -> Damaged(path, problem)),
-    Err(File.FileNotFound(path = _)) -> [],
+    Ok(text) -> mapError(() -> Json.decode(text), (problem) -> Damaged(path, problem)),
+    Err(File.FileNotFound(...)) -> [],
     Err(error) -> fail(CannotAccess(error))
   }
-}
-
-// Std.File has no rename, so Go's does the replacing.
-saveFile[Go, Fail<StoreError>](String path, String text) {
-  next = path ++ ".new"
-  mapError(() -> File.write(next, text), CannotAccess)
-  mapError(
-    () -> Os.Rename(next, path),
-    (error) -> CannotAccess(File.FileFailed(path, message = Go.errorMessage(error)))
-  )
 }
 
 /// Runs the action on the tasks given, and returns its result with the tasks it left.
@@ -53,6 +45,7 @@ saveFile[Go, Fail<StoreError>](String path, String text) {
 String errorMessage(StoreError error) {
   match error {
     CannotAccess(problem) -> File.errorMessage(problem),
-    Damaged(path, problem) -> "${path}:${problem.line}: ${problem.reason}"
+    Damaged(path, problem) -> "${path}: ${Json.errorMessage(problem)}",
+    NoHome -> "set TODO_FILE, since there is no HOME"
   }
 }

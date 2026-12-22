@@ -1,0 +1,7 @@
+import Std.Array
+import Std.Process
+import Greeting
+
+main[Go]() {
+  Process.print(Greeting.greeting(Array.get(Process.arguments(), 0)))
+}

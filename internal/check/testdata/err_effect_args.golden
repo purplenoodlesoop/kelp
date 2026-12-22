@@ -1,0 +1,40 @@
+== Main.kelp
+Main.kelp:13:26: error[E0301]: kind mismatch: expected a type of kind EffectRow, found Int of kind Type
+13 | Int typeForEffects(Route<Int> route) { 1 }
+   |                          ^~~
+    note: this type parameter stands for effects; write them in brackets, as in [Go], or [] for none
+Main.kelp:15:21: error[E0301]: kind mismatch: expected a type of kind EffectRow, found Store of kind Effect
+15 | Int unwrapped(Route<Store> route) { 1 }
+   |                     ^~~~~
+    note: this type parameter stands for effects; write them in brackets, as in [Go], or [] for none
+Main.kelp:17:27: error[E0301]: kind mismatch: expected a type of kind Type, found [Store] of kind EffectRow
+17 | Int effectsForType(Option<[Store]> value) { 1 }
+   |                           ^~~~~~~
+    note: a list of effects is a type argument only where the parameter stands for effects
+Main.kelp:19:24: error[E0301]: kind mismatch: expected a type of kind Type, found [] of kind EffectRow
+19 | Int noneForType(Option<[]> value) { 1 }
+   |                        ^~
+    note: a list of effects is a type argument only where the parameter stands for effects
+Main.kelp:21:25: error[E0301]: kind mismatch: expected a type of kind Type, found [Store] of kind EffectRow
+21 | Int aliasForType(Option<App> value) { 1 }
+   |                         ^~~
+    note: a list of effects is a type argument only where the parameter stands for effects
+Main.kelp:23:19: error[E0217]: a class constraint cannot appear among the effects of a type argument
+23 | Int class_(Route<[Show<Int>]> route) { 1 }
+   |                   ^~~~~~~~~
+    note: put Show<Int> in the requirements of a function, class or instance
+Main.kelp:25:24: error[E0213]: Int is a type; requirements name effects, classes, requirement aliases and a row variable
+25 | Int notAnEffect(Route<[Int]> route) { 1 }
+   |                        ^~~
+Main.kelp:27:20: error[E0200]: unknown effect Missing
+27 | Int unknown(Route<[Missing]> route) { 1 }
+   |                    ^~~~~~~
+Main.kelp:29:20: error[E0218]: the function private is visible to other modules but mentions the private effect _Hidden
+29 | Int private(Route<[_Hidden]> route) { 1 }
+   |                    ^~~~~~~
+Main.kelp:7:8: note: _Hidden is declared here
+    note: rename _Hidden without the leading underscore, or make private private as _private
+Main.kelp:32:3: error[E0300]: type mismatch: expected Route<[]>, found Route<[Store, ?r]>
+32 |   Route(path = "/", answer = (key) -> Store.load(key))
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: the function requires Store, which the expected type does not allow

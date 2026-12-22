@@ -20,7 +20,7 @@ const maxCases = 150
 // it.
 func (s *specializer) convertible(m *core.Method, d core.Dict) bool {
 	k, ok := d.(*core.DictInst)
-	if !ok || s.insts[k.ID] == nil || s.insts[k.ID].Derived == nil {
+	if !ok || s.insts[k.ID] == nil || s.insts[k.ID].Derived == nil || s.insts[k.ID].Method(m.Index) != nil {
 		return true
 	}
 	class := s.classes[k.ID.Class].Info

@@ -338,11 +338,16 @@
                   Name: (QualName 27:40-27:41 Name="a" NameSpan=27:40-27:41))
                 Right: (Ident 27:45-27:46
                   Name: (QualName 27:45-27:46 Name="b" NameSpan=27:45-27:46)))))
-          (BindStmt 28:3-28:13
+          (BindStmt 28:3-28:16
             Pattern: (WildcardPat 28:3-28:4)
-            Value: (Block 28:7-28:13
-              Stmts: []
-              Result: (IntLit 28:9-28:11 Text="42" Value=42)))]
+            Value: (Call 28:7-28:16
+              Fn: (Ident 28:7-28:8
+                Name: (QualName 28:7-28:8 Name="f" NameSpan=28:7-28:8))
+              Args: [
+                (Arg 28:9-28:15
+                  Value: (Block 28:9-28:15
+                    Stmts: []
+                    Result: (IntLit 28:11-28:13 Text="42" Value=42)))]))]
         Result: (UnitLit 29:3-29:5)))
     (FuncDecl 32:1-58:2
       Name: (Name 32:1-32:9 Text="products")
