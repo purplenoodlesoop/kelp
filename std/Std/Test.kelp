@@ -36,13 +36,20 @@ forAll[Test, Arbitrary<a>, r](fn[Test, r](a) property) {
 
 /// `forAll` with the number of values to try.
 forAllWith[Test, Arbitrary<a>, r](Int count, fn[Test, r](a) property) {
-  _cases(Arbitrary.generator(), property, _seed(), 0, count)
+  passes = (value) -> _passes(() -> property(value))
+  simplest = (value, _, _) -> _smallest(value, passes, 0, 5000)
+  _cases(Arbitrary.generator(), property, simplest, _seed(), 0, count)
 }
 
 /// `forAll` with values from the generator, for a property that holds only for some values of a
 /// type. A failing input is looked for again at smaller sizes, so it is made by the same generator.
 forAllOf[Test, r](Generator<a> generator, fn[Test, r](a) property) {
-  _casesOf(generator, property, _seed(), 0, 100)
+  passes = (value) -> _passes(() -> property(value))
+  simplest = (value, seed, size) -> match _smaller(generator, passes, seed, size, 0) {
+    Some(found) -> (found, 1),
+    None -> (value, 0)
+  }
+  _cases(generator, property, simplest, _seed(), 0, 100)
 }
 
 /// A number from `start` up to but not including `end`; always `start` when `end` is not larger.
@@ -78,37 +85,23 @@ Int _size(Int index, Int count) {
   if count < 2 { 100 } else { index * 100 / (count - 1) }
 }
 
-_cases[Test, Arbitrary<a>, r](
+// `simplest` finds a simpler value that fails too, given a failing one with its seed and size. Its
+// result has the number of steps taken.
+_cases[Test, r](
   Generator<a> generator,
   fn[Test, r](a) property,
+  (a, Int) fn[Test, r](a, Int, Int) simplest,
   Int seed,
   Int index,
   Int count
 ) {
   if index < count {
-    value = _generate(generator, _mix(seed, index), _size(index, count))
-    if _passes(() -> property(value)) {
-      _cases(generator, property, seed, index + 1, count)
-    } else {
-      (smallest, shrinks) =
-        _smallest(value, (candidate) -> _passes(() -> property(candidate)), 0, 5000)
-      _report(_describe(smallest), seed, index + 1, shrinks, () -> property(smallest))
-    }
-  }
-}
-
-_casesOf[Test, r](Generator<a> generator, fn[Test, r](a) property, Int seed, Int index, Int count) {
-  if index < count {
     size = _size(index, count)
     value = _generate(generator, _mix(seed, index), size)
     if _passes(() -> property(value)) {
-      _casesOf(generator, property, seed, index + 1, count)
+      _cases(generator, property, simplest, seed, index + 1, count)
     } else {
-      passes = (candidate) -> _passes(() -> property(candidate))
-      (smallest, shrinks) = match _smaller(generator, passes, _mix(seed, index), size, 0) {
-        Some(found) -> (found, 1),
-        None -> (value, 0)
-      }
+      (smallest, shrinks) = simplest(value, _mix(seed, index), size)
       _report(_describe(smallest), seed, index + 1, shrinks, () -> property(smallest))
     }
   }
@@ -285,16 +278,16 @@ instance Arbitrary<Array<a>>[Arbitrary<a>] {
   shrink(value) { _shrinkArray(value, (item) -> Arbitrary.shrink(item)) }
 }
 
-// Instances for times. Most are near zero and whole milliseconds; some have the smallest or the
-// largest fraction of a second, and instants go through the years 1 to 9999, which `Time.parse`
-// reads back.
-
 instance Arbitrary<Bytes> {
   generator() { Functor.map(arrayOf(Arbitrary.generator()), Bytes.fromArray) },
   shrink(value) {
     Functor.map(_shrinkArray(Bytes.toArray(value), (byte) -> _shrinkUInt8(byte)), Bytes.fromArray)
   }
 }
+
+// Instances for times. Most are near zero and whole milliseconds; some have the smallest or the
+// largest fraction of a second, and instants go through the years 1 to 9999, which `Time.parse`
+// reads back.
 
 instance Arbitrary<Duration> {
   generator() { Generator(run = (seed, size) -> _duration(seed, size)) },

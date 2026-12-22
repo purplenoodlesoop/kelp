@@ -1,0 +1,69 @@
+The notes of E0200 where an import, or a name in its list, is what is
+missing, and the suggestions that stay as they were.
+-- Zoo/Animals.kelp --
+type Animal = Cat | Dog
+
+class Named<a> {
+  String nameOf(a value)
+}
+
+String sound(Animal animal) {
+  match animal {
+    Cat -> "meow",
+    Dog -> "woof"
+  }
+}
+-- Zoo/Plants.kelp --
+class Named<a> {
+  String latin(a value)
+}
+-- NoImport.kelp --
+Int count(Array<Int> xs, String text) {
+  Array.length(xs) + String.length(text)
+}
+
+// Written without a module: a method of the prelude.
+Int total(Array<Int> xs) {
+  Array.sum(xs)
+}
+
+type Shape = Circle | Dot
+
+Shape circle() {
+  Shape.Circle
+}
+-- Unlisted.kelp --
+import Std.Chan
+import Std.Json (Json)
+import Std.Time as T
+import Zoo.Animals
+
+f(Chan<Int> _channel) {
+  ()
+}
+
+instance ToJson<Animals.Animal> {
+  toJson(_value, _options) {
+    Json.JNull
+  }
+}
+
+g[Clock]() {
+  ()
+}
+
+String h(Animal animal) {
+  Animal.sound(animal)
+}
+
+// A name no imported module has.
+Chat i(Chat c) {
+  c
+}
+-- Two.kelp --
+import Zoo.Animals
+import Zoo.Plants
+
+String f[Named<a>](a value) {
+  "x"
+}

@@ -401,9 +401,14 @@ prelude for arrays in `rt/array.go`.
 - Phases never stop at the first error. The checker continues after a
   failed unification with the offending type replaced by a fresh meta, and
   suppresses diagnostics that mention a type already reported as erroneous.
-- The parser reports constructs of the earlier syntax (`let`, `=>`,
-  `handle`, `data`, `where`, `:` annotations, `!` rows) with
-  `syntax.CodeOldSyntax` or `syntax.CodeColon`, naming the current form.
+- The parser reports constructs of the earlier syntax and of other languages
+  (`let`, `=>`, `return`, `for`, `where`, `:` annotations) with
+  `syntax.CodeOldSyntax` or `syntax.CodeColon`, naming Kelp's form
+  (`syntax/habits.go`); the checker does the same for names, methods on values
+  and mismatched types (`check/habits.go`).
+- `internal/check/testdata/catalogue` holds a small wrong program for every
+  code and habit, and what it prints. Its test demands one error per mistake
+  and a checking program after the fixes.
 
 ### Modules and source roots
 

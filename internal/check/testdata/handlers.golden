@@ -120,23 +120,16 @@ Bad.kelp:7:9: error[E0400]: the effect Fail<Int> is not handled: leftOver does n
 7 |   match two() {
   |         ^~~~~
 Bad.kelp:6:5: note: leftOver may perform only [Fail<String>]
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of leftOver
+    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of leftOver decide and add it to its requirements
     note: effects of one name are told apart by their type arguments
     fix: add Fail<Int> to the requirements of leftOver
-Bad.kelp:16:31: error[E0300]: type mismatch: expected Int, found String
-16 |     Fail.raise(code) -> abort code + 1,
-   |                               ^~~~~~~~
-Bad.kelp:16:36: error[E0304]: no instance Num<String>
+Bad.kelp:16:36: error[E0304]: + adds numbers; strings are joined with ++
 16 |     Fail.raise(code) -> abort code + 1,
    |                                    ^
-    note: the operator + - * / needs an instance of Num
-Bad.kelp:16:38: error[E0300]: type mismatch: expected String, found an integer literal
-16 |     Fail.raise(code) -> abort code + 1,
-   |                                      ^
-    note: integer literals have a number type: Int, Float, another number type or a type with a Num instance
+    note: a value of another type is put into the text: "n is ${n}"
 Bad.kelp:23:3: error[E0400]: the effect Fail<String> is not handled: escapes does not require it
 23 |   f()
    |   ^~~
 Bad.kelp:21:5: note: escapes may perform nothing: it is pure
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of escapes
+    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of escapes decide and add it to its requirements
     fix: add Fail<String> to the requirements of escapes

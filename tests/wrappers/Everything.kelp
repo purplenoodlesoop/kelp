@@ -1,7 +1,7 @@
 /// The messages and methods of `everything.proto`, written by protoc-gen-kelp. Do not edit.
 
 import Lib.Protobuf (Value)
-import Lib.Rpc (ClientStreaming, Streaming, Unary)
+import Lib.Rpc (BidiStreaming, ClientStreaming, Streaming, Unary)
 import Std.Bytes (Bytes)
 import Std.Map (Map)
 import Other.Shared as OtherShared
@@ -110,4 +110,11 @@ Streaming<Inner, Inner> talkCount = Streaming(path = "/everything.v1.Talk/Count"
 
 Unary<Inner, Inner> talkFail = Unary(path = "/everything.v1.Talk/Fail")
 
-ClientStreaming<Inner, Nothing> talkUpload = ClientStreaming(path = "/everything.v1.Talk/Upload")
+/// Adds the numbers up.
+ClientStreaming<Inner, Inner> talkSum = ClientStreaming(path = "/everything.v1.Talk/Sum")
+
+/// Answers each number with its double.
+BidiStreaming<Inner, Inner> talkDouble = BidiStreaming(path = "/everything.v1.Talk/Double")
+
+/// No server has it.
+Unary<Inner, Nothing> talkMissing = Unary(path = "/everything.v1.Talk/Missing")

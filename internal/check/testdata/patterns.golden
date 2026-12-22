@@ -192,15 +192,10 @@ Bad.kelp:51:14: error[E0402]: abort is only allowed inside an operation arm of a
 51 |     1 | 2 if abort 3 -> 1,
    |              ^~~~~~~
     note: abort ends the computation that the enclosing handling match runs; write it in an arm such as `Fail.raise(e) -> abort Err(e)`
-Bad.kelp:58:22: error[E0455]: only this alternative binds side
+Bad.kelp:58:22: error[E0455]: this alternative binds side and not radius
 58 |     Circle(radius) | Square(side) -> 1.0,
    |                      ^~~~~~~~~~~~
-Bad.kelp:58:5: note: the first alternative does not
-    note: the alternatives of a pattern bind the same names, since the arm uses them whichever matched
-Bad.kelp:58:22: error[E0455]: this alternative does not bind radius
-58 |     Circle(radius) | Square(side) -> 1.0,
-   |                      ^~~~~~~~~~~~
-Bad.kelp:58:5: note: the first alternative does
+Bad.kelp:58:5: note: the first alternative
     note: the alternatives of a pattern bind the same names, since the arm uses them whichever matched
 Bad.kelp:65:11: error[E0455]: only this alternative binds radius
 65 |     Dot | Circle(radius) -> 1.0,

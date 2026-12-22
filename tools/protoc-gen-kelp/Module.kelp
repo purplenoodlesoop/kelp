@@ -42,7 +42,7 @@ String write[Fail<String>](Context context) {
 String _imports(Context context, String body) {
   words = _wordsOf(body)
   uses = (String name) -> Set.contains(words, name)
-  methods = Array.filter(["ClientStreaming", "Streaming", "Unary"], uses)
+  methods = Array.filter(["BidiStreaming", "ClientStreaming", "Streaming", "Unary"], uses)
   library = [
     if uses("Value") { ["import Lib.Protobuf (Value)"] } else { [] },
     if Array.isEmpty(methods) { [] } else { ["import Lib.Rpc (${String.join(methods, ", ")})"] },
@@ -430,7 +430,9 @@ Array<String> _services(Context context) {
 
 // The method as a constant, `Unary<Invited, Invitation> islandInvite = Unary(path = "...")`.
 String _method(Context context, String service, Method method) {
-  kind = if method.sendsStream {
+  kind = if method.sendsStream && method.answersStream {
+    "BidiStreaming"
+  } else if method.sendsStream {
     "ClientStreaming"
   } else if method.answersStream {
     "Streaming"

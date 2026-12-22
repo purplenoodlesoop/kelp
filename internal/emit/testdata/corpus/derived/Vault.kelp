@@ -84,3 +84,82 @@ instance _ReadFields<Field<label, t, rest>>[Known<label>, Read<t>, _ReadFields<r
     Field(value, rest = _ReadFields.fields(from, at + 1))
   }
 }
+
+// Methods in terms of each other: only `grow` and `make` go through the parts of a type.
+class Grow<a> {
+  a grow[Fail<String>](a value, Int by),
+  a make(Int from),
+  a growTwice[Fail<String>](a value, Int by),
+  a growNew[Fail<String>](Int from),
+  String grown[Show<b>](a value, b mark),
+  Bool sameSize(a left, a right),
+  Int size(a value)
+}
+
+instance Grow<Int> {
+  grow(value, by) { if by < 0 { fail("shrinks") } else { value + by } },
+  make(from) { from },
+  growTwice(value, by) { Grow.grow(Grow.grow(value, by), by) },
+  growNew(from) { Grow.grow(Grow.make(from), 1) },
+  grown(value, mark) { "${mark}${value}" },
+  sameSize(left, right) { left == right },
+  size(value) { value }
+}
+
+instance Grow<Record<label, fields>>[Known<label>, _GrowFields<fields>] {
+  grow(value, by) { Record(fields = _GrowFields.fields(value.fields, by)) },
+  make(from) { Record(fields = _GrowFields.new(from)) },
+  growTwice(value, by) { Grow.grow(Grow.grow(value, by), by) },
+  growNew(from) { _next(Grow.make(from)) },
+  grown(value, mark) {
+    Label<label> label = Known.label()
+    "${mark}${label.name}${Grow.size(value)}"
+  },
+  sameSize(left, right) { Grow.size(left) == Grow.size(right) },
+  size(value) { _GrowFields.sum(value.fields) }
+}
+
+// Its variable `b` is another than that of `grown`.
+instance Grow<Result<a, b>>[Grow<b>] {
+  grow(value, by) {
+    match value {
+      Err(error) -> Err(error),
+      Ok(content) -> Ok(Grow.grow(content, by))
+    }
+  },
+  make(from) { Ok(Grow.make(from)) },
+  growTwice(value, by) { Grow.grow(Grow.grow(value, by), by) },
+  growNew(from) { Grow.make(from) },
+  grown(value, mark) { "${mark}${Grow.size(value)}" },
+  sameSize(left, right) { Grow.size(left) == Grow.size(right) },
+  size(value) {
+    match value {
+      Err(_) -> 0,
+      Ok(content) -> Grow.size(content)
+    }
+  }
+}
+
+a _next[Grow<a>, Fail<String>](a value) {
+  Grow.grow(value, 1)
+}
+
+class _GrowFields<a> {
+  a fields[Fail<String>](a value, Int by),
+  a new(Int from),
+  Int sum(a value)
+}
+
+instance _GrowFields<NoFields> {
+  fields(value, by) { NoFields },
+  new(from) { NoFields },
+  sum(value) { 0 }
+}
+
+instance _GrowFields<Field<label, t, rest>>[Grow<t>, _GrowFields<rest>] {
+  fields(value, by) {
+    Field(value = Grow.grow(value.value, by), rest = _GrowFields.fields(value.rest, by))
+  },
+  new(from) { Field(value = Grow.make(from), rest = _GrowFields.new(from + 1)) },
+  sum(value) { Grow.size(value.value) + _GrowFields.sum(value.rest) }
+}

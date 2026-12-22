@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"kelp/internal/core"
@@ -32,6 +33,18 @@ type wanted struct {
 	span     diag.Span
 	optional bool
 	literal  bool // the Num constraint of an integer literal
+}
+
+// dropWanted forgets the constraints whose dictionaries go into dicts.
+func (b *body) dropWanted(dicts []core.Dict) {
+	b.wanted = slices.DeleteFunc(b.wanted, func(w *wanted) bool {
+		for i := range dicts {
+			if w.slot == &dicts[i] {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // env is the lexical scope of local variables.
@@ -200,6 +213,10 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 		if nilled, ok := c.goNilResult(x, e, want); ok {
 			return nilled
 		}
+	case *syntax.Call:
+		if c.resultSwapped(e, want) {
+			return errExpr(e.Span())
+		}
 	case *syntax.Tuple:
 		if t, ok := types.Resolve(want).(*types.Tuple); ok && (want == x.goResult || holdsGoForm(want)) && len(t.Elems) == len(e.Elems) {
 			elems := make([]core.Expr, len(e.Elems))
@@ -234,11 +251,44 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			}
 			ce, _ := c.inferLambda(x, e, f, origin)
 			return ce
+		} else if ok && len(f.Params) == 1 && len(e.Params) > 1 {
+			if t, ok := types.Resolve(f.Params[0]).(*types.Tuple); ok && len(t.Elems) == len(e.Params) {
+				first, last := e.Params[0].Span(), e.Params[len(e.Params)-1].Span()
+				d := diag.Errorf(CodeTypeMismatch, first.Join(last), "the function gets one tuple here, not %d arguments", len(e.Params)).
+					WithNote("a tuple is taken apart by a pattern with parentheses of its own: `((a, b)) -> ...`")
+				if e.Params[0].Type == nil {
+					d = d.WithFix("take the tuple apart",
+						diag.TextEdit{Span: diag.Span{File: first.File, Start: first.Start, End: first.Start}, NewText: "("},
+						diag.TextEdit{Span: diag.Span{File: last.File, Start: last.End, End: last.End}, NewText: ")"})
+				}
+				c.add(d)
+				ce, _ := c.inferLambda(x, e, &types.Func{Params: t.Elems, Effects: f.Effects, Result: f.Result}, &ambOrigin{kind: originExpected, span: e.Span()})
+				return ce
+			}
 		}
 	}
 	if class, what, ok := literalClass(e); ok && c.classByQ[class] != nil && !c.numericType(want, class) {
-		c.add(diag.Errorf(CodeTypeMismatch, e.Span(), "type mismatch: expected %s, found %s", c.show(want)[0], what).
-			WithNote("%s", literalNote(class)))
+		d := diag.Errorf(CodeTypeMismatch, e.Span(), "type mismatch: expected %s, found %s", c.show(want)[0], what)
+		if h, args := types.Spine(types.Zonk(want)); len(args) == 1 && c.numericType(args[0], class) {
+			if con, ok := h.(*types.Con); ok && con.Name == types.Array.Name {
+				d = d.WithNote("one element is an array, too: [x]").
+					WithFix("write an array", c.insert(e.Span().Start, "["), c.insert(e.Span().End, "]"))
+			} else if ok && con.Name.Module == types.PreludeModule && con.Name.Name == "Option" {
+				d = d.WithNote("a value that is there is Some(value)").
+					WithFix("write Some", c.insert(e.Span().Start, "Some("), c.insert(e.Span().End, ")"))
+			}
+		}
+		if con, ok := types.Resolve(want).(*types.Con); ok && con.Name == types.String.Name {
+			d = d.WithNote("a number is put into a text: \"n is ${n}\"").
+				WithFix("write a string", c.insert(e.Span().Start, "\""), c.insert(e.Span().End, "\""))
+		}
+		if d.Fix == nil {
+			d = d.WithNote("%s", literalNote(class))
+		}
+		if con, ok := types.Resolve(want).(*types.Con); ok && con.Name == types.Int.Name {
+			d = d.WithNote("numbers never convert by themselves; with an Int n it is Float.fromInt(n) * 1.5%s", c.importNote("Float"))
+		}
+		c.add(d)
 		ce, _ := c.infer(x, e)
 		return ce
 	}
@@ -660,6 +710,7 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 			c.hint = hint
 			return c.applyFn(x, e, fc, ft, fn.Name)
 		}
+		c.calling = e
 		fc, ft := c.fieldSelect(x, fn, recv, rt)
 		c.hint = hint
 		return c.applyFn(x, e, fc, ft, fn.Name)
@@ -749,7 +800,16 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 	}
 	if len(f.Params) != len(e.Args) {
 		c.arityError(e, name, len(f.Params))
+		if len(e.Args) < len(f.Params) {
+			c.addNote("its type is %s", c.show(f)[0])
+		}
+		if app, ok := fnCore.(*core.DictApp); ok {
+			x.b.dropWanted(app.Dicts) // the arguments would have decided them
+		}
 		c.inferArgs(x, e.Args)
+		if len(e.Args) < len(f.Params) {
+			return errExpr(e.Span()), types.ErrorType // it may have been meant as a function
+		}
 		return errExpr(e.Span()), f.Result
 	}
 	c.useHint(hint, f.Result)
@@ -772,7 +832,13 @@ func (c *checker) arityError(e *syntax.Call, name string, want int) {
 	if len(e.Args) > want {
 		span = e.Args[want].Span().Join(e.Args[len(e.Args)-1].Span())
 	}
-	c.errorf(CodeArityMismatch, span, "%s takes %d argument%s, but %d %s given", name, want, plural(want), len(e.Args), isAre(len(e.Args)))
+	d := diag.Errorf(CodeArityMismatch, span, "%s takes %d argument%s, but %d %s given", name, want, plural(want), len(e.Args), isAre(len(e.Args)))
+	if n := len(e.Args); n > 0 && n < want {
+		given := strings.Join(strings.Split("abcdef"[:min(n, 6)], ""), ", ")
+		open := strings.Join(strings.Split("xyzuvw"[:min(want-n, 6)], ""), ", ")
+		d = d.WithNote("a call gives all arguments at once; to leave some open, write a lambda: (%s) -> %s(%s, %s)", open, name, given, open)
+	}
+	c.add(d)
 }
 
 func isAre(n int) string {
@@ -1062,7 +1128,8 @@ func (c *checker) inferIf(x *ctx, e *syntax.If, want types.Type) (core.Expr, typ
 		}
 		if shown != "" {
 			c.add(diag.Errorf(CodeMissingElse, e.Then.Span(), "if without else must have type (), but this branch has type %s", shown).
-				WithNote("add an `else { ... }` branch"))
+				WithNote("add an `else { ... }` branch: every if that has a value has one, and there is no early return"))
+			return errExpr(e.Span()), types.ErrorType
 		}
 		if want != nil {
 			c.unify(e.Span(), want, types.Unit)
@@ -1176,11 +1243,14 @@ func (c *checker) inferSelect(x *ctx, e *syntax.Select) (core.Expr, types.Type) 
 // variant whose fields are named.
 func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types.Type) (core.Expr, types.Type) {
 	bad := func() (core.Expr, types.Type) { return errExpr(e.Span()), types.ErrorType }
+	call := c.calling
+	c.calling = nil
 	if types.ContainsError(rt) {
 		return bad()
 	}
 	if isMetaType(rt) {
 		c.unknownType(e.X.Span(), "the type of this value is not known, so its field %s cannot be read", e.Name)
+		setErrors([]types.Type{rt}) // once for the value, not for each field
 		return bad()
 	}
 	fields, data, ok := c.namedFields(rt)
@@ -1190,6 +1260,13 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 	shown := "the type " + c.show(rt)[0]
 	if !ok {
 		d := diag.Errorf(CodeUnknownField, e.NameSpan, "%s has no field %s", shown, e.Name)
+		if h, ok := c.methodOnValue(d, e, call, rt); ok {
+			c.add(h)
+			return bad()
+		}
+		if _, isFunc := types.Resolve(rt).(*types.Func); isFunc {
+			d = d.WithNote("a point reads a field; functions are put together by a lambda, (x) -> f(g(x)), or in the order they run, x |> g |> f")
+		}
 		if dt, _ := c.declaredType(rt); dt != nil && !c.isOpaque(dt) {
 			if len(dt.Ctors) > 1 {
 				d = d.WithNote("fields can be read only of a type with one variant; use a match")
@@ -1203,7 +1280,15 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 	rec := &types.Record{Fields: fields}
 	ft, ok := recordField(rec, e.Name)
 	if !ok {
-		c.add(c.unknownField(e.NameSpan, shown, e.Name, recordLabels(rec)))
+		labels := recordLabels(rec)
+		if data != nil {
+			labels = data.Single().FieldNames
+		}
+		d := c.unknownField(e.NameSpan, shown, e.Name, labels)
+		if h, ok := c.methodOnValue(diag.Errorf(d.Code, d.Span, "%s", d.Message), e, call, rt); ok && d.Fix == nil {
+			d = h
+		}
+		c.add(d)
 		return bad()
 	}
 	sel := &core.Select{Info: core.Info{Span: e.Span(), Type: ft}, Record: recv, Label: e.Name}
@@ -1233,10 +1318,30 @@ func (c *checker) inferBinary(x *ctx, e *syntax.Binary) (core.Expr, types.Type) 
 		c.infer(x, e.Right)
 		return errExpr(e.Span()), types.ErrorType
 	}
+	at := len(x.b.wanted)
 	fn, ft := c.methodValue(x, e.OpPos, cl, m)
 	f := types.Resolve(ft).(*types.Func)
+	before := len(c.diags)
 	l := c.check(x, e.Left, f.Params[0])
+	middle := len(c.diags)
 	r := c.check(x, e.Right, f.Params[1])
+	if d, ok := c.joining(e, core.TypeOf(l), core.TypeOf(r)); ok {
+		if len(c.diags) == middle+1 && c.diags[middle].Span == e.Right.Span() {
+			c.diags = c.diags[:middle] // "+" is the mistake, not the operand
+		}
+		if len(c.diags) == before {
+			c.add(d)
+		}
+	}
+	if len(c.diags) == middle+1 && middle == before && c.diags[middle].Span == e.Right.Span() && c.notANumber(e.Op, core.TypeOf(l)) {
+		c.diags = c.diags[:middle] // the missing instance of Num says more
+		return errExpr(e.Span()), types.ErrorType
+	}
+	if len(c.diags) > before {
+		// The operands do not fit the operator: nothing follows from its result.
+		x.b.wanted = append(x.b.wanted[:at], x.b.wanted[at+1:]...)
+		return errExpr(e.Span()), types.ErrorType
+	}
 	c.effectsOf(x, e.Span(), f.Effects, fn)
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fn, Args: []core.Expr{l, r}}, f.Result
 }

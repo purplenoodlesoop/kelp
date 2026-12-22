@@ -185,12 +185,16 @@ func (c *checker) orPattern(x *ctx, p *syntax.OrPat, t types.Type, binds map[str
 				c.unify(b.span, f.Type, v.Type)
 			}
 		}
-		if len(missing) > 0 {
+		if len(missing) > 0 && len(extra) > 0 {
+			c.add(diag.Errorf(CodeAlternatives, a.Span(), "this alternative binds %s and not %s", joinNames(extra), joinNames(missing)).
+				WithRelated(p.Alts[0].Span(), "the first alternative").
+				WithNote("the alternatives of a pattern bind the same names, since the arm uses them whichever matched"))
+		} else if len(missing) > 0 {
 			c.add(diag.Errorf(CodeAlternatives, a.Span(), "this alternative does not bind %s", joinNames(missing)).
 				WithRelated(p.Alts[0].Span(), "the first alternative does").
 				WithNote("the alternatives of a pattern bind the same names, since the arm uses them whichever matched"))
 		}
-		if len(extra) > 0 {
+		if len(extra) > 0 && len(missing) == 0 {
 			c.add(diag.Errorf(CodeAlternatives, a.Span(), "only this alternative binds %s", joinNames(extra)).
 				WithRelated(p.Alts[0].Span(), "the first alternative does not").
 				WithNote("the alternatives of a pattern bind the same names, since the arm uses them whichever matched"))
@@ -222,6 +226,16 @@ func rebind(p core.Pattern, by map[*core.Var]*core.Var) {
 // (SPEC.md section 9). The value has to be of a Go interface type, and the
 // type one that such a value can have.
 func (c *checker) typePattern(x *ctx, p *syntax.TypePat, t types.Type, binds map[string]*core.Var) core.Pattern {
+	if tn, ok := p.Type.(*syntax.TypeName); ok && p.Name != nil && len(tn.Args) == 0 && tn.Name.Qualifier == "" && c.findType(tn.Name.Name) == nil {
+		if v := c.valueNamed(tn.Name.Name); v != nil && v.kind == valCtor {
+			// "Some x", as in Haskell.
+			text := tn.Name.Name + "(" + p.Name.Text + ")"
+			c.add(diag.Errorf(CodePatternArity, p.Span(), "a variant's fields are matched in parentheses: %s", text).
+				WithFix("write "+text, diag.TextEdit{Span: p.Span(), NewText: text}))
+			binds[p.Name.Text] = c.freshVar(p.Name.Text, types.ErrorType)
+			return &core.PWild{Info: core.Info{Span: p.Span(), Type: types.ErrorType}}
+		}
+	}
 	want := c.convType(p.Type, localTypes(x), types.KStar)
 	out := &core.PGoType{Info: core.Info{Span: p.Span(), Type: t}}
 	if p.Name != nil { // nil for "Os.PathError _"
@@ -461,6 +475,9 @@ func (c *checker) variantPattern(x *ctx, p *syntax.VariantPat, t types.Type, bin
 	if !c.unify(p.Span(), t, res) {
 		return bad()
 	}
+	if types.IsError(t) {
+		setErrors(targs) // what the fields bind is as unknown as the value
+	}
 	out := &core.PCtor{Info: core.Info{Span: p.Span(), Type: t}, Data: ent.data.Name, Ctor: ct.Name, Tag: ct.Tag, TypeArgs: targs}
 	for _, f := range fields {
 		out.Args = append(out.Args, &core.PWild{Info: core.Info{Span: p.Span(), Type: f}})
@@ -473,7 +490,7 @@ func (c *checker) variantPattern(x *ctx, p *syntax.VariantPat, t types.Type, bin
 		return c.positionalPattern(x, p, out, fields, binds, bad)
 	}
 	given := map[string]diag.Span{}
-	failed := false
+	failed, byPosition := false, false
 	for _, a := range p.Args {
 		name, at := a.BareName(), a.Span()
 		if a.Name != nil {
@@ -482,7 +499,10 @@ func (c *checker) variantPattern(x *ctx, p *syntax.VariantPat, t types.Type, bin
 		i := ct.FieldIndex(name)
 		switch {
 		case name == "":
-			c.positionalField(at, ct, "matching")
+			if !byPosition {
+				c.positionalField(at, ct, "matching") // one error for all of them
+			}
+			byPosition = true
 		case i < 0:
 			c.add(c.unknownCtorField(at, ct, name, a.Name == nil))
 		case c.duplicateField(given, &syntax.Name{Loc: syntax.Loc{Range: at}, Text: name}):

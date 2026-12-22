@@ -55,7 +55,10 @@ func (c *checker) suggest(d diag.Diagnostic, span diag.Span, name string, cands 
 		}
 		dist := editDistance(strings.ToLower(name), strings.ToLower(k))
 		limit := 1
-		if len(name) > 4 {
+		switch {
+		case len(name) <= 2 && len(k) <= 2:
+			limit = 0 // every short name is close to every other
+		case len(name) > 4:
 			limit = 2
 		}
 		if dist <= limit && (best == "" || dist < bestDist) {
@@ -167,7 +170,13 @@ func replaceMetas(t types.Type, m map[*types.Meta]*types.Var) types.Type {
 		for i, p := range t.Params {
 			ps[i] = replaceMetas(p, m)
 		}
-		return &types.Func{Params: ps, Result: replaceMetas(t.Result, m), Effects: replaceMetas(t.Effects, m).(*types.EffectRow)}
+		row := replaceMetas(t.Effects, m).(*types.EffectRow)
+		if v, ok := row.Tail.(*types.Var); ok && strings.HasPrefix(v.Name, "?") {
+			// "and whatever else is needed where it is used" says nothing to the
+			// reader of a message.
+			row = &types.EffectRow{Labels: row.Labels}
+		}
+		return &types.Func{Params: ps, Result: replaceMetas(t.Result, m), Effects: row}
 	case *types.Tuple:
 		es := make([]types.Type, len(t.Elems))
 		for i, e := range t.Elems {
@@ -202,6 +211,10 @@ func replaceMetas(t types.Type, m map[*types.Meta]*types.Var) types.Type {
 // It returns false (and reports nothing) when either type is already
 // erroneous.
 func (c *checker) mismatch(span diag.Span, expected, found types.Type, err error) {
+	e := c.fitted
+	if e != nil && e.Span() != span {
+		e = nil
+	}
 	ue, ok := err.(*types.UnifyError)
 	if !ok {
 		c.errorf(CodeTypeMismatch, span, "type mismatch: %v", err)
@@ -217,6 +230,7 @@ func (c *checker) mismatch(span diag.Span, expected, found types.Type, err error
 	case types.Occurs:
 		d = diag.Errorf(CodeInfiniteType, span, "infinite type: %s would have to contain itself (%s)", l, r)
 		d = d.WithNote("expected %s, found %s", exp, fnd)
+		d = d.WithNote("a function that is given itself has no type; one that calls itself is bound to a name. Often a whole collection or function stands where its element or result was meant")
 	case types.KindMismatch:
 		d = diag.Errorf(CodeKindMismatch, span, "kind mismatch: expected %s, found %s", exp, fnd)
 	case types.MissingField:
@@ -257,7 +271,14 @@ func (c *checker) mismatch(span diag.Span, expected, found types.Type, err error
 			if !isRigid(v) {
 				v = ue.Right
 			}
-			d = d.WithNote("%s is a type variable of the declaration: the body must work for every %s", c.show(v)[0], c.show(v)[0])
+			name := c.show(v)[0]
+			if note := typeVarNote(name); note != "" {
+				d = d.WithNote("%s", note)
+			} else {
+				d = d.WithNote("%s is a type variable of the declaration: the body must work for every %s", name, name)
+			}
+		} else {
+			d = c.foreignMismatch(d, e, expected, found)
 		}
 	}
 	c.add(d)

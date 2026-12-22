@@ -24,13 +24,23 @@ func (p *parser) parseModule(m *Module) {
 		t = p.cur()
 		if t.Kind != Newline && t.Kind != EOF && !p.atNewDecl() {
 			if len(p.diags) == nd {
-				p.errorf(CodeUnexpectedToken, t.Span, "expected end of line after declaration, found %s", describe(t))
+				p.afterDecl(t)
 			}
 			p.syncDecl()
 		}
 		if p.pos == start {
 			p.advance()
 		}
+	}
+}
+
+// afterDecl reports what follows a declaration on its line.
+func (p *parser) afterDecl(t Token) {
+	switch {
+	case t.Kind == LowerIdent && t.Text == "where":
+		p.whereLesson()
+	case !p.stray(t):
+		p.errorf(CodeUnexpectedToken, t.Span, "expected end of line after declaration, found %s", describe(t))
 	}
 }
 
@@ -63,13 +73,6 @@ func (p *parser) syncDecl() {
 		p.pos++
 		p.prevEnd = t.Span.End
 	}
-}
-
-// skipLine consumes tokens up to the Newline ending the current
-// declaration (not consumed) without reporting anything.
-func (p *parser) skipLine() {
-	p.advance()
-	p.syncTo(Newline)
 }
 
 // findUnit records whether the module has its own name "Unit"; if not, a
@@ -108,6 +111,15 @@ func (p *parser) parseDecl() Decl {
 		p.advance()
 		p.report(diag.Errorf(CodeOldSyntax, t.Span, "declarations are visible without \"export\"; a name that begins with _ is private to its module").
 			WithFix("remove \"export\"", diag.TextEdit{Span: p.textRange(t.Span.Start, p.cur().Span.Start)}))
+	}
+	for t := p.cur(); t.Kind == LowerIdent || t.Kind == KwFn; t = p.cur() {
+		at := p.pos
+		if p.foreignDecl(t) {
+			return nil
+		}
+		if p.pos == at {
+			break
+		}
 	}
 	start := p.cur().Span.Start
 	var old *Requirements // requirements in braces, before the declaration
@@ -149,10 +161,9 @@ func (p *parser) parseDecl() Decl {
 		next := p.peek(1)
 		switch {
 		case p.colonAfterCurrent():
-			// "name: Type", an old signature; the lexer reported the colon.
-			p.skipLine()
+			p.signatureLine(t)
 			return nil
-		case next.Kind == LParen || next.Kind == LBracket:
+		case next.Kind == LParen || next.Kind == LBracket || p.genericsAhead(p.pos+1):
 			return p.parseFunc(start, doc, nil, old, ctxTop)
 		case t.Text == "data" && next.Kind == UpperIdent:
 			p.report(diag.Errorf(CodeOldSyntax, t.Span, "Kelp declares types with \"type\", not \"data\"").
@@ -160,7 +171,7 @@ func (p *parser) parseDecl() Decl {
 			return p.parseTypeDecl(start, doc, nil)
 		case t.Text == "test" && next.Kind == String:
 			p.errorf(CodeOldSyntax, t.Span, "a test is a function that requires Test: testName[Test]() { ... }")
-			p.skipLine()
+			p.skipConstruct()
 			return nil
 		case next.Kind == Assign:
 			p.errorf(CodeOldSyntax, t.Span, "a constant states its type first: Type %s = ...", t.Text)
@@ -223,13 +234,26 @@ func (p *parser) toLineEnd() {
 // parseTyped parses a declaration that begins with a type: a function with
 // a result type or a constant.
 func (p *parser) parseTyped(start diag.Pos, doc string, old *Requirements) Decl {
+	word := p.cur()
 	typ := p.parseResult()
+	if t := p.cur(); t.Kind == UpperIdent && t.Span.Start.Line == p.prevEnd.Line {
+		if k := p.peek(1).Kind; k == Assign || k == LParen || k == LBracket {
+			p.skipConstruct()
+			p.lesson(diag.Errorf(CodeUnexpectedToken, t.Span, "the name of a function or constant begins with a lower-case letter: %s", lowerFirst(t.Text)).
+				WithNote("names that begin with a capital are types, variants, classes, effects and modules"), t.Span.Start, p.prevEnd)
+			return &ConstDecl{Loc: Loc{p.spanFrom(start)}, Doc: doc, Type: typ, Name: &Name{Loc: Loc{t.Span}, Text: t.Text}}
+		}
+	}
+	typ = p.appliedType(word.Span.Start, typ)
+	if tv, ok := typ.(*TypeVar); ok && tv.Args == nil && p.equation(word) {
+		return nil
+	}
 	if p.kind() == LBrace && old == nil && p.oldReqsAt(p.pos) {
 		old = p.requirementList(RBrace)
 	}
 	t := p.cur()
 	if t.Kind == LowerIdent {
-		if k := p.peek(1).Kind; k == LParen || k == LBracket {
+		if k := p.peek(1).Kind; k == LParen || k == LBracket || p.genericsAhead(p.pos+1) {
 			return p.parseFunc(start, doc, typ, old, ctxTop)
 		}
 	}
@@ -306,12 +330,22 @@ func (p *parser) colonAfterCurrent() bool {
 
 // declName parses an upper-case declared name, rejecting True and False.
 func (p *parser) declName() *Name {
+	if t := p.cur(); t.Kind == LowerIdent {
+		p.advance()
+		p.errorf(CodeUnexpectedToken, t.Span, "the name of a type, variant, class or effect begins with a capital: %s", strings.ToUpper(t.Text[:1])+t.Text[1:])
+		return &Name{Loc: Loc{t.Span}, Text: t.Text}
+	}
 	t, ok := p.expect(UpperIdent)
 	if !ok {
 		return &Name{Loc: Loc{p.emptyPrev()}}
 	}
 	if t.Text == "True" || t.Text == "False" {
-		p.errorf(CodeReservedName, t.Span, "%s is a built-in boolean literal and cannot be declared", t.Text)
+		d := diag.Errorf(CodeReservedName, t.Span, "%s is a value of the built-in type Bool and cannot be declared", t.Text)
+		if n := len(p.diags); n > 0 && p.diags[n-1].Code == CodeReservedName && p.diags[n-1].Span.Start.Line == t.Span.Start.Line {
+			d.Span = p.diags[n-1].Span // "True | False" is one mistake
+			p.lastErr = d.Span.Start.Offset
+		}
+		p.report(d)
 	}
 	return &Name{Loc: Loc{t.Span}, Text: t.Text}
 }
@@ -328,7 +362,7 @@ func (p *parser) typeParams() []*TypeParam {
 		p.commaList(Gt, func(k Kind) bool { return k == LowerIdent || k == UpperIdent }, func() {
 			t := p.advance()
 			if t.Kind != LowerIdent {
-				p.errorf(CodeUnexpectedToken, t.Span, "type parameters are lower-case names, found %s", describe(t))
+				p.errorf(CodeUnexpectedToken, t.Span, "type parameters are lower-case names, as in type Box<a>(a value); found %s", describe(t))
 				return
 			}
 			ps = append(ps, &TypeParam{Loc: Loc{t.Span}, Name: t.Text})
@@ -448,7 +482,15 @@ func (p *parser) parseTypeDecl(start diag.Pos, doc string, opaque *Token) Decl {
 			p.parseVariants(d, headEnd)
 		default:
 			d.Kind = TypeAlias
-			d.Alias = p.parseType()
+			brace := p.cur()
+			d.Alias = p.appliedType(brace.Span.Start, p.parseType())
+			if n := len(p.diags); brace.Kind == LBrace && n > 0 && p.diags[n-1].Span == brace.Span && p.diags[n-1].Fix != nil {
+				// "type User = { id: String }": the type it is meant to be.
+				if edits := p.diags[n-1].Fix.Edits; edits[0].NewText == "(" {
+					edits[0].Span.Start = headEnd
+					p.diags[n-1].Message = "a type with fields is written type " + d.Name.Text + "(String id, Int age)"
+				}
+			}
 			if t := p.cur(); t.Kind == Bar {
 				p.errorf(CodeUnexpectedToken, d.Alias.Span(), "a variant is a name with its fields in parentheses, Name or Name(Type field)")
 				d.Variants = []*Variant{}
@@ -465,29 +507,63 @@ func (p *parser) parseTypeDecl(start diag.Pos, doc string, opaque *Token) Decl {
 	case LBrace:
 		p.oldTypeBody(d, headEnd)
 	default:
+		if open.Span.Start.Line == p.prevEnd.Line && (open.Kind == LowerIdent && open.Text != "deriving" || open.Kind == UpperIdent) {
+			p.goType(start, d.Name.Text)
+			return nil
+		}
 		single()
 		d.Variants[0].Range = d.Name.Range
 	}
 	if t := p.cur(); t.Kind == LowerIdent && t.Text == "deriving" {
+		before := p.prevEnd
 		p.advance()
 		if lp := p.cur(); lp.Kind == LParen && p.closeOf[p.pos] > 0 {
 			p.pos = p.closeOf[p.pos]
 			p.advance()
 		}
-		p.errorf(CodeOldSyntax, p.spanFrom(t.Span.Start), "Kelp has no deriving clause; instances are derived automatically")
+		p.report(diag.Errorf(CodeOldSyntax, p.spanFrom(t.Span.Start), "Kelp has no deriving clause; instances are derived automatically").
+			WithFix("remove it", p.replace(before, p.prevEnd, "")))
 	}
 	d.Range = p.spanFrom(start)
 	return d
 }
 
+// goType reports a type declared as in Go: "type User struct { ... }", "type
+// Store interface { ... }" or "type Id string".
+func (p *parser) goType(start diag.Pos, name string) {
+	switch t := p.cur(); t.Text {
+	case "struct":
+		p.typeBody(foreign(t.Span, "a type with fields is written type %s(String id, Int age)", name), start, name, false)
+	case "interface":
+		p.skipped(foreign(t.Span, "what several types have in common is a class: class %s<a> { Float area(a value) }", name).
+			WithNote("what a function needs from outside, such as a store or a clock, is an effect: effect %s { save(User user) }", name))
+	default:
+		from := p.pos
+		p.skipConstruct()
+		d := foreign(t.Span, "a type around another one has it in parentheses: type %s(String)", name)
+		if text, ok := kelpType(p.toks[from:p.pos], false); ok && text != "" {
+			d = d.WithFix("write "+name+"("+text+")", p.replace(p.toks[from-1].Span.End, p.prevEnd, "("+text+")"))
+		}
+		p.lesson(d, t.Span.Start, p.prevEnd)
+	}
+}
+
 // variantsAhead reports whether the right side of "type T =" lists
 // variants: it begins with "|", or with a name that is followed by "(" or
-// "|". Anything else is an alias.
+// "|", or by types and a "|" on its line. Anything else is an alias.
 func (p *parser) variantsAhead() bool {
 	if p.kind() == Bar {
 		return true
 	}
 	k := p.peek(1).Kind
+	if p.kind() == UpperIdent && (k == UpperIdent || k == LowerIdent) {
+		// "Circle Float | Dot": variants, with their fields as in Haskell.
+		for i := p.pos + 1; p.toks[i].Kind != Newline && p.toks[i].Kind != EOF; i++ {
+			if p.toks[i].Kind == Bar {
+				return true
+			}
+		}
+	}
 	return p.kind() == UpperIdent && (k == LParen || k == Bar)
 }
 
@@ -527,6 +603,30 @@ func (p *parser) moreVariants(d *TypeDecl) {
 		}
 		v.Range = p.spanFrom(v.Name.Range.Start)
 		d.Variants = append(d.Variants, v)
+		if n := p.cur(); n.Kind == Comma && p.peek(1).Kind == UpperIdent {
+			p.advance()
+			p.lesson(foreign(n.Span, "variants are separated by |: type %s = A | B(Type field)", d.Name.Text).
+				WithFix("write |", diag.TextEdit{Span: n.Span, NewText: " |"}), n.Span.Start, n.Span.End)
+			continue
+		}
+		if n := p.cur(); v.Fields == nil && n.Span.Start.Line == p.prevEnd.Line && p.isFieldType(n) {
+			var fields []string
+			for k := p.kind(); (k == UpperIdent || k == LParen || k == LowerIdent && p.cur().Text != "deriving") && p.cur().Span.Start.Line == n.Span.Start.Line; k = p.kind() {
+				fields = append(fields, p.textOf(p.parseType().Span()))
+			}
+			s := p.spanFrom(n.Span.Start)
+			dg := foreign(s, "a variant has its fields in parentheses: %s(%s)", v.Name.Text, strings.Join(fields, ", "))
+			if len(fields) == 1 {
+				dg = dg.WithFix("use parentheses", p.replace(v.Range.End, s.End, "("+fields[0]+")"))
+			} else {
+				dg = foreign(s, "a variant has its fields in parentheses, and several fields have names: %s(Float width, Float height)", v.Name.Text)
+			}
+			p.lesson(dg, s.Start, s.End)
+			if p.kind() == Bar {
+				continue
+			}
+			return
+		}
 		if n := p.cur(); n.Kind == UpperIdent && n.Span.Start.Line == p.prevEnd.Line {
 			p.report(diag.Errorf(CodeUnexpectedToken, n.Span, "expected \"|\" between variants, found %s", describe(n)).
 				WithFix("insert |", p.insert(n.Span.Start, "| ")))
@@ -536,6 +636,22 @@ func (p *parser) moreVariants(d *TypeDecl) {
 			return
 		}
 	}
+}
+
+// isFieldType reports whether t, after a variant's name, is rather the type of
+// a field, "Circle Float", than a variant after a missing "|".
+func (p *parser) isFieldType(t Token) bool {
+	switch t.Kind {
+	case LowerIdent:
+		return t.Text != "deriving"
+	case UpperIdent:
+		switch t.Text {
+		case "Int", "Float", "String", "Bool", "Char", "Byte", "Bytes", "Array", "Option", "Result", "Map", "Set":
+			return true
+		}
+		return p.peek(1).Kind == Lt
+	}
+	return false
 }
 
 // variantFields parses the parenthesized fields of the variant or type
@@ -665,7 +781,11 @@ func (p *parser) oldTypeBody(d *TypeDecl, headEnd diag.Pos) {
 // (field names may be upper-case). The old "name: Type" shape is recovered
 // silently, since the lexer reported the colon.
 func (p *parser) typedName(labels bool) (Type, *Name) {
+	start := p.cur().Span.Start
 	t := p.parseType()
+	if !labels {
+		t = p.appliedType(start, t)
+	}
 	if tv, ok := t.(*TypeVar); ok && tv.Args == nil && p.colonBefore() {
 		return p.parseType(), &Name{Loc: Loc{tv.Range}, Text: tv.Name}
 	}
@@ -723,6 +843,19 @@ func (p *parser) parseParam() *Param {
 	pr := &Param{Doc: p.takeDoc()}
 	start := p.cur().Span.Start
 	pr.Type, pr.Name = p.typedName(false)
+	if ar := p.cur(); ar.Kind == Arrow && pr.Name != nil {
+		// "f(Show a => a x)"
+		class := p.textOf(pr.Type.Span())
+		p.advance()
+		pr.Type, pr.Name = p.typedName(false)
+		p.lesson(foreign(p.textRange(start, ar.Span.End), "what a type must have is a requirement, in brackets before the parameters: name[%s<a>](a value)", class), start, ar.Span.End)
+	}
+	if eq := p.cur(); eq.Kind == Assign {
+		p.advance()
+		p.parseExpr()
+		p.lesson(foreign(p.spanFrom(eq.Span.Start), "a parameter has no default value").
+			WithNote("give the shorter form a name of its own, or take one value of a type with fields: Options(...defaults, size = 3)"), eq.Span.Start, p.prevEnd)
+	}
 	pr.Range = p.spanFrom(start)
 	return pr
 }
@@ -740,23 +873,36 @@ const (
 func (p *parser) parseFunc(start diag.Pos, doc string, result Type, old *Requirements, ctx funcCtx) *FuncDecl {
 	t := p.advance()
 	d := &FuncDecl{Doc: doc, Result: result, Name: &Name{Loc: Loc{t.Span}, Text: t.Text}, Params: []*Param{}}
+	if p.genericsAhead(p.pos) {
+		p.generics()
+	}
 	d.Reqs = p.parseRequirements()
 	p.moveReqs(old, d.Reqs, t.Span.Start, t.Span.End)
 	if open, ok := p.expect(LParen); ok {
 		p.commaList(RParen, canStartType, func() { d.Params = append(d.Params, p.parseParam()) })
 		p.expectClose(RParen, open)
 	}
-	if p.kind() == Arrow {
+	if p.kind() == Arrow || p.resultAhead() {
 		p.oldResult(d, t.Span.Start)
 	}
+	p.throwsClause(d, t.Span.End)
 	p.oldTrailers()
 	if eq := p.cur(); eq.Kind == Assign {
-		p.errorf(CodeOldSyntax, eq.Span, "a function has a block body: %s(Type param) { ... }", t.Text)
 		p.advance()
-		p.parseExpr()
+		x := p.parseExpr()
+		if t := p.cur(); t.Kind == LowerIdent && t.Text == "where" {
+			p.whereLesson()
+			d.Range = p.spanFrom(start)
+			return d
+		}
+		dg := foreign(eq.Span, "a function has a block body: %s(Type param) { ... }", t.Text)
+		if p.kind() == Newline || p.kind() == EOF {
+			dg = dg.WithFix("use a block", p.replace(eq.Span.Start, x.Span().Start, "{ "), p.insert(x.Span().End, " }"))
+		}
+		p.lesson(dg, eq.Span.Start, eq.Span.End)
 	}
 	if p.kind() == LBrace {
-		d.Body = p.parseBlock()
+		d.Body = p.functionBody()
 	}
 	if ctx == ctxOp {
 		if d.Reqs != nil {
@@ -779,11 +925,50 @@ func (p *parser) parseFunc(start diag.Pos, doc string, result Type, old *Require
 	return d
 }
 
-// oldResult reports and takes over a result type written "-> T" after the
-// parameters; name is where the function's name starts.
+// functionBody parses a block that is the whole body of a function.
+func (p *parser) functionBody() *Block {
+	old := p.bodyEnd
+	p.bodyEnd = p.closeOf[p.pos]
+	b := p.parseBlock()
+	p.bodyEnd = old
+	return b
+}
+
+// resultAhead reports whether a result type follows the parameters, as in Go
+// or, after a colon, in TypeScript.
+func (p *parser) resultAhead() bool {
+	if p.cur().Span.Start.Line != p.prevEnd.Line || !p.colonBefore() && p.kind() != UpperIdent && p.kind() != LParen {
+		return false
+	}
+	i := p.typeEnd(p.pos)
+	return i > 0 && p.toks[i].Kind == LBrace && p.toks[i].Span.Start.Line == p.prevEnd.Line
+}
+
+// throwsClause reports "throws E" after the parameters; end is the end of the
+// function's name.
+func (p *parser) throwsClause(d *FuncDecl, end diag.Pos) {
+	t := p.cur()
+	if t.Kind != LowerIdent || t.Text != "throws" && t.Text != "raises" || !canStartType(p.peek(1).Kind) || t.Span.Start.Line != p.prevEnd.Line {
+		return
+	}
+	from := p.prevEnd
+	p.advance()
+	e := p.textOf(p.parseType().Span())
+	dg := foreign(t.Span, "how a function can fail is one of its requirements, before the parameters: %s[Fail<%s>](...)", d.Name.Text, e)
+	if d.Reqs == nil {
+		dg = dg.WithFix("write the requirement", p.insert(end, "[Fail<"+e+">]"), p.replace(from, p.prevEnd, ""))
+	}
+	p.lesson(dg, t.Span.Start, p.prevEnd)
+}
+
+// oldResult reports and takes over a result type written after the
+// parameters, "-> T", ": T" or "T"; name is where the function's name starts.
 func (p *parser) oldResult(d *FuncDecl, name diag.Pos) {
 	from := p.prevEnd
-	arrow := p.advance()
+	arrow := p.cur()
+	if arrow.Kind == Arrow {
+		p.advance()
+	}
 	nd := len(p.diags)
 	var t Type
 	if p.isOldUnit(p.pos) {
@@ -800,8 +985,10 @@ func (p *parser) oldResult(d *FuncDecl, name diag.Pos) {
 			edits = append(edits, p.insert(name, p.textOf(t.Span())+" "))
 		}
 		dg = dg.WithFix("move the result type", edits...)
+		p.lesson(dg, from, p.prevEnd)
+	} else {
+		p.report(dg)
 	}
-	p.report(dg)
 	// The type stays out of the tree, since its place there is before the
 	// name.
 	if t != nil && d.Result == nil {
@@ -872,6 +1059,14 @@ func (p *parser) funcMembers(ctx funcCtx, what string) []*FuncDecl {
 			if p.kind() == LBrace && p.oldReqsAt(p.pos) {
 				old = p.requirementList(RBrace)
 			}
+			if t := p.cur(); (t.Kind == KwFn || t.Text == "func" || t.Text == "function" || t.Text == "def") && p.peek(1).Kind == LowerIdent {
+				form := "User find(String id)"
+				if ctx == ctxMethod {
+					form = "Float area(a value)"
+				}
+				p.skipped(foreign(t.Span, "an operation or a method has its result type first and no \"%s\": %s", t.Text, form))
+				return
+			}
 			var result Type
 			if k := p.peek(1).Kind; p.kind() != LowerIdent || k != LParen && k != LBracket {
 				result = p.parseResult()
@@ -894,6 +1089,12 @@ func (p *parser) parseClass(start diag.Pos, doc string, old *Requirements) Decl 
 	kw := p.advance()
 	d := &ClassDecl{Doc: doc}
 	d.Name = p.declName()
+	if t := p.cur(); t.Span.Start.Line == p.prevEnd.Line && (t.Kind == LowerIdent || t.Kind == LBrace || t.Kind == LParen) {
+		// Haskell's "class Priced a where", or a class of objects.
+		p.skipped(foreign(t.Span, "a class has its type parameter in angle brackets and its methods in braces: class %s<a> { Int price(a item) }", d.Name.Text).
+			WithNote("a class says what several types can do, as in Haskell; a kind of object with fields is a type, type %s(String id, Int count), and its methods are functions that take one", d.Name.Text))
+		return nil
+	}
 	if ps := p.typeParams(); len(ps) == 1 {
 		d.Param = ps[0]
 	} else {
@@ -939,6 +1140,16 @@ func (p *parser) parseInstance(start diag.Pos, doc string, old *Requirements) De
 				p.errorf(CodeUnexpectedToken, args[1].Span(), "classes have a single parameter; an instance names exactly one type")
 			}
 		} else {
+			if t := p.cur(); (t.Kind == UpperIdent || t.Kind == LParen) && t.Span.Start.Line == p.prevEnd.Line {
+				ty := "User"
+				if i := p.typeEnd(p.pos); i > 0 {
+					if text, ok := kelpType(p.toks[p.pos:i], false); ok && text != "" {
+						ty = text
+					}
+				}
+				p.skipped(foreign(t.Span, "an instance has its type in angle brackets and its methods in braces: instance %s<%s> { name(value) { ... } }", d.Class, ty))
+				return nil
+			}
 			p.errExpected("\"<\" and the instance type")
 			d.Type = &BadType{Loc{p.emptyPrev()}}
 		}

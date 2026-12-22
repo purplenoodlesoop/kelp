@@ -111,10 +111,12 @@ Bad.kelp:12:16: error[E0300]: type mismatch: expected Int, found a float literal
 12 | Int fraction = 1.5
    |                ^~~
     note: float literals have the type Float, Float32 or another type with a Fractional instance
+    note: numbers never convert by themselves; with an Int n it is Float.fromInt(n) * 1.5, with import Std.Float
 Bad.kelp:13:15: error[E0300]: type mismatch: expected String, found a float literal
 13 | String text = 2.5
    |               ^~~
-    note: float literals have the type Float, Float32 or another type with a Fractional instance
+    note: a number is put into a text: "n is ${n}"
+    fix: write a string
 Bad.kelp:14:15: error[E0300]: type mismatch: expected Char, found an integer literal
 14 | Char number = 97
    |               ^~
@@ -131,13 +133,10 @@ Bad.kelp:25:5: error[E0304]: no instance Num<Char>
 25 |   c + 1
    |     ^
     note: the operator + - * / needs an instance of Num
-Bad.kelp:25:7: error[E0300]: type mismatch: expected Char, found an integer literal
-25 |   c + 1
-   |       ^
-    note: integer literals have a number type: Int, Float, another number type or a type with a Num instance
 Bad.kelp:29:7: error[E0300]: type mismatch: expected Int, found Int32
 29 |   a + b
    |       ^
+    note: numbers never convert by themselves: Int.fromInt32(n)
 Bad.kelp:33:17: error[E0300]: type mismatch: expected Int, found String
 33 |   Time.Duration(s)
    |                 ^
@@ -161,8 +160,8 @@ Bad.kelp:53:6: error[E0304]: no instance Show<Time.Duration>
 Bad.kelp:57:17: error[E0305]: ambiguous type: the constraint Show<?a> cannot be decided
 57 |   f = (x) -> "${x}"
    |                 ^
-    note: the type ?a does not appear in the type of the definition; add a type annotation
-Bad.kelp:62:6: error[E0304]: no instance Show<?a fn[?r](?a)>
+    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
+Bad.kelp:62:6: error[E0304]: no instance Show<?a fn(?a)>
 62 |   "${(x) -> x}"
    |      ^~~~~~~~
 Bad.kelp:66:6: error[E0304]: no instance Show<Int fn[r]()>

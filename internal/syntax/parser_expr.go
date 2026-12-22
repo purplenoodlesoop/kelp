@@ -30,6 +30,10 @@ func (p *parser) badHere(what string) diag.Span {
 	switch t.Kind {
 	case RParen, RBracket, RBrace, StrMid, StrTail, Comma, Newline, EOF, Arrow, Assign, Gt:
 		return p.emptyPrev()
+	case Other:
+		p.advance()
+		p.syncTo(Comma, Newline)
+		return t.Span
 	}
 	if p.atDeclStart() {
 		return p.emptyPrev()
@@ -72,6 +76,11 @@ func (p *parser) parseType() Type {
 	case KwFn:
 		t = p.parseFuncType(start, nil)
 	case LBrace, LBracket:
+		if tok.Kind == LBracket {
+			if a := p.arrayType(); a != nil {
+				return a
+			}
+		}
 		t = p.oldBracketType()
 	case String:
 		p.advance()
@@ -80,6 +89,7 @@ func (p *parser) parseType() Type {
 	default:
 		return &BadType{Loc{p.badHere("a type")}}
 	}
+	t = p.typeSuffix(start, t)
 	for p.kind() == KwFn {
 		t = p.parseFuncType(start, t)
 	}
@@ -208,10 +218,28 @@ func (p *parser) oldBracketType() Type {
 	fields := p.fieldList(RBrace, false)
 	r := &RecordType{Loc: Loc{p.spanFrom(start)}, Fields: fields}
 	d := diag.Errorf(CodeOldSyntax, open.Span, "an anonymous record type is written in parentheses: (String id, Int age)")
-	if i >= 0 && len(p.diags) == nd {
-		d = d.WithFix("use parentheses", diag.TextEdit{Span: open.Span, NewText: "("}, diag.TextEdit{Span: p.toks[i].Span, NewText: ")"})
+	clean := len(p.diags) == nd
+	left, right := "(", ")"
+	if len(fields) > 0 && fields[0].Name == nil {
+		if n, ok := fields[0].Type.(*TypeName); ok && builtinEffects[n.Name.String()] {
+			d.Message = "a list of effects is written in brackets: type App = [Go, Async]"
+			left, right = "[", "]"
+		}
 	}
-	p.report(d)
+	edits := []diag.TextEdit{{Span: open.Span, NewText: left}}
+	for _, f := range fields {
+		// "id: String", whose colon the lexer reported.
+		if f.Name != nil && f.Name.Range.Start.Offset < f.Type.Span().Start.Offset {
+			s := p.textRange(f.Name.Range.Start, f.Type.Span().End)
+			edits = append(edits, diag.TextEdit{Span: s, NewText: p.textOf(f.Type.Span()) + " " + f.Name.Text})
+		}
+	}
+	if i >= 0 && clean {
+		d = d.WithFix("rewrite the type", append(edits, diag.TextEdit{Span: p.toks[i].Span, NewText: right})...)
+		p.lesson(d, open.Span.Start, r.Range.End)
+	} else {
+		p.report(d)
+	}
 	return r
 }
 
@@ -343,7 +371,7 @@ func binPrec(k Kind) (int, assoc, BinaryOp) {
 	return 0, 0, 0
 }
 
-func (p *parser) parseExpr() Expr { return p.parseBinary(1) }
+func (p *parser) parseExpr() Expr { return p.afterExpr(p.parseBinary(1)) }
 
 func (p *parser) parseBinary(min int) Expr {
 	left := p.parseUnary()
@@ -351,6 +379,17 @@ func (p *parser) parseBinary(min int) Expr {
 	for {
 		t := p.cur()
 		prec, as, op := binPrec(t.Kind)
+		if t.Kind == LowerIdent && (t.Text == "and" || t.Text == "or") && t.Span.Start.Line == p.prevEnd.Line && canStartExpr(p.peek(1).Kind) {
+			sign := "&&"
+			prec, as, op = 3, assocLeft, OpAnd
+			if t.Text == "or" {
+				prec, op, sign = 2, OpOr, "||"
+			}
+			if prec >= min {
+				p.lesson(foreign(t.Span, "%q is written %s", t.Text, sign).
+					WithFix("write "+sign, diag.TextEdit{Span: t.Span, NewText: sign}), t.Span.Start, t.Span.End)
+			}
+		}
 		if prec == 0 || prec < min {
 			return left
 		}
@@ -434,7 +473,25 @@ func (p *parser) postfix(x Expr) Expr {
 		switch t := p.cur(); t.Kind {
 		case LParen:
 			x = p.parseCall(x)
+		case LBracket:
+			if t.Span.Start != p.prevEnd || !indexable(x) {
+				return x
+			}
+			x = p.index(x, t)
+		case LBrace:
+			if y := p.braceProduct(x); y != nil {
+				return y
+			}
+			return x
 		case Lt:
+			if end := p.argsEnd(p.pos); end > 0 && p.colonBefore() { // "f::<Int>()"
+				from := p.prevEnd
+				for p.pos < end {
+					p.advance()
+				}
+				p.lesson(foreign(p.textRange(from, p.prevEnd), "a call has no type arguments: what it is used for decides, or a type before a name, Int x = %s()", p.textOf(x.Span())), from, p.prevEnd)
+				continue
+			}
 			// Type arguments, and not a comparison: comparisons do not chain, so
 			// "Name<...>(" means nothing else.
 			if end := p.argsEnd(p.pos); !endsUpper(x) || end < 0 || p.kindAt(end) != LParen {
@@ -456,6 +513,15 @@ func (p *parser) postfix(x Expr) Expr {
 				p.errorf(CodeUnexpectedToken, n.Span, "a tuple's parts have no names; take it apart with a pattern: (first, second) = pair")
 				return x
 			}
+			if n.Kind == Dot || n.Kind == Ellipsis {
+				p.advance()
+				p.got(Assign)
+				if canStartExpr(p.kind()) {
+					p.parseExpr()
+				}
+				p.lesson(foreign(t.Span, "Kelp has no ranges: Array.range(1, 4) has the numbers 1, 2 and 3"), x.Span().Start, p.prevEnd)
+				return x
+			}
 			if n.Kind != LowerIdent && n.Kind != UpperIdent {
 				p.errExpected("a field or method name after \".\"")
 				return x
@@ -466,6 +532,42 @@ func (p *parser) postfix(x Expr) Expr {
 			return x
 		}
 	}
+}
+
+// indexable reports whether "[" directly after x reads an element in other
+// languages.
+func indexable(x Expr) bool {
+	switch x.(type) {
+	case *Ident, *Select, *Call, *Paren, *BadExpr:
+		return true
+	}
+	return false
+}
+
+// braceProduct reports a product in braces, "User { id: "1" }", or a changed
+// copy, "user { id = "2" }", after x; nil when the braces hold something else,
+// such as the body of an "if".
+func (p *parser) braceProduct(x Expr) Expr {
+	open := p.cur()
+	if p.inHead || !callable(x) || open.Span.Start.Line != p.prevEnd.Line || !p.isOldRecord() || p.peekSkipNL(1).Kind == RBrace {
+		return nil
+	}
+	n := len(p.diags)
+	r := p.oldRecord().Span()
+	if len(p.diags) > n && p.diags[len(p.diags)-1].Span == open.Span {
+		d := &p.diags[len(p.diags)-1]
+		name := p.textOf(x.Span())
+		if endsUpper(x) {
+			d.Message = "a value is built in parentheses, with = after a field's name: " + name + "(id = \"1\")"
+			if d.Fix != nil {
+				d.Fix.Edits[0].Span.Start = x.Span().End
+			}
+		} else {
+			d.Message = "a changed copy is built by the type's name: User(..." + name + ", id = \"2\")"
+			d.Fix = nil
+		}
+	}
+	return &BadExpr{Loc{p.textRange(x.Span().Start, r.End)}}
 }
 
 // endsUpper reports whether x is a name, or a selection, whose last part is
@@ -485,7 +587,9 @@ func endsUpper(x Expr) bool {
 // first; what the items mean is for the caller to check.
 func (p *parser) argList(closer Kind) (spread Expr, dots Token, args []*Arg) {
 	args = []*Arg{}
-	p.commaList(closer, func(k Kind) bool { return k == Ellipsis || k == Underscore || canStartExpr(k) }, func() {
+	p.commaList(closer, func(k Kind) bool {
+		return k == Ellipsis || k == Underscore || k == Bar || k == Other || k == KwFn || canStartExpr(k)
+	}, func() {
 		t := p.cur()
 		if t.Kind == Ellipsis {
 			p.advance()
@@ -588,6 +692,11 @@ func (p *parser) parsePrimary() Expr {
 		p.advance()
 		p.errorf(CodeUnexpectedToken, t.Span, "\"fn\" begins a function type; a lambda is written (x) -> x + 1")
 		if p.kind() == LParen {
+			if j := p.closeOf[p.pos]; j < 0 || p.toks[j+1].Kind != Arrow { // "fn(x) { ... }"
+				p.skipConstruct()
+				p.claims = append(p.claims, claim{t.Span.Start.Offset, p.prevEnd.Offset, len(p.diags) - 1})
+				return &BadExpr{Loc{p.spanFrom(t.Span.Start)}}
+			}
 			return p.parseParenExpr()
 		}
 		return &BadExpr{Loc{t.Span}}
@@ -599,8 +708,15 @@ func (p *parser) parsePrimary() Expr {
 				return p.parseMatch()
 			}
 		}
+		if x := p.foreignExpr(t); x != nil {
+			return x
+		}
 		p.advance()
 		return &Ident{Loc: Loc{t.Span}, Name: &QualName{Loc: Loc{t.Span}, Name: t.Text, NameSpan: t.Span}}
+	case Bar, Other:
+		if x := p.strayExpr(t); x != nil {
+			return x
+		}
 	case UpperIdent:
 		if (t.Text == "True" || t.Text == "False") && !p.qualifiedNext() {
 			p.advance()
@@ -619,10 +735,25 @@ func (p *parser) parsePrimary() Expr {
 				p.errorf(CodeRest, e.Span, "\"...\" in brackets matches the rest of an array, in a pattern only; join arrays with ++")
 			}
 			elems = append(elems, p.parseExpr())
+			if b := p.cur(); b.Kind == Bar || b.Kind == LowerIdent && b.Text == "for" {
+				// "[x + 1 | x <- xs]", "[x + 1 for x in xs]"
+				from := elems[len(elems)-1].Span().Start
+				for p.kind() != EOF && p.kind() != RBracket {
+					if g := p.groupEnd(p.pos); isOpener(p.kind()) && g > p.pos {
+						p.pos = g
+					}
+					p.advance()
+				}
+				p.lesson(foreign(b.Span, "an array is computed from another with a function: Functor.map(xs, (x) -> x + 1)").
+					WithNote("Array.filter(xs, (x) -> x > 0) keeps some elements; Monad.flatMap goes through several arrays"), from, p.prevEnd)
+			}
 		})
 		p.expectClose(RBracket, t)
 		return &Array{Loc: Loc{p.spanFrom(t.Span.Start)}, Elems: elems}
 	case LBrace:
+		if x := p.dictionary(); x != nil {
+			return x
+		}
 		if p.isOldRecord() {
 			return p.oldRecord()
 		}
@@ -859,7 +990,12 @@ func (p *parser) parseLambda() Expr {
 		}
 	}
 	p.expect(Arrow)
+	old := p.bodyEnd
+	if p.kind() == LBrace {
+		p.bodyEnd = p.closeOf[p.pos]
+	}
 	l.Body = p.parseExpr()
+	p.bodyEnd = old
 	l.Range = p.spanFrom(open.Span.Start)
 	return l
 }
@@ -947,6 +1083,7 @@ func (p *parser) oldRecord() Expr {
 	nd := len(p.diags)
 	r := &RecordLit{Fields: []*FieldInit{}}
 	edits := []diag.TextEdit{{Span: open.Span, NewText: "("}}
+	var colons []diag.Span // what stands between a name and its value
 	p.withSkip(true, func() {
 		p.commaList(RBrace, func(k Kind) bool { return k == LowerIdent || k == UpperIdent || k == Ellipsis }, func() {
 			t := p.advance()
@@ -955,7 +1092,13 @@ func (p *parser) oldRecord() Expr {
 				return
 			}
 			f := &FieldInit{Name: &Name{Loc: Loc{t.Span}, Text: t.Text}}
-			if p.got(Assign) || p.colonBefore() {
+			if eq := p.kind() == Assign; eq || p.colonBefore() {
+				if eq {
+					p.advance()
+				} else {
+					colons = append(colons, p.textRange(p.prevEnd, p.cur().Span.Start))
+					edits = append(edits, diag.TextEdit{Span: colons[len(colons)-1], NewText: " = "})
+				}
 				f.Value = p.parseExpr()
 			} else {
 				f.Value = &Ident{Loc: Loc{t.Span}, Name: &QualName{Loc: Loc{t.Span}, Name: t.Text, NameSpan: t.Span}}
@@ -981,7 +1124,13 @@ func (p *parser) oldRecord() Expr {
 	if j >= 0 && len(p.diags) == nd {
 		d = d.WithFix("use parentheses", append(edits, diag.TextEdit{Span: p.toks[j].Span, NewText: ")"})...)
 	}
+	n := len(p.diags)
 	p.report(d)
+	if len(p.diags) > n {
+		for _, c := range colons {
+			p.claims = append(p.claims, claim{c.Start.Offset, c.End.Offset, n})
+		}
+	}
 	return r
 }
 
@@ -1001,6 +1150,8 @@ func (p *parser) parseBlock() *Block {
 func (p *parser) finishBlock(open Token) *Block {
 	b := &Block{}
 	var steps []Stmt
+	defer func(old bool) { p.inHead = old }(p.inHead)
+	p.inHead = false
 	p.withSkip(false, func() {
 		for {
 			p.skipNewlines()
@@ -1010,13 +1161,14 @@ func (p *parser) finishBlock(open Token) *Block {
 			}
 			start := p.pos
 			nd := len(p.diags)
-			if st := p.parseStep(); st != nil {
+			st := p.parseStep()
+			if st != nil {
 				steps = append(steps, st)
 			}
 			if len(p.diags) > nd {
 				p.syncTo(Newline, RBrace)
 			}
-			p.afterStep(nd)
+			p.afterStep(nd, st)
 			if p.pos == start {
 				p.advance()
 			}
@@ -1047,14 +1199,21 @@ func (p *parser) finishBlock(open Token) *Block {
 	return b
 }
 
-// afterStep checks that a step ends at a newline or the closing brace.
-func (p *parser) afterStep(nd int) {
+// afterStep checks that the step st ends at a newline or the closing brace.
+func (p *parser) afterStep(nd int, st Stmt) {
+	var last Expr
+	switch st := st.(type) {
+	case *ExprStmt:
+		last = st.X
+	case *BindStmt:
+		last = st.Value
+	}
 	switch t := p.cur(); t.Kind {
 	case Newline, RBrace, EOF:
 	case StrMid, StrTail: // reported as the unclosed "{" of the block
 	default:
 		if !p.atNewDecl() {
-			if len(p.diags) == nd {
+			if len(p.diags) == nd && !p.afterStepWord(last) && !p.stray(t) {
 				p.errorf(CodeUnexpectedToken, t.Span, "expected end of line or \"}\" after a step, found %s", describe(t))
 			}
 			p.syncTo(Newline, RBrace)
@@ -1092,6 +1251,9 @@ func (p *parser) stepAssign() int {
 func (p *parser) parseStep() Stmt {
 	t := p.cur()
 	start := t.Span.Start
+	if p.severalNames() {
+		return &ExprStmt{Loc: Loc{p.spanFrom(start)}, X: &BadExpr{Loc{p.spanFrom(start)}}}
+	}
 	eq := p.stepAssign()
 	if eq < 0 {
 		if t.Kind == LowerIdent && t.Text == "assert" {
@@ -1099,8 +1261,29 @@ func (p *parser) parseStep() Stmt {
 				return p.oldAssert()
 			}
 		}
+		if lt, minus := p.peek(1), p.peek(2); t.Kind == LowerIdent && lt.Kind == Lt && minus.Kind == Minus &&
+			lt.Span.End == minus.Span.Start && p.peek(3).Span.Start.Offset > minus.Span.End.Offset {
+			p.advance()
+			p.advance()
+			p.advance()
+			s := p.textRange(lt.Span.Start, minus.Span.End)
+			p.lesson(foreign(s, "a binding is written with =, whatever effects the value has: %s = ...", t.Text).
+				WithFix("write =", diag.TextEdit{Span: s, NewText: "="}), s.Start, s.End)
+			x := p.parseExpr()
+			return &BindStmt{Loc: Loc{p.spanFrom(start)}, Pattern: &VarPat{Loc: Loc{t.Span}, Name: t.Text}, Value: x}
+		}
 		x := p.parseExpr()
 		return &ExprStmt{Loc: Loc{x.Span()}, X: x}
+	}
+	if t.Kind == LowerIdent && eq > p.pos+1 && p.foreignBinding(t, eq) {
+		b := &BindStmt{Pattern: &BadPattern{Loc{p.emptyPrev()}}}
+		p.advance() // =
+		b.Value = p.parseExpr()
+		b.Range = p.spanFrom(b.Pattern.Span().Start)
+		return b
+	}
+	if t.Kind == LowerIdent && t.Text == "let" && eq > p.pos+1 && p.letIn(eq) {
+		return &ExprStmt{Loc: Loc{p.spanFrom(start)}, X: &BadExpr{Loc{p.spanFrom(start)}}}
 	}
 	if t.Kind == LowerIdent && t.Text == "let" && eq > p.pos+1 {
 		n := p.toks[p.pos+1]
@@ -1150,7 +1333,10 @@ func (p *parser) oldAssert() Stmt {
 
 func (p *parser) parseIf() Expr {
 	kw := p.advance()
-	n := &If{Cond: p.parseExpr()}
+	n := &If{Cond: p.headExpr()}
+	if t := p.cur(); t.Kind == LowerIdent && t.Text == "then" {
+		return p.ifThen(kw, t)
+	}
 	n.Then = p.parseBlock()
 	if t := p.toks[p.pos]; t.Kind == Newline && !p.nlSkip && p.toks[p.pos+1].Kind == KwElse {
 		e := p.toks[p.pos+1]
@@ -1161,6 +1347,11 @@ func (p *parser) parseIf() Expr {
 	if p.got(KwElse) {
 		if p.kind() == KwIf {
 			n.Else = p.parseIf()
+		} else if b := p.cur(); b.Kind != LBrace && canStartExpr(b.Kind) {
+			x := p.parseExpr()
+			p.lesson(foreign(b.Span, "the branches of an if are blocks: if condition { a } else { b }").
+				WithFix("use braces", p.insert(b.Span.Start, "{ "), p.insert(x.Span().End, " }")), b.Span.Start, b.Span.End)
+			n.Else = &BadExpr{Loc{x.Span()}}
 		} else {
 			n.Else = p.parseBlock()
 		}
@@ -1173,7 +1364,7 @@ func canStartArm(k Kind) bool { return k == KwElse || k == KwFn || canStartPatte
 
 func (p *parser) parseMatch() Expr {
 	kw := p.advance()
-	m := &Match{Scrutinee: p.parseExpr(), Arms: []Arm{}}
+	m := &Match{Scrutinee: p.headExpr(), Arms: []Arm{}}
 	if open, ok := p.expect(LBrace); ok {
 		p.withSkip(true, func() {
 			p.commaList(RBrace, canStartArm, func() {
@@ -1267,6 +1458,12 @@ func (p *parser) parseArm() Arm {
 		e.Range = p.spanFrom(start)
 		return e
 	}
+	if n := p.peek(1); t.Kind == LowerIdent && t.Text == "case" && n.Kind != LParen && canStartPattern(n.Kind) {
+		p.advance()
+		p.lesson(foreign(t.Span, "an arm has no \"case\": pattern -> value").
+			WithFix("remove case", p.replace(t.Span.Start, n.Span.Start, "")), t.Span.Start, t.Span.End)
+		return p.parseArm()
+	}
 	if t.Kind == LowerIdent && p.peek(1).Kind == LParen {
 		return p.oldArm()
 	}
@@ -1281,6 +1478,9 @@ func (p *parser) parseArm() Arm {
 		name, _ := bareArm(a.Pattern)
 		fix := "else"
 		e := &ElseArm{}
+		if name != nil && (name.Text == "default" || name.Text == "otherwise") {
+			name = nil
+		}
 		if name != nil {
 			fix = "else " + name.Text
 			e.Name = name
@@ -1476,7 +1676,7 @@ func (p *parser) parsePattern() Pattern {
 
 func (p *parser) asPattern() Pattern {
 	start := p.cur().Span.Start
-	x := p.primaryPattern()
+	x := p.consPattern(p.primaryPattern())
 	for p.kind() == KwAs {
 		as := p.advance()
 		n := p.cur()
@@ -1682,10 +1882,20 @@ func (p *parser) parenPattern() Pattern {
 func (p *parser) arrayPattern() Pattern {
 	open := p.advance()
 	a := &ArrayPat{Elems: []Pattern{}}
-	p.commaList(RBracket, canStartField, func() {
+	p.commaList(RBracket, func(k Kind) bool { return canStartField(k) || k == Dot }, func() {
 		t := p.cur()
 		if a.Rest != nil {
 			p.errorf(CodeRest, a.Rest.Range, "\"...\" comes last in a pattern")
+		}
+		if t.Kind == Dot && p.peek(1).Kind == Dot {
+			p.advance()
+			p.advance()
+			s := p.spanFrom(t.Span.Start)
+			p.got(LowerIdent)
+			p.lesson(foreign(s, "the rest of an array has three points: [first, ...rest]").
+				WithFix("write ...", diag.TextEdit{Span: s, NewText: "..."}), s.Start, s.End)
+			a.Rest = &Rest{Loc: Loc{s}}
+			return
 		}
 		if t.Kind != Ellipsis {
 			a.Elems = append(a.Elems, p.parsePattern())

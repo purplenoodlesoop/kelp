@@ -131,6 +131,10 @@ func (l *lexer) run() {
 				end--
 			}
 			l.comments = append(l.comments, &Comment{Loc: Loc{l.span(start, end)}, Text: l.src[start:end]})
+		case c == '#' || c == '/' && strings.HasPrefix(l.src[l.i:], "/*") || c == '-' && l.dashComment():
+			l.foreignComment()
+		case c == '`':
+			l.backticks()
 		case c == ';':
 			l.semicolon()
 		case isLetter(c):
@@ -678,7 +682,7 @@ func decodeText(s string, report func(i, j int, code diag.Code, msg string)) str
 				continue
 			}
 			_, size := utf8.DecodeRuneInString(s[k+1:])
-			report(k, k+1+size, CodeBadEscape, fmt.Sprintf("unknown escape sequence %q; the escapes are \\n \\t \\r \\0 \\\" \\' \\\\ \\$ \\u{...}", s[k:k+1+size]))
+			report(k, k+1+size, CodeBadEscape, fmt.Sprintf("unknown escape sequence %s; the escapes are \\n \\t \\r \\0 \\\" \\' \\\\ \\$ \\u{...}", s[k:k+1+size]))
 			k += 1 + size
 		case c < utf8.RuneSelf:
 			b.WriteByte(c)
@@ -738,6 +742,15 @@ func (l *lexer) punct(c byte) {
 	if i+1 < len(l.src) {
 		next = l.src[i+1]
 	}
+	if next == '=' && strings.IndexByte("+-*/%", c) >= 0 && !strings.HasPrefix(l.src[i+1:], "==") {
+		l.compound(c)
+		return
+	}
+	if (c == '+' || c == '-') && next == c && i > 0 && isIdentByte(l.src[i-1]) && l.restBlank(i+2) {
+		l.errorf(CodeOldSyntax, i, i+2, "nothing changes a name's value: bind a new one, next = %s %c 1", l.wordBefore(i), c)
+		l.i = i + 2
+		return
+	}
 	two := func(k Kind) { l.i = i + 2; l.emit(k, i, i+2) }
 	one := func(k Kind) { l.i = i + 1; l.emit(k, i, i+1) }
 	switch c {
@@ -756,7 +769,17 @@ func (l *lexer) punct(c byte) {
 	case ',':
 		one(Comma)
 	case ':':
-		l.colon()
+		switch next {
+		case '=':
+			l.errorsFix(CodeOldSyntax, i, i+2, "a binding is written name = value, without the colon", "remove the colon", "=")
+			two(Assign)
+		case ':':
+			// One error for "::", which the parser explains where it can.
+			l.errorf(CodeColon, i, i+2, "Kelp has no \"::\"; the parts of a name are joined by a point, Array.length, and a type comes before the name")
+			l.i = i + 2
+		default:
+			l.colon()
+		}
 	case '.':
 		if next >= '0' && next <= '9' && !(len(l.toks) > 0 && l.toks[len(l.toks)-1].Span.End.Offset == l.base+i) {
 			// ".5"; directly after a token it is a tuple access, which the
@@ -776,6 +799,12 @@ func (l *lexer) punct(c byte) {
 	case '=':
 		switch next {
 		case '=':
+			if i+2 < len(l.src) && l.src[i+2] == '=' {
+				l.errorsFix(CodeOldSyntax, i, i+3, "equality is written ==; it compares values, never identities", "write ==", "==")
+				l.i = i + 3
+				l.emit(EqEq, i, i+3)
+				return
+			}
 			two(EqEq)
 		case '>':
 			l.errorsFix(CodeOldSyntax, i, i+2, "Kelp writes lambdas and match arms with \"->\", not \"=>\"", "replace with ->", "->")
@@ -791,6 +820,12 @@ func (l *lexer) punct(c byte) {
 		}
 	case '!':
 		if next == '=' {
+			if i+2 < len(l.src) && l.src[i+2] == '=' {
+				l.errorsFix(CodeOldSyntax, i, i+3, "inequality is written !=; it compares values, never identities", "write !=", "!=")
+				l.i = i + 3
+				l.emit(NotEq, i, i+3)
+				return
+			}
 			two(NotEq)
 		} else {
 			one(Bang)
@@ -808,7 +843,11 @@ func (l *lexer) punct(c byte) {
 		if next == '&' {
 			two(AndAnd)
 		} else {
-			l.errorf(CodeBadCharacter, i, i+1, "unexpected character '&'; the logical and is \"&&\"")
+			if isLetter(next) && (i == 0 || !isIdentByte(l.src[i-1])) {
+				l.errorsFix(CodeOldSyntax, i, i+1, "Kelp has no references: a value is passed as it is, and nothing can change it", "remove &", "")
+			} else {
+				l.errorf(CodeBadCharacter, i, i+1, "unexpected character '&'; the logical and is \"&&\"")
+			}
 			l.i++
 		}
 	case '<':
@@ -849,6 +888,9 @@ func (l *lexer) badChar() {
 		l.errorf(CodeBadCharacter, i, i+1, "invalid UTF-8 encoding")
 	case unicode.IsLetter(r):
 		l.errorf(CodeBadCharacter, i, i+size, "unexpected character %q (U+%04X); identifiers are ASCII", r, r)
+	case r < utf8.RuneSelf && unicode.IsPrint(r):
+		l.emit(Other, i, i+size) // the parser knows what stands around it
+		l.i = i + size
 	case unicode.IsPrint(r):
 		l.errorf(CodeBadCharacter, i, i+size, "unexpected character %q", r)
 	default:
@@ -859,6 +901,147 @@ func (l *lexer) badChar() {
 func (l *lexer) errorsFix(code diag.Code, i, j int, msg, fixMsg, newText string) {
 	l.diags = append(l.diags, diag.Errorf(code, l.span(i, j), "%s", msg).
 		WithFix(fixMsg, diag.TextEdit{Span: l.span(i, j), NewText: newText}))
+}
+
+// restBlank reports whether nothing but spaces, or a comment, follows src
+// index i on its line, or the "}" or ";" that ends a step.
+func (l *lexer) restBlank(i int) bool {
+	rest, _, _ := strings.Cut(l.src[i:], "\n")
+	rest = strings.TrimSpace(rest)
+	return rest == "" || rest[0] == '}' || rest[0] == ';' || strings.HasPrefix(rest, "//")
+}
+
+func (l *lexer) wordBefore(i int) string {
+	j := i
+	for j > 0 && isIdentByte(l.src[j-1]) {
+		j--
+	}
+	return l.src[j:i]
+}
+
+// lineIsBlankBefore reports whether src index i is the first of its line that
+// is not a space.
+func (l *lexer) lineIsBlankBefore(i int) bool {
+	return strings.TrimSpace(l.src[max(0, l.lineStart-l.base):i]) == ""
+}
+
+// compound reports "x += 1" and its kind, and lexes the operator alone; "/="
+// may also be Haskell's "!=".
+func (l *lexer) compound(c byte) {
+	i := l.i
+	l.i += 2
+	kind := map[byte]Kind{'+': Plus, '-': Minus, '*': Star, '/': NotEq, '%': Percent}[c]
+	name := l.wordBefore(len(strings.TrimRight(l.src[:i], " \t")))
+	if name == "" {
+		name = "x"
+	}
+	msg := fmt.Sprintf("nothing changes a name's value: bind a new one, total = %s %c ...", name, c)
+	d := diag.Errorf(CodeOldSyntax, l.span(i, i+2), "%s", msg)
+	if c == '/' {
+		d.Message = "inequality is written !=; " + msg
+		d = d.WithFix("write !=", diag.TextEdit{Span: l.span(i, i+2), NewText: "!="})
+	}
+	l.diags = append(l.diags, d)
+	l.emit(kind, i, i+2)
+}
+
+// dashComment reports whether a Haskell comment begins here: "--" as the
+// first thing on a line, followed by a space.
+func (l *lexer) dashComment() bool {
+	rest, ok := strings.CutPrefix(l.src[l.i:], "--")
+	return ok && (rest == "" || rest[0] == ' ' || rest[0] == '\n') && l.lineIsBlankBefore(l.i)
+}
+
+// foreignComment reports and skips "# ...", "-- ..." and "/* ... */". A "#"
+// that begins an attribute, "#[derive(Debug)]", is named as such.
+func (l *lexer) foreignComment() {
+	i := l.i
+	limit := len(l.src)
+	if n := len(l.interp); n > 0 {
+		limit = l.interp[n-1].end
+	}
+	end := limit
+	if n := strings.IndexByte(l.src[i:limit], '\n'); n >= 0 {
+		end = i + n
+	}
+	for end > i && l.src[end-1] == '\r' {
+		end--
+	}
+	n := 2
+	switch c := l.src[i]; {
+	case strings.HasPrefix(l.src[i:end], "#["):
+		l.diags = append(l.diags, foreign(l.span(i, end), "Kelp has no attributes: Eq, Ord, Show and Hash are there for every type whose parts have them").
+			WithFix("remove it", diag.TextEdit{Span: l.span(i, end)}))
+		l.i = end
+		return
+	case c == '#' && !l.lineIsBlankBefore(i) && !strings.HasPrefix(l.src[i:end], "# "):
+		l.i++
+		l.emit(Other, i, i+1)
+		return
+	case c == '#':
+		n = 1
+	case c == '/':
+		text := strings.TrimRight(l.src[i:end], " \t")
+		d := foreign(l.span(i, min(i+2, limit)), "a comment begins with // on each of its lines; there is no /* */")
+		if k := strings.Index(text, "*/"); k >= 2 && k == len(text)-2 {
+			// Nothing follows on the line: a line comment says the same.
+			d = d.WithFix("write //", diag.TextEdit{Span: l.span(i, i+2), NewText: "//"},
+				diag.TextEdit{Span: l.span(i+max(2, len(strings.TrimRight(text[:k], " \t"))), end)})
+		}
+		l.diags = append(l.diags, d)
+		to := limit
+		if k := strings.Index(l.src[min(i+2, limit):limit], "*/"); k >= 0 {
+			to = i + 2 + k + 2
+		}
+		for ; l.i < to; l.i++ {
+			if l.src[l.i] == '\n' {
+				l.lineBreak(diag.Span{File: l.file, Start: l.pos(l.i),
+					End: diag.Pos{Offset: l.base + l.i + 1, Line: l.line + 1, Col: 1}})
+				l.line++
+				l.lineStart = l.base + l.i + 1
+			}
+		}
+		return
+	}
+	l.errorsFix(CodeOldSyntax, i, i+n, "a comment begins with //", "write //", "//")
+	l.i = end
+}
+
+// backticks reports a string between backticks and steps over it, leaving a
+// token in its place. One over several lines loses only its quotes.
+func (l *lexer) backticks() {
+	i := l.i
+	limit := len(l.src)
+	if n := len(l.interp); n > 0 {
+		limit = l.interp[n-1].end
+	}
+	line, _, _ := strings.Cut(l.src[i+1:limit], "\n")
+	k := strings.IndexByte(line, '`')
+	if k < 0 {
+		k = strings.IndexByte(l.src[i+1:limit], '`')
+		if k < 0 {
+			l.errorf(CodeBadCharacter, i, i+1, "unexpected character '`'; a string is written in double quotes")
+			l.i++
+			return
+		}
+		l.errorf(CodeOldSyntax, i, i+1, "a string over several lines is written between \"\"\"; it interpolates with ${...}")
+		l.emit(Other, i, i+1)
+		for ; l.i < i+k+2; l.i++ {
+			if l.src[l.i] == '\n' {
+				l.line++
+				l.lineStart = l.base + l.i + 1
+			}
+		}
+		return
+	}
+	j := i + k + 2
+	d := foreign(l.span(i, j), "a string is written in double quotes, also when it interpolates: \"n is ${n}\"")
+	if !strings.ContainsAny(line[:k], "\"\\") {
+		d = d.WithFix("use double quotes", diag.TextEdit{Span: l.span(i, i+1), NewText: "\""}, diag.TextEdit{Span: l.span(j-1, j), NewText: "\""})
+	}
+	l.diags = append(l.diags, d)
+	l.emit(Other, i, j)
+	l.i = j
 }
 
 // colon reports a ":" (Kelp has no colons). When the colon sits in the
@@ -907,7 +1090,13 @@ func (l *lexer) colon() {
 				}
 			}
 			if te > 0 {
-				d = d.WithFix("write the type first", diag.TextEdit{Span: l.span(ns, te), NewText: l.src[ts:te] + " " + l.src[ns:i]})
+				typ := l.src[ts:te]
+				if k, ok := ForeignType(typ); ok && typ != "Vec" && typ != "List" { // those need their arguments
+					typ = k
+				}
+				text := typ + " " + l.src[ns:i]
+				d.Message = "Kelp has no colons; the type comes before the name: " + text
+				d = d.WithFix("write the type first", diag.TextEdit{Span: l.span(ns, te), NewText: text})
 			}
 		}
 	}
