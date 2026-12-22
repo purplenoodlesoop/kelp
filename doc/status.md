@@ -3,7 +3,7 @@
 Last updated 2026-12-22.
 
 `main` builds and passes every Go test, the end-to-end suite and
-`nix flake check` (checked on aarch64-darwin only; Linux has not been run). It
+`nix flake check`, on Linux (x86-64 and ARM) and macOS (ARM). It
 holds the full specification and a compiler that implements stages 0 and 1:
 the language's current syntax, 64-bit `Int`, distinct declared types, and
 typed, unboxed Go in development builds. The boxed emitter is gone.
@@ -52,8 +52,6 @@ function is rejected where Go wants a named function type
 4. Concurrency. What the generated code needs for it: `State` with
    compare-and-swap, a handler for `Async` that carries the scope, and `abort`
    going through the task's scope.
-5. Continuous integration on Linux and macOS for every pull request. Linux has
-   never been run, so expect the first run to find something.
 
 `doc/spec-consolidation.md` records how the specification came to be what it
 is, with before and after for each change.

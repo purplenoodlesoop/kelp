@@ -31,7 +31,7 @@ func (c *checker) subtype(x *ctx, want, got types.Type, late func(error)) error 
 		return err
 	}
 	pending, err := c.supply.SubRowDeferred(rowOf(g), rowOf(w))
-	if pending {
+	if pending && err == nil {
 		x.b.pending = append(x.b.pending, &pendingRow{row: rowOf(g), sup: rowOf(w), fail: late})
 	}
 	return err
@@ -52,6 +52,7 @@ func (c *checker) fits(x *ctx, e syntax.Expr, ce core.Expr, want, got types.Type
 	if e != nil {
 		span = e.Span()
 	}
+	c.at = span
 	report := func(err error) { c.mismatchOf(e, span, want, got, err) }
 	if err := c.subtype(x, want, got, report); err != nil {
 		report(err)
@@ -87,6 +88,9 @@ func (c *checker) convertFunc(e core.Expr, from, to types.Type) core.Expr {
 	if !fok || !tok || types.Equal(from, to) {
 		return e
 	}
+	if types.Equal(&types.Func{Params: f.Params, Result: f.Result, Effects: t.Effects}, t) && c.retype(e, t) {
+		return e
+	}
 	span := core.SpanOf(e)
 	var lets []core.Stmt
 	if !c.isAtomic(e) {
@@ -107,6 +111,34 @@ func (c *checker) convertFunc(e core.Expr, from, to types.Type) core.Expr {
 		return lam
 	}
 	return &core.Block{Info: lam.Info, Stmts: lets, Result: lam}
+}
+
+// retype gives a function whose own requirements are the only difference
+// the larger type directly where no wrapper is needed: a lambda, and a
+// reference to a function or method declared without a row variable, whose
+// row is open for this purpose.
+func (c *checker) retype(e core.Expr, t *types.Func) bool {
+	switch e := e.(type) {
+	case *core.Lambda:
+		e.Type = t
+		return true
+	case *core.DictApp:
+		if c.retype(e.Fn, t) {
+			e.Type = t
+			return true
+		}
+	case *core.Global:
+		if closedRow(e.Scheme) {
+			e.Type = t
+			return true
+		}
+	case *core.Method:
+		if closedRow(c.schemeOf(e)) {
+			e.Type = t
+			return true
+		}
+	}
+	return false
 }
 
 // mismatchOf is mismatch with the fix for a missing conversion between a

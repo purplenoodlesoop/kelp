@@ -1,0 +1,254 @@
+A row counts Go and Async once however often they occur (SPEC.md section 5).
+-- Main.kelp --
+import go "fmt" as Fmt
+import go "net/http" as Http
+
+effect Log {
+  log(String line)
+}
+
+say[Go](String line) {
+  Fmt.Println(line)
+}
+
+wait[Async]() {
+  ()
+}
+
+a withLogging[Go, r](a fn[r]() action) {
+  say("before")
+  action()
+}
+
+a withTask[Async, r](a fn[r]() action) {
+  wait()
+  action()
+}
+
+// The same thing with Go stated in both places.
+a stated[Go, r](a fn[Go, r]() action) {
+  say("before")
+  action()
+}
+
+// The caller requires Go once.
+once[Go]() {
+  withLogging(() -> say("inside"))
+  withTaskHere()
+}
+
+withTaskHere[Go]() {
+  withLogging(() -> stated(() -> withLogging(() -> say("deep"))))
+}
+
+tasks[Async]() {
+  withTask(() -> withTask(wait))
+}
+
+bothEffects[Go, Async]() {
+  withLogging(() -> withTask(() -> {
+    say("inside")
+    wait()
+  }))
+}
+
+// A pure action, and one with another effect.
+others[Go, Log]() {
+  withLogging(() -> ())
+  withLogging(() -> Log.log("x"))
+  stated(() -> Log.log("x"))
+}
+
+// Two row variables, both with Go.
+a both[Go, r](a fn[r]() first, fn[r]() second) {
+  second()
+  first()
+}
+
+twoActions[Go, Log]() {
+  both(() -> say("a"), () -> Log.log("b"))
+  both(() -> Log.log("b"), () -> say("a"))
+  both(() -> (), () -> say("a"))
+  withLogging(() -> both(() -> say("a"), () -> withLogging(() -> say("b"))))
+}
+
+// Passing a row variable on beside Go.
+a nested[Go, r](a fn[r]() action) {
+  withLogging(() -> stated(() -> withLogging(action)))
+}
+
+// In parameters and results of function types.
+fn[Go]() result() {
+  () -> withLogging(() -> say("later"))
+}
+
+higher[Go](fn[Go](fn[Go]()) run) {
+  run(() -> withLogging(() -> say("x")))
+}
+
+fn[Go, r]() combine[r](fn[r]() action) {
+  () -> withLogging(action)
+}
+
+callsCombined[Go]() {
+  run = combine(() -> say("x"))
+  run()
+  higher((action) -> withLogging(action))
+}
+
+// As a value, in either order of the two uses.
+asValue[Go]() {
+  log = withLogging
+  log(() -> say("x"))
+  higher(withLogging)
+}
+
+firstPure[Go, Log]() {
+  quiet = (n) -> n + 1
+  Log.log(Show.show(quiet(1)))
+  _ = pureOnly(quiet)
+  ()
+}
+
+Int pureOnly(Int fn(Int) f) {
+  f(1)
+}
+
+// Through a class method and its instances.
+class Around<a> {
+  b around[Go, r](a value, b fn[r]() action)
+}
+
+instance Around<Int> {
+  around(value, action) { withLogging(action) }
+}
+
+viaMethod[Go]() {
+  Int one = 1
+  Around.around(one, () -> say("x"))
+  _ = Functor.map([1], (n) -> withLogging(() -> say(Show.show(n))))
+  ()
+}
+
+// In the arms of a handler, and in what it handles.
+Int handler[Go]() {
+  match withLogging(() -> {
+    Log.log("x")
+    say("y")
+    1
+  }) {
+    Log.log(line) -> withLogging(() -> say(line)),
+    else n -> n
+  }
+}
+
+// Fail beside Go: only Go is counted once.
+Result<String, Int> failing[Go]() {
+  try(() -> withLogging(() -> {
+    say("x")
+    fail("y")
+  }))
+}
+
+// A function type inside a type argument has to be equal, not only to fit.
+all[Go, r](Array<fn[Go, r]()> actions, fn[r]() last) {
+  _ = Functor.map(actions, (action) -> action())
+  last()
+}
+
+type Job<r>(fn[Go, r]() run)
+
+runJob[Go, r](Job<r> job, fn[r]() last) {
+  job.run()
+  last()
+}
+
+equalRows[Go, Log](Array<fn[Go]()> plain, Array<fn[Go, Log]()> logging) {
+  all(plain, () -> ())
+  all(plain, () -> say("x"))
+  all(logging, () -> Log.log("x"))
+  all(logging, () -> say("x"))
+  runJob(Job(run = () -> say("x")), () -> say("y"))
+}
+
+// The other way round.
+allLast[Go, r](fn[r]() first, Array<fn[Go, r]()> actions) {
+  first()
+  _ = Functor.map(actions, (action) -> action())
+  ()
+}
+
+equalRowsAfter[Go, Log](Array<fn[Go]()> plain, Array<fn[Go, Log]()> logging) {
+  allLast(() -> say("x"), plain)
+  allLast(() -> (), plain)
+  allLast(() -> say("x"), logging)
+}
+
+serve[Go]() {
+  Http.HandleFunc("/", (_w, _r) -> withLogging(() -> say("request")))
+}
+-- Bad.kelp --
+import go "fmt" as Fmt
+
+effect Log {
+  log(String line)
+}
+
+say[Go](String line) {
+  Fmt.Println(line)
+}
+
+a withLogging[Go, r](a fn[r]() action) {
+  say("before")
+  action()
+}
+
+// Once is not never.
+pure() {
+  withLogging(() -> say("x"))
+}
+
+pureAction() {
+  withLogging(() -> ())
+}
+
+// A row variable does not say that it holds Go.
+rigid[r](fn[r]() action) {
+  withLogging(action)
+}
+
+takesRow[r](fn[r]() action, fn[r]() other) {
+  action()
+}
+
+notInRow[r](fn[r]() action) {
+  takesRow(action, () -> say("x"))
+}
+
+needsPure(fn() action) {
+  action()
+}
+
+goIsNotPure[Go]() {
+  needsPure(() -> say("x"))
+  needsPure(() -> withLogging(() -> ()))
+}
+
+// Log is handled, so two of them are two.
+a twice[Log, r](a fn[r]() action) {
+  Log.log("before")
+  action()
+}
+
+second[Log]() {
+  twice(() -> Log.log("inside"))
+}
+
+all[Go, r](Array<fn[Go, r]()> actions) {
+  _ = Functor.map(actions, (action) -> action())
+  ()
+}
+
+notEqual[Go](Array<fn[Go, Log]()> actions) {
+  all(actions)
+}

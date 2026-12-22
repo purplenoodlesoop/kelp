@@ -1,0 +1,78 @@
+An effect that a function requires and its action has too is two effects,
+unless the type of the action names it (SPEC.md section 5).
+-- Lib.kelp --
+a guarded[Fail<String>, r](Bool ok, a fn[r]() action) {
+  if ok { action() } else { fail("closed") }
+}
+-- Main.kelp --
+import Lib
+
+class Guard<g> {
+  a guard[Fail<e>, r](g value, e error, a fn[r]() action)
+}
+
+a checked[Fail<e>, r](Bool ok, e error, a fn[r]() action) {
+  if ok { action() } else { fail(error) }
+}
+
+a named[Fail<e>, r](Bool ok, e error, a fn[Fail<e>, r]() action) {
+  if ok { action() } else { fail(error) }
+}
+
+Int parse[Fail<String>](String text) {
+  if text == "" { fail("empty") } else { 1 }
+}
+
+// Named in both, it is one effect.
+Int fine[Fail<String>]() {
+  named(True, "closed", () -> parse("x"))
+}
+
+// Two effects, two handlers: the inner takes one, the caller the other.
+Int twoHandlers[Fail<String>]() {
+  match checked(True, "closed", () -> parse("x")) {
+    Fail.raise(text) -> abort arrayLength([text ++ ""]),
+    else n -> n
+  }
+}
+
+// Different types are different effects anyway.
+Int differ[Fail<Int>, Fail<String>]() {
+  checked(True, 1, () -> parse("x"))
+}
+
+Int second[Fail<String>]() {
+  checked(True, "closed", () -> parse("x"))
+}
+
+Int fromLib[Fail<String>]() {
+  Lib.guarded(True, () -> parse("x"))
+}
+
+Int byMethod[Fail<String>, Guard<g>](g value) {
+  Guard.guard(value, "closed", () -> parse("x"))
+}
+
+Int inLambda() {
+  match try(() -> checked(True, "closed", () -> parse("x"))) {
+    Ok(n) -> n,
+    Err(_) -> 0
+  }
+}
+
+// None at all is still the ordinary message.
+Int none() {
+  checked(True, "closed", () -> 1)
+}
+
+Int noneTwice() {
+  checked(True, "closed", () -> parse("x"))
+}
+
+a applyTwo[Fail<String>](a fn[Fail<String>]() action) {
+  action()
+}
+
+Int notFitting[Fail<String>](Int fn[Fail<String>, Fail<Int>]() action) {
+  applyTwo(action)
+}

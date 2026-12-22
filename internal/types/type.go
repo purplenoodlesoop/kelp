@@ -185,7 +185,9 @@ type Record struct {
 // EffectRow is an effect row. Each label is a type of kind KEffect whose
 // head is the effect's *Con (UsersRepository, Fail<String>). Labels may repeat
 // (scoped labels); the label that a handler removes is the first one with
-// the effect's QName. In normalized form labels are stably sorted by the
+// the effect's QName. Go and Async are the exception: no program handles
+// them, and a row counts each once however often it is listed. In normalized
+// form labels are stably sorted by the
 // QName of their head, so duplicates keep their relative order. Tail is
 // nil for a closed row and a *Var or *Meta of kind KEffectRow for an open
 // one. A row variable written alone ("fn[r](a)") is an EffectRow with no

@@ -149,12 +149,12 @@ func TestSubRow(t *testing.T) {
 	if got := TypeString(Zonk(ctx)); got != "[Main.Log, Main.Users, ?"+itoa(lastMeta(Zonk(ctx)))+"]" {
 		t.Errorf("ctx = %s", got)
 	}
-	// A callee with an open tail takes the rest of the context.
+	// The open tail of a callee is left open: the smallest solution.
 	cal := s.Meta(KEffectRow, 1)
 	if err := s.SubRow(&EffectRow{Tail: cal}, &EffectRow{Labels: []Type{users}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := TypeString(Zonk(&EffectRow{Tail: cal})); got != "[Main.Users]" {
+	if got := TypeString(Zonk(&EffectRow{Tail: cal})); got != "?"+itoa(cal.ID) {
 		t.Errorf("callee = %s", got)
 	}
 	// A rigid callee tail is not included in a closed context.

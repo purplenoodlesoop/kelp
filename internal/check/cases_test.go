@@ -149,9 +149,15 @@ func TestFixes(t *testing.T) {
 		"bare operation":        {CodeUnknownName, effect + "f[Log]() {\n  log(\"x\")\n}\n"},
 		"bare method":           {CodeUnknownName, "String f(Int n) {\n  show(n)\n}\n"},
 		"abort":                 {CodeMustAbort, "Int f() {\n  match fail(\"x\") {\n    Fail.raise(_) -> 0,\n    else n -> n\n  }\n}\n"},
-		"discard":               {CodeResultDiscarded, "f() {\n  Num.abs(Num.negate(1))\n  ()\n}\n"},
-		"test result":           {CodeBadTestBody, "Int f[Test]() {\n  unreachable(\"x\")\n}\n"},
-		"Int64":                 {CodeUnknownName, "Int64 n = 1\n"},
+		"second effect": {CodeUnhandledEffect, "a f[Fail<e>, r](e error, a fn[r]() action) {\n  if True { action() } else { fail(error) }\n}\n\n" +
+			"Int g[Fail<String>]() {\n  f(\"a\", () -> fail(\"b\"))\n}\n"},
+		"second effect, two actions": {CodeUnhandledEffect, effect + "f[Log, r](fn[r]() first, fn[r]() last) {\n  first()\n  Log.log(\"x\")\n  last()\n}\n\n" +
+			"g[Log]() {\n  f(() -> Log.log(\"b\"), () -> ())\n}\n"},
+		"second effect, method": {CodeUnhandledEffect, effect + "class C<c> {\n  run[Log, r](c value, fn[r]() action)\n}\n\n" +
+			"instance C<Int> {\n  run(_value, action) {\n    Log.log(\"x\")\n    action()\n  }\n}\n\ng[Log](Int n) {\n  C.run(n, () -> Log.log(\"b\"))\n}\n"},
+		"discard":     {CodeResultDiscarded, "f() {\n  Num.abs(Num.negate(1))\n  ()\n}\n"},
+		"test result": {CodeBadTestBody, "Int f[Test]() {\n  unreachable(\"x\")\n}\n"},
+		"Int64":       {CodeUnknownName, "Int64 n = 1\n"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -612,37 +612,36 @@ func V_nil() *A_List[A_Left] {
 }
 
 func V_closuresKeepTheirRound(TH_0 *rt.H_Test) struct{} {
-	T_102 := rt.Push(nil, "Std.Prelude.Test", "", TH_0)
 	fs_52 := V_collect(int64(4), []func() int64{})
-	return TH_0.O_assertEqual(any([]int64{int64(4), int64(3), int64(2), int64(1)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[func() int64, int64](T_102, fs_52, func(ctx *rt.Ctx, f_53 func() int64) int64 {
+	return TH_0.O_assertEqual(any([]int64{int64(4), int64(3), int64(2), int64(1)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[func() int64, int64](nil, fs_52, func(ctx *rt.Ctx, f_53 func() int64) int64 {
 		return f_53()
 	})), rt.Sp("Main.kelp", 4274, 182, 3, 4333, 182, 62))
 }
 
-// T_104 runs V_parse, V_V__parse_x24skip_x2456, which call each other in tail position.
-func T_104(T_105 int, T_106 int64, T_107 int64, T_108 int64, T_109 int64, T_110 int64) int64 {
+// T_103 runs V_parse, V_V__parse_x24skip_x2456, which call each other in tail position.
+func T_103(T_104 int, T_105 int64, T_106 int64, T_107 int64, T_108 int64, T_109 int64) int64 {
 	for {
-		switch T_105 {
+		switch T_104 {
 		case 0:
-			n_54, seen_55 := T_106, T_107
+			n_54, seen_55 := T_105, T_106
 			done_58 := func() int64 {
 				return seen_55
 			}
 			if LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0le(n_54, int64(0)) {
 				return done_58()
 			} else {
-				T_108, T_109, T_110 = n_54, seen_55, int64(3)
-				T_105 = 1
+				T_107, T_108, T_109 = n_54, seen_55, int64(3)
+				T_104 = 1
 				continue
 			}
 		case 1:
-			n_54, seen_55, k_57 := T_108, T_109, T_110
+			n_54, seen_55, k_57 := T_107, T_108, T_109
 			if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(k_57, int64(0)) {
-				T_106, T_107 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_54, int64(1)), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(seen_55, int64(1))
-				T_105 = 0
+				T_105, T_106 = LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_54, int64(1)), LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(seen_55, int64(1))
+				T_104 = 0
 				continue
 			} else {
-				T_108, T_109, T_110 = n_54, seen_55, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_57, int64(1))
+				T_107, T_108, T_109 = n_54, seen_55, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_57, int64(1))
 				continue
 			}
 		}
@@ -650,12 +649,12 @@ func T_104(T_105 int, T_106 int64, T_107 int64, T_108 int64, T_109 int64, T_110 
 }
 
 func V_parse(n_54 int64, seen_55 int64) int64 {
-	return T_104(0, n_54, seen_55, *new(int64), *new(int64), *new(int64))
+	return T_103(0, n_54, seen_55, *new(int64), *new(int64), *new(int64))
 }
 
-func J_V_around[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_112 TP_a_0, T_113 int64) (string, rt.Next[string]) {
+func J_V_around[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_111 TP_a_0, T_112 int64) (string, rt.Next[string]) {
 	for {
-		x_60, n_61 := T_112, T_113
+		x_60, n_61 := T_111, T_112
 		text_62 := "n"
 		if LStd_Prelude.I_Std_Prelude_0Ord_0Std_Prelude_0Int_0lt(n_61, int64(0)) {
 			return "negative", nil
@@ -667,80 +666,80 @@ func J_V_around[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0],
 	}
 }
 
-func V_around[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_112 TP_a_0, T_113 int64) string {
-	T_114, T_115 := J_V_around[TP_a_0](TH_0, dshow_59, T_112, T_113)
-	for T_115 != nil {
-		T_114, T_115 = T_115()
+func V_around[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_111 TP_a_0, T_112 int64) string {
+	T_113, T_114 := J_V_around[TP_a_0](TH_0, dshow_59, T_111, T_112)
+	for T_114 != nil {
+		T_113, T_114 = T_114()
 	}
-	return T_114
+	return T_113
 }
 
 func V_localsAndTheirOwner(TH_0 *rt.H_Test) struct{} {
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(V_rounds(), int64(4))), any(V_parse(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(V_rounds(), int64(4)), int64(0))), rt.Sp("Main.kelp", 4847, 200, 3, 4897, 200, 53))
-	var T_117 string
-	T_118 := &H_Tick{
+	var T_116 string
+	T_117 := &H_Tick{
 		O_tick: func() int64 {
 			return int64(1)
 		},
 	}
-	T_117 = V_around[int64](T_118, LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, int64(7), V_rounds())
-	return TH_0.O_assertEqual(any("n7"), any(T_117), rt.Sp("Main.kelp", 4900, 201, 3, 4968, 201, 71))
+	T_116 = V_around[int64](T_117, LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int, int64(7), V_rounds())
+	return TH_0.O_assertEqual(any("n7"), any(T_116), rt.Sp("Main.kelp", 4900, 201, 3, 4968, 201, 71))
 }
 
 func V_V__parse_x24skip_x2456(n_54 int64, seen_55 int64, k_57 int64) int64 {
-	return T_104(1, *new(int64), *new(int64), n_54, seen_55, k_57)
+	return T_103(1, *new(int64), *new(int64), n_54, seen_55, k_57)
 }
 
-func J_V_V__around_x24over_x2463[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_121 string, T_122 TP_a_0, T_123 int64) (string, rt.Next[string]) {
+func J_V_V__around_x24over_x2463[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_120 string, T_121 TP_a_0, T_122 int64) (string, rt.Next[string]) {
 	for {
-		text_62, x_60, k_64 := T_121, T_122, T_123
+		text_62, x_60, k_64 := T_120, T_121, T_122
 		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(k_64, int64(0)) {
 			return LStd_Prelude.I_Std_Prelude_0Append_0Std_Prelude_0String_0append(text_62, dshow_59.M0(x_60)), nil
 		} else {
-			T_124 := LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_64, int64(1))
+			T_123 := LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_64, int64(1))
 			return *new(string), func() (string, rt.Next[string]) {
-				return J_V_around[TP_a_0](TH_0, dshow_59, x_60, T_124)
+				return J_V_around[TP_a_0](TH_0, dshow_59, x_60, T_123)
 			}
 		}
 	}
 }
 
-func V_V__around_x24over_x2463[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_121 string, T_122 TP_a_0, T_123 int64) string {
-	T_125, T_126 := J_V_V__around_x24over_x2463[TP_a_0](TH_0, dshow_59, T_121, T_122, T_123)
-	for T_126 != nil {
-		T_125, T_126 = T_126()
+func V_V__around_x24over_x2463[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_120 string, T_121 TP_a_0, T_122 int64) string {
+	T_124, T_125 := J_V_V__around_x24over_x2463[TP_a_0](TH_0, dshow_59, T_120, T_121, T_122)
+	for T_125 != nil {
+		T_124, T_125 = T_125()
 	}
-	return T_125
+	return T_124
 }
 
-func J_V_V__around_x24step_x2465[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_128 TP_a_0, T_129 string, T_130 int64) (string, rt.Next[string]) {
+func J_V_V__around_x24step_x2465[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_127 TP_a_0, T_128 string, T_129 int64) (string, rt.Next[string]) {
 	for {
-		x_60, text_62, k_66 := T_128, T_129, T_130
+		x_60, text_62, k_66 := T_127, T_128, T_129
 		if LStd_Prelude.I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(LStd_Prelude.I_Std_Prelude_0Integral_0Std_Prelude_0Int_0mod(k_66, int64(2)), int64(0)) {
 			return *new(string), func() (string, rt.Next[string]) {
 				return J_V_V__around_x24over_x2463[TP_a_0](TH_0, dshow_59, text_62, x_60, k_66)
 			}
 		} else {
-			T_131 := LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_66, TH_0.O_tick())
+			T_130 := LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(k_66, TH_0.O_tick())
 			return *new(string), func() (string, rt.Next[string]) {
-				return J_V_around[TP_a_0](TH_0, dshow_59, x_60, T_131)
+				return J_V_around[TP_a_0](TH_0, dshow_59, x_60, T_130)
 			}
 		}
 	}
 }
 
-func V_V__around_x24step_x2465[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_128 TP_a_0, T_129 string, T_130 int64) string {
-	T_132, T_133 := J_V_V__around_x24step_x2465[TP_a_0](TH_0, dshow_59, T_128, T_129, T_130)
-	for T_133 != nil {
-		T_132, T_133 = T_133()
+func V_V__around_x24step_x2465[TP_a_0 any](TH_0 *H_Tick, dshow_59 *LStd_Prelude.D_Show[TP_a_0], T_127 TP_a_0, T_128 string, T_129 int64) string {
+	T_131, T_132 := J_V_V__around_x24step_x2465[TP_a_0](TH_0, dshow_59, T_127, T_128, T_129)
+	for T_132 != nil {
+		T_131, T_132 = T_132()
 	}
-	return T_132
+	return T_131
 }
 
-var T_134 rt.Lazy[int64]
+var T_133 rt.Lazy[int64]
 
 func V_rounds() int64 {
-	return T_134.Get(func() int64 {
+	return T_133.Get(func() int64 {
 		return int64(40000000)
 	})
 }

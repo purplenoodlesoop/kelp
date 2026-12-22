@@ -1,0 +1,337 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (go-import "fmt" Fmt)
+  (go-import "net/http" Http)
+  (data Main.Job (r:EffectRow) (Job #0 fn[Go, r]() run))
+  (effect Main.Log () (op #0 log () (String) ()))
+  (class Main.Around a:Type (supers) (method #0 around b fn[Go, r](a, b fn[r]())))
+  (instance Main.Around@Std.Prelude.Int Int
+    (context)
+    (supers)
+    (method #0 around (value#35 action#36) (call (global Main.withLogging <r, b>) action#36)))
+  (def Main.say : fn[Go](String) exported (line#1) (gocall fmt.Println line#1))
+  (def Main.wait : fn[Async]() exported () (lit () ()))
+  (def Main.withLogging : a fn[Go, r](a fn[r]()) exported
+    (action#2)
+    (block (do (call (global Main.say) (lit String "before"))) (call action#2)))
+  (def Main.withTask : a fn[Async, r](a fn[r]()) exported
+    (action#3)
+    (block (do (call (global Main.wait))) (call action#3)))
+  (def Main.stated : a fn[Go, r](a fn[Go, r]()) exported
+    (action#4)
+    (block (do (call (global Main.say) (lit String "before"))) (call action#4)))
+  (def Main.once : fn[Go]() exported
+    ()
+    (block
+      (do
+        (call
+          (global Main.withLogging <[Go], ()>)
+          (lambda () (call (global Main.say) (lit String "inside")))))
+      (call (global Main.withTaskHere))))
+  (def Main.withTaskHere : fn[Go]() exported
+    ()
+    (call
+      (global Main.withLogging <[Go], ()>)
+      (lambda
+        ()
+        (call
+          (global Main.stated <[], ()>)
+          (lambda
+            ()
+            (call
+              (global Main.withLogging <[Go], ()>)
+              (lambda () (call (global Main.say) (lit String "deep")))))))))
+  (def Main.tasks : fn[Async]() exported
+    ()
+    (call
+      (global Main.withTask <[Async], ()>)
+      (lambda () (call (global Main.withTask <[Async], ()>) (global Main.wait)))))
+  (def Main.bothEffects : fn[Go, Async]() exported
+    ()
+    (call
+      (global Main.withLogging <[Async, Go], ()>)
+      (lambda
+        ()
+        (call
+          (global Main.withTask <[Async, Go], ()>)
+          (lambda
+            ()
+            (block (do (call (global Main.say) (lit String "inside"))) (call (global Main.wait))))))))
+  (def Main.others : fn[Go, Main.Log]() exported
+    ()
+    (block
+      (do (call (global Main.withLogging <[], ()>) (lambda () (lit () ()))))
+      (do
+        (call
+          (global Main.withLogging <[Main.Log], ()>)
+          (lambda () (perform Main.Log log #0 (lit String "x")))))
+      (call
+        (global Main.stated <[Main.Log], ()>)
+        (lambda () (perform Main.Log log #0 (lit String "x"))))))
+  (def Main.both : a fn[Go, r](a fn[r](), fn[r]()) exported
+    (first#5 second#6)
+    (block (do (call second#6)) (call first#5)))
+  (def Main.twoActions : fn[Go, Main.Log]() exported
+    ()
+    (block
+      (do
+        (call
+          (global Main.both <[Main.Log, Go], ()>)
+          (lambda () (call (global Main.say) (lit String "a")))
+          (lambda () (perform Main.Log log #0 (lit String "b")))))
+      (do
+        (call
+          (global Main.both <[Main.Log, Go], ()>)
+          (lambda () (perform Main.Log log #0 (lit String "b")))
+          (lambda () (call (global Main.say) (lit String "a")))))
+      (do
+        (call
+          (global Main.both <[Go], ()>)
+          (lambda () (lit () ()))
+          (lambda () (call (global Main.say) (lit String "a")))))
+      (call
+        (global Main.withLogging <[Go], ()>)
+        (lambda
+          ()
+          (call
+            (global Main.both <[Go], ()>)
+            (lambda () (call (global Main.say) (lit String "a")))
+            (lambda
+              ()
+              (call
+                (global Main.withLogging <[Go], ()>)
+                (lambda () (call (global Main.say) (lit String "b"))))))))))
+  (def Main.nested : a fn[Go, r](a fn[r]()) exported
+    (action#7)
+    (call
+      (global Main.withLogging <[Go, r], a>)
+      (lambda
+        ()
+        (call
+          (global Main.stated <r, a>)
+          (lambda () (call (global Main.withLogging <r, a>) action#7))))))
+  (def Main.result : fn[Go]() fn() exported
+    ()
+    (lambda
+      ()
+      (call
+        (global Main.withLogging <[Go], ()>)
+        (lambda () (call (global Main.say) (lit String "later"))))))
+  (def Main.higher : fn[Go](fn[Go](fn[Go]())) exported
+    (run#8)
+    (call run#8
+      (lambda
+        ()
+        (call
+          (global Main.withLogging <[Go], ()>)
+          (lambda () (call (global Main.say) (lit String "x")))))))
+  (def Main.combine : fn[Go, r]() fn[r](fn[r]()) exported
+    (action#9)
+    (lambda () (call (global Main.withLogging <r, ()>) action#9)))
+  (def Main.callsCombined : fn[Go]() exported
+    ()
+    (block
+      (let run#10
+        (call (global Main.combine <[Go]>) (lambda () (call (global Main.say) (lit String "x")))))
+      (do (call run#10))
+      (call
+        (global Main.higher)
+        (lambda (action#11) (call (global Main.withLogging <[Go], ()>) action#11)))))
+  (def Main.asValue : fn[Go]() exported
+    ()
+    (block
+      (let log#12 (global Main.withLogging <[Go], ()>))
+      (do (call log#12 (lambda () (call (global Main.say) (lit String "x")))))
+      (call (global Main.higher) (global Main.withLogging <[Go], ()>))))
+  (def Main.firstPure : fn[Go, Main.Log]() exported
+    ()
+    (block
+      (let quiet#13
+        (lambda
+          (n#14)
+          (call
+            (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+            n#14
+            (lit Int 1))))
+      (do
+        (perform Main.Log log #0
+          (call
+            (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int))
+            (call quiet#13 (lit Int 1)))))
+      (let _ (call (global Main.pureOnly) quiet#13))
+      (lit () ())))
+  (def Main.pureOnly : Int fn(Int fn(Int)) exported (f#15) (call f#15 (lit Int 1)))
+  (def Main.viaMethod : fn[Go]() exported
+    ()
+    (block
+      (let one#16 (lit Int 1))
+      (do
+        (call
+          (method Main.Around around #0 <[Go], ()> (inst Main.Around@Std.Prelude.Int))
+          one#16
+          (lambda () (call (global Main.say) (lit String "x")))))
+      (let _
+        (call
+          (method Std.Prelude.Functor map #0 <[Go], Int, ()>
+            (inst Std.Prelude.Functor@Std.Prelude.Array))
+          (array (lit Int 1))
+          (lambda
+            (n#17)
+            (call
+              (global Main.withLogging <[Go], ()>)
+              (lambda
+                ()
+                (call
+                  (global Main.say)
+                  (call
+                    (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int))
+                    n#17)))))))
+      (lit () ())))
+  (def Main.handler : Int fn[Go]() exported
+    ()
+    (handle #1
+      (call
+        (global Main.withLogging <[Main.Log, Go], Int>)
+        (lambda
+          ()
+          (block
+            (do (perform Main.Log log #0 (lit String "x")))
+            (do (call (global Main.say) (lit String "y")))
+            (lit Int 1))))
+      (handler Main.Log
+        (clause log #0
+          (line#20)
+          (call (global Main.withLogging <[Go], ()>) (lambda () (call (global Main.say) line#20)))))
+      (return result#18 (match result#18 (arm n#19 n#19)))))
+  (def Main.failing : Result<String, Int> fn[Go]() exported
+    ()
+    (call
+      (global Std.Prelude.try <[Go], Int, String>)
+      (lambda
+        ()
+        (call
+          (global Main.withLogging <[Fail<String>, Go], Int>)
+          (lambda
+            ()
+            (block
+              (do (call (global Main.say) (lit String "x")))
+              (call (global Std.Prelude.fail <String, Int>) (lit String "y"))))))))
+  (def Main.all : fn[Go, r](Array<fn[Go, r]()>, fn[r]()) exported
+    (actions#21 last#22)
+    (block
+      (let _
+        (call
+          (method Std.Prelude.Functor map #0 <[Go, r], fn[Go, r](), ()>
+            (inst Std.Prelude.Functor@Std.Prelude.Array))
+          actions#21
+          (lambda (action#23) (call action#23))))
+      (call last#22)))
+  (def Main.runJob : fn[Go, r](Main.Job<r>, fn[r]()) exported
+    (job#24 last#25)
+    (block (do (call (select job#24 run Main.Job))) (call last#25)))
+  (def Main.equalRows : fn[Go, Main.Log](Array<fn[Go]()>, Array<fn[Go, Main.Log]()>) exported
+    (plain#26 logging#27)
+    (block
+      (do (call (global Main.all <[]>) plain#26 (lambda () (lit () ()))))
+      (do
+        (call
+          (global Main.all <[Go]>)
+          plain#26
+          (lambda () (call (global Main.say) (lit String "x")))))
+      (do
+        (call
+          (global Main.all <[Main.Log]>)
+          logging#27
+          (lambda () (perform Main.Log log #0 (lit String "x")))))
+      (do
+        (call
+          (global Main.all <[Main.Log, Go]>)
+          logging#27
+          (lambda () (call (global Main.say) (lit String "x")))))
+      (call
+        (global Main.runJob <[Go]>)
+        (con Main.Job Job #0 <[Go]> (lambda () (call (global Main.say) (lit String "x"))))
+        (lambda () (call (global Main.say) (lit String "y"))))))
+  (def Main.allLast : fn[Go, r](fn[r](), Array<fn[Go, r]()>) exported
+    (first#28 actions#29)
+    (block
+      (do (call first#28))
+      (let _
+        (call
+          (method Std.Prelude.Functor map #0 <[Go, r], fn[Go, r](), ()>
+            (inst Std.Prelude.Functor@Std.Prelude.Array))
+          actions#29
+          (lambda (action#30) (call action#30))))
+      (lit () ())))
+  (def Main.equalRowsAfter : fn[Go, Main.Log](Array<fn[Go]()>, Array<fn[Go, Main.Log]()>) exported
+    (plain#31 logging#32)
+    (block
+      (do
+        (call
+          (global Main.allLast <[Go]>)
+          (lambda () (call (global Main.say) (lit String "x")))
+          plain#31))
+      (do (call (global Main.allLast <[]>) (lambda () (lit () ())) plain#31))
+      (call
+        (global Main.allLast <[Main.Log, Go]>)
+        (lambda () (call (global Main.say) (lit String "x")))
+        logging#32)))
+  (def Main.serve : fn[Go]() exported
+    ()
+    (gocall net/http.HandleFunc
+      (lit String "/")
+      (lambda
+        (_w#33 _r#34)
+        (call
+          (global Main.withLogging <[Go], ()>)
+          (lambda () (call (global Main.say) (lit String "request")))))))
+  (foreign-data Std.Prelude.Result)
+  (foreign-effects Std.Prelude.Async Std.Prelude.Fail Std.Prelude.Go)
+  (foreign-classes Std.Prelude.Functor Std.Prelude.Num Std.Prelude.Show))
+== Bad.kelp
+Bad.kelp:18:3: error[E0400]: the effect Go is not handled: pure does not require it
+18 |   withLogging(() -> say("x"))
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+Bad.kelp:17:1: note: pure may perform nothing: it is pure
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of pure
+    fix: add Go to the requirements of pure
+Bad.kelp:22:3: error[E0400]: the effect Go is not handled: pureAction does not require it
+22 |   withLogging(() -> ())
+   |   ^~~~~~~~~~~~~~~~~~~~~
+Bad.kelp:21:1: note: pureAction may perform nothing: it is pure
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of pureAction
+    fix: add Go to the requirements of pureAction
+Bad.kelp:27:3: error[E0400]: the effect Go is not handled: rigid does not require it
+27 |   withLogging(action)
+   |   ^~~~~~~~~~~~~~~~~~~
+Bad.kelp:26:6: note: rigid may perform only r
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of rigid
+    fix: add Go to the requirements of rigid
+Bad.kelp:35:3: error[E0400]: the effect Go is not handled: notInRow does not require it
+35 |   takesRow(action, () -> say("x"))
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Bad.kelp:34:9: note: notInRow may perform only r
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of notInRow
+    fix: add Go to the requirements of notInRow
+Bad.kelp:43:19: error[E0400]: the effect Go is not handled: this function is expected to perform nothing: it is pure
+43 |   needsPure(() -> say("x"))
+   |                   ^~~~~~~~
+Bad.kelp:43:13: note: the function
+Bad.kelp:44:19: error[E0400]: the effect Go is not handled: this function is expected to perform nothing: it is pure
+44 |   needsPure(() -> withLogging(() -> ()))
+   |                   ^~~~~~~~~~~~~~~~~~~~~
+Bad.kelp:44:13: note: the function
+Bad.kelp:54:3: error[E0400]: the Log of the function given to twice is a second one, beside the Log that twice requires itself
+54 |   twice(() -> Log.log("inside"))
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Bad.kelp:48:3: note: twice is declared here
+    note: the row variable r stands for the effects of that function, so twice would perform Log twice, with two handlers
+    note: to make them the same effect, name it in the type of the parameter too: a fn[Log, r]()
+    fix: name Log in the parameter of twice
+Bad.kelp:63:3: error[E0400]: the effect Log is not handled: notEqual does not require it
+63 |   all(actions)
+   |   ^~~~~~~~~~~~
+Bad.kelp:62:9: note: notEqual may perform only [Go]
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of notEqual
+    fix: add Log to the requirements of notEqual

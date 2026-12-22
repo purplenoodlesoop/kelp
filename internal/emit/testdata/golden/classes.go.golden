@@ -317,15 +317,14 @@ func V_getNothing() LStd_Prelude.A_Option[string] {
 }
 
 func V_knownInstances(TH_0 *rt.H_Test) struct{} {
-	T_56 := rt.Push(nil, "Std.Prelude.Test", "", TH_0)
-	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(42)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[int64, int64](T_56, LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(41)}, func(ctx *rt.Ctx, x_32 int64) int64 {
+	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(42)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option_0map[int64, int64](nil, LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(41)}, func(ctx *rt.Ctx, x_32 int64) int64 {
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(x_32, int64(1))
 	})), rt.Sp("Main.kelp", 2773, 126, 3, 2836, 126, 66))
-	_ = TH_0.O_assertEqual(any([]int64{int64(2), int64(4), int64(6)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[int64, int64](T_56, []int64{int64(1), int64(2), int64(3)}, func(ctx *rt.Ctx, x_33 int64) int64 {
+	_ = TH_0.O_assertEqual(any([]int64{int64(2), int64(4), int64(6)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[int64, int64](nil, []int64{int64(1), int64(2), int64(3)}, func(ctx *rt.Ctx, x_33 int64) int64 {
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_33, int64(2))
 	})), rt.Sp("Main.kelp", 2839, 127, 3, 2904, 127, 68))
 	_ = TH_0.O_assertEqual(any("[Some(1), None]"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[LStd_Prelude.A_Option[int64]](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Option[int64](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int), []LStd_Prelude.A_Option[int64]{LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, LStd_Prelude.A_Option[int64]{Tag: 1}})), rt.Sp("Main.kelp", 2907, 128, 3, 2970, 128, 66))
-	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[struct{}, string, string](T_56, LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}, func(ctx *rt.Ctx, s_34 string) string {
+	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[struct{}, string, string](nil, LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}, func(ctx *rt.Ctx, s_34 string) string {
 		return s_34
 	})), rt.Sp("Main.kelp", 2973, 129, 3, 3030, 129, 60))
 }
