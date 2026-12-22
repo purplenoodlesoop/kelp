@@ -89,3 +89,12 @@ Main.kelp:102:20: error[E0300]: type mismatch: expected Int, found String
 Main.kelp:110:6: error[E0300]: the alias Aliased refers to itself; declare a type with variants for recursive data
 110 | type Aliased = (Aliased, Int)
     |      ^~~~~~~
+Main.kelp:112:29: error[E0200]: Int is not a module, an effect or a class in scope
+112 | Option<Int> withoutImport = Int.parse("1")
+    |                             ^~~
+    note: Int is a type; the functions of the module Std.Int need `import Std.Int`
+    fix: add import Std.Int
+Main.kelp:114:33: error[E0200]: Array is not a module, an effect or a class in scope
+114 | Option<Int> alsoWithoutImport = Array.get([1], 0)
+    |                                 ^~~~~
+    note: Array is a type, not a module: write get

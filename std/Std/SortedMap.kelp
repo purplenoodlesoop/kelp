@@ -16,9 +16,9 @@ opaque type SortedMap<k, v>(_Tree<k, v>)
 /// A map of the pairs. A later pair replaces the value of an earlier one with the same key.
 SortedMap<k, v> fromArray[Ord<k>](Array<(k, v)> entries) {
   sorted = Array.sort(entries, _first)
-  items = Array.filterMap(Array.indexed(sorted), (one) -> {
-    (index, entry) = one
-    match Array.get(sorted, index + 1) {
+  items = Array.filterMap(Array.indexed(sorted), ((index, entry)) -> {
+    following = Array.get(sorted, index + 1)
+    match following {
       Some(next) -> if _isSame(_first(next), _first(entry)) { None } else { Some(entry) },
       None -> Some(entry)
     }
@@ -91,10 +91,7 @@ SortedMap<k, v> update[Ord<k>, r](SortedMap<k, v> map, k key, Option<v> fn[r](Op
 
 /// The entries that pass, in order.
 SortedMap<k, v> filter[Ord<k>, r](SortedMap<k, v> map, Bool fn[r](k, v) keep) {
-  kept = Array.filter(toArray(map), (entry) -> {
-    (key, value) = entry
-    keep(key, value)
-  })
+  kept = Array.filter(toArray(map), ((key, value)) -> keep(key, value))
   if Array.length(kept) == length(map) { map } else { _ofSorted(kept) }
 }
 

@@ -118,7 +118,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 27. `Clock` is the wall clock, and only `now`. Waiting is `Task.sleep`, and `Task.timeout` is not
     affected when the clock is set.
 28. `Time` has calendar days, `Date`, and zones to place them in; it has no months or years to add
-    and no time of day of its own. `format` writes UTC; for other forms, import Go's `time`.
+    and no time of day of its own. `format` writes UTC and `formatIn` the time in a zone; for other
+    forms, import Go's `time`.
 29. `Random.run` is always the secure source, so no one has to choose. `Random.pick` returns an
     `Option`, while `Test.oneOf` takes the first value apart, because its values are written out.
 30. `Log` entries carry text values only, written under `values` so that none can hide the time.
@@ -151,7 +152,7 @@ The owner's rulings of 2026-12-22, all as recommended:
 17. There is no module `Lazy`; `lazy` and `force` are in the prelude.
 18. An empty collection is `Empty.empty()`.
 19. A benchmark is a function that requires `Bench`.
-20. Written JSON instances use the `Json` tree; derived ones may read the text directly.
+20. Written JSON instances use the `Json` tree; derived ones read and write the text directly.
 21. Making a Go fixed-size array is decided with stage 4; reading one is `Go.fixedToArray`.
 
 Approved with them: `Monad.bind` becomes `flatMap`, and the conversions of `Std.Go` are the generic
@@ -170,6 +171,6 @@ and no file is in two rows. Natives go in a runtime file per module.
 | 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | Built | Nothing |
 | 5 | `Time`, `Process`, `Debug`, `Random`, `File` | After 1 | Built | The release-build error of `Debug`: release builds |
 | 6 | `Go` | After 1 | Built | Nothing |
-| 7 | `Json`, then `Log` | After 3 and `Time` | Built | Reading a derived type straight from the text, without the tree |
+| 7 | `Json`, then `Log` | After 3 and `Time` | Built | |
 | 8 | `Test` | After 3, `Time` and `Bytes` | Built: generators and `forAll` for types with a written instance, `--seed` | Nothing |
 | 9 | `Task`, `Chan` | After `Time` | Built | Nothing |

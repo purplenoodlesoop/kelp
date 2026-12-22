@@ -49,8 +49,7 @@ String report(Array<Order> orders, Int count) {
 
 Array<Total> totals(Array<Order> orders) {
   groups = Map.toArray(Map.groupBy(orders, (order) -> order.customer))
-  Functor.map(groups, (group) -> {
-    (customer, placed) = group
+  Functor.map(groups, ((customer, placed)) -> {
     amounts = Functor.map(placed, amount)
     Total(customer, orders = Array.length(placed), amount = Foldable.sum(amounts))
   })

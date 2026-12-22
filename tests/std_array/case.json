@@ -140,6 +140,12 @@
         "test": "countIsTheNumberThatPass",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "descendingTurnsAKeyAround",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

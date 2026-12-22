@@ -776,6 +776,14 @@ slices that only one call sees and Go variables that nothing changes, and a fact
 can call a struct type read-only. "Tooling" says that `GOOS`, `GOARCH` and
 `CGO_ENABLED` choose the platform, for `kelp check` as well.
 
+## Patterns as lambda parameters, 2026-12-22
+
+A lambda's parameter may be an irrefutable pattern, the rule of bindings:
+`((name, count)) -> ...`, `(User(id, ...)) -> ...`. The compiler always read
+them; the specification did not say so. The grammar is unambiguous: a type in
+a parameter is followed by a name and a pattern is not, and types take their
+arguments in `<>`, so `User(` begins a pattern. Typed parameters stay names.
+
 ## Network libraries, 2026-12-22
 
 `Lib.WireGuard`, `Lib.Network`, `Lib.Firewall` and `Lib.PacketRules` replace their
@@ -819,6 +827,16 @@ Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
 5. **proto3 only.** A file in proto2 or with editions is refused by the generator.
 6. **Two files of one name** in different packages are imported under their
    whole names, `import Other.Shared as OtherShared`.
+
+## JSON without a tree, 2026-12-22
+
+`ToJson` and `FromJson` have a second method each, `write` and `read`, over a
+`JsonWriter` and a `JsonReader`. Both have a default that goes through `toJson`
+and `fromJson`, so an instance written by hand still has one way to say its
+form, in `Json` values, and can be a part of a derived one and the other way
+round. The methods are visible because a class has no private ones. When two
+keys of one object get the same name (from a written `JsonKey`, or a tag that
+is also a field), the text now has both; reading takes the last, as before.
 
 ## Remote calls, 2026-12-22
 
@@ -903,3 +921,13 @@ The owner: Kelp implements nothing that Nix already does. Settled with it:
 
 doc/decisions-driver.md, "What stays beside Nix", says what `kelp` still does
 itself and why.
+
+## Three gaps in the library, 2026-12-22
+
+1. `Time.year`, `Time.month` and `Time.day` give the parts of a `Date`.
+2. `Array.Descending` is a key that sorts from the largest to the smallest. It is
+   a type and not a second function for sorting, so that it works for a part of a
+   tuple, for `minimum` and `maximum` and for the keys of a `SortedMap`.
+3. `Time.formatIn(instant, zone)` writes an instant as RFC 3339 with the zone's
+   distance from UTC, named as `dateIn` is. `Time.parse` reads the same instant
+   back; a distance with seconds, as before standard time, is cut to minutes.

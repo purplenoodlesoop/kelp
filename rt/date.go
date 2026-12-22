@@ -31,6 +31,11 @@ func midnight(days int64) time.Time { return time.Unix(days*day, 0).UTC() }
 
 func N_Std_Time__formatDate(days int64) string { return midnight(days).Format(time.DateOnly) }
 
+func N_Std_Time__parts(days int64) struct{ F0, F1, F2 int64 } {
+	y, m, d := midnight(days).Date()
+	return struct{ F0, F1, F2 int64 }{int64(y), int64(m), int64(d)}
+}
+
 var zones sync.Map // name -> *time.Location
 
 func location(name string) (*time.Location, bool) {
@@ -70,6 +75,17 @@ func N_Std_Time__dateIn(instant struct {
 }, zone string) int64 {
 	y, m, d := time.Unix(instant.F0, instant.F1).In(used(zone)).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() / day
+}
+
+// N_Std_Time__formatIn cuts the offset to minutes, the most RFC 3339 can say,
+// and writes the time that belongs to it, so the text is the same instant.
+func N_Std_Time__formatIn(instant struct {
+	F0 int64
+	F1 int64
+}, zone string) string {
+	t := time.Unix(instant.F0, instant.F1).In(used(zone))
+	_, offset := t.Zone()
+	return t.In(time.FixedZone("", offset-offset%60)).Format(time.RFC3339Nano)
 }
 
 // N_Std_Time__at is the second at which clocks in the zone show this many
