@@ -1080,7 +1080,7 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 	case e.Result == nil:
 		res = unitLit(e.Span())
 		if want != nil {
-			c.unify(e.Span(), want, types.Unit)
+			c.blockGivesNothing(e, want, stmts)
 		}
 	case want != nil:
 		res = c.check(&inner, e.Result, want)
@@ -1095,6 +1095,21 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 		t = core.TypeOf(res)
 	}
 	return &core.Block{Info: core.Info{Span: e.Span(), Type: t}, Stmts: stmts, Result: res}
+}
+
+// blockGivesNothing checks a block that ends with "_ = e" where a value of type
+// want is expected.
+func (c *checker) blockGivesNothing(e *syntax.Block, want types.Type, stmts []core.Stmt) {
+	if types.ContainsError(want) || c.supply.Unify(want, types.Unit) == nil {
+		return
+	}
+	last := e.Stmts[len(e.Stmts)-1].(*syntax.BindStmt)
+	d := diag.Errorf(CodeTypeMismatch, last.Span(), "type mismatch: expected %s, found ()", c.show(want)[0]).
+		WithNote("a block that ends with `_ = ...` gives nothing: the value is discarded")
+	if let, ok := stmts[len(stmts)-1].(*core.Let); ok && types.Compatible(want, core.TypeOf(let.Value)) {
+		d = d.WithFix("give the value", diag.TextEdit{Span: diag.Span{File: last.Span().File, Start: last.Span().Start, End: last.Value.Span().Start}})
+	}
+	c.add(d)
 }
 
 // bindLambda binds a lambda to a name, which its body may call.

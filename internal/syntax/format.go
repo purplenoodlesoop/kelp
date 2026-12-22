@@ -997,37 +997,63 @@ func (f *formatter) arm(a Arm) doc {
 	return text("?")
 }
 
-// blockFlat reports whether b may be printed on one line: no steps and no
-// comments inside.
+// blockFlat reports whether b may be printed on one line: it holds one thing,
+// a result or "_ = e", and no comments.
 func (f *formatter) blockFlat(b *Block) bool {
-	return len(b.Stmts) == 0 && !f.hasCommentsBefore(b.Range.End.Offset)
+	return len(f.blockItems(b)) == 1 && !f.hasCommentsBefore(b.Range.End.Offset)
+}
+
+// blockItems lists the steps of b and its result. A "()" after "_ = e" is left
+// out, since a block that ends there gives nothing anyway, unless a comment
+// stands beside it or before it.
+func (f *formatter) blockItems(b *Block) []slot {
+	items := make([]slot, 0, len(b.Stmts)+1)
+	for _, st := range b.Stmts {
+		items = append(items, slot{st.Span(), func() doc { return f.stmt(st) }})
+	}
+	switch b.Result.(type) {
+	case nil, *BadExpr:
+		return items
+	case *UnitLit:
+		if n := len(b.Stmts); n > 0 && Discards(b.Stmts[n-1]) && !f.commentsBelow(b.Stmts[n-1].Span().End, b.Range.End.Offset) {
+			return items
+		}
+	}
+	return append(items, slot{b.Result.Span(), func() doc { return f.expr(b.Result) }})
+}
+
+// commentsBelow reports whether a comment starts on a later line than from and
+// before the offset end.
+func (f *formatter) commentsBelow(from diag.Pos, end int) bool {
+	i := sort.Search(len(f.comments), func(i int) bool { return f.comments[i].Range.Start.Offset >= from.Offset })
+	for ; i < len(f.comments) && f.comments[i].Range.Start.Offset < end; i++ {
+		if f.comments[i].Range.Start.Line > from.Line {
+			return true
+		}
+	}
+	return false
 }
 
 // block prints a block. Function and class-method bodies (forceBreak) are
-// always broken; other blocks are "{ x }" when they hold only a result and
-// fit on the line.
+// always broken; other blocks are "{ x }" when they hold one thing and it fits
+// on the line.
 func (f *formatter) block(b *Block, forceBreak bool) doc {
 	if b == nil {
 		return text("{ () }")
 	}
 	if !forceBreak && f.blockFlat(b) {
-		return group(text("{"), nest(line, f.expr(b.Result)), line, text("}"))
+		return group(f.blockInline(b))
 	}
 	return f.blockBroken(b)
 }
 
+// blockInline prints a block that holds one thing.
+func (f *formatter) blockInline(b *Block) doc {
+	return cat(text("{"), nest(line, f.blockItems(b)[0].d()), line, text("}"))
+}
+
 func (f *formatter) blockBroken(b *Block) doc {
-	items := make([]slot, 0, len(b.Stmts)+1)
-	for _, st := range b.Stmts {
-		st := st
-		items = append(items, slot{st.Span(), func() doc { return f.stmt(st) }})
-	}
-	if b.Result != nil {
-		if _, bad := b.Result.(*BadExpr); !bad {
-			items = append(items, slot{b.Result.Span(), func() doc { return f.expr(b.Result) }})
-		}
-	}
-	return cat(text("{"), nest(hardline, f.lines(items, "", b.Range.Start.Line, b.Range.End.Offset-1, true)), hardline, text("}"))
+	return cat(text("{"), nest(hardline, f.lines(f.blockItems(b), "", b.Range.Start.Line, b.Range.End.Offset-1, true)), hardline, text("}"))
 }
 
 // ifExpr prints an if/else chain as one group: either every branch on one
@@ -1052,7 +1078,7 @@ func (f *formatter) ifExpr(e *If) doc {
 	}
 	branch := func(b *Block) doc {
 		if flat {
-			return cat(text("{"), nest(line, f.expr(b.Result)), line, text("}"))
+			return f.blockInline(b)
 		}
 		return f.blockBroken(b)
 	}

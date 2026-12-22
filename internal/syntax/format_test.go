@@ -34,6 +34,10 @@ func withoutBraces(v reflect.Value) {
 	case reflect.Struct:
 		var field string
 		switch x := v.Addr().Interface().(type) {
+		case *Block: // and without the "()" after "_ = e"
+			if _, unit := x.Result.(*UnitLit); unit && len(x.Stmts) > 0 && Discards(x.Stmts[len(x.Stmts)-1]) {
+				x.Result = nil
+			}
 		case *Lambda, *PatternArm, *OpArm, *ElseArm:
 			field = "Body"
 		case *ConstDecl, *BindStmt, *FieldInit:
@@ -267,6 +271,41 @@ func TestFormatBraces(t *testing.T) {
 		}
 		if out, want := checkFormat(t, "b.kelp", m), "g() {\n  "+want+"\n  f\n}\n"; out != want {
 			t.Errorf("%s:\ngot:\n%s\nwant:\n%s", in, out, want)
+		}
+	}
+}
+
+// TestFormatDiscard: a block that ends with "_ = e" has no "()" after it, and
+// no comment moves for that.
+func TestFormatDiscard(t *testing.T) {
+	for in, want := range map[string]string{
+		"_ = x\n()":                          "_ = x",
+		"y = x\n_ = y\n\n()":                 "y = x\n  _ = y",
+		"_ = x // why\n()":                   "_ = x // why",
+		"// why\n_ = x\n()":                  "// why\n  _ = x",
+		"_ = x\n// why\n()":                  "_ = x\n  // why\n  ()",
+		"_ = x\n() // why":                   "_ = x\n  () // why",
+		"_ = x\n()\n// why":                  "_ = x\n  ()\n  // why",
+		"_ = x\n// why":                      "_ = x\n  // why",
+		"_ = {\nx // why\n}\n()":             "_ = {\n    x // why\n  }",
+		"A _ = x\n()":                        "A _ = x\n  ()", // it states a type
+		"_ = x\n(())":                        "_ = x\n  (())",
+		"_ = x\ny":                           "_ = x\n  y",
+		"()":                                 "()",
+		"f((y) -> { _ = g(y)\n() })":         "f((y) -> { _ = g(y) })",
+		"f((y) -> {\n_ = g(y)\n})":           "f((y) -> { _ = g(y) })",
+		"f((y) -> {\n_ = g(y) // why\n() })": "f((y) -> {\n    _ = g(y) // why\n  })",
+		"if x { _ = f()\n() }":               "if x { _ = f() }",
+		"if x { _ = f()\n() } else { () }":   "if x { _ = f() } else { () }",
+		"match x { A -> { _ = f()\n() } }":   "match x {\n    A -> { _ = f() }\n  }",
+	} {
+		m, ds := Parse("d.kelp", []byte("g() {\n"+in+"\n}\n"))
+		if len(ds) > 0 {
+			t.Errorf("%q: %s", in, formatDiags(ds))
+			continue
+		}
+		if out, want := checkFormat(t, "d.kelp", m), "g() {\n  "+want+"\n}\n"; out != want {
+			t.Errorf("%q:\ngot:\n%s\nwant:\n%s", in, out, want)
 		}
 	}
 }
