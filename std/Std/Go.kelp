@@ -31,6 +31,29 @@ a nil
 /// nil check of the call it is given.
 Option<a> optional(a call)
 
+// Purity
+
+/// Runs Go code whose result depends only on what it is given and that changes nothing outside: a
+/// promise by its author, for code the compiler cannot prove pure. Only modules of `Std` and `Lib`
+/// may use it. The reason is a string literal that says why the promise holds; `kelp doc` shows
+/// it, and `kelp doc --trusted` lists every use.
+///
+/// The code may fail and do nothing else besides `Go`. Its result holds no Go value and no
+/// function.
+a pure[r](String reason, a fn[Go, r]() action)
+
+// Secrets
+
+/// Runs the action so that what it leaves in memory is erased: its registers and stack when it
+/// ends, and what it allocated when a garbage collection finds that nothing uses it any more. Only
+/// modules of `Std` and `Lib` may use it.
+///
+/// A `String` that is the whole result is copied and is not erased; a key goes out in a Go value
+/// held by an opaque type, and is erased after its last use. Erasing works on Linux on x86-64 and
+/// ARM, where `kelp build` turns it on for a program that uses this; elsewhere the action just
+/// runs.
+a erasing[Go, r](a fn[Go, r]() action)
+
 /// The value of a Go named type as the type it is made from: `Go.underlying(Time.Second)` is an
 /// `Int`. The compiler finds the type.
 b underlying(a value)
@@ -76,6 +99,15 @@ String bytesToString[Go](Bytes bytes)
 
 /// The text as a new Go byte slice in UTF-8.
 Bytes stringToBytes[Go](String text)
+
+/// The number of bytes.
+Prelude.Int bytesLength[Go](Bytes bytes)
+
+/// The byte at a position, `None` when it is out of range. Reading one copies and allocates
+/// nothing.
+Option<Byte> bytesGet[Go](Bytes bytes, Prelude.Int index) {
+  if index >= 0 && index < bytesLength(bytes) { Some(_byteAt(bytes, index)) } else { None }
+}
 
 // Slices
 
@@ -138,6 +170,9 @@ Prelude.Array<a> fixedToArray(Array<a> items)
 /// A fixed-size array of the items. Its size is the one of the Go parameter or field it is given
 /// to; the program stops there when the number of items is another.
 Array<a> arrayToFixed(Prelude.Array<a> items)
+
+// Not checked: the position must be in range.
+Byte _byteAt[Go](Bytes, Prelude.Int)
 
 // Not checked: the position must be in range.
 a _sliceAt[Go](Slice<a>, Prelude.Int)

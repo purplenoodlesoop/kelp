@@ -3,6 +3,7 @@
 import Std.Go
 import go "errors" as Errors
 import go "sort" as Sort
+import go "testing" as Testing
 
 errors[Test, Go]() {
   Test.assertEqual("boom", Go.errorMessage(Errors.New("boom")))
@@ -47,4 +48,31 @@ forEachInOrder[Test, Go]() {
   slice = Go.arrayToSlice([1, 2, 3])
   ((), seen) = runState([], () -> Go.sliceForEach(slice, (n) -> State.update((s) -> s ++ [n])))
   Test.assertEqual([1, 2, 3], seen)
+}
+
+readsBytes[Test, Go]() {
+  bytes = Go.stringToBytes("hé")
+  Test.assertEqual(3, Go.bytesLength(bytes))
+  Test.assertEqual(Some(104), Go.bytesGet(bytes, 0))
+  Test.assertEqual(Some(169), Go.bytesGet(bytes, 2))
+  Test.assertEqual(None, Go.bytesGet(bytes, 3))
+  Test.assertEqual(None, Go.bytesGet(bytes, -1))
+  Test.assertEqual(0, Go.bytesLength(Go.stringToBytes("")))
+  Test.assertEqual(None, Go.bytesGet(Go.stringToBytes(""), 0))
+}
+
+// Code that runs per packet reads a buffer in place.
+readingBytesAllocatesNothing[Test, Go]() {
+  bytes = Go.stringToBytes("0123456789")
+  allocations = Testing.AllocsPerRun(100, () ->
+    if digits(bytes, 0, 0) != 10 { unreachable("the bytes are digits") } else { () }
+  )
+  Test.assertEqual(0.0, allocations)
+}
+
+Int digits[Go](Go.Bytes bytes, Int index, Int count) {
+  match Go.bytesGet(bytes, index) {
+    Some(byte) -> digits(bytes, index + 1, if byte >= 48 { count + 1 } else { count }),
+    None -> count
+  }
 }

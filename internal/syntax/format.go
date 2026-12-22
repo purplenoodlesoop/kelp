@@ -301,8 +301,11 @@ func (f *formatter) decl(d Decl) doc {
 		for i, m := range d.Methods {
 			items[i] = slot{m.Range, func() doc { return f.instanceMethod(m) }}
 		}
-		head := cat(text("instance "), f.qual(d.Class), text("<"), f.typ(d.Type), text(">"), f.reqs(d.Reqs), text(" "))
-		return cat(head, f.members(items, ",", d.Class.Range, endBrace(d.Range)))
+		head := cat(text("instance "), f.qual(d.Class), text("<"), f.typ(d.Type), text(">"), f.reqs(d.Reqs))
+		if d.Derived {
+			return head
+		}
+		return cat(head, text(" "), f.members(items, ",", d.Class.Range, endBrace(d.Range)))
 	}
 	return text("?")
 }

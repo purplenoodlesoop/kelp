@@ -34,10 +34,13 @@ import (
 // and no dependent. A record holds what a check produced that later runs
 // need without the check: the interface, its fingerprint, the module's
 // non-error diagnostics, its tests, and (after an emitting command) the
-// generated files with their hashes. Modules with errors are never
+// generated files with their hashes. The files of a module with derived
+// instances also depend on the bodies of the class's instances for the view
+// types (internal/derive): the record lists the modules these came from with
+// the hashes of their sources. Modules with errors are never
 // recorded, so their diagnostics are recomputed and reported every time.
 
-const cacheFormat = 2
+const cacheFormat = 3
 
 type cacheIndex struct {
 	Format    int                     `json:"format"`
@@ -63,6 +66,9 @@ type cacheRecord struct {
 	// empty when the module has not been emitted.
 	EmitKey string    `json:"emitKey,omitempty"`
 	Files   []genFile `json:"files,omitempty"`
+	// Views maps the modules whose bodies the files depend on to the hash of
+	// their source.
+	Views map[string]string `json:"views,omitempty"`
 }
 
 type testMainRecord struct {

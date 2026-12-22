@@ -72,6 +72,13 @@ maps[Test]() {
   Test.forAll((Map.Map<Int, Int> map) -> Test.assert(Map.length(map) < 2))
 }
 
+generated[Test]() {
+  Test.forAllOf(
+    Test.arrayOf(Test.between(100, 200)),
+    (items) -> Test.assert(Array.length(items) < 3)
+  )
+}
+
 passes[Test]() {
   Test.forAll((Int n) -> Test.assertEqual(n, n))
 }

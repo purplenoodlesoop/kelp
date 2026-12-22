@@ -372,7 +372,9 @@ Further rules:
   fields. `opaque` is written only as `opaque type`, before either form of
   declaration, `opaque type Token = Session(String) | Key(String)`. `opaque` may be combined with a private name, `opaque type
   _Email(String)`; the combination is redundant, since a private type is not
-  visible at all. The fields of an opaque type may mention a private type,
+  visible at all. Nothing is derived for an opaque type unless its module asks
+  for it, `instance Eq<Email>` (section 8, "Opting out"). The fields of an opaque
+  type may mention a private type,
   `opaque type Token(_Secret value)`, since they are not visible either.
 - An alias may name a set of requirements, `type App = [UsersRepository,
   Fail<String>, Go]`, and be used inside requirement brackets:
@@ -870,8 +872,15 @@ part with no instance is a compile error naming the field or variant:
 "no instance Show<fn()>, which the field onClick of Button needs". `Eq`, `Ord`,
 `Hash` and `Show` are ordinary instances of the prelude written this way, and
 the same mechanism must suffice for JSON encoders and decoders, for random
-values in property tests, and for database rows and schemas. Release builds
-specialize derived instances into straight-line code per type.
+values in property tests, and for database rows and schemas.
+
+**Speed.** The compiler writes a derived instance out: what runs compares,
+prints or encodes the fields one after another, as if it had been written by
+hand, in development builds too. A method for which it cannot goes through the
+view at run time, with the same result. That is one that gives a view, or a part
+of one with further fields or variants, to code outside the class's module,
+such as `Functor.map` or `try`. A class author who wants speed therefore hands
+only the fields' own values to such functions.
 
 **JSON.** A variant encodes as `{"Circle": {"radius": 1.0}}`, and an
 unnamed field as its value alone: `Text("hi")` of a type with several variants
@@ -885,7 +894,25 @@ per call (snake case, for instance), and a field's external name (section 4)
 covers the exceptions.
 
 Opting out: `opaque` types are never derived automatically; they have only
-the instances their module writes. The standard library provides `Secret<a>`,
+the instances their module states. When the derived one is right, the module
+says so with an instance without a body:
+
+```
+opaque type Pin(Int)
+
+instance Eq<Pin>
+
+opaque type Box<a>(a value, String label)
+
+instance Eq<Box<a>>[Eq<a>]
+```
+
+It is the instance that the type would have if it were not opaque, with the
+requirements that are written. Only the module that declares the type can state
+it, and it is an error for a type that is not opaque, which has the instance
+already, and for a class that is not derived.
+
+The standard library provides `Secret<a>`,
 an opaque type whose `Show` prints `***` and which has no encoder, so
 serializing a record that holds a secret is a compile error until it is
 handled deliberately.
@@ -1095,6 +1122,8 @@ not depend on map iteration order; and everything it calls is pure.
 - Purity analysis also proves exported package variables read-only by
   checking the whole program, follows function values, and resolves
   interface calls where the concrete type is known.
+- What the analysis cannot prove, a wrapper may declare with
+  `Go.pure(reason, action)`; see "Facts".
 - The optimizer may reorder and deduplicate pure Go calls but never drops one
   or moves it to where it would not have run.
 
@@ -1105,6 +1134,45 @@ its signature, a fact (pure, error-value, nullable, or read-only for a named
 parameter the function does not write to) and a required
 justification, validated against the real package. Kelp ships such a list for
 Go's standard library, validated on every platform the checks run on.
+
+A fact is about one Go member. For code that is pure only as a whole, such as an
+HMAC, where a hash object is made, written to and read, a wrapper uses
+`a Go.pure[r](String reason, a fn[Go, r]() action)`:
+
+```
+String hmac(String key, String message) {
+  Go.pure("the hash object is made and used up here", () -> _hmac(key, message))
+}
+```
+
+It is a promise that the result depends only on what the code is given and that
+nothing outside changes, and the compiler treats the call as any pure call. The
+compiler holds it to what can be checked:
+
+- Only modules of `Std` and `Lib` may use it, so application code relies on a
+  wrapper and never on a promise of its own.
+- The reason is a string literal and not empty. `kelp doc` shows it with every
+  function that rests on it, and `kelp doc --trusted` lists all uses.
+- The code may perform `Go` and `Fail`, and nothing else.
+- The result, and what it fails with, holds no Go value and no function, because Go
+  code could change it later. `Go.Error` is allowed as the error of `Fail`.
+- It is called where it is written; it is not a value.
+- A crash inside is an ordinary crash.
+
+### Secrets
+
+`a Go.erasing[Go, r](a fn[Go, r]() action)` runs an action so that what it leaves in
+memory is erased: registers and stack when it ends, and what it allocated when a
+garbage collection finds it unused. Like `Go.pure` it is for the modules of
+`Std` and `Lib`. It is Go's `runtime/secret`, which works on Linux on x86-64 and
+ARM; `kelp build` turns the experiment on when the program uses `Go.erasing`
+there, and elsewhere the action just runs.
+
+- It requires `Go`, so a random key is never taken for a pure value. Where the
+  code is pure, `Go.pure` around it says so.
+- A key leaves in a Go value that an opaque type holds, and is erased after its
+  last use. A `String` that is the whole result is copied outside and is not
+  erased.
 
 ### Complete coverage
 
@@ -1177,6 +1245,11 @@ declaration states its types. It serializes to a deterministic file so that a la
 per-module build (`kelp compile-module`) can pass interfaces between
 processes. Modules with no dependency between them are checked in parallel.
 
+Generated code depends on the bodies of another module in one case: a derived
+instance is written out from the instances that the class's module has for the
+view types and the functions these call. A change in the class's module rebuilds
+the modules that derive the class, as a change of its interface does.
+
 ### Core IR
 
 Elaboration produces a typed core where type class dictionaries are explicit
@@ -1208,6 +1281,7 @@ kelp bench [--json] [--filter name] [--benchtime t] <file-or-dir>...
 kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API
+kelp doc --trusted [<Module>]                    list the uses of Go.pure
 kelp deps                                        add missing Go modules to go.mod
 kelp compile-module <step> ...                   compile one module, for build systems
 
@@ -1456,8 +1530,6 @@ Approved for now:
 - No GADTs, type families or higher-rank types.
 - No type holes and no type annotation on an expression; a typed binding
   does that.
-- `Time` has no calendar dates or time zones until a rewrite needs them; Go's
-  `time` package serves meanwhile.
 - No local mutable variables or mutable arrays; the compiler's in-place
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
@@ -1528,6 +1600,11 @@ does not appear in the Kelp signature. A task checks for cancellation at every
 effect operation, every Go call, and every loop iteration in code that
 requires `Async`, local functions called where they are written included. Pure
 code is not interrupted.
+
+A function that can wait for something, such as a channel, the clock or
+standard input, requires `Async`, so that it can be cancelled. A Go function
+that waits and takes no context cannot be interrupted: the task ends when that
+function returns, and its scope waits until then.
 
 The cancellation is that of the task that runs the code. So a handler's arm
 runs under the cancellation of the task that performs the operation, and
@@ -1622,8 +1699,8 @@ underneath where the Go function is pure.
   `Set` are written in Kelp on one native array primitive; natives never take
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.
-- `Time` has durations, instants, RFC 3339 text and an effect `Clock`.
-  Calendar dates and time zones are added when the first rewrite needs them; `Random` is an effect
+- `Time` has durations, instants, RFC 3339 text, calendar days (`Date`) with
+  zones of the IANA database, and an effect `Clock`; `Random` is an effect
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a
@@ -1698,6 +1775,25 @@ project. Inside the shell, `kelp build` and `kelp test` are the edit loop, with
 a small cache of their own because a rebuild takes a fraction of a second; they
 find the packages through the shell. `go.mod` stays, since Go's own tools need
 it, and Nix fetches what it names.
+
+- `main` may name several programs, `main = { server = "Server"; ctl = "Ctl";
+  }`. Each is a package, with `<name>-release` beside it; `default` and
+  `release` hold all of them.
+- The result is an ordinary set, so a flake built some other way can take
+  `.packages.<system>` and `.checks.<system>` from it.
+- A package is named by the module path of its `go.mod`. A program and its
+  packages share one set of module names, and a name taken twice is an error
+  that names both. A package does not see the project's modules. The Go modules
+  it requires must be in the project's `go.mod`, and `deps` adds them; its C
+  libraries come along by themselves.
+- `nix run .#deps` is what to run after importing a new Go package: it completes
+  `go.mod` and `go.sum`, and writes `vendor.hash`, the hash Nix needs to fetch
+  the modules. A project with a `vendor` directory needs no hash.
+- `testFiles = { "vectors.json" = ...; }` gives tests files from outside the
+  project, in the directory that the variable `KELP_TEST_FILES` names, in the
+  shell and in the checks alike.
+- `cgoInputs`, and `testFiles` too, may be functions of nixpkgs, `pkgs: [
+  pkgs.zlib ]`.
 
 ### Per-module Nix
 

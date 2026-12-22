@@ -231,7 +231,7 @@ func (c *checker) givesCopies(obj *types.GoObject, args []core.Expr) bool {
 		if con, ok := h.(*types.Con); ok && con.Name == types.GoSlice.Name && len(targs) == 1 {
 			t = targs[0] // S ~[]E, given as an array
 		}
-		if !c.unchanging(t, map[types.QName]bool{}) {
+		if !c.unchanging(t) {
 			return false
 		}
 	}
@@ -245,61 +245,73 @@ func isArray(t types.Type) bool {
 
 // unchanging reports whether values of t hold nothing that Go code could
 // change: no Go value but numbers, and no function.
-func (c *checker) unchanging(t types.Type, seen map[types.QName]bool) bool {
-	all := func(ts []types.Type) bool {
+func (c *checker) unchanging(t types.Type) bool {
+	return c.changeable(t, func(t types.Type) bool {
+		con, ok := t.(*types.Con)
+		return ok && (con.Name == types.GoInt.Name || con.Name == types.GoUInt.Name || con.Name == types.GoComplex.Name)
+	}) == nil
+}
+
+// changeable returns the first part of a value of type t, private fields
+// included, that Go code might change: a Go value, a function, which can hold
+// one, or a value of a type that is not known. It is nil when there is none.
+// Parts that allowed accepts do not count.
+func (c *checker) changeable(t types.Type, allowed func(types.Type) bool) types.Type {
+	seen := map[types.QName]bool{}
+	var part func(types.Type) types.Type
+	first := func(ts []types.Type) types.Type {
 		for _, t := range ts {
-			if !c.unchanging(t, seen) {
-				return false
+			if p := part(t); p != nil {
+				return p
 			}
 		}
-		return true
+		return nil
 	}
-	switch t := types.Zonk(t).(type) {
-	case *types.Tuple:
-		return all(t.Elems)
-	case *types.Record:
-		for _, f := range t.Fields {
-			if !c.unchanging(f.Type, seen) {
-				return false
-			}
+	part = func(t types.Type) types.Type {
+		t = types.Zonk(t)
+		if allowed(t) {
+			return nil
 		}
-		return true
-	case *types.Con, *types.App:
-		h, args := types.Spine(t)
-		con, ok := h.(*types.Con)
-		if !ok || !all(args) {
-			return false
-		}
-		if con.Name.Module == types.GoModule {
-			return con.Name == types.GoInt.Name || con.Name == types.GoUInt.Name || con.Name == types.GoComplex.Name
-		}
-		if isGoOpaque(con) {
-			return false
-		}
-		if seen[con.Name] {
-			return true
-		}
-		seen[con.Name] = true
-		d := c.dataByQ[con.Name]
-		if d == nil {
-			return false
-		}
-		for _, ct := range d.Ctors {
-			for _, f := range ct.Fields {
-				if v, isVar := types.Resolve(f).(*types.Var); isVar && v != nil {
-					continue // an argument, checked above
-				}
-				if len(types.FreeVars(f)) == 0 && !c.unchanging(f, seen) {
-					return false
-				}
-				if len(types.FreeVars(f)) > 0 && !c.unchanging(types.Subst(f, unitVars(f)), seen) {
-					return false
+		switch t := t.(type) {
+		case *types.Tuple:
+			return first(t.Elems)
+		case *types.Record:
+			for _, f := range t.Fields {
+				if p := part(f.Type); p != nil {
+					return p
 				}
 			}
+			return nil
+		case *types.Con, *types.App:
+			h, args := types.Spine(t)
+			con, ok := h.(*types.Con)
+			if !ok || isGoOpaque(con) {
+				return t
+			}
+			if p := first(args); p != nil {
+				return p
+			}
+			if seen[con.Name] {
+				return nil
+			}
+			seen[con.Name] = true
+			d := c.dataByQ[con.Name]
+			if d == nil {
+				return t
+			}
+			for _, ct := range d.Ctors {
+				for _, f := range ct.Fields {
+					// The arguments were looked at above.
+					if p := part(types.Subst(f, unitVars(f))); p != nil {
+						return p
+					}
+				}
+			}
+			return nil
 		}
-		return true
+		return t
 	}
-	return false
+	return part(t)
 }
 
 // unitVars maps the variables of a type to ().

@@ -32,6 +32,9 @@ type derivedInst struct {
 	paths []string
 	busy  bool
 	fail  *deriveFail
+	// stated is set for an instance that is declared, whose requirements are
+	// fixed.
+	stated bool
 }
 
 const theTuple = "the tuple"
@@ -82,7 +85,10 @@ type viewProduct struct {
 
 // derivable returns the shape of a type that has a view. why explains a
 // type that could be expected to have one.
-func (c *checker) derivable(t types.Type) (s *viewShape, why string) {
+func (c *checker) derivable(t types.Type) (s *viewShape, why string) { return c.shapeOf(t, false) }
+
+// shapeOf is derivable, also for an opaque type when inside is set.
+func (c *checker) shapeOf(t types.Type, inside bool) (s *viewShape, why string) {
 	name := func(i int) string { return types.VarName(types.KStar, i) }
 	fresh := func(i int) *types.Var {
 		v := &types.Var{Name: name(i), Kind: types.KStar}
@@ -134,7 +140,7 @@ func (c *checker) derivable(t types.Type) (s *viewShape, why string) {
 	if d == nil || d.Builtin || len(args) != len(d.Params) || isViewType(con.Name) {
 		return nil, ""
 	}
-	if d.Opaque {
+	if d.Opaque && !inside {
 		return nil, fmt.Sprintf("%s is opaque, so nothing is derived for it; only its module can write an instance", c.qualify(d.Name))
 	}
 	s = &viewShape{head: d.Name, data: d, variants: len(d.Ctors) > 1, label: types.Label{Name: d.Name.Name}}
@@ -239,40 +245,64 @@ func (c *checker) viewType(s *viewShape) types.Type {
 	return c.viewCon(types.ViewVariants, types.LabelCon(s.label), cases)
 }
 
+// canDerive reports whether a class takes part in derivation; why explains
+// it when that could be expected.
+func (c *checker) canDerive(cl *types.ClassInfo) (why string, ok bool) {
+	if cl == nil || types.ResolveKind(cl.Param.Kind) != types.Kind(types.KStar) || c.dataByQ[types.ViewRecord] == nil {
+		return "", false
+	}
+	_, records := c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewRecord}]
+	_, variants := c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewVariants}]
+	if !records && !variants {
+		return "", false
+	}
+	if m := c.effectOfParam(cl); m != "" {
+		return fmt.Sprintf("%s is not derived, because its method %s has an effect that mentions the type itself", c.qualify(cl.Name), m), false
+	}
+	return "", true
+}
+
+// unfit says why a class that takes part in derivation is not derived for a
+// type of this shape, "" when it is.
+func (c *checker) unfit(cl *types.ClassInfo, s *viewShape) string {
+	if s.variants && c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewVariants}] == nil {
+		return fmt.Sprintf("%s is derived for types with one variant only", c.qualify(cl.Name))
+	}
+	if !s.variants && c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewRecord}] == nil {
+		return fmt.Sprintf("%s is derived for types with several variants only", c.qualify(cl.Name))
+	}
+	return ""
+}
+
+// shared returns the shape that all classes derived for a type use.
+func (c *checker) shared(s *viewShape) *viewShape {
+	head := s.head.String()
+	if known := c.shapes[head]; known != nil {
+		return known
+	}
+	c.shapes[head] = s
+	s.view = c.viewType(s)
+	return s
+}
+
 // derive returns the derived instance of a class for the type t, which has
 // no written one: nil with an empty reason when the class or the type takes
 // no part in derivation.
 func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) {
 	c := s.c
 	cl := c.classByQ[class]
-	if cl == nil || types.ResolveKind(cl.Param.Kind) != types.Kind(types.KStar) || c.dataByQ[types.ViewRecord] == nil {
-		return nil, ""
-	}
-	_, records := c.instances[types.InstanceID{Class: class, Head: types.ViewRecord}]
-	_, variants := c.instances[types.InstanceID{Class: class, Head: types.ViewVariants}]
-	if !records && !variants {
-		return nil, ""
-	}
-	if m := c.effectOfParam(cl); m != "" {
-		return nil, fmt.Sprintf("%s is not derived, because its method %s has an effect that mentions the type itself", c.qualify(class), m)
+	if why, ok := c.canDerive(cl); !ok {
+		return nil, why
 	}
 	shape, why := c.derivable(t)
 	if shape == nil {
 		return nil, why
 	}
-	if shape.variants && !variants {
-		return nil, fmt.Sprintf("%s is derived for types with one variant only", c.qualify(class))
+	if why := c.unfit(cl, shape); why != "" {
+		return nil, why
 	}
-	if !shape.variants && !records {
-		return nil, fmt.Sprintf("%s is derived for types with several variants only", c.qualify(class))
-	}
+	shape = c.shared(shape)
 	head := shape.head.String()
-	if known := c.shapes[head]; known != nil {
-		shape = known
-	} else {
-		c.shapes[head] = shape
-		shape.view = c.viewType(shape)
-	}
 	key := class.String() + "@" + head
 	if d := c.derived[key]; d != nil {
 		return d, ""
@@ -312,10 +342,7 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 		c.deriving = nil
 	}
 	if d.fail == nil {
-		if shape.to == nil {
-			shape.to, shape.from = c.viewFuncs(shape, shape.view, s.span)
-		}
-		d.core.Derived.To, d.core.Derived.From = shape.to, shape.from
+		d.core.Derived.To, d.core.Derived.From = c.viewFuncs(shape, s.span)
 	}
 	return d, ""
 }
@@ -393,6 +420,73 @@ func (c *checker) effectOfParam(cl *types.ClassInfo) string {
 }
 
 func mentionsVar(t types.Type, v *types.Var) bool { return slices.Contains(types.FreeVars(t), v) }
+
+// declareDerived prepares an instance without a body, "instance Eq<Pin>":
+// the one derived from the structure of an opaque type of this module, which
+// has no instances but those that the module states.
+func (c *checker) declareDerived(li *localInstance) {
+	info, at := li.info, li.decl.Type.Span()
+	name := c.qualify(li.class.Name) + "<" + c.show(info.Type)[0] + ">"
+	d := c.dataByQ[info.ID.Head]
+	if d == nil || d.Builtin || d.Name.Module != c.name {
+		dg := diag.Errorf(CodeNotDerived, at, "the instance %s needs a body", name)
+		if d != nil && !d.Builtin {
+			dg = dg.WithNote("without one it is derived from the structure of an opaque type, which only the type's module %s can ask for", d.Name.Module)
+		} else {
+			dg = dg.WithNote("an instance without a body is derived from the structure of an opaque type declared in this module")
+		}
+		c.add(dg)
+		return
+	}
+	why, ok := c.canDerive(li.class)
+	shape, _ := c.shapeOf(info.Type, true)
+	if ok && shape != nil {
+		why = c.unfit(li.class, shape)
+	}
+	if !ok || shape == nil || why != "" {
+		dg := diag.Errorf(CodeNotDerived, at, "the instance %s needs a body: %s is not derived", name, c.qualify(li.class.Name))
+		if why == "" {
+			why = "a class is derived when it has instances for Record and Variants, the views of a type"
+		}
+		c.add(dg.WithNote("%s", why))
+		return
+	}
+	if !d.Opaque {
+		c.add(diag.Errorf(CodeNotDerived, li.decl.Span(), "%s is not opaque, so it has the instance %s without this line", c.qualify(d.Name), name).
+			WithNote("every type that is not opaque has the instances that can be derived from its parts").
+			WithFix("remove it", diag.TextEdit{Span: li.decl.Span(), NewText: ""}))
+		return
+	}
+	li.shape = c.shared(shape)
+	// The variables become those of the shape.
+	sub := map[*types.Var]types.Type{}
+	matchArgs(info.Type, li.shape.typ, sub)
+	info.Vars, info.Type, info.Context = li.shape.vars, li.shape.typ, types.SubstConstraints(info.Context, sub)
+	types.SortConstraints(info.Context)
+}
+
+// deriveStated completes an instance without a body: it is derived as others
+// are, but its requirements are those that are written.
+func (c *checker) deriveStated(li *localInstance, out *core.Instance, gs []given) {
+	at := li.decl.Type.Span()
+	k := types.Constraint{Class: li.class.Name, Type: li.shape.view}
+	in := &solver{c: c, gs: gs, span: at, into: &derivedInst{info: li.info, core: out, stated: true}, path: []string{li.shape.label.Name}}
+	if li.shape.variants {
+		in.path = []string{li.info.ID.Head.Name}
+	}
+	dict := in.entail(k, k, 0)
+	if in.why != nil {
+		own := types.Constraint{Class: li.class.Name, Type: li.info.Type}
+		(&solver{c: c, span: at}).noInstanceBecause(own, own.Type, own, in.why)
+		return
+	}
+	out.Derived = &core.Derived{View: li.shape.view, Dict: dict}
+	out.Derived.To, out.Derived.From = c.viewFuncs(li.shape, at)
+	for _, m := range li.class.Methods {
+		out.Methods = append(out.Methods, &core.MethodImpl{Name: m.Name, Index: m.Index, Span: li.decl.Span(), Viewed: true})
+	}
+	c.finishDerived(out)
+}
 
 // settle completes a group: every use of an instance gets a dictionary for
 // each of its requirements, which can add requirements to the instance the
@@ -505,9 +599,12 @@ func (c *checker) known(t types.Type, l types.Label, span diag.Span) core.Dict {
 // Conversions
 
 // viewFuncs builds the functions between a type and its view.
-func (c *checker) viewFuncs(s *viewShape, view types.Type, span diag.Span) (to, from *core.Lambda) {
-	b := &viewBuilder{c: c, s: s, view: view, span: span}
-	return b.to(), b.from()
+func (c *checker) viewFuncs(s *viewShape, span diag.Span) (to, from *core.Lambda) {
+	if s.to == nil {
+		b := &viewBuilder{c: c, s: s, view: s.view, span: span}
+		s.to, s.from = b.to(), b.from()
+	}
+	return s.to, s.from
 }
 
 type viewBuilder struct {

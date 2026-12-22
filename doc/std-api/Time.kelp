@@ -1,4 +1,5 @@
-/// Durations, instants and the current time: `import Std.Time (Clock)`, then `Clock.now()`.
+/// Durations, instants, calendar days and the current time: `import Std.Time (Clock)`, then
+/// `Clock.now()`.
 
 /// A length of time, to the nanosecond. It may be negative, and prints like `1m30s`.
 opaque type Duration(Int nanoseconds)
@@ -6,6 +7,12 @@ opaque type Duration(Int nanoseconds)
 /// A point in time, the same everywhere on Earth, to the nanosecond. It prints as `format` writes
 /// it.
 opaque type Instant(Int seconds, Int nanoseconds)
+
+/// A day of the Gregorian calendar, with no time of day and no zone. It prints as `2026-12-22`.
+opaque type Date(Int days)
+
+/// Where a day begins and ends.
+opaque type Zone(String name)
 
 /// Reading the time. `runClock` gives the real time; a test handles it with an arm,
 /// `Clock.now() -> noon`.
@@ -37,18 +44,53 @@ Duration elapsed(Instant start, Instant end)
 Instant add(Instant instant, Duration duration)
 
 /// Reads a time like `2026-12-22T16:30:00Z` or `2026-12-22T18:30:00.5+02:00` (RFC 3339), `None` for
-/// anything else.
+/// anything else. A leap second (`:60`) is `None` too, digits of a fraction after the ninth are
+/// dropped, and `t` and `z` may be small.
 Option<Instant> parse(String text)
 
 /// The instant in UTC, like `2026-12-22T16:30:00Z` (RFC 3339), with a fraction only when there is
-/// one.
+/// one. A year outside 0000 to 9999 is written all the same, and `parse` does not read it.
 String format(Instant instant)
 
 /// The instant this many seconds after the start of 1970 in UTC, as many services send it.
 Instant fromUnix(Int seconds)
 
-/// The whole seconds since the start of 1970 in UTC, negative before it.
+/// The whole seconds since the start of 1970 in UTC, negative before it. A part of a second is
+/// rounded down, so half a second before 1970 is -1.
 Int toUnix(Instant instant)
+
+/// Reads `2026-12-22`, `None` for anything else, a day that does not exist included.
+Option<Date> parseDate(String text)
+
+/// The day as `2026-12-22`.
+String formatDate(Date date)
+
+/// The number of days from the start to the end, negative when the end is earlier.
+Int daysBetween(Date start, Date end)
+
+/// The day this many days later, or earlier for a negative number.
+Date addDays(Date date, Int days)
+
+/// Coordinated universal time.
+Zone utc
+
+/// The zone with a name of the IANA database, like `Europe/Kyiv`, `None` for an unknown one. The
+/// database is the machine's, and one compiled into the program where the machine has none.
+Option<Zone> zone(String name)
+
+/// The zone this machine is set to.
+Zone localZone[Go]()
+
+/// The day it is at the instant in the zone.
+Date dateIn(Instant instant, Zone zone)
+
+/// The instant at which clocks in the zone show that time on that day, `None` for an hour or minute
+/// that no clock shows. A time that daylight saving skips is moved forward by the length of the
+/// gap, and of a time it repeats this is the first.
+Option<Instant> at(Date date, Int hour, Int minute, Zone zone)
+
+/// The day it is now in the zone.
+Date today[Clock](Zone zone)
 
 // Instances.
 //
@@ -60,3 +102,7 @@ Int toUnix(Instant instant)
 // instance Ord<Instant>
 // instance Show<Instant>
 // instance Hash<Instant>
+// instance Eq<Date>
+// instance Ord<Date>
+// instance Show<Date>
+// instance Hash<Date>

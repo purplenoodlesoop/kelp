@@ -11,6 +11,10 @@ func N_Std_Go_errorMessage(e error) string { return Text(e.Error()) }
 func N_Std_Go_ptr[A any](v A) *A   { return &v }
 func N_Std_Go_deref[A any](p *A) A { return checked(*p) }
 
+// N_Std_Go_pure only runs the action: the reason is for the compiler and for
+// people.
+func N_Std_Go_pure[A any](ctx *Ctx, _ string, action func(*Ctx) A) A { return action(ctx) }
+
 func N_Std_Go_fromInt(v int64) int { return int(v) }
 func N_Std_Go_toInt(v int) int64   { return int64(v) }
 
@@ -60,6 +64,8 @@ func N_Std_Go_stringToBytes(s string) []byte { return []byte(s) }
 func N_Std_Go_arrayToSlice[A any](xs []A) []A { return append([]A{}, xs...) }
 func N_Std_Go_sliceToArray[A any](xs []A) []A { return checkedItems(append([]A{}, xs...)) }
 
+func N_Std_Go_bytesLength(b []byte) int64         { return int64(len(b)) }
+func N_Std_Go__byteAt(b []byte, i int64) uint8    { return b[i] }
 func N_Std_Go_sliceLength[A any](xs []A) int64    { return int64(len(xs)) }
 func N_Std_Go__sliceAt[A any](xs []A, i int64) A  { return checked(xs[i]) }
 func N_Std_Go_sliceAppend[A any](xs []A, x A) []A { return append(xs, x) }

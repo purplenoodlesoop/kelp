@@ -7,6 +7,7 @@ package emit
 import (
 	"bufio"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"syscall"
@@ -170,6 +171,55 @@ main[Go, Async]() {
 			r := run(t, buildWith(t, dir, entryPkg, false))
 			if r.code != 1 || !strings.HasPrefix(r.stderr, c.stderr) || !c.stack && r.stderr != c.stderr || c.stack && !strings.Contains(r.stderr, "help.Panic") {
 				t.Errorf("status %d, stderr %q", r.code, r.stderr)
+			}
+		})
+	}
+}
+
+// Every program here waits in a way that an interrupt has to end, and holds a
+// temporary folder that the cleanup removes.
+func TestSignalWhileWaiting(t *testing.T) {
+	for name, wait := range map[string]string{
+		"input": "match Process.readLine() { Some(line) -> Process.print(line), None -> Process.print(\"end\") }",
+		"rest":  "Process.print(Process.readAll())",
+		"tasks": "{\n    _ = Task.all([1, 2, 3], 2, (_) -> Process.readLine())\n    ()\n  }",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := mainProgram(t, `
+import Std.File
+import Std.Process
+import Std.Task
+
+main[Go, Async]() {
+  result = try(() -> File.temporary((folder) -> {
+    File.write(folder ++ "/file", "text")
+    Process.print(folder)
+    Process.print("ready")
+    `+wait+`
+  }))
+  Process.print(match result { Ok(_) -> "done", Err(error) -> File.errorMessage(error) })
+}
+`)
+			cmd := exec.Command(buildWith(t, dir, entryPkg, false))
+			in, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer in.Close()
+			r, seen := startProgram(t, cmd, "ready")
+			folder, _, _ := strings.Cut(seen.String(), "\n")
+			if _, err := os.Stat(folder); err != nil {
+				t.Fatal(err)
+			}
+			cmd.Process.Signal(syscall.SIGINT)
+			rest, _ := io.ReadAll(r)
+			cmd.Wait()
+			if _, err := os.Stat(folder); !os.IsNotExist(err) {
+				t.Errorf("the folder is still there: %v", err)
+			}
+			if len(rest) != 0 || cmd.ProcessState.ExitCode() != 130 {
+				t.Errorf("status %d, output %q", cmd.ProcessState.ExitCode(), rest)
 			}
 		})
 	}

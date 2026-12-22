@@ -6,6 +6,7 @@ package emit
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -15,6 +16,7 @@ import (
 
 	"kelp/internal/check"
 	"kelp/internal/core"
+	"kelp/internal/derive"
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
 	"kelp/internal/iface"
@@ -27,6 +29,7 @@ var (
 	stdAll   []*stdlist.Module // in dependency order
 	stdIface map[string]*iface.Interface
 	stdCore  map[string]*core.Module
+	stdViews map[string]func() *core.Module // check.Views of the module
 	stdErr   string
 )
 
@@ -35,6 +38,7 @@ func loadStd() {
 	stdOnce.Do(func() {
 		stdIface = map[string]*iface.Interface{}
 		stdCore = map[string]*core.Module{}
+		stdViews = map[string]func() *core.Module{}
 		all, err := stdlist.Load()
 		if err != nil {
 			stdErr = err.Error()
@@ -61,6 +65,7 @@ func loadStd() {
 			}
 			stdIface[mod] = res.Interface
 			stdCore[mod] = res.Core
+			stdViews[mod] = func() *core.Module { return check.Views(cfg, std.AST) }
 		}
 	})
 }
@@ -107,6 +112,29 @@ func compileKelp(t testing.TB, files map[string]string) []*core.Module {
 // compileKelpWith is compileKelp with a given Go importer.
 func compileKelpWith(t testing.TB, files map[string]string, imp goimport.Importer) []*core.Module {
 	t.Helper()
+	mods, _ := compileViews(t, files, imp)
+	return expand(mods)
+}
+
+// expand writes the derived instances out, as the driver does.
+func expand(mods []*core.Module) []*core.Module {
+	byName := map[string]*core.Module{}
+	for _, m := range mods {
+		byName[m.Name] = m
+	}
+	out := make([]*core.Module, len(mods))
+	for i, m := range mods {
+		out[i], _ = derive.Expand(m, func(name string) *core.Module { return byName[name] })
+	}
+	return out
+}
+
+// compileViews is compileKelpWith with derived instances that go through the
+// views of the types.
+//
+// It also returns check.Views of every module.
+func compileViews(t testing.TB, files map[string]string, imp goimport.Importer) ([]*core.Module, map[string]func() *core.Module) {
+	t.Helper()
 	loadStd()
 	if stdErr != "" {
 		t.Fatalf("standard library: %s", stdErr)
@@ -145,6 +173,7 @@ func compileKelpWith(t testing.TB, files map[string]string, imp goimport.Importe
 		ifaces[k] = v
 	}
 	var out []*core.Module
+	views := maps.Clone(stdViews)
 	for _, m := range stdlist.Closure(stdAll, stdPaths) {
 		out = append(out, stdCore[m.Name])
 	}
@@ -162,12 +191,14 @@ func compileKelpWith(t testing.TB, files map[string]string, imp goimport.Importe
 		for k, v := range ifaces {
 			cdeps[k] = v
 		}
-		res, ds := check.Check(&check.Config{Module: mod, Deps: cdeps, Go: imp, Entry: mod == "Main"}, parsed[mod])
+		cfg := &check.Config{Module: mod, Deps: cdeps, Go: imp, Entry: mod == "Main"}
+		res, ds := check.Check(cfg, parsed[mod])
 		if errs := errorsOnly(ds); len(errs) > 0 {
 			t.Fatalf("%s", render(errs))
 		}
 		ifaces[mod] = res.Interface
 		out = append(out, res.Core)
+		views[mod] = func() *core.Module { return check.Views(cfg, parsed[mod]) }
 	}
 	var mods []string
 	for mod := range files {
@@ -177,7 +208,7 @@ func compileKelpWith(t testing.TB, files map[string]string, imp goimport.Importe
 	for _, mod := range mods {
 		visit(mod)
 	}
-	return out
+	return out, views
 }
 
 func render(ds []diag.Diagnostic) string {

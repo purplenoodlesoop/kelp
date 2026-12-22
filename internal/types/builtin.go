@@ -141,6 +141,13 @@ var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo
 // one of what they are given.
 var GoWrites = map[string]bool{"sliceSet": true, "sliceAppend": true, "arrayToSlice": true, "arrayToMap": true, "mapSet": true, "mapRemove": true, "ptr": true}
 
+// GoPure is Go.pure, which declares Go code pure. The checker holds each call
+// to its rules (doc/decisions-check.md, "Go values").
+var GoPure = stdGo("pure")
+
+// GoErasing is Go.erasing, for wrappers only too.
+var GoErasing = stdGo("erasing")
+
 // Operation indices of the Fail and State effects, fixed by their
 // declaration order in std/Std/Prelude.kelp.
 const (

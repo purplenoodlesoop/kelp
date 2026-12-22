@@ -1,0 +1,93 @@
+{
+  "command": "check",
+  "lib": "lib",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 12,
+        "col": 11,
+        "message": "the reason given to Go.pure must be written here, as a string that is not empty"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 16,
+        "col": 11,
+        "message": "the reason given to Go.pure must be written here, as a string that is not empty"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 20,
+        "col": 3,
+        "message": "the code given to Go.pure gives a Go value of type Go.Bytes"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 24,
+        "col": 12,
+        "message": "the code given to Go.pure gives a Go value of type Go.Int"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 28,
+        "col": 3,
+        "message": "the code given to Go.pure gives a function, which can hold Go values"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 35,
+        "col": 3,
+        "message": "the code given to Go.pure gives a value of any type a, which can be a Go type"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 39,
+        "col": 3,
+        "message": "the code given to Go.pure performs State\u003cInt\u003e, so it is not pure"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 46,
+        "col": 3,
+        "message": "the code given to Go.pure performs whatever r stands for, so it may not be pure"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 50,
+        "col": 3,
+        "message": "the code given to Go.pure fails with a Go value of type Go.Bytes"
+      },
+      {
+        "code": "E0517",
+        "file": "$lib/Lib/Bad.kelp",
+        "line": 56,
+        "col": 9,
+        "message": "Go.pure must be called where it is written, with its reason"
+      },
+      {
+        "code": "E0517",
+        "file": "Main.kelp",
+        "line": 6,
+        "col": 3,
+        "message": "Go.pure can be used only in the modules of Std and Lib"
+      },
+      {
+        "code": "E0517",
+        "file": "Main.kelp",
+        "line": 14,
+        "col": 3,
+        "message": "Go.erasing can be used only in the modules of Std and Lib"
+      }
+    ]
+  }
+}

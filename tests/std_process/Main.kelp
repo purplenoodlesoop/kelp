@@ -2,9 +2,10 @@
 
 import Std.Process
 
-main[Go]() {
-  Foldable.forEach(Process.arguments(), (argument) ->
-    Process.print("argument " ++ Show.show(argument))
+main[Go, Async]() {
+  Foldable.forEach(
+    Process.arguments(),
+    (argument) -> Process.print("argument " ++ Show.show(argument))
   )
   variable("KELP_GREETING")
   variable("KELP_EMPTY")
@@ -31,6 +32,6 @@ variable[Go](String name) {
   Process.print(name ++ " " ++ Show.show(Process.variable(name)))
 }
 
-line[Go]() {
+line[Go, Async]() {
   Process.print("line " ++ Show.show(Process.readLine()))
 }

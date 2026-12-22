@@ -1,0 +1,30 @@
+// What a wrapper declares pure with Go.pure is pure for those who use it.
+
+import Lib.Digest
+
+macs[Test]() {
+  Test.assertEqual(
+    "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
+    Digest.mac("key", "The quick brown fox jumps over the lazy dog")
+  )
+}
+
+failsWithTheWrappersError[Test]() {
+  Test.assertEqual("kelp", decoded("6b656c70"))
+  Test.assertEqual("bad zz", decoded("zz"))
+}
+
+failsWithGosError[Test]() {
+  text = match Digest.unhexRaw("zz") {
+    Fail.raise(message) -> abort message,
+    else text -> text
+  }
+  Test.assertEqual("encoding/hex: invalid byte: U+007A 'z'", text)
+}
+
+String decoded(String digits) {
+  match Digest.unhex(digits) {
+    Fail.raise(Digest.BadHex(text = bad)) -> abort "bad " ++ bad,
+    else text -> text
+  }
+}
