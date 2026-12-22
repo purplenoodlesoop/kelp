@@ -117,7 +117,7 @@ a serve[Go, Async, Fail<HttpError>, r](
   a fn[Go, Async, Fail<HttpError>, r](Endpoint) action
 ) {
   inProgress = Sync.WaitGroup()
-  server = _server(limits, _counted(inProgress, _mux(limits, routes)))
+  server = _server(limits, _mux(limits, inProgress, routes))
   using(
     () -> _listen(endpoint),
     _close,
@@ -132,7 +132,7 @@ a serve[Go, Async, Fail<HttpError>, r](
 /// What the routes answer to a request, without a network. For tests.
 Response respond[Go, Async, Fail<HttpError>, r](Array<Route<r>> routes, Request request) {
   recorder = Httptest.NewRecorder()
-  _mux(defaults, routes).ServeHTTP(recorder, _failing(() -> _outgoing(request)))
+  _mux(defaults, Sync.WaitGroup(), routes).ServeHTTP(recorder, _failing(() -> _outgoing(request)))
   Response(
     status = recorder.Code,
     headers = _headers(recorder.Header()),
@@ -179,7 +179,7 @@ String errorMessage(HttpError error) {
 
 // The server
 
-Go.Ptr<GoHttp.Server> _server[Go](Limits limits, GoHttp.HandlerFunc handler) {
+Go.Ptr<GoHttp.Server> _server[Go](Limits limits, Go.Ptr<GoHttp.ServeMux> handler) {
   answer = _goDuration(limits.answer)
   GoHttp.Server(
     Handler = handler,
@@ -234,35 +234,39 @@ _stop[Go, Async](Go.Ptr<GoHttp.Server> server, Duration grace, Go.Ptr<Sync.WaitG
   inProgress.Wait()
 }
 
-GoHttp.HandlerFunc _counted[Go](Go.Ptr<Sync.WaitGroup> inProgress, Go.Ptr<GoHttp.ServeMux> mux) {
-  GoHttp.HandlerFunc((writer, request) ->
-    using(() -> inProgress.Add(1), (_) -> inProgress.Done(), (_) -> mux.ServeHTTP(writer, request))
-  )
-}
-
-Go.Ptr<GoHttp.ServeMux> _mux[Go, r](Limits limits, Array<Route<r>> routes) {
+Go.Ptr<GoHttp.ServeMux> _mux[Go, r](
+  Limits limits,
+  Go.Ptr<Sync.WaitGroup> inProgress,
+  Array<Route<r>> routes
+) {
   mux = GoHttp.NewServeMux()
   Foldable.forEach(routes, (route) -> {
     names = _namesIn(route.path)
-    mux.HandleFunc("${_nameOf(route.method)} ${route.path}", (writer, request) -> Task.withContext(
-      request.Context(),
-      () -> {
-        response = match try(() -> _read(limits, writer, request)) {
-          Ok(incoming) -> {
-            parameters = Functor.map(names, (name) -> (name, request.PathValue(name)))
-            _answered(
-              limits,
-              route,
-              Call(request = incoming, parameters = Map.fromArray(parameters))
-            )
-          },
-          Err(refusal) -> refusal
-        }
-        _write(writer, response)
-      }
+    mux.HandleFunc("${_nameOf(route.method)} ${route.path}", (writer, request) -> using(
+      () -> inProgress.Add(1),
+      (_) -> inProgress.Done(),
+      (_) -> Task.withContext(request.Context(), () ->
+        _write(writer, _responseTo(limits, route, names, writer, request))
+      )
     ))
   })
   mux
+}
+
+Response _responseTo[Go, Async, r](
+  Limits limits,
+  Route<r> route,
+  Array<String> names,
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.Request> request
+) {
+  match try(() -> _read(limits, writer, request)) {
+    Ok(incoming) -> {
+      parameters = Functor.map(names, (name) -> (name, request.PathValue(name)))
+      _answered(limits, route, Call(request = incoming, parameters = Map.fromArray(parameters)))
+    },
+    Err(refusal) -> refusal
+  }
 }
 
 // `/sites/{id}/checks` has the name `id`.
