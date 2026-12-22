@@ -163,6 +163,46 @@ instance Arbitrary<Int32> {
   shrink(value) { _shrinkInt32(value) }
 }
 
+instance Arbitrary<Int8> {
+  generator() { Generator(run = (seed, size) -> _int8(seed, size)) },
+  shrink(value) { _shrinkInt8(value) }
+}
+
+instance Arbitrary<Int16> {
+  generator() { Generator(run = (seed, size) -> _int16(seed, size)) },
+  shrink(value) { _shrinkInt16(value) }
+}
+
+instance Arbitrary<UInt8> {
+  generator() { Generator(run = (seed, size) -> _uint8(seed, size)) },
+  shrink(value) { _shrinkUInt8(value) }
+}
+
+instance Arbitrary<UInt16> {
+  generator() { Generator(run = (seed, size) -> _uint16(seed, size)) },
+  shrink(value) { _shrinkUInt16(value) }
+}
+
+instance Arbitrary<UInt32> {
+  generator() { Generator(run = (seed, size) -> _uint32(seed, size)) },
+  shrink(value) { _shrinkUInt32(value) }
+}
+
+instance Arbitrary<UInt64> {
+  generator() { Generator(run = (seed, size) -> _uint64(seed, size)) },
+  shrink(value) { _shrinkUInt64(value) }
+}
+
+instance Arbitrary<Float32> {
+  generator() { Generator(run = (seed, size) -> _float32(seed, size)) },
+  shrink(value) { _shrinkFloat32(value) }
+}
+
+instance Arbitrary<Char> {
+  generator() { Generator(run = (seed, size) -> _char(seed, size)) },
+  shrink(value) { _shrinkChar(value) }
+}
+
 instance Arbitrary<Float> {
   generator() { Generator(run = (seed, size) -> _float(seed, size)) },
   shrink(value) { _shrinkFloat(value) }
@@ -364,6 +404,38 @@ Int _int(Int seed, Int size)
 Int32 _int32(Int seed, Int size)
 
 Float _float(Int seed, Int size)
+
+Int8 _int8(Int seed, Int size)
+
+Array<Int8> _shrinkInt8(Int8)
+
+Int16 _int16(Int seed, Int size)
+
+Array<Int16> _shrinkInt16(Int16)
+
+UInt8 _uint8(Int seed, Int size)
+
+Array<UInt8> _shrinkUInt8(UInt8)
+
+UInt16 _uint16(Int seed, Int size)
+
+Array<UInt16> _shrinkUInt16(UInt16)
+
+UInt32 _uint32(Int seed, Int size)
+
+Array<UInt32> _shrinkUInt32(UInt32)
+
+UInt64 _uint64(Int seed, Int size)
+
+Array<UInt64> _shrinkUInt64(UInt64)
+
+Float32 _float32(Int seed, Int size)
+
+Array<Float32> _shrinkFloat32(Float32)
+
+Char _char(Int seed, Int size)
+
+Array<Char> _shrinkChar(Char)
 
 String _string(Int seed, Int size)
 

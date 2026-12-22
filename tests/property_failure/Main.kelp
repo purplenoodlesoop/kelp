@@ -39,6 +39,14 @@ functions[Test]() {
   Test.forAll((Int fn(Int) change) -> Test.assert(change(0) < 5))
 }
 
+unsigned[Test]() {
+  Test.forAll((UInt8 n) -> Test.assert(n < 10))
+}
+
+characters[Test]() {
+  Test.forAll((Char c) -> Test.assertEqual('a', c))
+}
+
 counted[Test]() {
   Test.forAllWith(1000, (Int n) -> Test.assert(n < 90))
 }

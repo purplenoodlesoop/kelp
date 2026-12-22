@@ -73,10 +73,26 @@
       },
       {
         "module": "Main",
-        "test": "counted",
+        "test": "unsigned",
         "pure": true,
         "status": "fail",
         "line": 43,
+        "message": "assertion failed\nproperty failed for the input: 10\nafter 15 cases and 0 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "characters",
+        "pure": true,
+        "status": "fail",
+        "line": 47,
+        "message": "assertEqual failed\n  expected: 'a'\n  actual:   ' '\nproperty failed for the input: ' '\nafter 1 case and 0 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "counted",
+        "pure": true,
+        "status": "fail",
+        "line": 51,
         "message": "assertion failed\nproperty failed for the input: 90\nafter 40 cases and 58 shrinking steps; replay with --seed 42"
       },
       {

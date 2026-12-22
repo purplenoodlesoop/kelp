@@ -135,3 +135,16 @@ generatedFunctionsVary[Test]() {
   Array<Int fn(Int)> functions = tried(100)
   Test.assert(Foldable.any(functions, (change) -> change(1) != change(2)))
 }
+
+// Every number type and Char have an instance.
+otherNumbers[Test]() {
+  Test.forAll(((Int8, Int16, UInt8) value) -> Test.assertEqual(value, value))
+  Test.forAll(((UInt16, UInt32, UInt64) value) -> Test.assertEqual(value, value))
+  Test.forAll(((Float32, Char) value) -> {
+    (x, c) = value
+    Test.assert(x == x || Fractional.isNaN(x))
+    Test.assertEqual(c, c)
+  })
+  Array<UInt8> small = tried(100)
+  Test.assert(Foldable.any(small, (n) -> n > 20))
+}

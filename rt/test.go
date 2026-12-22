@@ -5,6 +5,7 @@ import (
 	"math/bits"
 	"math/rand/v2"
 	"strconv"
+	"unicode/utf8"
 )
 
 // Natives of Std.Test (std/Std/Test.kelp). The random numbers are computed
@@ -118,9 +119,97 @@ func N_Std_Test__fingerprint(text string) int64 {
 	return int64(h)
 }
 
+func N_Std_Test__int8(seed, size int64) int8 {
+	return int8(within(seed, size, math.MinInt8, math.MaxInt8))
+}
+
+func N_Std_Test__shrinkInt8(x int8) []int8 { return towards(x) }
+
+func N_Std_Test__int16(seed, size int64) int16 {
+	return int16(within(seed, size, math.MinInt16, math.MaxInt16))
+}
+
+func N_Std_Test__shrinkInt16(x int16) []int16 { return towards(x) }
+
+func N_Std_Test__uint8(seed, size int64) uint8 { return unsigned[uint8](seed, size, math.MaxUint8) }
+
+func N_Std_Test__shrinkUInt8(x uint8) []uint8 { return towards(x) }
+
+func N_Std_Test__uint16(seed, size int64) uint16 { return unsigned[uint16](seed, size, math.MaxUint16) }
+
+func N_Std_Test__shrinkUInt16(x uint16) []uint16 { return towards(x) }
+
+func N_Std_Test__uint32(seed, size int64) uint32 { return unsigned[uint32](seed, size, math.MaxUint32) }
+
+func N_Std_Test__shrinkUInt32(x uint32) []uint32 { return towards(x) }
+
+func N_Std_Test__uint64(seed, size int64) uint64 { return unsigned[uint64](seed, size, math.MaxUint64) }
+
+func N_Std_Test__shrinkUInt64(x uint64) []uint64 { return towards(x) }
+
+// unsigned returns a number up to size, and one time in ten one of the edges:
+// 0, 1 and the largest.
+func unsigned[I uint8 | uint16 | uint32 | uint64](seed, size int64, largest I) I {
+	s := stream(seed)
+	if s.below(10) == 0 {
+		return [...]I{0, 1, largest}[s.below(3)]
+	}
+	return I(s.below(uint64(max(size, 0)) + 1))
+}
+
+func N_Std_Test__float32(seed, size int64) float32 {
+	switch x := N_Std_Test__float(seed, size); x {
+	case math.MaxFloat64:
+		return math.MaxFloat32
+	case math.SmallestNonzeroFloat64:
+		return math.SmallestNonzeroFloat32
+	default:
+		return float32(x)
+	}
+}
+
+func N_Std_Test__shrinkFloat32(x float32) []float32 {
+	out := []float32{}
+	for _, y := range N_Std_Test__shrinkFloat(float64(x)) {
+		// The largest Float is the largest Float32 here.
+		switch narrow := float32(y); {
+		case y == math.MaxFloat64:
+			out = append(out, math.MaxFloat32)
+		case y == -math.MaxFloat64:
+			out = append(out, -math.MaxFloat32)
+		case narrow != x:
+			out = append(out, narrow)
+		}
+	}
+	return out
+}
+
+// N_Std_Test__char returns one of the characters of generated strings, or one
+// time in ten any character.
+func N_Std_Test__char(seed, size int64) Char {
+	s := stream(seed)
+	if s.below(10) == 0 {
+		// The surrogates, 0xd800 to 0xdfff, are not characters.
+		c := Char(s.below(0x110000 - 0x800))
+		if c >= 0xd800 {
+			c += 0x800
+		}
+		return c
+	}
+	r, _ := utf8.DecodeRuneInString(characters[s.below(uint64(len(characters)))])
+	return Char(r)
+}
+
+func N_Std_Test__shrinkChar(c Char) []Char {
+	if c == 'a' {
+		return []Char{}
+	}
+	return []Char{'a'}
+}
+
 // towards lists simpler integers: 0, the positive one of a negative number,
 // and then numbers ever closer to x.
-func towards[I int32 | int64](x I) []I {
+func towards[I integer](x I) []I {
 	out := []I{}
 	if x == 0 {
 		return out

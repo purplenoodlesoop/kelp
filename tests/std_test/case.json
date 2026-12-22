@@ -1,5 +1,9 @@
 {
   "command": "test",
+  "flags": [
+    "--seed",
+    "1"
+  ],
   "want": {
     "exit": 0,
     "tests": [
@@ -60,6 +64,12 @@
       {
         "module": "Main",
         "test": "generatedFunctionsVary",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "otherNumbers",
         "pure": true,
         "status": "pass"
       }
