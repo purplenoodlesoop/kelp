@@ -1,0 +1,13 @@
+== Main.kelp
+Main.kelp:27:3: error[E0304]: no instance Name<Int fn(Int, Int)>
+27 |   Name.name(f)
+   |   ^~~~~~~~~
+Main.kelp:31:3: error[E0304]: no instance Name<Int fn[Go](Int)>
+31 |   Name.name(f)
+   |   ^~~~~~~~~
+Main.kelp:34:15: error[E0211]: the parameters and result of the instance head Int fn(a, b) must be distinct type variables
+34 | instance Name<Int fn(a, b)> {
+   |               ^~~~~~~~~~~~
+Main.kelp:38:15: error[E0211]: an instance must be for a type constructor, not b fn[Go](a, c)
+38 | instance Name<b fn[Go](a, c)> {
+   |               ^~~~~~~~~~~~~~

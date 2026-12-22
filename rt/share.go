@@ -42,10 +42,10 @@ func Within[B any](l *Live, body func() B) B {
 	if l == nil {
 		return body()
 	}
-	return within(l, body)
+	return finishing(l, body)
 }
 
-func within[B any](l *Live, body func() B) B {
+func finishing[B any](l *Live, body func() B) B {
 	defer l.finish()
 	return body()
 }

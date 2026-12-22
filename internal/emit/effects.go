@@ -24,7 +24,7 @@ import (
 
 // rtEffects are the effects whose handler types live in the runtime,
 // because the runtime builds or calls those handlers.
-var rtEffects = map[types.QName]bool{types.StateEffect: true, types.TestEffect: true, types.AsyncEffect: true}
+var rtEffects = map[types.QName]bool{types.StateEffect: true, types.TestEffect: true, types.AsyncEffect: true, types.BenchEffect: true}
 
 func effectHasHandler(q types.QName) bool { return q != types.GoEffect }
 
@@ -307,6 +307,20 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 	}
 	op := info.Ops[p.Index]
 	args := p.TypeArgs[:len(info.Params)]
+	if p.Effect == types.BenchEffect {
+		// The action is passed in its own type, so that the runner can call it
+		// without boxing its result.
+		measure, action := "MeasureAsync", p.Args[0]
+		if lam, ok := action.(*core.Lambda); ok && !usesAsync(lam.Body) {
+			plain, ft := *lam, *lam.Type.(*types.Func)
+			ft.Effects = &types.EffectRow{Labels: []types.Type{&types.Con{Name: types.GoEffect, Kind: types.KEffect}}}
+			plain.Type = &ft
+			measure, action = "Measure", &plain
+		} else {
+			f.e.crosses = true
+		}
+		return impure(f.here(p.Span) + f.e.rt(measure) + "(" + f.handler(labelOf(p.Effect, args)) + ", " + f.expr(b, action).code + ")")
+	}
 	env := f.e.opEnv(f.env, info, args, op)
 	cs := append(f.keyArgs(f.e.opKeys(op), p.TypeArgs[len(info.Params):]), codes(f.args(b, p.Args, op.Params, env))...)
 	if p.Effect == types.TestEffect {
@@ -318,6 +332,22 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 	}
 	call := f.here(p.Span) + h + "." + core.OpField(op.Name) + "(" + strings.Join(cs, ", ") + ")"
 	return impure(f.e.conv(call, view{op.Result, env}, f.view(p)))
+}
+
+// usesAsync reports whether evaluating x may need a scope: it mentions a
+// function that requires Async, or a Go function that takes a context.
+func usesAsync(x core.Expr) bool {
+	found := false
+	walkExpr(x, func(x core.Expr) {
+		if c, ok := x.(*core.GoCall); ok && c.Obj.Func.Context {
+			found = true
+		}
+		if ft, ok := types.Resolve(orUnit(core.TypeOf(x))).(*types.Func); ok {
+			labels, tail := rowSplit(ft.Effects)
+			found = found || tail != nil || requiresAsync(labels)
+		}
+	})
+	return found
 }
 
 // frame is the abort target of a handling match being compiled.

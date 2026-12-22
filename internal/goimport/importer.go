@@ -30,11 +30,11 @@ type Real struct {
 
 	loadMu sync.Mutex // serializes loads
 
-	// Purity list of the project (kelp.pure) and its syntax errors;
+	// Facts of the project (kelp.facts) and their syntax errors;
 	// listHash identifies its contents for the purity cache.
-	projectPure []PureEntry
-	pureSyntax  []diag.Diagnostic
-	listHash    string
+	projectFacts []factEntry
+	factsSyntax  []diag.Diagnostic
+	listHash     string
 
 	mu      sync.Mutex // guards everything below
 	pkgs    map[string]*pkgState
@@ -89,7 +89,7 @@ func NewReal(cfg Config) *Real {
 	r.env = goEnv(cfg.Env)
 	r.mainModule = moduleLine(filepath.Join(dir, "go.mod"))
 	r.cacheDir = cacheDir(cfg, r.env)
-	r.loadProjectPure()
+	r.loadProjectFacts()
 	return r
 }
 
@@ -264,6 +264,9 @@ func (r *Real) loadGo(fp string, paths []string) {
 		}
 		return
 	}
+	if fp != "" {
+		defer r.evict()
+	}
 	byPath := map[string]*packages.Package{}
 	for _, lp := range roots {
 		byPath[lp.PkgPath] = lp
@@ -391,6 +394,8 @@ func (r *Real) install(path string, d *pkgDesc, err error) {
 			r.root[td.key()] = path
 		}
 	}
+	// Another package may write a variable that was taken to be constant.
+	r.pure = map[string]*purityTable{}
 	r.pkgs[path] = &pkgState{pkg: Package{Path: d.Path, Name: d.Name}, desc: d}
 }
 
@@ -430,25 +435,31 @@ func (r *Real) memberObject(pkg string, m memberDesc) *types.GoObject {
 	}
 	switch m.Kind {
 	case types.GoObjFunc:
-		return r.planner.Func(pkg, m.Name, *m.Sig)
+		o := r.planner.Generic(pkg, m.Name, m.TypeParams, *m.Sig)
+		o.Builtin = m.Builtin
+		return o
 	case types.GoObjVar:
-		return r.planner.Var(pkg, m.Name, *m.Type)
+		o := r.planner.Var(pkg, m.Name, *m.Type)
+		r.byPointer(o, *m.Type)
+		return o
 	case types.GoObjConst:
 		if m.Untyped {
 			return r.planner.UntypedConst(pkg, m.Name, *m.Type, m.Const)
 		}
 		return r.planner.Const(pkg, m.Name, *m.Type, m.Const)
 	default:
-		return r.planner.Type(pkg, m.Name, *m.Type)
+		return r.planner.GenericType(pkg, m.Name, m.TypeParams, *m.Type)
 	}
 }
 
 // underlying answers the planner; callers hold mu.
-func (r *Real) underlying(pkg, name string) Underlying {
-	if d := r.index[pkg+"."+name]; d != nil {
-		return Underlying{Kind: d.Under, Sig: d.UnderSig, Number: d.Number}
+func (r *Real) underlying(t types.GoType) *types.GoType {
+	d := r.index[t.Pkg+"."+t.Name]
+	if d == nil {
+		return nil
 	}
-	return Underlying{}
+	u := d.Under.Subst(t.Args)
+	return &u
 }
 
 // state returns the package state, loading it on first use.
@@ -526,7 +537,7 @@ func (r *Real) selectable(recv types.GoType) *typeDesc {
 			return nil
 		}
 		d := r.desc(recv.Elem.Pkg, recv.Elem.Name)
-		if d == nil || d.Under == UnderInterface || d.Under == UnderPointer {
+		if d == nil || isInterface(d.Under) || d.Under.Kind == types.GoPointerType {
 			return nil
 		}
 		return d
@@ -534,7 +545,19 @@ func (r *Real) selectable(recv types.GoType) *typeDesc {
 	return nil
 }
 
+func isInterface(t types.GoType) bool {
+	return t.Kind == types.GoInterfaceType || t.Kind == types.GoAnyType
+}
+
 var errorSig = types.GoSignature{Params: []types.GoType{}, Results: []types.GoType{Basic("string")}}
+
+// typeArgs returns the type arguments of a named type or a pointer to one.
+func typeArgs(recv types.GoType) []types.GoType {
+	if recv.Kind == types.GoPointerType {
+		return recv.Elem.Args
+	}
+	return recv.Args
+}
 
 // Selector implements Importer.
 func (r *Real) Selector(recv types.GoType, name string) (*types.GoObject, error) {
@@ -559,10 +582,8 @@ func (r *Real) Selector(recv types.GoType, name string) (*types.GoObject, error)
 				r.ensurePurity(root)
 			}
 			r.mu.Lock()
-			if s.Field {
-				o = r.planner.Field(recv, s.Pkg, name, *s.Type)
-			} else {
-				o = r.planner.Method(recv, s.Pkg, name, *s.Sig)
+			o = r.selected(recv, s, typeArgs(recv))
+			if !s.Field {
 				v := verdict{Why: "was not analysed"}
 				if t := r.pure[root]; t != nil {
 					v = t.method(d.key(), name)
@@ -573,6 +594,17 @@ func (r *Real) Selector(recv types.GoType, name string) (*types.GoObject, error)
 				applyVerdict(o, v)
 			}
 			r.mu.Unlock()
+		}
+	} else if ss := r.unnamedSelectors(recv); ss != nil {
+		for _, s := range ss {
+			if s.Name == name {
+				r.mu.Lock()
+				o = r.selected(recv, s, nil)
+				if !s.Field {
+					applyVerdict(o, verdict{Why: "was not analysed"})
+				}
+				r.mu.Unlock()
+			}
 		}
 	}
 	if o == nil {
@@ -588,6 +620,101 @@ func (r *Real) Selector(recv types.GoType, name string) (*types.GoObject, error)
 	return o, nil
 }
 
+// selected plans a field or method of recv; callers hold mu.
+func (r *Real) selected(recv types.GoType, s selDesc, args []types.GoType) *types.GoObject {
+	if s.Field {
+		o := r.planner.field(recv, s.Pkg, s.Owner, s.Name, s.Type.Subst(args))
+		o.ViaPtr = s.ViaPtr || recv.Kind == types.GoPointerType
+		if o.ViaPtr {
+			r.byPointer(o, s.Type.Subst(args))
+		}
+		return o
+	}
+	o := r.planner.genericMethod(recv, s.Pkg, s.Owner, s.Name, args, s.TypeParams, *s.Sig)
+	o.PtrRecv = s.PtrRecv && recv.Kind != types.GoPointerType
+	return o
+}
+
+// byPointer makes the value read from a variable or field a pointer to it,
+// when its type t must not be copied. Callers hold mu.
+func (r *Real) byPointer(o *types.GoObject, t types.GoType) {
+	if o.Value == nil || t.Kind != types.GoNamedType {
+		return
+	}
+	d := r.index[t.Pkg+"."+t.Name]
+	if d == nil || !d.NoCopy {
+		return
+	}
+	v, err := r.planner.Plan(types.GoType{Kind: types.GoPointerType, Elem: &t}, true)
+	if err != nil {
+		return
+	}
+	v.NilCheck = false
+	o.Value, o.Addr = &v, true
+}
+
+// unnamedSelectors lists what can be selected on a value of an unnamed
+// interface or struct type, or on a pointer to an unnamed struct: methods,
+// fields, and what embedded types promote, sorted by name.
+func (r *Real) unnamedSelectors(recv types.GoType) []selDesc {
+	t := recv
+	if t.Kind == types.GoPointerType && t.Elem.Kind == types.GoStructType {
+		t = *t.Elem
+	}
+	var out []selDesc
+	switch t.Kind {
+	case types.GoInterfaceType:
+		for i := range t.Methods {
+			if m := &t.Methods[i]; m.Pkg == "" {
+				out = append(out, selDesc{Name: m.Name, Sig: &m.Sig})
+			}
+		}
+	case types.GoStructType:
+		own, times := map[string]bool{}, map[string]int{}
+		for i := range t.Fields {
+			f := &t.Fields[i]
+			own[f.Name] = true
+			if f.Pkg == "" {
+				out = append(out, selDesc{Name: f.Name, Field: true, Type: &f.Type})
+			}
+		}
+		var promoted []selDesc
+		for i := range t.Fields {
+			f := &t.Fields[i]
+			if !f.Embedded {
+				continue
+			}
+			d := r.selectable(f.Type)
+			if d == nil {
+				continue
+			}
+			for _, s := range d.Selectors {
+				if own[s.Name] {
+					continue
+				}
+				times[s.Name]++
+				if s.Field {
+					ft := s.Type.Subst(typeArgs(f.Type))
+					s.Type = &ft
+				} else {
+					sig := s.Sig.Subst(typeArgs(f.Type))
+					s.Sig = &sig
+				}
+				s.ViaPtr = s.ViaPtr || f.Type.Kind == types.GoPointerType
+				s.PtrRecv = s.PtrRecv && f.Type.Kind != types.GoPointerType
+				promoted = append(promoted, s)
+			}
+		}
+		for _, s := range promoted {
+			if times[s.Name] == 1 {
+				out = append(out, s)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
 // ListSelectors lists the fields and methods selectable on a value of type
 // recv, sorted by name.
 func (r *Real) ListSelectors(recv types.GoType) []*types.GoObject {
@@ -596,6 +723,10 @@ func (r *Real) ListSelectors(recv types.GoType) []*types.GoObject {
 		names = []string{"Error"}
 	} else if d := r.selectable(recv); d != nil {
 		for _, s := range d.Selectors {
+			names = append(names, s.Name)
+		}
+	} else {
+		for _, s := range r.unnamedSelectors(recv) {
 			names = append(names, s.Name)
 		}
 	}
@@ -608,85 +739,77 @@ func (r *Real) ListSelectors(recv types.GoType) []*types.GoObject {
 	return out
 }
 
+// Underlying implements Importer.
+func (r *Real) Underlying(t types.GoType) (types.GoType, bool) {
+	if t.Kind != types.GoNamedType || IsError(t) {
+		return t, false
+	}
+	d := r.desc(t.Pkg, t.Name)
+	if d == nil {
+		return t, false
+	}
+	return d.Under.Subst(t.Args), d.NoCopy
+}
+
+// Plan implements Importer.
+func (r *Real) Plan(t types.GoType, toKelp bool) (types.GoValue, error) {
+	r.desc(t.Pkg, t.Name)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.planner.Plan(t, toKelp)
+}
+
 // AssignableTo implements Importer with Go's assignability rules, over the
-// exact identities and method sets recorded for named types. Two Kelp
-// specifics: a Go func type value stands for a Kelp function (every Kelp
-// value of function type is one), which is assignable to an unnamed or
-// named func type exactly when it can be wrapped as one, that is when both
-// have the same Kelp function type; and it is never assignable to an
-// interface (any included), since a Kelp function has no Go type there.
+// exact identities and method sets recorded for named types.
 func (r *Real) AssignableTo(value, target types.GoType) bool {
+	value, target = Exact(value), Exact(target)
 	if hasUnsupported(value) || hasUnsupported(target) {
 		return false
 	}
-	if value.Kind == types.GoFuncType {
-		var sig *types.GoSignature
-		switch {
-		case target.Kind == types.GoFuncType:
-			sig = target.Sig
-		case target.Kind == types.GoNamedType && !IsError(target):
-			if d := r.desc(target.Pkg, target.Name); d != nil && d.Under == UnderFunc {
-				sig = d.UnderSig
-			}
-		}
-		if sig == nil {
-			return false
-		}
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		vf, err1 := r.planner.funcPlan(*value.Sig, wrapKelp)
-		tf, err2 := r.planner.funcPlan(*sig, wrapKelp)
-		return err1 == nil && err2 == nil && types.TypeString(funcKelpType(vf)) == types.TypeString(funcKelpType(tf))
-	}
 	if target.Kind == types.GoAnyType {
 		return true
-	}
-	if value.Kind == types.GoChanType && value.Dir == types.GoChanBoth && target.Kind == types.GoChanType {
-		return value.Elem.String() == target.Elem.String()
 	}
 	if value.String() == target.String() {
 		return true
 	}
 	if IsError(target) {
-		return r.implements(value, []methodKey{{Name: "Error", Sig: "func() string"}})
+		return r.implements(value, errorMethods)
 	}
-	var td *typeDesc
+	tu := target
 	if target.Kind == types.GoNamedType {
-		td = r.desc(target.Pkg, target.Name)
-		if td == nil {
+		if r.desc(target.Pkg, target.Name) == nil {
 			return false
 		}
-		if td.Under == UnderInterface {
-			return r.implements(value, td.ValueSet)
-		}
+		tu, _ = r.Underlying(target)
+	}
+	if isInterface(tu) {
+		return r.implements(value, tu.Methods)
 	}
 	vNamed := value.Kind == types.GoNamedType || value.Kind == types.GoBasicType
 	tNamed := target.Kind == types.GoNamedType || target.Kind == types.GoBasicType
-	if vNamed && tNamed {
+	if vNamed && tNamed || IsError(value) {
 		return false
 	}
-	vu, tu := value.String(), target.String()
+	vu := value
 	if value.Kind == types.GoNamedType {
-		if IsError(value) {
-			return false // its underlying is an unnamed interface, never a target here
-		}
-		d := r.desc(value.Pkg, value.Name)
-		if d == nil {
+		if r.desc(value.Pkg, value.Name) == nil {
 			return false
 		}
-		vu = d.UnderKey
+		vu, _ = r.Underlying(value)
 	}
-	if td != nil {
-		tu = td.UnderKey
+	if vu.Kind == types.GoChanType && tu.Kind == types.GoChanType && vu.Dir == types.GoChanBoth {
+		tu.Dir = types.GoChanBoth
 	}
-	return vu == tu
+	vu, tu = Exact(vu), Exact(tu)
+	return vu.String() == tu.String()
 }
 
 // Number implements Importer.
 func (r *Real) Number(t types.GoType) string {
 	if t.Kind == types.GoNamedType {
-		if d := r.desc(t.Pkg, t.Name); d != nil {
-			return d.Number
+		u, _ := r.Underlying(t)
+		if u.Kind == types.GoBasicType && types.NumberOfGo(u.Basic) != nil {
+			return u.Basic
 		}
 	}
 	return ""
@@ -694,33 +817,66 @@ func (r *Real) Number(t types.GoType) string {
 
 // IsInterface implements Importer.
 func (r *Real) IsInterface(t types.GoType) bool {
-	if t.Kind != types.GoNamedType {
-		return t.Kind == types.GoAnyType
-	}
-	if IsError(t) {
+	if IsError(t) || isInterface(t) {
 		return true
 	}
+	if t.Kind != types.GoNamedType {
+		return false
+	}
 	d := r.desc(t.Pkg, t.Name)
-	return d != nil && d.Under == UnderInterface
+	return d != nil && isInterface(d.Under)
 }
 
-func (r *Real) implements(value types.GoType, want []methodKey) bool {
-	var have []methodKey
+var errorMethods = []types.GoMethod{{Name: "Error", Sig: errorSig}}
+
+// methods returns the methods that values of a type have.
+func (r *Real) methods(t types.GoType) []types.GoMethod {
 	switch {
-	case IsError(value):
-		have = []methodKey{{Name: "Error", Sig: "func() string"}}
-	case value.Kind == types.GoNamedType:
-		if d := r.desc(value.Pkg, value.Name); d != nil {
-			have = d.ValueSet
+	case IsError(t):
+		return errorMethods
+	case t.Kind == types.GoInterfaceType:
+		return t.Methods
+	case t.Kind == types.GoNamedType:
+		d := r.desc(t.Pkg, t.Name)
+		if d == nil {
+			return nil
 		}
-	case value.Kind == types.GoPointerType && value.Elem.Kind == types.GoNamedType && !IsError(*value.Elem):
-		if d := r.desc(value.Elem.Pkg, value.Elem.Name); d != nil {
-			have = d.PtrSet
+		ms := d.ValueSet
+		if isInterface(d.Under) {
+			ms = d.Under.Methods
+		}
+		return substMethods(ms, t.Args)
+	case t.Kind == types.GoPointerType && t.Elem.Kind == types.GoNamedType && !IsError(*t.Elem):
+		if d := r.desc(t.Elem.Pkg, t.Elem.Name); d != nil {
+			return substMethods(d.PtrSet, t.Elem.Args)
 		}
 	}
+	return nil
+}
+
+func substMethods(ms []types.GoMethod, args []types.GoType) []types.GoMethod {
+	if len(args) == 0 {
+		return ms
+	}
+	out := make([]types.GoMethod, len(ms))
+	for i, m := range ms {
+		m.Sig = m.Sig.Subst(args)
+		out[i] = m
+	}
+	return out
+}
+
+func (r *Real) implements(value types.GoType, want []types.GoMethod) bool {
+	have := r.methods(value)
 	for _, m := range want {
-		i := sort.Search(len(have), func(i int) bool { return have[i].Name >= m.Name })
-		if i == len(have) || have[i].Name != m.Name || have[i].Sig != m.Sig {
+		name := methodName(m)
+		i := sort.Search(len(have), func(i int) bool { return methodName(have[i]) >= name })
+		if i == len(have) || methodName(have[i]) != name {
+			return false
+		}
+		a := Exact(types.GoType{Kind: types.GoFuncType, Sig: &have[i].Sig})
+		b := Exact(types.GoType{Kind: types.GoFuncType, Sig: &m.Sig})
+		if a.String() != b.String() {
 			return false
 		}
 	}
@@ -728,24 +884,10 @@ func (r *Real) implements(value types.GoType, want []methodKey) bool {
 }
 
 func hasUnsupported(t types.GoType) bool {
-	switch t.Kind {
-	case types.GoUnsupportedType:
-		return true
-	case types.GoPointerType, types.GoSliceType, types.GoChanType:
-		return hasUnsupported(*t.Elem)
-	case types.GoMapType:
-		return hasUnsupported(*t.Key) || hasUnsupported(*t.Elem)
-	case types.GoFuncType:
-		for _, p := range t.Sig.Params {
-			if hasUnsupported(p) {
-				return true
-			}
-		}
-		for _, p := range t.Sig.Results {
-			if hasUnsupported(p) {
-				return true
-			}
-		}
-	}
-	return false
+	found := false
+	t.Map(func(x types.GoType) (types.GoType, bool) {
+		found = found || x.Kind == types.GoUnsupportedType
+		return x, found
+	})
+	return found
 }

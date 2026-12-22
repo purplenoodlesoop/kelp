@@ -26,7 +26,8 @@ import (
 //	key = H(cache format, compiler fingerprint, module path, span file name,
 //	        standard-library flag, H(source),
 //	        for every transitive dependency: its path and interface fingerprint,
-//	        for modules with Go imports: the Go environment key)
+//	        for modules with Go imports: the Go environment key, which covers
+//	        the Go packages of the whole program)
 //
 // The interface fingerprint (iface.Fingerprint) changes only when what a
 // module exports changes, so a body-only edit re-checks the edited module
@@ -36,14 +37,18 @@ import (
 // generated files with their hashes. Modules with errors are never
 // recorded, so their diagnostics are recomputed and reported every time.
 
-const cacheFormat = 1
+const cacheFormat = 2
 
 type cacheIndex struct {
-	Format   int                     `json:"format"`
-	Compiler string                  `json:"compiler"`
-	Exe      exeStamp                `json:"exe"`
-	Modules  map[string]*cacheRecord `json:"modules"`
-	TestMain *testMainRecord         `json:"testMain,omitempty"`
+	Format    int                     `json:"format"`
+	Compiler  string                  `json:"compiler"`
+	Exe       exeStamp                `json:"exe"`
+	Modules   map[string]*cacheRecord `json:"modules"`
+	TestMain  *testMainRecord         `json:"testMain,omitempty"`
+	BenchMain *testMainRecord         `json:"benchMain,omitempty"`
+	Cgo       *cgoRecord              `json:"cgo,omitempty"`
+	// Facts is the Go environment key that kelp.facts was found right with.
+	Facts string `json:"facts,omitempty"`
 }
 
 type cacheRecord struct {
@@ -53,6 +58,7 @@ type cacheRecord struct {
 	Iface       []byte            `json:"iface"`
 	Diags       []diag.Diagnostic `json:"diags,omitempty"`
 	Tests       []testInfo        `json:"tests,omitempty"`
+	Benches     []testInfo        `json:"benches,omitempty"`
 	// EmitKey identifies the emit options the files were generated with;
 	// empty when the module has not been emitted.
 	EmitKey string    `json:"emitKey,omitempty"`
@@ -123,7 +129,6 @@ func moduleKey(compiler string, m *module, srcHash string, deps [][2]string, goE
 	}
 	if len(m.goPaths) > 0 {
 		h.add("go", goEnv)
-		h.add(m.goPaths...)
 	}
 	return sum()
 }
@@ -196,12 +201,17 @@ func compilerFingerprint(out string) (string, exeStamp) {
 // toolchain binary, and the variables of goEnvKeyVars. It is
 // empty when go.mod replaces a module by a local directory, which the key
 // cannot track; modules with Go imports are then never cached.
-func goEnvKey(p *project, env []string) string {
+//
+// It also covers the Go packages of the whole program and the project's own
+// Go files.
+func goEnvKey(p *project, env []string, paths []string) string {
 	if p.localReplace {
 		return ""
 	}
 	h, sum := newHasher()
 	h.add("go-env", string(p.goMod), goToolKey(env))
+	h.add(paths...)
+	p.ownGoFiles(h, paths)
 	for _, f := range []string{"go.sum", "vendor/modules.txt"} {
 		data, err := os.ReadFile(filepath.Join(p.root, filepath.FromSlash(f)))
 		if errors.Is(err, fs.ErrNotExist) {
@@ -228,7 +238,7 @@ func goToolKey(env []string) string {
 		h.add("no go")
 	}
 	for _, kv := range env {
-		if k, _, _ := strings.Cut(kv, "="); slices.Contains(goEnvKeyVars, k) {
+		if k, _, _ := strings.Cut(kv, "="); slices.Contains(goEnvKeyVars, k) || slices.Contains(cgoEnvPass, k) {
 			h.add(kv)
 		}
 	}

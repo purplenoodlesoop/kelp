@@ -1,0 +1,93 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "durations",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "millisecondsAreCutTowardZero",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "tooLargeACountGivesTheLongest",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "durationsCompareAndHash",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "parsingAndFormatting",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "leapYears",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "anythingElseIsNone",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "before1970",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "unixSeconds",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "addingCarries",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "elapsedHasASign",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "instantsCompareAndHash",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aTestSaysWhatTimeItIs",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "theSystemsClock",
+        "pure": false,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

@@ -672,7 +672,8 @@ lock. `State` is safe to share because each of its operations is atomic
 
 An `abort` reached from inside a task cancels the scope the task belongs to;
 the scope waits for its tasks, and the abort then continues from the scope
-outward to its `match`.
+outward to its `match`. An abort to a `match` inside the scope of the task is a
+crash, and so is an operation whose handler has finished.
 
 ## 8. Type classes and derivation
 
@@ -687,6 +688,10 @@ outward to its `match`.
   program may contain at most one per class and type, checked when it is
   built.
 - An instance declared for an alias is an instance for the type it names.
+- A pure function type has one head per number of parameters, so an instance
+  can be written for `b fn(a)`: its parameters and result are distinct type
+  variables. Like one for tuples, it is declared with its class. A function
+  with effects has no instance.
 - `Std.Prelude` declares at least `Eq`, `Ord`, `Show`, `Num`, `Append`,
   `Functor`, `Applicative`, `Monad`, with instances for the built-in types,
   `Option`, `Result` and `Array` where they make sense. `Eq`, `Ord` and
@@ -884,7 +889,11 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   comparison function passed to a sort costs nothing extra. The scope ends
   when the function returns; if an argument is a Go context the scope is
   tied to it, and `Task.withContext(context, () -> ...)` ties a scope to a
-  context obtained otherwise, such as `request.Context()`.
+  context obtained otherwise, such as `request.Context()`. It is not tied to
+  the scope that passed the function, so requests in flight finish when that
+  one is cancelled. A function may leave out a context that Go passes first.
+  When the scope is cancelled, the function returns the context's error; where
+  it returns none it returns, or panics if it has another result.
 - A library may keep such a function and call it after the `match` that
   handled its effects has finished. Performing an operation whose handler
   has finished is a crash naming the effect; this covers `State` after a
@@ -1047,7 +1056,8 @@ kelp check [--json] <file-or-dir>...             type-check only
 kelp build [--release] [-o binary] <Main.kelp>   emit Go and run `go build`
 kelp run <Main.kelp> [-- args]                   build and run
 kelp test [--json] [--filter name] [--seed n] <file-or-dir>...   run tests
-kelp bench <file-or-dir>...                      run benchmarks
+kelp bench [--json] [--filter name] [--benchtime t] <file-or-dir>...
+                                                 run benchmarks
 kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API
@@ -1368,12 +1378,21 @@ with the `Async` handler as a hidden argument. It is supplied automatically to
 any Go function whose first parameter is a `context.Context`, which therefore
 does not appear in the Kelp signature. A task checks for cancellation at every
 effect operation, every Go call, and every loop iteration in code that
-requires `Async`.
+requires `Async`, local functions called where they are written included. Pure
+code is not interrupted.
+
+The cancellation is that of the task that runs the code. So a handler's arm
+runs under the cancellation of the task that performs the operation, and
+`Task.timeout` reaches the work of a handler installed outside it; a task the
+arm spawns belongs to the scope where the match is written. When a Go context
+given to `Task.withContext` ends, the cancellation goes on outward like a
+failure, which `Task.attempt` does not catch.
 
 ### Stopping a program
 
 When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so
-cleanup runs; a second one ends the process at once.
+cleanup runs; a second one ends the process at once. A program that a signal
+ended exits with status 128 plus the signal's number.
 
 ### Crashes
 
@@ -1394,7 +1413,9 @@ status 1.
 ### Cleanup
 
 `using(acquire, release, use)` runs the release
-whether the use finishes, aborts, fails, crashes or is cancelled. Cleanup
+whether the use finishes, aborts, fails, crashes or is cancelled. When both the
+use and the release fail, the first failure goes on, unless it was only a
+cancellation. Cleanup
 runs with cancellation switched off: its effect operations do not check for
 it, and Go calls inside it receive a context that is not cancelled.
 `Task.timeout` still works inside cleanup, so cleanup can bound itself.

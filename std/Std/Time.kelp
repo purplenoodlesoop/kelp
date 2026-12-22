@@ -1,9 +1,28 @@
 /// Durations, instants and the current time: `import Std.Time (Clock)`, then `Clock.now()`.
-//
-// So far only the durations, which Std.Task needs.
 
 /// A length of time, to the nanosecond. It may be negative, and prints like `1m30s`.
 opaque type Duration(Int nanoseconds)
+
+/// A point in time, the same everywhere on Earth, to the nanosecond. It prints as `format` writes
+/// it.
+opaque type Instant(Int seconds, Int nanoseconds)
+
+/// Reading the time. `runClock` gives the real time; a test handles it with an arm,
+/// `Clock.now() -> noon`.
+effect Clock {
+  Instant now()
+}
+
+/// Runs the action with the system's clock. The clock may be set back while a program runs, so two
+/// readings can be in the wrong order.
+a runClock[Go, r](a fn[Clock, r]() action) {
+  match action() {
+    Clock.now() -> {
+      (seconds, nanoseconds) = _now()
+      Instant(seconds, nanoseconds)
+    }
+  }
+}
 
 /// This many milliseconds. Like the other three, a count too large for a duration, about 292 years,
 /// gives the longest one.
@@ -28,6 +47,46 @@ Int toMilliseconds(Duration duration) {
   duration.nanoseconds / 1_000_000
 }
 
+/// The time from the start to the end, negative when the end is earlier.
+Duration elapsed(Instant start, Instant end) {
+  Duration(
+    nanoseconds = _between((start.seconds, start.nanoseconds), (end.seconds, end.nanoseconds))
+  )
+}
+
+/// The instant this much later, or earlier for a negative duration.
+Instant add(Instant instant, Duration duration) {
+  part = instant.nanoseconds + duration.nanoseconds % 1_000_000_000
+  carry = if part < 0 { -1 } else if part >= 1_000_000_000 { 1 } else { 0 }
+  Instant(
+    seconds = instant.seconds + duration.nanoseconds / 1_000_000_000 + carry,
+    nanoseconds = part - carry * 1_000_000_000
+  )
+}
+
+/// Reads a time like `2026-12-22T16:30:00Z` or `2026-12-22T18:30:00.5+02:00` (RFC 3339), `None` for
+/// anything else.
+Option<Instant> parse(String text) {
+  (valid, seconds, nanoseconds) = _parse(text)
+  if valid { Some(Instant(seconds, nanoseconds)) } else { None }
+}
+
+/// The instant in UTC, like `2026-12-22T16:30:00Z` (RFC 3339), with a fraction only when there is
+/// one.
+String format(Instant instant) {
+  _format(instant.seconds, instant.nanoseconds)
+}
+
+/// The instant this many seconds after the start of 1970 in UTC, as many services send it.
+Instant fromUnix(Int seconds) {
+  Instant(seconds, nanoseconds = 0)
+}
+
+/// The whole seconds since the start of 1970 in UTC, negative before it.
+Int toUnix(Instant instant) {
+  instant.seconds
+}
+
 instance Eq<Duration> {
   eq(left, right) { left.nanoseconds == right.nanoseconds }
 }
@@ -40,7 +99,36 @@ instance Show<Duration> {
   show(value) { _showDuration(value.nanoseconds) }
 }
 
+instance Hash<Duration> {
+  hash(value, seed) { Hash.hash(value.nanoseconds, seed) }
+}
+
+instance Eq<Instant> {
+  eq(left, right) { left.seconds == right.seconds && left.nanoseconds == right.nanoseconds }
+}
+
+instance Ord<Instant> {
+  compare(left, right) {
+    Ord.compare((left.seconds, left.nanoseconds), (right.seconds, right.nanoseconds))
+  }
+}
+
+instance Show<Instant> {
+  show(value) { format(value) }
+}
+
+instance Hash<Instant> {
+  hash(value, seed) { Hash.hash((value.seconds, value.nanoseconds), seed) }
+}
+
 // Natives, in rt/duration.go. _scale multiplies, and gives the largest or the
 // smallest Int when the product does not fit.
 Int _scale(Int count, Int unit)
 String _showDuration(Int nanoseconds)
+
+// Natives, in rt/time.go. An instant goes as its seconds since 1970 and the
+// nanoseconds after them.
+(Int, Int) _now[Go]()
+Int _between((Int, Int) start, (Int, Int) end)
+(Bool, Int, Int) _parse(String text)
+String _format(Int seconds, Int nanoseconds)

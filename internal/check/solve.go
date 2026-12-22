@@ -90,7 +90,7 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		}
 	}
 	h, args := types.Spine(t)
-	switch hh := h.(type) {
+	switch h.(type) {
 	case *types.Meta:
 		if s.dry {
 			s.stuck = append(s.stuck, types.Constraint{Class: k.Class, Type: t})
@@ -110,8 +110,8 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 	case *types.Var:
 		s.noInstance(k, t, top)
 		return nil
-	case *types.Tuple:
-		args = hh.Elems
+	case *types.Tuple, *types.Func:
+		args = types.HeadArgs(t)
 	}
 	hq, ok := types.HeadName(t)
 	if !ok || depth > 64 {
@@ -127,10 +127,7 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		return nil
 	}
 	inst := ie.info
-	_, iargs := types.Spine(inst.Type)
-	if tu, ok := inst.Type.(*types.Tuple); ok {
-		iargs = tu.Elems
-	}
+	iargs := types.HeadArgs(inst.Type)
 	if len(iargs) != len(args) {
 		s.noInstance(k, t, top)
 		return nil

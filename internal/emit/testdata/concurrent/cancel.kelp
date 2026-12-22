@@ -312,10 +312,10 @@ timeoutInCleanup[Async, Test]() {
   Test.assertEqual(["gave up"], lines)
 }
 
-// A failure of the release takes the place of whatever ended the use.
+// The first failure goes on, but a cancellation hides no failure.
 releaseThatFails[Async, Test]() {
   Test.assertEqual(Err("release"), try(() -> using(() -> 1, (_) -> fail("release"), (n) -> n)))
-  Test.assertEqual(Err("release"), try(() -> using(() -> 1, (_) -> fail("release"), (_) -> if True { fail("use") } else { 1 })))
+  Test.assertEqual(Err("use"), try(() -> using(() -> 1, (_) -> fail("release"), (_) -> if True { fail("use") } else { 1 })))
   Test.assertEqual(Err("release"), try(() -> Task.timeout(Time.milliseconds(5), () -> using(() -> 1, (_) -> fail("release"), (_) -> pause()))))
 }
 

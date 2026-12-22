@@ -561,8 +561,9 @@ emitter differs from it, `decisions-emit.md`.
 ### Go calls
 
 The importer computes, for every parameter, result, variable, constant and
-field, a `types.GoValue{Go, Kelp, Conv, Func, NilCheck}`; the emitter
-writes exactly:
+field, a `types.GoValue`: its Go and Kelp types, the conversion between them
+(`Conv`, with `Func`, `Fields` or `Elem` for the parts), and what may be nil
+(`NilCheck`, `Nullable`). The emitter writes exactly:
 
 | `Conv` | Direction | Go code |
 |---|---|---|
@@ -574,6 +575,13 @@ writes exactly:
 | `ConvCharFromGo` | Go to Kelp | `rt.ToChar(r, name)`, which crashes when the rune is no character |
 | `ConvWrapKelpFunc` | Kelp to Go | `x` when both function types are the same Go type and nothing needs checking; otherwise `func(p1 P1, ...) R { ... }`, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
 | `ConvWrapGoFunc` | Go to Kelp | the same the other way |
+| `ConvArrayToGo` | Kelp to Go | `[n]T(rt.Sized(x, n))`, which stops the program when the size differs |
+| `ConvArrayFromGo` | Go to Kelp | `rt.Fixed[T](x[:])` of a copy |
+| `ConvStructToGo`, `ConvStructFromGo` | either | a new struct, field by field per `Fields` |
+
+A slice parameter given a Kelp array (`Elem`) gets a copy, item by item; the
+checker allows it only when the parameter is `ReadOnly`. A `Nullable` value is
+an `Option`.
 
 - Method calls bind the receiver to a local first (`v := x; v.M(...)`), so
   pointer methods on addressable values work.
@@ -587,8 +595,22 @@ writes exactly:
 - Assignability (`Importer.AssignableTo`) is asked by the checker when the
   argument's Kelp type maps to a Go type (`goimport.GoTypeOf`) and the
   parameter is Go-typed; otherwise the checker unifies with `GoValue.Kelp`.
-- A Go `func` type maps to `R fn[Go](A)`: a Kelp function passed there
-  may perform `Go` and nothing else.
+- A Go `func` type maps to `R fn[Go](A)`, with `Fail<Go.Error>` when its last
+  result is an error: a Kelp function passed there may perform those and
+  nothing else.
+- Inside a Go container, and as a type argument, Kelp holds the Go value
+  itself. Where the Kelp type of a value says too little about its Go type (a
+  function, a fixed-size array, an unnamed struct), the container's type has an
+  exact constructor instead (`internal/types/goexact.go`). `check/goconv.go`
+  converts between the two forms with `core.GoBuild`.
+- `core.GoBuild` also makes structs and interfaces, updates through a pointer,
+  and is Go's nil.
+- A Go type that cannot be named (`GoType.Hidden`: unexported, or of an
+  internal package) is an `any` in generated code, together with every Go type
+  made from it, and is used through reflection (`rt/goval.go`).
+- A call's type arguments are in `GoObject.TypeArgs`; the plans of a generic
+  object mention its parameters as type variables, which `GoObject.MapKelp`
+  replaces.
 
 ### Formatter
 
@@ -629,6 +651,19 @@ variant type.
   `types.Builtins` and other shared values are read-only after creation.
   `goimport.Importer` and `diag.List` are safe for concurrent use.
 - Emitted Go is gofmt-formatted (`go/format`) and deterministic.
+
+### Property testing
+
+`Std.Test` is Kelp over the natives of `rt/test.go`. A `Generator` is a pure
+function of a seed and a size. Every random number is computed from the seed
+with splitmix64, so a seed gives the same values everywhere; `rt` picks a
+random one below 2^32 unless the test plan states it (`--seed`). Case `i` uses
+a seed made of the run's seed and `i`, and a size from 0 to 100. A case fails
+when an assertion in it panics or it crashes; the input is shrunk and the
+property is run once more on the smallest one, whose failure is reported with
+`property: {"input", "seed", "cases", "shrinks"}`. `map`, `flatMap` and
+`apply` of generators keep the handlers in scope where they were called, since
+a generator itself is pure.
 
 ### Testing
 

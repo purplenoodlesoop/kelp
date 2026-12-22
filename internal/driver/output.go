@@ -89,7 +89,7 @@ func staleFiles(genDir string, keep map[string]bool, inRun, exists func(module s
 		switch {
 		case top == "rt":
 			stale = append(stale, rel)
-		case top == entryDir || top == testDir:
+		case top == entryDir || top == testDir || top == benchDir:
 			if wroteDir[dir] {
 				stale = append(stale, rel)
 			}

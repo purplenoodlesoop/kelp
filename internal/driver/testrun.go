@@ -26,7 +26,7 @@ type selected struct {
 func (s *session) selectTests() []selected {
 	var ts []selected
 	for _, m := range s.testModules() {
-		for _, t := range s.units[m].testsInfo() {
+		for _, t := range s.runnable(s.units[m]) {
 			if strings.Contains(m+"."+t.Name, s.opt.Filter) {
 				ts = append(ts, selected{m, t})
 			}
@@ -44,7 +44,9 @@ func (s *session) test() ([]TestResult, error) {
 	done := map[[2]string]TestResult{}
 	var todo [][2]string
 	for _, t := range tests {
-		if r, ok := cache.lookup(t); ok && !s.noCache {
+		// A stated seed is for replaying: every test runs, and none of the
+		// results replace those of ordinary runs.
+		if r, ok := cache.lookup(t); ok && !s.noCache && s.opt.Seed == nil {
 			r.Cached = true
 			done[[2]string{t.module, t.Name}] = r
 			continue
@@ -79,6 +81,7 @@ const (
 type testPlan struct {
 	Results string      `json:"results"`
 	Timeout int64       `json:"timeout"`
+	Seed    *int64      `json:"seed,omitempty"`
 	Run     [][2]string `json:"run"`
 }
 
@@ -101,7 +104,7 @@ func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]Test
 	}
 	for round := 0; len(todo) > 0; round++ {
 		results := filepath.Join(dir, fmt.Sprintf("results-%d", round))
-		plan, err := json.Marshal(testPlan{Results: results, Timeout: max(int64(timeout), 0), Run: todo})
+		plan, err := json.Marshal(testPlan{Results: results, Timeout: max(int64(timeout), 0), Seed: s.opt.Seed, Run: todo})
 		if err != nil {
 			return err
 		}
@@ -137,7 +140,7 @@ func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]Test
 				running = append(running, name)
 			default:
 				done[name] = l.TestResult
-				if !l.Timeout {
+				if !l.Timeout && s.opt.Seed == nil {
 					cache.record(l.TestResult)
 				}
 			}

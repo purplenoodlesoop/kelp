@@ -176,7 +176,7 @@ func Handle[R, B any](f *Frame[R], body func() B) (result B, ok bool) {
 			}
 			f.Value, f.later = x.value, x.later
 		default:
-			panic(caught(x))
+			panic(kept(x))
 		}
 	}()
 	return body(), true

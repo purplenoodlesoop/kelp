@@ -91,10 +91,10 @@ var (
 	errEnded   = errors.New("the scope has ended")
 )
 
-// caught turns a recovered panic into the value to keep. It must be called
+// kept turns a recovered panic into the value to keep. It must be called
 // while the stack of the panic is still there, by the deferred function that
 // recovered.
-func caught(x any) any {
+func kept(x any) any {
 	switch x.(type) {
 	case *cancellation, abortSignal, *AssertError, *Crashed:
 		return x
@@ -110,7 +110,7 @@ func attempt[A any](f func() A) (result A, failed any) {
 			return
 		}
 		if x := recover(); x != nil {
-			failed = caught(x)
+			failed = kept(x)
 		}
 		// Otherwise Go code is ending the goroutine (runtime.Goexit), and
 		// nothing below here runs again.

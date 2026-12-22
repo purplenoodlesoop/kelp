@@ -1,4 +1,4 @@
-// Every function of Std.String that is built, with the edges its documentation
+// Every function of Std.String, with the edges its documentation
 // promises.
 
 import Std.Array
@@ -195,6 +195,50 @@ largeTextsStayLinear[Test]() {
   Test.assertEqual("ж,ж", String.slice(text, 399996, 399999))
 }
 
+getByCharacter[Test]() {
+  Test.assertEqual(Some('a'), String.get("aжb", 0))
+  Test.assertEqual(Some('ж'), String.get("aжb", 1))
+  Test.assertEqual(Some('b'), String.get("aжb", 2))
+  Test.assertEqual(Some('́'), String.get(accented, 1))
+  Test.assertEqual(None, String.get("aжb", 3))
+  Test.assertEqual(None, String.get("aжb", -1))
+  Test.assertEqual(None, String.get("aжb", Bounded.minimum()))
+  Test.assertEqual(None, String.get("aжb", Bounded.maximum()))
+  Test.assertEqual(None, String.get("", 0))
+}
+
+toArrayAndBack[Test]() {
+  Array<Char> none = []
+  Test.assertEqual(none, String.toArray(""))
+  Test.assertEqual(['a', 'ж', '😀'], String.toArray("aж😀"))
+  Test.assertEqual(['e', '́'], String.toArray(accented))
+  Test.assertEqual("", String.fromArray(none))
+  Test.assertEqual("aж", String.fromArray(['a', 'ж']))
+  Test.assertEqual(accented, String.fromArray(String.toArray(accented)))
+}
+
+charactersKeepTheirType[Test]() {
+  Test.assertEqual("['a']", Show.show(String.toArray("a")))
+}
+
+padding[Test]() {
+  Test.assertEqual("..ab", String.padStart("ab", 4, '.'))
+  Test.assertEqual("ab..", String.padEnd("ab", 4, '.'))
+  // The width counts characters, of the text and of what is added.
+  Test.assertEqual("ёёжук", String.padStart("жук", 5, 'ё'))
+  Test.assertEqual("жукёё", String.padEnd("жук", 5, 'ё'))
+  Test.assertEqual("000", String.padStart("", 3, '0'))
+  Test.assertEqual(" " ++ accented, String.padStart(accented, 3, ' '))
+}
+
+paddingCutsNothing[Test]() {
+  Array<Int> widths = [3, 2, 0, -1, Bounded.minimum()]
+  Foldable.forEach(widths, (width) -> {
+    Test.assertEqual("abc", String.padStart("abc", width, '.'))
+    Test.assertEqual("abc", String.padEnd("abc", width, '.'))
+  })
+}
+
 // Go code can hand over text that is not UTF-8. Each bad byte counts as one
 // character, so these hold whether or not it was replaced on the way in.
 invalidBytesCountAsCharacters[Test, Go]() {
@@ -208,6 +252,9 @@ invalidBytesCountAsCharacters[Test, Go]() {
       Test.assert(String.endsWith(text, "b"))
       Test.assertEqual(4, String.length(String.toUpper(text)))
       Test.assertEqual(1, Array.length(String.words(text)))
+      Test.assertEqual(4, Array.length(String.toArray(text)))
+      Test.assertEqual(Some('b'), String.get(text, 3))
+      Test.assertEqual(6, String.length(String.padStart(text, 6, '.')))
     },
     Err(_) -> Test.assert(False)
   }

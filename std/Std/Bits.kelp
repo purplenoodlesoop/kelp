@@ -1,5 +1,7 @@
 /// Bitwise operations: `import Std.Bits (Bits)`, then `Bits.and(flags, 0xFF)`.
 
+import Std.Int
+
 /// The integer types. Every method takes constant time.
 class Bits<a>[Integral<a>] {
   a and(a left, a right),
@@ -29,14 +31,74 @@ instance Bits<Int> {
   countOnes(value) { _countOnes(value) }
 }
 
+instance Bits<Int8> {
+  and(left, right) { _toInt8(_and(Int.fromInt8(left), Int.fromInt8(right))) },
+  or(left, right) { _toInt8(_or(Int.fromInt8(left), Int.fromInt8(right))) },
+  xor(left, right) { _toInt8(_xor(Int.fromInt8(left), Int.fromInt8(right))) },
+  not(value) { _toInt8(_not(Int.fromInt8(value))) },
+  shiftLeft(value, count) { _toInt8(_shiftLeft(Int.fromInt8(value), count)) },
+  shiftRight(value, count) { _toInt8(_shiftRight(Int.fromInt8(value), count)) },
+  countOnes(value) { _countOnes(_and(Int.fromInt8(value), 0xFF)) }
+}
+
+instance Bits<Int16> {
+  and(left, right) { _toInt16(_and(Int.fromInt16(left), Int.fromInt16(right))) },
+  or(left, right) { _toInt16(_or(Int.fromInt16(left), Int.fromInt16(right))) },
+  xor(left, right) { _toInt16(_xor(Int.fromInt16(left), Int.fromInt16(right))) },
+  not(value) { _toInt16(_not(Int.fromInt16(value))) },
+  shiftLeft(value, count) { _toInt16(_shiftLeft(Int.fromInt16(value), count)) },
+  shiftRight(value, count) { _toInt16(_shiftRight(Int.fromInt16(value), count)) },
+  countOnes(value) { _countOnes(_and(Int.fromInt16(value), 0xFFFF)) }
+}
+
 instance Bits<Int32> {
-  and(left, right) { _toInt32(_and(_fromInt32(left), _fromInt32(right))) },
-  or(left, right) { _toInt32(_or(_fromInt32(left), _fromInt32(right))) },
-  xor(left, right) { _toInt32(_xor(_fromInt32(left), _fromInt32(right))) },
-  not(value) { _toInt32(_not(_fromInt32(value))) },
-  shiftLeft(value, count) { _toInt32(_shiftLeft(_fromInt32(value), count)) },
-  shiftRight(value, count) { _toInt32(_shiftRight(_fromInt32(value), count)) },
-  countOnes(value) { _countOnes(_and(_fromInt32(value), 0xFFFFFFFF)) }
+  and(left, right) { _toInt32(_and(Int.fromInt32(left), Int.fromInt32(right))) },
+  or(left, right) { _toInt32(_or(Int.fromInt32(left), Int.fromInt32(right))) },
+  xor(left, right) { _toInt32(_xor(Int.fromInt32(left), Int.fromInt32(right))) },
+  not(value) { _toInt32(_not(Int.fromInt32(value))) },
+  shiftLeft(value, count) { _toInt32(_shiftLeft(Int.fromInt32(value), count)) },
+  shiftRight(value, count) { _toInt32(_shiftRight(Int.fromInt32(value), count)) },
+  countOnes(value) { _countOnes(_and(Int.fromInt32(value), 0xFFFFFFFF)) }
+}
+
+instance Bits<UInt8> {
+  and(left, right) { _toUInt8(_and(Int.fromUInt8(left), Int.fromUInt8(right))) },
+  or(left, right) { _toUInt8(_or(Int.fromUInt8(left), Int.fromUInt8(right))) },
+  xor(left, right) { _toUInt8(_xor(Int.fromUInt8(left), Int.fromUInt8(right))) },
+  not(value) { _toUInt8(_not(Int.fromUInt8(value))) },
+  shiftLeft(value, count) { _toUInt8(_shiftLeft(Int.fromUInt8(value), count)) },
+  shiftRight(value, count) { _toUInt8(_shiftRight(Int.fromUInt8(value), count)) },
+  countOnes(value) { _countOnes(Int.fromUInt8(value)) }
+}
+
+instance Bits<UInt16> {
+  and(left, right) { _toUInt16(_and(Int.fromUInt16(left), Int.fromUInt16(right))) },
+  or(left, right) { _toUInt16(_or(Int.fromUInt16(left), Int.fromUInt16(right))) },
+  xor(left, right) { _toUInt16(_xor(Int.fromUInt16(left), Int.fromUInt16(right))) },
+  not(value) { _toUInt16(_not(Int.fromUInt16(value))) },
+  shiftLeft(value, count) { _toUInt16(_shiftLeft(Int.fromUInt16(value), count)) },
+  shiftRight(value, count) { _toUInt16(_shiftRight(Int.fromUInt16(value), count)) },
+  countOnes(value) { _countOnes(Int.fromUInt16(value)) }
+}
+
+instance Bits<UInt32> {
+  and(left, right) { _toUInt32(_and(Int.fromUInt32(left), Int.fromUInt32(right))) },
+  or(left, right) { _toUInt32(_or(Int.fromUInt32(left), Int.fromUInt32(right))) },
+  xor(left, right) { _toUInt32(_xor(Int.fromUInt32(left), Int.fromUInt32(right))) },
+  not(value) { _toUInt32(_not(Int.fromUInt32(value))) },
+  shiftLeft(value, count) { _toUInt32(_shiftLeft(Int.fromUInt32(value), count)) },
+  shiftRight(value, count) { _toUInt32(_shiftRight(Int.fromUInt32(value), count)) },
+  countOnes(value) { _countOnes(Int.fromUInt32(value)) }
+}
+
+instance Bits<UInt64> {
+  and(left, right) { _toUInt64(_and(_fromUInt64(left), _fromUInt64(right))) },
+  or(left, right) { _toUInt64(_or(_fromUInt64(left), _fromUInt64(right))) },
+  xor(left, right) { _toUInt64(_xor(_fromUInt64(left), _fromUInt64(right))) },
+  not(value) { _toUInt64(_not(_fromUInt64(value))) },
+  shiftLeft(value, count) { _toUInt64(_shiftLeft(_fromUInt64(value), count)) },
+  shiftRight(value, count) { _toUInt64(_shiftRightZeros(_fromUInt64(value), count)) },
+  countOnes(value) { _countOnes(_fromUInt64(value)) }
 }
 
 // Natives, in rt/bits.go
@@ -53,9 +115,25 @@ Int _shiftLeft(Int, Int)
 
 Int _shiftRight(Int, Int)
 
+// Shifts zeros in, whatever the sign.
+Int _shiftRightZeros(Int, Int)
+
 Int _countOnes(Int)
 
-Int _fromInt32(Int32)
+// The same 64 bits.
+Int _fromUInt64(UInt64)
 
-// The low 32 bits.
+// The low bits.
+Int8 _toInt8(Int)
+
+Int16 _toInt16(Int)
+
 Int32 _toInt32(Int)
+
+UInt8 _toUInt8(Int)
+
+UInt16 _toUInt16(Int)
+
+UInt32 _toUInt32(Int)
+
+UInt64 _toUInt64(Int)

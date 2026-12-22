@@ -258,6 +258,9 @@ func (e *emitter) headType(head types.QName, args []types.Type) types.Type {
 	if len(args) >= 2 && head == types.TupleHead(len(args)) {
 		return &types.Tuple{Elems: args}
 	}
+	if n := len(args) - 1; n >= 0 && head == types.FuncHead(n) {
+		return &types.Func{Params: args[:n], Result: args[n], Effects: &types.EffectRow{}}
+	}
 	var con *types.Con
 	if d := builtinNames[head]; d != nil {
 		con = d.Con()

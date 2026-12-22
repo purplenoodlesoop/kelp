@@ -18,8 +18,29 @@ Option<Int> remainder(Int left, Int right) {
   if right == 0 { None } else { Some(left % right) }
 }
 
+Int fromInt8(Int8 value)
+
+Int fromInt16(Int16 value)
+
 Int fromInt32(Int32 value)
+
+Int fromUInt8(UInt8 value)
+
+Int fromUInt16(UInt16 value)
+
+Int fromUInt32(UInt32 value)
+
+/// `None` when the value is larger than the largest `Int`.
+Option<Int> fromUInt64(UInt64 value) {
+  if value <= 9223372036854775807 { Some(_fromUInt64(value)) } else { None }
+}
+
+/// The character's Unicode number.
+Int fromChar(Char value)
 
 // Natives, in rt/int.go
 
 (Int, Bool) _parse(String)
+
+// Not checked: the value must fit.
+Int _fromUInt64(UInt64)

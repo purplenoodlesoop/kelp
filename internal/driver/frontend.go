@@ -30,6 +30,7 @@ type frontend interface {
 	Runtime() []emit.File
 	Main(entryModule string, opt emit.Options) (emit.File, error)
 	TestMain(modules []*core.Module, opt emit.Options) (emit.File, error)
+	BenchMain(modules []*core.Module, opt emit.Options) (emit.File, error)
 }
 
 type realFrontend struct{}
@@ -57,6 +58,9 @@ func (realFrontend) Main(entry string, opt emit.Options) (emit.File, error) {
 }
 func (realFrontend) TestMain(ms []*core.Module, opt emit.Options) (emit.File, error) {
 	return emit.TestMain(ms, opt)
+}
+func (realFrontend) BenchMain(ms []*core.Module, opt emit.Options) (emit.File, error) {
+	return emit.BenchMain(ms, opt)
 }
 
 // guard runs f and turns a panic into an internal-error diagnostic naming

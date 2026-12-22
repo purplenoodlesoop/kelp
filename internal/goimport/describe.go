@@ -14,9 +14,6 @@ type Lister interface {
 	Importer
 	// ListMembers lists a package's exported members, sorted by name.
 	ListMembers(pkgPath string) ([]*types.GoObject, error)
-	// ListSelectors lists the fields and methods selectable on a value of
-	// Go type recv, sorted by name.
-	ListSelectors(recv types.GoType) []*types.GoObject
 }
 
 var (
@@ -48,8 +45,8 @@ func Describe(w io.Writer, imp Lister, pkgPath string) error {
 		if o.Kind != types.GoObjType || o.Unsupported != "" {
 			continue
 		}
-		recv := Named(o.Pkg, o.Name)
-		if c, ok := o.Type.(*types.Con); !ok || c.Name != types.GoQName(o.Pkg, o.Name) {
+		recv := ExactGoType(o.Type)
+		if recv.Kind != types.GoNamedType || recv.Pkg != o.Pkg || recv.Name != o.Name {
 			continue // an alias: its target is described where it is declared
 		}
 		for _, s := range imp.ListSelectors(recv) {
@@ -89,7 +86,7 @@ var objKinds = map[types.GoObjectKind]string{
 // or field has the Go effect; a constant read is pure.
 func DescribeObject(o *types.GoObject) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s %s: ", objKinds[o.Kind], o.String())
+	fmt.Fprintf(&b, "%s %s%s: ", objKinds[o.Kind], o.String(), typeParams(o.TypeParams))
 	if o.Unsupported != "" {
 		fmt.Fprintf(&b, "unavailable: %s\n", o.Unsupported)
 		return b.String()
@@ -121,6 +118,43 @@ func DescribeObject(o *types.GoObject) string {
 	return b.String()
 }
 
+// typeParams renders "[S ~[]E, E comparable]", or "".
+func typeParams(ps []types.GoTypeParam) string {
+	if len(ps) == 0 {
+		return ""
+	}
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		var limits []string
+		if p.Comparable {
+			limits = append(limits, "comparable")
+		}
+		for _, m := range p.Methods {
+			limits = append(limits, m.Name+goFunc(&m.Sig))
+		}
+		if p.Terms != nil {
+			ts := make([]string, len(p.Terms))
+			for j, t := range p.Terms {
+				if t.Tilde {
+					ts[j] = "~"
+				}
+				ts[j] += t.Type.String()
+			}
+			limits = append(limits, strings.Join(ts, " | "))
+		}
+		if limits == nil {
+			limits = []string{"any"}
+		}
+		out[i] = p.Name + " " + strings.Join(limits, "; ")
+	}
+	return "[" + strings.Join(out, ", ") + "]"
+}
+
+func goFunc(s *types.GoSignature) string {
+	t := types.GoType{Kind: types.GoFuncType, Sig: s}
+	return strings.TrimPrefix(t.String(), "func")
+}
+
 func pureString(f *types.GoFunc) string {
 	switch {
 	case f.Pure:
@@ -141,7 +175,7 @@ func KelpSignature(f *types.GoFunc) string {
 	if f.Variadic != nil {
 		ps = append(ps, &types.Var{Name: "..." + types.TypeString(kelpOrAny(*f.Variadic))})
 	}
-	return types.TypeString(&types.Func{Params: ps, Result: f.Result, Effects: funcRow(f)})
+	return types.TypeString(&types.Func{Params: ps, Result: f.Result, Effects: f.KelpType().Effects})
 }
 
 func kelpOrAny(v types.GoValue) types.Type {
@@ -197,7 +231,9 @@ func planString(f *types.GoFunc) string {
 var convNames = map[types.GoConv]string{
 	types.ConvNone: "-", types.ConvAssert: "assert", types.ConvIntToGo: "int>go",
 	types.ConvIntFromGo: "int>kelp", types.ConvUIntToGo: "uint>go", types.ConvUIntFromGo: "uint>kelp",
-	types.ConvCharToGo: "char>go", types.ConvCharFromGo: "char>kelp", types.ConvWrapKelpFunc: "wrap-kelp", types.ConvWrapGoFunc: "wrap-go",
+	types.ConvCharToGo: "char>go", types.ConvCharFromGo: "char>kelp", types.ConvBasic: "convert", types.ConvWrapKelpFunc: "wrap-kelp", types.ConvWrapGoFunc: "wrap-go",
+	types.ConvArrayToGo: "array>go", types.ConvArrayFromGo: "array>kelp",
+	types.ConvStructToGo: "struct>go", types.ConvStructFromGo: "struct>kelp",
 }
 
 func convString(v types.GoValue) string {
@@ -207,6 +243,13 @@ func convString(v types.GoValue) string {
 	}
 	if v.Func != nil {
 		s += "[" + planString(v.Func) + "]"
+	}
+	if v.Fields != nil {
+		var fs []string
+		for _, f := range v.Fields {
+			fs = append(fs, f.Name+" "+convString(f.Value))
+		}
+		s += "{" + strings.Join(fs, ", ") + "}"
 	}
 	if v.NilCheck {
 		s += "+nil"

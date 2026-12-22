@@ -22,14 +22,15 @@ and Kelp is not ready for real projects yet.
 | | Guards, array patterns, alternatives | Works |
 | | Derived equality, ordering, printing, JSON | Next |
 | **Go** | Calling any package, errors as effects, callbacks | Works |
-| | Creating structs and interfaces, generics, full coverage | In progress |
+| | Creating structs and interfaces, generics, channels, pure Go calls, cgo | Works |
 | **Concurrency** | Tasks, shared state, channels, cancellation | Works |
 | **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
 | | Prelude, arrays, Go slices | Works |
 | | Maps, strings, JSON, time, files, random, logging | Next |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
 | | `doc`, `deps`, cached tests, wrapper libraries | Works |
-| | Property tests, benchmarks, per-module Nix builds | Planned |
+| | Property tests with shrinking and replay, `bench` | Works |
+| | Per-module Nix builds | Planned |
 | **Release builds** | Whole-program optimizer | Planned |
 | **Skills** | The language's documentation, for agents | Planned |
 

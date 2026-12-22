@@ -1,0 +1,83 @@
+{
+  "command": "bench",
+  "flags": [
+    "--benchtime",
+    "20x"
+  ],
+  "want": {
+    "exit": 1,
+    "benches": [
+      {
+        "module": "Main",
+        "bench": "oneArray",
+        "status": "pass",
+        "allocs": 1
+      },
+      {
+        "module": "Main",
+        "bench": "noAllocation",
+        "status": "pass",
+        "allocs": 0
+      },
+      {
+        "module": "Main",
+        "bench": "two",
+        "status": "pass",
+        "allocs": 1
+      },
+      {
+        "module": "Main",
+        "bench": "two #2",
+        "status": "pass",
+        "allocs": 1
+      },
+      {
+        "module": "Main",
+        "bench": "tasks",
+        "status": "pass",
+        "allocs": -1
+      },
+      {
+        "module": "Main",
+        "bench": "tasksAround",
+        "status": "pass",
+        "allocs": -1
+      },
+      {
+        "module": "Main",
+        "bench": "crashInATask",
+        "status": "fail",
+        "allocs": 0,
+        "message": "Main.kelp:36:61: in a task"
+      },
+      {
+        "module": "Main",
+        "bench": "crashes",
+        "status": "fail",
+        "allocs": 0,
+        "message": "Main.kelp:41: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "bench": "crashesBefore",
+        "status": "fail",
+        "allocs": 0,
+        "message": "Main.kelp:46: integer divide by zero"
+      },
+      {
+        "module": "Main",
+        "bench": "measuresNothing",
+        "status": "fail",
+        "allocs": 0,
+        "message": "the benchmark did not call Bench.measure"
+      },
+      {
+        "module": "Main",
+        "bench": "body",
+        "status": "pass",
+        "allocs": 0
+      }
+    ],
+    "diagnostics": []
+  }
+}

@@ -1,0 +1,73 @@
+// Text from Go is made valid UTF-8 wherever it becomes a String, and runes and
+// Go's own number types cross the boundary.
+
+import Std.Go
+import go "example.org/e2e/go_text/goside" as Side
+import go "strconv" as Strconv
+
+String fixed = "a�b"
+
+results[Test, Go]() {
+  Test.assertEqual(fixed, Side.Text())
+  Test.assert(Side.Same(Side.Text()))
+  Test.assertEqual(fixed, Side.Unnamed().Name)
+  Test.assertEqual(fixed, Side.Bad)
+  Test.assertEqual(fixed, Side.Maker()())
+  Test.assertEqual("ok", match try(() -> Strconv.Unquote("\"\\xff\"")) {
+    Ok("�") -> "ok",
+    Ok(other) -> other,
+    Err(e) -> Go.errorMessage(e)
+  })
+}
+
+fields[Test, Go]() {
+  note = Go.ptr(Side.Note(Text = "x"))
+  Go.update(note, (Text = Side.Text()))
+  Test.assertEqual(fixed, note.Text)
+}
+
+collections[Test, Go]() {
+  Test.assertEqual(["ok", fixed], Go.sliceToArray(Side.Texts()))
+  Test.assertEqual(Some(fixed), Go.sliceGet(Side.Texts(), 1))
+  Test.assertEqual(Some(fixed), Go.mapGet(Side.ByName(), "k"))
+  Test.assertEqual([("k", fixed)], Go.mapToArray(Side.ByName()))
+  Test.assertEqual(fixed, Go.deref(Side.Point()))
+  Test.assertEqual([fixed, "ok"], Go.fixedToArray(Side.Fixed()))
+  Go.sliceForEach(Side.Texts(), (text) -> Test.assert(text == "ok" || text == fixed))
+}
+
+elsewhere[Test, Go]() {
+  Test.assertEqual(fixed ++ "!", Side.Call((text) -> text ++ "!"))
+  Test.assertEqual(fixed, match try(() -> Side.Fail()) {
+    Ok(()) -> "no error",
+    Err(e) -> Go.errorMessage(e)
+  })
+  Test.assertEqual(fixed, match Side.Any() {
+    String text -> text,
+    else -> "no text"
+  })
+  Test.assertEqual("ok", Side.First(Side.Texts()))
+  Test.assertEqual(fixed, Side.First(Go.arrayToSlice([Side.Text()])))
+}
+
+runes[Test, Go]() {
+  Test.assertEqual(['é', '!'], Go.sliceToArray(Side.Runes()))
+  Test.assertEqual('b', Side.Shift('a'))
+  Side.Each(Go.arrayToSlice(['x', 'y']), (char) -> char == 'x')
+  Test.assertEqual('é', Side.First(Side.Runes()))
+}
+
+numbers[Test, Go]() {
+  Test.assertEqual(1099511627776, Side.Address())
+  Test.assertEqual(
+    Some(14),
+    Functor.map(Go.sliceGet(Side.Addresses(), 0), (address) -> Side.Double(address))
+  )
+  Test.assertEqual((-3.0, 4.0), Go.complexParts(Side.Square(Go.complex(1.0, 2.0))))
+  Test.assertEqual((-2.0, 1.0), Go.complexParts(Side.Turn(Go.complex(1.0, 2.0))))
+  match Go.sliceGet(Side.Parts(), 0) {
+    Some(part) -> Test.assertEqual((-3.0, 4.0), Go.complexParts(Side.Square(part))),
+    None -> Test.assert(False)
+  }
+  Test.assertEqual(10, Side.Hash(Go.arrayToFixed([1, 2, 3, 4])))
+}

@@ -170,6 +170,23 @@ func Runes(s string) <-chan rune {
 	return c
 }
 func FeedRunes(c chan<- rune) { c <- 'é' }
+// Fill copies text into the buffer.
+func Fill(buffer []byte, text string) int { return copy(buffer, text) }
+
+func RunAll(fs []func()) {
+	for _, f := range fs {
+		f()
+	}
+}
+
+func SumContext(ctx context.Context, xs []int64) int64 {
+	total := int64(0)
+	for _, x := range xs {
+		total += x
+	}
+	return total
+}
+
 func Ticks() *time.Ticker                  { return time.NewTicker(time.Millisecond) }
 
 // Settled waits until no more than n goroutines run.

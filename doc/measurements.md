@@ -226,3 +226,37 @@ Misses against the release target (within 1.5x of Go):
   structure: against the same algorithm in Go it is at 0.93x. See
   `doc/typed-representation.md` section 13 for the recommended benchmark
   change.
+
+## Go coverage: the corpus
+
+Produced by `nix develop -c go test ./tests/corpus -v` on darwin/arm64 with Go
+1.27.4: every exported member of the importable packages of the standard
+library and of the packages of widely used modules listed in
+`tests/corpus/modules/corpus.go`, with the fields and methods of their types,
+that Kelp cannot use, by reason. `nix flake check` runs the same with the
+modules vendored by hash.
+
+| | Packages | Members, fields, methods | Unavailable before | Unavailable now |
+|---|---|---|---|---|
+| Standard library | 180 | 14510, now 14525 | 1544 | 14 |
+| Modules | 61 | 31431, now 31845 | 2159 | 92 |
+
+There are more members now because the methods and fields of generic types are
+counted too. On Linux the standard library has 14862.
+
+What is left, standard library and modules: members with channels, 12 and 85,
+which come with concurrency; `unsafe.Offsetof`, 1. The report also lists 1 and
+7 constraints such as `cmp.Ordered`, of which Go has no values either.
+
+Before: number types 1226 and 1469, generic functions 78 and 409, fixed-size
+arrays 87 and 17, types of internal packages 55 and 57, generic types 46 and
+50, unexported types 15 and 55, channels 12 and 64, function types inside a
+container 2 and 13, variadic callbacks 1 and 10, `unsafe.Pointer` 10, builtins
+of `unsafe` 8, anonymous interfaces 7, anonymous structs 7, constants out of
+range 4 and 1.
+
+A second test, `TestCorpusCompiles`, writes Kelp that uses the available
+members of the corpus (functions and methods as values, fields read and set,
+structs and interfaces made) and checks that Go accepts the generated code. It
+leaves out types that cannot be named, and generic members whose constraints
+have methods.

@@ -224,3 +224,27 @@ func FloatLiteral[T any](at Span, v float64, f func() T) T {
 func literalError(at Span, literal, name string) *Error {
 	return &Error{Msg: "the literal " + literal + " does not fit in " + name, At: at}
 }
+
+// A number and a character hash as the Int of the same value; UInt64 as the Int
+// of the same bits.
+func N_Std_Prelude__int8Hash(a int8, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}
+func N_Std_Prelude__int16Hash(a int16, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}
+func N_Std_Prelude__uint8Hash(a uint8, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}
+func N_Std_Prelude__uint16Hash(a uint16, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}
+func N_Std_Prelude__uint32Hash(a uint32, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}
+func N_Std_Prelude__uint64Hash(a uint64, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}
+func N_Std_Prelude__charHash(a Char, seed int64) int64 {
+	return N_Std_Prelude__intHash(int64(a), seed)
+}

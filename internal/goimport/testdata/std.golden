@@ -67,7 +67,7 @@ method (*database/sql.Tx).Commit: fn[Fail<Go.Error>, Go]()
 func errors.New: Go.Error fn[Go](String)
     go:   func(string) error
     conv: (assert) -> (-)
-    pure: no: result 1 has type error (an interface)
+    pure: yes
 func errors.Is: Bool fn[Go](Go.Error, Go.Error)
     go:   func(error, error) bool
     conv: (assert, assert) -> (-)
@@ -76,11 +76,11 @@ func errors.As: Bool fn[Go](Go.Error, any)
     go:   func(error, any) bool
     conv: (assert, any) -> (-)
     pure: no: calls internal/reflectlite.ValueOf: calls internal/reflectlite.unpackEface: uses unsafe.Pointer
-func errors.Unwrap: Go.Error fn[Go](Go.Error)
+func errors.Unwrap: Option<Go.Error> fn[Go](Go.Error)
     go:   func(error) error
     conv: (assert) -> (-)
     pure: no: calls interface method (interface).Unwrap (dynamic dispatch)
-func errors.Join: Go.Error fn[Go](...Go.Error)
+func errors.Join: Option<Go.Error> fn[Go](...Go.Error)
     go:   func(...error) error
     conv: (...assert) -> (-)
     pure: no: parameter 1 has type error (an interface)
@@ -178,6 +178,7 @@ var net/http.DefaultClient: Go.Ptr<net/http.Client>
     go:   *net/http.Client
     conv: -+nil
 type net/http.HandlerFunc: net/http.HandlerFunc
+    from: fn[Go](net/http.ResponseWriter, Go.Ptr<net/http.Request>)
 method (net/http.HandlerFunc).ServeHTTP: fn[Go](net/http.ResponseWriter, Go.Ptr<net/http.Request>)
     go:   func(net/http.ResponseWriter, *net/http.Request)
     conv: (assert, assert) -> ()
@@ -291,7 +292,10 @@ method (*os.File).Name: String fn[Go]()
     go:   func() string
     conv: () -> (-)
     pure: no: the receiver has type *os.File (a pointer)
-method (*os.File).Fd: unavailable: result 1 (uintptr): Go type uintptr has no Kelp counterpart
+method (*os.File).Fd: UInt64 fn[Go]()
+    go:   func() uintptr
+    conv: () -> (convert)
+    pure: no: calls (*os.File).fd: calls (*internal/poll.FD).SetBlocking: calls ...: calls sync/atomic.LoadUint64: has no Go body (assembly or linkname)
 method (*os.File).ReadDir: Go.Slice<io/fs.DirEntry> fn[Fail<Go.Error>, Go](Int)
     go:   func(int) ([]io/fs.DirEntry, error)
     conv: (int>go) -> (-) fail
@@ -324,6 +328,7 @@ func sort.Search: Int fn[Go](Int, Bool fn[Go](Int))
     pure: no: parameter 2 has type func(int) bool (a function)
 type sort.Interface: sort.Interface
 type sort.StringSlice: sort.StringSlice
+    from: Go.Slice<String>
 method (sort.StringSlice).Len: Int fn[Go]()
     go:   func() int
     conv: () -> (int>kelp)
@@ -337,11 +342,11 @@ func strconv.Itoa: String fn[Go](Int)
 func strconv.Atoi: Int fn[Fail<Go.Error>, Go](String)
     go:   func(string) (int, error)
     conv: (assert) -> (int>kelp) fail
-    pure: no: result 2 has type error (an interface)
+    pure: yes
 func strconv.ParseInt: Int fn[Fail<Go.Error>, Go](String, Int, Int)
     go:   func(string, int, int) (int64, error)
     conv: (assert, int>go, int>go) -> (-) fail
-    pure: no: result 2 has type error (an interface)
+    pure: yes
 func strconv.FormatFloat: String fn[Go](Float, UInt8, Int, Int)
     go:   func(float64, uint8, int, int) string
     conv: (assert, assert, int>go, int>go) -> (-)
@@ -438,7 +443,7 @@ func time.Sleep: fn[Go](time.Duration)
 func time.Parse: time.Time fn[Fail<Go.Error>, Go](String, String)
     go:   func(string, string) (time.Time, error)
     conv: (assert, assert) -> (-) fail
-    pure: no: calls time.parseRFC3339: calls time.parseNanoseconds: calls time.atoi: calls time.leadingInt: reads mutable package variable time.errLeadingInt
+    pure: no: calls time.parseRFC3339: calls time.Date: calls ...: calls a function value copyenv
 func time.After: Std.Chan.Receive<time.Time> fn[Go](time.Duration)
     go:   func(time.Duration) <-chan time.Time
     conv: (assert) -> (-)

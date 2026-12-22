@@ -25,7 +25,7 @@ func (s *session) decideTestMain() {
 		keys[r] = u.key
 	}
 	key := testMainKey(s.compiler, s.emitKey, s.roots, keys)
-	if t := s.cache.TestMain; !s.noCache && t != nil && t.Key == key &&
+	if t := *s.runnerRecord(); !s.noCache && t != nil && t.Key == key &&
 		fileHasHash(filepath.Join(s.genDir(), filepath.FromSlash(t.File.Path)), t.File.Hash) {
 		s.testRec = t
 		return
@@ -109,10 +109,10 @@ func (s *session) emitPhase() {
 		}
 		f.Path = relocate(f.Path, "main/", entryDir)
 		s.genFiles = append(s.genFiles, f)
-	case s.mode == modeTest && s.testRec != nil && s.testRec.File.Path == "":
+	case s.runner() && s.testRec != nil && s.testRec.File.Path == "":
 		var mods []*core.Module
 		for _, r := range s.roots {
-			if u := s.units[r]; len(u.tests) > 0 {
+			if u := s.units[r]; len(s.runnable(u)) > 0 {
 				mods = append(mods, u.result.Core)
 			}
 		}
@@ -121,15 +121,19 @@ func (s *session) emitPhase() {
 		}
 		var f emit.File
 		var err error
-		if d := guard("emit", "", "", func() { f, err = s.fe.TestMain(mods, s.emitOpt) }); d != nil {
+		emitMain, from, to := s.fe.TestMain, "test/", testDir
+		if s.mode == modeBench {
+			emitMain, from, to = s.fe.BenchMain, "bench/", benchDir
+		}
+		if d := guard("emit", "", "", func() { f, err = emitMain(mods, s.emitOpt) }); d != nil {
 			s.bug(*d)
 			return
 		}
 		if err != nil {
-			s.bug(diag.Errorf(emit.CodeInternal, diag.Span{}, "internal compiler error in emit of the test runner: %v", err))
+			s.bug(diag.Errorf(emit.CodeInternal, diag.Span{}, "internal compiler error in emit of the runner: %v", err))
 			return
 		}
-		f.Path = relocate(f.Path, "test/", testDir)
+		f.Path = relocate(f.Path, from, to)
 		s.testRec.File = genFile{Path: f.Path, Hash: hashBytes(f.Content)}
 		s.genFiles = append(s.genFiles, f)
 	}
@@ -143,7 +147,16 @@ func (s *session) emitPhase() {
 const (
 	entryDir = "_main"
 	testDir  = "_test"
+	benchDir = "_bench"
 )
+
+// runnerRecord is where the cache keeps the record of this command's runner.
+func (s *session) runnerRecord() **testMainRecord {
+	if s.mode == modeBench {
+		return &s.cache.BenchMain
+	}
+	return &s.cache.TestMain
+}
 
 func relocate(p, from, to string) string {
 	if rest, ok := strings.CutPrefix(p, from); ok {
@@ -192,7 +205,7 @@ func (s *session) writePhase() error {
 
 // filepathWalkKeep adds the existing rt/, main/ and test/ files to keep.
 func filepathWalkKeep(gen string, keep map[string]bool) error {
-	for _, dir := range []string{"rt", entryDir, testDir} {
+	for _, dir := range []string{"rt", entryDir, testDir, benchDir} {
 		ents, _ := filepath.Glob(filepath.Join(gen, dir, "*"))
 		for _, e := range ents {
 			if rel, err := filepath.Rel(gen, e); err == nil {
@@ -220,7 +233,7 @@ func (s *session) saveCache() error {
 		return nil
 	}
 	c := s.cache
-	dirty := c.Exe != s.stamp && s.stamp.Hash != ""
+	dirty := c.Exe != s.stamp && s.stamp.Hash != "" || s.goLearned
 	if s.stamp.Hash != "" {
 		c.Exe = s.stamp
 	}
@@ -242,7 +255,7 @@ func (s *session) saveCache() error {
 		if err != nil {
 			continue
 		}
-		r := &cacheRecord{Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests}
+		r := &cacheRecord{Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches}
 		for _, d := range s.moduleDiags(u) {
 			if d.Severity != diag.Error {
 				r.Diags = append(r.Diags, d)
@@ -255,8 +268,8 @@ func (s *session) saveCache() error {
 		c.Modules[name] = r
 		dirty = true
 	}
-	if s.testRec != nil && s.testRec.File.Path != "" && c.TestMain != s.testRec {
-		c.TestMain = s.testRec
+	if rec := s.runnerRecord(); s.testRec != nil && s.testRec.File.Path != "" && *rec != s.testRec {
+		*rec = s.testRec
 		dirty = true
 	}
 	if !dirty {

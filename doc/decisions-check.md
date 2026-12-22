@@ -73,6 +73,7 @@ specification. `internal/emit` does not compile until it does.
 - A handler's unknown type arguments are held until they are decided: after the matched expression when it has a single effect of that name, otherwise after the arms (`fitHandler`). Until then, an effect that could reach the handler waits.
 - What a function passed to Go performs is worked out from its body, so that only one that requires `Async` opens a scope. What it requires beyond `Go`, `Async` and the `Fail<Go.Error>` of a callback that returns an error is included in the row of the function that hands it over; an effect missing there is reported where it is performed.
 - A call of a Go function that takes a context first requires `Async`.
+- A function passed to Go may leave out a context that Go passes first, `(network, address) -> ...` for `func(ctx, network, address)`. The scope of the call is tied to it all the same, and a Go function read as a value has it left out already, so `Transport(DialContext = dialer.DialContext)` fits.
 - A channel whose element type is not known yet may be passed to Go as either of its sides.
 - "Effect not handled" (E0400) carries the declaration's requirements as a related span and a fix that adds the effect to them.
 
@@ -151,9 +152,20 @@ specification. `internal/emit` does not compile until it does.
 - A type test needs a value of a Go interface type (E0456 otherwise). A type that is not an interface must have the methods of the value's type, or it could never be there; Go rejects such a test too. An arm for a type that an interface tested before covers is unreachable.
 - A type test for `Int` finds Go's `int64`, and `Go.Int` finds `int`, as inside slices and maps: the value is held as Go holds it.
 
+## Go values
+
+- A type expected of a call is handed to it before its arguments are checked (`hinted`), only where it is a Go type or holds a Go form. So `Go.ptr(5)` is a pointer to a Go `int` where a `*int` is wanted, and `Go.arrayToSlice([f])` a slice of Go functions.
+- A Kelp function, record or `Go.Array` and the exact Go form of the same type convert into each other where a value of one meets the type of the other (`fits`). A value of a named func type can be called, and given where a Kelp function is expected.
+- `Go.nil` is accepted as an argument of a Go call, as a field given to `P.T(...)` or `Go.update`, in the branches of an `if`, `match` or block written there, and as a result (or part of a tuple result) of a function handed to Go. Elsewhere it is E0512.
+- `Go.optional` makes an Option of every result of the call that can be nil in Go, slices, maps and errors included. On a member that the facts call nullable it changes nothing.
+- `Go.update`, `Go.nil` and `Go.optional` are compiled by the checker (`types.GoSpecials`), so they have no native and cannot be used as values.
+- A call of a proved-pure Go function has no `Go` label. A function with slice or type parameters is pure for a call that gives it Kelp arrays and types of unchanging values.
+- `pointer.Field.Method()` with a method declared on the pointer runs on the field itself, as in Go. On a struct held by value it runs on a copy.
+- A field or variable whose struct type must not be copied reads as a pointer to it; `Go.ptr` and `Go.deref` at such a type are E0511.
+- A Go map's keys are strings, numbers, booleans, Go values Go can compare, and tuples and records of those. A declared Kelp type is refused, because Go would compare a large one by address.
+- A type argument that no use determines is E0305, as for Kelp's own.
+
 ## Not built yet
 
 These parse and are reported as E0221, "part of the language but not built
-yet": creating a Go struct or interface, converting to a Go type that is not a
-number type and `P.T(...value, Field = x)`; and the types of derivation with their
-labels.
+yet": the types of derivation with their labels.

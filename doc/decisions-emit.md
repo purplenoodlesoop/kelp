@@ -83,6 +83,12 @@ ones there are so far.
 - When Go returns an error, the call raises it in the `Fail` handler, which never returns. Results are then checked for nil and converted.
 - A rune that Go returns, or passes to a Kelp function, and that is no character (-1, a surrogate) is a crash naming the function, like a nil.
 - Parameters that Go passes to a Kelp function are checked for nil like results.
+- A Kelp function that may fail, given where Go expects an error, runs under `rt.Handle`; a failure returns the zero values and the error.
+- `Go.Array<a>` is a slice, `rt.Fixed[A]`, that nobody writes to: it knows its size at run time and needs no reflection. It is checked where it becomes a Go array.
+- `Go.Map<k, v>` whose key type mentions a type variable is an `any` in Go, since Go would need to know that the parameter is comparable. The functions on maps use reflection there, with short cuts for `String` and `Int` keys.
+- A Go interface made in Kelp is a pointer to a struct of one function per method, whose type is declared once per place that makes one.
+- An array goes to a pure Go function without a copy.
+- A string from Go goes through `rt.Text`, which replaces invalid bytes by U+FFFD and copies nothing when there are none: results, callback parameters, fields, variables, and strings taken out of a slice, map, array or pointer by the functions of `Std.Go`. Only constants are known to be valid. A string inside a Go container stays as Go wrote it until it is taken out.
 
 ## Runtime behaviour
 
@@ -97,4 +103,4 @@ ones there are so far.
 - `rt.Show` prints a `Secret` as `***`, so a failed assertion does not reveal it.
 - `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
 - `Hash.hash` depends on the value and the seed only. A value of several parts hashes one part with the hash of the one before as the seed.
-- `using` runs its release in a scope of its own that nothing cancels (`rt/using.go`). A failure of the release takes the place of the failure of the use.
+- `using` runs its release in a scope of its own that nothing cancels (`rt/using.go`). When both the use and the release fail, the first failure goes on, unless it was only a cancellation.

@@ -27,12 +27,8 @@ for third-party packages, self-hosting.
 The compiler reports these as "part of the language but not built yet"
 (E0221):
 
-- creating Go structs and interfaces; converting to a Go type other than a
-  number type; `P.T(...value, Field = x)`;
 - derivation.
 
-Also missing: a Kelp function is rejected where Go wants a named function type
-(`filepath.WalkFunc`).
 
 ## Next, in step 2
 
@@ -42,10 +38,8 @@ Also missing: a Kelp function is rejected where Go wants a named function type
    building" in its README splits it into rows that several people can take
    without touching the same files. Row 1, `Array`, and the slices of `Go` are
    built.
-3. Complete Go interop, including the importer's
-   remaining work (`kelp.facts`, purity for error results and copied slices,
-   whole-program read-only variables, following function values, cache
-   eviction).
+3. The rest of Go interop: the points at the end of
+   `doc/decisions-goimport.md`.
 
 Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
 channels, `using`, and functions passed to Go that perform effects. Its

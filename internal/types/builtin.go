@@ -55,8 +55,13 @@ var (
 	// (Go's int64) would be a different Go type. A direct int parameter
 	// or result is Int, converted at the boundary.
 	GoInt = &Con{Name: stdGo("Int"), Kind: KStar}
+	// GoArray is a Go array of any fixed size. Its values are copies, so
+	// nothing changes them.
+	GoArray = &Con{Name: stdGo("Array"), Kind: Arrow(KStar, KStar)}
 	// GoUInt is Go's uint in the same places; a direct one is UInt64.
 	GoUInt = &Con{Name: stdGo("UInt"), Kind: KStar}
+	// GoComplex is complex128, and complex64 where it is converted.
+	GoComplex = &Con{Name: stdGo("Complex"), Kind: KStar}
 
 	// Task is a started task, and Chan, ChanReceive and ChanSend are Go's
 	// channels: chan A, <-chan A and chan<- A. ChanCase is a case of a select.
@@ -74,7 +79,7 @@ func IsChan(q QName) bool { return q == Chan.Name || q == ChanReceive.Name || q 
 // types declared by that module.
 var Builtins = map[string][]*DataInfo{
 	PreludeModule: builtinData(Int, Int8, Int16, Int32, UInt8, UInt16, UInt32, UInt64, Float, Float32, Char, String, Bool, Unit, Never, Array),
-	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt),
+	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt, GoComplex, GoArray),
 	TaskModule:    builtinData(Task),
 	ChanModule:    builtinData(Chan, ChanReceive, ChanSend, ChanCase),
 }
@@ -109,10 +114,20 @@ var (
 	// assertEqual (TestAssert, TestAssertEqual); every Perform of them
 	// carries its call site to the runtime (doc/architecture.md, "Tests").
 	TestEffect = prelude("Test")
+	// BenchEffect marks benchmarks as TestEffect marks tests.
+	BenchEffect = prelude("Bench")
 	// AsyncEffect is the requirement of functions that start or await tasks
 	// (SPEC.md section 15). Only the runtime handles it.
 	AsyncEffect = prelude("Async")
 )
+
+// OptionName is the type Option of the prelude.
+var OptionName = prelude("Option")
+
+// GoSpecials are the declarations of Std.Go that the checker implements
+// itself: their types say less than their documentation, and nothing calls
+// them at run time.
+var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true}
 
 // Operation indices of the Fail and State effects, fixed by their
 // declaration order in std/Std/Prelude.kelp.
@@ -188,6 +203,11 @@ var JoinStrings = prelude("_joinStrings")
 // elements as an instance head ("Std.Prelude.Tuple2"). Instances on tuples
 // may only be declared in Std.Prelude.
 func TupleHead(n int) QName { return prelude("Tuple" + strconv.Itoa(n)) }
+
+// FuncHead is the pseudo constructor name that identifies pure functions of n
+// parameters as an instance head ("Std.Prelude.Fn1"). As for tuples, such an
+// instance is declared with its class or in Std.Prelude.
+func FuncHead(n int) QName { return prelude("Fn" + strconv.Itoa(n)) }
 
 // Natives are functions or constants declared without a body, allowed only
 // in standard-library modules. Their implementation lives in the runtime as

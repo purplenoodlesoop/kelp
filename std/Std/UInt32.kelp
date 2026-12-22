@@ -1,0 +1,16 @@
+/// 32-bit unsigned integers.
+
+/// `None` when the value does not fit.
+Option<UInt32> fromInt(Int value) {
+  if value >= 0 && value <= 4294967295 { Some(Num.fromInt(value)) } else { None }
+}
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<UInt32> divide(UInt32 left, UInt32 right) {
+  if right == 0 { None } else { Some(left / right) }
+}
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<UInt32> remainder(UInt32 left, UInt32 right) {
+  if right == 0 { None } else { Some(left % right) }
+}

@@ -2,8 +2,9 @@ package rt
 
 import "context"
 
-// N_Std_Prelude_using is using (SPEC.md section 15, "Cleanup"). A failure
-// of the release takes the place of the failure of the use.
+// N_Std_Prelude_using is using (SPEC.md section 15, "Cleanup"). When both the
+// use and the release fail, the first failure goes on, unless it was only a
+// cancellation.
 func N_Std_Prelude_using[A, B any](ctx *Ctx, acquire func(*Ctx) A, release func(*Ctx, A) struct{}, use func(*Ctx, A) B) B {
 	resource := acquire(ctx)
 	ended := false
@@ -14,7 +15,8 @@ func N_Std_Prelude_using[A, B any](ctx *Ctx, acquire func(*Ctx) A, release func(
 	}()
 	result, failed := attempt(func() B { return use(ctx, resource) })
 	ended = true
-	if x := cleanup(ctx, func(c *Ctx) struct{} { return release(c, resource) }); x != nil {
+	x := cleanup(ctx, func(c *Ctx) struct{} { return release(c, resource) })
+	if _, cancelled := failed.(*cancellation); x != nil && (failed == nil || cancelled) {
 		failed = x
 	}
 	if failed != nil {

@@ -1,0 +1,11 @@
+// With no arguments and no input, and ending by returning from main.
+
+import Std.Process
+
+main[Go]() {
+  Process.print(Show.show(Process.arguments()))
+  Process.print(Show.show(Process.readLine()))
+  Process.print(Show.show(Process.readLine()))
+  Process.print(Show.show(Process.readAll()))
+  Process.print("")
+}

@@ -1,0 +1,19 @@
+// Debug.log prints the value and the place of the call, and returns the value,
+// also from a pure function and when the result is not used.
+
+import Std.Debug
+import Std.Process
+
+Int double(Int x) {
+  Debug.log(x) * 2
+}
+
+main[Go]() {
+  Process.print(Show.show(double(21)))
+  _ = Debug.log("unused")
+  kept = Debug.log("kept")
+  Process.print(kept)
+  Array<Option<Int>> items = Functor.map([1, 2], (n) -> Debug.log(Some(n)))
+  Process.print(Show.show(items))
+  Process.print(Show.show(Functor.map([True], Debug.log)))
+}
