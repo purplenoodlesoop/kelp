@@ -298,6 +298,9 @@ func relocate(p, from, to string) string {
 // writePhase writes the generated files that changed and deletes the
 // files of modules that no longer exist.
 func (s *session) writePhase() error {
+	if s.library != nil && !s.ok() {
+		return nil // the directory is the user's: nothing or a whole library
+	}
 	s.tm.start("write")
 	defer s.tm.stop()
 	gen := s.genDir()

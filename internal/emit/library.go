@@ -57,7 +57,7 @@ func LibraryPackage(m *core.Module, lib Library, opt Options) (files []File, err
 	for _, f := range lib.Functions {
 		b.WriteString(f.Exported + " " + e.goType(newEnv(nil), &f.Plan.Go) + "\n")
 	}
-	b.WriteString("}\n\nvar library = " + e.rt("NewLibrary") + "(" + quote(opt.ProjectFromGen) + ", " + marker(markKelp, m.Name) + "." + start + ", func() functions {\nreturn functions{\n")
+	b.WriteString("}\n\nvar library = " + e.rt("NewLibrary") + "(" + quote(lib.Entry) + ", " + quote(opt.ProjectFromGen) + ", " + marker(markKelp, m.Name) + "." + start + ", func() functions {\nreturn functions{\n")
 	for _, f := range lib.Functions {
 		b.WriteString(f.Exported + ": " + e.rt("Published") + "[" + e.goType(newEnv(nil), &f.Plan.Go) + "](" + quote(f.Name) + "),\n")
 	}
@@ -66,7 +66,7 @@ func LibraryPackage(m *core.Module, lib Library, opt Options) (files []File, err
 		b.WriteString(e.libraryFunc(f))
 	}
 	code, imports := e.resolveImports(b.String())
-	src := fileHeader + "// Package " + lib.Package + " is the Kelp library " + lib.Entry + ". The library is made by the first call\n// of any of its functions and lives as long as the process.\npackage " + lib.Package +
+	src := fileHeader + "// Package " + lib.Package + " is the Kelp library " + lib.Entry + ". The first call of any of its\n// functions starts it, and it runs as long as the process. The functions may be\n// called from several goroutines at once.\npackage " + lib.Package +
 		"\n\nimport (\n" + strings.Join(imports, "\n") + "\n)\n\n" + code
 	if files, err = addGo(files, lib.Package+".go", src); err != nil || lib.C == "" {
 		return files, err
@@ -96,8 +96,9 @@ func addGo(files []File, name, src string) ([]File, error) {
 func (e *emitter) libraryFunc(f *core.LibraryFunc) string {
 	sig := f.Plan.Go.Sig
 	var params, args, results []string
+	names := libraryParams(f, e.goNames)
 	for i := range sig.Params {
-		p := "p" + itoa(i+1)
+		p := names[i]
 		params = append(params, p+" "+e.goType(newEnv(nil), &sig.Params[i]))
 		args = append(args, p)
 	}
@@ -136,7 +137,7 @@ var versionDir = regexp.MustCompile(`^v[0-9]+$`)
 // importNames names the Go packages in the signatures as a programmer would:
 // by the last part of the path, with a number when two are alike.
 func importNames(fs []*core.LibraryFunc) map[string]string {
-	names, taken := map[string]string{}, map[string]bool{"rt": true, "functions": true, "library": true, "made": true, "failed": true, "C": true}
+	names, taken := map[string]string{}, map[string]bool{}
 	for _, f := range fs {
 		f.Plan.Go.Map(func(t types.GoType) (types.GoType, bool) {
 			if t.Kind != types.GoNamedType || t.Pkg == "" || names[t.Pkg] != "" {
@@ -152,7 +153,7 @@ func importNames(fs []*core.LibraryFunc) map[string]string {
 				}
 				return -1
 			}, base)
-			if !token.IsIdentifier(base) || predeclared[base] || parameterName.MatchString(base) {
+			if !token.IsIdentifier(base) || predeclared[base] || reserved[base] {
 				base = "go" + base
 			}
 			name := base
@@ -166,9 +167,44 @@ func importNames(fs []*core.LibraryFunc) map[string]string {
 	return names
 }
 
-var predeclared = map[string]bool{"bool": true, "string": true, "error": true, "any": true, "byte": true, "rune": true, "new": true, "panic": true, "int": true}
+// libraryParams are the names of the parameters of f in Go and in C: the Kelp
+// ones, with a _ where a language or the generated code has another use for it.
+func libraryParams(f *core.LibraryFunc, imports map[string]string) []string {
+	taken := map[string]bool{}
+	for _, n := range imports {
+		taken[n] = true
+	}
+	out := make([]string, len(f.Plan.Go.Sig.Params))
+	for i := range out {
+		name := "p" + itoa(i+1)
+		if i < len(f.Params) && plainName.MatchString(f.Params[i]) {
+			name = f.Params[i]
+		}
+		for token.IsKeyword(name) || predeclared[name] || reserved[name] || taken[name] {
+			name += "_"
+		}
+		taken[name] = true
+		out[i] = name
+	}
+	return out
+}
 
-var parameterName = regexp.MustCompile(`^p[0-9]+$`)
+var plainName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
+
+// reserved are names that mean something in the generated code, or are words
+// of C or C++ and not of Go.
+var reserved = func() map[string]bool {
+	m := map[string]bool{}
+	for _, n := range strings.Fields("rt functions library made failed failure value err result C NULL " +
+		"auto char double enum extern float inline int long register restrict short signed sizeof static typedef union unsigned void volatile while do " +
+		"alignas alignof and asm bitand bitor catch char8_t char16_t char32_t class compl concept constexpr constinit consteval const_cast decltype delete dynamic_cast explicit export false friend mutable namespace new noexcept not nullptr operator or private protected public reinterpret_cast requires static_assert static_cast template this thread_local throw true try typeid typename using virtual wchar_t xor") {
+		m[n] = true
+	}
+	return m
+}()
+
+var predeclared = map[string]bool{"bool": true, "string": true, "error": true, "any": true, "byte": true, "rune": true, "new": true, "panic": true, "nil": true,
+	"int": true, "int8": true, "int16": true, "int32": true, "int64": true, "uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true, "float32": true, "float64": true}
 
 // cType is how a value is passed between C and Go: the type in the header, and
 // for a number the one that cgo has.
@@ -278,12 +314,13 @@ func (e *emitter) cFunction(f *core.LibraryFunc, name string) (declaration, expo
 	if fails {
 		body = append(body, "if failure != nil {\n*failure = nil\n}")
 	}
+	names := libraryParams(f, e.goNames)
 	for i, t := range sig.Params {
-		p := "p" + itoa(i+1)
+		p := names[i]
 		if isText(t) {
 			declared, params = append(declared, "const char *"+p), append(params, p+" *C.kelp_text")
 			args = append(args, "C.GoString((*C.char)("+p+"))")
-			body = append(body, "if "+p+" == nil {\n"+stop(e.rt("NilText")+"("+quote("parameter "+itoa(i+1)+" of "+name)+")")+"\n}")
+			body = append(body, "if "+p+" == nil {\n"+stop(e.rt("NilText")+"("+quote("the parameter "+p+" of "+name)+")")+"\n}")
 			continue
 		}
 		ct, cgo, _ := cType(t)

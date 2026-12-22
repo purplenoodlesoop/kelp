@@ -94,6 +94,9 @@ type LibraryFunc struct {
 	// the one it has in the Go package.
 	Name, Exported string
 	Doc            string
+	// Params are the names of the parameters, "" for one without; nil when none
+	// is known.
+	Params []string
 	// Plan is how a Kelp function becomes the Go one: ConvWrapKelpFunc.
 	Plan types.GoValue
 }

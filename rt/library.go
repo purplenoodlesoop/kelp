@@ -6,75 +6,117 @@ import (
 	"sync/atomic"
 )
 
-// A library that Go calls (SPEC.md section 9, "Kelp called from Go"). It is
-// made on the first call of any of its functions, once, and lives as long as
-// the process.
+// A library that Go calls (SPEC.md section 9, "Kelp called from Go"): a Kelp
+// function library that handles an effect, whose operations Go calls. The first
+// call of any of them runs library, once, on a goroutine of its own. The
+// function serve that it is given publishes the operations and then waits, so
+// the handlers around it live as long as the process, or until library ends.
 
-// published are the functions of the library by their Kelp names, each a Go
-// func of the type it has in the generated package.
-var published = map[string]any{}
-
-// Publish is what the start function of a library calls for each function.
-func Publish(name string, f any) { published[name] = f }
-
-// Published returns a function for the generated package.
-func Published[F any](name string) F { return published[name].(F) }
-
-// Library makes the library when it is first needed. T holds its functions.
-type Library[T any] struct {
-	once      sync.Once
-	begin     func()
-	functions T
-	// failed is set when there is no library: making it failed, or a task it
-	// started crashed later.
-	failed atomic.Pointer[Failed]
+// serving is what the generated start function and the package share.
+var serving struct {
+	// functions are the operations by their Kelp names, each a Go func of the
+	// type it has in the package.
+	functions map[string]any
+	begun     atomic.Bool
+	// ready says that all are there.
+	ready func()
 }
 
-// NewLibrary describes a library. start is its start function, and functions
-// collects what that published. projectFromGen is as in Main.
-func NewLibrary[T any, S func() struct{} | func(*H_Async) struct{}](projectFromGen string, start S, functions func() T) *Library[T] {
+// Serving begins a call of serve.
+func Serving() {
+	if !serving.begun.CompareAndSwap(false, true) {
+		panic(&Error{Msg: "library called serve a second time: serve lasts as long as the library"})
+	}
+	serving.functions = map[string]any{}
+}
+
+// Publish hands over one operation.
+func Publish(name string, f any) { serving.functions[name] = f }
+
+// Serve lets Go call the operations and waits until the library is cancelled.
+func Serve(ctx context.Context) {
+	serving.ready()
+	<-ctx.Done()
+	panic(&cancellation{cause: context.Cause(ctx), err: ctx.Err()})
+}
+
+// ServeAlways is Serve for a library that requires no Async, which nothing can
+// cancel.
+func ServeAlways() {
+	serving.ready()
+	select {}
+}
+
+// Published returns an operation for the generated package.
+func Published[F any](name string) F { return serving.functions[name].(F) }
+
+// Library is what the generated package holds. T is a struct of the operations.
+type Library[T any] struct {
+	name  string
+	start sync.Once
+	run   func()
+	// running holds the operations while Go can call them.
+	running atomic.Pointer[T]
+	settled chan struct{} // closed when running or ended is set
+	ended   atomic.Pointer[Failed]
+}
+
+// NewLibrary describes the library of the Kelp module called name. start is its
+// start function, and functions collects what that publishes. projectFromGen
+// is as in Main.
+func NewLibrary[T any, S func() struct{} | func(*H_Async) struct{}](name, projectFromGen string, start S, functions func() T) *Library[T] {
 	// Go may call from any goroutine.
 	Tasks = true
 	setProject(projectFromGen)
-	l := &Library[T]{}
-	l.begin = func() {
-		l.failed.Store(&Failed{exited()}) // stays when Go code ends the goroutine
-		if f, ok := any(start).(func(*H_Async) struct{}); ok {
-			// The scope is never waited for: it is there until the process ends.
-			s := open(context.Background())
-			if _, x := attempt(func() struct{} { return f(s.async) }); x != nil {
-				s.fail(x)
-				l.failed.Store(s.ended())
-				return
+	l := &Library[T]{name: name, settled: make(chan struct{})}
+	var settle sync.Once
+	serving.ready = func() {
+		fs := functions()
+		l.running.Store(&fs)
+		settle.Do(func() { close(l.settled) })
+	}
+	l.run = func() {
+		why := exited()
+		defer func() {
+			l.end(why)
+			settle.Do(func() { close(l.settled) })
+		}()
+		_, why = attempt(func() struct{} {
+			if f, ok := any(start).(func(*H_Async) struct{}); ok {
+				s := open(context.Background())
+				return run(s, nil, func(*Ctx) struct{} { return f(s.async) })
 			}
-			go func() {
-				<-s.async.done
-				l.failed.Store(s.ended())
-			}()
-		} else if _, x := attempt(any(start).(func() struct{})); x != nil {
-			l.failed.Store(&Failed{x})
-			return
-		}
-		l.functions = functions()
-		l.failed.Store(nil)
+			return any(start).(func() struct{})()
+		})
 	}
 	return l
 }
 
-// Get returns the functions, or why there are none.
-func (l *Library[T]) Get() (*T, *Failed) {
-	l.once.Do(l.begin)
-	if f := l.failed.Load(); f != nil {
-		return nil, f
+// end records why the library is over.
+func (l *Library[T]) end(why any) {
+	msg := "it returned"
+	if !serving.begun.Load() {
+		msg = "it returned without calling serve"
 	}
-	return &l.functions, nil
+	if why != nil {
+		msg = crash(why).Error()
+	}
+	l.ended.Store(&Failed{&Crashed{Msg: "the library " + l.name + " is not running: " + msg, Value: why}})
+	l.running.Store(nil)
 }
 
-// ended is why a scope that was to last for ever is over.
-func (s *scope) ended() *Failed {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return &Failed{s.outcome()}
+// Get returns the operations, or why there are none. The first call makes the
+// library, and those that come meanwhile wait for it.
+func (l *Library[T]) Get() (*T, *Failed) {
+	if fs := l.running.Load(); fs != nil {
+		return fs, nil
+	}
+	l.start.Do(func() { go l.run() })
+	<-l.settled
+	if fs := l.running.Load(); fs != nil {
+		return fs, nil
+	}
+	return nil, l.ended.Load()
 }
 
 // NilText is the crash of a function that C calls with NULL for a text.

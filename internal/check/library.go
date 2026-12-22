@@ -14,127 +14,198 @@ import (
 	"kelp/internal/types"
 )
 
-// A library that Go calls (SPEC.md section 9, "Kelp called from Go"). What the
-// generated package needs of it is a function that makes the library and hands
-// each of its functions to the runtime. That function is written here, in core,
-// as calls that pass Kelp functions to Go: all that holds for such functions
-// then holds for these, and neither the emitter nor the optimizer has to know
-// about libraries.
+// A library that Go calls (SPEC.md section 9, "Kelp called from Go"). Its entry
+// point is a function that handles an effect,
 //
-// Only libraryEntry knows what the entry point looks like.
+//	a library[Go, Async, r](a fn[Edge, Go, Async, r]() serve)
+//
+// and Go calls the operations of the effect. What the generated package needs
+// of it is a function that runs library with a serve that hands each operation
+// to the runtime and then waits for as long as the process lives. It is written
+// here, in core, as a function that passes Kelp functions to Go: all that holds
+// for such functions then holds for these, and neither the emitter nor the
+// optimizer has to know about libraries.
 
-// libraryFunc is one function that Go may call.
-type libraryFunc struct {
-	name string
-	typ  *types.Func
-	span diag.Span
-	doc  string
-	// value is the function in the body of the start function.
-	value *core.Var
-}
-
-// libraryEntry reads the entry point library, a function whose result is a
-// product of functions. It returns the functions, what the start function does
-// before it hands them over, and the requirements of that. It reports what is
-// wrong and returns false.
-func (c *checker) libraryEntry() (fs []*libraryFunc, first core.Stmt, row *types.EffectRow, ok bool) {
-	td := c.defByName["library"]
-	if td == nil || td.scheme == nil || types.ContainsError(td.scheme.Type) {
-		return nil, nil, nil, false // the driver reports that there is none
+// libraryEntry finds the effect that library handles, and what library is when
+// its type variables are () and no effects. It reports what is wrong and
+// returns nil.
+func (c *checker) libraryEntry(td *topDef) (effect types.Type, fn *core.Global) {
+	bad := func(why string) (types.Type, *core.Global) {
+		c.add(diag.Errorf(CodeBadLibrary, td.nameSpan(), "library must be declared as `a library[Go, Async, r](a fn[E, Go, Async, r]() serve)`: %s", why).
+			WithNote("E is an effect of the program, whose operations are what Go can call").
+			WithNote("its type here is %s", c.printer().Scheme(td.scheme)))
+		return nil, nil
 	}
-	bad := func() ([]*libraryFunc, core.Stmt, *types.EffectRow, bool) {
-		c.add(diag.Errorf(CodeBadLibrary, td.nameSpan(), "library must be declared as `Functions library[Go, Async]()`, where the type Functions has one variant whose named fields are functions, not with the type %s",
-			c.printer().Scheme(td.scheme)).
-			WithNote("library makes what a Go program can call: it takes no parameters and may require Go, Async, both or neither"))
-		return nil, nil, nil, false
+	if td.fn == nil {
+		return bad("it is no function")
 	}
-	f, isFunc := td.scheme.Type.(*types.Func)
-	if !isFunc || td.fn == nil || len(td.scheme.Vars) > 0 || len(td.scheme.Constraints) > 0 || len(f.Params) > 0 || f.Effects.Tail != nil {
-		return bad()
+	if len(td.scheme.Constraints) > 0 {
+		return bad("nobody can give it the instances of a class")
 	}
-	row = c.goRow(nil)
+	sub := map[*types.Var]types.Type{}
+	var targs []types.Type
+	for _, v := range td.scheme.Vars {
+		var t types.Type = types.Unit
+		switch types.ResolveKind(v.Kind) {
+		case types.Kind(types.KEffectRow):
+			t = &types.EffectRow{}
+		case types.Kind(types.KStar):
+		default:
+			return bad("the variable " + v.Name + " stands for something that takes arguments")
+		}
+		sub[v] = t
+		targs = append(targs, t)
+	}
+	f := types.Zonk(types.Subst(td.scheme.Type, sub)).(*types.Func)
 	for _, l := range f.Effects.Labels {
 		if !runtimeEffect(l) {
-			return bad()
-		}
-		if isEffect(l, types.AsyncEffect) {
-			row.Labels = append([]types.Type{l}, row.Labels...)
+			return bad("it can require only Go and Async, and not " + c.show(l)[0])
 		}
 	}
-	con, _ := types.Resolve(f.Result).(*types.Con)
-	if con == nil {
-		return bad()
+	if len(f.Params) != 1 {
+		return bad("it takes one parameter, serve")
 	}
-	data := c.dataByQ[con.Name]
-	if data == nil || len(data.Ctors) != 1 || !data.Ctors[0].Named() {
-		return bad()
+	serve, ok := f.Params[0].(*types.Func)
+	if !ok || len(serve.Params) > 0 || !types.Equal(serve.Result, types.Unit) || !types.Equal(f.Result, types.Unit) {
+		return bad("serve is a function without parameters, and library returns what serve returns")
 	}
-	ctor, span := data.Ctors[0], td.nameSpan()
-	made := &core.PCtor{Info: core.Info{Span: span, Type: f.Result}, Data: data.Name, Ctor: ctor.Name}
-	for i, t := range ctor.Fields {
-		ft, isFunc := types.Resolve(t).(*types.Func)
-		if !isFunc {
-			return bad()
-		}
-		at, doc := c.fieldDecl(data.Name, i, span)
-		v := c.freshVar(ctor.FieldNames[i], t)
-		made.Args = append(made.Args, &core.PVar{Info: core.Info{Span: at, Type: t}, Var: v})
-		fs = append(fs, &libraryFunc{name: ctor.FieldNames[i], typ: ft, span: at, doc: doc, value: v})
-	}
-	call := &core.Call{Info: core.Info{Span: span, Type: f.Result},
-		Fn: &core.Global{Info: core.Info{Span: span, Type: td.scheme.Type}, Name: td.q, Scheme: td.scheme}}
-	return fs, &core.Let{Span: span, Pat: made, Value: call}, row, true
-}
-
-// fieldDecl finds where field i of a product is declared, and its
-// documentation. For a type of another module it is the place otherwise.
-func (c *checker) fieldDecl(q types.QName, i int, otherwise diag.Span) (diag.Span, string) {
-	for _, ld := range c.datas {
-		if ld.info.Name == q {
-			f := ld.decl.Variants[0].Fields[i]
-			return f.Name.Span(), f.Doc
+	for _, l := range serve.Effects.Labels {
+		switch {
+		case runtimeEffect(l):
+		case effect != nil:
+			return bad("it handles one effect, and here are " + c.show(effect)[0] + " and " + c.show(l)[0])
+		default:
+			effect = l
 		}
 	}
-	return otherwise, ""
+	if effect == nil {
+		return bad("serve performs no effect of the program")
+	}
+	return effect, &core.Global{Info: core.Info{Span: td.nameSpan(), Type: f}, Name: td.q, Arity: 1, TypeArgs: targs, Scheme: td.scheme}
 }
 
 // addLibrary adds the start function of a library to its entry module, and
 // the list of what Go can call.
 func (c *checker) addLibrary(mod *core.Module) {
-	fs, first, row, ok := c.libraryEntry()
-	if !ok {
+	td := c.defByName["library"]
+	if td == nil || td.scheme == nil || types.ContainsError(td.scheme.Type) {
+		return // the driver reports that there is none
+	}
+	effect, library := c.libraryEntry(td)
+	if effect == nil {
 		return
 	}
-	span := c.defByName["library"].nameSpan()
+	head, eargs := types.Spine(effect)
+	info := c.effectByQ[head.(*types.Con).Name]
+	sub := map[*types.Var]types.Type{}
+	for i, v := range info.Params {
+		sub[v] = eargs[i]
+	}
+	span := td.nameSpan()
 	unit := core.Info{Span: span, Type: types.Unit}
-	body := &core.Block{Info: unit, Stmts: []core.Stmt{first}, Result: &core.Lit{Info: unit, Kind: core.LitUnit}}
+	runtime := func(at diag.Span, name string, async bool, params []types.GoValue, args ...core.Expr) core.Stmt {
+		return &core.Do{X: &core.GoCall{Info: core.Info{Span: at, Type: types.Unit}, Args: args, Obj: &types.GoObject{
+			Kind: types.GoObjFunc, Pkg: core.RuntimePackage, Name: name,
+			Func: &types.GoFunc{Params: params, Results: []types.GoValue{}, Result: types.Unit, Context: async}}}}
+	}
+	body := &core.Block{Info: unit, Result: &core.Lit{Info: unit, Kind: core.LitUnit}}
+	body.Stmts = append(body.Stmts, runtime(span, "Serving", false, []types.GoValue{}))
 	names := map[string]string{}
-	for _, f := range fs {
-		exported, why := exportedName(f.name)
+	for i, op := range info.Ops {
+		lf := &core.LibraryFunc{Name: op.Name}
+		at := span
+		if d := c.effectDecl(info.Name); d != nil {
+			at, lf.Doc = d.Ops[i].Name.Span(), d.Ops[i].Doc
+			for _, p := range d.Ops[i].Params {
+				if p.Name != nil {
+					lf.Params = append(lf.Params, p.Name.Text)
+				} else {
+					lf.Params = append(lf.Params, "")
+				}
+			}
+		}
+		exported, why := exportedName(op.Name)
 		if other := names[exported]; why == "" && other != "" {
 			why = "its name in Go is " + exported + ", which is that of " + other
 		}
-		names[exported] = f.name
-		var plan types.GoValue
+		names[exported], lf.Exported = op.Name, exported
+		if why == "" && len(op.Vars) > 0 {
+			why = "it is generic"
+		}
+		var call *core.Lambda
 		if why == "" {
-			plan, why = c.libraryPlan(f.typ)
+			call = c.operationCall(info, op, effect, eargs, sub, at)
+			lf.Plan, why = c.libraryPlan(call.Type.(*types.Func), effect)
 		}
 		if why != "" {
-			c.errorf(CodeBadLibrary, f.span, "Go cannot call %s: %s", f.name, why)
+			c.errorf(CodeBadLibrary, at, "Go cannot call %s: %s", op.Name, why)
 			continue
 		}
-		at := core.Info{Span: f.span, Type: types.Unit}
-		publish := &types.GoObject{Kind: types.GoObjFunc, Pkg: core.RuntimePackage, Name: "Publish", Func: &types.GoFunc{
-			Params:  []types.GoValue{{Go: goimport.Basic("string"), Kelp: types.String, Conv: types.ConvAssert}, plan},
-			Results: []types.GoValue{}, Result: types.Unit}}
-		body.Stmts = append(body.Stmts, &core.Do{X: &core.GoCall{Info: at, Obj: publish, Args: []core.Expr{
-			&core.Lit{Info: core.Info{Span: f.span, Type: types.String}, Kind: core.LitString, Str: f.name},
-			&core.Local{Info: core.Info{Span: f.span, Type: f.typ}, Var: f.value},
-		}}})
-		mod.Library = append(mod.Library, &core.LibraryFunc{Name: f.name, Exported: exported, Doc: f.doc, Plan: plan})
+		body.Stmts = append(body.Stmts, runtime(at, "Publish", false,
+			[]types.GoValue{{Go: goimport.Basic("string"), Kelp: types.String, Conv: types.ConvAssert}, lf.Plan},
+			&core.Lit{Info: core.Info{Span: at, Type: types.String}, Kind: core.LitString, Str: op.Name}, call))
+		mod.Library = append(mod.Library, lf)
 	}
-	mod.Defs = append(mod.Defs, &core.Def{Name: c.q(core.LibraryStart), Span: span, Exported: true, Body: body,
-		Scheme: &types.Scheme{Type: &types.Func{Result: types.Unit, Effects: row}}})
+	serve := library.Type.(*types.Func).Params[0].(*types.Func)
+	async := slices.ContainsFunc(serve.Effects.Labels, func(l types.Type) bool { return isEffect(l, types.AsyncEffect) })
+	wait := "Serve"
+	if !async {
+		wait = "ServeAlways"
+	}
+	body.Stmts = append(body.Stmts, runtime(span, wait, async, []types.GoValue{}))
+	start := &core.Call{Info: unit, Fn: library, Args: []core.Expr{&core.Lambda{Info: core.Info{Span: span, Type: serve}, Body: body}}}
+	mod.Defs = append(mod.Defs, &core.Def{Name: c.q(core.LibraryStart), Span: span, Exported: true, Body: start,
+		Scheme: &types.Scheme{Type: &types.Func{Result: types.Unit, Effects: library.Type.(*types.Func).Effects}}})
+}
+
+func (c *checker) effectDecl(q types.QName) *syntax.EffectDecl {
+	for _, le := range c.effDecls {
+		if le.info.Name == q {
+			return le.decl
+		}
+	}
+	return nil
+}
+
+// operationCall is a function that performs an operation. The operation says
+// that it failed with a Result<Go.Error, a>, which becomes the failure
+// Fail<Go.Error>, and so the error that Go gets.
+func (c *checker) operationCall(info *types.EffectInfo, op *types.OpInfo, effect types.Type, eargs []types.Type, sub map[*types.Var]types.Type, at diag.Span) *core.Lambda {
+	of := func(t types.Type) core.Info { return core.Info{Span: at, Type: t} }
+	result := types.Zonk(types.Subst(op.Result, sub))
+	perform := &core.Perform{Info: of(result), Effect: info.Name, Op: op.Name, Index: op.Index, TypeArgs: eargs}
+	call := &core.Lambda{Body: perform}
+	ft := &types.Func{Result: result, Effects: &types.EffectRow{Labels: []types.Type{effect}}}
+	for _, p := range op.Params {
+		t := types.Zonk(types.Subst(p, sub))
+		v := c.freshVar("p", t)
+		ft.Params = append(ft.Params, t)
+		call.Params = append(call.Params, v)
+		perform.Args = append(perform.Args, &core.Local{Info: of(t), Var: v})
+	}
+	head, args := types.Spine(result)
+	if con, ok := head.(*types.Con); ok && con.Name == types.ResultName && types.Equal(args[0], types.GoError) {
+		fail := types.Apply(effectCon(c.effectByQ[types.FailEffect]), types.GoError)
+		failed, value := c.freshVar("error", types.GoError), c.freshVar("value", args[1])
+		arm := func(ctor string, v *core.Var, body core.Expr) *core.Arm {
+			for _, ct := range c.dataByQ[types.ResultName].Ctors {
+				if ct.Name == ctor {
+					return &core.Arm{Span: at, Body: body, Pat: &core.PCtor{Info: of(result), Data: types.ResultName, Ctor: ctor, Tag: ct.Tag, TypeArgs: args,
+						Args: []core.Pattern{&core.PVar{Info: of(v.Type), Var: v}}}}
+				}
+			}
+			panic("Result has no " + ctor)
+		}
+		call.Body = &core.Match{Info: of(args[1]), Scrutinee: perform, Arms: []*core.Arm{
+			arm("Err", failed, &core.Perform{Info: of(args[1]), Effect: types.FailEffect, Op: "raise", TypeArgs: []types.Type{types.GoError, args[1]},
+				Args: []core.Expr{&core.Local{Info: of(types.GoError), Var: failed}}}),
+			arm("Ok", value, &core.Local{Info: of(args[1]), Var: value}),
+		}}
+		ft.Result = args[1]
+		ft.Effects = types.Zonk(&types.EffectRow{Labels: []types.Type{effect, fail}}).(*types.EffectRow)
+	}
+	call.Info = of(ft)
+	return call
 }
 
 // exportedName is the name of a function in Go, or why it has none.
@@ -149,9 +220,10 @@ func exportedName(name string) (exported, why string) {
 	return exported, ""
 }
 
-// libraryPlan plans how Go calls a Kelp function, or says why it cannot.
-func (c *checker) libraryPlan(f *types.Func) (types.GoValue, string) {
-	g, why := c.goSignature(f)
+// libraryPlan plans how Go calls a Kelp function that performs the effect
+// handled, or says why it cannot.
+func (c *checker) libraryPlan(f *types.Func, handled types.Type) (types.GoValue, string) {
+	g, why := c.goSignature(f, handled)
 	if why != "" {
 		return types.GoValue{}, why
 	}
@@ -171,8 +243,9 @@ func (c *checker) libraryPlan(f *types.Func) (types.GoValue, string) {
 }
 
 // goSignature is the Go function type of a Kelp function that Go calls, or
-// why there is none.
-func (c *checker) goSignature(f *types.Func) (types.GoType, string) {
+// why there is none. handled is an effect that is handled where the function is
+// handed over.
+func (c *checker) goSignature(f *types.Func, handled types.Type) (types.GoType, string) {
 	var params, results []types.GoType
 	for i, p := range f.Params {
 		g, why := c.goSide(p)
@@ -202,7 +275,7 @@ func (c *checker) goSignature(f *types.Func) (types.GoType, string) {
 	}
 	if f.Effects != nil {
 		for _, l := range f.Effects.Labels {
-			if runtimeEffect(l) {
+			if runtimeEffect(l) || handled != nil && types.Equal(l, handled) {
 				continue
 			}
 			if app, ok := types.Resolve(l).(*types.App); !ok || !isEffect(l, types.FailEffect) || !types.Equal(app.Arg, types.GoError) {
@@ -217,7 +290,7 @@ func (c *checker) goSignature(f *types.Func) (types.GoType, string) {
 // goSide is the Go type of a value that crosses, or why there is none.
 func (c *checker) goSide(t types.Type) (types.GoType, string) {
 	if f, ok := types.Resolve(t).(*types.Func); ok {
-		g, why := c.goSignature(f)
+		g, why := c.goSignature(f, nil)
 		if why != "" {
 			why = "is a function that Go cannot have: " + why
 		}

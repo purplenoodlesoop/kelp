@@ -636,17 +636,18 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 		}
 		return sig + " {\n" + inner.String() + f.closeFunc()
 	}
-	crossed, fail := "nil", "nil"
+	crossed := "nil"
 	if withCtx {
 		labels, _ := rowSplit(ft.Effects)
 		f.e.crosses = true
 		crossed = f.e.temp()
-		f.add(b, crossed+" := "+f.e.rt("Cross")+"("+f.ctxOutside(ft)+", "+strconv.FormatBool(requiresAsync(labels))+")")
+		cross, more := "Cross", ""
+		if fn.Error {
+			h := f.e.handlerType(f.env, goFail)
+			cross, more = "CrossFailing", ", func(raise func(error) any) any { return &"+h[1:]+"{"+core.OpField("raise")+": raise} }"
+		}
+		f.add(b, crossed+" := "+f.e.rt(cross)+"("+f.ctxOutside(ft)+", "+strconv.FormatBool(requiresAsync(labels))+more+")")
 		args = append([]string{"ctx"}, args...)
-	}
-	if fn.Error {
-		h := f.e.handlerType(f.env, goFail)
-		fail = "func(raise func(error) any) any { return &" + h[1:] + "{" + core.OpField("raise") + ": raise} }"
 	}
 	res := f.e.gt(f.env, ft.Result)
 	x := f.e.temp()
@@ -654,7 +655,7 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 	if n == 0 {
 		kept = "_"
 	}
-	inner.add(kept + ", " + x + " := " + f.e.rt("FromGo") + "(" + crossed + ", " + tie + ", " + fail + ", func(ctx *" + f.e.rt("Ctx") + ") " + res +
+	inner.add(kept + ", " + x + " := " + f.e.rt("FromGo") + "(" + crossed + ", " + tie + ", func(ctx *" + f.e.rt("Ctx") + ") " + res +
 		" {\nreturn " + paren(code) + f.open(f.span) + strings.Join(args, ", ") + ")\n})")
 	fails := x + ".Raise(" + strconv.FormatBool(n > 0) + ")"
 	if fn.Error {
