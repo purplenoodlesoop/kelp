@@ -1,4 +1,5 @@
-// The examples of SPEC.md section 8, "Derivation", as they stand there.
+// The examples of SPEC.md section 8, "Derivation", with other names for the
+// classes that the prelude has.
 
 class Same<a> {
   Bool same(a left, a right)
@@ -129,7 +130,8 @@ testExamples[Test]() {
   Test.assert(Same.same(Go(Point(x = 1, y = 2)), Go(Point(x = 1, y = 2))))
   Test.assert(!Same.same(Go(Point(x = 1, y = 2)), Stay))
   Test.assertEqual("Point(x = 1, y = 2)", Text.text(Point(x = 1, y = 2)))
-  Test.assertEqual("(1, 2)", Text.text((1, 2)))
+  point = Point(x = 1, y = 2)
+  Test.assertEqual("(Point(x = 1, y = 2), Point(x = 1, y = 2))", Text.text((point, point)))
   Test.assertEqual("{\"Circle\": {\"radius\": 1.0}}", ToJson.toJson(Circle(radius = 1.0)))
   Test.assertEqual("\"Dot\"", ToJson.toJson(Dot))
   Test.assertEqual("{\"width\": 1.0, \"h\": 2.0}", ToJson.toJson(Size(width = 1.0, height = 2.0)))

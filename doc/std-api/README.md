@@ -103,8 +103,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     through the class `JsonKey`; `Bytes` has no JSON form, since several are common.
 22. `Secret` has only `Show`, and decoding from JSON for configuration.
 23. `FromJson.whenMissing` is what lets a missing field be `None`: only `Option` defines it.
-24. The parts derivation is written with (`Record`, `Field`, `Variants`, `Known` and so on) belong
-    to stage 2 and are not drafted.
+24. The parts derivation is written with (`Record`, `Field`, `Variants`, `Known` and so on) are in
+    `Prelude.kelp`; SPEC.md section 8 shows how they are used.
 25. `File` functions require `Go`, not an effect of their own. An operation cannot require `Fail`, so
     an effect would need every function twice, and a test can use real files through
     `File.temporary`. Code that should not know about files defines its own effect, as

@@ -233,8 +233,9 @@ for a function type wherever it stands.
 - A re-exported name is an entry of `iface.Interface.Reexports` naming the
   module that declares it, so it is the same entity on every way.
 - A module's interface leaves out private names, except the types and effects
-  that the fields of an opaque type lead to: importers need them for layouts
-  and cannot name them (`iface.Hidden`).
+  that the fields of an opaque type lead to, which importers need for layouts,
+  and the classes that instances require. Importers cannot name them
+  (`iface.Hidden`).
 
 ### Products
 
@@ -530,6 +531,9 @@ emitter differs from it, `decisions-emit.md`.
 - An instance method the source omits is `MethodImpl{Default: true}`; its
   function calls the class's default Def `M_<Class>_0<method>`, passing the
   instance's own dictionary first.
+- An instance with `Derived` set has no methods. Its dictionary is
+  `Derived.Dict`, the class's at the type's view, converted with `To` and
+  `From`. `DictKnown{Type, Label}` is `Known` for a label.
 - Superclass access is `DictSuper{Of, Class, Index}`; method selection is
   `Method{Dict, Class, Name, Index}`.
 - Operators are methods (`types.Operators`): `+ - * /` and unary minus to
