@@ -333,6 +333,10 @@ func (e *encoder) varRef(sc *scope, t types.Type) string {
 		}
 		return t.Name
 	}
+	// A row with an unknown name in it, which the checker has reported.
+	if types.IsError(t) {
+		return ""
+	}
 	e.fail("row tail is not a variable: %s", types.TypeString(t))
 	return ""
 }
