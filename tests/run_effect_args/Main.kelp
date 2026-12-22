@@ -16,5 +16,4 @@ main[Go]() {
     }
   )
   _ = try(() -> Fmt.Println("${answers} ${count} ${Routes.answer(greeting(), "you")}"))
-  ()
 }

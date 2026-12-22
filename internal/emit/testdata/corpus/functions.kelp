@@ -139,3 +139,18 @@ unusedParameters[Test]() {
   })
   Test.assertEqual("1", generic("x", 1))
 }
+
+// What a function does whose requirements are a row variable is not known, so its
+// result may be discarded. The block then gives nothing.
+ignoring[r](Int fn[r]() action) {
+  _ = action()
+}
+
+discarding[Test]() {
+  (_, count) = runState(0, () -> {
+    ignoring(() -> State.modify((n) -> (n, n + 1)))
+    if fact(1) == 1 { _ = State.modify((n) -> (n, n + 10)) }
+    Foldable.forEach([1, 2], (step) -> { _ = State.modify((n) -> (n, n + step)) })
+  })
+  Test.assertEqual(14, count)
+}

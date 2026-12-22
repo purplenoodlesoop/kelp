@@ -88,13 +88,11 @@ type Stopped(Array<Int> done, Array<Int> left)
 Stopped pool[Async](Array<Int> jobs, Int workers, fn[State<Array<Int>>, Async]() stop) {
   queue = Chan.make(Array.length(jobs))
   Foldable.forEach(jobs, (job) -> {
-    _ = Chan.send(queue, job)
-    ()
+    Chan.send(queue, job)
   })
   Chan.close(queue)
   (_, done) = runState([], () -> Task.race(() -> {
     _ = Task.all(Array.range(0, workers), workers, (_) -> work(queue))
-    ()
   }, stop))
   left = (rest) -> match Chan.receive(queue) {
     Some(job) -> left(rest ++ [job]),
@@ -146,7 +144,6 @@ effect Orders {
 respond[Go](Http.ResponseWriter w, Int status, String text) {
   w.WriteHeader(status)
   _ = try(() -> w.Write(Go.stringToBytes(text)))
-  ()
 }
 
 handle[Orders, Go, Async](Http.ResponseWriter w, Go.Ptr<Http.Request> request) {
@@ -181,7 +178,7 @@ handle[Orders, Go, Async](Http.ResponseWriter w, Go.Ptr<Http.Request> request) {
 serve[Go, Async, Fail<Go.Error>, r](Net.Listener listener, fn[Go, Async, r](Http.ResponseWriter, Go.Ptr<Http.Request>) handler) {
   server = Http.Server(Handler = Http.HandlerFunc(handler))
   Task.scope(() -> {
-    _ = Task.spawn(() -> server.Serve(listener))
+    Task.start(() -> server.Serve(listener))
     using(() -> (), (_) -> server.Shutdown(), (_) -> Task.sleep(Time.hours(1000)))
   })
 }
@@ -213,7 +210,6 @@ serving[Go, Async, Test]() {
       stop = Chan.make(1)
       server = Task.spawn(() -> Task.race(() -> serve(listener, handle), () -> {
         _ = Chan.receive(stop)
-        ()
       }))
       Test.assertEqual((404, "none"), get(url ++ "/first"))
       added = Task.all(Array.range(0, 20), 5, (_) -> post(url ++ "/", ""))
@@ -224,7 +220,7 @@ serving[Go, Async, Test]() {
       Test.assertEqual(True, match try(() -> get(url ++ "/missing")) { Err(_) -> True, Ok(_) -> False })
       steady = Task.spawn(() -> get(url ++ "/steady"))
       untilTicked()
-      _ = Chan.send(stop, ())
+      Chan.send(stop, ())
       Test.assertEqual((200, "steady"), Task.await(steady))
       Task.await(server)
       Test.assertEqual(True, match try(() -> get(url ++ "/first")) { Err(_) -> True, Ok(_) -> False })
@@ -260,8 +256,7 @@ servingNothing[Go, Async, Test]() {
 again[Async, State<Int>](Int left) {
   State.update((n) -> n + 1)
   if left > 0 {
-    _ = Task.spawn(() -> again(left - 1))
-    ()
+    Task.start(() -> again(left - 1))
   }
 }
 

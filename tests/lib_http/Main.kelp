@@ -95,17 +95,16 @@ stoppingLetsRequestsFinish[Test, Go, Async]() {
   arrived = Chan.make(0)
   answered = Chan.make(1)
   slow = Http.route(Get, "/", (_) -> {
-    _ = Chan.send(arrived, ())
+    Chan.send(arrived, ())
     Task.sleep(Time.milliseconds(50))
     text("done")
   })
   result = try(() -> Http.run(100, () -> Task.scope(() -> {
     Http.serve(anyPort(), Http.defaults, [slow], (endpoint) -> {
-      _ = Task.spawn(() ->
+      Task.start(() ->
         Chan.send(answered, textOf(Http.fetch(asking(Get, "http://${endpoint}/", ""))))
       )
       _ = Chan.receive(arrived)
-      ()
     })
     Chan.receive(answered)
   })))
@@ -117,26 +116,23 @@ cancellingLetsRequestsFinish[Test, Go, Async]() {
   arrived = Chan.make(1)
   answered = Chan.make(1)
   slow = Http.route(Get, "/", (_) -> {
-    _ = Chan.send(arrived, ())
+    Chan.send(arrived, ())
     Task.sleep(Time.milliseconds(300))
     text("done")
   })
   result = try(() -> Http.run(100, () -> Task.scope(() -> {
     endpoints = Chan.make(1)
-    _ = Task.spawn(() -> match Chan.receive(endpoints) {
+    Task.start(() -> match Chan.receive(endpoints) {
       Some(endpoint) ->
         Chan.send(answered, textOf(Http.fetch(asking(Get, "http://${endpoint}/", "")))),
       None -> False
     })
     Task.race(
       () -> Http.serve(anyPort(), Http.defaults, [slow], (endpoint) -> {
-        _ = Chan.send(endpoints, endpoint)
+        Chan.send(endpoints, endpoint)
         Chan.select([])
       }),
-      () -> {
-        _ = Chan.receive(arrived)
-        ()
-      }
+      () -> { _ = Chan.receive(arrived) }
     )
     Chan.receive(answered)
   })))

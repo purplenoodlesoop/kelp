@@ -237,8 +237,7 @@ tour[Test]() {
 ```
 
 - A step that is not last and is not a binding must return nothing. Discard a
-  value with `_ = f()`. A block ends with an expression, so when the discarding
-  binding would be last, write `()` after it.
+  value with `_ = f()`, also as the last step: the block then gives nothing.
 - Literals: `'a'` is a `Char`; strings escape `\n \t \r \" \\ \$ \0 \u{1F600}`.
   The text between `"""` and `"""` starts on the line after the first and ends on
   the line before the second, whose indentation is taken off every line.

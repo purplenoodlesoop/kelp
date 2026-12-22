@@ -38,7 +38,6 @@ create[Sqlite, Fail<SqliteError>]() {
     "CREATE TABLE members (public_key TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT, joined INTEGER, signed BLOB NOT NULL, approved BOOLEAN, score REAL, last_seen INTEGER)",
     ()
   )
-  ()
 }
 
 add[Sqlite, Fail<SqliteError>](Member member) {
@@ -46,7 +45,6 @@ add[Sqlite, Fail<SqliteError>](Member member) {
     "INSERT INTO members VALUES (:public_key, :name, :note, :joined, :signed, :approved, :score, :last_seen)",
     member
   )
-  ()
 }
 
 Array<String> names[Sqlite, Fail<SqliteError>]() {
@@ -345,7 +343,7 @@ anotherProcessIsWaitedFor[Test, Go, Async]() {
     timedOut = Task.timeout(Time.milliseconds(50), () -> add(ann))
     Test.assertEqual(None, timedOut)
     Task.scope(() -> {
-      _ = Task.spawn(() -> add(bo))
+      Task.start(() -> add(bo))
       Task.sleep(Time.milliseconds(50))
       lock.Release()
     })

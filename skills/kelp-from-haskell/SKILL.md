@@ -82,8 +82,7 @@ Connection take[Async](Chan<Connection> free) {
 }
 
 give[Async](Chan<Connection> free, Connection connection) {
-  _ = Chan.send(free, connection)
-  ()
+  Chan.send(free, connection)
 }
 
 moreWorkThanConnections[Test, Async]() {

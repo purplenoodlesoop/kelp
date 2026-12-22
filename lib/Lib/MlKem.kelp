@@ -27,7 +27,6 @@ type Encapsulated(Key secret, Bytes ciphertext)
 Option<PublicKey> parse(Bytes bytes) {
   valid = try(() -> Go.pure("checks a copy of the bytes", () -> {
     _ = Mlkem.NewEncapsulationKey768(Go.fromBytes(bytes))
-    ()
   }))
   match valid {
     Ok(_) -> Some(PublicKey(bytes)),

@@ -254,10 +254,9 @@ _onChange[Go, Async, Fail<NetworkError>, r](
 ) {
   changed = Chan.make(1)
   Task.scope(() -> {
-    Foldable.forEach(sources, (source) -> {
-      _ = Task.spawn(() -> _orFail("", () -> _forever(source, changed)))
-      ()
-    })
+    Foldable.forEach(sources, (source) ->
+      Task.start(() -> _orFail("", () -> _forever(source, changed)))
+    )
     body(changed)
   })
 }
@@ -280,7 +279,6 @@ _settled[Async](Chan<()> changed, Duration settle) {
   }
   _ = Chan.receive(changed)
   _ = Task.timeout(Time.milliseconds(Time.toMilliseconds(settle) * 10), quiet)
-  ()
 }
 
 _linkChanges[Go, Async, Fail<Go.Error>](Chan<()> changed) {
@@ -315,11 +313,8 @@ _subscribed[Go, Async, Fail<Go.Error>](
       Chan.forEach(updates, (_) -> ())
     },
     (_) -> {
-      _ = Chan.send(changed, ())
-      Chan.forEach(updates, (_) -> {
-        _ = Chan.send(changed, ())
-        ()
-      })
+      Chan.send(changed, ())
+      Chan.forEach(updates, (_) -> Chan.send(changed, ()))
     }
   )
 }

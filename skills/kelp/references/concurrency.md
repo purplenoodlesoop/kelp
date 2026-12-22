@@ -9,7 +9,8 @@ one fails the others are cancelled. There are no locks and no data races.
 
 - `Task.all(items, limit, work)`: the work on every item, `limit` at once,
   results in order. Reach for this first.
-- `Task.scope` with `Task.spawn` and `Task.await`; `Task.race(first, second)`;
+- `Task.scope` with `Task.start(() -> ...)`, or with `Task.spawn` and `Task.await`
+  for a result; `Task.race(first, second)`;
   `Task.timeout(Time.seconds(1), action)` gives `None` when time is up;
   `Task.sleep`; `Task.attempt` turns a crash into a `Result`.
 - `State` is the only shared mutable cell, and each operation is atomic. Change
@@ -17,7 +18,8 @@ one fails the others are cancelled. There are no locks and no data races.
   work.
 - A task uses the handlers in scope where it was spawned, so handler arms may
   run in several tasks at once.
-- `Chan.make(capacity)`, `Chan.send` (`False` when closed), `Chan.receive`
+- `Chan.make(capacity)`, `Chan.send` (nothing happens when closed;
+  `Chan.offer` also waits, and tells whether it was sent), `Chan.receive`
   (`None` when closed and empty), `Chan.close`, `Chan.forEach`; wait for
   several with `Chan.select([Chan.onReceive(...), Chan.onSend(...)])`.
 - Do not wait by polling: receive from a channel. Do not put `Chan.receive` under
@@ -40,7 +42,7 @@ Option<a> receiveWithin[Async](Chan<a> channel, Duration patience) {
 aValueInTimeIsReceived[Test, Async]() {
   channel = Chan.make(1)
   Test.assertEqual(None, receiveWithin(channel, Time.milliseconds(1)))
-  _ = Chan.send(channel, 5)
+  Chan.send(channel, 5)
   Test.assertEqual(Some(5), receiveWithin(channel, Time.seconds(10)))
 }
 ```
@@ -75,11 +77,8 @@ Int slowly[Async](Int n) {
 Int produced[Async]() {
   channel = Chan.make(0)
   Task.scope(() -> {
-    _ = Task.spawn(() -> {
-      Foldable.forEach([1, 2, 3], (n) -> {
-        _ = Chan.send(channel, n)
-        ()
-      })
+    Task.start(() -> {
+      Foldable.forEach([1, 2, 3], (n) -> Chan.send(channel, n))
       Chan.close(channel)
     })
     (_, total) = runState(0, () -> Chan.forEach(channel, (n) -> State.update((sum) -> sum + n)))

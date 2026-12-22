@@ -175,6 +175,7 @@ groupByKeepsBothOrders[Test]() {
   many = Map.groupBy(Array.range(0, 5000), (n) -> n % 1000)
   Test.assertEqual(Some([7, 1007, 2007, 3007, 4007]), Map.get(many, 7))
   // A group shares storage with its neighbour; joining to it must not write there.
-  _ = Functor.map(Map.get(many, 7), (group) -> group ++ [0])
+  longer = Functor.map(Map.get(many, 7), (group) -> group ++ [0])
+  Test.assertEqual(Some([7, 1007, 2007, 3007, 4007, 0]), longer)
   Test.assertEqual(Some([8, 1008, 2008, 3008, 4008]), Map.get(many, 8))
 }

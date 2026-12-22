@@ -49,13 +49,9 @@ serve[Go, Async, Fail<SocketError>, r](
     (listener) -> {
       _ = try(() -> listener.Close())
       _ = try(() -> Os.Remove(listen.path))
-      ()
     },
     (listener) -> Task.scope(() -> {
-      _ = Task.spawn(() -> _whenCancelled(() -> {
-        _ = try(() -> listener.Close())
-        ()
-      }))
+      Task.start(() -> _whenCancelled(() -> { _ = try(() -> listener.Close()) }))
       _accept(listener, Chan.make(connections), action)
     })
   )
@@ -86,8 +82,15 @@ Option<Bytes> receive[Go, Async](Connection connection, Int count) {
   }
 }
 
-/// Sends the bytes, waiting while the other end takes none. False when it is gone.
-Bool send[Go, Async](Connection connection, Bytes bytes) {
+/// Sends the bytes, waiting while the other end takes none. It does nothing when the other end is
+/// gone; `offer` tells.
+send[Go, Async](Connection connection, Bytes bytes) {
+  _ = offer(connection, bytes)
+}
+
+/// Sends the bytes as `send` does, waiting in the same way, and returns whether they were sent:
+/// False when the other end is gone.
+Bool offer[Go, Async](Connection connection, Bytes bytes) {
   match try(() -> connection.connection.Write(Go.fromBytes(bytes))) {
     Ok(_) -> True,
     Err(_) -> False
@@ -109,14 +112,13 @@ _accept[Go, Async, Fail<SocketError>, r](
   Chan<()> open,
   fn[r](Connection, Caller) action
 ) {
-  _ = Chan.send(open, ())
+  Chan.send(open, ())
   accepted = _failing(() -> listener.Accept())
-  _ = Task.spawn(() -> using(
+  Task.start(() -> using(
     () -> accepted,
     (connection) -> {
       _close(connection)
       _ = Chan.receive(open)
-      ()
     },
     (connection) -> match _callerOf(connection) {
       Some(caller) -> _closable(connection, (ready) -> action(ready, caller)),
@@ -144,7 +146,6 @@ a _forever[Async]() {
 _close[Go](Net.Conn connection) {
   // One that is closed already says so.
   _ = try(() -> connection.Close())
-  ()
 }
 
 // `None` for a caller that is gone already.

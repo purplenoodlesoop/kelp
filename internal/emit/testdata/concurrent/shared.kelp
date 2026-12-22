@@ -23,7 +23,6 @@ Int each = 5000
 // Runs the action on 64 tasks, 5,000 times on each.
 often[Async, r](fn[r]() action) {
   _ = Task.all(Array.range(0, tasks), tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> action()))
-  ()
 }
 
 Int all = tasks * each
@@ -36,7 +35,6 @@ direct[Async, Test]() {
 throughAnArm[Async, Test]() {
   (_, n) = runState(0, () -> match often(() -> {
     _ = Counter.next()
-    ()
   }) {
     Counter.next() -> State.modify((n) -> (n, n + 1))
   })
@@ -47,7 +45,6 @@ throughAnArm[Async, Test]() {
 throughTwoEffects[Async, Test]() {
   (_, n) = runState(0, () -> match (match often(() -> {
     _ = Desk.ticket()
-    ()
   }) {
     Desk.ticket() -> Counter.next() + Counter.next()
   }) {
@@ -60,7 +57,6 @@ throughTwoEffects[Async, Test]() {
 stateBetween[Async, Test]() {
   ((_, inner), outer) = runState(0, () -> match runState("", () -> match often(() -> {
     _ = Desk.ticket()
-    ()
   }) {
     Desk.ticket() -> {
       State.update((String s) -> if s == "" { "seen" } else { s })
@@ -98,7 +94,6 @@ goCallback[Go, Async, Test]() {
 goCallbackThroughAnArm[Go, Async, Test]() {
   (_, n) = runState(0, () -> match Help.Each(tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> {
     _ = Counter.next()
-    ()
   })) {
     Counter.next() -> State.modify((n) -> (n, n + 1))
   })
@@ -114,7 +109,6 @@ goInterface[Go, Async, Test]() {
     })
     Help.Each(tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> {
       _ = try(() -> writer.Write(Go.stringToBytes("x")))
-      ()
     }))
   } {
     Counter.next() -> State.modify((n) -> (n, n + 1))
@@ -127,7 +121,6 @@ stateInATask[Async, Test]() {
   counts = Task.all([1, 2], 2, (_) -> {
     (_, n) = runState(0, () -> match often(() -> {
       _ = Counter.next()
-      ()
     }) {
       Counter.next() -> State.modify((n) -> (n, n + 1))
     })
@@ -140,7 +133,6 @@ stateInATask[Async, Test]() {
 wholeValues[Async, Test]() {
   (_, (left, right)) = runState((0, 0), () -> match often(() -> {
     _ = Counter.next()
-    ()
   }) {
     Counter.next() -> {
       (a, b) = State.get()

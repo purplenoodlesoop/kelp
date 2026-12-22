@@ -153,8 +153,8 @@ tasks[Async]() {
 channels[Async]() {
   channel = Chan.make(0)
   Task.scope(() -> {
-    _ = Task.spawn(() -> {
-      _ = Chan.send(channel, Debug.log(
+    Task.start(() -> {
+      Chan.send(channel, Debug.log(
         (157, 157)))
       Chan.close(channel)
     })

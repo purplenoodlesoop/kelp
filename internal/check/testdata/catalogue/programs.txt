@@ -1977,3 +1977,71 @@ Int f() {
 Bool f() {
   (None, 1) == (None, 1)
 }
+
+== ends by discarding a value
+Int f(Int x) {
+  _ = f(x)
+}
+
+== a result dropped by a call that does nothing else
+import Std.Map (Map)
+
+Int f(Map<String, Int> ages) {
+  Map.insert(ages, "Ann", 3)
+  Map.length(ages)
+}
+
+== a length dropped
+import Std.Array
+
+Int f(Array<Int> xs) {
+  Array.length(xs)
+  1
+}
+
+== a sum dropped
+Int f(Int x) {
+  x + 1
+  x
+}
+
+== what try returns dropped
+f[State<Int>](Int fn[Fail<String>, State<Int>]() action) {
+  try(action)
+  ()
+}
+
+== a task that nobody awaits
+import Std.Task
+
+f[Async](fn[Async]() work) {
+  _ = Task.spawn(() -> work())
+}
+
+== a task with a result that nobody awaits
+import Std.Task
+
+f[Async](Int fn[Async]() work) {
+  _ = Task.spawn(() -> work())
+}
+
+== discarding nothing
+import Std.Chan (Chan)
+
+f[Async](Chan<Int> numbers) {
+  _ = Chan.send(numbers, 1)
+}
+
+== whether a value was sent
+import Std.Chan (Chan)
+
+Int f[Async](Chan<Int> numbers) {
+  if Chan.send(numbers, 1) { 1 } else { 0 }
+}
+
+== a value without effects discarded
+import Std.Array
+
+f(Array<Int> xs) {
+  _ = Array.length(xs)
+}

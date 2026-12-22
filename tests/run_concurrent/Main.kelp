@@ -9,7 +9,6 @@ effect Users {
 
 print[Go](String line) {
   _ = try(() -> Fmt.Println(line))
-  ()
 }
 
 Int load[Users](Int id) {
@@ -51,9 +50,9 @@ main[Go, Async]() {
   })
   channel = Chan.make(0)
   got = Task.scope(() -> {
-    _ = Task.spawn(() -> {
-      _ = Chan.send(channel, "x")
-      _ = Chan.send(channel, "y")
+    Task.start(() -> {
+      Chan.send(channel, "x")
+      Chan.send(channel, "y")
       Chan.close(channel)
     })
     (Chan.receive(channel), Chan.receive(channel), Chan.receive(channel))

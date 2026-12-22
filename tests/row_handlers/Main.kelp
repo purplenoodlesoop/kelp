@@ -200,14 +200,7 @@ aTypeVariableThatBecomesTheOtherType[Test]() {
 
 Int released[r](Int fn[r]() action) {
   1 +
-    (match using(
-      () -> (),
-      (_) -> {
-        _ = Ask.ask(9)
-        ()
-      },
-      (_) -> action() + Ask.ask(1)
-    ) {
+    (match using(() -> (), (_) -> { _ = Ask.ask(9) }, (_) -> action() + Ask.ask(1)) {
       Ask.ask(n) -> if n == 1 { abort 100 } else { n }
     })
 }
@@ -257,8 +250,8 @@ Int inTasks[Async, r](Int fn[r]() action) {
 tasks[Test, Async]() {
   Test.assertEqual(120, echoed(() -> inTasks(() -> Ask.ask(5))))
   channel = Chan.make(3)
-  _ = Chan.send(channel, 1)
-  _ = Chan.send(channel, 2)
+  Chan.send(channel, 1)
+  Chan.send(channel, 2)
   Chan.close(channel)
   // `forEach` runs the action, whose state is that of the test.
   ((), sum) = runState(0, () -> Chan.forEach(channel, (n) -> State.update((all) -> all + n)))

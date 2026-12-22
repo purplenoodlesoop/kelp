@@ -178,10 +178,10 @@ Instant noonOn(Date date) {
 
 ## Tasks, JSON, logging
 
-- `Std.Task`, needs `Async`: `Task.scope`, `Task.spawn`, `Task.await`,
+- `Std.Task`, needs `Async`: `Task.scope`, `Task.start`, `Task.spawn`, `Task.await`,
   `Task.all`, `Task.race`, `Task.timeout`, `Task.sleep`, `Task.attempt`,
   `Task.withContext` (`concurrency.md`).
-- `Std.Chan`: `Chan.make`, `Chan.send`, `Chan.receive`, `Chan.close`,
+- `Std.Chan`: `Chan.make`, `Chan.send`, `Chan.offer`, `Chan.receive`, `Chan.close`,
   `Chan.forEach`, `Chan.select`, `Chan.onReceive`, `Chan.onSend`,
   `Chan.onTimeout`.
 - `Std.Json`: `Json.encode`, `Json.decode`, `Json.encodeWith`,

@@ -199,7 +199,6 @@ Net.Listener _listen[Go, Fail<HttpError>](Endpoint endpoint) {
 // The server may have closed it already.
 _close[Go](Net.Listener listener) {
   _ = try(() -> listener.Close())
-  ()
 }
 
 Endpoint _endpointOf[Go](Net.Listener listener) {
@@ -324,7 +323,6 @@ _write[Go](GoHttp.ResponseWriter writer, Response response) {
   writer.WriteHeader(response.status)
   // Nothing to do when the client has gone away.
   _ = try(() -> writer.Write(Go.fromBytes(response.body)))
-  ()
 }
 
 // The client
@@ -353,10 +351,7 @@ Response _send[Go, Async, Fail<HttpError>](
   using(
     () -> _failing(() -> client.Do(_outgoing(request))),
     // Nothing is lost when closing a body that was read fails.
-    (response) -> {
-      _ = try(() -> response.Body.Close())
-      ()
-    },
+    (response) -> { _ = try(() -> response.Body.Close()) },
     (response) -> {
       body = _failing(() -> Go.toBytes(Io.ReadAll(Io.LimitReader(response.Body, maxBody + 1))))
       if Bytes.length(body) > maxBody { fail(HttpTooLarge(limit = maxBody)) }

@@ -57,7 +57,6 @@ readsEveryFormThatGoReads[Test, Go]() {
 agreesWithGoOnDamagedBytes[Test, Go]() {
   Foldable.forEach(Array.range(0, 6000), (seed) -> {
     _ = agrees(seed, Go.toBytes(Compare.Damaged(Go.fromBytes(random(seed, True)), seed)))
-    ()
   })
 }
 

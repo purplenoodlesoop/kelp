@@ -7,7 +7,6 @@ type Holder<a>(Go.Slice<a> items)
 
 setFirst[Go](Go.Slice<a> slice, a value) {
   _ = Go.sliceSet(slice, 0, value)
-  ()
 }
 
 Int held(Holder<a> holder) {
@@ -37,7 +36,6 @@ unexported[Go]() {
     None -> ()
   }
   _ = held(Holder(items = gears))
-  ()
 }
 
 byValue[Go](Side.Counter counter) {

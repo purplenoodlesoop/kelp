@@ -1169,3 +1169,23 @@ Found by counting what std, lib and island wrote by hand, and approved by the ow
 the error. `Never` has the derived instances, so the result can be compared and
 shown, and an arm for `Err` is unreachable. Every type that nothing decides and
 that a class asks about is an error with a place.
+
+## Dropping a result, 2026-12-23
+
+The owner keeps the rule that a step has no value nobody takes, and `_ =` for
+dropping one on purpose. What made it a ritual is gone:
+
+1. **A block may end with `_ = e`** and then gives nothing. It may not end with a
+   binding of a name, nor with `Type _ = e`. `kelp fmt` removes a `()` after it,
+   unless a comment stands there.
+2. **`Chan.send` returns nothing** and does nothing on a closed channel.
+   `Chan.offer` waits in the same way and returns whether the value was sent.
+   `Lib.LocalSocket` has the same pair. `Chan.onSend` keeps the answer, which its
+   function takes or ignores.
+3. **`Task.start` returns nothing**, for a task that only acts; `Task.spawn` is for
+   a result that is awaited.
+4. **The error knows what was dropped.** A step without effects did nothing, so
+   `_ =` is not offered: "Map.insert changes nothing: it returns a new Map". For
+   `try` it says that a failure would go unnoticed. `_ =` before a call that
+   returns nothing is an error, and so is `_ =` before anything without effects,
+   except `Debug.log`, the one function with an effect that its type does not show.

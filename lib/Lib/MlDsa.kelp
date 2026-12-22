@@ -36,10 +36,7 @@ opaque type PublicKey(Bytes bytes)
 /// The key in a file, `None` unless it is one.
 Option<PrivateKey> parsePrivate(Secret<Bytes> bytes) {
   key = PrivateKey(bytes)
-  valid = try(() -> Go.pure("checks a copy of the bytes", () -> {
-    _ = _private(key)
-    ()
-  }))
+  valid = try(() -> Go.pure("checks a copy of the bytes", () -> { _ = _private(key) }))
   match valid {
     Ok(_) -> Some(key),
     Err(_) -> None

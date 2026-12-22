@@ -90,10 +90,8 @@ mark[Go](
 ) {
   if at < count {
     match Go.sliceGet(buffers, at) {
-      Some(packet) -> if !isFrom(network, packet, offset) {
-        _ = Go.sliceSet(sizes, at, Go.fromInt(0))
-        ()
-      },
+      Some(packet) ->
+        if !isFrom(network, packet, offset) { _ = Go.sliceSet(sizes, at, Go.fromInt(0)) },
       None -> ()
     }
     mark(buffers, sizes, offset, network, at + 1, count)

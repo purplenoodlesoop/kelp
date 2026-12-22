@@ -1057,6 +1057,9 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 			c.irrefutable(&inner, pat, st.Pattern.Span(), "binding")
 			inner.env = c.bindAll(inner.env, binds, []syntax.Pattern{st.Pattern})
 			c.nameGoFunction(pat, val)
+			if syntax.Discards(st) {
+				c.discarded(x.b, st, val, vt)
+			}
 			stmts = append(stmts, &core.Let{Span: st.Span(), Pat: pat, Value: val})
 		case *syntax.ExprStmt:
 			ce, t := c.infer(&inner, st.X)
@@ -1067,11 +1070,7 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 				}
 			}
 			if err := c.supply.Unify(types.Unit, t); err != nil && !types.ContainsError(t) {
-				s := c.show(t)[0]
-				start := st.X.Span()
-				c.add(diag.Errorf(CodeResultDiscarded, st.X.Span(), "result discarded: this step has type %s, not ()", s).
-					WithNote("only the last expression of a block is its value; bind it to _ to discard a value on purpose").
-					WithFix("discard the value explicitly", diag.TextEdit{Span: diag.Span{File: start.File, Start: start.Start, End: start.Start}, NewText: "_ = "}))
+				c.dropped(x.b, st, ce, t)
 			}
 			stmts = append(stmts, &core.Do{X: ce})
 		}
@@ -1105,6 +1104,7 @@ func (c *checker) blockGivesNothing(e *syntax.Block, want types.Type, stmts []co
 		return
 	}
 	last := e.Stmts[len(e.Stmts)-1].(*syntax.BindStmt)
+	c.gaveNothing[last] = true
 	d := diag.Errorf(CodeTypeMismatch, last.Span(), "type mismatch: expected %s, found ()", c.show(want)[0]).
 		WithNote("a block that ends with `_ = ...` gives nothing: the value is discarded")
 	if let, ok := stmts[len(stmts)-1].(*core.Let); ok && types.Compatible(want, core.TypeOf(let.Value)) {

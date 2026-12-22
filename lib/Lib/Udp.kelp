@@ -65,7 +65,6 @@ a _forever[Async]() {
 _close[Go](Net.Conn connection) {
   // One that is closed already says so.
   _ = try(() -> connection.Close())
-  ()
 }
 
 instance Eq<Address>
