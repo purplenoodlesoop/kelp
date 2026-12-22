@@ -8,7 +8,7 @@ choices are listed in `decisions.md`.
 ## Pipeline
 
 ```
-            driver: find project root, source roots (project dir, embedded std)
+            driver: find project root, source roots (project dir, embedded std and lib)
                │
  files ──► syntax.ParseImports ──► module graph (missing modules, cycles)
                │
@@ -312,14 +312,22 @@ The arm of an operation whose result is a type variable of its own
   `assertEqual` compares structurally (`rt.Equal`) and shows both values with
   `rt.Show`, the runtime's generic printer for Kelp values; it does not use
   `Eq` or `Show` instances.
-- The test binary prints one JSON object per test on stdout, in module then
-  source order, with exactly the fields of `driver.TestResult`:
-  `{"module", "test", "pure", "status": "pass"|"fail", "message", "span"}`;
-  `span` is the failing call site, or the test function's span when it
-  passed or crashed. `kelp test --json` prints diagnostics and these
-  objects (distinguished by the `"test"` key) and nothing else; the human
-  format prints `PASS module.name (pure)` / `FAIL module.name` with the
-  message and location.
+- `kelp test` runs the test binary with `KELP_TEST_PLAN` naming a JSON file
+  `{"results", "timeout", "run": [[module, test]]}`. The binary runs the
+  listed tests, pure ones in parallel and the others one at a time, and
+  appends to the results file one line when a test starts and one with
+  exactly the fields of `driver.TestResult` when it ends: `{"module", "test",
+  "pure", "status": "pass"|"fail", "message", "span"}`, plus `"timeout": true`
+  for a test that took too long; `span` is the failing call site, or the test
+  function's span when it passed, crashed or timed out. It exits with status
+  3 after a test with effects timed out, and the driver runs it again for the
+  tests that remain. What tests print goes to the binary's stdout and stderr,
+  which the driver forwards to stderr. Without the variable the binary runs
+  every test in order and prints the results on stdout.
+- `kelp test --json` prints diagnostics and results (distinguished by the
+  `"test"` key; a result from the cache has `"cached": true`) and nothing
+  else; the human format prints `PASS module.name (pure)`, `(pure, cached)`
+  or `FAIL module.name` with the message and location.
 
 ### Natives
 
@@ -341,7 +349,8 @@ called by `rt` with the context it was given.
 - `Span.File` is the name the driver passes to `syntax.Parse`: the
   slash-separated path relative to the project root for project files
   (`Main.kelp`, `Users/Store.kelp`), `$std/Std/Prelude.kelp` for embedded
-  standard-library files. No absolute paths ever appear in spans.
+  standard-library files, `$lib/Lib/Sqlite.kelp` for the wrapper libraries. No
+  absolute paths ever appear in spans.
 - The checker puts a diagnostic on the smallest node that explains it and
   adds related spans for the other side.
 - Core nodes carry the span of the source construct they came from;
