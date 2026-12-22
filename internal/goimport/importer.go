@@ -689,6 +689,18 @@ func (r *Real) Number(t types.GoType) string {
 	return ""
 }
 
+// IsInterface implements Importer.
+func (r *Real) IsInterface(t types.GoType) bool {
+	if t.Kind != types.GoNamedType {
+		return t.Kind == types.GoAnyType
+	}
+	if IsError(t) {
+		return true
+	}
+	d := r.desc(t.Pkg, t.Name)
+	return d != nil && d.Under == UnderInterface
+}
+
 func (r *Real) implements(value types.GoType, want []methodKey) bool {
 	var have []methodKey
 	switch {

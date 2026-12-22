@@ -1,28 +1,4 @@
 == Main.kelp
-Main.kelp:5:16: error[E0221]: a guard on a match arm is part of the language but not built yet
-5 |     Some(x) if x > 0 -> x,
-  |                ^~~~~
-Main.kelp:12:5: error[E0221]: an array pattern is part of the language but not built yet
-12 |     [] -> 0,
-   |     ^~
-Main.kelp:13:5: error[E0221]: an array pattern is part of the language but not built yet
-13 |     [first, ...rest] -> first,
-   |     ^~~~~~~~~~~~~~~~
-Main.kelp:14:5: error[E0221]: an array pattern is part of the language but not built yet
-14 |     [first, second, ...] -> second,
-   |     ^~~~~~~~~~~~~~~~~~~~
-Main.kelp:21:5: error[E0221]: a pattern with `as` is part of the language but not built yet
-21 |     Some(1) as one -> 1,
-   |     ^~~~~~~~~~~~~~
-Main.kelp:28:5: error[E0221]: a pattern with alternatives is part of the language but not built yet
-28 |     Some(1) | None -> 1,
-   |     ^~~~~~~~~~~~~~
-Main.kelp:35:5: error[E0221]: a test of a Go value's type is part of the language but not built yet
-35 |     Os.File f -> 1,
-   |     ^~~~~~~~~
-Main.kelp:36:5: error[E0221]: a test of a Go value's type is part of the language but not built yet
-36 |     Os.File _ -> 2,
-   |     ^~~~~~~~~
-Main.kelp:41:11: error[E0221]: the type Known is part of the language but not built yet
-41 | Int label(Known<"id"> x) {
-   |           ^~~~~
+Main.kelp:1:11: error[E0221]: the type Known is part of the language but not built yet
+1 | Int label(Known<"id"> x) {
+  |           ^~~~~

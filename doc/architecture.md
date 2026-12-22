@@ -290,6 +290,15 @@ More than one that fits is E0409.
 The arm of an operation whose result is a type variable of its own
 (`a raise(e error)`) must end in `abort` on every way through it (E0410).
 
+### Patterns
+
+Core has a pattern for each form of the source: `PWild`, `PVar`, `PLit`,
+`PCtor`, `PTuple`, `PRecord`, `PArray` (with an optional rest), `PAs`, `POr`
+and `PGoType`; `core.SubPatterns`, `core.BoundVar` and `core.EachPattern` walk
+them. `Arm.Guard` is a pure condition. The alternatives of a `POr` bind the
+same `*core.Var` values. Exhaustiveness is decided in `check/exhaust.go`, and
+`emit/match.go` compiles the arms to a decision tree.
+
 ### Tests
 
 - A test is a top-level function with no parameters whose requirements

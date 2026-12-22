@@ -2,6 +2,7 @@ package emit
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"kelp/internal/core"
 )
@@ -147,10 +149,16 @@ type result struct {
 
 func run(t testing.TB, bin string) result {
 	t.Helper()
-	cmd := exec.Command(bin)
+	// A program that does not end is stopped, not left running.
+	ctx, stop := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer stop()
+	cmd := exec.CommandContext(ctx, bin)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("%s did not end\nstdout: %s\nstderr: %s", bin, out.String(), errb.String())
+	}
 	r := result{stdout: out.String(), stderr: errb.String()}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {

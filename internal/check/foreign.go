@@ -220,28 +220,16 @@ func (f *foreign) dict(d core.Dict) {
 }
 
 func (f *foreign) pattern(p core.Pattern) {
-	if p == nil {
-		return
-	}
-	f.typ(core.TypeOf(p))
-	switch p := p.(type) {
-	case *core.PVar:
-		f.typ(p.Var.Type)
-	case *core.PCtor:
-		f.con(p.Data)
-		f.types(p.TypeArgs)
-		for _, a := range p.Args {
-			f.pattern(a)
+	core.EachPattern(p, func(p core.Pattern) {
+		f.typ(core.TypeOf(p))
+		if v := core.BoundVar(p); v != nil {
+			f.typ(v.Type)
 		}
-	case *core.PTuple:
-		for _, a := range p.Elems {
-			f.pattern(a)
+		if p, ok := p.(*core.PCtor); ok {
+			f.con(p.Data)
+			f.types(p.TypeArgs)
 		}
-	case *core.PRecord:
-		for _, fd := range p.Fields {
-			f.pattern(fd.Pat)
-		}
-	}
+	})
 }
 
 func (f *foreign) exprs(es []core.Expr) {
@@ -307,6 +295,7 @@ func (f *foreign) expr(e core.Expr) {
 		f.expr(e.Scrutinee)
 		for _, a := range e.Arms {
 			f.pattern(a.Pat)
+			f.expr(a.Guard)
 			f.expr(a.Body)
 		}
 	case *core.BoolOp:

@@ -1,8 +1,11 @@
 package check
 
 import (
+	"slices"
+
 	"kelp/internal/core"
 	"kelp/internal/diag"
+	"kelp/internal/goimport"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
 )
@@ -111,40 +114,159 @@ func (c *checker) pattern(x *ctx, p syntax.Pattern, t types.Type, binds map[stri
 	case *syntax.VariantPat:
 		return c.variantPattern(x, p, t, binds)
 	case *syntax.ArrayPat:
-		c.add(notBuilt(p.Span(), "an array pattern"))
-		for _, el := range p.Elems {
-			c.pattern(x, el, types.ErrorType, binds)
-		}
-		if p.Rest != nil && p.Rest.Name != nil {
-			c.bindName(binds, p.Rest.Name.Text, c.freshVar(p.Rest.Name.Text, types.ErrorType), p.Rest.Name.Span())
-		}
-		return badPattern(p.Span())
+		return c.arrayPattern(x, p, t, binds)
 	case *syntax.AsPat:
-		c.add(notBuilt(p.Span(), "a pattern with `as`"))
-		c.pattern(x, p.Pattern, types.ErrorType, binds)
-		c.bindName(binds, p.Name.Text, c.freshVar(p.Name.Text, types.ErrorType), p.Name.Span())
-		return badPattern(p.Span())
+		inner := c.pattern(x, p.Pattern, t, binds)
+		v := c.freshVar(p.Name.Text, t)
+		c.bindName(binds, p.Name.Text, v, p.Name.Span())
+		return &core.PAs{Info: info, Var: v, Pat: inner}
 	case *syntax.OrPat:
-		c.add(notBuilt(p.Span(), "a pattern with alternatives"))
-		for _, a := range p.Alts {
-			alt := map[string]*core.Var{}
-			c.pattern(x, a, types.ErrorType, alt)
-			for _, b := range patternBinders(a) {
-				if binds[b.name] == nil && alt[b.name] != nil {
-					binds[b.name] = alt[b.name]
-				}
-			}
-		}
-		return badPattern(p.Span())
+		return c.orPattern(x, p, t, binds)
 	case *syntax.TypePat:
-		c.add(notBuilt(p.Span(), "a test of a Go value's type"))
-		c.convType(p.Type, localTypes(x), types.KStar)
-		if p.Name != nil { // nil for "Os.PathError _"
-			c.bindName(binds, p.Name.Text, c.freshVar(p.Name.Text, types.ErrorType), p.Name.Span())
-		}
-		return badPattern(p.Span())
+		return c.typePattern(x, p, t, binds)
 	}
 	return badPattern(p.Span())
+}
+
+// arrayPattern checks "[]", "[a, b]" and "[first, ...rest]".
+func (c *checker) arrayPattern(x *ctx, p *syntax.ArrayPat, t types.Type, binds map[string]*core.Var) core.Pattern {
+	elem := types.Type(c.meta())
+	out := &core.PArray{Info: core.Info{Span: p.Span(), Type: t}, HasRest: p.Rest != nil}
+	if !c.unify(p.Span(), t, types.Apply(types.Array, elem)) {
+		out.Type = types.ErrorType
+		setErrors([]types.Type{elem})
+	}
+	for _, el := range p.Elems {
+		out.Elems = append(out.Elems, c.pattern(x, el, elem, binds))
+	}
+	if p.Rest != nil && p.Rest.Name != nil {
+		out.Rest = c.freshVar(p.Rest.Name.Text, out.Type)
+		c.bindName(binds, p.Rest.Name.Text, out.Rest, p.Rest.Name.Span())
+	}
+	return out
+}
+
+// orPattern checks alternatives: each binds the same names at the same
+// types. In core they bind the variables of the first.
+func (c *checker) orPattern(x *ctx, p *syntax.OrPat, t types.Type, binds map[string]*core.Var) core.Pattern {
+	out := &core.POr{Info: core.Info{Span: p.Span(), Type: t}}
+	var first map[string]*core.Var
+	for i, a := range p.Alts {
+		own := map[string]*core.Var{}
+		alt := c.pattern(x, a, t, own)
+		out.Alts = append(out.Alts, alt)
+		if i == 0 {
+			first = own
+			seen := map[string]bool{}
+			for _, b := range patternBinders(a) {
+				if v := own[b.name]; v != nil && !seen[b.name] {
+					seen[b.name] = true
+					c.bindName(binds, b.name, v, b.span)
+				}
+			}
+			continue
+		}
+		var missing, extra []string
+		for _, b := range patternBinders(p.Alts[0]) {
+			if own[b.name] == nil && !slices.Contains(missing, b.name) {
+				missing = append(missing, b.name)
+			}
+		}
+		same := map[*core.Var]*core.Var{}
+		for _, b := range patternBinders(a) {
+			v := own[b.name]
+			switch f := first[b.name]; {
+			case f == nil:
+				if !slices.Contains(extra, b.name) {
+					extra = append(extra, b.name)
+				}
+			case v != nil && same[v] == nil:
+				same[v] = f
+				c.unify(b.span, f.Type, v.Type)
+			}
+		}
+		if len(missing) > 0 {
+			c.add(diag.Errorf(CodeAlternatives, a.Span(), "this alternative does not bind %s", joinNames(missing)).
+				WithRelated(p.Alts[0].Span(), "the first alternative does").
+				WithNote("the alternatives of a pattern bind the same names, since the arm uses them whichever matched"))
+		}
+		if len(extra) > 0 {
+			c.add(diag.Errorf(CodeAlternatives, a.Span(), "only this alternative binds %s", joinNames(extra)).
+				WithRelated(p.Alts[0].Span(), "the first alternative does not").
+				WithNote("the alternatives of a pattern bind the same names, since the arm uses them whichever matched"))
+		}
+		core.EachPattern(alt, func(q core.Pattern) { rebind(q, same) })
+	}
+	return out
+}
+
+// rebind replaces the variable a pattern binds.
+func rebind(p core.Pattern, by map[*core.Var]*core.Var) {
+	v := by[core.BoundVar(p)]
+	if v == nil {
+		return
+	}
+	switch p := p.(type) {
+	case *core.PVar:
+		p.Var = v
+	case *core.PAs:
+		p.Var = v
+	case *core.PArray:
+		p.Rest = v
+	case *core.PGoType:
+		p.Var = v
+	}
+}
+
+// typePattern checks "Type name", a test of a Go value's dynamic type
+// (SPEC.md section 9). The value has to be of a Go interface type, and the
+// type one that such a value can have.
+func (c *checker) typePattern(x *ctx, p *syntax.TypePat, t types.Type, binds map[string]*core.Var) core.Pattern {
+	want := c.convType(p.Type, localTypes(x), types.KStar)
+	out := &core.PGoType{Info: core.Info{Span: p.Span(), Type: t}}
+	if p.Name != nil { // nil for "Os.PathError _"
+		out.Var = c.freshVar(p.Name.Text, want)
+		c.bindName(binds, p.Name.Text, out.Var, p.Name.Span())
+	}
+	fail := func(d diag.Diagnostic) {
+		c.add(d)
+		out.Type = types.ErrorType
+	}
+	x.b.whenKnown(t, func() {
+		if types.ContainsError(want) || types.ContainsError(t) {
+			out.Type = types.ErrorType
+			return
+		}
+		from, ok := c.goTypeOfValue(t)
+		if !ok || !c.goInfo().IsInterface(from) {
+			d := diag.Errorf(CodeTypeTest, p.Span(), "a value of type %s has no other type to test for", c.show(t)[0])
+			if isMetaType(t) {
+				d = diag.Errorf(CodeAmbiguousType, p.Span(), "the type of the value matched here is not known, so its Go type cannot be tested")
+			}
+			fail(d.WithNote("only a value of a Go interface type, such as Go.Error or Go.Any, holds values of different types"))
+			return
+		}
+		to, ok := goTypeOf(want)
+		var plan *types.GoValue
+		if ok {
+			plan, _ = goimport.ValuePlan(to)
+		}
+		if plan == nil {
+			fail(diag.Errorf(CodeTypeTest, p.Type.Span(), "no Go value has the type %s", c.show(want)[0]).
+				WithNote("a type test names a Go type, such as Go.Ptr<Os.PathError> or String"))
+			return
+		}
+		if !c.goInfo().IsInterface(to) && !c.goInfo().AssignableTo(to, from) {
+			d := diag.Errorf(CodeTypeTest, p.Type.Span(), "a value of Go type %s never holds a %s, which lacks its methods", from.String(), to.String())
+			if ptr := goimport.Pointer(to); to.Kind == types.GoNamedType && c.goInfo().AssignableTo(ptr, from) {
+				d = d.WithNote("a pointer to it has them: test for Go.Ptr<%s>", c.show(want)[0])
+			}
+			fail(d)
+			return
+		}
+		out.Value = plan
+	})
+	return out
 }
 
 // isMetaType reports whether t is still unknown.

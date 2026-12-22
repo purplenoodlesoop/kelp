@@ -1,0 +1,76 @@
+// Every form of pattern in one small interpreter of command lines.
+import Std.Go
+import go "fmt" as Fmt
+import go "os" as Os
+import go "strings" as Strings
+
+type Command =
+  | Help
+  | Add(Array<Int> numbers)
+  | Say(String text, Bool loud)
+  | Unknown(Array<String> words)
+
+Command parse(Array<String> words) {
+  match words {
+    [] | ["help" | "-h", ...] -> Help,
+    ["add", ...numbers] if allNumbers(numbers) -> Add(numbers = Functor.map(numbers, digit)),
+    [("say" | "shout") as verb, text] -> Say(text, loud = verb == "shout"),
+    [_, ...] as all -> Unknown(words = all)
+  }
+}
+
+Bool allNumbers(Array<String> words) {
+  match words {
+    [] -> True,
+    [first, ...rest] if digit(first) >= 0 -> allNumbers(rest),
+    else -> False
+  }
+}
+
+Int digit(String word) {
+  match word {
+    "0" | "zero" -> 0,
+    "1" | "one" -> 1,
+    "2" | "two" -> 2,
+    else -> -1
+  }
+}
+
+run[Go](Command command) {
+  match command {
+    Add(numbers = [] | [_]) | Help -> say("usage: add <n> <n> ..., say <text>"),
+    Add(numbers) -> say(Show.show(arrayFold(numbers, 0, (a, b) -> a + b))),
+    Say(text, loud = True) -> say(Strings.ToUpper(text)),
+    Say(text, ...) -> say(text),
+    Unknown(
+      words = [first, ...rest]
+    ) -> say("unknown command " ++ first ++ " with " ++ Show.show(arrayLength(rest))),
+    Unknown(...) -> ()
+  }
+}
+
+String reason[Go](Go.Error error) {
+  match error {
+    Go.Ptr<Os.PathError> e -> e.Op ++ " " ++ e.Path,
+    else other -> Go.errorMessage(other)
+  }
+}
+
+main[Go]() {
+  run(parse([]))
+  run(parse(["add", "1"]))
+  run(parse(["add", "1", "two", "2"]))
+  run(parse(["add", "1", "x"]))
+  run(parse(["say", "hello"]))
+  run(parse(["shout", "hello"]))
+  match try(() -> Os.Open("/nonexistent/kelp-e2e")) {
+    Ok(_) -> (),
+    Err(error) -> say(reason(error))
+  }
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) | Err(_) -> ()
+  }
+}

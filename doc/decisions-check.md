@@ -141,10 +141,18 @@ specification. `internal/emit` does not compile until it does.
 
 - None at present. The items previously listed here were decided: three are now in SPEC.md section 14 as approved limitations (instance heads, local annotations, matches on numbers and strings) and three were changed by the "Checker changes" item of SPEC.md section 12 (deferred selections, exports of private types, the entry-only main check).
 
+## Patterns
+
+- Arrays have one constructor per length up to the longest pattern, and one for all longer arrays, so `[]` with `[first, ...rest]` is complete and a missing length is named, `[_, _]`.
+- An arm with a guard is checked for being reachable but covers nothing. The body of a guard is checked in an empty row; `abort` is not allowed in it.
+- Alternatives are checked one by one: each must bind the names of the first, and one that nothing can reach any more is E0453, like an arm. In core they share the variables of the first.
+- The first alternative that matches decides what is bound. A false guard leaves the arm, even if a later alternative would match too with other values.
+- A type test needs a value of a Go interface type (E0456 otherwise). A type that is not an interface must have the methods of the value's type, or it could never be there; Go rejects such a test too. An arm for a type that an interface tested before covers is unreachable.
+- A type test for `Int` finds Go's `int64`, and `Go.Int` finds `int`, as inside slices and maps: the value is held as Go holds it.
+
 ## Not built yet
 
 These parse and are reported as E0221, "part of the language but not built
-yet": guards; array patterns; `pattern as name`; alternatives in patterns;
-tests of a Go value's type; creating a Go struct or interface, converting to a
-Go type that is not a number type and `P.T(...value, Field = x)`; `Lazy`; and the
-types of derivation with their labels.
+yet": creating a Go struct or interface, converting to a Go type that is not a
+number type and `P.T(...value, Field = x)`; `Lazy`; and the types of derivation
+with their labels.

@@ -30,6 +30,8 @@ type Fake struct {
 	// Numbers maps "path.Name" of named number types to their underlying basic
 	// type.
 	Numbers map[string]string
+	// Interfaces names, as "path.Name", the types that are interfaces.
+	Interfaces map[string]bool
 }
 
 var _ Importer = (*Fake)(nil)
@@ -90,6 +92,11 @@ func (f *Fake) Number(t types.GoType) string {
 		return ""
 	}
 	return f.Numbers[t.Pkg+"."+t.Name]
+}
+
+// IsInterface implements Importer.
+func (f *Fake) IsInterface(t types.GoType) bool {
+	return t.Kind == types.GoAnyType || IsError(t) || t.Kind == types.GoNamedType && f.Interfaces[t.Pkg+"."+t.Name]
 }
 
 // ListMembers implements Lister.

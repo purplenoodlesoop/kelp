@@ -141,6 +141,7 @@ func refs(e core.Expr, eager bool, f func(types.QName)) {
 		case *core.Match:
 			walk(e.Scrutinee)
 			for _, a := range e.Arms {
+				walk(a.Guard)
 				walk(a.Body)
 			}
 		case *core.BoolOp:

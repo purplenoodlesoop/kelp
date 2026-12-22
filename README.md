@@ -19,7 +19,7 @@ and Kelp is not ready for real projects yet.
 | **Language** | Types, matching, effects and handlers, type classes, tail calls | Works |
 | | Typed, unboxed Go output; incremental builds | Works |
 | | String interpolation, characters, all number types | Works |
-| | Guards, array patterns, alternatives | In progress |
+| | Guards, array patterns, alternatives | Works |
 | | Derived equality, ordering, printing, JSON | Next |
 | **Go** | Calling any package, errors as effects, callbacks | Works |
 | | Creating structs and interfaces, generics, full coverage | In progress |

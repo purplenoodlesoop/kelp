@@ -85,7 +85,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 - Strings: `"..."`, with interpolation `"hello ${name}"`, which uses `Show`.
   Interpolation takes any expression inside `${...}`, has no format
   specifiers, is not allowed in patterns, and inserts a `String` as it is,
-  without quotes.
+  without quotes. A value whose type is a type variable always goes through
+  `Show`, so a `String` passed to a generic function appears in quotes.
 - Multi-line strings: `"""..."""`. The text starts on the line after the
   opening quotes, and the closing quotes are on a line of their own. The line
   breaks after the opening quotes and before the closing ones are not part of
@@ -589,7 +590,10 @@ Further rules:
   pattern arms only and must be pure; a bare name is not a pattern arm, so
   test it inside `else n -> if n > 0 { ... } else { ... }`. Alternatives may be nested, as in
   `Some(1 | 2)`, appear in match arms only, and each must bind the same names
-  at the same types.
+  at the same types. The first alternative that matches decides what the names
+  are: if the guard is then false the arm is skipped, and no other alternative
+  is tried. An alternative nothing can reach, as in `1 | 2 | 1`, is an error
+  like an unreachable arm.
 - Arms that test a Go value's dynamic type are described in section 9.
 
 ### Laziness
@@ -790,7 +794,8 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
 - An untyped Go constant adapts like a Kelp literal.
 - A Go named type whose underlying type is a number has arithmetic,
   comparison and literals, so `5 * Time.Second` works; `Time.Duration(5)`
-  converts.
+  converts. It has no `Show`, since the bare number would mislead: call its own
+  method, `d.String()`.
 - Type arguments of generic Go functions are inferred, or fixed by a typed
   binding. There is no explicit type-argument syntax.
 - Until coverage is complete, a member whose signature uses a Go type Kelp
@@ -833,6 +838,8 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   naming the Go function if it is nil. Slices and maps are not checked,
   because nil is their valid empty value in Go, and neither are `error`
   values.
+- A `rune` from Go that is not a character (-1, a surrogate) crashes naming the
+  Go function, like an unexpected nil. Characters inside a slice are not checked.
 - `Go.nil` passes nil to a Go parameter that accepts it. `Go.optional(call)`
   receives a result as an `Option` instead of checking it for nil.
 
@@ -860,7 +867,8 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   assignment in Kelp.
 - A match arm of the form `Type name` tests a Go value's dynamic type: a
   type-assertion arm is a type followed by a lower-case name or `_`, and several in
-  one `match` make a type switch.
+  one `match` make a type switch. On a `Go.Any`, `Int n` matches Go's `int64`
+  and `Go.Int n` its `int`, as in slices and maps.
 - A Kelp function implementing a Go interface method or callback that
   returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
   failing returns the error. A variadic callback receives its extra
@@ -1368,7 +1376,7 @@ cleanup runs; a second one ends the process at once.
 
 Crashes fail the task, not the process: a crash fails the current task,
 exactly as a Go panic does. A crash carries a message and its location. A
-crash happens only on integer division by zero, a failed nil check at the Go
+crash happens only on integer division by zero, a failed check of a nil or a `rune` at the Go
 boundary, a literal or explicit `fromInt` out of range at run time,
 `unreachable`, forcing a lazy value from inside itself, a Go panic inside a Go call, a stack
 overflow, a panic in a goroutine that a Go library started itself, or a

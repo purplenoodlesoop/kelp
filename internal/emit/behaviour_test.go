@@ -332,6 +332,39 @@ main[Go]() {
   ()
 }
 `, "error: Main.kelp:6: integer divide by zero\n"},
+		{"in a guard", `
+Int pick(Option<Int> o, Int d) {
+  match o {
+    None -> 0,
+    Some(x) if
+      x > 0 && 10 / d > x -> 1,
+    Some(1 | 2) -> 2,
+    Some(_) -> 3
+  }
+}
+
+main[Go]() {
+  // The guard is not looked at for these.
+  _ = pick(None, 0)
+  _ = pick(Some(0), 0)
+  _ = pick(Some(1), 0)
+  ()
+}
+`, "error: Main.kelp:6: integer divide by zero\n"},
+		{"in an arm reached in two ways", `
+Int pick((Option<Int>, Option<Int>) pair, Int d) {
+  match pair {
+    (Some(x), _) | (_, Some(x)) ->
+      x / d,
+    else -> 0
+  }
+}
+
+main[Go]() {
+  _ = pick((None, Some(1)), 0)
+  ()
+}
+`, "error: Main.kelp:5: integer divide by zero\n"},
 		{"explicit fromInt", `
 Int32 narrow(Int n) {
   Num.fromInt(n)
