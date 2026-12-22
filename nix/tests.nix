@@ -229,6 +229,13 @@ lib.mapAttrs goTest (
       env.KELP_E2E_CC = "required";
       script = "go test ./tests -run '^TestLibrary$'";
     };
+    # Results and allocations of the benchmark programs; times are for
+    # `nix run .#bench`.
+    bench-allocations = {
+      packages = [ "internal/emit" ];
+      reads = [ ../bench ];
+      script = "go test ./internal/emit -run TestBenchmarkAllocations";
+    };
     case-sources = {
       packages = [ "internal/check" ];
       reads = [
