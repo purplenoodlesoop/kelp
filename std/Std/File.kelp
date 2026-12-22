@@ -1,0 +1,131 @@
+/// Files and folders. A path is written with `/` and starts from the working directory unless it
+/// begins with `/`. Whole files are read into memory; for larger ones use Go's `os`.
+
+import Std.Time (Instant)
+
+/// Why something could not be done to a file or folder.
+type FileError =
+  | FileNotFound(String path)
+  | FileDenied(String path)
+  /// The bytes are not UTF-8 text.
+  | FileNotText(String path)
+  /// Anything else, with the system's own message.
+  | FileFailed(String path, String message)
+
+/// What `info` tells about a path. The size is in bytes and means nothing for a folder.
+type FileInfo(Bool isFolder, Int size, Instant modified)
+
+/// The whole file as text, failing when it is not UTF-8.
+String read[Go, Fail<FileError>](String path) {
+  (status, text) = _read(path)
+  _check(path, status, text)
+  text
+}
+
+/// Makes the text the whole content of the file, creating it when it is missing. Its folder must
+/// exist.
+write[Go, Fail<FileError>](String path, String text) {
+  (status, message) = _write(path, text)
+  _check(path, status, message)
+}
+
+/// Adds the text at the end of the file, creating it when it is missing.
+append[Go, Fail<FileError>](String path, String text) {
+  (status, message) = _append(path, text)
+  _check(path, status, message)
+}
+
+/// The names in a folder, sorted, without the folder's own path.
+Array<String> list[Go, Fail<FileError>](String path) {
+  (status, message, names) = _list(path)
+  _check(path, status, message)
+  names
+}
+
+/// What is at the path, `None` when nothing is. Links are followed.
+Option<FileInfo> info[Go, Fail<FileError>](String path) {
+  (status, message, found, (isFolder, size), (seconds, modified)) = _info(path)
+  _check(path, status, message)
+  if found {
+    // The native writes the time as text, since only Std.Time makes an instant
+    // and it has no way to take nanoseconds. The text carries them for every
+    // year from 0 to 9999.
+    Some(FileInfo(isFolder, size, modified = getOr(Time.parse(modified), Time.fromUnix(seconds))))
+  } else {
+    None
+  }
+}
+
+/// Creates the folder and those above it. Nothing happens when it exists.
+createFolder[Go, Fail<FileError>](String path) {
+  (status, message) = _createFolder(path)
+  _check(path, status, message)
+}
+
+/// Removes a file or an empty folder. Fails when it is missing or the folder is not empty.
+remove[Go, Fail<FileError>](String path) {
+  (status, message) = _remove(path)
+  _check(path, status, message)
+}
+
+/// Runs the action with the path of a new empty folder, and removes the folder and what is in it
+/// afterwards. For tests and for intermediate files.
+a temporary[Go, Fail<FileError>, r](a fn[Fail<FileError>, r](String) action) {
+  using(_newFolder, _removeFolder, action)
+}
+
+/// One line for people: `orders.json: not found`.
+String errorMessage(FileError error) {
+  match error {
+    FileNotFound(path) -> path ++ ": not found",
+    FileDenied(path) -> path ++ ": permission denied",
+    FileNotText(path) -> path ++ ": not UTF-8 text",
+    FileFailed(path, message) -> path ++ ": " ++ message
+  }
+}
+
+// Fails as the status of a native says: 0 for done, 1 not found, 2 denied, 3 not
+// text, and anything else with the system's message.
+_check[Fail<FileError>](String path, Int status, String message) {
+  match status {
+    0 -> (),
+    1 -> fail(FileNotFound(path)),
+    2 -> fail(FileDenied(path)),
+    3 -> fail(FileNotText(path)),
+    else -> fail(FileFailed(path, message))
+  }
+}
+
+String _newFolder[Go, Fail<FileError>]() {
+  (status, message, folder) = _makeTemporary()
+  _check(folder, status, message)
+  folder
+}
+
+_removeFolder[Go, Fail<FileError>](String folder) {
+  (status, message) = _removeAll(folder)
+  _check(folder, status, message)
+}
+
+// Natives, in rt/file.go. A native cannot return a FileError, so it gives a
+// status and a message; with status 0, `_read` gives the text in its place.
+
+(Int, String) _read[Go](String path)
+
+(Int, String) _write[Go](String path, String text)
+
+(Int, String) _append[Go](String path, String text)
+
+(Int, String, Array<String>) _list[Go](String path)
+
+// Whether something is there, then (folder, size) and the time of the last
+// change, as seconds since 1970 and as text.
+(Int, String, Bool, (Bool, Int), (Int, String)) _info[Go](String path)
+
+(Int, String) _createFolder[Go](String path)
+
+(Int, String) _remove[Go](String path)
+
+(Int, String, String) _makeTemporary[Go]()
+
+(Int, String) _removeAll[Go](String path)
