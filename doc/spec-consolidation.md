@@ -730,9 +730,15 @@ the rest was settled while building.
    stay: they mean the same as derived ones and are faster.
 10. `Each` of an opaque type is an error outside the type's module, since it would
     show its fields. `Each<f, T>` cannot be used in the declaration of `T` itself.
+11. An instance without a body, `instance Eq<Pin>`, takes the derived instance
+    for an opaque type, in the type's module only. Otherwise the module writes
+    `eq`, `compare` or `hash` by hand, lines that say nothing.
+12. Derived instances are written out in development builds as well, from the
+    bodies of the class's instances for the view types. This is the one place
+    where a module's code depends on another module's bodies.
 
-Open, in section 14: a class whose method has an effect of the class parameter
-is not derived.
+In section 14: a class whose method has an effect of the class parameter is not
+derived.
 
 ## Declared purity, 2026-12-22
 

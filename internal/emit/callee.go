@@ -144,7 +144,7 @@ func (f *tfn) resolveMethod(m *core.Method, dicts []core.Dict) *callee {
 	}
 	mi := class.Methods[m.Index]
 	di, ok := m.Dict.(*core.DictInst)
-	if !ok || e.derived(di.ID) != nil {
+	if !ok || e.viaDict(di, m.Index) {
 		c := &callee{sig: e.sigOf(mi.Scheme), dicts: dicts, field: true}
 		c.sig.keyed = e.methodKeys(mi)
 		c.sub = c.sig.subst(m.TypeArgs)
@@ -166,9 +166,11 @@ func (f *tfn) resolveMethod(m *core.Method, dicts []core.Dict) *callee {
 	c := &callee{dicts: append(append([]core.Dict(nil), di.Args...), dicts...), fd: e.byKey[key]}
 	if c.fd != nil {
 		c.sig = c.fd.sig
+	} else if in := di.Info; in != nil {
+		c.sig = e.methodSig(class, mi, in.Vars, in.Context, constraintClasses(in.Context), in.Type)
 	} else {
-		// An instance of another module: its variables are not known here, only
-		// what they stand for.
+		// A derived instance of another module: its variables are not known here,
+		// only what they stand for.
 		vars := make([]*types.Var, len(di.TypeArgs))
 		for i, t := range di.TypeArgs {
 			vars[i] = &types.Var{Name: "i" + itoa(i), Kind: types.KindOf(t)}
@@ -290,15 +292,11 @@ func (f *tfn) dictFor(d core.Dict) types.Type {
 	case *core.DictKnown:
 		return d.Type
 	case *core.DictInst:
-		if in := f.e.derived(d.ID); in != nil {
-			sub := map[*types.Var]types.Type{}
-			for i, v := range in.Info.Vars {
-				sub[v] = d.TypeArgs[i]
-			}
-			return types.Subst(in.Info.Type, sub)
-		}
 		if d.As != nil {
 			return d.As
+		}
+		if d.Derived != nil {
+			return d.Derived
 		}
 		return f.e.headType(d.ID.Head, d.TypeArgs)
 	}
@@ -358,7 +356,13 @@ func (f *tfn) makeDict(d core.Dict) string {
 		keyed := e.instKeyed(e.classOf(d.ID.Class), f.instType(d, in), f.dictClasses(d.Args))
 		keyed = keyed && len(d.TypeArgs) > 0
 		keys := f.keyArgs(allKeyed(len(d.TypeArgs), keyed), d.TypeArgs)
-		if in == nil {
+		info, qual := d.Info, ""
+		if in != nil {
+			info = in.Info
+		} else {
+			qual = e.qual(instModule(d))
+		}
+		if info == nil {
 			for _, a := range d.Args {
 				as = append(as, f.dict(a))
 			}
@@ -368,27 +372,23 @@ func (f *tfn) makeDict(d core.Dict) string {
 			}
 			_, targs := e.instEnv(f.env, vars, d.TypeArgs, nil)
 			if !instTakesArgs(len(targs), len(as), keyed) {
-				code := e.qual(instModule(d)) + ident
-				if d.As != nil {
-					code = e.convDict(code, d.ID.Class, view{e.headType(d.ID.Head, nil), f.env}, view{d.As, f.env})
-				}
-				return code
+				return qual + ident
 			}
-			return e.qual(instModule(d)) + ident + typeArgList(targs) + "(" + strings.Join(append(as, keys...), ", ") + ")"
+			return qual + ident + typeArgList(targs) + "(" + strings.Join(append(as, keys...), ", ") + ")"
 		}
-		env, targs := e.instEnv(f.env, in.Info.Vars, d.TypeArgs, erased)
+		env, targs := e.instEnv(f.env, info.Vars, d.TypeArgs, erased)
 		for i, a := range d.Args {
-			c := in.Info.Context[i]
+			c := info.Context[i]
 			as = append(as, e.convDict(f.dict(a), c.Class, view{f.dictFor(a), f.env}, view{c.Type, env}))
 		}
 		if anyOf(erased) {
 			ident = core.ErasedIdent(ident)
 		}
-		code := ident + typeArgList(targs)
-		if instTakesArgs(stars(in.Info.Vars), len(in.Info.Context), keyed) {
+		code := qual + ident + typeArgList(targs)
+		if instTakesArgs(stars(info.Vars), len(info.Context), keyed) {
 			code += "(" + strings.Join(append(as, keys...), ", ") + ")"
 		}
-		return e.convDict(code, d.ID.Class, view{in.Info.Type, env}, view{f.dictFor(d), f.env})
+		return e.convDict(code, d.ID.Class, view{info.Type, env}, view{f.dictFor(d), f.env})
 	}
 	e.fail("malformed dictionary %T", d)
 	return ""
@@ -399,6 +399,12 @@ func (f *tfn) makeDict(d core.Dict) string {
 func (f *tfn) instType(d *core.DictInst, in *core.Instance) types.Type {
 	if in != nil {
 		return in.Info.Type
+	}
+	if d.Info != nil {
+		return d.Info.Type
+	}
+	if d.Derived != nil && f.e.data[d.ID.Head] == nil {
+		return d.Derived
 	}
 	vars := make([]types.Type, len(d.TypeArgs))
 	for i, t := range d.TypeArgs {

@@ -389,7 +389,7 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 		env := newEnv(nil)
 		tps := env.bind(info.Vars, nil)
 		f := &tfn{e: e, env: env, eff: &effEnv{ctx: "nil"}, span: in.Span, stmt: in.Span}
-		d := &core.DictInst{ID: info.ID, Module: e.m.Name, Args: dictRefs(in.Context), TypeArgs: varTypes(info.Vars)}
+		d := &core.DictInst{ID: info.ID, Module: e.m.Name, Args: dictRefs(in.Context), TypeArgs: varTypes(info.Vars), Derived: info.Type}
 		ps := params(env)
 		out = append(out, doc+"\nfunc "+ident+typeParamDecl(tps)+"("+ps+") "+e.dictType(env, self)+" { return "+f.dict(d)+" }")
 	}

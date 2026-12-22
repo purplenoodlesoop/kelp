@@ -1,0 +1,61 @@
+An instance without a body is derived for an opaque type of the module.
+-- Lib.kelp --
+opaque type Pin(Int)
+
+opaque type Box<a>(a value, String label)
+
+opaque type Handler(Int fn(Int) run, Int id)
+
+type Open(Int x)
+
+class Size<a> {
+  Int size(a value)
+}
+
+class Wide<a> {
+  Int wide(a value)
+}
+
+instance Wide<Record<label, fields>> {
+  wide(value) { 1 }
+}
+
+opaque type Way = Left | Right
+
+instance Eq<Box<a>>
+
+instance Eq<Handler>
+
+instance Show<Open>
+
+instance Size<Pin>
+
+instance Wide<Way>
+
+instance Ord<Pin>
+
+instance Wide<Int>
+
+instance Wide<(a, b)>
+
+instance Show<Pin>
+
+instance Show<Pin> {
+  show(value) { "Pin" }
+}
+-- Main.kelp --
+import Lib (Pin, Wide)
+
+class Mine<a> {
+  Int mine(a value)
+}
+
+instance Mine<Record<label, fields>> {
+  mine(value) { 1 }
+}
+
+instance Mine<Pin>
+
+instance Hash<Pin>
+
+Int one(Pin pin) { Mine.mine(pin) }

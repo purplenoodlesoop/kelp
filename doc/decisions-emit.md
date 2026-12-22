@@ -83,13 +83,18 @@ ones there are so far.
 
 ## Derived instances
 
-- `derived.go`. The dictionary of a derived instance converts the dictionary of its view, when a method is first called: the view of a recursive type contains the dictionary being made. Its methods have no functions of their own and are always called through the dictionary.
-- The functions between a type and its view are written once per type and shared by its classes.
-- The parameters of the view types that hold what is nested, such as `rest`, are erased like those of a type that contains itself at another type. With typed ones, five types of 40 fields with `Eq`, `Ord`, `Hash` and `Show` gave 1.5 MB of Go and 19 MB of program; now it is 250 KB and 1 MB, and grows in proportion to the fields. The price is an allocation per field and view.
-- The view of a variant without fields is a package variable.
-- A dictionary that is made by a function and depends on nothing in scope is made once per module. Before, `==` on an `Option<Int>` made one each time.
-- Speed in development builds, measured on a busy machine, derived against written by hand: `==` on two Ints 80 ns against 2 ns, on 15 fields 0.7 µs against 10 ns, on a tree about 0.3 µs per node against 2 ns; `Show` about three times as long as by hand.
-- A release build needs, in this order: the instances of the view's parts specialized to the type (R1 in `typed-representation.md`), which makes every dictionary a known function; those functions inlined into the method; and a match on a value that was just built replaced by its parts. Then the view is never made, and `==` is the comparison of the fields. It needs the bodies of the class author's instances, which interfaces do not have and the whole program does.
+- `internal/derive` writes them out before emission, from core to core: it evaluates each method with the value taken apart into its fields and the view built from them. Calls of the class's instances for the view types are followed, and so are functions of the same module that get a view, and small ones that get a function or a value whose parts are known, such as a label; matches on known variants, labels, literals that are appended, and tests of labels are decided. What is left is an ordinary instance. The evaluator is general: nothing in it is about `Eq` or `Show`, except that it can add literals, append literals and compare two known variants.
+- The alternative was code for four classes in the emitter. By estimate it would have been a third of the size, but it leaves the definition of `Eq` in two places and does nothing for JSON, database rows and random values.
+- The value of a type with several variants is matched first, so the code is one `switch`. Two values give a match inside a match; the variants of the second that are treated alike share an arm. Above 10000 pairs of variants, and above 200000 steps, a method is not written out.
+- A method stays as it was when a view, or a part of one, reaches code that is not followed: another module's function, an array of views, Go. `derived.go` then converts the dictionary of the view when the method is first called, since the view of a recursive type contains the dictionary being made. The view types' parameters for what is nested are erased there, or the Go types would repeat all parts at every level.
+- `instance Eq<Pin>` without a body is an instance like any other for other modules. A method of it that is not written out gets a function that goes through the dictionary (`MethodImpl.Viewed`).
+- `DictInst.Info` has the requirements of an instance of another module, so that a dictionary for `Eq<f<Int>>` is given in the form the instance takes it.
+- A dictionary that is made by a function and depends on nothing in scope is made once per module.
+- Measured in development builds against instances written by hand: `==` on two Ints 2 ns and 2 ns, on 15 fields 16 and 11 ns, on a tree of 253 nodes 471 and 454 ns; `<` 5 and 5 ns; `Hash` 3 and 3 ns; `Show` of 15 fields 1.06 and 1.35 µs, because neighbouring literals are joined. Through views the first was 80 ns.
+- 20 types of 15 fields with `Eq`, `Ord`, `Hash` and `Show`: 325 KB of Go instead of 421, 0.54 MB of program instead of 1.44, and a rebuild after an edit in 416 ms instead of 908.
+- `Std.Json` on a record of eight fields with a record, a variant and an array inside: encoding 5.5 to 2.9 µs, decoding 7.6 to 5.8 µs, where building maps is most of what remains. The generated Go grows from 29 to 43 KB, since every field has its code; for `Eq`, `Ord`, `Hash` and `Show` it shrinks.
+- For class authors, `KELP_DERIVE_TRACE=1` prints the methods that go through the view, with the reason.
+- A release build has nothing left to do for derivation but to specialize generic instances, as for written ones.
 
 ## Go calls
 

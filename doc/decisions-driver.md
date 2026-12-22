@@ -44,6 +44,7 @@ design only.
 - Transitive (not direct) dependencies are in the key because `check.Config.Deps` is the transitive closure and instances of every transitive dependency are visible.
 - Modules with errors are never recorded, so their diagnostics are recomputed and reported on every run.
 - A hit for an emitting command also needs the record's files on disk with the recorded hashes; otherwise the module is checked and emitted again (the cache does not keep core).
+- Derived instances are written out from bodies in the class's module (`internal/derive`). A record lists the modules its files took bodies from, with their source hashes, and is not valid when one changed. The hash of the whole source is used, not of those bodies: they change with the functions they call. When such a module comes from the cache, `check.Views` checks just the bodies that are needed.
 - `emit.TestMain` needs the core of the test modules, which is not cached: the generated runner is recorded under a key of the test modules' keys, and only when that key changes are the test modules re-checked.
 - Modules whose source hash differs from their record are parsed up front in parallel; the others are parsed only if a dependency's fingerprint turns out to have changed.
 - `--no-cache` ignores the records (it still writes new ones).
