@@ -20,20 +20,21 @@ and Kelp is not ready for real projects yet.
 | | Typed, unboxed Go output; incremental builds | Works |
 | | String interpolation, characters, all number types | Works |
 | | Guards, array patterns, alternatives | Works |
-| | Derived equality, ordering, printing, JSON | Next |
+| | Derived equality, ordering, printing, hashing | In progress |
 | **Go** | Calling any package, errors as effects, callbacks | Works |
 | | Creating structs and interfaces, generics, pure Go calls, cgo | Works |
 | | Go channels and contexts | In progress |
 | **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
 | **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
-| | Prelude, arrays, maps and sets, strings, time, files, random | Works |
-| | JSON, logging | Next |
+| | Prelude, arrays, maps and sets, strings, characters, bytes, all number types | Works |
+| | Time, files, random numbers, process, property tests | Works |
+| | JSON, logging | In progress |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
 | | `doc`, `deps`, cached tests, wrapper libraries | Works |
 | | Property tests with shrinking and replay, `bench` | Works |
-| | Per-module Nix builds | Planned |
-| **Release builds** | Whole-program optimizer | Planned |
-| **Skills** | The language's documentation, for agents | Planned |
+| | Per-module Nix builds | In progress |
+| **Release builds** | Whole-program optimizer | In progress |
+| **Skills** | The language's documentation, for agents | In progress |
 
 After that: a JavaScript backend, third-party packages, and a compiler written
 in Kelp. Every change is checked on Linux (x86-64 and ARM) and macOS.
