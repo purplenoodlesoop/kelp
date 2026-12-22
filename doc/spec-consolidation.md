@@ -583,4 +583,4 @@ once for the program, and are pure; an effect's are chosen by the caller.
 ### For the owner
 
 1. **Partial application**, `add(_, 1)`, beside the lambda `(x) -> add(x, 1)`.
-   Recommendation: remove it. It is in the spec until ruled on.
+   Ruled on the same day: removed. Nothing is open.

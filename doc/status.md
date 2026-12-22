@@ -191,7 +191,8 @@ round above where they differ:
 - concurrency is tasks, `State` and channels. `State` has atomic `get`,
   `update` and `modify`, crosses tasks and may be used by functions passed to
   Go. The state locks of the third round, `Atom`, transactions, `retry()` and
-  `finally` are gone; `using` is the one form of cleanup.
+  `finally` are gone; `using` is the one form of cleanup;
+- partial application with `_` is gone; write a lambda.
 
 `doc/typed-representation.md` still covers open records (D6); that part no
 longer applies. The checker's row polymorphism for records can be removed.
