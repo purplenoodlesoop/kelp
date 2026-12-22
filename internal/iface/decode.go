@@ -27,13 +27,13 @@ func Decode(r io.Reader) (*Interface, error) {
 	q := func(name string) types.QName { return types.QName{Module: in.Module, Name: name} }
 	for _, a := range in.Aliases {
 		params, sc := d.scope(nil, a.Params)
-		out.Aliases = append(out.Aliases, &types.AliasInfo{Name: q(a.Name), Params: params, Type: d.typ(sc, a.Type), Record: a.Record})
+		out.Aliases = append(out.Aliases, &types.AliasInfo{Name: q(a.Name), Params: params, Type: d.typ(sc, a.Type)})
 	}
 	for _, wd := range in.Data {
 		params, sc := d.scope(nil, wd.Params)
-		di := &types.DataInfo{Name: q(wd.Name), Params: params, Builtin: wd.Builtin}
+		di := &types.DataInfo{Name: q(wd.Name), Params: params, Builtin: wd.Builtin, Opaque: wd.Opaque}
 		for tag, c := range wd.Ctors {
-			di.Ctors = append(di.Ctors, &types.CtorInfo{Name: c.Name, Tag: tag, Fields: d.types(sc, c.Fields), FieldNames: c.FieldNames})
+			di.Ctors = append(di.Ctors, &types.CtorInfo{Name: c.Name, Tag: tag, Fields: d.types(sc, c.Fields), FieldNames: c.FieldNames, Externals: c.Externals})
 		}
 		out.Data = append(out.Data, di)
 	}
@@ -88,7 +88,7 @@ func (d *decoder) kind(k wKind) types.Kind {
 	if len(k.Arrow) == 2 {
 		return &types.KArrow{From: d.kind(k.Arrow[0]), To: d.kind(k.Arrow[1])}
 	}
-	for _, b := range []types.BaseKind{types.KStar, types.KEffect, types.KEffectRow, types.KFieldRow} {
+	for _, b := range []types.BaseKind{types.KStar, types.KEffect, types.KEffectRow} {
 		if types.KindString(b) == k.Base {
 			return b
 		}
@@ -101,7 +101,7 @@ func (d *decoder) scope(outer *scope, ws []wVar) ([]*types.Var, *scope) {
 	s := &scope{outer: outer, vars: map[string]*types.Var{}}
 	var vs []*types.Var
 	for _, w := range ws {
-		v := &types.Var{Name: w.Name, Kind: d.kind(w.Kind), Implicit: w.Implicit}
+		v := &types.Var{Name: w.Name, Kind: d.kind(w.Kind)}
 		s.vars[w.Name] = v
 		vs = append(vs, v)
 	}
@@ -145,7 +145,7 @@ func (d *decoder) typ(sc *scope, w wType) types.Type {
 	case w.Tuple != nil:
 		return &types.Tuple{Elems: d.types(sc, w.Tuple)}
 	case w.Record != nil:
-		r := &types.Record{Tail: d.varRef(sc, w.Record.Tail)}
+		r := &types.Record{}
 		for _, f := range w.Record.Fields {
 			r.Fields = append(r.Fields, types.Field{Label: f.Label, Type: d.typ(sc, f.Type)})
 		}

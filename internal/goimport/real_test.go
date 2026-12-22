@@ -118,33 +118,33 @@ func TestSelectors(t *testing.T) {
 		name string
 		want string // "<kind> <declaring pkg> <Kelp type>" or "error E05xx"
 	}{
-		{pcircle, "Area", "method example.com/fixture/shapes { Go } () -> Float"},
-		{circle, "Area", "method example.com/fixture/shapes { Go } () -> Float"},  // pointer method on an addressable value
-		{circle, "Name", "method example.com/fixture/shapes { Go } () -> String"}, // hides the promoted field Base.Name
-		{circle, "ID", "field example.com/fixture/shapes Int"},                    // promoted from Base
-		{circle, "X", "field example.com/fixture/shapes Int64"},                   // promoted through *Point
-		{circle, "Move", "method example.com/fixture/shapes { Go } (Int64, Int64) -> Unit"},
-		{circle, "Rename", "method example.com/fixture/shapes { Go } (String) -> Unit"},
-		{circle, "Describe", "method example.com/fixture/shapes { Go } () -> String"},
+		{pcircle, "Area", "method example.com/fixture/shapes Float fn[Go]()"},
+		{circle, "Area", "method example.com/fixture/shapes Float fn[Go]()"},  // pointer method on an addressable value
+		{circle, "Name", "method example.com/fixture/shapes String fn[Go]()"}, // hides the promoted field Base.Name
+		{circle, "ID", "field example.com/fixture/shapes Int32"},              // promoted from Base
+		{circle, "X", "field example.com/fixture/shapes Int"},                 // promoted through *Point
+		{circle, "Move", "method example.com/fixture/shapes fn[Go](Int, Int)"},
+		{circle, "Rename", "method example.com/fixture/shapes fn[Go](String)"},
+		{circle, "Describe", "method example.com/fixture/shapes String fn[Go]()"},
 		{circle, "Base", "field example.com/fixture/shapes example.com/fixture/shapes.Base"},
 		{circle, "Point", "field example.com/fixture/shapes Go.Ptr<example.com/fixture/shapes.Point>"},
 		{circle, "Tag", "field example.com/fixture/shapes example.com/fixture/util.Tag"},
 		{circle, "tag", "error E0503"},
 		{circle, "Nope", "error E0503"},
-		{Named(shapes, "Shape"), "Area", "method example.com/fixture/shapes { Go } () -> Float"},
+		{Named(shapes, "Shape"), "Area", "method example.com/fixture/shapes Float fn[Go]()"},
 		{Pointer(Named(shapes, "Shape")), "Area", "error E0503"},
-		{Named(shapes, "ShapeKind"), "String", "method example.com/fixture/shapes { Go } () -> String"},
-		{Named(shapes, "Handler"), "Serve", "method example.com/fixture/shapes { Fail<Go.Error>, Go } (io.Writer) -> Unit"},
-		{Named("example.com/fixture/util", "Tag"), "Upper", "method example.com/fixture/util { Go } () -> String"},
+		{Named(shapes, "ShapeKind"), "String", "method example.com/fixture/shapes String fn[Go]()"},
+		{Named(shapes, "Handler"), "Serve", "method example.com/fixture/shapes fn[Fail<Go.Error>, Go](io.Writer)"},
+		{Named("example.com/fixture/util", "Tag"), "Upper", "method example.com/fixture/util String fn[Go]()"},
 		{Named(shapes, "Names"), "Len", "error E0503"},
-		{ErrorType(), "Error", "method  { Go } () -> String"},
+		{ErrorType(), "Error", "method  String fn[Go]()"},
 		{Basic("string"), "Len", "error E0503"},
 		{Pointer(Named("net/http", "Request")), "URL", "field net/http Go.Ptr<net/url.URL>"},
 		// net/url was never loaded: its types come with net/http's.
-		{Pointer(Named("net/url", "URL")), "Query", "method net/url { Go } () -> net/url.Values"},
-		{Named("net/url", "Values"), "Get", "method net/url { Go } (String) -> String"},
-		{Pointer(Named("os", "File")), "Write", "method os { Fail<Go.Error>, Go } (Go.Bytes) -> Int64"},
-		{Named("os", "File"), "Write", "method os { Fail<Go.Error>, Go } (Go.Bytes) -> Int64"},
+		{Pointer(Named("net/url", "URL")), "Query", "method net/url net/url.Values fn[Go]()"},
+		{Named("net/url", "Values"), "Get", "method net/url String fn[Go](String)"},
+		{Pointer(Named("os", "File")), "Write", "method os Int fn[Fail<Go.Error>, Go](Go.Bytes)"},
+		{Named("os", "File"), "Write", "method os Int fn[Fail<Go.Error>, Go](Go.Bytes)"},
 		// os.PathError is an alias: Go types are canonical, so a value
 		// obtained through os has type *io/fs.PathError.
 		{Pointer(Named("io/fs", "PathError")), "Op", "field io/fs String"},
@@ -241,10 +241,10 @@ func TestAssignable(t *testing.T) {
 		// Kelp functions: wrappable as unnamed or named func types with the
 		// same Kelp type; never assignable to interfaces.
 		{kelpFunc([]types.Type{shapeT}, types.Bool), sh("Visitor"), true},
-		{kelpFunc([]types.Type{shapeT}, types.Int), sh("Visitor"), false},
+		{kelpFunc([]types.Type{shapeT}, types.Int32), sh("Visitor"), false},
 		{kelpFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "HandlerFunc"), true},
 		{kelpFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "Handler"), false},
-		{kelpFunc([]types.Type{types.Int64, types.Int64}, types.Bool), Func([]types.GoType{Basic("int"), Basic("int")}, []types.GoType{Basic("bool")}, false), true},
+		{kelpFunc([]types.Type{types.Int, types.Int}, types.Bool), Func([]types.GoType{Basic("int"), Basic("int")}, []types.GoType{Basic("bool")}, false), true},
 		{kelpFunc(nil, types.Unit), Any(), false},
 		// A pure Kelp function (closed empty row) and one whose row was
 		// opened at instantiation (unsolved meta tail) map to the same Go
@@ -477,19 +477,19 @@ func TestErrorConstructors(t *testing.T) {
 	for _, c := range []struct {
 		pkg, name, want string
 	}{
-		{"errors", "New", "{ Go } (String) -> Go.Error"},
-		{"errors", "Unwrap", "{ Go } (Go.Error) -> Go.Error"},
-		{"errors", "Join", "{ Go } (...Go.Error) -> Go.Error"},
-		{"errors", "Is", "{ Go } (Go.Error, Go.Error) -> Bool"},
-		{"fmt", "Errorf", "{ Go } (String, ...any) -> Go.Error"},
-		{"fmt", "Println", "{ Fail<Go.Error>, Go } (...any) -> Int64"},
-		{"sort", "Ints", "{ Go } (Go.Slice<Go.Int>) -> Unit"},
+		{"errors", "New", "Go.Error fn[Go](String)"},
+		{"errors", "Unwrap", "Go.Error fn[Go](Go.Error)"},
+		{"errors", "Join", "Go.Error fn[Go](...Go.Error)"},
+		{"errors", "Is", "Bool fn[Go](Go.Error, Go.Error)"},
+		{"fmt", "Errorf", "Go.Error fn[Go](String, ...any)"},
+		{"fmt", "Println", "Int fn[Fail<Go.Error>, Go](...any)"},
+		{"sort", "Ints", "fn[Go](Go.Slice<Go.Int>)"},
 	} {
 		if got := sig(imp.Member(c.pkg, c.name)); got != c.want {
 			t.Errorf("%s.%s = %s, want %s", c.pkg, c.name, got, c.want)
 		}
 	}
-	if got := sig(imp.Selector(Pointer(Named("database/sql", "DB")), "Ping")); got != "{ Fail<Go.Error>, Go } () -> Unit" {
+	if got := sig(imp.Selector(Pointer(Named("database/sql", "DB")), "Ping")); got != "fn[Fail<Go.Error>, Go]()" {
 		t.Errorf("(*sql.DB).Ping = %s", got)
 	}
 }

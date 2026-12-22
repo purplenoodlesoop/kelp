@@ -79,7 +79,7 @@ var objKinds = map[types.GoObjectKind]string{
 // DescribeObject renders one member or selector over one or more lines,
 // each ending in a newline:
 //
-//	func net/http.Get: (String) -> Go.Ptr<net/http.Response> ! {Fail<Go.Error>, Go}
+//	func net/http.Get: Go.Ptr<net/http.Response> fn[Fail<Go.Error>, Go](String)
 //	    go:   func(string) (*net/http.Response, error)
 //	    conv: (assert) -> (-+nil) fail
 //

@@ -145,10 +145,10 @@ const (
 	// type assertion, x.(T). Used for basic types that need no numeric
 	// change and for every opaque Go type, interfaces included.
 	ConvAssert
-	// ConvIntToGo converts an Int64 Kelp value to a Go int parameter:
+	// ConvIntToGo converts an Int Kelp value to a Go int parameter:
 	// int(x.(int64)).
 	ConvIntToGo
-	// ConvIntFromGo converts a Go int result to Int64: int64(r).
+	// ConvIntFromGo converts a Go int result to Int: int64(r).
 	ConvIntFromGo
 	// ConvWrapKelpFunc wraps a Kelp function value as a Go func of the
 	// parameter's type; GoValue.Func describes the callback's own
@@ -196,18 +196,19 @@ type GoFunc struct {
 	// or more extra arguments, each converted with it.
 	Variadic *GoValue
 	// Results are the Go results without a trailing error. Zero results
-	// give Unit, one gives its value, several give a tuple in order.
+	// give (), one gives its value, several give a tuple in order.
 	Results []GoValue
 	// Error is set when a trailing error result was removed: the call has
-	// the effect Fail<Go.Error> and performs fail(err) when err != nil. It
+	// the effect Fail<Go.Error> and performs Fail.raise(err) when err != nil. It
 	// is never set in the plan of a callback (a func-typed parameter or
 	// result): there an error result is an ordinary Go.Error value.
 	Error bool
-	// Result is the Kelp result type described by Results: Unit, the single
+	// Result is the Kelp result type described by Results: (), the single
 	// result's Kelp type, or a Tuple of them.
 	//
-	// The Kelp function type of a call is then (Params[i].Kelp, ...) ->
-	// Result ! {Go} (plus Fail<Go.Error> when Error is set). The checker
+	// The Kelp function type of a call is then
+	// Result fn[Go](Params[i].Kelp, ...), plus Fail<Go.Error> when Error is
+	// set. The checker
 	// builds it per use, substituting a fresh type for each any-typed
 	// parameter and appending the variadic arguments.
 	Result Type

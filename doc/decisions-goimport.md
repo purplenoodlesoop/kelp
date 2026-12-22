@@ -21,7 +21,7 @@ rewrite history.
 
 - `types.GoType` is kept exact for everything it can express (all basic types, named types, pointers, slices, maps, func types, any); constructs it cannot express become `GoUnsupportedType` whose `Why` contains the full type in canonical syntax (`uint8`, not `byte`), so `GoType.String()` stays an identity key for assignability.
 - Whether a member is available is decided by planning the Go types (`Planner`), not when extracting them, so the real importer, the cache and Fake tables built with the exported constructors cannot disagree.
-- `int` inside a pointer, slice or map is unsupported: `int` and `int64` both map to `Int64`, but Kelp holds a Go `[]int` as the Go value itself, and the emitter's `x.([]int64)` would panic on it. Top-level `int` parameters and results are converted and fine. `sort.Ints` is therefore unavailable.
+- `int` inside a pointer, slice or map is unsupported: `int` and `int64` both map to `Int`, but Kelp holds a Go `[]int` as the Go value itself, and the emitter's `x.([]int64)` would panic on it. Top-level `int` parameters and results are converted and fine. `sort.Ints` is therefore unavailable.
 - Func types inside a pointer, slice or map are unsupported for the same reason (their Kelp types also merge `int` and `int64`).
 - A variadic func type used as a callback is unsupported (a Kelp function has no variadic form).
 - `any` maps to "any Kelp value" (`GoValue.Kelp == nil`) only for direct parameters and variadic elements of a called function or method; elsewhere (results, callback parameters and results, inside containers) it is `Go.Any`.
@@ -31,7 +31,8 @@ rewrite history.
 - Builtins of package `unsafe` are listed as unavailable members.
 - `GoObject.Unsupported` is the reason without the object's name (`parameter 1 ([]int): ...`), because the checker's diagnostic names the object.
 
-- Superseding the `int` entry above: Go's `int` inside a pointer, slice or map is the opaque built-in `Go.Int` (`[]int` is `Go.Slice<Go.Int>`, `sort.Ints` is available), added to `types.Builtins` next to the other `Std.Go` types; a direct `int` parameter or result stays `Int64`, converted at the boundary, and `[]int64` stays `Go.Slice<Int64>`. `KelpType` and `GoTypeOf` round-trip it. Func types inside containers remain unsupported.
+- Superseding the `int` entry above: Go's `int` inside a pointer, slice or map is the opaque built-in `Go.Int` (`[]int` is `Go.Slice<Go.Int>`, `sort.Ints` is available), added to `types.Builtins` next to the other `Std.Go` types; a direct `int` parameter or result is `Int`, converted at the boundary, and `[]int64` is `Go.Slice<Int>`. `KelpType` and `GoTypeOf` round-trip it. Func types inside containers remain unsupported.
+- Go's `rune` is `int32` and maps to `Int32` for now. SPEC.md section 9 maps it to `Char`, which comes with the numeric types of stage 2.
 - Error constructors are data, `ErrorValueFuncs` in plan.go: every function of package `errors`, and `fmt.Errorf`. For them the trailing-error rule does not apply and the error is a plain `Go.Error` result. Only package-level functions are listed (methods never are); `Planner.ErrorValues` (with `ErrorValueList.With`) is where a per-package override file will extend the list.
 
 ## Conversions and nil checks
@@ -48,8 +49,8 @@ rewrite history.
 - Selectors are computed with `go/types.LookupFieldOrMethod` on an addressable value, for every exported name in the method set of `*T` (of `T` for interfaces) and every exported field at any embedding depth, so promotion, depth and ambiguity follow Go exactly; a selector on `*T` gives the same set unless `T` is an interface or a pointer type, which have none.
 - Every package description includes every named type reachable from the package's exported API (fields, method signatures, underlying types), so selectors and assignability work for `*url.URL` obtained through `net/http` without loading `net/url`.
 - `AssignableTo` implements Go's rules over recorded exact identities: identical types; interface targets by method-set inclusion (pointer receivers counted only for `*T`, unexported methods qualified by package); identical underlying types when one side is unnamed (basic types count as named); any target.
-- A Go func type as the value stands for a Kelp function (every Kelp value of function type is one): it is assignable to an unnamed or named func type exactly when both have the same Kelp function type (so a Kelp `(Int64, Int64) -> Bool` fits `func(int, int) bool`), and never to an interface, `any` included, since a Kelp function has no Go type there. Fake does the same for `any`.
-- `GoTypeOf` maps a function type whose row is empty, `{ Go }`, or ends in an unsolved meta (a closed row the checker opened at instantiation) to a func type, so pure Kelp functions are accepted where `{ Go }` ones are; a row with other labels or a rigid row variable maps to nothing.
+- A Go func type as the value stands for a Kelp function (every Kelp value of function type is one): it is assignable to an unnamed or named func type exactly when both have the same Kelp function type (so a Kelp `Bool fn(Int, Int)` fits `func(int, int) bool`), and never to an interface, `any` included, since a Kelp function has no Go type there. Fake does the same for `any`.
+- `GoTypeOf` maps a function type whose row is empty, `[Go]`, or ends in an unsolved meta (a closed row the checker opened at instantiation) to a func type, so pure Kelp functions are accepted where `[Go]` ones are; a row with other labels or a rigid row variable maps to nothing.
 - Types containing an unsupported part are never assignable (their identity is not known exactly enough), not even to `any`.
 
 ## Cache

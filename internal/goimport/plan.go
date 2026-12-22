@@ -114,12 +114,12 @@ var (
 	failCon     = &types.Con{Name: types.FailEffect, Kind: types.Arrow(types.KEffect, types.KStar)}
 )
 
-// GoRow returns the effect row {Go}.
+// GoRow returns the effect row [Go].
 func GoRow() *types.EffectRow {
 	return &types.EffectRow{Labels: []types.Type{goEffectCon}}
 }
 
-// GoFailRow returns the effect row {Fail<Go.Error>, Go}, labels in
+// GoFailRow returns the effect row [Fail<Go.Error>, Go], labels in
 // normalized (QName) order.
 func GoFailRow() *types.EffectRow {
 	return &types.EffectRow{Labels: []types.Type{&types.App{Fun: failCon, Arg: types.GoError}, goEffectCon}}
@@ -154,9 +154,11 @@ func basicKelp(name string) (types.Type, bool) {
 	case "float64":
 		return types.Float, true
 	case "int32":
-		return types.Int, true
+		// Go's rune is int32; SPEC.md section 9 maps it to Char, which comes
+		// with the numeric types of stage 2. Until then it is Int32.
+		return types.Int32, true
 	case "int", "int64":
-		return types.Int64, true
+		return types.Int, true
 	}
 	return nil, false
 }
@@ -272,7 +274,7 @@ func (p *Planner) value(t types.GoType, dir direction, top bool) (types.GoValue,
 
 // container maps a pointer, slice or map type. Their values are held by
 // Kelp as the Go value itself, so the element types must map to Kelp
-// types injectively: Go's int is the opaque Go.Int there (Int64 is Go's
+// types injectively: Go's int is the opaque Go.Int there (Int is Go's
 // int64, and a Go []int is not a []int64), and func types are refused
 // (their Kelp types merge int and int64).
 func (p *Planner) container(t types.GoType) (types.Type, error) {
@@ -281,7 +283,7 @@ func (p *Planner) container(t types.GoType) (types.Type, error) {
 		case types.GoBasicType:
 			if e.Basic == "int" {
 				// Kelp holds the container as the Go value itself, so Go's
-				// int keeps a type of its own there (Int64 is int64).
+				// int keeps a type of its own there (Int is int64).
 				return types.GoInt, nil
 			}
 			lt, ok := basicKelp(e.Basic)
@@ -447,8 +449,8 @@ func resultType(rs []types.GoValue) types.Type {
 	return &types.Tuple{Elems: elems}
 }
 
-// funcKelpType is the Kelp type of a callback plan: (params) -> result !
-// {Go}. Callback plans have no any-typed (nil) parameters.
+// funcKelpType is the Kelp type of a callback plan:
+// "result fn[Go](params)". Callback plans have no any-typed (nil) parameters.
 func funcKelpType(f *types.GoFunc) *types.Func {
 	ps := make([]types.Type, len(f.Params))
 	for i, v := range f.Params {

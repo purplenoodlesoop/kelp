@@ -30,17 +30,17 @@ func TypeOf(n interface{ info() *Info }) types.Type { return n.info().Type }
 type LitKind uint8
 
 const (
-	LitInt    LitKind = iota // Int: int32, value in Lit.Int
-	LitInt64                 // Int64: int64, value in Lit.Int
+	LitInt    LitKind = iota // Int: int64, value in Lit.Int
+	LitInt32                 // Int32: int32, value in Lit.Int
 	LitFloat                 // Float: float64, value in Lit.Float
 	LitString                // String: string, value in Lit.Str
 	LitBool                  // Bool: bool, value in Lit.Bool
-	LitUnit                  // Unit: struct{}{}
+	LitUnit                  // (): struct{}{}
 )
 
 // Lit is a literal at a known type. An integer literal whose type is a
 // Num-constrained variable is not a Lit but a call of the Num fromInt
-// method on an Int64 Lit.
+// method on an Int Lit.
 type Lit struct {
 	Info
 	Kind  LitKind
@@ -138,7 +138,7 @@ type Perform struct {
 // the conversion plan: Args holds the fixed arguments followed by the
 // variadic extras, each converted with Obj.Func.Params[i] or
 // Obj.Func.Variadic. Results are converted, nil-checked and, when
-// Obj.Func.Error is set, the error result performs the Fail effect's fail
+// Obj.Func.Error is set, the error result performs the Fail effect's raise
 // operation.
 type GoCall struct {
 	Info
@@ -155,7 +155,8 @@ type GoRead struct {
 	Recv Expr
 }
 
-// Construct builds a data value. Constructors used as function values are
+// Construct builds a value of a declared type. Args are in declaration
+// order, one per field. Constructors used as function values are
 // eta-expanded into a Lambda around a Construct by the checker.
 type Construct struct {
 	Info
@@ -181,7 +182,7 @@ type Block struct {
 	Result Expr
 }
 
-// If is a conditional. Else is never nil: the checker supplies a Unit Lit
+// If is a conditional. Else is never nil: the checker supplies a () Lit
 // when the source has no else branch.
 type If struct {
 	Info
@@ -234,33 +235,42 @@ type Array struct {
 	Elems []Expr
 }
 
-// Field is a labelled expression of a record literal or update.
+// Field is a labelled expression of an anonymous record or an update.
 type Field struct {
 	Label string
 	Value Expr
 }
 
-// Record builds a record. Fields are in source order, which is evaluation
-// order; labels are unique.
+// Record builds an anonymous record. Fields are in source order, which is
+// evaluation order; labels are unique.
 type Record struct {
 	Info
 	Fields []Field
 }
 
-// Select reads field Label of a record.
+// Select reads the named field Label of an anonymous record, or of a type
+// with one variant.
 type Select struct {
 	Info
 	Record Expr
 	Label  string
+	// Data names the declared type Record belongs to; it is zero when
+	// Record is an anonymous record.
+	Data types.QName
 }
 
-// Update copies Record with Fields replaced. Every label already exists
-// in the record and keeps its type (doc/decisions.md). Fields are
-// evaluated after Record, in source order.
+// Update copies Record with Fields replaced, "User(...user, name = x)".
+// Record and the result have the same type, an anonymous record or a type
+// with one variant, and every label is a field of it. Fields are evaluated
+// after Record, in source order. A "..." that changes the type is not an
+// Update but a Construct or Record whose missing fields are Selects of a
+// bound variable.
 type Update struct {
 	Info
 	Record Expr
 	Fields []Field
+	// Data names the declared type, as in Select.
+	Data types.QName
 	// InPlace is written only by the release optimizer: the record is not
 	// shared, so it may be updated in place.
 	InPlace bool
@@ -360,7 +370,7 @@ type Let struct {
 	Value Expr
 }
 
-// Do evaluates a Unit expression for its effects.
+// Do evaluates an expression of type () for its effects.
 type Do struct {
 	X Expr
 }
@@ -426,14 +436,16 @@ type PVar struct {
 	Var *Var
 }
 
-// PLit matches a literal (Int, Int64, Float, String, Bool or Unit) by
+// PLit matches a literal (Int, Int32, String, Bool or ()) by
 // equality of the Go values.
 type PLit struct {
 	Info
 	Lit *Lit
 }
 
-// PCtor matches constructor Tag of data type Data, then its fields.
+// PCtor matches constructor Tag of data type Data, then its fields. Args
+// are in declaration order, one per field; a field the source skips with
+// "..." is a PWild.
 type PCtor struct {
 	Info
 	Data types.QName
@@ -456,7 +468,8 @@ type PField struct {
 	Pat   Pattern
 }
 
-// PRecord matches the named fields of a record; other fields are ignored.
+// PRecord matches the listed fields of an anonymous record; the others were
+// skipped with "...".
 type PRecord struct {
 	Info
 	Fields []PField

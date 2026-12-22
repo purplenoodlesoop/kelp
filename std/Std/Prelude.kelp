@@ -1,8 +1,8 @@
 // Std.Prelude: imported implicitly and unqualified by every other module.
 //
 // This file fixes the names the compiler depends on (see
-// doc/architecture.md, "Prelude contract"): the effects Go, Fail, State and
-// Test, the classes Eq, Ord, Show, Num and Append with the operator methods
+// doc/architecture.md, "Prelude contract"): the effects Go, Async, Fail,
+// State and Test, the classes Eq, Ord, Show, Num, Integral and Append with the operator methods
 // listed in internal/types/builtin.go, and the natives that rt implements.
 // The checker engineer owns the Kelp code; the emitter engineer owns the
 // natives in rt. The section "Natives" below is the authoritative list of
@@ -21,6 +21,10 @@
 // Effects
 
 effect Go {}
+
+// Starting and awaiting tasks. Only the runtime handles it: a program can
+// require it but not handle it (SPEC.md section 7, "Built-in effects").
+effect Async {}
 
 effect Fail<e> {
   a raise(e error)

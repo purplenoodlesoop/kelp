@@ -17,7 +17,7 @@ func sample() []Diagnostic {
 			WithNote("the signature says Int").
 			WithRelated(first, "declared here").
 			WithFix("use a number", TextEdit{Span: primary, NewText: "1"}),
-		Warningf("E0201", Span{File: "Other.kelp"}, "unused import"),
+		{Code: "E0201", Severity: Warning, Span: Span{File: "Other.kelp"}, Message: "unused import"},
 	}
 }
 

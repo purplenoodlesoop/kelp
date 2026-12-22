@@ -195,9 +195,16 @@ func vars(vs []*types.Var) *sx {
 
 func dataInfo(dt *types.DataInfo) *sx {
 	s := head("data", qn(dt.Name), vars(dt.Params))
+	if dt.Opaque {
+		s.add(atom("opaque"))
+	}
 	for _, c := range dt.Ctors {
 		cs := head(c.Name, num(c.Tag))
-		for _, f := range c.Fields {
+		for i, f := range c.Fields {
+			if c.Named() {
+				cs.add(atom(types.TypeString(f) + " " + c.FieldNames[i]))
+				continue
+			}
 			cs.add(ty(f))
 		}
 		s.add(cs)
@@ -331,12 +338,12 @@ func (d *dumper) fields(s *sx, fs []Field) *sx {
 	return s
 }
 
-var litNames = [...]string{LitInt: "Int", LitInt64: "Int64", LitFloat: "Float", LitString: "String", LitBool: "Bool", LitUnit: "Unit"}
+var litNames = [...]string{LitInt: "Int", LitInt32: "Int32", LitFloat: "Float", LitString: "String", LitBool: "Bool", LitUnit: "()"}
 
 func lit(l *Lit) *sx {
 	var v string
 	switch l.Kind {
-	case LitInt, LitInt64:
+	case LitInt, LitInt32:
 		v = strconv.FormatInt(l.Int, 10)
 	case LitFloat:
 		v = strconv.FormatFloat(l.Float, 'g', -1, 64)
@@ -442,9 +449,16 @@ func (d *dumper) exprNoType(e Expr) *sx {
 	case *Record:
 		return d.fields(head("record"), e.Fields)
 	case *Select:
-		return head("select", d.expr(e.Record), atom(e.Label))
+		s := head("select", d.expr(e.Record), atom(e.Label))
+		if e.Data != (types.QName{}) {
+			s.add(qn(e.Data))
+		}
+		return s
 	case *Update:
 		s := head("update", d.expr(e.Record))
+		if e.Data != (types.QName{}) {
+			s.add(qn(e.Data))
+		}
 		if e.InPlace {
 			s.add(atom("in-place"))
 		}

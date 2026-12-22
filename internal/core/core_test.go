@@ -45,9 +45,9 @@ func TestDumpIsDeterministic(t *testing.T) {
 	e := &Var{Name: "e", ID: 2, Type: types.String}
 	body := &Handle{
 		ID:   1,
-		Body: &Perform{Effect: fail, Op: "fail", Args: []Expr{&Lit{Kind: LitString, Str: "boom"}}},
+		Body: &Perform{Effect: fail, Op: "raise", Args: []Expr{&Lit{Kind: LitString, Str: "boom"}}},
 		Effects: []*Handler{{Effect: fail, Clauses: []*Clause{{
-			Op: "fail", Params: []*Var{e},
+			Op: "raise", Params: []*Var{e},
 			Body: &Abort{Handle: 1, Value: &Local{Var: e}},
 		}}}},
 		Return: &ReturnClause{Param: x, Body: &Local{Var: x}},
@@ -72,12 +72,13 @@ func TestDumpIsDeterministic(t *testing.T) {
 	}
 	want := `(module Main
   (import Std.Prelude)
-  (def Main.run : () -> String
+  (def Main.run : String fn()
     ()
     (handle #1
-      (perform Std.Prelude.Fail fail #0 (lit String "boom"))
+      (perform Std.Prelude.Fail raise #0
+        (lit String "boom"))
       (handler Std.Prelude.Fail
-        (clause fail #0 (e#2) (abort #1 e#2)))
+        (clause raise #0 (e#2) (abort #1 e#2)))
       (return x#1 x#1)))
   (test "run" pure Main.run))
 `

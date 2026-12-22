@@ -72,14 +72,12 @@ type BaseKind uint8
 const (
 	// KStar is the kind of types that have values: Int, Option<Int>, records.
 	KStar BaseKind = iota
-	// KEffect is the kind of an effect label: Users, Fail<String>. Effect
+	// KEffect is the kind of an effect label: UsersRepository, Fail<String>. Effect
 	// constructors with parameters have kind KStar -> ... -> KEffect.
 	KEffect
-	// KEffectRow is the kind of effect rows and of row variables after "!".
+	// KEffectRow is the kind of effect rows and of the row variables written
+	// in requirement brackets: the r of "b fn[r](a)".
 	KEffectRow
-	// KFieldRow is the kind of record rows: the tail variable r of
-	// { x: Int | r }.
-	KFieldRow
 )
 
 // KArrow is the kind of a type constructor: From -> To. Application is
@@ -114,7 +112,7 @@ func Arrow(result Kind, params ...Kind) Kind {
 // *Func, *Tuple, *Record and *EffectRow.
 //
 // Type aliases never appear: the checker expands them when it converts
-// syntax to types. Unit is the constructor Std.Prelude.Unit, not an empty
+// syntax to types. The unit type () is the constructor Unit, not an empty
 // tuple.
 type Type interface {
 	typeNode()
@@ -143,12 +141,6 @@ type Var struct {
 	Name string
 	ID   int
 	Kind Kind
-	// Implicit marks the hidden effect row variable that a declaration gets
-	// for its function-typed parameters written without requirements
-	// (doc/architecture.md, "Implicit effect polymorphism"). It behaves like
-	// any other row variable; the flag only lets tools print a declaration
-	// back in source form without it.
-	Implicit bool
 }
 
 // Meta is a unification variable. Ref is nil until Unify solves it; a
@@ -161,8 +153,10 @@ type Meta struct {
 	Ref   Type
 }
 
-// Func is a function type. Functions take an argument list and are not
-// curried. Effects is never nil: a pure function has an empty closed row.
+// Func is a function type, "Result fn[Effects](Params)". Functions take an
+// argument list and are not curried. Effects is never nil: a pure function
+// has an empty closed row, which is what a function type written without
+// brackets means everywhere.
 type Func struct {
 	Params  []Type
 	Result  Type
@@ -174,28 +168,28 @@ type Tuple struct {
 	Elems []Type
 }
 
-// Field is one labelled entry of a record row.
+// Field is one named field of an anonymous record.
 type Field struct {
 	Label string
 	Type  Type
 }
 
-// Record is a record type. Fields have unique labels, sorted by label in
-// normalized form. Tail is nil for a closed record and a *Var or *Meta of
-// kind KFieldRow for an open one.
+// Record is an anonymous record type, "(Int x, Int y)". It is structural
+// and closed: it lists all its fields, one or more. Labels are unique and
+// sorted by label in normalized form. A declared type with named fields is
+// not a Record but a data type with one variant (DataInfo).
 type Record struct {
 	Fields []Field
-	Tail   Type
 }
 
 // EffectRow is an effect row. Each label is a type of kind KEffect whose
-// head is the effect's *Con (Users, Fail<String>). Labels may repeat
-// (scoped labels); the label that "handle" removes is the first one with
+// head is the effect's *Con (UsersRepository, Fail<String>). Labels may repeat
+// (scoped labels); the label that a handler removes is the first one with
 // the effect's QName. In normalized form labels are stably sorted by the
 // QName of their head, so duplicates keep their relative order. Tail is
 // nil for a closed row and a *Var or *Meta of kind KEffectRow for an open
-// one. A row variable written alone ("! e") is an EffectRow with no labels
-// and Tail e.
+// one. A row variable written alone ("fn[r](a)") is an EffectRow with no
+// labels and Tail r.
 type EffectRow struct {
 	Labels []Type
 	Tail   Type

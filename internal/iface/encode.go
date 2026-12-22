@@ -23,9 +23,8 @@ type wKind struct {
 }
 
 type wVar struct {
-	Name     string `json:"name"`
-	Kind     wKind  `json:"kind"`
-	Implicit bool   `json:"implicit,omitempty"`
+	Name string `json:"name"`
+	Kind wKind  `json:"kind"`
 }
 
 type wCon struct {
@@ -45,8 +44,7 @@ type wRow struct {
 }
 
 type wRecord struct {
-	Fields []wField `json:"fields,omitempty"`
-	Tail   string   `json:"tail,omitempty"`
+	Fields []wField `json:"fields"`
 }
 
 type wFunc struct {
@@ -81,13 +79,13 @@ type wAlias struct {
 	Name   string `json:"name"`
 	Params []wVar `json:"params,omitempty"`
 	Type   wType  `json:"type"`
-	Record bool   `json:"record,omitempty"`
 }
 
 type wCtor struct {
 	Name       string   `json:"name"`
 	Fields     []wType  `json:"fields,omitempty"`
 	FieldNames []string `json:"fieldNames,omitempty"`
+	Externals  []string `json:"externals,omitempty"`
 }
 
 type wData struct {
@@ -95,6 +93,7 @@ type wData struct {
 	Params  []wVar  `json:"params,omitempty"`
 	Ctors   []wCtor `json:"ctors,omitempty"`
 	Builtin bool    `json:"builtin,omitempty"`
+	Opaque  bool    `json:"opaque,omitempty"`
 }
 
 type wOp struct {
@@ -177,16 +176,19 @@ func Marshal(i *Interface) ([]byte, error) {
 	out := wInterface{Version: Version, Module: c.Module}
 	for _, a := range c.Aliases {
 		sc := e.scope(nil, a.Params)
-		out.Aliases = append(out.Aliases, wAlias{Name: a.Name.Name, Params: e.vars(a.Params), Type: e.typ(sc, a.Type), Record: a.Record})
+		out.Aliases = append(out.Aliases, wAlias{Name: a.Name.Name, Params: e.vars(a.Params), Type: e.typ(sc, a.Type)})
 	}
 	for _, d := range c.Data {
 		sc := e.scope(nil, d.Params)
-		wd := wData{Name: d.Name.Name, Params: e.vars(d.Params), Builtin: d.Builtin}
+		wd := wData{Name: d.Name.Name, Params: e.vars(d.Params), Builtin: d.Builtin, Opaque: d.Opaque}
 		for _, ct := range d.Ctors {
 			if ct.FieldNames != nil && len(ct.FieldNames) != len(ct.Fields) {
 				e.fail("variant %s has %d field names for %d fields", ct.Name, len(ct.FieldNames), len(ct.Fields))
 			}
-			wd.Ctors = append(wd.Ctors, wCtor{Name: ct.Name, Fields: e.types(sc, ct.Fields), FieldNames: ct.FieldNames})
+			if ct.Externals != nil && len(ct.Externals) != len(ct.Fields) {
+				e.fail("variant %s has %d external names for %d fields", ct.Name, len(ct.Externals), len(ct.Fields))
+			}
+			wd.Ctors = append(wd.Ctors, wCtor{Name: ct.Name, Fields: e.types(sc, ct.Fields), FieldNames: ct.FieldNames, Externals: ct.Externals})
 		}
 		out.Data = append(out.Data, wd)
 	}
@@ -292,7 +294,7 @@ func (e *encoder) kind(k types.Kind) wKind {
 }
 
 func (e *encoder) v(v *types.Var) wVar {
-	return wVar{Name: v.Name, Kind: e.kind(v.Kind), Implicit: v.Implicit}
+	return wVar{Name: v.Name, Kind: e.kind(v.Kind)}
 }
 
 func (e *encoder) vars(vs []*types.Var) []wVar {
@@ -338,7 +340,7 @@ func (e *encoder) typ(sc *scope, t types.Type) wType {
 	case *types.Tuple:
 		return wType{Tuple: e.types(sc, t.Elems)}
 	case *types.Record:
-		r := &wRecord{Tail: e.varRef(sc, t.Tail)}
+		r := &wRecord{}
 		for _, f := range t.Fields {
 			r.Fields = append(r.Fields, wField{Label: f.Label, Type: e.typ(sc, f.Type)})
 		}

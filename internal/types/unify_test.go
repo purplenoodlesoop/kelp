@@ -65,34 +65,27 @@ func TestUnifyBasic(t *testing.T) {
 
 func TestUnifyRecords(t *testing.T) {
 	s := &Supply{}
-	r := s.Meta(KFieldRow, 1)
 	x := s.Meta(KStar, 1)
-	open := &Record{Fields: []Field{{"name", x}}, Tail: r}
-	closed := &Record{Fields: []Field{{"id", String}, {"name", String}}}
-	mustUnify(t, s, open, closed)
-	if got := TypeString(Zonk(open)); got != "{ String id, String name }" {
-		t.Errorf("open = %s", got)
+	// Structural: the order fields are written in does not matter.
+	mustUnify(t, s,
+		&Record{Fields: []Field{{"name", x}, {"id", String}}},
+		&Record{Fields: []Field{{"id", String}, {"name", Int}}})
+	if got := TypeString(Zonk(x)); got != "Int" {
+		t.Errorf("x = %s", got)
 	}
-	ue := mustFail(t, s, &Record{Fields: []Field{{"id", String}}}, closed, ExtraField)
-	if ue.Label != "name" {
+	id := &Record{Fields: []Field{{"id", String}}}
+	both := &Record{Fields: []Field{{"id", String}, {"name", String}}}
+	if ue := mustFail(t, s, id, both, ExtraField); ue.Label != "name" {
 		t.Errorf("label %s", ue.Label)
 	}
-	ue = mustFail(t, s, closed, &Record{Fields: []Field{{"id", String}}}, MissingField)
-	if ue.Label != "name" {
+	if ue := mustFail(t, s, both, id, MissingField); ue.Label != "name" {
 		t.Errorf("label %s", ue.Label)
 	}
-	// Two open records with different fields share a fresh tail.
-	r1, r2 := s.Meta(KFieldRow, 1), s.Meta(KFieldRow, 1)
-	a := &Record{Fields: []Field{{"a", Int}}, Tail: r1}
-	b := &Record{Fields: []Field{{"b", Bool}}, Tail: r2}
-	mustUnify(t, s, a, b)
-	za, zb := TypeString(Zonk(a)), TypeString(Zonk(b))
-	if za != zb {
-		t.Errorf("%s != %s", za, zb)
-	}
-	// The same tail with different fields cannot unify.
-	r3 := s.Meta(KFieldRow, 1)
-	mustFail(t, s, &Record{Fields: []Field{{"a", Int}}, Tail: r3}, &Record{Fields: []Field{{"b", Int}}, Tail: r3}, ExtraField)
+	mustFail(t, s, both, &Record{Fields: []Field{{"id", String}, {"name", Int}}}, Mismatch)
+	// A declared type is not the anonymous record with its fields.
+	user := &Con{Name: QName{"Main", "User"}, Kind: KStar}
+	mustFail(t, s, user, both, Mismatch)
+	mustFail(t, s, &Con{Name: QName{"Main", "Admin"}, Kind: KStar}, user, Mismatch)
 }
 
 func TestUnifyEffectRows(t *testing.T) {
@@ -102,7 +95,7 @@ func TestUnifyEffectRows(t *testing.T) {
 	a := &EffectRow{Labels: []Type{Apply(failC, e)}, Tail: rho}
 	b := &EffectRow{Labels: []Type{users, Apply(failC, String)}}
 	mustUnify(t, s, a, b)
-	if got := TypeString(Zonk(a)); got != "{ Main.Users, Fail<String> }" {
+	if got := TypeString(Zonk(a)); got != "[Main.Users, Fail<String>]" {
 		t.Errorf("a = %s", got)
 	}
 	// A closed row lacking an effect: effect not handled.
@@ -120,7 +113,7 @@ func TestUnifyEffectRows(t *testing.T) {
 	}
 	// Normalization sorts labels stably by QName.
 	z := Zonk(&EffectRow{Labels: []Type{users, Apply(failC, Int), logEff, Apply(failC, String)}})
-	if got := TypeString(z); got != "{ Main.Log, Main.Users, Fail<Int>, Fail<String> }" {
+	if got := TypeString(z); got != "[Main.Log, Main.Users, Fail<Int>, Fail<String>]" {
 		t.Errorf("normalized %s", got)
 	}
 }
@@ -153,7 +146,7 @@ func TestSubRow(t *testing.T) {
 	if err := s.SubRow(&EffectRow{Labels: []Type{users}}, ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := TypeString(Zonk(ctx)); got != "{ Main.Log, Main.Users, ?"+itoa(lastMeta(Zonk(ctx)))+" }" {
+	if got := TypeString(Zonk(ctx)); got != "[Main.Log, Main.Users, ?"+itoa(lastMeta(Zonk(ctx)))+"]" {
 		t.Errorf("ctx = %s", got)
 	}
 	// A callee with an open tail takes the rest of the context.
@@ -161,7 +154,7 @@ func TestSubRow(t *testing.T) {
 	if err := s.SubRow(&EffectRow{Tail: cal}, &EffectRow{Labels: []Type{users}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := TypeString(Zonk(&EffectRow{Tail: cal})); got != "{ Main.Users }" {
+	if got := TypeString(Zonk(&EffectRow{Tail: cal})); got != "[Main.Users]" {
 		t.Errorf("callee = %s", got)
 	}
 	// A rigid callee tail is not included in a closed context.
@@ -194,7 +187,7 @@ func TestGeneralizeInstantiate(t *testing.T) {
 	outer := s.Meta(KStar, 0)
 	ty := fn([]Type{fn([]Type{a}, b, &EffectRow{Tail: e}), Apply(Array, a), outer}, Apply(Array, b), &EffectRow{Tail: e})
 	sc := Generalize(s, ty, []Constraint{{ShowClass, b}, {EqClass, a}, {ShowClass, outer}}, 0)
-	if got, want := SchemeString(sc), "{ Eq<a>, Show<b>, e } ({ e } (a) -> b, Array<a>, ?"+itoa(outer.ID)+") -> Array<b>"; got != want {
+	if got, want := SchemeString(sc), "Array<b> fn[Eq<a>, Show<b>, r](b fn[r](a), Array<a>, ?"+itoa(outer.ID)+")"; got != want {
 		t.Errorf("got %s, want %s", got, want)
 	}
 	inst, cs, metas := Instantiate(s, sc, 2)
@@ -202,7 +195,7 @@ func TestGeneralizeInstantiate(t *testing.T) {
 		t.Fatalf("metas %d cs %d", len(metas), len(cs))
 	}
 	mustUnify(t, s, metas[0], Int)
-	if got := TypeString(Zonk(inst)); !strings.Contains(got, "} (Int) -> ?") {
+	if got := TypeString(Zonk(inst)); !strings.Contains(got, "](Int), Array<Int>") {
 		t.Errorf("inst = %s", got)
 	}
 	if FreeVars(inst) != nil {
@@ -248,7 +241,7 @@ func TestKinds(t *testing.T) {
 }
 
 // Labels of one effect are told apart by their type arguments
-// (SPEC.md section 6, "Further rules").
+// (SPEC.md section 7, "Several effects of one name").
 func TestLabelsByTypeArguments(t *testing.T) {
 	s := &Supply{}
 	both := func() *EffectRow {

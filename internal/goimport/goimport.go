@@ -93,16 +93,16 @@ func New(cfg Config) Importer {
 }
 
 // KelpType maps a Go type to its Kelp type by the table of SPEC.md section
-// 9: string, bool, float64 to String, Bool, Float; int32 (rune) to Int;
-// int, int64 to Int64; error to Go.Error; a named type P.T to the opaque
+// 9: string, bool, float64 to String, Bool, Float; int32 (rune) to Int32;
+// int, int64 to Int; error to Go.Error; a named type P.T to the opaque
 // *types.Con with QName go:P.T; *T to Go.Ptr<T>; []byte to Go.Bytes; []T
 // and map[K]V to Go.Slice<T> and Go.Map<K, V>; func(A) R to
-// { Go } (A) -> R; any to Go.Any. Anything else is an *Error with
+// R fn[Go](A); any to Go.Any. Anything else is an *Error with
 // CodeUnsupportedType.
 //
 // Named types are treated as opaque values here; the result does not
 // depend on what the named type is. int inside a pointer, slice or map is
-// the opaque Go.Int ([]int is Go.Slice<Go.Int>), because Kelp's Int64 is
+// the opaque Go.Int ([]int is Go.Slice<Go.Int>), because Kelp's Int is
 // Go's int64 and a []int is not a []int64; func types there are refused.
 // A func type maps with callback rules: an error result stays a Go.Error
 // value.
@@ -115,13 +115,13 @@ func KelpType(t types.GoType) (types.Type, error) {
 // reports false for Kelp types with no Go counterpart (data types,
 // records, tuples, Array, functions with effects other than Go).
 //
-// Int is int32, Int64 is int64 (never int: KelpType merges the two, so the
+// Int32 is int32, Int is int64 (never int: KelpType merges the two, so the
 // inverse picks the Kelp type's own representation), Float float64, String
 // string, Bool bool, Go.Error error, Go.Any any, Go.Bytes []byte, Go.Int
 // int, Go.Ptr,
 // Go.Slice and Go.Map their Go counterparts, a go: constructor its named
 // type. A function type maps to a func type when its row has only Go
-// labels (or none) and no tail other than an unsolved meta; Unit as result
+// labels (or none) and no tail other than an unsolved meta; () as result
 // means no result and a tuple several.
 func GoTypeOf(t types.Type) (types.GoType, bool) {
 	return goTypeOf(t)

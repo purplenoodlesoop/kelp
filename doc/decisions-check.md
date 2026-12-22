@@ -6,6 +6,34 @@ line each with the reason. Items under "Awaiting the owner" are choices the
 checker had to make to work at all; they are not settled language rules
 and are listed in the checker's report as open questions.
 
+## For the emitter
+
+What `internal/emit` and `rt` must follow after the move to the current
+specification. `internal/emit` does not compile until it does.
+
+### Types
+
+- `types.Int` is Go's `int64` and `types.Int32` is `int32`; `types.Int64` is gone. `core.LitInt` is an `int64` literal and `core.LitInt32` an `int32` one. An integer literal at a type known only at run time is `Num.fromInt` applied to an `Int` literal.
+- `types.Unit` keeps its Go name; its QName is now `Std.Prelude.()`, so identifiers derived from it change (`InstanceIdent` escapes the parentheses).
+- `types.Never`, a type without values, is a new built-in type of the prelude and needs a Go type wherever a type is written.
+- A declared type with named fields is a `types.DataInfo` with one constructor of the type's name, not an alias of a `*types.Record`. `CtorInfo.FieldNames` is nil or names every field; `CtorInfo.Externals` holds external names. `DataInfo.Opaque` changes nothing for layouts: the constructors are present.
+- `*types.Record` is an anonymous record and always closed: `Tail`, `KFieldRow` and record-row type arguments are gone, and so is `types.Var.Implicit`.
+
+### Core
+
+- `Construct.Args` and `PCtor.Args` are in declaration order, one per field, with `PWild` for fields skipped by `...`. When the source names fields in another order, the `Construct` sits in a `Block` whose `Let`s keep the source's evaluation order.
+- `Select` and `Update` also work on a type with one variant: `Data` is then its QName, and zero for an anonymous record. An `Update` never changes the type.
+
+### Effects and natives
+
+- `Fail` has the operation `raise` (was `fail`); `fail` is a prelude function. `State` has `get` (0), `update` (1) and `modify` (2), each atomic; `put` is gone. The indices are constants in `internal/types/builtin.go`.
+- `%` is `Integral.mod`; `Num` has no `mod`, and has `abs` and `sign`, written in Kelp.
+- The numeric natives are private, so their names begin with `_` and `types.NativeName` gives a double underscore: `N_Std_Prelude__intAdd`.
+- `_int*` natives work on `int64` and `_int32*` (`_int32Eq`, `_int32Cmp`, ...) on `int32`; the `int64*` ones are gone. `_intCmp`, `_int32Cmp`, `_floatCmp` and `_stringCmp` return `Int`, now `int64`, as does `arrayLength`; `arrayGet` takes it.
+- New: `_int32FromInt(Int)`, which stops the program when the value does not fit in 32 bits (it replaces `intFromInt64`), and `_floatFromInt(Int)` (was `floatFromInt64`). Gone: `floatMod`.
+- The natives of `Std.Go` keep their names; `Prelude.Int` in their signatures is `int64`, as `Int64` was.
+- `Async` is declared in the prelude without operations. `main` and tests may require it.
+
 ## Inference
 
 - Every top-level function and constant states its type, so bodies are checked one at a time against their declared schemes (skolem variables); there is no top-level inference, dependency analysis or generalization.
