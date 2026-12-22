@@ -1726,7 +1726,7 @@ underneath where the Go function is pure.
   error; `File` reads, writes, lists and removes files and fails with a
   `FileError`. Regular expressions are a wrapper library, not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
-  takes a key. Parsing returns an `Option`, or requires `Fail` when the reason
+  takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
   matters; `orFail(option, error)` turns the first into the second.
 - Loops go through the class, `Foldable.fold(items, ...)`, and an empty
   collection is `Empty.empty()`.

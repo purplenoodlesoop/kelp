@@ -118,7 +118,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 27. `Clock` is the wall clock, and only `now`. Waiting is `Task.sleep`, and `Task.timeout` is not
     affected when the clock is set.
 28. `Time` has calendar days, `Date`, and zones to place them in; it has no months or years to add
-    and no time of day of its own. `format` writes UTC; for other forms, import Go's `time`.
+    and no time of day of its own. `format` writes UTC and `formatIn` the time in a zone; for other
+    forms, import Go's `time`.
 29. `Random.run` is always the secure source, so no one has to choose. `Random.pick` returns an
     `Option`, while `Test.oneOf` takes the first value apart, because its values are written out.
 30. `Log` entries carry text values only, written under `values` so that none can hide the time.
