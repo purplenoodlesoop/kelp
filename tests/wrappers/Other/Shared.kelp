@@ -1,0 +1,6 @@
+/// The messages and methods of `other/shared.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Std.Bytes (Bytes)
+
+/// Bytes only inside an Array, and no Map in it.
+type Shared(Array<Bytes> parts as "1")

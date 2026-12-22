@@ -21,6 +21,13 @@ let
   ];
 
   argsOf = case: case.args or [ "Main.kelp" ];
+  # What "kelp run Main.kelp" passes on, with or without "--" before it.
+  programArgs =
+    case:
+    let
+      rest = lib.tail (argsOf case);
+    in
+    if rest != [ ] && lib.head rest == "--" then lib.tail rest else rest;
   srcOf =
     case:
     if case ? project then
@@ -56,7 +63,7 @@ let
         "run ${case.name} ${want} env"
         (lib.escapeShellArgs (lib.mapAttrsToList (n: v: "${n}=${v}") (case.env or { })))
         "${program}/bin/${program.meta.mainProgram}"
-        (lib.escapeShellArgs (lib.drop 2 (argsOf case)))
+        (lib.escapeShellArgs (programArgs case))
         "<${builtins.toFile "stdin" (case.stdin or "")}"
       ]
     else if case.command == "test" then

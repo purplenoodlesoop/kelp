@@ -38,9 +38,9 @@ a serve[Go, Async, Fail<StoreError>, Fail<HttpError>, r](
   a fn[Go, Async, Http, Log, Fail<HttpError>, r](Endpoint) action
 ) {
   largestPage = 10 * 1024 * 1024
-  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.run(largestPage, () -> Store.runFile(
-    settings.file,
-    () ->
+  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.run(largestPage, () ->
+    Store.runFile(settings.file, () ->
       Service.run(settings, () -> Http.serve(settings.listen, Http.defaults, Api.routes(), action))
-  ))))
+    )
+  )))
 }

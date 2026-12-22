@@ -101,7 +101,7 @@ func (f *tfn) resolve(x core.Expr) *callee {
 		if c.sig.fn == nil {
 			f.e.fail("%s is called but is not a function", x.Name)
 		}
-		f.instantiate(c, x.TypeArgs, f.e.qual(x.Name.Module), globalIdent(x.Name))
+		f.instantiate(c, x.TypeArgs, f.e.qual(x.Name.Module), f.e.globalIdent(x.Name))
 		if f.e.natives[x.Name] {
 			// One function less for Go to inline in every operator.
 			c.name = f.e.rt(types.NativeName(x.Name)) + typeArgList(c.targs)
@@ -314,7 +314,7 @@ func (e *emitter) classOf(q types.QName) *types.ClassInfo {
 
 // dictType is the Go type of a dictionary for a constraint.
 func (e *emitter) dictType(env *tenv, c types.Constraint) string {
-	name := "*" + e.qual(c.Class.Module) + core.DictTypeIdent(c.Class.Name)
+	name := "*" + e.qual(c.Class.Module) + core.DictTypeIdent(e.name(c.Class))
 	if isStar(e.classOf(c.Class).Param.Kind) {
 		return name + "[" + e.gt(env, c.Type) + "]"
 	}
