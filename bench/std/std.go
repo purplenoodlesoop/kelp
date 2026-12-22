@@ -90,7 +90,7 @@ func M_Ord_ge[A any](d *D_Ord[A], l, r A) bool { return !M_Ord_lt(d, l, r) }
 // Helpers and natives. intCmp and friends are natives; natives on
 // primitive types that are a Go operator are emitted as the operator.
 
-func ordering(c int32) Ordering {
+func ordering(c int64) Ordering {
 	switch c {
 	case -1:
 		return Less
@@ -100,7 +100,7 @@ func ordering(c int32) Ordering {
 	return Greater
 }
 
-func IntCmp(a, b int32) int32 {
+func IntCmp(a, b int64) int64 {
 	switch {
 	case a < b:
 		return -1
@@ -115,26 +115,26 @@ func IntCmp(a, b int32) int32 {
 // built from them. Omitted methods call the class default with the
 // instance's own dictionary.
 
-func Eq_Int_eq(l, r int32) bool  { return l == r }
-func Eq_Int_neq(l, r int32) bool { return M_Eq_neq(I_Eq_Int, l, r) }
+func Eq_Int_eq(l, r int64) bool  { return l == r }
+func Eq_Int_neq(l, r int64) bool { return M_Eq_neq(I_Eq_Int, l, r) }
 
-var I_Eq_Int = &D_Eq[int32]{}
+var I_Eq_Int = &D_Eq[int64]{}
 
-func Ord_Int_compare(l, r int32) Ordering { return ordering(IntCmp(l, r)) }
-func Ord_Int_lt(l, r int32) bool          { return M_Ord_lt(I_Ord_Int, l, r) }
-func Ord_Int_gt(l, r int32) bool          { return M_Ord_gt(I_Ord_Int, l, r) }
-func Ord_Int_le(l, r int32) bool          { return M_Ord_le(I_Ord_Int, l, r) }
-func Ord_Int_ge(l, r int32) bool          { return M_Ord_ge(I_Ord_Int, l, r) }
+func Ord_Int_compare(l, r int64) Ordering { return ordering(IntCmp(l, r)) }
+func Ord_Int_lt(l, r int64) bool          { return M_Ord_lt(I_Ord_Int, l, r) }
+func Ord_Int_gt(l, r int64) bool          { return M_Ord_gt(I_Ord_Int, l, r) }
+func Ord_Int_le(l, r int64) bool          { return M_Ord_le(I_Ord_Int, l, r) }
+func Ord_Int_ge(l, r int64) bool          { return M_Ord_ge(I_Ord_Int, l, r) }
 
-var I_Ord_Int = &D_Ord[int32]{}
+var I_Ord_Int = &D_Ord[int64]{}
 
-func Num_Int_add(l, r int32) int32       { return l + r }
-func Num_Int_sub(l, r int32) int32       { return l - r }
-func Num_Int_mul(l, r int32) int32       { return l * r }
-func Num_Int_div(l, r int32) int32       { return l / r }
-func Num_Int_mod(l, r int32) int32       { return l % r }
-func Num_Int_negate(v int32) int32       { return -v }
-func Num_Int_fromInt(v int64) int32      { return int32(v) }
+func Num_Int_add(l, r int64) int64       { return l + r }
+func Num_Int_sub(l, r int64) int64       { return l - r }
+func Num_Int_mul(l, r int64) int64       { return l * r }
+func Num_Int_div(l, r int64) int64       { return l / r }
+func Num_Int_mod(l, r int64) int64       { return l % r }
+func Num_Int_negate(v int64) int64       { return -v }
+func Num_Int_fromInt(v int64) int64      { return int64(v) }
 func Num_Float_add(l, r float64) float64 { return l + r }
 func Num_Float_sub(l, r float64) float64 { return l - r }
 func Num_Float_mul(l, r float64) float64 { return float64(l * r) }
@@ -143,7 +143,7 @@ func Num_Float_mod(l, r float64) float64 { return l - r*float64(int64(l/r)) }
 func Num_Float_negate(v float64) float64 { return -v }
 func Num_Float_fromInt(v int64) float64  { return float64(v) }
 
-var I_Num_Int = &D_Num[int32]{
+var I_Num_Int = &D_Num[int64]{
 	Add: Num_Int_add, Sub: Num_Int_sub, Mul: Num_Int_mul, Div: Num_Int_div, Mod: Num_Int_mod,
 	Negate: Num_Int_negate, FromInt: Num_Int_fromInt,
 }
@@ -172,8 +172,8 @@ var I_Functor_Array = &D_Functor{Map: func(fa any, fn func(any) any) any {
 }}
 
 func init() {
-	*I_Eq_Int = D_Eq[int32]{Eq: Eq_Int_eq, Neq: Eq_Int_neq}
-	*I_Ord_Int = D_Ord[int32]{S0: I_Eq_Int, Compare: Ord_Int_compare, Lt: Ord_Int_lt, Le: Ord_Int_le, Gt: Ord_Int_gt, Ge: Ord_Int_ge}
+	*I_Eq_Int = D_Eq[int64]{Eq: Eq_Int_eq, Neq: Eq_Int_neq}
+	*I_Ord_Int = D_Ord[int64]{S0: I_Eq_Int, Compare: Ord_Int_compare, Lt: Ord_Int_lt, Le: Ord_Int_le, Gt: Ord_Int_gt, Ge: Ord_Int_ge}
 }
 
 // ---------------------------------------------------------------------------
@@ -217,5 +217,5 @@ func Num_Int64_add(l, r int64) int64 { return l + r }
 func Num_Int64_mul(l, r int64) int64 { return l * r }
 
 // Natives on Int: intFromInt64 and the conversion to Float.
-func IntFromInt64(v int64) int32 { return int32(v) }
-func IntToFloat(v int32) float64 { return float64(v) }
+func IntFromInt64(v int64) int64 { return int64(v) }
+func IntToFloat(v int64) float64 { return float64(v) }

@@ -307,11 +307,11 @@ The arm of an operation whose result is a type variable of its own
   `types.TestEffect` the emitter appends one extra argument, an `rt.Span`
   built from `Perform.Span` (the call site); clauses of a user-written
   handler for `Test` receive and ignore it.
-- `rt.RunTests` runs each test function with a context whose root frame
-  handles `Test`: `assert(False)` and a failed `assertEqual` fail the test
-  with the call site as span. `assertEqual` compares structurally
-  (`rt.Equal`) and shows both values with `rt.Show`, the runtime's generic
-  printer for Kelp values; it does not use `Eq` or `Show` instances.
+- `rt.RunTests` gives each test function a handler of `Test`: `assert(False)`
+  and a failed `assertEqual` fail the test with the call site as span.
+  `assertEqual` compares structurally (`rt.Equal`) and shows both values with
+  `rt.Show`, the runtime's generic printer for Kelp values; it does not use
+  `Eq` or `Show` instances.
 - The test binary prints one JSON object per test on stdout, in module then
   source order, with exactly the fields of `driver.TestResult`:
   `{"module", "test", "pure", "status": "pass"|"fail", "message", "span"}`;
@@ -326,7 +326,7 @@ The arm of an operation whose result is a type variable of its own
 A top-level function or constant without a body, in a standard-library
 module (`check.Config.Std`), is a native: `core.Def{Native: true}`,
 implemented in `rt` as `rt.<types.NativeName(q)>` with the ordinary calling
-convention. Natives never take dictionaries (no class constraints in their
+convention (`unreachable` also takes the location of the call, first). Natives never take dictionaries (no class constraints in their
 requirements) and take and return only built-in types, tuples, records,
 functions and Go types. A function-typed parameter with a row variable is
 called by `rt` with the context it was given.
@@ -444,12 +444,16 @@ All emitted names come from `internal/core/mangle.go`:
 | runtime | `<genImportPath>/rt`, package `rt` |
 | Go import `import go "net/http" as Http` | imported as `G_Http` |
 | top-level function or constant `rename` | `V_rename` |
-| variant `Some` | struct type `C_Some` |
+| type `Option` | `A_Option`, with a field `Some_0` or `F_<name>`; `C_<Variant>` is a static value of a variant without fields |
 | class `Show` | dictionary struct type `D_Show` (in the class's module) |
+| effect `Users` | handler struct type `H_Users`, with a field `O_<operation>` |
 | instance `Show<Option<a>>` | `I_Std_Prelude_0Show_0Std_Prelude_0Option` (in the instance's module) |
+| method `show` of that instance | `I_Std_Prelude_0Show_0Std_Prelude_0Option_0show` |
+| converters of a type or a class's dictionaries | `B_Option`, `DC_Show` |
+| function behind one whose type variables Go cannot express | `E_<identifier>` |
 | default method `show` of class `Show` | `M_Show_0show` (in the class's module) |
 | local `x` with ID 3 | `x_3` |
-| native `Std.Prelude.intAdd` | `rt.N_Std_Prelude_intAdd` (`types.NativeName`) |
+| native `Std.Prelude._intAdd` | `rt.N_Std_Prelude__intAdd` (`types.NativeName`) |
 
 `core.Escape` is injective, so distinct names never collide. Locals always
 end in `_<id>` and start with a lower-case letter or `_`; top-level names
@@ -458,44 +462,51 @@ only for temporaries, as `T_<n>`.
 
 ### Calling convention
 
-- A function value of arity n is `func(*rt.Ctx, any, ..., any) any` with n
-  value parameters. Every function takes the context.
+The representation of values is in `typed-representation.md` and, where the
+emitter differs from it, `decisions-emit.md`.
+
 - A top-level `Def` whose scheme type is a function type of n parameters is
   a function of arity n (`len(Params) == n`); this covers every `FuncDecl`
   (arity 0 included) and any constant whose type is a function type (the
-  checker eta-expands it). Its dictionaries are extra leading parameters:
-  `func V_f(ctx *rt.Ctx, d1, ..., dk, a1, ..., an any) any`. A call
-  `Call{Fn: DictApp{Fn: Global f, Dicts}, Args}` is a direct Go call; a
-  `DictApp` or `Global` used as a value becomes a closure of arity n.
-- Any other `Def` is a constant (`Params == nil`). Constants have no
-  requirements, hence no dictionaries, and must be pure
-  (`check.CodeEffectfulTopLevel`), so they can be computed without a
-  context; lazily initialised package state is recommended, to avoid Go
-  initialisation cycles.
-- `Global.Arity` and `Global.Dicts` repeat the referenced Def's shape so the
-  emitter never needs another module's core.
+  checker eta-expands it). Any other `Def` is a constant (`Params == nil`).
+  Constants have no requirements, hence no dictionaries, and must be pure
+  (`check.CodeEffectfulTopLevel`); they are computed on first use.
+- Its Go function has a type parameter for each type variable of kind `*`,
+  and parameters in this order: a pointer to a handler for each effect of its
+  row, in row order, leaving out `Go` and `Async`; a `*rt.Ctx` if the row has
+  a variable; its dictionaries; its Kelp parameters. The signature follows
+  from the scheme alone, so importers need nothing else.
+- A function value is a Go function of its Kelp parameters, with a `*rt.Ctx`
+  first when its type has an effect with a handler or a row variable.
+- `Global.Arity`, `Global.Dicts` and `Global.Scheme` repeat the referenced
+  Def's shape so the emitter never needs another module's core.
 - The defining std module's package exposes each native under its `V_`
   name, so importers treat natives like any value.
-- `main` is `main[Go, Async]()`, or requires less: `V_main(ctx)`, called by
+- `main` is `main[Go, Async]()`, or requires less: `V_main()`, called by
   `gen/main` through `rt.Main`.
 
 ### Dictionaries
 
-- A dictionary is a Go struct value of type `D_<Class>`, passed as an
-  ordinary `any` argument. Fields: the superclass dictionaries in the
-  class's `Supers` order, then the methods in the class's `Methods` order.
-  Each method field holds a function value, with the method's own
-  constraint dictionaries as leading parameters. Class methods are always
+- A dictionary is a pointer to a Go struct `D_<Class>[A]`, not generic when
+  the class parameter has a higher kind. Fields: the superclass dictionaries
+  in the class's `Supers` order, then the methods in the class's `Methods`
+  order. Each method field holds a function that takes a `*rt.Ctx` if its row
+  needs one, then the method's own dictionaries, then its parameters. The
+  method's own type variables are `any` there. Class methods are always
   functions (a zero-parameter method has arity 0).
 - Dictionary parameters come in the canonical constraint order of the
   scheme (`types.Scheme.Constraints`, sorted by class QName, then by printed
   type), for Defs, instances (`Instance.Context`) and methods; the order of
   the source requirements does not matter.
-- An instance without context is a package-level dictionary `I_...`; with
-  context it is a function `I_...(d1, ..., dk) D_<Class>`.
-- An instance method the source omits is `MethodImpl{Default: true}`; the
-  emitter fills it from the class's default Def `M_<Class>_0<method>`,
-  passing the instance's own dictionary first.
+- Every instance method is also a top-level Go function, with the instance's
+  type variables and context before the method's own. A method of a known
+  instance (`Method` on a `DictInst`) is a direct call of it.
+- An instance without type variables of kind `*` and without context is a
+  package-level dictionary `I_...`; any other is a function
+  `I_...[A...](d1, ..., dk) *D_<Class>[...]`.
+- An instance method the source omits is `MethodImpl{Default: true}`; its
+  function calls the class's default Def `M_<Class>_0<method>`, passing the
+  instance's own dictionary first.
 - Superclass access is `DictSuper{Of, Class, Index}`; method selection is
   `Method{Dict, Class, Name, Index}`.
 - Operators are methods (`types.Operators`): `+ - * /` and unary minus to
@@ -506,24 +517,22 @@ only for temporaries, as `T_<n>`.
 
 ### Effects at runtime
 
-- An effect is identified at runtime by `core.EffectKey(QName)`, its
-  canonical QName string (`"Main.Users"`, `"Std.Prelude.Fail"`); an
-  operation by its index in the effect declaration.
-- `rt.Ctx` is an immutable linked list of frames. `core.Handle` pushes one
-  frame handling every effect in `Handle.Effects`; `core.Perform` finds the
-  innermost frame for its effect and calls clause `Index` with the frame's
-  outer context (operation arms run where the match is written). The value
-  of the clause is the value of the `Perform`.
+- A handler of an effect is a pointer to a struct `H_<Effect>[args]` with one
+  function per operation. `core.Handle` builds one per `Handler`;
+  `core.Perform` calls the operation's field of the innermost handler in scope
+  whose effect and type arguments equal its own. Operation arms run where the
+  match is written, and the value of the arm is the value of the `Perform`.
+- `rt.Ctx` is an immutable linked list of handlers, for function values and
+  row variables. A handler is found there by `core.EffectKey(QName)`, the
+  effect's canonical QName string (`"Main.Users"`), and its Go type, which
+  carries the type arguments.
 - `Handle.ID` is unique within a module. `Abort{Handle: id}` occurs only
-  lexically inside that handle's clauses; `rt.Abort` panics with the frame
-  identity and `rt.Handle` recovers only its own frame's aborts.
-- The checker's scoped-label rows match this lookup: a handler removes the
-  innermost (first) matching label, which corresponds to the innermost
-  frame.
-- `Go` has no frames. `Fail` raised by a Go error result is a `Perform` of
-  `Std.Prelude.Fail` op 0 with the Go error as argument, emitted by the
+  lexically inside that handle's clauses; `rt.Abort` panics with the match's
+  `rt.Frame` and `rt.Handle` recovers only its own frame's aborts.
+- `Go` and `Async` have no handlers. `Fail` raised by a Go error result is an
+  operation `Fail.raise` with the Go error as argument, emitted by the
   `GoCall`. `State` is handled natively by `rt.N_Std_Prelude_runState`;
-  `Test` by the root frame `rt.RunTests` installs.
+  `Test` by the handler `rt.RunTests` passes.
 
 ### Go calls
 
@@ -533,19 +542,19 @@ writes exactly:
 
 | `Conv` | Direction | Go code |
 |---|---|---|
-| `ConvNone` | either | `x` (result already a Kelp value; or `any` parameter) |
-| `ConvAssert` | Kelp to Go | `x.(T)`, T the Go parameter type, interfaces included |
-| `ConvIntToGo` | Kelp to Go | `int(x.(int64))` |
+| `ConvNone`, `ConvAssert` | either | `x`: the value has the Go type already |
+| `ConvIntToGo` | Kelp to Go | `int(x)` |
 | `ConvIntFromGo` | Go to Kelp | `int64(r)` |
-| `ConvWrapKelpFunc` | Kelp to Go | `func(p1 P1, ...) R { ... }` calling the Kelp function with the call site's context, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
-| `ConvWrapGoFunc` | Go to Kelp | `func(ctx *rt.Ctx, a1 any, ...) any { ... }` calling the Go func per `Func` |
+| `ConvWrapKelpFunc` | Kelp to Go | `x` when both function types are the same Go type and nothing needs checking; otherwise `func(p1 P1, ...) R { ... }`, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
+| `ConvWrapGoFunc` | Go to Kelp | the same the other way |
 
-- Method calls bind the receiver to a local of type `*Obj.Recv` first
-  (`v := x.(T); v.M(...)`), so pointer methods on addressable values work.
+- Method calls bind the receiver to a local first (`v := x; v.M(...)`), so
+  pointer methods on addressable values work.
 - `GoFunc.Error`: if the error is non-nil, perform `Fail.raise(err)`; otherwise
   continue with the results. `NilCheck` results are checked right after the
-  call (after the error check) with `rt.NilCheck`, naming `Obj.String()`.
-- Several results become an `rt.Tuple`; none becomes `struct{}{}`.
+  call (after the error check) and crash through `rt.NilResult`, naming
+  `Obj.String()`.
+- Several results become a tuple; none becomes `struct{}{}`.
 - Go packages referenced only through types in conversions are imported by
   the emitter as needed, with names `G_x<n>`.
 - Assignability (`Importer.AssignableTo`) is asked by the checker when the

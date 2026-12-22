@@ -5,7 +5,7 @@ package records
 
 import "kelpbench/rec"
 
-type Item = rec.R_active_id_price_qty[bool, int32, float64, int32]
+type Item = rec.R_active_id_price_qty[bool, int64, float64, int64]
 
 // Pipeline is the idiomatic Go version of the pipeline.
 func Pipeline(items []Item) float64 {
@@ -32,7 +32,7 @@ func Simulate(items []Item, k int) []Item {
 func Items(n int) []Item {
 	out := make([]Item, n)
 	for i := range out {
-		out[i] = Item{F_active: i%3 != 0, F_id: int32(i), F_price: float64(i%17) + 0.5, F_qty: int32(i % 5)}
+		out[i] = Item{F_active: i%3 != 0, F_id: int64(i), F_price: float64(i%17) + 0.5, F_qty: int64(i % 5)}
 	}
 	return out
 }

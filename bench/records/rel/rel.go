@@ -19,7 +19,7 @@ package rel
 
 import "kelpbench/rec"
 
-type Item = rec.R_active_id_price_qty[bool, int32, float64, int32]
+type Item = rec.R_active_id_price_qty[bool, int64, float64, int64]
 
 func V_pipeline(items []Item) float64 {
 	acc := 0.0
@@ -32,7 +32,7 @@ func V_pipeline(items []Item) float64 {
 	return acc
 }
 
-func V_simulateCopy(items []Item, k int32) []Item {
+func V_simulateCopy(items []Item, k int64) []Item {
 	for k != 0 {
 		out := make([]Item, len(items))
 		for j, i := range items {
@@ -44,7 +44,7 @@ func V_simulateCopy(items []Item, k int32) []Item {
 	return items
 }
 
-func V_simulateInPlace(items []Item, k int32) []Item {
+func V_simulateInPlace(items []Item, k int64) []Item {
 	for k != 0 {
 		for j := range items {
 			items[j].F_qty = items[j].F_qty + 1

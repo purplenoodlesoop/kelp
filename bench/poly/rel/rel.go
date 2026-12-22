@@ -5,8 +5,8 @@ package rel
 
 import "kelpbench/std"
 
-func V_sumAll_Int(xs []int32) int32 {
-	acc := int32(0)
+func V_sumAll_Int(xs []int64) int64 {
+	acc := int64(0)
 	for _, x := range xs {
 		acc = acc + x
 	}
@@ -21,17 +21,17 @@ func V_sumAll_Float(xs []float64) float64 {
 	return acc
 }
 
-func V_incAll_Array(xs []int32) []int32 {
-	out := make([]int32, len(xs))
+func V_incAll_Array(xs []int64) []int64 {
+	out := make([]int64, len(xs))
 	for i, x := range xs {
 		out[i] = x + 1
 	}
 	return out
 }
 
-func V_incAll_Option(o std.Option[int32]) std.Option[int32] {
+func V_incAll_Option(o std.Option[int64]) std.Option[int64] {
 	if o.Tag == 0 {
-		return std.Option[int32]{Tag: 0, Some_0: o.Some_0 + 1}
+		return std.Option[int64]{Tag: 0, Some_0: o.Some_0 + 1}
 	}
-	return std.Option[int32]{Tag: 1}
+	return std.Option[int64]{Tag: 1}
 }

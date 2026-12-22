@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"runtime/debug"
 	"strconv"
@@ -59,21 +58,6 @@ func Unreachable[T any](where string) T {
 // field that the checker trusted to be non-nil produced nil.
 func NilResult(what string) {
 	panic(&Error{Msg: "Go returned nil: " + what + " produced a nil value, which Kelp assumes cannot happen"})
-}
-
-// NilCheck returns v, or stops the program like NilResult when v is nil or
-// holds a nil pointer, map, slice, func, channel or interface.
-func NilCheck(v any, what string) any {
-	if v == nil {
-		NilResult(what)
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.Interface, reflect.UnsafePointer:
-		if rv.IsNil() {
-			NilResult(what)
-		}
-	}
-	return v
 }
 
 // Never is the type without values.

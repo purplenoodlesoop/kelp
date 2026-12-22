@@ -1,4 +1,5 @@
-# Measures SPEC.md section 11 item 8 and writes doc/measurements.md. Run
+# Measures SPEC.md section 11 item 8 and rewrites the first part of
+# doc/measurements.md; what follows its first "## " heading is kept. Run
 # through "nix run .#measure" from anywhere in the repository.
 set -euo pipefail
 
@@ -32,6 +33,7 @@ rm -f Users.kelp.bak
 GOCACHE="$work/gocache" "$work/kelp" build --timings Main.kelp 2>"$work/edit"
 
 cd - >/dev/null
+kept=$(sed -n '/^## /,$p' doc/measurements.md)
 {
   echo "# Measurements"
   echo
@@ -69,5 +71,8 @@ cd - >/dev/null
   echo '```'
   sed -n '/^timings/,/^  total/p' "$work/edit"
   echo '```'
+  if [ -n "$kept" ]; then
+    printf '\n%s\n' "$kept"
+  fi
 } >doc/measurements.md
 cat doc/measurements.md

@@ -326,12 +326,10 @@ func TestNatives(t *testing.T) {
 	}
 }
 
-func TestNilCheck(t *testing.T) {
-	var p *int
-	for _, v := range []any{nil, p, (func())(nil)} {
-		if r := catch(func() { NilCheck(v, "pkg.F") }); r == nil || !strings.Contains(r.(error).Error(), "pkg.F") {
-			t.Errorf("NilCheck(%#v) did not stop: %v", v, r)
-		}
+func TestNilResult(t *testing.T) {
+	r := catch(func() { NilResult("pkg.F") })
+	if text, foreign := crash(r); foreign || !strings.Contains(text, "pkg.F produced a nil value") {
+		t.Errorf("NilResult: %v", r)
 	}
 }
 

@@ -23,9 +23,9 @@ func V_total(inputs []string, table []*acct.Acct) int64 {
 		if T_3 != nil {
 			continue
 		}
-		id := int32(int64(T_2))
+		id := int64(T_2)
 		var a *acct.Acct
-		if id >= 0 && id < int32(len(table)) {
+		if id >= 0 && id < int64(len(table)) {
 			a = table[id]
 		}
 		if a != nil {

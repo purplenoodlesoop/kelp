@@ -88,9 +88,9 @@ func ArrayFold[A, B any](ctx *Ctx, xs []A, init B, fn func(*Ctx, B, A) B) B {
 	return acc
 }
 
-func ArrayLength[A any](xs []A) int32 { return int32(len(xs)) }
+func ArrayLength[A any](xs []A) int64 { return int64(len(xs)) }
 
-func ArrayGet[A any](xs []A, i int32) A { return xs[i] }
+func ArrayGet[A any](xs []A, i int64) A { return xs[i] }
 
 // Field is the evidence a development build passes for one label of an
 // open record row: how to read and replace that field in the concrete
@@ -111,9 +111,9 @@ func Unreachable() { panic("kelp: no match arm matched") }
 
 // IntFold is a row-polymorphic native used by the effects benchmark:
 // intFold(Int n, b init, (b, Int) -> b fn) -> b folds fn over 0 .. n-1.
-func IntFold[B any](ctx *Ctx, n int32, init B, fn func(*Ctx, B, int32) B) B {
+func IntFold[B any](ctx *Ctx, n int64, init B, fn func(*Ctx, B, int64) B) B {
 	acc := init
-	for i := int32(0); i < n; i++ {
+	for i := int64(0); i < n; i++ {
 		acc = fn(ctx, acc, i)
 	}
 	return acc

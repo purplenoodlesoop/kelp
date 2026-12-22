@@ -91,3 +91,13 @@ arrays[Test]() {
   Test.assertEqual("[3, 1, 2]", Show.show(xs))
   Test.assertEqual([], arrayFilter(xs, (x) -> x > 10))
 }
+
+// Async has no operations, so requiring it changes nothing yet.
+Int inScope[Async, r](Int fn[Async, r]() action) {
+  action() + 1
+}
+
+async[Async, Test]() {
+  Test.assertEqual(3, inScope(() -> 2))
+  Test.assertEqual(Err("no"), try(() -> inScope(() -> fail("no"))))
+}

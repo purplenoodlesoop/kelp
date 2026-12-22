@@ -129,8 +129,9 @@ func (s *GoSignature) write(b *strings.Builder) {
 	}
 }
 
-// GoConv says how a value crosses the boundary between Kelp's uniform
-// representation (a Go any) and a Go value of a specific type. Conversions
+// GoConv says how a value crosses the boundary between Kelp and Go, where the
+// Go types on the two sides may differ (int against Int's int64, functions).
+// Conversions
 // for parameters run Kelp to Go; for results, fields, variables and
 // constants they run Go to Kelp. doc/architecture.md, "Go calls", gives the
 // Go code the emitter writes for each.
@@ -141,12 +142,11 @@ const (
 	// Kelp value (string, bool, float64, int32, int64, and every opaque Go
 	// value), and a Kelp value passed to an any parameter needs nothing.
 	ConvNone GoConv = iota
-	// ConvAssert converts a Kelp value to the parameter's Go type with a
-	// type assertion, x.(T). Used for basic types that need no numeric
-	// change and for every opaque Go type, interfaces included.
+	// ConvAssert passes a Kelp value to a parameter of its own Go type or of
+	// one it is assignable to: basic types that need no numeric change and
+	// every opaque Go type, interfaces included.
 	ConvAssert
-	// ConvIntToGo converts an Int Kelp value to a Go int parameter:
-	// int(x.(int64)).
+	// ConvIntToGo converts an Int to a Go int parameter: int(x).
 	ConvIntToGo
 	// ConvIntFromGo converts a Go int result to Int: int64(r).
 	ConvIntFromGo

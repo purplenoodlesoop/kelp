@@ -37,7 +37,7 @@ import (
 	"kelpbench/std"
 )
 
-func V_parse(s string) std.Result[string, int32] {
+func V_parse(s string) std.Result[string, int64] {
 	T_1 := std.Try(nil, func(hFail *std.H_Fail[error], _ *kelprt.Ctx) int64 {
 		T_2, T_3 := strconv.Atoi(s)
 		if T_3 != nil {
@@ -49,13 +49,13 @@ func V_parse(s string) std.Result[string, int32] {
 	switch T_1.Tag {
 	case 1:
 		n := T_1.Ok_0
-		return std.Result[string, int32]{Tag: 1, Ok_0: std.IntFromInt64(n)}
+		return std.Result[string, int64]{Tag: 1, Ok_0: std.IntFromInt64(n)}
 	default:
-		return std.Result[string, int32]{Tag: 0, Err_0: s}
+		return std.Result[string, int64]{Tag: 0, Err_0: s}
 	}
 }
 
-func V_find(table []*acct.Acct, id int32) std.Option[*acct.Acct] {
+func V_find(table []*acct.Acct, id int64) std.Option[*acct.Acct] {
 	if std.Ord_Int_ge(id, 0) && std.Ord_Int_lt(id, kelprt.ArrayLength(table)) {
 		return std.Option[*acct.Acct]{Tag: 0, Some_0: kelprt.ArrayGet(table, id)}
 	}

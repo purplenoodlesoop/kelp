@@ -32,11 +32,11 @@ import (
 
 type Tree struct {
 	Node_0 *Tree
-	Node_1 int32
+	Node_1 int64
 	Node_2 *Tree
 }
 
-func V_insert(t *Tree, k int32) *Tree {
+func V_insert(t *Tree, k int64) *Tree {
 	if t == nil {
 		return &Tree{Node_0: nil, Node_1: k, Node_2: nil}
 	}
@@ -49,7 +49,7 @@ func V_insert(t *Tree, k int32) *Tree {
 	return t
 }
 
-func V_member(t *Tree, k int32) bool {
+func V_member(t *Tree, k int64) bool {
 	for {
 		if t == nil {
 			return false
@@ -66,12 +66,12 @@ func V_member(t *Tree, k int32) bool {
 	}
 }
 
-func V_build(keys []int32) *Tree {
-	return kelprt.ArrayFold(nil, keys, (*Tree)(nil), func(_ *kelprt.Ctx, t *Tree, k int32) *Tree { return V_insert(t, k) })
+func V_build(keys []int64) *Tree {
+	return kelprt.ArrayFold(nil, keys, (*Tree)(nil), func(_ *kelprt.Ctx, t *Tree, k int64) *Tree { return V_insert(t, k) })
 }
 
-func V_count(t *Tree, keys []int32) int32 {
-	return kelprt.ArrayFold(nil, keys, int32(0), func(_ *kelprt.Ctx, n int32, k int32) int32 {
+func V_count(t *Tree, keys []int64) int64 {
+	return kelprt.ArrayFold(nil, keys, int64(0), func(_ *kelprt.Ctx, n int64, k int64) int64 {
 		if V_member(t, k) {
 			return std.Num_Int_add(n, 1)
 		}

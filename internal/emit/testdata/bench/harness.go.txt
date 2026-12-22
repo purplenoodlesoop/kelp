@@ -1,6 +1,6 @@
 package harness
 
-// Benchmarks of the code emitted by the typed emitter (L* packages) next
+// Benchmarks of the code emitted by the emitter (L* packages) next
 // to the hand-written development forms (bench/*/dev) and idiomatic Go
 // (bench/*) of the measurement prototype. See internal/emit/bench_test.go.
 
@@ -35,27 +35,21 @@ import (
 	treedev "kelpbench/tree/dev"
 )
 
-type item = struct {
-	F_active bool
-	F_id     int32
-	F_price  float64
-	F_qty    float64
-}
+type item = LRecords.A_Item
 
 var (
-	listN        = int32(1000000)
+	listN        = int64(1000000)
 	pipeInputs   = pipeline.Inputs(10000, 1000)
 	pipeTable    = pipeline.Table(1000)
 	recItems     = records.Items(10000)
 	kelpItems    = toKelpItems(recItems)
 	treeIns      = tree.Keys(100000, 1)
 	treeLook     = append(tree.Keys(50000, 1), tree.Keys(50000, 2)...)
-	polyInts     = func() []int32 { x := make([]int32, 10000); for i := range x { x[i] = int32(i) }; return x }()
+	polyInts     = func() []int64 { x := make([]int64, 10000); for i := range x { x[i] = int64(i) }; return x }()
 	polyFloats   = func() []float64 { x := make([]float64, 10000); for i := range x { x[i] = float64(i) / 2 }; return x }()
 	body, priceM = service.Input(1000)
 	priceTable   = prices.New(priceM)
 
-	sinkI32 int32
 	sinkI64 int64
 	sinkF   float64
 	sinkS   string
@@ -86,7 +80,7 @@ func TestAgree(t *testing.T) {
 	if LPoly.V_sumInts(polyInts) != poly.Sum(polyInts) || LPoly.V_sumFloats(polyFloats) != poly.Sum(polyFloats) {
 		t.Error("poly sum")
 	}
-	for _, d := range []int32{1, 5, 20} {
+	for _, d := range []int64{1, 5, 20} {
 		if LEffects.V_effectBench(d, 1000) != 1000 {
 			t.Error("effects")
 		}
@@ -102,17 +96,17 @@ func TestAgree(t *testing.T) {
 func BenchmarkList(b *testing.B) {
 	b.Run("emitted", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = LList.V_listBench(listN)
+			sinkI64 = LList.V_listBench(listN)
 		}
 	})
 	b.Run("handdev", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = listdev.V_listBench(listN)
+			sinkI64 = listdev.V_listBench(listN)
 		}
 	})
 	b.Run("golinked", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = list.SumLinked(listN)
+			sinkI64 = list.SumLinked(listN)
 		}
 	})
 }
@@ -139,11 +133,6 @@ func BenchmarkRecordsPipeline(b *testing.B) {
 	b.Run("emitted", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			sinkF = LRecords.V_pipeline(kelpItems)
-		}
-	})
-	b.Run("emitted-openrow", func(b *testing.B) {
-		for i := 0; i < b.N; i++ {
-			sinkF = LRecords.V_pipelineRow(kelpItems)
 		}
 	})
 	b.Run("handdev", func(b *testing.B) {
@@ -179,17 +168,17 @@ func BenchmarkRecordsSimulate(b *testing.B) {
 func BenchmarkTree(b *testing.B) {
 	b.Run("emitted", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = LTree.V_workload(treeIns, treeLook)
+			sinkI64 = LTree.V_workload(treeIns, treeLook)
 		}
 	})
 	b.Run("handdev", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = treedev.V_count(treedev.V_build(treeIns), treeLook)
+			sinkI64 = treedev.V_count(treedev.V_build(treeIns), treeLook)
 		}
 	})
 	b.Run("go", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = tree.Workload(treeIns, treeLook)
+			sinkI64 = tree.Workload(treeIns, treeLook)
 		}
 	})
 }
@@ -197,17 +186,17 @@ func BenchmarkTree(b *testing.B) {
 func BenchmarkPolySumInt(b *testing.B) {
 	b.Run("emitted", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = LPoly.V_sumInts(polyInts)
+			sinkI64 = LPoly.V_sumInts(polyInts)
 		}
 	})
 	b.Run("handdev", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = polydev.V_sumInts(polyInts)
+			sinkI64 = polydev.V_sumInts(polyInts)
 		}
 	})
 	b.Run("go", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = poly.Sum(polyInts)
+			sinkI64 = poly.Sum(polyInts)
 		}
 	})
 }
@@ -231,8 +220,8 @@ func BenchmarkPolyMapArray(b *testing.B) {
 }
 
 func BenchmarkPolyMapOption(b *testing.B) {
-	ko := LPrelude.A_Option[int32]{Tag: 0, Some_0: 41}
-	ho := std.Option[int32]{Tag: 0, Some_0: 41}
+	ko := LPrelude.A_Option[int64]{Tag: 0, Some_0: 41}
+	ho := std.Option[int64]{Tag: 0, Some_0: 41}
 	b.Run("emitted", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			sinkA = LPoly.V_incOption(ko)
@@ -246,20 +235,20 @@ func BenchmarkPolyMapOption(b *testing.B) {
 }
 
 func BenchmarkEffects(b *testing.B) {
-	for _, d := range []int32{1, 5, 20} {
+	for _, d := range []int64{1, 5, 20} {
 		b.Run(fmt.Sprintf("depth%d/emitted", d), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
-				sinkI32 = LEffects.V_effectBench(d, 10000000)
+				sinkI64 = LEffects.V_effectBench(d, 10000000)
 			}
 		})
 		b.Run(fmt.Sprintf("depth%d/handdev", d), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
-				sinkI32 = effdev.V_effectBench(d, 10000000)
+				sinkI64 = effdev.V_effectBench(d, 10000000)
 			}
 		})
 		b.Run(fmt.Sprintf("depth%d/go", d), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
-				sinkI32 = effects.Bench(d, 10000000)
+				sinkI64 = effects.Bench(d, 10000000)
 			}
 		})
 	}
@@ -268,17 +257,17 @@ func BenchmarkEffects(b *testing.B) {
 func BenchmarkTry(b *testing.B) {
 	b.Run("emitted", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = LEffects.V_tryAll(100000)
+			sinkI64 = LEffects.V_tryAll(100000)
 		}
 	})
 	b.Run("handdev", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = effdev.V_tryAll(100000)
+			sinkI64 = effdev.V_tryAll(100000)
 		}
 	})
 	b.Run("go", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
-			sinkI32 = effects.TryAll(100000)
+			sinkI64 = effects.TryAll(100000)
 		}
 	})
 }

@@ -6,11 +6,11 @@ package rel
 
 type Tree struct {
 	Node_0 *Tree
-	Node_1 int32
+	Node_1 int64
 	Node_2 *Tree
 }
 
-func V_insert(t *Tree, k int32) *Tree {
+func V_insert(t *Tree, k int64) *Tree {
 	if t == nil {
 		return &Tree{Node_1: k}
 	}
@@ -23,7 +23,7 @@ func V_insert(t *Tree, k int32) *Tree {
 	return t
 }
 
-func V_member(t *Tree, k int32) bool {
+func V_member(t *Tree, k int64) bool {
 	for t != nil {
 		if k < t.Node_1 {
 			t = t.Node_0
@@ -36,7 +36,7 @@ func V_member(t *Tree, k int32) bool {
 	return false
 }
 
-func V_build(keys []int32) *Tree {
+func V_build(keys []int64) *Tree {
 	var t *Tree
 	for _, k := range keys {
 		t = V_insert(t, k)
@@ -44,8 +44,8 @@ func V_build(keys []int32) *Tree {
 	return t
 }
 
-func V_count(t *Tree, keys []int32) int32 {
-	var n int32
+func V_count(t *Tree, keys []int64) int64 {
+	var n int64
 	for _, k := range keys {
 		if V_member(t, k) {
 			n = n + 1

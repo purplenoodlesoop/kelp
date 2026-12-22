@@ -9,17 +9,17 @@ import (
 // design-time additions to Std (doc/typed-representation.md, "Natives").
 
 func StringSplit(s, sep string) []string { return strings.Split(s, sep) }
-func StringIndexFrom(s, sub string, from int32) int32 {
+func StringIndexFrom(s, sub string, from int64) int64 {
 	i := strings.Index(s[from:], sub)
 	if i < 0 {
 		return -1
 	}
-	return from + int32(i)
+	return from + int64(i)
 }
-func StringSlice(s string, from, to int32) string { return s[from:to] }
+func StringSlice(s string, from, to int64) string { return s[from:to] }
 func StringJoin(xs []string, sep string) string   { return strings.Join(xs, sep) }
-func StringLength(s string) int32                 { return int32(len(s)) }
-func IntShow(v int32) string                      { return strconv.FormatInt(int64(v), 10) }
+func StringLength(s string) int64                 { return int64(len(s)) }
+func IntShow(v int64) string                      { return strconv.FormatInt(int64(v), 10) }
 
 // MapGet returns (found, value): natives return tuples, not variants.
 func MapGet[K comparable, V any](m map[K]V, k K) T2[bool, V] {

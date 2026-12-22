@@ -11,14 +11,14 @@ const n = 1000000
 
 func TestAgree(t *testing.T) {
 	want := SumSlice(n)
-	for name, got := range map[string]int32{"dev": dev.V_listBench(n), "rel": rel.V_listBench(n), "linked": SumLinked(n)} {
+	for name, got := range map[string]int64{"dev": dev.V_listBench(n), "rel": rel.V_listBench(n), "linked": SumLinked(n)} {
 		if got != want {
 			t.Errorf("%s: %d, want %d", name, got, want)
 		}
 	}
 }
 
-var sink int32
+var sink int64
 
 func BenchmarkDev(b *testing.B) {
 	for i := 0; i < b.N; i++ {

@@ -1011,31 +1011,15 @@ arguments, pattern matches are checked for exhaustiveness, operators are
 resolved to method calls, and every call is marked as a Kelp call, an effect
 operation, or a Go call (with the Go object it refers to).
 
-### Emitted Go (stage 0 representation)
+### Emitted Go
 
-Stage 0 favours a simple, obviously correct mapping. It is isolated in
-`internal/emit` and `rt` so that it can be replaced by a typed, unboxed
-representation once benchmarks exist.
+Only `internal/emit` and `rt` know how Kelp values are represented. "Build
+modes" and "Performance requirements" below say what the representation must
+achieve, and `doc/typed-representation.md` how.
 
 - One Go package per module, under `<out>/gen/<Module/Path>/`. The runtime is
   written to `<out>/gen/rt/`. The output lives inside the project's own Go
   module, so the project's `go.mod` supplies third-party packages.
-- Uniform representation: a Kelp value is a Go `any`. `Int` is
-  `int64`, `Int32` is `int32`, `Float` is `float64`, `String` is `string`, `Bool` is
-  `bool`, `()` is `struct{}{}`, `Array<a>` is `[]any` treated as immutable.
-- A data type is one Go struct type per constructor; `match` is a type
-  switch. Records and tuples use runtime types from `rt`.
-- A function of arity n is `func(ctx *rt.Ctx, a1, ..., an any) any`. Every
-  function takes the context.
-- Effects: `rt.Ctx` is an immutable linked list of handler frames. A handling `match`
-  calls the action with a context extended by one frame; an operation call
-  looks up its effect's frame and calls the clause. `abort` unwinds to its
-  handler frame with a Go panic carrying that frame's identity, recovered
-  there.
-- A dictionary is a Go struct value passed as an ordinary argument.
-- Go calls convert arguments from and results to the uniform representation
-  at the call site, including wrapping Kelp functions as Go functions.
-- This representation is temporary; see "Performance requirements".
 - Emitted code is deterministic, passes `gofmt`, and carries `//line`
   directives pointing back at the `.kelp` source.
 

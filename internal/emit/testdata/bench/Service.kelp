@@ -6,8 +6,7 @@ import go "strconv" as Strconv
 import go "strings" as Strings
 import go "kelpbench/service/prices" as Prices
 
-// qty is Int32 because the Go price table holds int32.
-type Order(Int32 qty, String user)
+type Order(Int qty, String user)
 
 Option<Order> parseLine[Go](String line) {
   (_, afterUser, found) = Strings.Cut(line, "\"user\":\"")
@@ -18,7 +17,7 @@ Option<Order> parseLine[Go](String line) {
     (_, afterQty, _) = Strings.Cut(rest, "\"qty\":")
     (qtyText, _, _) = Strings.Cut(afterQty, "}")
     match try(() -> Strconv.Atoi(qtyText)) {
-      Ok(n) -> Some(Order(qty = Num.fromInt(n), user)),
+      Ok(n) -> Some(Order(qty = n, user)),
       Err(_) -> None
     }
   }

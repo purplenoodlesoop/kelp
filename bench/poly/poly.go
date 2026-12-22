@@ -4,7 +4,7 @@
 package poly
 
 // Sum is what a Go programmer writes: a generic function with a type set.
-func Sum[T int32 | float64](xs []T) T {
+func Sum[T int64 | float64](xs []T) T {
 	var s T
 	for _, x := range xs {
 		s += x
@@ -12,8 +12,8 @@ func Sum[T int32 | float64](xs []T) T {
 	return s
 }
 
-func IncAll(xs []int32) []int32 {
-	out := make([]int32, len(xs))
+func IncAll(xs []int64) []int64 {
+	out := make([]int64, len(xs))
 	for i, x := range xs {
 		out[i] = x + 1
 	}
