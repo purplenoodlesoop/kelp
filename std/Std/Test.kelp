@@ -287,6 +287,14 @@ instance Arbitrary<c fn(a, b)>[Show<a>, Show<b>, Arbitrary<c>] {
   generator() { _binaryFunctions(Arbitrary.generator()) }
 }
 
+instance Arbitrary<d fn(a, b, c)>[Show<a>, Show<b>, Show<c>, Arbitrary<d>] {
+  generator() { _functions3(Arbitrary.generator()) }
+}
+
+instance Arbitrary<e fn(a, b, c, d)>[Show<a>, Show<b>, Show<c>, Show<d>, Arbitrary<e>] {
+  generator() { _functions4(Arbitrary.generator()) }
+}
+
 Generator<Option<a>> _options(Generator<a> item) {
   Generator(
     run = (
@@ -352,6 +360,38 @@ Generator<c fn(a, b)> _binaryFunctions[Show<a>, Show<b>](Generator<c> result) {
       _generate(result, _mix(seed, key), size)
     }
   )
+}
+
+Generator<d fn(a, b, c)> _functions3[Show<a>, Show<b>, Show<c>](Generator<d> result) {
+  Generator(
+    run = (
+      seed,
+      size
+    ) -> (w, x, y) -> _generate(result, _at(seed, [Show.show(w), Show.show(x), Show.show(y)]), size)
+  )
+}
+
+Generator<e fn(a, b, c, d)> _functions4[Show<a>, Show<b>, Show<c>, Show<d>](Generator<e> result) {
+  Generator(
+    run = (
+      seed,
+      size
+    ) -> (
+      w,
+      x,
+      y,
+      z
+    ) -> _generate(
+      result,
+      _at(seed, [Show.show(w), Show.show(x), Show.show(y), Show.show(z)]),
+      size
+    )
+  )
+}
+
+// The seed of what a function returns for arguments shown so.
+Int _at(Int seed, Array<String> arguments) {
+  Foldable.fold(arguments, seed, (mixed, shown) -> _mix(mixed, _fingerprint(shown)))
 }
 
 // Shrinking

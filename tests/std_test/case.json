@@ -72,6 +72,12 @@
         "test": "otherNumbers",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "functionsOfMoreArguments",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

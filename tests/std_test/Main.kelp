@@ -148,3 +148,11 @@ otherNumbers[Test]() {
   Array<UInt8> small = tried(100)
   Test.assert(Foldable.any(small, (n) -> n > 20))
 }
+
+functionsOfMoreArguments[Test]() {
+  Test.forAll(((Int fn(Int, Int, Int), Int fn(Int, Int, Int, Int)) value) -> {
+    (three, four) = value
+    Test.assertEqual(three(1, 2, 3), three(1, 2, 3))
+    Test.assertEqual(four(1, 2, 3, 4), four(1, 2, 3, 4))
+  })
+}
