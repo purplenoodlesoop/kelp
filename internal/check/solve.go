@@ -426,6 +426,16 @@ var defaultable = map[types.QName]bool{
 	types.ToJSONClass: true, types.FromJSONClass: true, types.JSONKeyClass: true, types.ArbitraryClass: true,
 }
 
+// closeRows makes the functions in t pure that nothing gave an effect: the row
+// of a lambda or of a function that is passed on stays open until then.
+func closeRows(t types.Type) {
+	for _, m := range types.FreeMetas(t) {
+		if types.ResolveKind(m.Kind) == types.KEffectRow {
+			m.Ref = types.PureRow()
+		}
+	}
+}
+
 // solveWanted solves a body's constraints. generalizable says which metas
 // may become quantified variables (the others are defaulted or
 // ambiguous); mrMetas are generalizable metas that should be defaulted if
@@ -433,6 +443,9 @@ var defaultable = map[types.QName]bool{
 // the wanted slots and returns the residual constraints.
 func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*types.Meta) bool, mr func(*types.Meta) bool) []*residual {
 	gs = c.closeGivens(gs)
+	for _, w := range ws {
+		closeRows(w.c.Type)
+	}
 	// Dry run: find stuck constraints and default their metas.
 	dry := &solver{c: c, gs: gs, dry: true}
 	for _, w := range ws {
