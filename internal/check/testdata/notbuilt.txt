@@ -1,0 +1,55 @@
+What parses but is not checked yet says so, once each.
+-- Main.kelp --
+import go "os" as Os
+
+String interpolated(String name) {
+  "hello ${name}"
+}
+
+Int character() {
+  'a'
+}
+
+Int guarded(Option<Int> o) {
+  match o {
+    Some(x) if x > 0 -> x,
+    else -> 0
+  }
+}
+
+Int arrays(Array<Int> xs) {
+  match xs {
+    [] -> 0,
+    [first, ...rest] -> first,
+    [first, second, ...] -> second,
+    else -> 1
+  }
+}
+
+Int whole(Option<Int> o) {
+  match o {
+    Some(1) as one -> 1,
+    else -> 0
+  }
+}
+
+Int alternatives(Option<Int> o) {
+  match o {
+    Some(1) | None -> 1,
+    else -> 0
+  }
+}
+
+Int typeTests[Go](Os.File file) {
+  match file {
+    Os.File f -> 1,
+    Os.File _ -> 2,
+    else -> 0
+  }
+}
+
+Int label(Known<"id"> x) {
+  1
+}
+
+Float32 narrow = 1.5

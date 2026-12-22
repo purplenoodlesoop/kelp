@@ -4,19 +4,19 @@
   (import Std.Prelude)
   (go-import "sort" Sort)
   (go-import "errors" Errors)
-  (def Main.sorted : { Go } (Array<Int64>) -> Array<Int64> exported
+  (def Main.sorted : Array<Int> fn[Go](Array<Int>) exported
     (xs#1)
     (block
       (let ints#2 (call (global Std.Go.arrayToInts) xs#1))
       (do (gocall sort.Ints ints#2))
       (call (global Std.Go.intsToArray) ints#2)))
-  (def Main.oops : { Go } () -> String exported
+  (def Main.oops : String fn[Go]() exported
     ()
     (call (global Std.Go.errorMessage) (gocall errors.New (lit String "oops"))))
-  (def Main.one : () -> Go.Int exported () (call (global Std.Go.int64ToInt) (lit Int64 1)))
+  (def Main.one : Go.Int fn() exported () (call (global Std.Go.int64ToInt) (lit Int 1)))
   (foreign-effects Std.Prelude.Go))
 == Bad.kelp
-Bad.kelp:4:13: error[E0300]: type mismatch: expected Go.Slice<Go.Int>, found Array<Int64>
+Bad.kelp:4:13: error[E0300]: type mismatch: expected Go.Slice<Go.Int>, found Array<Int>
 4 |   Sort.Ints(xs)
   |             ^~
     note: Go.Slice does not match Array

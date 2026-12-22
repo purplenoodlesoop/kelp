@@ -6,7 +6,11 @@
   (go-import "strings" Strings)
   (go-import "os" Os)
   (go-import "net/http" Http)
-  (def Main.main : { Go } () -> Unit exported
+  (instance Std.Prelude.Show@go:net/http.Request net/http.Request
+    (context)
+    (supers)
+    (method #0 show (value#17) (lit String "request")))
+  (def Main.main : fn[Go]() exported
     ()
     (block
       (do
@@ -18,7 +22,7 @@
       (let s#1 (gocall fmt.Sprintf (lit String "%d-%s") (lit Int 1) (lit String "a")))
       (do
         (gocall fmt.Println s#1
-          (gocall strings.Repeat (lit String "ab") (lit Int64 3))
+          (gocall strings.Repeat (lit String "ab") (lit Int 3))
           (goread net/http.StatusOK)))
       (do (gocall net/http.HandleFunc (lit String "/") (global Main.handle)))
       (do
@@ -27,9 +31,9 @@
           (lambda
             (w#2 req#3)
             (block
-              (let _#4
+              (let _
                 (call
-                  (global Std.Prelude.try <{ Go }, Int64, Go.Error>)
+                  (global Std.Prelude.try <[Go], Int, Go.Error>)
                   (lambda
                     ()
                     (gocall
@@ -38,44 +42,54 @@
                       (call
                         (global Std.Go.stringToBytes)
                         (goread (*net/http.Request).Method (recv req#3)))))))
-              (lit Unit ())))))
-      (let result#5
+              (lit () ())))))
+      (let result#4
         (call
-          (global Std.Prelude.try <{ Go }, Go.Ptr<os.File>, Go.Error>)
+          (global Std.Prelude.try <[Go], Go.Ptr<os.File>, Go.Error>)
           (lambda () (gocall (os.Open fail) (lit String "file.txt")))))
-      (match result#5
+      (match result#4
         (arm
-          (Ok #1 <Go.Error, Go.Ptr<os.File>> f#6)
+          (Ok #1 <Go.Error, Go.Ptr<os.File>> f#5)
           (block
-            (let _#7
+            (let _
               (call
-                (global Std.Prelude.try <{ Go }, Unit, Go.Error>)
-                (lambda () (gocall (net/http.ListenAndServe fail) (lit String ":8080") f#6))))
-            (lit Unit ())))
+                (global Std.Prelude.try <[Go], (), Go.Error>)
+                (lambda () (gocall (net/http.ListenAndServe fail) (lit String ":8080") f#5))))
+            (lit () ())))
         (arm
-          (Err #0 <Go.Error, Go.Ptr<os.File>> e#8)
-          (gocall fmt.Println (call (global Std.Go.errorMessage) e#8))))))
-  (def Main.handle : { Go } (net/http.ResponseWriter, Go.Ptr<net/http.Request>) -> Unit
-    (w#9 req#10)
+          (Err #0 <Go.Error, Go.Ptr<os.File>> e#6)
+          (gocall fmt.Println (call (global Std.Go.errorMessage) e#6))))))
+  (def Main.handle : fn[Go](net/http.ResponseWriter, Go.Ptr<net/http.Request>) exported
+    (w#7 req#8)
     (block
-      (let n#11
+      (let n#9
         (call
-          (global Std.Prelude.try <{ Go }, Int64, Go.Error>)
+          (global Std.Prelude.try <[Go], Int, Go.Error>)
           (lambda
             ()
             (gocall
               ((net/http.ResponseWriter).Write fail)
-              (recv w#9)
+              (recv w#7)
               (call
                 (global Std.Go.stringToBytes)
                 (call
                   (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
                   (lit String "hello ")
-                  (goread (*net/http.Request).Method (recv req#10))))))))
-      (match n#11
-        (arm (Ok #1 <Go.Error, Int64> count#12) (gocall fmt.Println count#12))
-        (arm (Err #0 <Go.Error, Int64> _) (lit Unit ())))))
-  (def Main.upper : () -> (String) -> String () (lambda (s#13) s#13))
+                  (goread (*net/http.Request).Method (recv req#8))))))))
+      (match n#9
+        (arm (Ok #1 <Go.Error, Int> count#10) (gocall fmt.Println count#10))
+        (arm (Err #0 <Go.Error, Int> _) (lit () ())))))
+  (def Main.upper : String fn(String) fn() exported () (lambda (s#11) s#11))
+  (def Main.ignore : fn(net/http.ResponseWriter, Go.Ptr<net/http.Request>) exported
+    (_w#12 _req#13)
+    (lit () ()))
+  (def Main.register : fn[Go](fn(net/http.ResponseWriter, Go.Ptr<net/http.Request>)) exported
+    (handler#14)
+    (block
+      (do (gocall net/http.HandleFunc (lit String "/a") (global Main.ignore)))
+      (gocall net/http.HandleFunc
+        (lit String "/b")
+        (lambda (a#15 a#16) (call handler#14 a#15 a#16)))))
   (foreign-data Std.Prelude.Result)
   (foreign-effects Std.Prelude.Fail Std.Prelude.Go)
-  (foreign-classes Std.Prelude.Append))
+  (foreign-classes Std.Prelude.Append Std.Prelude.Show))

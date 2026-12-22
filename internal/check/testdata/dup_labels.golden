@@ -4,84 +4,162 @@
   (import Std.Prelude)
   (go-import "os" Os)
   (data Main.MyError () (NotFound #0 String) (Broken #1 String))
-  (def Main.open : { Go, Fail<Main.MyError> } (String) -> Go.Ptr<os.File>
+  (effect Main.Store (a:Type) (op #0 load () () a) (op #1 store () (a) ()))
+  (def Main.open : Go.Ptr<os.File> fn[Go, Fail<Main.MyError>](String) exported
     (path#1)
     (if
       (call
         (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
         path#1
         (lit String ""))
-      (perform Std.Prelude.Fail fail #0 <Main.MyError, Go.Ptr<os.File>>
+      (call
+        (global Std.Prelude.fail <Main.MyError, Go.Ptr<os.File>>)
         (con Main.MyError NotFound #0 (lit String "empty path")))
       (handle #1
         (gocall (os.Open fail) path#1)
         (handler Std.Prelude.Fail <Go.Error>
-          (clause fail #0
+          (clause raise #0
             (e#4)
             (abort #1
-              (perform Std.Prelude.Fail fail #0 <Main.MyError, Go.Ptr<os.File>>
+              (call
+                (global Std.Prelude.fail <Main.MyError, Go.Ptr<os.File>>)
                 (con Main.MyError Broken #1 (call (global Std.Go.errorMessage) e#4))))))
         (return result#2 (match result#2 (arm f#3 f#3))))))
-  (def Main.both : { Go, Fail<Go.Error>, Fail<Main.MyError> } (String) -> Go.Ptr<os.File>
+  (def Main.both : Go.Ptr<os.File> fn[Go, Fail<Go.Error>, Fail<Main.MyError>](String) exported
     (path#5)
     (if
       (call
         (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
         path#5
         (lit String ""))
-      (perform Std.Prelude.Fail fail #0 <Main.MyError, Go.Ptr<os.File>>
+      (call
+        (global Std.Prelude.fail <Main.MyError, Go.Ptr<os.File>>)
         (con Main.MyError NotFound #0 (lit String "empty")))
       (gocall (os.Open fail) path#5)))
-  (def Main.useBoth : { Go } () -> Result<Main.MyError, Result<Go.Error, Go.Ptr<os.File>>>
+  (def Main.useBoth : Result<Main.MyError, Result<Go.Error, Go.Ptr<os.File>>> fn[Go]() exported
     ()
     (call
-      (global Std.Prelude.try <{ Go }, Result<Go.Error, Go.Ptr<os.File>>, Main.MyError>)
+      (global Std.Prelude.try <[Go], Result<Go.Error, Go.Ptr<os.File>>, Main.MyError>)
       (lambda
         ()
         (call
-          (global Std.Prelude.try <{ Fail<Main.MyError>, Go }, Go.Ptr<os.File>, Go.Error>)
+          (global Std.Prelude.try <[Fail<Main.MyError>, Go], Go.Ptr<os.File>, Go.Error>)
           (lambda () (call (global Main.both) (lit String "x")))))))
-  (def Main.counter : { State<Int>, State<String> } () -> Unit
+  (def Main.byUse : String fn[Go, Fail<Main.MyError>]() exported
+    ()
+    (handle #2
+      (call (global Main.both) (lit String "x"))
+      (handler Std.Prelude.Fail <Go.Error>
+        (clause raise #0 (e#8) (abort #2 (call (global Std.Go.errorMessage) e#8))))
+      (return result#6 (match result#6 (arm _file#7 (lit String "opened"))))))
+  (def Main.byRow : String fn[Go, Fail<Main.MyError>]() exported
+    ()
+    (handle #3
+      (call (global Main.both) (lit String "x"))
+      (handler Std.Prelude.Fail <Go.Error>
+        (clause raise #0 (_#11) (abort #3 (lit String "a Go error"))))
+      (return result#9 (match result#9 (arm _file#10 (lit String "opened"))))))
+  (def Main.twoArms : String fn[Go]() exported
+    ()
+    (handle #4
+      (call (global Main.both) (lit String "x"))
+      (handler Std.Prelude.Fail <Go.Error>
+        (clause raise #0 (e#14) (abort #4 (call (global Std.Go.errorMessage) e#14))))
+      (handler Std.Prelude.Fail <Main.MyError>
+        (clause raise #0
+          (e#15)
+          (abort #4
+            (match e#15 (arm (NotFound #0 what#16) what#16) (arm (Broken #1 what#17) what#17)))))
+      (return result#12 (match result#12 (arm _file#13 (lit String "opened"))))))
+  (def Main.byElimination : String fn[Go]() exported
+    ()
+    (handle #5
+      (call (global Main.both) (lit String "x"))
+      (handler Std.Prelude.Fail <Go.Error>
+        (clause raise #0 (e#20) (abort #5 (call (global Std.Go.errorMessage) e#20))))
+      (handler Std.Prelude.Fail <Main.MyError>
+        (clause raise #0 (_#21) (abort #5 (lit String "mine"))))
+      (return result#18 (match result#18 (arm _file#19 (lit String "opened"))))))
+  (def Main.counter : fn[State<Int>, State<String>]() exported
     ()
     (block
-      (do (perform Std.Prelude.State put #1 <Int> (lit Int 1)))
-      (do (perform Std.Prelude.State put #1 <String> (lit String "x")))
-      (let n#6 (perform Std.Prelude.State get #0 <Int>))
-      (let s#7 (perform Std.Prelude.State get #0 <String>))
       (do
-        (perform Std.Prelude.State put #1 <Int>
+        (perform Std.Prelude.State update #1 <Int>
+          (lambda
+            (n#22)
+            (call
+              (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+              n#22
+              (lit Int 1)))))
+      (do
+        (perform Std.Prelude.State update #1 <String>
+          (lambda
+            (s#23)
+            (call
+              (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+              s#23
+              (lit String "x")))))
+      (let n#24 (perform Std.Prelude.State get #0 <Int>))
+      (let s#25 (perform Std.Prelude.State get #0 <String>))
+      (do
+        (perform Std.Prelude.State update #1 <Int>
+          (lambda
+            (old#26)
+            (call
+              (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+              old#26
+              n#24))))
+      (perform Std.Prelude.State update #1 <String>
+        (lambda
+          (old#27)
           (call
-            (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
-            n#6
-            (lit Int 1))))
-      (perform Std.Prelude.State put #1 <String>
-        (call
-          (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
-          s#7
-          (lit String "!")))))
-  (def Main.runBoth : () -> ((Unit, String), Int)
+            (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+            old#27
+            s#25)))))
+  (def Main.runBoth : (((), String), Int) fn() exported
     ()
     (call
-      (global Std.Prelude.runState <{}, Int, (Unit, String)>)
+      (global Std.Prelude.runState <[], Int, ((), String)>)
       (lit Int 0)
       (lambda
         ()
         (call
-          (global Std.Prelude.runState <{ State<Int> }, String, Unit>)
+          (global Std.Prelude.runState <[State<Int>], String, ()>)
           (lit String "")
           (lambda () (call (global Main.counter)))))))
-  (def Main.inner : { Fail<String> } () -> Int
+  (def Main.mixed : fn[Main.Store<Int>, Main.Store<String>]() exported
     ()
-    (perform Std.Prelude.Fail fail #0 <String, Int> (lit String "inner")))
-  (def Main.catches : { Fail<String> } () -> Int
+    (block
+      (let n#28 (perform Main.Store load #0 <Int>))
+      (do
+        (perform Main.Store store #1 <Int>
+          (call
+            (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+            n#28
+            (lit Int 1))))
+      (perform Main.Store store #1 <String> (lit String "x"))))
+  (def Main.twoStores : fn() exported
     ()
-    (handle #2
+    (handle #6
+      (call (global Main.mixed))
+      (handler Main.Store <String>
+        (clause load #0 () (lit String ""))
+        (clause store #1 (text#29) (block (let _unused#30 text#29) (lit () ()))))
+      (handler Main.Store <Int>
+        (clause load #0 () (lit Int 1))
+        (clause store #1 (_#31) (lit () ())))))
+  (def Main.inner : Int fn[Fail<String>]() exported
+    ()
+    (call (global Std.Prelude.fail <String, Int>) (lit String "inner")))
+  (def Main.catches : Int fn[Fail<String>]() exported
+    ()
+    (handle #7
       (call (global Main.inner))
-      (handler Std.Prelude.Fail <String> (clause fail #0 (_#10) (abort #2 (lit Int 0))))
-      (return result#8 (match result#8 (arm n#9 n#9)))))
-  (def Main.code : { Fail<String>, Fail<Int> } () -> Int
+      (handler Std.Prelude.Fail <String> (clause raise #0 (_#34) (abort #7 (lit Int 0))))
+      (return result#32 (match result#32 (arm n#33 n#33)))))
+  (def Main.code : Int fn[Fail<String>, Fail<Int>]() exported
     ()
-    (perform Std.Prelude.Fail fail #0 <Int, Int> (lit Int 3)))
+    (call (global Std.Prelude.fail <Int, Int>) (lit Int 3)))
   (foreign-data Std.Prelude.Result)
   (foreign-effects Std.Prelude.Fail Std.Prelude.Go Std.Prelude.State)
   (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Num))
@@ -91,7 +169,47 @@ Bad.kelp:3:3: error[E0409]: it is not known which Fail this reaches: Fail<String
   |   ^~~~~~~~~~~~~~~~~~~~~
     note: an operation reaches the effect whose type arguments match the call; here they are never determined
     note: state the type with a binding before the call, for example `String value = ...`, and pass that value
-Bad.kelp:9:8: error[E0304]: no instance Num<String>
-9 |   fail(42)
-  |        ^~
-    note: an integer literal needs a type with an instance of Num: Int, Int64, Float or another number type
+Bad.kelp:8:3: error[E0400]: the effect Fail<Int> is not handled: wrongArgs does not require it; Fail<String> is a different effect
+8 |   fail(42)
+  |   ^~~~~~~~
+Bad.kelp:7:14: note: wrongArgs may perform only [Fail<String>]
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of wrongArgs
+    note: effects of one name are told apart by their type arguments
+    fix: add Fail<Int> to the requirements of wrongArgs
+Bad.kelp:12:3: error[E0400]: the effect Fail<String> is not handled: wrongText does not require it; Fail<Int> is a different effect
+12 |   fail("text")
+   |   ^~~~~~~~~~~~
+Bad.kelp:11:14: note: wrongText may perform only [Fail<Int>]
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of wrongText
+    note: effects of one name are told apart by their type arguments
+    fix: add Fail<String> to the requirements of wrongText
+Bad.kelp:22:5: error[E0409]: it is not known which Fail this arm handles
+22 |     Fail.raise(_) -> abort 0,
+   |     ^~~~~~~~~~
+    note: an arm handles the effect its types fit, and nothing in this arm tells them apart
+    note: state the type with a binding in the arm, for example `String text = message`
+    note: it could be Fail<String> or Fail<Int>
+Bad.kelp:30:5: error[E0409]: it is not known which Fail this arm handles
+30 |     Fail.raise(_) -> abort 0,
+   |     ^~~~~~~~~~
+    note: an arm handles the effect its types fit, and nothing in this arm tells them apart
+    note: state the type with a binding in the arm, for example `String text = message`
+    note: it could be Fail<String> or Fail<Int>
+Bad.kelp:31:5: error[E0409]: it is not known which Fail this arm handles
+31 |     Fail.raise(_) -> abort 1,
+   |     ^~~~~~~~~~
+    note: an arm handles the effect its types fit, and nothing in this arm tells them apart
+    note: state the type with a binding in the arm, for example `String text = message`
+    note: it could be Fail<String> or Fail<Int>
+Bad.kelp:38:9: error[E0400]: the effect Fail<String> is not handled: same does not require it; Fail<Int> is a different effect
+38 |   match two() {
+   |         ^~~~~
+Bad.kelp:37:5: note: same may perform only [Fail<Int>, Fail<Int>]
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of same
+    note: effects of one name are told apart by their type arguments
+    fix: add Fail<String> to the requirements of same
+Bad.kelp:40:5: error[E0407]: the operation Fail.raise is handled twice
+40 |     Fail.raise(n) -> abort n + 2,
+   |     ^~~~~~~~~~
+Bad.kelp:39:5: note: first arm
+    note: both arms handle Fail<Int>

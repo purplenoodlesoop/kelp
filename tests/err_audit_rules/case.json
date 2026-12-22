@@ -14,7 +14,7 @@
         "code": "E0402",
         "file": "Main.kelp",
         "line": 7,
-        "col": 28,
+        "col": 34,
         "message": "abort may not appear inside a lambda"
       },
       {

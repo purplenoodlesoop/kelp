@@ -68,6 +68,9 @@ func Decode(r io.Reader) (*Interface, error) {
 	for _, v := range in.Values {
 		out.Values = append(out.Values, &Value{Name: v.Name, Scheme: d.scheme(nil, v.Scheme)})
 	}
+	for _, r := range in.Reexports {
+		out.Reexports = append(out.Reexports, Reexport(r))
+	}
 	if d.err != nil {
 		return nil, fmt.Errorf("iface: decoding %s: %w", in.Module, d.err)
 	}

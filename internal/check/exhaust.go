@@ -13,7 +13,7 @@ import (
 
 // Exhaustiveness and redundancy follow Maranget's usefulness algorithm
 // ("Warnings for pattern matching", 2007) on a simplified view of core
-// patterns: variants, tuples, records, Bool and Unit literals have finite
+// patterns: variants, tuples, records, Bool and () literals have finite
 // signatures; other literals have infinite ones.
 
 type ctorKind uint8
@@ -82,6 +82,11 @@ func (c *checker) xpatOf(p core.Pattern) xpat {
 		return out
 	case *core.PRecord:
 		out := xpat{c: xctor{kind: kRecord}, fields: map[string]xpat{}}
+		if r, ok := types.Resolve(p.Type).(*types.Record); ok {
+			for _, f := range r.Fields {
+				out.fields[f.Label] = wildPat
+			}
+		}
 		for _, f := range p.Fields {
 			out.fields[f.Label] = c.xpatOf(f.Pat)
 		}
@@ -320,6 +325,21 @@ func useful(rows [][]xpat, q []xpat, depth int) bool {
 	return useful(defaultRows(rows), q[1:], depth+1)
 }
 
+// showFields renders named fields, "..." standing for those that may hold
+// anything.
+func (c *checker) showFields(names []string, args []xpat) string {
+	var parts []string
+	for i, a := range args {
+		if !a.wild {
+			parts = append(parts, names[i]+" = "+c.showPat(a))
+		}
+	}
+	if len(parts) < len(args) {
+		parts = append(parts, "...")
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
+
 func (c *checker) showPat(p xpat) string {
 	if p.wild {
 		return "_"
@@ -330,11 +350,10 @@ func (c *checker) showPat(p xpat) string {
 		if len(ct.Fields) == 0 {
 			return ct.Name
 		}
-		parts := make([]string, len(p.args))
-		for i, a := range p.args {
-			parts[i] = c.showPat(a)
+		if ct.Named() {
+			return ct.Name + c.showFields(ct.FieldNames, p.args)
 		}
-		return ct.Name + "(" + strings.Join(parts, ", ") + ")"
+		return ct.Name + "(" + c.showPat(p.args[0]) + ")"
 	case kTuple:
 		parts := make([]string, len(p.args))
 		for i, a := range p.args {
@@ -343,20 +362,20 @@ func (c *checker) showPat(p xpat) string {
 		return "(" + strings.Join(parts, ", ") + ")"
 	case kRecord:
 		var labels []string
-		for l, f := range p.fields {
-			if !f.wild {
-				labels = append(labels, l)
-			}
-		}
-		if len(labels) == 0 {
-			return "_"
+		for l := range p.fields {
+			labels = append(labels, l)
 		}
 		sort.Strings(labels)
-		parts := make([]string, len(labels))
+		args := make([]xpat, len(labels))
+		wild := true
 		for i, l := range labels {
-			parts[i] = l + " = " + c.showPat(p.fields[l])
+			args[i] = p.fields[l]
+			wild = wild && args[i].wild
 		}
-		return "{ " + strings.Join(parts, ", ") + " }"
+		if wild {
+			return "_"
+		}
+		return c.showFields(labels, args)
 	case kBool:
 		if p.c.b {
 			return "True"
@@ -365,6 +384,8 @@ func (c *checker) showPat(p xpat) string {
 	}
 	return p.c.lit
 }
+
+// These checks run at the end of a body, when every type is known.
 
 // exhaustive checks an ordinary match: every value must reach an arm, and
 // every arm must be reachable.
@@ -412,7 +433,11 @@ func (c *checker) exhaustiveArms(e *syntax.Match, as []syntax.Arm, m *core.Match
 
 // irrefutable reports a pattern that can fail where one cannot (a binding,
 // a lambda or operation-arm parameter).
-func (c *checker) irrefutable(p core.Pattern, span diag.Span, what string) {
+func (c *checker) irrefutable(x *ctx, p core.Pattern, span diag.Span, what string) {
+	x.b.late = append(x.b.late, func() { c.checkIrrefutable(p, span, what) })
+}
+
+func (c *checker) checkIrrefutable(p core.Pattern, span diag.Span, what string) {
 	if patternHasError(p) {
 		return
 	}

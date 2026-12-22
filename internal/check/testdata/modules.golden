@@ -1,0 +1,123 @@
+== Repo/Users.kelp
+  data Kind []
+    Guest() names=[] externals=[]
+    Member(Int) names=[] externals=[]
+  data User []
+    User(String) names=[id] externals=[]
+  effect Users []
+    #0 Repo.Users.User find [] (String)
+  class Named [a:Type] supers=[]
+    #0 nameOf [] : String fn(a) default=false
+  value findOrFail [] : Repo.Users.User fn[Repo.Users.Users](String)
+  value limit [] : Int
+(module Repo.Users
+  (import Std.Prelude)
+  (data Repo.Users.User () (User #0 String id))
+  (data Repo.Users.Kind () (Guest #0) (Member #1 Int))
+  (effect Repo.Users.Users () (op #0 find () (String) Repo.Users.User))
+  (class Repo.Users.Named a:Type (supers) (method #0 nameOf String fn(a)))
+  (def Repo.Users.findOrFail : Repo.Users.User fn[Repo.Users.Users](String) exported
+    (id#1)
+    (perform Repo.Users.Users find #0 id#1))
+  (def Repo.Users.limit : Int exported (lit Int 10)))
+== Facade.kelp
+  reexport Repo.Users.Kind
+  reexport Repo.Users.Users
+  reexport Repo.Users.findOrFail
+  reexport Repo.Users.limit
+  value own [] : Int
+(module Facade (import Repo.Users) (import Std.Prelude) (def Facade.own : Int exported (lit Int 1)))
+== Main.kelp
+  value both [] : Repo.Users.User fn[Repo.Users.Users]()
+  value handled [r:EffectRow] : Repo.Users.User fn[r](Repo.Users.User fn[Repo.Users.Users, r]())
+  value kinds [] : Int fn(Repo.Users.Kind)
+  value reexported [] : Repo.Users.User fn[Repo.Users.Users]()
+  value sameKind [] : Repo.Users.Kind fn()
+  value through [a:Type] : String fn[Repo.Users.Named<a>](a)
+(module Main
+  (import Facade)
+  (import Repo.Users)
+  (import Std.Prelude)
+  (def Main.both : Repo.Users.User fn[Repo.Users.Users]() exported
+    ()
+    (block
+      (let _ (perform Repo.Users.Users find #0 (lit String "1")))
+      (call (global Repo.Users.findOrFail) (lit String "2"))))
+  (def Main.kinds : Int fn(Repo.Users.Kind) exported
+    (kind#1)
+    (match kind#1 (arm (Guest #0) (global Repo.Users.limit)) (arm (Member #1 n#2) n#2)))
+  (def Main.through : String fn[Repo.Users.Named<a>](a) exported
+    (dicts ($dnamed#3 Repo.Users.Named<a>))
+    (value#4)
+    (call (method Repo.Users.Named nameOf #0 $dnamed#3) value#4))
+  (def Main.reexported : Repo.Users.User fn[Repo.Users.Users]() exported
+    ()
+    (perform Repo.Users.Users find #0 (lit String "1")))
+  (def Main.sameKind : Repo.Users.Kind fn() exported
+    ()
+    (con Repo.Users.Kind Member #1
+      (call
+        (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+        (global Repo.Users.limit)
+        (global Facade.own))))
+  (def Main.handled : Repo.Users.User fn[r](Repo.Users.User fn[Repo.Users.Users, r]()) exported
+    (action#5)
+    (handle #1
+      (call action#5)
+      (handler Repo.Users.Users (clause find #0 (id#6) (con Repo.Users.User User #0 id#6)))))
+  (foreign-data Repo.Users.Kind Repo.Users.User)
+  (foreign-effects Repo.Users.Users)
+  (foreign-classes Repo.Users.Named Std.Prelude.Num))
+== Bad.kelp
+  value noQualifier [] : Repo.Users.User fn[Repo.Users.Users]()
+  value notListed [] : Int fn()
+  value unknownMember [] : Int fn[Repo.Users.Users]()
+  value unknownModule [] : Int fn()
+  value variant [] : Repo.Users.Kind fn()
+Bad.kelp:3:25: error[E0203]: Member is a variant of the type Kind, and variants are not listed
+3 | import Repo.Users as R (Member)
+  |                         ^~~~~~
+    note: a listed type brings its variants
+    fix: list the type
+Bad.kelp:6:3: error[E0200]: unknown name limit
+6 |   limit
+  |   ^~~~~
+    note: limit is a name of the module Repo.Users, which is always written: Users.limit
+    fix: write Users.limit
+Bad.kelp:10:3: error[E0200]: unknown name find
+10 |   find("1")
+   |   ^~~~
+    note: find is an operation of the effect Users, which is always written: Users.find
+    fix: write Users.find
+Bad.kelp:14:3: error[E0200]: unknown variant Guest
+14 |   Guest
+   |   ^~~~~
+    note: Guest is a variant of Users.Kind; write Users.Guest, or list Kind in the import
+    fix: write Users.Guest
+Bad.kelp:18:9: error[E0200]: the effect Users has no operation serch, and the module Repo.Users has no function of that name
+18 |   Users.serch("1")
+   |         ^~~~~
+Bad.kelp:22:3: error[E0200]: Nowhere is not a module, an effect or a class in scope
+22 |   Nowhere.find("1")
+   |   ^~~~~~~
+    note: import the module first, for example `import Std.Nowhere`
+== Shared.kelp
+  effect Shared []
+    #0 Int go [] ()
+  value go [] : Int fn()
+Shared.kelp:5:5: error[E0202]: Shared.go would mean both this and a member of the effect Shared
+5 | Int go() {
+  |     ^~
+Shared.kelp:1:8: note: the effect
+    note: a module may share its name with an effect or class, but not a name inside it
+== Again.kelp
+  data Kind []
+    Kind(Int) names=[] externals=[]
+  reexport Repo.Users.Kind
+Again.kelp:1:27: error[E0202]: Kind is re-exported and declared in this module
+1 | export import Repo.Users (Kind, missing)
+  |                           ^~~~
+Again.kelp:3:6: note: the declaration
+Again.kelp:1:33: error[E0203]: module Repo.Users does not declare missing
+1 | export import Repo.Users (Kind, missing)
+  |                                 ^~~~~~~

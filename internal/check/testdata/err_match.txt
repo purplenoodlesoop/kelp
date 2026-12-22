@@ -1,47 +1,60 @@
-Exhaustiveness: missing cases are named; unreachable arms warn;
-refutable bindings are rejected.
+Exhaustiveness: missing cases are named, unreachable arms and refutable
+bindings are rejected.
 -- Main.kelp --
-type Shape {
-  Circle(Float radius),
-  Rect(Float width, Float height),
-  Dot
-}
+type Shape = Circle(Float radius) | Rect(Float width, Float height) | Dot
 
-area(Shape s) -> Float {
+Float area(Shape s) {
   match s {
-    Circle(r) -> r * r,
-    Rect(w, h) -> w * h
+    Circle(radius) -> radius * radius,
+    Dot -> 0.0
   }
 }
 
-nested(Option<Option<Int>> o) -> Int {
+Float partRect(Shape s, Option<Bool> flag) {
+  match (s, flag) {
+    (Circle(...), _) -> 0.0,
+    (Dot, _) -> 0.0,
+    (Rect(...), Some(True)) -> 1.0,
+    (Rect(...), None) -> 1.0
+  }
+}
+
+type Entry(Option<Int> value, String key)
+
+Int inside(Entry e) {
+  match e {
+    Entry(value = Some(n), ...) -> n
+  }
+}
+
+Int nested(Option<Option<Int>> o) {
   match o {
     Some(Some(x)) -> x,
     None -> 0
   }
 }
 
-bools(Bool a, Bool b) -> Int {
+Int bools(Bool a, Bool b) {
   match (a, b) {
     (True, True) -> 1,
     (False, _) -> 2
   }
 }
 
-ints(Int n) -> Int {
+Int ints(Int n) {
   match n {
     0 -> 1,
     1 -> 2
   }
 }
 
-records({ Bool ok, Int n } r) -> Int {
+Int records((Bool ok, Int n) r) {
   match r {
-    { ok = True, n } -> n
+    (ok = True, n = n) -> n
   }
 }
 
-unreachable(Option<Int> o) -> Int {
+Int unreachableArm(Option<Int> o) {
   match o {
     Some(x) -> x,
     None -> 0,
@@ -49,18 +62,33 @@ unreachable(Option<Int> o) -> Int {
   }
 }
 
-refutable(Option<Int> o) -> Int {
+Int refutable(Option<Int> o) {
   Some(x) = o
   x
 }
 
-arity(Option<Int> o) -> Int {
+Int arity(Option<Int> o) {
   match o {
     Some(a, b) -> a,
     None -> 0
   }
 }
 
-lambdaRefutable() -> (Option<Int>) -> Int {
-  (Some(x)) -> x
+Int lambdaRefutable(Option<Int> o) {
+  f = (Some(x)) -> x
+  f(o)
+}
+
+Int noFields(Option<Int> o) {
+  match o {
+    Some(x) -> x,
+    None(...) -> 0
+  }
+}
+
+Int missingField(Option<Int> o) {
+  match o {
+    Some -> 1,
+    None -> 0
+  }
 }

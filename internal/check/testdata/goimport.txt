@@ -7,7 +7,7 @@ import go "strings" as Strings
 import go "os" as Os
 import go "net/http" as Http
 
-export { Go } main() -> Unit {
+main[Go]() {
   Fmt.Println("hello", 42, Strings.ToUpper("x"))
   Fmt.Println()
   s = Fmt.Sprintf("%d-%s", 1, "a")
@@ -27,7 +27,7 @@ export { Go } main() -> Unit {
   }
 }
 
-{ Go } handle(Http.ResponseWriter w, Go.Ptr<Http.Request> req) -> Unit {
+handle[Go](Http.ResponseWriter w, Go.Ptr<Http.Request> req) {
   n = try(() -> w.Write(Go.stringToBytes("hello " ++ req.Method)))
   match n {
     Ok(count) -> Fmt.Println(count),
@@ -35,6 +35,21 @@ export { Go } main() -> Unit {
   }
 }
 
-upper() -> (String) -> String {
+String fn(String) upper() {
   (s) -> s
+}
+
+// A pure function fits where Go expects one that may perform Go.
+ignore(Http.ResponseWriter _w, Go.Ptr<Http.Request> _req) {
+  ()
+}
+
+register[Go](fn(Http.ResponseWriter, Go.Ptr<Http.Request>) handler) {
+  Http.HandleFunc("/a", ignore)
+  Http.HandleFunc("/b", handler)
+}
+
+// An instance for a Go type may be declared in any module.
+instance Show<Http.Request> {
+  show(value) { "request" }
 }

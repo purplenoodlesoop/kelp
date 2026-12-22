@@ -1,50 +1,53 @@
-An exported declaration that mentions an unexported type, effect or
-class of its module is an error, with a fix that exports it.
+A visible declaration that mentions a private type, effect or class of its
+module is an error; the fields of an opaque type are not visible.
 -- Main.kelp --
-type Secret {
-  Secret(Int)
+type _Secret(Int)
+
+type _Id = String
+
+effect _Log {
+  log(String line)
 }
 
-type Point {
-  Int x,
-  Int y
+class _Hidden<a> {
+  Int hide(a value)
 }
 
-effect Log {
-  log(String line) -> Unit
-}
+type Pair(_Secret left, Array<_Secret> right)
 
-class Hidden<a> {
-  hide(a value) -> Int
-}
+opaque type Token(_Secret)
 
-export type Pair {
-  Pair(Secret, Secret)
-}
-
-export reveal(Secret s) -> Option<Secret> {
+Option<_Secret> reveal(_Secret s) {
   Some(s)
 }
 
-export { Log } logIt(String s) -> Unit {
-  log(s)
+logIt[_Log](String s) {
+  _Log.log(s)
 }
 
-export { Hidden<a> } hideAll(Array<a> xs) -> Int {
+Int hideAll[_Hidden<a>](Array<a> xs) {
   0
 }
 
-export Point origin = { x = 0, y = 0 }
+_Secret origin = _Secret(1)
 
-export effect Leak {
-  leak() -> Point
+effect Leak {
+  _Secret leak()
 }
 
-export { Hidden<a> } class Public<a> {
-  show2(a value) -> String
+class Public<a>[_Hidden<a>] {
+  String show2(a value)
+}
+
+type Visible = _Id
+
+type Reqs = [_Log]
+
+apply(fn[_Log]() action) {
+  ()
 }
 
 // Private declarations may mention anything.
-private1(Secret s) -> Point {
-  { x = 1, y = 2 }
+_Secret _private1(_Secret s) {
+  s
 }

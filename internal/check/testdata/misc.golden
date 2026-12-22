@@ -1,37 +1,59 @@
 == Main.kelp
-  alias Pair [a:Type] record=false = (a, a)
+  alias App [e:Type] = [Main.Log, Fail<e>]
+  alias Pair [a:Type] = (a, a)
+  data Session [] opaque
+    Open(String) names=[] externals=[]
+    Closed() names=[] externals=[]
+  data Token [] opaque
+    Token(Main._Key) names=[] externals=[]
+  data User []
+    User(String, String) names=[id name] externals=["user_id" ""]
+  data _Key []
+    _Key(String, Main._Seal) names=[text seal] externals=[]
+  data _Seal []
+    Wax() names=[] externals=[]
+    Lead() names=[] externals=[]
   effect Log []
-    #0 log [] (String) -> Unit
+    #0 () log [] (String)
   class Container [f:Type -> Type] supers=[]
-    #0 size [a:Type] : (f<a>) -> Int default=false
-    #1 describeAll [a:Type] : { Show<a> } (f<a>) -> String default=false
+    #0 size [a:Type] : Int fn(f<a>) default=false
+    #1 describeAll [a:Type] : String fn[Show<a>](f<a>) default=false
   instance Main.Container@Std.Prelude.Array [] Array context=[] module=Main
-  value applyPure [] : (Int, {} (Int) -> Int) -> Int
-  value describeBoth [] : () -> String
+  value applyPure [] : Int fn(Int, Int fn(Int))
+  value describeBoth [] : String fn()
   value empty [a:Type] : Array<a>
-  value firstOr [a:Type] : (Array<a>, a) -> a
-  value logEach [] : { Main.Log } (Option<String>) -> Option<Unit>
-  value swapPair [a:Type] : ((a, a)) -> (a, a)
-  value usesPure [] : { Main.Log } () -> Int
+  value firstOr [a:Type] : a fn(Array<a>, a)
+  value inApp [] : Int fn[Main.Log, Fail<String>, State<Int>](Int)
+  value issue [] : Main.Token fn(String)
+  value logEach [] : Option<()> fn[Main.Log](Option<String>)
+  value read [] : String fn(Main.Token)
+  value swapPair [a:Type] : (a, a) fn((a, a))
+  value usesPure [] : Int fn[Main.Log]()
 (module Main
   (import Std.Prelude)
-  (effect Main.Log () (op #0 log () (String) Unit))
+  (data Main.User () (User #0 String id String name))
+  (data Main._Key () (_Key #0 String text Main._Seal seal))
+  (data Main._Seal () (Wax #0) (Lead #1))
+  (data Main.Token () opaque (Token #0 Main._Key))
+  (data Main.Session () opaque (Open #0 String) (Closed #1))
+  (data Main._Unseen () (_Unseen #0 Int))
+  (effect Main.Log () (op #0 log () (String) ()))
   (class Main.Container f:Type -> Type
     (supers)
-    (method #0 size (f<a>) -> Int)
-    (method #1 describeAll { Show<a> } (f<a>) -> String))
+    (method #0 size Int fn(f<a>))
+    (method #1 describeAll String fn[Show<a>](f<a>)))
   (instance Main.Container@Std.Prelude.Array Array
     (context)
     (supers)
-    (method #0 size (items#12) (call (global Std.Prelude.arrayLength <a>) items#12))
+    (method #0 size (items#16) (call (global Std.Prelude.arrayLength <a>) items#16))
     (method #1 describeAll
-      (dicts ($dshow#13 Show<a>))
-      (items#14)
+      (dicts ($dshow#17 Show<a>))
+      (items#18)
       (call
-        (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Array <a> $dshow#13))
-        items#14)))
+        (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Array <a> $dshow#17))
+        items#18)))
   (def Main.empty : Array<a> exported (array))
-  (def Main.firstOr : (Array<a>, a) -> a exported
+  (def Main.firstOr : a fn(Array<a>, a) exported
     (xs#1 fallback#2)
     (block
       (let ys#3 xs#1)
@@ -42,15 +64,15 @@
           (lit Int 0))
         fallback#2
         (call (global Std.Prelude.arrayGet <a>) ys#3 (lit Int 0)))))
-  (def Main.logEach : { Main.Log } (Option<String>) -> Option<Unit> exported
+  (def Main.logEach : Option<()> fn[Main.Log](Option<String>) exported
     (o#4)
     (call
-      (method Std.Prelude.Functor map #0 <String, Unit, { Main.Log }>
+      (method Std.Prelude.Functor map #0 <[Main.Log], String, ()>
         (inst Std.Prelude.Functor@Std.Prelude.Option))
       o#4
       (lambda (s#5) (perform Main.Log log #0 s#5))))
-  (def Main.applyPure : (Int, {} (Int) -> Int) -> Int exported (x#6 fn#7) (call fn#7 x#6))
-  (def Main.usesPure : { Main.Log } () -> Int exported
+  (def Main.applyPure : Int fn(Int, Int fn(Int)) exported (x#6 change#7) (call change#7 x#6))
+  (def Main.usesPure : Int fn[Main.Log]() exported
     ()
     (block
       (do (perform Main.Log log #0 (lit String "outside")))
@@ -63,7 +85,7 @@
             (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
             x#8
             (lit Int 1))))))
-  (def Main.describeBoth : () -> String exported
+  (def Main.describeBoth : String fn() exported
     ()
     (call
       (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
@@ -77,9 +99,24 @@
         (call
           (method Main.Container size #0 <Bool> (inst Main.Container@Std.Prelude.Array))
           (array (lit Bool true))))))
-  (def Main.swapPair : ((a, a)) -> (a, a) exported
+  (def Main.swapPair : (a, a) fn((a, a)) exported
     (p#9)
     (block (let (tuple x#10 y#11) p#9) (tuple y#11 x#10)))
+  (def Main.inApp : Int fn[Main.Log, Fail<String>, State<Int>](Int) exported
+    (n#12)
+    (block
+      (do (perform Main.Log log #0 (lit String "x")))
+      (if
+        (call (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Int)) n#12 (lit Int 0))
+        (call (global Std.Prelude.fail <String, Int>) (lit String "zero"))
+        n#12)))
+  (def Main.issue : Main.Token fn(String) exported
+    (text#13)
+    (con Main.Token Token #0 (con Main._Key _Key #0 text#13 (con Main._Seal Wax #0))))
+  (def Main.read : String fn(Main.Token) exported
+    (token#14)
+    (block (let (Token #0 (_Key #0 text#15 _)) token#14) text#15))
   (foreign-data Std.Prelude.Option)
+  (foreign-effects Std.Prelude.Fail Std.Prelude.State)
   (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Functor Std.Prelude.Num
     Std.Prelude.Show))

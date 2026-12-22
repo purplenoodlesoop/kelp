@@ -8,7 +8,7 @@ import (
 
 // finalType zonks a type for core and solves the metas nothing
 // constrained: they cannot influence the program, so they take a default
-// (Unit for types, the empty row for rows). No unification meta survives
+// (() for types, the empty row for rows). No unification meta survives
 // in core.
 func (c *checker) finalType(t types.Type) types.Type {
 	if t == nil {
@@ -31,8 +31,6 @@ func defaultFor(k types.Kind) types.Type {
 		switch k {
 		case types.KEffectRow:
 			return &types.EffectRow{}
-		case types.KFieldRow:
-			return &types.Record{}
 		case types.KEffect:
 			return types.ErrorType
 		}
@@ -43,19 +41,14 @@ func defaultFor(k types.Kind) types.Type {
 	return types.Unit
 }
 
-// finishTargs zonks type arguments. A row-kinded argument is always a row:
-// an effect row argument is an *EffectRow and a record row argument a
-// *Record holding the fields the variable stands for, even when it is
-// only a row variable (doc/decisions-check.md, "Type arguments").
+// finishTargs zonks type arguments. The argument of an effect row variable is
+// always an *EffectRow, even when it is only a row variable (doc/decisions-check.md, "Type arguments").
 func (c *checker) finishTargs(ts []types.Type) {
 	for i, t := range ts {
 		z := c.finalType(t)
 		if v, ok := z.(*types.Var); ok {
-			switch types.ResolveKind(v.Kind) {
-			case types.KEffectRow:
+			if types.ResolveKind(v.Kind) == types.Kind(types.KEffectRow) {
 				z = &types.EffectRow{Tail: v}
-			case types.KFieldRow:
-				z = &types.Record{Tail: v}
 			}
 		}
 		ts[i] = z
@@ -80,6 +73,10 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 	switch e := e.(type) {
 	case nil:
 		return nil
+	case *spreadExpr:
+		return c.finishSpread(e)
+	case *coerceExpr:
+		return c.convertFunc(c.finishExpr(e.x), c.finalType(e.from), c.finalType(e.Type))
 	case *core.Lit:
 		c.finishInfo(&e.Info)
 		return e
@@ -286,8 +283,8 @@ func litKindOf(t types.Type) (core.LitKind, bool) {
 	switch con.Name {
 	case types.Int.Name:
 		return core.LitInt, true
-	case types.Int64.Name:
-		return core.LitInt64, true
+	case types.Int32.Name:
+		return core.LitInt32, true
 	case types.Float.Name:
 		return core.LitFloat, true
 	}
@@ -308,15 +305,15 @@ func (c *checker) rangeError(span diag.Span, li litInfo, t string) {
 		sign = "-"
 	}
 	d := diag.Errorf(CodeLiteralRange, span, "the literal %s%d does not fit in %s", sign, li.value, t)
-	if t == "Int" {
-		d = d.WithNote("Int is 32-bit; use Int64 for larger numbers")
+	if t == "Int32" {
+		d = d.WithNote("Int32 is 32-bit; use Int for larger numbers")
 	}
 	c.add(d)
 }
 
 // finishLit turns an integer literal into a core.Lit when its type is a
 // built-in number type, and otherwise keeps it as fromInt applied to an
-// Int64 literal.
+// Int literal.
 func (c *checker) finishLit(call *core.Call, li litInfo) core.Expr {
 	t := call.Type
 	if types.IsError(t) {
@@ -324,8 +321,8 @@ func (c *checker) finishLit(call *core.Call, li litInfo) core.Expr {
 	}
 	k, ok := litKindOf(t)
 	if !ok {
-		if !litFits(li.value, li.neg, core.LitInt64) {
-			c.rangeError(call.Span, li, "Int64")
+		if !litFits(li.value, li.neg, core.LitInt) {
+			c.rangeError(call.Span, li, "Int")
 		}
 		if m, ok := call.Fn.(*core.Method); ok {
 			c.finishInfo(&m.Info)
@@ -357,7 +354,7 @@ func (c *checker) finishLitPattern(p *core.PLit, li litInfo) {
 	}
 	k, ok := litKindOf(t)
 	if !ok {
-		c.errorf(CodeTypeMismatch, p.Span, "an integer pattern needs the type Int, Int64 or Float, not %s", c.show(t)[0])
+		c.errorf(CodeTypeMismatch, p.Span, "an integer pattern needs the type Int or Int32, not %s", c.show(t)[0])
 		return
 	}
 	p.Lit.Kind = k

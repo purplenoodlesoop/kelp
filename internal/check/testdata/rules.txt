@@ -2,20 +2,21 @@ Rules from the specification audit: Prelude.name reaches a hidden
 prelude name; abort may not appear inside a lambda; constants may not
 depend on each other in a cycle; float patterns are not allowed.
 -- Main.kelp --
-type Option<a> {
-  Nothing,
-  Just(a)
+type Option<a> = Nothing | Just(a)
+
+a getOr(a x) {
+  x
 }
 
-map(Int x) -> Int {
-  x + 1
+Prelude.Option<Int> useBoth() {
+  Functor.map(Prelude.Some(getOr(1)), (n) -> n * 2)
 }
 
-useBoth() -> Prelude.Option<Int> {
-  Prelude.map(Prelude.Some(map(1)), (n) -> n * 2)
+Int hidden() {
+  Prelude.getOr(Prelude.Some(1), 2)
 }
 
-local() -> Option<Int> {
+Option<Int> local() {
   Just(1)
 }
 
@@ -23,22 +24,22 @@ Int a = 1
 
 Int b = a + inc(a)
 
-inc(Int n) -> Int {
+Int inc(Int n) {
   n + 1
 }
 
-(Int) -> Int countdown = (n) -> if n == 0 { 0 } else { countdown(n - 1) }
+Int fn(Int) countdown = (n) -> if n == 0 { 0 } else { countdown(n - 1) }
 
-{ Fail<String> } safe() -> Int {
+Int safe[Fail<String>]() {
   match fail("x") {
-    fail(_) -> abort 0,
+    Fail.raise(_) -> abort 0,
     else n -> n
   }
 }
 -- Bad.kelp --
-{ Fail<String> } later() -> () -> Int {
+Int fn() later[Fail<String>]() {
   match fail("x") {
-    fail(_) -> abort () -> abort 1,
+    Fail.raise(_) -> abort () -> abort 1,
     else f -> f
   }
 }
@@ -47,13 +48,13 @@ Int x = y + 1
 
 Int y = z(2)
 
-z(Int n) -> Int {
+Int z(Int n) {
   x + n
 }
 
 Int self = self
 
-isZero(Float f) -> Bool {
+Bool isZero(Float f) {
   match f {
     0.0 -> True,
     0 -> True,
@@ -61,6 +62,6 @@ isZero(Float f) -> Bool {
   }
 }
 
-hidden() -> Int {
+Int hidden() {
   Prelude.nothing(1)
 }

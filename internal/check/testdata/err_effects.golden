@@ -2,57 +2,72 @@
 Main.kelp:9:13: error[E0400]: the effect Fail<String> is not handled: lookup does not require it
 9 |     None -> fail("missing")
   |             ^~~~~~~~~~~~~~~
-Main.kelp:6:1: note: lookup may perform only { Users }
+Main.kelp:6:14: note: lookup may perform only [Users]
     note: handle it with a match that has an arm for each of its operations, or add it to the requirements of lookup
     fix: add Fail<String> to the requirements of lookup
 Main.kelp:14:3: error[E0400]: the effect Users is not handled: pure does not require it
-14 |   find(id)
-   |   ^~~~~~~~
-Main.kelp:13:1: note: pure may perform only {}
+14 |   Users.find(id)
+   |   ^~~~~~~~~~~~~~
+Main.kelp:13:16: note: pure may perform nothing: it is pure
     note: handle it with a match that has an arm for each of its operations, or add it to the requirements of pure
     fix: add Users to the requirements of pure
-Main.kelp:18:3: error[E0400]: the effect Users is not handled: explicitlyPure does not require it
-18 |   find(id)
-   |   ^~~~~~~~
-Main.kelp:17:1: note: explicitlyPure may perform only {}
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of explicitlyPure
-    fix: add Users to the requirements of explicitlyPure
-Main.kelp:21:27: error[E0406]: the top-level value constant cannot perform effects, but this performs Users
-21 | Option<String> constant = find("x")
-   |                           ^~~~~~~~~
-    note: a constant must be pure: make it a function, `constant() -> T { ... }`, or handle the effect
-Main.kelp:25:5: error[E0401]: this match handles Users but has no arm for save
-25 |     find(id) -> None,
-   |     ^~~~
+Main.kelp:17:27: error[E0406]: the top-level value constant cannot perform effects, but this performs Users
+17 | Option<String> constant = Users.find("x")
+   |                           ^~~~~~~~~~~~~~~
+    note: a constant must be pure: make it a function, `T constant() { ... }`, or handle the effect
+Main.kelp:21:5: error[E0401]: this match handles Users but has no arm for save
+21 |     Users.find(id) -> None,
+   |     ^~~~~~~~~~
     note: a match that handles an effect needs an arm for every operation of it
-    note: add an arm `save(_) -> ...`
-Main.kelp:31:3: error[E0402]: abort is only allowed inside an operation arm of a match
-31 |   abort 1
+    note: add an arm `Users.save(_) -> ...`
+Main.kelp:27:3: error[E0402]: abort is only allowed inside an operation arm of a match
+27 |   abort 1
    |   ^~~~~~~
-    note: abort ends the computation that the enclosing handling match runs; write it in an arm such as `fail(e) -> abort Err(e)`
-Main.kelp:36:5: error[E0403]: nothing is not an operation of any effect in scope
-36 |     nothing(x) -> 1
-   |     ^~~~~~~
-    note: an arm headed by a lower-case name handles an effect operation; patterns start with a variant, a literal, ( or {
-Main.kelp:40:1: error[E0404]: the test badTest requires Users; a test may require only Test and Go
-40 | { Test, Users } badTest() -> Unit {
-   | ^~~~~~~~~~~~~~~
+    note: abort ends the computation that the enclosing handling match runs; write it in an arm such as `Fail.raise(e) -> abort Err(e)`
+Main.kelp:32:11: error[E0403]: the effect Users has no operation nothing
+32 |     Users.nothing(x) -> 1
+   |           ^~~~~~~
+Main.kelp:38:5: error[E0403]: Show is a class, not an effect
+38 |     Show.show(x) -> ""
+   |     ^~~~
+    note: an arm `Name.operation(...) -> ...` handles an operation of an effect
+Main.kelp:42:8: error[E0404]: the test badTest requires Users; a test may require only Test, Go and Async
+42 | badTest[Test, Users]() {
+   |        ^~~~~~~~~~~~~
     note: handle the effect inside the test, for example with try or runState
-Main.kelp:45:25: error[E0408]: the test badResult must return Unit, not Int
-45 | { Test } badResult() -> Int {
-   |                         ^~~
-    fix: return Unit
-Main.kelp:54:3: error[E0400]: the effect Users is not handled: callback does not require it
-54 |   f("x")
-   |   ^~~~~~
-Main.kelp:53:1: note: callback may perform only {}
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of callback
-    fix: add Users to the requirements of callback
-Main.kelp:59:19: error[E0400]: the effect Fail<String> is not handled: this function is expected to perform only { Users }
-59 |   callback((s) -> fail(s))
+Main.kelp:47:1: error[E0408]: the test badResult must return nothing, not Int
+47 | Int badResult[Test]() {
+   | ^~~
+    fix: remove the result type
+Main.kelp:61:19: error[E0400]: the effect Fail<String> is not handled: this function is expected to perform only [Users]
+61 |   callback((s) -> fail(s))
    |                   ^~~~~~~
-Main.kelp:59:12: note: the function
-Main.kelp:68:5: error[E0400]: the effect Users is not handled: this function is expected to perform only {}
-68 |     save("inside")
-   |     ^~~~~~~~~~~~~~
-Main.kelp:67:16: note: the function
+Main.kelp:61:12: note: the function
+Main.kelp:71:5: error[E0400]: the effect Users is not handled: this function is expected to perform nothing: it is pure
+71 |     Users.save("inside")
+   |     ^~~~~~~~~~~~~~~~~~~~
+Main.kelp:70:16: note: the function
+Main.kelp:80:5: error[E0407]: the operation Users.save is handled twice
+80 |     Users.save(_) -> (),
+   |     ^~~~~~~~~~
+Main.kelp:79:5: note: first arm
+Main.kelp:88:22: error[E0410]: the arm for Fail.raise must abort
+88 |     Fail.raise(e) -> Err(e),
+   |                      ^~~~~~
+    note: Fail.raise never returns to its caller, so there is no value the arm could give it
+    fix: abort with this value
+Main.kelp:95:22: error[E0410]: the arm for Fail.raise must abort
+95 |     Fail.raise(_) -> fail(1),
+   |                      ^~~~~~~
+    note: Fail.raise never returns to its caller, so there is no value the arm could give it
+    fix: abort with this value
+Main.kelp:101:3: error[E0200]: unknown name find
+101 |   find(id)
+    |   ^~~~
+    note: find is an operation of the effect Users, which is always written: Users.find
+    fix: write Users.find
+Main.kelp:105:9: error[E0200]: the effect Users has no operation fnd
+105 |   Users.fnd("1")
+    |         ^~~
+    note: did you mean find?
+    fix: replace with find

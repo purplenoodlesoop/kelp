@@ -485,6 +485,9 @@ func (d *dumper) exprNoType(e Expr) *sx {
 func (d *dumper) stmt(st Stmt) *sx {
 	switch st := st.(type) {
 	case *Let:
+		if st.Rec {
+			return head("letrec", d.pattern(st.Pat), d.expr(st.Value))
+		}
 		return head("let", d.pattern(st.Pat), d.expr(st.Value))
 	case *Do:
 		return head("do", d.expr(st.X))

@@ -108,7 +108,7 @@ func assertCoreComplete(t *testing.T, m *core.Module, deps map[string]*iface.Int
 				t.Errorf("%s: %s has an unzonked type argument %v", m.Name, where, ty)
 				continue
 			}
-			if v, ok := ty.(*types.Var); ok && (v.Kind == types.KEffectRow || v.Kind == types.KFieldRow) {
+			if v, ok := ty.(*types.Var); ok && v.Kind == types.KEffectRow {
 				t.Errorf("%s: %s has a bare row variable %s as type argument", m.Name, where, v.Name)
 			}
 			mentioned(where, ty)
@@ -218,7 +218,6 @@ func hasMetaNode(t types.Type) bool {
 				return true
 			}
 		}
-		return t.Tail != nil && hasMetaNode(t.Tail)
 	case *types.EffectRow:
 		if t == nil {
 			return false

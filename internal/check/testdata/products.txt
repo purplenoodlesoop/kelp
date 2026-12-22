@@ -1,0 +1,275 @@
+Products (SPEC.md section 6): building, updating and matching, declared
+and anonymous.
+-- Main.kelp --
+type User(String id, String name)
+
+type Admin(String id, String name, Int level)
+
+type Box<a>(a value, Int count)
+
+type Email(String)
+
+type Stop
+
+User byName() {
+  User(name = "Ann", id = "1")
+}
+
+User shorthand(String id, String name) {
+  User(id, name)
+}
+
+User mixed(String name) {
+  User(name, id = "1")
+}
+
+User update(User user) {
+  User(...user, name = "Anna")
+}
+
+User updateShort(User user, String name) {
+  User(...user, name)
+}
+
+// The type arguments may change.
+Box<String> changed(Box<Int> box) {
+  Box(...box, value = "text")
+}
+
+User fromRecord((String name, String id) plain) {
+  User(...plain)
+}
+
+(String id, String name) toRecord(User user) {
+  (...user)
+}
+
+Admin promote(User user) {
+  Admin(...user, level = 3)
+}
+
+(Int age, String id, String name) extended(User user) {
+  (...user, age = 30)
+}
+
+(Int age, Int id) replaced((String id, Int age) r) {
+  (...r, id = 1)
+}
+
+(Int x, Int y) sameRecord((Int y, Int x) p) {
+  (...p, x = 0)
+}
+
+// The fields are evaluated as written, not as declared.
+User evaluated[Fail<String>]() {
+  User(name = fail("first"), id = fail("second"))
+}
+
+User second() {
+  User(id = "1", name = "x")
+}
+
+User afterSpread[Fail<String>]() {
+  User(...second(), id = fail(""))
+}
+
+String matching(User user) {
+  match user {
+    User(id = "1", ...) -> "first",
+    User(name, id) -> id ++ name
+  }
+}
+
+String destructure(User user, Email email) {
+  User(id = key, ...) = user
+  Email(text) = email
+  key ++ text
+}
+
+Int records((Int x, Int y) p) {
+  (x = a, y = b) = p
+  (y = c, ...) = p
+  a + b + c
+}
+
+Int tuples((Int, String, Bool) t) {
+  (n, ...) = t
+  n
+}
+
+Bool stops(Stop s) {
+  match s {
+    Stop -> True
+  }
+}
+
+Stop stop() {
+  Stop
+}
+
+// A constructor with an unnamed field is a function.
+Array<Email> emails(Array<String> texts) {
+  Functor.map(texts, Email)
+}
+
+String field(User user, (String name) r) {
+  user.name ++ r.name
+}
+
+Int boxed(Box<Int> box) {
+  box.value + box.count
+}
+-- Bad.kelp --
+type User(String id, String name)
+
+type Project(String id, String name)
+
+type Circle(Float radius)
+
+type Email(String)
+
+type Stop
+
+type Shape = Round(Float radius) | Flat
+
+User missing() {
+  User(id = "1")
+}
+
+User unknown() {
+  User(id = "1", name = "x", age = 3)
+}
+
+User twice(String id) {
+  User(id, name = "x", id = "2")
+}
+
+User positional() {
+  User("1", "Ann")
+}
+
+Circle wrongName(Float r) {
+  Circle(r)
+}
+
+Email namedUnnamed() {
+  Email(text = "a")
+}
+
+Email spreadUnnamed(Email e) {
+  Email(...e)
+}
+
+Stop parens() {
+  Stop()
+}
+
+User notConverted((String id, String name) plain) {
+  plain
+}
+
+User literal() {
+  (id = "1", name = "Ann")
+}
+
+(String id, String name) backwards(User user) {
+  user
+}
+
+Project otherType(User user) {
+  user
+}
+
+User extraField((String id, String name, Int age) r) {
+  User(...r)
+}
+
+User lacking((String id) r) {
+  User(...r)
+}
+
+User wrongField((Int id, String name) r) {
+  User(...r)
+}
+
+User notAProduct(Int n) {
+  User(...n, id = "1")
+}
+
+User severalVariants(Shape s) {
+  User(...s, id = "1")
+}
+
+User asFunction(String id, String name) {
+  f = User
+  f(id, name)
+}
+
+User piped(String id) {
+  id |> User(name = "x")
+}
+
+Float severalField(Shape s) {
+  s.radius
+}
+
+String unnamedField(Email e) {
+  e.text
+}
+
+String patternMissing(User user) {
+  User(id) = user
+  id
+}
+
+String patternUnknown(User user) {
+  User(id, nam, ...) = user
+  id
+}
+
+Float patternName(Circle c) {
+  Circle(r) = c
+  r
+}
+
+String patternPosition(User user) {
+  match user {
+    User("1", "x") -> "",
+    else -> ""
+  }
+}
+
+String patternTwice(User user) {
+  User(id = a, id = b, ...) = user
+  a
+}
+
+String patternNamedUnnamed(Email e) {
+  Email(text = t) = e
+  t
+}
+
+String recordOnDeclared(User user) {
+  (id = a, ...) = user
+  a
+}
+
+Int recordMissing((Int x, Int y) p) {
+  (x = a) = p
+  a
+}
+
+Int recordUnknown((Int x, Int y) p) {
+  (z = a, ...) = p
+  a
+}
+
+Int tupleTooLong((Int, Int) p) {
+  (a, b, c, ...) = p
+  a
+}
+
+Int notRecord() {
+  p = (x = 1, x = 2)
+  1
+}

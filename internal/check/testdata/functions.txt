@@ -1,0 +1,81 @@
+A function fits where one with more requirements is expected, nested in
+parameters and results too, and never the other way round.
+-- Main.kelp --
+effect Log {
+  log(String line)
+}
+
+effect Ask {
+  Int ask()
+}
+
+Int run[Log, Ask](Int fn[Log, Ask](Int) f) {
+  f(1)
+}
+
+Int pureFits[Log, Ask](Int fn(Int) f) {
+  run(f)
+}
+
+Int fewerFits[Log, Ask](Int fn[Log](Int) f) {
+  run(f)
+}
+
+Int throughRow[Log, r](Int fn[r]() f) {
+  apply = (g) -> g()
+  apply(f)
+}
+
+type Handlers(Int fn[Log](Int) onNumber, fn[Log]() onEnd)
+
+Handlers build(Int fn(Int) f, fn() end) {
+  Handlers(onNumber = f, onEnd = end)
+}
+
+// In a result.
+Int fn[Log](Int) fn() nestedResult(Int fn(Int) fn() f) {
+  f
+}
+
+// In a parameter: the function is given a pure one, which is fine for a
+// parameter that allows more.
+Int fn(Int fn(Int)) nestedParameter(Int fn(Int fn[Log](Int)) f) {
+  f
+}
+
+Handlers fromRecord((Int fn(Int) onNumber, fn() onEnd) r) {
+  Handlers(...r)
+}
+
+// A generic function's row variable absorbs both arguments.
+Int two[r](Int fn[r]() f, Int fn[r]() g) {
+  f() + g()
+}
+
+Int both[Log, Ask](Int fn[Log]() f, Int fn() g) {
+  two(f, g) + two(g, Ask.ask)
+}
+-- Bad.kelp --
+effect Log {
+  log(String line)
+}
+
+Int runPure(Int fn(Int) f) {
+  f(1)
+}
+
+Int moreDoesNotFit[Log](Int fn[Log](Int) f) {
+  runPure(f)
+}
+
+Int fn() fn() nestedResult(Int fn[Log]() fn() f) {
+  f
+}
+
+Int fn(Int fn[Log](Int)) nestedParameter(Int fn(Int fn(Int)) f) {
+  f
+}
+
+Int rowVariable[r](Int fn[r](Int) f) {
+  runPure(f)
+}

@@ -1,0 +1,38 @@
+Declared types that refer to themselves.
+-- Main.kelp --
+type Tree(Int value, Array<Tree> children)
+
+type List<a> = Empty | Cons(a head, List<a> tail)
+
+type Linked(Int value, Option<Linked> next)
+
+type Lazily(Int value, Lazily fn() next)
+
+type Even = Zero | AfterOdd(Odd)
+
+type Odd(Even before)
+
+type Rose<f>(Int value, f<Rose<f>> children)
+
+type Nest<a> = Leaf(a) | Deeper(Nest<(a, a)>)
+
+Int sum(Tree tree) {
+  arrayFold(tree.children, tree.value, (total, child) -> total + sum(child))
+}
+-- Bad.kelp --
+type Self(Self)
+
+type Pair(Int value, (Pair, Int) rest)
+
+type First(Second next)
+
+type Second(First next)
+
+// Holds a type without values, but is not the cause.
+type Holder(Self self)
+
+type Wrap<a>(a)
+
+type Around(Wrap<Around> inner)
+
+type Both = One(Both) | Other(Int n, Both both)

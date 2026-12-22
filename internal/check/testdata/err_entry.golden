@@ -1,0 +1,5 @@
+== Main.kelp
+Main.kelp:5:1: error[E0209]: main must be declared as `main[Go, Async]()`, not with the type fn[Go, Log]()
+5 | main[Go, Log]() {
+  | ^~~~
+    note: main is the program's entry point: it takes no parameters, returns nothing and may require Go, Async, both or neither

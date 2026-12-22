@@ -138,6 +138,11 @@ type wValue struct {
 	Scheme wScheme `json:"scheme"`
 }
 
+type wReexport struct {
+	Name   string `json:"name"`
+	Module string `json:"module"`
+}
+
 type wInterface struct {
 	Version   int         `json:"version"`
 	Module    string      `json:"module"`
@@ -147,6 +152,7 @@ type wInterface struct {
 	Classes   []wClass    `json:"classes,omitempty"`
 	Instances []wInstance `json:"instances,omitempty"`
 	Values    []wValue    `json:"values,omitempty"`
+	Reexports []wReexport `json:"reexports,omitempty"`
 }
 
 // Encode writes the canonical serialization of i to w. It sorts a copy of
@@ -170,6 +176,7 @@ func Marshal(i *Interface) ([]byte, error) {
 	c.Classes = append([]*types.ClassInfo(nil), i.Classes...)
 	c.Instances = append([]*types.InstanceInfo(nil), i.Instances...)
 	c.Values = append([]*Value(nil), i.Values...)
+	c.Reexports = append([]Reexport(nil), i.Reexports...)
 	c.Sort()
 
 	e := &encoder{}
@@ -220,6 +227,9 @@ func Marshal(i *Interface) ([]byte, error) {
 	}
 	for _, v := range c.Values {
 		out.Values = append(out.Values, wValue{Name: v.Name, Scheme: e.scheme(nil, v.Scheme)})
+	}
+	for _, r := range c.Reexports {
+		out.Reexports = append(out.Reexports, wReexport(r))
 	}
 	if e.err != nil {
 		return nil, fmt.Errorf("iface: encoding %s: %w", c.Module, e.err)

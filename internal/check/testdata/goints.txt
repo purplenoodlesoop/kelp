@@ -6,22 +6,22 @@ import Std.Go
 import go "sort" as Sort
 import go "errors" as Errors
 
-export { Go } sorted(Array<Int64> xs) -> Array<Int64> {
+Array<Int> sorted[Go](Array<Int> xs) {
   ints = Go.arrayToInts(xs)
   Sort.Ints(ints)
   Go.intsToArray(ints)
 }
 
-export { Go } oops() -> String {
+String oops[Go]() {
   Go.errorMessage(Errors.New("oops"))
 }
 
-export one() -> Go.Int {
+Go.Int one() {
   Go.int64ToInt(1)
 }
 -- Bad.kelp --
 import go "sort" as Sort
 
-export { Go } wrong(Array<Int64> xs) -> Unit {
+wrong[Go](Array<Int> xs) {
   Sort.Ints(xs)
 }

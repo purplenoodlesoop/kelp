@@ -1,12 +1,15 @@
-Negative literals are one literal: the minimum Int is writable and the
-range check applies to the signed value, in expressions and patterns.
+Negative literals are one literal: the minimum of a type is writable and
+the range check applies to the signed value, in expressions and patterns.
 -- Main.kelp --
-Int minInt = -2147483648
-Int maxInt = 2147483647
-Int64 minInt64 = -9223372036854775808
+Int32 minInt32 = -2147483648
+Int32 maxInt32 = 2147483647
+Int minInt = -9223372036854775808
+Int maxInt = 9_223_372_036_854_775_807
+Int hex = 0xFF
 Float negFloat = -1.5
+Float exponent = 1.5e-9
 
-sign(Int n) -> Int {
+Int sign(Int32 n) {
   match n {
     -2147483648 -> -1,
     0 -> 0,
@@ -14,15 +17,16 @@ sign(Int n) -> Int {
   }
 }
 
-negated(Int n) -> Int {
+Int negated(Int n) {
   -n - -1
 }
 -- Bad.kelp --
-Int tooSmall = -2147483649
-Int tooBig = 2147483648
-Int parenthesized = -(2147483648)
+Int32 tooSmall = -2147483649
+Int32 tooBig = 2147483648
+Int32 parenthesized = -(2147483648)
+Int beyond = 9223372036854775808
 
-fits(Int n) -> Int {
+Int fits(Int32 n) {
   match n {
     -2147483649 -> 0,
     else -> 1

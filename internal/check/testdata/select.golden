@@ -4,56 +4,102 @@
   (import Std.Prelude)
   (go-import "net/http" Http)
   (go-import "fmt" Fmt)
-  (def Main.main : { Go } () -> Unit exported
+  (data Main.Person () (Person #0 String name Int age))
+  (def Main.main : fn[Go]() exported
     ()
     (block
-      (let handler#3
+      (let handler#1
         (lambda
-          (w#1 req#2)
+          (w#2 req#3)
           (block
             (do
               (gocall (net/http.Header).Set
-                (recv (gocall (net/http.ResponseWriter).Header (recv w#1)))
+                (recv (gocall (net/http.ResponseWriter).Header (recv w#2)))
                 (lit String "Content-Type")
                 (lit String "text/plain")))
             (let _
               (call
-                (global Std.Prelude.try <{ Go }, Int64, Go.Error>)
+                (global Std.Prelude.try <[Go], Int, Go.Error>)
                 (lambda
                   ()
                   (gocall
                     ((net/http.ResponseWriter).Write fail)
-                    (recv w#1)
+                    (recv w#2)
                     (call
                       (global Std.Go.stringToBytes)
                       (goread (*net/url.URL).Path
-                        (recv (goread (*net/http.Request).URL (recv req#2)))))))))
-            (lit Unit ()))))
-      (do (gocall net/http.HandleFunc (lit String "/") handler#3))
-      (let getName#5 (lambda (r#4) (select r#4 name)))
+                        (recv (goread (*net/http.Request).URL (recv req#3)))))))))
+            (lit () ()))))
+      (do (gocall net/http.HandleFunc (lit String "/") handler#1))
+      (let getName#4 (lambda (r#5) (select r#5 name)))
       (do
-        (gocall fmt.Println (call getName#5 (record (name (lit String "Ann")) (age (lit Int 3))))))
-      (let later#7 (lambda (w#6) (gocall (net/http.ResponseWriter).Header (recv w#6))))
-      (let mux#8 (gocall net/http.NewServeMux))
+        (gocall fmt.Println (call getName#4 (record (name (lit String "Ann")) (age (lit Int 3))))))
+      (let getAge#6 (lambda (p#7) (select p#7 age Main.Person)))
+      (do
+        (gocall fmt.Println
+          (call getAge#6 (con Main.Person Person #0 (lit String "Bo") (lit Int 4)))))
+      (let later#8 (lambda (w#9) (gocall (net/http.ResponseWriter).Header (recv w#9))))
+      (let mux#10 (gocall net/http.NewServeMux))
       (do
         (gocall net/http.HandleFunc
           (lit String "/h")
           (lambda
-            (w#9 r#10)
+            (w#11 r#12)
             (gocall (net/http.Header).Set
-              (recv (call later#7 w#9))
+              (recv (call later#8 w#11))
               (lit String "X")
               (lit String "1")))))
-      (gocall (*net/http.ServeMux).HandleFunc (recv mux#8) (lit String "/m") handler#3)))
-  (def Main.unknownRecord : () -> Int exported
-    ()
-    (block (let f#12 (lambda (r#11) (select r#11 size))) (lit Int 1)))
+      (gocall (*net/http.ServeMux).HandleFunc (recv mux#10) (lit String "/m") handler#1)))
+  (def Main.older : Main.Person fn(Main.Person) exported
+    (person#13)
+    (block
+      (let grow#14
+        (lambda
+          (p#15)
+          (update p#15 Main.Person
+            (age
+              (call
+                (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+                (select p#15 age Main.Person)
+                (lit Int 1))))))
+      (call grow#14 person#13)))
+  (def Main.plain : (Int age, String name) fn(Main.Person) exported
+    (person#16)
+    (block
+      (let open#17
+        (lambda
+          (p#18)
+          (record (name (select p#18 name Main.Person)) (age (select p#18 age Main.Person)))))
+      (call open#17 person#16)))
+  (def Main.first : Int fn((Int, Int, Int)) exported
+    (triple#19)
+    (block
+      (let head#20 (lambda (p#21) (block (let (tuple x#22 _ _) p#21) x#22)))
+      (call head#20 triple#19)))
+  (def Main.oneField : Int fn((Int x, Int y)) exported
+    (point#23)
+    (block
+      (let getX#24 (lambda (p#25) (block (let (record (x value#26)) p#25) value#26)))
+      (call getX#24 point#23)))
   (foreign-data Std.Prelude.Result)
-  (foreign-effects Std.Prelude.Fail Std.Prelude.Go))
+  (foreign-effects Std.Prelude.Fail Std.Prelude.Go)
+  (foreign-classes Std.Prelude.Num))
 == Bad.kelp
-Bad.kelp:4:27: error[E0503]: Go type net/http.ResponseWriter has no field or method Hedaer
-4 |   handler = (w, req) -> w.Hedaer()
+Bad.kelp:6:27: error[E0503]: Go type net/http.ResponseWriter has no field or method Hedaer
+6 |   handler = (w, req) -> w.Hedaer()
   |                           ^~~~~~
-Bad.kelp:9:16: error[E0308]: the type Int has no field size
-9 |   f = (n) -> n.size
-  |                ^~~~
+Bad.kelp:11:16: error[E0308]: the type Int has no field size
+11 |   f = (n) -> n.size
+   |                ^~~~
+Bad.kelp:16:24: error[E0305]: the type of the value after `...` is not known, so its fields are not either
+16 |   f = (p) -> Person(...p, age = 1)
+   |                        ^
+    note: state the type, with a typed parameter or a typed binding
+Bad.kelp:21:8: error[E0305]: the type of the tuple matched here is not known, so `...` cannot be filled in
+21 |   f = ((x, ...)) -> x
+   |        ^~~~~~~~
+    note: state the type, with a typed parameter or a typed binding
+Bad.kelp:22:8: error[E0305]: the type of the record matched here is not known, so `...` cannot be filled in
+22 |   g = ((a = b, ...)) -> b
+   |        ^~~~~~~~~~~~
+    note: state the type, with a typed parameter or a typed binding

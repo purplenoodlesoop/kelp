@@ -180,7 +180,7 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 		if i < n {
 			gv = &fn.Params[i]
 		}
-		args[i] = c.goArg(x, a, gv)
+		args[i] = c.goArg(x, a.Value, gv)
 	}
 	c.effects(x, e.Span(), c.goRow(fn))
 	res := goResult(fn)
@@ -189,14 +189,35 @@ func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.
 
 // goArg checks one argument of a Go call against its parameter plan.
 func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
-	switch {
-	case gv.Kelp == nil:
-		ce, t := c.infer(x, a)
-		z := types.Zonk(t)
-		if types.ContainsError(z) {
+	if want, ok := gv.Kelp.(*types.Func); ok && gv.Conv == types.ConvWrapKelpFunc {
+		if lam, ok := stripParens(a).(*syntax.Lambda); ok && len(lam.Params) == len(want.Params) {
+			ce, _ := c.inferLambda(x, lam, want, &ambOrigin{kind: originCallback, span: a.Span()})
 			return ce
 		}
-		if _, isMeta := z.(*types.Meta); isMeta {
+	} else if gv.Kelp != nil && !isGoOpaque(gv.Kelp) {
+		return c.check(x, a, gv.Kelp)
+	}
+	ce, t := c.infer(x, a)
+	return c.goArgTyped(x, a, ce, t, gv)
+}
+
+// goArgTyped checks an argument of a Go call whose type is already
+// inferred.
+func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, gv *types.GoValue) core.Expr {
+	z := types.Zonk(t)
+	if types.ContainsError(z) {
+		return ce
+	}
+	switch {
+	case gv.Kelp == nil:
+		if isMetaType(z) {
+			// Known only later, if at all: an argument of any type is fine
+			// until something fixes it.
+			x.b.late = append(x.b.late, func() {
+				if !isMetaType(t) {
+					c.goArgTyped(x, a, ce, t, gv)
+				}
+			})
 			return ce
 		}
 		if _, ok := goTypeOf(z); !ok && !types.Equal(z, types.Unit) {
@@ -218,49 +239,35 @@ func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
 	case gv.Conv == types.ConvWrapKelpFunc:
 		want, ok := gv.Kelp.(*types.Func)
 		if !ok {
-			return c.check(x, a, gv.Kelp)
+			break
 		}
-		if lam, ok := stripParens(a).(*syntax.Lambda); ok && len(lam.Params) == len(want.Params) {
-			ce, _ := c.inferLambda(x, lam, want, &ambOrigin{kind: originCallback, span: a.Span()})
-			return ce
-		}
-		ce, t := c.infer(x, a)
 		f := c.expectFunc(a.Span(), t, len(want.Params), "")
 		if f == nil {
 			return ce
 		}
-		shape := &types.Func{Params: want.Params, Result: want.Result, Effects: f.Effects}
-		if !c.unify(a.Span(), shape, f) {
-			return ce
-		}
-		if err := c.supply.SubRow(f.Effects, want.Effects); err != nil {
-			if ue, ok := err.(*types.UnifyError); ok && ue.LabelType != nil {
+		report := func(err error) {
+			if ue, ok := err.(*types.UnifyError); ok && ue.Kind == types.MissingEffect && ue.LabelType != nil {
 				c.add(diag.Errorf(CodeUnhandledEffect, a.Span(), "a function passed to Go may perform only Go, but this one performs %s",
 					c.show(ue.LabelType)[0]))
+				return
 			}
+			c.mismatch(a.Span(), want, f, err)
 		}
-		return ce
-	case isGoOpaque(gv.Kelp):
-		ce, t := c.infer(x, a)
-		z := types.Zonk(t)
-		if types.ContainsError(z) {
+		if err := c.subtype(x, want, f, report); err != nil {
+			report(err)
 			return ce
 		}
-		if len(types.FreeMetas(z)) == 0 {
-			if gt, ok := goTypeOf(z); ok && isGoOpaque(z) {
-				if types.Equal(z, gv.Kelp) || c.cfg.Go.AssignableTo(gt, gv.Go) {
-					return ce
-				}
-				c.add(diag.Errorf(codeNotAssignable, a.Span(), "a value of Go type %s cannot be used as %s",
-					gt.String(), gv.Go.String()).
+		return c.coerced(ce, want, f)
+	case isGoOpaque(gv.Kelp) && isGoOpaque(z) && len(types.FreeMetas(z)) == 0:
+		if gt, ok := goTypeOf(z); ok {
+			if !types.Equal(z, gv.Kelp) && !c.cfg.Go.AssignableTo(gt, gv.Go) {
+				c.add(diag.Errorf(codeNotAssignable, a.Span(), "a value of Go type %s cannot be used as %s", gt.String(), gv.Go.String()).
 					WithNote("expected %s, found %s", c.show(gv.Kelp)[0], c.show(z)[0]))
-				return ce
 			}
+			return ce
 		}
-		c.unify(a.Span(), gv.Kelp, t)
-		return ce
 	}
-	return c.check(x, a, gv.Kelp)
+	return c.fits(x, a, ce, gv.Kelp, t)
 }
 
 func (c *checker) goFieldRead(x *ctx, e *syntax.Select, obj *types.GoObject, recv core.Expr) (core.Expr, types.Type) {

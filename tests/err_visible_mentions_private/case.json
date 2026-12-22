@@ -3,7 +3,7 @@
   "want": {
     "exit": 1,
     "diagnostics": [
-      {"code": "E0218", "file": "Main.kelp", "line": 5, "col": 1, "message": "not exported"}
+      {"code": "E0218", "file": "Main.kelp", "line": 5, "col": 1, "message": "mentions the private type _Secret"}
     ]
   }
 }

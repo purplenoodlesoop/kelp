@@ -52,6 +52,7 @@ func sample() *Interface {
 				},
 			}},
 		},
+		Reexports: []Reexport{{Name: "Map", Module: "Std.Map"}, {Name: "insert", Module: "Std.Map"}},
 		Aliases: []*types.AliasInfo{
 			{Name: q("App"), Params: []*types.Var{row}, Type: &types.EffectRow{Labels: []types.Type{users}, Tail: row}},
 			{Name: q("Point"), Type: point},
@@ -113,6 +114,9 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if got := types.SchemeString(cl.Methods[0].Scheme); got != "f<b> fn[e](f<a>, b fn[e](a))" {
 		t.Fatalf("map decoded as %s", got)
+	}
+	if len(back.Reexports) != 2 || back.Reexports[1] != (Reexport{Name: "insert", Module: "Std.Map"}) {
+		t.Fatalf("re-exports decoded as %v", back.Reexports)
 	}
 	if got := types.TypeString(back.Alias("App").Type); got != "[Main.Users, r]" {
 		t.Fatalf("requirement alias decoded as %s", got)

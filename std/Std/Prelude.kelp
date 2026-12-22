@@ -201,6 +201,10 @@ Array<b> arrayMap[r](Array<a>, b fn[r](a))
 b arrayFold[r](Array<a>, b, b fn[r](b, a))
 Array<b> arrayFlatMap[r](Array<a>, Array<b> fn[r](a))
 
+// Stops the program with a message and the location of the call: a point the
+// program can never reach. It has any type.
+a unreachable(String message)
+
 // Helpers written in Kelp
 
 // The value of an option, or a fallback.

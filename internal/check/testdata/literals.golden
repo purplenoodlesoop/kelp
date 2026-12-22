@@ -1,37 +1,43 @@
 == Main.kelp
 (module Main
   (import Std.Prelude)
-  (def Main.minInt : Int (lit Int -2147483648))
-  (def Main.maxInt : Int (lit Int 2147483647))
-  (def Main.minInt64 : Int64 (lit Int64 -9223372036854775808))
-  (def Main.negFloat : Float (lit Float -1.5))
-  (def Main.sign : (Int) -> Int
+  (def Main.minInt32 : Int32 exported (lit Int32 -2147483648))
+  (def Main.maxInt32 : Int32 exported (lit Int32 2147483647))
+  (def Main.minInt : Int exported (lit Int -9223372036854775808))
+  (def Main.maxInt : Int exported (lit Int 9223372036854775807))
+  (def Main.hex : Int exported (lit Int 255))
+  (def Main.negFloat : Float exported (lit Float -1.5))
+  (def Main.exponent : Float exported (lit Float 1.5e-09))
+  (def Main.sign : Int fn(Int32) exported
     (n#1)
     (match n#1
-      (arm (lit Int -2147483648) (lit Int -1))
-      (arm (lit Int 0) (lit Int 0))
+      (arm (lit Int32 -2147483648) (lit Int -1))
+      (arm (lit Int32 0) (lit Int 0))
       (arm _ (lit Int 1))))
-  (def Main.negated : (Int) -> Int
+  (def Main.negated : Int fn(Int) exported
     (n#2)
     (call
       (method Std.Prelude.Num sub #1 (inst Std.Prelude.Num@Std.Prelude.Int))
-      (call (method Std.Prelude.Num negate #5 (inst Std.Prelude.Num@Std.Prelude.Int)) n#2)
+      (call (method Std.Prelude.Num negate #4 (inst Std.Prelude.Num@Std.Prelude.Int)) n#2)
       (lit Int -1)))
   (foreign-classes Std.Prelude.Num))
 == Bad.kelp
-Bad.kelp:1:16: error[E0312]: the literal -2147483649 does not fit in Int
-1 | Int tooSmall = -2147483649
-  |                ^~~~~~~~~~~
-    note: Int is 32-bit; use Int64 for larger numbers
-Bad.kelp:2:14: error[E0312]: the literal 2147483648 does not fit in Int
-2 | Int tooBig = 2147483648
-  |              ^~~~~~~~~~
-    note: Int is 32-bit; use Int64 for larger numbers
-Bad.kelp:3:23: error[E0312]: the literal 2147483648 does not fit in Int
-3 | Int parenthesized = -(2147483648)
-  |                       ^~~~~~~~~~
-    note: Int is 32-bit; use Int64 for larger numbers
-Bad.kelp:7:5: error[E0312]: the literal -2147483649 does not fit in Int
-7 |     -2147483649 -> 0,
+Bad.kelp:1:18: error[E0312]: the literal -2147483649 does not fit in Int32
+1 | Int32 tooSmall = -2147483649
+  |                  ^~~~~~~~~~~
+    note: Int32 is 32-bit; use Int for larger numbers
+Bad.kelp:2:16: error[E0312]: the literal 2147483648 does not fit in Int32
+2 | Int32 tooBig = 2147483648
+  |                ^~~~~~~~~~
+    note: Int32 is 32-bit; use Int for larger numbers
+Bad.kelp:3:25: error[E0312]: the literal 2147483648 does not fit in Int32
+3 | Int32 parenthesized = -(2147483648)
+  |                         ^~~~~~~~~~
+    note: Int32 is 32-bit; use Int for larger numbers
+Bad.kelp:4:14: error[E0312]: the literal 9223372036854775808 does not fit in Int
+4 | Int beyond = 9223372036854775808
+  |              ^~~~~~~~~~~~~~~~~~~
+Bad.kelp:8:5: error[E0312]: the literal -2147483649 does not fit in Int32
+8 |     -2147483649 -> 0,
   |     ^~~~~~~~~~~
-    note: Int is 32-bit; use Int64 for larger numbers
+    note: Int32 is 32-bit; use Int for larger numbers

@@ -1,0 +1,63 @@
+== Tokens.kelp
+(module Tokens
+  (import Std.Prelude)
+  (data Tokens.Token () opaque (Token #0 String text))
+  (data Tokens.Session () opaque (Open #0 String) (Closed #1))
+  (data Tokens._Private () (_Private #0 Int))
+  (def Tokens.issue : Tokens.Token fn(String) exported (text#1) (con Tokens.Token Token #0 text#1))
+  (def Tokens.read : String fn(Tokens.Token) exported (token#2) (select token#2 text Tokens.Token))
+  (def Tokens.again : Tokens.Token fn(Tokens.Token) exported (token#3) token#3)
+  (def Tokens._secret : Int (lit Int 1)))
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (import Tokens)
+  (def Main.use : String fn(Tokens.Token) exported
+    (token#1)
+    (call
+      (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+      (call (global Tokens.read) (call (global Tokens.issue) (lit String "a")))
+      (call (global Tokens.read) token#1)))
+  (foreign-data Tokens.Token)
+  (foreign-classes Std.Prelude.Append))
+== Bad.kelp
+Bad.kelp:1:32: error[E0203]: _Private is private to the module Tokens
+1 | import Tokens (Token, Session, _Private)
+  |                                ^~~~~~~~
+    note: a top-level name that begins with _ is visible only in the module that declares it
+Bad.kelp:4:3: error[E0220]: Token is opaque: its values cannot be built outside the module Tokens
+4 |   Token(text = "x")
+  |   ^~~~~
+    note: use the functions of Tokens
+Bad.kelp:8:9: error[E0220]: Token is opaque: its values cannot be taken apart outside the module Tokens
+8 |   token.text
+  |         ^~~~
+    note: use the functions of Tokens
+Bad.kelp:12:3: error[E0220]: Token is opaque: its values cannot be matched outside the module Tokens
+12 |   Token(text) = token
+   |   ^~~~~
+    note: use the functions of Tokens
+Bad.kelp:17:7: error[E0220]: Token is opaque: its values cannot be taken apart outside the module Tokens
+17 |   (...token)
+   |       ^~~~~
+    note: use the functions of Tokens
+Bad.kelp:22:5: error[E0220]: Session is opaque: its values cannot be matched outside the module Tokens
+22 |     Closed -> True,
+   |     ^~~~~~
+    note: use the functions of Tokens
+Bad.kelp:28:3: error[E0220]: Session is opaque: its values cannot be built outside the module Tokens
+28 |   Closed
+   |   ^~~~~~
+    note: use the functions of Tokens
+Bad.kelp:32:22: error[E0220]: Session is opaque: its values cannot be built outside the module Tokens
+32 |   Functor.map(["a"], Open)
+   |                      ^~~~
+    note: use the functions of Tokens
+Bad.kelp:36:10: error[E0203]: _secret is private to the module Tokens
+36 |   Tokens._secret
+   |          ^~~~~~~
+    note: a top-level name that begins with _ is visible only in the module that declares it
+Bad.kelp:39:19: error[E0203]: _Private is private to the module Tokens
+39 | Int hidden(Tokens._Private p) {
+   |                   ^~~~~~~~
+    note: a top-level name that begins with _ is visible only in the module that declares it

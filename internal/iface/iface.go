@@ -44,6 +44,17 @@ type Interface struct {
 	Classes   []*types.ClassInfo
 	Instances []*types.InstanceInfo
 	Values    []*Value
+	// Reexports are the names of "export import M (names)".
+	Reexports []Reexport
+}
+
+// Reexport makes a visible name of another module available through this
+// one: a type with its variants, an effect, a class, a function or a
+// constant. Module declares the name (never another re-export), so its
+// interface holds the descriptor.
+type Reexport struct {
+	Name   string
+	Module string
 }
 
 // Value is a visible function or constant with its declared scheme.
@@ -66,6 +77,7 @@ func (i *Interface) Sort() {
 	slices.SortFunc(i.Classes, func(a, b *types.ClassInfo) int { return cmp.Compare(a.Name.Name, b.Name.Name) })
 	slices.SortFunc(i.Instances, func(a, b *types.InstanceInfo) int { return cmp.Compare(a.ID.String(), b.ID.String()) })
 	slices.SortFunc(i.Values, func(a, b *Value) int { return cmp.Compare(a.Name, b.Name) })
+	slices.SortFunc(i.Reexports, func(a, b Reexport) int { return cmp.Compare(a.Name, b.Name) })
 }
 
 // Alias returns the alias with the given name, or nil.

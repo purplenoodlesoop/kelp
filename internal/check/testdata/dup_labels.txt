@@ -1,76 +1,167 @@
-Several effects of one name in a row (SPEC.md section 6, "Further
-rules"): an operation reaches the effect whose type arguments match the
-call, and a handler removes the one it names.
+Several effects of one name in a row (SPEC.md section 7): an operation
+reaches the effect whose type arguments match the call, and an arm handles
+the one its types fit.
 -- Main.kelp --
 import Std.Go
 import go "os" as Os
 
-type MyError {
-  NotFound(String),
-  Broken(String)
-}
+type MyError = NotFound(String) | Broken(String)
 
 // A wrapper calls Go (Fail<Go.Error>) and raises its own Fail<MyError>:
 // the handling match takes the Go failure, the outer Fail<MyError> stays.
-{ Go, Fail<MyError> } open(String path) -> Go.Ptr<Os.File> {
+Go.Ptr<Os.File> open[Go, Fail<MyError>](String path) {
   if path == "" {
     fail(NotFound("empty path"))
   } else {
     match Os.Open(path) {
-      fail(e) -> abort fail(Broken(Go.errorMessage(e))),
+      Fail.raise(e) -> abort fail(Broken(Go.errorMessage(e))),
       else f -> f
     }
   }
 }
 
 // Both in one row: each call reaches its own label.
-{ Go, Fail<Go.Error>, Fail<MyError> } both(String path) -> Go.Ptr<Os.File> {
+Go.Ptr<Os.File> both[Go, Fail<Go.Error>, Fail<MyError>](String path) {
   if path == "" { fail(NotFound("empty")) } else { Os.Open(path) }
 }
 
-// Nested try: the inner one removes Fail<Go.Error>, the outer Fail<MyError>.
-{ Go } useBoth() -> Result<MyError, Result<Go.Error, Go.Ptr<Os.File>>> {
+// Nested try: the inner one removes one of them, the outer the other.
+Result<MyError, Result<Go.Error, Go.Ptr<Os.File>>> useBoth[Go]() {
   try(() -> try(() -> both("x")))
 }
 
-// Two states: literals default to Int, and a typed binding picks a label.
-{ State<Int>, State<String> } counter() -> Unit {
-  put(1)
-  put("x")
-  Int n = get()
-  String s = get()
-  put(n + 1)
-  put(s ++ "!")
+// The arm's use of the error tells which one it handles.
+String byUse[Go, Fail<MyError>]() {
+  match both("x") {
+    Fail.raise(e) -> abort Go.errorMessage(e),
+    else _file -> "opened"
+  }
 }
 
-runBoth() -> ((Unit, String), Int) {
+// The row tells: the other one may stay, Fail<Go.Error> may not.
+String byRow[Go, Fail<MyError>]() {
+  match both("x") {
+    Fail.raise(_) -> abort "a Go error",
+    else _file -> "opened"
+  }
+}
+
+// Two arms for two effects of one name.
+String twoArms[Go]() {
+  match both("x") {
+    Fail.raise(e) -> abort Go.errorMessage(e),
+    Fail.raise(e) -> abort match e {
+      NotFound(what) -> what,
+      Broken(what) -> what
+    },
+    else _file -> "opened"
+  }
+}
+
+// The second arm says nothing about its type: it gets what is left.
+String byElimination[Go]() {
+  match both("x") {
+    Fail.raise(e) -> abort Go.errorMessage(e),
+    Fail.raise(_) -> abort "mine",
+    else _file -> "opened"
+  }
+}
+
+// Two states: literals default to Int, and a typed binding picks a label.
+counter[State<Int>, State<String>]() {
+  State.update((n) -> n + 1)
+  State.update((s) -> s ++ "x")
+  Int n = State.get()
+  String s = State.get()
+  State.update((old) -> old + n)
+  State.update((old) -> old ++ s)
+}
+
+(((), String), Int) runBoth() {
   runState(0, () -> runState("", () -> counter()))
 }
 
-// A handler whose type arguments nothing fixes takes the innermost match.
-{ Fail<String> } inner() -> Int {
+effect Store<a> {
+  a load(),
+  store(a value)
+}
+
+mixed[Store<Int>, Store<String>]() {
+  Int n = Store.load()
+  Store.store(n + 1)
+  Store.store("x")
+}
+
+// The arms of two effects with several operations, in any order.
+twoStores() {
+  match mixed() {
+    Store.load() -> 1,
+    Store.store(text) -> {
+      String _unused = text
+      ()
+    },
+    Store.store(_) -> (),
+    Store.load() -> ""
+  }
+}
+
+Int inner[Fail<String>]() {
   fail("inner")
 }
 
-{ Fail<String> } catches() -> Int {
+// The handler takes the innermost: the outer Fail<String> stays unused.
+Int catches[Fail<String>]() {
   match inner() {
-    fail(_) -> abort 0,
+    Fail.raise(_) -> abort 0,
     else n -> n
   }
 }
 
 // An integer literal defaults to Int and so reaches Fail<Int>.
-{ Fail<String>, Fail<Int> } code() -> Int {
+Int code[Fail<String>, Fail<Int>]() {
   fail(3)
 }
 -- Bad.kelp --
 // The argument's type is never determined: Fail<String> or Fail<Int>?
-{ Fail<String>, Fail<Int> } pick(Array<Int> xs) -> Int {
+Int pick[Fail<String>, Fail<Int>](Array<Int> xs) {
   fail(arrayGet([], 0))
 }
 
-// The only label the literal could reach is Fail<String>, so the literal
-// would have to be a String.
-{ Fail<String> } wrongArgs() -> Int {
+// A number cannot reach Fail<String>.
+Int wrongArgs[Fail<String>]() {
   fail(42)
+}
+
+Int wrongText[Fail<Int>]() {
+  fail("text")
+}
+
+Int two[Fail<String>, Fail<Int>]() {
+  1
+}
+
+// Either could be handled here, and the other left to the caller.
+Int either[Fail<String>, Fail<Int>]() {
+  match two() {
+    Fail.raise(_) -> abort 0,
+    else n -> n
+  }
+}
+
+// Nothing tells the two arms apart.
+Int twoSilent() {
+  match two() {
+    Fail.raise(_) -> abort 0,
+    Fail.raise(_) -> abort 1,
+    else n -> n
+  }
+}
+
+// Both arms handle Fail<Int>.
+Int same() {
+  match two() {
+    Fail.raise(n) -> abort n + 1,
+    Fail.raise(n) -> abort n + 2,
+    else n -> n
+  }
 }

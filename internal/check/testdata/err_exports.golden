@@ -1,46 +1,61 @@
 == Main.kelp
-Main.kelp:19:8: error[E0218]: the exported type Pair mentions the type Secret, which is not exported
-19 |   Pair(Secret, Secret)
-   |        ^~~~~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Secret
-Main.kelp:19:16: error[E0218]: the exported type Pair mentions the type Secret, which is not exported
-19 |   Pair(Secret, Secret)
-   |                ^~~~~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Secret
-Main.kelp:22:15: error[E0218]: the exported function reveal mentions the type Secret, which is not exported
-22 | export reveal(Secret s) -> Option<Secret> {
-   |               ^~~~~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Secret
-Main.kelp:22:35: error[E0218]: the exported function reveal mentions the type Secret, which is not exported
-22 | export reveal(Secret s) -> Option<Secret> {
-   |                                   ^~~~~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Secret
-Main.kelp:26:10: error[E0218]: the exported function logIt mentions the effect Log, which is not exported
-26 | export { Log } logIt(String s) -> Unit {
-   |          ^~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Log
-Main.kelp:30:10: error[E0218]: the exported function hideAll mentions the class Hidden, which is not exported
-30 | export { Hidden<a> } hideAll(Array<a> xs) -> Int {
-   |          ^~~~~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Hidden
-Main.kelp:34:8: error[E0218]: the exported constant origin mentions the type Point, which is not exported
-34 | export Point origin = { x = 0, y = 0 }
-   |        ^~~~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Point
-Main.kelp:37:13: error[E0218]: the exported effect Leak mentions the type Point, which is not exported
-37 |   leak() -> Point
-   |             ^~~~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Point
-Main.kelp:40:10: error[E0218]: the exported class Public mentions the class Hidden, which is not exported
-40 | export { Hidden<a> } class Public<a> {
-   |          ^~~~~~
-    note: importers must be able to name every type, effect and class in what they import
-    fix: export Hidden
+Main.kelp:13:11: error[E0218]: the type Pair is visible to other modules but mentions the private type _Secret
+13 | type Pair(_Secret left, Array<_Secret> right)
+   |           ^~~~~~~
+Main.kelp:1:6: note: _Secret is declared here
+    note: rename _Secret without the leading underscore, or make Pair private as _Pair
+Main.kelp:13:31: error[E0218]: the type Pair is visible to other modules but mentions the private type _Secret
+13 | type Pair(_Secret left, Array<_Secret> right)
+   |                               ^~~~~~~
+Main.kelp:1:6: note: _Secret is declared here
+    note: rename _Secret without the leading underscore, or make Pair private as _Pair
+Main.kelp:17:8: error[E0218]: the function reveal is visible to other modules but mentions the private type _Secret
+17 | Option<_Secret> reveal(_Secret s) {
+   |        ^~~~~~~
+Main.kelp:1:6: note: _Secret is declared here
+    note: rename _Secret without the leading underscore, or make reveal private as _reveal
+Main.kelp:17:24: error[E0218]: the function reveal is visible to other modules but mentions the private type _Secret
+17 | Option<_Secret> reveal(_Secret s) {
+   |                        ^~~~~~~
+Main.kelp:1:6: note: _Secret is declared here
+    note: rename _Secret without the leading underscore, or make reveal private as _reveal
+Main.kelp:21:7: error[E0218]: the function logIt is visible to other modules but mentions the private effect _Log
+21 | logIt[_Log](String s) {
+   |       ^~~~
+Main.kelp:5:8: note: _Log is declared here
+    note: rename _Log without the leading underscore, or make logIt private as _logIt
+Main.kelp:25:13: error[E0218]: the function hideAll is visible to other modules but mentions the private class _Hidden
+25 | Int hideAll[_Hidden<a>](Array<a> xs) {
+   |             ^~~~~~~
+Main.kelp:9:7: note: _Hidden is declared here
+    note: rename _Hidden without the leading underscore, or make hideAll private as _hideAll
+Main.kelp:29:1: error[E0218]: the constant origin is visible to other modules but mentions the private type _Secret
+29 | _Secret origin = _Secret(1)
+   | ^~~~~~~
+Main.kelp:1:6: note: _Secret is declared here
+    note: rename _Secret without the leading underscore, or make origin private as _origin
+Main.kelp:32:3: error[E0218]: the effect Leak is visible to other modules but mentions the private type _Secret
+32 |   _Secret leak()
+   |   ^~~~~~~
+Main.kelp:1:6: note: _Secret is declared here
+    note: rename _Secret without the leading underscore, or make Leak private as _Leak
+Main.kelp:35:17: error[E0218]: the class Public is visible to other modules but mentions the private class _Hidden
+35 | class Public<a>[_Hidden<a>] {
+   |                 ^~~~~~~
+Main.kelp:9:7: note: _Hidden is declared here
+    note: rename _Hidden without the leading underscore, or make Public private as _Public
+Main.kelp:39:16: error[E0218]: the type Visible is visible to other modules but mentions the private type _Id
+39 | type Visible = _Id
+   |                ^~~
+Main.kelp:3:6: note: _Id is declared here
+    note: rename _Id without the leading underscore, or make Visible private as _Visible
+Main.kelp:41:14: error[E0218]: the type Reqs is visible to other modules but mentions the private effect _Log
+41 | type Reqs = [_Log]
+   |              ^~~~
+Main.kelp:5:8: note: _Log is declared here
+    note: rename _Log without the leading underscore, or make Reqs private as _Reqs
+Main.kelp:43:10: error[E0218]: the function apply is visible to other modules but mentions the private effect _Log
+43 | apply(fn[_Log]() action) {
+   |          ^~~~
+Main.kelp:5:8: note: _Log is declared here
+    note: rename _Log without the leading underscore, or make apply private as _apply

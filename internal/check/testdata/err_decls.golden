@@ -2,8 +2,20 @@
 (module Lib
   (import Std.Prelude)
   (data Lib.Thing () (Thing #0 Int))
-  (class Lib.Pretty a:Type (supers) (method #0 pretty (a) -> String)))
+  (data Lib.Shade () (Dark #0) (Light #1))
+  (class Lib.Pretty a:Type (supers) (method #0 pretty String fn(a)))
+  (def Lib._hidden : fn() () (lit () ())))
 == Main.kelp
+Main.kelp:1:28: error[E0203]: module Lib does not declare Shads
+1 | import Lib (Pretty, Thing, Shads, Dark)
+  |                            ^~~~~
+    note: did you mean Shade?
+    fix: replace with Shade
+Main.kelp:1:35: error[E0203]: Dark is a variant of the type Shade, and variants are not listed
+1 | import Lib (Pretty, Thing, Shads, Dark)
+  |                                   ^~~~
+    note: a listed type brings its variants
+    fix: list the type
 Main.kelp:2:8: error[E0201]: module Std.Missing is not available
 2 | import Std.Missing
   |        ^~~~~~~~~~~
@@ -11,47 +23,95 @@ Main.kelp:3:1: error[E0215]: import js is reserved for the JavaScript backend, w
 3 | import js "preact" as Preact
   | ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
     note: Kelp modules and Go packages (import go) can be imported
-Main.kelp:14:1: error[E0202]: twice is defined twice
-14 | twice() -> Int {
-   | ^~~~~
-Main.kelp:10:1: note: first definition
-Main.kelp:18:15: error[E0208]: there is already an instance Show<Int>
-18 | instance Show<Int> {
+Main.kelp:13:5: error[E0202]: twice is defined twice
+13 | Int twice() {
+   |     ^~~~~
+Main.kelp:9:5: note: first definition
+Main.kelp:17:15: error[E0208]: there is already an instance Show<Int>
+17 | instance Show<Int> {
    |               ^~~
     note: the other instance is declared in module Std.Prelude
     note: there can be at most one instance per class and type constructor
-Main.kelp:22:17: error[E0207]: orphan instance: Pretty<Int> must be declared in module Lib or in module Std.Prelude
-22 | instance Pretty<Int> {
+Main.kelp:21:17: error[E0207]: orphan instance: Pretty<Int> must be declared in module Lib or in module Std.Prelude
+21 | instance Pretty<Int> {
    |                 ^~~
     note: an instance lives with its class or with its type, so that it is always visible
-Main.kelp:26:15: error[E0216]: instances cannot be declared for the record type { Int x, Int y }
-26 | instance Show<Point> {
-   |               ^~~~~
-    note: record types are structural; wrap the record in a variant, as in `type User { User(String id, String name) }`
-Main.kelp:34:15: error[E0309]: the instance Show<Box> lacks the method show
-34 | instance Show<Box> {
+Main.kelp:25:15: error[E0216]: instances cannot be declared for the record type (Int left, Int right)
+25 | instance Show<Pair> {
+   |               ^~~~
+    note: anonymous records are structural; declare a type for it, as in `type User(String id, String name)`
+Main.kelp:31:15: error[E0309]: the instance Show<Box> lacks the method show
+31 | instance Show<Box> {
    |               ^~~
-    note: show: (a) -> String
-Main.kelp:35:3: error[E0313]: the class Show has no method shw
-35 |   shw(value) { "box" }
+    note: show: String fn(a)
+Main.kelp:32:3: error[E0313]: the class Show has no method shw
+32 |   shw(value) { "box" }
    |   ^~~
     note: did you mean show?
     fix: replace with show
-Main.kelp:38:3: error[E0200]: unknown type Users
-38 | { Users } instance Eq<Box> {
-   |   ^~~~~
-Main.kelp:42:3: error[E0213]: Point is a type; requirements name effects, classes and a row variable
-42 | { Point } usesRecord() -> Int {
-   |   ^~~~~
-Main.kelp:46:6: error[E0217]: a requirement list can name at most one row variable
-46 | { e, f } twoRows() -> Int {
-   |      ^
-Main.kelp:46:3: note: the first row variable
+Main.kelp:35:17: error[E0217]: the requirements of an instance are its context: class constraints only
+35 | instance Eq<Box>[Go] {
+   |                 ^~~~
+Main.kelp:39:14: error[E0213]: Point is a type; requirements name effects, classes, requirement aliases and a row variable
+39 | Int usesType[Point]() {
+   |              ^~~~~
+Main.kelp:43:16: error[E0217]: a requirement list can name at most one row variable
+43 | Int twoRows[e, f]() {
+   |                ^
+Main.kelp:43:13: note: the first row variable
     note: a row has a single tail; use one variable for all of it
-Main.kelp:50:1: error[E0205]: native has no body
-50 | native(Int x) -> Int
-   | ^~~~~~
+Main.kelp:47:5: error[E0205]: native has no body
+47 | Int native(Int x)
+   |     ^~~~~~
     note: only the standard library may declare natives (declarations without a body)
-Main.kelp:52:3: error[E0303]: the class constraint Show takes one type argument, as in Show<a>
-52 | { Show } bareClass(Int x) -> Int {
-   |   ^~~~
+Main.kelp:49:15: error[E0303]: the class constraint Show takes one type argument, as in Show<a>
+49 | Int bareClass[Show](Int x) {
+   |               ^~~~
+Main.kelp:53:25: error[E0311]: the field a appears twice in Doubled
+53 | type Doubled(Int a, Int a)
+   |                         ^
+Main.kelp:53:18: note: first occurrence
+Main.kelp:55:37: error[E0311]: two fields of Outside have the external name "x"
+55 | type Outside(Int a as "x", Int b as "x")
+   |                                     ^~~
+Main.kelp:55:23: note: the other field
+    note: a field without an external name uses its own name
+Main.kelp:57:28: error[E0311]: two fields of Clash have the external name "a"
+57 | type Clash(Int a, Int b as "a")
+   |                            ^~~
+Main.kelp:57:16: note: the other field
+    note: a field without an external name uses its own name
+Main.kelp:59:14: error[E0202]: Box is defined twice
+59 | type Other = Box | Point
+   |              ^~~
+Main.kelp:29:6: note: first definition
+Main.kelp:59:20: error[E0202]: Point is defined twice
+59 | type Other = Box | Point
+   |                    ^~~~~
+Main.kelp:5:6: note: first definition
+Main.kelp:63:3: error[E0202]: the operation go is declared twice
+63 |   go()
+   |   ^~
+Main.kelp:62:3: note: first declaration
+Main.kelp:66:1: error[E0200]: unknown type Int64
+66 | Int64 old = 1
+   | ^~~~~
+    note: Int is the 64-bit integer type
+    fix: write Int
+Main.kelp:68:1: error[E0221]: the type Char is part of the language but not built yet
+68 | Char letter = 1
+   | ^~~~
+Main.kelp:71:7: error[E0203]: _hidden is private to the module Lib
+71 |   Lib._hidden()
+   |       ^~~~~~~
+    note: a top-level name that begins with _ is visible only in the module that declares it
+Main.kelp:74:17: error[E0200]: unknown type variable r
+74 | type App = [Go, r]
+   |                 ^
+Main.kelp:76:16: error[E0217]: a requirement alias holds effects only, not a row variable
+76 | type Open<r> = [Go, r]
+   |                ^~~~~~~
+Main.kelp:78:18: error[E0217]: a class constraint cannot appear in a function type's requirements
+78 | type Shown<a> = [Show<a>]
+   |                  ^~~~~~~
+    note: put Show<a> in the requirements of a function, class or instance

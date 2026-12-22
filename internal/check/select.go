@@ -2,19 +2,63 @@ package check
 
 import (
 	"kelp/internal/core"
-	"kelp/internal/diag"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
 )
 
-// A selection x.f means a record field or a Go field or method, depending
-// on the type of x. When that type is not known yet where the selection is
-// written (a lambda parameter typed by a later use, a binding typed by a
-// later call), the choice is deferred: the selection gets a fresh result
-// type and is resolved once the body is checked, in source order and
-// repeatedly while resolving one selection reveals the receiver of another
-// (SPEC.md section 12, "Checker changes"). A receiver that stays unknown is
-// a record, the only reading that needs nothing more.
+// A selection x.f means a field of a product or a Go field or method,
+// depending on the type of x. When that type is not known yet where the
+// selection is written (a lambda parameter typed by a later use, a binding
+// typed by a later call), the choice is deferred: the selection gets a fresh
+// result type and is resolved once the body is checked. "...value" in a
+// product and "..." in a pattern wait for a type in the same way. Deferrals
+// are resolved in source order and repeatedly, while resolving one reveals
+// the type another waits for; one whose type stays unknown is an error.
+
+// deferral is a decision that waits for a type.
+type deferral struct {
+	t       types.Type
+	unknown func() bool
+	resolve func()
+}
+
+// whenKnown runs f once t is not a bare unknown: at once, or at the end of
+// the body.
+func (b *body) whenKnown(t types.Type, f func()) {
+	if !isMetaType(t) {
+		f()
+		return
+	}
+	b.deferred = append(b.deferred, &deferral{t: t, unknown: func() bool { return isMetaType(t) }, resolve: f})
+}
+
+// settleDeferred resolves the deferred decisions of a body.
+func (c *checker) settleDeferred(b *body) {
+	next := func(force bool) bool {
+		for i, d := range b.deferred {
+			if d == nil {
+				continue
+			}
+			if d.unknown() {
+				if !force {
+					continue
+				}
+				// A type known only as the type of integer literals takes the
+				// literals' default, so the message can name it.
+				if m, ok := types.Resolve(d.t).(*types.Meta); ok && c.isLiteralType(m) {
+					m.Ref = types.Int
+				}
+			}
+			b.deferred[i] = nil
+			d.resolve()
+			return true
+		}
+		return false
+	}
+	for next(false) || next(true) {
+	}
+	b.deferred = nil
+}
 
 // deferredSel is a selection, possibly called, whose receiver type was not
 // known when it was checked.
@@ -31,7 +75,7 @@ type deferredSel struct {
 }
 
 // selectorUnknown reports whether the type of a selection's receiver is
-// still too unknown to choose between a record field and a Go selector.
+// still too unknown to choose between a field and a Go selector.
 func (c *checker) selectorUnknown(rt types.Type) bool {
 	z := types.Zonk(rt)
 	if isGoOpaque(z) {
@@ -48,7 +92,7 @@ func (c *checker) deferSelect(x *ctx, sel *syntax.Select, call *syntax.Call, rec
 	if call != nil {
 		span = call.Span()
 		for _, a := range call.Args {
-			ce, t := c.infer(x, a)
+			ce, t := c.infer(x, a.Value)
 			d.args = append(d.args, ce)
 			d.argTypes = append(d.argTypes, t)
 		}
@@ -56,38 +100,8 @@ func (c *checker) deferSelect(x *ctx, sel *syntax.Select, call *syntax.Call, rec
 	// The placeholder keeps the receiver and arguments in the tree; the
 	// resolution replaces it (finishExpr follows c.replaced).
 	d.place = &core.Select{Info: core.Info{Span: span, Type: d.result}, Record: recv, Label: sel.Name}
-	x.b.deferred = append(x.b.deferred, d)
+	x.b.deferred = append(x.b.deferred, &deferral{t: rt, unknown: func() bool { return c.selectorUnknown(rt) }, resolve: func() { c.resolveSelect(d) }})
 	return d.place, d.result
-}
-
-// settleSelects resolves the deferred selections of a body.
-func (c *checker) settleSelects(b *body) {
-	for progress := true; progress; {
-		progress = false
-		for i := 0; i < len(b.deferred); i++ {
-			d := b.deferred[i]
-			if d == nil || c.selectorUnknown(d.rt) {
-				continue
-			}
-			c.resolveSelect(d)
-			b.deferred[i] = nil
-			progress = true
-		}
-	}
-	for i, d := range b.deferred {
-		if d == nil {
-			continue
-		}
-		// A receiver known only as the type of integer literals takes the
-		// literals' default, so the diagnostic names Int rather than a
-		// missing Num instance for a record.
-		if m, ok := types.Resolve(d.rt).(*types.Meta); ok && c.isLiteralType(m) {
-			m.Ref = types.Int
-		}
-		c.resolveSelect(d)
-		b.deferred[i] = nil
-	}
-	b.deferred = nil
 }
 
 func (c *checker) resolveSelect(d *deferredSel) {
@@ -97,7 +111,7 @@ func (c *checker) resolveSelect(d *deferredSel) {
 	if gt, ok := c.goTypeOfValue(d.rt); ok {
 		out, t = c.resolveGo(x, d, gt)
 	} else {
-		fc, ft := c.recordSelect(x, d.sel, d.recv, d.rt)
+		fc, ft := c.fieldSelect(x, d.sel, d.recv, d.rt)
 		out, t = fc, ft
 		if d.call != nil {
 			out, t = c.applyTyped(x, d, fc, ft)
@@ -143,7 +157,7 @@ func (c *checker) resolveGo(x *ctx, d *deferredSel, gt types.GoType) (core.Expr,
 		if i < n {
 			gv = &fn.Params[i]
 		}
-		c.goArgTyped(x, e.Args[i].Span(), d.argTypes[i], gv)
+		d.args[i] = c.goArgTyped(x, e.Args[i].Value, d.args[i], d.argTypes[i], gv)
 	}
 	c.effects(x, e.Span(), c.goRow(fn))
 	res := goResult(fn)
@@ -163,55 +177,10 @@ func (c *checker) applyTyped(x *ctx, d *deferredSel, fnCore core.Expr, ft types.
 		return errExpr(e.Span()), f.Result
 	}
 	for i, a := range e.Args {
-		c.unify(a.Span(), f.Params[i], d.argTypes[i])
+		d.args[i] = c.fits(x, a.Value, d.args[i], f.Params[i], d.argTypes[i])
 	}
 	c.effects(x, e.Span(), f.Effects)
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: d.args}, f.Result
-}
-
-// goArgTyped checks an already inferred argument of a Go call against its
-// parameter plan (the counterpart of goArg for deferred calls).
-func (c *checker) goArgTyped(x *ctx, span diag.Span, t types.Type, gv *types.GoValue) {
-	z := types.Zonk(t)
-	if types.ContainsError(z) {
-		return
-	}
-	switch {
-	case gv.Kelp == nil:
-		if _, isMeta := z.(*types.Meta); isMeta {
-			return
-		}
-		if _, ok := goTypeOf(z); !ok && !types.Equal(z, types.Unit) {
-			c.add(diag.Errorf(codeNotAssignable, span, "a value of type %s cannot be passed to a Go parameter of type any", c.show(z)[0]).
-				WithNote("only primitive values and Go values can be passed as any; convert the value first"))
-		}
-	case gv.Conv == types.ConvWrapKelpFunc:
-		want, ok := gv.Kelp.(*types.Func)
-		if !ok {
-			c.unify(span, gv.Kelp, t)
-			return
-		}
-		f := c.expectFunc(span, t, len(want.Params), "")
-		if f == nil {
-			return
-		}
-		if !c.unify(span, &types.Func{Params: want.Params, Result: want.Result, Effects: f.Effects}, f) {
-			return
-		}
-		if err := c.supply.SubRow(f.Effects, want.Effects); err != nil {
-			if ue, ok := err.(*types.UnifyError); ok && ue.LabelType != nil {
-				c.add(diag.Errorf(CodeUnhandledEffect, span, "a function passed to Go may perform only Go, but this one performs %s",
-					c.show(ue.LabelType)[0]))
-			}
-		}
-	case isGoOpaque(gv.Kelp) && len(types.FreeMetas(z)) == 0 && isGoOpaque(z):
-		if gt, ok := goTypeOf(z); ok && !types.Equal(z, gv.Kelp) && !c.cfg.Go.AssignableTo(gt, gv.Go) {
-			c.add(diag.Errorf(codeNotAssignable, span, "a value of Go type %s cannot be used as %s", gt.String(), gv.Go.String()).
-				WithNote("expected %s, found %s", c.show(gv.Kelp)[0], c.show(z)[0]))
-		}
-	default:
-		c.unify(span, gv.Kelp, t)
-	}
 }
 
 // isLiteralType reports whether m is the type of an integer literal.

@@ -1,12 +1,15 @@
 == Lib.kelp
 (module Lib
   (import Std.Prelude)
-  (def Lib.main : (Int) -> Int exported
+  (def Lib.main : Int fn(Int) exported
     (x#1)
     (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) x#1 (lit Int 1)))
   (foreign-classes Std.Prelude.Num))
 == Main.kelp
-Main.kelp:3:1: error[E0209]: main must be declared as `export { Go } main() -> Unit`, not () -> Unit
-3 | main() -> Unit {
-  | ^~~~
-    note: main is the program's entry point; it may perform Go and nothing else
+(module Main
+  (import Lib)
+  (import Std.Prelude)
+  (def Main.main : fn[Go, Async]() exported
+    ()
+    (block (let _ (call (global Lib.main) (lit Int 1))) (lit () ())))
+  (foreign-effects Std.Prelude.Async Std.Prelude.Go))

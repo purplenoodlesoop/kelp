@@ -1,0 +1,69 @@
+Opaque types and private names outside their module.
+-- Tokens.kelp --
+opaque type Token(String text)
+
+opaque type Session = Open(String) | Closed
+
+Token issue(String text) {
+  Token(text)
+}
+
+String read(Token token) {
+  token.text
+}
+
+Token again(Token token) {
+  Token(...token)
+}
+
+type _Private(Int)
+
+Int _secret = 1
+-- Main.kelp --
+import Tokens (Token)
+
+String use(Token token) {
+  Tokens.read(Tokens.issue("a")) ++ Tokens.read(token)
+}
+-- Bad.kelp --
+import Tokens (Token, Session, _Private)
+
+Token build() {
+  Token(text = "x")
+}
+
+String look(Token token) {
+  token.text
+}
+
+String take(Token token) {
+  Token(text) = token
+  text
+}
+
+(String text) spread(Token token) {
+  (...token)
+}
+
+Bool closed(Session s) {
+  match s {
+    Closed -> True,
+    else -> False
+  }
+}
+
+Session make() {
+  Closed
+}
+
+Array<Session> asFunction() {
+  Functor.map(["a"], Open)
+}
+
+Int secret() {
+  Tokens._secret
+}
+
+Int hidden(Tokens._Private p) {
+  1
+}

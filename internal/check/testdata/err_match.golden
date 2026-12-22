@@ -1,36 +1,50 @@
 == Main.kelp
-Main.kelp:8:3: error[E0450]: this match does not cover every case: Dot is missing
-8 |   match s {
+Main.kelp:4:3: error[E0450]: this match does not cover every case: Rect(...) is missing
+4 |   match s {
   |   ^~~~~~~
-    note: add an arm `Dot -> ...`, or an `else -> ...` arm
-Main.kelp:15:3: error[E0450]: this match does not cover every case: Some(None) is missing
-15 |   match o {
+    note: add an arm `Rect(...) -> ...`, or an `else -> ...` arm
+Main.kelp:11:3: error[E0450]: this match does not cover every case: (Rect(...), Some(False)) is missing
+11 |   match (s, flag) {
+   |   ^~~~~~~~~~~~~~~
+    note: add an arm `(Rect(...), Some(False)) -> ...`, or an `else -> ...` arm
+Main.kelp:22:3: error[E0450]: this match does not cover every case: Entry(value = None, ...) is missing
+22 |   match e {
+   |   ^~~~~~~
+    note: add an arm `Entry(value = None, ...) -> ...`, or an `else -> ...` arm
+Main.kelp:28:3: error[E0450]: this match does not cover every case: Some(None) is missing
+28 |   match o {
    |   ^~~~~~~
     note: add an arm `Some(None) -> ...`, or an `else -> ...` arm
-Main.kelp:22:3: error[E0450]: this match does not cover every case: (True, False) is missing
-22 |   match (a, b) {
+Main.kelp:35:3: error[E0450]: this match does not cover every case: (True, False) is missing
+35 |   match (a, b) {
    |   ^~~~~~~~~~~~
     note: add an arm `(True, False) -> ...`, or an `else -> ...` arm
-Main.kelp:29:3: error[E0450]: this match does not cover every value of type Int
-29 |   match n {
+Main.kelp:42:3: error[E0450]: this match does not cover every value of type Int
+42 |   match n {
    |   ^~~~~~~
     note: add an `else -> ...` arm
-Main.kelp:36:3: error[E0450]: this match does not cover every case: { ok = False } is missing
-36 |   match r {
+Main.kelp:49:3: error[E0450]: this match does not cover every case: (ok = False, ...) is missing
+49 |   match r {
    |   ^~~~~~~
-    note: add an arm `{ ok = False } -> ...`, or an `else -> ...` arm
-Main.kelp:45:5: error[E0453]: this arm is unreachable: the arms before it match every value it matches
-45 |     Some(1) -> 2
+    note: add an arm `(ok = False, ...) -> ...`, or an `else -> ...` arm
+Main.kelp:58:5: error[E0453]: this arm is unreachable: the arms before it match every value it matches
+58 |     Some(1) -> 2
    |     ^~~~~~~~~~~~
     note: remove it, or move it before the arm that covers it
-Main.kelp:50:3: error[E0451]: this binding pattern can fail: it does not match None
-50 |   Some(x) = o
+Main.kelp:63:3: error[E0451]: this binding pattern can fail: it does not match None
+63 |   Some(x) = o
    |   ^~~~~~~
     note: use a match to handle the other cases
-Main.kelp:56:5: error[E0452]: the variant Some has 1 field, but the pattern has 2
-56 |     Some(a, b) -> a,
+Main.kelp:69:5: error[E0452]: the variant Some has 1 field, but the pattern has 2
+69 |     Some(a, b) -> a,
    |     ^~~~~~~~~~
-Main.kelp:62:4: error[E0451]: this parameter pattern can fail: it does not match None
-62 |   (Some(x)) -> x
-   |    ^~~~~~~
+Main.kelp:75:8: error[E0451]: this parameter pattern can fail: it does not match None
+75 |   f = (Some(x)) -> x
+   |        ^~~~~~~
     note: use a match to handle the other cases
+Main.kelp:82:5: error[E0452]: the variant None has no fields: write it without parentheses
+82 |     None(...) -> 0
+   |     ^~~~~~~~~
+Main.kelp:88:5: error[E0452]: the variant Some has 1 field, but the pattern has 0
+88 |     Some -> 1,
+   |     ^~~~

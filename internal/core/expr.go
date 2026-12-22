@@ -364,10 +364,14 @@ type Stmt interface {
 
 // Let binds an irrefutable pattern: a source binding "x = e",
 // "Type x = e" or "(a, b) = e".
+//
+// Rec is set when Value is a Lambda that calls itself: Pat is then a PVar
+// whose variable is in scope in Value.
 type Let struct {
 	Span  diag.Span
 	Pat   Pattern
 	Value Expr
+	Rec   bool
 }
 
 // Do evaluates an expression of type () for its effects.

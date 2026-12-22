@@ -1,0 +1,9 @@
+A wrong entry point. [entry]
+-- Main.kelp --
+effect Log {
+  log(String line)
+}
+
+main[Go, Log]() {
+  Log.log("x")
+}

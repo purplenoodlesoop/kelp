@@ -1,0 +1,104 @@
+Harder cases of handlers, rows and names.
+-- Main.kelp --
+effect Log {
+  log(String line)
+}
+
+Int two[Fail<String>, Fail<Int>]() {
+  1
+}
+
+Int one[Fail<Int>]() {
+  1
+}
+
+// Nested matches: each takes one of the two effects.
+Int nested() {
+  match (match two() {
+    Fail.raise(text) -> abort arrayLength([text ++ ""]),
+    else n -> n
+  }) {
+    Fail.raise(code) -> abort code + 1,
+    else n -> n
+  }
+}
+
+// Inside a lambda whose row is still open.
+Result<Int, Int> inLambda() {
+  try(() -> match two() {
+    Fail.raise(text) -> abort arrayLength([text ++ ""])
+  })
+}
+
+// The first call raises the effect the arm does not handle.
+Int laterCall[Fail<Int>]() {
+  match one() + two() {
+    Fail.raise(_) -> abort 0,
+    else n -> n
+  }
+}
+
+// An arm's own effects belong to the function around the match.
+Int armEffects[Log, Fail<String>]() {
+  match one() {
+    Fail.raise(code) -> {
+      Log.log("failed")
+      abort fail(Show.show(code))
+    }
+  }
+}
+
+type Runner<r>(Int fn[r]() run)
+
+type App = [Log, Fail<String>]
+
+// A requirement alias as a type argument.
+Runner<App> runner() {
+  Runner(run = () -> {
+    Log.log("x")
+    fail("y")
+  })
+}
+
+Int useRunner[App](Runner<App> r) {
+  run = r.run
+  run()
+}
+
+// A recursive local function that handles effects.
+Int countdown(Int n) {
+  step = (Int k) -> if k == 0 {
+    0
+  } else {
+    match one() {
+      Fail.raise(_) -> abort 0,
+      else _x -> step(k - 1)
+    }
+  }
+  step(n)
+}
+-- Bad.kelp --
+Int two[Fail<String>, Fail<Int>]() {
+  1
+}
+
+// Whichever the arm took, the other one is left over.
+Int leftOver() {
+  match two() {
+    Fail.raise(_) -> abort 0,
+    else n -> n
+  }
+}
+
+// The arm needs a number, and there is no such effect.
+Int noFit() {
+  match fail("x") {
+    Fail.raise(code) -> abort code + 1,
+    else n -> n
+  }
+}
+
+Int escapes() {
+  f = () -> fail("x")
+  f()
+}

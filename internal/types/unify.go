@@ -484,7 +484,7 @@ func sameEffect(a, b Type) bool {
 func pickLabel(l Type, bs []Type, used []bool) (j int, ambiguous bool) {
 	j = -1
 	for k, m := range bs {
-		if used[k] || !sameEffect(l, m) || !compatible(l, m) {
+		if used[k] || !sameEffect(l, m) || !Compatible(l, m) {
 			continue
 		}
 		if j < 0 {
@@ -499,10 +499,10 @@ func pickLabel(l Type, bs []Type, used []bool) (j int, ambiguous bool) {
 	return j, false
 }
 
-// compatible reports whether a and b could be made equal, treating
+// Compatible reports whether a and b could be made equal, treating
 // unsolved metas (and ErrorType) as matching anything. It solves nothing
 // and does not check that a meta is used consistently.
-func compatible(a, b Type) bool {
+func Compatible(a, b Type) bool {
 	a, b = Resolve(a), Resolve(b)
 	if a == b || isMeta(a) || isMeta(b) || IsError(a) || IsError(b) {
 		return true
@@ -513,7 +513,7 @@ func compatible(a, b Type) bool {
 		return ok && a.Name == b.Name
 	case *App:
 		b, ok := b.(*App)
-		return ok && compatible(a.Fun, b.Fun) && compatible(a.Arg, b.Arg)
+		return ok && Compatible(a.Fun, b.Fun) && Compatible(a.Arg, b.Arg)
 	case *Var:
 		return false
 	case *Func:
@@ -522,18 +522,18 @@ func compatible(a, b Type) bool {
 			return false
 		}
 		for i := range a.Params {
-			if !compatible(a.Params[i], b.Params[i]) {
+			if !Compatible(a.Params[i], b.Params[i]) {
 				return false
 			}
 		}
-		return compatible(a.Result, b.Result)
+		return Compatible(a.Result, b.Result)
 	case *Tuple:
 		b, ok := b.(*Tuple)
 		if !ok || len(a.Elems) != len(b.Elems) {
 			return false
 		}
 		for i := range a.Elems {
-			if !compatible(a.Elems[i], b.Elems[i]) {
+			if !Compatible(a.Elems[i], b.Elems[i]) {
 				return false
 			}
 		}
@@ -545,7 +545,7 @@ func compatible(a, b Type) bool {
 		}
 		for _, f := range a.Fields {
 			g, ok := findField(b.Fields, f.Label)
-			if !ok || !compatible(f.Type, g.Type) {
+			if !ok || !Compatible(f.Type, g.Type) {
 				return false
 			}
 		}

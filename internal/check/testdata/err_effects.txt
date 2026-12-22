@@ -1,74 +1,109 @@
 Effect errors: an effect not handled, effects in constants, incomplete
-handlers, abort outside an operation arm, tests and main.
+handlers, abort outside an operation arm, tests.
 -- Main.kelp --
 effect Users {
-  find(String id) -> Option<String>,
-  save(String user) -> Unit
+  Option<String> find(String id),
+  save(String user)
 }
 
-{ Users } lookup(String id) -> String {
-  match find(id) {
+String lookup[Users](String id) {
+  match Users.find(id) {
     Some(u) -> u,
     None -> fail("missing")
   }
 }
 
-pure(String id) -> Option<String> {
-  find(id)
+Option<String> pure(String id) {
+  Users.find(id)
 }
 
-{} explicitlyPure(String id) -> Option<String> {
-  find(id)
-}
+Option<String> constant = Users.find("x")
 
-Option<String> constant = find("x")
-
-incomplete() -> Int {
+Int incomplete() {
   match lookup("1") {
-    find(id) -> None,
+    Users.find(id) -> None,
     else -> 1
   }
 }
 
-aborting() -> Int {
+Int aborting() {
   abort 1
 }
 
-notAnOp() -> Int {
+Int notAnOp() {
   match 1 {
-    nothing(x) -> 1
+    Users.nothing(x) -> 1
   }
 }
 
-{ Test, Users } badTest() -> Unit {
-  _ = find("x")
+Int notAnEffect() {
+  match 1 {
+    Show.show(x) -> ""
+  }
+}
+
+badTest[Test, Users]() {
+  _ = Users.find("x")
   ()
 }
 
-{ Test } badResult() -> Int {
+Int badResult[Test]() {
   1
 }
 
-main() -> Unit {
-  ()
+asyncTest[Test, Async, Go]() {
+  Test.assert(True)
 }
 
-callback({ Users } (String) -> Unit f) -> Unit {
+callback[Users](fn[Users](String) f) {
   f("x")
 }
 
-{ Users } callsCallback() -> Unit {
-  callback((s) -> save(s))
+callsCallback[Users]() {
+  callback((s) -> Users.save(s))
   callback((s) -> fail(s))
 }
 
-applyPure(Int x, {} (Int) -> Int fn) -> Int {
-  fn(x)
+// Without brackets a function type is pure, also as a parameter.
+Int applyPure(Int x, Int fn(Int) change) {
+  change(x)
 }
 
-{ Users } usesPure() -> Int {
+Int usesPure[Users]() {
   applyPure(1, (x) -> {
-    save("inside")
+    Users.save("inside")
     x
   })
+}
+
+Int twiceHandled() {
+  match lookup("1") {
+    Users.find(_) -> None,
+    Users.save(_) -> (),
+    Users.save(_) -> (),
+    else -> 1
+  }
+}
+
+// An arm for an operation that returns any type must abort.
+Result<String, Int> mustAbort() {
+  match fail("x") {
+    Fail.raise(e) -> Err(e),
+    else n -> Ok(n)
+  }
+}
+
+Int failsAgain[Fail<Int>]() {
+  match fail("x") {
+    Fail.raise(_) -> fail(1),
+    else n -> n
+  }
+}
+
+Int bare(String id) {
+  find(id)
+}
+
+Int noSuchOperation[Users]() {
+  Users.fnd("1")
 }

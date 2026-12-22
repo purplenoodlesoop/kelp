@@ -168,9 +168,9 @@ func (s *solver) noInstance(k types.Constraint, t types.Type, top types.Constrai
 		d = d.WithNote("required by %s<%s>", c.qualify(top.Class), shown[1])
 	}
 	if _, isVar := types.Resolve(t).(*types.Var); isVar {
-		d = d.WithNote("add %s<%s> to the requirements of the declaration, as in { %s<%s> }", c.qualify(k.Class), shown[0], c.qualify(k.Class), shown[0])
+		d = d.WithNote("add %s<%s> to the requirements of the declaration, as in [%s<%s>]", c.qualify(k.Class), shown[0], c.qualify(k.Class), shown[0])
 	} else if s.literal && k.Class == types.NumClass {
-		d = d.WithNote("an integer literal needs a type with an instance of %s: Int, Int64, Float or another number type", c.qualify(k.Class))
+		d = d.WithNote("an integer literal needs a type with an instance of %s: Int, Int32, Float or another number type", c.qualify(k.Class))
 	} else if op := operatorOf(k.Class); op != "" {
 		d = d.WithNote("the operator %s needs an instance of %s", op, c.qualify(k.Class))
 	}
@@ -180,7 +180,9 @@ func (s *solver) noInstance(k types.Constraint, t types.Type, top types.Constrai
 func operatorOf(class types.QName) string {
 	switch class {
 	case types.NumClass:
-		return "+ - * / %"
+		return "+ - * /"
+	case types.IntegralClass:
+		return "%"
 	case types.EqClass:
 		return "== !="
 	case types.OrdClass:
@@ -192,9 +194,9 @@ func operatorOf(class types.QName) string {
 }
 
 // defaultable are the classes whose ambiguous variables default to Int
-// when Num is among them.
+// when Num (or Integral, a kind of Num) is among them.
 var defaultable = map[types.QName]bool{
-	types.NumClass: true, types.EqClass: true, types.OrdClass: true, types.ShowClass: true,
+	types.NumClass: true, types.IntegralClass: true, types.EqClass: true, types.OrdClass: true, types.ShowClass: true,
 }
 
 // solveWanted solves a body's constraints. generalizable says which metas
@@ -235,7 +237,7 @@ func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*type
 			if _, isMeta := types.Resolve(k.Type).(*types.Meta); !isMeta {
 				ok = false
 			}
-			if k.Class == types.NumClass {
+			if k.Class == types.NumClass || k.Class == types.IntegralClass {
 				hasNum = true
 			}
 			if !defaultable[k.Class] {
