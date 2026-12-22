@@ -1,0 +1,19 @@
+// Std.Json on an array of records.
+
+import Std.Json (JsonError)
+
+type Item(String name, Int quantity, Float price)
+
+type User(String id, String name, Option<String> email, Array<Item> items)
+
+Array<User> decode(String text) {
+  Result<JsonError, Array<User>> result = try(() -> Json.decode(text))
+  match result {
+    Ok(users) -> users,
+    Err(_) -> []
+  }
+}
+
+String encode(Array<User> users) {
+  Json.encode(users)
+}

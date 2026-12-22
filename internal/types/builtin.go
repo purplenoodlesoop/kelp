@@ -152,14 +152,18 @@ const (
 
 // Prelude classes the compiler refers to by name.
 var (
-	EqClass       = prelude("Eq")
-	OrdClass      = prelude("Ord")
-	ShowClass     = prelude("Show")
-	BitsClass     = QName{Module: "Std.Bits", Name: "Bits"}
-	HashClass     = prelude("Hash")
-	NumClass      = prelude("Num")
-	IntegralClass = prelude("Integral")
-	AppendClass   = prelude("Append")
+	EqClass        = prelude("Eq")
+	OrdClass       = prelude("Ord")
+	ShowClass      = prelude("Show")
+	BitsClass      = QName{Module: "Std.Bits", Name: "Bits"}
+	ToJSONClass    = QName{Module: "Std.Json", Name: "ToJson"}
+	FromJSONClass  = QName{Module: "Std.Json", Name: "FromJson"}
+	JSONKeyClass   = QName{Module: "Std.Json", Name: "JsonKey"}
+	ArbitraryClass = QName{Module: "Std.Test", Name: "Arbitrary"}
+	HashClass      = prelude("Hash")
+	NumClass       = prelude("Num")
+	IntegralClass  = prelude("Integral")
+	AppendClass    = prelude("Append")
 	// FractionalClass is for the types of float literals.
 	FractionalClass = prelude("Fractional")
 	BoundedClass    = prelude("Bounded")
