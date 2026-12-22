@@ -39,7 +39,8 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
   changes), `Lib.WireGuard`, `Lib.Firewall`. The rules of the last are
   `Lib.PacketRules`, which decides about a packet on any system.
 - Other programs of the machine: `Lib.DBus` (the system bus of Linux),
-  `Lib.LocalSocket` (bytes over a Unix socket, with who calls).
+  `Lib.LocalSocket` (bytes over a Unix socket, with who calls),
+  `Lib.Udp` (a question and its answer in datagrams).
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
   `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`

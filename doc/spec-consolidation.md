@@ -1159,6 +1159,16 @@ another package keeps unnamed as a type argument, and writing the type of an
 unnamed struct with tags. The errors are E0513 and E0516; what it would take is
 in doc/decisions-goimport.md.
 
+## Small additions to the library, 2026-12-23
+
+Found by counting what std, lib and island wrote by hand, and approved by the owner's coordinator:
+
+1. `orRaise(result)` and `toOption(result)` in the prelude. An operation of an effect
+   returns a `Result`, and its callers want a failure or an `Option`.
+2. `Go.sure(reason, action)` for Go code whose error never comes. It crashes with the
+   reason and Go's message.
+3. Each number type converts from every smaller one that always fits, `Float` and
+   `Float32` included where the number stays exact. `Int` had them already.
 ## What island's authors asked of `Lib.Rpc`, 2026-12-23
 
 1. `serve` takes an action, as `Http.serve` does, and serves while it runs. The action

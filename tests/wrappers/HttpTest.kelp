@@ -183,6 +183,32 @@ redirectsAreFollowedOrNot[Test, Go, Async]() {
   Test.assertEqual(Ok(302), asked(0))
 }
 
+// The other host is the same machine under another port.
+credentialsStayWithTheirHost[Test, Go, Async]() {
+  heard = Http.route(Get, "/heard", (call) -> {
+    names = Array.filter(["authorization", "cookie", "x-key", "accept"], (name) ->
+      Map.contains(call.request.headers, name)
+    )
+    text(String.join(names, " "))
+  })
+  to = (String url) -> Http.route(Get, "/go", (_) ->
+    Response(...Http.empty(302), headers = Map.fromArray([("location", url)]))
+  )
+  secrets = Map.fromArray(
+    [("authorization", "Bearer s"), ("cookie", "s=1"), ("x-key", "s"), ("accept", "text/plain")]
+  )
+  asked = (String origin) -> {
+    request = Request(...asking(Get, origin ++ "/go", ""), headers = secrets)
+    Http.run(Http.clientDefaults, () -> textOf(Http.fetch(request)))
+  }
+  result = try(() -> served(Http.defaults, [heard], (other) -> {
+    away = served(Http.defaults, [to(other ++ "/heard")], asked)
+    home = served(Http.defaults, [to("/heard"), heard], asked)
+    (away, home)
+  }))
+  Test.assertEqual(Ok(("accept", "authorization cookie x-key accept")), result)
+}
+
 jsonWithOptions[Test]() {
   snake = JsonOptions(...Json.defaults, naming = Json.snakeCase)
   response = Http.jsonWith(200, (firstName = "Ann"), snake)

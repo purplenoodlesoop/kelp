@@ -147,10 +147,7 @@ checksKeepToTheirLimit[Test]() {
       after = make(run, move)
       Test.assert(Array.length(after.started) <= 2)
       Test.assertEqual(Array.length(after.started), Set.length(Set.fromArray(after.started)))
-      match Monitor.deadline(after.monitor) {
-        Some(moment) -> Test.assert(moment > after.now),
-        None -> ()
-      }
+      Foldable.forEach(Monitor.deadline(after.monitor), (moment) -> Test.assert(moment > after.now))
       after
     })
     ()

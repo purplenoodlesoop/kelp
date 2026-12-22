@@ -1804,3 +1804,9 @@ Main.kelp:19:18: error[E0300]: type mismatch: expected Array<Route<[Log, Sites]>
 19 | Int all = length(routes())
    |                  ^~~~~~~~
     note: Route<[Sites]> allows exactly the effects it names; write Route<[Sites, r]> in the type of routes, and it fits where there are more
+== a state of unknown type
+Main.kelp:2:64: error[E0409]: it is not known which State this reaches: State<Int> or State<Float>
+2 |   ((value, _), outer) = runState(1.5, () -> runState(10, () -> State.get()))
+  |                                                                ^~~~~~~~~~~
+    note: an operation reaches the effect whose type arguments match the call; here they are never determined
+    note: state the type with a binding before the call, for example `Int value = ...`, and pass that value

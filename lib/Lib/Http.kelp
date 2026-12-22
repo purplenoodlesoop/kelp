@@ -215,6 +215,10 @@ type ClientLimits(
   /// Bytes in the body of an answer: 10 MiB. Answers in parts have no such limit.
   Int body,
   /// How many redirects a request follows: 10. With 0 the redirect itself is the answer.
+  ///
+  /// One from `https` to `http` is an error, since anybody on the way could answer. To another host
+  /// go only the headers that say what is sent and what is accepted, so no credentials. The body of
+  /// a 307 or 308 does go there; where that must not be, take 0.
   Int redirects
 )
 
@@ -514,13 +518,47 @@ Go.Ptr<GoHttp.Client> _client[Go](Int redirects) {
   )
   Go.ptr(GoHttp.Client(
     Transport = transport,
-    CheckRedirect = (_, before) -> if redirects <= 0 {
-      fail(GoHttp.ErrUseLastResponse)
-    } else if Go.sliceLength(before) > redirects {
-      fail(Errors.New("more than ${redirects} redirects"))
-    }
+    CheckRedirect = (request, before) -> _follow(redirects, request, before)
   ))
 }
+
+// Fails for a redirect that is not to be followed. `before` has the requests so far, the first of
+// them first.
+_follow[Go, Fail<Go.Error>](
+  Int redirects,
+  Go.Ptr<GoHttp.Request> request,
+  Go.Slice<Go.Ptr<GoHttp.Request>> before
+) {
+  count = Go.sliceLength(before)
+  if redirects <= 0 { fail(GoHttp.ErrUseLastResponse) }
+  if count > redirects { fail(Errors.New("more than ${redirects} redirects")) }
+  match (Go.sliceGet(before, 0), Go.sliceGet(before, count - 1)) {
+    (Some(first), Some(last)) -> {
+      if last.URL.Scheme == "https" && request.URL.Scheme != "https" {
+        fail(Errors.New("a redirect from https to ${request.URL.Scheme}"))
+      }
+      // Go keeps credentials for a subdomain, and never takes a header of the caller's own away.
+      if request.URL.Host != first.URL.Host {
+        names = Go.mapKeys(Go.underlying(request.Header))
+        Foldable.forEach(names, (name) ->
+          if !Array.contains(_harmless, String.toLower(name)) { request.Header.Del(name) }
+        )
+      }
+    },
+    else -> unreachable("a redirect follows a request")
+  }
+}
+
+Array<String> _harmless = [
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "content-encoding",
+  "content-language",
+  "content-type",
+  "range",
+  "user-agent"
+]
 
 Response _send[Go, Async, Fail<HttpError>](
   Go.Ptr<GoHttp.Client> client,

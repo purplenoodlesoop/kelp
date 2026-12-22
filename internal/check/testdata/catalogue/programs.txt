@@ -2005,3 +2005,9 @@ Int length(Array<Route<[Sites, Log]>> routes) {
 }
 
 Int all = length(routes())
+
+== a state of unknown type
+(Int, Float) f() {
+  ((value, _), outer) = runState(1.5, () -> runState(10, () -> State.get()))
+  (1, outer)
+}
