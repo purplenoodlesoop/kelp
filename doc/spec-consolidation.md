@@ -1005,3 +1005,10 @@ effect `Commands` with one operation. Settled while building it:
 3. A command shows without its input, which may be a secret.
 4. A cancelled program gets SIGTERM, and is killed after 5 seconds.
 5. One that ended well and left another running with its output open has ended well.
+
+## Routes of bytes, 2026-12-22
+
+`Rpc.unaryBytes` and `Rpc.streamingBytes` answer a method with the bytes of its
+messages, for a server that hands them on to the task which owns its state and
+reads them there. `unary` and `streaming` are written with them. A caller that
+speaks JSON is served all the same, so the types of the method are still asked for.
