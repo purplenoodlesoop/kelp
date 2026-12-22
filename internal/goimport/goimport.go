@@ -31,6 +31,9 @@ type Config struct {
 	// packages. Empty means $KELP_GOIMPORT_CACHE, else
 	// <user cache dir>/kelp/goimport; "off" disables the cache.
 	CacheDir string
+	// CacheCgo also caches packages that use cgo. Their types can depend on
+	// C headers, so the caller must know that those do not change.
+	CacheCgo bool
 	// NoCache disables the on-disk cache.
 	NoCache bool
 	// NoPurity disables the purity analysis: no function is pure.

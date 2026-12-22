@@ -31,6 +31,7 @@ Commands:
   emit [--out dir] <Main.kelp>       emit Go without building
   fmt [--check] <file-or-dir>...     rewrite files in the canonical layout;
                                      --check only lists files that would change
+  compile-module <step> ...          compile one module, for build systems
   version                            print the compiler version
   help [command]                     print this help
 
@@ -170,6 +171,9 @@ func dirOr(d string) string {
 }
 
 func mainWith(ctx context.Context, args []string, base *Options) int {
+	if len(args) > 0 && args[0] == "compile-module" {
+		return compileModule(ctx, args[1:], base)
+	}
 	c, err := parseArgs(args, *base)
 	if err != nil {
 		fmt.Fprintf(base.Stderr, "kelp: %v\n\n%s", err, usage)

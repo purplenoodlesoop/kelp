@@ -290,7 +290,7 @@ func (r *Real) validators(root *packages.Package) ([]validator, bool) {
 			}
 			return
 		}
-		if usesCgo(p) {
+		if usesCgo(p) && !r.cfg.CacheCgo {
 			ok = false
 			return
 		}

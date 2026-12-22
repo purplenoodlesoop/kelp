@@ -16,6 +16,7 @@ const (
 	CodeInternal       diag.Code = "E0009" // a compiler phase panicked or broke its contract (a compiler bug)
 	CodeOutsideProject diag.Code = "E0010" // a path on the command line is outside the project root
 	CodeGoCommand      diag.Code = "E0011" // the go command failed for a reason outside the generated code, or is missing
+	CodeReduced        diag.Code = "E0012" // the reduced source given to compile-module is not the module's
 
 	CodeBadInterface diag.Code = "E0600" // an interface file that does not decode
 )

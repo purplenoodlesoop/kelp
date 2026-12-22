@@ -55,8 +55,10 @@ type session struct {
 	goEnv    []string
 	goKey    string
 
-	importerOnce sync.Once
-	importer     goimport.Importer
+	// goImportCache is the importer's cache directory; empty means the user's.
+	goImportCache string
+	importerOnce  sync.Once
+	importer      goimport.Importer
 
 	emitOpt    emit.Options
 	emitKey    string
@@ -332,7 +334,7 @@ func (s *session) goImportPhase() {
 func (s *session) goImporter() goimport.Importer {
 	s.importerOnce.Do(func() {
 		if d := guard("go import", "", "", func() {
-			s.importer = s.fe.NewImporter(goimport.Config{Dir: s.proj.root, Env: s.goEnv})
+			s.importer = s.fe.NewImporter(goimport.Config{Dir: s.proj.root, Env: s.goEnv, CacheDir: s.goImportCache, CacheCgo: s.goImportCache != ""})
 		}); d != nil {
 			s.bug(*d)
 			s.importer = nil
