@@ -65,6 +65,9 @@ type checker struct {
 	recVars map[*core.Var]bool
 
 	reexports []iface.Reexport
+
+	// neverIn caches mentionsNever by type constructor.
+	neverIn map[types.QName]bool
 }
 
 // scope is one set of namespaces: types (declared types, aliases, effects,
@@ -215,6 +218,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		litPats:   map[*core.Lit]litInfo{},
 		replaced:  map[core.Expr]core.Expr{},
 		recVars:   map[*core.Var]bool{},
+		neverIn:   map[types.QName]bool{},
 	}
 	if c.file == "" {
 		c.file = m.Span().File

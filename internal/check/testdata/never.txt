@@ -1,0 +1,126 @@
+A case that would need a value of Never needs no arm.
+-- Lib.kelp --
+opaque type Hidden(Never)
+-- Main.kelp --
+type Broken(Int code, Never never)
+
+type Shape = Dot | Odd(Never) | Line(Int)
+
+type Deep = Deeper(Deep) | End(Never)
+
+Int only(Result<Never, Int> result) {
+  match result {
+    Ok(value) -> value
+  }
+}
+
+Int binding(Result<Never, Int> result) {
+  Ok(value) = result
+  value
+}
+
+Int parameter(Result<Never, Int> result) {
+  f = (Ok(value)) -> value
+  f(result)
+}
+
+Int option(Option<Never> o) {
+  match o {
+    None -> 0
+  }
+}
+
+Int nested(Option<Result<Never, Int>> o) {
+  match o {
+    Some(Ok(value)) -> value,
+    None -> 0
+  }
+}
+
+Int tuple(Option<(Int, Never)> o) {
+  None = o
+  0
+}
+
+Int record(Option<(Int a, Never b)> o) {
+  None = o
+  0
+}
+
+Int declared(Result<Broken, Int> result) {
+  Ok(value) = result
+  value
+}
+
+Int recursive(Result<Deep, Int> result) {
+  Ok(value) = result
+  value
+}
+
+Int variants(Shape shape) {
+  match shape {
+    Dot -> 0,
+    Line(n) -> n
+  }
+}
+
+Int handled(Int fn[Fail<Never>]() action) {
+  Ok(value) = try(action)
+  value
+}
+
+// Never itself: there is nothing to match.
+a absurd(Never n) {
+  match n {}
+}
+
+// An empty array has no elements, and a function may never return.
+Int inhabited(Option<Array<Never>> a, Option<Never fn()> b) {
+  match (a, b) {
+    (Some(_), Some(_)) -> 1,
+    else -> 0
+  }
+}
+-- Bad.kelp --
+import Lib (Hidden)
+
+Int impossible(Result<Never, Int> result) {
+  match result {
+    Ok(value) -> value,
+    Err(_) -> 0
+  }
+}
+
+Int impossibleElse(Result<Never, Int> result) {
+  match result {
+    Ok(value) -> value,
+    else -> 0
+  }
+}
+
+Int stillMissing(Result<Never, Option<Int>> result) {
+  match result {
+    Ok(Some(value)) -> value
+  }
+}
+
+Int stillRefutable(Result<Int, Int> result) {
+  Ok(value) = result
+  value
+}
+
+Int anyType(Result<e, Int> result) {
+  Ok(value) = result
+  value
+}
+
+Int notEmpty(Option<Array<Never>> o) {
+  None = o
+  0
+}
+
+// What an opaque type holds is not known here.
+Int hidden(Option<Hidden> o) {
+  None = o
+  0
+}

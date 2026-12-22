@@ -205,3 +205,25 @@ func TestInstancesOfSiblings(t *testing.T) {
 		t.Errorf("two instances: got %v", ds)
 	}
 }
+
+// TestManyFields: a match on a type with many fields is still checked in
+// full.
+func TestManyFields(t *testing.T) {
+	loadStd()
+	var fields, tests []string
+	for i := range 100 {
+		n := "f" + strings.Repeat("x", i)
+		fields = append(fields, "Bool "+n)
+		tests = append(tests, n+" = _")
+	}
+	tests[99] = strings.Replace(tests[99], "_", "True", 1)
+	src := "type Wide(" + strings.Join(fields, ", ") + ")\n\nInt f(Wide w) {\n  match w {\n    Wide(" + strings.Join(tests, ", ") + ") -> 1\n  }\n}\n"
+	m, ds := syntax.Parse("Main.kelp", []byte(src))
+	if len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	_, ds = Check(&Config{Module: "Main", Deps: copyDeps(stdIface)}, m)
+	if len(ds) != 1 || ds[0].Code != CodeNonExhaustive {
+		t.Errorf("want one %s, got %v", CodeNonExhaustive, ds)
+	}
+}

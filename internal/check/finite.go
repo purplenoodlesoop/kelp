@@ -60,6 +60,7 @@ func (c *checker) reaches(q types.QName, through map[types.QName]bool) bool {
 type finiteness struct {
 	c     *checker
 	busy  map[string]bool // types whose finiteness is being decided
+	never bool            // see empty: Never counts, foreign opaque types do not
 	steps int             // bound for types that grow as they recurse
 }
 
@@ -89,7 +90,13 @@ func (f *finiteness) typ(t types.Type) bool {
 		if !ok {
 			return true
 		}
+		if con.Name == types.Never.Name {
+			return !f.never
+		}
 		d := f.c.dataByQ[con.Name]
+		if d != nil && f.never && f.c.isOpaque(d) {
+			return true
+		}
 		if d == nil || len(d.Ctors) == 0 || len(args) != len(d.Params) {
 			return true
 		}
@@ -118,4 +125,55 @@ func (f *finiteness) typ(t types.Type) bool {
 		return false
 	}
 	return true
+}
+
+// empty reports whether a type has no values because each would need a
+// value of Never: Never itself, a product with such a field, a type whose
+// every variant has one. A type variable and an opaque type of another
+// module are never known to be empty.
+func (c *checker) empty(t types.Type) bool {
+	if t == nil || !c.mentionsNever(t) {
+		return false
+	}
+	f := &finiteness{c: c, busy: map[string]bool{}, steps: 10000, never: true}
+	return !f.typ(t)
+}
+
+// mentionsNever reports whether Never occurs in t or in the fields of a
+// declared type in it. Few types do, so this answers most questions.
+func (c *checker) mentionsNever(t types.Type) bool {
+	found := false
+	seen := map[types.QName]bool{}
+	var visit func(types.Type)
+	visit = func(t types.Type) {
+		eachCon(t, func(con *types.Con) {
+			if con.Name == types.Never.Name {
+				found = true
+			}
+			if found || seen[con.Name] {
+				return
+			}
+			seen[con.Name] = true
+			if known, ok := c.neverIn[con.Name]; ok {
+				found = known
+				return
+			}
+			if d := c.dataByQ[con.Name]; d != nil {
+				for _, ct := range d.Ctors {
+					for _, fd := range ct.Fields {
+						visit(fd)
+					}
+				}
+			}
+		})
+	}
+	eachCon(t, func(con *types.Con) {
+		if found {
+			return
+		}
+		clear(seen)
+		visit(con)
+		c.neverIn[con.Name] = found
+	})
+	return found
 }

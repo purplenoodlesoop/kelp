@@ -24,6 +24,7 @@ specification. `internal/emit` does not compile until it does.
 - `Construct.Args` and `PCtor.Args` are in declaration order, one per field, with `PWild` for fields skipped by `...`. When the source names fields in another order, the `Construct` sits in a `Block` whose `Let`s keep the source's evaluation order.
 - `Let.Rec` marks a bound lambda that calls itself; its variable is in scope in the lambda.
 - A `Lambda` may do nothing but call another function with its own parameters: a function given where one with more requirements is expected. Both function types are exact, so no conversion of function values is left to the emitter, except that a `Global` or `Method` is still typed with its row opened.
+- A `Match` may leave out variants that would need a value of `Never`: `Ok(value)` alone covers a `Result<Never, a>`, and a match on a `Never` has no arms at all. The pattern of a `Let` or a parameter may then be a `PCtor` of a type with several variants. No value reaches the missing case, but the generated Go must still compile without it: end the arms with `rt.Unreachable`, and do not rely on every tag having an arm.
 - `Handle.Effects` may hold several handlers of one effect with different type arguments.
 - The core of a module may mention names of a module it does not import, reached through `export import`: Go imports follow the QNames in core, not `Module.Imports`. Private types appear in `ForeignData` when an opaque type holds them.
 - `Select` and `Update` also work on a type with one variant: `Data` is then its QName, and zero for an anonymous record. An `Update` never changes the type.
@@ -109,6 +110,7 @@ specification. `internal/emit` does not compile until it does.
 - There are no warnings: an unreachable arm is the error E0453. A match with an erroneous pattern skips the coverage analysis, so no follow-up error appears.
 - `abort` inside a lambda, even one written in an operation arm, is E0402; an operation arm inside that lambda may abort its own match.
 - A constant that depends on itself is E0219, naming the cycle. A constant depends on the top-level values its value refers to outside lambdas; a function on everything its body refers to (it may be called during the evaluation).
+- An arm that only a value of `Never` could reach is an unreachable arm (E0453), as is an `else` after every possible case. An opaque type of another module and a type variable are never taken to be empty.
 - Float literals, and integer literals at type Float, are not allowed in patterns (E0454). `Ord<Float>.compare` is a total order with NaN last (native `floatCmp`), while `lt`, `le`, `gt` and `ge` follow IEEE 754 and are false for NaN.
 - `Prelude.name` reaches the prelude when no import uses the qualifier `Prelude`; types print as `Prelude.Name` where a local type hides the prelude one.
 
