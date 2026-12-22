@@ -28,7 +28,8 @@ let
             ln -s ${goModules} vendor
             CGO_ENABLED=0 go build std golang.org/x/...
             CGO_ENABLED=0 go build -trimpath golang.org/x/...
-            CGO_ENABLED=1 go build -race net/http encoding/json testing os/signal
+            CGO_ENABLED=1 go build std
+            CGO_ENABLED=1 go build -race std
             CGO_ENABLED=0 go vet golang.org/x/mod/modfile || true
             rm -f "$GOCACHE/trim.txt" "$GOCACHE/testexpire.txt"
             mv "$GOCACHE" "$out"
