@@ -339,7 +339,16 @@ func (l *lexer) number() {
 	kind := Int
 	var j int
 	var ok bool
-	zeros := 0 // leading zeros (and underscores) of a decimal number
+	// Leading zeros (and underscores) of a decimal number and of its
+	// exponent, which starts at exp.
+	zeros, exp, expZeros := 0, 0, 0
+	leading := func(from, to int) int {
+		n := from
+		for n < to-1 && (at(n) == '0' || at(n) == '_') {
+			n++
+		}
+		return n - from
+	}
 	switch p := at(i + 1); {
 	case l.src[i] == '0' && p == 'x':
 		j, ok = l.digits(i+2, 16)
@@ -349,9 +358,7 @@ func (l *lexer) number() {
 		j, ok = l.digits(i+2, 8)
 	default:
 		j, ok = l.digits(i, 10)
-		for i+zeros < j-1 && (at(i+zeros) == '0' || at(i+zeros) == '_') {
-			zeros++
-		}
+		zeros = leading(i, j)
 		if at(j) == '.' && isDigit(at(j+1)) {
 			kind = Float
 			var ok2 bool
@@ -364,8 +371,10 @@ func (l *lexer) number() {
 				j++
 			}
 			var ok2 bool
-			j, ok2 = l.digits(j+1, 10)
+			exp = j + 1
+			j, ok2 = l.digits(exp, 10)
 			ok = ok && ok2
+			expZeros = leading(exp, j)
 		}
 	}
 	end := j
@@ -380,9 +389,18 @@ func (l *lexer) number() {
 		l.errorsFix(CodeBadNumber, i, j+1, "a float needs a digit after its point: "+l.src[i+zeros:j]+".0", "add a zero", l.src[i+zeros:j]+".0")
 		end = j + 1
 		kind = Float
-	case zeros > 0:
-		l.diags = append(l.diags, diag.Errorf(CodeBadNumber, l.span(i, end), "a decimal number has no leading zero: %s", l.src[i+zeros:end]).
-			WithFix("remove the leading zeros", diag.TextEdit{Span: l.span(i, i+zeros)}))
+	case zeros > 0 || expZeros > 0:
+		var edits []diag.TextEdit
+		if zeros > 0 {
+			edits = append(edits, diag.TextEdit{Span: l.span(i, i+zeros)})
+		}
+		fixed := l.src[i+zeros : end]
+		if expZeros > 0 {
+			edits = append(edits, diag.TextEdit{Span: l.span(exp, exp+expZeros)})
+			fixed = l.src[i+zeros:exp] + l.src[exp+expZeros:end]
+		}
+		l.diags = append(l.diags, diag.Errorf(CodeBadNumber, l.span(i, end), "a decimal number and its exponent have no leading zero: %s", fixed).
+			WithFix("remove the leading zeros", edits...))
 	}
 	l.emit(kind, i, end)
 	l.i = end

@@ -87,7 +87,7 @@ standard library.
 - `;` is reported (E0110) with a fix, then treated as a line break, so `a = 1; a` recovers as two steps.
 - `:` is reported (E0115) and skipped; in the old `name: Type` shape the fix rewrites it as `Type name`, and the parser recovers the field or parameter as if written that way.
 - `=>` is reported (E0123) with a fix and lexed as `->`.
-- A number running into letters (`12abc`, `0X1F`, `1E9`) is one error. `1e+9` is not an exponent. A leading zero in the whole part of a decimal number, integer or float (`007`, `00.5`), is an error with a fix; in an exponent it is accepted (`1e09`). `.5` and `5.` get a fix.
+- A number running into letters (`12abc`, `0X1F`, `1E9`) is one error. `1e+9` is not an exponent. A leading zero in the whole part of a decimal number, integer or float (`007`, `00.5`), or in an exponent (`1e09`), is an error with a fix; `0`, `0.5` and `1e0` are fine. `.5` and `5.` get a fix.
 - Identifiers are ASCII; a non-ASCII letter is E0101 with a message saying so. A leading byte-order mark is skipped and still counts in columns.
 - Newline token spans cover the line break itself (`line:col` to `line+1:1`); comments exclude the line break and any `\r`.
 - A string with interpolation is several tokens, `StrHead`, `StrMid`, `StrTail`, which nest like brackets. The matching `}` is found by a scan before the expression is lexed, so the three are always balanced and an unbalanced bracket inside `${...}` cannot swallow the rest of the string.
