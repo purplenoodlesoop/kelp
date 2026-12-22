@@ -1,0 +1,205 @@
+// `Lib.WireGuard` on interfaces of a real kernel. It needs root.
+
+import Lib.Ip
+import Lib.Key (Key)
+import Lib.Network (Network)
+import Lib.WireGuard (Device, DeviceChange, Peer, PeerChange, PeerSettings, WireGuard, WireGuardError)
+import Lib.X25519 (PrivateKey, PublicKey)
+import Std.Array
+import Std.Task
+import Std.Time
+
+DeviceChange nothing = DeviceChange(privateKey = None, listenPort = None, peers = [])
+
+// Runs the action with new WireGuard interfaces that are up.
+a withInterfaces[Go, Async, r](Array<String> names, a fn[WireGuard, Network, r]() action) {
+  WireGuard.run(() -> Network.run(() -> using(
+    () -> Foldable.forEach(names, (name) -> {
+      sure(Network.addWireGuard(name))
+      sure(Network.bringUp(name))
+    }),
+    (_) -> Foldable.forEach(names, (name) -> sure(Network.remove(name))),
+    (_) -> action()
+  )))
+}
+
+a sure[Show<e>](Result<e, a> result) {
+  match result {
+    Ok(value) -> value,
+    Err(error) -> unreachable("${error}")
+  }
+}
+
+a found(Option<a> value) {
+  match value {
+    Some(there) -> there,
+    None -> unreachable("the test's own text is malformed")
+  }
+}
+
+change[WireGuard](String interface, DeviceChange change) {
+  sure(WireGuard.change(interface, change))
+}
+
+Device read[WireGuard](String interface) {
+  sure(WireGuard.read(interface))
+}
+
+aNewInterfaceIsEmpty[Test, Go, Async]() {
+  device = withInterfaces(["wgt0"], () -> read("wgt0"))
+  Test.assertEqual(None, ownKey(device))
+  Test.assertEqual(0, Array.length(device.peers))
+}
+
+whatIsSetIsRead[Test, Go, Async]() {
+  own = X25519.random()
+  (first, second) = (X25519.publicOf(X25519.random()), X25519.publicOf(X25519.random()))
+  presharedKey = Key.random()
+  settings = PeerSettings(
+    presharedKey = Some(presharedKey),
+    endpoint = Ip.parseEndpoint("192.0.2.1:51820"),
+    allowed = Some([found(Ip.parsePrefix("10.20.0.3/32")), found(Ip.parsePrefix("fd00::/64"))]),
+    keepalive = Some(Time.seconds(25))
+  )
+  device = withInterfaces(["wgt0"], () -> {
+    change(
+      "wgt0",
+      DeviceChange(
+        privateKey = Some(own),
+        listenPort = Some(51999),
+        peers = [
+          SetPeer(publicKey = first, settings),
+          SetPeer(
+            publicKey = second,
+            settings =
+              PeerSettings(...WireGuard.unchanged, endpoint = Ip.parseEndpoint("[2001:db8::1]:7"))
+          )
+        ]
+      )
+    )
+    read("wgt0")
+  })
+  Test.assertEqual(Some(X25519.publicOf(own)), ownKey(device))
+  Test.assertEqual(51999, device.listenPort)
+  peer = peerOf(device, first)
+  Test.assert(peer.presharedKey == Some(presharedKey))
+  Test.assertEqual(settings.endpoint, peer.endpoint)
+  Test.assertEqual(settings.allowed, Some(peer.allowed))
+  Test.assertEqual(settings.keepalive, peer.keepalive)
+  // Something may be sent by now: the keepalive has the kernel ask for a handshake at once.
+  Test.assertEqual((None, 0), (peer.handshake, peer.received))
+  other = peerOf(device, second)
+  Test.assert(other.presharedKey == None)
+  Test.assertEqual(Ip.parseEndpoint("[2001:db8::1]:7"), other.endpoint)
+  Test.assertEqual(([], None), (other.allowed, other.keepalive))
+}
+
+// A private key cannot be shown, so the public one stands for it.
+Option<PublicKey> ownKey(Device device) {
+  Functor.map(device.privateKey, X25519.publicOf)
+}
+
+Peer peerOf(Device device, PublicKey publicKey) {
+  found(Foldable.find(device.peers, (peer) -> peer.publicKey == publicKey))
+}
+
+aChangeLeavesWhatItDoesNotName[Test, Go, Async]() {
+  own = X25519.random()
+  publicKey = X25519.publicOf(X25519.random())
+  allowed = Some([found(Ip.parsePrefix("10.20.0.3/32"))])
+  endpoint = Ip.parseEndpoint("192.0.2.1:51820")
+  set = (PeerSettings settings) -> DeviceChange(...nothing, peers = [SetPeer(publicKey, settings)])
+  (moved, emptied, removed) = withInterfaces(["wgt0"], () -> {
+    change("wgt0", DeviceChange(...nothing, privateKey = Some(own), listenPort = Some(51999)))
+    change("wgt0", set(PeerSettings(...WireGuard.unchanged, allowed)))
+    change("wgt0", set(PeerSettings(...WireGuard.unchanged, endpoint)))
+    moved = read("wgt0")
+    change("wgt0", set(PeerSettings(...WireGuard.unchanged, allowed = Some([]))))
+    emptied = read("wgt0")
+    // The second time it is not there.
+    remove = DeviceChange(...nothing, peers = [RemovePeer(publicKey)])
+    change("wgt0", remove)
+    change("wgt0", remove)
+    (moved, emptied, read("wgt0"))
+  })
+  Test.assertEqual(51999, moved.listenPort)
+  Test.assertEqual(Some(X25519.publicOf(own)), ownKey(moved))
+  Test.assertEqual((allowed, endpoint), {
+    peer = peerOf(moved, publicKey)
+    (Some(peer.allowed), peer.endpoint)
+  })
+  Test.assertEqual(([], endpoint), {
+    peer = peerOf(emptied, publicKey)
+    (peer.allowed, peer.endpoint)
+  })
+  Test.assertEqual(0, Array.length(removed.peers))
+}
+
+aHandshakeIsSeenAndCounted[Test, Go, Async]() {
+  (one, other) = (X25519.random(), X25519.random())
+  presharedKey = Some(Key.random())
+  // Each sends to the other by itself, because of the keepalive.
+  peer = (PrivateKey key, String endpoint) -> SetPeer(
+    publicKey = X25519.publicOf(key),
+    settings = PeerSettings(
+      ...WireGuard.unchanged,
+      presharedKey,
+      endpoint = Ip.parseEndpoint(endpoint),
+      keepalive = Some(Time.seconds(1))
+    )
+  )
+  (first, again) = withInterfaces(["wgt0", "wgt1"], () -> {
+    sure(Network.bringUp("lo"))
+    change(
+      "wgt0",
+      DeviceChange(
+        privateKey = Some(one),
+        listenPort = Some(51998),
+        peers = [peer(other, "127.0.0.1:51999")]
+      )
+    )
+    change(
+      "wgt1",
+      DeviceChange(
+        privateKey = Some(other),
+        listenPort = Some(51999),
+        peers = [peer(one, "127.0.0.1:51998")]
+      )
+    )
+    first = connected("wgt0")
+    // Both sides start anew, with another key.
+    fresh = Key.random()
+    change("wgt0", DeviceChange(...nothing, peers = WireGuard.restarted(first, fresh)))
+    back = connected("wgt1")
+    change("wgt1", DeviceChange(...nothing, peers = WireGuard.restarted(back, fresh)))
+    (first, connected("wgt0"))
+  })
+  Test.assert(first.received > 0 && first.sent > 0)
+  Test.assert(first.handshake < again.handshake)
+  Test.assertEqual(first.endpoint, again.endpoint)
+  Test.assertEqual(first.keepalive, again.keepalive)
+}
+
+// The only peer once there was a handshake. The kernel tells nobody about one, so it is asked.
+Peer connected[WireGuard, Async](String interface) {
+  match read(interface).peers {
+    [peer] if peer.handshake != None && peer.received > 0 -> peer,
+    else -> {
+      Task.sleep(Time.milliseconds(50))
+      connected(interface)
+    }
+  }
+}
+
+anInterfaceThatIsNotThereIsAnError[Test, Go, Async]() {
+  (missing, other) = WireGuard.run(() -> (WireGuard.read("wgt9"), WireGuard.change("lo", nothing)))
+  Test.assertEqual(Some(NoSuchInterface(interface = "wgt9")), errorOf(missing))
+  Test.assertEqual(Some(NoSuchInterface(interface = "lo")), errorOf(other))
+}
+
+Option<e> errorOf(Result<e, a> result) {
+  match result {
+    Ok(_) -> None,
+    Err(error) -> Some(error)
+  }
+}

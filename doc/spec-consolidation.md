@@ -776,6 +776,32 @@ slices that only one call sees and Go variables that nothing changes, and a fact
 can call a struct type read-only. "Tooling" says that `GOOS`, `GOARCH` and
 `CGO_ENABLED` choose the platform, for `kelp check` as well.
 
+## Network libraries, 2026-12-22
+
+`Lib.WireGuard`, `Lib.Network`, `Lib.Firewall` and `Lib.PacketRules` replace their
+drafts. What differs from the drafts:
+
+1. The rules of a packet filter are `Lib.PacketRules`, apart from `Lib.Firewall`,
+   because `google/nftables` compiles only on Linux and apps on other systems
+   evaluate the same rules.
+2. A rule can only drop. A test of a number that the packet does not have holds,
+   so leaving something out never gets a packet through. The library asks the
+   kernel for the fragment offset before a transport header, because Linux 6.18
+   takes the body of a later fragment for one and 7.3 does not.
+3. Rules for incoming packets run at priority -450, before the kernel puts
+   fragments together, so that the kernel is asked about the packets that
+   `PacketRules.drops` is asked about. Rules for outgoing packets run at 0, after
+   the host's address translation, which could otherwise lead a packet past them.
+   A host that tracks connections has by then put together the fragments that a
+   program sends itself, so there the kernel decides on the whole packet.
+4. `PacketRules.drops` reads the packet through a function, since a wrapper shows
+   no `Go.Bytes` and copying each packet is too slow.
+5. `Network.run` requires `Async`, because resolving a name waits. Link-local IPv6
+   addresses are added by `setAddresses` but never removed: the kernel makes some.
+6. A WireGuard peer has its counters, `received` and `sent`.
+
+Their tests run on the kernel of a virtual machine, `nix/netlibs-vm-test.nix`.
+
 ## Protocol Buffers, 2026-12-22
 
 Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
