@@ -60,7 +60,14 @@ Array<Rpc.Route<[]>> talk(Chan<String> left) {
   [
     Rpc.unary(Everything.talkEcho, echo),
     Rpc.streaming(Everything.talkCount, (_, upto, send) -> {
-      if upto.value == 7 {
+      if upto.value == 300 {
+        tellingTheEnd(left, () -> {
+          send(Inner(value = 1))
+          Task.sleep(Time.minutes(5))
+        })
+      } else if upto.value >= 200 {
+        tellingTheEnd(left, () -> late(upto.value, () -> send(Inner(value = 1))))
+      } else if upto.value == 7 {
         tellingTheEnd(left, () -> {
           count(upto.value, send)
           Task.sleep(Time.minutes(5))
@@ -72,6 +79,10 @@ Array<Rpc.Route<[]>> talk(Chan<String> left) {
     }),
     Rpc.unary(Everything.talkFail, (_, asked) -> match asked.value {
       100 -> unreachable("the secret reason"),
+      200 | 201 -> {
+        late(asked.value, () -> ())
+        asked
+      },
       101 -> {
         _ = Chan.send(left, "came")
         tellingTheEnd(left, () -> Task.sleep(Time.minutes(5)))
@@ -118,6 +129,14 @@ tellingTheEnd[Async, r](Chan<String> left, fn[r]() action) {
     },
     (_) -> action()
   )
+}
+
+// Comes to its end only after the caller's 50 ms, and then succeeds, or fails in
+// a way of its own.
+late[Go, Async, Fail<RpcError>](Int32 how, fn[Go, Async, Fail<RpcError>]() send) {
+  Peer.Block(100)
+  if how == 201 { fail(RpcError(status = NotFound, message = "too late")) }
+  send()
 }
 
 // Running it
@@ -207,6 +226,35 @@ callsEndWithTheirCallers[Test, Go, Async]() {
   })
 }
 
+// Of a caller that waits longer than the deadline it stated.
+aServerKeepsTheDeadlineToo[Test, Go, Async]() {
+  beside(
+    Plain(freeEndpoint()),
+    Limits(...Rpc.defaults, connections = 1000),
+    Chan.make(1000),
+    (address) -> {
+      statuses = Task.all(Array.range(0, 200), 100, (n) -> {
+        method = if n % 2 == 0 { "Fail" } else { "Count" }
+        how = if n % 4 < 2 { 200 } else { 201 }
+        sure(() -> Peer.Patient(address, method, how, False))
+      })
+      // 4 is DEADLINE_EXCEEDED.
+      Test.assertEqual([], Array.filter(statuses, (status) -> status != "4"))
+    }
+  )
+}
+
+// Without a deadline too, the end of the caller is the end of the call.
+aServerNoticesThatItsCallerLeft[Test, Go, Async]() {
+  left = Chan.make(100)
+  beside(Plain(freeEndpoint()), Rpc.defaults, left, (address) -> {
+    _ =
+      Task.all(Array.range(0, 50), 50, (_) -> sure(() -> Peer.Patient(address, "Count", 300, True)))
+    ends = Functor.map(Array.range(0, 50), (_) -> Chan.receive(left))
+    Test.assertEqual(Array.repeat(Some("left"), 50), ends)
+  })
+}
+
 connectAndGrpcWebAreAnswered[Test, Go, Async]() {
   plainly((address) -> Foldable.forEach([False, True], (web) ->
     Foldable.forEach([False, True], (http2) -> Foldable.forEach([False, True], (compressed) ->
@@ -275,14 +323,24 @@ aBareGrpcWebRequestIsAnswered[Test, Go, Async]() {
   })
 }
 
-jsonIsRefused[Test, Go, Async]() {
-  plainly((address) -> match Peer.Json(address) {
-    Fail.raise(error) -> abort Test.assertEqual("", Go.errorMessage(error)),
-    else answer -> {
-      (code, text) = answer
-      Test.assertEqual(501, code)
-      Test.assert(String.contains(text, "not JSON"))
-    }
+jsonIsAnsweredInJson[Test, Go, Async]() {
+  plainly((address) -> {
+    json = (String path, String text) -> sure(() -> Peer.Json(address, path, text))
+    Test.assertEqual(
+      (200, "{\"int64\":\"7\",\"string\":\"hi\",\"color\":\"COLOR_RED\",\"byName\":{\"a\":1}}"),
+      json(
+        "Echo",
+        "{\"int64\": 7, \"string\": \"hi\", \"color\": 1, \"by_name\": {\"a\": 1}, \"new\": []}"
+      )
+    )
+    Test.assertEqual((200, "{}"), json("Echo", "{}"))
+    Test.assertEqual(
+      (404, "{\"code\":\"not_found\",\"message\":\"as asked\"}"),
+      json("Fail", "{\"value\": 5}")
+    )
+    (code, answer) = json("Echo", "{\"int64\": \"x\"}")
+    Test.assertEqual((400, True), (code, String.contains(answer, "invalid_argument")))
+    Test.assertEqual("6, not_found: as asked", Peer.ConnectGoJson(address))
   })
 }
 

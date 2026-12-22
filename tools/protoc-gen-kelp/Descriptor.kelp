@@ -53,6 +53,7 @@ type Member(
   /// The full name of the message or enum, with a dot in front.
   String typeName as "6",
   Option<Int32> oneof as "9",
+  String jsonName as "10",
   /// Marked `optional`. Such a field is alone in a `oneof` that is only there for old readers.
   Bool isOptional as "17"
 )
@@ -61,9 +62,18 @@ type Label = NoLabel | Optional | Required | Repeated | OtherLabel(Int32)
 
 type Named(String name as "1")
 
-type Enum(String name as "1", Array<EnumValue> values as "2")
+type Enum(String name as "1", Array<EnumValue> values as "2", Option<EnumOptions> options as "3")
 
-type EnumValue(String name as "1", Int32 number as "2")
+type EnumOptions(
+  /// Two names may have one number.
+  Bool allowsAlias as "2"
+)
+
+type EnumValue(
+  String name as "1",
+  /// Always there: this file is in proto2, where a zero is written too.
+  Option<Int32> number as "2"
+)
 
 type Service(String name as "1", Array<Method> methods as "2")
 
@@ -86,4 +96,8 @@ Array<Member> choicesOf(Message message, Int oneof) {
   Array.filter(message.fields, (field) ->
     !field.isOptional && Functor.map(field.oneof, Int.fromInt32) == Some(oneof)
   )
+}
+
+Int32 numberOf(EnumValue value) {
+  getOr(value.number, 0)
 }

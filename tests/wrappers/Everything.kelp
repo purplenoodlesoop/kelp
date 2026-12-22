@@ -1,6 +1,6 @@
 /// The messages and methods of `everything.proto`, written by protoc-gen-kelp. Do not edit.
 
-import Lib.Protobuf (Value)
+import Lib.Protobuf (Described, ProtoFile, Schema, Value)
 import Lib.Rpc (BidiStreaming, ClientStreaming, Streaming, Unary)
 import Std.Bytes (Bytes)
 import Std.Map (Map)
@@ -95,12 +95,28 @@ type Everything(
   Option<Everything> again as "1000"
 )
 
+instance Described<Everything> {
+  schema() { Schema(name = "everything.v1.Everything", file = protoFile) }
+}
+
 type EverythingInner(String name as "1", Int size as "2", Array<EverythingInner> inners as "3")
+
+instance Described<EverythingInner> {
+  schema() { Schema(name = "everything.v1.Everything.Inner", file = protoFile) }
+}
 
 /// Another message has the name of one inside Everything.
 type Inner(Int32 value as "1")
 
+instance Described<Inner> {
+  schema() { Schema(name = "everything.v1.Inner", file = protoFile) }
+}
+
 type Nothing
+
+instance Described<Nothing> {
+  schema() { Schema(name = "everything.v1.Nothing", file = protoFile) }
+}
 
 /// Says it back.
 Unary<Everything, Everything> talkEcho = Unary(path = "/everything.v1.Talk/Echo")
@@ -118,3 +134,43 @@ BidiStreaming<Inner, Inner> talkDouble = BidiStreaming(path = "/everything.v1.Ta
 
 /// No server has it.
 Unary<Inner, Nothing> talkMissing = Unary(path = "/everything.v1.Talk/Missing")
+
+/// `everything.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    ChBldmVyeXRoaW5nLnByb3RvEg1ldmVyeXRoaW5nLnYxGhJvdGhlci9zaGFyZWQucHJvdG8aDHNoYXJlZC5wcm90byKc
+    EAoKRXZlcnl0aGluZxIUCgVpbnQzMhgBIAEoBVIFaW50MzISFAoFaW50NjQYAiABKANSBWludDY0EhYKBnVpbnQzMhgD
+    IAEoDVIGdWludDMyEhYKBnVpbnQ2NBgEIAEoBFIGdWludDY0EhYKBnNpbnQzMhgFIAEoEVIGc2ludDMyEhYKBnNpbnQ2
+    NBgGIAEoElIGc2ludDY0EhgKB2ZpeGVkMzIYByABKAdSB2ZpeGVkMzISGAoHZml4ZWQ2NBgIIAEoBlIHZml4ZWQ2NBIa
+    CghzZml4ZWQzMhgJIAEoD1IIc2ZpeGVkMzISGgoIc2ZpeGVkNjQYCiABKBBSCHNmaXhlZDY0EhQKBWZsb2F0GAsgASgC
+    UgVmbG9hdBIWCgZkb3VibGUYDCABKAFSBmRvdWJsZRISCgRib29sGA0gASgIUgRib29sEhYKBnN0cmluZxgOIAEoCVIG
+    c3RyaW5nEhQKBWJ5dGVzGA8gASgMUgVieXRlcxI1CgVjb2xvchgQIAEoDjIfLmV2ZXJ5dGhpbmcudjEuRXZlcnl0aGlu
+    Zy5Db2xvclIFY29sb3ISKgoFbGV2ZWwYESABKA4yFC5ldmVyeXRoaW5nLnYxLkxldmVsUgVsZXZlbBI1CgVpbm5lchgS
+    IAEoCzIfLmV2ZXJ5dGhpbmcudjEuRXZlcnl0aGluZy5Jbm5lclIFaW5uZXISJgoGc2hhcmVkGBMgASgLMg4uc2hhcmVk
+    LlNoYXJlZFIGc2hhcmVkEhYKBmludDMycxgUIAMoBVIGaW50MzJzEhgKB3NpbnQ2NHMYFSADKBJSB3NpbnQ2NHMSGgoI
+    Zml4ZWQzMnMYFiADKAdSCGZpeGVkMzJzEhgKB2RvdWJsZXMYFyADKAFSB2RvdWJsZXMSFAoFYm9vbHMYGCADKAhSBWJv
+    b2xzEhgKB3N0cmluZ3MYGSADKAlSB3N0cmluZ3MSHQoKYnl0ZXNfbGlzdBgaIAMoDFIJYnl0ZXNMaXN0EjcKBmNvbG9y
+    cxgbIAMoDjIfLmV2ZXJ5dGhpbmcudjEuRXZlcnl0aGluZy5Db2xvclIGY29sb3JzEjcKBmlubmVycxgcIAMoCzIfLmV2
+    ZXJ5dGhpbmcudjEuRXZlcnl0aGluZy5Jbm5lclIGaW5uZXJzEj4KB2J5X25hbWUYHSADKAsyJS5ldmVyeXRoaW5nLnYx
+    LkV2ZXJ5dGhpbmcuQnlOYW1lRW50cnlSBmJ5TmFtZRJECglieV9udW1iZXIYHiADKAsyJy5ldmVyeXRoaW5nLnYxLkV2
+    ZXJ5dGhpbmcuQnlOdW1iZXJFbnRyeVIIYnlOdW1iZXISRAoJYnlfc2lnbmVkGB8gAygLMicuZXZlcnl0aGluZy52MS5F
+    dmVyeXRoaW5nLkJ5U2lnbmVkRW50cnlSCGJ5U2lnbmVkEj4KB2J5X2Jvb2wYICADKAsyJS5ldmVyeXRoaW5nLnYxLkV2
+    ZXJ5dGhpbmcuQnlCb29sRW50cnlSBmJ5Qm9vbBIgCgltYXliZV9pbnQYISABKAVIAlIIbWF5YmVJbnSIAQESJgoMbWF5
+    YmVfc3RyaW5nGCIgASgJSANSC21heWJlU3RyaW5niAEBEkUKC21heWJlX2NvbG9yGCMgASgOMh8uZXZlcnl0aGluZy52
+    MS5FdmVyeXRoaW5nLkNvbG9ySARSCm1heWJlQ29sb3KIAQESGAoGbnVtYmVyGCQgASgFSABSBm51bWJlchIUCgR0ZXh0
+    GCUgASgJSABSBHRleHQSOwoHbWVzc2FnZRgmIAEoCzIfLmV2ZXJ5dGhpbmcudjEuRXZlcnl0aGluZy5Jbm5lckgAUgdt
+    ZXNzYWdlEjMKA2h1ZRgnIAEoDjIfLmV2ZXJ5dGhpbmcudjEuRXZlcnl0aGluZy5Db2xvckgAUgNodWUSEgoEdHlwZRgo
+    IAEoCVIEdHlwZRIUCgRvbmx5GCkgASgJSAFSBG9ubHkSIwoFb3RoZXIYKiABKAsyDS5vdGhlci5TaGFyZWRSBW90aGVy
+    EjAKBWFnYWluGOgHIAEoCzIZLmV2ZXJ5dGhpbmcudjEuRXZlcnl0aGluZ1IFYWdhaW4aOQoLQnlOYW1lRW50cnkSEAoD
+    a2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKAVSBXZhbHVlOgI4ARpcCg1CeU51bWJlckVudHJ5EhAKA2tleRgBIAEo
+    BVIDa2V5EjUKBXZhbHVlGAIgASgLMh8uZXZlcnl0aGluZy52MS5FdmVyeXRoaW5nLklubmVyUgV2YWx1ZToCOAEaOwoN
+    QnlTaWduZWRFbnRyeRIQCgNrZXkYASABKBJSA2tleRIUCgV2YWx1ZRgCIAEoB1IFdmFsdWU6AjgBGjkKC0J5Qm9vbEVu
+    dHJ5EhAKA2tleRgBIAEoCFIDa2V5EhQKBXZhbHVlGAIgASgJUgV2YWx1ZToCOAEaaAoFSW5uZXISEgoEbmFtZRgBIAEo
+    CVIEbmFtZRISCgRzaXplGAIgASgDUgRzaXplEjcKBmlubmVycxgDIAMoCzIfLmV2ZXJ5dGhpbmcudjEuRXZlcnl0aGlu
+    Zy5Jbm5lclIGaW5uZXJzIj0KBUNvbG9yEhUKEUNPTE9SX1VOU1BFQ0lGSUVEEAASDQoJQ09MT1JfUkVEEAESDgoKQ09M
+    T1JfQkxVRRACQggKBmNob2ljZUIICgZzaW5nbGVCDAoKX21heWJlX2ludEIPCg1fbWF5YmVfc3RyaW5nQg4KDF9tYXli
+    ZV9jb2xvciIdCgVJbm5lchIUCgV2YWx1ZRgBIAEoBVIFdmFsdWUiCQoHTm90aGluZypDCgVMZXZlbBINCglMRVZFTF9M
+    T1cQABIOCgpMRVZFTF9ISUdIEAoSGwoOTEVWRUxfTkVHQVRJVkUQ////////////AWIGcHJvdG8z
+    """,
+  imports = [OtherShared.protoFile, Shared.protoFile]
+)
