@@ -1131,3 +1131,11 @@ Section 9 ("Purity"): `var tag = os.Getenv("TAG")` never changes while a program
 runs, but it differs from run to run, so a Go function that reads it is not pure,
 and neither is reading it from Kelp. The check of a pure test, which runs again only
 when something it uses changed, could have shown the result of another environment.
+
+## Characters that are not seen, 2026-12-23
+
+Section 10 ("Formatter"): `kelp fmt` turned `"\u{a0}"` and `"\u{202e}"` into the
+characters themselves, which nobody reading the source could see. It now writes
+control characters, format characters and all spaces but the ordinary one as escapes,
+as `Show` does. A joiner between two characters that are not ASCII stays, as in an
+emoji made of several.

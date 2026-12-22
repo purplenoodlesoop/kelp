@@ -1443,7 +1443,8 @@ Every command accepts -C <dir>, --timings and --no-cache.
 a decision for the author and diffs contain only real changes. It is
 idempotent, preserves comments, never changes what the code means, and has no
 options. It changes the parse tree in one way only: braces around a single
-expression after `->` or `=` are removed. `--check` exits non-zero and lists the files that would change;
+expression after `->` or `=` are removed. In a text or a character it
+writes what would not be seen, such as a space that does not break, as an escape. `--check` exits non-zero and lists the files that would change;
 `nix flake check` runs it over the standard library and the examples.
 
 ### Dependencies
