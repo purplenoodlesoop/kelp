@@ -37,6 +37,9 @@ func (r *reducer) test(p core.Pattern, v *val, c *ctx) (verdict, *ctx) {
 		return yes, c.with(p.Var, v)
 	case *core.PAs:
 		w, c := r.test(p.Pat, v, c)
+		if v.pipe != nil {
+			return maybe, c // two names for one array
+		}
 		return w, c.with(p.Var, v)
 	case *core.PLit:
 		if p.Lit.Kind == core.LitUnit {
@@ -73,6 +76,14 @@ func (r *reducer) test(p core.Pattern, v *val, c *ctx) (verdict, *ctx) {
 			ps, vs = append(ps, f.Pat), append(vs, r.fieldOf(v, f.Label))
 		}
 		return all(ps, vs)
+	case *core.PArray:
+		if v.con == nil || p.HasRest && p.Rest != nil {
+			return maybe, c
+		}
+		if n := len(v.con.fields); n < len(p.Elems) || n > len(p.Elems) && !p.HasRest {
+			return no, c
+		}
+		return all(p.Elems, v.con.fields[:len(p.Elems)])
 	case *core.POr:
 		for _, a := range p.Alts {
 			if w, n := r.test(a, v, c); w != no {
@@ -159,7 +170,7 @@ func (r *reducer) match(info core.Info, arms []*core.Arm, c *ctx, b *builder, k 
 	joined := make([]*joinArm, len(arms))
 	var joins []*joinArm
 	for i, a := range arms {
-		if reach[i] > 1 && r.size(a.Body) > inlineArm {
+		if reach[i] > 1 && r.size(a.Body) > inlineArm && !r.repeat[a.Body] {
 			joined[i] = r.newJoin(a, c)
 			joins = append(joins, joined[i])
 		}

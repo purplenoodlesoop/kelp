@@ -179,6 +179,9 @@ func RunAll(fs []func()) {
 	}
 }
 
+// RunAllAtOnce is RunAll on a goroutine for each function.
+func RunAllAtOnce(fs []func()) { Each(len(fs), func(i int) { fs[i]() }) }
+
 func SumContext(ctx context.Context, xs []int64) int64 {
 	total := int64(0)
 	for _, x := range xs {

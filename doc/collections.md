@@ -62,7 +62,7 @@ the caller proves that no reference to it is used after the call.
 | Native | For an owned array |
 |---|---|
 | `_set(cells, i, x)` | `cells.SetOwned(i, x)` |
-| `_occupy(slots, slot, hash, position)` | `rt.N_Owned_Map__occupy(...)` |
+| `_occupy(slots, slot, hash, position)` | `rt.N_Std_Map__occupyOwned(...)` |
 | `_remember(cells, compute)` | `compute()`: the full map is given up, so nobody else will ask |
 
 The rules:

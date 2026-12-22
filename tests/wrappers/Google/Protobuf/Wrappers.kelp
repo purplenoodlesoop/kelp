@@ -1,0 +1,152 @@
+/// The messages and methods of `google/protobuf/wrappers.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Lib.Protobuf (Described, ProtoFile, Schema)
+import Std.Bytes (Bytes)
+
+/// Wrapper message for `double`.
+///
+/// The JSON representation for `DoubleValue` is JSON number.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type DoubleValue(
+  /// The double value.
+  Float value as "1"
+)
+
+instance Described<DoubleValue> {
+  schema() { Schema(name = "google.protobuf.DoubleValue", file = protoFile) }
+}
+
+/// Wrapper message for `float`.
+///
+/// The JSON representation for `FloatValue` is JSON number.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type FloatValue(
+  /// The float value.
+  Float32 value as "1"
+)
+
+instance Described<FloatValue> {
+  schema() { Schema(name = "google.protobuf.FloatValue", file = protoFile) }
+}
+
+/// Wrapper message for `int64`.
+///
+/// The JSON representation for `Int64Value` is JSON string.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type Int64Value(
+  /// The int64 value.
+  Int value as "1"
+)
+
+instance Described<Int64Value> {
+  schema() { Schema(name = "google.protobuf.Int64Value", file = protoFile) }
+}
+
+/// Wrapper message for `uint64`.
+///
+/// The JSON representation for `UInt64Value` is JSON string.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type UInt64Value(
+  /// The uint64 value.
+  UInt64 value as "1"
+)
+
+instance Described<UInt64Value> {
+  schema() { Schema(name = "google.protobuf.UInt64Value", file = protoFile) }
+}
+
+/// Wrapper message for `int32`.
+///
+/// The JSON representation for `Int32Value` is JSON number.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type Int32Value(
+  /// The int32 value.
+  Int32 value as "1"
+)
+
+instance Described<Int32Value> {
+  schema() { Schema(name = "google.protobuf.Int32Value", file = protoFile) }
+}
+
+/// Wrapper message for `uint32`.
+///
+/// The JSON representation for `UInt32Value` is JSON number.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type UInt32Value(
+  /// The uint32 value.
+  UInt32 value as "1"
+)
+
+instance Described<UInt32Value> {
+  schema() { Schema(name = "google.protobuf.UInt32Value", file = protoFile) }
+}
+
+/// Wrapper message for `bool`.
+///
+/// The JSON representation for `BoolValue` is JSON `true` and `false`.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type BoolValue(
+  /// The bool value.
+  Bool value as "1"
+)
+
+instance Described<BoolValue> {
+  schema() { Schema(name = "google.protobuf.BoolValue", file = protoFile) }
+}
+
+/// Wrapper message for `string`.
+///
+/// The JSON representation for `StringValue` is JSON string.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type StringValue(
+  /// The string value.
+  String value as "1"
+)
+
+instance Described<StringValue> {
+  schema() { Schema(name = "google.protobuf.StringValue", file = protoFile) }
+}
+
+/// Wrapper message for `bytes`.
+///
+/// The JSON representation for `BytesValue` is JSON string.
+///
+/// Not recommended for use in new APIs, but still useful for legacy APIs and
+/// has no plan to be removed.
+type BytesValue(
+  /// The bytes value.
+  Bytes value as "1"
+)
+
+instance Described<BytesValue> {
+  schema() { Schema(name = "google.protobuf.BytesValue", file = protoFile) }
+}
+
+/// `google/protobuf/wrappers.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    Ch5nb29nbGUvcHJvdG9idWYvd3JhcHBlcnMucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIjCgtEb3VibGVWYWx1ZRIUCgV2
+    YWx1ZRgBIAEoAVIFdmFsdWUiIgoKRmxvYXRWYWx1ZRIUCgV2YWx1ZRgBIAEoAlIFdmFsdWUiIgoKSW50NjRWYWx1ZRIU
+    CgV2YWx1ZRgBIAEoA1IFdmFsdWUiIwoLVUludDY0VmFsdWUSFAoFdmFsdWUYASABKARSBXZhbHVlIiIKCkludDMyVmFs
+    dWUSFAoFdmFsdWUYASABKAVSBXZhbHVlIiMKC1VJbnQzMlZhbHVlEhQKBXZhbHVlGAEgASgNUgV2YWx1ZSIhCglCb29s
+    VmFsdWUSFAoFdmFsdWUYASABKAhSBXZhbHVlIiMKC1N0cmluZ1ZhbHVlEhQKBXZhbHVlGAEgASgJUgV2YWx1ZSIiCgpC
+    eXRlc1ZhbHVlEhQKBXZhbHVlGAEgASgMUgV2YWx1ZWIGcHJvdG8z
+    """,
+  imports = []
+)

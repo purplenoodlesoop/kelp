@@ -2,8 +2,8 @@
 
 Choices made in `internal/emit` and `rt/` that SPEC.md, `architecture.md`,
 `typed-representation.md` and `decisions.md` leave open, with the reason. The
-emitter engineer owns this file. It describes development builds, the only
-ones there are so far.
+emitter engineer owns this file. It describes development builds; what release
+builds change is in "Release builds" and "Release builds and other goroutines".
 
 ## Representation
 
@@ -34,12 +34,12 @@ ones there are so far.
 - `Go` has no handler and appears in no Go type. The handler of `Async` is `*rt.H_Async`, passed like any other.
 - A match whose arms never abort runs its computation in a function called by `rt.Within`, which costs nothing in a program without tasks. Otherwise `rt.Handle` runs it and recovers only when its own `rt.Frame` was aborted to, so every other panic keeps its stack; a panic it has to raise again keeps its location and stack as an `*rt.Crashed`.
 - The result arms run after `rt.Handle` has returned, where the match is written.
-- `State` is a plain variable until its handler crosses to another goroutine (below); then its operations are replaced by ones on an atomic pointer. A release build puts a `State` whose handler is known in a cell of its own, which nothing makes atomic. In a program that can have several goroutines it does so only when the finished program uses the cell in no function value and no handler arm but in the function that made it and in those it is passed to; otherwise the native `State` stays (`internal/opt/cells.go`). The rule looks at the result and not at what the optimizer means to do, so a way to reach a `State` that nobody thought of falls on the safe side.
+- `State` is a plain variable until its handler crosses to another goroutine (below); then its operations are replaced by ones on an atomic pointer. A release build puts a `State` whose handler is known in a cell of its own, which nothing makes atomic. In a program that can have several goroutines it does so only when the finished program uses the cell in no function value and no handler arm but in the function that made it and in those it is passed to; otherwise that one `State` stays the native one (`internal/opt/cells.go`). The rule looks at the result and not at what the optimizer means to do, so a way to reach a `State` that nobody thought of falls on the safe side.
 
 ## Concurrency
 
 - `*rt.H_Async` holds two things: the scope that new tasks go to, and the cancellation of the code that has it. A task is a goroutine that belongs to a scope (`rt/scope.go`), and every scope is a Go context derived from the one around it. Cancellation, an abort, a failed assertion and a crash are panics; a scope keeps the first one of its tasks, waits, and raises it again where the scope was opened.
-- A handler that is used by another goroutine, or in another scope, is rebound first (`rt/share.go`): each handler type has a method `Rebind`, and a context rebinds every handler in it. The copy checks, before each operation, for the cancellation of its user and whether its match has finished, and its arms run over outer handlers that are rebound in turn. So a time limit reaches a Go call in the arm of a handler installed outside it, and a release performs its operations uncancelled, although neither the arm nor the operation says so.
+- A handler that is used by another goroutine, or in another scope, is rebound first: a copy checks, before each operation, for the cancellation of its user and whether its match has finished, and its arms run over outer handlers that are rebound in turn. So a time limit reaches a Go call in the arm of a handler installed outside it, and a release performs its operations uncancelled, although neither the arm nor the operation says so. "Handlers that cross", below, says when that happens.
 - The arms of a handler refer to outer handlers through parameters of a small function that makes the handler, which is how it can be made again.
 - All of this is behind `rt.Tasks`, which is set when `main` or a test requires `Async` or a module passes Go a function that performs effects. In other programs a handler has one unused field.
 - Checks are written where `Async` is in scope: at the start of a function or lambda that requires it and of every round of its loops, before an operation and a Go call, and where a Go call returned an error, which then ends the task instead of failing. A local function that is only called where it is written checks too, without requiring `Async` (`confined.go`).
@@ -50,10 +50,57 @@ ones there are so far.
 - A send that meets a close returns `False` by recovering Go's panic. Go's race detector reports such a pair, so a build with it closes a channel only when the sends under way have left (`rt/chan_race.go`).
 - `Task.timeout` does not put its deadline into the Go context: a Go function could then fail by itself just before the time is up, and the result would be a matter of chance.
 - A function passed to Go that performs effects is called through `rt.FromGo`. One that may fail has a single handler of `Fail<Go.Error>` for all its calls (`rt.CrossFailing`), and the error travels in the panic, so that a call allocates nothing. This is right because a function value takes its handlers from its caller: what a call runs raises to that call. A function that performs none crosses as it is.
-- A context for a new scope or task holds one `Async` handler: the ones it replaces are dropped, so a task that starts its successor does not pass on more each time.
 - Standard input is read in the background. A reader that is cancelled leaves what arrives for the next one.
 - A test that requires `Async` is cancelled when its time is up and has five seconds to clean up before it is abandoned.
 - A package-level `init` sets `rt.Tasks`, so it is decided before `main` runs.
+
+## Release builds
+
+- `internal/opt` goes from core to core over the whole program: specialization, reduction (functions and handlers that are known are followed to their calls; small functions are inlined), fusion inside reduction, in-place update, and joined strings. The result is one module, `Program`, for the same emitter. `KELP_VERIFY=1` checks the types after every pass; the tests set it.
+- Fusion (`fusion.go`) remembers what `map`, `filter`, `filterMap`, `flatMap` and the library's own `_build` make as a source with stages, and writes the stages into the loop that uses the array. It needs pure functions and one use. Stages run item by item then, so at most one of them may crash or not end (`total.go`), and that one only right before a use that cannot do either. Everything else makes the array where it was written, in one loop for all stages.
+- Totality is judged from the source: a function that calls itself does not count, nor does a division by a number that is not a literal.
+- In-place update (`unique.go`) follows the storage of arrays through variables, fields, variants and calls. A function that is given arrays it may change has a second version for that, at most eight. `map` with items of one type writes into its own array when nobody else uses it.
+- What the pass does not follow, and so copies as before: arrays inside arrays, inside a `State`, or taken out of a function value.
+- Locations in the library (`$std`, `$lib`, `$pkg`) become that of the call in the program when the function is inlined, since a crash is reported at the innermost line of the program.
+
+## Release builds and other goroutines
+
+A release build replaces some shared things by unsynchronised ones. Each of
+these is safe only while no other goroutine can reach it, for this reason:
+
+- **A `State` in a cell** (`runState` in `internal/opt/library.go`). The only mutable thing that code of the program can name, and so the only one that needs a check of its own: `internal/opt/cells.go`, for each `State` by itself. A program has other goroutines when something requires `Async`, or when Go gets a function that may perform effects, also inside a slice or a map, or with requirements that are still a variable. Then a cell may be used only by the function that made it and by those it is passed to, never by a function value or an arm.
+- **An operation replaced by the code of its arm.** It runs on the goroutine that performs, as the arm does otherwise. An arm holds nothing that changes but cells, which the check above sees, and outer handlers, which are either replaced in the same way or the ones at hand there (`atHand`), rebound where they cross.
+- **An abort replaced by a jump or a returned value** stays inside one Go function and those it calls; from a function value or an arm kept as one it is not done (`exit`).
+- **An array that a loop fills** (`_arraySet`, `_arrayAdd`, `_arrayPush`, `_arrayAddAll`) is a parameter of the loop. The program's functions that the loop calls get items, never the array, so nobody can pass it on before the loop returns it.
+- **Fusion** only moves pure code within one function, over arrays that do not change; no `State` is read in it.
+- **An array, map or set changed in place** (`internal/opt/unique.go`) must be owned. To reach another goroutine a value has to be captured by a function or an arm, given to a native, to Go or to an operation, put into another array, or stored in a `State`, and each of these gives up ownership for good; what comes from another goroutine, out of a `Task`, a channel or a `State`, is never owned. So every change happens before the value is handed over, and Go's memory model orders the two. A version of a map that shares parts with an owned one is not touched either: `SetOwned` copies as soon as the array has ever given a part away.
+- **`_remember` left out** for an owned map only.
+- **Constants** keep `rt.Lazy`, which is synchronised.
+
+`TestRandomConcurrency` compares both builds on random programs with tasks,
+channels, callbacks from Go and handlers around them, under the race detector.
+
+## Handlers that cross
+
+Opening a scope used to rebind every handler in the context. A request of an HTTP server opens five scopes, and with ten handlers installed around the server that was half of all it allocated. Now a scope adds one link to the context, and a handler is rebound when it is looked up (`rt/ctx.go`, `rt/share.go`).
+
+A **crossing** is a link of the context that holds no handler but the cancellation its user runs under: that of the scope, or none for a function given to Go without a scope. A lookup that comes past a crossing takes the handler further out as it was made and rebinds it once, to the cancellation of the innermost crossing it passed that has one. The crossing it met first remembers the copy, so a lambda called for every item of an array finds it. Several goroutines may do this at once: what is remembered is an immutable list behind an atomic pointer, and a copy that is lost is made again.
+
+Two things happened together before and are now apart, because only one can wait:
+
+- **Sharing is at once.** A `State` is a plain variable until another goroutine can reach it. The goroutine that owns it goes on using it after the crossing, so a lookup on the other side would be too late to make it atomic. A crossing therefore marks every handler reachable from it: those in the context and those that their arms use, which need not be in the context. A link and a handler that are marked are passed over next time, so each is visited once in its life, and nothing is copied for it. The mark is a plain field: whatever is not marked yet has never crossed, so only one goroutine knows it.
+- **Rebinding waits for the lookup.** It reads only what never changes: the handler as it was made, and the crossing.
+
+Why it is right:
+
+- **Tasks.** A function value takes every handler from its context, so whatever a task uses is looked up past the crossing of its scope. A top-level function takes handlers as arguments, and its caller looked them up in the same way.
+- **Functions given to Go.** They cross without a cancellation, which leaves a handler with the one it has and makes it check that its match still runs. When Go's call opens a scope, that crossing is the innermost and its cancellation counts.
+- **Nested scopes.** Rebinding twice always gave what rebinding to the last cancellation gives, since a copy is made from the original. So the innermost crossing decides, and those between are skipped.
+- **Cleanup.** A release runs in a scope whose cancellation nothing outside reaches. Its crossing is the innermost, so its operations are not cancelled, those of handlers bound to a cancelled scope further out included.
+- **`Async`.** Its handler is not copied like the others. In a scope it is the scope's own, which the crossing holds. In the arm of an operation it keeps the scope of its match and takes the cancellation of its user.
+- **Successors.** Neighbouring crossings become one, and handlers of `Async` that a scope hides are left out, so a task that starts its successor does not pass on more each time.
+
+A handler that is looked up in many short scopes is still copied in each. A copy is made for the operations of one effect, so its cost depends on what the code uses and not on what is installed around it.
 
 ## Tail calls
 
