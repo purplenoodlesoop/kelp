@@ -1,0 +1,193 @@
+// Lib.Flags: what a command line says, what it is refused for, and what help shows.
+
+import Lib.Flags (Argument, Command, Misuse, Stopped)
+import Lib.Ip (Ip)
+import Std.Array
+import Std.String
+
+type Serve(
+  Bool verbose,
+  UInt16 listenPort,
+  Option<Ip> address,
+  Array<String> peer,
+  Option<String> kind as "type"
+)
+
+type Copy(Argument<String> from, Array<Argument<String>> to, Bool force)
+
+type Login(Secret<UInt16> code, Option<Argument<Secret<Int>>> pin)
+
+type Shared(String trust, Bool dry)
+
+type Asked =
+  | Serving(Serve)
+  | Copying(Copy)
+  | LoggingIn(Login)
+  | Changing(Shared shared, String change)
+
+type Named(String name)
+
+Command<Asked> program() {
+  Flags.group("tool", "Does things.", [
+    Flags.command(
+      "serve",
+      "Serve on a port.",
+      [
+        Flags.withDefault("listen-port", "80", "Where to listen"),
+        Flags.about("address", "Listen on this `PLACE` alone"),
+        Flags.about("type", "Which kind")
+      ],
+      (Serve serve) -> {
+        if serve.verbose && serve.listenPort == 0 { fail(Misuse(reason = "not both")) }
+        Serving(serve)
+      }
+    ),
+    Flags.command("copy", "Copy files.", [], (Copy copy) -> Copying(copy)),
+    Flags.command("login", "Log in.", [], (Login login) -> LoggingIn(login)),
+    Flags.sharing(
+      "change",
+      "Change the list.",
+      [Flags.about("trust", "The `FILE` of trust")],
+      [
+        Flags.command("add", "Add one.", [], (Named one) -> "add ${one.name}"),
+        Flags.command("show", "Show it.", [], (_Nothing _) -> "show")
+      ],
+      (Shared shared, String change) -> Changing(shared, change)
+    )
+  ])
+}
+
+type _Nothing
+
+Result<Stopped, Asked> asked(String line) {
+  try(() -> Flags.parse(program(), String.words(line)))
+}
+
+Serve usual = Serve(verbose = False, listenPort = 80, address = None, peer = [], kind = None)
+
+optionsComeInAnyOrder[Test]() {
+  Test.assertEqual(Ok(Serving(usual)), asked("serve"))
+  Test.assertEqual(
+    Ok(Serving(Serve(
+      verbose = True,
+      listenPort = 8080,
+      address = Ip.parse("192.0.2.1"),
+      peer = ["a", "b"],
+      kind = Some("x")
+    ))),
+    asked("serve --peer a --type=x --address 192.0.2.1 --verbose --peer=b --listen-port 8080")
+  )
+}
+
+theLastOfTwoCounts[Test]() {
+  Test.assertEqual(
+    Ok(Serving(Serve(...usual, listenPort = 2))),
+    asked("serve --listen-port 1 --listen-port 2 --verbose --verbose=false")
+  )
+}
+
+argumentsGoToTheirFields[Test]() {
+  copy = Copy(from = Argument("a"), to = [], force = False)
+  Test.assertEqual(Ok(Copying(copy)), asked("copy a"))
+  Test.assertEqual(
+    Ok(Copying(Copy(...copy, to = [Argument("b"), Argument("--force")], force = True))),
+    asked("copy a --force b -- --force")
+  )
+}
+
+optionsOfAGroupComeBeforeTheCommand[Test]() {
+  Test.assertEqual(
+    Ok(Changing(shared = Shared(trust = "t", dry = True), change = "add x")),
+    asked("change --trust t --dry add --name x")
+  )
+}
+
+String refused(String line) {
+  match asked(line) {
+    Err(Misused(text)) -> getOr(Array.get(String.lines(text), 0), ""),
+    Err(HelpAsked(_)) -> "help",
+    Ok(_) -> "nothing"
+  }
+}
+
+whatIsWrongIsSaid[Test]() {
+  Test.assertEqual("tool: a command is needed", refused(""))
+  Test.assertEqual("tool: unknown command: go", refused("go"))
+  Test.assertEqual("tool: unknown flag: --port", refused("--port serve"))
+  Test.assertEqual("tool serve: unknown flag: --port", refused("serve --port 1"))
+  Test.assertEqual("tool serve: flag needs an argument: --peer", refused("serve --peer"))
+  Test.assertEqual(
+    "tool serve: --listen-port takes NUMBER, not \"70000\"",
+    refused("serve --listen-port 70000")
+  )
+  Test.assertEqual("tool serve: --verbose takes no value, not \"2\"", refused("serve --verbose=2"))
+  Test.assertEqual("tool serve: unexpected argument: x", refused("serve x"))
+  Test.assertEqual("tool serve: not both", refused("serve --verbose --listen-port 0"))
+  Test.assertEqual("tool copy: from is needed", refused("copy"))
+  Test.assertEqual("tool change: --trust is needed", refused("change show"))
+  Test.assertEqual("tool change add: --name is needed", refused("change --trust t add"))
+}
+
+aSecretIsNotRepeated[Test]() {
+  match asked("login --code 12 34") {
+    Ok(LoggingIn(Login(code, pin = Some(Argument(pin))))) ->
+      Test.assertEqual((12, 34), (expose(code), expose(pin))),
+    else -> Test.assert(False)
+  }
+  Test.assertEqual("tool login: --code takes NUMBER", refused("login --code hunter2"))
+  Test.assertEqual("tool login: pin takes NUMBER", refused("login --code 1 hunter2"))
+  Test.assertEqual("tool login: --code is needed", refused("login"))
+}
+
+String helpOf(String line) {
+  match asked(line) {
+    Err(HelpAsked(text)) -> text,
+    else -> "no help"
+  }
+}
+
+helpShowsTheCommands[Test]() {
+  Test.assertEqual(
+    """
+      Does things.
+
+      Usage: tool COMMAND
+
+      Commands:
+        serve    Serve on a port.
+        copy     Copy files.
+        login    Log in.
+        change   Change the list.
+      """,
+    helpOf("--help")
+  )
+}
+
+helpShowsTheOptions[Test]() {
+  Test.assertEqual(
+    """
+      Serve on a port.
+
+      Usage: tool serve [options]
+
+      Options:
+            --verbose              
+            --listen-port NUMBER   Where to listen (default 80)
+            --address PLACE        Listen on this PLACE alone
+            --peer TEXT            
+            --type TEXT            Which kind
+      """,
+    helpOf("serve --help")
+  )
+  Test.assertEqual("Usage: tool copy [options] TEXT [TEXT...]", usageIn(helpOf("copy --help")))
+  Test.assertEqual(
+    "Usage: tool change --trust FILE [options] COMMAND",
+    usageIn(helpOf("change --help"))
+  )
+  // The help of a command needs nothing of the group's.
+  Test.assertEqual("Usage: tool change add --name TEXT", usageIn(helpOf("change add -h")))
+}
+
+String usageIn(String help) {
+  getOr(Array.get(String.lines(help), 2), "")
+}

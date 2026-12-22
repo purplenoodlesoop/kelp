@@ -1,5 +1,7 @@
 /// Writes the module of one `.proto` file.
 
+import Lib.Base64
+import Lib.Protobuf
 import Std.Array
 import Std.Char
 import Std.Int
@@ -18,6 +20,8 @@ type Context(
   String module,
   Map<String, String> names,
   Map<String, String> modules,
+  /// The Kelp module of each file.
+  Map<String, String> files,
   /// The entries of maps, by full name.
   Map<String, Message> entries,
   Map<Array<Int32>, String> comments
@@ -32,7 +36,8 @@ String write[Fail<String>](Context context) {
   enums = Functor.map(Naming.enumsOf(file), (place) -> _enum(context, place))
   messages = Functor.map(Naming.messagesOf(file), (place) -> _message(context, place))
   services = _services(context)
-  body = String.join(Monad.flatMap([enums, messages, services], (part) -> part), "\n\n")
+  compiled = if Array.isEmpty(messages) { [] } else { [_compiled(context)] }
+  body = String.join(enums ++ messages ++ services ++ compiled, "\n\n")
   head = "/// The messages and methods of `${file.name}`, written by protoc-gen-kelp. Do not edit."
   imports = _imports(context, body)
   String.join(if imports == "" { [head, body] } else { [head, imports, body] }, "\n\n") ++ "\n"
@@ -43,8 +48,13 @@ String _imports(Context context, String body) {
   words = _wordsOf(body)
   uses = (String name) -> Set.contains(words, name)
   methods = Array.filter(["BidiStreaming", "ClientStreaming", "Streaming", "Unary"], uses)
+  protobuf = Array.filter(["Described", "ProtoFile", "Schema", "Value"], uses)
   library = [
-    if uses("Value") { ["import Lib.Protobuf (Value)"] } else { [] },
+    if Array.isEmpty(protobuf) {
+      []
+    } else {
+      ["import Lib.Protobuf (${String.join(protobuf, ", ")})"]
+    },
     if Array.isEmpty(methods) { [] } else { ["import Lib.Rpc (${String.join(methods, ", ")})"] },
     if uses("Bytes") { ["import Std.Bytes (Bytes)"] } else { [] },
     if uses("Map") { ["import Std.Map (Map)"] } else { [] }
@@ -167,7 +177,51 @@ String _message[Fail<String>](Context context, Place place) {
   })
   name = Naming.nameOf(context.names, place.path)
   own = _comment(context, path, "") ++ "type " ++ name ++ _listed(fields)
-  String.join(oneofs ++ [own], "\n\n")
+  String.join(oneofs ++ [own, _described(name, place.path)], "\n\n")
+}
+
+String _described(String name, String path) {
+  full = String.slice(path, 1, String.length(path))
+  "instance Described<${name}> {\n  schema() { Schema(name = \"${full}\", file = protoFile) }\n}"
+}
+
+// The file as protoc compiled it, without comments and without the files it
+// imports only for options.
+String _compiled(Context context) {
+  used = Array.filter(context.file.imports, (name) -> _isUsed(context, name))
+  file = File(...context.file, imports = used, services = [], source = None)
+  imports = Functor.map(used, (name) ->
+    _shortName(context, getOr(Map.get(context.files, name), name)) ++ ".protoFile"
+  )
+  lines = Functor.map(_cut(Base64.encode(Protobuf.encode(file)), 92), (line) -> "    " ++ line)
+  quotes = "\"\"\""
+  String.join(
+    [
+      "/// `${context.file.name}` as protoc compiled it, for the JSON form.",
+      "ProtoFile protoFile = ProtoFile(",
+      "  content = " ++ quotes
+    ] ++
+      lines ++
+      ["    ${quotes},", "  imports = [${String.join(imports, ", ")}]", ")"],
+    "\n"
+  )
+}
+
+Bool _isUsed(Context context, String file) {
+  own = Functor.map(Naming.messagesOf(context.file), (place) -> place.message)
+  fields = Monad.flatMap(own ++ Map.values(context.entries), (message) -> message.fields)
+  Foldable.any(fields, (field) ->
+    Map.get(context.modules, field.typeName) == Map.get(context.files, file)
+  )
+}
+
+Array<String> _cut(String text, Int width) {
+  if String.length(text) <= width {
+    [text]
+  } else {
+    rest = String.slice(text, width, String.length(text))
+    [String.slice(text, 0, width)] ++ _cut(rest, width)
+  }
 }
 
 Int32 _order((Int, Member) one) {
@@ -364,7 +418,10 @@ String _enum(Context context, EnumPlace place) {
   // An alias is a second name for a number; the first one stands for both.
   values = Array.filter(Array.indexed(place.enum.values), (one) -> {
     (index, value) = one
-    Array.findIndex(place.enum.values, (other) -> other.number == value.number) == Some(index)
+    Array.findIndex(place.enum.values, (other) ->
+      Descriptor.numberOf(other) == Descriptor.numberOf(value)
+    ) ==
+      Some(index)
   })
   known = Functor.map(values, (one) -> {
     (index, value) = one
@@ -376,7 +433,7 @@ String _enum(Context context, EnumPlace place) {
     _comment(context, path, "") ++ _alternatives(typeName, known ++ [("", unknown ++ "(Int32)")])
   numbers = Functor.map(values, (one) -> {
     (_, value) = one
-    value.number
+    Descriptor.numberOf(value)
   })
   if numbers == Functor.map(Array.range(0, Array.length(values)), _small) {
     declared

@@ -1,0 +1,218 @@
+/// Running other programs, over Go's `os/exec`. A program is started with its arguments as they are,
+/// never through a shell.
+///
+/// Everybody on a machine can read the arguments of every program. A secret goes to it through
+/// `input`.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Map (Map)
+import Std.String
+import Std.Time (Duration)
+import go "bytes" as GoBytes
+import go "errors" as Errors
+import go "io" as Io
+import go "io/fs" as Fs
+import go "os" as Os
+import go "os/exec" as Exec
+import go "syscall" as Syscall
+import go "time" as GoTime
+
+/// What to run. `of` is the usual way to make one, and `Command(...Command.of("cat", []), input)`
+/// says more about it.
+type Command(
+  /// A name to look for on the search path, or a path with a `/` in it.
+  String program,
+  Array<String> arguments,
+  /// All of its standard input.
+  Bytes input,
+  /// Variables besides those of this program, or in their place.
+  Map<String, String> environment,
+  /// Where it runs, `None` for the folder of this program.
+  Option<String> folder,
+  /// The most bytes of standard output that it may write.
+  Int limit
+)
+
+/// It shows without its input, which may be a secret.
+instance Show<Command> {
+  show(command) { "${command.program} ${command.arguments}" }
+}
+
+/// What a program that ended by itself left. Another status than 0 is often its way to say no.
+type Output(
+  Int status,
+  Bytes output,
+  /// Its standard error, of which the last 64 KiB are kept.
+  Bytes errors
+)
+
+type CommandError =
+  | CommandNotFound(String program)
+  | CommandNotStarted(String program, String message)
+  /// A signal ended it: `killed`.
+  | CommandKilled(String program, String signal)
+  /// It wrote more than its limit, and was ended.
+  | CommandTooLong(String program, Int limit)
+  /// Only from `outputOf`: it ended with another status than 0, with the last lines of its standard
+  /// error.
+  | CommandFailed(String program, Int status, String errors)
+
+/// Other programs. `run` of this module runs them for real, and a test answers for them.
+effect Commands {
+  /// Waits for the program to end.
+  Result<CommandError, Output> run(Command command)
+}
+
+/// The program with these arguments and no input, which may write 1 MiB.
+Command of(String program, Array<String> arguments) {
+  Command(
+    program,
+    arguments,
+    input = Empty.empty(),
+    environment = Empty.empty(),
+    folder = None,
+    limit = 1024 * 1024
+  )
+}
+
+/// Runs a program that has to succeed, and gives its standard output.
+Bytes outputOf[Commands, Fail<CommandError>](Command command) {
+  match Commands.run(command) {
+    Ok(Output(status = 0, output, ...)) -> output,
+    Ok(Output(status, errors, ...)) ->
+      fail(CommandFailed(program = command.program, status, errors = _lastLines(errors))),
+    Err(error) -> fail(error)
+  }
+}
+
+/// Handles `Commands` with real programs. When the task is cancelled, its program is asked to end,
+/// with SIGTERM, and killed when it still runs after 5 seconds.
+a run[Go, Async, r](a fn[Commands, r]() action) {
+  match action() {
+    Commands.run(command) -> try(() -> _run(command))
+  }
+}
+
+/// One line for people: `ssh-keygen failed with status 255: no such file`.
+String errorMessage(CommandError error) {
+  match error {
+    CommandNotFound(program) -> "${program} is not on this machine",
+    CommandNotStarted(program, message) -> "${program} did not start: ${message}",
+    CommandKilled(program, signal) -> "${program} was ended by a signal: ${signal}",
+    CommandTooLong(program, limit) -> "${program} wrote more than ${limit} bytes",
+    CommandFailed(program, status, errors = "") -> "${program} failed with status ${status}",
+    CommandFailed(program, status, errors) -> "${program} failed with status ${status}: ${errors}"
+  }
+}
+
+Duration _patience = Time.seconds(5)
+
+Int _mostErrors = 64 * 1024
+
+// What is kept of the two streams, and whether the first was too long.
+type _Written(Bytes output, Bytes errors, Bool isTooLong)
+
+Output _run[Go, Async, Fail<CommandError>](Command command) {
+  Command(program, limit, ...) = command
+  start = _Written(output = Empty.empty(), errors = Empty.empty(), isTooLong = False)
+  (ended, written) = runState(start, () -> try(() -> _process(command).Run()))
+  if written.isTooLong { fail(CommandTooLong(program, limit)) }
+  status = match ended {
+    Ok(_) -> 0,
+    Err(error) -> _statusOf(program, error)
+  }
+  Output(status, output = written.output, errors = written.errors)
+}
+
+Go.Ptr<Exec.Cmd> _process[Go, Async, State<_Written>](Command command) {
+  Command(program, arguments, input, environment, folder, limit) = command
+  prepare = Exec.CommandContext
+  process = prepare(program, Go.arrayToSlice(arguments))
+  variables = Functor.map(Map.toArray(environment), ((name, value)) -> "${name}=${value}")
+  Go.update(process, (
+    Stdin = GoBytes.NewReader(Go.fromBytes(input)),
+    Stdout = _writer(process, (written, bytes) -> _withOutput(written, bytes, limit)),
+    Stderr = _writer(process, _withErrors),
+    Dir = getOr(folder, ""),
+    // The last of two with one name counts.
+    Env = Go.arrayToSlice(Go.sliceToArray(Os.Environ()) ++ variables),
+    Cancel = () -> _signal(process, Syscall.SIGTERM),
+    WaitDelay = GoTime.Duration(Time.toMilliseconds(_patience)) * GoTime.Millisecond
+  ))
+  process
+}
+
+_signal[Go, Fail<Go.Error>](Go.Ptr<Exec.Cmd> process, Syscall.Signal signal) {
+  match process.Process {
+    Some(running) -> running.Signal(signal),
+    None -> ()
+  }
+}
+
+// Keeps what the program writes, and ends the program when that is too much.
+Io.Writer _writer[Go, State<_Written>](
+  Go.Ptr<Exec.Cmd> process,
+  Option<_Written> fn(_Written, Bytes) add
+) {
+  Io.Writer(Write = (written) -> {
+    bytes = Go.toBytes(written)
+    fits = State.modify((before) -> match add(before, bytes) {
+      Some(more) -> (True, more),
+      None -> (False, _Written(...before, isTooLong = True))
+    })
+    if !fits { _signal(process, Syscall.SIGKILL) }
+    Bytes.length(bytes)
+  })
+}
+
+Option<_Written> _withOutput(_Written written, Bytes bytes, Int limit) {
+  output = written.output ++ bytes
+  if Bytes.length(output) > limit { None } else { Some(_Written(...written, output)) }
+}
+
+Option<_Written> _withErrors(_Written written, Bytes bytes) {
+  errors = written.errors ++ bytes
+  length = Bytes.length(errors)
+  Some(_Written(...written, errors = Bytes.slice(errors, Ord.max(length - _mostErrors, 0), length)))
+}
+
+// The status of a program that ran, and why there is none otherwise.
+Int _statusOf[Go, Fail<CommandError>](String program, Go.Error error) {
+  match error {
+    Go.Ptr<Exec.ExitError> ended -> if ended.ExitCode() < 0 {
+      signal = getOr(String.stripPrefix(ended.Error(), "signal: "), ended.Error())
+      fail(CommandKilled(program, signal))
+    } else {
+      ended.ExitCode()
+    },
+    // It ended well, and one that it started still has its output open.
+    else -> if Errors.Is(error, Exec.ErrWaitDelay) {
+      0
+    } else if _isMissing(error) {
+      fail(CommandNotFound(program))
+    } else {
+      fail(CommandNotStarted(program, message = Go.errorMessage(error)))
+    }
+  }
+}
+
+// A folder that is missing gives the same error for another operation.
+Bool _isMissing[Go](Go.Error error) {
+  match error {
+    Go.Ptr<Fs.PathError> about -> about.Op == "fork/exec" && Errors.Is(error, Fs.ErrNotExist),
+    else -> Errors.Is(error, Exec.ErrNotFound)
+  }
+}
+
+// What a person needs to see of why a program failed.
+String _lastLines(Bytes errors) {
+  lines = Array.filter(String.lines(_text(errors)), (line) -> !String.isEmpty(String.trim(line)))
+  count = Array.length(lines)
+  String.join(Array.slice(lines, Ord.max(count - 5, 0), count), "\n")
+}
+
+String _text(Bytes bytes) {
+  Go.pure("reads a copy of immutable bytes", () -> Go.bytesToString(Go.fromBytes(bytes)))
+}

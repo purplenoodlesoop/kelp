@@ -1,0 +1,133 @@
+// Lib.Command with the programs that every system has.
+
+import Lib.Command (Command, CommandError, Commands, Output)
+import Std.Bytes (Bytes)
+import Std.File (FileError)
+import Std.Map
+import Std.Task
+import Std.Time
+
+aProgramAnswers[Test, Go, Async]() {
+  Test.assertEqual(Ok(output(0, "a $HOME b\n", "")), run(Command.of("echo", ["a $HOME", "b"])))
+}
+
+inputReachesIt[Test, Go, Async]() {
+  input = Bytes.fromString("secret")
+  Test.assertEqual(Ok(output(0, "secret", "")), run(Command(...Command.of("cat", []), input)))
+}
+
+anotherStatusIsAnAnswer[Test, Go, Async]() {
+  Test.assertEqual(Ok(output(3, "", "no\n")), run(shell("echo no >&2; exit 3")))
+}
+
+theEnvironmentAndTheFolderAreSet[Test, Go, Async]() {
+  environment = Map.fromArray([("GREETING", "hello")])
+  asked = Command(...shell("echo $GREETING; pwd"), environment, folder = Some("/"))
+  Test.assertEqual(Ok(output(0, "hello\n/\n", "")), run(asked))
+}
+
+whatCannotRunSaysWhy[Test, Go, Async]() {
+  Test.assertEqual(Err(CommandNotFound(program = "no-such")), run(Command.of("no-such", [])))
+  Test.assertEqual(Err(CommandNotFound(program = "/no/such")), run(Command.of("/no/such", [])))
+  Test.assertEqual(
+    Err(CommandNotStarted(program = "/", message = "exec: \"/\": is a directory")),
+    run(Command.of("/", []))
+  )
+  Test.assertEqual(
+    Err(CommandNotStarted(program = "cat", message = "chdir /no/such: no such file or directory")),
+    run(Command(...Command.of("cat", []), folder = Some("/no/such")))
+  )
+  Test.assertEqual(Err(CommandKilled(program = "sh", signal = "killed")), run(shell("kill -9 $$")))
+}
+
+outputHasALimit[Test, Go, Async]() {
+  endless = Command(...shell("while :; do echo 12345678; done"), limit = 100)
+  Test.assertEqual(Err(CommandTooLong(program = "sh", limit = 100)), run(endless))
+  Test.assertEqual(Ok(output(0, "123", "")), run(Command(...shell("printf 123"), limit = 3)))
+}
+
+theEndOfTheErrorsIsKept[Test, Go, Async]() {
+  noisy =
+    shell("i=0; while [ $i -lt 9000 ]; do echo 1234567890 >&2; i=$((i+1)); done; echo last >&2")
+  match run(noisy) {
+    Ok(Output(errors, ...)) -> {
+      Test.assertEqual(64 * 1024, Bytes.length(errors))
+      Test.assertEqual(Bytes.fromString("last\n"), Bytes.slice(errors, 64 * 1024 - 5, 64 * 1024))
+    },
+    Err(error) -> Test.assertEqual("", Command.errorMessage(error))
+  }
+}
+
+aProgramLeftBehindDoesNotFailTheOneThatStartedIt[Test, Go, Async]() {
+  Test.assertEqual(Ok(output(0, "", "")), run(shell("sleep 6 &")))
+}
+
+aProgramThatHasToSucceed[Test, Go, Async]() {
+  Test.assertEqual(Ok(Bytes.fromString("x\n")), succeeding(Command.of("echo", ["x"])))
+  Test.assertEqual(
+    Err("sh failed with status 2: 3\n4\n5\n6\n7"),
+    Functor.map(succeeding(shell("printf '1\\n2\\n3\\n4\\n5\\n6\\n7\\n' >&2; exit 2")), (_) -> "")
+      |> messageOf
+  )
+}
+
+Result<String, a> messageOf(Result<CommandError, a> result) {
+  match result {
+    Ok(value) -> Ok(value),
+    Err(error) -> Err(Command.errorMessage(error))
+  }
+}
+
+aCancelledProgramIsAskedToEnd[Test, Go, Async]() {
+  written = try(() -> File.temporary((folder) -> {
+    script = "trap 'echo asked > asked; exit 0' TERM; echo > started; while :; do sleep 0.05; done"
+    _ = Task.race(
+      () -> {
+        _ = run(Command(...shell(script), folder = Some(folder)))
+        ()
+      },
+      () -> untilThere(folder ++ "/started")
+    )
+    File.read(folder ++ "/asked")
+  }))
+  Test.assertEqual(Ok("asked\n"), written)
+}
+
+untilThere[Go, Async, Fail<FileError>](String path) {
+  if File.info(path) == None {
+    Task.sleep(Time.milliseconds(5))
+    untilThere(path)
+  }
+}
+
+aTestAnswersForPrograms[Test]() {
+  answered = match try(() -> Command.outputOf(Command.of("date", []))) {
+    Commands.run(command) -> if command == Command.of("date", []) {
+      Ok(output(0, "today", ""))
+    } else {
+      Err(CommandNotFound(program = command.program))
+    }
+  }
+  Test.assertEqual(Ok(Bytes.fromString("today")), answered)
+}
+
+theInputDoesNotShow[Test]() {
+  asked = Command(...Command.of("cat", ["-u"]), input = Bytes.fromString("secret"))
+  Test.assertEqual("cat [\"-u\"]", "${asked}")
+}
+
+Command shell(String script) {
+  Command.of("sh", ["-c", script])
+}
+
+Result<CommandError, Output> run[Go, Async](Command command) {
+  Command.run(() -> Commands.run(command))
+}
+
+Result<CommandError, Bytes> succeeding[Go, Async](Command command) {
+  Command.run(() -> try(() -> Command.outputOf(command)))
+}
+
+Output output(Int status, String output, String errors) {
+  Output(status, output = Bytes.fromString(output), errors = Bytes.fromString(errors))
+}

@@ -20,6 +20,7 @@
 /// | `oneof` | `Option` of a type with one variant per choice, `Pin(String pin as "2")` |
 /// | an enum | a type with one variant per value and one for unknown numbers |
 
+import Lib.Base64
 import Std.Array
 import Std.Bits (Bits)
 import Std.Bytes (Bytes)
@@ -28,12 +29,21 @@ import Std.Go
 import Std.Int
 import Std.Int32
 import Std.Map (Map)
+import Std.Set (Set)
 import Std.String
 import Std.UInt32
 import Std.UInt64
 import Std.UInt8
+import go "bytes" as GoBytes
+import go "encoding/json" as GoJson
 import go "math" as Math
+import go "google.golang.org/protobuf/encoding/protojson" as ProtoJson
 import go "google.golang.org/protobuf/encoding/protowire" as Wire
+import go "google.golang.org/protobuf/proto" as Proto
+import go "google.golang.org/protobuf/reflect/protodesc" as ProtoDesc
+import go "google.golang.org/protobuf/reflect/protoreflect" as Reflect
+import go "google.golang.org/protobuf/types/descriptorpb" as DescriptorPb
+import go "google.golang.org/protobuf/types/dynamicpb" as DynamicPb
 
 type ProtobufError =
   /// The bytes are not a message, or a text in them is not UTF-8.
@@ -53,6 +63,26 @@ a decode[Message<a>, Fail<ProtobufError>](Bytes bytes) {
   Message.fromBytes(bytes)
 }
 
+/// The message in the JSON form of Protocol Buffers, with the names of the `.proto` in camel case.
+/// Fails for a message of `google.protobuf` that has no such form, a `Timestamp` after the year
+/// 9999 for instance. It reads the compiled `.proto` each time, a fraction of a millisecond,
+/// which `Lib.Rpc` does once.
+String toJson[Message<a>, Described<a>, Fail<ProtobufError>](a message) {
+  bytes = encode(message)
+  Go.pure("made from copies of immutable values, and copied out", () ->
+    jsonOf(jsonForm(_schemaFor(message)), bytes)
+  )
+}
+
+/// The message in JSON, in every form that Protocol Buffers allow: names as in the `.proto` or in
+/// camel case, numbers as texts or not. Fields it does not know are skipped.
+a fromJson[Message<a>, Described<a>, Fail<ProtobufError>](String text) {
+  Schema<a> schema = Described.schema()
+  decode(Go.pure("made from copies of immutable values, and copied out", () ->
+    ofJson(jsonForm(schema), text)
+  ))
+}
+
 /// One line for people.
 String errorMessage(ProtobufError error) {
   match error {
@@ -66,6 +96,18 @@ class Message<a> {
   Bytes toBytes(a message),
   a fromBytes[Fail<ProtobufError>](Bytes bytes)
 }
+
+/// Messages whose `.proto` is known, which the JSON form needs. `protoc-gen-kelp` writes the
+/// instances.
+class Described<a> {
+  Schema<a> schema()
+}
+
+/// Which message of a `.proto` a type is, by its full name, `everything.v1.Everything`.
+type Schema<a>(String name, ProtoFile file)
+
+/// A compiled `.proto` in base64, with those it uses.
+type ProtoFile(String content, Array<ProtoFile> imports)
 
 /// One value on the wire.
 type WireValue = WireVarint(UInt64) | WireFixed32(UInt32) | WireFixed64(UInt64) | WireBytes(Bytes)
@@ -115,6 +157,79 @@ WireValue enumToWire(Int32 number) {
 
 Int32 enumFromWire(WireValue wire) {
   _toInt32(_numberIn(wire))
+}
+
+// The JSON form, over Go's own implementation of it
+
+/// What turns one type of message into JSON and back, made ready once for many. For `Lib.Rpc`.
+opaque type JsonForm(Go.Ptr<DynamicPb.Types> types, Reflect.MessageDescriptor message)
+
+JsonForm jsonForm[Go](Schema<a> schema) {
+  // A file is there once, however many use it.
+  files = Set.toArray(Set.fromArray(_contents(schema.file)))
+  bytes = _write(Functor.map(files, (content) -> (1, WireBytes(_fromBase64(content)))))
+  _sure("protoc made the file", () -> {
+    set = DescriptorPb.FileDescriptorSet()
+    Proto.Unmarshal(Go.fromBytes(bytes), set)
+    registry = ProtoDesc.NewFiles(set)
+    match registry.FindDescriptorByName(Reflect.FullName(schema.name)) {
+      Reflect.MessageDescriptor message -> JsonForm(types = DynamicPb.NewTypes(registry), message),
+      else -> unreachable("${schema.name} is a message")
+    }
+  })
+}
+
+/// The bytes of a message as JSON.
+String jsonOf[Go, Fail<ProtobufError>](JsonForm form, Bytes bytes) {
+  _orMalformed(() -> {
+    message = DynamicPb.NewMessage(form.message)
+    Proto.Unmarshal(Go.fromBytes(bytes), message)
+    text = ProtoJson.MarshalOptions(Resolver = form.types).Marshal(message)
+    // protojson puts spaces at places that differ between builds of a program.
+    out = Go.ptr(GoBytes.Buffer())
+    GoJson.Compact(out, text)
+    out.String()
+  })
+}
+
+/// The bytes of the message that is written in JSON.
+Bytes ofJson[Go, Fail<ProtobufError>](JsonForm form, String text) {
+  _orMalformed(() -> {
+    message = DynamicPb.NewMessage(form.message)
+    options = ProtoJson.UnmarshalOptions(DiscardUnknown = True, Resolver = form.types)
+    options.Unmarshal(Go.stringToBytes(text), message)
+    Go.toBytes(Proto.Marshal(message))
+  })
+}
+
+Array<String> _contents(ProtoFile file) {
+  [file.content] ++ Monad.flatMap(file.imports, _contents)
+}
+
+Schema<a> _schemaFor[Described<a>](a message) {
+  Described.schema()
+}
+
+Bytes _fromBase64(String text) {
+  match Base64.decode(String.join(String.words(text), "")) {
+    Some(bytes) -> bytes,
+    None -> unreachable("the text of a compiled file is base64")
+  }
+}
+
+a _orMalformed[Go, Fail<ProtobufError>, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> fail(ProtobufMalformed(message = Go.errorMessage(error)))
+  }
+}
+
+// The result of a Go function whose error, for the reason given, never comes.
+a _sure[Go, r](String reason, a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable("${reason}: ${Go.errorMessage(error)}")
+  }
 }
 
 // Numbers

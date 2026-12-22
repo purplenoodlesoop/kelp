@@ -16,9 +16,18 @@ instance Name<b fn(a)>[Name<b>] {
   name(value) { "function" }
 }
 
+instance Name<String> {
+  name(value) { value }
+}
+
 String constant() {
   Int fn() one = () -> 1
   Name.name(one)
+}
+
+// Nothing gives these an effect, so they are pure.
+String unstated() {
+  Name.name(() -> constant) ++ Name.name([constant, () -> "b"] |> Foldable.fold(constant, (_, f) -> f))
 }
 
 String unary(Int fn(String) f) {

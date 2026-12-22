@@ -1,6 +1,19 @@
 /// The messages and methods of `other/shared.proto`, written by protoc-gen-kelp. Do not edit.
 
+import Lib.Protobuf (Described, ProtoFile, Schema)
 import Std.Bytes (Bytes)
 
 /// Bytes only inside an Array, and no Map in it.
 type Shared(Array<Bytes> parts as "1")
+
+instance Described<Shared> {
+  schema() { Schema(name = "other.Shared", file = protoFile) }
+}
+
+/// `other/shared.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    ChJvdGhlci9zaGFyZWQucHJvdG8SBW90aGVyIh4KBlNoYXJlZBIUCgVwYXJ0cxgBIAMoDFIFcGFydHNiBnByb3RvMw==
+    """,
+  imports = []
+)
