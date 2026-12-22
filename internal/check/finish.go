@@ -123,6 +123,7 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		return e
 	case *core.GoCall:
 		c.finishInfo(&e.Info)
+		e.Obj = c.finishGoObj(e.Obj)
 		e.Recv = c.finishExpr(e.Recv)
 		c.finishList(e.Args)
 		return e
@@ -130,6 +131,8 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		c.finishInfo(&e.Info)
 		e.Recv = c.finishExpr(e.Recv)
 		return e
+	case *core.GoBuild:
+		return c.finishGoBuild(e)
 	case *core.Construct:
 		c.finishInfo(&e.Info)
 		c.finishTargs(e.TypeArgs)

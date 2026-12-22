@@ -683,3 +683,21 @@ uses the purity results.
 Settled while building and recorded in `doc/decisions-driver.md`. Two are
 limits, now in `SPEC.md`: a pure test that times out runs on until the run ends,
 and tests that reach Go code through a local `replace` are not cached.
+
+## Points from Go interop and concurrency, 2026-12-22
+
+Settled while building; the details are in `doc/decisions-goimport.md`,
+`doc/decisions-check.md` and `doc/decisions-emit.md`.
+
+Go interop: `Go.arrayToFixed(items)` makes a fixed-size array and takes the size
+from where it is used; `Go.Array<Byte, 32>` states a size where a container
+needs one; a member with the nullable fact gives an `Option`; declared Kelp
+types cannot be keys of Go maps. Calling a pointer method on a struct held by
+value, which would change a copy and lose the change, is to be a compile error,
+as is writing through a generic function to a copy of a slice.
+
+Concurrency: a handler's arm runs under the cancellation of the task that
+performs the operation; a call from Go is not tied to the scope that passed the
+function, so requests in flight finish after a SIGINT; a program ended by a
+signal exits with 128 plus its number; when both the use and the release of
+`using` fail, the first failure wins, except over a cancellation.

@@ -241,6 +241,23 @@ func (f *foreign) pattern(p core.Pattern) {
 	})
 }
 
+// goObj walks the Kelp types that the plan of a Go object mentions: type
+// arguments, and what conversions make.
+func (f *foreign) goObj(o *types.GoObject) {
+	if o != nil {
+		o.MapKelp(func(t types.Type) types.Type { f.typ(t); return t })
+	}
+}
+
+func (f *foreign) goType(t types.GoType) {
+	t.Map(func(x types.GoType) (types.GoType, bool) {
+		if x.Kind == types.GoKelpType {
+			f.typ(x.Kelp)
+		}
+		return x, false
+	})
+}
+
 func (f *foreign) exprs(es []core.Expr) {
 	for _, e := range es {
 		f.expr(e)
@@ -276,8 +293,17 @@ func (f *foreign) expr(e core.Expr) {
 	case *core.GoCall:
 		f.expr(e.Recv)
 		f.exprs(e.Args)
+		f.goObj(e.Obj)
 	case *core.GoRead:
 		f.expr(e.Recv)
+		f.goObj(e.Obj)
+	case *core.GoBuild:
+		f.expr(e.Base)
+		f.goType(e.Go)
+		for _, fd := range e.Fields {
+			f.goType(fd.Plan.Go)
+			f.expr(fd.Value)
+		}
 	case *core.Construct:
 		f.con(e.Data)
 		f.types(e.TypeArgs)

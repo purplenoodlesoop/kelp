@@ -52,15 +52,20 @@ var (
 	// (Go's int64) would be a different Go type. A direct int parameter
 	// or result is Int, converted at the boundary.
 	GoInt = &Con{Name: stdGo("Int"), Kind: KStar}
+	// GoArray is a Go array of any fixed size. Its values are copies, so
+	// nothing changes them.
+	GoArray = &Con{Name: stdGo("Array"), Kind: Arrow(KStar, KStar)}
 	// GoUInt is Go's uint in the same places; a direct one is UInt64.
 	GoUInt = &Con{Name: stdGo("UInt"), Kind: KStar}
+	// GoComplex is complex128, and complex64 where it is converted.
+	GoComplex = &Con{Name: stdGo("Complex"), Kind: KStar}
 )
 
 // Builtins lists, per module, the opaque data descriptors of the built-in
 // types declared by that module.
 var Builtins = map[string][]*DataInfo{
 	PreludeModule: builtinData(Int, Int8, Int16, Int32, UInt8, UInt16, UInt32, UInt64, Float, Float32, Char, String, Bool, Unit, Never, Array),
-	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt),
+	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt, GoComplex, GoArray),
 }
 
 func builtinData(cons ...*Con) []*DataInfo {
@@ -99,6 +104,14 @@ var (
 	// (SPEC.md section 15). Only the runtime handles it.
 	AsyncEffect = prelude("Async")
 )
+
+// OptionName is the type Option of the prelude.
+var OptionName = prelude("Option")
+
+// GoSpecials are the declarations of Std.Go that the checker implements
+// itself: their types say less than their documentation, and nothing calls
+// them at run time.
+var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true}
 
 // Operation indices of the Fail and State effects, fixed by their
 // declaration order in std/Std/Prelude.kelp.

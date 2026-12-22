@@ -6,7 +6,6 @@ package emit
 import (
 	"fmt"
 	"os"
-	"regexp"
 	"runtime/debug"
 	"strings"
 
@@ -44,8 +43,9 @@ type emitter struct {
 	lifted map[*core.Var]*lifted
 
 	hoisted   map[string]string // code -> the variable that holds its value
-	extra     []string          // declarations of those variables
 	viewFuncs map[viewKey]string
+	extra     []string // declarations that the code of functions needs
+	impls     int      // the implementations of Go interfaces among them
 }
 
 func newEmitter(m *core.Module, opt Options) *emitter {
@@ -149,8 +149,9 @@ func (e *emitter) module() []byte {
 	if len(m.Benches) > 0 {
 		body = append(body, e.benches())
 	}
+	body = append(body, e.extra...)
 	var code strings.Builder
-	for _, d := range append(body, e.extra...) {
+	for _, d := range body {
 		if d != "" {
 			code.WriteString(d + "\n\n")
 		}
@@ -472,17 +473,8 @@ func (e *emitter) native(d *core.Def) string {
 	for i, p := range s.fn.Params {
 		ps = append(ps, param{"p" + itoa(i), e.gt(h.env, p)})
 	}
-	list := paramList(ps)
-	// Go cannot infer a type argument that only the result has, as in
-	// Std.Process.exit.
-	targs := ""
-	for _, tp := range h.tps {
-		if !regexp.MustCompile(`\b` + tp + `\b`).MatchString(list) {
-			targs = typeArgList(h.tps)
-		}
-	}
-	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + list + ") " + e.gt(h.env, s.fn.Result) +
-		" {\nreturn " + e.rt(types.NativeName(d.Name)) + targs + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
+	return e.topDirective(d.Span) + "func " + globalIdent(d.Name) + typeParamDecl(h.tps) + "(" + paramList(ps) + ") " + e.gt(h.env, s.fn.Result) +
+		" {\nreturn " + e.rt(types.NativeName(d.Name)) + typeArgList(h.tps) + "(" + strings.Join(paramNames(ps), ", ") + ")\n}"
 }
 
 // constDecl declares a constant: computed on first use, or on every use when

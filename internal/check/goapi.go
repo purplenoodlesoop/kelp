@@ -23,7 +23,7 @@ func isGoOpaque(t types.Type) bool {
 	if _, ok := con.Name.GoPackage(); ok {
 		return true
 	}
-	return con.Name.Module == types.GoModule
+	return con.Name.Module == types.GoModule || con.Name.IsGoExact()
 }
 
 // goTypeOfValue reports whether a receiver of a selector has a Go type,
@@ -32,13 +32,17 @@ func (c *checker) goTypeOfValue(t types.Type) (types.GoType, bool) {
 	if !isGoOpaque(t) || len(types.FreeMetas(types.Zonk(t))) > 0 {
 		return types.GoType{}, false
 	}
-	return goTypeOf(t)
+	g := goimport.ExactGoType(types.Zonk(t))
+	return g, g.Kind != types.GoKelpType
 }
 
 func (c *checker) goEffect() types.Type { return &types.Con{Name: types.GoEffect, Kind: types.KEffect} }
 
 func (c *checker) goRow(fn *types.GoFunc) *types.EffectRow {
-	row := &types.EffectRow{Labels: []types.Type{c.goEffect()}}
+	row := &types.EffectRow{}
+	if fn == nil || !fn.Pure {
+		row.Labels = append(row.Labels, c.goEffect())
+	}
 	if fn != nil && fn.Error {
 		if fail := c.effectByQ[types.FailEffect]; fail != nil {
 			row.Labels = append(row.Labels, types.Apply(effectCon(fail), types.GoError))
@@ -113,15 +117,20 @@ func (c *checker) goMemberValue(x *ctx, g *goImportInfo, q *syntax.QualName, spa
 }
 
 // goFuncValue eta-expands a Go function (or a method on a bound receiver)
-// into a Kelp function value.
+// into a Kelp function value. A variadic function takes a Go.Slice for its
+// extra arguments.
 func (c *checker) goFuncValue(x *ctx, obj *types.GoObject, recv core.Expr, span diag.Span, name string) (core.Expr, types.Type) {
-	fn := obj.Func
-	if fn == nil {
+	if obj.Func == nil {
 		return errExpr(span), types.ErrorType
 	}
-	if fn.Variadic != nil {
-		c.errorf(codeNotAFunction, span, "the variadic Go function %s must be called directly, not used as a value", name)
-		return errExpr(span), types.ErrorType
+	obj = c.instantiateGo(x, obj, span, name)
+	fn := *obj.Func
+	if fn.Rest != nil {
+		fn.Params = append(append([]types.GoValue(nil), fn.Params...), *fn.Rest)
+		fn.Variadic, fn.Rest = nil, nil
+		o := *obj
+		o.Func, o.Spread = &fn, true
+		obj = &o
 	}
 	ps := make([]types.Type, len(fn.Params))
 	params := make([]*core.Var, len(fn.Params))
@@ -130,13 +139,14 @@ func (c *checker) goFuncValue(x *ctx, obj *types.GoObject, recv core.Expr, span 
 		pt := p.Kelp
 		if pt == nil {
 			pt = c.meta()
+			c.goAnyArg(x, span, pt)
 		}
 		ps[i] = pt
 		params[i] = c.freshVar("a", pt)
 		args[i] = &core.Local{Info: core.Info{Span: span, Type: pt}, Var: params[i]}
 	}
-	res := goResult(fn)
-	row := c.goRow(fn)
+	res := goResult(&fn)
+	row := c.goRow(&fn)
 	t := &types.Func{Params: ps, Result: res, Effects: row}
 	call := &core.GoCall{Info: core.Info{Span: span, Type: res}, Obj: obj, Recv: recv, Args: args}
 	return &core.Lambda{Info: core.Info{Span: span, Type: t}, Params: params, Body: call}, t
@@ -161,49 +171,211 @@ func goResult(fn *types.GoFunc) types.Type {
 
 // goCall checks a call of a Go function or method.
 func (c *checker) goCall(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.Expr, name string) (core.Expr, types.Type) {
-	fn := obj.Func
-	if fn == nil {
+	hint := c.takeHint()
+	obj, recv = c.inPlace(obj, recv)
+	if obj.Func == nil {
 		c.inferArgs(x, e.Args)
 		return errExpr(e.Span()), types.ErrorType
 	}
-	n := len(fn.Params)
-	if len(e.Args) < n || (fn.Variadic == nil && len(e.Args) > n) {
-		want := n
-		if fn.Variadic != nil {
-			c.errorf(CodeArityMismatch, e.Span(), "%s takes at least %d argument%s, but %d %s given", name, n, plural(n), len(e.Args), isAre(len(e.Args)))
-		} else {
-			c.arityError(e, name, want)
-		}
+	obj = c.instantiateGo(x, obj, e.Fn.Span(), name)
+	fn := obj.Func
+	if !c.goArity(e, fn, name) {
 		c.inferArgs(x, e.Args)
 		return errExpr(e.Span()), goResult(fn)
 	}
+	c.useHint(hint, goResult(fn))
 	args := make([]core.Expr, len(e.Args))
 	for i, a := range e.Args {
-		gv := fn.Variadic
-		if i < n {
-			gv = &fn.Params[i]
-		}
-		args[i] = c.goArg(x, a.Value, gv)
+		args[i] = c.goArg(x, a.Value, goParam(fn, i))
+		c.coreTypes(obj)
 	}
-	if obj.Kind != types.GoObjType { // a conversion does nothing
-		c.effects(x, e.Span(), c.goRow(fn))
+	return c.goCalled(x, e, obj, recv, args)
+}
+
+// goCalled finishes a call whose arguments are checked: its requirements
+// and its result.
+func (c *checker) goCalled(x *ctx, e *syntax.Call, obj *types.GoObject, recv core.Expr, args []core.Expr) (core.Expr, types.Type) {
+	if fn := obj.Func; !fn.Pure && fn.PureCopied && c.givesCopies(obj, args) {
+		o, f := *obj, *fn
+		f.Pure = true
+		o.Func = &f
+		obj = &o
 	}
-	res := goResult(fn)
+	c.effects(x, e.Span(), c.goRow(obj.Func))
+	res := goResult(obj.Func)
 	return &core.GoCall{Info: core.Info{Span: e.Span(), Type: res}, Obj: obj, Recv: recv, Args: args}, res
+}
+
+// givesCopies reports whether a call gives a Kelp array to every slice
+// parameter and has type arguments whose values never change, so that
+// nothing the function sees can change (GoFunc.PureCopied).
+func (c *checker) givesCopies(obj *types.GoObject, args []core.Expr) bool {
+	for i := range obj.Func.Params {
+		if obj.Func.Params[i].Elem != nil && !isArray(core.TypeOf(args[i])) {
+			return false
+		}
+	}
+	for _, t := range obj.TypeArgs {
+		h, targs := types.Spine(types.Zonk(t))
+		if con, ok := h.(*types.Con); ok && con.Name == types.GoSlice.Name && len(targs) == 1 {
+			t = targs[0] // S ~[]E, given as an array
+		}
+		if !c.unchanging(t, map[types.QName]bool{}) {
+			return false
+		}
+	}
+	return true
+}
+
+func isArray(t types.Type) bool {
+	h, _ := types.HeadName(types.Resolve(t))
+	return h == types.Array.Name
+}
+
+// unchanging reports whether values of t hold nothing that Go code could
+// change: no Go value but numbers, and no function.
+func (c *checker) unchanging(t types.Type, seen map[types.QName]bool) bool {
+	all := func(ts []types.Type) bool {
+		for _, t := range ts {
+			if !c.unchanging(t, seen) {
+				return false
+			}
+		}
+		return true
+	}
+	switch t := types.Zonk(t).(type) {
+	case *types.Tuple:
+		return all(t.Elems)
+	case *types.Record:
+		for _, f := range t.Fields {
+			if !c.unchanging(f.Type, seen) {
+				return false
+			}
+		}
+		return true
+	case *types.Con, *types.App:
+		h, args := types.Spine(t)
+		con, ok := h.(*types.Con)
+		if !ok || !all(args) {
+			return false
+		}
+		if con.Name.Module == types.GoModule {
+			return con.Name == types.GoInt.Name || con.Name == types.GoUInt.Name || con.Name == types.GoComplex.Name
+		}
+		if isGoOpaque(con) {
+			return false
+		}
+		if seen[con.Name] {
+			return true
+		}
+		seen[con.Name] = true
+		d := c.dataByQ[con.Name]
+		if d == nil {
+			return false
+		}
+		for _, ct := range d.Ctors {
+			for _, f := range ct.Fields {
+				if v, isVar := types.Resolve(f).(*types.Var); isVar && v != nil {
+					continue // an argument, checked above
+				}
+				if len(types.FreeVars(f)) == 0 && !c.unchanging(f, seen) {
+					return false
+				}
+				if len(types.FreeVars(f)) > 0 && !c.unchanging(types.Subst(f, unitVars(f)), seen) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// unitVars maps the variables of a type to ().
+func unitVars(t types.Type) map[*types.Var]types.Type {
+	out := map[*types.Var]types.Type{}
+	for _, v := range types.FreeVars(t) {
+		out[v] = types.Unit
+	}
+	return out
+}
+
+// inPlace makes pointer.Field.Method() call a method declared on the pointer
+// on the field itself, as in Go, and not on a copy of it.
+func (c *checker) inPlace(obj *types.GoObject, recv core.Expr) (*types.GoObject, core.Expr) {
+	if !obj.PtrRecv {
+		return obj, recv
+	}
+	r, ok := recv.(*core.GoRead)
+	if !ok || r.Recv == nil || !r.Obj.ViaPtr || r.Obj.Addr {
+		return obj, recv
+	}
+	read, field, method := *r, *r.Obj, *obj
+	field.Addr, method.PtrRecv = true, false
+	read.Obj = &field
+	return &method, &read
+}
+
+// goParam is the plan of argument i of a call.
+func goParam(fn *types.GoFunc, i int) *types.GoValue {
+	if i < len(fn.Params) {
+		return &fn.Params[i]
+	}
+	return fn.Variadic
+}
+
+// goArity reports a call with too few or too many arguments.
+func (c *checker) goArity(e *syntax.Call, fn *types.GoFunc, name string) bool {
+	n := len(fn.Params)
+	if len(e.Args) >= n && (fn.Variadic != nil || len(e.Args) == n) {
+		return true
+	}
+	if fn.Variadic != nil {
+		c.errorf(CodeArityMismatch, e.Span(), "%s takes at least %d argument%s, but %d %s given", name, n, plural(n), len(e.Args), isAre(len(e.Args)))
+	} else {
+		c.arityError(e, name, n)
+	}
+	return false
 }
 
 // goArg checks one argument of a Go call against its parameter plan.
 func (c *checker) goArg(x *ctx, a syntax.Expr, gv *types.GoValue) core.Expr {
-	if want, ok := gv.Kelp.(*types.Func); ok && gv.Conv == types.ConvWrapKelpFunc {
+	if c.isGoNil(x, a) {
+		return c.goNil(a.Span(), gv.Go)
+	}
+	switch stripParens(a).(type) {
+	case *syntax.If, *syntax.Match, *syntax.Block:
+		if gv.Kelp != nil && gv.Func == nil && gv.Conv == types.ConvAssert && isGoOpaque(gv.Kelp) {
+			// Each branch is an argument of its own, which may be Go.nil. An
+			// array is not: the copy is made outside the branches.
+			plan, inner := *gv, *x
+			plan.Elem = nil
+			inner.goPlan, inner.goResult = &plan, gv.Kelp
+			return c.check(&inner, a, gv.Kelp)
+		}
+	}
+	if want := callbackType(gv); want != nil {
 		if lam, ok := stripParens(a).(*syntax.Lambda); ok && len(lam.Params) == len(want.Params) {
 			ce, _ := c.inferLambda(x, lam, want, &ambOrigin{kind: originCallback, span: a.Span()})
 			return ce
 		}
-	} else if gv.Kelp != nil && !isGoOpaque(gv.Kelp) {
+	} else if gv.Kelp != nil && !isGoOpaque(gv.Kelp) && gv.Elem == nil {
 		return c.check(x, a, gv.Kelp)
 	}
-	ce, t := c.infer(x, a)
+	ce, t := c.hinted(x, a, gv.Kelp)
 	return c.goArgTyped(x, a, ce, t, gv)
+}
+
+// callbackType is the type of the Kelp function that a parameter takes, or
+// nil when it takes none.
+func callbackType(gv *types.GoValue) *types.Func {
+	if gv.Func == nil {
+		return nil
+	}
+	if f, ok := gv.Kelp.(*types.Func); ok {
+		return f
+	}
+	return gv.Func.KelpType()
 }
 
 // goArgTyped checks an argument of a Go call whose type is already
@@ -213,73 +385,124 @@ func (c *checker) goArgTyped(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, 
 	if types.ContainsError(z) {
 		return ce
 	}
-	switch {
-	case gv.Kelp == nil:
-		if isMetaType(z) {
-			// Known only later, if at all: an argument of any type is fine
-			// until something fixes it.
-			x.b.late = append(x.b.late, func() {
-				if !isMetaType(t) {
-					c.goArgTyped(x, a, ce, t, gv)
-				}
-			})
-			return ce
-		}
-		if _, ok := goTypeOf(z); !ok && !types.Equal(z, types.Unit) {
-			what := "a value of type " + c.show(z)[0]
-			if len(types.FreeMetas(z)) > 0 {
-				switch z.(type) {
-				case *types.Record:
-					what = "a record"
-				case *types.Tuple:
-					what = "a tuple"
-				case *types.Func:
-					what = "a function"
-				}
-			}
-			c.add(diag.Errorf(codeNotAssignable, a.Span(), "%s cannot be passed to a Go parameter of type any", what).
-				WithNote("only primitive values and Go values can be passed as any; convert the value first"))
-		}
+	if gv.Kelp == nil {
+		c.goAnyArg(x, a.Span(), t)
 		return ce
-	case gv.Conv == types.ConvWrapKelpFunc:
-		want, ok := gv.Kelp.(*types.Func)
-		if !ok {
-			break
-		}
-		f := c.expectFunc(a.Span(), t, len(want.Params), "")
-		if f == nil {
-			return ce
-		}
-		report := func(err error) {
-			if ue, ok := err.(*types.UnifyError); ok && ue.Kind == types.MissingEffect && ue.LabelType != nil {
-				c.add(diag.Errorf(CodeUnhandledEffect, a.Span(), "a function passed to Go may perform only Go, but this one performs %s",
-					c.show(ue.LabelType)[0]))
-				return
+	}
+	if gv.Elem != nil && isArray(z) {
+		return c.goArrayArg(x, a, ce, z, gv)
+	}
+	// A Go value is passed as it is where Go could assign it.
+	if isGoOpaque(z) && len(types.FreeMetas(z)) == 0 {
+		gt, target := goimport.ExactGoType(z), goimport.Exact(gv.Go)
+		if gt.Kind != types.GoKelpType && len(types.FreeMetas(types.Zonk(gv.Kelp))) == 0 {
+			if types.Equal(z, gv.Kelp) || c.cfg.Go.AssignableTo(gt, target) {
+				return ce
 			}
-			c.mismatch(a.Span(), want, f, err)
-		}
-		if err := c.subtype(x, want, f, report); err != nil {
-			report(err)
-			return ce
-		}
-		return c.coerced(ce, want, f)
-	case isGoOpaque(gv.Kelp) && isGoOpaque(z) && len(types.FreeMetas(z)) == 0:
-		if gt, ok := goTypeOf(z); ok {
-			if !types.Equal(z, gv.Kelp) && !c.cfg.Go.AssignableTo(gt, gv.Go) {
-				c.add(diag.Errorf(codeNotAssignable, a.Span(), "a value of Go type %s cannot be used as %s", gt.String(), gv.Go.String()).
+			if _, formed := c.goFormed(z); !formed && isGoOpaque(gv.Kelp) {
+				c.add(diag.Errorf(codeNotAssignable, a.Span(), "a value of Go type %s cannot be used as %s", gt.String(), target.String()).
 					WithNote("expected %s, found %s", c.show(gv.Kelp)[0], c.show(z)[0]))
+				return ce
 			}
-			return ce
 		}
 	}
-	return c.fits(x, a, ce, gv.Kelp, t)
+	want := callbackType(gv)
+	if want == nil {
+		return c.fits(x, a, ce, gv.Kelp, t)
+	}
+	if conv, ct, ok := c.fromGo(ce, z); ok {
+		ce, t = conv, ct
+	}
+	f := c.expectFunc(a.Span(), t, len(want.Params), "")
+	if f == nil {
+		return ce
+	}
+	report := func(err error) {
+		if ue, ok := err.(*types.UnifyError); ok && ue.Kind == types.MissingEffect && ue.LabelType != nil {
+			d := diag.Errorf(CodeUnhandledEffect, a.Span(), "a function passed to Go may perform only Go, but this one performs %s",
+				c.show(ue.LabelType)[0])
+			if gv.Func.Error {
+				d = diag.Errorf(CodeUnhandledEffect, a.Span(), "a function passed here may perform only Go and Fail<Go.Error>, but this one performs %s",
+					c.show(ue.LabelType)[0])
+			}
+			c.add(d)
+			return
+		}
+		c.mismatch(a.Span(), want, f, err)
+	}
+	if err := c.subtype(x, want, f, report); err != nil {
+		report(err)
+		return ce
+	}
+	return c.coerced(ce, want, f)
+}
+
+// goArrayArg checks a Kelp array given to a slice parameter: the call gets a
+// copy, which is right only when the function does not write to it.
+func (c *checker) goArrayArg(x *ctx, a syntax.Expr, ce core.Expr, t types.Type, gv *types.GoValue) core.Expr {
+	if !gv.ReadOnly {
+		c.add(diag.Errorf(codeWritesArray, a.Span(), "a Kelp array cannot be passed here: the Go function may write to the slice, and would change a copy that is thrown away").
+			WithNote("make the slice with Go.arrayToSlice, keep it, and read it back with Go.sliceToArray").
+			WithNote("if the function does not write to it, say so in kelp.facts with read-only"))
+		return ce
+	}
+	_, args := types.Spine(t)
+	if isMetaType(gv.Kelp) {
+		if g, err := goimport.ExactType(goimport.Slice(gv.Elem.Go)); err == nil {
+			_ = c.supply.Unify(gv.Kelp, g)
+		}
+	}
+	if gv.Elem.Kelp == nil {
+		c.goAnyArg(x, a.Span(), args[0])
+		return ce
+	}
+	return c.fits(x, a, ce, types.Apply(types.Array, gv.Elem.Kelp), t)
+}
+
+// goAnyArg checks that values of type t may be passed where Go takes any. A
+// type known only later is checked then.
+func (c *checker) goAnyArg(x *ctx, span diag.Span, t types.Type) {
+	z := types.Zonk(t)
+	if isMetaType(z) {
+		// An argument of any type is fine until something fixes it.
+		x.b.late = append(x.b.late, func() {
+			if !isMetaType(t) {
+				c.goAnyArg(x, span, t)
+			}
+		})
+		return
+	}
+	if types.ContainsError(z) {
+		return
+	}
+	if _, ok := goTypeOf(z); ok {
+		return
+	}
+	if h, _ := types.HeadName(z); h == types.GoArray.Name {
+		return
+	}
+	what := "a value of type " + c.show(z)[0]
+	if len(types.FreeMetas(z)) > 0 {
+		switch z.(type) {
+		case *types.Record:
+			what = "a record"
+		case *types.Tuple:
+			what = "a tuple"
+		case *types.Func:
+			what = "a function"
+		}
+	}
+	c.add(diag.Errorf(codeNotAssignable, span, "%s cannot be passed to a Go parameter of type any", what).
+		WithNote("only primitive values and Go values can be passed as any; convert the value first"))
 }
 
 func (c *checker) goFieldRead(x *ctx, e *syntax.Select, obj *types.GoObject, recv core.Expr) (core.Expr, types.Type) {
 	if obj.Value == nil || obj.Value.Kelp == nil {
 		return errExpr(e.Span()), types.ErrorType
 	}
-	c.effects(x, e.Span(), c.goRow(nil))
+	if obj.ViaPtr {
+		c.effects(x, e.Span(), c.goRow(nil))
+	}
 	t := obj.Value.Kelp
 	return &core.GoRead{Info: core.Info{Span: e.Span(), Type: t}, Obj: obj, Recv: recv}, t
 }

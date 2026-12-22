@@ -153,6 +153,9 @@ type GoCall struct {
 	Obj  *types.GoObject
 	Recv Expr
 	Args []Expr
+	// Optional: a result that may be nil arrives as an Option instead of being
+	// checked for nil.
+	Optional bool
 }
 
 // GoRead reads a Go package variable or constant (Recv nil) or a field
@@ -161,6 +164,47 @@ type GoRead struct {
 	Info
 	Obj  *types.GoObject
 	Recv Expr
+	// Optional is as in GoCall.
+	Optional bool
+}
+
+// GoBuildKind says what a GoBuild does.
+type GoBuildKind uint8
+
+const (
+	// GoConvert converts Base between its Kelp form and the Go type Go as
+	// Plan says, to Go when ToGo is set.
+	GoConvert GoBuildKind = iota
+	// GoStruct builds a struct of type Go from Fields; the other fields are
+	// those of Base, or zero when Base is nil. With Ptr the value is a
+	// pointer to the new struct.
+	GoStruct
+	// GoImplement builds a value of the interface type Go from one function
+	// per method.
+	GoImplement
+	// GoUpdate sets Fields of the struct behind the pointer Base.
+	GoUpdate
+	// GoNil is the nil of type Go.
+	GoNil
+)
+
+// GoBuild makes or changes a Go value.
+type GoBuild struct {
+	Info
+	Kind   GoBuildKind
+	Go     types.GoType
+	Base   Expr
+	Fields []GoSet
+	Plan   types.GoValue
+	ToGo   bool
+	Ptr    bool
+}
+
+// GoSet gives a struct field a value, or an interface method a function.
+type GoSet struct {
+	Name  string
+	Plan  types.GoValue
+	Value Expr
 }
 
 // Construct builds a value of a declared type. Args are in declaration
@@ -378,6 +422,7 @@ func (*Call) exprNode()       {}
 func (*Perform) exprNode()    {}
 func (*GoCall) exprNode()     {}
 func (*GoRead) exprNode()     {}
+func (*GoBuild) exprNode()    {}
 func (*Construct) exprNode()  {}
 func (*Lambda) exprNode()     {}
 func (*Block) exprNode()      {}

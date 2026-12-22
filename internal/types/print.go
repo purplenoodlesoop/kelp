@@ -115,9 +115,21 @@ func (p *Printer) write(b *strings.Builder, t Type) {
 			b.WriteString(strconv.Quote(l.Name))
 			return
 		}
-		b.WriteString(p.qualify(t.Name))
+		if t.Name.IsGoExact() {
+			p.writeExact(b, t.Name, nil)
+			return
+		}
+		q := t.Name
+		if q.GoHidden() {
+			q.Name = strings.TrimPrefix(q.Name, GoHiddenPrefix)
+		}
+		b.WriteString(p.qualify(q))
 	case *App:
 		head, args := Spine(t)
+		if c, ok := head.(*Con); ok && c.Name.IsGoExact() {
+			p.writeExact(b, c.Name, args)
+			return
+		}
 		switch head.(type) {
 		case *Con, *Var, *Meta:
 			p.write(b, head)

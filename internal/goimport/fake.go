@@ -32,6 +32,33 @@ type Fake struct {
 	Numbers map[string]string
 	// Interfaces names, as "path.Name", the types that are interfaces.
 	Interfaces map[string]bool
+	// Types describes named types, by GoType.String().
+	Types map[string]FakeType
+}
+
+// FakeType is what a Fake knows about a named type.
+type FakeType struct {
+	Under  types.GoType
+	NoCopy bool
+}
+
+// Underlying implements Importer.
+func (f *Fake) Underlying(t types.GoType) (types.GoType, bool) {
+	if d, ok := f.Types[t.String()]; ok {
+		return d.Under, d.NoCopy
+	}
+	return t, false
+}
+
+// Plan implements Importer.
+func (f *Fake) Plan(t types.GoType, toKelp bool) (types.GoValue, error) {
+	p := Planner{Named: func(t types.GoType) *types.GoType {
+		if d, ok := f.Types[t.String()]; ok {
+			return &d.Under
+		}
+		return nil
+	}}
+	return p.Plan(t, toKelp)
 }
 
 var _ Importer = (*Fake)(nil)
@@ -78,12 +105,11 @@ func (f *Fake) Selector(recv types.GoType, name string) (*types.GoObject, error)
 	return nil, &Error{Code: CodeUnknownSelector, Message: fmt.Sprintf("Go type %s has no field or method %s", recv.String(), name)}
 }
 
-// AssignableTo implements Importer: identical types, any targets (except
-// for func values, which stand for Kelp functions, as in the real
-// importer), and the Assignable table.
+// AssignableTo implements Importer: identical types, any targets, and the
+// Assignable table.
 func (f *Fake) AssignableTo(value, target types.GoType) bool {
 	v, t := value.String(), target.String()
-	return v == t || (target.Kind == types.GoAnyType && value.Kind != types.GoFuncType) || f.Assignable[[2]string{v, t}]
+	return v == t || target.Kind == types.GoAnyType || f.Assignable[[2]string{v, t}]
 }
 
 // Number implements Importer.
