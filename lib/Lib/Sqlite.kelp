@@ -57,7 +57,8 @@ type SqliteError =
   | SqliteConstraint(String message)
   /// A row does not fit the type asked for.
   | SqliteMismatch(String column, String message)
-  /// Another process held the file for longer than 5 s.
+  /// Another process held the file for longer than 5 s. The statement after a transaction that could
+  /// not begin may give up without waiting, when it is among the first on the file.
   | SqliteBusy
   | SqliteFailed(String message)
 

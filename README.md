@@ -25,7 +25,7 @@ and Kelp is not ready for real projects yet.
 | | Kelp libraries that other programs call | In progress |
 | **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
 | **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
-| | Wrappers of Go packages: cryptography, SSH, Protocol Buffers, RPC, SQLite | Works |
+| | Wrappers of Go packages: cryptography, SSH, Protocol Buffers, RPC, SQLite, WireGuard, network and firewall | Works |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
 | | Property tests with shrinking and replay; a Nix check per pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |

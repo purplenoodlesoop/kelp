@@ -784,6 +784,32 @@ them; the specification did not say so. The grammar is unambiguous: a type in
 a parameter is followed by a name and a pattern is not, and types take their
 arguments in `<>`, so `User(` begins a pattern. Typed parameters stay names.
 
+## Network libraries, 2026-12-22
+
+`Lib.WireGuard`, `Lib.Network`, `Lib.Firewall` and `Lib.PacketRules` replace their
+drafts. What differs from the drafts:
+
+1. The rules of a packet filter are `Lib.PacketRules`, apart from `Lib.Firewall`,
+   because `google/nftables` compiles only on Linux and apps on other systems
+   evaluate the same rules.
+2. A rule can only drop. A test of a number that the packet does not have holds,
+   so leaving something out never gets a packet through. The library asks the
+   kernel for the fragment offset before a transport header, because Linux 6.18
+   takes the body of a later fragment for one and 7.3 does not.
+3. Rules for incoming packets run at priority -450, before the kernel puts
+   fragments together, so that the kernel is asked about the packets that
+   `PacketRules.drops` is asked about. Rules for outgoing packets run at 0, after
+   the host's address translation, which could otherwise lead a packet past them.
+   A host that tracks connections has by then put together the fragments that a
+   program sends itself, so there the kernel decides on the whole packet.
+4. `PacketRules.drops` reads the packet through a function, since a wrapper shows
+   no `Go.Bytes` and copying each packet is too slow.
+5. `Network.run` requires `Async`, because resolving a name waits. Link-local IPv6
+   addresses are added by `setAddresses` but never removed: the kernel makes some.
+6. A WireGuard peer has its counters, `received` and `sent`.
+
+Their tests run on the kernel of a virtual machine, `nix/netlibs-vm-test.nix`.
+
 ## Protocol Buffers, 2026-12-22
 
 Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
@@ -828,6 +854,14 @@ is also a field), the text now has both; reading takes the last, as before.
    once it has its mode.
 6. A crash while answering is `Internal` for the caller, without its message, which
    goes to the log.
+7. **Streams of the caller.** A handler gets them as `Incoming`, on which
+   `Rpc.forEach` runs an action, as `Rpc.receive` does for a client. A client
+   gives a function that sends, to `upload` for one answer and to `exchange` for a
+   stream of them. The end of that function ends the stream, and its failure
+   cancels the call, so that a server never takes half a stream for a whole one.
+8. The one message of a call must arrive within `Limits.arrival`, 30 s. Without it,
+   slow callers could hold every connection. A stream of the caller has no such
+   limit, since it may be silent for long.
 
 ## Databases, 2026-12-22
 

@@ -1,0 +1,180 @@
+// Sends packets through a real kernel and says which ones pass the tables between two counters.
+
+import Std.Array
+import Std.Bits (Bits)
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Int
+import go "github.com/google/nftables" as Nftables
+import go "github.com/google/nftables/expr" as Expr
+import go "github.com/vishvananda/netlink" as Netlink
+import go "golang.org/x/sys/unix" as Unix
+import go "os" as Os
+import go "slices" as Slices
+
+/// Whether a packet comes in through the interface or goes out through it.
+type Direction = Inbound | Outbound
+
+/// An interface whose other end is this program, a socket for whole IPv4 packets, and the counters.
+type Probe(Go.Ptr<Os.File> wire, Int socket, Go.Ptr<Nftables.Table> counters)
+
+/// The interface's name.
+String interface = "probe"
+
+/// Runs the action with a probe.
+a use[Go, r](a fn[Go, r](Probe) action) {
+  using(() -> sure(_open), (probe) -> sure(() -> _close(probe)), action)
+}
+
+/// An IPv4 packet to an address behind the probe. The header length is in words of 4 bytes, and
+/// `fragment` is the header's flags and fragment offset.
+Bytes packet(Int headerLength, Byte protocol, Int fragment, Bytes body) {
+  length = headerLength * 4 + Bytes.length(body)
+  before =
+    [Num.fromInt(0x40 + headerLength), 0] ++
+    _twoBytes(length) ++
+    _twoBytes(_identification) ++
+    _twoBytes(fragment) ++
+    [64, protocol]
+  after = [10, 98, 0, 2, 10, 99, 0, 2] ++ Array.repeat(1, headerLength * 4 - 20)
+  sum = Foldable.fold(Array.chunk(before ++ after, 2), 0, (total, pair) ->
+    total + Foldable.fold(pair, 0, (high, low) -> high * 256 + Int.fromUInt8(low))
+  )
+  folded = sum % 65535
+  Bytes.fromArray(before ++ _twoBytes((65535 - folded) % 65535) ++ after) ++ body
+}
+
+/// Whether the packet gets to the second counter. It crashes when it does not get to the first.
+Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
+  match send(probe, direction, packet) {
+    (1, passed) -> passed == 1,
+    else -> unreachable("${direction}: refused ${packet}")
+  }
+}
+
+/// Sends the packet and says how many the first and the second counter then saw.
+(Int, Int) send[Go](Probe probe, Direction direction, Bytes packet) {
+  counted = () -> match direction {
+    Inbound -> (_count(probe, "in-before"), _count(probe, "in-after")),
+    Outbound -> (_count(probe, "out-before"), _count(probe, "out-after"))
+  }
+  sure(() -> {
+    (arrivedBefore, passedBefore) = counted()
+    match direction {
+      Inbound -> {
+        _ = probe.wire.Write(Go.fromBytes(packet))
+        ()
+      },
+      Outbound -> _send(probe, packet)
+    }
+    (arrived, passed) = counted()
+    (arrived - arrivedBefore, passed - passedBefore)
+  })
+}
+
+/// The result of what is not expected to fail.
+a sure[r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable(Go.errorMessage(error))
+  }
+}
+
+// So that the counters see no other packet.
+Int _identification = 0x0102
+
+Array<Byte> _twoBytes(Int value) {
+  [Num.fromInt(value / 256), Num.fromInt(value % 256)]
+}
+
+_send[Go](Probe probe, Bytes packet) {
+  target = Unix.SockaddrInet4(Addr = Go.arrayToFixed([10, 99, 0, 2]))
+  // A packet that a table drops is an error here, and the counters say so too.
+  _ = try(() -> Unix.Sendto(probe.socket, Go.fromBytes(packet), 0, Go.ptr(target)))
+  ()
+}
+
+Probe _open[Go, Fail<Go.Error>]() {
+  attributes = Netlink.LinkAttrs(...Netlink.NewLinkAttrs(), Name = interface)
+  link = Go.ptr(Netlink.Tuntap(
+    LinkAttrs = attributes,
+    Mode = Netlink.TUNTAP_MODE_TUN,
+    Flags = Netlink.TUNTAP_NO_PI + Netlink.TUNTAP_MULTI_QUEUE,
+    NonPersist = True,
+    Queues = 1
+  ))
+  Netlink.LinkAdd(link)
+  Netlink.AddrAdd(link, Netlink.ParseAddr("10.99.0.1/24"))
+  Netlink.LinkSetUp(link)
+  wire = match Go.sliceGet(link.Fds, 0) {
+    Some(file) -> file,
+    None -> unreachable("the interface was made with one queue")
+  }
+  socket = Unix.Socket(Unix.AF_INET, Unix.SOCK_RAW, Unix.IPPROTO_RAW)
+  Probe(wire, socket, counters = _addCounters())
+}
+
+_close[Go, Fail<Go.Error>](Probe probe) {
+  connection = Nftables.New()
+  connection.DelTable(probe.counters)
+  _ = connection.AddTable(Go.ptr(Nftables.Table(Name = "rules", Family = Nftables.TableFamilyIPv4)))
+  connection.DelTable(Go.ptr(Nftables.Table(Name = "rules", Family = Nftables.TableFamilyIPv4)))
+  connection.Flush()
+  Unix.Close(probe.socket)
+  probe.wire.Close()
+}
+
+// The tables between are at -450 for what comes in and at 0 for what goes out.
+Go.Ptr<Nftables.Table> _addCounters[Go, Fail<Go.Error>]() {
+  connection = Nftables.New()
+  table = connection.AddTable(
+    Go.ptr(Nftables.Table(Name = "counters", Family = Nftables.TableFamilyIPv4))
+  )
+  add = (String name, Go.Ptr<Nftables.ChainHook> hook, Nftables.ChainPriority priority) -> {
+    chain = connection.AddChain(Go.ptr(Nftables.Chain(
+      Name = name,
+      Table = table,
+      Type = Nftables.ChainTypeFilter,
+      Hooknum = hook,
+      Priority = Nftables.ChainPriorityRef(priority)
+    )))
+    _ = connection.AddRule(Go.ptr(Nftables.Rule(Table = table, Chain = chain, Exprs = _counting())))
+    ()
+  }
+  add("in-before", Nftables.ChainHookPrerouting, -451)
+  add("in-after", Nftables.ChainHookPrerouting, -449)
+  add("out-before", Nftables.ChainHookOutput, -1)
+  add("out-after", Nftables.ChainHookOutput, 1)
+  connection.Flush()
+  table
+}
+
+// Counts the packets of `packet`. To look at the state of a connection, which it does afterwards,
+// the kernel begins to track them.
+Go.Slice<Expr.Any> _counting[Go]() {
+  Go.Slice<Expr.Any> none = Go.arrayToSlice([])
+  Slices.Insert(
+    none,
+    0,
+    Go.ptr(
+      Expr.Payload(DestRegister = 1, Base = Expr.PayloadBaseNetworkHeader, Offset = 4, Len = 2)
+    ),
+    Go.ptr(Expr.Cmp(
+      Op = Expr.CmpOpEq,
+      Register = 1,
+      Data = Go.fromBytes(Bytes.fromArray(_twoBytes(_identification)))
+    )),
+    Go.ptr(Expr.Counter()),
+    Go.ptr(Expr.Ct(Key = Expr.CtKeySTATE, Register = 1))
+  )
+}
+
+Int _count[Go, Fail<Go.Error>](Probe probe, String chain) {
+  rules = Nftables.New().GetRules(probe.counters, Go.ptr(Nftables.Chain(Name = chain)))
+  expressions =
+    Foldable.fold(Go.sliceToArray(rules), [], (all, rule) -> all ++ Go.sliceToArray(rule.Exprs))
+  Foldable.fold(expressions, 0, (total, expression) -> match expression {
+    Go.Ptr<Expr.Counter> counter -> total + getOr(Int.fromUInt64(counter.Packets), 0),
+    else -> total
+  })
+}
