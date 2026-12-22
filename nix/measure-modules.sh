@@ -1,7 +1,6 @@
 # Measures per-module builds on a synthetic codebase (SPEC.md section 12,
 # stage 7) and prints a section for doc/measurements.md. Run through
-# "nix run .#measure-modules -- [modules]"; JOBS sets --max-jobs, and
-# BUILD_PROGRAM another Nix expression of the function.
+# "nix run .#measure-modules -- [modules]"; JOBS sets --max-jobs.
 set -euo pipefail
 count=${1:-2000}
 jobs=${JOBS:-3}
@@ -25,8 +24,10 @@ seconds() {
   end=$(date +%s.%N)
   awk -v a="$start" -v b="$end" 'BEGIN { printf "%.1f s", b - a }'
 }
-function=${BUILD_PROGRAM:-"(builtins.getFlake \"git+file://$repo\").lib.\${builtins.currentSystem}.buildProgram"}
-expr="$function { src = $work/src; }"
+expr="((builtins.getFlake \"git+file://$repo\").lib.project {
+  src = $work/src;
+  main = \"Main\";
+}).packages.\${builtins.currentSystem}.default"
 evaluate() { nix eval --impure --raw --expr "($expr).drvPath"; }
 build() { nix build --impure --no-link --max-jobs "$jobs" --cores 3 --expr "$expr"; }
 built() { grep -c "^building '" "$work/log" || true; }

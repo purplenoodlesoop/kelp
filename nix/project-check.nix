@@ -19,6 +19,39 @@ let
   greeter = flake ../examples/greeter { inherit greeting; };
   template = flake ../template { };
 
+  # A Go package that uses a C library.
+  cgo = input.lib.project {
+    src = ../tests/nix_cgo;
+    main = "Main";
+    cgoInputs = pkgs: [ pkgs.zlib ];
+  };
+
+  # Go modules for "nix run .#deps" to fetch, in the layout of a module proxy.
+  goProxy = pkgs.runCommandLocal "go-proxy" { nativeBuildInputs = [ pkgs.zip ]; } ''
+    module() {
+      dir=$out/example.org/$1/@v
+      mkdir -p "$dir" "example.org/$1@$2/$3"
+      echo "$2" >>"$dir/list"
+      echo "{\"Version\":\"$2\"}" >"$dir/$2.info"
+      printf 'module example.org/%s\n\ngo 1.23\n' "$1" >"$dir/$2.mod"
+      cp "$dir/$2.mod" "example.org/$1@$2/go.mod"
+      echo "$4" >"example.org/$1@$2/$3/p.go"
+      zip -qr "$dir/$2.zip" "example.org/$1@$2"
+    }
+    for version in v1.0.0 v1.1.0 v1.2.0; do
+      module greetlib "$version" . 'package greetlib
+    func Greet(name string) string { return "hello, " + name }'
+      module shoutlib "$version" loud 'package loud
+    func Shout(text string) string { return text + "!" }'
+    done
+    module unused v1.0.0 . 'package unused'
+  '';
+  behind = input.lib.project {
+    src = ../tests/nix_deps;
+    main = "Main";
+    packages = [ (input.lib.project { src = ../tests/nix_deps/package; }) ];
+  };
+
   # A module name taken twice is an error while evaluating.
   clash = builtins.tryEval (
     (input.lib.project {
@@ -33,7 +66,8 @@ in
 assert !clash.success;
 pkgs.runCommand "projects"
   {
-    nativeBuildInputs = shell.nativeBuildInputs;
+    # deps runs the user's nix.
+    nativeBuildInputs = shell.nativeBuildInputs ++ [ pkgs.nix ];
     inherit (shell) KELP_PACKAGES KELP_TEST_FILES;
     checks = lib.concatMap (p: lib.attrValues p.checks.${system}) [
       todo
@@ -52,8 +86,27 @@ pkgs.runCommand "projects"
     TODO_FILE=$PWD/tasks ${lib.getExe todo.packages.${system}.default} add "buy milk"
     grep -q "buy milk" tasks
 
-    # The edit loop, as in the project's shell.
+    equal "$(${lib.getExe cgo.packages.${system}.default})" 300286872
+
     export HOME=$PWD
+    # The package's version, the newest of what is new, and nothing unused.
+    cp -R ${../tests/nix_deps} behind
+    chmod -R u+w behind
+    (
+      cd behind
+      export GOPROXY=file://${goProxy} GOSUMDB=off
+      ${behind.apps.${system}.deps.program}
+      equal "$(sed -n 's/^.*\(example.org.* v[0-9.]*\).*/\1/p' go.mod | sort)" \
+        $'example.org/greetlib v1.1.0\nexample.org/shoutlib v1.2.0'
+      grep -q '^sha256-' vendor.hash
+      export KELP_PACKAGES=${../tests/nix_deps/package}
+      equal "$(kelp run Main.kelp)" "hello, Ann!"
+      cp go.mod before
+      ${behind.apps.${system}.deps.program}
+      cmp go.mod before
+    )
+
+    # The edit loop, as in the project's shell.
     cp -R ${../examples/greeter} greeter
     chmod -R u+w greeter
     cd greeter

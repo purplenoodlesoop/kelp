@@ -437,9 +437,6 @@ func (r *Real) analysePurity(fp string, paths []string, base *shippedStd) bool {
 	if r.analysed != nil {
 		r.analysed(a)
 	}
-	if fp != "" {
-		defer r.evict()
-	}
 	byPath := map[string]*packages.Package{}
 	for _, lp := range roots {
 		byPath[lp.PkgPath] = lp
@@ -509,7 +506,6 @@ func (r *Real) purityGet(fp, path string) *purityTable {
 			return nil
 		}
 	}
-	used(file)
 	return e.Table
 }
 

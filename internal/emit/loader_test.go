@@ -96,7 +96,7 @@ func goImporter(t testing.TB) goimport.Importer {
 		if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.org/t\n\ngo 1.23\n"), 0o644); err != nil {
 			panic(err)
 		}
-		importer = goimport.New(goimport.Config{Dir: dir, Env: goEnv(), CacheDir: "off"})
+		importer = goimport.New(goimport.Config{Dir: dir, Env: goEnv()})
 	})
 	return importer
 }

@@ -8,7 +8,7 @@
 //	  "project": "examples/hello",     // optional: sources from this directory
 //	                                   // (relative to the repository root)
 //	                                   // instead of the case directory
-//	  "command": "check" | "build" | "run" | "test" | "bench" | "doc" | "deps",
+//	  "command": "check" | "build" | "run" | "test" | "bench" | "doc",
 //	  "args": ["Main.kelp"],             // default: Main.kelp for build/run, "." otherwise
 //	  "flags": ["--filter", "add"],    // optional, flags of the command
 //	  "lib": "lib",                    // optional: a fixture directory used as
@@ -23,9 +23,8 @@
 //	    "stderr": "...",               // run: its exact stderr, if checked
 //	    "tests": [...],                // test: results; "message" is a substring
 //	    "benches": [...],              // bench: results; the times are only checked to be positive
-//	    "json": [...],                 // doc, deps: the --json lines that are
+//	    "json": [...],                 // doc: the --json lines that are
 //	                                   // not diagnostics, exactly
-//	    "files": {"go.mod": "..."},    // files of the project after the command
 //	    "diagnostics": [...]           // code, file, line, col and a message substring
 //	  },
 //	  "steps": [                       // optional: edits, each followed by a re-run
@@ -53,7 +52,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -69,6 +67,11 @@ import (
 	"kelp/internal/diag"
 	"kelp/internal/driver"
 )
+
+func TestMain(m *testing.M) {
+	os.Setenv("KELP_IMPORT_CACHE", filepath.Join(os.TempDir(), "kelp-test-imports"))
+	os.Exit(m.Run())
+}
 
 var update = flag.Bool("update", false, "rewrite the expectations in case.json files from the actual output")
 
@@ -89,7 +92,6 @@ type wantTest struct {
 	// checked.
 	Line    int    `json:"line,omitempty"`
 	Message string `json:"message,omitempty"`
-	Cached  bool   `json:"cached,omitempty"`
 }
 
 type wantBench struct {
@@ -112,8 +114,6 @@ type want struct {
 	Benches      []wantBench `json:"benches,omitempty"`
 	JSON         []string    `json:"json,omitempty"`
 	Diagnostics  []wantDiag  `json:"diagnostics"`
-	// Files holds the expected contents of files after the command.
-	Files map[string]string `json:"files,omitempty"`
 }
 
 type serve struct {
@@ -331,7 +331,7 @@ func skipBlocked(t *testing.T, why string, w, g *want) {
 func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []string, w *want) bool {
 	t.Helper()
 	command, args := c.Command, c.Args
-	if len(args) == 0 && command != "deps" {
+	if len(args) == 0 {
 		args = []string{"."}
 		if command == "run" || command == "build" {
 			args = []string{"Main.kelp"}
@@ -368,7 +368,7 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 				if r.Status != "pass" {
 					at = r.Span.Start.Line
 				}
-				g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, at, r.Message, r.Cached})
+				g.Tests = append(g.Tests, wantTest{r.Module, r.Test, r.Pure, r.Status, at, r.Message})
 			}
 			for _, r := range results {
 				status := "PASS"
@@ -376,11 +376,6 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 					status = "FAIL"
 				}
 				l := fmt.Sprintf("%s %s.%s", status, r.Module, r.Test)
-				// A result the first run already had from the cache, the
-				// second has too.
-				if r.Cached {
-					l += " (pure, cached)"
-				}
 				if !strings.Contains(human.stdout, l) {
 					t.Errorf("human test output lacks %q:\n%s", l, human.stdout)
 				}
@@ -408,14 +403,8 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 		if why := blockedOn(outputs...); why != "" {
 			skipBlocked(t, why, w, &g)
 		}
-	case "doc", "deps":
-		// deps edits the project, so the --json run works on a copy.
-		other := proj
-		if command == "deps" {
-			other = t.TempDir()
-			copyTree(t, proj, other, nil)
-		}
-		js := line(lib, other, append(append(slices.Clone(flags), "--json"), args...)...)
+	case "doc":
+		js := line(lib, proj, append(append(slices.Clone(flags), "--json"), args...)...)
 		human := line(lib, proj, append(slices.Clone(flags), args...)...)
 		outputs = append(outputs, js.stdout, js.stderr, human.stdout, human.stderr)
 		var ds []diag.Diagnostic
@@ -481,16 +470,6 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 	default:
 		t.Fatalf("unknown command %q", command)
 	}
-	for name := range w.Files {
-		data, err := os.ReadFile(filepath.Join(proj, filepath.FromSlash(name)))
-		if err != nil {
-			t.Errorf("after %s: %v", command, err)
-		}
-		if g.Files == nil {
-			g.Files = map[string]string{}
-		}
-		g.Files[name] = string(data)
-	}
 	if *update {
 		if !matches(w, &g) {
 			if g.Stdout != nil {
@@ -499,7 +478,7 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 			if w.Stderr != nil {
 				w.Stderr = g.Stderr
 			}
-			w.Exit, w.Diagnostics, w.Tests, w.Benches, w.JSON, w.Files = g.Exit, g.Diagnostics, g.Tests, g.Benches, g.JSON, g.Files
+			w.Exit, w.Diagnostics, w.Tests, w.Benches, w.JSON = g.Exit, g.Diagnostics, g.Tests, g.Benches, g.JSON
 			return true
 		}
 		return false
@@ -525,7 +504,7 @@ func matches(w, g *want) bool {
 	if w.Stderr != nil && (g.Stderr == nil || *w.Stderr != *g.Stderr) {
 		return false
 	}
-	if !slices.Equal(w.JSON, g.JSON) || !maps.Equal(w.Files, g.Files) {
+	if !slices.Equal(w.JSON, g.JSON) {
 		return false
 	}
 	if len(w.Benches) != len(g.Benches) {
@@ -547,7 +526,7 @@ func matches(w, g *want) bool {
 	for i, r := range w.Tests {
 		x := g.Tests[i]
 		if r.Module != x.Module || r.Test != x.Test || r.Pure != x.Pure || r.Status != x.Status ||
-			r.Line != 0 && r.Line != x.Line || r.Cached != x.Cached || !strings.Contains(x.Message, r.Message) {
+			r.Line != 0 && r.Line != x.Line || !strings.Contains(x.Message, r.Message) {
 			return false
 		}
 	}

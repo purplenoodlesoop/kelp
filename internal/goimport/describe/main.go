@@ -3,7 +3,7 @@
 // unavailable), and the fields and methods of each type. It is a debugging
 // aid for Go imports:
 //
-//	nix develop -c go run ./internal/goimport/describe [-dir project] [-nocache] net/http ...
+//	nix develop -c go run ./internal/goimport/describe [-dir project] net/http ...
 //
 // -dir is the project whose go.mod resolves the packages (default: the
 // current directory).
@@ -19,10 +19,9 @@ import (
 
 func main() {
 	dir := flag.String("dir", ".", "project directory (holding go.mod)")
-	noCache := flag.Bool("nocache", false, "do not use the on-disk cache")
 	purity := flag.Bool("purity", false, "print only the purity coverage of the packages")
 	flag.Parse()
-	imp := goimport.NewReal(goimport.Config{Dir: *dir, NoCache: *noCache})
+	imp := goimport.NewReal(goimport.Config{Dir: *dir})
 	status := 0
 	for _, err := range imp.Load(flag.Args()) {
 		fmt.Fprintln(os.Stderr, err)

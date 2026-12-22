@@ -60,7 +60,8 @@ type session struct {
 	// goLearned: the cache index has something new about the Go side.
 	goLearned bool
 
-	// goImportCache is the importer's cache directory; empty means the user's.
+	// goImportCache is the importer's cache directory that a build system
+	// states; importCache has the one of the edit loop.
 	goImportCache string
 	importerOnce  sync.Once
 	importer      goimport.Importer
@@ -354,10 +355,32 @@ func (s *session) goImportPhase() {
 	}
 }
 
+// importCacheEnv names the directory in place of the one below: the tests, which
+// make a new project for every case, share one.
+const importCacheEnv = "KELP_IMPORT_CACHE"
+
+// importCache is where the importer keeps what it found out about Go packages.
+// The directory belongs to one build of the compiler, and those of others go,
+// so nothing has to look for old entries.
+func (s *session) importCache() string {
+	if s.goImportCache != "" || s.compiler == "" {
+		return s.goImportCache
+	}
+	if dir := os.Getenv(importCacheEnv); dir != "" {
+		return dir
+	}
+	all := filepath.Join(s.proj.out, "imports")
+	dir := filepath.Join(all, hashBytes([]byte(s.compiler))[:16])
+	if _, err := os.Stat(dir); err != nil {
+		os.RemoveAll(all)
+	}
+	return dir
+}
+
 func (s *session) goImporter() goimport.Importer {
 	s.importerOnce.Do(func() {
 		if d := guard("go import", "", "", func() {
-			s.importer = s.fe.NewImporter(goimport.Config{Dir: s.proj.root, Env: s.goEnv, CacheDir: s.goImportCache, CacheCgo: s.goImportCache != ""})
+			s.importer = s.fe.NewImporter(goimport.Config{Dir: s.proj.root, Env: s.goEnv, CacheDir: s.importCache(), CacheCgo: s.goImportCache != ""})
 		}); d != nil {
 			s.bug(*d)
 			s.importer = nil

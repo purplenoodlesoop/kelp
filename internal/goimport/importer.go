@@ -91,7 +91,9 @@ func NewReal(cfg Config) *Real {
 	r.dir = dir
 	r.env = goEnv(cfg.Env)
 	r.mainModule = moduleLine(filepath.Join(dir, "go.mod"))
-	r.cacheDir = cacheDir(cfg, r.env)
+	if !cfg.NoCache {
+		r.cacheDir = cfg.CacheDir
+	}
 	r.loadProjectFacts()
 	r.shipped = r.useShipped(embeddedStd())
 	return r
@@ -278,9 +280,6 @@ func (r *Real) loadGo(fp string, paths []string) {
 			r.install(p, nil, &Error{Code: CodePackageNotFound, Message: fmt.Sprintf("cannot load Go package %q: %s", p, msg)})
 		}
 		return
-	}
-	if fp != "" {
-		defer r.evict()
 	}
 	byPath := map[string]*packages.Package{}
 	for _, lp := range roots {

@@ -279,7 +279,7 @@ reaches.
 ## Go
 
 E0500: the package cannot be loaded (is `go` on `PATH`, is it in `go.mod`? Run
-`kelp deps`). E0501 and after: no such member, or a member whose Go type Kelp
+`nix run .#deps`). E0501 and after: no such member, or a member whose Go type Kelp
 cannot hold (channels, for one); the message says why. `Go.update takes a
 pointer`: a struct held by value is rebuilt, `P.T(...value, Field = x)`.
 E0221: the construct is not supported; write it another way.

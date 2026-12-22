@@ -167,8 +167,6 @@ type TestResult struct {
 	Span    diag.Span `json:"span"`
 	// Property describes the failure of a property.
 	Property *PropertyFailure `json:"property,omitempty"`
-	// Cached is set when the result is that of an earlier run.
-	Cached bool `json:"cached,omitempty"`
 }
 
 // PropertyFailure is rt.PropertyFailure.

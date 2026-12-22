@@ -32,10 +32,9 @@ Commands:
   test [--filter name] [--timeout d] [--seed n] <file-or-dir>...
                                      run the tests of modules: those whose
                                      Module.name contains --filter, each for
-                                     at most --timeout (default 30s, 0 none);
-                                     pure results are cached. --seed replays
-                                     the properties of an earlier run and
-                                     runs every test
+                                     at most --timeout (default 30s, 0 none).
+                                     --seed replays the properties of an
+                                     earlier run
   bench [--filter name] [--benchtime t] <file-or-dir>...
                                      run the benchmarks of modules, one at a
                                      time; each measures for --benchtime
@@ -48,9 +47,6 @@ Commands:
   doc --trusted [<Module>]           list the uses of Go.pure, with their
                                      reasons: in one module, or in all of Std
                                      and Lib
-  deps                               add the Go modules the project's imports
-                                     and wrapper libraries need to go.mod;
-                                     downloads nothing
   compile-module <step> ...          compile one module, for build systems
   version                            print the compiler version
   help [command]                     print this help
@@ -186,7 +182,7 @@ before:
 		})
 	case "doc":
 		fs.BoolVar(&c.trusted, "trusted", false, "")
-	case "check", "run", "emit", "deps":
+	case "check", "run", "emit":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
 	}
@@ -217,10 +213,6 @@ before:
 		c.runArgs = append(c.runArgs, after...)
 		if len(c.paths) != 1 {
 			return nil, &usageError{"run needs exactly one main file: kelp run <Main.kelp> [-- args]"}
-		}
-	case "deps":
-		if len(c.paths)+len(after) != 0 {
-			return nil, &usageError{"deps takes no arguments: it covers the whole project"}
 		}
 	case "doc":
 		c.paths = append(c.paths, after...)
@@ -288,10 +280,6 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	var benches []BenchResult
 	status := -1
 	switch c.name {
-	case "deps":
-		var actions []DepsAction
-		actions, ds, err = Deps(ctx, opt)
-		writeDeps(opt.Stdout, actions, opt.JSON, diag.HasErrors(ds) || err != nil)
 	case "doc":
 		if c.trusted {
 			var uses []Trust

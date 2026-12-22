@@ -41,11 +41,7 @@ let
     # needs the compiler is built.
     doCheck = false;
     meta.mainProgram = "kelp";
-    # kelp.lib.buildProgram, for whoever holds the package.
-    passthru.lib = { inherit buildProgram; };
   };
-
-  buildProgram = import ./build-program.nix { inherit pkgs kelp; };
 
   projects = import ./project-check.nix { inherit pkgs nixpkgs kelp; };
 
@@ -95,19 +91,6 @@ let
       ;
     inherit (kelp) goModules;
   };
-
-  # A program whose Go package uses a C library from cgoInputs.
-  cgo-program =
-    let
-      program = buildProgram {
-        src = ../tests/nix_cgo;
-        cgoInputs = [ pkgs.zlib ];
-      };
-    in
-    pkgs.runCommandLocal "cgo-program" { } ''
-      [ "$(${lib.getExe program})" = 300286872 ]
-      touch "$out"
-    '';
 
   kelp-fmt-check =
     pkgs.runCommandLocal "kelp-fmt-check"
@@ -171,7 +154,6 @@ let
       kelp
       per-module
       projects
-      cgo-program
       kelp-fmt-check
       fmt-check
       workflow-check
