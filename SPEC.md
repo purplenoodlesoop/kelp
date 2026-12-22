@@ -85,7 +85,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 - Strings: `"..."`, with interpolation `"hello ${name}"`, which uses `Show`.
   Interpolation takes any expression inside `${...}`, has no format
   specifiers, is not allowed in patterns, and inserts a `String` as it is,
-  without quotes. A value whose type is a type variable always goes through
+  without quotes, also where its type is worked out only from later code. A
+  value whose type is a type variable always goes through
   `Show`, so a `String` passed to a generic function appears in quotes.
 - Multi-line strings: `"""..."""`. The text starts on the line after the
   opening quotes, and the closing quotes are on a line of their own. The line
@@ -113,7 +114,9 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
   or with the function's name. After the name, `[` begins requirements, `(`
   the parameters and `=` a constant's value. Writing `()` as
   a result type is an error, since a function that returns nothing omits it.
-- A parameter's name is on the same line as its type. An import does not
+- A parameter's name is on the same line as its type. `_` stands for the name of
+  one that is not used, any number of times: `answer(Call _, Request request)`,
+  and `toJson(value, _)` in an instance. An import does not
   wrap onto a second line. `else` is on the same line as the closing brace
   before it.
 - Braces hold code and members only: a block, the arms of a `match`, or the
@@ -667,7 +670,12 @@ A row may hold several effects of the same name with different type
 arguments, such as `Fail<String>` and `Fail<Go.Error>`. An operation reaches
 the effect whose name and type arguments match the call. A handler's arm
 `Fail.raise(error)` handles the one its types fit, worked out from how the arm
-uses `error` and from the row; if more than one fits, that is an error. Two different Kelp types are two
+uses `error` and from the row; if more than one fits, that is an error. So it
+is for a function that takes one effect out of another function's, as `try` and
+`mapError` do. Which of two failures `try` takes is decided by a type that is
+stated or expected, `Result<Go.Error, File> opened = try(...)`, by a pattern on
+the result, or by the context, when it lets only one of the two go on. Where
+nothing decides, it is an error that names both. Two different Kelp types are two
 effects even when they become the same Go type, as `Array<String>` and
 `Go.Slice<String>` do.
 
@@ -1649,7 +1657,7 @@ is built. Nothing built earlier may close the way to them.
   is met: at least 2,000 `.kelp` files in public repositories within a year,
   without forks, spread over many users, the language's own authors not counted
   (read on 2026-12-23; read it again then). Until then `.gitattributes` has
-  GitHub colour `.kelp` files as Dart: `*.kelp linguist-language=Dart
+  GitHub colour `.kelp` files as Rust: `*.kelp linguist-language=Rust
   linguist-detectable=false`.
 
 ## 14. Limitations
