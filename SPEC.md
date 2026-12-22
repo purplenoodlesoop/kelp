@@ -711,8 +711,10 @@ Labels are string literals in types, `Field<"id", String, rest>`. Fields
 come in the order given in section 4 ("Products"): declaration order for a
 declared type and name order for an anonymous record. Recursive types work. A
 variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, and an
-unnamed field as its value alone: `Some(1)` is `{"Some": 1}` and
-`Email("a@b.c")` is `"a@b.c"`. A tuple encodes as an array. Another encoding
+unnamed field as its value alone: `Text("hi")` of a type with several variants
+is `{"Text": "hi"}` and `Email("a@b.c")` is `"a@b.c"`. `Option` is the
+exception: `Some(x)` is `x`, `None` is `null`, and a missing field decodes to
+`None`. A tuple encodes as an array. Another encoding
 can be chosen per call.
 
 Names in derived instances: a derived encoder or schema takes a naming policy
@@ -1085,7 +1087,8 @@ dependencies, and is bypassed with `--no-cache`.
 A failed `Test.assert` fails the test and reports the location of the call;
 `Test.assertEqual` also shows both values. `Test.assertNotEqual` exists, and each test
 has a timeout. There are no setup hooks, no expected-failure marker and no
-assertion messages. `kelp bench` runs benchmarks.
+assertion messages. A benchmark is a top-level function with no parameters
+whose requirements include `Bench`, and `kelp bench` runs them.
 
 Property testing:
 
@@ -1330,7 +1333,8 @@ pointer is Go's business.
 ### Scopes and tasks
 
 A scope waits for all its tasks; if one fails, its siblings are cancelled.
-Helpers: `Task.all`, `Task.race`, `Task.timeout`. A task inherits the
+Helpers: `Task.all`, which always states how many tasks run at once,
+`Task.all(urls, 8, (url) -> fetch(url))`, `Task.race`, `Task.timeout`. A task inherits the
 handlers in scope where it was spawned; section 7 ("Handlers and tasks") says
 what that means for a handler, and describes an `abort` reached from inside a
 task. `Task.await` re-raises a task's failure. `Task.spawn` gives a `Task<a>`.
@@ -1344,6 +1348,11 @@ any Go function whose first parameter is a `context.Context`, which therefore
 does not appear in the Kelp signature. A task checks for cancellation at every
 effect operation, every Go call, and every loop iteration in code that
 requires `Async`.
+
+### Stopping a program
+
+When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so
+cleanup runs; a second one ends the process at once.
 
 ### Crashes
 
@@ -1372,7 +1381,8 @@ it, and Go calls inside it receive a context that is not cancelled.
 ### Channels
 
 Channels: `Chan.make`, `Chan.send`, `Chan.receive` (returns `None` when
-closed), `Chan.close`, `Chan.select`. `Chan.select` is a function taking a list of cases. Go
+closed), `Chan.close`, `Chan.select`. `Chan.send` returns whether the value was
+sent, `False` on a closed channel. `Chan.select` is a function taking a list of cases. Go
 channels map to `Chan<a>` (section 9).
 
 ### State
@@ -1408,8 +1418,10 @@ underneath where the Go function is pure.
   `Map.insert`, `String.split`); the prelude's `arrayLength` and similar
   names are renamed to match. Lookups that can miss return `Option`
   (`Array.get`). The ways a program can crash are listed in section 15.
-- Modules: `Prelude`, `Array`, `Map`, `Set`, `String`, `Char`, `Bytes`,
-  `Json`, `Lazy`, `Task`, `Test`, `Go`, `Bits`, `Debug`, `Process`, and one
+- The API of every module is in `doc/std-api/`, approved by the owner.
+- Modules: `Prelude`, `Array`, `Map`, `Set`, `SortedMap`, `SortedSet`,
+  `String`, `Char`, `Bytes`, `Json`, `Task`, `Chan`, `Test`, `Go`, `Bits`,
+  `Debug`, `Process`, `Time`, `File`, `Random`, `Log`, and one
   per numeric type (`Int`, `Int32`, `Float` and the rest).
 - Classes: `Eq`, `Ord`, `Show`, `Hash`, `Num`, `Append`, `Empty`, `Functor`,
   `Applicative`, `Monad`, `Foldable`, `Traversable`.
@@ -1418,8 +1430,20 @@ underneath where the Go function is pure.
   `Set` are written in Kelp on one native array primitive; natives never take
   class dictionaries. There are no map or set literals;
   `Map.fromArray([("a", 1)])`.
-- `Json.decode` and `Json.encode` work on any type through derivation and
-  fail with `Fail<JsonError>`. Every recursive decoder, JSON first, has a
+- `Time` has durations, instants and an effect `Clock`; `Random` is an effect
+  with a handler from the system and one from a seed; `Log` is an effect with
+  levels and named values, usually handled by writing JSON lines to standard
+  error; `File` reads, writes, lists and removes files and fails with a
+  `FileError`. Regular expressions are a wrapper library, not part of `Std`.
+- Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
+  takes a key. Parsing returns an `Option`, or requires `Fail` when the reason
+  matters; `orFail(option, error)` turns the first into the second.
+- Loops go through the class, `Foldable.fold(items, ...)`, and an empty
+  collection is `Empty.empty()`.
+- `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.
+- `Json.decode` and `Json.encode` work on any type through derivation.
+  Decoding fails with `Fail<JsonError>`; encoding is pure and writes NaN and
+  the infinities as `null`. Derived decoders may read the text directly. Every recursive decoder, JSON first, has a
   depth limit with a default and a way to set it, because a stack overflow
   cannot be contained.
 - Strings: length and indexing count characters, ordering is by character,

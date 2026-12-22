@@ -619,3 +619,20 @@ Ruled on by the owner, each as recommended: `[...]` alone is an error; an
 exponent has no leading zero; every way through an arm that must `abort` is
 written as `abort`; a constructor with named fields cannot follow `|>`; a case
 that needs a value of `Never` needs no arm; external names may not collide.
+
+## Standard library API, 2026-12-22
+
+The owner approved the draft in `doc/std-api/` with all 21 recommendations;
+its README lists them. What it changed in `SPEC.md`:
+
+| Before | After |
+|---|---|
+| `Some(1)` encodes as `{"Some": 1}` | `Option` encodes as its value or `null`; other variants are unchanged |
+| `Json.encode` fails with `Fail<JsonError>` | Pure; NaN and the infinities are `null` |
+| A module `Lazy` | None; `lazy` and `force` are in the prelude |
+| No home for time, files, randomness, logging | `Time`, `File`, `Random`, `Log` |
+| Sending on a closed channel unspecified | `Chan.send` returns `False` |
+| Signals unspecified | The first SIGINT or SIGTERM cancels `main`'s scope |
+| What a benchmark is unspecified | A function that requires `Bench` |
+
+Making fixed-size Go arrays is decided with stage 4.
