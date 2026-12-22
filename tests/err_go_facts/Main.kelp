@@ -1,0 +1,7 @@
+// The project's facts are checked against the Go packages they name.
+
+import go "strings" as Strings
+
+String shout(String text) {
+  Strings.ToUpper(text)
+}

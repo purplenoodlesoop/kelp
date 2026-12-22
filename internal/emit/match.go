@@ -875,7 +875,7 @@ func (w *matchWriter) write(b *block, t plan) {
 		}
 		w.write(inner, t.yes)
 		ok := f.e.temp()
-		w.branch(b, name+", "+ok+" := "+paren(t.of.code.code)+".("+f.e.goType(&v.Go)+"); "+ok, inner, t.yes, func(b *block) { w.write(b, t.no) })
+		w.branch(b, name+", "+ok+" := "+paren(t.of.code.code)+".("+f.e.goType(f.env, &v.Go)+"); "+ok, inner, t.yes, func(b *block) { w.write(b, t.no) })
 	default:
 		f.e.fail("unknown plan %T", t)
 	}

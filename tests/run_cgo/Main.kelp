@@ -1,0 +1,13 @@
+// A Go package that needs C: the program is built with cgo.
+
+import go "example.org/e2e/run_cgo/native" as Native
+import go "fmt" as Fmt
+
+main[Go]() {
+  box = Native.Box()
+  _ = box.Widen(2)
+  match try(() -> Fmt.Println(Native.Cube(3))) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}
