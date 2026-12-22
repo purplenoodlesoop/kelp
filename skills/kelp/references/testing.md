@@ -36,13 +36,13 @@ controlled[Test]() {
 
 ## Properties
 
-`Test.forAll` needs `Arbitrary` for the value's type. Built-in types, `Option`,
-`Result`, `Array`, tuples up to three and functions have it. Write one for your
-own type, in the module of that type. Generators combine with `Functor.map`,
-`Monad.flatMap` and `Applicative.pure`; `Test.between(start, end)`,
-`Test.oneOf(first, others)` and `Test.arrayOf(item)` are the starting points.
-`shrink` returns simpler values to try when one fails; without it a failure is
-reported as generated.
+`Test.forAll` needs `Arbitrary` for the value's type. Built-in types,
+containers, functions and your own declared types have it by themselves. Write
+an instance, in the module of the type, to generate only valid values.
+Generators combine with `Functor.map`, `Monad.flatMap` and `Applicative.pure`;
+`Test.between(start, end)`, `Test.oneOf(first, others)` and
+`Test.arrayOf(item)` are the starting points. `shrink` returns simpler values to
+try when one fails.
 
 ```kelp
 import Std.Array

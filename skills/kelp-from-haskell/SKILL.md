@@ -50,6 +50,8 @@ behaves differently.
 | `case` with guards | `match` with `if` guards, `else` for the rest |
 | `error`, `undefined` | `unreachable("why")`, only for bugs |
 | `bracket`, `finally` | `using` |
+| `async`, `mapConcurrently`, `STM`, `MVar` | `Task`, `Task.all`, `State`, `Chan` |
+| `aeson` | `Std.Json`, derived by itself |
 | `deriving (Eq, Ord, Show, Hashable)` | nothing: derived by itself |
 | QuickCheck `property` | `Test.forAll`, `instance Arbitrary` |
 | `import qualified A.B as C` | `import A.B as C` |

@@ -122,6 +122,19 @@ counting[Test]() {
 }
 ```
 
+## Tasks, JSON, logging
+
+- `Std.Task`, needs `Async`: `Task.scope`, `Task.spawn`, `Task.await`,
+  `Task.all`, `Task.race`, `Task.timeout`, `Task.sleep`, `Task.attempt`,
+  `Task.withContext` (`concurrency.md`).
+- `Std.Chan`: `Chan.make`, `Chan.send`, `Chan.receive`, `Chan.close`,
+  `Chan.forEach`, `Chan.select`, `Chan.onReceive`, `Chan.onSend`.
+- `Std.Json`: `Json.encode`, `Json.decode`, `Json.encodeWith`,
+  `Json.decodeWith`, `Json.defaults`, `Json.snakeCase`, `Json.errorMessage`
+  (`json-and-log.md`).
+- `Std.Log`, after `import Std.Log (Log)`: `Log.info`, `Log.debug`,
+  `Log.warning`, `Log.error`, handled by `Log.run`.
+
 ## A sample
 
 ```kelp

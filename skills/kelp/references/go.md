@@ -36,10 +36,10 @@ and effects.
   `Go.nil` passes nil.
 - A match arm `Type name` tests a Go value's type:
   `Go.Ptr<Url.Error> u -> ...`.
-- A Kelp function can be passed where Go wants a `func`. It may require only
-  `Go`, and `Fail<Go.Error>` where Go expects an `error` result: handle every
-  other effect inside it. A handler installed around the caller is not visible
-  in it.
+- A Kelp function can be passed where Go wants a `func`. It may require
+  effects: the function that hands it over then requires them too, so a request
+  handler uses the handlers installed around the server. Where Go expects an
+  `error` result it may require `Fail<Go.Error>`.
 - A Go value can be passed where Go wants an interface it implements.
 - Text from Go that is not UTF-8 has the bad bytes replaced with U+FFFD.
 
@@ -104,31 +104,19 @@ calls[Test, Go]() {
 }
 ```
 
-## A server, and state that callbacks share
+## A server
 
-`State` cannot reach into a callback, so what requests share lives in Go values
-behind a lock. Keep such a module apart, as a wrapper, and keep the decisions
-(routing, rules) in pure functions that the callback calls.
+A callback's effects become requirements of whoever hands it over, so the logic
+stays behind effects and one handler around the server serves every request.
+Go may call from several goroutines; `State` is safe for that.
 
 ```kelp
 import Std.Go
-import Std.Process
 import go "net/http" as Http
 import go "net/http/httptest" as Httptest
-import go "sync" as Sync
 
-type Counters(Go.Ptr<Sync.Mutex> lock, Go.Map<String, Int> counts)
-
-Counters counters[Go]() {
-  Counters(lock = Sync.Mutex(), counts = Go.arrayToMap([]))
-}
-
-Int hit[Go](Counters counters, String name) {
-  using(() -> counters.lock.Lock(), (_) -> counters.lock.Unlock(), (_) -> {
-    next = getOr(Go.mapGet(counters.counts, name), 0) + 1
-    Go.mapSet(counters.counts, name, next)
-    next
-  })
+effect Hits {
+  Int hit(String path)
 }
 
 respond[Go](Http.ResponseWriter writer, Int status, String body) {
@@ -141,33 +129,43 @@ respond[Go](Http.ResponseWriter writer, Int status, String body) {
   }
 }
 
-serve[Go](Counters counters, Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
+serve[Go, Hits](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   if request.Method == "POST" {
-    respond(writer, 200, "${hit(counters, request.URL.Path)}")
+    respond(writer, 200, "${Hits.hit(request.URL.Path)}")
   } else {
     respond(writer, 405, "use POST")
   }
 }
 
-Go.Ptr<Http.ServeMux> routes[Go](Counters counters) {
+Go.Ptr<Http.ServeMux> routes[Go, Hits]() {
   mux = Http.NewServeMux()
-  mux.HandleFunc("/", (writer, request) -> serve(counters, writer, request))
+  mux.HandleFunc("/", serve)
   mux
 }
 
+// Counts live in one `State` around everything that serves.
+(a, Int) counting[Go, r](a fn[Go, Hits, r]() action) {
+  runState(0, () -> match action() {
+    Hits.hit(_) -> State.modify((n) -> (n + 1, n + 1))
+  })
+}
+
 main[Go]() {
-  match Http.ListenAndServe("127.0.0.1:8080", routes(counters())) {
-    Fail.raise(error) -> abort Process.printError(Go.errorMessage(error)),
+  _ = counting(() -> match Http.ListenAndServe("127.0.0.1:8080", routes()) {
+    Fail.raise(_) -> abort (),
     else -> ()
-  }
+  })
+  ()
 }
 
 // `httptest` runs a server's routes without a network.
-counts[Test, Go]() {
-  shared = counters()
-  _ = hit(shared, "/a")
+serves[Test, Go]() {
   recorder = Httptest.NewRecorder()
-  routes(shared).ServeHTTP(recorder, Httptest.NewRequest("POST", "/a", Go.nil))
+  _ = counting(() -> {
+    mux = routes()
+    mux.ServeHTTP(Httptest.NewRecorder(), Httptest.NewRequest("POST", "/a", Go.nil))
+    mux.ServeHTTP(recorder, Httptest.NewRequest("POST", "/a", Go.nil))
+  })
   Test.assertEqual(200, recorder.Code)
   Test.assertEqual("2", recorder.Body.String())
 }

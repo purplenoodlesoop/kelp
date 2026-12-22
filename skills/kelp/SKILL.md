@@ -13,6 +13,8 @@ Also read, when you need them:
 
 - `references/derivation.md`: classes that every type gets by itself.
 - `references/testing.md`: properties, generators, fakes, benchmarks.
+- `references/concurrency.md`: tasks, channels, shared state.
+- `references/json-and-log.md`: JSON and logging.
 - `references/library.md`: every standard module and what is in it.
 - `references/errors.md`: compile errors, their causes and fixes.
 - `references/go.md`: calling Go packages, their structs and interfaces, and
@@ -308,8 +310,8 @@ renaming[Test]() {
 - `abort` is only valid in an operation arm, never inside a lambda.
 - `State.get()`, `State.update(change)`, `State.modify((s) -> (result, new))`
   are all there is. There is no `State.set`.
-- Built in: `Go` (impure calls into Go; no handler), `Fail<e>`, `State<s>`, `Test`,
-  `Bench`. From the library: `Clock` (`Time.runClock`), `Random`
+- Built in: `Go` (impure calls into Go) and `Async` (tasks), which have no
+  handler; `Fail<e>`, `State<s>`, `Test`, `Bench`. From the library: `Clock` (`Time.runClock`), `Random`
   (`Random.run`, `Random.runSeeded`).
 - `type Storage = [Users, Fail<Missing>]` names a set of effects for brackets.
 
@@ -462,7 +464,7 @@ adds[Test]() {
 ## Tests
 
 A test is a top-level function with no parameters that requires `Test`. It may
-also require `Go`; every other effect is handled inside it. Tests without `Go`
+also require `Go` and `Async`; every other effect is handled inside it. Tests without `Go`
 are pure and cached. `references/testing.md` has properties, generators for your
 own types, controlling time and randomness, and benchmarks.
 
@@ -499,13 +501,10 @@ module: they need `import Std.Test` in the module that calls them.
 
 ## What not to do
 
-- Only what this skill and its references list exists. `Arbitrary` (for
-  `Test.forAll`) is not derived for your own types, whatever a comment says.
+- Only what this skill and its references list exists.
 - Do not invent library functions. There is no `Array.map`, `Array.fold`,
   `take`, `drop`, `flatten`, `Option.map`, `toString` or `print` in the
   prelude. Check `references/library.md` or `kelp doc`.
-- There is no JSON, logging or concurrency module (`Async`, `Task` and `Chan`
-  appear in documentation comments only): wrap a Go library.
 - Do not add `Go` to logic to silence an error; move the call into a handler.
 - Do not use `unreachable` for input you did not check.
 - Do not finish without `kelp check`, `kelp test` and `kelp fmt`.

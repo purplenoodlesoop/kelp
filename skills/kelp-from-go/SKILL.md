@@ -18,8 +18,8 @@ and keep the program working.
 
 1. Make `main` Kelp, calling the existing Go packages.
 2. Port the business logic, pure parts first, with its table tests.
-3. Put what stays in Go (drivers, third-party clients, code that starts
-   goroutines) behind wrapper modules with effects (`kelp-wrappers`).
+3. Put what stays in Go (drivers, third-party clients) behind wrapper modules
+   with effects (`kelp-wrappers`).
 4. `kelp check`, `kelp test`, `kelp fmt` after every package.
 
 Code that must call back into your logic from Go gets a Kelp function as an
@@ -45,12 +45,13 @@ argument: a `func` parameter accepts one.
 | `x.field = v` | `User(...x, field = v)`, a new value |
 | a variable changed in a loop | the accumulator of `fold` |
 | a mutex and a shared struct | `State<s>` |
+| `go f()`, `sync.WaitGroup` | `Task.scope`, `Task.spawn`, `Task.all` |
 | `map[K]V` | `Map<k, v>` (insertion order) or `SortedMap<k, v>` |
 | `[]T` | `Array<T>`, immutable |
 | `fmt.Sprintf("%d", n)` | `"${n}"` |
 | `strings.X` | `String.X` |
 | `strconv.Atoi` | `Int.parse`, an `Option` |
-| `context.Context` | nothing to write: Go functions get one by themselves |
+| `context.Context` | nothing to write: tasks are cancelled, Go functions get one |
 | `time.Now()` | the effect `Clock` |
 | `math/rand` | the effect `Random` |
 | `os.Args`, `os.Getenv` | `Process.arguments()`, `Process.variable` |
@@ -133,7 +134,7 @@ payingMarksTheOrder[Test]() {
 - Strings count and index characters, not bytes: `len(s)` is
   `Bytes.length(Bytes.fromString(s))`, `len([]rune(s))` is `String.length(s)`.
 - Iterating a Go `map` had random order; `Map` keeps insertion order.
-- Goroutines and channels have no Kelp form: keep that code in Go, in a
-  package a wrapper calls.
-- Keep JSON and database row handling in Go structs and functions: Kelp has no
-  struct tags of its own to drive them.
+- Goroutines become tasks: a `sync.WaitGroup` with a limit is `Task.all`, a
+  channel is `Chan<a>`, `select` is `Chan.select` (the `kelp` skill,
+  `references/concurrency.md`). No mutexes: shared state is `State`.
+- JSON struct tags are external names, `String id as "user_id"` (`Std.Json`).

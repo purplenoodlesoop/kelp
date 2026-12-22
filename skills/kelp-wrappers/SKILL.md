@@ -1,6 +1,6 @@
 ---
 name: kelp-wrappers
-description: How to write a Kelp wrapper library over a Go library. Use it whenever Kelp code needs something the standard library lacks (a database, HTTP, JSON, regular expressions, hashing, a cloud or chat API), whenever `import go` is about to appear next to application logic, and whenever a module under Lib is written or changed. Load the `kelp` skill first for the language.
+description: How to write a Kelp wrapper library over a Go library. Use it whenever Kelp code needs something the standard library lacks (a database, HTTP, regular expressions, hashing, a cloud or chat API), whenever `import go` is about to appear next to application logic, and whenever a module under Lib is written or changed. Load the `kelp` skill first for the language.
 ---
 
 # Wrapper libraries
@@ -183,7 +183,7 @@ upWhenAnswering200[Test]() {
   name.
 - Configure a library by making its structs, `Http.Client(Timeout = 0)`, and
   plug Kelp functions into its interfaces (`references/go.md` of the `kelp`
-  skill). Go channels cannot be used: keep such code in a Go package.
+  skill).
 - Release with `using`, never with a last line that a failure skips.
 - Secrets that pass through take and keep `Secret<String>`, and `expose` them
   only in the call that needs the text.
