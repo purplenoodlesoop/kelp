@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -226,6 +227,8 @@ type artifact struct {
 	Runtime    string   `json:"runtime"`
 	GoPackages string   `json:"goPackages,omitempty"`
 	Project    string   `json:"project,omitempty"`
+	imports    []string // the modules of Deps
+	source     []byte   // the reduced source
 	ifc        *iface.Interface
 	fp         string
 }
@@ -255,6 +258,9 @@ func readArtifact(dir string) (*artifact, error) {
 	if err != nil {
 		return nil, err
 	}
+	if a.source, err = os.ReadFile(filepath.Join(dir, reducedFile)); err != nil {
+		return nil, err
+	}
 	if a.ifc, err = iface.Decode(bytes.NewReader(raw)); err != nil {
 		return nil, err
 	}
@@ -282,6 +288,9 @@ func closure(deps []string) ([]*artifact, error) {
 	}
 	out := make([]*artifact, 0, len(seen))
 	for _, a := range seen {
+		for _, d := range a.Deps {
+			a.imports = append(a.imports, seen[d].Module)
+		}
 		out = append(out, a)
 	}
 	slices.SortFunc(out, func(a, b *artifact) int { return strings.Compare(a.Module, b.Module) })
@@ -318,6 +327,13 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		return nil, err
 	}
 	s.compiler, s.noCache = Version, true
+	// Code that a module takes from another (viewsOf) may mention Go packages
+	// though its own source does not.
+	for _, d := range deps {
+		if goPkgs == "" {
+			projectDir, goPkgs = d.Project, d.GoPackages
+		}
+	}
 	s.proj = &project{root: projectDir, lib: s.libFS()}
 	if projectDir != "" {
 		if s.proj.goMod, err = os.ReadFile(filepath.Join(projectDir, "go.mod")); err != nil {
@@ -348,11 +364,23 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	for _, d := range deps {
 		done := make(chan struct{})
 		close(done)
-		s.g.mods[d.Module] = &module{source: &source{module: d.Module, std: isStdModule(d.Module)}}
+		// The reduced source has the bodies of instances, from which derived
+		// instances of other modules are made.
+		dep := &module{source: &source{module: d.Module, file: d.File, std: isStdModule(d.Module), lib: isLibModule(d.Module), src: d.source}}
+		dep.imports, _ = s.parseImports(dep.source)
+		for _, im := range dep.imports {
+			if im.Kind == syntax.ImportGo {
+				dep.goPaths = append(dep.goPaths, im.Path)
+			}
+		}
+		s.g.mods[d.Module] = dep
 		s.g.order = append(s.g.order, d.Module)
 		s.g.closure[src.module] = append(s.g.closure[src.module], d.Module)
 		s.units[d.Module] = &unit{module: s.g.mods[d.Module], done: done, hit: true, rec: &cacheRecord{},
 			ifaceOK: true, ifc: d.ifc, fingerprint: d.fp}
+	}
+	for _, d := range deps {
+		s.g.closure[d.Module] = reachable(deps, d)
 	}
 	s.g.order = append(s.g.order, src.module)
 	known := func(name string) bool { return s.units[name] != nil }
@@ -412,6 +440,42 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		return c, fmt.Errorf("the emitter wrote no %s", want)
 	}
 	return c, nil
+}
+
+// lostViews returns a function among those reduced to nothing that other
+// modules take the body of (viewsOf), or "".
+func (c *compiled) lostViews(reduced []string) string {
+	cfg, ok := c.s.config(c.u)
+	if !ok || len(reduced) == 0 {
+		return ""
+	}
+	if views := c.s.fe.Views(cfg, c.u.ast); views != nil {
+		for _, d := range views.Defs {
+			if slices.Contains(reduced, core.ValueIdent(d.Name.Name)) {
+				return d.Name.Name
+			}
+		}
+	}
+	return ""
+}
+
+// reachable lists the modules a imports, directly or not, sorted.
+func reachable(all []*artifact, a *artifact) []string {
+	byName := map[string]*artifact{}
+	for _, x := range all {
+		byName[x.Module] = x
+	}
+	seen := map[string]bool{}
+	todo := slices.Clone(a.imports)
+	for len(todo) > 0 {
+		m := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if !seen[m] {
+			seen[m] = true
+			todo = append(todo, byName[m].imports...)
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func (b *moduleBuild) apiStep() error {
@@ -508,6 +572,11 @@ func (b *moduleBuild) implStep() error {
 				WithNote("the Nix library finds declarations by the canonical layout; run \"kelp fmt\" on the file")}}
 	}
 	names := reducedNames(red)
+	if lost := c.lostViews(names); lost != "" {
+		return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
+			diag.Errorf(CodeReduced, diag.Span{File: src.file}, "the instances of other modules are derived with the function %s, whose body was left out", lost).
+				WithNote("this is a bug in Kelp's Nix library, not in your program")}}
+	}
 	pkg := core.PackagePath(moduleGen, a.Module)
 	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
 	if err != nil {

@@ -1,0 +1,107 @@
+/// Secret keys of 32 bytes that two sides share, and what is derived from them, over Go's
+/// `crypto/hmac` and `golang.org/x/crypto/hkdf`.
+///
+/// A key has no `Show`. Its bytes leave only as a `Secret`, so `expose` marks every such place.
+
+import Lib.Base64
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import go "crypto/hmac" as Hmac
+import go "crypto/rand" as Rand
+import go "crypto/sha256" as Sha256
+import go "crypto/subtle" as Subtle
+import go "golang.org/x/crypto/hkdf" as Hkdf
+import go "io" as Io
+
+opaque type Key(Secret<Bytes> bytes)
+
+/// What a derivation is salted with.
+type Salt = NoSalt | SaltText(String) | SaltKey(Key)
+
+/// A new random key.
+Key random[Go]() {
+  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, _length)))
+  _ = _sure("crypto/rand ends the program rather than fail", () -> Rand.Read(buffer))
+  Key(bytes = secret(Go.toBytes(buffer)))
+}
+
+/// `None` unless there are 32 bytes.
+Option<Key> fromBytes(Secret<Bytes> bytes) {
+  if Bytes.length(expose(bytes)) == _length { Some(Key(bytes)) } else { None }
+}
+
+Secret<Bytes> toBytes(Key key) {
+  key.bytes
+}
+
+/// The key in base64, as WireGuard writes it, `None` for any other text.
+Option<Key> parse(Secret<String> text) {
+  Monad.flatMap(Base64.decode(expose(text)), (bytes) -> fromBytes(secret(bytes)))
+}
+
+Secret<String> format(Key key) {
+  secret(Base64.encode(expose(key.bytes)))
+}
+
+/// HKDF-SHA256 over the secrets, one after the other. The info says what the new key is for.
+Key derive(Array<Key> secrets, Salt salt, Bytes info) {
+  Key(bytes = secret(_derived(secrets, salt, info, _length)))
+}
+
+/// Two keys from one derivation: the first and the second 32 bytes.
+(Key, Key) derivePair(Array<Key> secrets, Salt salt, Bytes info) {
+  both = _derived(secrets, salt, info, 2 * _length)
+  first = Key(bytes = secret(Bytes.slice(both, 0, _length)))
+  second = Key(bytes = secret(Bytes.slice(both, _length, 2 * _length)))
+  (first, second)
+}
+
+/// The HMAC-SHA256 of the message.
+Bytes authenticate(Key key, Bytes message) {
+  Go.pure("an HMAC of copies of its arguments, in an object made here", () -> {
+    mac = Hmac.New(() -> Sha256.New(), Go.fromBytes(expose(key.bytes)))
+    _ = _sure("a hash takes every byte", () -> mac.Write(Go.fromBytes(message)))
+    Go.toBytes(mac.Sum(Go.nil))
+  })
+}
+
+/// Whether the tag is the message's, in a time that does not depend on where they differ.
+Bool isAuthentic(Key key, Bytes message, Bytes tag) {
+  _isSame(authenticate(key, message), tag)
+}
+
+Int _length = 32
+
+Bool _isSame(Bytes one, Bytes other) {
+  Subtle.ConstantTimeCompare(Bytes.toArray(one), Bytes.toArray(other)) == 1
+}
+
+Bytes _derived(Array<Key> secrets, Salt salt, Bytes info, Int length) {
+  secret = Foldable.fold(secrets, Empty.empty(), (joined, key) -> joined ++ expose(key.bytes))
+  salted = match salt {
+    NoSalt -> Empty.empty(),
+    SaltText(text) -> Bytes.fromString(text),
+    SaltKey(key) -> expose(key.bytes)
+  }
+  Go.pure("a key derived from copies of its arguments", () -> {
+    stream =
+      Hkdf.New(() -> Sha256.New(), Go.fromBytes(secret), Go.fromBytes(salted), Go.fromBytes(info))
+    derived = Go.fromBytes(Bytes.fromArray(Array.repeat(0, length)))
+    _ = _sure("HKDF-SHA256 gives up to 8,160 bytes", () -> Io.ReadFull(stream, derived))
+    Go.toBytes(derived)
+  })
+}
+
+// The result of a Go function whose error, for the reason given, never comes.
+a _sure[r](String reason, a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable("${reason}: ${Go.errorMessage(error)}")
+  }
+}
+
+/// In a time that does not depend on where the keys differ.
+instance Eq<Key> {
+  eq(left, right) { _isSame(expose(left.bytes), expose(right.bytes)) }
+}

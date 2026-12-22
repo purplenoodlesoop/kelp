@@ -68,6 +68,9 @@ func TestCaseSources(t *testing.T) {
 			if tc.Lib != "" || tc.Command == "doc" || tc.Command == "deps" {
 				t.Skip("needs the driver's source roots; TestEndToEnd checks it")
 			}
+			if importsWrapper(t, dir) {
+				t.Skip("uses a wrapper of lib/, a source root of the driver; TestEndToEnd checks it")
+			}
 			if tc.Project == "examples/http" {
 				t.Skip("needs a third-party module; TestExamples checks it")
 			}
@@ -107,6 +110,25 @@ func TestCaseSources(t *testing.T) {
 			}
 		})
 	}
+}
+
+// importsWrapper reports whether a module directly in dir imports a Lib.* module.
+func importsWrapper(t *testing.T, dir string) bool {
+	t.Helper()
+	paths, _ := filepath.Glob(filepath.Join(dir, "*.kelp"))
+	for _, p := range paths {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, _ := syntax.Parse(filepath.Base(p), src)
+		for _, im := range m.Imports {
+			if strings.HasPrefix(im.Path, "Lib.") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // checkDir checks every module directly in dir, in dependency order.

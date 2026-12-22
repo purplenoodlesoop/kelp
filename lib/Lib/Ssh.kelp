@@ -1,0 +1,108 @@
+/// OpenSSH's Ed25519 public keys and certificates, over `golang.org/x/crypto/ssh`. This reads them;
+/// making them is `ssh-keygen`'s.
+
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Int
+import Std.String
+import Std.Time (Instant)
+import go "golang.org/x/crypto/ssh" as Ssh
+
+/// An Ed25519 public key. It shows as `ssh-ed25519 AAAA...`.
+opaque type PublicKey(String text)
+
+/// A certificate for a key, as its authority signed it. The signature is not checked here.
+type Certificate(
+  PublicKey key,
+  UInt64 serial,
+  Kind kind,
+  String id,
+  /// The users or hosts it speaks for.
+  Array<String> principals,
+  Instant validFrom,
+  Instant validUntil,
+  PublicKey authority
+)
+
+type Kind = User | Host
+
+/// The key in a line of `id_ed25519.pub`, `None` unless the line begins with one. What follows the
+/// key is a comment.
+Option<PublicKey> parse(String line) {
+  match _read(line) {
+    Some(_Plain(key)) -> Some(key),
+    else -> None
+  }
+}
+
+String format(PublicKey key) {
+  key.text
+}
+
+/// The certificate in a line of `id_ed25519-cert.pub`, `None` unless the line begins with one that
+/// ends some day, for an Ed25519 key and by an Ed25519 authority.
+Option<Certificate> parseCertificate(String line) {
+  match _read(line) {
+    Some(_Certified(certificate)) -> Some(certificate),
+    else -> None
+  }
+}
+
+type _Line = _Plain(PublicKey) | _Certified(Certificate)
+
+Option<_Line> _read(String line) {
+  read = try(() -> Go.pure("read from a copy of immutable text", () -> {
+    (key, _, options, _) = Ssh.ParseAuthorizedKey(Go.stringToBytes(line))
+    if Go.sliceLength(options) > 0 {
+      None
+    } else {
+      match key {
+        Go.Ptr<Ssh.Certificate> certificate -> Functor.map(_certificate(certificate), _Certified),
+        else -> Functor.map(_ed25519(key), _Plain)
+      }
+    }
+  }))
+  match read {
+    Ok(found) -> found,
+    Err(_) -> None
+  }
+}
+
+Option<Certificate> _certificate[Go](Go.Ptr<Ssh.Certificate> read) {
+  sort = match read.CertType {
+    1 -> Some(User),
+    2 -> Some(Host),
+    else -> None
+  }
+  match (sort, _ed25519(read.Key), _ed25519(read.SignatureKey), _time(read.ValidBefore)) {
+    (Some(kind), Some(key), Some(authority), Some(validUntil)) -> Some(Certificate(
+      key,
+      serial = read.Serial,
+      kind,
+      id = read.KeyId,
+      principals = Go.sliceToArray(read.ValidPrincipals),
+      validFrom = getOr(_time(read.ValidAfter), validUntil),
+      validUntil,
+      authority
+    )),
+    else -> None
+  }
+}
+
+Option<PublicKey> _ed25519[Go](Ssh.PublicKey key) {
+  if key.Type() == Ssh.KeyAlgoED25519 {
+    Some(PublicKey(text = String.trim(Go.bytesToString(Ssh.MarshalAuthorizedKey(key)))))
+  } else {
+    None
+  }
+}
+
+Option<Instant> _time(UInt64 seconds) {
+  Functor.map(Int.fromUInt64(seconds), Time.fromUnix)
+}
+
+instance Eq<PublicKey>
+
+instance Show<PublicKey> {
+  show(key) { key.text }
+}

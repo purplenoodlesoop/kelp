@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"context"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -93,5 +94,53 @@ func TestSelectedRuntimeFilesDeclareNamesOnce(t *testing.T) {
 	}
 	if len(declared) == 0 {
 		t.Error("no file was selected")
+	}
+}
+
+// A module compiled by itself must give the Go code that kelp build gives it.
+func TestModulesCompileAsInABuild(t *testing.T) {
+	for _, project := range []string{"../../examples/todo", "../../tests/nix_modules"} {
+		t.Run(filepath.Base(project), func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS(project)); err != nil {
+				t.Fatal(err)
+			}
+			_ = os.RemoveAll(filepath.Join(dir, "_kelp"))
+			s, err := newSession(context.Background(), &Options{Dir: dir, NoCache: true}, modeEmit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.compile([]string{"Main.kelp"}); err != nil {
+				t.Fatal(err)
+			}
+			if ds := s.finish(); len(ds) > 0 {
+				t.Fatal(ds)
+			}
+			b := &moduleBuild{ctx: context.Background(), opt: &Options{}, moduleStep: &moduleStep{}, tmp: t.TempDir()}
+			arts := map[string]*artifact{}
+			for _, name := range s.g.order {
+				u := s.units[name]
+				var deps []*artifact
+				for _, d := range s.g.closure[name] {
+					deps = append(deps, arts[d])
+				}
+				arts[name] = &artifact{Module: name, File: u.file, imports: u.deps, source: u.src, ifc: u.ifc, fp: u.fingerprint}
+				if len(u.goPaths) > 0 {
+					continue // needs the output of the go-packages step
+				}
+				c, err := b.front(u.source, deps, "", "", name == "Main")
+				if err != nil {
+					t.Fatalf("%s: %v %v", name, err, c.ds)
+				}
+				want, err := os.ReadFile(filepath.Join(s.genDir(), filepath.FromSlash(u.files[0].Path)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := strings.ReplaceAll(string(c.goSrc), moduleGen, s.emitOpt.GenImportPath); got != string(want) {
+					t.Errorf("%s: the Go code differs from that of kelp emit", name)
+				}
+			}
+		})
 	}
 }

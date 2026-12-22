@@ -1,0 +1,55 @@
+/// Ed25519 signatures, over Go's `crypto/ed25519`.
+
+import Lib.Key (Key)
+import Std.Bytes (Bytes)
+import Std.Go
+import go "crypto/ed25519" as Ed25519
+
+/// It has no `Show`.
+opaque type PrivateKey(Secret<Bytes> seed)
+
+/// The 32 bytes that signatures are checked with.
+opaque type PublicKey(Bytes bytes)
+
+/// The key that a seed stands for.
+PrivateKey fromSeed(Key seed) {
+  PrivateKey(seed = Key.toBytes(seed))
+}
+
+/// The key as its file holds it: the 32 bytes of the seed.
+Secret<Bytes> privateToBytes(PrivateKey key) {
+  key.seed
+}
+
+/// `None` unless there are 32 bytes.
+Option<PublicKey> parse(Bytes bytes) {
+  if Bytes.length(bytes) == 32 { Some(PublicKey(bytes)) } else { None }
+}
+
+Bytes toBytes(PublicKey key) {
+  key.bytes
+}
+
+PublicKey publicOf(PrivateKey key) {
+  Go.pure("computed from a copy of the seed", () -> {
+    both = Go.toBytes(Go.underlying(Ed25519.NewKeyFromSeed(Go.fromBytes(expose(key.seed)))))
+    PublicKey(bytes = Bytes.slice(both, 32, 64))
+  })
+}
+
+/// The signature of the message, 64 bytes, the same every time.
+Bytes sign(PrivateKey key, Bytes message) {
+  Go.pure("computed from copies of the seed and the message", () -> {
+    private = Ed25519.NewKeyFromSeed(Go.fromBytes(expose(key.seed)))
+    Go.toBytes(Ed25519.Sign(private, Go.fromBytes(message)))
+  })
+}
+
+/// Whether the signature is the key's for this message.
+Bool isSigned(PublicKey key, Bytes message, Bytes signature) {
+  Go.pure("computed from copies of its arguments", () ->
+    Ed25519.Verify(Go.fromBytes(key.bytes), Go.fromBytes(message), Go.fromBytes(signature))
+  )
+}
+
+instance Eq<PublicKey>

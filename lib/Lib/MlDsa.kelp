@@ -1,0 +1,91 @@
+/// ML-DSA-65 signatures, which a quantum computer cannot forge.
+///
+/// Signatures are checked with Go's `crypto/mldsa`. Private keys go through
+/// `github.com/cloudflare/circl`, which has the 4,032-byte form that OpenSSL writes.
+
+import Lib.Key (Key)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import go "crypto/mldsa" as Mldsa
+import go "github.com/cloudflare/circl/sign/mldsa/mldsa65" as Mldsa65
+
+/// It has no `Show`.
+opaque type PrivateKey(Secret<Bytes> bytes)
+
+/// The 1,952 bytes that signatures are checked with.
+opaque type PublicKey(Bytes bytes)
+
+/// A new key and its public half.
+(PrivateKey, PublicKey) random[Go]() {
+  fromSeed(Key.random())
+}
+
+/// The key that a seed stands for, and its public half.
+(PrivateKey, PublicKey) fromSeed(Key seed) {
+  made = try(() -> Go.pure("computed from a copy of the seed", () -> {
+    (public, private) = Mldsa65.Scheme().DeriveKey(Go.fromBytes(expose(Key.toBytes(seed))))
+    (Go.toBytes(private.MarshalBinary()), Go.toBytes(public.MarshalBinary()))
+  }))
+  match made {
+    Ok((private, public)) -> (PrivateKey(bytes = secret(private)), PublicKey(bytes = public)),
+    Err(error) -> unreachable("a key can always be written: ${Go.errorMessage(error)}")
+  }
+}
+
+/// The key in a file, `None` unless it is one.
+Option<PrivateKey> parsePrivate(Secret<Bytes> bytes) {
+  key = PrivateKey(bytes)
+  valid = try(() -> Go.pure("checks a copy of the bytes", () -> {
+    _ = _private(key)
+    ()
+  }))
+  match valid {
+    Ok(_) -> Some(key),
+    Err(_) -> None
+  }
+}
+
+/// The key as its file holds it.
+Secret<Bytes> privateToBytes(PrivateKey key) {
+  key.bytes
+}
+
+/// `None` unless there are 1,952 bytes.
+Option<PublicKey> parse(Bytes bytes) {
+  if Bytes.length(bytes) == Mldsa.MLDSA65PublicKeySize { Some(PublicKey(bytes)) } else { None }
+}
+
+Bytes toBytes(PublicKey key) {
+  key.bytes
+}
+
+/// A signature of the message, 3,309 bytes, different every time.
+Bytes sign[Go](PrivateKey key, Bytes message) {
+  signature = Go.fromBytes(Bytes.fromArray(Array.repeat(0, Mldsa.MLDSA65SignatureSize)))
+  signed = try(() -> Mldsa65.SignTo(_private(key), Go.fromBytes(message), Go.nil, True, signature))
+  match signed {
+    Ok(_) -> Go.toBytes(signature),
+    Err(error) -> unreachable("the key was checked when parsed: ${Go.errorMessage(error)}")
+  }
+}
+
+/// Whether the signature is the key's for this message.
+Bool isSigned(PublicKey key, Bytes message, Bytes signature) {
+  checked = try(() -> Go.pure("computed from copies of its arguments", () -> {
+    public = Mldsa.NewPublicKey(Mldsa.MLDSA65(), Go.fromBytes(key.bytes))
+    Mldsa.Verify(public, Go.fromBytes(message), Go.fromBytes(signature), Go.nil)
+  }))
+  match checked {
+    Ok(_) -> True,
+    Err(_) -> False
+  }
+}
+
+Go.Ptr<Mldsa65.PrivateKey> _private[Go, Fail<Go.Error>](PrivateKey key) {
+  private = Go.ptr(Mldsa65.PrivateKey())
+  private.UnmarshalBinary(Go.fromBytes(expose(key.bytes)))
+  private
+}
+
+instance Eq<PublicKey>

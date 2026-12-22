@@ -1,0 +1,54 @@
+/// Secrets of 32 bytes as 24 English words, for a person to write down (BIP39), over
+/// `github.com/cosmos/go-bip39`.
+
+import Lib.Key (Key)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.String
+import go "github.com/cosmos/go-bip39" as Bip39
+
+/// Why a text is not a phrase.
+type PhraseError =
+  | WrongLength(Int words)
+  | UnknownWord(String word)
+  /// Every word is in the list, and together they are no phrase: one is wrong or out of place.
+  | WrongChecksum
+
+/// The words, with a space between them.
+Secret<String> format(Key secret) {
+  made = try(() -> Go.pure("made from a copy of the bytes and the constant word list", () ->
+    Bip39.NewMnemonic(Go.fromBytes(expose(Key.toBytes(secret))))
+  ))
+  match made {
+    Ok(words) -> Prelude.secret(words),
+    Err(error) -> unreachable("32 bytes have a phrase: ${Go.errorMessage(error)}")
+  }
+}
+
+/// The secret behind the words, in any case and with any white space between them.
+Key parse[Fail<PhraseError>](Secret<String> text) {
+  words = String.words(String.toLower(expose(text)))
+  if Array.length(words) != 24 { fail(WrongLength(words = Array.length(words))) }
+  match Foldable.find(words, (word) -> !_isListed(word)) {
+    Some(word) -> fail(UnknownWord(word)),
+    None -> ()
+  }
+  read = try(() -> Go.pure("read from immutable text and the constant word list", () ->
+    Go.toBytes(Bip39.MnemonicToByteArray(String.join(words, " ")))
+  ))
+  match read {
+    // The checksum follows the secret.
+    Ok(bytes) -> orFail(Key.fromBytes(secret(Bytes.slice(bytes, 0, 32))), WrongChecksum),
+    Err(_) -> fail(WrongChecksum)
+  }
+}
+
+Bool _isListed(String word) {
+  Go.pure("looks into the constant word list", () -> Go.mapGet(Bip39.ReverseWordMap, word) != None)
+}
+
+/// The 2,048 words, in the order that gives each its number.
+Array<String> words() {
+  Go.pure("a copy of the constant word list", () -> Go.sliceToArray(Bip39.WordList))
+}
