@@ -23,6 +23,9 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 `kelp doc Lib.Name`:
 
 - Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
+- A database in a file: `Lib.Sqlite`.
+- Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
+  messages of `Lib.Protobuf`.
 - Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,

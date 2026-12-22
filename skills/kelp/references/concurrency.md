@@ -26,6 +26,39 @@ one fails the others are cancelled. There are no locks and no data races.
 - `Chan.make(0)` hands over directly: a send waits for a receiver, so sending and
   receiving in one task with it waits forever.
 
+To wait for one value and no longer than a while, let the time come through a
+channel too:
+
+```kelp
+import Std.Chan (Chan)
+import Std.Task
+import Std.Time (Duration)
+
+/// The next value, `None` when none came within the patience or the channel is closed.
+Option<a> receiveWithin[Async](Chan<a> channel, Duration patience) {
+  timeUp = Chan.make(1)
+  Task.race(
+    () ->
+      Chan.select([Chan.onReceive(channel, (value) -> value), Chan.onReceive(timeUp, (_) -> None)]),
+    () -> {
+      Task.sleep(patience)
+      _ = Chan.send(timeUp, ())
+      // Waits until it is cancelled: the other side gives the answer.
+      Chan.select([])
+    }
+  )
+}
+
+aValueInTimeIsReceived[Test, Async]() {
+  channel = Chan.make(1)
+  Test.assertEqual(None, receiveWithin(channel, Time.milliseconds(1)))
+  _ = Chan.send(channel, 5)
+  Test.assertEqual(Some(5), receiveWithin(channel, Time.seconds(10)))
+}
+```
+
+The rest at work:
+
 ```kelp
 import Std.Array
 import Std.Chan

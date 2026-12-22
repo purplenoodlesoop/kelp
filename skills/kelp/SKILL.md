@@ -239,7 +239,7 @@ tour[Test]() {
 - A step that is not last and is not a binding must return nothing. Discard a
   value with `_ = f()`. A block ends with an expression, so when the discarding
   binding would be last, write `()` after it.
-- Literals: `'a'` is a `Char`; strings escape `\n \t \r \" \\ \$ \u{1F600}`.
+- Literals: `'a'` is a `Char`; strings escape `\n \t \r \" \\ \$ \0 \u{1F600}`.
   The text between `"""` and `"""` starts on the line after the first and ends on
   the line before the second, whose indentation is taken off every line.
 - `"${value}"` uses `Show`, except that a `String` goes in as it is. A `Char`
@@ -247,8 +247,8 @@ tour[Test]() {
 - `if` without `else` only when it returns nothing.
 - The last arm is `else -> ...`, or `else name -> ...` to use the value. `_` and
   `else _` are errors, in a handler too.
-- `match` must cover every case. Guards (`if`) work on pattern arms; they do
-  not count towards coverage.
+- `match` must cover every case. Guards (`if`) work on pattern arms; they are
+  pure, and do not count towards coverage.
 - No partial application or composition: write a lambda.
 - What you pass to `Functor.map`, `Array.filter`, `Foldable.fold` and the like may
   have effects and fail; it runs on the items in order, and the first failure ends
@@ -322,7 +322,8 @@ renaming[Test]() {
 
 - `r` in brackets is a row variable: "whatever else the action needs". A
   function that runs an action names it in both places, as `inMemory` does.
-- An effect operation is always written with its effect: `Users.find(id)`.
+- An effect operation is always written with its effect: `Users.find(id)`. One that
+  can fail returns a `Result`: an operation has no brackets of its own.
 - A `match` that handles an effect needs an arm for each of its operations.
 - `abort` is only valid in an operation arm, never inside a lambda.
 - An arm runs outside the `match` it is in: when it fails itself, the `Fail.raise`
@@ -456,13 +457,11 @@ opaque type Cart(Array<Int> prices)
 Cart empty = Cart(prices = [])
 
 Cart add(Cart cart, Int price) {
-  Cart(prices) = cart
-  Cart(prices = prices ++ [price])
+  Cart(prices = cart.prices ++ [price])
 }
 
 Int total(Cart cart) {
-  Cart(prices) = cart
-  Foldable.sum(prices)
+  Foldable.sum(cart.prices)
 }
 ```
 

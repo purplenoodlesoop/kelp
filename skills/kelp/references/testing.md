@@ -34,6 +34,10 @@ controlled[Test]() {
 }
 ```
 
+Only what an effect does can be decided by a test. `Task.sleep` really sleeps, so
+keep rules about time in pure functions that take the time as an argument
+(`programs.md`), and leave the sleeping to the task around them.
+
 ## Properties
 
 `Test.forAll` needs `Arbitrary` for the value's type. Built-in types,

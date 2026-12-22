@@ -253,6 +253,9 @@ User f() {
 }
 ```
 
+E0134, a type inside a pattern: `(Int a, b) = pair` is not allowed. Bind the pair
+first, or each part.
+
 E0314: a field left out of a pattern or a value; in a pattern add `...`.
 
 ## Effects

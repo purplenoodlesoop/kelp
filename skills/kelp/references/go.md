@@ -14,6 +14,12 @@ and effects.
   out and see: no list says which are pure.
 - A last result of type `error` disappears and becomes `Fail<Go.Error>`.
   `Go.errorMessage` reads it.
+- A leading `context.Context` parameter is not written: the call gets the context
+  of the task it runs in, and needs `Async`. So `Exec.CommandContext("ls")` inside
+  `Task.timeout` is killed when the time is up.
+- Extra arguments of a variadic function are listed, `Filepath.Join("a", "b")`.
+  For ones known only at run time, name the function first; it then takes a slice:
+  `join = Filepath.Join`, `join(Go.arrayToSlice(parts))`.
 - Several results are a tuple; none is `()`.
 - A Go named type `T` of package `P` is `P.T`, `*T` is `Go.Ptr<P.T>`. Methods
   and fields are reached with `.`, without importing further packages.
@@ -35,7 +41,12 @@ and effects.
   pointer needs `Go`.
 - A pointer, interface or function result is assumed not nil, and nil crashes
   naming the function. `Go.optional(call)` gives an `Option` instead, and
-  `Go.nil` passes nil.
+  `Go.nil` passes nil. What is well known to be nil at times is an `Option`
+  already (`cmd.Process`, the entry `Filepath.WalkDir` passes). An `error` that Go
+  passes to a callback is a plain `Go.Error` and may be nil:
+  `if !Errors.Is(problem, Go.nil) { fail(problem) }`.
+- `Go.deref(pointer)` is the value behind a pointer. `GoTime.Duration(n)` makes a Go
+  number type from an `Int`.
 - A match arm `Type name` tests a Go value's type:
   `Go.Ptr<Url.Error> u -> ...`. For a particular error, `import go "errors"` and
   `Errors.Is(error, Io.EOF)`. Both read Go memory and need `Go`, which the

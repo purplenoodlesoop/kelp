@@ -6,7 +6,7 @@
 object, `Some(x)` is `x`, `None` is `null` and a missing field, a variant
 without fields is its name, one with fields is `{"Circle": {"radius": 1.0}}`.
 `decode` needs the type to be known and fails with `Fail<JsonError>`;
-`Json.errorMessage` says where. `String id as "user_id"` sets the JSON name of
+`Json.errorMessage` says where. Fields the type does not have are ignored. `String id as "user_id"` sets the JSON name of
 a field. Options: `Json.encodeWith(value, JsonOptions(...Json.defaults, naming =
 Json.snakeCase))`. A shape not known in advance decodes to the `Json` tree.
 A variant whose field has no name holds it directly, `{"Running": 5}`. `Instant`,

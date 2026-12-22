@@ -24,7 +24,9 @@ functions.
   `Ord.min`, `Ord.max`, `Show.show`, `Num.abs`, `Bounded.minimum`,
   `Bounded.maximum`, `Empty.empty`, `Fractional.round`, `Fractional.floor`,
   `Fractional.squareRoot`, `Fractional.power`, `Hash.hash`, `Applicative.pure`;
-  `Num`, `Integral`, `Append` (`++`) and `Eq` are behind the operators.
+  `Num`, `Integral`, `Append` (`++`) and `Eq` are behind the operators. To write an
+  instance, the methods are `Eq.eq`, `Ord.compare`, `Show.show`, `Hash.hash` and
+  `Empty.empty`; the rest have defaults or are in `kelp doc Std.Prelude`.
 
 There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 `Functor.map` and `Monad.flatMap`.
@@ -34,7 +36,8 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 - `Std.Array`, immutable: `Array.length`, `Array.isEmpty`, `Array.get`,
   `Array.last`, `Array.set`, `Array.slice`, `Array.contains`, `Array.count`,
   `Array.findIndex`, `Array.filter`, `Array.filterMap`, `Array.reverse`,
-  `Array.sort` (by a key: `Array.sort(users, (u) -> u.age)`), `Array.minimum`,
+  `Array.sort` (by a key, smallest first: `Array.sort(users, (u) -> (-u.age,
+  u.name))` puts the oldest first), `Array.minimum`,
   `Array.maximum`, `Array.zip`, `Array.indexed`, `Array.chunk`, `Array.range`
   (end left out), `Array.repeat`. Join with `++`, map with `Functor.map`.
 - `Std.String`, counts characters: `String.length`, `String.isEmpty`,
@@ -88,7 +91,8 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
   `File.replace` (never half written: for state that must not be lost),
   `File.append`, `File.list`, `File.info`, `File.createFolder`, `File.remove`,
   `File.temporary`, `File.errorMessage`. New files have the usual permissions;
-  setting others, renaming and streaming are for a wrapper over Go's `os`.
+  setting others, renaming, streaming and walking a tree are for a wrapper over
+  Go's `os`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()`, handled by
   `Time.runClock`; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,
   `Time.hours`, `Time.toMilliseconds`, `Time.elapsed`, `Time.add`,
