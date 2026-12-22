@@ -54,7 +54,8 @@ Map<String, String> namesOf(File file) {
   messages = messagesOf(file)
   enums = enumsOf(file)
   // What stands on its own keeps its name whatever is inside other messages.
-  outer = Functor.map(messages, (place) -> (place.path, place.parent, place.message.name)) ++
+  outer =
+    Functor.map(messages, (place) -> (place.path, place.parent, place.message.name)) ++
     Functor.map(enums, (place) -> (place.path, place.parent, place.enum.name))
   start = Naming(taken = Names.ofThePrelude, names = Empty.empty())
   withOuter = Foldable.fold(outer, start, (naming, one) -> match one {

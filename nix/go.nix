@@ -304,22 +304,21 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.checks =
-      {
-        inherit
-          kelp
-          per-module
-          projects
-          e2e
-          cgo-program
-          wrappers
-          wrappers-generated
-          kelp-fmt-check
-          fmt-check
-          ;
-      }
-      # It is about Go packages and not the platform, and takes longer than its
-      # time limit on CI's macOS machines.
-      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; };
+    output.checks = {
+      inherit
+        kelp
+        per-module
+        projects
+        e2e
+        cgo-program
+        wrappers
+        wrappers-generated
+        kelp-fmt-check
+        fmt-check
+        ;
+    }
+    # It is about Go packages and not the platform, and takes longer than its
+    # time limit on CI's macOS machines.
+    // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux { inherit corpus; };
   };
 }

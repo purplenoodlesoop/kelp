@@ -144,8 +144,8 @@ aTransactionIsWholeOrNothing[Test, Go]() {
 }
 
 theFileKeepsWhatWasCommitted[Test, Go]() {
-  Result<FileError, Result<SqliteError, Array<String>>> result = try(() -> File.temporary(
-    (folder) -> {
+  Result<FileError, Result<SqliteError, Array<String>>> result = try(() ->
+    File.temporary((folder) -> {
       path = folder ++ "/a b?#%.db"
       try(() -> {
         Sqlite.open(path, () -> {
@@ -154,16 +154,15 @@ theFileKeepsWhatWasCommitted[Test, Go]() {
         })
         Sqlite.open(path, names)
       })
-    }
-  ))
+    })
+  )
   Test.assertEqual(Ok(Ok(["Ann"])), result)
 }
 
 tasksWaitForATransaction[Test, Go, Async]() {
   result = inMemory(() -> Task.scope(() -> {
-    _ = Task.all(Array.range(0, 8), 8, (task) -> Foldable.forEach(
-      Array.range(0, 25),
-      (n) -> Sqlite.transaction(() -> {
+    _ = Task.all(Array.range(0, 8), 8, (task) -> Foldable.forEach(Array.range(0, 25), (n) ->
+      Sqlite.transaction(() -> {
         Array<(Int count)> rows = Sqlite.query("SELECT count(*) AS count FROM members", ())
         count = Foldable.fold(rows, 0, (_, row) -> row.count)
         add(Member(...ann, publicKey = "${task}-${n}", joined = count))
