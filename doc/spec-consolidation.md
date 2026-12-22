@@ -980,3 +980,17 @@ Settled while building it:
    module than the project's.
 5. An operation that C cannot call is left out of the C functions, and the header
    says so and why.
+1. `Time.year`, `Time.month` and `Time.day` give the parts of a `Date`.
+2. `Array.Descending` is a key that sorts from the largest to the smallest. It is
+   a type and not a second function for sorting, so that it works for a part of a
+   tuple, for `minimum` and `maximum` and for the keys of a `SortedMap`.
+3. `Time.formatIn(instant, zone)` writes an instant as RFC 3339 with the zone's
+   distance from UTC, named as `dateIn` is. `Time.parse` reads the same instant
+   back; a distance with seconds, as before standard time, is cut to minutes.
+
+## Certificates, 2026-12-22
+
+`Lib.Certificate` makes and reads certificates that sign themselves, over Go's
+`crypto/x509`. One it makes has a name, a time and an ECDSA key on P-256, and no
+extensions, not even the host's name, since it is for clients that pin its bytes.
+A certificate for browsers comes from an authority and is a file for `Rpc.Tls`.
