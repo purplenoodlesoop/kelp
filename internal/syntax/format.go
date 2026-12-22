@@ -600,8 +600,20 @@ func (f *formatter) hasCommentsIn(s diag.Span) bool {
 // body prints the expression after "->" or "=".
 func (f *formatter) body(x Expr) doc {
 	x = f.unbraced(x)
+	d, chain := f.bodyExpr(x)
 	_, stay := x.(*Lambda)
-	return docBody{f.expr(x), stay}
+	return docBody{d, stay, chain}
+}
+
+// bodyExpr prints an expression that has a line of its own when it is broken.
+// The operands of an operator chain then line up.
+func (f *formatter) bodyExpr(x Expr) (d doc, chain bool) {
+	// A line is never broken after ">", so there is nothing to line up.
+	if b, ok := x.(*Binary); ok && b.Op != OpGt {
+		first, rest := f.chain(b)
+		return group(first, rest), true
+	}
+	return f.expr(x), false
 }
 
 // boundBody prints the value of a local binding. A lambda in braces keeps
@@ -610,7 +622,7 @@ func (f *formatter) body(x Expr) doc {
 func (f *formatter) boundBody(x Expr) doc {
 	if _, ok := x.(*Block); ok {
 		if _, ok := f.unbraced(x).(*Lambda); ok {
-			return docBody{f.expr(x), false}
+			return docBody{d: f.expr(x)}
 		}
 	}
 	return f.body(x)
@@ -688,6 +700,9 @@ func (f *formatter) args(c *Call, span diag.Span) doc {
 		}
 	}
 	switch {
+	case n > 1 && last.Name != nil:
+		// Fields: each has its line, whatever the last one holds.
+		out.items[n-1] = items[n-1].d()
 	case lambda != nil && lambdas <= 1:
 		out.last = argLambda
 		heads := docCat{}
@@ -704,19 +719,21 @@ func (f *formatter) args(c *Call, span diag.Span) doc {
 				// An "if" starts on its own line, so that its branches do not
 				// line up with the call.
 				_, isIf := b.(*If)
-				out.body, out.opens = f.expr(b), opens(b) && !isIf
+				body, chain := f.bodyExpr(b)
+				out.body, out.opens = body, opens(b) && !isIf
+				_, out.block = b.(*Block)
+				out.items[n-1] = cat(out.head, docBody{d: body, fresh: chain})
 				break
 			}
 			heads = append(heads, text(" "))
 			x = y
 		}
-		out.items[n-1] = cat(out.head, docBody{out.body, false})
 	case lambda == nil && opens(value) && (n == 1 || !isCall(value)):
 		out.last = argOpen
 		out.body = f.expr(value)
 		if last.Name != nil {
 			out.head = text(last.Name.Text + " = ")
-			out.items[n-1] = cat(text(last.Name.Text+" ="), docBody{out.body, false})
+			out.items[n-1] = cat(text(last.Name.Text+" ="), docBody{d: out.body})
 		} else {
 			out.items[n-1] = out.body
 		}
@@ -827,7 +844,7 @@ func (f *formatter) expr(e Expr) doc {
 			a := a
 			items[i] = slot{a.Span(), func() doc { return f.arm(a) }}
 		}
-		return cat(text("match "), f.expr(e.Scrutinee), text(" "), f.members(items, ",", e.Scrutinee.Span(), endBrace(e.Range)))
+		return cat(text("match "), docHead{f.expr(e.Scrutinee)}, text(" "), f.members(items, ",", e.Scrutinee.Span(), endBrace(e.Range)))
 	case *RecordLit:
 		var items []slot
 		if e.Spread != nil {
@@ -862,52 +879,8 @@ func (f *formatter) expr(e Expr) doc {
 		}
 		return group(f.expr(x), nest(parts...))
 	case *Binary:
-		// Flatten a chain of one precedence level: left-nested for the
-		// left-associative operators, right-nested for "++".
-		prec := precOf(e)
-		type link struct {
-			op string
-			x  Expr
-		}
-		var first Expr
-		var rest []link
-		if e.Op == OpAppend {
-			first = e.Left
-			x := e.Right
-			rest = append(rest, link{"++", nil})
-			for {
-				b, ok := x.(*Binary)
-				if !ok || b.Op != OpAppend {
-					rest[len(rest)-1].x = x
-					break
-				}
-				rest[len(rest)-1].x = b.Left
-				rest = append(rest, link{"++", nil})
-				x = b.Right
-			}
-		} else {
-			x := Expr(e)
-			for {
-				b, ok := x.(*Binary)
-				if !ok || precOf(b) != prec || prec == 4 && b != e {
-					first = x
-					break
-				}
-				rest = append(rest, link{b.Op.String(), b.Right})
-				x = b.Left
-			}
-			slices.Reverse(rest)
-		}
-		parts := []doc{}
-		for _, l := range rest {
-			if l.op == ">" {
-				// A line that ends in ">" does not continue.
-				parts = append(parts, text(" > "), f.expr(l.x))
-				continue
-			}
-			parts = append(parts, text(" "+l.op), line, f.expr(l.x))
-		}
-		return group(f.expr(first), nest(parts...))
+		first, rest := f.chain(e)
+		return group(first, nest(rest))
 	case *Unary:
 		op := "-"
 		if e.Op == OpNot {
@@ -918,6 +891,57 @@ func (f *formatter) expr(e Expr) doc {
 		return cat(text("abort "), f.expr(e.Value))
 	}
 	return text("?")
+}
+
+// chain prints a chain of operators of one level: its first operand, and the
+// others with their operators.
+func (f *formatter) chain(e *Binary) (first, others doc) {
+	// Flatten a chain of one precedence level: left-nested for the
+	// left-associative operators, right-nested for "++".
+	prec := precOf(e)
+	type link struct {
+		op string
+		x  Expr
+	}
+	var head Expr
+	var rest []link
+	if e.Op == OpAppend {
+		head = e.Left
+		x := e.Right
+		rest = append(rest, link{"++", nil})
+		for {
+			b, ok := x.(*Binary)
+			if !ok || b.Op != OpAppend {
+				rest[len(rest)-1].x = x
+				break
+			}
+			rest[len(rest)-1].x = b.Left
+			rest = append(rest, link{"++", nil})
+			x = b.Right
+		}
+	} else {
+		x := Expr(e)
+		for {
+			b, ok := x.(*Binary)
+			if !ok || precOf(b) != prec || prec == 4 && b != e {
+				head = x
+				break
+			}
+			rest = append(rest, link{b.Op.String(), b.Right})
+			x = b.Left
+		}
+		slices.Reverse(rest)
+	}
+	parts := []doc{}
+	for _, l := range rest {
+		if l.op == ">" {
+			// A line that ends in ">" does not continue.
+			parts = append(parts, text(" > "), f.expr(l.x))
+			continue
+		}
+		parts = append(parts, text(" "+l.op), line, f.expr(l.x))
+	}
+	return f.expr(head), cat(parts...)
 }
 
 // array prints an array: on one line, or one element per line, or, when all
@@ -1039,7 +1063,7 @@ func (f *formatter) ifExpr(e *If) doc {
 			if len(parts) > 0 {
 				parts = append(parts, text(" else "))
 			}
-			parts = append(parts, text("if "), f.expr(y.Cond), text(" "), branch(y.Then))
+			parts = append(parts, text("if "), docHead{f.expr(y.Cond)}, text(" "), branch(y.Then))
 			x = y.Else
 		case *Block:
 			parts = append(parts, text(" else "), branch(y))
