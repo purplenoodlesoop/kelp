@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -60,6 +61,13 @@ type checker struct {
 	// replaced maps placeholders of deferred selections to their
 	// resolution.
 	replaced map[core.Expr]core.Expr
+
+	// fitted is the expression whose type is being compared with the expected
+	// one, and calling the call around the selection being checked; both are for
+	// messages.
+	fitted  syntax.Expr
+	calling *syntax.Call
+	noted   map[string]bool // type variables explained as another language's type
 
 	// hint is the type expected of the call that is checked next (hinted).
 	hint types.Type
@@ -430,7 +438,11 @@ func (c *checker) resolveImports() {
 		}
 		dep := c.cfg.Deps[im.Path]
 		if dep == nil || im.Path == c.name {
-			c.errorf(CodeUnknownImport, im.PathSpan, "module %s is not available", im.Path)
+			d := diag.Errorf(CodeUnknownImport, im.PathSpan, "module %s is not available", im.Path)
+			if hint := ModuleHint(im.Path); hint != "" {
+				d = d.WithNote("%s", hint)
+			}
+			c.add(d)
 			continue
 		}
 		info := &importInfo{imp: im, path: im.Path, qual: im.Qualifier(), scope: c.scopeOf(dep), open: newScope()}
@@ -618,11 +630,23 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 	if h, ok := c.qualifierNote(d, q); ok {
 		return h
 	}
-	d = c.suggest(d, q.QualSpan, q.Qualifier, cands)
-	if len(cands) == 0 || d.Fix == nil {
-		d = d.WithNote("import the module first, for example `import Std.%s`", q.Qualifier)
+	if !q.IsUpper() {
+		if h, ok := c.foreignMember(d, q); ok {
+			return h
+		}
 	}
-	return d
+	d = c.suggest(d, q.QualSpan, q.Qualifier, cands)
+	if d.Fix != nil {
+		return d
+	}
+	if _, ok := stdIndex()[q.Qualifier]; ok {
+		_, edits, ok := c.importStd(q.Qualifier)
+		if d = d.WithNote("import the module first: import Std.%s", q.Qualifier); ok && !strings.Contains(d.Message, "no ") && c.stdHas(q) {
+			d = d.WithFix("import Std."+q.Qualifier, edits...)
+		}
+		return d
+	}
+	return d.WithNote("a module is imported before it is used: import Shop.%s, for the file Shop/%s.kelp, gives %s.name", q.Qualifier, q.Qualifier, q.Qualifier)
 }
 
 // sameQualifierNote says what to do about two imports with one qualifier.
@@ -636,11 +660,14 @@ func sameQualifierNote(first, second *importInfo) string {
 // qualifierNote explains a qualifier that is a name an import brings or could
 // bring; ok is false when it is neither.
 func (c *checker) qualifierNote(d diag.Diagnostic, q *syntax.QualName) (diag.Diagnostic, bool) {
-	// A type written as if it were the module of its variants or functions.
-	if t := c.findType(q.Qualifier); t != nil && t.data != nil {
+	t := c.findType(q.Qualifier)
+	if t != nil && t.data != nil {
 		if h, ok := c.typeModuleNote(d, q, t.data); ok {
 			return h, true
 		}
+	}
+	// A type written as if it were the module of its variants.
+	if t != nil && t.data != nil && slices.ContainsFunc(t.data.Ctors, func(ct *types.CtorInfo) bool { return ct.Name == q.Name }) {
 		how := q.Name
 		for _, info := range c.imports {
 			if info.path == t.data.Name.Module {
@@ -651,12 +678,7 @@ func (c *checker) qualifierNote(d diag.Diagnostic, q *syntax.QualName) (diag.Dia
 		return d.WithNote("%s is a type, not a module: write %s", q.Qualifier, how), true
 	}
 	// A name of an imported module that the import does not list.
-	for _, info := range c.imports {
-		if t := info.scope.types[q.Qualifier]; t != nil {
-			return d.WithNote("list it in the import, `import %s (%s)`, or write it as %s.%s", info.path, q.Qualifier, info.qual, q.Qualifier), true
-		}
-	}
-	return d, false
+	return c.unlisted(d, q.Qualifier)
 }
 
 // typeModules are the built-in types of the prelude whose functions are in a
@@ -669,11 +691,10 @@ var typeModules = map[string]bool{
 
 // typeModuleNote explains "Array.length" where Array is the built-in type:
 // the module is not imported, or is imported under another name. ok is false
-// when the name is one that is written without that module, a function of
-// this module or of the prelude, or a method or operation.
+// when the module has no such function, as Array.map.
 func (c *checker) typeModuleNote(d diag.Diagnostic, q *syntax.QualName, data *types.DataInfo) (diag.Diagnostic, bool) {
 	name := data.Name.Name
-	if q.IsUpper() || data.Name.Module != types.PreludeModule || !typeModules[name] || c.hasBare(q.Name) {
+	if q.IsUpper() || data.Name.Module != types.PreludeModule || !typeModules[name] || !c.stdHas(q) {
 		return d, false
 	}
 	path := "Std." + name
@@ -690,20 +711,6 @@ func (c *checker) typeModuleNote(d diag.Diagnostic, q *syntax.QualName, data *ty
 	line := "import " + path
 	return d.WithNote("%s is a type; the functions of the module %s need `%s`", name, path, line).
 		WithFix("add "+line, c.addImport(line)), true
-}
-
-// hasBare reports whether name, written without a module, is a function or
-// constant of this module or the prelude, or a method or operation of a
-// class or effect in scope.
-func (c *checker) hasBare(name string) bool {
-	if c.local.values[name] != nil || c.prelude != nil && c.prelude.values[name] != nil {
-		return true
-	}
-	found := false
-	c.eachType(func(_ string, t *typeEnt, _ string) {
-		found = found || t.member(name) != nil
-	})
-	return found
 }
 
 // addImport inserts an import line: after the last import, or else before
@@ -779,6 +786,12 @@ func (c *checker) unlisted(d diag.Diagnostic, name string) (diag.Diagnostic, boo
 	return d, len(found) > 0
 }
 
+// stdHas reports whether the standard module that q names has q's name.
+func (c *checker) stdHas(q *syntax.QualName) bool {
+	m := stdIndex()[q.Qualifier]
+	return m.values[q.Name] || m.types[q.Name]
+}
+
 // keysOf lists the names of a namespace that source can spell, sorted.
 func keysOf[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
@@ -849,6 +862,16 @@ func (c *checker) bareNameHint(d diag.Diagnostic, q *syntax.QualName) (diag.Diag
 	if q.IsUpper() {
 		if t := c.findType(q.Name); t != nil {
 			d.Message = fmt.Sprintf("%s is a %s, not a value", q.Name, t.what())
+			switch q.Name {
+			case "String":
+				return d.WithNote("Show.show(value) is the text of a value; inside a string, \"n is ${n}\" does the same"), true
+			case "Array":
+				return d.WithNote("an array is written [first, second]; Array.repeat(x, n) and Array.range(0, n) make longer ones, with import Std.Array"), true
+			case "Map", "Set":
+				return d.WithNote("%s.fromArray(...) makes one, and Empty.empty() one without entries", q.Name), true
+			case "Int", "Float":
+				return d.WithNote("a conversion is a function: Float.fromInt(n), Float.truncate(x), Int.parse(text), each with its import"), true
+			}
 			if t.effect != nil || t.class != nil {
 				d = d.WithNote("use one of its members, as in %s.name", q.Name)
 			}
@@ -861,7 +884,7 @@ func (c *checker) bareNameHint(d diag.Diagnostic, q *syntax.QualName) (diag.Diag
 					WithFix("write "+full, diag.TextEdit{Span: q.Span(), NewText: full}), true
 			}
 		}
-		return d, false
+		return c.foreignVariant(d, q.Name, q.Span())
 	}
 	full, what := "", ""
 	c.eachType(func(name string, t *typeEnt, qual string) {
@@ -880,8 +903,8 @@ func (c *checker) bareNameHint(d diag.Diagnostic, q *syntax.QualName) (diag.Diag
 			what = "a name of the module " + info.path
 		}
 	}
-	if full == "" {
-		return d, false
+	if full == "" || q.Name == "raise" {
+		return c.foreignValue(d, q.Name, q.Span())
 	}
 	return d.WithNote("%s is %s, which is always written: %s", q.Name, what, full).
 		WithFix("write "+full, diag.TextEdit{Span: q.Span(), NewText: full}), true
@@ -933,7 +956,18 @@ func (c *checker) lookupMember(q *syntax.QualName) (*valueEnt, bool) {
 			d.Message += fmt.Sprintf(", and the module %s has no function of that name", mod.path)
 			cands = append(cands, namesLike(keysOf(scope.values), false)...)
 		}
-		c.add(c.suggest(d, q.NameSpan, q.Name, cands))
+		if mod == nil && stdIndex()[q.Qualifier].values[q.Name] {
+			d = c.renamed(d, q.Name, q.String(), q.Span()) // Test.forAll, of Std.Test
+		} else if note, fix := effectHabit(q); note != "" {
+			if d = d.WithNote("%s", note); fix != "" {
+				d = d.WithFix("write "+fix, diag.TextEdit{Span: q.Span(), NewText: fix})
+			}
+		} else if h, ok := c.foreignMember(d, q); ok && t.effect == nil {
+			d = h
+		} else {
+			d = c.suggest(d, q.NameSpan, q.Name, cands)
+		}
+		c.add(d)
 		return nil, false
 	case scope == nil:
 		c.add(c.unknownQualifier(q))
@@ -950,7 +984,12 @@ func (c *checker) lookupMember(q *syntax.QualName) (*valueEnt, bool) {
 			q.Name, scope.types[n].what(), n, q.Qualifier, n, q.Name, n, n, q.Name))
 		return nil, false
 	}
-	c.add(c.suggest(d, q.NameSpan, q.Name, namesLike(keysOf(scope.values), false)))
+	if h, ok := c.foreignMember(d, q); ok {
+		d = h
+	} else {
+		d = c.suggest(d, q.NameSpan, q.Name, namesLike(keysOf(scope.values), false))
+	}
+	c.add(d)
 	return nil, false
 }
 
@@ -994,11 +1033,7 @@ func (c *checker) lookupTypeAs(q *syntax.QualName, what string) (*typeEnt, bool)
 		func(v *typeEnt) bool { return v == nil }, func(t *typeEnt) string { return t.q.String() },
 		func(s *scope) []string { return keysOf(s.types) },
 		func(d diag.Diagnostic) (diag.Diagnostic, bool) {
-			if q.Name == "Int64" {
-				return d.WithNote("Int is the 64-bit integer type").
-					WithFix("write Int", diag.TextEdit{Span: q.Span(), NewText: "Int"}), true
-			}
-			return c.unlisted(d, q.Name)
+			return c.foreignTypeName(d, q.Name, q.Span())
 		})
 }
 

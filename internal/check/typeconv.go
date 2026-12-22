@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -61,7 +62,7 @@ func (c *checker) convType(t syntax.Type, sc *tvScope, want types.Kind) types.Ty
 		v := sc.lookup(t.Name)
 		if v == nil {
 			if !sc.allowNew {
-				c.errorf(CodeUnknownName, t.Span(), "unknown type variable %s", t.Name)
+				c.unknownTypeVar(t.Name, t.Span())
 				return types.ErrorType
 			}
 			v = &types.Var{Name: t.Name, Kind: c.kmeta()}
@@ -147,7 +148,7 @@ func (c *checker) rowVar(name string, span diag.Span, sc *tvScope) types.Type {
 	v := sc.lookup(name)
 	if v == nil {
 		if !sc.allowNew {
-			c.errorf(CodeUnknownName, span, "unknown type variable %s", name)
+			c.unknownTypeVar(name, span)
 			return types.ErrorType
 		}
 		v = &types.Var{Name: name, Kind: k}
@@ -192,7 +193,8 @@ func (c *checker) convReqs(r *syntax.Requirements, sc *tvScope) *reqs {
 			if out.row != nil {
 				c.add(diag.Errorf(CodeBadRequirement, it.Span(), "a requirement list can name at most one row variable").
 					WithRelated(out.rowAt, "the first row variable").
-					WithNote("a row has a single tail; use one variable for all of it"))
+					WithNote("one variable stands for whatever all the actions need: name[r](fn[r]() first, fn[r]() second)"))
+				out.hasErr = true
 				continue
 			}
 			out.row = c.rowVar(it.Name, it.Span(), sc)
@@ -474,7 +476,15 @@ func (c *checker) expectKind(span diag.Span, t types.Type, got, want types.Kind)
 		d := diag.Errorf(CodeKindMismatch, span, "kind mismatch: expected a type of kind %s, found %s of kind %s",
 			types.KindString(w), c.printer().Type(t), types.KindString(g))
 		if _, ok := types.ResolveKind(g).(*types.KArrow); ok && w == types.KStar {
-			d = d.WithNote("%s needs type arguments", c.printer().Type(t))
+			kinds := strings.TrimPrefix(d.Message, "kind mismatch: ")
+			n, args := 0, ""
+			for k, ok := types.ResolveKind(g).(*types.KArrow); ok; k, ok = types.ResolveKind(k.To).(*types.KArrow) {
+				args += ", " + string(rune('a'+n%26))
+				n++
+			}
+			name := c.printer().Type(t)
+			d.Message = fmt.Sprintf("%s takes %d type argument%s: %s<%s>", name, n, plural(n), name, args[2:])
+			d = d.WithNote("%s", kinds)
 		}
 		if types.ResolveKind(g) == types.KEffect && w != types.Kind(types.KEffectRow) {
 			d = d.WithNote("%s is an effect; effects belong in requirement brackets", c.printer().Type(t))

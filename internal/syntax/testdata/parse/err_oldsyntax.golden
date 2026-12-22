@@ -219,7 +219,7 @@ E0123 1:12-1:13 a type's variants follow "=" and are separated by "|": type Colo
     1:19-1:19 "| "
     1:25-1:26 ""
 E0123 3:1-3:7 a constant states its type first: Type answer = ...
-E0115 5:7-5:8 Kelp has no colons; declarations are written type first, as in "String id"
+E0123 5:1-5:7 a function's types stand in its header, before the names: User rename(String x, String y) { ... }
 E0123 7:1-7:7 declarations are visible without "export"; a name that begins with _ is private to its module
   fix: remove "export"
     7:1-7:8 ""
@@ -283,10 +283,10 @@ E0123 33:12-33:13 a type's fields are written in parentheses: type Point(Type fi
   fix: use parentheses
     33:11-33:13 "("
     36:1-36:2 ")"
-E0115 34:4-34:5 Kelp has no colons; declarations are written type first, as in "String id"
+E0115 34:4-34:5 Kelp has no colons; the type comes before the name: Int x
   fix: write the type first
     34:3-34:9 "Int x"
-E0115 35:4-35:5 Kelp has no colons; declarations are written type first, as in "String id"
+E0115 35:4-35:5 Kelp has no colons; the type comes before the name: Int y
   fix: write the type first
     35:3-35:9 "Int y"
 E0123 38:11-38:12 a type's fields are written in parentheses: type User(Type field, ...)
@@ -310,7 +310,7 @@ E0123 45:34-45:36 a function type is written with its result first: B fn(A), or 
   fix: rewrite the type
     45:24-45:41 "fn[Go]()"
 E0123 45:45-45:46 an anonymous record type is written in parentheses: (String id, Int age)
-  fix: use parentheses
+  fix: rewrite the type
     45:45-45:46 "("
     45:53-45:54 ")"
 E0123 46:7-46:8 braces hold code; a record is written in parentheses: (id = "1"), or User(id = "1") for a declared type

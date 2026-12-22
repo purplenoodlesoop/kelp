@@ -7,7 +7,6 @@
       {"code": "E0312", "file": "Main.kelp", "line": 5, "col": 16, "message": "the literal -1 does not fit in UInt32"},
       {"code": "E0312", "file": "Main.kelp", "line": 7, "col": 16, "message": "the literal 1e39 does not fit in Float32"},
       {"code": "E0304", "file": "Main.kelp", "line": 9, "col": 17, "message": "no instance Num<Char>"},
-      {"code": "E0300", "file": "Main.kelp", "line": 9, "col": 19, "message": "expected Char, found an integer literal"},
       {"code": "E0304", "file": "Main.kelp", "line": 12, "col": 13, "message": "no instance Show<Time.Duration>"}
     ]
   }

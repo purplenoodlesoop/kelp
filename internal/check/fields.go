@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"kelp/internal/core"
@@ -33,7 +34,11 @@ func (c *checker) duplicateField(seen map[string]diag.Span, n *syntax.Name) bool
 }
 
 func (c *checker) unknownField(span diag.Span, owner, name string, fields []string) diag.Diagnostic {
-	return c.suggest(diag.Errorf(CodeUnknownField, span, "%s has no field %s", owner, name), span, name, fields)
+	d := c.suggest(diag.Errorf(CodeUnknownField, span, "%s has no field %s", owner, name), span, name, slices.Clone(fields))
+	if d.Fix == nil && len(fields) > 0 && len(fields) <= 12 {
+		d = d.WithNote("its fields: %s", strings.Join(fields, ", "))
+	}
+	return d
 }
 
 // unknownCtorField reports a name that is not a field of a constructor.
@@ -57,10 +62,41 @@ func (c *checker) positionalField(span diag.Span, ct *types.CtorInfo, doing stri
 		WithNote("write `%s = ...`; the fields are %s", ct.FieldNames[0], strings.Join(ct.FieldNames, ", ")))
 }
 
+// givenByPosition reports a product built with values where its fields have
+// names: one error for all of them, whose fix names them in order.
+func (c *checker) givenByPosition(e *syntax.Call, ct *types.CtorInfo) bool {
+	first, named := -1, e.Spread != nil
+	for i, a := range e.Args {
+		if first < 0 && a.Name == nil && a.BareName() == "" {
+			first = i
+		}
+		named = named || a.Name != nil
+	}
+	if first < 0 {
+		return false
+	}
+	c.positionalField(e.Args[first].Span(), ct, "building")
+	if named || len(e.Args) != len(ct.FieldNames) {
+		return true
+	}
+	var edits []diag.TextEdit
+	for i, a := range e.Args {
+		if a.BareName() != ct.FieldNames[i] {
+			edits = append(edits, c.insert(a.Span().Start, ct.FieldNames[i]+" = "))
+		}
+	}
+	last := len(c.diags) - 1
+	c.diags[last] = c.diags[last].WithFix("name the fields", edits...)
+	return true
+}
+
 // missingFields reports fields left out without "...". after is the last
 // field written, where the fix goes when matching.
 func (c *checker) missingFields(span diag.Span, owner string, missing []string, verb string, after diag.Span) {
 	d := diag.Errorf(CodeMissingField, span, "the field%s %s of %s %s not %s", plural(len(missing)), joinNames(missing), owner, isAre(len(missing)), verb)
+	if verb == "given" {
+		d = d.WithNote("a value has all its fields; %s(...other, name = value) takes the rest from another one, and what may be missing is an Option, None", owner)
+	}
 	if verb == "matched" {
 		d = d.WithNote("`...` at the end skips the fields that are not mentioned")
 		if after.IsValid() {
@@ -168,6 +204,10 @@ func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types
 		return node, res
 	}
 
+	if c.givenByPosition(e, ct) {
+		return bad()
+	}
+
 	// "..." is evaluated before the fields, as written.
 	var sp *spreadExpr
 	if e.Spread != nil {
@@ -184,8 +224,6 @@ func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types
 		}
 		i := ct.FieldIndex(name)
 		switch {
-		case name == "":
-			c.positionalField(at, ct, "building")
 		case i < 0:
 			c.add(c.unknownCtorField(at, ct, name, a.Name == nil))
 		case c.duplicateField(given, &syntax.Name{Loc: syntax.Loc{Range: at}, Text: name}):
@@ -194,7 +232,7 @@ func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types
 			continue
 		}
 		failed = true
-		if name == "" || a.Name != nil {
+		if a.Name != nil {
 			c.infer(x, a.Value)
 		}
 	}

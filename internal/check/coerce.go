@@ -48,6 +48,8 @@ func rowOf(f *types.Func) *types.EffectRow {
 // expected and returns it, converted if need be. e is its source, for
 // fixes; it may be nil.
 func (c *checker) fits(x *ctx, e syntax.Expr, ce core.Expr, want, got types.Type) core.Expr {
+	defer func(old syntax.Expr) { c.fitted = old }(c.fitted)
+	c.fitted = e
 	span := core.SpanOf(ce)
 	if e != nil {
 		span = e.Span()
