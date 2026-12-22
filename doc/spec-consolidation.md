@@ -1100,7 +1100,7 @@ while building it:
    a text in one message and bytes in the next.
 3. A number that is 0 counts as missing too, a port or a time for instance.
 4. A time before 1970 is written as 0 in a `uint64`; an `Instant` loses its part of a second.
-5. **Planned:** types for the keys and values of a `map`. The generator refuses them for now.
+5. The entries of a map have types too, each part on a line of its own.
 6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
    in binary or JSON. A message that is too large, or in a form that is neither, is refused
    before any route sees it.
