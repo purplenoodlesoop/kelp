@@ -200,6 +200,7 @@ func (s *session) compile(paths []string) error {
 	}
 	s.g, ds = buildGraph(s, srcs, s.par)
 	s.diags.Add(ds...)
+	s.checkWrapperDeps()
 	for _, src := range srcs {
 		s.roots = append(s.roots, src.module)
 	}
@@ -538,6 +539,9 @@ func (s *session) checkOne(u *unit) {
 		return
 	}
 	u.checked = true
+	if u.lib && !diag.HasErrors(u.checkDiags) {
+		u.checkDiags = append(u.checkDiags, wrapperDiags(u, cfg.Deps)...)
+	}
 	if diag.HasErrors(u.checkDiags) {
 		u.failed = true
 	}

@@ -1,0 +1,23 @@
+{
+  "command": "check",
+  "lib": "lib",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0013",
+        "file": "$lib/Lib/Raw.kelp",
+        "line": 5,
+        "col": 1,
+        "message": "Lib.Raw is a wrapper library, and its visible replacer exposes the Go type Go.Ptr\u003cstrings.Replacer\u003e"
+      },
+      {
+        "code": "E0013",
+        "file": "$lib/Lib/Raw.kelp",
+        "line": 10,
+        "col": 1,
+        "message": "Lib.Raw is a wrapper library, and its visible Holder exposes the Go type Go.Bytes"
+      }
+    ]
+  }
+}
