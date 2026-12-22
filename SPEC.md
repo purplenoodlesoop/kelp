@@ -298,6 +298,10 @@ them, used to write the type, to build a value and to match one:
 | Named fields | `(id = "1", age = 42)` | `User(id = "1", age = 42)` |
 
 - The fields of a product are all named or all unnamed; mixing is an error.
+- A declared type or variant may leave its field unnamed only when it has
+  exactly one: `type Email(String)`, `Some(a)`. With two or more, every field
+  is named, `Cons(a head, List<a> tail)`, so values of a declared type cannot
+  be swapped by position. Only a tuple has several unnamed fields.
 - Without a type name a product is anonymous: with unnamed fields it is a
   tuple, with named fields an anonymous record, and `()` is the empty
   product. One unnamed field in parentheses is grouping, not a product;
@@ -457,7 +461,8 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
 One form is used in both directions, and the type's declaration decides how
 fields are given:
 
-- **Unnamed fields** go by position: `Some(42)` builds, `Some(x)` matches.
+- **Unnamed fields** go by position: `Some(42)` builds, `Some(x)` matches,
+  and so do tuples.
 - **Named fields** go by name, in any order: `Rect(width = 2.0, height =
   1.0)` builds, `Rect(width = w, height = h)` matches. A bare name stands for
   the field of that name, so `User(id, name)` means `User(id = id, name =
@@ -489,7 +494,7 @@ Further rules:
 
 - An anonymous record pattern matches anonymous records only; a declared type
   is matched with its name.
-- A constructor with unnamed fields is also a function, `Array.map(items,
+- A constructor with an unnamed field is also a function, `Array.map(items,
   Some)`. One with named fields is not, because its fields go by name; write
   `(id, name) -> User(id, name)`.
 - Ordinary functions have no named arguments; naming is for the fields of a
@@ -701,10 +706,10 @@ code per type.
 Labels are string literals in types, `Field<"id", String, rest>`. Fields
 come in the order given in section 4 ("Products"): declaration order for a
 declared type and name order for an anonymous record. Recursive types work. A
-variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, with unnamed
-fields as an array. A type such as `type Email(String)`, whose one variant has
-a single unnamed field, encodes as that field alone: `"a@b.c"`. Another
-encoding can be chosen per call.
+variant encodes to JSON as `{"Circle": {"radius": 1.0}}`, and an
+unnamed field as its value alone: `Some(1)` is `{"Some": 1}` and
+`Email("a@b.c")` is `"a@b.c"`. A tuple encodes as an array. Another encoding
+can be chosen per call.
 
 Names in derived instances: a derived encoder or schema takes a naming policy
 per call (snake case, for instance), and a field's external name (section 4)

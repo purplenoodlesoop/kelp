@@ -543,3 +543,13 @@ from them: fields are always in parentheses and alternatives are separated by
 
 Consequences written in: a type with one variant and no fields is `type Stop`;
 every one-variant type is viewed as `Record<fields>` in derivation.
+
+## One unnamed field at most, 2026-12-22
+
+| Before | After |
+|---|---|
+| A variant could have several unnamed fields, `Rect(Float, Float)` | Several fields are always named; a single one may be unnamed; tuples are unchanged |
+| `Some(1)` encodes as `{"Some": [1]}` | `{"Some": 1}`; only tuples encode as arrays |
+
+Reason: unnamed fields exist for wrappers and tuples; several of them in a
+declared type let values be swapped by position. Nothing is open.
