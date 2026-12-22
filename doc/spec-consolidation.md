@@ -596,3 +596,19 @@ Ruled on by the owner, each as recommended:
 3. An opaque type's fields may mention a private type.
 4. Go's `int` behind a pointer is `Go.Int`, as in slices and maps.
 5. `unreachable(message)` is built in stage 1.
+
+## Gaps found while building the parser, 2026-12-22
+
+Ruled on by the owner, each as recommended.
+
+Changed from what the parser did first: `[first, ...]` is allowed; a type test
+may use `_`, `Os.PathError _ -> e`; a decimal number has no leading zero; two
+effects of one name in a handler are told apart by types, and an ambiguous arm
+is an error.
+
+Confirmed and written in: a `///` that documents nothing is an error; a bare
+name takes no guard; `...` works in tuple patterns; `(A | B) as x` needs its
+parentheses; effect operations have no requirements; an empty import list is an
+error, and a re-export may list functions but not rename the module; the full
+layout rule of multi-line strings; variants that fit on one line are joined,
+so the `Shape` sample in section 4 has a third variant.
