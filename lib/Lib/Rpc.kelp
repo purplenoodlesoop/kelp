@@ -481,7 +481,7 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
         (Go.Ptr<GoBytes.Buffer> request, Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream) ->
           _isolated(route.path, () ->
             answer(_call(listen), Go.toBytes(request.Bytes()), (message) ->
-              _failing(() -> stream.Send(_buffer(message)))
+              _sendBack(() -> stream.Send(_buffer(message)))
             )
           ),
         options
@@ -501,7 +501,7 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
       route.path,
       (Go.Ptr<Connect.BidiStream<GoBytes.Buffer, GoBytes.Buffer>> stream) ->
         _isolated(route.path, () -> _reading(writer, request, stream.Conn(), (next) ->
-          answer(_call(listen), next, (message) -> _failing(() -> stream.Send(_buffer(message))))
+          answer(_call(listen), next, (message) -> _sendBack(() -> stream.Send(_buffer(message))))
         )),
       options
     ).ServeHTTP(writer, request))
@@ -585,7 +585,7 @@ _read[Go, Async, r](
     Err(error) -> {
       ended()
       if !Errors.Is(error, Io.EOF) {
-        _ = Chan.send(messages, Err(_errorOf(error)))
+        _ = Chan.send(messages, Err(_callerErrorOf(error)))
         ()
       }
       Chan.close(messages)
@@ -607,7 +607,10 @@ a _isolated[Go, Async, Fail<Go.Error>, r](
       ))
       _refuse(RpcError(status = Internal, message = "internal error"))
     },
-    Err(error) -> _refuse(error)
+    Err(error) -> {
+      _endIfCancelled()
+      _refuse(error)
+    }
   }
 }
 
@@ -805,12 +808,24 @@ String _timeout(Duration deadline) {
   }
 }
 
-a _within[Async, Fail<RpcError>, r](Option<Duration> deadline, a fn[Fail<RpcError>, r]() action) {
+// When the time is up, that is how the call ended, whatever came of it: the
+// server has the deadline too, and may end the call before the clock here is seen
+// to have reached it.
+a _within[Go, Async, Fail<RpcError>, r](
+  Option<Duration> deadline,
+  a fn[Fail<RpcError>, r]() action
+) {
   match deadline {
     None -> action(),
-    Some(duration) -> match Task.timeout(duration, action) {
-      Some(result) -> result,
-      None -> fail(RpcError(status = DeadlineExceeded, message = "no answer within ${duration}"))
+    Some(duration) -> {
+      start = GoTime.Now()
+      result = Task.timeout(duration, () -> try(action))
+      isLate = GoTime.Since(start) >= _goDuration(duration)
+      match result {
+        Some(Ok(value)) if !isLate -> value,
+        Some(Err(error)) if !isLate -> fail(error),
+        else -> fail(RpcError(status = DeadlineExceeded, message = "no answer within ${duration}"))
+      }
     }
   }
 }
@@ -910,7 +925,7 @@ Go.Ptr<GoTls.Config> _tls[Go](Security security) {
 
 // Errors
 
-a _failing[Go, Fail<RpcError>, r](a fn[Fail<Go.Error>, r]() action) {
+a _failing[Go, Async, Fail<RpcError>, r](a fn[Fail<Go.Error>, r]() action) {
   match try(action) {
     Ok(value) -> value,
     Err(error) -> fail(_errorOf(error))
@@ -918,7 +933,8 @@ a _failing[Go, Fail<RpcError>, r](a fn[Fail<Go.Error>, r]() action) {
 }
 
 // What does not come from connect is a server that cannot listen.
-RpcError _errorOf[Go](Go.Error error) {
+RpcError _errorOf[Go, Async](Go.Error error) {
+  _endIfCancelled()
   match error {
     Go.Ptr<Connect.Error> own -> {
       status = if _isLost(own.Code(), error) { Unavailable } else { _statusOf(own.Code()) }
@@ -928,9 +944,28 @@ RpcError _errorOf[Go](Go.Error error) {
   }
 }
 
+// The cancellation of a task, by its caller or a deadline, breaks its calls, and
+// is the reason to give rather than the error that this looks like.
+_endIfCancelled[Async]() {
+  Task.sleep(Time.seconds(0))
+}
+
 // Connect says that a call was cancelled also when its connection broke.
 Bool _isLost[Go](Connect.Code code, Go.Error error) {
   code == Connect.CodeCanceled && !Connect.IsWireError(error) && !Errors.Is(error, Context.Canceled)
+}
+
+// The same for a server, where a lost connection is a caller who left.
+RpcError _callerErrorOf[Go, Async](Go.Error error) {
+  own = _errorOf(error)
+  if own.status == Unavailable { RpcError(...own, status = Cancelled) } else { own }
+}
+
+_sendBack[Go, Async, Fail<RpcError>](fn[Go, Async, Fail<Go.Error>]() send) {
+  match try(send) {
+    Ok(_) -> (),
+    Err(error) -> fail(_callerErrorOf(error))
+  }
 }
 
 Connect.Code _codeOf(Status status) {

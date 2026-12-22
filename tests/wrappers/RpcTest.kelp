@@ -491,6 +491,33 @@ a orFail[Fail<RpcError>](Result<RpcError, a> result) {
   }
 }
 
+// Many at once, so that the ends of client, server and connection come in any order.
+aDeadlineIsTheReasonWhateverEndsTheCall[Test, Go, Async]() {
+  besideGo("", (server) -> {
+    result = try(() -> connected(local(server.Port), Plaintext, (connection) -> {
+      soon = Options(...options, deadline = Some(Time.milliseconds(100)))
+      ends = Task.all(Array.range(0, 400), 100, (n) ->
+        if n % 2 == 0 {
+          statusOf(() -> Rpc.call(connection, Everything.talkFail, Inner(value = 100), soon).value)
+        } else {
+          (ended, _) = numbers(connection, 7, soon)
+          statusOf(() -> {
+            orFail(ended)
+            0
+          })
+        }
+      )
+      Test.assertEqual([], Array.filter(ends, (end) -> end != Err(DeadlineExceeded)))
+      // The same when a caller's own time is up, which is no failure of the call.
+      left = Task.all(Array.range(0, 200), 100, (_) -> Task.timeout(Time.milliseconds(50), () ->
+        try(() -> Rpc.call(connection, Everything.talkFail, Inner(value = 100), options))
+      ))
+      Test.assertEqual([], Array.filter(left, (end) -> end != None))
+    }))
+    Test.assertEqual(Ok(()), result)
+  })
+}
+
 leavingAStreamEndsIt[Test, Go, Async]() {
   besideGo("", (server) -> {
     result = try(() -> connected(local(server.Port), Plaintext, (connection) ->
