@@ -1,4 +1,5 @@
-// Every function of Std.Int that is built.
+// Every function of Std.Int. The conversions from the other types are also
+// tested with those types.
 
 import Std.Int
 
@@ -64,4 +65,20 @@ fromInt32[Test]() {
   Test.assertEqual(-2147483648, Int.fromInt32(low))
   Test.assertEqual(2147483647, Int.fromInt32(high))
   Test.assertEqual(-1, Int.fromInt32(minus))
+}
+
+fromTheOtherTypes[Test]() {
+  Int8 int8 = -128
+  Int16 int16 = -32768
+  UInt8 uint8 = 255
+  UInt16 uint16 = 65535
+  UInt32 uint32 = 4294967295
+  UInt64 uint64 = 9223372036854775807
+  Test.assertEqual(-128, Int.fromInt8(int8))
+  Test.assertEqual(-32768, Int.fromInt16(int16))
+  Test.assertEqual(255, Int.fromUInt8(uint8))
+  Test.assertEqual(65535, Int.fromUInt16(uint16))
+  Test.assertEqual(4294967295, Int.fromUInt32(uint32))
+  Test.assertEqual(Some(Bounded.maximum()), Int.fromUInt64(uint64))
+  Test.assertEqual(65, Int.fromChar('A'))
 }

@@ -1,4 +1,4 @@
-// Every function and constant of Std.Float that is built.
+// Every function and constant of Std.Float.
 
 import Std.Float
 
@@ -127,4 +127,11 @@ formatWhatIsNotANumber[Test]() {
   Test.assertEqual("NaN", Float.format(Float.nan, 2))
   Test.assertEqual("Infinity", Float.format(Float.infinity, 2))
   Test.assertEqual("-Infinity", Float.format(-Float.infinity, 0))
+}
+
+fromFloat32IsTheSameNumber[Test]() {
+  Float32 tenth = 0.1
+  Float32 low = -1.5
+  Test.assertEqual(0.10000000149011612, Float.fromFloat32(tenth))
+  Test.assertEqual(-1.5, Float.fromFloat32(low))
 }

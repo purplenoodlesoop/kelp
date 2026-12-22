@@ -35,6 +35,42 @@
       },
       {
         "module": "Main",
+        "test": "int8KeepsItsWidth",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "int16KeepsItsWidth",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "uint8KeepsItsWidth",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "uint16KeepsItsWidth",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "uint32KeepsItsWidth",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "uint64KeepsItsWidth",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "throughTheClass",
         "pure": true,
         "status": "pass"
