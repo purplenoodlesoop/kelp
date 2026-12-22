@@ -145,6 +145,10 @@ func compileModule(ctx context.Context, args []string, opt *Options) int {
 		fmt.Fprintf(opt.Stderr, "kelp: %v\n\n%s", err, compileModuleUsage)
 		return 2
 	}
+	return st.run(ctx, opt)
+}
+
+func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 	tmp, err := os.MkdirTemp("", "kelp-module-")
 	if err == nil {
 		tmp, err = filepath.EvalSymlinks(tmp)
@@ -553,12 +557,11 @@ func (b *moduleBuild) implStep() error {
 			diag.Errorf(CodeReduced, diag.Span{File: src.file}, "the instances of other modules are derived with the function %s, whose body was left out", lost).
 				WithNote("this is a bug in Kelp's Nix library, not in your program")}}
 	}
-	pkg := core.PackagePath(moduleGen, a.Module)
 	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
 	if err != nil {
 		return err
 	}
-	goSrc, err := splitImpl(c.goSrc, apiGo, pkg, names)
+	goSrc, err := splitImpl(c.goSrc, apiGo, a.Module, names)
 	if err != nil {
 		return fmt.Errorf("internal error: the implementation of %s: %w", a.Module, err)
 	}

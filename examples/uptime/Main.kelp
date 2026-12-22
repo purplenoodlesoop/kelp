@@ -4,9 +4,9 @@
 
 import Lib.Http (Http, HttpError)
 import Lib.Ip (Endpoint)
-import Std.Chan
 import Std.Log (Log)
 import Std.Process
+import Std.Task
 import Std.Time (Clock)
 import Api
 import Service
@@ -28,8 +28,7 @@ stop[Go](String message) {
 
 untilStopped[Async, Log](Endpoint endpoint) {
   Log.info("listening", [("address", "${endpoint}")])
-  // It waits for nothing, so only the signal ends it.
-  Chan.select([])
+  Task.forever()
 }
 
 /// Runs the service with the handlers that touch the world, for as long as the action takes.

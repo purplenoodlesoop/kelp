@@ -284,9 +284,6 @@ func genTunnels(seed int64, tests int) (string, []int) {
 }
 
 func TestRandomTunnels(t *testing.T) {
-	if os.Getenv("KELP_TUNNELS") == "" {
-		t.Skip("the emitter does not keep the effects of a row variable apart yet; set KELP_TUNNELS to see")
-	}
 	goTool(t)
 	programs, seed := 4, int64(1)
 	if s := os.Getenv("KELP_FUZZ_PROGRAMS"); s != "" {

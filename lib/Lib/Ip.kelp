@@ -3,10 +3,9 @@
 /// Reading accepts only the usual spelling, the one that `format` writes: no leading zeros, no long
 /// form of IPv6, no zone. So two texts are the same address only when they are the same text.
 
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Go
 import Std.Int
-import Std.Json (FromJson, Json, JsonError, ToJson)
 import Std.String
 import go "net/netip" as Netip
 
@@ -20,14 +19,11 @@ opaque type Prefix(Ip ip, Int bits)
 type Endpoint(Ip ip, UInt16 port)
 
 Option<Ip> parse(String text) {
-  match try(() -> _of(Netip.ParseAddr(text))) {
-    Ok(ip) if format(ip) == text -> Some(ip),
-    else -> None
-  }
+  Textual.parse(text)
 }
 
 String format(Ip ip) {
-  _address(ip).String()
+  Textual.format(ip)
 }
 
 /// `None` unless there are 4 or 16 bytes.
@@ -63,22 +59,11 @@ Prefix alone(Ip ip) {
 }
 
 Option<Prefix> parsePrefix(String text) {
-  match String.splitOnce(text, "/") {
-    Some((address, length)) -> {
-      read = Monad.flatMap(parse(address), (ip) ->
-        Monad.flatMap(Int.parse(length), (bits) -> prefix(ip, bits))
-      )
-      match read {
-        Some(found) if formatPrefix(found) == text -> read,
-        else -> None
-      }
-    },
-    None -> None
-  }
+  Textual.parse(text)
 }
 
 String formatPrefix(Prefix prefix) {
-  "${prefix.ip}/${prefix.bits}"
+  Textual.format(prefix)
 }
 
 Ip address(Prefix prefix) {
@@ -101,19 +86,11 @@ Bool contains(Prefix network, Ip ip) {
 }
 
 Option<Endpoint> parseEndpoint(String text) {
-  read = try(() -> {
-    found = Netip.ParseAddrPort(text)
-    Endpoint(ip = _of(found.Addr()), port = found.Port())
-  })
-  match read {
-    Ok(endpoint) if formatEndpoint(endpoint) == text -> Some(endpoint),
-    else -> None
-  }
+  Textual.parse(text)
 }
 
 String formatEndpoint(Endpoint endpoint) {
-  host = if isV4(endpoint.ip) { format(endpoint.ip) } else { "[${endpoint.ip}]" }
-  "${host}:${endpoint.port}"
+  Textual.format(endpoint)
 }
 
 Int _width(Ip ip) {
@@ -157,28 +134,55 @@ instance Show<Endpoint> {
   show(endpoint) { formatEndpoint(endpoint) }
 }
 
-/// In JSON an address is its text.
-instance ToJson<Ip> {
-  toJson(ip, options) { JsonString(format(ip)) }
+/// An address like `192.0.2.1` or `2001:db8::1`.
+instance Textual<Ip> {
+  parse(text) {
+    match try(() -> _of(Netip.ParseAddr(text))) {
+      Ok(ip) if format(ip) == text -> Some(ip),
+      else -> None
+    }
+  },
+  format(ip) { _address(ip).String() }
 }
 
-instance FromJson<Ip> {
-  fromJson(value, options) { _fromText(value, parse, "an IP address") }
+/// A network like `10.20.0.0/24`.
+instance Textual<Prefix> {
+  parse(text) {
+    match String.splitOnce(text, "/") {
+      Some((address, length)) -> {
+        read = Monad.flatMap(parse(address), (ip) ->
+          Monad.flatMap(Int.parse(length), (bits) -> prefix(ip, bits))
+        )
+        match read {
+          Some(found) if formatPrefix(found) == text -> read,
+          else -> None
+        }
+      },
+      None -> None
+    }
+  },
+  format(prefix) { "${prefix.ip}/${prefix.bits}" }
 }
 
-/// In JSON a network is its text, `10.20.0.0/24`.
-instance ToJson<Prefix> {
-  toJson(prefix, options) { JsonString(formatPrefix(prefix)) }
-}
-
-instance FromJson<Prefix> {
-  fromJson(value, options) { _fromText(value, parsePrefix, "a network such as 10.20.0.0/24") }
-}
-
-a _fromText[Fail<JsonError>](Json value, Option<a> fn(String) read, String expected) {
-  match value {
-    JsonString(text) ->
-      orFail(read(text), JsonMismatch(path = "", message = "expected ${expected}")),
-    else -> fail(JsonMismatch(path = "", message = "expected ${expected}"))
+/// An address with a port, like `192.0.2.1:51820`.
+instance Textual<Endpoint> {
+  parse(text) {
+    read = try(() -> {
+      found = Netip.ParseAddrPort(text)
+      Endpoint(ip = _of(found.Addr()), port = found.Port())
+    })
+    match read {
+      Ok(endpoint) if formatEndpoint(endpoint) == text -> Some(endpoint),
+      else -> None
+    }
+  },
+  format(endpoint) {
+    host = if isV4(endpoint.ip) { format(endpoint.ip) } else { "[${endpoint.ip}]" }
+    "${host}:${endpoint.port}"
   }
+}
+
+instance Binary<Ip> {
+  fromBytes(bytes) { fromBytes(bytes) },
+  toBytes(ip) { toBytes(ip) }
 }

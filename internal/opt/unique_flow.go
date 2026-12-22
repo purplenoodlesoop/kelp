@@ -546,7 +546,7 @@ func (f *flow) call(x *core.Call) (core.Expr, *shape) {
 			owned = append(owned, p)
 		}
 	}
-	f.reuse(x, d, ss, after)
+	from, to, reused := f.reuse(x, d, ss, after)
 	v := f.u.version(d, owned)
 	f.v.calls = append(f.v.calls, v)
 	f.u.analyze(v)
@@ -556,6 +556,14 @@ func (f *flow) call(x *core.Call) (core.Expr, *shape) {
 			n.Name = v.def.Name
 		}
 		x.Fn = &n
+	}
+	if f.u.final && reused {
+		if v.owned != "" && v.worth {
+			x.Args[to] = &core.Local{Info: core.Info{Span: core.SpanOf(x.Args[to]), Type: core.TypeOf(x.Args[to])}, Var: x.Args[from].(*core.Local).Var}
+		} else {
+			f.u.analyze(f.u.version(d, nil))
+			f.u.callOwn(x, d, from, to)
+		}
 	}
 	if v.result == nil {
 		return x, nil // it never returned so far
@@ -596,15 +604,15 @@ func find(s *shape, path string) []int {
 
 // reuse lets a loop that changes every item of an array write into the array
 // itself, when nothing else uses it.
-func (f *flow) reuse(x *core.Call, d *core.Def, ss []*shape, after places) {
-	items, out, ok := f.u.mapLoop(d)
+func (f *flow) reuse(x *core.Call, d *core.Def, ss []*shape, after places) (items, out int, ok bool) {
+	items, out, ok = f.u.mapLoop(d)
 	if !ok {
-		return
+		return 0, 0, false
 	}
 	to, isVar := x.Args[out].(*core.Local)
 	from, isVar2 := x.Args[items].(*core.Local)
 	if !isVar || !isVar2 || f.made[to.Var] == nil || typeKey(to.Type) != typeKey(from.Type) {
-		return
+		return 0, 0, false
 	}
 	var others []int
 	for i, s := range ss {
@@ -613,12 +621,10 @@ func (f *flow) reuse(x *core.Call, d *core.Def, ss []*shape, after places) {
 		}
 	}
 	if !f.owned(ss[items].all(), after, others) {
-		return
+		return 0, 0, false
 	}
 	f.v.does = true
-	if f.u.final {
-		x.Args[out] = &core.Local{Info: to.Info, Var: from.Var}
-	}
+	return items, out, true
 }
 
 // mapLoop recognizes the loop that library.go writes for _arrayMap, and

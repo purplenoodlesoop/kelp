@@ -77,19 +77,35 @@ type Caller =
   | Local
 
 /// One method and what answers it. The parameter is what else the answers need, `r` in `serve`.
-opaque type Route<r>(String path, _Forms fn[Go]() forms, _Answer<r> answer)
+opaque type Route<r>(
+  String path,
+  _Forms fn[Go]() forms,
+  // What the caller gets for a message that cannot be read.
+  _Refusal refusal,
+  // Each answer gets the refusal of its route first.
+  _Answer<r> answer
+)
 
 // How the messages of a method are written in JSON.
 type _Forms(JsonForm request, JsonForm response)
 
+type _Refusal = RpcError fn(ProtobufError)
+
 type _Answer<r> =
-  | _One(Bytes fn[Go, Async, Fail<RpcError>, r](Call, Bytes))
-  | _Many(fn[Go, Async, Fail<RpcError>, r](Call, Bytes, fn[Go, Async, Fail<RpcError>](Bytes)))
+  | _One(Bytes fn[Go, Async, Fail<RpcError>, r](_Refusal, Call, Bytes))
+  | _Many(
+    fn[Go, Async, Fail<RpcError>, r](_Refusal, Call, Bytes, fn[Go, Async, Fail<RpcError>](Bytes))
+  )
   | _Gathered(
-    Bytes fn[Go, Async, Fail<RpcError>, r](Call, Option<Bytes> fn[Go, Async, Fail<RpcError>]())
+    Bytes fn[Go, Async, Fail<RpcError>, r](
+      _Refusal,
+      Call,
+      Option<Bytes> fn[Go, Async, Fail<RpcError>]()
+    )
   )
   | _Both(
     fn[Go, Async, Fail<RpcError>, r](
+      _Refusal,
       Call,
       Option<Bytes> fn[Go, Async, Fail<RpcError>](),
       fn[Go, Async, Fail<RpcError>](Bytes)
@@ -97,7 +113,7 @@ type _Answer<r> =
   )
 
 /// The messages that a caller streams, for `forEach`.
-opaque type Incoming<a>(Option<Bytes> fn[Go, Async, Fail<RpcError>]() next)
+opaque type Incoming<a>(Option<Bytes> fn[Go, Async, Fail<RpcError>]() next, _Refusal refusal)
 
 /// Answers a method. A failure reaches the caller as it is. A crash reaches it as `Internal`,
 /// without its message, which goes to standard error as an entry of `Std.Log`.
@@ -105,7 +121,14 @@ Route<r> unary[Message<q>, Described<q>, Message<a>, Described<a>](
   Unary<q, a> method,
   a fn[Go, Async, Fail<RpcError>, r](Call, q) answer
 ) {
-  unaryBytes(method, (call, request) -> Protobuf.encode(answer(call, _request(request))))
+  Schema<q> asked = Described.schema()
+  Schema<a> given = Described.schema()
+  _route(
+    method.path,
+    asked,
+    given,
+    _One((refusal, call, request) -> Protobuf.encode(answer(call, _decoded(request, refusal))))
+  )
 }
 
 /// `unary` for a server that reads and writes the messages itself, such as one that hands them to
@@ -117,11 +140,7 @@ Route<r> unaryBytes[Described<q>, Described<a>](
 ) {
   Schema<q> asked = Described.schema()
   Schema<a> given = Described.schema()
-  Route(
-    path = method.path,
-    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
-    answer = _One(answer)
-  )
+  _route(method.path, asked, given, _One((_, call, request) -> answer(call, request)))
 }
 
 /// Answers a method with a stream, which ends when the function returns. The function is cancelled
@@ -130,8 +149,15 @@ Route<r> streaming[Message<q>, Described<q>, Message<a>, Described<a>](
   Streaming<q, a> method,
   fn[Go, Async, Fail<RpcError>, r](Call, q, fn[Go, Async, Fail<RpcError>](a)) answer
 ) {
-  streamingBytes(method, (call, request, send) ->
-    answer(call, _request(request), (message) -> send(Protobuf.encode(message)))
+  Schema<q> asked = Described.schema()
+  Schema<a> given = Described.schema()
+  _route(
+    method.path,
+    asked,
+    given,
+    _Many((refusal, call, request, send) ->
+      answer(call, _decoded(request, refusal), (message) -> send(Protobuf.encode(message)))
+    )
   )
 }
 
@@ -142,11 +168,7 @@ Route<r> streamingBytes[Described<q>, Described<a>](
 ) {
   Schema<q> asked = Described.schema()
   Schema<a> given = Described.schema()
-  Route(
-    path = method.path,
-    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
-    answer = _Many(answer)
-  )
+  _route(method.path, asked, given, _Many((_, call, request, send) -> answer(call, request, send)))
 }
 
 /// Answers a stream of messages with one.
@@ -156,10 +178,11 @@ Route<r> clientStreaming[Message<q>, Described<q>, Message<a>, Described<a>](
 ) {
   Schema<q> asked = Described.schema()
   Schema<a> given = Described.schema()
-  Route(
-    path = method.path,
-    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
-    answer = _Gathered((call, next) -> Protobuf.encode(answer(call, Incoming(next))))
+  _route(
+    method.path,
+    asked,
+    given,
+    _Gathered((refusal, call, next) -> Protobuf.encode(answer(call, Incoming(next, refusal))))
   )
 }
 
@@ -171,13 +194,30 @@ Route<r> bidiStreaming[Message<q>, Described<q>, Message<a>, Described<a>](
 ) {
   Schema<q> asked = Described.schema()
   Schema<a> given = Described.schema()
-  Route(
-    path = method.path,
-    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
-    answer = _Both((call, next, send) ->
-      answer(call, Incoming(next), (message) -> send(Protobuf.encode(message)))
+  _route(
+    method.path,
+    asked,
+    given,
+    _Both((refusal, call, next, send) ->
+      answer(call, Incoming(next, refusal), (message) -> send(Protobuf.encode(message)))
     )
   )
+}
+
+Route<r> _route(String path, Schema<q> asked, Schema<a> given, _Answer<r> answer) {
+  Route(
+    path,
+    forms = () -> _Forms(request = Protobuf.jsonForm(asked), response = Protobuf.jsonForm(given)),
+    refusal = (error) -> RpcError(status = InvalidArgument, message = Protobuf.errorMessage(error)),
+    answer
+  )
+}
+
+/// The route with its own answer to a message that cannot be read. Without it the caller gets
+/// `InvalidArgument` and the name of the field, which says too much where every refusal has to be
+/// the same: `Rpc.unary(joining, join) |> Rpc.refusing((_) -> refused)`.
+Route<r> refusing(Route<r> route, RpcError fn(ProtobufError) refusal) {
+  Route(...route, refusal)
 }
 
 /// Runs the action on each message until the caller has sent the last one. Fails when the caller
@@ -188,7 +228,7 @@ forEach[Go, Async, Fail<RpcError>, Message<a>, r](
 ) {
   match incoming.next() {
     Some(message) -> {
-      action(_request(message))
+      action(_decoded(message, incoming.refusal))
       forEach(incoming, action)
     },
     None -> ()
@@ -499,6 +539,8 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
     Connect.WithReadMaxBytes(limits.message),
     Connect.WithCompressMinBytes(1024)
   )
+  refusal = route.refusal
+  incoming = (Bytes marked) -> _unmarked(forms, refusal, marked)
   match route.answer {
     _One(answer) -> _whole(
       limits,
@@ -506,7 +548,7 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
         route.path,
         (Context.Context context, Go.Ptr<GoBytes.Buffer> request) ->
           _isolated(route.path, context, () ->
-            _buffer(answer(_call(listen), Go.toBytes(request.Bytes())))
+            _buffer(answer(refusal, _call(listen), incoming(Go.toBytes(request.Bytes()))))
           ),
         options
       )
@@ -520,7 +562,7 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
           Go.Ptr<GoBytes.Buffer> request,
           Go.Ptr<Connect.ServerStream<GoBytes.Buffer>> stream
         ) -> _isolated(route.path, context, () ->
-          answer(_call(listen), Go.toBytes(request.Bytes()), (message) ->
+          answer(refusal, _call(listen), incoming(Go.toBytes(request.Bytes())), (message) ->
             _sendBack(() -> stream.Send(_buffer(message)))
           )
         ),
@@ -532,9 +574,9 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
       Connect.NewClientStreamHandlerSimple(
         route.path,
         (Context.Context context, Go.Ptr<Connect.ClientStream<GoBytes.Buffer>> stream) ->
-          _isolated(route.path, context, () ->
-            _reading(writer, request, stream.Conn(), (next) -> _buffer(answer(_call(listen), next)))
-          ),
+          _isolated(route.path, context, () -> _reading(writer, request, stream.Conn(), (next) ->
+            _buffer(answer(refusal, _call(listen), () -> Functor.map(next(), incoming)))
+          )),
         options
       ).ServeHTTP(writer, request)
     ),
@@ -544,7 +586,12 @@ Http.Handler _answered[Go, r](Listen listen, Limits limits, Route<r> route) {
         Context.Context context,
         Go.Ptr<Connect.BidiStream<GoBytes.Buffer, GoBytes.Buffer>> stream
       ) -> _isolated(route.path, context, () -> _reading(writer, request, stream.Conn(), (next) ->
-        answer(_call(listen), next, (message) -> _sendBack(() -> stream.Send(_buffer(message))))
+        answer(
+          refusal,
+          _call(listen),
+          () -> Functor.map(next(), incoming),
+          (message) -> _sendBack(() -> stream.Send(_buffer(message)))
+        )
       )),
       options
     ).ServeHTTP(writer, request))
@@ -701,14 +748,34 @@ Endpoint _endpoint[Go](String address) {
 
 // The messages are bytes in the binary form on both sides of connect.
 Connect.Codec _binary[Go]() {
-  _codec("proto", (bytes) -> bytes, (bytes) -> bytes)
+  _codec("proto", (bytes) -> bytes, (bytes) -> _marked(_binaryMark, bytes))
+}
+
+// What comes in has a byte in front that says in which form it is.
+Byte _binaryMark = 0
+
+Byte _jsonMark = 1
+
+Go.Bytes _marked[Go](Byte mark, Go.Bytes content) {
+  Go.fromBytes(Bytes.fromArray([mark]) ++ Go.toBytes(content))
+}
+
+// A message that came in, in the binary form.
+Bytes _unmarked[Go, Fail<RpcError>](_Forms forms, _Refusal refusal, Bytes marked) {
+  content = Bytes.slice(marked, 1, Bytes.length(marked))
+  if Bytes.get(marked, 0) == Some(_jsonMark) {
+    mapError(refusal, () -> Protobuf.ofJson(forms.request, Go.bytesToString(Go.fromBytes(content))))
+  } else {
+    content
+  }
 }
 
 Connect.Codec _json[Go](String name, _Forms forms) {
   _codec(
     name,
     (bytes) -> _orError(() -> Go.stringToBytes(Protobuf.jsonOf(forms.response, Go.toBytes(bytes)))),
-    (text) -> _orError(() -> Go.fromBytes(Protobuf.ofJson(forms.request, Go.bytesToString(text))))
+    // Read by the answer, so that the route decides what a wrong one gets.
+    (text) -> _marked(_jsonMark, text)
   )
 }
 
@@ -744,19 +811,12 @@ Go.Ptr<GoBytes.Buffer> _buffer[Go](Bytes bytes) {
   GoBytes.NewBuffer(Go.fromBytes(bytes))
 }
 
-q _request[Fail<RpcError>, Message<q>](Bytes bytes) {
-  _decoded(bytes, InvalidArgument)
-}
-
 a _response[Fail<RpcError>, Message<a>](Bytes bytes) {
-  _decoded(bytes, Internal)
+  _decoded(bytes, (error) -> RpcError(status = Internal, message = Protobuf.errorMessage(error)))
 }
 
-a _decoded[Fail<RpcError>, Message<a>](Bytes bytes, Status otherwise) {
-  match try(() -> Protobuf.decode(bytes)) {
-    Ok(message) -> message,
-    Err(error) -> fail(RpcError(status = otherwise, message = Protobuf.errorMessage(error)))
-  }
+a _decoded[Fail<RpcError>, Message<a>](Bytes bytes, _Refusal refusal) {
+  mapError(refusal, () -> Protobuf.decode(bytes))
 }
 
 // The client
@@ -770,7 +830,7 @@ Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>> _client[Go](
     connection.client,
     connection.origin ++ path,
     Connect.WithGRPC(),
-    Connect.WithCodec(_binary()),
+    Connect.WithCodec(_codec("proto", (bytes) -> bytes, (bytes) -> bytes)),
     Connect.WithReadMaxBytes(options.message)
   )
 }

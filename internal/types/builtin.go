@@ -183,7 +183,6 @@ var (
 	BitsClass      = QName{Module: "Std.Bits", Name: "Bits"}
 	ToJSONClass    = QName{Module: "Std.Json", Name: "ToJson"}
 	FromJSONClass  = QName{Module: "Std.Json", Name: "FromJson"}
-	JSONKeyClass   = QName{Module: "Std.Json", Name: "JsonKey"}
 	ArbitraryClass = QName{Module: "Std.Test", Name: "Arbitrary"}
 	HashClass      = prelude("Hash")
 	NumClass       = prelude("Num")

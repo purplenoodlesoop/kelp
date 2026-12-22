@@ -1,0 +1,179 @@
+import Lib.LocalSocket (Caller, Connection, Listen, SocketError)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan
+import Std.File (FileError)
+import Std.Task
+import Std.Time
+
+bytesArriveAsTheyWereSent[Test, Go, Async]() {
+  (first, second) = (Bytes.fromArray([1, 2, 3]), Bytes.fromArray([4, 5, 6]))
+  answer = served(echo, (path) -> try(() -> LocalSocket.connect(path, (connection) -> {
+    areSent = (LocalSocket.send(connection, first), LocalSocket.send(connection, second))
+    (areSent, LocalSocket.receive(connection, 3), LocalSocket.receive(connection, 3))
+  })))
+  Test.assertEqual(Ok(((True, True), Some(first), Some(second))), answer)
+}
+
+manyBytesArriveWhole[Test, Go, Async]() {
+  many = Bytes.fromArray(Array.repeat(7, 3 * 100_000))
+  answer = served(echo, (path) -> try(() -> LocalSocket.connect(path, (connection) ->
+    Task.scope(() -> {
+      _ = Task.spawn(() -> LocalSocket.send(connection, many))
+      LocalSocket.receive(connection, Bytes.length(many))
+    })
+  )))
+  Test.assert(answer == Ok(Some(many)))
+}
+
+// One connection more than may be open waits until another closes.
+noMoreAreOpenThanAllowed[Test, Go, Async]() {
+  answers = served(echo, (path) -> {
+    ask = (Connection connection) -> {
+      _ = LocalSocket.send(connection, Bytes.fromArray([1, 2, 3]))
+      LocalSocket.receive(connection, 3) != None
+    }
+    (full, late) = (Chan.make(1), Chan.make(1))
+    Task.scope(() -> {
+      _ = Task.spawn(() -> {
+        _ = Chan.receive(full)
+        Chan.send(late, try(() -> LocalSocket.connect(path, ask)))
+      })
+      early = try(() -> connectedTimes(path, 8, () -> {
+        _ = Chan.send(full, ())
+        Chan.select(
+          [Chan.onReceive(late, Some), Chan.onTimeout(Time.milliseconds(100), () -> None)]
+        )
+      }))
+      (early, Chan.receive(late))
+    })
+  })
+  Test.assertEqual((Ok(None), Some(Ok(True))), answers)
+}
+
+// Runs the action while so many connections are open and answered.
+a connectedTimes[Go, Async, Fail<SocketError>](String path, Int count, a fn[Go, Async]() action) {
+  if count == 0 {
+    action()
+  } else {
+    LocalSocket.connect(path, (connection) -> {
+      _ = LocalSocket.send(connection, Bytes.fromArray([1, 2, 3]))
+      _ = LocalSocket.receive(connection, 3)
+      connectedTimes(path, count - 1, action)
+    })
+  }
+}
+
+// Each program is this one, so both callers are the same.
+theServerKnowsWhoCalls[Test, Go, Async]() {
+  callers = Chan.make(2)
+  _ = served(
+    (connection, caller) -> {
+      _ = Chan.send(callers, caller)
+      ()
+    },
+    (path) -> Foldable.forEach([1, 2], (_) -> {
+      _ = try(() -> LocalSocket.connect(path, (connection) -> LocalSocket.receive(connection, 1)))
+      ()
+    })
+  )
+  (first, second) = (Chan.receive(callers), Chan.receive(callers))
+  Test.assertEqual(first, second)
+  Test.assert(match first {
+    Some(Caller(process = Some(number), ...)) -> number > 1,
+    else -> False
+  })
+}
+
+whoeverWaitsLearnsThatTheOtherEndIsGone[Test, Go, Async]() {
+  hangingUp = (Connection connection, Caller _caller) -> {
+    _ = LocalSocket.send(connection, Bytes.fromArray([1, 2]))
+    ()
+  }
+  answer = served(hangingUp, (path) ->
+    try(() -> LocalSocket.connect(path, (connection) -> LocalSocket.receive(connection, 3)))
+  )
+  Test.assertEqual(Ok(None), answer)
+}
+
+theSocketGoesAwayWithItsServer[Test, Go, Async]() {
+  inFolder((folder) -> {
+    path = "${folder}/a.sock"
+    _ = Task.race(() -> serve(path, None, echo), () -> Ok(waitFor(path)))
+    Test.assertEqual(Ok(None), try(() -> File.info(path)))
+    Test.assert(match try(() -> LocalSocket.connect(path, (_) -> ())) {
+      Err(NotReachable(...)) -> True,
+      else -> False
+    })
+  })
+}
+
+aPathThatIsTakenIsLeftAlone[Test, Go, Async]() {
+  inFolder((folder) -> {
+    path = "${folder}/file"
+    Test.assertEqual(Ok(()), try(() -> File.write(path, "kept")))
+    Test.assertEqual(Err(SocketTaken(path)), serve(path, None, echo))
+    Test.assertEqual(Ok("kept"), try(() -> File.read(path)))
+  })
+}
+
+twoServersDoNotShareAPath[Test, Go, Async]() {
+  second = served(echo, (path) -> serve(path, None, echo))
+  Test.assert(match second {
+    Err(SocketTaken(...)) -> True,
+    else -> False
+  })
+}
+
+aGroupThatIsNotThereIsSaid[Test, Go, Async]() {
+  inFolder((folder) -> Test.assertEqual(
+    Err(NoSuchGroup(group = "no-such-group")),
+    serve("${folder}/a.sock", Some("no-such-group"), echo)
+  ))
+}
+
+// Sends back what comes, three bytes at a time.
+echo[Go, Async](Connection connection, Caller caller) {
+  match LocalSocket.receive(connection, 3) {
+    Some(bytes) -> if LocalSocket.send(connection, bytes) { echo(connection, caller) },
+    None -> ()
+  }
+}
+
+a served[Go, Async](fn[Go, Async](Connection, Caller) answer, a fn[Go, Async](String) action) {
+  inFolder((folder) -> {
+    path = "${folder}/a.sock"
+    Task.race(
+      () -> {
+        stopped = serve(path, None, answer)
+        unreachable("the server stopped: ${stopped}")
+      },
+      () -> {
+        waitFor(path)
+        action(path)
+      }
+    )
+  })
+}
+
+Result<SocketError, ()> serve[Go, Async](
+  String path,
+  Option<String> group,
+  fn[Go, Async](Connection, Caller) answer
+) {
+  try(() -> LocalSocket.serve(Listen(path, mode = 0o600, group), 8, answer))
+}
+
+waitFor[Go, Async](String path) {
+  if try(() -> File.info(path)) == Ok(None) {
+    Task.sleep(Time.milliseconds(5))
+    waitFor(path)
+  }
+}
+
+a inFolder[Go, Async, r](a fn[r](String) action) {
+  match try(() -> File.temporary(action)) {
+    Ok(result) -> result,
+    Err(error) -> unreachable(File.errorMessage(error))
+  }
+}

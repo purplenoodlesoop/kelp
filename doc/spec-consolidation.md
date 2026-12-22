@@ -942,6 +942,12 @@ Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
 that owns some state waits for a message or until a moment, and `Task.timeout`
 around `Chan.receive` can drop a message that arrives as the time runs out.
 
+## Stopping in good order, 2026-12-23
+
+Section 15 ("Cleanup") has `finally(cleanup, action)`, `Task.uncancelled(action)`
+and `Task.forever()`. All three were written as `using` or `Chan.select` with
+empty arguments in the first real service.
+
 ## Errors in layers, 2026-12-22
 
 Ruled by the coordinator after `examples/todo` and `examples/uptime`: errors pass
@@ -1057,6 +1063,21 @@ variables").
   has the nearer handler, as the requirements of such a call always said. A
   `Fail<Go.Error>` of a row variable in a function given to Go is a crash, where it
   became the error returned to Go.
+## Types that are a text, 2026-12-22
+
+Section 8 has `Textual` and `AsText`. Before, JSON, a column, an option and a field
+of a message each wanted an instance of their own class for an address, and a
+program cannot write one for a type and a class that are both a library's.
+
+1. The class's instance for `AsText` comes after a written instance and before the
+   one for the structure.
+2. `AsText` carries the type's name, so that a message can say `"x" is not a valid Ip`.
+3. The class `JsonKey` is gone: it was the same thing. A map's keys in JSON are types with
+   an instance of `Textual`; `Bool` and `Char` are therefore keys too.
+4. An endpoint, `192.0.2.1:51820`, is now a text in JSON and no longer an object.
+5. The owner: the functions of a type, `Ip.parse`, stay beside the class and are what
+   ordinary code writes. Each is made of the instance, or the other way round.
+6. A column of `Instant` in `Lib.Sqlite` stays seconds since 1970, by its written instance.
 ## Command lines and QR codes, 2026-12-22
 
 `Lib.Flags` reads command lines over `github.com/spf13/pflag`, `Lib.Qr` draws QR
@@ -1082,3 +1103,26 @@ terminal and reads a line that it does not show.
 messages, for a server that hands them on to the task which owns its state and
 reads them there. `unary` and `streaming` are written with them. A caller that
 speaks JSON is served all the same, so the types of the method are still asked for.
+
+## Types for the fields of messages, 2026-12-23
+
+Section 17 ("Wrapper libraries") has the file of types for `protoc-gen-kelp`. Settled
+while building it:
+
+1. `Binary`, in `Std.Bytes`, is for bytes what `Textual` is for texts. It is not a view:
+   only the generator asks for it, and it knows which fields are bytes.
+2. A message with such fields is generated twice: the type that programs use, and a
+   private one as it is on the wire, with what turns one into the other. So a type can be
+   a text in one message and bytes in the next.
+3. A number that is 0 counts as missing too, a port or a time for instance.
+4. A time before 1970 is written as 0 in a `uint64`; an `Instant` loses its part of a second.
+5. **Planned:** types for the keys and values of a `map`. The generator refuses them for now.
+6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
+   in binary or JSON. A message that is too large, or in a form that is neither, is refused
+   before any route sees it.
+## Two limits of Go interop, 2026-12-23
+
+The owner approved leaving out two rare cases, now in section 14: a type that
+another package keeps unnamed as a type argument, and writing the type of an
+unnamed struct with tags. The errors are E0513 and E0516; what it would take is
+in doc/decisions-goimport.md.

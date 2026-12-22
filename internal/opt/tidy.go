@@ -350,7 +350,10 @@ func (t *tidier) pure(x core.Expr) bool {
 		return true
 	case *core.Global:
 		return x.Arity >= 0
-	case *core.Construct, *core.Tuple, *core.Record, *core.Array, *core.Select, *core.Update, *core.Prim, *core.Convert, *core.If, *core.BoolOp, *core.Block, *core.Match:
+	case *core.Update:
+		core.Children(x, each)
+		return ok && !x.InPlace
+	case *core.Construct, *core.Tuple, *core.Record, *core.Array, *core.Select, *core.Prim, *core.Convert, *core.If, *core.BoolOp, *core.Block, *core.Match:
 		core.Children(x, each)
 		return ok
 	case *core.Call:

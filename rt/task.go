@@ -221,6 +221,16 @@ func N_Std_Task__attempt[A, B any](a *H_Async, ctx *Ctx, action func(*Ctx) A, ok
 	panic(failed)
 }
 
+func N_Std_Task_uncancelled[A any](a *H_Async, ctx *Ctx, action func(*Ctx) A) A {
+	a.Check()
+	return run(apartFrom(a), ctx, action)
+}
+
+func N_Std_Task_forever[A any](a *H_Async) A {
+	<-a.done()
+	panic(a.cancelled())
+}
+
 func N_Std_Task_withContext[A any](a *H_Async, ctx *Ctx, context context.Context, action func(*Ctx) A) A {
 	a.Check()
 	return run(openJoined(context, a.ctx), ctx, action)

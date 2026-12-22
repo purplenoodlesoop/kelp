@@ -751,6 +751,11 @@ func (f *tfn) update(b *block, u *core.Update) gexpr {
 		fields[i], forms[i] = f.fieldOf(u.Record, u.Data, fl.Label)
 	}
 	vs := f.sequence(b, len(u.Fields)+1, func(b *block, i int) gexpr {
+		if i == 0 && u.InPlace {
+			at := u.Record.(*core.Call)
+			vs := f.values(b, at.Args)
+			return pure(vs[0].code + "[" + vs[1].code + "]")
+		}
 		if i == 0 {
 			return f.expr(b, u.Record)
 		}
@@ -758,7 +763,10 @@ func (f *tfn) update(b *block, u *core.Update) gexpr {
 	})
 	pointer := u.Data != (types.QName{}) && f.e.layoutOf(u.Data).kind == layoutPtr
 	t := f.e.temp()
-	if pointer {
+	if u.InPlace && !pointer {
+		// The record is an item of an array that nothing else can reach.
+		f.add(b, t+" := &"+vs[0].code)
+	} else if pointer {
 		f.add(b, t+" := *"+paren(vs[0].code))
 	} else {
 		f.add(b, t+" := "+vs[0].code)
@@ -768,6 +776,12 @@ func (f *tfn) update(b *block, u *core.Update) gexpr {
 		l = append(l, t+"."+fields[i])
 	}
 	f.add(b, strings.Join(l, ", ")+" = "+strings.Join(codes(vs[1:]), ", "))
+	if u.InPlace {
+		if pointer {
+			f.add(b, vs[0].code+" = &"+t) // others may hold the old one
+		}
+		return pure("struct{}{}")
+	}
 	if pointer {
 		return pure("&" + t)
 	}

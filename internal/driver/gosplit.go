@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"kelp/internal/core"
 )
 
 // The Go package of a module is compiled in two parts by compile-module, so
@@ -24,9 +26,15 @@ import (
 // Both are cut out of what emit.Module produced; this file knows Go, not how
 // Kelp values are represented.
 
-// implPrefix starts the names of the implementation's own declarations: it
-// imports the api package with a dot, whose names it must not repeat.
-const implPrefix = "X_"
+// implPrefix starts the names of a module's declarations in its
+// implementation, which imports the api package with a dot and must not repeat
+// its names.
+//
+// The module is part of the prefix because Go names the closures of a function
+// that it inlines after the function, and leaves the package out when the
+// function is linknamed: the linker takes _.X_f.func1 of one package for that of
+// another, without a word.
+func implPrefix(module string) string { return "X_" + core.Escape(module) + core.Sep }
 
 // numbered reports whether a declaration belongs to a body: a temporary, or
 // the type of a Go interface's value made there. Such names are numbered
@@ -229,7 +237,8 @@ const (
 
 // splitImpl returns the implementation package of a module emitted from its
 // whole source, given the source of its api package.
-func splitImpl(src, api []byte, pkg string, reduced []string) ([]byte, error) {
+func splitImpl(src, api []byte, module string, reduced []string) ([]byte, error) {
+	pkg, prefix := core.PackagePath(moduleGen, module), implPrefix(module)
 	g, err := parseGo(src)
 	if err != nil {
 		return nil, err
@@ -274,7 +283,7 @@ func splitImpl(src, api []byte, pkg string, reduced []string) ([]byte, error) {
 			continue
 		}
 		if bodies[d.name] {
-			links.WriteString(linkname(implPrefix+d.name, pkg, d.name))
+			links.WriteString(linkname(prefix+d.name, pkg, d.name))
 		}
 		g.noteImports(d.node, used)
 		// Rename the declarations kept here, wherever they are mentioned.
@@ -287,7 +296,7 @@ func splitImpl(src, api []byte, pkg string, reduced []string) ([]byte, error) {
 			if to := g.global(id); to != nil && keep[to] || d.name != "" && d.fn != nil && id == d.fn.Name {
 				o := g.offset(id.Pos())
 				out.Write(src[at:o])
-				out.WriteString(implPrefix)
+				out.WriteString(prefix)
 				at = o
 			}
 			return true

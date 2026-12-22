@@ -1,0 +1,142 @@
+// `Lib.DBus` on the bus of a real system, with logind on it. It needs root.
+
+import Lib.DBus (BusError, DBus, Member, Type, Value)
+import Std.Array
+import Std.Chan (Chan)
+import Std.Go
+import Std.String
+import Std.Task
+import Std.Time
+import go "github.com/godbus/dbus/v5" as Dbus
+
+aMethodAnswers[Test, Go, Async]() {
+  Test.assertEqual(Ok([OfBool(True)]), asked("NameHasOwner", [OfText("org.freedesktop.login1")]))
+}
+
+aServiceThatIsNotThereIsSaid[Test, Go, Async]() {
+  method =
+    Member(service = "org.example.Nobody", object = "/", interface = "org.example", name = "Do")
+  Test.assertEqual(
+    Err(NoService(service = "org.example.Nobody")),
+    DBus.run(() -> DBus.call(method, []))
+  )
+}
+
+aRefusalHasAName[Test, Go, Async]() {
+  Test.assert(match asked("NoSuchMethod", []) {
+    Err(ServiceRefused(error, ...)) -> error == "org.freedesktop.DBus.Error.UnknownMethod",
+    else -> False
+  })
+}
+
+// polkit takes a struct, dictionaries and variants, and answers with a struct.
+polkitDecides[Test, Go, Async]() {
+  polkit = "org.freedesktop.PolicyKit1"
+  method = Member(
+    service = polkit,
+    object = "/org/freedesktop/PolicyKit1/Authority",
+    interface = "${polkit}.Authority",
+    name = "CheckAuthorization"
+  )
+  subject = OfStruct([
+    OfText("unix-process"),
+    OfDictionary(
+      keys = Text,
+      values = Variant,
+      entries =
+        [(OfText("pid"), OfVariant(OfUInt32(1))), (OfText("start-time"), OfVariant(OfUInt64(0)))]
+    )
+  ])
+  noDetails = OfDictionary(keys = Text, values = Text, entries = [])
+  action = OfText("org.freedesktop.login1.reboot")
+  answer = DBus.run(() -> DBus.call(method, [subject, action, noDetails, OfUInt32(0), OfText("")]))
+  Test.assert(match answer {
+    Ok([OfStruct([OfBool(True), OfBool(False), OfDictionary(...)])]) -> True,
+    else -> False
+  })
+}
+
+// The service is a connection of the test, which has its name while the signals go out.
+aSignalArrivesFromItsServiceAlone[Test, Go, Async]() {
+  heard = Chan.make(8)
+  signal = Member(
+    service = "org.example.Bell",
+    object = "/bell",
+    interface = "org.example.Bell",
+    name = "Rang"
+  )
+  first = Task.race(
+    () -> {
+      _ = try(() -> DBus.watch(signal, (values) -> {
+        _ = Chan.send(heard, values)
+        ()
+      }))
+      None
+    },
+    () -> {
+      bell = connected()
+      impostor = connected()
+      _ = sure(() -> bell.RequestName("org.example.Bell", Dbus.NameFlagDoNotQueue))
+      ring(bell, impostor, heard)
+    }
+  )
+  Test.assertEqual(Some([OfText("the bell")]), first)
+}
+
+// Rings until one is heard, since nothing says when the other task watches. Each time the impostor
+// rings first, straight at every connection there is.
+Option<Array<Value>> ring[Go, Async](
+  Go.Ptr<Dbus.Conn> bell,
+  Go.Ptr<Dbus.Conn> impostor,
+  Chan<Array<Value>> heard
+) {
+  Foldable.forEach(connections(), (name) -> {
+    headers = Go.arrayToMap([
+      (Dbus.FieldPath, Dbus.MakeVariant(Dbus.ObjectPath("/bell"))),
+      (Dbus.FieldInterface, Dbus.MakeVariant("org.example.Bell")),
+      (Dbus.FieldMember, Dbus.MakeVariant("Rang")),
+      (Dbus.FieldDestination, Dbus.MakeVariant(name)),
+      (Dbus.FieldSignature, Dbus.MakeVariant(Dbus.SignatureOf("")))
+    ])
+    message = Dbus.Message(
+      Type = Dbus.TypeSignal,
+      Headers = headers,
+      Body = Go.arrayToSlice([Go.any("an impostor")])
+    )
+    _ = impostor.Send(Go.ptr(message), Go.nil)
+    ()
+  })
+  sure(() -> bell.Emit(Dbus.ObjectPath("/bell"), "org.example.Bell.Rang", "the bell"))
+  heardNow = Chan.select(
+    [Chan.onReceive(heard, (values) -> values), Chan.onTimeout(Time.milliseconds(50), () -> None)]
+  )
+  if heardNow == None { ring(bell, impostor, heard) } else { heardNow }
+}
+
+// The names that the bus gives to connections, `:1.42`.
+Array<String> connections[Go, Async]() {
+  match asked("ListNames", []) {
+    Ok([OfArray(values, ...)]) -> Array.filterMap(values, (value) -> match value {
+      OfText(name) if String.startsWith(name, ":") -> Some(name),
+      else -> None
+    }),
+    else answer -> unreachable("${answer}")
+  }
+}
+
+Result<BusError, Array<Value>> asked[Go, Async](String name, Array<Value> arguments) {
+  bus = "org.freedesktop.DBus"
+  method = Member(service = bus, object = "/org/freedesktop/DBus", interface = bus, name)
+  DBus.run(() -> DBus.call(method, arguments))
+}
+
+Go.Ptr<Dbus.Conn> connected[Go]() {
+  sure(() -> Dbus.ConnectSystemBus())
+}
+
+a sure[r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable(Go.errorMessage(error))
+  }
+}

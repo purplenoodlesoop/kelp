@@ -1,0 +1,1 @@
+require github.com/tailscale/peercred v0.0.0-20250107143737-35a0c7bd7edc
