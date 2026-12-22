@@ -1,0 +1,436 @@
+/// Writes the module of one `.proto` file.
+
+import Std.Array
+import Std.Int
+import Std.Int32
+import Std.Map (Map)
+import Std.String
+import Descriptor (Enum, File, Label, Member, Message)
+import Names
+import Naming (EnumPlace, Place)
+
+/// Everything that is known when a module is written: the file, the Kelp names of all files by
+/// path, and for each path the module it is in.
+type Context(
+  File file,
+  String module,
+  Map<String, String> names,
+  Map<String, String> modules,
+  /// The entries of maps, by full name.
+  Map<String, Message> entries,
+  Map<Array<Int32>, String> comments
+)
+
+/// A type, and how its numbers are written when not as the usual varint.
+type _Shape(String typeName, Option<String> written)
+
+/// The text of the module. Fails with a message for something Kelp has no type for.
+String write[Fail<String>](Context context) {
+  file = context.file
+  enums = Functor.map(Naming.enumsOf(file), (place) -> _enum(context, place))
+  messages = Functor.map(Naming.messagesOf(file), (place) -> _message(context, place))
+  services = _services(context)
+  body = String.join(Monad.flatMap([enums, messages, services], (part) -> part), "\n\n")
+  head = "/// The messages and methods of `${file.name}`, written by protoc-gen-kelp. Do not edit."
+  imports = _imports(context, body)
+  String.join(if imports == "" { [head, body] } else { [head, imports, body] }, "\n\n") ++ "\n"
+}
+
+// Only what the text uses.
+String _imports(Context context, String body) {
+  uses = (String text) -> String.contains(body, text)
+  others = Array.filter(
+    _modulesOf(context),
+    (module) -> { module != context.module && uses(_lastPart(module) ++ ".") }
+  )
+  lines = [
+    (uses("instance Value<"), "import Lib.Protobuf (Value)"),
+    (uses("Unary<") || uses("Streaming<"), "import Lib.Rpc (Streaming, Unary)"),
+    (uses("Bytes "), "import Std.Bytes (Bytes)"),
+    (uses("Map<"), "import Std.Map (Map)")
+  ]
+  String.join(
+    Array.filterMap(lines, (line) -> {
+      (isUsed, text) = line
+      if isUsed { Some(text) } else { None }
+    }) ++
+      Functor.map(others, (module) -> "import " ++ module),
+    "\n"
+  )
+}
+
+Array<String> _modulesOf(Context context) {
+  Array.sort(
+    Map.keys(Map.groupBy(Map.values(context.modules), (module) -> module)),
+    (module) -> module
+  )
+}
+
+String _lastPart(String module) {
+  getOr(Array.last(String.split(module, ".")), module)
+}
+
+// A name as this module writes it: with its module when it is in another one.
+String _reference(Context context, String path) {
+  name = Naming.nameOf(context.names, path)
+  match Map.get(context.modules, path) {
+    Some(module) if module != context.module -> _lastPart(module) ++ "." ++ name,
+    else -> name
+  }
+}
+
+// Comments
+
+String _comment(Context context, Array<Int32> path, String indent) {
+  match Map.get(context.comments, path) {
+    None | Some("") -> "",
+    Some(text) -> {
+      lines = Functor.map(
+        String.lines(String.trim(text)),
+        (line) -> { String.trim(line) |> _documented(indent) }
+      )
+      String.join(lines, "")
+    }
+  }
+}
+
+String _documented(String line, String indent) {
+  if line == "" { indent ++ "///\n" } else { indent ++ "/// " ++ line ++ "\n" }
+}
+
+// Where the comments of a message or enum are found: 4 stands for the messages
+// of a file and 5 for its enums, 3 and 4 for those inside a message.
+Option<Array<Int32>> _pathTo(Context context, String wanted) {
+  file = Naming.packageOf(context.file)
+  enums = Array.findIndex(context.file.enums, (enum) -> file ++ "." ++ enum.name == wanted)
+  match enums {
+    Some(index) -> Some([5, _small(index)]),
+    None -> _pathIn(context.file.messages, file, [4], wanted)
+  }
+}
+
+Option<Array<Int32>> _pathIn(
+  Array<Message> messages,
+  String before,
+  Array<Int32> start,
+  String wanted
+) {
+  found = Array.filterMap(Array.indexed(messages), (one) -> {
+    (index, message) = one
+    path = before ++ "." ++ message.name
+    here = start ++ [_small(index)]
+    if path == wanted {
+      Some(here)
+    } else {
+      match Array.findIndex(message.enums, (enum) -> path ++ "." ++ enum.name == wanted) {
+        Some(place) -> Some(here ++ [4, _small(place)]),
+        None -> _pathIn(message.messages, path, here ++ [3], wanted)
+      }
+    }
+  })
+  Array.get(found, 0)
+}
+
+Int32 _small(Int number) {
+  getOr(Int32.fromInt(number), 0)
+}
+
+// Messages
+
+String _message[Fail<String>](Context context, Place place) {
+  message = place.message
+  path = getOr(_pathTo(context, place.path), [])
+  oneofs = Array.filterMap(Array.indexed(message.oneofs), (one) -> {
+    (index, oneof) = one
+    match Descriptor.choicesOf(message, index) {
+      [] -> None,
+      else choices -> Some(_oneof(context, place, path, index, oneof.name, choices))
+    }
+  })
+  fields = Array.filterMap(Array.sort(Array.indexed(message.fields), _order), (one) -> {
+    (index, field) = one
+    _member(context, place, path ++ [2, _small(index)], field)
+  })
+  name = Naming.nameOf(context.names, place.path)
+  own = _comment(context, path, "") ++ "type " ++ name ++ _listed(fields)
+  String.join(oneofs ++ [own], "\n\n")
+}
+
+Int32 _order((Int, Member) one) {
+  (_, field) = one
+  field.number
+}
+
+// Fields on one line when they fit and none has a comment.
+String _listed(Array<(String, String)> fields) {
+  texts = Functor.map(fields, (field) -> {
+    (_, text) = field
+    text
+  })
+  line = "(" ++ String.join(texts, ", ") ++ ")"
+  isPlain = Foldable.all(fields, (field) -> {
+    (comment, _) = field
+    comment == ""
+  })
+  if Array.isEmpty(fields) {
+    ""
+  } else if isPlain && String.length(line) < 70 {
+    line
+  } else {
+    lines = Functor.map(fields, (field) -> {
+      (comment, text) = field
+      comment ++ "  " ++ text
+    })
+    "(\n" ++ String.join(lines, ",\n") ++ "\n)"
+  }
+}
+
+// The comment and text of a field. The first choice of a `oneof` stands for all
+// of them.
+Option<(String, String)> _member[Fail<String>](
+  Context context,
+  Place place,
+  Array<Int32> path,
+  Member field
+) {
+  match _choiceOf(place, field) {
+    Some((oneof, choices)) -> if _isFirst(field, choices) {
+      name = getOr(Functor.map(Array.get(place.message.oneofs, oneof), (named) -> named.name), "")
+      typeName = Naming.nameOf(context.names, place.path ++ "." ++ name)
+      Some(("", "Option<${typeName}> ${Names.field(name)}"))
+    } else {
+      None
+    },
+    None -> {
+      shape = _shapeOf(context, place, field)
+      Some((_comment(context, path, "  "), _field(shape, field)))
+    }
+  }
+}
+
+String _field(_Shape shape, Member field) {
+  number = match shape.written {
+    Some(words) -> "${field.number} ${words}",
+    None -> "${field.number}"
+  }
+  shape.typeName ++ " " ++ Names.field(field.name) ++ " as " ++ Show.show(number)
+}
+
+Option<(Int, Array<Member>)> _choiceOf(Place place, Member field) {
+  match field.oneof {
+    Some(oneof) if !field.isOptional -> {
+      index = Int.fromInt32(oneof)
+      Some((index, Descriptor.choicesOf(place.message, index)))
+    },
+    else -> None
+  }
+}
+
+Bool _isFirst(Member field, Array<Member> choices) {
+  match Array.minimum(choices, (choice) -> choice.number) {
+    Some(first) -> first.number == field.number,
+    None -> False
+  }
+}
+
+String _oneof[Fail<String>](
+  Context context,
+  Place place,
+  Array<Int32> path,
+  Int index,
+  String name,
+  Array<Member> choices
+) {
+  variants = Functor.map(Array.sort(choices, (choice) -> choice.number), (choice) -> {
+    shape = _single(context, choice)
+    position = getOr(
+      Array.findIndex(place.message.fields, (field) -> field.number == choice.number),
+      0
+    )
+    (
+      _comment(context, path ++ [2, _small(position)], "  "),
+      Naming.nameOf(context.names, place.path ++ "." ++ choice.name) ++
+        "(" ++
+        _field(shape, choice) ++
+        ")"
+    )
+  })
+  typeName = Naming.nameOf(context.names, place.path ++ "." ++ name)
+  comment = _comment(context, path ++ [8, _small(index)], "")
+  match choices {
+    // With one choice it is a type with one variant, which has the type's name.
+    [only] -> comment ++ "type ${typeName}(${_field(_single(context, only), only)})",
+    else -> comment ++ _alternatives(typeName, variants)
+  }
+}
+
+// A type with several variants, each with its comment.
+String _alternatives(String typeName, Array<(String, String)> variants) {
+  texts = Functor.map(variants, (variant) -> {
+    (_, text) = variant
+    text
+  })
+  line = "type " ++ typeName ++ " = " ++ String.join(texts, " | ")
+  isPlain = Foldable.all(variants, (variant) -> {
+    (comment, _) = variant
+    comment == ""
+  })
+  match texts {
+    else -> if isPlain && String.length(line) <= 100 {
+      line
+    } else {
+      lines = Functor.map(variants, (variant) -> {
+        (comment, text) = variant
+        comment ++ "  | " ++ text
+      })
+      "type " ++ typeName ++ " =\n" ++ String.join(lines, "\n")
+    }
+  }
+}
+
+// Types
+
+_Shape _shapeOf[Fail<String>](Context context, Place place, Member field) {
+  single = _single(context, field)
+  match Map.get(context.entries, field.typeName) {
+    Some(entry) -> _map(context, field, entry),
+    None -> match field.label {
+      Repeated -> _Shape(...single, typeName = "Array<${single.typeName}>"),
+      else -> if field.isOptional || field.kind == 11 {
+        _Shape(...single, typeName = "Option<${single.typeName}>")
+      } else {
+        single
+      }
+    }
+  }
+}
+
+_Shape _map[Fail<String>](Context context, Member field, Message entry) {
+  match entry.fields {
+    [first, second] -> {
+      key = _single(context, first)
+      value = _single(context, second)
+      words = match (value.written, key.written) {
+        (None, None) -> None,
+        (Some(word), None) -> Some(word),
+        (_, Some(word)) -> Some(getOr(value.written, "varint") ++ " " ++ word)
+      }
+      _Shape(typeName = "Map<${key.typeName}, ${value.typeName}>", written = words)
+    },
+    else -> fail("the map ${field.name} does not have a key and a value")
+  }
+}
+
+_Shape _single[Fail<String>](Context context, Member field) {
+  usual = (String typeName) -> _Shape(typeName, written = None)
+  zigzag = (String typeName) -> _Shape(typeName, written = Some("zigzag"))
+  fixed = (String typeName) -> _Shape(typeName, written = Some("fixed"))
+  match field.kind {
+    1 -> usual("Float"),
+    2 -> usual("Float32"),
+    3 -> usual("Int"),
+    4 -> usual("UInt64"),
+    5 -> usual("Int32"),
+    6 -> fixed("UInt64"),
+    7 -> fixed("UInt32"),
+    8 -> usual("Bool"),
+    9 -> usual("String"),
+    11 | 14 -> usual(_reference(context, field.typeName)),
+    12 -> usual("Bytes"),
+    13 -> usual("UInt32"),
+    15 -> fixed("Int32"),
+    16 -> fixed("Int"),
+    17 -> zigzag("Int32"),
+    18 -> zigzag("Int"),
+    else -> fail("the field ${field.name} is a group, which proto3 does not have")
+  }
+}
+
+// Enums
+
+String _enum(Context context, EnumPlace place) {
+  path = getOr(_pathTo(context, place.path), [])
+  typeName = Naming.nameOf(context.names, place.path)
+  // An alias is a second name for a number; the first one stands for both.
+  values = Array.filter(Array.indexed(place.enum.values), (one) -> {
+    (index, value) = one
+    Array.findIndex(place.enum.values, (other) -> other.number == value.number) == Some(index)
+  })
+  known = Functor.map(values, (one) -> {
+    (index, value) = one
+    name = Naming.nameOf(context.names, place.path ++ "." ++ value.name)
+    (_comment(context, path ++ [2, _small(index)], "  "), name)
+  })
+  unknown = Naming.nameOf(context.names, place.path ++ ".")
+  declared = _comment(context, path, "") ++
+    _alternatives(typeName, known ++ [("", unknown ++ "(Int32)")])
+  numbers = Functor.map(values, (one) -> {
+    (_, value) = one
+    value.number
+  })
+  if numbers == Functor.map(Array.range(0, Array.length(values)), _small) {
+    declared
+  } else {
+    declared ++ "\n\n" ++ _instance(typeName, unknown, Array.zip(known, numbers))
+  }
+}
+
+// The numbers of an enum that are not 0, 1, 2 and so on.
+String _instance(String typeName, String unknown, Array<((String, String), Int32)> values) {
+  arms = (String fn(String, Int32) arm) -> String.join(
+    Functor.map(values, (value) -> {
+      ((_, name), number) = value
+      "      " ++ arm(name, number) ++ ",\n"
+    }),
+    ""
+  )
+  first = Functor.map(Array.get(values, 0), (value) -> {
+    ((_, name), _) = value
+    name
+  })
+  """
+    instance Value<${typeName}> {
+      toWire(value, encoding) {
+        Protobuf.enumToWire(match value {
+    ${arms((name, number) -> "${name} -> ${number}")}      ${unknown}(number) -> number
+        })
+      },
+      fromWire(wire, encoding, depth) {
+        match Protobuf.enumFromWire(wire) {
+    ${arms((name, number) -> "${number} -> ${name}")}      else number -> ${unknown}(number)
+        }
+      },
+      missing() { ${getOr(first, unknown)} }
+    }
+    """
+}
+
+// Services
+
+Array<String> _services(Context context) {
+  Monad.flatMap(Array.indexed(context.file.services), (one) -> {
+    (index, service) = one
+    path = [6, _small(index)]
+    Functor.map(Array.indexed(service.methods), (other) -> {
+      (place, method) = other
+      comment = _comment(context, path ++ [2, _small(place)], "")
+      name = Names.field(service.name ++ "_" ++ method.name)
+      route = Show.show(
+        String.slice(Naming.packageOf(context.file), 1, 1000) ++ "." ++ service.name
+      )
+      full = "\"/" ++ String.slice(route, 1, String.length(route) - 1) ++ "/" ++ method.name ++ "\""
+      types = "<${_reference(context, method.input)}, ${_reference(context, method.output)}>"
+      if method.sendsStream {
+        comment ++ "// `${method.name}` takes a stream of messages, which `Lib.Rpc` does not offer."
+      } else {
+        kind = if method.answersStream { "Streaming" } else { "Unary" }
+        line = "${kind}${types} ${name} = ${kind}(path = ${full})"
+        comment ++ (if String.length(line) <= 100 {
+          line
+        } else {
+          "${kind}${types} ${name} = ${kind}(\n  path = ${full}\n)"
+        })
+      }
+    })
+  })
+}

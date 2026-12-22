@@ -1,0 +1,113 @@
+/// The `protoc` plugin that writes Kelp modules: messages as declared types for `Lib.Protobuf`, and
+/// methods for `Lib.Rpc`.
+///
+///     protoc --kelp_out=src --kelp_opt=module=Island.Wire island/v1/island.proto
+///     kelp fmt src/Island/Wire.kelp
+///
+/// Without `module`, which is for a single file, `island/v1/island.proto` becomes the module
+/// `Island.V1.Island`.
+
+import Lib.Protobuf (ProtobufError)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Map (Map)
+import Std.Process
+import Std.String
+import go "io" as Io
+import go "os" as Os
+import Descriptor (File, Message, Output, Request, Response)
+import Module (Context)
+import Names
+import Naming
+
+main[Go]() {
+  match try(() -> _write(respond(_readAll()))) {
+    Ok(_) -> (),
+    Err(message) -> {
+      Process.printError("protoc-gen-kelp: " ++ message)
+      Process.exit(1)
+    }
+  }
+}
+
+/// The answer to protoc's request, both as messages. What is wrong with a `.proto` is part of the
+/// answer, for protoc to show.
+Bytes respond[Fail<String>](Bytes request) {
+  Request wanted = mapError(() -> Protobuf.decode(request), Protobuf.errorMessage)
+  Protobuf.encode(match try(() -> generate(wanted)) {
+    Ok(files) -> Response(error = None, features = 1, files),
+    Err(message) -> Response(error = Some(message), features = 1, files = [])
+  })
+}
+
+Array<Output> generate[Fail<String>](Request request) {
+  modules = Map.fromArray(
+    Functor.map(request.files, (file) -> (file.name, _moduleOf(request, file)))
+  )
+  names = Foldable.fold(request.files, Empty.empty(), (all, file) -> all ++ Naming.namesOf(file))
+  places = Monad.flatMap(request.files, (file) -> {
+    module = getOr(Map.get(modules, file.name), "")
+    Functor.map(Map.keys(Naming.namesOf(file)), (path) -> (path, module))
+  })
+  entries = Monad.flatMap(request.files, _entriesOf)
+  wanted = Array.filter(request.files, (file) -> Array.contains(request.wanted, file.name))
+  Functor.map(wanted, (file) -> {
+    if file.syntax != "proto3" { fail("${file.name} is not proto3") }
+    module = getOr(Map.get(modules, file.name), "")
+    content = Module.write(
+      Context(
+        file,
+        module,
+        names,
+        modules = Map.fromArray(places),
+        entries = Map.fromArray(entries),
+        comments = _commentsOf(file)
+      )
+    )
+    Output(name = String.replace(module, ".", "/") ++ ".kelp", content)
+  })
+}
+
+String _moduleOf(Request request, File file) {
+  match (String.stripPrefix(request.parameter, "module="), request.wanted) {
+    (Some(module), [only]) if only == file.name -> module,
+    else -> {
+      path = getOr(String.stripSuffix(file.name, ".proto"), file.name)
+      String.join(Functor.map(String.split(path, "/"), Names.typeName), ".")
+    }
+  }
+}
+
+Map<Array<Int32>, String> _commentsOf(File file) {
+  match file.source {
+    Some(
+      source
+    ) -> Map.fromArray(
+      Functor.map(source.locations, (location) -> (location.path, location.comment))
+    ),
+    None -> Empty.empty()
+  }
+}
+
+Array<(String, Message)> _entriesOf(File file) {
+  Monad.flatMap(file.messages, (message) -> _entriesIn(Naming.packageOf(file), message))
+}
+
+Array<(String, Message)> _entriesIn(String before, Message message) {
+  path = before ++ "." ++ message.name
+  if Naming.isMapEntry(message) {
+    [(path, message)]
+  } else {
+    Monad.flatMap(message.messages, (inner) -> _entriesIn(path, inner))
+  }
+}
+
+Bytes _readAll[Go, Fail<String>]() {
+  mapError(() -> Go.toBytes(Io.ReadAll(Os.Stdin)), Go.errorMessage)
+}
+
+_write[Go, Fail<String>](Bytes bytes) {
+  _ = mapError(() -> Os.Stdout.Write(Go.fromBytes(bytes)), Go.errorMessage)
+  ()
+}

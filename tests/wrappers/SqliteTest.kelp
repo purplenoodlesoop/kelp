@@ -1,0 +1,202 @@
+// Lib.Sqlite on real databases, in memory and in a file.
+
+import Lib.Sqlite (Sqlite, SqliteError)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.File (FileError)
+import Std.Task
+import Std.Time (Instant)
+import go "os" as Os
+
+type Member(
+  String publicKey,
+  String name,
+  Option<String> note,
+  Int joined,
+  Bytes signed,
+  Bool approved,
+  Float score,
+  Instant seenAt as "last_seen"
+)
+
+Member ann = Member(
+  publicKey = "a",
+  name = "Ann",
+  note = None,
+  joined = -5,
+  signed = Bytes.fromArray([0, 255]),
+  approved = True,
+  score = 1.5,
+  seenAt = Time.fromUnix(77)
+)
+
+create[Sqlite, Fail<SqliteError>]() {
+  _ = Sqlite.execute(
+    "CREATE TABLE members (public_key TEXT PRIMARY KEY, name TEXT NOT NULL, note TEXT, joined INTEGER, signed BLOB NOT NULL, approved BOOLEAN, score REAL, last_seen INTEGER)",
+    ()
+  )
+  ()
+}
+
+add[Sqlite, Fail<SqliteError>](Member member) {
+  _ = Sqlite.execute(
+    "INSERT INTO members VALUES (:public_key, :name, :note, :joined, :signed, :approved, :score, :last_seen)",
+    member
+  )
+  ()
+}
+
+Array<String> names[Sqlite, Fail<SqliteError>]() {
+  Array<(String name)> rows = Sqlite.query("SELECT name FROM members ORDER BY name", ())
+  Functor.map(rows, (row) -> row.name)
+}
+
+Result<SqliteError, a> inMemory[Go, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
+  try(
+    () -> Sqlite.inMemory(() -> {
+      create()
+      action()
+    })
+  )
+}
+
+rowsAreRecords[Test, Go]() {
+  Test.assertEqual(
+    Ok([ann]),
+    inMemory(() -> {
+      add(ann)
+      Sqlite.query("SELECT * FROM members", ())
+    })
+  )
+  bare = Member(...ann, note = Some(""), signed = Empty.empty())
+  Test.assertEqual(
+    Ok([bare]),
+    inMemory(() -> {
+      add(bare)
+      Sqlite.query("SELECT * FROM members WHERE public_key = :key", (key = "a"))
+    })
+  )
+}
+
+changesAreCounted[Test, Go]() {
+  Test.assertEqual(
+    Ok((2, 0)),
+    inMemory(() -> {
+      add(ann)
+      add(Member(...ann, publicKey = "b"))
+      both = Sqlite.execute("UPDATE members SET name = :name", (name = "Bo"))
+      (both, Sqlite.execute("DELETE FROM members WHERE name = :name", (name = "Ann")))
+    })
+  )
+}
+
+errorsAreOfTheirKind[Test, Go]() {
+  match inMemory(() -> {
+    add(ann)
+    add(ann)
+  }) {
+    Err(SqliteConstraint(...)) -> (),
+    else other -> Test.assertEqual(Err(SqliteConstraint(message = "")), other)
+  }
+  match inMemory(() -> Sqlite.execute("SELEC", ())) {
+    Err(SqliteFailed(...)) -> (),
+    else -> Test.assert(False)
+  }
+  Result<SqliteError, Array<(Int name)>> wrong = inMemory(() -> {
+    add(ann)
+    Sqlite.query("SELECT name FROM members", ())
+  })
+  Test.assertEqual(
+    Err(SqliteMismatch(column = "name", message = "the type does not take a text")),
+    wrong
+  )
+  Result<SqliteError, Array<(Int name)>> missing = inMemory(() -> {
+    add(ann)
+    Sqlite.query("SELECT joined FROM members", ())
+  })
+  Test.assertEqual(
+    Err(SqliteMismatch(column = "name", message = "the query has no such column")),
+    missing
+  )
+}
+
+SqliteError no = SqliteFailed(message = "no")
+
+aTransactionIsWholeOrNothing[Test, Go]() {
+  Test.assertEqual(
+    Ok((Err(no), [])),
+    inMemory(() -> {
+      Result<SqliteError, ()> failed = try(
+        () -> Sqlite.transaction(() -> {
+          add(ann)
+          if Array.length(names()) == 1 { fail(no) }
+        })
+      )
+      (failed, names())
+    })
+  )
+  Test.assertEqual(
+    Ok(["Ann", "Bo"]),
+    inMemory(() -> {
+      Sqlite.transaction(() -> {
+        add(ann)
+        Sqlite.transaction(() -> add(Member(...ann, publicKey = "b", name = "Bo")))
+      })
+      names()
+    })
+  )
+}
+
+theFileKeepsWhatWasCommitted[Test, Go]() {
+  Result<FileError, Result<SqliteError, Array<String>>> result = try(
+    () -> File.temporary((folder) -> {
+      path = folder ++ "/a b?#%.db"
+      try(() -> {
+        Sqlite.open(path, () -> {
+          create()
+          add(ann)
+        })
+        Sqlite.open(path, names)
+      })
+    })
+  )
+  Test.assertEqual(Ok(Ok(["Ann"])), result)
+}
+
+tasksWaitForATransaction[Test, Go, Async]() {
+  result = inMemory(
+    () -> Task.scope(() -> {
+      _ = Task.all(
+        Array.range(0, 8),
+        8,
+        (task) -> {
+          Foldable.forEach(
+            Array.range(0, 25),
+            (n) -> Sqlite.transaction(() -> {
+              Array<(Int count)> rows = Sqlite.query("SELECT count(*) AS count FROM members", ())
+              count = Foldable.fold(rows, 0, (_, row) -> row.count)
+              add(Member(...ann, publicKey = "${task}-${n}", joined = count))
+            })
+          )
+        }
+      )
+      Array<(
+        Int count
+      )> different = Sqlite.query("SELECT count(DISTINCT joined) AS count FROM members", ())
+      different
+    })
+  )
+  Test.assertEqual(Ok([(count = 200)]), result)
+}
+
+aNewFileIsItsOwners[Test, Go]() {
+  Result<FileError, String> result = try(() -> File.temporary((folder) -> {
+    path = folder ++ "/a.db"
+    _ = try(() -> Sqlite.open(path, create))
+    match try(() -> Os.Stat(path)) {
+      Ok(info) -> info.Mode().String(),
+      Err(_) -> "missing"
+    }
+  }))
+  Test.assertEqual(Ok("-rw-------"), result)
+}
