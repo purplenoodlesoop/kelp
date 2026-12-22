@@ -8,6 +8,27 @@ import (
 	"testing"
 )
 
+// TestCarriesStd: the compiler that is packaged carries the data, and it fits
+// the toolchain and the environment that kelp runs the go command in.
+func TestCarriesStd(t *testing.T) {
+	if os.Getenv("KELP_SHIPPED") != "required" {
+		t.Skip("only the packaged compiler has to carry it")
+	}
+	needGo(t)
+	env := append(os.Environ(), "GOENV=off", "GOFLAGS=", "GOWORK=off", "CGO_ENABLED=0")
+	r := NewReal(Config{Dir: fixtureDir(t), Env: env, CacheDir: t.TempDir()})
+	if r.shipped == nil {
+		t.Fatal("stdcache/std.zip is missing or was made with another toolchain")
+	}
+	if errs := r.Load([]string{"net/http", "strings"}); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	r.ensurePurity("strings")
+	if s := r.Stats(); s.GoRuns != 0 || s.PurityRuns != 0 || !r.pure["strings"].Funcs["ToUpper"].Pure {
+		t.Errorf("the data is not used: %+v", s)
+	}
+}
+
 // TestShippedStd: with what the compiler carries of the standard library, a
 // program gets the same answers as without, a program of the standard library
 // alone runs no go command, and code that assigns a variable of the standard

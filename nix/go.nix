@@ -62,6 +62,7 @@ let
       go run ./internal/goimport/stdgen
     '';
     env.CGO_ENABLED = "0";
+    env.KELP_SHIPPED = "required";
     # The gate vets and tests every package, not only the subPackages that
     # buildGoModule builds.
     checkPhase = ''
