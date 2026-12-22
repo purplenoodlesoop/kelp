@@ -35,19 +35,17 @@ a run[Async, SiteStore, Http, Clock, Log, r](
   // There is room for every check that may run, so the owner never waits for a worker.
   checks = Chan.make(settings.checks)
   (result, _) = runState(monitor, () -> Task.scope(() -> {
-    _ = Task.spawn(() -> toTheEnd(() -> own(monitor, events, checks)))
-    using(
-      () -> (),
-      (_) -> Chan.close(events),
-      (_) -> Task.scope(() -> {
+    _ = Task.spawn(() -> Task.uncancelled(() -> own(monitor, events, checks)))
+    finally(
+      () -> Chan.close(events),
+      () -> Task.scope(() -> {
         Foldable.forEach(Array.range(0, settings.checks), (_) -> {
           _ = Task.spawn(() -> work(settings.timeout, checks, events))
           ()
         })
-        using(
-          () -> (),
-          (_) -> Chan.close(checks),
-          (_) -> match action() {
+        finally(
+          () -> Chan.close(checks),
+          () -> match action() {
             Sites.all() -> Monitor.reports(State.get()),
             Sites.ask(request) -> ask(events, request)
           }
@@ -56,12 +54,6 @@ a run[Async, SiteStore, Http, Clock, Log, r](
     )
   }))
   result
-}
-
-// Runs the action to its end also when the program is being stopped: what releases something is
-// not cancelled.
-toTheEnd[Async, r](fn[r]() action) {
-  using(() -> (), (_) -> action(), (_) -> ())
 }
 
 // Ends when the events are closed.

@@ -17,8 +17,8 @@ They are worked on in three steps:
 | 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Built, except what is listed below |
 | 3. Optimizer and skills | 6 and 8 | Release builds work and the skills are written; more optimization is in progress |
 
-Section 13 lists what is planned after that: a JavaScript backend, a manifest
-for third-party packages, self-hosting.
+Section 13 lists what is planned after that: a JavaScript backend,
+self-hosting, and Kelp among the languages that GitHub knows.
 
 ## Parsed but not built yet
 

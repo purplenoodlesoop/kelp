@@ -388,7 +388,8 @@ in its brackets, and `main`, or whoever can act on them, has an arm for each.
 `mapError` goes around one call, never around another `mapError`.
 
 To release something whatever happens, also on failure:
-`using(() -> open(), (handle) -> close(handle), (handle) -> work(handle))`.
+`using(() -> open(), (handle) -> close(handle), (handle) -> work(handle))`, and
+without a resource `finally(() -> cleanup(), () -> work())`.
 
 ## Classes
 

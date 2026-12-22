@@ -614,11 +614,9 @@ func (c *checker) actionFirst(e *syntax.Call) bool {
 	}
 	action, change := e.Args[0].Span(), e.Args[1].Span()
 	d := diag.Errorf(CodeTypeMismatch, action, "mapError takes its action last, like every function that runs one").
-		WithNote("first how the error changes, then what may fail: mapError(Storage, () -> ...)")
-	text := func(s diag.Span) string { return string(c.mod.Src[s.Start.Offset:s.End.Offset]) }
-	if c.mod.Src != nil {
-		d = d.WithFix("put the action last", c.replace(action.Start, action.End, text(change)), c.replace(change.Start, change.End, text(action)))
-	}
+		WithNote("first how the error changes, then what may fail: mapError(Storage, () -> ...)").
+		WithFix("put the action last",
+			c.replace(action.Start, action.End, c.mod.Text(change)), c.replace(change.Start, change.End, c.mod.Text(action)))
 	c.add(d)
 	return true
 }
