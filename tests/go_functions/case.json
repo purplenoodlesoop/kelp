@@ -50,6 +50,12 @@
         "test": "unnamedTypes",
         "pure": false,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "handedOn",
+        "pure": false,
+        "status": "pass"
       }
     ],
     "diagnostics": []

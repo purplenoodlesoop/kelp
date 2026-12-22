@@ -76,6 +76,10 @@ type checker struct {
 
 	// updates holds the record of a Go.update that is not written in place.
 	updates map[*core.GoBuild]*core.Let
+	// goRefs are the Go functions that wrappers were made of, and goVars the
+	// wrappers that local names stand for (gofuncs.go).
+	goRefs map[*core.Lambda]goRef
+	goVars map[*core.Var]core.Expr
 	// slices tells which Go slices only one call sees.
 	slices goSlices
 

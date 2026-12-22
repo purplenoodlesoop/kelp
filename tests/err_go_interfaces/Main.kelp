@@ -1,0 +1,18 @@
+// What does not implement the interface, and containers of what does.
+
+import Std.Go
+import go "io" as Io
+import go "strings" as Strings
+
+Io.Writer notOne[Go]() {
+  Strings.NewReader("text")
+}
+
+Array<Io.Reader> anotherArray[Go]() {
+  readers = [Strings.NewReader("a")]
+  readers
+}
+
+Go.Any noAny[Go]() {
+  Strings.NewReader("text")
+}

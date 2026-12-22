@@ -60,6 +60,9 @@ func (c *checker) fits(x *ctx, e syntax.Expr, ce core.Expr, want, got types.Type
 	}); ok {
 		return conv
 	}
+	if conv, ok := c.asInterface(ce, want, got); ok {
+		return conv
+	}
 	report := func(err error) { c.mismatchOf(e, span, want, got, err) }
 	if err := c.subtype(x, want, got, report); err != nil {
 		report(err)

@@ -342,3 +342,18 @@ other work ran on the machine. Times include evaluation.
 
 What all programs share, Go's standard library above all, is built once per
 version of the compiler: 11 seconds of work on a free machine.
+
+## A library that Go calls
+
+`go test ./tests -run 'TestLibrary$' -librarybench -v` on linux/amd64, i5-13400F, Go
+1.27.4: the filter of `tests/library`, a Go interface made in Kelp that reads the
+`State` of the library and compares two bytes of each packet in place. Medians of 7
+runs, in ns for a packet; the machine had other work. `Device` is the test device
+alone, and `Go` the same filter written in Go with a read lock. None of them
+allocates; before `rt.CrossFailing` each call of a function that may fail
+allocated 4 times (136 bytes).
+
+| Packets in a call | Device | Go | Kelp, release | Kelp, development |
+|---|---|---|---|---|
+| 1 | 4.8 | 18.5 | 30.2 | 58.1 |
+| 32 | 3.0 | 4.3 | 7.3 | 35.0 |
