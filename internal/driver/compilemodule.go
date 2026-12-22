@@ -44,8 +44,11 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   runtime     --std dir
   api         --runtime dir --module name [--source file] [--dep dir]... [--go-packages dir] [--project dir]
   impl        --api dir --source file [--entry]
-  link        --name name --main module --go-mod file --impls file [--go-packages dir]
-  link-tests  --name name --main module --go-mod file --impls file [--go-packages dir] [--expect name]...
+  link        --name name --main module --go-mod file [--go-packages dir]
+  link-tests  --name name --main module --go-mod file [--go-packages dir] [--expect name]...
+
+The link steps read the outputs of the impl steps, one per line, from the file
+that $implsPath names.
 `
 
 // moduleGen is the import path of the packages of a per-module build. It is
@@ -92,16 +95,15 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.name, "name", "", "")
 	fs.StringVar(&st.main, "main", "", "")
 	fs.StringVar(&st.goMod, "go-mod", "", "")
-	fs.StringVar(&st.impls, "impls", "", "")
 	fs.Var((*listFlag)(&st.expect), "expect", "")
 	if err := fs.Parse(args[1:]); err != nil {
 		return nil, &usageError{err.Error()}
 	}
-	st.args = fs.Args()
+	st.args, st.impls = fs.Args(), os.Getenv("implsPath")
 	required := map[string][]string{
 		"go-std": {"out"}, "go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
 		"api": {"out", "runtime", "module"}, "impl": {"out", "api", "source"},
-		"link": {"out", "name", "main", "go-mod", "impls"}, "link-tests": {"out", "name", "main", "go-mod", "impls"},
+		"link": {"out", "name", "main", "go-mod"}, "link-tests": {"out", "name", "main", "go-mod"},
 	}[st.step]
 	if required == nil {
 		return nil, &usageError{fmt.Sprintf("compile-module has no step %q", st.step)}
@@ -393,7 +395,7 @@ func (b *moduleBuild) apiStep() error {
 		var f *moduleFailed
 		if errors.As(err, &f) && !src.std {
 			for i := range f.diags {
-				f.diags[i] = f.diags[i].WithNote("found in the module's declarations, compiled without the bodies of its functions; the line may differ from the file's, and \"kelp check\" gives the exact one")
+				f.diags[i] = f.diags[i].WithNote("found in the module's declarations, compiled without the bodies of its functions; the line may differ from the file's, and \"kelp check\" gives the exact one; if it finds nothing wrong, run \"kelp fmt\", since the bodies are found by the canonical layout")
 			}
 		}
 		return err

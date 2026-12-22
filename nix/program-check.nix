@@ -1,0 +1,135 @@
+# Builds the end-to-end cases, the examples and tests/nix_modules with
+# buildProgram and compares them with what "kelp run" and "kelp test" are
+# expected to print: both builds must agree.
+{ pkgs, kelp }:
+let
+  inherit (pkgs) lib;
+  buildProgram = import ./program.nix { inherit pkgs kelp; };
+  reduce = import ./reduce.nix { inherit lib; };
+
+  tests = ../tests;
+  examples = ../examples;
+  goMod = pkgs.writeText "go.mod" "module example.org/case\n\ngo 1.23\n";
+
+  cases = lib.pipe (builtins.readDir tests) [
+    (lib.filterAttrs (
+      name: type: type == "directory" && builtins.pathExists (tests + "/${name}/case.json")
+    ))
+    builtins.attrNames
+    (map (name: lib.importJSON (tests + "/${name}/case.json") // { inherit name; }))
+    (builtins.filter (c: !(c ? serve) && !(c ? steps) && (c.want.diagnostics or [ ]) == [ ]))
+  ];
+
+  programFor =
+    case:
+    buildProgram (
+      {
+        main =
+          if case.command == "run" then
+            lib.replaceStrings [ "/" ".kelp" ] [ "." "" ] (lib.head (case.args or [ "Main.kelp" ]))
+          else
+            null;
+      }
+      // (
+        if case ? project then
+          { src = examples + "/${lib.removePrefix "examples/" case.project}"; }
+        else
+          {
+            src = tests + "/${case.name}";
+            inherit goMod;
+          }
+      )
+    );
+
+  check =
+    case:
+    let
+      program = programFor case;
+      want = pkgs.writeText "want.json" (builtins.toJSON case.want);
+    in
+    if case.command == "run" then
+      "run ${case.name} ${want} ${program}/bin/${program.meta.mainProgram}"
+    else if case.command == "test" then
+      "tests ${case.name} ${want} ${
+        lib.concatMapStringsSep " " (b: "${b}/bin/tests") (builtins.attrValues program.testBinaries)
+      }"
+    else
+      "";
+
+  synthetic = buildProgram { src = ../tests/nix_modules; };
+  http = buildProgram { src = examples + "/http"; };
+
+  # An edit of a body must leave what importers depend on as it is.
+  edits =
+    let
+      file = path: builtins.readFile (../tests/nix_modules + "/${path}");
+      same =
+        path: from: to:
+        let
+          text = file path;
+          edited = builtins.replaceStrings [ from ] [ to ] text;
+        in
+        assert edited != text;
+        assert (reduce text).reduced == (reduce edited).reduced;
+        true;
+      differs =
+        path: from: to:
+        !(same' path from to);
+      same' =
+        path: from: to:
+        (reduce (file path)).reduced == (reduce (builtins.replaceStrings [ from ] [ to ] (file path)))
+        .reduced;
+    in
+    assert same "Shapes/Area.kelp" "width * height" "height * width";
+    assert same "Shapes/Area.kelp" "Int unit = 1" "Int unit = 2 - 1";
+    # A generic function is compiled into the modules that use it.
+    assert differs "Lists.kelp" "a first" "a other";
+    true;
+in
+assert edits;
+pkgs.runCommand "per-module"
+  {
+    nativeBuildInputs = [
+      pkgs.curl
+      pkgs.jq
+    ];
+    __darwinAllowLocalNetworking = true;
+    passthru = { inherit synthetic http; };
+  }
+  ''
+    fail() { echo "$1: $2"; exit 1; }
+    run() {
+      name=$1 want=$2 status=0
+      shift 2
+      "$@" >stdout 2>stderr || status=$?
+      [ "$status" = "$(jq .exit "$want")" ] || { cat stderr; fail "$name" "exit status $status"; }
+      diff <(jq -j '.stdout // ""' "$want") stdout || fail "$name" "different output"
+      diff <(jq -j '.stderr // ""' "$want") <(if jq -e .stderr "$want" >/dev/null; then cat stderr; fi) ||
+        fail "$name" "different error output"
+    }
+    tests() {
+      name=$1 want=$2
+      shift 2
+      : >results
+      for binary; do "$binary" --except >>results || true; done
+      diff <(jq -c '.tests[] | [.module, .test, .pure, .status, .line // null]' "$want" | sort) \
+        <(jq -c --slurpfile want "$want" '. as $r
+            | ($want[0].tests[] | select(.module == $r.module and .test == $r.test)) as $w
+            | [.module, .test, .pure, .status, (if $w.line then .span.start.line else null end)]' results | sort) ||
+        fail "$name" "different test results"
+    }
+
+    ${lib.concatMapStringsSep "\n" check cases}
+
+    ${lib.getExe synthetic} >stdout
+    diff ${../tests/nix_modules/stdout} stdout || fail nix_modules "different output"
+    ${lib.concatMapStringsSep "\n" (c: "cat ${c} >/dev/null") (builtins.attrValues synthetic.checks)}
+
+    PORT=18473 ${lib.getExe http} &
+    server=$!
+    curl --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:18473/hello | tee reply
+    kill "$server"
+    grep -q "path: /hello" reply || fail http "unexpected reply"
+    if grep -r --include='*' -l "$NIX_BUILD_TOP" ${synthetic}; then fail nix_modules "a build path in the output"; fi
+    touch "$out"
+  ''

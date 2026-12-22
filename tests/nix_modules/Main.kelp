@@ -1,0 +1,20 @@
+import go "fmt" as Fmt
+import Lists
+import Shapes.Area
+import Shapes.Shape (Shape, Describe)
+
+Shape shape = Rect(width = 2, height = 3)
+
+main[Go]() {
+  say(Describe.describe(shape))
+  say("area " ++ Show.show(Area.area(shape)))
+  say(Shape.textOf(Shape.name("shape")))
+  say("first " ++ Show.show(Lists.first([7, 8], 0)))
+  say("doubled " ++ Show.show(Lists.doubled(4)))
+  say("counted to " ++ Show.show(Lists.countDown([1], 30000000)))
+}
+
+say[Go](String line) {
+  _ = try(() -> Fmt.Println(line))
+  ()
+}

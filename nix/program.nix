@@ -23,27 +23,33 @@ let
 
   # Not mkDerivation: these are most of a program's derivations, and neither
   # they nor their evaluation should pay for a shell environment.
-  step =
-    name: args:
-    derivation {
-      inherit name;
-      inherit (pkgs.stdenv.hostPlatform) system;
-      builder = lib.getExe kelp;
-      args = [
-        "compile-module"
-        (head args)
-        "--out"
-        (placeholder "out")
-      ]
-      ++ lib.tail args;
-      PATH = "${pkgs.go}/bin";
-    };
+  step = name: args: stepWith name args { };
+  stepWith =
+    name: args: more:
+    derivation (
+      more
+      // {
+        inherit name;
+        inherit (pkgs.stdenv.hostPlatform) system;
+        builder = lib.getExe kelp;
+        args = [
+          "compile-module"
+          (head args)
+          "--out"
+          (placeholder "out")
+        ]
+        ++ lib.tail args;
+        PATH = "${pkgs.go}/bin";
+      }
+    );
 
   fileOf = module: lib.replaceStrings [ "." ] [ "/" ] module + ".kelp";
-  flags = flag: lib.concatMap (value: [
-    flag
-    "${value}"
-  ]);
+  flags =
+    flag:
+    lib.concatMap (value: [
+      flag
+      "${value}"
+    ]);
 
   goStd = step "kelp-go-std" [ "go-std" ];
   runtime = step "kelp-runtime" [
@@ -187,9 +193,10 @@ in
 {
   # The directory with go.mod and the Kelp modules.
   src,
-  # The entry module, "Main" or "Tools.Report".
+  # The entry module, "Main" or "Tools.Report"; null for a project that has
+  # only tests.
   main ? "Main",
-  name ? lib.toLower (lib.last (lib.splitString "." main)),
+  name ? if main == null then "tests" else lib.toLower (lib.last (lib.splitString "." main)),
   # The hash of the project's Go dependencies; null when it has none or
   # carries them in vendor/.
   vendorHash ? null,
@@ -198,55 +205,75 @@ in
   cgoInputs ? [ ],
   # A release build is one derivation: it compiles the program as a whole.
   release ? false,
+  # Another go.mod than the one in src.
+  goMod ? src + "/go.mod",
 }:
 let
   files = lib.filterAttrs (name: _: !lib.hasPrefix "Std." name) (modulesIn src);
   modules = scan files;
   own = filter (module: !hasAttr module std.modules);
 
-  goMod = src + "/go.mod";
   modPath = lib.findFirst (l: l != null) null (
     map (l: match "module[ \t]+\"?([^\" \t]+).*" l) (lib.splitString "\n" (readFile goMod))
   );
+  goModFile = toFile "go.mod" (readFile goMod);
   ownGo = path: modPath != null && (path == head modPath || lib.hasPrefix "${head modPath}/" path);
   # As the go command tells the standard library from the rest.
   foreignGo = path: ownGo path || lib.hasInfix "." (head (lib.splitString "/" path));
 
-  # What the go command needs of the project.
+  # What the go command needs of the project. A filter by path is of no use
+  # here: src may be reached through a symbolic link, which it does not say.
   goProjectFor =
     paths:
     let
-      foreign = lib.any foreignGo paths;
-      wholeTree = lib.any ownGo paths;
-      root = toString src;
-      files = builtins.path {
-        name = "kelp-go-project";
+      own = name: lib.optional (builtins.pathExists (src + "/${name}")) name;
+      copied = name: {
+        inherit name;
+        path = toFile name (readFile (src + "/${name}"));
+      };
+      vendor =
+        if !lib.any foreignGo paths then
+          null
+        else if vendorHash != null then
+          goModules
+        else if builtins.pathExists (src + "/vendor") then
+          builtins.path {
+            name = "kelp-go-vendor";
+            path = src + "/vendor";
+          }
+        else
+          null;
+      goFiles = builtins.path {
+        name = "kelp-go-sources";
         path = src;
         filter =
-          path: type:
+          path: _:
           let
-            rel = lib.removePrefix "${root}/" (toString path);
-            base = baseNameOf rel;
+            base = baseNameOf path;
           in
-          elem rel [
-            "go.mod"
-            "go.sum"
-            "kelp.facts"
-            "kelp.pure"
-          ]
-          || foreign && (rel == "vendor" || lib.hasPrefix "vendor/" rel)
-          || foreign && vendorHash != null && (type == "directory" || lib.hasSuffix ".go" base)
-          || wholeTree && !lib.hasSuffix ".kelp" base && !lib.hasPrefix "." base && !lib.hasPrefix "_" base;
+          base != "vendor"
+          && !lib.hasSuffix ".kelp" base
+          && !lib.hasPrefix "." base
+          && !lib.hasPrefix "_" base;
+      };
+      links = [
+        {
+          name = "go.mod";
+          path = goModFile;
+        }
+      ]
+      ++ map copied (own "go.sum" ++ own "kelp.facts" ++ own "kelp.pure")
+      ++ lib.optional (vendor != null) {
+        name = "vendor";
+        path = vendor;
       };
     in
-    if !foreign || vendorHash == null then
-      files
-    else
-      pkgs.runCommandLocal "kelp-go-project" { } ''
-        cp -R ${files} "$out"
-        chmod -R u+w "$out"
-        ln -s ${goModules} "$out/vendor"
-      '';
+    pkgs.runCommandLocal "kelp-go-project" { } ''
+      ${
+        if lib.any ownGo paths then "cp -R ${goFiles} \"$out\"; chmod -R u+w \"$out\"" else "mkdir \"$out\""
+      }
+      ${concatStringsSep "\n" (map (l: "ln -sfn ${l.path} \"$out/${l.name}\"") links)}
+    '';
   goModules =
     (pkgs.buildGoModule {
       pname = "${name}-go";
@@ -269,16 +296,19 @@ let
   # Only a program with Go packages from outside the standard library may need
   # a C compiler.
   withC =
-    name: args:
+    name: args: more:
     pkgs.runCommandCC name
-      {
-        nativeBuildInputs = [
-          kelp
-          pkgs.go
-          pkgs.pkg-config
-        ];
-        buildInputs = cgoInputs;
-      }
+      (
+        more
+        // {
+          nativeBuildInputs = [
+            kelp
+            pkgs.go
+            pkgs.pkg-config
+          ];
+          buildInputs = cgoInputs;
+        }
+      )
       ''
         kelp compile-module ${head args} --out "$out" ${lib.escapeShellArgs (lib.tail args)}
       '';
@@ -293,7 +323,7 @@ let
       goPaths = lib.naturalSort (lib.unique (lib.concatMap (m: modules.${m}.go) names));
       foreign = lib.any foreignGo goPaths;
       goProject = goProjectFor goPaths;
-      goPackages = (if foreign then withC else step) "kelp-go-packages" (
+      goPackages = (if foreign then withC else stepWith) "kelp-go-packages" (
         [
           "go-packages"
           "--std"
@@ -303,27 +333,29 @@ let
           "--"
         ]
         ++ goPaths
-      );
-      apis = std.apis // lib.genAttrs names (
-        module:
-        let
-          m = modules.${module};
-        in
-        api {
-          inherit module;
-          deps = map (d: apis.${d}) m.deps;
-          more = [
-            "--source"
-            (toFile "${module}.kelp" m.reduced)
-          ]
-          ++ lib.optionals (m.go != [ ]) [
-            "--go-packages"
-            "${goPackages}"
-            "--project"
-            "${goProject}"
-          ];
-        }
-      );
+      ) { };
+      apis =
+        std.apis
+        // lib.genAttrs names (
+          module:
+          let
+            m = modules.${module};
+          in
+          api {
+            inherit module;
+            deps = map (d: apis.${d}) m.deps;
+            more = [
+              "--source"
+              (toFile "${module}.kelp" m.reduced)
+            ]
+            ++ lib.optionals (m.go != [ ]) [
+              "--go-packages"
+              "${goPackages}"
+              "--project"
+              "${goProject}"
+            ];
+          }
+        );
       impls = lib.genAttrs names (
         module:
         step "kelp-${module}-impl" (
@@ -342,22 +374,26 @@ let
       inherit names apis impls;
       link =
         kind: name: more:
-        (if foreign then withC else step) name (
-          [
-            kind
-            "--name"
-            name
-            "--go-mod"
-            (toFile "go.mod" (readFile goMod))
-            "--impls"
-            "${pkgs.writeText "${name}-modules" (concatStringsSep "\n" (map (m: "${impls.${m}}") names))}"
-          ]
-          ++ lib.optionals (goPaths != [ ]) [
-            "--go-packages"
-            "${goPackages}"
-          ]
-          ++ more
-        );
+        (if foreign then withC else stepWith) name
+          (
+            [
+              kind
+              "--name"
+              name
+              "--go-mod"
+              goModFile
+            ]
+            ++ lib.optionals (goPaths != [ ]) [
+              "--go-packages"
+              "${goPackages}"
+            ]
+            ++ more
+          )
+          {
+            # Too long for a command line in a large program.
+            impls = concatStringsSep "\n" (map (m: "${impls.${m}}") names);
+            passAsFile = [ "impls" ];
+          };
     };
 
   program = programOf [ main ];
@@ -381,18 +417,22 @@ let
       ++ args;
     };
 
+  testBinary =
+    module:
+    (programOf [ module ]).link "link-tests" "tests" (
+      [
+        "--main"
+        module
+      ]
+      ++ flags "--expect" modules.${module}.pureTests
+    );
+
   # A check for each pure test, and one for the other tests of a module.
   testsOf =
     module:
     let
       pure = modules.${module}.pureTests;
-      binary = (programOf [ module ]).link "link-tests" "tests" (
-        [
-          "--main"
-          module
-        ]
-        ++ flags "--expect" pure
-      );
+      binary = testBinary module;
     in
     map (test: {
       name = "${module}.${test}";
@@ -427,15 +467,22 @@ let
     '';
     dontInstall = true;
   };
+  tests = {
+    # The tests of every module of the project, as checks for a flake.
+    inherit checks;
+    # The binary that runs a module's tests.
+    testBinaries = lib.genAttrs testModules testBinary;
+  };
 in
-if !hasAttr main modules then
+if main == null then
+  tests
+else if !hasAttr main modules then
   throw "kelp: there is no file ${fileOf main} for the entry module ${main}"
 else
   (if release then whole else development)
+  // tests
   // {
     meta.mainProgram = name;
-    # The tests of every module of the project, as checks for a flake.
-    inherit checks;
     # Each module's derivations.
     modules = lib.genAttrs program.names (m: {
       api = program.apis.${m};

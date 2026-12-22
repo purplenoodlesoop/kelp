@@ -26,7 +26,9 @@ let
     ;
 
   has = needle: text: replaceStrings [ needle ] [ "" ] text != text;
-  count = needle: text: (stringLength text - stringLength (replaceStrings [ needle ] [ "" ] text)) / stringLength needle;
+  count =
+    needle: text:
+    (stringLength text - stringLength (replaceStrings [ needle ] [ "" ] text)) / stringLength needle;
   startsWith = prefix: text: substring 0 (stringLength prefix) text == prefix;
 
   trim =
@@ -98,7 +100,8 @@ let
           null;
       types = replaceStrings [ "fn(" "fn[" ] [ "Fn(" "Fn[" ] before;
       generic =
-        length (split "[[(<,][[:space:]]*_*[a-z]" types) > 1 || match "_*[a-z][A-Za-z0-9_]*[ <].*" line != null;
+        length (split "[[(<,][[:space:]]*_*[a-z]" types) > 1
+        || match "_*[a-z][A-Za-z0-9_]*[ <].*" line != null;
       names = filter (n: n != "fn") (
         map head (filter isList (split "(_*[a-z][A-Za-z0-9_]*)[[(]" before))
       );
@@ -171,14 +174,16 @@ let
       classes = map (m: if m.class == null then "Eq" else elemAt m.class 2) members;
       back =
         f:
-        any (
-          n:
-          any (g: g.name == null || has g.name n.item.text) generics
-          || any (c: elem c operatorClasses || has "${c}." n.item.text) classes
-        ) (genericClosure {
-          startSet = [ (node f) ];
-          operator = n: map node (calledBy n.item.text);
-        });
+        any
+          (
+            n:
+            any (g: g.name == null || has g.name n.item.text) generics
+            || any (c: elem c operatorClasses || has "${c}." n.item.text) classes
+          )
+          (genericClosure {
+            startSet = [ (node f) ];
+            operator = n: map node (calledBy n.item.text);
+          });
     in
     if functions == [ ] || generics == [ ] && members == [ ] then
       [ ]
@@ -194,7 +199,8 @@ let
       step =
         state: item:
         let
-          keep = item.kind == "kept" || item.kind == "bodies" || item.kind == "function" && elem item.name cyclic;
+          keep =
+            item.kind == "kept" || item.kind == "bodies" || item.kind == "function" && elem item.name cyclic;
           text =
             if item.kind == "comment" then
               ""
@@ -225,11 +231,21 @@ let
     in
     if positioned then
       lib.concatStrings
-        (lib.foldl' (s: i: let n = step s i; in builtins.seq n.force n) {
-          at = 1;
-          to = 1;
-          out = [ ];
-        } items).out
+        (lib.foldl'
+          (
+            s: i:
+            let
+              n = step s i;
+            in
+            builtins.seq n.force n
+          )
+          {
+            at = 1;
+            to = 1;
+            out = [ ];
+          }
+          items
+        ).out
     else
       lib.concatStrings (map plain items);
 in
@@ -238,7 +254,9 @@ let
   items = itemsOf text;
   strays =
     match "[ \n]*" (head (split "\n[A-Za-z_(/]" ("\n" + text))) == null
-    || any (i: i.kind == "comment" && i.stray || has "\"\"\"" i.text && lib.mod (count "\"\"\"" i.text) 2 != 0) items;
+    || any (
+      i: i.kind == "comment" && i.stray || has "\"\"\"" i.text && lib.mod (count "\"\"\"" i.text) 2 != 0
+    ) items;
   functions = filter (i: i ? before) items;
   tests = lib.concatMap (
     i:
@@ -261,5 +279,14 @@ in
   reduced = if strays then text else render items (onCycles items);
   pureTests = map (t: t.name) (filter (t: t.requires == "Test") tests);
   # A requirement may be an alias that holds Test.
-  mayTest = any (t: !elem t.requires [ "Go" "Async" "Go, Async" "Async, Go" ]) tests;
+  mayTest = any (
+    t:
+    !elem t.requires [
+      "Test"
+      "Go"
+      "Async"
+      "Go, Async"
+      "Async, Go"
+    ]
+  ) tests;
 }
