@@ -50,4 +50,6 @@ const (
 	// CodeWritesCopy: a Go slice, map or pointer that would be copied where
 	// the program could write to it.
 	CodeWritesCopy diag.Code = "E0516"
+	// CodeBadPure: a use of Go.pure that its rules do not allow.
+	CodeBadPure diag.Code = "E0517"
 )

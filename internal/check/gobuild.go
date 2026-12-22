@@ -500,9 +500,17 @@ func (c *checker) goConversion(x *ctx, e *syntax.Call, obj *types.GoObject, g, u
 // goSpecial returns the name of the function of Std.Go that an expression
 // names, when it is one the checker implements itself (types.GoSpecials).
 func (c *checker) goSpecial(x *ctx, e syntax.Expr) string {
+	if ent := c.stdGoValue(x, e); ent != nil && types.GoSpecials[ent.q] {
+		return ent.q.Name
+	}
+	return ""
+}
+
+// stdGoValue returns the function of Std.Go that an expression names, or nil.
+func (c *checker) stdGoValue(x *ctx, e syntax.Expr) *valueEnt {
 	id, ok := stripParens(e).(*syntax.Ident)
 	if !ok || id.Name.IsUpper() {
-		return ""
+		return nil
 	}
 	q := id.Name
 	var ent *valueEnt
@@ -517,10 +525,10 @@ func (c *checker) goSpecial(x *ctx, e syntax.Expr) string {
 			}
 		}
 	}
-	if ent == nil || ent.kind != valGlobal || !types.GoSpecials[ent.q] {
-		return ""
+	if ent == nil || ent.kind != valGlobal || ent.q.Module != types.GoModule {
+		return nil
 	}
-	return ent.q.Name
+	return ent
 }
 
 func (c *checker) isGoNil(x *ctx, e syntax.Expr) bool { return c.goSpecial(x, e) == "nil" }

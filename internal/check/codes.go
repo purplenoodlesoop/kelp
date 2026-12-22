@@ -107,4 +107,5 @@ const (
 	codeWritesArray       = goimport.CodeWritesArray
 	codeWritesValue       = goimport.CodeWritesValue
 	codeWritesCopy        = goimport.CodeWritesCopy
+	codeBadPure           = goimport.CodeBadPure
 )

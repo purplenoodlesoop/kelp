@@ -39,6 +39,17 @@ b underlying(a value)
 /// numbers, text and Go values, and `Go.nil`.
 Any any(a value)
 
+// Purity
+
+/// Runs Go code whose result depends only on what it is given and that changes nothing outside: a
+/// promise by its author, for code the compiler cannot prove pure. Only modules of `Std` and `Lib`
+/// may use it. The reason is a string literal that says why the promise holds; `kelp doc` shows
+/// it, and `kelp doc --trusted` lists every use.
+///
+/// The code may fail and do nothing else besides `Go`. Its result holds no Go value and no
+/// function.
+a pure[r](String reason, a fn[Go, r]() action)
+
 // Numbers
 
 /// Kelp's `Int` as Go's `int`, for use inside a slice or map or behind a pointer.
