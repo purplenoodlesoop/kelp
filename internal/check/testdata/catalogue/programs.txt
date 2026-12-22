@@ -1448,8 +1448,7 @@ effect Clock {
   Int now()
 }
 
-library[Go]() {
-}
+library[Go]() { () }
 
 == main with arguments
 main[Go](Array<String> args) {
