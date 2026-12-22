@@ -760,6 +760,14 @@ building a second mechanism. The planned manifest for third-party Kelp packages
 is gone, because a package is a flake input; and `kelp.lib.project` makes a
 whole project from one call (section 17, "Projects").
 
+## A point from the island rewrite, 2026-12-22
+
+`Option` is declared `None | Some(a)`, so that `None` sorts before every
+`Some`, as people expect. Declaring it so was preferred to a written `Ord`
+that contradicts the declaration: "an earlier variant is less" has no
+exception. To sort missing values last, sort by `(x == None, x)`, as the todo
+example does.
+
 ## Erasing secrets, 2026-12-22
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.

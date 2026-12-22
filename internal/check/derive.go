@@ -586,9 +586,12 @@ func (c *checker) known(t types.Type, l types.Label, span diag.Span) core.Dict {
 		return &core.Construct{Info: info(t), Data: d.Name, Ctor: d.Ctors[tag].Name, Tag: tag, Args: args, TypeArgs: targs}
 	}
 	os := types.Apply(option.Con(), types.String)
-	external := build(option, 1, os, []types.Type{types.String})
+	variant := func(name string) int {
+		return slices.IndexFunc(option.Ctors, func(ct *types.CtorInfo) bool { return ct.Name == name })
+	}
+	external := build(option, variant("None"), os, []types.Type{types.String})
 	if l.HasExternal {
-		external = build(option, 0, os, []types.Type{types.String}, str(l.External))
+		external = build(option, variant("Some"), os, []types.Type{types.String}, str(l.External))
 	}
 	form := c.dataByQ[types.FormType]
 	return &core.DictKnown{Type: t, Label: build(c.dataByQ[types.LabelType], 0, label, []types.Type{t},

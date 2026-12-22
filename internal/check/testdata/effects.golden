@@ -79,8 +79,8 @@
     (handle #3
       (call (global Main.divide) a#16 b#17)
       (handler Std.Prelude.Fail <String>
-        (clause raise #0 (_#20) (abort #3 (con Std.Prelude.Option None #1 <Int>))))
-      (return result#18 (match result#18 (arm n#19 (con Std.Prelude.Option Some #0 <Int> n#19))))))
+        (clause raise #0 (_#20) (abort #3 (con Std.Prelude.Option None #0 <Int>))))
+      (return result#18 (match result#18 (arm n#19 (con Std.Prelude.Option Some #1 <Int> n#19))))))
   (def Main.divide : Int fn[Fail<String>](Int, Int) exported
     (a#21 b#22)
     (if
@@ -143,11 +143,11 @@
       (do
         (perform Std.Prelude.Test assertEqual #1 <Option<Int>>
           (call (global Main.safeDiv) (lit Int 4) (lit Int 2))
-          (con Std.Prelude.Option Some #0 <Int> (lit Int 2))))
+          (con Std.Prelude.Option Some #1 <Int> (lit Int 2))))
       (do
         (perform Std.Prelude.Test assertEqual #1 <Option<Int>>
           (call (global Main.safeDiv) (lit Int 4) (lit Int 0))
-          (con Std.Prelude.Option None #1 <Int>)))
+          (con Std.Prelude.Option None #0 <Int>)))
       (do
         (perform Std.Prelude.Test assertEqual #1 <Int>
           (call
