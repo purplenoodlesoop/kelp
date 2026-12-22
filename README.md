@@ -22,8 +22,9 @@ and Kelp is not ready for real projects yet.
 | | Guards, array patterns, alternatives | Works |
 | | Derived equality, ordering, hashing, printing; `Each` | Works |
 | **Go** | Calling any package, errors as effects, callbacks | Works |
-| | Creating structs and interfaces, generics, channels, pure Go calls, cgo | Works |
-| **Concurrency** | Tasks, shared state, channels, cancellation | Works |
+| | Creating structs and interfaces, generics, pure Go calls, cgo | Works |
+| | Go channels and contexts | In progress |
+| **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
 | **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
 | | Prelude, arrays, strings, characters, bytes, all number types | Works |
 | | Maps and sets, hashed and sorted | Works |
