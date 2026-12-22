@@ -42,7 +42,9 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 - Documentation comments: `///` lines directly before a declaration or member
   belong to it and are available to tooling. They are allowed on every
   declaration and member, are written in Markdown, and have no blank line
-  before the item; at the top of a file they document the module.
+  before the item; at the top of a file they document the module. Variants,
+  fields and parameters count as members. A `///` that documents nothing is an
+  error.
 - Lower-case identifiers (`_*[a-z][A-Za-z0-9_]*`) name values, fields, type
   variables and effect operations. Upper-case identifiers
   (`_*[A-Z][A-Za-z0-9_]*`) name types, variants, classes, effects and modules.
@@ -69,9 +71,9 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 
 - Integers: `42`, `1_000_000`, `0xFF`, `0b1010`, typed by `Num` with the
   defaulting of section 6. Underscores only between digits; `0x`, `0b` and
-  `0o` in lower case.
-- Floats: `1.5`, `1.5e9`; exponents as `1e9` and `1.5e-9`; `.5` and `5.` are
-  not numbers.
+  `0o` in lower case. A decimal number has no leading zero: `007` is an error.
+- Floats: `1.5`, `1.5e9`; exponents as `1e9` and `1.5e-9`, not `1E9` or
+  `1e+9`; `.5` and `5.` are not numbers.
 - `-5` is one literal, in expressions and in patterns.
 - There are no suffixes: a literal takes the type expected of it, so
   `Float32 x = 1.5`. A literal too large for its type is an error (section 6,
@@ -83,8 +85,10 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   Interpolation takes any expression inside `${...}`, has no format
   specifiers, is not allowed in patterns, and inserts a `String` as it is,
   without quotes.
-- Multi-line strings: `"""..."""`. A multi-line string strips indentation
-  relative to its closing `"""`.
+- Multi-line strings: `"""..."""`. The text starts on the line after the
+  opening quotes, and the closing quotes are on a line of their own. The line
+  breaks after the opening quotes and before the closing ones are not part of
+  the string, and indentation is stripped relative to the closing quotes.
 - `True`, `False`, unit `()`.
 
 ### Braces, commas and newlines
@@ -149,7 +153,8 @@ class its methods and an effect its operations. Functions and constants
 cannot be listed: they are always written with their module, `Map.insert`.
 The functions of the prelude and of the module itself are the only ones
 written bare. There is no way to import everything or to hide names. `export
-import M (names)` re-exports any visible names of `M`.
+import M (names)` re-exports any visible names of `M`, functions included,
+and cannot rename the module. An empty list is an error.
 `import go "path" as Name` imports a Go package (section 9);
 `import js` is reserved for the JavaScript backend.
 
@@ -203,6 +208,7 @@ type Option<a> = Some(a) | None
 type Shape =
   | Circle(Float radius)
   | Rect(Float width, Float height)
+  | Polygon(Array<(Float x, Float y)> corners, Bool closed)
 
 // Aliases: another name for the same type
 type UserId = String
@@ -268,7 +274,7 @@ instance Show<Option<a>>[Show<a>] {
   `type Token = Raw(String)`, is an error whose fix is `type Token(String)`.
 - When the variants do not fit on one line, each goes on its own line and
   begins with `|`, the first included. `kelp fmt` writes the leading `|` only
-  in that layout.
+  in that layout, and joins variants that fit on one line.
 - Two types in one module cannot share a variant name, and the name of a type
   with one variant counts as one.
 - Requirements: the brackets after the name of a function, class or instance
@@ -285,7 +291,8 @@ instance Show<Option<a>>[Show<a>] {
   inferred. With a class constraint: `String describe[Show<a>](a value)`.
   Lower-case type names are type variables, implicitly universally
   quantified (rank 1).
-- An effect operation may have its own type variables.
+- An effect operation may have its own type variables. It has no requirements
+  of its own.
 - A class method is always called through its class, `Functor.map(items,
   change)`, `Ord.compare(a, b)`, `Show.show(x)`; operators are the only other
   way to reach one. A module does not define a second copy of a method its
@@ -484,7 +491,7 @@ fields are given:
 - **`...` stands for the rest.** When building, `...value` comes first and
   supplies every field not given: `User(...user, name = "Anna")`. When
   matching, a plain `...` comes last and skips every field not mentioned:
-  `User(id, ...)`, `Circle(...)`. Leaving out a field without `...` is an
+  `User(id, ...)`, `Circle(...)`, and in a tuple `(first, ...)`. Leaving out a field without `...` is an
   error in both directions.
 
 Rules for `...value` when building:
@@ -554,8 +561,9 @@ Further rules:
   anonymous record `(field = p)`.
 - Fields are matched as they are built: named ones by name, unnamed ones by
   position, and `...` for the rest ("Building, updating and matching" above).
-- Further patterns: `pattern as name` binds the whole value; `[]`, `[a, b]`
-  and `[first, ...rest]` match arrays. Strings match only as literals. Float
+- Further patterns: `pattern as name` binds the whole value, and alternatives
+  under it need parentheses, `(A | B) as x`; `[]`, `[a, b]`,
+  `[first, ...rest]` and `[first, ...]` match arrays. Strings match only as literals. Float
   literals are not allowed in patterns.
 - Match arms are `pattern -> expression`. The catch-all arm is written with
   `else`: `else -> e`, or `else name -> e` to name the value. A bare variable
@@ -565,7 +573,8 @@ Further rules:
 - A match arm may have a guard, `Some(x) if x > 0 -> e`, and may list
   alternatives that bind the same names, `Circle(...) | Rect(...) -> e`. A
   guarded arm does not count towards exhaustiveness. Guards are allowed on
-  pattern arms only and must be pure. Alternatives may be nested, as in
+  pattern arms only and must be pure; a bare name is not a pattern arm, so
+  test it inside `else n -> if n > 0 { ... } else { ... }`. Alternatives may be nested, as in
   `Some(1 | 2)`, appear in match arms only, and each must bind the same names
   at the same types.
 - Arms that test a Go value's dynamic type are described in section 9.
@@ -617,8 +626,9 @@ result = match rename("1", "Anna") {
 
 A row may hold several effects of the same name with different type
 arguments, such as `Fail<String>` and `Fail<Go.Error>`. An operation reaches
-the effect whose name and type arguments match the call, and a handler
-removes the one it names.
+the effect whose name and type arguments match the call. A handler's arm
+`Fail.raise(error)` handles the one its types fit, worked out from how the arm
+uses `error` and from the row; if more than one fits, that is an error.
 
 ### Built-in effects
 
@@ -831,7 +841,7 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   through a pointer; the record is checked against the struct. There is no
   assignment in Kelp.
 - A match arm of the form `Type name` tests a Go value's dynamic type: a
-  type-assertion arm is a type followed by a lower-case name, and several in
+  type-assertion arm is a type followed by a lower-case name or `_`, and several in
   one `match` make a type switch.
 - A Kelp function implementing a Go interface method or callback that
   returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
