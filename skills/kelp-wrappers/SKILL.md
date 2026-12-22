@@ -230,7 +230,7 @@ Bytes authenticate(Key key, Bytes message) {
 }
 ```
 
-- In a project, a library that is pure by nature still asks for `Go`. Call it once,
+- In a project, a library that is pure by nature may still ask for `Go`. Call it once,
   at the edge, into a type of your own; the rules after that are pure.
 - The reason is checked by people: `kelp doc --trusted` lists them all. Say why no
   one can see a change and nothing but the arguments counts. A false one gives
