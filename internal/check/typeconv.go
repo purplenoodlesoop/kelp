@@ -326,6 +326,9 @@ func (c *checker) convTypeName(t *syntax.TypeName, sc *tvScope, want types.Kind)
 			WithNote("a class constraint goes in the requirements: [%s<a>]", q.String()))
 		return types.ErrorType
 	}
+	if ent.each {
+		return c.expectKind(t.Span(), c.convEach(t, sc), types.KStar, want)
+	}
 	if ent.lalias != nil || ent.alias != nil {
 		a, k := c.aliasInfo(ent)
 		if a == nil {

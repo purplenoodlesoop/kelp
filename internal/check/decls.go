@@ -31,6 +31,8 @@ type localData struct {
 	decl *syntax.TypeDecl
 	info *types.DataInfo
 	con  *types.Con
+	// state says how far declareData is.
+	state aliasState
 }
 
 type localEffect struct {
@@ -198,6 +200,11 @@ func (c *checker) declare() {
 }
 
 func (c *checker) declareData(ld *localData) {
+	if ld.state != aliasTodo {
+		return // Each asked for its fields before
+	}
+	ld.state = aliasBusy
+	defer func() { ld.state = aliasDone }()
 	sc := newTV(nil, false)
 	for _, p := range ld.info.Params {
 		sc.add(p)

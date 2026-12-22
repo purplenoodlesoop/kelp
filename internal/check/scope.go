@@ -106,6 +106,7 @@ type typeEnt struct {
 	alias  *types.AliasInfo
 	lalias *localAlias // a local alias, expanded on demand
 	class  *types.ClassInfo
+	each   bool // the type operator Each (each.go)
 	span   diag.Span
 }
 
@@ -384,6 +385,7 @@ func (c *checker) resolveImports() {
 	if c.name != types.PreludeModule {
 		if p := c.cfg.Deps[types.PreludeModule]; p != nil {
 			c.prelude = c.scopeOf(p)
+			c.prelude.types["Each"] = &typeEnt{q: types.QName{Module: types.PreludeModule, Name: "Each"}, each: true}
 		} else {
 			c.errorf(CodeUnknownImport, c.mod.Span(), "the standard prelude %s is not available", types.PreludeModule)
 		}
@@ -818,7 +820,7 @@ func (c *checker) lookupSelected(sel *syntax.Select) (ent *valueEnt, ok bool) {
 // laterTypes are the built-in types of SPEC.md that belong to later stages.
 var laterTypes = map[string]bool{
 	"Int8": true, "Int16": true, "UInt8": true, "Byte": true, "UInt16": true, "UInt32": true, "UInt64": true,
-	"Float32": true, "Char": true, "Each": true,
+	"Float32": true, "Char": true,
 }
 
 func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {

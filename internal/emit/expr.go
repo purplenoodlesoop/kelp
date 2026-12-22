@@ -550,8 +550,9 @@ func (f *tfn) construct(b *block, c *core.Construct) gexpr {
 	if l.kind == layoutPtr {
 		code = "&" + code
 	}
-	if f.self != nil && constant(c) {
-		// The view of a variant without fields.
+	if f.self != nil && viewParts[c.Data] != nil && constant(c) {
+		// The view of a variant without fields, whose Go type has no type
+		// parameters.
 		return pure(e.hoist(code, func(name string) string { return "var " + name + " = " + code }))
 	}
 	return gexpr{code: code, pure: allPure(vs)}

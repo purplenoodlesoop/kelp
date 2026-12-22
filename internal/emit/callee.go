@@ -341,13 +341,13 @@ func (f *tfn) hidden(c *callee) []string {
 	out := append([]string(nil), c.first...)
 	inst := func(t types.Type) types.Type { return types.Subst(t, c.sub) }
 	// form converts a handler in scope to the form the callee has it in.
-	form := func(l types.Type) (string, bool) {
+	form := func(l types.Type) string {
 		il := inst(l)
 		h, own, want := f.handler(il), e.handlerType(f.env, il), e.handlerType(c.env, l)
 		if own == want {
-			return h, false
+			return h
 		}
-		return e.rt("Unbox") + "[" + want + "](" + h + ")", true
+		return e.rt("Unbox") + "[" + want + "](" + h + ")"
 	}
 	switch {
 	case c.field:
@@ -357,16 +357,16 @@ func (f *tfn) hidden(c *callee) []string {
 				ctx = f.ctxFor(r)
 			}
 			for _, l := range c.sig.labels {
-				if h, changed := form(l); changed {
-					ctx = e.push(ctx, l, h)
+				// A handler that is not looked at here must not be fetched.
+				if e.handlerType(f.env, inst(l)) != e.handlerType(c.env, l) {
+					ctx = e.push(ctx, l, form(l))
 				}
 			}
 			out = append(out, ctx)
 		}
 	default:
 		for _, l := range c.sig.labels {
-			h, _ := form(l)
-			out = append(out, h)
+			out = append(out, form(l))
 		}
 		if c.sig.tail != nil {
 			out = append(out, f.ctxFor(inst(c.sig.tail)))
