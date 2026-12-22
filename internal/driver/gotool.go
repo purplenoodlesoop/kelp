@@ -212,39 +212,10 @@ func (b *moduleBuild) runtimeStep() error {
 	if err != nil {
 		return err
 	}
-	files, err := b.selected(emit.Runtime())
-	if err != nil {
-		return err
-	}
 	if err := writeImportcfg(filepath.Join(b.out, importcfgName), cfg); err != nil {
 		return err
 	}
-	return b.compileFiles(core.RuntimePath(moduleGen), files, cfg, filepath.Join(b.out, archiveName))
-}
-
-// selected leaves out the files that "go build" would not compile here, by
-// their build constraints and names.
-func (b *moduleBuild) selected(files []emit.File) ([]emit.File, error) {
-	ctx := build.Default
-	ctx.CgoEnabled = false
-	ctx.OpenFile = func(name string) (io.ReadCloser, error) {
-		i := slices.IndexFunc(files, func(f emit.File) bool { return f.Path == filepath.ToSlash(name) })
-		if i < 0 {
-			return nil, os.ErrNotExist
-		}
-		return io.NopCloser(bytes.NewReader(files[i].Content)), nil
-	}
-	var out []emit.File
-	for _, f := range files {
-		ok, err := ctx.MatchFile(filepath.Dir(f.Path), filepath.Base(f.Path))
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			out = append(out, f)
-		}
-	}
-	return out, nil
+	return b.compileFiles(core.RuntimePath(moduleGen), emit.Runtime(), cfg, filepath.Join(b.out, archiveName))
 }
 
 // importcfg maps the import paths a module's Go code may use to archives:
@@ -319,6 +290,12 @@ func (b *moduleBuild) compileGo(pkg, name string, src []byte, cfg map[string]str
 	return b.compileFiles(pkg, []emit.File{{Path: name, Content: src}}, cfg, to)
 }
 
+// selected reports whether "go build" would compile a file: of files such as
+// chan_race.go and chan_norace.go, only the one whose build constraint holds.
+func selected(name string) (bool, error) {
+	return build.Default.MatchFile(filepath.Dir(name), filepath.Base(name))
+}
+
 // compileFiles compiles files, laid out as kelp build lays them out, so that
 // a program reports the same positions.
 func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string]string, to string) error {
@@ -337,9 +314,7 @@ func (b *moduleBuild) compileFiles(pkg string, files []emit.File, cfg map[string
 		if err := os.WriteFile(name, f.Content, 0o644); err != nil {
 			return err
 		}
-		// As go build does: of files such as chan_race.go and chan_norace.go,
-		// only the one whose build constraint holds.
-		if ok, err := build.Default.MatchFile(filepath.Dir(name), filepath.Base(name)); err != nil {
+		if ok, err := selected(name); err != nil {
 			return err
 		} else if ok {
 			args = append(args, name)
