@@ -43,10 +43,6 @@ func cleanup(ctx *Ctx, release func(*Ctx) struct{}) any {
 // async returns the cancellation the code with context c runs under, as far
 // as its handlers tell.
 func (c *Ctx) async() *H_Async {
-	for ; c != nil; c = c.parent {
-		if a, ok := c.h.(*H_Async); ok {
-			return a
-		}
-	}
-	return nil
+	a, _ := c.find(AsyncEffect, "").(*H_Async)
+	return a
 }
