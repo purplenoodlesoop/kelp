@@ -207,9 +207,10 @@ func (e *evaluator) appended(b *builder, info core.Info, x, y *val) *val {
 // region evaluates a block on its own.
 func (e *evaluator) region(info core.Info, eval func(b *builder, k kont)) core.Expr {
 	b, k := newBuilder(info), &holesK{typ: info.Type}
+	root := b.node // b goes on in the branch that returns, when only one does
 	eval(b, k)
 	k.close(e)
-	return b.node
+	return root
 }
 
 // inline evaluates to a value in b, with a block of its own only when the
@@ -217,19 +218,20 @@ func (e *evaluator) region(info core.Info, eval func(b *builder, k kont)) core.E
 func (e *evaluator) inline(info core.Info, b *builder, eval func(b *builder, k kont)) *val {
 	in, k := newBuilder(info), &holesK{typ: info.Type}
 	in.done = b.done
+	root := in.node
 	eval(in, k)
 	if len(k.holes) > 1 {
 		k.close(e)
-		return e.let(b, in.node)
+		return e.let(b, root)
 	}
-	for _, s := range in.node.Stmts {
+	for _, s := range root.Stmts {
 		b.add(s)
 	}
-	if len(k.holes) == 1 && k.holes[0].b == in {
+	if len(k.holes) == 1 && k.holes[0].b.node == root {
 		return k.holes[0].v
 	}
-	if in.node.Result != nil {
-		b.finish(e.retype(in.node.Result, b.node.Type))
+	if root.Result != nil {
+		b.finish(e.retype(root.Result, b.node.Type))
 	}
 	if len(k.holes) == 1 {
 		// The other branches do not return: what follows goes into this one.
@@ -974,6 +976,7 @@ func (e *evaluator) match(x *core.Match, c *ctx, b *builder, k kont) {
 	st := c.typ(core.TypeOf(x.Scrutinee))
 	mk := &holesK{typ: st}
 	in := newBuilder(core.Info{Span: x.Span, Type: b.node.Type})
+	root := in.node
 	e.evalK(x.Scrutinee, c, in, mk)
 	if len(mk.holes) > 1 && !isView(st) {
 		// Every value goes to its arm where its variant is known, unless that
@@ -988,14 +991,14 @@ func (e *evaluator) match(x *core.Match, c *ctx, b *builder, k kont) {
 			return
 		}
 	}
-	if len(mk.holes) == 1 && mk.holes[0].b == in {
-		for _, s := range in.node.Stmts {
+	if len(mk.holes) == 1 && mk.holes[0].b.node == root {
+		for _, s := range root.Stmts {
 			b.add(s)
 		}
 		e.arms(x, 0, mk.holes[0].v, c, b, k)
 		return
 	}
-	b.finish(in.node)
+	b.finish(root)
 	for _, h := range mk.holes {
 		e.arms(x, 0, h.v, c, h.b, k)
 	}
