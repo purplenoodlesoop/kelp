@@ -4,11 +4,11 @@
   "gomod": "module example.org/e2e/wrapper\n\ngo 1.23\n\nreplace example.org/greetlib => ./greetlib\n",
   "want": {
     "exit": 1,
-    "stdout": "added example.org/greetlib v1.2.0 (needed by Lib.Greet)\nwrote kelp_deps.go\nkelp downloads nothing. To fetch the modules and record them in go.sum, run:\n  go get example.org/greetlib@v1.2.0\n",
+    "stdout": "added example.org/greetlib v1.2.0 (needed by Lib.Greet)\nwrote kelp_deps.go\nkelp downloads nothing. To fetch the modules and record them in go.sum, run:\n  go mod tidy\n",
     "json": [
       "{\"action\":\"add\",\"module\":\"example.org/greetlib\",\"version\":\"v1.2.0\",\"neededBy\":[\"Lib.Greet\"]}",
       "{\"action\":\"write\",\"file\":\"kelp_deps.go\"}",
-      "{\"action\":\"run\",\"command\":\"go get example.org/greetlib@v1.2.0\"}"
+      "{\"action\":\"run\",\"command\":\"go mod tidy\"}"
     ],
     "diagnostics": [
       {

@@ -154,17 +154,16 @@ func (s *session) deps() ([]DepsAction, error) {
 	if err != nil {
 		return nil, err
 	}
-	var fetch []string
-	for _, a := range actions {
-		fetch = append(fetch, a.Module+"@"+a.Version)
-	}
+	changed := len(actions) > 0
 	a, err := s.writeDepsFile(listed)
 	if err != nil {
 		return nil, err
 	}
 	actions = append(actions, a...)
-	if len(fetch) > 0 {
-		cmd := "go get " + strings.Join(fetch, " ")
+	if changed {
+		// Unlike "go get" of the modules, it also records what they need in turn.
+		// The file written above keeps it from dropping them.
+		cmd := "go mod tidy"
 		if _, err := os.Stat(filepath.Join(proj.root, "vendor", "modules.txt")); err == nil {
 			cmd += " && go mod vendor"
 		}

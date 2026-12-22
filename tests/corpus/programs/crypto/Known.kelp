@@ -1,0 +1,22 @@
+// Values that the tests start from.
+
+import Lib.Key (Key)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.UInt8
+
+/// So many bytes, counting up from the first.
+Bytes counting(Int first, Int count) {
+  Bytes.fromArray(Array.filterMap(Array.range(first, first + count), UInt8.fromInt))
+}
+
+Key key(Bytes bytes) {
+  found(Key.fromBytes(secret(bytes)))
+}
+
+a found(Option<a> value) {
+  match value {
+    Some(present) -> present,
+    None -> unreachable("a value of the test is malformed")
+  }
+}
