@@ -4,7 +4,7 @@ import Std.String
 import Std.Process
 import Greeting
 
-main[Go]() {
+main[Go, Async]() {
   Process.print(greetAll(Process.readAll()))
 }
 
