@@ -157,13 +157,8 @@ func (r *Real) fingerprint() string {
 		return ""
 	}
 	h.add("go", id)
-	goroot, _ := lookupEnv(r.env, "GOROOT")
-	if goroot == "" {
-		if resolved, err := filepath.EvalSymlinks(gobin); err == nil {
-			goroot = filepath.Dir(filepath.Dir(resolved))
-		}
-	}
-	h.add("goroot", goroot, fileContent(filepath.Join(goroot, "VERSION")))
+	root := goroot(r.env)
+	h.add("goroot", root, fileContent(filepath.Join(root, "VERSION")))
 
 	var vars []string
 	for _, kv := range r.env {

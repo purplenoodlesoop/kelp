@@ -103,6 +103,9 @@ type analyzer struct {
 	// inits holds the initial value of package variables, and where it is.
 	inits map[*gotypes.Var]initial
 	list  *factList
+	// base holds the summaries that the compiler carries of the standard
+	// library, whose bodies are then not loaded; nil when all are.
+	base *shippedStd
 	// broken packages (type errors): every function in them is effectful.
 	broken map[*gotypes.Package]string
 	done   map[*packages.Package]bool
@@ -119,9 +122,13 @@ func newAnalyzer(list *factList) *analyzer {
 }
 
 // analyze summarizes every package reachable from roots, dependencies
-// first.
-func (a *analyzer) analyze(roots []*packages.Package) {
+// first. It reports false when the shipped summaries do not hold for this
+// program, and has then done nothing.
+func (a *analyzer) analyze(roots []*packages.Package) bool {
 	packages.Visit(roots, nil, a.scan)
+	if a.base != nil && a.overrules() {
+		return false
+	}
 	packages.Visit(roots, nil, func(p *packages.Package) {
 		if a.done[p] {
 			return
@@ -129,6 +136,7 @@ func (a *analyzer) analyze(roots []*packages.Package) {
 		a.done[p] = true
 		a.pkg(p)
 	})
+	return true
 }
 
 func isPkgLevel(v *gotypes.Var) bool {
@@ -142,6 +150,16 @@ const maxIter = 64
 
 func (a *analyzer) pkg(p *packages.Package) {
 	if p.Types == nil || p.TypesInfo == nil {
+		return
+	}
+	if a.base != nil && a.isShipped(p) {
+		constant := a.base.summaries(p.PkgPath).constant
+		scope := p.Types.Scope()
+		for _, name := range scope.Names() {
+			if v, ok := scope.Lookup(name).(*gotypes.Var); ok {
+				a.mutable[v] = !constant[name]
+			}
+		}
 		return
 	}
 	var hard []string
@@ -1542,6 +1560,10 @@ func (a *analyzer) summaryOf(f *gotypes.Func) *summary {
 	}
 	if a.list.function(f) != nil {
 		return a.listedSummary(f)
+	}
+	if s := a.base.summary(f); s != nil {
+		a.sums[f] = s
+		return s
 	}
 	return a.declared(f, opaqueSummary("was not analysed", positions(f)))
 }

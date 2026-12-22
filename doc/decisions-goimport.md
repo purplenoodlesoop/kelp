@@ -127,6 +127,13 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 - All Go packages of a program are analysed together. An exported variable is constant when it holds an immutable value, or an error made by `errors.New`, and no package assigns it or takes its address. Other exported variables need a fact, because Kelp code can reach and change what they point to.
 - A call through a local variable, or an unexported package variable nobody writes, is followed when every value assigned to it is a declared function. A call through an interface variable is followed when every value assigned to it has a known concrete type. What a caller passes in is not followed.
 
+## What the compiler carries
+
+- `stdcache/std.zip` holds, for every importable package of the standard library, its description and purity verdicts, and for every package behind them the summaries that the analysis of other packages needs. `stdgen` writes it in the Nix build of the compiler; it is not in git.
+- It is used only when the toolchain's version, the platform, cgo and the shipped facts are those it was made with, and no Go flag or experiment is set. Otherwise everything is found out as before.
+- Its verdicts are those of a program that imports the whole standard library, so they can only be more cautious than a program's own. When code outside the library assigns a variable they take to be constant, or `kelp.facts` speaks of the library, the program is analysed in full.
+- Bodies are left unread only in packages whose summaries are there. A package with neither would look as if it did nothing.
+
 ## Facts
 
 - `kelp.facts` and the shipped `std.facts` share one format: `<member> <signature>: <fact>, ...  # why` (`facts.go` has the grammar). Fields are `path.(Struct).Field var T`, func types `path.Name type func(...)`.

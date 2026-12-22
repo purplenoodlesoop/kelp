@@ -8,3 +8,4 @@ example.png
 /examples/*/users
 /examples/*/http
 /tests/corpus/modules/vendor/
+/internal/goimport/stdcache/std.zip

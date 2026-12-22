@@ -317,6 +317,21 @@ func (r *Real) ensurePurity(path string) {
 		}
 		return
 	}
+	if r.shipped != nil && !r.ownStdFacts() {
+		tables := map[string]*purityTable{}
+		for _, p := range todo {
+			if tables[p] = r.shipped.table(p); tables[p] == nil {
+				tables = nil
+				break
+			}
+		}
+		for p, t := range tables {
+			r.setPure(p, t)
+		}
+		if tables != nil {
+			return // the program uses the standard library only
+		}
+	}
 	fp := r.fingerprint()
 	var miss []string
 	if fp != "" {
@@ -366,14 +381,41 @@ func (r *Real) setPure(path string, t *purityTable) {
 // loadPurity loads paths with function bodies in one go/packages call and
 // analyses them.
 func (r *Real) loadPurity(fp string, paths []string) {
-	cfg := &packages.Config{Mode: PurityMode, Dir: r.dir, Env: r.env, BuildFlags: r.cfg.BuildFlags, ParseFile: parseWithBodies}
+	base := r.shipped
+	if base != nil && r.ownStdFacts() {
+		base = nil
+	}
+	if !r.analysePurity(fp, paths, base) {
+		r.analysePurity(fp, paths, nil)
+	}
+}
+
+// analysePurity is loadPurity with the summaries of the standard library
+// that the compiler carries, base. It reports false when they do not hold
+// for this program.
+func (r *Real) analysePurity(fp string, paths []string, base *shippedStd) bool {
+	parse := parseWithBodies
+	if base != nil {
+		std := filepath.Join(goroot(r.env), "src") + string(filepath.Separator)
+		parse = func(fset *token.FileSet, filename string, src []byte) (*ast.File, error) {
+			// Only a package whose summaries are there may lose its bodies: one
+			// without either would look as if it did nothing.
+			if rel, ok := strings.CutPrefix(filepath.Dir(filename)+string(filepath.Separator), std); ok {
+				if base.summaries(filepath.ToSlash(strings.TrimSuffix(rel, string(filepath.Separator)))) != nil {
+					return parseNoBodies(fset, filename, src)
+				}
+			}
+			return parseWithBodies(fset, filename, src)
+		}
+	}
+	cfg := &packages.Config{Mode: PurityMode, Dir: r.dir, Env: r.env, BuildFlags: r.cfg.BuildFlags, ParseFile: parse}
 	r.stats.pureRuns.Add(1)
 	roots, err := packages.Load(cfg, paths...)
 	if err != nil {
 		for _, p := range paths {
 			r.setPure(p, &purityTable{Failed: "the purity analysis could not load the package: " + r.rel(err.Error())})
 		}
-		return
+		return true
 	}
 	// Drop list entries that name an object of a loaded package with a
 	// different signature: the claim was about something else.
@@ -383,12 +425,18 @@ func (r *Real) loadPurity(fp string, paths []string) {
 			loaded[p.PkgPath] = p.Types
 		}
 	})
+	list := r.validList(loaded)
+	a := newAnalyzer(list)
+	a.base = base
+	if !a.analyze(roots) {
+		return false
+	}
+	if r.analysed != nil {
+		r.analysed(a)
+	}
 	if fp != "" {
 		defer r.evict()
 	}
-	list := r.validList(loaded)
-	a := newAnalyzer(list)
-	a.analyze(roots)
 	byPath := map[string]*packages.Package{}
 	for _, lp := range roots {
 		byPath[lp.PkgPath] = lp
@@ -412,6 +460,7 @@ func (r *Real) loadPurity(fp string, paths []string) {
 			}
 		}
 	}
+	return true
 }
 
 // validList is the purity list without entries that contradict a loaded

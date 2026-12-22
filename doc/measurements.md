@@ -237,3 +237,22 @@ members of the corpus (functions and methods as values, fields read and set,
 structs and interfaces made) and checks that Go accepts the generated code. It
 leaves out types that cannot be named, and generic members whose constraints
 have methods.
+
+## First check of a program
+
+Produced by `sh nix/firstbuild.sh <kelp> examples/hello examples/users
+examples/http` on the shared Linux build machine (x86-64, under load, so the
+small numbers matter less than the ratios): medians of five `kelp check
+--no-cache`, cold with an empty import cache and warm with a filled one.
+"Before" is `main` before Go interop was completed; its cold time was the
+purity analysis of the standard library.
+
+| Example | Cold, before | Cold, now | Warm, before | Warm, now |
+|---|---|---|---|---|
+| hello | 922 ms | 9 ms | 8 ms | 9 ms |
+| users | 914 ms | 10 ms | 10 ms | 10 ms |
+| http (one third-party module) | 2034 ms | 694 ms | 70 ms | 71 ms |
+
+The compiler carries what it needs to know about the standard library
+(`internal/goimport/shipped.go`), which adds 1.3 MB to it. A compiler built
+with plain `go build` does not, and is as slow as before the first time.

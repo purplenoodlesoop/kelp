@@ -56,6 +56,11 @@ let
     };
     inherit vendorHash;
     subPackages = [ "cmd/kelp" ];
+    # What the compiler carries about Go's standard library, made with the Go
+    # that Kelp is pinned to.
+    preBuild = ''
+      go run ./internal/goimport/stdgen
+    '';
     env.CGO_ENABLED = "0";
     # The gate vets and tests every package, not only the subPackages that
     # buildGoModule builds.
