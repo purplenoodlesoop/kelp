@@ -23,22 +23,13 @@ Array<Place> messagesOf(File file) {
 }
 
 Array<EnumPlace> enumsOf(File file) {
-  outer = Functor.map(
-    file.enums,
-    (enum) -> { EnumPlace(path = packageOf(file) ++ "." ++ enum.name, parent = None, enum) }
+  outer = Functor.map(file.enums, (enum) ->
+    EnumPlace(path = packageOf(file) ++ "." ++ enum.name, parent = None, enum)
   )
   outer ++
-    Monad.flatMap(
-      messagesOf(file),
-      (
-        place
-      ) -> Functor.map(
-        place.message.enums,
-        (
-          enum
-        ) -> { EnumPlace(path = place.path ++ "." ++ enum.name, parent = Some(place.path), enum) }
-      )
-    )
+    Monad.flatMap(messagesOf(file), (place) -> Functor.map(place.message.enums, (enum) ->
+      EnumPlace(path = place.path ++ "." ++ enum.name, parent = Some(place.path), enum)
+    ))
 }
 
 /// `.island.v1`, or nothing for a file without a package.
@@ -67,11 +58,8 @@ Map<String, String> namesOf(File file) {
     Functor.map(enums, (place) -> (place.path, place.parent, place.enum.name))
   start = Naming(taken = Names.ofThePrelude, names = Empty.empty())
   withOuter = Foldable.fold(outer, start, (naming, one) -> match one {
-    (
-      path,
-      None,
-      name
-    ) -> _named(naming, path, [Names.typeName(name), Names.typeName(name) ++ "Message"]),
+    (path, None, name) ->
+      _named(naming, path, [Names.typeName(name), Names.typeName(name) ++ "Message"]),
     else -> naming
   })
   withInner = Foldable.fold(outer, withOuter, (naming, one) -> match one {

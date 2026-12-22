@@ -1,9 +1,10 @@
 /// The messages and methods of `everything.proto`, written by protoc-gen-kelp. Do not edit.
 
 import Lib.Protobuf (Value)
-import Lib.Rpc (Streaming, Unary)
+import Lib.Rpc (ClientStreaming, Streaming, Unary)
 import Std.Bytes (Bytes)
 import Std.Map (Map)
+import Other.Shared as OtherShared
 import Shared
 
 /// Numbers with gaps.
@@ -88,6 +89,8 @@ type Everything(
   /// A keyword in Kelp.
   String type_ as "40",
   Option<EverythingSingle> single,
+  /// From a file with the same name as another one.
+  Option<OtherShared.Shared> other as "42",
   /// The message inside itself.
   Option<Everything> again as "1000"
 )
@@ -107,4 +110,4 @@ Streaming<Inner, Inner> talkCount = Streaming(path = "/everything.v1.Talk/Count"
 
 Unary<Inner, Inner> talkFail = Unary(path = "/everything.v1.Talk/Fail")
 
-// `Upload` takes a stream of messages, which `Lib.Rpc` does not offer.
+ClientStreaming<Inner, Nothing> talkUpload = ClientStreaming(path = "/everything.v1.Talk/Upload")

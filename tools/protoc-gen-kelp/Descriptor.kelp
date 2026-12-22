@@ -83,8 +83,7 @@ type Location(Array<Int32> path as "1", String comment as "3")
 
 /// The fields of a message's `oneof`, none for one that only stands for an `optional` field.
 Array<Member> choicesOf(Message message, Int oneof) {
-  Array.filter(
-    message.fields,
-    (field) -> { !field.isOptional && Functor.map(field.oneof, Int.fromInt32) == Some(oneof) }
+  Array.filter(message.fields, (field) ->
+    !field.isOptional && Functor.map(field.oneof, Int.fromInt32) == Some(oneof)
   )
 }

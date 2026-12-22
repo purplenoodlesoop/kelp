@@ -3,9 +3,11 @@
 package compare
 
 import (
+	"bytes"
 	"math"
 	"math/rand/v2"
 
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
@@ -76,6 +78,69 @@ func Damaged(b []byte, seed int64) []byte {
 		}
 	}
 	return out
+}
+
+// Rewritten writes a message in another form that means a message as well: its
+// fields in any order, some of them twice, repeated numbers one by one, and
+// fields that nobody knows in between.
+func Rewritten(b []byte, seed int64) []byte {
+	r := rand.New(rand.NewPCG(uint64(seed), 3))
+	return rewritten(r, b, (&wire.Everything{}).ProtoReflect().Descriptor())
+}
+
+func rewritten(r *rand.Rand, b []byte, d protoreflect.MessageDescriptor) []byte {
+	var fields [][]byte
+	for len(b) > 0 {
+		number, kind, tag := protowire.ConsumeTag(b)
+		size := tag + protowire.ConsumeFieldValue(number, kind, b[tag:])
+		field, value := b[:size], b[tag:size]
+		b = b[size:]
+		if r.IntN(8) == 0 {
+			fields = append(fields, field)
+		}
+		switch f := d.Fields().ByNumber(number); {
+		case f.IsPacked() && r.IntN(2) == 0:
+			packed, _ := protowire.ConsumeBytes(value)
+			kind := protowire.VarintType
+			switch f.Kind() {
+			case protoreflect.Fixed32Kind:
+				kind = protowire.Fixed32Type
+			case protoreflect.DoubleKind:
+				kind = protowire.Fixed64Type
+			}
+			for len(packed) > 0 {
+				n := protowire.ConsumeFieldValue(number, kind, packed)
+				fields = append(fields, append(protowire.AppendTag(nil, number, kind), packed[:n]...))
+				packed = packed[n:]
+			}
+		case f.Message() != nil:
+			inner, _ := protowire.ConsumeBytes(value)
+			fields = append(fields, protowire.AppendBytes(protowire.AppendTag(nil, number, kind), rewritten(r, inner, f.Message())))
+		default:
+			fields = append(fields, field)
+		}
+	}
+	for range r.IntN(3) {
+		fields = append(fields, unknown(r))
+	}
+	r.Shuffle(len(fields), func(i, j int) { fields[i], fields[j] = fields[j], fields[i] })
+	return bytes.Join(fields, nil)
+}
+
+// unknown is a field with a number that no message of proto/ has.
+func unknown(r *rand.Rand) []byte {
+	number := protowire.Number(2000 + r.IntN(1000))
+	switch r.IntN(5) {
+	case 0:
+		return protowire.AppendVarint(protowire.AppendTag(nil, number, protowire.VarintType), r.Uint64())
+	case 1:
+		return protowire.AppendFixed32(protowire.AppendTag(nil, number, protowire.Fixed32Type), r.Uint32())
+	case 2:
+		return protowire.AppendFixed64(protowire.AppendTag(nil, number, protowire.Fixed64Type), r.Uint64())
+	case 3:
+		return protowire.AppendGroup(protowire.AppendTag(nil, number, protowire.StartGroupType), number, unknown(r))
+	}
+	return protowire.AppendBytes(protowire.AppendTag(nil, number, protowire.BytesType), []byte{0xff, byte(r.Uint32())})
 }
 
 func fill(r *rand.Rand, m protoreflect.Message, depth int) {

@@ -7,6 +7,7 @@
 package wire
 
 import (
+	other "example.org/wrappers/wire/other"
 	shared "example.org/wrappers/wire/shared"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -176,6 +177,8 @@ type Everything struct {
 	//
 	//	*Everything_Only
 	Single isEverything_Single `protobuf_oneof:"single"`
+	// From a file with the same name as another one.
+	Other *other.Shared `protobuf:"bytes,42,opt,name=other,proto3" json:"other,omitempty"`
 	// The message inside itself.
 	Again         *Everything `protobuf:"bytes,1000,opt,name=again,proto3" json:"again,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -523,6 +526,13 @@ func (x *Everything) GetOnly() string {
 	return ""
 }
 
+func (x *Everything) GetOther() *other.Shared {
+	if x != nil {
+		return x.Other
+	}
+	return nil
+}
+
 func (x *Everything) GetAgain() *Everything {
 	if x != nil {
 		return x.Again
@@ -714,7 +724,7 @@ var File_everything_proto protoreflect.FileDescriptor
 
 const file_everything_proto_rawDesc = "" +
 	"\n" +
-	"\x10everything.proto\x12\reverything.v1\x1a\fshared.proto\"\xf7\x0f\n" +
+	"\x10everything.proto\x12\reverything.v1\x1a\x12other/shared.proto\x1a\fshared.proto\"\x9c\x10\n" +
 	"\n" +
 	"Everything\x12\x14\n" +
 	"\x05int32\x18\x01 \x01(\x05R\x05int32\x12\x14\n" +
@@ -760,7 +770,8 @@ const file_everything_proto_rawDesc = "" +
 	"\amessage\x18& \x01(\v2\x1f.everything.v1.Everything.InnerH\x00R\amessage\x123\n" +
 	"\x03hue\x18' \x01(\x0e2\x1f.everything.v1.Everything.ColorH\x00R\x03hue\x12\x12\n" +
 	"\x04type\x18( \x01(\tR\x04type\x12\x14\n" +
-	"\x04only\x18) \x01(\tH\x01R\x04only\x120\n" +
+	"\x04only\x18) \x01(\tH\x01R\x04only\x12#\n" +
+	"\x05other\x18* \x01(\v2\r.other.SharedR\x05other\x120\n" +
 	"\x05again\x18\xe8\a \x01(\v2\x19.everything.v1.EverythingR\x05again\x1a9\n" +
 	"\vByNameEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
@@ -830,6 +841,7 @@ var file_everything_proto_goTypes = []any{
 	nil,                      // 8: everything.v1.Everything.ByBoolEntry
 	(*Everything_Inner)(nil), // 9: everything.v1.Everything.Inner
 	(*shared.Shared)(nil),    // 10: shared.Shared
+	(*other.Shared)(nil),     // 11: other.Shared
 }
 var file_everything_proto_depIdxs = []int32{
 	1,  // 0: everything.v1.Everything.color:type_name -> everything.v1.Everything.Color
@@ -845,22 +857,23 @@ var file_everything_proto_depIdxs = []int32{
 	1,  // 10: everything.v1.Everything.maybe_color:type_name -> everything.v1.Everything.Color
 	9,  // 11: everything.v1.Everything.message:type_name -> everything.v1.Everything.Inner
 	1,  // 12: everything.v1.Everything.hue:type_name -> everything.v1.Everything.Color
-	2,  // 13: everything.v1.Everything.again:type_name -> everything.v1.Everything
-	9,  // 14: everything.v1.Everything.ByNumberEntry.value:type_name -> everything.v1.Everything.Inner
-	9,  // 15: everything.v1.Everything.Inner.inners:type_name -> everything.v1.Everything.Inner
-	2,  // 16: everything.v1.Talk.Echo:input_type -> everything.v1.Everything
-	3,  // 17: everything.v1.Talk.Count:input_type -> everything.v1.Inner
-	3,  // 18: everything.v1.Talk.Fail:input_type -> everything.v1.Inner
-	3,  // 19: everything.v1.Talk.Upload:input_type -> everything.v1.Inner
-	2,  // 20: everything.v1.Talk.Echo:output_type -> everything.v1.Everything
-	3,  // 21: everything.v1.Talk.Count:output_type -> everything.v1.Inner
-	3,  // 22: everything.v1.Talk.Fail:output_type -> everything.v1.Inner
-	4,  // 23: everything.v1.Talk.Upload:output_type -> everything.v1.Nothing
-	20, // [20:24] is the sub-list for method output_type
-	16, // [16:20] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	11, // 13: everything.v1.Everything.other:type_name -> other.Shared
+	2,  // 14: everything.v1.Everything.again:type_name -> everything.v1.Everything
+	9,  // 15: everything.v1.Everything.ByNumberEntry.value:type_name -> everything.v1.Everything.Inner
+	9,  // 16: everything.v1.Everything.Inner.inners:type_name -> everything.v1.Everything.Inner
+	2,  // 17: everything.v1.Talk.Echo:input_type -> everything.v1.Everything
+	3,  // 18: everything.v1.Talk.Count:input_type -> everything.v1.Inner
+	3,  // 19: everything.v1.Talk.Fail:input_type -> everything.v1.Inner
+	3,  // 20: everything.v1.Talk.Upload:input_type -> everything.v1.Inner
+	2,  // 21: everything.v1.Talk.Echo:output_type -> everything.v1.Everything
+	3,  // 22: everything.v1.Talk.Count:output_type -> everything.v1.Inner
+	3,  // 23: everything.v1.Talk.Fail:output_type -> everything.v1.Inner
+	4,  // 24: everything.v1.Talk.Upload:output_type -> everything.v1.Nothing
+	21, // [21:25] is the sub-list for method output_type
+	17, // [17:21] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_everything_proto_init() }

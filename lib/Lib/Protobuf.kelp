@@ -550,11 +550,13 @@ instance Value<Record<label, fields>>[_Fields<fields>] {
       Record(fields = _Fields.fromFields(own, depth))
     })
   },
-  // A message in several parts is all of them, one after the other.
+  // A message in several parts has the fields of all of them. Each part must be
+  // whole on its own.
   fromFields(fields, format, depth) {
+    _checkDepth(depth)
     parts = _ofField(fields, format.number, WireBytes(Empty.empty()))
-    whole = Foldable.fold(parts, Empty.empty(), (bytes, wire) -> bytes ++ _bytesIn(wire))
-    Value.fromWire(WireBytes(whole), format.value, depth)
+    all = Monad.flatMap(parts, (part) -> _read(_bytesIn(part)))
+    Record(fields = _Fields.fromFields(all, depth + 1))
   }
 }
 

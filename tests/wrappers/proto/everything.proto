@@ -4,6 +4,7 @@ package everything.v1;
 
 option go_package = "example.org/wrappers/wire";
 
+import "other/shared.proto";
 import "shared.proto";
 
 // Every kind of field.
@@ -62,6 +63,9 @@ message Everything {
   oneof single {
     string only = 41;
   }
+
+  // From a file with the same name as another one.
+  other.Shared other = 42;
 
   // The message inside itself.
   Everything again = 1000;
