@@ -426,6 +426,9 @@ func (u *unifier) absorbError(t Type) {
 	}
 }
 
+// WithType returns the field with another type.
+func (f Field) WithType(t Type) Field { f.Type = t; return f }
+
 func findField(fs []Field, label string) (Field, bool) {
 	for _, f := range fs {
 		if f.Label == label {
@@ -937,7 +940,7 @@ func Zonk(t Type) Type {
 	case *Record:
 		out := make([]Field, len(t.Fields))
 		for i, f := range t.Fields {
-			out[i] = Field{Label: f.Label, Type: Zonk(f.Type)}
+			out[i] = f.WithType(Zonk(f.Type))
 		}
 		slices.SortStableFunc(out, func(a, b Field) int { return strings.Compare(a.Label, b.Label) })
 		return &Record{Fields: out}
@@ -1172,7 +1175,7 @@ func mapType(t Type, f func(Type) (Type, bool)) Type {
 	case *Record:
 		fs := make([]Field, len(t.Fields))
 		for i, fd := range t.Fields {
-			fs[i] = Field{Label: fd.Label, Type: mapType(fd.Type, f)}
+			fs[i] = fd.WithType(mapType(fd.Type, f))
 		}
 		return &Record{Fields: fs}
 	case *EffectRow:

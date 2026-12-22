@@ -20,15 +20,16 @@ and Kelp is not ready for real projects yet.
 | | Typed, unboxed Go output; incremental builds | Works |
 | | String interpolation, characters, all number types | Works |
 | | Guards, array patterns, alternatives | Works |
-| | Derived equality, ordering, printing, hashing | In progress |
+| | Derived equality, ordering, hashing, printing; `Each` | Works |
 | **Go** | Calling any package, errors as effects, callbacks | Works |
 | | Creating structs and interfaces, generics, pure Go calls, cgo | Works |
 | | Go channels and contexts | In progress |
 | **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
 | **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
 | | Prelude, arrays, strings, characters, bytes, all number types | Works |
+| | Maps and sets, hashed and sorted | Works |
 | | Time, files, random numbers, process, property tests | Works |
-| | Maps and sets, JSON, logging | In progress |
+| | JSON, logging | In progress |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
 | | `doc`, `deps`, cached tests, wrapper libraries | Works |
 | | Property tests with shrinking and replay, `bench` | Works |
@@ -78,8 +79,8 @@ finished without other contributors.
 - **Fast feedback.** Modules compile separately against interfaces. On the
   example above, a rebuild after a one-line edit takes about 210 ms.
 - **Instances from structure.** Equality, ordering, printing, JSON and
-  database rows are derived automatically from a type's shape (designed, not
-  built yet).
+  database rows are derived automatically from a type's shape (the mechanism
+  works; the JSON and database libraries are next).
 - **Simple concurrency.** Tasks in scopes, immutable data, one atomic state
   cell and channels. No locks, no data races, cancellation without writing it
   (being built).

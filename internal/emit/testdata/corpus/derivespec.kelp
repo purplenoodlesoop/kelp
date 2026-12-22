@@ -1,0 +1,138 @@
+// The examples of SPEC.md section 8, "Derivation", with other names for the
+// classes that the prelude has.
+
+class Same<a> {
+  Bool same(a left, a right)
+}
+
+instance Same<Int> {
+  same(left, right) { left == right }
+}
+
+instance Same<Record<label, fields>>[Same<fields>] {
+  same(left, right) { Same.same(left.fields, right.fields) }
+}
+
+instance Same<Field<label, t, rest>>[Same<t>, Same<rest>] {
+  same(left, right) { Same.same(left.value, right.value) && Same.same(left.rest, right.rest) }
+}
+
+instance Same<NoFields> {
+  same(left, right) { True }
+}
+
+instance Same<Variants<label, cases>>[Same<cases>] {
+  same(left, right) { Same.same(left.cases, right.cases) }
+}
+
+instance Same<Case<label, fields, rest>>[Same<fields>, Same<rest>] {
+  same(left, right) {
+    match (left, right) {
+      (IsCase(x), IsCase(y)) -> Same.same(x, y),
+      (OtherCase(x), OtherCase(y)) -> Same.same(x, y),
+      else -> False
+    }
+  }
+}
+
+instance Same<NoCases> {
+  same(left, right) { True }
+}
+
+class Text<a> {
+  String text(a value)
+}
+
+instance Text<Int> {
+  text(value) { Show.show(value) }
+}
+
+instance Text<Record<label, fields>>[Known<label>, _TextFields<fields>] {
+  text(value) {
+    Label<label> label = Known.label()
+    label.name ++ "(" ++ _TextFields.all(value.fields, "") ++ ")"
+  }
+}
+
+class _TextFields<a> {
+  String all(a fields, String before)
+}
+
+instance _TextFields<Field<label, t, rest>>[Known<label>, Text<t>, _TextFields<rest>] {
+  all(fields, before) {
+    Label<label> label = Known.label()
+    name = if label.form == Named { label.name ++ " = " } else { "" }
+    before ++ name ++ Text.text(fields.value) ++ _TextFields.all(fields.rest, ", ")
+  }
+}
+
+instance _TextFields<NoFields> {
+  all(fields, before) { "" }
+}
+
+class ToJson<a> {
+  String toJson(a value)
+}
+
+instance ToJson<Float> {
+  toJson(value) { Show.show(value) }
+}
+
+instance ToJson<Record<label, fields>>[_ToFields<fields>] {
+  toJson(value) { "{" ++ _ToFields.all(value.fields, "") ++ "}" }
+}
+
+instance ToJson<Variants<label, cases>>[ToJson<cases>] {
+  toJson(value) { ToJson.toJson(value.cases) }
+}
+
+instance ToJson<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, ToJson<rest>] {
+  toJson(value) {
+    Label<label> label = Known.label()
+    name = Show.show(label.name)
+    match value {
+      IsCase(_) if label.form == Bare -> name,
+      IsCase(fields) -> "{" ++ name ++ ": {" ++ _ToFields.all(fields, "") ++ "}}",
+      OtherCase(rest) -> ToJson.toJson(rest)
+    }
+  }
+}
+
+instance ToJson<NoCases> {
+  toJson(value) { "" }
+}
+
+class _ToFields<a> {
+  String all(a fields, String before)
+}
+
+instance _ToFields<Field<label, t, rest>>[Known<label>, ToJson<t>, _ToFields<rest>] {
+  all(fields, before) {
+    Label<label> label = Known.label()
+    name = getOr(label.external, label.name)
+    before ++ Show.show(name) ++ ": " ++ ToJson.toJson(fields.value) ++ _ToFields.all(fields.rest, ", ")
+  }
+}
+
+instance _ToFields<NoFields> {
+  all(fields, before) { "" }
+}
+
+type Point(Int x, Int y)
+
+type Size(Float width, Float height as "h")
+
+type Shape = Circle(Float radius) | Rect(Size size) | Dot
+
+type Move = Go(Point) | Stay
+
+testExamples[Test]() {
+  Test.assert(Same.same(Go(Point(x = 1, y = 2)), Go(Point(x = 1, y = 2))))
+  Test.assert(!Same.same(Go(Point(x = 1, y = 2)), Stay))
+  Test.assertEqual("Point(x = 1, y = 2)", Text.text(Point(x = 1, y = 2)))
+  point = Point(x = 1, y = 2)
+  Test.assertEqual("(Point(x = 1, y = 2), Point(x = 1, y = 2))", Text.text((point, point)))
+  Test.assertEqual("{\"Circle\": {\"radius\": 1.0}}", ToJson.toJson(Circle(radius = 1.0)))
+  Test.assertEqual("\"Dot\"", ToJson.toJson(Dot))
+  Test.assertEqual("{\"width\": 1.0, \"h\": 2.0}", ToJson.toJson(Size(width = 1.0, height = 2.0)))
+}

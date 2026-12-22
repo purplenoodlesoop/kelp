@@ -1,0 +1,321 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 0,
+    "tests": [
+      {
+        "module": "Maps",
+        "test": "randomFewKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "randomManyKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "randomTextKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "randomCollidingKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "fromArrayLetsTheLastValueWin",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "lengthAndIsEmpty",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "missingKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "updateAddsChangesAndRemoves",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "mapsAsValues",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "mapsBehindAClass",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "equalityAndHashes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "showsItsEntries",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "versionsOfOneMap",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "emptiedAndFilledAgain",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "joiningLargeAndSmall",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "theOrderIsThatOfInsertion",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Maps",
+        "test": "groupByKeepsBothOrders",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sets",
+        "test": "randomFewItems",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sets",
+        "test": "randomManyItems",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sets",
+        "test": "randomCollidingItems",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sets",
+        "test": "edges",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sets",
+        "test": "comparingSets",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sets",
+        "test": "asAContainer",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sets",
+        "test": "equalityHashesAndText",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Sets",
+        "test": "theOrderIsThatOfInsertion",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "randomFewKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "randomManyKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "randomTextKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "randomCollidingKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "fromArrayLetsTheLastValueWin",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "lengthAndIsEmpty",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "missingKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "updateAddsChangesAndRemoves",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "mapsAsValues",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "mapsBehindAClass",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "equalityAndHashes",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "showsItsEntries",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "versionsOfOneMap",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "emptiedAndFilledAgain",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "joiningLargeAndSmall",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "theOrderIsThatOfTheKeys",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "firstAndLast",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "sliceLeavesOutItsEnd",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedMaps",
+        "test": "nanIsAKeyLikeAnyOther",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedSets",
+        "test": "randomFewItems",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedSets",
+        "test": "randomManyItems",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedSets",
+        "test": "randomCollidingItems",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedSets",
+        "test": "edges",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedSets",
+        "test": "comparingSets",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedSets",
+        "test": "asAContainer",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedSets",
+        "test": "equalityHashesAndText",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "SortedSets",
+        "test": "orderedFunctions",
+        "pure": true,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

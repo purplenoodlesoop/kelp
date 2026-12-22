@@ -220,6 +220,30 @@ type Construct struct {
 	TypeArgs []types.Type
 }
 
+// CaseView builds the view of a type with several variants from one variant:
+// Variants(OtherCase(...OtherCase(IsCase(Fields)))) with Index times
+// OtherCase. It and CaseSwitch occur in the functions of Derived only, whose
+// size would otherwise grow with the square of the number of variants.
+type CaseView struct {
+	Info
+	Index  int
+	Fields Expr
+}
+
+// CaseSwitch takes such a view apart: the arm of its variant, with Var bound
+// to the view of the variant's fields. There is an arm for every variant.
+type CaseSwitch struct {
+	Info
+	View Expr
+	Arms []*CaseArm
+}
+
+// CaseArm is one variant of a CaseSwitch.
+type CaseArm struct {
+	Var  *Var
+	Body Expr
+}
+
 // Lambda is an anonymous function of arity len(Params).
 type Lambda struct {
 	Info
@@ -389,29 +413,31 @@ type Abort struct {
 	Value  Expr
 }
 
-func (*Lit) exprNode()       {}
-func (*Local) exprNode()     {}
-func (*Global) exprNode()    {}
-func (*DictApp) exprNode()   {}
-func (*Method) exprNode()    {}
-func (*Call) exprNode()      {}
-func (*Perform) exprNode()   {}
-func (*GoCall) exprNode()    {}
-func (*GoRead) exprNode()    {}
-func (*GoBuild) exprNode()   {}
-func (*Construct) exprNode() {}
-func (*Lambda) exprNode()    {}
-func (*Block) exprNode()     {}
-func (*If) exprNode()        {}
-func (*Match) exprNode()     {}
-func (*BoolOp) exprNode()    {}
-func (*Tuple) exprNode()     {}
-func (*Array) exprNode()     {}
-func (*Record) exprNode()    {}
-func (*Select) exprNode()    {}
-func (*Update) exprNode()    {}
-func (*Handle) exprNode()    {}
-func (*Abort) exprNode()     {}
+func (*Lit) exprNode()        {}
+func (*Local) exprNode()      {}
+func (*Global) exprNode()     {}
+func (*DictApp) exprNode()    {}
+func (*Method) exprNode()     {}
+func (*Call) exprNode()       {}
+func (*Perform) exprNode()    {}
+func (*GoCall) exprNode()     {}
+func (*GoRead) exprNode()     {}
+func (*GoBuild) exprNode()    {}
+func (*Construct) exprNode()  {}
+func (*Lambda) exprNode()     {}
+func (*Block) exprNode()      {}
+func (*If) exprNode()         {}
+func (*Match) exprNode()      {}
+func (*BoolOp) exprNode()     {}
+func (*Tuple) exprNode()      {}
+func (*Array) exprNode()      {}
+func (*Record) exprNode()     {}
+func (*Select) exprNode()     {}
+func (*Update) exprNode()     {}
+func (*Handle) exprNode()     {}
+func (*Abort) exprNode()      {}
+func (*CaseView) exprNode()   {}
+func (*CaseSwitch) exprNode() {}
 
 // ---------------------------------------------------------------------------
 // Block steps
@@ -480,6 +506,15 @@ type DictSuper struct {
 	Index int
 }
 
+// DictKnown is the dictionary of the class Known for a label: its only
+// method returns Label, an expression without variables.
+type DictKnown struct {
+	// Type is the label.
+	Type  types.Type
+	Label Expr
+}
+
+func (*DictKnown) dictNode() {}
 func (*DictRef) dictNode()   {}
 func (*DictInst) dictNode()  {}
 func (*DictSuper) dictNode() {}
