@@ -40,12 +40,10 @@ type HttpError =
 
 /// A response with JSON in it.
 Response json[ToJson<a>](Int status, a value) {
-  Response(
-    status,
-    headers = Map.fromArray([("content-type", "application/json")]),
-    body = Bytes.fromString(Json.encode(value))
-  )
+  Response(status, headers = _jsonHeaders, body = Bytes.fromString(Json.encode(value)))
 }
+
+Map<String, String> _jsonHeaders = Map.fromArray([("content-type", "application/json")])
 
 /// A response with nothing in it, such as 204.
 Response empty(Int status) {
@@ -245,9 +243,7 @@ Go.Ptr<GoHttp.ServeMux> _mux[Go, r](
     mux.HandleFunc("${_nameOf(route.method)} ${route.path}", (writer, request) -> using(
       () -> inProgress.Add(1),
       (_) -> inProgress.Done(),
-      (_) -> Task.withContext(request.Context(), () ->
-        _write(writer, _responseTo(limits, route, names, writer, request))
-      )
+      (_) -> _write(writer, _responseTo(limits, route, names, writer, request))
     ))
   })
   mux

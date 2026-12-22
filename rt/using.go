@@ -32,11 +32,11 @@ func cleanup(ctx *Ctx, release func(*Ctx) struct{}) any {
 		_, failed := attempt(func() struct{} { return release(ctx) })
 		return failed
 	}
-	base := context.Background()
+	s := begin()
 	if a := ctx.async(); a != nil {
-		base = context.WithoutCancel(a.ctx)
+		s.outer = context.WithoutCancel(a.ctx)
 	}
-	_, failed := attempt(func() struct{} { return run(open(base), ctx, release) })
+	_, failed := attempt(func() struct{} { return run(s, ctx, release) })
 	return failed
 }
 

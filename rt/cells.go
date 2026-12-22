@@ -453,7 +453,7 @@ func N_Std_Map__distinct[K any](keys []K, hash func(K) int64, same func(K, K) bo
 	}
 	slots := make([]int64, minSlots)
 	numbers := make([]int64, len(keys))
-	found := []ends{}
+	found := make([]ends, 0, len(keys))
 	for at, key := range keys {
 		h := hash(key)
 		mask := len(slots) - 1

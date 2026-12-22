@@ -3,8 +3,10 @@ package rt
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync/atomic"
 	"time"
+	"unsafe"
 )
 
 // Natives of Std.Task (std/Std/Task.kelp).
@@ -54,7 +56,7 @@ func N_Std_Task_await[A any](a *H_Async, task Task[A]) A {
 	default:
 		select {
 		case <-t.done:
-		case <-a.done:
+		case <-a.done():
 			select {
 			case <-t.done:
 			default:
@@ -158,7 +160,7 @@ func N_Std_Task__timeout[D, A, B any](a *H_Async, ctx *Ctx, duration D, action f
 	defer timer.Stop()
 	r, failed := attempt(func() A { return run(s, ctx, action) })
 	if failed == nil {
-		if context.Cause(s.async.ctx) == error(over) {
+		if s.over.Load() && s.cause == error(over) {
 			// The time was up before the action had ended, though it did not
 			// notice.
 			return none()
@@ -178,7 +180,7 @@ func N_Std_Task__sleep[D any](a *H_Async, duration D) struct{} {
 		defer timer.Stop()
 		select {
 		case <-timer.C:
-		case <-a.done:
+		case <-a.done():
 			panic(a.cancelled())
 		}
 	}
@@ -187,7 +189,14 @@ func N_Std_Task__sleep[D any](a *H_Async, duration D) struct{} {
 
 // durationOf reads a Std.Time.Duration, whose Go type the runtime cannot
 // name: a type with one field, the nanoseconds.
-func durationOf(d any) time.Duration {
+func durationOf[D any](d D) time.Duration {
+	if t := reflect.TypeFor[D](); t.Kind() == reflect.Struct && t.NumField() == 1 && t.Field(0).Type.Kind() == reflect.Int64 {
+		return *(*time.Duration)(unsafe.Pointer(&d))
+	}
+	return boxedDuration(d)
+}
+
+func boxedDuration(d any) time.Duration {
 	if v, ok := d.(interface {
 		KelpVariant() (string, []string, []any)
 	}); ok {
@@ -217,24 +226,11 @@ func N_Std_Task_withContext[A any](a *H_Async, ctx *Ctx, context context.Context
 	return run(openJoined(context, a.ctx), ctx, action)
 }
 
-// joined is a Go context that also has the values of the scope around it.
-type joined struct {
-	context.Context
-	outer context.Context
-}
-
-func (j joined) Value(key any) any {
-	if v := j.Context.Value(key); v != nil {
-		return v
-	}
-	return j.outer.Value(key)
-}
-
-// openJoined starts a scope that is cancelled with either context.
-func openJoined(inner, outer context.Context) *scope {
-	s := open(joined{inner, outer})
-	cancel := s.cancel
-	stop := context.AfterFunc(outer, func() { cancel(context.Cause(outer)) })
-	s.cancel = func(cause error) { stop(); cancel(cause) }
+// openJoined starts a scope that is cancelled with either context and has the
+// values of both.
+func openJoined(inner context.Context, outer *life) *scope {
+	s := open(outer)
+	s.also = inner
+	s.follow(inner)
 	return s
 }

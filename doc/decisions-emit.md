@@ -38,7 +38,7 @@ ones there are so far.
 
 ## Concurrency
 
-- `*rt.H_Async` holds two things: the scope that new tasks go to, and the cancellation of the code that has it. A task is a goroutine that belongs to a scope (`rt/scope.go`), and every scope is a Go context derived from the one around it. Cancellation, an abort, a failed assertion and a crash are panics; a scope keeps the first one of its tasks, waits, and raises it again where the scope was opened.
+- `*rt.H_Async` holds two things: the scope that new tasks go to, and the cancellation of the code that has it. A task is a goroutine that belongs to a scope (`rt/scope.go`), and every scope is a Go context (`rt/life.go`), its own and not one of the package `context`: it is linked into the scope around it, so that opening one is a single allocation, it has a channel only once somebody waits for its end, and a check for cancellation reads one word. Go's own contexts work below and above it. Cancellation, an abort, a failed assertion and a crash are panics; a scope keeps the first one of its tasks, waits, and raises it again where the scope was opened.
 - A handler that is used by another goroutine, or in another scope, is rebound first: a copy checks, before each operation, for the cancellation of its user and whether its match has finished, and its arms run over outer handlers that are rebound in turn. So a time limit reaches a Go call in the arm of a handler installed outside it, and a release performs its operations uncancelled, although neither the arm nor the operation says so. "Handlers that cross", below, says when that happens.
 - The arms of a handler refer to outer handlers through parameters of a small function that makes the handler, which is how it can be made again.
 - All of this is behind `rt.Tasks`, which is set when `main` or a test requires `Async` or a module passes Go a function that performs effects. In other programs a handler has one unused field.
@@ -75,6 +75,14 @@ Why it is right:
 - **Successors.** Neighbouring crossings become one, and handlers of `Async` that a scope hides are left out, so a task that starts its successor does not pass on more each time.
 
 A handler that is looked up in many short scopes is still copied in each. A copy is made for the operations of one effect, so its cost depends on what the code uses and not on what is installed around it.
+
+Measured with `examples/uptime` (`tests/load`), requests over HTTP on an M-series Mac, allocations and processor time of the server for each, against the same service in plain Go:
+
+| | Development, before | now | Release, before | now | Go |
+|---|---|---|---|---|---|
+| `/health` | 953, 126 us | 86, 43 us | 452, 81 us | 63, 40 us | 34, 32 us |
+| `DELETE`, through the owner task | 1005, 156 us | 145, 60 us | 477, 98 us | 101, 53 us | 37, 35 us |
+| `/sites`, 25 kB | 1104, 578 us | 226, 350 us | 988, 608 us | 202, 365 us | 636, 272 us |
 
 ## Tail calls
 

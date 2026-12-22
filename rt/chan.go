@@ -51,7 +51,7 @@ func N_Std_Chan__send[A any](a *H_Async, c chan<- A, value A) bool {
 		i, _, sent := selectCases(a, []reflect.SelectCase{sendCase(asChan(word(c), t), value)})
 		return i == 0 && sent
 	}
-	sent, cancelled := send(c, value, a.done)
+	sent, cancelled := send(c, value, a.done())
 	if cancelled {
 		panic(a.cancelled())
 	}
@@ -108,7 +108,7 @@ func N_Std_Chan__receive[A, B any](a *H_Async, c <-chan A, some func(A) B, none 
 		default:
 			select {
 			case v, ok = <-c:
-			case <-a.done:
+			case <-a.done():
 				panic(a.cancelled())
 			}
 		}
@@ -211,7 +211,7 @@ func N_Std_Chan_select[B any](a *H_Async, cases []Case[B]) B {
 func selectCases(a *H_Async, cases []reflect.SelectCase) (i int, v reflect.Value, ok bool) {
 	n := len(cases)
 	all := append(make([]reflect.SelectCase, 0, n+1), cases...)
-	all = append(all, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(a.done)})
+	all = append(all, reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(a.done())})
 	for i, c := range cases {
 		if c.Dir != reflect.SelectSend {
 			continue
