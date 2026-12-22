@@ -38,8 +38,9 @@ type emitter struct {
 	frames map[int]*frame // by Handle.ID
 	lifted map[*core.Var]*lifted
 
-	hoisted map[string]string // code -> the variable that holds its value
-	extra   []string          // declarations of those variables
+	hoisted   map[string]string // code -> the variable that holds its value
+	extra     []string          // declarations of those variables
+	viewFuncs map[viewKey]string
 }
 
 func newEmitter(m *core.Module, opt Options) *emitter {
@@ -50,7 +51,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		classes: map[types.QName]*types.ClassInfo{}, layouts: map[types.QName]*layout{},
 		byKey: map[string]*fundef{}, insts: map[types.InstanceID]*core.Instance{}, instErased: map[types.InstanceID][]bool{},
 		natives: map[types.QName]bool{},
-		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{}, hoisted: map[string]string{},
+		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, lifted: map[*core.Var]*lifted{}, hoisted: map[string]string{}, viewFuncs: map[viewKey]string{},
 	}
 	for _, d := range m.Defs {
 		if d.Native {

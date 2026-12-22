@@ -764,33 +764,40 @@ instance Ord<NoCases> {
   compare(left, right) { Equal }
 }
 
+// The hash of one part is the seed of the next, and a type with several
+// variants starts from the number of the variant.
+
 instance Hash<Record<label, fields>>[Hash<fields>] {
-  hash(value) { Hash.hash(value.fields) }
+  hash(value, seed) { Hash.hash(value.fields, seed) }
 }
 
 instance Hash<Field<label, t, rest>>[Hash<t>, Hash<rest>] {
-  hash(value) { _hashNext(Hash.hash(value.value), Hash.hash(value.rest)) }
+  hash(value, seed) { Hash.hash(value.rest, Hash.hash(value.value, seed)) }
 }
 
 instance Hash<NoFields> {
-  hash(value) { 1 }
+  hash(value, seed) { seed }
 }
 
-instance Hash<Variants<label, cases>>[Hash<cases>] {
-  hash(value) { Hash.hash(value.cases) }
+instance Hash<Variants<label, cases>>[_HashCases<cases>] {
+  hash(value, seed) { _HashCases.hashCase(value.cases, 0, seed) }
 }
 
-instance Hash<Case<label, fields, rest>>[Hash<fields>, Hash<rest>] {
-  hash(value) {
+class _HashCases<a>[Eq<a>] {
+  Int hashCase(a value, Int number, Int seed)
+}
+
+instance _HashCases<Case<label, fields, rest>>[Hash<fields>, _HashCases<rest>] {
+  hashCase(value, number, seed) {
     match value {
-      IsCase(fields) -> _hashNext(1, Hash.hash(fields)),
-      OtherCase(rest) -> _hashNext(2, Hash.hash(rest))
+      IsCase(fields) -> Hash.hash(fields, _intHash(number, seed)),
+      OtherCase(rest) -> _HashCases.hashCase(rest, number + 1, seed)
     }
   }
 }
 
-instance Hash<NoCases> {
-  hash(value) { 0 }
+instance _HashCases<NoCases> {
+  hashCase(value, number, seed) { seed }
 }
 
 instance Show<Record<label, fields>>[Known<label>, _ShowFields<fields>] {

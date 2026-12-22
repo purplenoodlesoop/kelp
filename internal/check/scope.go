@@ -76,6 +76,8 @@ type checker struct {
 	// group being derived (derive.go).
 	derived      map[string]*derivedInst
 	derivedInsts []*core.Instance
+	shapes       map[string]*viewShape          // by head
+	finished     map[*core.Lambda]*core.Derived // view functions, by the unfinished one
 	deriving     *derivation
 
 	// neverIn caches mentionsNever by type constructor.
@@ -231,6 +233,8 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		replaced:  map[core.Expr]core.Expr{},
 		recVars:   map[*core.Var]bool{},
 		derived:   map[string]*derivedInst{},
+		shapes:    map[string]*viewShape{},
+		finished:  map[*core.Lambda]*core.Derived{},
 		neverIn:   map[types.QName]bool{},
 	}
 	c.supply.Bound = func(sub, sup *types.EffectRow, expected, actual types.Type) {

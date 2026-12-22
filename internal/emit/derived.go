@@ -23,23 +23,22 @@ func (e *emitter) derived(id types.InstanceID) *core.Instance {
 	return nil
 }
 
-// fillDerived returns the statements before the ones that fill the
-// dictionary d of a derived instance, and those.
+// fillDerived returns the statements that fill the dictionary d of a derived
+// instance, and the declaration of a variable they use.
 func (e *emitter) fillDerived(in *core.Instance, d string, env *tenv) (cell string, fill []string) {
 	v := in.Derived
 	class := e.classOf(in.Info.ID.Class)
-	f := &tfn{e: e, env: env, eff: &effEnv{ctx: "nil"}, span: in.Span, stmt: in.Span, self: in, selfDict: d}
+	f := &tfn{e: e, env: env, eff: &effEnv{ctx: "nil"}, self: in, selfDict: d}
 	for i, s := range in.Supers {
 		fill = append(fill, d+".S"+itoa(i)+" = "+f.dict(s))
 	}
 	t := e.dictType(env, types.Constraint{Class: class.Name, Type: in.Info.Type})
 	own, seen := e.gt(env, in.Info.Type), e.gt(env, v.View)
-	conv := func(x *core.Lambda) string { return f.lambda(x, e.norm(f.view(x)), nil) }
 	c, get := e.temp(), e.temp()
 	cell = "var " + c + " " + e.rt("Lazy") + "[" + t + "]"
 	fill = append(fill, get+" := func() "+t+" {\nreturn "+c+".Get(func() "+t+" {\nreturn "+
 		e.qual(class.Name.Module)+core.DictConvIdent(class.Name.Name)+typeArgList([]string{seen, own})+
-		"("+f.dict(v.Dict)+", "+conv(v.From)+", "+conv(v.To)+")\n})\n}")
+		"("+f.dict(v.Dict)+", "+e.viewFunc(in, v.From)+", "+e.viewFunc(in, v.To)+")\n})\n}")
 	outer := newEnv(nil)
 	outer.vars[class.Param] = binding{goType: own}
 	for i, mi := range class.Methods {
@@ -53,6 +52,29 @@ func (e *emitter) fillDerived(in *core.Instance, d string, env *tenv) (cell stri
 			" { return "+get+"().M"+itoa(i)+"("+strings.Join(names, ", ")+") }")
 	}
 	return cell, fill
+}
+
+// viewFunc returns the function between a type and its view, declared once
+// for all classes derived for the type.
+func (e *emitter) viewFunc(in *core.Instance, x *core.Lambda) string {
+	env := newEnv(nil)
+	tps := env.bind(in.Info.Vars, e.instErased[in.Info.ID])
+	key := viewKey{x, strings.Join(tps, ",")}
+	name := e.viewFuncs[key]
+	if name == "" {
+		name = e.temp()
+		e.viewFuncs[key] = name
+		f := &tfn{e: e, env: env, eff: &effEnv{ctx: "nil"}, self: in}
+		code := f.lambda(x, e.norm(f.view(x)), nil)
+		e.extra = append(e.extra, "func "+name+typeParamDecl(tps)+strings.TrimPrefix(code, "func"))
+	}
+	return name + typeArgList(tps)
+}
+
+type viewKey struct {
+	fn *core.Lambda
+	// params are the type parameters: an erased variable has none.
+	params string
 }
 
 // isSelf reports whether d is the dictionary that f is filling: the
@@ -118,4 +140,18 @@ func (e *emitter) known(d *core.DictKnown) string {
 	t := e.dictType(f.env, types.Constraint{Class: types.KnownClass, Type: d.Type})
 	code := "&" + t[1:] + "{M0: func() " + e.gt(f.env, core.TypeOf(d.Label)) + " {\n" + b.String() + "\n}}"
 	return e.hoist(code, func(name string) string { return "var " + name + " = " + code })
+}
+
+// constant reports whether x is built from constructors alone.
+func constant(x core.Expr) bool {
+	c, ok := x.(*core.Construct)
+	if !ok {
+		return false
+	}
+	for _, a := range c.Args {
+		if !constant(a) {
+			return false
+		}
+	}
+	return true
 }

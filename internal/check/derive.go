@@ -64,6 +64,8 @@ type viewShape struct {
 	label    types.Label
 	variants bool
 	data     *types.DataInfo
+	view     types.Type
+	to, from *core.Lambda // built once, for every class (viewFuncs)
 }
 
 // viewProduct is the fields of a product or of one variant.
@@ -265,7 +267,14 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 	if !shape.variants && !records {
 		return nil, fmt.Sprintf("%s is derived for types with several variants only", c.qualify(class))
 	}
-	key := class.String() + "@" + shape.head.String()
+	head := shape.head.String()
+	if known := c.shapes[head]; known != nil {
+		shape = known
+	} else {
+		c.shapes[head] = shape
+		shape.view = c.viewType(shape)
+	}
+	key := class.String() + "@" + head
 	if d := c.derived[key]; d != nil {
 		return d, ""
 	}
@@ -280,8 +289,7 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 	c.deriving.members = append(c.deriving.members, key)
 
 	in := &solver{c: c, span: s.span, into: d}
-	view := c.viewType(shape)
-	k := types.Constraint{Class: class, Type: view}
+	k := types.Constraint{Class: class, Type: shape.view}
 	where := "the type " + s.c.show(t)[0]
 	if shape.data != nil {
 		where = shape.data.Name.Name
@@ -296,13 +304,16 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 		d.core.Supers = append(d.core.Supers, in.entail(sk, sk, 0))
 	}
 	d.fail = in.why
-	d.core.Derived = &core.Derived{View: view, Dict: dict}
+	d.core.Derived = &core.Derived{View: shape.view, Dict: dict}
 	if first {
 		c.deriving.settle(d)
 		c.deriving = nil
 	}
 	if d.fail == nil {
-		d.core.Derived.To, d.core.Derived.From = c.viewFuncs(shape, view, s.span)
+		if shape.to == nil {
+			shape.to, shape.from = c.viewFuncs(shape, shape.view, s.span)
+		}
+		d.core.Derived.To, d.core.Derived.From = shape.to, shape.from
 	}
 	return d, ""
 }

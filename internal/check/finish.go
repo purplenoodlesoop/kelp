@@ -257,7 +257,12 @@ func (c *checker) finishDerived(in *core.Instance) {
 	v := in.Derived
 	v.View = c.finalType(v.View)
 	c.finishDict(v.Dict)
-	v.To, v.From = c.finishExpr(v.To).(*core.Lambda), c.finishExpr(v.From).(*core.Lambda)
+	// The functions are shared by the instances of a type.
+	if done := c.finished[v.To]; done == nil {
+		c.finished[v.To] = &core.Derived{To: c.finishExpr(v.To).(*core.Lambda), From: c.finishExpr(v.From).(*core.Lambda)}
+	}
+	fs := c.finished[v.To]
+	v.To, v.From = fs.To, fs.From
 }
 
 func (c *checker) finishPattern(p core.Pattern) {

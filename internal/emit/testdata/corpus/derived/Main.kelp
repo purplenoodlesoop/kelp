@@ -131,13 +131,18 @@ testOrder[Test]() {
 }
 
 testHash[Test]() {
-  Test.assertEqual(Hash.hash(ann), Hash.hash(ann))
-  Test.assert(Hash.hash(Red) != Hash.hash(Blue))
-  Test.assert(Hash.hash(("a", Red, True)) != Hash.hash(("a", Red, False)))
+  Test.assertEqual(Hash.hash(ann, 0), Hash.hash(ann, 0))
+  Test.assert(Hash.hash(ann, 0) != Hash.hash(ann, 1))
+  Test.assert(Hash.hash(Red, 0) != Hash.hash(Blue, 0))
+  Test.assertEqual(Hash.hash(2, Hash.hash("a", 7)), Hash.hash((x = "a", y = 2), 7))
+  Test.assertEqual(Hash.hash((1, 2), 7), Hash.hash(Point(x = 1, y = 2), 7))
+  Test.assertEqual(Hash.hash(Some(3), 7), Hash.hash(Maybe(3), 7))
 }
+
+type Perhaps = Nothing | Maybe(Int)
 
 testManyFields[Test]() {
   Test.assert(many(1) == many(1))
   Test.assert(many(1) < many(2))
-  Test.assert(Hash.hash(many(1)) != Hash.hash(many(2)))
+  Test.assert(Hash.hash(many(1), 0) != Hash.hash(many(2), 0))
 }
