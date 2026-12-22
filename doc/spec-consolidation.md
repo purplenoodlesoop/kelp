@@ -612,3 +612,10 @@ parentheses; effect operations have no requirements; an empty import list is an
 error, and a re-export may list functions but not rename the module; the full
 layout rule of multi-line strings; variants that fit on one line are joined,
 so the `Shape` sample in section 4 has a third variant.
+
+## Six more gaps from the parser and the checker, 2026-12-22
+
+Ruled on by the owner, each as recommended: `[...]` alone is an error; an
+exponent has no leading zero; every way through an arm that must `abort` is
+written as `abort`; a constructor with named fields cannot follow `|>`; a case
+that needs a value of `Never` needs no arm; external names may not collide.
