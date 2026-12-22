@@ -54,6 +54,20 @@
         "test": "last",
         "pure": false,
         "status": "pass"
+      },
+      {
+        "module": "Waits",
+        "test": "waits",
+        "pure": false,
+        "status": "fail",
+        "line": 7,
+        "message": "timed out after 3s"
+      },
+      {
+        "module": "Waits",
+        "test": "afterWaiting",
+        "pure": false,
+        "status": "pass"
       }
     ],
     "diagnostics": []
