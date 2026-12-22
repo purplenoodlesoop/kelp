@@ -1,0 +1,31 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "tests": [
+      {
+        "module": "Crash",
+        "test": "before",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Crash",
+        "test": "divides",
+        "pure": true,
+        "status": "fail",
+        "line": 13,
+        "message": "Crash.kelp:14: integer divide by zero"
+      }
+    ],
+    "diagnostics": [
+      {
+        "code": "E0008",
+        "file": "Crash.kelp",
+        "line": 0,
+        "col": 0,
+        "message": "the test binary exited with status 2 without reporting 1 test(s): Crash \"overflows\""
+      }
+    ]
+  }
+}

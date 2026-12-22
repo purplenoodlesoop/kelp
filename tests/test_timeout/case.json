@@ -1,0 +1,61 @@
+{
+  "command": "test",
+  "flags": [
+    "--timeout",
+    "300ms"
+  ],
+  "want": {
+    "exit": 1,
+    "tests": [
+      {
+        "module": "Slow",
+        "test": "quick",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Slow",
+        "test": "pureHangs",
+        "pure": true,
+        "status": "fail",
+        "line": 9,
+        "message": "timed out after 300ms"
+      },
+      {
+        "module": "Slow",
+        "test": "afterPure",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Slow",
+        "test": "effectHangs",
+        "pure": false,
+        "status": "fail",
+        "line": 17,
+        "message": "timed out after 300ms"
+      },
+      {
+        "module": "Slow",
+        "test": "afterEffect",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Slow",
+        "test": "secondHang",
+        "pure": false,
+        "status": "fail",
+        "line": 25,
+        "message": "timed out after 300ms"
+      },
+      {
+        "module": "Slow",
+        "test": "last",
+        "pure": false,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

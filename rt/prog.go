@@ -254,11 +254,16 @@ type TestResult struct {
 	Span    Span   `json:"span"`
 }
 
-// RunTests runs the tests in order, each isolated with recover and given
-// TestHandler, printing one JSON TestResult per test on stdout. It exits
-// with status 1 if any test failed. projectFromGen is as in Main.
+// RunTests runs tests, each isolated with recover and given TestHandler, as
+// the test plan says (testrun.go); without one it runs them all in order,
+// printing one JSON TestResult per test on stdout. It exits with status 1 if
+// any test failed. projectFromGen is as in Main.
 func RunTests(projectFromGen string, groups ...[]Test) {
 	setProject(projectFromGen)
+	if plan := os.Getenv(planEnv); plan != "" {
+		os.Unsetenv(planEnv)
+		os.Exit(runPlan(plan, groups))
+	}
 	if !runTests(os.Stdout, groups) {
 		os.Exit(1)
 	}

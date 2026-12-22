@@ -33,6 +33,7 @@ import (
 	"context"
 	"io"
 	"io/fs"
+	"time"
 
 	"kelp/internal/diag"
 )
@@ -60,6 +61,12 @@ type Options struct {
 	Timings bool
 	// NoCache ignores the incremental cache (it is still rewritten).
 	NoCache bool
+	// Filter selects the tests whose "Module.name" contains it; empty
+	// selects all.
+	Filter string
+	// Timeout is the longest one test may take: 0 is DefaultTimeout, a
+	// negative value no limit.
+	Timeout time.Duration
 	// Stdin, Stdout and Stderr are the standard streams. Diagnostics go to
 	// Stdout with --json and to Stderr otherwise; a program started by Run
 	// is connected to all three.
@@ -156,8 +163,12 @@ type TestResult struct {
 	Cached bool `json:"cached,omitempty"`
 }
 
+// DefaultTimeout is the timeout of a test when none is given.
+const DefaultTimeout = 30 * time.Second
+
 // Test checks the modules named by paths, compiles their tests and runs
-// them, returning one result per test in module then source order.
+// the selected ones, returning one result per test in module then source
+// order. A pure test whose result is cached is not run again.
 func Test(ctx context.Context, opt *Options, paths []string) ([]TestResult, []diag.Diagnostic, error) {
 	s, err := newSession(ctx, opt, modeTest)
 	if err != nil {
@@ -165,10 +176,7 @@ func Test(ctx context.Context, opt *Options, paths []string) ([]TestResult, []di
 	}
 	var results []TestResult
 	if err = s.compile(paths); err == nil && s.ok() && len(s.testModules()) > 0 {
-		bin := s.binPath("test")
-		if err = s.goBuild(testDir, bin); err == nil && s.ok() {
-			results, err = s.runTests(bin)
-		}
+		results, err = s.test()
 	}
 	return results, s.finish(), err
 }

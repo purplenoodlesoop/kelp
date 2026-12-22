@@ -340,7 +340,13 @@ func run(t *testing.T, proj string, lib fs.FS, c *testCase, extra, checked []str
 				if r.Status != "pass" {
 					status = "FAIL"
 				}
-				if l := fmt.Sprintf("%s %s.%s", status, r.Module, r.Test); !strings.Contains(human.stdout, l) {
+				l := fmt.Sprintf("%s %s.%s", status, r.Module, r.Test)
+				// A result the first run already had from the cache, the
+				// second has too.
+				if r.Cached {
+					l += " (pure, cached)"
+				}
+				if !strings.Contains(human.stdout, l) {
 					t.Errorf("human test output lacks %q:\n%s", l, human.stdout)
 				}
 			}

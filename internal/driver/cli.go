@@ -27,7 +27,11 @@ Commands:
   check [--json] <file-or-dir>...    type-check modules and their imports
   build [-o binary] <Main.kelp>      emit Go and run "go build"
   run <Main.kelp> [-- args]          build and run a program
-  test [--json] <file-or-dir>...     run the test blocks of modules
+  test [--filter name] [--timeout d] <file-or-dir>...
+                                     run the tests of modules: those whose
+                                     Module.name contains --filter, each for
+                                     at most --timeout (default 30s, 0 none);
+                                     pure results are cached
   emit [--out dir] <Main.kelp>       emit Go without building
   fmt [--check] <file-or-dir>...     rewrite files in the canonical layout;
                                      --check only lists files that would change
@@ -125,7 +129,10 @@ func parseArgs(args []string, base Options) (*command, error) {
 		fs.StringVar(&c.output, "o", "", "")
 	case "fmt":
 		fs.BoolVar(&c.check, "check", false, "")
-	case "check", "test", "run", "emit", "doc":
+	case "test":
+		fs.StringVar(&c.opt.Filter, "filter", "", "")
+		fs.DurationVar(&c.opt.Timeout, "timeout", DefaultTimeout, "")
+	case "check", "run", "emit", "doc":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
 	}
@@ -171,6 +178,14 @@ func parseArgs(args []string, base Options) (*command, error) {
 		c.paths = append(c.paths, after...)
 		if len(c.paths) == 0 {
 			c.paths = []string{"."}
+		}
+	}
+	if c.name == "test" {
+		switch {
+		case c.opt.Timeout < 0:
+			return nil, &usageError{"test: --timeout cannot be negative"}
+		case c.opt.Timeout == 0:
+			c.opt.Timeout = -1 // no limit
 		}
 	}
 	if c.opt.Out != "" {
@@ -236,6 +251,9 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	}
 	if c.name == "test" {
 		writeResults(opt, results)
+		if opt.Filter != "" && len(results) == 0 && err == nil && !diag.HasErrors(ds) {
+			fmt.Fprintf(opt.Stderr, "kelp: no test matches %q\n", opt.Filter)
+		}
 	}
 	if opt.Timings {
 		writeTimings(opt.Stderr, stats)

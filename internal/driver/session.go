@@ -55,6 +55,9 @@ type session struct {
 	goEnv    []string
 	goKey    string
 
+	localOnce sync.Once
+	localKey  string
+
 	importerOnce sync.Once
 	importer     goimport.Importer
 
@@ -155,6 +158,12 @@ func (s *session) libFS() fs.FS {
 		panic(err) // the embedded tree always has lib/
 	}
 	return sub
+}
+
+// localGoKey is project.localGoHash, computed once.
+func (s *session) localGoKey() string {
+	s.localOnce.Do(func() { s.localKey = s.proj.localGoHash() })
+	return s.localKey
 }
 
 // resolve and parseImports implement graphSource.
@@ -419,7 +428,11 @@ func (s *session) interfaceOf(u *unit) {
 		// change its diagnostics, so it has its own cache entry.
 		src += "|entry"
 	}
-	u.key = moduleKey(s.compiler, u.module, src, deps, s.goKey)
+	goKey := s.goKey
+	if goKey != "" && slices.ContainsFunc(u.goPaths, s.proj.isLocalGo) {
+		goKey += s.localGoKey()
+	}
+	u.key = moduleKey(s.compiler, u.module, src, deps, goKey)
 	if !u.definiteMiss && u.rec != nil && u.rec.Key == u.key && (!s.emitting() || s.emitValid(u.rec)) {
 		if ifc, err := iface.Decode(bytes.NewReader(u.rec.Iface)); err == nil {
 			u.hit, u.ifaceOK, u.ifc, u.fingerprint = true, true, ifc, u.rec.Fingerprint
