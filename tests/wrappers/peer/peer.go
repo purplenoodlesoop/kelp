@@ -274,9 +274,46 @@ func Json(address string) (int, string, error) {
 	return code, string(body), err
 }
 
+// Headers sends a header of so many bytes over HTTP/1.1 or HTTP/2 and returns
+// the HTTP status.
+func Headers(address string, size int, http2 bool) (int, error) {
+	protocols := new(http.Protocols)
+	protocols.SetHTTP1(!http2)
+	protocols.SetUnencryptedHTTP2(http2)
+	transport := &http.Transport{Protocols: protocols}
+	defer transport.CloseIdleConnections()
+	request, err := http.NewRequest("GET", "http://"+address+"/none", nil)
+	if err != nil {
+		return 0, err
+	}
+	request.Header.Set("x-long", strings.Repeat("x", size))
+	response, err := (&http.Client{Transport: transport, Timeout: 20 * time.Second}).Do(request)
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+	return response.StatusCode, nil
+}
+
+// Redirect starts a server that sends every call to the address. It ends with
+// the process.
+func Redirect(address string) (uint16, error) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	server := &http.Server{Protocols: protocols, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://"+address+r.URL.Path, http.StatusTemporaryRedirect)
+	})}
+	go server.Serve(listener)
+	return uint16(listener.Addr().(*net.TCPAddr).Port), nil
+}
+
 // Hold opens so many connections and returns how many of them get an answer to
-// a request within half a second.
-func Hold(address string, count int) (int, error) {
+// a request. Those beyond the allowed ones wait for one half a second.
+func Hold(address string, count, allowed int) (int, error) {
 	answered := 0
 	for range count {
 		c, err := net.Dial("tcp", address)
@@ -287,7 +324,11 @@ func Hold(address string, count int) (int, error) {
 		if _, err := io.WriteString(c, "GET / HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
 			return 0, err
 		}
-		c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+		wait := 20 * time.Second
+		if answered == allowed {
+			wait = 500 * time.Millisecond
+		}
+		c.SetReadDeadline(time.Now().Add(wait))
 		if _, err := c.Read(make([]byte, 1)); err == nil {
 			answered++
 		}

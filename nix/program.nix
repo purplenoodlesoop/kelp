@@ -67,7 +67,8 @@ let
       "${value}"
     ]);
 
-  goStd = step "kelp-go-std" [ "go-std" ];
+  # Made with Go alone, so that it outlives a change of the compiler.
+  goStd = import ./go-std.nix { inherit pkgs; };
   runtime = step "kelp-runtime" [
     "runtime"
     "--std"
