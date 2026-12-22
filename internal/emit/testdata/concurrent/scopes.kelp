@@ -1,6 +1,6 @@
 // Scopes, tasks and how they end.
 
-import Std.Task
+import Std.Task (Task)
 import Std.Time
 import go "example.org/t/help" as Help
 
@@ -463,4 +463,19 @@ nothingIsLeft[Async, Go, Test]() {
     pause()
   })))
   Test.assert(Help.Settled(before))
+}
+
+// A task held by code that does not know the type of its result.
+effect Wait {
+  a wait(Task<a> task)
+}
+
+boxedTasks[Async, Test]() {
+  pair = match Task.scope(() -> {
+    a = Task.spawn(() -> (1, "x"))
+    Wait.wait(a)
+  }) {
+    Wait.wait(task) -> Task.await(task)
+  }
+  Test.assertEqual((1, "x"), pair)
 }

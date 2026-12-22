@@ -55,7 +55,10 @@ let
     checkPhase = ''
       runHook preCheck
       go vet ./...
-      go test ./...
+      # Concurrent programs run under Go's race detector too, which must work
+      # here instead of being skipped.
+      KELP_REQUIRE_RACE=1 go test ./...
+      CGO_ENABLED=1 go test -race ./rt
       runHook postCheck
     '';
     meta.mainProgram = "kelp";

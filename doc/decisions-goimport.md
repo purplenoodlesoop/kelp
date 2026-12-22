@@ -124,3 +124,10 @@ darwin/arm64, Go 1.27.4, warm GOCACHE, `go test ./internal/goimport -run TestPur
 | sort | 352 ms | 346 ms | 0.1 ms |
 | net/http | 873 ms | 971 ms | 0.5 ms |
 | all eight, one call | 926 ms | 980 ms | 0.9 ms |
+
+## Contexts, channels and callbacks
+
+- A leading `context.Context` parameter of a function, a method or a function value from Go is removed and sets `GoFunc.Context`; the call then has the effect `Async`. In a function that Go calls it stays, so that it can be passed on, and the scope of the call is tied to it. A context elsewhere in a signature is an ordinary value.
+- A trailing `error` result of a function that Go calls is removed as in a call: the Kelp function has `Fail<Go.Error>`, and its failure is the error Go gets.
+- Channels map to the three types of `Std.Chan` with their elements mapped as in a container (`chan int` is `Chan<Go.Int>`), and `struct{}` is `()`.
+- A nil channel is not checked: Go returns one on purpose, as the `Done` of a context that is never cancelled, and it never has a value.

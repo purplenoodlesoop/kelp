@@ -34,8 +34,7 @@ The compiler reports these as "part of the language but not built yet"
 - number types other than `Int`, `Int32` and `Float`;
 - `Lazy`, and derivation.
 
-Also missing: functions passed to Go may require only `Go`, and a Kelp
-function is rejected where Go wants a named function type
+Also missing: a Kelp function is rejected where Go wants a named function type
 (`filepath.WalkFunc`).
 
 ## Next, in step 2
@@ -49,9 +48,11 @@ function is rejected where Go wants a named function type
    remaining work (`kelp.facts`, purity for error results and copied slices,
    whole-program read-only variables, following function values, cache
    eviction).
-4. Concurrency. What the generated code needs for it: `State` with
-   compare-and-swap, a handler for `Async` that carries the scope, and `abort`
-   going through the task's scope.
+
+Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
+channels, `using`, and functions passed to Go that perform effects. Its
+programs run under Go's race detector. How it works is in
+`doc/decisions-emit.md`, "Concurrency".
 
 `doc/spec-consolidation.md` records how the specification came to be what it
 is, with before and after for each change.
