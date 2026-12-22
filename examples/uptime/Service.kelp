@@ -1,0 +1,140 @@
+/// The running service. One task owns the `Monitor`: it takes one event at a time, asks `step` what
+/// to do and does it, so what a reply promises is on disk before the reply goes out. As many
+/// workers as the limit allows check the sites, and only send what they found.
+
+import Lib.Http (Http, HttpError, Request)
+import Std.Array
+import Std.Chan (Chan)
+import Std.Log (Log)
+import Std.Task
+import Std.Time (Clock, Duration, Instant)
+import Monitor (Action, Event, Monitor)
+import Settings (Settings)
+import Site (Check, Outcome, Refusal, Report, Site)
+import Store (SiteStore)
+
+/// The sites, as the rest of the program sees them.
+effect Sites {
+  /// What is known now.
+  Array<Report> all(),
+  /// Changes something, and returns the site it was about.
+  Result<Refusal, Report> ask(Monitor.Request request)
+}
+
+/// A caller waits on a channel of its own for the answer.
+type Ticket = Chan<Result<Refusal, Report>>
+
+/// Watches the sites while the action runs. When the action ends or is cancelled, the workers stop
+/// first and the owner last, so that every request still gets its answer.
+a run[Async, SiteStore, Http, Clock, Log, r](
+  Settings settings,
+  a fn[Async, SiteStore, Http, Clock, Log, Sites, r]() action
+) {
+  monitor = Monitor.start(settings.checks, SiteStore.load(), Clock.now())
+  events = Chan.make(0)
+  // There is room for every check that may run, so the owner never waits for a worker.
+  checks = Chan.make(settings.checks)
+  (result, _) = runState(monitor, () -> Task.scope(() -> {
+    _ = Task.spawn(() -> toTheEnd(() -> own(monitor, events, checks)))
+    using(
+      () -> (),
+      (_) -> Chan.close(events),
+      (_) -> Task.scope(() -> {
+        Foldable.forEach(Array.range(0, settings.checks), (_) -> {
+          _ = Task.spawn(() -> work(settings.timeout, checks, events))
+          ()
+        })
+        using(
+          () -> (),
+          (_) -> Chan.close(checks),
+          (_) -> match action() {
+            Sites.all() -> Monitor.reports(State.get()),
+            Sites.ask(request) -> ask(events, request)
+          }
+        )
+      })
+    )
+  }))
+  result
+}
+
+// Runs the action to its end also when the program is being stopped: what releases something is
+// not cancelled.
+toTheEnd[Async, r](fn[r]() action) {
+  using(() -> (), (_) -> action(), (_) -> ())
+}
+
+// Ends when the events are closed.
+own[Async, SiteStore, Clock, Log, State<Monitor>](
+  Monitor monitor,
+  Chan<Event<Ticket>> events,
+  Chan<Site> checks
+) {
+  match next(events, Monitor.deadline(monitor)) {
+    None -> (),
+    Some(event) -> {
+      (changed, actions) = Monitor.step(monitor, Clock.now(), event)
+      State.update((_) -> changed)
+      Foldable.forEach(actions, (action) -> perform(checks, action))
+      own(changed, events, checks)
+    }
+  }
+}
+
+// The next event, `None` when there will be no more.
+Option<Event<Ticket>> next[Async, Clock](Chan<Event<Ticket>> events, Option<Instant> deadline) {
+  event = Chan.onReceive(events, (event) -> event)
+  match deadline {
+    None -> Chan.select([event]),
+    Some(moment) -> {
+      left = Time.elapsed(Clock.now(), moment)
+      Chan.select([event, Chan.onTimeout(left, () -> Some(Monitor.Woke))])
+    }
+  }
+}
+
+perform[Async, SiteStore, Log](Chan<Site> checks, Action<Ticket> action) {
+  match action {
+    Monitor.Save(saved) -> SiteStore.save(saved),
+    Monitor.Reply(ticket, answer) -> {
+      _ = Chan.send(ticket, answer)
+      ()
+    },
+    Monitor.StartCheck(site) -> {
+      _ = Chan.send(checks, site)
+      ()
+    },
+    Monitor.Announce(Report(site, checks = found)) -> match Array.get(found, 0) {
+      Some(Check(outcome = Site.Up(status), ...)) ->
+        Log.info("up", [("url", site.url), ("status", "${status}")]),
+      Some(Check(outcome = Site.Down(reason), ...)) ->
+        Log.warning("down", [("url", site.url), ("reason", reason)]),
+      None -> ()
+    }
+  }
+}
+
+Result<Refusal, Report> ask[Async](Chan<Event<Ticket>> events, Monitor.Request request) {
+  ticket = Chan.make(1)
+  _ = Chan.send(events, Monitor.Asked(ticket, request))
+  getOr(Chan.receive(ticket), Err(Site.Stopping))
+}
+
+work[Async, Http, Clock](Duration timeout, Chan<Site> checks, Chan<Event<Ticket>> events) {
+  Chan.forEach(checks, (site) -> {
+    _ = Chan.send(events, Monitor.Checked(id = site.id, check = check(timeout, site.url)))
+    ()
+  })
+}
+
+Check check[Async, Http, Clock](Duration timeout, String url) {
+  at = Clock.now()
+  request = Request(method = Http.Get, url, headers = Empty.empty(), body = Empty.empty())
+  outcome = match Task.timeout(timeout, () -> try(() -> Http.fetch(request))) {
+    Some(Ok(response)) if response.status < 400 -> Site.Up(status = response.status),
+    Some(Ok(response)) -> Site.Down(reason = "status ${response.status}"),
+    Some(Err(error)) -> Site.Down(reason = Http.errorMessage(error)),
+    None -> Site.Down(reason = "no answer within ${timeout}")
+  }
+  Check(at, milliseconds = Time.toMilliseconds(Time.elapsed(at, Clock.now())), outcome)
+}

@@ -143,8 +143,7 @@ Int one = 1
 
 E0214, a name bound twice. Choose a new name.
 
-`the effect Test has no operation forAll`: add `import Std.Test`. A note that
-suggests `import Std.X` for a module of your own means `import X`.
+`the effect Test has no operation forAll`: add `import Std.Test`.
 
 ## Types
 

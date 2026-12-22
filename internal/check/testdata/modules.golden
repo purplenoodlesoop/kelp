@@ -73,6 +73,7 @@
   value notListed [] : Int fn()
   value unknownMember [] : Int fn[Repo.Users.Users]()
   value unknownModule [] : Int fn()
+  value unknownWrapper [] : String fn()
   value variant [] : Repo.Users.Kind fn()
 Bad.kelp:3:25: error[E0203]: Member is a variant of the type Kind, and variants are not listed
 3 | import Repo.Users as R (Member)
@@ -100,7 +101,11 @@ Bad.kelp:18:9: error[E0200]: the effect Users has no operation serch, and the mo
 Bad.kelp:22:3: error[E0200]: Nowhere is not a module, an effect or a class in scope
 22 |   Nowhere.find("1")
    |   ^~~~~~~
-    note: import the module first, for example `import Std.Nowhere`
+    note: import the module first, for example `import Nowhere`
+Bad.kelp:26:3: error[E0200]: Hex is not a module, an effect or a class in scope
+26 |   Hex.encode("1")
+   |   ^~~
+    note: import the module first, for example `import Lib.Hex`
 == Shared.kelp
   effect Shared []
     #0 Int go [] ()

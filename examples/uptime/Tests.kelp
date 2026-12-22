@@ -1,0 +1,305 @@
+/// Tests of the rules, of the requests and of the running service, each with as little of the rest
+/// as it needs. Only the last one touches the network and a file.
+
+import Lib.Http (Http, HttpError, Method, Response)
+import Lib.Ip (Endpoint)
+import Std.Array
+import Std.Bytes
+import Std.Chan
+import Std.File (FileError)
+import Std.Json (JsonError)
+import Std.Log (Log)
+import Std.Map
+import Std.Set
+import Std.String
+import Std.Task
+import Std.Test
+import Std.Time (Clock, Instant)
+import Api
+import Main
+import Monitor (Action, Event, Monitor, Request)
+import Service (Sites)
+import Settings (Settings, SettingsError)
+import Site (Check, NewSite, Outcome, Refusal, Report, Site)
+import Store (StoreError)
+
+Instant noon = Time.fromUnix(1_798_027_200)
+
+Instant later(Int seconds) {
+  Time.add(noon, Time.seconds(seconds))
+}
+
+NewSite example = NewSite(url = "http://a.example", everySeconds = 60)
+
+Site first = Site(id = 1, url = "http://a.example", everySeconds = 60)
+
+Monitor none = Monitor.start(2, Store.nothing, noon)
+
+Check found(Instant at, Outcome outcome) {
+  Check(at, milliseconds = 5, outcome)
+}
+
+/// What the events lead to, one after another, each at its time. The tickets are numbers.
+(Monitor, Array<Action<Int>>) after(Monitor start, Array<(Instant, Event<Int>)> events) {
+  Foldable.fold(events, (start, []), (state, happened) -> {
+    (monitor, _) = state
+    (now, event) = happened
+    Monitor.step(monitor, now, event)
+  })
+}
+
+// The rules
+
+aNewSiteIsSavedThenAnsweredThenChecked[Test]() {
+  (_, actions) = after(none, [(noon, Asked(ticket = 7, request = Watch(example)))])
+  Test.assertEqual(
+    [
+      Save(Monitor.Saved(nextId = 2, sites = [first])),
+      Reply(ticket = 7, answer = Ok(Report(site = first, checks = []))),
+      StartCheck(first)
+    ],
+    actions
+  )
+}
+
+aRefusalChangesNothing[Test]() {
+  asked = (Request request) -> after(none, [(noon, Asked(ticket = 7, request))])
+  Test.assertEqual((none, [Reply(ticket = 7, answer = Err(NoSuchSite(3)))]), asked(Forget(3)))
+  Test.assertEqual(
+    (none, [Reply(ticket = 7, answer = Err(NotAnAddress("ftp://a")))]),
+    asked(Watch(NewSite(...example, url = "ftp://a")))
+  )
+  Test.assertEqual(
+    (none, [Reply(ticket = 7, answer = Err(TooOften(everySeconds = 1)))]),
+    asked(Watch(NewSite(...example, everySeconds = 1)))
+  )
+}
+
+aSiteIsCheckedAgainWhenItsTimeHasCome[Test]() {
+  (monitor, _) = after(none, [
+    (noon, Asked(ticket = 1, request = Watch(example))),
+    (later(1), Checked(id = 1, check = found(noon, Up(status = 200))))
+  ])
+  Test.assertEqual(Some(later(60)), Monitor.deadline(monitor))
+  (_, early) = after(monitor, [(later(59), Woke)])
+  Test.assertEqual([], early)
+  (_, actions) = after(monitor, [(later(60), Woke)])
+  Test.assertEqual([StartCheck(first)], actions)
+}
+
+onlyAChangeIsAnnounced[Test]() {
+  (up, actions) = after(none, [
+    (noon, Asked(ticket = 1, request = Watch(example))),
+    (noon, Checked(id = 1, check = found(noon, Up(status = 200))))
+  ])
+  Test.assertEqual(1, Array.length(actions))
+  (_, again) = after(up, [(later(60), Checked(id = 1, check = found(later(60), Up(status = 204))))])
+  Test.assertEqual([], again)
+  down = found(later(60), Down(reason = "status 500"))
+  (_, news) = after(up, [(later(60), Checked(id = 1, check = down))])
+  Test.assertEqual(
+    [Announce(Report(site = first, checks = [down, found(noon, Up(status = 200))]))],
+    news
+  )
+}
+
+/// Something that happens in the property below. The numbers pick one of what there is.
+type Move = Add | Remove(Int) | Hurry(Int) | Finish(Int) | Wait(Int)
+
+/// A run so far. `started` are the checks that were started and have not ended.
+type Run(Monitor monitor, Instant now, Array<Int> started)
+
+Run make(Run run, Move move) {
+  Run(monitor, now, started) = run
+  site = (Int number) -> Num.abs(number % monitor.nextId)
+  asked = (Request request) -> happen(run, now, Asked(ticket = (), request))
+  match move {
+    Add -> asked(Watch(example)),
+    Remove(number) -> asked(Forget(site(number))),
+    Hurry(number) -> asked(CheckNow(site(number))),
+    Wait(seconds) -> happen(run, Time.add(now, Time.seconds(Num.abs(seconds % 100))), Woke),
+    Finish(number) -> {
+      index = if Array.isEmpty(started) { 0 } else { Num.abs(number % Array.length(started)) }
+      match Array.get(started, index) {
+        None -> run,
+        Some(id) -> {
+          left = Run(...run, started = Array.filter(started, (other) -> other != id))
+          happen(left, now, Checked(id, check = found(now, Up(status = 200))))
+        }
+      }
+    }
+  }
+}
+
+Run happen(Run run, Instant now, Event<()> event) {
+  (monitor, actions) = Monitor.step(run.monitor, now, event)
+  started = Array.filterMap(actions, (action) -> match action {
+    StartCheck(site) -> Some(site.id),
+    else -> None
+  })
+  Run(monitor, now, started = run.started ++ started)
+}
+
+// Whatever happens: no more checks at once than allowed, never two of one site, and no site left
+// waiting while there is room.
+checksKeepToTheirLimit[Test]() {
+  Test.forAll((Array<Move> moves) -> {
+    start = Run(monitor = none, now = noon, started = [])
+    _ = Foldable.fold(moves, start, (run, move) -> {
+      after = make(run, move)
+      Test.assert(Array.length(after.started) <= 2)
+      Test.assertEqual(Array.length(after.started), Set.length(Set.fromArray(after.started)))
+      match Monitor.deadline(after.monitor) {
+        Some(moment) -> Test.assert(moment > after.now),
+        None -> ()
+      }
+      after
+    })
+    ()
+  })
+}
+
+settingsHaveDefaultsAndSayWhatIsWrong[Test]() {
+  read = (Array<(String, String)> variables) -> {
+    set = Map.fromArray(variables)
+    try(() -> Settings.read((name) -> Map.get(set, name)))
+  }
+  Test.assertEqual(Ok(8), Functor.map(read([]), (settings) -> settings.checks))
+  Test.assertEqual(Err("UPTIME_CHECKS is 0, and has to be a number from 1"), match read(
+    [("UPTIME_CHECKS", "0")]
+  ) {
+    Ok(settings) -> Ok(settings),
+    Err(error) -> Err(Settings.errorMessage(error))
+  })
+}
+
+// The requests, on the rules alone: every change happens at noon and nothing is checked.
+
+a answering[r](a fn[Sites, r]() run) {
+  (result, _) = runState(none, () -> match run() {
+    Sites.all() -> Monitor.reports(State.get()),
+    Sites.ask(request) -> State.modify((monitor) -> {
+      (changed, actions) = Monitor.step(monitor, noon, Asked(ticket = (), request))
+      answers = Array.filterMap(actions, (action) -> match action {
+        Reply(answer, ...) -> Some(answer),
+        else -> None
+      })
+      (getOr(Array.get(answers, 0), Err(Stopping)), changed)
+    })
+  })
+  result
+}
+
+Response sent[Http, Fail<HttpError>](Method method, String url, String body) {
+  Http.fetch(Http.Request(method, url, headers = Empty.empty(), body = Bytes.fromString(body)))
+}
+
+String textOf(Response response) {
+  getOr(String.fromBytes(response.body), "not text")
+}
+
+(Int, String) requested[Go, Async, Sites, Fail<HttpError>](Method method, String url, String body) {
+  request = Http.Request(method, url, headers = Empty.empty(), body = Bytes.fromString(body))
+  response = Http.respond(Api.routes(), request)
+  (response.status, textOf(response))
+}
+
+requestsAndTheirAnswers[Test, Go, Async]() {
+  result = try(() -> answering(() -> {
+    body = "{\"url\":\"http://a.example\",\"everySeconds\":60}"
+    report = "{\"site\":{\"id\":1,\"url\":\"http://a.example\",\"everySeconds\":60},\"checks\":[]}"
+    Test.assertEqual((201, report), requested(Post, "/sites", body))
+    Test.assertEqual((200, report), requested(Get, "/sites/1", ""))
+    Test.assertEqual((200, "[${report}]"), requested(Get, "/sites", ""))
+    Test.assertEqual((202, report), requested(Post, "/sites/1/checks", ""))
+    Test.assertEqual((204, ""), requested(Delete, "/sites/1", ""))
+    Test.assertEqual((404, "{\"error\":\"there is no site 1\"}"), requested(Get, "/sites/1", ""))
+    Test.assertEqual(
+      (400, "{\"error\":\"line 1, column 1: expected a value, found the end of the text\"}"),
+      requested(Post, "/sites", "")
+    )
+  }))
+  Test.assertEqual(Ok(()), result)
+}
+
+// The running service, on a store in memory and sites that answer as the test says.
+
+aSiteThatAnswersTooLateIsDown[Test, Go, Async]() {
+  settings = Settings(listen = anyPort(), file = "", checks = 1, timeout = Time.milliseconds(20))
+  announced = Chan.make(1)
+  (_, saved) = Store.runMemory(Store.nothing, () -> match Service.run(settings, () -> {
+    _ = Sites.ask(Watch(example))
+    Test.assertEqual(Some("no answer within 20ms"), Chan.receive(announced))
+  }) {
+    Http.send(_) -> {
+      Task.sleep(Time.hours(1))
+      Ok(Http.empty(200))
+    },
+    Clock.now() -> noon,
+    Log.write(_, _, values) -> {
+      _ = Chan.send(announced, getOr(Map.get(Map.fromArray(values), "reason"), "up"))
+      ()
+    }
+  })
+  Test.assertEqual([first], saved.sites)
+}
+
+// The whole program over HTTP. It watches itself.
+
+Endpoint anyPort() {
+  match Ip.parseEndpoint("127.0.0.1:0") {
+    Some(endpoint) -> endpoint,
+    None -> unreachable("an endpoint")
+  }
+}
+
+theWholeService[Test, Go, Async]() {
+  result = failing(() -> File.temporary((folder) -> {
+    settings = Settings(
+      listen = anyPort(),
+      file = folder ++ "/uptime.json",
+      checks = 2,
+      timeout = Time.seconds(5)
+    )
+    id = Main.serve(settings, (endpoint) -> {
+      sites = "http://${endpoint}/sites"
+      wanted = NewSite(url = "http://${endpoint}/health", everySeconds = 60)
+      report = reportIn(sent(Post, sites, Json.encode(wanted)))
+      Test.assertEqual(Some(True), Site.isUp(checked("${sites}/${report.site.id}")))
+      report.site.id
+    })
+    // It is still watched by the next run.
+    Main.serve(settings, (endpoint) ->
+      reportIn(sent(Get, "http://${endpoint}/sites/${id}", "")).site.id == id
+    )
+  }))
+  Test.assertEqual(Ok(True), result)
+}
+
+/// The result, or what the service would say before it ends.
+Result<String, a> failing[r](a fn[Fail<FileError>, Fail<StoreError>, Fail<HttpError>, r]() action) {
+  match action() {
+    Fail.raise(error) -> abort Err(File.errorMessage(error)),
+    Fail.raise(error) -> abort Err(Store.errorMessage(error)),
+    Fail.raise(error) -> abort Err(Http.errorMessage(error)),
+    else result -> Ok(result)
+  }
+}
+
+Report reportIn(Response response) {
+  match try(() -> Http.readJson(response.body)) {
+    Ok(report) -> report,
+    Err(error) -> unreachable("${Json.errorMessage(error)} in ${textOf(response)}")
+  }
+}
+
+/// The site once it has been checked.
+Report checked[Async, Http, Fail<HttpError>](String url) {
+  report = reportIn(sent(Get, url, ""))
+  if Array.isEmpty(report.checks) {
+    Task.sleep(Time.milliseconds(5))
+    checked(url)
+  } else {
+    report
+  }
+}

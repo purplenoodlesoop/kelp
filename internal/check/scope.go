@@ -2,9 +2,11 @@ package check
 
 import (
 	"fmt"
+	"io/fs"
 	"sort"
 	"strings"
 
+	"kelp"
 	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
@@ -618,9 +620,21 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 	}
 	d = c.suggest(d, q.QualSpan, q.Qualifier, cands)
 	if len(cands) == 0 || d.Fix == nil {
-		d = d.WithNote("import the module first, for example `import Std.%s`", q.Qualifier)
+		d = d.WithNote("import the module first, for example `import %s`", shippedModule(q.Qualifier))
 	}
 	return d
+}
+
+// shippedModule is the module that a qualifier most likely stands for: one of
+// Std or Lib, or else a module of the project.
+func shippedModule(qualifier string) string {
+	if _, err := fs.Stat(kelp.StdFS, "std/Std/"+qualifier+".kelp"); err == nil {
+		return "Std." + qualifier
+	}
+	if _, err := fs.Stat(kelp.LibFS, "lib/Lib/"+qualifier+".kelp"); err == nil {
+		return "Lib." + qualifier
+	}
+	return qualifier
 }
 
 // sameQualifierNote says what to do about two imports with one qualifier.
