@@ -99,6 +99,7 @@ specification. `internal/emit` does not compile until it does.
 
 - A local `match ... else name ->` and every lambda, arm and operation-arm pattern variable obey the rebinding rule (E0214).
 - Unknown names get a "did you mean" note and a fix when a name in scope is within edit distance 1 (2 for names longer than 4).
+- A missing import is said before any guess. A type, class or effect written bare that an imported module has but the import does not list gets the import line with the name added, and a fix when one module has it. `Array.length` without `import Std.Array` gets that line and a fix that inserts it, unless `length` is a name written without a module (a function of this module or the prelude, a method or an operation), which keeps "write length".
 - Selections `x.f` decide between a Go field or method and a field of a product by the type of `x`, deferred until it is known (see "Checker rules of milestone 2").
 - A bare name that exists only behind a qualifier (`find`, `show`, `insert`) is reported with the full name as a fix.
 - A piped value has no name, so `x |> User(name = "Ann")` is an error, although `User(x, name = "Ann")` would read `x` as the field `x`.

@@ -831,6 +831,13 @@ need no C. Settled while building it:
 6. A text that is a time, in a column declared `DATE`, `DATETIME` or `TIMESTAMP`,
    is read as RFC 3339: the driver gives no other form.
 
+## Skills, 2026-12-22
+
+Section 17, "Skills": the tests ask that the general skill names every module of
+`Std` and the wrapper skill every module of `Lib`, since a library that nobody finds
+is written again. A sample may be a piece of a library file, word for word, for what
+only `Std` and `Lib` may write.
+
 ## Nix is the only way, 2026-12-22
 
 The owner: Kelp implements nothing that Nix already does. Settled with it:

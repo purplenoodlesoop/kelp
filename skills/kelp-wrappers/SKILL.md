@@ -19,8 +19,20 @@ application code never sees Go: it uses a wrapper with Kelp types and effects.
    that nobody writes it again. Ask before opening a pull request: it publishes
    the code.
 
-Look first in `lib/Lib/` of the Kelp repository: a module there is imported as
-`Lib.Name` and documented by `kelp doc Lib.Name`.
+These exist and ship with the compiler, imported as `Lib.Name` and documented by
+`kelp doc Lib.Name`:
+
+- Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
+- A database in a file: `Lib.Sqlite`.
+- Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
+  messages of `Lib.Protobuf`.
+- Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
+- Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
+  `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
+  `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Bip39` (keys
+  as words).
+
+They are also the best wrappers to learn from: `lib/Lib/` of the Kelp repository.
 
 ## Shape of a wrapper
 
@@ -31,8 +43,11 @@ Look first in `lib/Lib/` of the Kelp repository: a module there is imported as
 - Expose what the application needs, not what the Go package offers. Fewer
   functions, typed more tightly.
 - Private helpers start with `_`.
-- An opaque type derives nothing: write the `Eq`, `Show` and so on that callers
-  need.
+- An opaque type derives nothing. Give callers what they need: `instance Eq<Key>`
+  without a body is the derived one, `instance Show<Ip> { show(ip) { format(ip) } }`
+  your own. A secret gets no `Show`.
+- Reading text is `parse` and gives an `Option`, or `Fail` when the reason
+  matters; writing it is `format`.
 - Reading or changing the outside world (network, disk, a database) is an
   **effect**, with a handler `run` that does it for real, so that applications
   test their logic with a fake. Pure work on values is plain functions.
@@ -181,11 +196,11 @@ upWhenAnswering200[Test]() {
 
 ## Things that bite
 
-- In a `Lib` module, a pure call the compiler cannot prove may be declared with
-  `Go.pure("why it is", () -> ...)`, which removes `Go`. State a true reason: a
-  wrong one gives wrong results from caches.
 - A Go call needs `Go` unless proved pure, and a `(T, error)` function
   `Fail<Go.Error>`.
+- A type that keeps functions of the caller's takes their effects as a parameter,
+  `opaque type Route<r>(String path, String fn[r](String) answer)`. A caller writes
+  `Route<[Orders, Go]>`, and `Route<[]>` when there are none.
 - A nil pointer, interface or function result crashes with the Go function's
   name.
 - Configure a library by making its structs, `Http.Client(Timeout = 0)`, and
@@ -197,6 +212,34 @@ upWhenAnswering200[Test]() {
 - Configuration is a value of a Kelp type given to `run`, not environment
   variables read inside.
 
+## Pure code that Go cannot show to be pure
+
+Leave `Go` out first: the compiler proves much by itself (`Lib.Hex` and
+`Lib.Ip` need nothing). What it cannot see through is code that is pure only as a
+whole, such as an object that is made, written to and read. In a module of `Lib`,
+`Go.pure(reason, action)` declares that. From `Lib.Key`:
+
+```kelp from=lib/Lib/Key.kelp
+/// The HMAC-SHA256 of the message.
+Bytes authenticate(Key key, Bytes message) {
+  Go.pure("an HMAC of copies of its arguments, in an object made here", () -> {
+    mac = Hmac.New(() -> Sha256.New(), Go.fromBytes(expose(key.bytes)))
+    _ = _sure("a hash takes every byte", () -> mac.Write(Go.fromBytes(message)))
+    Go.toBytes(mac.Sum(Go.nil))
+  })
+}
+```
+
+- In a project, a library that is pure by nature may still ask for `Go`. Call it once,
+  at the edge, into a type of your own; the rules after that are pure.
+- The reason is checked by people: `kelp doc --trusted` lists them all. Say why no
+  one can see a change and nothing but the arguments counts. A false one gives
+  wrong results, since pure calls are shared and reordered, and pure tests not repeated.
+- The action may perform only `Go` and `Fail`, and returns Kelp values: copy with
+  `Go.toBytes` or `Go.sliceToArray` before it ends.
+- Never declare what reads a clock, a file, the network or random numbers.
+- It exists only in `Lib`.
+
 ## Where it goes
 
 While it is being written, the wrapper is a module of your project. In the Kelp
@@ -204,7 +247,8 @@ repository it is `lib/Lib/<Name>.kelp`, imported as `Lib.<Name>`, and ships with
 the compiler. A third-party Go module it needs is stated beside it in
 `lib/Lib/<Name>.go.mod` as `require` lines, for instance
 `require github.com/google/uuid v1.6.0`. A project that imports the wrapper is
-told when its `go.mod` lacks one (E0012), and `nix run .#deps` adds it. A visible Go
+told when its `go.mod` lacks one (E0012), and `nix run .#deps` adds it, as it does
+for a Go package that your own wrapper imports. A visible Go
 type in a `Lib` module is an error (E0013).
 
 Before sending it: `kelp fmt`, tests as an end-to-end case under
