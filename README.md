@@ -9,7 +9,7 @@ The code above is the language as specified in [`SPEC.md`](SPEC.md); its
 text is in [`doc/example.kelp`](doc/example.kelp). Today's compiler still
 accepts the previous syntax, which is what [`examples/users`](examples/users)
 is written in; the differences (result type first, data in parentheses,
-underscore for private names) are listed in [`doc/status.md`](doc/status.md).
+requirements in brackets, underscore for private names) are listed in [`doc/status.md`](doc/status.md).
 
 ## Help wanted
 
@@ -40,7 +40,7 @@ without other contributors.
   algebraic data types, pattern matching, type classes with higher-kinded
   parameters, row-polymorphic records.
 - **Effects in the signature.** Everything a function needs, its effects and
-  its class constraints, is listed in braces before its name. No braces means
+  its class constraints, is listed in brackets before its parameters. No brackets means
   the function is pure. Effects are handled with `match`.
 - **Go underneath.** Kelp compiles to Go source, so it gets Go's build speed,
   runtime, static binaries and goroutines. Any Go package is imported straight

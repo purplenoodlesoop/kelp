@@ -511,3 +511,20 @@ Consequences written in because the rules require them:
    is not, because its fields go by name; write `(id, name) -> User(id, name)`.
 
 The owner ruled on all three the same day, each as recommended; none is open.
+
+## Requirements in brackets, 2026-12-22
+
+The owner moved requirements from braces before the name to brackets right
+before the parameters, everywhere, so that the result type and the name stand
+together and braces hold only code and members.
+
+| Before | After |
+|---|---|
+| `String { Show<a> } describe(a value)` | `String describe[Show<a>](a value)` |
+| `{ Go, Async } main()` | `main[Go, Async]()` |
+| `{ Eq<a> } class Ord<a>` | `class Ord<a>[Eq<a>]` |
+| `{ Show<a> } instance Show<Option<a>>` | `instance Show<Option<a>>[Show<a>]` |
+| `{ Go, r } (a) -> b`, `{} (a) -> b` | `[Go, r] (a) -> b`, `[] (a) -> b` |
+| `type App = { UsersRepository, Go }` | `type App = [UsersRepository, Go]` |
+
+What requirements mean did not change. Nothing is open.
