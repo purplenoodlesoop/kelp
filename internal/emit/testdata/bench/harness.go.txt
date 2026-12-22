@@ -401,7 +401,7 @@ func (m ownedMap) insert(key, value int64) ownedMap {
 		m.used = m.length
 		slot, _ = m.find(key, hash)
 	}
-	m.slots = rt.N_Owned_Map__occupy(m.slots, slot, hash, m.used)
+	m.slots = rt.N_Std_Map__occupyOwned(m.slots, slot, hash, m.used)
 	m.entries = m.entries.SetOwned(int(m.used), ownedEntry{1, key, value})
 	m.length++
 	m.used++

@@ -16,10 +16,10 @@
       {
         "module": "Crash",
         "test": "divides",
-        "pure": true,
+        "pure": false,
         "status": "fail",
-        "line": 13,
-        "message": "Crash.kelp:14: integer divide by zero"
+        "line": 11,
+        "message": "Crash.kelp:12: integer divide by zero"
       }
     ],
     "diagnostics": [

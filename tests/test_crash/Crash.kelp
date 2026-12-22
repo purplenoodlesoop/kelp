@@ -6,10 +6,12 @@ before[Go, Test]() {
   Test.assert(True)
 }
 
-overflows[Go, Test]() {
-  Test.assertEqual(0, deep(0))
+// These require Go, so that they run one after the other: the stack that
+// overflows ends the process, whatever other tests are doing.
+divides[Go, Test]() {
+  Test.assertEqual(1, 1 / 0)
 }
 
-divides[Test]() {
-  Test.assertEqual(1, 1 / 0)
+overflows[Go, Test]() {
+  Test.assertEqual(0, deep(0))
 }

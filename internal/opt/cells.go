@@ -17,9 +17,11 @@ import (
 // cell may be used only by the function that made it and by those it is
 // handed to in a call. Where a function value or the arm of a handler holds a
 // cell, nothing is known of who runs it and when, and the program is reduced
-// again with that State left to the runtime.
+// again with that State left to the runtime. Which one that is is known by the
+// call of runState in the source that made the cell; other States stay in
+// theirs.
 
-// sharedCells lists the types of the States that must not be in cells.
+// sharedCells lists the copies of runState whose State must not be in a cell.
 func (r *reducer) sharedCells() map[string]bool {
 	shared := map[string]bool{}
 	if !r.hasTasks() {
@@ -29,17 +31,24 @@ func (r *reducer) sharedCells() map[string]bool {
 	for _, d := range r.out.Defs {
 		params[d.Name] = d.Params
 	}
-	cells := map[*core.Var]bool{}
+	cells := cellSet{}
 	for more := true; more; {
 		more = false
-		add := func(v *core.Var) {
-			if !cells[v] {
-				cells[v], more = true, true
+		add := func(v *core.Var, from map[string]bool) {
+			if cells[v] == nil {
+				cells[v], more = map[string]bool{}, true
+			}
+			for key := range from {
+				if !cells[v][key] {
+					cells[v][key], more = true, true
+				}
 			}
 		}
 		for _, d := range r.out.Defs {
-			w := &cellWalk{cells: cells, params: params, add: add, home: map[*core.Var]int{}, shared: func(v *core.Var) {
-				shared[typeKey(elemOf(v.Type))] = true
+			w := &cellWalk{cells: cells, made: r.cellFrom, params: params, add: add, home: map[*core.Var]int{}, shared: func(v *core.Var) {
+				for key := range cells[v] {
+					shared[key] = true
+				}
 			}}
 			for _, p := range d.Params {
 				w.home[p] = 0
@@ -52,12 +61,17 @@ func (r *reducer) sharedCells() map[string]bool {
 	return shared
 }
 
+// cellSet has the variables that hold cells, with the copies of runState that
+// may have made them.
+type cellSet map[*core.Var]map[string]bool
+
 // cellWalk goes through one definition. A place is the number of the function
 // that code belongs to: the definition, a function value, or an arm.
 type cellWalk struct {
-	cells  map[*core.Var]bool
+	cells  cellSet
+	made   map[*core.Var]string // see reducer.cellFrom
 	params map[types.QName][]*core.Var
-	add    func(*core.Var)
+	add    func(v *core.Var, from map[string]bool)
 	shared func(*core.Var)
 	home   map[*core.Var]int // where variables are bound
 	places int
@@ -95,7 +109,7 @@ func cellNative(x core.Expr) string {
 func (w *cellWalk) expr(x core.Expr, place int) {
 	switch x := x.(type) {
 	case *core.Local:
-		if w.cells[x.Var] {
+		if w.cells[x.Var] != nil {
 			w.shared(x.Var) // it goes where it cannot be followed
 		}
 		return
@@ -121,10 +135,10 @@ func (w *cellWalk) expr(x core.Expr, place int) {
 				if p, ok := s.Pat.(*core.PVar); ok {
 					w.home[p.Var] = place
 					if cellNative(s.Value) == "_cellNew" {
-						w.add(p.Var)
+						w.add(p.Var, map[string]bool{w.made[p.Var]: true})
 					}
-					if l, ok := s.Value.(*core.Local); ok && w.cells[l.Var] {
-						w.add(p.Var) // another name for it
+					if l, ok := s.Value.(*core.Local); ok && w.cells[l.Var] != nil {
+						w.add(p.Var, w.cells[l.Var]) // another name for it
 						w.use(l.Var, place)
 						continue
 					}
@@ -139,7 +153,7 @@ func (w *cellWalk) expr(x core.Expr, place int) {
 	case *core.Call:
 		if op := cellNative(x); op == "_cellGet" || op == "_cellSet" {
 			if l, ok := x.Args[0].(*core.Local); ok {
-				w.add(l.Var)
+				w.add(l.Var, nil)
 				w.use(l.Var, place)
 				for _, a := range x.Args[1:] {
 					w.expr(a, place)
@@ -151,11 +165,11 @@ func (w *cellWalk) expr(x core.Expr, place int) {
 			ps := w.params[g.Name]
 			for i, a := range x.Args {
 				if l, ok := a.(*core.Local); ok && i < len(ps) {
-					if w.cells[ps[i]] {
-						w.add(l.Var) // the callee uses it as a cell
+					if w.cells[ps[i]] != nil {
+						w.add(l.Var, nil) // the callee uses it as a cell
 					}
-					if w.cells[l.Var] {
-						w.add(ps[i])
+					if w.cells[l.Var] != nil {
+						w.add(ps[i], w.cells[l.Var])
 						w.use(l.Var, place)
 						continue
 					}
@@ -169,7 +183,12 @@ func (w *cellWalk) expr(x core.Expr, place int) {
 }
 
 // hasTasks reports whether Kelp code may run in more than one goroutine:
-// something requires Async, or Go is given a function that performs effects.
+// something requires Async, Go is given a function that performs effects, or the
+// program is a library.
+// That is what sets rt.Tasks too. In code that is still polymorphic a function
+// whose requirements are a variable may perform any effect. A function that is a
+// field of an unnamed struct, or the result of another function, can require only
+// Go: the checker sees to that.
 func (r *reducer) hasTasks() bool {
 	if r.tasks != nil {
 		return *r.tasks
@@ -177,8 +196,10 @@ func (r *reducer) hasTasks() bool {
 	found := false
 	given := func(x core.Expr) {
 		if x != nil {
-			if _, ok := types.Resolve(core.TypeOf(x)).(*types.Func); ok && len(labelsOf(core.TypeOf(x))) > 0 {
-				found = true
+			for _, fn := range functionsIn(core.TypeOf(x)) {
+				if len(labelsOf(fn)) > 0 || canonicalRow(fn.Effects).Tail != nil {
+					found = true
+				}
 			}
 		}
 	}
@@ -186,6 +207,7 @@ func (r *reducer) hasTasks() bool {
 		core.Walk(x, func(x core.Expr) {
 			switch x := x.(type) {
 			case *core.GoCall:
+				given(x.Recv)
 				for _, a := range x.Args {
 					given(a)
 				}
@@ -226,6 +248,9 @@ func (r *reducer) hasTasks() bool {
 		for _, m := range in.Methods {
 			look(m.Body)
 		}
+	}
+	for _, q := range r.in.Roots {
+		found = found || q.Name == core.LibraryStart // Go calls it from any goroutine
 	}
 	r.tasks = &found
 	return found
