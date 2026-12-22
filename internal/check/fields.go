@@ -125,6 +125,7 @@ func (c *checker) namedFields(t types.Type) (fields []types.Field, data *types.D
 // construct checks a constructor applied to its fields.
 func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types.CtorInfo) (core.Expr, types.Type) {
 	hint := c.takeHint()
+	c.noTypeArgs(e)
 	fields, res, targs := c.instCtor(d, ct)
 	if hint != nil && holdsGoForm(hint) {
 		c.useHint(hint, res)

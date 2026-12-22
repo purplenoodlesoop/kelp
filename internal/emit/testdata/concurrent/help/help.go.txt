@@ -1,0 +1,215 @@
+// Package help is what the programs of testdata/concurrent use from Go.
+package help
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// Block waits until its context is cancelled and returns the context's error.
+func Block(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// BlockValue is Block for a function without an error result.
+func BlockValue(ctx context.Context) int {
+	<-ctx.Done()
+	return 1
+}
+
+// Cancelled reports whether the context is cancelled.
+func Cancelled(ctx context.Context) bool { return ctx.Err() != nil }
+
+// Deadline returns a context that is over after some milliseconds.
+func Deadline(ms int) context.Context {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(ms)*time.Millisecond)
+	_ = cancel
+	return ctx
+}
+
+type key struct{}
+
+func WithName(name string) context.Context { return context.WithValue(context.Background(), key{}, name) }
+
+func Name(ctx context.Context) string {
+	name, _ := ctx.Value(key{}).(string)
+	return name
+}
+
+func Fail(message string) error { return errors.New(message) }
+func Panic(message string)      { panic(message) }
+func PanicError(message string) { panic(errors.New(message)) }
+func Exit()                     { runtime.Goexit() }
+
+// Each calls f from n goroutines at once and waits for them.
+func Each(n int, f func(int)) {
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			f(i)
+		}()
+	}
+	wg.Wait()
+}
+
+// Call calls f in this goroutine.
+func Call(f func()) { f() }
+
+// Number calls f in this goroutine.
+func Number(f func(int) int) int { return f(20) }
+
+// Try calls f and returns its error's text.
+func Try(f func() error) string {
+	if err := f(); err != nil {
+		return "error: " + err.Error()
+	}
+	return "nil"
+}
+
+// TryValue is Try for a function with another result.
+func TryValue(f func(string) (int, error)) string {
+	n, err := f("x")
+	return fmt.Sprint(n, " ", err)
+}
+
+// CanceledError reports whether f returns the error of a cancelled context.
+func CanceledError(f func(context.Context) error) bool {
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(5*time.Millisecond, cancel)
+	return errors.Is(f(ctx), context.Canceled)
+}
+
+// Tied calls f with a context that is cancelled after a moment.
+func Tied(f func(string, context.Context)) {
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(5*time.Millisecond, cancel)
+	f("x", ctx)
+}
+
+// Recovering calls f and returns what it panicked with.
+func Recovering(f func()) (text string) {
+	defer func() {
+		if x := recover(); x != nil {
+			text = fmt.Sprint("recovered: ", x)
+		}
+	}()
+	f()
+	return "returned"
+}
+
+var kept func()
+
+func Keep(f func())      { kept = f }
+func CallKept() string   { return Recovering(kept) }
+
+var keptAsk func() int
+
+func KeepAsk(f func() int) { keptAsk = f }
+func CallKeptAsk() string {
+	return Recovering(func() { fmt.Print(keptAsk()) })
+}
+
+// Fetcher returns a function that takes a context first.
+func Fetcher() func(context.Context, string) (string, error) {
+	return func(ctx context.Context, s string) (string, error) {
+		if s == "" {
+			return "", errors.New("empty")
+		}
+		return Name(ctx) + ":" + s, ctx.Err()
+	}
+}
+
+// Count sends 0 to n-1 and closes the channel.
+func Count(n int) <-chan int {
+	c := make(chan int)
+	go func() {
+		for i := range n {
+			c <- i
+		}
+		close(c)
+	}()
+	return c
+}
+
+// Sum adds what it receives until the channel is closed.
+func Sum(c <-chan int64) int64 {
+	total := int64(0)
+	for v := range c {
+		total += v
+	}
+	return total
+}
+
+// Feed sends words and leaves the channel open.
+func Feed(c chan<- string) {
+	c <- "a"
+	c <- "b"
+}
+
+func Buffered(n int) chan string           { return make(chan string, n) }
+func Closed() chan int64                   { c := make(chan int64); close(c); return c }
+func Never() <-chan struct{}               { return nil }
+func Channels() []chan string              { return []chan string{make(chan string, 1), make(chan string, 1)} }
+func Nested() chan (<-chan int)            { c := make(chan (<-chan int), 1); c <- Count(3); return c }
+func Any() chan any                        { c := make(chan any, 2); c <- "x"; return c }
+func Runes(s string) <-chan rune {
+	c := make(chan rune, len(s))
+	for _, r := range s {
+		c <- r
+	}
+	close(c)
+	return c
+}
+func FeedRunes(c chan<- rune) { c <- 'é' }
+// Fill copies text into the buffer.
+func Fill(buffer []byte, text string) int { return copy(buffer, text) }
+
+func RunAll(fs []func()) {
+	for _, f := range fs {
+		f()
+	}
+}
+
+func SumContext(ctx context.Context, xs []int64) int64 {
+	total := int64(0)
+	for _, x := range xs {
+		total += x
+	}
+	return total
+}
+
+func Ticks() *time.Ticker                  { return time.NewTicker(time.Millisecond) }
+
+// Settled waits until no more than n goroutines run.
+func Settled(n int) bool {
+	for range 1000 {
+		if runtime.NumGoroutine() <= n {
+			return true
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	buf := make([]byte, 1<<16)
+	os.Stderr.Write(buf[:runtime.Stack(buf, true)])
+	return false
+}
+
+func Goroutines() int { return runtime.NumGoroutine() }
+
+var counter atomic.Int64
+
+// Tick counts how often it was called, and Ticked returns the count since the
+// last time it was asked.
+func Tick()         { counter.Add(1) }
+func Ticked() int64 { return counter.Swap(0) }
+
+func Sleep(ms int) { time.Sleep(time.Duration(ms) * time.Millisecond) }
+func Yield()       { runtime.Gosched() }

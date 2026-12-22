@@ -31,10 +31,26 @@ ones there are so far.
 
 - A top-level function takes a typed handler per effect of its row, then a `*rt.Ctx` for its row variable, then its dictionaries. An operation is a call of the handler's field.
 - The handler an operation reaches is chosen at compile time by effect and type arguments, innermost first; only function values look it up at run time.
-- `Go` and `Async` have no handler and appear in no Go type.
-- A match whose arms never abort runs its computation in place. Otherwise `rt.Handle` runs it and recovers only its own `rt.Frame`'s abort, so every other panic keeps its stack.
+- `Go` has no handler and appears in no Go type. The handler of `Async` is `*rt.H_Async`, passed like any other.
+- A match whose arms never abort runs its computation in a function called by `rt.Within`, which costs nothing in a program without tasks. Otherwise `rt.Handle` runs it and recovers only when its own `rt.Frame` was aborted to, so every other panic keeps its stack; a panic it has to raise again keeps its location and stack as an `*rt.Crashed`.
 - The result arms run after `rt.Handle` has returned, where the match is written.
-- `State` is a plain variable. Tasks will make it an atomic pointer that `update` and `modify` replace by compare-and-swap (the comment at `runState` in `rt/prelude.go`). They will also give `Async` a handler that carries the scope, and require that an `abort` from a task goes through its scope, since a panic cannot cross goroutines.
+- `State` is a plain variable until its handler crosses to another goroutine (below); then its operations are replaced by ones on an atomic pointer.
+
+## Concurrency
+
+- `*rt.H_Async` holds two things: the scope that new tasks go to, and the cancellation of the code that has it. A task is a goroutine that belongs to a scope (`rt/scope.go`), and every scope is a Go context derived from the one around it. Cancellation, an abort, a failed assertion and a crash are panics; a scope keeps the first one of its tasks, waits, and raises it again where the scope was opened.
+- A handler that is used by another goroutine, or in another scope, is rebound first (`rt/share.go`): each handler type has a method `Rebind`, and a context rebinds every handler in it. The copy checks, before each operation, for the cancellation of its user and whether its match has finished, and its arms run over outer handlers that are rebound in turn. So a time limit reaches a Go call in the arm of a handler installed outside it, and a release performs its operations uncancelled, although neither the arm nor the operation says so.
+- The arms of a handler refer to outer handlers through parameters of a small function that makes the handler, which is how it can be made again.
+- All of this is behind `rt.Tasks`, which is set when `main` or a test requires `Async` or a module passes Go a function that performs effects. In other programs a handler has one unused field.
+- Checks are written where `Async` is in scope: at the start of a function or lambda that requires it and of every round of its loops, before an operation and a Go call, and where a Go call returned an error, which then ends the task instead of failing. A local function that is only called where it is written checks too, without requiring `Async` (`confined.go`).
+- An abort carries its value in the panic when there are tasks, because several may abort to one match and all but the first are dropped.
+- `using`, `runState` and the functions of `Std.Task` are natives. Those that build an `Option` or a `Result` take the constructors as arguments, since the runtime cannot name types declared in Kelp.
+- The types of `Std.Task` and `Std.Chan` are declared by the compiler. `Chan<a>`, `Chan.Receive<a>` and `Chan.Send<a>` are Go's channel types, so they cross as they are, also inside a slice or a struct.
+- A channel cannot be converted to another element type. Where code knows only part of the type (Boxing, above) it is carried under the wrong Go type, its real one is written down while the channel exists, and channel operations look it up (`rt/chan.go`).
+- A send that meets a close returns `False` by recovering Go's panic. Go's race detector reports such a pair, so a build with it closes a channel only when the sends under way have left (`rt/chan_race.go`).
+- `Task.timeout` does not put its deadline into the Go context: a Go function could then fail by itself just before the time is up, and the result would be a matter of chance.
+- A function passed to Go that performs effects is called through `rt.FromGo`. A function that performs none crosses as it is.
+- A package-level `init` sets `rt.Tasks`, so it is decided before `main` runs.
 
 ## Tail calls
 
@@ -82,6 +98,7 @@ ones there are so far.
 - `Go.Map<k, v>` whose key type mentions a type variable is an `any` in Go, since Go would need to know that the parameter is comparable. The functions on maps use reflection there, with short cuts for `String` and `Int` keys.
 - A Go interface made in Kelp is a pointer to a struct of one function per method, whose type is declared once per place that makes one.
 - An array goes to a pure Go function without a copy.
+- Every Go package a module imports is imported by its Go code, with `_` when nothing names it: some do their work by being imported, as database drivers do.
 - A string from Go goes through `rt.Text`, which replaces invalid bytes by U+FFFD and copies nothing when there are none: results, callback parameters, fields, variables, and strings taken out of a slice, map, array or pointer by the functions of `Std.Go`. Only constants are known to be valid. A string inside a Go container stays as Go wrote it until it is taken out.
 
 ## Runtime behaviour
@@ -89,7 +106,7 @@ ones there are so far.
 - Integer arithmetic wraps; `/` and `%` truncate toward zero. A Float product is converted explicitly, so that Go never fuses it with an addition and every build rounds alike.
 - A literal at a type known only at run time is checked against its range there, and a failure reports the literal's position. Where Go's type parameter is one of the common number types the check is a comparison, otherwise it recovers the instance's failure (`rt.Literal`).
 - Floats show in the shortest form that reads back, with `.0` when that would look like an integer. `rt.Show` prints values as Kelp source: `User(name = "Ann", age = 3)`, `(age = 3, name = "Ann")`, `[Some(1), None]`.
-- A crash prints `error: <file>:<line>: <message>` on standard error and exits with status 1. The location is the innermost line of the program on the stack, relative to the project; `unreachable` and literals out of range know their exact position and print the column too. A panic raised by Go code prints `panic: ` before its message, and its Go stack.
+- A crash prints `error: <file>:<line>: <message>` on standard error and exits with status 1. The location is the innermost line of the program on the stack, relative to the project; `unreachable` and literals out of range know their exact position and print the column too. A panic raised by Go code prints `panic: ` before its message, and its Go stack. A program that a signal ended exits with 128 plus the number of the signal and prints nothing.
 - A crash inside a test fails the test with the same text, and the test's own span.
 - `rt.Equal` compares opaque Go values with `==` when their type is comparable and with `reflect.DeepEqual` otherwise; functions are never equal.
 - Floats show exponents as Kelp writes them, `1e21` and `1.5e-7`. The literal `-0.0` is `rt.NegativeZero()`, since the Go constant `-0.0` is 0.
@@ -98,4 +115,4 @@ ones there are so far.
 - `rt.Show` prints a `Secret` as `***`, so a failed assertion does not reveal it.
 - `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
 - `Hash.hash` depends on the value and the seed only. A value of several parts hashes one part with the hash of the one before as the seed.
-- `using` is a Go `defer`. A failure of the release takes the place of the failure of the use.
+- `using` runs its release in a scope of its own that nothing cancels (`rt/using.go`). When both the use and the release fail, the first failure goes on, unless it was only a cancellation.

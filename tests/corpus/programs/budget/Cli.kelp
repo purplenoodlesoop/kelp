@@ -1,0 +1,49 @@
+/// Command lines: a program with commands, each with its flags and arguments.
+
+import Std.Go
+import go "bytes" as Buffer
+import go "errors" as Errors
+import go "github.com/spf13/cobra" as Cobra
+
+/// A command: how it is called, what it does, its text flags with their defaults, and its action,
+/// which gets the arguments and a way to look flags up. The action returns what to print.
+type Command(
+  String usage,
+  String about,
+  Array<(String, String)> flags,
+  String fn[Go, Fail<String>](Array<String>, String fn[Go](String)) action
+)
+
+/// Runs the program with the given arguments and returns what it printed, or what went wrong.
+Result<String, String> run[Go](String name, Array<Command> commands, Array<String> arguments) {
+  output = Go.ptr(Buffer.Buffer())
+  root = Go.ptr(Cobra.Command(Use = name, SilenceUsage = True, SilenceErrors = True))
+  root.SetOut(output)
+  root.SetErr(output)
+  Foldable.forEach(commands, (command) -> root.AddCommand(_command(command)))
+  root.SetArgs(Go.arrayToSlice(arguments))
+  match try(() -> root.Execute()) {
+    Ok(()) -> Ok(output.String()),
+    Err(error) -> Err(Go.errorMessage(error))
+  }
+}
+
+Go.Ptr<Cobra.Command> _command[Go](Command command) {
+  made = Go.ptr(
+    Cobra.Command(Use = command.usage, Short = command.about, RunE = (cobra, arguments) -> {
+      flag = (name) -> match try(() -> cobra.Flags().GetString(name)) {
+        Ok(text) -> text,
+        Err(_) -> ""
+      }
+      match try(() -> command.action(Go.sliceToArray(arguments), flag)) {
+        Ok(text) -> cobra.Print(text),
+        Err(message) -> fail(Errors.New(message))
+      }
+    })
+  )
+  Foldable.forEach(command.flags, ((name, default)) -> {
+    _ = made.Flags().String(name, default, "")
+    ()
+  })
+  made
+}

@@ -140,11 +140,16 @@ func (e *emitter) liftLocals() {
 			ts = append(ts, v.Type)
 		}
 		ts = append(ts, ft.Params...)
+		row := ft.Effects
+		if requiresAsync(l.owner.sig.labels) && e.confined[l.v] {
+			// It checks for cancellation like the function it is part of.
+			row = withAsync(row)
+		}
 		name := types.QName{Module: e.m.Name, Name: l.owner.ident + "$" + l.v.Name + "$" + itoa(l.v.ID)}
 		own.fd = &fundef{
 			key: globalKey(name), index: len(e.funs), ident: core.ValueIdent(name.Name), span: l.lam.Span,
 			sig: e.sigOf(&types.Scheme{Vars: l.owner.sig.vars, Constraints: l.owner.sig.cons,
-				Type: &types.Func{Params: ts, Result: ft.Result, Effects: ft.Effects}}),
+				Type: &types.Func{Params: ts, Result: ft.Result, Effects: row}}),
 			dicts: l.owner.dicts, params: params, body: l.lam.Body, where: l.owner.where,
 		}
 		// The variables are the owner's, and so are their keys.
@@ -189,5 +194,27 @@ func freeLocals(x core.Expr) []*core.Var {
 			out = append(out, l.Var)
 		}
 	})
+	return out
+}
+
+func requiresAsync(labels []types.Type) bool {
+	for _, l := range labels {
+		if headOf(l) == types.AsyncEffect {
+			return true
+		}
+	}
+	return false
+}
+
+func withAsync(row *types.EffectRow) *types.EffectRow {
+	out := &types.EffectRow{Labels: []types.Type{asyncLabel}}
+	if row != nil {
+		for _, l := range row.Labels {
+			if headOf(l) != types.AsyncEffect {
+				out.Labels = append(out.Labels, l)
+			}
+		}
+		out.Tail = row.Tail
+	}
 	return out
 }

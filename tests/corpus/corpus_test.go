@@ -192,6 +192,9 @@ func load(t *testing.T) (std, mods []string, imp *goimport.Real) {
 
 // TestCorpus imports the corpus and reports what is unavailable.
 func TestCorpus(t *testing.T) {
+	if os.Getenv("KELP_SKIP_CORPUS") != "" {
+		t.Skip("KELP_SKIP_CORPUS is set: CI runs the corpus, which needs 2 GB")
+	}
 	std, mods, imp := load(t)
 	for _, half := range []struct {
 		name  string

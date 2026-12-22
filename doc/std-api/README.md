@@ -98,9 +98,12 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     included, because Go code may change them. The older `intsToArray`, `arrayToInts`,
     `stringsToSlice`, `intToInt64` and `int64ToInt` are replaced by the generic ones, `Go.toInt` and
     `Go.fromInt`.
-21. JSON: a variant without fields is its name, `"Free"`; unknown fields are ignored; the depth
+21. JSON: a variant without fields is its name, `"Free"`, and a type whose variants all have none is
+    always a name, also when variants are written as a field; unknown fields are ignored; the depth
     limit is 512; the naming policy is a function and covers fields and variants; object keys go
-    through the class `JsonKey`; `Bytes` has no JSON form, since several are common.
+    through the class `JsonKey`; `Bytes` has no JSON form, since several are common. A `UInt64`
+    beyond the largest `Int` is text, half a surrogate pair reads as U+FFFD, and of two fields of
+    one name the last counts. An error quotes what it found, except inside a `Secret`.
 22. `Secret` has only `Show`, and decoding from JSON for configuration.
 23. `FromJson.whenMissing` is what lets a missing field be `None`: only `Option` defines it.
 24. The parts derivation is written with (`Record`, `Field`, `Variants`, `Known` and so on) are in
@@ -116,7 +119,8 @@ a small runtime function where neither Kelp nor a wrapper can do it.
     `time`.
 29. `Random.run` is always the secure source, so no one has to choose. `Random.pick` returns an
     `Option`, while `Test.oneOf` takes the first value apart, because its values are written out.
-30. `Log` entries carry text values only, and the levels are functions; `Log.write` is for handlers.
+30. `Log` entries carry text values only, written under `values` so that none can hide the time.
+    The levels are functions; `Log.write` is for handlers.
 31. `Bench.measure` lets the action use `Go` and `Async`, since benchmarks are never cached.
 32. A `Duration` has no JSON form, since services disagree on the unit; an `Instant` is RFC 3339.
 
@@ -153,20 +157,17 @@ ones that require `Go`.
 
 ## Order of building
 
-"Now" says what is built or can be, "Waits" what it is waiting for. Each row is one engineer's, and
-no file is in two rows. Natives go in a runtime file per module, so rows do not meet there either.
+"Now" says what is built, "Waits" what is left and what it waits for. Each row was one engineer's,
+and no file is in two rows. Natives go in a runtime file per module.
 
 | Row | Files, in order | Starts | Now | Waits |
 |---|---|---|---|---|
-| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Built: effects, `Option`, `Result`, classes, instances for the built-in types, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash, `Bench` | `using` under cancellation: concurrency |
+| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Built: effects, `Option`, `Result`, classes, instances for the built-in types, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash, `Bench` | Nothing |
 | 2 | `String`, `Char`, `Bytes` | After 1 | Built | Nothing |
 | 3 | `Map`, `Set`, `SortedMap`, `SortedSet` | After 1 | Built; how they work is in `doc/collections.md` | Nothing |
 | 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | Built | Nothing |
-| 5 | `Time`, `Process`, `Debug`, `Random`, `File` | After 1 | Built | The release-build error of `Debug`: release builds. Signals: concurrency |
-| 6 | `Go` | After 1 | Built, all but `toBytes` and `fromBytes` | `toBytes` and `fromBytes`: to be written, `Bytes` is there |
-| 7 | `Json`, then `Log` | After 3 and `Time` | The tree, reading, writing, options, instances for the types that exist | Instances for declared types: derivation is built. `Log.run` follows `Json` |
-| 8 | `Test` | After 3, `Time` and `Bytes` | Built: generators and `forAll` for types with a written instance, `--seed` | `Arbitrary` for declared types: to be written, derivation is built |
-| 9 | `Task`, `Chan` | After `Time` | Nothing | Concurrency, stage 5 |
-
-Rows 2 to 6 can run side by side. What unblocks most now is `Json` (row 7), then concurrency
-(rows 1, 5, 9). Of the samples, `Slug` and `Orders` need `Json`, and `WordCount` row 9.
+| 5 | `Time`, `Process`, `Debug`, `Random`, `File` | After 1 | Built | The release-build error of `Debug`: release builds |
+| 6 | `Go` | After 1 | Built | Nothing |
+| 7 | `Json`, then `Log` | After 3 and `Time` | Built | Reading a derived type straight from the text, without the tree |
+| 8 | `Test` | After 3, `Time` and `Bytes` | Built: generators and `forAll` for types with a written instance, `--seed` | Nothing |
+| 9 | `Task`, `Chan` | After `Time` | Built | Nothing |

@@ -30,6 +30,9 @@ type tfn struct {
 	// calls in tail position may jump (loops.go).
 	fd   *fundef
 	loop *localLoop
+	// around is the Async handler of the code around a local function that
+	// runs only there (confined.go), or "".
+	around string
 	// self is the derived instance whose dictionary, selfDict, is being
 	// filled (derived.go).
 	self     *core.Instance
@@ -44,7 +47,7 @@ func (f *tfn) add(b *block, stmt string) { b.add(f.e.directive(f.span) + stmt) }
 func (f *tfn) at(s diag.Span) diag.Span {
 	old := f.span
 	if s.IsValid() {
-		f.span = s
+		f.span, f.e.where = s, s
 	}
 	return old
 }
@@ -153,7 +156,7 @@ func (f *tfn) exprAs(b *block, x core.Expr, want view) gexpr {
 			defer func(old diag.Span) { f.span = old }(f.at(core.SpanOf(x)))
 			switch x := x.(type) {
 			case *core.Lambda:
-				return pure(f.lambda(x, w, nil))
+				return pure(f.lambda(x, w, nil, ""))
 			case *core.Global, *core.DictApp, *core.Method:
 				if c := f.resolve(x); c != nil {
 					return pure(f.funcValue(c, core.TypeOf(x).(*types.Func), w))
@@ -262,8 +265,12 @@ func (f *tfn) let(b *block, l *core.Let) {
 		// a declaration of its own.
 		v := f.view(lam)
 		f.add(b, "var "+name+" "+f.e.gv(v))
-		f.add(b, name+" = "+f.lambda(lam, f.e.norm(v), p.Var))
+		f.add(b, name+" = "+f.lambda(lam, f.e.norm(v), p.Var, f.aroundFor(p.Var)))
 		b.add("_ = " + name)
+		return
+	}
+	if lam, ok := l.Value.(*core.Lambda); ok {
+		f.add(b, name+" := "+f.lambda(lam, f.e.norm(f.view(lam)), nil, f.aroundFor(p.Var)))
 		return
 	}
 	if isControl(l.Value) {
@@ -313,7 +320,7 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 	case *core.CaseView:
 		return f.caseView(b, x)
 	case *core.Lambda:
-		return pure(f.lambda(x, f.e.norm(f.view(x)), nil))
+		return pure(f.lambda(x, f.e.norm(f.view(x)), nil, ""))
 	case *core.Block:
 		f.stmts(b, x.Stmts)
 		return f.expr(b, x.Result)
@@ -423,14 +430,15 @@ func (f *tfn) param(b *block, v *core.Var, from view) string {
 }
 
 // lambda compiles a function value in the form want. self is its own name
-// when it calls itself.
-func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var) string {
+// when it calls itself, and around the Async handler it may use from outside.
+func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var, around string) string {
 	ft, ok := types.Resolve(x.Type).(*types.Func)
 	if !ok || len(ft.Params) != len(x.Params) {
 		f.e.fail("lambda without a function type of its arity")
 	}
 	b := &block{}
 	g := f.sub(f.env, nil)
+	g.around = around
 	g.eff = g.valueScope(b, ft)
 	g.openScope(b)
 	res, to := view{ft.Result, f.env}, view{want.fn.Result, want.env}
@@ -467,6 +475,7 @@ func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var) string {
 		}
 		ps[i] = name + " " + f.e.gv(from)
 	}
+	g.checkpoint(body)
 	g.tail(body, x.Body, cont{kind: kRet})
 	if loops {
 		b.add("for {\n" + body.String() + "\n}")
@@ -532,7 +541,9 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 	if len(t.first) > 0 {
 		t.first = []string{f.e.spanCode(c.Span)}
 	}
-	args := codes(f.calleeArgs(b, t, c.Args))
+	var args []string
+	reads := onlyReads(c.Fn)
+	f.e.reading(reads, func() { args = codes(f.calleeArgs(b, t, c.Args)) })
 	code := f.invoke(t, args)
 	if l := runTimeLiteral(c); l != nil {
 		// The literal's type is known only at run time, so a range failure
@@ -545,6 +556,16 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 		code = f.e.rt(fn) + "(" + f.e.spanCode(c.Span) + ", " + value + ", func() " + g + " { return " + code + " })"
 	}
 	return impure(f.e.conv(code, t.result(), f.view(c)))
+}
+
+// onlyReads reports whether a function is one of Std.Go that reads the Go
+// container it is given and writes nothing to it.
+func onlyReads(x core.Expr) bool {
+	if a, ok := x.(*core.DictApp); ok {
+		x = a.Fn
+	}
+	g, ok := x.(*core.Global)
+	return ok && g.Name.Module == types.GoModule && !types.GoWrites[g.Name.Name]
 }
 
 // runTimeLiteral recognises Num.fromInt and Fractional.fromFloat applied to

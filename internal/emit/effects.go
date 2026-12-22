@@ -6,9 +6,14 @@ package emit
 // *rt.Ctx that holds the handlers of all its effects, found by effect and
 // handler type.
 //
-// Go and Async have no operations and so no handler: they never show in Go
-// types. When tasks exist, Async will carry the scope (SPEC.md section 15)
-// and stops being skipped here (effectHasHandler).
+// Go has no operations and so no handler: it never shows in Go types. Async
+// has no operations either, but its handler carries the scope and the
+// cancellation (rt.H_Async), and where one is in scope operations, Go calls and
+// loops check for cancellation (SPEC.md section 15).
+//
+// A handler may be used by a task or by a function Go calls. It then has to
+// be made anew for the cancellation of its new user (rt/share.go), which the
+// Rebind method declared here and the Shared of each handler are for.
 
 import (
 	"strings"
@@ -19,9 +24,39 @@ import (
 
 // rtEffects are the effects whose handler types live in the runtime,
 // because the runtime builds or calls those handlers.
-var rtEffects = map[types.QName]bool{types.StateEffect: true, types.TestEffect: true, types.BenchEffect: true}
+var rtEffects = map[types.QName]bool{types.StateEffect: true, types.TestEffect: true, types.AsyncEffect: true, types.BenchEffect: true}
 
-func effectHasHandler(q types.QName) bool { return q != types.GoEffect && q != types.AsyncEffect }
+func effectHasHandler(q types.QName) bool { return q != types.GoEffect }
+
+var asyncLabel = &types.Con{Name: types.AsyncEffect, Kind: types.KEffect}
+
+// async returns the Async handler in scope, or "" where there is none.
+func (f *tfn) async() string {
+	for eff := f.eff; eff != nil; eff = eff.outer {
+		for _, en := range eff.entries {
+			if headOf(en.label) == types.AsyncEffect {
+				return en.use()
+			}
+		}
+	}
+	return f.around
+}
+
+// aroundFor returns the Async handler that the local function v may use from
+// the code around it.
+func (f *tfn) aroundFor(v *core.Var) string {
+	if !f.e.confined[v] {
+		return ""
+	}
+	return f.async()
+}
+
+// checkpoint ends a cancelled task here, in code that requires Async.
+func (f *tfn) checkpoint(b *block) {
+	if a := f.async(); a != "" {
+		f.add(b, a+".Check()")
+	}
+}
 
 // effectLabel splits an effect label into its effect and arguments.
 func effectLabel(l types.Type) (types.QName, []types.Type) {
@@ -72,6 +107,9 @@ func (e *emitter) effectOf(q types.QName) *types.EffectInfo {
 // handlerType renders the Go type of the handler of an effect label.
 func (e *emitter) handlerType(env *tenv, label types.Type) string {
 	q, args := effectLabel(label)
+	if q == types.AsyncEffect {
+		return "*" + e.rt("H_Async")
+	}
 	info := e.effectOf(q)
 	_, targs := e.instEnv(env, info.Params, args, nil)
 	name := core.HandlerIdent(q.Name) + typeArgList(targs)
@@ -106,7 +144,11 @@ func (e *emitter) opEnv(caller *tenv, info *types.EffectInfo, args []types.Type,
 func (e *emitter) handlerDecl(info *types.EffectInfo) string {
 	env := newEnv(nil)
 	params := env.bind(info.Params, nil)
-	var fields []string
+	var fields, guards []string
+	usesBase := ""
+	if len(info.Ops) == 0 {
+		usesBase = "_ = b\n"
+	}
 	for _, op := range info.Ops {
 		oenv := e.opEnv(env, info, varTypes(info.Params), op)
 		var ps []string
@@ -118,11 +160,24 @@ func (e *emitter) handlerDecl(info *types.EffectInfo) string {
 		for _, p := range op.Params {
 			ps = append(ps, e.gt(oenv, p))
 		}
-		fields = append(fields, core.OpField(op.Name)+" func("+strings.Join(ps, ", ")+") "+e.gt(oenv, op.Result))
+		res := e.gt(oenv, op.Result)
+		fields = append(fields, core.OpField(op.Name)+" func("+strings.Join(ps, ", ")+") "+res)
+		as := make([]string, len(ps))
+		for i := range ps {
+			as[i] = "p" + itoa(i)
+			ps[i] = as[i] + " " + ps[i]
+		}
+		guards = append(guards, core.OpField(op.Name)+": func("+strings.Join(ps, ", ")+") "+res+" {\ns.Check("+quote(info.Name.Name)+
+			")\nreturn b."+core.OpField(op.Name)+"("+strings.Join(as, ", ")+")\n},")
 	}
 	id := core.HandlerIdent(info.Name.Name)
+	fields = append(fields, "S *"+e.rt("Shared"))
+	self := id + typeArgList(params)
 	return "// " + id + " is a handler of effect " + info.Name.Name + ".\ntype " + id + typeParamDecl(params) +
-		" struct {\n" + strings.Join(fields, "\n") + "\n}"
+		" struct {\n" + strings.Join(fields, "\n") + "\n}\n\n" +
+		"// Rebind returns the handler for a task or a call from Go (rt/share.go).\nfunc (h *" + self + ") Rebind(a *" +
+		e.rt("H_Async") + ") any {\ns, b, ok := " + e.rt("Crossing") + "(h, h.S, a)\nif !ok {\nreturn h\n}\n" + usesBase +
+		"return &" + self + "{\n" + strings.Join(append(guards, "S: s,"), "\n") + "\n}\n}"
 }
 
 // effEntry is one handler in scope.
@@ -138,7 +193,7 @@ type effEntry struct {
 
 func (en *effEntry) use() string {
 	if en.lazy != nil {
-		en.lazy.used = true
+		en.lazy.use()
 	}
 	return en.expr
 }
@@ -148,8 +203,10 @@ func (en *effEntry) use() string {
 type effEnv struct {
 	outer   *effEnv
 	entries []*effEntry
-	// ctx is the *rt.Ctx the scope starts from, when it has no outer scope.
-	ctx string
+	// ctx is the *rt.Ctx the scope starts from, when it has no outer scope;
+	// ctxDecl, when set, is the declaration it needs.
+	ctx     string
+	ctxDecl *lazy
 	// inCtx: the entries are already in ctx (a function value's own).
 	inCtx bool
 	// full is the variable that holds the context with every handler,
@@ -176,6 +233,8 @@ func (e *emitter) ctxOf(eff *effEnv) string {
 	base := eff.ctx
 	if eff.outer != nil {
 		base = e.ctxOf(eff.outer)
+	} else if eff.ctxDecl != nil {
+		eff.ctxDecl.use()
 	}
 	if len(eff.entries) == 0 || eff.inCtx {
 		return base
@@ -200,6 +259,9 @@ func (f *tfn) handler(label types.Type) string {
 				return en.use()
 			}
 		}
+	}
+	if headOf(label) == types.AsyncEffect && f.around != "" {
+		return f.around
 	}
 	f.e.fail("no handler in scope for %s", types.TypeString(label))
 	return ""
@@ -248,16 +310,44 @@ func (f *tfn) perform(b *block, p *core.Perform) gexpr {
 	if p.Effect == types.BenchEffect {
 		// The action is passed in its own type, so that the runner can call it
 		// without boxing its result.
-		call := f.e.rt("Measure") + f.open(p.Span) + f.handler(labelOf(p.Effect, args)) + ", " + f.expr(b, p.Args[0]).code + ")"
-		return impure(call)
+		measure, action := "MeasureAsync", p.Args[0]
+		if lam, ok := action.(*core.Lambda); ok && !usesAsync(lam.Body) {
+			plain, ft := *lam, *lam.Type.(*types.Func)
+			ft.Effects = &types.EffectRow{Labels: []types.Type{&types.Con{Name: types.GoEffect, Kind: types.KEffect}}}
+			plain.Type = &ft
+			measure, action = "Measure", &plain
+		} else {
+			f.e.crosses = true
+		}
+		return impure(f.e.rt(measure) + f.open(p.Span) + f.handler(labelOf(p.Effect, args)) + ", " + f.expr(b, action).code + ")")
 	}
 	env := f.e.opEnv(f.env, info, args, op)
 	cs := append(f.keyArgs(f.e.opKeys(op), p.TypeArgs[len(info.Params):]), codes(f.args(b, p.Args, op.Params, env))...)
 	if p.Effect == types.TestEffect {
 		cs = append(cs, f.e.spanCode(p.Span))
 	}
-	call := f.handler(labelOf(p.Effect, args)) + "." + core.OpField(op.Name) + f.open(p.Span) + strings.Join(cs, ", ") + ")"
+	h := f.handler(labelOf(p.Effect, args))
+	if a := f.async(); a != "" {
+		h = f.e.rt("Checked") + "(" + a + ", " + h + ")"
+	}
+	call := h + "." + core.OpField(op.Name) + f.open(p.Span) + strings.Join(cs, ", ") + ")"
 	return impure(f.e.conv(call, view{op.Result, env}, f.view(p)))
+}
+
+// usesAsync reports whether evaluating x may need a scope: it mentions a
+// function that requires Async, or a Go function that takes a context.
+func usesAsync(x core.Expr) bool {
+	found := false
+	walkExpr(x, func(x core.Expr) {
+		if c, ok := x.(*core.GoCall); ok && c.Obj.Func.Context {
+			found = true
+		}
+		if ft, ok := types.Resolve(orUnit(core.TypeOf(x))).(*types.Func); ok {
+			labels, tail := rowSplit(ft.Effects)
+			found = found || tail != nil || requiresAsync(labels)
+		}
+	})
+	return found
 }
 
 // frame is the abort target of a handling match being compiled.
@@ -268,9 +358,8 @@ type frame struct {
 	// of abort with a tail call of its own is then evaluated after unwinding,
 	// so that it is one too.
 	tail  *tfn
-	sel   *lazy
 	later []laterValue
-	decls *block
+	decl  *lazy        // the declaration of the frame
 	body  *core.Clause // the clause being compiled
 }
 
@@ -278,7 +367,10 @@ type frame struct {
 type laterValue struct {
 	value core.Expr
 	env   *tenv
-	vars  [][2]string // name in the value, variable that carries it
+	// vars are the variables it needs from the arm, and typ the Go struct
+	// that carries them.
+	vars []string
+	typ  string
 }
 
 // handle compiles a handling match whose value goes to k.
@@ -286,22 +378,29 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 	e := f.e
 	rt := e.gv(f.view(h))
 	aborts := handleAborts(h)
-	fr := &frame{typ: rt, decls: b}
+	fr := &frame{typ: rt}
 	if aborts {
 		fr.name = e.temp()
 		if k.kind == kRet && f.jumps() {
 			fr.tail = f
-			fr.sel = &lazy{name: e.temp()}
-			fr.sel.text = "var " + fr.sel.name + " int"
-			b.lazy(fr.sel)
 		}
-		f.add(b, fr.name+" := &"+e.rt("Frame")+"["+rt+"]{}")
+		// The first handler that is made in place shares the frame's allocation.
+		fr.decl = &lazy{name: fr.name, used: true, text: fr.name + " := &" + e.rt("Frame") + "[" + rt + "]{}"}
+		b.lazy(fr.decl)
 		e.frames[h.ID] = fr
 	}
 	eff := &effEnv{outer: f.eff}
+	enter := e.rt("Enter")
+	if aborts {
+		enter = fr.name + ".Enter"
+	}
+	live := &lazy{name: e.temp()}
+	live.text = live.name + " := " + enter + "()"
+	b.lazy(live)
 	for _, hd := range h.Effects {
 		info := e.effectOf(hd.Effect)
 		label := labelOf(hd.Effect, hd.TypeArgs)
+		arms, outer := f.armScope()
 		cl := make([]string, len(info.Ops))
 		for _, c := range hd.Clauses {
 			if c.Index < 0 || c.Index >= len(cl) || cl[c.Index] != "" {
@@ -309,7 +408,7 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 			}
 			old := f.at(c.Span)
 			fr.body = c
-			cl[c.Index] = core.OpField(c.Op) + ": " + f.clause(info, hd.TypeArgs, info.Ops[c.Index], c)
+			cl[c.Index] = core.OpField(c.Op) + ": " + f.clause(info, hd.TypeArgs, info.Ops[c.Index], c, arms)
 			f.span = old
 		}
 		for i := range cl {
@@ -319,18 +418,27 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 		}
 		name := e.temp()
 		// A handler the computation never uses is not declared.
-		z := &lazy{name: name, text: name + " := &" + e.handlerType(f.env, label)[1:] + "{\n" + strings.Join(cl, ",\n") + ",\n}"}
-		if len(cl) == 0 {
-			z.text = name + " := &" + e.handlerType(f.env, label)[1:] + "{}"
+		z := &lazy{name: name}
+		z.decide = func() string {
+			live.use()
+			return f.makeHandler(name, e.handlerType(f.env, label), live.name, cl, outer, fr)
 		}
 		b.lazy(z)
 		eff.entries = append(eff.entries, &effEntry{label: label, key: e.labelKey(f.env, label), expr: name, lazy: z})
 	}
 	inner := f.sub(f.env, eff)
+	inner.around = f.around
 	if !aborts {
-		// Without abort the computation runs in place.
-		inner.openScope(b)
-		f.returned(b, h, inner.expr(b, h.Body), k)
+		body := &block{}
+		inner.openScope(body)
+		inner.tail(body, h.Body, cont{kind: kRet})
+		code := "func() " + e.gv(f.view(h.Body)) + " {\n" + body.String() + f.closeFunc()
+		if live.used {
+			code = e.rt("Within") + "(" + live.name + ", " + code + ")"
+		} else { // nothing uses the handlers
+			code += "()"
+		}
+		f.returned(b, h, impure(code), k)
 		return
 	}
 	body := &block{}
@@ -351,13 +459,17 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 			cb := &block{}
 			g := *f
 			g.env = l.env
-			for _, x := range l.vars {
-				cb.add(x[0] + " := " + x[1])
+			if len(l.vars) > 0 {
+				t := e.temp()
+				cb.add(t + " := " + fr.name + ".Vars().(" + l.typ + ")")
+				for i, x := range l.vars {
+					cb.add(x + " := " + t + ".V" + itoa(i))
+				}
 			}
 			g.tail(cb, l.value, k)
 			cases = append(cases, "case "+itoa(i+1)+":\n"+cb.String())
 		}
-		ab.add("switch " + fr.sel.name + " {\n" + strings.Join(cases, "\n") + "\n}")
+		ab.add("switch " + fr.name + ".Sel() {\n" + strings.Join(cases, "\n") + "\n}")
 	}
 	if k.kind != kDiscard {
 		f.apply(ab, impure(fr.name+".Value"), k)
@@ -377,6 +489,82 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 	default:
 		f.add(b, "if "+ok+" {\n"+rb.String()+"\n} else {\n"+ab.String()+"\n}")
 	}
+}
+
+// outerUse is a handler, or the context, that the arms of a handler use
+// from outside: param is its name in the arms and typ its Go type, and code
+// gives the expression for it where the match is written.
+type outerUse struct {
+	param *lazy
+	typ   string
+	code  func() string
+	ctx   bool
+}
+
+// armScope is the effect scope of the arms of a handler: the handlers in
+// scope where the match is written, each under a name of its own, so that the
+// handler can be made again with others in their place.
+func (f *tfn) armScope() (*effEnv, []*outerUse) {
+	e := f.e
+	arms := &effEnv{ctx: "nil", inCtx: true}
+	var outer []*outerUse
+	start := "nil"
+	for eff := f.eff; eff != nil; eff = eff.outer {
+		for _, en := range eff.entries {
+			p := &lazy{name: e.temp()}
+			outer = append(outer, &outerUse{param: p, typ: e.handlerType(f.env, en.label), code: en.use})
+			arms.entries = append(arms.entries, &effEntry{label: en.label, key: en.key, expr: p.name, lazy: p})
+		}
+		start = eff.ctx
+	}
+	if len(arms.entries) > 0 || start != "nil" {
+		p := &lazy{name: e.temp()}
+		outer = append(outer, &outerUse{param: p, typ: "*" + e.rt("Ctx"), code: f.ctx, ctx: true})
+		arms.ctx, arms.ctxDecl = p.name, p
+	}
+	return arms, outer
+}
+
+// makeHandler declares handler name of Go type typ with the given clauses.
+func (f *tfn) makeHandler(name, typ, live string, clauses []string, outer []*outerUse, fr *frame) string {
+	e := f.e
+	lit := func(more ...string) string {
+		fs := append(append([]string(nil), clauses...), more...)
+		return "&" + typ[1:] + "{\n" + strings.Join(fs, ",\n") + ",\n}"
+	}
+	var ps []param
+	var args, again []string
+	for _, o := range outer {
+		if !o.param.used {
+			continue
+		}
+		ps = append(ps, param{o.param.name, o.typ})
+		x := o.code()
+		args = append(args, x)
+		if o.ctx {
+			if x != "nil" {
+				x += ".Rebind(a)"
+			}
+		} else {
+			x = e.rt("Rebind") + "(" + x + ", a)"
+		}
+		again = append(again, x)
+	}
+	if len(ps) == 0 {
+		made := lit("S: " + live + ".Shared(nil)")
+		if fr.decl == nil {
+			return name + " := " + made
+		}
+		both := e.temp()
+		fr.decl.text = both + " := &" + e.rt("Framed") + "[" + fr.typ + ", " + typ[1:] + "]{}\n" + fr.name + " := &" + both + ".Frame"
+		fr.decl = nil
+		return name + " := &" + both + ".Handler\n*" + name + " = " + made[1:]
+	}
+	mk := e.temp()
+	return mk + " := func(" + paramList(ps) + ") " + typ + " {\nreturn " + lit() + "\n}\n" +
+		name + " := " + mk + "(" + strings.Join(args, ", ") + ")\n" +
+		"if " + live + " != nil {\n" + name + ".S = " + live + ".Shared(func(a *" + e.rt("H_Async") + ") any {\nreturn " +
+		mk + "(" + strings.Join(again, ", ") + ")\n})\n}"
 }
 
 // returned hands the normal result v of a handled computation to the
@@ -402,10 +590,10 @@ func (f *tfn) returned(b *block, h *core.Handle, v gexpr, k cont) {
 
 // clause compiles an operation arm: a function of the handler field's type,
 // running in the scope where the match is written.
-func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInfo, c *core.Clause) string {
+func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInfo, c *core.Clause, arms *effEnv) string {
 	e := f.e
 	oenv := e.opEnv(f.env, info, targs, op)
-	g := f.sub(rigidEnv(f.env), f.eff)
+	g := f.sub(rigidEnv(f.env), arms)
 	b := &block{}
 	var ps []string
 	for i, k := range e.opKeys(op) {
@@ -432,6 +620,7 @@ func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInf
 	if info.Name == types.TestEffect {
 		ps = append(ps, "_ "+e.rt("Span"))
 	}
+	g.checkpoint(b)
 	from, to := g.view(c.Body), view{op.Result, oenv}
 	g.ret = func(code string) string { return "return " + e.conv(code, from, to) }
 	g.tail(b, c.Body, cont{kind: kRet})
@@ -444,23 +633,23 @@ func (f *tfn) abort(b *block, x *core.Abort) gexpr {
 	if fr == nil {
 		f.e.fail("abort of handle #%d outside its clauses", x.Handle)
 	}
-	value := ""
 	if fr.tail != nil && fr.tail.hasJump(x.Value) {
 		l := laterValue{value: x.Value, env: f.env}
-		for _, v := range capturedFrom(fr.body, x.Value) {
-			t := f.e.temp()
-			fr.decls.add("var " + t + " " + f.e.gt(f.env, v.Type))
-			f.add(b, t+" = "+f.e.local(v))
-			l.vars = append(l.vars, [2]string{f.e.local(v), t})
+		var fields []string
+		for i, v := range capturedFrom(fr.body, x.Value) {
+			l.vars = append(l.vars, f.e.local(v))
+			fields = append(fields, "V"+itoa(i)+" "+f.e.gt(f.env, v.Type))
 		}
+		l.typ = "struct{" + strings.Join(fields, "; ") + "}"
 		fr.later = append(fr.later, l)
-		fr.sel.used = true
-		f.add(b, fr.sel.name+" = "+itoa(len(fr.later)))
-		value = "*new(" + fr.typ + ")"
-	} else {
-		value = f.expr(b, x.Value).code
+		vars := "nil"
+		if len(l.vars) > 0 {
+			vars = l.typ + "{" + strings.Join(l.vars, ", ") + "}"
+		}
+		return impure(f.e.rt("AbortLater") + "[" + f.e.gv(f.view(x)) + "](" + fr.name + ", " + itoa(len(fr.later)) + ", " + vars + ")")
 	}
-	return impure(f.e.rt("Abort") + "[" + f.e.gv(f.view(x)) + "]" + f.open(core.SpanOf(x)) + fr.name + ", " + value + ")")
+	value := f.expr(b, x.Value).code
+	return impure(f.e.rt("Abort") + "[" + f.e.gv(f.view(x)) + "](" + fr.name + ", " + value + ")")
 }
 
 // handleAborts reports whether some clause of h aborts to it.

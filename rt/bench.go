@@ -1,11 +1,11 @@
 package rt
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"runtime/debug"
 	"slices"
 	"strconv"
 )
@@ -16,18 +16,45 @@ import (
 
 // H_Bench is the handler of Std.Prelude.Bench.
 type H_Bench struct {
-	O_measure func(action func() any) struct{}
+	O_measure func(action func(*Ctx) any) struct{}
+	S         *Shared
 	// Direct is the runner's: an action whose result is not boxed, so that
 	// measuring adds no allocation to it. A handler written in Kelp has none.
 	Direct func(action func())
 }
 
-// Measure is the operation Bench.measure.
+// Rebind returns the handler for a task or a call from Go (share.go).
+func (h *H_Bench) Rebind(a *H_Async) any {
+	s, b, ok := Crossing(h, h.S, a)
+	if !ok {
+		return h
+	}
+	return &H_Bench{
+		O_measure: func(action func(*Ctx) any) struct{} {
+			s.Check("Bench")
+			return b.O_measure(action)
+		},
+		S: s,
+	}
+}
+
+// Measure is the operation Bench.measure for an action that makes no use of
+// Async: it is measured as it is.
 func Measure[A any](h *H_Bench, action func() A) struct{} {
 	if h.Direct == nil {
-		return h.O_measure(func() any { return action() })
+		return h.O_measure(func(*Ctx) any { return action() })
 	}
 	h.Direct(func() { keep(action()) })
+	return struct{}{}
+}
+
+// MeasureAsync is the operation for an action that uses Async. Every run has a
+// scope of its own, which ends when its tasks have.
+func MeasureAsync[A any](h *H_Bench, action func(*Ctx) A) struct{} {
+	if h.Direct == nil {
+		return h.O_measure(func(c *Ctx) any { return action(c) })
+	}
+	h.Direct(func() { keep(run(open(context.Background()), nil, action)) })
 	return struct{}{}
 }
 
@@ -44,6 +71,8 @@ type Bench struct {
 	Name   string
 	Span   Span
 	Fn     func(*H_Bench) struct{}
+	// Async is set instead of Fn for a benchmark that requires Async.
+	Async func(*H_Bench, *H_Async) struct{}
 }
 
 // Measurement is what was measured over N runs of an action.
@@ -83,11 +112,17 @@ var repeatFailure *AssertError
 // Repeat runs the action n times and reports whether it never crashed.
 func Repeat(n int, action func()) bool {
 	if repeatFailure == nil {
-		repeatFailure = caught(func() {
+		_, failed := attempt(func() struct{} {
 			for range n {
 				action()
 			}
+			return struct{}{}
 		})
+		if a, ok := failed.(*AssertError); ok {
+			repeatFailure = a
+		} else if failed != nil {
+			repeatFailure = &AssertError{Msg: crash(failed).Error()}
+		}
 	}
 	return repeatFailure == nil
 }
@@ -98,6 +133,11 @@ func Repeat(n int, action func()) bool {
 // Repeat. It exits with status 1 if a benchmark failed.
 func RunBenches(projectFromGen string, setTime func(string) error, measure func(action func()) Measurement, groups ...[]Bench) {
 	setProject(projectFromGen)
+	for _, g := range groups {
+		for _, b := range g {
+			Tasks = Tasks || b.Async != nil
+		}
+	}
 	var plan benchPlan
 	var out io.Writer = os.Stdout
 	file := os.Getenv(benchPlanEnv)
@@ -157,14 +197,15 @@ func RunBench(b Bench, measure func(action func()) Measurement, report func(Benc
 	}
 	defer func() {
 		if x := recover(); x != nil {
-			text, foreign := crash(x)
-			if foreign {
-				text += "\n" + trimStack(debug.Stack())
+			c := crash(x)
+			text := c.Error()
+			if c.Stack != nil {
+				text += "\n" + trimStack(c.Stack)
 			}
 			fail(text)
 		}
 	}()
-	b.Fn(&H_Bench{Direct: func(action func()) {
+	h := &H_Bench{Direct: func(action func()) {
 		calls++
 		repeatFailure = nil
 		m := measure(action)
@@ -178,7 +219,13 @@ func RunBench(b Bench, measure func(action func()) Measurement, report func(Benc
 			NsPerRun:    float64(m.Nanoseconds) / float64(n),
 			BytesPerRun: m.Bytes / n, AllocsPerRun: m.Allocs / n, Span: b.Span,
 		})
-	}})
+	}}
+	if b.Async != nil {
+		s := open(context.Background())
+		run(s, nil, func(*Ctx) struct{} { return b.Async(h, s.async) })
+	} else {
+		b.Fn(h)
+	}
 	if calls == 0 {
 		fail("the benchmark did not call Bench.measure")
 	}

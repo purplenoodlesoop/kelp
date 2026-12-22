@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -56,6 +57,12 @@ func (s *session) emitPhase() {
 		var err error
 		if d := guard("emit", u.module.module, u.file, func() { files, err = s.fe.EmitModule(u.result.Core, s.emitOpt) }); d != nil {
 			s.bug(*d)
+			u.failed = true
+			return
+		}
+		var user emit.UserError
+		if errors.As(err, &user) {
+			s.diags.Add(user.Diag)
 			u.failed = true
 			return
 		}

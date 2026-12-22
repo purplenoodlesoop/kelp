@@ -15,6 +15,11 @@ func Unbox[T any](v any) T {
 	if t, ok := v.(T); ok {
 		return t
 	}
+	if s, ok := v.(interface{ share() }); ok {
+		// The copy has functions of its own, which a later change of the
+		// original would not reach.
+		s.share()
+	}
 	return reshapeTo[T](v)
 }
 
@@ -89,7 +94,11 @@ func reshape(v, out reflect.Value) {
 		reshape(v.Elem(), p.Elem())
 		out.Set(p)
 	case reflect.Func:
-		out.Set(reshapeFunc(v, t))
+		if !v.IsNil() {
+			out.Set(reshapeFunc(v, t))
+		}
+	case reflect.Chan:
+		out.Set(reshapeChan(v, t))
 	default:
 		badForm(v, t)
 	}
