@@ -1986,10 +1986,11 @@ island.v1.Peer.joined = Std.Time.Instant
 - A `string` has any type with an instance of `Textual`, `bytes` any with one of
   `Binary` (`Std.Bytes`); `uint32` can be `UInt16` or `UInt8`, and `int64` or `uint64`
   seconds since 1970, `Std.Time.Instant`. The type of a repeated field is that of its
-  items.
+  items, and a map has two, `Network.peers.key` and `Network.peers.value`.
 - Protocol Buffers do not tell a missing field from one with its default, so the file
   says which it is: a field with a bare type must be there, and one in `Option` is
-  `None` for the default. A field marked `optional` in the `.proto` is told apart.
+  `None` for the default. So 0 counts as a missing number, unless the field is marked
+  `optional` in the `.proto`.
 - Decoding fails for a required field that is missing and for content that is not of
   the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc`
   answers `InvalidArgument` with that text; `Rpc.refusing` gives a route its own answer

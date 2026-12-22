@@ -528,6 +528,39 @@ func Redirect(address string) (uint16, error) {
 	return uint16(listener.Addr().(*net.TCPAddr).Port), nil
 }
 
+// Breaking starts a server that answers with one message and then goes away
+// without ending its stream, in one of several ways.
+func Breaking(how string) (uint16, error) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	server := &http.Server{Protocols: protocols}
+	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/grpc+proto")
+		w.Write([]byte{0, 0, 0, 0, 2, 8, 1})
+		if how == "half" {
+			w.Write([]byte{0, 0, 0})
+		}
+		w.(http.Flusher).Flush()
+		switch how {
+		case "no trailers":
+			return
+		case "goaway":
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			server.Shutdown(ctx)
+		}
+		go server.Close()
+		<-r.Context().Done()
+	})
+	go server.Serve(listener)
+	return uint16(listener.Addr().(*net.TCPAddr).Port), nil
+}
+
 // Hold opens so many connections and returns how many of them get an answer to
 // a request. Those beyond the allowed ones wait for one half a second.
 func Hold(address string, count, allowed int) (int, error) {

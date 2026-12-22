@@ -1130,7 +1130,7 @@ while building it:
    a text in one message and bytes in the next.
 3. A number that is 0 counts as missing too, a port or a time for instance.
 4. A time before 1970 is written as 0 in a `uint64`; an `Instant` loses its part of a second.
-5. **Planned:** types for the keys and values of a `map`. The generator refuses them for now.
+5. The entries of a map have types too, each part on a line of its own.
 6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
    in binary or JSON. A message that is too large, or in a form that is neither, is refused
    before any route sees it.
@@ -1140,3 +1140,15 @@ The owner approved leaving out two rare cases, now in section 14: a type that
 another package keeps unnamed as a type argument, and writing the type of an
 unnamed struct with tags. The errors are E0513 and E0516; what it would take is
 in doc/decisions-goimport.md.
+
+## What island's authors asked of `Lib.Rpc`, 2026-12-23
+
+1. `serve` takes an action, as `Http.serve` does, and serves while it runs. The action
+   gets the address to call, with the port that the system chose for port 0, and it runs
+   once the server listens. A server that runs until it is stopped has
+   `(_) -> Task.forever()`.
+2. `Options.silence` ends a stream on which nothing came for so long. Only the time spent
+   waiting for a message counts. `Rpc.usual` has the options of a common call, so that a
+   program names only what differs.
+3. A server that goes away in the middle of a stream is `Unavailable`, "the connection was
+   lost", and no longer `Internal`: it is a reason to try again.
