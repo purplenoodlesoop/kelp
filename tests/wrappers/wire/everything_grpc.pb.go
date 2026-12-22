@@ -19,10 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Talk_Echo_FullMethodName   = "/everything.v1.Talk/Echo"
-	Talk_Count_FullMethodName  = "/everything.v1.Talk/Count"
-	Talk_Fail_FullMethodName   = "/everything.v1.Talk/Fail"
-	Talk_Upload_FullMethodName = "/everything.v1.Talk/Upload"
+	Talk_Echo_FullMethodName    = "/everything.v1.Talk/Echo"
+	Talk_Count_FullMethodName   = "/everything.v1.Talk/Count"
+	Talk_Fail_FullMethodName    = "/everything.v1.Talk/Fail"
+	Talk_Sum_FullMethodName     = "/everything.v1.Talk/Sum"
+	Talk_Double_FullMethodName  = "/everything.v1.Talk/Double"
+	Talk_Missing_FullMethodName = "/everything.v1.Talk/Missing"
 )
 
 // TalkClient is the client API for Talk service.
@@ -34,7 +36,12 @@ type TalkClient interface {
 	// Counts up to the number.
 	Count(ctx context.Context, in *Inner, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Inner], error)
 	Fail(ctx context.Context, in *Inner, opts ...grpc.CallOption) (*Inner, error)
-	Upload(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[Inner, Nothing], error)
+	// Adds the numbers up.
+	Sum(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[Inner, Inner], error)
+	// Answers each number with its double.
+	Double(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Inner, Inner], error)
+	// No server has it.
+	Missing(ctx context.Context, in *Inner, opts ...grpc.CallOption) (*Nothing, error)
 }
 
 type talkClient struct {
@@ -84,18 +91,41 @@ func (c *talkClient) Fail(ctx context.Context, in *Inner, opts ...grpc.CallOptio
 	return out, nil
 }
 
-func (c *talkClient) Upload(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[Inner, Nothing], error) {
+func (c *talkClient) Sum(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[Inner, Inner], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &Talk_ServiceDesc.Streams[1], Talk_Upload_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &Talk_ServiceDesc.Streams[1], Talk_Sum_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
-	x := &grpc.GenericClientStream[Inner, Nothing]{ClientStream: stream}
+	x := &grpc.GenericClientStream[Inner, Inner]{ClientStream: stream}
 	return x, nil
 }
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type Talk_UploadClient = grpc.ClientStreamingClient[Inner, Nothing]
+type Talk_SumClient = grpc.ClientStreamingClient[Inner, Inner]
+
+func (c *talkClient) Double(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Inner, Inner], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Talk_ServiceDesc.Streams[2], Talk_Double_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[Inner, Inner]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Talk_DoubleClient = grpc.BidiStreamingClient[Inner, Inner]
+
+func (c *talkClient) Missing(ctx context.Context, in *Inner, opts ...grpc.CallOption) (*Nothing, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Nothing)
+	err := c.cc.Invoke(ctx, Talk_Missing_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
 
 // TalkServer is the server API for Talk service.
 // All implementations must embed UnimplementedTalkServer
@@ -106,7 +136,12 @@ type TalkServer interface {
 	// Counts up to the number.
 	Count(*Inner, grpc.ServerStreamingServer[Inner]) error
 	Fail(context.Context, *Inner) (*Inner, error)
-	Upload(grpc.ClientStreamingServer[Inner, Nothing]) error
+	// Adds the numbers up.
+	Sum(grpc.ClientStreamingServer[Inner, Inner]) error
+	// Answers each number with its double.
+	Double(grpc.BidiStreamingServer[Inner, Inner]) error
+	// No server has it.
+	Missing(context.Context, *Inner) (*Nothing, error)
 	mustEmbedUnimplementedTalkServer()
 }
 
@@ -126,8 +161,14 @@ func (UnimplementedTalkServer) Count(*Inner, grpc.ServerStreamingServer[Inner]) 
 func (UnimplementedTalkServer) Fail(context.Context, *Inner) (*Inner, error) {
 	return nil, status.Error(codes.Unimplemented, "method Fail not implemented")
 }
-func (UnimplementedTalkServer) Upload(grpc.ClientStreamingServer[Inner, Nothing]) error {
-	return status.Error(codes.Unimplemented, "method Upload not implemented")
+func (UnimplementedTalkServer) Sum(grpc.ClientStreamingServer[Inner, Inner]) error {
+	return status.Error(codes.Unimplemented, "method Sum not implemented")
+}
+func (UnimplementedTalkServer) Double(grpc.BidiStreamingServer[Inner, Inner]) error {
+	return status.Error(codes.Unimplemented, "method Double not implemented")
+}
+func (UnimplementedTalkServer) Missing(context.Context, *Inner) (*Nothing, error) {
+	return nil, status.Error(codes.Unimplemented, "method Missing not implemented")
 }
 func (UnimplementedTalkServer) mustEmbedUnimplementedTalkServer() {}
 func (UnimplementedTalkServer) testEmbeddedByValue()              {}
@@ -197,12 +238,37 @@ func _Talk_Fail_Handler(srv interface{}, ctx context.Context, dec func(interface
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Talk_Upload_Handler(srv interface{}, stream grpc.ServerStream) error {
-	return srv.(TalkServer).Upload(&grpc.GenericServerStream[Inner, Nothing]{ServerStream: stream})
+func _Talk_Sum_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(TalkServer).Sum(&grpc.GenericServerStream[Inner, Inner]{ServerStream: stream})
 }
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type Talk_UploadServer = grpc.ClientStreamingServer[Inner, Nothing]
+type Talk_SumServer = grpc.ClientStreamingServer[Inner, Inner]
+
+func _Talk_Double_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(TalkServer).Double(&grpc.GenericServerStream[Inner, Inner]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Talk_DoubleServer = grpc.BidiStreamingServer[Inner, Inner]
+
+func _Talk_Missing_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Inner)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TalkServer).Missing(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Talk_Missing_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TalkServer).Missing(ctx, req.(*Inner))
+	}
+	return interceptor(ctx, in, info, handler)
+}
 
 // Talk_ServiceDesc is the grpc.ServiceDesc for Talk service.
 // It's only intended for direct use with grpc.RegisterService,
@@ -219,6 +285,10 @@ var Talk_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "Fail",
 			Handler:    _Talk_Fail_Handler,
 		},
+		{
+			MethodName: "Missing",
+			Handler:    _Talk_Missing_Handler,
+		},
 	},
 	Streams: []grpc.StreamDesc{
 		{
@@ -227,8 +297,14 @@ var Talk_ServiceDesc = grpc.ServiceDesc{
 			ServerStreams: true,
 		},
 		{
-			StreamName:    "Upload",
-			Handler:       _Talk_Upload_Handler,
+			StreamName:    "Sum",
+			Handler:       _Talk_Sum_Handler,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "Double",
+			Handler:       _Talk_Double_Handler,
+			ServerStreams: true,
 			ClientStreams: true,
 		},
 	},

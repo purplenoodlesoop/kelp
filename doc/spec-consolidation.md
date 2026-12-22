@@ -807,6 +807,14 @@ Section 17 ("Wrapper libraries") has `protoc-gen-kelp`. Settled while building
    once it has its mode.
 6. A crash while answering is `Internal` for the caller, without its message, which
    goes to the log.
+7. **Streams of the caller.** A handler gets them as `Incoming`, on which
+   `Rpc.forEach` runs an action, as `Rpc.receive` does for a client. A client
+   gives a function that sends, to `upload` for one answer and to `exchange` for a
+   stream of them. The end of that function ends the stream, and its failure
+   cancels the call, so that a server never takes half a stream for a whole one.
+8. The one message of a call must arrive within `Limits.arrival`, 30 s. Without it,
+   slow callers could hold every connection. A stream of the caller has no such
+   limit, since it may be silent for long.
 
 ## Databases, 2026-12-22
 

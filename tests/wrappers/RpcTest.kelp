@@ -76,7 +76,27 @@ Array<Rpc.Route<[]>> talk(Chan<String> left) {
         asked
       },
       else -> fail(RpcError(status = NotFound, message = "as asked"))
-    })
+    }),
+    // Refuses the number 9 at once, and stops listening after a while at a 7.
+    Rpc.clientStreaming(Everything.talkSum, (_, incoming) -> {
+      (_, sum) = runState(0, () -> Rpc.forEach(incoming, (message) -> {
+        if message.value == 9 { fail(RpcError(status = Aborted, message = "nine")) }
+        if message.value == 7 {
+          _ = Task.timeout(Time.milliseconds(50), () -> Rpc.forEach(incoming, (_) -> ()))
+          fail(RpcError(status = Unavailable, message = "tired of waiting"))
+        }
+        State.update((before) -> before + message.value)
+      }))
+      Inner(value = sum)
+    }),
+    Rpc.bidiStreaming(Everything.talkDouble, (_, incoming, send) -> using(
+      () -> (),
+      (_) -> {
+        _ = Task.timeout(Time.milliseconds(1), () -> Chan.send(left, "ended"))
+        ()
+      },
+      (_) -> Rpc.forEach(incoming, (message) -> send(Inner(value = message.value * 2)))
+    ))
   ]
 }
 
@@ -164,7 +184,7 @@ grpcGoIsAnswered[Test, Go, Async]() {
 }
 
 aMethodWithoutARouteIsUnimplemented[Test, Go, Async]() {
-  plainly((address) -> Test.assert(String.startsWith(Peer.Upload(address), "Unimplemented: ")))
+  plainly((address) -> Test.assert(String.startsWith(Peer.Missing(address), "Unimplemented: ")))
 }
 
 callsEndWithTheirCallers[Test, Go, Async]() {
@@ -173,7 +193,7 @@ callsEndWithTheirCallers[Test, Go, Async]() {
     Test.assert(String.startsWith(Peer.Fail(address, 101, 1000), "DeadlineExceeded: "))
     Test.assertEqual(Some("came"), Chan.receive(left))
     Test.assertEqual(Some("left"), Chan.receive(left))
-    Test.assertEqual("1 2 3", Peer.Count(address, 7, 3))
+    Test.assertEqual("1 2 3 4 5 6 7", Peer.Count(address, 7, 7))
     Test.assertEqual(Some("left"), Chan.receive(left))
   })
 }
@@ -187,6 +207,51 @@ connectAndGrpcWebAreAnswered[Test, Go, Async]() {
       )
     ))
   ))
+}
+
+streamsOfTheCallerAreAnswered[Test, Go, Async]() {
+  plainly((address) -> {
+    Test.assertEqual("15", Peer.Sum(address, 1, 5, False))
+    Test.assertEqual("0", Peer.Sum(address, 1, 0, False))
+    Test.assertEqual("2 4 6 8", Peer.Double(address, 4))
+  })
+}
+
+// The caller says nothing more and does not end its stream.
+anAnswerDoesNotWaitForASilentCaller[Test, Go, Async]() {
+  plainly((address) -> {
+    Test.assertEqual("Unavailable: tired of waiting", Peer.Sum(address, 7, 7, True))
+    Test.assertEqual("Aborted: nine", Peer.Sum(address, 9, 9, True))
+  })
+}
+
+aStreamEndsWithItsCaller[Test, Go, Async]() {
+  left = Chan.make(1)
+  beside(Plain(freeEndpoint()), Rpc.defaults, left, (address) -> {
+    Test.assertEqual("2", Peer.Leave(address))
+    Test.assertEqual(Some("ended"), Chan.receive(left))
+  })
+}
+
+// The limit is on the message, not on the answer.
+aMessageMustArriveInTime[Test, Go, Async]() {
+  limits = Limits(...Rpc.defaults, arrival = Time.milliseconds(100))
+  beside(Plain(freeEndpoint()), limits, Chan.make(2), (address) -> {
+    said = match try(() -> Peer.Slow(address)) {
+      Ok(line) -> line,
+      Err(error) -> Go.errorMessage(error)
+    }
+    Test.assertEqual("HTTP/1.1 504 Gateway Timeout", said)
+    Test.assertEqual("102", Peer.Fail(address, 102, 10_000))
+    Test.assertEqual((200, ""), sure(() -> Peer.LongAnswer(address)))
+  })
+}
+
+a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable(Go.errorMessage(error))
+  }
 }
 
 // A program that writes its own request, as log shippers do.
@@ -427,6 +492,113 @@ leavingAStreamEndsIt[Test, Go, Async]() {
     ))
     Test.assertEqual(Err(RpcError(status = Cancelled, message = "enough")), result)
     Test.assertEqual("context canceled", server.Left())
+  })
+}
+
+sendUpTo[Go, Async, Fail<RpcError>](Int32 upto, fn[Go, Async, Fail<RpcError>](Inner) send) {
+  countFrom(1, upto, send)
+}
+
+streamsReachGrpcGo[Test, Go, Async]() {
+  besideGo("", (server) -> {
+    result = try(() -> connected(local(server.Port), Plaintext, (connection) -> {
+      sum = (Int32 upto) -> try(() ->
+        Rpc.upload(connection, Everything.talkSum, options, (send) -> sendUpTo(upto, send)).value
+      )
+      Test.assertEqual(Ok(15), sum(5))
+      Test.assertEqual(Ok(0), sum(0))
+      // It answers before it has them all, or refuses.
+      Test.assertEqual(Ok(28), sum(1_000_000_000))
+      double = (Array<Int32> numbers) -> runState([], () -> try(() -> Rpc.exchange(
+        connection,
+        Everything.talkDouble,
+        options,
+        (send) -> Foldable.forEach(numbers, (value) -> send(Inner(value))),
+        (answer) -> State.update((seen) -> seen ++ [answer.value])
+      )))
+      Test.assertEqual((Ok(()), [2, 4, 6]), double([1, 2, 3]))
+      Test.assertEqual((Ok(()), [2]), double([1, 9]))
+      Test.assertEqual((Ok(()), []), double([]))
+      refused = try(() ->
+        Rpc.upload(connection, Everything.talkSum, options, (send) -> {
+          send(Inner(value = 9))
+          Task.sleep(Time.minutes(5))
+        }).value
+      )
+      Test.assertEqual(Err(RpcError(status = Aborted, message = "nine")), refused)
+    }))
+    Test.assertEqual(Ok(()), result)
+  })
+}
+
+// Each message is sent when the answer to the last one came.
+bothSidesOfAStreamWorkTogether[Test, Go, Async]() {
+  plainly((address) -> {
+    port = match Ip.parseEndpoint(address) {
+      Some(endpoint) -> endpoint.port,
+      None -> 0
+    }
+    answers = Chan.make(1)
+    (result, seen) = runState([], () -> try(() -> connected(local(port), Plaintext, (connection) ->
+      Rpc.exchange(
+        connection,
+        Everything.talkDouble,
+        options,
+        (send) -> {
+          send(Inner(value = 1))
+          Foldable.forEach([(), (), ()], (_) -> match Chan.receive(answers) {
+            Some(value) -> send(Inner(value)),
+            None -> ()
+          })
+        },
+        (answer) -> {
+          State.update((before) -> before ++ [answer.value])
+          _ = Chan.send(answers, answer.value)
+          ()
+        }
+      )
+    )))
+    Test.assertEqual((Ok(()), [2, 4, 8, 16]), (result, seen))
+  })
+}
+
+// The server learns that the messages are not all there.
+aFailureWhileSendingCancelsTheCall[Test, Go, Async]() {
+  besideGo("", (server) -> {
+    enough = RpcError(status = DataLoss, message = "enough")
+    result = try(() -> connected(local(server.Port), Plaintext, (connection) -> {
+      failed = try(() -> Rpc.upload(connection, Everything.talkSum, options, (send) -> {
+        // So many that the server has begun to read them.
+        Foldable.forEach(Array.range(0, 30_000), (_) -> send(Inner(value = 1)))
+        fail(enough)
+      }))
+      Test.assertEqual(Err(enough), failed)
+      Test.assertEqual("Canceled", server.Left())
+      failedInAnswer = try(() -> Rpc.exchange(
+        connection,
+        Everything.talkDouble,
+        options,
+        (send) -> {
+          send(Inner(value = 1))
+          Task.sleep(Time.minutes(5))
+        },
+        (_) -> fail(enough)
+      ))
+      Test.assertEqual(Err(enough), failedInAnswer)
+      Test.assertEqual("Canceled", server.Left())
+      tired = Task.timeout(Time.milliseconds(200), () -> Rpc.exchange(
+        connection,
+        Everything.talkDouble,
+        options,
+        (send) -> {
+          send(Inner(value = 1))
+          Task.sleep(Time.minutes(5))
+        },
+        (_) -> ()
+      ))
+      Test.assertEqual(None, tired)
+    }))
+    Test.assertEqual(Ok(()), result)
   })
 }
 
