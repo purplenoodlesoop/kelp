@@ -29,9 +29,9 @@ and Kelp is not ready for real projects yet.
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
 | | Property tests with shrinking and replay; a Nix check per pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
-| **Release builds** | Whole-program compilation: `build --release` | Works |
+| **Release builds** | Whole-program compilation: `build --release`; not yet right for concurrent programs | In progress |
 | | Joining array operations, updating in place | In progress |
-| **Skills** | The language's documentation, for agents | In progress |
+| **Skills** | The language's documentation, for agents | Works |
 | **In use** | [`examples/todo`](examples/todo), a small tool; [`kelp-island`](https://github.com/island-protocol/kelp-island), the backend of a mesh network being rewritten | In progress |
 
 After that: a JavaScript backend, and a compiler written
