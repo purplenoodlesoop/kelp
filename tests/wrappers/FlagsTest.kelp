@@ -4,6 +4,7 @@ import Lib.Flags (Argument, Command, Misuse, Stopped)
 import Lib.Ip (Ip)
 import Std.Array
 import Std.String
+import Std.Time (Date)
 
 type Serve(
   Bool verbose,
@@ -77,6 +78,45 @@ optionsComeInAnyOrder[Test]() {
     ))),
     asked("serve --peer a --type=x --address 192.0.2.1 --verbose --peer=b --listen-port 8080")
   )
+}
+
+type DayKind = WorkDay | FreeDay
+
+instance Textual<DayKind> {
+  parse(text) {
+    match text {
+      "work" -> Some(WorkDay),
+      "free" -> Some(FreeDay),
+      else -> None
+    }
+  },
+  format(kind) {
+    match kind {
+      WorkDay -> "work",
+      FreeDay -> "free"
+    }
+  }
+}
+
+type Days(Date since, Option<DayKind> only, Float share, Int weekDay)
+
+everyTypeThatIsATextIsAnOption[Test]() {
+  days = Flags.command("days", "Counts.", [], (Days days) -> days)
+  read = (String line) -> try(() -> Flags.parse(days, String.words(line)))
+  match read("--since 2026-12-22 --only free --share 0.5 --week-day -3") {
+    Ok(Days(since, only = Some(FreeDay), share, weekDay)) ->
+      Test.assertEqual(("2026-12-22", 0.5, -3), (Time.formatDate(since), share, weekDay)),
+    else -> Test.assert(False)
+  }
+  match read("--help") {
+    Err(HelpAsked(text)) -> Test.assert(String.contains(text, "--only DAY-KIND")),
+    else -> Test.assert(False)
+  }
+  match read("--since yesterday") {
+    Err(Misused(text)) ->
+      Test.assert(String.startsWith(text, "days: --since takes DATE, not \"yesterday\"")),
+    else -> Test.assert(False)
+  }
 }
 
 theLastOfTwoCounts[Test]() {

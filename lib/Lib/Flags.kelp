@@ -6,16 +6,12 @@
 /// `UInt16 port as "listen"` is `--listen`. Options come in any order, before and after arguments,
 /// as `--listen 80` or `--listen=80`, and after `--` everything is an argument.
 
-import Lib.Ip (Endpoint, Ip, Prefix)
 import Std.Array
 import Std.Char
 import Std.Go
-import Std.Int
 import Std.Map (Map)
 import Std.Process
 import Std.String
-import Std.UInt16
-import Std.UInt64
 import go "errors" as Errors
 import go "github.com/spf13/pflag" as Pflag
 
@@ -136,8 +132,9 @@ a run[Go](Command<a> program) {
 // ---------------------------------------------------------------------------
 // Values
 
-/// A type that an option may have. A type of the program's own gets an instance in its module:
-/// `instance FromFlag<Colour> { reading() { Flags.one("COLOUR", parse) } }`.
+/// A type that an option may have: every type with the class `Textual`, and those above that say how
+/// often the option may come. A program writes an instance only to choose another placeholder, with
+/// `one`.
 class FromFlag<a> {
   Reading<a> reading()
 }
@@ -227,32 +224,26 @@ instance FromFlag<Secret<a>>[FromFlag<a>] {
   }
 }
 
-instance FromFlag<String> {
-  reading() { one("TEXT", Some) }
+/// Any type that is a text, of the library or the program's own.
+instance FromFlag<AsText<label, a>>[Known<label>, Textual<a>] {
+  reading() {
+    Label<label> label = Known.label()
+    one(_placeholderFor(label.name), (text) ->
+      Functor.map(Textual.parse(text), (value) -> AsText(value))
+    )
+  }
 }
 
-instance FromFlag<Int> {
-  reading() { one("NUMBER", Int.parse) }
-}
-
-instance FromFlag<UInt16> {
-  reading() { one("NUMBER", (text) -> Monad.flatMap(Int.parse(text), UInt16.fromInt)) }
-}
-
-instance FromFlag<UInt64> {
-  reading() { one("NUMBER", UInt64.parse) }
-}
-
-instance FromFlag<Ip> {
-  reading() { one("ADDRESS", Ip.parse) }
-}
-
-instance FromFlag<Prefix> {
-  reading() { one("ADDRESS/BITS", Ip.parsePrefix) }
-}
-
-instance FromFlag<Endpoint> {
-  reading() { one("ADDRESS:PORT", Ip.parseEndpoint) }
+// `PublicKey` is `PUBLIC-KEY`.
+String _placeholderFor(String type_) {
+  if type_ == "String" {
+    "TEXT"
+  } else if Foldable.any(["Int", "UInt", "Float"], (kind) -> String.startsWith(type_, kind)) {
+    "NUMBER"
+  } else {
+    name = _kebab(type_)
+    String.toUpper(getOr(String.stripPrefix(name, "-"), name))
+  }
 }
 
 // ---------------------------------------------------------------------------
