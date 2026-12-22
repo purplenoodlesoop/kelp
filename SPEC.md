@@ -1723,7 +1723,7 @@ underneath where the Go function is pure.
 - `Bytes` is immutable and `Go.Bytes` mutable; converting between them copies.
 - `Json.decode` and `Json.encode` work on any type through derivation.
   Decoding fails with `Fail<JsonError>`; encoding is pure and writes NaN and
-  the infinities as `null`. Derived decoders may read the text directly. Every recursive decoder, JSON first, has a
+  the infinities as `null`. Derived instances read and write the text directly. Every recursive decoder, JSON first, has a
   depth limit with a default and a way to set it, because a stack overflow
   cannot be contained.
 - Strings: length and indexing count characters, ordering is by character,

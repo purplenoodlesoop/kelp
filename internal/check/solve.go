@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -337,7 +338,33 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 	if because.why != "" {
 		d = d.WithNote("%s", because.why)
 	}
+	if because.path != "" {
+		if note := c.instanceNote(missing, shown[0]); note != "" {
+			d = d.WithNote("%s", note)
+		}
+	}
 	c.add(d)
+}
+
+// instanceNote says how a part of a type can get the instance it lacks: one
+// for its type, where that or the class is declared here, and otherwise a type
+// around it.
+func (c *checker) instanceNote(k types.Constraint, shown string) string {
+	class := c.qualify(k.Class)
+	h, _ := types.Spine(types.Resolve(k.Type))
+	switch h := h.(type) {
+	case *types.Con:
+		if h.Name.Module == c.name || k.Class.Module == c.name {
+			return fmt.Sprintf("write one: `instance %s<%s> { ... }`", class, shown)
+		}
+		if h.Name.Module == types.PreludeModule && h.Name.Name == "Secret" {
+			return "" // no advice on how to give secrets away
+		}
+	case *types.Func:
+	default:
+		return ""
+	}
+	return fmt.Sprintf("give that part a type of your own, `type Name(%s)`, and write `instance %s<Name>`", shown, class)
 }
 
 // joinPath words a path to a part, "the field home of User".

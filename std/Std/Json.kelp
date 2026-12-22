@@ -716,10 +716,7 @@ instance JsonKey<UInt64> {
 // Derived instances: encoding
 
 instance ToJson<Record<label, fields>>[Known<label>, _ToFields<fields>] {
-  toJson(value, options) {
-    Label<label> label = Known.label()
-    _treeOf(_reader(_writeProduct(label, value.fields, _tapeWriter(), options)))
-  },
+  toJson(value, options) { _toTree(value, options) },
   write(value, to, options) {
     Label<label> label = Known.label()
     _writeProduct(label, value.fields, to, options)
@@ -727,10 +724,7 @@ instance ToJson<Record<label, fields>>[Known<label>, _ToFields<fields>] {
 }
 
 instance ToJson<Variants<label, cases>>[_ToCases<cases>] {
-  toJson(value, options) {
-    _Plain<cases> plain = _ToCases.plain()
-    _treeOf(_reader(_ToCases.writeCase(value.cases, plain.all, _tapeWriter(), options)))
-  },
+  toJson(value, options) { _toTree(value, options) },
   write(value, to, options) {
     _Plain<cases> plain = _ToCases.plain()
     _ToCases.writeCase(value.cases, plain.all, to, options)
@@ -853,10 +847,7 @@ JsonWriter _writeVariant[_ToFields<fields>](
 // Derived instances: decoding
 
 instance FromJson<Record<label, fields>>[Known<label>, _FromFields<fields>] {
-  fromJson(value, options) {
-    Label<label> label = Known.label()
-    Record(fields = _readProduct(label, _readerOf(value), options))
-  },
+  fromJson(value, options) { _fromTree(value, options) },
   read(from, options) {
     Label<label> label = Known.label()
     Record(fields = _readProduct(label, from, options))
@@ -931,7 +922,7 @@ instance _FromFields<Field<label, t, rest>>[Known<label>, FromJson<t>, _FromFiel
 }
 
 instance FromJson<Variants<label, cases>>[_FromCases<cases>] {
-  fromJson(value, options) { Variants(cases = _readCases(_readerOf(value), options)) },
+  fromJson(value, options) { _fromTree(value, options) },
   read(from, options) { Variants(cases = _readCases(from, options)) }
 }
 

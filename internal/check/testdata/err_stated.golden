@@ -8,6 +8,7 @@ Lib.kelp:25:13: error[E0304]: no instance Eq<Int fn(Int)>, which the field run o
 25 | instance Eq<Handler>
    |             ^~~~~~~
     note: Eq<Handler> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int fn(Int))`, and write `instance Eq<Name>`
 Lib.kelp:27:1: error[E0316]: Open is not opaque, so it has the instance Show<Open> without this line
 27 | instance Show<Open>
    | ^~~~~~~~~~~~~~~~~~~
