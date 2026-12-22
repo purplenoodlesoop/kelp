@@ -232,6 +232,7 @@ let
     programs = [
       "case-sources"
       "e2e"
+      "library"
       "test-driver"
     ];
     # Before "rest", which is not begun when one of these fails.
