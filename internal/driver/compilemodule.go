@@ -43,13 +43,13 @@ import (
 
 const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-std
-  go-packages --std dir --project dir <Go package>...
+  go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
   runtime     --std dir
-  api         --archive dir --runtime dir --module name [--dep dir]... [--go-packages dir] [--project dir]
+  api         --archive dir --runtime dir --module name [--package name] [--dep dir]... [--go-packages dir] [--project dir]
   impl        --api dir [--entry]
   link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
   link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
-  run-tests   --tests dir [--except] [--timeout d] [--seed n] <test>...
+  run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
 
 The api and impl steps read the module from the file that $sourcePath names, and
 the link steps the program's modules from $modulesPath: lines "api <module>
@@ -72,6 +72,8 @@ type moduleStep struct {
 	entry                      bool
 	name, main, goMod, modules string
 	expect                     []string
+	pkg                        string
+	packageMods                []string
 	tests                      string
 	except                     bool
 	timeout                    time.Duration
@@ -96,6 +98,8 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.project, "project", "", "")
 	fs.StringVar(&st.runtime, "runtime", "", "")
 	fs.StringVar(&st.goPackages, "go-packages", "", "")
+	fs.StringVar(&st.pkg, "package", "", "")
+	fs.Var((*listFlag)(&st.packageMods), "package-mod", "")
 	fs.StringVar(&st.archive, "archive", "", "")
 	fs.StringVar(&st.module, "module", "", "")
 	fs.StringVar(&st.api, "api", "", "")
@@ -217,6 +221,7 @@ type artifact struct {
 	dir        string
 	Archive    string   `json:"archive"`
 	Module     string   `json:"module"`
+	File       string   `json:"file"` // its name in spans
 	Deps       []string `json:"deps"`
 	Runtime    string   `json:"runtime"`
 	GoPackages string   `json:"goPackages,omitempty"`
@@ -426,6 +431,9 @@ func (b *moduleBuild) apiStep() error {
 		if src.src, err = os.ReadFile(b.source); err != nil {
 			return err
 		}
+		if b.pkg != "" {
+			src.file = (&kelpPackage{name: b.pkg}).spanFile(b.module)
+		}
 	}
 	deps, err := closure(b.deps)
 	if err != nil {
@@ -449,7 +457,7 @@ func (b *moduleBuild) apiStep() error {
 	if err != nil {
 		return err
 	}
-	a := &artifact{Archive: filepath.Join(b.archive, archiveName), Module: b.module, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project}
+	a := &artifact{Archive: filepath.Join(b.archive, archiveName), Module: b.module, File: src.file, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project}
 	if a.Deps == nil {
 		a.Deps = []string{}
 	}
@@ -477,7 +485,7 @@ func (b *moduleBuild) implStep() error {
 	if err != nil {
 		return err
 	}
-	src := &source{module: a.Module, file: core.PackageDir(a.Module) + ".kelp"}
+	src := &source{module: a.Module, file: a.File}
 	if src.src, err = os.ReadFile(b.source); err != nil {
 		return err
 	}

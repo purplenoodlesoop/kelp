@@ -1,0 +1,11 @@
+import go "fmt" as Fmt
+import Size (Size)
+
+type Point(Int x, Int y, Int z)
+
+main[Go]() {
+  match try(() -> Fmt.Println(Show.show(Size.size(Point(x = 1, y = 2, z = 3))))) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

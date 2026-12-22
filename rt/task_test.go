@@ -347,3 +347,28 @@ func TestGoexitReleases(t *testing.T) {
 		t.Error("not released")
 	}
 }
+
+// A task that starts its successor, as a job that runs again and again does,
+// passes on a context that does not grow.
+func TestSuccessorsKeepTheContextSmall(t *testing.T) {
+	withTasks(t, func(a *H_Async) {
+		N_Std_Prelude_runState(nil, "Int", 0, func(c *Ctx) unit {
+			var next func(c *Ctx, n int) unit
+			next = func(c *Ctx, n int) unit {
+				if n == 0 {
+					length := 0
+					for ; c != nil; c = c.parent {
+						length++
+					}
+					if length > 5 {
+						t.Errorf("the context has %d entries", length)
+					}
+					return unit{}
+				}
+				N_Std_Task_spawn(inner(c), c, func(c *Ctx) unit { return next(c, n-1) })
+				return unit{}
+			}
+			return next(Push(c, AsyncEffect, "", a), 2000)
+		})
+	})
+}

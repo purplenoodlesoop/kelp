@@ -1,0 +1,82 @@
+/// Curve25519 keys, as WireGuard uses them, over Go's `crypto/ecdh`.
+
+import Lib.Base64
+import Lib.Key (Key)
+import Std.Bytes (Bytes)
+import Std.Go
+import go "crypto/ecdh" as Ecdh
+
+/// It has no `Show`.
+opaque type PrivateKey(Secret<Bytes> bytes)
+
+/// It shows as base64.
+opaque type PublicKey(Bytes bytes)
+
+/// A new random key.
+PrivateKey random[Go]() {
+  PrivateKey(bytes = Key.toBytes(Key.random()))
+}
+
+/// The key in base64, `None` for any other text.
+Option<PrivateKey> parsePrivate(Secret<String> text) {
+  Functor.map(Key.parse(text), (key) -> PrivateKey(bytes = Key.toBytes(key)))
+}
+
+Secret<String> formatPrivate(PrivateKey key) {
+  secret(Base64.encode(expose(key.bytes)))
+}
+
+/// The key in base64, `None` for any other text, also for another spelling of the same bytes.
+Option<PublicKey> parse(String text) {
+  Monad.flatMap(Base64.decode(text), fromBytes)
+}
+
+String format(PublicKey key) {
+  Base64.encode(key.bytes)
+}
+
+/// `None` unless there are 32 bytes.
+Option<PublicKey> fromBytes(Bytes bytes) {
+  if Bytes.length(bytes) == 32 { Some(PublicKey(bytes)) } else { None }
+}
+
+Bytes toBytes(PublicKey key) {
+  key.bytes
+}
+
+PublicKey publicOf(PrivateKey key) {
+  computed = try(() ->
+    Go.pure("computed from a copy of the key", () -> Go.toBytes(_private(key).PublicKey().Bytes()))
+  )
+  match computed {
+    Ok(bytes) -> PublicKey(bytes),
+    Err(error) -> unreachable("any 32 bytes are a private key: ${Go.errorMessage(error)}")
+  }
+}
+
+/// The secret both ends arrive at. `None` when the other key is one that gives everybody the same
+/// secret.
+Option<Key> agree(PrivateKey own, PublicKey other) {
+  agreed = try(() -> Go.pure("computed from copies of both keys", () -> {
+    theirs = Ecdh.X25519().NewPublicKey(Go.fromBytes(other.bytes))
+    Go.toBytes(_private(own).ECDH(theirs))
+  }))
+  match agreed {
+    Ok(bytes) -> Key.fromBytes(secret(bytes)),
+    Err(_) -> None
+  }
+}
+
+Go.Ptr<Ecdh.PrivateKey> _private[Go, Fail<Go.Error>](PrivateKey key) {
+  Ecdh.X25519().NewPrivateKey(Go.fromBytes(expose(key.bytes)))
+}
+
+instance Eq<PublicKey>
+
+instance Ord<PublicKey>
+
+instance Show<PublicKey> {
+  show(key) { format(key) }
+}
+
+instance Hash<PublicKey>

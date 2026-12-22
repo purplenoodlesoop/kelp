@@ -122,8 +122,10 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
   expression.
 - Brackets hold an array, in an expression or a pattern, or a list of
   requirements: in a declaration after the name, in a function type before
-  its parameters, and as the right side of a requirement alias. An empty
-  list of requirements is an error; leave the brackets out. There is no
+  its parameters, as the right side of a requirement alias, and as a type
+  argument that stands for effects (section 5). An empty
+  list of requirements is an error; leave the brackets out. Only as a type
+  argument is it written, `Route<[]>`, where it says "no effects". There is no
   index syntax, so the two never meet.
 
 ## 3. Modules
@@ -370,7 +372,9 @@ Further rules:
   fields. `opaque` is written only as `opaque type`, before either form of
   declaration, `opaque type Token = Session(String) | Key(String)`. `opaque` may be combined with a private name, `opaque type
   _Email(String)`; the combination is redundant, since a private type is not
-  visible at all. The fields of an opaque type may mention a private type,
+  visible at all. Nothing is derived for an opaque type unless its module asks
+  for it, `instance Eq<Email>` (section 8, "Opting out"). The fields of an opaque
+  type may mention a private type,
   `opaque type Token(_Secret value)`, since they are not visible either.
 - An alias may name a set of requirements, `type App = [UsersRepository,
   Fail<String>, Go]`, and be used inside requirement brackets:
@@ -380,9 +384,9 @@ Further rules:
 
 ```
 Type   ::= Name                       // Int, String, User
-         | Name<Type, ...>            // Option<Int>
+         | Name<Arg, ...>             // Option<Int>, Route<[Go]>
          | var                        // a
-         | var<Type, ...>             // f<a>
+         | var<Arg, ...>              // f<a>
          | ()                         // the empty product, the unit type
          | (Type, Type, ...)          // tuple, two or more
          | (Type name, ...)           // anonymous record, one or more
@@ -390,7 +394,8 @@ Type   ::= Name                       // Int, String, User
          | Type fn(Type, ...)         // function
          | Type fn[Req, ...](Type, ...)       // function with requirements
          | fn(Type, ...)   | fn[Req, ...](Type, ...)   // returning nothing
-Req    ::= Name | Name<Type, ...> | var
+Arg    ::= Type | [Req, ...] | []     // the brackets where a parameter stands for effects
+Req    ::= Name | Name<Arg, ...> | var
 ```
 
 - Built-in types: `Int` (64-bit), `Int32`, `Float`, `String`, `Bool`, `()`,
@@ -420,6 +425,13 @@ Req    ::= Name | Name<Type, ...> | var
   everywhere and `fn[Go]` fits `fn[Go, Async]`; this holds for function types
   nested in parameters and results too. A function type's brackets
   list effects and a row variable, not class constraints.
+- A type parameter may stand for effects, as `r` does in `type Route<r>(String
+  path, String fn[Go, r](String) answer)`. Its argument is a list of
+  requirements, `Route<[UsersRepository, Fail<String>]>`, a requirement alias,
+  `Route<App>`, a row variable, `Route<r>`, or `Route<[]>` for none. The list
+  holds effects and a row variable, not class constraints. A type where effects
+  are expected, `Route<Int>`, and effects where a type is, `Option<[Go]>`, are
+  errors.
 - A record has no duplicate labels. Effect rows use scoped labels: duplicates are allowed and a handler removes the innermost matching one
   (section 7, "Several effects of one name"). `Go` and `Async` are the
   exception: no program handles them, so needing one twice is needing it once.
@@ -860,8 +872,15 @@ part with no instance is a compile error naming the field or variant:
 "no instance Show<fn()>, which the field onClick of Button needs". `Eq`, `Ord`,
 `Hash` and `Show` are ordinary instances of the prelude written this way, and
 the same mechanism must suffice for JSON encoders and decoders, for random
-values in property tests, and for database rows and schemas. Release builds
-specialize derived instances into straight-line code per type.
+values in property tests, and for database rows and schemas.
+
+**Speed.** The compiler writes a derived instance out: what runs compares,
+prints or encodes the fields one after another, as if it had been written by
+hand, in development builds too. A method for which it cannot goes through the
+view at run time, with the same result. That is one that gives a view, or a part
+of one with further fields or variants, to code outside the class's module,
+such as `Functor.map` or `try`. A class author who wants speed therefore hands
+only the fields' own values to such functions.
 
 **JSON.** A variant encodes as `{"Circle": {"radius": 1.0}}`, and an
 unnamed field as its value alone: `Text("hi")` of a type with several variants
@@ -875,7 +894,25 @@ per call (snake case, for instance), and a field's external name (section 4)
 covers the exceptions.
 
 Opting out: `opaque` types are never derived automatically; they have only
-the instances their module writes. The standard library provides `Secret<a>`,
+the instances their module states. When the derived one is right, the module
+says so with an instance without a body:
+
+```
+opaque type Pin(Int)
+
+instance Eq<Pin>
+
+opaque type Box<a>(a value, String label)
+
+instance Eq<Box<a>>[Eq<a>]
+```
+
+It is the instance that the type would have if it were not opaque, with the
+requirements that are written. Only the module that declares the type can state
+it, and it is an error for a type that is not opaque, which has the instance
+already, and for a class that is not derived.
+
+The standard library provides `Secret<a>`,
 an opaque type whose `Show` prints `***` and which has no encoder, so
 serializing a record that holds a secret is a compile error until it is
 handled deliberately.
@@ -1193,6 +1230,11 @@ declaration states its types. It serializes to a deterministic file so that a la
 per-module build (`kelp compile-module`) can pass interfaces between
 processes. Modules with no dependency between them are checked in parallel.
 
+Generated code depends on the bodies of another module in one case: a derived
+instance is written out from the instances that the class's module has for the
+view types and the functions these call. A change in the class's module rebuilds
+the modules that derive the class, as a change of its interface does.
+
 ### Core IR
 
 Elaboration produces a typed core where type class dictionaries are explicit
@@ -1235,8 +1277,9 @@ Every command accepts -C <dir>, --timings and --no-cache.
 
 `kelp fmt` rewrites source into one canonical layout, 100 columns wide, so that layout is never
 a decision for the author and diffs contain only real changes. It is
-idempotent, preserves comments, never changes the parse tree, and has no
-options. `--check` exits non-zero and lists the files that would change;
+idempotent, preserves comments, never changes what the code means, and has no
+options. It changes the parse tree in one way only: braces around a single
+expression after `->` or `=` are removed. `--check` exits non-zero and lists the files that would change;
 `nix flake check` runs it over the standard library and the examples.
 
 ### Dependencies
@@ -1545,6 +1588,11 @@ effect operation, every Go call, and every loop iteration in code that
 requires `Async`, local functions called where they are written included. Pure
 code is not interrupted.
 
+A function that can wait for something, such as a channel, the clock or
+standard input, requires `Async`, so that it can be cancelled. A Go function
+that waits and takes no context cannot be interrupted: the task ends when that
+function returns, and its scope waits until then.
+
 The cancellation is that of the task that runs the code. So a handler's arm
 runs under the cancellation of the task that performs the operation, and
 `Task.timeout` reaches the work of a handler installed outside it; a task the
@@ -1714,6 +1762,25 @@ project. Inside the shell, `kelp build` and `kelp test` are the edit loop, with
 a small cache of their own because a rebuild takes a fraction of a second; they
 find the packages through the shell. `go.mod` stays, since Go's own tools need
 it, and Nix fetches what it names.
+
+- `main` may name several programs, `main = { server = "Server"; ctl = "Ctl";
+  }`. Each is a package, with `<name>-release` beside it; `default` and
+  `release` hold all of them.
+- The result is an ordinary set, so a flake built some other way can take
+  `.packages.<system>` and `.checks.<system>` from it.
+- A package is named by the module path of its `go.mod`. A program and its
+  packages share one set of module names, and a name taken twice is an error
+  that names both. A package does not see the project's modules. The Go modules
+  it requires must be in the project's `go.mod`, and `deps` adds them; its C
+  libraries come along by themselves.
+- `nix run .#deps` is what to run after importing a new Go package: it completes
+  `go.mod` and `go.sum`, and writes `vendor.hash`, the hash Nix needs to fetch
+  the modules. A project with a `vendor` directory needs no hash.
+- `testFiles = { "vectors.json" = ...; }` gives tests files from outside the
+  project, in the directory that the variable `KELP_TEST_FILES` names, in the
+  shell and in the checks alike.
+- `cgoInputs`, and `testFiles` too, may be functions of nixpkgs, `pkgs: [
+  pkgs.zlib ]`.
 
 ### Per-module Nix
 

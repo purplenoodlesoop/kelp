@@ -52,6 +52,7 @@ type localInstance struct {
 	decl  *syntax.InstanceDecl
 	info  *types.InstanceInfo
 	class *types.ClassInfo
+	shape *viewShape // of the type of an instance without a body
 }
 
 // topDef is a top-level function or constant, possibly native.
@@ -191,6 +192,11 @@ func (c *checker) declare() {
 	for _, d := range c.mod.Decls {
 		if d, ok := d.(*syntax.InstanceDecl); ok {
 			c.declareInstance(d)
+		}
+	}
+	for _, li := range c.insts {
+		if li.decl.Derived {
+			c.declareDerived(li)
 		}
 	}
 	c.checkFinite()

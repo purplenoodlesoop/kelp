@@ -9,9 +9,7 @@ SortedSet<k> change[Ord<k>](SortedSet<k> set, Step<k> step) {
   match step {
     Insert(key, ...) -> SortedSet.insert(set, key),
     Remove(key) -> SortedSet.remove(set, key),
-    Toggle(
-      key
-    ) -> if SortedSet.contains(set, key) {
+    Toggle(key) -> if SortedSet.contains(set, key) {
       SortedSet.remove(set, key)
     } else {
       SortedSet.insert(set, key)

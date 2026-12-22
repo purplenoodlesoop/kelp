@@ -83,7 +83,7 @@ func (d *docReader) load(name string) *docModule {
 			s.diags.Add(*pd)
 			return nil
 		}
-		s.proj.lib = s.libFS()
+		s.openRoots(s.proj)
 	}
 	src, found, err := s.proj.resolve(name)
 	switch {

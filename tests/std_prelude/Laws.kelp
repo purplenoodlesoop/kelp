@@ -54,9 +54,8 @@ hashLaw[Hash<a>, Test](Array<(a, a)> equals) {
 hashesDiffer[Hash<a>, Test](Array<a> values) {
   Foldable.forEach(Array.indexed(values), (one) -> {
     (i, x) = one
-    Foldable.forEach(
-      Array.slice(values, i + 1, Array.length(values)),
-      (y) -> { Test.assertNotEqual(Hash.hash(x, 7), Hash.hash(y, 7)) }
+    Foldable.forEach(Array.slice(values, i + 1, Array.length(values)), (y) ->
+      Test.assertNotEqual(Hash.hash(x, 7), Hash.hash(y, 7))
     )
   })
 }
@@ -105,13 +104,10 @@ foldableLaws[Foldable<f>, Test](f<Int> items, Array<Int> expected) {
     Test.assertEqual(Array.get(Array.filter(expected, passes), 0), Foldable.find(items, passes))
   })
   // Only as far as the first that passes.
-  (_, asked) = runState(
-    0,
-    () -> Foldable.any(items, (_) -> {
-      State.update((n) -> n + 1)
-      True
-    })
-  )
+  (_, asked) = runState(0, () -> Foldable.any(items, (_) -> {
+    State.update((n) -> n + 1)
+    True
+  }))
   Test.assertEqual(Ord.min(1, Array.length(expected)), asked)
 }
 
@@ -198,9 +194,7 @@ containers[Test]() {
 
 // An instance that defines only `fold` and has the defaults for the rest.
 defaultsOfFoldable[Test]() {
-  tree = Tree(
-    value = 2,
-    children = [Tree(value = 3, children = []), Tree(value = 1, children = [])]
-  )
+  tree =
+    Tree(value = 2, children = [Tree(value = 3, children = []), Tree(value = 1, children = [])])
   foldableLaws(tree, [2, 3, 1])
 }

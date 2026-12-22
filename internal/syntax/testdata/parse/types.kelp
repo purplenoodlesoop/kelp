@@ -26,6 +26,8 @@ Record<Field<"id", String, NoFields>> y
 (Int fn(Int)) z
 (String Addr, Http.Handler Handler) aa
 M.Row<"a\"b"> bb
+Route<[Store, Fail<String>, r]> cc
+Route<[], App> dd
 
 takes(
   fn[Go](Int) callback,

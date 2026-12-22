@@ -55,6 +55,24 @@ func N_Std_File__read(path string) fileStatus {
 	return fileStatus{fileDone, string(data)}
 }
 
+func N_Std_File__readBytes(path string) struct {
+	F0 int64
+	F1 string
+	F2 []uint8
+} {
+	data, err := os.ReadFile(path)
+	s := statusOf(err)
+	return struct {
+		F0 int64
+		F1 string
+		F2 []uint8
+	}{s.F0, s.F1, data}
+}
+
+func N_Std_File__writeBytes(path string, data []uint8) fileStatus {
+	return statusOf(os.WriteFile(path, data, 0o666))
+}
+
 func N_Std_File__write(path, text string) fileStatus {
 	return statusOf(os.WriteFile(path, []byte(text), 0o666))
 }

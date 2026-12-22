@@ -72,7 +72,7 @@ func (s *session) deps() ([]DepsAction, error) {
 		s.diags.Add(*d)
 		return nil, nil
 	}
-	proj.lib = s.libFS()
+	s.openRoots(proj)
 	s.proj = proj
 	srcs, ds := proj.rootFiles(proj.root, []string{"."})
 	s.diags.Add(ds...)
@@ -91,10 +91,11 @@ func (s *session) deps() ([]DepsAction, error) {
 	versions := map[string]string{}
 	neededBy := map[string][]string{}
 	for _, name := range g.order {
-		if !g.mods[name].lib {
+		m := g.mods[name]
+		if !m.lib && m.pkg == nil {
 			continue
 		}
-		needs, err := proj.fragment(name)
+		by, needs, err := proj.goNeeds(m)
 		if err != nil {
 			s.bug(internalError("wrapper library", name, g.mods[name].file, err.Error()))
 			return nil, nil
@@ -103,7 +104,7 @@ func (s *session) deps() ([]DepsAction, error) {
 			if semver.Compare(n.Version, versions[n.Path]) > 0 {
 				versions[n.Path] = n.Version
 			}
-			neededBy[n.Path] = append(neededBy[n.Path], name)
+			neededBy[n.Path] = append(neededBy[n.Path], by)
 		}
 	}
 
@@ -153,17 +154,16 @@ func (s *session) deps() ([]DepsAction, error) {
 	if err != nil {
 		return nil, err
 	}
-	var fetch []string
-	for _, a := range actions {
-		fetch = append(fetch, a.Module+"@"+a.Version)
-	}
+	changed := len(actions) > 0
 	a, err := s.writeDepsFile(listed)
 	if err != nil {
 		return nil, err
 	}
 	actions = append(actions, a...)
-	if len(fetch) > 0 {
-		cmd := "go get " + strings.Join(fetch, " ")
+	if changed {
+		// Unlike "go get" of the modules, it also records what they need in turn.
+		// The file written above keeps it from dropping them.
+		cmd := "go mod tidy"
 		if _, err := os.Stat(filepath.Join(proj.root, "vendor", "modules.txt")); err == nil {
 			cmd += " && go mod vendor"
 		}

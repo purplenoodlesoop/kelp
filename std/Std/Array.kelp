@@ -44,13 +44,18 @@ Array<a> filter[r](Array<a> items, Bool fn[r](a) keep)
 
 /// Changes each item and keeps the results that are `Some`.
 Array<b> filterMap[r](Array<a> items, Option<b> fn[r](a) change) {
-  _filterMap(items, change, (result) -> match result {
-    Some(_) -> True,
-    None -> False
-  }, (result) -> match result {
-    Some(value) -> value,
-    None -> unreachable("only kept results are opened")
-  })
+  _filterMap(
+    items,
+    change,
+    (result) -> match result {
+      Some(_) -> True,
+      None -> False
+    },
+    (result) -> match result {
+      Some(value) -> value,
+      None -> unreachable("only kept results are opened")
+    }
+  )
 }
 
 /// The items in the opposite order.

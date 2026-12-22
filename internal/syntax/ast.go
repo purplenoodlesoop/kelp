@@ -186,7 +186,7 @@ type Param struct {
 // *TypeVar without arguments (an effect row variable). Which names are
 // effects, classes or aliases is decided by the checker. Items is never
 // empty in a well-formed tree ("[]" is an error); no brackets are a nil
-// *Requirements. Requirements is not a Type.
+// *Requirements. As a type argument such a list is a *RowType.
 type Requirements struct {
 	Loc
 	Items []Type
@@ -294,8 +294,9 @@ type ClassDecl struct {
 	Methods []*FuncDecl
 }
 
-// InstanceDecl is "instance Class<Type>[context] { methods }". Instances
-// are always visible.
+// InstanceDecl is "instance Class<Type>[context] { methods }", or without the
+// body "instance Class<Type>[context]", which takes the instance derived
+// from the structure of an opaque type. Instances are always visible.
 type InstanceDecl struct {
 	Loc
 	Doc     string
@@ -303,6 +304,8 @@ type InstanceDecl struct {
 	Type    Type
 	Reqs    *Requirements
 	Methods []*InstanceMethod
+	// Derived is set when there is no body.
+	Derived bool
 }
 
 // InstanceMethod is "name(a, b) { ... }": untyped parameter names and a
@@ -358,6 +361,15 @@ type StringType struct {
 type SizeType struct {
 	Loc
 	Value uint64
+}
+
+// RowType is a list of requirements as a type argument, "[Store, Go]" in
+// Route<[Store, Go]>: the effects that a type parameter stands for. "[]"
+// (Items empty) says none; no other list of requirements may be empty. The
+// items are as in Requirements. It appears only as a type argument.
+type RowType struct {
+	Loc
+	Items []Type
 }
 
 // TupleType is "(T1, T2, ...)" with two or more elements.
@@ -416,6 +428,7 @@ func (*FuncType) typeNode()   {}
 func (*RecordType) typeNode() {}
 func (*StringType) typeNode() {}
 func (*SizeType) typeNode()   {}
+func (*RowType) typeNode()    {}
 
 // ---------------------------------------------------------------------------
 // Expressions

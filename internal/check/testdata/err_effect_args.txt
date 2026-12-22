@@ -1,0 +1,35 @@
+Effects as type arguments: kinds that do not match, classes, private effects.
+-- Main.kelp --
+type Route<r>(String path, String fn[r](String) answer)
+
+effect Store {
+  String load(String key)
+}
+
+effect _Hidden {
+  hide()
+}
+
+type App = [Store]
+
+Int typeForEffects(Route<Int> route) { 1 }
+
+Int unwrapped(Route<Store> route) { 1 }
+
+Int effectsForType(Option<[Store]> value) { 1 }
+
+Int noneForType(Option<[]> value) { 1 }
+
+Int aliasForType(Option<App> value) { 1 }
+
+Int class_(Route<[Show<Int>]> route) { 1 }
+
+Int notAnEffect(Route<[Int]> route) { 1 }
+
+Int unknown(Route<[Missing]> route) { 1 }
+
+Int private(Route<[_Hidden]> route) { 1 }
+
+Route<[]> performs() {
+  Route(path = "/", answer = (key) -> Store.load(key))
+}

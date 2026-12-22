@@ -1,0 +1,107 @@
+// Shared keys, Curve25519 and sealing. The known answers are RFC 7748's keys and values that
+// OpenSSL and another implementation of the same protocol arrived at.
+
+import Known
+import Lib.Hash
+import Lib.Key (Key, Salt)
+import Lib.Sealing
+import Lib.X25519 (PrivateKey)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Test
+
+derivesTheKnownKeys[Test]() {
+  first = Known.key(Known.counting(0, 32))
+  second = Known.key(Known.counting(32, 32))
+  Test.assertEqual(
+    "yzunvloL+S0NHVbrLVwPiLpIekMkx3bIT1RdYXNmjf0=",
+    text(Key.derive([first], NoSalt, Bytes.fromString("island/v1 enrol edge")))
+  )
+  Test.assertEqual(
+    "HocbKfFFo9GCN2x6wxJdmwRXD5uqbLq06xfZ4NdTAbo=",
+    text(Key.derive([first], SaltKey(second), Bytes.fromString("island/v1 rotate edge")))
+  )
+}
+
+aPairOfKeysIsOneDerivationCutInTwo[Test]() {
+  key = Known.key(Known.counting(0, 32))
+  (first, second) = Key.derivePair([key], SaltText("salt"), Empty.empty())
+  Test.assertEqual(Key.derive([key], SaltText("salt"), Empty.empty()), first)
+  Test.assertNotEqual(first, second)
+}
+
+aTagIsTheMessagesAndTheKeysAlone[Test]() {
+  Test.forAll((Bytes message) -> {
+    key = Known.key(Known.counting(0, 32))
+    tag = Key.authenticate(key, message)
+    Test.assert(Key.isAuthentic(key, message, tag))
+    Test.assert(!Key.isAuthentic(key, message ++ message ++ tag, tag))
+    Test.assert(!Key.isAuthentic(Known.key(Known.counting(1, 32)), message, tag))
+    Test.assert(!Key.isAuthentic(key, message, Bytes.slice(tag, 0, 31)))
+  })
+}
+
+bothEndsAgree[Test]() {
+  alice = private("dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=")
+  bob = private("XasIfmJKikt54X+Lg4AO5m87sSkmGLb9HC+LJ/+I4Os=")
+  Test.assertEqual(
+    "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo=",
+    X25519.format(X25519.publicOf(alice))
+  )
+  agreed = [X25519.agree(alice, X25519.publicOf(bob)), X25519.agree(bob, X25519.publicOf(alice))]
+  expected = Some("Sl2dW6TOLeFyjjv0gDUPJeB+IclH0Z4zdvCbPB4WF0I=")
+  Test.assertEqual([expected, expected], Functor.map(agreed, (key) -> Functor.map(key, text)))
+}
+
+aPeerThatGivesEverybodyTheSameSecretIsRefused[Test]() {
+  own = private("dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo=")
+  zero = Known.found(X25519.fromBytes(Bytes.fromArray(Array.repeat(0, 32))))
+  Test.assertEqual(None, X25519.agree(own, zero))
+}
+
+randomKeysDiffer[Test, Go]() {
+  Test.assertNotEqual(Key.random(), Key.random())
+  Test.assertNotEqual(X25519.publicOf(X25519.random()), X25519.publicOf(X25519.random()))
+  Test.assertNotEqual(Sealing.random(), Sealing.random())
+}
+
+whatIsSealedOpens[Test]() {
+  Test.forAll((Bytes message) -> {
+    key = Known.key(Known.counting(0, 32))
+    nonce = Known.found(Sealing.parse(Known.counting(160, 12)))
+    sealed = Sealing.seal(key, nonce, message)
+    Test.assertEqual(Bytes.length(message) + 28, Bytes.length(sealed))
+    Test.assertEqual(Some(message), Sealing.open(key, sealed))
+    Test.assertEqual(None, Sealing.open(Known.key(Known.counting(1, 32)), sealed))
+    Test.assertEqual(None, Sealing.open(key, Bytes.slice(sealed, 0, Bytes.length(sealed) - 1)))
+  })
+}
+
+// Everything declared pure gives the same answer again, and leaves what it was given as it was.
+pureFunctionsRepeatThemselves[Test]() {
+  Test.forAll((Bytes message) -> {
+    kept = Bytes.toArray(message)
+    key = Known.key(Hash.sha256(message))
+    own = Known.found(X25519.parsePrivate(Key.format(key)))
+    nonce = Known.found(Sealing.parse(Bytes.slice(Hash.sha256(message), 0, 12)))
+    results = () -> {
+      sealed = Sealing.seal(key, nonce, message)
+      (
+        (Key.derive([key], SaltKey(key), message), Key.authenticate(key, message)),
+        (X25519.publicOf(own), X25519.agree(own, X25519.publicOf(own))),
+        (sealed, Sealing.open(key, sealed))
+      )
+    }
+    Test.assertEqual(results(), results())
+    Test.assertEqual(kept, Bytes.toArray(message))
+    Test.assertEqual(Hash.sha256(Bytes.fromArray(kept)), expose(Key.toBytes(key)))
+  })
+}
+
+String text(Key key) {
+  expose(Key.format(key))
+}
+
+PrivateKey private(String text) {
+  Known.found(X25519.parsePrivate(secret(text)))
+}

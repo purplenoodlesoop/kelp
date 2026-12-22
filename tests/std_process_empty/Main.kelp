@@ -2,7 +2,7 @@
 
 import Std.Process
 
-main[Go]() {
+main[Go, Async]() {
   Process.print(Show.show(Process.arguments()))
   Process.print(Show.show(Process.readLine()))
   Process.print(Show.show(Process.readLine()))

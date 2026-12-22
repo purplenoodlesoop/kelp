@@ -2,7 +2,7 @@
 
 import Std.Process
 
-main[Go]() {
+main[Go, Async]() {
   Foldable.forEach(
     Process.arguments(),
     (argument) -> Process.print("argument " ++ Show.show(argument))
@@ -18,16 +18,20 @@ main[Go]() {
   Process.print("rest " ++ Show.show(Process.readAll()))
   Process.printError("to standard error")
   Process.print("héllo ✓")
-  using(() -> (), (_) -> Process.print("released"), (_) -> {
-    Process.exit(3)
-    Process.print("after exit")
-  })
+  using(
+    () -> (),
+    (_) -> Process.print("released"),
+    (_) -> {
+      Process.exit(3)
+      Process.print("after exit")
+    }
+  )
 }
 
 variable[Go](String name) {
   Process.print(name ++ " " ++ Show.show(Process.variable(name)))
 }
 
-line[Go]() {
+line[Go, Async]() {
   Process.print("line " ++ Show.show(Process.readLine()))
 }

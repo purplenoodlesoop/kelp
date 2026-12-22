@@ -1,7 +1,6 @@
 package rt
 
 import (
-	"bufio"
 	"errors"
 	"io"
 	"os"
@@ -10,21 +9,76 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
+// oneByOne gives a stream in small pieces.
+type oneByOne struct{ r io.Reader }
+
+func (o oneByOne) Read(p []byte) (int, error) { return o.r.Read(p[:min(len(p), 2)]) }
+
 func TestReadLine(t *testing.T) {
-	r := bufio.NewReader(strings.NewReader("a\r\n\nb\rc\nbad\xff\nlast\r"))
-	var got []string
-	for {
-		line, ok := readLine(r)
-		if !ok {
-			break
+	const text = "a\r\n\nb\rc\nbad\xff\nlast\r"
+	withTasks(t, func(a *H_Async) {
+		for _, r := range []io.Reader{strings.NewReader(text), oneByOne{strings.NewReader(text)}} {
+			in := newInput(r)
+			var got []string
+			for {
+				line, ok := in.line(a)
+				if !ok {
+					break
+				}
+				got = append(got, line)
+			}
+			if want := []string{"a", "", "b\rc", "bad\uFFFD", "last\r"}; !slices.Equal(got, want) {
+				t.Errorf("got %q, want %q", got, want)
+			}
 		}
-		got = append(got, line)
-	}
-	if want := []string{"a", "", "b\rc", "bad\uFFFD", "last\r"}; !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
-	}
+		in := newInput(oneByOne{strings.NewReader(text)})
+		in.line(a)
+		if got := in.rest(a); got != "\nb\rc\nbad\uFFFD\nlast\r" {
+			t.Errorf("the rest is %q", got)
+		}
+		if got := in.rest(a); got != "" {
+			t.Errorf("after the end: %q", got)
+		}
+	})
+}
+
+// A reader that gives up loses nothing, wherever it was.
+func TestInterruptedInput(t *testing.T) {
+	withTasks(t, func(a *H_Async) {
+		r, w := io.Pipe()
+		in := newInput(r)
+		impatient := func(read func(a *H_Async) string) string {
+			return N_Std_Task__timeout(a, nil, nanos(int(3*time.Millisecond)), func(c *Ctx) string { return read(inner(c)) },
+				func(s string) string { return s }, func() string { return "gave up" })
+		}
+		line := func(a *H_Async) string { s, _ := in.line(a); return s }
+		if got := impatient(line); got != "gave up" {
+			t.Fatalf("read %q", got)
+		}
+		w.Write([]byte("fir"))
+		if got := impatient(in.rest); got != "gave up" {
+			t.Fatalf("read %q", got)
+		}
+		go func() {
+			w.Write([]byte("st\nsecond\nrest"))
+			w.Close()
+		}()
+		if got := line(a); got != "first" {
+			t.Errorf("read %q", got)
+		}
+		// One that waits for its turn gives up too.
+		in.turn <- struct{}{}
+		if got := impatient(line); got != "gave up" {
+			t.Errorf("read %q", got)
+		}
+		<-in.turn
+		if got := line(a) + "|" + in.rest(a); got != "second|rest" {
+			t.Errorf("read %q", got)
+		}
+	})
 }
 
 func TestTextFromOutsideIsUTF8(t *testing.T) {

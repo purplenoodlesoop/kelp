@@ -39,6 +39,21 @@ func Get[H any](c *Ctx, effect, types string) H {
 	panic(&Error{Msg: "unhandled effect " + effect})
 }
 
+// without returns c without the handlers of effect.
+func (c *Ctx) without(effect string) *Ctx {
+	if c == nil {
+		return nil
+	}
+	parent := c.parent.without(effect)
+	switch {
+	case c.effect == effect:
+		return parent
+	case parent == c.parent:
+		return c
+	}
+	return &Ctx{parent: parent, effect: c.effect, types: c.types, h: c.h}
+}
+
 // RowKey is the text of an effect row put together from the texts of labels
 // and of other rows: every label once per occurrence, in order of text, with
 // Go and Async at most once.

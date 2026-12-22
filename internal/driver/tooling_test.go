@@ -74,7 +74,7 @@ func TestDepsTakesImportsFromTheModuleCache(t *testing.T) {
 	if code := Main([]string{"-C", proj, "deps"}, &out, &errb); code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, out.String(), errb.String())
 	}
-	want := "added example.org/a v1.4.0 (needed by Main)\nwrote kelp_deps.go\nkelp downloads nothing. To fetch the modules and record them in go.sum, run:\n  go get example.org/a@v1.4.0\n"
+	want := "added example.org/a v1.4.0 (needed by Main)\nwrote kelp_deps.go\nkelp downloads nothing. To fetch the modules and record them in go.sum, run:\n  go mod tidy\n"
 	if out.String() != want {
 		t.Fatalf("got\n%s\nwant\n%s", out.String(), want)
 	}

@@ -29,8 +29,10 @@ Result<String, String> run[Go](String name, Array<Command> commands, Array<Strin
 }
 
 Go.Ptr<Cobra.Command> _command[Go](Command command) {
-  made = Go.ptr(
-    Cobra.Command(Use = command.usage, Short = command.about, RunE = (cobra, arguments) -> {
+  made = Go.ptr(Cobra.Command(
+    Use = command.usage,
+    Short = command.about,
+    RunE = (cobra, arguments) -> {
       flag = (name) -> match try(() -> cobra.Flags().GetString(name)) {
         Ok(text) -> text,
         Err(_) -> ""
@@ -39,8 +41,8 @@ Go.Ptr<Cobra.Command> _command[Go](Command command) {
         Ok(text) -> cobra.Print(text),
         Err(message) -> fail(Errors.New(message))
       }
-    })
-  )
+    }
+  ))
   Foldable.forEach(command.flags, ((name, default)) -> {
     _ = made.Flags().String(name, default, "")
     ()

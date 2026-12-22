@@ -8,18 +8,13 @@ import Format
 import Todo (Task)
 
 Array<Task> many(Int count) {
-  Functor.map(
-    Array.range(0, count),
-    (
-      n
-    ) -> Task(
-      id = n + 1,
-      title = "task number ${n}",
-      created = Time.fromUnix(1_800_000_000 + n),
-      due = if n % 3 == 0 { Some(Time.fromUnix(1_800_000_000 + n * 3600)) } else { None },
-      completed = if n % 5 == 0 { Some(Time.fromUnix(1_800_000_000)) } else { None }
-    )
-  )
+  Functor.map(Array.range(0, count), (n) -> Task(
+    id = n + 1,
+    title = "task number ${n}",
+    created = Time.fromUnix(1_800_000_000 + n),
+    due = if n % 3 == 0 { Some(Time.fromUnix(1_800_000_000 + n * 3600)) } else { None },
+    completed = if n % 5 == 0 { Some(Time.fromUnix(1_800_000_000)) } else { None }
+  ))
 }
 
 encodeAThousand[Bench]() {

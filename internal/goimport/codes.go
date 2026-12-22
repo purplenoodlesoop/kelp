@@ -44,12 +44,12 @@ const (
 	// CodeWritesArray: a Kelp array given to a Go function that may write to
 	// the slice.
 	CodeWritesArray diag.Code = "E0514"
+	// CodeBadPure: a use of Go.pure that its rules do not allow.
+	CodeBadPure diag.Code = "E0517"
 	// CodeWritesValue: a Go method that may change its receiver, called on a
 	// struct held by value.
 	CodeWritesValue diag.Code = "E0515"
 	// CodeWritesCopy: a Go slice, map or pointer that would be copied where
 	// the program could write to it.
 	CodeWritesCopy diag.Code = "E0516"
-	// CodeBadPure: a use of Go.pure that its rules do not allow.
-	CodeBadPure diag.Code = "E0517"
 )

@@ -1,0 +1,95 @@
+// Ed25519, ML-DSA-65 and ML-KEM-768. The known answers are RFC 8032's first test, and what OpenSSL
+// 3.5 makes of the seed 0, 1, 2, ... 31.
+
+import Known
+import Lib.Ed25519
+import Lib.Hash
+import Lib.Hex
+import Lib.MlDsa
+import Lib.MlKem
+import Std.Bytes (Bytes)
+import Std.Test
+
+ed25519MatchesItsStandard[Test]() {
+  seed = bytes("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+  key = Ed25519.fromSeed(Known.key(seed))
+  public = Ed25519.publicOf(key)
+  signature = Ed25519.sign(key, Empty.empty())
+  Test.assertEqual(
+    "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    Hex.encode(Ed25519.toBytes(public))
+  )
+  Test.assertEqual(
+    "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
+    Hex.encode(signature)
+  )
+  Test.assert(Ed25519.isSigned(public, Empty.empty(), signature))
+  Test.assert(!Ed25519.isSigned(public, message, signature))
+  Test.assert(!Ed25519.isSigned(public, Empty.empty(), Bytes.slice(signature, 0, 63)))
+}
+
+mlDsaKeysAreWrittenAsOpenSslWritesThem[Test]() {
+  (private, public) = MlDsa.fromSeed(Known.key(Known.counting(0, 32)))
+  Test.assertEqual(
+    "9f1e24f47795fe50040384e3d6183988047170fa2d866406b70fe0a3f8216063",
+    Hex.encode(Hash.sha256(expose(MlDsa.privateToBytes(private))))
+  )
+  Test.assertEqual(
+    "d666806e11cee19a7c989f7445f90dd419cf4d2d51db8c0fdb4c0f0a542238c9",
+    Hex.encode(Hash.sha256(MlDsa.toBytes(public)))
+  )
+}
+
+mlDsaSignsForItsKeyAndMessageAlone[Test, Go]() {
+  (private, public) = MlDsa.random()
+  (_, another) = MlDsa.random()
+  signature = MlDsa.sign(private, message)
+  Test.assert(MlDsa.isSigned(public, message, signature))
+  Test.assert(!MlDsa.isSigned(public, Empty.empty(), signature))
+  Test.assert(!MlDsa.isSigned(another, message, signature))
+  Test.assert(!MlDsa.isSigned(public, message, Empty.empty()))
+  Test.assertEqual(Some(private), MlDsa.parsePrivate(MlDsa.privateToBytes(private)))
+  Test.assertEqual(Some(public), MlDsa.parse(MlDsa.toBytes(public)))
+  Test.assertEqual((None, None), (MlDsa.parsePrivate(secret(message)), MlDsa.parse(message)))
+}
+
+mlKemGivesBothEndsOneSecret[Test, Go]() {
+  (own, public) = MlKem.oneTime()
+  sent = MlKem.encapsulate(public)
+  Test.assertEqual(1184, Bytes.length(MlKem.toBytes(public)))
+  Test.assertEqual(1088, Bytes.length(sent.ciphertext))
+  Test.assertEqual(Some(sent.secret), MlKem.open(own, sent.ciphertext))
+  (another, _) = MlKem.oneTime()
+  Test.assertNotEqual(Some(sent.secret), MlKem.open(another, sent.ciphertext))
+  Test.assertEqual(None, MlKem.open(own, message))
+}
+
+aStoredMlKemKeyReadsBack[Test, Go]() {
+  key = MlKem.stored()
+  bytes = MlKem.storedToBytes(key)
+  sent = MlKem.encapsulate(MlKem.publicOf(key))
+  Test.assertEqual(2400, Bytes.length(expose(bytes)))
+  Test.assertEqual(Some(key), MlKem.parseStored(bytes))
+  Test.assertEqual(Some(sent.secret), MlKem.openStored(key, sent.ciphertext))
+  Test.assertEqual((None, None), (MlKem.parseStored(secret(message)), MlKem.parse(message)))
+}
+
+pureFunctionsRepeatThemselves[Test, Go]() {
+  ed25519 = Ed25519.fromSeed(Known.key(Known.counting(0, 32)))
+  (stored, sent) = {
+    key = MlKem.stored()
+    (key, MlKem.encapsulate(MlKem.publicOf(key)))
+  }
+  results = () -> (
+    (Ed25519.publicOf(ed25519), Ed25519.sign(ed25519, message)),
+    MlDsa.fromSeed(Known.key(Known.counting(0, 32))),
+    (MlKem.publicOf(stored), MlKem.openStored(stored, sent.ciphertext))
+  )
+  Test.assertEqual(results(), results())
+}
+
+Bytes message = Bytes.fromString("a message")
+
+Bytes bytes(String hex) {
+  Known.found(Hex.decode(hex))
+}

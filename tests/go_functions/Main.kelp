@@ -43,14 +43,10 @@ walk[Test, Go]() {
 }
 
 inMaps[Test, Go]() {
-  handlers = Side.Handlers(
-    Go.arrayToMap(
-      [
-        ("count", (args) -> Show.show(Go.sliceLength(args))),
-        ("first", (args) -> getOr(Go.sliceGet(args, 0), "nothing"))
-      ]
-    )
-  )
+  handlers = Side.Handlers(Go.arrayToMap([
+    ("count", (args) -> Show.show(Go.sliceLength(args))),
+    ("first", (args) -> getOr(Go.sliceGet(args, 0), "nothing"))
+  ]))
   Test.assertEqual("2", Side.Dispatch(handlers, "count", "a", "b"))
   Test.assertEqual("a", Side.Dispatch(handlers, "first", "a", "b"))
   Test.assertEqual("nothing", Side.Dispatch(handlers, "first"))
@@ -79,15 +75,12 @@ inStructs[Test, Go]() {
     Side.Hooks(Before = Go.arrayToSlice([(name) -> write("before " ++ name), (_) -> write("!")]))
   )
   Test.assertEqual("no After", told(() -> hooks.Fire("x", 1)))
-  Go.update(
-    hooks,
-    (
-      After = (name, n) -> {
-        write(" after " ++ name ++ Show.show(n))
-        if n == 2 { fail(Errors.New("two")) }
-      }
-    )
-  )
+  Go.update(hooks, (
+    After = (name, n) -> {
+      write(" after " ++ name ++ Show.show(n))
+      if n == 2 { fail(Errors.New("two")) }
+    }
+  ))
   Test.assertEqual("fine", told(() -> hooks.Fire("y", 1)))
   Test.assertEqual("two", told(() -> hooks.Fire("z", 2)))
   Test.assertEqual("before x!before y! after y1before z! after z2", log.String())
@@ -96,14 +89,9 @@ inStructs[Test, Go]() {
 
 nilResults[Test, Go]() {
   names = Go.arrayToSlice(["a", "bb", "c"])
-  find = (
-    size
-  ) -> match try(
-    () -> Side.Find(
-      names,
-      (name) -> if Strings.Count(name, "") == size + 1 { Go.ptr(name) } else { Go.nil }
-    )
-  ) {
+  find = (size) -> match try(() -> Side.Find(names, (name) ->
+    if Strings.Count(name, "") == size + 1 { Go.ptr(name) } else { Go.nil }
+  )) {
     Ok(name) -> name,
     Err(e) -> Go.errorMessage(e)
   }
@@ -130,18 +118,8 @@ methodValues[Test, Go]() {
 }
 
 unnamedTypes[Test, Go]() {
-  sum = Side.Visit(
-    (
-      point,
-      sides,
-      err
-    ) -> {
-      (
-        Sum = point.X * 100 +
-          point.Y * 10 +
-          Foldable.sum(Functor.map(Go.fixedToArray(sides), Go.toInt))
-      )
-    }
-  )
+  sum = Side.Visit((point, sides, err) -> (
+    Sum = point.X * 100 + point.Y * 10 + Foldable.sum(Functor.map(Go.fixedToArray(sides), Go.toInt))
+  ))
   Test.assertEqual(132, sum)
 }

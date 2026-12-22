@@ -36,6 +36,7 @@ const (
 	CodeResultDiscarded     diag.Code = "E0306" // a non-last block step whose type is not ()
 	CodeMissingElse         diag.Code = "E0307" // if without else at a type other than ()
 	CodeUnknownField        diag.Code = "E0308" // a type has no such field
+	CodeNotDerived          diag.Code = "E0316" // an instance without a body that cannot be derived
 	CodeMissingMethod       diag.Code = "E0309" // an instance lacks a method without default
 	CodeSignatureTooGeneral diag.Code = "E0310" // a definition less polymorphic than its signature
 	CodeDuplicateField      diag.Code = "E0311" // a label twice in a record type, literal or pattern
@@ -105,7 +106,7 @@ const (
 	codeBadNil            = goimport.CodeBadNil
 	codeTypeArgument      = goimport.CodeTypeArgument
 	codeWritesArray       = goimport.CodeWritesArray
+	codeBadPure           = goimport.CodeBadPure
 	codeWritesValue       = goimport.CodeWritesValue
 	codeWritesCopy        = goimport.CodeWritesCopy
-	codeBadPure           = goimport.CodeBadPure
 )
