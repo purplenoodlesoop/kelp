@@ -1215,9 +1215,9 @@ options. `--check` exits non-zero and lists the files that would change;
 ### Dependencies
 
 There is no package registry. Go packages come from the project's `go.mod`
-and JavaScript packages from `package.json`. Packages written in Kelp are
-pinned by git revision and content hash in a small manifest, in the manner of
-flake inputs (section 13). Wrapper libraries declare their Go modules as
+and JavaScript packages from `package.json`. A package written in
+Kelp is a flake input, pinned by `flake.lock` like any other: Kelp has no
+manifest, lock file or resolver of its own (section 17, "Projects"). Wrapper libraries declare their Go modules as
 described in section 17.
 
 ### Diagnostics
@@ -1407,9 +1407,6 @@ is built. Nothing built earlier may close the way to them.
   imports JavaScript packages the way it imports Go ones. `import js` is
   reserved for it (section 3), and packages come from `package.json`
   (section 10, "Dependencies").
-- **Manifest for third-party Kelp packages.** Packages written in Kelp are
-  pinned by git revision and content hash, in the manner of flake inputs,
-  with no registry (section 10, "Dependencies").
 - **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp.
 
 ## 14. Limitations
@@ -1664,6 +1661,37 @@ the compiler. Each wrapper declares the Go modules and versions it needs in a
 against them, and `kelp deps` adds missing ones to the project's `go.mod`. A
 wrapper exposes only Kelp types and effects; no Go type appears in its public
 API.
+
+### Projects
+
+Kelp relies on Nix for what Nix already does: pinning, fetching, building
+outside the edit loop, caching test results, development shells, C libraries,
+cross-compilation and releases. It has no second mechanism for any of them. A
+project is a flake with one call:
+
+```
+{
+  inputs.kelp.url = "github:purplenoodlesoop/kelp";
+  inputs.telegram.url = "github:someone/kelp-telegram";
+
+  outputs = { kelp, telegram, ... }: kelp.lib.project {
+    src = ./.;
+    main = "Main";
+    packages = [ telegram ];
+  };
+}
+```
+
+It gives the flake's outputs for every supported system: the program as the
+default package and app, in a development and a release build; a check for each
+test, for the types and for the formatting; and a development shell with
+Kelp, Go, the C libraries and the project's packages. A library is a project
+without `main`, and is used by naming it in `packages`, which makes its modules
+a source root. `nix flake init -t github:purplenoodlesoop/kelp` starts a
+project. Inside the shell, `kelp build` and `kelp test` are the edit loop, with
+a small cache of their own because a rebuild takes a fraction of a second; they
+find the packages through the shell. `go.mod` stays, since Go's own tools need
+it, and Nix fetches what it names.
 
 ### Per-module Nix
 

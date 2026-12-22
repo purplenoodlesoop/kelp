@@ -33,7 +33,7 @@ and Kelp is not ready for real projects yet.
 | **Skills** | The language's documentation, for agents | In progress |
 | **In use** | [`examples/todo`](examples/todo), a small tool; the backend of [private island](https://github.com/island-protocol/private-island), being rewritten | In progress |
 
-After that: a JavaScript backend, third-party packages, and a compiler written
+After that: a JavaScript backend, and a compiler written
 in Kelp. Every change is checked on Linux (x86-64 and ARM) and macOS.
 [`doc/status.md`](doc/status.md) has the details and what comes next.
 
