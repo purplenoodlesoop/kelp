@@ -80,3 +80,16 @@ constraint(Cmp.Ordered value) {
 size(Go.Array<Int, 3> items, Option<3> other) {
   ()
 }
+
+typeArgumentsWritten[Go]() {
+  _ = Strings.ToUpper<Int>("x")
+  _ = Slices.Clone<Int, Int, Int>(Go.nil)
+  _ = User<Int>(name = "x")
+  _ = Go.underlying("x")
+  _ = Go.underlying(Url.URL())
+  ()
+}
+
+badInterface(Go.Interface<Int> value, Go.Interface<(Int fn() Size)> sized) {
+  ()
+}

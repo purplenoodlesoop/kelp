@@ -44,20 +44,7 @@ func TestCorpusCompiles(t *testing.T) {
 	} else if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"go.mod", "go.sum"} {
-		data, err := os.ReadFile(filepath.Join("modules", f))
-		if err != nil {
-			t.Fatal(err)
-		}
-		writeFile(t, filepath.Join(dir, f), string(data))
-	}
-	if v, err := filepath.EvalSymlinks(filepath.Join("modules", "vendor")); err == nil {
-		v, _ = filepath.Abs(v)
-		os.Remove(filepath.Join(dir, "vendor"))
-		if err := os.Symlink(v, filepath.Join(dir, "vendor")); err != nil {
-			t.Fatal(err)
-		}
-	}
+	useModules(t, dir)
 	var main strings.Builder
 	n := 0
 	for _, p := range append(append([]string(nil), std...), mods...) {
@@ -87,6 +74,24 @@ func TestCorpusCompiles(t *testing.T) {
 		return
 	}
 	typecheck(t, dir)
+}
+
+// useModules makes dir a project with the modules of the corpus.
+func useModules(t *testing.T, dir string) {
+	for _, f := range []string{"go.mod", "go.sum"} {
+		data, err := os.ReadFile(filepath.Join("modules", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dir, f), string(data))
+	}
+	if v, err := filepath.EvalSymlinks(filepath.Join("modules", "vendor")); err == nil {
+		v, _ = filepath.Abs(v)
+		os.Remove(filepath.Join(dir, "vendor"))
+		if err := os.Symlink(v, filepath.Join(dir, "vendor")); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func writeFile(t *testing.T, path, content string) {
@@ -348,7 +353,7 @@ func (u *user) typeUses(o *types.GoObject, name string) {
 	if !noCopy && under.Kind == types.GoStructType {
 		body = body[:0]
 		for _, s := range u.imp.ListSelectors(g) {
-			if s.Unsupported == "" && len(s.TypeParams) == 0 {
+			if s.Unsupported == "" && len(s.TypeParams) == 0 && !s.MayWrite {
 				body = append(body, "use(v."+s.Name+")")
 			}
 		}

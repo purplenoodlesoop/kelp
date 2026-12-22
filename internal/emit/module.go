@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"kelp/internal/core"
+	"kelp/internal/diag"
 	"kelp/internal/types"
 )
 
@@ -45,6 +46,9 @@ type emitter struct {
 	used   map[*core.Var]bool
 	frames map[int]*frame // by Handle.ID
 	lifted map[*core.Var]*lifted
+
+	readsOnly bool      // copies of Go containers are allowed (conv.go)
+	where     diag.Span // the source of the code being compiled
 
 	hoisted   map[string]string // code -> the variable that holds its value
 	viewFuncs map[viewKey]string
