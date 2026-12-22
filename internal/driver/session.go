@@ -399,7 +399,7 @@ func (s *session) goImporter() goimport.Importer {
 func (s *session) config(u *unit) (*check.Config, bool) {
 	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: map[string]*iface.Interface{},
 		Entry: s.mainModule != "" && u.module.module == s.mainModule}
-	for _, d := range s.g.closure[u.module.module] {
+	for _, d := range s.g.closureOf(u.module.module) {
 		du := s.units[d]
 		if !du.ifaceOK || du.ifc == nil {
 			return nil, false
@@ -447,7 +447,7 @@ func (s *session) interfacePhase() {
 func (s *session) interfaceOf(u *unit) {
 	name := u.module.module
 	var deps [][2]string
-	for _, d := range s.g.closure[name] {
+	for _, d := range s.g.closureOf(name) {
 		du := s.units[d]
 		if !du.ifaceOK {
 			return // the dependency's problem is reported already

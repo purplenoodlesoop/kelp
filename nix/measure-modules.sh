@@ -1,7 +1,7 @@
 # Measures per-module builds on a synthetic codebase (SPEC.md section 12,
 # stage 7) and prints a section for doc/measurements.md. Run through
-# "nix run .#measure-modules -- [modules]"; JOBS sets
-# --max-jobs, one for each processor otherwise.
+# "nix run .#measure-modules -- [modules]"; JOBS sets --max-jobs, which is one
+# for each processor otherwise.
 set -euo pipefail
 count=${1:-2000}
 jobs=${JOBS:-$(nproc)}
@@ -52,6 +52,10 @@ rm "$work/src/L0/M0.kelp.bak"
 row "One-line edit of a body in a module of the lowest layer" "$(seconds build)" "$(built)"
 printf '\nInt more = 1\n' >>"$work/src/L$(((count - 1) / 50))/M$((count - 1)).kelp"
 row "A new constant in a module of the highest layer" "$(seconds build)" "$(built)"
+mid=$((count / 2))
+sed -i.bak "s/^Int weight(Item$mid item)/Int weight(Item$mid item, Int extra)/; s/weight(make(n))/weight(make(n), 0)/g" "$work/src/L$((mid / 50))/M$mid.kelp"
+rm "$work/src/L$((mid / 50))/M$mid.kelp.bak"
+row "A changed signature in a module of the middle layer" "$(seconds build)" "$(built)"
 cd "$work/src"
 row "kelp build, cold" "$(seconds kelp build -o "$work/bin" Main.kelp)" ""
 sed -i.bak 's/sum + part % limit/sum + part % limit + 2/' L0/M0.kelp
