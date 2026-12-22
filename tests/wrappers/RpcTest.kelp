@@ -54,7 +54,7 @@ countFrom[Go, Async, Fail<RpcError>](
   }
 }
 
-// A channel tells the test that a call was cancelled.
+// The channel tells the test that a call came and that it was cancelled.
 Array<Rpc.Route<[]>> talk(Chan<String> left) {
   [
     Rpc.unary(Everything.talkEcho, echo),
@@ -66,10 +66,12 @@ Array<Rpc.Route<[]>> talk(Chan<String> left) {
     Rpc.unary(Everything.talkFail, (_, asked) -> match asked.value {
       100 -> unreachable("the secret reason"),
       101 -> {
+        _ = Chan.send(left, "came")
         waitForever(left)
         asked
       },
       102 -> {
+        _ = Chan.send(left, "came")
         Task.sleep(Time.milliseconds(300))
         asked
       },
@@ -168,7 +170,8 @@ aMethodWithoutARouteIsUnimplemented[Test, Go, Async]() {
 callsEndWithTheirCallers[Test, Go, Async]() {
   left = Chan.make(2)
   beside(Plain(freeEndpoint()), Rpc.defaults, left, (address) -> {
-    Test.assert(String.startsWith(Peer.Fail(address, 101, 200), "DeadlineExceeded: "))
+    Test.assert(String.startsWith(Peer.Fail(address, 101, 1000), "DeadlineExceeded: "))
+    Test.assertEqual(Some("came"), Chan.receive(left))
     Test.assertEqual(Some("left"), Chan.receive(left))
     Test.assertEqual("1 2 3", Peer.Count(address, 7, 3))
     Test.assertEqual(Some("left"), Chan.receive(left))
@@ -217,26 +220,38 @@ messagesAndConnectionsAreLimited[Test, Go, Async]() {
       "ResourceExhausted: "
     ))
     Test.assertEqual("short", Peer.Echo(address, False, "short", ""))
-    Test.assertEqual(Some(2), match try(() -> Peer.Hold(address, 4)) {
+    Test.assertEqual(Some(2), match try(() -> Peer.Hold(address, 4, 2)) {
       Ok(answered) -> Some(answered),
       Err(_) -> None
     })
   })
 }
 
+headersAreLimited[Test, Go, Async]() {
+  plainly((address) -> Foldable.forEach([False, True], (http2) -> {
+    status = (Int size) -> match try(() -> Peer.Headers(address, size, http2)) {
+      Ok(code) -> Some(code),
+      Err(_) -> None
+    }
+    Test.assertEqual((http2, Some(404)), (http2, status(15_000)))
+    // Over HTTP/2 the connection ends instead.
+    Test.assertEqual((http2, if http2 { None } else { Some(431) }), (http2, status(40_000)))
+  }))
+}
+
 aStoppingServerFinishesItsCalls[Test, Go, Async]() {
-  Test.assertEqual("102", whileStopping(Rpc.defaults, 102, Chan.make(1)))
+  Test.assertEqual("102", whileStopping(Rpc.defaults, 102, Chan.make(2)))
 }
 
 aStoppingServerCancelsCallsInTheEnd[Test, Go, Async]() {
-  left = Chan.make(1)
+  left = Chan.make(2)
   limits = Limits(...Rpc.defaults, grace = Time.milliseconds(50))
   Test.assert(String.startsWith(whileStopping(limits, 101, left), "Unavailable: "))
   Test.assertEqual(Some("left"), Chan.receive(left))
 }
 
 // What a call gets that is in progress when its server is told to stop.
-String whileStopping[Go, Async](Limits limits, Int32 asked, Chan<String> left) {
+String whileStopping[Test, Go, Async](Limits limits, Int32 asked, Chan<String> left) {
   started = Chan.make(1)
   Task.scope(() -> {
     call = Task.spawn(() -> match Chan.receive(started) {
@@ -245,7 +260,7 @@ String whileStopping[Go, Async](Limits limits, Int32 asked, Chan<String> left) {
     })
     beside(Plain(freeEndpoint()), limits, left, (address) -> {
       _ = Chan.send(started, address)
-      Task.sleep(Time.milliseconds(150))
+      Test.assertEqual(Some("came"), Chan.receive(left))
     })
     Task.await(call)
   })
@@ -271,6 +286,19 @@ aUnixSocketHasItsMode[Test, Go, Async]() {
     })
     again()
     again()
+  })
+}
+
+aFileAtTheSocketsPathStays[Test, Go, Async]() {
+  inFolder((folder) -> {
+    path = "${folder}/s"
+    _ = try(() -> Os.WriteFile(path, Go.stringToBytes("mine"), 0o600))
+    listen = UnixSocket(path, mode = 0o600)
+    Test.assertEqual(Err(Unavailable), statusOf(() -> Rpc.serve(listen, Rpc.defaults, [])))
+    Test.assertEqual(Ok("mine"), match try(() -> Os.ReadFile(path)) {
+      Ok(bytes) -> Ok(Go.bytesToString(bytes)),
+      Err(error) -> Err(Go.errorMessage(error))
+    })
   })
 }
 
@@ -418,6 +446,13 @@ aLargeAnswerIsRefused[Test, Go, Async]() {
 aServerThatIsNotThereIsUnavailable[Test, Go, Async]() {
   endpoint = freeEndpoint()
   Test.assertEqual(Err(Unavailable), statusOf(() -> say(local(endpoint.port), Plaintext)))
+}
+
+aRedirectIsNotFollowed[Test, Go, Async]() {
+  besideGo("", (server) -> match Peer.Redirect("localhost:${server.Port}") {
+    Fail.raise(error) -> abort Test.assertEqual("", Go.errorMessage(error)),
+    else port -> Test.assertEqual(Err(Unavailable), statusOf(() -> say(local(port), Plaintext)))
+  })
 }
 
 String say[Go, Async, Fail<RpcError>](Address address, Security security) {
