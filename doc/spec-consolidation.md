@@ -844,8 +844,12 @@ is also a field), the text now has both; reading takes the last, as before.
 
 1. A client speaks gRPC over HTTP/2. A server answers gRPC, gRPC-Web and Connect
    on one port.
-2. **Planned: messages as JSON.** Until then a server answers a call with JSON
-   with `Unimplemented`.
+2. A server answers a call with JSON in JSON, by the mapping of Protocol Buffers.
+   The mapping is Go's own `protojson`, so the module that `protoc-gen-kelp`
+   writes also holds the compiled `.proto`, as `protoFile`, and an instance of
+   `Described` for each message. `Protobuf.toJson` and `fromJson` give the same
+   form outside of calls. A message type written by hand has no JSON form and
+   cannot be served.
 3. `connect` does not dial by itself. The first call does, and fails with
    `Unavailable`, as does a call whose connection breaks.
 4. A client follows no redirect, since the target says whom to trust, and takes no

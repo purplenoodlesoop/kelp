@@ -275,14 +275,24 @@ aBareGrpcWebRequestIsAnswered[Test, Go, Async]() {
   })
 }
 
-jsonIsRefused[Test, Go, Async]() {
-  plainly((address) -> match Peer.Json(address) {
-    Fail.raise(error) -> abort Test.assertEqual("", Go.errorMessage(error)),
-    else answer -> {
-      (code, text) = answer
-      Test.assertEqual(501, code)
-      Test.assert(String.contains(text, "not JSON"))
-    }
+jsonIsAnsweredInJson[Test, Go, Async]() {
+  plainly((address) -> {
+    json = (String path, String text) -> sure(() -> Peer.Json(address, path, text))
+    Test.assertEqual(
+      (200, "{\"int64\":\"7\",\"string\":\"hi\",\"color\":\"COLOR_RED\",\"byName\":{\"a\":1}}"),
+      json(
+        "Echo",
+        "{\"int64\": 7, \"string\": \"hi\", \"color\": 1, \"by_name\": {\"a\": 1}, \"new\": []}"
+      )
+    )
+    Test.assertEqual((200, "{}"), json("Echo", "{}"))
+    Test.assertEqual(
+      (404, "{\"code\":\"not_found\",\"message\":\"as asked\"}"),
+      json("Fail", "{\"value\": 5}")
+    )
+    (code, answer) = json("Echo", "{\"int64\": \"x\"}")
+    Test.assertEqual((400, True), (code, String.contains(answer, "invalid_argument")))
+    Test.assertEqual("6, not_found: as asked", Peer.ConnectGoJson(address))
   })
 }
 
