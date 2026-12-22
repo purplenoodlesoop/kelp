@@ -756,9 +756,12 @@ func TestRandomMatches(t *testing.T) {
 			}
 			mods := compileKelp(t, map[string]string{"Main": b.String()})
 			lines := strings.Split(b.String(), "\n")
-			for _, armByArm := range []bool{false, true} {
+			for i, armByArm := range []bool{false, true, false} {
 				o := opts()
 				o.armByArm = armByArm
+				if i == 2 {
+					mods = optimize(t, mods, "")
+				}
 				res, stderr := runKelpTestsWith(t, mods, o)
 				if len(res) != len(sources) {
 					t.Fatalf("got %d results\n%s", len(res), stderr)

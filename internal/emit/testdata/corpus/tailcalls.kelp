@@ -200,3 +200,25 @@ localsAndTheirOwner[Test]() {
   Test.assertEqual(rounds / 4, parse(rounds / 4, 0))
   Test.assertEqual("n7", match around(7, rounds) { Tick.tick() -> 1 })
 }
+
+Int odd[Fail<Int>](Int n) {
+  if n % 2 == 0 { fail(n) } else { n }
+}
+
+// The arms of a match on what try gives are in tail position.
+Int tried(Int n, Int failed) {
+  match try(() -> odd(n) + 1) {
+    Ok(k) -> if k <= 2 { failed } else { tried(k - 2, failed) },
+    Err(k) -> if k == 0 { failed } else { tried(k - 1, failed + 1) }
+  }
+}
+
+Bool settled[Fail<Int>](Int n) {
+  n > 0 && (n % 3 == 0 || settled(n - 1) || fail(n))
+}
+
+armsOfTry[Test]() {
+  Test.assertEqual(12000000, tried(24000000, 0))
+  Test.assertEqual(Ok(True), try(() -> settled(4)))
+  Test.assertEqual(Ok(False), try(() -> settled(0)))
+}
