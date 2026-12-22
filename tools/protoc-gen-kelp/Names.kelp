@@ -1,0 +1,127 @@
+/// Names in Kelp for names in a `.proto`.
+
+import Std.Array
+import Std.Char
+import Std.Set (Set)
+import Std.String
+
+/// `issued_unix` as the name of a field, `issuedUnix`. A keyword gets a `_` at its end.
+String field(String name) {
+  text = _lowerFirst(typeName(name))
+  if Array.contains(_keywords, text) { text ++ "_" } else { text }
+}
+
+/// `certificate_kind`, `CERTIFICATE_KIND` or `CertificateKind` as the name of a type or variant.
+String typeName(String name) {
+  parts = Array.filter(String.split(name, "_"), (part) -> part != "")
+  words = Functor.map(parts, (part) ->
+    _upperFirst(if _isUpper(part) { String.toLower(part) } else { part })
+  )
+  text = String.join(words, "")
+  match String.get(text, 0) {
+    Some(first) if Char.isUpper(first) -> text,
+    else -> "N" ++ text
+  }
+}
+
+/// The value of an enum without the enum's own name, which often begins it: `USER` for
+/// `CERTIFICATE_KIND_USER` of `CertificateKind`.
+String enumValue(String enum, String value) {
+  withoutLines = (String name) -> String.toLower(String.replace(name, "_", ""))
+  prefixes = Array.filter(Array.range(1, String.length(value)), (length) ->
+    withoutLines(String.slice(value, 0, length)) == withoutLines(enum) &&
+      String.get(value, length - 1) == Some('_')
+  )
+  match Array.last(prefixes) {
+    Some(length) -> String.slice(value, length, String.length(value)),
+    None -> value
+  }
+}
+
+/// The first of the names that is free, and the last of them with as many `_` as it takes when none
+/// is.
+String free(Set<String> taken, Array<String> names) {
+  match Foldable.find(names, (name) -> !Set.contains(taken, name)) {
+    Some(name) -> name,
+    None -> _lengthened(taken, getOr(Array.last(names), "N"))
+  }
+}
+
+/// Names of the prelude that a generated module uses or a reader would mistake.
+Set<String> ofThePrelude = Set.fromArray([
+  "Int",
+  "Int32",
+  "UInt32",
+  "UInt64",
+  "Float",
+  "Float32",
+  "String",
+  "Bool",
+  "Bytes",
+  "Array",
+  "Map",
+  "Option",
+  "Some",
+  "None",
+  "Result",
+  "Ok",
+  "Err",
+  "Ordering",
+  "Less",
+  "Equal",
+  "Greater",
+  "Lazy",
+  "Secret",
+  "Record",
+  "Field",
+  "Variants",
+  "Case",
+  "Label",
+  "Form",
+  "Bare",
+  "Single",
+  "Unnamed",
+  "Named",
+  "Unary",
+  "Streaming",
+  "ClientStreaming",
+  "Value",
+  "Go",
+  "Async",
+  "Fail",
+  "State",
+  "Test",
+  "Bench"
+])
+
+Array<String> _keywords = [
+  "import",
+  "as",
+  "export",
+  "opaque",
+  "type",
+  "effect",
+  "class",
+  "instance",
+  "fn",
+  "match",
+  "if",
+  "else",
+  "abort"
+]
+
+String _lengthened(Set<String> taken, String name) {
+  if Set.contains(taken, name) { _lengthened(taken, name ++ "_") } else { name }
+}
+
+String _upperFirst(String text) {
+  String.toUpper(String.slice(text, 0, 1)) ++ String.slice(text, 1, String.length(text))
+}
+
+String _lowerFirst(String text) {
+  String.toLower(String.slice(text, 0, 1)) ++ String.slice(text, 1, String.length(text))
+}
+
+Bool _isUpper(String text) {
+  text == String.toUpper(text)
+}
