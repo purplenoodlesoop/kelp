@@ -532,7 +532,8 @@ func V_nest(ctx *rt.Ctx, n_50 int64, f_51 func(*rt.Ctx) int64) int64 {
 			T_92 := rt.Push(ctx, "Main.Ask", "", T_91)
 			return V_nest(T_92, LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(n_50, int64(1)), func(ctx *rt.Ctx) int64 {
 				T_93 := rt.Get[*H_Ask](ctx, "Main.Ask", "")
-				return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(f_51(ctx), T_93.O_ask(n_50))
+				T_94 := rt.Without(ctx, "Main.Ask", "")
+				return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(f_51(T_94), T_93.O_ask(n_50))
 			})
 		})
 	}
@@ -547,10 +548,10 @@ func V_growingEffects(TH_0 *rt.H_Test) struct{} {
 	})), rt.Sp("Main.kelp", 3455, 152, 3, 3494, 152, 42))
 }
 
-var T_95 rt.Lazy[*A_Nested]
+var T_96 rt.Lazy[*A_Nested]
 
 func V_three() *A_Nested {
-	return T_95.Get(func() *A_Nested {
+	return T_96.Get(func() *A_Nested {
 		return &A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 1, Deeper_0: &A_Nested{Tag: 0, Flat_0: any(struct {
 			F0 struct {
 				F0 int64

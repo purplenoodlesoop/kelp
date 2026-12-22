@@ -363,11 +363,11 @@ type Refused(String reason)
 // `mapError` turns one layer's errors into the next layer's, with a pure function.
 Int order[Fail<Refused>](String text) {
   mapError(
-    () -> amount(text),
     (error) -> match error {
       NotANumber(text = bad) -> Refused(reason = "${bad} is not a number"),
       Negative(value) -> Refused(reason = "${value} is below zero")
-    }
+    },
+    () -> amount(text)
   )
 }
 
@@ -379,6 +379,10 @@ failing[Test]() {
   Test.assertEqual(0, getOr(Int.parse("x"), 0))
 }
 ```
+
+Errors pass through layers as they are: a function names those of the layers below
+in its brackets, and `main`, or whoever can act on them, has an arm for each.
+`mapError` goes around one call, never around another `mapError`.
 
 To release something whatever happens, also on failure:
 `using(() -> open(), (handle) -> close(handle), (handle) -> work(handle))`.

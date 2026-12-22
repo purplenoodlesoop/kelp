@@ -1,0 +1,104 @@
+/// What Unix knows of users, and of files beyond their content, over Go's `os` and `os/user`.
+///
+/// Users and groups are those of `/etc/passwd` and `/etc/group`. One that comes from elsewhere, such
+/// as a directory on the network, is not found.
+
+import Std.Bytes (Bytes)
+import Std.File (FileError)
+import Std.Go
+import Std.Int
+import go "errors" as Errors
+import go "io/fs" as Fs
+import go "os" as Os
+import go "os/user" as GoUser
+import go "path/filepath" as Filepath
+
+/// A user of this machine, with its first group.
+type User(String name, Int id, Int group, String home)
+
+/// The number of the user whose rights this program has. It is 0 for root.
+Int effectiveUser[Go]() {
+  Os.Geteuid()
+}
+
+Option<User> userNamed[Go](String name) {
+  match try(() -> GoUser.Lookup(name)) {
+    Ok(found) -> match (Int.parse(found.Uid), Int.parse(found.Gid)) {
+      (Some(id), Some(group)) -> Some(User(name, id, group, home = found.HomeDir)),
+      else -> None
+    },
+    Err(_) -> None
+  }
+}
+
+/// The number of the group.
+Option<Int> groupNamed[Go](String name) {
+  match try(() -> GoUser.LookupGroup(name)) {
+    Ok(found) -> Int.parse(found.Gid),
+    Err(_) -> None
+  }
+}
+
+/// The path of the program that runs.
+String ownPath[Go, Fail<FileError>]() {
+  _about("this program", () -> Os.Executable())
+}
+
+/// Who may do what with the file: `0o640`, for instance.
+UInt32 mode[Go, Fail<FileError>](String path) {
+  _about(path, () -> Go.underlying(Os.Stat(path).Mode().Perm()))
+}
+
+setMode[Go, Fail<FileError>](String path, UInt32 mode) {
+  _about(path, () -> Os.Chmod(path, Os.FileMode(mode)))
+}
+
+/// Gives the file to the user and its first group. Only root may. A link itself is given, not what
+/// it points at.
+setOwner[Go, Fail<FileError>](String path, User owner) {
+  _about(path, () -> Os.Lchown(path, owner.id, owner.group))
+}
+
+/// Makes the bytes the whole content of a file with this mode, creating it when it is missing. It is
+/// never found half written, nor with another mode: a new file takes the place of the old one, or of
+/// a link. It belongs to the user of this program.
+replace[Go, Fail<FileError>](String path, Bytes bytes, UInt32 mode) {
+  _about(path, () -> {
+    file = Os.CreateTemp(Filepath.Dir(path), ".${Filepath.Base(path)}.")
+    written = try(() -> {
+      using(
+        () -> (),
+        (_) -> {
+          _ = try(() -> file.Close())
+          ()
+        },
+        (_) -> {
+          _ = file.Write(Go.fromBytes(bytes))
+          file.Chmod(Os.FileMode(mode))
+          file.Sync()
+        }
+      )
+      Os.Rename(file.Name(), path)
+    })
+    match written {
+      Ok(_) -> (),
+      Err(error) -> {
+        _ = try(() -> Os.Remove(file.Name()))
+        fail(error)
+      }
+    }
+  })
+}
+
+a _about[Go, Fail<FileError>, r](String path, a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> if Errors.Is(error, Fs.ErrNotExist) {
+      fail(FileNotFound(path))
+    } else if Errors.Is(error, Fs.ErrPermission) {
+      fail(FileDenied(path))
+    } else {
+      fail(FileFailed(path, message = Go.errorMessage(error)))
+    }
+  }
+}

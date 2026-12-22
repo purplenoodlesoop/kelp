@@ -4,6 +4,7 @@ import (
 	"go/token"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -141,7 +142,11 @@ func (c *checker) addLibrary(mod *core.Module) {
 			lf.Plan, why = c.libraryPlan(call.Type.(*types.Func), effect)
 		}
 		if why != "" {
-			c.errorf(CodeBadLibrary, at, "Go cannot call %s: %s", op.Name, why)
+			d := diag.Errorf(CodeBadLibrary, at, "Go cannot call %s: %s", op.Name, why)
+			if strings.HasSuffix(why, notInGo) {
+				d = d.WithNote("what crosses is text, numbers, Bool, the types of Go packages, and Go.Slice, Go.Map and Go.Ptr of those")
+			}
+			c.add(d)
 			continue
 		}
 		body.Stmts = append(body.Stmts, runtime(at, "Publish", false,
@@ -239,7 +244,7 @@ func (c *checker) libraryPlan(f *types.Func, handled types.Type) (types.GoValue,
 	}
 	for i, p := range f.Params {
 		if given := plan.Func.Params[i].Kelp; !types.Equal(types.Zonk(given), types.Zonk(p)) {
-			return types.GoValue{}, "its parameter " + strconv.Itoa(i+1) + " is " + c.show(p)[0] + ", and a function from Go is " + c.show(given)[0]
+			return types.GoValue{}, "its parameter " + strconv.Itoa(i+1) + " is " + c.show(p)[0] + ", and Go gives " + c.show(given)[0]
 		}
 	}
 	return plan, ""
@@ -251,6 +256,12 @@ func (c *checker) libraryPlan(f *types.Func, handled types.Type) (types.GoValue,
 func (c *checker) goSignature(f *types.Func, handled types.Type) (types.GoType, string) {
 	var params, results []types.GoType
 	for i, p := range f.Params {
+		if h, args := types.Spine(types.Resolve(p)); len(args) == 1 && types.Equal(args[0], types.GoError) {
+			if con, ok := h.(*types.Con); ok && con.Name == types.OptionName {
+				params = append(params, goimport.ErrorType()) // nil is None
+				continue
+			}
+		}
 		g, why := c.goSide(p)
 		if why != "" {
 			return g, "its parameter " + strconv.Itoa(i+1) + " " + why
@@ -262,6 +273,9 @@ func (c *checker) goSignature(f *types.Func, handled types.Type) (types.GoType, 
 		parts = t.Elems
 	} else if types.Equal(f.Result, types.Unit) {
 		parts = nil
+	}
+	if n := len(parts); n > 0 && types.Equal(parts[n-1], types.GoError) {
+		return types.GoType{}, "its result ends in a Go.Error, which in Go says that it failed: return a Result<Go.Error, a>"
 	}
 	for i, p := range parts {
 		g, why := c.goSide(p)
@@ -290,6 +304,8 @@ func (c *checker) goSignature(f *types.Func, handled types.Type) (types.GoType, 
 	return goimport.Func(params, slices.Clip(results), false), ""
 }
 
+const notInGo = ", which is not one of Go's"
+
 // goSide is the Go type of a value that crosses, or why there is none.
 func (c *checker) goSide(t types.Type) (types.GoType, string) {
 	if f, ok := types.Resolve(t).(*types.Func); ok {
@@ -302,7 +318,7 @@ func (c *checker) goSide(t types.Type) (types.GoType, string) {
 	g, ok := goimport.GoTypeOf(t)
 	switch {
 	case !ok:
-		return g, "has the type " + c.show(t)[0] + ", which is not one of Go's"
+		return g, "has the type " + c.show(t)[0] + notInGo
 	case types.HoldsHidden(t):
 		return g, "has the type " + c.show(t)[0] + ", which its Go package keeps to itself"
 	}
