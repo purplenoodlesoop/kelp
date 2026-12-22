@@ -111,13 +111,21 @@ let
       }
     ) files;
 
+  # In the derivation, not a file of its own in the store: Nix writes those one
+  # by one, which is most of the time of a first evaluation.
+  withSource = source: {
+    inherit source;
+    passAsFile = [ "source" ];
+  };
+
   api =
     {
       module,
       deps,
       more ? [ ],
+      env ? { },
     }:
-    step "kelp-${module}" (
+    stepWith "kelp-${module}" (
       [
         "api"
         "--runtime"
@@ -127,7 +135,7 @@ let
       ]
       ++ flags "--dep" deps
       ++ more
-    );
+    ) env;
 
   # The standard library's modules, shared by every program.
   std =
@@ -357,11 +365,8 @@ let
           api {
             inherit module;
             deps = map (d: apis.${d}) m.deps;
-            more = [
-              "--source"
-              (toFile "${module}.kelp" m.reduced)
-            ]
-            ++ lib.optionals (m.go != [ ]) [
+            env = lib.optionalAttrs (!hasAttr module wrappers) (withSource m.reduced);
+            more = lib.optionals (m.go != [ ]) [
               "--go-packages"
               "${goPackages}"
               "--project"
@@ -371,16 +376,14 @@ let
         );
       impls = lib.genAttrs (filter (m: !hasAttr m wrappers) names) (
         module:
-        step "kelp-${module}-impl" (
+        stepWith "kelp-${module}-impl" (
           [
             "impl"
             "--api"
             "${apis.${module}}"
-            "--source"
-            (toFile "${module}.kelp" modules.${module}.text)
           ]
           ++ lib.optional (module == main && elem main roots) "--entry"
-        )
+        ) (withSource modules.${module}.text)
       );
     in
     {

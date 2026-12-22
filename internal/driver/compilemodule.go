@@ -45,14 +45,14 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-std
   go-packages --std dir --project dir <Go package>...
   runtime     --std dir
-  api         --runtime dir --module name [--source file] [--dep dir]... [--go-packages dir] [--project dir]
-  impl        --api dir --source file [--entry]
+  api         --runtime dir --module name [--dep dir]... [--go-packages dir] [--project dir]
+  impl        --api dir [--entry]
   link        --name name --main module --go-mod file [--go-packages dir]
   link-tests  --name name --main module --go-mod file [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--except] [--timeout d] [--seed n] <test>...
 
-The link steps read the outputs of the impl steps, one per line, from the file
-that $implsPath names.
+The api and impl steps read the module from the file that $sourcePath names, and
+the link steps the outputs of the impl steps, one per line, from $implsPath.
 `
 
 // moduleGen is the import path of the packages of a per-module build. It is
@@ -96,7 +96,6 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.runtime, "runtime", "", "")
 	fs.StringVar(&st.goPackages, "go-packages", "", "")
 	fs.StringVar(&st.module, "module", "", "")
-	fs.StringVar(&st.source, "source", "", "")
 	fs.StringVar(&st.api, "api", "", "")
 	fs.Var((*listFlag)(&st.deps), "dep", "")
 	fs.BoolVar(&st.entry, "entry", false, "")
@@ -115,10 +114,12 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	if err := fs.Parse(args[1:]); err != nil {
 		return nil, &usageError{err.Error()}
 	}
-	st.args, st.impls = fs.Args(), os.Getenv("implsPath")
+	st.args = fs.Args()
+	// Nix's passAsFile puts long values in files and names them so.
+	st.source, st.impls = os.Getenv("sourcePath"), os.Getenv("implsPath")
 	required := map[string][]string{
 		"go-std": {"out"}, "go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
-		"api": {"out", "runtime", "module"}, "impl": {"out", "api", "source"},
+		"api": {"out", "runtime", "module"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "go-mod"}, "link-tests": {"out", "name", "main", "go-mod"},
 		"run-tests": {"out", "tests"},
 	}[st.step]
