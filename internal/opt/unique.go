@@ -1,0 +1,487 @@
+package opt
+
+// In-place update (doc/typed-representation.md, R8 and section 9, and
+// doc/collections.md). An array that nobody else can look at any more may be
+// changed instead of copied. This pass finds such arrays and calls the natives
+// that change them.
+//
+// Storage is followed by regions: a region is the storage of one array, given a
+// number where it is made. For every variable the pass knows the regions that
+// its value may refer to, part by part (shape). At a step that could change an
+// array, it is owned when no other variable that may refer to its region is
+// used later, and the region was never lost: put into another array, captured
+// by a function, given to code that is not followed, or taken out of an array,
+// whose items have no regions of their own.
+//
+// Functions are followed by summaries: what the result may refer to, and which
+// parameters are lost. A function that is given arrays it may change has a
+// version of its own for that. Summaries of functions that call each other
+// begin with the best answer and get worse until nothing changes, so what is
+// left holds for every call.
+
+import (
+	"maps"
+	"slices"
+	"strings"
+
+	"kelp/internal/core"
+	"kelp/internal/types"
+)
+
+// shape says which regions a value may refer to. A tuple, a record and a
+// value of a declared type have a shape for every part that holds arrays, under
+// the name partName gives; other values have the regions themselves.
+type shape struct {
+	regions []int // sorted
+	parts   map[string]*shape
+}
+
+// lostRegion is the region of everything that is not followed.
+const lostRegion = 0
+
+func one(r int) *shape { return &shape{regions: []int{r}} }
+
+func (s *shape) each(fn func(path string, s *shape)) { s.walk("", fn) }
+
+func (s *shape) walk(path string, fn func(path string, s *shape)) {
+	if s == nil {
+		return
+	}
+	if s.parts == nil {
+		fn(path, s)
+		return
+	}
+	names := make([]string, 0, len(s.parts))
+	for n := range s.parts {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		s.parts[n].walk(path+"."+n, fn)
+	}
+}
+
+func (s *shape) all() []int {
+	var out []int
+	s.each(func(_ string, s *shape) { out = union(out, s.regions) })
+	return out
+}
+
+func union(a, b []int) []int {
+	if len(b) == 0 {
+		return a
+	}
+	out := append(slices.Clone(a), b...)
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// join is the shape of a value that is one or the other.
+func join(a, b *shape) *shape {
+	switch {
+	case a == nil:
+		return b
+	case b == nil:
+		return a
+	case a.parts == nil && b.parts == nil:
+		return &shape{regions: union(a.regions, b.regions)}
+	case a.parts == nil || b.parts == nil:
+		return &shape{regions: union(a.all(), b.all())}
+	}
+	out := &shape{parts: map[string]*shape{}}
+	for n, p := range a.parts {
+		out.parts[n] = join(p, b.parts[n])
+	}
+	for n, p := range b.parts {
+		if a.parts[n] == nil {
+			out.parts[n] = p
+		}
+	}
+	return out
+}
+
+// place is a variable, or one field of it.
+type place struct {
+	v     *core.Var
+	field string
+}
+
+// places is a set that is never changed; with makes a new one.
+type places map[place]bool
+
+func (p places) with(add ...place) places {
+	n := 0
+	for _, a := range add {
+		if p[a] || p[place{a.v, ""}] {
+			n++
+		}
+	}
+	if n == len(add) {
+		return p
+	}
+	out := make(places, len(p)+len(add))
+	for k := range p {
+		out[k] = true
+	}
+	for _, a := range add {
+		out[a] = true
+	}
+	return out
+}
+
+func (p places) and(q places) places {
+	if len(p) < len(q) {
+		p, q = q, p
+	}
+	var add []place
+	for k := range q {
+		add = append(add, k)
+	}
+	return p.with(add...)
+}
+
+// version is a function for arguments some of whose arrays it may change.
+type version struct {
+	def    *core.Def // with a body of its own, which the pass changes
+	owned  string    // the names of the parameters' arrays that it may change
+	result *summary  // nil while no call of it has returned
+	does   bool      // it changes something itself
+	worth  bool      // it does, or a function that it calls
+	calls  []*version
+	round  int
+}
+
+// summary is what a caller needs to know. Arrays of parameters are named by the
+// number of the parameter and the path to their part.
+type summary struct {
+	// shape has the arrays that each part of the result may refer to: those of
+	// parameters, "lost", and "new" with a name.
+	shape map[string][]string
+	lost  map[string]bool
+}
+
+func (s *summary) equal(o *summary) bool {
+	return maps.EqualFunc(s.shape, o.shape, slices.Equal[[]string]) && maps.Equal(s.lost, o.lost)
+}
+
+type uniquer struct {
+	m        *core.Module
+	ids      *supply
+	defs     map[types.QName]*core.Def
+	data     map[types.QName]*types.DataInfo
+	holds    map[string]bool // types that hold arrays, by key
+	parts    map[string][]partInfo
+	versions map[string]*version
+	count    map[types.QName]int
+	out      []*core.Def
+	round    int
+	changed  bool
+	final    bool
+	loops    map[*core.Def][2]int
+}
+
+const (
+	maxVersions = 8 // of one function
+	maxRounds   = 40
+)
+
+// updateInPlace makes the program change arrays that are not shared.
+func updateInPlace(m *core.Module, ids *supply) {
+	u := &uniquer{
+		m: m, ids: ids, defs: map[types.QName]*core.Def{}, data: map[types.QName]*types.DataInfo{}, holds: map[string]bool{},
+		parts: map[string][]partInfo{}, versions: map[string]*version{}, count: map[types.QName]int{}, loops: map[*core.Def][2]int{},
+	}
+	for _, d := range m.Defs {
+		u.defs[d.Name] = d
+	}
+	for _, d := range m.Data {
+		u.data[d.Name] = d
+	}
+	roots := func() {
+		for _, d := range m.Defs {
+			if d.Body != nil && len(d.Scheme.Vars) == 0 {
+				u.analyze(u.version(d, nil))
+			}
+		}
+	}
+	for {
+		u.round++
+		u.changed = false
+		roots()
+		if !u.changed {
+			break
+		}
+		if u.round > maxRounds {
+			return // correct as it is
+		}
+	}
+	u.useful()
+	u.final = true
+	u.round++
+	roots()
+	m.Defs = append(m.Defs, u.out...)
+	dropUnused(m)
+}
+
+// dropUnused removes the definitions that nothing calls any more.
+func dropUnused(m *core.Module) {
+	defs := map[types.QName]*core.Def{}
+	for _, d := range m.Defs {
+		defs[d.Name] = d
+	}
+	used := map[types.QName]bool{}
+	var need func(q types.QName)
+	visit := func(x core.Expr) {
+		core.Walk(x, func(x core.Expr) {
+			if g, ok := x.(*core.Global); ok {
+				need(g.Name)
+			}
+		})
+	}
+	need = func(q types.QName) {
+		if d := defs[q]; d != nil && !used[q] {
+			used[q] = true
+			visit(d.Body)
+		}
+	}
+	for _, q := range m.Roots {
+		need(q)
+	}
+	for _, b := range m.Benches {
+		need(b.Def)
+	}
+	for _, t := range m.Tests {
+		need(t.Def)
+	}
+	for _, c := range m.Classes {
+		for _, d := range c.Defaults {
+			visit(d.Body)
+		}
+	}
+	for _, in := range m.Instances {
+		for _, i := range in.Methods {
+			visit(i.Body)
+		}
+		if in.Derived != nil {
+			visit(in.Derived.To)
+			visit(in.Derived.From)
+		}
+	}
+	m.Defs = slices.DeleteFunc(m.Defs, func(d *core.Def) bool { return !used[d.Name] })
+}
+
+// useful finds the versions that are worth having: others are called as the
+// function itself.
+func (u *uniquer) useful() {
+	for again := true; again; {
+		again = false
+		for _, v := range u.versions {
+			if !v.worth && (v.does || slices.ContainsFunc(v.calls, func(c *version) bool { return c.worth && c.owned != "" })) {
+				v.worth, again = true, true
+			}
+		}
+	}
+}
+
+// version returns the version of d for arguments of which the parts named in
+// owned may be changed.
+func (u *uniquer) version(d *core.Def, owned []string) *version {
+	mask := strings.Join(owned, " ")
+	key := d.Name.String() + "|" + mask
+	if v := u.versions[key]; v != nil {
+		return v
+	}
+	if mask != "" {
+		if u.count[d.Name] == maxVersions {
+			return u.version(d, nil)
+		}
+		if u.final {
+			fail("a new version of %s at the end", d.Name)
+		}
+		u.count[d.Name]++
+	}
+	v := &version{def: d, owned: mask}
+	if mask != "" {
+		c := newCloner(u.ids)
+		v.def = &core.Def{Name: d.Name, Span: d.Span, Scheme: d.Scheme, Params: c.bindAll(d.Params), Body: c.clone(d.Body)}
+		v.def.Name.Name += "!" + itoa(u.count[d.Name])
+	}
+	u.versions[key] = v
+	return v
+}
+
+// ---------------------------------------------------------------------------
+// Types
+
+type partInfo struct {
+	name string
+	typ  types.Type
+}
+
+func partName(tag, index int) string { return itoa(tag) + ":" + itoa(index) }
+
+func dataOf(t types.Type) (types.QName, []types.Type) {
+	head, args := types.Spine(types.Resolve(t))
+	if c, ok := types.Resolve(head).(*types.Con); ok {
+		return c.Name, args
+	}
+	return types.QName{}, nil
+}
+
+// arrays reports whether a value of type t may hold arrays that can be
+// taken out of it other than by calling a function or going through an array.
+func (u *uniquer) arrays(t types.Type) bool {
+	key := typeKey(t)
+	ok, known := u.holds[key]
+	if !known {
+		ok = u.anyInside(t, func(t types.Type) bool {
+			if _, isVar := types.Resolve(t).(*types.Var); isVar {
+				return true
+			}
+			name, _ := dataOf(t)
+			return name == types.Array.Name || name == types.Cells.Name
+		})
+		u.holds[key] = ok
+	}
+	return ok
+}
+
+// anyInside reports whether is holds for t or for a type inside its values,
+// not going through arrays, functions and types of the compiler. A type that
+// goes on and on counts as one for which it holds.
+func (u *uniquer) anyInside(t types.Type, is func(types.Type) bool) bool {
+	seen := map[string]bool{}
+	var visit func(t types.Type) bool
+	visit = func(t types.Type) bool {
+		if is(t) {
+			return true
+		}
+		switch t := types.Resolve(t).(type) {
+		case *types.Tuple:
+			return slices.ContainsFunc(t.Elems, visit)
+		case *types.Record:
+			return slices.ContainsFunc(t.Fields, func(f types.Field) bool { return visit(f.Type) })
+		}
+		name, args := dataOf(t)
+		d := u.data[name]
+		if d == nil {
+			return false
+		}
+		key := typeKey(t)
+		if seen[key] {
+			return false
+		}
+		if seen[key] = true; len(seen) > 200 || len(key) > 4000 {
+			return true
+		}
+		s := subst(d.Params, args)
+		for _, c := range d.Ctors {
+			for _, f := range c.Fields {
+				if visit(canonical(types.Subst(f, s))) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return visit(t)
+}
+
+// partsOf lists the parts of a type that has a shape by parts; nil for others.
+func (u *uniquer) partsOf(t types.Type) []partInfo {
+	key := typeKey(t)
+	if ps, known := u.parts[key]; known {
+		return ps
+	}
+	u.parts[key] = nil
+	var out []partInfo
+	add := func(name string, t types.Type) {
+		if u.arrays(t) {
+			out = append(out, partInfo{name, t})
+		}
+	}
+	switch t := types.Resolve(t).(type) {
+	case *types.Tuple:
+		for i, e := range t.Elems {
+			add(partName(0, i), e)
+		}
+	case *types.Record:
+		for _, f := range t.Fields {
+			add(f.Label, f.Type)
+		}
+	default:
+		name, args := dataOf(t)
+		d := u.data[name]
+		if d == nil || u.inside(t, d) {
+			return nil
+		}
+		s := subst(d.Params, args)
+		for _, c := range d.Ctors {
+			for i, f := range c.Fields {
+				add(partName(c.Tag, i), canonical(types.Subst(f, s)))
+			}
+		}
+	}
+	u.parts[key] = out
+	return out
+}
+
+// inside reports whether values of a declared type hold others of it, not
+// counting those in arrays.
+func (u *uniquer) inside(t types.Type, d *types.DataInfo) bool {
+	top := true
+	return u.anyInside(t, func(t types.Type) bool {
+		name, _ := dataOf(t)
+		found := name == d.Name && !top
+		top = false
+		return found
+	})
+}
+
+// shapeFor makes the shape of a value of type t, asking region for the region
+// of every array in it.
+func (u *uniquer) shapeFor(t types.Type, path string, region func(path string) int) *shape {
+	if t == nil || !u.arrays(t) {
+		return nil
+	}
+	ps := u.partsOf(t)
+	if ps == nil || strings.Count(path, ".") > 5 {
+		return one(region(path))
+	}
+	s := &shape{parts: map[string]*shape{}}
+	for _, p := range ps {
+		s.parts[p.name] = u.shapeFor(p.typ, path+"."+p.name, region)
+	}
+	return s
+}
+
+func (u *uniquer) lostShape(t types.Type) *shape {
+	return u.shapeFor(t, "", func(string) int { return lostRegion })
+}
+
+// part takes a part out of a shape, for a value of type t.
+func (u *uniquer) part(s *shape, name string, t types.Type) *shape {
+	if s == nil || !u.arrays(t) {
+		return nil
+	}
+	if s.parts != nil {
+		return s.parts[name] // nil when no value has this variant
+	}
+	return u.spread(s.regions, t)
+}
+
+// spread is the shape of a value of type t all of whose arrays may be any of
+// the regions.
+func (u *uniquer) spread(rs []int, t types.Type) *shape {
+	s := u.shapeFor(t, "", func(string) int { return lostRegion })
+	s.each(func(_ string, s *shape) { s.regions = rs })
+	return s
+}
+
+// fieldPart is the name of the part for a field written by name.
+func (u *uniquer) fieldPart(data types.QName, label string) string {
+	if d := u.data[data]; d != nil {
+		return partName(0, d.Ctors[0].FieldIndex(label))
+	}
+	return label
+}

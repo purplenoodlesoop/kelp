@@ -68,6 +68,47 @@ func TestReleaseCorpus(t *testing.T) {
 	}
 }
 
+// TestStateInCells: a State that other goroutines reach is the runtime's, and
+// another one of the same type in the program is still a plain variable.
+func TestStateInCells(t *testing.T) {
+	m := optimize(t, compileKelp(t, map[string]string{"Main": `import Std.Array
+import Std.Task
+
+effect Counter {
+  Int next()
+}
+
+(Int, Int) shared[Async]() {
+  runState(0, () -> match Foldable.sum(Task.all([1, 2], 2, (_) -> Counter.next())) {
+    Counter.next() -> State.modify((n) -> (n, n + 1))
+  })
+}
+
+(Int, Int) alone() {
+  runState(1, () -> Foldable.fold([1, 2, 3], 0, (sum, x) -> State.modify((n) -> (sum + n, n * x))))
+}
+
+both[Test, Async]() {
+  (_, two) = shared()
+  Test.assertEqual((2, (4, 6)), (two, alone()))
+}
+`}), "")[0]
+	out, err := Module(m, opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(out[0].Content)
+	if n := strings.Count(src, "rt.N_Std_Prelude_runState["); n != 1 {
+		t.Errorf("%d States of the runtime, want 1", n)
+	}
+	if n := strings.Count(src, "rt.N_Std_Prelude__cellNew["); n != 1 {
+		t.Errorf("%d States in cells, want 1", n)
+	}
+	if t.Failed() {
+		t.Log(src)
+	}
+}
+
 // TestDumpRelease prints the optimized Go of a Kelp file or folder, for development:
 //
 //	KELP_DUMP=path/Main.kelp go test ./internal/emit -run TestDumpRelease -v
