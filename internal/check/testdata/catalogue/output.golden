@@ -1393,6 +1393,11 @@ Main.kelp:7:15: error[E0208]: there is already an instance Show<A>
   |               ^
 Main.kelp:3:15: note: the other instance
     note: there can be at most one instance per class and type constructor
+== kelp build library without serve
+Main.kelp:5:15: error[E0106]: a block needs at least one expression
+5 | library[Go]() {
+  |               ^
+    note: a block that does nothing is { () }
 == main with arguments
 Main.kelp:1:1: error[E0209]: main must be declared as `main[Go, Async]()`, not with the type fn[Go](Array<String>)
 1 | main[Go](Array<String> args) {

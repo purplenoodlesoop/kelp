@@ -1443,6 +1443,14 @@ instance Show<A> {
   show(a) { "b" }
 }
 
+== kelp build library without serve
+effect Clock {
+  Int now()
+}
+
+library[Go]() {
+}
+
 == main with arguments
 main[Go](Array<String> args) {
   ()
