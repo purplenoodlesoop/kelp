@@ -59,15 +59,21 @@ Array<Rpc.Route<[]>> talk(Chan<String> left) {
   [
     Rpc.unary(Everything.talkEcho, echo),
     Rpc.streaming(Everything.talkCount, (_, upto, send) -> {
-      count(upto.value, send)
-      if upto.value == 7 { waitForever(left) }
+      if upto.value == 7 {
+        tellingTheEnd(left, () -> {
+          count(upto.value, send)
+          Task.sleep(Time.minutes(5))
+        })
+      } else {
+        count(upto.value, send)
+      }
       if upto.value == 9 { fail(RpcError(status = Aborted, message = "after nine")) }
     }),
     Rpc.unary(Everything.talkFail, (_, asked) -> match asked.value {
       100 -> unreachable("the secret reason"),
       101 -> {
         _ = Chan.send(left, "came")
-        waitForever(left)
+        tellingTheEnd(left, () -> Task.sleep(Time.minutes(5)))
         asked
       },
       102 -> {
@@ -100,14 +106,16 @@ Array<Rpc.Route<[]>> talk(Chan<String> left) {
   ]
 }
 
-waitForever[Async](Chan<String> left) {
+// Says when the action has ended, in whatever way: a caller that leaves ends it
+// while it waits or while it sends.
+tellingTheEnd[Async, r](Chan<String> left, fn[r]() action) {
   using(
     () -> (),
     (_) -> {
       _ = Chan.send(left, "left")
       ()
     },
-    (_) -> Task.sleep(Time.minutes(5))
+    (_) -> action()
   )
 }
 
@@ -193,7 +201,7 @@ callsEndWithTheirCallers[Test, Go, Async]() {
     Test.assert(String.startsWith(Peer.Fail(address, 101, 1000), "DeadlineExceeded: "))
     Test.assertEqual(Some("came"), Chan.receive(left))
     Test.assertEqual(Some("left"), Chan.receive(left))
-    Test.assertEqual("1 2 3 4 5 6 7", Peer.Count(address, 7, 7))
+    Test.assertEqual("1 2 3", Peer.Count(address, 7, 3))
     Test.assertEqual(Some("left"), Chan.receive(left))
   })
 }
