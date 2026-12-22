@@ -1,11 +1,9 @@
 name: measure
 
 # Per-module builds on a large synthetic codebase (doc/measurements.md), on a
-# machine that does nothing else. By hand, and when the measurement changes.
+# machine that does nothing else:  gh workflow run measure.yml --ref <branch>
 on:
   workflow_dispatch:
-  push:
-    paths: [nix/measure-modules.sh, nix/synthetic.sh, .github/workflows/measure.yml]
 
 permissions:
   contents: read
