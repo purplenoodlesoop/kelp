@@ -89,14 +89,14 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
 ### Braces, commas and newlines
 
 - Members are separated by commas: fields,
-  variants, effect operations, class methods, instance methods, match arms,
+  effect operations, class methods, instance methods, match arms,
   requirements, arguments. Newlines between members are insignificant. A
   trailing comma is accepted and removed by `kelp fmt`, whose canonical form
   has none.
 - Steps of a block are separated by newlines. A newline ends a step unless it
   is inside `(...)` or `[...]`, the line ends with `(`, `[` or `{`, the line
   ends with a binary operator, `,`, `=` or `->`, or the next line begins with
-  `.` or `|>`. A line ending in `>` does not continue. A line that begins
+  `.`, `|>` or `|`. A line ending in `>` does not continue. A line that begins
   with `(`, `[` or `-` starts a new step, unless the line before it ends in a
   way that continues: the previous line's ending takes precedence, so `x =`
   followed by `(a, b)` is one step.
@@ -111,7 +111,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 later,
   wrap onto a second line. `else` is on the same line as the closing brace
   before it.
 - Braces hold code and members only: a block, the arms of a `match`, or the
-  members of a `type`, `effect`, `class` or `instance`. In expression position
+  members of an `effect`, `class` or `instance`. In expression position
   braces are a block, except after `match e`, and a block must end with an
   expression.
 - Brackets hold an array, in an expression or a pattern, or a list of
@@ -189,15 +189,11 @@ type User(String id, String name)
 type Email(String)
 
 // A type with several variants, each a product
-type Option<a> {
-  Some(a),
-  None
-}
+type Option<a> = Some(a) | None
 
-type Shape {
-  Circle(Float radius),
-  Rect(Float width, Float height)
-}
+type Shape =
+  | Circle(Float radius)
+  | Rect(Float width, Float height)
 
 // Aliases: another name for the same type
 type UserId = String
@@ -251,15 +247,21 @@ instance Show<Option<a>>[Show<a>] {
 }
 ```
 
-- A `type` declaration lists variants in braces, and each variant is a name
-  with a product: `type Shape { Circle(Float radius), Rect(Float width, Float
-  height) }`. A variant without fields is written without parentheses,
-  `None`.
-- `type User(String id, String name)` is short for a type with one variant of
-  the same name, `type User { User(String id, String name) }`. The two mean
-  the same, and `kelp fmt` writes the short form.
-- Two types in one module cannot share a variant name; the short form
-  declares a variant like any other.
+- A type is declared from products and has no braces. With one variant, the
+  variant has the type's name and its fields follow directly: `type
+  User(String id, String name)`, `type Email(String)`. With several, they
+  follow `=` and are separated by `|`: `type Plan = Free | Paid(Int seats)`.
+- A variant without fields is written without parentheses, `None`; a type
+  with one variant and no fields is its name alone, `type Stop`, whose only
+  value is `Stop`.
+- `|` is what makes `=` declare variants. Without it, `type UserId = String`
+  is an alias, another name for the same type. A single variant after `=`,
+  `type Token = Raw(String)`, is an error whose fix is `type Token(String)`.
+- When the variants do not fit on one line, each goes on its own line and
+  begins with `|`, the first included. `kelp fmt` writes the leading `|` only
+  in that layout.
+- Two types in one module cannot share a variant name, and the name of a type
+  with one variant counts as one.
 - Requirements: the brackets after the name of a function, class or instance
   list what it needs from its context, effects and class constraints
   together, in any order: `[UsersRepository, Show<a>]`. In a function they
@@ -349,7 +351,7 @@ Further rules:
 - `opaque type Email(String)` makes the type visible without its variants and
   fields, so only the declaring module can build it, match it or read its
   fields. `opaque` is written only as `opaque type`, before either form of
-  declaration. `opaque` may be combined with a private name, `opaque type
+  declaration, `opaque type Token = Session(String) | Key(String)`. `opaque` may be combined with a private name, `opaque type
   _Email(String)`; the combination is redundant, since a private type is not
   visible at all.
 - An alias may name a set of requirements, `type App = [UsersRepository,
@@ -680,8 +682,8 @@ syntax:
 
 - a product is viewed as `Record<fields>`, with fields built from
   `Field<label, t, rest>` and `NoFields`: an anonymous record, a tuple, and a
-  type whose one variant has the type's own name (`type User(...)`);
-- any other declared type is viewed as `Variants<cases>`, with cases built
+  type with one variant (`type User(...)`);
+- a type with several variants is viewed as `Variants<cases>`, with cases built
   from `Case<label, fields, rest>` and `NoCases`;
 - a named field appears with its label, and an unnamed one is labelled by
   position, `"0"`, `"1"` and so on;
@@ -1200,7 +1202,7 @@ bugs; nothing is left to a final hardening pass.
 | # | Stage | Done when |
 |---|---|---|
 | 0 | Vertical slice (section 11) | Done |
-| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, one form for products, in parentheses, with `...` for the rest, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
+| 1 | Typed foundation: 64-bit `Int` with `Int32`; distinct declared types with their conversions and recursion; trailing commas accepted; the syntax revision (result type first, `()` for `Unit`, requirements in brackets after the name, one form for products, in parentheses, with `...` for the rest, variants separated by `|`, `_` for private names in place of `export`); then typed, unboxed code in development builds, and the boxed emitter is deleted | All tests pass on typed code only |
 | 2 | Language completeness: numeric types and `Char`, derivation with `Each`, automatic `Eq`/`Ord`/`Show`, `Lazy`, the approved checker rules | Every construct in this document has conformance tests |
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `finally` and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |

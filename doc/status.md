@@ -142,7 +142,7 @@ wins:
 - a product is a list of fields in parentheses, with or without a type name:
   tuples, anonymous records `(id = "1")`, `User(id = "1")`, `Email("a")`;
   braces no longer hold data;
-- `type User(...)` is short for one variant of the same name, so records and
+- `type User(...)` declares one variant of the same name, so records and
   newtypes are ordinary one-variant types; `opaque type Email(String)`;
 - named fields always go by name, unnamed ones by position, and a bare `name`
   means `name = name` both when building and when matching;
@@ -162,6 +162,11 @@ the rounds above: `User rename[UsersRepository, Fail<String>](String id,
 String name)`, `main[Go, Async]()`, `class Ord<a>[Eq<a>]`, `instance
 Show<Option<a>>[Show<a>]`, function types `[Go, r] (a) -> b`, a pure function
 parameter `[] (a) -> b`, and aliases `type App = [UsersRepository, Go]`.
+
+A ninth round, the same day, took braces out of type declarations, also
+unimplemented: `type Plan = Free | Paid(Int seats)`, on several lines with a
+leading `|` on each; `type User(...)` stays as it is and is the only form for
+one variant.
 
 ## The spec was consolidated
 
