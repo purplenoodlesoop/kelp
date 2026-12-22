@@ -6,7 +6,7 @@ kelp=$1; shift
 : "${GOCACHE:=$(go env GOCACHE)}"; export GOCACHE
 work=$(mktemp -d)
 run() { # cache directory, project
-  XDG_CACHE_HOME=$1 KELP_GOIMPORT_CACHE=$1/goimport HOME=$1 GOMODCACHE=$mods "$kelp" -C "$2" check --no-cache --timings Main.kelp 2>&1 |
+  XDG_CACHE_HOME=$1 KELP_IMPORT_CACHE=$1/imports HOME=$1 GOMODCACHE=$mods "$kelp" -C "$2" check --no-cache --timings Main.kelp 2>&1 |
     sed -n 's/^  total *\([0-9.]*\)ms.*/\1/p'
 }
 mods=$(go env GOMODCACHE)

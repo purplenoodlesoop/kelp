@@ -837,3 +837,20 @@ Section 17, "Skills": the tests ask that the general skill names every module of
 `Std` and the wrapper skill every module of `Lib`, since a library that nobody finds
 is written again. A sample may be a piece of a library file, word for word, for what
 only `Std` and `Lib` may write.
+
+## Nix is the only way, 2026-12-22
+
+The owner: Kelp implements nothing that Nix already does. Settled with it:
+
+- A project is a flake, and Nix is the only supported way to get and to use Kelp
+  (section 17, README).
+- `kelp deps` is gone. `nix run .#deps` is `go mod tidy`, told by Nix what Kelp
+  code imports. A project no longer holds `kelp_deps.go`.
+- `kelp test` keeps no results; section 10 had a pure-test cache. Each pure test
+  is a check of the project's flake, which Nix keeps.
+- The import cache is in the project's output directory, without a size cap.
+- `kelp.lib.project` is the one Nix function. `kelp.lib.buildProgram`, which made
+  one program, did the same with other arguments.
+
+doc/decisions-driver.md, "What stays beside Nix", says what `kelp` still does
+itself and why.

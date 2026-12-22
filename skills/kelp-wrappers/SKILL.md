@@ -234,7 +234,7 @@ Bytes authenticate(Key key, Bytes message) {
   at the edge, into a type of your own; the rules after that are pure.
 - The reason is checked by people: `kelp doc --trusted` lists them all. Say why no
   one can see a change and nothing but the arguments counts. A false one gives
-  wrong results, since pure calls are cached, shared and reordered.
+  wrong results, since pure calls are shared and reordered, and pure tests not repeated.
 - The action may perform only `Go` and `Fail`, and returns Kelp values: copy with
   `Go.toBytes` or `Go.sliceToArray` before it ends.
 - Never declare what reads a clock, a file, the network or random numbers.

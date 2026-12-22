@@ -16,6 +16,9 @@ import (
 	"kelp/internal/types"
 )
 
+// importCache keeps what is known about Go packages between runs of the tests.
+var importCache = filepath.Join(os.TempDir(), "kelp-test-imports")
+
 // TestCaseSources checks the sources of the end-to-end cases (tests/) with
 // the real Go importer and compares the diagnostics of the parser and the
 // checker with those the cases expect. Cases that expect a diagnostic of the
@@ -36,7 +39,7 @@ func TestCaseSources(t *testing.T) {
 	if len(cases) == 0 {
 		t.Fatal("no cases found")
 	}
-	importer := goimport.New(goimport.Config{Dir: root})
+	importer := goimport.New(goimport.Config{Dir: root, CacheDir: importCache})
 	for _, file := range cases {
 		dir := filepath.Dir(file)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
@@ -98,7 +101,7 @@ func TestCaseSources(t *testing.T) {
 					}
 					env = append(env, "CGO_ENABLED=1")
 				}
-				importer = goimport.New(goimport.Config{Dir: proj, Env: env})
+				importer = goimport.New(goimport.Config{Dir: proj, Env: env, CacheDir: importCache})
 			}
 			got := checkDir(t, dir, importer, tc.Command != "check" && tc.Command != "test")
 			if len(got) != len(tc.Want.Diagnostics) {

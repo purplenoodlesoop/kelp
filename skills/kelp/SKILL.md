@@ -58,7 +58,7 @@ kelp doc Std.String         # signatures and documentation of a module (or your 
 
 Nix does the rest: `nix build` the program (`.#release` for a release),
 `nix flake check` every test, the types and the layout, `nix run .#deps` after
-importing a new Go package. `_kelp/` holds caches; git ignores it.
+importing a new Go package or a wrapper library that needs one. `_kelp/` holds caches; git ignores it.
 
 ## A whole program
 
@@ -492,7 +492,9 @@ adds[Test]() {
 
 A test is a top-level function with no parameters that requires `Test`, in the
 module or in `CartTests.kelp` beside it. It may also require `Go` and `Async`; every
-other effect is handled inside it. `references/testing.md` has more.
+other effect is handled inside it. One that needs neither is pure, and `nix flake
+check` repeats it only when something it uses changed. `references/testing.md` has
+more.
 
 ```kelp
 import Std.Array
