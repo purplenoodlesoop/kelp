@@ -68,6 +68,7 @@ type session struct {
 	emitOpt    emit.Options
 	emitKey    string
 	mainModule string
+	library    *libraryOut // kelp build --library
 	genFiles   []emit.File
 	testRec    *testMainRecord
 	runtimeOK  bool
@@ -195,6 +196,11 @@ func (s *session) compile(paths []string) error {
 	if s.opt.Release {
 		proj.out, proj.outRel = filepath.Join(proj.out, "release"), proj.outRel+"/release"
 	}
+	if s.library != nil {
+		// Only the caches are kept here.
+		proj.out, proj.outRel = filepath.Join(proj.out, "library"), proj.outRel+"/library"
+		proj.library = s.library.dir
+	}
 	s.proj = proj
 	srcs, ds := proj.rootFiles(s.dir, paths)
 	s.diags.Add(ds...)
@@ -222,6 +228,13 @@ func (s *session) compile(paths []string) error {
 	s.cache = loadCache(proj.out, s.compiler)
 	s.goProgram()
 	s.emitOpt = emit.Options{GenImportPath: proj.genImportPath(), ProjectFromGen: proj.projectFromGen()}
+	if s.library != nil {
+		fromGen, err := filepath.Rel(s.library.genDir(), proj.root)
+		if err != nil {
+			return err
+		}
+		s.emitOpt = emit.Options{GenImportPath: s.library.path + "/internal", ProjectFromGen: filepath.ToSlash(fromGen)}
+	}
 	{
 		h, sum := newHasher()
 		h.add("emit", s.emitOpt.GenImportPath, s.emitOpt.ProjectFromGen)
@@ -374,8 +387,10 @@ func (s *session) goImporter() goimport.Importer {
 // config builds the check configuration of u from its dependencies'
 // interfaces; ok is false when one of them is unavailable.
 func (s *session) config(u *unit) (*check.Config, bool) {
-	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: map[string]*iface.Interface{},
-		Entry: s.mainModule != "" && u.module.module == s.mainModule}
+	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: map[string]*iface.Interface{}}
+	if s.mainModule != "" && u.module.module == s.mainModule {
+		cfg.Entry, cfg.Library = s.library == nil, s.library != nil
+	}
 	for _, d := range s.g.closure[u.module.module] {
 		du := s.units[d]
 		if !du.ifaceOK || du.ifc == nil {
@@ -436,6 +451,9 @@ func (s *session) interfaceOf(u *unit) {
 		// The entry module is checked with check.Config.Entry, which can
 		// change its diagnostics, so it has its own cache entry.
 		src += "|entry"
+		if s.library != nil {
+			src += "|library"
+		}
 	}
 	u.key = moduleKey(s.compiler, u.module, src, deps, s.goKey)
 	if !u.definiteMiss && u.rec != nil && u.rec.Key == u.key && (!s.emitting() || s.emitValid(u.rec)) {
@@ -499,7 +517,12 @@ func (s *session) emitValid(r *cacheRecord) bool {
 	return true
 }
 
-func (s *session) genDir() string { return filepath.Join(s.proj.out, "gen") }
+func (s *session) genDir() string {
+	if s.library != nil {
+		return s.library.genDir()
+	}
+	return filepath.Join(s.proj.out, "gen")
+}
 
 func (s *session) binPath(name string) string { return filepath.Join(s.proj.out, "bin", name) }
 
@@ -508,9 +531,15 @@ func (s *session) checkMainExported() {
 	if u == nil || !u.ifaceOK || u.ifc == nil {
 		return
 	}
-	if u.ifc.Value("main") == nil {
-		s.diags.Add(diag.Errorf(CodeNoMain, diag.Span{File: u.file}, "module %s has no exported main; a program's entry point is \"export main: () -> Unit ! {Go}\"", u.module.module).
-			WithNote("add \"export main: () -> Unit ! {Go}\" and a definition \"main() = ...\""))
+	if s.library != nil {
+		if u.ifc.Value("library") == nil {
+			s.diags.Add(diag.Errorf(CodeNoMain, diag.Span{File: u.file}, "module %s has no function library, which makes what Go can call", u.module.module))
+		}
+		// The list of the functions is not in the cache.
+		u.hit = false
+	} else if u.ifc.Value("main") == nil {
+		s.diags.Add(diag.Errorf(CodeNoMain, diag.Span{File: u.file}, "module %s has no main, with which a program begins", u.module.module).
+			WithNote("add `main[Go]() { ... }`"))
 	}
 }
 

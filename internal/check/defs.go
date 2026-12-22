@@ -69,6 +69,9 @@ func (c *checker) checkBodies() *core.Module {
 		c.finishDerived(in)
 		mod.Instances = append(mod.Instances, in)
 	}
+	if c.cfg.Library {
+		c.addLibrary(mod)
+	}
 	c.checkConstantCycles(mod)
 	c.collectForeign(mod)
 	return mod

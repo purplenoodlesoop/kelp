@@ -139,7 +139,7 @@ func (p *project) localGoHash() string {
 		switch {
 		case err != nil:
 		case d.IsDir():
-			if path != p.root && (path == p.out || skipDir(path, d.Name())) {
+			if path != p.root && (path == p.out || path == p.library || skipDir(path, d.Name())) {
 				return filepath.SkipDir
 			}
 		case cSource[filepath.Ext(path)]:

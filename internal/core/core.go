@@ -65,6 +65,9 @@ type Module struct {
 	Benches []*Bench
 	// Tests mark the Defs that are tests, in source order.
 	Tests []*Test
+	// Library are the functions that Go can call, in the entry module of a
+	// library. LibraryStart is then among the Defs.
+	Library []*LibraryFunc
 
 	// ForeignData holds the descriptor of every variant type declared in
 	// another module that this module's core mentions anywhere (a type,
@@ -84,6 +87,23 @@ type Module struct {
 	// types of their methods. Sorted by QName.
 	ForeignClasses []*types.ClassInfo
 }
+
+// LibraryFunc is a function of a library that Go calls.
+type LibraryFunc struct {
+	// Name is its Kelp name, under which the runtime keeps it, and Exported
+	// the one it has in the Go package.
+	Name, Exported string
+	Doc            string
+	// Plan is how a Kelp function becomes the Go one: ConvWrapKelpFunc.
+	Plan types.GoValue
+}
+
+// LibraryStart is the name of the function that makes a library and hands its
+// functions to the runtime. No Kelp name has a $.
+const LibraryStart = "library$start"
+
+// RuntimePackage stands for the import path of the runtime in a GoObject.
+const RuntimePackage = "kelp/rt"
 
 // GoImport is an "import go" line.
 type GoImport struct {
