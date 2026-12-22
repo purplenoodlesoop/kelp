@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"kelp/internal/diag"
@@ -27,11 +28,13 @@ Commands:
   check [--json] <file-or-dir>...    type-check modules and their imports
   build [-o binary] <Main.kelp>      emit Go and run "go build"
   run <Main.kelp> [-- args]          build and run a program
-  test [--filter name] [--timeout d] <file-or-dir>...
+  test [--filter name] [--timeout d] [--seed n] <file-or-dir>...
                                      run the tests of modules: those whose
                                      Module.name contains --filter, each for
                                      at most --timeout (default 30s, 0 none);
-                                     pure results are cached
+                                     pure results are cached. --seed replays
+                                     the properties of an earlier run and
+                                     runs every test
   emit [--out dir] <Main.kelp>       emit Go without building
   fmt [--check] <file-or-dir>...     rewrite files in the canonical layout;
                                      --check only lists files that would change
@@ -140,6 +143,11 @@ func parseArgs(args []string, base Options) (*command, error) {
 	case "test":
 		fs.StringVar(&c.opt.Filter, "filter", "", "")
 		fs.DurationVar(&c.opt.Timeout, "timeout", DefaultTimeout, "")
+		fs.Func("seed", "", func(v string) error {
+			n, err := strconv.ParseInt(v, 10, 64)
+			c.opt.Seed = &n
+			return err
+		})
 	case "check", "run", "emit", "doc", "deps":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}

@@ -485,20 +485,23 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 		return
 	}
 	hq, ok := types.HeadName(head)
-	h, args := types.Spine(head)
+	h, _ := types.Spine(head)
+	args := types.HeadArgs(head)
 	if !ok {
 		c.errorf(CodeBadInstanceHead, d.Type.Span(), "an instance must be for a type constructor, not %s", c.printer().Type(head))
 		return
-	}
-	if tu, isTuple := h.(*types.Tuple); isTuple {
-		args = tu.Elems
 	}
 	seen := map[*types.Var]bool{}
 	for _, a := range args {
 		v, isVar := a.(*types.Var)
 		if !isVar || seen[v] {
-			c.errorf(CodeBadInstanceHead, d.Type.Span(), "the instance head %s must apply %s to distinct type variables",
-				c.printer().Type(head), c.qualify(hq))
+			if _, isFunc := h.(*types.Func); isFunc {
+				c.errorf(CodeBadInstanceHead, d.Type.Span(), "the parameters and result of the instance head %s must be distinct type variables",
+					c.printer().Type(head))
+			} else {
+				c.errorf(CodeBadInstanceHead, d.Type.Span(), "the instance head %s must apply %s to distinct type variables",
+					c.printer().Type(head), c.qualify(hq))
+			}
 			return
 		}
 		seen[v] = true
@@ -538,7 +541,8 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 		return
 	}
 	headModule := hq.Module
-	if _, isTuple := h.(*types.Tuple); isTuple {
+	switch h.(type) {
+	case *types.Tuple, *types.Func:
 		headModule = types.PreludeModule
 	}
 	if class.Name.Module != c.name && headModule != c.name && !isGoOpaque(head) {

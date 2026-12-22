@@ -1,0 +1,394 @@
+/// Property testing. The assertions are operations of the effect `Test` in the prelude, so a test
+/// that only asserts does not import this module.
+
+import Std.Array
+
+// The natives are in rt/test.go. A generator is a pure function of a seed and a size: the random
+// numbers are computed from the seed alone, the same on every platform, and `--seed` sets the seed
+// of the whole run.
+
+/// How to make random values of a type. `Functor.map`, `Monad.flatMap` and `Applicative.pure`
+/// build generators from others.
+opaque type Generator<a>(a fn(Int, Int) run)
+
+/// Types that properties can be tried on. Every type has it through derivation, functions
+/// included; write an instance to generate only valid values, or for a Go type.
+class Arbitrary<a> {
+  Generator<a> generator(),
+  /// Simpler values to try when this one fails, the simplest first. The default is none.
+  Array<a> shrink(a value) {
+    []
+  }
+}
+
+/// Checks the property on 100 random values, from small to large. A failing value is shrunk and
+/// reported with the seed that replays it.
+forAll[Test, Arbitrary<a>, r](fn[Test, r](a) property) {
+  forAllWith(100, property)
+}
+
+/// `forAll` with the number of values to try.
+forAllWith[Test, Arbitrary<a>, r](Int count, fn[Test, r](a) property) {
+  _cases(Arbitrary.generator(), property, _seed(), 0, count)
+}
+
+/// A number from `start` up to but not including `end`; always `start` when `end` is not larger.
+Generator<Int> between(Int start, Int end) {
+  Generator(run = (seed, _) -> _between(seed, start, end))
+}
+
+/// One of the values, each as likely.
+Generator<a> oneOf(a first, Array<a> others) {
+  Generator(run = (seed, _) -> {
+    index = _between(seed, 0, Array.length(others) + 1)
+    Array.get(others, index - 1) |> getOr(first)
+  })
+}
+
+/// Arrays of generated items, longer as the run goes on.
+Generator<Array<a>> arrayOf(Generator<a> item) {
+  Generator(run = (seed, size) -> {
+    length = _between(_mix(seed, 0), 0, size + 1)
+    Functor.map(Array.range(0, length), (index) -> _generate(item, _mix(seed, index + 1), size))
+  })
+}
+
+// Running a property
+
+a _generate(Generator<a> generator, Int seed, Int size) {
+  Generator(run) = generator
+  run(seed, size)
+}
+
+// The size of a case: 0 for the first, 100 for the last.
+Int _size(Int index, Int count) {
+  if count < 2 { 100 } else { index * 100 / (count - 1) }
+}
+
+_cases[Test, Arbitrary<a>, r](
+  Generator<a> generator,
+  fn[Test, r](a) property,
+  Int seed,
+  Int index,
+  Int count
+) {
+  if index < count {
+    value = _generate(generator, _mix(seed, index), _size(index, count))
+    if _passes(() -> property(value)) {
+      _cases(generator, property, seed, index + 1, count)
+    } else {
+      (
+        smallest,
+        shrinks
+      ) = _smallest(value, (candidate) -> _passes(() -> property(candidate)), 0, 5000)
+      _report(_describe(smallest), seed, index + 1, shrinks, () -> property(smallest))
+    }
+  }
+}
+
+// Goes to the first simpler value that also fails, as long as there is one and the budget of
+// tries lasts. The result has the number of steps taken.
+(a, Int) _smallest[Arbitrary<a>, r](a value, Bool fn[r](a) passes, Int steps, Int budget) {
+  match _firstFailing(Arbitrary.shrink(value), passes, 0, budget) {
+    (Some(simpler), left) -> _smallest(simpler, passes, steps + 1, left),
+    (None, _) -> (value, steps)
+  }
+}
+
+(Option<a>, Int) _firstFailing[r](
+  Array<a> candidates,
+  Bool fn[r](a) passes,
+  Int index,
+  Int budget
+) {
+  if budget <= 0 {
+    (None, 0)
+  } else {
+    match Array.get(candidates, index) {
+      None -> (None, budget),
+      Some(
+        candidate
+      ) -> if passes(candidate) {
+        _firstFailing(candidates, passes, index + 1, budget - 1)
+      } else {
+        (Some(candidate), budget - 1)
+      }
+    }
+  }
+}
+
+// Generators built from others. The function of `map` and the like is called when a value is
+// generated, with the handlers that were in scope where the generator was built.
+
+instance Functor<Generator> {
+  map(value, change) {
+    pure = _close(change)
+    Generator(run = (seed, size) -> pure(_generate(value, seed, size)))
+  }
+}
+
+instance Applicative<Generator> {
+  pure(value) { Generator(run = (_, _) -> value) },
+  apply(fns, values) {
+    Generator(run) = fns
+    changes = _closeEach(run)
+    Generator(run = (seed, size) -> {
+      change = changes(_mix(seed, 1), size)
+      change(_generate(values, _mix(seed, 2), size))
+    })
+  }
+}
+
+instance Monad<Generator> {
+  flatMap(value, change) {
+    pure = _close(change)
+    Generator(
+      run = (
+        seed,
+        size
+      ) -> _generate(pure(_generate(value, _mix(seed, 1), size)), _mix(seed, 2), size)
+    )
+  }
+}
+
+// Instances for the built-in types
+
+instance Arbitrary<Int> {
+  generator() { Generator(run = (seed, size) -> _int(seed, size)) },
+  shrink(value) { _shrinkInt(value) }
+}
+
+instance Arbitrary<Int32> {
+  generator() { Generator(run = (seed, size) -> _int32(seed, size)) },
+  shrink(value) { _shrinkInt32(value) }
+}
+
+instance Arbitrary<Float> {
+  generator() { Generator(run = (seed, size) -> _float(seed, size)) },
+  shrink(value) { _shrinkFloat(value) }
+}
+
+instance Arbitrary<Bool> {
+  generator() { Generator(run = (seed, _) -> _between(seed, 0, 2) == 1) },
+  shrink(value) { if value { [False] } else { [] } }
+}
+
+instance Arbitrary<String> {
+  generator() { Generator(run = (seed, size) -> _string(seed, size)) },
+  shrink(value) {
+    characters = _characters(value)
+    Functor.map(
+      _shrinkArray(characters, _shrinkCharacter),
+      (parts) -> Foldable.fold(parts, "", (text, part) -> text ++ part)
+    )
+  }
+}
+
+instance Arbitrary<()> {
+  generator() { Generator(run = (_, _) -> ()) }
+}
+
+instance Arbitrary<Option<a>>[Arbitrary<a>] {
+  generator() { _options(Arbitrary.generator()) },
+  shrink(value) {
+    match value {
+      Some(x) -> [None] ++ Functor.map(Arbitrary.shrink(x), (y) -> Some(y)),
+      None -> []
+    }
+  }
+}
+
+instance Arbitrary<Result<e, a>>[Arbitrary<e>, Arbitrary<a>] {
+  generator() { _results(Arbitrary.generator(), Arbitrary.generator()) },
+  shrink(value) {
+    match value {
+      Err(x) -> Functor.map(Arbitrary.shrink(x), (y) -> Err(y)),
+      Ok(x) -> Functor.map(Arbitrary.shrink(x), (y) -> Ok(y))
+    }
+  }
+}
+
+instance Arbitrary<Array<a>>[Arbitrary<a>] {
+  generator() { arrayOf(Arbitrary.generator()) },
+  shrink(value) { _shrinkArray(value, (item) -> Arbitrary.shrink(item)) }
+}
+
+instance Arbitrary<(a, b)>[Arbitrary<a>, Arbitrary<b>] {
+  generator() { _pairs(Arbitrary.generator(), Arbitrary.generator()) },
+  shrink(value) {
+    (a, b) = value
+    Functor.map(Arbitrary.shrink(a), (x) -> (x, b)) ++
+      Functor.map(Arbitrary.shrink(b), (y) -> (a, y))
+  }
+}
+
+instance Arbitrary<(a, b, c)>[Arbitrary<a>, Arbitrary<b>, Arbitrary<c>] {
+  generator() { _triples(Arbitrary.generator(), Arbitrary.generator(), Arbitrary.generator()) },
+  shrink(value) {
+    (a, b, c) = value
+    Functor.map(Arbitrary.shrink(a), (x) -> (x, b, c)) ++
+      Functor.map(Arbitrary.shrink(b), (y) -> (a, y, c)) ++
+      Functor.map(Arbitrary.shrink(c), (z) -> (a, b, z))
+  }
+}
+
+// Instances for functions. A generated function is pure: what it returns for an argument is
+// computed from the seed and the way the argument is shown.
+
+instance Arbitrary<b fn()>[Arbitrary<b>] {
+  generator() { _thunks(Arbitrary.generator()) }
+}
+
+instance Arbitrary<b fn(a)>[Show<a>, Arbitrary<b>] {
+  generator() { _functions(Arbitrary.generator()) }
+}
+
+instance Arbitrary<c fn(a, b)>[Show<a>, Show<b>, Arbitrary<c>] {
+  generator() { _binaryFunctions(Arbitrary.generator()) }
+}
+
+Generator<Option<a>> _options(Generator<a> item) {
+  Generator(
+    run = (
+      seed,
+      size
+    ) -> if _between(_mix(seed, 0), 0, 4) == 0 {
+      None
+    } else {
+      Some(_generate(item, _mix(seed, 1), size))
+    }
+  )
+}
+
+Generator<Result<e, a>> _results(Generator<e> error, Generator<a> ok) {
+  Generator(
+    run = (
+      seed,
+      size
+    ) -> if _between(_mix(seed, 0), 0, 2) == 0 {
+      Err(_generate(error, _mix(seed, 1), size))
+    } else {
+      Ok(_generate(ok, _mix(seed, 2), size))
+    }
+  )
+}
+
+Generator<(a, b)> _pairs(Generator<a> first, Generator<b> second) {
+  Generator(
+    run = (
+      seed,
+      size
+    ) -> (_generate(first, _mix(seed, 1), size), _generate(second, _mix(seed, 2), size))
+  )
+}
+
+Generator<(a, b, c)> _triples(Generator<a> first, Generator<b> second, Generator<c> third) {
+  Generator(
+    run = (
+      seed,
+      size
+    ) -> (
+      _generate(first, _mix(seed, 1), size),
+      _generate(second, _mix(seed, 2), size),
+      _generate(third, _mix(seed, 3), size)
+    )
+  )
+}
+
+Generator<b fn()> _thunks(Generator<b> result) {
+  Generator(run = (seed, size) -> () -> _generate(result, seed, size))
+}
+
+Generator<b fn(a)> _functions[Show<a>](Generator<b> result) {
+  Generator(
+    run = (seed, size) -> (x) -> _generate(result, _mix(seed, _fingerprint(Show.show(x))), size)
+  )
+}
+
+Generator<c fn(a, b)> _binaryFunctions[Show<a>, Show<b>](Generator<c> result) {
+  Generator(
+    run = (seed, size) -> (x, y) -> {
+      key = _mix(_fingerprint(Show.show(x)), _fingerprint(Show.show(y)))
+      _generate(result, _mix(seed, key), size)
+    }
+  )
+}
+
+// Shrinking
+
+// Without half of the items, then a quarter, down to single ones; then with one item simpler.
+Array<Array<a>> _shrinkArray[r](Array<a> items, Array<a> fn[r](a) simpler) {
+  _without(items, Array.length(items)) ++
+    Monad.flatMap(Array.range(0, Array.length(items)), (index) -> match Array.get(items, index) {
+      Some(item) -> Functor.map(simpler(item), (other) -> _with(items, index, other)),
+      None -> []
+    })
+}
+
+// The arrays without a run of `size` items, for `size` and each of its halves.
+Array<Array<a>> _without(Array<a> items, Int size) {
+  if size < 1 {
+    []
+  } else {
+    length = Array.length(items)
+    here = Functor.map(
+      Array.range(0, (length + size - 1) / size),
+      (
+        number
+      ) -> Array.slice(items, 0, number * size) ++ Array.slice(items, number * size + size, length)
+    )
+    here ++ _without(items, size / 2)
+  }
+}
+
+Array<a> _with(Array<a> items, Int index, a item) {
+  Array.set(items, index, item) |> getOr(items)
+}
+
+Array<String> _shrinkCharacter(String character) {
+  if character == "a" { [] } else { ["a"] }
+}
+
+// Natives
+
+// The seed of this run.
+Int _seed()
+
+// A well-mixed number made of two.
+Int _mix(Int seed, Int stream)
+
+Int _between(Int seed, Int start, Int end)
+
+Int _int(Int seed, Int size)
+
+Int32 _int32(Int seed, Int size)
+
+Float _float(Int seed, Int size)
+
+String _string(Int seed, Int size)
+
+Int _fingerprint(String)
+
+Array<Int> _shrinkInt(Int)
+
+Array<Int32> _shrinkInt32(Int32)
+
+Array<Float> _shrinkFloat(Float)
+
+Array<String> _characters(String)
+
+// A value as `assertEqual` shows it.
+String _describe(a)
+
+// Whether the action returns: False when an assertion in it fails or it crashes.
+Bool _passes[r](fn[r]() action)
+
+// Runs the failing action again and reports its failure with the input, the seed, the number of
+// cases tried and of shrinking steps.
+_report[r](String input, Int seed, Int cases, Int shrinks, fn[r]() action)
+
+// The function, with the handlers that are in scope here.
+b fn(a) _close[r](b fn[r](a) change)
+
+// The same for every function that is generated.
+b fn(a) fn(Int, Int) _closeEach[r](b fn[r](a) fn(Int, Int) generate)

@@ -220,6 +220,8 @@ type Test struct {
 type AssertError struct {
 	Msg  string
 	Span Span
+	// Property is set when the assertion failed in a property.
+	Property *PropertyFailure
 }
 
 func (e *AssertError) Error() string { return e.Msg }
@@ -259,6 +261,8 @@ type TestResult struct {
 	Status  string `json:"status"`
 	Message string `json:"message,omitempty"`
 	Span    Span   `json:"span"`
+	// Property describes the failure of a property.
+	Property *PropertyFailure `json:"property,omitempty"`
 }
 
 // RunTests runs tests, each isolated with recover and given TestHandler, as
@@ -305,7 +309,11 @@ func RunTest(t Test) (r TestResult) {
 		}
 		r.Status = "fail"
 		if a, ok := x.(*AssertError); ok {
-			r.Message, r.Span = a.Msg, a.Span
+			r.Message, r.Property = a.Msg, a.Property
+			// A crash inside a property has no call site of its own.
+			if a.Span.File != "" {
+				r.Span = a.Span
+			}
 			return
 		}
 		text, foreign := crash(x)

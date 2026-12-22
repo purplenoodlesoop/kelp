@@ -149,6 +149,11 @@ var FromInt = MethodRef{NumClass, "fromInt"}
 // may only be declared in Std.Prelude.
 func TupleHead(n int) QName { return prelude("Tuple" + strconv.Itoa(n)) }
 
+// FuncHead is the pseudo constructor name that identifies pure functions of n
+// parameters as an instance head ("Std.Prelude.Fn1"). As for tuples, such an
+// instance is declared with its class or in Std.Prelude.
+func FuncHead(n int) QName { return prelude("Fn" + strconv.Itoa(n)) }
+
 // Natives are functions or constants declared without a body, allowed only
 // in standard-library modules. Their implementation lives in the runtime as
 // rt.<NativeName(q)> (doc/architecture.md, "Natives").

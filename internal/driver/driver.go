@@ -67,6 +67,8 @@ type Options struct {
 	// Timeout is the longest one test may take: 0 is DefaultTimeout, a
 	// negative value no limit.
 	Timeout time.Duration
+	// Seed is the seed of the properties of a test run; nil is a random one.
+	Seed *int64
 	// Stdin, Stdout and Stderr are the standard streams. Diagnostics go to
 	// Stdout with --json and to Stderr otherwise; a program started by Run
 	// is connected to all three.
@@ -159,8 +161,20 @@ type TestResult struct {
 	// "assert a == b" with Show, both values; or the panic message.
 	Message string    `json:"message,omitempty"`
 	Span    diag.Span `json:"span"`
+	// Property describes the failure of a property.
+	Property *PropertyFailure `json:"property,omitempty"`
 	// Cached is set when the result is that of an earlier run.
 	Cached bool `json:"cached,omitempty"`
+}
+
+// PropertyFailure is rt.PropertyFailure.
+type PropertyFailure struct {
+	// Input is the smallest failing input found.
+	Input string `json:"input"`
+	Seed  int64  `json:"seed"`
+	// Cases is how many inputs were tried, the failing one included.
+	Cases   int64 `json:"cases"`
+	Shrinks int64 `json:"shrinks"`
 }
 
 // DefaultTimeout is the timeout of a test when none is given.

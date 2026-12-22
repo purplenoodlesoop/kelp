@@ -1,0 +1,137 @@
+// Std.Test: the generators, the instances of the built-in types and what forAll does.
+
+import Std.Array
+import Std.Test
+
+// A number from 1 to 6, made with the combinators.
+type Die(Int face)
+
+instance Test.Arbitrary<Die> {
+  generator() { Functor.map(Test.between(1, 7), (face) -> Die(face)) }
+}
+
+// A digit and a repetition of it: the second generator depends on the first value.
+type Run(Int digit, Array<Int> digits)
+
+instance Test.Arbitrary<Run> {
+  generator() {
+    Monad.flatMap(
+      Test.between(0, 10),
+      (digit) -> Functor.map(Test.arrayOf(Test.oneOf(digit, [])), (digits) -> Run(digit, digits))
+    )
+  }
+}
+
+// Applicative: two dice.
+type Pair(Int left, Int right)
+
+instance Test.Arbitrary<Pair> {
+  generator() {
+    add = Functor.map(Test.between(1, 7), (left) -> (right) -> Pair(left, right))
+    Applicative.apply(add, Test.between(1, 7))
+  }
+}
+
+type Fixed(Int value)
+
+instance Test.Arbitrary<Fixed> {
+  generator() { Applicative.pure(Fixed(value = 7)) }
+}
+
+// The values a property was tried on, in order.
+Array<a> tried[Test, Test.Arbitrary<a>](Int count) {
+  (
+    _,
+    values
+  ) = runState(
+    [],
+    () -> Test.forAllWith(count, (value) -> State.update((values) -> values ++ [value]))
+  )
+  values
+}
+
+forAllTriesAHundredValues[Test]() {
+  Array<Int> values = tried(100)
+  Test.assertEqual(100, Array.length(values))
+}
+
+forAllWithTriesTheCountGiven[Test]() {
+  Array<Bool> none = tried(0)
+  Array<Bool> one = tried(1)
+  Array<Bool> many = tried(250)
+  Test.assertEqual([0, 1, 250], [Array.length(none), Array.length(one), Array.length(many)])
+}
+
+sizesGrowFromSmallToLarge[Test]() {
+  Array<Array<()>> values = tried(100)
+  lengths = Functor.map(values, (items) -> Array.length(items))
+  Test.assertEqual(Some(0), Array.get(lengths, 0))
+  Test.assert(
+    Foldable.all(Array.indexed(lengths), (pair) -> {
+      (index, length) = pair
+      length <= index * 100 / 99
+    })
+  )
+  Test.assert(Foldable.any(lengths, (length) -> length > 50))
+}
+
+theValuesDiffer[Test]() {
+  Array<Int> values = tried(100)
+  Test.assert(Foldable.any(values, (value) -> value > 10))
+  Test.assert(Foldable.any(values, (value) -> value < -10))
+}
+
+betweenStaysInItsRange[Test]() {
+  Test.forAll((Die die) -> Test.assert(die.face >= 1 && die.face <= 6))
+  Array<Die> dice = tried(100)
+  Test.assert(
+    Foldable.all([1, 2, 3, 4, 5, 6], (face) -> Foldable.any(dice, (die) -> die.face == face))
+  )
+}
+
+emptyRangeGivesItsStart[Test]() {
+  Test.forAll((Empty3 value) -> Test.assertEqual(3, value.value))
+}
+
+type Empty3(Int value)
+
+instance Test.Arbitrary<Empty3> {
+  generator() { Functor.map(Test.between(3, 3), (value) -> Empty3(value)) }
+}
+
+combinators[Test]() {
+  Test.forAll((Run run) -> Test.assert(Foldable.all(run.digits, (digit) -> digit == run.digit)))
+  Test.forAll(
+    (Pair pair) -> Test.assert(pair.left + pair.right >= 2 && pair.left + pair.right <= 12)
+  )
+  Test.forAll((Fixed fixed) -> Test.assertEqual(7, fixed.value))
+}
+
+builtInTypes[Test]() {
+  Test.forAll(((Int, Int32, Float) value) -> {
+    (i, j, x) = value
+    Test.assertEqual(i, i)
+    Test.assertEqual(j, j)
+    Test.assert(x == x || Fractional.isNaN(x))
+  })
+  Test.forAll(((Bool, String, ()) value) -> Test.assertEqual(value, value))
+  Test.forAll((Option<Result<String, Int>> value) -> Test.assertEqual(value, value))
+}
+
+// A generated function returns the same for the same argument, and not the same for all.
+generatedFunctionsArePure[Test]() {
+  Test.forAll(((Int fn(Int), Int) value) -> {
+    (change, x) = value
+    Test.assertEqual(change(x), change(x))
+  })
+  Test.forAll(((Bool fn(Int, String), Int fn()) value) -> {
+    (test, constant) = value
+    Test.assertEqual(test(1, "a"), test(1, "a"))
+    Test.assertEqual(constant(), constant())
+  })
+}
+
+generatedFunctionsVary[Test]() {
+  Array<Int fn(Int)> functions = tried(100)
+  Test.assert(Foldable.any(functions, (change) -> change(1) != change(2)))
+}

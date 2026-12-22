@@ -199,8 +199,9 @@ type InstanceInfo struct {
 }
 
 // HeadName returns the QName that identifies the head type constructor of
-// t for instance lookup: the QName of a *Con head, TupleHead(n) for tuples.
-// It reports false for types with no head (variables, records, functions).
+// t for instance lookup: the QName of a *Con head, TupleHead(n) for tuples,
+// FuncHead(n) for pure functions of n parameters. A function with effects
+// has no head: no instance is for it.
 func HeadName(t Type) (QName, bool) {
 	h, _ := Spine(t)
 	switch h := h.(type) {
@@ -208,6 +209,38 @@ func HeadName(t Type) (QName, bool) {
 		return h.Name, true
 	case *Tuple:
 		return TupleHead(len(h.Elems)), true
+	case *Func:
+		if pure(h.Effects) {
+			return FuncHead(len(h.Params)), true
+		}
 	}
 	return QName{}, false
+}
+
+// HeadArgs returns what the head HeadName names is applied to: the elements
+// of a tuple, the parameters and then the result of a function, and the
+// arguments of a constructor.
+func HeadArgs(t Type) []Type {
+	h, args := Spine(t)
+	switch h := h.(type) {
+	case *Tuple:
+		return h.Elems
+	case *Func:
+		return append(append([]Type(nil), h.Params...), h.Result)
+	}
+	return args
+}
+
+func pure(r *EffectRow) bool {
+	if r == nil {
+		return true
+	}
+	if len(r.Labels) > 0 {
+		return false
+	}
+	if r.Tail == nil {
+		return true
+	}
+	t, ok := Resolve(r.Tail).(*EffectRow)
+	return ok && pure(t)
 }

@@ -1,0 +1,91 @@
+{
+  "command": "test",
+  "flags": [
+    "--seed",
+    "42"
+  ],
+  "want": {
+    "exit": 1,
+    "tests": [
+      {
+        "module": "Main",
+        "test": "small",
+        "pure": true,
+        "status": "fail",
+        "line": 8,
+        "message": "assertion failed\nproperty failed for the input: 10\nafter 17 cases and 1 shrinking step; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "shortArrays",
+        "pure": true,
+        "status": "fail",
+        "line": 12,
+        "message": "assertion failed\nproperty failed for the input: [0, 0, 0]\nafter 9 cases and 4 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "noSeven",
+        "pure": true,
+        "status": "fail",
+        "line": 16,
+        "message": "assertion failed\nproperty failed for the input: \"a\"\nafter 2 cases and 1 shrinking step; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "sumStaysSmall",
+        "pure": true,
+        "status": "fail",
+        "line": 22,
+        "message": "assertEqual failed\n  expected: True\n  actual:   False\nproperty failed for the input: (5, 5)\nafter 15 cases and 6 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "crashes",
+        "pure": true,
+        "status": "fail",
+        "line": 26,
+        "message": "Main.kelp:27: integer divide by zero\nproperty failed for the input: 0\nafter 1 case and 0 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "options",
+        "pure": true,
+        "status": "fail",
+        "line": 31,
+        "message": "assertEqual failed\n  expected: None\n  actual:   Some(0)\nproperty failed for the input: Some(0)\nafter 1 case and 0 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "floats",
+        "pure": true,
+        "status": "fail",
+        "line": 35,
+        "message": "assertion failed\nproperty failed for the input: 3.9702468230720727\nafter 7 cases and 0 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "functions",
+        "pure": true,
+        "status": "fail",
+        "line": 39,
+        "message": "assertion failed\nproperty failed for the input: \u003cfunction\u003e\nafter 8 cases and 0 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "counted",
+        "pure": true,
+        "status": "fail",
+        "line": 43,
+        "message": "assertion failed\nproperty failed for the input: 90\nafter 40 cases and 58 shrinking steps; replay with --seed 42"
+      },
+      {
+        "module": "Main",
+        "test": "passes",
+        "pure": true,
+        "status": "pass"
+      }
+    ],
+    "diagnostics": []
+  }
+}

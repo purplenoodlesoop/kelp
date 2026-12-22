@@ -687,6 +687,10 @@ outward to its `match`.
   program may contain at most one per class and type, checked when it is
   built.
 - An instance declared for an alias is an instance for the type it names.
+- A pure function type has one head per number of parameters, so an instance
+  can be written for `b fn(a)`: its parameters and result are distinct type
+  variables. Like one for tuples, it is declared with its class. A function
+  with effects has no instance.
 - `Std.Prelude` declares at least `Eq`, `Ord`, `Show`, `Num`, `Append`,
   `Functor`, `Applicative`, `Monad`, with instances for the built-in types,
   `Option`, `Result` and `Array` where they make sense. `Eq`, `Ord` and
