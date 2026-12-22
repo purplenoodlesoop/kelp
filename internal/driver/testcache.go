@@ -178,9 +178,20 @@ func embedPatterns(src string) []string {
 		if !ok {
 			continue
 		}
-		for _, f := range strings.Fields(rest) {
-			f = strings.Trim(f, "\"`")
-			ps = append(ps, strings.TrimPrefix(f, "all:"))
+		// Patterns are separated by spaces; one with a space is quoted.
+		for rest = strings.TrimSpace(rest); rest != ""; rest = strings.TrimSpace(rest) {
+			var p string
+			if q, err := strconv.QuotedPrefix(rest); err == nil {
+				p, _ = strconv.Unquote(q)
+				rest = rest[len(q):]
+			} else {
+				end := strings.IndexAny(rest, " \t")
+				if end < 0 {
+					end = len(rest)
+				}
+				p, rest = rest[:end], rest[end:]
+			}
+			ps = append(ps, strings.TrimPrefix(p, "all:"))
 		}
 	}
 	return ps

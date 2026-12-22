@@ -37,6 +37,9 @@ Commands:
                                      --check only lists files that would change
   doc <Module>                       print a module's visible API and its
                                      documentation comments
+  deps                               add the Go modules the project's imports
+                                     and wrapper libraries need to go.mod;
+                                     downloads nothing
   version                            print the compiler version
   help [command]                     print this help
 
@@ -132,7 +135,7 @@ func parseArgs(args []string, base Options) (*command, error) {
 	case "test":
 		fs.StringVar(&c.opt.Filter, "filter", "", "")
 		fs.DurationVar(&c.opt.Timeout, "timeout", DefaultTimeout, "")
-	case "check", "run", "emit", "doc":
+	case "check", "run", "emit", "doc", "deps":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
 	}
@@ -163,6 +166,10 @@ func parseArgs(args []string, base Options) (*command, error) {
 		c.runArgs = append(c.runArgs, after...)
 		if len(c.paths) != 1 {
 			return nil, &usageError{"run needs exactly one main file: kelp run <Main.kelp> [-- args]"}
+		}
+	case "deps":
+		if len(c.paths)+len(after) != 0 {
+			return nil, &usageError{"deps takes no arguments: it covers the whole project"}
 		}
 	case "doc":
 		c.paths = append(c.paths, after...)
@@ -223,6 +230,10 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 	var results []TestResult
 	status := -1
 	switch c.name {
+	case "deps":
+		var actions []DepsAction
+		actions, ds, err = Deps(ctx, opt)
+		writeDeps(opt.Stdout, actions, opt.JSON, diag.HasErrors(ds) || err != nil)
 	case "doc":
 		var items []DocItem
 		items, ds, err = Doc(ctx, opt, c.paths[0])
