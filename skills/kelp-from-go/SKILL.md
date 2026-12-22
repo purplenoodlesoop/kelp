@@ -129,13 +129,10 @@ payingMarksTheOrder[Test]() {
 
 ## Traps
 
-- A declared type has no `==` until you write `instance Eq`. Go compared
-  structs for free.
 - Integer division by zero crashes, as a panic does; `Int.divide` is checked.
 - Strings count and index characters, not bytes: `len(s)` is
   `Bytes.length(Bytes.fromString(s))`, `len([]rune(s))` is `String.length(s)`.
-- Iterating a Go `map` had random order; `Map` keeps insertion order. A key of
-  your own type needs `instance Eq` and `instance Hash`.
+- Iterating a Go `map` had random order; `Map` keeps insertion order.
 - Goroutines and channels have no Kelp form: keep that code in Go, in a
   package a wrapper calls.
 - Keep JSON and database row handling in Go structs and functions: Kelp has no

@@ -7,7 +7,7 @@ description: How to rewrite a Haskell program or module in Kelp. Use it whenever
 
 Kelp keeps Haskell's model (pure, typed, algebraic data types, classes with
 higher kinds) and changes four things: it is strict, functions are not curried,
-effects replace monads, and nothing is derived.
+effects replace monads, and there is no `deriving` clause.
 
 ## Order of work
 
@@ -50,7 +50,7 @@ behaves differently.
 | `case` with guards | `match` with `if` guards, `else` for the rest |
 | `error`, `undefined` | `unreachable("why")`, only for bugs |
 | `bracket`, `finally` | `using` |
-| `deriving (Eq, Ord, Show, Hashable)` | write the instances |
+| `deriving (Eq, Ord, Show, Hashable)` | nothing: derived by itself |
 | QuickCheck `property` | `Test.forAll`, `instance Arbitrary` |
 | `import qualified A.B as C` | `import A.B as C` |
 

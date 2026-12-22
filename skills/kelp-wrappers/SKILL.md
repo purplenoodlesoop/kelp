@@ -31,6 +31,8 @@ Look first in `lib/Lib/` of the Kelp repository: a module there is imported as
 - Expose what the application needs, not what the Go package offers. Fewer
   functions, typed more tightly.
 - Private helpers start with `_`.
+- An opaque type derives nothing: write the `Eq`, `Show` and so on that callers
+  need.
 - Reading or changing the outside world (network, disk, a database) is an
   **effect**, with a handler `run` that does it for real, so that applications
   test their logic with a fake. Pure work on values is plain functions.

@@ -1,0 +1,62 @@
+# Classes every type gets
+
+A class with instances for the parts of a type is derived for every type that
+has no instance of its own. The parts are prelude types: a product (one
+variant, a tuple, a record) is `Record<label, fields>` with `Field<label, t,
+rest>` ending in `NoFields`; several variants are `Variants<label, cases>` with
+`Case<label, fields, rest>` ending in `NoCases`. `Known.label()` gives a name.
+
+```kelp
+/// How many values a thing holds.
+class Count<a> {
+  Int count(a value)
+}
+
+instance Count<Int> {
+  count(value) { 1 }
+}
+
+instance Count<Record<label, fields>>[Count<fields>] {
+  count(value) { Count.count(value.fields) }
+}
+
+instance Count<Field<label, t, rest>>[Count<t>, Count<rest>] {
+  count(value) { Count.count(value.value) + Count.count(value.rest) }
+}
+
+instance Count<NoFields> {
+  count(value) { 0 }
+}
+
+instance Count<Variants<label, cases>>[Count<cases>] {
+  count(value) { Count.count(value.cases) }
+}
+
+instance Count<Case<label, fields, rest>>[Count<fields>, Count<rest>] {
+  count(value) {
+    match value {
+      IsCase(fields) -> Count.count(fields),
+      OtherCase(rest) -> Count.count(rest)
+    }
+  }
+}
+
+instance Count<NoCases> {
+  count(value) { 0 }
+}
+
+type Point(Int x, Int y)
+
+type Shape = Dot | Line(Point from, Point to)
+
+counts[Test]() {
+  Test.assertEqual(2, Count.count(Point(x = 1, y = 2)))
+  Test.assertEqual(0, Count.count(Dot))
+  Test.assertEqual(4, Count.count(Line(from = Point(x = 0, y = 0), to = Point(x = 1, y = 1))))
+}
+```
+
+A class that needs names asks for `Known<label>` in the instance and reads
+`Label<label> label = Known.label()`: `label.name` is the written name,
+`label.external` the one after `as`, `label.form` whether the fields are named.
+`Eq`, `Ord`, `Show` and `Hash` are written this way in the prelude.

@@ -11,6 +11,7 @@ everything it may do in brackets; no brackets means it is pure.
 
 Also read, when you need them:
 
+- `references/derivation.md`: classes that every type gets by itself.
 - `references/testing.md`: properties, generators, fakes, benchmarks.
 - `references/library.md`: every standard module and what is in it.
 - `references/errors.md`: compile errors, their causes and fixes.
@@ -96,7 +97,7 @@ overdraftIsRefused[Test]() {
 | `"a" + "b"`, `str(n)` | `"a" ++ "b"`, `"n is ${n}"` |
 | `n -> ...` as last arm, `_ -> ...` | `else n -> ...`, `else -> ...` |
 | `export`, `pub` | everything is visible; a leading `_` makes a top-level name private |
-| `deriving` | nothing is derived: write the instance |
+| `deriving` | no clause: `Eq`, `Ord`, `Show`, `Hash` are there by themselves |
 
 ## Types and products
 
@@ -160,8 +161,6 @@ Rules that bite:
   one with named fields is not: `(id) -> User(id, age = 0)`.
 - Leaving a field out of a pattern needs `...`; `Circle(...)` ignores them all,
   also when there is one: `Circle(_)` is an error for a named field.
-- Tuples have `Eq`, `Ord`, `Show` and `Hash` for pairs only. Sort by three keys
-  with nested pairs: `(a, (b, c))`.
 
 ## Blocks, functions, `match`
 
@@ -356,20 +355,17 @@ To release something whatever happens, also on failure:
 
 A method is always called through its class: `Show.show(x)`,
 `Functor.map(xs, f)`. Operators are methods too (`==` is `Eq`, `<` is `Ord`,
-`+` is `Num`, `++` is `Append`). **Declared types have no instances until you
-write them**, so `==`, `<`, `Show.show` and `"${value}"` do not work on them
-by themselves. `Test.assertEqual` compares any values.
+`+` is `Num`, `++` is `Append`).
+
+**`Eq`, `Ord`, `Show` and `Hash` are derived** for every declared type, tuple and
+record whose parts have them: nothing to write. `Ord` follows the order of the
+variants and fields, and `Show` prints a value as it is written. Not derived:
+opaque types (write what they need), a type holding a function, and `Hash` of a
+type holding a `Float`. An instance you write takes precedence.
 
 ```kelp
+// `==` and `<` are derived; `Show` is written here to print it differently.
 type Money(Int cents)
-
-instance Eq<Money> {
-  eq(left, right) { left.cents == right.cents }
-}
-
-instance Ord<Money> {
-  compare(left, right) { Ord.compare(left.cents, right.cents) }
-}
 
 instance Show<Money> {
   show(value) { "${value.cents} cents" }
@@ -411,8 +407,8 @@ pricing[Test]() {
   `Foldable` (`fold`, `forEach`, `any`, `all`, `find`, `sum`), `Traversable`.
 
 Maps and sets are `Std.Map`, `Std.Set`, `Std.SortedMap` and `Std.SortedSet`
-(`references/library.md`). A key of your own type needs `instance Eq` and
-`instance Hash` (`Ord` for the sorted ones).
+(`references/library.md`). Writing a class that is derived too:
+`references/derivation.md`.
 
 ## Modules
 
@@ -503,8 +499,8 @@ module: they need `import Std.Test` in the module that calls them.
 
 ## What not to do
 
-- Only what this skill and its references list exists. Some documentation
-  comments that `kelp doc` prints mention derivation; there is none.
+- Only what this skill and its references list exists. `Arbitrary` (for
+  `Test.forAll`) is not derived for your own types, whatever a comment says.
 - Do not invent library functions. There is no `Array.map`, `Array.fold`,
   `take`, `drop`, `flatten`, `Option.map`, `toString` or `print` in the
   prelude. Check `references/library.md` or `kelp doc`.

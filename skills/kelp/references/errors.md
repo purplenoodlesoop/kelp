@@ -166,25 +166,29 @@ Int f(String text) {
 }
 ```
 
-E0304, no instance. `"n = " + n` is a `+` on strings: interpolate. A declared
-type has no `==` or `Show` until an instance is written:
+E0304, no instance. `"n = " + n` is a `+` on strings: interpolate. An opaque
+type derives nothing:
 
 ```kelp error=E0304
-type Id(Int n)
+opaque type Token(String text)
 
-Bool same(Id a, Id b) {
+Bool same(Token a, Token b) {
   a == b
 }
 ```
 
 ```kelp
-type Id(Int n)
+opaque type Token(String text)
 
-instance Eq<Id> {
-  eq(left, right) { left.n == right.n }
+instance Eq<Token> {
+  eq(left, right) {
+    Token(text = a) = left
+    Token(text = b) = right
+    a == b
+  }
 }
 
-Bool same(Id a, Id b) {
+Bool same(Token a, Token b) {
   a == b
 }
 ```
@@ -217,8 +221,8 @@ Int f(Int x) {
 E0308, no such field. There are no methods on Kelp values: `xs.length` is
 `Array.length(xs)`.
 
-E0304 `no instance Ord<(String, Int, String)>`: only pairs have instances; nest
-them. E0207 `orphan instance`: an instance lives in the module of its class or
+`no instance Show<fn()>, which the field onClick of Button needs`: a part has no
+instance, so nothing is derived; write the instance. E0207 `orphan instance`: an instance lives in the module of its class or
 of its type, so write `instance Arbitrary<Expr>` next to `type Expr`.
 
 E0313 / E0309: an instance defines a method its class lacks, or misses one.

@@ -97,29 +97,13 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 ## Maps and sets
 
 `Std.Map` and `Std.Set` are persistent and iterate in insertion order;
-`Std.SortedMap` and `Std.SortedSet` in key order. A key of your own type needs
-`Eq` and `Hash` (sorted ones `Ord`).
+`Std.SortedMap` and `Std.SortedSet` in key order.
 
 ```kelp
 import Std.Array
 import Std.Map (Map)
 
 type UserId(Int)
-
-instance Eq<UserId> {
-  eq(left, right) {
-    UserId(a) = left
-    UserId(b) = right
-    a == b
-  }
-}
-
-instance Hash<UserId> {
-  hash(value, seed) {
-    UserId(n) = value
-    Hash.hash(n, seed)
-  }
-}
 
 Map<String, Int> counts(Array<String> words) {
   Foldable.fold(
