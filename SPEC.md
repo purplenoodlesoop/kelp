@@ -589,7 +589,10 @@ Further rules:
   pattern arms only and must be pure; a bare name is not a pattern arm, so
   test it inside `else n -> if n > 0 { ... } else { ... }`. Alternatives may be nested, as in
   `Some(1 | 2)`, appear in match arms only, and each must bind the same names
-  at the same types.
+  at the same types. The first alternative that matches decides what the names
+  are: if the guard is then false the arm is skipped, and no other alternative
+  is tried. An alternative nothing can reach, as in `1 | 2 | 1`, is an error
+  like an unreachable arm.
 - Arms that test a Go value's dynamic type are described in section 9.
 
 ### Laziness
@@ -860,7 +863,8 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   assignment in Kelp.
 - A match arm of the form `Type name` tests a Go value's dynamic type: a
   type-assertion arm is a type followed by a lower-case name or `_`, and several in
-  one `match` make a type switch.
+  one `match` make a type switch. On a `Go.Any`, `Int n` matches Go's `int64`
+  and `Go.Int n` its `int`, as in slices and maps.
 - A Kelp function implementing a Go interface method or callback that
   returns `error` has `Fail<Go.Error>`: finishing normally returns nil and
   failing returns the error. A variadic callback receives its extra
