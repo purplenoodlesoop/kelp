@@ -84,7 +84,7 @@ func TestPurityFixture(t *testing.T) {
 		"Builder":           "pure",
 		"Inc":               "not pure: package variable example.com/fixture/purity.counter",
 		"ReadCounter":       "not pure: reads mutable package variable example.com/fixture/purity.counter",
-		"ReadExported":      "not pure: reads mutable package variable example.com/fixture/purity.Exported",
+		"ReadExported":      "pure", // nobody assigns Exported in this program
 		"ViaHelper":         "not pure: calls example.com/fixture/purity.setCounter: writes package variable example.com/fixture/purity.counter",
 		"Corrupt":           "not pure: example.com/fixture/purity.shared",
 		"ReadShared":        "not pure: reads mutable package variable example.com/fixture/purity.shared",
@@ -96,7 +96,16 @@ func TestPurityFixture(t *testing.T) {
 		"MethodValue":       "not pure: calls a function value",
 		"EvenBad":           "not pure: writes package variable example.com/fixture/purity.counter",
 		"OddBad":            "not pure: writes package variable example.com/fixture/purity.counter",
-		"AreaOf":            "not pure: calls interface method",
+		"AreaOf":            "pure",
+		"AreaBad":           "not pure: calls (example.com/fixture/purity.loud).Area: writes package variable",
+		"AreaUnknown":       "not pure: calls interface method",
+		"FuncVar":           "pure",
+		"FuncVarBad":        "not pure: calls example.com/fixture/purity.IncBy: ",
+		"FuncVarUnknown":    "not pure: ",
+		"FuncVarAddr":       "not pure: calls a function value",
+		"CallHidden":        "pure",
+		"CallSwapped":       "not pure: calls a function value",
+		"Half":              "pure",
 		"UseMax":            "not pure: calls interface method",
 		"Goroutine":         "not pure: starts a goroutine",
 		"Channel":           "not pure: channel",
@@ -108,7 +117,7 @@ func TestPurityFixture(t *testing.T) {
 		"Unsafe":            "not pure: uses unsafe.Pointer",
 		"Asm":               "not pure: has no Go body (assembly or linkname)",
 		"CallAsm":           "not pure: calls example.com/fixture/purity.Asm: has no Go body",
-		"MakeError":         "not pure: result 1 has type error (an interface)",
+		"MakeError":         "pure",
 		"Ints":              "not pure: parameter 1 has type []int (a slice)",
 		"Rand":              "not pure: calls math/rand.Int",
 		"Clock":             "not pure: calls time.Now",
@@ -130,8 +139,63 @@ func TestPurityFixture(t *testing.T) {
 	checkVerdict(t, "Point.Move", methodVerdict(t, imp, point, "Move"), "not pure: the receiver has type *example.com/fixture/purity.Point (a pointer)")
 	checkVerdict(t, "Shape.Area", methodVerdict(t, imp, Named(purityPkg, "Shape"), "Area"), "not pure: is an interface method")
 	checkVerdict(t, "error.Error", methodVerdict(t, imp, ErrorType(), "Error"), "not pure: is an interface method")
-	if o, _ := imp.Member(purityPkg, "Generic"); o == nil || o.Unsupported == "" {
-		t.Errorf("Generic: %v", o)
+	checkVerdict(t, "Generic", funcVerdict(t, imp, purityPkg, "Generic"), "not pure: is generic")
+}
+
+// TestPurityWholeProgram: an exported variable counts as constant only while
+// no package of the program assigns it.
+func TestPurityWholeProgram(t *testing.T) {
+	imp := newReal(t, fixtureDir(t), t.TempDir())
+	imp.Load([]string{purityPkg})
+	checkVerdict(t, "ReadExported", funcVerdict(t, imp, purityPkg, "ReadExported"), "pure")
+	both := newReal(t, fixtureDir(t), imp.cacheDir)
+	both.Load([]string{purityPkg, "example.com/fixture/writer"})
+	checkVerdict(t, "ReadExported with a writer", funcVerdict(t, both, purityPkg, "ReadExported"), "not pure: reads mutable package variable example.com/fixture/purity.Exported")
+}
+
+// TestReadOnlyParams: which slice parameters a function is proved not to
+// write to, and which functions are pure when their slices are copies.
+func TestReadOnlyParams(t *testing.T) {
+	imp := newReal(t, fixtureDir(t), "")
+	if errs := imp.Load([]string{purityPkg, "strings", "slices", "sort", "io", "os"}); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	imp.ensurePurity(purityPkg)
+	const none = "written"
+	for _, c := range []struct{ pkg, name, want string }{
+		{purityPkg, "Sum", "read-only, pure of copies"},
+		{purityPkg, "Largest", "read-only, pure of copies"},
+		{purityPkg, "SortedLen", "written, pure of copies"},
+		{purityPkg, "FirstOf", "read-only"},
+		{purityPkg, "ViaSum", "read-only"},
+		{purityPkg, "Append", none},
+		{purityPkg, "Zero", none}, {purityPkg, "ZeroAlias", none}, {purityPkg, "ZeroResult", none},
+		{purityPkg, "ZeroCallee", none}, {purityPkg, "ZeroClosure", none}, {purityPkg, "ZeroGo", none},
+		{purityPkg, "ZeroGoCall", none}, {purityPkg, "Copy", none}, {purityPkg, "ReadInto", none},
+		{purityPkg, "Give", none}, {purityPkg, "Send", none}, {purityPkg, "Keep", none},
+		{purityPkg, "Range", none}, {purityPkg, "RangeMap", none}, {purityPkg, "Select", none},
+		{purityPkg, "AsmSlice", none},
+		{"strings", "Join", "read-only, pure of copies"},
+		{"slices", "Contains", "read-only, pure of copies"},
+		{"slices", "Sort", none}, {"slices", "Reverse", none},
+		{"sort", "Strings", none}, {"sort", "SearchStrings", "read-only, pure of copies"},
+		{"io", "ReadFull", none},
+	} {
+		v, ok := imp.pure[c.pkg].Funcs[c.name]
+		if !ok {
+			t.Errorf("%s.%s was not analysed", c.pkg, c.name)
+			continue
+		}
+		got := none
+		if len(v.ReadOnly) > 0 {
+			got = "read-only"
+		}
+		if v.Copied {
+			got += ", pure of copies"
+		}
+		if got != c.want && !(c.want == none && got == "written, pure of copies") {
+			t.Errorf("%s.%s: %s, want %s (%s)", c.pkg, c.name, got, c.want, v.Why)
+		}
 	}
 }
 
@@ -167,8 +231,11 @@ func TestPurityStd(t *testing.T) {
 		{"fmt", "Println", "not pure: "},
 		{"fmt", "Sprint", "not pure: "},
 		{"sort", "Ints", "not pure: parameter 1 has type []int (a slice)"},
-		{"strconv", "Atoi", "not pure: result 2 has type error (an interface)"},
+		{"strconv", "Atoi", "pure"},
 		{"strings", "Split", "not pure: result 1 has type []string (a slice)"},
+		{"strconv", "ParseInt", "pure"},
+		{"strconv", "ParseFloat", "pure"},
+		{"time", "ParseDuration", "pure"},
 		{"net/http", "CanonicalHeaderKey", "not pure: reads mutable package variable net/textproto.commonHeader"},
 	}
 	var paths []string
@@ -191,64 +258,71 @@ func TestPurityStd(t *testing.T) {
 	if v := imp.pure["strings"].Funcs["ToUpper"]; v.Listed || !v.Pure {
 		t.Errorf("strings.ToUpper should be proved: %+v", v)
 	}
-	// Atoi's body is pure; only its error result keeps it from being pure.
-	if v := imp.pure["strconv"].Funcs["Atoi"]; v.Pure || !v.BodyPure {
-		t.Errorf("strconv.Atoi: %+v", v)
-	}
 	if s := imp.Stats(); s.PurityRuns != 1 {
 		t.Errorf("PurityRuns = %d, want one batched load", s.PurityRuns)
 	}
 }
 
-// TestStdPureList checks that every entry of the shipped list names an
-// existing function or variable with the listed signature.
-func TestStdPureList(t *testing.T) {
+// TestStdFacts checks that every shipped fact names an existing member with
+// the listed signature.
+func TestStdFacts(t *testing.T) {
 	imp := newReal(t, fixtureDir(t), "")
-	for _, d := range imp.validateEntries(stdPureList()) {
+	for _, d := range imp.validateEntries(stdFactList()) {
 		t.Errorf("%s", d.Message)
 	}
 	seen := map[string]bool{}
-	for _, e := range stdPureList() {
+	for _, e := range stdFactList() {
 		if seen[e.FullName()] {
 			t.Errorf("duplicate entry %s", e.FullName())
 		}
 		seen[e.FullName()] = true
-		if e.Why == "" {
-			t.Errorf("%s has no justification", e.FullName())
-		}
 	}
 }
 
-func TestParsePureFile(t *testing.T) {
-	src := "# project purity list\n" +
-		"example.com/lib.Hash func(string) uint64  # reads the string only\n" +
-		"example.com/lib.(*Table).Get func(string) int  # read-only lookup\n" +
-		"example.com/lib/v2.Tables var []int  # never written after init\n" +
+func TestParseFacts(t *testing.T) {
+	src := "# project facts\n" +
+		"example.com/lib.Hash func(string) uint64: pure  # reads the string only\n" +
+		"example.com/lib.(*Table).Get func(string) *int: pure, nullable  # a lookup\n" +
+		"example.com/lib/v2.Tables var []int: read-only  # never written after init\n" +
 		"\n" +
-		"   badname func() # x\n" +
+		"   badname func(): pure # x\n" +
 		"example.com/lib.NoSig\n" +
-		"example.com/lib.NoWhy func()\n" +
-		"example.com/lib.Odd struct{}  # x\n" +
-		"strings.ToUpper func(string) string # ok\n"
-	entries, diags := ParsePureFile("kelp.pure", []byte(src))
+		"example.com/lib.NoWhy func(): pure\n" +
+		"example.com/lib.Odd struct{}: pure  # x\n" +
+		"example.com/lib.Sum func(xs []int, f func(a, b int) int, more ...string) int: read-only xs, read-only more  # x\n" +
+		"example.com/lib.(Page).Next var *example.com/lib.Page: nullable  # x\n" +
+		"example.com/lib.Visit type func(p *example.com/lib.Page): nullable p  # x\n" +
+		"example.com/lib.NoFact func()  # x\n" +
+		"example.com/lib.F func(xs []int): read-only ys  # x\n" +
+		"example.com/lib.F func([]int): read-only  # x\n" +
+		"example.com/lib.F func([]int): cheap  # x\n" +
+		"example.com/lib.V var int: pure  # x\n"
+	entries, diags := parseFacts("kelp.facts", []byte(src))
 	var got []string
 	for _, e := range entries {
-		got = append(got, e.FullName()+" "+e.Sig)
+		got = append(got, fmt.Sprint(e.FullName(), " ", e.Sig, " ", e.Facts))
 	}
 	want := []string{
-		"example.com/lib.Hash func(string) uint64",
-		"(*example.com/lib.Table).Get func(string) int",
-		"example.com/lib/v2.Tables []int",
-		"strings.ToUpper func(string) string",
+		"example.com/lib.Hash func(string) uint64 [{pure -1}]",
+		"(*example.com/lib.Table).Get func(string) *int [{pure -1} {nullable -1}]",
+		"example.com/lib/v2.Tables []int [{read-only -1}]",
+		"example.com/lib.Sum func([]int, func(a, b int) int, ...string) int [{read-only 0} {read-only 2}]",
+		"(example.com/lib.Page).Next *example.com/lib.Page [{nullable -1}]",
+		"example.com/lib.Visit func(*example.com/lib.Page) [{nullable 0}]",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("entries:\n%s", strings.Join(got, "\n"))
 	}
 	wantDiags := []string{
-		"kelp.pure:6:4 E0508 \"badname\" is not of the form path.Name or path.(Recv).Name",
-		"kelp.pure:7:1 E0508 missing signature after example.com/lib.NoSig",
-		"kelp.pure:8:1 E0508 missing justification",
-		"kelp.pure:9:1 E0508 the signature must start with func( or var",
+		"kelp.facts:6:4 E0508 \"badname\" is not of the form path.Name or path.(Recv).Name",
+		"kelp.facts:7:1 E0508 missing signature after example.com/lib.NoSig",
+		"kelp.facts:8:1 E0508 missing justification",
+		"kelp.facts:9:1 E0508 the signature must start with func(, var or type func(",
+		"kelp.facts:13:1 E0508 missing fact",
+		"kelp.facts:14:1 E0508 the signature names no parameter ys",
+		"kelp.facts:15:1 E0508 read-only needs the name of the parameter",
+		"kelp.facts:16:1 E0508 unknown fact \"cheap\"",
+		"kelp.facts:17:1 E0508 the fact pure cannot be stated of a variable or field",
 	}
 	if len(diags) != len(wantDiags) {
 		t.Fatalf("diagnostics: %v", diags)
@@ -259,51 +333,52 @@ func TestParsePureFile(t *testing.T) {
 			t.Errorf("diagnostic %d: %s, want %s...", i, g, wantDiags[i])
 		}
 	}
-	if sp := entries[0].Span; sp.Start.Line != 2 || sp.Start.Col != 1 || sp.End.Col != 1+len("example.com/lib.Hash func(string) uint64") || sp.Start.Offset != len("# project purity list\n") {
+	if sp := entries[0].Span; sp.Start.Line != 2 || sp.Start.Col != 1 || sp.End.Col != 1+len("example.com/lib.Hash func(string) uint64: pure") || sp.Start.Offset != len("# project facts\n") {
 		t.Errorf("span: %+v", entries[0].Span)
 	}
 }
 
-// TestPureFile: a project's kelp.pure is validated with spans, valid
-// entries make functions pure, and an entry with the wrong signature is
-// ignored.
-func TestPureFile(t *testing.T) {
+// TestFactsFile: a project's kelp.facts is validated with spans, valid
+// entries are used, and an entry with the wrong signature is ignored.
+func TestFactsFile(t *testing.T) {
 	dir := copyFixture(t)
 	write := func(s string) {
-		if err := os.WriteFile(filepath.Join(dir, PureFileName), []byte(s), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, FactsFileName), []byte(s), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("example.com/fixture/purity.Asm func(int, int) int  # adds two numbers in assembly\n" +
-		"example.com/fixture/purity.Nope func()  # no such function\n" +
-		"example.com/fixture/purity.Add func(int) int  # wrong signature\n" +
-		"example.com/fixture/nowhere.F func()  # no such package\n" +
-		"example.com/fixture/purity.counter func()  # a variable\n" +
-		"example.com/fixture/purity.(*Point).Sum func() int  # promoted, not declared\n" +
-		"broken line\n")
+	write("example.com/fixture/purity.Asm func(int, int) int: pure  # adds two numbers in assembly\n" +
+		"example.com/fixture/purity.Nope func(): pure  # no such function\n" +
+		"example.com/fixture/purity.Add func(int) int: pure  # wrong signature\n" +
+		"example.com/fixture/nowhere.F func(): pure  # no such package\n" +
+		"example.com/fixture/purity.counter func(): pure  # a variable\n" +
+		"example.com/fixture/purity.(*Point).Sum func() int: pure  # promoted, not declared\n" +
+		"broken line\n" +
+		"example.com/fixture/shapes.Join func(a string, b ...string) string: read-only b  # the parameter has another name\n")
 	imp := newReal(t, dir, "")
 	var got []string
-	for _, d := range imp.CheckPureFile() {
+	for _, d := range imp.CheckFacts() {
 		got = append(got, fmt.Sprintf("%s %s %s", d.Span, d.Code, d.Message))
 	}
 	want := []string{
-		"kelp.pure:2:1 E0509 Go package \"example.com/fixture/purity\" has no member Nope",
-		"kelp.pure:3:1 E0510 example.com/fixture/purity.Add has signature func(int, int) int, not func(int) int",
-		"kelp.pure:4:1 E0509 Go package \"example.com/fixture/nowhere\" is not available",
-		"kelp.pure:5:1 E0509 example.com/fixture/purity.counter is a variable: write it as example.com/fixture/purity.counter var int",
-		"kelp.pure:6:1 E0509 (*example.com/fixture/purity.Point).Sum is promoted; list the declared method (example.com/fixture/purity.Point).Sum",
-		"kelp.pure:7:1 E0508 \"broken\" is not of the form path.Name or path.(Recv).Name",
+		"kelp.facts:2:1 E0509 Go package \"example.com/fixture/purity\" has no member Nope",
+		"kelp.facts:3:1 E0510 example.com/fixture/purity.Add has signature func(int, int) int, not func(int) int",
+		"kelp.facts:4:1 E0509 Go package \"example.com/fixture/nowhere\" is not available",
+		"kelp.facts:5:1 E0509 example.com/fixture/purity.counter is a variable: write it as example.com/fixture/purity.counter var int",
+		"kelp.facts:6:1 E0509 (*example.com/fixture/purity.Point).Sum is promoted; list the declared method (example.com/fixture/purity.Point).Sum",
+		"kelp.facts:7:1 E0508 \"broken\" is not of the form path.Name or path.(Recv).Name",
+		"kelp.facts:8:1 E0510 parameter 2 of example.com/fixture/shapes.Join is called parts, not b",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("diagnostics:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	checkVerdict(t, "CallAsm with kelp.pure", funcVerdict(t, imp, purityPkg, "CallAsm"), "pure")
-	checkVerdict(t, "Asm with kelp.pure", funcVerdict(t, imp, purityPkg, "Asm"), "pure")
+	checkVerdict(t, "CallAsm with kelp.facts", funcVerdict(t, imp, purityPkg, "CallAsm"), "pure")
+	checkVerdict(t, "Asm with kelp.facts", funcVerdict(t, imp, purityPkg, "Asm"), "pure")
 	// A mistyped entry is not trusted.
-	write("example.com/fixture/purity.Asm func(int) int  # wrong signature\n")
+	write("example.com/fixture/purity.Asm func(int) int: pure  # wrong signature\n")
 	imp2 := newReal(t, dir, "")
 	checkVerdict(t, "CallAsm with a mistyped entry", funcVerdict(t, imp2, purityPkg, "CallAsm"), "not pure: calls example.com/fixture/purity.Asm: has no Go body")
-	if d := imp2.CheckPureFile(); len(d) != 1 || d[0].Code != CodePureSignature || d[0].Severity != diag.Error {
+	if d := imp2.CheckFacts(); len(d) != 1 || d[0].Code != CodeFactSignature || d[0].Severity != diag.Error {
 		t.Errorf("diagnostics: %v", d)
 	}
 }
@@ -353,6 +428,7 @@ func TestPurityCache(t *testing.T) {
 	// Editing the package's source invalidates its purity, not strings'.
 	editFile(t, filepath.Join(dir, "purity", "purity.go"), "func fill(dst []int) {", "func fill(dst []int) {\n\tcounter++")
 	edited := newReal(t, dir, cache)
+	edited.Load(paths)
 	if got := funcVerdict(t, edited, purityPkg, "UseFill"); !strings.Contains(got, "counter") {
 		t.Errorf("after the edit UseFill is %s", got)
 	}
@@ -360,14 +436,14 @@ func TestPurityCache(t *testing.T) {
 	if s := edited.Stats(); s.PurityRuns != 1 || s.PurityHits != 1 || s.PurityMisses != 1 {
 		t.Errorf("edited: %+v", s)
 	}
-	// kelp.pure is part of the purity key (and only of it).
-	os.WriteFile(filepath.Join(dir, PureFileName), []byte("example.com/fixture/purity.Asm func(int, int) int  # assembly add\n"), 0o644)
+	// kelp.facts is part of the purity key (and only of it).
+	os.WriteFile(filepath.Join(dir, FactsFileName), []byte("example.com/fixture/purity.Asm func(int, int) int: pure  # assembly add\n"), 0o644)
 	listed := newReal(t, dir, cache)
 	if got := funcVerdict(t, listed, purityPkg, "CallAsm"); got != "pure" {
-		t.Errorf("with kelp.pure CallAsm is %s", got)
+		t.Errorf("with kelp.facts CallAsm is %s", got)
 	}
 	if s := listed.Stats(); s.CacheHits != 1 || s.GoRuns != 0 || s.PurityRuns != 1 {
-		t.Errorf("kelp.pure edit: %+v", s)
+		t.Errorf("kelp.facts edit: %+v", s)
 	}
 }
 

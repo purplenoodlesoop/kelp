@@ -39,6 +39,13 @@ func forChildren(x core.Expr, fn func(core.Expr)) {
 		if x.Recv != nil {
 			fn(x.Recv)
 		}
+	case *core.GoBuild:
+		if x.Base != nil {
+			fn(x.Base)
+		}
+		for _, fl := range x.Fields {
+			fn(fl.Value)
+		}
 	case *core.Construct:
 		for _, a := range x.Args {
 			fn(a)

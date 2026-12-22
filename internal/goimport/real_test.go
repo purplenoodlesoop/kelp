@@ -179,23 +179,6 @@ func TestSelectors(t *testing.T) {
 	}
 }
 
-// rowFunc is the Go type of a Kelp function type with the given row.
-func rowFunc(params []types.Type, result types.Type, row *types.EffectRow) types.GoType {
-	g, ok := GoTypeOf(&types.Func{Params: params, Result: result, Effects: row})
-	if !ok {
-		panic("no Go type")
-	}
-	return g
-}
-
-func kelpFunc(params []types.Type, result types.Type) types.GoType {
-	g, ok := GoTypeOf(&types.Func{Params: params, Result: result, Effects: GoRow()})
-	if !ok {
-		panic("no Go type")
-	}
-	return g
-}
-
 func TestAssignable(t *testing.T) {
 	imp := newReal(t, fixtureDir(t), "")
 	if errs := imp.Load([]string{shapes, "net/http", "os", "io", "fmt", "time", "sort"}); len(errs) > 0 {
@@ -203,9 +186,6 @@ func TestAssignable(t *testing.T) {
 	}
 	sh := func(n string) types.GoType { return Named(shapes, n) }
 	writer := Named("io", "Writer")
-	shapeT := NamedCon(shapes, "Shape")
-	req := types.Apply(types.GoPtr, NamedCon("net/http", "Request"))
-	rw := NamedCon("net/http", "ResponseWriter")
 	cases := []struct {
 		value, target types.GoType
 		want          bool
@@ -238,19 +218,14 @@ func TestAssignable(t *testing.T) {
 		{Map(Basic("string"), Basic("string")), sh("Labels"), true},
 		{Named("net/http", "Header"), Map(Basic("string"), Slice(Basic("string"))), true},
 		{Pointer(Named("net/http", "Request")), Pointer(Named("net/http", "Request")), true},
-		// Kelp functions: wrappable as unnamed or named func types with the
-		// same Kelp type; never assignable to interfaces.
-		{kelpFunc([]types.Type{shapeT}, types.Bool), sh("Visitor"), true},
-		{kelpFunc([]types.Type{shapeT}, types.Int32), sh("Visitor"), false},
-		{kelpFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "HandlerFunc"), true},
-		{kelpFunc([]types.Type{rw, req}, types.Unit), Named("net/http", "Handler"), false},
-		{kelpFunc([]types.Type{types.Int, types.Int}, types.Bool), Func([]types.GoType{Basic("int"), Basic("int")}, []types.GoType{Basic("bool")}, false), true},
-		{kelpFunc(nil, types.Unit), Any(), false},
-		// A pure Kelp function (closed empty row) and one whose row was
-		// opened at instantiation (unsolved meta tail) map to the same Go
-		// func type, so they are accepted where the {Go} one is.
-		{rowFunc([]types.Type{shapeT}, types.Bool, types.PureRow()), sh("Visitor"), true},
-		{rowFunc([]types.Type{rw, req}, types.Unit, &types.EffectRow{Tail: &types.Meta{ID: 7, Kind: types.KEffectRow}}), Named("net/http", "HandlerFunc"), true},
+		// Go functions, and unnamed structs and interfaces.
+		{Func([]types.GoType{sh("Shape")}, []types.GoType{Basic("bool")}, false), sh("Visitor"), true},
+		{sh("Visitor"), Func([]types.GoType{sh("Shape")}, []types.GoType{Basic("bool")}, false), true},
+		{Func([]types.GoType{sh("Shape")}, []types.GoType{Basic("int")}, false), sh("Visitor"), false},
+		{Func(nil, nil, false), Any(), true},
+		{Pointer(sh("Counter")), types.GoType{Kind: types.GoInterfaceType, Methods: []types.GoMethod{{Name: "Write",
+			Sig: *Func([]types.GoType{Slice(Basic("uint8"))}, []types.GoType{Basic("int"), ErrorType()}, false).Sig}}}, true},
+		{writer, types.GoType{Kind: types.GoInterfaceType, Methods: []types.GoMethod{{Name: "M"}}}, false},
 		{types.GoType{Kind: types.GoUnsupportedType, Why: "x"}, Any(), false},
 	}
 	for _, c := range cases {
@@ -262,19 +237,37 @@ func TestAssignable(t *testing.T) {
 
 func TestUnsupported(t *testing.T) {
 	imp := newReal(t, fixtureDir(t), "")
+	// What used to be unavailable.
+	for name, want := range map[string]string{
+		"Map":    "Go.Slice<T> fn[Go](Go.Slice<T>, T fn[Go](T))",
+		"Box":    "example.com/fixture/shapes.Box<T>",
+		"IntBox": "example.com/fixture/shapes.Box<Go.Int>",
+		"Hidden": "example.com/fixture/shapes.unexported fn[Go]()",
+		"Anon":   "(Int X) fn[Go]()",
+		"Funcs":  "Go.Slice<fn[Go]()> fn[Go]()",
+		"Small":  "fn[Go](Int8)",
+		"Array":  "fn[Go](Go.Array<UInt8>)",
+		"Logf":   "fn[Go](fn[Go](String, Go.Slice<Go.Any>))",
+	} {
+		o, err := imp.Member(shapes, name)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		got := o.Unsupported
+		switch {
+		case o.Kind == types.GoObjType && o.Type != nil:
+			got = types.TypeString(o.Type)
+		case o.Func != nil:
+			got = types.TypeString(o.Func.KelpType())
+		}
+		if got != want {
+			t.Errorf("%s: %s, want %s", name, got, want)
+		}
+	}
 	cases := map[string]string{
-		"Map":     "generic functions are not supported in v0",
-		"Box":     "generic types are not supported in v0",
-		"IntBox":  "generic type example.com/fixture/shapes.Box[int] is not supported in v0",
-		"Chan":    "result 1: channel type chan int is not supported in v0",
-		"Array":   "parameter 1: array type [4]uint8 is not supported in v0",
-		"Complex": "complex numbers are not supported yet",
-		"Hidden":  "unexported Go type example.com/fixture/shapes.unexported cannot be named outside its package",
-		"Anon":    "unnamed struct type struct{X int} is not supported in v0",
-		"Iface":   "unnamed interface type interface{M()} is not supported in v0",
-		"Funcs":   "func types inside a pointer, slice or map are not supported in v0",
-		"Logf":    "variadic func type func(string, ...any) is not supported as a callback in v0",
-		"Big":     "value 1180591620717411303424 does not fit in 64 bits",
+		"Chan": "result 1 (chan int): channel type chan int is not supported yet",
+		"Big":  "value 1180591620717411303424 does not fit in 64 bits",
 	}
 	for name, want := range cases {
 		o, err := imp.Member(shapes, name)
@@ -288,9 +281,6 @@ func TestUnsupported(t *testing.T) {
 		if o.Func != nil || o.Value != nil || o.Type != nil {
 			t.Errorf("%s: an unavailable member carries a plan", name)
 		}
-	}
-	if o, err := imp.Member(shapes, "Small"); err != nil || o.Func == nil || types.TypeString(o.Func.Params[0].Kelp) != "Int8" {
-		t.Errorf("Small: %v %v", o, err)
 	}
 	// A named number type converts from its underlying type, purely.
 	if o, err := imp.Member(shapes, "ShapeKind"); err != nil || o.Func == nil || !o.Func.Pure || types.TypeString(o.Func.Params[0].Kelp) != "Int" {
@@ -365,7 +355,7 @@ func TestLoadErrors(t *testing.T) {
 }
 
 // Packages internal to another module cannot be imported, and types from
-// them are unavailable.
+// them cannot be named.
 func TestInternal(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.CopyFS(dir, os.DirFS(fixtureDir(t))); err != nil {
@@ -383,11 +373,11 @@ func TestInternal(t *testing.T) {
 		t.Errorf("internal package: %v", errs)
 	}
 	o, err := imp.Member(shapes, "NewToken")
-	if err != nil || !strings.Contains(o.Unsupported, "is internal") {
+	if err != nil || o.Func == nil || !types.HoldsHidden(o.Func.Result) {
 		t.Errorf("NewToken from another module: %v %v", o, err)
 	}
 	mine := newReal(t, fixtureDir(t), "")
-	if o, err := mine.Member(shapes, "NewToken"); err != nil || o.Unsupported != "" {
+	if o, err := mine.Member(shapes, "NewToken"); err != nil || o.Func == nil || types.HoldsHidden(o.Func.Result) {
 		t.Errorf("NewToken in its own module: %v %v", o, err)
 	}
 }
@@ -487,8 +477,8 @@ func TestErrorConstructors(t *testing.T) {
 		pkg, name, want string
 	}{
 		{"errors", "New", "Go.Error fn[Go](String)"},
-		{"errors", "Unwrap", "Go.Error fn[Go](Go.Error)"},
-		{"errors", "Join", "Go.Error fn[Go](...Go.Error)"},
+		{"errors", "Unwrap", "Option<Go.Error> fn[Go](Go.Error)"},
+		{"errors", "Join", "Option<Go.Error> fn[Go](...Go.Error)"},
 		{"errors", "Is", "Bool fn[Go](Go.Error, Go.Error)"},
 		{"fmt", "Errorf", "Go.Error fn[Go](String, ...any)"},
 		{"fmt", "Println", "Int fn[Fail<Go.Error>, Go](...any)"},
