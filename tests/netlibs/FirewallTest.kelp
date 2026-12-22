@@ -60,7 +60,10 @@ PacketTest isToPort = PacketTest(
 )
 
 aFragmentThatComesInIsDecidedOnByItself[Test, Go]() {
-  Probe.use((probe) -> Foldable.forEach([isLaterFragment, isToPort], (test) -> {
+  // The second fragment has the port's number where the first has the port, which must not help it.
+  isToAnotherPort = PacketTest(...isToPort, relation = IsNot)
+  tests = [isLaterFragment, isToPort, isToAnotherPort]
+  Probe.use((probe) -> Foldable.forEach(tests, (test) -> {
     rules = [Rule(tests = [test])]
     install(rules)
     Foldable.forEach([start, end], (packet) ->
