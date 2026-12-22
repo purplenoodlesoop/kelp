@@ -1,0 +1,96 @@
+/// The messages and methods of `google/protobuf/struct.proto`, written by protoc-gen-kelp. Do not edit.
+
+import Lib.Protobuf (Described, ProtoFile, Schema)
+import Std.Map (Map)
+
+/// Represents a JSON `null`.
+///
+/// `NullValue` is a sentinel, using an enum with only one value to represent
+/// the null value for the `Value` type union.
+///
+/// A field of type `NullValue` with any value other than `0` is considered
+/// invalid. Most ProtoJSON serializers will emit a `Value` with a `null_value`
+/// set as a JSON `null` regardless of the integer value, and so will round trip
+/// to a `0` value.
+type NullValue =
+  /// Null value.
+  | NullValueNullValue
+  | UnknownNullValue(Int32)
+
+/// Represents a JSON object.
+///
+/// An unordered key-value map, intending to perfectly capture the semantics of a
+/// JSON object. This enables parsing any arbitrary JSON payload as a message
+/// field in ProtoJSON format.
+///
+/// This follows RFC 8259 guidelines for interoperable JSON: notably this type
+/// cannot represent large Int64 values or `NaN`/`Infinity` numbers,
+/// since the JSON format generally does not support those values in its number
+/// type.
+///
+/// If you do not intend to parse arbitrary JSON into your message, a custom
+/// typed message should be preferred instead of using this type.
+type Struct(
+  /// Unordered map of dynamically typed values.
+  Map<String, ValueMessage> fields as "1"
+)
+
+instance Described<Struct> {
+  schema() { Schema(name = "google.protobuf.Struct", file = protoFile) }
+}
+
+/// The kind of value.
+type Kind =
+  /// Represents a JSON `null`.
+  | KindNullValue(NullValue nullValue as "1")
+  /// Represents a JSON number. Must not be `NaN`, `Infinity` or
+  /// `-Infinity`, since those are not supported in JSON. This also cannot
+  /// represent large Int64 values, since JSON format generally does not
+  /// support them in its number type.
+  | NumberValue(Float numberValue as "2")
+  /// Represents a JSON string.
+  | StringValue(String stringValue as "3")
+  /// Represents a JSON boolean (`true` or `false` literal in JSON).
+  | BoolValue(Bool boolValue as "4")
+  /// Represents a JSON object.
+  | StructValue(Struct structValue as "5")
+  /// Represents a JSON array.
+  | KindListValue(ListValue listValue as "6")
+
+/// Represents a JSON value.
+///
+/// `Value` represents a dynamically typed value which can be either
+/// null, a number, a string, a boolean, a recursive struct value, or a
+/// list of values. A producer of value is expected to set one of these
+/// variants. Absence of any variant is an invalid state.
+type ValueMessage(Option<Kind> kind)
+
+instance Described<ValueMessage> {
+  schema() { Schema(name = "google.protobuf.Value", file = protoFile) }
+}
+
+/// Represents a JSON array.
+type ListValue(
+  /// Repeated field of dynamically typed values.
+  Array<ValueMessage> values as "1"
+)
+
+instance Described<ListValue> {
+  schema() { Schema(name = "google.protobuf.ListValue", file = protoFile) }
+}
+
+/// `google/protobuf/struct.proto` as protoc compiled it, for the JSON form.
+ProtoFile protoFile = ProtoFile(
+  content = """
+    Chxnb29nbGUvcHJvdG9idWYvc3RydWN0LnByb3RvEg9nb29nbGUucHJvdG9idWYimAEKBlN0cnVjdBI7CgZmaWVsZHMY
+    ASADKAsyIy5nb29nbGUucHJvdG9idWYuU3RydWN0LkZpZWxkc0VudHJ5UgZmaWVsZHMaUQoLRmllbGRzRW50cnkSEAoD
+    a2V5GAEgASgJUgNrZXkSLAoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWVSBXZhbHVlOgI4ASKyAgoF
+    VmFsdWUSOwoKbnVsbF92YWx1ZRgBIAEoDjIaLmdvb2dsZS5wcm90b2J1Zi5OdWxsVmFsdWVIAFIJbnVsbFZhbHVlEiMK
+    DG51bWJlcl92YWx1ZRgCIAEoAUgAUgtudW1iZXJWYWx1ZRIjCgxzdHJpbmdfdmFsdWUYAyABKAlIAFILc3RyaW5nVmFs
+    dWUSHwoKYm9vbF92YWx1ZRgEIAEoCEgAUglib29sVmFsdWUSPAoMc3RydWN0X3ZhbHVlGAUgASgLMhcuZ29vZ2xlLnBy
+    b3RvYnVmLlN0cnVjdEgAUgtzdHJ1Y3RWYWx1ZRI7CgpsaXN0X3ZhbHVlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLkxp
+    c3RWYWx1ZUgAUglsaXN0VmFsdWVCBgoEa2luZCI7CglMaXN0VmFsdWUSLgoGdmFsdWVzGAEgAygLMhYuZ29vZ2xlLnBy
+    b3RvYnVmLlZhbHVlUgZ2YWx1ZXMqGwoJTnVsbFZhbHVlEg4KCk5VTExfVkFMVUUQAGIGcHJvdG8z
+    """,
+  imports = []
+)

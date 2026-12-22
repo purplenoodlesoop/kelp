@@ -7,8 +7,12 @@
 set -eu
 cd "$(dirname "$0")"
 to=${1:-.}
-files="everything.proto shared.proto other/shared.proto"
+files="everything.proto known.proto shared.proto other/shared.proto"
 protoc -I proto --go_out="$to" --go_opt=module=example.org/wrappers \
-  --go-grpc_out="$to" --go-grpc_opt=module=example.org/wrappers \
-  --kelp_out="$to" $files
-kelp fmt "$to/Everything.kelp" "$to/Shared.kelp" "$to/Other/Shared.kelp"
+  --go-grpc_out="$to" --go-grpc_opt=module=example.org/wrappers $files
+# Go has the messages of Google's in a library, Kelp writes them like others.
+for name in any duration field_mask struct timestamp wrappers; do
+  files="$files google/protobuf/$name.proto"
+done
+protoc -I proto --kelp_out="$to" $files
+kelp fmt "$to/Everything.kelp" "$to/Known.kelp" "$to/Shared.kelp" "$to/Other" "$to/Google"

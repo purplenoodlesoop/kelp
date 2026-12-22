@@ -59,6 +59,7 @@ Array<Output> generate[Fail<String>](Request request) {
       module,
       names,
       modules = Map.fromArray(places),
+      files = modules,
       entries = Map.fromArray(entries),
       comments = _commentsOf(file)
     ))
