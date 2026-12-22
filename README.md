@@ -3,19 +3,45 @@
 A pure, strict, statically typed functional language that compiles to Go,
 designed to be written mainly by AI agents.
 
-![A Kelp program: a record type, an effect, a function that lists its effects, a handler written with match, and a test](doc/kelp-example.png)
+![A Kelp program: two types, an effect, a function that lists what it needs, a handler written with match, and a test](doc/kelp-example.png)
 
-The code above is the language as specified in [`SPEC.md`](SPEC.md); its
-text is in [`doc/example.kelp`](doc/example.kelp), and
-[`examples/users`](examples/users) is a complete program much like it. A few
-parts of the language are parsed but not built yet; [`doc/status.md`](doc/status.md)
-lists them.
+This is a real program, [`examples/readme/Plans.kelp`](examples/readme/Plans.kelp),
+and its test runs on every change. The language is specified in
+[`SPEC.md`](SPEC.md).
+
+## Status
+
+As of 2026-12-22. The foundation is done, the rest is being built side by side,
+and Kelp is not ready for real projects yet.
+
+| | | |
+|---|---|---|
+| **Language** | Types, matching, effects and handlers, type classes, tail calls | Works |
+| | Typed, unboxed Go output; incremental builds | Works |
+| | String interpolation, characters, all number types | In progress |
+| | Guards, array patterns, alternatives | In progress |
+| | Derived equality, ordering, printing, JSON | Next |
+| **Go** | Calling any package, errors as effects, callbacks | Works |
+| | Creating structs and interfaces, generics, full coverage | In progress |
+| **Concurrency** | Tasks, shared state, channels, cancellation | In progress |
+| **Library** | API designed and approved, [`doc/std-api/`](doc/std-api) | Done |
+| | Prelude, arrays, Go helpers | In progress |
+| | Maps, strings, JSON, time, files, random, logging | Next |
+| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `emit` | Works |
+| | `doc`, `deps`, cached tests, wrapper libraries | In progress |
+| | Property tests, benchmarks, per-module Nix builds | Planned |
+| **Release builds** | Whole-program optimizer | Planned |
+| **Skills** | The language's documentation, for agents | Planned |
+
+After that: a JavaScript backend, third-party packages, and a compiler written
+in Kelp. Every change is checked on Linux (x86-64 and ARM) and macOS.
+[`doc/status.md`](doc/status.md) has the details and what comes next.
 
 ## Help wanted
 
 **This project badly needs people to finish it.** The design is done; the
-implementation is about two stages in out of nine, and it will not get finished
-without other contributors.
+implementation is well under way but far from complete, and it will not get
+finished without other contributors.
 
 - **Every design decision is settled** and written down in
   [`SPEC.md`](SPEC.md): syntax, semantics, Go interop, the standard library's
@@ -40,16 +66,20 @@ without other contributors.
   algebraic data types, pattern matching, type classes with higher-kinded
   parameters.
 - **Effects in the signature.** Everything a function needs, its effects and
-  its class constraints, is listed in brackets before its parameters. No brackets means
-  the function is pure. Effects are handled with `match`.
+  its class constraints, is listed in brackets before its parameters. No
+  brackets means the function is pure. Effects are handled with `match`, so a
+  test swaps the database for three lines of code.
 - **Go underneath.** Kelp compiles to Go source, so it gets Go's build speed,
-  runtime, static binaries and goroutines. Any Go package is imported straight
+  runtime, static binaries and green threads. Any Go package is imported straight
   from its type information, with no hand-written bindings.
 - **Fast feedback.** Modules compile separately against interfaces. On the
   example above, a rebuild after a one-line edit takes about 210 ms.
 - **Instances from structure.** Equality, ordering, printing, JSON and
   database rows are derived automatically from a type's shape (designed, not
   built yet).
+- **Simple concurrency.** Tasks in scopes, immutable data, one atomic state
+  cell and channels. No locks, no data races, cancellation without writing it
+  (being built).
 - **One way to write it.** Thirteen keywords, one canonical format (`kelp fmt`),
   machine-readable diagnostics, and tests that are ordinary functions.
 - **Nix-native.** Everything builds and is checked through Nix.
@@ -61,20 +91,6 @@ fast and has the libraries, but says little in its types. Rust is fast and
 verbose. Kelp aims at the gap: dense, verifiable code with a feedback loop in
 milliseconds and a real ecosystem, for a world where agents write most of the
 code and people read and check it.
-
-## Status
-
-Early. The compiler works end to end on small programs: it parses,
-type-checks, emits Go, imports real Go packages and runs the result.
-[`examples/`](examples) holds three programs, including an HTTP server.
-
-The plan has nine stages, 0 to 8. Stages 0 and 1 are done: the compiler
-implements the current syntax and generates typed Go. Kelp is not ready for real
-projects until stage 8. See [`doc/status.md`](doc/status.md) for exactly where
-work stands and what comes next.
-
-Every pull request is checked with `nix flake check` on Linux (x86-64 and ARM)
-and macOS. Run it locally before opening one.
 
 ## Try it
 
