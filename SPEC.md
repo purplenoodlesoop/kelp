@@ -1198,7 +1198,7 @@ kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API
 kelp deps                                        add missing Go modules to go.mod
-kelp compile-module ...                          compile one module
+kelp compile-module <step> ...                   compile one module, for build systems
 
 Every command accepts -C <dir>, --timings and --no-cache.
 ```
@@ -1661,11 +1661,19 @@ API.
 
 ### Per-module Nix
 
-`kelp.lib.buildProgram { src = ./.; main = "Main"; }`. Nix reads each file's
-import header and makes one derivation per module, which outputs the
-interface, the Go source and the compiled Go archive; a final derivation
-links. Each pure test is its own check. Go dependencies are vendored and
-compiled once. The inner edit loop stays `kelp build`.
+`kelp.lib.buildProgram { src = ./.; main = "Main"; }`, where `kelp` is the
+compiler's package; the flake has the same function as
+`lib.<system>.buildProgram`. Nix reads the project's files and makes two
+derivations per module: its interface, which is what importers depend on, and
+its implementation. Both keep the Go source and the compiled Go archive, and a
+final derivation links. An edit of a function's body rebuilds that module's
+implementation and links again; an edit of a generic function's body, or of an
+instance's, also rebuilds the importers, into which such bodies are compiled.
+The result's `checks` has one check for each pure test, and one for the other
+tests of each module. Go dependencies are vendored and compiled once,
+`cgoInputs` gives the C libraries, and `release = true` makes a release build,
+which is one derivation. There is no import-from-derivation and no generated
+file to commit. The inner edit loop stays `kelp build`.
 
 ### Skills
 

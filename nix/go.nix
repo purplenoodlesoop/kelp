@@ -69,7 +69,13 @@ let
       runHook postCheck
     '';
     meta.mainProgram = "kelp";
+    # kelp.lib.buildProgram, for whoever holds the package.
+    passthru.lib = { inherit buildProgram; };
   };
+
+  buildProgram = import ./program.nix { inherit pkgs kelp; };
+
+  per-module = import ./program-check.nix { inherit pkgs kelp; };
 
   # The end-to-end harness drives the compiler in-process, so it is a Go
   # test of this module; kept apart from the package so that editing an
@@ -108,8 +114,6 @@ let
       touch "$out"
     '';
   };
-
-  buildProgram = import ./program.nix { inherit pkgs kelp; };
 
   # A program whose Go package uses a C library from cgoInputs.
   cgo-program =
@@ -234,12 +238,11 @@ in
       pkgs.gopls
       pkgs.nixfmt
     ];
-    output.lib = {
-      inherit buildProgram;
-    };
+    output.lib = { inherit buildProgram; };
     output.checks = {
       inherit
         kelp
+        per-module
         e2e
         corpus
         cgo-program
