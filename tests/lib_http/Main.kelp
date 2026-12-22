@@ -1,0 +1,157 @@
+import Lib.Http (Call, Http, HttpError, Limits, Method, Request, Response, Route)
+import Lib.Ip (Endpoint)
+import Std.Array
+import Std.Bytes
+import Std.Chan
+import Std.Int
+import Std.Map
+import Std.String
+import Std.Task
+import Std.Time
+
+Request asking(Method method, String url, String body) {
+  Request(method, url, headers = Map.fromArray([("x-name", "Ann")]), body = Bytes.fromString(body))
+}
+
+Response text(String body) {
+  Response(...Http.empty(200), body = Bytes.fromString(body))
+}
+
+String textOf(Response response) {
+  getOr(String.fromBytes(response.body), "not text")
+}
+
+Array<Route<[State<Int>, r]>> routes() {
+  [
+    Http.route(Get, "/hello/{name}/{more}", (call) ->
+      text("${Http.parameter(call, "name")} ${Http.parameter(call, "more")}")
+    ),
+    Http.route(Post, "/echo", (call) ->
+      Response(status = 201, headers = call.request.headers, body = call.request.body)
+    ),
+    Http.route(Post, "/count", (_) -> text("${State.modify((n) -> (n + 1, n + 1))}")),
+    Http.route(Get, "/crash", (_) -> text("${1 / State.modify((_) -> (0, 0))}")),
+    Http.route(Get, "/slow", (_) -> {
+      Task.sleep(Time.hours(1))
+      text("late")
+    })
+  ]
+}
+
+Endpoint anyPort() {
+  match Ip.parseEndpoint("127.0.0.1:0") {
+    Some(endpoint) -> endpoint,
+    None -> unreachable("an endpoint")
+  }
+}
+
+/// Runs the action against the routes on a real port.
+a serving[Go, Async, Fail<HttpError>, r](
+  Limits limits,
+  a fn[Go, Async, Http, Fail<HttpError>, r](String) action
+) {
+  (result, _) = runState(0, () -> Http.serve(anyPort(), limits, routes(), (endpoint) ->
+    Http.run(1000, () -> action("http://${endpoint}"))
+  ))
+  result
+}
+
+answersOverTheNetwork[Test, Go, Async]() {
+  result = try(() -> serving(Http.defaults, (origin) -> {
+    hello = Http.fetch(asking(Get, origin ++ "/hello/a%20b/c", ""))
+    Test.assertEqual((200, "a b c"), (hello.status, textOf(hello)))
+    echo = Http.fetch(asking(Post, origin ++ "/echo", "body"))
+    Test.assertEqual((201, "body"), (echo.status, textOf(echo)))
+    Test.assertEqual(Some("Ann"), Map.get(echo.headers, "x-name"))
+    counts = Task.all(Array.range(0, 50), 8, (_) ->
+      Int.parse(textOf(Http.fetch(asking(Post, origin ++ "/count", "")))) |> getOr(0)
+    )
+    Test.assertEqual(Array.range(1, 51), Array.sort(counts, (n) -> n))
+    Test.assertEqual(404, Http.fetch(asking(Get, origin ++ "/none", "")).status)
+    Test.assertEqual(405, Http.fetch(asking(Delete, origin ++ "/echo", "")).status)
+    Test.assertEqual(500, Http.fetch(asking(Get, origin ++ "/crash", "")).status)
+  }))
+  Test.assertEqual(Ok(()), result)
+}
+
+limitsHold[Test, Go, Async]() {
+  limits = Limits(...Http.defaults, body = 10, answer = Time.milliseconds(200))
+  result = try(() -> serving(limits, (origin) -> {
+    Test.assertEqual(413, Http.fetch(asking(Post, origin ++ "/echo", "more than ten")).status)
+    Test.assertEqual(503, Http.fetch(asking(Get, origin ++ "/slow", "")).status)
+  }))
+  Test.assertEqual(Ok(()), result)
+}
+
+anAnswerThatIsTooLargeIsRefused[Test, Go, Async]() {
+  result = try(() -> serving(Http.defaults, (origin) ->
+    Http.fetch(asking(Post, origin ++ "/echo", String.repeat("x", 1001)))
+  ))
+  Test.assertEqual(Err(HttpTooLarge(limit = 1000)), result)
+}
+
+// The request is answered although the server is told to stop while it is in progress.
+stoppingLetsRequestsFinish[Test, Go, Async]() {
+  arrived = Chan.make(0)
+  answered = Chan.make(1)
+  slow = Http.route(Get, "/", (_) -> {
+    _ = Chan.send(arrived, ())
+    Task.sleep(Time.milliseconds(50))
+    text("done")
+  })
+  result = try(() -> Http.run(100, () -> Task.scope(() -> {
+    Http.serve(anyPort(), Http.defaults, [slow], (endpoint) -> {
+      _ = Task.spawn(() ->
+        Chan.send(answered, textOf(Http.fetch(asking(Get, "http://${endpoint}/", ""))))
+      )
+      _ = Chan.receive(arrived)
+      ()
+    })
+    Chan.receive(answered)
+  })))
+  Test.assertEqual(Ok(Some("done")), result)
+}
+
+// So does a signal, which cancels everything around the server.
+cancellingLetsRequestsFinish[Test, Go, Async]() {
+  arrived = Chan.make(1)
+  answered = Chan.make(1)
+  slow = Http.route(Get, "/", (_) -> {
+    _ = Chan.send(arrived, ())
+    Task.sleep(Time.milliseconds(300))
+    text("done")
+  })
+  result = try(() -> Http.run(100, () -> Task.scope(() -> {
+    endpoints = Chan.make(1)
+    _ = Task.spawn(() -> match Chan.receive(endpoints) {
+      Some(endpoint) ->
+        Chan.send(answered, textOf(Http.fetch(asking(Get, "http://${endpoint}/", "")))),
+      None -> False
+    })
+    Task.race(
+      () -> Http.serve(anyPort(), Http.defaults, [slow], (endpoint) -> {
+        _ = Chan.send(endpoints, endpoint)
+        Chan.select([])
+      }),
+      () -> {
+        _ = Chan.receive(arrived)
+        ()
+      }
+    )
+    Chan.receive(answered)
+  })))
+  Test.assertEqual(Ok(Some("done")), result)
+}
+
+nobodyListening[Test, Go, Async]() {
+  match try(() -> Http.run(100, () -> Http.fetch(asking(Get, "http://127.0.0.1:1/", "")))) {
+    Err(HttpNoAnswer(...)) -> (),
+    else -> Test.assert(False)
+  }
+}
+
+withoutANetwork[Test, Go, Async]() {
+  (result, count) =
+    runState(5, () -> try(() -> textOf(Http.respond(routes(), asking(Post, "/count", "")))))
+  Test.assertEqual((Ok("6"), 6), (result, count))
+}

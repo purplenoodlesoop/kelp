@@ -1643,8 +1643,11 @@ failure, which `Task.attempt` does not catch.
 ### Stopping a program
 
 When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so
-cleanup runs; a second one ends the process at once. A program that a signal
-ended exits with status 128 plus the signal's number.
+cleanup runs; a second one ends the process at once. Either way the process then
+dies by the signal, as if it had not handled it: a shell shows 128 plus the
+signal's number, and a service manager sees a program that was stopped and did
+not fail. Where the signal does not end the process, as for process 1 of a
+container, it exits with that status.
 
 ### Crashes
 
@@ -1676,7 +1679,10 @@ it, and Go calls inside it receive a context that is not cancelled.
 
 Channels: `Chan.make`, `Chan.send`, `Chan.receive` (returns `None` when
 closed), `Chan.close`, `Chan.select`. `Chan.send` returns whether the value was
-sent, `False` on a closed channel. `Chan.select` is a function taking a list of cases. Go
+sent, `False` on a closed channel. `Chan.select` is a function taking a list of cases:
+`Chan.onReceive`, `Chan.onSend`, and `Chan.onTimeout(duration, result)` for a
+task that waits for a message or for the next thing it has to do. A timeout
+around `Chan.receive` could lose a value it had just taken. Go
 channels map to `Chan<a>` (section 9).
 
 ### State
@@ -1731,7 +1737,8 @@ underneath where the Go function is pure.
   with a handler from the system and one from a seed; `Log` is an effect with
   levels and named values, usually handled by writing JSON lines to standard
   error; `File` reads, writes, lists and removes files and fails with a
-  `FileError`. Regular expressions are a wrapper library, not part of `Std`.
+  `FileError`, and `File.writePrivate` and `File.createPrivateFolder` make what
+  only its owner can read. Regular expressions are a wrapper library, not part of `Std`.
 - Ranges leave out their end: `Array.range(1, 10)` stops at 9. Sorting always
   takes a key, and `Descending(key)` turns the order of one around. Parsing returns an `Option`, or requires `Fail` when the reason
   matters; `orFail(option, error)` turns the first into the second.

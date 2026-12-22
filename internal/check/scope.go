@@ -2,10 +2,12 @@ package check
 
 import (
 	"fmt"
+	"io/fs"
 	"slices"
 	"sort"
 	"strings"
 
+	"kelp"
 	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
@@ -645,6 +647,9 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 			d = d.WithFix("import Std."+q.Qualifier, edits...)
 		}
 		return d
+	}
+	if _, err := fs.Stat(kelp.LibFS, "lib/Lib/"+q.Qualifier+".kelp"); err == nil {
+		return d.WithNote("import the module first: import Lib.%s", q.Qualifier)
 	}
 	return d.WithNote("a module is imported before it is used: import Shop.%s, for the file Shop/%s.kelp, gives %s.name", q.Qualifier, q.Qualifier, q.Qualifier)
 }

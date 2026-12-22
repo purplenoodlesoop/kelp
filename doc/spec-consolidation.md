@@ -931,3 +931,25 @@ itself and why.
 3. `Time.formatIn(instant, zone)` writes an instant as RFC 3339 with the zone's
    distance from UTC, named as `dateIn` is. `Time.parse` reads the same instant
    back; a distance with seconds, as before standard time, is cut to minutes.
+
+## Points from the HTTP service, 2026-12-22
+
+Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
+that owns some state waits for a message or until a moment, and `Task.timeout`
+around `Chan.receive` can drop a message that arrives as the time runs out.
+
+## Points from running services, 2026-12-22
+
+- Section 15 ("Stopping a program"): after its cleanup a program dies by the
+  signal that stopped it. It used to exit with 128 plus the number, which
+  systemd takes for a failure.
+- Section 16: `File.writePrivate` and `File.createPrivateFolder`. A file or folder
+  that was there with wider permissions is closed to others, and of the folders
+  above, those that are missing are made private too.
+
+## JSON of addresses and keys, 2026-12-22
+
+`Lib.Ip.Ip`, `Lib.Ip.Prefix` and `Lib.X25519.PublicKey` are their usual text in
+JSON, so that a configuration's type holds them directly and a mistake is reported
+with its place, `hub.address: expected an IP address`. Private and shared keys have
+no JSON.

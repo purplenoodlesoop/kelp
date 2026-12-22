@@ -29,13 +29,13 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `Bits` | 0 | The class `Bits`, 7 methods | Native |
 | `Json` | 7 | `decode`, `encode`, options, the `Json` tree, 3 classes | Kelp. Native: reading tokens. Go: `strconv` for numbers |
 | `Task` | 9 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`. Go: `context` |
-| `Chan` | 8 | Channels and `select` | Native; Kelp: `forEach` |
+| `Chan` | 9 | Channels and `select` | Native; Kelp: `forEach` |
 | `Test` | 5 | Property testing | Kelp. Native: the seed |
 | `Process` | 7 | Arguments, environment variables, console, exit | Go: `os`, `bufio` |
 | `Debug` | 1 | `log` | Native |
 | `Go` | 32 | Pointers, nil, and Go's numbers, bytes, slices, maps, arrays | Native; `update`, `nil` and `optional` are known to the compiler |
 | `Time` | 12 | `Duration`, `Instant`, the effect `Clock` | Go: `time` for the clock and RFC 3339. Kelp: the rest |
-| `File` | 11 | Reading, writing, listing, removing, `FileError` | Go: `os`. Kelp: errors, `temporary` |
+| `File` | 14 | Reading, writing, listing, removing, `FileError` | Go: `os`. Kelp: errors, `temporary` |
 | `Random` | 4 | The effect `Random`, a secure and a seeded handler | Go: `crypto/rand`, `math/rand/v2`. Kelp: `pick`, `shuffle` |
 | `Log` | 5 | The effect `Log`, four levels, a JSON-lines handler | Kelp, on `Json`, `Time` and `Process` |
 
