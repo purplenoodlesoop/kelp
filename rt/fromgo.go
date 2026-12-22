@@ -39,6 +39,17 @@ func (r *raised) Error() string { return strayAbort }
 func (r *raised) abortSignal()  {}
 func (r *raised) dead() bool    { return false }
 
+// ContextOf is the context of the first argument of a call from Go that has
+// one, as *http.Request does, and nil when none has.
+func ContextOf(args ...any) context.Context {
+	for _, x := range args {
+		if x, ok := x.(interface{ Context() context.Context }); ok {
+			return x.Context()
+		}
+	}
+	return nil
+}
+
 // FromGo runs body for one call from Go. The scope of the call is tied to the
 // Go context tie, if there is one. A nil c is a function without handlers.
 func FromGo[R any](c *Crossed, tie context.Context, body func(*Ctx) R) (R, *Failed) {

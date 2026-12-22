@@ -562,7 +562,7 @@ func (f *tfn) sameFunc(v *types.GoValue) bool {
 	}
 	for _, vs := range [][]types.GoValue{fn.Params, fn.Results} {
 		for i := range vs {
-			if vs[i].NilCheck || vs[i].Conv != types.ConvNone && vs[i].Conv != types.ConvAssert {
+			if vs[i].NilCheck || vs[i].Nullable || vs[i].Conv != types.ConvNone && vs[i].Conv != types.ConvAssert {
 				return false
 			}
 		}
@@ -589,6 +589,7 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 	inner := &block{}
 	var ps, args []string
 	tie := "nil"
+	var carriers []string // arguments that may have a context
 	params := fn.Params
 	if fn.Rest != nil {
 		params = append(slices.Clone(params), *fn.Rest)
@@ -605,6 +606,9 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 		args = append(args, g.goToKelp(inner, &params[i], p, what))
 		if tie == "nil" && goimport.IsContext(params[i].Go) {
 			tie = p
+		}
+		if k := params[i].Go.Kind; k == types.GoPointerType || k == types.GoNamedType || k == types.GoInterfaceType {
+			carriers = append(carriers, p)
 		}
 	}
 	n := len(fn.Results)
@@ -639,6 +643,9 @@ func (f *tfn) callback(b *block, v *types.GoValue, code string, t types.Type) st
 	crossed := "nil"
 	if withCtx {
 		labels, _ := rowSplit(ft.Effects)
+		if tie == "nil" && requiresAsync(labels) && len(carriers) > 0 {
+			tie = f.e.rt("ContextOf") + "(" + strings.Join(carriers, ", ") + ")"
+		}
 		f.e.crosses = true
 		crossed = f.e.temp()
 		cross, more := "Cross", ""
@@ -765,6 +772,15 @@ func (f *tfn) goBuild(b *block, x *core.GoBuild) gexpr {
 			return pure("any(nil)")
 		}
 		return pure("(" + f.e.goType(f.env, &x.Go) + ")(nil)")
+	case core.GoAssign:
+		v := f.expr(b, x.Base)
+		if types.HoldsHidden(core.TypeOf(x.Base)) {
+			// Held as any, since its type has no name here.
+			v.code = paren(v.code) + ".(" + f.e.goType(f.env, &x.Go) + ")"
+		} else {
+			v.code = f.e.goType(f.env, &x.Go) + "(" + v.code + ")"
+		}
+		return v
 	case core.GoConvert:
 		if !x.ToGo {
 			v := f.expr(b, x.Base)

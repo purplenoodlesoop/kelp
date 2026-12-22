@@ -438,7 +438,7 @@ func (d *dumper) exprNoType(e Expr) *sx {
 		}
 		return d.exprs(s, e.Args)
 	case *GoBuild:
-		kinds := [...]string{GoConvert: "from-go", GoStruct: "struct", GoImplement: "implement", GoUpdate: "update", GoNil: "nil"}
+		kinds := [...]string{GoConvert: "from-go", GoStruct: "struct", GoImplement: "implement", GoUpdate: "update", GoNil: "nil", GoAssign: "assign"}
 		kind := kinds[e.Kind]
 		if e.Kind == GoConvert && e.ToGo {
 			kind = "to-go"

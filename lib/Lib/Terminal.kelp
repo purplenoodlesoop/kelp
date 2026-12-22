@@ -1,0 +1,31 @@
+/// The person at the terminal, over `golang.org/x/term`. Reading lines and printing them is
+/// `Std.Process`.
+
+import Std.Go
+import Std.Process
+import go "golang.org/x/term" as Term
+
+/// Whether standard input is a terminal, so that a question may be asked. Otherwise it is a file, a
+/// pipe or nothing.
+Bool isThere[Go]() {
+  Term.IsTerminal(_standardInput)
+}
+
+/// The next line of standard input, which a terminal does not show while it is typed. `None` at the
+/// end. A task that is cancelled while somebody types goes on until the line is complete.
+Option<Secret<String>> readSecret[Go, Async]() {
+  if isThere() {
+    match try(() -> Go.bytesToString(Term.ReadPassword(_standardInput))) {
+      Ok(line) -> {
+        // The end of the line was not shown either.
+        Process.printError("")
+        Some(secret(line))
+      },
+      Err(_) -> None
+    }
+  } else {
+    Functor.map(Process.readLine(), Prelude.secret)
+  }
+}
+
+Int _standardInput = 0

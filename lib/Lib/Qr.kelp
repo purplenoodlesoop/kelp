@@ -1,0 +1,54 @@
+/// QR codes, over `rsc.io/qr`.
+
+import Std.Array
+import Std.Go
+import Std.String
+import go "rsc.io/qr" as Qr
+
+/// A square of dark and light modules.
+opaque type Code(Array<Array<Bool>> rows)
+
+/// The code that says the text, and still does with 15 % of it damaged. `None` when the text is too
+/// long: 2,331 bytes fit.
+Option<Code> encode(String text) {
+  drawn = try(() -> Go.pure("drawn from immutable text into a bitmap made here", () -> {
+    code = Qr.Encode(text, Qr.M)
+    places = Array.range(0, code.Size)
+    Code(rows = Functor.map(places, (y) -> Functor.map(places, (x) -> code.Black(x, y))))
+  }))
+  match drawn {
+    Ok(code) -> Some(code),
+    Err(_) -> None
+  }
+}
+
+/// The rows from the top, each from the left, with `True` for a dark module. There is no margin.
+Array<Array<Bool>> rows(Code code) {
+  code.rows
+}
+
+/// Lines for a terminal, with two rows of modules in each and a margin of two modules. It is black
+/// on white whatever the terminal's colours are.
+String toTerminal(Code code) {
+  side = Array.repeat(False, _margin)
+  blank = Array.repeat(Array.repeat(False, Array.length(code.rows) + 2 * _margin), _margin)
+  rows = blank ++ Functor.map(code.rows, (row) -> side ++ row ++ side) ++ blank
+  String.join(Functor.map(Array.chunk(rows, 2), _line), "")
+}
+
+Int _margin = 2
+
+// The number of rows is odd, so the last line has only one.
+String _line(Array<Array<Bool>> pair) {
+  upper = getOr(Array.get(pair, 0), [])
+  lower = getOr(Array.get(pair, 1), Array.repeat(False, Array.length(upper)))
+  cells = Functor.map(Array.zip(upper, lower), (cell) -> match cell {
+    (True, True) -> '█',
+    (True, False) -> '▀',
+    (False, True) -> '▄',
+    (False, False) -> ' '
+  })
+  "\u{1b}[30;107m${String.fromArray(cells)}\u{1b}[0m\n"
+}
+
+instance Eq<Code>

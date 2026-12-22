@@ -2,7 +2,7 @@
   "command": "run",
   "want": {
     "exit": 0,
-    "stdout": "42\n11 11\nOk(5)\nErr(\"division by zero\")\n99\ntotal 2\n",
+    "stdout": "42\n11 11\nOk(5)\nErr(\"division by zero\")\n99\ntotal 2\n(((), 11), \"ab\")\n(2, \"b\")\n",
     "diagnostics": []
   }
 }

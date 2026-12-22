@@ -153,7 +153,16 @@ func (c *Ctx) Rebind(a *H_Async) *Ctx {
 
 // crossTo returns c with a crossing. Neighbouring crossings become one, as the
 // inner one counts, and handlers of Async that async hides are left out.
-func (c *Ctx) crossTo(a, async *H_Async) *Ctx {
+func (c *Ctx) crossTo(a, async *H_Async) *Ctx { return c.crossIn(new(link), a, async) }
+
+// link is a link of a context with its crossing, one allocation.
+type link struct {
+	Ctx
+	crossing
+}
+
+// crossIn is crossTo with the memory for the link.
+func (c *Ctx) crossIn(l *link, a, async *H_Async) *Ctx {
 	c.share()
 	for c != nil {
 		if c.cross != nil {
@@ -171,12 +180,9 @@ func (c *Ctx) crossTo(a, async *H_Async) *Ctx {
 	if c == nil && async == nil {
 		return nil
 	}
-	link := &struct {
-		Ctx
-		crossing
-	}{Ctx{parent: c, shared: true}, crossing{a: a, async: async}}
-	link.Ctx.cross = &link.crossing
-	return &link.Ctx
+	l.Ctx = Ctx{parent: c, cross: &l.crossing, shared: true}
+	l.crossing.a, l.crossing.async = a, async
+	return &l.Ctx
 }
 
 // share makes the handlers in the context safe for other goroutines.

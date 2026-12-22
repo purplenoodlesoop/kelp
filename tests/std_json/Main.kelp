@@ -391,7 +391,7 @@ writtenInstancesInsideDerivedOnes[Test]() {
 days[Test]() {
   Test.assertEqual(Some("\"2026-12-22\""), Functor.map(Time.parseDate("2026-12-22"), Json.encode))
   Result<String, Date> result =
-    try(() -> mapError(() -> Json.decode("\"2026-13-01\""), Json.errorMessage))
+    try(() -> mapError(Json.errorMessage, () -> Json.decode("\"2026-13-01\"")))
   Test.assertEqual(Err("\"2026-13-01\" is not a valid Date"), result)
 }
 
