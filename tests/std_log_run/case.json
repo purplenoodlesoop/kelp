@@ -1,0 +1,9 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "",
+    "stderrRegexp": "^\\{\"time\":\"[0-9T:.-]+Z\",\"level\":\"info\",\"message\":\"order \\\\\"placed\\\\\"\",\"values\":\\{\"order\":\"7\",\"by\":\"Ann\"\\}\\}\\n\\{\"time\":\"[0-9T:.-]+Z\",\"level\":\"error\",\"message\":\"failed\"\\}\\n$",
+    "diagnostics": []
+  }
+}

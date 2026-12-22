@@ -49,6 +49,13 @@ lambdas() {
     generate(second, mix(seed, 2), size),
     generate(third, mix(seed, 3), size)
   ))
+  counted = Foldable.fold(tasks, Counts(open = 0, done = 0), (counts, task) ->
+    if isOpen(task) {
+      Counts(...counts, open = counts.open + 1)
+    } else {
+      Counts(...counts, done = counts.done + 1)
+    }
+  )
   (_, counts) = runState(Empty.empty(), () -> Task.scope(() -> {
     lines = Chan.make(100)
     Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))

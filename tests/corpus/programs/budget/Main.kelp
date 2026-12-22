@@ -1,0 +1,66 @@
+// The budget program, run with the command lines a user would type.
+
+import Budget
+import Cli (Command)
+import Yaml
+
+String file = """
+  # What we spent
+  entries:
+    - {name: rent, amount: 900, kind: home}
+    - {name: bread, amount: 4.5, kind: food}
+    - name: cheese
+      amount: 12
+      kind: food
+  """
+
+Array<Command> commands = [
+  Command(
+    usage = "total",
+    about = "Adds up the budget",
+    flags = [("kind", "")],
+    action = (_, flag) -> "total: ${Budget.total(Budget.entries(Yaml.parse(file)), flag("kind"))}\n"
+  ),
+  Command(
+    usage = "show NAME",
+    about = "Shows one entry",
+    flags = [],
+    action = (arguments, _) -> match arguments {
+      [name] -> match Foldable.find(Budget.entries(Yaml.parse(file)), (entry) ->
+        entry.name == name
+      ) {
+        Some(entry) -> "${entry.name}: ${entry.amount} (${entry.kind})\n",
+        None -> fail("no entry called ${name}")
+      },
+      else -> fail("show takes one name")
+    }
+  )
+]
+
+String typed[Go](Array<String> arguments) {
+  match Cli.run("budget", commands, arguments) {
+    Ok(text) -> text,
+    Err(message) -> "error: " ++ message
+  }
+}
+
+totals[Test, Go]() {
+  Test.assertEqual("total: 916.5\n", typed(["total"]))
+  Test.assertEqual("total: 16.5\n", typed(["total", "--kind", "food"]))
+}
+
+shows[Test, Go]() {
+  Test.assertEqual("cheese: 12.0 (food)\n", typed(["show", "cheese"]))
+  Test.assertEqual("error: no entry called gold", typed(["show", "gold"]))
+}
+
+mistakes[Test, Go]() {
+  Test.assertEqual(
+    "error: unknown command \"sho\" for \"budget\"\n\nDid you mean this?\n\tshow\n",
+    typed(["sho"])
+  )
+  Test.assertEqual(
+    Err("yaml: line 1: did not find expected node content"),
+    try(() -> Yaml.parse("["))
+  )
+}

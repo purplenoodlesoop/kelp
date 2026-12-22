@@ -6,11 +6,14 @@ import "strconv"
 const (
 	PreludeModule = "Std.Prelude"
 	GoModule      = "Std.Go"
+	TaskModule    = "Std.Task"
+	ChanModule    = "Std.Chan"
 	MapModule     = "Std.Map"
 )
 
 func prelude(name string) QName { return QName{Module: PreludeModule, Name: name} }
 func stdGo(name string) QName   { return QName{Module: GoModule, Name: name} }
+func stdChan(name string) QName { return QName{Module: ChanModule, Name: name} }
 
 // Built-in type constructors. They belong to Std.Prelude (Int ... Array)
 // and Std.Go (the Go types of SPEC.md section 9). The checker adds the
@@ -58,18 +61,34 @@ var (
 	GoArray = &Con{Name: stdGo("Array"), Kind: Arrow(KStar, KStar)}
 	// GoUInt is Go's uint in the same places; a direct one is UInt64.
 	GoUInt = &Con{Name: stdGo("UInt"), Kind: KStar}
+	// GoInterface is written with a record of function types, and stands for the
+	// unnamed Go interface with those methods. It never occurs in a type: the
+	// checker replaces it (goexact.go).
+	GoInterface = &Con{Name: stdGo("Interface"), Kind: Arrow(KStar, KStar)}
 	// GoComplex is complex128, and complex64 where it is converted.
 	GoComplex = &Con{Name: stdGo("Complex"), Kind: KStar}
 
+	// Task is a started task, and Chan, ChanReceive and ChanSend are Go's
+	// channels: chan A, <-chan A and chan<- A. ChanCase is a case of a select.
+	Task        = &Con{Name: QName{Module: TaskModule, Name: "Task"}, Kind: Arrow(KStar, KStar)}
+	Chan        = &Con{Name: stdChan("Chan"), Kind: Arrow(KStar, KStar)}
+	ChanReceive = &Con{Name: stdChan("Receive"), Kind: Arrow(KStar, KStar)}
+	ChanSend    = &Con{Name: stdChan("Send"), Kind: Arrow(KStar, KStar)}
+	ChanCase    = &Con{Name: stdChan("Case"), Kind: Arrow(KStar, KStar)}
 	// Cells is the array under Map and Set, private to Std.Map: *rt.Cells[A].
 	Cells = &Con{Name: QName{Module: MapModule, Name: "_Cells"}, Kind: Arrow(KStar, KStar)}
 )
+
+// IsChan reports whether q is one of the channel types.
+func IsChan(q QName) bool { return q == Chan.Name || q == ChanReceive.Name || q == ChanSend.Name }
 
 // Builtins lists, per module, the opaque data descriptors of the built-in
 // types declared by that module.
 var Builtins = map[string][]*DataInfo{
 	PreludeModule: builtinData(Int, Int8, Int16, Int32, UInt8, UInt16, UInt32, UInt64, Float, Float32, Char, String, Bool, Unit, Never, Array),
-	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt, GoComplex, GoArray),
+	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt, GoComplex, GoArray, GoInterface),
+	TaskModule:    builtinData(Task),
+	ChanModule:    builtinData(Chan, ChanReceive, ChanSend, ChanCase),
 	MapModule:     builtinData(Cells),
 }
 
@@ -116,7 +135,11 @@ var OptionName = prelude("Option")
 // GoSpecials are the declarations of Std.Go that the checker implements
 // itself: their types say less than their documentation, and nothing calls
 // them at run time.
-var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true}
+var GoSpecials = map[QName]bool{stdGo("nil"): true, stdGo("update"): true, stdGo("optional"): true, stdGo("underlying"): true, stdGo("any"): true}
+
+// GoWrites are the functions of Std.Go that write to a Go container, or make
+// one of what they are given.
+var GoWrites = map[string]bool{"sliceSet": true, "sliceAppend": true, "arrayToSlice": true, "arrayToMap": true, "mapSet": true, "mapRemove": true, "ptr": true}
 
 // Operation indices of the Fail and State effects, fixed by their
 // declaration order in std/Std/Prelude.kelp.
@@ -137,14 +160,18 @@ const (
 
 // Prelude classes the compiler refers to by name.
 var (
-	EqClass       = prelude("Eq")
-	OrdClass      = prelude("Ord")
-	ShowClass     = prelude("Show")
-	BitsClass     = QName{Module: "Std.Bits", Name: "Bits"}
-	HashClass     = prelude("Hash")
-	NumClass      = prelude("Num")
-	IntegralClass = prelude("Integral")
-	AppendClass   = prelude("Append")
+	EqClass        = prelude("Eq")
+	OrdClass       = prelude("Ord")
+	ShowClass      = prelude("Show")
+	BitsClass      = QName{Module: "Std.Bits", Name: "Bits"}
+	ToJSONClass    = QName{Module: "Std.Json", Name: "ToJson"}
+	FromJSONClass  = QName{Module: "Std.Json", Name: "FromJson"}
+	JSONKeyClass   = QName{Module: "Std.Json", Name: "JsonKey"}
+	ArbitraryClass = QName{Module: "Std.Test", Name: "Arbitrary"}
+	HashClass      = prelude("Hash")
+	NumClass       = prelude("Num")
+	IntegralClass  = prelude("Integral")
+	AppendClass    = prelude("Append")
 	// FractionalClass is for the types of float literals.
 	FractionalClass = prelude("Fractional")
 	BoundedClass    = prelude("Bounded")

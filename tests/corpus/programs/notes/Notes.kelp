@@ -1,0 +1,50 @@
+/// Notes with tags, kept in a database.
+
+import Sqlite (Database, SqlError, Value)
+
+type Note(Int id, String text, Option<Float> rating)
+
+setup[Database]() {
+  _ = Database.execute(
+    "create table notes (id integer primary key, text text not null, rating real)",
+    []
+  )
+  ()
+}
+
+Int add[Database](String text, Option<Float> rating) {
+  _ = Database.execute("insert into notes (text, rating) values (?, ?)", [
+    Text(text),
+    match rating {
+      Some(stars) -> Real(stars),
+      None -> Null
+    }
+  ])
+  match Database.query("select last_insert_rowid()", []) {
+    [[Integer(id)]] -> id,
+    else -> unreachable("last_insert_rowid gives one number")
+  }
+}
+
+/// The notes whose text has the word, the best first.
+Array<Note> find[Database](String word) {
+  Functor.map(
+    Database.query(
+      "select id, text, rating from notes where text like ? order by rating desc",
+      [Text("%" ++ word ++ "%")]
+    ),
+    _note
+  )
+}
+
+Note _note(Array<Value> row) {
+  match row {
+    [Integer(id), Text(text), Real(rating)] -> Note(id, text, rating = Some(rating)),
+    [Integer(id), Text(text), _] -> Note(id, text, rating = None),
+    else -> unreachable("the query names the columns")
+  }
+}
+
+Int remove[Database](Int id) {
+  Database.execute("delete from notes where id = ?", [Integer(id)])
+}

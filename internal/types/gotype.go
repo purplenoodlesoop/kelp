@@ -389,12 +389,16 @@ type GoFunc struct {
 	// In the plan of a Kelp function given to Go it is the other way round:
 	// the function has the effect, and its failure is the error Go gets.
 	Error bool
+	// Context is set when a leading context.Context parameter was removed: the
+	// call has the effect Async and is given the context of its scope. In the
+	// plan of a Kelp function given to Go such a parameter stays.
+	Context bool
 	// Result is the Kelp result type described by Results: (), the single
 	// result's Kelp type, or a Tuple of them.
 	//
 	// The Kelp function type of a call is then
 	// Result fn[Go](Params[i].Kelp, ...), plus Fail<Go.Error> when Error is
-	// set. The checker
+	// set and Async when Context is. The checker
 	// builds it per use, substituting a fresh type for each any-typed
 	// parameter and appending the variadic arguments.
 	Result Type
@@ -468,6 +472,9 @@ type GoObject struct {
 	// PtrRecv is set on a method declared on a pointer and selected on a
 	// value: it runs on a copy of the value, which nobody else has.
 	PtrRecv bool
+	// MayWrite is set together with PtrRecv unless the method is proved, or
+	// declared, not to write to its receiver.
+	MayWrite bool
 	// ViaPtr is set on a field reached through a pointer, so that reading it
 	// has the Go effect; a field of a struct held by value is read purely.
 	ViaPtr bool
@@ -582,6 +589,9 @@ func (f *GoFunc) KelpType() *Func {
 		row.Labels = append(row.Labels, &App{Fun: &Con{Name: FailEffect, Kind: Arrow(KEffect, KStar)}, Arg: GoError})
 	}
 	row.Labels = append(row.Labels, &Con{Name: GoEffect, Kind: KEffect})
+	if f.Context {
+		row.Labels = append([]Type{&Con{Name: AsyncEffect, Kind: KEffect}}, row.Labels...)
+	}
 	return &Func{Params: ps, Result: f.Result, Effects: row}
 }
 

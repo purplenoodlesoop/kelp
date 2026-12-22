@@ -7,6 +7,7 @@ import (
 	LStd_Go "example.org/t/_kelp/gen/Std/Go"
 	LStd_Prelude "example.org/t/_kelp/gen/Std/Prelude"
 	rt "example.org/t/_kelp/gen/rt"
+	_ "math"
 	G_Url "net/url"
 	G_Reflect "reflect"
 	G_Sort "sort"

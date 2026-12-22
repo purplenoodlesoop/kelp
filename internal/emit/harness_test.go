@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -147,19 +148,22 @@ type result struct {
 	code           int
 }
 
-func run(t testing.TB, bin string) result {
+// run runs an emitted program. One that does not end is made to print its
+// goroutines and killed, well before go test gives up and leaves it behind.
+func run(t testing.TB, bin string, args ...string) result {
 	t.Helper()
-	// A program that does not end is stopped, not left running.
-	ctx, stop := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer stop()
-	cmd := exec.CommandContext(ctx, bin)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGQUIT) }
+	cmd.WaitDelay = 5 * time.Second
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
-	if ctx.Err() != nil {
-		t.Fatalf("%s did not end\nstdout: %s\nstderr: %s", bin, out.String(), errb.String())
-	}
 	r := result{stdout: out.String(), stderr: errb.String()}
+	if ctx.Err() != nil {
+		t.Fatalf("%s did not end\nstdout %.2000s\nstderr %.8000s", bin, r.stdout, r.stderr)
+	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		r.code = ee.ExitCode()

@@ -1,4 +1,8 @@
-{ pkgs, lib, ... }:
+{
+  pkgs,
+  lib,
+  ...
+}:
 let
   # The tree is not always a git checkout, so the root is found by walking up
   # to flake.nix instead of asking git.
@@ -56,6 +60,28 @@ in
         ${toRoot}
         ${goPath}
         exec ${pkgs.bash}/bin/bash ${./measure.sh}
+      '';
+    };
+
+    measure-modules = {
+      description = "Time per-module Nix builds of a synthetic codebase: evaluation, cold, one-line edit";
+      body = ''
+        set -euo pipefail
+        ${toRoot}
+        export PATH=${
+          lib.makeBinPath [
+            pkgs.go
+            pkgs.coreutils
+            pkgs.gawk
+          ]
+        }:$PATH
+        # Built here and not taken from the flake's package: the dev shell
+        # holds every task, and would build and test the compiler first.
+        bin=$(mktemp -d)
+        trap 'rm -rf "$bin"' EXIT
+        go build -o "$bin/kelp" ./cmd/kelp
+        export PATH="$bin:$PATH"
+        ${pkgs.bash}/bin/bash ${./measure-modules.sh} "$@"
       '';
     };
   };

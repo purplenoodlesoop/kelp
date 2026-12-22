@@ -73,7 +73,7 @@ func (p *Planner) canBeNil(t types.GoType) bool {
 			t = *u
 		}
 	}
-	return IsError(t) || nilable(&t) || t.Kind == types.GoSliceType || t.Kind == types.GoMapType
+	return IsError(t) || nilable(&t) || t.Kind == types.GoSliceType || t.Kind == types.GoMapType || t.Kind == types.GoChanType
 }
 
 // under returns the underlying type of a named type, or nil.
@@ -91,9 +91,11 @@ func nilable(u *types.GoType) bool {
 		return false
 	}
 	switch u.Kind {
-	case types.GoPointerType, types.GoFuncType, types.GoInterfaceType, types.GoAnyType, types.GoChanType:
+	case types.GoPointerType, types.GoFuncType, types.GoInterfaceType, types.GoAnyType:
 		return true
 	}
+	// Not a channel: Go gives a nil one on purpose, as the Done of a context
+	// that is never cancelled.
 	return false
 }
 
@@ -156,6 +158,11 @@ func IsError(t types.GoType) bool {
 
 // ErrorType is the predeclared error type.
 func ErrorType() types.GoType { return types.GoType{Kind: types.GoNamedType, Name: "error"} }
+
+// IsContext reports whether t is context.Context.
+func IsContext(t types.GoType) bool {
+	return t.Kind == types.GoNamedType && t.Pkg == "context" && t.Name == "Context"
+}
 
 // unsupportedErr builds the error for an unmappable type.
 func unsupportedErr(format string, args ...any) *Error {
@@ -383,13 +390,17 @@ func exactType(t *types.GoType) (types.Type, error) {
 	case types.GoFuncType, types.GoArrayType, types.GoStructType, types.GoInterfaceType:
 		return types.ExactType(t, exactType)
 	case types.GoChanType:
-		return nil, unsupportedErr("channel type %s is not supported yet", t.String())
+		return elems(chanCon[t.Dir], t.Elem)
 	case types.GoKelpType:
 		return t.Kelp, nil
 	case types.GoTypeParamType:
 		return nil, unsupportedErr("type parameter %s has no argument", t.Name)
 	}
 	return nil, unsupportedErr("%s", t.Why)
+}
+
+var chanCon = map[types.GoChanDir]*types.Con{
+	types.GoChanBoth: types.Chan, types.GoChanSend: types.ChanSend, types.GoChanReceive: types.ChanReceive,
 }
 
 // planMode says what a signature is planned for.
@@ -412,7 +423,8 @@ const (
 
 // funcPlan plans a signature. A trailing error result is removed and sets
 // Error: a call fails with it, and a Kelp function given to Go fails to
-// return it. For a call, any parameters accept any Kelp value; for a
+// return it. A leading context of a function that Kelp calls is removed and
+// sets Context. For a call, any parameters accept any Kelp value; for a
 // func-typed value passed to or returned from Go any is Go.Any.
 func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc, error) {
 	callback := mode == wrapKelp || mode == wrapGo
@@ -422,6 +434,10 @@ func (p *Planner) funcPlan(sig types.GoSignature, mode planMode) (*types.GoFunc,
 		pdir, rdir = fromGo, toGo
 	}
 	params := sig.Params
+	if mode != wrapKelp && len(params) > 0 && IsContext(params[0]) {
+		f.Context = true
+		params = params[1:]
+	}
 	if sig.Variadic && len(params) > 0 {
 		last := params[len(params)-1]
 		params = params[:len(params)-1]
@@ -543,7 +559,11 @@ func (p *Planner) Generic(pkg, name string, params []types.GoTypeParam, sig type
 	}
 	p.applyNullable(f, key)
 	// A parameter of a type S ~[]E is a slice as well.
-	for i, t := range sig.Params {
+	planned := sig.Params
+	if f.Context {
+		planned = planned[1:]
+	}
+	for i, t := range planned {
 		if t.Kind != types.GoTypeParamType || i >= len(f.Params) {
 			continue
 		}
@@ -696,7 +716,8 @@ func (p *Planner) Plan(t types.GoType, toKelp bool) (types.GoValue, error) {
 	if toKelp {
 		return p.value(t, fromGo, false)
 	}
-	return p.value(t, toGo, false)
+	// A field of type any takes what a parameter of that type does.
+	return p.value(t, toGo, true)
 }
 
 // Unsupported returns a member descriptor that exists but cannot be used.
@@ -780,6 +801,11 @@ func Slice(elem types.GoType) types.GoType {
 // Map returns map[key]elem.
 func Map(key, elem types.GoType) types.GoType {
 	return types.GoType{Kind: types.GoMapType, Key: &key, Elem: &elem}
+}
+
+// Chan returns a channel type.
+func Chan(dir types.GoChanDir, elem types.GoType) types.GoType {
+	return types.GoType{Kind: types.GoChanType, Dir: dir, Elem: &elem}
 }
 
 // Func returns the unnamed func type with the given signature.

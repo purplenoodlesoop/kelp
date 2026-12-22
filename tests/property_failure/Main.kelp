@@ -2,6 +2,7 @@
 // and what replays it. The seed is fixed, so the numbers are the same on every platform.
 
 import Std.Array
+import Std.Map
 import Std.Test
 
 small[Test]() {
@@ -49,6 +50,26 @@ characters[Test]() {
 
 counted[Test]() {
   Test.forAllWith(1000, (Int n) -> Test.assert(n < 90))
+}
+
+type Shape = Circle(Float radius) | Dot | Group(Array<Shape> parts)
+
+type Point(Int x, Int y)
+
+points[Test]() {
+  Test.forAll((Point point) -> Test.assert(point.x < 5))
+}
+
+shapes[Test]() {
+  Test.forAll((Shape shape) -> Test.assert(shape == Dot))
+}
+
+lists[Test]() {
+  Test.forAll((Array<Shape> shapes) -> Test.assert(Array.length(shapes) < 2))
+}
+
+maps[Test]() {
+  Test.forAll((Map.Map<Int, Int> map) -> Test.assert(Map.length(map) < 2))
 }
 
 passes[Test]() {

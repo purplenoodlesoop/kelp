@@ -1,0 +1,684 @@
+package driver
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"kelp/internal/core"
+	"kelp/internal/diag"
+	"kelp/internal/emit"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
+	"kelp/internal/types"
+)
+
+// kelp compile-module compiles one module for a build system that keeps the
+// result of each step (nix/program.nix, doc/decisions-driver.md, "Per-module
+// builds"). Every step reads and writes directories given by path:
+//
+//	go-std       the Go standard library
+//	go-packages  the Go packages a program imports: archives, and what the
+//	             checker asks about them
+//	runtime      Kelp's runtime
+//	api          a module's interface and api package, from its reduced source
+//	impl         the bodies of a module, from its whole source
+//	link         a program
+//	link-tests   the test binary of one module
+//	run-tests    some of its tests
+//
+// Modules go through the same phases as in kelp build (session.go).
+
+const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
+  go-std
+  go-packages --std dir --project dir <Go package>...
+  runtime     --std dir
+  api         --archive dir --runtime dir --module name [--dep dir]... [--go-packages dir] [--project dir]
+  impl        --api dir [--entry]
+  link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
+  link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
+  run-tests   --tests dir [--except] [--timeout d] [--seed n] <test>...
+
+The api and impl steps read the module from the file that $sourcePath names, and
+the link steps the program's modules from $modulesPath: lines "api <module>
+<archive>" and "impl <module> <dir>".
+`
+
+// moduleGen is the import path of the packages of a per-module build. It is
+// not in the project's Go module, so that programs share the library's.
+const moduleGen = "kelp/gen"
+
+// Paths in archives start at buildRoot instead of the build directory.
+const buildRoot = "/kelp"
+
+type moduleStep struct {
+	step                       string
+	out, std, project, runtime string
+	goPackages, archive        string
+	module, source, api        string
+	deps                       []string
+	entry                      bool
+	name, main, goMod, modules string
+	expect                     []string
+	tests                      string
+	except                     bool
+	timeout                    time.Duration
+	seed                       *int64
+	args                       []string
+}
+
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, " ") }
+func (l *listFlag) Set(s string) error { *l = append(*l, s); return nil }
+
+func parseModuleStep(args []string) (*moduleStep, error) {
+	if len(args) == 0 {
+		return nil, &usageError{"compile-module needs a step"}
+	}
+	st := &moduleStep{step: args[0]}
+	fs := flag.NewFlagSet("compile-module", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&st.out, "out", "", "")
+	fs.StringVar(&st.std, "std", "", "")
+	fs.StringVar(&st.project, "project", "", "")
+	fs.StringVar(&st.runtime, "runtime", "", "")
+	fs.StringVar(&st.goPackages, "go-packages", "", "")
+	fs.StringVar(&st.archive, "archive", "", "")
+	fs.StringVar(&st.module, "module", "", "")
+	fs.StringVar(&st.api, "api", "", "")
+	fs.Var((*listFlag)(&st.deps), "dep", "")
+	fs.BoolVar(&st.entry, "entry", false, "")
+	fs.StringVar(&st.name, "name", "", "")
+	fs.StringVar(&st.main, "main", "", "")
+	fs.StringVar(&st.goMod, "go-mod", "", "")
+	fs.Var((*listFlag)(&st.expect), "expect", "")
+	fs.StringVar(&st.tests, "tests", "", "")
+	fs.BoolVar(&st.except, "except", false, "")
+	fs.DurationVar(&st.timeout, "timeout", 0, "")
+	fs.Func("seed", "", func(v string) error {
+		n, err := strconv.ParseInt(v, 10, 64)
+		st.seed = &n
+		return err
+	})
+	if err := fs.Parse(args[1:]); err != nil {
+		return nil, &usageError{err.Error()}
+	}
+	st.args = fs.Args()
+	// Nix's passAsFile puts long values in files and names them so.
+	st.source, st.modules = os.Getenv("sourcePath"), os.Getenv("modulesPath")
+	required := map[string][]string{
+		"go-std": {"out"}, "go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
+		"api": {"out", "archive", "runtime", "module"}, "impl": {"out", "api"},
+		"link": {"out", "name", "main", "runtime", "go-mod"}, "link-tests": {"out", "name", "main", "runtime", "go-mod"},
+		"run-tests": {"out", "tests"},
+	}[st.step]
+	if required == nil {
+		return nil, &usageError{fmt.Sprintf("compile-module has no step %q", st.step)}
+	}
+	for _, r := range required {
+		if fs.Lookup(r).Value.String() == "" {
+			return nil, &usageError{fmt.Sprintf("compile-module %s needs --%s", st.step, r)}
+		}
+	}
+	return st, nil
+}
+
+func compileModule(ctx context.Context, args []string, opt *Options) int {
+	st, err := parseModuleStep(args)
+	if err != nil {
+		fmt.Fprintf(opt.Stderr, "kelp: %v\n\n%s", err, compileModuleUsage)
+		return 2
+	}
+	tmp, err := os.MkdirTemp("", "kelp-module-")
+	if err == nil {
+		tmp, err = filepath.EvalSymlinks(tmp)
+	}
+	if err != nil {
+		fmt.Fprintf(opt.Stderr, "kelp: %v\n", err)
+		return 2
+	}
+	defer os.RemoveAll(tmp)
+	b := &moduleBuild{ctx: ctx, opt: opt, moduleStep: st, tmp: tmp}
+	err = os.MkdirAll(st.out, 0o755)
+	if err == nil {
+		switch st.step {
+		case "go-std":
+			err = b.goStd()
+		case "go-packages":
+			err = b.goPackagesStep()
+		case "runtime":
+			err = b.runtimeStep()
+		case "api":
+			err = b.apiStep()
+		case "impl":
+			err = b.implStep()
+		case "link":
+			err = b.linkStep()
+		case "link-tests":
+			err = b.linkTestsStep()
+		case "run-tests":
+			err = b.runTestsStep()
+		}
+	}
+	var failed *moduleFailed
+	switch {
+	case errors.As(err, &failed):
+		if werr := diag.WriteHuman(opt.Stderr, failed.diags, diag.HumanOptions{Source: failed.source}); werr != nil {
+			return 2
+		}
+		if failed.internal {
+			return 2
+		}
+		return 1
+	case err != nil:
+		fmt.Fprintf(opt.Stderr, "kelp: %v\n", err)
+		return 2
+	}
+	return 0
+}
+
+// moduleFailed carries the diagnostics of a module that did not compile.
+type moduleFailed struct {
+	diags    []diag.Diagnostic
+	internal bool
+	source   func(string) []byte
+}
+
+func (*moduleFailed) Error() string { return "the module has errors" }
+
+type moduleBuild struct {
+	*moduleStep
+	ctx context.Context
+	opt *Options
+	tmp string
+}
+
+// artifact is the output directory of the api step, described by its
+// module.json. It names the directories it was made from, so that a module is
+// given its direct imports only and finds the rest from there.
+//
+// The archive is a directory of its own, which names no other: the link step
+// needs every archive of a program, and Nix looks through all that each input
+// refers to.
+type artifact struct {
+	dir        string
+	Archive    string   `json:"archive"`
+	Module     string   `json:"module"`
+	Deps       []string `json:"deps"`
+	Runtime    string   `json:"runtime"`
+	GoPackages string   `json:"goPackages,omitempty"`
+	Project    string   `json:"project,omitempty"`
+	ifc        *iface.Interface
+	fp         string
+}
+
+const (
+	artifactFile  = "module.json"
+	interfaceFile = "interface.json"
+	reducedFile   = "reduced.kelp"
+	goFileName    = "module.go"
+	archiveName   = "module.a"
+	importcfgName = "importcfg"
+	cgoMark       = "cgo"
+	goImportDir   = "import"
+	goPathsFile   = "paths"
+)
+
+func readArtifact(dir string) (*artifact, error) {
+	data, err := os.ReadFile(filepath.Join(dir, artifactFile))
+	if err != nil {
+		return nil, err
+	}
+	a := &artifact{dir: dir}
+	if err := json.Unmarshal(data, a); err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Join(dir, artifactFile), err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, interfaceFile))
+	if err != nil {
+		return nil, err
+	}
+	if a.ifc, err = iface.Decode(bytes.NewReader(raw)); err != nil {
+		return nil, err
+	}
+	a.fp, err = iface.Fingerprint(a.ifc)
+	return a, err
+}
+
+// closure reads the artifacts of deps and of everything they import, sorted by
+// module.
+func closure(deps []string) ([]*artifact, error) {
+	seen := map[string]*artifact{}
+	todo := slices.Clone(deps)
+	for len(todo) > 0 {
+		dir := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if seen[dir] != nil {
+			continue
+		}
+		a, err := readArtifact(dir)
+		if err != nil {
+			return nil, err
+		}
+		seen[dir] = a
+		todo = append(todo, a.Deps...)
+	}
+	out := make([]*artifact, 0, len(seen))
+	for _, a := range seen {
+		out = append(out, a)
+	}
+	slices.SortFunc(out, func(a, b *artifact) int { return strings.Compare(a.Module, b.Module) })
+	for i := 1; i < len(out); i++ {
+		if out[i].Module == out[i-1].Module {
+			return nil, fmt.Errorf("two builds of module %s: %s and %s", out[i].Module, out[i-1].dir, out[i].dir)
+		}
+	}
+	return out, nil
+}
+
+// compiled is a module after the phases it shares with kelp build.
+type compiled struct {
+	s     *session
+	u     *unit
+	ds    []diag.Diagnostic
+	goSrc []byte
+}
+
+func (c *compiled) fail() error {
+	return &moduleFailed{diags: c.ds, internal: c.s.internal.Load(), source: func(file string) []byte {
+		if file == c.u.file {
+			return c.u.src
+		}
+		return nil
+	}}
+}
+
+// front parses, checks and emits src against the interfaces of deps, with the
+// phases of a session whose other modules are all known already.
+func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs string, entry bool) (*compiled, error) {
+	s, err := newSession(b.ctx, b.opt, modeCheck)
+	if err != nil {
+		return nil, err
+	}
+	s.compiler, s.noCache = Version, true
+	s.proj = &project{root: projectDir, lib: s.libFS()}
+	if projectDir != "" {
+		if s.proj.goMod, err = os.ReadFile(filepath.Join(projectDir, "go.mod")); err != nil {
+			return nil, err
+		}
+	}
+	s.emitOpt = emit.Options{GenImportPath: moduleGen, ProjectFromGen: "../.."}
+	if goPkgs != "" {
+		s.goEnv = b.moduleGoEnv(goPkgs)
+		s.goImportCache = filepath.Join(goPkgs, goImportDir)
+		// The checker looks at the Go packages of the program together, and the
+		// go-packages step has checked the facts about them.
+		paths, err := os.ReadFile(filepath.Join(goPkgs, goPathsFile))
+		if err != nil {
+			return nil, err
+		}
+		s.goPaths = strings.Fields(string(paths))
+		s.goKey, s.noCache = "checked", false
+		s.cache = &cacheIndex{Facts: s.goKey}
+	}
+	if entry {
+		s.mainModule = src.module
+	}
+	m := &module{source: src, root: true}
+	m.imports, m.importDiags = s.parseImports(src)
+	s.g = &graph{mods: map[string]*module{src.module: m}, closure: map[string][]string{}}
+	s.units = map[string]*unit{}
+	for _, d := range deps {
+		done := make(chan struct{})
+		close(done)
+		s.g.mods[d.Module] = &module{source: &source{module: d.Module, std: isStdModule(d.Module)}}
+		s.g.order = append(s.g.order, d.Module)
+		s.g.closure[src.module] = append(s.g.closure[src.module], d.Module)
+		s.units[d.Module] = &unit{module: s.g.mods[d.Module], done: done, hit: true, rec: &cacheRecord{},
+			ifaceOK: true, ifc: d.ifc, fingerprint: d.fp}
+	}
+	s.g.order = append(s.g.order, src.module)
+	known := func(name string) bool { return s.units[name] != nil }
+	need := func(im *syntax.Import) {
+		if known(im.Path) {
+			m.deps = append(m.deps, im.Path)
+		} else {
+			s.diags.Add(notFound(im))
+		}
+	}
+	if src.module != types.PreludeModule {
+		m.deps = append(m.deps, types.PreludeModule)
+	}
+	for i := range m.imports {
+		switch im := &m.imports[i]; im.Kind {
+		case syntax.ImportGo:
+			m.goPaths = append(m.goPaths, im.Path)
+		case syntax.ImportJS:
+		default:
+			need(im)
+		}
+	}
+	slices.Sort(m.deps)
+	m.deps = slices.Compact(m.deps)
+	slices.Sort(m.goPaths)
+	m.goPaths = slices.Compact(m.goPaths)
+
+	u := &unit{module: m, srcHash: hashBytes(src.src), done: make(chan struct{}), definiteMiss: true}
+	s.units[src.module] = u
+	c := &compiled{s: s, u: u}
+	s.checkWrapperDeps()
+	if s.diags.HasErrors() {
+		c.ds = s.finish()
+		return c, c.fail()
+	}
+	s.parse(u)
+	if len(m.goPaths) > 0 {
+		s.goImportPhase()
+	}
+	s.interfaceOf(u)
+	if entry {
+		s.checkMainExported()
+	}
+	s.checkPhase()
+	s.emitPhase()
+	c.ds = s.finish()
+	if diag.HasErrors(c.ds) || !u.emitted {
+		return c, c.fail()
+	}
+	want := core.PackageDir(src.module) + "/" + goFileName
+	for _, f := range s.genFiles {
+		if f.Path == want {
+			c.goSrc = f.Content
+		}
+	}
+	if c.goSrc == nil {
+		return c, fmt.Errorf("the emitter wrote no %s", want)
+	}
+	return c, nil
+}
+
+func (b *moduleBuild) apiStep() error {
+	src := &source{module: b.module, file: core.PackageDir(b.module) + ".kelp"}
+	if isShipped(b.module) {
+		s := &session{opt: b.opt}
+		shipped, found, err := (&project{std: s.stdFS(), lib: s.libFS()}).resolve(b.module)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("the compiler ships no module %s", b.module)
+		}
+		src = shipped
+	} else {
+		var err error
+		if src.src, err = os.ReadFile(b.source); err != nil {
+			return err
+		}
+	}
+	deps, err := closure(b.deps)
+	if err != nil {
+		return err
+	}
+	c, err := b.front(src, deps, b.project, b.goPackages, false)
+	if err != nil {
+		var f *moduleFailed
+		if errors.As(err, &f) && !isShipped(b.module) {
+			for i := range f.diags {
+				f.diags[i] = f.diags[i].WithNote("found in the module's declarations, compiled without the bodies of its functions; the line may differ from the file's, and \"kelp check\" gives the exact one; if it finds nothing wrong, run \"kelp fmt\", since the bodies are found by the canonical layout")
+			}
+		}
+		return err
+	}
+	goSrc, err := splitAPI(c.goSrc, core.PackagePath(moduleGen, b.module), reducedNames(c.u.ast))
+	if err != nil {
+		return fmt.Errorf("internal error: the api package of %s: %w", b.module, err)
+	}
+	ifc, err := iface.Marshal(c.u.ifc)
+	if err != nil {
+		return err
+	}
+	a := &artifact{Archive: filepath.Join(b.archive, archiveName), Module: b.module, Deps: b.deps, Runtime: b.runtime, GoPackages: b.goPackages, Project: b.project}
+	if a.Deps == nil {
+		a.Deps = []string{}
+	}
+	meta, err := json.MarshalIndent(a, "", "  ")
+	if err != nil {
+		return err
+	}
+	for name, data := range map[string][]byte{artifactFile: meta, interfaceFile: ifc, reducedFile: src.src} {
+		if err := os.WriteFile(filepath.Join(b.out, name), data, 0o644); err != nil {
+			return err
+		}
+	}
+	cfg, err := b.importcfg(append(deps, a))
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(b.archive, 0o755); err != nil {
+		return err
+	}
+	return b.compileGo(core.PackagePath(moduleGen, b.module), core.PackageDir(b.module)+"/"+goFileName, goSrc, cfg, a.Archive)
+}
+
+func (b *moduleBuild) implStep() error {
+	a, err := readArtifact(b.api)
+	if err != nil {
+		return err
+	}
+	src := &source{module: a.Module, file: core.PackageDir(a.Module) + ".kelp"}
+	if src.src, err = os.ReadFile(b.source); err != nil {
+		return err
+	}
+	deps, err := closure(a.Deps)
+	if err != nil {
+		return err
+	}
+	c, err := b.front(src, deps, a.Project, a.GoPackages, b.entry)
+	if err != nil {
+		return err
+	}
+	reduced, err := os.ReadFile(filepath.Join(b.api, reducedFile))
+	if err != nil {
+		return err
+	}
+	red, _ := syntax.Parse(src.file, reduced)
+	if red == nil || !reductionOf(red, c.u.ast) || c.u.fingerprint != a.fp {
+		return &moduleFailed{source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
+			diag.Errorf(CodeReduced, diag.Span{File: src.file}, "the declarations read from %s at evaluation time are not those of the file", src.file).
+				WithNote("the Nix library finds declarations by the canonical layout; run \"kelp fmt\" on the file")}}
+	}
+	names := reducedNames(red)
+	pkg := core.PackagePath(moduleGen, a.Module)
+	apiGo, err := os.ReadFile(filepath.Join(b.api, goFileName))
+	if err != nil {
+		return err
+	}
+	goSrc, err := splitImpl(c.goSrc, apiGo, pkg, names)
+	if err != nil {
+		return fmt.Errorf("internal error: the implementation of %s: %w", a.Module, err)
+	}
+	cfg, err := b.importcfg(append(deps, a))
+	if err != nil {
+		return err
+	}
+	meta, err := json.MarshalIndent(&implFile{Module: a.Module, Tests: append([]testInfo{}, c.u.tests...)}, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(b.out, implName), meta, 0o644); err != nil {
+		return err
+	}
+	return b.compileGo(implPath(a.Module), core.PackageDir(a.Module)+"/"+goFileName, goSrc, cfg, filepath.Join(b.out, archiveName))
+}
+
+const implName = "impl.json"
+
+// implFile describes the output of the impl step. It must name no other
+// output, for the reason given at artifact.
+type implFile struct {
+	Module string     `json:"module"`
+	Tests  []testInfo `json:"tests"`
+}
+
+func implPath(module string) string { return core.PackagePath(moduleGen, module) + "/impl" }
+
+// ---------------------------------------------------------------------------
+// The reduced source
+
+// absentBody is what nix/reduce.nix writes in place of a function's body or a
+// constant's value: an expression of any type.
+const absentBody = "f() {\n  Prelude.unreachable(\"\")\n}\n"
+
+var absent = sync.OnceValue(func() reflect.Value {
+	m, _ := syntax.Parse("", []byte(absentBody))
+	return reflect.ValueOf(m.Decls[0].(*syntax.FuncDecl).Body.Result)
+})
+
+func isAbsent(e syntax.Expr) bool { return e != nil && sameTree(reflect.ValueOf(e), absent()) }
+
+func absentBlock(b *syntax.Block) bool { return b != nil && len(b.Stmts) == 0 && isAbsent(b.Result) }
+
+// reducedNames lists the Go names of the functions and constants of m that
+// have no body.
+func reducedNames(m *syntax.Module) []string {
+	var out []string
+	for _, d := range m.Decls {
+		switch d := d.(type) {
+		case *syntax.FuncDecl:
+			if absentBlock(d.Body) {
+				out = append(out, core.ValueIdent(d.Name.Text))
+			}
+		case *syntax.ConstDecl:
+			if isAbsent(d.Value) {
+				out = append(out, core.ValueIdent(d.Name.Text))
+			}
+		}
+	}
+	return out
+}
+
+// reductionOf reports whether red is full without some of its bodies, all of
+// functions that are not generic: those are compiled into importers.
+func reductionOf(red, full *syntax.Module) bool {
+	if len(red.Decls) != len(full.Decls) || !sameTree(reflect.ValueOf(red.Imports), reflect.ValueOf(full.Imports)) {
+		return false
+	}
+	for i, r := range red.Decls {
+		f := full.Decls[i]
+		if sameTree(reflect.ValueOf(&r).Elem(), reflect.ValueOf(&f).Elem()) {
+			continue
+		}
+		switch r := r.(type) {
+		case *syntax.FuncDecl:
+			f, ok := f.(*syntax.FuncDecl)
+			if !ok || f.Body == nil || !absentBlock(r.Body) || genericDecl(f.Result, f.Reqs, f.Params) {
+				return false
+			}
+			f2 := *f
+			f2.Body = r.Body
+			if !sameTree(reflect.ValueOf(r), reflect.ValueOf(&f2)) {
+				return false
+			}
+		case *syntax.ConstDecl:
+			f, ok := f.(*syntax.ConstDecl)
+			if !ok || f.Value == nil || !isAbsent(r.Value) || genericDecl(f.Type, nil, nil) {
+				return false
+			}
+			f2 := *f
+			f2.Value = r.Value
+			if !sameTree(reflect.ValueOf(r), reflect.ValueOf(&f2)) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func genericDecl(result syntax.Type, reqs *syntax.Requirements, params []*syntax.Param) bool {
+	return mentionsTypeVar(reflect.ValueOf(&result).Elem()) || mentionsTypeVar(reflect.ValueOf(reqs)) || mentionsTypeVar(reflect.ValueOf(params))
+}
+
+func mentionsTypeVar(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if v.IsNil() {
+			return false
+		}
+		if _, ok := v.Interface().(*syntax.TypeVar); ok {
+			return true
+		}
+		return mentionsTypeVar(v.Elem())
+	case reflect.Slice:
+		for i := range v.Len() {
+			if mentionsTypeVar(v.Index(i)) {
+				return true
+			}
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if mentionsTypeVar(v.Field(i)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var spanType = reflect.TypeFor[diag.Span]()
+
+// sameTree compares two syntax trees without positions and documentation.
+func sameTree(a, b reflect.Value) bool {
+	if a.IsValid() != b.IsValid() {
+		return false
+	}
+	if !a.IsValid() {
+		return true
+	}
+	if a.Type() != b.Type() {
+		return false
+	}
+	switch a.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if a.IsNil() || b.IsNil() {
+			return a.IsNil() == b.IsNil()
+		}
+		return sameTree(a.Elem(), b.Elem())
+	case reflect.Slice:
+		if a.Len() != b.Len() {
+			return false
+		}
+		for i := range a.Len() {
+			if !sameTree(a.Index(i), b.Index(i)) {
+				return false
+			}
+		}
+		return true
+	case reflect.Struct:
+		for i := range a.NumField() {
+			f := a.Type().Field(i)
+			if f.Type == spanType || f.Name == "Doc" {
+				continue
+			}
+			if !sameTree(a.Field(i), b.Field(i)) {
+				return false
+			}
+		}
+		return true
+	default:
+		return a.Equal(b)
+	}
+}

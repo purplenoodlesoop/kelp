@@ -1,0 +1,1 @@
+{"project": "examples/todo", "command": "run", "args": ["Main.kelp", "help"], "want": {"exit": 0, "diagnostics": []}}

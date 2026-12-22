@@ -6,6 +6,7 @@ package harness
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	LArrays "example.org/t/_kelp/gen/Arrays"
 	LEffects "example.org/t/_kelp/gen/Effects"
 	rt "example.org/t/_kelp/gen/rt"
+	LJson "example.org/t/_kelp/gen/JsonUsers"
 	LMaps "example.org/t/_kelp/gen/Maps"
 	LList "example.org/t/_kelp/gen/List"
 	LPipeline "example.org/t/_kelp/gen/Pipeline"
@@ -557,6 +559,64 @@ func BenchmarkSortedMap(b *testing.B) {
 				sum += x
 			}
 			sinkI64 = sum
+		}
+	})
+}
+
+type goItem struct {
+	Name     string  `json:"name"`
+	Quantity int64   `json:"quantity"`
+	Price    float64 `json:"price"`
+}
+
+type goUser struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Email *string  `json:"email"`
+	Items []goItem `json:"items"`
+}
+
+var usersText = func() string {
+	users := make([]goUser, 1000)
+	for i := range users {
+		email := fmt.Sprintf("user%d@example.org", i)
+		users[i] = goUser{ID: fmt.Sprint(i), Name: "Some \"Name\"", Items: []goItem{{"apple", 3, 1.25}, {"pear", 1, 0.5}}}
+		if i%2 == 0 {
+			users[i].Email = &email
+		}
+	}
+	b, _ := json.Marshal(users)
+	return string(b)
+}()
+
+func BenchmarkJson(b *testing.B) {
+	users := LJson.V_decode(usersText)
+	var goUsers []goUser
+	_ = json.Unmarshal([]byte(usersText), &goUsers)
+	if len(users) != 1000 || len(goUsers) != 1000 {
+		b.Fatal("not decoded")
+	}
+	b.Run("decode/emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkA = LJson.V_decode(usersText)
+		}
+	})
+	b.Run("decode/go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			var out []goUser
+			_ = json.Unmarshal([]byte(usersText), &out)
+			sinkA = out
+		}
+	})
+	b.Run("encode/emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkS = LJson.V_encode(users)
+		}
+	})
+	b.Run("encode/go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			out, _ := json.Marshal(goUsers)
+			sinkA = out
 		}
 	})
 }

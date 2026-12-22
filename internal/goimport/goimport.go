@@ -31,6 +31,9 @@ type Config struct {
 	// packages. Empty means $KELP_GOIMPORT_CACHE, else
 	// <user cache dir>/kelp/goimport; "off" disables the cache.
 	CacheDir string
+	// CacheCgo also caches packages that use cgo. Their types can depend on
+	// C headers, so the caller must know that those do not change.
+	CacheCgo bool
 	// CacheMax is the size in bytes the on-disk cache may grow to before the
 	// least recently used entries are removed; 0 means 256 MiB.
 	CacheMax int64
@@ -162,13 +165,22 @@ func Exact(t types.GoType) types.GoType {
 }
 
 // ValuePlan returns the plan by which a Go value of type t, found by a type
-// test, becomes a Kelp value.
-func ValuePlan(t types.GoType) (*types.GoValue, error) {
-	v, err := zeroPlanner.value(t, fromGo, false)
-	if err != nil {
-		return nil, err
+// test for the Kelp type want, becomes a value of that type. A test for Int
+// finds a Go int as well as an int64, and one for UInt64 a uint: Kelp makes no
+// difference between them in parameters and results either.
+func ValuePlan(t types.GoType, want types.Type) *types.GoValue {
+	v := &types.GoValue{Go: t, Kelp: want}
+	v.NilCheck = nilable(&t)
+	switch {
+	case t.Kind != types.GoBasicType:
+	case t.Rune:
+		v.Conv = types.ConvCharFromGo
+	case t.Basic == "int64":
+		v.Conv = types.ConvIntFromGo
+	case t.Basic == "uint64":
+		v.Conv = types.ConvUIntFromGo
 	}
-	return &v, nil
+	return v
 }
 
 // Error is an importer error with a stable diagnostic code.
