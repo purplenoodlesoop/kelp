@@ -4,6 +4,11 @@ name: measure
 # machine that does nothing else:  gh workflow run measure.yml --ref <branch>
 on:
   workflow_dispatch:
+    inputs:
+      modules:
+        description: How many modules the codebase has
+        type: number
+        default: 2000
 
 permissions:
   contents: read
@@ -20,4 +25,4 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
-      - run: nix run .#measure-modules -- 2000
+      - run: nix run .#measure-modules -- ${{ inputs.modules }}
