@@ -154,7 +154,7 @@ arrayZipChunkRangeAndRepeat[Test]() {
 
 // Class laws.
 
-// `Ordering` has no `Eq` until derivation, so the laws compare these numbers.
+// The laws compare these numbers.
 Int sign(Ordering order) {
   match order {
     Less -> -1,
