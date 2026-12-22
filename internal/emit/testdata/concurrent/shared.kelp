@@ -1,0 +1,155 @@
+// A State that several goroutines reach, in every way there is to reach one:
+// no update may be lost, in a release build either.
+
+import Std.Array
+import Std.Chan
+import Std.Go
+import Std.Task
+import go "example.org/t/help" as Help
+import go "io" as Io
+
+effect Counter {
+  Int next()
+}
+
+effect Desk {
+  Int ticket()
+}
+
+Int tasks = 64
+
+Int each = 5000
+
+// Runs the action on 64 tasks, 5,000 times on each.
+often[Async, r](fn[r]() action) {
+  _ = Task.all(Array.range(0, tasks), tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> action()))
+  ()
+}
+
+Int all = tasks * each
+
+direct[Async, Test]() {
+  (_, n) = runState(0, () -> often(() -> State.update((n) -> n + 1)))
+  Test.assertEqual(all, n)
+}
+
+throughAnArm[Async, Test]() {
+  (_, n) = runState(0, () -> match often(() -> {
+    _ = Counter.next()
+    ()
+  }) {
+    Counter.next() -> State.modify((n) -> (n, n + 1))
+  })
+  Test.assertEqual(all, n)
+}
+
+// The arm of one effect performs another, whose arm has the State.
+throughTwoEffects[Async, Test]() {
+  (_, n) = runState(0, () -> match (match often(() -> {
+    _ = Desk.ticket()
+    ()
+  }) {
+    Desk.ticket() -> Counter.next() + Counter.next()
+  }) {
+    Counter.next() -> State.modify((n) -> (n, n + 1))
+  })
+  Test.assertEqual(2 * all, n)
+}
+
+// The State is between the two handlers.
+stateBetween[Async, Test]() {
+  ((_, inner), outer) = runState(0, () -> match runState("", () -> match often(() -> {
+    _ = Desk.ticket()
+    ()
+  }) {
+    Desk.ticket() -> {
+      State.update((String s) -> if s == "" { "seen" } else { s })
+      Counter.next()
+    }
+  }) {
+    Counter.next() -> State.modify((Int n) -> (n, n + 1))
+  })
+  Test.assertEqual("seen", inner)
+  Test.assertEqual(all, outer)
+}
+
+// Two arms use one State, and a function that is given to one of them.
+effect Bank {
+  pay(Int amount),
+  change(Int fn(Int) by)
+}
+
+severalOperations[Async, Test]() {
+  (_, n) = runState(0, () -> match often(() -> {
+    Bank.pay(2)
+    Bank.change((n) -> n - 1)
+  }) {
+    Bank.pay(amount) -> State.update((n) -> n + amount),
+    Bank.change(by) -> State.update(by)
+  })
+  Test.assertEqual(all, n)
+}
+
+goCallback[Go, Async, Test]() {
+  (_, n) = runState(0, () -> Help.Each(tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> State.update((n) -> n + 1))))
+  Test.assertEqual(all, n)
+}
+
+goCallbackThroughAnArm[Go, Async, Test]() {
+  (_, n) = runState(0, () -> match Help.Each(tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> {
+    _ = Counter.next()
+    ()
+  })) {
+    Counter.next() -> State.modify((n) -> (n, n + 1))
+  })
+  Test.assertEqual(all, n)
+}
+
+// A Go interface made here, which Go code uses from many goroutines.
+goInterface[Go, Async, Test]() {
+  (_, n) = runState(0, () -> match {
+    writer = Io.Writer(Write = (bytes) -> {
+      _ = Counter.next()
+      Go.bytesLength(bytes)
+    })
+    Help.Each(tasks, (_) -> Foldable.forEach(Array.range(0, each), (_) -> {
+      _ = try(() -> writer.Write(Go.stringToBytes("x")))
+      ()
+    }))
+  } {
+    Counter.next() -> State.modify((n) -> (n, n + 1))
+  })
+  Test.assertEqual(all, n)
+}
+
+// The State belongs to one task, and its arm runs on others.
+stateInATask[Async, Test]() {
+  counts = Task.all([1, 2], 2, (_) -> {
+    (_, n) = runState(0, () -> match often(() -> {
+      _ = Counter.next()
+      ()
+    }) {
+      Counter.next() -> State.modify((n) -> (n, n + 1))
+    })
+    n
+  })
+  Test.assertEqual([all, all], counts)
+}
+
+// A State of more than one word is never seen half written.
+wholeValues[Async, Test]() {
+  (_, (left, right)) = runState((0, 0), () -> match often(() -> {
+    _ = Counter.next()
+    ()
+  }) {
+    Counter.next() -> {
+      (a, b) = State.get()
+      Test.assertEqual(a, b)
+      State.modify(((Int, Int) both) -> {
+        (c, d) = both
+        (c, (c + 1, d + 1))
+      })
+    }
+  })
+  Test.assertEqual((all, all), (left, right))
+}
