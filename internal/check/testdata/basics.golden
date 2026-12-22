@@ -62,7 +62,7 @@
     (call (global Main.double) (call (global Main.add) n#16 (lit Int 1))))
   (def Main.pipeToVariant : Option<Int> fn(Int) exported
     (n#17)
-    (con Std.Prelude.Option Some #0 <Int> n#17))
+    (con Std.Prelude.Option Some #1 <Int> n#17))
   (def Main.swap : (b, a) fn((a, b)) exported
     (pair#18)
     (block (let (tuple x#19 y#20) pair#18) (tuple y#20 x#19)))

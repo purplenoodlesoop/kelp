@@ -200,7 +200,7 @@ const (
 	// Email(String)" or "type Stop": a new type with one variant, which has
 	// the type's name.
 	TypeProduct TypeDeclKind = iota
-	// TypeVariants is "type Option<a> = Some(a) | None": a new type with two
+	// TypeVariants is "type Option<a> = None | Some(a)": a new type with two
 	// or more variants.
 	TypeVariants
 	// TypeAlias is "type UserId = String".
