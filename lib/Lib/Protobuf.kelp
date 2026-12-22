@@ -437,13 +437,14 @@ instance Value<Option<a>>[Value<a>] {
     }
   },
   fromFields(fields, format, depth) {
-    a missing = Value.missing()
     if format.number == 0 {
       Value.fromChoice(fields, depth)
-    } else if Array.isEmpty(_ofField(fields, format.number, Value.toWire(missing, format.value))) {
-      None
     } else {
-      Some(Value.fromFields(fields, format, depth))
+      a missing = Value.missing()
+      match _ofField(fields, format.number, Value.toWire(missing, format.value)) {
+        [] -> None,
+        else -> Some(Value.fromFields(fields, format, depth))
+      }
     }
   }
 }
