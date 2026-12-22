@@ -142,16 +142,53 @@ func (e *emitter) known(d *core.DictKnown) string {
 	return e.hoist(code, func(name string) string { return "var " + name + " = " + code })
 }
 
-// constant reports whether x is built from constructors alone.
-func constant(x core.Expr) bool {
-	c, ok := x.(*core.Construct)
-	if !ok {
-		return false
+// caseView compiles the view of one variant. The Go type of a Case says
+// nothing of its parts (viewParts), so the ones around it are made in a loop.
+func (f *tfn) caseView(b *block, x *core.CaseView) gexpr {
+	e := f.e
+	vt := e.gv(f.view(x))
+	ct := e.qual(types.PreludeModule) + core.DataIdent(types.ViewCase.Name) + "[struct{}]"
+	other := e.hoist("other "+ct, func(name string) string {
+		return "// " + name + " puts n variants before a case.\nfunc " + name + "(c " + ct + ", n int) " + ct +
+			" {\nfor range n {\nc = " + ct + "{Tag: 1, OtherCase_0: c}\n}\nreturn c\n}"
+	})
+	fields := f.expr(b, x.Fields)
+	code := vt + "{F_cases: " + other + "(" + ct + "{IsCase_0: " + fields.code + "}, " + itoa(x.Index) + ")}"
+	if c, ok := x.Fields.(*core.Construct); ok && len(c.Args) == 0 {
+		// A variant without fields has one view.
+		return pure(e.hoist(code, func(name string) string { return "var " + name + " = " + code }))
 	}
-	for _, a := range c.Args {
-		if !constant(a) {
-			return false
+	return impure(code)
+}
+
+// caseSwitch compiles the way back.
+func (f *tfn) caseSwitch(b *block, x *core.CaseSwitch, k cont) {
+	e := f.e
+	view := f.expr(b, x.View)
+	if len(x.Arms) == 0 {
+		b.add("_ = "+view.code, "panic(\"unreachable\")")
+		return
+	}
+	ct := e.qual(types.PreludeModule) + core.DataIdent(types.ViewCase.Name) + "[struct{}]"
+	c, n := e.temp(), e.temp()
+	unbox := func(t, code string) string { return e.rt("Unbox") + "[" + t + "](" + code + ")" }
+	b.add(c+", "+n+" := "+unbox(ct, view.code+".F_cases")+", 0",
+		"for "+c+".Tag == 1 {\n"+c+" = "+unbox(ct, c+".OtherCase_0")+"\n"+n+"++\n}")
+	code := "switch " + n + " {\n"
+	for i, a := range x.Arms {
+		ab := &block{}
+		if e.used[a.Var] {
+			ab.add(e.local(a.Var) + " := " + unbox(e.gt(f.env, a.Var.Type), c+".IsCase_0"))
+		}
+		f.tail(ab, a.Body, k)
+		if i == len(x.Arms)-1 {
+			code += "default:\n" + ab.String() + "\n"
+		} else {
+			code += "case " + itoa(i) + ":\n" + ab.String() + "\n"
 		}
 	}
-	return true
+	b.add(code + "}")
+	if k.kind == kRet {
+		b.add("panic(\"unreachable\")")
+	}
 }

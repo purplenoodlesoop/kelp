@@ -279,6 +279,14 @@ func (f *foreign) expr(e core.Expr) {
 		f.con(e.Data)
 		f.types(e.TypeArgs)
 		f.exprs(e.Args)
+	case *core.CaseView:
+		f.expr(e.Fields)
+	case *core.CaseSwitch:
+		f.expr(e.View)
+		for _, a := range e.Arms {
+			f.typ(a.Var.Type)
+			f.expr(a.Body)
+		}
 	case *core.Lambda:
 		f.vars(e.Params)
 		f.expr(e.Body)

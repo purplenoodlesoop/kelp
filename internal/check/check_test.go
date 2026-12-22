@@ -513,6 +513,14 @@ func (w *metaWalker) expr(e core.Expr) {
 		w.expr(e.Recv)
 	case *core.Construct:
 		w.exprs(e.Args)
+	case *core.CaseView:
+		w.expr(e.Fields)
+	case *core.CaseSwitch:
+		w.expr(e.View)
+		for _, a := range e.Arms {
+			w.bad("case", a.Var.Type)
+			w.expr(a.Body)
+		}
 	case *core.Lambda:
 		for _, p := range e.Params {
 			w.bad("lambda param", p.Type)

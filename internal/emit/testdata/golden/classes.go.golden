@@ -236,7 +236,9 @@ func V_higherKinded(TH_0 *rt.H_Test) struct{} {
 	_ = TH_0.O_assertEqual(any(int64(42)), any(V_unbox[int64](B_Box[any, int64](rt.Unbox[A_Box[any]](V_increment(I_Std_Prelude_0Functor_0Main_0Box, any(B_Box[int64, any](A_Box[int64]{F_0: int64(41)}, func(T_19 int64) any { return any(T_19) }, func(T_20 any) int64 { return rt.Unbox[int64](T_20) })))), func(T_22 any) int64 { return rt.Unbox[int64](T_22) }, func(T_21 int64) any { return any(T_21) }))), rt.Sp("Main.kelp", 2301, 109, 3, 2348, 109, 50))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[int64]{Tag: 1}), any(LStd_Prelude.B_Option[any, int64](rt.Unbox[LStd_Prelude.A_Option[any]](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 1}, func(T_23 int64) any { return any(T_23) }, func(T_24 any) int64 { return rt.Unbox[int64](T_24) })))), func(T_26 any) int64 { return rt.Unbox[int64](T_26) }, func(T_25 int64) any { return any(T_25) })), rt.Sp("Main.kelp", 2351, 110, 3, 2390, 110, 42))
 	_ = TH_0.O_assertEqual(any([]string{"#1", "#2"}), any(rt.MapSlice(rt.Unbox[[]any](V_labels(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1), int64(2)}, func(T_27 int64) any { return any(T_27) })))), func(T_30 any) string { return rt.Unbox[string](T_30) })), rt.Sp("Main.kelp", 2393, 111, 3, 2439, 111, 49))
-	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, int64]{Tag: 1, Ok_0: int64(8)}), any(LStd_Prelude.B_Result[struct{}, any, struct{}, int64](rt.Unbox[LStd_Prelude.A_Result[struct{}, any]](V_increment(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result[struct{}](), any(LStd_Prelude.B_Result[struct{}, int64, struct{}, any](LStd_Prelude.A_Result[struct{}, int64]{Tag: 1, Ok_0: int64(7)}, func(T_33 struct{}) struct{} { return T_33 }, func(T_33 struct{}) struct{} { return T_33 }, func(T_31 int64) any { return any(T_31) }, func(T_32 any) int64 { return rt.Unbox[int64](T_32) })))), func(T_36 struct{}) struct{} { return T_36 }, func(T_36 struct{}) struct{} { return T_36 }, func(T_35 any) int64 { return rt.Unbox[int64](T_35) }, func(T_34 int64) any { return any(T_34) })), rt.Sp("Main.kelp", 2442, 112, 3, 2483, 112, 44))
+	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, int64]{Tag: 1, Ok_0: int64(8)}), any(LStd_Prelude.B_Result[struct{}, any, struct{}, int64](rt.Unbox[LStd_Prelude.A_Result[struct{}, any]](V_increment(T_34.Get(func() *LStd_Prelude.D_Functor {
+		return LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result[struct{}]()
+	}), any(LStd_Prelude.B_Result[struct{}, int64, struct{}, any](LStd_Prelude.A_Result[struct{}, int64]{Tag: 1, Ok_0: int64(7)}, func(T_33 struct{}) struct{} { return T_33 }, func(T_33 struct{}) struct{} { return T_33 }, func(T_31 int64) any { return any(T_31) }, func(T_32 any) int64 { return rt.Unbox[int64](T_32) })))), func(T_37 struct{}) struct{} { return T_37 }, func(T_37 struct{}) struct{} { return T_37 }, func(T_36 any) int64 { return rt.Unbox[int64](T_36) }, func(T_35 int64) any { return any(T_35) })), rt.Sp("Main.kelp", 2442, 112, 3, 2483, 112, 44))
 }
 
 func V_monads(TH_0 *rt.H_Test) struct{} {
@@ -249,19 +251,19 @@ func V_monads(TH_0 *rt.H_Test) struct{} {
 	}{int64(1), "a"}}), any(LStd_Prelude.B_Option[any, struct {
 		F0 int64
 		F1 string
-	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_38 int64) any { return any(T_38) }, func(T_39 any) int64 { return rt.Unbox[int64](T_39) })), any(LStd_Prelude.B_Option[string, any](LStd_Prelude.A_Option[string]{Tag: 0, Some_0: "a"}, func(T_40 string) any { return any(T_40) }, func(T_41 any) string { return rt.Unbox[string](T_41) })))), func(T_43 any) struct {
+	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_39 int64) any { return any(T_39) }, func(T_40 any) int64 { return rt.Unbox[int64](T_40) })), any(LStd_Prelude.B_Option[string, any](LStd_Prelude.A_Option[string]{Tag: 0, Some_0: "a"}, func(T_41 string) any { return any(T_41) }, func(T_42 any) string { return rt.Unbox[string](T_42) })))), func(T_44 any) struct {
 		F0 int64
 		F1 string
 	} {
 		return rt.Unbox[struct {
 			F0 int64
 			F1 string
-		}](T_43)
-	}, func(T_42 struct {
+		}](T_44)
+	}, func(T_43 struct {
 		F0 int64
 		F1 string
 	}) any {
-		return any(T_42)
+		return any(T_43)
 	})), rt.Sp("Main.kelp", 2506, 116, 3, 2566, 116, 63))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Option[struct {
 		F0 int64
@@ -269,19 +271,19 @@ func V_monads(TH_0 *rt.H_Test) struct{} {
 	}]{Tag: 1}), any(LStd_Prelude.B_Option[any, struct {
 		F0 int64
 		F1 string
-	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_44 int64) any { return any(T_44) }, func(T_45 any) int64 { return rt.Unbox[int64](T_45) })), any(LStd_Prelude.B_Option[string, any](V_getNothing(), func(T_46 string) any { return any(T_46) }, func(T_47 any) string { return rt.Unbox[string](T_47) })))), func(T_49 any) struct {
+	}](rt.Unbox[LStd_Prelude.A_Option[any]](V_pairUp[int64, string](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Option, any(LStd_Prelude.B_Option[int64, any](LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, func(T_45 int64) any { return any(T_45) }, func(T_46 any) int64 { return rt.Unbox[int64](T_46) })), any(LStd_Prelude.B_Option[string, any](V_getNothing(), func(T_47 string) any { return any(T_47) }, func(T_48 any) string { return rt.Unbox[string](T_48) })))), func(T_50 any) struct {
 		F0 int64
 		F1 string
 	} {
 		return rt.Unbox[struct {
 			F0 int64
 			F1 string
-		}](T_49)
-	}, func(T_48 struct {
+		}](T_50)
+	}, func(T_49 struct {
 		F0 int64
 		F1 string
 	}) any {
-		return any(T_48)
+		return any(T_49)
 	})), rt.Sp("Main.kelp", 2569, 117, 3, 2622, 117, 56))
 	return TH_0.O_assertEqual(any([]struct {
 		F0 int64
@@ -298,14 +300,14 @@ func V_monads(TH_0 *rt.H_Test) struct{} {
 	}{int64(2), true}, struct {
 		F0 int64
 		F1 bool
-	}{int64(2), false}}), any(rt.MapSlice(rt.Unbox[[]any](V_pairUp[int64, bool](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1), int64(2)}, func(T_50 int64) any { return any(T_50) })), any(rt.MapSlice([]bool{true, false}, func(T_52 bool) any { return any(T_52) })))), func(T_55 any) struct {
+	}{int64(2), false}}), any(rt.MapSlice(rt.Unbox[[]any](V_pairUp[int64, bool](LStd_Prelude.I_Std_Prelude_0Monad_0Std_Prelude_0Array, any(rt.MapSlice([]int64{int64(1), int64(2)}, func(T_51 int64) any { return any(T_51) })), any(rt.MapSlice([]bool{true, false}, func(T_53 bool) any { return any(T_53) })))), func(T_56 any) struct {
 		F0 int64
 		F1 bool
 	} {
 		return rt.Unbox[struct {
 			F0 int64
 			F1 bool
-		}](T_55)
+		}](T_56)
 	})), rt.Sp("Main.kelp", 2625, 118, 3, 2720, 118, 98))
 }
 
@@ -320,7 +322,9 @@ func V_knownInstances(TH_0 *rt.H_Test) struct{} {
 	_ = TH_0.O_assertEqual(any([]int64{int64(2), int64(4), int64(6)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[int64, int64](nil, []int64{int64(1), int64(2), int64(3)}, func(ctx *rt.Ctx, x_33 int64) int64 {
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(x_33, int64(2))
 	})), rt.Sp("Main.kelp", 2857, 127, 3, 2922, 127, 68))
-	_ = TH_0.O_assertEqual(any("[Some(1), None]"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[LStd_Prelude.A_Option[int64]](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Option[int64](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int), []LStd_Prelude.A_Option[int64]{LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, LStd_Prelude.A_Option[int64]{Tag: 1}})), rt.Sp("Main.kelp", 2925, 128, 3, 2988, 128, 66))
+	_ = TH_0.O_assertEqual(any("[Some(1), None]"), any(LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Array_0show[LStd_Prelude.A_Option[int64]](T_58.Get(func() *LStd_Prelude.D_Show[LStd_Prelude.A_Option[int64]] {
+		return LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Option[int64](LStd_Prelude.I_Std_Prelude_0Show_0Std_Prelude_0Int)
+	}), []LStd_Prelude.A_Option[int64]{LStd_Prelude.A_Option[int64]{Tag: 0, Some_0: int64(1)}, LStd_Prelude.A_Option[int64]{Tag: 1}})), rt.Sp("Main.kelp", 2925, 128, 3, 2988, 128, 66))
 	return TH_0.O_assertEqual(any(LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Result_0map[struct{}, string, string](nil, LStd_Prelude.A_Result[struct{}, string]{Tag: 1, Ok_0: "x"}, func(ctx *rt.Ctx, s_34 string) string {
 		return s_34
 	})), rt.Sp("Main.kelp", 2991, 129, 3, 3048, 129, 60))
@@ -333,3 +337,7 @@ var T_tests = []rt.Test{
 	{Module: "Main", Name: "monads", Pure: true, Span: rt.Sp("Main.kelp", 2487, 115, 1, 2722, 119, 2), Fn: V_monads},
 	{Module: "Main", Name: "knownInstances", Pure: true, Span: rt.Sp("Main.kelp", 2764, 125, 1, 3050, 130, 2), Fn: V_knownInstances},
 }
+
+var T_34 rt.Lazy[*LStd_Prelude.D_Functor]
+
+var T_58 rt.Lazy[*LStd_Prelude.D_Show[LStd_Prelude.A_Option[int64]]]

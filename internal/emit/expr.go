@@ -187,6 +187,9 @@ func (f *tfn) tail(b *block, x core.Expr, k cont) {
 	case *core.Match:
 		f.match(b, x, k)
 		return
+	case *core.CaseSwitch:
+		f.caseSwitch(b, x, k)
+		return
 	case *core.Handle:
 		f.handle(b, x, k)
 		return
@@ -299,6 +302,8 @@ func (f *tfn) expr(b *block, x core.Expr) gexpr {
 		return f.goRead(b, x)
 	case *core.Construct:
 		return f.construct(b, x)
+	case *core.CaseView:
+		return f.caseView(b, x)
 	case *core.Lambda:
 		return pure(f.lambda(x, f.e.norm(f.view(x)), nil))
 	case *core.Block:
@@ -549,11 +554,6 @@ func (f *tfn) construct(b *block, c *core.Construct) gexpr {
 	code := name + "{" + strings.Join(fs, ", ") + "}"
 	if l.kind == layoutPtr {
 		code = "&" + code
-	}
-	if f.self != nil && viewParts[c.Data] != nil && constant(c) {
-		// The view of a variant without fields, whose Go type has no type
-		// parameters.
-		return pure(e.hoist(code, func(name string) string { return "var " + name + " = " + code }))
 	}
 	return gexpr{code: code, pure: allPure(vs)}
 }

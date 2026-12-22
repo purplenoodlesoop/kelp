@@ -223,28 +223,28 @@ func (c *checker) viewCon(q types.QName, args ...types.Type) types.Type {
 	return types.Apply(c.dataByQ[q].Con(), args...)
 }
 
-func (c *checker) fieldsView(p viewProduct) types.Type {
-	t := c.viewCon(types.ViewNoFields)
+// fieldViews are the types of the fields of a product from the j-th on.
+func (c *checker) fieldViews(p viewProduct) []types.Type {
+	out := make([]types.Type, len(p.fields)+1)
+	out[len(p.fields)] = c.viewCon(types.ViewNoFields)
 	for i := len(p.fields) - 1; i >= 0; i-- {
-		t = c.viewCon(types.ViewField, types.LabelCon(p.fields[i]), p.types[i], t)
+		out[i] = c.viewCon(types.ViewField, types.LabelCon(p.fields[i]), p.types[i], out[i+1])
 	}
-	return t
+	return out
 }
+
+func (c *checker) fieldsView(p viewProduct) types.Type { return c.fieldViews(p)[0] }
 
 func (c *checker) viewType(s *viewShape) types.Type {
 	if !s.variants {
 		return c.viewCon(types.ViewRecord, types.LabelCon(s.label), c.fieldsView(s.products[0]))
 	}
-	return c.viewCon(types.ViewVariants, types.LabelCon(s.label), c.casesView(s, 0))
-}
-
-// casesView is the type of the cases from the i-th on.
-func (c *checker) casesView(s *viewShape, i int) types.Type {
-	if i == len(s.products) {
-		return c.viewCon(types.ViewNoCases)
+	cases := c.viewCon(types.ViewNoCases)
+	for i := len(s.products) - 1; i >= 0; i-- {
+		p := s.products[i]
+		cases = c.viewCon(types.ViewCase, types.LabelCon(p.label), c.fieldsView(p), cases)
 	}
-	p := s.products[i]
-	return c.viewCon(types.ViewCase, types.LabelCon(p.label), c.fieldsView(p), c.casesView(s, i+1))
+	return c.viewCon(types.ViewVariants, types.LabelCon(s.label), cases)
 }
 
 // derive returns the derived instance of a class for the type t, which has
@@ -518,21 +518,23 @@ func (b *viewBuilder) make(i int, vs []*core.Var) core.Expr {
 	return b.build(b.s.typ, i, args...)
 }
 
-// fields builds the view of a product's fields from the j-th on.
-func (b *viewBuilder) fields(p viewProduct, vs []*core.Var, j int) core.Expr {
-	t := b.c.fieldsView(viewProduct{fields: p.fields[j:], types: p.types[j:]})
-	if j == len(vs) {
-		return b.build(t, 0)
+// fields builds the view of a product's fields.
+func (b *viewBuilder) fields(p viewProduct, vs []*core.Var) core.Expr {
+	ts := b.c.fieldViews(p)
+	out := b.build(ts[len(vs)], 0)
+	for j := len(vs) - 1; j >= 0; j-- {
+		out = b.build(ts[j], 0, b.local(vs[j]), out)
 	}
-	return b.build(t, 0, b.local(vs[j]), b.fields(p, vs, j+1))
+	return out
 }
 
-func (b *viewBuilder) fieldsPat(p viewProduct, ps []core.Pattern, j int) core.Pattern {
-	t := b.c.fieldsView(viewProduct{fields: p.fields[j:], types: p.types[j:]})
-	if j == len(ps) {
-		return b.match(t, 0)
+func (b *viewBuilder) fieldsPat(p viewProduct, ps []core.Pattern) core.Pattern {
+	ts := b.c.fieldViews(p)
+	out := b.match(ts[len(ps)], 0)
+	for j := len(ps) - 1; j >= 0; j-- {
+		out = b.match(ts[j], 0, ps[j], out)
 	}
-	return b.match(t, 0, ps[j], b.fieldsPat(p, ps, j+1))
+	return out
 }
 
 func (b *viewBuilder) to() *core.Lambda {
@@ -540,14 +542,13 @@ func (b *viewBuilder) to() *core.Lambda {
 		m := &core.Match{Info: b.info(b.view), Scrutinee: b.local(x)}
 		for i, p := range b.s.products {
 			vs, ps := b.vars(p)
-			body := b.fields(p, vs, 0)
+			body := b.fields(p, vs)
 			if b.s.variants {
-				body = b.build(b.c.casesView(b.s, i), 0, body)
-				for j := i - 1; j >= 0; j-- {
-					body = b.build(b.c.casesView(b.s, j), 1, body)
-				}
+				body = &core.CaseView{Info: b.info(b.view), Index: i, Fields: body}
+			} else {
+				body = b.build(b.view, 0, body)
 			}
-			m.Arms = append(m.Arms, &core.Arm{Span: b.span, Pat: b.own(i, ps), Body: b.build(b.view, 0, body)})
+			m.Arms = append(m.Arms, &core.Arm{Span: b.span, Pat: b.own(i, ps), Body: body})
 		}
 		return m
 	})
@@ -555,18 +556,23 @@ func (b *viewBuilder) to() *core.Lambda {
 
 func (b *viewBuilder) from() *core.Lambda {
 	return b.lambda(b.view, b.s.typ, func(x *core.Var) core.Expr {
-		m := &core.Match{Info: b.info(b.s.typ), Scrutinee: b.local(x)}
+		if !b.s.variants {
+			p := b.s.products[0]
+			vs, ps := b.vars(p)
+			return &core.Match{Info: b.info(b.s.typ), Scrutinee: b.local(x), Arms: []*core.Arm{
+				{Span: b.span, Pat: b.match(b.view, 0, b.fieldsPat(p, ps)), Body: b.make(0, vs)}}}
+		}
+		sw := &core.CaseSwitch{Info: b.info(b.s.typ), View: b.local(x)}
 		for i, p := range b.s.products {
 			vs, ps := b.vars(p)
-			pat := b.fieldsPat(p, ps, 0)
-			if b.s.variants {
-				pat = b.match(b.c.casesView(b.s, i), 0, pat)
-				for j := i - 1; j >= 0; j-- {
-					pat = b.match(b.c.casesView(b.s, j), 1, pat)
-				}
+			fields := b.c.freshVar("fields", b.c.fieldsView(p))
+			body := b.make(i, vs)
+			if len(vs) > 0 {
+				body = &core.Match{Info: b.info(b.s.typ), Scrutinee: b.local(fields),
+					Arms: []*core.Arm{{Span: b.span, Pat: b.fieldsPat(p, ps), Body: body}}}
 			}
-			m.Arms = append(m.Arms, &core.Arm{Span: b.span, Pat: b.match(b.view, 0, pat), Body: b.make(i, vs)})
+			sw.Arms = append(sw.Arms, &core.CaseArm{Var: fields, Body: body})
 		}
-		return m
+		return sw
 	})
 }

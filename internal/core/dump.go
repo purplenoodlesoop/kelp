@@ -422,6 +422,14 @@ func (d *dumper) exprNoType(e Expr) *sx {
 		return s
 	case *Construct:
 		return d.exprs(head("con", qn(e.Data), atom(e.Ctor), num(e.Tag)).addTargs(e.TypeArgs), e.Args)
+	case *CaseView:
+		return head("case-view", num(e.Index), d.expr(e.Fields))
+	case *CaseSwitch:
+		s := head("case-switch", d.expr(e.View))
+		for _, a := range e.Arms {
+			s.add(head("arm", d.params([]*Var{a.Var}), d.expr(a.Body)))
+		}
+		return s
 	case *Lambda:
 		return head("lambda", d.params(e.Params), d.expr(e.Body))
 	case *Block:

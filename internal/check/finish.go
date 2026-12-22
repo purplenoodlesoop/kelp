@@ -136,6 +136,18 @@ func (c *checker) finishExpr(e core.Expr) core.Expr {
 		c.finishTargs(e.TypeArgs)
 		c.finishList(e.Args)
 		return e
+	case *core.CaseView:
+		c.finishInfo(&e.Info)
+		e.Fields = c.finishExpr(e.Fields)
+		return e
+	case *core.CaseSwitch:
+		c.finishInfo(&e.Info)
+		e.View = c.finishExpr(e.View)
+		for _, a := range e.Arms {
+			c.finishVar(a.Var)
+			a.Body = c.finishExpr(a.Body)
+		}
+		return e
 	case *core.Lambda:
 		c.finishInfo(&e.Info)
 		c.finishVars(e.Params)
