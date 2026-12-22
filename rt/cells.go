@@ -351,6 +351,12 @@ func N_Std_Map__probe(slots *Cells[int64], hash int64) int64 {
 	if slots == nil {
 		return -1
 	}
+	// Mostly the first slot is the one; this much Go inlines.
+	if i := int(uint32(hash)) & (slots.n - 1); slots.flat != nil {
+		if s := slots.flat[i]; uint32(uint64(s)>>32) == uint32(hash) {
+			return int64(i)
+		}
+	}
 	return int64(probe(slots, uint32(hash), int(uint32(hash))))
 }
 
@@ -367,6 +373,11 @@ func N_Std_Map__position(slots *Cells[int64], slot int64) int64 {
 
 func N_Std_Map__occupy(slots *Cells[int64], slot, hash, pos int64) *Cells[int64] {
 	return slots.set(int(slot), packSlot(hash, int(pos)))
+}
+
+// N_Owned_Map__occupy is _occupy as the optimizer calls it, see SetOwned.
+func N_Owned_Map__occupy(slots *Cells[int64], slot, hash, pos int64) *Cells[int64] {
+	return slots.SetOwned(int(slot), packSlot(hash, int(pos)))
 }
 
 // place puts a used slot into the first free one of its place.

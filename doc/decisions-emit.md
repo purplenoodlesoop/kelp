@@ -74,6 +74,7 @@ ones there are so far.
 - `rt.Equal` compares opaque Go values with `==` when their type is comparable and with `reflect.DeepEqual` otherwise; functions are never equal.
 - Floats show exponents as Kelp writes them, `1e21` and `1.5e-7`. The literal `-0.0` is `rt.NegativeZero()`, since the Go constant `-0.0` is 0.
 - `Std.Go.sliceToArray` and `arrayToSlice` keep elements as they are: a Go `int` stays `Go.Int`.
+- `rt.Equal` and `rt.Show` see the entries of a `Map`, `Set`, `SortedMap` or `SortedSet`, not its structure: `Map.fromArray([(1, "a")])`. The order of a hashed one does not count for `Equal`.
 - `rt.Show` prints a `Secret` as `***`, so a failed assertion does not reveal it.
 - `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
 - `Hash.hash` depends on the value and the seed only. A value of several parts hashes one part with the hash of the one before as the seed.
