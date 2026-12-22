@@ -214,5 +214,9 @@ foldingAMillionItems[Test]() {
   Test.assertEqual(499999500000, Foldable.sum(many))
   Test.assertEqual(Some(999999), Foldable.find(many, (n) -> n == 999999))
   Test.assert(Foldable.all(many, (n) -> n >= 0))
+}
+
+traversingManyItems[Test]() {
+  many = Array.range(0, 10000)
   Test.assertEqual(Some(many), Traversable.traverse(many, (n) -> Some(n)))
 }

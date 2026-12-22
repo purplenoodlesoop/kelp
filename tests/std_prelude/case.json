@@ -146,6 +146,12 @@
         "test": "foldingAMillionItems",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Values",
+        "test": "traversingManyItems",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []

@@ -63,7 +63,7 @@
     ()
     (match
       (call
-        (global Std.Prelude.try <[Fail<String>], Int, Int>)
+        (global Std.Prelude.try <[], Int, Int>)
         (lambda () (call (global Std.Prelude.fail <Int, Int>) (lit Int 1))))
       (arm (Ok #1 <Int, Int> n#14) n#14)
       (arm
@@ -151,7 +151,7 @@
       (do
         (perform Std.Prelude.Test assertEqual #1 <Int>
           (call
-            (global Main.answer <[Test], Int>)
+            (global Main.answer <[], Int>)
             (lambda
               ()
               (call

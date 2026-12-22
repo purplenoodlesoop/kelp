@@ -66,6 +66,11 @@ type checker struct {
 
 	reexports []iface.Reexport
 
+	// The body being checked, and where the last types were unified, for
+	// the inclusions of rows that Unify hands over (types.Supply.Bound).
+	body *body
+	at   diag.Span
+
 	// neverIn caches mentionsNever by type constructor.
 	neverIn map[types.QName]bool
 }
@@ -219,6 +224,14 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		replaced:  map[core.Expr]core.Expr{},
 		recVars:   map[*core.Var]bool{},
 		neverIn:   map[types.QName]bool{},
+	}
+	c.supply.Bound = func(sub, sup *types.EffectRow, expected, actual types.Type) {
+		if c.body == nil {
+			return
+		}
+		span := c.at
+		c.body.pending = append(c.body.pending, &pendingRow{row: sub, sup: sup,
+			fail: func(err error) { c.mismatch(span, expected, actual, err) }})
 	}
 	if c.file == "" {
 		c.file = m.Span().File

@@ -1,6 +1,6 @@
 # Standard library API
 
-Signatures and documentation only; nothing here is built. The owner approved it on 2026-12-22, and
+Signatures and documentation only; the modules are in `std/`, and a test keeps the two the same. The owner approved it on 2026-12-22, and
 section 16 of `SPEC.md` refers to it. Each file is one module of `Std`, and `samples/`
 holds three programs written only against it.
 
@@ -12,7 +12,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 
 | Module | Count | What it holds | Made of |
 |---|---|---|---|
-| `Prelude` | 12 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, `lazy`, `force`, `unreachable`, arithmetic and comparison of built-in types. Go: `math` for `Fractional` |
+| `Prelude` | 12 | Effects, `Option`, `Result`, `Lazy`, `Secret`, `Bench`, 15 classes, the few bare functions | Kelp. Native: `State`, `using`, what `lazy` remembers, `unreachable`, the operations of built-in types, `Fractional` included |
 | `Array` | 19 | Immutable sequences | Kelp on natives for length, reading, slicing, building; the sort is a native that takes a comparing function |
 | `Map` | 13 | Hash map in insertion order | Kelp on one native array primitive |
 | `SortedMap` | 15 | Map ordered by key | Kelp |
@@ -152,18 +152,18 @@ ones that require `Go`.
 
 ## Order of building
 
-"Now" means the checker has what the file needs; it was read from the checker, not tried through code
-generation. Each row is one engineer's, and no file is in two rows. Natives go in a runtime file per
+Row 1 is built, and with it `Array` and the slices, pointers and `Int` of `Go`. "Now" for the others
+means the checker has what the file needs. Each row is one engineer's, and no file is in two rows. Natives go in a runtime file per
 module, so rows do not meet there either.
 
 | Row | Files, in order | Starts | Now | Waits |
 |---|---|---|---|---|
-| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Effects, `Option`, `Result`, classes, instances for the types that exist, `mapError`, `orFail`, `Secret`, `using` for failure, abort and crash | `lazy` and `force`: their runtime. Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. Instances of new types: number types, `Char`. `using` under cancellation: concurrency. `Bench`: its runner, stage 7 |
-| 2 | `Array`, `String`, `Char`, `Bytes` | After 1 | `Array`; most of `String` | `Char`, and in `String` `get`, `toArray`, `fromArray`, `padStart`, `padEnd`: `Char`. `Bytes` and `String.fromBytes`: `UInt8` |
+| 1 | `Prelude`, with the renames in `std/`, `examples/` and `tests/` | First, alone | Effects, `Option`, `Result`, classes, instances for the types that exist, `mapError`, `orFail`, `Secret`, `lazy` and `force`, `using` for failure, abort and crash; all built | Derived `Eq`, `Ord`, `Show`, `Hash`: derivation. `Eq` and the like for `Ordering` and for tuples of more than two: derivation. Instances of new types: number types, `Char`. `using` under cancellation: concurrency. `Bench`: its runner, stage 7 |
+| 2 | `String`, `Char`, `Bytes` | After 1 | Most of `String` | `Char`, and in `String` `get`, `toArray`, `fromArray`, `padStart`, `padEnd`: `Char`. `Bytes` and `String.fromBytes`: `UInt8` |
 | 3 | `Map`, `Set`, `SortedMap`, `SortedSet` | After 1 | All | Nothing |
 | 4 | `Int`, `Int32`, `Float`, `Bits`, then the other number modules | After 1 | `Int`, `Int32`, `Float` and `Bits` for `Int` and `Int32` | The rest: number types; `Int.fromChar`: `Char` |
 | 5 | `Time`, `Process`, `Debug`, `Random`, `File` | After 1 | All but what is on the right; `File.info` follows `Time` | `File.readBytes` and `writeBytes`: `Bytes`. The release-build error of `Debug`: release builds. Signals: concurrency |
-| 6 | `Go` | After 1 | Pointers, slices, maps, `Int`, `errorMessage` | `toBytes`, `fromBytes`: `Bytes`. `UInt`, `Complex`, fixed-size arrays, `nil`, `optional`, `update`: stage 4 |
+| 6 | `Go` | After 1 | Built: `errorMessage`, `ptr`, `deref`, `fromInt`, `toInt`, text and bytes, slices | Maps: the emitter cannot write a Go map whose key type is a variable. `toBytes`, `fromBytes`: `Bytes`. `UInt`, `Complex`, fixed-size arrays, `nil`, `optional`, `update`: stage 4 |
 | 7 | `Json`, then `Log` | After 3 and `Time` | The tree, reading, writing, options, instances for the types that exist | Instances for declared types: derivation. `Log.run` follows `Json` |
 | 8 | `Test` | After 3, `Time` and `Bytes` | Generators and `forAll` for types with a written instance | `Arbitrary` for declared types: derivation. `--seed`: stage 7 |
 | 9 | `Task`, `Chan` | After `Time` | Nothing | Concurrency, stage 5 |

@@ -11,13 +11,13 @@
         (call
           (global Std.Go.arrayToSlice <Go.Int>)
           (call
-            (method Std.Prelude.Functor map #0 <[Go], Int, Go.Int>
+            (method Std.Prelude.Functor map #0 <[], Int, Go.Int>
               (inst Std.Prelude.Functor@Std.Prelude.Array))
             xs#1
             (global Std.Go.fromInt))))
       (do (gocall sort.Ints ints#2))
       (call
-        (method Std.Prelude.Functor map #0 <[Go], Go.Int, Int>
+        (method Std.Prelude.Functor map #0 <[], Go.Int, Int>
           (inst Std.Prelude.Functor@Std.Prelude.Array))
         (call (global Std.Go.sliceToArray <Go.Int>) ints#2)
         (global Std.Go.toInt))))

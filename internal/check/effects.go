@@ -1,6 +1,7 @@
 package check
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -13,24 +14,69 @@ import (
 // effects records that the expression at span performs row: the row must
 // be included in the ambient row.
 func (c *checker) effects(x *ctx, span diag.Span, row *types.EffectRow) {
-	if row == nil || types.IsPure(row) {
+	c.effectsOf(x, span, row, nil)
+}
+
+// effectsOf is effects for a call of fn, which messages may explain.
+func (c *checker) effectsOf(x *ctx, span diag.Span, row *types.EffectRow, fn core.Expr) {
+	if row = ownRow(c.schemeOf(fn), row); row == nil || types.IsPure(row) {
 		return
 	}
 	c.defaultLiteralLabels(row, x.amb)
-	p := &pendingRow{row: row, sup: x.amb}
-	pending, err := x.b.held(p), error(nil)
-	if !pending {
-		pending, err = c.supply.SubRowDeferred(row, x.amb)
+	at := *x
+	c.include(x.b, row, x.amb, func(err error) { c.effectError(&at, span, row, fn, err) })
+}
+
+// include makes sub included in sup, now or at the end of the body.
+func (c *checker) include(b *body, sub, sup *types.EffectRow, fail func(error)) {
+	p := &pendingRow{row: sub, sup: sup, fail: fail}
+	if !b.held(p) {
+		pending, err := c.supply.SubRowDeferred(sub, sup)
+		if err != nil {
+			fail(err)
+			return
+		}
+		if !pending {
+			return
+		}
 	}
-	if pending {
-		at := *x
-		p.fail = func(err error) { c.effectError(&at, span, row, err) }
-		x.b.pending = append(x.b.pending, p)
-		return
+	b.pending = append(b.pending, p)
+}
+
+// schemeOf returns the declared scheme of a function or method reference;
+// nil for any other expression.
+func (c *checker) schemeOf(fn core.Expr) *types.Scheme {
+	switch fn := fn.(type) {
+	case *core.DictApp:
+		return c.schemeOf(fn.Fn)
+	case *core.Global:
+		return fn.Scheme
+	case *core.Method:
+		if cl := c.classByQ[fn.Class]; cl != nil && fn.Index < len(cl.Methods) {
+			return cl.Methods[fn.Index].Scheme
+		}
 	}
-	if err != nil {
-		c.effectError(x, span, row, err)
+	return nil
+}
+
+// ownRow is the row a call performs. The row of a function declared without
+// a row variable was opened when it was referenced; that tail is for passing
+// the function on, and calling it performs only what it declares.
+func ownRow(sc *types.Scheme, row *types.EffectRow) *types.EffectRow {
+	if row == nil || !closedRow(sc) {
+		return row
 	}
+	return &types.EffectRow{Labels: row.Labels}
+}
+
+// closedRow reports whether a scheme is that of a function without a row
+// variable.
+func closedRow(sc *types.Scheme) bool {
+	if sc == nil {
+		return false
+	}
+	f, ok := sc.Type.(*types.Func)
+	return ok && (f.Effects == nil || f.Effects.Tail == nil)
 }
 
 // defaultLiteralLabels gives an integer literal its default type when it is
@@ -63,10 +109,11 @@ func (c *checker) defaultLiteralLabels(row, amb *types.EffectRow) {
 	}
 }
 
-// pendingRow is the inclusion of row in sup, decided when the body is
-// complete: a rigid row variable to be included in a row whose tail was
-// still open, or an effect label whose type arguments did not yet tell which
-// of several labels of the same effect it reaches. fail reports an error.
+// pendingRow is the inclusion of row in sup that later solutions may still
+// affect: row has an open tail, which may get more effects; or a rigid row
+// variable is to be included in a row whose tail is still open; or the type
+// arguments of an effect do not tell yet which of several labels it reaches.
+// It is tried again until nothing changes. fail reports an error.
 type pendingRow struct {
 	row, sup *types.EffectRow
 	fail     func(error)
@@ -221,30 +268,43 @@ func (p *pendingRow) allowsWithout(he *handledEffect, taken types.Type) bool {
 	return true
 }
 
-// retryRows decides the pending inclusions that have become clear.
-func (c *checker) retryRows(b *body) {
+// eachPending tries the undecided inclusions with try until that solves
+// nothing more. try reports whether the inclusion is settled for good.
+func (c *checker) eachPending(b *body, try func(*pendingRow) (bool, error)) {
 	for progress := true; progress; {
-		progress = false
-		for _, p := range b.pending {
+		binds, n := c.supply.Binds(), len(b.pending)
+		for i := 0; i < len(b.pending); i++ {
+			p := b.pending[i]
 			if p.done || b.held(p) {
 				continue
 			}
-			pending, err := c.supply.SubRowDeferred(p.row, p.sup)
-			if pending {
-				continue
-			}
-			p.done, progress = true, true
+			settled, err := try(p)
 			if err != nil {
+				p.done = true
 				p.fail(err)
+			} else if settled {
+				p.done = true
 			}
 		}
+		progress = c.supply.Binds() != binds || len(b.pending) != n
 	}
 }
 
-// settleRows decides the pending inclusions of a body: first those that
-// later inference made unambiguous, repeatedly; then, after defaulting
-// labels known only as the types of integer literals, the rest, where an
-// effect label that is still ambiguous is an error (E0409).
+// retryRows passes effects on through the undecided inclusions.
+func (c *checker) retryRows(b *body) {
+	c.eachPending(b, func(p *pendingRow) (bool, error) {
+		pending, err := c.supply.SubRowDeferred(p.row, p.sup)
+		return !pending, err
+	})
+}
+
+// settleRows solves the inclusions of a body. Rows only grow while they are
+// solved, and each gets no more than an inclusion asks for, so the result is
+// the smallest solution and does not depend on the order (doc/decisions-
+// check.md, "Effect rows"). First come the labels that inference makes
+// clear, then handlers and labels known only as the types of integer
+// literals, then labels that stayed ambiguous (E0409), and row variables
+// last, because one closes the row it is put into.
 func (c *checker) settleRows(b *body) {
 	retry := func() { c.retryRows(b) }
 	retry()
@@ -275,19 +335,12 @@ func (c *checker) settleRows(b *body) {
 	for _, d := range b.dups {
 		c.checkDistinct(d)
 	}
-	for _, p := range b.pending {
-		if p.done {
-			continue
-		}
-		p.done = true
-		if err := c.supply.SubRow(p.row, p.sup); err != nil {
-			p.fail(err)
-		}
-	}
+	c.eachPending(b, func(p *pendingRow) (bool, error) { return false, c.supply.SubRowLabels(p.row, p.sup) })
+	c.eachPending(b, func(p *pendingRow) (bool, error) { return false, c.supply.SubRow(p.row, p.sup) })
 	b.pending = nil
 }
 
-func (c *checker) effectError(x *ctx, span diag.Span, row *types.EffectRow, err error) {
+func (c *checker) effectError(x *ctx, span diag.Span, row *types.EffectRow, fn core.Expr, err error) {
 	ue, ok := err.(*types.UnifyError)
 	if ok && ue.Kind == types.AmbiguousEffect {
 		c.ambiguousEffect(x, span, ue)
@@ -297,7 +350,137 @@ func (c *checker) effectError(x *ctx, span diag.Span, row *types.EffectRow, err 
 		c.mismatch(span, x.amb, row, err)
 		return
 	}
-	c.reportUnhandled(x, span, ue)
+	if !c.reportSecond(x, span, row, fn, ue.LabelType) {
+		c.reportUnhandled(x, span, ue)
+	}
+}
+
+// reportSecond reports an effect that the context allows but the call needs
+// more often: a function that requires Fail<e> itself and is given an action
+// with its own Fail<e>. It returns false when that is not the problem.
+func (c *checker) reportSecond(x *ctx, span diag.Span, row *types.EffectRow, fn core.Expr, label types.Type) bool {
+	if label == nil || types.ContainsError(label) || types.ContainsError(x.amb) {
+		return false
+	}
+	count := func(r *types.EffectRow) int {
+		n := 0
+		for _, l := range types.ZonkRow(r).Labels {
+			if types.Equal(l, label) {
+				n++
+			}
+		}
+		return n
+	}
+	allowed, needed := count(x.amb), count(row)
+	if allowed == 0 || needed <= allowed {
+		return false
+	}
+	shown := c.show(label)[0]
+	d := diag.Errorf(CodeUnhandledEffect, span, "this call needs %s %d times, but only %d is allowed here", shown, needed, allowed)
+	name, decl := c.calleeDecl(fn)
+	own, params := effectBesideRow(c.schemeOf(fn), label)
+	if own == nil {
+		c.add(d.WithNote("each is an effect of its own, with its own handler"))
+		return true
+	}
+	d.Message = fmt.Sprintf("the %s of the function given to %s is a second one, beside the %s that %s requires itself", shown, name, shown, name)
+	f := c.schemeOf(fn).Type.(*types.Func)
+	named := *f.Params[params[0]].(*types.Func)
+	named.Effects = &types.EffectRow{Labels: append([]types.Type{own}, named.Effects.Labels...), Tail: named.Effects.Tail}
+	p := c.printer()
+	d = d.WithNote("the row variable %s stands for the effects of that function, so %s would perform %s twice, with two handlers", p.Type(named.Effects.Tail), name, shown).
+		WithNote("to make them the same effect, name it in the type of the parameter too: %s", p.Type(&named))
+	if decl != nil {
+		var edits []diag.TextEdit
+		for _, i := range params {
+			t := decl.Params[i].Type
+			for {
+				q, ok := t.(*syntax.ParenType)
+				if !ok {
+					break
+				}
+				t = q.Inner
+			}
+			if ft, ok := t.(*syntax.FuncType); ok && ft.Reqs != nil && len(ft.Reqs.Items) > 0 {
+				at := ft.Reqs.Items[0].Span()
+				edits = append(edits, diag.TextEdit{Span: diag.Span{File: at.File, Start: at.Start, End: at.Start}, NewText: p.Type(own) + ", "})
+			}
+		}
+		if len(edits) == len(params) {
+			d = d.WithRelated(decl.Name.Span(), "%s is declared here", name).
+				WithFix("name "+p.Type(own)+" in the parameter of "+name, edits...)
+		}
+	}
+	c.add(d)
+	return true
+}
+
+// effectBesideRow looks for the cause of a repeated effect in a function's
+// declaration: it lists the effect of label next to a row variable, and has
+// function parameters with that variable which do not list the effect. It
+// returns the effect as declared and the positions of those parameters.
+func effectBesideRow(sc *types.Scheme, label types.Type) (own types.Type, params []int) {
+	if sc == nil {
+		return nil, nil
+	}
+	f, ok := sc.Type.(*types.Func)
+	if !ok || f.Effects == nil || f.Effects.Tail == nil {
+		return nil, nil
+	}
+	q, _ := labelQName(label)
+	find := func(r *types.EffectRow) types.Type {
+		for _, l := range r.Labels {
+			if lq, _ := labelQName(l); lq == q && types.Compatible(generic(l), label) {
+				return l
+			}
+		}
+		return nil
+	}
+	if own = find(f.Effects); own == nil {
+		return nil, nil
+	}
+	for i, p := range f.Params {
+		if pf, ok := p.(*types.Func); ok && pf.Effects != nil && pf.Effects.Tail == f.Effects.Tail && find(pf.Effects) == nil {
+			params = append(params, i)
+		}
+	}
+	if len(params) == 0 {
+		return nil, nil
+	}
+	return own, params
+}
+
+// generic replaces the variables of a declared type by unknowns.
+func generic(t types.Type) types.Type {
+	sub := map[*types.Var]types.Type{}
+	for _, v := range types.FreeVars(t) {
+		sub[v] = &types.Meta{Kind: v.Kind}
+	}
+	return types.Subst(t, sub)
+}
+
+// calleeDecl returns the name of a called function or method, and its
+// declaration when it is in this module.
+func (c *checker) calleeDecl(fn core.Expr) (string, *syntax.FuncDecl) {
+	switch fn := fn.(type) {
+	case *core.DictApp:
+		return c.calleeDecl(fn.Fn)
+	case *core.Global:
+		name := c.qualify(fn.Name)
+		if td := c.defByName[fn.Name.Name]; td != nil && fn.Name.Module == c.name {
+			return name, td.fn
+		}
+		return name, nil
+	case *core.Method:
+		name := c.qualify(fn.Class) + "." + fn.Name
+		for _, lc := range c.classes {
+			if lc.info.Name == fn.Class && fn.Index < len(lc.methods) {
+				return name, lc.methods[fn.Index]
+			}
+		}
+		return name, nil
+	}
+	return "the function", nil
 }
 
 func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) {

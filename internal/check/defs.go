@@ -107,6 +107,7 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 		row = types.PureRow()
 	}
 	x := &ctx{b: b, tvs: tvs, amb: row, origin: origin}
+	c.body = b
 	params, en := c.bindNames(nil, names, f.Params)
 	x.env = en
 	var bodyCore core.Expr
@@ -148,6 +149,7 @@ func (c *checker) checkFunc(td *topDef) *core.Def {
 
 func (c *checker) checkConst(td *topDef) *core.Def {
 	b := &body{owner: td}
+	c.body = b
 	x := &ctx{b: b, tvs: td.tvs, amb: types.PureRow(), origin: &ambOrigin{kind: originValue, name: td.name}}
 	val := c.check(x, td.cn.Value, td.scheme.Type)
 	c.settle(b, nil)

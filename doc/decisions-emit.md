@@ -65,4 +65,9 @@ ones there are so far.
 - A crash prints `error: <file>:<line>: <message>` on standard error and exits with status 1. The location is the innermost line of the program on the stack, relative to the project; `unreachable` and literals out of range know their exact position and print the column too. A panic raised by Go code prints `panic: ` before its message, and its Go stack.
 - A crash inside a test fails the test with the same text, and the test's own span.
 - `rt.Equal` compares opaque Go values with `==` when their type is comparable and with `reflect.DeepEqual` otherwise; functions are never equal.
-- `Std.Go.sliceToArray` keeps elements as they are (a Go `int` stays `Go.Int`); `intsToArray` and `arrayToInts` convert.
+- Floats show exponents as Kelp writes them, `1e21` and `1.5e-7`. The literal `-0.0` is `rt.NegativeZero()`, since the Go constant `-0.0` is 0.
+- `Std.Go.sliceToArray` and `arrayToSlice` keep elements as they are: a Go `int` stays `Go.Int`.
+- `rt.Show` prints a `Secret` as `***`, so a failed assertion does not reveal it.
+- `Array.slice` shares the storage of its array, with the capacity cut to its length. `Array.filter` and `filterMap` allocate once, and copy the result when it fills less than half.
+- Hashes are the same in every run.
+- `using` is a Go `defer`. A failure of the release takes the place of the failure of the use.

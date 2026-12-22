@@ -1,4 +1,9 @@
-{"command": "run", "want": {"exit": 1, "stdout": "release inner
-release outer
-", "stderr": "error: Main.kelp:13: integer divide by zero
-", "diagnostics": []}}
+{
+  "command": "run",
+  "want": {
+    "exit": 1,
+    "stdout": "release inner\nrelease outer\n",
+    "stderr": "error: Main.kelp:15: integer divide by zero\n",
+    "diagnostics": []
+  }
+}

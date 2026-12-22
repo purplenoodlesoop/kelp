@@ -1944,7 +1944,7 @@ func I_Std_Prelude_0Foldable_0Std_Prelude_0Option_0sum[TP_a_0 any](dict_0 *D_Num
 func I_Std_Prelude_0Traversable_0Std_Prelude_0Option_0traverse[TP_a_0, TP_b_0 any](ctx *rt.Ctx, dapplicative_321 *D_Applicative, items_322 A_Option[TP_a_0], change_323 func(*rt.Ctx, TP_a_0) any) any {
 	if items_322.Tag == 0 {
 		x_324 := items_322.Some_0
-		return dapplicative_321.S0.M0(ctx, change_323(ctx, x_324), func(ctx *rt.Ctx, T_99 any) any {
+		return dapplicative_321.S0.M0(nil, change_323(ctx, x_324), func(ctx *rt.Ctx, T_99 any) any {
 			y_325 := rt.Unbox[TP_b_0](T_99)
 			return any(A_Option[TP_b_0]{Tag: 0, Some_0: y_325})
 		})
@@ -2520,7 +2520,7 @@ func V___arrayFindFrom[TP_a_0 any](ctx *rt.Ctx, T_123 []TP_a_0, T_124 int64, T_1
 
 func V___arrayTraverse[TP_a_0, TP_b_0 any](ctx *rt.Ctx, dapplicative_130 *D_Applicative, items_131 []TP_a_0, start_132 int64, end_133 int64, change_134 func(*rt.Ctx, TP_a_0) any) any {
 	if I_Std_Prelude_0Eq_0Std_Prelude_0Int_0eq(I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(end_133, start_132), int64(1)) {
-		return dapplicative_130.S0.M0(ctx, change_134(ctx, rt.N_Std_Prelude__arrayAt[TP_a_0](items_131, start_132)), func(ctx *rt.Ctx, T_126 any) any {
+		return dapplicative_130.S0.M0(nil, change_134(ctx, rt.N_Std_Prelude__arrayAt[TP_a_0](items_131, start_132)), func(ctx *rt.Ctx, T_126 any) any {
 			item_135 := rt.Unbox[TP_b_0](T_126)
 			return any([]TP_b_0{item_135})
 		})
@@ -2528,9 +2528,9 @@ func V___arrayTraverse[TP_a_0, TP_b_0 any](ctx *rt.Ctx, dapplicative_130 *D_Appl
 		middle_136 := I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(start_132, I_Std_Prelude_0Num_0Std_Prelude_0Int_0div(I_Std_Prelude_0Num_0Std_Prelude_0Int_0sub(end_133, start_132), int64(2)))
 		left_137 := V___arrayTraverse[TP_a_0, TP_b_0](ctx, dapplicative_130, items_131, start_132, middle_136, change_134)
 		right_138 := V___arrayTraverse[TP_a_0, TP_b_0](ctx, dapplicative_130, items_131, middle_136, end_133, change_134)
-		return dapplicative_130.M1(ctx, dapplicative_130.S0.M0(ctx, left_137, func(ctx *rt.Ctx, T_127 any) any {
+		return dapplicative_130.M1(nil, dapplicative_130.S0.M0(nil, left_137, func(ctx *rt.Ctx, T_127 any) any {
 			first_139 := rt.Unbox[[]TP_b_0](T_127)
-			return any(func(ctx *rt.Ctx, second_140 []TP_b_0) []TP_b_0 {
+			return any(func(second_140 []TP_b_0) []TP_b_0 {
 				return I_Std_Prelude_0Append_0Std_Prelude_0Array_0append[TP_b_0](first_139, second_140)
 			})
 		}), right_138)

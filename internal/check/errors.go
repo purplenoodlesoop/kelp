@@ -233,6 +233,8 @@ func (c *checker) mismatch(span diag.Span, expected, found types.Type, err error
 		d = diag.Errorf(CodeTypeMismatch, span, "type mismatch: expected %s, found %s", exp, fnd)
 		if _, isVar := types.Resolve(ue.LabelType).(*types.Var); isVar {
 			d = d.WithNote("the function performs the effects %s, which the expected type does not allow", lbl)
+		} else if sup, ok := ue.Left.(*types.EffectRow); ok && containsType(types.ZonkRow(sup).Labels, ue.LabelType) {
+			d = d.WithNote("the function requires %s more often than the expected type allows; each is an effect of its own", lbl)
 		} else {
 			d = d.WithNote("the function requires %s, which the expected type does not allow", lbl)
 		}

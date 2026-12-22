@@ -27,21 +27,42 @@ func N_Std_Array_slice[A any](xs []A, start, end int64) []A {
 }
 
 func N_Std_Array_filter[A any](ctx *Ctx, xs []A, keep func(*Ctx, A) bool) []A {
-	out := []A{}
-	for _, x := range xs {
+	var out []A
+	for i, x := range xs {
 		if keep(ctx, x) {
-			out = append(out, x)
+			out = add(out, x, len(xs)-i)
 		}
 	}
-	return out
+	return fit(out)
 }
 
 func N_Std_Array__filterMap[A, O, B any](ctx *Ctx, xs []A, change func(*Ctx, A) O, keep func(O) bool, value func(O) B) []B {
-	out := []B{}
-	for _, x := range xs {
+	var out []B
+	for i, x := range xs {
 		if o := change(ctx, x); keep(o) {
-			out = append(out, value(o))
+			out = add(out, value(o), len(xs)-i)
 		}
+	}
+	return fit(out)
+}
+
+// add appends x, making room for all that may still come the first time, so
+// that a filter allocates once and not at every doubling.
+func add[A any](out []A, x A, room int) []A {
+	if out == nil {
+		out = make([]A, 0, room)
+	}
+	return append(out, x)
+}
+
+// fit ends a filter: a result that fills less than half of its storage moves
+// to storage of its size, since it may live long.
+func fit[A any](out []A) []A {
+	switch {
+	case out == nil:
+		return []A{}
+	case len(out) < cap(out)/2:
+		return append(make([]A, 0, len(out)), out...)
 	}
 	return out
 }
@@ -54,21 +75,26 @@ func N_Std_Array__build[A any](n int64, item func(int64) A) []A {
 	return out
 }
 
+// N_Std_Array__sort sorts the keys with their positions. Equal keys keep the
+// order of their positions, which makes the faster unstable sort stable.
 func N_Std_Array__sort[A, K any](xs []A, keys []K, compare func(K, K) int64) []A {
 	type entry struct {
-		key  K
-		item A
+		key K
+		at  int
 	}
-	es := make([]entry, len(xs))
-	for i := range xs {
-		es[i] = entry{keys[i], xs[i]}
+	es := make([]entry, len(keys))
+	for i, k := range keys {
+		es[i] = entry{k, i}
 	}
-	slices.SortStableFunc(es, func(a, b entry) int {
-		return int(compare(a.key, b.key))
+	slices.SortFunc(es, func(a, b entry) int {
+		if c := compare(a.key, b.key); c != 0 {
+			return int(c)
+		}
+		return a.at - b.at
 	})
 	out := make([]A, len(es))
-	for i := range es {
-		out[i] = es[i].item
+	for i, e := range es {
+		out[i] = xs[e.at]
 	}
 	return out
 }

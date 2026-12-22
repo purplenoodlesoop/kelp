@@ -3,7 +3,7 @@
 Last updated 2026-12-22.
 
 `main` builds and passes every Go test, the end-to-end suite and
-`nix flake check` (checked on aarch64-darwin only; Linux has not been run). It
+`nix flake check`, on Linux (x86-64 and ARM) and macOS (ARM). It
 holds the full specification and a compiler that implements stages 0 and 1:
 the language's current syntax, 64-bit `Int`, distinct declared types, and
 typed, unboxed Go in development builds. The boxed emitter is gone.
@@ -32,7 +32,7 @@ The compiler reports these as "part of the language but not built yet"
 - tests of a Go value's type; creating Go structs and interfaces; converting
   to a Go type; `P.T(...value, Field = x)`;
 - number types other than `Int`, `Int32` and `Float`;
-- `Lazy`, and derivation.
+- derivation.
 
 Also missing: functions passed to Go may require only `Go`, and a Kelp
 function is rejected where Go wants a named function type
@@ -44,7 +44,8 @@ function is rejected where Go wants a named function type
    unblock most of the library.
 2. The standard library. The approved API is in `doc/std-api/`, and "Order of
    building" in its README splits it into rows that several people can take
-   without touching the same files.
+   without touching the same files. Row 1, `Array`, and the slices of `Go` are
+   built.
 3. Patterns and guards; complete Go interop, including the importer's
    remaining work (`kelp.facts`, purity for error results and copied slices,
    whole-program read-only variables, following function values, cache
@@ -52,8 +53,6 @@ function is rejected where Go wants a named function type
 4. Concurrency. What the generated code needs for it: `State` with
    compare-and-swap, a handler for `Async` that carries the scope, and `abort`
    going through the task's scope.
-5. Continuous integration on Linux and macOS for every pull request. Linux has
-   never been run, so expect the first run to find something.
 
 `doc/spec-consolidation.md` records how the specification came to be what it
 is, with before and after for each change.

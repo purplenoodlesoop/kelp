@@ -19,8 +19,18 @@ import (
 // deterministic for a given sequence of calls. Each module check owns one
 // Supply, so parallel checking never changes printed IDs.
 type Supply struct {
-	next int
+	next  int
+	binds int
+	// Bound, when set, receives an inclusion of one row in another that
+	// Unify established but that has to hold for later solutions of their
+	// tails too; the caller keeps it with the inclusions of SubRowDeferred.
+	// expected and actual are the types that were unified.
+	Bound func(sub, sup *EffectRow, expected, actual Type)
 }
+
+// Binds counts the metas solved so far; it tells whether trying a deferred
+// inclusion again made progress.
+func (s *Supply) Binds() int { return s.binds }
 
 func (s *Supply) id() int {
 	s.next++
@@ -128,25 +138,37 @@ func (s *Supply) Unify(expected, actual Type) error {
 
 // SubRow makes sub included in sup: every label of sub matches a label of
 // sup (the first one with the same effect, which is then used up), and the
-// tail of sub, if any, is included in what remains of sup. Metas in sup's
-// tail are extended with missing labels; a meta tail of sub is bound to the
-// rest of sup. This is the relation between the effects of a callee and the
-// effects of the context that calls it: a function that does less may be
-// called where more is allowed.
+// tail of sub, if any, is included in what remains of sup. An effect that
+// counts once is not used up. This is the relation between the effects of a
+// callee and the effects of the context that calls it: a function that does
+// less may be called where more is allowed.
+//
+// The solution is the smallest one. An open tail of sup is extended with the
+// labels it lacks. An open tail of sub is left open: the empty row fits, and
+// more may be added to it later. So the inclusion has to be tried again
+// after sub has grown; trying it again is harmless.
 func (s *Supply) SubRow(sub, sup *EffectRow) error {
 	u := &unifier{s: s, expected: sup, actual: sub, labels: labelsForce}
 	return u.subRow(sub, sup)
 }
 
-// SubRowDeferred is SubRow, except that when the only obligation left is
-// to include a rigid row variable (the tail of sub) in a meta (the tail of
-// sup), it solves nothing and reports pending: binding the meta now would
-// close it before later effects of the same context are added. The caller
-// retries with SubRow once the context is complete.
+// SubRowDeferred is SubRow for a context that is not complete. It reports
+// pending when the inclusion has to be tried again: when the tail of sub is
+// open; when a rigid row variable has to be included in an open tail, which
+// would close it before later effects are added; and when a label is
+// ambiguous, in which case nothing is solved.
 func (s *Supply) SubRowDeferred(sub, sup *EffectRow) (pending bool, err error) {
 	u := &unifier{s: s, expected: sup, actual: sub, deferRigid: true, labels: labelsDefer}
 	err = u.subRow(sub, sup)
 	return u.pending, err
+}
+
+// SubRowLabels is SubRowDeferred, except that ambiguous labels are decided
+// as in SubRow. It comes between the two: all labels have to be in place
+// before a row variable closes a row.
+func (s *Supply) SubRowLabels(sub, sup *EffectRow) error {
+	u := &unifier{s: s, expected: sup, actual: sub, deferRigid: true, labels: labelsForce}
+	return u.subRow(sub, sup)
 }
 
 type unifier struct {
@@ -276,6 +298,7 @@ func (u *unifier) bind(m *Meta, t Type, flipped bool) error {
 	}
 	adjustLevels(t, m.Level)
 	m.Ref = t
+	u.s.binds++
 	return nil
 }
 
@@ -617,6 +640,9 @@ func (u *unifier) missingEffect(a, b Type, label Type) *UnifyError {
 func (u *unifier) unifyRows(a, b *EffectRow) error {
 	la, ta := flattenRow(a)
 	lb, tb := flattenRow(b)
+	if (isMeta(ta) || isMeta(tb)) && ta != tb && sharesOnce(la, lb) {
+		return u.mutual(a, b)
+	}
 	onlyA, onlyB, err := u.matchLabels(la, lb)
 	if err != nil {
 		return err
@@ -628,6 +654,10 @@ func (u *unifier) unifyRows(a, b *EffectRow) error {
 	}
 	if len(onlyA) == 0 && len(onlyB) == 0 {
 		return u.unifyTails(ta, tb)
+	}
+	if m, ok := ta.(*Meta); ok && ta == tb && allOnce(onlyA) && allOnce(onlyB) {
+		// [Go, r] equals r when r has Go itself.
+		return u.bind(m, &EffectRow{Labels: append(onlyA, onlyB...), Tail: u.s.Meta(KEffectRow, m.Level)}, false)
 	}
 	if ta == tb {
 		if len(onlyB) > 0 {
@@ -654,13 +684,76 @@ func (u *unifier) unifyRows(a, b *EffectRow) error {
 	return u.bind(tb.(*Meta), &EffectRow{Labels: onlyA, Tail: r}, true)
 }
 
+func sharesOnce(as, bs []Type) bool {
+	for _, l := range as {
+		if countsOnce(l) && hasEffect(bs, l) {
+			return true
+		}
+	}
+	return false
+}
+
+func allOnce(ls []Type) bool {
+	for _, l := range ls {
+		if !countsOnce(l) {
+			return false
+		}
+	}
+	return true
+}
+
+func hasEffect(ls []Type, l Type) bool {
+	for _, m := range ls {
+		if sameEffect(l, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// mutual makes two rows equal that both list an effect that counts once and
+// of which one is open: [Go | ?a] = [Go, Log]. Then ?a may be [Log] or
+// [Go, Log], and choosing here would make the result depend on what comes
+// later. Equal rows include each other, so the two inclusions are kept
+// instead, and the smallest solution is taken at the end.
+func (u *unifier) mutual(a, b *EffectRow) error {
+	for _, p := range [2][2]*EffectRow{{a, b}, {b, a}} {
+		v := &unifier{s: u.s, expected: u.expected, actual: u.actual, deferRigid: true}
+		if err := v.subRow(p[0], p[1]); err != nil {
+			return err
+		}
+		if u.s.Bound != nil {
+			u.s.Bound(p[0], p[1], u.expected, u.actual)
+		}
+	}
+	return nil
+}
+
+// maxRepeats bounds how often a row may repeat one label. Only inclusions
+// that no finite row satisfies reach it.
+const maxRepeats = 16
+
 // errPending stops a deferred inclusion that found an ambiguous label.
 var errPending = fmt.Errorf("pending")
 
 func (u *unifier) subRow(sub, sup *EffectRow) error {
 	ls, ts := flattenRow(sub)
 	ms, tsup := flattenRow(sup)
-	missing, rest, err := u.matchLabels(ls, ms)
+	var once, scoped, places []Type
+	for _, l := range ls {
+		switch {
+		case !countsOnce(l):
+			scoped = append(scoped, l)
+		case !hasEffect(ms, l):
+			once = append(once, l)
+		}
+	}
+	for _, m := range ms {
+		if !countsOnce(m) {
+			places = append(places, m)
+		}
+	}
+	missing, _, err := u.matchLabels(scoped, places)
 	if err == errPending {
 		return nil
 	}
@@ -672,14 +765,28 @@ func (u *unifier) subRow(sub, sup *EffectRow) error {
 		u.absorbError(tsup)
 		return nil
 	}
-	if len(missing) > 0 {
+	if missing = append(missing, once...); len(missing) > 0 {
 		m, ok := tsup.(*Meta)
-		if !ok || m == ts {
+		if !ok || (m == ts && !allOnce(missing)) {
 			return u.missingEffect(sup, sub, missing[0])
+		}
+		for _, l := range missing {
+			n := 0
+			for _, o := range ms {
+				if Equal(l, o) {
+					n++
+				}
+			}
+			if n >= maxRepeats {
+				return u.missingEffect(sup, sub, l)
+			}
 		}
 		r := u.s.Meta(KEffectRow, m.Level)
 		if err := u.bind(m, &EffectRow{Labels: missing, Tail: r}, false); err != nil {
 			return err
+		}
+		if ts == Type(m) {
+			ts = r
 		}
 		tsup = r
 	}
@@ -687,7 +794,8 @@ func (u *unifier) subRow(sub, sup *EffectRow) error {
 	case ts == nil || ts == tsup:
 		return nil
 	case isMeta(ts):
-		return u.bind(ts.(*Meta), &EffectRow{Labels: rest, Tail: tsup}, true)
+		u.pending = true
+		return nil
 	case isMeta(tsup):
 		if u.deferRigid {
 			u.pending = true

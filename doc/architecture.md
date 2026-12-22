@@ -44,7 +44,7 @@ printed once by the driver in the human or `--json` format.
 | `internal/goimport` | importer engineer | Go package information as `types.Go*` values |
 | `internal/emit`, `rt/` | emitter engineer | core to Go, runtime library, natives |
 | `internal/driver`, `cmd/kelp` | driver engineer | module graph, orchestration, CLI (including `kelp fmt`), test runner, end-to-end tests |
-| `std/` | checker engineer (Kelp code), emitter engineer (natives in `rt`) | `Std.Prelude`, `Std.Go` |
+| `std/` | checker engineer (Kelp code), emitter engineer (natives in `rt`) | the modules of `doc/std-api/` |
 | `embed.go` (package `kelp`) | shared (done) | `RuntimeFS`, `StdFS` |
 
 The data shapes in `syntax/ast.go`, `syntax/token.go`, `types/*.go` (except
@@ -205,8 +205,8 @@ requirement alias hold requirements. The checker classifies each item:
    and classes share (one module cannot declare a type and an effect with
    the same name). An effect gives an effect label; a class gives a class
    constraint; a requirement alias gives its effects; anything else is
-   `check.CodeNotEffectOrClass`. An effect listed twice, directly or through
-   an alias, counts once.
+   `check.CodeNotEffectOrClass`. An effect listed twice in one list, directly
+   or through an alias, counts once.
 3. On a class only classes applied to the class parameter are allowed
    (superclasses); on an instance only classes (context); on a function type
    only effects and a row variable; in an alias only effects. Violations are
@@ -329,7 +329,10 @@ implemented in `rt` as `rt.<types.NativeName(q)>` with the ordinary calling
 convention (`unreachable` also takes the location of the call, first). Natives never take dictionaries (no class constraints in their
 requirements) and take and return only built-in types, tuples, records,
 functions and Go types. A function-typed parameter with a row variable is
-called by `rt` with the context it was given.
+called by `rt` with the context it was given. The Go type parameters of a
+native are the type variables of its signature in the order they first occur in
+the parameters. The natives of `Std.Name` are in `rt/name.go`, those of the
+prelude for arrays in `rt/array.go`.
 
 ## Shared conventions
 
@@ -578,18 +581,18 @@ examples are written in. `nix flake check` runs `kelp fmt --check` over
 
 ### Prelude contract
 
-`std/Std/Prelude.kelp` must declare, with these names: the effects `Go`,
-`Async`, `Fail<e> { a raise(e error) }`, `State<s> { get, update, modify }`,
-`Test { assert, assertEqual }`; `fail`, `runState` and `unreachable` (both
-native) and `try`; the types `Option`,
-`Result<e, a>` (`Err`, `Ok`) and `Ordering`; the classes `Eq` (`eq`,
-`neq`), `Ord` requiring `Eq` (`compare`, `lt`, `le`, `gt`, `ge`), `Show`
-(`show`), `Num` (`add`, `sub`, `mul`, `div`, `negate`, `a fromInt(Int)`,
-`abs`, `sign`), `Integral` requiring `Num` (`mod`), `Append` (`append`),
-`Functor` (`map(value, change)`), `Applicative` (`pure`, `apply`), `Monad`
-(`bind(value, change)`). Parameters are
-data-first. Natives take and return only built-in types, tuples, records,
-functions and Go types, so `rt` never has to build a value of a Kelp
+`std/Std/Prelude.kelp` must declare what the compiler knows by name: the
+effects `Go`, `Async`, `Fail<e> { a raise(e error) }`, `State<s> { get,
+update, modify }` and `Test { assert, assertEqual, assertNotEqual }`;
+`runState` and `unreachable`; the classes with operators or literals, `Eq`
+(`eq`, `neq`), `Ord` (`lt`, `le`, `gt`, `ge`), `Num` (`add`, `sub`, `mul`,
+`div`, `negate`, `fromInt`), `Integral` (`mod`), `Append` (`append`) and
+`Show`; and `Secret`, which `rt.Show` does not print. The order of the
+operations of `Test` and `State` is fixed in `internal/types/builtin.go`.
+
+Everything else follows `doc/std-api/`, which a test compares with `std/`
+(`TestStdFollowsItsAPI`). Natives take and return only built-in types, tuples,
+records, functions and Go types, so `rt` never has to build a value of a Kelp
 variant type.
 
 ### Determinism and parallelism
@@ -610,6 +613,14 @@ variant type.
   `iface.Marshal` or emitted Go.
 - `goimport.Fake` lets the checker and driver test Go imports without the go
   command.
+- The library's tests are Kelp programs, one end-to-end case per module,
+  `tests/std_<module>/`, so that work on two modules touches no common file. A
+  promise that something crashes is a `run` case of its own,
+  `tests/std_<module>_crash/`. `go test ./tests -update` fills in `case.json`:
+  read it afterwards, since it also records a failing test. The laws of the
+  prelude's classes are in `tests/std_prelude/Laws.kelp`.
+- The test loaders of `internal/check` and `internal/emit` find the library's
+  modules by themselves (`internal/stdlist`).
 - End-to-end tests (`tests/`) and the examples run in `nix flake check`
   offline; any Go dependency they need is vendored with a fixed-output hash
   the way `nix/go.nix` does for the compiler.

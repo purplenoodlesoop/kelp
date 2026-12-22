@@ -34,11 +34,13 @@ specification. `internal/emit` does not compile until it does.
 - `Fail` has the operation `raise` (was `fail`); `fail` is a prelude function. `State` has `get` (0), `update` (1) and `modify` (2), each atomic; `put` is gone. The indices are constants in `internal/types/builtin.go`.
 - `%` is `Integral.mod`; `Num` has no `mod`, and has `abs` and `sign`, written in Kelp.
 - The numeric natives are private, so their names begin with `_` and `types.NativeName` gives a double underscore: `N_Std_Prelude__intAdd`.
-- `_int*` natives work on `int64` and `_int32*` (`_int32Eq`, `_int32Cmp`, ...) on `int32`; the `int64*` ones are gone. `_intCmp`, `_int32Cmp`, `_floatCmp` and `_stringCmp` return `Int`, now `int64`, as does `arrayLength`; `arrayGet` takes it.
+- `_int*` natives work on `int64` and `_int32*` (`_int32Eq`, `_int32Cmp`, ...) on `int32`; the `int64*` ones are gone. `_intCmp`, `_int32Cmp`, `_floatCmp` and `_stringCmp` return `Int`, now `int64`.
 - New: `_int32FromInt(Int)`, which stops the program when the value does not fit in 32 bits (it replaces `intFromInt64`), and `_floatFromInt(Int)` (was `floatFromInt64`). Gone: `floatMod`.
 - The natives of `Std.Go` keep their names; `Prelude.Int` in their signatures is `int64`, as `Int64` was.
 - New: `unreachable(String)`, a native of type `a fn(String)`. It crashes with the message and the location of the call, which is `Call.Span`.
 - `Async` is declared in the prelude without operations. `main` and tests may require it.
+- A row holds `Go` and `Async` at most once. In core, rows are normalized; after substituting type arguments into a scheme (`types.Subst`), use `types.Zonk` before comparing or counting labels. Neither has evidence, so nothing else changes: `r` standing for a row with `Go` passes nothing for it.
+- Row arguments are the smallest ones: `try <[], ...>` where the context's other effects used to be listed. A reference to a function without a row variable may still be typed with a larger row than it declares; a `Lambda` may be typed with a larger row than its body performs.
 
 ## Inference
 
@@ -54,14 +56,26 @@ specification. `internal/emit` does not compile until it does.
 
 ## Effects
 
-- A call includes the callee's row in the context's row (`types.Supply.SubRow`), it does not unify them: a function that does less may be called where more is allowed.
-- Including a rigid row variable (the `r` of a parameter) in a context row whose tail is still a meta is deferred to the end of the body (`SubRowDeferred`), so `(line) -> log(format(line))` works whatever the order of the two calls.
+- A call includes the callee's row in the context's row (`types.Supply.SubRow`), it does not unify them: a function that does less may be called where more is allowed. How rows are solved is in "Effect rows" below.
+- Including a rigid row variable (the `r` of a parameter) in a context row whose tail is still a meta is deferred to the end of the body, so `(line) -> log(format(line))` works whatever the order of the two calls.
 - The rows of a referenced function value are opened at instantiation (architecture.md); local variables are monomorphic and are not opened.
 - A handling `match` adds the handled effects in front of the context row for its scrutinee; operation arms run in the context row. An operation's own type variables (the `a` of `a raise(e error)`) are rigid in its arm.
 - "Must `abort`" is read strictly: the arm's body, or each branch of its `if` or `match`, is written as `abort`. A call that never returns, such as `fail`, does not count.
 - A handler's unknown type arguments are held until they are decided: after the matched expression when it has a single effect of that name, otherwise after the arms (`fitHandler`). Until then, an effect that could reach the handler waits.
 - A lambda passed for a Go callback is checked with `[Go]` as its row, so an effect performed inside it is reported where it is performed; a named function is accepted when its row is included in `[Go]`.
 - "Effect not handled" (E0400) carries the declaration's requirements as a related span and a fix that adds the effect to them.
+
+## Effect rows
+
+- A row is a multiset of labels, except that `Go` and `Async` occur in it at most once (`types.countsOnce`), and perhaps a tail. Every function that reads a row goes through `flattenEffects`, which drops the repeats, so `[Go, r]` with `[Go]` for `r` is `[Go]` wherever it came from.
+- *Inclusion.* `sub` is included in `sup` when each label finds its own partner; `Go` and `Async` do not use their partner up. A label without a partner is added to an open tail of `sup`. An open tail of `sub` is left open and the inclusion is kept (`pendingRow`), to be tried again whenever something was solved.
+- *Why the order does not matter.* While inclusions are solved a row only grows, each inclusion adds only labels that every solution must have, and an inclusion that has grown is tried again until nothing changes. The result is the least solution, which a set of inclusions has only one of. Tails still open at the end are closed with the empty row. Earlier the tail of `sub` was bound at once to all that the context allowed, so `f(quiet); pureOnly(quiet)` failed although each line was right.
+- *Equality.* Rows that must be equal, as in the type arguments of `Array<fn[Go, r]()>`, are unified label by label. That is exact except when both sides list `Go` (or `Async`) and one is open: `[Go, ?a] = [Go, Log]` has the two solutions `[Log]` and `[Go, Log]`. Choosing one would make the result depend on what comes later, so the equation is kept as its two inclusions (`types.Supply.Bound`), which mean the same.
+- *Why it is sound.* `Go` and `Async` have no handler, so no code distinguishes one occurrence from two: there is no evidence to pass and no frame to find. For any other effect the number of occurrences says how many handlers there are, and it is kept. A rigid `r` is never assumed to hold `Go`: `[Go, r]` is not included in `[r]`.
+- `[Users, ?a]` in `?b` together with `?b` in `?a` has no finite solution. A row that would repeat one label more than 16 times is reported as a missing effect.
+- Labels are placed first, then handlers with unknown types and ambiguous labels are decided, and rigid row variables come last, because a row has one tail and a variable closes it.
+- `internal/types/rows_test.go` solves random systems in random orders and compares the solutions.
+- When a call needs an effect once more than the context allows, and the called function lists that effect beside the row variable of a parameter, the message says so and names the parameter's type with the effect in it.
 
 ## Classes
 
@@ -81,7 +95,6 @@ specification. `internal/emit` does not compile until it does.
 
 ## Standard library
 
-- `Std.Prelude` has `arrayAppend`, `arrayMap`, `arrayFold` and `arrayFlatMap` (natives) and `getOr`, `arrayFilter` (Kelp), and declares `Eq` and `Show` for pairs, because the examples and tests need them.
 - `Show<Array<a>>` joins elements with a fold over a (first, text) pair, so elements that show as the empty string are joined correctly.
 
 ## Core for the typed emitter (milestone 2, stage S1)

@@ -232,11 +232,42 @@ func flattenEffects(r *EffectRow) ([]Type, Type) {
 	for {
 		next, ok := tail.(*EffectRow)
 		if !ok {
-			return labels, tail
+			return dropRepeats(labels), tail
 		}
 		labels = append(append([]Type(nil), labels...), next.Labels...)
 		tail = Resolve(next.Tail)
 	}
+}
+
+// countsOnce reports whether a row holds the effect at most once: Go and
+// Async, which no program handles, so that needing one twice is needing it
+// once (SPEC.md section 5).
+func countsOnce(l Type) bool {
+	q, ok := labelHead(l)
+	return ok && (q == GoEffect || q == AsyncEffect)
+}
+
+// dropRepeats leaves out the repeated occurrences of the effects that count
+// once.
+func dropRepeats(labels []Type) []Type {
+	first := map[QName]bool{}
+	out, repeated := labels, false
+	for i, l := range labels {
+		if countsOnce(l) {
+			q, _ := labelHead(l)
+			if first[q] {
+				if !repeated {
+					out, repeated = append([]Type(nil), labels[:i]...), true
+				}
+				continue
+			}
+			first[q] = true
+		}
+		if repeated {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func writeKind(b *strings.Builder, k Kind, nested bool) {
