@@ -2,45 +2,51 @@
 
 import Std.Bits (Bits)
 
-// A literal alone does not decide the type: `Bits` is not a class that
-// defaults.
-Int int(Int value) {
-  value
-}
-
 andOrXorNot[Test]() {
-  Test.assertEqual(0b1000, Bits.and(int(0b1100), 0b1010))
-  Test.assertEqual(0b1110, Bits.or(int(0b1100), 0b1010))
-  Test.assertEqual(0b0110, Bits.xor(int(0b1100), 0b1010))
-  Test.assertEqual(-1, Bits.not(int(0)))
-  Test.assertEqual(Bounded.minimum(), Bits.not(int(Bounded.maximum())))
-  Test.assertEqual(255, Bits.and(int(-1), 0xFF))
+  Int low = Bounded.minimum()
+  Int high = Bounded.maximum()
+  Test.assertEqual(0b1000, Bits.and(0b1100, 0b1010))
+  Test.assertEqual(0b1110, Bits.or(0b1100, 0b1010))
+  Test.assertEqual(0b0110, Bits.xor(0b1100, 0b1010))
+  Test.assertEqual(-1, Bits.not(0))
+  Test.assertEqual(low, Bits.not(high))
+  Test.assertEqual(255, Bits.and(-1, 0xFF))
 }
 
 shiftLeft[Test]() {
-  Test.assertEqual(8, Bits.shiftLeft(int(1), 3))
-  Test.assertEqual(Bounded.minimum(), Bits.shiftLeft(int(1), 63))
-  Test.assertEqual(0, Bits.shiftLeft(int(1), 64))
-  Test.assertEqual(0, Bits.shiftLeft(int(-1), Bounded.maximum()))
-  Test.assertEqual(5, Bits.shiftLeft(int(5), -1))
-  Test.assertEqual(5, Bits.shiftLeft(int(5), Bounded.minimum()))
+  Int low = Bounded.minimum()
+  Int high = Bounded.maximum()
+  Test.assertEqual(8, Bits.shiftLeft(1, 3))
+  Test.assertEqual(low, Bits.shiftLeft(1, 63))
+  Test.assertEqual(0, Bits.shiftLeft(1, 64))
+  Test.assertEqual(0, Bits.shiftLeft(-1, high))
+  Test.assertEqual(5, Bits.shiftLeft(5, -1))
+  Test.assertEqual(5, Bits.shiftLeft(5, low))
 }
 
 shiftRightKeepsTheSign[Test]() {
-  Test.assertEqual(2, Bits.shiftRight(int(8), 2))
-  Test.assertEqual(-2, Bits.shiftRight(int(-8), 2))
-  Test.assertEqual(0, Bits.shiftRight(int(8), 64))
-  Test.assertEqual(-1, Bits.shiftRight(int(-8), 64))
-  Test.assertEqual(-1, Bits.shiftRight(int(-1), Bounded.maximum()))
-  Test.assertEqual(-8, Bits.shiftRight(int(-8), -1))
+  Int high = Bounded.maximum()
+  Test.assertEqual(2, Bits.shiftRight(8, 2))
+  Test.assertEqual(-2, Bits.shiftRight(-8, 2))
+  Test.assertEqual(0, Bits.shiftRight(8, 64))
+  Test.assertEqual(-1, Bits.shiftRight(-8, 64))
+  Test.assertEqual(-1, Bits.shiftRight(-1, high))
+  Test.assertEqual(-8, Bits.shiftRight(-8, -1))
+}
+
+literalsDefaultToInt[Test]() {
+  Test.assertEqual(256, Bits.shiftLeft(1, 8))
+  Test.assertEqual("8", Show.show(Bits.and(12, 10)))
 }
 
 countOnes[Test]() {
-  Test.assertEqual(0, Bits.countOnes(int(0)))
-  Test.assertEqual(3, Bits.countOnes(int(0b10101)))
-  Test.assertEqual(64, Bits.countOnes(int(-1)))
-  Test.assertEqual(63, Bits.countOnes(int(Bounded.maximum())))
-  Test.assertEqual(1, Bits.countOnes(int(Bounded.minimum())))
+  Int low = Bounded.minimum()
+  Int high = Bounded.maximum()
+  Test.assertEqual(0, Bits.countOnes(0))
+  Test.assertEqual(3, Bits.countOnes(0b10101))
+  Test.assertEqual(64, Bits.countOnes(-1))
+  Test.assertEqual(63, Bits.countOnes(high))
+  Test.assertEqual(1, Bits.countOnes(low))
 }
 
 int32KeepsItsWidth[Test]() {
@@ -214,5 +220,5 @@ throughTheClass[Test]() {
   Int32 value = 0x1234
   Int32 low = 0x34
   Test.assertEqual(low, lowByte(value))
-  Test.assertEqual(0x34, lowByte(int(0x1234)))
+  Test.assertEqual(0x34, lowByte(0x1234))
 }

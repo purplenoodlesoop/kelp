@@ -8,6 +8,7 @@ const (
 	GoModule      = "Std.Go"
 	TaskModule    = "Std.Task"
 	ChanModule    = "Std.Chan"
+	MapModule     = "Std.Map"
 )
 
 func prelude(name string) QName { return QName{Module: PreludeModule, Name: name} }
@@ -70,6 +71,8 @@ var (
 	ChanReceive = &Con{Name: stdChan("Receive"), Kind: Arrow(KStar, KStar)}
 	ChanSend    = &Con{Name: stdChan("Send"), Kind: Arrow(KStar, KStar)}
 	ChanCase    = &Con{Name: stdChan("Case"), Kind: Arrow(KStar, KStar)}
+	// Cells is the array under Map and Set, private to Std.Map: *rt.Cells[A].
+	Cells = &Con{Name: QName{Module: MapModule, Name: "_Cells"}, Kind: Arrow(KStar, KStar)}
 )
 
 // IsChan reports whether q is one of the channel types.
@@ -82,6 +85,7 @@ var Builtins = map[string][]*DataInfo{
 	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt, GoUInt, GoComplex, GoArray),
 	TaskModule:    builtinData(Task),
 	ChanModule:    builtinData(Chan, ChanReceive, ChanSend, ChanCase),
+	MapModule:     builtinData(Cells),
 }
 
 func builtinData(cons ...*Con) []*DataInfo {
@@ -151,6 +155,7 @@ var (
 	EqClass       = prelude("Eq")
 	OrdClass      = prelude("Ord")
 	ShowClass     = prelude("Show")
+	BitsClass     = QName{Module: "Std.Bits", Name: "Bits"}
 	HashClass     = prelude("Hash")
 	NumClass      = prelude("Num")
 	IntegralClass = prelude("Integral")

@@ -1,0 +1,119 @@
+A part without an instance is named: the field, the variant, the type.
+-- Lib.kelp --
+opaque type Token(String)
+
+type Session(Token token, Int user)
+
+class Encode<a> {
+  String encode(a value)
+}
+
+instance Encode<Record<label, fields>>[_Fields<fields>] {
+  encode(value) { _Fields.all(value.fields) }
+}
+
+class _Fields<a> {
+  String all(a fields)
+}
+
+instance _Fields<NoFields> {
+  all(fields) { "" }
+}
+
+instance _Fields<Field<label, t, rest>>[Encode<t>, _Fields<rest>] {
+  all(fields) { Encode.encode(fields.value) ++ _Fields.all(fields.rest) }
+}
+
+instance Encode<Int> {
+  encode(value) { "int" }
+}
+
+class Check<a> {
+  a check[Fail<a>](a value)
+}
+
+instance Check<Record<label, fields>> {
+  check(value) { Fail.raise(value) }
+}
+-- Main.kelp --
+import Lib (Check, Encode, Session, Token)
+
+type Button(String title, fn() onClick)
+
+type Shape = Circle(Float radius) | Custom(String name, Int fn(Int) draw) | Dot(Int fn())
+
+type Tree<a> = Leaf | Node(Tree<a> left, a value, Tree<a> right)
+
+type Page(Array<Button> buttons, Int number)
+
+type Ids(Array<Int> ids)
+
+type Loop(Loop fn() next, Option<Loop> again)
+
+String button(Button b) {
+  Show.show(b)
+}
+
+Bool shapes(Shape a, Shape b) {
+  a == b
+}
+
+String page(Page p) {
+  Show.show([p])
+}
+
+String token(Token t) {
+  Show.show(t)
+}
+
+String session(Session s) {
+  Show.show(s)
+}
+
+String tree(Tree<Int fn()> t) {
+  Show.show(t)
+}
+
+String generic(Tree<a> t) {
+  Show.show(t)
+}
+
+Bool tuple((Int, Int fn()) p) {
+  p == p
+}
+
+Bool record((Int id, Int fn() run) r) {
+  r == r
+}
+
+String encodeShape(Shape s) {
+  Encode.encode(s)
+}
+
+String encodeIds(Ids i) {
+  Encode.encode(i)
+}
+
+Bool loop(Loop l) {
+  l == l
+}
+
+Int hashFloat(Shape s) {
+  Hash.hash(s, 0)
+}
+
+String shapeAgain(Shape a) {
+  Show.show(a)
+}
+
+String secretless((Secret<String> password, Int id) r) {
+  Encode.encode(r)
+}
+
+Page checked[Fail<Page>](Page page) {
+  Check.check(page)
+}
+
+Bool triple((Int, String, Int fn()) p) {
+  p == p
+}

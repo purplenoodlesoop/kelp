@@ -86,6 +86,11 @@ func reshape(v, out reflect.Value) {
 			return
 		}
 		p := reflect.New(t.Elem())
+		if t.Implements(cellsType) {
+			p.Interface().(cellsForm).fill(v.Interface().(cellsForm))
+			out.Set(p)
+			return
+		}
 		reshape(v.Elem(), p.Elem())
 		out.Set(p)
 	case reflect.Func:

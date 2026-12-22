@@ -1,0 +1,188 @@
+// Instances that nobody wrote: Eq, Ord, Hash and Show of every kind of type.
+
+import Shapes (Deep, Email, Point)
+
+type Stop
+
+type Color = Red | Green | Blue
+
+type User(String id as "user_id", Point home, Option<Email> email)
+
+// Recursive, with a parameter.
+type Tree<a> = Leaf | Node(Tree<a> left, a value, Tree<a> right)
+
+// Two types that need each other.
+type Expr = Number(Int) | Call(String name, Args args)
+type Args = NoArgs | Arg(Expr first, Args rest)
+
+type Rose<a>(a value, Array<Rose<a>> children)
+
+// The parameter grows with every step.
+type Nested<a> = Flat(a) | Deeper(Nested<(a, a)>)
+
+type Hk<f>(f<Int> one, f<String> two)
+
+type Phantom<a>(Int size)
+
+type Money(Int)
+
+// A written instance is used, also inside derived ones.
+instance Show<Money> {
+  show(value) {
+    Money(amount) = value
+    "$" ++ Show.show(amount)
+  }
+}
+
+type Order(Money total, Array<Money> parts)
+
+type Many(
+  Int a, Int b, Int c, Int d, Int e, Int f, Int g, Int h, Int i, Int j, Int k, Int l, Int m, Int n, Int o, Int p,
+  Int q, Int r, Int s, Int t, Int u, Int v, Int w, Int x, Int y, Int z, Int a1, Int b1, Int c1, Int d1, Int e1,
+  Int f1, Int g1, Int h1, Int i1, Int j1, Int k1, Int l1, Int m1, Int n1
+)
+
+Many many(Int last) {
+  Many(
+    a = 1, b = 2, c = 3, d = 4, e = 5, f = 6, g = 7, h = 8, i = 9, j = 10, k = 11, l = 12, m = 13, n = 14, o = 15, p = 16,
+    q = 17, r = 18, s = 19, t = 20, u = 21, v = 22, w = 23, x = 24, y = 25, z = 26, a1 = 27, b1 = 28, c1 = 29, d1 = 30, e1 = 31,
+    f1 = 32, g1 = 33, h1 = 34, i1 = 35, j1 = 36, k1 = 37, l1 = 38, m1 = 39, n1 = last
+  )
+}
+
+Phantom<Int> phantom = Phantom(size = 3)
+
+User ann = User(id = "u1", home = Point(x = 1, y = 2), email = Some(Email("a@b.c")))
+
+Tree<Int> tree = Node(left = Node(left = Leaf, value = 1, right = Leaf), value = 2, right = Leaf)
+
+String showBoth[Show<a>, Show<b>](a x, b y) {
+  Show.show((left = x, right = [y]))
+}
+
+Bool sameTree[Eq<a>](Tree<a> x, Tree<a> y) {
+  x == y
+}
+
+testShow[Test]() {
+  Test.assertEqual("Stop", Show.show(Stop))
+  Test.assertEqual("[Red, Green, Blue]", Show.show([Red, Green, Blue]))
+  Test.assertEqual("User(id = \"u1\", home = Point(x = 1, y = 2), email = Some(Email(\"a@b.c\")))", Show.show(ann))
+  Test.assertEqual("Node(left = Node(left = Leaf, value = 1, right = Leaf), value = 2, right = Leaf)", Show.show(tree))
+  Test.assertEqual("(1, True, \"x\")", Show.show((1, True, "x")))
+  Test.assertEqual("(1, 2, 3, 4)", Show.show((1, 2, 3, 4)))
+  Test.assertEqual("(age = 3, name = \"x\")", Show.show((name = "x", age = 3)))
+  Test.assertEqual("(age = (1, 2))", Show.show((age = (1, 2))))
+  Test.assertEqual("Phantom(size = 3)", Show.show(phantom))
+}
+
+testShowOfSeveralModules[Test]() {
+  Test.assertEqual("Circle(radius = 1.5, center = Point(x = 0, y = 0))", Show.show(Shapes.circle))
+  Test.assertEqual("Deep(Circle(radius = 1.5, center = Point(x = 0, y = 0)))", Show.show(Deep(Shapes.circle)))
+  Test.assertEqual("Token(...)", Show.show(Shapes.token))
+  Test.assertEqual("Wrapped(token = Token(...), secret = ***)", Show.show(Shapes.wrapped))
+}
+
+testRecursiveTypes[Test]() {
+  Test.assertEqual("Call(name = \"f\", args = Arg(first = Number(1), rest = NoArgs))", Show.show(Call(name = "f", args = Arg(first = Number(1), rest = NoArgs))))
+  rose = Rose(value = 1, children = [Rose(value = 2, children = [])])
+  Test.assertEqual("Rose(value = 1, children = [Rose(value = 2, children = [])])", Show.show(rose))
+  Test.assert(rose == rose)
+  Test.assertEqual("Deeper(Deeper(Flat(((1, 2), (3, 4)))))", Show.show(Deeper(Deeper(Flat(((1, 2), (3, 4)))))))
+  Test.assert(Deeper(Flat((1, 2))) == Deeper(Flat((1, 2))))
+  Test.assert(Deeper(Flat((1, 2))) != Deeper(Flat((1, 3))))
+  Test.assert(sameTree(tree, tree))
+  Test.assert(!sameTree(tree, Leaf))
+}
+
+testTypeConstructorsAsArguments[Test]() {
+  Test.assertEqual("Hk(one = Some(1), two = None)", Show.show(Hk(one = Some(1), two = None)))
+  Test.assertEqual("Hk(one = [1], two = [\"a\"])", Show.show(Hk(one = [1], two = ["a"])))
+  Test.assert(Hk(one = Some(1), two = None) != Hk(one = Some(1), two = Some("x")))
+}
+
+testWrittenInstancesComeFirst[Test]() {
+  Test.assertEqual("Order(total = $5, parts = [$2, $3])", Show.show(Order(total = Money(5), parts = [Money(2), Money(3)])))
+}
+
+testInsideGenericFunctions[Test]() {
+  Test.assertEqual("(left = 1, right = [Red])", showBoth(1, Red))
+  Test.assertEqual("(left = Stop, right = [(left = 1, right = 2)])", showBoth(Stop, (left = 1, right = 2)))
+}
+
+testEquality[Test]() {
+  Test.assert(ann == ann)
+  Test.assert(ann != User(...ann, email = None))
+  Test.assert(Red != Green)
+  Test.assert((1, "a", Red) == (1, "a", Red))
+  Test.assert((1, "a", Red) != (1, "a", Blue))
+  Test.assert((x = 1, y = Red) != (x = 1, y = Blue))
+}
+
+testOrder[Test]() {
+  Test.assert(Red < Green)
+  Test.assert(Blue > Green)
+  Test.assert(Point(x = 1, y = 2) < Point(x = 1, y = 3))
+  Test.assert(Point(x = 2, y = 2) > Point(x = 1, y = 3))
+  Test.assertEqual(Equal, Ord.compare(tree, tree))
+  Test.assertEqual(Less, Ord.compare(Leaf, tree))
+  Test.assert((1, 2, 3) < (1, 2, 4))
+  Test.assertEqual(Blue, Ord.max(Red, Blue))
+}
+
+testHash[Test]() {
+  Test.assertEqual(Hash.hash(ann, 0), Hash.hash(ann, 0))
+  Test.assert(Hash.hash(ann, 0) != Hash.hash(ann, 1))
+  Test.assert(Hash.hash(Red, 0) != Hash.hash(Blue, 0))
+  Test.assertEqual(Hash.hash(2, Hash.hash("a", 7)), Hash.hash((x = "a", y = 2), 7))
+  Test.assertEqual(Hash.hash((1, 2), 7), Hash.hash(Point(x = 1, y = 2), 7))
+  Test.assertEqual(Hash.hash(Some(3), 7), Hash.hash(Maybe(3), 7))
+}
+
+type Perhaps = Nothing | Maybe(Int)
+
+// Ord is written here; its superclass Eq is not.
+type Version(Array<Int> numbers, String label)
+
+instance Ord<Version> {
+  compare(left, right) { Ord.compare(left.numbers, right.numbers) }
+}
+
+type Boxed<a>(a)
+
+instance Ord<Boxed<a>>[Ord<a>] {
+  compare(left, right) {
+    Boxed(x) = left
+    Boxed(y) = right
+    Ord.compare(y, x)
+  }
+}
+
+// Used by the instances derived in this module and found through them alone.
+type Library(Array<Version> versions, Option<Boxed<Version>> latest)
+
+testDerivedSuperclass[Test]() {
+  old = Version(numbers = [1, 2], label = "a")
+  new = Version(numbers = [1, 10], label = "b")
+  Test.assert(old < new)
+  Test.assert(old != new)
+  Test.assert(Boxed(new) < Boxed(old))
+  Test.assert(Boxed(new) != Boxed(old))
+  Test.assertEqual(Greater, Ord.compare(Library(versions = [old], latest = Some(Boxed(old))), Library(versions = [old], latest = Some(Boxed(new)))))
+}
+
+Bool below[Ord<a>](a x, a y) {
+  x < y && x != y
+}
+
+testDictionaries[Test]() {
+  Test.assert(below((1, Red, "a"), (1, Red, "b")))
+  Test.assert(below((x = Red), (x = Blue)))
+  Test.assert(below(Some((1, 2, 3)), None))
+}
+
+testManyFields[Test]() {
+  Test.assert(many(1) == many(1))
+  Test.assert(many(1) < many(2))
+  Test.assert(Hash.hash(many(1), 0) != Hash.hash(many(2), 0))
+}

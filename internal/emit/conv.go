@@ -186,6 +186,11 @@ func (e *emitter) convCon(code string, q types.QName, args []argConv) string {
 			return code
 		}
 		return e.rt("MapSlice") + "(" + code + ", " + args[0].fwd + ")"
+	case types.Cells.Name:
+		if !changed(0) {
+			return code
+		}
+		return e.rt("MapCells") + "(" + code + ", " + args[0].fwd + ")"
 	case types.GoArray.Name:
 		if !changed(0) {
 			return code

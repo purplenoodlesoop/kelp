@@ -176,7 +176,10 @@ func mix(x uint64) uint64 {
 	return x ^ x>>31
 }
 
-func N_Std_Prelude__intHash(a, seed int64) int64 { return int64(mix(uint64(a) ^ mix(uint64(seed)))) }
+func N_Std_Prelude__intHash(a, seed int64) int64 {
+	// The product keeps hash(1, 2) and hash(2, 1) apart.
+	return int64(mix(uint64(a) ^ uint64(seed)*0xa0761d6478bd642f))
+}
 
 func N_Std_Prelude__int32Hash(a int32, seed int64) int64 {
 	return N_Std_Prelude__intHash(int64(a), seed)

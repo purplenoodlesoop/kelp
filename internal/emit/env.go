@@ -243,6 +243,10 @@ func (e *emitter) conType(q types.QName, args []view) string {
 	if q.Module == renderedModule {
 		return q.Name
 	}
+	if _, ok := q.Label(); ok {
+		// No value has the type of a label.
+		return "struct{}"
+	}
 	arg := func(i int) string {
 		if i >= len(args) {
 			e.fail("type %s applied to %d arguments, needs more", q, len(args))
@@ -273,6 +277,8 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		return "[]byte"
 	case types.GoPtr.Name:
 		return "*" + arg(0)
+	case types.Cells.Name:
+		return "*" + e.rt("Cells") + "[" + arg(0) + "]"
 	case types.GoComplex.Name:
 		return "complex128"
 	case types.GoArray.Name:

@@ -49,6 +49,12 @@ func (c *checker) collectForeign(m *core.Module) {
 		for _, d := range in.Supers {
 			f.dict(d)
 		}
+		if v := in.Derived; v != nil {
+			f.typ(v.View)
+			f.dict(v.Dict)
+			f.expr(v.To)
+			f.expr(v.From)
+		}
 		for _, mi := range in.Methods {
 			for _, dv := range mi.Dicts {
 				f.constraint(dv.Constraint)
@@ -209,6 +215,9 @@ func (f *foreign) dict(d core.Dict) {
 		for _, a := range d.Args {
 			f.dict(a)
 		}
+	case *core.DictKnown:
+		f.class(types.KnownClass)
+		f.expr(d.Label)
 	case *core.DictSuper:
 		f.class(d.Class)
 		f.dict(d.Of)
@@ -299,6 +308,14 @@ func (f *foreign) expr(e core.Expr) {
 		f.con(e.Data)
 		f.types(e.TypeArgs)
 		f.exprs(e.Args)
+	case *core.CaseView:
+		f.expr(e.Fields)
+	case *core.CaseSwitch:
+		f.expr(e.View)
+		for _, a := range e.Arms {
+			f.typ(a.Var.Type)
+			f.expr(a.Body)
+		}
 	case *core.Lambda:
 		f.vars(e.Params)
 		f.expr(e.Body)
