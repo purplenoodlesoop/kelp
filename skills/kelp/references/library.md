@@ -81,7 +81,8 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
 - `Std.File` (`File.read` is for UTF-8 text, `File.readBytes` and
   `File.writeBytes` for the rest; `File.info` follows links), needs `Go` and
   `Fail<FileError>`: `File.readBytes`, `File.writeBytes`, `File.read`, `File.write`,
-  `File.append`, `File.list`, `File.info`, `File.createFolder`, `File.remove`,
+  `File.append`, `File.replace` (never half written), `File.writePrivate` and
+  `File.createPrivateFolder` (only the owner can read, for keys), `File.list`, `File.info`, `File.createFolder`, `File.remove`,
   `File.temporary`, `File.errorMessage`.
 - `Std.Time`, after `import Std.Time (Clock)`: `Clock.now()`, handled by
   `Time.runClock`; `Time.milliseconds`, `Time.seconds`, `Time.minutes`,

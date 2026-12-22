@@ -35,6 +35,11 @@ replace[Go, Fail<FileError>](String path, String text)
 /// Makes the bytes the whole content of the file, creating it when it is missing.
 writeBytes[Go, Fail<FileError>](String path, Bytes bytes)
 
+/// Makes the bytes the whole content of a file that only its owner can read and write (mode 0600), as
+/// `replace` does, creating it when it is missing. No other user can read the bytes at any moment,
+/// also where the file was there and open to others. For keys and other secrets.
+writePrivate[Go, Fail<FileError>](String path, Bytes bytes)
+
 /// Adds the text at the end of the file, creating it when it is missing.
 append[Go, Fail<FileError>](String path, String text)
 
@@ -47,6 +52,10 @@ Option<FileInfo> info[Go, Fail<FileError>](String path)
 
 /// Creates the folder and those above it. Nothing happens when it exists.
 createFolder[Go, Fail<FileError>](String path)
+
+/// Creates a folder that only its owner can enter (mode 0700), and in the same way those above it
+/// that are missing. A folder that exists is closed to others.
+createPrivateFolder[Go, Fail<FileError>](String path)
 
 /// Removes a file or an empty folder. Fails when it is missing or the folder is not empty.
 remove[Go, Fail<FileError>](String path)

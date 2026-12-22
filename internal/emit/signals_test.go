@@ -56,6 +56,13 @@ func startProgram(t *testing.T, cmd *exec.Cmd, until string) (*bufio.Reader, *st
 	return r, seen
 }
 
+// diedOf reports whether the signal itself ended the program, which is what a
+// service manager looks at.
+func diedOf(cmd *exec.Cmd, sig syscall.Signal) bool {
+	ws := cmd.ProcessState.Sys().(syscall.WaitStatus)
+	return ws.Signaled() && ws.Signal() == sig
+}
+
 func readTo(t *testing.T, r *bufio.Reader, seen *strings.Builder, until string) {
 	t.Helper()
 	for {
@@ -85,7 +92,7 @@ func TestSignals(t *testing.T) {
 	t.Parallel()
 	dir := mainProgram(t, strings.Replace(signalProgram, "CLEANUP", "Task.sleep(Time.milliseconds(20))", 1))
 	bothBuilds(t, dir, entryPkg, func(t *testing.T, bin string) {
-		for sig, status := range map[syscall.Signal]int{syscall.SIGINT: 130, syscall.SIGTERM: 143} {
+		for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
 			cmd := exec.Command(bin)
 			errb := &strings.Builder{}
 			cmd.Stderr = errb
@@ -93,8 +100,8 @@ func TestSignals(t *testing.T) {
 			cmd.Process.Signal(sig)
 			rest, _ := io.ReadAll(r)
 			cmd.Wait()
-			if got := seen.String() + string(rest); got != "acquired\nready\nreleasing\nreleased\n" || cmd.ProcessState.ExitCode() != status || errb.String() != "" {
-				t.Errorf("%v: status %d, stdout %q, stderr %q", sig, cmd.ProcessState.ExitCode(), got, errb)
+			if got := seen.String() + string(rest); got != "acquired\nready\nreleasing\nreleased\n" || !diedOf(cmd, sig) || errb.String() != "" {
+				t.Errorf("%v: %v, stdout %q, stderr %q", sig, cmd.ProcessState, got, errb)
 			}
 		}
 	})
@@ -111,8 +118,8 @@ func TestSecondSignalEndsAtOnce(t *testing.T) {
 	cmd.Process.Signal(syscall.SIGTERM)
 	rest, _ := io.ReadAll(r)
 	cmd.Wait()
-	if len(rest) != 0 || cmd.ProcessState.ExitCode() != 143 {
-		t.Errorf("status %d, then %q", cmd.ProcessState.ExitCode(), rest)
+	if len(rest) != 0 || !diedOf(cmd, syscall.SIGTERM) {
+		t.Errorf("%v, then %q", cmd.ProcessState, rest)
 	}
 	// An interrupt that the parent ignores stays ignored.
 	cmd = exec.Command("sh", "-c", `trap "" INT; exec "$0"`, bin)
@@ -123,8 +130,8 @@ func TestSecondSignalEndsAtOnce(t *testing.T) {
 	readTo(t, r, seen, "releasing")
 	cmd.Process.Signal(syscall.SIGTERM)
 	cmd.Wait()
-	if cmd.ProcessState.ExitCode() != 143 {
-		t.Errorf("with SIGINT ignored: status %d", cmd.ProcessState.ExitCode())
+	if !diedOf(cmd, syscall.SIGTERM) {
+		t.Errorf("with SIGINT ignored: %v", cmd.ProcessState)
 	}
 }
 
@@ -143,7 +150,7 @@ main[Go]() {
 	startProgram(t, cmd, "ready")
 	cmd.Process.Signal(syscall.SIGINT)
 	cmd.Wait()
-	if ws := cmd.ProcessState.Sys().(syscall.WaitStatus); !ws.Signaled() || ws.Signal() != syscall.SIGINT {
+	if !diedOf(cmd, syscall.SIGINT) {
 		t.Errorf("ended with %v", cmd.ProcessState)
 	}
 }
@@ -218,8 +225,8 @@ main[Go, Async]() {
 			if _, err := os.Stat(folder); !os.IsNotExist(err) {
 				t.Errorf("the folder is still there: %v", err)
 			}
-			if len(rest) != 0 || cmd.ProcessState.ExitCode() != 130 {
-				t.Errorf("status %d, output %q", cmd.ProcessState.ExitCode(), rest)
+			if len(rest) != 0 || !diedOf(cmd, syscall.SIGINT) {
+				t.Errorf("%v, output %q", cmd.ProcessState, rest)
 			}
 		})
 	}

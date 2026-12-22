@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // Error is a crash detected by the runtime: unreachable, a nil Go result, a
@@ -119,8 +120,8 @@ func crash(r any) *Crashed {
 // panic raised by Go code prints its Go stack too.
 //
 // A main that requires Async runs in a scope. The first SIGINT or SIGTERM
-// cancels it, and a second ends the process at once. A program that a signal
-// ended exits with status 128 plus the number of the signal.
+// cancels it, and a second ends the process at once. Either way the process
+// dies by the signal, see die.
 //
 // projectFromGen is the project's directory relative to the generated
 // code's, for printing locations.
@@ -138,7 +139,7 @@ func Main[F func() struct{} | func(*H_Async) struct{}](projectFromGen string, f 
 		if x := runAsync(context.Background(), f); x != nil {
 			if c, ok := x.(*cancellation); ok {
 				if s, ok := c.cause.(*signalled); ok {
-					os.Exit(s.status())
+					die(s.sig)
 				}
 			}
 			fatal(crash(x))
@@ -159,11 +160,24 @@ type signalled struct{ sig os.Signal }
 
 func (s *signalled) Error() string { return "signal: " + s.sig.String() }
 
-func (s *signalled) status() int {
-	if n, ok := s.sig.(syscall.Signal); ok {
-		return 128 + int(n)
+// die ends the process by the signal, as if the program had not handled it. A
+// shell shows 128 plus its number, and a service manager sees that the
+// program was stopped and did not fail. Where the signal does not end the
+// process, it exits with the status that the shell would show.
+func die(sig os.Signal) {
+	// The kernel drops such a signal to process 1, that of a container. Go
+	// would then exit with a status of its own.
+	if os.Getpid() != 1 {
+		signal.Reset(sig)
+		if p, err := os.FindProcess(os.Getpid()); err == nil && p.Signal(sig) == nil {
+			time.Sleep(time.Second)
+		}
 	}
-	return 1
+	status := 1
+	if n, ok := sig.(syscall.Signal); ok {
+		status = 128 + int(n)
+	}
+	os.Exit(status)
 }
 
 // runAsync runs main in its scope and returns what it ended with, nil when
@@ -181,7 +195,7 @@ func runAsync(ctx context.Context, f func(*H_Async) struct{}) any {
 	}
 	go func() {
 		s.cancel(&signalled{<-sigs})
-		os.Exit((&signalled{<-sigs}).status())
+		die(<-sigs)
 	}()
 	_, failed := attempt(func() struct{} {
 		return run(s, nil, func(*Ctx) struct{} { return f(s.async) })
