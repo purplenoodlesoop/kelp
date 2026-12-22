@@ -1,0 +1,7 @@
+// reveal is visible, so it may not mention a private type.
+
+type _Secret(Int)
+
+_Secret reveal(Int n) {
+  _Secret(n)
+}

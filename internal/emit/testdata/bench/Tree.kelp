@@ -1,0 +1,34 @@
+// A persistent binary search tree (bench/tree).
+
+type Tree = Leaf | Node(Tree left, Int key, Tree right)
+
+Tree insert(Tree t, Int k) {
+  match t {
+    Leaf -> Node(left = Leaf, key = k, right = Leaf),
+    Node(left = l, key = x, right = r) -> if k < x {
+      Node(left = insert(l, k), key = x, right = r)
+    } else if k > x {
+      Node(left = l, key = x, right = insert(r, k))
+    } else {
+      t
+    }
+  }
+}
+
+Bool member(Tree t, Int k) {
+  match t {
+    Leaf -> False,
+    Node(left = l, key = x, right = r) -> if k < x {
+      member(l, k)
+    } else if k > x {
+      member(r, k)
+    } else {
+      True
+    }
+  }
+}
+
+Int workload(Array<Int> ins, Array<Int> look) {
+  t = arrayFold(ins, Leaf, (acc, k) -> insert(acc, k))
+  arrayFold(look, 0, (n, k) -> if member(t, k) { n + 1 } else { n })
+}

@@ -1,0 +1,71 @@
+// Go calls: error results as Fail, callbacks, Go function results,
+// variadic functions, methods, fields, constants, Go.Int containers.
+
+import Std.Go
+import go "strconv" as Strconv
+import go "strings" as Strings
+import go "net/url" as Url
+import go "reflect" as Reflect
+import go "math" as Math
+import go "sort" as Sort
+import go "errors" as Errors
+
+Result<Go.Error, Int> atoi[Go](String s) {
+  try(() -> Strconv.Atoi(s))
+}
+
+String describe[Go](Result<Go.Error, Int> r) {
+  match r {
+    Ok(n) -> "ok " ++ Show.show(n),
+    Err(e) -> "err " ++ Go.errorMessage(e)
+  }
+}
+
+String join(Array<String> xs) {
+  arrayFold(xs, "", (acc, x) -> acc ++ x ++ "/")
+}
+
+errorsAsFail[Go, Test]() {
+  Test.assertEqual("ok 42", describe(atoi("42")))
+  Test.assertEqual("err strconv.Atoi: parsing \"x\": invalid syntax", describe(atoi("x")))
+}
+
+callbacks[Go, Test]() {
+  Test.assertEqual("IBM", Strings.Map((r) -> r + 1, "HAL"))
+  parts = Go.sliceToArray(Strings.FieldsFunc("a,b,,c", (c) -> c == 44))
+  Test.assertEqual("a/b/c/", join(parts))
+}
+
+goFuncResults[Go, Test]() {
+  s = Go.stringsToSlice(["x", "y", "z"])
+  swap = Reflect.Swapper(s)
+  swap(0, 2)
+  Test.assertEqual("z/y/x/", join(Go.sliceToArray(s)))
+}
+
+methodsAndFields[Go, Test]() {
+  r = Strings.NewReplacer("a", "o", "n", "m")
+  Test.assertEqual("bomomo", r.Replace("banana"))
+  match try(() -> Url.Parse("http://example.com/x")) {
+    Ok(u) -> Test.assertEqual("example.com", u.Host),
+    Err(_) -> Test.assert(False)
+  }
+}
+
+constants[Go, Test]() {
+  Test.assertEqual("3.141592653589793", Show.show(Math.Pi))
+  Test.assertEqual(64, Strconv.IntSize)
+}
+
+goInts[Go, Test]() {
+  xs = Go.arrayToInts([3, 1, 2])
+  Sort.Ints(xs)
+  Test.assertEqual([1, 2, 3], Go.intsToArray(xs))
+  Test.assertEqual(5, Go.intToInt64(Go.int64ToInt(5)))
+}
+
+errorValues[Go, Test]() {
+  e = Errors.New("plain")
+  Test.assertEqual("plain", Go.errorMessage(e))
+  Test.assertEqual("wrapped", Go.errorMessage(Errors.New("wrapped")))
+}

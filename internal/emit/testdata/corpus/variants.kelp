@@ -1,0 +1,205 @@
+// Variant types in every layout: small integers, tagged structs by value,
+// pointers (recursive, or large), with patterns nested and in order.
+
+type Color = Red | Green | Blue
+
+type Shape = Circle(Float) | Rect(Float width, Float height) | Dot
+
+type IntList = Cons(Int head, IntList tail) | Nil
+
+type Tree<a> = Leaf | Node(Tree<a> left, a key, Tree<a> right)
+
+// Large: ten Float fields make it bigger than the by-value threshold.
+type Big =
+  | Big(Float a, Float c, Float d, Float e, Float f, Float g, Float h, Float i, Float j, Float k)
+  | Small
+
+// Recursive with two variants without fields.
+type Expr = Num(Int) | Add(Expr left, Expr right) | Zero | One
+
+// Recursive and generic with two variants without fields.
+type Stream<a> = More(a head, Stream<a> rest) | End | Stop
+
+// A single variant: no tag.
+type Wrap(String name, Int n)
+
+String colorName(Color c) {
+  match c {
+    Red -> "red",
+    Green -> "green",
+    Blue -> "blue"
+  }
+}
+
+Float area(Shape s) {
+  match s {
+    Circle(r) -> 3.0 * r * r,
+    Rect(width = w, height = h) -> w * h,
+    Dot -> 0.0
+  }
+}
+
+Int sumList(IntList xs, Int acc) {
+  match xs {
+    Nil -> acc,
+    Cons(head = x, tail = rest) -> sumList(rest, acc + x)
+  }
+}
+
+String describe(IntList xs) {
+  match xs {
+    Cons(head = 1, tail = Cons(head = y, ...)) -> "one then " ++ Show.show(y),
+    Cons(head = x, tail = Nil) -> "single " ++ Show.show(x),
+    Cons(tail = Cons(tail = rest, ...), ...) -> "long, rest " ++ Show.show(sumList(rest, 0)),
+    Nil -> "empty"
+  }
+}
+
+Tree<a> insert[Ord<a>](Tree<a> t, a k) {
+  match t {
+    Leaf -> Node(left = Leaf, key = k, right = Leaf),
+    Node(left = l, key = x, right = r) -> if k < x {
+      Node(left = insert(l, k), key = x, right = r)
+    } else if k > x {
+      Node(left = l, key = x, right = insert(r, k))
+    } else {
+      t
+    }
+  }
+}
+
+Bool member[Ord<a>](Tree<a> t, a k) {
+  match t {
+    Leaf -> False,
+    Node(left = l, key = x, right = r) -> if k < x {
+      member(l, k)
+    } else if k > x {
+      member(r, k)
+    } else {
+      True
+    }
+  }
+}
+
+Int size(Tree<a> t) {
+  match t {
+    Leaf -> 0,
+    Node(left = l, right = r, ...) -> size(l) + 1 + size(r)
+  }
+}
+
+Int eval(Expr e) {
+  match e {
+    Num(n) -> n,
+    Add(left = a, right = b) -> eval(a) + eval(b),
+    Zero -> 0,
+    One -> 1
+  }
+}
+
+Int streamLength(Stream<a> s) {
+  match s {
+    More(rest, ...) -> 1 + streamLength(rest),
+    End -> 0,
+    Stop -> -1
+  }
+}
+
+Float bigSum(Big b) {
+  match b {
+    Big(a, c, d, e, f, g, h, i, j, k) -> a + c + d + e + f + g + h + i + j + k,
+    Small -> 0.0
+  }
+}
+
+enums[Test]() {
+  Test.assertEqual("green", colorName(Green))
+  Test.assertEqual(Blue, Blue)
+  Test.assert(colorName(Red) != colorName(Blue))
+}
+
+smallVariants[Test]() {
+  Test.assertEqual(12.0, area(Rect(width = 3.0, height = 4.0)))
+  Test.assertEqual(3.0, area(Circle(1.0)))
+  Test.assertEqual(0.0, area(Dot))
+  Test.assertEqual(Rect(width = 1.0, height = 2.0), Rect(width = 1.0, height = 2.0))
+  Test.assertEqual("Rect(1.0, 2.0)", showShape(Rect(width = 1.0, height = 2.0)))
+}
+
+String showShape(Shape s) {
+  match s {
+    Circle(r) -> "Circle(" ++ Show.show(r) ++ ")",
+    Rect(width = w, height = h) -> "Rect(" ++ Show.show(w) ++ ", " ++ Show.show(h) ++ ")",
+    Dot -> "Dot"
+  }
+}
+
+recursiveList[Test]() {
+  xs = Cons(head = 1, tail = Cons(head = 2, tail = Cons(head = 3, tail = Nil)))
+  Test.assertEqual(6, sumList(xs, 0))
+  Test.assertEqual("one then 2", describe(xs))
+  Test.assertEqual("single 5", describe(Cons(head = 5, tail = Nil)))
+  Test.assertEqual("single 1", describe(Cons(head = 1, tail = Nil)))
+  long = Cons(
+    head = 4,
+    tail = Cons(head = 5, tail = Cons(head = 6, tail = Cons(head = 7, tail = Nil)))
+  )
+  Test.assertEqual("long, rest 13", describe(long))
+  Test.assertEqual("empty", describe(Nil))
+  Test.assertEqual(Cons(head = 1, tail = Nil), Cons(head = 1, tail = Nil))
+}
+
+genericTree[Test]() {
+  t = insert(insert(insert(insert(Leaf, 5), 2), 8), 5)
+  Test.assertEqual(3, size(t))
+  Test.assert(member(t, 8))
+  Test.assert(!member(t, 7))
+  ts = insert(insert(Leaf, "b"), "a")
+  Test.assert(member(ts, "a"))
+  Test.assertEqual(Node(left = Leaf, key = 1, right = Leaf), insert(Leaf, 1))
+}
+
+largeVariant[Test]() {
+  big = Big(
+    a = 1.0, c = 2.0, d = 3.0, e = 4.0, f = 5.0, g = 6.0, h = 7.0, i = 8.0, j = 9.0, k = 10.0
+  )
+  Test.assertEqual(55.0, bigSum(big))
+  Test.assertEqual(0.0, bigSum(Small))
+}
+
+recursiveWithStatics[Test]() {
+  Test.assertEqual(3, eval(Add(left = Num(2), right = One)))
+  Test.assertEqual(0, eval(Add(left = Zero, right = Zero)))
+  Test.assertEqual(Add(left = One, right = Zero), Add(left = One, right = Zero))
+  Test.assert(eval(One) != eval(Zero))
+}
+
+genericRecursiveWithStatics[Test]() {
+  Test.assertEqual(2, streamLength(More(head = "a", rest = More(head = "b", rest = End))))
+  Test.assertEqual(0, streamLength(Stop) + 1)
+  Test.assertEqual(More(head = 1, rest = End), More(head = 1, rest = End))
+}
+
+singleVariant[Test]() {
+  w = Wrap(name = "x", n = 3)
+  Wrap(name, n) = w
+  Test.assertEqual("x", name)
+  Test.assertEqual(3, n)
+  Test.assertEqual(Wrap(name = "x", n = 3), w)
+}
+
+optionsAndResults[Test]() {
+  Test.assertEqual(Some(3), Some(1 + 2))
+  Test.assertEqual("None", Show.show(getNone()))
+  Test.assertEqual(Err("bad"), parsePositive(-1))
+  Test.assertEqual(Ok(4), parsePositive(4))
+  Test.assertEqual(7, getOr(None, 7))
+}
+
+Option<Int> getNone() {
+  None
+}
+
+Result<String, Int> parsePositive(Int n) {
+  if n > 0 { Ok(n) } else { Err("bad") }
+}

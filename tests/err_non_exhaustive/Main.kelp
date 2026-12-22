@@ -1,12 +1,12 @@
 // The match forgets Blue.
+//
+// Color has three variants,
+// and the function below
+// names only two of them.
 
-type Color {
-  Red,
-  Green,
-  Blue
-}
+type Color = Red | Green | Blue
 
-name(Color color) -> String {
+String name(Color color) {
   match color {
     Red -> "red",
     Green -> "green"

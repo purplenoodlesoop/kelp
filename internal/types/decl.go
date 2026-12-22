@@ -7,26 +7,30 @@ package types
 // layout, operation indices).
 
 // AliasInfo describes "type Name<params> = Type". Aliases are expanded
-// away; the descriptor exists so that other modules can expand exported
-// aliases.
+// away; the descriptor exists so that other modules can expand visible
+// aliases. Type is an *EffectRow for an alias of requirements
+// ("type App = [UsersRepository, Go]").
 type AliasInfo struct {
 	Name   QName
 	Params []*Var
 	Type   Type
-	// Record is set when the alias comes from a record type declaration
-	// ("type User { String id, String name }"), whose Type is a closed
-	// *Record. Record declarations are structural: User is exactly that
-	// record type.
-	Record bool
 }
 
-// DataInfo describes a variant type ("type Option<a> { Some(a), None }")
-// or a built-in opaque type.
+// DataInfo describes a declared type, "type Option<a> = Some(a) | None" or
+// "type User(String id, String name)", or a built-in opaque type. Declared
+// types are nominal: two with the same fields are different types.
+//
+// A type with one variant is an ordinary data type whose only constructor
+// has the type's name.
 type DataInfo struct {
 	Name   QName
 	Params []*Var
 	// Ctors are the constructors; Ctors[i].Tag == i.
 	Ctors []*CtorInfo
+	// Opaque is set for "opaque type": only the declaring module may build
+	// a value, match it or read its fields. Ctors are present all the same,
+	// because other modules need them to compute the type's layout.
+	Opaque bool
 	// Builtin is set for the compiler-defined opaque types of Builtins
 	// (Int, Array, Go.Ptr, ...): they have no constructors and their runtime
 	// representation is fixed by doc/architecture.md.
@@ -38,13 +42,41 @@ type CtorInfo struct {
 	Name string
 	// Tag is the constructor's index in its data type's Ctors.
 	Tag int
-	// Fields are the positional field types, in terms of the data type's
-	// Params.
+	// Fields are the field types in declaration order, in terms of the data
+	// type's Params.
 	Fields []Type
-	// FieldNames holds the written field names ("Circle(Float radius)"),
-	// one per field, "" where none was written; nil when no field is named.
-	// Names are documentary: construction and patterns are positional.
+	// FieldNames holds the field names in declaration order, one per field
+	// ("Circle(Float radius)"); nil when the fields are unnamed, which only
+	// a constructor with at most one field may have ("Some(a)"). Named
+	// fields are built and matched by name, an unnamed one by position.
 	FieldNames []string
+	// Externals holds the external names ("String id as \"user_id\""), one
+	// per field, "" where none is stated; nil when no field states one.
+	// Derived instances use them.
+	Externals []string
+}
+
+// Named reports whether the constructor's fields are named.
+func (c *CtorInfo) Named() bool { return c.FieldNames != nil }
+
+// FieldIndex returns the position of the field with the given name, or -1.
+func (c *CtorInfo) FieldIndex(name string) int {
+	for i, n := range c.FieldNames {
+		if n == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// Single returns the only constructor of a type with one variant whose
+// fields are named, the types that have field access and may follow "..."
+// when building; nil for every other type.
+func (d *DataInfo) Single() *CtorInfo {
+	if len(d.Ctors) == 1 && d.Ctors[0].Named() {
+		return d.Ctors[0]
+	}
+	return nil
 }
 
 // Kind returns the kind of the data type's constructor, from its
@@ -69,9 +101,10 @@ func (d *DataInfo) Applied() Type {
 	return Apply(d.Con(), args...)
 }
 
-// CtorScheme returns the type scheme of constructor c used as a value: a
-// function from its fields to the data type, or the data type itself for a
-// constructor without fields. Constructors are pure.
+// CtorScheme returns the type scheme of constructor c: a function from its
+// fields to the data type, or the data type itself for a constructor
+// without fields. Constructors are pure. Only a constructor with an unnamed
+// field is a function value in the language.
 func (d *DataInfo) CtorScheme(c *CtorInfo) *Scheme {
 	var t Type = d.Applied()
 	if len(c.Fields) > 0 {
@@ -99,18 +132,18 @@ func (e *EffectInfo) Label(args ...Type) Type {
 }
 
 // OpInfo describes one effect operation. Its type, when called, is
-// (Params) -> Result ! {E<effect params> | r} for a fresh row r.
+// Result fn[E<effect params>, r](Params) for a fresh row r.
 type OpInfo struct {
 	Name  string
 	Index int
 	// Vars are the operation's own quantified variables (the a in
-	// fail: (e) -> a), excluding the effect's parameters.
+	// "a raise(e error)"), excluding the effect's parameters.
 	Vars   []*Var
 	Params []Type
 	Result Type
 }
 
-// ClassInfo describes "class Name<param>: Supers { methods }".
+// ClassInfo describes "class Name<param>[Supers] { methods }".
 type ClassInfo struct {
 	Name  QName
 	Param *Var
@@ -148,7 +181,7 @@ type InstanceID struct {
 // String renders "Class@Head", used in dumps and as a sort key.
 func (id InstanceID) String() string { return id.Class.String() + "@" + id.Head.String() }
 
-// InstanceInfo describes "instance Class<Type> where Context { methods }".
+// InstanceInfo describes "instance Class<Type>[Context] { methods }".
 type InstanceInfo struct {
 	ID InstanceID
 	// Module is the module that declares the instance; its generated Go

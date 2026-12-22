@@ -1,0 +1,52 @@
+/// Files and folders. A path is written with `/` and starts from the working directory unless it
+/// begins with `/`. Whole files are read into memory; for larger ones use Go's `os`.
+
+import Std.Bytes (Bytes)
+import Std.Time (Instant)
+
+/// Why something could not be done to a file or folder.
+type FileError =
+  | FileNotFound(String path)
+  | FileDenied(String path)
+  /// The bytes are not UTF-8 text.
+  | FileNotText(String path)
+  /// Anything else, with the system's own message.
+  | FileFailed(String path, String message)
+
+/// What `info` tells about a path. The size is in bytes and means nothing for a folder.
+type FileInfo(Bool isFolder, Int size, Instant modified)
+
+/// The whole file as text, failing when it is not UTF-8.
+String read[Go, Fail<FileError>](String path)
+
+/// The whole file as bytes.
+Bytes readBytes[Go, Fail<FileError>](String path)
+
+/// Makes the text the whole content of the file, creating it when it is missing. Its folder must
+/// exist.
+write[Go, Fail<FileError>](String path, String text)
+
+/// Makes the bytes the whole content of the file, creating it when it is missing.
+writeBytes[Go, Fail<FileError>](String path, Bytes bytes)
+
+/// Adds the text at the end of the file, creating it when it is missing.
+append[Go, Fail<FileError>](String path, String text)
+
+/// The names in a folder, sorted, without the folder's own path.
+Array<String> list[Go, Fail<FileError>](String path)
+
+/// What is at the path, `None` when nothing is. Links are followed.
+Option<FileInfo> info[Go, Fail<FileError>](String path)
+
+/// Creates the folder and those above it. Nothing happens when it exists.
+createFolder[Go, Fail<FileError>](String path)
+
+/// Removes a file or an empty folder. Fails when it is missing or the folder is not empty.
+remove[Go, Fail<FileError>](String path)
+
+/// Runs the action with the path of a new empty folder, and removes the folder and what is in it
+/// afterwards. For tests and for intermediate files.
+a temporary[Go, Fail<FileError>, r](a fn[Go, Fail<FileError>, r](String) action)
+
+/// One line for people: `orders.json: not found`.
+String errorMessage(FileError error)

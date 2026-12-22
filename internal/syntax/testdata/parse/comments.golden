@@ -1,122 +1,135 @@
-(Module 1:1-49:1 File="comments.kelp"
+(Module 1:1-56:1 File="comments.kelp"
   Imports: [
     (Import 4:1-4:15 Kind=module Path="Std.Map" PathSpan=4:8-4:15)]
   Decls: [
-    (TypeDecl 7:1-12:2 Kind=variants
+    (TypeDecl 7:1-10:9 Kind=variants
       Name: (Name 7:6-7:12 Text="Option")
       Params: [
         (TypeParam 7:13-7:14 Name="a")]
       Variants: [
-        (Variant 9:3-9:10
-          Name: (Name 9:3-9:7 Text="Some")
+        (Variant 9:5-9:12 Bar=9:3-9:4
+          Name: (Name 9:5-9:9 Text="Some")
           Fields: [
-            (Param 9:8-9:9
-              Type: (TypeVar 9:8-9:9 Name="a"))])
-        (Variant 10:3-10:7
-          Name: (Name 10:3-10:7 Text="None"))])
-    (EffectDecl 14:1-19:2
-      Name: (Name 14:8-14:13 Text="Users")
+            (FieldType 9:10-9:11
+              Type: (TypeVar 9:10-9:11 Name="a"))])
+        (Variant 10:5-10:9 Bar=10:3-10:4
+          Name: (Name 10:5-10:9 Text="None"))])
+    (EffectDecl 12:1-17:2
+      Name: (Name 12:8-12:23 Text="UsersRepository")
       Ops: [
-        (FuncDecl 15:3-15:34
-          Name: (Name 15:3-15:7 Text="find")
-          Params: [
-            (Param 15:8-15:17
-              Type: (TypeName 15:8-15:14
-                Name: (QualName 15:8-15:14 Name="String" NameSpan=15:8-15:14))
-              Name: (Name 15:15-15:17 Text="id"))]
-          Result: (TypeName 15:22-15:34
-            Name: (QualName 15:22-15:28 Name="Option" NameSpan=15:22-15:28)
+        (FuncDecl 13:3-13:31
+          Result: (TypeName 13:3-13:15
+            Name: (QualName 13:3-13:9 Name="Option" NameSpan=13:3-13:9)
             Args: [
-              (TypeName 15:29-15:33
-                Name: (QualName 15:29-15:33 Name="User" NameSpan=15:29-15:33))]))
-        (FuncDecl 18:3-18:21
-          Name: (Name 18:3-18:7 Text="save")
+              (TypeName 13:10-13:14
+                Name: (QualName 13:10-13:14 Name="User" NameSpan=13:10-13:14))])
+          Name: (Name 13:16-13:20 Text="find")
           Params: [
-            (Param 18:8-18:12
-              Type: (TypeName 18:8-18:12
-                Name: (QualName 18:8-18:12 Name="User" NameSpan=18:8-18:12)))]
-          Result: (TypeName 18:17-18:21
-            Name: (QualName 18:17-18:21 Name="Unit" NameSpan=18:17-18:21)))])
-    (FuncDecl 23:1-39:2 Export=true
-      Name: (Name 23:8-23:11 Text="run")
+            (Param 13:21-13:30
+              Type: (TypeName 13:21-13:27
+                Name: (QualName 13:21-13:27 Name="String" NameSpan=13:21-13:27))
+              Name: (Name 13:28-13:30 Text="id"))])
+        (FuncDecl 16:3-16:13
+          Name: (Name 16:3-16:7 Text="save")
+          Params: [
+            (Param 16:8-16:12
+              Type: (TypeName 16:8-16:12
+                Name: (QualName 16:8-16:12 Name="User" NameSpan=16:8-16:12)))])])
+    (FuncDecl 21:1-37:2
+      Result: (TypeName 21:1-21:4
+        Name: (QualName 21:1-21:4 Name="Int" NameSpan=21:1-21:4))
+      Name: (Name 21:5-21:8 Text="run")
       Params: [
-        (Param 24:3-24:8
-          Type: (TypeName 24:3-24:6
-            Name: (QualName 24:3-24:6 Name="Int" NameSpan=24:3-24:6))
-          Name: (Name 24:7-24:8 Text="a"))
-        (Param 25:3-25:8
-          Type: (TypeName 25:3-25:6
-            Name: (QualName 25:3-25:6 Name="Int" NameSpan=25:3-25:6))
-          Name: (Name 25:7-25:8 Text="b"))]
-      Result: (TypeName 26:6-26:9
-        Name: (QualName 26:6-26:9 Name="Int" NameSpan=26:6-26:9))
-      Body: (Block 26:10-39:2
+        (Param 22:3-22:8
+          Type: (TypeName 22:3-22:6
+            Name: (QualName 22:3-22:6 Name="Int" NameSpan=22:3-22:6))
+          Name: (Name 22:7-22:8 Text="a"))
+        (Param 23:3-23:8
+          Type: (TypeName 23:3-23:6
+            Name: (QualName 23:3-23:6 Name="Int" NameSpan=23:3-23:6))
+          Name: (Name 23:7-23:8 Text="b"))]
+      Body: (Block 24:3-37:2
         Stmts: [
-          (BindStmt 28:3-28:12
-            Pattern: (VarPat 28:3-28:4 Name="x")
-            Value: (Binary 28:7-28:12 Op="+" OpPos=28:9-28:10
-              Left: (Ident 28:7-28:8
-                Name: (QualName 28:7-28:8 Name="a" NameSpan=28:7-28:8))
-              Right: (Ident 28:11-28:12
-                Name: (QualName 28:11-28:12 Name="b" NameSpan=28:11-28:12))))]
-        Result: (Match 31:3-38:4
-          Scrutinee: (Ident 31:9-31:10
-            Name: (QualName 31:9-31:10 Name="x" NameSpan=31:9-31:10))
+          (BindStmt 26:3-26:12
+            Pattern: (VarPat 26:3-26:4 Name="x")
+            Value: (Binary 26:7-26:12 Op="+" OpPos=26:9-26:10
+              Left: (Ident 26:7-26:8
+                Name: (QualName 26:7-26:8 Name="a" NameSpan=26:7-26:8))
+              Right: (Ident 26:11-26:12
+                Name: (QualName 26:11-26:12 Name="b" NameSpan=26:11-26:12))))]
+        Result: (Match 29:3-36:4
+          Scrutinee: (Ident 29:9-29:10
+            Name: (QualName 29:9-29:10 Name="x" NameSpan=29:9-29:10))
           Arms: [
-            (PatternArm 32:5-32:11
-              Pattern: (LitPat 32:5-32:6
-                Lit: (IntLit 32:5-32:6 Text="0" Value=0))
-              Body: (IntLit 32:10-32:11 Text="0" Value=0))
-            (ElseArm 34:5-37:6
-              Body: (Call 34:13-37:6
-                Fn: (Ident 34:13-34:17
-                  Name: (QualName 34:13-34:17 Name="call" NameSpan=34:13-34:17))
+            (PatternArm 30:5-30:11
+              Pattern: (LitPat 30:5-30:6
+                Lit: (IntLit 30:5-30:6 Text="0" Value=0))
+              Body: (IntLit 30:10-30:11 Text="0" Value=0))
+            (ElseArm 32:5-35:6
+              Body: (Call 32:13-35:6
+                Fn: (Ident 32:13-32:17
+                  Name: (QualName 32:13-32:17 Name="call" NameSpan=32:13-32:17))
                 Args: [
-                  (Ident 35:7-35:8
-                    Name: (QualName 35:7-35:8 Name="x" NameSpan=35:7-35:8))
-                  (Ident 36:7-36:8
-                    Name: (QualName 36:7-36:8 Name="y" NameSpan=36:7-36:8))]))])))
-    (FuncDecl 41:1-46:2
-      Name: (Name 41:1-41:7 Text="record")
+                  (Arg 33:7-33:8
+                    Value: (Ident 33:7-33:8
+                      Name: (QualName 33:7-33:8 Name="x" NameSpan=33:7-33:8)))
+                  (Arg 34:7-34:8
+                    Value: (Ident 34:7-34:8
+                      Name: (QualName 34:7-34:8 Name="y" NameSpan=34:7-34:8)))]))])))
+    (FuncDecl 39:1-45:2
+      Name: (Name 39:1-39:5 Text="both")
+      Reqs: (Requirements 39:5-43:2
+        Items: [
+          (TypeName 41:3-41:5
+            Name: (QualName 41:3-41:5 Name="Go" NameSpan=41:3-41:5))
+          (TypeName 42:3-42:8
+            Name: (QualName 42:3-42:8 Name="Async" NameSpan=42:3-42:8))])
       Params: []
-      Result: (RecordType 41:13-41:29
-        Fields: [
-          (FieldType 41:15-41:20
-            Type: (TypeName 41:15-41:18
-              Name: (QualName 41:15-41:18 Name="Int" NameSpan=41:15-41:18))
-            Name: (Name 41:19-41:20 Text="a"))
-          (FieldType 41:22-41:27
-            Type: (TypeName 41:22-41:25
-              Name: (QualName 41:22-41:25 Name="Int" NameSpan=41:22-41:25))
-            Name: (Name 41:26-41:27 Text="b"))])
-      Body: (Block 41:30-46:2
+      Body: (Block 43:5-45:2
         Stmts: []
-        Result: (RecordLit 42:3-45:4
+        Result: (UnitLit 44:3-44:5)))
+    (FuncDecl 47:1-53:2
+      Result: (RecordType 47:1-47:15
+        Fields: [
+          (FieldType 47:2-47:7
+            Type: (TypeName 47:2-47:5
+              Name: (QualName 47:2-47:5 Name="Int" NameSpan=47:2-47:5))
+            Name: (Name 47:6-47:7 Text="a"))
+          (FieldType 47:9-47:14
+            Type: (TypeName 47:9-47:12
+              Name: (QualName 47:9-47:12 Name="Int" NameSpan=47:9-47:12))
+            Name: (Name 47:13-47:14 Text="b"))])
+      Name: (Name 47:16-47:22 Text="record")
+      Params: []
+      Body: (Block 47:25-53:2
+        Stmts: []
+        Result: (RecordLit 48:3-52:4
           Fields: [
-            (FieldInit 43:5-43:10
-              Name: (Name 43:5-43:6 Text="a")
-              Value: (IntLit 43:9-43:10 Text="1" Value=1))
-            (FieldInit 44:5-44:10
-              Name: (Name 44:5-44:6 Text="b")
-              Value: (IntLit 44:9-44:10 Text="2" Value=2))])))]
+            (FieldInit 49:5-49:10
+              Name: (Name 49:5-49:6 Text="a")
+              Value: (IntLit 49:9-49:10 Text="1" Value=1))
+            (FieldInit 50:5-50:10
+              Name: (Name 50:5-50:6 Text="b")
+              Value: (IntLit 50:9-50:10 Text="2" Value=2))])))]
   Comments: [
     (Comment 1:1-1:19 Text="// A file comment.")
     (Comment 3:1-3:33 Text="// Leading comment of an import.")
     (Comment 4:16-4:48 Text="// trailing comment of an import")
     (Comment 6:1-6:30 Text="// Leading comment of a type.")
     (Comment 8:3-8:35 Text="// Leading comment of a variant.")
-    (Comment 9:12-9:44 Text="// trailing comment of a variant")
-    (Comment 11:3-11:43 Text="// dangling comment at the end of a body")
-    (Comment 15:36-15:57 Text="// after an operation")
-    (Comment 17:3-17:24 Text="// after a blank line")
-    (Comment 21:1-21:16 Text="// Two comments")
-    (Comment 22:1-22:13 Text="// in a row.")
-    (Comment 24:10-24:30 Text="// after a parameter")
-    (Comment 27:3-27:16 Text="// first step")
-    (Comment 28:13-28:28 Text="// after a step")
-    (Comment 30:3-30:24 Text="// after a blank line")
-    (Comment 32:13-32:28 Text="// after an arm")
-    (Comment 33:5-33:27 Text="// before the else arm")
-    (Comment 35:10-35:30 Text="// after an argument")
-    (Comment 43:12-43:28 Text="// after a field")
-    (Comment 48:1-48:33 Text="// The last comment of the file.")])
+    (Comment 9:13-9:45 Text="// trailing comment of a variant")
+    (Comment 13:33-13:54 Text="// after an operation")
+    (Comment 15:3-15:24 Text="// after a blank line")
+    (Comment 19:1-19:16 Text="// Two comments")
+    (Comment 20:1-20:13 Text="// in a row.")
+    (Comment 22:10-22:30 Text="// after a parameter")
+    (Comment 25:3-25:16 Text="// first step")
+    (Comment 26:13-26:28 Text="// after a step")
+    (Comment 28:3-28:24 Text="// after a blank line")
+    (Comment 30:13-30:28 Text="// after an arm")
+    (Comment 31:5-31:27 Text="// before the else arm")
+    (Comment 33:10-33:30 Text="// after an argument")
+    (Comment 40:3-40:25 Text="// inside requirements")
+    (Comment 49:12-49:28 Text="// after a field")
+    (Comment 51:5-51:16 Text="// dangling")
+    (Comment 55:1-55:33 Text="// The last comment of the file.")])

@@ -8,71 +8,121 @@ import (
 	"unicode/utf8"
 )
 
-// Natives of Std.Prelude (std/Std/Prelude.kelp). Each follows the ordinary
-// calling convention: the context, then one any per parameter.
-//
-// Arithmetic wraps on overflow like Go's; division and remainder truncate
-// toward zero and an integer division by zero panics, as in Go.
+// Natives of Std.Prelude (std/Std/Prelude.kelp) with their typed
+// signatures: the Go types of their Kelp parameters and result, and a
+// leading *Ctx when the declaration has an effect row variable (whose
+// handlers function arguments may need). Arithmetic wraps on overflow like
+// Go's; division and remainder truncate toward zero and an integer
+// division by zero panics, as in Go.
 
-// N_Std_Prelude_runState is the native State<s> handler: it runs action
-// under a frame for Std.Prelude.State whose get and put clauses read and
-// write a cell holding the state, and returns the tuple (result, final
-// state).
-func N_Std_Prelude_runState(ctx *Ctx, s any, action any) any {
-	cell := s
-	f := NewFrame(ctx).On("Std.Prelude.State",
-		func(*Ctx) any { return cell },
-		func(_ *Ctx, v any) any { cell = v; return Unit },
-	)
-	r := action.(func(*Ctx) any)(f)
-	return Tuple{r, cell}
+// N_Std_Prelude_runState is the native State<s> handler: it runs action with
+// a cell and returns its result with the final value.
+//
+// Each operation is atomic because nothing else can run between its parts:
+// there are no tasks yet, and a function passed to Go cannot require State.
+// Once either exists, the cell must become an atomic pointer that update and
+// modify replace by compare-and-swap, running change again on a collision
+// (SPEC.md section 15, "State").
+func N_Std_Prelude_runState[S, A any](ctx *Ctx, initial S, action func(*Ctx) A) struct {
+	F0 A
+	F1 S
+} {
+	cell := initial
+	h := &H_State[S]{
+		O_get:    func() S { return cell },
+		O_update: func(change func(S) S) struct{} { cell = change(cell); return struct{}{} },
+		O_modify: func(change func(S) struct {
+			F0 any
+			F1 S
+		}) any {
+			r := change(cell)
+			cell = r.F1
+			return r.F0
+		},
+	}
+	r := action(Push(ctx, "Std.Prelude.State", h))
+	return struct {
+		F0 A
+		F1 S
+	}{r, cell}
 }
 
-func cmp[T int32 | int64 | float64 | string](a, b T) any {
+func cmp[T int32 | int64 | float64 | string](a, b T) int64 {
 	switch {
 	case a < b:
-		return int32(-1)
+		return -1
 	case a > b:
-		return int32(1)
+		return 1
 	}
-	return int32(0)
+	return 0
 }
 
-func N_Std_Prelude_intEq(_ *Ctx, a, b any) any     { return a.(int32) == b.(int32) }
-func N_Std_Prelude_intCmp(_ *Ctx, a, b any) any    { return cmp(a.(int32), b.(int32)) }
-func N_Std_Prelude_intShow(_ *Ctx, a any) any      { return strconv.FormatInt(int64(a.(int32)), 10) }
-func N_Std_Prelude_intAdd(_ *Ctx, a, b any) any    { return a.(int32) + b.(int32) }
-func N_Std_Prelude_intSub(_ *Ctx, a, b any) any    { return a.(int32) - b.(int32) }
-func N_Std_Prelude_intMul(_ *Ctx, a, b any) any    { return a.(int32) * b.(int32) }
-func N_Std_Prelude_intDiv(_ *Ctx, a, b any) any    { return a.(int32) / b.(int32) }
-func N_Std_Prelude_intMod(_ *Ctx, a, b any) any    { return a.(int32) % b.(int32) }
-func N_Std_Prelude_intNegate(_ *Ctx, a any) any    { return -a.(int32) }
-func N_Std_Prelude_intFromInt64(_ *Ctx, a any) any { return int32(a.(int64)) }
+func N_Std_Prelude__intEq(a, b int64) bool   { return a == b }
+func N_Std_Prelude__intCmp(a, b int64) int64 { return cmp(a, b) }
+func N_Std_Prelude__intShow(a int64) string  { return strconv.FormatInt(int64(a), 10) }
+func N_Std_Prelude__intAdd(a, b int64) int64 { return a + b }
+func N_Std_Prelude__intSub(a, b int64) int64 { return a - b }
+func N_Std_Prelude__intMul(a, b int64) int64 { return a * b }
+func N_Std_Prelude__intDiv(a, b int64) int64 { return a / b }
+func N_Std_Prelude__intMod(a, b int64) int64 { return a % b }
+func N_Std_Prelude__intNegate(a int64) int64 { return -a }
 
-func N_Std_Prelude_int64Eq(_ *Ctx, a, b any) any  { return a.(int64) == b.(int64) }
-func N_Std_Prelude_int64Cmp(_ *Ctx, a, b any) any { return cmp(a.(int64), b.(int64)) }
-func N_Std_Prelude_int64Show(_ *Ctx, a any) any   { return strconv.FormatInt(a.(int64), 10) }
-func N_Std_Prelude_int64Add(_ *Ctx, a, b any) any { return a.(int64) + b.(int64) }
-func N_Std_Prelude_int64Sub(_ *Ctx, a, b any) any { return a.(int64) - b.(int64) }
-func N_Std_Prelude_int64Mul(_ *Ctx, a, b any) any { return a.(int64) * b.(int64) }
-func N_Std_Prelude_int64Div(_ *Ctx, a, b any) any { return a.(int64) / b.(int64) }
-func N_Std_Prelude_int64Mod(_ *Ctx, a, b any) any { return a.(int64) % b.(int64) }
-func N_Std_Prelude_int64Negate(_ *Ctx, a any) any { return -a.(int64) }
+func N_Std_Prelude__int32Eq(a, b int32) bool   { return a == b }
+func N_Std_Prelude__int32Cmp(a, b int32) int64 { return cmp(a, b) }
+func N_Std_Prelude__int32Show(a int32) string  { return strconv.FormatInt(int64(a), 10) }
+func N_Std_Prelude__int32Add(a, b int32) int32 { return a + b }
+func N_Std_Prelude__int32Sub(a, b int32) int32 { return a - b }
+func N_Std_Prelude__int32Mul(a, b int32) int32 { return a * b }
+func N_Std_Prelude__int32Div(a, b int32) int32 { return a / b }
+func N_Std_Prelude__int32Mod(a, b int32) int32 { return a % b }
+func N_Std_Prelude__int32Negate(a int32) int32 { return -a }
 
-func N_Std_Prelude_floatEq(_ *Ctx, a, b any) any     { return a.(float64) == b.(float64) }
-func N_Std_Prelude_floatCmp(_ *Ctx, a, b any) any    { return cmp(a.(float64), b.(float64)) }
-func N_Std_Prelude_floatShow(_ *Ctx, a any) any      { return showFloat(a.(float64)) }
-func N_Std_Prelude_floatAdd(_ *Ctx, a, b any) any    { return a.(float64) + b.(float64) }
-func N_Std_Prelude_floatSub(_ *Ctx, a, b any) any    { return a.(float64) - b.(float64) }
-func N_Std_Prelude_floatMul(_ *Ctx, a, b any) any    { return a.(float64) * b.(float64) }
-func N_Std_Prelude_floatDiv(_ *Ctx, a, b any) any    { return a.(float64) / b.(float64) }
-func N_Std_Prelude_floatMod(_ *Ctx, a, b any) any    { return math.Mod(a.(float64), b.(float64)) }
-func N_Std_Prelude_floatNegate(_ *Ctx, a any) any    { return -a.(float64) }
-func N_Std_Prelude_floatFromInt64(_ *Ctx, a any) any { return float64(a.(int64)) }
+// N_Std_Prelude__int32FromInt is Num<Int32>.fromInt: it stops the program
+// when the value does not fit (SPEC.md section 6, "Numbers").
+func N_Std_Prelude__int32FromInt(a int64) int32 {
+	if a != int64(int32(a)) {
+		panic(&RangeError{Value: a, Type: "Int32"})
+	}
+	return int32(a)
+}
+
+func N_Std_Prelude__floatEq(a, b float64) bool     { return a == b }
+func N_Std_Prelude__floatShow(a float64) string    { return showFloat(a) }
+func N_Std_Prelude__floatAdd(a, b float64) float64 { return a + b }
+func N_Std_Prelude__floatSub(a, b float64) float64 { return a - b }
+
+// N_Std_Prelude__floatMul rounds its product explicitly, so that Go never
+// fuses it with an addition into an FMA instruction: development and
+// release builds must round identically.
+func N_Std_Prelude__floatMul(a, b float64) float64 { return float64(a * b) }
+func N_Std_Prelude__floatDiv(a, b float64) float64 { return a / b }
+func N_Std_Prelude__floatNegate(a float64) float64 { return -a }
+func N_Std_Prelude__floatFromInt(a int64) float64  { return float64(a) }
+
+// N_Std_Prelude__floatCmp is a total order: NaN after every other value
+// and equal to itself, -0.0 equal to 0.0 (_floatEq stays IEEE ==).
+func N_Std_Prelude__floatCmp(a, b float64) int64 {
+	an, bn := a != a, b != b
+	switch {
+	case an && bn:
+		return 0
+	case an:
+		return 1
+	case bn:
+		return -1
+	}
+	return cmp(a, b)
+}
 
 // showFloat renders the shortest representation that reads back as the
 // same Float, with ".0" added when it would otherwise look like an Int.
 func showFloat(f float64) string {
+	switch {
+	case math.IsInf(f, 1):
+		return "Infinity"
+	case math.IsInf(f, -1):
+		return "-Infinity"
+	}
 	s := strconv.FormatFloat(f, 'g', -1, 64)
 	if strings.ContainsAny(s, ".eIN") {
 		return s
@@ -80,10 +130,10 @@ func showFloat(f float64) string {
 	return s + ".0"
 }
 
-func N_Std_Prelude_stringEq(_ *Ctx, a, b any) any     { return a.(string) == b.(string) }
-func N_Std_Prelude_stringCmp(_ *Ctx, a, b any) any    { return cmp(a.(string), b.(string)) }
-func N_Std_Prelude_stringQuote(_ *Ctx, a any) any     { return Quote(a.(string)) }
-func N_Std_Prelude_stringAppend(_ *Ctx, a, b any) any { return a.(string) + b.(string) }
+func N_Std_Prelude__stringEq(a, b string) bool       { return a == b }
+func N_Std_Prelude__stringCmp(a, b string) int64     { return cmp(a, b) }
+func N_Std_Prelude__stringQuote(a string) string     { return Quote(a) }
+func N_Std_Prelude__stringAppend(a, b string) string { return a + b }
 
 // Quote renders s as a Kelp string literal: \" \\ \n \t are escaped,
 // other non-printable characters and invalid bytes become \u{...}.
@@ -114,46 +164,46 @@ func Quote(s string) string {
 	return b.String()
 }
 
-func N_Std_Prelude_arrayLength(_ *Ctx, xs any) any { return int32(len(xs.([]any))) }
-func N_Std_Prelude_arrayGet(_ *Ctx, xs, i any) any { return xs.([]any)[i.(int32)] }
+func N_Std_Prelude_arrayLength[A any](xs []A) int64   { return int64(len(xs)) }
+func N_Std_Prelude_arrayGet[A any](xs []A, i int64) A { return xs[i] }
 
-func N_Std_Prelude_arrayAppend(_ *Ctx, a, b any) any {
-	xs, ys := a.([]any), b.([]any)
+func N_Std_Prelude_arrayAppend[A any](xs, ys []A) []A {
 	switch {
 	case len(xs) == 0:
 		return ys
 	case len(ys) == 0:
 		return xs
 	}
-	out := make([]any, 0, len(xs)+len(ys))
+	out := make([]A, 0, len(xs)+len(ys))
 	return append(append(out, xs...), ys...)
 }
 
-func N_Std_Prelude_arrayMap(ctx *Ctx, xs, f any) any {
-	fn, in := f.(func(*Ctx, any) any), xs.([]any)
-	out := make([]any, len(in))
-	for i, x := range in {
+func N_Std_Prelude_arrayMap[A, B any](ctx *Ctx, xs []A, fn func(*Ctx, A) B) []B {
+	out := make([]B, len(xs))
+	for i, x := range xs {
 		out[i] = fn(ctx, x)
 	}
 	return out
 }
 
-func N_Std_Prelude_arrayFold(ctx *Ctx, xs, init, f any) any {
-	fn, acc := f.(func(*Ctx, any, any) any), init
-	for _, x := range xs.([]any) {
+func N_Std_Prelude_arrayFold[A, B any](ctx *Ctx, xs []A, init B, fn func(*Ctx, B, A) B) B {
+	acc := init
+	for _, x := range xs {
 		acc = fn(ctx, acc, x)
 	}
 	return acc
 }
 
-func N_Std_Prelude_arrayFlatMap(ctx *Ctx, xs, f any) any {
-	fn := f.(func(*Ctx, any) any)
-	var out []any
-	for _, x := range xs.([]any) {
-		out = append(out, fn(ctx, x).([]any)...)
-	}
-	if out == nil {
-		out = []any{}
+func N_Std_Prelude_arrayFlatMap[A, B any](ctx *Ctx, xs []A, fn func(*Ctx, A) []B) []B {
+	out := []B{}
+	for _, x := range xs {
+		out = append(out, fn(ctx, x)...)
 	}
 	return out
+}
+
+// N_Std_Prelude_unreachable stops the program at a point it can never reach.
+// The emitter passes the location of the call first.
+func N_Std_Prelude_unreachable[A any](at Span, message string) A {
+	panic(&Error{Msg: message, At: at})
 }

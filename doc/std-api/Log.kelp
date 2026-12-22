@@ -1,0 +1,27 @@
+/// Logging: `import Std.Log (Log)`, then `Log.info("order placed", [("order", order.id)])`.
+
+/// How important an entry is, from the least to the most.
+type LogLevel = LogDebug | LogInfo | LogWarning | LogError
+
+/// Writing log entries. Handle it with `run`, or in a test with an arm that keeps or drops them.
+effect Log {
+  /// One entry. This is what a handler receives; programs call `debug`, `info`, `warning` and
+  /// `error`.
+  write(LogLevel level, String message, Array<(String, String)> values)
+}
+
+/// Runs the action and writes entries of at least this level to standard error, each a line of JSON
+/// with the time, the level, the message and the values. A failed write is ignored.
+a run[Go, r](LogLevel minimum, a fn[Log, Go, r]() action)
+
+/// Details for whoever is looking for a fault.
+debug[Log](String message, Array<(String, String)> values)
+
+/// Something normal that is worth knowing.
+info[Log](String message, Array<(String, String)> values)
+
+/// Something unexpected that the program can handle.
+warning[Log](String message, Array<(String, String)> values)
+
+/// Something that failed and needs a person.
+error[Log](String message, Array<(String, String)> values)

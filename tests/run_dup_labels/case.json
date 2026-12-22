@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "empty path\ncannot open /nonexistent/kelp-e2e\n-2147483648\n",
+    "diagnostics": []
+  }
+}

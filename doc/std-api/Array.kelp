@@ -1,0 +1,62 @@
+/// Immutable sequences. Positions count from 0, and a range of positions includes its start and
+/// excludes its end. `++` joins two arrays, and `Functor`, `Monad` and `Foldable` go through one.
+
+/// The number of items.
+Int length(Array<a> items)
+
+/// Whether there are no items.
+Bool isEmpty(Array<a> items)
+
+/// The item at a position, `None` when it is out of range. Constant time.
+Option<a> get(Array<a> items, Int index)
+
+/// The last item, `None` when there are none. Match `[first, ...]` for the first.
+Option<a> last(Array<a> items)
+
+/// The array with one item replaced, `None` when the position is out of range. Copies the array
+/// unless nothing else uses it.
+Option<Array<a>> set(Array<a> items, Int index, a value)
+
+/// The items from `start` up to but not including `end`. Positions out of range are cut to the
+/// array, so `slice(items, 0, 10)` is at most the first ten.
+Array<a> slice(Array<a> items, Int start, Int end)
+
+/// Whether an item equals the value. Looks at every item; use a `Set` for repeated lookups.
+Bool contains[Eq<a>](Array<a> items, a value)
+
+/// The position of the first item that passes, `None` when none does.
+Option<Int> findIndex[r](Array<a> items, Bool fn[r](a) test)
+
+/// The items that pass, in order.
+Array<a> filter[r](Array<a> items, Bool fn[r](a) keep)
+
+/// Changes each item and keeps the results that are `Some`.
+Array<b> filterMap[r](Array<a> items, Option<b> fn[r](a) change)
+
+/// The items in the opposite order.
+Array<a> reverse(Array<a> items)
+
+/// The items from the smallest key to the largest. Items with equal keys keep their order, and a
+/// tuple as key sorts by its parts in turn.
+Array<a> sort[Ord<k>, r](Array<a> items, k fn[r](a) key)
+
+/// The item with the smallest key, the first of several, `None` when there are no items.
+Option<a> minimum[Ord<k>, r](Array<a> items, k fn[r](a) key)
+
+/// The item with the largest key, the first of several, `None` when there are no items.
+Option<a> maximum[Ord<k>, r](Array<a> items, k fn[r](a) key)
+
+/// Pairs items by position. The longer array's remaining items are left out.
+Array<(a, b)> zip(Array<a> left, Array<b> right)
+
+/// Each item with its position before it.
+Array<(Int, a)> indexed(Array<a> items)
+
+/// Groups of `size` items in order; the last may be shorter. A size below 1 counts as 1.
+Array<Array<a>> chunk(Array<a> items, Int size)
+
+/// The numbers from `start` up to but not including `end`, none when `end` is not larger.
+Array<Int> range(Int start, Int end)
+
+/// The value `count` times, none when the count is below 1.
+Array<a> repeat(a value, Int count)

@@ -1,6 +1,8 @@
 package check
 
 import (
+	"strings"
+
 	"kelp/internal/core"
 	"kelp/internal/diag"
 	"kelp/internal/iface"
@@ -17,7 +19,7 @@ const (
 	aliasFailed
 )
 
-// localAlias is a type alias or a record type declaration.
+// localAlias is an alias of a type or of a set of requirements.
 type localAlias struct {
 	decl  *syntax.TypeDecl
 	info  *types.AliasInfo
@@ -138,8 +140,8 @@ func (c *checker) declare() {
 		switch d := d.(type) {
 		case *syntax.TypeDecl:
 			q := c.q(d.Name.Text)
-			if d.Kind == syntax.TypeVariants {
-				info := &types.DataInfo{Name: q, Params: c.typeParams(d.Params)}
+			if d.Kind == syntax.TypeVariants || d.Kind == syntax.TypeProduct {
+				info := &types.DataInfo{Name: q, Params: c.typeParams(d.Params), Opaque: d.Opaque}
 				ld := &localData{decl: d, info: info, con: &types.Con{Name: q, Kind: types.Arrow(types.KStar, paramKinds(info.Params)...)}}
 				if c.registerType(d.Name.Text, &typeEnt{q: q, con: ld.con, data: info}, d.Name.Span()) {
 					c.datas = append(c.datas, ld)
@@ -147,7 +149,7 @@ func (c *checker) declare() {
 				}
 				continue
 			}
-			la := &localAlias{decl: d, info: &types.AliasInfo{Name: q, Params: c.typeParams(d.Params), Record: d.Kind == syntax.TypeRecord}}
+			la := &localAlias{decl: d, info: &types.AliasInfo{Name: q, Params: c.typeParams(d.Params)}}
 			if c.registerType(d.Name.Text, &typeEnt{q: q, lalias: la}, d.Name.Span()) {
 				c.aliases = append(c.aliases, la)
 			}
@@ -188,8 +190,10 @@ func (c *checker) declare() {
 			c.declareInstance(d)
 		}
 	}
+	c.checkFinite()
 	c.declareValues()
-	c.checkExportedMentions()
+	c.checkSharedNames()
+	c.checkVisibleMentions()
 	c.buildInterface()
 }
 
@@ -200,20 +204,67 @@ func (c *checker) declareData(ld *localData) {
 	}
 	for i, v := range ld.decl.Variants {
 		ci := &types.CtorInfo{Name: v.Name.Text, Tag: i}
-		named := false
-		for _, f := range v.Fields {
-			ci.Fields = append(ci.Fields, c.convType(f.Type, sc, types.KStar))
-			n := ""
-			if f.Name != nil {
-				n, named = f.Name.Text, true
-			}
-			ci.FieldNames = append(ci.FieldNames, n)
-		}
-		if !named {
-			ci.FieldNames = nil
-		}
+		c.declareFields(ci, v, sc)
 		ld.info.Ctors = append(ld.info.Ctors, ci)
 		c.registerValue(v.Name.Text, &valueEnt{kind: valCtor, q: ld.info.Name, data: ld.info, ctor: ci}, v.Name.Span())
+	}
+}
+
+// declareFields converts the fields of a variant: all named, or a single
+// unnamed one (the parser guarantees it).
+func (c *checker) declareFields(ci *types.CtorInfo, v *syntax.Variant, sc *tvScope) {
+	seen := map[string]diag.Span{}     // field names
+	external := map[string]diag.Span{} // the names derived instances see
+	hasExternal := false
+	for _, f := range v.Fields {
+		t := c.convType(f.Type, sc, types.KStar)
+		if f.Name == nil {
+			ci.Fields = append(ci.Fields, t)
+			continue
+		}
+		name := f.Name.Text
+		if prev, dup := seen[name]; dup {
+			c.add(diag.Errorf(CodeDuplicateField, f.Name.Span(), "the field %s appears twice in %s", name, v.Name.Text).
+				WithRelated(prev, "first occurrence"))
+			continue
+		}
+		seen[name] = f.Name.Span()
+		ext, shown, at := "", name, f.Name.Span()
+		if f.External != nil {
+			ext, shown, at = f.External.Value, f.External.Value, f.External.Span()
+			hasExternal = true
+		}
+		if prev, dup := external[shown]; dup {
+			c.add(diag.Errorf(CodeDuplicateField, at, "two fields of %s have the external name %q", v.Name.Text, shown).
+				WithRelated(prev, "the other field").
+				WithNote("a field without an external name uses its own name"))
+		}
+		external[shown] = at
+		ci.Fields = append(ci.Fields, t)
+		ci.FieldNames = append(ci.FieldNames, name)
+		ci.Externals = append(ci.Externals, ext)
+	}
+	if !hasExternal {
+		ci.Externals = nil
+	}
+}
+
+// checkSharedNames reports an operation or method and a function that
+// would be reached by the same name, because the effect or class has the
+// module's name (SPEC.md section 3).
+func (c *checker) checkSharedNames() {
+	last := c.name[strings.LastIndexByte(c.name, '.')+1:]
+	t := c.local.types[last]
+	if t == nil {
+		return
+	}
+	for _, td := range c.defs {
+		if t.member(td.name) == nil {
+			continue
+		}
+		c.add(diag.Errorf(CodeDuplicateDefinition, td.nameSpan(), "%s.%s would mean both this and a member of the %s %s", last, td.name, t.what(), last).
+			WithRelated(t.span, "the %s", t.what()).
+			WithNote("a module may share its name with an effect or class, but not a name inside it"))
 	}
 }
 
@@ -222,79 +273,45 @@ func (c *checker) declareEffect(le *localEffect) {
 	for _, p := range le.info.Params {
 		sc.add(p)
 	}
-	for i, od := range le.decl.Ops {
+	seen := map[string]diag.Span{}
+	for _, od := range le.decl.Ops {
 		osc := newTV(sc, true)
-		op := &types.OpInfo{Name: od.Name.Text, Index: i}
+		op := &types.OpInfo{Name: od.Name.Text}
 		if od.Reqs != nil {
 			c.errorf(CodeBadRequirement, od.Reqs.Span(), "an effect operation has no requirements: performing %s adds %s itself", od.Name.Text, le.decl.Name.Text)
 		}
 		for _, p := range od.Params {
 			op.Params = append(op.Params, c.convType(p.Type, osc, types.KStar))
 		}
-		op.Result = c.convType(od.Result, osc, types.KStar)
+		op.Result = c.convResult(od.Result, osc)
 		if od.Body != nil {
 			c.errorf(CodeTypeMismatch, od.Body.Span(), "an effect operation has no body; its handler gives the behaviour")
 		}
 		op.Vars = osc.order
+		if prev, dup := seen[op.Name]; dup {
+			c.add(diag.Errorf(CodeDuplicateDefinition, od.Name.Span(), "the operation %s is declared twice", op.Name).
+				WithRelated(prev, "first declaration"))
+			continue
+		}
+		seen[op.Name] = od.Name.Span()
+		op.Index = len(le.info.Ops)
 		le.info.Ops = append(le.info.Ops, op)
-		c.registerValue(od.Name.Text, &valueEnt{kind: valOp, q: le.info.Name, effect: le.info, op: op}, od.Name.Span())
 	}
 }
 
 // funcType converts the type of a function declaration: requirements,
-// parameters and result, with implicit effect polymorphism for
-// function-typed parameters written without braces
-// (doc/architecture.md, "Implicit effect polymorphism"). It returns the
-// function type and the class constraints of the requirements.
+// parameters and result. It returns the function type and the class
+// constraints of the requirements.
 func (c *checker) funcType(reqsNode *syntax.Requirements, params []*syntax.Param, result syntax.Type, sc *tvScope) (*types.Func, []types.Constraint, []diag.Span) {
 	rq := c.convReqs(reqsNode, sc)
-	tail := rq.row
-	var hidden *types.Var
-	implicit := make([]*syntax.FuncType, len(params))
-	for i, p := range params {
-		t := p.Type
-		for {
-			pt, ok := t.(*syntax.ParenType)
-			if !ok {
-				break
-			}
-			t = pt.Inner
-		}
-		if ft, ok := t.(*syntax.FuncType); ok && ft.Reqs == nil {
-			implicit[i] = ft
-			if tail == nil {
-				hidden = &types.Var{Name: "e", Kind: types.KEffectRow, Implicit: true}
-				tail = hidden
-			}
-		}
-	}
 	f := &types.Func{Params: make([]types.Type, len(params))}
 	for i, p := range params {
-		if ft := implicit[i]; ft != nil {
-			ps := make([]types.Type, len(ft.Params))
-			for j, pp := range ft.Params {
-				ps[j] = c.convType(pp, sc, types.KStar)
-			}
-			f.Params[i] = &types.Func{Params: ps, Result: c.convType(ft.Result, sc, types.KStar), Effects: &types.EffectRow{Tail: tail}}
-			continue
-		}
 		f.Params[i] = c.convType(p.Type, sc, types.KStar)
 	}
-	f.Result = c.convType(result, sc, types.KStar)
-	f.Effects = &types.EffectRow{Labels: rq.labels, Tail: tail}
+	f.Result = c.convResult(result, sc)
+	f.Effects = &types.EffectRow{Labels: rq.labels, Tail: rq.row}
 	if rq.hasErr {
 		f.Effects.Tail = types.ErrorType
-	}
-	if hidden != nil {
-		used := sc.names()
-		for i := 0; ; i++ {
-			n := types.VarName(types.KEffectRow, i)
-			if !used[n] {
-				hidden.Name = n
-				break
-			}
-		}
-		sc.add(hidden)
 	}
 	return f, rq.cons, rq.consAt
 }
@@ -340,7 +357,6 @@ func (c *checker) declareClass(lc *localClass) {
 		info.Methods = append(info.Methods, m)
 		lc.methods = append(lc.methods, md)
 		lc.scopes = append(lc.scopes, msc)
-		c.registerValue(md.Name.Text, &valueEnt{kind: valMethod, q: info.Name, class: info, method: m}, md.Name.Span())
 	}
 }
 
@@ -438,9 +454,6 @@ func cleanKinds(t types.Type) {
 		for _, f := range t.Fields {
 			cleanKinds(f.Type)
 		}
-		if t.Tail != nil {
-			cleanKinds(t.Tail)
-		}
 	case *types.EffectRow:
 		if t == nil {
 			return
@@ -468,7 +481,7 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 	}
 	if _, isRec := types.Resolve(head).(*types.Record); isRec {
 		c.add(diag.Errorf(CodeInstanceOnRecord, d.Type.Span(), "instances cannot be declared for the record type %s", c.printer().Type(head)).
-			WithNote("record types are structural; wrap the record in a variant, as in `type User { User(String id, String name) }`"))
+			WithNote("anonymous records are structural; declare a type for it, as in `type User(String id, String name)`"))
 		return
 	}
 	hq, ok := types.HeadName(head)
@@ -528,7 +541,7 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 	if _, isTuple := h.(*types.Tuple); isTuple {
 		headModule = types.PreludeModule
 	}
-	if class.Name.Module != c.name && headModule != c.name {
+	if class.Name.Module != c.name && headModule != c.name && !isGoOpaque(head) {
 		c.add(diag.Errorf(CodeOrphanInstance, d.Type.Span(), "orphan instance: %s<%s> must be declared in module %s or in module %s",
 			c.qualify(class.Name), c.qualify(hq), class.Name.Module, headModule).
 			WithNote("an instance lives with its class or with its type, so that it is always visible"))
@@ -544,7 +557,7 @@ func (c *checker) declareValues() {
 		var td *topDef
 		switch d := d.(type) {
 		case *syntax.FuncDecl:
-			td = &topDef{name: d.Name.Text, fn: d, exported: d.Export, span: d.Span()}
+			td = &topDef{name: d.Name.Text, fn: d, exported: !syntax.IsPrivateName(d.Name.Text), span: d.Span()}
 			sc := newTV(nil, true)
 			f, cs, _ := c.funcType(d.Reqs, d.Params, d.Result, sc)
 			defaultVars(sc.order)
@@ -560,7 +573,7 @@ func (c *checker) declareValues() {
 				td.native = true
 			}
 		case *syntax.ConstDecl:
-			td = &topDef{name: d.Name.Text, cn: d, exported: d.Export, span: d.Span()}
+			td = &topDef{name: d.Name.Text, cn: d, exported: !syntax.IsPrivateName(d.Name.Text), span: d.Span()}
 			sc := newTV(nil, true)
 			t := c.convType(d.Type, sc, types.KStar)
 			defaultVars(sc.order)
@@ -620,61 +633,66 @@ func (c *checker) classifyTest(td *topDef) {
 		span = td.fn.Reqs.Span()
 	}
 	for _, l := range f.Effects.Labels {
-		if !isEffect(l, types.TestEffect) && !isEffect(l, types.GoEffect) && !types.ContainsError(l) {
-			c.add(diag.Errorf(CodeEffectfulTest, span, "the test %s requires %s; a test may require only Test and Go", td.name, c.printer().Type(l)).
+		if !isEffect(l, types.TestEffect) && !runtimeEffect(l) && !types.ContainsError(l) {
+			c.add(diag.Errorf(CodeEffectfulTest, span, "the test %s requires %s; a test may require only Test, Go and Async", td.name, c.printer().Type(l)).
 				WithNote("handle the effect inside the test, for example with try or runState"))
 		}
 	}
 	if f.Effects.Tail != nil && !types.IsError(f.Effects.Tail) {
-		c.errorf(CodeEffectfulTest, span, "the test %s cannot have a row variable: the test runner supplies only Test and Go", td.name)
+		c.errorf(CodeEffectfulTest, span, "the test %s cannot have a row variable: the test runner supplies only Test, Go and Async", td.name)
 	}
 	if len(td.scheme.Constraints) > 0 {
 		c.errorf(CodeEffectfulTest, span, "the test %s cannot have class constraints: the test runner has no dictionaries to pass", td.name)
 	}
-	if !types.Equal(f.Result, types.Unit) && !types.ContainsError(f.Result) {
-		c.add(diag.Errorf(CodeBadTestBody, td.fn.Result.Span(), "the test %s must return Unit, not %s", td.name, c.printer().Type(f.Result)).
-			WithFix("return Unit", diag.TextEdit{Span: td.fn.Result.Span(), NewText: "Unit"}))
+	if td.fn.Result != nil && !types.ContainsError(f.Result) {
+		cut := diag.Span{File: span.File, Start: td.fn.Result.Span().Start, End: td.fn.Name.Span().Start}
+		c.add(diag.Errorf(CodeBadTestBody, td.fn.Result.Span(), "the test %s must return nothing, not %s", td.name, c.printer().Type(f.Result)).
+			WithFix("remove the result type", diag.TextEdit{Span: cut, NewText: ""}))
 	}
 }
 
-func mainType() types.Type {
-	return &types.Func{Result: types.Unit, Effects: &types.EffectRow{Labels: []types.Type{
-		&types.Con{Name: types.GoEffect, Kind: types.KEffect}}}}
+// runtimeEffect reports whether l is one of the effects the runtime
+// supplies to main and to tests.
+func runtimeEffect(l types.Type) bool {
+	return isEffect(l, types.GoEffect) || isEffect(l, types.AsyncEffect)
 }
 
+// checkMain checks the entry point: no parameters, no result, and no
+// requirements but Go and Async (SPEC.md section 3).
 func (c *checker) checkMain(td *topDef) {
 	if types.ContainsError(td.scheme.Type) {
 		return
 	}
-	if td.fn == nil || !td.exported || len(td.scheme.Vars) > 0 || len(td.scheme.Constraints) > 0 || !types.Equal(td.scheme.Type, mainType()) {
-		c.add(diag.Errorf(CodeBadMain, td.nameSpan(), "main must be declared as `export { Go } main() -> Unit`, not %s",
+	f, ok := td.scheme.Type.(*types.Func)
+	ok = ok && td.fn != nil && len(td.scheme.Vars) == 0 && len(td.scheme.Constraints) == 0 &&
+		len(f.Params) == 0 && types.Equal(f.Result, types.Unit) && f.Effects.Tail == nil
+	if ok {
+		for _, l := range f.Effects.Labels {
+			ok = ok && runtimeEffect(l)
+		}
+	}
+	if !ok {
+		c.add(diag.Errorf(CodeBadMain, td.nameSpan(), "main must be declared as `main[Go, Async]()`, not with the type %s",
 			c.printer().Scheme(td.scheme)).
-			WithNote("main is the program's entry point; it may perform Go and nothing else"))
+			WithNote("main is the program's entry point: it takes no parameters, returns nothing and may require Go, Async, both or neither"))
 	}
 }
 
 func (c *checker) buildInterface() {
-	i := &iface.Interface{Module: c.name}
+	i := &iface.Interface{Module: c.name, Reexports: c.reexports}
 	if bs, ok := types.Builtins[c.name]; ok {
 		i.Data = append(i.Data, bs...)
 	}
 	for _, la := range c.aliases {
-		if la.decl.Export && la.info.Type != nil {
+		if !syntax.IsPrivateName(la.info.Name.Name) && la.info.Type != nil {
 			i.Aliases = append(i.Aliases, la.info)
 		}
 	}
-	for _, ld := range c.datas {
-		if ld.decl.Export {
-			i.Data = append(i.Data, ld.info)
-		}
-	}
-	for _, le := range c.effDecls {
-		if le.decl.Export {
-			i.Effects = append(i.Effects, le.info)
-		}
-	}
+	data, effects := c.interfaceTypes()
+	i.Data = append(i.Data, data...)
+	i.Effects = effects
 	for _, lc := range c.classes {
-		if lc.decl.Export {
+		if !syntax.IsPrivateName(lc.info.Name.Name) {
 			i.Classes = append(i.Classes, lc.info)
 		}
 	}
@@ -686,6 +704,121 @@ func (c *checker) buildInterface() {
 			i.Values = append(i.Values, &iface.Value{Name: td.name, Scheme: td.scheme})
 		}
 	}
+	for _, r := range i.Reexports {
+		if ent := c.local.types[r.Name]; ent != nil {
+			c.reexportClash(r, ent.span)
+		} else if ent := c.local.values[r.Name]; ent != nil {
+			c.reexportClash(r, ent.span)
+		}
+	}
 	i.Sort()
 	c.iface = i
+}
+
+func (c *checker) reexportClash(r iface.Reexport, own diag.Span) {
+	for _, info := range c.imports {
+		for _, n := range info.imp.Names {
+			if info.imp.Export && n.Text == r.Name {
+				c.add(diag.Errorf(CodeDuplicateDefinition, n.Span(), "%s is re-exported and declared in this module", r.Name).
+					WithRelated(own, "the declaration"))
+				return
+			}
+		}
+	}
+}
+
+// interfaceTypes returns the declared types and effects an importer needs:
+// the visible ones, and the private ones that the fields of an opaque type
+// lead to, which only serve to compute layouts.
+func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.EffectInfo) {
+	seen := map[types.QName]bool{}
+	var typ func(types.Type)
+	var addData func(*types.DataInfo)
+	var addEffect func(*types.EffectInfo)
+	addData = func(d *types.DataInfo) {
+		if seen[d.Name] {
+			return
+		}
+		seen[d.Name] = true
+		data = append(data, d)
+		for _, ct := range d.Ctors {
+			for _, f := range ct.Fields {
+				typ(f)
+			}
+		}
+	}
+	addEffect = func(e *types.EffectInfo) {
+		if seen[e.Name] {
+			return
+		}
+		seen[e.Name] = true
+		effects = append(effects, e)
+		for _, op := range e.Ops {
+			for _, p := range op.Params {
+				typ(p)
+			}
+			typ(op.Result)
+		}
+	}
+	typ = func(t types.Type) {
+		eachCon(t, func(con *types.Con) {
+			if con.Name.Module != c.name {
+				return
+			}
+			if d := c.dataByQ[con.Name]; d != nil && !d.Builtin {
+				addData(d)
+			}
+			if e := c.effectByQ[con.Name]; e != nil {
+				addEffect(e)
+			}
+		})
+	}
+	for _, ld := range c.datas {
+		if !syntax.IsPrivateName(ld.info.Name.Name) {
+			addData(ld.info)
+		}
+	}
+	for _, le := range c.effDecls {
+		if !syntax.IsPrivateName(le.info.Name.Name) {
+			addEffect(le.info)
+		}
+	}
+	return data, effects
+}
+
+// eachCon calls f on every type constructor in t.
+func eachCon(t types.Type, f func(*types.Con)) {
+	switch t := types.Resolve(t).(type) {
+	case *types.Con:
+		f(t)
+	case *types.App:
+		eachCon(t.Fun, f)
+		eachCon(t.Arg, f)
+	case *types.Func:
+		for _, p := range t.Params {
+			eachCon(p, f)
+		}
+		eachCon(t.Result, f)
+		if t.Effects != nil {
+			eachCon(t.Effects, f)
+		}
+	case *types.Tuple:
+		for _, e := range t.Elems {
+			eachCon(e, f)
+		}
+	case *types.Record:
+		for _, fd := range t.Fields {
+			eachCon(fd.Type, f)
+		}
+	case *types.EffectRow:
+		if t == nil {
+			return
+		}
+		for _, l := range t.Labels {
+			eachCon(l, f)
+		}
+		if t.Tail != nil {
+			eachCon(t.Tail, f)
+		}
+	}
 }

@@ -25,11 +25,6 @@ func (l *List) Errorf(code Code, span Span, format string, args ...any) {
 	l.Add(Errorf(code, span, format, args...))
 }
 
-// Warningf appends a warning diagnostic.
-func (l *List) Warningf(code Code, span Span, format string, args ...any) {
-	l.Add(Warningf(code, span, format, args...))
-}
-
 // Len returns the number of collected diagnostics.
 func (l *List) Len() int {
 	l.mu.Lock()

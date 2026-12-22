@@ -1,0 +1,75 @@
+// Cases that would need a value of Never have no arm.
+import go "fmt" as Fmt
+
+type Broken(Int code, Never never)
+
+type Shape = Dot | Odd(Never) | Line(Int)
+
+type Deep = Deeper(Deep) | End(Never)
+
+Int parameter(Result<Never, Int> result) {
+  f = (Ok(value)) -> value
+  f(result)
+}
+
+Int nested(Option<Result<Never, Int>> o) {
+  match o {
+    Some(Ok(value)) -> value,
+    None -> 0
+  }
+}
+
+Int record(Option<(Int a, Never b)> o) {
+  None = o
+  4
+}
+
+Int declared(Result<Broken, Int> result) {
+  Ok(value) = result
+  value
+}
+
+Int recursive(Result<Deep, Int> result) {
+  Ok(value) = result
+  value
+}
+
+String variants(Shape shape) {
+  name = match shape {
+    Dot -> "dot",
+    Line(n) -> "line " ++ Show.show(n)
+  }
+  name
+}
+
+Int handled(Int fn[Fail<Never>]() action) {
+  Ok(value) = try(action)
+  value
+}
+
+a absurd(Never n) {
+  match n {}
+}
+
+Int orElse(Result<Never, Int> result) {
+  match result {
+    Ok(value) -> value + arrayLength(arrayMap(nobody(), (n) -> absurd(n) ++ ""))
+  }
+}
+
+Array<Never> nobody() {
+  []
+}
+
+main[Go]() {
+  say(Show.show([parameter(Ok(1)), nested(Some(Ok(2))), nested(None), record(None), declared(Ok(5))]))
+  say(Show.show([recursive(Ok(6)), handled(() -> 7), orElse(Ok(8))]))
+  say(variants(Dot) ++ ", " ++ variants(Line(3)))
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

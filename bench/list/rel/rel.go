@@ -4,11 +4,11 @@
 package rel
 
 type List struct {
-	Cons_0 int32
+	Cons_0 int64
 	Cons_1 *List
 }
 
-func V_build(n int32, acc *List) *List {
+func V_build(n int64, acc *List) *List {
 	for {
 		if n == 0 {
 			return acc
@@ -17,7 +17,7 @@ func V_build(n int32, acc *List) *List {
 	}
 }
 
-func V_sum(xs *List, acc int32) int32 {
+func V_sum(xs *List, acc int64) int64 {
 	for {
 		if xs == nil {
 			return acc
@@ -26,4 +26,4 @@ func V_sum(xs *List, acc int32) int32 {
 	}
 }
 
-func V_listBench(n int32) int32 { return V_sum(V_build(n, nil), 0) }
+func V_listBench(n int64) int64 { return V_sum(V_build(n, nil), 0) }

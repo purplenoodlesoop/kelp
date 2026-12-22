@@ -11,10 +11,10 @@ import (
 const ops = 10000000
 const tries = 100000
 
-var sink int32
+var sink int64
 
 func TestAgree(t *testing.T) {
-	for _, d := range []int32{1, 5, 20} {
+	for _, d := range []int64{1, 5, 20} {
 		if dev.V_effectBench(d, 1000) != 1000 || dev.V_effectBenchFold(d, 1000) != 1000 || rel.V_effectBench(d, 1000) != 1000 {
 			t.Errorf("depth %d", d)
 		}
@@ -25,7 +25,7 @@ func TestAgree(t *testing.T) {
 }
 
 func BenchmarkTick(b *testing.B) {
-	for _, d := range []int32{1, 5, 20} {
+	for _, d := range []int64{1, 5, 20} {
 		b.Run(fmt.Sprintf("depth%d/dev", d), func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				sink = dev.V_effectBench(d, ops)

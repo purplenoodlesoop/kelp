@@ -1,0 +1,52 @@
+// Types, a class, an effect and generic functions that Main uses through
+// Api, which re-exports this module.
+
+opaque type Token(_Secret)
+
+type _Secret(String text, Int uses)
+
+type Nested<a> = Flat(a) | Deeper(Nested<(a, a)>)
+
+type Wide(String a, String b, String c, String d, String e, Int n)
+
+class Container<f> {
+  a total[Num<a>](f<a> values),
+  f<(a, b)> zip(f<a> left, f<b> right)
+}
+
+instance Container<Option> {
+  total(values) { getOr(values, 0) },
+  zip(left, right) {
+    match (left, right) {
+      (Some(x), Some(y)) -> Some((x, y)),
+      else -> None
+    }
+  }
+}
+
+effect Ask<a> {
+  a ask()
+}
+
+Token token(String text) {
+  Token(_Secret(text, uses = 0))
+}
+
+String reveal(Token t) {
+  Token(secret) = t
+  secret.text
+}
+
+Int depth(Nested<a> n) {
+  match n {
+    Flat(_) -> 0,
+    Deeper(m) -> 1 + depth(m)
+  }
+}
+
+String sum[Container<f>](f<Int> left, f<Float> right) {
+  match Some(Container.total(left)) {
+    Some(n) -> Show.show(n) ++ " " ++ Show.show(Container.total(right)),
+    None -> ""
+  }
+}

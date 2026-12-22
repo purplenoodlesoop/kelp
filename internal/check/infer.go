@@ -2,6 +2,7 @@ package check
 
 import (
 	"math"
+	"strings"
 
 	"kelp/internal/core"
 	"kelp/internal/diag"
@@ -18,9 +19,11 @@ const level = 1
 type body struct {
 	owner    *topDef
 	wanted   []*wanted
-	sites    []effSite
-	pending  []pendingRow
-	deferred []*deferredSel
+	pending  []*pendingRow
+	deferred []*deferral
+	handlers []*handledEffect
+	dups     []*dupHandlers
+	late     []func() // run when every type of the body is known
 }
 
 // wanted is a class constraint to be solved; the dictionary goes to slot.
@@ -30,11 +33,6 @@ type wanted struct {
 	span     diag.Span
 	optional bool
 	literal  bool // the Num constraint of an integer literal
-}
-
-type effSite struct {
-	span diag.Span
-	row  *types.EffectRow
 }
 
 // env is the lexical scope of local variables.
@@ -80,6 +78,9 @@ type ctx struct {
 	amb    *types.EffectRow
 	origin *ambOrigin
 	clause *clauseCtx
+	// lambdaInClause is set inside a lambda written in an operation arm,
+	// where abort is not allowed (SPEC.md section 7).
+	lambdaInClause bool
 }
 
 type originKind uint8
@@ -185,13 +186,12 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 	}
 	if isNumberLiteral(e) && !c.numericType(want) {
 		c.add(diag.Errorf(CodeTypeMismatch, e.Span(), "type mismatch: expected %s, found an integer literal", c.show(want)[0]).
-			WithNote("integer literals have a number type: Int, Int64, Float or another type with a Num instance"))
+			WithNote("integer literals have a number type: Int, Int32, Float or another type with a Num instance"))
 		ce, _ := c.infer(x, e)
 		return ce
 	}
 	ce, got := c.infer(x, e)
-	c.unify(e.Span(), want, got)
-	return ce
+	return c.fits(x, e, ce, want, got)
 }
 
 // numericType reports whether t could be the type of an integer literal:
@@ -213,11 +213,24 @@ func (c *checker) numericType(t types.Type) bool {
 func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 	switch e := e.(type) {
 	case *syntax.IntLit:
-		return c.intLit(x, e.Span(), e.Value, false)
+		return c.intLit(x, e.Span(), e.Value, e.Neg)
 	case *syntax.FloatLit:
-		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Float}, Kind: core.LitFloat, Float: e.Value}, types.Float
+		v := e.Value
+		if e.Neg {
+			v = -v
+		}
+		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Float}, Kind: core.LitFloat, Float: v}, types.Float
 	case *syntax.StringLit:
 		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.String}, Kind: core.LitString, Str: e.Value}, types.String
+	case *syntax.CharLit:
+		c.add(notBuilt(e.Span(), "a character literal"))
+		return errExpr(e.Span()), types.ErrorType
+	case *syntax.InterpString:
+		c.add(notBuilt(e.Span(), "string interpolation"))
+		for _, p := range e.Exprs {
+			c.infer(x, p)
+		}
+		return errExpr(e.Span()), types.ErrorType
 	case *syntax.BoolLit:
 		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Bool}, Kind: core.LitBool, Bool: e.Value}, types.Bool
 	case *syntax.UnitLit:
@@ -237,8 +250,6 @@ func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 		return c.inferMatch(x, e, nil)
 	case *syntax.RecordLit:
 		return c.inferRecord(x, e)
-	case *syntax.RecordUpdate:
-		return c.inferUpdate(x, e)
 	case *syntax.Select:
 		return c.inferSelect(x, e)
 	case *syntax.Tuple:
@@ -260,7 +271,7 @@ func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 	case *syntax.Paren:
 		return c.infer(x, e.Inner)
 	case *syntax.Pipe:
-		return c.inferCall(x, desugarPipe(e))
+		return c.inferPipe(x, e)
 	case *syntax.Binary:
 		return c.inferBinary(x, e)
 	case *syntax.Unary:
@@ -277,11 +288,31 @@ func (c *checker) infer(x *ctx, e syntax.Expr) (core.Expr, types.Type) {
 // desugarPipe turns "x |> f(y)" into "f(x, y)" and "x |> f" into "f(x)",
 // with the pipe's span.
 func desugarPipe(p *syntax.Pipe) *syntax.Call {
+	left := &syntax.Arg{Loc: syntax.Loc{Range: p.Left.Span()}, Value: p.Left}
 	if call, ok := stripParens(p.Right).(*syntax.Call); ok && p.Right == syntax.Expr(call) {
-		args := append([]syntax.Expr{p.Left}, call.Args...)
-		return &syntax.Call{Loc: p.Loc, Fn: call.Fn, Args: args}
+		args := append([]*syntax.Arg{left}, call.Args...)
+		return &syntax.Call{Loc: p.Loc, Fn: call.Fn, Spread: call.Spread, Args: args}
 	}
-	return &syntax.Call{Loc: p.Loc, Fn: p.Right, Args: []syntax.Expr{p.Left}}
+	return &syntax.Call{Loc: p.Loc, Fn: p.Right, Args: []*syntax.Arg{left}}
+}
+
+// inferPipe checks a pipe as the call it stands for. The piped value has a
+// position and no name, so it cannot be a named field.
+func (c *checker) inferPipe(x *ctx, p *syntax.Pipe) (core.Expr, types.Type) {
+	call := desugarPipe(p)
+	if id, ok := stripParens(call.Fn).(*syntax.Ident); ok && id.Name.IsUpper() && c.goQuals[id.Name.Qualifier] == nil {
+		if ent, found := c.lookupValue(id.Name); !found {
+			call.Spread = nil
+			c.inferArgs(x, call.Args)
+			return errExpr(p.Span()), types.ErrorType
+		} else if ent.kind == valCtor && ent.ctor.Named() {
+			c.positionalField(p.Left.Span(), ent.ctor, "building")
+			c.inferArgs(x, call.Args)
+			_, res, _ := c.instCtor(ent.data, ent.ctor)
+			return errExpr(p.Span()), res
+		}
+	}
+	return c.inferCall(x, call)
 }
 
 // ---------------------------------------------------------------------------
@@ -299,8 +330,8 @@ func (c *checker) intLit(x *ctx, span diag.Span, v uint64, neg bool) (core.Expr,
 	if neg {
 		val = -val
 	}
-	lit := &core.Lit{Info: core.Info{Span: span, Type: types.Int64}, Kind: core.LitInt64, Int: val}
-	m := &core.Method{Info: core.Info{Span: span, Type: &types.Func{Params: []types.Type{types.Int64}, Result: t, Effects: types.PureRow()}},
+	lit := &core.Lit{Info: core.Info{Span: span, Type: types.Int}, Kind: core.LitInt, Int: val}
+	m := &core.Method{Info: core.Info{Span: span, Type: &types.Func{Params: []types.Type{types.Int}, Result: t, Effects: types.PureRow()}},
 		Class: num.Name, Name: types.FromInt.Method, Index: fi.Index}
 	x.b.wanted = append(x.b.wanted, &wanted{c: types.Constraint{Class: num.Name, Type: t}, slot: &m.Dict, span: span, literal: true})
 	call := &core.Call{Info: core.Info{Span: span, Type: t}, Fn: m, Args: []core.Expr{lit}}
@@ -330,9 +361,12 @@ func (c *checker) inferIdent(x *ctx, e *syntax.Ident) (core.Expr, types.Type) {
 	span := e.Span()
 	if q.Qualifier == "" {
 		if v := x.env.lookup(q.Name); v != nil {
+			if _, rec := c.recVars[v]; rec {
+				c.recVars[v] = true
+			}
 			return &core.Local{Info: core.Info{Span: span, Type: v.Type}, Var: v}, v.Type
 		}
-	} else if g, ok := c.goQuals[q.Qualifier]; ok {
+	} else if g, ok := c.goQualifier(q); ok {
 		return c.goMemberValue(x, g, q, span)
 	}
 	ent, ok := c.lookupValue(q)
@@ -370,7 +404,7 @@ func schemeArity(s *types.Scheme) int {
 func (c *checker) instantiateGlobal(x *ctx, span diag.Span, q types.QName, sc *types.Scheme) (core.Expr, types.Type) {
 	t, cs, metas := types.Instantiate(&c.supply, sc, level)
 	t = c.openRow(t)
-	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs), TypeArgs: metaTypes(metas)}
+	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs), TypeArgs: metaTypes(metas), Scheme: sc}
 	if len(cs) == 0 {
 		return g, t
 	}
@@ -448,10 +482,20 @@ func metaTypes(ms []*types.Meta) []types.Type {
 	return out
 }
 
-// ctorValue is a constructor used as a value: a nullary constructor
-// builds the value, others are eta-expanded into a pure lambda.
+// ctorValue is a constructor used as a value: one without fields builds
+// the value, one with an unnamed field is a function, eta-expanded into a
+// pure lambda. A constructor with named fields is not a value.
 func (c *checker) ctorValue(x *ctx, d *types.DataInfo, ct *types.CtorInfo, span diag.Span) (core.Expr, types.Type) {
 	fields, res, targs := c.instCtor(d, ct)
+	if c.opaqueUse(d, span, "built") {
+		return errExpr(span), types.ErrorType
+	}
+	if ct.Named() {
+		params := strings.Join(ct.FieldNames, ", ")
+		c.add(diag.Errorf(CodeFieldNaming, span, "%s is not a function: its fields are given by name", ct.Name).
+			WithNote("write a lambda, `(%s) -> %s(%s)`", params, ct.Name, params))
+		return errExpr(span), types.ErrorType
+	}
 	if len(fields) == 0 {
 		return &core.Construct{Info: core.Info{Span: span, Type: res}, Data: d.Name, Ctor: ct.Name, Tag: ct.Tag, TypeArgs: targs}, res
 	}
@@ -515,18 +559,26 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 			break
 		}
 		if q.Qualifier != "" {
-			if g, ok := c.goQuals[q.Qualifier]; ok {
-				obj := c.goMember(g, q)
-				if obj == nil {
+			if g, ok := c.goQualifier(q); ok {
+				bad := func() (core.Expr, types.Type) {
+					if e.Spread != nil {
+						c.infer(x, e.Spread)
+					}
 					c.inferArgs(x, e.Args)
 					return errExpr(e.Span()), types.ErrorType
 				}
+				obj := c.goMember(g, q)
+				if obj == nil {
+					return bad()
+				}
+				if obj.Kind == types.GoObjType {
+					c.add(notBuilt(e.Span(), "creating or converting to a value of a Go type ("+q.String()+")"))
+					return bad()
+				}
+				if c.namedArgs(e, "the Go function "+q.String()) {
+					return bad()
+				}
 				if obj.Kind != types.GoObjFunc {
-					if obj.Kind == types.GoObjType {
-						c.errorf(codeNotAFunction, fn.Span(), "%s is a Go type, not a function", q.String())
-						c.inferArgs(x, e.Args)
-						return errExpr(e.Span()), types.ErrorType
-					}
 					break
 				}
 				return c.goCall(x, e, obj, nil, q.String())
@@ -534,6 +586,9 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		}
 		ent, ok := c.lookupValue(q)
 		if !ok {
+			if e.Spread != nil {
+				c.infer(x, e.Spread)
+			}
 			c.inferArgs(x, e.Args)
 			return errExpr(e.Span()), types.ErrorType
 		}
@@ -546,6 +601,16 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 		fnCore, ft := c.valueRef(x, ent, fn.Span())
 		return c.applyFn(x, e, fnCore, ft, q.String())
 	case *syntax.Select:
+		if ent, ok := c.lookupSelected(fn); !ok {
+			c.inferArgs(x, e.Args)
+			return errExpr(e.Span()), types.ErrorType
+		} else if ent != nil {
+			if ent.kind == valOp {
+				return c.perform(x, e, ent.effect, ent.op)
+			}
+			fnCore, ft := c.valueRef(x, ent, fn.Span())
+			return c.applyFn(x, e, fnCore, ft, fn.Name)
+		}
 		recv, rt := c.infer(x, fn.X)
 		if c.selectorUnknown(rt) {
 			return c.deferSelect(x, fn, e, recv, rt)
@@ -562,7 +627,7 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 			fc, ft := c.goFieldRead(x, fn, obj, recv)
 			return c.applyFn(x, e, fc, ft, fn.Name)
 		}
-		fc, ft := c.recordSelect(x, fn, recv, rt)
+		fc, ft := c.fieldSelect(x, fn, recv, rt)
 		return c.applyFn(x, e, fc, ft, fn.Name)
 	}
 	fnCore, ft := c.infer(x, e.Fn)
@@ -574,20 +639,45 @@ func (c *checker) inferCall(x *ctx, e *syntax.Call) (core.Expr, types.Type) {
 }
 
 func isNumberLiteral(e syntax.Expr) bool {
-	switch e := stripParens(e).(type) {
-	case *syntax.IntLit:
+	_, ok := stripParens(e).(*syntax.IntLit)
+	return ok
+}
+
+func (c *checker) inferArgs(x *ctx, args []*syntax.Arg) {
+	for _, a := range args {
+		c.infer(x, a.Value)
+	}
+}
+
+// namedArgs reports named arguments or "..." where there are no fields.
+func (c *checker) namedArgs(e *syntax.Call, what string) bool {
+	if e.Spread != nil {
+		c.errorf(CodeFieldNaming, e.Spread.Span(), "%s has parameters, not fields: `...` cannot be used here", what)
 		return true
-	case *syntax.Unary:
-		_, ok := stripParens(e.X).(*syntax.IntLit)
-		return ok && e.Op == syntax.OpNeg
+	}
+	for _, a := range e.Args {
+		if a.Name != nil {
+			c.add(diag.Errorf(CodeFieldNaming, a.Name.Span(), "%s takes its arguments by position", what).
+				WithNote("names are for the fields of a product only"))
+			return true
+		}
 	}
 	return false
 }
 
-func (c *checker) inferArgs(x *ctx, args []syntax.Expr) {
-	for _, a := range args {
-		c.infer(x, a)
+// goQualifier returns the Go package a name is qualified by. An effect or
+// class of the same name has the lower-case names, which Go never exports.
+func (c *checker) goQualifier(q *syntax.QualName) (*goImportInfo, bool) {
+	g, ok := c.goQuals[q.Qualifier]
+	if !ok || q.Qualifier == "" {
+		return nil, false
 	}
+	if !q.IsUpper() {
+		if t := c.findType(q.Qualifier); t != nil && t.member(q.Name) != nil {
+			return nil, false
+		}
+	}
+	return g, true
 }
 
 // expectFunc views t as a function type of n parameters.
@@ -629,7 +719,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 	}
 	args := make([]core.Expr, len(e.Args))
 	for i, a := range e.Args {
-		args[i] = c.check(x, a, f.Params[i])
+		args[i] = c.check(x, a.Value, f.Params[i])
 	}
 	c.effects(x, e.Span(), f.Effects)
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: args}, f.Result
@@ -653,30 +743,16 @@ func isAre(n int) string {
 	return "are"
 }
 
-func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types.CtorInfo) (core.Expr, types.Type) {
-	fields, res, targs := c.instCtor(d, ct)
-	if len(fields) != len(e.Args) {
-		c.arityError(e, "the constructor "+ct.Name, len(fields))
-		c.inferArgs(x, e.Args)
-		return errExpr(e.Span()), res
-	}
-	args := make([]core.Expr, len(e.Args))
-	for i, a := range e.Args {
-		args[i] = c.check(x, a, fields[i])
-	}
-	return &core.Construct{Info: core.Info{Span: e.Span(), Type: res}, Data: d.Name, Ctor: ct.Name, Tag: ct.Tag, Args: args, TypeArgs: targs}, res
-}
-
 func (c *checker) perform(x *ctx, e *syntax.Call, ef *types.EffectInfo, op *types.OpInfo) (core.Expr, types.Type) {
 	ps, res, label, targs := c.instOp(ef, op)
 	if len(ps) != len(e.Args) {
-		c.arityError(e, "the operation "+op.Name, len(ps))
+		c.arityError(e, "the operation "+ef.Name.Name+"."+op.Name, len(ps))
 		c.inferArgs(x, e.Args)
 		return errExpr(e.Span()), res
 	}
 	args := make([]core.Expr, len(e.Args))
 	for i, a := range e.Args {
-		args[i] = c.check(x, a, ps[i])
+		args[i] = c.check(x, a.Value, ps[i])
 	}
 	c.effects(x, e.Span(), &types.EffectRow{Labels: []types.Type{label}})
 	return &core.Perform{Info: core.Info{Span: e.Span(), Type: res}, Effect: ef.Name, Op: op.Name, Index: op.Index, Args: args, TypeArgs: targs}, res
@@ -705,7 +781,7 @@ func (c *checker) bindParams(x *ctx, pats []syntax.Pattern, ts []types.Type) ([]
 		}
 		params[i] = c.freshVar("p", ts[i])
 		cp := c.pattern(x, p, ts[i], binds)
-		c.irrefutable(cp, p.Span(), "parameter")
+		c.irrefutable(x, cp, p.Span(), "parameter")
 		lets = append(lets, &core.Let{Span: p.Span(), Pat: cp,
 			Value: &core.Local{Info: core.Info{Span: p.Span(), Type: ts[i]}, Var: params[i]}})
 	}
@@ -775,11 +851,19 @@ func (c *checker) bindAll(en *env, binds map[string]*core.Var, pats []syntax.Pat
 	return en
 }
 
-func withLets(span diag.Span, lets []core.Stmt, body core.Expr) core.Expr {
+// localTypes is the scope of the type variables an annotation may name.
+func localTypes(x *ctx) *tvScope {
+	if x.tvs == nil {
+		return newTV(nil, false)
+	}
+	return x.tvs
+}
+
+func withLets(span diag.Span, t types.Type, lets []core.Stmt, body core.Expr) core.Expr {
 	if len(lets) == 0 {
 		return body
 	}
-	return &core.Block{Info: core.Info{Span: span, Type: core.TypeOf(body)}, Stmts: lets, Result: body}
+	return &core.Block{Info: core.Info{Span: span, Type: t}, Stmts: lets, Result: body}
 }
 
 // inferLambda infers a lambda, or checks it against an expected function
@@ -801,8 +885,16 @@ func (c *checker) inferLambda(x *ctx, e *syntax.Lambda, want *types.Func, origin
 		row = c.rowMeta()
 		origin = &ambOrigin{kind: originInferred}
 	}
-	params, en, lets := c.bindParams(x, e.Params, ps)
-	inner := &ctx{b: x.b, tvs: x.tvs, env: en, amb: row, origin: origin, clause: x.clause}
+	pats := make([]syntax.Pattern, len(e.Params))
+	for i, p := range e.Params {
+		pats[i] = p.Pattern
+		if p.Type != nil {
+			t := c.convType(p.Type, localTypes(x), types.KStar)
+			c.unify(p.Type.Span(), ps[i], t)
+		}
+	}
+	params, en, lets := c.bindParams(x, pats, ps)
+	inner := &ctx{b: x.b, tvs: x.tvs, env: en, amb: row, origin: origin, lambdaInClause: x.clause != nil || x.lambdaInClause}
 	var bodyCore core.Expr
 	if res != nil {
 		bodyCore = c.check(inner, e.Body, res)
@@ -812,7 +904,7 @@ func (c *checker) inferLambda(x *ctx, e *syntax.Lambda, want *types.Func, origin
 		res = bt
 	}
 	t := &types.Func{Params: ps, Result: res, Effects: row}
-	return &core.Lambda{Info: core.Info{Span: e.Span(), Type: t}, Params: params, Body: withLets(e.Body.Span(), lets, bodyCore)}, t
+	return &core.Lambda{Info: core.Info{Span: e.Span(), Type: t}, Params: params, Body: withLets(e.Body.Span(), res, lets, bodyCore)}, t
 }
 
 func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr {
@@ -824,26 +916,34 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 			var val core.Expr
 			var vt types.Type
 			if st.Type != nil {
-				sc := x.tvs
-				if sc == nil {
-					sc = newTV(nil, false)
+				vt = c.convType(st.Type, localTypes(x), types.KStar)
+			}
+			if name, ok := stripParenPat(st.Pattern).(*syntax.VarPat); ok {
+				if _, isLambda := stripParens(st.Value).(*syntax.Lambda); isLambda && inner.env.find(name.Name) == nil {
+					stmts = append(stmts, c.bindLambda(&inner, st, name, vt))
+					continue
 				}
-				vt = c.convType(st.Type, sc, types.KStar)
+			}
+			if vt != nil {
 				val = c.check(&inner, st.Value, vt)
 			} else {
 				val, vt = c.infer(&inner, st.Value)
 			}
 			binds := map[string]*core.Var{}
 			pat := c.pattern(&inner, st.Pattern, vt, binds)
-			c.irrefutable(pat, st.Pattern.Span(), "binding")
+			c.irrefutable(&inner, pat, st.Pattern.Span(), "binding")
 			inner.env = c.bindAll(inner.env, binds, []syntax.Pattern{st.Pattern})
 			stmts = append(stmts, &core.Let{Span: st.Span(), Pat: pat, Value: val})
 		case *syntax.ExprStmt:
 			ce, t := c.infer(&inner, st.X)
+			// A number of no particular type is an Int, not "()".
+			if m, ok := types.Resolve(t).(*types.Meta); ok && c.isLiteralType(m) {
+				m.Ref = types.Int
+			}
 			if err := c.supply.Unify(types.Unit, t); err != nil && !types.ContainsError(t) {
 				s := c.show(t)[0]
 				start := st.X.Span()
-				c.add(diag.Errorf(CodeResultDiscarded, st.X.Span(), "result discarded: this step has type %s, not Unit", s).
+				c.add(diag.Errorf(CodeResultDiscarded, st.X.Span(), "result discarded: this step has type %s, not ()", s).
 					WithNote("only the last expression of a block is its value; bind it to _ to discard a value on purpose").
 					WithFix("discard the value explicitly", diag.TextEdit{Span: diag.Span{File: start.File, Start: start.Start, End: start.Start}, NewText: "_ = "}))
 			}
@@ -865,7 +965,36 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 	if len(stmts) == 0 {
 		return res
 	}
-	return &core.Block{Info: core.Info{Span: e.Span(), Type: core.TypeOf(res)}, Stmts: stmts, Result: res}
+	t := want
+	if t == nil {
+		t = core.TypeOf(res)
+	}
+	return &core.Block{Info: core.Info{Span: e.Span(), Type: t}, Stmts: stmts, Result: res}
+}
+
+// bindLambda binds a lambda to a name, which its body may call.
+func (c *checker) bindLambda(x *ctx, st *syntax.BindStmt, name *syntax.VarPat, t types.Type) core.Stmt {
+	stated := t != nil
+	if !stated {
+		t = c.meta()
+	}
+	v := c.freshVar(name.Name, t)
+	inner := *x
+	inner.env = x.env.bind(name.Name, v, name.Span())
+	c.recVars[v] = false
+	var val core.Expr
+	if stated {
+		val = c.check(&inner, st.Value, t)
+	} else {
+		var vt types.Type
+		val, vt = c.infer(&inner, st.Value)
+		c.unify(st.Value.Span(), t, vt)
+	}
+	rec := c.recVars[v]
+	delete(c.recVars, v)
+	x.env = inner.env
+	return &core.Let{Span: st.Span(), Rec: rec, Value: val,
+		Pat: &core.PVar{Info: core.Info{Span: name.Span(), Type: t}, Var: v}}
 }
 
 // ---------------------------------------------------------------------------
@@ -888,7 +1017,7 @@ func (c *checker) inferIf(x *ctx, e *syntax.If, want types.Type) (core.Expr, typ
 			}
 		}
 		if shown != "" {
-			c.add(diag.Errorf(CodeMissingElse, e.Then.Span(), "if without else must have type Unit, but this branch has type %s", shown).
+			c.add(diag.Errorf(CodeMissingElse, e.Then.Span(), "if without else must have type (), but this branch has type %s", shown).
 				WithNote("add an `else { ... }` branch"))
 		}
 		if want != nil {
@@ -917,7 +1046,7 @@ func (c *checker) inferMatch(x *ctx, e *syntax.Match, want types.Type) (core.Exp
 	scrut, st := c.infer(x, e.Scrutinee)
 	t, arms := c.resultArms(x, e.Arms, st, want)
 	m := &core.Match{Info: core.Info{Span: e.Span(), Type: t}, Scrutinee: scrut, Arms: arms}
-	c.exhaustive(e, m, st)
+	x.b.late = append(x.b.late, func() { c.exhaustive(e, m, st) })
 	return m, t
 }
 
@@ -942,6 +1071,11 @@ func (c *checker) resultArms(x *ctx, as []syntax.Arm, st types.Type, want types.
 			pat := c.pattern(x, a.Pattern, st, binds)
 			inner := *x
 			inner.env = c.bindAll(x.env, binds, []syntax.Pattern{a.Pattern})
+			if a.Guard != nil {
+				c.add(notBuilt(a.Guard.Span(), "a guard on a match arm"))
+				c.infer(&inner, a.Guard)
+				pat = badPattern(a.Pattern.Span())
+			}
 			arms = append(arms, &core.Arm{Span: a.Span(), Pat: pat, Body: body(&inner, a.Body)})
 		case *syntax.ElseArm:
 			inner := *x
@@ -965,72 +1099,14 @@ func (c *checker) resultArms(x *ctx, as []syntax.Arm, st types.Type, want types.
 }
 
 // ---------------------------------------------------------------------------
-// Records
-
-func (c *checker) inferRecord(x *ctx, e *syntax.RecordLit) (core.Expr, types.Type) {
-	var fields []core.Field
-	var tfs []types.Field
-	seen := map[string]diag.Span{}
-	for _, f := range e.Fields {
-		val, vt := c.infer(x, f.Value)
-		if prev, dup := seen[f.Name.Text]; dup {
-			c.add(diag.Errorf(CodeDuplicateField, f.Name.Span(), "the field %s appears twice in a record", f.Name.Text).
-				WithRelated(prev, "first occurrence"))
-			continue
-		}
-		seen[f.Name.Text] = f.Name.Span()
-		fields = append(fields, core.Field{Label: f.Name.Text, Value: val})
-		tfs = append(tfs, types.Field{Label: f.Name.Text, Type: vt})
-	}
-	t := types.Zonk(&types.Record{Fields: tfs})
-	return &core.Record{Info: core.Info{Span: e.Span(), Type: t}, Fields: fields}, t
-}
-
-func (c *checker) inferUpdate(x *ctx, e *syntax.RecordUpdate) (core.Expr, types.Type) {
-	base, bt := c.infer(x, e.Base)
-	var tfs []types.Field
-	metas := map[string]types.Type{}
-	seen := map[string]diag.Span{}
-	for _, f := range e.Fields {
-		if prev, dup := seen[f.Name.Text]; dup {
-			c.add(diag.Errorf(CodeDuplicateField, f.Name.Span(), "the field %s appears twice in a record update", f.Name.Text).
-				WithRelated(prev, "first occurrence"))
-			continue
-		}
-		seen[f.Name.Text] = f.Name.Span()
-		m := c.meta()
-		metas[f.Name.Text] = m
-		tfs = append(tfs, types.Field{Label: f.Name.Text, Type: m})
-	}
-	shape := &types.Record{Fields: tfs, Tail: c.supply.Meta(types.KFieldRow, level)}
-	if err := c.supply.Unify(shape, bt); err != nil {
-		ue, _ := err.(*types.UnifyError)
-		if ue != nil && ue.Kind == types.MissingField && !types.ContainsError(bt) {
-			span := e.Span()
-			for _, f := range e.Fields {
-				if f.Name.Text == ue.Label {
-					span = f.Name.Span()
-				}
-			}
-			c.add(diag.Errorf(CodeUnknownField, span, "the record type %s has no field %s", c.show(bt)[0], ue.Label).
-				WithNote("a record update can only replace existing fields"))
-		} else {
-			c.mismatch(e.Base.Span(), shape, bt, err)
-		}
-	}
-	var fields []core.Field
-	for _, f := range e.Fields {
-		m, ok := metas[f.Name.Text]
-		if !ok {
-			continue
-		}
-		fields = append(fields, core.Field{Label: f.Name.Text, Value: c.check(x, f.Value, m)})
-		delete(metas, f.Name.Text)
-	}
-	return &core.Update{Info: core.Info{Span: e.Span(), Type: bt}, Record: base, Fields: fields}, bt
-}
+// Selections
 
 func (c *checker) inferSelect(x *ctx, e *syntax.Select) (core.Expr, types.Type) {
+	if ent, ok := c.lookupSelected(e); !ok {
+		return errExpr(e.Span()), types.ErrorType
+	} else if ent != nil {
+		return c.valueRef(x, ent, e.Span())
+	}
 	recv, rt := c.infer(x, e.X)
 	if c.selectorUnknown(rt) {
 		return c.deferSelect(x, e, nil, recv, rt)
@@ -1045,27 +1121,48 @@ func (c *checker) inferSelect(x *ctx, e *syntax.Select) (core.Expr, types.Type) 
 		}
 		return c.goFieldRead(x, e, obj, recv)
 	}
-	return c.recordSelect(x, e, recv, rt)
+	return c.fieldSelect(x, e, recv, rt)
 }
 
-func (c *checker) recordSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types.Type) (core.Expr, types.Type) {
-	ft := c.meta()
-	shape := &types.Record{Fields: []types.Field{{Label: e.Name, Type: ft}}, Tail: c.supply.Meta(types.KFieldRow, level)}
-	if err := c.supply.Unify(shape, rt); err != nil {
-		if !types.ContainsError(rt) {
-			d := diag.Errorf(CodeUnknownField, e.NameSpan, "the type %s has no field %s", c.show(rt)[0], e.Name)
-			if r, ok := types.Zonk(rt).(*types.Record); ok {
-				var labels []string
-				for _, f := range r.Fields {
-					labels = append(labels, f.Label)
-				}
-				d = c.suggest(d, e.NameSpan, e.Name, labels)
-			}
-			c.add(d)
-		}
-		return errExpr(e.Span()), types.ErrorType
+// fieldSelect reads a field of an anonymous record or of a type with one
+// variant whose fields are named.
+func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types.Type) (core.Expr, types.Type) {
+	bad := func() (core.Expr, types.Type) { return errExpr(e.Span()), types.ErrorType }
+	if types.ContainsError(rt) {
+		return bad()
 	}
-	return &core.Select{Info: core.Info{Span: e.Span(), Type: ft}, Record: recv, Label: e.Name}, ft
+	if isMetaType(rt) {
+		c.unknownType(e.X.Span(), "the type of this value is not known, so its field %s cannot be read", e.Name)
+		return bad()
+	}
+	fields, data, ok := c.namedFields(rt)
+	if data != nil && c.opaqueUse(data, e.NameSpan, "taken apart") {
+		return bad()
+	}
+	shown := "the type " + c.show(rt)[0]
+	if !ok {
+		d := diag.Errorf(CodeUnknownField, e.NameSpan, "%s has no field %s", shown, e.Name)
+		if dt, _ := c.declaredType(rt); dt != nil && !c.isOpaque(dt) {
+			if len(dt.Ctors) > 1 {
+				d = d.WithNote("fields can be read only of a type with one variant; use a match")
+			} else if len(dt.Ctors[0].Fields) == 1 {
+				d = d.WithNote("its field has no name; match it, as in %s(value) = ...", dt.Ctors[0].Name)
+			}
+		}
+		c.add(d)
+		return bad()
+	}
+	rec := &types.Record{Fields: fields}
+	ft, ok := recordField(rec, e.Name)
+	if !ok {
+		c.add(c.unknownField(e.NameSpan, shown, e.Name, recordLabels(rec)))
+		return bad()
+	}
+	sel := &core.Select{Info: core.Info{Span: e.Span(), Type: ft}, Record: recv, Label: e.Name}
+	if data != nil {
+		sel.Data = data.Name
+	}
+	return sel, ft
 }
 
 // ---------------------------------------------------------------------------
@@ -1101,12 +1198,8 @@ func (c *checker) inferUnary(x *ctx, e *syntax.Unary) (core.Expr, types.Type) {
 		v := c.check(x, e.X, types.Bool)
 		return &core.BoolOp{Info: core.Info{Span: e.Span(), Type: types.Bool}, Op: core.Not, X: v}, types.Bool
 	}
-	switch lit := stripParens(e.X).(type) {
-	case *syntax.IntLit:
-		return c.intLit(x, e.Span(), lit.Value, true)
-	case *syntax.FloatLit:
-		return &core.Lit{Info: core.Info{Span: e.Span(), Type: types.Float}, Kind: core.LitFloat, Float: -lit.Value}, types.Float
-	}
+	// "-5" is one literal (the parser makes it an IntLit); "-(5)" negates
+	// the literal 5, whose own range is checked.
 	cl, m := c.methodByOp("neg", e.Span())
 	if cl == nil {
 		c.infer(x, e.X)
@@ -1122,9 +1215,15 @@ func (c *checker) inferUnary(x *ctx, e *syntax.Unary) (core.Expr, types.Type) {
 // Abort
 
 func (c *checker) inferAbort(x *ctx, e *syntax.Abort) (core.Expr, types.Type) {
+	if x.clause == nil && x.lambdaInClause {
+		c.add(diag.Errorf(CodeAbortOutsideHandler, e.Span(), "abort may not appear inside a lambda").
+			WithNote("the lambda could run after the match has finished, when there is nothing left to abort; abort in the operation arm itself"))
+		c.infer(x, e.Value)
+		return errExpr(e.Span()), types.ErrorType
+	}
 	if x.clause == nil {
 		c.add(diag.Errorf(CodeAbortOutsideHandler, e.Span(), "abort is only allowed inside an operation arm of a match").
-			WithNote("abort ends the computation that the enclosing handling match runs; write it in an arm such as `fail(e) -> abort Err(e)`"))
+			WithNote("abort ends the computation that the enclosing handling match runs; write it in an arm such as `Fail.raise(e) -> abort Err(e)`"))
 		c.infer(x, e.Value)
 		return errExpr(e.Span()), types.ErrorType
 	}
@@ -1136,7 +1235,7 @@ func (c *checker) inferAbort(x *ctx, e *syntax.Abort) (core.Expr, types.Type) {
 // litFits reports whether an integer literal fits the given kind.
 func litFits(v uint64, neg bool, k core.LitKind) bool {
 	switch k {
-	case core.LitInt:
+	case core.LitInt32:
 		if neg {
 			return v <= 1<<31
 		}

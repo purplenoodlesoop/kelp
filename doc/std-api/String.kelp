@@ -1,0 +1,78 @@
+/// Text. Lengths and positions count characters, so finding one takes time in proportion to the
+/// text. `++` joins two strings and `"${value}"` puts values into one.
+
+import Std.Bytes (Bytes)
+
+/// The number of characters.
+Int length(String text)
+
+/// Whether there are no characters.
+Bool isEmpty(String text)
+
+/// The character at a position, `None` when it is out of range.
+Option<Char> get(String text, Int index)
+
+/// The characters from `start` up to but not including `end`. Positions out of range are cut to
+/// the text.
+String slice(String text, Int start, Int end)
+
+/// The characters.
+Array<Char> toArray(String text)
+
+/// A string of the characters.
+String fromArray(Array<Char> characters)
+
+/// The text held in UTF-8 bytes, `None` when they are not valid UTF-8.
+Option<String> fromBytes(Bytes bytes)
+
+/// Whether the part occurs in the text. An empty part always does.
+Bool contains(String text, String part)
+
+/// Whether the text begins with the prefix.
+Bool startsWith(String text, String prefix)
+
+/// Whether the text ends with the suffix.
+Bool endsWith(String text, String suffix)
+
+/// The rest of the text after the prefix, `None` when it does not begin with it.
+Option<String> stripPrefix(String text, String prefix)
+
+/// The text before the suffix, `None` when it does not end with it.
+Option<String> stripSuffix(String text, String suffix)
+
+/// The pieces between separators, empty ones included. A text without the separator is one piece,
+/// and so is any text when the separator is empty.
+Array<String> split(String text, String separator)
+
+/// The text before and after the first separator, `None` when it does not occur.
+Option<(String, String)> splitOnce(String text, String separator)
+
+/// The lines, without their line breaks. A line break at the end does not start another line.
+Array<String> lines(String text)
+
+/// The pieces between runs of white space, none of them empty.
+Array<String> words(String text)
+
+/// The parts with the separator between them, `""` when there are none.
+String join(Array<String> parts, String separator)
+
+/// The text with every occurrence of `old` replaced. An empty `old` changes nothing.
+String replace(String text, String old, String new)
+
+/// The text without white space at either end.
+String trim(String text)
+
+/// The text in upper case.
+String toUpper(String text)
+
+/// The text in lower case.
+String toLower(String text)
+
+/// The text `count` times, `""` when the count is below 1.
+String repeat(String text, Int count)
+
+/// The text with the character added in front up to the width. A longer text is not cut.
+String padStart(String text, Int width, Char character)
+
+/// The text with the character added at the end up to the width. A longer text is not cut.
+String padEnd(String text, Int width, Char character)

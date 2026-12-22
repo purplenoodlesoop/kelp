@@ -1,6 +1,6 @@
 import A
 
-export b(Option<Int> value) -> Int {
+Int b(Option<Int> value) {
   if A.a {
     match value {
       Some(x) -> x

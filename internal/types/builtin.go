@@ -17,13 +17,18 @@ func stdGo(name string) QName   { return QName{Module: GoModule, Name: name} }
 // so they are imported like any other type: unqualified everywhere through
 // the Prelude, and as Go.Ptr etc. after "import Std.Go".
 var (
+	// Int is 64-bit and Int32 is 32-bit.
 	Int    = &Con{Name: prelude("Int"), Kind: KStar}
-	Int64  = &Con{Name: prelude("Int64"), Kind: KStar}
+	Int32  = &Con{Name: prelude("Int32"), Kind: KStar}
 	Float  = &Con{Name: prelude("Float"), Kind: KStar}
 	String = &Con{Name: prelude("String"), Kind: KStar}
 	Bool   = &Con{Name: prelude("Bool"), Kind: KStar}
-	Unit   = &Con{Name: prelude("Unit"), Kind: KStar}
-	Array  = &Con{Name: prelude("Array"), Kind: Arrow(KStar, KStar)}
+	// Unit is the type (), written so in source and in every message. Its
+	// QName is Std.Prelude.(), which no source name can spell.
+	Unit = &Con{Name: prelude("()"), Kind: KStar}
+	// Never has no values.
+	Never = &Con{Name: prelude("Never"), Kind: KStar}
+	Array = &Con{Name: prelude("Array"), Kind: Arrow(KStar, KStar)}
 
 	GoError = &Con{Name: stdGo("Error"), Kind: KStar}
 	GoPtr   = &Con{Name: stdGo("Ptr"), Kind: Arrow(KStar, KStar)}
@@ -33,16 +38,16 @@ var (
 	// GoAny is the Kelp type of a Go result of type any / interface{}.
 	GoAny = &Con{Name: stdGo("Any"), Kind: KStar}
 	// GoInt is Go's int inside a pointer, slice or map ([]int is
-	// Go.Slice<Go.Int>), where Kelp holds the Go value itself and Int64
+	// Go.Slice<Go.Int>), where Kelp holds the Go value itself and Int
 	// (Go's int64) would be a different Go type. A direct int parameter
-	// or result is still Int64, converted at the boundary.
+	// or result is Int, converted at the boundary.
 	GoInt = &Con{Name: stdGo("Int"), Kind: KStar}
 )
 
 // Builtins lists, per module, the opaque data descriptors of the built-in
 // types declared by that module.
 var Builtins = map[string][]*DataInfo{
-	PreludeModule: builtinData(Int, Int64, Float, String, Bool, Unit, Array),
+	PreludeModule: builtinData(Int, Int32, Float, String, Bool, Unit, Never, Array),
 	GoModule:      builtinData(GoError, GoPtr, GoBytes, GoSlice, GoMap, GoAny, GoInt),
 }
 
@@ -63,8 +68,8 @@ func builtinData(cons ...*Con) []*DataInfo {
 	return ds
 }
 
-// Built-in effects. Go is declared "export effect Go {}" in Std.Prelude;
-// Fail, State and Test are declared there in Kelp. The compiler refers to them by
+// Built-in effects. Go is declared "effect Go {}" in Std.Prelude; Fail,
+// State and Test are declared there in Kelp. The compiler refers to them by
 // these names: every Go call adds GoEffect, an error result adds
 // Fail<Go.Error>, and runState is the native State handler.
 var (
@@ -76,22 +81,35 @@ var (
 	// assertEqual (TestAssert, TestAssertEqual); every Perform of them
 	// carries its call site to the runtime (doc/architecture.md, "Tests").
 	TestEffect = prelude("Test")
+	// AsyncEffect is the requirement of functions that start or await tasks
+	// (SPEC.md section 15). Only the runtime handles it.
+	AsyncEffect = prelude("Async")
+)
+
+// Operation indices of the Fail and State effects, fixed by their
+// declaration order in std/Std/Prelude.kelp.
+const (
+	FailRaise   = 0 // a raise(e error)
+	StateGet    = 0 // s get()
+	StateUpdate = 1 // update(s fn(s) change)
+	StateModify = 2 // b modify((b, s) fn(s) change)
 )
 
 // Operation indices of the Test effect, fixed by its declaration order in
 // std/Std/Prelude.kelp.
 const (
-	TestAssert      = 0 // assert(Bool condition) -> Unit
-	TestAssertEqual = 1 // assertEqual(a expected, a actual) -> Unit
+	TestAssert      = 0 // assert(Bool condition)
+	TestAssertEqual = 1 // assertEqual(a expected, a actual)
 )
 
 // Prelude classes the compiler refers to by name.
 var (
-	EqClass     = prelude("Eq")
-	OrdClass    = prelude("Ord")
-	ShowClass   = prelude("Show")
-	NumClass    = prelude("Num")
-	AppendClass = prelude("Append")
+	EqClass       = prelude("Eq")
+	OrdClass      = prelude("Ord")
+	ShowClass     = prelude("Show")
+	NumClass      = prelude("Num")
+	IntegralClass = prelude("Integral")
+	AppendClass   = prelude("Append")
 )
 
 // MethodRef names a class method.
@@ -109,7 +127,7 @@ var Operators = map[string]MethodRef{
 	"-":   {NumClass, "sub"},
 	"*":   {NumClass, "mul"},
 	"/":   {NumClass, "div"},
-	"%":   {NumClass, "mod"},
+	"%":   {IntegralClass, "mod"},
 	"neg": {NumClass, "negate"},
 	"==":  {EqClass, "eq"},
 	"!=":  {EqClass, "neq"},
@@ -121,8 +139,8 @@ var Operators = map[string]MethodRef{
 }
 
 // FromInt is the Num method an integer literal elaborates to when its type
-// is a type variable constrained by Num: fromInt: (Int64) -> a. At a known
-// type (Int, Int64, Float) the literal is emitted directly.
+// is a type variable constrained by Num: "a fromInt(Int value)". At a known
+// type (Int, Int32, Float) the literal is emitted directly.
 var FromInt = MethodRef{NumClass, "fromInt"}
 
 // TupleHead is the pseudo constructor name that identifies tuples of n

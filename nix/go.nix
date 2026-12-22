@@ -85,6 +85,9 @@ let
       runHook preCheck
       go vet ./tests/...
       go test ./tests/...
+      # The one test of a compiler package that reads the cases, which the
+      # package above is built without.
+      go test ./internal/check -run TestCaseSources
       runHook postCheck
     '';
     installPhase = ''

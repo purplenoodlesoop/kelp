@@ -164,11 +164,6 @@ func Errorf(code Code, span Span, format string, args ...any) Diagnostic {
 	return Diagnostic{Code: code, Severity: Error, Span: span, Message: fmt.Sprintf(format, args...)}
 }
 
-// Warningf builds a warning diagnostic.
-func Warningf(code Code, span Span, format string, args ...any) Diagnostic {
-	return Diagnostic{Code: code, Severity: Warning, Span: span, Message: fmt.Sprintf(format, args...)}
-}
-
 // WithNote returns d with a note appended.
 func (d Diagnostic) WithNote(format string, args ...any) Diagnostic {
 	d.Notes = append(append([]string(nil), d.Notes...), fmt.Sprintf(format, args...))

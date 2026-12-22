@@ -1,0 +1,115 @@
+/// JSON for any type, through derivation: `Order order = Json.decode(text)`.
+///
+/// A record is an object, an array or a set is an array, and `type Email(String)` is its text. A
+/// variant is `{"Circle": {"radius": 1.0}}`, and one without fields is its name, `"Free"`. 
+/// `Some(x)` is `x` and `None` is `null`, so an `Option` inside another loses the difference. A
+/// `Secret` can be decoded and not encoded.
+
+import Std.Map (Map)
+import Std.Set (Set)
+import Std.SortedMap (SortedMap)
+import Std.SortedSet (SortedSet)
+import Std.Time (Instant)
+
+/// Any JSON value. Decode to it when the shape is not known in advance.
+type Json =
+  | JsonNull
+  | JsonBool(Bool)
+  /// A number without fraction or exponent that fits in `Int`.
+  | JsonInt(Int)
+  /// Every other number. NaN and the infinities are written as `null`.
+  | JsonFloat(Float)
+  | JsonString(String)
+  | JsonArray(Array<Json>)
+  | JsonObject(Map<String, Json>)
+
+/// Why decoding failed. A path reads `users[2].name` and is empty for the whole value.
+type JsonError =
+  /// The text is not JSON.
+  | JsonSyntax(Int line, Int column, String message)
+  /// The JSON does not fit the type.
+  | JsonMismatch(String path, String message)
+  /// The value is nested deeper than the limit.
+  | JsonTooDeep(Int limit)
+
+/// How a variant with fields is written.
+type JsonVariants =
+  /// As the only key: `{"Circle": {"radius": 1.0}}`.
+  | VariantAsKey
+  /// As one more field: `{"type": "Circle", "radius": 1.0}`.
+  | VariantAsField(String name)
+
+/// The choices of one call. Change some with `JsonOptions(...Json.defaults, indent = 2)`.
+type JsonOptions(
+  /// Turns the name of a field or variant into its JSON name. An external name is used as it is.
+  String fn(String) naming,
+  JsonVariants variants,
+  /// Spaces per level when encoding; 0 writes one line.
+  Int indent,
+  /// How deep the text may be nested when decoding.
+  Int maxDepth
+)
+
+/// Names as written, variants as keys, one line, at most 512 levels.
+JsonOptions defaults
+
+/// A naming for `JsonOptions`: `createdAt` becomes `created_at`.
+String snakeCase(String name)
+
+/// The value a JSON text holds. Unknown fields are ignored. A missing one is `None` for an
+/// `Option` and an error for any other type.
+a decode[FromJson<a>, Fail<JsonError>](String text)
+
+/// `decode` with options.
+a decodeWith[FromJson<a>, Fail<JsonError>](String text, JsonOptions options)
+
+/// The value as JSON text. Fields come in the order of the type.
+String encode[ToJson<a>](a value)
+
+/// `encode` with options.
+String encodeWith[ToJson<a>](a value, JsonOptions options)
+
+/// One line for people, with the place: `users[2].name: expected a string, found 3`.
+String errorMessage(JsonError error)
+
+/// Types that can be written as JSON. Write an instance to choose another form.
+class ToJson<a> {
+  Json toJson(a value, JsonOptions options)
+}
+
+/// Types that can be read from JSON. A written instance may fail with a `JsonMismatch` whose path
+/// is empty; what surrounds it is added on the way out.
+class FromJson<a> {
+  a fromJson[Fail<JsonError>](Json value, JsonOptions options),
+  /// The value of a field that is missing, `None` when it must be there, which is the default.
+  Option<a> whenMissing()
+}
+
+/// Types that can be the keys of a JSON object: `String`, the integers, and types you add.
+class JsonKey<k> {
+  String toKey(k key),
+  /// `None` when the text is not such a key.
+  Option<k> fromKey(String text)
+}
+
+// Instances beyond the derived ones.
+//
+// instance ToJson<Json>
+// instance FromJson<Json>
+// instance ToJson<Option<a>>[ToJson<a>]
+// instance FromJson<Option<a>>[FromJson<a>]
+// instance ToJson<Instant>
+// instance FromJson<Instant>
+// instance ToJson<Map<k, v>>[JsonKey<k>, ToJson<v>]
+// instance FromJson<Map<k, v>>[JsonKey<k>, Hash<k>, FromJson<v>]
+// instance ToJson<SortedMap<k, v>>[JsonKey<k>, ToJson<v>]
+// instance FromJson<SortedMap<k, v>>[JsonKey<k>, Ord<k>, FromJson<v>]
+// instance ToJson<Set<a>>[ToJson<a>]
+// instance FromJson<Set<a>>[Hash<a>, FromJson<a>]
+// instance ToJson<SortedSet<a>>[ToJson<a>]
+// instance FromJson<SortedSet<a>>[Ord<a>, FromJson<a>]
+// instance FromJson<Secret<a>>[FromJson<a>]
+// instance JsonKey<String>
+// instance JsonKey<Int>
+//
+// `JsonKey` is also for every other integer type. An `Instant` is the text `Time.format` gives.

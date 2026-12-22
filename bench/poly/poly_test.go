@@ -12,10 +12,10 @@ import (
 const n = 10000
 
 var (
-	ints = func() []int32 {
-		x := make([]int32, n)
+	ints = func() []int64 {
+		x := make([]int64, n)
 		for i := range x {
-			x[i] = int32(i)
+			x[i] = int64(i)
 		}
 		return x
 	}()
@@ -26,10 +26,10 @@ var (
 		}
 		return x
 	}()
-	sinkI int32
+	sinkI int64
 	sinkF float64
-	sinkA []int32
-	sinkO std.Option[int32]
+	sinkA []int64
+	sinkO std.Option[int64]
 )
 
 func TestAgree(t *testing.T) {
@@ -40,14 +40,14 @@ func TestAgree(t *testing.T) {
 		t.Errorf("sum floats")
 	}
 	w := IncAll(ints)
-	for _, got := range [][]int32{dev.V_incArray(ints), rel.V_incAll_Array(ints)} {
+	for _, got := range [][]int64{dev.V_incArray(ints), rel.V_incAll_Array(ints)} {
 		for i := range w {
 			if got[i] != w[i] {
 				t.Fatal("incAll")
 			}
 		}
 	}
-	o := std.Option[int32]{Tag: 0, Some_0: 41}
+	o := std.Option[int64]{Tag: 0, Some_0: 41}
 	if dev.V_incOption(o) != rel.V_incAll_Option(o) || rel.V_incAll_Option(o).Some_0 != 42 {
 		t.Error("incOption")
 	}
@@ -120,14 +120,14 @@ func BenchmarkMapArrayGo(b *testing.B) {
 }
 
 func BenchmarkMapOptionBoxed(b *testing.B) {
-	o := std.Option[int32]{Tag: 0, Some_0: 41}
+	o := std.Option[int64]{Tag: 0, Some_0: 41}
 	for i := 0; i < b.N; i++ {
 		sinkO = dev.V_incOption(o)
 	}
 }
 
 func BenchmarkMapOptionSpecialized(b *testing.B) {
-	o := std.Option[int32]{Tag: 0, Some_0: 41}
+	o := std.Option[int64]{Tag: 0, Some_0: 41}
 	for i := 0; i < b.N; i++ {
 		sinkO = rel.V_incAll_Option(o)
 	}

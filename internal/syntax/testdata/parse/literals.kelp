@@ -1,0 +1,51 @@
+numbers() {
+  _ = (42, 0, 1_000_000, 0xFF, 0xdead_beef, 0b1010, 0o17)
+  _ = (1.5, 1.5e9, 1e9, 1.5e-9, 1_000.000_1, 18446744073709551615)
+  _ = (-5, -1.5, -0x10, -x, -(5), --5, 3 - 5, 3 - -5)
+  ()
+}
+
+characters() {
+  _ = ('a', 'é', '"', '\'', '\\', '\n', '\t', '\r', '\0', '$', '\u{1}', ' ')
+  ()
+}
+
+strings() {
+  _ = ("", "text", "a\nb\tc\"d\\e\r\0", "it's", "😀", "\u{7f}")
+  _ = "costs \${price} or $5 or $"
+  _ = "hello ${name}!"
+  _ = "${a}${b}"
+  _ = "$${a}"
+  _ = "sum: ${f(a, "nested ${"deeper ${x + 1}"}")} and ${(x = 1)} and ${'}'}"
+  _ = "${if c { "yes" } else { "no" }}"
+  _ = "${match x {
+    Some(y) -> "${y}",
+    None -> ""
+  }}"
+  ()
+}
+
+multiline() {
+  text = """
+    first
+      indented "quoted" ""twice""
+
+    after a blank line \"""
+    ends with a backslash \\
+    """
+  empty = """
+    """
+  blank = """
+
+
+    """
+  greeting = """
+    Dear ${user.name},
+    ${body}
+      ${f(a, b)} and \${this}
+    """
+  decoded = Json.decode("""
+    {"id": ${id}}
+    """)
+  ()
+}

@@ -27,7 +27,7 @@ import (
 	"kelpbench/std"
 )
 
-type Item = rec.R_active_id_price_qty[bool, int32, float64, int32]
+type Item = rec.R_active_id_price_qty[bool, int64, float64, int64]
 
 func V_pipeline(items []Item) float64 {
 	T_1 := kelprt.ArrayMap(nil, items, func(_ *kelprt.Ctx, i Item) Item {
@@ -42,15 +42,15 @@ func V_pipeline(items []Item) float64 {
 }
 
 // V_bump is polymorphic over the row r: it receives the evidence for qty.
-func V_bump[R any](ev_qty kelprt.Field[R, int32], x R) R {
+func V_bump[R any](ev_qty kelprt.Field[R, int64], x R) R {
 	return ev_qty.Set(x, std.Num_Int_add(ev_qty.Get(x), 1))
 }
 
 // Item_qty is the evidence for qty in Item, emitted once per (record
 // shape, label) where a row-polymorphic function is called.
-var Item_qty = kelprt.Field[Item, int32]{
-	Get: func(r Item) int32 { return r.F_qty },
-	Set: func(r Item, v int32) Item { r.F_qty = v; return r },
+var Item_qty = kelprt.Field[Item, int64]{
+	Get: func(r Item) int64 { return r.F_qty },
+	Set: func(r Item, v int64) Item { r.F_qty = v; return r },
 }
 
 func V_pipelineRow(items []Item) float64 {
@@ -69,7 +69,7 @@ func V_step(items []Item) []Item {
 	})
 }
 
-func V_simulate(items []Item, k int32) []Item {
+func V_simulate(items []Item, k int64) []Item {
 	for {
 		if std.Eq_Int_eq(k, 0) {
 			return items

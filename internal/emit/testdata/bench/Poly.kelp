@@ -1,0 +1,25 @@
+// Polymorphism over classes (bench/poly).
+
+a sumAll[Num<a>](Array<a> xs) {
+  arrayFold(xs, Num.fromInt(0), (acc, x) -> acc + x)
+}
+
+f<Int> incAll[Functor<f>](f<Int> xs) {
+  Functor.map(xs, (x) -> x + 1)
+}
+
+Int sumInts(Array<Int> xs) {
+  sumAll(xs)
+}
+
+Float sumFloats(Array<Float> xs) {
+  sumAll(xs)
+}
+
+Array<Int> incArray(Array<Int> xs) {
+  incAll(xs)
+}
+
+Option<Int> incOption(Option<Int> o) {
+  incAll(o)
+}

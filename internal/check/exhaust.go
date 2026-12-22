@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 // Exhaustiveness and redundancy follow Maranget's usefulness algorithm
 // ("Warnings for pattern matching", 2007) on a simplified view of core
-// patterns: variants, tuples, records, Bool and Unit literals have finite
+// patterns: variants, tuples, records, Bool and () literals have finite
 // signatures; other literals have infinite ones.
 
 type ctorKind uint8
@@ -82,6 +83,11 @@ func (c *checker) xpatOf(p core.Pattern) xpat {
 		return out
 	case *core.PRecord:
 		out := xpat{c: xctor{kind: kRecord}, fields: map[string]xpat{}}
+		if r, ok := types.Resolve(p.Type).(*types.Record); ok {
+			for _, f := range r.Fields {
+				out.fields[f.Label] = wildPat
+			}
+		}
 		for _, f := range p.Fields {
 			out.fields[f.Label] = c.xpatOf(f.Pat)
 		}
@@ -249,75 +255,132 @@ func build(c xctor, args []xpat) xpat {
 	return p
 }
 
-// missing returns a vector of patterns matched by no row, or nil when
-// the rows are exhaustive.
-func missing(rows [][]xpat, n int, depth int) []xpat {
-	if n == 0 {
+// columns returns the types of the fields of constructor x at type t; nil
+// for a type that is not known.
+func (c *checker) columns(x xctor, t types.Type) []types.Type {
+	out := make([]types.Type, arity(x))
+	switch x.kind {
+	case kData:
+		if _, args := types.Spine(t); len(args) == len(x.data.Params) {
+			sub := map[*types.Var]types.Type{}
+			for i, p := range x.data.Params {
+				sub[p] = args[i]
+			}
+			for i, f := range x.data.Ctors[x.tag].Fields {
+				out[i] = types.Subst(f, sub)
+			}
+		}
+	case kTuple:
+		if tu, ok := types.Resolve(t).(*types.Tuple); ok && len(tu.Elems) == len(out) {
+			copy(out, tu.Elems)
+		}
+	case kRecord:
+		if r, ok := types.Resolve(t).(*types.Record); ok {
+			for i, l := range x.labels {
+				out[i], _ = recordField(r, l)
+			}
+		}
+	}
+	return out
+}
+
+// possible is signature for a column of type t, without the constructors
+// of which no value exists because it would need a value of Never.
+func (c *checker) possible(rows [][]xpat, extra *xpat, t types.Type) (heads, sig []xctor, complete bool) {
+	heads, sig, complete = signature(rows, extra)
+	if sig == nil || !c.mentionsNever(t) {
+		return heads, sig, complete
+	}
+	var out []xctor
+	complete = true
+	for _, x := range sig {
+		if slices.ContainsFunc(c.columns(x, t), c.empty) {
+			continue
+		}
+		out = append(out, x)
+		complete = complete && slices.ContainsFunc(heads, func(h xctor) bool { return sameCtor(h, x) })
+	}
+	return heads, out, complete
+}
+
+// missing returns a vector of patterns matched by no row, or nil when the
+// rows are exhaustive for values of types ts, one per column.
+func (c *checker) missing(rows [][]xpat, ts []types.Type) []xpat {
+	if len(ts) == 0 {
 		if len(rows) == 0 {
 			return []xpat{}
 		}
 		return nil
 	}
-	if depth > 64 {
+	if c.empty(ts[0]) {
 		return nil
 	}
-	heads, sig, complete := signature(rows, nil)
+	heads, sig, complete := c.possible(rows, nil, ts[0])
 	if complete {
-		for _, c := range sig {
-			a := arity(c)
-			if w := missing(specialize(rows, c), a+n-1, depth+1); w != nil {
-				return append([]xpat{build(c, w[:a])}, w[a:]...)
+		for _, x := range sig {
+			a := arity(x)
+			if w := c.missing(specialize(rows, x), append(c.columns(x, ts[0]), ts[1:]...)); w != nil {
+				return append([]xpat{build(x, w[:a])}, w[a:]...)
 			}
 		}
 		return nil
 	}
-	w := missing(defaultRows(rows), n-1, depth+1)
+	w := c.missing(defaultRows(rows), ts[1:])
 	if w == nil {
 		return nil
 	}
 	if len(heads) == 0 || sig == nil {
 		return append([]xpat{wildPat}, w...)
 	}
-	for _, c := range sig {
-		present := false
-		for _, h := range heads {
-			if sameCtor(h, c) {
-				present = true
-			}
-		}
-		if !present {
-			return append([]xpat{build(c, wilds(arity(c)))}, w...)
+	for _, x := range sig {
+		if !slices.ContainsFunc(heads, func(h xctor) bool { return sameCtor(h, x) }) {
+			return append([]xpat{build(x, wilds(arity(x)))}, w...)
 		}
 	}
 	return append([]xpat{wildPat}, w...)
 }
 
-// useful reports whether q matches a value no row matches.
-func useful(rows [][]xpat, q []xpat, depth int) bool {
+// useful reports whether q matches a value of types ts that no row matches.
+func (c *checker) useful(rows [][]xpat, q []xpat, ts []types.Type) bool {
 	if len(q) == 0 {
 		return len(rows) == 0
 	}
-	if depth > 64 {
-		return true
+	if c.empty(ts[0]) {
+		return false
 	}
 	if !q[0].wild {
 		_, sig, _ := signature(rows, &q[0])
-		c := q[0].c
-		if c.kind == kRecord && len(sig) == 1 {
-			c = sig[0]
+		x := q[0].c
+		if x.kind == kRecord && len(sig) == 1 {
+			x = sig[0]
 		}
-		return useful(specialize(rows, c), append(expand(q[0], c), q[1:]...), depth+1)
+		return c.useful(specialize(rows, x), append(expand(q[0], x), q[1:]...), append(c.columns(x, ts[0]), ts[1:]...))
 	}
-	_, sig, complete := signature(rows, nil)
+	_, sig, complete := c.possible(rows, nil, ts[0])
 	if complete {
-		for _, c := range sig {
-			if useful(specialize(rows, c), append(wilds(arity(c)), q[1:]...), depth+1) {
+		for _, x := range sig {
+			if c.useful(specialize(rows, x), append(wilds(arity(x)), q[1:]...), append(c.columns(x, ts[0]), ts[1:]...)) {
 				return true
 			}
 		}
 		return false
 	}
-	return useful(defaultRows(rows), q[1:], depth+1)
+	return c.useful(defaultRows(rows), q[1:], ts[1:])
+}
+
+// showFields renders named fields, "..." standing for those that may hold
+// anything.
+func (c *checker) showFields(names []string, args []xpat) string {
+	var parts []string
+	for i, a := range args {
+		if !a.wild {
+			parts = append(parts, names[i]+" = "+c.showPat(a))
+		}
+	}
+	if len(parts) < len(args) {
+		parts = append(parts, "...")
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
 }
 
 func (c *checker) showPat(p xpat) string {
@@ -330,11 +393,10 @@ func (c *checker) showPat(p xpat) string {
 		if len(ct.Fields) == 0 {
 			return ct.Name
 		}
-		parts := make([]string, len(p.args))
-		for i, a := range p.args {
-			parts[i] = c.showPat(a)
+		if ct.Named() {
+			return ct.Name + c.showFields(ct.FieldNames, p.args)
 		}
-		return ct.Name + "(" + strings.Join(parts, ", ") + ")"
+		return ct.Name + "(" + c.showPat(p.args[0]) + ")"
 	case kTuple:
 		parts := make([]string, len(p.args))
 		for i, a := range p.args {
@@ -343,20 +405,20 @@ func (c *checker) showPat(p xpat) string {
 		return "(" + strings.Join(parts, ", ") + ")"
 	case kRecord:
 		var labels []string
-		for l, f := range p.fields {
-			if !f.wild {
-				labels = append(labels, l)
-			}
-		}
-		if len(labels) == 0 {
-			return "_"
+		for l := range p.fields {
+			labels = append(labels, l)
 		}
 		sort.Strings(labels)
-		parts := make([]string, len(labels))
+		args := make([]xpat, len(labels))
+		wild := true
 		for i, l := range labels {
-			parts[i] = l + " = " + c.showPat(p.fields[l])
+			args[i] = p.fields[l]
+			wild = wild && args[i].wild
 		}
-		return "{ " + strings.Join(parts, ", ") + " }"
+		if wild {
+			return "_"
+		}
+		return c.showFields(labels, args)
 	case kBool:
 		if p.c.b {
 			return "True"
@@ -365,6 +427,8 @@ func (c *checker) showPat(p xpat) string {
 	}
 	return p.c.lit
 }
+
+// These checks run at the end of a body, when every type is known.
 
 // exhaustive checks an ordinary match: every value must reach an arm, and
 // every arm must be reachable.
@@ -377,15 +441,28 @@ func (c *checker) exhaustiveArms(e *syntax.Match, as []syntax.Arm, m *core.Match
 	if types.ContainsError(st) {
 		return
 	}
+	for _, a := range m.Arms {
+		if patternHasError(a.Pat) {
+			// The error is reported already; the pattern would count as a
+			// wildcard and make later arms look unreachable.
+			return
+		}
+	}
 	var rows [][]xpat
 	for i, a := range m.Arms {
 		row := []xpat{c.xpatOf(a.Pat)}
-		if !useful(rows, row, 0) && i < len(as) {
-			c.add(diag.Warningf(CodeUnreachableArm, as[i].Span(), "this arm is unreachable: the arms before it match every value it matches"))
+		if !c.useful(rows, row, []types.Type{st}) && i < len(as) {
+			d := diag.Errorf(CodeUnreachableArm, as[i].Span(), "this arm is unreachable: the arms before it match every value it matches").
+				WithNote("remove it, or move it before the arm that covers it")
+			if !c.useful(nil, row, []types.Type{st}) {
+				d = diag.Errorf(CodeUnreachableArm, as[i].Span(), "this arm is unreachable: a value it matches would need a value of Never").
+					WithNote("remove it; Never has no values, so the case needs no arm")
+			}
+			c.add(d)
 		}
 		rows = append(rows, row)
 	}
-	w := missing(rows, 1, 0)
+	w := c.missing(rows, []types.Type{st})
 	if w == nil {
 		return
 	}
@@ -404,11 +481,47 @@ func (c *checker) exhaustiveArms(e *syntax.Match, as []syntax.Arm, m *core.Match
 
 // irrefutable reports a pattern that can fail where one cannot (a binding,
 // a lambda or operation-arm parameter).
-func (c *checker) irrefutable(p core.Pattern, span diag.Span, what string) {
-	w := missing([][]xpat{{c.xpatOf(p)}}, 1, 0)
+func (c *checker) irrefutable(x *ctx, p core.Pattern, span diag.Span, what string) {
+	x.b.late = append(x.b.late, func() { c.checkIrrefutable(p, span, what) })
+}
+
+func (c *checker) checkIrrefutable(p core.Pattern, span diag.Span, what string) {
+	if patternHasError(p) {
+		return
+	}
+	w := c.missing([][]xpat{{c.xpatOf(p)}}, []types.Type{core.TypeOf(p)})
 	if w == nil {
 		return
 	}
 	c.add(diag.Errorf(CodeRefutable, span, "this %s pattern can fail: it does not match %s", what, c.showPat(w[0])).
 		WithNote("use a match to handle the other cases"))
+}
+
+// patternHasError reports whether a pattern or one of its parts failed to
+// check.
+func patternHasError(p core.Pattern) bool {
+	if p == nil || types.ContainsError(core.TypeOf(p)) {
+		return true
+	}
+	switch p := p.(type) {
+	case *core.PCtor:
+		for _, a := range p.Args {
+			if patternHasError(a) {
+				return true
+			}
+		}
+	case *core.PTuple:
+		for _, a := range p.Elems {
+			if patternHasError(a) {
+				return true
+			}
+		}
+	case *core.PRecord:
+		for _, f := range p.Fields {
+			if patternHasError(f.Pat) {
+				return true
+			}
+		}
+	}
+	return false
 }

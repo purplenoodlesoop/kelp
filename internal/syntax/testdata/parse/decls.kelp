@@ -1,73 +1,64 @@
-type User {
-  String id,
-  String name
-}
-
-type Option<a> {
-  Some(a),
-  None
-}
-
-export type Shape {
-  Circle(Float radius),
-  Rect(Float width, Float height),
-  Tagged(a, String)
-}
-
-type Empty {}
-
-type UserId = String
-
-export type Pair<a, b> = (a, b)
-
 Int answer = 42
 
-export String greeting = "hello"
+String greeting = "hello"
 
-{ Int x, Int y } origin = { x = 0, y = 0 }
+(Int x, Int y) origin = (x = 0, y = 0)
+
+Int fn(Int) increment = (n) -> n + 1
+
+() nothing = ()
 
 Int native
 
-effect Users {
-  find(String id) -> Option<User>,
-  save(User) -> Unit
+effect UsersRepository {
+  Option<User> find(String id),
+  save(User)
 }
 
-export effect Fail<e> {
-  fail(e error) -> a
+effect Fail<e> {
+  a raise(e error)
 }
 
-export effect Go {}
+effect State<s> {
+  s get(),
+  update(s fn(s) change),
+  b modify((b, s) fn(s) change)
+}
+
+effect Go {}
 
 class Functor<f> {
-  map(f<a> value, (a) -> b fn) -> f<b>
+  f<b> map[r](f<a> value, b fn[r](a) change)
 }
 
-export { Eq<a> } class Ord<a> {
-  compare(a left, a right) -> Ordering,
-  lt(a left, a right) -> Bool {
-    match compare(left, right) {
+class Ord<a>[Eq<a>] {
+  Ordering compare(a left, a right),
+  Bool less(a left, a right) {
+    match Ord.compare(left, right) {
       Less -> True,
       else -> False
     }
   },
-  { Show<b> } describe(a value, b label) -> String
+  String describe[Show<b>](a value, b label),
+  touch(a value) {
+    ()
+  }
 }
 
 instance Functor<Option> {
-  map(value, fn) {
+  map(value, change) {
     match value {
-      Some(x) -> Some(fn(x)),
+      Some(x) -> Some(change(x)),
       None -> None
     }
   }
 }
 
-{ Show<a> } instance Show<Option<a>> {
+instance Show<Option<a>>[Show<a>] {
   show(value) { "option" }
 }
 
-{ Eq<e>, Eq<a> } instance Eq<Result<e, a>> {}
+instance Eq<Result<e, a>>[Eq<e>, Eq<a>] {}
 
 instance M.Show<M.Map<k, v>> {
   show(value) { "map" },
@@ -77,34 +68,58 @@ instance M.Show<M.Map<k, v>> {
   }
 }
 
-export { Users, Fail<String> } rename(String id, String name) -> User {
-  user = match find(id) {
+User rename[UsersRepository, Fail<String>](String id, String name) {
+  user = match UsersRepository.find(id) {
     Some(u) -> u,
     None -> fail("not found")
   }
-  updated = { ...user, name }
-  save(updated)
+  updated = User(...user, name)
+  UsersRepository.save(updated)
   updated
 }
 
-first(Array<a> items) -> Option<a> {
-  if arrayLength(items) == 0 { None } else { Some(arrayGet(items, 0)) }
+Option<a> first(Array<a> items) {
+  if Array.length(items) == 0 { None } else { Array.get(items, 0) }
 }
 
-{ r } try({ Fail<e>, r } () -> a action) -> Result<e, a> {
+Result<e, a> try[r](a fn[Fail<e>, r]() action) {
   match action() {
-    fail(error) -> abort Err(error),
+    Fail.raise(error) -> abort Err(error),
     else value -> Ok(value)
   }
 }
 
-{ Show<a>, Go } printAll(Array<a> items) -> Unit {
+Int fn(Int) adder(Int n) {
+  (x) -> x + n
+}
+
+f<b> lift(f<a> value)
+
+a identity(a value) {
+  value
+}
+
+(User, User) both[Async, UsersRepository]() {
+  (load("1"), load("2"))
+}
+
+(Int x, Int y) point() {
+  (x = 1, y = 2)
+}
+
+Http.Response get(String url)
+
+printAll[Show<a>, Go](Array<a> items) {
   ()
 }
 
-intAdd(Int, Int) -> Int
-export arrayGet(Array<a>, Int) -> a
+Int intAdd(Int, Int)
+log(String)
 
-{ Test } additionWorks() -> Unit {
-  assertEqual(4, 2 + 2)
+_helper() {
+  ()
+}
+
+additionWorks[Test]() {
+  Test.assertEqual(4, 2 + 2)
 }

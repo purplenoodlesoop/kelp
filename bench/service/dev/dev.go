@@ -41,7 +41,7 @@ import (
 	"kelpbench/std"
 )
 
-type Order = rec.R_qty_user[int32, string]
+type Order = rec.R_qty_user[int64, string]
 
 func V_parseLine(line string) std.Option[Order] {
 	u := kelprt.StringIndexFrom(line, "\"user\":\"", 0)
@@ -69,7 +69,7 @@ func V_parseLine(line string) std.Option[Order] {
 	}
 }
 
-func V_respond(body []byte, prices map[string]int32) string {
+func V_respond(body []byte, prices map[string]int64) string {
 	lines := kelprt.StringSplit(string(body), "\n")
 	out := kelprt.ArrayFlatMap(nil, lines, func(_ *kelprt.Ctx, l string) []string {
 		T_1 := V_parseLine(l)

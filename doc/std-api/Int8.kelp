@@ -1,0 +1,10 @@
+/// 8-bit signed integers.
+
+/// `None` when the value does not fit.
+Option<Int8> fromInt(Int value)
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<Int8> divide(Int8 left, Int8 right)
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<Int8> remainder(Int8 left, Int8 right)

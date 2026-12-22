@@ -1,65 +1,14 @@
 package emit
 
+// Pattern matching: arms are tried in order as nested tests on the layouts
+// of declared types (layout.go).
+
 import (
 	"strconv"
+	"strings"
 
 	"kelp/internal/core"
-	"kelp/internal/diag"
 )
-
-// trivial reports whether p matches anything and binds nothing used.
-func (e *emitter) trivial(p core.Pattern) bool {
-	switch p := p.(type) {
-	case *core.PWild:
-		return true
-	case *core.PVar:
-		return !e.used[p.Var]
-	case *core.PLit:
-		return p.Lit != nil && p.Lit.Kind == core.LitUnit
-	case *core.PTuple:
-		for _, x := range p.Elems {
-			if !e.trivial(x) {
-				return false
-			}
-		}
-		return true
-	case *core.PRecord:
-		for _, x := range p.Fields {
-			if !e.trivial(x.Pat) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
-// binds reports whether p binds a used variable.
-func (e *emitter) binds(p core.Pattern) bool {
-	switch p := p.(type) {
-	case *core.PVar:
-		return e.used[p.Var]
-	case *core.PCtor:
-		for _, x := range p.Args {
-			if e.binds(x) {
-				return true
-			}
-		}
-	case *core.PTuple:
-		for _, x := range p.Elems {
-			if e.binds(x) {
-				return true
-			}
-		}
-	case *core.PRecord:
-		for _, x := range p.Fields {
-			if e.binds(x.Pat) {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 // irrefutable reports whether p matches every value of its type.
 func (e *emitter) irrefutable(p core.Pattern) bool {
@@ -69,7 +18,7 @@ func (e *emitter) irrefutable(p core.Pattern) bool {
 	case *core.PLit:
 		return p.Lit != nil && p.Lit.Kind == core.LitUnit
 	case *core.PCtor:
-		if e.ctors[p.Data] != 1 {
+		if d := e.dataOf(p.Data); len(d.Ctors) != 1 {
 			return false
 		}
 		for _, x := range p.Args {
@@ -96,150 +45,152 @@ func (e *emitter) irrefutable(p core.Pattern) bool {
 	return false
 }
 
-// pat emits code that tests subj against p and binds its variables, then
-// calls inner to emit the code that runs on a match, into the innermost
-// block. When sure is set the pattern is known to match (a let), so no
-// test is emitted.
-func (f *fnCtx) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(*block)) {
+// pat emits code testing subj against p and binding its variables, then
+// calls inner to emit the code that runs on a match. When sure is set the
+// pattern is known to match.
+func (f *tfn) pat(b *block, p core.Pattern, subj gexpr, sure bool, inner func(*block)) {
 	e := f.e
+	test := func(c string) {
+		if sure || c == "" {
+			inner(b)
+			return
+		}
+		ib := &block{}
+		inner(ib)
+		b.add("if " + cond(c) + " {\n" + ib.String() + "\n}")
+	}
+	if _, isVar := p.(*core.PVar); !isVar && !e.trivial(p) && strings.Contains(subj.code, "(") {
+		// A converted value that may be looked at more than once.
+		t := e.temp()
+		b.add(t+" := "+subj.code, "_ = "+t)
+		subj = pure(t)
+	}
 	switch p := p.(type) {
 	case *core.PWild:
 		inner(b)
 	case *core.PVar:
 		if e.used[p.Var] {
-			if subj.typ == "" {
-				b.add(e.local(p.Var) + " := " + subj.code)
-			} else {
-				b.add("var " + e.local(p.Var) + " any = " + subj.code)
-			}
+			b.add(e.local(p.Var) + " := " + subj.code)
 		}
 		inner(b)
 	case *core.PLit:
 		if p.Lit == nil {
 			e.fail("literal pattern without literal")
 		}
-		var test string
 		switch l := p.Lit; l.Kind {
 		case core.LitUnit:
 			inner(b)
-			return
 		case core.LitBool:
-			test = assertTo(subj, "bool")
-			if !l.Bool {
-				test = "!" + paren(test)
+			if l.Bool {
+				test(subj.code)
+			} else {
+				test("!" + paren(subj.code))
 			}
-		case core.LitInt:
-			test = assertTo(subj, "int32") + " == " + strconv.FormatInt(l.Int, 10)
-		case core.LitInt64:
-			test = assertTo(subj, "int64") + " == " + strconv.FormatInt(l.Int, 10)
-		case core.LitFloat:
-			test = assertTo(subj, "float64") + " == " + formatFloat(l.Float)
+		case core.LitInt, core.LitInt32:
+			test(paren(subj.code) + " == " + strconv.FormatInt(l.Int, 10))
 		case core.LitString:
-			test = assertTo(subj, "string") + " == " + quote(l.Str)
+			test(paren(subj.code) + " == " + quote(l.Str))
 		default:
 			e.fail("unknown literal pattern kind %d", l.Kind)
 		}
-		if sure {
-			inner(b)
-			return
-		}
-		ib := &block{}
-		inner(ib)
-		b.add("if " + test + " {\n" + ib.String() + "\n}")
 	case *core.PCtor:
-		id := e.qual(p.Data.Module) + core.CtorIdent(p.Ctor)
-		t := id
-		if len(p.Args) > 0 {
-			t = "*" + id
+		subs := f.ctorFields(p, subj)
+		c := f.ctorTest(p, subj.code)
+		if c != "" && sure {
+			// The other variants would need a value of Never.
+			b.add("if !(" + c + ") {\n" + f.unreachable(core.SpanOf(p)) + "\n}")
+			c = ""
 		}
-		need := false
-		for _, a := range p.Args {
-			if !e.trivial(a) {
-				need = true
-			}
-		}
-		sure = sure || e.ctors[p.Data] == 1
-		if subj.typ == t {
-			sure = true
-		}
-		if sure && !need {
-			inner(b)
+		if c != "" {
+			ib := &block{}
+			f.pats(ib, p.Args, subs, false, inner)
+			b.add("if " + cond(c) + " {\n" + ib.String() + "\n}")
 			return
 		}
-		var v string
-		ib := &block{}
-		if need {
-			v = e.temp()
-			subs := make([]gexpr, len(p.Args))
-			for i := range p.Args {
-				subs[i] = pure(v+".F"+itoa(i), "")
-			}
-			if sure {
-				b.add(v + " := " + assertTo(subj, t))
-				f.pats(b, p.Args, subs, inner)
-				return
-			}
-			f.pats(ib, p.Args, subs, inner)
-			b.add("if " + v + ", ok := " + assertTo(subj, t) + "; ok {\n" + ib.String() + "\n}")
-			return
-		}
-		inner(ib)
-		x := paren(subj.code)
-		if subj.typ != "" {
-			x = "any(" + subj.code + ")"
-		}
-		b.add("if _, ok := " + x + ".(" + t + "); ok {\n" + ib.String() + "\n}")
+		f.pats(b, p.Args, subs, sure, inner)
 	case *core.PTuple:
-		if e.trivial(p) {
-			inner(b)
-			return
-		}
-		v := e.temp()
-		b.add(v + " := " + assertTo(subj, f.e.rt("Tuple")))
 		subs := make([]gexpr, len(p.Elems))
 		for i := range p.Elems {
-			subs[i] = pure(v+"["+itoa(i)+"]", "")
+			subs[i] = pure(paren(subj.code) + ".F" + itoa(i))
 		}
-		f.pats(b, p.Elems, subs, inner)
+		f.pats(b, p.Elems, subs, sure, inner)
 	case *core.PRecord:
-		if e.trivial(p) {
-			inner(b)
-			return
+		ps, subs := make([]core.Pattern, len(p.Fields)), make([]gexpr, len(p.Fields))
+		for i, fl := range p.Fields {
+			ps[i], subs[i] = fl.Pat, pure(paren(subj.code)+"."+fieldName(fl.Label))
 		}
-		v := e.temp()
-		b.add(v + " := " + assertTo(subj, "*"+e.rt("Record")))
-		var ps []core.Pattern
-		var subs []gexpr
-		for _, fl := range p.Fields {
-			ps = append(ps, fl.Pat)
-			subs = append(subs, pure(f.field(pure(v, "*"+e.rt("Record")), core.TypeOf(p), fl.Label), ""))
-		}
-		f.pats(b, ps, subs, inner)
+		f.pats(b, ps, subs, sure, inner)
 	default:
 		e.fail("unknown pattern %T", p)
 	}
 }
 
+// unreachable is the statement at a point the checker has proved is never
+// reached.
+func (f *tfn) unreachable(s diagSpan) string {
+	return "panic(" + f.e.rt("Unreachable") + "[any](" + quote(spanString(s)) + "))"
+}
+
+// ctorTest is the condition that a value is of the pattern's variant, or ""
+// when it always is.
+func (f *tfn) ctorTest(p *core.PCtor, subj string) string {
+	l := f.e.layoutOf(p.Data)
+	subj = paren(subj)
+	tag := itoa(p.Tag)
+	if len(f.e.dataOf(p.Data).Ctors) == 1 {
+		return ""
+	}
+	switch {
+	case l.kind == layoutEnum:
+		return subj + " == " + tag
+	case l.nilCtor == p.Tag:
+		return subj + " == nil"
+	case l.nilCtor >= 0 && l.tagged:
+		return subj + " != nil && " + subj + ".Tag == " + tag
+	case l.nilCtor >= 0:
+		return subj + " != nil"
+	}
+	return subj + ".Tag == " + tag
+}
+
+// ctorFields returns the fields of a variant pattern's subject, in the forms
+// their patterns have.
+func (f *tfn) ctorFields(p *core.PCtor, subj gexpr) []gexpr {
+	d := f.e.dataOf(p.Data)
+	if p.Tag >= len(d.Ctors) || len(d.Ctors[p.Tag].Fields) != len(p.Args) {
+		f.e.fail("malformed pattern of %s", p.Data)
+	}
+	env, _ := f.e.instEnv(f.env, d.Params, p.TypeArgs, f.e.layoutOf(p.Data).erased)
+	subs := make([]gexpr, len(p.Args))
+	for i, a := range p.Args {
+		if f.e.trivial(a) {
+			continue
+		}
+		code := paren(subj.code) + "." + ctorField(d, p.Tag, i)
+		subs[i] = pure(f.e.conv(code, view{d.Ctors[p.Tag].Fields[i], env}, view{core.TypeOf(a), f.env}))
+	}
+	return subs
+}
+
 // pats matches several subjects in order.
-func (f *fnCtx) pats(b *block, ps []core.Pattern, subjs []gexpr, inner func(*block)) {
+func (f *tfn) pats(b *block, ps []core.Pattern, subjs []gexpr, sure bool, inner func(*block)) {
 	if len(ps) == 0 {
 		inner(b)
 		return
 	}
-	f.pat(b, ps[0], subjs[0], false, func(ib *block) { f.pats(ib, ps[1:], subjs[1:], inner) })
+	f.pat(b, ps[0], subjs[0], sure, func(ib *block) { f.pats(ib, ps[1:], subjs[1:], sure, inner) })
 }
 
-// match compiles a match: arms are tried in order, each a nest of tests;
-// in return position every arm returns, otherwise the arms sit in a
-// "switch { default: }" that each matching arm leaves with break.
-func (f *fnCtx) match(b *block, m *core.Match, k cont) {
+// match compiles a match whose value goes to k. The checker has proved the
+// arms exhaustive.
+func (f *tfn) match(b *block, m *core.Match, k cont) {
 	e := f.e
 	if len(m.Arms) == 0 {
-		e.fail("match without arms")
+		// A match on a type without values.
+		f.add(b, "_ = "+f.expr(b, m.Scrutinee).code)
+		f.add(b, f.unreachable(m.Span))
+		return
 	}
-	// Patterns per arm, against a list of subjects. A tuple literal
-	// scrutinee matched by tuple patterns is not built: its elements are
-	// the subjects.
 	var subjs []gexpr
 	armPats := make([][]core.Pattern, len(m.Arms))
 	if tup, ok := m.Scrutinee.(*core.Tuple); ok && e.tupleArms(m.Arms, len(tup.Elems)) {
@@ -296,23 +247,25 @@ func (f *fnCtx) match(b *block, m *core.Match, k cont) {
 		}
 		return true
 	}
-	where := quote(spanString(m.Span))
+	matchAll := func(bb *block, ps []core.Pattern, inner func(*block)) {
+		f.pats(bb, ps, subjs, irref(ps), inner)
+	}
 	if k.kind == kRet {
 		for i, a := range m.Arms {
 			old := f.at(a.Span)
 			body := a.Body
-			f.pats(b, armPats[i], subjs, func(ib *block) { f.tail(ib, body, k) })
+			matchAll(b, armPats[i], func(ib *block) { f.tail(ib, body, k) })
 			f.span = old
 			if irref(armPats[i]) {
 				return
 			}
 		}
-		f.add(b, "return "+e.rt("Unreachable")+"("+where+")")
+		f.add(b, f.unreachable(m.Span))
 		return
 	}
 	if irref(armPats[0]) {
 		old := f.at(m.Arms[0].Span)
-		f.pats(b, armPats[0], subjs, func(ib *block) { f.tail(ib, m.Arms[0].Body, k) })
+		matchAll(b, armPats[0], func(ib *block) { f.tail(ib, m.Arms[0].Body, k) })
 		f.span = old
 		return
 	}
@@ -322,7 +275,7 @@ func (f *fnCtx) match(b *block, m *core.Match, k cont) {
 		old := f.at(a.Span)
 		body := a.Body
 		last := irref(armPats[i])
-		f.pats(sw, armPats[i], subjs, func(ib *block) {
+		matchAll(sw, armPats[i], func(ib *block) {
 			f.tail(ib, body, k)
 			if !last {
 				ib.add("break")
@@ -335,9 +288,36 @@ func (f *fnCtx) match(b *block, m *core.Match, k cont) {
 		}
 	}
 	if !complete {
-		sw.add(e.rt("Unreachable") + "(" + where + ")")
+		sw.add(f.unreachable(m.Span))
 	}
 	f.add(b, "switch {\ndefault:\n"+sw.String()+"\n}")
+}
+
+// binds reports whether p binds a used variable.
+func (e *emitter) binds(p core.Pattern) bool {
+	switch p := p.(type) {
+	case *core.PVar:
+		return e.used[p.Var]
+	case *core.PCtor:
+		for _, x := range p.Args {
+			if e.binds(x) {
+				return true
+			}
+		}
+	case *core.PTuple:
+		for _, x := range p.Elems {
+			if e.binds(x) {
+				return true
+			}
+		}
+	case *core.PRecord:
+		for _, x := range p.Fields {
+			if e.binds(x.Pat) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // tupleArms reports whether every arm pattern is a tuple pattern of n
@@ -361,9 +341,29 @@ func (e *emitter) tupleArms(arms []*core.Arm, n int) bool {
 	return true
 }
 
-func spanString(s diag.Span) string {
-	if !s.IsValid() {
-		return s.File
+// trivial reports whether p matches anything and binds nothing used.
+func (e *emitter) trivial(p core.Pattern) bool {
+	switch p := p.(type) {
+	case *core.PWild:
+		return true
+	case *core.PVar:
+		return !e.used[p.Var]
+	case *core.PLit:
+		return p.Lit != nil && p.Lit.Kind == core.LitUnit
+	case *core.PTuple:
+		for _, x := range p.Elems {
+			if !e.trivial(x) {
+				return false
+			}
+		}
+		return true
+	case *core.PRecord:
+		for _, x := range p.Fields {
+			if !e.trivial(x.Pat) {
+				return false
+			}
+		}
+		return true
 	}
-	return s.String()
+	return false
 }

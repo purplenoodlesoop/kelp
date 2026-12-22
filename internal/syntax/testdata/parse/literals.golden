@@ -1,0 +1,257 @@
+(Module 1:1-52:1 File="literals.kelp"
+  Imports: []
+  Decls: [
+    (FuncDecl 1:1-6:2
+      Name: (Name 1:1-1:8 Text="numbers")
+      Params: []
+      Body: (Block 1:11-6:2
+        Stmts: [
+          (BindStmt 2:3-2:58
+            Pattern: (WildcardPat 2:3-2:4)
+            Value: (Tuple 2:7-2:58
+              Elems: [
+                (IntLit 2:8-2:10 Text="42" Value=42)
+                (IntLit 2:12-2:13 Text="0" Value=0)
+                (IntLit 2:15-2:24 Text="1_000_000" Value=1000000)
+                (IntLit 2:26-2:30 Text="0xFF" Value=255)
+                (IntLit 2:32-2:43 Text="0xdead_beef" Value=3735928559)
+                (IntLit 2:45-2:51 Text="0b1010" Value=10)
+                (IntLit 2:53-2:57 Text="0o17" Value=15)]))
+          (BindStmt 3:3-3:67
+            Pattern: (WildcardPat 3:3-3:4)
+            Value: (Tuple 3:7-3:67
+              Elems: [
+                (FloatLit 3:8-3:11 Text="1.5" Value=1.5)
+                (FloatLit 3:13-3:18 Text="1.5e9" Value=1.5e+09)
+                (FloatLit 3:20-3:23 Text="1e9" Value=1e+09)
+                (FloatLit 3:25-3:31 Text="1.5e-9" Value=1.5e-09)
+                (FloatLit 3:33-3:44 Text="1_000.000_1" Value=1000.0001)
+                (IntLit 3:46-3:66 Text="18446744073709551615" Value=18446744073709551615)]))
+          (BindStmt 4:3-4:54
+            Pattern: (WildcardPat 4:3-4:4)
+            Value: (Tuple 4:7-4:54
+              Elems: [
+                (IntLit 4:8-4:10 Text="5" Value=5 Neg=true)
+                (FloatLit 4:12-4:16 Text="1.5" Value=1.5 Neg=true)
+                (IntLit 4:18-4:23 Text="0x10" Value=16 Neg=true)
+                (Unary 4:25-4:27 Op="-"
+                  X: (Ident 4:26-4:27
+                    Name: (QualName 4:26-4:27 Name="x" NameSpan=4:26-4:27)))
+                (Unary 4:29-4:33 Op="-"
+                  X: (Paren 4:30-4:33
+                    Inner: (IntLit 4:31-4:32 Text="5" Value=5)))
+                (Unary 4:35-4:38 Op="-"
+                  X: (IntLit 4:36-4:38 Text="5" Value=5 Neg=true))
+                (Binary 4:40-4:45 Op="-" OpPos=4:42-4:43
+                  Left: (IntLit 4:40-4:41 Text="3" Value=3)
+                  Right: (IntLit 4:44-4:45 Text="5" Value=5))
+                (Binary 4:47-4:53 Op="-" OpPos=4:49-4:50
+                  Left: (IntLit 4:47-4:48 Text="3" Value=3)
+                  Right: (IntLit 4:51-4:53 Text="5" Value=5 Neg=true))]))]
+        Result: (UnitLit 5:3-5:5)))
+    (FuncDecl 8:1-11:2
+      Name: (Name 8:1-8:11 Text="characters")
+      Params: []
+      Body: (Block 8:14-11:2
+        Stmts: [
+          (BindStmt 9:3-9:78
+            Pattern: (WildcardPat 9:3-9:4)
+            Value: (Tuple 9:7-9:78
+              Elems: [
+                (CharLit 9:8-9:11 Value='a')
+                (CharLit 9:13-9:17 Value='é')
+                (CharLit 9:19-9:22 Value='"')
+                (CharLit 9:24-9:28 Value='\'')
+                (CharLit 9:30-9:34 Value='\\')
+                (CharLit 9:36-9:40 Value='\n')
+                (CharLit 9:42-9:46 Value='\t')
+                (CharLit 9:48-9:52 Value='\r')
+                (CharLit 9:54-9:58 Value='\x00')
+                (CharLit 9:60-9:63 Value='$')
+                (CharLit 9:65-9:72 Value='\x01')
+                (CharLit 9:74-9:77 Value=' ')]))]
+        Result: (UnitLit 10:3-10:5)))
+    (FuncDecl 13:1-26:2
+      Name: (Name 13:1-13:8 Text="strings")
+      Params: []
+      Body: (Block 13:11-26:2
+        Stmts: [
+          (BindStmt 14:3-14:66
+            Pattern: (WildcardPat 14:3-14:4)
+            Value: (Tuple 14:7-14:66
+              Elems: [
+                (StringLit 14:8-14:10)
+                (StringLit 14:12-14:18 Value="text")
+                (StringLit 14:20-14:39 Value="a\nb\tc\"d\\e\r\x00")
+                (StringLit 14:41-14:47 Value="it's")
+                (StringLit 14:49-14:55 Value="😀")
+                (StringLit 14:57-14:65 Value="\x7f")]))
+          (BindStmt 15:3-15:35
+            Pattern: (WildcardPat 15:3-15:4)
+            Value: (StringLit 15:7-15:35 Value="costs ${price} or $5 or $"))
+          (BindStmt 16:3-16:23
+            Pattern: (WildcardPat 16:3-16:4)
+            Value: (InterpString 16:7-16:23
+              Texts: [
+                "hello "
+                "!"]
+              Exprs: [
+                (Ident 16:16-16:20
+                  Name: (QualName 16:16-16:20 Name="name" NameSpan=16:16-16:20))]))
+          (BindStmt 17:3-17:17
+            Pattern: (WildcardPat 17:3-17:4)
+            Value: (InterpString 17:7-17:17
+              Texts: [
+                ""
+                ""
+                ""]
+              Exprs: [
+                (Ident 17:10-17:11
+                  Name: (QualName 17:10-17:11 Name="a" NameSpan=17:10-17:11))
+                (Ident 17:14-17:15
+                  Name: (QualName 17:14-17:15 Name="b" NameSpan=17:14-17:15))]))
+          (BindStmt 18:3-18:14
+            Pattern: (WildcardPat 18:3-18:4)
+            Value: (InterpString 18:7-18:14
+              Texts: [
+                "$"
+                ""]
+              Exprs: [
+                (Ident 18:11-18:12
+                  Name: (QualName 18:11-18:12 Name="a" NameSpan=18:11-18:12))]))
+          (BindStmt 19:3-19:78
+            Pattern: (WildcardPat 19:3-19:4)
+            Value: (InterpString 19:7-19:78
+              Texts: [
+                "sum: "
+                " and "
+                " and "
+                ""]
+              Exprs: [
+                (Call 19:15-19:50
+                  Fn: (Ident 19:15-19:16
+                    Name: (QualName 19:15-19:16 Name="f" NameSpan=19:15-19:16))
+                  Args: [
+                    (Arg 19:17-19:18
+                      Value: (Ident 19:17-19:18
+                        Name: (QualName 19:17-19:18 Name="a" NameSpan=19:17-19:18)))
+                    (Arg 19:20-19:49
+                      Value: (InterpString 19:20-19:49
+                        Texts: [
+                          "nested "
+                          ""]
+                        Exprs: [
+                          (InterpString 19:30-19:47
+                            Texts: [
+                              "deeper "
+                              ""]
+                            Exprs: [
+                              (Binary 19:40-19:45 Op="+" OpPos=19:42-19:43
+                                Left: (Ident 19:40-19:41
+                                  Name: (QualName 19:40-19:41 Name="x" NameSpan=19:40-19:41))
+                                Right: (IntLit 19:44-19:45 Text="1" Value=1))])]))])
+                (RecordLit 19:58-19:65
+                  Fields: [
+                    (FieldInit 19:59-19:64
+                      Name: (Name 19:59-19:60 Text="x")
+                      Value: (IntLit 19:63-19:64 Text="1" Value=1))])
+                (CharLit 19:73-19:76 Value='}')]))
+          (BindStmt 20:3-20:40
+            Pattern: (WildcardPat 20:3-20:4)
+            Value: (InterpString 20:7-20:40
+              Texts: [
+                ""
+                ""]
+              Exprs: [
+                (If 20:10-20:38
+                  Cond: (Ident 20:13-20:14
+                    Name: (QualName 20:13-20:14 Name="c" NameSpan=20:13-20:14))
+                  Then: (Block 20:15-20:24
+                    Stmts: []
+                    Result: (StringLit 20:17-20:22 Value="yes"))
+                  Else: (Block 20:30-20:38
+                    Stmts: []
+                    Result: (StringLit 20:32-20:36 Value="no")))]))
+          (BindStmt 21:3-24:6
+            Pattern: (WildcardPat 21:3-21:4)
+            Value: (InterpString 21:7-24:6
+              Texts: [
+                ""
+                ""]
+              Exprs: [
+                (Match 21:10-24:4
+                  Scrutinee: (Ident 21:16-21:17
+                    Name: (QualName 21:16-21:17 Name="x" NameSpan=21:16-21:17))
+                  Arms: [
+                    (PatternArm 22:5-22:22
+                      Pattern: (VariantPat 22:5-22:12
+                        Variant: (QualName 22:5-22:9 Name="Some" NameSpan=22:5-22:9)
+                        Args: [
+                          (FieldPat 22:10-22:11
+                            Pattern: (VarPat 22:10-22:11 Name="y"))])
+                      Body: (InterpString 22:16-22:22
+                        Texts: [
+                          ""
+                          ""]
+                        Exprs: [
+                          (Ident 22:19-22:20
+                            Name: (QualName 22:19-22:20 Name="y" NameSpan=22:19-22:20))]))
+                    (PatternArm 23:5-23:15
+                      Pattern: (VariantPat 23:5-23:9
+                        Variant: (QualName 23:5-23:9 Name="None" NameSpan=23:5-23:9))
+                      Body: (StringLit 23:13-23:15))])]))]
+        Result: (UnitLit 25:3-25:5)))
+    (FuncDecl 28:1-51:2
+      Name: (Name 28:1-28:10 Text="multiline")
+      Params: []
+      Body: (Block 28:13-51:2
+        Stmts: [
+          (BindStmt 29:3-35:8
+            Pattern: (VarPat 29:3-29:7 Name="text")
+            Value: (StringLit 29:10-35:8 Value="first\n  indented \"quoted\" \"\"twice\"\"\n\nafter a blank line \"\"\"\nends with a backslash \\" Multi=true))
+          (BindStmt 36:3-37:8
+            Pattern: (VarPat 36:3-36:8 Name="empty")
+            Value: (StringLit 36:11-37:8 Multi=true))
+          (BindStmt 38:3-41:8
+            Pattern: (VarPat 38:3-38:8 Name="blank")
+            Value: (StringLit 38:11-41:8 Value="\n" Multi=true))
+          (BindStmt 42:3-46:8
+            Pattern: (VarPat 42:3-42:11 Name="greeting")
+            Value: (InterpString 42:14-46:8 Multi=true
+              Texts: [
+                "Dear "
+                ",\n"
+                "\n  "
+                " and ${this}"]
+              Exprs: [
+                (Select 43:12-43:21 Name="name" NameSpan=43:17-43:21
+                  X: (Ident 43:12-43:16
+                    Name: (QualName 43:12-43:16 Name="user" NameSpan=43:12-43:16)))
+                (Ident 44:7-44:11
+                  Name: (QualName 44:7-44:11 Name="body" NameSpan=44:7-44:11))
+                (Call 45:9-45:16
+                  Fn: (Ident 45:9-45:10
+                    Name: (QualName 45:9-45:10 Name="f" NameSpan=45:9-45:10))
+                  Args: [
+                    (Arg 45:11-45:12
+                      Value: (Ident 45:11-45:12
+                        Name: (QualName 45:11-45:12 Name="a" NameSpan=45:11-45:12)))
+                    (Arg 45:14-45:15
+                      Value: (Ident 45:14-45:15
+                        Name: (QualName 45:14-45:15 Name="b" NameSpan=45:14-45:15)))])]))
+          (BindStmt 47:3-49:9
+            Pattern: (VarPat 47:3-47:10 Name="decoded")
+            Value: (Call 47:13-49:9
+              Fn: (Ident 47:13-47:24
+                Name: (QualName 47:13-47:24 Qualifier="Json" QualSpan=47:13-47:17 Name="decode" NameSpan=47:18-47:24))
+              Args: [
+                (Arg 47:25-49:8
+                  Value: (InterpString 47:25-49:8 Multi=true
+                    Texts: [
+                      "{\"id\": "
+                      "}"]
+                    Exprs: [
+                      (Ident 48:14-48:16
+                        Name: (QualName 48:14-48:16 Name="id" NameSpan=48:14-48:16))]))]))]
+        Result: (UnitLit 50:3-50:5)))]
+  Comments: [])

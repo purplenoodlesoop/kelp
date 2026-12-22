@@ -1,0 +1,130 @@
+// Type classes: user classes with superclasses and defaults, instances
+// with contexts, constrained functions, higher-kinded classes.
+
+class Describe<a> {
+  String describe(a value),
+  String loud(a value) {
+    Describe.describe(value) ++ "!"
+  }
+}
+
+class Fancy<a>[Describe<a>] {
+  String fancy(a value)
+}
+
+type Pet = Cat | Dog
+
+instance Describe<Pet> {
+  describe(value) {
+    match value {
+      Cat -> "cat",
+      Dog -> "dog"
+    }
+  }
+}
+
+instance Fancy<Pet> {
+  fancy(value) {
+    "~" ++ Describe.loud(value) ++ "~"
+  }
+}
+
+type Pair<a, b>(a first, b second)
+
+instance Describe<Pair<a, b>>[Describe<a>, Describe<b>] {
+  describe(value) {
+    match value {
+      Pair(first = x, second = y) -> Describe.describe(x) ++ "&" ++ Describe.describe(y)
+    }
+  }
+}
+
+String fancyAll[Fancy<a>](Array<a> xs) {
+  arrayFold(xs, "", (acc, x) -> acc ++ Fancy.fancy(x))
+}
+
+a sumAll[Num<a>](Array<a> xs) {
+  arrayFold(xs, 0, (acc, x) -> acc + x)
+}
+
+a double[Num<a>](a x) {
+  x * 2
+}
+
+Int count[Eq<a>](Array<a> xs, a y) {
+  arrayFold(xs, 0, (n, x) -> if x == y { n + 1 } else { n })
+}
+
+a maxOf[Ord<a>](a x, a y) {
+  if x < y { y } else { x }
+}
+
+type Box<a>(a)
+
+instance Functor<Box> {
+  map(value, change) {
+    match value {
+      Box(x) -> Box(change(x))
+    }
+  }
+}
+
+a unbox(Box<a> b) {
+  match b {
+    Box(x) -> x
+  }
+}
+
+f<Int> increment[Functor<f>](f<Int> values) {
+  Functor.map(values, (x) -> x + 1)
+}
+
+f<String> labels[Functor<f>](f<Int> values) {
+  Functor.map(values, (x) -> "#" ++ Show.show(x))
+}
+
+m<(a, b)> pairUp[Monad<m>](m<a> ma, m<b> mb) {
+  Monad.bind(ma, (a) -> Monad.bind(mb, (b) -> Applicative.pure((a, b))))
+}
+
+userClasses[Test]() {
+  Test.assertEqual("cat!", Describe.loud(Cat))
+  Test.assertEqual("~dog!~", Fancy.fancy(Dog))
+  Test.assertEqual("~cat!~~dog!~", fancyAll([Cat, Dog]))
+  Test.assertEqual("cat&dog!", Describe.loud(Pair(first = Cat, second = Dog)))
+}
+
+constrained[Test]() {
+  Test.assertEqual(6, sumAll([1, 2, 3]))
+  Test.assertEqual(4.5, sumAll([1.5, 3.0]))
+  Test.assertEqual(10, double(5))
+  Test.assertEqual(2, count(["a", "b", "a"], "a"))
+  Test.assertEqual("pear", maxOf("apple", "pear"))
+  Test.assertEqual(2.5, maxOf(2.5, 1.0))
+}
+
+higherKinded[Test]() {
+  Test.assertEqual(Some(2), increment(Some(1)))
+  Test.assertEqual([2, 3], increment([1, 2]))
+  Test.assertEqual(42, unbox(increment(Box(41))))
+  Test.assertEqual(None, increment(None))
+  Test.assertEqual(["#1", "#2"], labels([1, 2]))
+  Test.assertEqual(Ok(8), increment(Ok(7)))
+}
+
+monads[Test]() {
+  Test.assertEqual(Some((1, "a")), pairUp(Some(1), Some("a")))
+  Test.assertEqual(None, pairUp(Some(1), getNothing()))
+  Test.assertEqual([(1, True), (1, False), (2, True), (2, False)], pairUp([1, 2], [True, False]))
+}
+
+Option<String> getNothing() {
+  None
+}
+
+knownInstances[Test]() {
+  Test.assertEqual(Some(42), Functor.map(Some(41), (x) -> x + 1))
+  Test.assertEqual([2, 4, 6], Functor.map([1, 2, 3], (x) -> x * 2))
+  Test.assertEqual("[Some(1), None]", Show.show([Some(1), None]))
+  Test.assertEqual(Ok("x"), Functor.map(Ok("x"), (s) -> s))
+}

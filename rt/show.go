@@ -7,143 +7,189 @@ import (
 	"strings"
 )
 
-// Variant is implemented by the generated struct type of every variant
-// (constructor) of a Kelp type: it reports the variant's name and fields,
-// which lets Equal and Show handle variant values without reflection on
-// mangled names.
+// Variant is implemented by the generated type of every Kelp variant type:
+// it reports the variant's name, the names of its fields (nil when they
+// have none) and their values, so that Equal and Show see
+// variants without knowing their layout.
 type Variant interface {
-	KelpVariant() (name string, fields []any)
+	KelpVariant() (name string, labels []string, fields []any)
+}
+
+var variantType = reflect.TypeOf((*Variant)(nil)).Elem()
+
+// kind classifies a Kelp record or tuple, an unnamed struct whose field
+// names follow the emitter's convention.
+func structKind(t reflect.Type) (record, tuple bool) {
+	if t.Name() != "" || t.NumField() == 0 {
+		return t.Name() == "" && t.NumField() == 0, false
+	}
+	f := t.Field(0).Name
+	return strings.HasPrefix(f, "F_"), f == "F0"
 }
 
 // Equal reports whether two Kelp values are structurally equal: numbers,
 // strings, booleans and unit by value, arrays, tuples and records element
-// by element, variants by variant and fields. Functions are never equal.
+// by element, declared types by variant and fields. Functions are never equal.
 // Opaque Go values are compared with == when their type is comparable and
-// with reflect.DeepEqual otherwise.
-func Equal(a, b any) bool {
-	switch x := a.(type) {
-	case nil:
-		return b == nil
-	case int32, int64, float64, string, bool, struct{}:
-		return a == b
-	case []any:
-		y, ok := b.([]any)
-		return ok && equalAll(x, y)
-	case Tuple:
-		y, ok := b.(Tuple)
-		return ok && equalAll(x, y)
-	case *Record:
-		y, ok := b.(*Record)
-		if !ok || len(x.Labels) != len(y.Labels) {
+// with reflect.DeepEqual otherwise. Two values of one Kelp type may differ in
+// Go type where one was built by code that had to box parts of it.
+func Equal(a, b any) bool { return equal(reflect.ValueOf(a), reflect.ValueOf(b)) }
+
+func equal(a, b reflect.Value) bool {
+	a, b = unwrap(a), unwrap(b)
+	if !a.IsValid() || !b.IsValid() {
+		return a.IsValid() == b.IsValid()
+	}
+	t := a.Type()
+	if t.Implements(variantType) {
+		if !b.Type().Implements(variantType) {
 			return false
 		}
-		for i, l := range x.Labels {
-			if y.Labels[i] != l {
+		an, _, af := a.Interface().(Variant).KelpVariant()
+		bn, _, bf := b.Interface().(Variant).KelpVariant()
+		if an != bn || len(af) != len(bf) {
+			return false
+		}
+		for i := range af {
+			if !equal(reflect.ValueOf(af[i]), reflect.ValueOf(bf[i])) {
 				return false
 			}
 		}
-		return equalAll(x.Values, y.Values)
-	case Variant:
-		y, ok := b.(Variant)
-		if !ok || reflect.TypeOf(a) != reflect.TypeOf(b) {
-			return false
-		}
-		_, xf := x.KelpVariant()
-		_, yf := y.KelpVariant()
-		return equalAll(xf, yf)
+		return true
 	}
-	ta, tb := reflect.TypeOf(a), reflect.TypeOf(b)
-	if ta != tb || ta.Kind() == reflect.Func {
+	if t.Kind() != b.Kind() {
 		return false
 	}
-	if ta.Comparable() {
-		return a == b
+	switch t.Kind() {
+	case reflect.Func:
+		return false
+	case reflect.Slice:
+		if t.Name() == "" && t.Elem().Kind() != reflect.Uint8 {
+			if a.Len() != b.Len() {
+				return false
+			}
+			for i := range a.Len() {
+				if !equal(a.Index(i), b.Index(i)) {
+					return false
+				}
+			}
+			return true
+		}
+	case reflect.Struct:
+		if rec, tup := structKind(t); rec || tup {
+			if t.NumField() != b.NumField() {
+				return false
+			}
+			for i := range t.NumField() {
+				if !equal(a.Field(i), b.Field(i)) {
+					return false
+				}
+			}
+			return true
+		}
 	}
-	return reflect.DeepEqual(a, b)
+	if t != b.Type() {
+		return false
+	}
+	if t.Comparable() {
+		return a.Interface() == b.Interface()
+	}
+	return reflect.DeepEqual(a.Interface(), b.Interface())
 }
 
-func equalAll(xs, ys []any) bool {
-	if len(xs) != len(ys) {
-		return false
+// unwrap returns the value inside any number of interfaces, or the zero
+// Value for nil.
+func unwrap(v reflect.Value) reflect.Value {
+	for v.IsValid() && v.Kind() == reflect.Interface {
+		v = v.Elem()
 	}
-	for i := range xs {
-		if !Equal(xs[i], ys[i]) {
-			return false
-		}
-	}
-	return true
+	return v
 }
 
 // Show renders a Kelp value in source syntax: numbers as literals, strings
 // quoted, True and False, (), arrays [a, b], tuples (a, b), records
-// { label = value, ... } with sorted labels, variants Name or Name(a, b).
+// (label = value, ...) with sorted labels, declared types Name, Name(a) or
+// Name(label = a, ...).
 // Functions print as <function> and opaque Go values with fmt's %v.
 func Show(v any) string {
 	var b strings.Builder
-	show(&b, v)
+	show(&b, reflect.ValueOf(v))
 	return b.String()
 }
 
-func show(b *strings.Builder, v any) {
-	switch x := v.(type) {
-	case nil:
+func show(b *strings.Builder, v reflect.Value) {
+	v = unwrap(v)
+	if !v.IsValid() {
 		b.WriteString("<nil>")
-	case int32:
-		b.WriteString(strconv.FormatInt(int64(x), 10))
-	case int64:
-		b.WriteString(strconv.FormatInt(x, 10))
-	case float64:
-		b.WriteString(showFloat(x))
-	case string:
-		b.WriteString(Quote(x))
-	case bool:
-		if x {
-			b.WriteString("True")
-		} else {
-			b.WriteString("False")
-		}
-	case struct{}:
-		b.WriteString("()")
-	case []any:
-		showList(b, "[", x, "]")
-	case Tuple:
-		showList(b, "(", x, ")")
-	case *Record:
-		if len(x.Labels) == 0 {
-			b.WriteString("{}")
-			return
-		}
-		b.WriteString("{ ")
-		for i, l := range x.Labels {
+		return
+	}
+	list := func(open, close string, n int, item func(i int)) {
+		b.WriteString(open)
+		for i := range n {
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			b.WriteString(l + " = ")
-			show(b, x.Values[i])
+			item(i)
 		}
-		b.WriteString(" }")
-	case Variant:
-		name, fields := x.KelpVariant()
+		b.WriteString(close)
+	}
+	t := v.Type()
+	if t.Implements(variantType) {
+		name, labels, fields := v.Interface().(Variant).KelpVariant()
 		b.WriteString(name)
 		if len(fields) > 0 {
-			showList(b, "(", fields, ")")
+			list("(", ")", len(fields), func(i int) {
+				if labels != nil {
+					b.WriteString(labels[i] + " = ")
+				}
+				show(b, reflect.ValueOf(fields[i]))
+			})
 		}
-	default:
-		if reflect.TypeOf(v).Kind() == reflect.Func {
+		return
+	}
+	if t.PkgPath() == "" {
+		switch t.Kind() {
+		case reflect.Int32, reflect.Int64:
+			b.WriteString(strconv.FormatInt(v.Int(), 10))
+			return
+		case reflect.Float64:
+			b.WriteString(showFloat(v.Float()))
+			return
+		case reflect.String:
+			b.WriteString(Quote(v.String()))
+			return
+		case reflect.Bool:
+			if v.Bool() {
+				b.WriteString("True")
+			} else {
+				b.WriteString("False")
+			}
+			return
+		case reflect.Func:
 			b.WriteString("<function>")
 			return
+		case reflect.Slice:
+			if t.Elem().Kind() != reflect.Uint8 {
+				list("[", "]", v.Len(), func(i int) { show(b, v.Index(i)) })
+				return
+			}
+		case reflect.Struct:
+			rec, tup := structKind(t)
+			switch {
+			case t.NumField() == 0:
+				b.WriteString("()")
+				return
+			case tup:
+				list("(", ")", t.NumField(), func(i int) { show(b, v.Field(i)) })
+				return
+			case rec:
+				list("(", ")", t.NumField(), func(i int) {
+					b.WriteString(strings.ReplaceAll(strings.TrimPrefix(t.Field(i).Name, "F_"), "__", "_") + " = ")
+					show(b, v.Field(i))
+				})
+				return
+			}
 		}
-		fmt.Fprintf(b, "%v", v)
 	}
-}
-
-func showList(b *strings.Builder, open string, xs []any, close string) {
-	b.WriteString(open)
-	for i, x := range xs {
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		show(b, x)
-	}
-	b.WriteString(close)
+	fmt.Fprintf(b, "%v", v.Interface())
 }

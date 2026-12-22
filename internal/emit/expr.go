@@ -1,7 +1,10 @@
 package emit
 
+// Expressions. Every expression compiles to Go code of the type its Kelp type
+// has in the scope at hand (tfn.view), or, through exprAs, to the form some
+// declaration expects.
+
 import (
-	"sort"
 	"strconv"
 	"strings"
 
@@ -10,25 +13,49 @@ import (
 	"kelp/internal/types"
 )
 
-// fnCtx compiles expressions inside one Go function body.
-type fnCtx struct {
-	e *emitter
-	// self is the top-level Def whose body is being compiled when its self
-	// tail calls become a loop; loopVars hold its current arguments.
-	self     *core.Def
-	loopVars []string
-	// inst is the instance whose dictionary is being built, so that a
-	// recursive reference to the same dictionary reuses it.
-	inst *instCtx
-	// span is the span of the innermost expression being compiled, for
-	// //line directives.
-	span diag.Span
+type diagSpan = diag.Span
+
+// tfn compiles expressions inside one Go function body.
+type tfn struct {
+	e   *emitter
+	env *tenv
+	eff *effEnv
+	// span is where the code being compiled comes from; stmt is where the
+	// Go statement it belongs to does.
+	span, stmt diag.Span
+	// ret renders the return of a value; nil for a plain return.
+	ret func(code string) string
+	// fd is the function whose body this is, and loop the local function, when
+	// calls in tail position may jump (loops.go).
+	fd   *fundef
+	loop *localLoop
 }
 
-type instCtx struct {
-	id      types.InstanceID
-	context []*core.DictVar
-	self    string
+func (f *tfn) view(x core.Expr) view { return view{core.TypeOf(x), f.env} }
+
+// add adds a statement with its source position.
+func (f *tfn) add(b *block, stmt string) { b.add(f.e.directive(f.span) + stmt) }
+
+func (f *tfn) at(s diag.Span) diag.Span {
+	old := f.span
+	if s.IsValid() {
+		f.span = s
+	}
+	return old
+}
+
+// here returns a position directive for a call that is not on the line where
+// its statement starts, so that a crash inside it is reported at its line.
+func (f *tfn) here(s diag.Span) string {
+	if !s.IsValid() || s.File != f.stmt.File || s.Start.Line == f.stmt.Start.Line {
+		return ""
+	}
+	return f.e.directive(s)
+}
+
+// sub returns a compiler for a nested Go function.
+func (f *tfn) sub(env *tenv, eff *effEnv) *tfn {
+	return &tfn{e: f.e, env: env, eff: eff, span: f.span, stmt: f.stmt}
 }
 
 type contKind int
@@ -39,172 +66,155 @@ const (
 	kDiscard                 // evaluate for effects only
 )
 
-// cont says what to do with the value of an expression in tail position
-// of a statement sequence.
+// cont says what to do with the value of an expression that ends a
+// sequence of statements.
 type cont struct {
 	kind contKind
 	name string
 }
 
-// add appends a statement prefixed with a //line directive for the
-// current span.
-func (f *fnCtx) add(b *block, stmt string) {
-	b.add(f.e.directive(f.span) + stmt)
-}
-
-func (f *fnCtx) at(s diag.Span) diag.Span {
-	old := f.span
-	if s.IsValid() {
-		f.span = s
-	}
-	return old
-}
-
-// sub returns a compiler for a nested Go function (a lambda, a clause, a
-// handle body): self tail calls do not cross it.
-func (f *fnCtx) sub() *fnCtx { return &fnCtx{e: f.e, inst: f.inst, span: f.span} }
-
-// bodyOf compiles e as the body of a Go function returning its value.
-func (f *fnCtx) bodyOf(e core.Expr) string {
-	b := &block{}
-	f.tail(b, e, cont{kind: kRet})
-	return b.String()
-}
-
-// closure compiles a Kelp function value with the given dictionary and
-// value parameters.
-func (f *fnCtx) closure(dicts []*core.DictVar, params []*core.Var, body core.Expr) string {
-	return f.closureExtra(dicts, params, 0, body)
-}
-
-// closureExtra is closure with extra trailing parameters that the body
-// ignores (the call site passed to Test operations).
-func (f *fnCtx) closureExtra(dicts []*core.DictVar, params []*core.Var, extra int, body core.Expr) string {
-	ps := []string{"ctx *" + f.e.rt("Ctx")}
-	for _, d := range dicts {
-		ps = append(ps, dictParam(d)+" any")
-	}
-	for _, p := range params {
-		ps = append(ps, f.e.local(p)+" any")
-	}
-	for i := 0; i < extra; i++ {
-		ps = append(ps, "_ any")
-	}
-	return "func(" + strings.Join(ps, ", ") + ") any {\n" + f.sub().bodyOf(body) + "\n}"
-}
-
-func (f *fnCtx) apply(b *block, g gexpr, k cont) {
+func (f *tfn) apply(b *block, g gexpr, k cont) {
 	switch k.kind {
 	case kRet:
+		if f.ret != nil {
+			f.add(b, f.ret(g.code))
+			return
+		}
 		f.add(b, "return "+g.code)
 	case kAssign:
 		f.add(b, k.name+" = "+g.code)
 	default:
-		f.add(b, "_ = "+g.code)
+		if g.code != "struct{}{}" {
+			f.add(b, "_ = "+g.code)
+		}
 	}
 }
 
-// spill binds g to a fresh temporary.
-func (f *fnCtx) spill(b *block, g gexpr) gexpr {
+func (f *tfn) spill(b *block, g gexpr) gexpr {
 	t := f.e.temp()
 	f.add(b, t+" := "+g.code)
-	return pure(t, g.typ)
+	return pure(t)
 }
 
-// atom returns g as an identifier, spilling it when it is not one.
-func (f *fnCtx) atom(b *block, g gexpr) gexpr {
+func (f *tfn) atom(b *block, g gexpr) gexpr {
 	if isIdent(g.code) {
 		return g
 	}
 	return f.spill(b, g)
 }
 
-// values compiles expressions that are evaluated left to right. When a
-// later expression needs statements, earlier effectful expressions are
-// spilled first so that evaluation order is preserved.
-func (f *fnCtx) values(b *block, es []core.Expr) []gexpr {
-	out := make([]gexpr, len(es))
-	for i, e := range es {
+// sequence compiles n expressions evaluated left to right: when a later one
+// needs statements, the earlier ones that have effects are evaluated first.
+func (f *tfn) sequence(b *block, n int, compile func(b *block, i int) gexpr) []gexpr {
+	out := make([]gexpr, n)
+	for i := range out {
 		sub := &block{}
-		g := f.expr(sub, e)
+		g := compile(sub, i)
 		if len(sub.stmts) > 0 {
-			for j := 0; j < i; j++ {
+			for j := range i {
 				if !out[j].pure {
 					out[j] = f.spill(b, out[j])
 				}
 			}
-			b.add(sub.stmts...)
+			b.stmts = append(b.stmts, sub.stmts...)
 		}
 		out[i] = g
 	}
 	return out
 }
 
-func codes(gs []gexpr) []string {
-	out := make([]string, len(gs))
-	for i, g := range gs {
-		out[i] = g.code
-	}
-	return out
+// values compiles expressions in their own forms.
+func (f *tfn) values(b *block, es []core.Expr) []gexpr {
+	return f.sequence(b, len(es), func(b *block, i int) gexpr { return f.expr(b, es[i]) })
 }
 
-func allPure(gs []gexpr) bool {
-	for _, g := range gs {
-		if !g.pure {
-			return false
+// args compiles expressions in the forms that types have in env.
+func (f *tfn) args(b *block, es []core.Expr, ts []types.Type, env *tenv) []gexpr {
+	if len(es) != len(ts) {
+		f.e.fail("%d arguments for %d parameters", len(es), len(ts))
+	}
+	return f.sequence(b, len(es), func(b *block, i int) gexpr { return f.exprAs(b, es[i], view{ts[i], env}) })
+}
+
+// exprAs compiles x in the form want. Functions written in place are
+// compiled in that form directly, without a wrapper.
+func (f *tfn) exprAs(b *block, x core.Expr, want view) gexpr {
+	if _, isFunc := types.Resolve(core.TypeOf(x)).(*types.Func); isFunc {
+		if w := f.e.norm(want); w.kind == shFunc {
+			defer func(old diag.Span) { f.span = old }(f.at(core.SpanOf(x)))
+			switch x := x.(type) {
+			case *core.Lambda:
+				return pure(f.lambda(x, w, nil))
+			case *core.Global, *core.DictApp, *core.Method:
+				if c := f.resolve(x); c != nil {
+					return pure(f.funcValue(c, core.TypeOf(x).(*types.Func), w))
+				}
+			}
 		}
 	}
-	return true
+	g := f.expr(b, x)
+	return gexpr{code: f.e.conv(g.code, f.view(x), want), pure: g.pure}
 }
 
-func isControl(e core.Expr) bool {
-	switch e.(type) {
-	case *core.If, *core.Match, *core.Block:
-		return true
-	}
-	return false
-}
-
-// tail compiles e in a position whose value is consumed by k.
-func (f *fnCtx) tail(b *block, e core.Expr, k cont) {
-	if e == nil {
+func (f *tfn) tail(b *block, x core.Expr, k cont) {
+	if x == nil {
 		f.e.fail("missing expression")
 	}
-	defer func(old diag.Span) { f.span = old }(f.at(core.SpanOf(e)))
-	switch e := e.(type) {
+	old, oldStmt := f.at(core.SpanOf(x)), f.stmt
+	f.stmt = f.span
+	defer func() { f.span, f.stmt = old, oldStmt }()
+	switch x := x.(type) {
 	case *core.Block:
-		f.stmts(b, e.Stmts)
-		f.tail(b, e.Result, k)
+		f.stmts(b, x.Stmts)
+		f.tail(b, x.Result, k)
+		return
 	case *core.If:
-		c := f.expr(b, e.Cond)
+		c := f.expr(b, x.Cond)
 		tb, eb := &block{}, &block{}
-		f.tail(tb, e.Then, k)
-		f.tail(eb, e.Else, k)
-		f.add(b, "if "+cond(boolCode(c))+" {\n"+tb.String()+"\n} else {\n"+eb.String()+"\n}")
+		f.tail(tb, x.Then, k)
+		f.tail(eb, x.Else, k)
+		head := "if " + cond(c.code) + " {\n" + tb.String() + "\n}"
+		if len(eb.stmts) > 0 {
+			head += " else {\n" + eb.String() + "\n}"
+		}
+		f.add(b, head)
+		return
 	case *core.Match:
-		f.match(b, e, k)
-	case *core.Call:
-		if k.kind == kRet && f.isSelfCall(e) {
-			args := f.values(b, e.Args)
-			if len(args) > 0 {
-				f.add(b, strings.Join(f.loopVars, ", ")+" = "+strings.Join(codes(args), ", "))
+		f.match(b, x, k)
+		return
+	case *core.Handle:
+		f.handle(b, x, k)
+		return
+	case *core.BoolOp:
+		// The right operand is in tail position.
+		if k.kind == kRet && x.Op != core.Not && f.hasJump(x) {
+			c, short := f.expr(b, x.X), "false"
+			test := "!" + paren(c.code)
+			if x.Op == core.Or {
+				test, short = c.code, "true"
 			}
-			f.add(b, "continue")
+			sb := &block{}
+			f.apply(sb, pure(short), k)
+			f.add(b, "if "+cond(test)+" {\n"+sb.String()+"\n}")
+			f.tail(b, x.Y, k)
 			return
 		}
-		f.apply(b, f.expr(b, e), k)
-	default:
-		f.apply(b, f.expr(b, e), k)
+	case *core.Call:
+		if k.kind == kRet && f.jump(b, x) {
+			return
+		}
 	}
+	f.apply(b, f.expr(b, x), k)
 }
 
-func (f *fnCtx) stmts(b *block, ss []core.Stmt) {
+func (f *tfn) stmts(b *block, ss []core.Stmt) {
 	for _, s := range ss {
 		switch s := s.(type) {
 		case *core.Let:
-			old := f.at(s.Span)
+			old, oldStmt := f.at(s.Span), f.stmt
+			f.stmt = f.span
 			f.let(b, s)
-			f.span = old
+			f.span, f.stmt = old, oldStmt
 		case *core.Do:
 			f.tail(b, s.X, cont{kind: kDiscard})
 		default:
@@ -213,619 +223,403 @@ func (f *fnCtx) stmts(b *block, ss []core.Stmt) {
 	}
 }
 
-func (f *fnCtx) let(b *block, l *core.Let) {
-	switch p := l.Pat.(type) {
-	case *core.PVar:
-		if !f.e.used[p.Var] {
-			f.tail(b, l.Value, cont{kind: kDiscard})
-			return
-		}
-		name := f.e.local(p.Var)
-		if isControl(l.Value) {
-			f.add(b, "var "+name+" any")
-			f.tail(b, l.Value, cont{kind: kAssign, name: name})
-			return
-		}
-		g := f.expr(b, l.Value)
-		if g.typ == "" {
-			f.add(b, name+" := "+g.code)
-		} else {
-			f.add(b, "var "+name+" any = "+g.code)
-		}
-		return
-	case *core.PWild:
-		f.tail(b, l.Value, cont{kind: kDiscard})
-		return
-	}
-	if !f.e.binds(l.Pat) {
-		f.tail(b, l.Value, cont{kind: kDiscard})
-		return
-	}
-	g := f.atom(b, f.expr(b, l.Value))
-	f.pat(b, l.Pat, g, true, func(*block) {})
-}
-
-// expr compiles e to a Go expression, emitting any statements it needs
-// into b.
-func (f *fnCtx) expr(b *block, e core.Expr) gexpr {
-	if e == nil {
-		f.e.fail("missing expression")
-	}
-	defer func(old diag.Span) { f.span = old }(f.at(core.SpanOf(e)))
-	switch e := e.(type) {
-	case *core.Lit:
-		return f.e.lit(e)
-	case *core.Local:
-		return pure(f.e.local(e.Var), "")
-	case *core.Global:
-		return f.global(e)
-	case *core.DictApp:
-		return f.dictAppValue(b, e)
-	case *core.Method:
-		return pure(f.methodField(f.dict(e.Dict), e.Class, e.Index), "")
-	case *core.Call:
-		return f.call(b, e)
-	case *core.Perform:
-		return f.perform(b, e)
-	case *core.GoCall:
-		return f.goCall(b, e)
-	case *core.GoRead:
-		return f.goRead(b, e)
-	case *core.Construct:
-		return f.construct(b, e)
-	case *core.Lambda:
-		return pure(f.closure(nil, e.Params, e.Body), f.e.funcType(len(e.Params)))
-	case *core.Block:
-		f.stmts(b, e.Stmts)
-		return f.expr(b, e.Result)
-	case *core.If, *core.Match:
-		t := f.e.temp()
-		f.add(b, "var "+t+" any")
-		f.tail(b, e, cont{kind: kAssign, name: t})
-		return pure(t, "")
-	case *core.BoolOp:
-		return f.boolOp(b, e)
-	case *core.Tuple:
-		if len(e.Elems) < 2 {
-			f.e.fail("tuple of %d elements", len(e.Elems))
-		}
-		vs := f.values(b, e.Elems)
-		return gexpr{code: f.e.rt("Tuple") + "{" + strings.Join(codes(vs), ", ") + "}", typ: f.e.rt("Tuple"), pure: allPure(vs)}
-	case *core.Array:
-		vs := f.values(b, e.Elems)
-		return gexpr{code: "[]any{" + strings.Join(codes(vs), ", ") + "}", typ: "[]any", pure: allPure(vs)}
-	case *core.Record:
-		return f.record(b, e)
-	case *core.Select:
-		r := f.expr(b, e.Record)
-		return gexpr{code: f.field(r, core.TypeOf(e.Record), e.Label), pure: r.pure}
-	case *core.Update:
-		return f.update(b, e)
-	case *core.Handle:
-		return f.handle(b, e)
-	case *core.Abort:
-		fr, ok := f.e.frames[e.Handle]
-		if !ok {
-			f.e.fail("abort of handle #%d outside its clauses", e.Handle)
-		}
-		v := f.expr(b, e.Value)
-		return impure(f.e.rt("Abort")+"("+fr+", "+v.code+")", "")
-	}
-	f.e.fail("unknown expression %T", e)
-	return gexpr{}
-}
-
-func (e *emitter) lit(l *core.Lit) gexpr {
-	switch l.Kind {
-	case core.LitInt:
-		return pure("int32("+strconv.FormatInt(l.Int, 10)+")", "int32")
-	case core.LitInt64:
-		return pure("int64("+strconv.FormatInt(l.Int, 10)+")", "int64")
-	case core.LitFloat:
-		return pure("float64("+formatFloat(l.Float)+")", "float64")
-	case core.LitString:
-		return pure(quote(l.Str), "string")
-	case core.LitBool:
-		return pure(strconv.FormatBool(l.Bool), "bool")
-	case core.LitUnit:
-		return pure("struct{}{}", "struct{}")
-	}
-	e.fail("unknown literal kind %d", l.Kind)
-	return gexpr{}
-}
-
-func (f *fnCtx) global(g *core.Global) gexpr {
-	if g.Dicts > 0 {
-		f.e.fail("global %s with %d dictionaries used without DictApp", g.Name, g.Dicts)
-	}
-	id := f.e.qual(g.Name.Module) + globalIdent(g.Name)
-	if g.Arity < 0 {
-		return impure(id+"()", "")
-	}
-	return pure(id, f.e.funcType(g.Arity))
-}
-
-// dicts compiles dictionary arguments.
-func (f *fnCtx) dicts(ds []core.Dict) []string {
-	out := make([]string, len(ds))
-	for i, d := range ds {
-		out[i] = f.dict(d).code
-	}
-	return out
-}
-
-func (f *fnCtx) dict(d core.Dict) gexpr {
-	switch d := d.(type) {
-	case *core.DictRef:
-		if d.Var == nil {
-			f.e.fail("dictionary reference without variable")
-		}
-		return pure(dictParam(d.Var), "")
-	case *core.DictInst:
-		dt := f.e.dictType(d.ID.Class)
-		if in := f.inst; in != nil && in.id == d.ID && len(d.Args) == len(in.context) {
-			same := true
-			for i, a := range d.Args {
-				r, ok := a.(*core.DictRef)
-				if !ok || r.Var != in.context[i] {
-					same = false
-				}
-			}
-			if same {
-				return pure(in.self, dt)
-			}
-		}
-		module := d.Module
-		if module == "" {
-			module = d.ID.Class.Module
-		}
-		id := f.e.qual(module) + core.InstanceIdent(d.ID)
-		if len(d.Args) == 0 {
-			return pure(id, dt)
-		}
-		return pure(id+"("+strings.Join(f.dicts(d.Args), ", ")+")", dt)
-	case *core.DictSuper:
-		of := f.dict(d.Of)
-		return pure(assertTo(of, f.e.dictType(d.Class))+".S"+itoa(d.Index), "")
-	}
-	f.e.fail("unknown dictionary %T", d)
-	return gexpr{}
-}
-
-func (f *fnCtx) methodField(d gexpr, class types.QName, index int) string {
-	return assertTo(d, f.e.dictType(class)) + ".M" + itoa(index)
-}
-
-// callValue calls a function value g with args.
-func (f *fnCtx) callValue(g gexpr, args []string) string {
-	ft := f.e.funcType(len(args))
-	return assertTo(g, ft) + "(ctx" + joinPre(args) + ")"
-}
-
-func (f *fnCtx) call(b *block, c *core.Call) gexpr {
-	n := len(c.Args)
-	switch fn := c.Fn.(type) {
-	case *core.Global:
-		if fn.Dicts == 0 && fn.Arity >= 0 {
-			if fn.Arity != n {
-				f.e.fail("call of %s (arity %d) with %d arguments", fn.Name, fn.Arity, n)
-			}
-			args := f.values(b, c.Args)
-			return impure(f.e.qual(fn.Name.Module)+globalIdent(fn.Name)+"(ctx"+joinPre(codes(args))+")", "")
-		}
-	case *core.DictApp:
-		switch g := fn.Fn.(type) {
-		case *core.Global:
-			if g.Arity >= 0 {
-				if g.Arity != n {
-					f.e.fail("call of %s (arity %d) with %d arguments", g.Name, g.Arity, n)
-				}
-				ds := f.dicts(fn.Dicts)
-				args := f.values(b, c.Args)
-				return impure(f.e.qual(g.Name.Module)+globalIdent(g.Name)+"(ctx"+joinPre(ds)+joinPre(codes(args))+")", "")
-			}
-		case *core.Method:
-			field := f.methodField(f.dict(g.Dict), g.Class, g.Index)
-			ds := f.dicts(fn.Dicts)
-			args := f.values(b, c.Args)
-			all := append(ds, codes(args)...)
-			return impure(paren(field)+".("+f.e.funcType(len(all))+")(ctx"+joinPre(all)+")", "")
-		}
-	case *core.Method:
-		field := f.methodField(f.dict(fn.Dict), fn.Class, fn.Index)
-		args := f.values(b, c.Args)
-		return impure(f.callValue(pure(field, ""), codes(args)), "")
-	}
-	vs := f.values(b, append([]core.Expr{c.Fn}, c.Args...))
-	return impure(f.callValue(vs[0], codes(vs[1:])), "")
-}
-
-// dictAppValue compiles a DictApp that is not called: a function with its
-// dictionaries supplied, or a value computed from them.
-func (f *fnCtx) dictAppValue(b *block, d *core.DictApp) gexpr {
-	ds := make([]string, len(d.Dicts))
-	for i, x := range d.Dicts {
-		g := f.dict(x)
-		if !isIdent(g.code) {
-			g = f.spill(b, g)
-		}
-		ds[i] = g.code
-	}
-	switch fn := d.Fn.(type) {
-	case *core.Global:
-		id := f.e.qual(fn.Name.Module) + globalIdent(fn.Name)
-		if fn.Arity < 0 {
-			return impure(id+"("+strings.Join(ds, ", ")+")", "")
-		}
-		ps, args := f.e.tempParams(fn.Arity)
-		return pure("func(ctx *"+f.e.rt("Ctx")+joinPre(ps)+") any {\nreturn "+id+"(ctx"+joinPre(ds)+joinPre(args)+")\n}",
-			f.e.funcType(fn.Arity))
-	case *core.Method:
-		field := f.methodField(f.dict(fn.Dict), fn.Class, fn.Index)
-		if ft, ok := types.Resolve(core.TypeOf(d)).(*types.Func); ok {
-			ps, args := f.e.tempParams(len(ft.Params))
-			all := append(append([]string{}, ds...), args...)
-			return pure("func(ctx *"+f.e.rt("Ctx")+joinPre(ps)+") any {\nreturn "+paren(field)+".("+f.e.funcType(len(all))+")(ctx"+joinPre(all)+")\n}",
-				f.e.funcType(len(ft.Params)))
-		}
-		sig := "func(" + strings.TrimPrefix(strings.Repeat(", any", len(ds)), ", ") + ") any"
-		return impure(paren(field)+".("+sig+")("+strings.Join(ds, ", ")+")", "")
-	}
-	f.e.fail("dictionary application to %T", d.Fn)
-	return gexpr{}
-}
-
-// tempParams returns n fresh parameter declarations and their names.
-func (e *emitter) tempParams(n int) (decls, names []string) {
-	for i := 0; i < n; i++ {
-		t := e.temp()
-		decls = append(decls, t+" any")
-		names = append(names, t)
-	}
-	return decls, names
-}
-
-func (f *fnCtx) perform(b *block, p *core.Perform) gexpr {
-	args := f.values(b, p.Args)
-	if p.Effect == types.TestEffect {
-		// The call site travels with every Test operation, so the runner
-		// reports failures where assert or assertEqual was written.
-		args = append(args, pure(f.e.spanCode(p.Span), f.e.rt("Span")))
-	}
-	key := quote(core.EffectKey(p.Effect))
-	if len(args) <= 3 {
-		return impure(f.e.rt("Perform"+itoa(len(args)))+"(ctx, "+key+", "+itoa(p.Index)+joinPre(codes(args))+")", "")
-	}
-	for i := range args {
-		if !args[i].pure {
-			args[i] = f.spill(b, args[i])
-		}
-	}
-	outer, clause := f.e.temp(), f.e.temp()
-	f.add(b, outer+", "+clause+" := "+f.e.rt("Lookup")+"(ctx, "+key+", "+itoa(p.Index)+")")
-	return impure(clause+".("+f.e.funcType(len(args))+")("+outer+joinPre(codes(args))+")", "")
-}
-
-func (f *fnCtx) construct(b *block, c *core.Construct) gexpr {
-	id := f.e.qual(c.Data.Module) + core.CtorIdent(c.Ctor)
-	if len(c.Args) == 0 {
-		return pure(id+"{}", id)
-	}
-	vs := f.values(b, c.Args)
-	fs := make([]string, len(vs))
-	for i, v := range vs {
-		fs[i] = "F" + itoa(i) + ": " + v.code
-	}
-	return gexpr{code: "&" + id + "{" + strings.Join(fs, ", ") + "}", typ: "*" + id, pure: allPure(vs)}
-}
-
-func (f *fnCtx) boolOp(b *block, o *core.BoolOp) gexpr {
-	x := f.expr(b, o.X)
-	if o.Op == core.Not {
-		return gexpr{code: "!" + paren(boolCode(x)), typ: "bool", pure: x.pure}
-	}
-	op := " && "
-	if o.Op == core.Or {
-		op = " || "
-	} else if o.Op != core.And {
-		f.e.fail("unknown boolean operator %d", o.Op)
-	}
-	yb := &block{}
-	y := f.expr(yb, o.Y)
-	if len(yb.stmts) == 0 {
-		return gexpr{code: paren(boolCode(x)) + op + paren(boolCode(y)), typ: "bool", pure: x.pure && y.pure}
-	}
-	t := f.e.temp()
-	f.add(b, t+" := "+boolCode(x))
-	test := t
-	if o.Op == core.Or {
-		test = "!" + t
-	}
-	yb.add(t + " = " + boolCode(y))
-	f.add(b, "if "+test+" {\n"+yb.String()+"\n}")
-	return pure(t, "bool")
-}
-
-// recordLabels returns the sorted labels of a closed record type.
-func recordLabels(t types.Type) ([]string, bool) {
-	r, ok := types.Resolve(t).(*types.Record)
-	if !ok {
-		return nil, false
-	}
-	var ls []string
-	for {
-		for _, fl := range r.Fields {
-			ls = append(ls, fl.Label)
-		}
-		if r.Tail == nil {
-			break
-		}
-		next, ok := types.Resolve(r.Tail).(*types.Record)
-		if !ok {
-			return nil, false
-		}
-		r = next
-	}
-	sort.Strings(ls)
-	return ls, true
-}
-
-func indexOf(ls []string, l string) int {
-	for i, x := range ls {
-		if x == l {
-			return i
-		}
-	}
-	return -1
-}
-
-// field reads a record field.
-func (f *fnCtx) field(r gexpr, t types.Type, label string) string {
-	rec := assertTo(r, "*"+f.e.rt("Record"))
-	if ls, ok := recordLabels(t); ok {
-		if i := indexOf(ls, label); i >= 0 {
-			return rec + ".Values[" + itoa(i) + "]"
-		}
-	}
-	return rec + ".Get(" + quote(label) + ")"
-}
-
-func (f *fnCtx) record(b *block, r *core.Record) gexpr {
-	es := make([]core.Expr, len(r.Fields))
-	for i, fl := range r.Fields {
-		es[i] = fl.Value
-	}
-	vs := f.values(b, es)
-	type lv struct {
-		label string
-		v     gexpr
-	}
-	fs := make([]lv, len(vs))
-	sorted := true
-	for i, v := range vs {
-		fs[i] = lv{r.Fields[i].Label, v}
-		if i > 0 && fs[i-1].label > fs[i].label {
-			sorted = false
-		}
-	}
-	if !sorted {
-		for i := range fs {
-			if !fs[i].v.pure {
-				fs[i].v = f.spill(b, fs[i].v)
-			}
-		}
-		sort.Slice(fs, func(i, j int) bool { return fs[i].label < fs[j].label })
-	}
-	ls := make([]string, len(fs))
-	cs := make([]string, len(fs))
-	for i, x := range fs {
-		ls[i], cs[i] = x.label, x.v.code
-	}
-	return gexpr{
-		code: "&" + f.e.rt("Record") + "{Labels: " + f.e.labels(ls) + ", Values: []any{" + strings.Join(cs, ", ") + "}}",
-		typ:  "*" + f.e.rt("Record"),
-		pure: allPure(vs),
-	}
-}
-
-func (f *fnCtx) update(b *block, u *core.Update) gexpr {
-	es := []core.Expr{u.Record}
-	for _, fl := range u.Fields {
-		es = append(es, fl.Value)
-	}
-	vs := f.values(b, es)
-	for i := range vs {
-		if !vs[i].pure {
-			vs[i] = f.spill(b, vs[i])
-		}
-	}
-	t := f.e.temp()
-	f.add(b, t+" := "+assertTo(vs[0], "*"+f.e.rt("Record"))+".Copy()")
-	ls, closed := recordLabels(core.TypeOf(u.Record))
-	for i, fl := range u.Fields {
-		if j := indexOf(ls, fl.Label); closed && j >= 0 {
-			f.add(b, t+".Values["+itoa(j)+"] = "+vs[i+1].code)
-		} else {
-			f.add(b, t+".Set("+quote(fl.Label)+", "+vs[i+1].code+")")
-		}
-	}
-	return pure(t, "*"+f.e.rt("Record"))
-}
-
-func (f *fnCtx) handle(b *block, h *core.Handle) gexpr {
-	fr := f.e.temp()
-	f.add(b, fr+" := "+f.e.rt("NewFrame")+"(ctx)")
-	f.e.frames[h.ID] = fr
-	for _, hd := range h.Effects {
-		cl := make([]string, len(hd.Clauses))
-		for _, c := range hd.Clauses {
-			if c.Index < 0 || c.Index >= len(cl) || cl[c.Index] != "" {
-				f.e.fail("handle #%d: clause %s of %s has index %d", h.ID, c.Op, hd.Effect, c.Index)
-			}
-			old := f.at(c.Span)
-			extra := 0
-			if hd.Effect == types.TestEffect {
-				extra = 1
-			}
-			cl[c.Index] = f.closureExtra(nil, c.Params, extra, c.Body)
-			f.span = old
-		}
-		f.add(b, fr+".On("+quote(core.EffectKey(hd.Effect))+joinPre(cl)+")")
-	}
-	ret := "nil"
-	if h.Return != nil {
-		ret = f.closure(nil, []*core.Var{h.Return.Param}, h.Return.Body)
-	}
-	return impure(fr+".Handle("+f.closure(nil, nil, h.Body)+", "+ret+")", "")
-}
-
-// ---------------------------------------------------------------------------
-// Self tail calls
-
-func (f *fnCtx) isSelfCall(c *core.Call) bool {
-	d := f.self
-	if d == nil || len(c.Args) != len(d.Params) {
-		return false
-	}
-	return isSelfCallOf(d, c)
-}
-
-func isSelfCallOf(d *core.Def, c *core.Call) bool {
-	switch fn := c.Fn.(type) {
-	case *core.Global:
-		return fn.Name == d.Name && len(d.Dicts) == 0
-	case *core.DictApp:
-		g, ok := fn.Fn.(*core.Global)
-		if !ok || g.Name != d.Name || len(fn.Dicts) != len(d.Dicts) {
-			return false
-		}
-		for i, x := range fn.Dicts {
-			r, ok := x.(*core.DictRef)
-			if !ok || r.Var != d.Dicts[i] {
-				return false
-			}
-		}
+func isControl(x core.Expr) bool {
+	switch x.(type) {
+	case *core.If, *core.Match, *core.Block, *core.Handle:
 		return true
 	}
 	return false
 }
 
-// hasSelfTail reports whether e has a call of d in tail position.
-func (f *fnCtx) hasSelfTail(d *core.Def, e core.Expr) bool {
-	switch e := e.(type) {
-	case *core.Block:
-		return f.hasSelfTail(d, e.Result)
-	case *core.If:
-		return f.hasSelfTail(d, e.Then) || f.hasSelfTail(d, e.Else)
-	case *core.Match:
-		for _, a := range e.Arms {
-			if f.hasSelfTail(d, a.Body) {
-				return true
-			}
-		}
-	case *core.Call:
-		return len(e.Args) == len(d.Params) && isSelfCallOf(d, e)
+func (f *tfn) let(b *block, l *core.Let) {
+	if !f.e.binds(l.Pat) {
+		f.tail(b, l.Value, cont{kind: kDiscard})
+		return
 	}
-	return false
+	p, ok := l.Pat.(*core.PVar)
+	if !ok {
+		f.pat(b, l.Pat, f.atom(b, f.expr(b, l.Value)), true, func(*block) {})
+		return
+	}
+	if f.e.lifted[p.Var] != nil {
+		return
+	}
+	name := f.e.local(p.Var)
+	if lam, ok := l.Value.(*core.Lambda); ok && l.Rec {
+		// The lambda refers to its own name, which Go has in scope only after
+		// a declaration of its own.
+		v := f.view(lam)
+		f.add(b, "var "+name+" "+f.e.gv(v))
+		f.add(b, name+" = "+f.lambda(lam, f.e.norm(v), p.Var))
+		b.add("_ = " + name)
+		return
+	}
+	if isControl(l.Value) {
+		f.add(b, "var "+name+" "+f.e.gv(f.view(l.Value)))
+		f.tail(b, l.Value, cont{kind: kAssign, name: name})
+		return
+	}
+	f.add(b, name+" := "+f.expr(b, l.Value).code)
 }
 
-// ---------------------------------------------------------------------------
-// Variable uses
-
-// countUses records every variable that is referenced, so that bindings
-// of unused variables can be dropped (Go rejects unused locals).
-func (e *emitter) countUses() {
-	m := e.m
-	for _, c := range m.Classes {
-		for _, d := range c.Defaults {
-			e.usesIn(d.Body)
-		}
+func (f *tfn) expr(b *block, x core.Expr) gexpr {
+	if x == nil {
+		f.e.fail("missing expression")
 	}
-	for _, in := range m.Instances {
-		for _, mi := range in.Methods {
-			e.usesIn(mi.Body)
-		}
-	}
-	for _, d := range m.Defs {
-		e.usesIn(d.Body)
-	}
-}
-
-func (e *emitter) usesIn(x core.Expr) {
+	defer func(old diag.Span) { f.span = old }(f.at(core.SpanOf(x)))
 	switch x := x.(type) {
-	case nil:
+	case *core.Lit:
+		return pure(f.lit(x))
 	case *core.Local:
-		e.used[x.Var] = true
+		return pure(f.e.local(x.Var))
+	case *core.Global:
+		if x.Arity < 0 {
+			return f.constant(x, nil)
+		}
+		return f.exprAs(b, x, f.view(x))
 	case *core.DictApp:
-		e.usesIn(x.Fn)
+		if g, ok := x.Fn.(*core.Global); ok && g.Arity < 0 {
+			return f.constant(g, x.Dicts)
+		}
+		return f.exprAs(b, x, f.view(x))
+	case *core.Method:
+		return f.exprAs(b, x, f.view(x))
 	case *core.Call:
-		e.usesIn(x.Fn)
-		e.usesAll(x.Args)
+		return f.call(b, x)
 	case *core.Perform:
-		e.usesAll(x.Args)
+		return f.perform(b, x)
 	case *core.GoCall:
-		e.usesIn(x.Recv)
-		e.usesAll(x.Args)
+		return f.goCall(b, x)
 	case *core.GoRead:
-		e.usesIn(x.Recv)
+		return f.goRead(b, x)
 	case *core.Construct:
-		e.usesAll(x.Args)
+		return f.construct(b, x)
 	case *core.Lambda:
-		e.usesIn(x.Body)
+		return pure(f.lambda(x, f.e.norm(f.view(x)), nil))
 	case *core.Block:
-		for _, s := range x.Stmts {
-			switch s := s.(type) {
-			case *core.Let:
-				e.usesIn(s.Value)
-			case *core.Do:
-				e.usesIn(s.X)
-			}
-		}
-		e.usesIn(x.Result)
-	case *core.If:
-		e.usesIn(x.Cond)
-		e.usesIn(x.Then)
-		e.usesIn(x.Else)
-	case *core.Match:
-		e.usesIn(x.Scrutinee)
-		for _, a := range x.Arms {
-			e.usesIn(a.Body)
-		}
+		f.stmts(b, x.Stmts)
+		return f.expr(b, x.Result)
+	case *core.If, *core.Match, *core.Handle:
+		t := f.e.temp()
+		f.add(b, "var "+t+" "+f.e.gv(f.view(x)))
+		f.tail(b, x, cont{kind: kAssign, name: t})
+		return pure(t)
 	case *core.BoolOp:
-		e.usesIn(x.X)
-		e.usesIn(x.Y)
+		return f.boolOp(b, x)
 	case *core.Tuple:
-		e.usesAll(x.Elems)
+		return f.aggregate(b, x, x.Elems, nil)
 	case *core.Array:
-		e.usesAll(x.Elems)
+		el := f.e.norm(f.view(x)).args[0]
+		vs := f.sequence(b, len(x.Elems), func(b *block, i int) gexpr { return f.exprAs(b, x.Elems[i], el) })
+		return gexpr{code: f.e.gv(f.view(x)) + "{" + strings.Join(codes(vs), ", ") + "}", pure: allPure(vs)}
 	case *core.Record:
-		for _, fl := range x.Fields {
-			e.usesIn(fl.Value)
+		es, labels := make([]core.Expr, len(x.Fields)), make([]string, len(x.Fields))
+		for i, fl := range x.Fields {
+			es[i], labels[i] = fl.Value, fieldName(fl.Label)+": "
 		}
+		return f.aggregate(b, x, es, labels)
 	case *core.Select:
-		e.usesIn(x.Record)
+		r := f.expr(b, x.Record)
+		name, from := f.fieldOf(x.Record, x.Data, x.Label)
+		return gexpr{code: f.e.conv(paren(r.code)+"."+name, from, f.view(x)), pure: r.pure}
 	case *core.Update:
-		e.usesIn(x.Record)
-		for _, fl := range x.Fields {
-			e.usesIn(fl.Value)
-		}
-	case *core.Handle:
-		e.usesIn(x.Body)
-		for _, h := range x.Effects {
-			for _, c := range h.Clauses {
-				e.usesIn(c.Body)
-			}
-		}
-		if x.Return != nil {
-			e.usesIn(x.Return.Body)
-		}
+		return f.update(b, x)
 	case *core.Abort:
-		e.usesIn(x.Value)
+		return f.abort(b, x)
 	}
+	f.e.fail("unknown expression %T", x)
+	return gexpr{}
 }
 
-func (e *emitter) usesAll(xs []core.Expr) {
-	for _, x := range xs {
-		e.usesIn(x)
+func (f *tfn) aggregate(b *block, x core.Expr, es []core.Expr, labels []string) gexpr {
+	vs := f.values(b, es)
+	fs := codes(vs)
+	for i := range labels {
+		fs[i] = labels[i] + fs[i]
 	}
+	return gexpr{code: f.e.gv(f.view(x)) + "{" + strings.Join(fs, ", ") + "}", pure: allPure(vs)}
+}
+
+func (f *tfn) lit(l *core.Lit) string {
+	switch l.Kind {
+	case core.LitInt:
+		return "int64(" + strconv.FormatInt(l.Int, 10) + ")"
+	case core.LitInt32:
+		return "int32(" + strconv.FormatInt(l.Int, 10) + ")"
+	case core.LitFloat:
+		return "float64(" + formatFloat(l.Float) + ")"
+	case core.LitString:
+		return quote(l.Str)
+	case core.LitBool:
+		return strconv.FormatBool(l.Bool)
+	case core.LitUnit:
+		return "struct{}{}"
+	}
+	f.e.fail("unknown literal kind %d", l.Kind)
+	return ""
+}
+
+// closeFunc ends a function literal inside an expression and restores the
+// position of the statement for the code after it.
+func (f *tfn) closeFunc() string { return "\n}" + f.e.directive(f.stmt) }
+
+// param declares parameter v of a nested function whose argument arrives in
+// the form from, and returns its Go name. b is the function's body.
+func (f *tfn) param(b *block, v *core.Var, from view) string {
+	name, own := f.e.local(v), view{v.Type, f.env}
+	if f.e.gv(from) == f.e.gv(own) {
+		return name
+	}
+	t := f.e.temp()
+	if f.e.used[v] {
+		b.add(name + " := " + f.e.conv(t, from, own))
+	}
+	return t
+}
+
+// lambda compiles a function value in the form want. self is its own name
+// when it calls itself.
+func (f *tfn) lambda(x *core.Lambda, want shape, self *core.Var) string {
+	ft, ok := types.Resolve(x.Type).(*types.Func)
+	if !ok || len(ft.Params) != len(x.Params) {
+		f.e.fail("lambda without a function type of its arity")
+	}
+	b := &block{}
+	g := f.sub(f.env, nil)
+	g.eff = g.valueScope(b, ft, want)
+	g.openScope(b)
+	res, to := view{ft.Result, f.env}, view{want.fn.Result, want.env}
+	if f.e.gv(res) != f.e.gv(to) {
+		g.ret = func(code string) string { return "return " + f.e.conv(code, res, to) }
+	}
+	loops := false
+	if self != nil {
+		eachTailCall(x.Body, func(c *core.Call) {
+			if l, ok := c.Fn.(*core.Local); ok && l.Var == self {
+				loops = true
+			}
+		})
+	}
+	body := b
+	if loops {
+		body = &block{}
+		g.loop = &localLoop{v: self}
+	}
+	ps := make([]string, len(x.Params))
+	for i, v := range x.Params {
+		from := view{want.fn.Params[i], want.env}
+		name := ""
+		if loops {
+			// See modeLoop in funs.go. A local function is compiled in its own
+			// form, so the variables need no conversion.
+			name = f.e.temp()
+			g.loop.vars = append(g.loop.vars, name)
+			if f.e.used[v] {
+				body.add(f.e.local(v) + " := " + name)
+			}
+		} else {
+			name = g.param(b, v, from)
+		}
+		ps[i] = name + " " + f.e.gv(from)
+	}
+	g.tail(body, x.Body, cont{kind: kRet})
+	if loops {
+		b.add("for {\n" + body.String() + "\n}")
+	}
+	if needsCtx(want.fn) {
+		ps = append([]string{"ctx *" + f.e.rt("Ctx")}, ps...)
+	}
+	return "func(" + strings.Join(ps, ", ") + ") " + f.e.gv(to) + " {\n" + b.String() + f.closeFunc()
+}
+
+// funcValue compiles a function known by name, of type ft, as a value of
+// the form want.
+func (f *tfn) funcValue(c *callee, ft *types.Func, want shape) string {
+	b := &block{}
+	g := f.sub(f.env, nil)
+	g.eff = g.valueScope(b, ft, want)
+	g.openScope(b)
+	from, to := c.result(), view{want.fn.Result, want.env}
+	same := !needsCtx(want.fn) && f.e.gv(from) == f.e.gv(to)
+	ps := f.e.funcParams(want, "p")
+	args := make([]string, len(want.fn.Params))
+	for i, t := range want.fn.Params {
+		a := view{t, want.env}
+		same = same && f.e.gv(a) == f.e.gv(c.param(i))
+		args[i] = f.e.conv("p"+itoa(i), a, c.param(i))
+	}
+	hidden := g.hidden(c)
+	if same && len(hidden) == 0 {
+		return c.name
+	}
+	call := c.name + "(" + strings.Join(append(hidden, args...), ", ") + ")"
+	g.add(b, "return "+f.e.conv(call, from, to))
+	return "func(" + strings.Join(ps, ", ") + ") " + f.e.gv(to) + " {\n" + b.String() + f.closeFunc()
+}
+
+// constant compiles a reference to a top-level constant.
+func (f *tfn) constant(g *core.Global, dicts []core.Dict) gexpr {
+	s := f.e.sigOf(g.Scheme)
+	env, targs := f.e.instEnv(f.env, s.vars, g.TypeArgs, nil)
+	ds := make([]string, len(dicts))
+	for i, d := range dicts {
+		ds[i] = f.dict(d)
+	}
+	code := f.here(g.Span) + f.e.qual(g.Name.Module) + globalIdent(g.Name) + typeArgList(targs) + "(" + strings.Join(ds, ", ") + ")"
+	return impure(f.e.conv(code, view{s.typ, env}, f.view(g)))
+}
+
+func (f *tfn) call(b *block, c *core.Call) gexpr {
+	t := f.resolve(c.Fn)
+	if t == nil {
+		ft, ok := types.Resolve(core.TypeOf(c.Fn)).(*types.Func)
+		if !ok || len(ft.Params) != len(c.Args) {
+			f.e.fail("call of a value that is not a function of %d parameters", len(c.Args))
+		}
+		vs := f.values(b, append([]core.Expr{c.Fn}, c.Args...))
+		as := codes(vs[1:])
+		if needsCtx(ft) {
+			as = append([]string{f.ctxFor(ft.Effects)}, as...)
+		}
+		return impure(f.here(c.Span) + paren(vs[0].code) + "(" + strings.Join(as, ", ") + ")")
+	}
+	if len(t.first) > 0 {
+		t.first = []string{f.e.spanCode(c.Span)}
+	}
+	args := codes(f.calleeArgs(b, t, c.Args))
+	code := f.here(c.Span) + f.invoke(t, args)
+	if runTimeLiteral(c) {
+		// The literal's type is known only at run time, so a range failure
+		// there reports the literal's location.
+		g := f.e.gv(t.result())
+		code = f.e.rt("Literal") + "(" + f.e.spanCode(c.Span) + ", func() " + g + " { return " + code + " })"
+	}
+	return impure(f.e.conv(code, t.result(), f.view(c)))
+}
+
+// runTimeLiteral recognises Num.fromInt applied to an integer literal that
+// does not fit in every integer type, of which the narrowest is Int32.
+func runTimeLiteral(c *core.Call) bool {
+	m, ok := c.Fn.(*core.Method)
+	if !ok || m.Class != types.NumClass || m.Name != types.FromInt.Method || len(c.Args) != 1 {
+		return false
+	}
+	l, ok := c.Args[0].(*core.Lit)
+	return ok && l.Kind == core.LitInt && l.Int != int64(int32(l.Int))
+}
+
+// construct builds a value of a declared type.
+func (f *tfn) construct(b *block, c *core.Construct) gexpr {
+	e := f.e
+	d, l := e.dataOf(c.Data), e.layoutOf(c.Data)
+	if c.Tag >= len(d.Ctors) {
+		e.fail("%s has no variant %d", c.Data, c.Tag)
+	}
+	ptr := e.gv(f.view(c))
+	name := strings.TrimPrefix(ptr, "*")
+	switch {
+	case l.kind == layoutEnum:
+		return pure(name + "(" + itoa(c.Tag) + ")")
+	case l.kind == layoutPtr && len(c.Args) == 0:
+		if l.nilCtor == c.Tag {
+			return pure("(" + ptr + ")(nil)")
+		}
+		if !l.generic {
+			return pure(e.qual(c.Data.Module) + core.CtorIdent(c.Ctor))
+		}
+		return pure("&" + name + "{Tag: " + itoa(c.Tag) + "}")
+	}
+	env, _ := e.instEnv(f.env, d.Params, c.TypeArgs, l.erased)
+	vs := f.args(b, c.Args, d.Ctors[c.Tag].Fields, env)
+	var fs []string
+	if l.tagged {
+		fs = append(fs, "Tag: "+itoa(c.Tag))
+	}
+	for i, v := range vs {
+		fs = append(fs, ctorField(d, c.Tag, i)+": "+v.code)
+	}
+	code := name + "{" + strings.Join(fs, ", ") + "}"
+	if l.kind == layoutPtr {
+		code = "&" + code
+	}
+	return gexpr{code: code, pure: allPure(vs)}
+}
+
+func (f *tfn) boolOp(b *block, o *core.BoolOp) gexpr {
+	x := f.expr(b, o.X)
+	if o.Op == core.Not {
+		return gexpr{code: "!" + paren(x.code), pure: x.pure}
+	}
+	op := " && "
+	if o.Op == core.Or {
+		op = " || "
+	}
+	yb := &block{}
+	y := f.expr(yb, o.Y)
+	if len(yb.stmts) == 0 {
+		return gexpr{code: paren(x.code) + op + paren(y.code), pure: x.pure && y.pure}
+	}
+	t := f.e.temp()
+	f.add(b, t+" := "+x.code)
+	test := t
+	if o.Op == core.Or {
+		test = "!" + t
+	}
+	yb.add(t + " = " + y.code)
+	f.add(b, "if "+test+" {\n"+yb.String()+"\n}")
+	return pure(t)
+}
+
+// fieldOf returns the Go field of a named field of the value of x, and the
+// form it is held in. data is the declared type, zero for an anonymous
+// record.
+func (f *tfn) fieldOf(x core.Expr, data types.QName, label string) (string, view) {
+	if data == (types.QName{}) {
+		r := f.e.norm(f.view(x))
+		for i, l := range r.labels {
+			if l == label {
+				return r.field(i), r.args[i]
+			}
+		}
+		f.e.fail("no field %s in %s", label, types.TypeString(core.TypeOf(x)))
+	}
+	d := f.e.dataOf(data)
+	c := d.Single()
+	if c == nil || c.FieldIndex(label) < 0 {
+		f.e.fail("no field %s in %s", label, data)
+	}
+	_, args := types.Spine(core.TypeOf(x))
+	env, _ := f.e.instEnv(f.env, d.Params, args, f.e.layoutOf(data).erased)
+	i := c.FieldIndex(label)
+	return ctorField(d, c.Tag, i), view{c.Fields[i], env}
+}
+
+func (f *tfn) update(b *block, u *core.Update) gexpr {
+	fields := make([]string, len(u.Fields))
+	forms := make([]view, len(u.Fields))
+	for i, fl := range u.Fields {
+		fields[i], forms[i] = f.fieldOf(u.Record, u.Data, fl.Label)
+	}
+	vs := f.sequence(b, len(u.Fields)+1, func(b *block, i int) gexpr {
+		if i == 0 {
+			return f.expr(b, u.Record)
+		}
+		return f.exprAs(b, u.Fields[i-1].Value, forms[i-1])
+	})
+	pointer := u.Data != (types.QName{}) && f.e.layoutOf(u.Data).kind == layoutPtr
+	t := f.e.temp()
+	if pointer {
+		f.add(b, t+" := *"+paren(vs[0].code))
+	} else {
+		f.add(b, t+" := "+vs[0].code)
+	}
+	var l []string
+	for i := range fields {
+		l = append(l, t+"."+fields[i])
+	}
+	f.add(b, strings.Join(l, ", ")+" = "+strings.Join(codes(vs[1:]), ", "))
+	if pointer {
+		return pure("&" + t)
+	}
+	return pure(t)
 }

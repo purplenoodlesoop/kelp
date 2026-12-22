@@ -1,48 +1,78 @@
 Polymorphic constants, local annotations with the declaration's type
 variables, method requirements, effectful callbacks through class
-methods, explicitly pure parameters, and the interface. [interface]
+methods, pure parameters, requirement aliases, opaque and private types,
+external names, and the interface. [interface]
 -- Main.kelp --
-export effect Log {
-  log(String line) -> Unit
+effect Log {
+  log(String line)
 }
 
-export Array<a> empty = []
+Array<a> empty = []
 
-export class Container<f> {
-  size(f<a> items) -> Int,
-  { Show<a> } describeAll(f<a> items) -> String
+class Container<f> {
+  Int size(f<a> items),
+  String describeAll[Show<a>](f<a> items)
 }
 
 instance Container<Array> {
   size(items) { arrayLength(items) },
-  describeAll(items) { show(items) }
+  describeAll(items) { Show.show(items) }
 }
 
-export firstOr(Array<a> xs, a fallback) -> a {
+a firstOr(Array<a> xs, a fallback) {
   Array<a> ys = xs
   if arrayLength(ys) == 0 { fallback } else { arrayGet(ys, 0) }
 }
 
-export { Log } logEach(Option<String> o) -> Option<Unit> {
-  map(o, (s) -> log(s))
+Option<()> logEach[Log](Option<String> o) {
+  Functor.map(o, (s) -> Log.log(s))
 }
 
-export applyPure(Int x, {} (Int) -> Int fn) -> Int {
-  fn(x)
+Int applyPure(Int x, Int fn(Int) change) {
+  change(x)
 }
 
-export { Log } usesPure() -> Int {
-  log("outside")
+Int usesPure[Log]() {
+  Log.log("outside")
   applyPure(1, (x) -> x + 1)
 }
 
-export describeBoth() -> String {
-  describeAll([1, 2]) ++ show(size([True]))
+String describeBoth() {
+  Container.describeAll([1, 2]) ++ Show.show(Container.size([True]))
 }
 
-export type Pair<a> = (a, a)
+type Pair<a> = (a, a)
 
-export swapPair(Pair<a> p) -> Pair<a> {
+Pair<a> swapPair(Pair<a> p) {
   (x, y) = p
   (y, x)
+}
+
+type App<e> = [Log, Fail<e>]
+
+// Log is named twice and counts once.
+Int inApp[App<String>, Log, State<Int>](Int n) {
+  Log.log("x")
+  if n == 0 { fail("zero") } else { n }
+}
+
+type User(String id as "user_id", String name)
+
+type _Key(String text, _Seal seal)
+
+type _Seal = Wax | Lead
+
+opaque type Token(_Key)
+
+opaque type Session = Open(String) | Closed
+
+type _Unseen(Int)
+
+Token issue(String text) {
+  Token(_Key(text, seal = Wax))
+}
+
+String read(Token token) {
+  Token(_Key(text, ...)) = token
+  text
 }

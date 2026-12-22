@@ -1,0 +1,10 @@
+/// 8-bit unsigned integers, also written `Byte`.
+
+/// `None` when the value does not fit.
+Option<UInt8> fromInt(Int value)
+
+/// Division toward zero, `None` when the divisor is zero.
+Option<UInt8> divide(UInt8 left, UInt8 right)
+
+/// What `%` gives, `None` when the divisor is zero.
+Option<UInt8> remainder(UInt8 left, UInt8 right)

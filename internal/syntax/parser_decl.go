@@ -1,6 +1,8 @@
 package syntax
 
 import (
+	"strings"
+
 	"kelp/internal/diag"
 )
 
@@ -46,13 +48,13 @@ func (p *parser) syncDecl() {
 			if depth <= 0 {
 				return
 			}
-			if n := p.toks[p.pos]; n.Span.Start.Col == 1 && (n.Kind == LowerIdent || n.Kind == UpperIdent || p.atDeclStart()) {
+			if n := p.toks[p.pos]; n.Span.Start.Col == 1 && (n.Kind == LowerIdent || n.Kind == UpperIdent || n.Kind == KwFn || p.atDeclStart()) {
 				return
 			}
 			continue
-		case LParen, LBracket, LBrace:
+		case LParen, LBracket, LBrace, StrHead:
 			depth++
-		case RParen, RBracket, RBrace:
+		case RParen, RBracket, RBrace, StrTail:
 			depth--
 		}
 		if p.pos > 0 && p.atDeclStart() && p.toks[p.pos-1].Kind == Newline {
@@ -70,47 +72,78 @@ func (p *parser) skipLine() {
 	p.syncTo(Newline)
 }
 
-func (p *parser) parseDecl() Decl {
-	start := p.cur().Span.Start
-	export := false
-	var exportTok Token
-	if p.kind() == KwExport {
-		exportTok = p.advance()
-		export = true
-	}
-	var reqs *Requirements
-	if p.kind() == LBrace {
-		if p.requirementsAt(p.pos) {
-			reqs = p.parseRequirements()
-		} else if j := p.closeOf[p.pos]; j > 0 && (p.toks[j+1].Kind == KwType || p.toks[j+1].Kind == KwEffect) {
-			reqs = p.parseRequirements() // reported below
+// findUnit records whether the module has its own name "Unit"; if not, a
+// type "Unit" is the old spelling of "()".
+func (p *parser) findUnit(imports []Import) {
+	for i := range imports {
+		for _, n := range imports[i].Names {
+			p.hasUnit = p.hasUnit || n.Text == "Unit"
 		}
 	}
+	for i, t := range p.toks {
+		if t.Kind == UpperIdent && t.Text == "Unit" && i > 0 {
+			switch p.toks[i-1].Kind {
+			case KwType, KwEffect, KwClass:
+				p.hasUnit = true
+			}
+		}
+	}
+}
+
+// isOldUnit reports whether the token at index i is the old type "Unit".
+func (p *parser) isOldUnit(i int) bool {
+	t := p.toks[p.at(i)]
+	k := p.kindAt(p.at(i) + 1)
+	return t.Kind == UpperIdent && t.Text == "Unit" && !p.hasUnit && k != Dot && k != Lt
+}
+
+func (p *parser) parseDecl() Decl {
+	doc := p.takeDoc()
+	if t := p.cur(); t.Kind == KwExport {
+		if p.peek(1).Kind == KwImport {
+			p.errorf(CodeImportAfterDecl, t.Span, "imports must come before every declaration")
+			p.toLineEnd()
+			return nil
+		}
+		p.advance()
+		p.report(diag.Errorf(CodeOldSyntax, t.Span, "declarations are visible without \"export\"; a name that begins with _ is private to its module").
+			WithFix("remove \"export\"", diag.TextEdit{Span: p.textRange(t.Span.Start, p.cur().Span.Start)}))
+	}
+	start := p.cur().Span.Start
+	var old *Requirements // requirements in braces, before the declaration
+	if p.kind() == LBrace && p.oldReqsAt(p.pos) {
+		old = p.requirementList(RBrace)
+	}
 	noReqs := func(what string) {
-		if reqs != nil {
-			p.errorf(CodeUnexpectedToken, reqs.Range, "%s has no requirements; requirements go before a function, class or instance", what)
+		if old != nil {
+			p.errorf(CodeOldSyntax, old.Range, "%s has no requirements; they belong to functions, classes and instances", what)
 		}
 	}
 	switch t := p.cur(); t.Kind {
+	case KwOpaque:
+		noReqs("a type declaration")
+		p.advance()
+		if p.kind() != KwType {
+			p.errExpected("\"type\" after \"opaque\"")
+			return nil
+		}
+		return p.parseTypeDecl(start, doc, &t)
 	case KwType:
 		noReqs("a type declaration")
-		return p.parseTypeDecl(start, export)
+		return p.parseTypeDecl(start, doc, nil)
 	case KwEffect:
 		noReqs("an effect declaration")
-		return p.parseEffect(start, export)
+		return p.parseEffect(start, doc)
 	case KwClass:
-		return p.parseClass(start, export, reqs)
+		return p.parseClass(start, doc, old)
 	case KwInstance:
-		if export {
-			p.report(diag.Errorf(CodeExportInstance, exportTok.Span, "instances are always exported; remove \"export\"").
-				WithFix("remove \"export\"", diag.TextEdit{Span: diag.Span{File: p.file, Start: exportTok.Span.Start, End: p.toks[p.indexAfter(exportTok)].Span.Start}}))
-		}
-		return p.parseInstance(start, reqs)
+		return p.parseInstance(start, doc, old)
 	case KwImport:
 		p.errorf(CodeImportAfterDecl, t.Span, "imports must come before every declaration")
-		for p.kind() != Newline && p.kind() != EOF {
-			p.advance()
-		}
+		p.toLineEnd()
+		return nil
+	case Underscore:
+		p.errorf(CodeBadName, t.Span, "\"_\" is not a name; a top-level declaration needs one")
 		return nil
 	case LowerIdent:
 		next := p.peek(1)
@@ -119,21 +152,21 @@ func (p *parser) parseDecl() Decl {
 			// "name: Type", an old signature; the lexer reported the colon.
 			p.skipLine()
 			return nil
-		case next.Kind == LParen:
-			return p.parseFunc(start, export, reqs, ctxTop)
+		case next.Kind == LParen || next.Kind == LBracket:
+			return p.parseFunc(start, doc, nil, old, ctxTop)
 		case t.Text == "data" && next.Kind == UpperIdent:
 			p.report(diag.Errorf(CodeOldSyntax, t.Span, "Kelp declares types with \"type\", not \"data\"").
 				WithFix("replace with type", diag.TextEdit{Span: t.Span, NewText: "type"}))
-			return p.parseTypeDecl(start, export)
+			return p.parseTypeDecl(start, doc, nil)
 		case t.Text == "test" && next.Kind == String:
-			p.errorf(CodeOldSyntax, t.Span, "a test is a function that requires Test: { Test } testName() -> Unit { ... }")
+			p.errorf(CodeOldSyntax, t.Span, "a test is a function that requires Test: testName[Test]() { ... }")
 			p.skipLine()
 			return nil
 		case next.Kind == Assign:
 			p.errorf(CodeOldSyntax, t.Span, "a constant states its type first: Type %s = ...", t.Text)
 			p.advance()
 			p.advance()
-			d := &ConstDecl{Export: export, Type: &BadType{Loc{p.emptyPrev()}}, Name: &Name{Loc: Loc{t.Span}, Text: t.Text}}
+			d := &ConstDecl{Doc: doc, Type: &BadType{Loc{t.Span}}, Name: &Name{Loc: Loc{t.Span}, Text: t.Text}}
 			d.Value = p.parseExpr()
 			d.Range = p.spanFrom(start)
 			return d
@@ -143,19 +176,119 @@ func (p *parser) parseDecl() Decl {
 		p.errExpected("a declaration")
 		return nil
 	}
-	noReqs("a constant")
-	return p.parseConst(start, export)
+	return p.parseTyped(start, doc, old)
 }
 
-// indexAfter returns the index of the token after t (which must be a
-// token of p.toks, found by its offset).
-func (p *parser) indexAfter(t Token) int {
-	for i := p.pos; i > 0; i-- {
-		if p.toks[i-1].Span.Start.Offset == t.Span.Start.Offset {
-			return i
+// oldReqsAt reports whether the "{" at token index i holds requirements
+// written before a declaration's name, as in an earlier syntax: its "}" is
+// followed by a declaration keyword or by a lower-case name and "(".
+func (p *parser) oldReqsAt(i int) bool {
+	j := p.closeOf[i]
+	if j < 0 {
+		return false
+	}
+	switch p.kindAt(j + 1) {
+	case KwClass, KwInstance, KwType, KwEffect, KwOpaque:
+		return true
+	case LowerIdent:
+		return p.kindAt(p.at(j+1)+1) == LParen
+	}
+	return false
+}
+
+// moveReqs reports requirements in braces before a name, with a fix that
+// moves them into brackets at the position at, unless there are already
+// some.
+func (p *parser) moveReqs(old, now *Requirements, next, at diag.Pos) {
+	if old == nil {
+		return
+	}
+	d := diag.Errorf(CodeOldSyntax, old.Range, "requirements are written in brackets, after the name and before the parameters: name[Users, Show<a>](...)")
+	if now == nil {
+		edits := []diag.TextEdit{{Span: p.textRange(old.Range.Start, next)}}
+		if in := strings.TrimSpace(strings.Trim(p.textOf(old.Range), "{}")); in != "" {
+			edits = append(edits, p.insert(at, "["+strings.TrimSpace(strings.TrimSuffix(in, ","))+"]"))
+		}
+		d = d.WithFix("move the requirements", edits...)
+	}
+	p.report(d)
+}
+
+func (p *parser) toLineEnd() {
+	for p.kind() != Newline && p.kind() != EOF {
+		p.advance()
+	}
+}
+
+// parseTyped parses a declaration that begins with a type: a function with
+// a result type or a constant.
+func (p *parser) parseTyped(start diag.Pos, doc string, old *Requirements) Decl {
+	typ := p.parseResult()
+	if p.kind() == LBrace && old == nil && p.oldReqsAt(p.pos) {
+		old = p.requirementList(RBrace)
+	}
+	t := p.cur()
+	if t.Kind == LowerIdent {
+		if k := p.peek(1).Kind; k == LParen || k == LBracket {
+			return p.parseFunc(start, doc, typ, old, ctxTop)
 		}
 	}
-	return p.pos
+	d := &ConstDecl{Doc: doc, Type: typ}
+	if t.Kind != LowerIdent {
+		p.nameExpected("the name of the function or constant after its type")
+		d.Name = &Name{Loc: Loc{p.emptyPrev()}}
+		d.Range = p.spanFrom(start)
+		return d
+	}
+	p.advance()
+	d.Name = &Name{Loc: Loc{t.Span}, Text: t.Text}
+	if p.got(Assign) {
+		d.Value = p.parseExpr()
+	}
+	d.Range = p.spanFrom(start)
+	return d
+}
+
+// parseResult parses the type before a declared name. "()" and the old
+// "Unit" before a function are an error with a fix, since a function that
+// returns nothing has no result type; the result is then nil.
+func (p *parser) parseResult() Type {
+	i := p.at(p.pos)
+	j := i + 1
+	unit := p.isOldUnit(i)
+	if p.toks[i].Kind == LParen && p.closeOf[i] == p.at(i+1) {
+		unit = true
+		j = p.closeOf[i] + 1
+	}
+	if unit && p.kindAt(j) == LowerIdent {
+		if k := p.kindAt(p.at(j) + 1); k == LParen || k == LBracket {
+			start := p.cur().Span.Start
+			end := p.toks[j-1].Span.End
+			for p.pos < j {
+				p.advance()
+			}
+			p.report(diag.Errorf(CodeUnitResult, p.textRange(start, end), "a function that returns nothing has no result type").
+				WithFix("remove it", diag.TextEdit{Span: p.textRange(start, p.cur().Span.Start)}))
+			return nil
+		}
+	}
+	return p.parseType()
+}
+
+// nameExpected reports a missing lower-case name, with advice when a
+// keyword or "_" stands in its place.
+func (p *parser) nameExpected(what string) {
+	switch t := p.cur(); {
+	case t.Kind >= KwImport && t.Kind <= KwAbort && t.Span.Start.Line == p.prevEnd.Line:
+		p.report(diag.Errorf(CodeUnexpectedToken, t.Span, "%q is a keyword and cannot be a name", t.Text).
+			WithNote("a field may state an external name instead: String kind as \"type\""))
+		p.advance()
+	case t.Kind == Underscore:
+		p.errorf(CodeBadName, t.Span, "\"_\" is not a name")
+		p.advance()
+	default:
+		p.errExpected(what)
+	}
 }
 
 // colonAfterCurrent reports whether a ":" was lexed right after the
@@ -169,25 +302,6 @@ func (p *parser) colonAfterCurrent() bool {
 		}
 	}
 	return false
-}
-
-func (p *parser) parseConst(start diag.Pos, export bool) Decl {
-	d := &ConstDecl{Export: export}
-	d.Type = p.parseType()
-	t := p.cur()
-	if t.Kind != LowerIdent {
-		p.errExpected("the constant's name after its type")
-		d.Name = &Name{Loc: Loc{p.emptyPrev()}}
-		d.Range = p.spanFrom(start)
-		return d
-	}
-	p.advance()
-	d.Name = &Name{Loc: Loc{t.Span}, Text: t.Text}
-	if p.got(Assign) {
-		d.Value = p.parseExpr()
-	}
-	d.Range = p.spanFrom(start)
-	return d
 }
 
 // declName parses an upper-case declared name, rejecting True and False.
@@ -239,15 +353,34 @@ func (p *parser) expectGt(open Token) {
 	p.expectClose(Gt, open)
 }
 
-// parseRequirements parses "{ Users, Show<a>, e }".
+// parseRequirements parses optional requirements "[Users, Show<a>, r]"; nil
+// when there is no "[" and, after reporting it, for an empty "[]".
 func (p *parser) parseRequirements() *Requirements {
+	if p.kind() != LBracket {
+		return nil
+	}
+	nd := len(p.diags)
+	r := p.requirementList(RBracket)
+	if len(r.Items) == 0 {
+		if len(p.diags) == nd {
+			p.report(diag.Errorf(CodeEmptyRequirements, r.Range, "an empty list of requirements is not written; leave the brackets out").
+				WithFix("remove the brackets", diag.TextEdit{Span: r.Range}))
+		}
+		return nil
+	}
+	return r
+}
+
+// requirementList parses a list of requirements in brackets, or in the
+// braces of an earlier syntax.
+func (p *parser) requirementList(closer Kind) *Requirements {
 	open := p.advance()
 	r := &Requirements{Items: []Type{}}
 	p.withSkip(true, func() {
-		p.commaList(RBrace, func(k Kind) bool { return k == UpperIdent || k == LowerIdent }, func() {
+		p.commaList(closer, func(k Kind) bool { return k == UpperIdent || k == LowerIdent }, func() {
 			r.Items = append(r.Items, p.requirement())
 		})
-		p.expectClose(RBrace, open)
+		p.expectClose(closer, open)
 	})
 	r.Range = p.spanFrom(open.Span.Start)
 	return r
@@ -264,7 +397,16 @@ func (p *parser) requirement() Type {
 		}
 		return &TypeVar{Loc: Loc{p.spanFrom(start)}, Name: t.Text}
 	}
-	tn := &TypeName{Name: p.qualName(UpperIdent)}
+	return p.typeName()
+}
+
+// typeName parses "Name", "Q.Name" and their type arguments.
+func (p *parser) typeName() *TypeName {
+	start := p.cur().Span.Start
+	tn := &TypeName{Name: p.qualName()}
+	if !tn.Name.IsUpper() {
+		p.errorf(CodeUnexpectedToken, tn.Name.NameSpan, "expected an upper-case name after %q, found %q", tn.Name.Qualifier+".", tn.Name.Name)
+	}
 	if p.kind() == Lt {
 		tn.Args = p.typeArgs()
 	}
@@ -272,109 +414,305 @@ func (p *parser) requirement() Type {
 	return tn
 }
 
-func (p *parser) parseTypeDecl(start diag.Pos, export bool) Decl {
+// parseTypeDecl parses a type declaration from "type" on; opaque is the
+// "opaque" token before it, if any.
+func (p *parser) parseTypeDecl(start diag.Pos, doc string, opaque *Token) Decl {
 	p.advance() // type (or data)
-	d := &TypeDecl{Export: export}
+	d := &TypeDecl{Doc: doc, Opaque: opaque != nil}
 	d.Name = p.declName()
 	d.Params = p.typeParams()
+	headEnd := p.prevEnd
+	single := func() {
+		d.Kind = TypeProduct
+		d.Variants = []*Variant{{Name: d.Name}}
+	}
 	switch open := p.cur(); open.Kind {
+	case LParen:
+		single()
+		v := d.Variants[0]
+		v.Fields = p.variantFields(d.Name)
+		v.Range = p.spanFrom(d.Name.Range.Start)
 	case Assign:
 		p.advance()
-		d.Kind = TypeAlias
-		d.Alias = p.parseType()
-	case LBrace:
-		p.advance()
-		var first *bool // true: variants
-		p.withSkip(true, func() {
-			p.commaList(RBrace, canStartType, func() {
-				t := p.cur()
-				isVariant := false
-				if t.Kind == UpperIdent {
-					switch p.peek(1).Kind {
-					case LParen, Comma, RBrace:
-						isVariant = true
-					}
+		switch {
+		case p.kind() == LBracket:
+			d.Kind = TypeRequirements
+			d.Reqs = p.parseRequirements()
+			if d.Reqs == nil {
+				if n := len(p.diags); n > 0 && p.diags[n-1].Code == CodeEmptyRequirements {
+					p.diags[n-1].Fix = nil // nothing would be left after "="
 				}
-				if first == nil {
-					first = &isVariant
-					if isVariant {
-						d.Kind = TypeVariants
-						d.Variants = []*Variant{}
-					} else {
-						d.Fields = []*FieldType{}
-					}
-				}
-				if isVariant {
-					v := p.parseVariant()
-					if !*first {
-						p.errorf(CodeMixedTypeBody, v.Range, "a type body holds either record fields (Type name) or variants (Name, Name(T)), not both")
-						return
-					}
-					d.Variants = append(d.Variants, v)
-					return
-				}
-				f := p.fieldType()
-				if *first {
-					p.errorf(CodeMixedTypeBody, f.Range, "a type body holds either record fields (Type name) or variants (Name, Name(T)), not both")
-					return
-				}
-				d.Fields = append(d.Fields, f)
-			})
-			p.expectClose(RBrace, open)
-		})
-		if first == nil {
-			d.Kind = TypeRecord
-			d.Fields = []*FieldType{}
-		}
-		if t := p.cur(); t.Kind == LowerIdent && t.Text == "deriving" {
-			p.advance()
-			if lp := p.cur(); lp.Kind == LParen && p.closeOf[p.pos] > 0 {
-				p.pos = p.closeOf[p.pos]
-				p.advance()
+				d.Reqs = &Requirements{Loc: Loc{p.emptyPrev()}, Items: []Type{}}
 			}
-			p.errorf(CodeOldSyntax, p.spanFrom(t.Span.Start), "Kelp has no deriving clause; write the instances")
+		case p.variantsAhead():
+			p.parseVariants(d, headEnd)
+		default:
+			d.Kind = TypeAlias
+			d.Alias = p.parseType()
+			if t := p.cur(); t.Kind == Bar {
+				p.errorf(CodeUnexpectedToken, d.Alias.Span(), "a variant is a name with its fields in parentheses, Name or Name(Type field)")
+				d.Variants = []*Variant{}
+				d.Kind, d.Alias = TypeVariants, nil
+				p.advance()
+				p.moreVariants(d)
+			}
 		}
+		if opaque != nil && (d.Kind == TypeAlias || d.Kind == TypeRequirements) {
+			p.report(diag.Errorf(CodeOpaqueAlias, opaque.Span, "an alias cannot be opaque, since it is another name for the same type").
+				WithNote("declare a type of its own: opaque type %s(...)", d.Name.Text))
+			d.Opaque = false
+		}
+	case LBrace:
+		p.oldTypeBody(d, headEnd)
 	default:
-		p.errExpected("\"=\" (an alias) or \"{\" (fields or variants)")
-		d.Kind = TypeAlias
-		d.Alias = &BadType{Loc{p.emptyPrev()}}
+		single()
+		d.Variants[0].Range = d.Name.Range
+	}
+	if t := p.cur(); t.Kind == LowerIdent && t.Text == "deriving" {
+		p.advance()
+		if lp := p.cur(); lp.Kind == LParen && p.closeOf[p.pos] > 0 {
+			p.pos = p.closeOf[p.pos]
+			p.advance()
+		}
+		p.errorf(CodeOldSyntax, p.spanFrom(t.Span.Start), "Kelp has no deriving clause; instances are derived automatically")
 	}
 	d.Range = p.spanFrom(start)
 	return d
 }
 
-func (p *parser) parseVariant() *Variant {
-	start := p.cur().Span.Start
-	v := &Variant{Name: p.declName()}
-	if open := p.cur(); open.Kind == LParen {
-		p.advance()
-		v.Fields = []*Param{}
-		p.commaList(RParen, canStartType, func() { v.Fields = append(v.Fields, p.parseParam()) })
-		p.expectClose(RParen, open)
+// variantsAhead reports whether the right side of "type T =" lists
+// variants: it begins with "|", or with a name that is followed by "(" or
+// "|". Anything else is an alias.
+func (p *parser) variantsAhead() bool {
+	if p.kind() == Bar {
+		return true
 	}
-	v.Range = p.spanFrom(start)
-	return v
+	k := p.peek(1).Kind
+	return p.kind() == UpperIdent && (k == LParen || k == Bar)
 }
 
-// fieldType parses "Type name" (a record field). The old "name: Type"
-// shape is recovered silently, since the lexer reported the colon.
-func (p *parser) fieldType() *FieldType {
-	start := p.cur().Span.Start
-	f := &FieldType{}
+// parseVariants parses "A | B(T)" after "=". headEnd is the end of the
+// declaration's name and type parameters.
+func (p *parser) parseVariants(d *TypeDecl, headEnd diag.Pos) {
+	d.Kind = TypeVariants
+	d.Variants = []*Variant{}
+	p.moreVariants(d)
+	if len(d.Variants) != 1 {
+		return
+	}
+	v := d.Variants[0]
+	del := v.Name.Range.End
+	p.report(diag.Errorf(CodeSingleVariant, v.Range, "a type with one variant has no \"=\": type %s%s", d.Name.Text, strings.TrimPrefix(p.textOf(v.Range), v.Name.Text)).
+		WithFix("declare the type directly", diag.TextEdit{Span: p.textRange(headEnd, del)}))
+	d.Kind = TypeProduct
+}
+
+// moreVariants parses variants separated by "|", the first of which may
+// have one before it.
+func (p *parser) moreVariants(d *TypeDecl) {
+	for {
+		doc := p.takeDoc()
+		var bar diag.Span
+		if t := p.cur(); t.Kind == Bar {
+			p.advance()
+			bar = t.Span
+		}
+		if p.kind() != UpperIdent {
+			p.errExpected("a variant: Name or Name(Type field)")
+			return
+		}
+		v := &Variant{Doc: doc, Bar: bar, Name: p.declName()}
+		if p.kind() == LParen {
+			v.Fields = p.variantFields(v.Name)
+		}
+		v.Range = p.spanFrom(v.Name.Range.Start)
+		d.Variants = append(d.Variants, v)
+		if n := p.cur(); n.Kind == UpperIdent && n.Span.Start.Line == p.prevEnd.Line {
+			p.report(diag.Errorf(CodeUnexpectedToken, n.Span, "expected \"|\" between variants, found %s", describe(n)).
+				WithFix("insert |", p.insert(n.Span.Start, "| ")))
+			continue
+		}
+		if p.kind() != Bar {
+			return
+		}
+	}
+}
+
+// variantFields parses the parenthesized fields of the variant or type
+// called name; nil, after reporting them, for empty parentheses.
+func (p *parser) variantFields(name *Name) []*FieldType {
+	open := p.cur()
+	nd := len(p.diags)
+	fields := p.fieldList(RParen, true)
+	span := p.spanFrom(open.Span.Start)
+	if len(fields) == 0 {
+		if len(p.diags) == nd {
+			p.report(diag.Errorf(CodeEmptyParens, span, "without fields it is written without parentheses: %s", name.Text).
+				WithFix("remove the parentheses", diag.TextEdit{Span: span}))
+		}
+		return nil
+	}
+	p.checkFields(fields, true)
+	return fields
+}
+
+// fieldList parses a bracketed list of fields. declared allows external
+// names.
+func (p *parser) fieldList(closer Kind, declared bool) []*FieldType {
+	open := p.advance()
+	fields := []*FieldType{}
+	p.withSkip(true, func() {
+		p.commaList(closer, canStartType, func() { fields = append(fields, p.field(declared)) })
+		p.expectClose(closer, open)
+	})
+	return fields
+}
+
+// checkFields reports fields of which some are named and some are not, and
+// several unnamed fields in a declared type.
+func (p *parser) checkFields(fields []*FieldType, declared bool) {
+	var named, unnamed *FieldType
+	for _, f := range fields {
+		if f.Name != nil && named == nil {
+			named = f
+		}
+		if f.Name == nil && unnamed == nil {
+			unnamed = f
+		}
+	}
+	switch {
+	case named != nil && unnamed != nil:
+		p.report(diag.Errorf(CodeMixedFields, unnamed.Range, "the fields of a product are all named or all unnamed; this one has no name").
+			WithRelated(named.Range, "this field is named"))
+	case declared && unnamed != nil && len(fields) > 1:
+		p.report(diag.Errorf(CodeUnnamedFields, unnamed.Range, "with several fields, each one needs a name: Type name").
+			WithNote("only a single field may be unnamed, as in Some(a); a tuple may have several"))
+	}
+}
+
+// oldTypeBody reports and parses a type body in braces: fields "Type name"
+// or variants.
+func (p *parser) oldTypeBody(d *TypeDecl, headEnd diag.Pos) {
+	open := p.cur()
+	i := p.at(p.pos)
+	j := p.closeOf[i]
+	k1 := p.toks[min(i+1, len(p.toks)-1)]
+	for n := i + 1; k1.Kind == Newline && n < len(p.toks); n++ {
+		k1 = p.toks[n]
+	}
+	variants := false
+	if k1.Kind == UpperIdent {
+		p.withSkip(true, func() {
+			switch p.peek(2).Kind {
+			case LParen, Comma, RBrace:
+				variants = true
+			}
+		})
+	}
+	nd := len(p.diags)
+	toBrace := p.textRange(headEnd, open.Span.End)
+	if !variants {
+		d.Kind = TypeProduct
+		fields := p.fieldList(RBrace, true)
+		dg := diag.Errorf(CodeOldSyntax, open.Span, "a type's fields are written in parentheses: type %s(Type field, ...)", d.Name.Text)
+		if len(fields) == 0 {
+			fields = nil
+			if j > 0 {
+				dg = dg.WithFix("remove the braces", diag.TextEdit{Span: p.textRange(headEnd, p.prevEnd)})
+			}
+		} else if j > 0 && len(p.diags) == nd {
+			dg = dg.WithFix("use parentheses", diag.TextEdit{Span: toBrace, NewText: "("}, diag.TextEdit{Span: p.toks[j].Span, NewText: ")"})
+		}
+		p.report(dg)
+		d.Variants = []*Variant{{Loc: Loc{p.spanFrom(d.Name.Range.Start)}, Name: d.Name, Fields: fields}}
+		return
+	}
+	d.Kind = TypeVariants
+	d.Variants = []*Variant{}
+	edits := []diag.TextEdit{{Span: toBrace, NewText: " ="}}
+	p.advance()
+	p.withSkip(true, func() {
+		p.commaList(RBrace, func(k Kind) bool { return k == UpperIdent }, func() {
+			v := &Variant{Doc: p.takeDoc(), Name: p.declName()}
+			if p.kind() == LParen {
+				v.Fields = p.variantFields(v.Name)
+			}
+			v.Range = p.spanFrom(v.Name.Range.Start)
+			d.Variants = append(d.Variants, v)
+			edits = append(edits, p.insert(v.Range.Start, "| "))
+			if c := p.cur(); c.Kind == Comma {
+				edits = append(edits, diag.TextEdit{Span: c.Span})
+			}
+		})
+		p.expectClose(RBrace, open)
+	})
+	dg := diag.Errorf(CodeOldSyntax, open.Span, "a type's variants follow \"=\" and are separated by \"|\": type %s = A | B(Type field)", d.Name.Text)
+	if len(d.Variants) == 1 {
+		d.Kind = TypeProduct
+		v := d.Variants[0]
+		dg = diag.Errorf(CodeOldSyntax, open.Span, "a type with one variant has no braces: type %s%s", d.Name.Text, strings.TrimPrefix(p.textOf(v.Range), v.Name.Text))
+		edits = []diag.TextEdit{{Span: p.textRange(headEnd, v.Name.Range.End)}, {Span: p.textRange(v.Range.End, p.prevEnd)}}
+	} else if j > 0 {
+		edits = append(edits, diag.TextEdit{Span: p.toks[j].Span})
+	}
+	if j > 0 && len(p.diags) == nd {
+		dg = dg.WithFix("rewrite the declaration", edits...)
+	}
+	p.report(dg)
+}
+
+// typedName parses "Type", "Type name" and, when labels is set, "Type Name"
+// (field names may be upper-case). The old "name: Type" shape is recovered
+// silently, since the lexer reported the colon.
+func (p *parser) typedName(labels bool) (Type, *Name) {
 	t := p.parseType()
 	if tv, ok := t.(*TypeVar); ok && tv.Args == nil && p.colonBefore() {
-		f.Name = &Name{Loc: Loc{tv.Range}, Text: tv.Name}
-		f.Type = p.parseType()
-		f.Range = p.spanFrom(start)
-		return f
+		return p.parseType(), &Name{Loc: Loc{tv.Range}, Text: tv.Name}
 	}
-	f.Type = t
-	if n := p.cur(); n.Kind == LowerIdent {
+	// The name is on the type's line: inside parentheses the lexer drops
+	// newlines, and a name on a later line is more likely the start of the
+	// next declaration after an unclosed "(".
+	n := p.cur()
+	if n.Span.Start.Line != p.prevEnd.Line {
+		return t, nil
+	}
+	switch {
+	case n.Kind == LowerIdent || labels && n.Kind == UpperIdent:
 		p.advance()
-		f.Name = &Name{Loc: Loc{n.Span}, Text: n.Text}
-	} else {
-		p.errExpected("the field's name after its type (Type name)")
-		f.Name = &Name{Loc: Loc{p.emptyPrev()}}
+		return t, &Name{Loc: Loc{n.Span}, Text: n.Text}
+	case n.Kind == Underscore, n.Kind >= KwImport && n.Kind <= KwAbort && n.Kind != KwAs:
+		p.nameExpected("a name")
+		return t, &Name{Loc: Loc{n.Span}, Text: n.Text}
+	}
+	return t, nil
+}
+
+// field parses a field of a variant, or of an anonymous record or tuple
+// type.
+func (p *parser) field(declared bool) *FieldType {
+	f := &FieldType{Doc: p.takeDoc()}
+	start := p.cur().Span.Start
+	f.Type, f.Name = p.typedName(true)
+	if as := p.cur(); as.Kind == KwAs {
+		p.advance()
+		t := p.cur()
+		if t.Kind != String {
+			p.errExpected("the external name, a string: String kind as \"type\"")
+		} else {
+			p.advance()
+			f.External = &StringLit{Loc: Loc{t.Span}, Value: decodeString(t.Text)}
+			span := p.spanFrom(as.Span.Start)
+			switch {
+			case strings.HasPrefix(t.Text, `"""`):
+				p.errorf(CodeExternalName, t.Span, "an external name is a one-line string")
+			case !declared:
+				p.errorf(CodeExternalName, span, "only the fields of a declared type have external names")
+				f.External = nil
+			case f.Name == nil:
+				p.errorf(CodeExternalName, span, "only a named field has an external name")
+				f.External = nil
+			}
+		}
 	}
 	f.Range = p.spanFrom(start)
 	return f
@@ -382,23 +720,9 @@ func (p *parser) fieldType() *FieldType {
 
 // parseParam parses "Type" or "Type name".
 func (p *parser) parseParam() *Param {
+	pr := &Param{Doc: p.takeDoc()}
 	start := p.cur().Span.Start
-	pr := &Param{}
-	t := p.parseType()
-	if tv, ok := t.(*TypeVar); ok && tv.Args == nil && p.colonBefore() {
-		pr.Name = &Name{Loc: Loc{tv.Range}, Text: tv.Name}
-		pr.Type = p.parseType()
-		pr.Range = p.spanFrom(start)
-		return pr
-	}
-	pr.Type = t
-	// The name is on the type's line: inside parentheses the lexer drops
-	// newlines, and a name on a later line is more likely the start of the
-	// next declaration after an unclosed "(".
-	if n := p.cur(); n.Kind == LowerIdent && n.Span.Start.Line == p.prevEnd.Line {
-		p.advance()
-		pr.Name = &Name{Loc: Loc{n.Span}, Text: n.Text}
-	}
+	pr.Type, pr.Name = p.typedName(false)
 	pr.Range = p.spanFrom(start)
 	return pr
 }
@@ -411,37 +735,34 @@ const (
 	ctxMethod
 )
 
-// parseFunc parses "name(params) -> Result [{ body }]" after any export
-// and requirements.
-func (p *parser) parseFunc(start diag.Pos, export bool, reqs *Requirements, ctx funcCtx) *FuncDecl {
+// parseFunc parses "name[reqs](params) [{ body }]" after any result type.
+// old holds requirements written in braces before the name.
+func (p *parser) parseFunc(start diag.Pos, doc string, result Type, old *Requirements, ctx funcCtx) *FuncDecl {
 	t := p.advance()
-	d := &FuncDecl{Export: export, Reqs: reqs, Name: &Name{Loc: Loc{t.Span}, Text: t.Text}, Params: []*Param{}}
+	d := &FuncDecl{Doc: doc, Result: result, Name: &Name{Loc: Loc{t.Span}, Text: t.Text}, Params: []*Param{}}
+	d.Reqs = p.parseRequirements()
+	p.moveReqs(old, d.Reqs, t.Span.Start, t.Span.End)
 	if open, ok := p.expect(LParen); ok {
 		p.commaList(RParen, canStartType, func() { d.Params = append(d.Params, p.parseParam()) })
 		p.expectClose(RParen, open)
 	}
-	switch p.kind() {
-	case Arrow:
-		p.advance()
-		d.Result = p.parseType()
-		p.oldTrailers()
-	case Assign:
-		p.errorf(CodeOldSyntax, p.cur().Span, "a function is written name(Type param) -> Result { body }")
-		d.Result = &BadType{Loc{p.emptyPrev()}}
+	if p.kind() == Arrow {
+		p.oldResult(d, t.Span.Start)
+	}
+	p.oldTrailers()
+	if eq := p.cur(); eq.Kind == Assign {
+		p.errorf(CodeOldSyntax, eq.Span, "a function has a block body: %s(Type param) { ... }", t.Text)
 		p.advance()
 		p.parseExpr()
-		d.Range = p.spanFrom(start)
-		return d
-	default:
-		p.report(diag.Errorf(CodeMissingResult, p.emptyPrev(), "missing result type: write \"-> Type\" after the parameters").
-			WithNote("a function that returns nothing is written -> Unit"))
-		d.Result = &BadType{Loc{p.emptyPrev()}}
 	}
 	if p.kind() == LBrace {
 		d.Body = p.parseBlock()
 	}
-	switch ctx {
-	case ctxOp:
+	if ctx == ctxOp {
+		if d.Reqs != nil {
+			p.errorf(CodeUnexpectedToken, d.Reqs.Range, "an effect operation has no requirements")
+			d.Reqs = nil
+		}
 		if d.Body != nil {
 			p.errorf(CodeUnexpectedToken, d.Body.Range, "an effect operation has no body")
 			d.Body = nil
@@ -458,26 +779,57 @@ func (p *parser) parseFunc(start diag.Pos, export bool, reqs *Requirements, ctx 
 	return d
 }
 
+// oldResult reports and takes over a result type written "-> T" after the
+// parameters; name is where the function's name starts.
+func (p *parser) oldResult(d *FuncDecl, name diag.Pos) {
+	from := p.prevEnd
+	arrow := p.advance()
+	nd := len(p.diags)
+	var t Type
+	if p.isOldUnit(p.pos) {
+		p.advance()
+	} else if t = p.parseType(); d.Result == nil {
+		if _, unit := t.(*UnitType); unit {
+			t = nil
+		}
+	}
+	dg := diag.Errorf(CodeOldSyntax, arrow.Span, "the result type is written before the name: Type %s(...); nothing is written when nothing is returned", d.Name.Text)
+	if len(p.diags) == nd && d.Result == nil {
+		edits := []diag.TextEdit{{Span: p.textRange(from, p.prevEnd)}}
+		if t != nil {
+			edits = append(edits, p.insert(name, p.textOf(t.Span())+" "))
+		}
+		dg = dg.WithFix("move the result type", edits...)
+	}
+	p.report(dg)
+	// The type stays out of the tree, since its place there is before the
+	// name.
+	if t != nil && d.Result == nil {
+		d.Result = &BadType{Loc{p.textRange(name, name)}}
+	}
+}
+
 // oldTrailers reports and skips an effect row after "!" or a "where"
-// clause following a function's result type.
+// clause following a function's parameters.
 func (p *parser) oldTrailers() {
 	if p.kind() == Bang {
 		p.skipOldRow()
 	}
 	if t := p.cur(); t.Kind == LowerIdent && t.Text == "where" && t.Span.Start.Line == p.prevEnd.Line {
-		p.advance()
-		for p.kind() == UpperIdent {
-			p.qualName(UpperIdent)
-			if p.kind() == Lt {
-				p.typeArgs()
-			}
-			if p.kind() != Comma || p.peek(1).Kind != UpperIdent {
-				break
-			}
-			p.advance()
-		}
-		p.errorf(CodeOldSyntax, p.spanFrom(t.Span.Start), "class constraints are requirements, written in braces before the function: { Show<a> } name(...)")
+		p.oldWhere("class constraints are requirements, written in brackets before the parameters: name[Show<a>](...)")
 	}
+}
+
+func (p *parser) oldWhere(msg string) {
+	t := p.advance()
+	for p.kind() == UpperIdent {
+		p.typeName()
+		if p.kind() != Comma || p.peek(1).Kind != UpperIdent {
+			break
+		}
+		p.advance()
+	}
+	p.errorf(CodeOldSyntax, p.spanFrom(t.Span.Start), "%s", msg)
 }
 
 // skipOldRow reports and skips "! {E, ...}" or "! r".
@@ -492,44 +844,55 @@ func (p *parser) skipOldRow() {
 	case LowerIdent:
 		p.advance()
 	}
-	p.errorf(CodeOldSyntax, p.spanFrom(bang.Span.Start), "effects are requirements, written in braces before the function: { Users } name(...) or { Users } (A) -> B")
+	p.errorf(CodeOldSyntax, p.spanFrom(bang.Span.Start), "effects are requirements, written in brackets before the parameters: name[Users](...) or B fn[Users](A)")
 }
 
-func (p *parser) parseEffect(start diag.Pos, export bool) Decl {
+func (p *parser) parseEffect(start diag.Pos, doc string) Decl {
 	p.advance()
-	d := &EffectDecl{Export: export}
+	d := &EffectDecl{Doc: doc}
 	d.Name = p.declName()
 	d.Params = p.typeParams()
-	d.Ops = []*FuncDecl{}
-	if open, ok := p.expect(LBrace); ok {
-		p.withSkip(true, func() {
-			p.commaList(RBrace, func(k Kind) bool { return k == LowerIdent || k == LBrace }, func() {
-				s := p.cur().Span.Start
-				if p.kind() == LBrace {
-					r := p.parseRequirements()
-					p.errorf(CodeUnexpectedToken, r.Range, "an effect operation has no requirements")
-				}
-				if p.kind() != LowerIdent {
-					p.errExpected("an operation name")
-					return
-				}
-				if p.peek(1).Kind != LParen {
-					p.advance()
-					p.errExpected("\"(\" and the operation's parameter types")
-					return
-				}
-				d.Ops = append(d.Ops, p.parseFunc(s, false, nil, ctxOp))
-			})
-			p.expectClose(RBrace, open)
-		})
-	}
+	d.Ops = p.funcMembers(ctxOp, "an operation: Result name(Type, ...), or name(Type, ...) when it returns nothing")
 	d.Range = p.spanFrom(start)
 	return d
 }
 
-func (p *parser) parseClass(start diag.Pos, export bool, reqs *Requirements) Decl {
-	p.advance()
-	d := &ClassDecl{Export: export, Reqs: reqs}
+// funcMembers parses the operations of an effect or the methods of a class.
+func (p *parser) funcMembers(ctx funcCtx, what string) []*FuncDecl {
+	fs := []*FuncDecl{}
+	open, ok := p.expect(LBrace)
+	if !ok {
+		return fs
+	}
+	p.withSkip(true, func() {
+		p.commaList(RBrace, canStartType, func() {
+			doc := p.takeDoc()
+			s := p.cur().Span.Start
+			var old *Requirements
+			if p.kind() == LBrace && p.oldReqsAt(p.pos) {
+				old = p.requirementList(RBrace)
+			}
+			var result Type
+			if k := p.peek(1).Kind; p.kind() != LowerIdent || k != LParen && k != LBracket {
+				result = p.parseResult()
+			}
+			if k := p.peek(1).Kind; p.kind() != LowerIdent || k != LParen && k != LBracket {
+				if p.kind() == LowerIdent {
+					p.advance()
+				}
+				p.errExpected(what)
+				return
+			}
+			fs = append(fs, p.parseFunc(s, doc, result, old, ctx))
+		})
+		p.expectClose(RBrace, open)
+	})
+	return fs
+}
+
+func (p *parser) parseClass(start diag.Pos, doc string, old *Requirements) Decl {
+	kw := p.advance()
+	d := &ClassDecl{Doc: doc}
 	d.Name = p.declName()
 	if ps := p.typeParams(); len(ps) == 1 {
 		d.Param = ps[0]
@@ -545,38 +908,24 @@ func (p *parser) parseClass(start diag.Pos, export bool, reqs *Requirements) Dec
 			d.Param = &TypeParam{Loc: Loc{at}}
 		}
 	}
-	d.Methods = []*FuncDecl{}
-	if open, ok := p.expect(LBrace); ok {
-		p.withSkip(true, func() {
-			p.commaList(RBrace, func(k Kind) bool { return k == LowerIdent || k == LBrace }, func() {
-				s := p.cur().Span.Start
-				var r *Requirements
-				if p.kind() == LBrace {
-					r = p.parseRequirements()
-				}
-				if p.kind() != LowerIdent || p.peek(1).Kind != LParen {
-					p.errExpected("a method: name(Type param, ...) -> Result")
-					return
-				}
-				d.Methods = append(d.Methods, p.parseFunc(s, false, r, ctxMethod))
-			})
-			p.expectClose(RBrace, open)
-		})
-	}
+	head := p.prevEnd
+	d.Reqs = p.parseRequirements()
+	p.moveReqs(old, d.Reqs, kw.Span.Start, head)
+	d.Methods = p.funcMembers(ctxMethod, "a method: Result name(Type param, ...), or name(Type param, ...) when it returns nothing")
 	d.Range = p.spanFrom(start)
 	return d
 }
 
-func (p *parser) parseInstance(start diag.Pos, reqs *Requirements) Decl {
-	p.advance()
-	d := &InstanceDecl{Reqs: reqs}
+func (p *parser) parseInstance(start diag.Pos, doc string, old *Requirements) Decl {
+	kw := p.advance()
+	d := &InstanceDecl{Doc: doc}
 	if p.kind() != UpperIdent {
 		p.errExpected("the class name, as in instance Show<Int>")
 		s := p.emptyPrev()
-		d.Class = &QualName{Loc: Loc{s}}
+		d.Class = &QualName{Loc: Loc{s}, NameSpan: s}
 		d.Type = &BadType{Loc{s}}
 	} else {
-		d.Class = p.qualName(UpperIdent)
+		d.Class = p.qualName()
 		if open := p.cur(); open.Kind == Lt {
 			args := p.typeArgs()
 			switch len(args) {
@@ -594,26 +943,17 @@ func (p *parser) parseInstance(start diag.Pos, reqs *Requirements) Decl {
 			d.Type = &BadType{Loc{p.emptyPrev()}}
 		}
 	}
+	head := p.prevEnd
+	d.Reqs = p.parseRequirements()
+	p.moveReqs(old, d.Reqs, kw.Span.Start, head)
 	if t := p.cur(); t.Kind == LowerIdent && t.Text == "where" {
-		p.advance()
-		for p.kind() == UpperIdent {
-			p.qualName(UpperIdent)
-			if p.kind() == Lt {
-				p.typeArgs()
-			}
-			if !p.got(Comma) {
-				break
-			}
-		}
-		p.errorf(CodeOldSyntax, p.spanFrom(t.Span.Start), "an instance context is written as requirements before it: { Show<a> } instance Show<Option<a>>")
+		p.oldWhere("an instance's context is written as requirements after its head: instance Show<Option<a>>[Show<a>]")
 	}
 	d.Methods = []*InstanceMethod{}
 	if open, ok := p.expect(LBrace); ok {
 		p.withSkip(true, func() {
 			p.commaList(RBrace, func(k Kind) bool { return k == LowerIdent }, func() {
-				if m := p.parseInstanceMethod(); m != nil {
-					d.Methods = append(d.Methods, m)
-				}
+				d.Methods = append(d.Methods, p.parseInstanceMethod())
 			})
 			p.expectClose(RBrace, open)
 		})
@@ -623,8 +963,9 @@ func (p *parser) parseInstance(start diag.Pos, reqs *Requirements) Decl {
 }
 
 func (p *parser) parseInstanceMethod() *InstanceMethod {
+	doc := p.takeDoc()
 	t := p.advance()
-	m := &InstanceMethod{Name: &Name{Loc: Loc{t.Span}, Text: t.Text}, Params: []*Name{}}
+	m := &InstanceMethod{Doc: doc, Name: &Name{Loc: Loc{t.Span}, Text: t.Text}, Params: []*Name{}}
 	if open, ok := p.expect(LParen); ok {
 		typed := false
 		p.commaList(RParen, canStartType, func() {
@@ -674,9 +1015,9 @@ func (p *parser) parseInstanceMethod() *InstanceMethod {
 	return m
 }
 
-// qualName parses "Name" or "Q.Name" whose first token has kind first; the
-// qualifier is always upper-case and the name may be either case.
-func (p *parser) qualName(first Kind) *QualName {
+// qualName parses "Name" or "Q.Name"; the qualifier is always upper-case
+// and the name may be of either case.
+func (p *parser) qualName() *QualName {
 	t := p.advance()
 	q := &QualName{Name: t.Text, NameSpan: t.Span}
 	if t.Kind == UpperIdent && p.kind() == Dot {

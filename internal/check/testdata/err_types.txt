@@ -1,95 +1,112 @@
 Type errors: one diagnostic each, with precise spans and no cascades.
 -- Main.kelp --
-type Point {
-  Int x,
-  Int y
-}
+type Point(Int x, Int y)
 
-add(Int a, Int b) -> Int {
+Int add(Int a, Int b) {
   a + b
 }
 
-wrongArg() -> Int {
+Int wrongArg() {
   add(1, "two")
 }
 
-wrongResult(String s) -> Int {
+Int wrongResult(String s) {
   s
 }
 
-misspelled() -> Int {
+Int misspelled() {
   ad(1, 2)
 }
 
-tooMany() -> Int {
+Int tooMany() {
   add(1, 2, 3)
 }
 
-noField(Point p) -> Int {
+Int noField(Point p) {
   p.z
 }
 
-missingField() -> Point {
-  { x = 1 }
-}
-
-discarded() -> Unit {
+discarded() {
   add(1, 2)
   ()
 }
 
-noElse(Bool b) -> Int {
+Int noElse(Bool b) {
   if b { 1 }
   2
 }
 
-rebind(Int a) -> Int {
+Int rebind(Int a) {
   b = a
   a = b
   a
 }
 
-notAFunction(Int a) -> Int {
+Int notAFunction(Int a) {
   a(1)
 }
 
-kind(Option o) -> Int {
+Int kind(Option o) {
   1
 }
 
-tooGeneral(a x) -> a {
+a tooGeneral(a x) {
   1
 }
 
-needsShow(a x) -> String {
-  show(x)
+String needsShow(a x) {
+  Show.show(x)
 }
 
-noInstance(Point p) -> String {
-  show(Some(p))
+String noInstance(Point p) {
+  Show.show(Some(p))
 }
 
-ambiguous() -> String {
-  show([])
+String ambiguous() {
+  Show.show([])
 }
 
-tooBig() -> Int {
+Int32 tooBig() {
   3000000000
 }
 
-updateNew(Point p) -> Point {
-  { ...p, z = 1 }
-}
-
-cascade() -> Int {
+Int cascade() {
   x = undefinedThing
   y = x + 1
   y
 }
 
-shadowLambda(Int x) -> Int {
+Int shadowLambda(Int x) {
   f = (x) -> x + 1
   f(x)
 }
 
 Bool literalAsBool = 1 == True
+
+Int32 noWidening(Int n) {
+  n
+}
+
+Int unknownReceiver() {
+  f = (r) -> r.size
+  1
+}
+
+String bareMethod(Int n) {
+  show(n)
+}
+
+Int notAValue() {
+  Show
+}
+
+wrongLambdaType() {
+  Int fn(Int) f = (String s) -> 1
+  ()
+}
+
+Int alias(Aliased a) {
+  1
+}
+
+type Aliased = (Aliased, Int)

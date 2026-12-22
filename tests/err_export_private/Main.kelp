@@ -1,7 +1,0 @@
-type Secret {
-  Secret(Int)
-}
-
-export reveal(Int n) -> Secret {
-  Secret(n)
-}

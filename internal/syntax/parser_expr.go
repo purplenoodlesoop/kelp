@@ -1,7 +1,10 @@
 package syntax
 
 import (
+	"errors"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"kelp/internal/diag"
 )
@@ -10,7 +13,13 @@ import (
 // Types
 
 func canStartType(k Kind) bool {
-	return k == UpperIdent || k == LowerIdent || k == LParen || k == LBrace
+	switch k {
+	case UpperIdent, LowerIdent, LParen, KwFn, String:
+		return true
+	case LBrace, LBracket: // earlier syntax, reported by parseType
+		return true
+	}
+	return false
 }
 
 // badHere reports "expected what" and returns the span of the offending
@@ -19,7 +28,7 @@ func (p *parser) badHere(what string) diag.Span {
 	p.errExpected(what)
 	t := p.cur()
 	switch t.Kind {
-	case RParen, RBracket, RBrace, Comma, Newline, EOF, Arrow, Assign, Gt:
+	case RParen, RBracket, RBrace, StrMid, StrTail, Comma, Newline, EOF, Arrow, Assign, Gt:
 		return p.emptyPrev()
 	}
 	if p.atDeclStart() {
@@ -29,6 +38,9 @@ func (p *parser) badHere(what string) diag.Span {
 	return t.Span
 }
 
+// parseType parses a type (SPEC.md section 5). "T fn(A)" is read left to
+// right: each "fn[reqs](params)" after a type makes it the result of a
+// function type.
 func (p *parser) parseType() Type {
 	if !p.enter() {
 		p.leave()
@@ -37,16 +49,18 @@ func (p *parser) parseType() Type {
 	defer p.leave()
 	start := p.cur().Span.Start
 	var t Type
-	switch p.kind() {
+	switch tok := p.cur(); tok.Kind {
 	case UpperIdent:
-		tn := &TypeName{Name: p.qualName(UpperIdent)}
-		if p.kind() == Lt {
-			tn.Args = p.typeArgs()
+		if p.isOldUnit(p.pos) {
+			p.report(diag.Errorf(CodeOldSyntax, tok.Span, "the type of nothing is written (); there is no name Unit").
+				WithFix("write ()", diag.TextEdit{Span: tok.Span, NewText: "()"}))
+			p.advance()
+			t = &UnitType{Loc{tok.Span}}
+			break
 		}
-		tn.Range = p.spanFrom(start)
-		t = tn
+		t = p.typeName()
 	case LowerIdent:
-		tok := p.advance()
+		p.advance()
 		tv := &TypeVar{Name: tok.Text}
 		if p.kind() == Lt {
 			tv.Args = p.typeArgs()
@@ -54,174 +68,204 @@ func (p *parser) parseType() Type {
 		tv.Range = p.spanFrom(start)
 		t = tv
 	case LParen:
-		return p.parseParenType(nil)
-	case LBrace:
-		if j := p.closeOf[p.pos]; j > 0 && p.nextAfter(j).Kind == LParen {
-			reqs := p.parseRequirements()
-			if p.kind() != LParen {
-				p.errExpected("\"(\" starting the function type")
-				return &BadType{Loc{p.spanFrom(start)}}
-			}
-			return p.parseParenType(reqs)
-		}
-		t = p.parseBraceType()
+		t = p.parseParenType()
+	case KwFn:
+		t = p.parseFuncType(start, nil)
+	case LBrace, LBracket:
+		t = p.oldBracketType()
+	case String:
+		p.advance()
+		p.errorf(CodeUnexpectedToken, tok.Span, "a label stands only among type arguments, as in Field<\"id\", String, rest>")
+		return &BadType{Loc{tok.Span}}
 	default:
 		return &BadType{Loc{p.badHere("a type")}}
 	}
-	if arrow := p.cur(); arrow.Kind == Arrow {
-		ts := t.Span()
-		p.report(diag.Errorf(CodeUnexpectedToken, ts, "function parameters are written in parentheses").
-			WithFix("add parentheses",
-				diag.TextEdit{Span: diag.Span{File: p.file, Start: ts.Start, End: ts.Start}, NewText: "("},
-				diag.TextEdit{Span: diag.Span{File: p.file, Start: ts.End, End: ts.End}, NewText: ")"}))
-		return p.finishFuncType(start, nil, []Type{t})
+	for p.kind() == KwFn {
+		t = p.parseFuncType(start, t)
+	}
+	if p.kind() == Arrow {
+		t = p.oldFuncType(start, nil, t)
 	}
 	return t
 }
 
-// finishFuncType parses "-> R" after a parameter list.
-func (p *parser) finishFuncType(start diag.Pos, reqs *Requirements, params []Type) Type {
-	p.advance() // ->
-	fn := &FuncType{Reqs: reqs, Params: params, Result: p.parseType()}
-	if p.kind() == Bang {
-		p.skipOldRow()
+// parseFuncType parses "fn[reqs](T, ...)" after the result type, if any.
+func (p *parser) parseFuncType(start diag.Pos, result Type) Type {
+	kw := p.advance()
+	if u, ok := result.(*UnitType); ok {
+		p.report(diag.Errorf(CodeUnitResult, u.Range, "a function type that returns nothing has no result type: fn(...)").
+			WithFix("remove it", diag.TextEdit{Span: p.textRange(u.Range.Start, kw.Span.Start)}))
+		result = nil
+	}
+	fn := &FuncType{Result: result, Reqs: p.parseRequirements(), Params: []Type{}}
+	if open, ok := p.expect(LParen); ok {
+		p.commaList(RParen, canStartType, func() {
+			t, name := p.typedName(false)
+			if name != nil {
+				d := diag.Errorf(CodeUnexpectedToken, name.Range, "the parameters of a function type have no names").
+					WithNote("a function on one anonymous record has the record's own parentheses: Int fn((Int x, Int y))")
+				if end := t.Span().End; end.Offset <= name.Range.Start.Offset { // not the old "name: Type"
+					d = d.WithFix("remove the name", diag.TextEdit{Span: p.textRange(end, name.Range.End)})
+				}
+				p.report(d)
+			}
+			fn.Params = append(fn.Params, t)
+		})
+		p.expectClose(RParen, open)
 	}
 	fn.Range = p.spanFrom(start)
 	return fn
 }
 
-// parseParenType parses "(...)": unit, a parenthesized type, a tuple, or
-// with "->" a function type (reqs, if non-nil, were written before it).
-func (p *parser) parseParenType(reqs *Requirements) Type {
-	start := p.cur().Span.Start
-	if reqs != nil {
-		start = reqs.Range.Start
+// oldFuncType reports and parses the rest of a function type of an earlier
+// syntax, "(A, B) -> R", whose parameters (and requirements before them) are
+// already parsed.
+func (p *parser) oldFuncType(start diag.Pos, reqs *Requirements, params Type) Type {
+	arrow := p.advance()
+	nd := len(p.diags)
+	unit := p.isOldUnit(p.pos)
+	var result Type
+	if unit {
+		p.advance()
+	} else {
+		result = p.parseType()
+		_, unit = result.(*UnitType)
 	}
-	open := p.advance()
-	elems := []Type{}
-	p.commaList(RParen, canStartType, func() { elems = append(elems, p.parseType()) })
+	fn := &FuncType{Reqs: reqs}
+	text := p.textOf(params.Span())
+	switch t := params.(type) {
+	case *UnitType:
+		fn.Params = []Type{}
+	case *ParenType:
+		fn.Params = []Type{t.Inner}
+	case *TupleType:
+		fn.Params = t.Elems
+	default:
+		fn.Params = []Type{t}
+		text = "(" + text + ")"
+	}
+	if p.kind() == Bang {
+		p.skipOldRow()
+		nd = -1
+	}
+	repl := "fn" + text
+	if reqs != nil {
+		in := strings.TrimSpace(strings.Trim(p.textOf(reqs.Range), "{}[]"))
+		repl = "fn[" + in + "]" + text
+		if in == "" {
+			fn.Reqs = nil
+			repl = "fn" + text
+		}
+	}
+	if !unit {
+		repl = p.textOf(result.Span()) + " " + repl
+	}
+	fn.Range = p.spanFrom(start)
+	d := diag.Errorf(CodeOldSyntax, arrow.Span, "a function type is written with its result first: B fn(A), or fn(A) when it returns nothing")
+	if len(p.diags) == nd {
+		d = d.WithFix("rewrite the type", diag.TextEdit{Span: fn.Range, NewText: repl})
+	}
+	p.report(d)
+	// The result was written after the parameters; keep the tree's spans in
+	// order by dropping it from the parameters' side.
+	fn.Result = result
+	if unit {
+		fn.Result = nil
+	}
+	return fn
+}
+
+// oldBracketType parses a "{" or "[" in type position: requirements before
+// an old function type, or an old record type.
+func (p *parser) oldBracketType() Type {
+	open := p.cur()
+	start := open.Span.Start
+	i := p.closeOf[p.pos]
+	if i >= 0 && p.kindAt(i+1) == LParen {
+		closer := RBrace
+		if open.Kind == LBracket {
+			closer = RBracket
+		}
+		reqs := p.requirementList(closer)
+		if p.kind() != LParen {
+			p.errExpected("\"(\"")
+			return &BadType{Loc{p.spanFrom(start)}}
+		}
+		params := p.parseParenType()
+		if p.kind() == Arrow {
+			return p.oldFuncType(start, reqs, params)
+		}
+		p.errorf(CodeUnexpectedToken, reqs.Range, "requirements in a type belong to a function type: B fn[Users](A)")
+		return params
+	}
+	if open.Kind == LBracket {
+		p.errorf(CodeUnexpectedToken, open.Span, "expected a type, found \"[\"; an array type is written Array<a>")
+		p.pos = max(p.pos+1, i+1)
+		p.prevEnd = p.toks[p.pos-1].Span.End
+		return &BadType{Loc{p.spanFrom(start)}}
+	}
+	nd := len(p.diags)
+	fields := p.fieldList(RBrace, false)
+	r := &RecordType{Loc: Loc{p.spanFrom(start)}, Fields: fields}
+	d := diag.Errorf(CodeOldSyntax, open.Span, "an anonymous record type is written in parentheses: (String id, Int age)")
+	if i >= 0 && len(p.diags) == nd {
+		d = d.WithFix("use parentheses", diag.TextEdit{Span: open.Span, NewText: "("}, diag.TextEdit{Span: p.toks[i].Span, NewText: ")"})
+	}
+	p.report(d)
+	return r
+}
+
+// parseParenType parses "(...)": the unit type, grouping, a tuple or an
+// anonymous record.
+func (p *parser) parseParenType() Type {
+	open := p.cur()
+	start := open.Span.Start
+	var fields []*FieldType
+	p.advance()
+	p.commaList(RParen, canStartType, func() {
+		fields = append(fields, p.field(false))
+		if bar := p.cur(); bar.Kind == Bar && len(fields) > 0 {
+			p.advance()
+			p.got(LowerIdent)
+			p.errorf(CodeOldSyntax, p.spanFrom(bar.Span.Start), "there are no open record types; a record type lists all its fields")
+		}
+	})
 	p.expectClose(RParen, open)
-	if p.kind() == Arrow {
-		return p.finishFuncType(start, reqs, elems)
+	loc := Loc{p.spanFrom(start)}
+	if len(fields) == 0 {
+		return &UnitType{loc}
 	}
-	if reqs != nil {
-		p.errExpected("\"->\": requirements in a type belong to a function type")
+	p.checkFields(fields, false)
+	for _, f := range fields {
+		if f.Name != nil {
+			return &RecordType{Loc: loc, Fields: fields}
+		}
 	}
-	switch len(elems) {
-	case 0:
-		return &UnitType{Loc{p.spanFrom(start)}}
-	case 1:
-		return &ParenType{Loc: Loc{p.spanFrom(start)}, Inner: elems[0]}
+	if len(fields) == 1 {
+		return &ParenType{Loc: loc, Inner: fields[0].Type}
 	}
-	return &TupleType{Loc: Loc{p.spanFrom(start)}, Elems: elems}
+	t := &TupleType{Loc: loc}
+	for _, f := range fields {
+		t.Elems = append(t.Elems, f.Type)
+	}
+	return t
 }
 
 func (p *parser) typeArgs() []Type {
 	open := p.advance() // <
 	args := []Type{}
 	p.withSkip(true, func() {
-		p.commaList(Gt, canStartType, func() { args = append(args, p.parseType()) })
+		p.commaList(Gt, canStartType, func() {
+			if t := p.cur(); t.Kind == String && !strings.HasPrefix(t.Text, `"""`) {
+				p.advance()
+				args = append(args, &StringType{Loc: Loc{t.Span}, Value: decodeString(t.Text)})
+				return
+			}
+			args = append(args, p.parseType())
+		})
 		p.expectGt(open)
 	})
 	return args
-}
-
-// parseBraceType parses a "{" in type position that is not followed by a
-// function type: a record type when its members are "Type name" (or it is
-// empty, or starts with "|"), otherwise an effect row of bare names.
-func (p *parser) parseBraceType() Type {
-	open := p.advance()
-	var rec *RecordType
-	var row *Requirements
-	p.withSkip(true, func() {
-		switch p.kind() {
-		case RBrace, Bar:
-			rec = &RecordType{Fields: []*FieldType{}}
-		}
-		p.commaList(RBrace, func(k Kind) bool { return canStartType(k) || k == Bar }, func() {
-			if p.kind() == Bar {
-				if rec == nil {
-					p.errorf(CodeUnexpectedToken, p.cur().Span, "\"|\" introduces the row variable of an open record type")
-					rec = &RecordType{Fields: []*FieldType{}}
-				}
-				rec.Tail = p.rowTail()
-				return
-			}
-			if rec != nil && rec.Tail != nil {
-				p.errorf(CodeUnexpectedToken, p.cur().Span, "the row variable after \"|\" must come last")
-			}
-			s := p.cur().Span.Start
-			t := p.parseType()
-			n := p.cur()
-			isField := n.Kind == LowerIdent
-			colon := false
-			if tv, ok := t.(*TypeVar); ok && tv.Args == nil && p.colonBefore() {
-				isField, colon = true, true
-			}
-			if rec == nil && row == nil {
-				if isField {
-					rec = &RecordType{Fields: []*FieldType{}}
-				} else {
-					row = &Requirements{Items: []Type{}}
-				}
-			}
-			if rec != nil {
-				f := &FieldType{Type: t}
-				switch {
-				case colon:
-					tv := t.(*TypeVar)
-					f.Name = &Name{Loc: Loc{tv.Range}, Text: tv.Name}
-					f.Type = p.parseType()
-				case isField:
-					p.advance()
-					f.Name = &Name{Loc: Loc{n.Span}, Text: n.Text}
-				default:
-					p.errExpected("the field's name after its type (Type name)")
-					f.Name = &Name{Loc: Loc{p.emptyPrev()}}
-				}
-				f.Range = p.spanFrom(s)
-				rec.Fields = append(rec.Fields, f)
-				if p.kind() == Bar {
-					rec.Tail = p.rowTail()
-				}
-				return
-			}
-			switch tt := t.(type) {
-			case *TypeName:
-			case *TypeVar:
-				if tt.Args != nil {
-					p.errorf(CodeUnexpectedToken, tt.Range, "a row variable takes no type arguments")
-				}
-			default:
-				p.errorf(CodeUnexpectedToken, t.Span(), "an effect row holds effect names and at most one row variable")
-			}
-			if isField {
-				p.errorf(CodeUnexpectedToken, n.Span, "an effect row holds bare names; a record type holds \"Type name\" fields")
-				p.advance()
-			}
-			row.Items = append(row.Items, t)
-		})
-		p.expectClose(RBrace, open)
-	})
-	span := p.spanFrom(open.Span.Start)
-	if row != nil {
-		row.Range = span
-		return row
-	}
-	if rec == nil {
-		rec = &RecordType{Fields: []*FieldType{}}
-	}
-	rec.Range = span
-	return rec
-}
-
-func (p *parser) rowTail() *Name {
-	p.advance() // |
-	t, ok := p.expect(LowerIdent)
-	if !ok {
-		return nil
-	}
-	return &Name{Loc: Loc{t.Span}, Text: t.Text}
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +273,7 @@ func (p *parser) rowTail() *Name {
 
 func canStartExpr(k Kind) bool {
 	switch k {
-	case Int, Float, String, LowerIdent, UpperIdent, LParen, LBracket, LBrace,
+	case Int, Float, Char, String, StrHead, LowerIdent, UpperIdent, LParen, LBracket, LBrace,
 		KwIf, KwMatch, KwAbort, Minus, Bang:
 		return true
 	}
@@ -294,9 +338,11 @@ func (p *parser) parseBinary(min int) Expr {
 			return left
 		}
 		p.advance()
-		// A line ending in ">" keeps its Newline (see lexer.go); in an
-		// expression it continues like every other binary operator.
-		p.skipNewlines()
+		if n := p.cur(); t.Kind == Gt && n.Kind == Newline {
+			p.report(diag.Errorf(CodeUnexpectedToken, t.Span, "a line that ends in \">\" does not continue on the next line").
+				WithNote("put the right side on the same line, or the comparison in parentheses"))
+			p.skipNewlines()
+		}
 		var right Expr
 		if as == assocRight {
 			right = p.parseBinary(prec)
@@ -328,6 +374,12 @@ func (p *parser) parseUnary() Expr {
 	}
 	defer p.leave()
 	t := p.cur()
+	if t.Kind == Minus {
+		if k := p.peek(1).Kind; k == Int || k == Float {
+			// "-5" is one literal; postfix operators apply to it.
+			return p.postfix(p.negLiteral())
+		}
+	}
 	if t.Kind == Minus || t.Kind == Bang {
 		p.advance()
 		op := OpNeg
@@ -340,18 +392,39 @@ func (p *parser) parseUnary() Expr {
 	return p.parsePostfix()
 }
 
+// negLiteral parses "-" and the number after it as one literal.
+func (p *parser) negLiteral() Expr {
+	start := p.advance().Span.Start
+	lit := p.parsePrimary()
+	switch l := lit.(type) {
+	case *IntLit:
+		l.Neg = true
+		l.Range = p.spanFrom(start)
+	case *FloatLit:
+		l.Neg = true
+		l.Range = p.spanFrom(start)
+	}
+	return lit
+}
+
 func (p *parser) parsePostfix() Expr {
-	x := p.parsePrimary()
+	return p.postfix(p.parsePrimary())
+}
+
+// postfix applies calls and field accesses to x.
+func (p *parser) postfix(x Expr) Expr {
 	for {
 		switch t := p.cur(); t.Kind {
 		case LParen:
-			p.advance()
-			args := p.exprList(RParen)
-			p.expectClose(RParen, t)
-			x = &Call{Loc: Loc{p.spanFrom(x.Span().Start)}, Fn: x, Args: args}
+			x = p.parseCall(x)
 		case Dot:
 			p.advance()
 			n := p.cur()
+			if (n.Kind == Int || n.Kind == Float) && n.Span.Start == p.prevEnd {
+				p.advance()
+				p.errorf(CodeUnexpectedToken, n.Span, "a tuple's parts have no names; take it apart with a pattern: (first, second) = pair")
+				return x
+			}
 			if n.Kind != LowerIdent && n.Kind != UpperIdent {
 				p.errExpected("a field or method name after \".\"")
 				return x
@@ -364,10 +437,80 @@ func (p *parser) parsePostfix() Expr {
 	}
 }
 
-func (p *parser) exprList(closer Kind) []Expr {
-	xs := []Expr{}
-	p.commaList(closer, canStartExpr, func() { xs = append(xs, p.parseExpr()) })
-	return xs
+// argList parses the items of a call or of a product: "...value", "name =
+// value" and "value", up to closer. It reports a "..." that does not come
+// first; what the items mean is for the caller to check.
+func (p *parser) argList(closer Kind) (spread Expr, dots Token, args []*Arg) {
+	args = []*Arg{}
+	p.commaList(closer, func(k Kind) bool { return k == Ellipsis || k == Underscore || canStartExpr(k) }, func() {
+		t := p.cur()
+		if t.Kind == Ellipsis {
+			p.advance()
+			if k := p.kind(); k == closer || k == Comma {
+				p.errorf(CodeRest, t.Span, "when building, \"...\" is followed by the value that supplies the other fields: ...value")
+				return
+			}
+			x := p.parseExpr()
+			if spread != nil || len(args) > 0 {
+				p.errorf(CodeRest, t.Span, "\"...value\" comes first, and only once")
+				return
+			}
+			spread, dots = x, t
+			return
+		}
+		a := &Arg{}
+		if (t.Kind == LowerIdent || t.Kind == UpperIdent) && p.peek(1).Kind == Assign {
+			p.advance()
+			p.advance()
+			a.Name = &Name{Loc: Loc{t.Span}, Text: t.Text}
+		}
+		a.Value = p.parseExpr()
+		a.Range = p.spanFrom(t.Span.Start)
+		args = append(args, a)
+	})
+	return spread, dots, args
+}
+
+// parseCall parses the arguments of a call of fn.
+func (p *parser) parseCall(fn Expr) Expr {
+	open := p.advance()
+	spread, dots, args := p.argList(RParen)
+	p.expectClose(RParen, open)
+	c := &Call{Loc: Loc{p.spanFrom(fn.Span().Start)}, Fn: fn, Spread: spread, Args: args}
+	var named *Arg
+	for _, a := range args {
+		if a.Name != nil {
+			named = a
+			break
+		}
+	}
+	if named == nil && spread == nil {
+		return c
+	}
+	if id, ok := fn.(*Ident); !ok || !id.Name.IsUpper() {
+		if spread != nil {
+			p.errorf(CodeNamedArgument, dots.Span, "\"...\" supplies the fields of a product; an ordinary function takes its arguments by position")
+		} else {
+			p.report(diag.Errorf(CodeNamedArgument, named.Name.Range, "an ordinary function has no named arguments; naming is for the fields of a product").
+				WithNote("a record as the only argument has its own parentheses: f((%s = ...))", named.Name.Text))
+		}
+		for _, a := range args {
+			a.Name = nil
+		}
+		c.Spread = nil
+		return c
+	}
+	for _, a := range args {
+		if a.Name == nil && a.BareName() == "" {
+			d := diag.Errorf(CodeMixedFields, a.Range, "the fields of a product are all named or all unnamed; this one has no name")
+			if named != nil {
+				d = d.WithRelated(named.Range, "this field is named")
+			}
+			p.report(d)
+			break
+		}
+	}
+	return c
 }
 
 func (p *parser) parsePrimary() Expr {
@@ -375,25 +518,40 @@ func (p *parser) parsePrimary() Expr {
 	switch t.Kind {
 	case Int:
 		p.advance()
-		v, err := strconv.ParseUint(t.Text, 10, 64)
-		if err != nil {
+		v, err := parseInt(t.Text)
+		if errors.Is(err, strconv.ErrRange) {
 			p.errorf(CodeBadNumber, t.Span, "integer literal %s does not fit in 64 bits", t.Text)
 		}
 		return &IntLit{Loc: Loc{t.Span}, Text: t.Text, Value: v}
 	case Float:
 		p.advance()
-		v, err := strconv.ParseFloat(t.Text, 64)
-		if err != nil {
+		v, err := strconv.ParseFloat(strings.ReplaceAll(t.Text, "_", ""), 64)
+		if errors.Is(err, strconv.ErrRange) {
 			p.errorf(CodeBadNumber, t.Span, "float literal %s is out of range", t.Text)
 		}
 		return &FloatLit{Loc: Loc{t.Span}, Text: t.Text, Value: v}
-	case String:
+	case Char:
 		p.advance()
-		return &StringLit{Loc: Loc{t.Span}, Value: decodeString(t.Text, nil)}
+		r, _ := utf8.DecodeRuneInString(decodeText(t.Text[1:len(t.Text)-1], nil))
+		return &CharLit{Loc: Loc{t.Span}, Value: r}
+	case String, StrHead:
+		return p.parseString()
+	case Underscore:
+		p.advance()
+		p.report(diag.Errorf(CodeBadName, t.Span, "\"_\" is not a value").
+			WithNote("it is the wildcard of patterns; to leave an argument open write a lambda: (x) -> add(x, 1)"))
+		return &BadExpr{Loc{t.Span}}
+	case KwFn:
+		p.advance()
+		p.errorf(CodeUnexpectedToken, t.Span, "\"fn\" begins a function type; a lambda is written (x) -> x + 1")
+		if p.kind() == LParen {
+			return p.parseParenExpr()
+		}
+		return &BadExpr{Loc{t.Span}}
 	case LowerIdent:
 		if t.Text == "handle" {
 			if n := p.peek(1); n.Span.Start.Line == t.Span.End.Line && canStartExpr(n.Kind) && n.Kind != LParen && n.Kind != LBrace && n.Kind != Minus && n.Kind != Bang {
-				p.report(diag.Errorf(CodeOldSyntax, t.Span, "effects are handled with match: match action() { op(x) -> ..., else value -> ... }").
+				p.report(diag.Errorf(CodeOldSyntax, t.Span, "effects are handled with match: match action() { Users.find(id) -> ..., else value -> ... }").
 					WithFix("replace with match", diag.TextEdit{Span: t.Span, NewText: "match"}))
 				return p.parseMatch()
 			}
@@ -405,17 +563,27 @@ func (p *parser) parsePrimary() Expr {
 			p.advance()
 			return &BoolLit{Loc: Loc{t.Span}, Value: t.Text == "True"}
 		}
-		q := p.qualName(UpperIdent)
+		q := p.qualName()
 		return &Ident{Loc: Loc{q.Range}, Name: q}
 	case LParen:
 		return p.parseParenExpr()
 	case LBracket:
 		p.advance()
-		elems := p.exprList(RBracket)
+		elems := []Expr{}
+		p.commaList(RBracket, func(k Kind) bool { return k == Ellipsis || k == Underscore || canStartExpr(k) }, func() {
+			if e := p.cur(); e.Kind == Ellipsis {
+				p.advance()
+				p.errorf(CodeRest, e.Span, "\"...\" in brackets matches the rest of an array, in a pattern only; join arrays with ++")
+			}
+			elems = append(elems, p.parseExpr())
+		})
 		p.expectClose(RBracket, t)
 		return &Array{Loc: Loc{p.spanFrom(t.Span.Start)}, Elems: elems}
 	case LBrace:
-		return p.parseBraceExpr()
+		if p.isOldRecord() {
+			return p.oldRecord()
+		}
+		return p.parseBlock()
 	case KwIf:
 		return p.parseIf()
 	case KwMatch:
@@ -438,72 +606,285 @@ func (p *parser) qualifiedNext() bool {
 	return k == LowerIdent || k == UpperIdent
 }
 
-// nextAfter returns the first token after index i, skipping Newline tokens
-// when they are insignificant.
-func (p *parser) nextAfter(i int) Token {
-	i++
-	for p.nlSkip && i < len(p.toks)-1 && p.toks[i].Kind == Newline {
-		i++
+func parseInt(text string) (uint64, error) {
+	text = strings.ReplaceAll(text, "_", "")
+	if len(text) > 2 && text[0] == '0' && !isDigit(text[1]) {
+		return strconv.ParseUint(text, 0, 64)
 	}
-	if i >= len(p.toks) {
-		i = len(p.toks) - 1
-	}
-	return p.toks[i]
+	return strconv.ParseUint(text, 10, 64)
 }
 
+// parseString parses a string literal, with its interpolated expressions.
+func (p *parser) parseString() Expr {
+	first := p.cur()
+	multi := strings.HasPrefix(first.Text, `"""`)
+	quotes := 1
+	if multi {
+		quotes = 3
+	}
+	// content is the text of a piece without its delimiters, and its
+	// position.
+	content := func(t Token, open int) (string, int) {
+		s := t.Text[open:]
+		switch t.Kind {
+		case StrHead, StrMid:
+			s = strings.TrimSuffix(s, "${")
+		default:
+			s = strings.TrimSuffix(s, first.Text[:quotes])
+		}
+		return s, t.Span.Start.Offset + open
+	}
+	p.advance()
+	s, off := content(first, quotes)
+	texts, offs := []string{s}, []int{off}
+	exprs := []Expr{}
+	last := first
+	for t := first; t.Kind != String && t.Kind != StrTail; {
+		p.withSkip(true, func() {
+			exprs = append(exprs, p.parseExpr())
+			if k := p.cur(); k.Kind != StrMid && k.Kind != StrTail {
+				p.errorf(CodeUnexpectedToken, k.Span, "expected \"}\" after the interpolated expression, found %s", describe(k))
+				for k = p.cur(); k.Kind != EOF && (k.Kind != StrMid && k.Kind != StrTail); k = p.cur() {
+					if g := p.closeOf[p.pos]; g > p.pos && p.toks[g].Kind != StrMid && p.toks[g].Kind != StrTail {
+						p.pos = g
+					} else if g := p.groupEnd(p.pos); g > p.pos {
+						p.pos = g
+					}
+					p.advance()
+				}
+			}
+		})
+		t = p.cur()
+		if t.Kind == EOF {
+			break
+		}
+		p.advance()
+		s, off = content(t, 1)
+		texts, offs = append(texts, s), append(offs, off)
+		last = t
+	}
+	loc := Loc{p.spanFrom(first.Span.Start)}
+	if multi {
+		p.stripIndent(texts, offs, first, last)
+	}
+	for i, s := range texts {
+		texts[i] = decodeText(s, nil)
+	}
+	if len(exprs) == 0 {
+		return &StringLit{Loc: loc, Value: texts[0], Multi: multi}
+	}
+	for len(texts) <= len(exprs) {
+		texts = append(texts, "") // the string was cut off
+	}
+	return &InterpString{Loc: loc, Texts: texts, Exprs: exprs, Multi: multi}
+}
+
+// stripIndent removes the layout of a multi-line string from its texts: the
+// line break after the opening quotes, the last line break with the
+// indentation of the closing quotes, and that indentation from every line.
+func (p *parser) stripIndent(texts []string, offs []int, first, last Token) {
+	bad := func(s diag.Span, msg string) {
+		p.report(diag.Errorf(CodeMultilineString, s, "%s", msg).
+			WithNote("the text stands on the lines between the quotes, indented at least as far as the closing quotes; that indentation is not part of it"))
+	}
+	// The closing quotes, alone on their line.
+	n := len(texts) - 1
+	end := last.Span.End
+	closing := p.textRange(end, end)
+	if end.Col > 3 {
+		closing.Start = diag.Pos{Offset: end.Offset - 3, Line: end.Line, Col: end.Col - 3}
+	}
+	nl := strings.IndexByte(texts[0], '\n')
+	if nl < 0 || strings.Trim(texts[0][:nl], " \t\r") != "" {
+		open := first.Span
+		open.End = diag.Pos{Offset: open.Start.Offset + 3, Line: open.Start.Line, Col: open.Start.Col + 3}
+		bad(open, "the text of a multi-line string begins on the line after its opening quotes")
+		return
+	}
+	cut := strings.LastIndexByte(texts[n], '\n')
+	if cut < 0 || strings.Trim(texts[n][cut+1:], " \t") != "" {
+		bad(closing, "the closing quotes of a multi-line string stand on their own line")
+		return
+	}
+	indent := texts[n][cut+1:]
+	if n == 0 && cut == nl {
+		texts[0] = ""
+		return
+	}
+	texts[n] = strings.TrimSuffix(texts[n][:cut], "\r")
+	texts[0] = texts[0][nl+1:]
+	offs[0] += nl + 1
+	for i, s := range texts {
+		var b strings.Builder
+		off := offs[i]
+		for j, line := range strings.Split(s, "\n") {
+			if j > 0 {
+				b.WriteByte('\n')
+			}
+			size := len(line) + 1
+			whole := i == n || j < strings.Count(s, "\n") // the line ends in this piece
+			if whole {
+				line = strings.TrimSuffix(line, "\r")
+			}
+			if j > 0 || i == 0 {
+				rest, ok := strings.CutPrefix(line, indent)
+				switch {
+				case ok:
+					line = rest
+				case whole && strings.Trim(line, " \t") == "":
+					line = ""
+				default:
+					at := p.posOf(first.Span.Start, off)
+					bad(p.textRange(at, at), "this line is indented less than the closing quotes of its string")
+				}
+			}
+			b.WriteString(line)
+			off += size
+		}
+		texts[i] = b.String()
+	}
+}
+
+// posOf returns the position of a file offset at or after a known position.
+func (p *parser) posOf(from diag.Pos, offset int) diag.Pos {
+	s := p.src[from.Offset:offset]
+	pos := diag.Pos{Offset: offset, Line: from.Line + strings.Count(s, "\n"), Col: from.Col + len(s)}
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		pos.Col = len(s) - i
+	}
+	return pos
+}
+
+// parseParenExpr parses "(...)": a lambda when "->" follows, otherwise the
+// unit value, grouping, a tuple or an anonymous record. In a guard, the
+// "->" that ends it makes no lambda.
 func (p *parser) parseParenExpr() Expr {
 	open := p.cur()
 	start := open.Span.Start
-	if j := p.closeOf[p.pos]; j > 0 && p.nextAfter(j).Kind == Arrow {
-		p.advance()
-		params := p.patternList(RParen)
-		p.expectClose(RParen, open)
-		p.expect(Arrow)
-		body := p.parseExpr()
-		return &Lambda{Loc: Loc{p.spanFrom(start)}, Params: params, Body: body}
+	if j := p.closeOf[p.pos]; j > 0 && p.kindAt(j+1) == Arrow && p.at(j+1) != p.arrow {
+		return p.parseLambda()
 	}
 	p.advance()
-	elems := p.exprList(RParen)
+	spread, _, args := p.argList(RParen)
 	p.expectClose(RParen, open)
-	switch len(elems) {
-	case 0:
-		return &UnitLit{Loc{p.spanFrom(start)}}
-	case 1:
-		return &Paren{Loc: Loc{p.spanFrom(start)}, Inner: elems[0]}
+	loc := Loc{p.spanFrom(start)}
+	record := spread != nil
+	for _, a := range args {
+		record = record || a.Name != nil
 	}
-	return &Tuple{Loc: Loc{p.spanFrom(start)}, Elems: elems}
+	if record {
+		r := &RecordLit{Loc: loc, Spread: spread, Fields: []*FieldInit{}}
+		for _, a := range args {
+			f := &FieldInit{Loc: a.Loc, Name: a.Name, Value: a.Value}
+			if a.Name == nil {
+				d := diag.Errorf(CodeMixedFields, a.Range, "the fields of an anonymous record all have their names written: name = value")
+				f.Name = &Name{Loc: Loc{p.textRange(a.Range.Start, a.Range.Start)}}
+				if n := a.BareName(); n != "" {
+					f.Name.Text = n
+					d = d.WithNote("a bare name stands for a field only after a type's name").
+						WithFix("write the name", p.insert(a.Range.Start, n+" = "))
+				}
+				p.report(d)
+			}
+			r.Fields = append(r.Fields, f)
+		}
+		return r
+	}
+	switch len(args) {
+	case 0:
+		return &UnitLit{loc}
+	case 1:
+		return &Paren{Loc: loc, Inner: args[0].Value}
+	}
+	t := &Tuple{Loc: loc}
+	for _, a := range args {
+		t.Elems = append(t.Elems, a.Value)
+	}
+	return t
 }
 
-// parseBraceExpr parses a "{" in expression position: a record literal, a
-// record update or a block (doc/architecture.md, "Braces"), looking past
-// newlines:
-//
-//	{}                        empty record
-//	{ ...                     record update
-//	{ name ,                  record (punned first field)
-//	{ name = e  then , or }   record
-//	{ name = e  then newline  block whose first step is a binding
-//	anything else             block; { x } is the block whose value is x
-//
-// For "{ name = e" the field and its value are parsed once, then the next
-// token decides whether they become a FieldInit or a BindStmt; nothing is
-// parsed twice.
-func (p *parser) parseBraceExpr() Expr {
-	t1 := p.peekSkipNL(1)
-	switch {
-	case t1.Kind == RBrace, t1.Kind == Ellipsis:
-		return p.parseRecord()
-	case t1.Kind == LowerIdent:
-		switch t2 := p.peekSkipNL(2); {
-		case t2.Kind == Comma:
-			return p.parseRecord()
-		case t2.Kind == Assign:
-			return p.parseBindOrRecord()
-		case p.colonAt(t1, t2):
-			return p.parseRecord()
+func (p *parser) parseLambda() Expr {
+	open := p.advance()
+	l := &Lambda{Params: []*LambdaParam{}}
+	p.commaList(RParen, canStartParam, func() { l.Params = append(l.Params, p.lambdaParam()) })
+	p.expectClose(RParen, open)
+	for _, q := range l.Params {
+		if (q.Type == nil) != (l.Params[0].Type == nil) {
+			p.report(diag.Errorf(CodeMixedFields, q.Range, "the parameters of a lambda are all typed or all untyped").
+				WithRelated(l.Params[0].Range, "the first parameter"))
+			break
 		}
 	}
-	return p.parseBlock()
+	p.expect(Arrow)
+	l.Body = p.parseExpr()
+	l.Range = p.spanFrom(open.Span.Start)
+	return l
+}
+
+func canStartParam(k Kind) bool { return canStartPattern(k) || k == KwFn }
+
+func (p *parser) lambdaParam() *LambdaParam {
+	start := p.cur().Span.Start
+	q := &LambdaParam{}
+	if i := p.typeEnd(p.pos); i > 0 {
+		if n := p.toks[p.at(i)]; n.Kind == LowerIdent || n.Kind == Underscore {
+			q.Type = p.parseType()
+		}
+	}
+	if q.Type != nil {
+		q.Pattern = p.boundName()
+	} else {
+		q.Pattern = p.parsePattern()
+		p.onlyInArms(q.Pattern)
+	}
+	q.Range = p.spanFrom(start)
+	return q
+}
+
+// boundName parses the name after a type in a typed binding or lambda
+// parameter: a variable or "_".
+func (p *parser) boundName() Pattern {
+	switch n := p.cur(); n.Kind {
+	case LowerIdent:
+		p.advance()
+		return &VarPat{Loc: Loc{n.Span}, Name: n.Text}
+	case Underscore:
+		p.advance()
+		return &WildcardPat{Loc{n.Span}}
+	}
+	p.errExpected("a name after the type")
+	return &BadPattern{Loc{p.emptyPrev()}}
+}
+
+// isOldRecord reports whether the "{" at the current token opens a record
+// literal of an earlier syntax: "{}", "{ ...", "{ name,", "{ name = e," or
+// "{ name = e }" on one line.
+func (p *parser) isOldRecord() bool {
+	t1, t2 := p.peekSkipNL(1), p.peekSkipNL(2)
+	switch {
+	case t1.Kind == RBrace, t1.Kind == Ellipsis:
+		return true
+	case t1.Kind != LowerIdent && t1.Kind != UpperIdent:
+		return false
+	case t2.Kind == Comma || p.colonAt(t1, t2):
+		return true
+	case t2.Kind != Assign:
+		return false
+	}
+	end := p.closeOf[p.pos]
+	for i := p.pos + 1; i < end; i++ {
+		switch k := p.toks[i].Kind; {
+		case k == Comma:
+			return true
+		case k == Newline:
+			return false
+		case isOpener(k):
+			if i = p.groupEnd(i); i < 0 {
+				return false
+			}
+		}
+	}
+	return end >= 0
 }
 
 // colonAt reports whether the lexer saw a ":" between tokens a and b.
@@ -516,84 +897,49 @@ func (p *parser) colonAt(a, b Token) bool {
 	return false
 }
 
-func (p *parser) parseBindOrRecord() Expr {
+// oldRecord reports and parses a record literal in braces.
+func (p *parser) oldRecord() Expr {
 	open := p.advance()
-	var first Stmt
-	var field *FieldInit
-	p.withSkip(false, func() {
-		p.skipNewlines()
-		n := p.advance()
-		p.advance() // =
-		v := p.parseExpr()
-		i := p.pos
-		for p.toks[i].Kind == Newline {
-			i++
-		}
-		if k := p.toks[i].Kind; k == Comma || k == RBrace {
-			p.pos = i
-			field = &FieldInit{Loc: Loc{p.spanFrom(n.Span.Start)}, Name: &Name{Loc: Loc{n.Span}, Text: n.Text}, Value: v}
-			return
-		}
-		first = &BindStmt{Loc: Loc{p.spanFrom(n.Span.Start)}, Pattern: &VarPat{Loc: Loc{n.Span}, Name: n.Text}, Value: v}
-	})
-	if field != nil {
-		return p.finishRecord(open, nil, []*FieldInit{field})
-	}
-	return p.finishBlock(open, []Stmt{first})
-}
-
-func (p *parser) parseRecord() Expr {
-	open := p.advance()
-	var base Expr
+	j := p.closeOf[p.pos-1]
+	nd := len(p.diags)
+	r := &RecordLit{Fields: []*FieldInit{}}
+	edits := []diag.TextEdit{{Span: open.Span, NewText: "("}}
 	p.withSkip(true, func() {
-		if p.kind() == Ellipsis {
-			p.advance()
-			base = p.parseExpr()
-			if p.kind() != RBrace && p.kind() != EOF {
-				p.expect(Comma)
-			}
-		}
-	})
-	return p.finishRecord(open, base, nil)
-}
-
-// finishRecord parses the remaining fields of a record literal or update
-// whose first fields (if any) are already parsed, and its closing brace.
-func (p *parser) finishRecord(open Token, base Expr, fields []*FieldInit) Expr {
-	if fields == nil {
-		fields = []*FieldInit{}
-	}
-	p.withSkip(true, func() {
-		if len(fields) > 0 {
-			if p.kind() != Comma {
-				p.expectClose(RBrace, open)
+		p.commaList(RBrace, func(k Kind) bool { return k == LowerIdent || k == UpperIdent || k == Ellipsis }, func() {
+			t := p.advance()
+			if t.Kind == Ellipsis {
+				r.Spread = p.parseExpr()
 				return
 			}
-			c := p.advance()
-			if p.kind() == RBrace {
-				p.report(diag.Errorf(CodeTrailingComma, c.Span, "members are separated by commas, with no trailing comma").
-					WithFix("remove the comma", diag.TextEdit{Span: c.Span}))
-			}
-		}
-		p.commaList(RBrace, func(k Kind) bool { return k == LowerIdent }, func() {
-			t := p.advance()
 			f := &FieldInit{Name: &Name{Loc: Loc{t.Span}, Text: t.Text}}
 			if p.got(Assign) || p.colonBefore() {
 				f.Value = p.parseExpr()
 			} else {
-				f.Punned = true
 				f.Value = &Ident{Loc: Loc{t.Span}, Name: &QualName{Loc: Loc{t.Span}, Name: t.Text, NameSpan: t.Span}}
+				edits = append(edits, p.insert(t.Span.End, " = "+t.Text))
 			}
 			f.Range = p.spanFrom(t.Span.Start)
-			fields = append(fields, f)
+			r.Fields = append(r.Fields, f)
 		})
 		p.expectClose(RBrace, open)
 	})
-	span := p.spanFrom(open.Span.Start)
-	if base != nil {
-		return &RecordUpdate{Loc: Loc{span}, Base: base, Fields: fields}
+	r.Range = p.spanFrom(open.Span.Start)
+	if len(r.Fields) == 0 && r.Spread == nil {
+		if len(p.diags) == nd {
+			p.report(diag.Errorf(CodeEmptyBlock, r.Range, "a block needs at least one expression").
+				WithNote("a block that does nothing is { () }"))
+		}
+		return &BadExpr{Loc{r.Range}}
 	}
-	return &RecordLit{Loc: Loc{span}, Fields: fields}
+	d := diag.Errorf(CodeOldSyntax, open.Span, "braces hold code; a record is written in parentheses: (id = \"1\"), or User(id = \"1\") for a declared type")
+	if r.Spread != nil {
+		d = diag.Errorf(CodeOldSyntax, open.Span, "braces hold code; a changed copy is written User(...user, name = \"Anna\"), or (...user, name = \"Anna\") for an anonymous record")
+	}
+	if j >= 0 && len(p.diags) == nd {
+		d = d.WithFix("use parentheses", append(edits, diag.TextEdit{Span: p.toks[j].Span, NewText: ")"})...)
+	}
+	p.report(d)
+	return r
 }
 
 // parseBlock parses "{ steps }" where a block is required.
@@ -605,21 +951,18 @@ func (p *parser) parseBlock() *Block {
 		return &Block{Loc: Loc{s}, Stmts: []Stmt{}, Result: &BadExpr{Loc{s}}}
 	}
 	p.advance()
-	return p.finishBlock(open, nil)
+	return p.finishBlock(open)
 }
 
-// finishBlock parses the remaining steps of a block whose first steps (if
-// any) are already parsed, and its closing brace.
-func (p *parser) finishBlock(open Token, steps []Stmt) *Block {
+// finishBlock parses the steps of a block and its closing brace.
+func (p *parser) finishBlock(open Token) *Block {
 	b := &Block{}
+	var steps []Stmt
 	p.withSkip(false, func() {
-		if len(steps) > 0 {
-			p.afterStep(len(p.diags))
-		}
 		for {
 			p.skipNewlines()
 			t := p.cur()
-			if t.Kind == RBrace || t.Kind == EOF || p.atNewDecl() {
+			if t.Kind == RBrace || t.Kind == EOF || isCloserKind(t.Kind) && p.openOf[p.pos] >= 0 || p.atNewDecl() {
 				break
 			}
 			start := p.pos
@@ -640,7 +983,7 @@ func (p *parser) finishBlock(open Token, steps []Stmt) *Block {
 	b.Range = p.spanFrom(open.Span.Start)
 	if len(steps) == 0 {
 		p.report(diag.Errorf(CodeEmptyBlock, b.Range, "a block needs at least one expression").
-			WithNote("the empty record is {} where an expression is expected; a block that does nothing is { () }"))
+			WithNote("a block that does nothing is { () }"))
 		b.Stmts = []Stmt{}
 		b.Result = &BadExpr{Loc{diag.Span{File: p.file, Start: b.Range.End, End: b.Range.End}}}
 		return b
@@ -665,6 +1008,7 @@ func (p *parser) finishBlock(open Token, steps []Stmt) *Block {
 func (p *parser) afterStep(nd int) {
 	switch t := p.cur(); t.Kind {
 	case Newline, RBrace, EOF:
+	case StrMid, StrTail: // reported as the unclosed "{" of the block
 	default:
 		if !p.atNewDecl() {
 			if len(p.diags) == nd {
@@ -679,25 +1023,19 @@ func (p *parser) afterStep(nd int) {
 // starting at the current token, or -1. The step ends at a Newline, comma
 // or closing bracket at depth 0.
 func (p *parser) stepAssign() int {
-	depth := 0
-	for i := p.pos; i < len(p.toks); i++ {
-		switch p.toks[i].Kind {
-		case EOF:
+	i := p.pos
+	if j := p.typeEnd(i); j > 0 {
+		i = j // the commas of "Map<String, Int> x = ..." end nothing
+	}
+	for ; i < len(p.toks); i++ {
+		switch k := p.toks[i].Kind; {
+		case k == Assign:
+			return i
+		case k == EOF || k == Newline || k == Comma || isCloserKind(k):
 			return -1
-		case LParen, LBracket, LBrace:
-			depth++
-		case RParen, RBracket, RBrace:
-			if depth == 0 {
+		case isOpener(k):
+			if i = p.groupEnd(i); i < 0 {
 				return -1
-			}
-			depth--
-		case Newline, Comma:
-			if depth == 0 {
-				return -1
-			}
-		case Assign:
-			if depth == 0 {
-				return i
 			}
 		}
 	}
@@ -705,9 +1043,9 @@ func (p *parser) stepAssign() int {
 }
 
 // parseStep parses a binding or an expression step. A step is a binding
-// exactly when it has "=" at bracket depth 0; its left side is
-// "Type name" when it is longer than one token and ends with a lower-case
-// name, and an irrefutable pattern otherwise.
+// exactly when it has "=" at bracket depth 0; its left side is "Type name"
+// when it is longer than one token, ends with a lower-case name or "_" and
+// that name does not follow "as", and an irrefutable pattern otherwise.
 func (p *parser) parseStep() Stmt {
 	t := p.cur()
 	start := t.Span.Start
@@ -731,22 +1069,18 @@ func (p *parser) parseStep() Stmt {
 	if eq == p.pos {
 		p.errorf(CodeUnexpectedToken, t.Span, "expected a name or a pattern before \"=\"")
 		b.Pattern = &BadPattern{Loc{p.emptyAt()}}
-	} else if last := p.toks[eq-1]; eq-1 > p.pos && last.Kind == LowerIdent {
-		b.Type = p.parseType()
-		n := p.cur()
-		if n.Kind == LowerIdent {
-			p.advance()
-			if n.Text == "_" {
-				b.Pattern = &WildcardPat{Loc{n.Span}}
-			} else {
-				b.Pattern = &VarPat{Loc: Loc{n.Span}, Name: n.Text}
-			}
-		} else {
-			p.errExpected("the name being bound after its type")
+	} else if last := p.toks[eq-1].Kind; eq-1 > p.pos && (last == LowerIdent || last == Underscore) && p.toks[eq-2].Kind != KwAs {
+		if p.toks[eq-2].Kind == Dot {
+			p.errorf(CodeUnexpectedToken, p.textRange(start, p.toks[eq-1].Span.End), "there is no assignment; build a changed copy: User(...user, name = \"Anna\")")
+			p.pos, p.prevEnd = eq, p.toks[eq-1].Span.End
 			b.Pattern = &BadPattern{Loc{p.emptyPrev()}}
+		} else {
+			b.Type = p.parseType()
+			b.Pattern = p.boundName()
 		}
 	} else {
 		b.Pattern = p.parsePattern()
+		p.onlyInArms(b.Pattern)
 	}
 	if _, ok := p.expect(Assign); ok {
 		b.Value = p.parseExpr()
@@ -757,17 +1091,17 @@ func (p *parser) parseStep() Stmt {
 	return b
 }
 
-// oldAssert recovers "assert e" as the call "assert(e)".
+// oldAssert recovers "assert e" as the call "Test.assert(e)".
 func (p *parser) oldAssert() Stmt {
 	t := p.advance()
 	x := p.parseExpr()
 	xs := x.Span()
-	p.report(diag.Errorf(CodeOldSyntax, t.Span, "assert is an operation of the Test effect and is called like a function: assert(condition)").
-		WithFix("call assert",
-			diag.TextEdit{Span: diag.Span{File: p.file, Start: t.Span.End, End: xs.Start}, NewText: "("},
+	p.report(diag.Errorf(CodeOldSyntax, t.Span, "assert is an operation of the Test effect: Test.assert(condition)").
+		WithFix("call the operation",
+			diag.TextEdit{Span: diag.Span{File: p.file, Start: t.Span.Start, End: xs.Start}, NewText: "Test.assert("},
 			diag.TextEdit{Span: diag.Span{File: p.file, Start: xs.End, End: xs.End}, NewText: ")"}))
-	fn := &Ident{Loc: Loc{t.Span}, Name: &QualName{Loc: Loc{t.Span}, Name: t.Text, NameSpan: t.Span}}
-	call := &Call{Loc: Loc{p.spanFrom(t.Span.Start)}, Fn: fn, Args: []Expr{x}}
+	fn := &Ident{Loc: Loc{t.Span}, Name: &QualName{Loc: Loc{t.Span}, Qualifier: "Test", QualSpan: t.Span, Name: t.Text, NameSpan: t.Span}}
+	call := &Call{Loc: Loc{p.spanFrom(t.Span.Start)}, Fn: fn, Args: []*Arg{{Loc: Loc{xs}, Value: x}}}
 	return &ExprStmt{Loc: call.Loc, X: call}
 }
 
@@ -792,7 +1126,7 @@ func (p *parser) parseIf() Expr {
 	return n
 }
 
-func canStartArm(k Kind) bool { return k == KwElse || canStartPattern(k) }
+func canStartArm(k Kind) bool { return k == KwElse || k == KwFn || canStartPattern(k) }
 
 func (p *parser) parseMatch() Expr {
 	kw := p.advance()
@@ -836,69 +1170,177 @@ func (p *parser) armBody() Expr {
 	return &BadExpr{Loc{p.emptyPrev()}}
 }
 
+// noGuard reports and skips a guard on an arm that cannot have one.
+func (p *parser) noGuard(what string) {
+	if t := p.cur(); t.Kind == KwIf {
+		p.parseGuard()
+		p.errorf(CodeGuard, p.spanFrom(t.Span.Start), "%s has no guard; only pattern arms do", what)
+	}
+}
+
+// parseGuard parses "if condition". The first "->" at bracket depth 0 ends
+// the guard, so "if (a) -> b" is the guard (a) and not a lambda.
+func (p *parser) parseGuard() Expr {
+	p.advance()
+	old := p.arrow
+	p.arrow = 0
+	for i := p.at(p.pos); i < len(p.toks) && p.arrow == 0; i++ {
+		switch k := p.toks[i].Kind; {
+		case k == Arrow:
+			p.arrow = i
+		case k == EOF || isCloserKind(k):
+			p.arrow = -1
+		case isOpener(k):
+			if i = p.groupEnd(i); i < 0 {
+				p.arrow = -1
+			}
+		}
+		if i < 0 {
+			break
+		}
+	}
+	x := p.parseExpr()
+	p.arrow = old
+	return x
+}
+
 func (p *parser) parseArm() Arm {
 	t := p.cur()
 	start := t.Span.Start
-	switch {
-	case t.Kind == KwElse:
+	if t.Kind == KwElse {
 		p.advance()
 		e := &ElseArm{}
-		if n := p.cur(); n.Kind == LowerIdent {
+		switch n := p.cur(); n.Kind {
+		case LowerIdent:
 			p.advance()
 			e.Name = &Name{Loc: Loc{n.Span}, Text: n.Text}
-		}
-		e.Body = p.armBody()
-		e.Range = p.spanFrom(start)
-		return e
-	case t.Kind == LowerIdent && p.peek(1).Kind != LParen:
-		// A bare variable or "_" as the whole arm.
-		p.advance()
-		e := &ElseArm{}
-		fix := "else"
-		if t.Text != "_" {
-			e.Name = &Name{Loc: Loc{t.Span}, Text: t.Text}
-			fix = "else " + t.Text
-		}
-		p.report(diag.Errorf(CodeBareArm, t.Span, "a catch-all arm is written with else: \"%s -> ...\"", fix).
-			WithFix("use else", diag.TextEdit{Span: t.Span, NewText: fix}))
-		e.Body = p.armBody()
-		e.Range = p.spanFrom(start)
-		return e
-	case t.Kind == LowerIdent || t.Kind == UpperIdent && p.qualifiedNext() && p.peek(2).Kind == LowerIdent:
-		q := p.qualName(t.Kind)
-		var params []Pattern
-		if open := p.cur(); open.Kind == LParen {
+		case Underscore:
 			p.advance()
-			params = p.patternList(RParen)
-			p.expectClose(RParen, open)
-		} else {
-			p.errExpected("\"(\": an operation arm always has parentheses")
-			params = []Pattern{}
+			p.report(diag.Errorf(CodeBadName, n.Span, "\"_\" is not a name; the catch-all arm is else -> ...").
+				WithFix("remove it", diag.TextEdit{Span: p.textRange(t.Span.End, n.Span.End)}))
 		}
-		if q.Qualifier == "" && q.Name == "return" {
-			// The old handler's result clause.
-			span := p.spanFrom(start)
-			e := &ElseArm{}
-			d := diag.Errorf(CodeOldSyntax, span, "the arm receiving the final result is written else value -> ...")
-			if len(params) == 1 {
-				if v, ok := params[0].(*VarPat); ok {
-					e.Name = &Name{Loc: Loc{v.Range}, Text: v.Name}
-					d = d.WithFix("use else", diag.TextEdit{Span: span, NewText: "else " + v.Name})
-				}
-			}
-			p.report(d)
-			e.Body = p.armBody()
-			e.Range = p.spanFrom(start)
-			return e
-		}
-		a := &OpArm{Op: q, Params: params}
-		a.Body = p.armBody()
-		a.Range = p.spanFrom(start)
-		return a
+		p.noGuard("an else arm")
+		e.Body = p.armBody()
+		e.Range = p.spanFrom(start)
+		return e
 	}
-	a := &PatternArm{Pattern: p.parsePattern()}
+	if t.Kind == LowerIdent && p.peek(1).Kind == LParen {
+		return p.oldArm()
+	}
+	if n := p.opArmName(); n > 0 {
+		return p.parseOpArm(n)
+	}
+	a := &PatternArm{Pattern: p.armPattern()}
+	if _, ok := bareArm(a.Pattern); ok && p.kind() == KwIf {
+		p.report(diag.Errorf(CodeBareArm, a.Pattern.Span(), "a guard belongs to a pattern, and a bare name is not one").
+			WithNote("write the catch-all arm with the condition inside: else n -> if ... { ... } else { ... }"))
+	} else if ok {
+		name, _ := bareArm(a.Pattern)
+		fix := "else"
+		e := &ElseArm{}
+		if name != nil {
+			fix = "else " + name.Text
+			e.Name = name
+		}
+		d := diag.Errorf(CodeBareArm, a.Pattern.Span(), "a catch-all arm is written with else: \"%s -> ...\"", fix)
+		if p.kind() == Arrow {
+			d = d.WithFix("use else", diag.TextEdit{Span: a.Pattern.Span(), NewText: fix})
+		}
+		p.report(d)
+		e.Body = p.armBody()
+		e.Range = p.spanFrom(start)
+		return e
+	}
+	if p.kind() == KwIf {
+		a.Guard = p.parseGuard()
+	}
 	a.Body = p.armBody()
 	a.Range = p.spanFrom(start)
+	return a
+}
+
+// bareArm reports whether an arm's whole pattern is a variable or "_",
+// possibly in parentheses or with "as", and the name it binds if any.
+func bareArm(x Pattern) (*Name, bool) {
+	switch x := x.(type) {
+	case *VarPat:
+		return &Name{Loc: x.Loc, Text: x.Name}, true
+	case *WildcardPat:
+		return nil, true
+	case *ParenPat:
+		return bareArm(x.Inner)
+	case *AsPat:
+		_, ok := bareArm(x.Pattern)
+		return x.Name, ok
+	}
+	return nil, false
+}
+
+// opArmName returns the number of components of the operation name at the
+// current token, "Effect.op" (2) or "Module.Effect.op" (3), or 0.
+func (p *parser) opArmName() int {
+	if p.kind() != UpperIdent || p.peek(1).Kind != Dot {
+		return 0
+	}
+	switch p.peek(2).Kind {
+	case LowerIdent:
+		return 2
+	case UpperIdent:
+		if p.peek(3).Kind == Dot && p.peek(4).Kind == LowerIdent {
+			return 3
+		}
+	}
+	return 0
+}
+
+func (p *parser) parseOpArm(parts int) Arm {
+	t := p.advance()
+	a := &OpArm{Effect: &QualName{Loc: Loc{t.Span}, Name: t.Text, NameSpan: t.Span}}
+	p.advance() // .
+	if parts == 3 {
+		n := p.advance()
+		a.Effect = &QualName{Loc: Loc{p.spanFrom(t.Span.Start)}, Qualifier: t.Text, QualSpan: t.Span, Name: n.Text, NameSpan: n.Span}
+		p.advance() // .
+	}
+	op := p.advance()
+	a.Op = &Name{Loc: Loc{op.Span}, Text: op.Text}
+	a.Params = []Pattern{}
+	if open := p.cur(); open.Kind == LParen {
+		a.Params = p.patternList()
+	} else {
+		p.errExpected("\"(\": an operation arm always has parentheses")
+	}
+	p.noGuard("an operation arm")
+	a.Body = p.armBody()
+	a.Range = p.spanFrom(t.Span.Start)
+	return a
+}
+
+// oldArm parses "op(x) -> e", an operation arm without its effect, and the
+// result arm "return(x) -> e" of an earlier syntax.
+func (p *parser) oldArm() Arm {
+	t := p.advance()
+	params := p.patternList()
+	span := p.spanFrom(t.Span.Start)
+	e := &ElseArm{}
+	if t.Text == "return" {
+		d := diag.Errorf(CodeOldSyntax, span, "the arm receiving the final result is written else value -> ...")
+		if len(params) == 1 {
+			if v, ok := params[0].(*VarPat); ok {
+				e.Name = &Name{Loc: v.Loc, Text: v.Name}
+				d = d.WithFix("use else", diag.TextEdit{Span: span, NewText: "else " + v.Name})
+			}
+		}
+		p.report(d)
+		e.Body = p.armBody()
+		e.Range = p.spanFrom(t.Span.Start)
+		return e
+	}
+	p.errorf(CodeOldSyntax, t.Span, "an operation arm names its effect, as the operation is called: Effect.%s(...)", t.Text)
+	p.noGuard("an operation arm")
+	a := &PatternArm{Pattern: &BadPattern{Loc{span}}}
+	a.Body = p.armBody()
+	a.Range = p.spanFrom(t.Span.Start)
 	return a
 }
 
@@ -907,90 +1349,334 @@ func (p *parser) parseArm() Arm {
 
 func canStartPattern(k Kind) bool {
 	switch k {
-	case LowerIdent, UpperIdent, Int, Float, String, Minus, LParen, LBrace:
+	case LowerIdent, UpperIdent, Underscore, Int, Float, Char, String, StrHead, Minus, LParen, LBracket, LBrace:
 		return true
 	}
 	return false
 }
 
-func (p *parser) patternList(closer Kind) []Pattern {
+func canStartField(k Kind) bool { return canStartPattern(k) || k == Ellipsis || k == KwFn }
+
+// patternList parses "(p, ...)".
+func (p *parser) patternList() []Pattern {
+	open := p.advance()
 	ps := []Pattern{}
-	p.commaList(closer, canStartPattern, func() { ps = append(ps, p.parsePattern()) })
+	p.commaList(RParen, canStartPattern, func() { ps = append(ps, p.parsePattern()) })
+	p.expectClose(RParen, open)
 	return ps
 }
 
+// armPattern parses the whole pattern of an arm: a type test "Type name" or
+// a pattern.
+func (p *parser) armPattern() Pattern {
+	if t := p.typeTest(); t != nil {
+		if n := p.cur(); n.Kind == Bar || n.Kind == KwAs {
+			p.errorf(CodePatternForm, t.Range, "a type test is a whole arm; it has no alternatives and no \"as\"")
+			p.syncTo(Arrow, KwIf, Comma)
+		}
+		return t
+	}
+	return p.parsePattern()
+}
+
+// typeTest parses "Type name" or "Type _" when the tokens have that shape. No other
+// pattern has a lower-case name or "_" after something shaped like a type.
+func (p *parser) typeTest() *TypePat {
+	t := p.cur()
+	if t.Kind != UpperIdent && t.Kind != LParen && t.Kind != KwFn {
+		return nil
+	}
+	i := p.typeEnd(p.pos)
+	if i < 0 || p.kindAt(i) != LowerIdent && p.kindAt(i) != Underscore {
+		return nil
+	}
+	tp := &TypePat{Type: p.parseType()}
+	n := p.cur()
+	switch n.Kind {
+	case LowerIdent:
+		p.advance()
+		tp.Name = &Name{Loc: Loc{n.Span}, Text: n.Text}
+	case Underscore:
+		p.advance()
+	default:
+		p.errExpected("a name after the type")
+		tp.Name = &Name{Loc: Loc{p.emptyPrev()}}
+	}
+	tp.Range = p.spanFrom(t.Span.Start)
+	return tp
+}
+
+// parsePattern parses "p", "p as name" or "p | q | ...".
 func (p *parser) parsePattern() Pattern {
 	if !p.enter() {
 		p.leave()
 		return &BadPattern{Loc{p.emptyPrev()}}
 	}
 	defer p.leave()
+	start := p.cur().Span.Start
+	x := p.asPattern()
+	if p.kind() != Bar {
+		return x
+	}
+	alts := []Pattern{x}
+	for p.got(Bar) {
+		alts = append(alts, p.asPattern())
+	}
+	for _, a := range alts {
+		if as, ok := a.(*AsPat); ok {
+			p.errorf(CodePatternForm, as.Range, "\"as\" beside \"|\" needs parentheses: (A | B) as name")
+			break
+		}
+	}
+	return &OrPat{Loc: Loc{p.spanFrom(start)}, Alts: alts}
+}
+
+func (p *parser) asPattern() Pattern {
+	start := p.cur().Span.Start
+	x := p.primaryPattern()
+	for p.kind() == KwAs {
+		as := p.advance()
+		n := p.cur()
+		if n.Kind != LowerIdent {
+			p.nameExpected("the name for the whole value after \"as\"")
+			return x
+		}
+		p.advance()
+		if _, twice := x.(*AsPat); twice {
+			p.errorf(CodePatternForm, p.spanFrom(as.Span.Start), "a pattern has at most one \"as\"")
+			continue
+		}
+		x = &AsPat{Loc: Loc{p.spanFrom(start)}, Pattern: x, Name: &Name{Loc: Loc{n.Span}, Text: n.Text}}
+	}
+	return x
+}
+
+// onlyInArms reports alternatives in a pattern outside a match.
+func (p *parser) onlyInArms(x Pattern) {
+	switch x := x.(type) {
+	case *OrPat:
+		p.errorf(CodePatternForm, x.Range, "alternatives (\"|\") are allowed in match arms only")
+	case *AsPat:
+		p.onlyInArms(x.Pattern)
+	case *ParenPat:
+		p.onlyInArms(x.Inner)
+	case *TuplePat:
+		for _, e := range x.Elems {
+			p.onlyInArms(e)
+		}
+	case *ArrayPat:
+		for _, e := range x.Elems {
+			p.onlyInArms(e)
+		}
+	case *VariantPat:
+		for _, f := range x.Args {
+			p.onlyInArms(f.Pattern)
+		}
+	case *RecordPat:
+		for _, f := range x.Fields {
+			p.onlyInArms(f.Pattern)
+		}
+	}
+}
+
+func (p *parser) primaryPattern() Pattern {
 	t := p.cur()
+	if tt := p.typeTest(); tt != nil {
+		p.errorf(CodePatternForm, tt.Range, "a type test (Type name) is a whole match arm, not part of another pattern")
+		return &BadPattern{Loc{tt.Range}}
+	}
 	switch t.Kind {
 	case LowerIdent:
 		p.advance()
-		if t.Text == "_" {
-			return &WildcardPat{Loc{t.Span}}
-		}
 		return &VarPat{Loc: Loc{t.Span}, Name: t.Text}
-	case Int, Float, String:
-		return &LitPat{Loc: Loc{t.Span}, Lit: p.parsePrimary()}
-	case Minus:
+	case Underscore:
 		p.advance()
-		if k := p.kind(); k != Int && k != Float {
+		return &WildcardPat{Loc{t.Span}}
+	case Int, Float, Char, String:
+		return litPat(p.parsePrimary())
+	case StrHead:
+		p.parsePrimary()
+		span := p.spanFrom(t.Span.Start)
+		p.errorf(CodeInterpolation, span, "a string in a pattern has no interpolation")
+		return &BadPattern{Loc{span}}
+	case Minus:
+		if k := p.peek(1).Kind; k != Int && k != Float {
+			p.advance()
 			return &BadPattern{Loc{p.badHere("a number after \"-\" in a pattern")}}
 		}
-		lit := p.parsePrimary()
-		return &LitPat{Loc: Loc{p.spanFrom(t.Span.Start)}, Lit: lit, Neg: true}
+		return litPat(p.negLiteral())
 	case UpperIdent:
 		if (t.Text == "True" || t.Text == "False") && !p.qualifiedNext() {
-			p.advance()
-			return &LitPat{Loc: Loc{t.Span}, Lit: &BoolLit{Loc: Loc{t.Span}, Value: t.Text == "True"}}
+			return litPat(p.parsePrimary())
 		}
-		q := p.qualName(UpperIdent)
-		if !q.IsUpper() {
-			p.errorf(CodeUnexpectedToken, q.NameSpan, "expected a variant name, found %q", q.Name)
-		}
-		c := &VariantPat{Variant: q}
-		if open := p.cur(); open.Kind == LParen {
-			p.advance()
-			c.Args = p.patternList(RParen)
-			p.expectClose(RParen, open)
-		}
-		c.Range = p.spanFrom(t.Span.Start)
-		return c
+		return p.variantPattern()
 	case LParen:
-		p.advance()
-		elems := p.patternList(RParen)
-		p.expectClose(RParen, t)
-		span := p.spanFrom(t.Span.Start)
-		switch len(elems) {
-		case 0:
-			return &LitPat{Loc: Loc{span}, Lit: &UnitLit{Loc{span}}}
-		case 1:
-			return &ParenPat{Loc: Loc{span}, Inner: elems[0]}
-		}
-		return &TuplePat{Loc: Loc{span}, Elems: elems}
+		return p.parenPattern()
+	case LBracket:
+		return p.arrayPattern()
 	case LBrace:
-		p.advance()
-		rp := &RecordPat{Fields: []*FieldPat{}}
-		p.withSkip(true, func() {
-			p.commaList(RBrace, func(k Kind) bool { return k == LowerIdent }, func() {
-				n := p.advance()
-				f := &FieldPat{Name: &Name{Loc: Loc{n.Span}, Text: n.Text}}
-				if p.got(Assign) || p.colonBefore() {
-					f.Pattern = p.parsePattern()
-				} else {
-					f.Punned = true
-					f.Pattern = &VarPat{Loc: Loc{n.Span}, Name: n.Text}
-				}
-				f.Range = p.spanFrom(n.Span.Start)
-				rp.Fields = append(rp.Fields, f)
-			})
-			p.expectClose(RBrace, t)
-		})
-		rp.Range = p.spanFrom(t.Span.Start)
-		return rp
+		return p.oldRecordPattern()
 	}
 	return &BadPattern{Loc{p.badHere("a pattern")}}
+}
+
+func litPat(lit Expr) Pattern { return &LitPat{Loc: Loc{lit.Span()}, Lit: lit} }
+
+func (p *parser) variantPattern() Pattern {
+	start := p.cur().Span.Start
+	q := p.qualName()
+	if !q.IsUpper() {
+		p.errorf(CodeUnexpectedToken, q.NameSpan, "expected a variant name, found %q", q.Name)
+	}
+	c := &VariantPat{Variant: q}
+	if open := p.cur(); open.Kind == LParen {
+		nd := len(p.diags)
+		c.Args, c.Rest = p.fieldPatterns()
+		span := p.spanFrom(open.Span.Start)
+		if len(c.Args) == 0 && c.Rest == nil {
+			c.Args = nil
+			if len(p.diags) == nd {
+				p.report(diag.Errorf(CodeEmptyParens, span, "without fields it is written without parentheses: %s; to skip its fields write %s(...)", q, q).
+					WithFix("remove the parentheses", diag.TextEdit{Span: span}))
+			}
+		}
+		var named *FieldPat
+		for _, f := range c.Args {
+			if f.Name != nil && named == nil {
+				named = f
+			}
+		}
+		for _, f := range c.Args {
+			if named != nil && f.Name == nil && f.BareName() == "" {
+				p.report(diag.Errorf(CodeMixedFields, f.Range, "the fields of a product are all named or all unnamed; this one has no name").
+					WithRelated(named.Range, "this field is named"))
+				break
+			}
+		}
+	}
+	c.Range = p.spanFrom(start)
+	return c
+}
+
+// fieldPatterns parses "(p, name = q, ...)".
+func (p *parser) fieldPatterns() ([]*FieldPat, *Rest) {
+	open := p.advance()
+	fields := []*FieldPat{}
+	var rest *Rest
+	p.commaList(RParen, canStartField, func() {
+		t := p.cur()
+		if rest != nil {
+			p.errorf(CodeRest, rest.Range, "\"...\" comes last in a pattern")
+		}
+		if t.Kind == Ellipsis {
+			p.advance()
+			if n := p.cur(); n.Kind == LowerIdent || n.Kind == Underscore {
+				p.advance()
+				p.errorf(CodeRest, n.Span, "in a product's pattern \"...\" stands alone; it skips the other fields")
+			}
+			rest = &Rest{Loc: Loc{t.Span}}
+			return
+		}
+		f := &FieldPat{}
+		if (t.Kind == LowerIdent || t.Kind == UpperIdent) && p.peek(1).Kind == Assign {
+			p.advance()
+			p.advance()
+			f.Name = &Name{Loc: Loc{t.Span}, Text: t.Text}
+		}
+		f.Pattern = p.parsePattern()
+		f.Range = p.spanFrom(t.Span.Start)
+		fields = append(fields, f)
+	})
+	p.expectClose(RParen, open)
+	return fields, rest
+}
+
+// parenPattern parses "(...)": the unit value, grouping, a tuple or an
+// anonymous record.
+func (p *parser) parenPattern() Pattern {
+	start := p.cur().Span.Start
+	fields, rest := p.fieldPatterns()
+	loc := Loc{p.spanFrom(start)}
+	record := false
+	for _, f := range fields {
+		record = record || f.Name != nil
+	}
+	if record {
+		for _, f := range fields {
+			if f.Name != nil {
+				continue
+			}
+			d := diag.Errorf(CodeMixedFields, f.Range, "the fields of an anonymous record all have their names written: name = pattern")
+			f.Name = &Name{Loc: Loc{p.textRange(f.Range.Start, f.Range.Start)}}
+			if v, ok := f.Pattern.(*VarPat); ok {
+				f.Name.Text = v.Name
+				d = d.WithNote("a bare name stands for a field only after a type's name").
+					WithFix("write the name", p.insert(f.Range.Start, v.Name+" = "))
+			}
+			p.report(d)
+		}
+		return &RecordPat{Loc: loc, Fields: fields, Rest: rest}
+	}
+	switch {
+	case len(fields) == 0 && rest != nil:
+		p.report(diag.Errorf(CodeRest, loc.Range, "a pattern that skips everything is written _").
+			WithFix("write _", diag.TextEdit{Span: loc.Range, NewText: "_"}))
+		return &WildcardPat{loc}
+	case len(fields) == 0:
+		return &LitPat{Loc: loc, Lit: &UnitLit{loc}}
+	case len(fields) == 1 && rest == nil:
+		return &ParenPat{Loc: loc, Inner: fields[0].Pattern}
+	}
+	t := &TuplePat{Loc: loc, Rest: rest}
+	for _, f := range fields {
+		t.Elems = append(t.Elems, f.Pattern)
+	}
+	return t
+}
+
+// arrayPattern parses "[]", "[a, b]", "[first, ...rest]" and
+// "[first, ...]".
+func (p *parser) arrayPattern() Pattern {
+	open := p.advance()
+	a := &ArrayPat{Elems: []Pattern{}}
+	p.commaList(RBracket, canStartField, func() {
+		t := p.cur()
+		if a.Rest != nil {
+			p.errorf(CodeRest, a.Rest.Range, "\"...\" comes last in a pattern")
+		}
+		if t.Kind != Ellipsis {
+			a.Elems = append(a.Elems, p.parsePattern())
+			return
+		}
+		p.advance()
+		a.Rest = &Rest{}
+		switch n := p.cur(); n.Kind {
+		case LowerIdent:
+			p.advance()
+			a.Rest.Name = &Name{Loc: Loc{n.Span}, Text: n.Text}
+		case Underscore:
+			p.advance()
+			p.report(diag.Errorf(CodeRest, n.Span, "a rest without a name is written \"...\" alone").
+				WithFix("remove the _", diag.TextEdit{Span: n.Span}))
+		}
+		a.Rest.Range = p.spanFrom(t.Span.Start)
+	})
+	p.expectClose(RBracket, open)
+	a.Range = p.spanFrom(open.Span.Start)
+	if len(a.Elems) == 0 && a.Rest != nil && a.Rest.Name == nil {
+		p.report(diag.Errorf(CodeRest, a.Range, "a pattern that skips everything is written _").
+			WithFix("write _", diag.TextEdit{Span: a.Range, NewText: "_"}))
+	}
+	return a
+}
+
+// oldRecordPattern reports and skips a record pattern in braces.
+func (p *parser) oldRecordPattern() Pattern {
+	open := p.cur()
+	if j := p.closeOf[p.pos]; j >= 0 {
+		p.pos = j
+	}
+	p.advance()
+	p.errorf(CodeOldSyntax, open.Span, "a record is matched in parentheses: User(id, name) for a declared type, (id = id, name = name) for an anonymous record")
+	return &BadPattern{Loc{p.spanFrom(open.Span.Start)}}
 }

@@ -17,19 +17,19 @@ func sample() *Interface {
 	a := &types.Var{Name: "a", Kind: star}
 	b := &types.Var{Name: "b", Kind: star}
 	e := &types.Var{Name: "e", Kind: types.KEffectRow}
-	r := &types.Var{Name: "r", Kind: types.KFieldRow}
 	f := &types.Var{Name: "f", Kind: types.Arrow(star, star)}
 	option := &types.Con{Name: q("Option"), Kind: types.Arrow(star, star)}
 	failE := &types.Var{Name: "e", Kind: star}
 	failA := &types.Var{Name: "a", Kind: star}
-	user := &types.Record{Fields: []types.Field{{Label: "id", Type: types.String}, {Label: "name", Type: types.String}}}
+	user := &types.Con{Name: q("User"), Kind: star}
+	point := &types.Record{Fields: []types.Field{{Label: "x", Type: types.Int}, {Label: "y", Type: types.Int32}}}
 	users := &types.Con{Name: q("Users"), Kind: types.KEffect}
 	failCon := &types.Con{Name: q("Fail"), Kind: types.Arrow(types.KEffect, star)}
 	fa := &types.Var{Name: "a", Kind: star}
 	fb := &types.Var{Name: "b", Kind: star}
 	showA := &types.Var{Name: "a", Kind: star}
-	ie := &types.Var{Name: "e", Kind: types.KEffectRow, Implicit: true}
-	open := &types.Var{Name: "r", Kind: types.KFieldRow}
+	ie := &types.Var{Name: "e", Kind: types.KEffectRow}
+	row := &types.Var{Name: "r", Kind: types.KEffectRow}
 	return &Interface{
 		Module: "Main",
 		Values: []*Value{
@@ -43,19 +43,19 @@ func sample() *Interface {
 				Constraints: []types.Constraint{{Class: types.ShowClass, Type: a}},
 				Type:        &types.Func{Params: []types.Type{types.Apply(types.Array, a)}, Result: types.String, Effects: types.PureRow()},
 			}},
-			{Name: "open", Scheme: &types.Scheme{
-				Vars: []*types.Var{r, b, e},
+			{Name: "mixed", Scheme: &types.Scheme{
+				Vars: []*types.Var{b, e},
 				Type: &types.Func{
-					Params:  []types.Type{&types.Record{Fields: []types.Field{{Label: "x", Type: b}}, Tail: r}, &types.Tuple{Elems: []types.Type{b, types.Unit}}},
+					Params:  []types.Type{&types.Record{Fields: []types.Field{{Label: "x", Type: b}}}, &types.Tuple{Elems: []types.Type{b, types.Unit}}},
 					Result:  types.Apply(types.GoPtr, &types.Con{Name: types.GoQName("net/http", "Request"), Kind: star}),
 					Effects: &types.EffectRow{Labels: []types.Type{&types.Con{Name: types.GoEffect, Kind: types.KEffect}}, Tail: e},
 				},
 			}},
 		},
+		Reexports: []Reexport{{Name: "Map", Module: "Std.Map"}, {Name: "insert", Module: "Std.Map"}},
 		Aliases: []*types.AliasInfo{
-			{Name: q("Named"), Params: []*types.Var{open},
-				Type: &types.Record{Fields: []types.Field{{Label: "name", Type: types.String}}, Tail: open}},
-			{Name: q("User"), Type: user, Record: true},
+			{Name: q("App"), Params: []*types.Var{row}, Type: &types.EffectRow{Labels: []types.Type{users}, Tail: row}},
+			{Name: q("Point"), Type: point},
 		},
 		Data: []*types.DataInfo{
 			{Name: q("Option"), Params: []*types.Var{a}, Ctors: []*types.CtorInfo{
@@ -64,12 +64,15 @@ func sample() *Interface {
 			}},
 			{Name: q("Shape"), Ctors: []*types.CtorInfo{
 				{Name: "Circle", Tag: 0, Fields: []types.Type{types.Float}, FieldNames: []string{"radius"}},
-				{Name: "Rect", Tag: 1, Fields: []types.Type{types.Float, types.Float}, FieldNames: []string{"width", ""}},
+				{Name: "Rect", Tag: 1, Fields: []types.Type{types.Float, types.Float}, FieldNames: []string{"width", "height"}},
 			}},
+			{Name: q("Token"), Opaque: true, Ctors: []*types.CtorInfo{{Name: "Token", Fields: []types.Type{types.String}}}},
+			{Name: q("User"), Ctors: []*types.CtorInfo{{Name: "User", Fields: []types.Type{types.String, types.String},
+				FieldNames: []string{"id", "name"}, Externals: []string{"user_id", ""}}}},
 		},
 		Effects: []*types.EffectInfo{
 			{Name: q("Users"), Ops: []*types.OpInfo{{Name: "find", Index: 0, Params: []types.Type{types.String}, Result: types.Apply(option, user)}}},
-			{Name: q("Fail"), Params: []*types.Var{failE}, Ops: []*types.OpInfo{{Name: "fail", Index: 0, Vars: []*types.Var{failA}, Params: []types.Type{failE}, Result: failA}}},
+			{Name: q("Fail"), Params: []*types.Var{failE}, Ops: []*types.OpInfo{{Name: "raise", Index: 0, Vars: []*types.Var{failA}, Params: []types.Type{failE}, Result: failA}}},
 		},
 		Classes: []*types.ClassInfo{{Name: q("Functor"), Param: f, Methods: []*types.MethodInfo{{
 			Name: "map", Index: 0, HasDefault: true,
@@ -109,22 +112,31 @@ func TestRoundTrip(t *testing.T) {
 	if head, _ := types.Spine(fn.Result); head != cl.Param {
 		t.Fatal("class parameter is not shared with its method schemes")
 	}
-	if got := types.SchemeString(cl.Methods[0].Scheme); got != "{ e } (f<a>, { e } (a) -> b) -> f<b>" {
+	if got := types.SchemeString(cl.Methods[0].Scheme); got != "f<b> fn[e](f<a>, b fn[e](a))" {
 		t.Fatalf("map decoded as %s", got)
 	}
-	if v := fn.Effects.Tail.(*types.Var); !v.Implicit {
-		t.Fatal("implicit row variable flag lost")
+	if len(back.Reexports) != 2 || back.Reexports[1] != (Reexport{Name: "insert", Module: "Std.Map"}) {
+		t.Fatalf("re-exports decoded as %v", back.Reexports)
 	}
-	if !back.Alias("User").Record {
-		t.Fatal("record alias flag lost")
+	if got := types.TypeString(back.Alias("App").Type); got != "[Main.Users, r]" {
+		t.Fatalf("requirement alias decoded as %s", got)
 	}
-	if _, c := back.Ctor("Rect"); c.FieldNames[0] != "width" || c.FieldNames[1] != "" {
+	if !back.DataType("Token").Opaque || back.DataType("User").Opaque {
+		t.Fatal("opaque flag lost")
+	}
+	if _, c := back.Ctor("User"); c.Externals[0] != "user_id" || c.Externals[1] != "" || c.FieldIndex("name") != 1 {
+		t.Fatalf("external names decoded as %q", c.Externals)
+	}
+	if _, c := back.Ctor("Some"); c.Named() {
+		t.Fatal("an unnamed field decoded as named")
+	}
+	if _, c := back.Ctor("Rect"); c.FieldNames[0] != "width" || c.FieldNames[1] != "height" {
 		t.Fatalf("field names decoded as %q", c.FieldNames)
 	}
 	if _, c := back.Ctor("None"); c == nil || c.Tag != 1 {
 		t.Fatal("constructor tags not restored")
 	}
-	if got := types.SchemeString(back.Value("showAll").Scheme); got != "{ Show<a> } (Array<a>) -> String" {
+	if got := types.SchemeString(back.Value("showAll").Scheme); got != "String fn[Show<a>](Array<a>)" {
 		t.Fatalf("showAll decoded as %s", got)
 	}
 }

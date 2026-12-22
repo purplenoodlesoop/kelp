@@ -1,4 +1,4 @@
-(Module 1:1-29:1 File="err_oldsyntax.kelp"
+(Module 1:1-50:1 File="err_oldsyntax.kelp"
   Imports: []
   Decls: [
     (TypeDecl 1:1-1:26 Kind=variants
@@ -9,19 +9,18 @@
         (Variant 1:19-1:24
           Name: (Name 1:19-1:24 Text="Green"))])
     (ConstDecl 3:1-3:12
-      Type: (BadType 3:9-3:9)
+      Type: (BadType 3:1-3:7)
       Name: (Name 3:1-3:7 Text="answer")
       Value: (IntLit 3:10-3:12 Text="42" Value=42))
-    (FuncDecl 7:1-12:2
-      Name: (Name 7:1-7:4 Text="old")
+    (FuncDecl 7:8-12:2
+      Result: (BadType 7:8-7:8)
+      Name: (Name 7:8-7:11 Text="old")
       Params: [
-        (Param 7:5-7:10
-          Type: (TypeName 7:5-7:8
-            Name: (QualName 7:5-7:8 Name="Int" NameSpan=7:5-7:8))
-          Name: (Name 7:9-7:10 Text="x"))]
-      Result: (TypeName 7:15-7:18
-        Name: (QualName 7:15-7:18 Name="Int" NameSpan=7:15-7:18))
-      Body: (Block 7:29-12:2
+        (Param 7:12-7:17
+          Type: (TypeName 7:12-7:15
+            Name: (QualName 7:12-7:15 Name="Int" NameSpan=7:12-7:15))
+          Name: (Name 7:16-7:17 Text="x"))]
+      Body: (Block 7:36-12:2
         Stmts: [
           (BindStmt 8:3-8:12
             Pattern: (VarPat 8:7-8:8 Name="y")
@@ -31,28 +30,25 @@
             Pattern: (VarPat 9:3-9:4 Name="f")
             Value: (Lambda 9:7-9:15
               Params: [
-                (VarPat 9:8-9:9 Name="z")]
+                (LambdaParam 9:8-9:9
+                  Pattern: (VarPat 9:8-9:9 Name="z"))]
               Body: (Ident 9:14-9:15
                 Name: (QualName 9:14-9:15 Name="z" NameSpan=9:14-9:15))))
           (ExprStmt 10:3-10:16
             X: (Call 10:3-10:16
               Fn: (Ident 10:3-10:9
-                Name: (QualName 10:3-10:9 Name="assert" NameSpan=10:3-10:9))
+                Name: (QualName 10:3-10:9 Qualifier="Test" QualSpan=10:3-10:9 Name="assert" NameSpan=10:3-10:9))
               Args: [
-                (Binary 10:10-10:16 Op="==" OpPos=10:12-10:14
-                  Left: (Ident 10:10-10:11
-                    Name: (QualName 10:10-10:11 Name="y" NameSpan=10:10-10:11))
-                  Right: (Ident 10:15-10:16
-                    Name: (QualName 10:15-10:16 Name="x" NameSpan=10:15-10:16)))]))]
+                (Arg 10:10-10:16
+                  Value: (Binary 10:10-10:16 Op="==" OpPos=10:12-10:14
+                    Left: (Ident 10:10-10:11
+                      Name: (QualName 10:10-10:11 Name="y" NameSpan=10:10-10:11))
+                    Right: (Ident 10:15-10:16
+                      Name: (QualName 10:15-10:16 Name="x" NameSpan=10:15-10:16))))]))]
         Result: (Ident 11:3-11:4
           Name: (QualName 11:3-11:4 Name="y" NameSpan=11:3-11:4))))
     (FuncDecl 14:1-19:2
-      Reqs: (Requirements 14:1-14:12
-        Items: [
-          (TypeName 14:3-14:10
-            Name: (QualName 14:3-14:7 Name="Show" NameSpan=14:3-14:7)
-            Args: [
-              (TypeVar 14:8-14:9 Name="a")])])
+      Result: (BadType 14:13-14:13)
       Name: (Name 14:13-14:20 Text="showAll")
       Params: [
         (Param 14:21-14:35
@@ -61,8 +57,6 @@
             Args: [
               (TypeVar 14:27-14:28 Name="a")])
           Name: (Name 14:30-14:35 Text="items"))]
-      Result: (TypeName 14:40-14:46
-        Name: (QualName 14:40-14:46 Name="String" NameSpan=14:40-14:46))
       Body: (Block 14:61-19:2
         Stmts: []
         Result: (Match 15:3-18:4
@@ -71,70 +65,257 @@
               Name: (QualName 15:10-15:13 Name="run" NameSpan=15:10-15:13))
             Args: [])
           Arms: [
-            (OpArm 16:5-16:17
-              Op: (QualName 16:5-16:9 Name="fail" NameSpan=16:5-16:9)
-              Params: [
-                (VarPat 16:10-16:11 Name="e")]
+            (PatternArm 16:5-16:17
+              Pattern: (BadPattern 16:5-16:12)
               Body: (IntLit 16:16-16:17 Text="0" Value=0))
             (ElseArm 17:5-17:19
               Name: (Name 17:12-17:13 Text="v")
               Body: (Ident 17:18-17:19
                 Name: (QualName 17:18-17:19 Name="v" NameSpan=17:18-17:19)))])))
-    (InstanceDecl 21:1-23:2
-      Class: (QualName 21:10-21:14 Name="Show" NameSpan=21:10-21:14)
-      Type: (TypeName 21:15-21:20
-        Name: (QualName 21:15-21:20 Name="Color" NameSpan=21:15-21:20))
+    (FuncDecl 21:1-23:2
+      Result: (TypeName 21:1-21:7
+        Name: (QualName 21:1-21:7 Name="String" NameSpan=21:1-21:7))
+      Name: (Name 21:20-21:28 Text="describe")
+      Params: [
+        (Param 21:29-21:36
+          Type: (TypeVar 21:29-21:30 Name="a")
+          Name: (Name 21:31-21:36 Text="value"))]
+      Body: (Block 21:38-23:2
+        Stmts: []
+        Result: (RecordLit 22:3-22:19
+          Spread: (Ident 22:8-22:13
+            Name: (QualName 22:8-22:13 Name="value" NameSpan=22:8-22:13))
+          Fields: [
+            (FieldInit 22:15-22:17
+              Name: (Name 22:15-22:17 Text="id")
+              Value: (Ident 22:15-22:17
+                Name: (QualName 22:15-22:17 Name="id" NameSpan=22:15-22:17)))])))
+    (ClassDecl 25:1-27:2
+      Name: (Name 25:17-25:20 Text="Ord")
+      Param: (TypeParam 25:21-25:22 Name="a")
       Methods: [
-        (InstanceMethod 22:3-22:20
-          Name: (Name 22:3-22:7 Text="show")
+        (FuncDecl 26:3-26:39
+          Result: (BadType 26:3-26:3)
+          Name: (Name 26:3-26:10 Text="compare")
           Params: [
-            (Name 22:8-22:9 Text="c")]
-          Body: (Block 22:13-22:20
+            (Param 26:11-26:17
+              Type: (TypeVar 26:11-26:12 Name="a")
+              Name: (Name 26:13-26:17 Text="left"))
+            (Param 26:19-26:26
+              Type: (TypeVar 26:19-26:20 Name="a")
+              Name: (Name 26:21-26:26 Text="right"))])])
+    (InstanceDecl 29:1-31:2
+      Class: (QualName 29:22-29:26 Name="Show" NameSpan=29:22-29:26)
+      Type: (TypeName 29:27-29:36
+        Name: (QualName 29:27-29:33 Name="Option" NameSpan=29:27-29:33)
+        Args: [
+          (TypeVar 29:34-29:35 Name="a")])
+      Methods: [
+        (InstanceMethod 30:3-30:20
+          Name: (Name 30:3-30:7 Text="show")
+          Params: [
+            (Name 30:8-30:9 Text="c")]
+          Body: (Block 30:13-30:20
             Stmts: []
-            Result: (StringLit 22:13-22:20 Value="color")))])
-    (TypeDecl 25:1-28:2 Kind=record
-      Name: (Name 25:6-25:11 Text="Point")
-      Fields: [
-        (FieldType 26:3-26:9
-          Type: (TypeName 26:6-26:9
-            Name: (QualName 26:6-26:9 Name="Int" NameSpan=26:6-26:9))
-          Name: (Name 26:3-26:4 Text="x"))
-        (FieldType 27:3-27:9
-          Type: (TypeName 27:6-27:9
-            Name: (QualName 27:6-27:9 Name="Int" NameSpan=27:6-27:9))
-          Name: (Name 27:3-27:4 Text="y"))])]
+            Result: (StringLit 30:13-30:20 Value="color")))])
+    (TypeDecl 33:1-36:2 Kind=product
+      Name: (Name 33:6-33:11 Text="Point")
+      Variants: [
+        (Variant 33:6-36:2
+          Name: (Name 33:6-33:11 Text="Point")
+          Fields: [
+            (FieldType 34:3-34:9
+              Type: (TypeName 34:6-34:9
+                Name: (QualName 34:6-34:9 Name="Int" NameSpan=34:6-34:9))
+              Name: (Name 34:3-34:4 Text="x"))
+            (FieldType 35:3-35:9
+              Type: (TypeName 35:6-35:9
+                Name: (QualName 35:6-35:9 Name="Int" NameSpan=35:6-35:9))
+              Name: (Name 35:3-35:4 Text="y"))])])
+    (TypeDecl 38:1-41:2 Kind=product
+      Name: (Name 38:6-38:10 Text="User")
+      Variants: [
+        (Variant 38:6-41:2
+          Name: (Name 38:6-38:10 Text="User")
+          Fields: [
+            (FieldType 39:3-39:12
+              Type: (TypeName 39:3-39:9
+                Name: (QualName 39:3-39:9 Name="String" NameSpan=39:3-39:9))
+              Name: (Name 39:10-39:12 Text="id"))
+            (FieldType 40:3-40:14
+              Type: (TypeName 40:3-40:9
+                Name: (QualName 40:3-40:9 Name="String" NameSpan=40:3-40:9))
+              Name: (Name 40:10-40:14 Text="name"))])])
+    (TypeDecl 43:8-43:30 Kind=product
+      Name: (Name 43:13-43:15 Text="Id")
+      Variants: [
+        (Variant 43:18-43:28
+          Name: (Name 43:18-43:20 Text="Id")
+          Fields: [
+            (FieldType 43:21-43:27
+              Type: (TypeName 43:21-43:27
+                Name: (QualName 43:21-43:27 Name="String" NameSpan=43:21-43:27)))])])
+    (FuncDecl 45:1-49:2
+      Name: (Name 45:6-45:7 Text="f")
+      Params: [
+        (Param 45:8-45:22
+          Type: (FuncType 45:8-45:20
+            Result: (TypeName 45:17-45:20
+              Name: (QualName 45:17-45:20 Name="Int" NameSpan=45:17-45:20))
+            Params: [
+              (TypeName 45:9-45:12
+                Name: (QualName 45:9-45:12 Name="Int" NameSpan=45:9-45:12))])
+          Name: (Name 45:21-45:22 Text="g"))
+        (Param 45:24-45:43
+          Type: (FuncType 45:24-45:41
+            Reqs: (Requirements 45:24-45:30
+              Items: [
+                (TypeName 45:26-45:28
+                  Name: (QualName 45:26-45:28 Name="Go" NameSpan=45:26-45:28))])
+            Params: [])
+          Name: (Name 45:42-45:43 Text="h"))
+        (Param 45:45-45:56
+          Type: (RecordType 45:45-45:54
+            Fields: [
+              (FieldType 45:47-45:52
+                Type: (TypeName 45:47-45:50
+                  Name: (QualName 45:47-45:50 Name="Int" NameSpan=45:47-45:50))
+                Name: (Name 45:51-45:52 Text="x"))])
+          Name: (Name 45:55-45:56 Text="r"))]
+      Body: (Block 45:58-49:2
+        Stmts: [
+          (BindStmt 46:3-46:23
+            Pattern: (VarPat 46:3-46:4 Name="a")
+            Value: (RecordLit 46:7-46:23
+              Fields: [
+                (FieldInit 46:9-46:14
+                  Name: (Name 46:9-46:10 Text="x")
+                  Value: (IntLit 46:13-46:14 Text="1" Value=1))
+                (FieldInit 46:16-46:21
+                  Name: (Name 46:16-46:17 Text="y")
+                  Value: (IntLit 46:20-46:21 Text="2" Value=2))]))
+          (BindStmt 47:3-47:22
+            Pattern: (BadPattern 47:3-47:15)
+            Value: (Ident 47:18-47:22
+              Name: (QualName 47:18-47:22 Name="user" NameSpan=47:18-47:22)))]
+        Result: (Call 48:3-48:12
+          Fn: (Ident 48:3-48:6
+            Name: (QualName 48:3-48:6 Name="add" NameSpan=48:3-48:6))
+          Args: [
+            (Arg 48:7-48:8
+              Value: (BadExpr 48:7-48:8))
+            (Arg 48:10-48:11
+              Value: (IntLit 48:10-48:11 Text="1" Value=1))])))]
   Comments: [])
 -- diagnostics --
 E0123 1:1-1:5 Kelp declares types with "type", not "data"
   fix: replace with type
     1:1-1:5 "type"
+E0123 1:12-1:13 a type's variants follow "=" and are separated by "|": type Color = A | B(Type field)
+  fix: rewrite the declaration
+    1:11-1:13 " ="
+    1:14-1:14 "| "
+    1:17-1:18 ""
+    1:19-1:19 "| "
+    1:25-1:26 ""
 E0123 3:1-3:7 a constant states its type first: Type answer = ...
 E0115 5:7-5:8 Kelp has no colons; declarations are written type first, as in "String id"
-E0123 7:19-7:28 effects are requirements, written in braces before the function: { Users } name(...) or { Users } (A) -> B
+E0123 7:1-7:7 declarations are visible without "export"; a name that begins with _ is private to its module
+  fix: remove "export"
+    7:1-7:8 ""
+E0123 7:19-7:21 the result type is written before the name: Type old(...); nothing is written when nothing is returned
+  fix: move the result type
+    7:18-7:25 ""
+    7:8-7:8 "Int "
+E0123 7:26-7:35 effects are requirements, written in brackets before the parameters: name[Users](...) or B fn[Users](A)
 E0123 8:3-8:6 Kelp has no let; a binding is written name = value
   fix: remove let
     8:3-8:7 ""
 E0123 9:11-9:13 Kelp writes lambdas and match arms with "->", not "=>"
   fix: replace with ->
     9:11-9:13 "->"
-E0123 10:3-10:9 assert is an operation of the Test effect and is called like a function: assert(condition)
-  fix: call assert
-    10:9-10:10 "("
+E0123 10:3-10:9 assert is an operation of the Test effect: Test.assert(condition)
+  fix: call the operation
+    10:3-10:10 "Test.assert("
     10:16-10:16 ")"
-E0123 14:47-14:60 class constraints are requirements, written in braces before the function: { Show<a> } name(...)
-E0123 15:3-15:9 effects are handled with match: match action() { op(x) -> ..., else value -> ... }
+E0123 14:1-14:12 requirements are written in brackets, after the name and before the parameters: name[Users, Show<a>](...)
+  fix: move the requirements
+    14:1-14:13 ""
+    14:20-14:20 "[Show<a>]"
+E0123 14:37-14:39 the result type is written before the name: Type showAll(...); nothing is written when nothing is returned
+  fix: move the result type
+    14:36-14:46 ""
+    14:13-14:13 "String "
+E0123 14:47-14:60 class constraints are requirements, written in brackets before the parameters: name[Show<a>](...)
+E0123 15:3-15:9 effects are handled with match: match action() { Users.find(id) -> ..., else value -> ... }
   fix: replace with match
     15:3-15:9 "match"
+E0123 16:5-16:9 an operation arm names its effect, as the operation is called: Effect.fail(...)
 E0123 17:5-17:14 the arm receiving the final result is written else value -> ...
   fix: use else
     17:5-17:14 "else v"
-E0123 22:11-22:12 an instance method has a block body: show(...) { ... }
+E0123 21:8-21:19 requirements are written in brackets, after the name and before the parameters: name[Users, Show<a>](...)
+  fix: move the requirements
+    21:8-21:20 ""
+    21:28-21:28 "[Show<a>]"
+E0123 22:3-22:4 braces hold code; a changed copy is written User(...user, name = "Anna"), or (...user, name = "Anna") for an anonymous record
+  fix: use parentheses
+    22:3-22:4 "("
+    22:17-22:17 " = id"
+    22:18-22:19 ")"
+E0123 25:1-25:10 requirements are written in brackets, after the name and before the parameters: name[Users, Show<a>](...)
+  fix: move the requirements
+    25:1-25:11 ""
+    25:23-25:23 "[Eq<a>]"
+E0123 26:28-26:30 the result type is written before the name: Type compare(...); nothing is written when nothing is returned
+  fix: move the result type
+    26:27-26:39 ""
+    26:3-26:3 "Ordering "
+E0123 29:1-29:12 requirements are written in brackets, after the name and before the parameters: name[Users, Show<a>](...)
+  fix: move the requirements
+    29:1-29:13 ""
+    29:37-29:37 "[Show<a>]"
+E0123 30:11-30:12 an instance method has a block body: show(...) { ... }
   fix: use a block body
-    22:11-22:13 "{ "
-    22:20-22:20 " }"
-E0115 26:4-26:5 Kelp has no colons; declarations are written type first, as in "String id"
+    30:11-30:13 "{ "
+    30:20-30:20 " }"
+E0123 33:12-33:13 a type's fields are written in parentheses: type Point(Type field, ...)
+  fix: use parentheses
+    33:11-33:13 "("
+    36:1-36:2 ")"
+E0115 34:4-34:5 Kelp has no colons; declarations are written type first, as in "String id"
   fix: write the type first
-    26:3-26:9 "Int x"
-E0115 27:4-27:5 Kelp has no colons; declarations are written type first, as in "String id"
+    34:3-34:9 "Int x"
+E0115 35:4-35:5 Kelp has no colons; declarations are written type first, as in "String id"
   fix: write the type first
-    27:3-27:9 "Int y"
+    35:3-35:9 "Int y"
+E0123 38:11-38:12 a type's fields are written in parentheses: type User(Type field, ...)
+  fix: use parentheses
+    38:10-38:12 "("
+    41:1-41:2 ")"
+E0123 43:1-43:7 declarations are visible without "export"; a name that begins with _ is private to its module
+  fix: remove "export"
+    43:1-43:8 ""
+E0123 43:16-43:17 a type with one variant has no braces: type Id(String)
+  fix: rewrite the declaration
+    43:15-43:20 ""
+    43:28-43:30 ""
+E0128 45:1-45:5 a function that returns nothing has no result type
+  fix: remove it
+    45:1-45:6 ""
+E0123 45:14-45:16 a function type is written with its result first: B fn(A), or fn(A) when it returns nothing
+  fix: rewrite the type
+    45:8-45:20 "Int fn(Int)"
+E0123 45:34-45:36 a function type is written with its result first: B fn(A), or fn(A) when it returns nothing
+  fix: rewrite the type
+    45:24-45:41 "fn[Go]()"
+E0123 45:45-45:46 an anonymous record type is written in parentheses: (String id, Int age)
+  fix: use parentheses
+    45:45-45:46 "("
+    45:53-45:54 ")"
+E0123 46:7-46:8 braces hold code; a record is written in parentheses: (id = "1"), or User(id = "1") for a declared type
+  fix: use parentheses
+    46:7-46:8 "("
+    46:22-46:23 ")"
+E0123 47:3-47:4 a record is matched in parentheses: User(id, name) for a declared type, (id = id, name = name) for an anonymous record
+E0124 48:7-48:8 "_" is not a value

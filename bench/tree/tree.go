@@ -4,11 +4,11 @@ package tree
 
 type node struct {
 	left, right *node
-	key         int32
+	key         int64
 }
 
 // Insert is the idiomatic Go version of a persistent (path-copying) insert.
-func Insert(t *node, k int32) *node {
+func Insert(t *node, k int64) *node {
 	switch {
 	case t == nil:
 		return &node{key: k}
@@ -20,7 +20,7 @@ func Insert(t *node, k int32) *node {
 	return t
 }
 
-func Member(t *node, k int32) bool {
+func Member(t *node, k int64) bool {
 	for t != nil {
 		switch {
 		case k < t.key:
@@ -35,12 +35,12 @@ func Member(t *node, k int32) bool {
 }
 
 // Workload builds the tree and counts members.
-func Workload(ins, look []int32) int32 {
+func Workload(ins, look []int64) int64 {
 	var t *node
 	for _, k := range ins {
 		t = Insert(t, k)
 	}
-	var n int32
+	var n int64
 	for _, k := range look {
 		if Member(t, k) {
 			n++
@@ -50,12 +50,12 @@ func Workload(ins, look []int32) int32 {
 }
 
 // Keys returns n pseudo-random keys.
-func Keys(n int, seed uint32) []int32 {
-	out := make([]int32, n)
+func Keys(n int, seed uint32) []int64 {
+	out := make([]int64, n)
 	x := seed
 	for i := range out {
 		x = x*1664525 + 1013904223
-		out[i] = int32(x >> 12)
+		out[i] = int64(x >> 12)
 	}
 	return out
 }

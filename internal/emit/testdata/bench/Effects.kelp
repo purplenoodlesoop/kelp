@@ -1,0 +1,54 @@
+// Effect operations through handlers of depth 1, 5 and 20, and abort
+// (bench/effects).
+
+effect Tick {
+  Int tick()
+}
+
+effect Noise {
+  noise()
+}
+
+Int loop[Tick, Noise](Int n, Int acc) {
+  if n == 0 { acc } else { loop(n - 1, acc + Tick.tick()) }
+}
+
+Int nest[Tick, Noise](Int k, Int n) {
+  if k == 0 {
+    loop(n, 0)
+  } else {
+    match nest(k - 1, n) {
+      Noise.noise() -> ()
+    }
+  }
+}
+
+Int effectBench(Int depth, Int n) {
+  match nest(depth - 1, n) {
+    Tick.tick() -> 1,
+    Noise.noise() -> ()
+  }
+}
+
+Int check[Fail<Int>](Int i) {
+  if i % 8 == 0 { fail(i) } else { i }
+}
+
+Int deep[Fail<Int>](Int i) {
+  check(i) + 1
+}
+
+Int tryFrom(Int i, Int n, Int acc) {
+  if i == n {
+    acc
+  } else {
+    match try(() -> deep(i)) {
+      Ok(v) -> tryFrom(i + 1, n, acc + v),
+      Err(_) -> tryFrom(i + 1, n, acc)
+    }
+  }
+}
+
+Int tryAll(Int n) {
+  tryFrom(0, n, 0)
+}

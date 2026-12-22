@@ -3,12 +3,12 @@
 package list
 
 // SumSlice is the idiomatic Go version: a slice.
-func SumSlice(n int32) int32 {
-	xs := make([]int32, 0, n)
+func SumSlice(n int64) int64 {
+	xs := make([]int64, 0, n)
 	for i := n; i > 0; i-- {
 		xs = append(xs, i)
 	}
-	var s int32
+	var s int64
 	for _, x := range xs {
 		s += x
 	}
@@ -16,17 +16,17 @@ func SumSlice(n int32) int32 {
 }
 
 type cell struct {
-	head int32
+	head int64
 	tail *cell
 }
 
 // SumLinked is the same algorithm in Go: a typed immutable linked list.
-func SumLinked(n int32) int32 {
+func SumLinked(n int64) int64 {
 	var l *cell
 	for i := n; i > 0; i-- {
 		l = &cell{i, l}
 	}
-	var s int32
+	var s int64
 	for c := l; c != nil; c = c.tail {
 		s += c.head
 	}

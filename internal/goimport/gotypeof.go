@@ -7,9 +7,9 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 	case *types.Con:
 		switch t.Name {
 		case types.Int.Name:
-			return Basic("int32"), true
-		case types.Int64.Name:
 			return Basic("int64"), true
+		case types.Int32.Name:
+			return Basic("int32"), true
 		case types.Float.Name:
 			return Basic("float64"), true
 		case types.String.Name:
@@ -88,7 +88,7 @@ func goTypeOf(t types.Type) (types.GoType, bool) {
 	return types.GoType{}, false
 }
 
-// goOnlyRow accepts {}, {Go}, and rows whose remaining tail is an unsolved
+// goOnlyRow accepts [], [Go], and rows whose remaining tail is an unsolved
 // meta (the checker may still close it).
 func goOnlyRow(r *types.EffectRow) bool {
 	for r != nil {

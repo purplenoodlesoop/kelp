@@ -1,0 +1,17 @@
+An instance for a Go type may be declared in any module, but only once in
+a program.
+-- A.kelp --
+import go "net/http" as Http
+
+instance Show<Http.Request> {
+  show(value) { "a" }
+}
+-- B.kelp --
+import go "net/http" as Http
+
+instance Show<Http.Request> {
+  show(value) { "b" }
+}
+-- Main.kelp --
+import A
+import B

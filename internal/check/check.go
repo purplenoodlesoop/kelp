@@ -17,9 +17,14 @@
 //	typeconv.go  syntax types to types.Type, with kind inference
 //	decls.go     declarations: aliases, data, effects, classes, instances,
 //	             signatures; the module interface
-//	defs.go      top-level definitions: dependency analysis, generalization,
+//	finite.go    declared types without a finite value
+//	exports.go   visible declarations that mention private names
+//	defs.go      top-level definitions,
 //	             instances, class defaults, tests, core assembly
 //	infer.go     expressions
+//	fields.go    building products: constructors, records, "...value"
+//	coerce.go    functions given where more requirements are expected
+//	select.go    selections, and decisions that wait for a type
 //	pattern.go   patterns
 //	effects.go   effect rows at call sites, handle
 //	goapi.go     Go interop
@@ -27,7 +32,6 @@
 //	exhaust.go   exhaustiveness and redundancy of matches
 //	finish.go    zonking and final rewriting of core
 //	errors.go    diagnostics helpers
-//	deparse.go   source text of assertions
 package check
 
 import (
@@ -63,15 +67,15 @@ type Config struct {
 
 	// Entry is set when the module is the program's entry module (the one
 	// given to kelp build, run or emit). Only there is main required to be
-	// `export { Go } main() -> Unit` (E0209); elsewhere a function called
+	// `main[Go, Async]()` or to require less (E0209); elsewhere a function called
 	// main is an ordinary function.
 	Entry bool
 }
 
 // Interface computes a module's interface from its AST and its
-// dependencies' interfaces, without checking any definition body: exported
+// dependencies' interfaces, without checking any definition body: visible
 // types, aliases, data types and constructors, effects, classes (with
-// inferred kinds), instances, and the written signatures of exported
+// inferred kinds), instances, and the written signatures of visible
 // values. It is cheap, so the driver can compute interfaces in dependency
 // order and then run Check on all modules in parallel.
 //

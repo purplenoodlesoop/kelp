@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-func V_respond(body []byte, prices map[string]int32) string {
+func V_respond(body []byte, prices map[string]int64) string {
 	T_s := string(body)
 	var T_b strings.Builder
 	T_first := true
@@ -43,7 +43,7 @@ func V_respond(body []byte, prices map[string]int32) string {
 					T_first = false
 					T_b.WriteString(user)
 					T_b.WriteString(":")
-					T_b.WriteString(strconv.FormatInt(int64(int32(int64(T_2))*p), 10))
+					T_b.WriteString(strconv.FormatInt(int64(T_2)*p, 10))
 				}
 			}
 		}
@@ -56,10 +56,10 @@ func V_respond(body []byte, prices map[string]int32) string {
 }
 
 // indexFrom is the stringIndexFrom native, small enough for Go to inline.
-func indexFrom(s, sub string, from int32) int32 {
+func indexFrom(s, sub string, from int64) int64 {
 	i := strings.Index(s[from:], sub)
 	if i < 0 {
 		return -1
 	}
-	return from + int32(i)
+	return from + int64(i)
 }

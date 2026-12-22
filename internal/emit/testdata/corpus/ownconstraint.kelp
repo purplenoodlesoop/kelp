@@ -1,0 +1,16 @@
+// A class method with a class constraint of its own, called at a known
+// instance.
+
+class Container<f> {
+  String describeAll[Show<a>](f<a> values)
+}
+
+instance Container<Array> {
+  describeAll(values) {
+    arrayFold(values, "", (acc, x) -> acc ++ Show.show(x))
+  }
+}
+
+ownConstraint[Test]() {
+  Test.assertEqual("1212", Container.describeAll([1, 2]) ++ Container.describeAll([1, 2]))
+}

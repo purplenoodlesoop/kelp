@@ -1,7 +1,7 @@
-export double(Int x) -> Int {
+Int double(Int x) {
   x + x
 }
 
-export triple(Int x) -> Int {
+Int triple(Int x) {
   x * 3
 }

@@ -1,63 +1,110 @@
-patterns(Value p) -> Int {
+Int patterns(Value p) {
   match p {
     1 -> 1,
     -1 -> 2,
-    -1.5 -> 3,
+    0xFF -> 3,
     "s" -> 4,
-    True -> 5,
-    False -> 6,
-    () -> 7,
-    None -> 8,
-    Some(x) -> 9,
-    M.Some(Some(_)) -> 10,
-    (a, b) -> 11,
-    (a) -> 12,
-    { x = 1, y } -> 13,
-    {} -> 14,
-    Node(Leaf, v, (Leaf)) -> 15,
+    'c' -> 5,
+    -1.5 -> 0,
+    True -> 6,
+    False -> 7,
+    () -> 8,
+    None -> 9,
+    Some(x) -> 10,
+    M.Some(Some(_)) -> 11,
+    (a, b) -> 12,
+    (Some(a)) -> 13,
+    (x = 1, y = other) -> 14,
+    (x = 1, ...) -> 15,
+    (first, ...) -> 16,
+    Node(left = Leaf, value, ...) -> 17,
+    Circle(...) -> 18,
+    Rect(width = w, height = h) -> 19,
+    Rect(width, height) -> 20,
+    Http.Request(Method = "GET", ...) -> 21,
+    [] -> 22,
+    [a, b] -> 23,
+    [first, ...rest] -> 24,
+    [...all] -> 25,
+    [first, ...] -> 0,
+    Some(1 | 2) -> 26,
+    Circle(...) | Rect(...) -> 27,
+    1 | 2 | 3 -> 28,
+    Some(x) as whole -> 29,
+    (A | B) as either -> 30,
+    Pair(left = Some(l) as left2, ...) -> 31,
     else -> 0
   }
 }
 
-named(Int n) -> Int {
-  match n {
-    0 -> 0,
-    else other -> other
+Int guards(Option<Int> o) {
+  match o {
+    Some(x) if x > 0 -> x,
+    Some(x) if (x) -> 1,
+    Some(x) if f(x) && (x == 1) -> 2,
+    Some(x) if g((y) -> y) -> (z) -> z,
+    Some(x) | Other(x) if match x {
+      1 -> True,
+      else -> False
+    } -> 3,
+    else other -> 4
   }
 }
 
-handlers() -> Result<String, User> {
+String typeTests(Go.Error err) {
+  match err {
+    Go.Ptr<Os.PathError> pathError -> pathError.Path,
+    Os.SyscallError e if e.Timeout() -> "timeout",
+    fn[Go]() callback -> "function",
+    Go.Slice<String> names -> "names",
+    (Int, Int) pair -> "pair",
+    Os.LinkError _ -> "link",
+    else -> "other"
+  }
+}
+
+Result<String, User> handlers() {
   match rename("1", "Anna") {
-    find(id) -> Map.get(users, id),
-    save(user) -> (),
-    Users.find(id) -> None,
-    fail(message) -> abort Err(message),
-    now() -> 0,
+    UsersRepository.find(id) -> Map.get(users, id),
+    UsersRepository.save(User(id, ...)) -> (),
+    Repo.Clock.now() -> 0,
+    Fail.raise(message) -> abort Err(message),
+    Pair.swap((a, b), _) -> (b, a),
     else value -> Ok(value)
   }
 }
 
-resultArms() -> Int {
+Int resultArms() {
   match compute() {
-    ask() -> 1,
+    Reader.ask() -> 1,
     Some(x) -> x,
     None -> 0
   }
 }
 
-nested() -> Int {
+Int nested() {
   match match a() {
-    ask() -> 1
+    Reader.ask() -> 1
   } {
-    get() -> 2
+    State.get() -> 2
   }
 }
 
-blockScrutinee() -> Int {
+Int blockScrutinee() {
   match {
-    x = get()
+    x = State.get()
     x
   } {
-    get() -> 1
+    State.get() -> 1
+  }
+}
+
+Bool longAlternatives() {
+  match shape {
+    SomeLongVariantName(...)
+      | AnotherLongVariantName(...)
+      | YetAnotherLongVariantName(...)
+      | TheLastVariantName(...) -> True,
+    else -> False
   }
 }

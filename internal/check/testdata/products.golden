@@ -1,0 +1,261 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (data Main.User () (User #0 String id String name))
+  (data Main.Admin () (Admin #0 String id String name Int level))
+  (data Main.Box (a:Type) (Box #0 a value Int count))
+  (data Main.Email () (Email #0 String))
+  (data Main.Stop () (Stop #0))
+  (def Main.byName : Main.User fn() exported
+    ()
+    (con Main.User User #0 (lit String "1") (lit String "Ann")))
+  (def Main.shorthand : Main.User fn(String, String) exported
+    (id#1 name#2)
+    (con Main.User User #0 id#1 name#2))
+  (def Main.mixed : Main.User fn(String) exported
+    (name#3)
+    (con Main.User User #0 (lit String "1") name#3))
+  (def Main.update : Main.User fn(Main.User) exported
+    (user#4)
+    (update user#4 Main.User (name (lit String "Anna"))))
+  (def Main.updateShort : Main.User fn(Main.User, String) exported
+    (user#5 name#6)
+    (update user#5 Main.User (name name#6)))
+  (def Main.changed : Main.Box<String> fn(Main.Box<Int>) exported
+    (box#7)
+    (con Main.Box Box #0 <String> (lit String "text") (select box#7 count Main.Box)))
+  (def Main.fromRecord : Main.User fn((String id, String name)) exported
+    (plain#8)
+    (con Main.User User #0 (select plain#8 id) (select plain#8 name)))
+  (def Main.toRecord : (String id, String name) fn(Main.User) exported
+    (user#9)
+    (record (id (select user#9 id Main.User)) (name (select user#9 name Main.User))))
+  (def Main.promote : Main.Admin fn(Main.User) exported
+    (user#10)
+    (con Main.Admin Admin #0
+      (select user#10 id Main.User)
+      (select user#10 name Main.User)
+      (lit Int 3)))
+  (def Main.extended : (Int age, String id, String name) fn(Main.User) exported
+    (user#11)
+    (record
+      (age (lit Int 30))
+      (id (select user#11 id Main.User))
+      (name (select user#11 name Main.User))))
+  (def Main.replaced : (Int age, Int id) fn((Int age, String id)) exported
+    (r#12)
+    (record (id (lit Int 1)) (age (select r#12 age))))
+  (def Main.sameRecord : (Int x, Int y) fn((Int x, Int y)) exported
+    (p#13)
+    (update p#13 (x (lit Int 0))))
+  (def Main.evaluated : Main.User fn[Fail<String>]() exported
+    ()
+    (block
+      (let name#14 (call (global Std.Prelude.fail <String, String>) (lit String "first")))
+      (let id#15 (call (global Std.Prelude.fail <String, String>) (lit String "second")))
+      (con Main.User User #0 id#15 name#14)))
+  (def Main.second : Main.User fn() exported
+    ()
+    (con Main.User User #0 (lit String "1") (lit String "x")))
+  (def Main.afterSpread : Main.User fn[Fail<String>]() exported
+    ()
+    (update
+      (call (global Main.second))
+      Main.User
+      (id (call (global Std.Prelude.fail <String, String>) (lit String "")))))
+  (def Main.matching : String fn(Main.User) exported
+    (user#16)
+    (match user#16
+      (arm (User #0 (lit String "1") _) (lit String "first"))
+      (arm
+        (User #0 id#18 name#17)
+        (call
+          (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+          id#18
+          name#17))))
+  (def Main.destructure : String fn(Main.User, Main.Email) exported
+    (user#19 email#20)
+    (block
+      (let (User #0 key#21 _) user#19)
+      (let (Email #0 text#22) email#20)
+      (call
+        (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+        key#21
+        text#22)))
+  (def Main.records : Int fn((Int x, Int y)) exported
+    (p#23)
+    (block
+      (let (record (x a#24) (y b#25)) p#23)
+      (let (record (y c#26)) p#23)
+      (call
+        (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+        (call (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int)) a#24 b#25)
+        c#26)))
+  (def Main.tuples : Int fn((Int, String, Bool)) exported
+    (t#27)
+    (block (let (tuple n#28 _ _) t#27) n#28))
+  (def Main.stops : Bool fn(Main.Stop) exported (s#29) (match s#29 (arm (Stop #0) (lit Bool true))))
+  (def Main.stop : Main.Stop fn() exported () (con Main.Stop Stop #0))
+  (def Main.emails : Array<Main.Email> fn(Array<String>) exported
+    (texts#30)
+    (call
+      (method Std.Prelude.Functor map #0 <[], String, Main.Email>
+        (inst Std.Prelude.Functor@Std.Prelude.Array))
+      texts#30
+      (lambda (a#31) (con Main.Email Email #0 a#31))))
+  (def Main.field : String fn(Main.User, (String name)) exported
+    (user#32 r#33)
+    (call
+      (method Std.Prelude.Append append #0 (inst Std.Prelude.Append@Std.Prelude.String))
+      (select user#32 name Main.User)
+      (select r#33 name)))
+  (def Main.boxed : Int fn(Main.Box<Int>) exported
+    (box#34)
+    (call
+      (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+      (select box#34 value Main.Box)
+      (select box#34 count Main.Box)))
+  (foreign-effects Std.Prelude.Fail)
+  (foreign-classes Std.Prelude.Append Std.Prelude.Functor Std.Prelude.Num))
+== Bad.kelp
+Bad.kelp:14:3: error[E0314]: the field name of User is not given
+14 |   User(id = "1")
+   |   ^~~~~~~~~~~~~~
+Bad.kelp:18:30: error[E0308]: User has no field age
+18 |   User(id = "1", name = "x", age = 3)
+   |                              ^~~
+Bad.kelp:22:24: error[E0311]: the field id is given twice
+22 |   User(id, name = "x", id = "2")
+   |                        ^~
+Bad.kelp:22:8: note: first occurrence
+Bad.kelp:26:8: error[E0315]: the fields of User are named, so each is given by name when building
+26 |   User("1", "Ann")
+   |        ^~~
+    note: write `id = ...`; the fields are id, name
+Bad.kelp:26:13: error[E0315]: the fields of User are named, so each is given by name when building
+26 |   User("1", "Ann")
+   |             ^~~~~
+    note: write `id = ...`; the fields are id, name
+Bad.kelp:30:10: error[E0308]: Circle has no field r
+30 |   Circle(r)
+   |          ^
+    note: a bare name stands for the field of that name; the fields of Circle are radius
+    fix: write radius = r
+Bad.kelp:34:9: error[E0315]: the field of Email has no name
+34 |   Email(text = "a")
+   |         ^~~~
+    note: give it by position, as in Email(value)
+Bad.kelp:38:12: error[E0315]: `...` takes fields by name, and the field of Email has no name
+38 |   Email(...e)
+   |            ^
+Bad.kelp:42:3: error[E0303]: Stop has no fields: write it without parentheses
+42 |   Stop()
+   |   ^~~~~~
+    fix: remove the parentheses
+Bad.kelp:46:3: error[E0300]: type mismatch: expected User, found (String id, String name)
+46 |   plain
+   |   ^~~~~
+    note: nothing converts on its own; `...` takes the fields of one type into another
+    fix: convert with User(...)
+Bad.kelp:50:3: error[E0300]: type mismatch: expected User, found (String id, String name)
+50 |   (id = "1", name = "Ann")
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~
+    note: a product has the type it is written with; name the type to build a User
+    fix: build a User
+Bad.kelp:54:3: error[E0300]: type mismatch: expected (String id, String name), found User
+54 |   user
+   |   ^~~~
+    note: nothing converts on its own; `...` takes the fields of one type into another
+    fix: convert with (...)
+Bad.kelp:58:3: error[E0300]: type mismatch: expected Project, found User
+58 |   user
+   |   ^~~~
+    note: nothing converts on its own; `...` takes the fields of one type into another
+    fix: convert with Project(...)
+Bad.kelp:62:11: error[E0308]: User has no field age, which the value after `...` has
+62 |   User(...r)
+   |           ^
+    note: every field of the value must be a field of User
+Bad.kelp:66:3: error[E0314]: the field name of User is not given
+66 |   User(...r)
+   |   ^~~~~~~~~~
+    note: the value after `...` has type (String id)
+Bad.kelp:70:11: error[E0300]: type mismatch: expected String, found Int
+70 |   User(...r)
+   |           ^
+    note: this is the field id
+Bad.kelp:74:11: error[E0300]: a value of type Int cannot follow `...`
+74 |   User(...n, id = "1")
+   |           ^
+    note: `...` takes the fields of an anonymous record or of a type with one variant whose fields are named
+Bad.kelp:78:11: error[E0300]: a value of type Shape cannot follow `...`
+78 |   User(...s, id = "1")
+   |           ^
+    note: `...` takes the fields of an anonymous record or of a type with one variant whose fields are named
+Bad.kelp:82:7: error[E0315]: User is not a function: its fields are given by name
+82 |   f = User
+   |       ^~~~
+    note: write a lambda, `(id, name) -> User(id, name)`
+Bad.kelp:87:3: error[E0315]: the fields of User are named, so each is given by name when building
+87 |   id |> User(name = "x")
+   |   ^~
+    note: write `id = ...`; the fields are id, name
+Bad.kelp:91:5: error[E0308]: the type Shape has no field radius
+91 |   s.radius
+   |     ^~~~~~
+    note: fields can be read only of a type with one variant; use a match
+Bad.kelp:95:5: error[E0308]: the type Email has no field text
+95 |   e.text
+   |     ^~~~
+    note: its field has no name; match it, as in Email(value) = ...
+Bad.kelp:99:3: error[E0314]: the field name of User is not matched
+99 |   User(id) = user
+   |   ^~~~~~~~
+    note: `...` at the end skips the fields that are not mentioned
+    fix: skip the other fields
+Bad.kelp:104:12: error[E0308]: User has no field nam
+104 |   User(id, nam, ...) = user
+    |            ^~~
+    note: a bare name stands for the field of that name; the fields of User are id, name
+Bad.kelp:109:10: error[E0308]: Circle has no field r
+109 |   Circle(r) = c
+    |          ^
+    note: a bare name stands for the field of that name; the fields of Circle are radius
+    fix: write radius = r
+Bad.kelp:115:10: error[E0315]: the fields of User are named, so each is given by name when matching
+115 |     User("1", "x") -> "",
+    |          ^~~
+    note: write `id = ...`; the fields are id, name
+Bad.kelp:115:15: error[E0315]: the fields of User are named, so each is given by name when matching
+115 |     User("1", "x") -> "",
+    |               ^~~
+    note: write `id = ...`; the fields are id, name
+Bad.kelp:121:16: error[E0311]: the field id is given twice
+121 |   User(id = a, id = b, ...) = user
+    |                ^~
+Bad.kelp:121:8: note: first occurrence
+Bad.kelp:126:9: error[E0315]: the field of Email has no name
+126 |   Email(text = t) = e
+    |         ^~~~
+    note: match it by position, as in Email(x)
+Bad.kelp:131:3: error[E0300]: type mismatch: expected User, found an anonymous record pattern
+131 |   (id = a, ...) = user
+    |   ^~~~~~~~~~~~~
+    note: a declared type is matched with its name, as in User(...)
+Bad.kelp:136:3: error[E0314]: the field y of (Int x, Int y) is not matched
+136 |   (x = a) = p
+    |   ^~~~~~~
+    note: `...` at the end skips the fields that are not mentioned
+    fix: skip the other fields
+Bad.kelp:141:4: error[E0308]: (Int x, Int y) has no field z
+141 |   (z = a, ...) = p
+    |    ^
+    note: did you mean x?
+    fix: replace with x
+Bad.kelp:146:3: error[E0452]: the type (Int, Int) has 2 elements, but the pattern has 3
+146 |   (a, b, c, ...) = p
+    |   ^~~~~~~~~~~~~~
+Bad.kelp:151:15: error[E0311]: the field x is given twice
+151 |   p = (x = 1, x = 2)
+    |               ^
+Bad.kelp:151:8: note: first occurrence

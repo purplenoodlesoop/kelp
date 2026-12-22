@@ -1,0 +1,92 @@
+// Cases that would need a value of Never have no arm: matches that leave out
+// variants or have no arms at all, and bindings to one variant of several.
+
+type Outcome<e> = Done(Int count) | Failed(e) | Skipped
+
+type Chain<a> = Link(a value, Chain<a> next) | End(Never)
+
+type Tree<a> = Leaf | Node(Tree<a> left, a value, Tree<a> right)
+
+a absurd(Never n) {
+  match n {}
+}
+
+a certain(Result<Never, a> r) {
+  match r {
+    Ok(value) -> value
+  }
+}
+
+a bound(Result<Never, a> r) {
+  Ok(value) = r
+  value
+}
+
+String outcome(Outcome<Never> o) {
+  text = match o {
+    Done(count) -> Show.show(count),
+    Skipped -> "skipped"
+  }
+  text ++ "."
+}
+
+String emptyInside((Option<Never>, Int) both) {
+  match both {
+    (None, n) -> Show.show(n)
+  }
+}
+
+Int leaves(Tree<Never> t) {
+  match t {
+    Leaf -> 1
+  }
+}
+
+Int leafBound(Tree<Never> t) {
+  Leaf = t
+  2
+}
+
+// The error of a computation that cannot fail.
+Result<String, a> widen(Result<Never, a> r) {
+  match r {
+    Ok(value) -> Ok(value)
+  }
+}
+
+Int discarded(Result<Never, Int> r) {
+  Ok(_) = r
+  match r {
+    Ok(_) -> 3
+  }
+}
+
+Result<Never, Int> always() {
+  try(() -> 5)
+}
+
+lacksVariants[Test]() {
+  Test.assertEqual(5, certain(always()))
+  Test.assertEqual(5, bound(always()))
+  Test.assertEqual("x", bound(Ok("x")))
+  Test.assertEqual("4.", outcome(Done(count = 4)))
+  Test.assertEqual("skipped.", outcome(Skipped))
+  Test.assertEqual("7", emptyInside((None, 7)))
+  Test.assertEqual(Ok(5), widen(always()))
+  Test.assertEqual(3, discarded(always()))
+}
+
+pointers[Test]() {
+  Test.assertEqual(1, leaves(Leaf))
+  Test.assertEqual(2, leafBound(Leaf))
+}
+
+inLambdas[Test]() {
+  Test.assertEqual([1, 2], Functor.map([Ok(1), Ok(2)], (r) -> certain(r)))
+  Test.assertEqual([1, 2], arrayMap([Ok(1), Ok(2)], (r) -> bound(r)))
+  Test.assertEqual(None, Functor.map(nothing(), (n) -> absurd(n)) |> (o) -> if o == Some(1) { Some(1) } else { None })
+}
+
+Option<Never> nothing() {
+  None
+}

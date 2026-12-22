@@ -58,6 +58,7 @@ func (c *checker) checkBodies() *core.Module {
 	for _, li := range c.insts {
 		mod.Instances = append(mod.Instances, c.checkInstance(li))
 	}
+	c.checkConstantCycles(mod)
 	c.collectForeign(mod)
 	return mod
 }
@@ -114,12 +115,22 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 	} else {
 		bodyCore = c.check(x, blk, f.Result)
 	}
-	c.settleSelects(b)
-	c.settleRows(b)
-	never := func(*types.Meta) bool { return false }
-	c.solveWanted(b.wanted, givensOf(dicts), never, never)
+	c.settle(b, givensOf(dicts))
 	bodyCore = c.finishExpr(bodyCore)
 	return c.finishVars(params), bodyCore
+}
+
+// settle decides everything a body left open: the types that selections and
+// "..." wait for, rows, class constraints, and then the checks that need
+// final types.
+func (c *checker) settle(b *body, gs []given) {
+	c.settleDeferred(b)
+	c.settleRows(b)
+	never := func(*types.Meta) bool { return false }
+	c.solveWanted(b.wanted, gs, never, never)
+	for _, f := range b.late {
+		f()
+	}
 }
 
 func (c *checker) checkFunc(td *topDef) *core.Def {
@@ -139,10 +150,7 @@ func (c *checker) checkConst(td *topDef) *core.Def {
 	b := &body{owner: td}
 	x := &ctx{b: b, tvs: td.tvs, amb: types.PureRow(), origin: &ambOrigin{kind: originValue, name: td.name}}
 	val := c.check(x, td.cn.Value, td.scheme.Type)
-	c.settleSelects(b)
-	c.settleRows(b)
-	never := func(*types.Meta) bool { return false }
-	c.solveWanted(b.wanted, nil, never, never)
+	c.settle(b, nil)
 	val = c.finishExpr(val)
 	d := &core.Def{Name: td.q, Span: td.span, Scheme: td.scheme, Exported: td.exported}
 	d.Params, d.Body = c.shapeBody(td.scheme.Type, nil, val, td.cn.Value.Span())

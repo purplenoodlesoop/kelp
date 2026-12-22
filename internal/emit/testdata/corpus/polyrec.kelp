@@ -1,0 +1,131 @@
+// Type variables that Go generics cannot express: functions and types that
+// use themselves at ever larger types.
+
+type Nested<a> = Flat(a) | Deeper(Nested<(a, a)>)
+
+type Perfect<a> = Leaf(Int size, a value) | Branch(Perfect<Array<a>> next, a sample)
+
+Int depth(Nested<a> n) {
+  match n {
+    Flat(_) -> 0,
+    Deeper(m) -> 1 + depth(m)
+  }
+}
+
+Bool hasFlat(Nested<a> n) {
+  match n {
+    Flat(_) -> True,
+    Deeper(m) -> hasFlat(m)
+  }
+}
+
+a first(Nested<a> n) {
+  match n {
+    Flat(x) -> x,
+    Deeper(m) -> {
+      (x, _) = first(m)
+      x
+    }
+  }
+}
+
+Array<a> flatten(Nested<a> n) {
+  match n {
+    Flat(x) -> [x],
+    Deeper(m) -> arrayFlatMap(flatten(m), (both) -> {
+      (x, y) = both
+      [x, y]
+    })
+  }
+}
+
+Nested<b> mapNested(Nested<a> n, b fn(a) change) {
+  match n {
+    Flat(x) -> Flat(change(x)),
+    Deeper(m) -> Deeper(mapNested(m, (both) -> {
+      (x, y) = both
+      (change(x), change(y))
+    }))
+  }
+}
+
+instance Show<Nested<a>>[Show<a>] {
+  show(value) {
+    match value {
+      Flat(x) -> Show.show(x),
+      Deeper(m) -> "<" ++ Show.show(m) ++ ">"
+    }
+  }
+}
+
+String shown[Show<a>](a x, Int n) {
+  if n == 0 { Show.show(x) } else { shown((x, x), n - 1) }
+}
+
+// Mutual, through two functions and a dictionary.
+String describe[Show<a>](a x, Int n) {
+  if n == 0 { Show.show([x]) } else { describeSome(Some(x), n - 1) }
+}
+
+String describeSome[Show<a>](Option<a> x, Int n) {
+  if n == 0 { Show.show(x) } else { describe((x, n), n - 1) }
+}
+
+effect Emit<a> {
+  emit(a value)
+}
+
+emitAll[Emit<a>](a x, Int n, fn[Emit<a>](a) extra) {
+  Emit.emit(x)
+  extra(x)
+  if n > 0 {
+    match emitAll((x, x), n - 1, (both) -> Emit.emit(both)) {
+      Emit.emit(both) -> {
+        (left, _) = both
+        Emit.emit(left)
+      }
+    }
+  }
+}
+
+Nested<Int> three = Deeper(Deeper(Flat(((1, 2), (3, 4)))))
+
+functions[Test]() {
+  Test.assertEqual(2, depth(three))
+  Test.assert(hasFlat(three))
+  Test.assertEqual(1, first(three))
+  Test.assertEqual([1, 2, 3, 4], flatten(three))
+  Test.assertEqual("a", first(Flat("a")))
+}
+
+rebuilt[Test]() {
+  doubled = mapNested(three, (x) -> x * 2)
+  Test.assertEqual([2, 4, 6, 8], flatten(doubled))
+  Test.assertEqual(Deeper(Flat(("1", "2"))), mapNested(Deeper(Flat((1, 2))), (x) -> Show.show(x)))
+  Test.assertEqual((1, "a"), first(Deeper(Flat(((1, "a"), (2, "b"))))))
+}
+
+dictionaries[Test]() {
+  Test.assertEqual("<<((1, 2), (3, 4))>>", Show.show(three))
+  Test.assertEqual("[<(1, 2)>]", Show.show([Deeper(Flat((1, 2)))]))
+  Test.assertEqual("((1, 1), (1, 1))", shown(1, 2))
+  Test.assertEqual("Some(\"a\")", describe("a", 1))
+  Test.assertEqual("[(Some(1), 1)]", describe(1, 2))
+}
+
+effects[Test]() {
+  (_, seen) = runState([], () -> match emitAll(1, 1, (x) -> Emit.emit(x + 1)) {
+    Emit.emit(x) -> State.update((xs) -> xs ++ [x])
+  })
+  Test.assertEqual([1, 2, 1, 1], seen)
+}
+
+growingArrays[Test]() {
+  t = Branch(next = Leaf(size = 2, value = [1, 2]), sample = 7)
+  n = match t {
+    Leaf(value, ...) -> value,
+    Branch(next = Leaf(value, ...), sample) -> arrayGet(value, 1) + sample,
+    Branch(sample, ...) -> sample
+  }
+  Test.assertEqual(9, n)
+}

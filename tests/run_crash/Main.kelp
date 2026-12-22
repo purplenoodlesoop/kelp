@@ -1,0 +1,20 @@
+// A crash prints its location and message on standard error and exits with
+// status 1; what ran before it stays done.
+import go "fmt" as Fmt
+
+Int portion(Int whole, Int parts) {
+  whole / parts
+}
+
+main[Go]() {
+  say(Show.show(portion(10, 5)))
+  say(Show.show(portion(10, arrayLength([()]) - 1)))
+  say("not reached")
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

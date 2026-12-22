@@ -10,7 +10,7 @@ import (
 var (
 	ins  = Keys(100000, 1)
 	look = append(Keys(50000, 1), Keys(50000, 2)...)
-	sink int32
+	sink int64
 )
 
 func TestAgree(t *testing.T) {

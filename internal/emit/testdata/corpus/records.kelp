@@ -1,0 +1,81 @@
+// Products: declared records and anonymous records, field access, update,
+// conversion, patterns.
+
+type User(String name, Int age)
+
+User older(User u) {
+  User(...u, age = u.age + 1)
+}
+
+// A closed anonymous record as parameter and result.
+(String name, Int age) rename((String name, Int age) x, String n) {
+  (...x, name = n)
+}
+
+String summary(User u) {
+  u.name ++ ":" ++ Show.show(u.age)
+}
+
+closedRecords[Test]() {
+  u = User(name = "Ann", age = 41)
+  Test.assertEqual(42, older(u).age)
+  Test.assertEqual("Ann", u.name)
+  User(name, age) = u
+  Test.assertEqual("Ann", name)
+  Test.assertEqual(41, age)
+  Test.assertEqual(User(name = "Ann", age = 42), older(u))
+  Test.assertEqual("Ann:41", summary(u))
+}
+
+conversions[Test]() {
+  u = User(name = "Ann", age = 41)
+  plain = (...u)
+  // The order in which named fields are written does not matter.
+  Test.assertEqual((age = 41, name = "Ann"), plain)
+  Test.assertEqual(u, User(...plain))
+  Test.assertEqual((name = "Cy", age = 41), rename((...u), "Cy"))
+  Test.assertEqual(User(name = "Cy", age = 41), User(...rename(plain, "Cy")))
+  Test.assertEqual((name = "Ann", age = 41, id = 7), (...u, id = 7))
+}
+
+recordPatterns[Test]() {
+  r = (x = 1, y = 2, z = 3)
+  s = match r {
+    (x = 1, y = y, ...) -> y * 10,
+    else -> 0
+  }
+  Test.assertEqual(20, s)
+}
+
+nested[Test]() {
+  p = (inner = (v = 5), tag = "t")
+  Test.assertEqual(5, p.inner.v)
+  q = (...p, inner = (v = 6))
+  Test.assertEqual(6, q.inner.v)
+  Test.assertEqual(5, p.inner.v)
+}
+
+// Fields evaluated in source order: the State effect counts them.
+Int next[State<Int>]() {
+  n = State.get()
+  State.update((x) -> x + 1)
+  n
+}
+
+evaluationOrder[Test]() {
+  (r, _) = runState(10, () -> (b = next(), a = next()))
+  Test.assertEqual(10, r.b)
+  Test.assertEqual(11, r.a)
+}
+
+// Larger than the by-value threshold, so held by pointer.
+type Wide(String a, String b, String c, String d, String e, Int n)
+
+largeProducts[Test]() {
+  w = Wide(a = "a", b = "b", c = "c", d = "d", e = "e", n = 1)
+  v = Wide(...w, n = w.n + 1, a = "z")
+  Test.assertEqual("a", w.a)
+  Test.assertEqual(1, w.n)
+  Test.assertEqual("z2", v.a ++ Show.show(v.n))
+  Test.assertEqual(Wide(...w, a = "z", n = 2), v)
+}

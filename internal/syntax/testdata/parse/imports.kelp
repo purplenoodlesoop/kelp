@@ -2,12 +2,13 @@
 import Std.Map
 
 import Std.Map as M // an alias
-import Std.Option (Option, Some, None, map)
-import Std.Map as Mp (insert, Map)
+import Std.Option (Option)
+import Std.Map as Mp (Map, _Row)
+export import Std.Set (Set, fromArray)
 import go "net/http" as Http
 import go "github.com/google/uuid" as Uuid
 import js "preact" as Preact
 
-export { Go } main() -> Unit {
+main[Go]() {
   Http.ListenAndServe(":8080", Http.DefaultServeMux)
 }

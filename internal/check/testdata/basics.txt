@@ -1,86 +1,107 @@
 Literals, operators and defaulting, blocks, bindings, if, tuples,
-arrays, records, lambdas, pipes, constants.
+arrays, products, lambdas, pipes, constants, local recursion.
 -- Main.kelp --
-type Point {
-  Int x,
-  Int y
-}
+type Point(Int x, Int y)
 
 Int answer = 42
 
-Point origin = { x = 0, y = 0 }
+Point origin = Point(x = 0, y = 0)
 
-(Int) -> Int double = (n) -> n * 2
+Int fn(Int) double = (n) -> n * 2
 
-add(Int a, Int b) -> Int {
+Int add(Int a, Int b) {
   a + b
 }
 
-shift(Point p, Int dx) -> Point {
-  { ...p, x = p.x + dx }
+Point shift(Point p, Int dx) {
+  Point(...p, x = p.x + dx)
 }
 
-norm1(Point p) -> Int {
-  { x, y } = p
-  abs(x) + abs(y)
+Int norm1(Point p) {
+  Point(x, y) = p
+  Num.abs(x) + Num.abs(y)
 }
 
-abs(Int n) -> Int {
-  if n < 0 { -n } else { n }
-}
-
-total(Array<Int> xs) -> Int {
+Int total(Array<Int> xs) {
   arrayFold(xs, 0, (acc, x) -> acc + x)
 }
 
-big() -> Int64 {
+Int big() {
   x = 3000000000
-  Int64 y = 5
+  Int y = 5
   x + y
 }
 
-halve(Float f) -> Float {
+Float halve(Float f) {
   f / 2
 }
 
-greet(String name) -> String {
+String greet(String name) {
   "Hello, " ++ name ++ "!"
 }
 
-pipeline(Int n) -> Int {
+Int pipeline(Int n) {
   n |> add(1) |> double
 }
 
-swap((a, b) pair) -> (b, a) {
+Option<Int> pipeToVariant(Int n) {
+  n |> Some
+}
+
+(b, a) swap((a, b) pair) {
   (x, y) = pair
   (y, x)
 }
 
-describe(Int n) -> String {
+String describe(Int n) {
   match n {
     0 -> "zero",
     1 -> "one",
-    else other -> show(other)
+    else other -> Show.show(other)
   }
 }
 
-both(Bool a, Bool b) -> Bool {
+Bool both(Bool a, Bool b) {
   a && !b || b && !a
 }
 
-unit() -> Unit {
+nothing() {
   _ = add(1, 2)
   ()
 }
 
-{ Show<a> } showAll(Array<a> xs) -> String {
-  show(xs)
+String showAll[Show<a>](Array<a> xs) {
+  Show.show(xs)
 }
 
-twice((a) -> a fn, a x) -> a {
-  fn(fn(x))
+a twice(a fn(a) change, a x) {
+  change(change(x))
 }
 
-useTwice() -> Int {
+Int useTwice() {
   twice(double, 3)
+}
+
+Int typedLambda() {
+  f = (Int x, Int y) -> x + y
+  f(1, 2)
+}
+
+// A literal defaults to Int under Integral as well.
+Bool parity() {
+  5 % 2 == 1
+}
+
+Int32 small(Int32 n) {
+  n % 2 + 1
+}
+
+// A lambda bound to a name may call itself.
+Int factorial(Int n) {
+  go = (k) -> if k <= 1 { 1 } else { k * go(k - 1) }
+  go(n)
+}
+
+Int impossible() {
+  unreachable("never called")
 }

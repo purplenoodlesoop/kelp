@@ -1,0 +1,56 @@
+/// Sets ordered by item. `left ++ right` is the union, and `Foldable` goes through the items. Use
+/// `Set` unless the order of the items matters.
+
+/// A persistent balanced tree. Looking up, inserting and removing take logarithmic time.
+opaque type SortedSet<a>(Array<a> items)
+
+/// A set of the items, each kept once.
+SortedSet<a> fromArray[Ord<a>](Array<a> items)
+
+/// The items, from the smallest to the largest.
+Array<a> toArray(SortedSet<a> set)
+
+/// The number of items.
+Int length(SortedSet<a> set)
+
+/// Whether there are no items.
+Bool isEmpty(SortedSet<a> set)
+
+/// Whether the item is present.
+Bool contains[Ord<a>](SortedSet<a> set, a item)
+
+/// The set with the item; the same set when it is present.
+SortedSet<a> insert[Ord<a>](SortedSet<a> set, a item)
+
+/// The set without the item; the same set when it is missing.
+SortedSet<a> remove[Ord<a>](SortedSet<a> set, a item)
+
+/// The items that pass, in order.
+SortedSet<a> filter[Ord<a>, r](SortedSet<a> set, Bool fn[r](a) keep)
+
+/// The items of the left set that are also in the right one.
+SortedSet<a> intersection[Ord<a>](SortedSet<a> left, SortedSet<a> right)
+
+/// The items of the left set that are not in the right one.
+SortedSet<a> difference[Ord<a>](SortedSet<a> left, SortedSet<a> right)
+
+/// Whether every item of the left set is in the right one.
+Bool isSubset[Ord<a>](SortedSet<a> left, SortedSet<a> right)
+
+/// The smallest item, `None` when the set is empty.
+Option<a> first(SortedSet<a> set)
+
+/// The largest item, `None` when the set is empty.
+Option<a> last(SortedSet<a> set)
+
+/// The items that are at least `start` and less than `end`.
+SortedSet<a> slice[Ord<a>](SortedSet<a> set, a start, a end)
+
+// Instances.
+//
+// instance Eq<SortedSet<a>>[Eq<a>]
+// instance Show<SortedSet<a>>[Show<a>]
+// instance Hash<SortedSet<a>>[Hash<a>]
+// instance Append<SortedSet<a>>[Ord<a>]
+// instance Empty<SortedSet<a>>
+// instance Foldable<SortedSet>

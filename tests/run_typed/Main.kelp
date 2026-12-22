@@ -1,0 +1,40 @@
+// Values of another module's types, reached through a re-export: the
+// representation must be the same in every module.
+import go "fmt" as Fmt
+import Api (Nested, Wide, Container, Ask, Token)
+
+String asked[Ask<Int>, Ask<String>]() {
+  n = Ask.ask()
+  Show.show(n + 1) ++ Ask.ask()
+}
+
+type Pair<a>(a left, a right)
+
+instance Container<Pair> {
+  total(values) { values.left + values.right },
+  zip(left, right) {
+    Pair(left = (left.left, right.left), right = (left.right, right.right))
+  }
+}
+
+main[Go]() {
+  say(Api.reveal(Api.token("secret")))
+  say(Show.show(Api.depth(Deeper(Deeper(Flat(((1, 2), (3, 4))))))))
+  w = Wide(a = "a", b = "b", c = "c", d = "d", e = "e", n = 1)
+  say(Show.show(Wide(...w, n = w.n + 1).n))
+  say(Api.sum(Some(2), Some(0.5)))
+  say(Api.sum(Pair(left = 1, right = 2), Pair(left = 0.5, right = 0.25)))
+  zipped = Container.zip(Pair(left = 1, right = 2), Pair(left = "x", right = "y"))
+  say(Show.show(zipped.right))
+  say(match asked() {
+    Ask.ask() -> 41,
+    Ask.ask() -> "!"
+  })
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

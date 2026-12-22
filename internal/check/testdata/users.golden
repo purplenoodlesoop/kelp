@@ -1,132 +1,112 @@
 == Users.kelp
 (module Users
   (import Std.Prelude)
-  (effect Users.Users
+  (data Users.User () (User #0 String id String name))
+  (effect Users.UsersRepository
     ()
-    (op #0 find () (String) Option<{ String id, String name }>)
-    (op #1 save () ({ String id, String name }) Unit))
-  (def Users.rename : { Users.Users, Fail<String> } (String, String) -> { String id, String name } exported
+    (op #0 find () (String) Option<Users.User>)
+    (op #1 save () (Users.User) ()))
+  (def Users.rename : Users.User fn[Users.UsersRepository, Fail<String>](String, String) exported
     (id#1 name#2)
     (block
       (let user#4
         (match
-          (perform Users.Users find #0 id#1)
-          (arm (Some #0 <{ String id, String name }> u#3) u#3)
+          (perform Users.UsersRepository find #0 id#1)
+          (arm (Some #0 <Users.User> u#3) u#3)
           (arm
-            (None #1 <{ String id, String name }>)
-            (perform Std.Prelude.Fail fail #0 <String, { String id, String name }>
-              (lit String "not found")))))
-      (let updated#5 (update user#4 (name name#2)))
-      (do (perform Users.Users save #1 updated#5))
+            (None #1 <Users.User>)
+            (call (global Std.Prelude.fail <String, Users.User>) (lit String "not found")))))
+      (let updated#5 (update user#4 Users.User (name name#2)))
+      (do (perform Users.UsersRepository save #1 updated#5))
       updated#5))
-  (def Users.create : { Users.Users, Fail<String> } (String, String) -> { String id, String name } exported
-    (id#6 name#7)
-    (match
-      (perform Users.Users find #0 id#6)
-      (arm
-        (Some #0 <{ String id, String name }> _)
-        (perform Std.Prelude.Fail fail #0 <String, { String id, String name }>
-          (lit String "exists")))
-      (arm
-        (None #1 <{ String id, String name }>)
-        (block
-          (let user#8 (record (id id#6) (name name#7)))
-          (do (perform Users.Users save #1 user#8))
-          user#8))))
   (foreign-data Std.Prelude.Option)
   (foreign-effects Std.Prelude.Fail))
 == InMemory.kelp
 (module InMemory
   (import Std.Prelude)
   (import Users)
-  (def InMemory.inMemory : { r } (Array<{ String id, String name }>, { Users.Users, r } () -> a) -> (a, Array<{ String id, String name }>) exported
+  (def InMemory.inMemory : (a, Array<Users.User>) fn[r](Array<Users.User>, a fn[Users.UsersRepository, r]()) exported
     (initial#1 action#2)
     (call
-      (global Std.Prelude.runState <r, Array<{ String id, String name }>, a>)
+      (global Std.Prelude.runState <r, Array<Users.User>, a>)
       initial#1
       (lambda
         ()
         (handle #1
           (call action#2)
-          (handler Users.Users
+          (handler Users.UsersRepository
             (clause find #0
               (id#3)
               (call
-                (global InMemory.findIn)
-                (perform Std.Prelude.State get #0 <Array<{ String id, String name }>>)
+                (global InMemory._findIn)
+                (perform Std.Prelude.State get #0 <Array<Users.User>>)
                 id#3))
             (clause save #1
               (user#4)
-              (perform Std.Prelude.State put #1 <Array<{ String id, String name }>>
-                (call
-                  (global InMemory.arrayAppend1)
-                  (perform Std.Prelude.State get #0 <Array<{ String id, String name }>>)
-                  user#4))))))))
-  (def InMemory.findIn : (Array<{ String id, String name }>, String) -> Option<{ String id, String name }>
-    (users#5 id#6)
+              (perform Std.Prelude.State update #1 <Array<Users.User>>
+                (lambda
+                  (users#5)
+                  (call
+                    (method Std.Prelude.Append append #0
+                      (inst Std.Prelude.Append@Std.Prelude.Array <Users.User>))
+                    users#5
+                    (array user#4))))))))))
+  (def InMemory._findIn : Option<Users.User> fn(Array<Users.User>, String)
+    (users#6 id#7)
     (call
-      (global Std.Prelude.arrayFold
-        <{ String id, String name }, Option<{ String id, String name }>, {}>)
-      users#5
-      (con Std.Prelude.Option None #1 <{ String id, String name }>)
+      (global Std.Prelude.arrayFold <[], Users.User, Option<Users.User>>)
+      users#6
+      (con Std.Prelude.Option None #1 <Users.User>)
       (lambda
-        (found#7 u#8)
+        (found#8 u#9)
         (if
           (call
             (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.String))
-            (select u#8 id)
-            id#6)
-          (con Std.Prelude.Option Some #0 <{ String id, String name }> u#8)
-          found#7))))
-  (def InMemory.arrayAppend1 : (Array<{ String id, String name }>, { String id, String name }) -> Array<{ String id, String name }>
-    (users#9 user#10)
-    (call
-      (method Std.Prelude.Append append #0
-        (inst Std.Prelude.Append@Std.Prelude.Array <{ String id, String name }>))
-      users#9
-      (array user#10)))
-  (def InMemory.renameWorks : { Test } () -> Unit
+            (select u#9 id Users.User)
+            id#7)
+          (con Std.Prelude.Option Some #0 <Users.User> u#9)
+          found#8))))
+  (def InMemory.renameWorks : fn[Test]() exported
     ()
     (block
       (let
-        (tuple result#11 users#12)
+        (tuple result#10 users#11)
         (call
-          (global InMemory.inMemory <{ Test }, Result<String, { String id, String name }>>)
-          (array (record (id (lit String "1")) (name (lit String "Ann"))))
+          (global InMemory.inMemory <[Test], Result<String, Users.User>>)
+          (array (con Users.User User #0 (lit String "1") (lit String "Ann")))
           (lambda
             ()
             (call
-              (global Std.Prelude.try <{ Test, Users.Users }, { String id, String name }, String>)
+              (global Std.Prelude.try <[Test, Users.UsersRepository], Users.User, String>)
               (lambda () (call (global Users.rename) (lit String "1") (lit String "Anna")))))))
       (do
         (perform Std.Prelude.Test assertEqual #1 <Int>
-          (call (global Std.Prelude.arrayLength <{ String id, String name }>) users#12)
+          (call (global Std.Prelude.arrayLength <Users.User>) users#11)
           (lit Int 2)))
-      (match result#11
+      (match result#10
         (arm
-          (Ok #1 <String, { String id, String name }> u#13)
-          (perform Std.Prelude.Test assertEqual #1 <String> (select u#13 name) (lit String "Anna")))
-        (arm
-          (Err #0 <String, { String id, String name }> e#14)
-          (perform Std.Prelude.Test assert #0 (lit Bool false))))))
-  (def InMemory.renameFails : { Test } () -> Unit
+          (Ok #1 <String, Users.User> u#12)
+          (perform Std.Prelude.Test assertEqual #1 <String>
+            (select u#12 name Users.User)
+            (lit String "Anna")))
+        (arm (Err #0 <String, Users.User> _) (perform Std.Prelude.Test assert #0 (lit Bool false))))))
+  (def InMemory.renameFails : fn[Test]() exported
     ()
     (block
       (let
-        (tuple result#15 _)
+        (tuple result#13 _)
         (call
-          (global InMemory.inMemory <{ Test }, Result<String, { String id, String name }>>)
+          (global InMemory.inMemory <[Test], Result<String, Users.User>>)
           (array)
           (lambda
             ()
             (call
-              (global Std.Prelude.try <{ Test, Users.Users }, { String id, String name }, String>)
+              (global Std.Prelude.try <[Test, Users.UsersRepository], Users.User, String>)
               (lambda () (call (global Users.rename) (lit String "1") (lit String "Anna")))))))
-      (perform Std.Prelude.Test assertEqual #1 <Result<String, { String id, String name }>> result#15
-        (con Std.Prelude.Result Err #0 <String, { String id, String name }>
-          (lit String "not found")))))
-  (foreign-data Std.Prelude.Option Std.Prelude.Result)
-  (foreign-effects Std.Prelude.Fail Std.Prelude.State Std.Prelude.Test Users.Users)
+      (perform Std.Prelude.Test assertEqual #1 <Result<String, Users.User>> result#13
+        (con Std.Prelude.Result Err #0 <String, Users.User> (lit String "not found")))))
+  (foreign-data Std.Prelude.Option Std.Prelude.Result Users.User)
+  (foreign-effects Std.Prelude.Fail Std.Prelude.State Std.Prelude.Test Users.UsersRepository)
   (foreign-classes Std.Prelude.Append Std.Prelude.Eq)
   (test "renameWorks" pure InMemory.renameWorks)
   (test "renameFails" pure InMemory.renameFails))

@@ -23,10 +23,12 @@ type Name struct {
 }
 
 // QualName is a possibly qualified name: "x", "Some", "Map.insert",
-// "Http.ListenAndServe", "Go.Ptr". Qualifier is the module alias (the last
-// component of an imported module path, or its "as" alias, or the alias of
-// a Go import); it is empty for unqualified names. SPEC.md never allows a
-// qualifier of more than one component in expressions or types.
+// "Http.ListenAndServe", "Go.Ptr", "UsersRepository.find", "Functor.map".
+// Qualifier is a module alias (the last component of an imported module
+// path, its "as" alias, or the alias of a Go import), or, before a
+// lower-case name, possibly an effect or a class; which one is for the
+// checker to resolve. It is empty for unqualified names. A name of three
+// components, "Repo.Users.find", is a Select on the QualName "Repo.Users".
 type QualName struct {
 	Loc
 	Qualifier string    // "" when unqualified
@@ -35,9 +37,24 @@ type QualName struct {
 	NameSpan  diag.Span
 }
 
-// IsUpper reports whether the unqualified part starts with an upper-case
-// letter (a type, variant, class, effect or Go member name).
-func (q *QualName) IsUpper() bool { return q.Name != "" && q.Name[0] >= 'A' && q.Name[0] <= 'Z' }
+// IsUpper reports whether the unqualified part is an upper-case name (a
+// type, variant, class, effect or Go member): the first letter after any
+// leading underscores decides (SPEC.md section 2).
+func (q *QualName) IsUpper() bool { return IsUpperName(q.Name) }
+
+// IsUpperName reports whether the first letter of name, after any leading
+// underscores, is upper-case.
+func IsUpperName(name string) bool {
+	for i := 0; i < len(name); i++ {
+		if name[i] != '_' {
+			return name[i] >= 'A' && name[i] <= 'Z'
+		}
+	}
+	return false
+}
+
+// IsPrivateName reports whether a top-level name is private to its module.
+func IsPrivateName(name string) bool { return name != "" && name[0] == '_' }
 
 // String renders the name as written.
 func (q *QualName) String() string {
@@ -47,8 +64,9 @@ func (q *QualName) String() string {
 	return q.Qualifier + "." + q.Name
 }
 
-// Comment is a "// ..." comment. Text includes the leading "//" and
-// excludes the line break.
+// Comment is a "// ..." or "/// ..." comment. Text includes the leading
+// slashes and excludes the line break. Documentation comments are also
+// stored, without their slashes, in the Doc field of what they document.
 type Comment struct {
 	Loc
 	Text string
@@ -61,7 +79,10 @@ type Comment struct {
 // the driver derives it from the file's path under its source root.
 type Module struct {
 	Loc
-	File    string
+	File string
+	// Doc is the text of the "///" lines at the top of the file, when they
+	// are not directly before a declaration.
+	Doc     string
 	Imports []Import
 	Decls   []Decl
 	// Comments holds every comment of the file in source order. Comments
@@ -77,8 +98,9 @@ const (
 	ImportModule ImportKind = iota
 	// ImportAlias is "import A.B.C as M": qualified access as M.name.
 	ImportAlias
-	// ImportNames is "import A.B.C (x, T, ...)": the listed names are also in
-	// scope unqualified; qualified access as C.name stays available. It may
+	// ImportNames is "import A.B.C (T, ...)": the listed types, classes and
+	// effects are also in scope unqualified; qualified access as C.name stays
+	// available. It may
 	// be combined with an alias ("import A.B as M (x)"), which then replaces
 	// C as the qualifier; Alias is set in that case.
 	ImportNames
@@ -94,6 +116,9 @@ const (
 type Import struct {
 	Loc
 	Kind ImportKind
+	// Export is set for "export import A.B (names)", which re-exports the
+	// listed names. Its Kind is always ImportNames, without an Alias.
+	Export bool
 	// Path is the dotted module path ("Std.Map") for Kelp imports and the
 	// package path ("net/http", "preact") for ImportGo and ImportJS.
 	Path     string
@@ -102,9 +127,9 @@ type Import struct {
 	// and ImportJS.
 	Alias     string
 	AliasSpan diag.Span
-	// Names lists the parenthesized names of ImportNames. A listed name
-	// brings every exported entity of that exact name into scope: a value, a
-	// variant, a type, a class or an effect (see doc/decisions.md).
+	// Names lists the parenthesized names of ImportNames: upper-case names
+	// only (the parser rejects others), except in a re-export, which may list
+	// any visible name.
 	Names []*Name
 }
 
@@ -143,138 +168,140 @@ type TypeParam struct {
 
 // Param is a parameter "Type name", or "Type" alone (Name nil). Names are
 // required where there is a body (functions, class methods with a default)
-// and optional where there is none (variant fields, effect operations,
-// class methods without a default, natives). A parameter's Type may be a
-// *FuncType without requirements, which makes it effect-polymorphic
-// (doc/architecture.md, "Implicit effect polymorphism").
+// and optional where there is none (effect operations, class methods
+// without a default, natives).
 type Param struct {
 	Loc
+	Doc  string
 	Type Type
 	Name *Name
 }
 
-// Requirements is a brace list of requirements "{ Users, Show<a>, e }":
-// before a function (effects, class constraints and at most one row
-// variable), before a class (superclasses), before an instance (context),
-// and before a function type. Each item is a *TypeName (an effect or a
-// class, possibly qualified, possibly with arguments) or a *TypeVar
-// without arguments (an effect row variable). Which items are effects and
-// which are classes is decided by the checker from what the names resolve
-// to. An empty list "{}" is a non-nil Requirements with no Items; absent
-// braces are a nil *Requirements.
-//
-// Requirements is also a Type: written as a type argument where a row kind
-// is expected ("Comp<{ Users }, Int>") it is an effect row.
+// Requirements is a bracketed list of requirements "[Users, Show<a>, r]":
+// after the name of a function (effects, class constraints and at most one
+// row variable), of a class (superclasses) or of an instance's head
+// (context), before the parameters of a function type, and as the right
+// side of a requirement alias. Each item is a *TypeName (an effect, a class
+// or a requirement alias, possibly qualified, possibly with arguments) or a
+// *TypeVar without arguments (an effect row variable). Which names are
+// effects, classes or aliases is decided by the checker. Items is never
+// empty in a well-formed tree ("[]" is an error); no brackets are a nil
+// *Requirements. Requirements is not a Type.
 type Requirements struct {
 	Loc
 	Items []Type
 }
 
-// TypeBodyKind classifies a type declaration's body.
-type TypeBodyKind uint8
+// TypeDeclKind classifies a type declaration.
+type TypeDeclKind uint8
 
 const (
-	// TypeRecord is "type User { String id, String name }": a name for the
-	// structural record type with exactly these fields. An empty body
-	// "type Empty {}" is an empty record.
-	TypeRecord TypeBodyKind = iota
-	// TypeVariants is "type Option<a> { Some(a), None }": a new type.
+	// TypeProduct is "type User(String id, String name)", "type
+	// Email(String)" or "type Stop": a new type with one variant, which has
+	// the type's name.
+	TypeProduct TypeDeclKind = iota
+	// TypeVariants is "type Option<a> = Some(a) | None": a new type with two
+	// or more variants.
 	TypeVariants
 	// TypeAlias is "type UserId = String".
 	TypeAlias
+	// TypeRequirements is "type App = [UsersRepository, Go]".
+	TypeRequirements
 )
 
-// TypeDecl is a type declaration in any of its three forms. The parser
-// classifies a braced body by its members: a member is a variant exactly
-// when it is an upper-case identifier directly followed by "(", "," or
-// "}"; otherwise it is a record field "Type name". Mixing the two is a
-// syntax error (CodeMixedTypeBody).
+// TypeDecl is a type declaration in any of its forms.
 type TypeDecl struct {
 	Loc
-	Export bool
+	Doc string
+	// Opaque is set by "opaque type"; only on TypeProduct and TypeVariants.
+	Opaque bool
 	Name   *Name
 	Params []*TypeParam
-	Kind   TypeBodyKind
-	// Fields is set for TypeRecord, in source order.
-	Fields []*FieldType
-	// Variants is set for TypeVariants, in source order (the order fixes
-	// variant tags).
+	Kind   TypeDeclKind
+	// Variants is set for TypeProduct and TypeVariants, in source order (the
+	// order fixes variant tags). For TypeProduct it has exactly one element,
+	// whose Name is the type's Name.
 	Variants []*Variant
 	// Alias is set for TypeAlias.
 	Alias Type
+	// Reqs is set for TypeRequirements.
+	Reqs *Requirements
 }
 
-// Variant is one variant of a type declaration: "None", "Some(a)" or
-// "Circle(Float radius)". Fields is nil when no parentheses were written.
-// Field names are optional and documentary (doc/decisions.md).
+// Variant is one variant of a type: "None" (Fields nil), "Some(a)" or
+// "Circle(Float radius)". The fields are all named, or there is exactly one
+// and it is unnamed; the parser enforces both.
 type Variant struct {
 	Loc
+	Doc string
+	// Bar is the span of the "|" written before the variant, if any.
+	Bar    diag.Span
 	Name   *Name
-	Fields []*Param
+	Fields []*FieldType
 }
 
 // ConstDecl is a top-level constant "Int answer = 42", or a native
 // constant "Int answer" (Value nil, standard library only).
 type ConstDecl struct {
 	Loc
-	Export bool
-	Type   Type
-	Name   *Name
-	Value  Expr
+	Doc   string
+	Type  Type
+	Name  *Name
+	Value Expr
 }
 
-// FuncDecl is a function: "export { Users } rename(String id) -> User { ... }".
+// FuncDecl is a function: "User rename[Users](String id) { ... }".
 //
 // The same node is used, with restrictions the parser enforces, for:
 //
-//   - top-level functions: all fields; Body nil makes a native (standard
-//     library only);
-//   - effect operations: Export false, Reqs nil, Body nil;
-//   - class methods: Export false; Body is the optional default; Reqs are
-//     the method's own extra requirements (rare).
+//   - top-level functions: Body nil makes a native (standard library only);
+//   - effect operations: Reqs nil, Body nil;
+//   - class methods: Body is the optional default; Reqs are the method's own
+//     extra requirements (rare).
 //
-// Result is always set in a well-formed tree (a missing "-> Type" is a
-// syntax error, CodeMissingResult, and the parser substitutes a BadType).
+// Result is nil when no result type is written: the function returns
+// nothing, that is "()". A written "()" is a syntax error.
 type FuncDecl struct {
 	Loc
-	Export bool
-	Reqs   *Requirements
-	Name   *Name
-	Params []*Param
+	Doc    string
 	Result Type
+	Name   *Name
+	Reqs   *Requirements
+	Params []*Param
 	Body   *Block
 }
 
-// EffectDecl is "effect Name<params> { op(T, ...) -> R, ... }". An effect
+// EffectDecl is "effect Name<params> { R op(T, ...), ... }". An effect
 // may have no operations (the built-in Go effect is declared so).
 type EffectDecl struct {
 	Loc
-	Export bool
+	Doc    string
 	Name   *Name
 	Params []*TypeParam
 	Ops    []*FuncDecl
 }
 
-// ClassDecl is "{ supers } class Name<param> { methods }". Reqs are the
+// ClassDecl is "class Name<param>[supers] { methods }". Reqs are the
 // superclasses; each item must resolve to a class applied to Param.
 type ClassDecl struct {
 	Loc
-	Export bool
-	Reqs   *Requirements
-	Name   *Name
-	Param  *TypeParam
+	Doc   string
+	Name  *Name
+	Param *TypeParam
+	Reqs  *Requirements
 	// Methods are in declaration order, which is the dictionary layout
 	// order.
 	Methods []*FuncDecl
 }
 
-// InstanceDecl is "{ context } instance Class<Type> { methods }". Instances
-// are always exported; "export" before "instance" is a syntax error.
+// InstanceDecl is "instance Class<Type>[context] { methods }". Instances
+// are always visible.
 type InstanceDecl struct {
 	Loc
-	Reqs    *Requirements
+	Doc     string
 	Class   *QualName
 	Type    Type
+	Reqs    *Requirements
 	Methods []*InstanceMethod
 }
 
@@ -282,6 +309,7 @@ type InstanceDecl struct {
 // block body; the types come from the class.
 type InstanceMethod struct {
 	Loc
+	Doc    string
 	Name   *Name
 	Params []*Name
 	Body   *Block
@@ -305,7 +333,6 @@ type Type interface {
 
 // TypeName is "Name" or "Name<T, ...>", possibly qualified ("Go.Ptr<T>",
 // "Http.Request", "M.Map<K, V>"). Args is nil when no "<...>" was written.
-// "Unit" is a TypeName; "()" is a UnitType.
 type TypeName struct {
 	Loc
 	Name *QualName
@@ -319,6 +346,13 @@ type TypeVar struct {
 	Args []Type
 }
 
+// StringType is a label in a type, "\"id\"" in Field<"id", String, rest>. It
+// appears only as a type argument.
+type StringType struct {
+	Loc
+	Value string
+}
+
 // TupleType is "(T1, T2, ...)" with two or more elements.
 type TupleType struct {
 	Loc
@@ -330,49 +364,50 @@ type UnitType struct {
 	Loc
 }
 
-// ParenType is "(T)": a parenthesized single type that is not followed by
-// "->". Kept so that spans and formatting are faithful.
+// ParenType is "(T)": grouping. Kept so that spans and formatting are
+// faithful.
 type ParenType struct {
 	Loc
 	Inner Type
 }
 
-// FuncType is "(T, ...) -> R" or "{ reqs } (T, ...) -> R". Reqs is nil when
-// no braces were written: the function is then effect-polymorphic if the
-// FuncType is directly the type of a declaration's parameter, and pure
-// everywhere else. "{} (a) -> b" (non-nil, empty) is explicitly pure.
+// FuncType is "R fn[reqs](T, ...)". Result is nil when none is written:
+// the function returns nothing ("()"). Reqs is nil when no brackets were
+// written: the function is then pure, wherever the type appears.
 type FuncType struct {
 	Loc
+	Result Type
 	Reqs   *Requirements
 	Params []Type
-	Result Type
 }
 
-// RecordType is "{ T f, ... }" (closed, Tail nil) or "{ T f, ... | r }"
-// (open). "{}" in type position parses as an empty closed RecordType when
-// it is not followed by "("; the checker reinterprets it as the empty
-// effect row where a row kind is required.
+// RecordType is an anonymous record type "(T f, ...)" with one or more
+// fields, all named and without external names.
 type RecordType struct {
 	Loc
 	Fields []*FieldType
-	Tail   *Name
 }
 
-// FieldType is "T name" inside a record type or a record type declaration.
+// FieldType is a field of a variant or of an anonymous record type: "T
+// name", "T" (Name nil, the single unnamed field of a variant) or "T name as
+// \"external\"" (External set, variants only). Name may be upper-case, so
+// that Go's field names can be written.
 type FieldType struct {
 	Loc
-	Type Type
-	Name *Name
+	Doc      string
+	Type     Type
+	Name     *Name
+	External *StringLit
 }
 
-func (*TypeName) typeNode()     {}
-func (*TypeVar) typeNode()      {}
-func (*TupleType) typeNode()    {}
-func (*UnitType) typeNode()     {}
-func (*ParenType) typeNode()    {}
-func (*FuncType) typeNode()     {}
-func (*RecordType) typeNode()   {}
-func (*Requirements) typeNode() {}
+func (*TypeName) typeNode()   {}
+func (*TypeVar) typeNode()    {}
+func (*TupleType) typeNode()  {}
+func (*UnitType) typeNode()   {}
+func (*ParenType) typeNode()  {}
+func (*FuncType) typeNode()   {}
+func (*RecordType) typeNode() {}
+func (*StringType) typeNode() {}
 
 // ---------------------------------------------------------------------------
 // Expressions
@@ -383,26 +418,50 @@ type Expr interface {
 	exprNode()
 }
 
-// IntLit is an integer literal. Text is the source text; Value its value.
-// Literals that do not fit in uint64 are reported by the parser. Negative
-// numbers are Unary{Op: OpNeg} around an IntLit.
+// IntLit is an integer literal. Text is the source text without the sign
+// ("1_000", "0xFF"); Value its value. Literals that do not fit in uint64 are
+// reported by the parser. "-5" is one literal, in expressions and in
+// patterns: Neg is set, Value is the magnitude and the span covers the minus
+// sign. "-(5)" and "-x" are Unary{Op: OpNeg}.
 type IntLit struct {
 	Loc
 	Text  string
 	Value uint64
+	Neg   bool
 }
 
-// FloatLit is a floating-point literal.
+// FloatLit is a floating-point literal ("1.5", "1e9"); Neg as for IntLit,
+// with Value the magnitude.
 type FloatLit struct {
 	Loc
 	Text  string
 	Value float64
+	Neg   bool
 }
 
-// StringLit is a string literal; Value has escapes decoded.
+// CharLit is a character literal "'a'"; Value is one Unicode scalar value.
+type CharLit struct {
+	Loc
+	Value rune
+}
+
+// StringLit is a string literal without interpolation; Value has escapes
+// decoded and, for a multi-line literal (Multi), indentation stripped.
 type StringLit struct {
 	Loc
 	Value string
+	Multi bool
+}
+
+// InterpString is a string with interpolation, "hello ${name}!": the text
+// Texts[0], Exprs[0], Texts[1], ..., Exprs[n-1], Texts[n]. Texts has one
+// element more than Exprs, and Exprs is never empty. Texts are decoded as in
+// StringLit.
+type InterpString struct {
+	Loc
+	Texts []string
+	Exprs []Expr
+	Multi bool
 }
 
 // BoolLit is True or False.
@@ -424,29 +483,65 @@ type Ident struct {
 	Name *QualName
 }
 
-// Call is "f(a, b)". Fn may be any expression, including a field access
-// ("db.Ping()" is Call{Fn: Select{db, Ping}}).
+// Call is "f(a, b)", and also a constructor applied to its fields:
+// "Some(42)", "User(id = \"1\", name)", "User(...user, name = \"Anna\")".
+// Fn may be any expression, including a field access ("db.Ping()" is
+// Call{Fn: Select{db, Ping}}).
+//
+// Named arguments and Spread appear only when Fn is an *Ident with an
+// upper-case name (the parser rejects them elsewhere). Whether that name is
+// a constructor, a Go struct or interface, a Go function or a Go conversion
+// is for the checker, and so is the meaning of an unnamed argument that is a
+// bare lower-case name: when the constructor's fields are named it stands
+// for "name = name". When an argument is named or Spread is set, the
+// parser guarantees that every unnamed argument is such a bare name.
 type Call struct {
 	Loc
-	Fn   Expr
-	Args []Expr
+	Fn Expr
+	// Spread is e in "C(...e, ...)", nil when absent. It is always written
+	// first.
+	Spread Expr
+	Args   []*Arg
 }
 
-// Lambda is "(p, ...) -> body". Parameters are irrefutable patterns
-// without types.
+// Arg is an argument of a Call: "value", or "name = value" (Name set, of
+// either case).
+type Arg struct {
+	Loc
+	Name  *Name
+	Value Expr
+}
+
+// BareName returns the name of an argument written as a bare, unqualified
+// lower-case name, the shorthand for a named field, and "" otherwise.
+func (a *Arg) BareName() string {
+	if id, ok := a.Value.(*Ident); ok && a.Name == nil && id.Name.Qualifier == "" && !id.Name.IsUpper() {
+		return id.Name.Name
+	}
+	return ""
+}
+
+// Lambda is "(p, ...) -> body". Its parameters are all typed or all
+// untyped.
 type Lambda struct {
 	Loc
-	Params []Pattern
+	Params []*LambdaParam
 	Body   Expr
+}
+
+// LambdaParam is "x", an irrefutable pattern "(a, b)" (Type nil), or "Int x"
+// (Type set, Pattern a *VarPat or *WildcardPat).
+type LambdaParam struct {
+	Loc
+	Type    Type
+	Pattern Pattern
 }
 
 // Block is "{ step \n step \n result }". Stmts are the steps before the
 // final expression; Result is the final expression. A block whose last
 // step is a binding is a syntax error, as is an empty block.
 //
-// In expression position the parser tells a block from a record literal
-// by the rule of doc/architecture.md, "Braces". Function, method and
-// branch bodies are always blocks.
+// Braces in expression position are always a block.
 type Block struct {
 	Loc
 	Stmts  []Stmt
@@ -454,7 +549,7 @@ type Block struct {
 }
 
 // If is "if c { a } else { b }". Else is nil when no else branch was
-// written (legal only at type Unit); it is a *Block, or an *If for "else if".
+// written (legal only at type "()"); it is a *Block, or an *If for "else if".
 type If struct {
 	Loc
 	Cond Expr
@@ -479,21 +574,23 @@ type Arm interface {
 	armNode()
 }
 
-// PatternArm is "pattern -> body". Its pattern is never a bare variable or
-// "_" (that is what ElseArm is for); the parser rejects those.
+// PatternArm is "pattern -> body" or "pattern if guard -> body" (Guard
+// set). Its pattern is never a bare variable or "_" (that is what ElseArm is
+// for); the parser rejects those. A *TypePat makes it a type-test arm.
 type PatternArm struct {
 	Loc
 	Pattern Pattern
+	Guard   Expr
 	Body    Expr
 }
 
-// OpArm is "op(p, ...) -> body": an arm whose head is a lower-case,
-// possibly qualified name ("find(id)", "Users.find(id)"). The parentheses
-// are always written. Params are irrefutable patterns, one per operation
-// parameter.
+// OpArm is "Effect.op(p, ...) -> body". Effect may be qualified by a module
+// ("Repo.Users.find(id)"). The parentheses are always written. Params are
+// irrefutable patterns, one per operation parameter.
 type OpArm struct {
 	Loc
-	Op     *QualName
+	Effect *QualName
+	Op     *Name
 	Params []Pattern
 	Body   Expr
 }
@@ -509,32 +606,28 @@ func (*PatternArm) armNode() {}
 func (*OpArm) armNode()      {}
 func (*ElseArm) armNode()    {}
 
-// RecordLit is "{ f = e, g }". Field order is source order.
+// RecordLit is an anonymous record "(f = e, ...)", or one built from
+// another value, "(...base, f = e)" (Spread set, always written first;
+// Fields may then be empty). Every field is named. Field order is source
+// order.
 type RecordLit struct {
 	Loc
+	Spread Expr
 	Fields []*FieldInit
 }
 
-// FieldInit is "name = value", or "name" alone (Punned), in which case the
-// parser sets Value to an *Ident for the same name with the same span.
+// FieldInit is "name = value"; the name may be of either case.
 type FieldInit struct {
 	Loc
-	Name   *Name
-	Value  Expr
-	Punned bool
-}
-
-// RecordUpdate is "{ ...base, f = e, g }". The spread comes first.
-type RecordUpdate struct {
-	Loc
-	Base   Expr
-	Fields []*FieldInit
+	Name  *Name
+	Value Expr
 }
 
 // Select is "x.name": a record field, or a Go field or method. A
 // qualified name such as "Map.insert" is never a Select; the parser
 // produces an Ident with a qualifier whenever the left side is a single
-// upper-case identifier.
+// upper-case identifier. In "Repo.Users.find" the Select's X is the Ident
+// "Repo.Users", which the checker may resolve to an effect or a class.
 type Select struct {
 	Loc
 	X        Expr
@@ -629,6 +722,8 @@ type Abort struct {
 func (*IntLit) exprNode()       {}
 func (*FloatLit) exprNode()     {}
 func (*StringLit) exprNode()    {}
+func (*CharLit) exprNode()      {}
+func (*InterpString) exprNode() {}
 func (*BoolLit) exprNode()      {}
 func (*UnitLit) exprNode()      {}
 func (*Ident) exprNode()        {}
@@ -638,7 +733,6 @@ func (*Block) exprNode()        {}
 func (*If) exprNode()           {}
 func (*Match) exprNode()        {}
 func (*RecordLit) exprNode()    {}
-func (*RecordUpdate) exprNode() {}
 func (*Select) exprNode()       {}
 func (*Tuple) exprNode()        {}
 func (*Array) exprNode()        {}
@@ -658,8 +752,8 @@ type Stmt interface {
 }
 
 // BindStmt is a binding: "x = e" (Pattern a *VarPat), "User admin = e"
-// (Type set, Pattern a *VarPat), or "(a, b) = e" / "{ id, name } = e"
-// (Pattern irrefutable). A step is a binding exactly when it has an "="
+// (Type set, Pattern a *VarPat or *WildcardPat), or "(a, b) = e" /
+// "User(id, name) = e" (Pattern irrefutable). A step is a binding exactly when it has an "="
 // at bracket depth 0. Binding a name already bound locally is an error
 // (check.CodeRebinding); "_ = e" discards.
 type BindStmt struct {
@@ -669,7 +763,7 @@ type BindStmt struct {
 	Value   Expr
 }
 
-// ExprStmt is an expression used as a step; its type must be Unit.
+// ExprStmt is an expression used as a step; its type must be "()".
 type ExprStmt struct {
 	Loc
 	X Expr
@@ -698,41 +792,94 @@ type VarPat struct {
 	Name string
 }
 
-// LitPat is a literal pattern: Lit is an *IntLit, *FloatLit, *StringLit,
-// *BoolLit or *UnitLit. Neg is set for a negative number ("-1").
+// LitPat is a literal pattern: Lit is an *IntLit (possibly Neg), *CharLit,
+// *StringLit, *BoolLit, *UnitLit, or a *FloatLit, which the checker rejects.
 type LitPat struct {
 	Loc
 	Lit Expr
-	Neg bool
 }
 
-// VariantPat is "C(p, ...)" or "C" (Args nil), possibly qualified.
+// Rest is "..." closing a pattern: the fields not mentioned are skipped
+// (Name nil). In an array pattern "...rest" binds the remaining elements
+// (Name set) and "..." skips them (Name nil).
+type Rest struct {
+	Loc
+	Name *Name
+}
+
+// VariantPat is "C" (Args nil, Rest nil) or "C(p, ...)", possibly
+// qualified. As in a Call, an argument that is a bare variable may be a
+// positional pattern or stand for "name = name"; the checker decides from
+// the variant's declaration. When an argument is named, the parser
+// guarantees that every unnamed one is a bare variable.
 type VariantPat struct {
 	Loc
 	Variant *QualName
-	Args    []Pattern
+	Args    []*FieldPat
+	Rest    *Rest
 }
 
-// TuplePat is "(p1, p2, ...)" with two or more elements.
-type TuplePat struct {
-	Loc
-	Elems []Pattern
-}
-
-// RecordPat is "{ f = p, g }". Record patterns are open: fields not named
-// are ignored.
-type RecordPat struct {
-	Loc
-	Fields []*FieldPat
-}
-
-// FieldPat is "name = p", or "name" alone (Punned), in which case the
-// parser sets Pattern to a *VarPat of the same name and span.
+// FieldPat is "name = p", or "p" (Name nil, only in a VariantPat).
 type FieldPat struct {
 	Loc
 	Name    *Name
 	Pattern Pattern
-	Punned  bool
+}
+
+// BareName returns the variable of an unnamed field pattern that is a bare
+// variable, the shorthand for a named field, and "" otherwise.
+func (f *FieldPat) BareName() string {
+	if v, ok := f.Pattern.(*VarPat); ok && f.Name == nil {
+		return v.Name
+	}
+	return ""
+}
+
+// TuplePat is "(p1, p2, ...)" with two or more elements, or with at least
+// one and a Rest, "(first, ...)".
+type TuplePat struct {
+	Loc
+	Elems []Pattern
+	Rest  *Rest
+}
+
+// RecordPat is "(f = p, ...)", an anonymous record pattern with at least one
+// field, all named. Without Rest every field must be mentioned (checked by
+// the checker).
+type RecordPat struct {
+	Loc
+	Fields []*FieldPat
+	Rest   *Rest
+}
+
+// ArrayPat is "[]", "[a, b]" or "[first, ...rest]" (Rest set, with a
+// Name) or "[first, ...]" (Rest set, Name nil, at least one element).
+type ArrayPat struct {
+	Loc
+	Elems []Pattern
+	Rest  *Rest
+}
+
+// AsPat is "p as name".
+type AsPat struct {
+	Loc
+	Pattern Pattern
+	Name    *Name
+}
+
+// OrPat is "p | q | ...", two or more alternatives; in match arms only.
+type OrPat struct {
+	Loc
+	Alts []Pattern
+}
+
+// TypePat is "Type name", a test of a Go value's dynamic type. It is only
+// ever the whole pattern of a PatternArm. Name is nil for "Type _", which
+// tests the type and binds nothing.
+type TypePat struct {
+	Loc
+	Type Type
+	Name *Name
 }
 
 // ParenPat is "(p)".
@@ -748,9 +895,13 @@ func (*VariantPat) patternNode()  {}
 func (*TuplePat) patternNode()    {}
 func (*RecordPat) patternNode()   {}
 func (*ParenPat) patternNode()    {}
+func (*ArrayPat) patternNode()    {}
+func (*AsPat) patternNode()       {}
+func (*OrPat) patternNode()       {}
+func (*TypePat) patternNode()     {}
 
 // ---------------------------------------------------------------------------
-// Error placeholders (added by the parser engineer; additive)
+// Error placeholders
 //
 // A Bad node stands for a required expression, type or pattern that failed
 // to parse. It appears only when Parse also returned at least one error

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 )
@@ -14,263 +15,247 @@ func catch(f func()) (r any) {
 	return nil
 }
 
-func TestPerformFindsInnermostFrameAndRunsClauseOutside(t *testing.T) {
-	outer := NewFrame(nil).On("E", func(*Ctx) any { return "outer" })
-	var seen *Ctx
-	inner := NewFrame(outer).On("E", func(c *Ctx) any { seen = c; return "inner" })
-	other := NewFrame(inner).On("F", func(*Ctx) any { return "f" })
-	if got := Perform0(other, "E", 0); got != "inner" {
-		t.Fatalf("got %v", got)
+type hAsk struct{ O_ask func() int64 }
+
+type hFail[E any] struct{ O_raise func(E) any }
+
+func TestCtxPushGet(t *testing.T) {
+	inner, outer := &hAsk{func() int64 { return 1 }}, &hAsk{func() int64 { return 2 }}
+	c := Push(Push(Push(nil, "Ask", outer), "Other", 7), "Ask", inner)
+	if Get[*hAsk](c, "Ask") != inner || Get[int](c, "Other") != 7 {
+		t.Fatal("lookup")
 	}
-	if seen != outer {
-		t.Fatalf("clause ran in %p, want the frame's outer context %p", seen, outer)
+	// Labels of one effect with different type arguments, in either
+	// order: the handler's Go type tells them apart.
+	fi, fs := &hFail[int64]{}, &hFail[string]{}
+	for _, c := range []*Ctx{Push(Push(nil, "Fail", fi), "Fail", fs), Push(Push(nil, "Fail", fs), "Fail", fi)} {
+		if Get[*hFail[int64]](c, "Fail") != fi || Get[*hFail[string]](c, "Fail") != fs {
+			t.Fatal("labels with different arguments")
+		}
 	}
-	if got := Perform0(outer, "E", 0); got != "outer" {
-		t.Fatalf("got %v", got)
+	// Among identical labels the innermost wins.
+	fi2 := &hFail[int64]{}
+	if Get[*hFail[int64]](Push(Push(nil, "Fail", fi), "Fail", fi2), "Fail") != fi2 {
+		t.Fatal("innermost")
 	}
-	multi := NewFrame(nil).On("A", func(*Ctx, any) any { return 1 }).On("B", func(_ *Ctx, x, y any) any { return x.(int) + y.(int) })
-	if got := Perform2(multi, "B", 0, 2, 3); got != 5 {
-		t.Fatalf("second effect of a frame: got %v", got)
-	}
-	r := catch(func() { Perform0(other, "Missing", 0) })
+	r := catch(func() { Get[*hAsk](c, "Missing") })
 	if e, ok := r.(*Error); !ok || !strings.Contains(e.Msg, "unhandled effect Missing") {
-		t.Fatalf("unhandled effect: %v", r)
+		t.Fatalf("unhandled: %v", r)
+	}
+	r = catch(func() { Get[*hFail[float64]](Push(nil, "Fail", fi), "Fail") })
+	if e, ok := r.(*Error); !ok || !strings.Contains(e.Msg, "hFail[float64]") {
+		t.Fatalf("unhandled label: %v", r)
 	}
 }
 
-func TestHandleReturnClause(t *testing.T) {
-	f := NewFrame(nil).On("E", func(*Ctx) any { return 20 })
-	got := f.Handle(func(c *Ctx) any { return Perform0(c, "E", 0).(int) + 1 },
-		func(_ *Ctx, x any) any { return x.(int) * 2 })
-	if got != 42 {
-		t.Fatalf("got %v", got)
-	}
-}
-
-func TestAbortTargetsItsOwnFrame(t *testing.T) {
-	// Nested handlers of the same effect: the inner clause re-raises to the
-	// outer one, which aborts; the inner Handle must not catch it.
-	var outer *Ctx
-	outer = NewFrame(nil).On("E", func(_ *Ctx, v any) any { return Abort(outer, "outer:"+v.(string)) })
-	got := outer.Handle(func(c *Ctx) any {
-		inner := NewFrame(c)
-		inner.On("E", func(c *Ctx, v any) any { return Perform1(c, "E", 0, v.(string)+"!") })
-		r := inner.Handle(func(c *Ctx) any { return Perform1(c, "E", 0, "x") }, nil)
-		return "inner returned " + r.(string)
-	}, func(_ *Ctx, x any) any { return "return clause skipped by abort: " + x.(string) })
-	if got != "outer:x!" {
-		t.Fatalf("got %v", got)
-	}
-
-	// Recursive handlers: frames of the same handle expression at
-	// different depths are distinct.
-	var depth func(c *Ctx, n int) any
-	depth = func(c *Ctx, n int) any {
-		var f *Ctx
-		f = NewFrame(c).On("E", func(c *Ctx, v any) any {
+func TestAbortTargetsItsFrame(t *testing.T) {
+	// Recursive handlers: frames of one match at different depths are
+	// distinct; the one at depth 2 aborts.
+	var depth func(n int, raise func(int) int) int
+	depth = func(n int, raise func(int) int) int {
+		f := &Frame[int]{}
+		here := func(e int) int {
 			if n == 2 {
-				return Abort(f, v.(int)+100)
+				return Abort[int](f, e+100)
 			}
-			return Perform1(c, "E", 0, v.(int)+1)
-		})
-		return f.Handle(func(c *Ctx) any {
+			return raise(e + 1)
+		}
+		v, ok := Handle(f, func() int {
 			if n == 0 {
-				return Perform1(c, "E", 0, 0)
+				return here(0)
 			}
-			return depth(c, n-1).(int) + 1
-		}, nil)
+			return depth(n-1, here) + 1
+		})
+		if !ok {
+			return f.Value
+		}
+		return v
 	}
-	if got := depth(nil, 4); got != 104 {
-		t.Fatalf("recursive handlers: got %v", got)
+	if got := depth(4, func(int) int { panic("escaped") }); got != 104 {
+		t.Fatalf("got %d", got)
 	}
 }
 
 func TestForeignPanicsPassThrough(t *testing.T) {
 	sentinel := errors.New("foreign")
-	f := NewFrame(nil).On("E", func(*Ctx) any { return nil })
+	f, g := &Frame[int]{}, &Frame[string]{}
 	r := catch(func() {
-		f.Handle(func(c *Ctx) any {
-			g := NewFrame(c).On("E", func(*Ctx) any { return nil })
-			return g.Handle(func(*Ctx) any { panic(sentinel) }, nil)
-		}, nil)
+		Handle(f, func() int { Handle(g, func() int { panic(sentinel) }); return 0 })
 	})
 	if r != sentinel {
-		t.Fatalf("got %#v, want the original panic value", r)
+		t.Fatalf("got %#v", r)
 	}
-	r = catch(func() {
-		f.Handle(func(*Ctx) any { return []int{}[0] }, nil)
-	})
+	r = catch(func() { Handle(f, func() int { return []int{}[0] }) })
 	if _, ok := r.(interface{ RuntimeError() }); !ok {
 		t.Fatalf("runtime error changed: %#v", r)
 	}
-}
-
-func TestAbortOutsideItsHandler(t *testing.T) {
-	var escaped func(*Ctx, any) any
-	f := NewFrame(nil)
-	f.On("E", func(_ *Ctx, v any) any { return Abort(f, v) })
-	escaped = f.clauses[0].(func(*Ctx, any) any)
-	f.Handle(func(*Ctx) any { return nil }, nil)
-	r := catch(func() { escaped(nil, 1) })
-	if e, ok := r.(error); !ok || !strings.Contains(e.Error(), "abort") || !kelpFailure(r) {
+	// A crash while an abort unwinds is not swallowed.
+	r = catch(func() {
+		Handle(f, func() int {
+			defer func() { panic(sentinel) }()
+			return Abort[int](f, 1)
+		})
+	})
+	if r != sentinel {
 		t.Fatalf("got %#v", r)
 	}
-	// The frame's aborting flag is set, yet a later normal return through
-	// an unrelated Handle is unaffected.
-	if got := f.Handle(func(*Ctx) any { return 7 }, nil); got != 7 {
-		t.Fatalf("got %v", got)
+	// An abort that escaped its match reports itself.
+	h := &Frame[int]{}
+	Handle(h, func() int { return 0 })
+	r = catch(func() { Abort[int](h, 1) })
+	if text, foreign := crash(r); foreign || !strings.Contains(text, "abort") {
+		t.Fatalf("escaped abort: %#v", r)
 	}
 }
 
 func TestRunState(t *testing.T) {
-	action := func(c *Ctx) any {
-		n := Perform0(c, "Std.Prelude.State", 0).(int32)
-		Perform1(c, "Std.Prelude.State", 1, n+5)
-		return "done"
+	r := N_Std_Prelude_runState(nil, int64(10), func(c *Ctx) string {
+		h := Get[*H_State[int64]](c, "Std.Prelude.State")
+		h.O_update(func(n int64) int64 { return n + 5 })
+		return h.O_modify(func(n int64) struct {
+			F0 any
+			F1 int64
+		} {
+			return struct {
+				F0 any
+				F1 int64
+			}{Show(n), n * 2}
+		}).(string)
+	})
+	if r.F0 != "15" || r.F1 != 30 {
+		t.Fatalf("got %+v", r)
 	}
-	got := N_Std_Prelude_runState(nil, int32(10), action).(Tuple)
-	if got[0] != "done" || got[1] != int32(15) {
-		t.Fatalf("got %v", got)
+	// A change that crashes leaves the value.
+	r2 := N_Std_Prelude_runState(nil, int64(1), func(c *Ctx) bool {
+		h := Get[*H_State[int64]](c, "Std.Prelude.State")
+		return catch(func() { h.O_update(func(n int64) int64 { return n / zero(n) }) }) != nil
+	})
+	if !r2.F0 || r2.F1 != 1 {
+		t.Fatalf("got %+v", r2)
 	}
 }
 
-func TestRecords(t *testing.T) {
-	labels := []string{"age", "name"}
-	r := &Record{Labels: labels, Values: []any{int32(41), "Ann"}}
-	if r.Get("name") != "Ann" {
-		t.Fatal("Get")
+func zero(n int64) int64 { return n - n }
+
+// TestUnbox: a value in any form of a type is accepted in any other.
+func TestUnbox(t *testing.T) {
+	type pairAny = struct{ F0, F1 any }
+	type pair = struct {
+		F0 int64
+		F1 string
 	}
-	c := r.Copy()
-	c.Set("age", int32(42))
-	if r.Values[0] != int32(41) || c.Get("age") != int32(42) {
-		t.Fatal("Copy must not share values")
+	if got := Unbox[pair](pairAny{int64(1), "a"}); got != (pair{1, "a"}) {
+		t.Errorf("tuple: %v", got)
 	}
-	if e, ok := catch(func() { r.Get("x") }).(*Error); !ok || !strings.Contains(e.Msg, `"x"`) {
-		t.Fatal("missing field")
+	if got := Unbox[pairAny](pair{1, "a"}); got != (pairAny{int64(1), "a"}) {
+		t.Errorf("tuple back: %v", got)
 	}
+	if got := Unbox[[]pair]([]any{pairAny{int64(1), "a"}, pair{2, "b"}}); len(got) != 2 || got[1] != (pair{2, "b"}) || got[0] != (pair{1, "a"}) {
+		t.Errorf("array: %v", got)
+	}
+	if got := Unbox[*vCell[int64]](&vCell[any]{int64(1), &vCell[any]{int64(2), nil}}); got.Head != 1 || got.Rest.Head != 2 || got.Rest.Rest != nil {
+		t.Errorf("list: %v", got)
+	}
+	if got := Unbox[func(*Ctx, any) any](func(n int64) string { return Show(n) }); got(nil, int64(3)) != "3" {
+		t.Error("function gaining a context")
+	}
+	if got := Unbox[func(int64) string](func(c *Ctx, n any) any { return Show(n) }); got(3) != "3" {
+		t.Error("function losing a context")
+	}
+	if got := Unbox[error](nil); got != nil {
+		t.Error("nil error")
+	}
+	if !Equal(pair{1, "a"}, pairAny{int64(1), "a"}) || !Equal([]any{int64(1)}, []int64{1}) || Equal([]any{int64(1)}, []int64{2}) {
+		t.Error("Equal must not depend on the form")
+	}
+	if text, _ := crash(catch(func() { Unbox[int64]("x") })); !strings.Contains(text, "internal error") {
+		t.Errorf("mismatch: %s", text)
+	}
+}
+
+type vCell[A any] struct {
+	Head A
+	Rest *vCell[A]
 }
 
 func TestLazy(t *testing.T) {
-	var l Lazy
+	var l Lazy[int]
 	n := 0
-	init := func(c *Ctx) any {
-		if c != nil {
-			t.Error("constants are computed with the root context")
-		}
-		n++
-		return n
-	}
+	init := func() int { n++; return n }
 	if l.Get(init) != 1 || l.Get(init) != 1 || n != 1 {
 		t.Fatalf("computed %d times", n)
 	}
 }
 
-func TestCall(t *testing.T) {
-	f5 := func(_ *Ctx, a, b, c, d, e any) any { return a.(int) + b.(int) + c.(int) + d.(int) + e.(int) }
-	if Call(nil, f5, 1, 2, 3, 4, 5) != 15 {
-		t.Fatal("reflective call")
-	}
-	if Call(nil, func(_ *Ctx, a any) any { return a }, nil) != nil {
-		t.Fatal("nil argument")
-	}
+type vOpt struct {
+	Tag    uint8
+	Some_0 int32
 }
 
-func TestNatives(t *testing.T) {
-	cases := []struct {
-		got, want any
-	}{
-		{N_Std_Prelude_intAdd(nil, int32(2147483647), int32(1)), int32(-2147483648)},
-		{N_Std_Prelude_intDiv(nil, int32(-7), int32(2)), int32(-3)},
-		{N_Std_Prelude_intMod(nil, int32(-7), int32(3)), int32(-1)},
-		{N_Std_Prelude_intCmp(nil, int32(1), int32(2)), int32(-1)},
-		{N_Std_Prelude_intShow(nil, int32(-5)), "-5"},
-		{N_Std_Prelude_intFromInt64(nil, int64(1<<32+3)), int32(3)},
-		{N_Std_Prelude_int64Cmp(nil, int64(3), int64(3)), int32(0)},
-		{N_Std_Prelude_floatShow(nil, 1.0), "1.0"},
-		{N_Std_Prelude_floatShow(nil, 0.1), "0.1"},
-		{N_Std_Prelude_floatShow(nil, 1e21), "1e+21"},
-		{N_Std_Prelude_floatMod(nil, 7.5, 2.0), 1.5},
-		{N_Std_Prelude_stringCmp(nil, "b", "a"), int32(1)},
-		{N_Std_Prelude_stringQuote(nil, "a\"b\\\n\t\x01é\xff"), `"a\"b\\\n\t\u{1}é\u{ff}"`},
-		{N_Std_Prelude_arrayLength(nil, []any{1, 2}), int32(2)},
-		{N_Std_Prelude_arrayGet(nil, []any{"x", "y"}, int32(1)), "y"},
-		{Show(N_Std_Prelude_arrayAppend(nil, []any{int32(1)}, []any{int32(2)})), "[1, 2]"},
-		{Show(N_Std_Prelude_arrayMap(nil, []any{int32(1), int32(2)}, func(_ *Ctx, x any) any { return x.(int32) * 10 })), "[10, 20]"},
-		{N_Std_Prelude_arrayFold(nil, []any{int32(1), int32(2), int32(3)}, int32(0), func(_ *Ctx, a, x any) any { return a.(int32) + x.(int32) }), int32(6)},
-		{Show(N_Std_Prelude_arrayFlatMap(nil, []any{int32(1), int32(2)}, func(_ *Ctx, x any) any { return []any{x, x} })), "[1, 1, 2, 2]"},
-		{Show(N_Std_Prelude_arrayFlatMap(nil, []any{}, func(_ *Ctx, x any) any { return []any{x} })), "[]"},
-		{N_Std_Go_errorMessage(nil, errors.New("boom")), "boom"},
-		{N_Std_Go_bytesToString(nil, []byte("hi")), "hi"},
-		{string(N_Std_Go_stringToBytes(nil, "hi").([]byte)), "hi"},
-		{Show(N_Std_Go_sliceToArray(nil, []string{"a", "b"})), `["a", "b"]`},
-		{Show(N_Std_Go_sliceToArray(nil, []int{7})), `[7]`},
-		{N_Std_Go_sliceToArray(nil, []int{7}).([]any)[0], 7},
-		{N_Std_Go_intToInt64(nil, 7), int64(7)},
-		{N_Std_Go_int64ToInt(nil, int64(7)), 7},
-		{N_Std_Go_intsToArray(nil, []int{1, 2}).([]any)[1], int64(2)},
-		{N_Std_Go_arrayToInts(nil, []any{int64(3)}).([]int)[0], 3},
-		{Show(N_Std_Go_sliceToArray(nil, []float64{0.5})), `[0.5]`},
-		{strings.Join(N_Std_Go_stringsToSlice(nil, []any{"a", "b"}).([]string), ","), "a,b"},
+func (v vOpt) KelpVariant() (string, []string, []any) {
+	if v.Tag == 0 {
+		return "Some", nil, []any{v.Some_0}
 	}
-	for i, c := range cases {
-		if c.got != c.want {
-			t.Errorf("case %d: got %#v, want %#v", i, c.got, c.want)
-		}
-	}
-	if _, ok := catch(func() { N_Std_Prelude_intDiv(nil, int32(1), int32(0)) }).(interface{ RuntimeError() }); !ok {
-		t.Error("integer division by zero must panic as in Go")
-	}
+	return "None", nil, nil
 }
 
-type vSome struct{ F0 any }
+type vList struct {
+	Cons_0 int32
+	Cons_1 *vList
+}
 
-func (v *vSome) KelpVariant() (string, []any) { return "Some", []any{v.F0} }
+func (v *vList) KelpVariant() (string, []string, []any) {
+	if v == nil {
+		return "Nil", nil, nil
+	}
+	return "Cons", []string{"head", "tail"}, []any{v.Cons_0, v.Cons_1}
+}
 
-type vNone struct{}
+type vColor uint8
 
-func (vNone) KelpVariant() (string, []any) { return "None", nil }
-
-type vOther struct{ F0 any }
-
-func (v *vOther) KelpVariant() (string, []any) { return "Some", []any{v.F0} }
+func (v vColor) KelpVariant() (string, []string, []any) { return []string{"Red", "Green"}[v], nil, nil }
 
 func TestEqualAndShow(t *testing.T) {
-	rec := func(a int32, n string) *Record {
-		return &Record{Labels: []string{"age", "name"}, Values: []any{a, n}}
+	type rec = struct {
+		F_age  int32
+		F_name string
 	}
-	eq := []struct{ a, b any }{
-		{int32(1), int32(1)}, {"a", "a"}, {struct{}{}, struct{}{}}, {true, true},
-		{[]any{int32(1), Tuple{"x", 1.5}}, []any{int32(1), Tuple{"x", 1.5}}},
-		{&vSome{&vSome{vNone{}}}, &vSome{&vSome{vNone{}}}},
-		{rec(3, "Ann"), rec(3, "Ann")},
-		{errors.ErrUnsupported, errors.ErrUnsupported},
-		{[]string{"go"}, []string{"go"}},
+	type tup = struct {
+		F0 int32
+		F1 string
+	}
+	eq := [][2]any{
+		{int32(1), int32(1)}, {"a", "a"}, {struct{}{}, struct{}{}},
+		{[]int32{1, 2}, []int32{1, 2}}, {tup{1, "x"}, tup{1, "x"}},
+		{rec{3, "Ann"}, rec{3, "Ann"}}, {vOpt{0, 1}, vOpt{0, 1}}, {vOpt{1, 9}, vOpt{1, 0}},
+		{&vList{1, &vList{2, nil}}, &vList{1, &vList{2, nil}}}, {vColor(1), vColor(1)},
+		{[]vOpt{{0, 1}}, []vOpt{{0, 1}}}, {errors.ErrUnsupported, errors.ErrUnsupported},
 	}
 	for i, c := range eq {
-		if !Equal(c.a, c.b) {
-			t.Errorf("equal case %d: %s != %s", i, Show(c.a), Show(c.b))
+		if !Equal(c[0], c[1]) {
+			t.Errorf("equal case %d: %s != %s", i, Show(c[0]), Show(c[1]))
 		}
 	}
-	ne := []struct{ a, b any }{
-		{int32(1), int32(2)}, {int32(1), int64(1)}, {[]any{1}, []any{1, 2}},
-		{&vSome{int32(1)}, &vSome{int32(2)}}, {&vSome{int32(1)}, vNone{}},
-		{&vSome{int32(1)}, &vOther{int32(1)}}, {rec(3, "Ann"), rec(3, "Bob")},
-		{func() {}, func() {}},
+	ne := [][2]any{
+		{int32(1), int32(2)}, {int32(1), "1"}, {[]int32{1}, []int32{1, 2}},
+		{vOpt{0, 1}, vOpt{0, 2}}, {vOpt{0, 1}, vOpt{1, 0}}, {rec{3, "Ann"}, rec{3, "Bob"}},
+		{&vList{1, nil}, (*vList)(nil)}, {func() {}, func() {}},
 	}
 	for i, c := range ne {
-		if Equal(c.a, c.b) {
-			t.Errorf("unequal case %d: %s == %s", i, Show(c.a), Show(c.b))
+		if Equal(c[0], c[1]) {
+			t.Errorf("unequal case %d: %s == %s", i, Show(c[0]), Show(c[1]))
 		}
 	}
+	type rec2 = struct{ F_user__id int32 }
 	shows := []struct {
 		v    any
 		want string
 	}{
 		{int32(-3), "-3"}, {int64(5), "5"}, {2.0, "2.0"}, {"a\"b", `"a\"b"`}, {false, "False"},
-		{struct{}{}, "()"}, {[]any{}, "[]"}, {Tuple{int32(1), "x"}, `(1, "x")`},
-		{&vSome{vNone{}}, "Some(None)"}, {rec(3, "Ann"), `{ age = 3, name = "Ann" }`},
-		{&Record{}, "{}"}, {func(*Ctx) any { return nil }, "<function>"}, {nil, "<nil>"},
-		{errors.New("e"), "e"},
+		{struct{}{}, "()"}, {[]int32{}, "[]"}, {tup{1, "x"}, `(1, "x")`},
+		{vOpt{0, 4}, "Some(4)"}, {&vList{1, nil}, "Cons(head = 1, tail = Nil)"}, {vColor(0), "Red"},
+		{rec{3, "Ann"}, `(age = 3, name = "Ann")`}, {rec2{7}, "(user_id = 7)"},
+		{func() {}, "<function>"}, {errors.New("e"), "e"},
 	}
 	for _, c := range shows {
 		if got := Show(c.v); got != c.want {
@@ -279,35 +264,89 @@ func TestEqualAndShow(t *testing.T) {
 	}
 }
 
-func TestNilCheck(t *testing.T) {
-	var p *int
-	for _, v := range []any{nil, p, map[string]int(nil), []int(nil), (func())(nil)} {
-		if r := catch(func() { NilCheck(v, "pkg.F") }); r == nil || !strings.Contains(r.(error).Error(), "pkg.F") {
-			t.Errorf("NilCheck(%#v) did not stop: %v", v, r)
+func TestNatives(t *testing.T) {
+	cases := []struct{ got, want any }{
+		{N_Std_Prelude__intAdd(math.MaxInt64, 1), int64(math.MinInt64)},
+		{N_Std_Prelude__intDiv(math.MinInt64, -1), int64(math.MinInt64)},
+		{N_Std_Prelude__int32Add(2147483647, 1), int32(-2147483648)},
+		{N_Std_Prelude__intDiv(-7, 2), int64(-3)},
+		{N_Std_Prelude__intMod(-7, 3), int64(-1)},
+		{N_Std_Prelude__intCmp(1, 2), int64(-1)},
+		{N_Std_Prelude__int32FromInt(-1 << 31), int32(-1 << 31)},
+		{N_Std_Prelude__floatCmp(math.NaN(), math.NaN()), int64(0)},
+		{N_Std_Prelude__floatCmp(math.NaN(), math.Inf(1)), int64(1)},
+		{N_Std_Prelude__floatCmp(1, math.NaN()), int64(-1)},
+		{N_Std_Prelude__floatCmp(math.Copysign(0, -1), 0), int64(0)},
+		{N_Std_Prelude__floatCmp(-1, 2), int64(-1)},
+		{N_Std_Prelude__floatEq(math.NaN(), math.NaN()), false},
+		{N_Std_Prelude__floatShow(math.Inf(1)), "Infinity"},
+		{N_Std_Prelude__floatShow(math.Inf(-1)), "-Infinity"},
+		{N_Std_Prelude__floatShow(math.NaN()), "NaN"},
+		{N_Std_Prelude__floatShow(1.0), "1.0"},
+		{N_Std_Prelude__floatShow(1e21), "1e+21"},
+		{N_Std_Prelude__stringQuote("a\"b\\\n\t\x01é\xff"), `"a\"b\\\n\t\u{1}é\u{ff}"`},
+		{N_Std_Prelude_arrayLength([]int32{1, 2}), int64(2)},
+		{N_Std_Prelude_arrayGet([]string{"x", "y"}, 1), "y"},
+		{Show(N_Std_Prelude_arrayAppend([]int32{1}, []int32{2})), "[1, 2]"},
+		{Show(N_Std_Prelude_arrayMap(nil, []int32{1, 2}, func(_ *Ctx, x int32) int32 { return x * 10 })), "[10, 20]"},
+		{N_Std_Prelude_arrayFold(nil, []int32{1, 2, 3}, int32(0), func(_ *Ctx, a, x int32) int32 { return a + x }), int32(6)},
+		{Show(N_Std_Prelude_arrayFlatMap(nil, []int32{}, func(_ *Ctx, x int32) []int32 { return []int32{x} })), "[]"},
+		{N_Std_Go_errorMessage(errors.New("boom")), "boom"},
+		{N_Std_Go_bytesToString([]byte("hi")), "hi"},
+		{N_Std_Go_intToInt64(7), int64(7)},
+		{N_Std_Go_int64ToInt(7), 7},
+		{N_Std_Go_intsToArray([]int{1, 2})[1], int64(2)},
+		{N_Std_Go_arrayToInts([]int64{3})[0], 3},
+	}
+	for i, c := range cases {
+		if c.got != c.want {
+			t.Errorf("case %d: got %#v, want %#v", i, c.got, c.want)
 		}
 	}
-	x := 1
-	if NilCheck(&x, "pkg.F") != &x {
-		t.Error("non-nil value changed")
+	// sliceToArray copies, so later changes to the slice are not seen.
+	s := []string{"a"}
+	a := N_Std_Go_sliceToArray(s)
+	s[0] = "z"
+	if a[0] != "a" {
+		t.Error("sliceToArray shares the slice")
+	}
+	if e, ok := catch(func() { N_Std_Prelude__int32FromInt(1<<32 + 3) }).(*RangeError); !ok || e.Error() != "the value 4294967299 does not fit in Int32" {
+		t.Errorf("_int32FromInt out of range: %v", e)
+	}
+	at := Sp("Main.kelp", 0, 4, 7, 0, 4, 17)
+	r := catch(func() { Literal(at, func() int32 { return N_Std_Prelude__int32FromInt(5000000000) }) })
+	if e, ok := r.(*Error); !ok || e.Msg != "the literal 5000000000 does not fit in Int32" || e.At != at {
+		t.Errorf("literal out of range: %v", r)
+	}
+	if Literal(at, func() int64 { return 5000000000 }) != 5000000000 {
+		t.Error("Literal changed a value that fits")
+	}
+	if _, ok := catch(func() { N_Std_Prelude__intDiv(1, 0) }).(interface{ RuntimeError() }); !ok {
+		t.Error("integer division by zero must panic as in Go")
+	}
+}
+
+func TestNilResult(t *testing.T) {
+	r := catch(func() { NilResult("pkg.F") })
+	if text, foreign := crash(r); foreign || !strings.Contains(text, "pkg.F produced a nil value") {
+		t.Errorf("NilResult: %v", r)
 	}
 }
 
 func TestRunTests(t *testing.T) {
 	sp := func(line int) Span { return Sp("Main.kelp", line*10, line, 3, line*10+5, line, 8) }
 	tests := []Test{
-		{Module: "Main", Name: "ok", Pure: true, Span: sp(1), Fn: func(c *Ctx) any {
-			Perform2(c, TestEffect, 0, true, sp(2))
-			Perform3(c, TestEffect, 1, []any{int32(1)}, []any{int32(1)}, sp(3))
-			return Unit
+		{Module: "Main", Name: "ok", Pure: true, Span: sp(1), Fn: func(h *H_Test) struct{} {
+			h.O_assert(true, sp(2))
+			return h.O_assertEqual([]int32{1}, []int32{1}, sp(3))
 		}},
-		{Module: "Main", Name: "bad", Span: sp(4), Fn: func(c *Ctx) any {
-			Perform3(c, TestEffect, 1, Tuple{int32(1), "a"}, Tuple{int32(2), "a"}, sp(5))
-			return Unit
+		{Module: "Main", Name: "bad", Span: sp(4), Fn: func(h *H_Test) struct{} {
+			return h.O_assertEqual(vOpt{0, 1}, vOpt{0, 2}, sp(5))
 		}},
-		{Module: "Main", Name: "assert", Pure: true, Span: sp(6), Fn: func(c *Ctx) any {
-			return Perform2(c, TestEffect, 0, false, sp(7))
+		{Module: "Main", Name: "assert", Pure: true, Span: sp(6), Fn: func(h *H_Test) struct{} {
+			return h.O_assert(false, sp(7))
 		}},
-		{Module: "Other", Name: "crash", Span: sp(8), Fn: func(c *Ctx) any { panic("boom <&>") }},
+		{Module: "Other", Name: "crash", Span: sp(8), Fn: func(*H_Test) struct{} { panic("boom <&>") }},
 	}
 	var out bytes.Buffer
 	if runTests(&out, [][]Test{tests[:2], tests[2:]}) {
@@ -327,13 +366,13 @@ func TestRunTests(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if r[1].Status != "fail" || r[1].Span.Start.Line != 5 || r[1].Message != "assertEqual failed\n  expected: (1, \"a\")\n  actual:   (2, \"a\")" {
+	if r[1].Status != "fail" || r[1].Span.Start.Line != 5 || r[1].Message != "assertEqual failed\n  expected: Some(1)\n  actual:   Some(2)" {
 		t.Errorf("assertEqual result: %+v", r[1])
 	}
 	if r[2].Status != "fail" || r[2].Span.Start.Line != 7 || r[2].Message != "assertion failed" {
 		t.Errorf("assert result: %+v", r[2])
 	}
-	if r[3].Status != "fail" || r[3].Span.Start.Line != 8 || !strings.HasPrefix(r[3].Message, "panic: boom <&>") || !strings.Contains(lines[3], "<&>") {
+	if r[3].Status != "fail" || r[3].Span.Start.Line != 8 || !strings.HasPrefix(r[3].Message, "panic: boom <&>") {
 		t.Errorf("crash result: %+v", r[3])
 	}
 }

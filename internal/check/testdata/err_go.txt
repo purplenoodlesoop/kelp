@@ -1,20 +1,18 @@
 Go interop errors: unknown members and selectors, unsupported members,
-callbacks with effects other than Go, assignability, any parameters.
+callbacks with effects other than Go, assignability, any parameters, and
+what is not built yet.
 -- Main.kelp --
 import Std.Go
 import go "fmt" as Fmt
 import go "net/http" as Http
 import go "os" as Os
 
-type Point {
-  Int x,
-  Int y
-}
+type Point(Int x, Int y)
 
-export { Go } main() -> Unit {
+main[Go]() {
   Fmt.Printline("hello")
   Http.Chan()
-  Fmt.Println({ x = 1, y = 2 })
+  Fmt.Println(Point(x = 1, y = 2))
   Http.HandleFunc("/", (w, req) -> {
     _ = w.Write(Go.stringToBytes(req.Method))
     ()
@@ -31,7 +29,34 @@ export { Go } main() -> Unit {
   ()
 }
 
-{ Go } bad(Http.ResponseWriter w, Go.Ptr<Http.Request> req) -> Unit {
+bad[Go](Http.ResponseWriter w, Go.Ptr<Http.Request> req) {
   _ = req.Methd
   ()
+}
+
+named[Go]() {
+  Fmt.Println(line = "x")
+}
+
+struct() {
+  _ = Http.Request(Method = "GET")
+  ()
+}
+
+fails[Fail<Go.Error>](Http.ResponseWriter w, Go.Ptr<Http.Request> req) {
+  ()
+}
+
+// The argument turns out to be a record only after the call.
+later[Go]() {
+  f = (x) -> {
+    Fmt.Println(x)
+    x
+  }
+  _ = f((a = 1, b = 2))
+  ()
+}
+
+passes[Go]() {
+  Http.HandleFunc("/", fails)
 }

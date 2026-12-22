@@ -120,132 +120,144 @@ modules is copied into core (`Global.Arity`, `Global.Dicts`,
 
 These rules are shared by the parser (which must implement them), the
 formatter (which must print what they read back) and the checker (which
-relies on the classification they produce).
+relies on the classification they produce). The nodes are documented in
+`internal/syntax/ast.go`; `doc/decisions-syntax.md` lists what the parser
+leaves to the checker.
 
-### Braces
+### Brackets
 
-A `{` means one of six things. The parser decides with bounded lookahead
-and never backtracks over more than one bracketed group:
-
-| Where | Rule | Node |
+| Bracket | Holds | Node |
 |---|---|---|
-| top level, before a declaration | `{ ... }` followed by `class`, `instance`, or a lower-case name and `(` | `Requirements` of the following `ClassDecl`, `InstanceDecl` or `FuncDecl` (after `export` too) |
-| top level, otherwise | a record type starting a constant: `{ Int x } origin = ...` | `ConstDecl` with a `RecordType` |
-| type position | the matching `}` is followed by `(` | `FuncType.Reqs` |
-| type position, otherwise | members are `Type name` (or empty, or `\| r`) | `RecordType` |
-| type position, otherwise | members are bare names (`Users`, `Fail<String>`, `e`) | `Requirements` used as an effect row type |
-| expression position | see below | `RecordLit`, `RecordUpdate` or `Block` |
+| `{ }` in expression position | always a block | `Block` |
+| `{ }` after `match e`, `effect`, `class`, `instance` | arms or members, separated by commas | `Match.Arms`, `Ops`, `Methods` |
+| `[ ]` in an expression or a pattern | an array | `Array`, `ArrayPat` |
+| `[ ]` after a declared name, after `fn`, or as `type App = [...]` | requirements, never empty | `Requirements` |
+| `( )` after a declared name or `fn` | parameters | `Param`, `FuncType.Params` |
+| `( )` elsewhere | a product, grouping, or a lambda's parameters | below |
 
-In expression position:
+`(...)` without a name in front is, by its contents: `()` the unit value,
+type or pattern; one unnamed item, grouping (`Paren`, `ParenType`,
+`ParenPat`); several unnamed items, a tuple; any named item, an anonymous
+record (`RecordLit`, `RecordType`, `RecordPat`), whose items must then all be
+named. In an expression, a group followed by `->` is a lambda, except where
+that `->` ends the guard of a match arm.
 
-1. `{}` is the empty record.
-2. `{ ...` is a record update.
-3. `{ name ,` is a record (a punned first field).
-4. `{ name = expr` followed by `,` or by `}` (newlines allowed before the
-   `}`) is a record; followed by a newline and another step it is a block
-   whose first step is a binding.
-5. Anything else is a block; `{ x }` is the block whose value is `x`.
+`C(...)` after an upper-case name is a `Call` in an expression and a
+`VariantPat` in a pattern. The parser does not know whether `C` has named
+fields, so an unnamed bare name in it stays neutral (`Arg.BareName`,
+`FieldPat.BareName`).
 
-Function, class-method, instance-method and `if`/`else` bodies are always
-blocks; a match arm's or lambda's body is an expression and follows the
-rule above. Member lists (records, type bodies, effect, class and instance
-bodies, match arms, requirements, arguments) are comma-separated with no
-trailing comma; the parser skips newlines between members. `else` must be
-on the line of the `}` that precedes it.
+A comma-separated list accepts a trailing comma, which the formatter removes.
 
 ### Declarations
 
-- At the top level, after optional `export` and optional requirements: a
-  lower-case name followed by `(` starts a `FuncDecl`; `type`, `effect`,
-  `class`, `instance` start their declarations; anything else is a
-  `ConstDecl` `Type name [= expr]`.
+- A top-level line that begins with no keyword is a function when, after an
+  optional type, a lower-case name is followed by `[` or `(`; otherwise it is
+  a `ConstDecl` `Type name [= expr]`.
+- A missing result type is a nil `Result` and means `()`, in `FuncDecl` and in
+  `FuncType`. A written `()` there is an error.
 - A function or constant without a body is a native. The parser accepts it
   anywhere; the checker rejects it outside the standard library
   (`check.CodeMissingDefinition`).
-- A `type` body is classified by its members: a member is a variant exactly
-  when it is an upper-case identifier directly followed by `(`, `,` or `}`;
-  otherwise it is a field `Type name`. All members must agree
-  (`syntax.CodeMixedTypeBody`). An empty body is an empty record.
-- Variant field names (`Circle(Float radius)`) are documentary: they are
-  kept in `types.CtorInfo.FieldNames` and printed by tools; construction and
-  patterns stay positional.
-- A record type declaration is structural: `type User { String id, String
-  name }` is an alias for the record type (`types.AliasInfo{Record: true}`).
-  Instances cannot be declared for it (`check.CodeInstanceOnRecord`).
+- After `type T =`, a `[` begins a requirement alias; a `|`, or an upper-case
+  name followed by `(` or `|`, begins variants; anything else is an alias.
+  Without `=` the type has one variant with its own name.
+- Fields are all named or all unnamed, and a variant has at most one unnamed
+  field; the parser enforces both.
 - Parameter names are required where there is a body
-  (`syntax.CodeMissingParamName`); the result type is always required
-  (`syntax.CodeMissingResult`).
+  (`syntax.CodeMissingParamName`).
+- Names beginning with `_` are ordinary names to the parser
+  (`syntax.IsPrivateName`); visibility is the checker's.
 
 ### Steps and bindings
 
 - A step is a binding exactly when it contains `=` at bracket depth 0. The
-  left side is a variable, `Type name`, or an irrefutable tuple or record
-  pattern (`syntax.BindStmt`).
+  left side is `Type name` when it is longer than one token and ends in a
+  lower-case name or `_` that does not follow `as`; otherwise it is a pattern
+  (`syntax.BindStmt`).
 - Binding a name that is already bound locally (a parameter, an earlier
   binding, a pattern variable or lambda parameter of an enclosing scope) is
   an error (`check.CodeRebinding`), with the earlier binding as a related
   span. `_` may be bound any number of times. A local may share its name
   with a top-level or imported name; the local wins inside its scope.
-- A non-final step that is not a binding must have type `Unit`.
+- A non-final step that is not a binding must have type `()`.
 
 ### Match arms
 
-- An arm whose head is a lower-case, possibly qualified, name is an
-  operation arm (`OpArm`) and must have parentheses. An arm headed by an
-  upper-case name, a literal, `(` or `{` is a pattern arm. `else -> e` and
-  `else name -> e` are the catch-all, at most one, last
-  (`syntax.CodeElseArmNotLast`). A bare variable or `_` as a whole arm is
+- An arm that begins `Effect.op(` or `Module.Effect.op(` is an operation arm
+  (`OpArm`). A type followed by a lower-case name is a type test, a
+  `PatternArm` whose pattern is a `TypePat`. `else -> e` and `else name -> e`
+  are the catch-all, at most one, last (`syntax.CodeElseArmNotLast`).
+  Everything else is a pattern arm. A bare variable or `_` as a whole arm is
   `syntax.CodeBareArm`.
+- Only a pattern arm has a guard (`PatternArm.Guard`).
 
 ## Checking conventions
 
 ### Requirements
 
-The braces before a function, class or instance, and before a function
-type, hold requirements. The checker classifies each item:
+The brackets of a function, class or instance, of a function type and of a
+requirement alias hold requirements. The checker classifies each item:
 
 1. A lower-case unqualified name without arguments is an effect row
-   variable. At most one per brace list (`check.CodeBadRequirement`).
+   variable. At most one per list (`check.CodeBadRequirement`).
 2. Any other name is resolved in the type namespace, which types, effects
    and classes share (one module cannot declare a type and an effect with
    the same name). An effect gives an effect label; a class gives a class
-   constraint; anything else is `check.CodeNotEffectOrClass`.
+   constraint; a requirement alias gives its effects; anything else is
+   `check.CodeNotEffectOrClass`. An effect listed twice, directly or through
+   an alias, counts once.
 3. On a class only classes applied to the class parameter are allowed
-   (superclasses); on an instance only classes (context); on a function
-   type only effects and a row variable. Violations are
+   (superclasses); on an instance only classes (context); on a function type
+   only effects and a row variable; in an alias only effects. Violations are
    `check.CodeBadRequirement`.
 
 A function's scheme is: its constraints, then its function type whose
-effect row holds the listed effects and, as tail, the row variable (written
-or implicit). No braces means no constraints and a closed empty row.
+effect row holds the listed effects and, as tail, the row variable. No
+brackets means no constraints and a closed empty row, for a declaration and
+for a function type wherever it stands.
 
-### Implicit effect polymorphism
+### Names
 
-A function type written without requirement braces is effect-polymorphic
-when it is directly the type of a parameter of a top-level function, a
-native, or a class method (not inside a type argument, a tuple, a record, a
-result type, or the parameters of another function type; not in variant
-fields, effect operations, aliases or constants). For each such
-declaration:
+- `check.scope` has two namespaces: types (declared types, aliases, effects,
+  classes) and values (functions, constants, variants). Operations and
+  methods are in neither: they are found through their effect or class
+  (`typeEnt.member`).
+- `X.name` with a lower-case name is an operation of the effect `X`, a method
+  of the class `X`, or a function of the module `X`; when the module and the
+  effect both have it, it is ambiguous. A module that declares both under its
+  own name is an error where it is declared. `M.X.name` goes through a module.
+- A bare lower-case name is a local, a function of this module or one of the
+  prelude. An import list brings types with their variants, classes and
+  effects.
+- A re-exported name is an entry of `iface.Interface.Reexports` naming the
+  module that declares it, so it is the same entity on every way.
+- A module's interface leaves out private names, except the types and effects
+  that the fields of an opaque type lead to: importers need them for layouts
+  and cannot name them (`iface.Hidden`).
 
-- The checker uses one row variable for all its implicitly polymorphic
-  parameters and as the tail of the declaration's own row: the row
-  variable written in the declaration's requirements if there is one,
-  otherwise a hidden one.
-- The hidden variable is a `types.Var` of kind `KEffectRow` with
-  `Implicit: true`, named `e`, or `e1`, `e2`, ... (the first name not
-  already used by a type variable of the declaration). It is generalized
-  with the declaration's other variables, so it appears in interfaces
-  (with `"implicit": true`) and prints by name in diagnostics:
-  `map: { e } (f<a>, { e } (a) -> b) -> f<b>`.
-- When a function value is used (a reference to a top-level function or a
-  method), the closed rows of its outermost function type are opened with
-  a fresh row meta at instantiation, so that one shared variable can absorb
-  several arguments with different effects.
+### Products
 
-`{} (a) -> b` states a pure parameter; `{ Users } (a) -> b` a closed row;
-`{ Users, r } (a) -> b` an open one sharing `r` with the declaration if the
-declaration also names `r`.
+- A declared type is a `types.DataInfo`; one variant is not a special case,
+  but only a type with one variant and named fields (`DataInfo.Single`) has
+  field access and may follow `...`. An anonymous record is a
+  `types.Record`, structural and closed.
+- Building and matching put the fields into declaration order.
+  `User(...user, name)` is a `core.Update` when the type stays the same;
+  otherwise the missing fields are `core.Select`s of the value.
+- What needs a type that is not known yet (a selection, `...value`, `...` in a
+  tuple or record pattern) waits until the body is checked
+  (`body.whenKnown`). A type that stays unknown is an error, E0305.
+
+### Functions with fewer requirements
+
+A function type is accepted where one with more requirements is expected,
+covariantly in results and contravariantly in parameters (`check.subtype`).
+The value is wrapped in a `core.Lambda` of the expected type
+(`check.convertFunc`), so the type of a function value in core is always the
+type it is called at. References to top-level functions and methods, whose
+rows are opened with a fresh variable when they are instantiated, need no
+wrapper.
 
 ### Handling match
 
@@ -267,29 +279,39 @@ result arms' type, or the computation's type when there are none. A `match`
 without operation arms is an ordinary `core.Match`; its else arm becomes a
 final arm with a `PVar` (`else name ->`) or `PWild` (`else ->`).
 
+An effect with type parameters may be handled more than once in one match,
+`Fail<String>` and `Fail<Go.Error>`: `Handle.Effects` then has several
+`Handler`s of one effect with different `TypeArgs`. Which effect an arm
+handles is decided from how the arm uses its parameters and from the effects
+of the matched expression: an effect that another arm handles, or whose
+handling would leave an effect the context does not allow, does not fit.
+More than one that fits is E0409.
+
+The arm of an operation whose result is a type variable of its own
+(`a raise(e error)`) must end in `abort` on every way through it (E0410).
+
 ### Tests
 
 - A test is a top-level function with no parameters whose requirements
-  include `Test` (`types.TestEffect`). Its result must be `Unit`
-  (`check.CodeBadTestBody`); its other requirements may only be `Go`
-  (`check.CodeEffectfulTest`), and it may not have class constraints or a
+  include `Test` (`types.TestEffect`). It returns nothing
+  (`check.CodeBadTestBody`); its other requirements may only be `Go` and
+  `Async` (`check.CodeEffectfulTest`), and it may not have class constraints or a
   row variable. Its name is the function name. A function with parameters
   that requires `Test` is an ordinary helper: tests call it, the runner
   does not.
 - The function is an ordinary `core.Def`; `core.Module.Tests` holds one
   `core.Test{Name, Def, Span, Effects, Pure}` per test, in source order.
   `Effects` is the row without `Test`; `Pure` is set when it is empty.
-- `Test` is declared in the Prelude with operations `assert(Bool condition)
-  -> Unit` (index 0) and `assertEqual(a expected, a actual) -> Unit` (index
-  1). Calls are ordinary `core.Perform`s. For every `Perform` of
+- `Test` is declared in the Prelude with operations `assert(Bool condition)`
+  (index 0) and `assertEqual(a expected, a actual)` (index 1). Calls are ordinary `core.Perform`s. For every `Perform` of
   `types.TestEffect` the emitter appends one extra argument, an `rt.Span`
   built from `Perform.Span` (the call site); clauses of a user-written
   handler for `Test` receive and ignore it.
-- `rt.RunTests` runs each test function with a context whose root frame
-  handles `Test`: `assert(False)` and a failed `assertEqual` fail the test
-  with the call site as span. `assertEqual` compares structurally
-  (`rt.Equal`) and shows both values with `rt.Show`, the runtime's generic
-  printer for Kelp values; it does not use `Eq` or `Show` instances.
+- `rt.RunTests` gives each test function a handler of `Test`: `assert(False)`
+  and a failed `assertEqual` fail the test with the call site as span.
+  `assertEqual` compares structurally (`rt.Equal`) and shows both values with
+  `rt.Show`, the runtime's generic printer for Kelp values; it does not use
+  `Eq` or `Show` instances.
 - The test binary prints one JSON object per test on stdout, in module then
   source order, with exactly the fields of `driver.TestResult`:
   `{"module", "test", "pure", "status": "pass"|"fail", "message", "span"}`;
@@ -304,11 +326,10 @@ final arm with a `PVar` (`else name ->`) or `PWild` (`else ->`).
 A top-level function or constant without a body, in a standard-library
 module (`check.Config.Std`), is a native: `core.Def{Native: true}`,
 implemented in `rt` as `rt.<types.NativeName(q)>` with the ordinary calling
-convention. Natives never take dictionaries (no class constraints in their
+convention (`unreachable` also takes the location of the call, first). Natives never take dictionaries (no class constraints in their
 requirements) and take and return only built-in types, tuples, records,
-functions and Go types. Their function-typed parameters are implicitly
-effect-polymorphic like any other; `rt` calls them with the context it was
-given.
+functions and Go types. A function-typed parameter with a row variable is
+called by `rt` with the context it was given.
 
 ## Shared conventions
 
@@ -382,15 +403,16 @@ given.
 ### Canonical names
 
 - Every top-level entity has a `types.QName{Module, Name}`. Built-in types
-  belong to `Std.Prelude` (`Int Int64 Float String Bool Unit Array`) and
-  `Std.Go` (`Error Ptr Bytes Slice Map Any`), are listed in
+  belong to `Std.Prelude` (`Int Int32 Float String Bool () Never Array`) and
+  `Std.Go` (`Error Ptr Bytes Slice Map Any Int`), are listed in
   `types.Builtins`, and are put into those modules' scopes and interfaces by
   the checker, so the normal import rules make them visible (`Go.Ptr` after
   `import Std.Go`).
 - Go named types have `QName{Module: "go:" + importPath, Name}`.
-- The effects `Go`, `Fail`, `State` and `Test` are `Std.Prelude.Go` etc.
-  (`types.GoEffect`, `FailEffect`, `StateEffect`, `TestEffect`). `Go` is
-  declared in the Prelude as `export effect Go {}`.
+- The effects `Go`, `Async`, `Fail`, `State` and `Test` are `Std.Prelude.Go`
+  etc. (`types.GoEffect`, `AsyncEffect`, `FailEffect`, `StateEffect`,
+  `TestEffect`). `Go` and `Async` are declared in the Prelude without
+  operations.
 - Tuple instance heads are `Std.Prelude.Tuple<n>` (`types.TupleHead`).
 - Variants are constructors in the internal vocabulary: `types.CtorInfo`,
   `core.Construct`, `core.PCtor`; `syntax.VariantPat` and
@@ -402,14 +424,13 @@ given.
 and is the only way types reach users (diagnostics, `kelp` tools,
 golden files):
 
-- `(String, Int) -> User` is pure; effects and the row tail go in braces
-  before the parameters: `{ Users, Fail<String>, e } (String) -> User`.
-- A pure function type that is itself a parameter of a function type prints
-  `{} (a) -> b`, so a printed type never reads as implicitly polymorphic.
-- A scheme puts its constraints first in the function's braces:
-  `{ Show<a>, Users } (Array<a>) -> String`; a non-function scheme with
-  constraints prints `{ Show<a> } T`.
-- Records print `{ String id, String name }`, open `{ String id | r }`.
+- `User fn(String, Int)` is pure; effects and the row variable go in brackets
+  before the parameters, `User fn[Users, Fail<String>, r](String)`; a
+  function that returns nothing prints `fn(User)`.
+- A scheme puts its constraints first in the function's brackets:
+  `String fn[Show<a>, Users](Array<a>)`; a non-function scheme with
+  constraints prints `[Show<a>] T`.
+- Anonymous records print `(String id, String name)`, in order of name.
 - Unsolved metas print `?N`; the checker passes a `Qualify` that uses the
   aliases in scope (`Map.Map<K, V>`, `Http.Request`).
 
@@ -423,12 +444,16 @@ All emitted names come from `internal/core/mangle.go`:
 | runtime | `<genImportPath>/rt`, package `rt` |
 | Go import `import go "net/http" as Http` | imported as `G_Http` |
 | top-level function or constant `rename` | `V_rename` |
-| variant `Some` | struct type `C_Some` |
+| type `Option` | `A_Option`, with a field `Some_0` or `F_<name>`; `C_<Variant>` is a static value of a variant without fields |
 | class `Show` | dictionary struct type `D_Show` (in the class's module) |
+| effect `Users` | handler struct type `H_Users`, with a field `O_<operation>` |
 | instance `Show<Option<a>>` | `I_Std_Prelude_0Show_0Std_Prelude_0Option` (in the instance's module) |
+| method `show` of that instance | `I_Std_Prelude_0Show_0Std_Prelude_0Option_0show` |
+| converters of a type or a class's dictionaries | `B_Option`, `DC_Show` |
+| function behind one whose type variables Go cannot express | `E_<identifier>` |
 | default method `show` of class `Show` | `M_Show_0show` (in the class's module) |
 | local `x` with ID 3 | `x_3` |
-| native `Std.Prelude.intAdd` | `rt.N_Std_Prelude_intAdd` (`types.NativeName`) |
+| native `Std.Prelude._intAdd` | `rt.N_Std_Prelude__intAdd` (`types.NativeName`) |
 
 `core.Escape` is injective, so distinct names never collide. Locals always
 end in `_<id>` and start with a lower-case letter or `_`; top-level names
@@ -437,72 +462,77 @@ only for temporaries, as `T_<n>`.
 
 ### Calling convention
 
-- A function value of arity n is `func(*rt.Ctx, any, ..., any) any` with n
-  value parameters. Every function takes the context.
+The representation of values is in `typed-representation.md` and, where the
+emitter differs from it, `decisions-emit.md`.
+
 - A top-level `Def` whose scheme type is a function type of n parameters is
   a function of arity n (`len(Params) == n`); this covers every `FuncDecl`
   (arity 0 included) and any constant whose type is a function type (the
-  checker eta-expands it). Its dictionaries are extra leading parameters:
-  `func V_f(ctx *rt.Ctx, d1, ..., dk, a1, ..., an any) any`. A call
-  `Call{Fn: DictApp{Fn: Global f, Dicts}, Args}` is a direct Go call; a
-  `DictApp` or `Global` used as a value becomes a closure of arity n.
-- Any other `Def` is a constant (`Params == nil`). Constants have no
-  requirements, hence no dictionaries, and must be pure
-  (`check.CodeEffectfulTopLevel`), so they can be computed without a
-  context; lazily initialised package state is recommended, to avoid Go
-  initialisation cycles.
-- `Global.Arity` and `Global.Dicts` repeat the referenced Def's shape so the
-  emitter never needs another module's core.
+  checker eta-expands it). Any other `Def` is a constant (`Params == nil`).
+  Constants have no requirements, hence no dictionaries, and must be pure
+  (`check.CodeEffectfulTopLevel`); they are computed on first use.
+- Its Go function has a type parameter for each type variable of kind `*`,
+  and parameters in this order: a pointer to a handler for each effect of its
+  row, in row order, leaving out `Go` and `Async`; a `*rt.Ctx` if the row has
+  a variable; its dictionaries; its Kelp parameters. The signature follows
+  from the scheme alone, so importers need nothing else.
+- A function value is a Go function of its Kelp parameters, with a `*rt.Ctx`
+  first when its type has an effect with a handler or a row variable.
+- `Global.Arity`, `Global.Dicts` and `Global.Scheme` repeat the referenced
+  Def's shape so the emitter never needs another module's core.
 - The defining std module's package exposes each native under its `V_`
   name, so importers treat natives like any value.
-- `main` is `export { Go } main() -> Unit`: `V_main(ctx)`, called by
+- `main` is `main[Go, Async]()`, or requires less: `V_main()`, called by
   `gen/main` through `rt.Main`.
 
 ### Dictionaries
 
-- A dictionary is a Go struct value of type `D_<Class>`, passed as an
-  ordinary `any` argument. Fields: the superclass dictionaries in the
-  class's `Supers` order, then the methods in the class's `Methods` order.
-  Each method field holds a function value, with the method's own
-  constraint dictionaries as leading parameters. Class methods are always
+- A dictionary is a pointer to a Go struct `D_<Class>[A]`, not generic when
+  the class parameter has a higher kind. Fields: the superclass dictionaries
+  in the class's `Supers` order, then the methods in the class's `Methods`
+  order. Each method field holds a function that takes a `*rt.Ctx` if its row
+  needs one, then the method's own dictionaries, then its parameters. The
+  method's own type variables are `any` there. Class methods are always
   functions (a zero-parameter method has arity 0).
 - Dictionary parameters come in the canonical constraint order of the
   scheme (`types.Scheme.Constraints`, sorted by class QName, then by printed
   type), for Defs, instances (`Instance.Context`) and methods; the order of
-  the source requirement braces does not matter.
-- An instance without context is a package-level dictionary `I_...`; with
-  context it is a function `I_...(d1, ..., dk) D_<Class>`.
-- An instance method the source omits is `MethodImpl{Default: true}`; the
-  emitter fills it from the class's default Def `M_<Class>_0<method>`,
-  passing the instance's own dictionary first.
+  the source requirements does not matter.
+- Every instance method is also a top-level Go function, with the instance's
+  type variables and context before the method's own. A method of a known
+  instance (`Method` on a `DictInst`) is a direct call of it.
+- An instance without type variables of kind `*` and without context is a
+  package-level dictionary `I_...`; any other is a function
+  `I_...[A...](d1, ..., dk) *D_<Class>[...]`.
+- An instance method the source omits is `MethodImpl{Default: true}`; its
+  function calls the class's default Def `M_<Class>_0<method>`, passing the
+  instance's own dictionary first.
 - Superclass access is `DictSuper{Of, Class, Index}`; method selection is
   `Method{Dict, Class, Name, Index}`.
-- Operators are methods (`types.Operators`): `+ - * / %` and unary minus to
-  `Num.add sub mul div mod negate`, `== !=` to `Eq.eq neq`, `< <= > >=` to
+- Operators are methods (`types.Operators`): `+ - * /` and unary minus to
+  `Num.add sub mul div negate`, `%` to `Integral.mod`, `== !=` to `Eq.eq neq`, `< <= > >=` to
   `Ord.lt le gt ge`, `++` to `Append.append`. An integer literal at a type
-  variable with `Num` becomes `Num.fromInt` applied to an `Int64` literal;
+  variable with `Num` becomes `Num.fromInt` applied to an `Int` literal;
   at a known type it is a `core.Lit`. `&& || !` are `core.BoolOp`.
 
 ### Effects at runtime
 
-- An effect is identified at runtime by `core.EffectKey(QName)`, its
-  canonical QName string (`"Main.Users"`, `"Std.Prelude.Fail"`); an
-  operation by its index in the effect declaration.
-- `rt.Ctx` is an immutable linked list of frames. `core.Handle` pushes one
-  frame handling every effect in `Handle.Effects`; `core.Perform` finds the
-  innermost frame for its effect and calls clause `Index` with the frame's
-  outer context (operation arms run where the match is written). The value
-  of the clause is the value of the `Perform`.
+- A handler of an effect is a pointer to a struct `H_<Effect>[args]` with one
+  function per operation. `core.Handle` builds one per `Handler`;
+  `core.Perform` calls the operation's field of the innermost handler in scope
+  whose effect and type arguments equal its own. Operation arms run where the
+  match is written, and the value of the arm is the value of the `Perform`.
+- `rt.Ctx` is an immutable linked list of handlers, for function values and
+  row variables. A handler is found there by `core.EffectKey(QName)`, the
+  effect's canonical QName string (`"Main.Users"`), and its Go type, which
+  carries the type arguments.
 - `Handle.ID` is unique within a module. `Abort{Handle: id}` occurs only
-  lexically inside that handle's clauses; `rt.Abort` panics with the frame
-  identity and `rt.Handle` recovers only its own frame's aborts.
-- The checker's scoped-label rows match this lookup: a handler removes the
-  innermost (first) matching label, which corresponds to the innermost
-  frame.
-- `Go` has no frames. `Fail` raised by a Go error result is a `Perform` of
-  `Std.Prelude.Fail` op 0 with the Go error as argument, emitted by the
+  lexically inside that handle's clauses; `rt.Abort` panics with the match's
+  `rt.Frame` and `rt.Handle` recovers only its own frame's aborts.
+- `Go` and `Async` have no handlers. `Fail` raised by a Go error result is an
+  operation `Fail.raise` with the Go error as argument, emitted by the
   `GoCall`. `State` is handled natively by `rt.N_Std_Prelude_runState`;
-  `Test` by the root frame `rt.RunTests` installs.
+  `Test` by the handler `rt.RunTests` passes.
 
 ### Go calls
 
@@ -512,25 +542,25 @@ writes exactly:
 
 | `Conv` | Direction | Go code |
 |---|---|---|
-| `ConvNone` | either | `x` (result already a Kelp value; or `any` parameter) |
-| `ConvAssert` | Kelp to Go | `x.(T)`, T the Go parameter type, interfaces included |
-| `ConvIntToGo` | Kelp to Go | `int(x.(int64))` |
+| `ConvNone`, `ConvAssert` | either | `x`: the value has the Go type already |
+| `ConvIntToGo` | Kelp to Go | `int(x)` |
 | `ConvIntFromGo` | Go to Kelp | `int64(r)` |
-| `ConvWrapKelpFunc` | Kelp to Go | `func(p1 P1, ...) R { ... }` calling the Kelp function with the call site's context, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
-| `ConvWrapGoFunc` | Go to Kelp | `func(ctx *rt.Ctx, a1 any, ...) any { ... }` calling the Go func per `Func` |
+| `ConvWrapKelpFunc` | Kelp to Go | `x` when both function types are the same Go type and nothing needs checking; otherwise `func(p1 P1, ...) R { ... }`, converting parameters Go to Kelp and the result Kelp to Go per `Func` |
+| `ConvWrapGoFunc` | Go to Kelp | the same the other way |
 
-- Method calls bind the receiver to a local of type `*Obj.Recv` first
-  (`v := x.(T); v.M(...)`), so pointer methods on addressable values work.
-- `GoFunc.Error`: if the error is non-nil, perform `fail(err)`; otherwise
+- Method calls bind the receiver to a local first (`v := x; v.M(...)`), so
+  pointer methods on addressable values work.
+- `GoFunc.Error`: if the error is non-nil, perform `Fail.raise(err)`; otherwise
   continue with the results. `NilCheck` results are checked right after the
-  call (after the error check) with `rt.NilCheck`, naming `Obj.String()`.
-- Several results become an `rt.Tuple`; none becomes `struct{}{}`.
+  call (after the error check) and crash through `rt.NilResult`, naming
+  `Obj.String()`.
+- Several results become a tuple; none becomes `struct{}{}`.
 - Go packages referenced only through types in conversions are imported by
   the emitter as needed, with names `G_x<n>`.
 - Assignability (`Importer.AssignableTo`) is asked by the checker when the
   argument's Kelp type maps to a Go type (`goimport.GoTypeOf`) and the
   parameter is Go-typed; otherwise the checker unifies with `GoValue.Kelp`.
-- A Go `func` type maps to `{ Go } (A) -> R`: a Kelp function passed there
+- A Go `func` type maps to `R fn[Go](A)`: a Kelp function passed there
   may perform `Go` and nothing else.
 
 ### Formatter
@@ -541,23 +571,23 @@ idempotent, keeps every comment (`Module.Comments`, placed by span: a
 comment on its own line stays before the next node, a trailing comment
 stays at the end of its line), keeps at most one blank line where the
 source had one or more between declarations or steps, and never changes the
-parse tree (`Parse(Format(m))` equals `m` up to spans). Layout rules
-(indentation of two spaces, one member per line once a member list does not
-fit in 80 columns or contains a block, spaces inside requirement and record
-braces) are the parser engineer's to fix and must be what `std/` and the
+parse tree (`Parse(Format(m))` equals `m` up to spans). The layout rules are
+in `doc/decisions-syntax.md`, "Formatter", and are what `std/` and the
 examples are written in. `nix flake check` runs `kelp fmt --check` over
 `std/` and `examples/`.
 
 ### Prelude contract
 
 `std/Std/Prelude.kelp` must declare, with these names: the effects `Go`,
-`Fail<e> { fail(e error) -> a }`, `State<s> { get, put }`, `Test { assert,
-assertEqual }`; `runState` (native) and `try`; the types `Option`,
+`Async`, `Fail<e> { a raise(e error) }`, `State<s> { get, update, modify }`,
+`Test { assert, assertEqual }`; `fail`, `runState` and `unreachable` (both
+native) and `try`; the types `Option`,
 `Result<e, a>` (`Err`, `Ok`) and `Ordering`; the classes `Eq` (`eq`,
 `neq`), `Ord` requiring `Eq` (`compare`, `lt`, `le`, `gt`, `ge`), `Show`
-(`show`), `Num` (`add`, `sub`, `mul`, `div`, `mod`, `negate`,
-`fromInt(Int64) -> a`), `Append` (`append`), `Functor` (`map(value, fn)`),
-`Applicative` (`pure`, `apply`), `Monad` (`bind(value, fn)`). Parameters are
+(`show`), `Num` (`add`, `sub`, `mul`, `div`, `negate`, `a fromInt(Int)`,
+`abs`, `sign`), `Integral` requiring `Num` (`mod`), `Append` (`append`),
+`Functor` (`map(value, change)`), `Applicative` (`pure`, `apply`), `Monad`
+(`bind(value, change)`). Parameters are
 data-first. Natives take and return only built-in types, tuples, records,
 functions and Go types, so `rt` never has to build a value of a Kelp
 variant type.

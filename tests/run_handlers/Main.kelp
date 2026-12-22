@@ -3,44 +3,44 @@
 import go "fmt" as Fmt
 
 effect Ask {
-  ask() -> Int
+  Int ask()
 }
 
-{ Ask } sumAsks() -> Int {
-  ask() + ask()
+Int sumAsks[Ask]() {
+  Ask.ask() + Ask.ask()
 }
 
-{ State<Int> } counter() -> Int {
-  put(get() + 1)
-  put(get() + 10)
-  get()
+Int counter[State<Int>]() {
+  State.update((n) -> n + 1)
+  State.update((n) -> n + 10)
+  State.get()
 }
 
-{ Fail<String> } safeDiv(Int a, Int b) -> Int {
+Int safeDiv[Fail<String>](Int a, Int b) {
   if b == 0 { fail("division by zero") } else { a / b }
 }
 
-export { Go } main() -> Unit {
+main[Go]() {
   answered = match sumAsks() {
-    ask() -> 21
+    Ask.ask() -> 21
   }
-  say(show(answered))
+  say(Show.show(answered))
   (result, final) = runState(0, () -> counter())
-  say(show(result) ++ " " ++ show(final))
-  say(show(try(() -> safeDiv(10, 2))))
-  say(show(try(() -> safeDiv(1, 0))))
+  say(Show.show(result) ++ " " ++ Show.show(final))
+  say(Show.show(try(() -> safeDiv(10, 2))))
+  say(Show.show(try(() -> safeDiv(1, 0))))
   early = match sumAsks() {
-    ask() -> abort 99
+    Ask.ask() -> abort 99
   }
-  say(show(early))
+  say(Show.show(early))
   described = match sumAsks() {
-    ask() -> 1,
-    else total -> "total " ++ show(total)
+    Ask.ask() -> 1,
+    else total -> "total " ++ Show.show(total)
   }
   say(described)
 }
 
-{ Go } say(String line) -> Unit {
+say[Go](String line) {
   match try(() -> Fmt.Println(line)) {
     Ok(_) -> (),
     Err(_) -> ()

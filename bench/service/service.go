@@ -15,7 +15,7 @@ var (
 )
 
 // Respond is the idiomatic Go version, working on the bytes directly.
-func Respond(body []byte, prices map[string]int32) string {
+func Respond(body []byte, prices map[string]int64) string {
 	var b strings.Builder
 	first := true
 	for len(body) > 0 {
@@ -49,17 +49,17 @@ func Respond(body []byte, prices map[string]int32) string {
 		first = false
 		b.Write(user)
 		b.WriteByte(':')
-		b.WriteString(strconv.FormatInt(int64(int32(qty)*p), 10))
+		b.WriteString(strconv.FormatInt(int64(qty)*p, 10))
 	}
 	return b.String()
 }
 
 // Input builds n lines; every tenth user is unknown and every fiftieth
 // quantity is malformed.
-func Input(n int) ([]byte, map[string]int32) {
-	prices := map[string]int32{}
+func Input(n int) ([]byte, map[string]int64) {
+	prices := map[string]int64{}
 	for i := 0; i < 100; i++ {
-		prices["u"+strconv.Itoa(i)] = int32(i + 1)
+		prices["u"+strconv.Itoa(i)] = int64(i + 1)
 	}
 	var b bytes.Buffer
 	for i := 0; i < n; i++ {

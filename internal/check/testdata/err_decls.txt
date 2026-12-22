@@ -1,28 +1,31 @@
 Declaration errors: duplicates, instances (orphans, duplicates, records,
-missing and unknown methods), requirements, natives, imports.
+missing and unknown methods), requirements, natives, imports, fields.
 -- Lib.kelp --
-export class Pretty<a> {
-  pretty(a value) -> String
+class Pretty<a> {
+  String pretty(a value)
 }
 
-export type Thing {
-  Thing(Int)
+type Thing(Int)
+
+type Shade = Dark | Light
+
+_hidden() {
+  ()
 }
 -- Main.kelp --
-import Lib (Pretty, Thing, pretty)
+import Lib (Pretty, Thing, Shads, Dark)
 import Std.Missing
 import js "preact" as Preact
 
-type Point {
-  Int x,
-  Int y
-}
+type Point(Int x, Int y)
 
-twice() -> Int {
+type Pair = (Int left, Int right)
+
+Int twice() {
   1
 }
 
-twice() -> Int {
+Int twice() {
   2
 }
 
@@ -34,32 +37,57 @@ instance Pretty<Int> {
   pretty(value) { "int" }
 }
 
-instance Show<Point> {
-  show(value) { "point" }
+instance Show<Pair> {
+  show(value) { "pair" }
 }
 
-type Box {
-  Box(Int)
-}
+type Box(Int)
 
 instance Show<Box> {
   shw(value) { "box" }
 }
 
-{ Users } instance Eq<Box> {
+instance Eq<Box>[Go] {
   eq(a, b) { True }
 }
 
-{ Point } usesRecord() -> Int {
+Int usesType[Point]() {
   1
 }
 
-{ e, f } twoRows() -> Int {
+Int twoRows[e, f]() {
   1
 }
 
-native(Int x) -> Int
+Int native(Int x)
 
-{ Show } bareClass(Int x) -> Int {
+Int bareClass[Show](Int x) {
   x
 }
+
+type Doubled(Int a, Int a)
+
+type Outside(Int a as "x", Int b as "x")
+
+type Clash(Int a, Int b as "a")
+
+type Other = Box | Point
+
+effect Twice {
+  go(),
+  go()
+}
+
+Int64 old = 1
+
+Char letter = 1
+
+callsPrivate() {
+  Lib._hidden()
+}
+
+type App = [Go, r]
+
+type Open<r> = [Go, r]
+
+type Shown<a> = [Show<a>]

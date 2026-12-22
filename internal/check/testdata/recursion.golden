@@ -1,0 +1,50 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (data Main.Tree () (Tree #0 Int value Array<Main.Tree> children))
+  (data Main.List (a:Type) (Empty #0) (Cons #1 a head Main.List<a> tail))
+  (data Main.Linked () (Linked #0 Int value Option<Main.Linked> next))
+  (data Main.Lazily () (Lazily #0 Int value Main.Lazily fn() next))
+  (data Main.Even () (Zero #0) (AfterOdd #1 Main.Odd))
+  (data Main.Odd () (Odd #0 Main.Even before))
+  (data Main.Rose (f:Type -> Type) (Rose #0 Int value f<Main.Rose<f>> children))
+  (data Main.Nest (a:Type) (Leaf #0 a) (Deeper #1 Main.Nest<(a, a)>))
+  (def Main.sum : Int fn(Main.Tree) exported
+    (tree#1)
+    (call
+      (global Std.Prelude.arrayFold <[], Main.Tree, Int>)
+      (select tree#1 children Main.Tree)
+      (select tree#1 value Main.Tree)
+      (lambda
+        (total#2 child#3)
+        (call
+          (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+          total#2
+          (call (global Main.sum) child#3)))))
+  (foreign-data Std.Prelude.Option)
+  (foreign-classes Std.Prelude.Num))
+== Bad.kelp
+Bad.kelp:1:6: error[E0222]: no finite value of the type Self exists: its only variant holds another Self
+1 | type Self(Self)
+  |      ^~~~
+    note: refer to Self through an Array or an Option, or add a variant without it
+Bad.kelp:3:6: error[E0222]: no finite value of the type Pair exists: its only variant holds another Pair
+3 | type Pair(Int value, (Pair, Int) rest)
+  |      ^~~~
+    note: refer to Pair through an Array or an Option, or add a variant without it
+Bad.kelp:5:6: error[E0222]: no finite value of the type First exists: its only variant holds another First
+5 | type First(Second next)
+  |      ^~~~~
+    note: refer to First through an Array or an Option, or add a variant without it
+Bad.kelp:7:6: error[E0222]: no finite value of the type Second exists: its only variant holds another Second
+7 | type Second(First next)
+  |      ^~~~~~
+    note: refer to Second through an Array or an Option, or add a variant without it
+Bad.kelp:14:6: error[E0222]: no finite value of the type Around exists: its only variant holds another Around
+14 | type Around(Wrap<Around> inner)
+   |      ^~~~~~
+    note: refer to Around through an Array or an Option, or add a variant without it
+Bad.kelp:16:6: error[E0222]: no finite value of the type Both exists: every variant holds another Both
+16 | type Both = One(Both) | Other(Int n, Both both)
+   |      ^~~~
+    note: refer to Both through an Array or an Option, or add a variant without it

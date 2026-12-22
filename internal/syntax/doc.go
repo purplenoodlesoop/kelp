@@ -22,8 +22,11 @@ type (
 	// docBreakParent prints nothing and forces the enclosing groups to
 	// break (a trailing line comment needs the line to end).
 	docBreakParent struct{}
+	// docFlat prints d without optional line breaks, whatever its width.
+	docFlat struct{ d doc }
 	// docChoice prints a when its first line (up to its first hard line)
-	// fits, and b otherwise.
+	// fits or no optional line may break, and b otherwise. Printed flat, the
+	// two are the same text.
 	docChoice struct{ a, b doc }
 )
 
@@ -87,11 +90,13 @@ func render(d doc) string {
 			}
 		case docNest:
 			stack = append(stack, renderItem{it.ind + 1, it.flat, x.d})
+		case docFlat:
+			stack = append(stack, renderItem{it.ind, true, x.d})
 		case docGroup:
 			flat := it.flat || fits(formatWidth-col, x.d, stack, false)
 			stack = append(stack, renderItem{it.ind, flat, x.d})
 		case docChoice:
-			if fits(formatWidth-col, x.a, stack, true) {
+			if it.flat || fits(formatWidth-col, x.a, stack, true) {
 				stack = append(stack, renderItem{it.ind, it.flat, x.a})
 			} else {
 				stack = append(stack, renderItem{it.ind, it.flat, x.b})
@@ -142,11 +147,11 @@ func fits(w int, d doc, rest []renderItem, firstLine bool) bool {
 		switch x := it.d.(type) {
 		case nil:
 		case docBreakParent:
-			if !it.fromRest && !firstLine {
-				return false
-			}
+			// Only a trailing comment follows on this line; breaking what
+			// comes before it would not make the comment any shorter.
+			return it.fromRest || firstLine
 		case docChoice:
-			stack = append(stack, fitItem{it.flat, it.fromRest, x.b})
+			stack = append(stack, fitItem{it.flat, it.fromRest, x.a})
 		case docText:
 			w -= len(x)
 		case docCat:
@@ -155,6 +160,8 @@ func fits(w int, d doc, rest []renderItem, firstLine bool) bool {
 			}
 		case docNest:
 			stack = append(stack, fitItem{it.flat, it.fromRest, x.d})
+		case docFlat:
+			stack = append(stack, fitItem{true, it.fromRest, x.d})
 		case docGroup:
 			stack = append(stack, fitItem{true, it.fromRest, x.d})
 		case docLine:

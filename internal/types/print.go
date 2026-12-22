@@ -1,6 +1,7 @@
 package types
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -11,19 +12,17 @@ import (
 //
 // Format:
 //
-//	(String, Int) -> User                       pure function
-//	{ Users, Fail<String> } (String) -> User    function with effects
-//	{ Users, e } (a) -> b                       open row: the tail is listed last
-//	({} (a) -> b, f<a>) -> f<b>                 a pure function in a parameter
-//	                                            position always shows "{}"
-//	{ String id, String name | r }              open record
-//	(a, b)   Option<Int>   f<a>   Unit
-//	{ Show<a> } (Array<a>) -> String            scheme: constraints first in
-//	                                            the function's braces
+//	User fn(String, Int)                        pure function
+//	User fn[Users, Fail<String>](String)        function with effects
+//	b fn[Users, r](a)                           open row: the variable is listed last
+//	fn(User)                                    function returning nothing
+//	Int fn(Int) fn(Int)                         function returning a function
+//	(String id, String name)                    anonymous record
+//	(a, b)   Option<Int>   f<a>   ()
+//	String fn[Show<a>](Array<a>)                scheme: constraints first in
+//	                                            the function's brackets
 //
-// Unsolved metas print as "?N"; solved metas print as their solution. Row
-// variables print by name; the hidden row variable of implicit effect
-// polymorphism is an ordinary variable here (doc/architecture.md).
+// Unsolved metas print as "?N"; solved metas print as their solution.
 type Printer struct {
 	// Qualify renders a QName. Nil means DefaultQualify. The checker passes
 	// one that uses the aliases in scope of the module being checked.
@@ -72,8 +71,8 @@ func (p *Printer) Constraint(c Constraint) string {
 }
 
 // Scheme renders a scheme as source would write it: when its type is a
-// function, the constraints join the function's requirement braces before
-// its effects; otherwise they are written in braces before the type.
+// function, the constraints join the function's requirement brackets before
+// its effects; otherwise they are written in brackets before the type.
 // Quantifiers are implicit.
 func (p *Printer) Scheme(s *Scheme) string {
 	var b strings.Builder
@@ -82,18 +81,17 @@ func (p *Printer) Scheme(s *Scheme) string {
 		cs[i] = p.Constraint(c)
 	}
 	if f, ok := Resolve(s.Type).(*Func); ok {
-		p.writeFunc(&b, f, cs, false)
+		p.writeFunc(&b, f, cs)
 		return b.String()
 	}
 	if len(cs) > 0 {
-		b.WriteString("{ " + strings.Join(cs, ", ") + " } ")
+		b.WriteString("[" + strings.Join(cs, ", ") + "] ")
 	}
 	p.write(&b, s.Type)
 	return b.String()
 }
 
-// Kind renders a kind: "Type", "Effect", "EffectRow", "KFieldRow",
-// "Type -> Type", "(Type -> Type) -> Type".
+// Kind renders a kind: "Type", "Effect", "EffectRow", "Type -> Type", "(Type -> Type) -> Type".
 func (p *Printer) Kind(k Kind) string { return KindString(k) }
 
 func (p *Printer) qualify(q QName) string {
@@ -128,33 +126,21 @@ func (p *Printer) write(b *strings.Builder, t Type) {
 		p.list(b, args)
 		b.WriteByte('>')
 	case *Func:
-		p.writeFunc(b, t, nil, false)
+		p.writeFunc(b, t, nil)
 	case *Tuple:
 		b.WriteByte('(')
 		p.list(b, t.Elems)
 		b.WriteByte(')')
 	case *Record:
-		fields, tail := flattenRecord(t)
-		if len(fields) == 0 && tail == nil {
-			b.WriteString("{}")
-			return
-		}
-		b.WriteString("{ ")
-		for i, f := range fields {
+		b.WriteByte('(')
+		for i, f := range sortedFields(t.Fields) {
 			if i > 0 {
 				b.WriteString(", ")
 			}
 			p.write(b, f.Type)
 			b.WriteString(" " + f.Label)
 		}
-		if tail != nil {
-			if len(fields) > 0 {
-				b.WriteByte(' ')
-			}
-			b.WriteString("| ")
-			p.write(b, tail)
-		}
-		b.WriteString(" }")
+		b.WriteByte(')')
 	case *EffectRow:
 		labels, tail := flattenEffects(t)
 		if len(labels) == 0 && tail != nil {
@@ -176,40 +162,25 @@ func (p *Printer) writeVar(b *strings.Builder, v *Var) {
 }
 
 // writeFunc renders a function type. constraints are extra leading items
-// for the braces (a scheme's constraints). paramPos is set when the
-// function is itself a parameter of a function type; a pure function there
-// prints "{}" so that it never reads as implicitly effect-polymorphic.
-func (p *Printer) writeFunc(b *strings.Builder, f *Func, constraints []string, paramPos bool) {
-	labels, tail := flattenEffects(f.Effects)
-	switch {
-	case len(constraints) > 0 || len(labels) > 0 || tail != nil:
-		p.writeReqs(b, constraints, labels, tail)
+// for the brackets (a scheme's constraints).
+func (p *Printer) writeFunc(b *strings.Builder, f *Func, constraints []string) {
+	if c, ok := Resolve(f.Result).(*Con); !ok || c.Name != Unit.Name {
+		p.write(b, f.Result)
 		b.WriteByte(' ')
-	case paramPos:
-		b.WriteString("{} ")
+	}
+	b.WriteString("fn")
+	labels, tail := flattenEffects(f.Effects)
+	if len(constraints) > 0 || len(labels) > 0 || tail != nil {
+		p.writeReqs(b, constraints, labels, tail)
 	}
 	b.WriteByte('(')
-	for i, t := range f.Params {
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		if pf, ok := Resolve(t).(*Func); ok {
-			p.writeFunc(b, pf, nil, true)
-		} else {
-			p.write(b, t)
-		}
-	}
-	b.WriteString(") -> ")
-	p.write(b, f.Result)
+	p.list(b, f.Params)
+	b.WriteByte(')')
 }
 
-// writeReqs renders "{ C<a>, E1, E2<T>, tail }", or "{}" when empty.
+// writeReqs renders "[C<a>, E1, E2<T>, tail]", or "[]" when empty.
 func (p *Printer) writeReqs(b *strings.Builder, constraints []string, labels []Type, tail Type) {
-	if len(constraints) == 0 && len(labels) == 0 && tail == nil {
-		b.WriteString("{}")
-		return
-	}
-	b.WriteString("{ ")
+	b.WriteByte('[')
 	n := 0
 	sep := func() {
 		if n > 0 {
@@ -229,7 +200,7 @@ func (p *Printer) writeReqs(b *strings.Builder, constraints []string, labels []T
 		sep()
 		p.write(b, tail)
 	}
-	b.WriteString(" }")
+	b.WriteByte(']')
 }
 
 func (p *Printer) list(b *strings.Builder, ts []Type) {
@@ -241,19 +212,15 @@ func (p *Printer) list(b *strings.Builder, ts []Type) {
 	}
 }
 
-// flattenRecord follows solved tails so that a partially solved record
-// prints as one row.
-func flattenRecord(r *Record) ([]Field, Type) {
-	fields := r.Fields
-	tail := Resolve(r.Tail)
-	for {
-		next, ok := tail.(*Record)
-		if !ok {
-			return fields, tail
-		}
-		fields = append(append([]Field(nil), fields...), next.Fields...)
-		tail = Resolve(next.Tail)
+// sortedFields returns the fields in order of label.
+func sortedFields(fs []Field) []Field {
+	byLabel := func(a, b Field) int { return strings.Compare(a.Label, b.Label) }
+	if slices.IsSortedFunc(fs, byLabel) {
+		return fs
 	}
+	fs = slices.Clone(fs)
+	slices.SortStableFunc(fs, byLabel)
+	return fs
 }
 
 func flattenEffects(r *EffectRow) ([]Type, Type) {
@@ -283,8 +250,6 @@ func writeKind(b *strings.Builder, k Kind, nested bool) {
 			b.WriteString("Effect")
 		case KEffectRow:
 			b.WriteString("EffectRow")
-		case KFieldRow:
-			b.WriteString("KFieldRow")
 		}
 	case *KArrow:
 		if nested {

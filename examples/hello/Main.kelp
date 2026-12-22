@@ -2,7 +2,7 @@
 import go "fmt" as Fmt
 import go "strings" as Strings
 
-export { Go } main() -> Unit {
+main[Go]() {
   banner = Strings.Repeat("=", 3)
   greeting = banner ++ " " ++ Strings.ToUpper("hello from kelp") ++ " " ++ banner
   match try(() -> Fmt.Println(greeting)) {

@@ -6,16 +6,15 @@ designed to be written mainly by AI agents.
 ![A Kelp program: a record type, an effect, a function that lists its effects, a handler written with match, and a test](doc/kelp-example.png)
 
 The code above is the language as specified in [`SPEC.md`](SPEC.md); its
-text is in [`doc/example.kelp`](doc/example.kelp). Today's compiler still
-accepts the previous syntax, which is what [`examples/users`](examples/users)
-is written in; the differences (result type first, data in parentheses,
-requirements in brackets, function types with `fn`, operations called through
-their effect, underscore for private names) are listed in [`doc/status.md`](doc/status.md).
+text is in [`doc/example.kelp`](doc/example.kelp), and
+[`examples/users`](examples/users) is a complete program much like it. A few
+parts of the language are parsed but not built yet; [`doc/status.md`](doc/status.md)
+lists them.
 
 ## Help wanted
 
 **This project badly needs people to finish it.** The design is done; the
-implementation is about one stage in out of nine, and it will not get finished
+implementation is about two stages in out of nine, and it will not get finished
 without other contributors.
 
 - **Every design decision is settled** and written down in
@@ -26,7 +25,7 @@ without other contributors.
   document, a staged plan with a "done when" for each stage, end-to-end tests
   wired into `nix flake check`, and a status file saying exactly what is owed
   next.
-- **The work is implementation.** Typed code generation, the standard
+- **The work is implementation.** The rest of the language, the standard
   library, complete Go interop, concurrency, the optimizer, per-module Nix
   builds. [`doc/status.md`](doc/status.md) lists it in order; pick the next
   item or any later stage that does not depend on it.
@@ -47,7 +46,7 @@ without other contributors.
   runtime, static binaries and goroutines. Any Go package is imported straight
   from its type information, with no hand-written bindings.
 - **Fast feedback.** Modules compile separately against interfaces. On the
-  example above, a rebuild after a one-line edit takes about 170 ms.
+  example above, a rebuild after a one-line edit takes about 210 ms.
 - **Instances from structure.** Equality, ordering, printing, JSON and
   database rows are derived automatically from a type's shape (designed, not
   built yet).
@@ -69,8 +68,8 @@ Early. The compiler works end to end on small programs: it parses,
 type-checks, emits Go, imports real Go packages and runs the result.
 [`examples/`](examples) holds three programs, including an HTTP server.
 
-The plan has nine stages, 0 to 8. Stage 0 is done; stage 1, typed code
-generation, is in progress on the `wip` branch. Kelp is not ready for real
+The plan has nine stages, 0 to 8. Stages 0 and 1 are done: the compiler
+implements the current syntax and generates typed Go. Kelp is not ready for real
 projects until stage 8. See [`doc/status.md`](doc/status.md) for exactly where
 work stands and what comes next.
 
@@ -82,8 +81,8 @@ aarch64-darwin, never on Linux. Run it locally before opening a pull request.
 
 ```
 nix develop                                   # a shell with Go and the tools
-go run ./cmd/kelp run examples/hello/Main.kelp
-go run ./cmd/kelp test examples/users
+go run ./cmd/kelp -C examples/hello run Main.kelp
+go run ./cmd/kelp -C examples/users test .
 nix flake check                               # build, unit tests, end-to-end tests, formatting
 ```
 

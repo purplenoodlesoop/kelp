@@ -1,0 +1,68 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (data Main.Handlers () (Handlers #0 Int fn[Main.Log](Int) onNumber fn[Main.Log]() onEnd))
+  (effect Main.Log () (op #0 log () (String) ()))
+  (effect Main.Ask () (op #0 ask () () Int))
+  (def Main.run : Int fn[Main.Log, Main.Ask](Int fn[Main.Log, Main.Ask](Int)) exported
+    (f#1)
+    (call f#1 (lit Int 1)))
+  (def Main.pureFits : Int fn[Main.Log, Main.Ask](Int fn(Int)) exported
+    (f#2)
+    (call (global Main.run) (lambda (a#3) (call f#2 a#3))))
+  (def Main.fewerFits : Int fn[Main.Log, Main.Ask](Int fn[Main.Log](Int)) exported
+    (f#4)
+    (call (global Main.run) (lambda (a#5) (call f#4 a#5))))
+  (def Main.throughRow : Int fn[Main.Log, r](Int fn[r]()) exported
+    (f#6)
+    (block (let apply#7 (lambda (g#8) (call g#8))) (call apply#7 (lambda () (call f#6)))))
+  (def Main.build : Main.Handlers fn(Int fn(Int), fn()) exported
+    (f#9 end#10)
+    (con Main.Handlers Handlers #0 (lambda (a#11) (call f#9 a#11)) (lambda () (call end#10))))
+  (def Main.nestedResult : Int fn[Main.Log](Int) fn() fn(Int fn(Int) fn()) exported
+    (f#12)
+    (lambda () (block (let f#13 (call f#12)) (lambda (a#14) (call f#13 a#14)))))
+  (def Main.nestedParameter : Int fn(Int fn(Int)) fn(Int fn(Int fn[Main.Log](Int))) exported
+    (f#15)
+    (lambda (a#16) (call f#15 (lambda (a#17) (call a#16 a#17)))))
+  (def Main.fromRecord : Main.Handlers fn((fn() onEnd, Int fn(Int) onNumber)) exported
+    (r#18)
+    (con Main.Handlers Handlers #0
+      (block (let f#19 (select r#18 onNumber)) (lambda (a#20) (call f#19 a#20)))
+      (block (let f#21 (select r#18 onEnd)) (lambda () (call f#21)))))
+  (def Main.two : Int fn[r](Int fn[r](), Int fn[r]()) exported
+    (f#22 g#23)
+    (call
+      (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+      (call f#22)
+      (call g#23)))
+  (def Main.both : Int fn[Main.Log, Main.Ask](Int fn[Main.Log](), Int fn()) exported
+    (f#24 g#25)
+    (call
+      (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+      (call
+        (global Main.two <[Main.Ask, Main.Log]>)
+        (lambda () (call f#24))
+        (lambda () (call g#25)))
+      (call
+        (global Main.two <[Main.Ask, Main.Log]>)
+        (lambda () (call g#25))
+        (lambda () (perform Main.Ask ask #0)))))
+  (foreign-classes Std.Prelude.Num))
+== Bad.kelp
+Bad.kelp:10:11: error[E0300]: type mismatch: expected Int fn(Int), found Int fn[Log](Int)
+10 |   runPure(f)
+   |           ^
+    note: the function requires Log, which the expected type does not allow
+Bad.kelp:14:3: error[E0300]: type mismatch: expected Int fn() fn(), found Int fn[Log]() fn()
+14 |   f
+   |   ^
+    note: the function requires Log, which the expected type does not allow
+Bad.kelp:18:3: error[E0300]: type mismatch: expected Int fn(Int fn[Log](Int)), found Int fn(Int fn(Int))
+18 |   f
+   |   ^
+    note: the function requires Log, which the expected type does not allow
+Bad.kelp:22:11: error[E0300]: type mismatch: expected Int fn(Int), found Int fn[r](Int)
+22 |   runPure(f)
+   |           ^
+    note: the function performs the effects r, which the expected type does not allow

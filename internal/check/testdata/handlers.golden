@@ -1,0 +1,141 @@
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (data Main.Runner (r:EffectRow) (Runner #0 Int fn[r]() run))
+  (effect Main.Log () (op #0 log () (String) ()))
+  (def Main.two : Int fn[Fail<String>, Fail<Int>]() exported () (lit Int 1))
+  (def Main.one : Int fn[Fail<Int>]() exported () (lit Int 1))
+  (def Main.nested : Int fn() exported
+    ()
+    (handle #1
+      (handle #2
+        (call (global Main.two))
+        (handler Std.Prelude.Fail <String>
+          (clause raise #0
+            (text#3)
+            (abort #2
+              (call
+                (global Std.Prelude.arrayLength <String>)
+                (array
+                  (call
+                    (method Std.Prelude.Append append #0
+                      (inst Std.Prelude.Append@Std.Prelude.String))
+                    text#3
+                    (lit String "")))))))
+        (return result#1 (match result#1 (arm n#2 n#2))))
+      (handler Std.Prelude.Fail <Int>
+        (clause raise #0
+          (code#6)
+          (abort #1
+            (call
+              (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+              code#6
+              (lit Int 1)))))
+      (return result#4 (match result#4 (arm n#5 n#5)))))
+  (def Main.inLambda : Result<Int, Int> fn() exported
+    ()
+    (call
+      (global Std.Prelude.try <[], Int, Int>)
+      (lambda
+        ()
+        (handle #3
+          (call (global Main.two))
+          (handler Std.Prelude.Fail <String>
+            (clause raise #0
+              (text#7)
+              (abort #3
+                (call
+                  (global Std.Prelude.arrayLength <String>)
+                  (array
+                    (call
+                      (method Std.Prelude.Append append #0
+                        (inst Std.Prelude.Append@Std.Prelude.String))
+                      text#7
+                      (lit String "")))))))))))
+  (def Main.laterCall : Int fn[Fail<Int>]() exported
+    ()
+    (handle #4
+      (call
+        (method Std.Prelude.Num add #0 (inst Std.Prelude.Num@Std.Prelude.Int))
+        (call (global Main.one))
+        (call (global Main.two)))
+      (handler Std.Prelude.Fail <String> (clause raise #0 (_#10) (abort #4 (lit Int 0))))
+      (return result#8 (match result#8 (arm n#9 n#9)))))
+  (def Main.armEffects : Int fn[Main.Log, Fail<String>]() exported
+    ()
+    (handle #5
+      (call (global Main.one))
+      (handler Std.Prelude.Fail <Int>
+        (clause raise #0
+          (code#11)
+          (block
+            (do (perform Main.Log log #0 (lit String "failed")))
+            (abort #5
+              (call
+                (global Std.Prelude.fail <String, Int>)
+                (call
+                  (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int))
+                  code#11))))))))
+  (def Main.runner : Main.Runner<[Main.Log, Fail<String>]> fn() exported
+    ()
+    (con Main.Runner Runner #0 <[Main.Log, Fail<String>]>
+      (lambda
+        ()
+        (block
+          (do (perform Main.Log log #0 (lit String "x")))
+          (call (global Std.Prelude.fail <String, Int>) (lit String "y"))))))
+  (def Main.useRunner : Int fn[Main.Log, Fail<String>](Main.Runner<[Main.Log, Fail<String>]>) exported
+    (r#12)
+    (block (let run#13 (select r#12 run Main.Runner)) (call run#13)))
+  (def Main.countdown : Int fn(Int) exported
+    (n#14)
+    (block
+      (letrec step#15
+        (lambda
+          (k#16)
+          (if
+            (call
+              (method Std.Prelude.Eq eq #0 (inst Std.Prelude.Eq@Std.Prelude.Int))
+              k#16
+              (lit Int 0))
+            (lit Int 0)
+            (handle #6
+              (call (global Main.one))
+              (handler Std.Prelude.Fail <Int> (clause raise #0 (_#19) (abort #6 (lit Int 0))))
+              (return result#17
+                (match result#17
+                  (arm _x#18
+                    (call step#15
+                      (call
+                        (method Std.Prelude.Num sub #1 (inst Std.Prelude.Num@Std.Prelude.Int))
+                        k#16
+                        (lit Int 1))))))))))
+      (call step#15 n#14)))
+  (foreign-data Std.Prelude.Result)
+  (foreign-effects Std.Prelude.Fail)
+  (foreign-classes Std.Prelude.Append Std.Prelude.Eq Std.Prelude.Num Std.Prelude.Show))
+== Bad.kelp
+Bad.kelp:7:9: error[E0400]: the effect Fail<Int> is not handled: leftOver does not require it; Fail<String> is a different effect
+7 |   match two() {
+  |         ^~~~~
+Bad.kelp:6:5: note: leftOver may perform only [Fail<String>]
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of leftOver
+    note: effects of one name are told apart by their type arguments
+    fix: add Fail<Int> to the requirements of leftOver
+Bad.kelp:16:31: error[E0300]: type mismatch: expected Int, found String
+16 |     Fail.raise(code) -> abort code + 1,
+   |                               ^~~~~~~~
+Bad.kelp:16:36: error[E0304]: no instance Num<String>
+16 |     Fail.raise(code) -> abort code + 1,
+   |                                    ^
+    note: the operator + - * / needs an instance of Num
+Bad.kelp:16:38: error[E0300]: type mismatch: expected String, found an integer literal
+16 |     Fail.raise(code) -> abort code + 1,
+   |                                      ^
+    note: integer literals have a number type: Int, Int32, Float or another type with a Num instance
+Bad.kelp:23:3: error[E0400]: the effect Fail<String> is not handled: escapes does not require it
+23 |   f()
+   |   ^~~
+Bad.kelp:21:5: note: escapes may perform nothing: it is pure
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of escapes
+    fix: add Fail<String> to the requirements of escapes

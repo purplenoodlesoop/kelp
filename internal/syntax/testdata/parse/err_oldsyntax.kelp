@@ -4,7 +4,7 @@ answer = 42
 
 rename: (String, String) -> User
 
-old(Int x) -> Int ! {Users} {
+export old(Int x) -> Int ! {Users} {
   let y = x
   f = (z) => z
   assert y == x
@@ -18,11 +18,32 @@ old(Int x) -> Int ! {Users} {
   }
 }
 
-instance Show<Color> {
+String { Show<a> } describe(a value) {
+  { ...value, id }
+}
+
+{ Eq<a> } class Ord<a> {
+  compare(a left, a right) -> Ordering
+}
+
+{ Show<a> } instance Show<Option<a>> {
   show(c) = "color"
 }
 
 type Point {
   x: Int,
   y: Int
+}
+
+type User {
+  String id,
+  String name
+}
+
+export type Id { Id(String) }
+
+Unit f((Int) -> Int g, { Go } () -> Unit h, { Int x } r) {
+  a = { x = 1, y = 2 }
+  { id, name } = user
+  add(_, 1)
 }

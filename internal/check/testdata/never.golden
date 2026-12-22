@@ -1,0 +1,85 @@
+== Lib.kelp
+(module Lib (import Std.Prelude) (data Lib.Hidden () opaque (Hidden #0 Never)))
+== Main.kelp
+(module Main
+  (import Std.Prelude)
+  (data Main.Broken () (Broken #0 Int code Never never))
+  (data Main.Shape () (Dot #0) (Odd #1 Never) (Line #2 Int))
+  (data Main.Deep () (Deeper #0 Main.Deep) (End #1 Never))
+  (def Main.only : Int fn(Result<Never, Int>) exported
+    (result#1)
+    (match result#1 (arm (Ok #1 <Never, Int> value#2) value#2)))
+  (def Main.binding : Int fn(Result<Never, Int>) exported
+    (result#3)
+    (block (let (Ok #1 <Never, Int> value#4) result#3) value#4))
+  (def Main.parameter : Int fn(Result<Never, Int>) exported
+    (result#5)
+    (block
+      (let f#6 (lambda (p#7) (block (let (Ok #1 <Never, Int> value#8) p#7) value#8)))
+      (call f#6 result#5)))
+  (def Main.option : Int fn(Option<Never>) exported
+    (o#9)
+    (match o#9 (arm (None #1 <Never>) (lit Int 0))))
+  (def Main.nested : Int fn(Option<Result<Never, Int>>) exported
+    (o#10)
+    (match o#10
+      (arm (Some #0 <Result<Never, Int>> (Ok #1 <Never, Int> value#11)) value#11)
+      (arm (None #1 <Result<Never, Int>>) (lit Int 0))))
+  (def Main.tuple : Int fn(Option<(Int, Never)>) exported
+    (o#12)
+    (block (let (None #1 <(Int, Never)>) o#12) (lit Int 0)))
+  (def Main.record : Int fn(Option<(Int a, Never b)>) exported
+    (o#13)
+    (block (let (None #1 <(Int a, Never b)>) o#13) (lit Int 0)))
+  (def Main.declared : Int fn(Result<Main.Broken, Int>) exported
+    (result#14)
+    (block (let (Ok #1 <Main.Broken, Int> value#15) result#14) value#15))
+  (def Main.recursive : Int fn(Result<Main.Deep, Int>) exported
+    (result#16)
+    (block (let (Ok #1 <Main.Deep, Int> value#17) result#16) value#17))
+  (def Main.variants : Int fn(Main.Shape) exported
+    (shape#18)
+    (match shape#18 (arm (Dot #0) (lit Int 0)) (arm (Line #2 n#19) n#19)))
+  (def Main.handled : Int fn(Int fn[Fail<Never>]()) exported
+    (action#20)
+    (block
+      (let (Ok #1 <Never, Int> value#21) (call (global Std.Prelude.try <[], Int, Never>) action#20))
+      value#21))
+  (def Main.absurd : a fn(Never) exported (n#22) (match n#22))
+  (def Main.inhabited : Int fn(Option<Array<Never>>, Option<Never fn()>) exported
+    (a#23 b#24)
+    (match
+      (tuple a#23 b#24)
+      (arm (tuple (Some #0 <Array<Never>> _) (Some #0 <Never fn()> _)) (lit Int 1))
+      (arm _ (lit Int 0))))
+  (foreign-data Std.Prelude.Option Std.Prelude.Result)
+  (foreign-effects Std.Prelude.Fail))
+== Bad.kelp
+Bad.kelp:6:5: error[E0453]: this arm is unreachable: a value it matches would need a value of Never
+6 |     Err(_) -> 0
+  |     ^~~~~~~~~~~
+    note: remove it; Never has no values, so the case needs no arm
+Bad.kelp:13:5: error[E0453]: this arm is unreachable: the arms before it match every value it matches
+13 |     else -> 0
+   |     ^~~~~~~~~
+    note: remove it, or move it before the arm that covers it
+Bad.kelp:18:3: error[E0450]: this match does not cover every case: Ok(None) is missing
+18 |   match result {
+   |   ^~~~~~~~~~~~
+    note: add an arm `Ok(None) -> ...`, or an `else -> ...` arm
+Bad.kelp:24:3: error[E0451]: this binding pattern can fail: it does not match Err(_)
+24 |   Ok(value) = result
+   |   ^~~~~~~~~
+    note: use a match to handle the other cases
+Bad.kelp:29:3: error[E0451]: this binding pattern can fail: it does not match Err(_)
+29 |   Ok(value) = result
+   |   ^~~~~~~~~
+    note: use a match to handle the other cases
+Bad.kelp:34:3: error[E0451]: this binding pattern can fail: it does not match Some(_)
+34 |   None = o
+   |   ^~~~
+    note: use a match to handle the other cases
+Bad.kelp:40:3: error[E0451]: this binding pattern can fail: it does not match Some(_)
+40 |   None = o
+   |   ^~~~
+    note: use a match to handle the other cases

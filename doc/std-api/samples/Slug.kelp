@@ -1,0 +1,87 @@
+/// Web addresses made from titles, with their tests. `Slug` is opaque, so every value of it was
+/// made by `parse` or `fromTitle`.
+
+import Std.Array
+import Std.Char
+import Std.Json (FromJson, JsonError)
+import Std.String
+import Std.Test (Arbitrary)
+
+opaque type Slug(String)
+
+/// The slug written exactly so, `None` unless it is lower-case words joined by single dashes.
+Option<Slug> parse(String text) {
+  pieces = String.split(text, "-")
+  if Foldable.all(pieces, _isWord) { Some(Slug(text)) } else { None }
+}
+
+/// The words of a title joined by dashes, `None` when it has no letter or digit.
+Option<Slug> fromTitle(String title) {
+  letters = Functor.map(
+    String.toArray(String.toLower(title)),
+    (character) -> { if _isAllowed(character) { character } else { ' ' } }
+  )
+  String.fromArray(letters) |> String.words |> String.join("-") |> parse
+}
+
+String toText(Slug slug) {
+  Slug(text) = slug
+  text
+}
+
+Bool _isWord(String text) {
+  !String.isEmpty(text) && Foldable.all(String.toArray(text), _isAllowed)
+}
+
+Bool _isAllowed(Char character) {
+  Char.isDigit(character) || character >= 'a' && character <= 'z'
+}
+
+Slug _join(Array<String> words) {
+  Slug(String.join(words, "-"))
+}
+
+instance FromJson<Slug> {
+  fromJson(value, options) {
+    text = FromJson.fromJson(value, options)
+    parse(text) |> orFail(JsonMismatch(path = "", message = "expected a slug, found ${text}"))
+  }
+}
+
+instance Arbitrary<Slug> {
+  generator() {
+    word = Test.oneOf("a", ["kelp", "42"])
+    Monad.flatMap(
+      word,
+      (first) -> Functor.map(Test.arrayOf(word), (rest) -> _join([first] ++ rest))
+    )
+  },
+  shrink(slug) {
+    pieces = String.split(toText(slug), "-")
+    if Array.length(pieces) > 1 { Functor.map(pieces, Slug) } else { [] }
+  }
+}
+
+titlesBecomeSlugs[Test]() {
+  Test.assertEqual(Some("hello-world"), Functor.map(fromTitle("Hello, World!"), toText))
+  Test.assertEqual(None, fromTitle("?!"))
+}
+
+everySlugParses[Test]() {
+  Test.forAll((Slug slug) -> Test.assertEqual(Some(slug), parse(toText(slug))))
+}
+
+everyTitleGivesAValidSlugOrNone[Test]() {
+  Test.forAll((String title) -> {
+    slug = fromTitle(title)
+    Test.assertEqual(slug, Monad.flatMap(slug, (found) -> parse(toText(found))))
+  })
+}
+
+aBadSlugDoesNotDecode[Test]() {
+  Result<JsonError, Slug> result = try(() -> Json.decode("\"Not a slug\""))
+  Test.assertEqual(
+    Err(JsonMismatch(path = "", message = "expected a slug, found Not a slug")),
+    result
+  )
+}

@@ -1,0 +1,95 @@
+Names through their module, effect or class; a module and an effect that
+share a name; import lists; re-exports. [interface]
+-- Repo/Users.kelp --
+type User(String id)
+
+effect Users {
+  User find(String id)
+}
+
+class Named<a> {
+  String nameOf(a value)
+}
+
+type Kind = Guest | Member(Int)
+
+User findOrFail[Users](String id) {
+  Users.find(id)
+}
+
+Int limit = 10
+-- Facade.kelp --
+export import Repo.Users (Users, Kind, findOrFail, limit)
+
+Int own = 1
+-- Main.kelp --
+import Repo.Users (User, Users, Kind)
+import Facade as F
+
+// Users.find is the operation, Users.findOrFail the module's function.
+User both[Users]() {
+  _ = Users.find("1")
+  Users.findOrFail("2")
+}
+
+Int kinds(Kind kind) {
+  match kind {
+    Guest -> Users.limit,
+    Member(n) -> n
+  }
+}
+
+String through[Users.Named<a>](a value) {
+  Users.Named.nameOf(value)
+}
+
+// The same names through the re-export are the same entities.
+User reexported[F.Users]() {
+  F.Users.find("1")
+}
+
+F.Kind sameKind() {
+  F.Member(F.limit + F.own)
+}
+
+User handled[r](User fn[Users, r]() action) {
+  match action() {
+    F.Users.find(id) -> User(id)
+  }
+}
+-- Bad.kelp --
+import Repo.Users
+import Facade (Users)
+import Repo.Users as R (Member)
+
+Int notListed() {
+  limit
+}
+
+Users.User noQualifier[Users]() {
+  find("1")
+}
+
+Users.Kind variant() {
+  Guest
+}
+
+Int unknownMember[Users]() {
+  Users.serch("1")
+}
+
+Int unknownModule() {
+  Nowhere.find("1")
+}
+-- Shared.kelp --
+effect Shared {
+  Int go()
+}
+
+Int go() {
+  1
+}
+-- Again.kelp --
+export import Repo.Users (Kind, missing)
+
+type Kind(Int)

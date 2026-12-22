@@ -169,9 +169,6 @@ func (f *foreign) typ(t types.Type) {
 		for _, fd := range t.Fields {
 			f.typ(fd.Type)
 		}
-		if t.Tail != nil {
-			f.typ(t.Tail)
-		}
 	case *types.EffectRow:
 		if t == nil {
 			return
@@ -321,8 +318,10 @@ func (f *foreign) expr(e core.Expr) {
 			f.expr(fd.Value)
 		}
 	case *core.Select:
+		f.con(e.Data)
 		f.expr(e.Record)
 	case *core.Update:
+		f.con(e.Data)
 		f.expr(e.Record)
 		for _, fd := range e.Fields {
 			f.expr(fd.Value)

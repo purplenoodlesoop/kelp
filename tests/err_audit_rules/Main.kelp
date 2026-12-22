@@ -1,0 +1,29 @@
+Int a = b
+
+Int b = a + 1
+
+Int fn() later[Fail<String>]() {
+  match fail("x") {
+    Fail.raise(_) -> abort () -> abort 1,
+    else f -> f
+  }
+}
+
+Bool isZero(Float f) {
+  match f {
+    0.0 -> True,
+    else -> False
+  }
+}
+
+Int first(Option<Int> o) {
+  match o {
+    Some(x) -> x,
+    None -> 0,
+    Some(1) -> 1
+  }
+}
+
+Int pick[Fail<String>, Fail<Int>]() {
+  fail(arrayGet([], 0))
+}

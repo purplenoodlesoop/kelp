@@ -33,10 +33,10 @@ import (
 
 const keyTick, keyNoise = "Bench.Tick", "Bench.Noise"
 
-type H_Tick struct{ Tick func() int32 }
+type H_Tick struct{ Tick func() int64 }
 type H_Noise struct{ Noise func() }
 
-func V_loop(hTick *H_Tick, hNoise *H_Noise, n, acc int32) int32 {
+func V_loop(hTick *H_Tick, hNoise *H_Noise, n, acc int64) int64 {
 	for {
 		if std.Eq_Int_eq(n, 0) {
 			return acc
@@ -45,7 +45,7 @@ func V_loop(hTick *H_Tick, hNoise *H_Noise, n, acc int32) int32 {
 	}
 }
 
-func V_nest(hTick *H_Tick, hNoise *H_Noise, k, n int32) int32 {
+func V_nest(hTick *H_Tick, hNoise *H_Noise, k, n int64) int64 {
 	if std.Eq_Int_eq(k, 0) {
 		return V_loop(hTick, hNoise, n, 0)
 	}
@@ -53,35 +53,35 @@ func V_nest(hTick *H_Tick, hNoise *H_Noise, k, n int32) int32 {
 	return V_nest(hTick, T_1, std.Num_Int_sub(k, 1), n)
 }
 
-func V_effectBench(depth, n int32) int32 {
-	T_1 := &H_Tick{Tick: func() int32 { return 1 }}
+func V_effectBench(depth, n int64) int64 {
+	T_1 := &H_Tick{Tick: func() int64 { return 1 }}
 	T_2 := &H_Noise{Noise: func() {}}
 	return V_nest(T_1, T_2, std.Num_Int_sub(depth, 1), n)
 }
 
 // Row-tail form.
 
-func V_loopFold(hTick *H_Tick, hNoise *H_Noise, n int32) int32 {
+func V_loopFold(hTick *H_Tick, hNoise *H_Noise, n int64) int64 {
 	T_1 := (*kelprt.Ctx)(nil).Push(keyNoise, hNoise).Push(keyTick, hTick)
-	return kelprt.IntFold(T_1, n, int32(0), func(ctx *kelprt.Ctx, acc int32, i int32) int32 {
+	return kelprt.IntFold(T_1, n, int64(0), func(ctx *kelprt.Ctx, acc int64, i int64) int64 {
 		return std.Num_Int_add(acc, kelprt.Get[*H_Tick](ctx, keyTick).Tick())
 	})
 }
 
-func V_nestFold(hTick *H_Tick, hNoise *H_Noise, k, n int32) int32 {
+func V_nestFold(hTick *H_Tick, hNoise *H_Noise, k, n int64) int64 {
 	if std.Eq_Int_eq(k, 0) {
 		return V_loopFold(hTick, hNoise, n)
 	}
 	return V_nestFold(hTick, &H_Noise{Noise: func() {}}, std.Num_Int_sub(k, 1), n)
 }
 
-func V_effectBenchFold(depth, n int32) int32 {
-	return V_nestFold(&H_Tick{Tick: func() int32 { return 1 }}, &H_Noise{Noise: func() {}}, std.Num_Int_sub(depth, 1), n)
+func V_effectBenchFold(depth, n int64) int64 {
+	return V_nestFold(&H_Tick{Tick: func() int64 { return 1 }}, &H_Noise{Noise: func() {}}, std.Num_Int_sub(depth, 1), n)
 }
 
 // Abort.
 
-func V_check(hFail *std.H_Fail[int32], i int32) int32 {
+func V_check(hFail *std.H_Fail[int64], i int64) int64 {
 	if std.Eq_Int_eq(std.Num_Int_mod(i, 8), 0) {
 		hFail.Fail(i)
 		kelprt.Unreachable()
@@ -89,13 +89,13 @@ func V_check(hFail *std.H_Fail[int32], i int32) int32 {
 	return i
 }
 
-func V_deep(hFail *std.H_Fail[int32], i int32) int32 {
+func V_deep(hFail *std.H_Fail[int64], i int64) int64 {
 	return std.Num_Int_add(V_check(hFail, i), 1)
 }
 
-func V_tryAll(n int32) int32 {
-	return kelprt.IntFold(nil, n, int32(0), func(ctx *kelprt.Ctx, acc int32, i int32) int32 {
-		T_1 := std.Try(ctx, func(hFail *std.H_Fail[int32], _ *kelprt.Ctx) int32 { return V_deep(hFail, i) })
+func V_tryAll(n int64) int64 {
+	return kelprt.IntFold(nil, n, int64(0), func(ctx *kelprt.Ctx, acc int64, i int64) int64 {
+		T_1 := std.Try(ctx, func(hFail *std.H_Fail[int64], _ *kelprt.Ctx) int64 { return V_deep(hFail, i) })
 		switch T_1.Tag {
 		case 1:
 			return std.Num_Int_add(acc, T_1.Ok_0)

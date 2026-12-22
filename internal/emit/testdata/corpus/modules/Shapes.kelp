@@ -1,0 +1,31 @@
+// A module with a visible variant type, a class and an effect.
+
+type Shape = Circle(Float) | Square(Float)
+
+class Named<a> {
+  String name(a value)
+}
+
+instance Named<Shape> {
+  name(value) {
+    match value {
+      Circle(_) -> "circle",
+      Square(_) -> "square"
+    }
+  }
+}
+
+effect Counter {
+  Int bump()
+}
+
+Float area(Shape s) {
+  match s {
+    Circle(r) -> 3.0 * r * r,
+    Square(x) -> x * x
+  }
+}
+
+Int twoBumps[Counter]() {
+  Counter.bump() + Counter.bump()
+}

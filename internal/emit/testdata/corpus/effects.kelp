@@ -1,0 +1,139 @@
+// Effects and handlers: values returned to the caller, abort, result arms,
+// nested and recursive handlers, effects through higher-order functions,
+// State and Fail.
+
+effect Ask {
+  Int ask()
+}
+
+effect Log {
+  log(String line)
+}
+
+effect Exc {
+  a raise(Int code)
+}
+
+effect Tick {
+  Int tick()
+}
+
+Int prog[Ask]() {
+  Ask.ask() + Ask.ask() * 2
+}
+
+Int logged[Ask, Log]() {
+  Log.log("start")
+  n = Ask.ask()
+  Log.log("got " ++ Show.show(n))
+  n
+}
+
+Int check[Exc](Int n) {
+  if n < 0 { Exc.raise(n) } else { n }
+}
+
+// Recursive handlers told apart by frame identity: the handler at depth 2
+// aborts; the inner ones re-raise outward.
+Int depth[Exc](Int n) {
+  match (if n == 0 { Exc.raise(0) } else { depth(n - 1) + 1 }) {
+    Exc.raise(e) -> if n == 2 { abort e + 100 } else { abort Exc.raise(e + 1) }
+  }
+}
+
+Int askedCheck[Exc]() {
+  match check(-3) + Ask.ask() {
+    Ask.ask() -> 1
+  }
+}
+
+Int count[Tick](Int n, Int acc) {
+  if n == 0 { acc } else { count(n - 1, acc + Tick.tick()) }
+}
+
+handlers[Test]() {
+  Test.assertEqual(21, match prog() { Ask.ask() -> 7 })
+  r = match prog() {
+    Ask.ask() -> 1,
+    else total -> total * 10
+  }
+  Test.assertEqual(30, r)
+  // A clause performing the outer handler's effect.
+  nested = match (match prog() { Ask.ask() -> Ask.ask() + 1 }) {
+    Ask.ask() -> 10
+  }
+  Test.assertEqual(33, nested)
+}
+
+multipleEffects[Test]() {
+  (n, lines) = runState("", () -> match logged() {
+    Ask.ask() -> 5,
+    Log.log(line) -> State.update((text) -> text ++ line ++ ";")
+  })
+  Test.assertEqual(5, n)
+  Test.assertEqual("start;got 5;", lines)
+}
+
+aborts[Test]() {
+  Test.assertEqual(10, match check(-5) * 2 { Exc.raise(e) -> abort -e * 2 })
+  Test.assertEqual(7, match check(7) { Exc.raise(e) -> abort 0 })
+  Test.assertEqual(104, match depth(4) { Exc.raise(e) -> abort -1 })
+  // abort crossing an inner handler of another effect
+  crossed = match askedCheck() + 100 {
+    Exc.raise(e) -> abort e * 2
+  }
+  Test.assertEqual(-6, crossed)
+}
+
+effectfulLambdas[Test]() {
+  xs = match arrayMap([1, 2, 3], (x) -> x + Ask.ask()) {
+    Ask.ask() -> 10
+  }
+  Test.assertEqual([11, 12, 13], xs)
+  total = match arrayFold([1, 2, 3], 0, (acc, x) -> acc + x * Tick.tick()) {
+    Tick.tick() -> 2
+  }
+  Test.assertEqual(12, total)
+  // A closure created under one handler, called under another.
+  f = (y) -> y + Ask.ask()
+  Test.assertEqual(101, match f(1) { Ask.ask() -> 100 })
+  Test.assertEqual(201, match f(1) { Ask.ask() -> 200 })
+}
+
+stateAndFail[Test]() {
+  (r, s) = runState(10, () -> {
+    State.update((n) -> n * 2)
+    State.get() + 1
+  })
+  Test.assertEqual(21, r)
+  Test.assertEqual(20, s)
+  Test.assertEqual(Err("boom"), try(() -> failing(True)))
+  Test.assertEqual(Ok(1), try(() -> failing(False)))
+  (res, st) = runState(0, () -> try(() -> {
+    State.update((old) -> 5)
+    failing(True)
+  }))
+  Test.assertEqual(Err("boom"), res)
+  Test.assertEqual(5, st)
+}
+
+Int failing[Fail<String>](Bool b) {
+  if b { fail("boom") } else { 1 }
+}
+
+loops[Test]() {
+  Test.assertEqual(100000, match count(100000, 0) { Tick.tick() -> 1 })
+}
+
+// A handler for Test written by the user receives and ignores call sites.
+userTestHandler[Test]() {
+  inner = match quietly() {
+    Test.assert(c) -> (),
+    Test.assertEqual(x, y) -> ()
+  }
+  Test.assertEqual((), inner)
+}
+
+quietly[Test]() {
+  Test.assert(False)
+}

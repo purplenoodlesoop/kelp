@@ -1,0 +1,232 @@
+package check
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+
+	"kelp/internal/diag"
+	"kelp/internal/goimport"
+	"kelp/internal/syntax"
+)
+
+// TestCaseSources checks the sources of the end-to-end cases (tests/) with
+// the real Go importer and compares the diagnostics of the parser and the
+// checker with those the cases expect. Cases that expect a diagnostic of the
+// driver are left to the driver.
+func TestCaseSources(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	loadStd()
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "tests")); os.IsNotExist(err) {
+		t.Skip("no tests/ next to the compiler's sources; the e2e check of nix/go.nix runs this test with them")
+	}
+	cases, _ := filepath.Glob(filepath.Join(root, "tests", "*", "case.json"))
+	if len(cases) == 0 {
+		t.Fatal("no cases found")
+	}
+	importer := goimport.New(goimport.Config{Dir: root})
+	for _, file := range cases {
+		dir := filepath.Dir(file)
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			data, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var tc struct {
+				Project string
+				Command string
+				Want    struct {
+					Diagnostics []struct {
+						Code, File, Message string
+						Line, Col           int
+					}
+				}
+			}
+			if err := json.Unmarshal(data, &tc); err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range tc.Want.Diagnostics {
+				if d.Code < "E0100" {
+					t.Skipf("expects %s of the driver", d.Code)
+				}
+			}
+			if tc.Project == "examples/http" {
+				t.Skip("needs a third-party module; TestExamples checks it")
+			}
+			if tc.Project != "" {
+				dir = filepath.Join(root, tc.Project)
+			}
+			got := checkDir(t, dir, importer, tc.Command != "check" && tc.Command != "test")
+			if len(got) != len(tc.Want.Diagnostics) {
+				t.Fatalf("got %d diagnostics, want %d:\n%s", len(got), len(tc.Want.Diagnostics), renderDiags(got, nil))
+			}
+			for i, d := range got {
+				w := tc.Want.Diagnostics[i]
+				if string(d.Code) != w.Code || d.Span.File != w.File || d.Span.Start.Line != w.Line || d.Span.Start.Col != w.Col || !strings.Contains(d.Message, w.Message) {
+					t.Errorf("got %s, want %s:%d:%d %s %q", d.Error(), w.File, w.Line, w.Col, w.Code, w.Message)
+				}
+			}
+		})
+	}
+}
+
+// checkDir checks every module directly in dir, in dependency order.
+func checkDir(t *testing.T, dir string, importer goimport.Importer, entry bool) []diag.Diagnostic {
+	t.Helper()
+	paths, _ := filepath.Glob(filepath.Join(dir, "*.kelp"))
+	mods := map[string]*syntax.Module{}
+	var out []diag.Diagnostic
+	broken := map[string]bool{}
+	var names []string
+	for _, p := range paths {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, ds := syntax.Parse(filepath.Base(p), src)
+		name := moduleOf(filepath.Base(p))
+		mods[name] = m
+		broken[name] = len(ds) > 0
+		names = append(names, name)
+		out = append(out, ds...)
+	}
+	sort.Strings(names)
+	deps := copyDeps(stdIface)
+	done := map[string]bool{}
+	var visit func(string)
+	visit = func(name string) {
+		if done[name] || mods[name] == nil {
+			return
+		}
+		done[name] = true
+		for _, im := range mods[name].Imports {
+			visit(im.Path)
+		}
+		if broken[name] {
+			return
+		}
+		res, ds := Check(&Config{Module: name, Deps: copyDeps(deps), Go: importer, Entry: entry && name == "Main"}, mods[name])
+		deps[name] = res.Interface
+		out = append(out, ds...)
+	}
+	for _, n := range names {
+		visit(n)
+	}
+	diag.Sort(out)
+	return out
+}
+
+// TestFixes applies the fix of the first diagnostic of each source and
+// checks that the result has no diagnostics left.
+func TestFixes(t *testing.T) {
+	loadStd()
+	const user = "type User(String id, String name)\n\ntype Project(String id, String name)\n\n"
+	const effect = "effect Log {\n  log(String line)\n}\n\n"
+	cases := map[string]struct {
+		code diag.Code
+		src  string
+	}{
+		"record to declared":    {CodeTypeMismatch, user + "User f((String id, String name) plain) {\n  plain\n}\n"},
+		"declared to record":    {CodeTypeMismatch, user + "(String id, String name) f(User user) {\n  user\n}\n"},
+		"declared to declared":  {CodeTypeMismatch, user + "Project f(User user) {\n  user\n}\n"},
+		"record written out":    {CodeTypeMismatch, user + "User f() {\n  (id = \"1\", name = \"Ann\")\n}\n"},
+		"name of a field":       {CodeUnknownField, "type Circle(Float radius)\n\nCircle f(Float r) {\n  Circle(r)\n}\n"},
+		"name in a pattern":     {CodeUnknownField, "type Circle(Float radius)\n\nFloat f(Circle c) {\n  Circle(r) = c\n  r\n}\n"},
+		"skip fields":           {CodeMissingField, user + "String f(User user) {\n  User(id) = user\n  id\n}\n"},
+		"no fields":             {CodeArityMismatch, "type Stop\n\nStop f() {\n  Stop()\n}\n"},
+		"requirement, none yet": {CodeUnhandledEffect, effect + "f() {\n  Log.log(\"x\")\n}\n"},
+		"requirement, one more": {CodeUnhandledEffect, effect + "f[Fail<Int>]() {\n  Log.log(\"x\")\n}\n"},
+		"bare operation":        {CodeUnknownName, effect + "f[Log]() {\n  log(\"x\")\n}\n"},
+		"bare method":           {CodeUnknownName, "String f(Int n) {\n  show(n)\n}\n"},
+		"abort":                 {CodeMustAbort, "Int f() {\n  match fail(\"x\") {\n    Fail.raise(_) -> 0,\n    else n -> n\n  }\n}\n"},
+		"discard":               {CodeResultDiscarded, "f() {\n  Num.abs(Num.negate(1))\n  ()\n}\n"},
+		"test result":           {CodeBadTestBody, "Int f[Test]() {\n  unreachable(\"x\")\n}\n"},
+		"Int64":                 {CodeUnknownName, "Int64 n = 1\n"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			run := func(src []byte) []diag.Diagnostic {
+				m, ds := syntax.Parse("Main.kelp", src)
+				if len(ds) > 0 {
+					return ds
+				}
+				_, ds = Check(&Config{Module: "Main", Deps: copyDeps(stdIface)}, m)
+				return ds
+			}
+			src := []byte(c.src)
+			ds := run(src)
+			if len(ds) != 1 || ds[0].Code != c.code || ds[0].Fix == nil {
+				t.Fatalf("want one %s with a fix, got:\n%s", c.code, renderDiags(ds, map[string][]byte{"Main.kelp": src}))
+			}
+			edits := ds[0].Fix.Edits
+			sort.SliceStable(edits, func(i, j int) bool { return edits[i].Span.Start.Offset > edits[j].Span.Start.Offset })
+			fixed := c.src
+			for _, e := range edits {
+				fixed = fixed[:e.Span.Start.Offset] + e.NewText + fixed[e.Span.End.Offset:]
+			}
+			if left := run([]byte(fixed)); len(left) > 0 {
+				t.Errorf("the fixed source does not check:\n%s\n%s", fixed, renderDiags(left, map[string][]byte{"Main.kelp": []byte(fixed)}))
+			}
+		})
+	}
+}
+
+// TestInstancesOfSiblings: two modules that do not know each other may each
+// declare an instance for a Go type; the module that brings them together
+// reports it.
+func TestInstancesOfSiblings(t *testing.T) {
+	loadStd()
+	run := func(name, src string, more ...string) []diag.Diagnostic {
+		deps := copyDeps(stdIface)
+		for _, m := range more {
+			p, _ := syntax.Parse(m+".kelp", []byte("import go \"net/http\" as Http\n\ninstance Show<Http.Request> {\n  show(value) { \"\" }\n}\n"))
+			res, ds := Check(&Config{Module: m, Deps: copyDeps(stdIface), Go: fakeGo()}, p)
+			if len(ds) > 0 {
+				t.Fatal(ds)
+			}
+			deps[m] = res.Interface
+		}
+		p, _ := syntax.Parse(name+".kelp", []byte(src))
+		_, ds := Check(&Config{Module: name, Deps: deps, Go: fakeGo()}, p)
+		return ds
+	}
+	if ds := run("Main", "import A\n", "A"); len(ds) > 0 {
+		t.Errorf("one instance: %v", ds)
+	}
+	ds := run("Main", "import A\nimport B\n", "A", "B")
+	if len(ds) != 1 || ds[0].Code != CodeDuplicateInstance || ds[0].Span.Start.Line != 1 {
+		t.Errorf("two instances: got %v", ds)
+	}
+}
+
+// TestManyFields: a match on a type with many fields is still checked in
+// full.
+func TestManyFields(t *testing.T) {
+	loadStd()
+	var fields, tests []string
+	for i := range 100 {
+		n := "f" + strings.Repeat("x", i)
+		fields = append(fields, "Bool "+n)
+		tests = append(tests, n+" = _")
+	}
+	tests[99] = strings.Replace(tests[99], "_", "True", 1)
+	src := "type Wide(" + strings.Join(fields, ", ") + ")\n\nInt f(Wide w) {\n  match w {\n    Wide(" + strings.Join(tests, ", ") + ") -> 1\n  }\n}\n"
+	m, ds := syntax.Parse("Main.kelp", []byte(src))
+	if len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	_, ds = Check(&Config{Module: "Main", Deps: copyDeps(stdIface)}, m)
+	if len(ds) != 1 || ds[0].Code != CodeNonExhaustive {
+		t.Errorf("want one %s, got %v", CodeNonExhaustive, ds)
+	}
+}

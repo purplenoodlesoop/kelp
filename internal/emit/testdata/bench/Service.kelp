@@ -1,0 +1,36 @@
+// A service-shaped workload (bench/service), with Go's strings.Cut and a
+// Go price table, since Std has no string slicing or map natives yet.
+
+import Std.Go
+import go "strconv" as Strconv
+import go "strings" as Strings
+import go "kelpbench/service/prices" as Prices
+
+type Order(Int qty, String user)
+
+Option<Order> parseLine[Go](String line) {
+  (_, afterUser, found) = Strings.Cut(line, "\"user\":\"")
+  if !found {
+    None
+  } else {
+    (user, rest, _) = Strings.Cut(afterUser, "\"")
+    (_, afterQty, _) = Strings.Cut(rest, "\"qty\":")
+    (qtyText, _, _) = Strings.Cut(afterQty, "}")
+    match try(() -> Strconv.Atoi(qtyText)) {
+      Ok(n) -> Some(Order(qty = n, user)),
+      Err(_) -> None
+    }
+  }
+}
+
+String respond[Go](Go.Bytes body, Go.Ptr<Prices.Prices> prices) {
+  lines = Go.sliceToArray(Strings.Split(Go.bytesToString(body), "\n"))
+  out = arrayFlatMap(lines, (l) -> match parseLine(l) {
+    Some(o) -> {
+      (p, ok) = prices.Get(o.user)
+      if ok { [o.user ++ ":" ++ Show.show(o.qty * p)] } else { [] }
+    },
+    None -> []
+  })
+  Strings.Join(Go.stringsToSlice(out), "\n")
+}

@@ -12,8 +12,15 @@
 //     object with its full conversion plan);
 //   - pattern matches are exhaustive (checked) and keep nested patterns;
 //     the emitter tests arms top to bottom (see Match);
-//   - pattern parameters, pipes, record puns, constructor values and Go
+//   - pattern parameters, pipes, bare field names, constructor values and Go
 //     members used as values are desugared;
+//   - the fields of a declared type are in declaration order wherever a
+//     constructor is built or matched, whatever order the source names them
+//     in; a Block of Lets around a Construct keeps the source's evaluation
+//     order;
+//   - a function given where one with more requirements is expected is
+//     wrapped in a Lambda of the expected type, so a function value's type
+//     always says how it is called;
 //   - every expression carries its source span and its zonked type.
 //
 // Core values are trees: a node is never shared between two parents. Core
@@ -88,7 +95,9 @@ type Def struct {
 	Name types.QName
 	Span diag.Span
 	// Scheme is the generalized (or declared) type.
-	Scheme   *types.Scheme
+	Scheme *types.Scheme
+	// Exported is set for a name visible to other modules (one that does
+	// not begin with "_").
 	Exported bool
 	Dicts    []*DictVar
 	Params   []*Var
@@ -156,7 +165,7 @@ type MethodImpl struct {
 }
 
 // Test is a test: a top-level function with no parameters and result
-// Unit whose requirements include the Test effect (SPEC.md "Tests"). The
+// () whose requirements include the Test effect (SPEC.md "Tests"). The
 // function itself is an ordinary Def of the module; Test only marks it.
 type Test struct {
 	// Name is the function's name, unique within its module.
@@ -164,7 +173,8 @@ type Test struct {
 	// Def is the QName of the test's Def.
 	Def  types.QName
 	Span diag.Span
-	// Effects is the function's row without Test; it contains at most Go.
+	// Effects is the function's row without Test; it contains at most Go
+	// and Async.
 	Effects *types.EffectRow
 	// Pure is set when Effects is empty: the result may be cached, and
 	// "kelp test" reports purity either way.

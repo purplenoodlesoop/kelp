@@ -1,0 +1,40 @@
+import Std.Go
+import go "fmt" as Fmt
+import go "os" as Os
+
+type OpenError = Empty | Failed(String)
+
+// A wrapper that calls Go (Fail<Go.Error>) and raises its own
+// Fail<OpenError>: the match takes the Go failure, the caller's try the
+// wrapper's own.
+Go.Ptr<Os.File> open[Go, Fail<OpenError>](String path) {
+  if path == "" {
+    fail(Empty)
+  } else {
+    match Os.Open(path) {
+      Fail.raise(_) -> abort fail(Failed(path)),
+      else f -> f
+    }
+  }
+}
+
+String describe(Result<OpenError, Go.Ptr<Os.File>> result) {
+  match result {
+    Ok(_) -> "opened",
+    Err(Empty) -> "empty path",
+    Err(Failed(path)) -> "cannot open " ++ path
+  }
+}
+
+main[Go]() {
+  say(describe(try(() -> open(""))))
+  say(describe(try(() -> open("/nonexistent/kelp-e2e"))))
+  say(Show.show(-2147483648))
+}
+
+say[Go](String line) {
+  match try(() -> Fmt.Println(line)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+}

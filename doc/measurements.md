@@ -9,10 +9,10 @@ Machine: Darwin arm64, 10 logical CPUs, go1.27.4.
 
 | Build | Kelp | go build | Total |
 |---|---|---|---|
-| Cold: no _kelp, empty Go cache | 302.7ms | 2474.7ms | 2777.5ms |
-| No _kelp, warm Go cache | 15.6ms | 67.5ms | 83.0ms |
-| Rebuild, nothing changed | 2.8ms | 62.6ms | 65.4ms |
-| Rebuild after a one-line body edit of Users.kelp | 3.9ms | 166.6ms | 170.5ms |
+| Cold: no _kelp, empty Go cache | 771.1ms | 2785.6ms | 3556.7ms |
+| No _kelp, warm Go cache | 26.9ms | 65.8ms | 92.8ms |
+| Rebuild, nothing changed | 2.8ms | 65.0ms | 67.7ms |
+| Rebuild after a one-line body edit of Users.kelp | 4.3ms | 216.1ms | 220.4ms |
 
 Modules per build (checked = recompiled, cached = taken from the incremental cache):
 
@@ -27,15 +27,15 @@ type information of the Go packages the example imports):
 
 ```
 timings (wall clock):
-  discover       8.2ms
-  parse          0.4ms
-  go import    285.3ms
-  interface      1.4ms
-  check          1.5ms
-  emit           2.7ms
+  discover       8.6ms
+  parse          0.7ms
+  go import    238.0ms
+  interface      1.3ms
+  check        507.6ms
+  emit          11.7ms
   write          3.2ms
-  go build    2474.7ms
-  total       2777.5ms  (kelp 302.7ms, go 2474.7ms)
+  go build    2785.6ms
+  total       3556.7ms  (kelp 771.1ms, go 2785.6ms)
 ```
 
 Phase times of the one-line-edit rebuild:
@@ -44,14 +44,88 @@ Phase times of the one-line-edit rebuild:
 timings (wall clock):
   discover       1.1ms
   parse          0.1ms
-  go import      0.4ms
+  go import      0.6ms
   interface      0.9ms
   check          0.1ms
-  emit           0.2ms
+  emit           0.4ms
   write          1.1ms
-  go build     166.6ms
-  total        170.5ms  (kelp 3.9ms, go 166.6ms)
+  go build     216.1ms
+  total        220.4ms  (kelp 4.3ms, go 216.1ms)
 ```
+
+## Typed code against the boxed code of stage 0
+
+Medians of five runs of `nix run .#measure`'s steps for each compiler, taken
+in turn on one machine: `main` (stage 0, boxed) and the typed emitter.
+
+| Build | Kelp, boxed | Kelp, typed | go build, boxed | go build, typed |
+|---|---|---|---|---|
+| Cold: no _kelp, empty Go cache | 732 ms | 743 ms | 2667 ms | 2653 ms |
+| No _kelp, warm Go cache | 16.0 ms | 27.2 ms | 63.4 ms | 63.4 ms |
+| Rebuild, nothing changed | 2.6 ms | 2.6 ms | 62.6 ms | 62.8 ms |
+| Rebuild after a one-line body edit of Users.kelp | 3.7 ms | 4.0 ms | 170.7 ms | 210.7 ms |
+
+Two are slower:
+
+- The first build of a project takes 11 ms more in the emitter. The prelude's
+  Go code grew from 41 to 64 KB: every instance method is a function of its
+  own, and types and classes have converters. Of the 12 ms the prelude takes,
+  10 are `gofmt`. It is emitted once per project and compiler.
+- A one-line edit takes 40 ms more in `go build`. Go recompiles one package
+  more: `InMemory` names the Go type of `User`, so its package imports that of
+  `Users` and is rebuilt when a body there changes. Boxed code named no type
+  and imported nothing.
+
+Kelp's own time for a cold build is mostly the go command loading the type
+information of `fmt`; it has varied from 0.3 to 1.5 seconds between runs, for
+both compilers.
+
+## Benchmarks of emitted code
+
+Produced by
+`nix develop -c go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v`:
+the programs of `internal/emit/testdata/bench` compiled as a development build,
+next to the prototype's hand-written development form and idiomatic Go.
+Medians of five runs, Apple M1 Pro, 10 logical CPUs, Go 1.27, while other work
+ran on the machine. `Int` is 64-bit here, and the hand-written versions were
+changed to match; the prototype's table below was measured with 32-bit `Int`.
+
+| Benchmark | Emitted | Written by hand, development form | Go | Emitted / Go |
+|---|---|---|---|---|
+| List: build and fold 1e6 (Go: linked list) | 19.5 ms | 20.4 ms | 20.4 ms | 0.95 |
+| Option/Result pipeline, 1e4 strings | 1040 µs, 42000 allocs | 785 µs, 33000 allocs | 119 µs, 2000 allocs | 8.8 |
+| Records: map/filter/fold, 1e4 | 131 µs, 1.3 MB | 67 µs, 0.7 MB | 6.6 µs | 20 |
+| Records: 10 updates of 1e4 | 283 µs | 323 µs | 82 µs | 3.5 |
+| Binary tree: 1e5 inserts + 1e5 lookups | 77.2 ms | 70.9 ms | 56.4 ms | 1.4 |
+| `sum` over `Num`, 1e4 Int | 21.7 µs | 21.5 µs | 3.2 µs | 6.7 |
+| `map` over `Functor`, Array of 1e4 | 243 µs | 210 µs | 8.8 µs | 28 |
+| `map` over `Functor`, Option | 47 ns | 44 ns | | |
+| Effect op x 1e7, handler depth 1, 5, 20 | 21.1 to 21.4 ms | 9.7 ms | 3.2 ms | 6.5 |
+| Abort: 1e5 `try`, 1 in 8 failing | 8.6 ms, 400000 allocs | 7.4 ms, 412500 allocs | 79 µs | 108 |
+| Service: decode 1000 lines, look up, respond | 186 µs, 5459 allocs | 157 µs, 4477 allocs | 69 µs, 577 allocs | 2.7 |
+
+Against the boxed code (measured earlier, 32-bit `Int`): the list took 54 ms
+with three allocations per element, now one; 1e7 effect operations took 204,
+262 and 496 ms at depth 1, 5 and 20, now 21 ms at every depth.
+
+Where emitted code is behind the form written by hand:
+
+- Records: `arrayFilter` is written in Kelp on `arrayFlatMap` and makes an
+  array of one element per item kept; the form by hand uses a native filter.
+  The standard library of stage 3 can have one.
+- Pipeline and service: one more allocation per `try`. A function value finds
+  its handlers in a context, where the form by hand passes it the handler
+  itself (`doc/decisions-emit.md`, "Representation").
+- Effects: 2.1 ns per operation, as the prototype measured with a 32-bit
+  `Int`, while the form by hand now runs at 1.0. The two loops compile to the
+  same loads, stores, call and arithmetic; they differ in the order of two
+  stack slots and in four no-ops that Go leaves for inlined functions. Which
+  of these costs the nanosecond has not been established.
+
+The list was measured with one process per form (`KELP_BENCH='List/emitted'`
+and so on): in one process, whichever form runs first is about 20% slower.
+
+Development builds have no speed target; the release build of stage 6 does.
 
 ## Typed representation prototype (milestone 2)
 
@@ -59,7 +133,8 @@ This section belongs to the typed-representation work; the section above
 belongs to the driver. Produced by
 `nix develop -c go -C bench test -p 1 -run '^$' -bench . -benchmem -count 5 ./...`
 (the list package with `-count 10`); medians. Machine: an arm64 laptop, 10
-logical CPUs, Go 1.27. Design and rules: `doc/typed-representation.md`.
+logical CPUs, Go 1.27, with a 32-bit `Int`. Design and rules:
+`doc/typed-representation.md`.
 
 "Boxed" is the milestone-1 emitter, measured earlier on the same machine
 where a number exists. "Dev" and "release" are the Go that the typed emitter

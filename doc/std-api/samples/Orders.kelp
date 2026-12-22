@@ -1,0 +1,76 @@
+/// A command-line tool: reads a JSON array of orders from a file and prints what each customer
+/// spent, the largest total first. `orders orders.json 3` prints the first three.
+
+import Std.Array
+import Std.File (FileError)
+import Std.Float
+import Std.Int
+import Std.Json (JsonError)
+import Std.Map
+import Std.Process
+import Std.String
+
+type Item(String name, Int quantity, Float price)
+
+type Order(String id, String customer as "customer_name", Array<Item> items)
+
+type Total(String customer, Int orders, Float amount)
+
+type Problem = NoFile | BadCount(String text) | BadFile(FileError) | BadInput(JsonError)
+
+main[Go]() {
+  match try(() -> run(Process.arguments())) {
+    Ok(text) -> Process.print(text),
+    Err(problem) -> {
+      Process.printError(explain(problem))
+      Process.exit(1)
+    }
+  }
+}
+
+String run[Go, Fail<Problem>](Array<String> arguments) {
+  path = Array.get(arguments, 0) |> orFail(NoFile)
+  count = match Array.get(arguments, 1) {
+    Some(text) -> Int.parse(text) |> orFail(BadCount(text)),
+    None -> 10
+  }
+  input = mapError(() -> File.read(path), BadFile)
+  Array<Order> orders = mapError(() -> Json.decode(input), BadInput)
+  report(orders, count)
+}
+
+String report(Array<Order> orders, Int count) {
+  totals(orders)
+    |> Array.sort((total) -> (-total.amount, total.customer))
+    |> Array.slice(0, count)
+    |> Functor.map(row)
+    |> String.join("\n")
+}
+
+Array<Total> totals(Array<Order> orders) {
+  groups = Map.toArray(Map.groupBy(orders, (order) -> order.customer))
+  Functor.map(groups, (group) -> {
+    (customer, placed) = group
+    amounts = Functor.map(placed, amount)
+    Total(customer, orders = Array.length(placed), amount = Foldable.sum(amounts))
+  })
+}
+
+Float amount(Order order) {
+  Foldable.sum(Functor.map(order.items, (item) -> Float.fromInt(item.quantity) * item.price))
+}
+
+String row(Total total) {
+  name = String.padEnd(total.customer, 20, ' ')
+  amount = String.padStart(Float.format(total.amount, 2), 10, ' ')
+  "${name} ${amount}  ${total.orders} orders"
+}
+
+String explain(Problem problem) {
+  match problem {
+    NoFile -> "usage: orders FILE [COUNT]",
+    BadFile(error) -> File.errorMessage(error),
+    BadCount(text) -> "the count must be a whole number, not ${text}",
+    BadInput(error) -> "the input is not a list of orders: ${Json.errorMessage(error)}"
+  }
+}

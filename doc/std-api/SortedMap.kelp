@@ -1,0 +1,62 @@
+/// Maps ordered by key. `left ++ right` joins two maps, `Functor.map` changes the values, and
+/// `Foldable` goes through the values. Use `Map` unless the order of the keys matters.
+
+/// A persistent balanced tree. Looking up, inserting and removing take logarithmic time.
+opaque type SortedMap<k, v>(Array<(k, v)> entries)
+
+/// A map of the pairs. A later pair replaces the value of an earlier one with the same key.
+SortedMap<k, v> fromArray[Ord<k>](Array<(k, v)> entries)
+
+/// The entries, from the smallest key to the largest.
+Array<(k, v)> toArray(SortedMap<k, v> map)
+
+/// The keys, from the smallest to the largest.
+Array<k> keys(SortedMap<k, v> map)
+
+/// The values, in the order of their keys.
+Array<v> values(SortedMap<k, v> map)
+
+/// The number of entries.
+Int length(SortedMap<k, v> map)
+
+/// Whether there are no entries.
+Bool isEmpty(SortedMap<k, v> map)
+
+/// The value of a key, `None` when it is missing.
+Option<v> get[Ord<k>](SortedMap<k, v> map, k key)
+
+/// Whether the key is present.
+Bool contains[Ord<k>](SortedMap<k, v> map, k key)
+
+/// The map with the key set to the value.
+SortedMap<k, v> insert[Ord<k>](SortedMap<k, v> map, k key, v value)
+
+/// The map without the key; the same map when it is missing.
+SortedMap<k, v> remove[Ord<k>](SortedMap<k, v> map, k key)
+
+/// Changes the value of one key. The function receives `None` when the key is missing, and
+/// returning `None` removes it.
+SortedMap<k, v> update[Ord<k>, r](SortedMap<k, v> map, k key, Option<v> fn[r](Option<v>) change)
+
+/// The entries that pass, in order.
+SortedMap<k, v> filter[Ord<k>, r](SortedMap<k, v> map, Bool fn[r](k, v) keep)
+
+/// The entry with the smallest key, `None` when the map is empty.
+Option<(k, v)> first(SortedMap<k, v> map)
+
+/// The entry with the largest key, `None` when the map is empty.
+Option<(k, v)> last(SortedMap<k, v> map)
+
+/// The entries whose keys are at least `start` and less than `end`.
+SortedMap<k, v> slice[Ord<k>](SortedMap<k, v> map, k start, k end)
+
+// Instances.
+//
+// instance Eq<SortedMap<k, v>>[Eq<k>, Eq<v>]
+// instance Show<SortedMap<k, v>>[Show<k>, Show<v>]
+// instance Hash<SortedMap<k, v>>[Hash<k>, Hash<v>]
+// instance Append<SortedMap<k, v>>[Ord<k>]
+// instance Empty<SortedMap<k, v>>
+// instance Functor<SortedMap<k>>
+// instance Foldable<SortedMap<k>>
+// instance Traversable<SortedMap<k>>

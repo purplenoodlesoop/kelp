@@ -13,7 +13,7 @@
 // case of known variant removes the Result (R5).
 package rel
 
-func V_loop_tick1(n, acc int32) int32 {
+func V_loop_tick1(n, acc int64) int64 {
 	for {
 		if n == 0 {
 			return acc
@@ -22,18 +22,18 @@ func V_loop_tick1(n, acc int32) int32 {
 	}
 }
 
-func V_nest_tick1(k, n int32) int32 {
+func V_nest_tick1(k, n int64) int64 {
 	if k == 0 {
 		return V_loop_tick1(n, 0)
 	}
 	return V_nest_tick1(k-1, n)
 }
 
-func V_effectBench(depth, n int32) int32 { return V_nest_tick1(depth-1, n) }
+func V_effectBench(depth, n int64) int64 { return V_nest_tick1(depth-1, n) }
 
-func V_tryAll(n int32) int32 {
-	acc := int32(0)
-	for i := int32(0); i < n; i++ {
+func V_tryAll(n int64) int64 {
+	acc := int64(0)
+	for i := int64(0); i < n; i++ {
 		if i%8 == 0 {
 			continue
 		}

@@ -1,0 +1,45 @@
+/// Tasks: green threads that live inside a scope. A task inherits the handlers in scope where it
+/// was spawned, and cancellation reaches it by itself.
+///
+/// When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so `using` releases
+/// what is held; a second one ends the process at once.
+
+import Std.Time (Duration)
+import go "context" as Context
+
+/// A running task with a result of type `a`.
+opaque type Task<a>(a)
+
+/// A crash caught by `attempt`.
+type Crash(String message, String location)
+
+/// Runs the action and waits for every task it spawned. When one fails, the others are cancelled
+/// and the failure continues from here.
+a scope[Async, r](a fn[Async, r]() action)
+
+/// Starts a task in the innermost scope.
+Task<a> spawn[Async, r](a fn[Async, r]() action)
+
+/// Waits for the task's result. If the task failed, that failure is raised here.
+a await[Async](Task<a> task)
+
+/// Runs the work on every item, at most `limit` at once, and returns the results in the order of
+/// the items. The first failure cancels the rest; a limit below 1 counts as 1.
+Array<b> all[Async, r](Array<a> items, Int limit, b fn[Async, r](a) work)
+
+/// Runs both and returns the result of the one that finishes first, whether it succeeds or fails.
+/// The other is cancelled.
+a race[Async, r](a fn[Async, r]() first, a fn[Async, r]() second)
+
+/// Runs the action and cancels it when the time is up, which gives `None`.
+Option<a> timeout[Async, r](Duration duration, a fn[Async, r]() action)
+
+/// Waits. A duration of zero or less does not wait.
+sleep[Async](Duration duration)
+
+/// Runs the action as a task of its own and returns a crash as `Err`. Failures and aborts pass
+/// through.
+Result<Crash, a> attempt[Async, r](a fn[Async, r]() action)
+
+/// Runs the action in a scope that is also cancelled when the Go context is.
+a withContext[Go, Async, r](Context.Context context, a fn[Go, Async, r]() action)

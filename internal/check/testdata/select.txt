@@ -1,12 +1,13 @@
-Selections whose receiver type is only solved later in the function:
-Go methods and fields, chains of them, record fields, and a receiver
-that is never solved (a record).
+Selections whose receiver type is only solved later in the function: Go
+methods and fields, chains of them, and fields of products.
 -- Main.kelp --
 import Std.Go
 import go "net/http" as Http
 import go "fmt" as Fmt
 
-export { Go } main() -> Unit {
+type Person(String name, Int age)
+
+main[Go]() {
   handler = (w, req) -> {
     w.Header().Set("Content-Type", "text/plain")
     _ = try(() -> w.Write(Go.stringToBytes(req.URL.Path)))
@@ -14,7 +15,9 @@ export { Go } main() -> Unit {
   }
   Http.HandleFunc("/", handler)
   getName = (r) -> r.name
-  Fmt.Println(getName({ name = "Ann", age = 3 }))
+  Fmt.Println(getName((name = "Ann", age = 3)))
+  getAge = (p) -> p.age
+  Fmt.Println(getAge(Person(name = "Bo", age = 4)))
   later = (w) -> w.Header()
   mux = Http.NewServeMux()
   Http.HandleFunc("/h", (w, r) -> {
@@ -23,19 +26,48 @@ export { Go } main() -> Unit {
   mux.HandleFunc("/m", handler)
 }
 
-export unknownRecord() -> Int {
-  f = (r) -> r.size
-  1
+// "..." waits for a type in the same way.
+Person older(Person person) {
+  grow = (p) -> Person(...p, age = p.age + 1)
+  grow(person)
+}
+
+(Int age, String name) plain(Person person) {
+  open = (p) -> (...p)
+  open(person)
+}
+
+Int first((Int, Int, Int) triple) {
+  head = ((x, ...)) -> x
+  head(triple)
+}
+
+Int oneField((Int x, Int y) point) {
+  getX = ((x = value, ...)) -> value
+  getX(point)
 }
 -- Bad.kelp --
 import go "net/http" as Http
 
-export { Go } bad() -> Unit {
+type Person(String name, Int age)
+
+bad[Go]() {
   handler = (w, req) -> w.Hedaer()
   Http.HandleFunc("/", handler)
 }
 
-export notARecord() -> Int {
+Int notARecord() {
   f = (n) -> n.size
   f(3)
+}
+
+Int unknownSpread() {
+  f = (p) -> Person(...p, age = 1)
+  1
+}
+
+Int unknownRest() {
+  f = ((x, ...)) -> x
+  g = ((a = b, ...)) -> b
+  1
 }

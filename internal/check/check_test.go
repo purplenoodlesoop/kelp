@@ -124,7 +124,7 @@ func fakeGo() *goimport.Fake {
 				Params:  []types.GoValue{{Go: str, Kelp: types.String, Conv: types.ConvAssert}},
 				Results: []types.GoValue{{Go: str, Kelp: types.String}}, Result: types.String}},
 			"strings.Repeat": {Kind: types.GoObjFunc, Pkg: "strings", Name: "Repeat", Func: &types.GoFunc{
-				Params:  []types.GoValue{{Go: str, Kelp: types.String, Conv: types.ConvAssert}, {Go: intT, Kelp: types.Int64, Conv: types.ConvIntToGo}},
+				Params:  []types.GoValue{{Go: str, Kelp: types.String, Conv: types.ConvAssert}, {Go: intT, Kelp: types.Int, Conv: types.ConvIntToGo}},
 				Results: []types.GoValue{{Go: str, Kelp: types.String}}, Result: types.String}},
 			"os.Open": {Kind: types.GoObjFunc, Pkg: "os", Name: "Open", Func: &types.GoFunc{
 				Params:  []types.GoValue{{Go: str, Kelp: types.String, Conv: types.ConvAssert}},
@@ -140,7 +140,7 @@ func fakeGo() *goimport.Fake {
 				Results: []types.GoValue{{Go: str, Kelp: types.String}}, Result: types.String}},
 			"fmt.Fprintf": {Kind: types.GoObjFunc, Pkg: "fmt", Name: "Fprintf", Func: &types.GoFunc{
 				Params:   []types.GoValue{{Go: named("io", "Writer"), Kelp: con("io", "Writer"), Conv: types.ConvAssert}, {Go: str, Kelp: types.String, Conv: types.ConvAssert}},
-				Variadic: &types.GoValue{Go: anyT}, Results: []types.GoValue{{Go: intT, Kelp: types.Int64, Conv: types.ConvIntFromGo}}, Error: true, Result: types.Int64}},
+				Variadic: &types.GoValue{Go: anyT}, Results: []types.GoValue{{Go: intT, Kelp: types.Int, Conv: types.ConvIntFromGo}}, Error: true, Result: types.Int}},
 			"os.Getenv": {Kind: types.GoObjFunc, Pkg: "os", Name: "Getenv", Func: &types.GoFunc{
 				Params:  []types.GoValue{{Go: str, Kelp: types.String, Conv: types.ConvAssert}},
 				Results: []types.GoValue{{Go: str, Kelp: types.String}}, Result: types.String}},
@@ -151,7 +151,7 @@ func fakeGo() *goimport.Fake {
 				Go: types.GoType{Kind: types.GoSliceType, Elem: &str}, Kelp: types.Apply(types.GoSlice, types.String)}},
 			"os.File": {Kind: types.GoObjType, Pkg: "os", Name: "File", Type: file},
 			"net/http.StatusOK": {Kind: types.GoObjConst, Pkg: "net/http", Name: "StatusOK", Const: "200",
-				Value: &types.GoValue{Go: intT, Kelp: types.Int64, Conv: types.ConvIntFromGo}},
+				Value: &types.GoValue{Go: intT, Kelp: types.Int, Conv: types.ConvIntFromGo}},
 			"net/http.Request":        {Kind: types.GoObjType, Pkg: "net/http", Name: "Request", Type: request},
 			"net/http.ResponseWriter": {Kind: types.GoObjType, Pkg: "net/http", Name: "ResponseWriter", Type: writer},
 			"net/http.HandleFunc": {Kind: types.GoObjFunc, Pkg: "net/http", Name: "HandleFunc", Func: &types.GoFunc{
@@ -184,7 +184,7 @@ func fakeGo() *goimport.Fake {
 				Value: &types.GoValue{Go: str, Kelp: types.String}},
 			"net/http.ResponseWriter.Write": {Kind: types.GoObjMethod, Pkg: "net/http", Name: "Write", Recv: ptrP(named("net/http", "ResponseWriter")),
 				Func: &types.GoFunc{Params: []types.GoValue{{Go: bytesT, Kelp: types.GoBytes, Conv: types.ConvAssert}},
-					Results: []types.GoValue{{Go: intT, Kelp: types.Int64, Conv: types.ConvIntFromGo}}, Error: true, Result: types.Int64}},
+					Results: []types.GoValue{{Go: intT, Kelp: types.Int, Conv: types.ConvIntFromGo}}, Error: true, Result: types.Int}},
 		},
 		Assignable: map[[2]string]bool{
 			{"*os.File", "net/http.Handler"}:           true,
@@ -597,28 +597,29 @@ func compactIface(i *iface.Interface) string {
 		var parts []string
 		for _, v := range vs {
 			n := v.Name + ":" + types.KindString(v.Kind)
-			if v.Implicit {
-				n += "(implicit)"
-			}
 			parts = append(parts, n)
 		}
 		return "[" + strings.Join(parts, " ") + "]"
 	}
 	for _, a := range i.Aliases {
-		fmt.Fprintf(&b, "  alias %s %s record=%v = %s\n", a.Name.Name, vars(a.Params), a.Record, types.TypeString(a.Type))
+		fmt.Fprintf(&b, "  alias %s %s = %s\n", a.Name.Name, vars(a.Params), types.TypeString(a.Type))
 	}
 	for _, d := range i.Data {
 		if d.Builtin {
 			fmt.Fprintf(&b, "  builtin %s %s\n", d.Name.Name, vars(d.Params))
 			continue
 		}
-		fmt.Fprintf(&b, "  data %s %s\n", d.Name.Name, vars(d.Params))
+		opaque := ""
+		if d.Opaque {
+			opaque = " opaque"
+		}
+		fmt.Fprintf(&b, "  data %s %s%s\n", d.Name.Name, vars(d.Params), opaque)
 		for _, c := range d.Ctors {
 			var fs []string
 			for _, f := range c.Fields {
 				fs = append(fs, types.TypeString(f))
 			}
-			fmt.Fprintf(&b, "    %s(%s) names=%v\n", c.Name, strings.Join(fs, ", "), c.FieldNames)
+			fmt.Fprintf(&b, "    %s(%s) names=%v externals=%q\n", c.Name, strings.Join(fs, ", "), c.FieldNames, c.Externals)
 		}
 	}
 	for _, e := range i.Effects {
@@ -628,7 +629,7 @@ func compactIface(i *iface.Interface) string {
 			for _, p := range op.Params {
 				ps = append(ps, types.TypeString(p))
 			}
-			fmt.Fprintf(&b, "    #%d %s %s (%s) -> %s\n", op.Index, op.Name, vars(op.Vars), strings.Join(ps, ", "), types.TypeString(op.Result))
+			fmt.Fprintf(&b, "    #%d %s %s %s (%s)\n", op.Index, types.TypeString(op.Result), op.Name, vars(op.Vars), strings.Join(ps, ", "))
 		}
 	}
 	for _, c := range i.Classes {
@@ -647,6 +648,9 @@ func compactIface(i *iface.Interface) string {
 			ctx = append(ctx, (&types.Printer{}).Constraint(k))
 		}
 		fmt.Fprintf(&b, "  instance %s %s %s context=%v module=%s\n", in.ID, vars(in.Vars), types.TypeString(in.Type), ctx, in.Module)
+	}
+	for _, r := range i.Reexports {
+		fmt.Fprintf(&b, "  reexport %s.%s\n", r.Module, r.Name)
 	}
 	for _, v := range i.Values {
 		fmt.Fprintf(&b, "  value %s %s : %s\n", v.Name, vars(v.Scheme.Vars), types.SchemeString(v.Scheme))
@@ -747,7 +751,7 @@ func TestExamples(t *testing.T) {
 // has a clean interface, computed without checking any body.
 func TestInterfaceIgnoresBodies(t *testing.T) {
 	loadStd()
-	src := []byte("export f(Int x) -> String {\n  x + \"a\"\n}\n\nexport { Log } g() -> Unit {\n  log(1)\n}\n\nexport effect Log {\n  log(String line) -> Unit\n}\n")
+	src := []byte("String f(Int x) {\n  x + \"a\"\n}\n\ng[Log]() {\n  Log.log(1)\n}\n\neffect Log {\n  log(String line)\n}\n")
 	m, pds := syntax.Parse("Lib.kelp", src)
 	if len(pds) > 0 {
 		t.Fatal(pds)

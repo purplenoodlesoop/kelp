@@ -113,7 +113,7 @@ func (c *checker) show(ts ...types.Type) []string {
 	for _, m := range metas {
 		k := types.ResolveKind(m.Kind)
 		class := types.Kind(types.KStar)
-		if k == types.KEffectRow || k == types.KFieldRow {
+		if k == types.Kind(types.KEffectRow) {
 			class = k
 		}
 		names[m] = counters[class]
@@ -136,19 +136,17 @@ func displayMetas(t types.Type, names map[*types.Meta]int) types.Type {
 	if len(names) == 0 {
 		return t
 	}
-	m := map[*types.Var]types.Type{}
 	tmp := map[*types.Meta]*types.Var{}
 	for meta, i := range names {
 		v := &types.Var{Name: "?" + types.VarName(classOf(meta.Kind), i), Kind: meta.Kind}
 		tmp[meta] = v
 	}
-	_ = m
 	return replaceMetas(t, tmp)
 }
 
 func classOf(k types.Kind) types.Kind {
 	k = types.ResolveKind(k)
-	if k == types.KEffectRow || k == types.KFieldRow {
+	if k == types.Kind(types.KEffectRow) {
 		return k
 	}
 	return types.KStar
@@ -181,11 +179,7 @@ func replaceMetas(t types.Type, m map[*types.Meta]*types.Var) types.Type {
 		for i, f := range t.Fields {
 			fs[i] = types.Field{Label: f.Label, Type: replaceMetas(f.Type, m)}
 		}
-		var tail types.Type
-		if t.Tail != nil {
-			tail = replaceMetas(t.Tail, m)
-		}
-		return &types.Record{Fields: fs, Tail: tail}
+		return &types.Record{Fields: fs}
 	case *types.EffectRow:
 		if t == nil {
 			return types.PureRow()
@@ -237,7 +231,11 @@ func (c *checker) mismatch(span diag.Span, expected, found types.Type, err error
 			lbl = c.show(ue.LabelType)[0]
 		}
 		d = diag.Errorf(CodeTypeMismatch, span, "type mismatch: expected %s, found %s", exp, fnd)
-		d = d.WithNote("the effect %s is not allowed on one side", lbl)
+		if _, isVar := types.Resolve(ue.LabelType).(*types.Var); isVar {
+			d = d.WithNote("the function performs the effects %s, which the expected type does not allow", lbl)
+		} else {
+			d = d.WithNote("the function requires %s, which the expected type does not allow", lbl)
+		}
 	case types.ArityMismatch:
 		d = diag.Errorf(CodeTypeMismatch, span, "type mismatch: expected %s, found %s", exp, fnd)
 		if l != exp || r != fnd {
