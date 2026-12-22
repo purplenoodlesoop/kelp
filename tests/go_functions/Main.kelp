@@ -1,0 +1,147 @@
+// Function types: named ones, ones that return errors, variadic ones, and
+// ones inside slices, maps and structs; method values.
+
+import Std.Go
+import go "example.org/e2e/go_functions/goside" as Side
+import go "path/filepath" as Filepath
+import go "strings" as Strings
+import go "errors" as Errors
+
+String told[Go](fn[Go, Fail<Go.Error>]() action) {
+  match try(action) {
+    Ok(()) -> "fine",
+    Err(e) -> Go.errorMessage(e)
+  }
+}
+
+String counted[Go](Int fn[Go, Fail<Go.Error>]() action) {
+  match try(action) {
+    Ok(n) -> Show.show(n),
+    Err(e) -> Go.errorMessage(e)
+  }
+}
+
+Int half(Int n) {
+  n / 2
+}
+
+namedTypes[Test, Go]() {
+  double = (n) -> n * 2
+  small = (n) -> if n > 9 { fail(Errors.New("big")) } else { n + 1 }
+  Test.assertEqual("3", counted(() -> Side.Run(3, double, small, half)))
+  Test.assertEqual("big", counted(() -> Side.Run(5, double, small, half)))
+  Side.Step step = (n) -> n + 10
+  Test.assertEqual("14", counted(() -> step(4)))
+  Test.assertEqual("5", counted(() -> Side.Step(half)(10)))
+}
+
+walk[Test, Go]() {
+  Test.assertEqual(
+    "stopped at .",
+    told(() -> Filepath.WalkDir(".", (path, _, _) -> fail(Errors.New("stopped at " ++ path))))
+  )
+}
+
+inMaps[Test, Go]() {
+  handlers = Side.Handlers(
+    Go.arrayToMap(
+      [
+        ("count", (args) -> Show.show(Go.sliceLength(args))),
+        ("first", (args) -> getOr(Go.sliceGet(args, 0), "nothing"))
+      ]
+    )
+  )
+  Test.assertEqual("2", Side.Dispatch(handlers, "count", "a", "b"))
+  Test.assertEqual("a", Side.Dispatch(handlers, "first", "a", "b"))
+  Test.assertEqual("nothing", Side.Dispatch(handlers, "first"))
+  checks = Side.Checks()
+  match Go.mapGet(checks, "even") {
+    Some(even) -> {
+      Test.assertEqual("fine", told(() -> even(2)))
+      Test.assertEqual("3 is odd", told(() -> even(3)))
+    },
+    None -> Test.assert(False)
+  }
+}
+
+inSlices[Test, Go]() {
+  joined = Functor.map(Go.sliceToArray(Side.Joiners()), (join) -> join(Go.arrayToSlice(["a", "b"])))
+  Test.assertEqual(["ab", "a-b"], joined)
+}
+
+inStructs[Test, Go]() {
+  log = Strings.Builder() |> Go.ptr
+  write = (text) -> match try(() -> log.WriteString(text)) {
+    Ok(_) -> (),
+    Err(_) -> ()
+  }
+  hooks = Go.ptr(
+    Side.Hooks(Before = Go.arrayToSlice([(name) -> write("before " ++ name), (_) -> write("!")]))
+  )
+  Test.assertEqual("no After", told(() -> hooks.Fire("x", 1)))
+  Go.update(
+    hooks,
+    (
+      After = (name, n) -> {
+        write(" after " ++ name ++ Show.show(n))
+        if n == 2 { fail(Errors.New("two")) }
+      }
+    )
+  )
+  Test.assertEqual("fine", told(() -> hooks.Fire("y", 1)))
+  Test.assertEqual("two", told(() -> hooks.Fire("z", 2)))
+  Test.assertEqual("before x!before y! after y1before z! after z2", log.String())
+  Test.assertEqual("two", told(() -> hooks.After("w", 2)))
+}
+
+nilResults[Test, Go]() {
+  names = Go.arrayToSlice(["a", "bb", "c"])
+  find = (
+    size
+  ) -> match try(
+    () -> Side.Find(
+      names,
+      (name) -> if Strings.Count(name, "") == size + 1 { Go.ptr(name) } else { Go.nil }
+    )
+  ) {
+    Ok(name) -> name,
+    Err(e) -> Go.errorMessage(e)
+  }
+  Test.assertEqual("bb", find(2))
+  Test.assertEqual("nothing picked", find(3))
+}
+
+methodValues[Test, Go]() {
+  replace = Strings.NewReplacer("a", "o").Replace
+  Test.assertEqual("bonono", replace("banana"))
+  (stop, count) = Side.Counter()
+  stop()
+  stop()
+  Test.assertEqual(2, count())
+  join = Side.Dispatch
+  Test.assertEqual(
+    "0",
+    join(
+      Side.Handlers(Go.arrayToMap([("n", (xs) -> Show.show(Go.sliceLength(xs)))])),
+      "n",
+      Go.arrayToSlice([])
+    )
+  )
+}
+
+unnamedTypes[Test, Go]() {
+  sum = Side.Visit(
+    (
+      point,
+      sides,
+      err
+    ) -> {
+      (
+        Sum = point.X * 100 +
+          point.Y * 10 +
+          Foldable.sum(Functor.map(Go.fixedToArray(sides), Go.toInt))
+      )
+    }
+  )
+  Test.assertEqual(132, sum)
+}

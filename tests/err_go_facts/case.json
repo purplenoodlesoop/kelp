@@ -1,0 +1,36 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0509",
+        "file": "kelp.facts",
+        "line": 2,
+        "col": 1,
+        "message": "Go package \"strings\" has no member ToUper"
+      },
+      {
+        "code": "E0510",
+        "file": "kelp.facts",
+        "line": 3,
+        "col": 1,
+        "message": "strings.ToLower has signature func(string) string, not func(string) int"
+      },
+      {
+        "code": "E0510",
+        "file": "kelp.facts",
+        "line": 4,
+        "col": 1,
+        "message": "parameter 1 of sort.Strings is called x, not y"
+      },
+      {
+        "code": "E0508",
+        "file": "kelp.facts",
+        "line": 5,
+        "col": 1,
+        "message": "missing justification: add \"# why this holds\" after the entry"
+      }
+    ]
+  }
+}
