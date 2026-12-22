@@ -1610,6 +1610,14 @@ is built. Nothing built earlier may close the way to them.
   reserved for it (section 3), and packages come from `package.json`
   (section 10, "Dependencies").
 - **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp.
+- **Kelp on GitHub.** GitHub colours only languages in its
+  [Linguist](https://github.com/github-linguist/linguist) project. A pull request
+  there adds Kelp, with a TextMate grammar and samples, once Linguist's condition
+  is met: at least 2,000 `.kelp` files in public repositories within a year,
+  without forks, spread over many users, the language's own authors not counted
+  (read on 2026-12-23; read it again then). Until then `.gitattributes` has
+  GitHub colour `.kelp` files as Dart: `*.kelp linguist-language=Dart
+  linguist-detectable=false`.
 
 ## 14. Limitations
 
