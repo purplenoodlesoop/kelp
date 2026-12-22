@@ -1,0 +1,135 @@
+/// ML-KEM-768: agreeing a secret that a quantum computer cannot work out later. One side makes a
+/// key and sends its public half, the other answers with a ciphertext, and both hold the secret.
+///
+/// Keys used once and answers go through Go's `crypto/mlkem`. Keys kept on disk go through
+/// `github.com/cloudflare/circl`, which has the 2,400-byte form that OpenSSL writes.
+
+import Lib.Key (Key)
+import Std.Bytes (Bytes)
+import Std.Go
+import go "crypto/mlkem" as Mlkem
+import go "github.com/cloudflare/circl/kem" as Kem
+import go "github.com/cloudflare/circl/kem/mlkem/mlkem768" as Mlkem768
+
+/// The public half of a key, 1,184 bytes: what a secret can be made for.
+opaque type PublicKey(Bytes bytes)
+
+/// A key for one exchange. It cannot be saved, and has no `Show`.
+opaque type OneTimeKey(Secret<Bytes> seed)
+
+/// A key that is kept on disk. It has no `Show`.
+opaque type StoredKey(Secret<Bytes> bytes)
+
+/// A secret made for a public key, and the 1,088 bytes that tell it to the key's owner.
+type Encapsulated(Key secret, Bytes ciphertext)
+
+/// `None` unless the bytes are a valid key.
+Option<PublicKey> parse(Bytes bytes) {
+  valid = try(() -> Go.pure("checks a copy of the bytes", () -> {
+    _ = Mlkem.NewEncapsulationKey768(Go.fromBytes(bytes))
+    ()
+  }))
+  match valid {
+    Ok(_) -> Some(PublicKey(bytes)),
+    Err(_) -> None
+  }
+}
+
+Bytes toBytes(PublicKey key) {
+  key.bytes
+}
+
+/// A new secret for the owner of the key.
+Encapsulated encapsulate[Go](PublicKey key) {
+  made = try(() -> Mlkem.NewEncapsulationKey768(Go.fromBytes(key.bytes)).Encapsulate())
+  match made {
+    Ok((shared, ciphertext)) ->
+      Encapsulated(secret = _secret(Go.toBytes(shared)), ciphertext = Go.toBytes(ciphertext)),
+    Err(error) -> unreachable("the key was checked when parsed: ${Go.errorMessage(error)}")
+  }
+}
+
+/// A new key for one exchange, and its public half.
+(OneTimeKey, PublicKey) oneTime[Go]() {
+  match try(() -> Mlkem.GenerateKey768()) {
+    Ok(key) -> {
+      public = PublicKey(bytes = Go.toBytes(key.EncapsulationKey().Bytes()))
+      (OneTimeKey(seed = secret(Go.toBytes(key.Bytes()))), public)
+    },
+    Err(error) -> unreachable("the system always has random bytes: ${Go.errorMessage(error)}")
+  }
+}
+
+/// The secret in an answer, `None` when it does not have the length of one. An answer to another
+/// key gives a secret that nobody else has, so what is sealed under it does not open.
+Option<Key> open(OneTimeKey key, Bytes ciphertext) {
+  opened = try(() -> Go.pure("computed from copies of the key and the answer", () -> {
+    owner = Mlkem.NewDecapsulationKey768(Go.fromBytes(expose(key.seed)))
+    Go.toBytes(owner.Decapsulate(Go.fromBytes(ciphertext)))
+  }))
+  _opened(opened)
+}
+
+/// A new key to keep.
+StoredKey stored[Go]() {
+  match try(() -> {
+    (_, key) = Mlkem768.Scheme().GenerateKeyPair()
+    Go.toBytes(key.MarshalBinary())
+  }) {
+    Ok(bytes) -> StoredKey(bytes = secret(bytes)),
+    Err(error) -> unreachable("the system always has random bytes: ${Go.errorMessage(error)}")
+  }
+}
+
+/// The key in a file, `None` unless it is one.
+Option<StoredKey> parseStored(Secret<Bytes> bytes) {
+  key = StoredKey(bytes)
+  match try(() -> _publicOf(key)) {
+    Ok(_) -> Some(key),
+    Err(_) -> None
+  }
+}
+
+/// The key as its file holds it.
+Secret<Bytes> storedToBytes(StoredKey key) {
+  key.bytes
+}
+
+PublicKey publicOf(StoredKey key) {
+  match try(() -> _publicOf(key)) {
+    Ok(public) -> public,
+    Err(error) -> unreachable("the key was checked when parsed: ${Go.errorMessage(error)}")
+  }
+}
+
+/// `open` with a key that was kept.
+Option<Key> openStored(StoredKey key, Bytes ciphertext) {
+  opened = try(() -> Go.pure("computed from copies of the key and the answer", () ->
+    Go.toBytes(Mlkem768.Scheme().Decapsulate(_private(key), Go.fromBytes(ciphertext)))
+  ))
+  _opened(opened)
+}
+
+PublicKey _publicOf[Fail<Go.Error>](StoredKey key) {
+  Go.pure("read from a copy of the key", () ->
+    PublicKey(bytes = Go.toBytes(_private(key).Public().MarshalBinary()))
+  )
+}
+
+Kem.PrivateKey _private[Go, Fail<Go.Error>](StoredKey key) {
+  Mlkem768.Scheme().UnmarshalBinaryPrivateKey(Go.fromBytes(expose(key.bytes)))
+}
+
+Option<Key> _opened(Result<Go.Error, Bytes> shared) {
+  match shared {
+    Ok(bytes) -> Some(_secret(bytes)),
+    Err(_) -> None
+  }
+}
+
+Key _secret(Bytes shared) {
+  match Key.fromBytes(secret(shared)) {
+    Some(key) -> key,
+    None -> unreachable("ML-KEM-768 agrees 32 bytes")
+  }
+}

@@ -158,7 +158,7 @@ let
           ../tests/corpus/modules/corpus.go
         ];
       };
-      vendorHash = "sha256-ARXmejE614VDLtToUUcb64iZUpRHUHq8OUA0wRy9EMA=";
+      vendorHash = "sha256-pMvwo6cX+GQ3RSjcpSE29Gg3uCGw7DRtx2U3h1UQQHA=";
     }).goModules;
 
   # Imports the standard library and widely used modules into Kelp and

@@ -1,0 +1,59 @@
+/// Sealing a message under a shared key, so that only who holds the key can read or change it:
+/// ChaCha20-Poly1305, over `golang.org/x/crypto`.
+
+import Lib.Key (Key)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import go "crypto/cipher" as Cipher
+import go "crypto/rand" as Rand
+import go "golang.org/x/crypto/chacha20poly1305" as Chacha
+
+/// Twelve bytes that are used once with a key.
+opaque type Nonce(Bytes bytes)
+
+/// A new random nonce.
+Nonce random[Go]() {
+  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, Chacha.NonceSize)))
+  match try(() -> Rand.Read(buffer)) {
+    Ok(_) -> Nonce(bytes = Go.toBytes(buffer)),
+    Err(error) -> unreachable("the system always has random bytes: ${Go.errorMessage(error)}")
+  }
+}
+
+/// `None` unless there are twelve bytes.
+Option<Nonce> parse(Bytes bytes) {
+  if Bytes.length(bytes) == Chacha.NonceSize { Some(Nonce(bytes)) } else { None }
+}
+
+/// The nonce, the encrypted message and a tag of 16 bytes, one after the other.
+Bytes seal(Key key, Nonce nonce, Bytes message) {
+  sealed = try(() -> Go.pure("computed from copies of its arguments", () ->
+    Go.toBytes(_cipher(key).Seal(Go.nil, Go.fromBytes(nonce.bytes), Go.fromBytes(message), Go.nil))
+  ))
+  match sealed {
+    Ok(bytes) -> nonce.bytes ++ bytes,
+    Err(error) -> unreachable("a key has the right length: ${Go.errorMessage(error)}")
+  }
+}
+
+/// The message in what `seal` made, `None` when the key is another or a byte was changed.
+Option<Bytes> open(Key key, Bytes sealed) {
+  nonce = Bytes.slice(sealed, 0, Chacha.NonceSize)
+  rest = Bytes.slice(sealed, Chacha.NonceSize, Bytes.length(sealed))
+  if Bytes.length(sealed) < Chacha.NonceSize + Chacha.Overhead {
+    None
+  } else {
+    opened = try(() -> Go.pure("computed from copies of its arguments", () ->
+      Go.toBytes(_cipher(key).Open(Go.nil, Go.fromBytes(nonce), Go.fromBytes(rest), Go.nil))
+    ))
+    match opened {
+      Ok(message) -> Some(message),
+      Err(_) -> None
+    }
+  }
+}
+
+Cipher.AEAD _cipher[Go, Fail<Go.Error>](Key key) {
+  Chacha.New(Go.fromBytes(expose(Key.toBytes(key))))
+}
