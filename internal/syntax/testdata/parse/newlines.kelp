@@ -1,12 +1,13 @@
-// Every line-continuation rule of SPEC.md "Braces, commas and newlines".
-continuations() -> Unit {
+// Every line-continuation rule of SPEC.md "Braces, commas and newlines", and
+// the trailing commas the formatter removes.
+continuations() {
   inParens = f(
     a,
-    b
+    b,
   )
   inBrackets = [
     1,
-    2
+    2,
   ]
   endsWithOp = a +
     b *
@@ -15,6 +16,8 @@ continuations() -> Unit {
     b)
   endsWithAssign =
     42
+  assignThenParen =
+    (a, b)
   endsWithArrow = (x) ->
     x
   nextLineDot = obj
@@ -23,19 +26,56 @@ continuations() -> Unit {
   nextLinePipe = x
     |> f
     |> g
-  gt = a >
-    b
+  gt = (a >
+    b)
+  inString = "${f(
+    a
+  )}"
   ()
 }
 
-newSteps() -> Unit {
+newSteps() {
   a = f
   (a)
   -a
   [1]
 }
 
-comments() -> Unit { // after the brace
+type Shape =
+    Circle(Float radius,)
+  | Rect(
+      Float width,
+      Float height,
+    )
+
+type Plan = Free
+  | Paid(Int seats)
+
+effect E {
+  Int a(),
+
+  b(),
+}
+
+class C<a>[
+  Eq<a>,
+] {
+  Int c(a,),
+}
+
+Int arms(Int x) {
+  match x {
+    1
+    | 2 -> 1,
+    3
+      -> 3,
+    else -> f(x
+    )
+    ,
+  }
+}
+
+comments() { // after the brace
   a = 1 // trailing
   // full line
 

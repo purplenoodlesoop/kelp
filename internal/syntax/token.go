@@ -12,33 +12,44 @@ const (
 	// Newline is a significant line break: one that ends a step of a block
 	// or a declaration. The lexer drops line breaks that SPEC.md section 2
 	// "Braces, commas and newlines" makes insignificant by looking only at
-	// tokens: inside (...) or [...], after a line ending in a binary
-	// operator, ",", "=", "->" or an opening bracket, and before a line
-	// beginning with "." or "|>". Consecutive newlines collapse into one
-	// token. The parser skips Newline tokens between the comma-separated
-	// members of braces (records, type bodies, effect, class and instance
-	// bodies, match arms, requirements), because only it knows which kind
-	// of brace it is in (doc/architecture.md, "Braces").
+	// tokens: inside (...), [...] or the ${...} of a string, after a line
+	// ending in a binary operator other than ">", ",", "=", "->" or an
+	// opening bracket, and before a line beginning with ".", "|>" or "|".
+	// Consecutive newlines collapse into one token. The parser skips Newline
+	// tokens between the comma-separated members of braces (effect, class and
+	// instance bodies, match arms), because only it knows which kind of brace
+	// it is in.
 	Newline
 
 	// Literals and names.
-	LowerIdent // lower-case identifier, including "_": x, map, _tmp, _, go, js
-	UpperIdent // upper-case identifier: Option, Some, Std, Http
-	Int        // 42
-	Float      // 1.5
-	String     // "text"; Token.Text is the raw source including quotes
+	LowerIdent // lower-case identifier: x, map, _tmp, go, js
+	UpperIdent // upper-case identifier: Option, Some, Std, Http, _Row
+	Underscore // _
+	Int        // 42, 1_000, 0xFF, 0b1010, 0o17
+	Float      // 1.5, 1e9, 1.5e-9
+	Char       // 'a'; Token.Text is the raw source including quotes
+	String     // "text" or """text"""; Token.Text is the raw source including quotes
 
-	// The 11 reserved keywords. True and False are not keywords: they are
+	// A string with interpolation, "a ${x} b ${y} c", is StrHead `"a ${`, the
+	// tokens of x, StrMid `} b ${`, the tokens of y, StrTail `} c"`. The three
+	// nest like brackets and are always balanced.
+	StrHead
+	StrMid
+	StrTail
+
+	// The 13 reserved keywords. True and False are not keywords: they are
 	// UpperIdent tokens that the parser turns into boolean literals (and
 	// that may not be declared). "go" and "js" are LowerIdent tokens that the
 	// import scanner recognises directly after "import".
 	KwImport
 	KwAs
 	KwExport
+	KwOpaque
 	KwType
 	KwEffect
 	KwClass
 	KwInstance
+	KwFn
 	KwMatch
 	KwIf
 	KwElse
@@ -55,9 +66,9 @@ const (
 	Dot      // .
 	Ellipsis // ...
 	Assign   // =
-	Arrow    // ->  (function types, lambdas, match arms, results)
+	Arrow    // ->  (lambdas and match arms)
 	Bang     // !  (logical not)
-	Bar      // |  (open record tail)
+	Bar      // |  (variants and pattern alternatives)
 	PipeGt   // |>
 	OrOr     // ||
 	AndAnd   // &&
@@ -79,9 +90,11 @@ const (
 var kindNames = [...]string{
 	EOF: "end of file", Newline: "newline",
 	LowerIdent: "identifier", UpperIdent: "upper-case identifier",
-	Int: "integer", Float: "float", String: "string",
-	KwImport: "import", KwAs: "as", KwExport: "export", KwType: "type",
-	KwEffect: "effect", KwClass: "class", KwInstance: "instance",
+	Underscore: "_",
+	Int:        "integer", Float: "float", Char: "character", String: "string",
+	StrHead: "string", StrMid: "string", StrTail: "string",
+	KwImport: "import", KwAs: "as", KwExport: "export", KwOpaque: "opaque", KwType: "type",
+	KwEffect: "effect", KwClass: "class", KwInstance: "instance", KwFn: "fn",
 	KwMatch: "match", KwIf: "if", KwElse: "else", KwAbort: "abort",
 	LParen: "(", RParen: ")", LBracket: "[", RBracket: "]", LBrace: "{", RBrace: "}",
 	Comma: ",", Dot: ".", Ellipsis: "...", Assign: "=",
@@ -101,8 +114,8 @@ func (k Kind) String() string {
 
 // Keywords maps every reserved keyword spelling to its kind.
 var Keywords = map[string]Kind{
-	"import": KwImport, "as": KwAs, "export": KwExport, "type": KwType,
-	"effect": KwEffect, "class": KwClass, "instance": KwInstance,
+	"import": KwImport, "as": KwAs, "export": KwExport, "opaque": KwOpaque,
+	"type": KwType, "effect": KwEffect, "class": KwClass, "instance": KwInstance, "fn": KwFn,
 	"match": KwMatch, "if": KwIf, "else": KwElse, "abort": KwAbort,
 }
 
@@ -117,7 +130,7 @@ type Token struct {
 
 // Lex splits src into tokens, ending with EOF. Lexical errors (bad escape,
 // unterminated string, stray character) are reported as diagnostics and
-// the lexer continues. Owned by the parser engineer.
+// the lexer continues.
 func Lex(filename string, src []byte) ([]Token, []diag.Diagnostic) {
 	l := newLexer(filename, string(src), 0, 1)
 	l.skipBOM()

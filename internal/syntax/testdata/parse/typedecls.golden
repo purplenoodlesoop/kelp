@@ -1,0 +1,283 @@
+(Module 1:1-42:1 File="typedecls.kelp"
+  Imports: []
+  Decls: [
+    (TypeDecl 1:1-1:34 Kind=product
+      Name: (Name 1:6-1:10 Text="User")
+      Variants: [
+        (Variant 1:6-1:34
+          Name: (Name 1:6-1:10 Text="User")
+          Fields: [
+            (FieldType 1:11-1:20
+              Type: (TypeName 1:11-1:17
+                Name: (QualName 1:11-1:17 Name="String" NameSpan=1:11-1:17))
+              Name: (Name 1:18-1:20 Text="id"))
+            (FieldType 1:22-1:33
+              Type: (TypeName 1:22-1:28
+                Name: (QualName 1:22-1:28 Name="String" NameSpan=1:22-1:28))
+              Name: (Name 1:29-1:33 Text="name"))])])
+    (TypeDecl 2:1-2:19 Kind=product
+      Name: (Name 2:6-2:11 Text="Email")
+      Variants: [
+        (Variant 2:6-2:19
+          Name: (Name 2:6-2:11 Text="Email")
+          Fields: [
+            (FieldType 2:12-2:18
+              Type: (TypeName 2:12-2:18
+                Name: (QualName 2:12-2:18 Name="String" NameSpan=2:12-2:18)))])])
+    (TypeDecl 3:1-3:10 Kind=product
+      Name: (Name 3:6-3:10 Text="Stop")
+      Variants: [
+        (Variant 3:6-3:10
+          Name: (Name 3:6-3:10 Text="Stop"))])
+    (TypeDecl 4:1-4:35 Kind=product
+      Name: (Name 4:6-4:10 Text="Pair")
+      Params: [
+        (TypeParam 4:11-4:12 Name="a")
+        (TypeParam 4:14-4:15 Name="b")]
+      Variants: [
+        (Variant 4:6-4:35
+          Name: (Name 4:6-4:10 Text="Pair")
+          Fields: [
+            (FieldType 4:17-4:24
+              Type: (TypeVar 4:17-4:18 Name="a")
+              Name: (Name 4:19-4:24 Text="first"))
+            (FieldType 4:26-4:34
+              Type: (TypeVar 4:26-4:27 Name="b")
+              Name: (Name 4:28-4:34 Text="second"))])])
+    (TypeDecl 5:1-5:14 Kind=product
+      Name: (Name 5:6-5:11 Text="Empty")
+      Params: [
+        (TypeParam 5:12-5:13 Name="a")]
+      Variants: [
+        (Variant 5:6-5:11
+          Name: (Name 5:6-5:11 Text="Empty"))])
+    (TypeDecl 7:1-7:64 Kind=product
+      Name: (Name 7:6-7:9 Text="Row")
+      Variants: [
+        (Variant 7:6-7:64
+          Name: (Name 7:6-7:9 Text="Row")
+          Fields: [
+            (FieldType 7:10-7:32
+              Type: (TypeName 7:10-7:16
+                Name: (QualName 7:10-7:16 Name="String" NameSpan=7:10-7:16))
+              Name: (Name 7:17-7:19 Text="id")
+              External: (StringLit 7:23-7:32 Value="user_id"))
+            (FieldType 7:34-7:55
+              Type: (TypeName 7:34-7:40
+                Name: (QualName 7:34-7:40 Name="String" NameSpan=7:34-7:40))
+              Name: (Name 7:41-7:45 Text="kind")
+              External: (StringLit 7:49-7:55 Value="type"))
+            (FieldType 7:57-7:63
+              Type: (TypeName 7:57-7:60
+                Name: (QualName 7:57-7:60 Name="Int" NameSpan=7:57-7:60))
+              Name: (Name 7:61-7:63 Text="ID"))])])
+    (TypeDecl 9:1-9:32 Kind=variants
+      Name: (Name 9:6-9:12 Text="Option")
+      Params: [
+        (TypeParam 9:13-9:14 Name="a")]
+      Variants: [
+        (Variant 9:18-9:25
+          Name: (Name 9:18-9:22 Text="Some")
+          Fields: [
+            (FieldType 9:23-9:24
+              Type: (TypeVar 9:23-9:24 Name="a"))])
+        (Variant 9:28-9:32 Bar=9:26-9:27
+          Name: (Name 9:28-9:32 Text="None"))])
+    (TypeDecl 11:1-11:35 Kind=variants
+      Name: (Name 11:6-11:10 Text="Plan")
+      Variants: [
+        (Variant 11:13-11:17
+          Name: (Name 11:13-11:17 Text="Free"))
+        (Variant 11:20-11:35 Bar=11:18-11:19
+          Name: (Name 11:20-11:24 Text="Paid")
+          Fields: [
+            (FieldType 11:25-11:34
+              Type: (TypeName 11:25-11:28
+                Name: (QualName 11:25-11:28 Name="Int" NameSpan=11:25-11:28))
+              Name: (Name 11:29-11:34 Text="seats"))])])
+    (TypeDecl 13:1-13:33 Kind=variants
+      Name: (Name 13:6-13:14 Text="_Private")
+      Variants: [
+        (Variant 13:17-13:21
+          Name: (Name 13:17-13:21 Text="_One"))
+        (Variant 13:24-13:33 Bar=13:22-13:23
+          Name: (Name 13:24-13:28 Text="_Two")
+          Fields: [
+            (FieldType 13:29-13:32
+              Type: (TypeName 13:29-13:32
+                Name: (QualName 13:29-13:32 Name="Int" NameSpan=13:29-13:32)))])])
+    (TypeDecl 15:1-18:36 Kind=variants
+      Name: (Name 15:6-15:11 Text="Shape")
+      Variants: [
+        (Variant 17:5-17:25 Bar=17:3-17:4
+          Name: (Name 17:5-17:11 Text="Circle")
+          Fields: [
+            (FieldType 17:12-17:24
+              Type: (TypeName 17:12-17:17
+                Name: (QualName 17:12-17:17 Name="Float" NameSpan=17:12-17:17))
+              Name: (Name 17:18-17:24 Text="radius"))])
+        (Variant 18:5-18:36 Bar=18:3-18:4
+          Name: (Name 18:5-18:9 Text="Rect")
+          Fields: [
+            (FieldType 18:10-18:21
+              Type: (TypeName 18:10-18:15
+                Name: (QualName 18:10-18:15 Name="Float" NameSpan=18:10-18:15))
+              Name: (Name 18:16-18:21 Text="width"))
+            (FieldType 18:23-18:35
+              Type: (TypeName 18:23-18:28
+                Name: (QualName 18:23-18:28 Name="Float" NameSpan=18:23-18:28))
+              Name: (Name 18:29-18:35 Text="height"))])])
+    (TypeDecl 20:1-24:26 Kind=variants
+      Name: (Name 20:6-20:16 Text="Expression")
+      Variants: [
+        (Variant 21:5-21:16 Bar=21:3-21:4
+          Name: (Name 21:5-21:11 Text="Number")
+          Fields: [
+            (FieldType 21:12-21:15
+              Type: (TypeName 21:12-21:15
+                Name: (QualName 21:12-21:15 Name="Int" NameSpan=21:12-21:15)))])
+        (Variant 22:5-22:48 Bar=22:3-22:4
+          Name: (Name 22:5-22:13 Text="Addition")
+          Fields: [
+            (FieldType 22:14-22:29
+              Type: (TypeName 22:14-22:24
+                Name: (QualName 22:14-22:24 Name="Expression" NameSpan=22:14-22:24))
+              Name: (Name 22:25-22:29 Text="left"))
+            (FieldType 22:31-22:47
+              Type: (TypeName 22:31-22:41
+                Name: (QualName 22:31-22:41 Name="Expression" NameSpan=22:31-22:41))
+              Name: (Name 22:42-22:47 Text="right"))])
+        (Variant 23:5-23:54 Bar=23:3-23:4
+          Name: (Name 23:5-23:19 Text="Multiplication")
+          Fields: [
+            (FieldType 23:20-23:35
+              Type: (TypeName 23:20-23:30
+                Name: (QualName 23:20-23:30 Name="Expression" NameSpan=23:20-23:30))
+              Name: (Name 23:31-23:35 Text="left"))
+            (FieldType 23:37-23:53
+              Type: (TypeName 23:37-23:47
+                Name: (QualName 23:37-23:47 Name="Expression" NameSpan=23:37-23:47))
+              Name: (Name 23:48-23:53 Text="right"))])
+        (Variant 24:5-24:26 Bar=24:3-24:4
+          Name: (Name 24:5-24:13 Text="Variable")
+          Fields: [
+            (FieldType 24:14-24:25
+              Type: (TypeName 24:14-24:20
+                Name: (QualName 24:14-24:20 Name="String" NameSpan=24:14-24:20))
+              Name: (Name 24:21-24:25 Text="name"))])])
+    (TypeDecl 26:1-30:2 Kind=product
+      Name: (Name 26:6-26:16 Text="LongFields")
+      Variants: [
+        (Variant 26:6-30:2
+          Name: (Name 26:6-26:16 Text="LongFields")
+          Fields: [
+            (FieldType 27:3-27:33
+              Type: (TypeName 27:3-27:9
+                Name: (QualName 27:3-27:9 Name="String" NameSpan=27:3-27:9))
+              Name: (Name 27:10-27:33 Text="firstFieldWithALongName"))
+            (FieldType 28:3-28:34
+              Type: (TypeName 28:3-28:9
+                Name: (QualName 28:3-28:9 Name="String" NameSpan=28:3-28:9))
+              Name: (Name 28:10-28:34 Text="secondFieldWithALongName"))
+            (FieldType 29:3-29:40
+              Type: (TypeName 29:3-29:9
+                Name: (QualName 29:3-29:9 Name="String" NameSpan=29:3-29:9))
+              Name: (Name 29:10-29:33 Text="thirdFieldWithALongName")
+              External: (StringLit 29:37-29:40 Value="x"))])])
+    (TypeDecl 32:1-32:21 Kind=alias
+      Name: (Name 32:6-32:12 Text="UserId")
+      Alias: (TypeName 32:15-32:21
+        Name: (QualName 32:15-32:21 Name="String" NameSpan=32:15-32:21)))
+    (TypeDecl 33:1-33:28 Kind=alias
+      Name: (Name 33:6-33:11 Text="Point")
+      Alias: (RecordType 33:14-33:28
+        Fields: [
+          (FieldType 33:15-33:20
+            Type: (TypeName 33:15-33:18
+              Name: (QualName 33:15-33:18 Name="Int" NameSpan=33:15-33:18))
+            Name: (Name 33:19-33:20 Text="x"))
+          (FieldType 33:22-33:27
+            Type: (TypeName 33:22-33:25
+              Name: (QualName 33:22-33:25 Name="Int" NameSpan=33:22-33:25))
+            Name: (Name 33:26-33:27 Text="y"))]))
+    (TypeDecl 34:1-34:35 Kind=alias
+      Name: (Name 34:6-34:11 Text="Table")
+      Params: [
+        (TypeParam 34:12-34:13 Name="v")]
+      Alias: (TypeName 34:17-34:35
+        Name: (QualName 34:17-34:24 Qualifier="Map" QualSpan=34:17-34:20 Name="Map" NameSpan=34:21-34:24)
+        Args: [
+          (TypeName 34:25-34:31
+            Name: (QualName 34:25-34:31 Name="String" NameSpan=34:25-34:31))
+          (TypeVar 34:33-34:34 Name="v")]))
+    (TypeDecl 35:1-35:37 Kind=alias
+      Name: (Name 35:6-35:14 Text="Callback")
+      Alias: (FuncType 35:17-35:37
+        Reqs: (Requirements 35:19-35:23
+          Items: [
+            (TypeName 35:20-35:22
+              Name: (QualName 35:20-35:22 Name="Go" NameSpan=35:20-35:22))])
+        Params: [
+          (TypeName 35:24-35:36
+            Name: (QualName 35:24-35:36 Qualifier="Http" QualSpan=35:24-35:28 Name="Request" NameSpan=35:29-35:36))]))
+    (TypeDecl 36:1-36:47 Kind=requirements
+      Name: (Name 36:6-36:9 Text="App")
+      Reqs: (Requirements 36:12-36:47
+        Items: [
+          (TypeName 36:13-36:28
+            Name: (QualName 36:13-36:28 Name="UsersRepository" NameSpan=36:13-36:28))
+          (TypeName 36:30-36:42
+            Name: (QualName 36:30-36:34 Name="Fail" NameSpan=36:30-36:34)
+            Args: [
+              (TypeName 36:35-36:41
+                Name: (QualName 36:35-36:41 Name="String" NameSpan=36:35-36:41))])
+          (TypeName 36:44-36:46
+            Name: (QualName 36:44-36:46 Name="Go" NameSpan=36:44-36:46))]))
+    (TypeDecl 37:1-37:33 Kind=requirements
+      Name: (Name 37:6-37:13 Text="Failing")
+      Params: [
+        (TypeParam 37:14-37:15 Name="e")]
+      Reqs: (Requirements 37:19-37:33
+        Items: [
+          (TypeName 37:20-37:27
+            Name: (QualName 37:20-37:24 Name="Fail" NameSpan=37:20-37:24)
+            Args: [
+              (TypeVar 37:25-37:26 Name="e")])
+          (TypeName 37:29-37:32
+            Name: (QualName 37:29-37:32 Name="App" NameSpan=37:29-37:32))]))
+    (TypeDecl 39:1-39:50 Opaque=true Kind=variants
+      Name: (Name 39:13-39:18 Text="Token")
+      Variants: [
+        (Variant 39:21-39:36
+          Name: (Name 39:21-39:28 Text="Session")
+          Fields: [
+            (FieldType 39:29-39:35
+              Type: (TypeName 39:29-39:35
+                Name: (QualName 39:29-39:35 Name="String" NameSpan=39:29-39:35)))])
+        (Variant 39:39-39:50 Bar=39:37-39:38
+          Name: (Name 39:39-39:42 Text="Key")
+          Fields: [
+            (FieldType 39:43-39:49
+              Type: (TypeName 39:43-39:49
+                Name: (QualName 39:43-39:49 Name="String" NameSpan=39:43-39:49)))])])
+    (TypeDecl 40:1-40:29 Opaque=true Kind=product
+      Name: (Name 40:13-40:21 Text="Password")
+      Variants: [
+        (Variant 40:13-40:29
+          Name: (Name 40:13-40:21 Text="Password")
+          Fields: [
+            (FieldType 40:22-40:28
+              Type: (TypeName 40:22-40:28
+                Name: (QualName 40:22-40:28 Name="String" NameSpan=40:22-40:28)))])])
+    (TypeDecl 41:1-41:28 Opaque=true Kind=product
+      Name: (Name 41:13-41:20 Text="_Secret")
+      Variants: [
+        (Variant 41:13-41:28
+          Name: (Name 41:13-41:20 Text="_Secret")
+          Fields: [
+            (FieldType 41:21-41:27
+              Type: (TypeName 41:21-41:27
+                Name: (QualName 41:21-41:27 Name="String" NameSpan=41:21-41:27)))])])]
+  Comments: [
+    (Comment 16:3-16:22 Text="// the simplest one")
+    (Comment 18:37-18:58 Text="// a trailing comment")])

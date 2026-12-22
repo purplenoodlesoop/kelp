@@ -14,7 +14,7 @@ func kinds(toks []Token) string {
 		case EOF:
 		case Newline:
 			parts = append(parts, "NL")
-		case LowerIdent, UpperIdent, Int, Float, String:
+		case LowerIdent, UpperIdent, Int, Float, Char, String, StrHead, StrMid, StrTail:
 			parts = append(parts, t.Text)
 		default:
 			parts = append(parts, t.Kind.String())
@@ -27,11 +27,19 @@ func TestLexTokens(t *testing.T) {
 	cases := []struct{ src, want string }{
 		{"", ""},
 		{"x", "x"},
-		{"foo _bar _ Baz9 X_y", "foo _bar _ Baz9 X_y"},
-		{"import as export type effect class instance match if else abort",
-			"import as export type effect class instance match if else abort"},
+		{"foo _bar _ Baz9 X_y _Row __x", "foo _bar _ Baz9 X_y _Row __x"},
+		{"import as export opaque type effect class instance fn match if else abort",
+			"import as export opaque type effect class instance fn match if else abort"},
 		{"go js let handle data where test assert deriving True False", "go js let handle data where test assert deriving True False"},
 		{"42 1.5 0 007 1.x", "42 1.5 0 007 1 . x"},
+		{"1_000 0xFF 0b1010 0o17 1e9 1.5e-9 1e-9", "1_000 0xFF 0b1010 0o17 1e9 1.5e-9 1e-9"},
+		{"1e9-9 0xF-1", "1e9 - 9 0xF - 1"},
+		{`'a' '\'' '"' '\u{41}'`, `'a' '\'' '"' '\u{41}'`},
+		{`"a ${x} b ${ {y} }" z`, `"a ${ x } b ${ { y } }" z`},
+		{`"${"${a}"}"`, `"${ "${ a }" }"`},
+		{`"${'}'}${"}"}"`, `"${ '}' }${ "}" }"`},
+		{`"\${a}"`, `"\${a}"`},
+		{"\"\"\"\na \"b\" ${c}\n\"\"\"\nd", "\"\"\"\na \"b\" ${ c }\n\"\"\" NL d"},
 		{`"a" "b\"c" "\u{41}"`, `"a" "b\"c" "\u{41}"`},
 		{"( ) [ ] { } , . ... = -> ! | |> || && == != < <= > >= ++ + - * / %",
 			"( ) [ ] { } , . ... = -> ! | |> || && == != < <= > >= ++ + - * / %"},
@@ -78,9 +86,13 @@ func TestLexNewlines(t *testing.T) {
 		{"ends with bang keeps newline", "a !\nb", "a ! NL b"},
 		{"ends with opening brace", "{\na }", "{ a }"},
 		{"ends with opening paren", "f(\na)", "f ( a )"},
-		{"ends with gt keeps newline", "f() -> Option<Int>\ny", "f ( ) -> Option < Int > NL y"},
+		{"ends with gt keeps newline", "x Option<Int>\ny", "x Option < Int > NL y"},
 		{"next line starts with dot", "a\n.b", "a . b"},
 		{"next line starts with pipe", "a\n|> f", "a |> f"},
+		{"next line starts with bar", "a\n| b", "a | b"},
+		{"next line starts with or", "a\n|| b", "a NL || b"},
+		{"inside an interpolation", "\"${a\n}${\nb\n+ c}\"\nd", "\"${ a }${ b + c }\" NL d"},
+		{"block inside an interpolation", "\"${{a\nb\n}}\"", "\"${ { a NL b NL } }\""},
 		{"next line starts with ellipsis", "{a\n...b}", "{ a ... b }"},
 		{"next line starts with paren", "f\n(x)", "f NL ( x )"},
 		{"next line starts with bracket", "f\n[x]", "f NL [ x ]"},
@@ -126,7 +138,20 @@ func TestLexErrors(t *testing.T) {
 		{"\"a\\x\"", "E0103 1:3-1:5"},
 		{"12abc", "E0104 1:1-1:6"},
 		{"\xff", "E0101 1:1-1:2"},
-		{"'c'", "E0101 1:1-1:2\nE0101 1:3-1:4"},
+		{"1_", "E0104 1:1-1:3"},
+		{"1__0", "E0104 1:1-1:5"},
+		{"0X1F", "E0104 1:1-1:5"},
+		{"0x", "E0104 1:1-1:3"},
+		{"0b12", "E0104 1:1-1:5"},
+		{"1E9", "E0104 1:1-1:4"},
+		{"_1", "E0124 1:1-1:3"},
+		{"'ab'", "E0136 1:1-1:5"},
+		{"''", "E0136 1:1-1:3"},
+		{"'\\q'", "E0103 1:2-1:4"},
+		{"it's", "E0101 1:3-1:4"},
+		{"\"a\\", "E0103 1:3-1:4\nE0102 1:1-1:4"},
+		{"\"${a\"", "E0142 1:2-1:4"},
+		{"\"\"\"\n\\q\n\"\"\"", "E0103 2:1-2:3"},
 		{"\"a\\", "E0103 1:3-1:4\nE0102 1:1-1:4"},
 	}
 	for _, c := range cases {
@@ -144,15 +169,16 @@ func TestDecodeString(t *testing.T) {
 		`"q\"b\\"`:          "q\"b\\",
 		`"\u{1F600}\u{41}"`: "\U0001F600A",
 		`"unterminated`:     "unterminated",
+		`"\r\0\'\$"`:        "\r\x00'$",
 		`"é"`:               "é",
 	}
 	for in, want := range cases {
-		if got := decodeString(in, nil); got != want {
+		if got := decodeString(in); got != want {
 			t.Errorf("%s: got %q want %q", in, got, want)
 		}
 	}
-	for _, s := range []string{"a\"b\\c\n\t\x01é", ""} {
-		if got := decodeString(quoteString(s), nil); got != s {
+	for _, s := range []string{"a\"b\\c\n\t\x01é", "", "${a} $ $${", "\x00\r'"} {
+		if got := decodeString(quoteString(s)); got != s {
 			t.Errorf("quote round trip %q -> %q", s, got)
 		}
 	}

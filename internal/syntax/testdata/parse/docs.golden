@@ -1,0 +1,154 @@
+(Module 1:1-57:1 File="docs.kelp" Doc="This module has documentation,\n\nin two paragraphs."
+  Imports: [
+    (Import 5:1-5:15 Kind=module Path="Std.Map" PathSpan=5:8-5:15)]
+  Decls: [
+    (TypeDecl 8:1-14:2 Doc="A user." Kind=product
+      Name: (Name 8:6-8:10 Text="User")
+      Variants: [
+        (Variant 8:6-14:2
+          Name: (Name 8:6-8:10 Text="User")
+          Fields: [
+            (FieldType 10:3-10:25 Doc="The key."
+              Type: (TypeName 10:3-10:9
+                Name: (QualName 10:3-10:9 Name="String" NameSpan=10:3-10:9))
+              Name: (Name 10:10-10:12 Text="id")
+              External: (StringLit 10:16-10:25 Value="user_id"))
+            (FieldType 13:3-13:14 Doc="The name,\nas shown."
+              Type: (TypeName 13:3-13:9
+                Name: (QualName 13:3-13:9 Name="String" NameSpan=13:3-13:9))
+              Name: (Name 13:10-13:14 Text="name"))])])
+    (TypeDecl 18:1-22:36 Doc="A shape." Kind=variants
+      Name: (Name 18:6-18:11 Text="Shape")
+      Variants: [
+        (Variant 20:5-20:25 Doc="A circle." Bar=20:3-20:4
+          Name: (Name 20:5-20:11 Text="Circle")
+          Fields: [
+            (FieldType 20:12-20:24
+              Type: (TypeName 20:12-20:17
+                Name: (QualName 20:12-20:17 Name="Float" NameSpan=20:12-20:17))
+              Name: (Name 20:18-20:24 Text="radius"))])
+        (Variant 22:5-22:36 Doc="A rectangle." Bar=22:3-22:4
+          Name: (Name 22:5-22:9 Text="Rect")
+          Fields: [
+            (FieldType 22:10-22:21
+              Type: (TypeName 22:10-22:15
+                Name: (QualName 22:10-22:15 Name="Float" NameSpan=22:10-22:15))
+              Name: (Name 22:16-22:21 Text="width"))
+            (FieldType 22:23-22:35
+              Type: (TypeName 22:23-22:28
+                Name: (QualName 22:23-22:28 Name="Float" NameSpan=22:23-22:28))
+              Name: (Name 22:29-22:35 Text="height"))])])
+    (EffectDecl 25:1-31:2 Doc="Stores users."
+      Name: (Name 25:8-25:23 Text="UsersRepository")
+      Ops: [
+        (FuncDecl 27:3-27:31 Doc="Finds one."
+          Result: (TypeName 27:3-27:15
+            Name: (QualName 27:3-27:9 Name="Option" NameSpan=27:3-27:9)
+            Args: [
+              (TypeName 27:10-27:14
+                Name: (QualName 27:10-27:14 Name="User" NameSpan=27:10-27:14))])
+          Name: (Name 27:16-27:20 Text="find")
+          Params: [
+            (Param 27:21-27:30
+              Type: (TypeName 27:21-27:27
+                Name: (QualName 27:21-27:27 Name="String" NameSpan=27:21-27:27))
+              Name: (Name 27:28-27:30 Text="id"))])
+        (FuncDecl 30:3-30:13 Doc="Saves one."
+          Name: (Name 30:3-30:7 Text="save")
+          Params: [
+            (Param 30:8-30:12
+              Type: (TypeName 30:8-30:12
+                Name: (QualName 30:8-30:12 Name="User" NameSpan=30:8-30:12)))])])
+    (ClassDecl 34:1-37:2 Doc="Things with an order."
+      Name: (Name 34:7-34:10 Text="Ord")
+      Param: (TypeParam 34:11-34:12 Name="a")
+      Reqs: (Requirements 34:13-34:20
+        Items: [
+          (TypeName 34:14-34:19
+            Name: (QualName 34:14-34:16 Name="Eq" NameSpan=34:14-34:16)
+            Args: [
+              (TypeVar 34:17-34:18 Name="a")])])
+      Methods: [
+        (FuncDecl 36:3-36:36 Doc="Compares."
+          Result: (TypeName 36:3-36:11
+            Name: (QualName 36:3-36:11 Name="Ordering" NameSpan=36:3-36:11))
+          Name: (Name 36:12-36:19 Text="compare")
+          Params: [
+            (Param 36:20-36:26
+              Type: (TypeVar 36:20-36:21 Name="a")
+              Name: (Name 36:22-36:26 Text="left"))
+            (Param 36:28-36:35
+              Type: (TypeVar 36:28-36:29 Name="a")
+              Name: (Name 36:30-36:35 Text="right"))])])
+    (InstanceDecl 40:1-43:2 Doc="Ordered by name."
+      Class: (QualName 40:10-40:13 Name="Ord" NameSpan=40:10-40:13)
+      Type: (TypeName 40:14-40:18
+        Name: (QualName 40:14-40:18 Name="User" NameSpan=40:14-40:18))
+      Methods: [
+        (InstanceMethod 42:3-42:62 Doc="Compares names."
+          Name: (Name 42:3-42:10 Text="compare")
+          Params: [
+            (Name 42:11-42:15 Text="left")
+            (Name 42:17-42:22 Text="right")]
+          Body: (Block 42:24-42:62
+            Stmts: []
+            Result: (Call 42:26-42:60
+              Fn: (Ident 42:26-42:37
+                Name: (QualName 42:26-42:37 Qualifier="Ord" QualSpan=42:26-42:29 Name="compare" NameSpan=42:30-42:37))
+              Args: [
+                (Arg 42:38-42:47
+                  Value: (Select 42:38-42:47 Name="name" NameSpan=42:43-42:47
+                    X: (Ident 42:38-42:42
+                      Name: (QualName 42:38-42:42 Name="left" NameSpan=42:38-42:42))))
+                (Arg 42:49-42:59
+                  Value: (Select 42:49-42:59 Name="name" NameSpan=42:55-42:59
+                    X: (Ident 42:49-42:54
+                      Name: (QualName 42:49-42:54 Name="right" NameSpan=42:49-42:54))))])))])
+    (ConstDecl 46:1-46:16 Doc="The answer."
+      Type: (TypeName 46:1-46:4
+        Name: (QualName 46:1-46:4 Name="Int" NameSpan=46:1-46:4))
+      Name: (Name 46:5-46:11 Text="answer")
+      Value: (IntLit 46:14-46:16 Text="42" Value=42))
+    (FuncDecl 49:1-56:2 Doc="Adds."
+      Result: (TypeName 49:1-49:4
+        Name: (QualName 49:1-49:4 Name="Int" NameSpan=49:1-49:4))
+      Name: (Name 49:5-49:8 Text="add")
+      Params: [
+        (Param 51:3-51:11 Doc="The left one."
+          Type: (TypeName 51:3-51:6
+            Name: (QualName 51:3-51:6 Name="Int" NameSpan=51:3-51:6))
+          Name: (Name 51:7-51:11 Text="left"))
+        (Param 52:3-52:12
+          Type: (TypeName 52:3-52:6
+            Name: (QualName 52:3-52:6 Name="Int" NameSpan=52:3-52:6))
+          Name: (Name 52:7-52:12 Text="right"))]
+      Body: (Block 53:3-56:2
+        Stmts: []
+        Result: (Binary 55:3-55:15 Op="+" OpPos=55:8-55:9
+          Left: (Ident 55:3-55:7
+            Name: (QualName 55:3-55:7 Name="left" NameSpan=55:3-55:7))
+          Right: (Ident 55:10-55:15
+            Name: (QualName 55:10-55:15 Name="right" NameSpan=55:10-55:15)))))]
+  Comments: [
+    (Comment 1:1-1:35 Text="/// This module has documentation,")
+    (Comment 2:1-2:4 Text="///")
+    (Comment 3:1-3:23 Text="/// in two paragraphs.")
+    (Comment 7:1-7:12 Text="/// A user.")
+    (Comment 9:3-9:15 Text="/// The key.")
+    (Comment 11:3-11:16 Text="/// The name,")
+    (Comment 12:3-12:16 Text="/// as shown.")
+    (Comment 16:1-16:44 Text="// A plain comment, then the documentation.")
+    (Comment 17:1-17:13 Text="/// A shape.")
+    (Comment 19:3-19:16 Text="/// A circle.")
+    (Comment 21:3-21:19 Text="/// A rectangle.")
+    (Comment 24:1-24:18 Text="/// Stores users.")
+    (Comment 26:3-26:17 Text="/// Finds one.")
+    (Comment 29:3-29:17 Text="/// Saves one.")
+    (Comment 33:1-33:26 Text="/// Things with an order.")
+    (Comment 35:3-35:16 Text="/// Compares.")
+    (Comment 39:1-39:21 Text="/// Ordered by name.")
+    (Comment 41:3-41:22 Text="/// Compares names.")
+    (Comment 45:1-45:16 Text="/// The answer.")
+    (Comment 48:1-48:10 Text="/// Adds.")
+    (Comment 50:3-50:20 Text="/// The left one.")
+    (Comment 54:3-54:26 Text="//// Not documentation.")])

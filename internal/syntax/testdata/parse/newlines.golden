@@ -1,119 +1,236 @@
-(Module 1:1-44:1 File="newlines.kelp"
+(Module 1:1-84:1 File="newlines.kelp"
   Imports: []
   Decls: [
-    (FuncDecl 2:1-29:2
-      Name: (Name 2:1-2:14 Text="continuations")
+    (FuncDecl 3:1-35:2
+      Name: (Name 3:1-3:14 Text="continuations")
       Params: []
-      Result: (TypeName 2:20-2:24
-        Name: (QualName 2:20-2:24 Name="Unit" NameSpan=2:20-2:24))
-      Body: (Block 2:25-29:2
+      Body: (Block 3:17-35:2
         Stmts: [
-          (BindStmt 3:3-6:4
-            Pattern: (VarPat 3:3-3:11 Name="inParens")
-            Value: (Call 3:14-6:4
-              Fn: (Ident 3:14-3:15
-                Name: (QualName 3:14-3:15 Name="f" NameSpan=3:14-3:15))
+          (BindStmt 4:3-7:4
+            Pattern: (VarPat 4:3-4:11 Name="inParens")
+            Value: (Call 4:14-7:4
+              Fn: (Ident 4:14-4:15
+                Name: (QualName 4:14-4:15 Name="f" NameSpan=4:14-4:15))
               Args: [
-                (Ident 4:5-4:6
-                  Name: (QualName 4:5-4:6 Name="a" NameSpan=4:5-4:6))
-                (Ident 5:5-5:6
-                  Name: (QualName 5:5-5:6 Name="b" NameSpan=5:5-5:6))]))
-          (BindStmt 7:3-10:4
-            Pattern: (VarPat 7:3-7:13 Name="inBrackets")
-            Value: (Array 7:16-10:4
+                (Arg 5:5-5:6
+                  Value: (Ident 5:5-5:6
+                    Name: (QualName 5:5-5:6 Name="a" NameSpan=5:5-5:6)))
+                (Arg 6:5-6:6
+                  Value: (Ident 6:5-6:6
+                    Name: (QualName 6:5-6:6 Name="b" NameSpan=6:5-6:6)))]))
+          (BindStmt 8:3-11:4
+            Pattern: (VarPat 8:3-8:13 Name="inBrackets")
+            Value: (Array 8:16-11:4
               Elems: [
-                (IntLit 8:5-8:6 Text="1" Value=1)
-                (IntLit 9:5-9:6 Text="2" Value=2)]))
-          (BindStmt 11:3-13:6
-            Pattern: (VarPat 11:3-11:13 Name="endsWithOp")
-            Value: (Binary 11:16-13:6 Op="+" OpPos=11:18-11:19
-              Left: (Ident 11:16-11:17
-                Name: (QualName 11:16-11:17 Name="a" NameSpan=11:16-11:17))
-              Right: (Binary 12:5-13:6 Op="*" OpPos=12:7-12:8
-                Left: (Ident 12:5-12:6
-                  Name: (QualName 12:5-12:6 Name="b" NameSpan=12:5-12:6))
-                Right: (Ident 13:5-13:6
-                  Name: (QualName 13:5-13:6 Name="c" NameSpan=13:5-13:6)))))
-          (BindStmt 14:3-15:7
-            Pattern: (VarPat 14:3-14:16 Name="endsWithComma")
-            Value: (Tuple 14:19-15:7
+                (IntLit 9:5-9:6 Text="1" Value=1)
+                (IntLit 10:5-10:6 Text="2" Value=2)]))
+          (BindStmt 12:3-14:6
+            Pattern: (VarPat 12:3-12:13 Name="endsWithOp")
+            Value: (Binary 12:16-14:6 Op="+" OpPos=12:18-12:19
+              Left: (Ident 12:16-12:17
+                Name: (QualName 12:16-12:17 Name="a" NameSpan=12:16-12:17))
+              Right: (Binary 13:5-14:6 Op="*" OpPos=13:7-13:8
+                Left: (Ident 13:5-13:6
+                  Name: (QualName 13:5-13:6 Name="b" NameSpan=13:5-13:6))
+                Right: (Ident 14:5-14:6
+                  Name: (QualName 14:5-14:6 Name="c" NameSpan=14:5-14:6)))))
+          (BindStmt 15:3-16:7
+            Pattern: (VarPat 15:3-15:16 Name="endsWithComma")
+            Value: (Tuple 15:19-16:7
               Elems: [
-                (Ident 14:20-14:21
-                  Name: (QualName 14:20-14:21 Name="a" NameSpan=14:20-14:21))
-                (Ident 15:5-15:6
-                  Name: (QualName 15:5-15:6 Name="b" NameSpan=15:5-15:6))]))
-          (BindStmt 16:3-17:7
-            Pattern: (VarPat 16:3-16:17 Name="endsWithAssign")
-            Value: (IntLit 17:5-17:7 Text="42" Value=42))
-          (BindStmt 18:3-19:6
-            Pattern: (VarPat 18:3-18:16 Name="endsWithArrow")
-            Value: (Lambda 18:19-19:6
+                (Ident 15:20-15:21
+                  Name: (QualName 15:20-15:21 Name="a" NameSpan=15:20-15:21))
+                (Ident 16:5-16:6
+                  Name: (QualName 16:5-16:6 Name="b" NameSpan=16:5-16:6))]))
+          (BindStmt 17:3-18:7
+            Pattern: (VarPat 17:3-17:17 Name="endsWithAssign")
+            Value: (IntLit 18:5-18:7 Text="42" Value=42))
+          (BindStmt 19:3-20:11
+            Pattern: (VarPat 19:3-19:18 Name="assignThenParen")
+            Value: (Tuple 20:5-20:11
+              Elems: [
+                (Ident 20:6-20:7
+                  Name: (QualName 20:6-20:7 Name="a" NameSpan=20:6-20:7))
+                (Ident 20:9-20:10
+                  Name: (QualName 20:9-20:10 Name="b" NameSpan=20:9-20:10))]))
+          (BindStmt 21:3-22:6
+            Pattern: (VarPat 21:3-21:16 Name="endsWithArrow")
+            Value: (Lambda 21:19-22:6
               Params: [
-                (VarPat 18:20-18:21 Name="x")]
-              Body: (Ident 19:5-19:6
-                Name: (QualName 19:5-19:6 Name="x" NameSpan=19:5-19:6))))
-          (BindStmt 20:3-22:14
-            Pattern: (VarPat 20:3-20:14 Name="nextLineDot")
-            Value: (Call 20:17-22:14
-              Fn: (Select 20:17-22:12 Name="method" NameSpan=22:6-22:12
-                X: (Select 20:17-21:11 Name="field" NameSpan=21:6-21:11
-                  X: (Ident 20:17-20:20
-                    Name: (QualName 20:17-20:20 Name="obj" NameSpan=20:17-20:20))))
+                (LambdaParam 21:20-21:21
+                  Pattern: (VarPat 21:20-21:21 Name="x"))]
+              Body: (Ident 22:5-22:6
+                Name: (QualName 22:5-22:6 Name="x" NameSpan=22:5-22:6))))
+          (BindStmt 23:3-25:14
+            Pattern: (VarPat 23:3-23:14 Name="nextLineDot")
+            Value: (Call 23:17-25:14
+              Fn: (Select 23:17-25:12 Name="method" NameSpan=25:6-25:12
+                X: (Select 23:17-24:11 Name="field" NameSpan=24:6-24:11
+                  X: (Ident 23:17-23:20
+                    Name: (QualName 23:17-23:20 Name="obj" NameSpan=23:17-23:20))))
               Args: []))
-          (BindStmt 23:3-25:9
-            Pattern: (VarPat 23:3-23:15 Name="nextLinePipe")
-            Value: (Pipe 23:18-25:9
-              Left: (Pipe 23:18-24:9
-                Left: (Ident 23:18-23:19
-                  Name: (QualName 23:18-23:19 Name="x" NameSpan=23:18-23:19))
-                Right: (Ident 24:8-24:9
-                  Name: (QualName 24:8-24:9 Name="f" NameSpan=24:8-24:9)))
-              Right: (Ident 25:8-25:9
-                Name: (QualName 25:8-25:9 Name="g" NameSpan=25:8-25:9))))
-          (BindStmt 26:3-27:6
-            Pattern: (VarPat 26:3-26:5 Name="gt")
-            Value: (Binary 26:8-27:6 Op=">" OpPos=26:10-26:11
-              Left: (Ident 26:8-26:9
-                Name: (QualName 26:8-26:9 Name="a" NameSpan=26:8-26:9))
-              Right: (Ident 27:5-27:6
-                Name: (QualName 27:5-27:6 Name="b" NameSpan=27:5-27:6))))]
-        Result: (UnitLit 28:3-28:5)))
-    (FuncDecl 31:1-36:2
-      Name: (Name 31:1-31:9 Text="newSteps")
+          (BindStmt 26:3-28:9
+            Pattern: (VarPat 26:3-26:15 Name="nextLinePipe")
+            Value: (Pipe 26:18-28:9
+              Left: (Pipe 26:18-27:9
+                Left: (Ident 26:18-26:19
+                  Name: (QualName 26:18-26:19 Name="x" NameSpan=26:18-26:19))
+                Right: (Ident 27:8-27:9
+                  Name: (QualName 27:8-27:9 Name="f" NameSpan=27:8-27:9)))
+              Right: (Ident 28:8-28:9
+                Name: (QualName 28:8-28:9 Name="g" NameSpan=28:8-28:9))))
+          (BindStmt 29:3-30:7
+            Pattern: (VarPat 29:3-29:5 Name="gt")
+            Value: (Paren 29:8-30:7
+              Inner: (Binary 29:9-30:6 Op=">" OpPos=29:11-29:12
+                Left: (Ident 29:9-29:10
+                  Name: (QualName 29:9-29:10 Name="a" NameSpan=29:9-29:10))
+                Right: (Ident 30:5-30:6
+                  Name: (QualName 30:5-30:6 Name="b" NameSpan=30:5-30:6)))))
+          (BindStmt 31:3-33:6
+            Pattern: (VarPat 31:3-31:11 Name="inString")
+            Value: (InterpString 31:14-33:6
+              Texts: [
+                ""
+                ""]
+              Exprs: [
+                (Call 31:17-33:4
+                  Fn: (Ident 31:17-31:18
+                    Name: (QualName 31:17-31:18 Name="f" NameSpan=31:17-31:18))
+                  Args: [
+                    (Arg 32:5-32:6
+                      Value: (Ident 32:5-32:6
+                        Name: (QualName 32:5-32:6 Name="a" NameSpan=32:5-32:6)))])]))]
+        Result: (UnitLit 34:3-34:5)))
+    (FuncDecl 37:1-42:2
+      Name: (Name 37:1-37:9 Text="newSteps")
       Params: []
-      Result: (TypeName 31:15-31:19
-        Name: (QualName 31:15-31:19 Name="Unit" NameSpan=31:15-31:19))
-      Body: (Block 31:20-36:2
+      Body: (Block 37:12-42:2
         Stmts: [
-          (BindStmt 32:3-32:8
-            Pattern: (VarPat 32:3-32:4 Name="a")
-            Value: (Ident 32:7-32:8
-              Name: (QualName 32:7-32:8 Name="f" NameSpan=32:7-32:8)))
-          (ExprStmt 33:3-33:6
-            X: (Paren 33:3-33:6
-              Inner: (Ident 33:4-33:5
-                Name: (QualName 33:4-33:5 Name="a" NameSpan=33:4-33:5))))
-          (ExprStmt 34:3-34:5
-            X: (Unary 34:3-34:5 Op="-"
-              X: (Ident 34:4-34:5
-                Name: (QualName 34:4-34:5 Name="a" NameSpan=34:4-34:5))))]
-        Result: (Array 35:3-35:6
+          (BindStmt 38:3-38:8
+            Pattern: (VarPat 38:3-38:4 Name="a")
+            Value: (Ident 38:7-38:8
+              Name: (QualName 38:7-38:8 Name="f" NameSpan=38:7-38:8)))
+          (ExprStmt 39:3-39:6
+            X: (Paren 39:3-39:6
+              Inner: (Ident 39:4-39:5
+                Name: (QualName 39:4-39:5 Name="a" NameSpan=39:4-39:5))))
+          (ExprStmt 40:3-40:5
+            X: (Unary 40:3-40:5 Op="-"
+              X: (Ident 40:4-40:5
+                Name: (QualName 40:4-40:5 Name="a" NameSpan=40:4-40:5))))]
+        Result: (Array 41:3-41:6
           Elems: [
-            (IntLit 35:4-35:5 Text="1" Value=1)])))
-    (FuncDecl 38:1-43:2
-      Name: (Name 38:1-38:9 Text="comments")
+            (IntLit 41:4-41:5 Text="1" Value=1)])))
+    (TypeDecl 44:1-49:6 Kind=variants
+      Name: (Name 44:6-44:11 Text="Shape")
+      Variants: [
+        (Variant 45:5-45:26
+          Name: (Name 45:5-45:11 Text="Circle")
+          Fields: [
+            (FieldType 45:12-45:24
+              Type: (TypeName 45:12-45:17
+                Name: (QualName 45:12-45:17 Name="Float" NameSpan=45:12-45:17))
+              Name: (Name 45:18-45:24 Text="radius"))])
+        (Variant 46:5-49:6 Bar=46:3-46:4
+          Name: (Name 46:5-46:9 Text="Rect")
+          Fields: [
+            (FieldType 47:7-47:18
+              Type: (TypeName 47:7-47:12
+                Name: (QualName 47:7-47:12 Name="Float" NameSpan=47:7-47:12))
+              Name: (Name 47:13-47:18 Text="width"))
+            (FieldType 48:7-48:19
+              Type: (TypeName 48:7-48:12
+                Name: (QualName 48:7-48:12 Name="Float" NameSpan=48:7-48:12))
+              Name: (Name 48:13-48:19 Text="height"))])])
+    (TypeDecl 51:1-52:20 Kind=variants
+      Name: (Name 51:6-51:10 Text="Plan")
+      Variants: [
+        (Variant 51:13-51:17
+          Name: (Name 51:13-51:17 Text="Free"))
+        (Variant 52:5-52:20 Bar=52:3-52:4
+          Name: (Name 52:5-52:9 Text="Paid")
+          Fields: [
+            (FieldType 52:10-52:19
+              Type: (TypeName 52:10-52:13
+                Name: (QualName 52:10-52:13 Name="Int" NameSpan=52:10-52:13))
+              Name: (Name 52:14-52:19 Text="seats"))])])
+    (EffectDecl 54:1-58:2
+      Name: (Name 54:8-54:9 Text="E")
+      Ops: [
+        (FuncDecl 55:3-55:10
+          Result: (TypeName 55:3-55:6
+            Name: (QualName 55:3-55:6 Name="Int" NameSpan=55:3-55:6))
+          Name: (Name 55:7-55:8 Text="a")
+          Params: [])
+        (FuncDecl 57:3-57:6
+          Name: (Name 57:3-57:4 Text="b")
+          Params: [])])
+    (ClassDecl 60:1-64:2
+      Name: (Name 60:7-60:8 Text="C")
+      Param: (TypeParam 60:9-60:10 Name="a")
+      Reqs: (Requirements 60:11-62:2
+        Items: [
+          (TypeName 61:3-61:8
+            Name: (QualName 61:3-61:5 Name="Eq" NameSpan=61:3-61:5)
+            Args: [
+              (TypeVar 61:6-61:7 Name="a")])])
+      Methods: [
+        (FuncDecl 63:3-63:12
+          Result: (TypeName 63:3-63:6
+            Name: (QualName 63:3-63:6 Name="Int" NameSpan=63:3-63:6))
+          Name: (Name 63:7-63:8 Text="c")
+          Params: [
+            (Param 63:9-63:10
+              Type: (TypeVar 63:9-63:10 Name="a"))])])
+    (FuncDecl 66:1-76:2
+      Result: (TypeName 66:1-66:4
+        Name: (QualName 66:1-66:4 Name="Int" NameSpan=66:1-66:4))
+      Name: (Name 66:5-66:9 Text="arms")
+      Params: [
+        (Param 66:10-66:15
+          Type: (TypeName 66:10-66:13
+            Name: (QualName 66:10-66:13 Name="Int" NameSpan=66:10-66:13))
+          Name: (Name 66:14-66:15 Text="x"))]
+      Body: (Block 66:17-76:2
+        Stmts: []
+        Result: (Match 67:3-75:4
+          Scrutinee: (Ident 67:9-67:10
+            Name: (QualName 67:9-67:10 Name="x" NameSpan=67:9-67:10))
+          Arms: [
+            (PatternArm 68:5-69:13
+              Pattern: (OrPat 68:5-69:8
+                Alts: [
+                  (LitPat 68:5-68:6
+                    Lit: (IntLit 68:5-68:6 Text="1" Value=1))
+                  (LitPat 69:7-69:8
+                    Lit: (IntLit 69:7-69:8 Text="2" Value=2))])
+              Body: (IntLit 69:12-69:13 Text="1" Value=1))
+            (PatternArm 70:5-71:11
+              Pattern: (LitPat 70:5-70:6
+                Lit: (IntLit 70:5-70:6 Text="3" Value=3))
+              Body: (IntLit 71:10-71:11 Text="3" Value=3))
+            (ElseArm 72:5-73:6
+              Body: (Call 72:13-73:6
+                Fn: (Ident 72:13-72:14
+                  Name: (QualName 72:13-72:14 Name="f" NameSpan=72:13-72:14))
+                Args: [
+                  (Arg 72:15-72:16
+                    Value: (Ident 72:15-72:16
+                      Name: (QualName 72:15-72:16 Name="x" NameSpan=72:15-72:16)))]))])))
+    (FuncDecl 78:1-83:2
+      Name: (Name 78:1-78:9 Text="comments")
       Params: []
-      Result: (TypeName 38:15-38:19
-        Name: (QualName 38:15-38:19 Name="Unit" NameSpan=38:15-38:19))
-      Body: (Block 38:20-43:2
+      Body: (Block 78:12-83:2
         Stmts: [
-          (BindStmt 39:3-39:8
-            Pattern: (VarPat 39:3-39:4 Name="a")
-            Value: (IntLit 39:7-39:8 Text="1" Value=1))]
-        Result: (Ident 42:3-42:4
-          Name: (QualName 42:3-42:4 Name="a" NameSpan=42:3-42:4))))]
+          (BindStmt 79:3-79:8
+            Pattern: (VarPat 79:3-79:4 Name="a")
+            Value: (IntLit 79:7-79:8 Text="1" Value=1))]
+        Result: (Ident 82:3-82:4
+          Name: (QualName 82:3-82:4 Name="a" NameSpan=82:3-82:4))))]
   Comments: [
-    (Comment 1:1-1:74 Text="// Every line-continuation rule of SPEC.md \"Braces, commas and newlines\".")
-    (Comment 38:22-38:40 Text="// after the brace")
-    (Comment 39:9-39:20 Text="// trailing")
-    (Comment 40:3-40:15 Text="// full line")])
+    (Comment 1:1-1:78 Text="// Every line-continuation rule of SPEC.md \"Braces, commas and newlines\", and")
+    (Comment 2:1-2:46 Text="// the trailing commas the formatter removes.")
+    (Comment 78:14-78:32 Text="// after the brace")
+    (Comment 79:9-79:20 Text="// trailing")
+    (Comment 80:3-80:15 Text="// full line")])

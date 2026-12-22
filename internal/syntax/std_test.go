@@ -12,9 +12,9 @@ func stdFiles(tb testing.TB) []string {
 	return files
 }
 
-// TestStdDrafts checks that the standard-library sources parse without
+// TestStd checks that the standard-library sources parse without
 // diagnostics and agree with ParseImports.
-func TestStdDrafts(t *testing.T) {
+func TestStd(t *testing.T) {
 	files := stdFiles(t)
 	if len(files) == 0 {
 		t.Skip("no std sources found")
@@ -33,6 +33,27 @@ func TestStdDrafts(t *testing.T) {
 		ims, ds2 := ParseImports(name, src)
 		if len(ds2) != 0 || !sameImports(ims, m.Imports) {
 			t.Errorf("%s: ParseImports disagrees with Parse", f)
+		}
+	}
+}
+
+// TestCanonicalSources: the syntax sample of the documentation and the
+// example programs parse and are fixed points of the formatter.
+func TestCanonicalSources(t *testing.T) {
+	files, _ := filepath.Glob(filepath.Join("..", "..", "examples", "*", "*.kelp"))
+	sample, _ := filepath.Glob(filepath.Join("..", "..", "doc", "example.kelp"))
+	for _, f := range append(files, sample...) {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, ds := Parse(filepath.Base(f), src)
+		if len(ds) > 0 {
+			t.Errorf("%s:\n%s", f, formatDiags(ds))
+			continue
+		}
+		if out := checkFormat(t, filepath.Base(f), m); out != string(src) {
+			t.Errorf("%s is not in canonical form\n%s", f, firstDiff(string(src), out))
 		}
 	}
 }

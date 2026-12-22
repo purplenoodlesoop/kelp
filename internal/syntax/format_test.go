@@ -94,27 +94,45 @@ func TestFormatCases(t *testing.T) {
 	cases := []struct{ name, in, want string }{
 		{"blank lines collapse", "Int a = 1\n\n\n\nInt b = 2\n", "Int a = 1\n\nInt b = 2\n"},
 		{"no blank line kept", "Int a = 1\nInt b = 2\n", "Int a = 1\nInt b = 2\n"},
-		{"spacing normalised", "export  {Go}main( )->Unit{\n()}\n", "export { Go } main() -> Unit {\n  ()\n}\n"},
-		{"function body always broken", "f() -> Int { 1 }\n", "f() -> Int {\n  1\n}\n"},
+		{"spacing normalised", "main [ Go,Async ] ( ){\n()}\n", "main[Go, Async]() {\n  ()\n}\n"},
+		{"function body always broken", "Int f() { 1 }\n", "Int f() {\n  1\n}\n"},
 		{"instance method body inline when short", "instance Show<Int> { show(x) {\n intShow(x)\n} }\n",
 			"instance Show<Int> {\n  show(x) { intShow(x) }\n}\n"},
-		{"type body always broken", "type O<a> { Some(a), None }\n", "type O<a> {\n  Some(a),\n  None\n}\n"},
-		{"empty bodies", "effect Go {  }\ntype E {}\n", "effect Go {}\ntype E {}\n"},
-		{"match always broken", "f(Int x) -> Int {\n  match x { 0 -> 1, else -> 2 }\n}\n",
-			"f(Int x) -> Int {\n  match x {\n    0 -> 1,\n    else -> 2\n  }\n}\n"},
-		{"short if inline", "f(Bool c) -> Int {\n  if c {\n 1\n } else {\n 2\n }\n}\n",
-			"f(Bool c) -> Int {\n  if c { 1 } else { 2 }\n}\n"},
-		{"record literal spacing", "Int r = {a=1,b}\n", "Int r = { a = 1, b }\n"},
+		{"fields on one line when they fit", "type T(\n  Int a,\n  Int b\n)\n", "type T(Int a, Int b)\n"},
+		{"variants on one line when they fit", "type O<a> =\n  | Some(a)\n  | None\n", "type O<a> = Some(a) | None\n"},
+		{"leading | dropped on one line", "type O = | A | B\n", "type O = A | B\n"},
+		{"trailing commas removed", "type T(Int a,)\nInt x = f([a,], (b, c,),)\n", "type T(Int a)\nInt x = f([a], (b, c))\n"},
+		{"empty bodies", "effect Go {  }\n", "effect Go {}\n"},
+		{"match always broken", "Int f(Int x) {\n  match x { 0 -> 1, else -> 2 }\n}\n",
+			"Int f(Int x) {\n  match x {\n    0 -> 1,\n    else -> 2\n  }\n}\n"},
+		{"short if inline", "Int f(Bool c) {\n  if c {\n 1\n } else {\n 2\n }\n}\n",
+			"Int f(Bool c) {\n  if c { 1 } else { 2 }\n}\n"},
+		{"record literal spacing", "Int r = ( a=1,b = 2 )\n", "Int r = (a = 1, b = 2)\n"},
 		{"continuation lines joined", "Int x = a +\n  b\n", "Int x = a + b\n"},
-		{"strings re-escaped", "String s = \"\\u{41}\\u{9}\"\n", "String s = \"A\\t\"\n"},
+		{"strings re-escaped", "String s = \"\\u{41}\\u{9}\\'\\$x\\${\"\n", "String s = \"A\\t'$x\\${\"\n"},
+		{"characters re-escaped", "Char c = '\\\"'\nChar d = '\\u{27}'\n", "Char c = '\"'\nChar d = '\\''\n"},
+		{"multi-line string re-indented", "f() {\n      x = \"\"\"\n            a\n              b\n\n            \"\"\"\n      x\n}\n",
+			"f() {\n  x = \"\"\"\n    a\n      b\n\n    \"\"\"\n  x\n}\n"},
 		{"trailing comment kept on its line", "Int a = 1 // one\nInt b = 2\n", "Int a = 1 // one\nInt b = 2\n"},
-		{"comment inside expression moves to next slot", "f() -> Int {\n  x = a + // why\n    b\n  x\n}\n",
-			"f() -> Int {\n  x = a + b\n  // why\n  x\n}\n"},
+		{"comment inside expression moves to next slot", "Int f() {\n  x = a + // why\n    b\n  x\n}\n",
+			"Int f() {\n  x = a + b\n  // why\n  x\n}\n"},
 		{"comments only", "// a\n\n// b\n", "// a\n\n// b\n"},
 		{"empty file", "", ""},
 		{"long parameter list breaks one per line",
-			"f(Int aaaaaaaaaaaaaaaaaaaa, Int bbbbbbbbbbbbbbbbbbbbbbbbb, Int cccccccccccccccccccccccc, Int ddddddddddd) -> Int {\n  1\n}\n",
-			"f(\n  Int aaaaaaaaaaaaaaaaaaaa,\n  Int bbbbbbbbbbbbbbbbbbbbbbbbb,\n  Int cccccccccccccccccccccccc,\n  Int ddddddddddd\n) -> Int {\n  1\n}\n"},
+			"Int f(Int aaaaaaaaaaaaaaaaaaaa, Int bbbbbbbbbbbbbbbbbbbbbbbbb, Int cccccccccccccccccccccccc, Int ddddddddddd) {\n  1\n}\n",
+			"Int f(\n  Int aaaaaaaaaaaaaaaaaaaa,\n  Int bbbbbbbbbbbbbbbbbbbbbbbbb,\n  Int cccccccccccccccccccccccc,\n  Int ddddddddddd\n) {\n  1\n}\n"},
+		{"parameters break before the result and the requirements",
+			"(Int aaaaaaaaaaaaaaaa, Int bbbbbbbbbbbbbbb) f[Aaaaaaaaaaaaaa, Bbbbbbbbbbbbbbbb](Int cccccccc, Int ddddddddddd)\n",
+			"(Int aaaaaaaaaaaaaaaa, Int bbbbbbbbbbbbbbb) f[Aaaaaaaaaaaaaa, Bbbbbbbbbbbbbbbb](\n  Int cccccccc,\n  Int ddddddddddd\n)\n"},
+		{"requirements break when there are no parameters",
+			"f[Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, Ccccccccccccccccccc]()\n",
+			"f[\n  Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,\n  Bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb,\n  Ccccccccccccccccccc\n]()\n"},
+		{"a line never ends in >",
+			"Bool x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(b) > bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb(c)\n",
+			"Bool x = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(\n  b\n) > bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb(c)\n"},
+		{"interpolation is not broken",
+			"String x = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ${f(aaaaaaaaaaaa, bbbbbbbbbbbbbb)}\"\n",
+			"String x = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ${f(aaaaaaaaaaaa, bbbbbbbbbbbbbb)}\"\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -157,34 +175,46 @@ func TestFormatWidth(t *testing.T) {
 			return "instance Show<Box> {\n  show(value) { " + pad(n) + " }\n}\n"
 		}, 100 - len("  show(value) {  }")},
 		{"if branches", func(n int) string {
-			return "f(Bool c) -> Int {\n  if c { " + pad(n) + " } else { 2 }\n}\n"
+			return "Int f(Bool c) {\n  if c { " + pad(n) + " } else { 2 }\n}\n"
 		}, 100 - len("  if c {  } else { 2 }")},
 		{"lambda body block", func(n int) string {
-			return "f() -> Unit {\n  g = (x) -> { " + pad(n) + " }\n  ()\n}\n"
+			return "f() {\n  g = (x) -> { " + pad(n) + " }\n  ()\n}\n"
 		}, 100 - len("  g = (x) -> {  }")},
 		{"match arm body block", func(n int) string {
-			return "f(Int v) -> Int {\n  match v {\n    0 -> { " + pad(n) + " },\n    else -> 1\n  }\n}\n"
+			return "Int f(Int v) {\n  match v {\n    0 -> { " + pad(n) + " },\n    else -> 1\n  }\n}\n"
 		}, 100 - len("    0 -> {  },")},
 		{"arguments", func(n int) string {
-			return "f() -> Unit {\n  g(a, " + pad(n) + ")\n}\n"
+			return "f() {\n  g(a, " + pad(n) + ")\n}\n"
 		}, 100 - len("  g(a, )")},
 		{"record literal", func(n int) string {
-			return "f() -> Unit {\n  r = { a = 1, b = " + pad(n) + " }\n  ()\n}\n"
-		}, 100 - len("  r = { a = 1, b =  }")},
+			return "f() {\n  r = (a = 1, b = " + pad(n) + ")\n  ()\n}\n"
+		}, 100 - len("  r = (a = 1, b = )")},
 		{"parameters", func(n int) string {
-			return "f(Int a, Int " + pad(n) + ") -> Int\n"
-		}, 100 - len("f(Int a, Int ) -> Int")},
+			return "Int f(Int a, Int " + pad(n) + ")\n"
+		}, 100 - len("Int f(Int a, Int )")},
 		{"pipe", func(n int) string {
-			return "f() -> Unit {\n  x |> g |> " + pad(n) + "\n}\n"
+			return "f() {\n  x |> g |> " + pad(n) + "\n}\n"
 		}, 100 - len("  x |> g |> ")},
 		{"binary chain", func(n int) string {
-			return "f() -> Unit {\n  a && b && " + pad(n) + "\n}\n"
+			return "f() {\n  a && b && " + pad(n) + "\n}\n"
 		}, 100 - len("  a && b && ")},
 		{"requirements", func(n int) string {
-			return "{ Go, " + pad(n) + " } f() -> Unit\n"
-		}, 100 - len("{ Go,  } f() -> Unit")},
+			return "f[Go, " + pad(n) + "]()\n"
+		}, 100 - len("f[Go, ]()")},
+		{"type fields", func(n int) string {
+			return "type T(Int a, Int " + pad(n) + ")\n"
+		}, 100 - len("type T(Int a, Int )")},
+		{"variants", func(n int) string {
+			return "type T = A | B(Int " + pad(n) + ")\n"
+		}, 100 - len("type T = A | B(Int )")},
+		{"nested function type", func(n int) string {
+			return "f(Int fn(Int) a, Int " + pad(n) + ")\n"
+		}, 100 - len("f(Int fn(Int) a, Int )")},
+		{"alternatives", func(n int) string {
+			return "f(Int v) {\n  match v {\n    A | B | C(" + pad(n) + ") -> 1\n  }\n}\n"
+		}, 100 - len("    A | B | C() -> 1")},
 		{"hugged lambda argument", func(n int) string {
-			return "f() -> Unit {\n  g(" + pad(n) + ", (x) -> {\n    y = x\n    y\n  })\n}\n"
+			return "f() {\n  g(" + pad(n) + ", (x) -> {\n    y = x\n    y\n  })\n}\n"
 		}, 100 - len("  g(, (x) -> {")},
 	}
 	for _, c := range cases {
@@ -236,7 +266,7 @@ func TestFormatNoLongLines(t *testing.T) {
 // TestFormatReproInstanceMethod: the end-to-end report; 95 columns fit the
 // 100-column width, so the body stays on one line, and a longer one breaks.
 func TestFormatReproInstanceMethod(t *testing.T) {
-	src := "type Box {\n  Box(Int)\n}\n\ninstance Show<Box> {\n  show(value) {\n    \"a fairly long string literal\" ++ \"another fairly long string literal\" ++ \"x\"\n  }\n}\n"
+	src := "type Box(Int)\n\ninstance Show<Box> {\n  show(value) {\n    \"a fairly long string literal\" ++ \"another fairly long string literal\" ++ \"x\"\n  }\n}\n"
 	m, _ := Parse("r.kelp", []byte(src))
 	out := checkFormat(t, "r.kelp", m)
 	if !strings.Contains(out, "  show(value) { \"a fairly") {

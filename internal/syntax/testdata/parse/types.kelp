@@ -3,33 +3,39 @@ Option<Int> b
 Map.Map<String, Array<Int>> c
 f<a> d
 (Int, String) e
-() f
-Unit g
-(Int) -> Int h
-(Int, Int) -> Int i
-{ Go } () -> Unit j
-{} (a) -> b k
-{ State<s>, r } () -> a l
-(a) -> (b) -> c m
-{ Int x, Float y } n
-{ Int x | r } o
-{} p
-{ | r } q
+Array<()> f
+Int fn(Int) g
+Int fn(Int, Int) h
+fn() i
+fn(User) j
+fn[Go]() k
+a fn[State<s>, r]() l
+b fn[r](a) m
+c fn(b) fn(a) n
+fn(Int) fn(String) o
+(Int x, Float y) p
+(Int x) q
 (Int) r
 Option<Option<a>> s
 Go.Ptr<Http.Request> t
-Comp<{ Users, Fail<String> }, Int> u
-Comp<{ e }, Int> v
-Option<(Int) -> Int> w
-Map<String, Int> x
-{ Go, Fail<Go.Error> } (String) -> Go.Ptr<Os.File> y
-
-type Z<a> = Option<a>
+Option<Int fn(Int)> u
+Int fn((Int x, Int y)) v
+Int fn((Int, Int)) w
+Go.Ptr<Os.File> fn[Go, Fail<Go.Error>](String) x
+Record<Field<"id", String, NoFields>> y
+(Int fn(Int)) z
+(String Addr, Http.Handler Handler) aa
+M.Row<"a\"b"> bb
 
 takes(
-  { Go } (Int) -> Unit callback,
+  fn[Go](Int) callback,
   Map<String, Array<Int>> table,
-  { String name, Int count | r } record
-) -> { Int x, Int y } {
-  { x = 1, y = 2 }
-}
+  (String name, Int count) record,
+  Array<Option<SomeType>> items
+)
+
+fn[UsersRepository, Fail<String>](
+  Map<String, Array<Int>> fn(Int, Int),
+  Option<SomeVeryLongTypeName>,
+  Option<Another>
+) long

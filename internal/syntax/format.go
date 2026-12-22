@@ -3,6 +3,7 @@ package syntax
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -160,7 +161,7 @@ func (f *formatter) lines(items []slot, sep string, firstLine, end int, dangling
 				break
 			}
 			f.next++
-			parts = append(parts, text(" "+c.Text), docBreakParent{})
+			parts = append(parts, docBreakParent{}, text(" "+c.Text))
 		}
 	}
 	if dangling {
@@ -185,11 +186,8 @@ func (f *formatter) body(items []slot, sep string, open, end diag.Span) doc {
 // list prints a delimited, comma-separated list that is flat when it fits
 // and one item per line otherwise. With comments inside, it is always
 // broken and the comments are placed by span.
-func (f *formatter) list(open, close string, items []slot, span diag.Span, spaced bool) doc {
+func (f *formatter) list(open, close string, items []slot, span diag.Span) doc {
 	if len(items) == 0 && !f.hasCommentsBefore(span.End.Offset) {
-		if spaced && open == "{" {
-			return text("{}")
-		}
 		return text(open + close)
 	}
 	if f.hasCommentsBefore(span.End.Offset) {
@@ -199,11 +197,52 @@ func (f *formatter) list(open, close string, items []slot, span diag.Span, space
 	for i, it := range items {
 		ds[i] = it.d()
 	}
-	brk := softline
-	if spaced {
-		brk = line
+	return listDoc(open, close, ds)
+}
+
+// listDoc is a list without comments: flat when it fits, otherwise one item
+// per line.
+func listDoc(open, close string, items []doc) doc {
+	if len(items) == 0 {
+		return text(open + close)
 	}
-	return group(text(open), nest(brk, join(cat(text(","), line), ds)), brk, text(close))
+	return group(text(open), nest(softline, join(cat(text(","), line), items)), softline, text(close))
+}
+
+// brokenList is a list without comments that is always one item per line.
+func brokenList(open, close string, items []doc) doc {
+	if len(items) == 0 {
+		return text(open + close)
+	}
+	return cat(text(open), nest(hardline, join(cat(text(","), hardline), items)), hardline, text(close))
+}
+
+// signature prints "Result name[reqs](params)", of a declaration (name) or
+// a function type ("fn"). When it does not fit on the line the parameters
+// break first, then the requirements, and the result type last. end is the
+// offset where the signature ends.
+func (f *formatter) signature(result Type, name string, reqs *Requirements, params []slot, span diag.Span) doc {
+	head := text(name)
+	if result != nil {
+		head = cat(f.typ(result), text(" "+name))
+	}
+	if f.hasCommentsBefore(span.End.Offset) {
+		return cat(head, f.reqs(reqs), f.list("(", ")", params, span))
+	}
+	r := f.reqs(reqs)
+	ps := make([]doc, len(params))
+	for i, it := range params {
+		ps[i] = it.d()
+	}
+	flat := docFlat{cat(head, r, listDoc("(", ")", ps))}
+	broken := docChoice{
+		cat(docFlat{cat(head, r)}, brokenList("(", ")", ps)),
+		cat(head, r, listDoc("(", ")", ps)),
+	}
+	if len(ps) == 0 {
+		return docChoice{flat, cat(docFlat{head}, r, text("()"))}
+	}
+	return docChoice{flat, broken}
 }
 
 // ---------------------------------------------------------------------------
@@ -217,6 +256,9 @@ func importText(im *Import) string {
 		return "import js " + quoteString(im.Path) + " as " + im.Alias
 	}
 	s := "import " + im.Path
+	if im.Export {
+		s = "export " + s
+	}
 	if im.Alias != "" {
 		s += " as " + im.Alias
 	}
@@ -237,13 +279,6 @@ func nameText(n *Name) string {
 	return n.Text
 }
 
-func exportDoc(e bool) doc {
-	if e {
-		return text("export ")
-	}
-	return nil
-}
-
 func (f *formatter) typeParams(ps []*TypeParam) doc {
 	if ps == nil {
 		return nil
@@ -259,45 +294,15 @@ func (f *formatter) reqs(r *Requirements) doc {
 	if r == nil {
 		return nil
 	}
-	items := make([]slot, len(r.Items))
-	for i, t := range r.Items {
-		t := t
-		items[i] = slot{t.Span(), func() doc { return f.typ(t) }}
-	}
-	return f.list("{", "}", items, r.Range, true)
-}
-
-func (f *formatter) reqsPrefix(r *Requirements) doc {
-	if r == nil {
-		return nil
-	}
-	return cat(f.reqs(r), text(" "))
+	return f.list("[", "]", f.typeSlots(r.Items), r.Range)
 }
 
 func (f *formatter) decl(d Decl) doc {
 	switch d := d.(type) {
 	case *TypeDecl:
-		head := cat(exportDoc(d.Export), text("type "+nameText(d.Name)), f.typeParams(d.Params))
-		switch d.Kind {
-		case TypeAlias:
-			return cat(head, text(" = "), f.typ(d.Alias))
-		case TypeVariants:
-			items := make([]slot, len(d.Variants))
-			for i, v := range d.Variants {
-				v := v
-				items[i] = slot{v.Range, func() doc { return f.variant(v) }}
-			}
-			return cat(head, text(" "), f.body(items, ",", d.Name.Range, endBrace(d.Range)))
-		default:
-			items := make([]slot, len(d.Fields))
-			for i, fl := range d.Fields {
-				fl := fl
-				items[i] = slot{fl.Range, func() doc { return cat(f.typ(fl.Type), text(" "+nameText(fl.Name))) }}
-			}
-			return cat(head, text(" "), f.body(items, ",", d.Name.Range, endBrace(d.Range)))
-		}
+		return f.typeDecl(d)
 	case *ConstDecl:
-		out := cat(exportDoc(d.Export), f.typ(d.Type), text(" "+nameText(d.Name)))
+		out := cat(f.typ(d.Type), text(" "+nameText(d.Name)))
 		if d.Value != nil {
 			out = cat(out, text(" = "), f.expr(d.Value))
 		}
@@ -305,35 +310,95 @@ func (f *formatter) decl(d Decl) doc {
 	case *FuncDecl:
 		return f.funcDecl(d)
 	case *EffectDecl:
-		items := make([]slot, len(d.Ops))
-		for i, op := range d.Ops {
-			op := op
-			items[i] = slot{op.Range, func() doc { return f.funcDecl(op) }}
-		}
-		return cat(exportDoc(d.Export), text("effect "+nameText(d.Name)), f.typeParams(d.Params), text(" "),
-			f.body(items, ",", d.Name.Range, endBrace(d.Range)))
+		return cat(text("effect "+nameText(d.Name)), f.typeParams(d.Params), text(" "),
+			f.body(f.funcSlots(d.Ops), ",", d.Name.Range, endBrace(d.Range)))
 	case *ClassDecl:
-		items := make([]slot, len(d.Methods))
-		for i, m := range d.Methods {
-			m := m
-			items[i] = slot{m.Range, func() doc { return f.funcDecl(m) }}
-		}
 		param := "a"
 		if d.Param != nil {
 			param = d.Param.Name
 		}
-		return cat(exportDoc(d.Export), f.reqsPrefix(d.Reqs), text("class "+nameText(d.Name)+"<"+param+"> "),
-			f.body(items, ",", d.Name.Range, endBrace(d.Range)))
+		return cat(text("class "+nameText(d.Name)+"<"+param+">"), f.reqs(d.Reqs), text(" "),
+			f.body(f.funcSlots(d.Methods), ",", d.Name.Range, endBrace(d.Range)))
 	case *InstanceDecl:
 		items := make([]slot, len(d.Methods))
 		for i, m := range d.Methods {
-			m := m
 			items[i] = slot{m.Range, func() doc { return f.instanceMethod(m) }}
 		}
-		head := cat(f.reqsPrefix(d.Reqs), text("instance "), f.qual(d.Class), text("<"), f.typ(d.Type), text("> "))
+		head := cat(text("instance "), f.qual(d.Class), text("<"), f.typ(d.Type), text(">"), f.reqs(d.Reqs), text(" "))
 		return cat(head, f.body(items, ",", d.Class.Range, endBrace(d.Range)))
 	}
 	return text("?")
+}
+
+func (f *formatter) funcSlots(fs []*FuncDecl) []slot {
+	items := make([]slot, len(fs))
+	for i, d := range fs {
+		items[i] = slot{d.Range, func() doc { return f.funcDecl(d) }}
+	}
+	return items
+}
+
+func (f *formatter) typeDecl(d *TypeDecl) doc {
+	head := text("type " + nameText(d.Name))
+	if d.Opaque {
+		head = cat(text("opaque "), head)
+	}
+	head = cat(head, f.typeParams(d.Params))
+	switch d.Kind {
+	case TypeAlias:
+		return cat(head, text(" = "), f.typ(d.Alias))
+	case TypeRequirements:
+		return cat(head, text(" = "), f.reqs(d.Reqs))
+	case TypeProduct:
+		return cat(head, f.variantFields(d.Variants[0]))
+	}
+	items := make([]slot, len(d.Variants))
+	for i, v := range d.Variants {
+		span := v.Range
+		if v.Bar.IsValid() {
+			span.Start = v.Bar.Start
+		}
+		items[i] = slot{span, func() doc { return cat(text(nameText(v.Name)), f.variantFields(v)) }}
+	}
+	if f.hasCommentsBefore(d.Range.End.Offset) {
+		for i := range items {
+			inner := items[i].d
+			items[i].d = func() doc { return cat(text("| "), inner()) }
+		}
+		return cat(head, text(" ="), nest(hardline, f.lines(items, "", d.Name.Range.Start.Line, d.Range.End.Offset, true)))
+	}
+	ds := make([]doc, len(items))
+	for i, it := range items {
+		ds[i] = it.d()
+	}
+	return docChoice{
+		cat(head, text(" = "), join(text(" | "), ds)),
+		cat(head, text(" ="), nest(hardline, text("| "), join(cat(hardline, text("| ")), ds))),
+	}
+}
+
+func (f *formatter) variantFields(v *Variant) doc {
+	if v.Fields == nil {
+		return nil
+	}
+	return f.list("(", ")", f.fieldSlots(v.Fields), between(v.Name.Range, v.Range.End))
+}
+
+func (f *formatter) fieldSlots(fs []*FieldType) []slot {
+	items := make([]slot, len(fs))
+	for i, fl := range fs {
+		items[i] = slot{fl.Range, func() doc {
+			out := f.typ(fl.Type)
+			if fl.Name != nil {
+				out = cat(out, text(" "+fl.Name.Text))
+			}
+			if fl.External != nil {
+				out = cat(out, text(" as "+quoteString(fl.External.Value)))
+			}
+			return out
+		}}
+	}
+	return items
 }
 
 // endBrace is the zero-width span of the closing brace ending span.
@@ -346,23 +411,15 @@ func endBrace(s diag.Span) diag.Span {
 	return diag.Span{File: s.File, Start: e, End: e}
 }
 
-func (f *formatter) variant(v *Variant) doc {
-	if v.Fields == nil {
-		return text(nameText(v.Name))
-	}
-	return cat(text(nameText(v.Name)), f.params(v.Fields, between(v.Name.Range, v.Range.End)))
-}
-
 // between is the span from the end of a to b, used to delimit a list
 // (parameters, arguments) for comment placement.
 func between(a diag.Span, b diag.Pos) diag.Span {
 	return diag.Span{File: a.File, Start: a.End, End: b}
 }
 
-func (f *formatter) params(ps []*Param, span diag.Span) doc {
+func (f *formatter) paramSlots(ps []*Param) []slot {
 	items := make([]slot, len(ps))
 	for i, pr := range ps {
-		pr := pr
 		items[i] = slot{pr.Range, func() doc {
 			if pr.Name == nil {
 				return f.typ(pr.Type)
@@ -370,18 +427,19 @@ func (f *formatter) params(ps []*Param, span diag.Span) doc {
 			return cat(f.typ(pr.Type), text(" "+pr.Name.Text))
 		}}
 	}
-	return f.list("(", ")", items, span, false)
+	return items
 }
 
 func (f *formatter) funcDecl(d *FuncDecl) doc {
 	end := d.Range.End
-	if d.Result != nil {
-		end = d.Result.Span().Start
+	if d.Body != nil {
+		end = d.Body.Range.Start
 	}
-	head := cat(exportDoc(d.Export), f.reqsPrefix(d.Reqs), text(nameText(d.Name)), f.params(d.Params, between(d.Name.Range, end)))
-	if d.Result != nil {
-		head = cat(head, text(" -> "), f.typ(d.Result))
+	span := between(d.Name.Range, end)
+	if d.Reqs != nil {
+		span.Start = d.Reqs.Range.End
 	}
+	head := f.signature(d.Result, nameText(d.Name), d.Reqs, f.paramSlots(d.Params), span)
 	if d.Body == nil {
 		return head
 	}
@@ -417,13 +475,12 @@ func (f *formatter) typeArgs(ts []Type) doc {
 	return cat(text("<"), join(text(", "), ds), text(">"))
 }
 
-func (f *formatter) typeList(ts []Type, span diag.Span) doc {
+func (f *formatter) typeSlots(ts []Type) []slot {
 	items := make([]slot, len(ts))
 	for i, t := range ts {
-		t := t
 		items[i] = slot{t.Span(), func() doc { return f.typ(t) }}
 	}
-	return f.list("(", ")", items, span, false)
+	return items
 }
 
 func (f *formatter) typ(t Type) doc {
@@ -432,39 +489,24 @@ func (f *formatter) typ(t Type) doc {
 		return cat(f.qual(t.Name), f.typeArgs(t.Args))
 	case *TypeVar:
 		return cat(text(t.Name), f.typeArgs(t.Args))
+	case *StringType:
+		return text(quoteString(t.Value))
 	case *TupleType:
-		return f.typeList(t.Elems, t.Range)
+		return f.list("(", ")", f.typeSlots(t.Elems), t.Range)
 	case *UnitType:
 		return text("()")
 	case *ParenType:
 		return cat(text("("), f.typ(t.Inner), text(")"))
 	case *FuncType:
-		ps := t.Range
+		span := t.Range
 		if t.Reqs != nil {
-			ps.Start = t.Reqs.Range.End
+			span.Start = t.Reqs.Range.End
+		} else if t.Result != nil {
+			span.Start = t.Result.Span().End
 		}
-		ps.End = t.Result.Span().Start
-		return cat(f.reqsPrefix(t.Reqs), f.typeList(t.Params, ps), text(" -> "), f.typ(t.Result))
+		return f.signature(t.Result, "fn", t.Reqs, f.typeSlots(t.Params), span)
 	case *RecordType:
-		items := make([]slot, len(t.Fields))
-		for i, fl := range t.Fields {
-			fl := fl
-			items[i] = slot{fl.Range, func() doc { return cat(f.typ(fl.Type), text(" "+nameText(fl.Name))) }}
-		}
-		if t.Tail == nil {
-			return f.list("{", "}", items, t.Range, true)
-		}
-		ds := make([]doc, len(items))
-		for i, it := range items {
-			ds[i] = it.d()
-		}
-		tail := text("| " + t.Tail.Text)
-		if len(ds) == 0 {
-			return cat(text("{ "), tail, text(" }"))
-		}
-		return group(text("{"), nest(line, join(cat(text(","), line), ds), text(" "), tail), line, text("}"))
-	case *Requirements:
-		return f.reqs(t)
+		return f.list("(", ")", f.fieldSlots(t.Fields), t.Range)
 	}
 	return text("?")
 }
@@ -472,21 +514,31 @@ func (f *formatter) typ(t Type) doc {
 // ---------------------------------------------------------------------------
 // Expressions
 
-// quoteString renders s as a Kelp string literal.
-func quoteString(s string) string {
+// escapeText writes s as the inside of a string or character literal
+// delimited by quote. In a multi-line string, quote is 0: line breaks stand
+// for themselves and a quote is escaped only where three would meet.
+func escapeText(s string, quote byte) string {
 	var b strings.Builder
-	b.WriteByte('"')
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		switch {
-		case r == '"':
+		case r == rune(quote) && quote != 0, r == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(s[i])
+		case r == '"' && quote == 0 && strings.HasPrefix(s[i:], `"""`):
 			b.WriteString(`\"`)
-		case r == '\\':
-			b.WriteString(`\\`)
+		case r == '$' && quote != '\'' && strings.HasPrefix(s[i:], "${"):
+			b.WriteString(`\$`)
+		case r == '\n' && quote == 0:
+			b.WriteByte('\n')
 		case r == '\n':
 			b.WriteString(`\n`)
 		case r == '\t':
 			b.WriteString(`\t`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == 0:
+			b.WriteString(`\0`)
 		case r == utf8.RuneError && size == 1:
 			b.WriteByte(s[i])
 		case r < 0x20 || r == 0x7f:
@@ -496,8 +548,40 @@ func quoteString(s string) string {
 		}
 		i += size
 	}
-	b.WriteByte('"')
 	return b.String()
+}
+
+// quoteString renders s as a one-line Kelp string literal.
+func quoteString(s string) string { return `"` + escapeText(s, '"') + `"` }
+
+// str prints a string literal: texts[0], exprs[0], texts[1], ... . A
+// multi-line string has its text and its closing quotes one level in from
+// the line it starts on. Interpolated expressions are never broken to fit
+// the width.
+func (f *formatter) str(texts []string, exprs []Expr, multi bool) doc {
+	quote := byte('"')
+	if multi {
+		quote = 0
+	}
+	var parts []doc
+	for i, s := range texts {
+		if i > 0 {
+			parts = append(parts, text("${"), docFlat{f.expr(exprs[i-1])}, text("}"))
+		}
+		for j, l := range strings.Split(escapeText(s, quote), "\n") {
+			if j > 0 {
+				parts = append(parts, hardline)
+			}
+			parts = append(parts, text(l))
+		}
+	}
+	if !multi {
+		return cat(text(`"`), cat(parts...), text(`"`))
+	}
+	if len(texts) == 1 && texts[0] == "" {
+		return cat(text(`"""`), nest(hardline, text(`"""`)))
+	}
+	return cat(text(`"""`), nest(hardline, cat(parts...), hardline, text(`"""`)))
 }
 
 func (f *formatter) exprSlots(xs []Expr) []slot {
@@ -521,39 +605,48 @@ func huggable(x Expr) bool {
 		}
 	case *Match:
 		return true
+	case *StringLit:
+		return x.Multi
+	case *InterpString:
+		return x.Multi
 	}
 	return false
 }
 
-func (f *formatter) args(xs []Expr, span diag.Span) doc {
-	if n := len(xs); n > 0 && huggable(xs[n-1]) && !f.hasCommentsBefore(span.End.Offset) {
+func (f *formatter) argSlots(spread Expr, args []*Arg) []slot {
+	var items []slot
+	if spread != nil {
+		items = append(items, f.spreadSlot(spread))
+	}
+	for _, a := range args {
+		items = append(items, slot{a.Range, func() doc {
+			if a.Name == nil {
+				return f.expr(a.Value)
+			}
+			return cat(text(a.Name.Text+" = "), f.expr(a.Value))
+		}})
+	}
+	return items
+}
+
+func (f *formatter) spreadSlot(x Expr) slot {
+	return slot{x.Span(), func() doc { return cat(text("..."), f.expr(x)) }}
+}
+
+func (f *formatter) args(c *Call, span diag.Span) doc {
+	items := f.argSlots(c.Spread, c.Args)
+	if n := len(c.Args); n > 0 && huggable(c.Args[n-1].Value) && !f.hasCommentsBefore(span.End.Offset) {
 		// Hug the last argument when the line up to its body fits;
 		// otherwise break the arguments one per line. Both layouts are
 		// built from the same nodes, so comments cannot be printed twice
 		// (there are none inside, checked above).
-		ds := make([]doc, n)
-		for i, x := range xs {
-			ds[i] = f.expr(x)
+		ds := make([]doc, len(items))
+		for i, it := range items {
+			ds[i] = it.d()
 		}
-		hug := cat(text("("), join(text(", "), ds), text(")"))
-		broken := group(text("("), nest(softline, join(cat(text(","), line), ds)), softline, text(")"))
-		return docChoice{hug, broken}
+		return docChoice{cat(text("("), join(text(", "), ds), text(")")), listDoc("(", ")", ds)}
 	}
-	return f.list("(", ")", f.exprSlots(xs), span, false)
-}
-
-func (f *formatter) fields(fs []*FieldInit) []slot {
-	items := make([]slot, len(fs))
-	for i, fl := range fs {
-		fl := fl
-		items[i] = slot{fl.Range, func() doc {
-			if fl.Punned {
-				return text(nameText(fl.Name))
-			}
-			return cat(text(nameText(fl.Name)+" = "), f.expr(fl.Value))
-		}}
-	}
-	return items
+	return f.list("(", ")", items, span)
 }
 
 // precOf returns the precedence of a binary node (as binPrec numbers).
@@ -592,7 +685,11 @@ func (f *formatter) expr(e Expr) doc {
 		}
 		return text(e.Text)
 	case *StringLit:
-		return text(quoteString(e.Value))
+		return f.str([]string{e.Value}, nil, e.Multi)
+	case *InterpString:
+		return f.str(e.Texts, e.Exprs, e.Multi)
+	case *CharLit:
+		return text("'" + escapeText(string(e.Value), '\'') + "'")
 	case *BoolLit:
 		if e.Value {
 			return text("True")
@@ -606,16 +703,20 @@ func (f *formatter) expr(e Expr) doc {
 		fn := f.expr(e.Fn)
 		as := e.Range
 		as.Start = e.Fn.Span().End
-		return cat(fn, f.args(e.Args, as))
+		return cat(fn, f.args(e, as))
 	case *Lambda:
 		items := make([]slot, len(e.Params))
 		for i, p := range e.Params {
-			p := p
-			items[i] = slot{p.Span(), func() doc { return f.pat(p) }}
+			items[i] = slot{p.Range, func() doc {
+				if p.Type == nil {
+					return f.pat(p.Pattern)
+				}
+				return cat(f.typ(p.Type), text(" "), f.pat(p.Pattern))
+			}}
 		}
 		ps := e.Range
 		ps.End = e.Body.Span().Start
-		return cat(f.list("(", ")", items, ps, false), text(" -> "), f.expr(e.Body))
+		return cat(f.list("(", ")", items, ps), text(" -> "), f.expr(e.Body))
 	case *Block:
 		return f.block(e, false)
 	case *If:
@@ -628,16 +729,20 @@ func (f *formatter) expr(e Expr) doc {
 		}
 		return cat(text("match "), f.expr(e.Scrutinee), text(" "), f.body(items, ",", e.Scrutinee.Span(), endBrace(e.Range)))
 	case *RecordLit:
-		return f.list("{", "}", f.fields(e.Fields), e.Range, true)
-	case *RecordUpdate:
-		items := append([]slot{{e.Base.Span(), func() doc { return cat(text("..."), f.expr(e.Base)) }}}, f.fields(e.Fields)...)
-		return f.list("{", "}", items, e.Range, true)
+		var items []slot
+		if e.Spread != nil {
+			items = append(items, f.spreadSlot(e.Spread))
+		}
+		for _, fl := range e.Fields {
+			items = append(items, slot{fl.Range, func() doc { return cat(text(nameText(fl.Name)+" = "), f.expr(fl.Value)) }})
+		}
+		return f.list("(", ")", items, e.Range)
 	case *Select:
 		return cat(f.expr(e.X), text("."+e.Name))
 	case *Tuple:
-		return f.list("(", ")", f.exprSlots(e.Elems), e.Range, false)
+		return f.list("(", ")", f.exprSlots(e.Elems), e.Range)
 	case *Array:
-		return f.list("[", "]", f.exprSlots(e.Elems), e.Range, false)
+		return f.list("[", "]", f.exprSlots(e.Elems), e.Range)
 	case *Paren:
 		return cat(text("("), f.expr(e.Inner), text(")"))
 	case *Pipe:
@@ -688,12 +793,18 @@ func (f *formatter) expr(e Expr) doc {
 					first = x
 					break
 				}
-				rest = append([]link{{b.Op.String(), b.Right}}, rest...)
+				rest = append(rest, link{b.Op.String(), b.Right})
 				x = b.Left
 			}
+			slices.Reverse(rest)
 		}
 		parts := []doc{}
 		for _, l := range rest {
+			if l.op == ">" {
+				// A line that ends in ">" does not continue.
+				parts = append(parts, text(" > "), f.expr(l.x))
+				continue
+			}
 			parts = append(parts, text(" "+l.op), line, f.expr(l.x))
 		}
 		return group(f.expr(first), nest(parts...))
@@ -712,16 +823,15 @@ func (f *formatter) expr(e Expr) doc {
 func (f *formatter) arm(a Arm) doc {
 	switch a := a.(type) {
 	case *PatternArm:
+		if a.Guard != nil {
+			return cat(f.pat(a.Pattern), text(" if "), f.expr(a.Guard), text(" -> "), f.expr(a.Body))
+		}
 		return cat(f.pat(a.Pattern), text(" -> "), f.expr(a.Body))
 	case *OpArm:
-		items := make([]slot, len(a.Params))
-		for i, p := range a.Params {
-			p := p
-			items[i] = slot{p.Span(), func() doc { return f.pat(p) }}
-		}
+		items := f.patSlots(a.Params)
 		ps := a.Range
 		ps.End = a.Body.Span().Start
-		return cat(f.qual(a.Op), f.list("(", ")", items, ps, false), text(" -> "), f.expr(a.Body))
+		return cat(f.qual(a.Effect), text("."+nameText(a.Op)), f.list("(", ")", items, ps), text(" -> "), f.expr(a.Body))
 	case *ElseArm:
 		head := "else"
 		if a.Name != nil {
@@ -839,6 +949,30 @@ func (f *formatter) patSlots(ps []Pattern) []slot {
 	return items
 }
 
+func (f *formatter) fieldPatSlots(fs []*FieldPat, rest *Rest) []slot {
+	items := make([]slot, len(fs))
+	for i, fl := range fs {
+		items[i] = slot{fl.Range, func() doc {
+			if fl.Name == nil {
+				return f.pat(fl.Pattern)
+			}
+			return cat(text(fl.Name.Text+" = "), f.pat(fl.Pattern))
+		}}
+	}
+	return f.withRest(items, rest)
+}
+
+func (f *formatter) withRest(items []slot, rest *Rest) []slot {
+	if rest == nil {
+		return items
+	}
+	s := "..."
+	if rest.Name != nil {
+		s += rest.Name.Text
+	}
+	return append(items, slot{rest.Range, func() doc { return text(s) }})
+}
+
 func (f *formatter) pat(x Pattern) doc {
 	switch x := x.(type) {
 	case *WildcardPat:
@@ -846,29 +980,28 @@ func (f *formatter) pat(x Pattern) doc {
 	case *VarPat:
 		return text(x.Name)
 	case *LitPat:
-		if x.Neg {
-			return cat(text("-"), f.expr(x.Lit))
-		}
 		return f.expr(x.Lit)
 	case *VariantPat:
-		if x.Args == nil {
+		if x.Args == nil && x.Rest == nil {
 			return f.qual(x.Variant)
 		}
-		return cat(f.qual(x.Variant), f.list("(", ")", f.patSlots(x.Args), x.Range, false))
+		return cat(f.qual(x.Variant), f.list("(", ")", f.fieldPatSlots(x.Args, x.Rest), x.Range))
 	case *TuplePat:
-		return f.list("(", ")", f.patSlots(x.Elems), x.Range, false)
+		return f.list("(", ")", f.withRest(f.patSlots(x.Elems), x.Rest), x.Range)
 	case *RecordPat:
-		items := make([]slot, len(x.Fields))
-		for i, fl := range x.Fields {
-			fl := fl
-			items[i] = slot{fl.Range, func() doc {
-				if fl.Punned {
-					return text(nameText(fl.Name))
-				}
-				return cat(text(nameText(fl.Name)+" = "), f.pat(fl.Pattern))
-			}}
+		return f.list("(", ")", f.fieldPatSlots(x.Fields, x.Rest), x.Range)
+	case *ArrayPat:
+		return f.list("[", "]", f.withRest(f.patSlots(x.Elems), x.Rest), x.Range)
+	case *AsPat:
+		return cat(f.pat(x.Pattern), text(" as "+nameText(x.Name)))
+	case *OrPat:
+		ds := []doc{}
+		for _, p := range x.Alts[1:] {
+			ds = append(ds, line, text("| "), f.pat(p))
 		}
-		return f.list("{", "}", items, x.Range, true)
+		return group(f.pat(x.Alts[0]), nest(ds...))
+	case *TypePat:
+		return cat(f.typ(x.Type), text(" "+nameText(x.Name)))
 	case *ParenPat:
 		return cat(text("("), f.pat(x.Inner), text(")"))
 	}

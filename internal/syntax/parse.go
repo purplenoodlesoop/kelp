@@ -27,14 +27,18 @@ func Parse(filename string, src []byte) (*Module, []diag.Diagnostic) {
 	l.lineStart = lineStart
 	l.run()
 	diags = append(diags, l.diags...)
-	p := newParser(filename, l.toks)
+	p := newParser(filename, string(src), l.toks)
+	p.setDocs(append(comments[:len(comments):len(comments)], l.comments...))
 	for _, d := range l.diags {
 		if d.Code == CodeColon {
 			p.colons = append(p.colons, d.Span.Start.Offset)
 		}
 	}
 	m := &Module{File: filename, Imports: imports, Decls: []Decl{}, Comments: append(comments, l.comments...)}
+	p.findUnit(imports)
+	clean := len(diags) == 0
 	p.parseModule(m)
+	p.finishDocs(m, clean && len(p.diags) == 0)
 	diags = append(diags, p.diags...)
 	if m.Imports == nil {
 		m.Imports = []Import{}

@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"strconv"
+	"strings"
 
 	"kelp/internal/diag"
 )
@@ -14,12 +15,12 @@ const maxDepth = 1000
 //
 // Newline handling: the lexer has already removed every newline SPEC.md
 // makes insignificant by looking at tokens. What remains is decided here:
-// inside a brace that holds comma-separated members (record literal, record
-// type, requirements, record pattern, match arms, type, effect, class and
-// instance bodies) nlSkip is set and Newline tokens are invisible; at the
-// top level and inside a block they separate declarations and steps.
+// inside a brace that holds comma-separated members (match arms, effect,
+// class and instance bodies) nlSkip is set and Newline tokens are invisible;
+// at the top level and inside a block they separate declarations and steps.
 type parser struct {
 	file    string
+	src     string // the whole file, for fixes that move source text
 	toks    []Token
 	pos     int
 	nlSkip  bool
@@ -29,26 +30,43 @@ type parser struct {
 	depth   int
 	aborted bool  // nesting limit hit; the rest of the file is skipped
 	closeOf []int // for each opening bracket token, the index of its closer or -1
+	openOf  []int // for each closing bracket token, the index of its opener or -1
 	colons  []int // offsets of ":" characters the lexer reported (sorted)
+	arrow   int   // index of the "->" that ends the guard being parsed, or 0
+	hasUnit bool  // the module itself declares or imports a name "Unit"
+	docs    []*docBlock
 }
 
-func newParser(file string, toks []Token) *parser {
-	p := &parser{file: file, toks: toks, lastErr: -1}
+func newParser(file, src string, toks []Token) *parser {
+	p := &parser{file: file, src: src, toks: toks, lastErr: -1}
 	p.closeOf = make([]int, len(toks))
+	p.openOf = make([]int, len(toks))
 	var stack []int
 	for i, t := range toks {
-		p.closeOf[i] = -1
+		p.closeOf[i], p.openOf[i] = -1, -1
 		switch t.Kind {
-		case LParen, LBracket, LBrace:
+		case LParen, LBracket, LBrace, StrHead:
 			stack = append(stack, i)
 		case RParen, RBracket, RBrace:
 			open := openerOf(t.Kind)
-			for n := len(stack) - 1; n >= 0; n-- {
+			for n := len(stack) - 1; n >= 0 && !isStrOpen(toks[stack[n]].Kind); n-- {
 				if toks[stack[n]].Kind == open {
-					p.closeOf[stack[n]] = i
+					p.closeOf[stack[n]], p.openOf[i] = i, stack[n]
 					stack = stack[:n]
 					break
 				}
+			}
+		case StrMid, StrTail:
+			n := len(stack) - 1
+			for n >= 0 && !isStrOpen(toks[stack[n]].Kind) {
+				n--
+			}
+			if n >= 0 {
+				p.closeOf[stack[n]], p.openOf[i] = i, stack[n]
+				stack = stack[:n]
+			}
+			if t.Kind == StrMid {
+				stack = append(stack, i)
 			}
 		}
 	}
@@ -56,6 +74,129 @@ func newParser(file string, toks []Token) *parser {
 		p.prevEnd = toks[0].Span.Start
 	}
 	return p
+}
+
+func isStrOpen(k Kind) bool { return k == StrHead || k == StrMid }
+
+func isOpener(k Kind) bool {
+	return k == LParen || k == LBracket || k == LBrace || isStrOpen(k)
+}
+
+func isCloserKind(k Kind) bool {
+	return k == RParen || k == RBracket || k == RBrace || k == StrMid || k == StrTail
+}
+
+// groupEnd returns the index of the token closing the bracketed group (or
+// the interpolated string) opening at token index i, or -1.
+func (p *parser) groupEnd(i int) int {
+	for i = p.closeOf[i]; i >= 0 && p.toks[i].Kind == StrMid; {
+		i = p.closeOf[i]
+	}
+	return i
+}
+
+// at returns the index of the first token at or after index i that is
+// visible: Newline tokens are skipped when they are insignificant.
+func (p *parser) at(i int) int {
+	for p.nlSkip && i < len(p.toks)-1 && p.toks[i].Kind == Newline {
+		i++
+	}
+	return min(i, len(p.toks)-1)
+}
+
+func (p *parser) kindAt(i int) Kind { return p.toks[p.at(i)].Kind }
+
+// textOf is the source text of a span.
+func (p *parser) textOf(s diag.Span) string { return p.src[s.Start.Offset:s.End.Offset] }
+
+// textRange is the span from a to b.
+func (p *parser) textRange(a, b diag.Pos) diag.Span {
+	return diag.Span{File: p.file, Start: a, End: b}
+}
+
+func (p *parser) insert(at diag.Pos, text string) diag.TextEdit {
+	return diag.TextEdit{Span: p.textRange(at, at), NewText: text}
+}
+
+// ---------------------------------------------------------------------------
+// Documentation comments
+
+// docBlock is a run of "///" lines, each alone on its line.
+type docBlock struct {
+	span diag.Span
+	text string
+	used bool
+	own  bool // false for a "///" comment after code on its line
+}
+
+func isDocComment(c *Comment) bool {
+	return strings.HasPrefix(c.Text, "///") && !strings.HasPrefix(c.Text, "////")
+}
+
+// setDocs groups the documentation comments of the file into blocks.
+func (p *parser) setDocs(comments []*Comment) {
+	var last *docBlock
+	for _, c := range comments {
+		if !isDocComment(c) {
+			last = nil
+			continue
+		}
+		text := strings.TrimPrefix(c.Text[3:], " ")
+		ls := c.Range.Start.Offset - (c.Range.Start.Col - 1)
+		own := strings.TrimLeft(strings.TrimPrefix(p.src[ls:c.Range.Start.Offset], "\uFEFF"), " \t\r") == ""
+		if own && last != nil && last.own && last.span.End.Line == c.Range.Start.Line-1 {
+			last.text += "\n" + text
+			last.span.End = c.Range.End
+			continue
+		}
+		last = &docBlock{span: c.Range, text: text, own: own}
+		p.docs = append(p.docs, last)
+	}
+}
+
+// takeDoc returns the documentation directly before the current token: a
+// block of "///" lines that ends on the line before it, with nothing in
+// between.
+func (p *parser) takeDoc() string {
+	t := p.cur()
+	lo, hi := 0, len(p.docs)
+	for lo < hi {
+		if mid := (lo + hi) / 2; p.docs[mid].span.Start.Offset < t.Span.Start.Offset {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo == 0 {
+		return ""
+	}
+	b := p.docs[lo-1]
+	if !b.own || b.used || b.span.End.Line != t.Span.Start.Line-1 || p.pos > 0 && b.span.Start.Offset < p.prevEnd.Offset {
+		return ""
+	}
+	b.used = true
+	return b.text
+}
+
+// finishDocs takes the module's documentation, a block at the top of the
+// file that no declaration has claimed, and reports the blocks that document
+// nothing. Those are not reported in a file with other syntax errors, whose
+// declarations may just not have been reached.
+func (p *parser) finishDocs(m *Module, clean bool) {
+	for i, b := range p.docs {
+		if b.used {
+			continue
+		}
+		if i == 0 && b.own && (len(m.Imports) == 0 || m.Imports[0].Range.Start.Offset > b.span.Start.Offset) &&
+			(len(m.Decls) == 0 || m.Decls[0].Span().Start.Offset > b.span.Start.Offset) {
+			m.Doc = b.text
+			continue
+		}
+		if clean {
+			p.diags = append(p.diags, diag.Errorf(CodeDocComment, b.span, "this documentation comment documents nothing").
+				WithNote("\"///\" lines go directly before a declaration, field, variant, operation, method or parameter, without a blank line, or at the top of the file; write \"//\" for any other comment"))
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -177,8 +318,17 @@ func describe(t Token) string {
 		return "identifier " + strconv.Quote(t.Text)
 	case Int, Float:
 		return "number " + t.Text
+	case Char:
+		return "character " + t.Text
 	case String:
+		if strings.Contains(t.Text, "\n") {
+			return "a multi-line string"
+		}
 		return "string " + t.Text
+	case StrHead:
+		return "a string"
+	case StrMid, StrTail:
+		return "the \"}\" of a string's ${...}"
 	}
 	if t.Kind >= KwImport && t.Kind <= KwAbort {
 		return "keyword \"" + t.Text + "\""
@@ -250,18 +400,18 @@ func (p *parser) atDeclStart() bool {
 		return false
 	}
 	switch t.Kind {
-	case KwExport, KwType, KwEffect, KwClass, KwInstance, KwImport:
+	case KwExport, KwOpaque, KwType, KwEffect, KwClass, KwInstance, KwImport:
 		return true
 	}
 	return false
 }
 
-// atNewDecl is atDeclStart extended with the shapes that start a
-// function declaration at the start of a line in column 1: "name(...) ->"
-// and "{ ... }" followed by "class", "instance" or "name(". Neither can
-// continue a parenthesized list or a block, so the parser uses it there
-// (where the lexer may have dropped the newlines) to recover from an
-// unclosed bracket. Brace bodies with comma-separated members use only
+// atNewDecl is atDeclStart extended with the shape that starts a function
+// declaration at the start of a line in column 1: an optional result type, a
+// lower-case name, optional requirements, parameters and "{". It can neither
+// continue a parenthesized list nor be a step of a block, so the parser uses
+// it there (where the lexer may have dropped the newlines) to recover from
+// an unclosed bracket. Brace bodies with comma-separated members use only
 // atDeclStart.
 func (p *parser) atNewDecl() bool {
 	if p.atDeclStart() {
@@ -271,35 +421,96 @@ func (p *parser) atNewDecl() bool {
 	if t.Span.Start.Col != 1 || t.Span.Start.Line <= p.prevEnd.Line {
 		return false
 	}
-	i := p.pos
-	switch t.Kind {
-	case LowerIdent:
-		if p.toks[i+1].Kind == LParen {
-			if j := p.closeOf[i+1]; j > 0 && p.toks[j+1].Kind == Arrow {
-				return true
-			}
-		}
-	case LBrace:
-		return p.requirementsAt(i)
-	}
-	return false
+	return p.funcHeaderAt(p.pos)
 }
 
-// requirementsAt reports whether the "{" at token index i opens the
-// requirements of a declaration: its "}" is followed by "class",
-// "instance" or a lower-case name and "(".
-func (p *parser) requirementsAt(i int) bool {
-	j := p.closeOf[i]
-	if j < 0 || j+2 >= len(p.toks) {
+func (p *parser) funcHeaderAt(i int) bool {
+	if k := p.toks[i+min(1, len(p.toks)-1-i)].Kind; p.toks[i].Kind != LowerIdent || k != LParen && k != LBracket {
+		if i = p.typeEnd(i); i < 0 || p.kindAt(i) != LowerIdent {
+			return false
+		}
+		i = p.at(i)
+	}
+	i++
+	if p.kindAt(i) == LBracket {
+		if i = p.closeOf[p.at(i)]; i < 0 {
+			return false
+		}
+		i++
+	}
+	if p.kindAt(i) != LParen {
 		return false
 	}
-	switch n := p.toks[j+1]; n.Kind {
-	case KwClass, KwInstance:
-		return true
+	j := p.closeOf[p.at(i)]
+	return j >= 0 && p.toks[j+1].Kind == LBrace && p.toks[j+1].Span.Start.Line == p.toks[j].Span.End.Line
+}
+
+// typeEnd returns the index after the type starting at token index i, or
+// -1 when the tokens there do not have the shape of a type. It consumes and
+// reports nothing.
+func (p *parser) typeEnd(i int) int {
+	i = p.at(i)
+	switch p.toks[i].Kind {
+	case UpperIdent:
+		i++
+		if p.kindAt(i) == Dot && p.kindAt(p.at(i)+1) == UpperIdent {
+			i = p.at(p.at(i)+1) + 1
+		}
+		i = p.argsEnd(i)
 	case LowerIdent:
-		return p.toks[j+2].Kind == LParen
+		i = p.argsEnd(i + 1)
+	case LParen:
+		i = p.closeOf[i] + 1
+	case KwFn:
+	default:
+		return -1
 	}
-	return false
+	for i > 0 && p.kindAt(i) == KwFn {
+		i = p.at(i) + 1
+		if p.kindAt(i) == LBracket {
+			i = p.closeOf[p.at(i)] + 1
+		}
+		if i <= 0 || p.kindAt(i) != LParen {
+			return -1
+		}
+		i = p.closeOf[p.at(i)] + 1
+	}
+	if i <= 0 {
+		return -1
+	}
+	return i
+}
+
+// argsEnd returns the index after optional type arguments at index i, or
+// -1 when a "<" there opens none.
+func (p *parser) argsEnd(i int) int {
+	if p.kindAt(i) != Lt {
+		return i
+	}
+	depth := 0
+	for i = p.at(i); i < len(p.toks); i++ {
+		switch p.toks[i].Kind {
+		case Lt:
+			depth++
+		case Gt:
+			if depth--; depth == 0 {
+				return i + 1
+			}
+		case LParen, LBracket:
+			if i = p.closeOf[i]; i < 0 {
+				return -1
+			}
+		case Newline:
+			// Only before "," or ">"; after a "," the lexer drops it.
+			if k := p.toks[i+1].Kind; !p.nlSkip && k != Gt && k != Comma {
+				return -1
+			}
+		case UpperIdent, LowerIdent, Dot, Comma, String, KwFn:
+		default:
+			return -1
+		}
+	}
+	return -1
 }
 
 // colonBefore reports whether the lexer saw a ":" between the previous
@@ -334,14 +545,14 @@ func (p *parser) syncTo(stops ...Kind) {
 				return
 			}
 		}
-		switch t.Kind {
-		case LParen, LBracket, LBrace:
-			depth++
-		case RParen, RBracket, RBrace:
+		if isCloserKind(t.Kind) {
 			if depth == 0 {
 				return
 			}
 			depth--
+		}
+		if isOpener(t.Kind) {
+			depth++
 		}
 		p.advance()
 	}
@@ -364,24 +575,26 @@ func (p *parser) enter() bool {
 
 func (p *parser) leave() { p.depth-- }
 
-// commaList parses "item, item, ..." up to closer (not consumed), allowing
-// a trailing comma. A missing comma between items on different lines is
-// reported with a fix and parsing continues with the next item. canStart
-// tells whether a token can begin an item.
+// commaList parses "item, item, ..." up to closer (not consumed). A
+// trailing comma is accepted (the formatter removes it). A missing comma
+// between two items is reported with a fix and parsing continues with the
+// next item. canStart tells whether a token can begin an item. The list also
+// ends at a closer that belongs to an outer bracket, which the caller's
+// expectClose reports; a stray closer is skipped.
 func (p *parser) commaList(closer Kind, canStart func(Kind) bool, item func()) {
 	isCloser := func(k Kind) bool { return k == closer || closer == Gt && k == GtEq }
 	atDecl := p.atDeclStart
 	if closer == RParen || closer == RBracket {
 		atDecl = p.atNewDecl
 	}
-	for {
+	done := func() bool {
 		t := p.cur()
-		if isCloser(t.Kind) || t.Kind == EOF || atDecl() {
-			return
-		}
+		return isCloser(t.Kind) || t.Kind == EOF || isCloserKind(t.Kind) && p.openOf[p.pos] >= 0 || atDecl()
+	}
+	for !done() {
 		start := p.pos
 		nd := len(p.diags)
-		if !canStart(t.Kind) {
+		if !canStart(p.kind()) {
 			p.errExpected("an item or " + quoteKind(closer))
 			p.syncTo(Comma, closer)
 		} else {
@@ -390,23 +603,17 @@ func (p *parser) commaList(closer Kind, canStart func(Kind) bool, item func()) {
 				p.syncTo(Comma, closer)
 			}
 		}
-		t = p.cur()
+		t := p.cur()
 		switch {
 		case t.Kind == Comma:
-			c := p.advance()
-			if n := p.cur(); isCloser(n.Kind) {
-				p.report(diag.Errorf(CodeTrailingComma, c.Span, "members are separated by commas, with no trailing comma").
-					WithFix("remove the comma", diag.TextEdit{Span: c.Span}))
-				return
-			}
-		case isCloser(t.Kind) || t.Kind == EOF || atDecl():
+			p.advance()
+		case done():
 			return
 		case canStart(t.Kind) && len(p.diags) == nd:
 			// A missing comma: report it with a fix and go on with the
 			// next item as if the comma were there.
-			at := diag.Span{File: p.file, Start: p.prevEnd, End: p.prevEnd}
 			p.report(diag.Errorf(CodeUnexpectedToken, t.Span, "expected \",\" between items, found %s", describe(t)).
-				WithFix("insert a comma", diag.TextEdit{Span: at, NewText: ","}))
+				WithFix("insert a comma", p.insert(p.prevEnd, ",")))
 		default:
 			p.errExpected("\",\" or " + quoteKind(closer))
 			p.syncTo(Comma, closer)
@@ -467,7 +674,7 @@ func scanHeader(file string, src []byte, comments *[]*Comment) (imports []Import
 		}
 		blank := k == end || isComment
 		if !blank {
-			if !isImportWord(src[k:end]) {
+			if !isImportLine(src[k:end]) {
 				break
 			}
 			l := newLexer(file, string(src[off:end]), off, line)
@@ -479,7 +686,7 @@ func scanHeader(file string, src []byte, comments *[]*Comment) (imports []Import
 			if comments != nil {
 				*comments = append(*comments, l.comments...)
 			}
-			p := newParser(file, l.toks)
+			p := newParser(file, "", l.toks) // no import fix moves source text
 			if im, ok := p.parseImportLine(); ok {
 				imports = append(imports, im)
 			}
@@ -502,12 +709,20 @@ func scanHeader(file string, src []byte, comments *[]*Comment) (imports []Import
 	return imports, diags, off, line, ls
 }
 
-func isImportWord(b []byte) bool {
-	const w = "import"
-	if len(b) < len(w) || string(b[:len(w)]) != w {
-		return false
+// isImportLine reports whether a line starts with "import" or "export
+// import".
+func isImportLine(b []byte) bool {
+	s := string(b)
+	if rest, ok := cutWord(s, "export"); ok {
+		s = strings.TrimLeft(rest, " \t")
 	}
-	return len(b) == len(w) || !isIdentByte(b[len(w)])
+	_, ok := cutWord(s, "import")
+	return ok
+}
+
+func cutWord(s, w string) (string, bool) {
+	rest, ok := strings.CutPrefix(s, w)
+	return rest, ok && (rest == "" || !isIdentByte(rest[0]))
 }
 
 // parseImportLine parses one import and checks that nothing follows it on
@@ -516,7 +731,7 @@ func (p *parser) parseImportLine() (Import, bool) {
 	im, ok := p.parseImport()
 	if t := p.cur(); t.Kind != Newline && t.Kind != EOF {
 		if ok {
-			p.errorf(CodeImportForm, t.Span, "unexpected %s after import; an import is one line: import A.B, import A.B as M, import A.B (x, y), import go \"path\" as M or import js \"path\" as M", describe(t))
+			p.errorf(CodeImportForm, t.Span, "unexpected %s after import; an import is one line: import A.B, import A.B as M, import A.B (T, U), import go \"path\" as M or import js \"path\" as M", describe(t))
 		}
 		for p.kind() != Newline && p.kind() != EOF {
 			p.advance()
@@ -526,10 +741,14 @@ func (p *parser) parseImportLine() (Import, bool) {
 }
 
 func (p *parser) parseImport() (Import, bool) {
-	kw := p.advance() // import
-	im := Import{}
-	start := kw.Span.Start
+	start := p.cur().Span.Start
+	im := Import{Export: p.got(KwExport)}
+	p.advance() // import
 	if t := p.cur(); t.Kind == LowerIdent && (t.Text == "go" || t.Text == "js") {
+		if im.Export {
+			p.errorf(CodeImportForm, t.Span, "only a Kelp module's names can be re-exported: export import A.B (names)")
+			return im, false
+		}
 		p.advance()
 		kind := ImportGo
 		if t.Text == "js" {
@@ -547,7 +766,11 @@ func (p *parser) parseForeignImport(im Import, start diag.Pos, kind ImportKind) 
 			return im, false
 		}
 		im.Kind = kind
-		im.Path = decodeString(t.Text, nil)
+		if strings.HasPrefix(t.Text, `"""`) {
+			p.errorf(CodeImportForm, t.Span, "an import path is a one-line string")
+			return im, false
+		}
+		im.Path = decodeString(t.Text)
 		im.PathSpan = t.Span
 		if p.kind() != KwAs {
 			p.report(diag.Errorf(CodeImportForm, p.cur().Span, "a foreign import needs a name: import go %s as Name", t.Text))
@@ -586,7 +809,12 @@ func (p *parser) parseModuleImport(im Import, start diag.Pos) (Import, bool) {
 	im.Path = path
 	im.PathSpan = diag.Span{File: p.file, Start: first.Span.Start, End: pathEnd}
 	im.Kind = ImportModule
-	if p.got(KwAs) {
+	if as := p.cur(); as.Kind == KwAs {
+		if im.Export {
+			p.errorf(CodeImportForm, as.Span, "a re-export has no alias: export import %s (names)", path)
+			return im, false
+		}
+		p.advance()
 		a, ok := p.expect(UpperIdent)
 		if !ok {
 			return im, false
@@ -600,12 +828,27 @@ func (p *parser) parseModuleImport(im Import, start diag.Pos) (Import, bool) {
 		im.Names = []*Name{}
 		p.commaList(RParen, func(k Kind) bool { return k == LowerIdent || k == UpperIdent }, func() {
 			t := p.advance()
+			if t.Kind == LowerIdent && !im.Export {
+				last := path[strings.LastIndexByte(path, '.')+1:]
+				if im.Alias != "" {
+					last = im.Alias
+				}
+				p.errorf(CodeImportLowerName, t.Span, "functions and constants cannot be listed; write %s.%s where it is used", last, t.Text)
+				return
+			}
 			im.Names = append(im.Names, &Name{Loc: Loc{t.Span}, Text: t.Text})
 		})
+		nd := len(p.diags)
 		if !p.expectClose(RParen, open) {
 			im.Range = p.spanFrom(start)
 			return im, true
 		}
+		if len(im.Names) == 0 && nd == 0 {
+			p.errorf(CodeImportForm, p.spanFrom(open.Span.Start), "an import list names at least one type, class or effect")
+		}
+	} else if im.Export {
+		p.errorf(CodeImportForm, p.cur().Span, "a re-export lists its names: export import %s (names)", path)
+		return im, false
 	}
 	im.Range = p.spanFrom(start)
 	return im, true

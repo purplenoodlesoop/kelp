@@ -1,47 +1,77 @@
-lits() -> Unit {
+expressions() {
   _ = (42, 1.5, "text", True, False, ())
-  _ = "a\nb\tc\"d\\e😀A"
-  _ = (x, Map.insert, Some, Http.Get, M.T)
+  _ = (x, Map.insert, Some, Http.Get, M.T, UsersRepository.find, Functor.map)
+  _ = Repo.Users.find(id)
   _ = f(a, b)(c)
   _ = f()
+  _ = f((a, b))
+  _ = f((x = 1, y = 2))
   _ = (x, y) -> x + y
   _ = () -> 1
   _ = (x) -> (y) -> x
-  _ = ((a, b), { c }) -> a
+  _ = ((a, b), User(id, ...), _) -> a
+  _ = (Int x, Option<Int> _, b fn(a) g) -> x
   _ = [1, 2, 3]
   _ = []
   _ = (a + b) * c
   _ = a + b * c - d / e % f
   _ = a + 1 < b * 2 && c == d || !e
   _ = a ++ b ++ c
-  _ = -x + -1 - -y
   _ = user.name.first
   _ = db.Ping()
   _ = x |> f(y) |> g
+  _ = x |> ((y) -> y)
   _ = if c { a } else { b }
   _ = if a { 1 } else if b { 2 } else { 3 }
-  _ = { id = "1", name }
-  _ = { ...user, name = "Ann" }
   _ = M.x.y
   _ = 3.0 > 2.5 && a >= b && a <= b && a != b
+  _ = { 42 }
   ()
 }
 
-longPipe(Array<Int> numbers) -> Array<Int> {
-  numbers
-    |> arrayMap((n) -> n + 1)
-    |> arrayMap((n) -> n * 2)
-    |> arrayMap((n) -> n - 3)
-    |> arrayFlatMap((n) -> [n, n])
+products() {
+  _ = User(id = "1", name = "Ann")
+  _ = User(id = "1", name)
+  _ = User(id, name)
+  _ = User(...user, name = "Anna")
+  _ = User(...user, name)
+  _ = User(...plain)
+  _ = Some(42)
+  _ = Email("a@b.c")
+  _ = Some(User(id, name))
+  _ = (id = "1", name = "Ann")
+  _ = (id = "1")
+  _ = (...user, age = 30)
+  _ = (...user)
+  _ = (id, name)
+  _ = Http.Server(Addr = ":8080", Handler = mux)
+  _ = Io.Writer(Write = (bytes) -> Bytes.length(bytes))
+  _ = P.T(...value, Field = x)
+  _ = Time.Duration(5)
+  Go.update(server, (Addr = ":9090"))
+  long = User(
+    ...someUserWithAVeryLongName,
+    name = "a name that takes some room",
+    email = "and an address"
+  )
+  ()
 }
 
-longCall() -> Unit {
+Array<Int> longPipe(Array<Int> numbers) {
+  numbers
+    |> Functor.map((n) -> n + 1)
+    |> Functor.map((n) -> n * 2)
+    |> Functor.map((n) -> n - 3)
+    |> Array.flatMap((n) -> [n, n])
+}
+
+longCall() {
   result = someFunctionWithALongName(
     firstArgumentWithALongName,
     secondArgumentWithALongName,
     thirdArgumentWithALongName
   )
-  hugged = arrayMap(items, (item) -> {
+  hugged = Functor.map(items, (item) -> {
     doubled = item * 2
     doubled + 1
   })
@@ -52,11 +82,11 @@ longCall() -> Unit {
   ()
 }
 
-noElse(Bool c) -> Unit {
+noElse(Bool c) {
   if c { log("x") }
 }
 
-brokenIf(Bool c) -> Int {
+Int brokenIf(Bool c) {
   if c {
     x = 1
     x

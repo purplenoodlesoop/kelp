@@ -1,0 +1,56 @@
+/// This module has documentation,
+///
+/// in two paragraphs.
+
+import Std.Map
+
+/// A user.
+type User(
+  /// The key.
+  String id as "user_id",
+  /// The name,
+  /// as shown.
+  String name
+)
+
+// A plain comment, then the documentation.
+/// A shape.
+type Shape =
+  /// A circle.
+  | Circle(Float radius)
+  /// A rectangle.
+  | Rect(Float width, Float height)
+
+/// Stores users.
+effect UsersRepository {
+  /// Finds one.
+  Option<User> find(String id),
+
+  /// Saves one.
+  save(User)
+}
+
+/// Things with an order.
+class Ord<a>[Eq<a>] {
+  /// Compares.
+  Ordering compare(a left, a right)
+}
+
+/// Ordered by name.
+instance Ord<User> {
+  /// Compares names.
+  compare(left, right) { Ord.compare(left.name, right.name) }
+}
+
+/// The answer.
+Int answer = 42
+
+/// Adds.
+Int add(
+  /// The left one.
+  Int left,
+  Int right
+) {
+  //// Not documentation.
+  left + right
+}

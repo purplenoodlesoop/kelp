@@ -10,63 +10,59 @@ import (
 // lines, mixing every kind of declaration.
 func syntheticSource(lines int) []byte {
 	var b bytes.Buffer
-	b.WriteString("import Std.Map as M\nimport Std.Option (Option, Some, None)\nimport go \"net/http\" as Http\n\n")
+	b.WriteString("import Std.Map as M\nimport Std.Option (Option)\nimport go \"net/http\" as Http\n\n")
 	for i := 0; bytes.Count(b.Bytes(), []byte("\n")) < lines; i++ {
-		fmt.Fprintf(&b, `// Section %[1]d
-export type Shape%[1]d<a> {
-  Circle(Float radius),
-  Rect(Float width, Float height),
-  Tagged(a, String)
+		fmt.Fprintf(&b, `/// Section %[1]d.
+type Shape%[1]d<a> =
+  | Circle(Float radius)
+  | Rect(Float width, Float height)
+  | Tagged(a value, String label, Array<Option<a>> others)
+
+type Point%[1]d(Int x, Int y as "why")
+
+effect Store%[1]d {
+  Option<Int> load(String key),
+  store(String key, Int value)
 }
 
-type Point%[1]d {
-  Int x,
-  Int y
-}
-
-export effect Store%[1]d {
-  load(String key) -> Option<Int>,
-  store(String key, Int value) -> Unit
-}
-
-export area%[1]d(Shape%[1]d<a> shape) -> Float {
+Float area%[1]d(Shape%[1]d<a> shape) {
   match shape {
-    Circle(r) -> 3.14159 * r * r,
-    Rect(w, h) -> w * h,
+    Circle(radius) if radius > 0.0 -> 3.14159 * radius * radius,
+    Rect(width = w, height = h) -> w * h,
     else -> 0.0
   }
 }
 
-export { Store%[1]d, Fail<String> } total%[1]d(Array<Shape%[1]d<a>> shapes, String key) -> Int {
-  n = match load(key) {
+Int total%[1]d[Store%[1]d, Fail<String>](Array<Shape%[1]d<a>> shapes, String key) {
+  n = match Store%[1]d.load(key) {
     Some(v) -> v,
     None -> 0
   }
-  user = { id = key, count = n + 1, label = "total \"%[1]d\"\n" }
-  next = { ...user, count = user.count * 2 }
-  store(key, next.count)
+  user = (id = key, count = n + 1, label = "total \"${n}\"\n")
+  next = (...user, count = user.count * 2)
+  Store%[1]d.store(key, next.count)
   if next.count > 100 && !(n == 0) { fail("too big") } else { () }
   shapes |> M.size |> (k) -> k + n - -1
 }
 
-{ Show<a> } instance Show<Shape%[1]d<a>> {
+instance Show<Shape%[1]d<a>>[Show<a>] {
   show(shape) {
     match shape {
-      Circle(_) -> "circle",
-      Rect(_, _) -> "rect",
-      Tagged(x, _) -> show(x)
+      Circle(...) -> "circle",
+      Rect(...) -> "rect",
+      Tagged(value, ...) -> Show.show(value)
     }
   }
 }
 
-{ Test } total%[1]dWorks() -> Unit {
-  result = match total%[1]d([Circle(1.0)], "k") {
-    load(key) -> Some(1),
-    store(key, value) -> (),
-    fail(message) -> abort 0,
+total%[1]dWorks[Test]() {
+  result = match total%[1]d([Circle(radius = 1.0)], "k") {
+    Store%[1]d.load(key) -> Some(1),
+    Store%[1]d.store(key, value) -> (),
+    Fail.raise(message) -> abort 0,
     else value -> value
   }
-  assertEqual(4, result)
+  Test.assertEqual(4, result)
 }
 
 `, i)

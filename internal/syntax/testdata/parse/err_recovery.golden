@@ -1,58 +1,56 @@
-(Module 1:1-26:1 File="err_recovery.kelp"
+(Module 1:1-34:1 File="err_recovery.kelp"
   Imports: [
     (Import 1:1-1:15 Kind=module Path="Std.Map" PathSpan=1:8-1:15)]
   Decls: [
-    (TypeDecl 3:1-3:48 Kind=variants
+    (TypeDecl 3:1-3:46 Kind=variants
       Name: (Name 3:6-3:11 Text="Shape")
       Variants: [
         (Variant 3:14-3:27
           Name: (Name 3:14-3:20 Text="Circle")
           Fields: [
-            (Param 3:21-3:26
+            (FieldType 3:21-3:26
               Type: (TypeName 3:21-3:26
                 Name: (QualName 3:21-3:26 Name="Float" NameSpan=3:21-3:26)))])
         (Variant 3:28-3:46
           Name: (Name 3:28-3:32 Text="Rect")
           Fields: [
-            (Param 3:33-3:38
+            (FieldType 3:33-3:38
               Type: (TypeName 3:33-3:38
                 Name: (QualName 3:33-3:38 Name="Float" NameSpan=3:33-3:38)))
-            (Param 3:40-3:45
+            (FieldType 3:40-3:45
               Type: (TypeName 3:40-3:45
                 Name: (QualName 3:40-3:45 Name="Float" NameSpan=3:40-3:45)))])])
     (EffectDecl 5:1-8:2
       Name: (Name 5:8-5:13 Text="Users")
       Ops: [
-        (FuncDecl 6:3-6:34
-          Name: (Name 6:3-6:7 Text="find")
-          Params: [
-            (Param 6:8-6:17
-              Type: (TypeName 6:8-6:14
-                Name: (QualName 6:8-6:14 Name="String" NameSpan=6:8-6:14))
-              Name: (Name 6:15-6:17 Text="id"))]
-          Result: (TypeName 6:22-6:34
-            Name: (QualName 6:22-6:28 Name="Option" NameSpan=6:22-6:28)
+        (FuncDecl 6:3-6:31
+          Result: (TypeName 6:3-6:15
+            Name: (QualName 6:3-6:9 Name="Option" NameSpan=6:3-6:9)
             Args: [
-              (TypeName 6:29-6:33
-                Name: (QualName 6:29-6:33 Name="User" NameSpan=6:29-6:33))]))
-        (FuncDecl 7:3-7:21
+              (TypeName 6:10-6:14
+                Name: (QualName 6:10-6:14 Name="User" NameSpan=6:10-6:14))])
+          Name: (Name 6:16-6:20 Text="find")
+          Params: [
+            (Param 6:21-6:30
+              Type: (TypeName 6:21-6:27
+                Name: (QualName 6:21-6:27 Name="String" NameSpan=6:21-6:27))
+              Name: (Name 6:28-6:30 Text="id"))])
+        (FuncDecl 7:3-7:13
           Name: (Name 7:3-7:7 Text="save")
           Params: [
             (Param 7:8-7:12
               Type: (TypeName 7:8-7:12
-                Name: (QualName 7:8-7:12 Name="User" NameSpan=7:8-7:12)))]
-          Result: (TypeName 7:17-7:21
-            Name: (QualName 7:17-7:21 Name="Unit" NameSpan=7:17-7:21)))])
+                Name: (QualName 7:8-7:12 Name="User" NameSpan=7:8-7:12)))])])
     (FuncDecl 10:1-15:2
-      Name: (Name 10:1-10:5 Text="area")
+      Result: (TypeName 10:1-10:6
+        Name: (QualName 10:1-10:6 Name="Float" NameSpan=10:1-10:6))
+      Name: (Name 10:7-10:11 Text="area")
       Params: [
-        (Param 10:6-10:13
-          Type: (TypeName 10:6-10:11
-            Name: (QualName 10:6-10:11 Name="Shape" NameSpan=10:6-10:11))
-          Name: (Name 10:12-10:13 Text="s"))]
-      Result: (TypeName 10:18-10:23
-        Name: (QualName 10:18-10:23 Name="Float" NameSpan=10:18-10:23))
-      Body: (Block 10:24-15:2
+        (Param 10:12-10:19
+          Type: (TypeName 10:12-10:17
+            Name: (QualName 10:12-10:17 Name="Shape" NameSpan=10:12-10:17))
+          Name: (Name 10:18-10:19 Text="s"))]
+      Body: (Block 10:21-15:2
         Stmts: []
         Result: (Match 11:3-14:4
           Scrutinee: (Ident 11:9-11:10
@@ -62,7 +60,8 @@
               Pattern: (VariantPat 12:5-12:14
                 Variant: (QualName 12:5-12:11 Name="Circle" NameSpan=12:5-12:11)
                 Args: [
-                  (VarPat 12:12-12:13 Name="r")])
+                  (FieldPat 12:12-12:13
+                    Pattern: (VarPat 12:12-12:13 Name="r"))])
               Body: (Binary 12:18-12:28 Op="*" OpPos=12:27-12:28
                 Left: (Binary 12:18-12:26 Op="*" OpPos=12:23-12:24
                   Left: (FloatLit 12:18-12:22 Text="3.14" Value=3.14)
@@ -73,37 +72,38 @@
               Pattern: (VariantPat 13:5-13:15
                 Variant: (QualName 13:5-13:9 Name="Rect" NameSpan=13:5-13:9)
                 Args: [
-                  (VarPat 13:10-13:11 Name="w")
-                  (VarPat 13:13-13:14 Name="h")])
+                  (FieldPat 13:10-13:11
+                    Pattern: (VarPat 13:10-13:11 Name="w"))
+                  (FieldPat 13:13-13:14
+                    Pattern: (VarPat 13:13-13:14 Name="h"))])
               Body: (Binary 13:19-13:24 Op="*" OpPos=13:21-13:22
                 Left: (Ident 13:19-13:20
                   Name: (QualName 13:19-13:20 Name="w" NameSpan=13:19-13:20))
                 Right: (Ident 13:23-13:24
                   Name: (QualName 13:23-13:24 Name="h" NameSpan=13:23-13:24))))])))
     (FuncDecl 17:1-17:18
-      Name: (Name 17:1-17:7 Text="broken")
+      Result: (TypeName 17:1-17:4
+        Name: (QualName 17:1-17:4 Name="Int" NameSpan=17:1-17:4))
+      Name: (Name 17:5-17:11 Text="broken")
       Params: [
-        (Param 17:8-17:18
-          Type: (FuncType 17:8-17:18
-            Params: [
-              (TypeName 17:8-17:11
-                Name: (QualName 17:8-17:11 Name="Int" NameSpan=17:8-17:11))]
-            Result: (TypeName 17:15-17:18
-              Name: (QualName 17:15-17:18 Name="Int" NameSpan=17:15-17:18))))]
-      Result: (BadType 17:18-17:18))
-    (FuncDecl 19:1-23:2
-      Name: (Name 19:1-19:6 Text="total")
+        (Param 17:12-17:18
+          Type: (FuncType 17:12-17:18
+            Result: (TypeName 17:12-17:15
+              Name: (QualName 17:12-17:15 Name="Int" NameSpan=17:12-17:15))
+            Params: []))])
+    (FuncDecl 19:1-24:2
+      Result: (TypeName 19:1-19:4
+        Name: (QualName 19:1-19:4 Name="Int" NameSpan=19:1-19:4))
+      Name: (Name 19:5-19:10 Text="total")
       Params: [
-        (Param 19:7-19:20
-          Type: (TypeName 19:7-19:17
-            Name: (QualName 19:7-19:12 Name="Array" NameSpan=19:7-19:12)
+        (Param 19:11-19:24
+          Type: (TypeName 19:11-19:21
+            Name: (QualName 19:11-19:16 Name="Array" NameSpan=19:11-19:16)
             Args: [
-              (TypeName 19:13-19:16
-                Name: (QualName 19:13-19:16 Name="Int" NameSpan=19:13-19:16))])
-          Name: (Name 19:18-19:20 Text="xs"))]
-      Result: (TypeName 19:25-19:28
-        Name: (QualName 19:25-19:28 Name="Int" NameSpan=19:25-19:28))
-      Body: (Block 19:29-23:2
+              (TypeName 19:17-19:20
+                Name: (QualName 19:17-19:20 Name="Int" NameSpan=19:17-19:20))])
+          Name: (Name 19:22-19:24 Text="xs"))]
+      Body: (Block 19:26-24:2
         Stmts: [
           (BindStmt 20:3-20:8
             Pattern: (VarPat 20:3-20:4 Name="a")
@@ -113,35 +113,74 @@
             Value: (IntLit 20:14-20:15 Text="2" Value=2))
           (BindStmt 21:3-21:6
             Pattern: (BadPattern 21:3-21:3)
-            Value: (IntLit 21:5-21:6 Text="3" Value=3))]
-        Result: (Binary 22:3-22:8 Op="+" OpPos=22:5-22:6
-          Left: (Ident 22:3-22:4
-            Name: (QualName 22:3-22:4 Name="a" NameSpan=22:3-22:4))
-          Right: (Ident 22:7-22:8
-            Name: (QualName 22:7-22:8 Name="b" NameSpan=22:7-22:8)))))]
+            Value: (IntLit 21:5-21:6 Text="3" Value=3))
+          (BindStmt 22:3-22:25
+            Pattern: (VarPat 22:3-22:4 Name="s")
+            Value: (StringLit 22:7-22:25 Value="unclosed ${a + b"))]
+        Result: (Binary 23:3-23:8 Op="+" OpPos=23:5-23:6
+          Left: (Ident 23:3-23:4
+            Name: (QualName 23:3-23:4 Name="a" NameSpan=23:3-23:4))
+          Right: (Ident 23:7-23:8
+            Name: (QualName 23:7-23:8 Name="b" NameSpan=23:7-23:8)))))
+    (FuncDecl 26:1-29:11
+      Result: (TypeName 26:1-26:4
+        Name: (QualName 26:1-26:4 Name="Int" NameSpan=26:1-26:4))
+      Name: (Name 26:5-26:13 Text="unclosed")
+      Params: []
+      Body: (Block 26:16-29:11
+        Stmts: [
+          (ExprStmt 27:3-27:14
+            X: (Call 27:3-27:14
+              Fn: (Ident 27:3-27:4
+                Name: (QualName 27:3-27:4 Name="f" NameSpan=27:3-27:4))
+              Args: [
+                (Arg 27:5-27:6
+                  Value: (IntLit 27:5-27:6 Text="1" Value=1))
+                (Arg 27:8-27:13
+                  Value: (Array 27:8-27:13
+                    Elems: [
+                      (IntLit 27:9-27:10 Text="2" Value=2)
+                      (IntLit 27:12-27:13 Text="3" Value=3)]))]))
+          (BindStmt 29:1-29:11
+            Type: (TypeName 29:1-29:4
+              Name: (QualName 29:1-29:4 Name="Int" NameSpan=29:1-29:4))
+            Pattern: (VarPat 29:5-29:7 Name="ok")
+            Value: (IntLit 29:10-29:11 Text="1" Value=1))]
+        Result: (BadExpr 29:11-29:11)))
+    (FuncDecl 31:1-33:2
+      Result: (TypeName 31:1-31:4
+        Name: (QualName 31:1-31:4 Name="Int" NameSpan=31:1-31:4))
+      Name: (Name 31:5-31:9 Text="next")
+      Params: []
+      Body: (Block 31:12-33:2
+        Stmts: []
+        Result: (IntLit 32:3-32:4 Text="1" Value=1)))]
   Comments: [])
 -- diagnostics --
 E0110 1:15-1:16 Kelp has no semicolons
   fix: remove the semicolon
     1:15-1:16 ""
-E0100 3:28-3:32 expected "," between items, found identifier "Rect"
-  fix: insert a comma
-    3:27-3:27 ","
+E0100 3:28-3:32 expected "|" between variants, found identifier "Rect"
+  fix: insert |
+    3:28-3:28 "| "
+E0127 3:33-3:38 with several fields, each one needs a name: Type name
 E0100 7:3-7:7 expected "," between items, found identifier "save"
   fix: insert a comma
-    6:34-6:34 ","
-E0116 7:21-7:22 members are separated by commas, with no trailing comma
-  fix: remove the comma
-    7:21-7:22 ""
+    6:31-6:31 ","
+E0100 7:14-7:15 expected an item or "}", found ","
 E0100 12:29-12:30 expected an expression, found ","
-E0111 17:7-17:8 unclosed "("
-  related 19:1-19:6 the next declaration starts here
-E0100 17:8-17:11 function parameters are written in parentheses
-  fix: add parentheses
-    17:8-17:8 "("
-    17:11-17:11 ")"
-E0118 17:18-17:18 missing result type: write "-> Type" after the parameters
+E0111 17:11-17:12 unclosed "("
+  related 19:1-19:4 the next declaration starts here
+E0100 19:1-19:4 expected "(", found identifier "Int"
 E0110 20:8-20:9 Kelp has no semicolons
   fix: start a new line
     20:8-20:10 "\n  "
 E0100 21:3-21:4 expected a name or a pattern before "="
+E0142 22:17-22:19 this "${" is never closed
+  fix: escape the $
+    22:17-22:17 "\\"
+E0111 26:16-26:17 unclosed "{"
+  related 31:1-31:4 the next declaration starts here
+E0100 27:13-27:14 expected "]", found ")"
+  related 27:8-27:9 to close this "["
+E0107 29:1-29:11 a block must end with an expression, its value

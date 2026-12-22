@@ -4,26 +4,24 @@
 import Std.Map // trailing comment of an import
 
 // Leading comment of a type.
-type Option<a> {
+type Option<a> =
   // Leading comment of a variant.
-  Some(a), // trailing comment of a variant
-  None
-  // dangling comment at the end of a body
-}
+  | Some(a) // trailing comment of a variant
+  | None
 
-effect Users {
-  find(String id) -> Option<User>, // after an operation
+effect UsersRepository {
+  Option<User> find(String id), // after an operation
 
   // after a blank line
-  save(User) -> Unit
+  save(User)
 }
 
 // Two comments
 // in a row.
-export run(
+Int run(
   Int a, // after a parameter
   Int b
-) -> Int {
+) {
   // first step
   x = a + b // after a step
 
@@ -38,11 +36,20 @@ export run(
   }
 }
 
-record() -> { Int a, Int b } {
-  {
+both[
+  // inside requirements
+  Go,
+  Async
+]() {
+  ()
+}
+
+(Int a, Int b) record() {
+  (
     a = 1, // after a field
     b = 2
-  }
+    // dangling
+  )
 }
 
 // The last comment of the file.

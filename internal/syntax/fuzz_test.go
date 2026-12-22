@@ -21,6 +21,10 @@ func seedInputs(tb testing.TB) [][]byte {
 		}
 		seeds = append(seeds, b)
 	}
+	for seed := int64(0); seed < 100; seed++ {
+		g := &generator{rand.New(rand.NewSource(seed))}
+		seeds = append(seeds, []byte(g.module()))
+	}
 	for _, c := range errCases {
 		seeds = append(seeds, []byte(c.src))
 	}
@@ -84,6 +88,9 @@ var fragments = []string{
 	"handle ", "abort ", "return", "import ", "export ", "data ", "type ",
 	"effect ", "class ", "instance ", "test ", "where ", "assert ", "deriving",
 	"True", "go ", "js ", "{ Go } ", "Int x", "é", "\xff",
+	"'", "'a'", "\"\"\"", "\"\"\"\n", "${", "$", "fn", "fn(", "opaque ", "as ", " if ",
+	"///", "\n/// d\n", "[Go]", "()", "...x", "x = ", "1e9", "0x", "_x", "E.op(", "T fn(a) ",
+	"export import A (b)\n", "Unit", "Go.Ptr<X> p",
 }
 
 // TestFuzzDeterministic runs a short, reproducible mutation fuzz over the

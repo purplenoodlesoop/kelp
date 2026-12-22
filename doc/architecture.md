@@ -120,82 +120,77 @@ modules is copied into core (`Global.Arity`, `Global.Dicts`,
 
 These rules are shared by the parser (which must implement them), the
 formatter (which must print what they read back) and the checker (which
-relies on the classification they produce).
+relies on the classification they produce). The nodes are documented in
+`internal/syntax/ast.go`; `doc/decisions-syntax.md` lists what the parser
+leaves to the checker.
 
-### Braces
+### Brackets
 
-A `{` means one of six things. The parser decides with bounded lookahead
-and never backtracks over more than one bracketed group:
-
-| Where | Rule | Node |
+| Bracket | Holds | Node |
 |---|---|---|
-| top level, before a declaration | `{ ... }` followed by `class`, `instance`, or a lower-case name and `(` | `Requirements` of the following `ClassDecl`, `InstanceDecl` or `FuncDecl` (after `export` too) |
-| top level, otherwise | a record type starting a constant: `{ Int x } origin = ...` | `ConstDecl` with a `RecordType` |
-| type position | the matching `}` is followed by `(` | `FuncType.Reqs` |
-| type position, otherwise | members are `Type name` (or empty, or `\| r`) | `RecordType` |
-| type position, otherwise | members are bare names (`Users`, `Fail<String>`, `e`) | `Requirements` used as an effect row type |
-| expression position | see below | `RecordLit`, `RecordUpdate` or `Block` |
+| `{ }` in expression position | always a block | `Block` |
+| `{ }` after `match e`, `effect`, `class`, `instance` | arms or members, separated by commas | `Match.Arms`, `Ops`, `Methods` |
+| `[ ]` in an expression or a pattern | an array | `Array`, `ArrayPat` |
+| `[ ]` after a declared name, after `fn`, or as `type App = [...]` | requirements, never empty | `Requirements` |
+| `( )` after a declared name or `fn` | parameters | `Param`, `FuncType.Params` |
+| `( )` elsewhere | a product, grouping, or a lambda's parameters | below |
 
-In expression position:
+`(...)` without a name in front is, by its contents: `()` the unit value,
+type or pattern; one unnamed item, grouping (`Paren`, `ParenType`,
+`ParenPat`); several unnamed items, a tuple; any named item, an anonymous
+record (`RecordLit`, `RecordType`, `RecordPat`), whose items must then all be
+named. In an expression, a group followed by `->` is a lambda, except where
+that `->` ends the guard of a match arm.
 
-1. `{}` is the empty record.
-2. `{ ...` is a record update.
-3. `{ name ,` is a record (a punned first field).
-4. `{ name = expr` followed by `,` or by `}` (newlines allowed before the
-   `}`) is a record; followed by a newline and another step it is a block
-   whose first step is a binding.
-5. Anything else is a block; `{ x }` is the block whose value is `x`.
+`C(...)` after an upper-case name is a `Call` in an expression and a
+`VariantPat` in a pattern. The parser does not know whether `C` has named
+fields, so an unnamed bare name in it stays neutral (`Arg.BareName`,
+`FieldPat.BareName`).
 
-Function, class-method, instance-method and `if`/`else` bodies are always
-blocks; a match arm's or lambda's body is an expression and follows the
-rule above. Member lists (records, type bodies, effect, class and instance
-bodies, match arms, requirements, arguments) are comma-separated with no
-trailing comma; the parser skips newlines between members. `else` must be
-on the line of the `}` that precedes it.
+A comma-separated list accepts a trailing comma, which the formatter removes.
 
 ### Declarations
 
-- At the top level, after optional `export` and optional requirements: a
-  lower-case name followed by `(` starts a `FuncDecl`; `type`, `effect`,
-  `class`, `instance` start their declarations; anything else is a
-  `ConstDecl` `Type name [= expr]`.
+- A top-level line that begins with no keyword is a function when, after an
+  optional type, a lower-case name is followed by `[` or `(`; otherwise it is
+  a `ConstDecl` `Type name [= expr]`.
+- A missing result type is a nil `Result` and means `()`, in `FuncDecl` and in
+  `FuncType`. A written `()` there is an error.
 - A function or constant without a body is a native. The parser accepts it
   anywhere; the checker rejects it outside the standard library
   (`check.CodeMissingDefinition`).
-- A `type` body is classified by its members: a member is a variant exactly
-  when it is an upper-case identifier directly followed by `(`, `,` or `}`;
-  otherwise it is a field `Type name`. All members must agree
-  (`syntax.CodeMixedTypeBody`). An empty body is an empty record.
-- Variant field names (`Circle(Float radius)`) are documentary: they are
-  kept in `types.CtorInfo.FieldNames` and printed by tools; construction and
-  patterns stay positional.
-- A record type declaration is structural: `type User { String id, String
-  name }` is an alias for the record type (`types.AliasInfo{Record: true}`).
-  Instances cannot be declared for it (`check.CodeInstanceOnRecord`).
+- After `type T =`, a `[` begins a requirement alias; a `|`, or an upper-case
+  name followed by `(` or `|`, begins variants; anything else is an alias.
+  Without `=` the type has one variant with its own name.
+- Fields are all named or all unnamed, and a variant has at most one unnamed
+  field; the parser enforces both.
 - Parameter names are required where there is a body
-  (`syntax.CodeMissingParamName`); the result type is always required
-  (`syntax.CodeMissingResult`).
+  (`syntax.CodeMissingParamName`).
+- Names beginning with `_` are ordinary names to the parser
+  (`syntax.IsPrivateName`); visibility is the checker's.
 
 ### Steps and bindings
 
 - A step is a binding exactly when it contains `=` at bracket depth 0. The
-  left side is a variable, `Type name`, or an irrefutable tuple or record
-  pattern (`syntax.BindStmt`).
+  left side is `Type name` when it is longer than one token and ends in a
+  lower-case name or `_` that does not follow `as`; otherwise it is a pattern
+  (`syntax.BindStmt`).
 - Binding a name that is already bound locally (a parameter, an earlier
   binding, a pattern variable or lambda parameter of an enclosing scope) is
   an error (`check.CodeRebinding`), with the earlier binding as a related
   span. `_` may be bound any number of times. A local may share its name
   with a top-level or imported name; the local wins inside its scope.
-- A non-final step that is not a binding must have type `Unit`.
+- A non-final step that is not a binding must have type `()`.
 
 ### Match arms
 
-- An arm whose head is a lower-case, possibly qualified, name is an
-  operation arm (`OpArm`) and must have parentheses. An arm headed by an
-  upper-case name, a literal, `(` or `{` is a pattern arm. `else -> e` and
-  `else name -> e` are the catch-all, at most one, last
-  (`syntax.CodeElseArmNotLast`). A bare variable or `_` as a whole arm is
+- An arm that begins `Effect.op(` or `Module.Effect.op(` is an operation arm
+  (`OpArm`). A type followed by a lower-case name is a type test, a
+  `PatternArm` whose pattern is a `TypePat`. `else -> e` and `else name -> e`
+  are the catch-all, at most one, last (`syntax.CodeElseArmNotLast`).
+  Everything else is a pattern arm. A bare variable or `_` as a whole arm is
   `syntax.CodeBareArm`.
+- Only a pattern arm has a guard (`PatternArm.Guard`).
 
 ## Checking conventions
 
@@ -541,10 +536,8 @@ idempotent, keeps every comment (`Module.Comments`, placed by span: a
 comment on its own line stays before the next node, a trailing comment
 stays at the end of its line), keeps at most one blank line where the
 source had one or more between declarations or steps, and never changes the
-parse tree (`Parse(Format(m))` equals `m` up to spans). Layout rules
-(indentation of two spaces, one member per line once a member list does not
-fit in 80 columns or contains a block, spaces inside requirement and record
-braces) are the parser engineer's to fix and must be what `std/` and the
+parse tree (`Parse(Format(m))` equals `m` up to spans). The layout rules are
+in `doc/decisions-syntax.md`, "Formatter", and are what `std/` and the
 examples are written in. `nix flake check` runs `kelp fmt --check` over
 `std/` and `examples/`.
 

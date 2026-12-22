@@ -21,8 +21,7 @@ import (
 // Fields appear in declaration order. Scalars (strings, numbers, enums,
 // spans other than the node's own) print on the header line; nil pointers
 // and interfaces, nil slices, empty strings and false booleans are
-// omitted; an empty but non-nil slice prints as "List: []" (it matters:
-// "f() = e" has Params=[] while "f = e" has none).
+// omitted; an empty but non-nil slice prints as "List: []".
 
 var spanType = reflect.TypeOf(diag.Span{})
 
@@ -133,21 +132,22 @@ func (d *dumper) value(v reflect.Value, ind int) {
 
 var importKindNames = [...]string{"module", "alias", "names", "go", "js"}
 
+var typeDeclKindNames = [...]string{"product", "variants", "alias", "requirements"}
+
 func scalar(v reflect.Value) string {
 	switch x := v.Interface().(type) {
 	case ImportKind:
 		if int(x) < len(importKindNames) {
 			return importKindNames[x]
 		}
-	case TypeBodyKind:
-		switch x {
-		case TypeRecord:
-			return "record"
-		case TypeVariants:
-			return "variants"
-		case TypeAlias:
-			return "alias"
+	case TypeDeclKind:
+		if int(x) < len(typeDeclKindNames) {
+			return typeDeclKindNames[x]
 		}
+	case string:
+		return strconv.Quote(x)
+	case rune:
+		return strconv.QuoteRune(x)
 	case BinaryOp:
 		if int(x) < len(binaryOpNames) {
 			return strconv.Quote(x.String())

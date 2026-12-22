@@ -1,0 +1,41 @@
+type User(String id, String name)
+type Email(String)
+type Stop
+type Pair<a, b>(a first, b second)
+type Empty<a>
+
+type Row(String id as "user_id", String kind as "type", Int ID)
+
+type Option<a> = Some(a) | None
+
+type Plan = Free | Paid(Int seats)
+
+type _Private = _One | _Two(Int)
+
+type Shape =
+  // the simplest one
+  | Circle(Float radius)
+  | Rect(Float width, Float height) // a trailing comment
+
+type Expression =
+  | Number(Int)
+  | Addition(Expression left, Expression right)
+  | Multiplication(Expression left, Expression right)
+  | Variable(String name)
+
+type LongFields(
+  String firstFieldWithALongName,
+  String secondFieldWithALongName,
+  String thirdFieldWithALongName as "x"
+)
+
+type UserId = String
+type Point = (Int x, Int y)
+type Table<v> = Map.Map<String, v>
+type Callback = fn[Go](Http.Request)
+type App = [UsersRepository, Fail<String>, Go]
+type Failing<e> = [Fail<e>, App]
+
+opaque type Token = Session(String) | Key(String)
+opaque type Password(String)
+opaque type _Secret(String)
