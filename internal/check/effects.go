@@ -535,7 +535,11 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 	case originSig:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s: %s does not require it", what, o.name)
 		d = d.WithRelated(o.span, "%s may perform %s", o.name, onlyUnlessNothing(amb))
-		if runtimeEffect(lt) {
+		if runtimeEffect(lt) && o.name == "main" {
+			d = d.WithNote("main lists what the program does outside itself: main[Go, Async]()")
+		} else if q == (types.QName{Module: types.PreludeModule, Name: "Fail"}) {
+			d = d.WithNote("try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of %s decide and add it to its requirements", o.name)
+		} else if runtimeEffect(lt) {
 			d = d.WithNote("nothing handles %s but the program's start: add it to the requirements of %s and of its callers up to main, or make the call where %s is there already", label, o.name, label)
 		} else {
 			d = d.WithNote("handle it with a match that has an arm for each of its operations, or add it to the requirements of %s", o.name)

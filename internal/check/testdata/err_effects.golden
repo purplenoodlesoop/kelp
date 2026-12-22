@@ -3,7 +3,7 @@ Main.kelp:9:13: error[E0400]: the effect Fail<String> is not handled: lookup doe
 9 |     None -> fail("missing")
   |             ^~~~~~~~~~~~~~~
 Main.kelp:6:14: note: lookup may perform only [Users]
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of lookup
+    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of lookup decide and add it to its requirements
     fix: add Fail<String> to the requirements of lookup
 Main.kelp:14:3: error[E0400]: the effect Users is not handled: pure does not require it
 14 |   Users.find(id)

@@ -786,7 +786,7 @@ Main.kelp:2:3: error[E0400]: the effect Fail<String> is not handled: f does not 
 2 |   Fail.raise("x")
   |   ^~~~~~~~~~~~~~~
 Main.kelp:1:1: note: f may perform nothing: it is pure
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of f
+    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of f decide and add it to its requirements
     fix: add Fail<String> to the requirements of f
 == io type
 Main.kelp:1:1: error[E0200]: unknown type IO

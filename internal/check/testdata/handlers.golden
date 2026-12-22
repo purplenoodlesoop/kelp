@@ -120,7 +120,7 @@ Bad.kelp:7:9: error[E0400]: the effect Fail<Int> is not handled: leftOver does n
 7 |   match two() {
   |         ^~~~~
 Bad.kelp:6:5: note: leftOver may perform only [Fail<String>]
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of leftOver
+    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of leftOver decide and add it to its requirements
     note: effects of one name are told apart by their type arguments
     fix: add Fail<Int> to the requirements of leftOver
 Bad.kelp:16:36: error[E0304]: + adds numbers; strings are joined with ++
@@ -131,5 +131,5 @@ Bad.kelp:23:3: error[E0400]: the effect Fail<String> is not handled: escapes doe
 23 |   f()
    |   ^~~
 Bad.kelp:21:5: note: escapes may perform nothing: it is pure
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of escapes
+    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of escapes decide and add it to its requirements
     fix: add Fail<String> to the requirements of escapes
