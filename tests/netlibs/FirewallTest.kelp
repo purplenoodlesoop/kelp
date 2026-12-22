@@ -2,7 +2,7 @@
 // packets are sent through it, and two counters around the rules say what became of each. It needs
 // root.
 
-import Lib.Firewall (Table)
+import Lib.Firewall (Firewall, FirewallError, Table)
 import Lib.PacketRules (Layer, PacketTest, Relation, Rule, Size)
 import Probe (Direction, Probe)
 import Std.Array
@@ -73,7 +73,7 @@ aTableIsReplacedAndRemoved[Test, Go]() {
     sure(Firewall.run(() -> Firewall.remove("rules")))
     removed = passes()
     sure(Firewall.run(() -> Firewall.remove("rules")))
-    Array.repeat(refused, 1) ++ [replaced, removed]
+    [refused, replaced, removed]
   })
   Test.assertEqual([False, True, True], passes)
 }
@@ -96,7 +96,7 @@ anInterfaceNoKernelCanHaveIsAnError[Test, Go]() {
   Foldable.forEach(["", "sixteen-letters-"], (interface) -> {
     table = Table(name = "rules", interface, inbound = [], outbound = [])
     match Firewall.run(() -> Firewall.replace(table)) {
-      Err(Firewall.FirewallFailed(...)) -> (),
+      Err(FirewallFailed(...)) -> (),
       else -> Test.assert(False)
     }
   })
@@ -107,7 +107,7 @@ install[Go](Array<Rule> rules) {
   sure(Firewall.run(() -> Firewall.replace(table)))
 }
 
-sure(Result<Firewall.FirewallError, ()> result) {
+sure(Result<FirewallError, ()> result) {
   match result {
     Ok(()) -> (),
     Err(error) -> unreachable(Firewall.errorMessage(error))

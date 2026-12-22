@@ -74,7 +74,7 @@ anInterfaceComesAndGoes[Test, Go, Async]() {
   Test.assert(named(before, "lo") != None)
   Test.assertEqual(None, named(before, "net0"))
   Test.assert(match twice {
-    Err(Network.NetworkFailed(...)) -> True,
+    Err(NetworkFailed(...)) -> True,
     else -> False
   })
   Test.assertEqual(
@@ -160,7 +160,7 @@ anInterfaceThatIsNotThereIsAnError[Test, Go, Async]() {
     Network.setRoutes("net9", []),
     Network.addRoute("net9", first(prefixes(["10.10.0.0/16"])))
   ])
-  missing = Err(Network.InterfaceMissing(name = "net9"))
+  missing = Err(InterfaceMissing(name = "net9"))
   Test.assertEqual([missing, missing, missing, missing], answers)
 }
 

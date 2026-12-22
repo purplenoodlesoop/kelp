@@ -764,3 +764,24 @@ whole project from one call (section 17, "Projects").
 
 Section 9 has "Secrets": `Go.erasing` for wrappers, over Go's `runtime/secret`.
 `Go.bytesGet` and `Go.bytesLength` read a Go buffer in place.
+
+## Network libraries, 2026-12-22
+
+`Lib.WireGuard`, `Lib.Network`, `Lib.Firewall` and `Lib.PacketRules` replace their
+drafts. What differs from the drafts:
+
+1. The rules of a packet filter are `Lib.PacketRules`, apart from `Lib.Firewall`,
+   because `google/nftables` compiles only on Linux and apps on other systems
+   evaluate the same rules.
+2. A rule can only drop. A test of a number that the packet does not have holds,
+   so leaving something out never gets a packet through.
+3. Rules for incoming packets run at priority -450, before the kernel puts
+   fragments together, so that the kernel is asked about the packets that
+   `PacketRules.drops` is asked about.
+4. `PacketRules.drops` reads the packet through a function, since a wrapper shows
+   no `Go.Bytes` and copying each packet is too slow.
+5. `Network.run` requires `Async`, because resolving a name waits. Link-local IPv6
+   addresses are added by `setAddresses` but never removed: the kernel makes some.
+6. A WireGuard peer has its counters, `received` and `sent`.
+
+Their tests run on the kernel of a virtual machine, `nix/netlibs-vm-test.nix`.

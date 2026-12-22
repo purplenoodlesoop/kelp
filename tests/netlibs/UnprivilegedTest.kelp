@@ -1,11 +1,10 @@
 // What the network libraries answer a program without rights. Run it as an ordinary user.
 
-import Lib.Firewall
-import Lib.Network
-import Lib.WireGuard
+import Lib.Firewall (Firewall, FirewallError)
+import Lib.Network (Network, NetworkError)
 
 everyChangeIsDenied[Test, Go, Async]() {
-  Test.assertEqual(Err(Network.NetworkDenied), Network.run(() -> Network.addWireGuard("net0")))
-  Test.assertEqual(Err(Network.NetworkDenied), Network.run(() -> Network.bringUp("lo")))
-  Test.assertEqual(Err(Firewall.FirewallDenied), Firewall.run(() -> Firewall.remove("probe")))
+  Test.assertEqual(Err(NetworkDenied), Network.run(() -> Network.addWireGuard("net0")))
+  Test.assertEqual(Err(NetworkDenied), Network.run(() -> Network.bringUp("lo")))
+  Test.assertEqual(Err(FirewallDenied), Firewall.run(() -> Firewall.remove("probe")))
 }

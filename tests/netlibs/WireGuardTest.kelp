@@ -3,7 +3,7 @@
 import Lib.Ip
 import Lib.Key (Key)
 import Lib.Network (Network)
-import Lib.WireGuard (Device, DeviceChange, Peer, PeerChange, PeerSettings, WireGuard)
+import Lib.WireGuard (Device, DeviceChange, Peer, PeerChange, PeerSettings, WireGuard, WireGuardError)
 import Lib.X25519 (PrivateKey, PublicKey)
 import Std.Array
 import Std.Task
@@ -47,7 +47,7 @@ Device read[WireGuard](String interface) {
 
 aNewInterfaceIsEmpty[Test, Go, Async]() {
   device = withInterfaces(["wgt0"], () -> read("wgt0"))
-  Test.assert(device.privateKey == None)
+  Test.assertEqual(None, ownKey(device))
   Test.assertEqual(0, Array.length(device.peers))
 }
 
@@ -75,7 +75,7 @@ whatIsSetIsRead[Test, Go, Async]() {
     )
     read("wgt0")
   })
-  Test.assertEqual(Some(X25519.publicOf(own)), Functor.map(device.privateKey, X25519.publicOf))
+  Test.assertEqual(Some(X25519.publicOf(own)), ownKey(device))
   Test.assertEqual(51999, device.listenPort)
   peer = peerOf(device, first)
   Test.assert(peer.presharedKey == Some(presharedKey))
@@ -87,6 +87,11 @@ whatIsSetIsRead[Test, Go, Async]() {
   Test.assert(other.presharedKey == None)
   Test.assertEqual(Ip.parseEndpoint("[2001:db8::1]:7"), other.endpoint)
   Test.assertEqual(([], None), (other.allowed, other.keepalive))
+}
+
+// A private key cannot be shown, so the public one stands for it.
+Option<PublicKey> ownKey(Device device) {
+  Functor.map(device.privateKey, X25519.publicOf)
 }
 
 Peer peerOf(Device device, PublicKey publicKey) {
@@ -113,7 +118,7 @@ aChangeLeavesWhatItDoesNotName[Test, Go, Async]() {
     (moved, emptied, read("wgt0"))
   })
   Test.assertEqual(51999, moved.listenPort)
-  Test.assert(moved.privateKey != None)
+  Test.assertEqual(Some(X25519.publicOf(own)), ownKey(moved))
   Test.assertEqual((allowed, endpoint), {
     peer = peerOf(moved, publicKey)
     (Some(peer.allowed), peer.endpoint)
@@ -183,8 +188,8 @@ Peer connected[WireGuard, Async](String interface) {
 
 anInterfaceThatIsNotThereIsAnError[Test, Go, Async]() {
   (missing, other) = WireGuard.run(() -> (WireGuard.read("wgt9"), WireGuard.change("lo", nothing)))
-  Test.assertEqual(Some(WireGuard.NoSuchInterface(interface = "wgt9")), errorOf(missing))
-  Test.assertEqual(Some(WireGuard.NoSuchInterface(interface = "lo")), errorOf(other))
+  Test.assertEqual(Some(NoSuchInterface(interface = "wgt9")), errorOf(missing))
+  Test.assertEqual(Some(NoSuchInterface(interface = "lo")), errorOf(other))
 }
 
 Option<e> errorOf(Result<e, a> result) {
