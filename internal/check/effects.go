@@ -98,10 +98,7 @@ func (c *checker) defaultLiteralLabels(row, amb *types.EffectRow) {
 			if def == nil {
 				continue
 			}
-			class := types.NumClass
-			if types.Equal(def, types.Float) {
-				class = types.FractionalClass
-			}
+			class := literalClassOf(def)
 			found, numeric := false, false
 			q, _ := labelQName(l)
 			for _, o := range types.ZonkRow(amb).Labels {
