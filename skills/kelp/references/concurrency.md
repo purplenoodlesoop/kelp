@@ -1,5 +1,8 @@
 # Tasks and channels
 
+A program that keeps state while events arrive has a shape of its own: read
+`programs.md`.
+
 Anything that starts or waits for tasks requires `Async`; `main[Go, Async]()`
 and tests may have it. Tasks live in a scope: the scope waits for them, and when
 one fails the others are cancelled. There are no locks and no data races.
@@ -17,7 +20,11 @@ one fails the others are cancelled. There are no locks and no data races.
 - `Chan.make(capacity)`, `Chan.send` (`False` when closed), `Chan.receive`
   (`None` when closed and empty), `Chan.close`, `Chan.forEach`; wait for
   several with `Chan.select([Chan.onReceive(...), Chan.onSend(...)])`.
-- Do not wait by polling: receive from a channel.
+- Do not wait by polling: receive from a channel. Do not put `Chan.receive` under
+  `Task.timeout` or `Task.race` either: a value received just as the time runs out
+  is lost. Let a task send what time brings into the channel (`programs.md`).
+- `Chan.make(0)` hands over directly: a send waits for a receiver, so sending and
+  receiving in one task with it waits forever.
 
 ```kelp
 import Std.Array

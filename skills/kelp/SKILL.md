@@ -11,36 +11,53 @@ everything it may do in brackets; no brackets means it is pure.
 
 Also read, when you need them:
 
-- `references/derivation.md`: classes that every type gets by itself.
+- `references/library.md`: every standard module and what is in it. Read it
+  before you write any code.
+- `references/programs.md`: the shape of a program that keeps state and reacts to
+  events (a server, a daemon, a bot). Read it before designing one.
 - `references/testing.md`: properties, generators, fakes, benchmarks.
 - `references/concurrency.md`: tasks, channels, shared state.
 - `references/json-and-log.md`: JSON and logging.
-- `references/library.md`: every standard module and what is in it.
 - `references/errors.md`: compile errors, their causes and fixes.
-- `references/go.md`: calling Go packages, their structs and interfaces, and
-  HTTP servers.
+- `references/derivation.md`: writing a class that every type gets by itself.
+- `references/go.md`: calling Go packages, for wrapper modules.
 
 Every Kelp sample in this skill is compiled and tested.
 
 ## Working
 
-A project is a directory with a `go.mod`; each `.kelp` file is a module.
-`kelp` needs `go` on `PATH`.
+A project is a Nix flake; each `.kelp` file in it is a module. Start one with
 
 ```sh
-printf 'module example.org/app\n\ngo 1.23\n' > go.mod
+nix flake init -t github:purplenoodlesoop/kelp   # then name it in go.mod
+git init && git add .                            # a flake sees only tracked files
+nix develop                                      # a shell with kelp and go
+```
+
+Its `flake.nix` is one call, and there is no other way to set up or build:
+
+```nix
+outputs = { kelp, ... }: kelp.lib.project {
+  src = ./.;
+  main = "Main";      # or { server = "Server"; ctl = "Ctl"; }; a library has none
+  packages = [ ];     # other Kelp projects, taken as flake inputs
+};
+```
+
+In the shell, `kelp` is the edit loop. Write, `kelp check`, fix the first error,
+repeat:
+
+```sh
 kelp check                  # type-check the project; --json for one object per error
 kelp test                   # run every test; --filter Name
 kelp run Main.kelp -- a b   # build and run
-kelp build -o app Main.kelp
 kelp fmt .                  # the one layout; run it before you finish
 kelp doc Std.String         # signatures and documentation of a module (or your own)
-kelp deps                   # add missing Go modules to go.mod
 ```
 
-`kelp` writes its output and caches into `_kelp/`; ignore it in git.
-
-Work in small steps: write, `kelp check`, fix the first error, repeat.
+Nix does the rest: `nix build` the program (`.#release` for a release),
+`nix flake check` every test, the types and the layout, `nix run .#deps` after
+importing a new Go package. `_kelp/` holds caches; git ignores it.
 
 ## A whole program
 
@@ -480,24 +497,35 @@ reversingTwice[Test]() {
 effect and need no import. `Test.forAll` and the generators are functions of the
 module: they need `import Std.Test` in the module that calls them.
 
-## Idioms
+## How to write it well
 
-- Data first: the subject is the first parameter, so `x |> f(y)` is `f(x, y)`.
-- Keep logic pure. Put each outside dependency behind an effect of your own
-  (`Users`, `Mailer`), with one handler for the real thing and one in tests.
-- Make states impossible with variant types, not flags.
-- Use `opaque type` with a function that validates, so a value proves itself.
-- Return `Option` or `Fail`; never sentinel values like `-1`.
-- Pairs and `State` replace accumulators you would mutate.
-- Do not write Go bindings in application code: wrap the Go library in one
-  module with Kelp types and effects (`references/go.md`).
+1. **A module is one idea**, and its first lines say it in the words of the
+   domain. Then come its types, what can be done with them, and its private
+   `_helpers`. A type with rules of its own has its own module.
+2. **Meaning has a type.** A key, an address or an amount is never a bare
+   `String` or `Int`. A value that breaks a rule cannot be made: `opaque type`
+   with a `parse` that may refuse, and variants instead of flags.
+3. **Names follow the library.** What reads text and may refuse is `parse`; a
+   plain conversion says what it gives, `tokenOf(code)`. The module's name is part
+   of the name: `Cart.add`, not `Cart.addToCart`. The subject is the first
+   parameter, so that `cart |> Cart.add(5)` reads well.
+4. **A secret has no `Show`**, so printing it does not compile.
+5. **A failure says what the caller can act on**, and no more. When there is only
+   one thing to say, return an `Option`; never a sentinel like `-1`.
+6. **A rule is a pure function** from the old state to the new, `(result, next)`,
+   the shape `State.modify` takes. Time and randomness come in as arguments.
+7. **An effect is small and named for the domain** (`Orders`, `Mailer`), with one
+   handler for the real thing and one in tests. The handler is the only place that
+   touches the world. Do not add `Go` to logic to silence an error.
+8. **Say it plainly.** A `match` on an `Option` rather than an idiom to decode.
+   Values that belong together are a record.
+9. **No layer that only passes on**, and no option nobody uses.
+10. **Tests are the rules, one each**, named as sentences,
+    `aCodeAdmitsOneDevice`, through the public functions. A property
+    (`Test.forAll`) where a rule covers many values.
 
-## What not to do
-
-- Only what this skill and its references list exists.
-- Do not invent library functions. There is no `Array.map`, `Array.fold`,
-  `take`, `drop`, `flatten`, `Option.map`, `toString` or `print` in the
-  prelude. Check `references/library.md` or `kelp doc`.
-- Do not add `Go` to logic to silence an error; move the call into a handler.
-- Do not use `unreachable` for input you did not check.
-- Do not finish without `kelp check`, `kelp test` and `kelp fmt`.
+And do not invent: only what this skill and its references list exists. There is
+no `Array.map`, `Array.fold`, `take`, `drop`, `flatten`, `Option.map`,
+`toString`, or `print` in the prelude. Go libraries are called from a wrapper module,
+never from application code (the `kelp-wrappers` skill). You are done when
+`kelp check`, `kelp test` and `kelp fmt` are.
