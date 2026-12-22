@@ -95,10 +95,12 @@ class Value<a> {
   /// The value among the fields of a message. The default takes the last that fits.
   a fromFields[Fail<ProtobufError>](Array<(Int, WireValue)> fields, FieldFormat format, Int depth) {
     a missing = Value.missing()
-    match Array.last(_ofField(fields, format.number, Value.toWire(missing, format.value))) {
-      Some(wire) -> Value.fromWire(wire, format.value, depth),
-      None -> missing
-    }
+    wires = _ofField(fields, format.number, Value.toWire(missing, format.value))
+    // All are read, so that a broken one is an error also when it does not count.
+    getOr(
+      Array.last(Functor.map(wires, (wire) -> { Value.fromWire(wire, format.value, depth) })),
+      missing
+    )
   },
   /// The choice of a `oneof` that the fields hold. The default is for all other types.
   Option<a> fromChoice[Fail<ProtobufError>](Array<(Int, WireValue)> fields, Int depth) {
@@ -239,6 +241,9 @@ Go.Slice<(Int, WireValue)> _readFrom[Go, Fail<ProtobufError>](
   } else {
     (number, kind, size) = Wire.ConsumeTag(_after(bytes, start))
     _check(size)
+    if number > Wire.MaxValidNumber {
+      fail(ProtobufMalformed(message = "not a message: a field number is too large"))
+    }
     at = start + size
     length = Wire.ConsumeFieldValue(number, kind, _after(bytes, at))
     _check(length)
@@ -655,6 +660,13 @@ instance Value<Variants<label, cases>>[_Cases<cases>] {
   },
   fromChoice(fields, depth) {
     _Choices<cases> known = _Cases.choices()
+    // Each is read, so that a broken one is an error also when it does not count.
+    Foldable.forEach(_choicesIn(fields, known.examples), (choice) -> {
+      (number, _) = choice
+      cases read = _Cases.ofChoice(number, [choice], depth)
+      _ = read
+      ()
+    })
     match _lastChoice(fields, known.examples) {
       Some((number, own)) -> Some(Variants(cases = _Cases.ofChoice(number, own, depth))),
       None -> None
@@ -668,10 +680,7 @@ Option<(Int, Array<(Int, WireValue)>)> _lastChoice(
   Array<(Int, WireValue)> fields,
   Array<(Int, WireValue)> examples
 ) {
-  choices = Array.filter(fields, (field) -> {
-    (number, wire) = field
-    !Array.isEmpty(_ofField(examples, number, wire))
-  })
+  choices = _choicesIn(fields, examples)
   Functor.map(Array.last(choices), (last) -> {
     (number, _) = last
     backwards = Array.reverse(choices)
@@ -681,6 +690,16 @@ Option<(Int, Array<(Int, WireValue)>)> _lastChoice(
     })
     own = Array.slice(backwards, 0, getOr(others, Array.length(choices)))
     (number, Array.reverse(own))
+  })
+}
+
+Array<(Int, WireValue)> _choicesIn(
+  Array<(Int, WireValue)> fields,
+  Array<(Int, WireValue)> examples
+) {
+  Array.filter(fields, (field) -> {
+    (number, wire) = field
+    !Array.isEmpty(_ofField(examples, number, wire))
   })
 }
 

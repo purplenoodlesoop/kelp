@@ -424,7 +424,12 @@ Array<String> _services(Context context) {
         comment ++ "// `${method.name}` takes a stream of messages, which `Lib.Rpc` does not offer."
       } else {
         kind = if method.answersStream { "Streaming" } else { "Unary" }
-        "${comment}${kind}${types} ${name} = ${kind}(path = ${full})"
+        line = "${kind}${types} ${name} = ${kind}(path = ${full})"
+        comment ++ (if String.length(line) <= 100 {
+          line
+        } else {
+          "${kind}${types} ${name} = ${kind}(\n  path = ${full}\n)"
+        })
       }
     })
   })

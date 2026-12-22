@@ -1,0 +1,105 @@
+syntax = "proto3";
+
+package everything.v1;
+
+option go_package = "example.org/wrappers/wire";
+
+import "shared.proto";
+
+// Every kind of field.
+message Everything {
+  int32 int32 = 1;
+  int64 int64 = 2;
+  uint32 uint32 = 3;
+  uint64 uint64 = 4;
+  sint32 sint32 = 5;
+  sint64 sint64 = 6;
+  fixed32 fixed32 = 7;
+  fixed64 fixed64 = 8;
+  sfixed32 sfixed32 = 9;
+  sfixed64 sfixed64 = 10;
+  float float = 11;
+  double double = 12;
+  bool bool = 13;
+  string string = 14;
+  bytes bytes = 15;
+  Color color = 16;
+  Level level = 17;
+  Inner inner = 18;
+  shared.Shared shared = 19;
+
+  repeated int32 int32s = 20;
+  repeated sint64 sint64s = 21;
+  repeated fixed32 fixed32s = 22;
+  repeated double doubles = 23;
+  repeated bool bools = 24;
+  repeated string strings = 25;
+  repeated bytes bytes_list = 26;
+  repeated Color colors = 27;
+  repeated Inner inners = 28;
+
+  map<string, int32> by_name = 29;
+  map<int32, Inner> by_number = 30;
+  map<sint64, fixed32> by_signed = 31;
+  map<bool, string> by_bool = 32;
+
+  optional int32 maybe_int = 33;
+  optional string maybe_string = 34;
+  optional Color maybe_color = 35;
+
+  // One of these.
+  oneof choice {
+    int32 number = 36;
+    // A text.
+    string text = 37;
+    Inner message = 38;
+    Color hue = 39;
+  }
+
+  // A keyword in Kelp.
+  string type = 40;
+
+  oneof single {
+    string only = 41;
+  }
+
+  // The message inside itself.
+  Everything again = 1000;
+
+  message Inner {
+    string name = 1;
+    int64 size = 2;
+    repeated Inner inners = 3;
+  }
+
+  // Numbers 0, 1, 2.
+  enum Color {
+    COLOR_UNSPECIFIED = 0;
+    COLOR_RED = 1;
+    // Like the sky.
+    COLOR_BLUE = 2;
+  }
+}
+
+// Numbers with gaps.
+enum Level {
+  LEVEL_LOW = 0;
+  LEVEL_HIGH = 10;
+  LEVEL_NEGATIVE = -1;
+}
+
+// Another message has the name of one inside Everything.
+message Inner {
+  int32 value = 1;
+}
+
+message Nothing {}
+
+service Talk {
+  // Says it back.
+  rpc Echo(Everything) returns (Everything);
+  // Counts up to the number.
+  rpc Count(Inner) returns (stream Inner);
+  rpc Fail(Inner) returns (Inner);
+  rpc Upload(stream Inner) returns (Nothing);
+}

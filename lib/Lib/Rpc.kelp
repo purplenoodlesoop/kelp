@@ -1,0 +1,9 @@
+/// Remote calls with Protocol Buffers, over `connectrpc.com/connect`. A server answers gRPC,
+/// gRPC-Web and Connect on one port; a client speaks gRPC over HTTP/2.
+
+/// A method that takes one message and gives one. `protoc-gen-kelp` writes these, with the path
+/// `/island.v1.Island/Invite`.
+type Unary<request, response>(String path)
+
+/// A method that takes one message and gives a stream of them.
+type Streaming<request, response>(String path)
