@@ -175,11 +175,7 @@ func KelpSignature(f *types.GoFunc) string {
 	if f.Variadic != nil {
 		ps = append(ps, &types.Var{Name: "..." + types.TypeString(kelpOrAny(*f.Variadic))})
 	}
-	row := GoRow()
-	if f.Error {
-		row = GoFailRow()
-	}
-	return types.TypeString(&types.Func{Params: ps, Result: f.Result, Effects: row})
+	return types.TypeString(&types.Func{Params: ps, Result: f.Result, Effects: f.KelpType().Effects})
 }
 
 func kelpOrAny(v types.GoValue) types.Type {
@@ -191,6 +187,9 @@ func kelpOrAny(v types.GoValue) types.Type {
 
 func goSignature(f *types.GoFunc) string {
 	sig := types.GoSignature{Variadic: f.Variadic != nil}
+	if f.Context {
+		sig.Params = append(sig.Params, Named("context", "Context"))
+	}
 	for _, p := range f.Params {
 		sig.Params = append(sig.Params, p.Go)
 	}
@@ -222,6 +221,9 @@ func planString(f *types.GoFunc) string {
 	s := "(" + strings.Join(ps, ", ") + ") -> (" + strings.Join(rs, ", ") + ")"
 	if f.Error {
 		s += " fail"
+	}
+	if f.Context {
+		s += " async"
 	}
 	return s
 }

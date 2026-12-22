@@ -544,7 +544,8 @@ Further rules:
   `Bounded` gives a type's minimum and maximum.
 - An integer literal whose type is otherwise unconstrained defaults to `Int`,
   and only when its constraints are all among `Num`, `Integral`, `Eq`, `Ord`,
-  `Hash`, `Show` and `Bits` (of `Std.Bits`);
+  `Hash`, `Show`, `Bits` (of `Std.Bits`) and the classes of `Std.Json` and
+  `Std.Test`;
   otherwise a type must be stated. A float literal whose type is otherwise
   unconstrained is `Float`.
 - A literal too large for its type is a compile error when the type is
@@ -672,7 +673,8 @@ lock. `State` is safe to share because each of its operations is atomic
 
 An `abort` reached from inside a task cancels the scope the task belongs to;
 the scope waits for its tasks, and the abort then continues from the scope
-outward to its `match`.
+outward to its `match`. An abort to a `match` inside the scope of the task is a
+crash, and so is an operation whose handler has finished.
 
 ## 8. Type classes and derivation
 
@@ -1024,7 +1026,11 @@ Go.Slice<String> names = Slices.Clone(input)               // Go generics
   comparison function passed to a sort costs nothing extra. The scope ends
   when the function returns; if an argument is a Go context the scope is
   tied to it, and `Task.withContext(context, () -> ...)` ties a scope to a
-  context obtained otherwise, such as `request.Context()`.
+  context obtained otherwise, such as `request.Context()`. It is not tied to
+  the scope that passed the function, so requests in flight finish when that
+  one is cancelled. A function may leave out a context that Go passes first.
+  When the scope is cancelled, the function returns the context's error; where
+  it returns none it returns, or panics if it has another result.
 - A library may keep such a function and call it after the `match` that
   handled its effects has finished. Performing an operation whose handler
   has finished is a crash naming the effect; this covers `State` after a
@@ -1193,7 +1199,7 @@ kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API
 kelp deps                                        add missing Go modules to go.mod
-kelp compile-module ...                          compile one module
+kelp compile-module <step> ...                   compile one module, for build systems
 
 Every command accepts -C <dir>, --timings and --no-cache.
 ```
@@ -1469,12 +1475,13 @@ Approved for now:
 - An instance head must be a constructor applied to distinct variables.
 - A local binding's type annotation cannot introduce new type variables.
 - A match on numbers or strings always needs an `else` arm.
-
-Awaiting the owner's decision:
-
 - A class is not derived when an effect of one of its methods mentions the class
   parameter, as in `a check[Fail<a>](a value)`. The instance for the view would
   raise a view where the caller handles the type.
+
+Awaiting the owner's decision:
+
+- None.
 
 ## 15. Concurrency
 
@@ -1511,12 +1518,21 @@ with the `Async` handler as a hidden argument. It is supplied automatically to
 any Go function whose first parameter is a `context.Context`, which therefore
 does not appear in the Kelp signature. A task checks for cancellation at every
 effect operation, every Go call, and every loop iteration in code that
-requires `Async`.
+requires `Async`, local functions called where they are written included. Pure
+code is not interrupted.
+
+The cancellation is that of the task that runs the code. So a handler's arm
+runs under the cancellation of the task that performs the operation, and
+`Task.timeout` reaches the work of a handler installed outside it; a task the
+arm spawns belongs to the scope where the match is written. When a Go context
+given to `Task.withContext` ends, the cancellation goes on outward like a
+failure, which `Task.attempt` does not catch.
 
 ### Stopping a program
 
 When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so
-cleanup runs; a second one ends the process at once.
+cleanup runs; a second one ends the process at once. A program that a signal
+ended exits with status 128 plus the signal's number.
 
 ### Crashes
 
@@ -1537,7 +1553,9 @@ status 1.
 ### Cleanup
 
 `using(acquire, release, use)` runs the release
-whether the use finishes, aborts, fails, crashes or is cancelled. Cleanup
+whether the use finishes, aborts, fails, crashes or is cancelled. When both the
+use and the release fail, the first failure goes on, unless it was only a
+cancellation. Cleanup
 runs with cancellation switched off: its effect operations do not check for
 it, and Go calls inside it receive a context that is not cancelled.
 `Task.timeout` still works inside cleanup, so cleanup can bound itself.
@@ -1644,11 +1662,19 @@ API.
 
 ### Per-module Nix
 
-`kelp.lib.buildProgram { src = ./.; main = "Main"; }`. Nix reads each file's
-import header and makes one derivation per module, which outputs the
-interface, the Go source and the compiled Go archive; a final derivation
-links. Each pure test is its own check. Go dependencies are vendored and
-compiled once. The inner edit loop stays `kelp build`.
+`kelp.lib.buildProgram { src = ./.; main = "Main"; }`, where `kelp` is the
+compiler's package; the flake has the same function as
+`lib.<system>.buildProgram`. Nix reads the project's files and makes two
+derivations per module: its interface, which is what importers depend on, and
+its implementation. Both keep the Go source and the compiled Go archive, and a
+final derivation links. An edit of a function's body rebuilds that module's
+implementation and links again; an edit of a generic function's body, or of an
+instance's, also rebuilds the importers, into which such bodies are compiled.
+The result's `checks` has one check for each pure test, and one for the other
+tests of each module. Go dependencies are vendored and compiled once,
+`cgoInputs` gives the C libraries, and `release = true` makes a release build,
+which is one derivation. There is no import-from-derivation and no generated
+file to commit. The inner edit loop stays `kelp build`.
 
 ### Skills
 

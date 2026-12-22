@@ -53,7 +53,7 @@ func (c *checker) fits(x *ctx, e syntax.Expr, ce core.Expr, want, got types.Type
 		span = e.Span()
 	}
 	c.at = span
-	if conv, ok := c.convertGo(ce, want, got, func(ce core.Expr, got, want types.Type) core.Expr {
+	if conv, ok := c.convertGo(x, ce, want, got, func(ce core.Expr, got, want types.Type) core.Expr {
 		return c.fits(x, e, ce, want, got)
 	}); ok {
 		return conv

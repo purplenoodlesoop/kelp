@@ -48,6 +48,7 @@ Commands:
   deps                               add the Go modules the project's imports
                                      and wrapper libraries need to go.mod;
                                      downloads nothing
+  compile-module <step> ...          compile one module, for build systems
   version                            print the compiler version
   help [command]                     print this help
 
@@ -243,6 +244,9 @@ func dirOr(d string) string {
 }
 
 func mainWith(ctx context.Context, args []string, base *Options) int {
+	if len(args) > 0 && args[0] == "compile-module" {
+		return compileModule(ctx, args[1:], base)
+	}
 	c, err := parseArgs(args, *base)
 	if err != nil {
 		fmt.Fprintf(base.Stderr, "kelp: %v\n\n%s", err, usage)

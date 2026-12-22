@@ -709,7 +709,10 @@ func (f *formatter) expr(e Expr) doc {
 		fn := f.expr(e.Fn)
 		as := e.Range
 		as.Start = e.Fn.Span().End
-		return cat(fn, f.args(e, as))
+		if n := len(e.TypeArgs); n > 0 {
+			as.Start = e.TypeArgs[n-1].Span().End
+		}
+		return cat(fn, f.typeArgs(e.TypeArgs), f.args(e, as))
 	case *Lambda:
 		items := make([]slot, len(e.Params))
 		for i, p := range e.Params {

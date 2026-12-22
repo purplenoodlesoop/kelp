@@ -1,0 +1,76 @@
+/// A Telegram bot that answers text messages.
+
+import Std.Go
+import go "github.com/go-telegram/bot" as Bot
+import go "github.com/go-telegram/bot/models" as Models
+
+/// A text message somebody sent.
+type Message(Int chat, String from, String text)
+
+/// Where a bot connects, and the function that answers a message; `None` sends nothing.
+type Bot(String token, String server, Option<String> fn[Go](Message) answer)
+
+/// A bot that is connected and can be given messages.
+opaque type Connection(Go.Ptr<Bot.Bot> bot)
+
+/// Connects a bot. Fails with what the server said.
+Connection connect[Go, Fail<String>](Bot config) {
+  match try(
+    () -> Bot.New(
+      config.token,
+      Bot.WithServerURL(config.server),
+      Bot.WithSkipGetMe(),
+      Bot.WithNotAsyncHandlers(),
+      Bot.WithDefaultHandler((bot, update) -> _handle(config, bot, update))
+    )
+  ) {
+    Ok(bot) -> Connection(bot),
+    Err(error) -> fail(Go.errorMessage(error))
+  }
+}
+
+_handle[Go, Async](Bot config, Go.Ptr<Bot.Bot> bot, Go.Ptr<Models.Update> update) {
+  match Go.optional(update.Message) {
+    None -> (),
+    Some(message) -> match config.answer(_message(message)) {
+      None -> (),
+      Some(text) -> {
+        _ = try(
+          () -> bot.SendMessage(
+            Go.ptr(Bot.SendMessageParams(ChatID = message.Chat.ID, Text = text))
+          )
+        )
+        ()
+      }
+    }
+  }
+}
+
+Message _message[Go](Go.Ptr<Models.Message> message) {
+  Message(
+    chat = message.Chat.ID,
+    from = match Go.optional(message.From) {
+      Some(user) -> user.FirstName,
+      None -> "somebody"
+    },
+    text = message.Text
+  )
+}
+
+/// Hands the bot a message, as if Telegram had sent it.
+receive[Go, Async](Connection connection, Message message) {
+  Connection(bot) = connection
+  bot.ProcessUpdate(
+    Go.ptr(
+      Models.Update(
+        Message = Go.ptr(
+          Models.Message(
+            Chat = Models.Chat(ID = message.chat),
+            From = Go.ptr(Models.User(FirstName = message.from)),
+            Text = message.text
+          )
+        )
+      )
+    )
+  )
+}

@@ -1,0 +1,66 @@
+import Std.Chan
+import Std.Task
+import Std.Time
+import go "fmt" as Fmt
+
+effect Users {
+  Int find(Int id)
+}
+
+print[Go](String line) {
+  _ = try(() -> Fmt.Println(line))
+  ()
+}
+
+Int load[Users](Int id) {
+  Users.find(id) + 1
+}
+
+main[Go, Async]() {
+  (total, count) = runState(0, () -> match Task.scope(() -> {
+    a = Task.spawn(() -> load(1))
+    b = Task.spawn(() -> load(2))
+    Task.await(a) + Task.await(b)
+  }) {
+    Users.find(id) -> {
+      State.update((n) -> n + 1)
+      Task.sleep(Time.milliseconds(1))
+      id * 10
+    }
+  })
+  print(Show.show((total, count)))
+  print(Show.show(Task.all([1, 2, 3, 4, 5], 2, (n) -> n * n)))
+  slow = Task.timeout(Time.milliseconds(5), () -> {
+    Task.sleep(Time.seconds(10))
+    1
+  })
+  print(Show.show(slow))
+  failed = try(
+    () -> Task.scope(() -> {
+      t = Task.spawn(() -> { if True { fail("no") } else { 1 } })
+      Task.sleep(Time.seconds(10))
+      Task.await(t)
+    })
+  )
+  print(match failed {
+    Ok(_) -> "ok",
+    Err(e) -> e
+  })
+  crash = Task.attempt(() -> 1 / (count - 2))
+  print(match crash {
+    Ok(_) -> "ok",
+    Err(c) -> c.message ++ " at " ++ c.location
+  })
+  channel = Chan.make(0)
+  got = Task.scope(() -> {
+    _ = Task.spawn(() -> {
+      _ = Chan.send(channel, "x")
+      _ = Chan.send(channel, "y")
+      Chan.close(channel)
+    })
+    (Chan.receive(channel), Chan.receive(channel), Chan.receive(channel))
+  })
+  (x, y, z) = got
+  print(Show.show([x, y, z]))
+  using(() -> 1, (_) -> print("released"), (n) -> print(Show.show(n)))
+}

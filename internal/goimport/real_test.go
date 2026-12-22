@@ -266,8 +266,7 @@ func TestUnsupported(t *testing.T) {
 		}
 	}
 	cases := map[string]string{
-		"Chan": "result 1 (chan int): channel type chan int is not supported yet",
-		"Big":  "value 1180591620717411303424 does not fit in 64 bits",
+		"Big": "value 1180591620717411303424 does not fit in 64 bits",
 	}
 	for name, want := range cases {
 		o, err := imp.Member(shapes, name)

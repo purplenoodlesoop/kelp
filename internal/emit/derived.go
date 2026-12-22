@@ -71,7 +71,7 @@ func (e *emitter) viewFunc(in *core.Instance, x *core.Lambda) string {
 		name = e.temp()
 		e.viewFuncs[key] = name
 		f := &tfn{e: e, env: env, eff: &effEnv{ctx: "nil"}, self: in}
-		code := f.lambda(x, e.norm(f.view(x)), nil)
+		code := f.lambda(x, e.norm(f.view(x)), nil, "")
 		e.extra = append(e.extra, "func "+name+typeParamDecl(tps)+strings.TrimPrefix(code, "func"))
 	}
 	return name + typeArgList(tps)

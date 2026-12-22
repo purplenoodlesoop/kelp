@@ -1,0 +1,31 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "tests": [
+      {
+        "module": "Checks",
+        "test": "sums",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Checks",
+        "test": "assertionInATask",
+        "pure": false,
+        "status": "fail",
+        "line": 12,
+        "message": "assertEqual failed\n  expected: 1\n  actual:   2"
+      },
+      {
+        "module": "Checks",
+        "test": "crashInATask",
+        "pure": false,
+        "status": "fail",
+        "line": 17,
+        "message": "Checks.kelp:18:35: no"
+      }
+    ],
+    "diagnostics": []
+  }
+}

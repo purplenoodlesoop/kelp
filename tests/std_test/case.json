@@ -78,6 +78,24 @@
         "test": "functionsOfMoreArguments",
         "pure": true,
         "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "declaredTypesNeedNoInstance",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "everyVariantIsMade",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "mapsAndSets",
+        "pure": true,
+        "status": "pass"
       }
     ],
     "diagnostics": []
