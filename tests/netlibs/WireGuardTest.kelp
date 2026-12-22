@@ -86,7 +86,8 @@ whatIsSetIsRead[Test, Go, Async]() {
   Test.assertEqual(settings.endpoint, peer.endpoint)
   Test.assertEqual(settings.allowed, Some(peer.allowed))
   Test.assertEqual(settings.keepalive, peer.keepalive)
-  Test.assertEqual((None, 0, 0), (peer.handshake, peer.received, peer.sent))
+  // Something may be sent by now: the keepalive has the kernel ask for a handshake at once.
+  Test.assertEqual((None, 0), (peer.handshake, peer.received))
   other = peerOf(device, second)
   Test.assert(other.presharedKey == None)
   Test.assertEqual(Ip.parseEndpoint("[2001:db8::1]:7"), other.endpoint)

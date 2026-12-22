@@ -2,9 +2,10 @@
 # Lib.Firewall, on the kernel of a virtual machine, which they need root for.
 { pkgs, kelp }:
 let
-  tests = import ./build-program.nix { inherit pkgs kelp; } {
+  tests = import ./program.nix { inherit pkgs kelp; } {
     src = ../tests/netlibs;
-    main = null;
+    name = "netlibs";
+    mains = { };
   };
 in
 pkgs.testers.runNixOSTest {

@@ -69,7 +69,7 @@ var helpOnce = sync.OnceValues(func() (goimport.Importer, error) {
 	if err := os.WriteFile(filepath.Join(dir, "help", "help.go"), src, 0o644); err != nil {
 		return nil, err
 	}
-	return goimport.New(goimport.Config{Dir: dir, Env: goEnv(), CacheDir: "off"}), nil
+	return goimport.New(goimport.Config{Dir: dir, Env: goEnv()}), nil
 })
 
 // concurrentProject emits the files, which may import example.org/t/help.
