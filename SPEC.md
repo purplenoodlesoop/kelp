@@ -1105,7 +1105,8 @@ dependencies, and is bypassed with `--no-cache`.
 
 A failed `Test.assert` fails the test and reports the location of the call;
 `Test.assertEqual` also shows both values. `Test.assertNotEqual` exists, and each test
-has a timeout. There are no setup hooks, no expected-failure marker and no
+has a timeout, 30 seconds unless `--timeout` says otherwise. A pure test that
+times out cannot be stopped, since Go cannot, and runs on until the run ends. There are no setup hooks, no expected-failure marker and no
 assertion messages. A benchmark is a top-level function with no parameters
 whose requirements include `Bench`, and `kelp bench` runs them.
 
@@ -1310,6 +1311,8 @@ Approved for now:
   update covers performance.
 - An unexported Go type can be used in local bindings and through its
   methods, but cannot appear in a top-level signature.
+- Tests of modules that reach Go code through a local `replace` in `go.mod` are
+  not cached.
 - `kelp` never downloads Go modules; Nix or `go mod download` provides them.
 - No language server, REPL or debugger; agents use `kelp check --json` and
   `kelp doc`.

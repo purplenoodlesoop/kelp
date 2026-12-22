@@ -204,9 +204,12 @@ class Show<a> {
   String show(a value)
 }
 
-/// What the keys of `Map` and the items of `Set` need. Equal values must have equal hashes.
+/// What the keys of `Map` and the items of `Set` need. Equal values must have equal hashes for the
+/// same seed; different seeds give unrelated hashes.
 class Hash<a>[Eq<a>] {
-  Int hash(a value)
+  /// For a value of several parts, the hash of one part is the seed of the next:
+  /// `Hash.hash(b, Hash.hash(a, seed))`.
+  Int hash(a value, Int seed)
 }
 
 // Numbers
@@ -366,7 +369,7 @@ Int _intCmp(Int, Int)
 
 String _intShow(Int)
 
-Int _intHash(Int)
+Int _intHash(Int, Int seed)
 
 Int _intAdd(Int, Int)
 
@@ -386,7 +389,7 @@ Int _int32Cmp(Int32, Int32)
 
 String _int32Show(Int32)
 
-Int _int32Hash(Int32)
+Int _int32Hash(Int32, Int seed)
 
 Int32 _int32Add(Int32, Int32)
 
@@ -443,13 +446,9 @@ Int _stringCmp(String, String)
 
 String _stringQuote(String)
 
-Int _stringHash(String)
+Int _stringHash(String, Int seed)
 
 String _stringAppend(String, String)
-
-// The hash of a value made of parts: the hash so far and that of the next
-// part.
-Int _hashNext(Int, Int)
 
 Int _arrayLength(Array<a>)
 
@@ -484,7 +483,7 @@ instance Show<Int> {
 }
 
 instance Hash<Int> {
-  hash(value) { _intHash(value) }
+  hash(value, seed) { _intHash(value, seed) }
 }
 
 instance Num<Int> {
@@ -520,7 +519,7 @@ instance Show<Int32> {
 }
 
 instance Hash<Int32> {
-  hash(value) { _int32Hash(value) }
+  hash(value, seed) { _int32Hash(value, seed) }
 }
 
 instance Num<Int32> {
@@ -598,7 +597,7 @@ instance Show<String> {
 }
 
 instance Hash<String> {
-  hash(value) { _stringHash(value) }
+  hash(value, seed) { _stringHash(value, seed) }
 }
 
 instance Append<String> {
@@ -618,7 +617,7 @@ instance Ord<Bool> {
 }
 
 instance Hash<Bool> {
-  hash(value) { _intHash(if value { 1 } else { 0 }) }
+  hash(value, seed) { _intHash(if value { 1 } else { 0 }, seed) }
 }
 
 instance Show<Bool> {
@@ -634,7 +633,7 @@ instance Ord<()> {
 }
 
 instance Hash<()> {
-  hash(value) { 0 }
+  hash(value, seed) { seed }
 }
 
 instance Show<()> {
@@ -665,10 +664,10 @@ instance Ord<Option<a>>[Ord<a>] {
 }
 
 instance Hash<Option<a>>[Hash<a>] {
-  hash(value) {
+  hash(value, seed) {
     match value {
-      Some(x) -> _hashNext(1, Hash.hash(x)),
-      None -> 2
+      Some(x) -> Hash.hash(x, _intHash(1, seed)),
+      None -> _intHash(0, seed)
     }
   }
 }
@@ -768,10 +767,10 @@ instance Ord<Result<e, a>>[Ord<e>, Ord<a>] {
 }
 
 instance Hash<Result<e, a>>[Hash<e>, Hash<a>] {
-  hash(value) {
+  hash(value, seed) {
     match value {
-      Err(x) -> _hashNext(1, Hash.hash(x)),
-      Ok(x) -> _hashNext(2, Hash.hash(x))
+      Err(x) -> Hash.hash(x, _intHash(0, seed)),
+      Ok(x) -> Hash.hash(x, _intHash(1, seed))
     }
   }
 }
@@ -842,8 +841,9 @@ Ordering _arrayCompareFrom[Ord<a>](Array<a> left, Array<a> right, Int index) {
 }
 
 instance Hash<Array<a>>[Hash<a>] {
-  hash(values) {
-    _arrayFold(values, _arrayLength(values), (hash, value) -> _hashNext(hash, Hash.hash(value)))
+  hash(values, seed) {
+    start = _intHash(_arrayLength(values), seed)
+    _arrayFold(values, start, (hash, value) -> Hash.hash(value, hash))
   }
 }
 
@@ -870,9 +870,9 @@ instance Ord<(a, b)>[Ord<a>, Ord<b>] {
 }
 
 instance Hash<(a, b)>[Hash<a>, Hash<b>] {
-  hash(value) {
+  hash(value, seed) {
     (a, b) = value
-    _hashNext(Hash.hash(a), Hash.hash(b))
+    Hash.hash(b, Hash.hash(a, seed))
   }
 }
 
