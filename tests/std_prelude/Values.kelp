@@ -197,3 +197,16 @@ traversingManyItems[Test]() {
   many = Array.range(0, 10000)
   Test.assertEqual(Some(many), Traversable.traverse(many, (n) -> Some(n)))
 }
+
+orRaiseUndoesTry[Test]() {
+  Result<String, Int> passed = try(() -> orRaise(Ok(1)))
+  Test.assertEqual(Ok(1), passed)
+  Result<String, Int> failed = try(() -> orRaise(Err("no")))
+  Test.assertEqual(Err("no"), failed)
+}
+
+toOptionForgetsTheError[Test]() {
+  Result<String, Int> good = Ok(1)
+  Result<String, Int> bad = Err("no")
+  Test.assertEqual((Some(1), None), (toOption(good), toOption(bad)))
+}

@@ -55,10 +55,7 @@ String listing(Array<Task> tasks, Bool all, Date today) {
 String line(Task task, Int width, Date today) {
   number = String.padStart(Show.show(task.id), width, ' ')
   mark = if Todo.isOpen(task) { " " } else { "x" }
-  day = match task.due {
-    Some(due) -> Time.formatDate(due),
-    None -> "          "
-  }
+  day = task.due |> Functor.map(Time.formatDate) |> getOr(String.repeat(" ", 10))
   late = if Todo.isOverdue(task, today) { "  (overdue)" } else { "" }
   "${number}  [${mark}]  ${day}  ${task.title}${late}"
 }
