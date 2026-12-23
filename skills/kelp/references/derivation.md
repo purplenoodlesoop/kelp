@@ -89,3 +89,11 @@ aDayIsItsText[Test]() {
   Test.assertEqual(Some(Written("2026-12-22")), Functor.map(day, ToCell.toCell))
 }
 ```
+
+## A record of something for each field
+
+`Each<f, record>` is a built-in type: the same fields, each in `f`. `Each<Column, User>` is
+`(Column<String> id, Column<Int> age)`. It takes a closed record or a type with one variant
+whose fields are named. With an instance for `Record` that makes a `Column` out of each
+label, a library gets the names of the fields from the type, and its caller writes
+`user.age`. The `kelp-wrappers` skill has the whole of it, "Names come from types".

@@ -1,6 +1,6 @@
 ---
 name: kelp-wrappers
-description: How to write a Kelp wrapper library over a Go library. Use it whenever Kelp code needs something the standard library lacks (a database, HTTP, regular expressions, hashing, a cloud or chat API), whenever `import go` is about to appear next to application logic, and whenever a module under Lib is written or changed. Load the `kelp` skill first for the language.
+description: How to design and write a Kelp wrapper library over a Go library - an interface of Kelp's own, typed and made of data, that shows nothing of the Go library. Use it whenever Kelp code needs something the standard library lacks (a database, HTTP, regular expressions, hashing, a cloud or chat API), whenever `import go` is about to appear next to application logic, and whenever a module under Lib is written or changed. Load the `kelp` skill first for the language.
 ---
 
 # Wrapper libraries
@@ -14,7 +14,7 @@ application code never sees Go: it uses a wrapper with Kelp types and effects.
 2. **Propose the library first.** Before writing anything, tell the person you
    work for: two or three candidates (Go's standard library first), what each
    costs as a dependency, how well it is maintained, and your recommendation.
-3. **Write the wrapper**, with tests.
+3. **Show the interface**, as calls in an application, then write the wrapper, with tests.
 4. **Send it to the Kelp repository** (`github.com/purplenoodlesoop/kelp`), so
    that nobody writes it again. Ask before opening a pull request: it publishes
    the code.
@@ -47,16 +47,59 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
   `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`
   (TLS certificates that sign themselves), `Lib.Bip39` (keys as words).
 
-They are also the best wrappers to learn from: `lib/Lib/` of the Kelp repository.
+`Lib.Ip`, `Lib.Key` and `Lib.X25519` are good to learn from.
+
+## The interface comes first, and it is Kelp's
+
+A wrapper does not translate a Go library. It answers: **what would this look like
+if it had been invented in Kelp?** Write the calls you want to read in an
+application, then the types they need, and only then open the Go package's
+documentation. Its functions, options, names and order of calls are details of the
+private part, and must not be guessable from the visible one.
+
+1. **No language inside a text.** SQL, regular expressions, `"/users/{id}"`, selectors,
+   format strings, object paths, header lines: each is data that was flattened. Give
+   the data a type and write the text in a private function. A caller never
+   concatenates, escapes or parses to use a wrapper, and an injection cannot be
+   written.
+2. **No name twice.** What a type already names (a column, an option, a field, a
+   parameter) is taken from the type, by derivation or with `Each`. A text that has to
+   agree with a field somewhere else is a mistake waiting for a typo.
+3. **What cannot be is not a value.** Two fields that can contradict each other are one
+   variant too few. Nothing is documented as "must" or "only when"; no function
+   crashes on an argument that its type lets through; no operation answers with a
+   variant that does not belong to the question.
+4. **A meaning has a type.** Not `Int` for a port, a mode or a status, `String` for an
+   address, a unit or a mode of use, `Bool` for one of two ways, `Bytes` for a
+   certificate. Types that exist are used: `Lib.Ip`, `Duration`, `Secret`, `Textual`.
+5. **One way, with few words.** Small parts that combine, instead of an option or a
+   function for each case. What two functions share is a function. What a caller writes
+   the same way every time belongs in the wrapper.
+6. **No way around it.** There is no `raw`, `unsafe` or `other(String)` that takes what the
+   types do not say. When something is missing, the wrapper grows; ask when it would
+   take much.
+7. **Errors say what to do.** A variant for each thing a caller can act on, with what it
+   is about in typed fields, and one for the rest with the message.
+
+Show the person you work for the interface, as calls in an application, before
+you write the inside.
+
+**The mistakes are tests.** For each kind of mistake that the interface rules out
+(a wrong type, a misspelled name, a missing part), add a program that must not
+compile, `tests/err_lib_<name>/`, and look at the message: it has to name what the
+caller wrote, not the machinery of the library.
+
+Signs that the Go library shows through: a `String` parameter whose format the
+comment explains; a comment that lists valid values; an options record in which most
+fields are left out; names like `Handle`, `Client`, `Config`, `Exec`; two calls that must
+come in an order; `unreachable` behind an argument; the same text in two places.
 
 ## Shape of a wrapper
 
 - One module, named for what it does, not for the Go package.
 - No Go type in any visible signature. Hold Go values in `opaque type`s.
-- Its own error type, with variants a caller can act on. Turn `Go.Error` into
-  it at the boundary with `mapError`, and keep the Go message.
-- Expose what the application needs, not what the Go package offers. Fewer
-  functions, typed more tightly.
+- Its own error type. Turn `Go.Error` into it at the boundary with `mapError`, and keep
+  the Go message.
 - Private helpers start with `_`.
 - An opaque type derives nothing. Give callers what they need: `instance Eq<Key>`
   without a body is the derived one, `instance Show<Ip> { show(ip) { format(ip) } }`
@@ -69,61 +112,152 @@ They are also the best wrappers to learn from: `lib/Lib/` of the Kelp repository
   matters; writing it is `format`.
 - Reading or changing the outside world (network, disk, a database) is an
   **effect**, with a handler `run` that does it for real, so that applications
-  test their logic with a fake. Pure work on values is plain functions.
+  test their logic with a fake. An operation for each question, with the answer to
+  that question. Pure work on values is plain functions.
 - Every function and type has a `///` comment: `kelp doc` is the manual.
 
-## A library of values
+## A language becomes data
 
-```kelp regex/Regex.kelp
-/// Regular expressions, over Go's `regexp` (RE2 syntax).
+Go's `regexp` takes a text in a language of its own, which can be malformed, and in
+which `.` in a name matches anything. Written as data, a pattern cannot be malformed,
+so there is no error to handle, and a text in it is only that text.
 
+```kelp pattern/Pattern.kelp
+/// Finding text by its form, over Go's `regexp`.
+
+import Std.Array
 import Std.Go
+import Std.String
 import go "regexp" as Regexp
 
-/// A compiled expression.
-opaque type Pattern(Go.Ptr<Regexp.Regexp> handle)
+/// The form of a piece of text.
+type Pattern =
+  /// Exactly this text.
+  | Text(String)
+  | Digit
+  | Letter
+  /// One after another.
+  | Sequence(Array<Pattern>)
+  /// The first of these that fits.
+  | Either(Array<Pattern>)
+  /// As often as it fits, at least once.
+  | Many(Pattern)
 
-/// The expression is malformed.
-type PatternError(String message)
-
-/// Compiles an expression once, to be used many times.
-Pattern compile[Go, Fail<PatternError>](String expression) {
-  handle = mapError(
-    (error) -> PatternError(message = Go.errorMessage(error)),
-    () -> Regexp.Compile(expression)
-  )
-  Pattern(handle)
-}
-
-/// Whether the expression matches somewhere in the text.
-Bool matches[Go](Pattern pattern, String text) {
-  Pattern(handle) = pattern
-  handle.MatchString(text)
-}
-
-/// Every match, from left to right.
+/// Every piece of the text that has the form, from left to right.
 Array<String> findAll[Go](Pattern pattern, String text) {
-  Pattern(handle) = pattern
   // A Go slice is mutable: copy it into an Array before it leaves.
-  Go.sliceToArray(handle.FindAllString(text, -1))
-}
-```
-
-```kelp regex/Main.kelp
-import Regex
-
-finds[Test, Go]() {
-  found = try(() -> Regex.findAll(Regex.compile("[0-9]+"), "a1 b22"))
-  Test.assertEqual(Ok(["1", "22"]), found)
+  Go.sliceToArray(Regexp.MustCompile(_written(pattern)).FindAllString(text, -1))
 }
 
-rejects[Test, Go]() {
-  match Regex.compile("(") {
-    Fail.raise(_) -> abort (),
-    else -> Test.assert(False)
+String _written(Pattern pattern) {
+  match pattern {
+    Text(text) -> Regexp.QuoteMeta(text),
+    Digit -> "[0-9]",
+    Letter -> "\\p{L}",
+    Sequence(parts) -> String.join(Functor.map(parts, _written), ""),
+    Either(parts) -> "(?:${String.join(Functor.map(parts, _written), "|")})",
+    Many(part) -> "(?:${_written(part)})+"
   }
 }
 ```
+
+```kelp pattern/Main.kelp
+import Pattern (Pattern)
+
+findsVersions[Test, Go]() {
+  number = Many(Digit)
+  version = Sequence([number, Text("."), number])
+  Test.assertEqual(["1.12", "2.0"], Pattern.findAll(version, "from 1.12 to 2.0, not 3x4"))
+}
+```
+
+## Names come from types
+
+`Each<Column, Device>` is the record `Device` with every field in a `Column`:
+`(Column<String> name, Column<Int> since)`. With an instance that derives the names, a
+caller writes `device.since`, and the compiler knows that it exists and that it is a
+number.
+
+```kelp names/Table.kelp
+/// The columns of a type, by its fields.
+
+import Std.Json
+
+/// A column that holds an `a`.
+opaque type Column<a>(String name)
+
+/// A table with a row for each `row`.
+opaque type Table<row, columns>(String name, columns columns)
+
+/// `Table<Device, Each<Column, Device>> devices = Table.of("devices")`
+Table<row, columns> of[Columns<columns>](String name) {
+  Table(name, columns = Columns.columns())
+}
+
+/// Which rows are meant.
+opaque type Condition(String text)
+
+/// The column holds this value.
+Condition is[Show<a>](Column<a> column, a value) {
+  Condition(text = "${column.name} = ${value}")
+}
+
+/// What finds these rows, for a person to read.
+String explain(Table<row, columns> table, Condition fn(columns) condition) {
+  "${table.name} where ${condition(table.columns).text}"
+}
+
+/// Records of columns, by derivation.
+class Columns<a> {
+  a columns()
+}
+
+instance Columns<Record<label, fields>>[_Fields<fields>] {
+  columns() { Record(fields = _Fields.all()) }
+}
+
+class _Fields<a> {
+  a all()
+}
+
+instance _Fields<NoFields> {
+  all() { NoFields }
+}
+
+instance _Fields<Field<label, column, rest>>[Known<label>, _Named<column>, _Fields<rest>] {
+  all() {
+    Label<label> label = Known.label()
+    Field(
+      value = _Named.named(getOr(label.external, Json.snakeCase(label.name))),
+      rest = _Fields.all()
+    )
+  }
+}
+
+class _Named<a> {
+  a named(String name)
+}
+
+instance _Named<Column<a>> {
+  named(name) { Column(name) }
+}
+```
+
+```kelp names/Main.kelp
+import Table (Column, Table)
+
+type Device(String name, Int since, Bool isLost)
+
+Table<Device, Each<Column, Device>> devices = Table.of("devices")
+
+namesTheColumnByItsField[Test]() {
+  lost = Table.explain(devices, (device) -> Table.is(device.isLost, True))
+  Test.assertEqual("devices where is_lost = True", lost)
+}
+```
+
+`device.isLots` is then the error "has no field isLots, did you mean isLost?", and
+`Table.is(device.since, "monday")` "expected Int, found String".
 
 ## A service
 
@@ -134,8 +268,10 @@ the module turns that into a failure for callers, with `orRaise`.
 /// Fetching pages over HTTP, with Go's `net/http`.
 
 import Std.Go
+import Std.String
 import go "io" as Io
 import go "net/http" as Http
+import go "net/url" as Url
 
 /// What a server answered.
 type Page(Int status, String body)
@@ -143,21 +279,28 @@ type Page(Int status, String body)
 /// The request did not get an answer.
 type WebError(String message)
 
+/// A page on a host: `Address(host = "example.org", path = ["news", "today"])`.
+type Address(String host, Array<String> path)
+
 /// The network. `run` handles it for real.
 effect Web {
-  Result<WebError, Page> fetch(String url)
+  Result<WebError, Page> fetch(Address address)
 }
 
 /// The page at the address, whatever its status.
-Page get[Web, Fail<WebError>](String url) {
-  orRaise(Web.fetch(url))
+Page get[Web, Fail<WebError>](Address address) {
+  orRaise(Web.fetch(address))
 }
 
 /// Handles `Web` with real requests.
 a run[Go, r](a fn[Web, r]() action) {
   match action() {
-    Web.fetch(url) -> try(() -> _request(url))
+    Web.fetch(address) -> try(() -> _request(_url(address)))
   }
+}
+
+String _url(Address address) {
+  String.join(["https://${address.host}"] ++ Functor.map(address.path, Url.PathEscape), "/")
 }
 
 Page _request[Go, Fail<WebError>](String url) {
@@ -189,19 +332,19 @@ _close[Go](Io.ReadCloser body) {
 The application's logic requires `Web`, and its test supplies the pages:
 
 ```kelp web/Main.kelp
-import Web (Web, Page, WebError)
+import Web (Address, Web, Page, WebError)
 
-Bool isUp[Web, Fail<WebError>](String url) {
-  page = Web.get(url)
+Bool isUp[Web, Fail<WebError>](String host) {
+  page = Web.get(Address(host, path = []))
   page.status == 200
 }
 
 main[Go]() {
-  _ = try(() -> Web.run(() -> isUp("https://example.org")))
+  _ = try(() -> Web.run(() -> isUp("example.org")))
 }
 
 upWhenAnswering200[Test]() {
-  result = match try(() -> isUp("x")) {
+  result = match try(() -> isUp("example.org")) {
     Web.fetch(_) -> Ok(Page(status = 200, body = "")),
     else up -> up
   }
@@ -275,5 +418,6 @@ told when its `go.mod` lacks one (E0012), and `nix run .#deps` adds it, as it do
 for a Go package that your own wrapper imports. A visible Go
 type in a `Lib` module is an error (E0013).
 
-Before sending it: `kelp fmt`, tests as an end-to-end case under
+Before sending it: read "The interface comes first" once more against `kelp doc
+Lib.<Name>`, `kelp fmt`, tests as an end-to-end case under
 `tests/lib_<name>/`, `nix flake check`. See the `kelp-contributing` skill.

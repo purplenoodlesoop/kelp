@@ -470,7 +470,9 @@ pricing[Test]() {
 
 Maps and sets are `Std.Map`, `Std.Set`, `Std.SortedMap` and `Std.SortedSet`
 (`references/library.md`). Writing a class that is derived too:
-`references/derivation.md`.
+`references/derivation.md`. `Each<Column, Device>` is the record `Device` with every field
+in a `Column`, so that code can name a field of a type and the compiler checks it: the
+`kelp-wrappers` skill has an example.
 
 ## Modules
 
