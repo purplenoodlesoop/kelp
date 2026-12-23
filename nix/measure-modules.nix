@@ -22,7 +22,10 @@ let
     self.packages.${system}.kelp = timed;
     inherit (flake.inputs) nixpkgs;
   };
+  outputs = project { inherit src main; };
 in
-(project {
-  inherit src main;
-})
+{
+  program = outputs.packages.${system}.default;
+  # What "nix run .#deps" runs in the project, as nix run --expr takes it.
+  deps = pkgs.writeShellScriptBin "deps" "exec ${outputs.apps.${system}.deps.program}";
+}

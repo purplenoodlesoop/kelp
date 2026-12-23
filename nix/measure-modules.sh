@@ -35,8 +35,7 @@ seconds() {
 main='"Main"'
 if [ "${SHAPE:-}" = island ]; then main='{ island-coordinator = "Coordinator"; island-agent = "HomeAgent"; }'; fi
 project() { echo "(import $repo/nix/measure-modules.nix { repo = \"$repo\"; revision = \"${REVISION:-}\"; src = $1; main = $2; })"; }
-default=".packages.\${builtins.currentSystem}.default"
-expr=$(project "$work/src" "$main")$default
+expr=$(project "$work/src" "$main").program
 evaluate() { nix eval --impure --raw --expr "($expr).drvPath"; }
 build() { nix build -L --impure --no-link --max-jobs "$jobs" --expr "$expr"; }
 built() { grep -c "^building '" "$work/log" || true; }
@@ -45,7 +44,7 @@ built() { grep -c "^building '" "$work/log" || true; }
 mkdir -p "$work/small"
 printf 'module example.org/synthetic\n\ngo 1.23\n' >"$work/small/go.mod"
 printf 'import go "fmt" as Fmt\n\nmain[Go]() {\n  _ = try(() -> Fmt.Println(1))\n  ()\n}\n' >"$work/small/Main.kelp"
-shared=$(seconds nix build --impure --no-link --max-jobs "$jobs" --expr "$(project "$work/small" '"Main"')$default")
+shared=$(seconds nix build --impure --no-link --max-jobs "$jobs" --expr "$(project "$work/small" '"Main"').program")
 
 row() {
   if [ -e "$work/failed" ]; then exit 1; fi
@@ -57,7 +56,7 @@ if [ "${SHAPE:-}" = island ]; then
   git -C "$work/src" checkout --quiet 59b404e
   cd "$work/src"
   # Which Go modules there are depends on the wrapper libraries that are measured.
-  nix run --impure --expr "$(project "$work/src" "$main").apps.\${builtins.currentSystem}.deps" >&2
+  nix run --impure --expr "$(project "$work/src" "$main").deps" >&2
   # renamed <name>: a declaration of all modules gets another name, with its uses.
   renamed() { grep -rlw --include='*.kelp' "$1" . | xargs sed -i "s/\b$1\b/$1Again/g"; }
   echo "| kelp-island | Time | Processor time | Derivations built |"
