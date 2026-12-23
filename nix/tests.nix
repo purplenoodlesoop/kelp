@@ -152,8 +152,10 @@ let
     "kelp"
   ] ../tests/corpus;
   corpusScript = pattern: ''
-    cp -R ${corpusCache}/. "$GOCACHE"
-    chmod -R u+w "$GOCACHE"
+    ${(import ./gocache.nix { inherit pkgs; }).use [
+      goCache.cache
+      corpusCache
+    ]}
     ln -s ${corpusModules} tests/corpus/modules/vendor
     export KELP_CORPUS_DIR=$NIX_BUILD_TOP/programs
     go test ./tests/corpus -v -timeout 40m -run ${lib.escapeShellArg pattern}
@@ -170,6 +172,7 @@ lib.mapAttrs goTest (
       "internal/syntax"
       "internal/types"
     ];
+    test-gocache.packages = [ "nix/gocache" ];
     # What colours a file, and the fixtures of the highlighters without the
     # compiler: every Kelp file of the repository is read.
     test-highlight = {

@@ -29,7 +29,7 @@ import (
 // platform it builds for is the user's to choose, as with Go.
 var goEnvPass = []string{
 	"PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "XDG_CACHE_HOME",
-	"GOROOT", "GOPATH", "GOCACHE", "GOMODCACHE",
+	"GOROOT", "GOPATH", "GOCACHE", "GOCACHEPROG", "GOMODCACHE",
 	"GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64",
 }
 

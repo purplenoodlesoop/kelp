@@ -154,7 +154,11 @@ func compileModule(ctx context.Context, args []string, opt *Options) int {
 }
 
 func (st *moduleStep) run(ctx context.Context, opt *Options) int {
-	tmp, err := os.MkdirTemp("", "kelp-module-")
+	base := scratchBase()
+	if st.step == "go-packages" {
+		base = "" // it compiles every Go package of the program
+	}
+	tmp, err := os.MkdirTemp(base, "kelp-module-")
 	if err == nil {
 		tmp, err = filepath.EvalSymlinks(tmp)
 	}

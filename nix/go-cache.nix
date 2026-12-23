@@ -3,6 +3,7 @@
 { pkgs, goModules }:
 let
   inherit (pkgs.lib) fileset;
+  goCacheIn = (import ./gocache.nix { inherit pkgs; }).use;
 
   # Go's standard library and the modules the compiler uses, compiled once for
   # every step that runs the go command. It changes with Go and with go.mod.
@@ -37,13 +38,7 @@ let
     in
     {
       inherit cache;
-      # Go wants to write to its cache, and removes what looks old from it.
-      use = ''
-        mkdir -p "$GOCACHE"
-        cp -R ${cache}/. "$GOCACHE"
-        chmod -R u+w "$GOCACHE"
-        date +%s >"$GOCACHE/trim.txt"
-      '';
+      use = goCacheIn [ cache ];
     };
 
   # The modules of the corpus, fetched once by hash.

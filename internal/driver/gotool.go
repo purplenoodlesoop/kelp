@@ -45,12 +45,12 @@ func (b *moduleBuild) stepEnv(cgo bool) []string {
 	}
 	env = slices.DeleteFunc(env, func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
-		return k == "HOME" || k == "GOCACHE" || k == "GOPROXY"
+		return k == "HOME" || k == "TMPDIR" || k == "GOCACHE" || k == "GOPROXY"
 	})
 	if e := os.Getenv(experimentVar); e != "" {
 		env = append(env, "GOEXPERIMENT="+e)
 	}
-	return append(env, "HOME="+b.tmp, "GOPROXY=off")
+	return append(env, "HOME="+b.tmp, "TMPDIR="+b.tmp, "GOPROXY=off")
 }
 
 // moduleGoEnv is the importer's environment. The importer's cache is keyed on
@@ -494,6 +494,10 @@ func (b *moduleBuild) runTestsStep() error {
 	s.opt.Timeout, s.opt.Seed = b.timeout, b.seed
 	// Tests with effects may use the project's files, and write next to them.
 	s.dir = filepath.Join(b.tmp, "project")
+	s.scratch = filepath.Join(b.tmp, "tmp")
+	if err := os.Mkdir(s.scratch, 0o700); err != nil {
+		return err
+	}
 	if b.project == "" {
 		err = os.Mkdir(s.dir, 0o755)
 	} else {

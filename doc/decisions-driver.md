@@ -71,7 +71,7 @@ design only.
 
 ## The go command
 
-- The go command runs with an allow-list of the process environment (PATH, HOME, the temporary directory, GOROOT, GOPATH, GOCACHE, GOMODCACHE) plus fixed values: `GOPROXY=off` (`kelp` never downloads modules; a missing one is an error that names what to run), `GOTOOLCHAIN=local`, `GOENV=off` (no `go env -w` settings), `GOFLAGS=` (empty), `GOWORK=off`, `GO111MODULE=on` and `CGO_ENABLED=0`. GOOS, GOARCH, GOARM, GOARM64 and GOAMD64 are passed on, so `GOOS=linux kelp check` checks a program for Linux anywhere; they are part of every key that covers Go packages.
+- The go command runs with an allow-list of the process environment (PATH, HOME, the temporary directory, GOROOT, GOPATH, GOCACHE, GOCACHEPROG, GOMODCACHE) plus fixed values: `GOPROXY=off` (`kelp` never downloads modules; a missing one is an error that names what to run), `GOTOOLCHAIN=local`, `GOENV=off` (no `go env -w` settings), `GOFLAGS=` (empty), `GOWORK=off`, `GO111MODULE=on` and `CGO_ENABLED=0`. GOOS, GOARCH, GOARM, GOARM64 and GOAMD64 are passed on, so `GOOS=linux kelp check` checks a program for Linux anywhere; they are part of every key that covers Go packages.
 - cgo is on when `go list -deps` finds a package outside the standard library with files that use C. CGO_ENABLED=0 in the environment keeps C out all the same, and so does another platform without CGO_ENABLED=1 or CC, as with the go command; CGO_ENABLED=1 alone turns nothing on in a program that needs no C. The question is asked only when a program imports such a package, and the answer is kept in the cache index. The variables that set a C compiler up (`CC`, `CGO_*`, `PKG_CONFIG*`, `NIX_*`, the macOS SDK) reach the go command only then.
 - `kelp.facts` is checked on every run until it is right, and again when it or the Go side changes.
 - `go build -buildvcs=false`: the generated packages are inside the user's repository, and stamping VCS information would run git on every build.
@@ -183,6 +183,13 @@ design only.
 - An `init` function goes where the variable it fills goes: a body can make the compiler derive an instance, whose dictionary then belongs to the implementation.
 - The Go packages are those of the whole project, not of each program, so that its programs and tests share the modules that import Go packages. One consequence: if any module of the project uses cgo, all its programs that import Go packages are linked with C.
 - `checks.per-module` builds every end-to-end case that runs a program or tests, `examples/http` and `tests/nix_modules` this way, and compares them with the output expected of `kelp run` and `kelp test`.
+
+## What steps write to the disk
+
+Nix runs many steps at once, and what they write meets on one disk. On a cheap one that is busy, a step that writes waits for minutes, however little it computes. So a step writes what it makes and no more.
+
+- **Finished Go caches are read where they are.** Go wants to write to its cache, so a step that began with a finished one used to copy it: 225 MB for every release build, 508 MB and 5,301 files for every test of the compiler. Go can ask a program for its cache instead (`GOCACHEPROG`), and `nix/gocache` is one that looks in several directories and writes to the first alone. A tree of links would do too, but costs a write for each of the thousands of files.
+- **What a step makes on the way lies in memory** (`internal/driver/scratch.go`): the generated Go code, the archive of a program's main package, the linker's files, and the copy of the project and the temporary folder that tests work in. A test that uses files or a database then waits for no disk: SQLite and git ask it to write for good at every step, and beside other writers one such test took 190 s in place of 13. On Linux that is `/dev/shm`, when it is there, large enough and allows programs to start; Nix gives every build one. `kelp test` does the same.
 
 ## The binary cache
 

@@ -50,7 +50,10 @@ func (s *session) test() ([]TestResult, error) {
 		var bin string
 		if bin, err = s.goBuild(testDir, "test", s.keptBinary("test")); err == nil && s.ok() {
 			s.leave()
+			var gone func()
+			s.scratch, gone = testScratch(scratchBase())
 			err = s.runTests(bin, todo, done)
+			gone()
 		}
 	}
 	var results []TestResult
@@ -106,6 +109,9 @@ func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]Test
 		cmd := s.stoppable(bin)
 		cmd.Dir = s.dir
 		cmd.Env = append(os.Environ(), planEnv+"="+planFile)
+		if s.scratch != "" {
+			cmd.Env = append(cmd.Env, "TMPDIR="+s.scratch)
+		}
 		var out, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &stderr
 		err = runWithParent(cmd)

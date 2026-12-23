@@ -67,6 +67,7 @@ let
   # Made with Go alone, so that it outlives a change of the compiler.
   goStd = import ./go-std.nix { inherit pkgs erasing; };
   goStdCache = import ./go-std-cache.nix { inherit pkgs erasing; };
+  goCaches = import ./gocache.nix { inherit pkgs; };
   runtime = step "kelp-runtime" [
     "runtime"
     "--std"
@@ -589,8 +590,7 @@ let
     };
 
   # A release build is one derivation: it compiles the program as a whole, and
-  # Go's standard library comes compiled. The go command writes to its cache,
-  # and removes what looks old from it.
+  # Go's standard library comes compiled, and is read where it is.
   release =
     name: main:
     pkgs.stdenv.mkDerivation {
@@ -610,10 +610,8 @@ let
       ];
       buildPhase = ''
         runHook preBuild
-        export HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache GOPROXY=off
-        cp -R ${goStdCache} "$GOCACHE"
-        chmod -R u+w "$GOCACHE"
-        date +%s >"$GOCACHE/trim.txt"
+        export HOME=$TMPDIR GOPROXY=off
+        ${goCaches.use [ goStdCache ]}
         ${lib.optionalString (hash != null) "ln -s ${goModules} vendor"}
         kelp build --release -o "$out/bin/${name}" ${fileOf main}
         runHook postBuild
@@ -659,6 +657,7 @@ else
     shared = [
       goStd
       goStdCache
+      goCaches.program
       runtime
     ]
     ++ lib.concatMap (m: [
