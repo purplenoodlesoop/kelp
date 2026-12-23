@@ -22,7 +22,7 @@ go build -o "$D/go" "$D/plain/main.go" "$D/plain/prof.go"
 cp -r examples/uptime "$D/src"
 for build in development release; do
   flag=; [ $build = release ] && flag=--release
-  "$D/kelp" -C "$D/src" build $flag -o "$D/unused" Main.kelp
+  "$D/kelp" -C "$D/src" emit $flag Main.kelp
   main=$(dirname "$(cd "$D/src" && find _kelp -path "*_main/main.go" -newer "$D/load" | xargs ls -t | head -1)")
   cp "$D/prof.go" "$D/src/$main/"
   (cd "$D/src" && go build -o "$D/$build" "./$main/main.go" "./$main/prof.go")

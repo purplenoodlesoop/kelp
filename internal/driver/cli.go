@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"kelp/internal/diag"
@@ -66,7 +67,7 @@ Flags of every command:
                 "highlight"), nothing else
   --out dir     output directory, inside the project (default <project>/_kelp)
   --timings     print the wall time of every phase to stderr
-  --no-cache    ignore the caches under <out>/cache
+  --no-cache    ignore what earlier runs found out
   --release     for build, run, test, bench and emit: a release build, which behaves
                 the same, runs faster and takes longer to make; its output
                 directory is <out>/release
@@ -93,7 +94,7 @@ func MainLib(lib fs.FS, args []string, stdout, stderr io.Writer) int {
 }
 
 func run(args []string, opt *Options) int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return mainWith(ctx, args, opt)
 }

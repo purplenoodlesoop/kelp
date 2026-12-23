@@ -27,6 +27,8 @@ type testPlan struct {
 	Seed *int64 `json:"seed,omitempty"`
 	// Run lists the tests to run, as module and name.
 	Run [][2]string `json:"run"`
+	// Parent is for endWithParent.
+	Parent int `json:"parent,omitempty"`
 }
 
 // restartStatus is the exit status of a test binary that stopped after a
@@ -61,6 +63,7 @@ func runPlan(file string, groups [][]Test) int {
 		fmt.Fprintln(os.Stderr, "error: reading the test plan:", err)
 		return 2
 	}
+	endWithParent(plan.Parent)
 	if plan.Seed != nil {
 		seed = *plan.Seed
 	}

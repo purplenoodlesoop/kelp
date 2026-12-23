@@ -18,8 +18,8 @@
 //  5. check: check.Check on every module that missed the cache, in
 //     parallel, each with its transitive dependencies' interfaces;
 //  6. emit and write: emit.Module per checked module, emit.Runtime,
-//     emit.Main or emit.TestMain; files under <out>/gen are rewritten only
-//     when their content changed;
+//     emit.Main or emit.TestMain; each file is kept under the hash of its
+//     content, so runs beside this one do not disturb it;
 //  7. go build in the project root, then run the program or the tests.
 //
 // Diagnostics of every phase are sorted with diag.Sort and printed once.
@@ -33,6 +33,7 @@ import (
 	"context"
 	"io"
 	"io/fs"
+	"path/filepath"
 	"time"
 
 	"kelp/internal/diag"
@@ -52,8 +53,7 @@ type Options struct {
 	Dir string
 	// Out is the output directory; empty means <project>/_kelp. It must be
 	// inside the project, because the generated packages are part of the
-	// project's Go module. Generated Go goes to <Out>/gen, the build cache
-	// to <Out>/cache and binaries to <Out>/bin.
+	// project's Go module. shared.go tells what lies in it.
 	Out string
 	// JSON selects the --json output format.
 	JSON bool
@@ -113,7 +113,9 @@ func Emit(ctx context.Context, opt *Options, mainFile string) ([]diag.Diagnostic
 	if err != nil {
 		return nil, err
 	}
-	err = s.compile([]string{mainFile})
+	if err = s.compile([]string{mainFile}); err == nil && s.ok() && s.runtimeOK {
+		err = s.writeGen()
+	}
 	return s.finish(), err
 }
 
@@ -131,13 +133,13 @@ func Build(ctx context.Context, opt *Options, mainFile, output string) ([]diag.D
 		if output == "" {
 			output = defaultBinaryName(s.mainModule)
 		}
-		err = s.goBuild(entryDir, absIn(s.dir, output))
+		_, err = s.goBuild(entryDir, filepath.Base(output), absIn(s.dir, output))
 	}
 	return s.finish(), err
 }
 
-// Run builds the program to <Out>/bin/<name> (so an unchanged program is
-// not relinked) and runs it with args, connecting the standard streams.
+// Run builds the program and runs it with args, connecting the standard streams.
+// The binary is kept, so that an unchanged program is not linked again.
 // It returns the program's exit status; -1 when it did not run.
 func Run(ctx context.Context, opt *Options, mainFile string, args []string) (int, []diag.Diagnostic, error) {
 	s, err := newSession(ctx, opt, modeBuild)
@@ -146,8 +148,9 @@ func Run(ctx context.Context, opt *Options, mainFile string, args []string) (int
 	}
 	status := -1
 	if err = s.compile([]string{mainFile}); err == nil && s.ok() {
-		bin := s.binPath(defaultBinaryName(s.mainModule))
-		if err = s.goBuild(entryDir, bin); err == nil && s.ok() {
+		name, bin := defaultBinaryName(s.mainModule), ""
+		if bin, err = s.goBuild(entryDir, name, s.keptBinary(name)); err == nil && s.ok() {
+			s.leave() // the program may run for days
 			status, err = s.runProgram(bin, args)
 		}
 	}

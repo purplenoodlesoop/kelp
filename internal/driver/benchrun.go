@@ -23,6 +23,7 @@ type benchPlan struct {
 	Results string      `json:"results"`
 	Time    string      `json:"time,omitempty"`
 	Run     [][2]string `json:"run"`
+	Parent  int         `json:"parent"`
 }
 
 // bench builds the benchmark binary and runs the selected benchmarks. What
@@ -32,10 +33,11 @@ func (s *session) bench() ([]BenchResult, error) {
 	if len(todo) == 0 {
 		return nil, nil
 	}
-	bin := s.binPath("bench")
-	if err := s.goBuild(benchDir, bin); err != nil || !s.ok() {
+	bin, err := s.goBuild(benchDir, "bench", s.keptBinary("bench"))
+	if err != nil || !s.ok() {
 		return nil, err
 	}
+	s.leave()
 	s.tm.start("run benchmarks")
 	defer s.tm.stop()
 	dir, err := os.MkdirTemp(filepath.Dir(bin), "bench-run-*")
@@ -43,7 +45,7 @@ func (s *session) bench() ([]BenchResult, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	plan := benchPlan{Results: filepath.Join(dir, "results"), Time: s.opt.BenchTime}
+	plan := benchPlan{Results: filepath.Join(dir, "results"), Time: s.opt.BenchTime, Parent: parentFD}
 	for _, t := range todo {
 		plan.Run = append(plan.Run, [2]string{t.module, t.Name})
 	}
@@ -55,12 +57,12 @@ func (s *session) bench() ([]BenchResult, error) {
 	if err := os.WriteFile(planFile, data, 0o644); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(s.ctx, bin)
+	cmd := s.stoppable(bin)
 	cmd.Dir = s.dir
 	cmd.Env = append(os.Environ(), benchPlanEnv+"="+planFile)
 	var stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = s.opt.Stderr, io.MultiWriter(s.opt.Stderr, &stderr)
-	runErr := cmd.Run()
+	runErr := runWithParent(cmd)
 	var ee *exec.ExitError
 	if runErr != nil && !errors.As(runErr, &ee) {
 		return nil, fmt.Errorf("running the benchmarks: %w", runErr)

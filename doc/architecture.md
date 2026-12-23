@@ -351,7 +351,9 @@ same `*core.Var` values. Exhaustiveness is decided in `check/exhaust.go`, and
   `rt.Show`, the runtime's generic printer for Kelp values; it does not use
   `Eq` or `Show` instances.
 - `kelp test` runs the test binary with `KELP_TEST_PLAN` naming a JSON file
-  `{"results", "timeout", "run": [[module, test]]}`. The binary runs the
+  `{"results", "timeout", "run": [[module, test]], "parent"}` (the last is the
+  file descriptor of a pipe that closes when `kelp` ends, and the binary ends
+  with it). The binary runs the
   listed tests, pure ones in parallel and the others one at a time, and
   appends to the results file one line when a test starts and one with
   exactly the fields of `driver.TestResult` when it ends: `{"module", "test",
@@ -449,9 +451,11 @@ prelude for arrays in `rt/array.go`.
 - Each example under `examples/` is its own project with its own `go.mod`.
   End-to-end tests under `tests/` are copied into a temporary project by the
   test harness.
-- The default output directory is `<project>/_kelp`; generated Go is under
-  `<out>/gen/`: `gen/<Module/Path>/` per module, `gen/rt/`, `gen/main/`
-  (program entry) and `gen/test/` (test runner).
+- The default output directory is `<project>/_kelp`; the packages of generated
+  Go are named as if under `<out>/gen/`: `gen/<Module/Path>/` per module,
+  `gen/rt/`, `gen/main/` (program entry) and `gen/test/` (test runner). Only
+  `kelp emit` writes them there; a build gives them to the go command from
+  files that many runs share (`decisions-driver.md`, "Many runs at once").
 - `import js "path" as Name` parses (`syntax.ImportJS`) and is reported by
   the checker as unsupported in v0 (`check.CodeJSImport`).
 

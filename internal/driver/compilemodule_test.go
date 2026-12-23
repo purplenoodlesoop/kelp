@@ -150,7 +150,7 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: %v %v", name, err, c.ds)
 				}
-				want, err := os.ReadFile(filepath.Join(s.genDir(), filepath.FromSlash(u.files[0].Path)))
+				want, err := os.ReadFile(s.genPath(u.files[0]))
 				if err != nil {
 					t.Fatal(err)
 				}

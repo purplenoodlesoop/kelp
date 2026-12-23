@@ -102,8 +102,9 @@ type benchPlan struct {
 	Results string `json:"results"`
 	// Time is how long or how often to run, as go test -benchtime takes it;
 	// empty is one second.
-	Time string      `json:"time,omitempty"`
-	Run  [][2]string `json:"run"`
+	Time   string      `json:"time,omitempty"`
+	Run    [][2]string `json:"run"`
+	Parent int         `json:"parent,omitempty"` // for endWithParent
 }
 
 // repeatFailure is the crash that ended Repeat.
@@ -159,6 +160,7 @@ func RunBenches(projectFromGen string, setTime func(string) error, measure func(
 			os.Exit(2)
 		}
 		out = f
+		endWithParent(plan.Parent)
 	}
 	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)

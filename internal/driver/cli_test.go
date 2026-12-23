@@ -137,28 +137,28 @@ func TestTestResultFormats(t *testing.T) {
 
 func TestGoBuildErrorsInGeneratedCode(t *testing.T) {
 	root := t.TempDir()
-	p := &project{root: root, out: filepath.Join(root, "_kelp"), outRel: "_kelp"}
-	gen := filepath.Join(p.out, "gen", "Main")
+	gen := filepath.Join(root, "_kelp", "c1", "Main")
 	os.MkdirAll(gen, 0o755)
-	os.WriteFile(filepath.Join(gen, "module.go"), []byte("package LMain\n\n//line ../../../Main.kelp:7:3\nfunc V_f() {\n\tx := 1\n}\n"), 0o644)
+	os.WriteFile(filepath.Join(gen, "1.go"), []byte("package LMain\n\n//line ../../../Main.kelp:7:3\nfunc V_f() {\n\tx := 1\n}\n"), 0o644)
 	known := map[string]bool{"Main.kelp": true}
 
-	ds, bug := goBuildDiags("# example.org/p/_kelp/gen/Main\n../../../Main.kelp:8:2: declared and not used: x\n", filepath.Join(p.out, "gen"), "_kelp/gen/", known)
+	code := generatedCode{rel: "_kelp/gen/", dir: root, files: map[string]string{"Main/module.go": "_kelp/c1/Main/1.go"}}
+	ds, bug := goBuildDiags("# example.org/p/_kelp/gen/Main\n../../../Main.kelp:8:2: declared and not used: x\n", code, known)
 	if !bug || len(ds) != 1 || ds[0].Code != CodeGoBuild || ds[0].Span.File != "Main.kelp" || ds[0].Span.Start.Line != 8 {
 		t.Fatalf("got %v", ds)
 	}
-	if len(ds[0].Related) != 1 || ds[0].Related[0].Span.File != "_kelp/gen/Main/module.go" || ds[0].Related[0].Span.Start.Line != 5 {
+	if len(ds[0].Related) != 1 || ds[0].Related[0].Span.File != "_kelp/c1/Main/1.go" || ds[0].Related[0].Span.Start.Line != 5 {
 		t.Errorf("generated location: %+v", ds[0].Related)
 	}
-	ds, _ = goBuildDiags("_kelp/gen/Main/module.go:5:2: declared and not used: x\n", filepath.Join(p.out, "gen"), "_kelp/gen/", known)
+	ds, _ = goBuildDiags("_kelp/gen/Main/module.go:5:2: declared and not used: x\n", code, known)
 	if len(ds) != 1 || ds[0].Span.File != "Main.kelp" || ds[0].Span.Start.Line != 8 || ds[0].Related[0].Span.Start.Line != 5 {
 		t.Fatalf("through //line: %+v", ds)
 	}
-	ds, bug = goBuildDiags("_kelp/gen/_main/main.go:3:2: no required module provides package github.com/google/uuid\n", filepath.Join(p.out, "gen"), "_kelp/gen/", known)
+	ds, bug = goBuildDiags("_kelp/gen/_main/main.go:3:2: no required module provides package github.com/google/uuid\n", code, known)
 	if !bug || ds[0].Span.File != "_kelp/gen/_main/main.go" {
 		t.Fatalf("generated file without //line: %+v", ds)
 	}
-	ds, bug = goBuildDiags("go: errors parsing go.mod:\ngo.mod:3: unknown directive: frob\n", filepath.Join(p.out, "gen"), "_kelp/gen/", known)
+	ds, bug = goBuildDiags("go: errors parsing go.mod:\ngo.mod:3: unknown directive: frob\n", code, known)
 	if bug || len(ds) != 1 || ds[0].Code != CodeGoCommand {
 		t.Fatalf("environment error: %v", ds)
 	}

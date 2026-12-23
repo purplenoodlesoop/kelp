@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -111,7 +110,7 @@ func (s *session) goProgram() {
 // that the program imports, directly or not, has files that use C.
 func (s *session) needsCgo() (needs, ok bool) {
 	args := append([]string{"list", "-e", "-deps", "-f", "{{if and .CgoFiles (not .Standard)}}{{.ImportPath}}{{end}}", "--"}, s.goPaths...)
-	cmd := exec.CommandContext(s.ctx, "go", args...)
+	cmd := s.stoppable("go", args...)
 	cmd.Dir = s.proj.root
 	cmd.Env = append(withCgo(s.goEnv, nil), "GOPROXY=off")
 	out, err := cmd.Output()
