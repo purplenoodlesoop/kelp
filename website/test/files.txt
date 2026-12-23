@@ -385,7 +385,7 @@ dc4e0fcc7ab1ebc0 tests/std_collections/SortedMaps.kelp
 71803114956f467c tests/std_collections/SortedSets.kelp
 d3fc242f5ba6cb69 tests/std_date/Main.kelp
 55fd5c18fb843c06 tests/std_debug/Main.kelp
-547969eb41d31b2e tests/std_file/Main.kelp
+29bbebc8fe496cc5 tests/std_file/Main.kelp
 5f806eaba2815246 tests/std_file_crash/Main.kelp
 ddff75df569e5d4f tests/std_float/Main.kelp
 05df0db43e13ff6c tests/std_float32/Main.kelp
