@@ -1,0 +1,134 @@
+// Uploads that are cancelled leave nothing behind: no goroutine of Go's that waits for the rest, and
+// no body that looks whole to the server.
+
+import HttpTest
+import Lib.Http (ClientOptions, Http, HttpError, Listen, Method, Request, Security)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan (Chan)
+import Std.Go
+import Std.Task
+import Std.Time
+import go "net" as Net
+import go "runtime" as Runtime
+
+type Way = WhileSending | WhileStuck | AroundTheClient | Crashing
+
+Request sending(String address) {
+  Request(method = Post, url = "${address}/", headers = Empty.empty(), body = Empty.empty())
+}
+
+Bytes part = Bytes.fromArray(Array.repeat(7, 100_000))
+
+// Goes on until the server takes no more.
+flood[Async](Bool fn[Async](Bytes) send) {
+  if send(part) { flood(send) }
+}
+
+Option<()> briefly[Async, r](fn[r]() action) {
+  Task.timeout(Time.milliseconds(30), action)
+}
+
+upload[Go, Async](ClientOptions options, String address, Way way) {
+  open = (fn[Go, Async](Bool fn[Async](Bytes)) body) -> Http.runStreams(options, () -> {
+    ask = () -> Http.exchange(sending(address), body, (_) -> Task.forever())
+    match way {
+      AroundTheClient -> try(ask),
+      else -> try(() -> getOr(Task.timeout(Time.milliseconds(30), ask), ()))
+    }
+  })
+  waiting = (Bool fn[Async](Bytes) send) -> if send(part) { Task.forever() }
+  match way {
+    WhileSending -> { _ = open(waiting) },
+    WhileStuck -> { _ = open(flood) },
+    AroundTheClient -> { _ = briefly(() -> { _ = open(waiting) }) },
+    Crashing -> {
+      _ = Task.attempt(() -> open((send) -> if send(part) { unreachable("in the middle") }))
+    }
+  }
+}
+
+Int goroutines[Go, Async](Int most, Int tries) {
+  now = Runtime.NumGoroutine()
+  if now <= most || tries == 0 {
+    now
+  } else {
+    Task.sleep(Time.milliseconds(20))
+    goroutines(most, tries - 1)
+  }
+}
+
+noneStays[Test, Go, Async](ClientOptions options, String address, Way way) {
+  upload(options, address, way)
+  before = goroutines(0, 10)
+  _ = Task.all(Array.range(0, 40), 10, (_) -> upload(options, address, way))
+  Test.assert(goroutines(before + 5, 250) <= before + 5)
+}
+
+besideSilence[Test, Go, Async](fn[Test, Go, Async](String) action) {
+  listener = Go.sure("a port is free", () -> Net.Listen("tcp", "127.0.0.1:0"))
+  finally(
+    () -> { _ = try(() -> listener.Close()) },
+    () -> action("http://${listener.Addr().String()}")
+  )
+}
+
+whileSending[Test, Go, Async]() {
+  besideSilence((address) -> noneStays(Http.clientDefaults, address, WhileSending))
+}
+
+whileStuck[Test, Go, Async]() {
+  besideSilence((address) -> noneStays(Http.clientDefaults, address, WhileStuck))
+}
+
+aroundTheClient[Test, Go, Async]() {
+  besideSilence((address) -> noneStays(Http.clientDefaults, address, AroundTheClient))
+}
+
+crashing[Test, Go, Async]() {
+  besideSilence((address) -> noneStays(Http.clientDefaults, address, Crashing))
+}
+
+type Seen(Int begun, Int whole)
+
+// A server that reads everything takes none of the bodies for whole.
+Seen reading[Go, Async, Fail<HttpError>, r](
+  Listen listen,
+  fn[Go, Async, Fail<HttpError>, r](String) action
+) {
+  route = Http.streaming(Post, "/", (_, stream) -> {
+    State.update((seen) -> Seen(...seen, begun = seen.begun + 1))
+    rest(stream.next)
+    State.update((seen) -> Seen(...seen, whole = seen.whole + 1))
+  })
+  (_, seen) = runState(Seen(begun = 0, whole = 0), () ->
+    Http.serve(listen, Http.defaults, [route], (bound) -> action(Http.address(bound)))
+  )
+  seen
+}
+
+rest[Go, Async, Fail<HttpError>](Option<Bytes> fn[Go, Async, Fail<HttpError>]() next) {
+  match next() {
+    Some(_) -> rest(next),
+    None -> ()
+  }
+}
+
+noneLooksWhole[Test, Go, Async]() {
+  every = (ClientOptions options, String address) ->
+    Foldable.forEach([WhileSending, WhileStuck, AroundTheClient, Crashing], (way) ->
+      noneStays(options, address, way)
+    )
+  seen = HttpTest.inFolder((folder) -> {
+    (listen, certificate) = HttpTest.secure(folder)
+    pinned = ClientOptions(...Http.clientDefaults, security = Pinned(certificate))
+    [
+      reading(HttpTest.anyPort(), (address) -> every(Http.clientDefaults, address)),
+      reading(listen, (address) -> every(pinned, address))
+    ]
+  })
+  Test.assertEqual(
+    Ok([(True, 0), (True, 0)]),
+    Functor.map(seen, (each) -> Functor.map(each, (one) -> (one.begun > 100, one.whole)))
+  )
+}

@@ -348,6 +348,13 @@ func adjustLevels(t Type, level int) {
 	})
 }
 
+// Size is the number of names and other parts that a type is made of.
+func Size(t Type) int {
+	n := 0
+	walk(t, func(Type) { n++ })
+	return n
+}
+
 // walk calls f on every type node of t, resolving metas (so f sees
 // unsolved metas but never solved ones).
 func walk(t Type, f func(Type)) {

@@ -245,7 +245,7 @@ func (s *solver) derived(k types.Constraint, t types.Type, top types.Constraint,
 		d.TypeArgs = append(d.TypeArgs, a)
 	}
 	if di.busy {
-		s.c.deriving.open = append(s.c.deriving.open, openArgs{inst: d, to: di, sub: sub, by: s, top: top})
+		s.c.deriving.open = append(s.c.deriving.open, openArgs{inst: d, to: di, sub: sub, by: s, top: top, depth: depth})
 		return d
 	}
 	for i, ck := range types.SubstConstraints(di.info.Context, sub) {
@@ -285,6 +285,12 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 		if s.why == nil {
 			s.why = because
 		}
+		return
+	}
+	if because.why == endless {
+		own := types.Constraint{Class: k.Class, Type: t}
+		c.add(diag.Errorf(CodeNoInstance, s.span, "no instance %s<%s>", c.qualify(own.Class), c.show(own.Type)[0]).
+			WithNote("it would be derived from the parts of the type, but %s", endless))
 		return
 	}
 	// The derived instance that needs the part: this one, or the one whose
