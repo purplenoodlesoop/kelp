@@ -212,7 +212,7 @@ func (c *Ctx) findCrossed(effect, types string) any {
 	}
 	known := x.bound.Load()
 	for b := known; b != nil; b = b.next {
-		if b.effect == effect && b.types == types {
+		if same(b.effect, effect) && same(b.types, types) {
 			return b.h
 		}
 	}
@@ -221,7 +221,7 @@ func (c *Ctx) findCrossed(effect, types string) any {
 	for c = c.parent; c != nil && h == nil; c = c.parent {
 		switch {
 		case c.cross == nil:
-			if c.effect == effect && c.types == types {
+			if same(c.effect, effect) && same(c.types, types) {
 				h = c.h
 			}
 		case effect == AsyncEffect && c.cross.async != nil:

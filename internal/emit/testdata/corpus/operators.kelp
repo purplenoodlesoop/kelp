@@ -1,0 +1,47 @@
+// Natives that are printed as operators of Go: where Go would refuse constants,
+// and in what order they run.
+
+import Std.Bits (Bits)
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Int
+import go "encoding/binary" as Binary
+
+Int most = 9223372036854775807
+
+Int half(Int number, Int by) {
+  number / by
+}
+
+constantsWrapAroundAndDoNotStopTheBuild[Test]() {
+  least = most + 1
+  Test.assertEqual(least, -most - 1)
+  Test.assertEqual(-2, most * 2)
+  Test.assertEqual(least, least / -1)
+  Test.assertEqual(0, least % -1)
+  Test.assertEqual(3, half(7, 2))
+  Test.assertEqual(-3, half(-7, 2))
+  Test.assertEqual(-1, -7 % 2)
+  Test.assertEqual(0x0F, Bits.and(0xFF, 0x0F))
+  Test.assertEqual(-1, Bits.shiftRight(-8, 70))
+}
+
+// The first byte is read before the second operand changes it.
+whatIsReadFirstIsRead[Test, Go]() {
+  buffer = Go.fromBytes(Bytes.fromArray([1, 2]))
+  sum = first(buffer) * 10 + changed(buffer)
+  Test.assertEqual(17, sum)
+  Test.assertEqual((7, 7), (first(buffer), changed(buffer)))
+}
+
+Int first[Go](Go.Bytes buffer) {
+  match Go.bytesGet(buffer, 0) {
+    Some(byte) -> Int.fromUInt8(byte),
+    None -> 0
+  }
+}
+
+Int changed[Go](Go.Bytes buffer) {
+  Binary.BigEndian.PutUint16(buffer, 0x0707)
+  first(buffer)
+}
