@@ -59,6 +59,7 @@ type session struct {
 	goPaths  []string // the Go packages of the whole program
 	// goLearned: the cache index has something new about the Go side.
 	goLearned bool
+	goHeld    atomic.Bool // the same, of records whose answers were asked for again
 
 	// goImportCache is the importer's cache directory that a build system
 	// states; importCache has the one of the edit loop.
@@ -105,6 +106,8 @@ type unit struct {
 	// usedViews are the modules whose bodies went into files; views is what
 	// other modules take from this one (viewsOf).
 	usedViews []string
+	asked     *goimport.Asked // what the module asked about Go
+	askedOnce sync.Once
 	viewsOnce sync.Once
 	views     *core.Module
 	tests     []testInfo
@@ -250,8 +253,7 @@ func (s *session) compile(paths []string) error {
 		if !s.noCache && !s.opt.Release {
 			u.rec = s.cache.Modules[name]
 		}
-		u.definiteMiss = u.rec == nil || u.rec.SrcHash != u.srcHash ||
-			diag.HasErrors(m.importDiags) || len(m.goPaths) > 0 && s.goKey == ""
+		u.definiteMiss = u.rec == nil || u.rec.SrcHash != u.srcHash || diag.HasErrors(m.importDiags)
 		s.units[name] = u
 	}
 	s.tm.stop()
@@ -414,22 +416,22 @@ func (s *session) config(u *unit) (*check.Config, bool) {
 	if s.mainModule != "" && u.module.module == s.mainModule {
 		cfg.Entry, cfg.Library = s.library == nil, s.library != nil
 	}
-	// A module that imports no Go package itself still meets unnamed Go types
-	// through Std.Go, and types of packages through other modules.
-	usesGo := len(u.goPaths) > 0
 	for _, d := range s.g.closureOf(u.module.module) {
 		du := s.units[d]
-		usesGo = usesGo || d == "Std.Go" || len(du.goPaths) > 0
 		if !du.ifaceOK || du.ifc == nil {
 			return nil, false
 		}
 		cfg.Deps[d] = du.ifc
 	}
-	if usesGo {
-		if cfg.Go = s.goImporter(); cfg.Go == nil {
-			return nil, false
-		}
-	}
+	u.askedOnce.Do(func() {
+		u.asked = goimport.NewAsked(func() goimport.Importer {
+			if imp := s.goImporter(); imp != nil {
+				return imp
+			}
+			return &goimport.Fake{} // the failure is reported
+		})
+	})
+	cfg.Go = u.asked
 	return cfg, true
 }
 
@@ -480,8 +482,8 @@ func (s *session) interfaceOf(u *unit) {
 			src += "|library"
 		}
 	}
-	u.key = moduleKey(s.compiler, u.module, src, deps, s.goKey)
-	if !u.definiteMiss && u.rec != nil && u.rec.Key == u.key && (!s.emitting() || s.emitValid(u.rec)) {
+	u.key = moduleKey(s.compiler, u.module, src, deps)
+	if !u.definiteMiss && u.rec != nil && u.rec.Key == u.key && (!s.emitting() || s.emitValid(u.rec)) && s.goAnswers(u.rec) {
 		if ifc, err := iface.Decode(bytes.NewReader(u.rec.Iface)); err == nil {
 			u.hit, u.ifaceOK, u.ifc, u.fingerprint = true, true, ifc, u.rec.Fingerprint
 			return
@@ -520,6 +522,26 @@ func (s *session) interfaceOf(u *unit) {
 		return
 	}
 	u.ifaceOK, u.fingerprint = true, fp
+}
+
+// goAnswers reports whether what a record takes from Go still holds.
+func (s *session) goAnswers(r *cacheRecord) bool {
+	if r.Go.None() || r.GoKey != "" && r.GoKey == s.goKey {
+		return true
+	}
+	holds := false
+	if d := guard("go import", "", "", func() {
+		if imp := s.goImporter(); imp != nil {
+			holds = r.Go.Hold(imp)
+		}
+	}); d != nil {
+		s.bug(*d)
+	}
+	if holds {
+		r.GoKey = s.goKey
+		s.goHeld.Store(true)
+	}
+	return holds
 }
 
 // emitValid reports whether a record's generated files can be reused: they

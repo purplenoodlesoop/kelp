@@ -1308,6 +1308,10 @@ not depend on map iteration order; and everything it calls is pure.
 - Purity analysis also proves exported package variables read-only by
   checking the whole program, follows function values, and resolves
   interface calls where the concrete type is known.
+- A verdict holds for the set of Go packages it was made with, and so does
+  everything the compiler keeps of it: when a Go package, `go.mod`, the
+  platform or the toolchain changes, a module is checked again if one of the
+  answers it got about Go is another.
 - What the analysis cannot prove, a wrapper may declare with
   `Go.pure(reason, action)`; see "Facts".
 - The optimizer may reorder and deduplicate pure Go calls but never drops one
