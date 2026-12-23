@@ -631,10 +631,15 @@ func (f *tfn) call(b *block, c *core.Call) gexpr {
 	if len(t.first) > 0 {
 		t.first = []string{f.e.spanCode(c.Span)}
 	}
-	var args []string
+	var args []gexpr
 	reads := onlyReads(c.Fn)
-	f.e.reading(reads, func() { args = codes(f.calleeArgs(b, t, c.Args)) })
-	code := f.invoke(t, args)
+	f.e.reading(reads, func() { args = f.calleeArgs(b, t, c.Args) })
+	if core.RunTimeLiteral(c) == nil {
+		if x, ok := f.operator(b, t, args); ok {
+			return gexpr{code: f.e.conv(x.code, t.result(), f.view(c)), pure: x.pure}
+		}
+	}
+	code := f.invoke(t, codes(args))
 	if l := core.RunTimeLiteral(c); l != nil {
 		// The literal's type is known only at run time, so a range failure
 		// there reports the literal's location.

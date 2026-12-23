@@ -387,6 +387,28 @@ main[Go]() {
   ()
 }
 `, "error: Main.kelp:3: the value 3000000000 does not fit in Int32\n"},
+		{"what stands before a division crashes first", `
+Int stop(Int n) {
+  if n == 0 { unreachable("first") } else { n }
+}
+
+main[Go]() {
+  zero = Foldable.sum([1, -1])
+  unused = stop(zero) + 1 / zero
+  ()
+}
+`, "error: Main.kelp:3:15: first\n"},
+		{"a division nobody uses, in a function given away", `
+main[Go]() {
+  Array<UInt8> numbers = [1, 0]
+  Foldable.forEach(numbers, (n) -> {
+    unused = 100 +
+      7 %
+        n
+    ()
+  })
+}
+`, "error: Main.kelp:6: integer divide by zero\n"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

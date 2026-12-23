@@ -96,6 +96,10 @@ type checker struct {
 	// unreported is a body that has a type nobody could work out. That comes
 	// with an error, or the checker has a bug (Check).
 	unreported *body
+	// rounds is how often a loop that solves a body may look again, and gaveUp
+	// is set when one did so more often.
+	rounds int
+	gaveUp bool
 	// gaveNothing holds the "_ = e" that end a block where a value is expected.
 	gaveNothing map[*syntax.BindStmt]bool
 	at          diag.Span
@@ -278,6 +282,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		mod:         m,
 		name:        cfg.Module,
 		file:        m.File,
+		rounds:      maxRounds,
 		local:       newScope(),
 		quals:       map[string]*importInfo{},
 		goQuals:     map[string]*goImportInfo{},
