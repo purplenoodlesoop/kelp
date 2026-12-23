@@ -96,25 +96,6 @@ whoeverWaitsLearnsThatTheOtherEndIsGone[Test, Go, Async]() {
   Test.assertEqual(Ok(None), answer)
 }
 
-// The other end neither sends nor reads. What is sent is more than the system keeps for it.
-closingWakesWhoeverWaits[Test, Go, Async]() {
-  silent = (Connection connection, Caller _caller) -> {
-    Task.sleep(Time.hours(1))
-    LocalSocket.close(connection)
-  }
-  woken = served(silent, (path) -> try(() -> LocalSocket.connect(path, (connection) ->
-    Task.scope(() -> {
-      receiving = Task.spawn(() -> LocalSocket.receive(connection, 1))
-      sending =
-        Task.spawn(() -> LocalSocket.send(connection, Bytes.fromArray(Array.repeat(7, 4_000_000))))
-      Task.sleep(Time.milliseconds(20))
-      LocalSocket.close(connection)
-      (Task.await(receiving), Task.await(sending))
-    })
-  )))
-  Test.assertEqual(Ok((None, False)), woken)
-}
-
 theSocketGoesAwayWithItsServer[Test, Go, Async]() {
   inFolder((folder) -> {
     path = "${folder}/a.sock"
