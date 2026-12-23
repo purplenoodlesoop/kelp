@@ -18,7 +18,6 @@ let
     genericClosure
     hasAttr
     head
-    length
     listToAttrs
     map
     match
@@ -26,7 +25,6 @@ let
     readFile
     toFile
     ;
-  reduce = import ./reduce.nix { inherit lib; };
 
   # As in buildEnv of internal/driver/goprogram.go.
   experiment = lib.optionalAttrs erasing { KELP_GOEXPERIMENT = "runtimesecret"; };
@@ -59,7 +57,6 @@ let
       }
     );
 
-  fileOf = module: lib.replaceStrings [ "." ] [ "/" ] module + ".kelp";
   flags =
     flag:
     lib.concatMap (value: [
@@ -108,48 +105,13 @@ let
     in
     dir: listToAttrs (walk "" dir);
 
-  prelude = "Std.Prelude";
-
-  # What each module imports, with the prelude, which no module writes.
-  scan = scanAs null;
-  scanAs =
-    package: files:
-    lib.mapAttrs (
-      name: file:
-      let
-        text = readFile file;
-        found = reduce text;
-        sides =
-          imports:
-          let
-            of = kind: lib.unique (map (i: i.path) (filter (i: i.kind == kind) imports));
-          in
-          {
-            deps = lib.unique (lib.optional (name != prelude) prelude ++ of "kelp");
-            go = of "go";
-          };
-      in
-      found
-      // sides found.imports
-      // {
-        inherit text package;
-        # The same for what importers depend on. known has all modules.
-        interfaceIn =
-          known:
-          let
-            i = found.interface (variantsIn known);
-          in
-          { inherit (i) reduced; } // sides i.imports;
-      }
-    ) files;
-
-  # The variants of the types that a module declares or re-exports.
-  variantsIn =
-    known: module:
-    if hasAttr module known then
-      known.${module}.variants ++ lib.concatMap (variantsIn known) known.${module}.exports
-    else
-      [ ];
+  inherit (import ./steps.nix { inherit lib; })
+    fileOf
+    shipped
+    scan
+    checked
+    plan
+    ;
 
   # A module's archive is an output of its own, which refers to nothing else.
   # The link step has every archive as an input, and Nix goes through all that
@@ -171,7 +133,9 @@ let
   api =
     {
       module,
-      deps,
+      # What the plan says of it.
+      given,
+      apis,
       more ? [ ],
       env ? { },
     }:
@@ -185,7 +149,8 @@ let
         "--module"
         module
       ]
-      ++ flags "--dep" deps
+      ++ flags "--dep" (map (d: apis.${d}) given.deps)
+      ++ lib.optional given.foreign "--foreign"
       ++ more
     ) (archive // env);
 
@@ -193,76 +158,26 @@ let
   std =
     let
       files = lib.filterAttrs (name: _: lib.hasPrefix "Std." name) (modulesIn ../std);
-      modules = scan files;
+      modules = scan null files;
+      steps = plan {
+        known = modules;
+        whole = _: true;
+      };
     in
     {
       inherit modules;
       apis = lib.mapAttrs (
-        module: m:
+        module: given:
         api {
-          inherit module;
-          deps = map (d: std.apis.${d}) m.deps;
+          inherit module given;
+          inherit (std) apis;
         }
-      ) modules;
+      ) steps.interface;
     };
 
   # The wrapper libraries import Go packages of the program's go.mod, so
   # each program compiles those it uses.
-  wrappers = scan (lib.filterAttrs (name: _: lib.hasPrefix "Lib." name) (modulesIn ../lib));
-
-  shipped = name: lib.hasPrefix "Std." name || lib.hasPrefix "Lib." name;
-
-  # Fails for a module that is missing or imports itself, however indirectly.
-  checked =
-    sources: roots:
-    let
-      known = std.modules // sources;
-      closure = genericClosure {
-        startSet = map (key: { inherit key; }) roots;
-        operator =
-          { key }:
-          map (
-            dep:
-            if
-              hasAttr dep known && known.${key}.package != null && known.${dep}.package == null && !shipped dep
-            then
-              throw "kelp: ${fileOf key} of the package ${known.${key}.package} imports ${dep} of the project; a package sees its own modules and those of other packages"
-            else if hasAttr dep known then
-              { key = dep; }
-            else
-              throw "kelp: ${fileOf key} imports ${dep}, but there is no file ${fileOf dep} in ${
-                if lib.hasPrefix "Std." dep then
-                  "the standard library"
-                else if lib.hasPrefix "Lib." dep then
-                  "the wrapper libraries"
-                else
-                  "the project"
-              }"
-          ) known.${key}.deps;
-      };
-      names = map (n: n.key) closure;
-      # Takes away the modules whose imports are all taken away, until none is
-      # left or the rest is a cycle and what depends on it.
-      peel =
-        done: left:
-        let
-          ready = lib.partition (n: lib.all (d: hasAttr d done) known.${n}.deps) left;
-        in
-        if left == [ ] then
-          names
-        else if ready.right == [ ] then
-          throw "kelp: import cycle: ${concatStringsSep " -> " (cycle done [ (head left) ])}"
-        else
-          peel (done // lib.genAttrs ready.right (_: true)) ready.wrong;
-      cycle =
-        done: path:
-        let
-          next = lib.findFirst (d: !hasAttr d done) null known.${lib.last path}.deps;
-          from = lib.lists.findFirstIndex (m: m == next) null path;
-        in
-        if from == null then cycle done (path ++ [ next ]) else lib.drop from path ++ [ next ];
-    in
-    peel { } names;
+  wrappers = scan null (lib.filterAttrs (name: _: lib.hasPrefix "Lib." name) (modulesIn ../lib));
 
   modulePath =
     goMod:
@@ -288,7 +203,7 @@ let
     name = modulePath (src + "/go.mod");
     dir = cleaned "kelp-package" src;
     goMod = toFile "go.mod" (readFile (src + "/go.mod"));
-    modules = scanAs name (projectModules src);
+    modules = scan name (projectModules src);
   };
 in
 {
@@ -307,7 +222,7 @@ in
   goMod ? src + "/go.mod",
 }@project:
 let
-  modules = scan (projectModules src);
+  modules = scan null (projectModules src);
   used = map packageOf packages;
 
   # Module names are shared by a program and its packages.
@@ -326,6 +241,11 @@ let
     in
     wrappers // (lib.foldl' add { inherit modules; } used).modules;
   own = filter (module: !hasAttr module std.modules);
+  steps = plan {
+    known = std.modules // sources;
+    # The wrapper libraries are compiled as they are.
+    whole = shipped;
+  };
 
   modPath = modulePath goMod;
   goModFile = toFile "go.mod" (readFile goMod);
@@ -509,19 +429,9 @@ let
   programOf =
     roots:
     let
-      linked = checked sources roots;
+      linked = checked (std.modules // sources) roots;
       names = own linked;
       usesGo = lib.any (m: sources.${m}.go != [ ]) names;
-      known = std.modules // sources;
-      # What the interface of a module is made from: less than its imports, so
-      # that a change below it stops at the modules that show it to others. The
-      # wrapper libraries are compiled as they are.
-      interfaces = lib.genAttrs names (
-        m: if hasAttr m wrappers then sources.${m} else sources.${m}.interfaceIn known
-      );
-      # As seesGo of internal/driver/graph.go: the step may meet a Go value.
-      sees = side: side.go != [ ] || lib.any (d: interfaceSees.${d} or false) side.deps;
-      interfaceSees = lib.mapAttrs (_: sees) interfaces;
       goSide = [
         "--go-packages"
         "${goPackages}"
@@ -534,30 +444,32 @@ let
           module:
           let
             m = sources.${module};
-            i = interfaces.${module};
+            given = steps.interface.${module};
           in
           api {
-            inherit module;
-            deps = map (d: apis.${d}) i.deps;
-            env = lib.optionalAttrs (!hasAttr module wrappers) (withSource i.reduced);
+            inherit module given apis;
+            env = lib.optionalAttrs (given ? reduced) (withSource given.reduced);
             more =
               lib.optionals (m.package != null) [
                 "--package"
                 m.package
               ]
-              ++ lib.optionals interfaceSees.${module} goSide;
+              ++ lib.optionals given.seesGo goSide;
           }
         );
       impls = lib.genAttrs (filter (m: !hasAttr m wrappers) names) (
         module:
+        let
+          given = steps.implementation.${module};
+        in
         stepWith "kelp-${module}-impl" (
           [
             "impl"
             "--api"
             "${apis.${module}}"
           ]
-          ++ flags "--dep" (map (d: apis.${d}) sources.${module}.deps)
-          ++ lib.optionals (sees sources.${module}) goSide
+          ++ flags "--dep" (map (d: apis.${d}) given.deps)
+          ++ lib.optionals given.seesGo goSide
           ++ lib.optional (elem module (lib.attrValues mains)) "--entry"
         ) (withSource sources.${module}.text)
       );

@@ -228,12 +228,22 @@ let
       ) items
     );
 
-  # Whether text, which is a module's source without its imports, may use one
-  # of them. variants gives the names that listed types bring along.
+  # The words of a text, those in strings among them, which may be code.
+  wordsOf =
+    text:
+    builtins.listToAttrs (
+      map (name: {
+        inherit name;
+        value = null;
+      }) (filter (w: !isList w) (split "[^A-Za-z0-9_]+" text))
+    );
+
+  # Whether an import may be used where these words are. variants gives the names
+  # that listed types bring along.
   uses =
-    text: variants: item:
+    words: variants: item:
     let
-      line = replaceStrings [ "\n" ] [ " " ] (trim item.text);
+      line = head (split " //" (replaceStrings [ "\n" ] [ " " ] (trim item.text)));
       import = importOf item.line;
       as = match "import .* as +([A-Za-z0-9_]+).*" line;
       listed = match "[^(]*[(](.*)[)].*" line;
@@ -243,9 +253,32 @@ let
     in
     import == null
     || startsWith "export" line
-    || has qualifier text
-    || any (n: has n text) names
-    || names != [ ] && any (n: has n text) (variants import.path);
+    || has "//" item.text && has "\n" (trim item.text)
+    || words ? ${qualifier}
+    || any (n: words ? ${n}) names
+    || names != [ ] && any (n: words ? ${n}) (variants import.path);
+
+  # Whether a module may have an instance that lies neither with its class nor
+  # with its type, which only instances for Go types do. Every module above it
+  # sees those, whatever it mentions. An alias is no type of the module.
+  foreignIn =
+    items:
+    let
+      names =
+        regex: texts: filter (n: n != null) (map (t: lib.mapNullable lib.last (match regex t)) texts);
+      flat = item: replaceStrings [ "\n" ] [ " " ] item.text;
+      classes = names "class +([A-Za-z0-9_]+).*" (map flat (filter (i: i.kind == "bodies") items));
+      types = names "(opaque +)?type +([A-Za-z0-9_]+).*" (
+        filter (t: !has "=" t || has "|" t) (map flat (filter (i: i.kind == "declaration") items))
+      );
+      foreign =
+        item:
+        let
+          of = match "instance +([A-Za-z0-9_.]+) *(< *([A-Za-z0-9_.]+))?.*" (flat item);
+        in
+        of == null || !elem (head of) classes && !elem (elemAt of 2) types;
+    in
+    any foreign (filter (i: i.kind == "bodies" && startsWith "instance" i.text) items);
 
   # Kept bodies stay on their lines, which a crash in them reports.
   render =
@@ -335,6 +368,7 @@ in
 {
   imports = importsOf items;
   variants = variantsOf items;
+  foreign = foreignIn items;
   exports = map (i: i.path) (
     importsOf (filter (i: i.kind == "import" && startsWith "export" i.line) items)
   );
@@ -344,20 +378,22 @@ in
     variants:
     let
       cyclic = keptFor items;
-      body = concatStringsSep "\n" (
-        map (
-          i:
-          if i.kind == "import" || i.kind == "comment" then
-            ""
-          else if keepsBody cyclic i || i.kind == "declaration" then
-            i.text
-          else
-            i.reduced
-        ) items
+      words = wordsOf (
+        concatStringsSep "\n" (
+          map (
+            i:
+            if i.kind == "import" || i.kind == "comment" then
+              ""
+            else if keepsBody cyclic i || i.kind == "declaration" then
+              i.text
+            else
+              i.reduced
+          ) items
+        )
       );
       left = map (
         i:
-        if i.kind == "import" && !uses body variants i then
+        if i.kind == "import" && !uses words variants i then
           i
           // {
             # The lines stay, so that what follows is where it was.
