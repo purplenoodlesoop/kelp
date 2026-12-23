@@ -34,10 +34,27 @@ func TestAnswersHold(t *testing.T) {
 	}
 }
 
+// TestAnswersOfForm: what the form of a type tells is no question to Go.
+func TestAnswersOfForm(t *testing.T) {
+	asked := NewAsked(func() Importer { return &Fake{} })
+	channel := types.GoType{Kind: types.GoChanType, Elem: &types.GoType{Kind: types.GoKelpType, Kelp: types.Int}}
+	asked.IsInterface(channel)
+	asked.Underlying(channel)
+	asked.Number(channel)
+	asked.ListSelectors(channel)
+	if a := asked.Answers(); !a.None() {
+		t.Errorf("recorded %+v", a)
+	}
+	asked.IsInterface(Named("net/http", "Handler"))
+	if asked.Answers().None() {
+		t.Error("whether a type of a package is an interface is for the package to say")
+	}
+}
+
 // TestUnwrittenQuestion: a type of Kelp in a question cannot be asked for again.
 func TestUnwrittenQuestion(t *testing.T) {
 	asked := NewAsked(func() Importer { return &Fake{} })
-	asked.IsInterface(types.GoType{Kind: types.GoSliceType, Elem: &types.GoType{Kind: types.GoKelpType, Kelp: types.Int}})
+	asked.Plan(types.GoType{Kind: types.GoSliceType, Elem: &types.GoType{Kind: types.GoKelpType, Kelp: types.Int}}, true)
 	if a := asked.Answers(); a.None() || a.Hold(&Fake{}) {
 		t.Errorf("%+v holds", a)
 	}

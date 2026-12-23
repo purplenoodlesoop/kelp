@@ -48,7 +48,7 @@ type question struct {
 }
 
 // NewAsked returns a recorder in front of what importer returns, which is called
-// at the first question.
+// at the first question. It records what depends on Go packages.
 func NewAsked(importer func() Importer) *Asked { return &Asked{importer: importer} }
 
 // Answers returns what was asked so far.
@@ -137,8 +137,27 @@ func (q question) answer(imp Importer) []any {
 	return nil
 }
 
+// ofForm reports whether the answer lies in the form of the type that q is about,
+// so that no Go package has a say in it. Kelp's own channels are Go types too,
+// and a module that uses them does not depend on Go for that.
+func (q question) ofForm() bool {
+	if q.Type == nil || q.Type.Kind == types.GoNamedType && q.Type.Pkg != "" {
+		return false
+	}
+	switch q.Ask {
+	case "interface", "underlying", "number":
+		return true
+	case "selector", "selectors":
+		return q.Type.Kind == types.GoChanType // which has no members
+	}
+	return false
+}
+
 func (a *Asked) ask(q question) []any {
 	answer := q.answer(a.importer())
+	if q.ofForm() {
+		return answer
+	}
 	written := true
 	for _, t := range []*types.GoType{q.Type, q.Target} {
 		if t != nil {
