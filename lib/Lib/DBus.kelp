@@ -147,9 +147,14 @@ String errorMessage(BusError error) {
 a _connected[Go, Async, Fail<BusError>, r](
   a fn[Go, Async, Fail<BusError>, r](Go.Ptr<Dbus.Conn>) action
 ) {
+  // With the task's context the connection closes when the task is cancelled, also while the bus does
+  // not say who it is.
+  connect = Dbus.ConnectSystemBus
   using(
-    () ->
-      mapError((error) -> NoBus(message = Go.errorMessage(error)), () -> Dbus.ConnectSystemBus()),
+    () -> mapError(
+      (error) -> NoBus(message = Go.errorMessage(error)),
+      () -> connect(Go.arrayToSlice([Dbus.WithContext()]))
+    ),
     (connection) -> {
       // One that broke says so.
       _ = try(() -> connection.Close())
