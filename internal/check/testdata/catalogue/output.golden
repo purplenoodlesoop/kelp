@@ -1470,10 +1470,10 @@ Main.kelp:2:3: error[E0305]: ambiguous type: the constraint Show<?a> cannot be d
   |   ^~~~~~~~~
     note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
 == forgotten value
-Main.kelp:2:3: error[E0306]: this value is dropped, and nothing else happens here
+Main.kelp:2:3: error[E0306]: Num.abs only returns a value, which is dropped here: nothing happens
 2 |   Num.abs(x)
   |   ^~~~~~~~~~
-    note: give it a name and use it, or remove the line
+    note: it has no effects; give the result a name, `result = Num.abs(...)`, and use it, or remove the line
 == method left out
 Main.kelp:8:16: error[E0309]: the instance Shape<A> lacks the method name
 8 | instance Shape<A> {
