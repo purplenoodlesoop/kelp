@@ -20,13 +20,13 @@ When `None` means nothing special, there is a function that says so:
 
 ```text
 match process.Process {
-  Some(running) -> running.Signal(signal),
+  Some(running) -> Syscall.Kill(-running.Pid, signal),
   None -> ()
 }
 ```
 
-```kelp from=lib/Lib/Command.kelp
-  Foldable.forEach(process.Process, (running) -> running.Signal(signal))
+```kelp from=lib/Lib/Internal/Processes.kelp
+  Foldable.forEach(process.Process, (running) -> Syscall.Kill(-running.Pid, signal))
 ```
 
 Match all the same where that would put a lambda inside a lambda, and where the

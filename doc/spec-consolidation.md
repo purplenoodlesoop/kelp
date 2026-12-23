@@ -1345,3 +1345,18 @@ Section 17 ("Wrapper libraries"): the libraries of a Linux machine say what is m
    not bring the Go modules of `Lib.Network`.
 8. `Lib.Unix` says who may connect to a socket, `Callers`, for every library that listens on
    one, and `admit` does it.
+
+## Programs that end with what they started, 2026-12-23
+
+1. A program of `Lib.Command` leads a session of its own. When its task is cancelled, or a signal
+   ends it, everything that it started is asked to end too, and killed after 5 seconds. Before, only
+   the program itself was, and its children went on. What it leaves behind when it ends by itself goes
+   on as before.
+2. Such a program has no terminal. One that would ask there for a password fails, where it used to
+   ask or to hang.
+3. `Terminal.watched` runs a program with the input and the output of this one. It is in
+   `Lib.Terminal` because it takes the terminal and gives it back, for which it needs a Go module that
+   the users of `Lib.Command` do not. Ctrl-C reaches the program once, and this one not at all.
+   Ctrl-Z does nothing meanwhile, since nobody would let the program go on. What the program started
+   ends with it, however it ended: a shell that Ctrl-C interrupts may return a number and leave its
+   children behind.

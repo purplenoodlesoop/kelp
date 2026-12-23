@@ -1,12 +1,18 @@
 /// The person at the terminal, over `golang.org/x/term` and `github.com/pkg/term/termios`. Reading
 /// lines and printing them is `Std.Process`.
 
+import Lib.Command (CommandError)
+import Lib.Internal.Processes
 import Std.Bits (Bits)
 import Std.Go
 import Std.Process
 import go "github.com/pkg/term/termios" as Termios
 import go "golang.org/x/sys/unix" as Unix
 import go "golang.org/x/term" as Term
+import go "os" as Os
+import go "os/exec" as Exec
+import go "os/signal" as Signal
+import go "syscall" as Syscall
 
 /// Whether standard input is a terminal, so that a question may be asked. Otherwise it is a file, a
 /// pipe or nothing.
@@ -19,6 +25,54 @@ Bool isThere[Go]() {
 Option<Secret<String>> readSecret[Go, Async]() {
   line = if isThere() { _withoutEcho(() -> Process.readLine()) } else { Process.readLine() }
   Functor.map(line, Prelude.secret)
+}
+
+/// Runs a program for the person to watch, and gives its status: it has the input and the output of
+/// this one. The folder is where it runs, `None` for that of this program. When the task is
+/// cancelled, it ends as one of `Lib.Command` does. What it started ends with it, however it ended.
+///
+/// At a terminal, Ctrl-C ends the program and not this one, which gets a `CommandKilled`, and Ctrl-Z
+/// does nothing until the program has ended.
+Int watched[Go, Async, Fail<CommandError>](
+  String program,
+  Array<String> arguments,
+  Option<String> folder
+) {
+  prepare = Exec.CommandContext
+  process = prepare(program, Go.arrayToSlice(arguments))
+  isInFront = _isInFront()
+  Go.update(process, (
+    Stdin = Os.Stdin,
+    Stdout = Os.Stdout,
+    Stderr = Os.Stderr,
+    Dir = getOr(folder, ""),
+    SysProcAttr =
+      Go.ptr(Syscall.SysProcAttr(Setpgid = True, Foreground = isInFront, Ctty = _standardInput))
+  ))
+  // A shell that Ctrl-C ends in the middle may return a number and leave its children.
+  run = () -> finally(() -> Processes.endRest(process), () -> Processes.run(program, process))
+  if isInFront { _givingWay(run) } else { run() }
+}
+
+// Whether the terminal listens to this program, and not to one that runs in front of it.
+Bool _isInFront[Go]() {
+  isThere() &&
+    toOption(try(() -> Unix.IoctlGetInt(_standardInput, Num.fromInt(Unix.TIOCGPGRP)))) ==
+      Some(Unix.Getpgrp())
+}
+
+// Takes the terminal back afterwards, which only a program in front may do, or one that ignores the
+// signal for it. The program ignores Ctrl-Z too: nobody would be there to let it go on.
+a _givingWay[Go, r](a fn[r]() action) {
+  using(
+    () -> Signal.Ignore(Syscall.SIGTTOU, Syscall.SIGTSTP),
+    (_) -> {
+      request = Num.fromInt(Unix.TIOCSPGRP)
+      _ = try(() -> Unix.IoctlSetPointerInt(_standardInput, request, Unix.Getpgrp()))
+      Signal.Reset(Syscall.SIGTTOU, Syscall.SIGTSTP)
+    },
+    (_) -> action()
+  )
 }
 
 a _withoutEcho[Go, Async, r](a fn[r]() action) {

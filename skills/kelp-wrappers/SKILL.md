@@ -24,7 +24,7 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 
 - Text and bytes: `Lib.Hex`, `Lib.Base64`.
 - Other programs: `Lib.Command`. The program's own command line: `Lib.Flags`,
-  and whoever types at it: `Lib.Terminal`.
+  and whoever types at it: `Lib.Terminal`, which also runs a program for that person to watch.
 - Users, the modes and owners of files, and who may connect to a socket: `Lib.Unix`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
