@@ -165,7 +165,7 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 	src := f.src(m)
 	f.panicIf("check", m.File, src)
 	for _, im := range m.Imports {
-		if im.Kind != syntax.ImportGo && im.Kind != syntax.ImportJS && cfg.Deps[im.Path] == nil {
+		if im.Kind != syntax.ImportGo && im.Kind != syntax.ImportJS && cfg.Deps.Module(im.Path) == nil {
 			panic("missing dependency interface " + im.Path)
 		}
 		if im.Kind == syntax.ImportGo {
@@ -177,7 +177,7 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 			f.mu.Unlock()
 		}
 	}
-	if cfg.Module != types.PreludeModule && cfg.Deps[types.PreludeModule] == nil {
+	if cfg.Module != types.PreludeModule && cfg.Deps.Module(types.PreludeModule) == nil {
 		panic("no prelude")
 	}
 	var ds []diag.Diagnostic

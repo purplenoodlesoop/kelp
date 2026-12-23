@@ -127,7 +127,7 @@ func (c *checker) declaredType(t types.Type) (*types.DataInfo, []types.Type) {
 	if !ok {
 		return nil, nil
 	}
-	d := c.dataByQ[con.Name]
+	d := c.dataOf(con.Name)
 	if d == nil || d.Builtin || len(args) != len(d.Params) {
 		return nil, nil
 	}

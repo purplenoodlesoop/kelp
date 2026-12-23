@@ -155,7 +155,7 @@ type goTypeLeak struct {
 // those of Go packages and those of Std.Go. The fields of an opaque type
 // are not visible. deps holds the interfaces of the modules it re-exports
 // from.
-func goTypeLeaks(i *iface.Interface, deps map[string]*iface.Interface) []goTypeLeak {
+func goTypeLeaks(i *iface.Interface, deps func(module string) *iface.Interface) []goTypeLeak {
 	var leaks []goTypeLeak
 	add := func(name string, ts ...types.Type) {
 		for _, t := range ts {
@@ -222,7 +222,7 @@ func goTypeLeaks(i *iface.Interface, deps map[string]*iface.Interface) []goTypeL
 		}
 	}
 	for _, r := range i.Reexports {
-		from := deps[r.Module]
+		from := deps(r.Module)
 		if from == nil {
 			continue
 		}
@@ -293,7 +293,7 @@ func goTypeIn(t types.Type) string {
 }
 
 // wrapperDiags reports the Go types a checked wrapper library exposes.
-func wrapperDiags(u *unit, deps map[string]*iface.Interface) []diag.Diagnostic {
+func wrapperDiags(u *unit, deps func(module string) *iface.Interface) []diag.Diagnostic {
 	var ds []diag.Diagnostic
 	for _, l := range goTypeLeaks(u.ifc, deps) {
 		ds = append(ds, diag.Errorf(CodeGoTypeExposed, declSpan(u, l.name), "%s is a wrapper library, and its visible %s exposes the Go type %s", u.module.module, l.name, l.goTy).

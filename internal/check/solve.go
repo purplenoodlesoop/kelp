@@ -22,7 +22,7 @@ func (c *checker) closeGivens(gs []given) []given {
 	out := append([]given(nil), gs...)
 	for i := 0; i < len(out); i++ {
 		g := out[i]
-		cl := c.classByQ[g.c.Class]
+		cl := c.classByName(g.c.Class)
 		if cl == nil {
 			continue
 		}
@@ -141,7 +141,7 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 	}
 	var ie *instEnt
 	if ok {
-		ie = c.instances[types.InstanceID{Class: k.Class, Head: hq}]
+		ie = c.instance(types.InstanceID{Class: k.Class, Head: hq})
 	}
 	if ie == nil {
 		if served := c.servedBy(k.Class, t); served != nil {

@@ -67,7 +67,7 @@ func loadStd() {
 			for k, v := range stdIface {
 				deps[k] = v
 			}
-			cfg := &Config{Module: mod, Std: true, Deps: deps, Go: stdGo}
+			cfg := &Config{Module: mod, Std: true, Deps: iface.Of(deps), Go: stdGo}
 			res, ds := Check(cfg, m)
 			stdIface[mod] = res.Interface
 			stdCore[mod] = res.Core
@@ -302,7 +302,7 @@ func runArchive(t *testing.T, files []archiveFile) string {
 		if len(pds) > 0 {
 			t.Fatalf("%s: syntax errors (fix the test input):\n%s", f.name, renderDiags(pds, srcs))
 		}
-		cfg := &Config{Module: mod, Deps: copyDeps(deps), Go: importer, Entry: f.entry}
+		cfg := &Config{Module: mod, Deps: iface.Of(copyDeps(deps)), Go: importer, Entry: f.entry}
 		ifc, ids := Interface(cfg, m)
 		res, ds := Check(cfg, m)
 		if !sameDiags(ids, ds) {
@@ -329,7 +329,7 @@ func runArchive(t *testing.T, files []archiveFile) string {
 		}
 		if res.Core != nil {
 			assertNoMetas(t, mod, res.Core, res.Interface)
-			assertCoreComplete(t, res.Core, cfg.Deps)
+			assertCoreComplete(t, res.Core, deps)
 			var cb bytes.Buffer
 			_ = core.Dump(&cb, res.Core, core.DumpOptions{Width: 100})
 			out.WriteString(cb.String())
@@ -720,7 +720,7 @@ func TestParallel(t *testing.T) {
 				deps := copyDeps(stdIface)
 				for _, f := range files {
 					m, _ := syntax.Parse(f.name, f.src)
-					res, _ := Check(&Config{Module: moduleOf(f.name), Deps: copyDeps(deps), Go: importer}, m)
+					res, _ := Check(&Config{Module: moduleOf(f.name), Deps: iface.Of(copyDeps(deps)), Go: importer}, m)
 					deps[moduleOf(f.name)] = res.Interface
 				}
 			}()
@@ -751,13 +751,13 @@ func TestNoPanicOnPartialInput(t *testing.T) {
 						}
 					}()
 					m, _ := syntax.Parse(f.name, src)
-					cfg := &Config{Module: moduleOf(f.name), Deps: copyDeps(deps), Go: fakeGo()}
+					cfg := &Config{Module: moduleOf(f.name), Deps: iface.Of(copyDeps(deps)), Go: fakeGo()}
 					Interface(cfg, m)
 					Check(cfg, m)
 				}()
 			}
 			m, _ := syntax.Parse(f.name, f.src)
-			res, _ := Check(&Config{Module: moduleOf(f.name), Deps: copyDeps(deps), Go: fakeGo()}, m)
+			res, _ := Check(&Config{Module: moduleOf(f.name), Deps: iface.Of(copyDeps(deps)), Go: fakeGo()}, m)
 			deps[moduleOf(f.name)] = res.Interface
 		}
 	}
@@ -798,7 +798,7 @@ func TestInterfaceIgnoresBodies(t *testing.T) {
 	if len(pds) > 0 {
 		t.Fatal(pds)
 	}
-	cfg := &Config{Module: "Lib", Deps: copyDeps(stdIface)}
+	cfg := &Config{Module: "Lib", Deps: iface.Of(copyDeps(stdIface))}
 	i, ds := Interface(cfg, m)
 	if len(ds) > 0 {
 		t.Fatalf("Interface reported body errors: %v", ds)
@@ -833,13 +833,13 @@ func TestInterfaceRoundTrip(t *testing.T) {
 	}
 	f := parseArchive(data)[0]
 	m, _ := syntax.Parse(f.name, f.src)
-	res, ds := Check(&Config{Module: "Main", Deps: deps}, m)
+	res, ds := Check(&Config{Module: "Main", Deps: iface.Of(deps)}, m)
 	if len(ds) > 0 || res.Core == nil {
 		t.Fatalf("against decoded interfaces: %s", renderDiags(ds, map[string][]byte{f.name: f.src}))
 	}
 	var got, want bytes.Buffer
 	_ = core.Dump(&got, res.Core, core.DumpOptions{Width: 100})
-	res2, _ := Check(&Config{Module: "Main", Deps: copyDeps(stdIface)}, m)
+	res2, _ := Check(&Config{Module: "Main", Deps: iface.Of(copyDeps(stdIface))}, m)
 	_ = core.Dump(&want, res2.Core, core.DumpOptions{Width: 100})
 	if got.String() != want.String() {
 		t.Errorf("core differs between decoded and in-memory interfaces:\n%s", diffLines(want.String(), got.String()))

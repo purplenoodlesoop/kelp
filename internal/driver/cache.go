@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,26 +21,31 @@ import (
 // The incremental cache (doc/decisions-driver.md, "Cache").
 //
 // One record per module is kept in <out>/cache/index.json. A record is
-// valid for a run when its key equals the key computed now:
+// valid for a run when both hold:
 //
-//	key = H(cache format, compiler fingerprint, module path, span file name,
-//	        standard-library flag, H(source),
-//	        for every transitive dependency: its path and interface fingerprint,
-//	        for modules with Go imports: the Go environment key, which covers
-//	        the Go packages of the whole program)
+//   - its base is the one computed now (baseKey), a hash of the cache format, the
+//     compiler fingerprint, the module path, the span file name, the
+//     standard-library flag, the source, and for modules with Go imports the Go
+//     environment key, which covers the Go packages of the whole program;
+//   - everything the check asked about other modules (iface.Reader) has the
+//     same answer now. The checker is deterministic and learns about other
+//     modules in no other way, so it would give the same result.
 //
-// The interface fingerprint (iface.Fingerprint) changes only when what a
-// module exports changes, so a body-only edit re-checks the edited module
-// and no dependent. A record holds what a check produced that later runs
+// So a module is checked again when a declaration changes that it uses, and not
+// when another one of the same module does. The second condition need not be
+// looked at when no interface below the module changed, which one hash tells
+// (unit.beneath).
+//
+// A record holds what a check produced that later runs
 // need without the check: the interface, its fingerprint, the module's
 // non-error diagnostics, its tests, and (after an emitting command) the
 // generated files with their hashes. The files of a module with derived
 // instances also depend on the bodies of the class's instances for the view
 // types (internal/derive): the record lists the modules these came from with
-// the hashes of their sources. Modules with errors are never
+// their keys. Modules with errors are never
 // recorded, so their diagnostics are recomputed and reported every time.
 
-const cacheFormat = 3
+const cacheFormat = 4
 
 type cacheIndex struct {
 	Format    int                     `json:"format"`
@@ -54,6 +60,12 @@ type cacheIndex struct {
 }
 
 type cacheRecord struct {
+	Base string `json:"base"`
+	// Below is a hash of all interfaces below the module, and Reads the
+	// questions about them with hashes of the answers.
+	Below string            `json:"below"`
+	Reads map[string]string `json:"reads"`
+	// Key identifies all that the check depended on (moduleKey).
 	Key         string            `json:"key"`
 	SrcHash     string            `json:"srcHash"`
 	Fingerprint string            `json:"fingerprint"`
@@ -65,8 +77,7 @@ type cacheRecord struct {
 	// empty when the module has not been emitted.
 	EmitKey string    `json:"emitKey,omitempty"`
 	Files   []genFile `json:"files,omitempty"`
-	// Views maps the modules whose bodies the files depend on to the hash of
-	// their source.
+	// Views maps the modules whose bodies the files depend on to their keys.
 	Views map[string]string `json:"views,omitempty"`
 }
 
@@ -123,17 +134,22 @@ func (h *hasher) add(fields ...string) {
 	}
 }
 
-// moduleKey computes a module's cache key. deps lists every transitive
-// dependency with its interface fingerprint, sorted by module path.
-func moduleKey(compiler string, m *module, srcHash string, deps [][2]string, goEnv string) string {
+// baseKey identifies what a module's check depends on besides other modules.
+func baseKey(compiler string, m *module, srcHash, goEnv string) string {
 	h, sum := newHasher()
 	h.add("kelp-module", strconv.Itoa(cacheFormat), strconv.Itoa(iface.Version), compiler, m.module, m.file, strconv.FormatBool(m.std), srcHash)
-	h.add("deps", strconv.Itoa(len(deps)))
-	for _, d := range deps {
-		h.add(d[0], d[1])
-	}
 	if len(m.goPaths) > 0 {
 		h.add("go", goEnv)
+	}
+	return sum()
+}
+
+// moduleKey identifies everything a module's check depended on.
+func moduleKey(base string, reads map[string]string) string {
+	h, sum := newHasher()
+	h.add(base)
+	for _, q := range slices.Sorted(maps.Keys(reads)) {
+		h.add(q, reads[q])
 	}
 	return sum()
 }

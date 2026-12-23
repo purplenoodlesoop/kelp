@@ -43,7 +43,7 @@ func (c *checker) reaches(q types.QName, through map[types.QName]bool) bool {
 		}
 		seen[p] = true
 		found := false
-		for _, ct := range c.dataByQ[p].Ctors {
+		for _, ct := range c.dataOf(p).Ctors {
 			for _, f := range ct.Fields {
 				eachCon(f, func(con *types.Con) {
 					if con.Name == q || (through[con.Name] && visit(con.Name)) {
@@ -93,7 +93,7 @@ func (f *finiteness) typ(t types.Type) bool {
 		if con.Name == types.Never.Name {
 			return !f.never
 		}
-		d := f.c.dataByQ[con.Name]
+		d := f.c.dataOf(con.Name)
 		if d != nil && f.never && f.c.isOpaque(d) {
 			return true
 		}
@@ -158,7 +158,7 @@ func (c *checker) mentionsNever(t types.Type) bool {
 				found = known
 				return
 			}
-			if d := c.dataByQ[con.Name]; d != nil {
+			if d := c.dataOf(con.Name); d != nil {
 				for _, ct := range d.Ctors {
 					for _, fd := range ct.Fields {
 						visit(fd)

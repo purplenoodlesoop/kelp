@@ -21,24 +21,32 @@ import (
 // test runner cannot be reused: emit.TestMain needs their core, which the
 // cache does not keep.
 func (s *session) decideTestMain() {
-	keys := map[string]string{}
+	known := !s.noCache
 	for _, r := range s.roots {
 		u := s.units[r]
 		if u == nil || !u.ifaceOK {
 			return
 		}
-		keys[r] = u.key
+		known = known && u.hit
 	}
-	key := testMainKey(s.compiler, s.emitKey, s.roots, keys)
-	if t := *s.runnerRecord(); !s.noCache && t != nil && t.Key == key &&
+	if t := *s.runnerRecord(); known && t != nil && t.Key == s.runnerKey() &&
 		fileHasHash(filepath.Join(s.genDir(), filepath.FromSlash(t.File.Path)), t.File.Hash) {
 		s.testRec = t
 		return
 	}
-	s.testRec = &testMainRecord{Key: key}
+	s.testRec = &testMainRecord{}
 	for _, r := range s.roots {
 		s.units[r].hit = false
 	}
+}
+
+// runnerKey identifies the test runner, once the test modules have their keys.
+func (s *session) runnerKey() string {
+	keys := map[string]string{}
+	for _, r := range s.roots {
+		keys[r] = s.units[r].key
+	}
+	return testMainKey(s.compiler, s.emitKey, s.roots, keys)
 }
 
 // emitPhase generates the Go code of every module checked in this run
@@ -54,7 +62,7 @@ func (s *session) emitPhase() {
 	defer s.tm.stop()
 	var todo []*unit
 	for _, name := range s.g.order {
-		if u := s.units[name]; u.checked && !u.failed {
+		if u := s.units[name]; u.checked && !u.failed && !u.wrongBelow {
 			todo = append(todo, u)
 		}
 	}
@@ -168,6 +176,7 @@ func (s *session) emitPhase() {
 			return
 		}
 		f.Path = relocate(f.Path, from, to)
+		s.testRec.Key = s.runnerKey()
 		s.testRec.File = genFile{Path: f.Path, Hash: hashBytes(f.Content)}
 		s.genFiles = append(s.genFiles, f)
 	}
@@ -253,7 +262,7 @@ func (s *session) viewsOf(name string) *core.Module {
 	}
 	u.viewsOnce.Do(func() {
 		s.parse(u)
-		cfg, ok := s.config(u)
+		cfg, ok := s.config(u, iface.NewReader(below{s, u}))
 		if u.ast == nil || !ok {
 			return
 		}
@@ -386,6 +395,9 @@ func (s *session) saveCache() error {
 		u := s.units[name]
 		switch {
 		case u.hit:
+			if u.rec.Below != u.beneath {
+				u.rec.Below, dirty = u.beneath, true
+			}
 			continue
 		case u.failed || !u.checked:
 			if u.ifaceRan || u.checked {
@@ -400,7 +412,7 @@ func (s *session) saveCache() error {
 		if err != nil {
 			continue
 		}
-		r := &cacheRecord{Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches}
+		r := &cacheRecord{Base: u.base, Below: u.beneath, Reads: s.reader(u).Reads(), Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches}
 		for _, d := range s.moduleDiags(u) {
 			if d.Severity != diag.Error {
 				r.Diags = append(r.Diags, d)
@@ -412,7 +424,7 @@ func (s *session) saveCache() error {
 				if r.Views == nil {
 					r.Views = map[string]string{}
 				}
-				r.Views[m] = s.units[m].srcHash
+				r.Views[m] = s.units[m].key
 			}
 			slices.SortFunc(r.Files, func(a, b genFile) int { return strings.Compare(a.Path, b.Path) })
 		}

@@ -80,7 +80,7 @@ func (c *checker) xpatOf(p core.Pattern) xpat {
 			return xpat{c: xctor{kind: kLit, lit: strconv.FormatInt(p.Lit.Int, 10)}}
 		}
 	case *core.PCtor:
-		d := c.dataByQ[p.Data]
+		d := c.dataOf(p.Data)
 		if d == nil {
 			return wildPat
 		}

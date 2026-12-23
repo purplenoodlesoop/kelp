@@ -127,9 +127,18 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 			for _, name := range s.g.order {
 				u := s.units[name]
 				var deps []*artifact
-				for _, d := range s.g.closure[name] {
-					deps = append(deps, arts[d])
+				below := map[string]bool{}
+				var add func(m string)
+				add = func(m string) {
+					for _, d := range s.units[m].deps {
+						if !below[d] {
+							below[d] = true
+							deps = append(deps, arts[d])
+							add(d)
+						}
+					}
 				}
+				add(name)
 				arts[name] = &artifact{Module: name, File: u.file, imports: u.deps, source: u.src, ifc: u.ifc, fp: u.fingerprint}
 				if len(u.goPaths) > 0 {
 					continue // needs the output of the go-packages step
