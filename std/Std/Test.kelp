@@ -257,7 +257,7 @@ instance Arbitrary<Option<a>>[Arbitrary<a>] {
   generator() { _options(Arbitrary.generator()) },
   shrink(value) {
     match value {
-      Some(x) -> [None] ++ Functor.map(Arbitrary.shrink(x), (y) -> Some(y)),
+      Some(x) -> [None] ++ Functor.map(Arbitrary.shrink(x), Some),
       None -> []
     }
   }
@@ -267,8 +267,8 @@ instance Arbitrary<Result<e, a>>[Arbitrary<e>, Arbitrary<a>] {
   generator() { _results(Arbitrary.generator(), Arbitrary.generator()) },
   shrink(value) {
     match value {
-      Err(x) -> Functor.map(Arbitrary.shrink(x), (y) -> Err(y)),
-      Ok(x) -> Functor.map(Arbitrary.shrink(x), (y) -> Ok(y))
+      Err(x) -> Functor.map(Arbitrary.shrink(x), Err),
+      Ok(x) -> Functor.map(Arbitrary.shrink(x), Ok)
     }
   }
 }
@@ -476,8 +476,8 @@ instance _Choices<Case<label, fields, rest>>[Arbitrary<fields>, _Choices<rest>] 
   },
   shrinkCase(value) {
     match value {
-      IsCase(fields) -> Functor.map(Arbitrary.shrink(fields), (simpler) -> IsCase(simpler)),
-      OtherCase(rest) -> Functor.map(_Choices.shrinkCase(rest), (simpler) -> OtherCase(simpler))
+      IsCase(fields) -> Functor.map(Arbitrary.shrink(fields), IsCase),
+      OtherCase(rest) -> Functor.map(_Choices.shrinkCase(rest), OtherCase)
     }
   },
   fieldsShown(value) {
@@ -490,8 +490,8 @@ instance _Choices<Case<label, fields, rest>>[Arbitrary<fields>, _Choices<rest>] 
 
 instance _Choices<NoCases> {
   choices() { [] },
-  shrinkCase(value) { [] },
-  fieldsShown(value) { "" }
+  shrinkCase(_) { [] },
+  fieldsShown(_) { "" }
 }
 
 // The size of what a declared type holds.

@@ -127,7 +127,7 @@ rejects[Test, Go]() {
 ## A service
 
 An operation cannot require `Fail`, so it returns a `Result`, and a function of
-the module turns that into a failure for callers.
+the module turns that into a failure for callers, with `orRaise`.
 
 ```kelp web/Web.kelp
 /// Fetching pages over HTTP, with Go's `net/http`.
@@ -149,10 +149,7 @@ effect Web {
 
 /// The page at the address, whatever its status.
 Page get[Web, Fail<WebError>](String url) {
-  match Web.fetch(url) {
-    Ok(page) -> page,
-    Err(error) -> fail(error)
-  }
+  orRaise(Web.fetch(url))
 }
 
 /// Handles `Web` with real requests.
@@ -251,7 +248,7 @@ whole, such as an object that is made, written to and read. In a module of `Lib`
 Bytes authenticate(Key key, Bytes message) {
   Go.pure("an HMAC of copies of its arguments, in an object made here", () -> {
     mac = Hmac.New(() -> Sha256.New(), Go.fromBytes(expose(key.bytes)))
-    _ = _sure("a hash takes every byte", () -> mac.Write(Go.fromBytes(message)))
+    _ = Go.sure("a hash takes every byte", () -> mac.Write(Go.fromBytes(message)))
     Go.toBytes(mac.Sum(Go.nil))
   })
 }
