@@ -11,6 +11,7 @@ Effects/depth5 0
 Effects/depth20 0
 Try 0
 Service 926
+State 10064
 Arrays/sort 4
 Arrays/filterMap 2
 Arrays/flatMap 5
@@ -25,7 +26,7 @@ MapLookUp/1000-atonce 0
 MapLookUp/100000-grown 0
 MapLookUp/100000-atonce 0
 MapCount 45
-SortedMap/grow 1643309
+SortedMap/grow 1643310
 SortedMap/atonce 100005
 Json/decode 3009
 Json/encode 2025

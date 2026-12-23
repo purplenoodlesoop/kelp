@@ -190,7 +190,7 @@ func (s *session) releasePhase() {
 		mods = append(mods, u.result.Core)
 	}
 	// KELP_VERIFY makes the optimizer check its own work; the tests set it.
-	cfg := opt.Config{Entry: s.mainModule, Verify: os.Getenv("KELP_VERIFY") != ""}
+	cfg := opt.Config{Entry: s.mainModule, Large: emit.LargeTypes(mods), Verify: os.Getenv("KELP_VERIFY") != ""}
 	if s.runner() {
 		var names []string
 		for _, r := range s.roots {

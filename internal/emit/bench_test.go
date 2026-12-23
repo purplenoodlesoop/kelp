@@ -170,7 +170,7 @@ var (
 // releaseBench optimizes the benchmark programs as one and makes the harness
 // use the names of its package.
 func releaseBench(t *testing.T, src []byte, mods []*core.Module) ([]byte, []*core.Module) {
-	cfg := opt.Config{Verify: true}
+	cfg := opt.Config{Large: LargeTypes(mods), Verify: true}
 	modules, seen := map[string]string{}, map[types.QName]bool{}
 	for _, p := range benchImport.FindAllStringSubmatch(string(src), -1) {
 		modules[p[1]] = strings.ReplaceAll(p[2], "/", ".")

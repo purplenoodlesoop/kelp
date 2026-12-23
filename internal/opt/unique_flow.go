@@ -4,6 +4,7 @@ package opt
 // following regions, and changing the calls that may work in place.
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -24,13 +25,17 @@ type flow struct {
 	kept    map[int]bool // regions of parameters that are not owned
 	lost    map[int]bool // changes along the code; never written to, but replaced
 	exits   map[int]*exit
-	made    map[*core.Var]*core.Call // new arrays: calls of _arrayMake
-	some    map[*core.Var]bool       // arrays written with at least one item
+	// cells has what every cell that is followed holds now, by its region. Like
+	// lost it is replaced and never written to.
+	cells map[int]*shape
+	made  map[*core.Var]*core.Call // new arrays: calls of _arrayMake
+	some  map[*core.Var]bool       // arrays written with at least one item
 }
 
 type exit struct {
 	shape *shape
 	lost  map[int]bool
+	cells []map[int]*shape
 }
 
 func (u *uniquer) analyze(v *version) {
@@ -42,30 +47,49 @@ func (u *uniquer) analyze(v *version) {
 	d := v.def
 	f := &flow{
 		u: u, v: v, shapes: map[*core.Var]*shape{}, holders: map[int][]place{}, kept: map[int]bool{}, lost: map[int]bool{lostRegion: true},
-		exits: map[int]*exit{}, made: map[*core.Var]*core.Call{}, some: map[*core.Var]bool{},
-		live: &liveness{u: u, after: map[*core.Call]places{}, exits: map[int]places{}},
+		exits: map[int]*exit{}, cells: map[int]*shape{}, made: map[*core.Var]*core.Call{}, some: map[*core.Var]bool{},
+		live: &liveness{u: u, after: map[core.Expr]places{}, exits: map[int]places{}},
 	}
 	owned := map[string]bool{}
 	for _, p := range strings.Fields(v.owned) {
 		owned[p] = true
 	}
 	names := map[int]string{}
-	for i, p := range d.Params {
-		f.bind(p, u.shapeFor(p.Type, itoa(i), func(path string) int {
-			r := f.region()
-			names[r] = path
-			f.kept[r] = !owned[path]
-			return r
-		}))
+	param := func(path string) int {
+		r := f.region()
+		names[r] = path
+		f.kept[r] = !owned[path]
+		return r
 	}
-	f.live.back(d.Body, places{})
+	own := map[string]int{} // the cells among the parameters, by the prefix of their contents
+	for i, p := range d.Params {
+		sh := u.shapeFor(p.Type, itoa(i), param)
+		f.bind(p, sh)
+		if in := inCell(p.Type); in != nil && sh != nil && owned[onlyCell(i)] {
+			f.cells[sh.regions[0]] = u.shapeFor(in, inside(i), param)
+			own[inside(i)] = sh.regions[0]
+		}
+	}
+	f.live.findCells(d)
+	// The caller reads its cells again.
+	f.live.back(d.Body, places{}.with(f.live.cells...))
 	body, s := f.eval(d.Body)
 	d.Body = body
 	result := d.Scheme.Type
 	if fn, ok := types.Resolve(result).(*types.Func); ok {
 		result = fn.Result
 	}
-	sum := &summary{shape: f.name(s, result, names), lost: map[string]bool{}}
+	ends := []named{{"", result, s}}
+	for i, p := range d.Params {
+		if r, ok := own[inside(i)]; ok {
+			held, followed := f.cells[r]
+			if !followed {
+				held = u.lostShape(inCell(p.Type))
+			}
+			ends = append(ends, named{inside(i), inCell(p.Type), held})
+		}
+	}
+	sum := &summary{shape: f.name(ends, names), lost: map[string]bool{}}
 	for r, p := range names {
 		if f.lost[r] {
 			sum.lost[p] = true
@@ -80,22 +104,40 @@ func (u *uniquer) analyze(v *version) {
 	}
 }
 
-// name gives the regions of a result names that mean something to callers. The
+// onlyCell names, among what a version owns, that the parameter i is a cell
+// that no other parameter is, and inside is the prefix of the names of what
+// it holds.
+func onlyCell(i int) string { return itoa(i) + "!" }
+func inside(i int) string   { return itoa(i) + content }
+
+// named is a value that a function leaves to its caller: its result, or what a
+// cell holds at the end.
+type named struct {
+	prefix string
+	typ    types.Type
+	shape  *shape
+}
+
+// name gives the regions of values names that mean something to callers. The
 // regions the function made are told apart by the parts that refer to them.
-func (f *flow) name(s *shape, t types.Type, params map[int]string) map[string][]string {
+func (f *flow) name(values []named, params map[int]string) map[string][]string {
 	at := map[int][]string{}
 	var paths []string
-	f.u.shapeFor(t, "", func(path string) int {
-		paths = append(paths, path)
-		for _, r := range find(s, strings.TrimPrefix(path, ".")) {
-			at[r] = append(at[r], path)
-		}
-		return lostRegion
-	})
+	regions := map[string][]int{}
+	for _, v := range values {
+		f.u.shapeFor(v.typ, v.prefix, func(path string) int {
+			paths = append(paths, path)
+			regions[path] = find(v.shape, strings.TrimPrefix(strings.TrimPrefix(path, v.prefix), "."))
+			for _, r := range regions[path] {
+				at[r] = append(at[r], path)
+			}
+			return lostRegion
+		})
+	}
 	out := map[string][]string{}
 	for _, path := range paths {
 		names := []string{}
-		for _, r := range find(s, strings.TrimPrefix(path, ".")) {
+		for _, r := range regions[path] {
 			if p, ok := params[r]; ok {
 				names = append(names, p)
 			}
@@ -119,14 +161,16 @@ func (f *flow) bind(v *core.Var, s *shape) {
 	}
 	f.shapes[v] = s
 	s.each(func(path string, s *shape) {
-		field := ""
-		if path != "" {
-			field, _, _ = strings.Cut(path[1:], ".")
-		}
 		for _, r := range s.regions {
-			f.holders[r] = append(f.holders[r], place{v, field})
+			f.holders[r] = append(f.holders[r], place{v, fieldOf(path)})
 		}
 	})
+}
+
+// fieldOf is the first part of a path, "" for a value without parts.
+func fieldOf(path string) string {
+	field, _, _ := strings.Cut(strings.TrimPrefix(path, "."), ".")
+	return field
 }
 
 // lose gives up the regions of a value that goes where it is not followed.
@@ -142,6 +186,14 @@ func (f *flow) lose(ss ...*shape) {
 	if len(rs) == 0 {
 		return
 	}
+	var held []*shape
+	for _, r := range rs {
+		if in, ok := f.cells[r]; ok {
+			held = append(held, in)
+			f.setCell(r, nil, false)
+		}
+	}
+	defer func() { f.lose(held...) }()
 	lost := make(map[int]bool, len(f.lost)+len(rs))
 	for r := range f.lost {
 		lost[r] = true
@@ -160,15 +212,75 @@ func (f *flow) alsoLost(m map[int]bool) {
 	}
 }
 
+// setCell notes what a cell holds now, or that it is not followed any more.
+func (f *flow) setCell(r int, in *shape, followed bool) {
+	cells := maps.Clone(f.cells)
+	if followed {
+		cells[r] = in
+	} else {
+		delete(cells, r)
+	}
+	f.cells = cells
+}
+
+// cell returns the region of the one cell that a value is, when it is followed.
+func (f *flow) cell(s *shape) (int, bool) {
+	if s == nil || s.parts != nil || len(s.regions) != 1 || f.lost[s.regions[0]] {
+		return 0, false
+	}
+	_, ok := f.cells[s.regions[0]]
+	return s.regions[0], ok
+}
+
+// joinCells is what the cells hold after one of several ways: those that are
+// followed in all of them.
+func joinCells(ways []map[int]*shape) map[int]*shape {
+	out := map[int]*shape{}
+	for r, in := range ways[0] {
+		all := true
+		for _, w := range ways[1:] {
+			other, ok := w[r]
+			if in = join(in, other); !ok {
+				all = false
+			}
+		}
+		if all {
+			out[r] = in
+		}
+	}
+	return out
+}
+
 // owned reports whether the arrays in rs may be changed at a step after which
-// the places in after are used. others are the other operands of the step.
-func (f *flow) owned(rs []int, after places, others []int) bool {
+// the places in after are used. others are the other operands of the step, and
+// passed the cells among them, which the step sees to itself.
+func (f *flow) owned(rs []int, after places, others []int, passed ...int) bool {
 	for _, r := range rs {
 		if f.lost[r] || f.kept[r] || slices.Contains(others, r) {
 			return false
 		}
 		for _, h := range f.holders[r] {
-			if after[place{h.v, ""}] || after[h] || h.field == "" && after[place{h.v, anyField}] {
+			if after[place{h.v, ""}] || after[h] || (h.field == "" || h.field == itself) && after[place{h.v, anyField}] {
+				return false
+			}
+		}
+		for c, in := range f.cells {
+			if slices.Contains(passed, c) {
+				continue
+			}
+			used := false
+			in.each(func(path string, s *shape) {
+				if slices.Contains(s.regions, r) {
+					for _, h := range f.holders[c] {
+						field := fieldOf(path)
+						if field == itself {
+							field = anyField
+						}
+						used = used || after[place{h.v, content}] || after[place{h.v, content + field}]
+					}
+				}
+			})
+			if used {
 				return false
 			}
 		}
@@ -185,16 +297,21 @@ func (f *flow) fresh(t types.Type) *shape {
 // branch runs fn as one of several ways to go on: what it loses is lost
 // afterwards, but not in the other ways.
 func (f *flow) branches(fns ...func()) {
-	before := f.lost
+	before, cells := f.lost, f.cells
 	after := map[int]bool{}
+	var ways []map[int]*shape
 	for _, fn := range fns {
-		f.lost = before
+		f.lost, f.cells = before, cells
 		fn()
+		ways = append(ways, f.cells)
 		for r := range f.lost {
 			after[r] = true
 		}
 	}
 	f.lost = after
+	if len(ways) > 0 {
+		f.cells = joinCells(ways)
+	}
 }
 
 // eval follows the evaluation of x and returns the expression to use in its
@@ -246,6 +363,22 @@ func (f *flow) eval(x core.Expr) (core.Expr, *shape) {
 		}
 		out := &shape{parts: map[string]*shape{}}
 		for _, p := range f.u.partsOf(x.Type) {
+			if p.name == itself {
+				// The record itself is changed when nothing uses it afterwards.
+				var others []int
+				for _, v := range set {
+					others = union(others, v.all())
+				}
+				own := s.parts[itself]
+				if own != nil && f.owned(own.regions, f.live.after[x], others) {
+					f.v.does = true
+					x.InPlace = x.InPlace || f.u.final
+					out.parts[itself] = own
+				} else {
+					out.parts[itself] = one(f.region())
+				}
+				continue
+			}
 			if v, ok := set[p.name]; ok {
 				out.parts[p.name] = v
 			} else {
@@ -305,6 +438,7 @@ func (f *flow) eval(x core.Expr) (core.Expr, *shape) {
 		f.exits[x.ID] = e
 		y, s := f.eval(x.Body)
 		x.Body = y
+		f.cells = joinCells(append(e.cells, f.cells))
 		f.alsoLost(e.lost)
 		return x, join(s, e.shape)
 	case *core.Exit:
@@ -315,15 +449,16 @@ func (f *flow) eval(x core.Expr) (core.Expr, *shape) {
 		for r := range f.lost {
 			e.lost[r] = true
 		}
+		e.cells = append(e.cells, f.cells)
 		return x, nil
 	case *core.Lambda:
 		f.capture(x)
-		before := f.lost
+		before, cells := f.lost, f.cells
 		for _, p := range x.Params {
 			f.bind(p, f.unknown(p.Type))
 		}
 		x.Body, _ = f.eval(x.Body)
-		f.lost = before // its own arrays are gone
+		f.lost, f.cells = before, cells // its own arrays are gone
 		return x, nil
 	case *core.Handle:
 		for _, h := range x.Effects {
@@ -346,6 +481,10 @@ func (f *flow) eval(x core.Expr) (core.Expr, *shape) {
 			x.Return.Body, s = f.eval(x.Return.Body)
 		}
 		f.lose(s)
+		// An abort may have come from anywhere in the body.
+		for r := range f.cells {
+			f.lose(one(r))
+		}
 		return x, f.unknown(x.Type)
 	case *core.GoBuild:
 		var s *shape
@@ -431,6 +570,9 @@ func (f *flow) build(t types.Type, name func(int) string, ss []*shape) *shape {
 		if s != nil {
 			out.parts[name(i)] = s
 		}
+	}
+	if q, _ := dataOf(t); f.u.isRecord(q) {
+		out.parts[itself] = one(f.region())
 	}
 	return out
 }
@@ -524,17 +666,39 @@ func (f *flow) call(x *core.Call) (core.Expr, *shape) {
 	}
 	// The arrays of the arguments, by the names that the callee has for them.
 	args := map[string][]int{}
-	var paths []string
-	for i, p := range d.Params {
-		f.u.shapeFor(p.Type, itoa(i), func(path string) int {
-			_, inner, _ := strings.Cut(path, ".")
-			args[path] = find(ss[i], inner)
+	var paths, owned []string
+	var passed []int
+	cells := map[int]int{} // by parameter
+	arg := func(t types.Type, prefix string, s *shape) {
+		f.u.shapeFor(t, prefix, func(path string) int {
+			args[path] = find(s, strings.TrimPrefix(strings.TrimPrefix(path, prefix), "."))
 			paths = append(paths, path)
 			return lostRegion
 		})
 	}
+	for i, p := range d.Params {
+		in := inCell(p.Type)
+		if in == nil {
+			arg(p.Type, itoa(i), ss[i])
+			continue
+		}
+		args[itoa(i)] = ss[i].all()
+		c, followed := f.cell(ss[i])
+		for j, s := range ss {
+			if j != i && slices.Contains(s.all(), c) {
+				followed = false
+			}
+		}
+		if followed {
+			cells[i] = c
+			passed = append(passed, c)
+			owned = append(owned, onlyCell(i))
+			arg(in, inside(i), f.cells[c])
+		} else {
+			f.lose(ss[i])
+		}
+	}
 	after := f.live.after[x]
-	var owned []string
 	for _, p := range paths {
 		var others []int
 		for _, q := range paths {
@@ -542,7 +706,7 @@ func (f *flow) call(x *core.Call) (core.Expr, *shape) {
 				others = append(others, args[q]...)
 			}
 		}
-		if f.owned(args[p], after, others) {
+		if f.owned(args[p], after, others, passed...) {
 			owned = append(owned, p)
 		}
 	}
@@ -572,24 +736,42 @@ func (f *flow) call(x *core.Call) (core.Expr, *shape) {
 		f.lose(&shape{regions: args[p]})
 	}
 	made := map[string]int{}
-	out := f.u.shapeFor(x.Type, "", func(string) int { return lostRegion })
-	out.each(func(path string, s *shape) {
-		s.regions = nil
-		for _, n := range v.result.shape[path] {
-			switch {
-			case n == "lost":
-				s.regions = union(s.regions, []int{lostRegion})
-			case strings.HasPrefix(n, "new "):
-				if made[n] == 0 {
-					made[n] = f.region()
-				}
-				s.regions = union(s.regions, []int{made[n]})
-			default:
-				s.regions = union(s.regions, args[n])
-			}
+	left := func(t types.Type, prefix string) *shape {
+		out := f.u.shapeFor(t, prefix, func(string) int { return lostRegion })
+		out.each(func(path string, s *shape) { s.regions = f.regionsOf(v.result.shape[prefix+path], args, made) })
+		return out
+	}
+	for i := range d.Params {
+		c, ok := cells[i]
+		switch {
+		case !ok:
+		case slices.Contains(strings.Fields(v.owned), onlyCell(i)) && !f.lost[c]:
+			f.setCell(c, left(inCell(d.Params[i].Type), inside(i)), true)
+		default:
+			f.lose(one(c))
 		}
-	})
-	return x, out
+	}
+	return x, left(x.Type, "")
+}
+
+// regionsOf returns the regions that a summary names, given those of the
+// arguments and those made so far for the names of new ones.
+func (f *flow) regionsOf(names []string, args map[string][]int, made map[string]int) []int {
+	var out []int
+	for _, n := range names {
+		switch {
+		case n == "lost":
+			out = union(out, []int{lostRegion})
+		case strings.HasPrefix(n, "new "):
+			if made[n] == 0 {
+				made[n] = f.region()
+			}
+			out = union(out, []int{made[n]})
+		default:
+			out = union(out, args[n])
+		}
+	}
+	return out
 }
 
 // find returns the regions of a part of a shape, given its path.
@@ -753,6 +935,27 @@ var natives = map[string]*nativeFacts{
 
 func (f *flow) native(x *core.Call, g *core.Global) (core.Expr, *shape) {
 	after := f.live.after[x]
+	if op := cellNative(x); op != "" {
+		ss := f.list(x.Args)
+		if op == "_cellNew" {
+			if !f.u.arrays(x.Type) {
+				return x, nil
+			}
+			c := f.region()
+			f.setCell(c, ss[0], true)
+			return x, one(c)
+		}
+		c, followed := f.cell(ss[0])
+		switch {
+		case op == "_cellGet" && followed:
+			return x, f.cells[c]
+		case op == "_cellSet" && followed:
+			f.setCell(c, ss[1], true)
+		case op == "_cellSet":
+			f.lose(ss...)
+		}
+		return x, f.unknown(x.Type)
+	}
 	n := natives[g.Name.String()]
 	if n == nil {
 		f.lose(f.list(x.Args)...)

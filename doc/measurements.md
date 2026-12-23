@@ -103,6 +103,7 @@ ones: pipeline, service, maps and JSON.
 | The same, depth 20 | 3.28 ms, 0 allocs | 3.29 ms, 0 allocs | 1.00 |  |  |
 | Abort: 1e5 `try`, 1 in 8 failing | 70.1 µs, 0 allocs | 82.2 µs, 0 allocs | 0.85 | 132 µs | 0.53 |
 | Service: decode 1000 lines, look up, respond | 124 µs, 926 allocs | 74.6 µs, 577 allocs | 1.67, a miss | 205 µs | 0.61 |
+| Server with its maps in one `State`, 10,000 requests | 978 µs, 10064 allocs | 273 µs, 27 allocs | 3.6, a miss | | |
 | `Array.sort`, 1e4 | 897 µs, 4 allocs | 1.2 ms, 2 allocs | 0.75 | 448 µs | 2.00 |
 | `Array.filterMap`, half kept | 17.1 µs, 2 allocs | 24 µs, 14 allocs | 0.71 |  |  |
 | `Monad.flatMap`, two for each | 48 µs, 5 allocs | 59.1 µs, 19 allocs | 0.81 |  |  |
@@ -118,13 +119,19 @@ ones: pipeline, service, maps and JSON.
 | `Json.decode`, 1,000 records (150 KB) | 1.04 ms, 3009 allocs | 1.14 ms, 5017 allocs | 0.92 | 3.03 ms | 0.34 |
 | `Json.encode`, the same | 507 µs, 2025 allocs | 500 µs, 4 allocs | 1.01 | 3.75 ms | 0.14 |
 
-Three of 24 miss the target against Go:
+Four of 25 miss the target against Go:
 
 - **Service, 1.7.** The Go form walks over the bytes of the body and copies
   nothing. The Kelp form makes a string of the body, splits it into lines, and
   makes a string for each line of the answer before joining them: 102 KB against
   27. Closing the gap needs `split` and `join` as parts of fused loops, or a
   program that works on `Bytes`.
+- **A server with its maps in one `State`, 3.6.** Every request makes about five
+  changes and lookups. The maps and the record around them change in place, which took
+  the time from 7.9 ms to 1.0 and the allocations from 123,936 to 10,064. What is left is
+  one array of 16 numbers copied for each request, as `getOr(Array.set(xs, i, x), xs)`
+  names the old array again, with the garbage collection it causes, and the lookups below.
+  Measured by itself, medians of four rounds.
 - **Looking up in a small map, 1.55,** and **counting words, 1.65.** `Std.Map`
   keeps the order of insertion, so a lookup reads the slot and then the entry,
   where Go finds the key next to the slot and compares eight slots at once. In a
