@@ -56,7 +56,7 @@ func loadStd() {
 			for k, v := range stdIface {
 				deps[k] = v
 			}
-			cfg.Deps = deps
+			cfg.Deps = iface.Of(deps)
 			res, cds := check.Check(cfg, std.AST)
 			ds := append(std.Diag, cds...)
 			if errs := errorsOnly(ds); len(errs) > 0 {
@@ -191,7 +191,7 @@ func compileViews(t testing.TB, files map[string]string, imp goimport.Importer) 
 		for k, v := range ifaces {
 			cdeps[k] = v
 		}
-		cfg := &check.Config{Module: mod, Deps: cdeps, Go: imp, Entry: mod == "Main"}
+		cfg := &check.Config{Module: mod, Deps: iface.Of(cdeps), Go: imp, Entry: mod == "Main"}
 		res, ds := check.Check(cfg, parsed[mod])
 		if errs := errorsOnly(ds); len(errs) > 0 {
 			t.Fatalf("%s", render(errs))

@@ -3,7 +3,6 @@ package driver
 import (
 	"cmp"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -22,7 +21,9 @@ type module struct {
 	goPaths     []string          // "import go" paths, sorted, unique
 	// seesGo is set when checking the module may need what Go packages declare:
 	// it imports one, or a module that it depends on may give it a Go value.
-	// The standard library gives none.
+	// The standard library gives none. It says when to load Go packages early and
+	// which steps of a Nix build get them; the cache goes by what was asked
+	// (cacheRecord.Go).
 	seesGo bool
 	// broken is set when the module cannot be checked: it imports a
 	// missing module, is on an import cycle, or depends on such a module.
@@ -34,30 +35,6 @@ type module struct {
 type graph struct {
 	mods  map[string]*module
 	order []string // dependencies before dependents; ties by name
-	// closure maps a module to its transitive dependencies, sorted.
-	closure map[string][]string
-	// imports is what the modules import that a step of a per-module build was
-	// given. Their closures are worked out when asked for (closureOf): few are,
-	// and a large program has thousands of modules.
-	imports map[string][]string
-}
-
-// closureOf returns the transitive dependencies of a module, sorted.
-func (g *graph) closureOf(name string) []string {
-	if cl, ok := g.closure[name]; ok {
-		return cl
-	}
-	seen := map[string]bool{}
-	todo := slices.Clone(g.imports[name])
-	for len(todo) > 0 {
-		m := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-		if !seen[m] {
-			seen[m] = true
-			todo = append(todo, g.imports[m]...)
-		}
-	}
-	return slices.Sorted(maps.Keys(seen))
 }
 
 // graphSource provides what graph building needs; the session implements
@@ -70,7 +47,7 @@ type graphSource interface {
 // buildGraph reads the import headers of roots and, transitively, of every
 // module they import. Files are scanned in parallel, one wave per level.
 func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagnostic) {
-	g := &graph{mods: map[string]*module{}, closure: map[string][]string{}}
+	g := &graph{mods: map[string]*module{}}
 	var ds []diag.Diagnostic
 	var wave []*module
 	for _, s := range roots {
@@ -317,8 +294,8 @@ func (g *graph) importSpan(from, to string) diag.Span {
 	return diag.Span{File: m.file}
 }
 
-// topoSort orders modules dependencies first, propagates broken to
-// dependents, and computes transitive closures.
+// topoSort orders modules dependencies first and propagates broken and
+// seesGo to dependents.
 func (g *graph) topoSort() {
 	state := map[string]int{} // 0 new, 1 visiting, 2 done
 	var visit func(n string)
@@ -328,7 +305,6 @@ func (g *graph) topoSort() {
 		}
 		state[n] = 1
 		m := g.mods[n]
-		all := map[string]bool{}
 		m.seesGo = len(m.goPaths) > 0
 		for _, d := range m.deps {
 			if state[d] == 1 { // a cycle, already reported
@@ -339,17 +315,7 @@ func (g *graph) topoSort() {
 				m.broken = true
 			}
 			m.seesGo = m.seesGo || g.mods[d].seesGo && !g.mods[d].std
-			all[d] = true
-			for _, t := range g.closure[d] {
-				all[t] = true
-			}
 		}
-		cl := make([]string, 0, len(all))
-		for t := range all {
-			cl = append(cl, t)
-		}
-		slices.Sort(cl)
-		g.closure[n] = cl
 		state[n] = 2
 		g.order = append(g.order, n)
 	}

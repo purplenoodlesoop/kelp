@@ -115,10 +115,11 @@ func TestCacheSkipsUnchangedModules(t *testing.T) {
 		t.Fatalf("body edit checked %v", st.Checked)
 	}
 
-	// An interface edit re-checks the direct and transitive dependents.
+	// An interface edit re-checks the modules that read it, which here are its
+	// importers, and no others as long as theirs stay the same.
 	fx.write("Lib.kelp", "sig f\nsig g\nbody 2\n")
 	_, st = fx.check("Far.kelp")
-	if !slices.Equal(st.Checked, []string{"Far", "Lib", "Main"}) {
+	if !slices.Equal(st.Checked, []string{"Lib", "Main"}) {
 		t.Fatalf("interface edit checked %v", st.Checked)
 	}
 
@@ -294,11 +295,19 @@ func TestGoImportsLoadedOnlyWhenChecking(t *testing.T) {
 	if fx.fe.count("importer") != 1 {
 		t.Fatalf("a fully cached run must not load Go packages")
 	}
-	// go.mod is part of the key of modules with Go imports.
+	// When the Go side changes, a module is asked for again what it asked, and
+	// checked again when an answer differs.
 	fx.write("go.mod", "module example.org/p\n\ngo 1.24\n")
-	_, st := fx.check(".")
-	if !slices.Equal(st.Checked, []string{"Main"}) {
-		t.Fatalf("go.mod change checked %v", st.Checked)
+	if _, st := fx.check("."); len(st.Checked) != 0 || fx.fe.count("importer") != 2 {
+		t.Fatalf("the same answers: checked %v, %d importers", st.Checked, fx.fe.count("importer"))
+	}
+	if fx.check("."); fx.fe.count("importer") != 2 {
+		t.Fatal("that the answers hold was not remembered")
+	}
+	fx.fe.goChange = "2"
+	fx.write("go.mod", "module example.org/p\n\ngo 1.25\n")
+	if _, st := fx.check("."); !slices.Equal(st.Checked, []string{"Main"}) {
+		t.Fatalf("another answer: checked %v", st.Checked)
 	}
 }
 

@@ -113,7 +113,7 @@ String encode[ToJson<a>](a value) {
 
 /// `encode` with options.
 String encodeWith[ToJson<a>](a value, JsonOptions options) {
-  _written(ToJson.write(value, _writer(options.indent), options))
+  _encoded(options.indent, (to) -> ToJson.write(value, to, options))
 }
 
 /// One line for people, with the place: `users[2].name: expected a string, found 3`.
@@ -335,12 +335,12 @@ j _tree(
   j fn(Array<(String, j)>) ofObject
 )
 
-JsonWriter _writer(Int indent)
+// The text of what the function writes. It is one native, since its buffer is used again: the
+// writer must not be left over from another text.
+String _encoded(Int indent, JsonWriter fn(JsonWriter) write)
 
 // A writer whose result is for `_reader`.
 JsonWriter _tapeWriter()
-
-String _written(JsonWriter)
 
 JsonReader _reader(JsonWriter)
 
@@ -378,111 +378,109 @@ String _madeName(JsonWriter, String name, String fn(String) naming)
 // Instances for the types of the prelude and the library
 
 instance ToJson<Json> {
-  toJson(value, options) { value }
+  toJson(value, _) { value }
 }
 
 instance FromJson<Json> {
-  fromJson(value, options) { value },
-  read(from, options) { _treeOf(from) }
+  fromJson(value, _) { value },
+  read(from, _) { _treeOf(from) }
 }
 
 instance ToJson<Bool> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeBool(to, value) }
+  write(value, to, _) { _writeBool(to, value) }
 }
 
 instance FromJson<Bool> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) {
+  read(from, _) {
     if _kind(from) == 1 { _number(from) == 1 } else { _expected("true or false", from) }
   }
 }
 
 instance ToJson<String> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeText(to, value) }
+  write(value, to, _) { _writeText(to, value) }
 }
 
 instance FromJson<String> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { _string(from) }
+  read(from, _) { _string(from) }
 }
 
 instance ToJson<Int> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeInt(to, value) }
+  write(value, to, _) { _writeInt(to, value) }
 }
 
 instance FromJson<Int> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) {
-    if _kind(from) == 2 { _number(from) } else { _expected("a whole number", from) }
-  }
+  read(from, _) { if _kind(from) == 2 { _number(from) } else { _expected("a whole number", from) } }
 }
 
 instance ToJson<Int8> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeInt(to, Int.fromInt8(value)) }
+  write(value, to, _) { _writeInt(to, Int.fromInt8(value)) }
 }
 
 instance FromJson<Int8> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { _whole(from, Int8.fromInt, "Int8") }
+  read(from, _) { _whole(from, Int8.fromInt, "Int8") }
 }
 
 instance ToJson<Int16> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeInt(to, Int.fromInt16(value)) }
+  write(value, to, _) { _writeInt(to, Int.fromInt16(value)) }
 }
 
 instance FromJson<Int16> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { _whole(from, Int16.fromInt, "Int16") }
+  read(from, _) { _whole(from, Int16.fromInt, "Int16") }
 }
 
 instance ToJson<Int32> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeInt(to, Int.fromInt32(value)) }
+  write(value, to, _) { _writeInt(to, Int.fromInt32(value)) }
 }
 
 instance FromJson<Int32> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { _whole(from, Int32.fromInt, "Int32") }
+  read(from, _) { _whole(from, Int32.fromInt, "Int32") }
 }
 
 instance ToJson<UInt8> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeInt(to, Int.fromUInt8(value)) }
+  write(value, to, _) { _writeInt(to, Int.fromUInt8(value)) }
 }
 
 instance FromJson<UInt8> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { _whole(from, UInt8.fromInt, "UInt8") }
+  read(from, _) { _whole(from, UInt8.fromInt, "UInt8") }
 }
 
 instance ToJson<UInt16> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeInt(to, Int.fromUInt16(value)) }
+  write(value, to, _) { _writeInt(to, Int.fromUInt16(value)) }
 }
 
 instance FromJson<UInt16> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { _whole(from, UInt16.fromInt, "UInt16") }
+  read(from, _) { _whole(from, UInt16.fromInt, "UInt16") }
 }
 
 instance ToJson<UInt32> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeInt(to, Int.fromUInt32(value)) }
+  write(value, to, _) { _writeInt(to, Int.fromUInt32(value)) }
 }
 
 instance FromJson<UInt32> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) { _whole(from, UInt32.fromInt, "UInt32") }
+  read(from, _) { _whole(from, UInt32.fromInt, "UInt32") }
 }
 
 instance ToJson<UInt64> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) {
+  write(value, to, _) {
     match Int.fromUInt64(value) {
       Some(number) -> _writeInt(to, number),
       None -> _writeText(to, Show.show(value))
@@ -492,7 +490,7 @@ instance ToJson<UInt64> {
 
 instance FromJson<UInt64> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) {
+  read(from, _) {
     if _kind(from) == 4 {
       match UInt64.parse(_text(from)) {
         Some(number) -> number,
@@ -506,12 +504,12 @@ instance FromJson<UInt64> {
 
 instance ToJson<Float> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeFloat(to, value) }
+  write(value, to, _) { _writeFloat(to, value) }
 }
 
 instance FromJson<Float> {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) {
+  read(from, _) {
     match _kind(from) {
       3 -> _float(from),
       2 -> Float.fromInt(_number(from)),
@@ -522,7 +520,7 @@ instance FromJson<Float> {
 
 instance ToJson<Float32> {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) {
+  write(value, to, _) {
     _writeFloat(to, getOr(Float.parse(Show.show(value)), Float.fromFloat32(value)))
   }
 }
@@ -621,12 +619,12 @@ instance FromJson<Secret<a>>[FromJson<a>] {
 
 instance ToJson<AsText<label, a>>[Textual<a>] {
   toJson(value, options) { _toTree(value, options) },
-  write(value, to, options) { _writeText(to, Textual.format(value.value)) }
+  write(value, to, _) { _writeText(to, Textual.format(value.value)) }
 }
 
 instance FromJson<AsText<label, a>>[Known<label>, Textual<a>] {
   fromJson(value, options) { _fromTree(value, options) },
-  read(from, options) {
+  read(from, _) {
     text = _string(from)
     match Textual.parse(text) {
       Some(value) -> AsText(value),
@@ -690,8 +688,8 @@ class _ToFields<a> {
 }
 
 instance _ToFields<NoFields> {
-  named(fields, to, options) { to },
-  unnamed(fields, to, options) { to }
+  named(_, to, _) { to },
+  unnamed(_, to, _) { to }
 }
 
 instance _ToFields<Field<label, t, rest>>[Known<label>, ToJson<t>, _ToFields<rest>] {
@@ -716,7 +714,7 @@ class _ToCases<a> {
 
 instance _ToCases<NoCases> {
   plain() { _Plain(all = True) },
-  writeCase(cases, isPlain, to, options) { to }
+  writeCase(_, _, to, _) { to }
 }
 
 instance _ToCases<Case<label, fields, rest>>[Known<label>, _ToFields<fields>, _ToCases<rest>] {
@@ -813,8 +811,8 @@ class _FromFields<a> {
 }
 
 instance _FromFields<NoFields> {
-  named(object, place, options) { NoFields },
-  unnamed(from, place, index, count, options) {
+  named(_, _, _) { NoFields },
+  unnamed(from, _, index, count, _) {
     if index < count { _mismatch(from, "expected ${index} items, found ${count}") }
     NoFields
   }

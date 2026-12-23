@@ -2,7 +2,8 @@
 ///
 /// A type says what a command takes, a field for each option. `UInt16 listenPort` is
 /// `--listen-port`, which has to be given, `Option<UInt16>` one that may be left out, `Array<UInt16>`
-/// one that may be repeated, `Bool` a switch, and `Argument<UInt16>` an argument without a name.
+/// one that may be repeated, `Bool` a switch, and `Argument<UInt16>` an argument without a name. A
+/// field may have a type with options of its own, which stand beside the others.
 /// `UInt16 port as "listen"` is `--listen`. Options come in any order, before and after arguments,
 /// as `--listen 80` or `--listen=80`, and after `--` everything is an argument.
 
@@ -57,7 +58,7 @@ Command<a> command[Options<o>](
   Array<Detail> details,
   a fn[Fail<Misuse>](o) meaning
 ) {
-  Form<o> form = Options.form()
+  Form<o> form = Options.options()
   options = _detailed(form.options, details)
   Command(
     name,
@@ -92,7 +93,7 @@ Command<b> sharing[Options<o>](
   Array<Command<a>> commands,
   b fn[Fail<Misuse>](o, a) meaning
 ) {
-  Form<o> form = Options.form()
+  Form<o> form = Options.options()
   options = _detailed(form.options, details)
   Command(
     name,
@@ -129,96 +130,114 @@ a run[Go](Command<a> program) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Values
 
-/// A type that an option may have: every type with the class `Textual`, and those above that say how
-/// often the option may come. A program writes an instance only to choose another placeholder, with
-/// `one`.
+/// A type that a field of a command's type may have: every type with the class `Textual`, and those
+/// below. A program writes an instance only to choose another placeholder, with `one`:
+/// `instance FromFlag<Colour> { form(name) { Flags.one(name, "COLOUR", parse) } }`.
 class FromFlag<a> {
-  Reading<a> reading()
+  /// For the field with this name, `"listen-port"`.
+  Form<a> form(String name)
 }
 
-/// How the value of an option is read.
-opaque type Reading<a>(
+/// Options, and how a value is read from them.
+opaque type Form<a>(Array<_Option> options, a fn[Fail<_Problem>](_Given) read)
+
+type _Option(
+  String name,
   // What help calls the value.
   String placeholder,
   _Count count,
   Bool isArgument,
-  // From every value that was given, with what is wrong with them.
-  a fn[Fail<String>](Array<String>) read
+  String text,
+  Option<String> otherwise
 )
 
 type _Count = _Switch | _Once | _AtMostOnce | _AnyNumber
 
+type _Given = Map<String, Array<String>>
+
+// What is wrong with the option of this name.
+type _Problem(String option, String words)
+
 /// Reads one value with the function. Help calls it by the placeholder, `ADDRESS`.
-Reading<a> one(String placeholder, Option<a> fn(String) parse) {
-  Reading(
-    placeholder,
-    count = _Once,
-    isArgument = False,
-    read = (values) -> match Array.last(values) {
-      Some(text) -> orFail(parse(text), "takes ${placeholder}, not \"${text}\""),
-      None -> fail("is needed")
-    }
-  )
+Form<a> one(String name, String placeholder, Option<a> fn(String) parse) {
+  _single(name, placeholder, _Once, (values) -> match Array.last(values) {
+    Some(text) ->
+      orFail(parse(text), _Problem(option = name, words = "takes ${placeholder}, not \"${text}\"")),
+    None -> fail(_Problem(option = name, words = "is needed"))
+  })
 }
 
 instance FromFlag<Bool> {
-  reading() {
-    Reading(
-      placeholder = "",
-      count = _Switch,
-      isArgument = False,
-      read = (values) -> match Array.last(values) {
-        None | Some("false") -> False,
-        Some("true") -> True,
-        Some(other) -> fail("takes no value, not \"${other}\"")
+  form(name) {
+    _single(name, "", _Switch, (values) -> match Array.last(values) {
+      None | Some("false") -> False,
+      Some("true") -> True,
+      Some(other) -> fail(_Problem(option = name, words = "takes no value, not \"${other}\""))
+    })
+  }
+}
+
+/// `None` when nothing is given. Of a type with several options, all that it needs have to be given
+/// as soon as one is; an option with a default counts as given.
+instance FromFlag<Option<a>>[FromFlag<a>] {
+  form(name) {
+    Form<a> inner = FromFlag.form(name)
+    options = Functor.map(inner.options, (option) ->
+      if option.count == _Once { _Option(...option, count = _AtMostOnce) } else { option }
+    )
+    Form(
+      options,
+      read = (given) -> if Foldable.any(options, (option) -> Map.contains(given, option.name)) {
+        Some(inner.read(given))
+      } else {
+        None
       }
     )
   }
 }
 
-instance FromFlag<Option<a>>[FromFlag<a>] {
-  reading() {
-    Reading<a> inner = FromFlag.reading()
-    Reading(
-      ...inner,
-      count = _AtMostOnce,
-      read = (values) -> if Array.isEmpty(values) { None } else { Some(inner.read(values)) }
-    )
-  }
-}
-
+/// An option that may come again and again.
 instance FromFlag<Array<a>>[FromFlag<a>] {
-  reading() {
-    Reading<a> inner = FromFlag.reading()
-    Reading(
-      ...inner,
-      count = _AnyNumber,
-      read = (values) -> Functor.map(values, (value) -> inner.read([value]))
+  form(name) {
+    Form<a> inner = FromFlag.form(name)
+    option = _onlyOption(inner, "an Array")
+    Form(
+      options = [_Option(...option, count = _AnyNumber)],
+      read = (given) -> Functor.map(getOr(Map.get(given, name), []), (value) ->
+        inner.read(Map.insert(given, name, [value]))
+      )
     )
   }
 }
 
 instance FromFlag<Argument<a>>[FromFlag<a>] {
-  reading() {
-    Reading<a> inner = FromFlag.reading()
-    Reading(...inner, isArgument = True, read = (values) -> Argument(inner.read(values)))
+  form(name) {
+    Form<a> inner = FromFlag.form(name)
+    option = _onlyOption(inner, "an Argument")
+    Form(
+      options = [_Option(...option, isArgument = True)],
+      read = (given) -> Argument(inner.read(given))
+    )
   }
 }
 
 /// A value that no message repeats. Others on the machine can read the arguments of a program, so
 /// this is for what is worth nothing soon, such as a code that works once.
 instance FromFlag<Secret<a>>[FromFlag<a>] {
-  reading() {
-    Reading<a> inner = FromFlag.reading()
-    Reading(
-      ...inner,
-      read = (values) -> match try(() -> inner.read(values)) {
+  form(name) {
+    Form<a> inner = FromFlag.form(name)
+    option = _onlyOption(inner, "a Secret")
+    Form(
+      options = inner.options,
+      read = (given) -> match try(() -> inner.read(given)) {
         Ok(value) -> secret(value),
-        Err(_) if Array.isEmpty(values) -> fail("is needed"),
-        Err(_) -> fail("takes ${inner.placeholder}")
+        Err(problem) -> if Map.contains(given, name) {
+          fail(_Problem(option = name, words = "takes ${option.placeholder}"))
+        } else {
+          fail(problem)
+        }
       }
     )
   }
@@ -226,11 +245,36 @@ instance FromFlag<Secret<a>>[FromFlag<a>] {
 
 /// Any type that is a text, of the library or the program's own.
 instance FromFlag<AsText<label, a>>[Known<label>, Textual<a>] {
-  reading() {
+  form(name) {
     Label<label> label = Known.label()
-    one(_placeholderFor(label.name), (text) ->
+    one(name, _placeholderFor(label.name), (text) ->
       Functor.map(Textual.parse(text), (value) -> AsText(value))
     )
+  }
+}
+
+/// A type with fields of its own has its options beside those of the others, for what several
+/// commands share. The name of the field does not show.
+instance FromFlag<Record<label, fields>>[Options<fields>] {
+  form(name) { _ofFields() }
+}
+
+Form<a> _single(
+  String name,
+  String placeholder,
+  _Count count,
+  a fn[Fail<_Problem>](Array<String>) read
+) {
+  Form(
+    options = [_Option(name, placeholder, count, isArgument = False, text = "", otherwise = None)],
+    read = (given) -> read(getOr(Map.get(given, name), []))
+  )
+}
+
+_Option _onlyOption(Form<a> form, String around) {
+  match form.options {
+    [only] -> only,
+    else -> unreachable("${around} holds one value, not a type with options of its own")
   }
 }
 
@@ -246,58 +290,36 @@ String _placeholderFor(String type_) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // The options of a type
-
-type _Option(
-  String name,
-  String placeholder,
-  _Count count,
-  Bool isArgument,
-  String text,
-  Option<String> otherwise
-)
-
-type _Given = Map<String, Array<String>>
-
-/// The options of a type and how to read them.
-opaque type Form<a>(Array<_Option> options, a fn[Fail<String>](_Given) read)
 
 /// Every type with one variant has it whose fields may be options.
 class Options<a> {
-  Form<a> form()
+  Form<a> options()
 }
 
 instance Options<Record<label, fields>>[Options<fields>] {
-  form() {
-    Form<fields> inner = Options.form()
-    Form(options = inner.options, read = (given) -> Record(fields = inner.read(given)))
-  }
+  options() { _ofFields() }
 }
 
 instance Options<NoFields> {
-  form() { Form(options = [], read = (_) -> NoFields) }
+  options() { Form(options = [], read = (_) -> NoFields) }
 }
 
 instance Options<Field<label, t, rest>>[Known<label>, FromFlag<t>, Options<rest>] {
-  form() {
+  options() {
     Label<label> label = Known.label()
-    Reading<t> reading = FromFlag.reading()
-    Form<rest> others = Options.form()
-    name = getOr(label.external, _kebab(label.name))
-    Reading(placeholder, count, isArgument, ...) = reading
-    option = _Option(name, placeholder, count, isArgument, text = "", otherwise = None)
+    Form<t> own = FromFlag.form(getOr(label.external, _kebab(label.name)))
+    Form<rest> others = Options.options()
     Form(
-      options = [option] ++ others.options,
-      read = (given) -> {
-        value = mapError(
-          (String problem) -> "${if isArgument { name } else { "--${name}" }} ${problem}",
-          () -> reading.read(getOr(Map.get(given, name), []))
-        )
-        Field(value, rest = others.read(given))
-      }
+      options = own.options ++ others.options,
+      read = (given) -> Field(value = own.read(given), rest = others.read(given))
     )
   }
+}
+
+Form<Record<label, fields>> _ofFields[Options<fields>]() {
+  Form<fields> inner = Options.options()
+  Form(options = inner.options, read = (given) -> Record(fields = inner.read(given)))
 }
 
 // `listenPort` is `listen-port`.
@@ -337,7 +359,10 @@ a _understood[Fail<Stopped>](
       Ok(value) -> value,
       Err(Misuse(reason)) -> _misused(page, reason)
     },
-    Err(problem) -> _misused(page, problem)
+    Err(_Problem(option, words)) -> {
+      isArgument = Foldable.any(page.options, (one) -> one.name == option && one.isArgument)
+      _misused(page, "${if isArgument { option } else { "--${option}" }} ${words}")
+    }
   }
 }
 
@@ -356,7 +381,6 @@ _Given _withArguments[Fail<Stopped>](_Page page, _Given given, Array<String> arg
   }
 }
 
-// ---------------------------------------------------------------------------
 // Commands in commands
 
 Array<(String, String)> _named(Array<Command<a>> commands) {
@@ -373,7 +397,6 @@ a _chosen[Fail<Stopped>](_Page page, Array<Command<a>> commands, Array<String> a
   }
 }
 
-// ---------------------------------------------------------------------------
 // Help
 
 type _Page(
@@ -432,7 +455,6 @@ String _placeholderOf(_Option option) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // pflag
 
 // The values of each option, and the arguments. Those of a choice of commands begin with the

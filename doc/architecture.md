@@ -69,7 +69,7 @@ func Format(w io.Writer, m *Module) error // canonical layout, comments kept
 type Config struct {
 	Module string
 	Std    bool
-	Deps   map[string]*iface.Interface // transitive closure, keyed by module path
+	Deps   *iface.Reader // the interfaces of all it depends on; notes what is asked
 	Go     goimport.Importer
 }
 func Interface(cfg *Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic)

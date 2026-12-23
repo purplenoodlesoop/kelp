@@ -22,7 +22,7 @@ jobs:
         # pull requests, on all three. main only gets commits that passed there,
         # so its run is for the caches that every branch reads.
         os: ${{ fromJSON((startsWith(github.ref_name, 's2-') || github.ref_name == 'main') && '["ubuntu-latest"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
-        part: [compiler, programs, rest]
+        part: [compiler, emitter, programs, rest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:

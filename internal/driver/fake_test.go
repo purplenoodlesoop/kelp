@@ -36,10 +36,11 @@ import (
 //	panic PHASE                the phase panics for this module
 //	anything else              a body line, not part of the interface
 type fakeFrontend struct {
-	mu     sync.Mutex
-	calls  map[string][]string // phase -> modules, in call order
-	srcs   map[string][]byte   // file -> source, seen by Parse
-	seenGo []string
+	mu       sync.Mutex
+	calls    map[string][]string // phase -> modules, in call order
+	srcs     map[string][]byte   // file -> source, seen by Parse
+	goChange string              // changes what the importer answers
+	seenGo   []string
 }
 
 func newFake() *fakeFrontend {
@@ -165,19 +166,20 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 	src := f.src(m)
 	f.panicIf("check", m.File, src)
 	for _, im := range m.Imports {
-		if im.Kind != syntax.ImportGo && im.Kind != syntax.ImportJS && cfg.Deps[im.Path] == nil {
+		if im.Kind != syntax.ImportGo && im.Kind != syntax.ImportJS && cfg.Deps.Module(im.Path) == nil {
 			panic("missing dependency interface " + im.Path)
 		}
 		if im.Kind == syntax.ImportGo {
 			if cfg.Go == nil {
 				panic("no importer")
 			}
+			cfg.Go.Package(im.Path)
 			f.mu.Lock()
 			f.seenGo = append(f.seenGo, im.Path)
 			f.mu.Unlock()
 		}
 	}
-	if cfg.Module != types.PreludeModule && cfg.Deps[types.PreludeModule] == nil {
+	if cfg.Module != types.PreludeModule && cfg.Deps.Module(types.PreludeModule) == nil {
 		panic("no prelude")
 	}
 	var ds []diag.Diagnostic
@@ -199,7 +201,7 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 
 func (f *fakeFrontend) NewImporter(cfg goimport.Config) goimport.Importer {
 	f.record("importer", cfg.Dir)
-	return &goimport.Fake{Packages: map[string]string{"fmt": "fmt"}}
+	return &goimport.Fake{Packages: map[string]string{"fmt": "fmt" + f.goChange}}
 }
 
 func (f *fakeFrontend) Views(cfg *check.Config, m *syntax.Module) *core.Module {

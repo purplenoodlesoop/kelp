@@ -172,6 +172,13 @@ func goroot(env []string) string {
 	return root
 }
 
+// Toolchain says where the Go toolchain of env is and which version: another
+// one may be put in its place.
+func Toolchain(env []string) []string {
+	root := goroot(env)
+	return []string{root, fileContent(filepath.Join(root, "VERSION"))}
+}
+
 // shippedKey identifies what std.zip was made with; "" when the environment
 // could change the standard library in a way the key does not say.
 func shippedKey(env, flags []string) string {

@@ -239,30 +239,18 @@ func TestStaleFiles(t *testing.T) {
 	}
 }
 
-func TestModuleKeyDependsOnEveryInput(t *testing.T) {
+func TestBaseKeyDependsOnEveryInput(t *testing.T) {
 	m := &module{source: &source{module: "M", file: "M.kelp"}}
-	g := &module{source: &source{module: "M", file: "M.kelp"}, goPaths: []string{"fmt"}, seesGo: true}
-	base := moduleKey("c", m, "s", [][2]string{{"A", "1"}}, "go")
-	variants := []string{
-		moduleKey("c2", m, "s", [][2]string{{"A", "1"}}, "go"),
-		moduleKey("c", m, "s2", [][2]string{{"A", "1"}}, "go"),
-		moduleKey("c", m, "s", [][2]string{{"A", "2"}}, "go"),
-		moduleKey("c", m, "s", [][2]string{{"A", "1"}, {"B", "1"}}, "go"),
-		moduleKey("c", m, "s", nil, "go"),
-		moduleKey("c", &module{source: &source{module: "M", file: "M.kelp", std: true}}, "s", [][2]string{{"A", "1"}}, "go"),
-		moduleKey("c", g, "s", [][2]string{{"A", "1"}}, "go"),
-	}
+	base := baseKey("c", m, "s")
 	seen := map[string]bool{base: true}
-	for i, v := range variants {
+	for i, v := range []string{
+		baseKey("c2", m, "s"),
+		baseKey("c", m, "s2"),
+		baseKey("c", &module{source: &source{module: "M", file: "M.kelp", std: true}}, "s"),
+	} {
 		if seen[v] {
 			t.Errorf("variant %d collides", i)
 		}
 		seen[v] = true
-	}
-	if moduleKey("c", m, "s", [][2]string{{"A", "1"}}, "other go") != base {
-		t.Error("the Go environment must not affect modules without Go imports")
-	}
-	if moduleKey("c", g, "s", nil, "go") == moduleKey("c", g, "s", nil, "go2") {
-		t.Error("the Go environment must affect modules with Go imports")
 	}
 }

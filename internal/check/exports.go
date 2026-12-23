@@ -85,7 +85,7 @@ func (w *mentionWalker) typ(t syntax.Type) {
 	switch t := t.(type) {
 	case *syntax.TypeName:
 		if t.Name.Qualifier == "" && syntax.IsPrivateName(t.Name.Name) {
-			if ent := w.c.local.types[t.Name.Name]; ent != nil {
+			if ent := w.c.local.typ(t.Name.Name); ent != nil {
 				w.c.add(diag.Errorf(CodeExportsPrivate, t.Name.Span(), "%s is visible to other modules but mentions the private %s %s", w.owner, ent.what(), t.Name.Name).
 					WithRelated(ent.span, "%s is declared here", t.Name.Name).
 					WithNote("rename %s without the leading underscore, or make %s private as _%s", t.Name.Name, w.name, w.name))

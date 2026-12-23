@@ -145,10 +145,7 @@ Go.Ptr<Exec.Cmd> _process[Go, Async, State<_Written>](Command command) {
 }
 
 _signal[Go, Fail<Go.Error>](Go.Ptr<Exec.Cmd> process, Syscall.Signal signal) {
-  match process.Process {
-    Some(running) -> running.Signal(signal),
-    None -> ()
-  }
+  Foldable.forEach(process.Process, (running) -> running.Signal(signal))
 }
 
 // Keeps what the program writes, and ends the program when that is too much.

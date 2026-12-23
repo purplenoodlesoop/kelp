@@ -955,9 +955,12 @@ around `Chan.receive` can drop a message that arrives as the time runs out.
 3. Bodies in parts are routes and requests of their own, `Http.streaming`,
    `Http.download` and `Http.exchange`, without a limit on size or time. A
    failure in the middle breaks the answer off.
-4. A client follows as many redirects as its limits say; with 0 the redirect is
-   the answer.
-5. Section 9: a function given to Go ends with the context that an argument of the
+4. A client follows as many redirects as its options say; with 0 the redirect is
+   the answer. One from https to http is an error, and to another host go only
+   headers that say what is sent and accepted.
+5. A client believes certificates that the system trusts, or one that it is given
+   (`Pinned`), and can send every request to a Unix socket.
+6. Section 9: a function given to Go ends with the context that an argument of the
    call has, such as a request.
 
 ## Stopping in good order, 2026-12-23
@@ -1123,12 +1126,16 @@ codes over `rsc.io/qr`. Settled while building them:
 3. The options that a group of commands shares come before the command.
 4. A misused command line ends with status 1, help with 0.
 5. What cannot be read is repeated in the message, except in a `Secret`.
-6. A type with the class `Textual` is a value of an option, and its name in capitals is
+6. A field may have a type with options of its own, for what several commands share. An
+   `Option` of such a type is a group: all that it needs is given, or nothing.
+7. A type with the class `Textual` is a value of an option, and its name in capitals is
    what help calls the value. Texts and numbers are `TEXT` and `NUMBER`.
 
 `Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
 `FileError`, and finds users by name. `Lib.Terminal` says whether there is a
-terminal and reads a line that it does not show.
+terminal and reads a line that it does not show. It turns the echo off itself, with
+`github.com/pkg/term/termios`, since the one call of `golang.org/x/term` for it cannot be
+cancelled.
 ## Routes of bytes, 2026-12-22
 
 `Rpc.unaryBytes` and `Rpc.streamingBytes` answer a method with the bytes of its
@@ -1159,6 +1166,20 @@ another package keeps unnamed as a type argument, and writing the type of an
 unnamed struct with tags. The errors are E0513 and E0516; what it would take is
 in doc/decisions-goimport.md.
 
+## Purity of values found out at the start, 2026-12-23
+
+Section 9 ("Purity"): `var tag = os.Getenv("TAG")` never changes while a program
+runs, but it differs from run to run, so a Go function that reads it is not pure,
+and neither is reading it from Kelp. The check of a pure test, which runs again only
+when something it uses changed, could have shown the result of another environment.
+
+## Characters that are not seen, 2026-12-23
+
+Section 10 ("Formatter"): `kelp fmt` turned `"\u{a0}"` and `"\u{202e}"` into the
+characters themselves, which nobody reading the source could see. It now writes
+control characters, format characters and all spaces but the ordinary one as escapes,
+as `Show` does. A joiner between two characters that are not ASCII stays, as in an
+emoji made of several.
 ## Small additions to the library, 2026-12-23
 
 Found by counting what std, lib and island wrote by hand, and approved by the owner's coordinator:
@@ -1203,3 +1224,10 @@ that a class asks about is an error with a place.
 
 The owner widened the later goal of self-hosting: everything in the compiler that
 can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting").
+
+## What is checked again after an edit, 2026-12-23
+
+Section 10 ("Separate compilation") says that `kelp build` checks exactly the
+modules that use what changed. Before, a change of any interface checked everything
+above the module. The one thing that is still coarse: modules that derive a class are
+checked again after any edit of the class's module, since its bodies are in them.

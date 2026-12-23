@@ -515,11 +515,11 @@ func (c *checker) stdGoValue(x *ctx, e syntax.Expr) *valueEnt {
 	var ent *valueEnt
 	if q.Qualifier != "" {
 		if im := c.quals[q.Qualifier]; im != nil && c.goQuals[q.Qualifier] == nil {
-			ent = im.scope.values[q.Name]
+			ent = im.scope.value(q.Name)
 		}
-	} else if x.env.find(q.Name) == nil && c.local.values[q.Name] == nil {
+	} else if x.env.find(q.Name) == nil && c.local.value(q.Name) == nil {
 		for _, im := range c.imports {
-			if v := im.open.values[q.Name]; v != nil {
+			if v := im.open.value(q.Name); v != nil {
 				ent = v
 			}
 		}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,32 +15,37 @@ import (
 	"strings"
 
 	"kelp/internal/diag"
+	"kelp/internal/goimport"
 	"kelp/internal/iface"
 )
 
 // The incremental cache (doc/decisions-driver.md, "Cache").
 //
 // One record per module is kept in <out>/cache/index.json. A record is
-// valid for a run when its key equals the key computed now:
+// valid for a run when both hold:
 //
-//	key = H(cache format, compiler fingerprint, module path, span file name,
-//	        standard-library flag, H(source),
-//	        for every transitive dependency: its path and interface fingerprint,
-//	        for modules with Go imports: the Go environment key, which covers
-//	        the Go packages of the whole program)
+//   - its base is the one computed now (baseKey), a hash of the cache format, the
+//     compiler fingerprint, the module path, the span file name, the
+//     standard-library flag and the source;
+//   - everything the check asked about other modules (iface.Reader) and about
+//     Go (goimport.Asked) has the same answer now. The checker is deterministic
+//     and learns about them in no other way, so it would give the same result.
 //
-// The interface fingerprint (iface.Fingerprint) changes only when what a
-// module exports changes, so a body-only edit re-checks the edited module
-// and no dependent. A record holds what a check produced that later runs
+// So a module is checked again when a declaration changes that it uses, and not
+// when another one of the same module does. The second condition need not be
+// looked at when no interface below the module changed, which one hash tells
+// (unit.beneath).
+//
+// A record holds what a check produced that later runs
 // need without the check: the interface, its fingerprint, the module's
 // non-error diagnostics, its tests, and (after an emitting command) the
 // generated files with their hashes. The files of a module with derived
 // instances also depend on the bodies of the class's instances for the view
 // types (internal/derive): the record lists the modules these came from with
-// the hashes of their sources. Modules with errors are never
+// their keys. Modules with errors are never
 // recorded, so their diagnostics are recomputed and reported every time.
 
-const cacheFormat = 3
+const cacheFormat = 4
 
 type cacheIndex struct {
 	Format    int                     `json:"format"`
@@ -54,6 +60,12 @@ type cacheIndex struct {
 }
 
 type cacheRecord struct {
+	Base string `json:"base"`
+	// Below is a hash of all interfaces below the module, and Reads the
+	// questions about them with hashes of the answers.
+	Below string            `json:"below"`
+	Reads map[string]string `json:"reads"`
+	// Key identifies all that the check depended on (moduleKey).
 	Key         string            `json:"key"`
 	SrcHash     string            `json:"srcHash"`
 	Fingerprint string            `json:"fingerprint"`
@@ -65,9 +77,13 @@ type cacheRecord struct {
 	// empty when the module has not been emitted.
 	EmitKey string    `json:"emitKey,omitempty"`
 	Files   []genFile `json:"files,omitempty"`
-	// Views maps the modules whose bodies the files depend on to the hash of
-	// their source.
+	// Views maps the modules whose bodies the files depend on to their keys.
 	Views map[string]string `json:"views,omitempty"`
+	// Go is what was asked about Go while the module was checked and emitted,
+	// and GoKey the Go side (goEnvKey) that last gave these answers, "" when it
+	// has no key. The record holds only while it gets the same ones.
+	Go    goimport.Answers `json:"go,omitzero"`
+	GoKey string           `json:"goKey,omitempty"`
 }
 
 type testMainRecord struct {
@@ -123,17 +139,21 @@ func (h *hasher) add(fields ...string) {
 	}
 }
 
-// moduleKey computes a module's cache key. deps lists every transitive
-// dependency with its interface fingerprint, sorted by module path.
-func moduleKey(compiler string, m *module, srcHash string, deps [][2]string, goEnv string) string {
+// baseKey identifies what a module's check depends on besides other modules and
+// Go: a record says itself what it takes from those (cacheRecord.Reads and Go).
+func baseKey(compiler string, m *module, srcHash string) string {
 	h, sum := newHasher()
 	h.add("kelp-module", strconv.Itoa(cacheFormat), strconv.Itoa(iface.Version), compiler, m.module, m.file, strconv.FormatBool(m.std), srcHash)
-	h.add("deps", strconv.Itoa(len(deps)))
-	for _, d := range deps {
-		h.add(d[0], d[1])
-	}
-	if m.seesGo {
-		h.add("go", goEnv)
+	return sum()
+}
+
+// moduleKey identifies everything a module's check depended on: reads is what it
+// asked about other modules, and goAnswers identifies what it asked about Go.
+func moduleKey(base string, reads map[string]string, goAnswers string) string {
+	h, sum := newHasher()
+	h.add(base, goAnswers)
+	for _, q := range slices.Sorted(maps.Keys(reads)) {
+		h.add(q, reads[q])
 	}
 	return sum()
 }
@@ -203,10 +223,10 @@ func compilerFingerprint(out string) (string, exeStamp) {
 
 // goEnvKey identifies everything outside Kelp sources that can change
 // what a Go import means: go.mod, go.sum, vendor/modules.txt and the
-// variables of goEnvKeyVars. The toolchain is pinned together with the
-// compiler, which is in every key. The key is
-// empty when go.mod replaces a module by a local directory, which the key
-// cannot track; modules with Go imports are then never cached.
+// variables of goEnvKeyVars, and the toolchain with its version, which can be
+// replaced where it is. The key is empty when go.mod replaces a module by a
+// local directory, which the key cannot track; what modules asked about Go is
+// then asked again in every run.
 //
 // It also covers the Go packages of the whole program and the project's own
 // Go files.
@@ -216,6 +236,7 @@ func goEnvKey(p *project, env []string, paths []string) string {
 	}
 	h, sum := newHasher()
 	h.add("go-env", string(p.goMod))
+	h.add(goimport.Toolchain(env)...)
 	addGoEnv(h, env)
 	h.add(paths...)
 	p.ownGoFiles(h, paths)
@@ -227,7 +248,29 @@ func goEnvKey(p *project, env []string, paths []string) string {
 		}
 		h.add(f, string(data))
 	}
+	addVendored(h, filepath.Join(p.root, "vendor"))
 	return sum()
+}
+
+// addVendored adds what tells the Go files under vendor/ apart from edited ones.
+// One that Nix made is a link into its store and never changes.
+func addVendored(h *hasher, dir string) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return
+	}
+	h.add("vendor", real)
+	if strings.HasPrefix(real, "/nix/store/") {
+		return
+	}
+	_ = filepath.WalkDir(real, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".go") {
+			if st, err := d.Info(); err == nil {
+				h.add(path, strconv.FormatInt(st.Size(), 10), strconv.FormatInt(st.ModTime().UnixNano(), 10))
+			}
+		}
+		return nil
+	})
 }
 
 // addGoEnv adds the variables of goEnvKeyVars, and those of the C compiler.
@@ -244,13 +287,18 @@ func addGoEnv(h *hasher, env []string) {
 // proxies) cannot, and some differ in every shell session.
 var goEnvKeyVars = []string{"GOROOT", "CGO_ENABLED", "GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64"}
 
-// testMainKey identifies the generated test runner: it depends only on
-// the test modules (their keys) and the emit options.
-func testMainKey(compiler, emitKey string, modules []string, keys map[string]string) string {
+// testMainKey identifies the generated test runner, which depends only on the
+// test modules and on the emit options. It is ""
+// when the cache does not hold them all.
+func (s *session) testMainKey() string {
 	h, sum := newHasher()
-	h.add("kelp-testmain", strconv.Itoa(cacheFormat), compiler, emitKey)
-	for _, m := range modules {
-		h.add(m, keys[m])
+	h.add("kelp-testmain", strconv.Itoa(cacheFormat), s.compiler, s.emitKey)
+	for _, m := range s.roots {
+		r := s.cache.Modules[m]
+		if r == nil {
+			return ""
+		}
+		h.add(m, r.Key)
 	}
 	return sum()
 }
