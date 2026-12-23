@@ -60,18 +60,15 @@ type Order(String id as "order_id", Int totalCents, Option<String> note)
 
 type Status = Open | Paid(Int cents)
 
-Result<JsonError, Order> read(String text) {
-  try(() -> {
-    Order order = Json.decode(text)
-    order
-  })
+Order read[Fail<JsonError>](String text) {
+  Json.decode(text)
 }
 
 json[Test]() {
   order = Order(id = "a", totalCents = 5, note = None)
   text = Json.encode(order)
   Test.assertEqual("{\"order_id\":\"a\",\"totalCents\":5,\"note\":null}", text)
-  Test.assertEqual(Ok(order), read(text))
+  Test.assertEqual(Ok(order), try(() -> read(text)))
   Test.assertEqual("[\"Open\",{\"Paid\":{\"cents\":2}}]", Json.encode([Open, Paid(cents = 2)]))
   snake = JsonOptions(...Json.defaults, naming = Json.snakeCase)
   Test.assertEqual(

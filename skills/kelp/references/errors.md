@@ -257,6 +257,9 @@ User f() {
 }
 ```
 
+E0119, a parameter without a name: a function takes no patterns, `format(Money(cents))` is
+`format(Money money)`. The errors that follow in other files go away with it.
+
 E0134, a type inside a pattern: `(Int a, b) = pair` is not allowed. Bind the pair
 first, or each part.
 

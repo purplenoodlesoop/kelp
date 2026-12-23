@@ -43,3 +43,9 @@ constant cannot have such a type; make it a function.
 - A `Bytes` is copied once on its way to a Go writer; a writer may not change what it gets, so the copy could go where the runtime can rely on that.
 - A request that goes through an owner task allocates 2.8 times as often as in plain Go, in many small places; `Chan.select` through reflection is one of them.
 - `Lib.Http` makes a map of the headers of every request, also when the route looks at none.
+
+## From the review of all Kelp code, 2026-12-23
+
+- E0200 for a module that is not imported offers the fix "write Time.fromUnix", which is what is written: the fix is the import line.
+- A pattern as a parameter of a top-level function (E0119) makes other files report false errors about the number of arguments.
+- E0134 for `((Int cents, Int count)) -> ...` could say to write `((Int, Int) pair) -> ...`.
