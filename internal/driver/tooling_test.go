@@ -108,6 +108,7 @@ func TestEveryCommandAcceptsTheCommonFlags(t *testing.T) {
 		{[]string{"test"}, "run tests", true},
 		{[]string{"fmt", "--check"}, "format", false},
 		{[]string{"doc", "Main"}, "doc", false},
+		{[]string{"highlight", "Main.kelp"}, "highlight", false},
 	}
 	for _, c := range commands {
 		// The flags may stand before the file, after the command; -C also

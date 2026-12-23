@@ -5,28 +5,40 @@
 }:
 let
   root = ../website;
+  own = lib.fileset.unions [
+    (root + "/package.json")
+    (root + "/package-lock.json")
+    (root + "/tsconfig.json")
+    (root + "/vite.config.ts")
+    (root + "/index.html")
+    (root + "/.oxlintrc.json")
+    (root + "/.oxfmtrc.json")
+    (root + "/src")
+    (root + "/plugins")
+    (root + "/content")
+    (root + "/public")
+    (root + "/samples")
+  ];
   src = lib.fileset.toSource {
     inherit root;
+    fileset = own;
+  };
+  # The highlighter is tested on every Kelp file of the repository.
+  tested = lib.fileset.toSource {
+    root = ../.;
     fileset = lib.fileset.unions [
-      (root + "/package.json")
-      (root + "/package-lock.json")
-      (root + "/tsconfig.json")
-      (root + "/vite.config.ts")
-      (root + "/index.html")
-      (root + "/.oxlintrc.json")
-      (root + "/.oxfmtrc.json")
-      (root + "/src")
-      (root + "/plugins")
-      (root + "/content")
-      (root + "/public")
-      (root + "/samples")
+      own
+      (root + "/test")
+      (lib.fileset.fileFilter (file: file.hasExt "kelp") ../.)
     ];
   };
   nodejs = pkgs.nodejs_24;
   website = pkgs.buildNpmPackage {
     pname = "kelp-website";
     version = "0.1.0";
-    inherit src nodejs;
+    inherit nodejs;
+    src = tested;
+    sourceRoot = "source/website";
     npmDeps = pkgs.fetchNpmDeps {
       inherit src;
       name = "kelp-website-npm-deps";
@@ -39,6 +51,7 @@ let
       npm run check
       npm run lint
       npm run fmt:check
+      npm test
     '';
     installPhase = ''
       runHook preInstall
