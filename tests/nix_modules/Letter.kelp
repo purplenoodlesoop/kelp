@@ -1,0 +1,12 @@
+// Calls the method of a Go value and imports no Go package itself, so what the
+// method is is known only through the module that the value comes from.
+
+import Drafts
+
+String greeting[Go](String name) {
+  Drafts.names(name).Replace("dear NAME")
+}
+
+greets[Test, Go]() {
+  Test.assertEqual("dear Ann", greeting("Ann"))
+}

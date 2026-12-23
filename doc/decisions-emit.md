@@ -104,13 +104,7 @@ Why it is right:
 
 A handler that is looked up in many short scopes is still copied in each. A copy is made for the operations of one effect, so its cost depends on what the code uses and not on what is installed around it.
 
-Measured with `examples/uptime` (`tests/load`), requests over HTTP on an M-series Mac, allocations and processor time of the server for each, against the same service in plain Go:
-
-| | Development, before | now | Release, before | now | Go |
-|---|---|---|---|---|---|
-| `/health` | 953, 126 us | 86, 43 us | 452, 81 us | 63, 40 us | 34, 32 us |
-| `DELETE`, through the owner task | 1005, 156 us | 145, 60 us | 477, 98 us | 101, 53 us | 37, 35 us |
-| `/sites`, 25 kB | 1104, 578 us | 226, 350 us | 988, 608 us | 202, 365 us | 636, 272 us |
+What a request of an HTTP service costs with this, against plain Go, is in `doc/measurements.md`, "A service over HTTP".
 
 ## Tail calls
 

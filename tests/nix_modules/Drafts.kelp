@@ -1,0 +1,8 @@
+// Gives other modules a Go value.
+
+import Std.Go (Ptr)
+import go "strings" as Strings
+
+Go.Ptr<Strings.Replacer> names[Go](String name) {
+  Strings.NewReplacer("NAME", name)
+}
