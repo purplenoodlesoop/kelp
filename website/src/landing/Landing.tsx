@@ -121,9 +121,9 @@ const State = () => (
     <h2 class={s.heading}>How far along is it?</h2>
     <p>
       Far enough to run something real, too young for you to depend on. Our first real program is{" "}
-      <a href="https://github.com/island-protocol/kelp-island">the backend of a private network</a>,
-      rewritten in Kelp in public. It passes all 28 of its machine tests, on virtual machines that
-      sleep, wake and lose their network.
+      <a href="https://github.com/purplenoodlesoop/island">the backend of a private network</a>,
+      rewritten in Kelp in public. It runs a real network, and its machine tests put it on virtual
+      machines that sleep, wake and lose their network.
     </p>
     <div class={s.columns}>
       <div>

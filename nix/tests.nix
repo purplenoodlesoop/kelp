@@ -170,6 +170,16 @@ lib.mapAttrs goTest (
       "internal/syntax"
       "internal/types"
     ];
+    # What colours a file, and the fixtures of the highlighters without the
+    # compiler: every Kelp file of the repository is read.
+    test-highlight = {
+      packages = [ "internal/highlight" ];
+      reads = [
+        (ofType [ "kelp" ] ../.)
+        ../doc/highlighting.md
+        ../website/test
+      ];
+    };
     test-goimport = {
       packages = [ "internal/goimport" ];
       env.KELP_SHIPPED = "required";

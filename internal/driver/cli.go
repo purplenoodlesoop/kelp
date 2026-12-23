@@ -53,6 +53,8 @@ Commands:
   doc --trusted [<Module>]           list the uses of Go.pure, with their
                                      reasons: in one module, or in all of Std
                                      and Lib
+  highlight [--json] <file>          print a file coloured, as HTML; --json gives
+                                     each piece of it with what it is
   compile-module <step> ...          compile one module, for build systems
   version                            print the compiler version
   help [command]                     print this help
@@ -60,7 +62,8 @@ Commands:
 Flags of every command:
   -C dir        run as if started in dir
   --json        machine-readable output on stdout: one JSON object per
-                diagnostic (and per result for "test" and "bench"), nothing else
+                diagnostic (per result for "test" and "bench", per piece for
+                "highlight"), nothing else
   --out dir     output directory, inside the project (default <project>/_kelp)
   --timings     print the wall time of every phase to stderr
   --no-cache    ignore the caches under <out>/cache
@@ -199,7 +202,7 @@ before:
 		})
 	case "doc":
 		fs.BoolVar(&c.trusted, "trusted", false, "")
-	case "check", "run", "emit":
+	case "check", "run", "emit", "highlight":
 	default:
 		return nil, &usageError{fmt.Sprintf("unknown command %q", c.name)}
 	}
@@ -238,6 +241,11 @@ before:
 		}
 		if len(c.paths) != 1 {
 			return nil, &usageError{"doc needs exactly one module: kelp doc <Module>, for example kelp doc Std.Prelude"}
+		}
+	case "highlight":
+		c.paths = append(c.paths, after...)
+		if len(c.paths) != 1 {
+			return nil, &usageError{"highlight needs exactly one file: kelp highlight <File.kelp>"}
 		}
 	case "build", "emit":
 		c.paths = append(c.paths, after...)
@@ -315,6 +323,8 @@ func mainWith(ctx context.Context, args []string, base *Options) int {
 		var items []DocItem
 		items, ds, err = Doc(ctx, opt, c.paths[0])
 		writeDoc(opt.Stdout, items, opt.JSON)
+	case "highlight":
+		ds, err = Highlight(ctx, opt, c.paths[0])
 	case "check":
 		ds, err = Check(ctx, opt, c.paths)
 	case "emit":

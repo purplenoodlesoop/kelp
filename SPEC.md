@@ -1495,6 +1495,7 @@ kelp emit --out <dir> <Main.kelp>                emit Go only
 kelp fmt [--check] <file-or-dir>...              rewrite files in canonical form
 kelp doc <Module>                                print a module's visible API
 kelp doc --trusted [<Module>]                    list the uses of Go.pure
+kelp highlight [--json] <file>                   print a file coloured
 kelp compile-module <step> ...                   compile one module, for build systems
 
 Every command accepts -C <dir>, --timings and --no-cache.
@@ -1973,6 +1974,12 @@ underneath where the Go function is pure.
 
 - `kelp doc` prints the signatures and documentation comments of a module's
   visible names.
+- `kelp highlight` says of every character of a file what it is, from the
+  compiler's own tokens and syntax tree, names resolved as far as one file
+  allows. It prints HTML with the recommended colours, or with `--json` one
+  object per piece. A file that does not parse is coloured too.
+  `doc/highlighting.md` lists the kinds; every other highlighter for Kelp is
+  held to what this command says.
 - Cross-compilation passes the target through to Go: `GOOS`, `GOARCH` and
   `CGO_ENABLED` mean what they mean to the `go` command, for `kelp check` too.
 - Go's tools do not read Kelp. `nix run .#deps` tells them what Kelp code

@@ -38,7 +38,7 @@ something you can afford to restart.
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
 | **Release builds** | `build --release`: the whole program optimized, and compared with development builds on random programs | Works |
 | **Skills** | The language's documentation, for agents | Works |
-| **In use** | [`examples/todo`](examples/todo), a small tool; [`kelp-island`](https://github.com/island-protocol/kelp-island), the backend of a mesh network, rewritten: it passes all 28 machine tests of the original and its own 406 | Works |
+| **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network, and has 406 tests and its machine tests | Works |
 
 After that: a JavaScript backend, and a compiler written
 in Kelp. Everything planned or under discussion is in the

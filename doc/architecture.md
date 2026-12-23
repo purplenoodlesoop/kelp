@@ -37,6 +37,7 @@ printed once by the driver in the human or `--json` format.
 |---|---|---|
 | `internal/diag` | shared (done) | spans, diagnostics, renderers, collector |
 | `internal/syntax` | parser engineer | tokens, lexer, AST (shared shape), parser, dumper, formatter |
+| `internal/highlight` | shared | what every part of a file is, for colours (`doc/highlighting.md`) |
 | `internal/types` | checker engineer (behaviour); shapes and printer are shared | kinds, types, rows, schemes, descriptors, Go descriptors, unification, printer |
 | `internal/check` | checker engineer | resolution, inference, classes, effects, exhaustiveness, elaboration to core |
 | `internal/iface` | shared (done) | module interfaces and their serialization |

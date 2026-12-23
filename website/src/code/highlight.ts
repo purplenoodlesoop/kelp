@@ -1,3 +1,7 @@
+import type { Kind, Piece } from "./kelp/kind.ts";
+import { lex, textPieces, type Token } from "./kelp/lexer.ts";
+import { Reader } from "./kelp/reader.ts";
+
 const entities: { readonly [key: string]: string } = {
   "&": "&amp;",
   "<": "&lt;",
@@ -8,42 +12,41 @@ const entities: { readonly [key: string]: string } = {
 export const escape = (text: string): string =>
   text.replaceAll(/[&<>"]/gu, (character) => entities[character] ?? character);
 
-const span = (kind: string, text: string): string => `<span class="${kind}">${escape(text)}</span>`;
-
-const tokens =
-  /(?<comment>\/\/[^\n]*)|(?<text>"(?:\\.|\$\{[^}]*\}|[^"\\])*")|(?<keyword>\b(?:import|as|go|opaque|type|effect|class|instance|fn|match|if|else|abort)\b)|(?<number>\b\d[\d_.]*\b)|(?<name>\b_*[A-Z][A-Za-z0-9_]*\b)|(?<call>(?<=\b[A-Z][A-Za-z0-9]*\.)[a-z][A-Za-z0-9]*|\b[a-z][A-Za-z0-9]*(?=[([]))|(?<sign>\|>|->|\.\.\.)/gu;
-
-const text = (source: string): string =>
-  source
-    .split(/(\$\{[^}]*\})/u)
-    .map((part) => (part.startsWith("${") ? span("hole", part) : span("str", part)))
-    .join("");
-
-const kinds: { readonly [key: string]: string } = {
-  comment: "com",
-  keyword: "kw",
-  number: "num",
-  name: "ty",
-  call: "call",
-  sign: "op",
-};
-
-const paint = (groups: { readonly [key: string]: string | undefined }, whole: string): string => {
-  if (groups["text"] !== undefined) {
-    return text(whole);
+const tokenPieces = (source: string, token: Token, kind: Kind): readonly Piece[] => {
+  const { start, end } = token;
+  if (kind === "character") {
+    return textPieces(source, start, end, kind);
   }
-  const kind = Object.keys(kinds).find((name) => groups[name] !== undefined);
-  return kind === undefined ? escape(whole) : span(kinds[kind] ?? "", whole);
+  if (kind !== "string") {
+    return kind === "plain" ? [] : [{ kind, start, end }];
+  }
+  const from = token.kind === "mid" || token.kind === "tail" ? start + 1 : start;
+  const to = token.kind === "head" || token.kind === "mid" ? end - 2 : end;
+  return [
+    { kind: "interpolation", start, end: from },
+    ...textPieces(source, from, to, kind),
+    { kind: "interpolation", start: to, end },
+  ];
 };
 
+/** What the parts of a file or a piece of Kelp are, in order; what is left out is plain. */
+export const pieces = (source: string): readonly Piece[] => {
+  const { tokens, comments } = lex(source);
+  const kinds = new Reader(source, tokens).read();
+  return [
+    ...comments,
+    ...tokens.flatMap((token, index) => tokenPieces(source, token, kinds[index] ?? "plain")),
+  ]
+    .filter((piece) => piece.start < piece.end)
+    .toSorted((left, right) => left.start - right.start);
+};
+
+/** Kelp as HTML: each piece in a span whose class is its kind. */
 export const highlight = (source: string): string => {
-  const matches = [...source.matchAll(tokens)];
-  const pieces = matches.flatMap((match, index) => {
-    const previous = matches[index - 1];
-    const from = previous === undefined ? 0 : previous.index + previous[0].length;
-    return [escape(source.slice(from, match.index)), paint(match.groups ?? {}, match[0])];
+  const found = pieces(source);
+  const html = found.map(({ kind, start, end }, index) => {
+    const before = source.slice(found[index - 1]?.end ?? 0, start);
+    return `${escape(before)}<span class="${kind}">${escape(source.slice(start, end))}</span>`;
   });
-  const last = matches.at(-1);
-  const end = last === undefined ? 0 : last.index + last[0].length;
-  return pieces.join("") + escape(source.slice(end));
+  return html.join("") + escape(source.slice(found.at(-1)?.end ?? 0));
 };

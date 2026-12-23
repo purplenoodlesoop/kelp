@@ -103,6 +103,12 @@ design only.
 - `kelp doc --trusted` lists every use of `Go.pure` in `Std` and `Lib`, the only modules that can have one, or in one module: file, line, declaration and reason (`module`, `name`, `reason`, `file`, `line` in JSON).
 - `--json` prints one object per line: `module`, `name`, `kind`, `signature`, `doc`, `defaults`, `trusted`, `from`, `file`, `line`.
 
+## kelp highlight
+
+- It takes one file and needs no project, as `kelp fmt`. It reports nothing about syntax errors and exits with 0: an editor asks for colours while code is half written.
+- HTML is the default since it can be looked at; it brings its colours in a `style` element, light and dark. `--json` prints `kind`, `text`, `start` and `end` (byte offsets), `line` and `col`. Plain text between pieces is left out.
+- Names are resolved in the one file, without its imports: which imported names are effects and classes is known for `Std` and `Lib` (`internal/highlight/names.go`, compared with the libraries by a test) and otherwise read from how the file uses them.
+
 ## kelp test
 
 - `--filter` selects tests whose `Module.name` contains the string, case-sensitively. When none does, the command says so on stderr and exits 0.

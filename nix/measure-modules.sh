@@ -2,7 +2,7 @@
 # stage 7) and prints a section for doc/measurements.md. Run through
 # "nix run .#measure-modules -- [modules]"; JOBS sets --max-jobs, which is one
 # for each processor otherwise. With SHAPE=island it builds the programs of
-# kelp-island and edits declarations there. REVISION names a commit whose
+# kelp-island (the tag kelp-island-history of island) and edits declarations there. REVISION names a commit whose
 # library and compiler are measured instead of the checkout's.
 set -euo pipefail
 count=${1:-2000}
@@ -52,7 +52,7 @@ row() {
 }
 
 if [ "${SHAPE:-}" = island ]; then
-  git clone --quiet https://github.com/island-protocol/kelp-island "$work/src"
+  git clone --quiet https://github.com/purplenoodlesoop/island "$work/src"
   git -C "$work/src" checkout --quiet cb92331
   cd "$work/src"
   # This commit was written against a name of Lib.Http that changed before both

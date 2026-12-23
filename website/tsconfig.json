@@ -26,5 +26,5 @@
     "allowUnusedLabels": false,
     "skipLibCheck": false
   },
-  "include": ["src", "plugins", "vite.config.ts"]
+  "include": ["src", "plugins", "test", "vite.config.ts"]
 }
