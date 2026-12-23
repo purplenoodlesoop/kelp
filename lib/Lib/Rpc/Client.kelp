@@ -1,5 +1,6 @@
 /// Calls to a server of Protocol Buffers' services, in gRPC over HTTP/2.
 
+import Lib.Internal.Connections
 import Lib.Internal.Rpc as Shared
 import Lib.Internal.Server
 import Lib.Internal.Waiting
@@ -51,7 +52,7 @@ b connect[Calling, r](Target target, b fn[Fail<RpcError>, r](Connection) action)
   transport = _transport(target)
   using(
     () -> Connection(origin = _origin(target), client = _httpClient(transport)),
-    (_) -> transport.CloseIdleConnections(),
+    (_) -> Connections.close(transport),
     action
   )
 }

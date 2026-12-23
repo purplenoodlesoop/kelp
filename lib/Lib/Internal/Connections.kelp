@@ -1,0 +1,12 @@
+/// The connections of an HTTP client that is no longer needed.
+
+import Std.Go
+import go "net/http" as Http
+import go "time" as GoTime
+
+/// Closes them. One over HTTP/2 whose last request was cancelled a moment ago is not idle yet, and
+/// Go would keep it, with its goroutines on both sides, so they are looked at once more.
+close[Go](Go.Ptr<Http.Transport> transport) {
+  transport.CloseIdleConnections()
+  _ = GoTime.AfterFunc(GoTime.Second, transport.CloseIdleConnections)
+}

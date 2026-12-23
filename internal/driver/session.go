@@ -84,8 +84,12 @@ type unit struct {
 	rec          *cacheRecord // the record from the previous run, if any
 	definiteMiss bool         // the cache cannot answer, whatever the dependencies
 	order        int          // its place in graph.order: what it depends on comes before
-	hit          bool
-	done         chan struct{}
+	// reach has a bit for the order of every module that this one depends on
+	// (session.reaches).
+	reachOnce sync.Once
+	reach     []uint64
+	hit       bool
+	done      chan struct{}
 
 	base string // baseKey
 	// key identifies all that the check depends on (moduleKey). A module that
@@ -453,17 +457,33 @@ type below struct {
 	u *unit
 }
 
+// Index knows only those: whether another module of the program is finished by
+// now is a matter of chance, and a build by Nix has no other modules at all.
 func (b below) Index(module string) *iface.Index {
 	d := b.s.units[module]
-	if d == nil || d.order >= b.u.order {
+	if d == nil || !b.s.reaches(b.u, d) {
 		return nil
 	}
-	select {
-	case <-d.done:
-		return d.index()
-	default:
-		return nil // not one that u depends on: those are done
-	}
+	return d.index()
+}
+
+// reaches reports whether u depends on d, directly or not.
+func (s *session) reaches(u, d *unit) bool {
+	u.reachOnce.Do(func() {
+		u.reach = make([]uint64, u.order/64+1)
+		for _, m := range u.module.deps {
+			dep := s.units[m]
+			if dep.order >= u.order { // a cycle, already reported
+				continue
+			}
+			u.reach[dep.order/64] |= 1 << (dep.order % 64)
+			s.reaches(dep, dep)
+			for i, w := range dep.reach {
+				u.reach[i] |= w
+			}
+		}
+	})
+	return d.order < u.order && u.reach[d.order/64]&(1<<(d.order%64)) != 0
 }
 
 func (b below) Foreign() []*types.InstanceInfo {
@@ -533,14 +553,6 @@ func (s *session) interfacePhase() {
 			defer close(u.done)
 			for _, d := range u.deps {
 				<-s.units[d].done
-			}
-			if u.rec != nil {
-				// Its record may ask about modules it does not depend on now.
-				for m := range iface.Asked(u.rec.Reads) {
-					if d := s.units[m]; d != nil && d.order < u.order {
-						<-d.done
-					}
-				}
 			}
 			sem <- struct{}{}
 			defer func() { <-sem }()

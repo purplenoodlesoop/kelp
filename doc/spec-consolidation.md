@@ -1273,6 +1273,12 @@ modules that use what changed. Before, a change of any interface checked everyth
 above the module. The one thing that is still coarse: modules that derive a class are
 checked again after any edit of the class's module, since its bodies are in them.
 
+## A type whose instances never end, 2026-12-23
+
+A derived instance is one for each constructor or row that a type is given, so a type
+`T<f, a>` that holds a `T<G<f>, a>` would need instances without an end. The compiler
+looked for them for ever; it now says that there is no instance. `T<Array<a>>` inside
+`T<a>` is no such case: one instance serves both.
 ## What Nix builds again after an edit, 2026-12-23
 
 Section 17 ("Per-module Nix") says what a module's two derivations are made from: what
