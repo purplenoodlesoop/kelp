@@ -7,6 +7,9 @@
 /// Give such a call a way to end, for example by closing what it reads from in a `using` around
 /// it.
 ///
+/// Pure code is never interrupted. A long computation that should end with its task is a function
+/// that requires `Async`: it stops at any of its rounds.
+///
 /// When `main` requires `Async`, the first SIGINT or SIGTERM cancels its scope, so `using` releases
 /// what is held; a second one ends the process at once.
 
@@ -34,10 +37,14 @@ a await[Async](Task<a> task)
 Array<b> all[Async, r](Array<a> items, Int limit, b fn[r](a) work)
 
 /// Runs both and returns the result of the one that finishes first, whether it succeeds or fails.
-/// The other is cancelled.
+/// The other is cancelled, and waited for: pure work in it runs to its end, as in `timeout`.
 a race[Async, r](a fn[r]() first, a fn[r]() second)
 
 /// Runs the action and cancels it when the time is up, which gives `None`.
+///
+/// A limit takes effect where the action waits or runs code that requires `Async`. Pure work is not
+/// interrupted: it runs to its end, and only then is the result `None`. To make long work stop,
+/// let the function that loops require `Async`; each of its rounds is then a place to stop.
 Option<a> timeout[Async, r](Duration duration, a fn[r]() action)
 
 /// Waits. A duration of zero or less does not wait.

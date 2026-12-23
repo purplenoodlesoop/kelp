@@ -21,15 +21,15 @@ import (
 // test runner cannot be reused: emit.TestMain needs their core, which the
 // cache does not keep.
 func (s *session) decideTestMain() {
-	cached := !s.noCache
+	known := !s.noCache
 	for _, r := range s.roots {
 		u := s.units[r]
 		if u == nil || !u.ifaceOK {
 			return
 		}
-		cached = cached && u.hit
+		known = known && u.hit
 	}
-	if t := *s.runnerRecord(); cached && t != nil && t.Key == s.testMainKey() &&
+	if t := *s.runnerRecord(); known && t != nil && t.Key == s.testMainKey() &&
 		fileHasHash(filepath.Join(s.genDir(), filepath.FromSlash(t.File.Path)), t.File.Hash) {
 		s.testRec = t
 		return
@@ -53,7 +53,7 @@ func (s *session) emitPhase() {
 	defer s.tm.stop()
 	var todo []*unit
 	for _, name := range s.g.order {
-		if u := s.units[name]; u.checked && !u.failed {
+		if u := s.units[name]; u.checked && !u.failed && !u.wrongBelow {
 			todo = append(todo, u)
 		}
 	}
@@ -189,7 +189,7 @@ func (s *session) releasePhase() {
 		mods = append(mods, u.result.Core)
 	}
 	// KELP_VERIFY makes the optimizer check its own work; the tests set it.
-	cfg := opt.Config{Entry: s.mainModule, Verify: os.Getenv("KELP_VERIFY") != ""}
+	cfg := opt.Config{Entry: s.mainModule, Large: emit.LargeTypes(mods), Verify: os.Getenv("KELP_VERIFY") != ""}
 	if s.runner() {
 		var names []string
 		for _, r := range s.roots {
@@ -252,8 +252,8 @@ func (s *session) viewsOf(name string) *core.Module {
 	}
 	u.viewsOnce.Do(func() {
 		s.parse(u)
-		cfg, ok := s.config(u)
-		if u.ast == nil || !ok {
+		cfg := s.config(u, iface.NewReader(below{s, u}))
+		if u.ast == nil {
 			return
 		}
 		if d := guard("deriving", name, u.file, func() {
@@ -382,6 +382,9 @@ func (s *session) saveCache() error {
 		u := s.units[name]
 		switch {
 		case u.hit:
+			if u.rec.Below != u.beneath {
+				u.rec.Below, dirty = u.beneath, true
+			}
 			continue
 		case u.failed || !u.checked:
 			if u.ifaceRan || u.checked {
@@ -396,7 +399,7 @@ func (s *session) saveCache() error {
 		if err != nil {
 			continue
 		}
-		r := &cacheRecord{Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches, Go: u.asked.Answers(), GoKey: s.goKey}
+		r := &cacheRecord{Base: u.base, Below: u.beneath, Reads: s.reader(u).Reads(), Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches, Go: u.asked.Answers(), GoKey: s.goKey}
 		for _, d := range s.moduleDiags(u) {
 			if d.Severity != diag.Error {
 				r.Diags = append(r.Diags, d)
@@ -408,7 +411,7 @@ func (s *session) saveCache() error {
 				if r.Views == nil {
 					r.Views = map[string]string{}
 				}
-				r.Views[m] = s.units[m].srcHash
+				r.Views[m] = s.units[m].key
 				// No body that asks Go is copied today; if one is, this holds it.
 				r.Go.Add(s.units[m].asked.Answers())
 			}

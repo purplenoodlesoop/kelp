@@ -115,10 +115,11 @@ func TestCacheSkipsUnchangedModules(t *testing.T) {
 		t.Fatalf("body edit checked %v", st.Checked)
 	}
 
-	// An interface edit re-checks the direct and transitive dependents.
+	// An interface edit re-checks the modules that read it, which here are its
+	// importers, and no others as long as theirs stay the same.
 	fx.write("Lib.kelp", "sig f\nsig g\nbody 2\n")
 	_, st = fx.check("Far.kelp")
-	if !slices.Equal(st.Checked, []string{"Far", "Lib", "Main"}) {
+	if !slices.Equal(st.Checked, []string{"Lib", "Main"}) {
 		t.Fatalf("interface edit checked %v", st.Checked)
 	}
 

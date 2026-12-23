@@ -151,8 +151,7 @@ Option<Array<Int32>> _pathIn(
   Array<Int32> start,
   String wanted
 ) {
-  found = Array.filterMap(Array.indexed(messages), (one) -> {
-    (index, message) = one
+  found = Array.filterMap(Array.indexed(messages), ((index, message)) -> {
     path = before ++ "." ++ message.name
     here = start ++ [_small(index)]
     if path == wanted {
@@ -267,24 +266,15 @@ Int32 _order((Int, Member) one) {
 
 // Fields on one line when they fit and none has a comment.
 String _listed(Array<(String, String)> fields) {
-  texts = Functor.map(fields, (field) -> {
-    (_, text) = field
-    text
-  })
+  texts = Functor.map(fields, ((_, text)) -> text)
   line = "(" ++ String.join(texts, ", ") ++ ")"
-  isPlain = Foldable.all(fields, (field) -> {
-    (comment, _) = field
-    comment == ""
-  })
+  isPlain = Foldable.all(fields, ((comment, _)) -> comment == "")
   if Array.isEmpty(fields) {
     ""
   } else if isPlain && String.length(line) < 70 {
     line
   } else {
-    lines = Functor.map(fields, (field) -> {
-      (comment, text) = field
-      comment ++ "  " ++ text
-    })
+    lines = Functor.map(fields, ((comment, text)) -> comment ++ "  " ++ text)
     "(\n" ++ String.join(lines, ",\n") ++ "\n)"
   }
 }
@@ -346,10 +336,7 @@ Option<(Int, Array<Member>)> _choiceOf(Place place, Member field) {
 }
 
 Bool _isFirst(Member field, Array<Member> choices) {
-  match Array.minimum(choices, (choice) -> choice.number) {
-    Some(first) -> first.number == field.number,
-    None -> False
-  }
+  Foldable.all(choices, (choice) -> field.number <= choice.number)
 }
 
 String _oneof[Fail<String>](
@@ -404,22 +391,13 @@ Bool _isOnlyWire(_Form form) {
 
 // A type with several variants, each with its comment.
 String _alternatives(String typeName, Array<(String, String)> variants) {
-  texts = Functor.map(variants, (variant) -> {
-    (_, text) = variant
-    text
-  })
+  texts = Functor.map(variants, ((_, text)) -> text)
   line = "type " ++ typeName ++ " = " ++ String.join(texts, " | ")
-  isPlain = Foldable.all(variants, (variant) -> {
-    (comment, _) = variant
-    comment == ""
-  })
+  isPlain = Foldable.all(variants, ((comment, _)) -> comment == "")
   if isPlain && String.length(line) <= 100 {
     line
   } else {
-    lines = Functor.map(variants, (variant) -> {
-      (comment, text) = variant
-      comment ++ "  | " ++ text
-    })
+    lines = Functor.map(variants, ((comment, text)) -> comment ++ "  | " ++ text)
     "type " ++ typeName ++ " =\n" ++ String.join(lines, "\n")
   }
 }
@@ -743,25 +721,20 @@ String _enum(Context context, EnumPlace place) {
   path = getOr(_pathTo(context, place.path), [])
   typeName = Naming.nameOf(context.names, place.path)
   // An alias is a second name for a number; the first one stands for both.
-  values = Array.filter(Array.indexed(place.enum.values), (one) -> {
-    (index, value) = one
+  values = Array.filter(Array.indexed(place.enum.values), ((index, value)) ->
     Array.findIndex(place.enum.values, (other) ->
       Descriptor.numberOf(other) == Descriptor.numberOf(value)
     ) ==
-      Some(index)
-  })
-  known = Functor.map(values, (one) -> {
-    (index, value) = one
+    Some(index)
+  )
+  known = Functor.map(values, ((index, value)) -> {
     name = Naming.nameOf(context.names, place.path ++ "." ++ value.name)
     (_comment(context, path ++ [2, _small(index)], "  "), name)
   })
   unknown = Naming.nameOf(context.names, place.path ++ ".")
   declared =
     _comment(context, path, "") ++ _alternatives(typeName, known ++ [("", unknown ++ "(Int32)")])
-  numbers = Functor.map(values, (one) -> {
-    (_, value) = one
-    Descriptor.numberOf(value)
-  })
+  numbers = Functor.map(values, ((_, value)) -> Descriptor.numberOf(value))
   if numbers == Functor.map(Array.range(0, Array.length(values)), _small) {
     declared
   } else {
@@ -772,16 +745,10 @@ String _enum(Context context, EnumPlace place) {
 // The numbers of an enum that are not 0, 1, 2 and so on.
 String _instance(String typeName, String unknown, Array<((String, String), Int32)> values) {
   arms = (String fn(String, Int32) arm) -> String.join(
-    Functor.map(values, (value) -> {
-      ((_, name), number) = value
-      "      " ++ arm(name, number) ++ ",\n"
-    }),
+    Functor.map(values, (((_, name), number)) -> "      " ++ arm(name, number) ++ ",\n"),
     ""
   )
-  first = Functor.map(Array.get(values, 0), (value) -> {
-    ((_, name), _) = value
-    name
-  })
+  first = Functor.map(Array.get(values, 0), (((_, name), _)) -> name)
   """
     instance Value<${typeName}> {
       toWire(value, encoding) {
@@ -802,14 +769,12 @@ String _instance(String typeName, String unknown, Array<((String, String), Int32
 // Services
 
 Array<String> _services(Context context) {
-  Monad.flatMap(Array.indexed(context.file.services), (one) -> {
-    (index, service) = one
-    Functor.map(Array.indexed(service.methods), (other) -> {
-      (place, method) = other
+  Monad.flatMap(Array.indexed(context.file.services), ((index, service)) ->
+    Functor.map(Array.indexed(service.methods), ((place, method)) ->
       _comment(context, [6, _small(index), 2, _small(place)], "") ++
-        _method(context, service.name, method)
-    })
-  })
+      _method(context, service.name, method)
+    )
+  )
 }
 
 // The method as a constant, `Unary<Invited, Invitation> islandInvite = Unary(path = "...")`.

@@ -74,11 +74,7 @@ func openProject(root, out string, std fs.FS) (*project, *diag.Diagnostic) {
 		return nil, &e
 	}
 	p.modPath = f.Module.Mod.Path
-	for _, r := range f.Replace {
-		if modfile.IsDirectoryPath(r.New.Path) {
-			p.localReplace = true
-		}
-	}
+	p.localReplace = replacesByDirectory(data)
 	if out == "" {
 		out = filepath.Join(root, "_kelp")
 	}
@@ -90,6 +86,14 @@ func openProject(root, out string, std fs.FS) (*project, *diag.Diagnostic) {
 	p.out = out
 	p.outRel = filepath.ToSlash(rel)
 	return p, nil
+}
+
+// replacesByDirectory reports whether a go.mod replaces a module by a directory.
+// ParseLax passes over replace lines: it is for the go.mod of a dependency. A
+// go.mod that only it can read may have one.
+func replacesByDirectory(goMod []byte) bool {
+	f, err := modfile.Parse("go.mod", goMod, nil)
+	return err != nil || slices.ContainsFunc(f.Replace, func(r *modfile.Replace) bool { return modfile.IsDirectoryPath(r.New.Path) })
 }
 
 // genImportPath is the Go import path of <out>/gen.

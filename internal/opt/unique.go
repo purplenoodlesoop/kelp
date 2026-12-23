@@ -13,6 +13,22 @@ package opt
 // by a function, given to code that is not followed, or taken out of an array,
 // whose items have no regions of their own.
 //
+// A State in a cell (cells.go) is followed too: the pass knows at every point
+// what the cell holds. What a State holds may be changed when it is replaced
+// before anybody reads it again, as in "State.update((s) -> S(...s, x = f(s.x)))".
+// That is safe although a cell is a variable that several functions share:
+//
+//   - Nobody but the function that made the cell and those it is handed to in a
+//     call can read it. cells.go makes sure of that where there are tasks;
+//     without them a function value or an arm may hold a cell, and such a cell is
+//     lost here like an array. So no task, callback or arm looks at a value while
+//     it changes.
+//   - A match may end the code between the change and the replacement, and read
+//     the State then. So nothing changes when a step that may abort lies in
+//     between (liveness.findCells). A crash may lie in between: who catches one
+//     runs the code in a function value, and has no cell of it.
+//   - Two parameters may be one cell. Such a call is not followed.
+//
 // Functions are followed by summaries: what the result may refer to, and which
 // parameters are lost. A function that is given arrays it may change has a
 // version of its own for that. Summaries of functions that call each other
@@ -112,7 +128,7 @@ type places map[place]bool
 func (p places) with(add ...place) places {
 	n := 0
 	for _, a := range add {
-		if p[a] || p[place{a.v, ""}] {
+		if p[a] || !strings.HasPrefix(a.field, content) && p[place{a.v, ""}] {
 			n++
 		}
 	}
@@ -126,6 +142,12 @@ func (p places) with(add ...place) places {
 	for _, a := range add {
 		out[a] = true
 	}
+	return out
+}
+
+func (p places) withoutContent(v *core.Var) places {
+	out := maps.Clone(p)
+	maps.DeleteFunc(out, func(a place, _ bool) bool { return a.v == v && strings.HasPrefix(a.field, content) })
 	return out
 }
 
@@ -169,6 +191,8 @@ type uniquer struct {
 	ids      *supply
 	defs     map[types.QName]*core.Def
 	data     map[types.QName]*types.DataInfo
+	large    map[types.QName]bool // see isRecord
+	records  map[types.QName]bool
 	holds    map[string]bool // types that hold arrays, by key
 	parts    map[string][]partInfo
 	versions map[string]*version
@@ -187,9 +211,10 @@ const (
 )
 
 // updateInPlace makes the program change arrays that are not shared.
-func updateInPlace(m *core.Module, ids *supply) {
+func updateInPlace(m *core.Module, ids *supply, large map[types.QName]bool) {
 	u := &uniquer{
-		m: m, ids: ids, defs: map[types.QName]*core.Def{}, data: map[types.QName]*types.DataInfo{}, holds: map[string]bool{},
+		large: large,
+		m:     m, ids: ids, defs: map[types.QName]*core.Def{}, data: map[types.QName]*types.DataInfo{}, holds: map[string]bool{}, records: map[types.QName]bool{},
 		parts: map[string][]partInfo{}, versions: map[string]*version{}, count: map[types.QName]int{}, loops: map[*core.Def][2]int{}, own: map[*core.Def]*core.Def{},
 	}
 	for _, d := range m.Defs {
@@ -340,9 +365,31 @@ func (u *uniquer) arrays(t types.Type) bool {
 				return true
 			}
 			name, _ := dataOf(t)
-			return name == types.Array.Name || name == types.Cells.Name
+			return name == types.Array.Name || name == types.Cells.Name || u.isRecord(name)
 		})
 		u.holds[key] = ok
+	}
+	return ok
+}
+
+// itself is the name of the part of a large record that is its own storage,
+// which an update changes. Unlike other parts it is in use as long as any field
+// is.
+const itself = "&"
+
+// isRecord reports whether a declared type is a record whose storage is
+// followed: one variant, behind a pointer because it is large and not because it
+// holds itself.
+func (u *uniquer) isRecord(q types.QName) bool {
+	if !u.large[q] {
+		return false
+	}
+	ok, known := u.records[q]
+	if !known {
+		d := u.data[q]
+		u.records[q] = false
+		ok = d != nil && !u.inside(d.Con(), d)
+		u.records[q] = ok
 	}
 	return ok
 }
@@ -356,6 +403,9 @@ func (u *uniquer) anyInside(t types.Type, is func(types.Type) bool) bool {
 	visit = func(t types.Type) bool {
 		if is(t) {
 			return true
+		}
+		if in := inCell(t); in != nil {
+			return visit(in)
 		}
 		switch t := types.Resolve(t).(type) {
 		case *types.Tuple:
@@ -416,6 +466,9 @@ func (u *uniquer) partsOf(t types.Type) []partInfo {
 		if d == nil || u.inside(t, d) {
 			return nil
 		}
+		if u.isRecord(name) {
+			out = append(out, partInfo{name: itself})
+		}
 		s := subst(d.Params, args)
 		for _, c := range d.Ctors {
 			for i, f := range c.Fields {
@@ -451,6 +504,10 @@ func (u *uniquer) shapeFor(t types.Type, path string, region func(path string) i
 	}
 	s := &shape{parts: map[string]*shape{}}
 	for _, p := range ps {
+		if p.name == itself {
+			s.parts[itself] = one(region(path + "." + itself))
+			continue
+		}
 		s.parts[p.name] = u.shapeFor(p.typ, path+"."+p.name, region)
 	}
 	return s

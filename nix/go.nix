@@ -62,13 +62,15 @@ let
   protoc-gen-kelp = generator.packages.${system}.release;
   generator-tests = pkgs.linkFarm "generator-tests" generator.checks.${system};
 
-  # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations.
-  wrappers =
-    pkgs.linkFarm "wrappers"
+  # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations. Their
+  # tests also hold every Go.pure in the wrappers to its promise (rt/promise.go).
+  wrappers = pkgs.linkFarm "wrappers" (
+    lib.mapAttrs (_: check: derivation (check.drvAttrs // { KELP_CHECK_PROMISES = "1"; }))
       (project {
         src = ../tests/wrappers;
         testTimeout = "3m";
-      }).checks.${system};
+      }).checks.${system}
+  );
 
   # Lib.WireGuard, Lib.Network and Lib.Firewall on a kernel.
   netlibs-vm = import ./netlibs-vm-test.nix { inherit pkgs kelp; };
@@ -227,10 +229,11 @@ let
     compiler = [
       "test-base"
       "test-check"
-      "test-emit"
       "test-goimport"
       "test-rt"
     ];
+    # As long by itself as each of the others.
+    emitter = [ "test-emit" ];
     programs = [
       "case-sources"
       "e2e"

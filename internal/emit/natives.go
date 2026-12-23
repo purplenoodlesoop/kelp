@@ -24,8 +24,8 @@ import (
 type operator struct {
 	params []string
 	expr   ast.Expr
-	// strict holds the parameters that divide or are an index: Go refuses a
-	// constant there that is out of range.
+	// strict holds the parameters that divide, are an index or are converted: Go
+	// refuses a constant there that is out of range.
 	strict []string
 	// stays is set when the expression can crash or reads memory that others
 	// write, so that it gets a statement of its own.
@@ -86,7 +86,6 @@ func operatorOf(fd *ast.FuncDecl) *operator {
 	var uses []string
 	fine := true
 	strict := func(x ast.Expr) {
-		op.stays = true
 		if id, ok := x.(*ast.Ident); ok {
 			op.strict = append(op.strict, id.Name)
 		}
@@ -106,17 +105,22 @@ func operatorOf(fd *ast.FuncDecl) *operator {
 			walk(x.X)
 			walk(x.Y)
 			if x.Op == token.QUO || x.Op == token.REM {
+				op.stays = true
 				strict(x.Y)
 			}
 		case *ast.IndexExpr:
 			walk(x.X)
 			walk(x.Index)
+			op.stays = true
 			strict(x.Index)
 		case *ast.CallExpr:
 			id, ok := x.Fun.(*ast.Ident)
 			fine = fine && ok && slices.Contains(goBasics, id.Name)
 			for _, a := range x.Args {
 				walk(a)
+				if len(x.Args) == 1 {
+					strict(a)
+				}
 			}
 		default:
 			fine = false

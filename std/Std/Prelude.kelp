@@ -1175,19 +1175,19 @@ instance Show<Bool> {
 }
 
 instance Eq<()> {
-  eq(left, right) { True }
+  eq(_, _) { True }
 }
 
 instance Ord<()> {
-  compare(left, right) { Equal }
+  compare(_, _) { Equal }
 }
 
 instance Hash<()> {
-  hash(value, seed) { seed }
+  hash(_, seed) { seed }
 }
 
 instance Show<()> {
-  show(value) { "()" }
+  show(_) { "()" }
 }
 
 // Numbers, text and Bool as texts
@@ -1299,7 +1299,7 @@ instance Eq<Field<label, t, rest>>[Eq<t>, Eq<rest>] {
 }
 
 instance Eq<NoFields> {
-  eq(left, right) { True }
+  eq(_, _) { True }
 }
 
 instance Eq<Variants<label, cases>>[Eq<cases>] {
@@ -1317,7 +1317,7 @@ instance Eq<Case<label, fields, rest>>[Eq<fields>, Eq<rest>] {
 }
 
 instance Eq<NoCases> {
-  eq(left, right) { True }
+  eq(_, _) { True }
 }
 
 // Fields are compared in order; an earlier variant is less than a later one.
@@ -1333,7 +1333,7 @@ instance Ord<Field<label, t, rest>>[Ord<t>, Ord<rest>] {
 }
 
 instance Ord<NoFields> {
-  compare(left, right) { Equal }
+  compare(_, _) { Equal }
 }
 
 instance Ord<Variants<label, cases>>[Ord<cases>] {
@@ -1352,7 +1352,7 @@ instance Ord<Case<label, fields, rest>>[Ord<fields>, Ord<rest>] {
 }
 
 instance Ord<NoCases> {
-  compare(left, right) { Equal }
+  compare(_, _) { Equal }
 }
 
 // The hash of one part is the seed of the next, and a type with several
@@ -1367,7 +1367,7 @@ instance Hash<Field<label, t, rest>>[Hash<t>, Hash<rest>] {
 }
 
 instance Hash<NoFields> {
-  hash(value, seed) { seed }
+  hash(_, seed) { seed }
 }
 
 instance Hash<Variants<label, cases>>[_HashCases<cases>] {
@@ -1388,7 +1388,7 @@ instance _HashCases<Case<label, fields, rest>>[Hash<fields>, _HashCases<rest>] {
 }
 
 instance _HashCases<NoCases> {
-  hashCase(value, number, seed) { seed }
+  hashCase(_, _, seed) { seed }
 }
 
 instance Show<Record<label, fields>>[Known<label>, _ShowFields<fields>] {
@@ -1415,7 +1415,7 @@ instance Show<Case<label, fields, rest>>[Known<label>, _ShowFields<fields>, Show
 }
 
 instance Show<NoCases> {
-  show(value) { "" }
+  show(_) { "" }
 }
 
 String _showProduct[_ShowFields<fields>](Label<label> label, fields fields) {
@@ -1442,7 +1442,7 @@ instance _ShowFields<Field<label, t, rest>>[Known<label>, Show<t>, _ShowFields<r
 }
 
 instance _ShowFields<NoFields> {
-  showAll(fields, before) { "" }
+  showAll(_, _) { "" }
 }
 
 // Instances for Option, Result and Array
@@ -1544,7 +1544,7 @@ instance Foldable<Option> {
 instance Traversable<Option> {
   traverse(items, change) {
     match items {
-      Some(x) -> Functor.map(change(x), (y) -> Some(y)),
+      Some(x) -> Functor.map(change(x), Some),
       None -> Applicative.pure(None)
     }
   }
@@ -1759,5 +1759,5 @@ f<Array<b>> _arrayTraverse[Applicative<f>, r](
 }
 
 instance Show<Secret<a>> {
-  show(value) { "***" }
+  show(_) { "***" }
 }

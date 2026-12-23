@@ -45,3 +45,25 @@ Int changed[Go](Go.Bytes buffer) {
   Binary.BigEndian.PutUint16(buffer, 0x0707)
   first(buffer)
 }
+
+// What is thrown away, and a division that only one side of a condition reaches.
+valuesNobodyUsesAndGuards[Test]() {
+  _ = half(7, 2)
+  _ = 7 % half(4, 2)
+  Test.assertEqual([0, 0, 3], Functor.map([0, 20, 2], tenBy))
+}
+
+Int tenBy(Int number) {
+  if number != 0 && 10 / number > 0 && 10 % number == 0 { 10 / number - 2 } else { 0 }
+}
+
+// A product is rounded before it is added to, on every machine.
+floatsRoundEachStep[Test]() {
+  Test.assertEqual(0.0, rounded(0.1, 10.0, -1.0))
+  Test.assert(rounded(0.0, 1.0, 0.0) / rounded(0.0, 1.0, 0.0) != 1.0)
+  Test.assertEqual(1.0 / 0.0, 1.0 / rounded(0.0, 1.0, 0.0))
+}
+
+Float rounded(Float left, Float right, Float more) {
+  left * right + more
+}

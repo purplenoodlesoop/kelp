@@ -1305,7 +1305,8 @@ not depend on map iteration order; and everything it calls is pure.
   unless listed in `kelp.facts`; a project can declare purity for its own
   dependencies there.
 - Reading a Go variable needs no `Go` when nothing in the program changes it or
-  what it holds: `Io.EOF`, `Base64.StdEncoding`.
+  what it holds: `Io.EOF`, `Base64.StdEncoding`. A variable whose value is found
+  out when the program starts, from the environment, the clock or a file, needs it.
 - Purity analysis also proves exported package variables read-only by
   checking the whole program, follows function values, and resolves
   interface calls where the concrete type is known.
@@ -1439,10 +1440,15 @@ declaration states its types. It serializes to a deterministic file so that a la
 per-module build (`kelp compile-module`) can pass interfaces between
 processes. Modules with no dependency between them are checked in parallel.
 
+After an edit `kelp build` checks the edited modules and those that use a
+declaration that changed, and no others: a module that imports another one is not
+checked again for what it does not use. The result is that of a build from
+nothing.
+
 Generated code depends on the bodies of another module in one case: a derived
 instance is written out from the instances that the class's module has for the
-view types and the functions these call. A change in the class's module rebuilds
-the modules that derive the class, as a change of its interface does.
+view types and the functions these call. Any change in the class's module rebuilds
+the modules that derive the class.
 
 ### Core IR
 
@@ -1489,7 +1495,8 @@ Every command accepts -C <dir>, --timings and --no-cache.
 a decision for the author and diffs contain only real changes. It is
 idempotent, preserves comments, never changes what the code means, and has no
 options. It changes the parse tree in one way only: braces around a single
-expression after `->` or `=` are removed. `--check` exits non-zero and lists the files that would change;
+expression after `->` or `=` are removed. In a text or a character it
+writes what would not be seen, such as a space that does not break, as an escape. `--check` exits non-zero and lists the files that would change;
 `nix flake check` runs it over the standard library and the examples.
 
 ### Dependencies

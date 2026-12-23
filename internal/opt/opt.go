@@ -34,6 +34,9 @@ type Config struct {
 	Roots []types.QName
 	// Specialize stops after specialization, for tests.
 	Specialize bool
+	// Large are the types whose values are behind a pointer (emit.LargeTypes).
+	// Without them only arrays are changed in place, and no records.
+	Large map[types.QName]bool
 	// Verify checks the program after every pass.
 	Verify bool
 }
@@ -65,7 +68,7 @@ func Program(mods []*core.Module, cfg Config) (m *core.Module, err error) {
 			return nil, fmt.Errorf("optimizer: after reduction: %w", err)
 		}
 	}
-	updateInPlace(m, ids)
+	updateInPlace(m, ids, cfg.Large)
 	tidy(m)
 	joinStrings(m)
 	if os.Getenv("KELP_DUMP_CORE") != "" {

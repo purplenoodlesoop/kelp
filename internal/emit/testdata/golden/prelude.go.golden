@@ -3600,7 +3600,7 @@ func I_Std_Prelude_0Show_0Std_Prelude_0Bool_0show(value_611 bool) string {
 	}
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29_0eq(left_612 struct{}, right_613 struct{}) bool {
+func I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29_0eq(___612 struct{}, ___613 struct{}) bool {
 	return true
 }
 
@@ -3608,7 +3608,7 @@ func I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29_0neq(p0 struct{}, p1 struct{}) boo
 	return M_Eq_0neq[struct{}](I_Std_Prelude_0Eq_0Std_Prelude_0_x28_x29, p0, p1)
 }
 
-func I_Std_Prelude_0Ord_0Std_Prelude_0_x28_x29_0compare(left_614 struct{}, right_615 struct{}) A_Ordering {
+func I_Std_Prelude_0Ord_0Std_Prelude_0_x28_x29_0compare(___614 struct{}, ___615 struct{}) A_Ordering {
 	return A_Ordering(1)
 }
 
@@ -3636,11 +3636,11 @@ func I_Std_Prelude_0Ord_0Std_Prelude_0_x28_x29_0max(p0 struct{}, p1 struct{}) st
 	return M_Ord_0max[struct{}](I_Std_Prelude_0Ord_0Std_Prelude_0_x28_x29, p0, p1)
 }
 
-func I_Std_Prelude_0Hash_0Std_Prelude_0_x28_x29_0hash(value_616 struct{}, seed_617 int64) int64 {
+func I_Std_Prelude_0Hash_0Std_Prelude_0_x28_x29_0hash(___616 struct{}, seed_617 int64) int64 {
 	return seed_617
 }
 
-func I_Std_Prelude_0Show_0Std_Prelude_0_x28_x29_0show(value_618 struct{}) string {
+func I_Std_Prelude_0Show_0Std_Prelude_0_x28_x29_0show(___618 struct{}) string {
 	return "()"
 }
 
@@ -3771,7 +3771,7 @@ func I_Std_Prelude_0Eq_0Std_Prelude_0Field_0neq[TP_label_0, TP_t_0, TP_rest_0 an
 	return M_Eq_0neq[A_Field[TP_label_0, TP_t_0]](I_Std_Prelude_0Eq_0Std_Prelude_0Field[TP_label_0, TP_t_0, TP_rest_0](deq_647, deq_648), p0, p1)
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0NoFields_0eq(left_651 A_NoFields, right_652 A_NoFields) bool {
+func I_Std_Prelude_0Eq_0Std_Prelude_0NoFields_0eq(___651 A_NoFields, ___652 A_NoFields) bool {
 	return true
 }
 
@@ -3816,7 +3816,7 @@ func I_Std_Prelude_0Eq_0Std_Prelude_0Case_0neq[TP_label_0, TP_fields_0, TP_rest_
 	return M_Eq_0neq[A_Case[TP_label_0]](I_Std_Prelude_0Eq_0Std_Prelude_0Case[TP_label_0, TP_fields_0, TP_rest_0](deq_656, deq_657), p0, p1)
 }
 
-func I_Std_Prelude_0Eq_0Std_Prelude_0NoCases_0eq(left_664 A_NoCases, right_665 A_NoCases) bool {
+func I_Std_Prelude_0Eq_0Std_Prelude_0NoCases_0eq(___664 A_NoCases, ___665 A_NoCases) bool {
 	return true
 }
 
@@ -3882,7 +3882,7 @@ func I_Std_Prelude_0Ord_0Std_Prelude_0Field_0max[TP_label_0, TP_t_0, TP_rest_0 a
 	return M_Ord_0max[A_Field[TP_label_0, TP_t_0]](I_Std_Prelude_0Ord_0Std_Prelude_0Field[TP_label_0, TP_t_0, TP_rest_0](dord_669, dord_670), p0, p1)
 }
 
-func I_Std_Prelude_0Ord_0Std_Prelude_0NoFields_0compare(left_673 A_NoFields, right_674 A_NoFields) A_Ordering {
+func I_Std_Prelude_0Ord_0Std_Prelude_0NoFields_0compare(___673 A_NoFields, ___674 A_NoFields) A_Ordering {
 	return A_Ordering(1)
 }
 
@@ -3987,7 +3987,7 @@ func I_Std_Prelude_0Ord_0Std_Prelude_0Case_0max[TP_label_0, TP_fields_0, TP_rest
 	return M_Ord_0max[A_Case[TP_label_0]](I_Std_Prelude_0Ord_0Std_Prelude_0Case[TP_label_0, TP_fields_0, TP_rest_0](dord_678, dord_679), p0, p1)
 }
 
-func I_Std_Prelude_0Ord_0Std_Prelude_0NoCases_0compare(left_686 A_NoCases, right_687 A_NoCases) A_Ordering {
+func I_Std_Prelude_0Ord_0Std_Prelude_0NoCases_0compare(___686 A_NoCases, ___687 A_NoCases) A_Ordering {
 	return A_Ordering(1)
 }
 
@@ -4023,7 +4023,7 @@ func I_Std_Prelude_0Hash_0Std_Prelude_0Field_0hash[TP_label_0, TP_t_0, TP_rest_0
 	return dhash_691.M0(rt.Unbox[TP_rest_0](value_693.F_rest), dhash_692.M0(value_693.F_value, seed_694))
 }
 
-func I_Std_Prelude_0Hash_0Std_Prelude_0NoFields_0hash(value_695 A_NoFields, seed_696 int64) int64 {
+func I_Std_Prelude_0Hash_0Std_Prelude_0NoFields_0hash(___695 A_NoFields, seed_696 int64) int64 {
 	return seed_696
 }
 
@@ -4044,7 +4044,7 @@ func I_Std_Prelude_0__HashCases_0Std_Prelude_0Case_0hashCase[TP_label_0, TP_fiel
 	return d__hashcases_701.M0(rest_706, I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(number_703, int64(1)), seed_704)
 }
 
-func I_Std_Prelude_0__HashCases_0Std_Prelude_0NoCases_0hashCase(value_707 A_NoCases, number_708 int64, seed_709 int64) int64 {
+func I_Std_Prelude_0__HashCases_0Std_Prelude_0NoCases_0hashCase(___707 A_NoCases, ___708 int64, seed_709 int64) int64 {
 	return seed_709
 }
 
@@ -4071,7 +4071,7 @@ func I_Std_Prelude_0Show_0Std_Prelude_0Case_0show[TP_label_0, TP_fields_0, TP_re
 	return dshow_717.M0(rest_722)
 }
 
-func I_Std_Prelude_0Show_0Std_Prelude_0NoCases_0show(value_723 A_NoCases) string {
+func I_Std_Prelude_0Show_0Std_Prelude_0NoCases_0show(___723 A_NoCases) string {
 	return ""
 }
 
@@ -4086,7 +4086,7 @@ func I_Std_Prelude_0__ShowFields_0Std_Prelude_0Field_0showAll[TP_label_0, TP_t_0
 	return I_Std_Prelude_0Append_0Std_Prelude_0String_0append(before_728, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(name_730, I_Std_Prelude_0Append_0Std_Prelude_0String_0append(dshow_725.M0(fields_727.F_value), d__showfields_726.M0(rt.Unbox[TP_rest_0](fields_727.F_rest), ", "))))
 }
 
-func I_Std_Prelude_0__ShowFields_0Std_Prelude_0NoFields_0showAll(fields_731 A_NoFields, before_732 string) string {
+func I_Std_Prelude_0__ShowFields_0Std_Prelude_0NoFields_0showAll(___731 A_NoFields, ___732 string) string {
 	return ""
 }
 
@@ -4243,8 +4243,8 @@ func I_Std_Prelude_0Traversable_0Std_Prelude_0Option_0traverse[TP_a_0, TP_b_0 an
 	if items_775.Tag == 1 {
 		x_777 := items_775.Some_0
 		return dapplicative_774.S0.M0(nil, TK_b_0, "Std.Prelude.Option("+TK_b_0+")", change_776(ctx, x_777), func(ctx *rt.Ctx, T_154 any) any {
-			y_778 := rt.Unbox[TP_b_0](T_154)
-			return any(A_Option[TP_b_0]{Tag: 1, Some_0: y_778})
+			a_778 := rt.Unbox[TP_b_0](T_154)
+			return any(A_Option[TP_b_0]{Tag: 1, Some_0: a_778})
 		})
 	}
 	return dapplicative_774.M0("Std.Prelude.Option("+TK_b_0+")", any(A_Option[TP_b_0]{Tag: 0}))
@@ -4620,7 +4620,7 @@ func I_Std_Prelude_0Traversable_0Std_Prelude_0Array_0traverse[TP_a_0, TP_b_0 any
 	}
 }
 
-func I_Std_Prelude_0Show_0Std_Prelude_0Secret_0show[TP_a_0 any](value_886 A_Secret[TP_a_0]) string {
+func I_Std_Prelude_0Show_0Std_Prelude_0Secret_0show[TP_a_0 any](___886 A_Secret[TP_a_0]) string {
 	return "***"
 }
 
