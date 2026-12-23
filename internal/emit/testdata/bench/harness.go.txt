@@ -21,6 +21,7 @@ import (
 	LPoly "example.org/t/_kelp/gen/Poly"
 	LRecords "example.org/t/_kelp/gen/Records"
 	LService "example.org/t/_kelp/gen/Service"
+	LState "example.org/t/_kelp/gen/State"
 	LPrelude "example.org/t/_kelp/gen/Std/Prelude"
 	LTree "example.org/t/_kelp/gen/Tree"
 
@@ -37,6 +38,7 @@ import (
 	"kelpbench/service"
 	servdev "kelpbench/service/dev"
 	"kelpbench/service/prices"
+	"kelpbench/state"
 	"kelpbench/std"
 	"kelpbench/tree"
 	treedev "kelpbench/tree/dev"
@@ -85,6 +87,9 @@ func TestAgree(t *testing.T) {
 		if y := LRecords.V_madeAndSimulated(10000, 10)[i]; i%997 == 0 && (y.F_id != x.F_id || y.F_active != x.F_active || y.F_price != x.F_price || y.F_qty != float64(x.F_qty)) {
 			t.Errorf("simulated: %+v, want %+v", y, x)
 		}
+	}
+	if got, want := LState.V_serve(10000), state.Serve(10000); got != want {
+		t.Errorf("state: %d, want %d", got, want)
 	}
 	if LTree.V_workload(treeIns, treeLook) != tree.Workload(treeIns, treeLook) {
 		t.Error("tree")
@@ -298,6 +303,19 @@ func BenchmarkService(b *testing.B) {
 	b.Run("go", func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
 			sinkS = service.Respond(body, priceM)
+		}
+	})
+}
+
+func BenchmarkState(b *testing.B) {
+	b.Run("emitted", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = LState.V_serve(10000)
+		}
+	})
+	b.Run("go", func(b *testing.B) {
+		for i := 0; i < b.N; i++ {
+			sinkI64 = state.Serve(10000)
 		}
 	})
 }

@@ -92,13 +92,13 @@ func (f *foreign) con(q types.QName) {
 		return
 	}
 	f.seen[q] = true
-	if d := f.c.dataByQ[q]; d != nil && !d.Builtin {
+	if d := f.c.dataOf(q); d != nil && !d.Builtin {
 		f.data[q] = d
 		for _, ct := range d.Ctors {
 			f.types(ct.Fields)
 		}
 	}
-	if e := f.c.effectByQ[q]; e != nil {
+	if e := f.c.effectOf(q); e != nil {
 		f.effects[q] = e
 		f.effectTypes(e)
 	}
@@ -118,7 +118,7 @@ func (f *foreign) class(q types.QName) {
 	if _, done := f.classes[q]; done {
 		return
 	}
-	cl := f.c.classByQ[q]
+	cl := f.c.classByName(q)
 	if cl == nil {
 		return
 	}

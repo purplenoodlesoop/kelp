@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"unicode/utf8"
 )
@@ -100,7 +101,7 @@ func TestJSONWritersAreValues(t *testing.T) {
 	}
 	random := rand.New(rand.NewPCG(1, 2))
 	for range 300 {
-		for _, start := range []func() JSONWriter{func() JSONWriter { return N_Std_Json__writer(1) }, N_Std_Json__tapeWriter} {
+		for _, start := range []func() JSONWriter{func() JSONWriter { return textWriter(1) }, N_Std_Json__tapeWriter} {
 			all := []written{step(written{w: start()}, 1)}
 			for range 60 {
 				from := all[random.IntN(len(all))]
@@ -115,7 +116,7 @@ func TestJSONWritersAreValues(t *testing.T) {
 				}
 				got, want := finish(all[i]), finish(alone)
 				if got.to.tape == nil {
-					if a, b := N_Std_Json__written(got), N_Std_Json__written(want); a != b {
+					if a, b := writtenSoFar(got), writtenSoFar(want); a != b {
 						t.Fatalf("steps %v: %s, alone %s", all[i].steps, a, b)
 					}
 				} else if a, b := got.to.tape.tokens[:got.n], want.to.tape.tokens; !reflect.DeepEqual(a, b) {
@@ -154,7 +155,7 @@ func FuzzJSON(f *testing.F) {
 			t.Fatalf("%q: by way of a tape %#v, want %#v", s, back, want)
 		}
 		for _, indent := range []int64{0, 2} {
-			text := N_Std_Json__written(writeAny(N_Std_Json__writer(indent), got))
+			text := N_Std_Json__encoded(indent, func(w JSONWriter) JSONWriter { return writeAny(w, got) })
 			var again any
 			if err := json.Unmarshal([]byte(text), &again); err != nil || !reflect.DeepEqual(again, want) {
 				t.Fatalf("%q is written as %q: %v", s, text, err)
@@ -164,4 +165,61 @@ func FuzzJSON(f *testing.F) {
 			}
 		}
 	})
+}
+
+func textWriter(indent int) JSONWriter { return JSONWriter{to: &jsonOutput{indent: indent}} }
+
+func writtenSoFar(w JSONWriter) string { return string(w.to.b[:w.n]) }
+
+// Texts written one inside another and at the same time do not share a buffer,
+// and a finished one stays as it is.
+func TestTextsKeepTheirBuffers(t *testing.T) {
+	list := func(n int64) string {
+		return N_Std_Json__encoded(0, func(w JSONWriter) JSONWriter {
+			w = N_Std_Json__beginArray(w)
+			for i := range n {
+				inner := N_Std_Json__encoded(0, func(w JSONWriter) JSONWriter { return N_Std_Json__writeInt(w, i) })
+				w = N_Std_Json__writeText(w, inner)
+			}
+			return N_Std_Json__endArray(w)
+		})
+	}
+	want := map[int64]string{}
+	for n := range int64(40) {
+		want[n] = list(n)
+	}
+	if want[2] != `["0","1"]` {
+		t.Fatal(want[2])
+	}
+	var all sync.WaitGroup
+	for range 8 {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			for range 50 {
+				for n, text := range want {
+					if got := list(n); got != text {
+						t.Errorf("%d: %s", n, got)
+						return
+					}
+				}
+			}
+		}()
+	}
+	all.Wait()
+}
+
+// A value that is written twice from one writer keeps both apart.
+func TestATextFromAnEarlierWriter(t *testing.T) {
+	got := N_Std_Json__encoded(0, func(w JSONWriter) JSONWriter {
+		w = N_Std_Json__beginArray(w)
+		N_Std_Json__writeInt(w, 1)
+		return N_Std_Json__endArray(N_Std_Json__writeInt(w, 2))
+	})
+	if got != "[2]" {
+		t.Error(got)
+	}
+	if again := N_Std_Json__encoded(0, func(w JSONWriter) JSONWriter { return N_Std_Json__writeInt(w, 3) }); again != "3" || got != "[2]" {
+		t.Errorf("%s, then %s", got, again)
+	}
 }

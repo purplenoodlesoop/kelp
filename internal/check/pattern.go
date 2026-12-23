@@ -572,7 +572,7 @@ func (c *checker) litPattern(x *ctx, p *syntax.LitPat, t types.Type) core.Patter
 	case *syntax.IntLit:
 		// The literal's kind follows the scrutinee's type once known
 		// (finish); here it must be a Num type.
-		if num := c.classByQ[types.NumClass]; num != nil {
+		if num := c.classByName(types.NumClass); num != nil {
 			var dummy core.Dict
 			x.b.wanted = append(x.b.wanted, &wanted{c: types.Constraint{Class: num.Name, Type: t}, slot: &dummy, span: p.Span(), literal: true})
 		}

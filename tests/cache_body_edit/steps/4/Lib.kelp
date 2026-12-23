@@ -1,0 +1,7 @@
+a double[Num<a>](a x) {
+  x + x
+}
+
+Int triple(Int x) {
+  x * 3
+}

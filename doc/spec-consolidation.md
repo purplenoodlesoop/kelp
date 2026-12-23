@@ -955,9 +955,12 @@ around `Chan.receive` can drop a message that arrives as the time runs out.
 3. Bodies in parts are routes and requests of their own, `Http.streaming`,
    `Http.download` and `Http.exchange`, without a limit on size or time. A
    failure in the middle breaks the answer off.
-4. A client follows as many redirects as its limits say; with 0 the redirect is
-   the answer.
-5. Section 9: a function given to Go ends with the context that an argument of the
+4. A client follows as many redirects as its options say; with 0 the redirect is
+   the answer. One from https to http is an error, and to another host go only
+   headers that say what is sent and accepted.
+5. A client believes certificates that the system trusts, or one that it is given
+   (`Pinned`), and can send every request to a Unix socket.
+6. Section 9: a function given to Go ends with the context that an argument of the
    call has, such as a request.
 
 ## Stopping in good order, 2026-12-23
@@ -1232,3 +1235,9 @@ can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting")
    while its caller still sends closes the pipe and goes out; the body itself is ended after
    that. Ending it first cancelled the call over HTTP/1.1, and the caller sometimes got
    "canceled" instead of the answer.
+## What is checked again after an edit, 2026-12-23
+
+Section 10 ("Separate compilation") says that `kelp build` checks exactly the
+modules that use what changed. Before, a change of any interface checked everything
+above the module. The one thing that is still coarse: modules that derive a class are
+checked again after any edit of the class's module, since its bodies are in them.

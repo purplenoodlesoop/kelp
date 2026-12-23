@@ -139,7 +139,7 @@ func (c *checker) shapeOf(t types.Type, inside bool) (s *viewShape, why string) 
 	case types.Never.Name:
 		return &viewShape{head: con.Name, typ: types.Never, variants: true, label: types.Label{Name: "Never"}}, ""
 	}
-	d := c.dataByQ[con.Name]
+	d := c.dataOf(con.Name)
 	if d == nil || d.Builtin || len(args) != len(d.Params) || isViewType(con.Name) {
 		return nil, ""
 	}
@@ -221,7 +221,7 @@ func isViewType(q types.QName) bool {
 
 // viewCon applies a view type.
 func (c *checker) viewCon(q types.QName, args ...types.Type) types.Type {
-	return types.Apply(c.dataByQ[q].Con(), args...)
+	return types.Apply(c.dataOf(q).Con(), args...)
 }
 
 // fieldViews are the types of the fields of a product from the j-th on.
@@ -254,14 +254,14 @@ func (c *checker) viewType(s *viewShape) types.Type {
 // asText returns the shape of a type that a class takes as a text: the class
 // has an instance for AsText and the type one of Textual. It is nil otherwise.
 func (c *checker) asText(cl *types.ClassInfo, t types.Type) *viewShape {
-	if c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewAsText}] == nil {
+	if c.instance(types.InstanceID{Class: cl.Name, Head: types.ViewAsText}) == nil {
 		return nil
 	}
 	head, ok := types.HeadName(t)
 	if !ok {
 		return nil
 	}
-	in := c.instances[types.InstanceID{Class: types.TextualClass, Head: head}]
+	in := c.instance(types.InstanceID{Class: types.TextualClass, Head: head})
 	if in == nil {
 		return nil
 	}
@@ -271,12 +271,12 @@ func (c *checker) asText(cl *types.ClassInfo, t types.Type) *viewShape {
 // canDerive reports whether a class takes part in derivation; why explains
 // it when that could be expected.
 func (c *checker) canDerive(cl *types.ClassInfo) (why string, ok bool) {
-	if cl == nil || types.ResolveKind(cl.Param.Kind) != types.Kind(types.KStar) || c.dataByQ[types.ViewRecord] == nil {
+	if cl == nil || types.ResolveKind(cl.Param.Kind) != types.Kind(types.KStar) || c.dataOf(types.ViewRecord) == nil {
 		return "", false
 	}
-	_, records := c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewRecord}]
-	_, variants := c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewVariants}]
-	_, texts := c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewAsText}]
+	records := c.instance(types.InstanceID{Class: cl.Name, Head: types.ViewRecord}) != nil
+	variants := c.instance(types.InstanceID{Class: cl.Name, Head: types.ViewVariants}) != nil
+	texts := c.instance(types.InstanceID{Class: cl.Name, Head: types.ViewAsText}) != nil
 	if !records && !variants && !texts {
 		return "", false
 	}
@@ -289,14 +289,14 @@ func (c *checker) canDerive(cl *types.ClassInfo) (why string, ok bool) {
 // unfit says why a class that takes part in derivation is not derived for a
 // type of this shape, "" when it is.
 func (c *checker) unfit(cl *types.ClassInfo, s *viewShape) string {
-	has := func(head types.QName) bool { return c.instances[types.InstanceID{Class: cl.Name, Head: head}] != nil }
+	has := func(head types.QName) bool { return c.instance(types.InstanceID{Class: cl.Name, Head: head}) != nil }
 	if !has(types.ViewRecord) && !has(types.ViewVariants) {
 		return fmt.Sprintf("%s is for types that are a text: an instance of Textual gives it to one", c.qualify(cl.Name))
 	}
-	if s.variants && c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewVariants}] == nil {
+	if s.variants && c.instance(types.InstanceID{Class: cl.Name, Head: types.ViewVariants}) == nil {
 		return fmt.Sprintf("%s is derived for types with one variant only", c.qualify(cl.Name))
 	}
-	if !s.variants && c.instances[types.InstanceID{Class: cl.Name, Head: types.ViewRecord}] == nil {
+	if !s.variants && c.instance(types.InstanceID{Class: cl.Name, Head: types.ViewRecord}) == nil {
 		return fmt.Sprintf("%s is derived for types with several variants only", c.qualify(cl.Name))
 	}
 	return ""
@@ -321,7 +321,7 @@ func (c *checker) shared(s *viewShape) *viewShape {
 // no part in derivation.
 func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) {
 	c := s.c
-	cl := c.classByQ[class]
+	cl := c.classByName(class)
 	if why, ok := c.canDerive(cl); !ok {
 		return nil, why
 	}
@@ -329,7 +329,7 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 	if shape == nil {
 		var why string
 		if shape, why = c.derivable(t); shape == nil {
-			if why != "" && c.instances[types.InstanceID{Class: class, Head: types.ViewAsText}] != nil {
+			if why != "" && c.instance(types.InstanceID{Class: class, Head: types.ViewAsText}) != nil {
 				why += ". For a type that is written as a text, an instance of Textual is enough"
 			}
 			return nil, why
@@ -408,7 +408,7 @@ func (c *checker) effectOfParam(cl *types.ClassInfo) string {
 				return false
 			}
 			// A declared type may have the effect in a function it holds.
-			d := c.dataByQ[con.Name]
+			d := c.dataOf(con.Name)
 			if d == nil || seen[con.Name] {
 				return false
 			}
@@ -447,7 +447,7 @@ func (c *checker) effectOfParam(cl *types.ClassInfo) string {
 		}
 	}
 	for _, s := range cl.Supers {
-		if sup := c.classByQ[s.Class]; sup != nil {
+		if sup := c.classByName(s.Class); sup != nil {
 			if m := c.effectOfParam(sup); m != "" {
 				return m
 			}
@@ -464,7 +464,7 @@ func mentionsVar(t types.Type, v *types.Var) bool { return slices.Contains(types
 func (c *checker) declareDerived(li *localInstance) {
 	info, at := li.info, li.decl.Type.Span()
 	name := c.qualify(li.class.Name) + "<" + c.show(info.Type)[0] + ">"
-	d := c.dataByQ[info.ID.Head]
+	d := c.dataOf(info.ID.Head)
 	if d == nil || d.Builtin || d.Name.Module != c.name {
 		dg := diag.Errorf(CodeNotDerived, at, "the instance %s needs a body", name)
 		if d != nil && !d.Builtin {
@@ -615,8 +615,8 @@ func matchArgs(pattern, t types.Type, sub map[*types.Var]types.Type) {
 
 // known returns the dictionary of Known for a label.
 func (c *checker) known(t types.Type, l types.Label, span diag.Span) core.Dict {
-	label := types.Apply(c.dataByQ[types.LabelType].Con(), t)
-	option := c.dataByQ[types.QName{Module: types.PreludeModule, Name: "Option"}]
+	label := types.Apply(c.dataOf(types.LabelType).Con(), t)
+	option := c.dataOf(types.QName{Module: types.PreludeModule, Name: "Option"})
 	info := func(t types.Type) core.Info { return core.Info{Span: span, Type: t} }
 	str := func(s string) core.Expr { return &core.Lit{Info: info(types.String), Kind: core.LitString, Str: s} }
 	build := func(d *types.DataInfo, tag int, t types.Type, targs []types.Type, args ...core.Expr) core.Expr {
@@ -630,8 +630,8 @@ func (c *checker) known(t types.Type, l types.Label, span diag.Span) core.Dict {
 	if l.HasExternal {
 		external = build(option, variant("Some"), os, []types.Type{types.String}, str(l.External))
 	}
-	form := c.dataByQ[types.FormType]
-	return &core.DictKnown{Type: t, Label: build(c.dataByQ[types.LabelType], 0, label, []types.Type{t},
+	form := c.dataOf(types.FormType)
+	return &core.DictKnown{Type: t, Label: build(c.dataOf(types.LabelType), 0, label, []types.Type{t},
 		str(l.Name), external, build(form, int(l.Form), form.Con(), nil))}
 }
 

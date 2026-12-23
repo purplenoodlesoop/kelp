@@ -61,7 +61,7 @@ func (c *checker) recordFields(t types.Type, at diag.Span) ([]types.Field, strin
 		}
 		c.declareData(ld)
 	}
-	d := c.dataByQ[con.Name]
+	d := c.dataOf(con.Name)
 	switch {
 	case d == nil || d.Builtin:
 		return nil, shown + " is none"

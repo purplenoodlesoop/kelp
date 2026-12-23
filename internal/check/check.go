@@ -52,13 +52,13 @@ type Config struct {
 	// may declare natives (value signatures without a definition).
 	Std bool
 
-	// Deps holds the interfaces of every module the file depends on,
-	// transitively, keyed by module path. It always contains the direct
-	// imports and, unless Module is Std.Prelude, Std.Prelude. Names are
-	// resolved only through direct imports (and the implicit Prelude);
-	// instances are visible from every module in Deps, because coherence
-	// makes them global.
-	Deps map[string]*iface.Interface
+	// Deps gives the interfaces of the modules the file depends on,
+	// transitively: the direct imports, unless Module is Std.Prelude
+	// Std.Prelude, and what they need. Names are resolved only through direct
+	// imports (and the implicit Prelude); instances are visible from every
+	// module, because coherence makes them global. Deps remembers what it was
+	// asked, and a check depends on nothing else of other modules.
+	Deps *iface.Reader
 
 	// Go answers questions about Go packages imported with "import go". It
 	// is shared between parallel checks. It may be nil when the module has

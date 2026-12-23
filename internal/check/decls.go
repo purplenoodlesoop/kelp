@@ -1,6 +1,7 @@
 package check
 
 import (
+	"slices"
 	"strings"
 
 	"kelp/internal/core"
@@ -81,7 +82,7 @@ func (d *topDef) nameSpan() diag.Span {
 // registerValue adds a value to the module's namespace, reporting
 // duplicates.
 func (c *checker) registerValue(name string, ent *valueEnt, span diag.Span) {
-	if prev, dup := c.local.values[name]; dup {
+	if prev := c.local.value(name); prev != nil {
 		c.add(diag.Errorf(CodeDuplicateDefinition, span, "%s is defined twice", name).
 			WithRelated(prev.span, "first definition"))
 		return
@@ -91,7 +92,7 @@ func (c *checker) registerValue(name string, ent *valueEnt, span diag.Span) {
 }
 
 func (c *checker) registerType(name string, ent *typeEnt, span diag.Span) bool {
-	if prev, dup := c.local.types[name]; dup {
+	if prev := c.local.typ(name); prev != nil {
 		d := diag.Errorf(CodeDuplicateDefinition, span, "the name %s is already declared as a %s", name, prev.what())
 		if prev.span.IsValid() {
 			d = d.WithRelated(prev.span, "first declaration")
@@ -230,8 +231,12 @@ func (c *checker) declareFields(ci *types.CtorInfo, v *syntax.Variant, sc *tvSco
 	seen := map[string]diag.Span{}     // field names
 	external := map[string]diag.Span{} // the names derived instances see
 	hasExternal := false
+	named := slices.ContainsFunc(v.Fields, func(f *syntax.FieldType) bool { return f.Name != nil })
 	for _, f := range v.Fields {
 		t := c.convType(f.Type, sc, types.KStar)
+		if f.Name == nil && named {
+			continue // both kinds are only there after a syntax error
+		}
 		if f.Name == nil {
 			ci.Fields = append(ci.Fields, t)
 			continue
@@ -268,7 +273,7 @@ func (c *checker) declareFields(ci *types.CtorInfo, v *syntax.Variant, sc *tvSco
 // module's name (SPEC.md section 3).
 func (c *checker) checkSharedNames() {
 	last := c.name[strings.LastIndexByte(c.name, '.')+1:]
-	t := c.local.types[last]
+	t := c.local.typ(last)
 	if t == nil {
 		return
 	}
@@ -543,7 +548,7 @@ func (c *checker) declareInstance(d *syntax.InstanceDecl) {
 		Module: c.name, Vars: sc.order, Type: head, Context: ctx,
 	}
 	li := &localInstance{decl: d, info: info, class: class}
-	if prev, dup := c.instances[info.ID]; dup {
+	if prev := c.instance(info.ID); prev != nil {
 		dg := diag.Errorf(CodeDuplicateInstance, d.Type.Span(), "there is already an instance %s<%s>",
 			c.qualify(class.Name), c.qualify(hq))
 		if prev.local != nil {
@@ -736,9 +741,9 @@ func (c *checker) buildInterface() {
 		}
 	}
 	for _, r := range i.Reexports {
-		if ent := c.local.types[r.Name]; ent != nil {
+		if ent := c.local.typ(r.Name); ent != nil {
 			c.reexportClash(r, ent.span)
-		} else if ent := c.local.values[r.Name]; ent != nil {
+		} else if ent := c.local.value(r.Name); ent != nil {
 			c.reexportClash(r, ent.span)
 		}
 	}
@@ -797,10 +802,10 @@ func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.Eff
 			if con.Name.Module != c.name {
 				return
 			}
-			if d := c.dataByQ[con.Name]; d != nil && !d.Builtin {
+			if d := c.dataOf(con.Name); d != nil && !d.Builtin {
 				addData(d)
 			}
-			if e := c.effectByQ[con.Name]; e != nil {
+			if e := c.effectOf(con.Name); e != nil {
 				addEffect(e)
 			}
 		})
@@ -809,7 +814,7 @@ func (c *checker) interfaceTypes() (data []*types.DataInfo, effects []*types.Eff
 	reqs := func(ks []types.Constraint) {
 		for _, k := range ks {
 			typ(k.Type)
-			if cl := c.classByQ[k.Class]; cl != nil && k.Class.Module == c.name {
+			if cl := c.classByName(k.Class); cl != nil && k.Class.Module == c.name {
 				addClass(cl)
 			}
 		}
