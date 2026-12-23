@@ -126,12 +126,11 @@ let
             inherit filter;
           };
         in
-        "${
-          (build {
-            inherit src;
-            name = "files";
-            mains = { };
-          }).testProject
+        "${(build {
+          inherit src;
+          name = "files";
+          mains = { };
+        }).testProject
         }";
       without = name: filesOf (path: _: baseNameOf path != name);
     in
