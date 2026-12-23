@@ -1,0 +1,489 @@
+/// Statements for SQLite, made of parts, and what `Lib.Sqlite` asks as data.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Char
+import Std.Int
+import Std.String
+
+/// One value in a row.
+type Cell = NullCell | IntCell(Int) | FloatCell(Float) | TextCell(String) | BytesCell(Bytes)
+
+/// A piece of a statement.
+type Sql(Array<Part> parts)
+
+type Part = Words(String) | Given(Cell)
+
+instance Append<Sql> {
+  append(left, right) { Sql(parts = left.parts ++ right.parts) }
+}
+
+instance Empty<Sql> {
+  empty() { Sql(parts = []) }
+}
+
+Sql words(String text) {
+  Sql(parts = [Words(text)])
+}
+
+/// A value, which is never part of the text.
+Sql given(Cell cell) {
+  Sql(parts = [Given(cell)])
+}
+
+/// The name of a table, a column or an index.
+Sql name(String text) {
+  words("\"${String.replace(text, "\"", "\"\"")}\"")
+}
+
+Sql join(Array<Sql> pieces, String between) {
+  Sql(parts = Monad.flatMap(Array.indexed(pieces), ((index, piece)) ->
+    if index == 0 { piece.parts } else { [Words(between)] ++ piece.parts }
+  ))
+}
+
+Sql listed(Array<Sql> pieces) {
+  words("(") ++ join(pieces, ", ") ++ words(")")
+}
+
+/// All of the conditions, or nothing that rules a row out.
+Sql all(Array<Sql> conditions) {
+  _joined(conditions, " AND ", "1")
+}
+
+Sql any(Array<Sql> conditions) {
+  _joined(conditions, " OR ", "0")
+}
+
+Sql _joined(Array<Sql> conditions, String between, String none) {
+  match conditions {
+    [] -> words(none),
+    [only] -> only,
+    else -> words("(") ++ join(conditions, between) ++ words(")")
+  }
+}
+
+/// The text with `?` for each value, and the values.
+(String, Array<Cell>) prepared(Sql sql) {
+  text = Functor.map(sql.parts, (part) -> match part {
+    Words(text) -> text,
+    Given(_) -> "?"
+  })
+  values = Array.filterMap(sql.parts, (part) -> match part {
+    Words(_) -> None,
+    Given(cell) -> Some(cell)
+  })
+  (String.join(text, ""), values)
+}
+
+/// The same with the values in the text, for the condition of an index, which takes no others.
+Sql written(Sql sql) {
+  Sql(parts = Functor.map(sql.parts, (part) -> match part {
+    Words(_) -> part,
+    Given(cell) -> Words(_literal(cell))
+  }))
+}
+
+String _literal(Cell cell) {
+  match cell {
+    NullCell -> "NULL",
+    IntCell(number) -> "${number}",
+    FloatCell(number) -> "${number}",
+    TextCell(text) if String.contains(text, "\0") ->
+      "CAST(X'${_hex(Bytes.fromString(text))}' AS TEXT)",
+    TextCell(text) -> "'${String.replace(text, "'", "''")}'",
+    BytesCell(bytes) -> "X'${_hex(bytes)}'"
+  }
+}
+
+String _hex(Bytes bytes) {
+  digits = String.toArray("0123456789ABCDEF")
+  Monad.flatMap(Bytes.toArray(bytes), (byte) -> {
+    number = Int.fromUInt8(byte)
+    Array.slice(digits, number / 16, number / 16 + 1) ++
+      Array.slice(digits, number % 16, number % 16 + 1)
+  })
+    |> String.fromArray
+}
+
+// Rows
+
+/// Rows of a table, or made of rows of several. What a query names is in `names`; names that begin
+/// with `#` are its own.
+type Query(
+  /// The table of the first of them.
+  String table,
+  Sql from,
+  Array<String> names,
+  Array<Sql> conditions,
+  Array<Order> order,
+  Int skip,
+  Option<Int> take,
+  /// What tells the rows of `table` apart.
+  Array<String> identity,
+  /// Whether `from` is the table itself.
+  Bool isTable,
+  /// All that are read.
+  Array<String> tables
+)
+
+type Order(String name, Bool isDescending)
+
+/// All rows of a table, in the order of `identity`.
+Query table(String table, Array<String> names, Array<String> identity) {
+  Query(
+    table,
+    from = name(table),
+    names,
+    conditions = [],
+    order = Functor.map(identity, (one) -> Order(name = one, isDescending = False)),
+    skip = 0,
+    take = None,
+    identity,
+    isTable = True,
+    tables = [table]
+  )
+}
+
+Query where(Query query, Sql condition) {
+  open = _unlimited(query)
+  Query(...open, conditions = open.conditions ++ [condition])
+}
+
+Query sorted(Query query, Array<Order> order) {
+  open = _unlimited(query)
+  Query(...open, order = order ++ open.order)
+}
+
+Query reversed(Query query) {
+  open = _unlimited(query)
+  Query(
+    ...open,
+    order = Functor.map(open.order, (one) -> Order(...one, isDescending = !one.isDescending))
+  )
+}
+
+Query take(Query query, Int count) {
+  most = Ord.max(count, 0)
+  Query(...query, take = Some(Foldable.fold(query.take, most, Ord.min)))
+}
+
+Query skip(Query query, Int count) {
+  gone = Ord.max(count, 0)
+  Query(
+    ...query,
+    skip = query.skip + gone,
+    take = Functor.map(query.take, (most) -> Ord.max(most - gone, 0))
+  )
+}
+
+/// Pairs of rows, whose names begin with `1` and `2`. With `isOptional` a row of the left side for
+/// which there is none on the right stands alone, and `2#` is null in it.
+Query paired(Query left, Query right, Sql on, Bool isOptional) {
+  (one, first) = _side(left, "1")
+  (other, second) = _side(right, "2")
+  between = if isOptional { ") LEFT JOIN (" } else { ") JOIN (" }
+  Query(
+    table = left.table,
+    from = words("(") ++ one ++ words(between) ++ other ++ words(") ON ") ++ on,
+    names =
+      Functor.map(left.names, (its) -> "1${its}") ++
+      ["2#"] ++
+      Functor.map(right.names, (its) -> "2${its}"),
+    conditions = [],
+    order = first ++ second,
+    skip = 0,
+    take = None,
+    identity = [],
+    isTable = False,
+    tables = left.tables ++ right.tables
+  )
+}
+
+(Sql, Array<Order>) _side(Query query, String prefix) {
+  order = Functor.map(Array.indexed(query.order), ((index, one)) ->
+    Order(...one, name = "${prefix}#${index}")
+  )
+  outputs =
+    Functor.map(query.names, (its) -> _as(name(its), "${prefix}${its}")) ++
+    [_as(words("1"), "${prefix}#")] ++
+    Functor.map(Array.zip(query.order, order), ((one, its)) -> _as(name(one.name), its.name))
+  (_select(query, outputs, _isLimited(query)), order)
+}
+
+/// One row for each group: the names in `by` begin with `1`, and the values made of the group are
+/// `20`, `21` and so on.
+Query grouped(Query query, Array<String> by, Array<Sql> values) {
+  open = _unlimited(query)
+  groups = Functor.map(by, (its) -> "1${its}")
+  results = Functor.map(Array.indexed(values), ((index, _)) -> "2${index}")
+  outputs =
+    Functor.map(by, (its) -> _as(name(its), "1${its}")) ++
+    Functor.map(Array.zip(values, results), ((value, its)) -> _as(value, its))
+  grouping =
+    if by == [] { Empty.empty() } else { words(" GROUP BY ") ++ join(Functor.map(by, name), ", ") }
+  Query(
+    table = query.table,
+    from = words("(") ++ _select(open, outputs, False) ++ grouping ++ words(")"),
+    names = groups ++ results,
+    conditions = [],
+    order = Functor.map(groups, (its) -> Order(name = its, isDescending = False)),
+    skip = 0,
+    take = None,
+    identity = [],
+    isTable = False,
+    tables = query.tables
+  )
+}
+
+/// The first row of each group.
+Query firsts(Query query, Array<String> by) {
+  open = _unlimited(query)
+  place =
+    words("row_number() OVER (PARTITION BY ") ++
+    join(Functor.map(by, name), ", ") ++
+    _ordered(open) ++
+    words(")")
+  Query(..._nested(open, [_as(place, "#place")]), conditions = [name("#place") ++ words(" = 1")])
+}
+
+// Statements
+
+Sql select(Query query, Array<String> names) {
+  _select(query, Functor.map(names, name), True)
+}
+
+Sql count(Query query) {
+  words("SELECT count(*) FROM (") ++ _select(query, [words("1")], _isLimited(query)) ++ words(")")
+}
+
+Sql delete(Query query) {
+  words("DELETE FROM ") ++ name(query.table) ++ _narrowed(query)
+}
+
+Sql update(Query query, Array<(String, Cell)> changes) {
+  words("UPDATE ") ++
+    name(query.table) ++
+    words(" SET ") ++
+    join(Functor.map(changes, ((its, cell)) -> name(its) ++ words(" = ") ++ given(cell)), ", ") ++
+    _narrowed(query)
+}
+
+Sql _narrowed(Query query) {
+  if query.isTable && !_isLimited(query) {
+    _where(query)
+  } else {
+    // The names of the table itself, which `query.identity` may have others for.
+    own =
+      if Foldable.any(query.identity, (its) -> its == "#0") { ["_rowid_"] } else { query.identity }
+    words(" WHERE ") ++
+      listed(Functor.map(own, name)) ++
+      words(" IN (") ++
+      select(query, query.identity) ++
+      words(")")
+  }
+}
+
+Sql _select(Query query, Array<Sql> outputs, Bool isOrdered) {
+  words("SELECT ") ++
+    join(outputs, ", ") ++
+    words(" FROM ") ++
+    query.from ++
+    _where(query) ++
+    (if isOrdered { _ordered(query) } else { Empty.empty() }) ++
+    _limits(query)
+}
+
+Sql _where(Query query) {
+  if query.conditions == [] { Empty.empty() } else { words(" WHERE ") ++ all(query.conditions) }
+}
+
+Sql _ordered(Query query) {
+  if query.order == [] {
+    Empty.empty()
+  } else {
+    words(" ORDER BY ") ++
+      join(
+        Functor.map(query.order, (one) ->
+          name(one.name) ++ words(if one.isDescending { " DESC" } else { "" })
+        ),
+        ", "
+      )
+  }
+}
+
+Sql _limits(Query query) {
+  if _isLimited(query) {
+    words(" LIMIT ${getOr(query.take, -1)} OFFSET ${query.skip}")
+  } else {
+    Empty.empty()
+  }
+}
+
+Bool _isLimited(Query query) {
+  query.skip > 0 || query.take != None
+}
+
+Query _unlimited(Query query) {
+  if _isLimited(query) { _nested(query, []) } else { query }
+}
+
+// The rows of the query as a table of their own, whose order goes on. A row's number, which has no
+// name of its own, is `#0`.
+Query _nested(Query query, Array<Sql> more) {
+  identity = Functor.map(query.identity, (its) -> if its == "_rowid_" { "#0" } else { its })
+  order =
+    Functor.map(Array.indexed(query.order), ((index, one)) -> Order(...one, name = "#by${index}"))
+  outputs =
+    Functor.map(query.names, name) ++
+    Functor.map(
+      Array.filter(Array.zip(query.identity, identity), ((_, its)) -> its == "#0"),
+      ((old, its)) -> _as(name(old), its)
+    ) ++
+    Functor.map(Array.zip(query.order, order), ((one, its)) -> _as(name(one.name), its.name)) ++
+    more
+  Query(
+    ...query,
+    from = words("(") ++ _select(query, outputs, _isLimited(query)) ++ words(")"),
+    conditions = [],
+    order,
+    skip = 0,
+    take = None,
+    identity,
+    isTable = False
+  )
+}
+
+Sql _as(Sql value, String its) {
+  value ++ words(" AS ") ++ name(its)
+}
+
+// Columns
+
+/// How a column keeps its values.
+type Kind = Integer | Flag | Fraction | Characters | Binary
+
+/// A column of a table, and the name that a query has for it.
+type Slot(String name, String table, String column, Kind kind, Bool isOptional)
+
+/// The columns hold these cells. `None` is a value like others.
+Sql same(Array<Slot> slots, Array<Cell> cells) {
+  all(Functor.map(Array.zip(slots, cells), ((slot, cell)) -> _same(slot, cell)))
+}
+
+Sql _same(Slot slot, Cell cell) {
+  match (slot.kind, cell) {
+    (_, NullCell) -> name(slot.name) ++ words(" IS NULL"),
+    // The form in which a condition says it, so that an index with such a condition serves.
+    (Flag, IntCell(0)) -> words("NOT ") ++ name(slot.name),
+    (Flag, _) -> name(slot.name),
+    else -> name(slot.name) ++ words(" = ") ++ given(cell)
+  }
+}
+
+Sql different(Array<Slot> slots, Array<Cell> cells) {
+  any(Functor.map(Array.zip(slots, cells), ((slot, cell)) -> match cell {
+    NullCell -> name(slot.name) ++ words(" IS NOT NULL"),
+    else ->
+      name(slot.name) ++ words(if slot.isOptional { " IS NOT " } else { " <> " }) ++ given(cell)
+  }))
+}
+
+/// The columns hold one of these rows of cells.
+Sql among(Array<Slot> slots, Array<Array<Cell>> rows) {
+  (empty, whole) = Foldable.fold(rows, ([], []), ((empty, whole), row) ->
+    if Array.contains(row, NullCell) { (empty ++ [row], whole) } else { (empty, whole ++ [row]) }
+  )
+  columns = Functor.map(slots, (slot) -> name(slot.name))
+  tuple = (Array<Sql> pieces) ->
+    if Array.length(pieces) == 1 { join(pieces, "") } else { listed(pieces) }
+  values = Functor.map(whole, (row) -> tuple(Functor.map(row, given)))
+  isIn = if values == [] {
+    []
+  } else if Array.length(slots) == 1 {
+    [tuple(columns) ++ words(" IN ") ++ listed(values)]
+  } else {
+    [tuple(columns) ++ words(" IN (VALUES ") ++ join(values, ", ") ++ words(")")]
+  }
+  condition = any(isIn ++ Functor.map(empty, (row) -> same(slots, row)))
+  // More than SQLite takes beside the text.
+  if Array.length(whole) * Array.length(slots) > 10_000 { written(condition) } else { condition }
+}
+
+/// Before or after these cells, or the same when `orSame`: by the first column, then by the next,
+/// `None` before everything.
+Sql beyond(Array<Slot> slots, Array<Cell> cells, Bool isAfter, Bool orSame) {
+  sign = "${if isAfter { ">" } else { "<" }}${if orSame { "=" } else { "" }}"
+  isPlain = Foldable.all(slots, (slot) -> !slot.isOptional)
+  match (slots, cells) {
+    ([slot], [cell]) -> _beyond(slot, cell, isAfter, orSame),
+    ([slot, ...others], [cell, ...rest]) -> if isPlain {
+      listed(Functor.map(slots, (one) -> name(one.name))) ++
+        words(" ${sign} ") ++
+        listed(Functor.map(cells, given))
+    } else {
+      any([
+        _beyond(slot, cell, isAfter, False),
+        all([_same(slot, cell), beyond(others, rest, isAfter, orSame)])
+      ])
+    },
+    else -> words(if orSame { "1" } else { "0" })
+  }
+}
+
+Sql _beyond(Slot slot, Cell cell, Bool isAfter, Bool orSame) {
+  its = name(slot.name)
+  isNull = its ++ words(" IS NULL")
+  match (cell, isAfter, orSame) {
+    (NullCell, True, True) -> words("1"),
+    (NullCell, True, False) -> its ++ words(" IS NOT NULL"),
+    (NullCell, False, True) -> isNull,
+    (NullCell, False, False) -> words("0"),
+    else -> {
+      sign = "${if isAfter { ">" } else { "<" }}${if orSame { "=" } else { "" }}"
+      compared = its ++ words(" ${sign} ") ++ given(cell)
+      if slot.isOptional && !isAfter { any([compared, isNull]) } else { compared }
+    }
+  }
+}
+
+/// Two columns hold the same.
+Sql equal(Array<Slot> left, Array<Slot> right) {
+  all(Functor.map(Array.zip(left, right), ((one, other)) ->
+    name(one.name) ++
+    words(if one.isOptional && other.isOptional { " IS " } else { " = " }) ++
+    name(other.name)
+  ))
+}
+
+/// The text begins so. Asked as a range, for which an index serves.
+Sql beginning(Array<Slot> slots, String start) {
+  all(Functor.map(slots, (slot) -> all(
+    [name(slot.name) ++ words(" >= ") ++ given(TextCell(start))] ++
+      Foldable.fold(_after(String.toArray(start)), [], (_, end) ->
+        [name(slot.name) ++ words(" < ") ++ given(TextCell(end))]
+      )
+  )))
+}
+
+Sql containing(Array<Slot> slots, String part) {
+  all(Functor.map(slots, (slot) ->
+    words("instr(") ++ name(slot.name) ++ words(", ") ++ given(TextCell(part)) ++ words(") > 0")
+  ))
+}
+
+// The smallest text after all that begin with these characters.
+Option<String> _after(Array<Char> start) {
+  match Array.last(start) {
+    None -> None,
+    Some(last) -> {
+      before = Array.slice(start, 0, Array.length(start) - 1)
+      code = Int.fromChar(last)
+      // Between these two there are no characters.
+      match Char.fromInt(if code == 0xD7FF { 0xE000 } else { code + 1 }) {
+        Some(next) -> Some(String.fromArray(before ++ [next])),
+        None -> _after(before)
+      }
+    }
+  }
+}

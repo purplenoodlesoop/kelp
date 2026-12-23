@@ -1,116 +1,594 @@
-/// SQLite databases in a file, over `modernc.org/sqlite`.
+/// Tables of typed rows in a file, over SQLite.
 ///
-/// Rows and parameters are records. A field `publicKey` is the column or parameter `public_key`,
-/// unless it states an external name: `Sqlite.execute("DELETE FROM members WHERE name = :name",
-/// (name = "phone"))`.
+///     type Device(String digest, String name, Instant since)
 ///
-/// Foreign keys are enforced, and what is deleted is overwritten in the file. In a column declared
-/// `DATE`, `DATETIME` or `TIMESTAMP`, a text that is a time is read in the form of RFC 3339.
+///     Table<String, Device, Each<Column, Device>> devices =
+///       Sqlite.table("devices", (device) -> device.digest)
+///
+///     Sqlite.insert(devices, device)
+///     Sqlite.get(devices, digest)
+///     Sqlite.all(devices |> Sqlite.where((device) -> device.name.is("phone")))
+///
+/// A file is opened with its tables, `Sqlite.open(path, Sqlite.schema(devices), action)`, which makes
+/// those that are missing and checks the others. A field `isLost` is the column `is_lost`, unless it
+/// states an external name.
 
+import Lib.Internal.Sql (Cell, Kind, Query, Slot, Sql)
+import Lib.Internal.SqliteFile (File, FileError)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Float
-import Std.Go
 import Std.Int
 import Std.Int32
-import Std.Json
+import Std.Json (FromJson, JsonError, ToJson)
+import Std.Map (Map)
+import Std.Set (Set)
 import Std.String
-import Std.Time (Instant)
+import Std.Time (Date, Instant)
 import Std.UInt16
 import Std.UInt32
-import go "database/sql" as Sql
-import go "net/url" as Url
-import go "os" as Os
-import go "time" as GoTime
-import go "modernc.org/sqlite" as Driver
 
-/// One open database. Programs use the functions below; a handler of a test answers `Change` and
-/// `Read` with what it likes.
-effect Sqlite {
-  Result<SqliteError, SqliteAnswer> ask(Option<SqliteTransaction> within, SqliteRequest request)
+// Tables
+
+/// Rows by their key, as `Map<key, row>`, in a file.
+type Table<key, row, columns> = Rows<key, row, columns, KeyFromRow>
+
+/// A table that numbers its rows itself, from 1. A number is not given twice.
+type Numbered<key, row, columns> = Rows<key, row, columns, KeyFromTable>
+
+/// A table without a key, to which rows are only added.
+type Unkeyed<row, columns> = Rows<Never, row, columns, NoKey>
+
+/// Some rows of a table, or all of them, read as an `a`.
+type View<key, a, columns> = Rows<key, a, columns, SomeRows>
+
+/// Rows of a table: all of them, or what `where`, `sortedBy`, `take` and the like leave. They come by
+/// their key when that is a number or several columns, and else in the order in which they were
+/// written first.
+opaque type Rows<key, a, columns, extent>(
+  _Table table,
+  Query query,
+  columns fn(Scope) columns,
+  _Place<key> key,
+  _Place<a> read
+)
+
+/// Whoever writes a row says its key.
+type KeyFromRow
+
+/// The table says the number of a new row.
+type KeyFromTable
+
+/// The rows have no key.
+type NoKey
+
+/// Only some of the rows, or some of their columns.
+type SomeRows
+
+/// What a class says of a type when it asks for nothing: that it belongs to it.
+type Belongs<a>
+
+/// Whole tables, and not only some of their rows.
+class Whole<extent> {
+  Belongs<extent> belongs() {
+    Belongs
+  }
 }
 
-type SqliteRequest =
-  | Change(String sql, Array<(String, SqlValue)> parameters)
-  | Read(String sql, Array<(String, SqlValue)> parameters)
-  | Begin
-  | Commit
-  | Rollback
+instance Whole<KeyFromRow> {}
 
-type SqliteAnswer =
-  /// To `Change`: how many rows it changed.
-  | Changed(Int)
-  /// To `Read`.
-  | Rows(Array<String> columns, Array<Array<SqlValue>> rows)
-  /// To `Begin`.
-  | Begun(SqliteTransaction)
-  /// To `Commit` and `Rollback`.
-  | Ended
+instance Whole<KeyFromTable> {}
 
-/// A transaction that has begun.
-opaque type SqliteTransaction(Go.Ptr<Sql.Tx>)
+instance Whole<NoKey> {}
 
-type SqlValue = SqlNull | SqlInt(Int) | SqlFloat(Float) | SqlText(String) | SqlBytes(Bytes)
-
-type SqliteError =
-  /// A unique or other constraint of the table refused the change.
-  | SqliteConstraint(String message)
-  /// A row does not fit the type asked for.
-  | SqliteMismatch(String column, String message)
-  /// Another process held the file for longer than 5 s. The statement after a transaction that could
-  /// not begin may give up without waiting, when it is among the first on the file.
-  | SqliteBusy
-  | SqliteFailed(String message)
-
-/// Opens the file, creating it with mode 0600 when it is missing, runs the action and closes it.
-/// Statements of several tasks run one after another, and wait up to 5 s for another process.
-a open[Go, Async, Fail<SqliteError>, r](String path, a fn[Sqlite, Fail<SqliteError>, r]() action) {
-  _failing(() -> {
-    file = Os.OpenFile(path, Os.O_RDWR + Os.O_CREATE, 0o600)
-    file.Close()
-  })
-  _opened("file:" ++ _escaped(path), action)
+/// Whole tables with a key.
+class Keyed<extent> {
+  Belongs<extent> belongs() {
+    Belongs
+  }
 }
 
-/// The same with a database in memory, for tests.
-a inMemory[Go, Async, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
-  _opened("file::memory:", action)
+instance Keyed<KeyFromRow> {}
+
+instance Keyed<KeyFromTable> {}
+
+/// Whole tables that take a row as it is. One that numbers its rows takes them with `add`.
+class Insertable<extent> {
+  Belongs<extent> belongs() {
+    Belongs
+  }
 }
 
-/// Brings the tables up to date: runs the steps that this file has not had, in order and as one
-/// change. Call it first, and only ever add steps at the end, since the file keeps their number in
-/// `user_version`. Fails when the file has had more steps than there are.
-///
-///     Sqlite.migrate([
-///       () -> Sqlite.execute("CREATE TABLE members (name TEXT PRIMARY KEY)", ()),
-///       () -> Sqlite.execute("ALTER TABLE members ADD COLUMN joined INTEGER", ())
-///     ])
-///
-/// Foreign keys are not enforced meanwhile, so that a step can replace a table, and are checked at
-/// the end.
-migrate[Sqlite, Fail<SqliteError>, r](Array<a fn[Sqlite, Fail<SqliteError>, r]()> steps) {
-  using(
-    () -> execute("PRAGMA foreign_keys = OFF", ()),
-    (_) -> { _ = execute("PRAGMA foreign_keys = ON", ()) },
-    (_) -> transaction(() -> _runSteps(steps))
+instance Insertable<KeyFromRow> {}
+
+instance Insertable<NoKey> {}
+
+/// The table with this name and key.
+Table<key, row, columns> table[Row<row>, Columns<columns>](
+  String name,
+  Column<key> fn(columns) key
+) {
+  _table(name, _ByRow, (columns) -> _placeOf(key(columns)))
+}
+
+/// The table with this name, whose rows have their number in this column. Of `both` columns the
+/// second is the number, counted for each value of the first.
+Numbered<key, row, columns> numbered[Row<row>, Columns<columns>](
+  String name,
+  Column<key> fn(columns) number
+) {
+  _table(name, _ByTable, (columns) -> _placeOf(number(columns)))
+}
+
+/// The table with this name, whose rows have no key.
+Unkeyed<row, columns> unkeyed[Row<row>, Columns<columns>](String name) {
+  _table(name, _Keyless, (_) ->
+    _Place(slots = [], write = (_) -> [], read = (_) -> fail(_Unread(slot = None)))
   )
 }
 
-/// Runs a statement and returns how many rows an `INSERT`, `UPDATE` or `DELETE` changed; for others
-/// the number means nothing. `()` stands for no parameters.
-Int execute[Sqlite, ToRow<p>, Fail<SqliteError>](String sql, p parameters) {
-  match _ask(Change(sql, parameters = ToRow.toRow(parameters))) {
-    Changed(count) -> count,
-    else -> unreachable("the handler of Sqlite answers Change with Changed")
-  }
+/// No two rows have the same value here, `None` aside.
+Rows<key, row, columns, extent> unique[Whole<extent>](
+  Rows<key, row, columns, extent> table,
+  Column<a> fn(columns) column
+) {
+  _ruled(table, _Unique(columns = _namesOf(column(_columns(table)))))
 }
 
-/// The rows of a query. Columns the type does not have are ignored; `Option` takes a null.
-Array<a> query[Sqlite, ToRow<p>, FromRow<a>, Fail<SqliteError>](String sql, p parameters) {
-  match _ask(Read(sql, parameters = ToRow.toRow(parameters))) {
-    Rows(columns, rows) -> Functor.map(rows, (row) -> FromRow.fromRow(Array.zip(columns, row))),
-    else -> unreachable("the handler of Sqlite answers Read with Rows")
-  }
+/// Finds rows by this column quickly.
+Rows<key, row, columns, extent> index[Whole<extent>](
+  Rows<key, row, columns, extent> table,
+  Column<a> fn(columns) column
+) {
+  _ruled(table, _Index(columns = _namesOf(column(_columns(table))), only = None))
+}
+
+/// The same for the rows that fit the condition: small when they are few.
+Rows<key, row, columns, extent> indexWhere[Whole<extent>](
+  Rows<key, row, columns, extent> table,
+  Condition fn(columns) condition,
+  Column<a> fn(columns) column
+) {
+  columns = _columns(table)
+  _ruled(
+    table,
+    _Index(columns = _namesOf(column(columns)), only = Some(Sql.written(_sql(condition(columns)))))
+  )
+}
+
+/// The column holds a key of the other table.
+Rows<key, row, columns, extent> references[Whole<extent>, Keyed<otherExtent>](
+  Rows<key, row, columns, extent> table,
+  Column<other> fn(columns) column,
+  Rows<other, otherRow, otherColumns, otherExtent> to,
+  Deletion deletion
+) {
+  _ruled(
+    table,
+    _Reference(
+      columns = _namesOf(column(_columns(table))),
+      table = to.table.name,
+      key = to.table.key,
+      deletion
+    )
+  )
+}
+
+/// What becomes of the deletion of a row to which others refer.
+type Deletion =
+  /// It fails with `SqliteReferred`.
+  | Refused
+  /// They are deleted with it.
+  | Followed
+
+// Columns
+
+/// The column of a row that holds an `a`, or several that hold it together (`both`).
+type Column<a>(
+  Condition fn(a) is,
+  Condition fn(a) isNot,
+  Condition fn(Array<a>) isIn,
+  Change fn(a) set,
+  Place<a> place
+)
+
+/// Where the values of a column are.
+opaque type Place<a>(_Place<a> place)
+
+/// Two columns as one: a key or an index of both, or their pair to read or to compare.
+Column<(a, b)> both(Column<a> first, Column<b> second) {
+  _column(_beside(_placeOf(first), _placeOf(second)))
+}
+
+/// What a column of documents holds.
+Column<a> content(Column<Document<a>> column) {
+  _column(_through(_placeOf(column), Document, (Document(value)) -> value))
+}
+
+/// Which rows are meant.
+type Condition =
+  /// Every one of these holds.
+  | All(Array<Condition>)
+  /// At least one of these holds.
+  | Any(Array<Condition>)
+  /// What is asked of a column: `job.phase.is(Waiting)`.
+  | Asked(Question)
+
+/// A question about the columns of a row.
+opaque type Question(Sql)
+
+/// A new value for a column: `job.phase.set(Done)`.
+opaque type Change(Array<(String, Cell)> cells)
+
+/// The column holds more than this. `None` is less than everything.
+Condition isAbove[Ordered<a>](Column<a> column, a value) {
+  _beyond(column, value, True, False)
+}
+
+/// The column holds less than this.
+Condition isBelow[Ordered<a>](Column<a> column, a value) {
+  _beyond(column, value, False, False)
+}
+
+/// The column holds this or more.
+Condition isAtLeast[Ordered<a>](Column<a> column, a value) {
+  _beyond(column, value, True, True)
+}
+
+/// The column holds this or less.
+Condition isAtMost[Ordered<a>](Column<a> column, a value) {
+  _beyond(column, value, False, True)
+}
+
+/// The text of the column has this in it, in the same case.
+Condition contains[Worded<a>](Column<a> column, String part) {
+  Asked(Question(Sql.containing(_placeOf(column).slots, part)))
+}
+
+/// The text of the column begins with this, in the same case.
+Condition startsWith[Worded<a>](Column<a> column, String start) {
+  Asked(Question(Sql.beginning(_placeOf(column).slots, start)))
+}
+
+/// Two columns hold the same.
+Condition equal(Column<a> one, Column<a> other) {
+  Asked(Question(Sql.equal(_placeOf(one).slots, _placeOf(other).slots)))
+}
+
+/// Which row comes first.
+opaque type Order(Array<Sql.Order> columns)
+
+/// The smallest first.
+Order ascending[Ordered<a>](Column<a> column) {
+  Order(columns = Functor.map(_namesOf(column), (name) -> Sql.Order(name, isDescending = False)))
+}
+
+/// The largest first.
+Order descending[Ordered<a>](Column<a> column) {
+  Order(columns = Functor.map(_namesOf(column), (name) -> Sql.Order(name, isDescending = True)))
+}
+
+// Choosing rows
+
+/// Those of the rows that fit.
+View<key, a, columns> where(Rows<key, a, columns, extent> rows, Condition fn(columns) condition) {
+  _narrowed(rows, Sql.where(rows.query, _sql(condition(_columns(rows)))))
+}
+
+/// The one with this key, or none.
+View<key, a, columns> at(Rows<key, a, columns, extent> rows, key key) {
+  _narrowed(rows, Sql.where(rows.query, Sql.same(rows.key.slots, rows.key.write(key))))
+}
+
+/// By the first of these, then by the next, and what is the same there in the order of before.
+View<key, a, columns> sortedBy(
+  Rows<key, a, columns, extent> rows,
+  Array<Order> fn(columns) orders
+) {
+  columns = Monad.flatMap(orders(_columns(rows)), (order) -> order.columns)
+  _narrowed(rows, Sql.sorted(rows.query, columns))
+}
+
+/// The last first.
+View<key, a, columns> reversed(Rows<key, a, columns, extent> rows) {
+  _narrowed(rows, Sql.reversed(rows.query))
+}
+
+/// The first so many of the rows.
+View<key, a, columns> take(Rows<key, a, columns, extent> rows, Int count) {
+  _narrowed(rows, Sql.take(rows.query, count))
+}
+
+/// The rows without the first so many.
+View<key, a, columns> skip(Rows<key, a, columns, extent> rows, Int count) {
+  _narrowed(rows, Sql.skip(rows.query, count))
+}
+
+/// Of the rows with the same value in this column only the first.
+View<key, a, columns> firstOfEach(
+  Rows<key, a, columns, extent> rows,
+  Column<b> fn(columns) column
+) {
+  _narrowed(rows, Sql.firsts(rows.query, _namesOf(column(_columns(rows)))))
+}
+
+/// The same rows, of which only this is read.
+View<key, b, columns> pick(Rows<key, a, columns, extent> rows, Column<b> fn(columns) column) {
+  Rows(
+    table = rows.table,
+    query = rows.query,
+    columns = rows.columns,
+    key = rows.key,
+    read = _placeOf(column(_columns(rows)))
+  )
+}
+
+// Rows of several tables
+
+/// Each row with each of the others for which the condition holds:
+/// `Sqlite.join(messages, chats, (message, chat) -> Sqlite.equal(message.chat, chat.address))`. What
+/// follows takes both, `Sqlite.where(((message, chat)) -> chat.isAllowed.is(True))`.
+View<(key, otherKey), (a, b), (columns, otherColumns)> join(
+  Rows<key, a, columns, extent> rows,
+  Rows<otherKey, b, otherColumns, otherExtent> others,
+  Condition fn(columns, otherColumns) on
+) {
+  Rows(
+    table = rows.table,
+    query = Sql.paired(rows.query, others.query, _on(rows, others, on), False),
+    columns = (scope) -> (rows.columns(_under(scope, "1")), others.columns(_under(scope, "2"))),
+    key = _beside(_moved(rows.key, "1"), _moved(others.key, "2")),
+    read = _beside(_moved(rows.read, "1"), _moved(others.read, "2"))
+  )
+}
+
+/// The same, where a row for which there is no other stays, with `None`.
+View<(key, Option<otherKey>), (a, Option<b>), (columns, Perhaps<otherColumns>)> joinOptional(
+  Rows<key, a, columns, extent> rows,
+  Rows<otherKey, b, otherColumns, otherExtent> others,
+  Condition fn(columns, otherColumns) on
+) {
+  Rows(
+    table = rows.table,
+    query = Sql.paired(rows.query, others.query, _on(rows, others, on), True),
+    columns = (scope) -> (
+      rows.columns(_under(scope, "1")),
+      Perhaps(columns = others.columns(_under(scope, "2")), mark = "${scope.prefix}2#")
+    ),
+    key = _beside(_moved(rows.key, "1"), _perhaps(_moved(others.key, "2"), "2#")),
+    read = _beside(_moved(rows.read, "1"), _perhaps(_moved(others.read, "2"), "2#"))
+  )
+}
+
+/// The columns of a row that may be missing.
+opaque type Perhaps<columns>(columns columns, String mark)
+
+/// A column of a row that may be missing: `Sqlite.perhaps(chat, (chat) -> chat.name)`.
+Column<Option<a>> perhaps(Perhaps<columns> row, Column<a> fn(columns) column) {
+  _column(_perhaps(_placeOf(column(row.columns)), row.mark))
+}
+
+/// One row for each value of the column, with what the rows that have it come to, in the order of the
+/// values:
+/// `Sqlite.groupBy(messages, (message) -> message.chat, (message) -> Sqlite.largest(message.at))`.
+View<by, (by, a), Group<by, a>> groupBy(
+  Rows<key, row, columns, extent> rows,
+  Column<by> fn(columns) by,
+  Summary<a> fn(columns) summary
+) {
+  columns = _columns(rows)
+  group = _placeOf(by(columns))
+  summed = summary(columns)
+  value = (String prefix) -> _moved(summed.place, "${prefix}2")
+  Rows(
+    table = rows.table,
+    query = Sql.grouped(rows.query, _names(group), summed.values),
+    columns = (scope) ->
+      Group(by = _column(_moved(group, "${scope.prefix}1")), value = _column(value(scope.prefix))),
+    key = _moved(group, "1"),
+    read = _beside(_moved(group, "1"), value(""))
+  )
+}
+
+/// The columns of a group: what its rows have in common, and what they come to.
+type Group<by, a>(Column<by> by, Column<a> value)
+
+/// What several rows come to.
+opaque type Summary<a>(Array<Sql> values, _Place<a> place)
+
+/// How many rows there are.
+Summary<Int> size = _summary(
+  "count",
+  _Place(
+    slots = [Slot(name = "", table = "", column = "", kind = Integer, isOptional = False)],
+    write = (number) -> [IntCell(number)],
+    read = (cells) -> match cells {
+      [IntCell(number)] -> number,
+      else -> 0
+    }
+  )
+)
+
+Summary<a> sum[Num<a>](Column<a> column) {
+  _summary("sum", _placeOf(column))
+}
+
+/// The smallest value.
+Summary<a> smallest[Ordered<a>, Storable<a>](Column<a> column) {
+  _summary("min", _placeOf(column))
+}
+
+/// The largest value.
+Summary<a> largest[Ordered<a>, Storable<a>](Column<a> column) {
+  _summary("max", _placeOf(column))
+}
+
+/// Two of them.
+Summary<(a, b)> together(Summary<a> first, Summary<b> second) {
+  width = Array.length(first.values)
+  renumbered = _renamed(second.place, (name) -> "${getOr(Int.parse(name), 0) + width}")
+  Summary(values = first.values ++ second.values, place = _beside(first.place, renumbered))
+}
+
+// Reading
+
+/// What a function needs that reads or changes the database.
+type Stored = [Sqlite, Fail<SqliteError>]
+
+/// The rows, in their order.
+Array<a> all[Stored](Rows<key, a, columns, extent> rows) {
+  _read(rows.query.tables, Sql.select(rows.query, _names(rows.read)), rows.read)
+}
+
+/// The first of the rows.
+Option<a> first[Stored](Rows<key, a, columns, extent> rows) {
+  Array.get(all(take(rows, 1)), 0)
+}
+
+/// The row with this key.
+Option<a> get[Stored](Rows<key, a, columns, extent> rows, key key) {
+  Array.get(all(at(rows, key)), 0)
+}
+
+/// How many rows there are.
+Int count[Stored](Rows<key, a, columns, extent> rows) {
+  _number(rows.query.tables, Sql.count(rows.query))
+}
+
+/// What all the rows come to, or `None` when there are none.
+Option<b> summary[Stored](Rows<key, a, columns, extent> rows, Summary<b> fn(columns) summary) {
+  summed = summary(_columns(rows))
+  query = Sql.grouped(rows.query, [], [Sql.words("nullif(count(*), 0)")] ++ summed.values)
+  place = _renamed(summed.place, (name) -> "2${getOr(Int.parse(name), 0) + 1}")
+  found = _read(query.tables, Sql.select(query, ["20"] ++ _names(place)), _perhaps(place, "20"))
+  Monad.flatMap(Array.get(found, 0), (value) -> value)
+}
+
+// Writing
+
+/// Writes a new row. Fails with `SqliteTaken` when there is one with its key or another unique value.
+insert[Stored, Insertable<extent>](Rows<key, row, columns, extent> table, row row) {
+  _ = _insert(table.table, [table.read.write(row)], "")
+}
+
+/// Writes those of the rows whose key and unique values are not there yet, and says how many.
+Int insertMissing[Stored, Insertable<extent>](
+  Rows<key, row, columns, extent> table,
+  Array<row> rows
+) {
+  _insert(table.table, Functor.map(rows, table.read.write), " ON CONFLICT DO NOTHING")
+}
+
+/// Writes the row, in place of the one with its key.
+put[Stored](Table<key, row, columns> table, row row) {
+  quoted = (Array<String> names) -> Functor.map(names, Sql.name)
+  changes =
+    Functor.map(quoted(_names(table.read)), (name) -> name ++ Sql.words(" = excluded.") ++ name)
+  conflict =
+    Sql.words(" ON CONFLICT ") ++
+    Sql.listed(quoted(table.table.key)) ++
+    Sql.words(" DO UPDATE SET ") ++
+    Sql.join(changes, ", ")
+  _ = _write([table.table.name], _insertion(table.table, [table.read.write(row)]) ++ conflict)
+}
+
+/// Writes a new row under the next number, and gives it. No two get the same:
+/// `Sqlite.add(jobs, (number) -> Job(number, work))`.
+row add[Stored, Number<number>](Numbered<number, row, columns> table, row fn(number) make) {
+  transaction(() -> _added(table, [], _nextNumber(table.table), make))
+}
+
+/// The same where numbers are counted for each value of the first column of the key.
+row addWithin[Stored, Number<number>](
+  Numbered<(scope, number), row, columns> table,
+  scope scope,
+  row fn(number) make
+) {
+  transaction(() -> {
+    slots = table.key.slots
+    inner = Array.length(slots) - 1
+    cells = Array.slice(table.key.write((scope, Number.fromInt(0))), 0, inner)
+    number =
+      Sql.join(Functor.map(Array.slice(slots, inner, inner + 1), (slot) -> Sql.name(slot.name)), "")
+    next =
+      Sql.words("SELECT coalesce(max(") ++
+      number ++
+      Sql.words("), 0) + 1 FROM ") ++
+      Sql.name(table.table.name) ++
+      Sql.words(" WHERE ") ++
+      Sql.same(Array.slice(slots, 0, inner), cells)
+    _added(table, cells, _number([table.table.name], next), make)
+  })
+}
+
+/// Adds a row for each item whose unique values are not there yet, and gives those rows:
+/// `Sqlite.addMissing(lines, texts, (number, text) -> Line(number, text))`.
+Array<row> addMissing[Stored, Number<number>](
+  Numbered<number, row, columns> table,
+  Array<a> items,
+  row fn(number, a) make
+) {
+  transaction(() -> {
+    // A row's unique values do not depend on its number.
+    drafts = Functor.map(items, (item) ->
+      (item, _uniqueIn(table.table, table.read.write(make(Number.fromInt(0), item))))
+    )
+    known = _known(table.table, Monad.flatMap(drafts, ((_, values)) -> values))
+    (_, fresh) = Foldable.fold(drafts, (known, []), ((seen, fresh), (item, values)) -> {
+      texts = Functor.map(values, _shown)
+      if Foldable.any(texts, (text) -> Set.contains(seen, text)) {
+        (seen, fresh)
+      } else {
+        (seen ++ Set.fromArray(texts), fresh ++ [item])
+      }
+    })
+    if Array.isEmpty(fresh) {
+      []
+    } else {
+      next = _nextNumber(table.table)
+      rows = Functor.map(Array.indexed(fresh), ((index, item)) ->
+        make(Number.fromInt(next + index), item)
+      )
+      _ = _insert(table.table, Functor.map(rows, table.read.write), "")
+      _numberedTo(table.table, next + Array.length(fresh) - 1)
+      rows
+    }
+  })
+}
+
+/// Writes rows that have their numbers from elsewhere. Fails with `SqliteTaken`, as `insert`.
+restore[Stored](Numbered<key, row, columns> table, Array<row> rows) {
+  _ = _insert(table.table, Functor.map(rows, table.read.write), "")
+}
+
+/// The next numbers are above this one.
+countFrom[Stored, Number<number>](Numbered<number, row, columns> table, number number) {
+  transaction(() -> _numberedTo(table.table, Number.toInt(number)))
+}
+
+/// Writes the row in place of the one with its key, and says whether there was one.
+Bool replace[Stored, Keyed<extent>](Rows<key, row, columns, extent> table, row row) {
+  cells = Array.zip(_names(table.read), table.read.write(row))
+  own = Array.filter(Array.zip(table.read.slots, table.read.write(row)), ((slot, _)) ->
+    Array.contains(table.table.key, slot.name)
+  )
+  condition = Sql.same(Functor.map(own, ((slot, _)) -> slot), Functor.map(own, ((_, cell)) -> cell))
+  _write([table.table.name], Sql.update(Sql.where(table.query, condition), cells)) > 0
+}
+
+/// Changes columns of the rows, and says of how many:
+/// `Sqlite.change(jobs |> Sqlite.at(number), (job) -> [job.phase.set(Done)])`.
+Int change[Stored, OneTable<columns>](
+  Rows<key, a, columns, extent> rows,
+  Array<Change> fn(columns) changes
+) {
+  cells = Monad.flatMap(changes(_columns(rows)), (change) -> change.cells)
+  if cells == [] { 0 } else { _write(rows.query.tables, Sql.update(rows.query, cells)) }
+}
+
+/// Deletes the rows, and says how many. What they held is overwritten in the file.
+Int delete[Stored, OneTable<columns>](Rows<key, a, columns, extent> rows) {
+  _write(rows.query.tables, Sql.delete(rows.query))
 }
 
 /// Runs the action as one change: it happens whole, or not at all when the action fails, aborts,
@@ -118,13 +596,13 @@ Array<a> query[Sqlite, ToRow<p>, FromRow<a>, Fail<SqliteError>](String sql, p pa
 /// the inner one does not happen, neither does the outer.
 a transaction[Sqlite, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]() action) {
   (result, _) = runState(False, () -> using(
-    _begun,
+    () -> orRaise(Sqlite.begin()),
     // The one way here without a commit is a failure of some kind, which
     // goes on after this; one of the rollback would only hide it.
-    (own) -> if !State.get() { _ = Sqlite.ask(Some(own), Rollback) },
+    (own) -> if !State.get() { _ = Sqlite.rollback(own) },
     (own) -> {
       result = _within(own, action)
-      _ = orRaise(Sqlite.ask(Some(own), Commit))
+      orRaise(Sqlite.commit(own))
       State.update((_) -> True)
       result
     }
@@ -132,382 +610,1503 @@ a transaction[Sqlite, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]()
   result
 }
 
-/// One line for people.
-String errorMessage(SqliteError error) {
-  match error {
-    SqliteConstraint(message) | SqliteFailed(message) -> message,
-    SqliteMismatch(column, message) -> "column ${column}: ${message}",
-    SqliteBusy -> "another process is using the database"
+// The file
+
+/// The tables of a file: `Sqlite.schema((devices, jobs))`, joined with `++`.
+opaque type Schema(Array<_Table> tables, Array<_Step> steps)
+
+instance Append<Schema> {
+  append(left, right) {
+    Schema(tables = left.tables ++ right.tables, steps = left.steps ++ right.steps)
   }
 }
 
-/// Records that can be parameters, through derivation.
-class ToRow<a> {
-  Array<(String, SqlValue)> toRow(a value)
+Schema schema[Tables<tables>](tables tables) {
+  all = Functor.map(Tables.tables(tables), (Declared(table)) -> table)
+  Schema(tables = all, steps = Monad.flatMap(all, (table) -> table.steps))
 }
 
-/// Records that can be read from a row, through derivation.
-class FromRow<a> {
-  a fromRow[Fail<SqliteError>](Array<(String, SqlValue)> row)
+/// The table was another before, whose rows become its rows when a file is opened that has them:
+///
+///     devices = Sqlite.table("devices", (device) -> device.digest)
+///       |> Sqlite.replacing(_before, (old) -> Device(...old, since = Time.fromUnix(0)))
+Rows<key, row, columns, extent> replacing[Whole<extent>, Whole<earlierExtent>](
+  Rows<key, row, columns, extent> table,
+  Rows<earlierKey, earlier, earlierColumns, earlierExtent> before,
+  row fn(earlier) change
+) {
+  step = _Step(
+    from = [before.table],
+    to = [table.table],
+    run = () -> {
+      rows = Functor.map(all(before), (row) -> table.read.write(change(row)))
+      _ = _insert(_Table(...table.table, name = _unfinished(table.table.name)), rows, "")
+    }
+  )
+  Rows(...table, table = _Table(...table.table, steps = before.table.steps ++ [step]))
 }
 
-/// Types that can be one value of a row: numbers, `Bool` (0 or 1), `String`, `Bytes`, `Instant`
-/// (seconds since 1970), types with an instance of `Textual`, `Option` of these, and types you add,
-/// by way of one of these.
-class Column<a> {
-  SqlValue toSql(a value),
-  /// `None` when the value does not fit.
-  Option<a> fromSql(SqlValue value)
+/// A change of several tables, for files that have the ones of before: one that is split or moved to
+/// another. The action reads the first and writes the second, and after it the first are gone. Steps
+/// happen in the order in which they are added, each once, and all of a file or none.
+///
+///     Sqlite.schema((people, addresses))
+///       |> Sqlite.step(_contacts, (people, addresses), (contacts, (people, addresses)) -> ...)
+///
+/// With `()` for the second they are only dropped. A table that a step has written is changed later
+/// by another step, and not by `replacing`.
+Schema step[Tables<before>, Tables<after>](
+  Schema schema,
+  before before,
+  after after,
+  fn[Sqlite, Fail<SqliteError>](before, after) change
+) {
+  tables = (Array<Declared> all) -> Functor.map(all, (Declared(table)) -> table)
+  from = tables(Tables.tables(before))
+  step = _Step(
+    from,
+    to = tables(Tables.tables(after)),
+    run = () -> change(before, Tables.renamed(after, _unfinished))
+  )
+  // A table that a step has written before has its past in the schema already.
+  written = Functor.map(Monad.flatMap(schema.steps, (one) -> one.to), (table) -> table.name)
+  new = Array.filter(from, (table) -> !Array.contains(written, table.name))
+  Schema(...schema, steps = schema.steps ++ Monad.flatMap(new, (table) -> table.steps) ++ [step])
 }
 
-// Running
-
-SqliteAnswer _ask[Sqlite, Fail<SqliteError>](SqliteRequest request) {
-  orRaise(Sqlite.ask(None, request))
+/// Opens the file, creating it with mode 0600 when it is missing, makes the tables that are missing,
+/// runs the action and closes it. A table that is there is taken over when all its rows can be read
+/// and new ones written, whoever made it, and else this fails with `SqliteUnfit`. Statements of
+/// several tasks run one after another, and wait up to 5 s for another process.
+a open[Go, Async, Fail<SqliteError>, r](
+  String path,
+  Schema schema,
+  a fn[Sqlite, Fail<SqliteError>, r]() action
+) {
+  _run(() -> SqliteFile.open(path), schema, action)
 }
 
-SqliteTransaction _begun[Sqlite, Fail<SqliteError>]() {
-  match _ask(Begin) {
-    Begun(own) -> own,
-    else -> unreachable("the handler of Sqlite answers Begin with Begun")
+/// The same with a database in memory, for tests.
+a inMemory[Go, Async, Fail<SqliteError>, r](
+  Schema schema,
+  a fn[Sqlite, Fail<SqliteError>, r]() action
+) {
+  _run(SqliteFile.inMemory, schema, action)
+}
+
+/// Reads the whole file, and says whether nothing in it is damaged.
+Bool isSound[Stored]() {
+  _ask([], Sql.words("PRAGMA quick_check")) == [[TextCell("ok")]]
+}
+
+/// Takes what was deleted or written over off the disk now, and says whether it could: another
+/// program that reads meanwhile keeps it there.
+Bool wipe[Stored]() {
+  match _ask([], Sql.words("PRAGMA wal_checkpoint(TRUNCATE)")) {
+    [[IntCell(0), ...]] -> True,
+    else -> False
+  }
+}
+
+/// What went wrong.
+type SqliteError =
+  /// Another row has the same value in these columns.
+  | SqliteTaken(String table, Array<String> columns)
+  /// The row refers to one that is not there, or others refer to it.
+  | SqliteReferred
+  /// What the file holds here is no value of the column's type.
+  | SqliteUnreadable(String table, String column)
+  /// A table of the file is not the one that the program declares.
+  | SqliteUnfit(String table, Misfit why)
+  /// The table is not in the schema that the file was opened with.
+  | SqliteUndeclared(String table)
+  /// Another process held the file for longer than 5 s. The statement after a transaction that could
+  /// not begin may give up without waiting, when it is among the first on the file.
+  | SqliteBusy
+  | SqliteFailed(String message)
+
+/// Why a table cannot be used as it is declared.
+type Misfit =
+  /// The file has no such column.
+  | NoColumn(String column)
+  /// The file asks for a value here, and the type of the rows has no such field.
+  | UnknownColumn(String column)
+  /// The column is of another kind: `INTEGER` where a text is wanted.
+  | OtherKind(String column, String found)
+  /// The file has rows without a value here, and the field is no `Option`.
+  | ValueMissing(String column)
+  /// The field is an `Option`, and the file takes no row without a value.
+  | ValueRequired(String column)
+  /// The table is not told apart by the key, but by these columns.
+  | OtherKey(Array<String> found)
+  /// The columns are declared unique, and rows have the same value there.
+  | NotUnique(Array<String> columns)
+  /// The columns are declared to refer to another table, and do not in the file.
+  | NoReference(Array<String> columns)
+  /// The table keeps no order of its rows (`WITHOUT ROWID`), or is a view.
+  | NoPlainTable
+  /// A newer program has changed the table.
+  | Newer
+  /// The columns of the table's type are those of another type than its rows.
+  | OtherRows
+  /// The key is an `Option`, so that rows could be without one.
+  | KeyOptional
+
+/// One line for people.
+String errorMessage(SqliteError error) {
+  match error {
+    SqliteTaken(table, columns) ->
+      "${table} has a row with the same ${String.join(columns, " and ")} already",
+    SqliteReferred -> "a row refers to one that is not there",
+    SqliteUnreadable(table, column) -> "${column} of ${table} does not hold what it should",
+    SqliteUnfit(table, why) -> "the table ${table} does not fit the program: ${_reason(why)}",
+    SqliteUndeclared(table) -> "the file was opened without the table ${table}",
+    SqliteBusy -> "another process is using the database",
+    SqliteFailed(message) -> message
+  }
+}
+
+String _reason(Misfit why) {
+  match why {
+    NoColumn(column) -> "it has no column ${column}",
+    UnknownColumn(column) -> "it needs a value for ${column}, which the program does not know",
+    OtherKind(column, found) -> "its column ${column} is ${found}",
+    ValueMissing(column) -> "rows have nothing in ${column}",
+    ValueRequired(column) -> "${column} cannot be left out",
+    OtherKey(found) ->
+      "its key is ${if found == [] { "missing" } else { String.join(found, ", ") }}",
+    NotUnique(columns) -> "rows have the same ${String.join(columns, " and ")}",
+    NoReference(columns) -> "${String.join(columns, " and ")} refers to nothing",
+    NoPlainTable -> "it keeps no order of its rows",
+    Newer -> "a newer program has changed it",
+    OtherRows -> "it is declared with the columns of another type",
+    KeyOptional -> "its key may be missing"
+  }
+}
+
+/// One open database. Programs use the functions above; a test can handle this to stop at a write, or
+/// to refuse one, and passes on what it does not mean.
+effect Sqlite {
+  Result<SqliteError, Answer> read(Option<Transaction> within, Reading reading),
+  /// Says how many rows it wrote or deleted.
+  Result<SqliteError, Int> write(Option<Transaction> within, Writing writing),
+  Result<SqliteError, Transaction> begin(),
+  Result<SqliteError, ()> commit(Transaction transaction),
+  Result<SqliteError, ()> rollback(Transaction transaction)
+}
+
+/// A transaction that has begun.
+opaque type Transaction(SqliteFile.Transaction)
+
+/// What is asked.
+opaque type Reading(Array<String> tables, Sql sql)
+
+/// What is changed.
+opaque type Writing(Array<String> tables, Sql sql)
+
+/// What was found.
+opaque type Answer(Array<Array<Cell>> rows)
+
+// What a column can hold
+
+/// Types that a column can hold: numbers, `Bool`, `String`, `Bytes`, `Instant` (in seconds), what has
+/// an instance of `Textual`, a type with one field that is one of these, a type whose variants have
+/// no fields (by their names), and `Option` of these. Any other type is held by a `Document`.
+class Storable<a> {
+  Storage<a> storage()
+}
+
+/// How a value is kept in a column.
+opaque type Storage<a>(Kind kind, Bool isOptional, Cell fn(a) write, Option<a> fn(Cell) read)
+
+/// Any value, in JSON. A field that its type gets later is an `Option`, so that the rows of before
+/// still read.
+type Document<a>(a)
+
+/// Types whose order the database knows: numbers, `Bool`, `String`, `Bytes`, `Instant`, `Date`,
+/// `Option` of these, types with one field that is one of these, and `both` of two.
+class Ordered<a> {
+  Belongs<a> belongs() {
+    Belongs
+  }
+}
+
+/// Types with an instance of `Textual` whose order is that of their texts, which has to be said:
+/// `instance OrderedAsText<Version> {}`. That of addresses, for one, is not.
+class OrderedAsText<a> {
+  Belongs<a> belongs() {
+    Belongs
+  }
+}
+
+/// Types that are kept as a text.
+class Worded<a> {
+  Belongs<a> belongs() {
+    Belongs
+  }
+}
+
+/// Types of a number that a table can give: `Int`, and types with one field that is one.
+class Number<a> {
+  a fromInt(Int number),
+  Int toInt(a number)
+}
+
+instance Storable<Int> {
+  storage() {
+    Storage(
+      kind = Integer,
+      isOptional = False,
+      write = IntCell,
+      read = (cell) -> match cell {
+        IntCell(number) -> Some(number),
+        else -> None
+      }
+    )
+  }
+}
+
+instance Storable<Int32> {
+  storage() { _storedAs(Int.fromInt32, Int32.fromInt) }
+}
+
+instance Storable<UInt32> {
+  storage() { _storedAs(Int.fromUInt32, UInt32.fromInt) }
+}
+
+instance Storable<UInt16> {
+  storage() { _storedAs(Int.fromUInt16, UInt16.fromInt) }
+}
+
+// SQLite gives a whole number in a column without a type as an integer.
+instance Storable<Float> {
+  storage() {
+    Storage(
+      kind = Fraction,
+      isOptional = False,
+      write = FloatCell,
+      read = (cell) -> match cell {
+        FloatCell(number) -> Some(number),
+        IntCell(number) -> Some(Float.fromInt(number)),
+        else -> None
+      }
+    )
+  }
+}
+
+instance Storable<Bool> {
+  storage() {
+    Storage(
+      kind = Flag,
+      isOptional = False,
+      write = (value) -> IntCell(if value { 1 } else { 0 }),
+      read = (cell) -> match cell {
+        IntCell(number) -> Some(number != 0),
+        else -> None
+      }
+    )
+  }
+}
+
+instance Storable<String> {
+  storage() {
+    Storage(
+      kind = Characters,
+      isOptional = False,
+      write = TextCell,
+      read = (cell) -> match cell {
+        TextCell(text) -> Some(text),
+        else -> None
+      }
+    )
+  }
+}
+
+instance Storable<Bytes> {
+  storage() {
+    Storage(
+      kind = Binary,
+      isOptional = False,
+      write = BytesCell,
+      read = (cell) -> match cell {
+        BytesCell(bytes) -> Some(bytes),
+        else -> None
+      }
+    )
+  }
+}
+
+instance Storable<Instant> {
+  storage() { _storedAs(Time.toUnix, (seconds) -> Some(Time.fromUnix(seconds))) }
+}
+
+instance Storable<Option<a>>[Storable<a>] {
+  storage() {
+    Storage<a> inner = Storable.storage()
+    Storage(
+      kind = inner.kind,
+      isOptional = True,
+      write = (value) -> getOr(Functor.map(value, inner.write), NullCell),
+      read = (cell) -> match cell {
+        NullCell -> Some(None),
+        else -> Functor.map(inner.read(cell), Some)
+      }
+    )
+  }
+}
+
+instance Storable<Document<a>>[ToJson<a>, FromJson<a>] {
+  storage() {
+    _storedAs(
+      (Document(value)) -> Json.encode(value),
+      (text) -> {
+        Result<JsonError, a> read = try(() -> Json.decode(text))
+        Functor.map(toOption(read), Document)
+      }
+    )
+  }
+}
+
+instance Storable<AsText<label, a>>[Textual<a>] {
+  storage() {
+    _storedAs(
+      (value) -> Textual.format(value.value),
+      (text) -> Functor.map(Textual.parse(text), (read) -> AsText(value = read))
+    )
+  }
+}
+
+instance Storable<Record<label, fields>>[OneField<fields>] {
+  storage() { _through1(OneField.storage(), (record) -> record.fields, (fields) -> Record(fields)) }
+}
+
+instance Storable<Variants<label, cases>>[NamesOnly<cases>] {
+  storage() {
+    _storedAs(
+      (value) -> NamesOnly.nameOf(value.cases),
+      (text) -> Functor.map(NamesOnly.named(text), (cases) -> Variants(cases))
+    )
+  }
+}
+
+/// The fields of a type that a column can hold: one that is `Storable`. A type with more is held by
+/// a `Document`.
+class OneField<fields> {
+  Storage<fields> storage()
+}
+
+instance OneField<Field<label, t, rest>>[Storable<t>, WithoutFields<rest>] {
+  storage() {
+    _through1(
+      Storable.storage(),
+      (field) -> field.value,
+      (value) -> Field(value, rest = WithoutFields.nothing())
+    )
+  }
+}
+
+/// The variants of a type that a column can hold: names without fields. A type with others is held
+/// by a `Document`.
+class NamesOnly<cases> {
+  String nameOf(cases value),
+  Option<cases> named(String name)
+}
+
+instance NamesOnly<NoCases> {
+  nameOf(_) { "" },
+  named(_) { None }
+}
+
+instance NamesOnly<Case<label, fields, rest>>[
+  Known<label>,
+  WithoutFields<fields>,
+  NamesOnly<rest>
+] {
+  nameOf(value) {
+    Label<label> label = Known.label()
+    match value {
+      IsCase(_) -> label.name,
+      OtherCase(rest) -> NamesOnly.nameOf(rest)
+    }
+  },
+  named(name) {
+    Label<label> label = Known.label()
+    if name == label.name {
+      Some(IsCase(WithoutFields.nothing()))
+    } else {
+      Functor.map(NamesOnly.named(name), OtherCase)
+    }
+  }
+}
+
+/// A place where a column can hold no fields, or no further ones. What has them is held by a
+/// `Document`.
+class WithoutFields<fields> {
+  fields nothing()
+}
+
+instance WithoutFields<NoFields> {
+  nothing() { NoFields }
+}
+
+Storage<b> _storedAs[Storable<a>](a fn(b) to, Option<b> fn(a) from) {
+  Storage<a> inner = Storable.storage()
+  Storage(
+    kind = inner.kind,
+    isOptional = inner.isOptional,
+    write = (value) -> inner.write(to(value)),
+    read = (cell) -> Monad.flatMap(inner.read(cell), from)
+  )
+}
+
+Storage<b> _through1(Storage<a> inner, a fn(b) to, b fn(a) from) {
+  Storage(
+    kind = inner.kind,
+    isOptional = inner.isOptional,
+    write = (value) -> inner.write(to(value)),
+    read = (cell) -> Functor.map(inner.read(cell), from)
+  )
+}
+
+instance Ordered<Int> {}
+
+instance Ordered<Int32> {}
+
+instance Ordered<UInt32> {}
+
+instance Ordered<UInt16> {}
+
+instance Ordered<Float> {}
+
+instance Ordered<Bool> {}
+
+instance Ordered<String> {}
+
+instance Ordered<Bytes> {}
+
+instance Ordered<Instant> {}
+
+instance Ordered<Date> {}
+
+instance Ordered<Option<a>>[Ordered<a>] {}
+
+instance Ordered<AsText<label, a>>[OrderedAsText<a>] {}
+
+instance Ordered<Record<label, fields>>[Ordered<fields>] {}
+
+instance Ordered<Field<label, t, rest>>[Ordered<t>, Ordered<rest>] {}
+
+instance Ordered<NoFields> {}
+
+instance Worded<String> {}
+
+instance Worded<Option<a>>[Worded<a>] {}
+
+instance Worded<AsText<label, a>>[Textual<a>] {}
+
+instance Worded<Record<label, fields>>[Worded<fields>] {}
+
+instance Worded<Field<label, t, rest>>[Worded<t>, WithoutFields<rest>] {}
+
+instance Number<Int> {
+  fromInt(number) { number },
+  toInt(number) { number }
+}
+
+instance Number<Record<label, fields>>[Number<fields>] {
+  fromInt(number) { Record(fields = Number.fromInt(number)) },
+  toInt(number) { Number.toInt(number.fields) }
+}
+
+instance Number<Field<label, t, rest>>[Number<t>, WithoutFields<rest>] {
+  fromInt(number) { Field(value = Number.fromInt(number), rest = WithoutFields.nothing()) },
+  toInt(field) { Number.toInt(field.value) }
+}
+
+// Rows and their columns, by derivation
+
+/// Types that are the rows of a table: those with named fields that a column can hold.
+class Row<a> {
+  Place<a> place(Scope scope)
+}
+
+/// Whose columns are meant.
+opaque type Scope(String table, String prefix)
+
+instance Row<Record<label, fields>>[Row<fields>] {
+  place(scope) {
+    Place<fields> fields = Row.place(scope)
+    Place(
+      place = _through(fields.place, (record) -> record.fields, (read) -> Record(fields = read))
+    )
+  }
+}
+
+instance Row<NoFields> {
+  place(_) { Place(place = _Place(slots = [], write = (_) -> [], read = (_) -> NoFields)) }
+}
+
+instance Row<Field<label, t, rest>>[Known<label>, Storable<t>, Row<rest>] {
+  place(scope) {
+    Label<label> label = Known.label()
+    Storage<t> storage = Storable.storage()
+    Place<rest> others = Row.place(scope)
+    Place(place = _through(
+      _beside(_kept(scope, label, storage), others.place),
+      (field) -> (field.value, field.rest),
+      ((value, rest)) -> Field(value, rest)
+    ))
+  }
+}
+
+/// `Each<Column, row>`.
+class Columns<a> {
+  a columns(Scope scope),
+  Shape shape(a columns)
+}
+
+/// The columns of a table without their types.
+opaque type Shape(Array<Slot> slots)
+
+instance Columns<Record<label, fields>>[Columns<fields>] {
+  columns(scope) { Record(fields = Columns.columns(scope)) },
+  shape(columns) { Columns.shape(columns.fields) }
+}
+
+instance Columns<NoFields> {
+  columns(_) { NoFields },
+  shape(_) { Shape(slots = []) }
+}
+
+instance Columns<Field<label, t, rest>>[Known<label>, IsColumn<t>, Columns<rest>] {
+  columns(scope) {
+    Label<label> label = Known.label()
+    Field(value = IsColumn.column(scope, label), rest = Columns.columns(scope))
+  },
+  shape(field) {
+    first = IsColumn.shape(field.value)
+    Shape(slots = first.slots ++ Columns.shape(field.rest).slots)
+  }
+}
+
+/// `Column` of a type that is `Storable`.
+class IsColumn<a> {
+  a column(Scope scope, Label<label> label),
+  Shape shape(a column)
+}
+
+instance IsColumn<Column<a>>[Storable<a>] {
+  column(scope, label) { _column(_kept(scope, label, Storable.storage())) },
+  shape(column) { Shape(slots = _placeOf(column).slots) }
+}
+
+/// The columns of one table, whose rows can be changed and deleted. Those of a group or of several
+/// tables cannot.
+class OneTable<columns> {
+  Belongs<columns> belongs() {
+    Belongs
+  }
+}
+
+instance OneTable<Record<label, fields>>[OneTable<fields>] {}
+
+instance OneTable<Field<label, t, rest>>[IsColumn<t>, OneTable<rest>] {}
+
+instance OneTable<NoFields> {}
+
+instance OneTable<Group<by, a>>[OneRowEach<by>] {}
+
+/// A group that would be one row. There is none.
+class OneRowEach<by> {
+  Belongs<by> belongs() {
+    Belongs
+  }
+}
+
+/// Tables that belong into one file: one, or a tuple or record of them.
+class Tables<a> {
+  Array<Declared> tables(a tables),
+  a renamed(a tables, String fn(String) change)
+}
+
+/// A table without the types of its rows.
+opaque type Declared(_Table table)
+
+instance Tables<Rows<key, a, columns, extent>>[Whole<extent>] {
+  tables(rows) { [Declared(table = rows.table)] },
+  renamed(rows, change) {
+    name = change(rows.table.name)
+    Rows(
+      ...rows,
+      table = _Table(...rows.table, name),
+      query = Sql.table(name, rows.query.names, rows.query.identity)
+    )
+  }
+}
+
+instance Tables<Record<label, fields>>[Tables<fields>] {
+  tables(record) { Tables.tables(record.fields) },
+  renamed(record, change) { Record(fields = Tables.renamed(record.fields, change)) }
+}
+
+instance Tables<NoFields> {
+  tables(_) { [] },
+  renamed(none, _) { none }
+}
+
+instance Tables<Field<label, t, rest>>[Tables<t>, Tables<rest>] {
+  tables(field) { Tables.tables(field.value) ++ Tables.tables(field.rest) },
+  renamed(field, change) {
+    Field(value = Tables.renamed(field.value, change), rest = Tables.renamed(field.rest, change))
+  }
+}
+
+// What is behind the types
+
+type _Table(
+  String name,
+  Array<Slot> slots,
+  Array<String> key,
+  _Keying keying,
+  Array<_Rule> rules,
+  /// How it came to be from tables of before, the oldest first.
+  Array<_Step> steps,
+  Option<Misfit> flaw
+)
+
+type _Keying = _ByRow | _ByTable | _Keyless
+
+type _Rule =
+  | _Unique(Array<String> columns)
+  | _Index(Array<String> columns, Option<Sql> only)
+  | _Reference(Array<String> columns, String table, Array<String> key, Deletion deletion)
+
+type _Step(Array<_Table> from, Array<_Table> to, fn[Sqlite, Fail<SqliteError>]() run)
+
+/// The columns that hold an `a`, how it is written to them and how it is read.
+type _Place<a>(Array<Slot> slots, Array<Cell> fn(a) write, a fn[Fail<_Unread>](Array<Cell>) read)
+
+/// A cell that is no value of its column's type.
+type _Unread(Option<Slot> slot)
+
+Rows<key, row, columns, extent> _table[Row<row>, Columns<columns>](
+  String name,
+  _Keying keying,
+  _Place<key> fn(columns) key
+) {
+  scope = Scope(table = name, prefix = "")
+  columns = Columns.columns(scope)
+  Place<row> row = Row.place(scope)
+  its = key(columns)
+  names = _names(row.place)
+  // A record has its fields in the order of their names, and a type as they are declared.
+  isOther = Set.fromArray(Columns.shape(columns).slots) != Set.fromArray(row.place.slots)
+  flaw = if isOther {
+    Some(OtherRows)
+  } else if Foldable.any(its.slots, (slot) -> slot.isOptional) {
+    Some(KeyOptional)
+  } else {
+    None
+  }
+  Rows(
+    table = _Table(
+      name,
+      slots = row.place.slots,
+      key = _names(its),
+      keying,
+      rules = [],
+      steps = [],
+      flaw
+    ),
+    query =
+      Sql.table(name, names, if Array.length(its.slots) > 1 { _names(its) } else { ["_rowid_"] }),
+    columns = (within) -> Columns.columns(Scope(...within, table = name)),
+    key = its,
+    read = row.place
+  )
+}
+
+Rows<key, row, columns, extent> _ruled(Rows<key, row, columns, extent> table, _Rule rule) {
+  Rows(...table, table = _Table(...table.table, rules = table.table.rules ++ [rule]))
+}
+
+View<key, a, columns> _narrowed(Rows<key, a, columns, extent> rows, Query query) {
+  Rows(table = rows.table, query, columns = rows.columns, key = rows.key, read = rows.read)
+}
+
+columns _columns(Rows<key, a, columns, extent> rows) {
+  rows.columns(Scope(table = rows.table.name, prefix = ""))
+}
+
+Scope _under(Scope scope, String prefix) {
+  Scope(...scope, prefix = "${scope.prefix}${prefix}")
+}
+
+Sql _on(
+  Rows<key, a, columns, extent> rows,
+  Rows<otherKey, b, otherColumns, otherExtent> others,
+  Condition fn(columns, otherColumns) on
+) {
+  scope = Scope(table = "", prefix = "")
+  _sql(on(rows.columns(_under(scope, "1")), others.columns(_under(scope, "2"))))
+}
+
+Column<a> _column(_Place<a> place) {
+  asked = (Sql sql) -> Asked(Question(sql))
+  Column(
+    is = (value) -> asked(Sql.same(place.slots, place.write(value))),
+    isNot = (value) -> asked(Sql.different(place.slots, place.write(value))),
+    isIn = (values) -> asked(Sql.among(place.slots, Functor.map(values, place.write))),
+    set = (value) -> Change(cells = Array.zip(_names(place), place.write(value))),
+    place = Place(place)
+  )
+}
+
+_Place<a> _placeOf(Column<a> column) {
+  Place(place) = column.place
+  place
+}
+
+Array<String> _namesOf(Column<a> column) {
+  _names(_placeOf(column))
+}
+
+Array<String> _names(_Place<a> place) {
+  Functor.map(place.slots, (slot) -> slot.name)
+}
+
+Condition _beyond(Column<a> column, a value, Bool isAfter, Bool orSame) {
+  place = _placeOf(column)
+  Asked(Question(Sql.beyond(place.slots, place.write(value), isAfter, orSame)))
+}
+
+Sql _sql(Condition condition) {
+  match condition {
+    All(conditions) -> Sql.all(Functor.map(conditions, _sql)),
+    Any(conditions) -> Sql.any(Functor.map(conditions, _sql)),
+    Asked(Question(sql)) -> sql
+  }
+}
+
+_Place<a> _kept(Scope scope, Label<label> label, Storage<a> storage) {
+  column = getOr(label.external, Json.snakeCase(label.name))
+  slot = Slot(
+    name = "${scope.prefix}${column}",
+    table = scope.table,
+    column,
+    kind = storage.kind,
+    isOptional = storage.isOptional
+  )
+  _Place(
+    slots = [slot],
+    write = (value) -> [storage.write(value)],
+    read = (cells) ->
+      orFail(Monad.flatMap(Array.get(cells, 0), storage.read), _Unread(slot = Some(slot)))
+  )
+}
+
+_Place<(a, b)> _beside(_Place<a> first, _Place<b> second) {
+  width = Array.length(first.slots)
+  _Place(
+    slots = first.slots ++ second.slots,
+    write = ((one, other)) -> first.write(one) ++ second.write(other),
+    read = (cells) -> (
+      first.read(Array.slice(cells, 0, width)),
+      second.read(Array.slice(cells, width, Array.length(cells)))
+    )
+  )
+}
+
+_Place<b> _through(_Place<a> place, a fn(b) to, b fn(a) from) {
+  _Place(
+    slots = place.slots,
+    write = (value) -> place.write(to(value)),
+    read = (cells) -> from(place.read(cells))
+  )
+}
+
+_Place<a> _renamed(_Place<a> place, String fn(String) change) {
+  _Place(
+    ...place,
+    slots = Functor.map(place.slots, (slot) -> Slot(...slot, name = change(slot.name)))
+  )
+}
+
+_Place<a> _moved(_Place<a> place, String prefix) {
+  _renamed(place, (name) -> "${prefix}${name}")
+}
+
+// Of a row that is there only when the column `mark` has something.
+_Place<Option<a>> _perhaps(_Place<a> place, String mark) {
+  slot = Slot(name = mark, table = "", column = mark, kind = Integer, isOptional = True)
+  none = Functor.map([slot] ++ place.slots, (_) -> NullCell)
+  _Place(
+    slots = [slot] ++ Functor.map(place.slots, (one) -> Slot(...one, isOptional = True)),
+    write = (value) -> match value {
+      Some(content) -> [IntCell(1)] ++ place.write(content),
+      None -> none
+    },
+    read = (cells) -> match cells {
+      [NullCell, ...] -> None,
+      else -> Some(place.read(Array.slice(cells, 1, Array.length(cells))))
+    }
+  )
+}
+
+Summary<a> _summary(String function, _Place<a> place) {
+  Summary(
+    values = Functor.map(place.slots, (slot) -> {
+      name = Sql.name(slot.name)
+      value = Sql.words("${function}(") ++ name ++ Sql.words(")")
+      // SQLite leaves out what is missing, which is the smallest of all.
+      if function == "min" && slot.isOptional {
+        Sql.words("CASE WHEN count(*) = count(") ++
+          name ++
+          Sql.words(") THEN ") ++
+          value ++
+          Sql.words(" END")
+      } else {
+        value
+      }
+    }),
+    place = _numbered(place)
+  )
+}
+
+_Place<a> _numbered(_Place<a> place) {
+  slots =
+    Functor.map(Array.indexed(place.slots), ((index, slot)) -> Slot(...slot, name = "${index}"))
+  _Place(...place, slots)
+}
+
+// Asking
+
+Array<Array<Cell>> _ask[Stored](Array<String> tables, Sql sql) {
+  orRaise(Sqlite.read(None, Reading(tables, sql))).rows
+}
+
+Int _write[Stored](Array<String> tables, Sql sql) {
+  orRaise(Sqlite.write(None, Writing(tables, sql)))
+}
+
+_do[Stored](Sql sql) {
+  _ = _write([], sql)
+}
+
+Array<a> _read[Stored](Array<String> tables, Sql sql, _Place<a> place) {
+  Functor.map(_ask(tables, sql), (cells) -> _taken(place, cells))
+}
+
+a _taken[Fail<SqliteError>](_Place<a> place, Array<Cell> cells) {
+  mapError(
+    (_Unread unread) -> match unread.slot {
+      Some(slot) -> SqliteUnreadable(table = slot.table, column = slot.column),
+      None -> SqliteUnreadable(table = "", column = "")
+    },
+    () -> place.read(cells)
+  )
+}
+
+Int _number[Stored](Array<String> tables, Sql sql) {
+  match _ask(tables, sql) {
+    [[IntCell(number)]] -> number,
+    else -> 0
   }
 }
 
 // Every statement of the action goes to the transaction, also when it begins
 // another. Only the outer one commits, and either undoes all.
-a _within[Sqlite, Fail<SqliteError>, r](
-  SqliteTransaction own,
-  a fn[Sqlite, Fail<SqliteError>, r]() action
-) {
+a _within[Sqlite, r](Transaction own, a fn[Sqlite, r]() action) {
   match action() {
-    Sqlite.ask(_, request) -> match request {
-      Begin -> Ok(Begun(own)),
-      Commit -> Ok(Ended),
-      else -> Sqlite.ask(Some(own), request)
-    }
+    Sqlite.read(_, reading) -> Sqlite.read(Some(own), reading),
+    Sqlite.write(_, writing) -> Sqlite.write(Some(own), writing),
+    Sqlite.begin() -> Ok(own),
+    Sqlite.commit(_) -> Ok(()),
+    Sqlite.rollback(_) -> Sqlite.rollback(own)
   }
 }
 
-_runSteps[Sqlite, Fail<SqliteError>, r](Array<a fn[Sqlite, Fail<SqliteError>, r]()> steps) {
-  Array<(Int userVersion)> versions = query("PRAGMA user_version", ())
-  done = Foldable.fold(versions, 0, (_, row) -> row.userVersion)
-  known = Array.length(steps)
-  if done > known {
-    fail(SqliteFailed(
-      message = "the file is from a newer program: it has had ${done} steps of ${known}"
-    ))
-  }
-  if done < known {
-    before = _danglingKeys()
-    Foldable.forEach(Array.slice(steps, done, known), (step) -> { _ = step() })
-    if _danglingKeys() > before {
-      fail(SqliteConstraint(message = "a foreign key refers to nothing after the steps"))
-    }
-    _ = execute("PRAGMA user_version = ${known}", ())
-  }
-}
-
-Int _danglingKeys[Sqlite, Fail<SqliteError>]() {
-  Array<(String table)> rows = query("PRAGMA foreign_key_check", ())
-  Array.length(rows)
-}
-
-// The path as part of a URI.
-String _escaped(String path) {
-  String.join(Functor.map(String.split(path, "/"), Url.PathEscape), "/")
-}
-
-a _opened[Go, Async, Fail<SqliteError>, r](
-  String address,
+a _run[Go, Async, Fail<SqliteError>, r](
+  File fn[Go, Async, Fail<FileError>]() open,
+  Schema schema,
   a fn[Sqlite, Fail<SqliteError>, r]() action
 ) {
-  options = String.join(
-    [
-      "?_pragma=busy_timeout(5000)",
-      "_pragma=foreign_keys(1)",
-      "_pragma=secure_delete(1)",
-      "_txlock=immediate"
-    ],
-    "&"
-  )
+  names = Functor.map(schema.tables, (table) -> table.name)
+  undeclared = (Array<String> tables) ->
+    Foldable.find(tables, (table) -> !Array.contains(names, table))
   using(
-    () -> _failing(() -> {
-      database = Sql.OpenDB(Driver.NewConnector(address ++ options))
-      // One connection: a database in memory is its connection's, and a
-      // transaction keeps the others waiting.
-      database.SetMaxOpenConns(1)
-      database.PingContext()
-      database
-    }),
-    (database) -> _failing(() -> database.Close()),
-    (database) -> match action() {
-      Sqlite.ask(within, request) -> try(() -> _failing(() -> _answer(database, within, request)))
+    () -> _failing(open),
+    (file) -> _failing(() -> SqliteFile.close(file)),
+    (file) -> {
+      _answering(file, (_) -> None, () -> _prepare(schema))
+      _answering(file, undeclared, action)
     }
   )
 }
 
-SqliteAnswer _answer[Go, Async, Fail<Go.Error>](
-  Go.Ptr<Sql.DB> database,
-  Option<SqliteTransaction> within,
-  SqliteRequest request
+// `unknown` gives one of the tables that the file was opened without.
+a _answering[Go, Async, r](
+  File file,
+  Option<String> fn(Array<String>) unknown,
+  a fn[Sqlite, r]() action
 ) {
-  match request {
-    Change(sql, parameters) -> {
-      run = match within {
-        Some(SqliteTransaction(own)) -> own.ExecContext,
-        None -> database.ExecContext
-      }
-      result = run(sql, _named(parameters))
-      Changed(result.RowsAffected())
+  own = (Option<Transaction> within) -> Functor.map(within, (Transaction(inner)) -> inner)
+  match action() {
+    Sqlite.read(within, reading) -> match unknown(reading.tables) {
+      Some(table) -> Err(SqliteUndeclared(table)),
+      None -> _tried(() -> Answer(rows = SqliteFile.read(file, own(within), reading.sql)))
     },
-    Read(sql, parameters) -> {
-      run = match within {
-        Some(SqliteTransaction(own)) -> own.QueryContext,
-        None -> database.QueryContext
-      }
-      using(() -> run(sql, _named(parameters)), (rows) -> rows.Close(), _rows)
+    Sqlite.write(within, writing) -> match unknown(writing.tables) {
+      Some(table) -> Err(SqliteUndeclared(table)),
+      None -> _tried(() -> SqliteFile.change(file, own(within), writing.sql))
     },
-    Begin -> Begun(SqliteTransaction(database.BeginTx(Go.nil))),
-    Commit | Rollback -> {
-      match (request, within) {
-        (Commit, Some(SqliteTransaction(own))) -> own.Commit(),
-        (_, Some(SqliteTransaction(own))) -> own.Rollback(),
-        (_, None) -> ()
-      }
-      Ended
-    }
+    Sqlite.begin() -> _tried(() -> Transaction(SqliteFile.begin(file))),
+    Sqlite.commit(Transaction(inner)) -> _tried(() -> SqliteFile.commit(inner)),
+    Sqlite.rollback(Transaction(inner)) -> _tried(() -> SqliteFile.rollback(inner))
   }
 }
 
-// Values on the way in and out
-
-Go.Slice<Go.Any> _named[Go](Array<(String, SqlValue)> parameters) {
-  Go.arrayToSlice(Functor.map(parameters, ((name, value)) -> Go.any(Sql.Named(name, match value {
-    SqlNull -> Go.any(Go.nil),
-    SqlInt(number) -> Go.any(number),
-    SqlFloat(number) -> Go.any(number),
-    SqlText(text) -> Go.any(text),
-    SqlBytes(bytes) -> Go.any(Go.fromBytes(bytes))
-  }))))
+Result<SqliteError, a> _tried[r](a fn[Fail<FileError>, r]() action) {
+  try(() -> _failing(action))
 }
 
-SqliteAnswer _rows[Go, Fail<Go.Error>](Go.Ptr<Sql.Rows> rows) {
-  columns = Go.sliceToArray(rows.Columns())
-  found = Go.sliceToArray(_scanned(rows, Array.length(columns), Go.arrayToSlice([])))
-  rows.Err()
-  Rows(columns, rows = found)
+a _failing[Fail<SqliteError>, r](a fn[Fail<FileError>, r]() action) {
+  mapError(
+    (FileError error) -> match error {
+      Busy -> SqliteBusy,
+      Referred -> SqliteReferred,
+      Failed(message) -> SqliteFailed(message),
+      Taken(columns) -> {
+        parts = Functor.map(columns, (column) -> getOr(String.splitOnce(column, "."), ("", column)))
+        (table, _) = getOr(Array.get(parts, 0), ("", ""))
+        SqliteTaken(table, columns = Functor.map(parts, ((_, column)) -> column))
+      }
+    },
+    action
+  )
 }
 
-Go.Slice<Array<SqlValue>> _scanned[Go, Fail<Go.Error>](
-  Go.Ptr<Sql.Rows> rows,
-  Int width,
-  Go.Slice<Array<SqlValue>> found
+// Writing
+
+Sql _insertion(_Table table, Array<Array<Cell>> rows) {
+  names = Functor.map(table.slots, (slot) -> Sql.name(slot.name))
+  Sql.words("INSERT INTO ") ++
+    Sql.name(table.name) ++
+    Sql.words(" ") ++
+    Sql.listed(names) ++
+    Sql.words(" VALUES ") ++
+    Sql.join(Functor.map(rows, (row) -> Sql.listed(Functor.map(row, Sql.given))), ", ")
+}
+
+Int _insert[Stored](_Table table, Array<Array<Cell>> rows, String ending) {
+  // SQLite takes 32,766 values in one statement.
+  most = Ord.max(30_000 / Ord.max(Array.length(table.slots), 1), 1)
+  write = (Array<Array<Cell>> part) ->
+    _write([table.name], _insertion(table, part) ++ Sql.words(ending))
+  match Array.chunk(rows, most) {
+    [] -> 0,
+    [part] -> write(part),
+    else parts -> transaction(() -> Foldable.sum(Functor.map(parts, write)))
+  }
+}
+
+row _added[Stored, Number<number>](
+  Numbered<key, row, columns> table,
+  Array<Cell> scope,
+  Int next,
+  row fn(number) make
 ) {
-  if rows.Next() {
-    cells = Functor.map(Array.range(0, width), (_) -> Go.ptr(Go.any(Go.nil)))
-    scan = rows.Scan
-    scan(Go.arrayToSlice(Functor.map(cells, (cell) -> Go.any(cell))))
-    row = Functor.map(cells, (cell) -> _value(Go.deref(cell)))
-    _scanned(rows, width, Go.sliceAppend(found, row))
+  row = make(Number.fromInt(next))
+  // The number is the one that the table gives, whatever became of it in the row.
+  key = Array.zip(table.table.key, scope ++ [IntCell(next)])
+  written = table.read.write(row)
+  cells = Functor.map(Array.zip(_names(table.read), written), ((name, cell)) ->
+    Foldable.fold(key, cell, (before, (its, given)) -> if its == name { given } else { before })
+  )
+  _ = _insert(table.table, [cells], "")
+  if scope == [] { _numberedTo(table.table, next) }
+  if cells == written { row } else { _taken(table.read, cells) }
+}
+
+Int _nextNumber[Stored](_Table table) {
+  _lastNumber(table) + 1
+}
+
+// SQLite keeps the largest number that a table ever had for those that it numbers itself. It is kept
+// here for all.
+Int _lastNumber[Stored](_Table table) {
+  number = Sql.join(Functor.map(table.key, Sql.name), "")
+  _number(
+    [table.name],
+    Sql.words("SELECT max(coalesce(max(") ++
+      number ++
+      Sql.words("), 0), coalesce((SELECT max(seq) FROM sqlite_sequence WHERE name = ") ++
+      Sql.given(TextCell(table.name)) ++
+      Sql.words("), 0)) FROM ") ++
+      Sql.name(table.name)
+  )
+}
+
+_numberedTo[Stored](_Table table, Int number) {
+  name = Sql.given(TextCell(table.name))
+  changed = _write(
+    [table.name],
+    Sql.words("UPDATE sqlite_sequence SET seq = max(seq, ${number}) WHERE name = ") ++ name
+  )
+  if changed == 0 {
+    _ = _write(
+      [table.name],
+      Sql.words("INSERT INTO sqlite_sequence (name, seq) VALUES (") ++
+        name ++
+        Sql.words(", ${number})")
+    )
+  }
+}
+
+type _Value(Array<Slot> slots, Array<Cell> cells)
+
+// What of the row no other may have.
+Array<_Value> _uniqueIn(_Table table, Array<Cell> row) {
+  Array.filterMap(table.rules, (rule) -> match rule {
+    _Unique(columns) -> {
+      own =
+        Array.filter(Array.zip(table.slots, row), ((slot, _)) -> Array.contains(columns, slot.name))
+      value = _Value(
+        slots = Functor.map(own, ((slot, _)) -> slot),
+        cells = Functor.map(own, ((_, cell)) -> cell)
+      )
+      isNone = Array.contains(value.cells, NullCell)
+      isNumbered = Foldable.any(table.key, (name) -> Array.contains(columns, name))
+      if isNone || isNumbered { None } else { Some(value) }
+    },
+    else -> None
+  })
+}
+
+String _shown(_Value value) {
+  names = String.join(Functor.map(value.slots, (slot) -> slot.name), " ")
+  (text, _) = Sql.prepared(Sql.written(Sql.listed(Functor.map(value.cells, Sql.given))))
+  "${names} ${text}"
+}
+
+// Those of the values that the table has.
+Set<String> _known[Stored](_Table table, Array<_Value> values) {
+  bySlots =
+    Map.toArray(Map.groupBy(values, (value) -> Functor.map(value.slots, (slot) -> slot.name)))
+  found = Monad.flatMap(bySlots, ((names, group)) -> {
+    slots = Foldable.fold(group, [], (_, value) -> value.slots)
+    Monad.flatMap(Array.chunk(group, 1000), (part) -> {
+      looked = Functor.map(part, (value) -> value.cells)
+      query = Sql.where(Sql.table(table.name, names, []), Sql.among(slots, looked))
+      Functor.map(_ask([table.name], Sql.select(query, names)), (cells) ->
+        _shown(_Value(slots, cells))
+      )
+    })
+  })
+  Set.fromArray(found)
+}
+
+// Making tables, and taking over those that are there
+
+String _unfinished(String table) {
+  "${table} (unfinished)"
+}
+
+_prepare[Stored](Schema schema) {
+  Foldable.forEach(schema.tables, (table) ->
+    Foldable.forEach(table.flaw, (why) -> fail(SqliteUnfit(table = table.name, why)))
+  )
+  // A table that others refer to can be replaced only while nothing is enforced.
+  using(
+    () -> _do(Sql.words("PRAGMA foreign_keys = OFF")),
+    (_) -> _do(Sql.words("PRAGMA foreign_keys = ON")),
+    (_) -> transaction(() -> {
+      tables = schema.tables ++ Monad.flatMap(schema.steps, (step) -> step.to)
+      if Foldable.any(tables, (table) -> table.keying == _ByTable) { _keepNumbers() }
+      dangling = if Array.isEmpty(schema.steps) { 0 } else { _dangling() }
+      levels = Foldable.fold(schema.steps, Empty.empty(), _stepped)
+      Foldable.forEach(schema.tables, (table) -> _settle(table, _level(levels, table)))
+      if !Array.isEmpty(schema.steps) && _dangling() > dangling { fail(SqliteReferred) }
+    })
+  )
+}
+
+Int _dangling[Stored]() {
+  Array.length(_ask([], Sql.words("PRAGMA foreign_key_check")))
+}
+
+// SQLite makes the table in which it keeps the last numbers with the first table that needs it.
+_keepNumbers[Stored]() {
+  if _lookedUp("table", "sqlite_sequence") == None {
+    _do(Sql.words("CREATE TABLE numbering (number INTEGER PRIMARY KEY AUTOINCREMENT)"))
+    _do(Sql.words("DROP TABLE numbering"))
+  }
+}
+
+// How often each table has been written by a step. A table says it of itself, in a comment of the
+// statement that made it, which SQLite keeps.
+Int _level(Map<String, Int> levels, _Table table) {
+  getOr(Map.get(levels, table.name), 0)
+}
+
+Map<String, Int> _stepped[Stored](Map<String, Int> levels, _Step step) {
+  isThere = (_Table table) -> Foldable.any(_statementOf(table.name), (statement) ->
+    _levelIn(statement) == _level(levels, table)
+  )
+  if Foldable.any(step.from, isThere) {
+    Foldable.forEach(step.from, (table) -> _settle(table, _level(levels, table)))
+    sources = Functor.map(step.from, (table) -> table.name)
+    Foldable.forEach(step.to, (table) -> {
+      if !Array.contains(sources, table.name) && _statementOf(table.name) != None {
+        fail(SqliteFailed(
+          message =
+            "a step writes the table ${table.name}, which is there and which it does not read"
+        ))
+      }
+      unfinished = _Table(...table, name = _unfinished(table.name))
+      _do(_creation(unfinished, table.name, _level(levels, table) + 1))
+    })
+    step.run()
+    numbered =
+      Array.filter(step.to, (table) -> table.keying == _ByTable && Array.length(table.key) == 1)
+    last = Functor.map(numbered, (table) ->
+      (table, Ord.max(_lastKept(table.name), _lastKept(_unfinished(table.name))))
+    )
+    Foldable.forEach(step.from, (table) -> _do(Sql.words("DROP TABLE ") ++ Sql.name(table.name)))
+    Foldable.forEach(step.to, (table) -> _do(
+      Sql.words("ALTER TABLE ") ++
+        Sql.name(_unfinished(table.name)) ++
+        Sql.words(" RENAME TO ") ++
+        Sql.name(table.name)
+    ))
+    Foldable.forEach(last, ((table, number)) -> _numberedTo(table, number))
+  }
+  Foldable.fold(step.to, levels, (all, table) ->
+    Map.insert(all, table.name, _level(levels, table) + 1)
+  )
+}
+
+// The largest number that SQLite has kept for the table.
+Int _lastKept[Stored](String table) {
+  _number(
+    [],
+    Sql.words("SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = ") ++
+      Sql.given(TextCell(table))
+  )
+}
+
+Option<String> _statementOf[Stored](String table) {
+  _lookedUp("table", table)
+}
+
+Option<String> _lookedUp[Stored](String kind, String name) {
+  found = _ask(
+    [],
+    Sql.words("SELECT sql FROM sqlite_schema WHERE type = ") ++
+      Sql.given(TextCell(kind)) ++
+      Sql.words(" AND name = ") ++
+      Sql.given(TextCell(name)) ++
+      Sql.words(" COLLATE NOCASE")
+  )
+  match found {
+    [[TextCell(statement)]] -> Some(statement),
+    [] -> None,
+    else -> Some("")
+  }
+}
+
+Int _levelIn(String statement) {
+  String.splitOnce(statement, "/* step ")
+    |> Monad.flatMap(((_, rest)) -> String.splitOnce(rest, " */"))
+    |> Monad.flatMap(((number, _)) -> Int.parse(number))
+    |> getOr(0)
+}
+
+// Makes the table when it is missing, and otherwise finds out whether it can be used as it is.
+_settle[Stored](_Table table, Int level) {
+  match _statementOf(table.name) {
+    None -> {
+      if _lookedUp("view", table.name) != None { _misfit(table, NoPlainTable) }
+      _do(_creation(table, table.name, level))
+    },
+    Some(statement) -> {
+      if _levelIn(statement) > level { _misfit(table, Newer) }
+      _fit(table)
+    }
+  }
+  indexes = _indexesOf(table.name)
+  Foldable.forEach(table.rules, (rule) -> match rule {
+    _Unique(columns) -> if !Foldable.any(indexes, (one) -> _isUnique(one, columns)) {
+      match try(() -> _do(_indexing(table, columns, True, None))) {
+        Err(SqliteTaken(...)) -> _misfit(table, NotUnique(columns)),
+        Err(error) -> fail(error),
+        Ok(_) -> ()
+      }
+    },
+    _Index(columns, only) -> if !Foldable.any(indexes, (one) -> _isSame(one, columns, only)) {
+      _do(_indexing(table, columns, False, only))
+    },
+    _Reference(...) -> ()
+  })
+}
+
+a _misfit[Fail<SqliteError>](_Table table, Misfit why) {
+  fail(SqliteUnfit(table = table.name, why))
+}
+
+Sql _creation(_Table table, String finalName, Int level) {
+  isRowNumber = (Slot slot) -> table.key == [slot.name] && slot.kind == Integer
+  columns = Functor.map(table.slots, (slot) -> {
+    ending = if isRowNumber(slot) {
+      if table.keying == _ByTable { " PRIMARY KEY AUTOINCREMENT" } else { " PRIMARY KEY" }
+    } else if slot.isOptional {
+      ""
+    } else {
+      " NOT NULL"
+    }
+    Sql.name(slot.name) ++ Sql.words(" ${_typeOf(slot.kind)}${ending}")
+  })
+  listed = (Array<String> names) -> Sql.listed(Functor.map(names, Sql.name))
+  key = if table.key == [] || Foldable.any(table.slots, isRowNumber) {
+    []
   } else {
-    found
+    [Sql.words("PRIMARY KEY ") ++ listed(table.key)]
+  }
+  rules = Array.filterMap(table.rules, (rule) -> match rule {
+    _Unique(columns = unique) -> Some(Sql.words("UNIQUE ") ++ listed(unique)),
+    _Reference(columns = own, table = other, key = theirs, deletion) -> Some(
+      Sql.words("FOREIGN KEY ") ++
+        listed(own) ++
+        Sql.words(" REFERENCES ") ++
+        Sql.name(other) ++
+        Sql.words(" ") ++
+        listed(theirs) ++
+        Sql.words(if deletion == Followed { " ON DELETE CASCADE" } else { "" })
+    ),
+    _Index(...) -> None
+  })
+  mark = if level == 0 { "" } else { "/* step ${level} */ " }
+  Sql.words("CREATE TABLE ") ++
+    Sql.name(table.name) ++
+    Sql.words(" (${mark}") ++
+    Sql.join(columns ++ key ++ rules, ", ") ++
+    Sql.words(if Array.length(table.key) > 1 { ") WITHOUT ROWID" } else { ")" })
+}
+
+String _typeOf(Kind kind) {
+  match kind {
+    Integer | Flag -> "INTEGER",
+    Fraction -> "REAL",
+    Characters -> "TEXT",
+    Binary -> "BLOB"
   }
 }
 
-// The driver gives a column that is declared as a date as a time.
-SqlValue _value[Go](Go.Any value) {
-  match value {
-    Int number -> SqlInt(number),
-    Float number -> SqlFloat(number),
-    String text -> SqlText(text),
-    Go.Bytes bytes -> SqlBytes(Go.toBytes(bytes)),
-    Bool bool -> SqlInt(if bool { 1 } else { 0 }),
-    GoTime.Time time -> SqlText(time.Format(GoTime.RFC3339Nano)),
-    else -> SqlNull
+Sql _indexing[Stored](_Table table, Array<String> columns, Bool isUnique, Option<Sql> only) {
+  name = _freeName("${table.name}_${String.join(columns, "_")}", 1)
+  Sql.words(if isUnique { "CREATE UNIQUE INDEX " } else { "CREATE INDEX " }) ++
+    Sql.name(name) ++
+    Sql.words(" ON ") ++
+    Sql.name(table.name) ++
+    Sql.words(" ") ++
+    Sql.listed(Functor.map(columns, Sql.name)) ++
+    Foldable.fold(only, Empty.empty(), (_, condition) -> Sql.words(" WHERE ") ++ condition)
+}
+
+// Others may have made an index of that name for something else.
+String _freeName[Stored](String wanted, Int attempt) {
+  name = if attempt == 1 { wanted } else { "${wanted}_${attempt}" }
+  isFree = _lookedUp("index", name) == None && _lookedUp("table", name) == None
+  if isFree { name } else { _freeName(wanted, attempt + 1) }
+}
+
+type _IndexThere(Array<String> columns, Bool isUnique, Option<String> only)
+
+Bool _isUnique(_IndexThere index, Array<String> columns) {
+  index.isUnique && index.only == None && _haveSame(index.columns, columns)
+}
+
+Bool _haveSame(Array<String> left, Array<String> right) {
+  Set.fromArray(left) == Set.fromArray(right)
+}
+
+Bool _isSame(_IndexThere index, Array<String> columns, Option<Sql> only) {
+  condition = Functor.map(only, (sql) -> {
+    (text, _) = Sql.prepared(sql)
+    _plain(text)
+  })
+  index.columns == columns && index.only == condition
+}
+
+// A condition without what may be written in several ways.
+String _plain(String condition) {
+  String.replace(String.join(String.words(condition), ""), "\"", "")
+}
+
+Array<_IndexThere> _indexesOf[Stored](String table) {
+  rows = _ask(
+    [],
+    Sql.words("SELECT list.name, list.\"unique\", schema.sql, info.name FROM pragma_index_list(") ++
+      Sql.given(TextCell(table)) ++
+      Sql.words(
+        ") AS list JOIN pragma_index_info(list.name) AS info " ++
+          "LEFT JOIN sqlite_schema AS schema ON schema.type = 'index' AND schema.name = list.name " ++
+          "ORDER BY list.seq, info.seqno"
+      )
+  )
+  groups = Map.toArray(Map.groupBy(rows, (row) -> _textIn(row, 0)))
+  Functor.map(groups, ((_, columns)) -> _IndexThere(
+    // An index on an expression has no name there, which is none of any table's columns.
+    columns = Functor.map(columns, (row) -> _textIn(row, 3)),
+    isUnique = Foldable.any(columns, (row) -> _numberIn(row, 1) == 1),
+    only = Monad.flatMap(Array.get(columns, 0), (row) -> _conditionIn(_textIn(row, 2)))
+  ))
+}
+
+Option<String> _conditionIn(String statement) {
+  flat = String.join(String.words(statement), " ")
+  parts = match String.splitOnce(flat, " WHERE ") {
+    None -> String.splitOnce(flat, " where "),
+    else found -> found
+  }
+  Functor.map(parts, ((_, condition)) -> _plain(condition))
+}
+
+String _textIn(Array<Cell> row, Int index) {
+  match Array.get(row, index) {
+    Some(TextCell(text)) -> text,
+    else -> ""
   }
 }
 
-a _failing[Go, Fail<SqliteError>, r](a fn[Fail<Go.Error>, r]() action) {
-  match try(action) {
-    Ok(value) -> value,
-    Err(error) -> fail(_errorOf(error))
+Int _numberIn(Array<Cell> row, Int index) {
+  match Array.get(row, index) {
+    Some(IntCell(number)) -> number,
+    else -> 0
   }
 }
 
-// The low byte of a code says what kind of error it is.
-SqliteError _errorOf[Go](Go.Error error) {
-  message = Go.errorMessage(error)
-  match error {
-    Go.Ptr<Driver.Error> own -> match own.Code() % 256 {
-      5 -> SqliteBusy,
-      19 -> SqliteConstraint(message),
-      else -> SqliteFailed(message)
-    },
-    else -> SqliteFailed(message)
-  }
-}
+type _ColumnThere(
+  String name,
+  String type_,
+  Bool isRequired,
+  Bool hasDefault,
+  Bool isInKey,
+  Bool isComputed
+)
 
-// Instances for columns
-
-instance Column<Int> {
-  toSql(value) { SqlInt(value) },
-  fromSql(value) {
-    match value {
-      SqlInt(number) -> Some(number),
-      else -> None
+// All that the program will read there it can read, and what it will write is taken.
+_fit[Stored](_Table table) {
+  there = Functor.map(
+    _ask(
+      [],
+      Sql.words(
+        "SELECT name, type, \"notnull\", dflt_value IS NOT NULL, pk, hidden > 0 FROM pragma_table_xinfo("
+      ) ++
+        Sql.given(TextCell(table.name)) ++
+        Sql.words(")")
+    ),
+    (row) -> _ColumnThere(
+      name = _textIn(row, 0),
+      type_ = String.toUpper(_textIn(row, 1)),
+      isRequired = _numberIn(row, 2) == 1,
+      hasDefault = _numberIn(row, 3) == 1,
+      isInKey = _numberIn(row, 4) > 0,
+      isComputed = _numberIn(row, 5) == 1
+    )
+  )
+  key = Functor.map(Array.filter(there, (one) -> one.isInKey), (one) -> one.name)
+  // The one column that is the number of the row itself.
+  isRowNumber = (_ColumnThere one) -> key == [one.name] && one.type_ == "INTEGER"
+  Foldable.forEach(table.slots, (slot) ->
+    match Foldable.find(there, (one) -> one.name == slot.name) {
+      None -> _misfit(table, NoColumn(column = slot.name)),
+      Some(column) -> {
+        if !_takes(slot.kind, column.type_) || column.isComputed {
+          _misfit(table, OtherKind(column = slot.name, found = column.type_))
+        }
+        if slot.isOptional && (column.isRequired || isRowNumber(column)) {
+          _misfit(table, ValueRequired(column = slot.name))
+        }
+        if !slot.isOptional &&
+          !column.isRequired &&
+          !isRowNumber(column) &&
+          _lacksSome(table, slot) {
+          _misfit(table, ValueMissing(column = slot.name))
+        }
+      }
     }
-  }
-}
-
-instance Column<Int32> {
-  toSql(value) { SqlInt(Int.fromInt32(value)) },
-  fromSql(value) { Monad.flatMap(Column.fromSql(value), Int32.fromInt) }
-}
-
-instance Column<UInt32> {
-  toSql(value) { SqlInt(Int.fromUInt32(value)) },
-  fromSql(value) { Monad.flatMap(Column.fromSql(value), UInt32.fromInt) }
-}
-
-instance Column<UInt16> {
-  toSql(value) { SqlInt(Int.fromUInt16(value)) },
-  fromSql(value) { Monad.flatMap(Column.fromSql(value), UInt16.fromInt) }
-}
-
-// SQLite gives a whole number in a column without a type as an integer.
-instance Column<Float> {
-  toSql(value) { SqlFloat(value) },
-  fromSql(value) {
-    match value {
-      SqlFloat(number) -> Some(number),
-      SqlInt(number) -> Some(Float.fromInt(number)),
-      else -> None
+  )
+  known = Functor.map(table.slots, (slot) -> slot.name)
+  Foldable.forEach(there, (one) ->
+    if !Array.contains(known, one.name) && one.isRequired && !one.hasDefault && !one.isComputed {
+      _misfit(table, UnknownColumn(column = one.name))
     }
+  )
+  isKey =
+    _haveSame(key, table.key) ||
+    Foldable.any(_indexesOf(table.name), (index) -> _isUnique(index, table.key))
+  isNumbered =
+    table.keying != _ByTable || Array.length(table.key) > 1 || Foldable.any(there, isRowNumber)
+  if table.key != [] && !(isKey && isNumbered) { _misfit(table, OtherKey(found = key)) }
+  if Array.length(table.key) < 2 && _isWithoutRowNumbers(table.name) {
+    _misfit(table, NoPlainTable)
+  }
+  _references(table)
+}
+
+// SQLite's rules for what a column makes of a value.
+Bool _takes(Kind kind, String type_) {
+  has = (String part) -> String.contains(type_, part)
+  isInteger = has("INT")
+  isText = !isInteger && (has("CHAR") || has("CLOB") || has("TEXT"))
+  isPlain = !isInteger && !isText && (has("BLOB") || type_ == "")
+  match kind {
+    Integer | Flag -> !isText && !isPlain && !has("REAL") && !has("FLOA") && !has("DOUB"),
+    Fraction -> !isText && !isPlain,
+    Characters -> isText,
+    Binary -> isPlain
   }
 }
 
-instance Column<Bool> {
-  toSql(value) { SqlInt(if value { 1 } else { 0 }) },
-  fromSql(value) {
-    match value {
-      SqlInt(number) -> Some(number != 0),
-      else -> None
-    }
-  }
+Bool _lacksSome[Stored](_Table table, Slot slot) {
+  1 ==
+    _number(
+      [],
+      Sql.words("SELECT EXISTS (SELECT 1 FROM ") ++
+        Sql.name(table.name) ++
+        Sql.words(" WHERE ") ++
+        Sql.name(slot.name) ++
+        Sql.words(" IS NULL)")
+    )
 }
 
-instance Column<String> {
-  toSql(value) { SqlText(value) },
-  fromSql(value) {
-    match value {
-      SqlText(text) -> Some(text),
-      else -> None
-    }
-  }
+Bool _isWithoutRowNumbers[Stored](String table) {
+  1 ==
+    _number(
+      [],
+      Sql.words("SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = ") ++
+        Sql.given(TextCell(table))
+    )
 }
 
-instance Column<Bytes> {
-  toSql(value) { SqlBytes(value) },
-  fromSql(value) {
-    match value {
-      SqlBytes(bytes) -> Some(bytes),
-      else -> None
-    }
-  }
-}
-
-instance Column<Instant> {
-  toSql(value) { SqlInt(Time.toUnix(value)) },
-  fromSql(value) { Functor.map(Column.fromSql(value), Time.fromUnix) }
-}
-
-instance Column<Option<a>>[Column<a>] {
-  toSql(value) {
-    match value {
-      Some(content) -> Column.toSql(content),
-      None -> SqlNull
-    }
-  },
-  fromSql(value) {
-    match value {
-      SqlNull -> Some(None),
-      else -> Functor.map(Column.fromSql(value), Some)
-    }
-  }
-}
-
-/// What is a text by an instance of `Textual`.
-instance Column<AsText<label, a>>[Textual<a>] {
-  toSql(value) { SqlText(Textual.format(value.value)) },
-  fromSql(value) {
-    match value {
-      SqlText(text) -> Functor.map(Textual.parse(text), (read) -> AsText(value = read)),
-      else -> None
-    }
-  }
-}
-
-// Derived instances
-
-instance ToRow<Record<label, fields>>[_ToColumns<fields>] {
-  toRow(value) { _ToColumns.columns(value.fields) }
-}
-
-instance FromRow<Record<label, fields>>[_FromColumns<fields>] {
-  fromRow(row) { Record(fields = _FromColumns.fields(row)) }
-}
-
-class _ToColumns<a> {
-  Array<(String, SqlValue)> columns(a fields)
-}
-
-instance _ToColumns<NoFields> {
-  columns(_) { [] }
-}
-
-instance _ToColumns<Field<label, t, rest>>[Known<label>, Column<t>, _ToColumns<rest>] {
-  columns(fields) {
-    Label<label> label = Known.label()
-    [(_nameOf(label), Column.toSql(fields.value))] ++ _ToColumns.columns(fields.rest)
-  }
-}
-
-class _FromColumns<a> {
-  a fields[Fail<SqliteError>](Array<(String, SqlValue)> row)
-}
-
-instance _FromColumns<NoFields> {
-  fields(_) { NoFields }
-}
-
-instance _FromColumns<Field<label, t, rest>>[Known<label>, Column<t>, _FromColumns<rest>] {
-  fields(row) {
-    Label<label> label = Known.label()
-    name = _nameOf(label)
-    found = Foldable.find(row, ((other, _)) -> other == name)
-    value = match found {
-      Some((_, cell)) -> match Column.fromSql(cell) {
-        Some(value) -> value,
-        None ->
-          fail(SqliteMismatch(column = name, message = "the type does not take ${_kind(cell)}"))
+_references[Stored](_Table table) {
+  rows = _ask(
+    [],
+    Sql.words("SELECT id, \"table\", on_delete, \"from\" FROM pragma_foreign_key_list(") ++
+      Sql.given(TextCell(table.name)) ++
+      Sql.words(") ORDER BY id, seq")
+  )
+  there = Functor.map(Map.values(Map.groupBy(rows, (row) -> _numberIn(row, 0))), (columns) -> (
+    Functor.map(columns, (row) -> _textIn(row, 3)),
+    getOr(Functor.map(Array.get(columns, 0), (row) -> _textIn(row, 1)), ""),
+    Foldable.any(columns, (row) -> _textIn(row, 2) == "CASCADE")
+  ))
+  Foldable.forEach(table.rules, (rule) -> match rule {
+    _Reference(columns, table = other, deletion, ...) ->
+      if !Array.contains(there, (columns, other, deletion == Followed)) {
+        _misfit(table, NoReference(columns))
       },
-      None -> fail(SqliteMismatch(column = name, message = "the query has no such column"))
-    }
-    Field(value, rest = _FromColumns.fields(row))
-  }
-}
-
-String _nameOf(Label<label> label) {
-  getOr(label.external, Json.snakeCase(label.name))
-}
-
-// Not the value itself, which may be a secret.
-String _kind(SqlValue value) {
-  match value {
-    SqlNull -> "a null",
-    SqlInt(_) -> "this integer",
-    SqlFloat(_) -> "a float",
-    SqlText(_) -> "a text",
-    SqlBytes(_) -> "bytes"
-  }
+    else -> ()
+  })
 }
