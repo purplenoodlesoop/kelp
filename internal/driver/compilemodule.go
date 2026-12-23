@@ -463,10 +463,12 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 // the module would be checked against less than kelp build has.
 func (c *compiled) lacking(hasGo bool) error {
 	name := c.u.module.module
-	// Names such as "go:net/http" are of no module.
+	// A type that Go declares may be of a standard module that no module below
+	// imports, and then kelp build does not have it either. Names such as
+	// "go:net/http" are of no module.
 	for _, m := range slices.Sorted(maps.Keys(iface.Asked(c.s.reader(c.u).Reads()))) {
 		imported := slices.ContainsFunc(c.u.module.imports, func(im syntax.Import) bool { return im.Path == m })
-		if m != "" && m != name && !strings.Contains(m, ":") && c.s.units[m] == nil && !imported {
+		if modulePath.MatchString(m) && m != name && !(hasGo && isStdModule(m)) && c.s.units[m] == nil && !imported {
 			return lacks(c.u.file, "%s is compiled without the module %s, which its types lead to", name, m)
 		}
 	}
@@ -475,6 +477,8 @@ func (c *compiled) lacking(hasGo bool) error {
 	}
 	return nil
 }
+
+var modulePath = regexp.MustCompile(`^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*$`)
 
 func lacks(file, format string, args ...any) error {
 	return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{

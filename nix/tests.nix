@@ -191,6 +191,23 @@ lib.mapAttrs goTest (
         examples
       ];
     };
+    # The steps that program.nix plans, against kelp build.
+    per-module-edits = {
+      packages = [ "internal/driver" ];
+      reads = [
+        ./steps.nix
+        ./reduce.nix
+        ./synthetic.sh
+      ];
+      env = {
+        KELP_NIX_LIB = "${pkgs.path + "/lib"}";
+        nativeBuildInputs = [
+          pkgs.go
+          pkgs.nix
+        ];
+      };
+      script = "go test ./internal/driver -run '^TestNixSteps' -timeout 20m -v";
+    };
     test-rt = {
       packages = [ "rt" ];
       script = ''

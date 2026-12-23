@@ -18,7 +18,8 @@ let
   prelude = "Std.Prelude";
 
   fileOf = module: lib.replaceStrings [ "." ] [ "/" ] module + ".kelp";
-  shipped = name: lib.hasPrefix "Std." name || lib.hasPrefix "Lib." name;
+  isStd = lib.hasPrefix "Std.";
+  shipped = name: isStd name || lib.hasPrefix "Lib." name;
 
   # The modules and the Go packages that imports name, with the prelude, which
   # no module writes.
@@ -122,19 +123,23 @@ in
         _: m: lib.unique (concatMap (d: foreign.${d} ++ lib.optional known.${d}.foreign d) m.deps)
       ) known;
 
+      # The standard modules below each. What Go declares may have their types
+      # though nobody imports them: Go.Error is one.
+      standard = mapAttrs (
+        _: m: lib.unique (concatMap (d: if isStd d then [ d ] ++ standard.${d} else standard.${d}) m.deps)
+      ) known;
+
       # As seesGo of internal/driver/graph.go: the step may meet a Go value.
-      sees =
-        side: side.go != [ ] || lib.any (d: !lib.hasPrefix "Std." d && interface.${d}.seesGo) side.deps;
+      sees = side: side.go != [ ] || lib.any (d: !isStd d && interface.${d}.seesGo) side.deps;
       step =
         name: side:
         let
-          given = side // {
-            deps = lib.unique (side.deps ++ foreign.${name});
-          };
+          deps = side.deps ++ foreign.${name};
+          seesGo = !isStd name && sees (side // { inherit deps; });
         in
         {
-          inherit (given) deps;
-          seesGo = !lib.hasPrefix "Std." name && sees given;
+          deps = lib.unique (deps ++ lib.optionals seesGo standard.${name});
+          inherit seesGo;
         };
 
       interface = mapAttrs (

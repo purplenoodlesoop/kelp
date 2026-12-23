@@ -1,0 +1,650 @@
+package driver
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"math/rand"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"kelp/internal/diag"
+	"kelp/internal/syntax"
+)
+
+// The Nix library says what each step is given, from the sources alone, and
+// kelp build finds the same out while it checks. These tests take what
+// nix/steps.nix says and run the steps with it, in this process. A step runs
+// once for the same inputs, as a derivation does, so an edit that ought to
+// change a step's inputs and does not is seen too.
+
+// nixLib names the directory of the nixpkgs library. The check per-module-edits
+// of nix/tests.nix sets it, and gives the test nix-instantiate and nix/.
+const nixLib = "KELP_NIX_LIB"
+
+// planned is what steps.nix says of a program, with its Go packages.
+type planned struct {
+	Names     []string // of all modules, the standard library's included
+	Go        []string
+	UsesGo    bool
+	Interface map[string]struct {
+		Deps            []string
+		SeesGo, Foreign bool
+		Reduced         *string
+	}
+	Implementation map[string]struct {
+		Deps   []string
+		SeesGo bool
+	}
+}
+
+const planExpr = `{ library, nix, input }:
+let
+  lib = import (/. + library);
+  steps = import (/. + nix + "/steps.nix") { inherit lib; };
+  given = lib.importJSON (/. + input);
+  std = steps.scan null given.std;
+  plan = files:
+    let
+      known = std // steps.scan null files;
+      names = steps.checked known [ "Main" ];
+      all = steps.plan { inherit known; whole = steps.shipped; };
+      # The rest of a module that is whole is its source, as it was read.
+      only = lib.mapAttrs (_: builtins.intersectAttrs { deps = 0; seesGo = 0; foreign = 0; reduced = 0; });
+      of = lib.getAttrs names;
+    in
+    {
+      inherit names;
+      go = lib.naturalSort (lib.unique (lib.concatMap (n: known.${n}.go) names));
+      usesGo = lib.any (n: known.${n}.go != [ ]) (lib.filter (n: !steps.shipped n) names);
+      interface = only (of all.interface);
+      implementation = only (of all.implementation);
+    };
+in
+map (files: let p = plan files; in builtins.tryEval (builtins.deepSeq p p)) given.projects
+`
+
+// plans evaluates steps.nix for several versions of a project, each a set of
+// files. It is nil for one that Nix refuses.
+func plans(t *testing.T, versions []map[string]string) []*planned {
+	t.Helper()
+	dir := t.TempDir()
+	modules := func(dir string, names []string) map[string]string {
+		out := map[string]string{}
+		for _, n := range names {
+			out[strings.ReplaceAll(strings.TrimSuffix(n, ".kelp"), "/", ".")] = filepath.Join(dir, n)
+		}
+		return out
+	}
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Read here too, so that go test knows that the result depends on them.
+	for _, f := range []string{"steps.nix", "reduce.nix"} {
+		if _, err := os.ReadFile(filepath.Join(root, "nix", f)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	std, _ := filepath.Glob(filepath.Join(root, "std", "Std", "*.kelp"))
+	for i := range std {
+		std[i], _ = filepath.Rel(filepath.Join(root, "std"), std[i])
+	}
+	input := struct {
+		Std      map[string]string   `json:"std"`
+		Projects []map[string]string `json:"projects"`
+	}{Std: modules(filepath.Join(root, "std"), std)}
+	for i, files := range versions {
+		at := filepath.Join(dir, fmt.Sprint(i))
+		for name, src := range files {
+			writeFile(t, filepath.Join(at, filepath.FromSlash(name)), src)
+		}
+		input.Projects = append(input.Projects, modules(at, slices.Collect(maps.Keys(files))))
+	}
+	data, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "input.json"), string(data))
+	writeFile(t, filepath.Join(dir, "plan.nix"), planExpr)
+	cmd := exec.Command("nix-instantiate", "--store", "dummy://", "--eval", "--strict", "--json",
+		"--argstr", "library", os.Getenv(nixLib), "--argstr", "nix", filepath.Join(root, "nix"),
+		"--argstr", "input", filepath.Join(dir, "input.json"), filepath.Join(dir, "plan.nix"))
+	var errs bytes.Buffer
+	cmd.Stderr = &errs
+	data, err = cmd.Output()
+	if err != nil {
+		t.Fatalf("nix-instantiate: %v\n%s", err, errs.String())
+	}
+	var results []struct {
+		Success bool
+		Value   json.RawMessage
+	}
+	if err := json.Unmarshal(data, &results); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]*planned, len(results))
+	for i, r := range results {
+		if r.Success {
+			if err := json.Unmarshal(r.Value, &out[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return out
+}
+
+// stepResults keeps what steps made, by their inputs, for all tests.
+var stepResults = struct {
+	sync.Mutex
+	of map[string]*stepResult
+}{of: map[string]*stepResult{}}
+
+type stepResult struct {
+	once sync.Once
+	dir  string
+	key  string
+	code int
+	text string
+}
+
+// inputs are those of a step besides its arguments: the key names them all.
+func runOnce(t *testing.T, inputs []string, source, modules string, args func(out string) []string) *stepResult {
+	t.Helper()
+	shipped, err := shippedOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := hashBytes([]byte(strings.Join(append(slices.Clone(inputs), source, modules), "\x00")))
+	stepResults.Lock()
+	r := stepResults.of[key]
+	if r == nil {
+		r = &stepResult{key: key, dir: filepath.Join(shipped.dir, "steps", key[:24])}
+		stepResults.of[key] = r
+	}
+	stepResults.Unlock()
+	r.once.Do(func() {
+		st, err := parseModuleStep(args(r.dir))
+		if err != nil {
+			r.code, r.text = 2, err.Error()
+			return
+		}
+		st.source, st.modules = r.dir+".kelp", r.dir+".modules"
+		for file, text := range map[string]string{st.source: source, st.modules: modules} {
+			err := os.MkdirAll(filepath.Dir(file), 0o755)
+			if err == nil {
+				err = os.WriteFile(file, []byte(text), 0o644)
+			}
+			if err != nil {
+				r.code, r.text = 2, err.Error()
+				return
+			}
+		}
+		var out bytes.Buffer
+		r.code = st.run(context.Background(), &Options{Stdout: &out, Stderr: &out})
+		r.text = out.String()
+	})
+	return r
+}
+
+// built is what the steps of a program came to: a binary, or the modules whose
+// steps failed, with what they said.
+type built struct {
+	binary string
+	failed map[string]*stepResult
+}
+
+// buildPlanned runs the steps of a program as nix/program.nix does. goDir has
+// the project's Go side.
+func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir string) built {
+	t.Helper()
+	shipped, err := shippedOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := built{failed: map[string]*stepResult{}}
+	runtime := runOnce(t, []string{"runtime"}, "", "", func(out string) []string {
+		return []string{"runtime", "--out", out, "--std", shipped.dir}
+	})
+	goSide := func() *stepResult {
+		inputs := append([]string{"go-packages"}, p.Go...)
+		for _, f := range []string{"go.mod", "unit/unit.go", "other/other.go"} {
+			data, err := os.ReadFile(filepath.Join(goDir, f))
+			if err != nil {
+				t.Fatal(err)
+			}
+			inputs = append(inputs, string(data))
+		}
+		return runOnce(t, inputs, "", "", func(out string) []string {
+			return append([]string{"go-packages", "--out", out, "--std", shipped.dir, "--project", goDir, "--"}, p.Go...)
+		})
+	}
+	// flags adds what both steps of a module are given.
+	flags := func(inputs, args []string, deps []*stepResult, seesGo bool) ([]string, []string) {
+		for _, d := range deps {
+			inputs, args = append(inputs, d.key), append(args, "--dep", d.dir)
+		}
+		if seesGo {
+			g := goSide()
+			if g.code != 0 {
+				t.Fatalf("go-packages: %s", g.text)
+			}
+			inputs, args = append(inputs, "go", g.key), append(args, "--go-packages", g.dir, "--project", goDir)
+		}
+		return inputs, args
+	}
+	apis := map[string]*stepResult{} // nil for one that is not made
+	var api func(name string) *stepResult
+	all := func(names []string) ([]*stepResult, bool) {
+		var out []*stepResult
+		ok := true
+		for _, n := range names {
+			d := api(n)
+			out, ok = append(out, d), ok && d != nil
+		}
+		return out, ok
+	}
+	api = func(name string) *stepResult {
+		if r, ok := apis[name]; ok {
+			return r
+		}
+		given := p.Interface[name]
+		deps, ok := all(given.Deps)
+		apis[name] = nil
+		if !ok {
+			return nil
+		}
+		source, args := "", []string{"--runtime", runtime.dir, "--module", name}
+		if given.Reduced != nil {
+			source = *given.Reduced
+		}
+		if given.Foreign {
+			args = append(args, "--foreign")
+		}
+		inputs, args := flags([]string{"api", name, fmt.Sprint(given.Foreign)}, args, deps, given.SeesGo)
+		r := runOnce(t, inputs, source, "", func(out string) []string {
+			return append([]string{"api", "--out", out, "--archive", out + ".archive"}, args...)
+		})
+		if r.code != 0 {
+			out.failed[name] = r
+			return nil
+		}
+		apis[name] = r
+		return r
+	}
+	var list strings.Builder
+	inputs := []string{"link", runtime.key}
+	complete := true
+	for _, name := range p.Names {
+		a := api(name)
+		if a == nil {
+			complete = false
+			continue
+		}
+		fmt.Fprintf(&list, "api %s %s.archive\n", name, a.dir)
+		inputs = append(inputs, a.key)
+		if isShipped(name) {
+			continue
+		}
+		given := p.Implementation[name]
+		deps, ok := all(given.Deps)
+		if !ok {
+			complete = false
+			continue
+		}
+		in, args := flags([]string{"impl", a.key}, []string{"--api", a.dir}, deps, given.SeesGo)
+		if name == "Main" {
+			args = append(args, "--entry")
+		}
+		r := runOnce(t, in, files[strings.ReplaceAll(name, ".", "/")+".kelp"], "", func(out string) []string {
+			return append([]string{"impl", "--out", out}, args...)
+		})
+		if r.code != 0 {
+			out.failed[name] = r
+			complete = false
+			continue
+		}
+		inputs = append(inputs, r.key)
+		fmt.Fprintf(&list, "impl %s %s\n", name, r.dir)
+	}
+	if !complete {
+		return out
+	}
+	args := []string{"--name", "main", "--main", "Main", "--runtime", runtime.dir, "--go-mod", filepath.Join(goDir, "go.mod")}
+	if p.UsesGo {
+		args = append(args, "--go-packages", goSide().dir)
+		inputs = append(inputs, goSide().key)
+	}
+	r := runOnce(t, inputs, "", list.String(), func(out string) []string {
+		return append([]string{"link", "--out", out}, args...)
+	})
+	if r.code != 0 {
+		out.failed["link"] = r
+		return out
+	}
+	out.binary = filepath.Join(r.dir, "bin", "main")
+	return out
+}
+
+// nixProject adds to recheckProject what only steps can get wrong: modules that
+// give the same names other values, an instance for a Go type, which every module
+// above it sees though nothing says so, and names that an import brings along.
+func nixProject() map[string]string {
+	files := maps.Clone(recheckProject)
+	files["One.kelp"] = strings.ReplaceAll(twin, "11", "101")
+	files["Two.kelp"] = "import One\n" + strings.ReplaceAll(twin, "11", "202") + "\nString below() {\n  One.report()\n}\n"
+	files["Marks.kelp"] = `import go "example.org/p/unit" as Unit
+import Traits (Named)
+
+instance Named<Unit.Unit> {
+  nameOf(_) { "a unit" }
+}
+
+String mark = "marked "
+`
+	files["Relay.kelp"] = "import Marks\n\nString relayed() {\n  Marks.mark\n}\n"
+	files["UsesForeign.kelp"] = `import Relay
+import Traits (Named)
+import Units
+
+String unit() {
+  Relay.relayed() ++ Named.nameOf(Units.made(2))
+}
+`
+	// Picks is compiled into its importers, and names the variants of a type that
+	// it lists and does not mention.
+	files["Shown.kelp"] = "export import Shapes (Shape)\n"
+	files["Forms.kelp"] = "import Shapes\n\nShapes.Shape shape(Int n) {\n  if n > 1 { Shapes.Circle(radius = n) } else { Shapes.Dot }\n}\n"
+	files["Picks.kelp"] = `import Forms
+import Shown (Shape)
+
+a picked(a one, a two, Int n) {
+  match Forms.shape(n) {
+    Circle(radius = _) -> one,
+    Rect(width = _, height = _) -> two,
+    Dot -> two
+  }
+}
+`
+	files["Main.kelp"] = strings.NewReplacer(
+		"import UsesArea\n", "import One\nimport Picks\nimport Two\nimport UsesArea\n",
+		"import UsesGeneric\n", "import UsesForeign\nimport UsesGeneric\n",
+		"main[Go]() {\n", "main[Go]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)}\")\n",
+	).Replace(files["Main.kelp"])
+	return files
+}
+
+func needNix(t *testing.T) {
+	t.Helper()
+	if os.Getenv(nixLib) == "" {
+		t.Skip(nixLib + " is not set; the check per-module-edits runs this test")
+	}
+	for _, tool := range []string{"go", "nix-instantiate"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// After any sequence of edits, the steps that Nix runs come to what kelp build
+// does: the same modules are wrong, or the programs print the same.
+func TestNixStepsAgreeWithABuild(t *testing.T) {
+	needNix(t)
+	seeds, edits := 3, 50
+	if s := os.Getenv("KELP_FUZZ_EDITS"); s != "" {
+		fmt.Sscan(s, &seeds, &edits)
+	}
+	for seed := range seeds {
+		t.Run(fmt.Sprintf("seed%d", seed), func(t *testing.T) {
+			t.Parallel()
+			r := rand.New(rand.NewSource(int64(seed)))
+			dir := t.TempDir()
+			goDirs := [2]string{t.TempDir(), t.TempDir()}
+			for v, d := range goDirs {
+				writeProject(t, d, nil)
+				writeFile(t, filepath.Join(d, "other", "other.go"), goVerdicts[v])
+			}
+			type version struct {
+				what    string
+				files   map[string]string
+				verdict int
+				wrong   map[string]bool // the files with errors
+				ds      []diag.Diagnostic
+				prints  string
+			}
+			run := func(bin string) string {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				defer cancel()
+				cmd := exec.CommandContext(ctx, bin)
+				out, _ := cmd.Output()
+				return fmt.Sprintf("%s(exit %d)", out, cmd.ProcessState.ExitCode())
+			}
+			var versions []version
+			now, good, verdict := nixProject(), nixProject(), 0
+			for i := range edits {
+				v := version{files: now, what: "nothing"}
+				switch {
+				case i == 0:
+				case r.Intn(8) == 0:
+					verdict = 1 - verdict
+					v.what = fmt.Sprintf("the Go file becomes version %d", verdict)
+				default:
+					v.files, v.what = mutate(r, now)
+					formatAll(v.files)
+				}
+				v.verdict = verdict
+				writeFile(t, filepath.Join(dir, "other", "other.go"), goVerdicts[verdict])
+				writeProject(t, dir, v.files)
+				v.ds, _ = emitProject(t, dir)
+				now = v.files
+				if i == 0 && len(v.ds) > 0 {
+					t.Fatal(v.ds)
+				}
+				if diag.HasErrors(v.ds) {
+					v.wrong = map[string]bool{}
+					for _, d := range v.ds {
+						if d.Severity == diag.Error {
+							v.wrong[d.Span.File] = true
+						}
+					}
+					if verdict == 1 && r.Intn(3) > 0 {
+						verdict = 0
+					}
+					if r.Intn(4) > 0 {
+						now = good
+					}
+				} else {
+					good = now
+					bin := filepath.Join(dir, "whole")
+					var log bytes.Buffer
+					if code := Main([]string{"-C", dir, "build", "-o", bin, "Main.kelp"}, &log, &log); code != 0 {
+						t.Fatalf("kelp build: exit %d\n%s", code, log.String())
+					}
+					v.prints = run(bin)
+				}
+				versions = append(versions, v)
+			}
+			var files []map[string]string
+			for _, v := range versions {
+				files = append(files, v.files)
+			}
+			fine, narrower := 0, 0
+			for i, p := range plans(t, files) {
+				v := versions[i]
+				if p == nil {
+					if v.wrong == nil {
+						t.Errorf("after %s: Nix refuses the modules, and kelp build does not", v.what)
+					}
+					continue
+				}
+				for name, given := range p.Interface {
+					if !isShipped(name) && len(given.Deps) < len(p.Implementation[name].Deps) {
+						narrower++
+					}
+				}
+				got := buildPlanned(t, p, v.files, goDirs[v.verdict])
+				for name, f := range got.failed {
+					if v.wrong == nil || f.code != 1 {
+						t.Errorf("edit %d, %s: a step of %s fails, and kelp build says %v:\n%s", i, v.what, name, v.ds, f.text)
+					}
+				}
+				switch {
+				case v.wrong != nil && got.binary != "":
+					t.Errorf("edit %d, %s: the steps make a program, and kelp build says %v", i, v.what, v.ds)
+				case v.wrong == nil && got.binary != "":
+					fine++
+					if prints := run(got.binary); prints != v.prints {
+						t.Errorf("edit %d, %s: built in steps the program prints\n%s\nand built as a whole\n%s", i, v.what, prints, v.prints)
+					}
+				}
+				if t.Failed() {
+					for name, src := range v.files {
+						t.Logf("%s:\n%s", name, src)
+					}
+					return
+				}
+			}
+			t.Logf("%d edits, %d of them without errors, %d interfaces given less than their module imports", edits, fine, narrower)
+			if fine < edits/10 || narrower == 0 {
+				t.Errorf("the edits test little: %d of %d without errors, %d interfaces given less", fine, edits, narrower)
+			}
+		})
+	}
+}
+
+// formatAll brings files into the canonical layout, by which Nix reads them.
+// Those that do not parse stay as they are.
+func formatAll(files map[string]string) {
+	for name, src := range files {
+		if m, ds := syntax.Parse(name, []byte(src)); len(ds) == 0 {
+			var out bytes.Buffer
+			if syntax.Format(&out, m) == nil {
+				files[name] = out.String()
+			}
+		}
+	}
+}
+
+// synthetic is the codebase that nix/measure-modules.sh builds, of count modules
+// in layers.
+func synthetic(t *testing.T, count int) map[string]string {
+	t.Helper()
+	dir := t.TempDir()
+	if out, err := exec.Command("bash", "../../nix/synthetic.sh", dir, fmt.Sprint(count)).CombinedOutput(); err != nil {
+		t.Fatalf("synthetic.sh: %v\n%s", err, out)
+	}
+	files := map[string]string{}
+	found, _ := filepath.Glob(filepath.Join(dir, "L*", "*.kelp"))
+	for _, f := range append(found, filepath.Join(dir, "Main.kelp")) {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name, _ := filepath.Rel(dir, f)
+		files[filepath.ToSlash(name)] = string(data)
+	}
+	formatAll(files)
+	return files
+}
+
+// inputsOf returns for each step of the project's modules what it is given: its
+// source and, directly or through other interfaces, modules.
+func inputsOf(p *planned, files map[string]string) map[string][]string {
+	below := map[string][]string{}
+	var closure func(name string) []string
+	all := func(deps []string) []string {
+		var out []string
+		for _, d := range deps {
+			out = append(append(out, d), closure(d)...)
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	closure = func(name string) []string {
+		if _, ok := below[name]; !ok {
+			below[name] = all(p.Interface[name].Deps)
+		}
+		return below[name]
+	}
+	out := map[string][]string{}
+	source := func(name string) string {
+		if r := p.Interface[name].Reduced; r != nil {
+			return *r
+		}
+		return "" // of a shipped module
+	}
+	for _, name := range p.Names {
+		if isShipped(name) {
+			continue
+		}
+		step := func(own string, modules []string) []string {
+			given := []string{own}
+			for _, m := range modules {
+				given = append(given, m+"\n"+source(m))
+			}
+			return given
+		}
+		out["api "+name] = step(source(name), closure(name))
+		out["impl "+name] = step(files[strings.ReplaceAll(name, ".", "/")+".kelp"], all(append([]string{name}, p.Implementation[name].Deps...)))
+	}
+	return out
+}
+
+// What a step is given does not grow with the project, and an edit of a
+// signature changes the steps of the modules that import the edited one and of
+// those whose interfaces lead there. This is counted and not timed.
+func TestNixStepsStayNarrow(t *testing.T) {
+	needNix(t)
+	small, large := synthetic(t, 200), synthetic(t, 800)
+	edited := maps.Clone(large)
+	const file, module = "L8/M425.kelp", "L8.M425"
+	edited[file] = strings.NewReplacer("Int weight(Item425 item)", "Int weight(Item425 item, Int extra)", "weight(make(n))", "weight(make(n), 0)").Replace(large[file])
+	if edited[file] == large[file] {
+		t.Fatalf("%s has no function weight", file)
+	}
+	ps := plans(t, []map[string]string{small, large, edited})
+	if slices.Contains(ps, nil) {
+		t.Fatal("Nix refuses the modules")
+	}
+	// The lowest layer imports nothing, and Main the whole highest layer.
+	average := func(steps map[string][]string) float64 {
+		sum, n := 0, 0
+		for step, given := range steps {
+			if !strings.Contains(step, " L0.") && !strings.HasSuffix(step, " Main") {
+				sum, n = sum+len(given), n+1
+			}
+		}
+		return float64(sum) / float64(n)
+	}
+	before := inputsOf(ps[1], large)
+	of200, of800 := average(inputsOf(ps[0], small)), average(before)
+	t.Logf("a step is given %.2f files on average with 200 modules, %.2f with 800", of200, of800)
+	if of800 > of200 {
+		t.Errorf("a step is given %.2f files on average with 200 modules and %.2f with 800", of200, of800)
+	}
+	var changed, want []string
+	for step, given := range inputsOf(ps[2], edited) {
+		if !slices.Equal(given, before[step]) {
+			changed = append(changed, step)
+		}
+	}
+	want = []string{"api " + module, "impl " + module}
+	for name, src := range large {
+		if strings.Contains(src, "import "+module+"\n") {
+			want = append(want, "impl "+strings.ReplaceAll(strings.TrimSuffix(name, ".kelp"), "/", "."))
+		}
+	}
+	slices.Sort(changed)
+	slices.Sort(want)
+	if !slices.Equal(changed, want) {
+		t.Errorf("the edit changes %v, want %v", changed, want)
+	}
+}

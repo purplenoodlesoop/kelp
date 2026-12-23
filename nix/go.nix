@@ -238,6 +238,7 @@ let
       "case-sources"
       "e2e"
       "library"
+      "per-module-edits"
       "test-driver"
     ];
     # Before "rest", which is not begun when one of these fails.
