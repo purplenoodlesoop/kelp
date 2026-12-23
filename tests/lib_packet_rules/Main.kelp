@@ -275,3 +275,10 @@ anExtensionHeaderThatIsCutShortHidesTheProtocol[Test]() {
   Test.assert(drops(Rule(of = Every([]), only = Not(Tcp)), cut))
   Test.assert(isOne(Carrying(Protocol(51)), Packet(...answerFrom(inIPv6), protocol = 51)))
 }
+
+// Each is 8 bytes long or 16, by turns.
+moreHeadersThanTheKernelReadsHideTheProtocol[Test]() {
+  packet = (count) -> Packet(...answerFrom(inIPv6), extensions = count)
+  Test.assert(isOne(Tcp, packet(12)) && isOne(FromPort(7400), packet(12)))
+  Test.assert(!isOne(Tcp, packet(13)) && !isNone(Tcp, packet(13)))
+}
