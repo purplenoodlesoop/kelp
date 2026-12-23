@@ -111,21 +111,26 @@ let
   # Go and the C toolchain, is in the cache of nixpkgs.
   prebuilt =
     let
-      sharedBy =
-        erasing:
-        (import ./program.nix { inherit pkgs kelp erasing; } {
+      inherit
+        (import ./program.nix { inherit pkgs kelp; } {
           src = ../template;
           name = "template";
           mains = { };
-        }).shared;
-      paths = [
-        kelp
-        protoc-gen-kelp
-      ]
-      ++ sharedBy false
-      ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux (sharedBy true);
+        })
+        shared
+        ;
     in
-    pkgs.writeTextDir "paths" (lib.concatLines (lib.unique (map toString paths)));
+    pkgs.writeTextDir "paths" (
+      lib.concatLines (
+        map toString (
+          [
+            kelp
+            protoc-gen-kelp
+          ]
+          ++ shared
+        )
+      )
+    );
 
   # An installed program must not bring along what it was made with, Go's 220 MB
   # above all.

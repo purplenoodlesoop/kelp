@@ -65,7 +65,7 @@ let
     ]);
 
   # Made with Go alone, so that it outlives a change of the compiler.
-  goStd = import ./go-std.nix { inherit pkgs; };
+  goStd = import ./go-std.nix { inherit pkgs erasing; };
   goStdCache = import ./go-std-cache.nix { inherit pkgs erasing; };
   runtime = step "kelp-runtime" [
     "runtime"
