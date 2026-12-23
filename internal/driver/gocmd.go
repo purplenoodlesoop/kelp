@@ -91,7 +91,7 @@ func mayUseC(environ []string) bool {
 // goBuild runs "go build" for gen/<pkg> in the project root.
 //
 // A release and what only runs tests are linked without the symbol table and the
-// data for debuggers, which are a third of a program. A crash names its place all
+// data for debuggers, about 30 MB of a large one. A crash names its place all
 // the same: the runtime has a table of its own for that.
 func (s *session) goBuild(pkg, output string) error {
 	s.tm.start("go build")
