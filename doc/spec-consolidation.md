@@ -942,6 +942,24 @@ Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
 that owns some state waits for a message or until a moment, and `Task.timeout`
 around `Chan.receive` can drop a message that arrives as the time runs out.
 
+## Serving HTTP, 2026-12-23
+
+`Lib.Http` and `Lib.Rpc` stand on one server, `Lib.Internal.Server`. Section 17
+("Wrapper libraries") has the rule for it: only wrappers import from
+`Lib.Internal`, whose modules may show Go types. Settled for `Lib.Http`:
+
+1. A server listens without TLS, with it (1.3 only), or on a Unix socket, over
+   HTTP/1.1 and HTTP/2. `Listen` is one type for both libraries.
+2. The limit on open connections comes from `golang.org/x/net`, so a project that
+   uses `Lib.Http` requires that module.
+3. Bodies in parts are routes and requests of their own, `Http.streaming`,
+   `Http.download` and `Http.exchange`, without a limit on size or time. A
+   failure in the middle breaks the answer off.
+4. A client follows as many redirects as its limits say; with 0 the redirect is
+   the answer.
+5. Section 9: a function given to Go ends with the context that an argument of the
+   call has, such as a request.
+
 ## Stopping in good order, 2026-12-23
 
 Section 15 ("Cleanup") has `finally(cleanup, action)`, `Task.uncancelled(action)`
@@ -1176,6 +1194,13 @@ Found by counting what std, lib and island wrote by hand, and approved by the ow
    program names only what differs.
 3. A server that goes away in the middle of a stream is `Unavailable`, "the connection was
    lost", and no longer `Internal`: it is a reason to try again.
+
+## An error that nothing raises, 2026-12-23
+
+`try(() -> 1)` is a `Result<Never, Int>` when nothing else decides the type of
+the error. `Never` has the derived instances, so the result can be compared and
+shown, and an arm for `Err` is unreachable. Every type that nothing decides and
+that a class asks about is an error with a place.
 ## Speed of release builds, 2026-12-23
 
 1. `nix flake check` compares the results of the benchmark programs and counts their

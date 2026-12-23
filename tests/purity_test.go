@@ -102,19 +102,92 @@ func TestPurityOfReplacedModules(t *testing.T) {
 	}
 }
 
+// TestDerivedCodeAfterGoChange: a derived instance is written out from bodies in
+// the module of its class. One that calls Go is not copied today (derive gives
+// up on it), so the module that derives needs nothing when Go changes. This
+// fails if such a body is copied one day and the copy is not made again.
+func TestDerivedCodeAfterGoChange(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	add := func(number, result string) {
+		write(t, filepath.Join(dir, "a/a.go"), "package a\n\nfunc Add(x, y "+number+") "+number+" { return "+result+" }\n")
+	}
+	write(t, filepath.Join(dir, "go.mod"), "module example.org/m\n\ngo 1.23\n")
+	write(t, filepath.Join(dir, "Size.kelp"), `import go "example.org/m/a" as A
+
+class Size<a> {
+  Int size(a value)
+}
+
+instance Size<Int> {
+  size(value) { 1 }
+}
+
+instance Size<Record<label, fields>>[Size<fields>] {
+  size(value) { Size.size(value.fields) }
+}
+
+instance Size<Field<label, t, rest>>[Size<t>, Size<rest>] {
+  size(value) { A.Add(Size.size(value.value), Size.size(value.rest)) }
+}
+
+instance Size<NoFields> {
+  size(value) { 0 }
+}
+`)
+	// Points gets the bodies, and imports no Go itself.
+	write(t, filepath.Join(dir, "Points.kelp"), `import Size (Size)
+
+type Point(Int x, Int y)
+
+Int size() {
+  Size.size(Point(x = 1, y = 2))
+}
+`)
+	write(t, filepath.Join(dir, "Main.kelp"), `import go "fmt" as Fmt
+import Points
+
+main[Go]() {
+  _ = try(() -> Fmt.Println(Points.size()))
+  ()
+}
+`)
+	for _, c := range []struct{ number, result, want string }{
+		{"int", "x + y", "2\n"},
+		{"int64", "x + y", "2\n"}, // both are Int, and convert in different ways
+		{"int64", "x + y + 1", "4\n"},
+		{"int", "x + y", "2\n"},
+	} {
+		add(c.number, c.result)
+		if got := kelp(t, dir, 0, "run", "Main.kelp"); got != c.want {
+			t.Errorf("%s, %s: %q, want %q", c.number, c.result, got, c.want)
+		}
+	}
+}
+
+// buildKelp builds the compiler as a program, for tests that need processes of
+// it.
+func buildKelp(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "kelp")
+	if out, err := exec.Command("go", "build", "-o", bin, "../cmd/kelp").CombinedOutput(); err != nil {
+		t.Fatalf("building kelp: %v\n%s", err, out)
+	}
+	return bin
+}
+
 // TestPurityManyProcesses: compilers that run at once on one project and one
 // cache, for two platforms, agree.
 func TestPurityManyProcesses(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
 	}
-	bin := filepath.Join(t.TempDir(), "kelp")
-	// As this test was built: its modules may be under vendor.
-	build := exec.Command("go", "build", "-o", bin, "./cmd/kelp")
-	build.Dir = ".."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("building kelp: %v\n%s", err, out)
-	}
+	bin := buildKelp(t)
 	dir, assign := purityProject(t)
 	assign(false)
 	for round := range 3 {

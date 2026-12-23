@@ -608,7 +608,8 @@ Further rules:
   or `_` is not allowed as a whole arm. `match` must be exhaustive;
   non-exhaustive is an error that names a missing case. A case that would need
   a value of `Never` cannot happen and needs no arm, so a `Result<Never, a>`
-  is matched by `Ok(value)` alone. An unreachable match
+  is matched by `Ok(value)` alone. That is also what `try` gives when nothing in
+  its action can fail and nothing else says the type of the error. An unreachable match
   arm is an error.
 - A match arm may have a guard, `Some(x) if x > 0 -> e`, and may list
   alternatives that bind the same names, `Circle(...) | Rect(...) -> e`. A
@@ -1990,6 +1991,10 @@ against them, and `nix run .#deps` adds missing ones to the project's
 `go.mod`. A
 wrapper exposes only Kelp types and effects; no Go type appears in its public
 API.
+
+What several wrappers share and no program should use is in `Lib.Internal`, such as
+the HTTP server under `Lib.Http` and `Lib.Rpc`. Only modules of `Lib` import from
+there, and Go types may be visible in it.
 
 `Lib.Protobuf` and `Lib.Rpc` start from a `.proto` file, which stays the one
 definition. `protoc-gen-kelp`, a package of this flake, writes a Kelp module from

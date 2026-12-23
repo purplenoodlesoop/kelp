@@ -135,6 +135,7 @@ let
       "c"
     ] ../examples)
     ../examples/http/vendor
+    ../examples/uptime/vendor
   ];
   corpus = {
     packages = [ "tests/corpus" ];

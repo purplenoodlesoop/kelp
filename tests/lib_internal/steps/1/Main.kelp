@@ -1,0 +1,5 @@
+import Lib.Swap
+
+swaps[Test, Go]() {
+  Test.assertEqual("bbc", Swap.swapped("abc"))
+}
