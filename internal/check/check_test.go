@@ -284,6 +284,10 @@ func moduleOf(file string) string {
 // runArchive checks every module of an archive and renders diagnostics and
 // cores.
 func runArchive(t *testing.T, files []archiveFile) string {
+	return runArchiveWith(t, files, fakeGo())
+}
+
+func runArchiveWith(t *testing.T, files []archiveFile, importer *goimport.Fake) string {
 	loadStd()
 	deps := map[string]*iface.Interface{}
 	for k, v := range stdIface {
@@ -294,7 +298,6 @@ func runArchive(t *testing.T, files []archiveFile) string {
 		srcs[k] = v
 	}
 	var out strings.Builder
-	importer := fakeGo()
 	for _, f := range files {
 		srcs[f.name] = f.src
 		mod := moduleOf(f.name)
@@ -781,7 +784,11 @@ func TestExamples(t *testing.T) {
 				}
 				af = append(af, archiveFile{name: f, src: src})
 			}
-			out := runArchive(t, af)
+			// Printing fails there as in Go, which the short programs of the
+			// other tests do without.
+			importer := fakeGo()
+			importer.Members["fmt.Println"].Func.Error = true
+			out := runArchiveWith(t, af, importer)
 			if strings.Contains(out, "error[") {
 				t.Errorf("example %s does not check:\n%s", dir, out)
 			}

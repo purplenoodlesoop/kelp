@@ -1810,3 +1810,13 @@ Main.kelp:2:64: error[E0409]: it is not known which State this reaches: State<In
   |                                                                ^~~~~~~~~~~
     note: an operation reaches the effect whose type arguments match the call; here they are never determined
     note: state the type with a binding before the call, for example `Int value = ...`, and pass that value
+== a failure that nothing raises
+Main.kelp:4:5: error[E0453]: this arm is unreachable: a value it matches would need a value of Never
+4 |     Err(_) -> 0
+  |     ^~~~~~~~~~~
+    note: remove it; Never has no values, so the case needs no arm
+== a second type that nothing decides
+Main.kelp:2:13: error[E0305]: ambiguous type: the constraint Eq<?a> cannot be decided
+2 |   (None, 1) == (None, 1)
+  |             ^~
+    note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []

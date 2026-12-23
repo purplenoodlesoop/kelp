@@ -363,6 +363,9 @@ func (c *checker) settleRows(b *body) {
 	}
 	c.eachPending(b, func(p *pendingRow) (bool, error) { return false, c.supply.SubRowLabels(p.row, p.sup) })
 	c.eachPending(b, func(p *pendingRow) (bool, error) { return false, c.supply.SubRow(p.row, p.sup) })
+	for _, at := range b.places {
+		neverPerformed(at.label)
+	}
 	b.pending = nil
 }
 
