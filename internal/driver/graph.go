@@ -22,7 +22,9 @@ type module struct {
 	goPaths     []string          // "import go" paths, sorted, unique
 	// seesGo is set when checking the module may need what Go packages declare:
 	// it imports one, or a module that it depends on may give it a Go value.
-	// The standard library gives none.
+	// The standard library gives none. It says when to load Go packages early and
+	// which steps of a Nix build get them; the cache goes by what was asked
+	// (cacheRecord.Go).
 	seesGo bool
 	// broken is set when the module cannot be checked: it imports a
 	// missing module, is on an import cycle, or depends on such a module.

@@ -1305,10 +1305,15 @@ not depend on map iteration order; and everything it calls is pure.
   unless listed in `kelp.facts`; a project can declare purity for its own
   dependencies there.
 - Reading a Go variable needs no `Go` when nothing in the program changes it or
-  what it holds: `Io.EOF`, `Base64.StdEncoding`.
+  what it holds: `Io.EOF`, `Base64.StdEncoding`. A variable whose value is found
+  out when the program starts, from the environment, the clock or a file, needs it.
 - Purity analysis also proves exported package variables read-only by
   checking the whole program, follows function values, and resolves
   interface calls where the concrete type is known.
+- A verdict holds for the set of Go packages it was made with, and so does
+  everything the compiler keeps of it: when a Go package, `go.mod`, the
+  platform or the toolchain changes, a module is checked again if one of the
+  answers it got about Go is another.
 - What the analysis cannot prove, a wrapper may declare with
   `Go.pure(reason, action)`; see "Facts".
 - The optimizer may reorder and deduplicate pure Go calls but never drops one
@@ -1485,7 +1490,8 @@ Every command accepts -C <dir>, --timings and --no-cache.
 a decision for the author and diffs contain only real changes. It is
 idempotent, preserves comments, never changes what the code means, and has no
 options. It changes the parse tree in one way only: braces around a single
-expression after `->` or `=` are removed. `--check` exits non-zero and lists the files that would change;
+expression after `->` or `=` are removed. In a text or a character it
+writes what would not be seen, such as a space that does not break, as an escape. `--check` exits non-zero and lists the files that would change;
 `nix flake check` runs it over the standard library and the examples.
 
 ### Dependencies

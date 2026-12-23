@@ -23,21 +23,25 @@ type Identity(Certificate certificate, Secret<String> privateKey)
 /// A new ECDSA key on P-256 and a certificate for it, valid from now on. It says nothing but its
 /// name, not even the host it is for, so it is only for clients that pin it.
 Identity selfSigned[Go](String name, Instant now, Duration lifetime) {
-  _sure("the randomness is the system's, and a program chooses times before the year 10000", () -> {
-    key = Ecdsa.GenerateKey(Elliptic.P256(), Rand.Reader)
-    template = Go.ptr(X509.Certificate(
-      SerialNumber = _serial(),
-      Subject = Pkix.Name(CommonName = name),
-      NotBefore = _goTime(now),
-      NotAfter = _goTime(Time.add(now, lifetime)),
-      SignatureAlgorithm = X509.ECDSAWithSHA256
-    ))
-    der = X509.CreateCertificate(Rand.Reader, template, template, Go.any(key.Public()), Go.any(key))
-    Identity(
-      certificate = Certificate(der = Go.toBytes(der)),
-      privateKey = secret(_block("PRIVATE KEY", X509.MarshalPKCS8PrivateKey(Go.any(key))))
-    )
-  })
+  Go.sure(
+    "the randomness is the system's, and a program chooses times before the year 10000",
+    () -> {
+      key = Ecdsa.GenerateKey(Elliptic.P256(), Rand.Reader)
+      template = Go.ptr(X509.Certificate(
+        SerialNumber = _serial(),
+        Subject = Pkix.Name(CommonName = name),
+        NotBefore = _goTime(now),
+        NotAfter = _goTime(Time.add(now, lifetime)),
+        SignatureAlgorithm = X509.ECDSAWithSHA256
+      ))
+      der =
+        X509.CreateCertificate(Rand.Reader, template, template, Go.any(key.Public()), Go.any(key))
+      Identity(
+        certificate = Certificate(der = Go.toBytes(der)),
+        privateKey = secret(_block("PRIVATE KEY", X509.MarshalPKCS8PrivateKey(Go.any(key))))
+      )
+    }
+  )
 }
 
 /// The first certificate in the text of a PEM file, as a server takes it, `None` when there is none
@@ -102,12 +106,4 @@ Go.Ptr<Big.Int> _serial[Go, Fail<Go.Error>]() {
 
 GoTime.Time _goTime[Go](Instant instant) {
   GoTime.Unix(Time.toUnix(instant), 0)
-}
-
-// The result of a Go function whose error, for the reason given, never comes.
-a _sure[Go, r](String reason, a fn[Fail<Go.Error>, r]() action) {
-  match try(action) {
-    Ok(value) -> value,
-    Err(error) -> unreachable("${reason}: ${Go.errorMessage(error)}")
-  }
 }

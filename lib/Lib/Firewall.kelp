@@ -57,7 +57,6 @@ String errorMessage(FirewallError error) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Rules for the kernel
 
 // The kernel ends a table's rule, without dropping, when the packet does not have what the rule
@@ -128,8 +127,7 @@ _addRules[Go](
     ))
     ()
   }
-  Foldable.forEach(Array.indexed(rules), (entry) -> {
-    (index, rule) = entry
+  Foldable.forEach(Array.indexed(rules), ((index, rule)) -> {
     name = "${hooked.Name}-${index + 1}"
     chain = connection.AddChain(Go.ptr(Nftables.Chain(Name = name, Table = hooked.Table)))
     Foldable.forEach(rule.tests, (test) -> Foldable.forEach(_escapes(test), (escape) ->

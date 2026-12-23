@@ -22,7 +22,7 @@ type Salt = NoSalt | SaltText(String) | SaltKey(Key)
 /// A new random key.
 Key random[Go]() {
   buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, _length)))
-  _ = _sure("crypto/rand ends the program rather than fail", () -> Rand.Read(buffer))
+  _ = Go.sure("crypto/rand ends the program rather than fail", () -> Rand.Read(buffer))
   Key(bytes = secret(Go.toBytes(buffer)))
 }
 
@@ -61,7 +61,7 @@ Key derive(Array<Key> secrets, Salt salt, Bytes info) {
 Bytes authenticate(Key key, Bytes message) {
   Go.pure("an HMAC of copies of its arguments, in an object made here", () -> {
     mac = Hmac.New(() -> Sha256.New(), Go.fromBytes(expose(key.bytes)))
-    _ = _sure("a hash takes every byte", () -> mac.Write(Go.fromBytes(message)))
+    _ = Go.sure("a hash takes every byte", () -> mac.Write(Go.fromBytes(message)))
     Go.toBytes(mac.Sum(Go.nil))
   })
 }
@@ -88,17 +88,9 @@ Bytes _derived(Array<Key> secrets, Salt salt, Bytes info, Int length) {
     stream =
       Hkdf.New(() -> Sha256.New(), Go.fromBytes(secret), Go.fromBytes(salted), Go.fromBytes(info))
     derived = Go.fromBytes(Bytes.fromArray(Array.repeat(0, length)))
-    _ = _sure("HKDF-SHA256 gives up to 8,160 bytes", () -> Io.ReadFull(stream, derived))
+    _ = Go.sure("HKDF-SHA256 gives up to 8,160 bytes", () -> Io.ReadFull(stream, derived))
     Go.toBytes(derived)
   })
-}
-
-// The result of a Go function whose error, for the reason given, never comes.
-a _sure[r](String reason, a fn[Fail<Go.Error>, r]() action) {
-  match try(action) {
-    Ok(value) -> value,
-    Err(error) -> unreachable("${reason}: ${Go.errorMessage(error)}")
-  }
 }
 
 /// In a time that does not depend on where the keys differ.

@@ -11,15 +11,11 @@ opaque type Code(Array<Array<Bool>> rows)
 /// The code that says the text, and still does with 15 % of it damaged. `None` when the text is too
 /// long: 2,331 bytes fit.
 Option<Code> encode(String text) {
-  drawn = try(() -> Go.pure("drawn from immutable text into a bitmap made here", () -> {
+  toOption(try(() -> Go.pure("drawn from immutable text into a bitmap made here", () -> {
     code = Qr.Encode(text, Qr.M)
     places = Array.range(0, code.Size)
     Code(rows = Functor.map(places, (y) -> Functor.map(places, (x) -> code.Black(x, y))))
-  }))
-  match drawn {
-    Ok(code) -> Some(code),
-    Err(_) -> None
-  }
+  })))
 }
 
 /// The rows from the top, each from the left, with `True` for a dark module. There is no margin.

@@ -15,6 +15,8 @@ import (
 // application on it, written as somebody new to Kelp would write them.
 func TestPrograms(t *testing.T) {
 	load(t) // skips without the modules
+	// Every Go.pure they reach is held to its promise (rt/promise.go).
+	t.Setenv("KELP_CHECK_PROMISES", "1")
 	dirs, err := filepath.Glob(filepath.Join("programs", "*"))
 	if err != nil || len(dirs) == 0 {
 		t.Fatalf("no programs: %v", err)

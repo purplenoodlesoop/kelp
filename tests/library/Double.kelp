@@ -1,18 +1,22 @@
-// Calls serve once more after Go had stopped being served.
+// Calls serve once more after Go had stopped being served: the first serve ends when Go has called.
 
+import Std.Chan
 import Std.Go
 import Std.Task
-import Std.Time
 
 effect Double {
   Int number()
 }
 
 library[Go, Async](fn[Double, Go, Async]() serve) {
+  called = Chan.make(0)
   match {
-    _ = Task.timeout(Time.milliseconds(1), serve)
+    Task.race(serve, () -> Chan.forEach(called, (_) -> ()))
     serve()
   } {
-    Double.number() -> 1
+    Double.number() -> {
+      Chan.close(called)
+      1
+    }
   }
 }

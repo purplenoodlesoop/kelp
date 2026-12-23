@@ -19,10 +19,7 @@ func PurityCoverage(r *Real, paths []string) (string, error) {
 		if st.err != nil {
 			return "", st.err
 		}
-		r.ensurePurity(p)
-		r.mu.Lock()
-		t := r.pure[p]
-		r.mu.Unlock()
+		t := r.ensurePurity(p)
 		var proved, listed, impure, sigOnly int
 		reasons := map[string]int{}
 		for _, m := range st.desc.Members {
