@@ -1,22 +1,22 @@
 /// The packet filter of a Linux kernel, over `github.com/google/nftables`. The rules are those of
 /// `Lib.PacketRules`.
 
-import Lib.PacketRules (Layer, PacketTest, Relation, Rule, Size)
+import Lib.InterfaceName (InterfaceName)
+import Lib.Internal.PacketConditions (Comparison, Family, Field)
+import Lib.PacketRules (Rule)
 import Std.Array
-import Std.Bits (Bits)
 import Std.Bytes (Bytes)
 import Std.Go
-import Std.Int
 import go "errors" as Errors
 import go "github.com/google/nftables" as Nftables
 import go "github.com/google/nftables/expr" as Expr
 import go "io/fs" as Fs
 
-/// The rules of an interface, which need not be there yet. What no rule drops passes on to the
-/// host's own tables, and so does everything that is not IPv4.
+/// Rules for the packets of an interface, which need not be there yet. What no rule drops passes on
+/// to the tables of other names and to the host's own.
 type Table(
   String name,
-  String interface,
+  InterfaceName interface,
   /// For what comes in, as it was on the wire: before fragments are put together and before the
   /// host tracks connections.
   Array<Rule> inbound,
@@ -42,8 +42,12 @@ type FirewallError =
 /// Handles `Firewall` in the kernel.
 a run[Go, r](a fn[Firewall, r]() action) {
   match action() {
-    Firewall.replace(table) -> _replace(table),
-    Firewall.remove(name) -> _changed((connection) -> { _ = _emptied(connection, name) })
+    Firewall.replace(table) -> _changed((connection) -> Foldable.forEach([IPv4, IPv6], (family) ->
+      _fill(connection, family, _emptied(connection, family, table.name), table)
+    )),
+    Firewall.remove(name) -> _changed((connection) ->
+      Foldable.forEach([IPv4, IPv6], (family) -> { _ = _emptied(connection, family, name) })
+    )
   }
 }
 
@@ -52,47 +56,6 @@ String errorMessage(FirewallError error) {
     FirewallDenied -> "not allowed to change the firewall: CAP_NET_ADMIN is missing",
     FirewallFailed(message) -> message
   }
-}
-
-// Rules for the kernel
-
-// The kernel ends a table's rule, without dropping, when the packet does not have what the rule
-// looks at. So a rule here becomes a chain, whose table rules look for a test that does not hold
-// and then leave the chain. A packet that gets to the end of it is dropped.
-
-Result<FirewallError, ()> _replace[Go](Table table) {
-  length = Bytes.length(Bytes.fromString(table.interface))
-  if length == 0 || length >= _interfaceNameSize {
-    Err(FirewallFailed(message = "no interface can be named ${Show.show(table.interface)}"))
-  } else {
-    _changed((connection) -> {
-      made = connection.AddTable(_emptied(connection, table.name))
-      inbound = connection.AddChain(Go.ptr(Nftables.Chain(
-        Name = "inbound",
-        Table = made,
-        Type = Nftables.ChainTypeFilter,
-        Hooknum = Nftables.ChainHookPrerouting,
-        Priority = Nftables.ChainPriorityRef(_beforeDefragmentation)
-      )))
-      outbound = connection.AddChain(Go.ptr(Nftables.Chain(
-        Name = "outbound",
-        Table = made,
-        Type = Nftables.ChainTypeFilter,
-        Hooknum = Nftables.ChainHookOutput,
-        Priority = Nftables.ChainPriorityFilter
-      )))
-      _addRules(connection, inbound, _isInterface(Expr.MetaKeyIIFNAME, table), table.inbound)
-      _addRules(connection, outbound, _isInterface(Expr.MetaKeyOIFNAME, table), table.outbound)
-    })
-  }
-}
-
-// The table without anything in it, deleted in this change whether it was there or not.
-Go.Ptr<Nftables.Table> _emptied[Go](Go.Ptr<Nftables.Conn> connection, String name) {
-  table = Go.ptr(Nftables.Table(Name = name, Family = Nftables.TableFamilyIPv4))
-  _ = connection.AddTable(table)
-  connection.DelTable(table)
-  table
 }
 
 // Every change the action asks for reaches the kernel at the end, as one.
@@ -112,81 +75,181 @@ Result<FirewallError, ()> _changed[Go](fn[Go](Go.Ptr<Nftables.Conn>) action) {
   }
 }
 
-_addRules[Go](
+// The table without anything in it, deleted in this change whether it was there or not.
+Go.Ptr<Nftables.Table> _emptied[Go](Go.Ptr<Nftables.Conn> connection, Family family, String name) {
+  kind = match family {
+    IPv4 -> Nftables.TableFamilyIPv4,
+    IPv6 -> Nftables.TableFamilyIPv6
+  }
+  table = Go.ptr(Nftables.Table(Name = name, Family = kind))
+  _ = connection.AddTable(table)
+  connection.DelTable(table)
+  table
+}
+
+_fill[Go](
   Go.Ptr<Nftables.Conn> connection,
+  Family family,
+  Go.Ptr<Nftables.Table> emptied,
+  Table table
+) {
+  inbound = _ways(family, table.inbound)
+  outbound = _ways(family, table.outbound)
+  // Rules about addresses of the other kind leave nothing for this one.
+  if !Array.isEmpty(inbound ++ outbound) {
+    made = connection.AddTable(emptied)
+    comingIn = connection.AddChain(Go.ptr(Nftables.Chain(
+      Name = "inbound",
+      Table = made,
+      Type = Nftables.ChainTypeFilter,
+      Hooknum = Nftables.ChainHookPrerouting,
+      Priority = Nftables.ChainPriorityRef(_beforeDefragmentation)
+    )))
+    goingOut = connection.AddChain(Go.ptr(Nftables.Chain(
+      Name = "outbound",
+      Table = made,
+      Type = Nftables.ChainTypeFilter,
+      Hooknum = Nftables.ChainHookOutput,
+      Priority = Nftables.ChainPriorityFilter
+    )))
+    _addWays(connection, family, comingIn, _isInterface(Expr.MetaKeyIIFNAME, table), inbound)
+    _addWays(connection, family, goingOut, _isInterface(Expr.MetaKeyOIFNAME, table), outbound)
+  }
+}
+
+// The kernel ends a table's rule, without dropping, when the packet does not have what the rule
+// looks at. So each way in which a packet is dropped becomes a chain, whose table rules look for a
+// comparison that does not hold and then leave the chain. A packet that gets to the end is dropped.
+
+Array<Array<Comparison>> _ways(Family family, Array<Rule> rules) {
+  Monad.flatMap(rules, (rule) -> PacketConditions.ways(PacketConditions.dropped(family, rule)))
+}
+
+_addWays[Go](
+  Go.Ptr<Nftables.Conn> connection,
+  Family family,
   Go.Ptr<Nftables.Chain> hooked,
   Array<Expr.Any> isInterface,
-  Array<Rule> rules
+  Array<Array<Comparison>> ways
 ) {
   add = (Go.Ptr<Nftables.Chain> chain, Array<Expr.Any> expressions) -> {
     _ = connection.AddRule(Go.ptr(
       Nftables.Rule(Table = chain.Table, Chain = chain, Exprs = Go.arrayToSlice(expressions))
     ))
   }
-  Foldable.forEach(Array.indexed(rules), ((index, rule)) -> {
+  Foldable.forEach(Array.indexed(ways), ((index, way)) -> {
     name = "${hooked.Name}-${index + 1}"
     chain = connection.AddChain(Go.ptr(Nftables.Chain(Name = name, Table = hooked.Table)))
-    Foldable.forEach(rule.tests, (test) -> Foldable.forEach(_escapes(test), (escape) ->
-      add(chain, escape ++ _verdict(Expr.VerdictReturn, ""))
-    ))
+    leaveUnless = (Array<Comparison> comparisons) -> Foldable.forEach(comparisons, (comparison) ->
+      Foldable.forEach(_escapes(comparison), (escape) ->
+        add(chain, escape ++ _verdict(Expr.VerdictReturn, ""))
+      )
+    )
+    upper = Array.filter(way, _isAfterHeader)
+    leaveUnless(Array.filter(way, (comparison) -> !_isAfterHeader(comparison)))
+    if !Array.isEmpty(upper) {
+      // Not every kernel looks for a later fragment: Linux 6.18 takes what it has in the place of
+      // the header after that of IP for this header.
+      add(chain, _laterFragment(family) ++ _verdict(Expr.VerdictDrop, ""))
+      leaveUnless(upper)
+    }
     add(chain, _verdict(Expr.VerdictDrop, ""))
     add(hooked, isInterface ++ _verdict(Expr.VerdictJump, name))
   })
 }
 
-// The ways in which the test does not hold.
-Array<Array<Expr.Any>> _escapes[Go](PacketTest test) {
-  values = Array.filterMap(test.values, (value) -> _written(Int.fromUInt32(value), test.size))
-  load = match test.layer {
-    NetworkHeader -> _load(test),
-    TransportHeader ->
-      _load(_fragmentOffset) ++
-      _compare(Expr.CmpOpEq, _bigEndian(0, _fragmentOffset.size)) ++
-      _load(test)
-  }
-  match test.relation {
-    Is -> [Foldable.fold(values, load, (all, value) -> all ++ _compare(Expr.CmpOpNeq, value))],
-    IsNot -> Functor.map(values, (value) -> load ++ _compare(Expr.CmpOpEq, value))
+Bool _isAfterHeader(Comparison comparison) {
+  match comparison.field {
+    AfterHeader(...) -> True,
+    else -> False
   }
 }
 
-// Only a packet where this is 0 has a transport header. Not every kernel looks: Linux 6.18 takes
-// what a later fragment has in that place for the header.
-PacketTest _fragmentOffset = PacketTest(
-  layer = NetworkHeader,
-  offset = 6,
-  size = TwoBytes,
-  mask = 0x1FFF,
-  relation = Is,
-  values = [0]
-)
+// The ways in which the comparison does not hold, each of which only a packet has that can be read.
+Array<Array<Expr.Any>> _escapes[Go](Comparison comparison) {
+  Comparison(field, mask, value, isEqual) = comparison
+  other = if isEqual { Expr.CmpOpNeq } else { Expr.CmpOpEq }
+  match field {
+    IsLater -> if isEqual {
+      noHeader =
+        [_lastHeader(), _fragmentHeader(0, 1, _isThere)] ++
+        _compare(Expr.CmpOpEq, Bytes.fromArray([0]))
+      noOffset = [_lastHeader()] ++ _fragmentOffset() ++ _compare(Expr.CmpOpEq, _nowhere)
+      [noHeader, noOffset]
+    } else {
+      [_laterFragment(IPv6)]
+    },
+    LastHeader -> [[_lastHeader()] ++ _compare(other, value)],
+    InHeader(offset, size) -> [
+      _masked(_payload(Expr.PayloadBaseNetworkHeader, offset, size), mask) ++ _compare(other, value)
+    ],
+    AfterHeader(offset, size) -> [
+      _masked(_payload(Expr.PayloadBaseTransportHeader, offset, size), mask) ++
+        _compare(other, value)
+    ]
+  }
+}
+
+// Only a later fragment gets to what follows these.
+Array<Expr.Any> _laterFragment[Go](Family family) {
+  match family {
+    IPv4 ->
+      _masked(_payload(Expr.PayloadBaseNetworkHeader, 6, 2), Bytes.fromArray([0x1F, 0xFF])) ++
+      _compare(Expr.CmpOpNeq, _nowhere),
+    IPv6 -> _fragmentOffset() ++ _compare(Expr.CmpOpNeq, _nowhere)
+  }
+}
+
+Bytes _nowhere = Bytes.fromArray([0, 0])
+
+Array<Expr.Any> _fragmentOffset[Go]() {
+  _masked(_fragmentHeader(2, 2, 0), Bytes.fromArray([0xFF, 0xF8]))
+}
+
+Expr.Any _fragmentHeader[Go](Int offset, Int size, UInt32 flags) {
+  Go.ptr(Expr.Exthdr(
+    DestRegister = _register,
+    Type = 44,
+    Offset = Num.fromInt(offset),
+    Len = Num.fromInt(size),
+    Flags = flags,
+    Op = Expr.ExthdrOpIpv6
+  ))
+}
+
+Expr.Any _lastHeader[Go]() {
+  Go.ptr(Expr.Meta(Key = Expr.MetaKeyL4PROTO, Register = _register))
+}
+
+Expr.Any _payload[Go](Expr.PayloadBase base, Int offset, Int size) {
+  Go.ptr(Expr.Payload(
+    DestRegister = _register,
+    Base = base,
+    Offset = Num.fromInt(offset),
+    Len = Num.fromInt(size)
+  ))
+}
+
+// What was loaded, and only its bits under the mask.
+Array<Expr.Any> _masked[Go](Expr.Any load, Bytes mask) {
+  size = Bytes.length(mask)
+  [
+    load,
+    Go.ptr(Expr.Bitwise(
+      SourceRegister = _register,
+      DestRegister = _register,
+      Len = Num.fromInt(size),
+      Mask = Go.fromBytes(mask),
+      Xor = Go.fromBytes(Bytes.fromArray(Array.repeat(0, size)))
+    ))
+  ]
+}
 
 Array<Expr.Any> _isInterface[Go](Expr.MetaKey key, Table table) {
-  name = Bytes.fromString(table.interface)
+  name = Bytes.fromString(InterfaceName.format(table.interface))
   padding = Bytes.fromArray(Array.repeat(0, _interfaceNameSize - Bytes.length(name)))
   Array<Expr.Any> load = [Go.ptr(Expr.Meta(Key = key, Register = _register))]
   load ++ _compare(Expr.CmpOpEq, name ++ padding)
-}
-
-Array<Expr.Any> _load[Go](PacketTest test) {
-  length = Num.fromInt(PacketRules.bytesOf(test.size))
-  payload = Expr.Payload(
-    DestRegister = _register,
-    Base = match test.layer {
-      NetworkHeader -> Expr.PayloadBaseNetworkHeader,
-      TransportHeader -> Expr.PayloadBaseTransportHeader
-    },
-    Offset = Num.fromInt(Int.fromUInt8(test.offset)),
-    Len = length
-  )
-  mask = Expr.Bitwise(
-    SourceRegister = _register,
-    DestRegister = _register,
-    Len = length,
-    Mask = Go.fromBytes(_bigEndian(Int.fromUInt32(test.mask), test.size)),
-    Xor = Go.fromBytes(_bigEndian(0, test.size))
-  )
-  [Go.ptr(payload), Go.ptr(mask)]
 }
 
 Array<Expr.Any> _compare[Go](Expr.CmpOp operation, Bytes value) {
@@ -197,31 +260,15 @@ Array<Expr.Any> _verdict[Go](Expr.VerdictKind kind, String chain) {
   [Go.ptr(Expr.Verdict(Kind = kind, Chain = chain))]
 }
 
-// The number in so many bytes, `None` when it has more: no packet has it there.
-Option<Bytes> _written(Int number, Size size) {
-  if number < Bits.shiftLeft(1, PacketRules.bytesOf(size) * 8) {
-    Some(_bigEndian(number, size))
-  } else {
-    None
-  }
-}
-
-Bytes _bigEndian(Int number, Size size) {
-  Bytes.slice(
-    Bytes.fromArray(Functor.map([24, 16, 8, 0], (places) ->
-      Num.fromInt(Bits.and(Bits.shiftRight(number, places), 0xFF))
-    )),
-    4 - PacketRules.bytesOf(size),
-    4
-  )
-}
-
 UInt32 _register = 1
+
+// The kernel's `NFT_EXTHDR_F_PRESENT`: 1 or 0 for whether there is such a header.
+UInt32 _isThere = 1
 
 // With the zero after it.
 Int _interfaceNameSize = 16
 
-// The kernel's `NF_IP_PRI_RAW_BEFORE_DEFRAG`. At -400 a host that tracks connections puts fragments
-// together. A chain after that would be asked about packets that were never on the wire, and
-// `PacketRules.drops`, which sees each fragment, would decide differently.
+// The kernel's `NF_IP_PRI_RAW_BEFORE_DEFRAG`, and the same for IPv6. At -400 a host that tracks
+// connections puts fragments together. A chain after that would be asked about packets that were
+// never on the wire, and `PacketRules.drops`, which sees each fragment, would decide differently.
 Nftables.ChainPriority _beforeDefragmentation = -450

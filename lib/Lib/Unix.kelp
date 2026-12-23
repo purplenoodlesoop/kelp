@@ -3,37 +3,78 @@
 /// Users and groups are those of `/etc/passwd` and `/etc/group`. One that comes from elsewhere, such
 /// as a directory on the network, is not found.
 
+import Std.Array
+import Std.Bits (Bits)
 import Std.Bytes (Bytes)
 import Std.File (FileError)
 import Std.Go
 import Std.Int
+import Std.UInt32
 import go "errors" as Errors
 import go "io/fs" as Fs
 import go "os" as Os
 import go "os/user" as GoUser
 import go "path/filepath" as Filepath
 
-/// A user of this machine, with its first group.
-type User(String name, Int id, Int group, String home)
+/// The number by which the system knows a user.
+type UserId(UInt32)
 
-/// The number of the user whose rights this program has. It is 0 for root.
-Int effectiveUser[Go]() {
-  Os.Geteuid()
+type GroupId(UInt32)
+
+/// A user of this machine, with its first group.
+type User(String name, UserId id, GroupId group, String home)
+
+/// Who may do what with a file: `Mode(owner = ReadWrite, group = Read, others = Nothing)`.
+type Mode(Access owner, Access group, Access others)
+
+/// To execute a folder is to reach what is in it.
+type Access = Nothing | Execute | Write | WriteExecute | Read | ReadExecute | ReadWrite | Everything
+
+/// Who may connect to a Unix socket. Root always may.
+type Callers =
+  /// The user that listens.
+  | OwnUser
+  /// That user and the members of the group.
+  | Members(GroupId)
+  | Everybody
+  /// Whoever may write to a file with this mode, which belongs to the group, or to the user's own
+  /// when there is none.
+  | ByMode(Mode mode, Option<GroupId> group)
+
+/// The user who may do everything.
+UserId root = UserId(0)
+
+/// Its owner reads and writes it, and nobody else does anything.
+Mode private = Mode(owner = ReadWrite, group = Nothing, others = Nothing)
+
+/// A folder that only its owner enters, or a program that only its owner runs.
+Mode privateFolder = Mode(owner = Everything, group = Nothing, others = Nothing)
+
+/// Its owner writes it, and everybody reads it.
+Mode readable = Mode(owner = ReadWrite, group = Read, others = Read)
+
+/// A program that everybody runs or a folder that everybody enters, and only its owner changes.
+Mode executable = Mode(owner = Everything, group = ReadExecute, others = ReadExecute)
+
+/// The user whose rights this program has.
+UserId effectiveUser[Go]() {
+  UserId(Num.fromInt(Os.Geteuid()))
 }
 
 Option<User> userNamed[Go](String name) {
   match try(() -> GoUser.Lookup(name)) {
-    Ok(found) -> match (Int.parse(found.Uid), Int.parse(found.Gid)) {
-      (Some(id), Some(group)) -> Some(User(name, id, group, home = found.HomeDir)),
+    Ok(found) -> match (_numberIn(found.Uid), _numberIn(found.Gid)) {
+      (Some(id), Some(group)) ->
+        Some(User(name, id = UserId(id), group = GroupId(group), home = found.HomeDir)),
       else -> None
     },
     Err(_) -> None
   }
 }
 
-/// The number of the group.
-Option<Int> groupNamed[Go](String name) {
-  Monad.flatMap(toOption(try(() -> GoUser.LookupGroup(name))), (found) -> Int.parse(found.Gid))
+Option<GroupId> groupNamed[Go](String name) {
+  found = toOption(try(() -> GoUser.LookupGroup(name)))
+  Functor.map(Monad.flatMap(found, (group) -> _numberIn(group.Gid)), GroupId)
 }
 
 /// The path of the program that runs.
@@ -41,25 +82,40 @@ String ownPath[Go, Fail<FileError>]() {
   _about("this program", () -> Os.Executable())
 }
 
-/// Who may do what with the file: `0o640`, for instance.
-UInt32 mode[Go, Fail<FileError>](String path) {
-  _about(path, () -> Go.underlying(Os.Stat(path).Mode().Perm()))
+Mode mode[Go, Fail<FileError>](String path) {
+  bits = Int.fromUInt32(_about(path, () -> Go.underlying(Os.Stat(path).Mode().Perm())))
+  Mode(owner = _accessOf(bits / 64), group = _accessOf(bits / 8), others = _accessOf(bits))
 }
 
-setMode[Go, Fail<FileError>](String path, UInt32 mode) {
-  _about(path, () -> Os.Chmod(path, Os.FileMode(mode)))
+setMode[Go, Fail<FileError>](String path, Mode mode) {
+  _about(path, () -> Os.Chmod(path, _goMode(mode)))
 }
 
 /// Gives the file to the user and its first group. Only root may. A link itself is given, not what
 /// it points at.
 setOwner[Go, Fail<FileError>](String path, User owner) {
-  _about(path, () -> Os.Lchown(path, owner.id, owner.group))
+  User(id = UserId(user), group = GroupId(group), ...) = owner
+  _about(path, () -> Os.Lchown(path, Int.fromUInt32(user), Int.fromUInt32(group)))
+}
+
+/// Lets these connect to the socket at the path, and nobody else.
+admit[Go, Fail<FileError>](String path, Callers callers) {
+  (mode, group) = match callers {
+    OwnUser -> (private, None),
+    Members(group) -> (Mode(...private, group = ReadWrite), Some(group)),
+    Everybody -> (Mode(owner = ReadWrite, group = ReadWrite, others = ReadWrite), None),
+    ByMode(mode, group) -> (mode, group)
+  }
+  Foldable.forEach(group, (GroupId(number)) ->
+    _about(path, () -> Os.Chown(path, -1, Int.fromUInt32(number)))
+  )
+  setMode(path, mode)
 }
 
 /// Makes the bytes the whole content of a file with this mode, creating it when it is missing. It is
 /// never found half written, nor with another mode: a new file takes the place of the old one, or of
 /// a link. It belongs to the user of this program.
-replace[Go, Fail<FileError>](String path, Bytes bytes, UInt32 mode) {
+replace[Go, Fail<FileError>](String path, Bytes bytes, Mode mode) {
   _about(path, () -> {
     file = Os.CreateTemp(Filepath.Dir(path), ".${Filepath.Base(path)}.")
     written = try(() -> {
@@ -68,7 +124,7 @@ replace[Go, Fail<FileError>](String path, Bytes bytes, UInt32 mode) {
         (_) -> { _ = try(() -> file.Close()) },
         (_) -> {
           _ = file.Write(Go.fromBytes(bytes))
-          file.Chmod(Os.FileMode(mode))
+          file.Chmod(_goMode(mode))
           file.Sync()
         }
       )
@@ -82,6 +138,23 @@ replace[Go, Fail<FileError>](String path, Bytes bytes, UInt32 mode) {
       }
     }
   })
+}
+
+Option<UInt32> _numberIn(String text) {
+  Monad.flatMap(Int.parse(text), UInt32.fromInt)
+}
+
+// By their numbers in a mode, 0 to 7.
+Array<Access> _accesses =
+  [Nothing, Execute, Write, WriteExecute, Read, ReadExecute, ReadWrite, Everything]
+
+Access _accessOf(Int bits) {
+  getOr(Array.get(_accesses, Bits.and(bits, 7)), Nothing)
+}
+
+Os.FileMode _goMode(Mode mode) {
+  number = (Access access) -> getOr(Array.findIndex(_accesses, (one) -> one == access), 0)
+  Os.FileMode(Num.fromInt(number(mode.owner) * 64 + number(mode.group) * 8 + number(mode.others)))
 }
 
 a _about[Go, Fail<FileError>, r](String path, a fn[Fail<Go.Error>, r]() action) {

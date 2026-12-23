@@ -1,33 +1,52 @@
 // Lib.Unix, on the user that runs the tests.
 
-import Lib.Unix (User)
+import Lib.Unix (Access, Mode, User)
 import Std.Bytes (Bytes)
 import Std.File (FileError)
 
 usersAndGroupsAreFoundByName[Test, Go]() {
-  Test.assertEqual(Some(0), Functor.map(Unix.userNamed("root"), (user) -> user.id))
+  Test.assertEqual(Some(Unix.root), Functor.map(Unix.userNamed("root"), (user) -> user.id))
   Test.assertEqual(None, Unix.userNamed("no-such-user"))
   Test.assertEqual(None, Unix.groupNamed("no-such-group"))
 }
 
+Mode shared = Mode(owner = ReadWrite, group = Read, others = Nothing)
+
 aFileHasTheModeItWasGiven[Test, Go]() {
   modes = try(() -> File.temporary((folder) -> {
     path = "${folder}/x"
-    Unix.replace(path, Bytes.fromString("one"), 0o640)
+    Unix.replace(path, Bytes.fromString("one"), shared)
     first = Unix.mode(path)
-    Unix.replace(path, Bytes.fromString("two"), 0o755)
+    Unix.replace(path, Bytes.fromString("two"), Unix.executable)
     second = Unix.mode(path)
-    Unix.setMode(path, 0o600)
+    Unix.setMode(path, Unix.private)
     (first, second, Unix.mode(path), File.read(path), File.list(folder))
   }))
-  Test.assertEqual(Ok((0o640, 0o755, 0o600, "two", ["x"])), modes)
+  Test.assertEqual(Ok((shared, Unix.executable, Unix.private, "two", ["x"])), modes)
+}
+
+// Its owner has to read it, or the mode does not read either.
+everyModeIsReadAsItWasSet[Test, Go]() {
+  accesses = [Nothing, Execute, Write, WriteExecute, Read, ReadExecute, ReadWrite, Everything]
+  modes = Monad.flatMap(accesses, (group) ->
+    Functor.map(accesses, (others) -> Mode(owner = ReadWrite, group, others))
+  )
+  read = try(() -> File.temporary((folder) -> {
+    path = "${folder}/x"
+    File.write(path, "")
+    Functor.map(modes, (mode) -> {
+      Unix.setMode(path, mode)
+      Unix.mode(path)
+    })
+  }))
+  Test.assertEqual(Ok(modes), read)
 }
 
 whatFailsLeavesNothingBehind[Test, Go]() {
   left = try(() -> File.temporary((folder) -> {
     path = "${folder}/x"
     File.createFolder("${path}/y")
-    failed = try(() -> Unix.replace(path, Empty.empty(), 0o600))
+    failed = try(() -> Unix.replace(path, Empty.empty(), Unix.private))
     Test.assert(failed != Ok(()))
     File.list(folder)
   }))
@@ -38,7 +57,7 @@ aMissingFileIsNotFound[Test, Go]() {
   Test.assertEqual(Err(FileNotFound(path = "/no/such")), try(() -> Unix.mode("/no/such")))
   Test.assertEqual(
     Err(FileNotFound(path = "/no/such")),
-    try(() -> Unix.replace("/no/such", Empty.empty(), 0o600))
+    try(() -> Unix.replace("/no/such", Empty.empty(), Unix.private))
   )
 }
 

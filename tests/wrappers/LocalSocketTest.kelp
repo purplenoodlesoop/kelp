@@ -1,10 +1,12 @@
-import Lib.LocalSocket (Caller, Connection, Listen, SocketError)
+import Lib.LocalSocket (Caller, Callers, Connection, Listen, SocketError)
+import Lib.Unix (Access, GroupId, Mode)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan
 import Std.File (FileError)
 import Std.Task
 import Std.Time
+import go "os" as Os
 
 bytesArriveAsTheyWereSent[Test, Go, Async]() {
   (first, second) = (Bytes.fromArray([1, 2, 3]), Bytes.fromArray([4, 5, 6]))
@@ -93,7 +95,7 @@ whoeverWaitsLearnsThatTheOtherEndIsGone[Test, Go, Async]() {
 theSocketGoesAwayWithItsServer[Test, Go, Async]() {
   inFolder((folder) -> {
     path = "${folder}/a.sock"
-    _ = Task.race(() -> serve(path, None, echo), () -> Ok(waitFor(path)))
+    _ = Task.race(() -> serve(path, OwnUser, echo), () -> Ok(waitFor(path)))
     Test.assertEqual(Ok(None), try(() -> File.info(path)))
     Test.assert(match try(() -> LocalSocket.connect(path, (_) -> ())) {
       Err(NotReachable(...)) -> True,
@@ -106,14 +108,14 @@ theSocketGoesAwayWithItsServer[Test, Go, Async]() {
 aServerEndsHoweverSoonItIsCancelled[Test, Go, Async]() {
   inFolder((folder) -> Foldable.forEach(Array.range(0, 200), (round) -> {
     path = "${folder}/${round}.sock"
-    ended = Task.race(() -> serve(path, None, echo), () -> Ok(waitFor(path)))
+    ended = Task.race(() -> serve(path, OwnUser, echo), () -> Ok(waitFor(path)))
     Test.assertEqual(Ok(()), ended)
   }))
 }
 
 aServerThatIsCancelledHasNotFailed[Test, Go, Async]() {
   inFolder((folder) -> {
-    listen = Listen(path = "${folder}/a.sock", mode = 0o600, group = None)
+    listen = Listen(path = "${folder}/a.sock", callers = OwnUser)
     ended = try(() -> Task.timeout(Time.milliseconds(20), () -> LocalSocket.serve(listen, 8, echo)))
     Test.assertEqual(Ok(None), ended)
   })
@@ -123,24 +125,43 @@ aPathThatIsTakenIsLeftAlone[Test, Go, Async]() {
   inFolder((folder) -> {
     path = "${folder}/file"
     Test.assertEqual(Ok(()), try(() -> File.write(path, "kept")))
-    Test.assertEqual(Err(SocketTaken(path)), serve(path, None, echo))
+    Test.assertEqual(Err(SocketTaken(path)), serve(path, OwnUser, echo))
     Test.assertEqual(Ok("kept"), try(() -> File.read(path)))
   })
 }
 
 twoServersDoNotShareAPath[Test, Go, Async]() {
-  second = served(echo, (path) -> serve(path, None, echo))
+  second = served(echo, (path) -> serve(path, OwnUser, echo))
   Test.assert(match second {
     Err(SocketTaken(...)) -> True,
     else -> False
   })
 }
 
-aGroupThatIsNotThereIsSaid[Test, Go, Async]() {
-  inFolder((folder) -> Test.assertEqual(
-    Err(NoSuchGroup(group = "no-such-group")),
-    serve("${folder}/a.sock", Some("no-such-group"), echo)
-  ))
+// The group that this program's user is in is the only one it can surely give the socket to.
+theSocketSaysWhoMayConnect[Test, Go, Async]() {
+  writable = Mode(owner = ReadWrite, group = ReadWrite, others = ReadWrite)
+  shared = Mode(owner = Everything, group = Write, others = Nothing)
+  inFolder((folder) -> {
+    path = "${folder}/a.sock"
+    modeFor = (Callers callers) -> Task.race(
+      () -> {
+        _ = serve(path, callers, echo)
+        None
+      },
+      () -> {
+        waitFor(path)
+        toOption(try(() -> Unix.mode(path)))
+      }
+    )
+    Test.assertEqual(Some(Unix.private), modeFor(OwnUser))
+    Test.assertEqual(Some(writable), modeFor(Everybody))
+    Test.assertEqual(Some(shared), modeFor(ByMode(mode = shared, group = None)))
+    Test.assertEqual(
+      Some(Mode(...writable, others = Nothing)),
+      modeFor(Members(GroupId(Num.fromInt(Os.Getgid()))))
+    )
+  })
 }
 
 // Sends back what comes, three bytes at a time.
@@ -156,7 +177,7 @@ a served[Go, Async](fn[Go, Async](Connection, Caller) answer, a fn[Go, Async](St
     path = "${folder}/a.sock"
     Task.race(
       () -> {
-        stopped = serve(path, None, answer)
+        stopped = serve(path, OwnUser, answer)
         unreachable("the server stopped: ${stopped}")
       },
       () -> {
@@ -169,10 +190,10 @@ a served[Go, Async](fn[Go, Async](Connection, Caller) answer, a fn[Go, Async](St
 
 Result<SocketError, ()> serve[Go, Async](
   String path,
-  Option<String> group,
+  Callers callers,
   fn[Go, Async](Connection, Caller) answer
 ) {
-  try(() -> LocalSocket.serve(Listen(path, mode = 0o600, group), 8, answer))
+  try(() -> LocalSocket.serve(Listen(path, callers), 8, answer))
 }
 
 waitFor[Go, Async](String path) {

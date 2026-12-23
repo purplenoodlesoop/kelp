@@ -1,0 +1,43 @@
+/// What a network interface of Linux is called.
+
+import Std.Array
+import Std.Bytes
+import Std.Char
+import Std.String
+
+/// A name that Linux gives an interface, such as `eth0`.
+opaque type InterfaceName(String text)
+
+/// `None` for what no interface can be called: at most 15 bytes, without spaces, `/`, `:` and `%`.
+Option<InterfaceName> parse(String text) {
+  Textual.parse(text)
+}
+
+String format(InterfaceName name) {
+  Textual.format(name)
+}
+
+instance Eq<InterfaceName>
+
+instance Ord<InterfaceName>
+
+instance Hash<InterfaceName>
+
+instance Show<InterfaceName> {
+  show(name) { name.text }
+}
+
+instance Textual<InterfaceName> {
+  parse(text) {
+    length = Bytes.length(Bytes.fromString(text))
+    isForbidden = Foldable.any(String.toArray(text), (char) ->
+      Char.isSpace(char) || Array.contains(['/', ':', '%'], char)
+    )
+    if length == 0 || length > 15 || isForbidden || text == "." || text == ".." {
+      None
+    } else {
+      Some(InterfaceName(text))
+    }
+  },
+  format(name) { name.text }
+}
