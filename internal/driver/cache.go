@@ -248,7 +248,29 @@ func goEnvKey(p *project, env []string, paths []string) string {
 		}
 		h.add(f, string(data))
 	}
+	addVendored(h, filepath.Join(p.root, "vendor"))
 	return sum()
+}
+
+// addVendored adds what tells the Go files under vendor/ apart from edited ones.
+// One that Nix made is a link into its store and never changes.
+func addVendored(h *hasher, dir string) {
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return
+	}
+	h.add("vendor", real)
+	if strings.HasPrefix(real, "/nix/store/") {
+		return
+	}
+	_ = filepath.WalkDir(real, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".go") {
+			if st, err := d.Info(); err == nil {
+				h.add(path, strconv.FormatInt(st.Size(), 10), strconv.FormatInt(st.ModTime().UnixNano(), 10))
+			}
+		}
+		return nil
+	})
 }
 
 // addGoEnv adds the variables of goEnvKeyVars, and those of the C compiler.

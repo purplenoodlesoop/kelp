@@ -57,6 +57,51 @@ func TestPurityAfterChange(t *testing.T) {
 	kelp(t, dir, 0, "check", ".")
 }
 
+// TestPurityOfReplacedModules: a function of the project that calls one of a
+// module that go.mod replaces by a directory, or that is vendored, is judged by
+// what the other one is now.
+func TestPurityOfReplacedModules(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	const mod = "module example.org/m\n\ngo 1.23\n\nrequire example.org/other v1.0.0\n"
+	for name, c := range map[string]struct{ mod, dir, list string }{
+		"replaced": {mod + "\nreplace example.org/other => ./other\n", "other", ""},
+		"vendored": {mod, "vendor/example.org/other", "# example.org/other v1.0.0\n## explicit; go 1.23\nexample.org/other\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, d := range []string{"a", c.dir} {
+				if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for name, text := range map[string]string{
+				"go.mod":     c.mod,
+				"a/a.go":     "package a\n\nimport \"example.org/other\"\n\ntype Unit struct{ Name string }\n\nfunc (u Unit) Size() int { return other.V() }\n",
+				"First.kelp": "import go \"example.org/m/a\" as A\n\ntype Holder(A.Unit unit)\n",
+				"Third.kelp": "import First\n\nInt sizeOf(First.Holder holder) {\n  holder.unit.Size()\n}\n",
+			} {
+				write(t, filepath.Join(dir, name), text)
+			}
+			if c.list == "" {
+				write(t, filepath.Join(dir, c.dir, "go.mod"), "module example.org/other\n\ngo 1.23\n")
+			} else {
+				write(t, filepath.Join(dir, "vendor/modules.txt"), c.list)
+			}
+			other := func(body string) {
+				write(t, filepath.Join(dir, c.dir, "other.go"), "package other\n\nvar n int\n\nfunc V() int { "+body+" }\n")
+			}
+			other("return 1")
+			kelp(t, dir, 0, "check", "Third.kelp")
+			other("n++; return n")
+			if got := kelp(t, dir, 1, "check", "Third.kelp"); !strings.Contains(got, "Third.kelp:4:3: error[E0400]") {
+				t.Errorf("a method that now counts:\n%s", got)
+			}
+		})
+	}
+}
+
 // TestDerivedCodeAfterGoChange: a derived instance is written out from bodies in
 // the module of its class. One that calls Go is not copied today (derive gives
 // up on it), so the module that derives needs nothing when Go changes. This
