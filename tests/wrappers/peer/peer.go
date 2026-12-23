@@ -217,6 +217,61 @@ func Sum(address string, first, last int32, open bool) string {
 	})
 }
 
+// SilentSum begins a stream over HTTP/1.1 in Connect's protocol, sends one
+// number, and then nothing more. It returns the answer, which must come all the
+// same.
+func SilentSum(address string, value int32) (string, error) {
+	message, err := proto.Marshal(&wire.Inner{Value: value})
+	if err != nil {
+		return "", err
+	}
+	body, send := io.Pipe()
+	defer send.Close()
+	go send.Write(append(append([]byte{0}, binary.BigEndian.AppendUint32(nil, uint32(len(message)))...), message...))
+	request, err := http.NewRequest("POST", "http://"+address+"/everything.v1.Talk/Sum", body)
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/connect+proto")
+	transport := &http.Transport{DisableKeepAlives: true}
+	response, err := (&http.Client{Transport: transport, Timeout: 20 * time.Second}).Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	if len(answer) < 5 {
+		return "", fmt.Errorf("a short answer: %q, %v", answer, err)
+	}
+	return string(answer[5:]), err
+}
+
+// Hasty begins a stream over HTTP/1.1 in gRPC-Web that states a deadline, sends
+// nothing, and stays there. It returns how the answer ended, which must come all
+// the same.
+func Hasty(address string, microseconds int) (string, error) {
+	body, send := io.Pipe()
+	defer send.Close()
+	request, err := http.NewRequest("POST", "http://"+address+"/everything.v1.Talk/Sum", body)
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/grpc-web+proto")
+	request.Header.Set("Grpc-Timeout", fmt.Sprintf("%du", microseconds))
+	transport := &http.Transport{DisableKeepAlives: true}
+	response, err := (&http.Client{Transport: transport, Timeout: 20 * time.Second}).Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	// 4 is DEADLINE_EXCEEDED.
+	if response.Header.Get("Grpc-Status") == "4" || strings.Contains(strings.ToLower(string(answer)), "grpc-status: 4") {
+		return "late", err
+	}
+	return fmt.Sprintf("%v %q", response.Header, answer), err
+}
+
 // Leave sends one number and goes away.
 func Leave(address string) string {
 	return with(address, false, func(ctx context.Context, c wire.TalkClient) (string, error) {

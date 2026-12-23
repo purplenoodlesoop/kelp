@@ -1249,6 +1249,16 @@ dropping one on purpose. What made it a ritual is gone:
 The owner widened the later goal of self-hosting: everything in the compiler that
 can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting").
 
+## `Lib.Rpc` in three modules, 2026-12-23
+
+1. `Lib.Rpc` has what both sides speak of: the four kinds of method, `RpcError`, `Status` and
+   `Address`. `Lib.Rpc.Server` answers and `Lib.Rpc.Client` calls. What the two share, with Go
+   types in it, is `Lib.Internal.Rpc`; listening, limits and stopping are
+   `Lib.Internal.Server`, the same as under `Lib.Http`.
+2. The body of a call that streams reaches the answer through a pipe. An answer that is done
+   while its caller still sends closes the pipe and goes out; the body itself is ended after
+   that. Ending it first cancelled the call over HTTP/1.1, and the caller sometimes got
+   "canceled" instead of the answer.
 ## When the value of an abort is evaluated, 2026-12-23
 
 `abort e` abandons the computation first, its cleanup and its tasks included, and then

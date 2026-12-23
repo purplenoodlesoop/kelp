@@ -49,3 +49,7 @@ constant cannot have such a type; make it a function.
 - E0200 for a module that is not imported offers the fix "write Time.fromUnix", which is what is written: the fix is the import line.
 - A pattern as a parameter of a top-level function (E0119) makes other files report false errors about the number of arguments.
 - E0134 for `((Int cents, Int count)) -> ...` could say to write `((Int, Int) pair) -> ...`.
+
+## From the cut of Lib.Rpc, 2026-12-23
+
+- `Lib.Rpc.Client` takes the check of a pinned certificate from `Lib.Internal.Trust`, as `Lib.Http` does, so that there is one copy.
