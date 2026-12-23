@@ -31,5 +31,5 @@ Web.kelp:37:3: error[E0400]: the effect Fail<HttpError> is not handled: forgotte
 37 |   Http.tell(asked, AsLongAsItTakes)
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Web.kelp:36:10: note: forgotten may perform only [Http]
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of forgotten decide and add it to its requirements
+    note: or handle it here: try(() -> Http.tell(asked, AsLongAsItTakes)) gives Ok(value) or Err(error); or match Http.tell(asked, AsLongAsItTakes) { Fail.raise(error) -> abort ..., else value -> ... }
     fix: add Fail<HttpError> to the requirements of forgotten
