@@ -91,14 +91,25 @@ These are all the exceptions, and `website/test/highlight.test.ts` allows no oth
 1. A name that is bound outside the piece is a function if the piece calls it and a local
    name otherwise, though it is a parameter, a local name, a constant or a function.
 2. An effect or a class that the libraries do not have is a module before a point, where
-   nothing in the piece says what it is. A module with the name of a library's effect or
-   class is taken for that one.
+   nothing in the piece says what it is, and a type where it stands alone, as `Orders` or
+   `Orders<Int>`. A module or a type with the name of a library's effect or class is taken
+   for that one.
 3. `Site.Missing` is taken for a name of Go, a function or a constant, when the import of
    `Site` is not there, though it is a variant.
 4. `noise()` and `save(User)`, declarations without a result, a body or a name for a
    parameter, look like a call.
 5. A single arm with nothing but names, or one variant, in parentheses, `(a, b) -> a + b` or
-   `(Some(a)) -> a`, looks like a lambda, so its names are parameters.
+   `(Some(a)) -> a`, looks like a lambda, so its names are parameters. The type `(k, v)`
+   alone looks like two values.
+
+A piece on a page or in an answer stands among others, and those tell what it cannot: where
+one block declares `effect Orders`, a plain `Orders` or `Orders.find` in the text is that
+effect. So a page's blocks are read first, and its other pieces with the names that they
+declare, import and use (`namesOf`). What a piece says itself comes first.
+
+A name alone in the text, with or without arguments, is what it would be in a signature's
+brackets if the libraries or the page know it: `Fail<String>` is an effect, `Show` a class and
+`None` a variant. Any other is a type.
 
 After a change to a Kelp file or to the reference, `go test ./internal/highlight -update`
 writes both files again, and `npm test` in `website/` reads them. With `-cuts <file>` the

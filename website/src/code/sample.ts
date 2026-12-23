@@ -1,6 +1,6 @@
-import source from "../../samples/Reading.kelp?raw";
+import shop from "../../samples/Reading.kelp?raw";
 
-const declarations = source.split(/\n\n(?=\S)/u).map((part) => part.trimEnd());
+const declarations = shop.split(/\n\n(?=\S)/u).map((part) => part.trimEnd());
 
 const names = (declaration: string, name: string): boolean =>
   new RegExp(String.raw`^[^\n]*\b${name}\b`, "u").test(declaration);

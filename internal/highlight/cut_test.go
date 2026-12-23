@@ -33,6 +33,12 @@ func (c *cutter) node(what string, n syntax.Node) {
 	c.add(what, s.Start.Offset, s.End.Offset)
 }
 
+func (c *cutter) word(what string, t syntax.Type) {
+	if _, ok := t.(*syntax.TypeVar); !ok && t != nil {
+		c.node(what, t)
+	}
+}
+
 func (c *cutter) decl(d syntax.Decl) {
 	c.node("declaration", d)
 	switch d := d.(type) {
@@ -57,6 +63,16 @@ func (c *cutter) decl(d syntax.Decl) {
 }
 
 func (c *cutter) function(d *syntax.FuncDecl, what string) {
+	// The names that a text about a function puts between its words.
+	if d.Reqs != nil {
+		for _, r := range d.Reqs.Items {
+			c.word("requirement", r)
+		}
+	}
+	c.word("type", d.Result)
+	for _, p := range d.Params {
+		c.word("type", p.Type)
+	}
 	from, to := d.Range.Start.Offset, d.Range.End.Offset
 	if d.Body == nil {
 		c.add(what, from, to)
