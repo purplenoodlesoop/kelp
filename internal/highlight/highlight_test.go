@@ -133,7 +133,7 @@ func TestPiecesCoverTheFile(t *testing.T) {
 
 // The names known without their module are those the libraries declare.
 func TestKnownNames(t *testing.T) {
-	effects, classes := map[string]string{}, map[string]string{}
+	effects, classes := map[string]string{}, map[string][]string{}
 	own := map[string][]string{}
 	modules := map[string]bool{}
 	var functions []string
@@ -159,7 +159,7 @@ func TestKnownNames(t *testing.T) {
 			case *syntax.ClassDecl:
 				n, ops = d.Name.Text, d.Methods
 				if !syntax.IsPrivateName(n) {
-					classes[n] = module
+					classes[n] = append(classes[n], module)
 				}
 			case *syntax.FuncDecl:
 				if module == "Std.Prelude" && !syntax.IsPrivateName(d.Name.Text) {
@@ -175,7 +175,10 @@ func TestKnownNames(t *testing.T) {
 	if !maps.Equal(effects, effectHome) {
 		t.Errorf("effects: the libraries have %v", effects)
 	}
-	if !maps.Equal(classes, classHome) {
+	for _, homes := range classes {
+		slices.Sort(homes)
+	}
+	if !maps.EqualFunc(classes, classHome, slices.Equal) {
 		t.Errorf("classes: the libraries have %v", classes)
 	}
 	slices.Sort(functions)
@@ -184,7 +187,7 @@ func TestKnownNames(t *testing.T) {
 	}
 	both := map[string][]string{}
 	for n := range modules {
-		if effects[n] != "" || classes[n] != "" {
+		if effects[n] != "" || classes[n] != nil {
 			both[n] = own[n]
 		}
 	}

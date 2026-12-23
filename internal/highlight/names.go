@@ -14,15 +14,23 @@ var effectHome = map[string]string{
 	"HttpStreams": "Lib.Http", "Network": "Lib.Network", "Sqlite": "Lib.Sqlite", "WireGuard": "Lib.WireGuard",
 }
 
-var classHome = map[string]string{
-	"Eq": "Std.Prelude", "Ord": "Std.Prelude", "Show": "Std.Prelude", "Textual": "Std.Prelude", "Hash": "Std.Prelude",
-	"Num": "Std.Prelude", "Integral": "Std.Prelude", "Fractional": "Std.Prelude", "Bounded": "Std.Prelude",
-	"Append": "Std.Prelude", "Empty": "Std.Prelude", "Functor": "Std.Prelude", "Applicative": "Std.Prelude",
-	"Monad": "Std.Prelude", "Foldable": "Std.Prelude", "Traversable": "Std.Prelude", "Known": "Std.Prelude",
-	"Arbitrary": "Std.Test", "Binary": "Std.Bytes", "Bits": "Std.Bits", "FromJson": "Std.Json", "Sink": "Std.Chan",
-	"Source": "Std.Chan", "ToJson": "Std.Json",
-	"Column": "Lib.Sqlite", "Described": "Lib.Protobuf", "FromFlag": "Lib.Flags", "FromRow": "Lib.Sqlite",
-	"Message": "Lib.Protobuf", "Options": "Lib.Flags", "ToRow": "Lib.Sqlite", "Value": "Lib.Protobuf",
+var classHome = map[string][]string{
+	"Eq": {"Std.Prelude"}, "Ord": {"Std.Prelude"}, "Show": {"Std.Prelude"}, "Textual": {"Std.Prelude"}, "Hash": {"Std.Prelude"},
+	"Num": {"Std.Prelude"}, "Integral": {"Std.Prelude"}, "Fractional": {"Std.Prelude"}, "Bounded": {"Std.Prelude"},
+	"Append": {"Std.Prelude"}, "Empty": {"Std.Prelude"}, "Functor": {"Std.Prelude"}, "Applicative": {"Std.Prelude"},
+	"Monad": {"Std.Prelude"}, "Foldable": {"Std.Prelude"}, "Traversable": {"Std.Prelude"}, "Known": {"Std.Prelude"},
+	"Arbitrary": {"Std.Test"}, "Binary": {"Std.Bytes"}, "Bits": {"Std.Bits"}, "FromJson": {"Std.Json"}, "Sink": {"Std.Chan"},
+	"Source": {"Std.Chan"}, "ToJson": {"Std.Json"},
+	"Columns": {"Lib.Sqlite"}, "Described": {"Lib.Flags", "Lib.Protobuf"}, "Details": {"Lib.Flags"},
+	"FromFlag": {"Lib.Flags"}, "Insertable": {"Lib.Sqlite"}, "Interface": {"Lib.DBus"},
+	"IsColumn": {"Lib.Sqlite"}, "KeyOnBus": {"Lib.DBus"}, "Keyed": {"Lib.Sqlite"}, "LikeItsText": {"Lib.Sqlite"},
+	"Message": {"Lib.Http", "Lib.Protobuf"}, "MethodOrSignal": {"Lib.DBus"}, "NamesOnly": {"Lib.Sqlite"},
+	"Number": {"Lib.Sqlite"}, "OnBus": {"Lib.DBus"}, "OneField": {"Lib.Sqlite"}, "OneRowEach": {"Lib.Sqlite"},
+	"OneTable": {"Lib.Sqlite"}, "Ordered": {"Lib.Sqlite"}, "OwnHeader": {"Lib.Http"}, "OwnHeaders": {"Lib.Http"},
+	"Queried": {"Lib.Query"}, "QueryValue": {"Lib.Query"}, "Row": {"Lib.Sqlite"}, "Storable": {"Lib.Sqlite"},
+	"Tables": {"Lib.Sqlite"}, "Uploaded": {"Lib.Http"}, "UploadedValue": {"Lib.Http"},
+	"UsualValue": {"Lib.Flags"}, "Value": {"Lib.Protobuf"}, "Values": {"Lib.DBus"}, "Whole": {"Lib.Sqlite"},
+	"WithoutFields": {"Lib.Sqlite"}, "Worded": {"Lib.Sqlite"},
 }
 
 // members lists the operations and methods of the effects and classes named
@@ -30,7 +38,7 @@ var classHome = map[string]string{
 // the effect's and Random.shuffle the module's.
 var members = map[string][]string{
 	"Bits":      {"and", "or", "xor", "not", "shiftLeft", "shiftRight", "countOnes"},
-	"DBus":      {"call"},
+	"DBus":      {"ask"},
 	"Firewall":  {"replace", "remove"},
 	"Go":        {},
 	"Hash":      {"hash"},
@@ -38,7 +46,7 @@ var members = map[string][]string{
 	"Log":       {"write"},
 	"Network":   {"interfaces", "addWireGuard", "remove", "bringUp", "setAddresses", "setRoutes", "addRoute", "resolve"},
 	"Random":    {"between", "fraction"},
-	"Sqlite":    {"ask"},
+	"Sqlite":    {"read", "write", "begin", "commit", "rollback"},
 	"Test":      {"assert", "assertEqual", "assertNotEqual"},
 	"WireGuard": {"read", "change"},
 }
@@ -87,7 +95,7 @@ func (n *names) of(name string) Kind {
 	if home, ok := effectHome[name]; ok && (!imported || module == home) {
 		return Effect
 	}
-	if home, ok := classHome[name]; ok && (!imported || module == home) {
+	if homes, ok := classHome[name]; ok && (!imported || slices.Contains(homes, module)) {
 		return Class
 	}
 	return n.seen[name].kind
