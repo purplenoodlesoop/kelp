@@ -11,9 +11,20 @@ import (
 
 type liveness struct {
 	u     *uniquer
+	none  places
 	after map[core.Expr]places // of calls and updates
 	exits map[int]places       // what is used after each catch
-	cells []place              // the contents of all cells of the function
+	cells []int                // the contents of all cells of the function
+	whole map[*core.Var][]int  // the places that a use of a variable is
+}
+
+// newLiveness analyzes a function.
+func (u *uniquer) newLiveness(d *core.Def) *liveness {
+	l := &liveness{u: u, none: noPlaces(), after: map[core.Expr]places{}, exits: map[int]places{}, whole: map[*core.Var][]int{}}
+	l.findCells(d)
+	// The caller reads its cells again.
+	l.back(d.Body, l.none.with(l.cells))
+	return l
 }
 
 // content is the place that stands for what a cell holds, and with the name of a
@@ -24,17 +35,28 @@ const content = "@"
 const anyField = "*"
 
 func (l *liveness) use(out places, v *core.Var, fields ...string) places {
+	if len(fields) == 0 {
+		return out.with(l.uses(v))
+	}
 	if !l.u.arrays(v.Type) {
 		return out
 	}
-	if len(fields) == 0 {
-		if inCell(v.Type) != nil {
-			out = out.with(place{v, content}, place{v, content + anyField})
-		}
-		return out.with(place{v, ""}, place{v, anyField})
-	}
 	for _, f := range fields {
-		out = out.with(place{v, f}, place{v, anyField})
+		out = out.with(l.none.in.numbers(place{v, f}, place{v, anyField}))
+	}
+	return out
+}
+
+func (l *liveness) uses(v *core.Var) []int {
+	out, known := l.whole[v]
+	if !known {
+		if l.u.arrays(v.Type) {
+			out = l.none.in.numbers(place{v, ""}, place{v, anyField})
+			if inCell(v.Type) != nil {
+				out = append(out, l.none.in.numbers(place{v, content}, place{v, content + anyField})...)
+			}
+		}
+		l.whole[v] = out
 	}
 	return out
 }
@@ -62,7 +84,7 @@ func (l *liveness) back(x core.Expr, out places) places {
 	case nil, *core.Lit:
 		return out
 	case *core.Checkpoint:
-		return out.with(l.cells...)
+		return out.with(l.cells)
 	case *core.Local:
 		return l.use(out, x.Var)
 	case *core.Global:
@@ -71,13 +93,13 @@ func (l *liveness) back(x core.Expr, out places) places {
 		if cellNative(x) == "_cellSet" {
 			if c, ok := x.Args[0].(*core.Local); ok && l.u.arrays(c.Var.Type) {
 				// What the cell held is gone, whatever is read from it later.
-				out = out.withoutContent(c.Var).with(place{c.Var, ""}, place{c.Var, anyField})
+				out = out.withoutContent(c.Var).with(l.none.in.numbers(place{c.Var, ""}, place{c.Var, anyField}))
 				l.after[x] = out
 				return l.args(x.Args[1:], out)
 			}
 		}
 		if len(labelsOf(core.TypeOf(x.Fn))) > 0 {
-			out = out.with(l.cells...) // see leaves
+			out = out.with(l.cells) // see leaves
 		}
 		l.after[x] = out
 		if body := rememberBody(x); body != nil {
@@ -155,13 +177,13 @@ func (l *liveness) back(x core.Expr, out places) places {
 	case *core.Exit:
 		return l.back(x.Value, l.exits[x.ID])
 	case *core.Lambda:
-		l.back(x.Body, places{})
+		l.back(x.Body, l.none)
 		return out.and(l.free(x))
 	case *core.Handle:
 		in := out
 		for _, h := range x.Effects {
 			for _, c := range h.Clauses {
-				l.back(c.Body, places{})
+				l.back(c.Body, l.none)
 				in = in.and(l.free(c.Body))
 			}
 		}
@@ -173,7 +195,7 @@ func (l *liveness) back(x core.Expr, out places) places {
 	}
 	switch x.(type) {
 	case *core.Perform, *core.GoCall, *core.GoBuild, *core.Abort:
-		out = out.with(l.cells...)
+		out = out.with(l.cells)
 	}
 	var xs []core.Expr
 	core.Children(x, func(x core.Expr) { xs = append(xs, x) })
@@ -182,21 +204,21 @@ func (l *liveness) back(x core.Expr, out places) places {
 
 // read handles "s = _cellGet(cell)", which uses only those fields of what the
 // cell holds that are used of s.
-func (l *liveness) read(s *core.Let, out places) (places, bool) {
+func (l *liveness) read(s *core.Let, out places) (in places, ok bool) {
 	p, isVar := s.Pat.(*core.PVar)
-	if !isVar || cellNative(s.Value) != "_cellGet" || out[place{p.Var, ""}] || !l.u.arrays(p.Var.Type) {
-		return nil, false
+	if !isVar || cellNative(s.Value) != "_cellGet" || out.has(place{p.Var, ""}) || !l.u.arrays(p.Var.Type) {
+		return in, false
 	}
 	x := s.Value.(*core.Call)
 	c, ok := x.Args[0].(*core.Local)
 	if !ok {
-		return nil, false
+		return in, false
 	}
 	l.after[x] = out
-	in := out.with(place{c.Var, ""}, place{c.Var, anyField})
-	for q := range out {
-		if q.v == p.Var && q.field != anyField {
-			in = in.with(place{c.Var, content + q.field}, place{c.Var, content + anyField})
+	in = out.with(l.none.in.numbers(place{c.Var, ""}, place{c.Var, anyField}))
+	for _, q := range out.of(p.Var) {
+		if q.field != anyField {
+			in = in.with(l.none.in.numbers(place{c.Var, content + q.field}, place{c.Var, content + anyField}))
 		}
 	}
 	return in, true
@@ -210,7 +232,7 @@ func (l *liveness) read(s *core.Let, out places) (places, bool) {
 func (l *liveness) findCells(d *core.Def) {
 	add := func(v *core.Var) {
 		if inCell(v.Type) != nil && l.u.arrays(v.Type) {
-			l.cells = append(l.cells, place{v, content}, place{v, content + anyField})
+			l.cells = append(l.cells, l.none.in.numbers(place{v, content}, place{v, content + anyField})...)
 		}
 	}
 	for _, p := range d.Params {
@@ -222,13 +244,13 @@ func (l *liveness) findCells(d *core.Def) {
 // free lists the variables that x uses, those bound in it included, which does
 // no harm: they are not used outside.
 func (l *liveness) free(x core.Expr) places {
-	out := places{}
+	var all []int
 	core.Walk(x, func(x core.Expr) {
 		if v, ok := x.(*core.Local); ok {
-			out = l.use(out, v.Var)
+			all = append(all, l.uses(v.Var)...)
 		}
 	})
-	return out
+	return l.none.with(all)
 }
 
 var rememberName = types.QName{Module: types.MapModule, Name: "_remember"}

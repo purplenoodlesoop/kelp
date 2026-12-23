@@ -37,6 +37,7 @@ package opt
 
 import (
 	"maps"
+	mathbits "math/bits"
 	"slices"
 	"strings"
 
@@ -122,44 +123,121 @@ type place struct {
 	field string
 }
 
-// places is a set that is never changed; with makes a new one.
-type places map[place]bool
+// places is a set of places of one function, which is never changed; with makes
+// a new one. There is one for every step of a function, and each may name most of
+// its variables, so a set is a row of bits and not a map.
+type places struct {
+	in  *numbered
+	set bits
+}
 
-func (p places) with(add ...place) places {
-	n := 0
-	for _, a := range add {
-		if p[a] || !strings.HasPrefix(a.field, content) && p[place{a.v, ""}] {
-			n++
+// numbered gives the places of a function numbers.
+type numbered struct {
+	at  map[place]int
+	all []place
+	of  map[*core.Var][]int
+}
+
+func noPlaces() places {
+	return places{in: &numbered{at: map[place]int{}, of: map[*core.Var][]int{}}}
+}
+
+func (n *numbered) number(a place) int {
+	i, ok := n.at[a]
+	if !ok {
+		i = len(n.all)
+		n.at[a], n.all, n.of[a.v] = i, append(n.all, a), append(n.of[a.v], i)
+	}
+	return i
+}
+
+func (n *numbered) numbers(as ...place) []int {
+	out := make([]int, len(as))
+	for i, a := range as {
+		out[i] = n.number(a)
+	}
+	return out
+}
+
+// has holds for no place when p is the zero value.
+func (p places) has(a place) bool {
+	if len(p.set) == 0 {
+		return false
+	}
+	i, ok := p.in.at[a]
+	return ok && p.set.has(i)
+}
+
+// of lists the places of a variable in the set.
+func (p places) of(v *core.Var) []place {
+	var out []place
+	for _, i := range p.in.of[v] {
+		if p.set.has(i) {
+			out = append(out, p.in.all[i])
 		}
 	}
-	if n == len(add) {
-		return p
-	}
-	out := make(places, len(p)+len(add))
-	for k := range p {
-		out[k] = true
-	}
-	for _, a := range add {
-		out[a] = true
-	}
 	return out
 }
+
+func (p places) with(add []int) places { return places{p.in, p.set.with(add...)} }
+
+func (p places) and(q places) places { return places{p.in, p.set.or(q.set)} }
 
 func (p places) withoutContent(v *core.Var) places {
-	out := maps.Clone(p)
-	maps.DeleteFunc(out, func(a place, _ bool) bool { return a.v == v && strings.HasPrefix(a.field, content) })
+	set := slices.Clone(p.set)
+	for _, i := range p.in.of[v] {
+		if set.has(i) && strings.HasPrefix(p.in.all[i].field, content) {
+			set[i>>6] &^= 1 << (i & 63)
+		}
+	}
+	return places{p.in, set}
+}
+
+// bits is a set of small numbers, places or regions. Like places it is never
+// changed once it is made.
+type bits []uint64
+
+func (s bits) has(i int) bool { return i>>6 < len(s) && s[i>>6]&(1<<(i&63)) != 0 }
+
+func (s bits) with(add ...int) bits {
+	n, more := len(s), false
+	for _, i := range add {
+		n, more = max(n, i>>6+1), more || !s.has(i)
+	}
+	if !more {
+		return s
+	}
+	out := make(bits, n)
+	copy(out, s)
+	for _, i := range add {
+		out[i>>6] |= 1 << (i & 63)
+	}
 	return out
 }
 
-func (p places) and(q places) places {
-	if len(p) < len(q) {
-		p, q = q, p
+// or is the union. It is s or t itself when that holds the other.
+func (s bits) or(t bits) bits {
+	if len(s) < len(t) {
+		s, t = t, s
 	}
-	var add []place
-	for k := range q {
-		add = append(add, k)
+	for i, w := range t {
+		if w&^s[i] != 0 {
+			out := slices.Clone(s)
+			for i, w := range t {
+				out[i] |= w
+			}
+			return out
+		}
 	}
-	return p.with(add...)
+	return s
+}
+
+func (s bits) each(fn func(int)) {
+	for i, w := range s {
+		for ; w != 0; w &= w - 1 {
+			fn(i<<6 + mathbits.TrailingZeros64(w))
+		}
+	}
 }
 
 // version is a function for arguments some of whose arrays it may change.
@@ -171,6 +249,8 @@ type version struct {
 	worth  bool      // it does, or a function that it calls
 	calls  []*version
 	round  int
+	// live is the same in every round: only the last one changes the code.
+	live *liveness
 }
 
 // summary is what a caller needs to know. Arrays of parameters are named by the
@@ -187,14 +267,17 @@ func (s *summary) equal(o *summary) bool {
 }
 
 type uniquer struct {
-	m        *core.Module
-	ids      *supply
-	defs     map[types.QName]*core.Def
-	data     map[types.QName]*types.DataInfo
-	large    map[types.QName]bool // see isRecord
-	records  map[types.QName]bool
-	holds    map[string]bool // types that hold arrays, by key
-	parts    map[string][]partInfo
+	m       *core.Module
+	ids     *supply
+	defs    map[types.QName]*core.Def
+	data    map[types.QName]*types.DataInfo
+	large   map[types.QName]bool // see isRecord
+	records map[types.QName]bool
+	holds   map[string]bool // types that hold arrays, by key
+	parts   map[string][]partInfo
+	// The same by the type itself, whose key is long.
+	holdsAt  map[types.Type]bool
+	partsAt  map[types.Type][]partInfo
 	versions map[string]*version
 	count    map[types.QName]int
 	out      []*core.Def
@@ -215,7 +298,7 @@ func updateInPlace(m *core.Module, ids *supply, large map[types.QName]bool) {
 	u := &uniquer{
 		large: large,
 		m:     m, ids: ids, defs: map[types.QName]*core.Def{}, data: map[types.QName]*types.DataInfo{}, holds: map[string]bool{}, records: map[types.QName]bool{},
-		parts: map[string][]partInfo{}, versions: map[string]*version{}, count: map[types.QName]int{}, loops: map[*core.Def][2]int{}, own: map[*core.Def]*core.Def{},
+		parts: map[string][]partInfo{}, holdsAt: map[types.Type]bool{}, partsAt: map[types.Type][]partInfo{}, versions: map[string]*version{}, count: map[types.QName]int{}, loops: map[*core.Def][2]int{}, own: map[*core.Def]*core.Def{},
 	}
 	for _, d := range m.Defs {
 		u.defs[d.Name] = d
@@ -357,6 +440,15 @@ func dataOf(t types.Type) (types.QName, []types.Type) {
 // arrays reports whether a value of type t may hold arrays that can be
 // taken out of it other than by calling a function or going through an array.
 func (u *uniquer) arrays(t types.Type) bool {
+	ok, known := u.holdsAt[t]
+	if !known {
+		ok = u.arraysIn(t)
+		u.holdsAt[t] = ok
+	}
+	return ok
+}
+
+func (u *uniquer) arraysIn(t types.Type) bool {
 	key := typeKey(t)
 	ok, known := u.holds[key]
 	if !known {
@@ -440,6 +532,15 @@ func (u *uniquer) anyInside(t types.Type, is func(types.Type) bool) bool {
 
 // partsOf lists the parts of a type that has a shape by parts; nil for others.
 func (u *uniquer) partsOf(t types.Type) []partInfo {
+	ps, known := u.partsAt[t]
+	if !known {
+		ps = u.partsIn(t)
+		u.partsAt[t] = ps
+	}
+	return ps
+}
+
+func (u *uniquer) partsIn(t types.Type) []partInfo {
 	key := typeKey(t)
 	if ps, known := u.parts[key]; known {
 		return ps
