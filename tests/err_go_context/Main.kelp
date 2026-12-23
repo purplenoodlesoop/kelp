@@ -11,7 +11,6 @@ effect Users {
 
 command[Go]() {
   _ = Exec.CommandContext("sleep", "1")
-  ()
 }
 
 serve[Go]() {
@@ -23,5 +22,4 @@ serve[Go]() {
 
 main[Go, Async]() {
   _ = Exec.CommandContext("sleep", "1")
-  ()
 }

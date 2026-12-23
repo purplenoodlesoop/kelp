@@ -402,7 +402,7 @@ instance ToJson<Twice> {
   toJson(value, options) { JsonNull },
   write(value, to, options) {
     Twice(number) = value
-    _ = ToJson.write([number, number], to, options)
+    thrownAway = ToJson.write([number, number], to, options)
     ToJson.write(number, to, options)
   }
 }

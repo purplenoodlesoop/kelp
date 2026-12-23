@@ -47,7 +47,7 @@ rewritten part a library that Go calls (`references/go.md` of the `kelp` skill).
 | `x.field = v` | `User(...x, field = v)`, a new value |
 | a variable changed in a loop | the accumulator of `fold` |
 | a mutex and a shared struct | `State<s>` |
-| `go f()`, `sync.WaitGroup` | `Task.scope`, `Task.spawn`, `Task.all` |
+| `go f()`, `sync.WaitGroup` | `Task.scope`, `Task.start`, `Task.all` |
 | `map[K]V` | `Map<k, v>` (insertion order) or `SortedMap<k, v>` |
 | `[]T` | `Array<T>`, immutable |
 | `fmt.Sprintf("%d", n)` | `"${n}"` |

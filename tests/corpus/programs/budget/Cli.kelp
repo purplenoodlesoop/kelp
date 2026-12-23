@@ -45,7 +45,6 @@ Go.Ptr<Cobra.Command> _command[Go](Command command) {
   ))
   Foldable.forEach(command.flags, ((name, default)) -> {
     _ = made.Flags().String(name, default, "")
-    ()
   })
   made
 }

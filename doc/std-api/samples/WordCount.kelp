@@ -21,7 +21,7 @@ main[Go, Async]() {
 Map<String, Int> countInput[Go, Async]() {
   (_, counts) = runState(Empty.empty(), () -> Task.scope(() -> {
     lines = Chan.make(100)
-    _ = Task.spawn(() -> readInto(lines))
+    Task.start(() -> readInto(lines))
     Task.all(Array.range(0, 4), 4, (_) -> Chan.forEach(lines, countLine))
   }))
   counts
@@ -33,7 +33,7 @@ printCounts[Go](Map<String, Int> counts) {
 
 readInto[Go, Async](Chan<String> lines) {
   match Process.readLine() {
-    Some(line) -> if Chan.send(lines, line) { readInto(lines) },
+    Some(line) -> if Chan.offer(lines, line) { readInto(lines) },
     None -> Chan.close(lines)
   }
 }

@@ -165,13 +165,13 @@ func init() {
 		"otherwise":      "the last branch is else: if a { ... } else { ... }, or the arm else -> ...",
 		"not":            "\"not\" is written !",
 		"id identity":    "write the lambda (x) -> x",
-		"map_err mapErr": "mapError(() -> action(), (error) -> ...) turns one layer's errors into the next one's",
+		"map_err mapErr": "mapError((error) -> ..., () -> action()) turns one layer's errors into the next one's",
 		"unwrap unwrap_or getOrElse orElse fromMaybe withDefault expect": "getOr(option, default) replaces a missing value, orFail(option, error) fails without one, and a match handles both cases",
 		"isSome isNone is_some is_none isJust isNothing":                 "compare with None: option != None",
 		"isOk isErr is_ok is_err":                                        "a match tells them apart: match result { Ok(value) -> ..., Err(error) -> ... }",
 		"typeof instanceof type_of":                                      "a value's type is known when the program is built; what varies is a type with several variants, and match tells them apart",
 		"range":                                                          "Array.range(0, 10) has the numbers from 0 to 9",
-		"spawn go":                                                       "Task.scope(() -> { task = Task.spawn(() -> work()) ... Task.await(task) }), from Std.Task, runs tasks",
+		"spawn go":                                                       "Task.scope(() -> { Task.start(() -> work()) ... }), from Std.Task, runs tasks; Task.spawn and Task.await give a result back",
 		"sleep setTimeout":                                               "Task.sleep(Time.seconds(1)) waits, from Std.Task and Std.Time",
 	} {
 		for _, n := range strings.Fields(names) {
@@ -660,6 +660,16 @@ func (c *checker) foreignMismatch(d diag.Diagnostic, e syntax.Expr, expected, fo
 		return d
 	}
 	number := func(q types.QName) bool { return types.Numbers[q] != nil }
+	if call, ok := stripParens(e).(*syntax.Call); ok && en == types.Bool.Name && types.Equal(fnd, types.Unit) {
+		if text := c.mod.Text(call.Fn.Span()); text == "Chan.send" || text == "LocalSocket.send" {
+			offer := strings.TrimSuffix(text, "send") + "offer"
+			return d.WithNote("%s returns nothing; %s sends in the same way and tells whether it was sent", text, offer).
+				WithFix("write "+offer, c.replace(call.Fn.Span().Start, call.Fn.Span().End, offer))
+		}
+	}
+	if _, ok := stripParens(e).(*syntax.Call); ok && types.Equal(exp, types.Unit) {
+		return d.WithNote("nothing is expected here; a block may discard what a call returns: `{ _ = %s(...) }`", c.mod.Text(stripParens(e).(*syntax.Call).Fn.Span()))
+	}
 	switch {
 	case en == types.Array.Name && len(eargs) == 1 && fn.Name != "" && same(eargs[0], fnd):
 		d = d.WithNote("one element is an array, too: [x]")

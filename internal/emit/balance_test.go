@@ -89,7 +89,7 @@ Int _next(Int state) {
 
 randomOperations[Test]() {
   Foldable.forEach([50, 1000], (keys) -> {
-    _ = Foldable.fold(Array.range(0, 6000), (Empty.empty(), 1), (state, step) -> {
+    (last, _) = Foldable.fold(Array.range(0, 6000), (Empty.empty(), 1), (state, step) -> {
       (map, seed) = state
       n = seed / 65536
       key = n / 8 % keys
@@ -101,7 +101,7 @@ randomOperations[Test]() {
       _check(newer)
       (newer, _next(seed))
     })
-    ()
+    _check(last)
   })
 }
 
@@ -110,10 +110,11 @@ ascendingAndDescending[Test]() {
     _check(map)
     insert(map, n, n)
   })
-  _ = Foldable.fold(Array.range(0, 600), up, (map, n) -> {
+  none = Foldable.fold(Array.range(0, 600), up, (map, n) -> {
     _check(map)
     remove(map, n)
   })
+  _check(none)
   down = Foldable.fold(Array.range(0, 600), Empty.empty(), (map, n) -> {
     _check(map)
     insert(map, -n, n)

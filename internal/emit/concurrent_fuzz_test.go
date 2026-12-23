@@ -158,7 +158,7 @@ func (g *concGen) work(indent string) string {
 		case 2:
 			line("Task.scope(() -> {")
 			for range n {
-				line("  _ = Task.spawn(() -> Foldable.forEach(Array.range(0, 9), (x) -> {")
+				line("  Task.start(() -> Foldable.forEach(Array.range(0, 9), (x) -> {")
 				b.WriteString(g.steps("x", indent+"    "))
 				line("  }))")
 			}
@@ -173,15 +173,15 @@ func (g *concGen) work(indent string) string {
 			c := g.fresh("c")
 			line("%s = Chan.make(2)", c)
 			line("Task.scope(() -> {")
-			line("  _ = Task.spawn(() -> {")
+			line("  Task.start(() -> {")
 			line("    Foldable.forEach(Array.range(0, 12), (x) -> {")
-			line("      _ = Chan.send(%s, bump(%s, x))", c, pickOf(g.r, g.arrs))
+			line("      Chan.send(%s, bump(%s, x))", c, pickOf(g.r, g.arrs))
 			line("      ()")
 			line("    })")
 			line("    Chan.close(%s)", c)
 			line("  })")
 			line("  Foldable.forEach(Array.range(0, %d), (_) -> {", n)
-			line("    _ = Task.spawn(() -> {")
+			line("    Task.start(() -> {")
 			line("      drain = () -> match Chan.receive(%s) {", c)
 			line("        Some(xs) -> {")
 			line("          x = Foldable.sum(bump(xs, 4))")

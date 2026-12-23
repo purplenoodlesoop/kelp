@@ -125,18 +125,20 @@ A call in a call in a call is neither: name the inner one.
 `Task.forever()`.
 
 ```text
-using(() -> (), (_) -> Chan.close(parts), (_) -> upload((part) -> Chan.send(parts, part)))
+using(() -> (), (_) -> Chan.close(parts), (_) -> upload((part) -> Chan.offer(parts, part)))
 ```
 
 ```kelp from=lib/Lib/Http.kelp
-      finally(() -> Chan.close(parts), () -> upload((part) -> Chan.send(parts, part)))
+      finally(() -> Chan.close(parts), () -> upload((part) -> Chan.offer(parts, part)))
 ```
 
 ### `_ =` says that ignoring this is on purpose
 
 `_ = try(() -> stream.Close())` is news: the error does not matter here. It is for effects
 only: `Map.insert(ages, name, 41)` gives a new map and changes none, so dropping it does
-nothing. If nearly every caller of a function writes `_ =`, it should return nothing.
+nothing. If nearly every caller of a function writes `_ =`, it should return nothing, as
+`Chan.send` and `Task.start` do; `Chan.offer` and `Task.spawn` are for a caller that uses
+the answer.
 
 ### A change of state has one place
 

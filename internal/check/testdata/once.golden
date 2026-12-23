@@ -9,7 +9,7 @@
   (instance Main.Around@Std.Prelude.Int Int
     (context)
     (supers)
-    (method #0 around (value#35 action#36) (call (global Main.withLogging <r, b>) action#36)))
+    (method #0 around (value#36 action#37) (call (global Main.withLogging <r, b>) action#37)))
   (def Main.say : fn[Go](String) exported (line#1) (gocall fmt.Println line#1))
   (def Main.wait : fn[Async]() exported () (lit () ()))
   (def Main.withLogging : a fn[Go, r](a fn[r]()) exported
@@ -159,17 +159,17 @@
           (call
             (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int))
             (call quiet#13 (lit Int 1)))))
-      (let _ (call (global Main.pureOnly) quiet#13))
+      (let one#15 (call (global Main.pureOnly) quiet#13))
       (lit () ())))
-  (def Main.pureOnly : Int fn(Int fn(Int)) exported (f#15) (call f#15 (lit Int 1)))
+  (def Main.pureOnly : Int fn(Int fn(Int)) exported (f#16) (call f#16 (lit Int 1)))
   (def Main.viaMethod : fn[Go]() exported
     ()
     (block
-      (let one#16 (lit Int 1))
+      (let one#17 (lit Int 1))
       (do
         (call
           (method Main.Around around #0 <[Go], ()> (inst Main.Around@Std.Prelude.Int))
-          one#16
+          one#17
           (lambda () (call (global Main.say) (lit String "x")))))
       (let _
         (call
@@ -177,7 +177,7 @@
             (inst Std.Prelude.Functor@Std.Prelude.Array))
           (array (lit Int 1))
           (lambda
-            (n#17)
+            (n#18)
             (call
               (global Main.withLogging <[Go], ()>)
               (lambda
@@ -186,7 +186,7 @@
                   (global Main.say)
                   (call
                     (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Std.Prelude.Int))
-                    n#17)))))))
+                    n#18)))))))
       (lit () ())))
   (def Main.handler : Int fn[Go]() exported
     ()
@@ -201,9 +201,9 @@
             (lit Int 1))))
       (handler Main.Log
         (clause log #0
-          (line#20)
-          (call (global Main.withLogging <[Go], ()>) (lambda () (call (global Main.say) line#20)))))
-      (return result#18 (match result#18 (arm n#19 n#19)))))
+          (line#21)
+          (call (global Main.withLogging <[Go], ()>) (lambda () (call (global Main.say) line#21)))))
+      (return result#19 (match result#19 (arm n#20 n#20)))))
   (def Main.failing : Result<String, Int> fn[Go]() exported
     ()
     (call
@@ -218,71 +218,71 @@
               (do (call (global Main.say) (lit String "x")))
               (call (global Std.Prelude.fail <String, Int>) (lit String "y"))))))))
   (def Main.all : fn[Go, r](Array<fn[Go, r]()>, fn[r]()) exported
-    (actions#21 last#22)
+    (actions#22 last#23)
     (block
       (let _
         (call
           (method Std.Prelude.Functor map #0 <[Go, r], fn[Go, r](), ()>
             (inst Std.Prelude.Functor@Std.Prelude.Array))
-          actions#21
-          (lambda (action#23) (call action#23))))
-      (call last#22)))
+          actions#22
+          (lambda (action#24) (call action#24))))
+      (call last#23)))
   (def Main.runJob : fn[Go, r](Main.Job<r>, fn[r]()) exported
-    (job#24 last#25)
-    (block (do (call (select job#24 run Main.Job))) (call last#25)))
+    (job#25 last#26)
+    (block (do (call (select job#25 run Main.Job))) (call last#26)))
   (def Main.equalRows : fn[Go, Main.Log](Array<fn[Go]()>, Array<fn[Go, Main.Log]()>) exported
-    (plain#26 logging#27)
+    (plain#27 logging#28)
     (block
-      (do (call (global Main.all <[]>) plain#26 (lambda () (lit () ()))))
+      (do (call (global Main.all <[]>) plain#27 (lambda () (lit () ()))))
       (do
         (call
           (global Main.all <[Go]>)
-          plain#26
+          plain#27
           (lambda () (call (global Main.say) (lit String "x")))))
       (do
         (call
           (global Main.all <[Main.Log]>)
-          logging#27
+          logging#28
           (lambda () (perform Main.Log log #0 (lit String "x")))))
       (do
         (call
           (global Main.all <[Main.Log, Go]>)
-          logging#27
+          logging#28
           (lambda () (call (global Main.say) (lit String "x")))))
       (call
         (global Main.runJob <[Go]>)
         (con Main.Job Job #0 <[Go]> (lambda () (call (global Main.say) (lit String "x"))))
         (lambda () (call (global Main.say) (lit String "y"))))))
   (def Main.allLast : fn[Go, r](fn[r](), Array<fn[Go, r]()>) exported
-    (first#28 actions#29)
+    (first#29 actions#30)
     (block
-      (do (call first#28))
+      (do (call first#29))
       (let _
         (call
           (method Std.Prelude.Functor map #0 <[Go, r], fn[Go, r](), ()>
             (inst Std.Prelude.Functor@Std.Prelude.Array))
-          actions#29
-          (lambda (action#30) (call action#30))))
+          actions#30
+          (lambda (action#31) (call action#31))))
       (lit () ())))
   (def Main.equalRowsAfter : fn[Go, Main.Log](Array<fn[Go]()>, Array<fn[Go, Main.Log]()>) exported
-    (plain#31 logging#32)
+    (plain#32 logging#33)
     (block
       (do
         (call
           (global Main.allLast <[Go]>)
           (lambda () (call (global Main.say) (lit String "x")))
-          plain#31))
-      (do (call (global Main.allLast <[]>) (lambda () (lit () ())) plain#31))
+          plain#32))
+      (do (call (global Main.allLast <[]>) (lambda () (lit () ())) plain#32))
       (call
         (global Main.allLast <[Main.Log, Go]>)
         (lambda () (call (global Main.say) (lit String "x")))
-        logging#32)))
+        logging#33)))
   (def Main.serve : fn[Go]() exported
     ()
     (gocall net/http.HandleFunc
       (lit String "/")
       (lambda
-        (_w#33 _r#34)
+        (_w#34 _r#35)
         (call
           (global Main.withLogging <[Go], ()>)
           (lambda () (call (global Main.say) (lit String "request")))))))

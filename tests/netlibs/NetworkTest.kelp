@@ -176,10 +176,7 @@ theInterfacesAreWatched[Test, Go, Async]() {
   seen = try(() -> withInterface(() -> {
     versions = Chan.make(0)
     watching(
-      () -> Network.watch(Time.milliseconds(20), (interfaces) -> {
-        _ = Chan.send(versions, interfaces)
-        ()
-      }),
+      () -> Network.watch(Time.milliseconds(20), (interfaces) -> Chan.send(versions, interfaces)),
       () -> {
         // Waits for the version in which `net0` has these addresses, whatever comes before.
         await = (Array<String> wanted) -> {
@@ -206,10 +203,7 @@ theRoutesAreWatched[Test, Go, Async]() {
   seen = try(() -> withInterface(() -> {
     changes = Chan.make(0)
     watching(
-      () -> Network.watchRoutes(Time.milliseconds(20), () -> {
-        _ = Chan.send(changes, routes())
-        ()
-      }),
+      () -> Network.watchRoutes(Time.milliseconds(20), () -> Chan.send(changes, routes())),
       () -> {
         await = (Array<String> wanted) -> if Chan.receive(changes) != Some(wanted) { await(wanted) }
         await([])

@@ -1296,7 +1296,7 @@ Main.kelp:2:8: error[E0106]: a block needs at least one expression
 Main.kelp:2:3: error[E0107]: a block must end with an expression, its value
 2 |   y = x + 1
   |   ^~~~~~~~~
-    note: add the block's result on a new line after this binding
+    note: add the block's result on a new line after this binding, or write `_ = ...` to discard the value
 == chained comparison
 Main.kelp:2:9: error[E0108]: comparison operators cannot be chained; combine the comparisons with && or add parentheses
 2 |   0 < x < 10
@@ -1470,11 +1470,10 @@ Main.kelp:2:3: error[E0305]: ambiguous type: the constraint Show<?a> cannot be d
   |   ^~~~~~~~~
     note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
 == forgotten value
-Main.kelp:2:3: error[E0306]: result discarded: this step has type Int, not ()
+Main.kelp:2:3: error[E0306]: Num.abs only returns a value, which is dropped here: nothing happens
 2 |   Num.abs(x)
   |   ^~~~~~~~~~
-    note: only the last expression of a block is its value; bind it to _ to discard a value on purpose
-    fix: discard the value explicitly
+    note: it has no effects; give the result a name, `result = Num.abs(...)`, and use it, or remove the line
 == method left out
 Main.kelp:8:16: error[E0309]: the instance Shape<A> lacks the method name
 8 | instance Shape<A> {
@@ -1820,3 +1819,58 @@ Main.kelp:2:13: error[E0305]: ambiguous type: the constraint Eq<?a> cannot be de
 2 |   (None, 1) == (None, 1)
   |             ^~
     note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
+== ends by discarding a value
+Main.kelp:2:3: error[E0300]: type mismatch: expected Int, found ()
+2 |   _ = f(x)
+  |   ^~~~~~~~
+    note: a block that ends with `_ = ...` gives nothing: the value is discarded
+    fix: give the value
+== a result dropped by a call that does nothing else
+Main.kelp:4:3: error[E0306]: Map.insert changes nothing: it returns a new Map<String, Int>, which is dropped here
+4 |   Map.insert(ages, "Ann", 3)
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: give the result a name and go on with that: `ages2 = Map.insert(...)`
+== a length dropped
+Main.kelp:4:3: error[E0306]: Array.length only returns a value, which is dropped here: nothing happens
+4 |   Array.length(xs)
+  |   ^~~~~~~~~~~~~~~~
+    note: it has no effects; give the result a name, `result = Array.length(...)`, and use it, or remove the line
+== a sum dropped
+Main.kelp:2:3: error[E0306]: this value is dropped, and nothing else happens here
+2 |   x + 1
+  |   ^~~~~
+    note: give it a name and use it, or remove the line
+== what try returns dropped
+Main.kelp:2:3: error[E0306]: result discarded: this step has type Result<String, Int>, not ()
+2 |   try(action)
+  |   ^~~~~~~~~~~
+    note: a failure would go unnoticed here: match the result to handle it, or bind it to _ to ignore it on purpose
+    fix: discard the value explicitly
+== a task that nobody awaits
+Main.kelp:4:3: error[E0306]: Task.spawn is for a task whose result is awaited
+4 |   _ = Task.spawn(() -> work())
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: Task.start(() -> ...) starts one that only acts, and the scope waits for it in the same way
+    fix: start it
+== a task with a result that nobody awaits
+Main.kelp:4:3: error[E0306]: Task.spawn is for a task whose result is awaited
+4 |   _ = Task.spawn(() -> work())
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: Task.start(() -> ...) starts one that only acts, and the scope waits for it in the same way
+    note: its action returns nothing, so what this one returns is discarded inside: Task.start(() -> { _ = ... })
+== discarding nothing
+Main.kelp:4:3: error[E0306]: Chan.send returns nothing, so there is nothing to discard
+4 |   _ = Chan.send(numbers, 1)
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~
+    fix: remove `_ =`
+== whether a value was sent
+Main.kelp:4:6: error[E0300]: type mismatch: expected Bool, found ()
+4 |   if Chan.send(numbers, 1) { 1 } else { 0 }
+  |      ^~~~~~~~~~~~~~~~~~~~~
+    note: Chan.send returns nothing; Chan.offer sends in the same way and tells whether it was sent
+    fix: write Chan.offer
+== a value without effects discarded
+Main.kelp:4:3: error[E0306]: Array.length only returns a value, which is dropped here: nothing happens
+4 |   _ = Array.length(xs)
+  |   ^~~~~~~~~~~~~~~~~~~~
+    note: it has no effects; give the result a name, `result = Array.length(...)`, and use it, or remove the line

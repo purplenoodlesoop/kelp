@@ -365,10 +365,7 @@ receive[Calling, Message<q>, Message<a>, r](
       () -> _failing(() ->
         _client(connection, method.path, options).CallServerStream(_outgoing(request, options))
       ),
-      (stream) -> {
-        _ = try(() -> stream.Close())
-        ()
-      },
+      (stream) -> { _ = try(() -> stream.Close()) },
       (stream) -> _forEach(stream, listen, action)
     )
   }))
@@ -496,10 +493,7 @@ Bool _isAnswering[Go](String path) {
 _close[Go](Listen listen, Net.Listener listener) {
   _ = try(() -> listener.Close())
   match listen {
-    UnixSocket(path, ...) -> {
-      _ = try(() -> Os.Remove(path))
-      ()
-    },
+    UnixSocket(path, ...) -> { _ = try(() -> Os.Remove(path)) },
     Plain(_) | Tls(...) -> ()
   }
 }
@@ -715,7 +709,6 @@ a _reading[Calling, r](
 _endReading[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   if request.ProtoMajor == 1 { writer.Header().Set("Connection", "close") }
   _ = try(() -> Http.NewResponseController(writer).SetReadDeadline(GoTime.Unix(1, 0)))
-  ()
 }
 
 Option<Bytes> _nextOf[Async, Fail<RpcError>](Chan<Result<RpcError, Bytes>> messages) {
@@ -734,15 +727,12 @@ _read[Go, Async, r](
   buffer = _buffer(Empty.empty())
   match try(() -> stream.Receive(buffer)) {
     Ok(_) -> {
-      _ = Chan.send(messages, Ok(Go.toBytes(buffer.Bytes())))
+      Chan.send(messages, Ok(Go.toBytes(buffer.Bytes())))
       _read(stream, messages, ended)
     },
     Err(error) -> {
       ended()
-      if !Errors.Is(error, Io.EOF) {
-        _ = Chan.send(messages, Err(_callerErrorOf(error)))
-        ()
-      }
+      if !Errors.Is(error, Io.EOF) { Chan.send(messages, Err(_callerErrorOf(error))) }
       Chan.close(messages)
     }
   }
@@ -890,10 +880,7 @@ Connect.Codec _codec[Go](
       else -> unreachable("every message here is a buffer")
     },
     Unmarshal = (data, message) -> match message {
-      Go.Ptr<GoBytes.Buffer> buffer -> {
-        _ = buffer.Write(read(data))
-        ()
-      },
+      Go.Ptr<GoBytes.Buffer> buffer -> { _ = buffer.Write(read(data)) },
       else -> unreachable("every message here is a buffer")
     }
   )
@@ -960,14 +947,10 @@ _exchange[Calling, r](
     _setHeaders(stream.RequestHeader(), options)
     ended = Chan.make(0)
     // Go does not end a call whose request is still open when its context ends.
-    _ = Task.spawn(() -> finally(
-      () -> {
-        _ = try(() -> stream.CloseResponse())
-        ()
-      },
-      () -> _untilClosed(ended)
-    ))
-    _ = Task.spawn(() -> Task.race(
+    Task.start(() ->
+      finally(() -> { _ = try(() -> stream.CloseResponse()) }, () -> _untilClosed(ended))
+    )
+    Task.start(() -> Task.race(
       () -> {
         sending((bytes) -> _sendTo(stream, bytes))
         _failing(() -> stream.CloseRequest())
@@ -1067,11 +1050,8 @@ a _hearing[Async, Fail<RpcError>, r](
     None -> action((_) -> ()),
     Some(longest) -> Task.scope(() -> {
       signs = Chan.make(0)
-      _ = Task.spawn(() -> _keepTime(signs, longest, False))
-      result = action((isWaiting) -> {
-        _ = Chan.send(signs, isWaiting)
-        ()
-      })
+      Task.start(() -> _keepTime(signs, longest, False))
+      result = action((isWaiting) -> Chan.send(signs, isWaiting))
       Chan.close(signs)
       result
     })

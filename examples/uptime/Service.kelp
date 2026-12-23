@@ -35,14 +35,13 @@ a run[Async, SiteStore, Http, Clock, Log, r](
   // There is room for every check that may run, so the owner never waits for a worker.
   checks = Chan.make(settings.checks)
   (result, _) = runState(monitor, () -> Task.scope(() -> {
-    _ = Task.spawn(() -> Task.uncancelled(() -> own(monitor, events, checks)))
+    Task.start(() -> Task.uncancelled(() -> own(monitor, events, checks)))
     finally(
       () -> Chan.close(events),
       () -> Task.scope(() -> {
-        Foldable.forEach(Array.range(0, settings.checks), (_) -> {
-          _ = Task.spawn(() -> work(settings.timeout, checks, events))
-          ()
-        })
+        Foldable.forEach(Array.range(0, settings.checks), (_) ->
+          Task.start(() -> work(settings.timeout, checks, events))
+        )
         finally(
           () -> Chan.close(checks),
           () -> match action() {
@@ -88,14 +87,8 @@ Option<Event<Ticket>> next[Async, Clock](Chan<Event<Ticket>> events, Option<Inst
 perform[Async, SiteStore, Log](Chan<Site> checks, Action<Ticket> action) {
   match action {
     Monitor.Save(saved) -> SiteStore.save(saved),
-    Monitor.Reply(ticket, answer) -> {
-      _ = Chan.send(ticket, answer)
-      ()
-    },
-    Monitor.StartCheck(site) -> {
-      _ = Chan.send(checks, site)
-      ()
-    },
+    Monitor.Reply(ticket, answer) -> Chan.send(ticket, answer),
+    Monitor.StartCheck(site) -> Chan.send(checks, site),
     Monitor.Announce(Report(site, checks = found)) -> match Array.get(found, 0) {
       Some(Check(outcome = Site.Up(status), ...)) ->
         Log.info("up", [("url", site.url), ("status", "${status}")]),
@@ -108,15 +101,14 @@ perform[Async, SiteStore, Log](Chan<Site> checks, Action<Ticket> action) {
 
 Result<Refusal, Report> ask[Async](Chan<Event<Ticket>> events, Monitor.Request request) {
   ticket = Chan.make(1)
-  _ = Chan.send(events, Monitor.Asked(ticket, request))
+  Chan.send(events, Monitor.Asked(ticket, request))
   getOr(Chan.receive(ticket), Err(Site.Stopping))
 }
 
 work[Async, Http, Clock](Duration timeout, Chan<Site> checks, Chan<Event<Ticket>> events) {
-  Chan.forEach(checks, (site) -> {
-    _ = Chan.send(events, Monitor.Checked(id = site.id, check = check(timeout, site.url)))
-    ()
-  })
+  Chan.forEach(checks, (site) ->
+    Chan.send(events, Monitor.Checked(id = site.id, check = check(timeout, site.url)))
+  )
 }
 
 Check check[Async, Http, Clock](Duration timeout, String url) {

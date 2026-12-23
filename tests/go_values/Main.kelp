@@ -87,7 +87,6 @@ sorting[Test, Go]() {
       (a, b) = (at(i), at(j))
       _ = Go.sliceSet(cell.items, i, b)
       _ = Go.sliceSet(cell.items, j, a)
-      ()
     }
   ))
   Test.assertEqual([1, 2, 3], Functor.map(Go.sliceToArray(cell.items), Go.toInt))
