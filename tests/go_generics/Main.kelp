@@ -109,6 +109,13 @@ writtenTypeArguments[Test, Go]() {
   Test.assertEqual(True, stack.Push("a"))
 }
 
+// A literal takes its default before a field of the value it is in is chosen.
+ofLiterals[Test, Go]() {
+  pair = Side.MakePair("k", 5)
+  Test.assertEqual(("k", 5), (pair.First, pair.Second))
+  Test.assertEqual("k 1.5", Side.MakePair("k", 1.5).Text())
+}
+
 underlying[Test, Go]() {
   Test.assertEqual(1000000000, Go.underlying(Time.Second))
   Test.assertEqual("1000000000", Show.show(Go.underlying(Time.Second)))

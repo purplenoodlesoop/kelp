@@ -61,11 +61,13 @@ func (c *checker) force(b *body, noType bool) bool {
 		if d == nil || d.noType != noType {
 			continue
 		}
-		// A type known only as the type of literals takes their default, so the
-		// message can name it.
-		if m, ok := types.Resolve(d.t).(*types.Meta); ok && !noType {
-			if t := c.literalDefault(m); t != nil {
-				m.Ref = t
+		// A type known only as the type of literals takes their default, also
+		// inside another: the pair that a generic Go function makes of ("k", 5).
+		if !noType {
+			for _, m := range types.FreeMetas(d.t) {
+				if t := c.literalDefault(m); t != nil {
+					m.Ref = t
+				}
 			}
 		}
 		b.deferred[i] = nil
