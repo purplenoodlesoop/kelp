@@ -1,5 +1,5 @@
 /// TLS certificates that sign themselves, over Go's `crypto/x509`: for a server whose clients know
-/// the certificate itself, as `Pinned` of `Lib.Rpc` does, and not who signed it.
+/// the certificate itself, as `Pinned` of `Lib.Rpc.Client` does, and not who signed it.
 
 import Std.Bytes (Bytes)
 import Std.Go

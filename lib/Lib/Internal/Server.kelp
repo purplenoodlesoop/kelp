@@ -95,7 +95,12 @@ endReading[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
 
 /// Where a request comes from, `None` over a Unix socket.
 Option<Endpoint> caller[Go](Go.Ptr<Http.Request> request) {
-  match try(() -> Netip.ParseAddrPort(request.RemoteAddr)) {
+  endpointOf(request.RemoteAddr)
+}
+
+/// The endpoint that Go writes as a remote address.
+Option<Endpoint> endpointOf[Go](String address) {
+  match try(() -> Netip.ParseAddrPort(address)) {
     // Go adds the zone of a link-local address, and writes IPv4 as IPv6 when the server listens
     // on both.
     Ok(found) -> Ip.parseEndpoint(
