@@ -1,1 +1,0 @@
-- Release builds write a derived `==` out for every pair of variants: for a type of 29 variants that is 26,576 lines of Go, whose stack maps are 111 MB of a program of 207 MB. Comparing the tags first and fields only within one variant would make it linear.
