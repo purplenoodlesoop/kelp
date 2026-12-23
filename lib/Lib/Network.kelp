@@ -1,6 +1,7 @@
 /// The network interfaces, addresses and routes of a Linux machine, over
 /// `github.com/vishvananda/netlink`.
 
+import Lib.InterfaceName (InterfaceName)
 import Lib.Ip (Ip, Prefix)
 import Std.Array
 import Std.Bits (Bits)
@@ -19,30 +20,31 @@ effect Network {
   /// Every interface with its addresses.
   Result<NetworkError, Array<Interface>> interfaces(),
   /// Adds a WireGuard interface. It is an error when the name is taken.
-  Result<NetworkError, ()> addWireGuard(String name),
+  Result<NetworkError, ()> addWireGuard(InterfaceName name),
   /// Removes an interface. Nothing happens when it is not there.
-  Result<NetworkError, ()> remove(String name),
-  Result<NetworkError, ()> bringUp(String name),
+  Result<NetworkError, ()> remove(InterfaceName name),
+  Result<NetworkError, ()> bringUp(InterfaceName name),
   /// Gives the interface exactly these addresses, adding before removing. Link-local IPv6 addresses
   /// are only added, because the kernel gives an interface some of its own.
-  Result<NetworkError, ()> setAddresses(String name, Array<Prefix> addresses),
+  Result<NetworkError, ()> setAddresses(InterfaceName name, Array<Prefix> addresses),
   /// Makes these networks reachable through the interface, and removes the other routes of the main
   /// table through it that a program added. The kernel's own stay. The interface must be up.
-  Result<NetworkError, ()> setRoutes(String name, Array<Prefix> networks),
+  Result<NetworkError, ()> setRoutes(InterfaceName name, Array<Prefix> networks),
   /// Adds or replaces one route through the interface, which must be up, and leaves the others.
-  Result<NetworkError, ()> addRoute(String name, Prefix network),
+  Result<NetworkError, ()> addRoute(InterfaceName name, Prefix network),
   /// The addresses of a host name, or the address itself when the text is one.
   Result<NetworkError, Array<Ip>> resolve(String host)
 }
 
 type NetworkError =
-  | InterfaceMissing(String name)
+  | InterfaceMissing(InterfaceName name)
   /// The program may not: it needs `CAP_NET_ADMIN`.
   | NetworkDenied
   | NetworkFailed(String message)
 
 type Interface(
-  String name,
+  InterfaceName name,
+  InterfaceIndex index,
   /// Set up to be used.
   Bool isUp,
   /// With a link: the cable is in, the peer is there.
@@ -50,29 +52,38 @@ type Interface(
   Array<InterfaceAddress> addresses
 )
 
+/// The number by which the kernel knows an interface for as long as it is there.
+type InterfaceIndex(Int32)
+
 /// `isUsable` is false while the kernel still checks the address, or no longer prefers it.
 type InterfaceAddress(Prefix address, Bool isUsable)
 
 /// Handles `Network` in the kernel. It requires `Async` because resolving a name waits.
 a run[Go, Async, r](a fn[Network, r]() action) {
   match action() {
-    Network.interfaces() -> _asked("", _interfaces),
-    Network.addWireGuard(name) -> _asked(name, () -> {
-      attributes = Netlink.LinkAttrs(...Netlink.NewLinkAttrs(), Name = name)
+    Network.interfaces() -> _asked(None, _interfaces),
+    Network.addWireGuard(name) -> _asked(Some(name), () -> {
+      attributes = Netlink.LinkAttrs(...Netlink.NewLinkAttrs(), Name = InterfaceName.format(name))
       Netlink.LinkAdd(Go.ptr(Netlink.Wireguard(LinkAttrs = attributes)))
     }),
-    Network.remove(name) -> match _asked(name, () -> Netlink.LinkDel(Netlink.LinkByName(name))) {
+    Network.remove(name) -> match _asked(Some(name), () ->
+      Netlink.LinkDel(Netlink.LinkByName(InterfaceName.format(name)))
+    ) {
       Err(InterfaceMissing(...)) -> Ok(()),
       else removed -> removed
     },
-    Network.bringUp(name) -> _asked(name, () -> Netlink.LinkSetUp(Netlink.LinkByName(name))),
-    Network.setAddresses(name, addresses) ->
-      _asked(name, () -> _setAddresses(Netlink.LinkByName(name), addresses)),
-    Network.setRoutes(name, networks) ->
-      _asked(name, () -> _setRoutes(Netlink.LinkByName(name), networks)),
-    Network.addRoute(name, network) ->
-      _asked(name, () -> Netlink.RouteReplace(_route(Netlink.LinkByName(name), network))),
-    Network.resolve(host) -> _asked(host, () -> {
+    Network.bringUp(name) ->
+      _asked(Some(name), () -> Netlink.LinkSetUp(Netlink.LinkByName(InterfaceName.format(name)))),
+    Network.setAddresses(name, addresses) -> _asked(Some(name), () ->
+      _setAddresses(Netlink.LinkByName(InterfaceName.format(name)), addresses)
+    ),
+    Network.setRoutes(name, networks) -> _asked(Some(name), () ->
+      _setRoutes(Netlink.LinkByName(InterfaceName.format(name)), networks)
+    ),
+    Network.addRoute(name, network) -> _asked(Some(name), () ->
+      Netlink.RouteReplace(_route(Netlink.LinkByName(InterfaceName.format(name)), network))
+    ),
+    Network.resolve(host) -> _asked(None, () -> {
       found = Go.sliceToArray(Net.DefaultResolver.LookupNetIP("ip", host))
       Array.filterMap(found, (address) -> Ip.parse(address.Unmap().WithZone("").String()))
     })
@@ -81,7 +92,7 @@ a run[Go, Async, r](a fn[Network, r]() action) {
 
 String errorMessage(NetworkError error) {
   match error {
-    InterfaceMissing(name) -> "there is no interface ${Show.show(name)}",
+    InterfaceMissing(name) -> "there is no interface ${name}",
     NetworkDenied -> "not allowed to change the network: CAP_NET_ADMIN is missing",
     NetworkFailed(message) -> message
   }
@@ -91,7 +102,7 @@ String errorMessage(NetworkError error) {
 /// or changed, or an address did. What the kernel repeats without a difference is left out, and
 /// changes within `settle` of each other give one run. Never returns.
 watch[Go, Async, Fail<NetworkError>, r](Duration settle, fn[r](Array<Interface>) action) {
-  read = () -> orRaise(_asked("", _interfaces))
+  read = () -> orRaise(_asked(None, _interfaces))
   _onChange([_linkChanges, _addressChanges], (changed) -> {
     follow = (last) -> {
       _settled(changed, settle)
@@ -120,20 +131,25 @@ watchRoutes[Go, Async, Fail<NetworkError>, r](Duration settle, fn[r]() action) {
 
 // What the kernel says
 
-Result<NetworkError, a> _asked[Go, r](String name, a fn[Go, Fail<Go.Error>, r]() question) {
+Result<NetworkError, a> _asked[Go, r](
+  Option<InterfaceName> name,
+  a fn[Go, Fail<Go.Error>, r]() question
+) {
   match try(question) {
     Ok(answer) -> Ok(answer),
     Err(error) -> Err(_errorOf(name, error))
   }
 }
 
-NetworkError _errorOf[Go](String name, Go.Error error) {
-  match error {
-    Netlink.LinkNotFoundError _ -> InterfaceMissing(name),
+NetworkError _errorOf[Go](Option<InterfaceName> asked, Go.Error error) {
+  isMissing = match error {
+    Netlink.LinkNotFoundError _ -> True,
+    else -> Errors.Is(error, Unix.ENODEV)
+  }
+  match asked {
+    Some(name) if isMissing -> InterfaceMissing(name),
     else -> if Errors.Is(error, Fs.ErrPermission) {
       NetworkDenied
-    } else if Errors.Is(error, Unix.ENODEV) {
-      InterfaceMissing(name)
     } else {
       NetworkFailed(message = Go.errorMessage(error))
     }
@@ -143,15 +159,17 @@ NetworkError _errorOf[Go](String name, Go.Error error) {
 Array<Interface> _interfaces[Go, Fail<Go.Error>]() {
   addresses = _complete(() -> Go.sliceToArray(Netlink.AddrList(Go.nil, Netlink.FAMILY_ALL)))
   links = _complete(() -> Go.sliceToArray(Netlink.LinkList()))
-  Functor.map(links, (link) -> {
+  Array.filterMap(links, (link) -> {
     attributes = link.Attrs()
     own = Array.filter(addresses, (address) -> address.LinkIndex == attributes.Index)
-    Interface(
-      name = attributes.Name,
+    // The kernel gives none a name that is not one.
+    Functor.map(InterfaceName.parse(attributes.Name), (name) -> Interface(
+      name,
+      index = InterfaceIndex(Num.fromInt(attributes.Index)),
       isUp = _has(attributes.RawFlags, Unix.IFF_UP),
       hasLink = _has(attributes.RawFlags, Unix.IFF_LOWER_UP),
       addresses = Array.filterMap(own, _address)
-    )
+    ))
   })
 }
 
@@ -242,7 +260,7 @@ _onChange[Go, Async, Fail<NetworkError>, r](
   changed = Chan.make(1)
   Task.scope(() -> {
     Foldable.forEach(sources, (source) ->
-      Task.start(() -> orRaise(_asked("", () -> _again(source, changed))))
+      Task.start(() -> orRaise(_asked(None, () -> _again(source, changed))))
     )
     body(changed)
   })

@@ -1,95 +1,331 @@
 // `Lib.DBus` on the bus of a real system, with logind on it. It needs root.
 
-import Lib.DBus (BusError, DBus, Member, Type, Value)
+import Bus (IsOwned, Names)
+import Lib.DBus (AnyValues, BasicType, BusError, Content, DBus, Method, Object, ObjectPath, OnBus, Properties, Signal, Signature, Type, Values, Variant)
 import Std.Array
+import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
+import Std.Map (Map)
 import Std.String
 import Std.Task
 import Std.Time
+import go "fmt" as Fmt
 import go "github.com/godbus/dbus/v5" as Dbus
 
 aMethodAnswers[Test, Go, Async]() {
-  Test.assertEqual(Ok([OfBool(True)]), asked("NameHasOwner", [OfText("org.freedesktop.login1")]))
-}
-
-aServiceThatIsNotThereIsSaid[Test, Go, Async]() {
-  method =
-    Member(service = "org.example.Nobody", object = "/", interface = "org.example", name = "Do")
   Test.assertEqual(
-    Err(NoService(service = "org.example.Nobody")),
-    DBus.run(() -> DBus.call(method, []))
+    Ok(IsOwned(True)),
+    asked(Bus.itself.nameHasOwner, (service = "org.freedesktop.login1"))
   )
 }
 
+aServiceThatIsNotThereIsSaid[Test, Go, Async]() {
+  Test.assertEqual(Err(NoService(service = "org.example.Bell")), asked(bell.echo, everything))
+}
+
 aRefusalHasAName[Test, Go, Async]() {
-  Test.assert(match asked("NoSuchMethod", []) {
+  Test.assert(match asked(Bus.itself.noSuchMethod, ()) {
     Err(ServiceRefused(error, ...)) -> error == "org.freedesktop.DBus.Error.UnknownMethod",
     else -> False
   })
 }
 
 // polkit takes a struct, dictionaries and variants, and answers with a struct.
+type Authority(Method<Question, (Decision decision)> checkAuthorization)
+
+type Question(
+  Subject subject,
+  String action,
+  Map<String, String> details,
+  UInt32 flags,
+  String cancellation
+)
+
+type Subject(String kind, Properties<Process> process)
+
+type Process(UInt32 pid, UInt64 started as "start-time")
+
+type Decision(Bool isAuthorized, Bool isChallenge, Map<String, String> details)
+
 polkitDecides[Test, Go, Async]() {
-  polkit = "org.freedesktop.PolicyKit1"
-  method = Member(
-    service = polkit,
-    object = "/org/freedesktop/PolicyKit1/Authority",
-    interface = "${polkit}.Authority",
-    name = "CheckAuthorization"
+  Authority polkit =
+    DBus.interface(DBus.below(DBus.main("org.freedesktop.PolicyKit1"), "Authority"))
+  question = Question(
+    subject =
+      Subject(kind = "unix-process", process = DBus.Properties(Process(pid = 1, started = 0))),
+    action = "org.freedesktop.login1.reboot",
+    details = Empty.empty(),
+    flags = 0,
+    cancellation = ""
   )
-  subject = OfStruct([
-    OfText("unix-process"),
-    OfDictionary(
-      keys = Text,
-      values = Variant,
-      entries =
-        [(OfText("pid"), OfVariant(OfUInt32(1))), (OfText("start-time"), OfVariant(OfUInt64(0)))]
-    )
-  ])
-  noDetails = OfDictionary(keys = Text, values = Text, entries = [])
-  action = OfText("org.freedesktop.login1.reboot")
-  answer = DBus.run(() -> DBus.call(method, [subject, action, noDetails, OfUInt32(0), OfText("")]))
+  answer = Functor.map(asked(polkit.checkAuthorization, question), (given) -> given.decision)
   Test.assert(match answer {
-    Ok([OfStruct([OfBool(True), OfBool(False), OfDictionary(...)])]) -> True,
+    Ok(Decision(isAuthorized, isChallenge, ...)) -> isAuthorized && !isChallenge,
     else -> False
   })
 }
 
-// The service is a connection of the test, which has its name while the signals go out.
-aSignalArrivesFromItsServiceAlone[Test, Go, Async]() {
-  heard = Chan.make(8)
-  signal = Member(
-    service = "org.example.Bell",
-    object = "/bell",
-    interface = "org.example.Bell",
-    name = "Rang"
+String manager = "org.freedesktop.login1.Manager"
+
+type Known(Bool isDocked as "Docked", Array<String> spared as "KillExcludeUsers")
+
+valuesThatNobodyStatedAreTakenApart[Test, Go, Async]() {
+  all = match asked(Bus.ofLogind.getAll, (interface = manager)) {
+    Ok(AnyValues([all])) -> all,
+    else other -> unreachable("${other}")
+  }
+  Test.assertEqual(Dictionary(keys = Text, values = AnyType), DBus.typeOf(all))
+  spared = match DBus.contentOf(all) {
+    IsDictionary(entries) ->
+      Foldable.find(entries, ((key, _)) -> DBus.contentOf(key) == IsText("KillExcludeUsers")),
+    else -> None
+  }
+  Test.assertEqual(
+    Some(DBus.variant(DBus.variant(["root"]))),
+    Functor.map(spared, ((_, value)) -> value)
   )
-  first = Task.race(
+  Option<Properties<Known>> known = DBus.valueOf(all)
+  Test.assertEqual(Some(DBus.Properties(Known(isDocked = False, spared = ["root"]))), known)
+}
+
+aVariantIsReadWhenItHasTheType[Test, Go, Async]() {
+  spared = match asked(Bus.ofLogind.get, (interface = manager, name = "KillExcludeUsers")) {
+    Ok(answer) -> answer.value,
+    Err(error) -> unreachable(DBus.errorMessage(error))
+  }
+  Option<Array<String>> read = DBus.valueOf(spared)
+  Option<Array<UInt32>> other = DBus.valueOf(spared)
+  Test.assertEqual((Some(["root"]), None), (read, other))
+}
+
+otherTypesThanStatedAreSaid[Test, Go, Async]() {
+  Test.assertEqual(
+    Err(UnexpectedTypes(
+      member = "org.freedesktop.DBus.ListActivatableNames",
+      found = Signature([ArrayOf(Basic(Text))])
+    )),
+    asked(Bus.itself.listActivatableNames, ())
+  )
+}
+
+// ---------------------------------------------------------------------------
+// A service that is a connection of the test
+
+type Bell(
+  Signal<Sound> rang,
+  Signal<Numbers> counted,
+  /// Answers with the types that came and with how Go writes the values.
+  Method<Everything, Seen> echo
+)
+
+type Sound(String)
+
+type Seen(String signature, String values)
+
+type Numbers(
+  Bool flag,
+  Byte byte,
+  Int16 short,
+  UInt16 port,
+  Int32 int,
+  UInt32 natural,
+  Int long,
+  UInt64 large,
+  Float real
+)
+
+type Everything(
+  Numbers numbers,
+  String text,
+  Bytes bytes,
+  ObjectPath path,
+  Signature signature,
+  Array<Array<Int32>> table,
+  Array<Sound> none,
+  Map<UInt16, Sound> sounds,
+  Properties<(Bool isLoud, Array<Variant> parts)> more,
+  Variant any,
+  Family family
+)
+
+// By their numbers in Linux.
+type Family = V4 | V6
+
+instance OnBus<Family> {
+  form() {
+    DBus.through(
+      (family) -> if family == V4 { 2 } else { 10 },
+      (Int32 number) -> match number {
+        2 -> Some(V4),
+        10 -> Some(V6),
+        else -> None
+      }
+    )
+  }
+}
+
+Object belfry = DBus.main("org.example.Bell")
+
+Bell bell = DBus.interface(belfry)
+
+Numbers numbers = Numbers(
+  flag = True,
+  byte = 200,
+  short = -300,
+  port = 60_000,
+  int = -70_000,
+  natural = 4_000_000_000,
+  long = -5_000_000_000,
+  large = 18_000_000_000_000_000_000,
+  real = 0.5
+)
+
+Everything everything = Everything(
+  numbers,
+  text = "a",
+  bytes = Bytes.fromArray([1, 255]),
+  path = belfry.path,
+  signature = Signature([ArrayOf(Struct([Basic(Text), AnyType])), Basic(Double)]),
+  table = [[1, 2], []],
+  none = [],
+  sounds = Map.fromArray([(7, Sound("ding"))]),
+  more = DBus.Properties((isLoud = True, parts = [DBus.variant(1.5)])),
+  any = DBus.variant((V6, "b")),
+  family = V4
+)
+
+whatIsWrittenIsReadAgain[Test]() {
+  Test.assertEqual(Some(everything), DBus.valueOf(DBus.variant(everything)))
+  Option<Everything> other = DBus.valueOf(DBus.variant(numbers))
+  Test.assertEqual(None, other)
+}
+
+everyTypeGoesOverTheBus[Test, Go, Async]() {
+  seen = Task.race(
+    () -> {
+      service = connected()
+      messages = Chan.make(8)
+      service.Eavesdrop(messages)
+      _ = sure(() -> service.RequestName(belfry.service, Dbus.NameFlagDoNotQueue))
+      Chan.forEach(messages, (Go.Ptr<Dbus.Message> message) ->
+        if message.Type == Dbus.TypeMethodCall { reply(service, message) }
+      )
+      Err(NoBus(message = "the service went away"))
+    },
+    () -> whenThere(() -> asked(bell.echo, everything))
+  )
+  Test.assertEqual(
+    Ok(Seen(
+      signature = "(bynqiuxtd)sayogaaiasa{qs}a{sv}vi",
+      values =
+        "[[true 200 -300 60000 -70000 4000000000 -5000000000 18000000000000000000 0.5] " ++
+        "a [1 255] /org/example/Bell a(sv)d [[1 2] []] [] map[7:ding] " ++
+        "map[isLoud:true parts:[1.5]] (10, \"b\") 2]"
+    )),
+    seen
+  )
+}
+
+// Asks until the service has its name.
+Result<BusError, a> whenThere[Go, Async](Result<BusError, a> fn[Go, Async]() ask) {
+  match ask() {
+    Err(NoService(...)) -> {
+      Task.sleep(Time.milliseconds(20))
+      whenThere(ask)
+    },
+    else answer -> answer
+  }
+}
+
+reply[Go](Go.Ptr<Dbus.Conn> service, Go.Ptr<Dbus.Message> message) {
+  signature = Go.mapGet(message.Headers, Dbus.FieldSignature)
+  body = [
+    Go.any(getOr(Functor.map(signature, (one) -> Fmt.Sprint(one.Value())), "")),
+    Go.any(Fmt.Sprint(message.Body))
+  ]
+  sender = getOr(Go.mapGet(message.Headers, Dbus.FieldSender), Dbus.MakeVariant(""))
+  _ = service.Send(
+    Go.ptr(Dbus.Message(
+      Type = Dbus.TypeMethodReply,
+      Headers = Go.arrayToMap([
+        (Dbus.FieldReplySerial, Dbus.MakeVariant(message.Serial())),
+        (Dbus.FieldDestination, sender),
+        (Dbus.FieldSignature, Dbus.MakeVariant(Dbus.SignatureOf("", "")))
+      ]),
+      Body = Go.arrayToSlice(body)
+    )),
+    Go.nil
+  )
+}
+
+aSignalArrivesFromItsServiceAlone[Test, Go, Async]() {
+  Test.assertEqual(
+    Some(Sound("the bell")),
+    heardFrom(bell.rang, (service, impostor) -> {
+      ringFalsely(impostor)
+      sure(() -> service.Emit(place, "org.example.Bell.Rang", "the bell"))
+    })
+  )
+}
+
+aSignalBringsNumbersOfEveryKind[Test, Go, Async]() {
+  Test.assertEqual(
+    Some(numbers),
+    heardFrom(bell.counted, (service, _) -> sure(() -> service.Emit(
+      place,
+      "org.example.Bell.Counted",
+      numbers.flag,
+      numbers.byte,
+      numbers.short,
+      numbers.port,
+      numbers.int,
+      numbers.natural,
+      numbers.long,
+      numbers.large,
+      numbers.real
+    )))
+  )
+}
+
+Dbus.ObjectPath place = Dbus.ObjectPath("/org/example/Bell")
+
+// The service has its name while the signals go out.
+Option<a> heardFrom[Go, Async, Values<a>](
+  Signal<a> signal,
+  fn[Go, Async](Go.Ptr<Dbus.Conn>, Go.Ptr<Dbus.Conn>) ring
+) {
+  heard = Chan.make(8)
+  Task.race(
     () -> {
       _ = try(() -> DBus.watch(signal, (values) -> Chan.send(heard, values)))
       None
     },
     () -> {
-      bell = connected()
-      impostor = connected()
-      _ = sure(() -> bell.RequestName("org.example.Bell", Dbus.NameFlagDoNotQueue))
-      ring(bell, impostor, heard)
+      (service, impostor) = (connected(), connected())
+      _ = sure(() -> service.RequestName(belfry.service, Dbus.NameFlagDoNotQueue))
+      untilHeard(heard, () -> ring(service, impostor))
     }
   )
-  Test.assertEqual(Some([OfText("the bell")]), first)
 }
 
-// Rings until one is heard, since nothing says when the other task watches. Each time the impostor
-// rings first, straight at every connection there is.
-Option<Array<Value>> ring[Go, Async](
-  Go.Ptr<Dbus.Conn> bell,
-  Go.Ptr<Dbus.Conn> impostor,
-  Chan<Array<Value>> heard
-) {
+// Rings until one is heard, since nothing says when the other task watches.
+Option<a> untilHeard[Go, Async](Chan<a> heard, fn[Go, Async]() ring) {
+  ring()
+  heardNow = Chan.select(
+    [Chan.onReceive(heard, (values) -> values), Chan.onTimeout(Time.milliseconds(50), () -> None)]
+  )
+  match heardNow {
+    None -> untilHeard(heard, ring),
+    Some(_) -> heardNow
+  }
+}
+
+// Straight at every connection there is.
+ringFalsely[Go, Async](Go.Ptr<Dbus.Conn> impostor) {
   Foldable.forEach(connections(), (name) -> {
     headers = Go.arrayToMap([
-      (Dbus.FieldPath, Dbus.MakeVariant(Dbus.ObjectPath("/bell"))),
+      (Dbus.FieldPath, Dbus.MakeVariant(place)),
       (Dbus.FieldInterface, Dbus.MakeVariant("org.example.Bell")),
       (Dbus.FieldMember, Dbus.MakeVariant("Rang")),
       (Dbus.FieldDestination, Dbus.MakeVariant(name)),
@@ -102,28 +338,21 @@ Option<Array<Value>> ring[Go, Async](
     )
     _ = impostor.Send(Go.ptr(message), Go.nil)
   })
-  sure(() -> bell.Emit(Dbus.ObjectPath("/bell"), "org.example.Bell.Rang", "the bell"))
-  heardNow = Chan.select(
-    [Chan.onReceive(heard, (values) -> values), Chan.onTimeout(Time.milliseconds(50), () -> None)]
-  )
-  if heardNow == None { ring(bell, impostor, heard) } else { heardNow }
 }
 
 // The names that the bus gives to connections, `:1.42`.
 Array<String> connections[Go, Async]() {
-  match asked("ListNames", []) {
-    Ok([OfArray(values, ...)]) -> Array.filterMap(values, (value) -> match value {
-      OfText(name) if String.startsWith(name, ":") -> Some(name),
-      else -> None
-    }),
-    else answer -> unreachable("${answer}")
+  match asked(Bus.itself.listNames, ()) {
+    Ok(Names(names)) -> Array.filter(names, (name) -> String.startsWith(name, ":")),
+    Err(error) -> unreachable(DBus.errorMessage(error))
   }
 }
 
-Result<BusError, Array<Value>> asked[Go, Async](String name, Array<Value> arguments) {
-  bus = "org.freedesktop.DBus"
-  method = Member(service = bus, object = "/org/freedesktop/DBus", interface = bus, name)
-  DBus.run(() -> DBus.call(method, arguments))
+Result<BusError, answer> asked[Go, Async, Values<arguments>, Values<answer>](
+  Method<arguments, answer> method,
+  arguments arguments
+) {
+  try(() -> DBus.run(() -> DBus.call(method, arguments)))
 }
 
 Go.Ptr<Dbus.Conn> connected[Go]() {

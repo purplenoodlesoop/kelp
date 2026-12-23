@@ -2,13 +2,12 @@
 
 import Std.Array
 import Std.Bytes
-import Std.Char
-import Std.String
 
 /// A name that Linux gives an interface, such as `eth0`.
 opaque type InterfaceName(String text)
 
-/// `None` for what no interface can be called: at most 15 bytes, without spaces, `/`, `:` and `%`.
+/// `None` for what no interface can be called: it has 1 to 15 bytes, without spaces, `/`,
+/// `:` and `%`.
 Option<InterfaceName> parse(String text) {
   Textual.parse(text)
 }
@@ -29,15 +28,17 @@ instance Show<InterfaceName> {
 
 instance Textual<InterfaceName> {
   parse(text) {
-    length = Bytes.length(Bytes.fromString(text))
-    isForbidden = Foldable.any(String.toArray(text), (char) ->
-      Char.isSpace(char) || Array.contains(['/', ':', '%'], char)
-    )
-    if length == 0 || length > 15 || isForbidden || text == "." || text == ".." {
-      None
-    } else {
+    bytes = Bytes.toArray(Bytes.fromString(text))
+    length = Array.length(bytes)
+    isUsable = Foldable.all(bytes, (byte) -> !Array.contains(_forbidden, byte))
+    if length > 0 && length < 16 && isUsable && text != "." && text != ".." {
       Some(InterfaceName(text))
+    } else {
+      None
     }
   },
   format(name) { name.text }
 }
+
+// What the kernel refuses in a name: a zero, what it takes for spaces, `%`, `/` and `:`.
+Array<Byte> _forbidden = [0, 9, 10, 11, 12, 13, 32, 0xA0, 37, 47, 58]
