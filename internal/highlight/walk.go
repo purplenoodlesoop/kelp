@@ -289,7 +289,11 @@ func (w *walker) row(items []syntax.Type, only Kind) {
 	}
 }
 
+// isVar reports whether t is a type variable, or the record Each<f, a> of one.
 func isVar(t syntax.Type) bool {
+	if n, ok := t.(*syntax.TypeName); ok {
+		return n.Name.String() == "Each" && len(n.Args) == 2 && isVar(n.Args[1])
+	}
 	_, ok := t.(*syntax.TypeVar)
 	return ok
 }
@@ -380,10 +384,15 @@ func (w *walker) expr(x syntax.Expr) {
 	case *syntax.Call:
 		w.call(x)
 	case *syntax.Lambda:
+		names := Parameter
+		if x.With { // a step: what it binds is as local as what "=" alone binds
+			names = Local
+			w.mark(x.Range, Keyword)
+		}
 		w.scoped(func() {
 			for _, p := range x.Params {
 				w.typ(p.Type)
-				w.pattern(p.Pattern, Parameter)
+				w.pattern(p.Pattern, names)
 			}
 			w.expr(x.Body)
 		})

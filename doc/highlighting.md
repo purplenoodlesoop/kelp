@@ -13,7 +13,7 @@ kind has the colour of `local`. All of them have a contrast of at least 4.5 to 1
 
 | Kind | What it is | Example | Dark | Light | |
 |---|---|---|---|---|---|
-| `keyword` | The thirteen reserved words, and `go` and `js` after `import` | `match`, `abort` | `#a9b8f5` | `#4a55b8` |  |
+| `keyword` | The thirteen reserved words, `go` and `js` after `import`, and `with` where a step begins | `match`, `abort` | `#a9b8f5` | `#4a55b8` |  |
 | `operator` | Operators, and the signs `=`, `->`, `\|` and `...` | `\|>`, `++` | `#8fb3ad` | `#4f6e6c` |  |
 | `punctuation` | Brackets, also `<` and `>` around the arguments of a type, commas, points, and `_` | `[`, `,` | `#7d9f9b` | `#5e7775` |  |
 | `comment` | `//` to the end of its line | `// why` | `#7a9c97` | `#627a77` |  |
@@ -58,7 +58,7 @@ colour.
   and `Lib` it is known. Any other name is an effect where only an effect can stand (an
   operation arm, the brackets of a function type) and a class where only a class can (after
   `instance`, in the brackets of a class); in the brackets of a function `Name<a>`, applied to
-  a type variable, is a class and any other an effect. What one place tells holds in the
+  a type variable or to `Each<f, a>`, is a class and any other an effect. What one place tells holds in the
   whole file.
 - Before a point, a name is an effect or a class if it is known as one, and otherwise a
   module. `Random` is both: `Random.between` is the effect's operation, `Random.pick` a
@@ -109,7 +109,7 @@ declare, import and use (`namesOf`). What a piece says itself comes first.
 
 A name alone in the text, with or without arguments, is what it would be in a signature's
 brackets if the libraries or the page know it: `Fail<String>` is an effect, `Show` a class and
-`None` a variant. Any other is a type.
+`None` a variant. Any other is a type. `with` alone is the keyword.
 
 After a change to a Kelp file or to the reference, `go test ./internal/highlight -update`
 writes both files again, and `npm test` in `website/` reads them. With `-cuts <file>` the

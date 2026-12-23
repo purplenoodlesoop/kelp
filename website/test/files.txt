@@ -120,7 +120,7 @@ ee8f9790eed7f6e3 internal/emit/testdata/corpus/records.kelp
 80e0e84af1c8b27a internal/emit/testdata/corpus/textual/Main.kelp
 f2296e6eb2d602c6 internal/emit/testdata/corpus/textual/Names.kelp
 d3c35d230d7cba7f internal/emit/testdata/corpus/variants.kelp
-42268962257eefbc internal/syntax/testdata/format/layout.kelp
+967e5ca5ac8ae293 internal/syntax/testdata/format/layout.kelp
 f48e1cdb00afc656 internal/syntax/testdata/parse/bindings.kelp
 e223c849099751cc internal/syntax/testdata/parse/comments.kelp
 c803e8c18318556d internal/syntax/testdata/parse/decls.kelp
@@ -132,6 +132,7 @@ decb560a477e18b3 internal/syntax/testdata/parse/match.kelp
 e9aa9a5128734b8c internal/syntax/testdata/parse/newlines.kelp
 11eff75697a5f8e9 internal/syntax/testdata/parse/typedecls.kelp
 53918a9fe8327917 internal/syntax/testdata/parse/types.kelp
+836ae195cdaf6063 internal/syntax/testdata/parse/with.kelp
 e3e4860d7e4fbe75 lib/Lib/Base64.kelp
 fa5ad0eadf68ed24 lib/Lib/Bip39.kelp
 e18f4f8f038a0adf lib/Lib/Certificate.kelp
@@ -214,6 +215,12 @@ cfd4d32b6adef301 tests/cache_body_edit/steps/4/Lib.kelp
 20309ada7be4250d tests/cache_derived/Size.kelp
 4c3de09dc62511bc tests/cache_derived/steps/2/Size.kelp
 6dc631374da8a3de tests/cache_derived/steps/3/Main.kelp
+4eb5ee2ec1af8ed1 tests/cache_each/Main.kelp
+26f61533270ec604 tests/cache_each/Marks.kelp
+f2e70e5f2719b3e7 tests/cache_each/Row.kelp
+9a555d781b0b4398 tests/cache_each/steps/2/Row.kelp
+82d19e9132c4c470 tests/class_without_methods/Main.kelp
+037ad00a07495d48 tests/class_without_methods/Mark.kelp
 0f2cff28d5381f56 tests/corpus/programs/bot/Main.kelp
 792a28373ab7337e tests/corpus/programs/bot/Telegram.kelp
 d65f4bb09edb7c9e tests/corpus/programs/budget/Budget.kelp
@@ -233,6 +240,10 @@ cc05216841f2a5e2 tests/corpus/programs/notes/Main.kelp
 83aad2a28e99cadd tests/doc_module/Shapes.kelp
 62847e9959b76148 tests/doc_pure/lib/Lib/Digest.kelp
 62847e9959b76148 tests/doc_trusted/lib/Lib/Digest.kelp
+e08bae21b82631a8 tests/each_variable/Asked.kelp
+501fb6cbebfb16f1 tests/each_variable/Main.kelp
+9b1002dd71ac3784 tests/each_variable/Secrets.kelp
+314bcd173a25e533 tests/each_variable/Table.kelp
 9ad625f782df38d3 tests/err_audit_rules/Main.kelp
 d5983359c606e610 tests/err_bad_module_name/Good.kelp
 67d79e1b1f0d0b7c tests/err_bad_module_name/Std/Mine.kelp
@@ -383,6 +394,8 @@ ff19e8a6f9f9ed51 tests/test_filter/Sums.kelp
 2f04b4da391db37e tests/test_fusion/Main.kelp
 972b49c9c5c4cfe3 tests/test_timeout/Slow.kelp
 c5c1b131a59f7874 tests/test_timeout/Waits.kelp
+fb6c124ebdacbffc tests/with_step/Main.kelp
+751c461986d89537 tests/with_step/Scope.kelp
 7dbf7920d2aa8a85 tests/wrappers/CertificateTest.kelp
 19f2313be8ea021e tests/wrappers/CommandTest.kelp
 df95a0af17ed77a8 tests/wrappers/Everything.kelp
