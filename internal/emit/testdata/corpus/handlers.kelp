@@ -115,3 +115,25 @@ abortThatFails[Test]() {
   })
   Test.assertEqual(Err("code 2"), r)
 }
+
+effect Quit {
+  a quit(Int code)
+}
+
+// The value of an abort is evaluated after the cleanup of what it abandons, whatever its form is.
+valuesOfAborts[Test]() {
+  (sum, lines) = runState([], () -> {
+    say = (line) -> State.update((lines) -> lines ++ [line])
+    first = match finally(() -> say("cleanup"), () -> Quit.quit(1)) {
+      Quit.quit(code) -> abort {
+        say("value")
+        code
+      }
+    }
+    second = match finally(() -> say("cleanup"), () -> Quit.quit(2)) {
+      Quit.quit(code) -> abort code + Array.length(State.get())
+    }
+    first + second
+  })
+  Test.assertEqual((6, ["cleanup", "value", "cleanup"]), (sum, lines))
+}

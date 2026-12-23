@@ -380,3 +380,29 @@ foreverEnds[Async, Test]() {
   Test.assertEqual(None, Task.timeout(Time.milliseconds(2), () -> Task.forever()))
   Test.assertEqual(1, Task.race(() -> Task.forever(), () -> 1))
 }
+
+// The value of an abort is evaluated once its computation is abandoned: after the cleanup, past
+// the time limit and the `Task.attempt` in there.
+theValueOfAnAbortComesAfter[Async, Test]() {
+  (r, lines) = runState([], () -> match Task.timeout(Time.milliseconds(20), () ->
+    finally(() -> note("cleanup"), () -> Exit.leave(1))
+  ) {
+    Exit.leave(code) -> {
+      note("arm")
+      abort {
+        Task.sleep(Time.milliseconds(60))
+        note("value")
+        Some(code + 1)
+      }
+    }
+  })
+  Test.assertEqual((Some(2), ["arm", "cleanup", "value"]), (r, lines))
+  crash = Task.attempt(() -> match Task.attempt(() -> Exit.leave(0)) {
+    Exit.leave(code) -> abort Ok(1 / code),
+    else -> Ok(5)
+  })
+  Test.assertEqual(True, match crash {
+    Ok(_) -> False,
+    Err(_) -> True
+  })
+}

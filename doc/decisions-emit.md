@@ -43,7 +43,7 @@ builds change is in "Release builds" and "Release builds and other goroutines".
 - A handler that is used by another goroutine, or in another scope, is rebound first: a copy checks, before each operation, for the cancellation of its user and whether its match has finished, and its arms run over outer handlers that are rebound in turn. So a time limit reaches a Go call in the arm of a handler installed outside it, and a release performs its operations uncancelled, although neither the arm nor the operation says so. "Handlers that cross", below, says when that happens.
 - The arms of a handler refer to outer handlers through parameters of a small function that makes the handler, which is how it can be made again.
 - All of this is behind `rt.Tasks`, which is set when `main` or a test requires `Async` or a module passes Go a function that performs effects. In other programs a handler has one unused field.
-- Checks are written where `Async` is in scope: at the start of a function or lambda that requires it and of every round of its loops, before an operation and a Go call, and where a Go call returned an error, which then ends the task instead of failing. A local function that is only called where it is written checks too, without requiring `Async` (`confined.go`).
+- Checks are written where `Async` is in scope: at the start of a function or lambda that requires it and of every round of its loops, before an operation and a Go call, and where a Go call returned an error, which then ends the task instead of failing. A local function that is only called where it is written checks too, without requiring `Async` (`confined.go`). A release build inlines more, `try` for one, so cancelled code may notice it one Go call earlier there than in a development build.
 - An abort carries its value in the panic when there are tasks, because several may abort to one match and all but the first are dropped.
 - `using`, `runState` and the functions of `Std.Task` are natives. Those that build an `Option` or a `Result` take the constructors as arguments, since the runtime cannot name types declared in Kelp.
 - The types of `Std.Task` and `Std.Chan` are declared by the compiler. `Chan<a>`, `Chan.Receive<a>` and `Chan.Send<a>` are Go's channel types, so they cross as they are, also inside a slice or a struct.
@@ -115,7 +115,7 @@ What a request of an HTTP service costs with this, against plain Go, is in `doc/
 ## Tail calls
 
 - Functions that call each other in tail position form a group: top-level functions, class defaults and methods called at a known instance. A function that calls only itself at its own type variables is a loop; a group without Go type parameters is one Go function with a `switch` in a loop; a group with Go type parameters returns the next call to a loop outside (`rt.Next`), which allocates a closure per call.
-- Tail position includes the right operand of `&&` and `||`, the result arms of a handling match, and the value of `abort`, which is then evaluated after unwinding.
+- Tail position includes the right operand of `&&` and `||`, the result arms of a handling match, and the value of `abort`, which is evaluated after unwinding (`AbortLater`) unless nobody could notice the difference (`settled`).
 - A local function that calls itself is a loop. One in a cycle with the function around it is compiled as a top-level function that takes what it captures as parameters, when every use of it is a call.
 - A call through a function value or a dictionary reaches a function not known at compile time and is an ordinary Go call.
 - Parameters of a loop are bound to new variables in every round, so closures made in different rounds keep their own.
@@ -165,7 +165,7 @@ What a request of an HTTP service costs with this, against plain Go, is in `doc/
 - A Go interface made in Kelp is a pointer to a struct of one function per method, whose type is declared once per place that makes one.
 - An array goes to a pure Go function without a copy.
 - Every Go package a module imports is imported by its Go code, with `_` when nothing names it: some do their work by being imported, as database drivers do.
-- A string from Go goes through `rt.Text`, which replaces invalid bytes by U+FFFD and copies nothing when there are none: results, callback parameters, fields, variables, and strings taken out of a slice, map, array or pointer by the functions of `Std.Go`. Only constants are known to be valid. A string inside a Go container stays as Go wrote it until it is taken out.
+- A string from Go goes through `rt.Text`, which replaces invalid bytes by U+FFFD and copies nothing when there are none: results, callback parameters, fields, variables, and strings taken out of a slice, map, array, channel or pointer by the functions of `Std.Go` and `Std.Chan`. Only constants are known to be valid. A string inside a Go container stays as Go wrote it until it is taken out.
 - The results of a few functions of `strings` and `strconv` are not checked, in either build: they cut valid text between characters, join it, or write ASCII (`validTexts` in `gocall.go`).
 
 ## Runtime behaviour

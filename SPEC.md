@@ -667,7 +667,9 @@ result = match rename("1", "Anna") {
   `match` is written, not where the operation was called.
 - `abort e` is only valid inside an operation arm. The type of `e` is the
   type of the whole `match`. The value of `abort` extends as far right as
-  possible. `abort` may not appear inside a lambda.
+  possible. `abort` may not appear inside a lambda. The computation is abandoned
+  first, with its cleanup and its tasks, and then `e` is evaluated, so a time
+  limit or a `Task.attempt` inside the match does not reach it.
 - An arm for an operation whose result is any type, such as `Fail.raise`, must
   `abort`: every way through the arm is written as `abort`. To fail again,
   write `abort fail(wrap(error))`. Where a parameter mentions that type, as in
