@@ -11,8 +11,9 @@ import (
 	"kelp/internal/types"
 )
 
-// maxCases is how many variants, over all parameters of a method, are looked at
-// before its call; the others are looked at in a function of their own.
+// maxCases is up to how many variants, multiplied over all parameters of a
+// method, are looked at before its call; those of more are looked at in functions
+// of their own.
 const maxCases = 150
 
 // convertible reports whether a method of a derived instance can be made in
@@ -217,34 +218,40 @@ func (s *specializer) derivedMethod(m *core.Method, k *core.DictInst, targs []ty
 			x := ic.method(method, method.Info, own, call)
 			return v.convert(general.Result, x, false)
 		}
-		d.Body = v.look(general.Params, args, 1, nil, core.Info{Span: in.Span, Type: ft.Result}, result)
+		cases := 1
+		for _, t := range general.Params {
+			if m, ok := in.Derived.To.Body.(*core.Match); ok && types.Resolve(t) == types.Type(class.Param) {
+				cases *= len(m.Arms)
+			}
+		}
+		d.Body = v.look(general.Params, args, cases <= maxCases, nil, core.Info{Span: in.Span, Type: ft.Result}, result)
 		return d
 	})
 }
 
-// look takes the arguments of the instance's type apart one after another and
-// calls result with the views of all.
-func (v *converter) look(ts []types.Type, xs []core.Expr, cases int, seen []core.Expr, info core.Info, result func([]core.Expr) core.Expr) core.Expr {
+// look takes the arguments of the instance's type apart one after another, when
+// apart is set, and calls result with the views of all.
+func (v *converter) look(ts []types.Type, xs []core.Expr, apart bool, seen []core.Expr, info core.Info, result func([]core.Expr) core.Expr) core.Expr {
 	if len(ts) == 0 {
 		return result(seen)
 	}
 	t, x := ts[0], xs[0]
 	if g, ok := types.Resolve(t).(*types.Var); !ok || g != v.param {
-		return v.look(ts[1:], xs[1:], cases, append(seen[:len(seen):len(seen)], v.convert(t, x, true)), info, result)
+		return v.look(ts[1:], xs[1:], apart, append(seen[:len(seen):len(seen)], v.convert(t, x, true)), info, result)
 	}
 	to := v.view(true)
 	bind := &core.Let{Span: v.at, Pat: v.pvar(to.Params[0]), Value: x}
-	if m, ok := to.Body.(*core.Match); ok && cases*len(m.Arms) <= maxCases {
+	if m, ok := to.Body.(*core.Match); ok && apart {
 		m.Type = info.Type
 		for i, a := range m.Arms {
 			if i > 0 {
 				seen = v.again(seen)
 			}
-			a.Body = v.look(ts[1:], xs[1:], cases*len(m.Arms), append(seen[:len(seen):len(seen)], a.Body), info, result)
+			a.Body = v.look(ts[1:], xs[1:], apart, append(seen[:len(seen):len(seen)], a.Body), info, result)
 		}
 		return &core.Block{Info: info, Stmts: []core.Stmt{bind}, Result: m}
 	}
-	return &core.Block{Info: info, Stmts: []core.Stmt{bind}, Result: v.look(ts[1:], xs[1:], cases, append(seen[:len(seen):len(seen)], to.Body), info, result)}
+	return &core.Block{Info: info, Stmts: []core.Stmt{bind}, Result: v.look(ts[1:], xs[1:], apart, append(seen[:len(seen):len(seen)], to.Body), info, result)}
 }
 
 // again copies expressions that are used in several branches.

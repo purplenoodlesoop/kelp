@@ -62,20 +62,9 @@ func (s *session) emitPhase() {
 		u := todo[i]
 		var files []emit.File
 		var err error
-		m, broken := u.result.Core, false
-		if d := guard("deriving", u.module.module, u.file, func() {
-			m, u.usedViews = derive.Expand(m, func(name string) *core.Module {
-				v := s.viewsOf(name)
-				broken = broken || v == nil
-				return v
-			})
-		}); d != nil {
-			s.bug(*d)
-			u.failed = true
+		m := s.expanded(u)
+		if m == nil {
 			return
-		}
-		if broken {
-			return // the other module has errors, which are reported there
 		}
 		if d := guard("emit", u.module.module, u.file, func() { files, err = s.fe.EmitModule(m, s.emitOpt) }); d != nil {
 			s.bug(*d)
@@ -172,6 +161,27 @@ func (s *session) emitPhase() {
 	}
 }
 
+// expanded returns the core of a checked module with its derived instances
+// written out, or nil when that fails, which is reported.
+func (s *session) expanded(u *unit) *core.Module {
+	m, broken := u.result.Core, false
+	if d := guard("deriving", u.module.module, u.file, func() {
+		m, u.usedViews = derive.Expand(m, func(name string) *core.Module {
+			v := s.viewsOf(name)
+			broken = broken || v == nil
+			return v
+		})
+	}); d != nil {
+		s.bug(*d)
+		u.failed = true
+		return nil
+	}
+	if broken {
+		return nil // the other module has errors, which are reported there
+	}
+	return m
+}
+
 // releasePhase optimizes the whole program and generates its one package, the
 // entry package or test runner, and the runtime.
 func (s *session) releasePhase() {
@@ -180,13 +190,15 @@ func (s *session) releasePhase() {
 	}
 	s.tm.start("optimize")
 	defer s.tm.stop()
-	var mods []*core.Module
 	for _, name := range s.g.order {
-		u := s.units[name]
-		if !u.checked {
+		if !s.units[name].checked {
 			return
 		}
-		mods = append(mods, u.result.Core)
+	}
+	mods := make([]*core.Module, len(s.g.order))
+	parallel(len(mods), s.par, func(i int) { mods[i] = s.expanded(s.units[s.g.order[i]]) })
+	if slices.Contains(mods, nil) {
+		return
 	}
 	// KELP_VERIFY makes the optimizer check its own work; the tests set it.
 	cfg := opt.Config{Entry: s.mainModule, Large: emit.LargeTypes(mods), Verify: os.Getenv("KELP_VERIFY") != ""}

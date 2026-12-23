@@ -94,6 +94,7 @@ func TestRandomDerived(t *testing.T) {
 				x, y := g.typ(2), g.typ(1)
 				fmt.Fprintf(&b, "type One%d(%s first, %s second)\n\n", n, x, y)
 				fmt.Fprintf(&b, "type Many%d<a> = Zero%d | Two%d(a first, %s second) | Last%d(One%d)\n\n", n, n, n, y, n, n)
+				wide := g.wide(&b, n, x, y)
 				one := func(v, w mval) string {
 					return fmt.Sprintf("One%d(first = %s, second = %s)", n, x.lit(v), y.lit(w))
 				}
@@ -115,14 +116,16 @@ func TestRandomDerived(t *testing.T) {
 					}
 					fmt.Fprintf(&b, "  Test.assertEqual(%s, both%d(%s, %s))\n", strconv.Quote("("+two+", "+last+", 1)True"), n, two, last)
 				}
+				wide()
 				b.WriteString("}\n\n")
+				fmt.Fprintf(&b, "Ordering order%d(Wide%d<%s> v, Wide%d<%s> w) {\n  Ord.compare(v, w)\n}\n\nBool same%d(Wide%d<%s> v, Wide%d<%s> w) {\n  v == w && !(v < w) && Hash.hash(v, 3) == Hash.hash(w, 3)\n}\n\n", n, n, x, n, x, n, n, x, n, x)
 				fmt.Fprintf(&b, "String both%d(Many%d<%s> two, Many%d<%s> last) {\n  Show.show((two, last, 1)) ++ Show.show(two < last && two == two && Zero%d < two && last != two)\n}\n\n", n, n, x, n, x, n)
 			}
 			views, _ := compileViews(t, map[string]string{"Main": b.String()}, goImporter(t))
 			lines := strings.Split(b.String(), "\n")
-			// Written out, and through the views at run time.
+			// Written out, and through the views at run time, both as a release too.
 			for i, mods := range [][]*core.Module{expand(views), views} {
-				res, stderr := runKelpTests(t, mods)
+				res, stderr := runKelpTestsBoth(t, mods)
 				if len(res) != tests {
 					t.Fatalf("got %d results\n%s", len(res), stderr)
 				}
@@ -133,5 +136,66 @@ func TestRandomDerived(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// wide declares a type of up to 14 variants, for which the variants are compared
+// before the fields (internal/derive/pairs.go), and returns what writes the
+// assertions about pairs of its values.
+func (g *matchGen) wide(b *strings.Builder, n int, x, y *mtype) func() {
+	fields := make([][]*mtype, 3+g.r.Intn(12))
+	plain := g.r.Intn(4) == 0
+	fmt.Fprintf(b, "type Wide%d<a> =", n)
+	for i := range fields {
+		fmt.Fprintf(b, "\n  | W%dn%d", n, i)
+		if plain {
+			continue
+		}
+		switch g.r.Intn(3) {
+		case 0:
+			fields[i] = []*mtype{x}
+			fmt.Fprintf(b, "(a only)")
+		case 1:
+			fields[i] = []*mtype{y, x}
+			fmt.Fprintf(b, "(%s left, a right)", y)
+		}
+	}
+	b.WriteString("\n\n")
+	names := map[int][]string{1: {"only"}, 2: {"left", "right"}}
+	return func() {
+		value := func(i int, vs []mval) string {
+			out := fmt.Sprintf("W%dn%d", n, i)
+			for j, v := range vs {
+				out += []string{"(", ", "}[min(j, 1)] + names[len(vs)][j] + " = " + fields[i][j].lit(v)
+			}
+			if len(vs) > 0 {
+				out += ")"
+			}
+			return out
+		}
+		for range 10 {
+			i, j := g.r.Intn(len(fields)), g.r.Intn(len(fields))
+			if g.r.Intn(2) == 0 {
+				j = i
+			}
+			var vs, ws []mval
+			for _, t := range fields[i] {
+				vs = append(vs, g.val(t))
+			}
+			for k, t := range fields[j] {
+				w := g.val(t)
+				if i == j && g.r.Intn(2) == 0 {
+					w = vs[k]
+				}
+				ws = append(ws, w)
+			}
+			order := cmp.Compare(i, j)
+			for k := 0; i == j && order == 0 && k < len(vs); k++ {
+				order = fields[i][k].compare(vs[k], ws[k])
+			}
+			want := [3]string{"Less", "Equal", "Greater"}[order+1]
+			fmt.Fprintf(b, "  Test.assertEqual((%s, %v), (order%d(%s, %s), same%d(%s, %s)))\n", want,
+				map[bool]string{true: "True", false: "False"}[order == 0], n, value(i, vs), value(j, ws), n, value(i, vs), value(j, ws))
+		}
 	}
 }
