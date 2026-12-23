@@ -37,3 +37,4 @@ in Go's types, so generated code should not change; that is untested.
 
 **Without it.** Leave the list open, `Route<[Sites, r]>`. The error says so. A
 constant cannot have such a type; make it a function.
+- `Lib.Rpc.Client` takes the check of a pinned certificate from `Lib.Internal.Trust`, as `Lib.Http` does, so that there is one copy.
