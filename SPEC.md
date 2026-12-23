@@ -1308,6 +1308,10 @@ not depend on map iteration order; and everything it calls is pure.
 - Purity analysis also proves exported package variables read-only by
   checking the whole program, follows function values, and resolves
   interface calls where the concrete type is known.
+- A verdict holds for the set of Go packages it was made with, and so does
+  everything the compiler keeps of it: when a Go package, `go.mod`, the
+  platform or the toolchain changes, a module is checked again if one of the
+  answers it got about Go is another.
 - What the analysis cannot prove, a wrapper may declare with
   `Go.pure(reason, action)`; see "Facts".
 - The optimizer may reorder and deduplicate pure Go calls but never drops one
@@ -1434,10 +1438,15 @@ declaration states its types. It serializes to a deterministic file so that a la
 per-module build (`kelp compile-module`) can pass interfaces between
 processes. Modules with no dependency between them are checked in parallel.
 
+After an edit `kelp build` checks the edited modules and those that use a
+declaration that changed, and no others: a module that imports another one is not
+checked again for what it does not use. The result is that of a build from
+nothing.
+
 Generated code depends on the bodies of another module in one case: a derived
 instance is written out from the instances that the class's module has for the
-view types and the functions these call. A change in the class's module rebuilds
-the modules that derive the class, as a change of its interface does.
+view types and the functions these call. Any change in the class's module rebuilds
+the modules that derive the class.
 
 ### Core IR
 
@@ -1570,9 +1579,9 @@ project runs its tests once, in a development build.
 
 ### Performance requirements
 
-The design in `doc/typed-representation.md` is approved, including that the
-nil-able pointer layout of `Option` applies to release builds only and that
-`abort` and higher-kinded code are slower in development builds.
+The design in `doc/typed-representation.md` is approved, including that `abort`
+and higher-kinded code are slower in development builds. Both kinds of build use
+the same layouts.
 
 The uniform boxed representation of stage 0 is a stepping stone; section 12
 says which stage replaces it.
@@ -1584,8 +1593,6 @@ says which stage replaces it.
   Monomorphic Kelp must compile to the Go a careful programmer would write.
 - Variants, since Go has no compact tagged union:
   - all variants without fields: a small integer;
-  - `Option` of a pointer-like type: a nil-able pointer, in release builds
-    only;
   - small and not recursive: a struct holding a tag and the fields, passed by
     value, with no heap allocation;
   - recursive or large: a pointer to such a struct, one allocation per value,
@@ -1602,9 +1609,10 @@ says which stage replaces it.
   `Map` and `Set` update in place in that case and are persistent otherwise,
   with identical results. Building a map in a loop or a fold must be within
   the 1.5x target of Go's built-in map.
-- Benchmarks are part of the repository and of `nix flake check`. For each, a
-  hand-written idiomatic Go version and a Haskell version (GHC `-O2`) are
-  kept alongside. Targets for release builds: within 1.5x of the Go version
+- Benchmarks are part of the repository. For each, a hand-written idiomatic Go
+  version and a Haskell version (GHC `-O2`) are kept alongside. `nix flake
+  check` compares their results and counts allocations, which do not depend on
+  the machine; `nix run .#bench` measures time. Targets for release builds: within 1.5x of the Go version
   on every benchmark, and no slower than the Haskell version on at least the
   service-shaped ones (parsing, JSON, maps, request handling). A benchmark
   that misses its target is a defect to be explained in
@@ -1648,7 +1656,7 @@ bugs; nothing is left to a final hardening pass.
 | 3 | Standard library, including decoder depth limits, `Debug.log`, and `using` for abort, failure and crash | Tested, and used by the examples, including one small real tool written in Kelp and kept in `examples/`, whose purpose is to change the language where use shows it is wrong |
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
 | 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; atomic `State`; `using` completed for cancellation | Concurrent examples pass under Go's race detector |
-| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold in `nix flake check`; this repository's own conformance programs are built in both modes and give identical results |
+| 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold or are explained, and `nix flake check` holds the allocations; this repository's own conformance programs are built in both modes and give identical results |
 | 7 | Tooling: a Nix check per pure test, property testing, the `lib/` mechanism, per-module Nix derivations, `kelp doc`, `nix run .#deps`, `kelp bench` | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
 
@@ -1692,7 +1700,20 @@ is built. Nothing built earlier may close the way to them.
   imports JavaScript packages the way it imports Go ones. `import js` is
   reserved for it (section 3), and packages come from `package.json`
   (section 10, "Dependencies").
-- **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp.
+- **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp:
+  every part of it that can sanely be Kelp, not only the parser and formatter.
+  - In Kelp: parser and formatter, checker, derivation, optimizer, emitter, the
+    driver with its commands and caches, and the importer of Go packages as far
+    as it is not Go's own `go/types`, which Kelp calls like any Go package.
+  - In Go stays the runtime `rt`, since it is the Go side of every program.
+  - Part by part, the parser and formatter first. Each part has to give the same
+    output as the Go one, byte for byte, on every test, example, random program
+    and on kelp-island before it takes its place, and `kelp build` must not get
+    noticeably slower. Whether a pure checker can be as fast as today's, which
+    changes its data in place, is the open question, to be measured early.
+  - Kelp then needs an earlier Kelp to be built. The generated Go of the last
+    release is what a fresh build starts from.
+  - It begins when the present Kelp is done and the syntax is frozen.
 - **Kelp on GitHub.** GitHub colours only languages in its
   [Linguist](https://github.com/github-linguist/linguist) project. A pull request
   there adds Kelp, with a TextMate grammar and samples, once Linguist's condition

@@ -25,3 +25,16 @@ Option<Int> truncate(Float value)
 /// exact half goes to the even digit, unlike `Fractional.round`: `Float.format(2.5, 0)` is `"2"`.
 /// NaN and the infinities print as `Show.show` does. A count below 0 counts as 0.
 String format(Float value, Int decimals)
+
+/// The same number. The smaller integers and `Float32` always fit exactly.
+Float fromInt8(Int8 value)
+
+Float fromInt16(Int16 value)
+
+Float fromInt32(Int32 value)
+
+Float fromUInt8(UInt8 value)
+
+Float fromUInt16(UInt16 value)
+
+Float fromUInt32(UInt32 value)

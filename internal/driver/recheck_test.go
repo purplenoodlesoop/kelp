@@ -106,6 +106,10 @@ effect Clock {
   Int now()
 }
 
+effect Idle {
+  Int waited()
+}
+
 Int twice[Store](Int key) {
   Store.load(key) + Store.load(key)
 }
@@ -164,6 +168,14 @@ Int stored() {
   }
 }
 `,
+	// Clock is an effect here and a module.
+	"UsesClock.kelp": `import Store (Clock)
+import Util as Clock
+
+Int later[Clock]() {
+  Clock.now() + Clock.limit
+}
+`,
 	"UsesClass.kelp": `import Shapes
 import Std.Array
 import Traits (Named)
@@ -186,25 +198,60 @@ Int picked() {
   Util.pick(1, 2, (n) -> n > 1)
 }
 `,
+	// Whether what a Go function returns depends on its arguments alone is for all
+	// Go packages of the program to say: goVerdicts.
+	"Units.kelp": `import go "example.org/p/unit" as Unit
+import go "example.org/p/other" as Other
+
+Unit.Unit made(Int n) {
+  Unit.Unit(N = n)
+}
+
+Int other[Go]() {
+  Other.Touch()
+}
+`,
+	"UsesUnit.kelp": `import Units
+
+Int size() {
+  Units.made(3).Size()
+}
+`,
 	"Main.kelp": `import Std.Process
 import UsesArea
 import UsesBox
 import UsesClass
+import UsesClock
 import UsesDerived
 import UsesGeneric
 import UsesMoved
 import UsesStore
+import UsesUnit
 
 main[Go]() {
   Process.print("${UsesArea.total()} ${UsesBox.opened()} ${UsesClass.named()} ${UsesDerived.size()}")
-  Process.print("${UsesGeneric.picked()} ${UsesMoved.far()} ${UsesStore.stored()}")
+  Process.print("${UsesGeneric.picked()} ${UsesMoved.far()} ${UsesStore.stored()} ${UsesUnit.size()}")
 }
 `,
 }
 
+// goVerdicts are two versions of one Go file. With the second, unit.Limit changes
+// while the program runs, and so unit.Unit.Size is not pure, though no type
+// anywhere changes.
+var goVerdicts = [2]string{
+	"package other\n\nimport \"example.org/p/unit\"\n\nfunc Touch() int {\n\treturn unit.Limit\n}\n",
+	"package other\n\nimport \"example.org/p/unit\"\n\nfunc Touch() int {\n\tunit.Limit = 4\n\treturn unit.Limit\n}\n",
+}
+
+const goUnit = "package unit\n\nvar Limit = 3\n\ntype Unit struct{ N int }\n\nfunc (u Unit) Size() int { return Limit * u.N }\n"
+
 func writeProject(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	writeFile(t, filepath.Join(dir, "go.mod"), "module example.org/p\n\ngo 1.23\n")
+	writeFile(t, filepath.Join(dir, "unit", "unit.go"), goUnit)
+	if _, err := os.Stat(filepath.Join(dir, "other", "other.go")); err != nil {
+		writeFile(t, filepath.Join(dir, "other", "other.go"), goVerdicts[0])
+	}
 	old, _ := filepath.Glob(filepath.Join(dir, "*.kelp"))
 	for _, f := range old {
 		if _, ok := files[filepath.Base(f)]; !ok {
@@ -260,10 +307,11 @@ func TestRecheckedModulesUseWhatChanged(t *testing.T) {
 		{"the private type in an opaque one", "Shapes.kelp", "type _Inside(Int secret)", "type _Inside(Int secret, Int more)", "!UsesBox"},
 		{"a generic function's body", "Util.kelp", "{ first } else { second }", "{ second } else { first }", ""},
 		{"a generic function's signature", "Util.kelp", "a pick(a first, a second,", "a pick(a first, a second, Int more,", "!UsesGeneric"},
-		{"a constant's type, used through a re-export", "Util.kelp", "Int limit = 10", "String limit = \"\"", "!Facade UsesArea"},
+		{"a constant's type, used through a re-export", "Util.kelp", "Int limit = 10", "String limit = \"\"", "!Facade UsesArea UsesClock"},
 		{"a function beside a re-export", "Facade.kelp", "Int unrelated(Int n)", "Int unrelated(Int n, Int m)", ""},
-		{"an effect nobody uses", "Store.kelp", "Int now()", "String now()", ""},
+		{"an effect nobody uses", "Store.kelp", "Int waited()", "String waited()", ""},
 		{"an effect's operation", "Store.kelp", "save(Int key, Int value)", "save(Int key, String value)", "UsesStore"},
+		{"a new function that makes a name ambiguous elsewhere", "Util.kelp", "Int limit = 10", "Int limit = 10\n\nInt now() {\n  1\n}", "!UsesClock"},
 		{"a class nobody uses there", "Traits.kelp", "Int sizeOf(a value)\n}", "Int sizeOf(a value),\n  Int extra(a value)\n}", "!UsesDerived"},
 		{"a class", "Traits.kelp", "String nameOf(a value)", "String nameOf(a value, Int n)", "!Shapes UsesClass UsesDerived"},
 		{"an instance", "Traits.kelp", "instance Named<Int> {", "instance Named<Bool> {", "!UsesClass UsesDerived"},
@@ -291,6 +339,26 @@ func TestRecheckedModulesUseWhatChanged(t *testing.T) {
 				t.Fatalf("after taking the edit back: %v", ds)
 			}
 		})
+	}
+}
+
+// A verdict on a Go function can change without a change in any Kelp file or in
+// any type.
+func TestRecheckedModulesAskedForAVerdict(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	dir := t.TempDir()
+	writeProject(t, dir, recheckProject)
+	if ds, _ := emitProject(t, dir); len(ds) > 0 {
+		t.Fatal(ds)
+	}
+	for i, wrong := range []bool{true, false, true} {
+		writeFile(t, filepath.Join(dir, "other", "other.go"), goVerdicts[(i+1)%2])
+		ds, checked := emitProject(t, dir)
+		if diag.HasErrors(ds) != wrong || !slices.Contains(checked, "UsesUnit") {
+			t.Fatalf("edit %d: checked %v, errors %v, want errors: %v", i, checked, ds, wrong)
+		}
 	}
 }
 
@@ -418,8 +486,15 @@ func TestRandomEditsAgreeWithACleanBuild(t *testing.T) {
 			now := good
 			var log []string
 			fine, spared := 0, 0
+			verdict := 0
 			for range edits {
 				next, what := mutate(r, now)
+				if r.Intn(8) == 0 {
+					verdict = 1 - verdict
+					next, what = now, fmt.Sprintf("the Go file becomes version %d", verdict)
+				}
+				writeFile(t, filepath.Join(kept, "other", "other.go"), goVerdicts[verdict])
+				writeFile(t, filepath.Join(clean, "other", "other.go"), goVerdicts[verdict])
 				log = append(log, what)
 				writeProject(t, kept, next)
 				writeProject(t, clean, next)
@@ -433,6 +508,9 @@ func TestRandomEditsAgreeWithACleanBuild(t *testing.T) {
 				spared += len(all) - len(checked)
 				now = next
 				if diag.HasErrors(want) {
+					if verdict == 1 && r.Intn(3) > 0 {
+						verdict = 0
+					}
 					if r.Intn(4) > 0 { // go on from what was right, mostly
 						now = good
 						log = append(log, "back to the last program without errors")

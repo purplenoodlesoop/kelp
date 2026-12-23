@@ -29,7 +29,7 @@ func (s *session) decideTestMain() {
 		}
 		known = known && u.hit
 	}
-	if t := *s.runnerRecord(); known && t != nil && t.Key == s.runnerKey() &&
+	if t := *s.runnerRecord(); known && t != nil && t.Key == s.testMainKey() &&
 		fileHasHash(filepath.Join(s.genDir(), filepath.FromSlash(t.File.Path)), t.File.Hash) {
 		s.testRec = t
 		return
@@ -38,15 +38,6 @@ func (s *session) decideTestMain() {
 	for _, r := range s.roots {
 		s.units[r].hit = false
 	}
-}
-
-// runnerKey identifies the test runner, once the test modules have their keys.
-func (s *session) runnerKey() string {
-	keys := map[string]string{}
-	for _, r := range s.roots {
-		keys[r] = s.units[r].key
-	}
-	return testMainKey(s.compiler, s.emitKey, s.roots, keys)
 }
 
 // emitPhase generates the Go code of every module checked in this run
@@ -176,7 +167,6 @@ func (s *session) emitPhase() {
 			return
 		}
 		f.Path = relocate(f.Path, from, to)
-		s.testRec.Key = s.runnerKey()
 		s.testRec.File = genFile{Path: f.Path, Hash: hashBytes(f.Content)}
 		s.genFiles = append(s.genFiles, f)
 	}
@@ -262,14 +252,11 @@ func (s *session) viewsOf(name string) *core.Module {
 	}
 	u.viewsOnce.Do(func() {
 		s.parse(u)
-		cfg, ok := s.config(u, iface.NewReader(below{s, u}))
-		if u.ast == nil || !ok {
+		cfg := s.config(u, iface.NewReader(below{s, u}))
+		if u.ast == nil {
 			return
 		}
 		if d := guard("deriving", name, u.file, func() {
-			if len(u.goPaths) > 0 {
-				cfg.Go.Load(s.goPaths)
-			}
 			u.views = s.fe.Views(cfg, u.ast)
 		}); d != nil {
 			s.bug(*d)
@@ -387,7 +374,7 @@ func (s *session) saveCache() error {
 		return nil
 	}
 	c := s.cache
-	dirty := c.Exe != s.stamp && s.stamp.Hash != "" || s.goLearned
+	dirty := c.Exe != s.stamp && s.stamp.Hash != "" || s.goLearned || s.goHeld.Load()
 	if s.stamp.Hash != "" {
 		c.Exe = s.stamp
 	}
@@ -412,7 +399,7 @@ func (s *session) saveCache() error {
 		if err != nil {
 			continue
 		}
-		r := &cacheRecord{Base: u.base, Below: u.beneath, Reads: s.reader(u).Reads(), Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches}
+		r := &cacheRecord{Base: u.base, Below: u.beneath, Reads: s.reader(u).Reads(), Key: u.key, SrcHash: u.srcHash, Fingerprint: u.fingerprint, Iface: data, Tests: u.tests, Benches: u.benches, Go: u.asked.Answers(), GoKey: s.goKey}
 		for _, d := range s.moduleDiags(u) {
 			if d.Severity != diag.Error {
 				r.Diags = append(r.Diags, d)
@@ -425,6 +412,7 @@ func (s *session) saveCache() error {
 					r.Views = map[string]string{}
 				}
 				r.Views[m] = s.units[m].key
+				r.Go.Add(s.units[m].asked.Answers())
 			}
 			slices.SortFunc(r.Files, func(a, b genFile) int { return strings.Compare(a.Path, b.Path) })
 		}
@@ -432,6 +420,7 @@ func (s *session) saveCache() error {
 		dirty = true
 	}
 	if rec := s.runnerRecord(); s.testRec != nil && s.testRec.File.Path != "" && *rec != s.testRec {
+		s.testRec.Key = s.testMainKey()
 		*rec = s.testRec
 		dirty = true
 	}

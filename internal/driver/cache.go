@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"kelp/internal/diag"
+	"kelp/internal/goimport"
 	"kelp/internal/iface"
 )
 
@@ -25,11 +26,10 @@ import (
 //
 //   - its base is the one computed now (baseKey), a hash of the cache format, the
 //     compiler fingerprint, the module path, the span file name, the
-//     standard-library flag, the source, and for modules with Go imports the Go
-//     environment key, which covers the Go packages of the whole program;
-//   - everything the check asked about other modules (iface.Reader) has the
-//     same answer now. The checker is deterministic and learns about other
-//     modules in no other way, so it would give the same result.
+//     standard-library flag and the source;
+//   - everything the check asked about other modules (iface.Reader) and about
+//     Go (goimport.Asked) has the same answer now. The checker is deterministic
+//     and learns about them in no other way, so it would give the same result.
 //
 // So a module is checked again when a declaration changes that it uses, and not
 // when another one of the same module does. The second condition need not be
@@ -79,6 +79,11 @@ type cacheRecord struct {
 	Files   []genFile `json:"files,omitempty"`
 	// Views maps the modules whose bodies the files depend on to their keys.
 	Views map[string]string `json:"views,omitempty"`
+	// Go is what was asked about Go while the module was checked and emitted,
+	// and GoKey the Go side (goEnvKey) that last gave these answers, "" when it
+	// has no key. The record holds only while it gets the same ones.
+	Go    goimport.Answers `json:"go,omitzero"`
+	GoKey string           `json:"goKey,omitempty"`
 }
 
 type testMainRecord struct {
@@ -134,20 +139,19 @@ func (h *hasher) add(fields ...string) {
 	}
 }
 
-// baseKey identifies what a module's check depends on besides other modules.
-func baseKey(compiler string, m *module, srcHash, goEnv string) string {
+// baseKey identifies what a module's check depends on besides other modules and
+// Go: a record says itself what it takes from those (cacheRecord.Reads and Go).
+func baseKey(compiler string, m *module, srcHash string) string {
 	h, sum := newHasher()
 	h.add("kelp-module", strconv.Itoa(cacheFormat), strconv.Itoa(iface.Version), compiler, m.module, m.file, strconv.FormatBool(m.std), srcHash)
-	if len(m.goPaths) > 0 {
-		h.add("go", goEnv)
-	}
 	return sum()
 }
 
-// moduleKey identifies everything a module's check depended on.
-func moduleKey(base string, reads map[string]string) string {
+// moduleKey identifies everything a module's check depended on: reads is what it
+// asked about other modules, and goAnswers identifies what it asked about Go.
+func moduleKey(base string, reads map[string]string, goAnswers string) string {
 	h, sum := newHasher()
-	h.add(base)
+	h.add(base, goAnswers)
 	for _, q := range slices.Sorted(maps.Keys(reads)) {
 		h.add(q, reads[q])
 	}
@@ -219,10 +223,10 @@ func compilerFingerprint(out string) (string, exeStamp) {
 
 // goEnvKey identifies everything outside Kelp sources that can change
 // what a Go import means: go.mod, go.sum, vendor/modules.txt and the
-// variables of goEnvKeyVars. The toolchain is pinned together with the
-// compiler, which is in every key. The key is
-// empty when go.mod replaces a module by a local directory, which the key
-// cannot track; modules with Go imports are then never cached.
+// variables of goEnvKeyVars, and the toolchain with its version, which can be
+// replaced where it is. The key is empty when go.mod replaces a module by a
+// local directory, which the key cannot track; what modules asked about Go is
+// then asked again in every run.
 //
 // It also covers the Go packages of the whole program and the project's own
 // Go files.
@@ -232,6 +236,7 @@ func goEnvKey(p *project, env []string, paths []string) string {
 	}
 	h, sum := newHasher()
 	h.add("go-env", string(p.goMod))
+	h.add(goimport.Toolchain(env)...)
 	addGoEnv(h, env)
 	h.add(paths...)
 	p.ownGoFiles(h, paths)
@@ -260,13 +265,18 @@ func addGoEnv(h *hasher, env []string) {
 // proxies) cannot, and some differ in every shell session.
 var goEnvKeyVars = []string{"GOROOT", "CGO_ENABLED", "GOOS", "GOARCH", "GOARM", "GOARM64", "GOAMD64"}
 
-// testMainKey identifies the generated test runner: it depends only on
-// the test modules (their keys) and the emit options.
-func testMainKey(compiler, emitKey string, modules []string, keys map[string]string) string {
+// testMainKey identifies the generated test runner, which depends only on the
+// test modules and on the emit options. It is ""
+// when the cache does not hold them all.
+func (s *session) testMainKey() string {
 	h, sum := newHasher()
-	h.add("kelp-testmain", strconv.Itoa(cacheFormat), compiler, emitKey)
-	for _, m := range modules {
-		h.add(m, keys[m])
+	h.add("kelp-testmain", strconv.Itoa(cacheFormat), s.compiler, s.emitKey)
+	for _, m := range s.roots {
+		r := s.cache.Modules[m]
+		if r == nil {
+			return ""
+		}
+		h.add(m, r.Key)
 	}
 	return sum()
 }

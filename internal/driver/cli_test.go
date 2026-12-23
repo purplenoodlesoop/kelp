@@ -241,22 +241,16 @@ func TestStaleFiles(t *testing.T) {
 
 func TestBaseKeyDependsOnEveryInput(t *testing.T) {
 	m := &module{source: &source{module: "M", file: "M.kelp"}}
-	g := &module{source: &source{module: "M", file: "M.kelp"}, goPaths: []string{"fmt"}}
-	base := baseKey("c", m, "s", "go")
+	base := baseKey("c", m, "s")
 	seen := map[string]bool{base: true}
 	for i, v := range []string{
-		baseKey("c2", m, "s", "go"),
-		baseKey("c", m, "s2", "go"),
-		baseKey("c", &module{source: &source{module: "M", file: "M.kelp", std: true}}, "s", "go"),
-		baseKey("c", g, "s", "go"),
-		baseKey("c", g, "s", "go2"),
+		baseKey("c2", m, "s"),
+		baseKey("c", m, "s2"),
+		baseKey("c", &module{source: &source{module: "M", file: "M.kelp", std: true}}, "s"),
 	} {
 		if seen[v] {
 			t.Errorf("variant %d collides", i)
 		}
 		seen[v] = true
-	}
-	if baseKey("c", m, "s", "other go") != base {
-		t.Error("the Go environment must not affect modules without Go imports")
 	}
 }

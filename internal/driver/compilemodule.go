@@ -449,10 +449,10 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 // lostViews returns a function among those reduced to nothing that other
 // modules take the body of (viewsOf), or "".
 func (c *compiled) lostViews(reduced []string) string {
-	cfg, ok := c.s.config(c.u, c.s.reader(c.u))
-	if !ok || len(reduced) == 0 {
+	if len(reduced) == 0 {
 		return ""
 	}
+	cfg := c.s.config(c.u, c.s.reader(c.u))
 	if views := c.s.fe.Views(cfg, c.u.ast); views != nil {
 		for _, d := range views.Defs {
 			if slices.Contains(reduced, core.ValueIdent(d.Name.Name)) {
