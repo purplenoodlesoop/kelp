@@ -103,9 +103,27 @@ func Way(ds []diag.Diagnostic, mods []*Module) []diag.Diagnostic {
 		}
 	}
 	for i, d := range out {
-		if m := w.byFile[d.Span.File]; m != nil && d.Fix != nil && d.Detail == nil && !w.works(m, d) {
+		m := w.byFile[d.Span.File]
+		if m == nil || d.Fix == nil || d.Detail != nil || gone[keyOf(d)] {
+			continue
+		}
+		works, t := w.works(m, d)
+		if !works {
 			out[i].Fix = nil
 			tried = true
+		}
+		if t != nil { // what goes with it came from it
+			for _, k := range t.gone {
+				if k != keyOf(d) {
+					gone[k] = true
+					tried = true
+				}
+			}
+		}
+	}
+	for i, d := range out {
+		if l, ok := d.Detail.(*lack); ok && w.byFile[d.Span.File] == nil {
+			out[i], tried = l.told(d), true
 		}
 	}
 	if len(groups) == 0 && !tried {
@@ -259,34 +277,39 @@ func (w *way) walk(roots []*missing) *trial {
 // works tries the fix of an error that the checker offers from what it saw: it is
 // not offered when the error stays, or when its own text is wrong. Whether it
 // uncovers a mistake elsewhere does not matter.
-func (w *way) works(m *Module, d diag.Diagnostic) bool {
+// Beside that it returns the trial, or nil when there was none.
+func (w *way) works(m *Module, d diag.Diagnostic) (bool, *trial) {
 	t := w.trial(nil)
 	if m.Fixed || w.checks >= mostChecks {
-		return !m.Fixed
+		return !m.Fixed, nil
 	}
 	lines := diag.NewLineIndex(m.File, m.Source)
 	from, to := d.Span.Start.Offset, d.Span.End.Offset
 	for _, e := range d.Fix.Edits {
 		if e.Span.File != m.File {
-			return true // not of the checker
+			return true, nil // not of the checker
 		}
 		if lines.Pos(e.Span.Start.Offset).Line == d.Span.Start.Line {
 			from, to = min(from, e.Span.Start.Offset), max(to, e.Span.End.Offset)
 		}
 	}
 	if !t.editAll(m, d.Fix.Edits) || !t.check(map[*Module]bool{m: true}) {
-		return false
+		return false, nil
 	}
 	if slices.ContainsFunc(t.now[m], func(e diag.Diagnostic) bool { return e.Code == CodeUnknownImport }) {
-		return true // the new import of a module that was not read
+		return true, nil // the new import of a module that was not read
 	}
 	if slices.ContainsFunc(t.now[m], func(e diag.Diagnostic) bool { return keyOf(e) == keyOf(d) && e.Message == d.Message }) {
-		return false
+		return false, nil
 	}
 	_, other := t.news()
-	return !slices.ContainsFunc(other, func(e diag.Diagnostic) bool {
+	if slices.ContainsFunc(other, func(e diag.Diagnostic) bool {
 		return e.Span.File == m.File && e.Span.Start.Offset >= from && e.Span.End.Offset <= to
-	})
+	}) {
+		return false, nil
+	}
+	t.finish()
+	return true, t
 }
 
 // try makes the edits of a guess, one after the other, and completes d by those
@@ -454,7 +477,11 @@ func (t *trial) again(m *missing) *missing {
 func (t *trial) finish() {
 	for _, d := range t.w.base {
 		m := t.w.byFile[d.Span.File]
-		if ds, checked := t.now[m]; m != nil && checked && !slices.ContainsFunc(ds, func(e diag.Diagnostic) bool { return keyOf(e) == keyOf(d) }) {
+		// A new error in its line is the same mistake, seen better.
+		if ds, checked := t.now[m]; m != nil && checked && !slices.ContainsFunc(ds, func(e diag.Diagnostic) bool {
+			_, old := t.w.base[keyOf(e)]
+			return e.Span == d.Span || !old && e.Span.Start.Line == d.Span.Start.Line
+		}) {
 			t.gone = append(t.gone, keyOf(d))
 		}
 	}
@@ -693,18 +720,16 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 		}
 		return d
 	case t.broken && len(t.ends) == 0 && len(t.other) == 0:
-		if root.here != "" {
-			return d.WithNote("handle it: %s; or let the callers of %s decide, and add it to its requirements", root.here, root.fn)
-		}
-		return d.WithNote("add it to the requirements of %s and of what calls it", root.fn)
+		return root.told(d)
 	}
 	stuck := len(t.ends) == 0 && len(t.other) > 0
+	var all []string // what has to be done, in one note
 	if list != "" && !stuck {
-		d = d.WithNote("to let the callers decide, add %s", list)
+		all = append(all, "add "+list)
 	}
 	for i, e := range t.ends {
 		if i == 4 {
-			d = d.WithNote("and %d more places", len(t.ends)-i)
+			all = append(all, fmt.Sprintf("handle it in %d more places", len(t.ends)-i))
 			break
 		}
 		what := e.end
@@ -715,10 +740,17 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 			what = e.here
 		}
 		if e.d.Span == root.d.Span && e.is(root) {
-			d = d.WithNote("%s", what)
+			all = append(all, what)
 		} else {
-			d = d.WithRelated(e.d.Span, "%s calls %s, and is where it has to be handled: %s", name(e), nameOr(e.callee, "it"), what)
+			d = d.WithRelated(e.d.Span, "%s calls %s, and has to handle it", name(e), nameOr(e.callee, "it"))
+			all = append(all, fmt.Sprintf("handle it in %s, at %s: %s", name(e), e.d.Span, what))
 		}
+	}
+	switch {
+	case len(all) > 1:
+		d = d.WithNote("all of this together: %s", strings.Join(all, "; then "))
+	case len(all) == 1:
+		d = d.WithNote("%s", all[0])
 	}
 	if n := t.next; n != nil && len(n.Notes) > 0 && len(t.other) == 0 {
 		d = d.WithRelated(n.Span, "and then: %s; %s", n.Message, n.Notes[len(n.Notes)-1])
@@ -740,6 +772,17 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 		d = d.WithNote("or handle it here: %s", root.here)
 	}
 	return d
+}
+
+// told is the message where the way could not be tried.
+func (l *lack) told(d diag.Diagnostic) diag.Diagnostic {
+	switch {
+	case l.add == nil:
+		return d.WithNote("%s", l.end)
+	case l.here != "":
+		return d.WithNote("add it to the requirements of %s and of what calls it; or handle it here: %s", l.fn, l.here)
+	}
+	return d.WithNote("add it to the requirements of %s and of what calls it", l.fn)
 }
 
 // tellGiven offers the value that is there already instead of the effect.

@@ -1,8 +1,10 @@
 package check
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -37,7 +39,8 @@ func TestWay(t *testing.T) {
 				fixed := t.TempDir()
 				edits := ds[0].Fix.Edits
 				sort.SliceStable(edits, func(i, j int) bool { return edits[i].Span.Start.Offset > edits[j].Span.Start.Offset })
-				for name, src := range srcs {
+				for _, name := range slices.Sorted(maps.Keys(srcs)) {
+					src := srcs[name]
 					text := string(src)
 					for _, e := range edits {
 						if e.Span.File == name {

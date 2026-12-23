@@ -623,7 +623,62 @@ func (c *checker) listName(info *importInfo, n *syntax.Name) {
 			WithFix("list the type", diag.TextEdit{Span: n.Span(), NewText: v.data.Name.Name}))
 	default:
 		d := c.notVisible(n.Span(), info.path, "name", n.Text)
+		if h, ok := c.listedElsewhere(d, info, n); ok {
+			c.add(h)
+			return
+		}
 		c.add(c.suggest(d, n.Span(), n.Text, info.scope.typeNames()))
+	}
+}
+
+// listedElsewhere explains a name in the list of the wrong import: a module uses
+// the types of others and does not hand them on.
+func (c *checker) listedElsewhere(d diag.Diagnostic, info *importInfo, n *syntax.Name) (diag.Diagnostic, bool) {
+	for i := range c.mod.Imports {
+		im := &c.mod.Imports[i]
+		if im.Kind == syntax.ImportJS || im.Kind == syntax.ImportGo || im.Path == info.path || c.deps.Module(im.Path) == nil {
+			continue
+		}
+		s := c.scopeOf(im.Path)
+		if s == nil || s.typ(n.Text) == nil {
+			continue
+		}
+		d = d.WithNote("%s is declared in %s, which is imported, too: list it there", n.Text, im.Path)
+		names := info.imp.Names
+		at := slices.Index(names, n)
+		cut := diag.TextEdit{Span: diag.Span{File: n.Span().File}}
+		switch {
+		case at < 0:
+			return d, true
+		case at > 0:
+			cut.Span.Start, cut.Span.End = names[at-1].Span().End, n.Span().End
+		case len(names) > 1:
+			cut.Span.Start, cut.Span.End = n.Span().Start, names[1].Span().Start
+		default:
+			cut.Span.Start, cut.Span.End = info.imp.PathSpan.End, info.imp.Span().End
+			if info.imp.AliasSpan.IsValid() {
+				cut.Span.Start = info.imp.AliasSpan.End
+			}
+		}
+		edits := []diag.TextEdit{cut}
+		if !slices.ContainsFunc(im.Names, func(o *syntax.Name) bool { return o.Text == n.Text }) {
+			edits = append(edits, listEdit(im, n.Text))
+		}
+		return d.WithFix("list "+n.Text+" in the import of "+im.Path, edits...), true
+	}
+	return d, false
+}
+
+// listEdit adds a name to the list of an import.
+func listEdit(im *syntax.Import, name string) diag.TextEdit {
+	switch {
+	case len(im.Names) > 0:
+		at := im.Names[len(im.Names)-1].Span()
+		return insertAt(at.File, at.End, ", "+name)
+	case im.AliasSpan.IsValid():
+		return insertAt(im.AliasSpan.File, im.AliasSpan.End, " ("+name+")")
+	default:
+		return insertAt(im.PathSpan.File, im.PathSpan.End, " ("+name+")")
 	}
 }
 
@@ -955,18 +1010,7 @@ func (c *checker) unlisted(d diag.Diagnostic, name string) (diag.Diagnostic, boo
 	}
 	// With two modules to choose from there is no one fix.
 	if len(found) == 1 {
-		im := found[0].imp
-		var edit diag.TextEdit
-		switch {
-		case len(im.Names) > 0:
-			at := im.Names[len(im.Names)-1].Span()
-			edit = insertAt(at.File, at.End, ", "+name)
-		case im.AliasSpan.IsValid():
-			edit = insertAt(im.AliasSpan.File, im.AliasSpan.End, " ("+name+")")
-		default:
-			edit = insertAt(im.PathSpan.File, im.PathSpan.End, " ("+name+")")
-		}
-		d = d.WithFix(fmt.Sprintf("add %s to the import of %s", name, found[0].path), edit)
+		d = d.WithFix(fmt.Sprintf("add %s to the import of %s", name, found[0].path), listEdit(found[0].imp, name))
 	}
 	return d, len(found) > 0
 }

@@ -36,7 +36,6 @@ var severalMistakes = map[string]int{
 	"Either":                  2,
 	"or in words":             2, // "or" and "not"
 	"return in both branches": 2,
-	"using csharp":            2, // the word, and the action that the call lacks
 }
 
 // unfinished are the programs whose fixes lead to the next error, and why.

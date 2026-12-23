@@ -2105,11 +2105,6 @@ Main.kelp:2:3: error[E0200]: Kelp has no using: the rest of a block is given to 
   |   ^~~~~
     note: with file = using(() -> open(), (file) -> close(file)) closes at the end of the block
     fix: write with
-Main.kelp:2:13: error[E0303]: lent takes 2 arguments, but 1 is given
-2 |   using y = lent(x)
-  |             ^~~~~~~
-    note: a call gives all arguments at once; to leave some open, write a lambda: (x) -> lent(a, x)
-    note: its type is Int fn(Int, Int fn(Int))
 == with a block
 Main.kelp:2:16: error[E0143]: "with" has no braces: it gets what follows, up to the end of the block that it stands in
 2 |   with lent(x) {
@@ -2243,3 +2238,15 @@ Main.kelp:3:5: note: inner may perform nothing: it is pure
 Main.kelp:7:5: note: middle calls inner
 Main.kelp:11:5: note: outer calls middle
     fix: add Fail<Broken> to the requirements of inner, middle and outer
+== a type listed in the import of the wrong module
+Main.kelp:2:21: error[E0203]: module Other does not declare Token
+2 | import Other (Item, Token)
+  |                     ^~~~~
+    note: Token is declared in Shop, which is imported, too: list it there
+    fix: list Token in the import of Shop
+== a type of a module, used twice and not listed
+Main.kelp:3:7: error[E0200]: unknown type Item
+3 | Array<Item> f(Item item) {
+  |       ^~~~
+    note: the module Shop has Item: add it to the import's list, `import Shop (Item)`
+    fix: add Item to the import of Shop

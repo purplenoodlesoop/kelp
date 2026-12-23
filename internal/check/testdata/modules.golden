@@ -90,11 +90,6 @@ Bad.kelp:10:3: error[E0200]: unknown name find
    |   ^~~~
     note: find is an operation of the effect Users, which is always written: Users.find
     fix: write Users.find
-Bad.kelp:14:3: error[E0200]: unknown variant Guest
-14 |   Guest
-   |   ^~~~~
-    note: Guest is a variant of Users.Kind; write Users.Guest, or list Kind in the import
-    fix: write Users.Guest
 Bad.kelp:18:9: error[E0200]: the effect Users has no operation serch, and the module Repo.Users has no function of that name
 18 |   Users.serch("1")
    |         ^~~~~

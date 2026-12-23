@@ -245,6 +245,7 @@ type archiveFile struct {
 	src       []byte
 	showIface bool // the archive's comment contains "[interface]"
 	entry     bool // Main.kelp of an archive whose comment contains "[entry]"
+	each      bool // show every error, also what follows from another
 }
 
 func parseArchive(data []byte) []archiveFile {
@@ -267,6 +268,11 @@ func parseArchive(data []byte) []archiveFile {
 	if strings.Contains(comment, "[entry]") {
 		for i := range files {
 			files[i].entry = files[i].name == "Main.kelp"
+		}
+	}
+	if strings.Contains(comment, "[each]") {
+		for i := range files {
+			files[i].each = true
 		}
 	}
 	if strings.Contains(comment, "[interface]") {
@@ -343,7 +349,17 @@ func runArchiveWith(t *testing.T, files []archiveFile, importer *goimport.Fake) 
 		}
 		sections = append(sections, s)
 	}
-	all = Way(all, checked)
+	told := Way(all, checked)
+	if len(files) > 0 && files[0].each {
+		// Also those that Way leaves out, because the fix of another mends them.
+		for i, d := range all {
+			if j := slices.IndexFunc(told, func(o diag.Diagnostic) bool { return o.Span == d.Span && o.Code == d.Code }); j >= 0 {
+				all[i] = told[j]
+			}
+		}
+		told = all
+	}
+	all = told
 	var out strings.Builder
 	for i, f := range files {
 		ds := slices.DeleteFunc(slices.Clone(all), func(d diag.Diagnostic) bool { return d.Span.File != f.name })

@@ -869,7 +869,7 @@ func (s *session) way(ds []diag.Diagnostic) []diag.Diagnostic {
 	}
 	var mods []*check.Module
 	for _, name := range s.g.order {
-		if u := s.units[name]; !u.std && (u.checked || u.hit) && !u.wrongBelow {
+		if u := s.units[name]; !u.std && (u.checked || u.hit) {
 			mods = append(mods, &check.Module{Name: name, File: u.file, Source: u.src, Fixed: u.lib || u.pkg != nil,
 				Below: func(m string) bool { d := s.units[m]; return d != nil && s.reaches(u, d) },
 				Config: func(over check.Changed) *check.Config {

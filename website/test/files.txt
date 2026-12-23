@@ -339,6 +339,10 @@ ee5c82a7b5abb40b tests/err_type_mismatch/Main.kelp
 2280ad3f3b279eb2 tests/err_visible_mentions_private/Main.kelp
 fe37a3d4c83b1af5 tests/err_with_second/Main.kelp
 d42b0ee119fbf053 tests/err_with_second/steps/1/Main.kelp
+42badd7d48f50988 tests/err_wrong_list/Garage.kelp
+7dc59df6f96fbf44 tests/err_wrong_list/Main.kelp
+2d4a4ea4d344b94c tests/err_wrong_list/Paint.kelp
+6d2af233e7a027cd tests/err_wrong_list/steps/1/Main.kelp
 c3f348122eeede84 tests/functor_two_instances/Functors.kelp
 1cef3b438c648ff7 tests/go_erasing/Main.kelp
 3466aa03ee674b11 tests/go_erasing/lib/Lib/Key.kelp

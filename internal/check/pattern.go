@@ -570,12 +570,12 @@ func (c *checker) matchedByPosition(at diag.Span, p *syntax.VariantPat, ct *type
 		}
 	}
 	if wild && len(texts) > 0 {
-		c.add(diag.Errorf(CodeFieldNaming, at, "the fields of %s are named, and a pattern that needs none of them says %s(...)", ct.Name, ct.Name).
+		c.add(diag.Errorf(CodeFieldNaming, at, "the fields of %s are named, and a pattern that needs none of them says %s(...)", ct.Name, p.Variant.String()).
 			WithNote("its fields: %s", strings.Join(ct.FieldNames, ", ")).
-			WithFix("write "+ct.Name+"(...)", c.replace(p.Args[0].Span().Start, p.Args[len(p.Args)-1].Span().End, "...")))
+			WithFix("write "+p.Variant.String()+"(...)", c.replace(p.Args[0].Span().Start, p.Args[len(p.Args)-1].Span().End, "...")))
 		return
 	}
-	c.positionalField(at, ct, "matching", texts)
+	c.positionalField(at, ct, p.Variant.String(), "matching", texts)
 	if len(texts) == len(ct.FieldNames) {
 		last := len(c.diags) - 1
 		c.diags[last] = c.diags[last].WithFix("name the fields", edits...)

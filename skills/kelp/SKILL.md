@@ -22,10 +22,9 @@ kelp doc Std.String           # the signatures of a module, also of your own
 ```
 
 A project's own check script, if there is one, is what has to pass. An error names the cause;
-**a `fix:` has been tried and works, so make that edit**, in every file it names. Fix the
-first error first.
-`kelp fmt .` writes the one layout; use it where the project keeps to it
-(`kelp fmt --check .` is silent).
+**a `fix:` has been tried and works, so make that edit**, in every file it names, and do all
+that a note asks for before you check again. Fix the first error first. `kelp fmt .` writes the
+one layout; it is needed only where the project's check asks for it.
 
 ## A whole program
 
@@ -98,6 +97,7 @@ bookings[Test]() {
 | `xs.map(f)`, `xs.length`, `xs[0]` | `Functor.map(xs, f)`, `Array.length(xs)`, `Array.get(xs, 0)`; `.` reads fields, and calls methods of Go values only |
 | `null`, `try`/`catch` | `Option`: `Some(x)`, `None`; `Fail<YourError>` |
 | `x => e`, `\x -> e` | `(x) -> e`; no partial application |
+| `xs.push(x)`, `[...xs, x]` | `xs ++ [x]`, a new array; a text likewise, `a ++ b` |
 | `"a" + "b"`, `str(n)`, `true`, `not a` | `"a" ++ "b"`, `"n is ${n}"`, `True`, `!a` |
 | `n -> ...`, `_ -> ...` as the last arm | `else n -> ...`, `else -> ...` |
 | `;`, `else` on a new line | no semicolons; `} else {` |
@@ -108,7 +108,7 @@ bookings[Test]() {
 
 - **Fields.** `User(id = "1", age = 30)`: named fields are given by name, also a single one.
   A bare `id` means `id = id`, in patterns too. `User(...old, age = 31)` copies. In a
-  pattern, `User(id, ...)` skips the others and `Circle(...)` all of them. Only a field declared without a
+  pattern, `User(id, ...)` skips the others and `Circle(...)` all of them, never `Circle(_)`. Only a field declared without a
   name goes by position: `type Email(String)`, `Email("a@b.c")`.
 - **Blocks.** A step that is not last returns nothing or is bound; `_ = f()` drops a
   result. After `->` stands one expression; several steps need `{ ... }`.

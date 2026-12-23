@@ -2876,3 +2876,18 @@ Int middle(Int n) {
 Int outer[State<Int>](Int n) {
   middle(n) + State.get()
 }
+
+== a type listed in the import of the wrong module
+import Shop (Token)
+import Other (Item, Token)
+
+Int f(Item item, Token _, Token _) {
+  item.number
+}
+
+== a type of a module, used twice and not listed
+import Shop
+
+Array<Item> f(Item item) {
+  [item]
+}

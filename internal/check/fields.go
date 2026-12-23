@@ -71,8 +71,9 @@ func argNames(args []*syntax.Arg) []string {
 }
 
 // positionalField reports a field given by position where fields are named. args
-// are all that is written between the parentheses, as far as it has no name.
-func (c *checker) positionalField(span diag.Span, ct *types.CtorInfo, doing string, args []string) {
+// are all that is written between the parentheses, as far as it has no name, and
+// name is that of the variant as written.
+func (c *checker) positionalField(span diag.Span, ct *types.CtorInfo, name, doing string, args []string) {
 	d := diag.Errorf(CodeFieldNaming, span, "the fields of %s are named, so each is given by name when %s", ct.Name, doing)
 	if len(args) == len(ct.FieldNames) {
 		named := make([]string, len(args))
@@ -81,7 +82,7 @@ func (c *checker) positionalField(span diag.Span, ct *types.CtorInfo, doing stri
 				named[i] = a
 			}
 		}
-		if text := ct.Name + "(" + strings.Join(named, ", ") + ")"; len(text) <= 80 && !strings.Contains(text, "\n") {
+		if text := name + "(" + strings.Join(named, ", ") + ")"; len(text) <= 80 && !strings.Contains(text, "\n") {
 			c.add(d.WithNote("write %s", text))
 			return
 		}
@@ -108,7 +109,7 @@ func (c *checker) givenByPosition(e *syntax.Call, ct *types.CtorInfo) bool {
 			texts = append(texts, c.mod.Text(a.Span()))
 		}
 	}
-	c.positionalField(e.Args[first].Span(), ct, "building", texts)
+	c.positionalField(e.Args[first].Span(), ct, c.mod.Text(e.Fn.Span()), "building", texts)
 	if named || len(e.Args) != len(ct.FieldNames) {
 		return true
 	}

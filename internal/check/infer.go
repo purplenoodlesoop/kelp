@@ -411,7 +411,7 @@ func (c *checker) inferPipe(x *ctx, p *syntax.Pipe) (core.Expr, types.Type) {
 			c.inferArgs(x, call.Args)
 			return errExpr(p.Span()), types.ErrorType
 		} else if ent.kind == valCtor && ent.ctor.Named() {
-			c.positionalField(p.Left.Span(), ent.ctor, "building", []string{c.mod.Text(p.Left.Span())})
+			c.positionalField(p.Left.Span(), ent.ctor, c.mod.Text(call.Fn.Span()), "building", []string{c.mod.Text(p.Left.Span())})
 			c.inferArgs(x, call.Args)
 			_, res, _ := c.instCtor(ent.data, ent.ctor)
 			return errExpr(p.Span()), res
