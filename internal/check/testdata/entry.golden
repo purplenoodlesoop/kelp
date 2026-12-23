@@ -11,5 +11,5 @@
   (import Std.Prelude)
   (def Main.main : fn[Go, Async]() exported
     ()
-    (block (let _ (call (global Lib.main) (lit Int 1))) (lit () ())))
+    (block (let one#1 (call (global Lib.main) (lit Int 1))) (lit () ())))
   (foreign-effects Std.Prelude.Async Std.Prelude.Go))

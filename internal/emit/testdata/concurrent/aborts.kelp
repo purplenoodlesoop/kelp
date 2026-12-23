@@ -1,0 +1,193 @@
+// The value of an abort: evaluated where the match is written, once the computation is abandoned
+// with its cleanup and its tasks.
+
+import Std.Go
+import Std.String
+import Std.Task
+import Std.Time
+import go "example.org/t/help" as Help
+
+effect Quit {
+  Never quit(Int code)
+}
+
+effect Outer {
+  Never out(Int code)
+}
+
+type Lines = [State<Array<String>>]
+
+say[Lines](String s) {
+  State.update((xs) -> xs ++ [s])
+}
+
+Int leave[Quit](Int n) {
+  match Quit.quit(n) {}
+}
+
+Int leaveOut[Outer](Int n) {
+  match Outer.out(n) {}
+}
+
+// What a part gives, or how it crashed, and what it said.
+(String, Array<String>) outcome[Go, Async](Int fn[Lines, Go, Async]() part) {
+  runState([], () -> match Task.attempt(part) {
+    Ok(n) -> "${n}",
+    Err(crash) -> if String.contains(crash.message, "abort cannot leave") {
+      "at the Go boundary"
+    } else {
+      crash.message
+    }
+  })
+}
+
+// The cleanup adds 10 to what the value reads.
+Int readsState[Lines]() {
+  (r, n) = runState(1, () -> match finally(() -> State.update((Int n) -> n + 10), () -> leave(5)) {
+    Quit.quit(code) -> abort code * 100 + State.get()
+  })
+  r * 1000 + n
+}
+
+Int inTask[Lines, Async]() {
+  match Task.scope(() -> {
+    other = Task.spawn(() -> finally(() -> say("sibling released"), () -> Task.forever()))
+    Task.sleep(Time.milliseconds(20))
+    _ = Task.spawn(() -> finally(() -> say("released"), () -> leave(3)))
+    Task.await(other)
+  }) {
+    Quit.quit(code) -> abort {
+      say("value")
+      Task.sleep(Time.milliseconds(5))
+      code + 1
+    }
+  }
+}
+
+Int throughGo[Lines, Go, Async]() {
+  match Help.Number((_) -> finally(() -> say("released"), () -> leave(3))) {
+    Quit.quit(code) -> abort {
+      say("never")
+      code
+    }
+  }
+}
+
+Int insideGo[Lines, Go, Async]() {
+  Help.Number((_) -> match Task.timeout(Time.milliseconds(10), () ->
+    finally(() -> say("released"), () -> leave(3))
+  ) {
+    Quit.quit(code) -> abort {
+      Task.sleep(Time.milliseconds(40))
+      say("value")
+      code
+    },
+    else r -> getOr(r, 0)
+  })
+}
+
+Int abortsAgain[Lines]() {
+  match finally(
+    () -> say("outer released"),
+    () -> match finally(() -> say("inner released"), () -> leave(1)) {
+      Quit.quit(code) -> abort {
+        say("first value")
+        leaveOut(code + 1)
+      }
+    }
+  ) {
+    Outer.out(code) -> abort {
+      say("second value")
+      code * 10
+    }
+  }
+}
+
+Int failsAgain[Lines]() {
+  Result<String, Int> r = try(() -> match finally(() -> say("released"), () -> leave(1)) {
+    Quit.quit(code) -> abort {
+      say("value")
+      fail("again ${code}")
+    }
+  })
+  match r {
+    Ok(n) -> n,
+    Err(e) -> {
+      say(e)
+      7
+    }
+  }
+}
+
+Int cleanupCrashes[Lines]() {
+  match finally(
+    () -> {
+      say("cleanup")
+      unreachable("in the cleanup")
+    },
+    () -> leave(1)
+  ) {
+    Quit.quit(code) -> abort {
+      say("value")
+      code + 1
+    }
+  }
+}
+
+Int cleanupAborts[Lines]() {
+  match finally(
+    () -> {
+      _ = leave(50)
+      ()
+    },
+    () -> leave(1)
+  ) {
+    Quit.quit(code) -> {
+      say("arm ${code}")
+      abort {
+        say("value ${code}")
+        code + 1
+      }
+    }
+  }
+}
+
+Int valueCrashes[Lines]() {
+  match finally(() -> say("released"), () -> leave(0)) {
+    Quit.quit(code) -> abort 1 / code
+  }
+}
+
+Int nested[Lines, Async]() {
+  r = Task.timeout(Time.milliseconds(300), () ->
+    match Task.timeout(Time.milliseconds(30), () -> leave(2)) {
+      Quit.quit(code) -> abort {
+        Task.sleep(Time.milliseconds(80))
+        say("past the inner limit")
+        Task.sleep(Time.seconds(60))
+        say("never")
+        Some(code)
+      }
+    }
+  )
+  match r {
+    None -> 9,
+    Some(_) -> 0
+  }
+}
+
+values[Test, Go, Async]() {
+  Test.assertEqual(("511011", []), outcome(readsState))
+  Test.assertEqual(("4", ["released", "sibling released", "value"]), outcome(inTask))
+  Test.assertEqual(("at the Go boundary", ["released"]), outcome(throughGo))
+  Test.assertEqual(("3", ["released", "value"]), outcome(insideGo))
+  Test.assertEqual(
+    ("20", ["inner released", "first value", "outer released", "second value"]),
+    outcome(abortsAgain)
+  )
+  Test.assertEqual(("7", ["released", "value", "again 1"]), outcome(failsAgain))
+  Test.assertEqual(("2", ["cleanup", "value"]), outcome(cleanupCrashes))
+  Test.assertEqual(("2", ["arm 1", "arm 50", "value 1"]), outcome(cleanupAborts))
+  Test.assertEqual(("integer divide by zero", ["released"]), outcome(valueCrashes))
+  Test.assertEqual(("9", ["past the inner limit"]), outcome(nested))
+}

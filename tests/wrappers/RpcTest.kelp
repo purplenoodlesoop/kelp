@@ -85,12 +85,12 @@ Array<Rpc.Route<r>> talk(Chan<String> left) {
         asked
       },
       101 -> {
-        _ = Chan.send(left, "came")
+        Chan.send(left, "came")
         tellingTheEnd(left, () -> Task.sleep(Time.minutes(5)))
         asked
       },
       102 -> {
-        _ = Chan.send(left, "came")
+        Chan.send(left, "came")
         Task.sleep(Time.milliseconds(300))
         asked
       },
@@ -110,10 +110,7 @@ Array<Rpc.Route<r>> talk(Chan<String> left) {
     }),
     Rpc.bidiStreaming(Everything.talkDouble, (_, incoming, send) -> using(
       () -> (),
-      (_) -> {
-        _ = Task.timeout(Time.milliseconds(1), () -> Chan.send(left, "ended"))
-        ()
-      },
+      (_) -> { _ = Task.timeout(Time.milliseconds(1), () -> Chan.send(left, "ended")) },
       (_) -> Rpc.forEach(incoming, (message) -> send(Inner(value = message.value * 2)))
     ))
   ]
@@ -122,14 +119,7 @@ Array<Rpc.Route<r>> talk(Chan<String> left) {
 // Says when the action has ended, in whatever way: a caller that leaves ends it
 // while it waits or while it sends.
 tellingTheEnd[Async, r](Chan<String> left, fn[r]() action) {
-  using(
-    () -> (),
-    (_) -> {
-      _ = Chan.send(left, "left")
-      ()
-    },
-    (_) -> action()
-  )
+  using(() -> (), (_) -> Chan.send(left, "left"), (_) -> action())
 }
 
 // Comes to its end only after the caller's 50 ms, and then succeeds, or fails in
@@ -194,10 +184,7 @@ a inFolder[Go, r](a fn[Go, r](String) action) {
   made = using(
     () -> try(() -> Os.MkdirTemp("", "kelp-rpc")),
     (folder) -> match folder {
-      Ok(path) -> {
-        _ = try(() -> Os.RemoveAll(path))
-        ()
-      },
+      Ok(path) -> { _ = try(() -> Os.RemoveAll(path)) },
       Err(_) -> ()
     },
     (folder) -> Functor.map(folder, action)
@@ -435,7 +422,7 @@ String whileStopping[Test, Go, Async](Limits limits, Int32 asked, Chan<String> l
       None -> "no server"
     })
     beside(Plain(here), limits, left, (address) -> {
-      _ = Chan.send(started, address)
+      Chan.send(started, address)
       Test.assertEqual(Some("came"), Chan.receive(left))
     })
     Task.await(call)
@@ -745,8 +732,7 @@ bothSidesOfAStreamWorkTogether[Test, Go, Async]() {
         },
         (answer) -> {
           State.update((before) -> before ++ [answer.value])
-          _ = Chan.send(answers, answer.value)
-          ()
+          Chan.send(answers, answer.value)
         }
       )
     )))

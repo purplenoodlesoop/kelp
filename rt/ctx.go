@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 	"sync/atomic"
+	"unsafe"
 )
 
 // Ctx is the dynamic environment of handlers: an immutable list, innermost
@@ -29,6 +30,12 @@ func Push(c *Ctx, effect, types string, h any) *Ctx {
 	return &Ctx{parent: c, effect: effect, types: types, h: h}
 }
 
+// same is a == b, quick where the two are one constant, as the texts of an
+// effect in the program almost always are.
+func same(a, b string) bool {
+	return len(a) == len(b) && (unsafe.StringData(a) == unsafe.StringData(b) || a == b)
+}
+
 // Get returns the innermost handler of effect for the given types. Code that
 // boxes some of those types may have pushed it with another Go type than H;
 // it is then converted.
@@ -49,7 +56,7 @@ func (c *Ctx) find(effect, types string) any {
 		if c.cross != nil {
 			return c.findCrossed(effect, types)
 		}
-		if c.effect == effect && c.types == types {
+		if same(c.effect, effect) && same(c.types, types) {
 			return c.h
 		}
 	}

@@ -9,7 +9,7 @@ import Std.Time
 bytesArriveAsTheyWereSent[Test, Go, Async]() {
   (first, second) = (Bytes.fromArray([1, 2, 3]), Bytes.fromArray([4, 5, 6]))
   answer = served(echo, (path) -> try(() -> LocalSocket.connect(path, (connection) -> {
-    areSent = (LocalSocket.send(connection, first), LocalSocket.send(connection, second))
+    areSent = (LocalSocket.offer(connection, first), LocalSocket.offer(connection, second))
     (areSent, LocalSocket.receive(connection, 3), LocalSocket.receive(connection, 3))
   })))
   Test.assertEqual(Ok(((True, True), Some(first), Some(second))), answer)
@@ -19,7 +19,7 @@ manyBytesArriveWhole[Test, Go, Async]() {
   many = Bytes.fromArray(Array.repeat(7, 3 * 100_000))
   answer = served(echo, (path) -> try(() -> LocalSocket.connect(path, (connection) ->
     Task.scope(() -> {
-      _ = Task.spawn(() -> LocalSocket.send(connection, many))
+      Task.start(() -> LocalSocket.send(connection, many))
       LocalSocket.receive(connection, Bytes.length(many))
     })
   )))
@@ -30,17 +30,17 @@ manyBytesArriveWhole[Test, Go, Async]() {
 noMoreAreOpenThanAllowed[Test, Go, Async]() {
   answers = served(echo, (path) -> {
     ask = (Connection connection) -> {
-      _ = LocalSocket.send(connection, Bytes.fromArray([1, 2, 3]))
+      LocalSocket.send(connection, Bytes.fromArray([1, 2, 3]))
       LocalSocket.receive(connection, 3) != None
     }
     (full, late) = (Chan.make(1), Chan.make(1))
     Task.scope(() -> {
-      _ = Task.spawn(() -> {
+      Task.start(() -> {
         _ = Chan.receive(full)
         Chan.send(late, try(() -> LocalSocket.connect(path, ask)))
       })
       early = try(() -> connectedTimes(path, 8, () -> {
-        _ = Chan.send(full, ())
+        Chan.send(full, ())
         Chan.select(
           [Chan.onReceive(late, Some), Chan.onTimeout(Time.milliseconds(100), () -> None)]
         )
@@ -57,7 +57,7 @@ a connectedTimes[Go, Async, Fail<SocketError>](String path, Int count, a fn[Go, 
     action()
   } else {
     LocalSocket.connect(path, (connection) -> {
-      _ = LocalSocket.send(connection, Bytes.fromArray([1, 2, 3]))
+      LocalSocket.send(connection, Bytes.fromArray([1, 2, 3]))
       _ = LocalSocket.receive(connection, 3)
       connectedTimes(path, count - 1, action)
     })
@@ -68,13 +68,9 @@ a connectedTimes[Go, Async, Fail<SocketError>](String path, Int count, a fn[Go, 
 theServerKnowsWhoCalls[Test, Go, Async]() {
   callers = Chan.make(2)
   _ = served(
-    (connection, caller) -> {
-      _ = Chan.send(callers, caller)
-      ()
-    },
+    (connection, caller) -> Chan.send(callers, caller),
     (path) -> Foldable.forEach([1, 2], (_) -> {
       _ = try(() -> LocalSocket.connect(path, (connection) -> LocalSocket.receive(connection, 1)))
-      ()
     })
   )
   (first, second) = (Chan.receive(callers), Chan.receive(callers))
@@ -86,10 +82,8 @@ theServerKnowsWhoCalls[Test, Go, Async]() {
 }
 
 whoeverWaitsLearnsThatTheOtherEndIsGone[Test, Go, Async]() {
-  hangingUp = (Connection connection, Caller _caller) -> {
-    _ = LocalSocket.send(connection, Bytes.fromArray([1, 2]))
-    ()
-  }
+  hangingUp = (Connection connection, Caller _caller) ->
+    LocalSocket.send(connection, Bytes.fromArray([1, 2]))
   answer = served(hangingUp, (path) ->
     try(() -> LocalSocket.connect(path, (connection) -> LocalSocket.receive(connection, 3)))
   )
@@ -105,6 +99,23 @@ theSocketGoesAwayWithItsServer[Test, Go, Async]() {
       Err(NotReachable(...)) -> True,
       else -> False
     })
+  })
+}
+
+// Also when it is cancelled before all of its tasks have begun.
+aServerEndsHoweverSoonItIsCancelled[Test, Go, Async]() {
+  inFolder((folder) -> Foldable.forEach(Array.range(0, 200), (round) -> {
+    path = "${folder}/${round}.sock"
+    ended = Task.race(() -> serve(path, None, echo), () -> Ok(waitFor(path)))
+    Test.assertEqual(Ok(()), ended)
+  }))
+}
+
+aServerThatIsCancelledHasNotFailed[Test, Go, Async]() {
+  inFolder((folder) -> {
+    listen = Listen(path = "${folder}/a.sock", mode = 0o600, group = None)
+    ended = try(() -> Task.timeout(Time.milliseconds(20), () -> LocalSocket.serve(listen, 8, echo)))
+    Test.assertEqual(Ok(None), ended)
   })
 }
 
@@ -135,7 +146,7 @@ aGroupThatIsNotThereIsSaid[Test, Go, Async]() {
 // Sends back what comes, three bytes at a time.
 echo[Go, Async](Connection connection, Caller caller) {
   match LocalSocket.receive(connection, 3) {
-    Some(bytes) -> if LocalSocket.send(connection, bytes) { echo(connection, caller) },
+    Some(bytes) -> if LocalSocket.offer(connection, bytes) { echo(connection, caller) },
     None -> ()
   }
 }

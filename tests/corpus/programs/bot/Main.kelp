@@ -49,7 +49,6 @@ answersOverHttp[Test, Go, Async]() {
     _ = Go.sliceSet(Go.deref(requests), 0, request.URL.Path ++ "\n" ++ body)
     _ =
       try(() -> response.Write(Go.stringToBytes("{\"ok\": true, \"result\": {\"message_id\": 1}}")))
-    ()
   }))
   match try(() -> Telegram.connect(Telegram.Bot(token = "1:secret", server = server.URL, answer))) {
     Err(message) -> Test.assertEqual("connected", message),

@@ -1,9 +1,9 @@
 /// Bytes between programs of one machine, over Unix sockets. The server knows who calls: the kernel
 /// says so, over `github.com/tailscale/peercred`.
 
+import Lib.Internal.Waiting
 import Std.Array
 import Std.Bytes (Bytes)
-import Std.Chan (Chan)
 import Std.Go
 import Std.Int
 import Std.Task
@@ -37,8 +37,9 @@ type SocketError =
   | SocketFailed(String message)
 
 /// Runs the action with each connection, in a task of its own, and closes the connection after it.
-/// At most `connections` are open at once, and more wait. Serves until the scope is cancelled, which
-/// closes them all. Fails at once when it cannot listen, and when an action fails.
+/// At most `connections` are open at once, and more wait; a number below 1 counts as 1. Serves until
+/// the scope is cancelled, which closes them all. Fails at once when it cannot listen, and when an
+/// action fails.
 serve[Go, Async, Fail<SocketError>, r](
   Listen listen,
   Int connections,
@@ -49,18 +50,11 @@ serve[Go, Async, Fail<SocketError>, r](
     (listener) -> {
       _ = try(() -> listener.Close())
       _ = try(() -> Os.Remove(listen.path))
-      ()
     },
-    (listener) -> Task.scope(() -> {
-      _ = Task.spawn(() -> finally(
-        () -> {
-          _ = try(() -> listener.Close())
-          ()
-        },
-        () -> Task.forever()
-      ))
-      _accept(listener, Chan.make(connections), action)
-    })
+    (listener) -> {
+      count = Ord.max(1, connections)
+      _ = Task.all(Array.range(0, count), count, (_) -> _answerAll(listener, action))
+    }
   )
 }
 
@@ -85,18 +79,28 @@ a connect[Go, Async, Fail<SocketError>, r](
 Option<Bytes> receive[Go, Async](Connection connection, Int count) {
   buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, count)))
   Connection(connection = open) = connection
-  read = () -> try(() -> Io.ReadFull(open, buffer))
-  received = _endingWith(read, () -> open.SetReadDeadline(_past()))
+  // A deadline that comes late meets a connection on which nothing more is received anyway.
+  received =
+    try(() -> Waiting.endedBy(() -> open.SetReadDeadline(_past()), () -> Io.ReadFull(open, buffer)))
   Functor.map(toOption(received), (_) -> Go.toBytes(buffer))
 }
 
-/// Sends the bytes, waiting while the other end takes none. False when it is gone. When the task is
-/// cancelled while it waits, nothing more is sent on the connection, since the other end may have a
-/// part of them.
-Bool send[Go, Async](Connection connection, Bytes bytes) {
+/// Sends the bytes, waiting while the other end takes none. It does nothing when the other end is
+/// gone; `offer` tells. When the task is cancelled while it waits, nothing more is sent on the
+/// connection, since the other end may have a part of them.
+send[Go, Async](Connection connection, Bytes bytes) {
+  _ = offer(connection, bytes)
+}
+
+/// Sends the bytes as `send` does, waiting in the same way, and returns whether they were sent:
+/// False when the other end is gone.
+Bool offer[Go, Async](Connection connection, Bytes bytes) {
   Connection(connection = open) = connection
-  write = () -> try(() -> open.Write(Go.fromBytes(bytes)))
-  match _endingWith(write, () -> open.SetWriteDeadline(_past())) {
+  // A deadline that comes late meets a connection on which nothing more is sent anyway.
+  sent = try(() ->
+    Waiting.endedBy(() -> open.SetWriteDeadline(_past()), () -> open.Write(Go.fromBytes(bytes)))
+  )
+  match sent {
     Ok(_) -> True,
     Err(_) -> False
   }
@@ -111,47 +115,22 @@ String errorMessage(SocketError error) {
   }
 }
 
-// `open` holds something for each connection that is open, and has room for as many as may be.
-_accept[Go, Async, Fail<SocketError>, r](
+// Answers one connection after another. Accepting is what acquires a connection, so that none is left
+// open when the task is cancelled just then.
+_answerAll[Go, Async, Fail<SocketError>, r](
   Net.Listener listener,
-  Chan<()> open,
   fn[r](Connection, Caller) action
 ) {
-  _ = Chan.send(open, ())
-  accepted = _failing(() -> listener.Accept())
-  _ = Task.spawn(() -> using(
-    () -> accepted,
-    (connection) -> {
-      _close(connection)
-      _ = Chan.receive(open)
-      ()
-    },
+  using(
+    // The server is over when its task is, so closing the listener late does no harm.
+    () -> _failing(() -> Waiting.endedBy(() -> listener.Close(), () -> listener.Accept())),
+    _close,
     (connection) -> match _callerOf(connection) {
       Some(caller) -> action(Connection(connection), caller),
       None -> ()
     }
-  ))
-  _accept(listener, open, action)
-}
-
-// Runs the Go call, which waits and takes no context, beside a task that ends it when this one is
-// cancelled.
-a _endingWith[Go, Async](a fn[Go]() call, fn[Go, Fail<Go.Error>]() end) {
-  (result, _) = runState(False, () -> Task.race(
-    () -> {
-      answer = call()
-      State.update((_) -> True)
-      answer
-    },
-    () -> finally(
-      () -> if !State.get() {
-        _ = try(end)
-        ()
-      },
-      () -> Task.forever()
-    )
-  ))
-  result
+  )
+  _answerAll(listener, action)
 }
 
 // A deadline that is over ends a call that waits, and every later one.
@@ -162,7 +141,6 @@ GoTime.Time _past[Go]() {
 _close[Go](Net.Conn connection) {
   // One that is closed already says so.
   _ = try(() -> connection.Close())
-  ()
 }
 
 // `None` for a caller that is gone already.

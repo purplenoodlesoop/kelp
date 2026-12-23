@@ -1,5 +1,8 @@
 /// Files and folders. A path is written with `/` and starts from the working directory unless it
 /// begins with `/`. Whole files are read into memory; for larger ones use Go's `os`.
+///
+/// These functions do not end when their task is cancelled. That shows only where the system makes
+/// them wait for another program, as a named pipe does until somebody writes to it.
 
 import Std.Bytes (Bytes)
 import Std.Time (Instant)
@@ -109,7 +112,7 @@ remove[Go, Fail<FileError>](String path) {
 
 /// Runs the action with the path of a new empty folder, and removes the folder and what is in it
 /// afterwards. For tests and for intermediate files. When the folder cannot be removed, it fails
-/// with that `FileError`, in place of a failure or a crash of the action.
+/// with that `FileError`, unless the action had failed or crashed: then that goes on.
 a temporary[Go, Fail<FileError>, r](a fn[Fail<FileError>, r](String) action) {
   using(_newFolder, _removeFolder, action)
 }

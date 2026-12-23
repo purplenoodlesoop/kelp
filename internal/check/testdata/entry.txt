@@ -8,6 +8,6 @@ Int main(Int x) {
 import Lib
 
 main[Go, Async]() {
-  _ = Lib.main(1)
+  one = Lib.main(1)
   ()
 }

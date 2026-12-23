@@ -109,17 +109,16 @@ stoppingLetsRequestsFinish[Test, Go, Async]() {
   arrived = Chan.make(0)
   answered = Chan.make(1)
   slow = Http.route(Get, "/", (_) -> {
-    _ = Chan.send(arrived, ())
+    Chan.send(arrived, ())
     Task.sleep(Time.milliseconds(50))
     text("done")
   })
   result = try(() -> Http.run(Http.clientDefaults, () -> Task.scope(() -> {
     Http.serve(anyPort(), Http.defaults, [slow], (listen) -> {
-      _ = Task.spawn(() ->
+      Task.start(() ->
         Chan.send(answered, textOf(Http.fetch(asking(Get, Http.address(listen) ++ "/", ""))))
       )
       _ = Chan.receive(arrived)
-      ()
     })
     Chan.receive(answered)
   })))
@@ -131,26 +130,23 @@ cancellingLetsRequestsFinish[Test, Go, Async]() {
   arrived = Chan.make(1)
   answered = Chan.make(1)
   slow = Http.route(Get, "/", (_) -> {
-    _ = Chan.send(arrived, ())
+    Chan.send(arrived, ())
     Task.sleep(Time.milliseconds(300))
     text("done")
   })
   result = try(() -> Http.run(Http.clientDefaults, () -> Task.scope(() -> {
     endpoints = Chan.make(1)
-    _ = Task.spawn(() -> match Chan.receive(endpoints) {
+    Task.start(() -> match Chan.receive(endpoints) {
       Some(listen) ->
         Chan.send(answered, textOf(Http.fetch(asking(Get, Http.address(listen) ++ "/", "")))),
-      None -> False
+      None -> ()
     })
     Task.race(
       () -> Http.serve(anyPort(), Http.defaults, [slow], (listen) -> {
-        _ = Chan.send(endpoints, listen)
+        Chan.send(endpoints, listen)
         Chan.select([])
       }),
-      () -> {
-        _ = Chan.receive(arrived)
-        ()
-      }
+      () -> { _ = Chan.receive(arrived) }
     )
     Chan.receive(answered)
   })))
@@ -262,7 +258,6 @@ overTls[Test, Go, Async]() {
 bothSpeakTwo[Test, Go, Async]() {
   handler = GoHttp.HandlerFunc((writer, request) -> {
     _ = try(() -> GoIo.WriteString(writer, request.Proto))
-    ()
   })
   spoken = using(
     () -> {
@@ -345,10 +340,7 @@ overAUnixSocket[Test, Go, Async]() {
 String raw[Go](String network, String address, String text) {
   answer = try(() -> using(
     () -> Net.Dial(network, address),
-    (connection) -> {
-      _ = try(() -> connection.Close())
-      ()
-    },
+    (connection) -> { _ = try(() -> connection.Close()) },
     (connection) -> {
       _ = connection.Write(Go.stringToBytes(text))
       Go.bytesToString(GoIo.ReadAll(connection))
@@ -377,7 +369,7 @@ connectionsWaitForEachOther[Test, Go, Async]() {
   arrived = Chan.make(2)
   release = Chan.make(0)
   hold = Http.route(Get, "/", (_) -> {
-    _ = Chan.send(arrived, ())
+    Chan.send(arrived, ())
     _ = Chan.receive(release)
     Response(...text("held"), headers = Map.fromArray([("connection", "close")]))
   })
@@ -393,8 +385,8 @@ connectionsWaitForEachOther[Test, Go, Async]() {
       [Chan.onReceive(arrived, (_) -> True), Chan.onTimeout(Time.milliseconds(100), () -> False)]
     )
     Test.assertEqual(False, early)
-    _ = Chan.send(release, ())
-    _ = Chan.send(release, ())
+    Chan.send(release, ())
+    Chan.send(release, ())
     (Task.await(first), Task.await(second))
   })))
   Test.assertEqual(Ok(("held", "held")), result)
@@ -453,15 +445,13 @@ String conversation[Test, Go, Async, Fail<HttpError>](String origin, ClientOptio
   heard = Chan.make(0)
   hears = (Incoming incoming, String expected) -> {
     Test.assertEqual(Some(expected), Functor.map(incoming.next(), read))
-    _ = Chan.send(heard, ())
-    ()
+    Chan.send(heard, ())
   }
   Http.runStreams(options, () -> Http.exchange(
     asking(Post, origin ++ "/shout/x", ""),
     (send) -> Foldable.forEach(["a", "b", "c"], (word) -> {
       _ = send(Bytes.fromString(word))
       _ = Chan.receive(heard)
-      ()
     }),
     (incoming) -> {
       Test.assertEqual((201, Some("x")), (incoming.status, Map.get(incoming.headers, "x-end")))
@@ -479,10 +469,7 @@ manyPartsArriveWhole[Test, Go, Async]() {
   result = try(() -> served(Http.defaults, [echo], (origin) ->
     Http.runStreams(Http.clientDefaults, () -> Http.exchange(
       asking(Post, origin ++ "/", "first"),
-      (send) -> Foldable.forEach(Array.range(0, 40), (_) -> {
-        _ = send(Bytes.fromString(line))
-        ()
-      }),
+      (send) -> Foldable.forEach(Array.range(0, 40), (_) -> { _ = send(Bytes.fromString(line)) }),
       (incoming) -> String.length(rest(incoming, ""))
     ))
   ))
@@ -525,10 +512,7 @@ aFailureBreaksTheAnswerOff[Test, Go, Async]() {
 leavingEndsTheAnswer[Test, Go, Async]() {
   released = Chan.make(1)
   endless = Http.streaming(Get, "/", (_, stream) -> finally(
-    () -> {
-      _ = Chan.send(released, "released")
-      ()
-    },
+    () -> Chan.send(released, "released"),
     () -> {
       stream.send(Bytes.fromString("first"))
       Task.forever()
@@ -558,10 +542,7 @@ anAnswerNeedNotReadTheBody[Test, Go, Async]() {
       done = Chan.make(0)
       Http.exchange(
         asking(Post, origin ++ "/", ""),
-        (_) -> {
-          _ = Chan.receive(done)
-          ()
-        },
+        (_) -> { _ = Chan.receive(done) },
         (incoming) -> {
           all = rest(incoming, "")
           Chan.close(done)
@@ -576,8 +557,8 @@ anAnswerNeedNotReadTheBody[Test, Go, Async]() {
 // Logic that downloads is tested without a network.
 aDownloadFromATest[Test, Go, Async]() {
   parts = Chan.make(2)
-  _ = Chan.send(parts, Bytes.fromString("a"))
-  _ = Chan.send(parts, Bytes.fromString("b"))
+  Chan.send(parts, Bytes.fromString("a"))
+  Chan.send(parts, Bytes.fromString("b"))
   Chan.close(parts)
   result = try(() -> match Http.download(asking(Get, "x", ""), (incoming) -> rest(incoming, "")) {
     HttpStreams.open(_, _) -> Ok(Incoming(

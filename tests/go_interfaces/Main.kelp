@@ -87,12 +87,9 @@ errorsOfCallbacks[Test, Go]() {
     Ok(_) -> Ok(()),
     Err(error) -> Err(Go.errorMessage(error))
   })
-  (seen, clean) = runState(True, () -> try(() -> Filepath.WalkDir(".", (_, _, error) ->
-    match error {
-      Some(_) -> State.update((_) -> False),
-      None -> ()
-    }
-  )))
-  _ = seen
+  (_, clean) = runState(True, () -> try(() -> Filepath.WalkDir(".", (_, _, error) -> match error {
+    Some(_) -> State.update((_) -> False),
+    None -> ()
+  })))
   Test.assert(clean)
 }

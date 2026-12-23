@@ -3,6 +3,7 @@ package goside
 
 import (
 	"cmp"
+	"fmt"
 	"strconv"
 )
 
@@ -113,3 +114,13 @@ func Origin() (p struct{ X, Y int }) { return p }
 func Shift(p struct{ X, Y int }, by [2]int) struct{ X, Y int } {
 	return struct{ X, Y int }{p.X + by[0], p.Y + by[1]}
 }
+
+// Pair holds values of two types.
+type Pair[A, B any] struct {
+	First  A
+	Second B
+}
+
+func MakePair[A, B any](first A, second B) Pair[A, B] { return Pair[A, B]{first, second} }
+
+func (p Pair[A, B]) Text() string { return fmt.Sprint(p.First, " ", p.Second) }

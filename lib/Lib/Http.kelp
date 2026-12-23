@@ -278,8 +278,8 @@ a exchange[HttpStreams, Go, Async, Fail<HttpError>, r](
 ) {
   parts = Chan.make(0)
   Task.scope(() -> {
-    _ = Task.spawn(() ->
-      finally(() -> Chan.close(parts), () -> upload((part) -> Chan.send(parts, part)))
+    Task.start(() ->
+      finally(() -> Chan.close(parts), () -> upload((part) -> Chan.offer(parts, part)))
     )
     finally(() -> Chan.close(parts), () -> _opened(request, Some(parts), action))
   })
@@ -387,7 +387,6 @@ _write[Go](Limits limits, GoHttp.ResponseWriter writer, Response response) {
   // Nothing to do when the client has gone away.
   _ = try(() -> writer.Write(Go.fromBytes(response.body)))
   _ = try(() -> controller.SetWriteDeadline(GoTime.Time()))
-  ()
 }
 
 _head[Go](GoHttp.ResponseWriter writer, Int status, Map<String, String> headers) {
@@ -441,12 +440,10 @@ _stream[Go, Async, r](
 _breakOff[Go](GoHttp.ResponseWriter writer, Bool isStarted) {
   if isStarted {
     _ = try(() -> GoHttp.NewResponseController(writer).SetWriteDeadline(GoTime.Unix(1, 0)))
-    ()
   } else {
     response = _text(500, "internal error")
     _head(writer, response.status, response.headers)
     _ = try(() -> writer.Write(Go.fromBytes(response.body)))
-    ()
   }
 }
 
@@ -481,7 +478,7 @@ a _beside[Go, Async, r](
 ) {
   parts = Chan.make(0)
   Task.scope(() -> {
-    _ = Task.spawn(() -> _readAll(next, parts))
+    Task.start(() -> _readAll(next, parts))
     finally(
       () -> {
         Chan.close(parts)
@@ -501,10 +498,10 @@ _readAll[Go, Async](
   Chan<Result<HttpError, Bytes>> parts
 ) {
   match try(next) {
-    Ok(Some(part)) -> if Chan.send(parts, Ok(part)) { _readAll(next, parts) },
+    Ok(Some(part)) -> if Chan.offer(parts, Ok(part)) { _readAll(next, parts) },
     Ok(None) -> Chan.close(parts),
     Err(error) -> {
-      _ = Chan.send(parts, Err(error))
+      Chan.send(parts, Err(error))
       Chan.close(parts)
     }
   }
@@ -593,10 +590,7 @@ Response _send[Go, Async, Fail<HttpError>](
   using(
     () -> _failing(() -> client.Do(_outgoing(request, _whole(request)))),
     // Nothing is lost when closing a body that was read fails.
-    (response) -> {
-      _ = try(() -> response.Body.Close())
-      ()
-    },
+    (response) -> { _ = try(() -> response.Body.Close()) },
     (response) -> {
       body = _failing(() -> Go.toBytes(Io.ReadAll(Io.LimitReader(response.Body, maxBody + 1))))
       if Bytes.length(body) > maxBody { fail(HttpTooLarge(limit = maxBody)) }
@@ -614,7 +608,7 @@ Incoming _open[Go, Async, Fail<HttpError>](
     None -> Io.MultiReader(_whole(request)),
     Some(parts) -> {
       (reader, writer) = Io.Pipe()
-      _ = Task.spawn(() -> _upload(parts, writer))
+      Task.start(() -> _upload(parts, writer))
       Io.MultiReader(_whole(request), reader)
     }
   }
@@ -624,20 +618,14 @@ Incoming _open[Go, Async, Fail<HttpError>](
     status = response.StatusCode,
     headers = _headers(response.Header),
     next = () -> _nextOf(arriving),
-    close = () -> {
-      _ = try(() -> response.Body.Close())
-      ()
-    }
+    close = () -> { _ = try(() -> response.Body.Close()) }
   )
 }
 
 // Passes the parts on until there are no more, or the server takes no more.
 _upload[Go, Async](Chan<Bytes> parts, Go.Ptr<Io.PipeWriter> writer) {
   match Chan.receive(parts) {
-    None -> {
-      _ = try(() -> writer.Close())
-      ()
-    },
+    None -> { _ = try(() -> writer.Close()) },
     Some(part) -> match try(() -> writer.Write(Go.fromBytes(part))) {
       Ok(_) -> _upload(parts, writer),
       Err(_) -> Chan.close(parts)
