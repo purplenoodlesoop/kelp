@@ -54,8 +54,8 @@ Unlisted.kelp:20:10: error[E0200]: unknown type Animal
 Unlisted.kelp:21:3: error[E0200]: Animal is not a module, an effect or a class in scope
 21 |   Animal.sound(animal)
    |   ^~~~~~
-    note: the module Zoo.Animals has Animal: add it to the import's list, `import Zoo.Animals (Animal)`
-    fix: add Animal to the import of Zoo.Animals
+    note: Animal is a type; its module is Zoo.Animals
+    fix: write Animals.sound
 Unlisted.kelp:25:1: error[E0200]: unknown type Chat
 25 | Chat i(Chat c) {
    | ^~~~

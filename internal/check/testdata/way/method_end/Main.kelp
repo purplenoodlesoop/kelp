@@ -1,0 +1,15 @@
+type Code(Int number)
+
+type Bad(Int number)
+
+Int checked(Int number) {
+  if number < 0 { fail(Bad(number)) } else { number }
+}
+
+instance Show<Code> {
+  show(code) { "code ${checked(code.number)}" }
+}
+
+main[Go]() {
+  ()
+}

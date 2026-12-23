@@ -3,13 +3,13 @@ Main.kelp:9:13: error[E0400]: the effect Fail<String> is not handled: lookup doe
 9 |     None -> fail("missing")
   |             ^~~~~~~~~~~~~~~
 Main.kelp:6:14: note: lookup may perform only [Users]
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of lookup decide and add it to its requirements
-    fix: add Fail<String> to the requirements of lookup
+Main.kelp:76:5: note: twiceHandled calls lookup
+Main.kelp:19:5: note: incomplete calls lookup
+    fix: add Fail<String> to the requirements of lookup, twiceHandled and incomplete
 Main.kelp:14:3: error[E0400]: the effect Users is not handled: pure does not require it
 14 |   Users.find(id)
    |   ^~~~~~~~~~~~~~
 Main.kelp:13:16: note: pure may perform nothing: it is pure
-    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of pure
     fix: add Users to the requirements of pure
 Main.kelp:17:27: error[E0406]: the top-level value constant cannot perform effects, but this performs Users
 17 | Option<String> constant = Users.find("x")
@@ -44,10 +44,12 @@ Main.kelp:61:19: error[E0400]: the effect Fail<String> is not handled: this func
 61 |   callback((s) -> fail(s))
    |                   ^~~~~~~
 Main.kelp:61:12: note: the function
+    note: try(() -> fail(s)) gives Ok(value) or Err(error); or match fail(s) { Fail.raise(error) -> abort ..., else value -> ... }
 Main.kelp:71:5: error[E0400]: the effect Users is not handled: this function is expected to perform nothing: it is pure
 71 |     Users.save("inside")
    |     ^~~~~~~~~~~~~~~~~~~~
 Main.kelp:70:16: note: the function
+    note: match Users.save("inside") with an arm for each operation: Users.find(_) -> ..., Users.save(_) -> ...
 Main.kelp:80:5: error[E0407]: the operation Users.save is handled twice
 80 |     Users.save(_) -> (),
    |     ^~~~~~~~~~

@@ -30,6 +30,8 @@ type effectCall struct {
 	fn    core.Expr
 	args  []core.Expr
 	given []*syntax.Arg
+	// gives is the type of its result, where that is known.
+	gives types.Type
 	// handles are the effects that the match around span handles.
 	handles []*handledEffect
 }

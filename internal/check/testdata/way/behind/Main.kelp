@@ -1,0 +1,25 @@
+effect Db {
+  Int get(String key)
+}
+
+effect Orders {
+  Int find(String id)
+}
+
+a memory[r](a fn[Db, r]() action) {
+  match action() {
+    Db.get(_) -> 1
+  }
+}
+
+a inDatabase[Db, r](a fn[Orders, r]() action) {
+  match action() {
+    Orders.find(id) -> Db.get(id)
+  }
+}
+
+kept[Test]() {
+  work = () -> Db.get("x") + Orders.find("y")
+  total = memory(() -> inDatabase(work))
+  Test.assertEqual(2, total)
+}

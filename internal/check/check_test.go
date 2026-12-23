@@ -297,7 +297,10 @@ func runArchiveWith(t *testing.T, files []archiveFile, importer *goimport.Fake) 
 	for k, v := range stdSrc {
 		srcs[k] = v
 	}
-	var out strings.Builder
+	type section struct{ iface, core string }
+	var sections []section
+	var all []diag.Diagnostic
+	var checked []*Module
 	for _, f := range files {
 		srcs[f.name] = f.src
 		mod := moduleOf(f.name)
@@ -322,21 +325,29 @@ func runArchiveWith(t *testing.T, files []archiveFile, importer *goimport.Fake) 
 		if !bytes.Equal(a, b) {
 			t.Errorf("%s: Interface and Check disagree on the interface", f.name)
 		}
+		checked = append(checked, wayModule(mod, f.name, f.src, deps, func(r *iface.Reader) *Config {
+			return &Config{Module: mod, Deps: r, Go: importer, Entry: f.entry}
+		}))
+		all = append(all, ds...)
 		deps[mod] = res.Interface
-		fmt.Fprintf(&out, "== %s\n", f.name)
+		var s section
 		if f.showIface {
-			out.WriteString(compactIface(res.Interface))
-		}
-		if len(ds) > 0 {
-			out.WriteString(renderDiags(ds, srcs))
+			s.iface = compactIface(res.Interface)
 		}
 		if res.Core != nil {
 			assertNoMetas(t, mod, res.Core, res.Interface)
 			assertCoreComplete(t, res.Core, deps)
 			var cb bytes.Buffer
 			_ = core.Dump(&cb, res.Core, core.DumpOptions{Width: 100})
-			out.WriteString(cb.String())
+			s.core = cb.String()
 		}
+		sections = append(sections, s)
+	}
+	all = Way(all, checked)
+	var out strings.Builder
+	for i, f := range files {
+		ds := slices.DeleteFunc(slices.Clone(all), func(d diag.Diagnostic) bool { return d.Span.File != f.name })
+		fmt.Fprintf(&out, "== %s\n%s%s%s", f.name, sections[i].iface, renderDiags(ds, srcs), sections[i].core)
 	}
 	return out.String()
 }

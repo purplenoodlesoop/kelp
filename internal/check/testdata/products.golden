@@ -132,7 +132,7 @@ Bad.kelp:22:8: note: first occurrence
 Bad.kelp:26:8: error[E0315]: the fields of User are named, so each is given by name when building
 26 |   User("1", "Ann")
    |        ^~~
-    note: write `id = ...`; the fields are id, name
+    note: write User(id = "1", name = "Ann")
     fix: name the fields
 Bad.kelp:30:10: error[E0308]: Circle has no field r
 30 |   Circle(r)
@@ -203,7 +203,7 @@ Bad.kelp:87:3: error[E0315]: the fields of User are named, so each is given by n
 Bad.kelp:91:5: error[E0308]: the type Shape has no field radius
 91 |   s.radius
    |     ^~~~~~
-    note: fields can be read only of a type with one variant; use a match
+    note: fields can be read only of a type with one variant, and this is one of Round, Flat: use a match
 Bad.kelp:95:5: error[E0308]: the type Email has no field text
 95 |   e.text
    |     ^~~~
@@ -217,6 +217,7 @@ Bad.kelp:104:12: error[E0308]: User has no field nam
 104 |   User(id, nam, ...) = user
     |            ^~~
     note: a bare name stands for the field of that name; the fields of User are id, name
+    fix: write name = nam
 Bad.kelp:109:10: error[E0308]: Circle has no field r
 109 |   Circle(r) = c
     |          ^
@@ -225,7 +226,8 @@ Bad.kelp:109:10: error[E0308]: Circle has no field r
 Bad.kelp:115:10: error[E0315]: the fields of User are named, so each is given by name when matching
 115 |     User("1", "x") -> "",
     |          ^~~
-    note: write `id = ...`; the fields are id, name
+    note: write User(id = "1", name = "x")
+    fix: name the fields
 Bad.kelp:121:16: error[E0311]: the field id is given twice
 121 |   User(id = a, id = b, ...) = user
     |                ^~

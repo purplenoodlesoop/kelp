@@ -1,0 +1,13 @@
+import Std.Int
+
+type BadNumber(String text)
+
+type Empty(String place)
+
+Int number[Fail<Empty>](String text) {
+  if text == "" { fail(Empty(place = "number")) } else { parsed(text) }
+}
+
+Int parsed(String text) {
+  orFail(Int.parse(text), BadNumber(text))
+}

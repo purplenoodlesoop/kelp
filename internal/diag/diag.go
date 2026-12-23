@@ -157,6 +157,9 @@ type Diagnostic struct {
 	Notes    []string  `json:"notes,omitempty"`
 	Related  []Related `json:"related,omitempty"`
 	Fix      *Fix      `json:"fix,omitempty"`
+	// Detail is what the phase that made the diagnostic knows beside it, for
+	// that phase alone; nothing prints it.
+	Detail any `json:"-"`
 }
 
 // Errorf builds an error diagnostic.

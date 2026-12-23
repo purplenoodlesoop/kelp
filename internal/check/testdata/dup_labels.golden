@@ -173,15 +173,11 @@ Bad.kelp:8:3: error[E0400]: the effect Fail<Int> is not handled: wrongArgs does 
 8 |   fail(42)
   |   ^~~~~~~~
 Bad.kelp:7:14: note: wrongArgs may perform only [Fail<String>]
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of wrongArgs decide and add it to its requirements
-    note: effects of one name are told apart by their type arguments
     fix: add Fail<Int> to the requirements of wrongArgs
 Bad.kelp:12:3: error[E0400]: the effect Fail<String> is not handled: wrongText does not require it; Fail<Int> is a different effect
 12 |   fail("text")
    |   ^~~~~~~~~~~~
 Bad.kelp:11:14: note: wrongText may perform only [Fail<Int>]
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of wrongText decide and add it to its requirements
-    note: effects of one name are told apart by their type arguments
     fix: add Fail<String> to the requirements of wrongText
 Bad.kelp:22:5: error[E0409]: it is not known which Fail this arm handles
 22 |     Fail.raise(_) -> abort 0,
@@ -205,8 +201,7 @@ Bad.kelp:38:9: error[E0400]: the effect Fail<String> is not handled: same does n
 38 |   match two() {
    |         ^~~~~
 Bad.kelp:37:5: note: same may perform only [Fail<Int>, Fail<Int>]
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of same decide and add it to its requirements
-    note: effects of one name are told apart by their type arguments
+    note: or handle it here: the match around it needs a second arm `Fail.raise(error) -> abort f(error)`, beside that of Fail<Int>, where f is a function that takes a String; by that the arms are told apart
     fix: add Fail<String> to the requirements of same
 Bad.kelp:40:5: error[E0407]: the operation Fail.raise is handled twice
 40 |     Fail.raise(n) -> abort n + 2,

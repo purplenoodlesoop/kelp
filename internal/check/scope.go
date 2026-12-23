@@ -60,6 +60,8 @@ type checker struct {
 	// Literals whose final form depends on their solved type.
 	litCalls map[*core.Call]litInfo
 	litPats  map[*core.Lit]litInfo
+	// operators are the uses of an operator, by its place, for messages.
+	operators map[diag.Span]*syntax.Binary
 
 	// replaced maps placeholders of deferred selections to their
 	// resolution.
@@ -590,9 +592,10 @@ func (c *checker) resolveImports() {
 			qs = im.PathSpan
 		}
 		if prev, dup := seenQual[info.qual]; dup {
-			c.add(diag.Errorf(CodeDuplicateDefinition, qs, "the qualifier %s is used by two imports", info.qual).
+			d := diag.Errorf(CodeDuplicateDefinition, qs, "the qualifier %s is used by two imports", info.qual).
 				WithRelated(prev, "first used here").
-				WithNote("%s", sameQualifierNote(c.quals[info.qual], info)))
+				WithNote("%s", sameQualifierNote(c.quals[info.qual], info))
+			c.add(c.oneImport(d, c.quals[info.qual], info))
 		} else {
 			seenQual[info.qual] = qs
 			c.quals[info.qual] = info
@@ -792,6 +795,35 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 }
 
 // sameQualifierNote says what to do about two imports with one qualifier.
+// oneImport adds the fix that makes one line of two imports of a module.
+func (c *checker) oneImport(d diag.Diagnostic, first, second *importInfo) diag.Diagnostic {
+	if first == nil || first.path != second.path {
+		return d
+	}
+	a, b := first.imp, second.imp
+	one := c.mod.Text(a.Span())
+	switch {
+	case len(a.Names) == 0:
+		one = c.mod.Text(b.Span())
+	case len(b.Names) > 0:
+		has := map[string]bool{}
+		for _, n := range a.Names {
+			has[n.Text] = true
+		}
+		for _, n := range b.Names {
+			if !has[n.Text] {
+				one = strings.TrimSuffix(one, ")") + ", " + n.Text + ")"
+			}
+		}
+	}
+	end := b.Span().End
+	line := diag.Pos{Offset: end.Offset + 1, Line: end.Line + 1, Col: 1}
+	if line.Offset > c.mod.Span().End.Offset || c.mod.Text(diag.Span{Start: end, End: line}) != "\n" {
+		return d // a comment, or another statement of its line
+	}
+	return d.WithFix("write "+one+" once", c.replace(a.Span().Start, a.Span().End, one), c.replace(b.Span().Start, line, ""))
+}
+
 func sameQualifierNote(first, second *importInfo) string {
 	if first != nil && first.path == second.path {
 		return fmt.Sprintf("one line does both: `import %s (Name)` brings the listed names and the qualifier %s", second.path, second.qual)
@@ -818,6 +850,18 @@ func (c *checker) qualifierNote(d diag.Diagnostic, q *syntax.QualName) (diag.Dia
 			}
 		}
 		return d.WithNote("%s is a type, not a module: write %s", q.Qualifier, how), true
+	}
+	// A type written as if it were the module that it is from.
+	for _, info := range c.imports {
+		if o := info.scope.typ(q.Qualifier); o != nil && o.data != nil && info.scope.value(q.Name) != nil {
+			return d.WithNote("%s is a type; its module is %s", q.Qualifier, info.path).
+				WithFix("write "+info.qual+"."+q.Name, diag.TextEdit{Span: q.QualSpan, NewText: info.qual}), true
+		}
+	}
+	if t != nil && t.data != nil {
+		if t.data.Name.Module == c.name && c.local.value(q.Name) != nil {
+			return d.WithNote("%s is a type of this module, whose own functions are called by their name alone: %s", q.Qualifier, q.Name), true
+		}
 	}
 	// A name of an imported module that the import does not list.
 	return c.unlisted(d, q.Qualifier)
@@ -1123,7 +1167,8 @@ func (c *checker) lookupMember(q *syntax.QualName) (*valueEnt, bool) {
 			continue
 		}
 		c.add(d.WithNote("%s is a member of the %s %s: write %s.%s.%s, or list %s in the import and write %s.%s",
-			q.Name, scope.typ(n).what(), n, q.Qualifier, n, q.Name, n, n, q.Name))
+			q.Name, scope.typ(n).what(), n, q.Qualifier, n, q.Name, n, n, q.Name).
+			WithFix("write "+q.Qualifier+"."+n+"."+q.Name, diag.TextEdit{Span: q.QualSpan, NewText: q.Qualifier + "." + n}))
 		return nil, false
 	}
 	if h, ok := c.foreignMember(d, q); ok {

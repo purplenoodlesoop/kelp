@@ -1,0 +1,16 @@
+Main.kelp:7:3: error[E0400]: the effect Async is not handled: ask does not require it
+7 |   Task.sleep(Time.seconds(1))
+  |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:6:5: note: ask may perform nothing: it is pure
+Main.kelp:8:17: note: ask performs Fail<Refused>, too
+Main.kelp:9:3: note: ask performs Async, too
+Main.kelp:13:5: note: askTwice calls ask
+    fix: add Async and Fail<Refused> to the requirements of ask, and Async to those of askTwice
+
+== Main.kelp mended
+line 6:
+  want: Int ask(Int code) {
+  got:  Int ask[Async, Fail<Refused>](Int code) {
+line 13:
+  want: Int askTwice[Fail<Refused>](Int code) {
+  got:  Int askTwice[Fail<Refused>, Async](Int code) {

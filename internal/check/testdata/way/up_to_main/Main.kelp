@@ -1,0 +1,14 @@
+import Std.Process
+import Lines (Empty)
+import Sums
+
+main[Go]() {
+  match Sums.twice("4") {
+    Fail.raise(error) -> abort said(error),
+    else n -> Process.print("${n}")
+  }
+}
+
+said[Go](Empty empty) {
+  Process.print("nothing in ${empty.place}")
+}

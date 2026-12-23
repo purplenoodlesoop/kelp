@@ -1,0 +1,23 @@
+Rent.kelp:12:27: error[E0400]: the effect Clock is not handled: counted does not require it
+12 |   Time.daysBetween(since, Time.today(Time.utc))
+   |                           ^~~~~~~~~~~~~~~~~~~~
+Rent.kelp:11:5: note: counted may perform nothing: it is pure
+    note: owed is given a Date already, until: if that is the one meant, use it in place of `Time.today(Time.utc)`, and nothing needs Clock
+    fix: give counted a parameter `Date until`, and pass it on from owed
+
+== Rent.kelp mended
+line 4:
+  want:   if until <= since { 0 } else { nights(since) * rate }
+  got:    if until <= since { 0 } else { nights(since, until) * rate }
+line 7:
+  want: Int nights(Date since) {
+  got:  Int nights(Date since, Date until) {
+line 8:
+  want:   counted(since) + 1
+  got:    counted(since, until) + 1
+line 11:
+  want: Int counted(Date since) {
+  got:  Int counted(Date since, Date until) {
+line 12:
+  want:   Time.daysBetween(since, Time.today(Time.utc))
+  got:    Time.daysBetween(since, until)

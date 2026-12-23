@@ -2,6 +2,7 @@ package check
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -119,6 +120,28 @@ func TestCaseSources(t *testing.T) {
 	}
 }
 
+// TestEverySliceNeedsGo: every call of err_go_slices that needs Go is found, not
+// only the first of a function, which is what a message begins with.
+func TestEverySliceNeedsGo(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	loadStd()
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	dir := filepath.Join(root, "tests", "err_go_slices")
+	if _, err := os.Stat(dir); err != nil {
+		t.Skip("no tests/ next to the compiler's sources")
+	}
+	var got []string
+	for _, d := range checkDirRaw(t, dir, goimport.New(goimport.Config{Dir: root, CacheDir: importCache}), false, true) {
+		got = append(got, fmt.Sprintf("%d:%d", d.Span.Start.Line, d.Span.Start.Col))
+	}
+	want := "10:11 11:3 15:11 16:3 20:3 24:3 24:19 29:3 29:23 29:52 34:3 34:16 34:25 34:42"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
+	}
+}
+
 // importsWrapper reports whether a module directly in dir imports a Lib.* module.
 func importsWrapper(t *testing.T, dir string) bool {
 	t.Helper()
@@ -140,6 +163,12 @@ func importsWrapper(t *testing.T, dir string) bool {
 
 // checkDir checks every module directly in dir, in dependency order.
 func checkDir(t *testing.T, dir string, importer goimport.Importer, entry bool) []diag.Diagnostic {
+	return checkDirRaw(t, dir, importer, entry, false)
+}
+
+// checkDirRaw is checkDir, where raw leaves out Way, which joins the errors of a
+// function.
+func checkDirRaw(t *testing.T, dir string, importer goimport.Importer, entry, raw bool) []diag.Diagnostic {
 	t.Helper()
 	paths, _ := filepath.Glob(filepath.Join(dir, "*.kelp"))
 	mods := map[string]*syntax.Module{}
@@ -161,6 +190,7 @@ func checkDir(t *testing.T, dir string, importer goimport.Importer, entry bool) 
 	sort.Strings(names)
 	deps := copyDeps(stdIface)
 	done := map[string]bool{}
+	var checked []*Module
 	var visit func(string)
 	visit = func(name string) {
 		if done[name] || mods[name] == nil {
@@ -175,6 +205,10 @@ func checkDir(t *testing.T, dir string, importer goimport.Importer, entry bool) 
 			deps[name], _ = Interface(cfg, mods[name])
 			return
 		}
+		src, _ := os.ReadFile(filepath.Join(dir, name+".kelp"))
+		checked = append(checked, wayModule(name, name+".kelp", src, deps, func(r *iface.Reader) *Config {
+			return &Config{Module: name, Deps: r, Go: importer, Entry: entry && name == "Main"}
+		}))
 		res, ds := Check(cfg, mods[name])
 		deps[name] = res.Interface
 		if slices.ContainsFunc(mods[name].Imports, func(im syntax.Import) bool { return broken[im.Path] }) {
@@ -187,7 +221,10 @@ func checkDir(t *testing.T, dir string, importer goimport.Importer, entry bool) 
 		visit(n)
 	}
 	diag.Sort(out)
-	return out
+	if raw {
+		return out
+	}
+	return Way(out, checked)
 }
 
 // TestFixes applies the fix of the first diagnostic of each source and
@@ -237,8 +274,9 @@ func TestFixes(t *testing.T) {
 				if len(ds) > 0 {
 					return ds
 				}
-				_, ds = Check(&Config{Module: "Main", Deps: iface.Of(copyDeps(stdIface))}, m)
-				return ds
+				return checkWay(string(src), func(r *iface.Reader) *Config {
+					return &Config{Module: "Main", Deps: r}
+				}, stdIface, m)
 			}
 			src := []byte(c.src)
 			ds := run(src)

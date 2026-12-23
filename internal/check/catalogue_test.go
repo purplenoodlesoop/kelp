@@ -2,9 +2,11 @@ package check
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -12,6 +14,7 @@ import (
 	"kelp/internal/diag"
 	"kelp/internal/iface"
 	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 // The catalogue holds a small wrong program for every diagnostic of the parser
@@ -139,9 +142,42 @@ func checkProgram(deps map[string]*iface.Interface, name, src string) []diag.Dia
 	if len(ds) > 0 {
 		return ds
 	}
-	_, ds = Check(&Config{Module: "Main", Deps: iface.Of(copyDeps(deps)), Go: fakeGo(), Entry: strings.Contains(name, "main"),
-		Library: strings.HasPrefix(name, "library for Go")}, m)
-	return ds
+	return checkWay(src, func(r *iface.Reader) *Config {
+		return &Config{Module: "Main", Deps: r, Go: fakeGo(), Entry: strings.Contains(name, "main"),
+			Library: strings.HasPrefix(name, "library for Go")}
+	}, deps, m)
+}
+
+// checkWay checks a program of one module as the driver does.
+func checkWay(src string, config func(*iface.Reader) *Config, deps map[string]*iface.Interface, m *syntax.Module) []diag.Diagnostic {
+	_, ds := Check(config(iface.NewReader(interfaces(deps))), m)
+	return Way(ds, []*Module{wayModule("Main", "Main.kelp", []byte(src), deps, config)})
+}
+
+// interfaces is an iface.Source.
+type interfaces map[string]*iface.Interface
+
+func (s interfaces) Index(module string) *iface.Index {
+	if i := s[module]; i != nil {
+		return iface.NewIndex(i)
+	}
+	return nil
+}
+
+func (s interfaces) Foreign() []*types.InstanceInfo {
+	var out []*types.InstanceInfo
+	for _, m := range slices.Sorted(maps.Keys(s)) {
+		if s[m] != nil {
+			out = append(out, iface.NewIndex(s[m]).Foreign()...)
+		}
+	}
+	return out
+}
+
+func wayModule(name, file string, src []byte, deps map[string]*iface.Interface, config func(*iface.Reader) *Config) *Module {
+	deps = copyDeps(deps)
+	return &Module{Name: name, File: file, Source: src, Below: func(m string) bool { return deps[m] != nil && m != name },
+		Config: func(over Changed) *Config { return config(iface.NewReader(over.On(interfaces(deps)))) }}
 }
 
 func applyAllFixes(src string, ds []diag.Diagnostic) string {

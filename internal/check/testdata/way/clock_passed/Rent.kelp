@@ -1,0 +1,13 @@
+import Std.Time (Clock, Date)
+
+Int owed(Date since, Date until, Int rate) {
+  if until <= since { 0 } else { nights(since) * rate }
+}
+
+Int nights(Date since) {
+  counted(since) + 1
+}
+
+Int counted(Date since) {
+  Time.daysBetween(since, Time.today(Time.utc))
+}

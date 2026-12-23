@@ -2,7 +2,7 @@
 Lib.kelp:35:21: error[E0315]: the fields of Column are named, so each is given by name when building
 35 |   column() { Column("name") }
    |                     ^~~~~~
-    note: write `name = ...`; the fields are name
+    note: write Column(name = "name")
     fix: name the fields
 == Main.kelp
 (module Main

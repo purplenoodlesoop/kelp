@@ -1,0 +1,32 @@
+Main.kelp:8:21: error[E0400]: the effect Clock is not handled: greeting does not require it
+8 |   "${name}, it is ${Time.today(Time.utc)}"
+  |                     ^~~~~~~~~~~~~~~~~~~~
+Main.kelp:7:8: note: greeting may perform nothing: it is pure
+    note: or handle it here: `with Time.runClock()` or `with Time.runClockFrom(Time.Instant)` handles it for the rest of a block
+    fix: add Clock to the requirements of greeting, and Async to those of main, and begin main with `with Time.runClock()`
+
+== Main.kelp mended
+line 3:
+  want: main[Go]() {
+  got:  main[Go, Async]() {
+line 4:
+  want:   _ = greeting("Ann")
+  got:    with Time.runClock()
+line 5:
+  want: }
+  got:    _ = greeting("Ann")
+line 6:
+  want: 
+  got:  }
+line 7:
+  want: String greeting(String name) {
+  got:  
+line 8:
+  want:   "${name}, it is ${Time.today(Time.utc)}"
+  got:  String greeting[Clock](String name) {
+line 9:
+  want: }
+  got:    "${name}, it is ${Time.today(Time.utc)}"
+line 10:
+  want: 
+  got:  }

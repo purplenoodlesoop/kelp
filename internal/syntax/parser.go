@@ -39,6 +39,9 @@ type parser struct {
 	inHead  bool         // in the condition of an "if" or what a "match" looks at, outside brackets
 	typed   *[]typedPart // the typed names in the parameter of a lambda being parsed
 	bodyEnd int          // index of the "}" that ends the function being parsed, or 0
+	// taken are the keywords that were written as a name; their uses are not
+	// reported again.
+	taken map[Kind]bool
 }
 
 func newParser(file, src string, toks []Token) *parser {

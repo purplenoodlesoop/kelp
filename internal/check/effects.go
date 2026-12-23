@@ -477,26 +477,12 @@ func (c *checker) reportUnhandled(x *ctx, call *effectCall, ue *types.UnifyError
 	case originSig:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s: %s does not require it", what, o.name)
 		d = d.WithRelated(o.span, "%s may perform %s", o.name, onlyUnlessNothing(amb))
-		if runtimeEffect(lt) && o.name == "main" {
-			d = d.WithNote("main lists what the program does outside itself: main[Go, Async]()")
-		} else if q == (types.QName{Module: types.PreludeModule, Name: "Fail"}) {
-			d = d.WithNote("try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of %s decide and add it to its requirements", o.name)
-		} else if runtimeEffect(lt) {
-			d = d.WithNote("nothing handles %s but the program's start: add it to the requirements of %s and of its callers up to main, or make the call where %s is there already", label, o.name, label)
-		} else {
-			d = d.WithNote("handle it with a match that has an arm for each of its operations, or add it to the requirements of %s", o.name)
-		}
-		if !isRowVar {
-			if fix := c.addEffectFix(o.fn, label); fix != nil {
-				d = d.WithFix("add "+label+" to the requirements of "+o.name, *fix)
-			}
-		}
 	case originMethod:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s: the method type allows %s", what, onlyUnlessNothing(amb)).
 			WithRelated(o.span, "the method's type")
 	case originGuard:
 		d = diag.Errorf(CodeUnhandledEffect, span, "a guard must be pure, but this performs %s", label).
-			WithNote("bind the value before the match, or test it in the body of the arm")
+			WithNote("bind it before the match, value = %s, and test the value here; or test it in the body of the arm", shortCall(c.mod.Text(span)))
 	case originExpected:
 		if o.with {
 			d = diag.Errorf(CodeUnhandledEffect, span, "%s: the rest of the block is expected to perform %s", what, onlyUnlessNothing(amb)).
@@ -513,7 +499,11 @@ func (c *checker) reportUnhandled(x *ctx, call *effectCall, ue *types.UnifyError
 	}
 	if len(others) > 0 {
 		d.Message += "; " + strings.Join(others, " and ") + " is a different effect"
-		d = d.WithNote("effects of one name are told apart by their type arguments")
+	}
+	if !isRowVar && (o.kind == originSig || o.kind == originExpected || o.kind == originMethod) {
+		at := *call
+		at.span, at.whole = span, whole
+		d.Detail = c.lackOf(x, o, &at, lt)
 	}
 	c.add(d)
 }
