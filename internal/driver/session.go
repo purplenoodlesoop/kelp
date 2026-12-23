@@ -840,7 +840,7 @@ func (s *session) finish() []diag.Diagnostic {
 			s.diags.Add(s.moduleDiags(s.units[name])...)
 		}
 	}
-	ds := s.diags.Sorted()
+	ds := s.way(s.diags.Sorted())
 	if st := s.opt.Stats; st != nil {
 		*st = Stats{Phases: s.tm.phases, Internal: s.internal.Load()}
 		if s.g != nil {
@@ -857,6 +857,28 @@ func (s *session) finish() []diag.Diagnostic {
 			slices.Sort(st.Cached)
 			slices.Sort(st.Checked)
 		}
+	}
+	return ds
+}
+
+// way completes the errors about effects that functions lack, which can lead
+// through several modules (check.Way).
+func (s *session) way(ds []diag.Diagnostic) []diag.Diagnostic {
+	if s.g == nil || !diag.HasErrors(ds) {
+		return ds
+	}
+	var mods []*check.Module
+	for _, name := range s.g.order {
+		if u := s.units[name]; !u.std && (u.checked || u.hit) && !u.wrongBelow {
+			mods = append(mods, &check.Module{Name: name, File: u.file, Source: u.src, Fixed: u.lib || u.pkg != nil,
+				Below: func(m string) bool { d := s.units[m]; return d != nil && s.reaches(u, d) },
+				Config: func(over check.Changed) *check.Config {
+					return s.config(u, iface.NewReader(over.On(below{s, u})))
+				}})
+		}
+	}
+	if d := guard("the messages", "", "", func() { ds = check.Way(ds, mods) }); d != nil {
+		ds = append(ds, *d)
 	}
 	return ds
 }
