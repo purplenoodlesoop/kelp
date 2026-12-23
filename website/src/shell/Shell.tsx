@@ -10,9 +10,22 @@ const links = [
 ] as const;
 
 const Mark = () => (
-  <svg class={s.mark} viewBox="0 0 16 16" aria-hidden="true" shape-rendering="crispEdges">
-    <path fill="#93752f" d="M7 1h2v3H7zM8 4h2v4H8zM7 8h2v4H7zM8 12h2v4H8z" />
-    <path fill="#dca935" d="M3 3h4v2H3zM10 5h4v2h-4zM2 8h5v2H2zM10 10h4v2h-4z" />
+  <svg class={s.mark} viewBox="0 0 64 64" aria-hidden="true">
+    <path
+      fill="none"
+      stroke="#b98a24"
+      stroke-width="10"
+      stroke-linecap="round"
+      d="M15 57C10 46 20 40 16 30C13 21 13 15 17 7"
+    />
+    <path
+      fill="#f0c95a"
+      d="M22 32C20 23 25 19 29 15C34 10 41 13 47 8C51 5 55 4 61 3C61 9 60 13 56 17C51 22 52 26 45 30C38 34 31 30 22 32Z"
+    />
+    <path
+      fill="#dca935"
+      d="M22 34C31 36 38 31 45 35C52 39 51 43 56 48C60 52 61 56 61 61C55 60 51 60 47 57C41 52 34 55 29 50C25 46 20 43 22 34Z"
+    />
   </svg>
 );
 

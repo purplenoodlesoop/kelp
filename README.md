@@ -1,3 +1,5 @@
+<img src="website/public/icon.svg" alt="" width="96" height="96">
+
 # Kelp
 
 A pure, strict, statically typed functional language that compiles to Go,
