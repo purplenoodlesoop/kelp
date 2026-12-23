@@ -50,12 +50,10 @@ serve[Go, Async, Fail<SocketError>, r](
     (listener) -> {
       _ = try(() -> listener.Close())
       _ = try(() -> Os.Remove(listen.path))
-      ()
     },
     (listener) -> {
       count = Ord.max(1, connections)
       _ = Task.all(Array.range(0, count), count, (_) -> _answerAll(listener, action))
-      ()
     }
   )
 }
@@ -87,10 +85,16 @@ Option<Bytes> receive[Go, Async](Connection connection, Int count) {
   Functor.map(toOption(received), (_) -> Go.toBytes(buffer))
 }
 
-/// Sends the bytes, waiting while the other end takes none. False when it is gone. When the task is
-/// cancelled while it waits, nothing more is sent on the connection, since the other end may have a
-/// part of them.
-Bool send[Go, Async](Connection connection, Bytes bytes) {
+/// Sends the bytes, waiting while the other end takes none. It does nothing when the other end is
+/// gone; `offer` tells. When the task is cancelled while it waits, nothing more is sent on the
+/// connection, since the other end may have a part of them.
+send[Go, Async](Connection connection, Bytes bytes) {
+  _ = offer(connection, bytes)
+}
+
+/// Sends the bytes as `send` does, waiting in the same way, and returns whether they were sent:
+/// False when the other end is gone.
+Bool offer[Go, Async](Connection connection, Bytes bytes) {
   Connection(connection = open) = connection
   // A deadline that comes late meets a connection on which nothing more is sent anyway.
   sent = try(() ->
@@ -137,7 +141,6 @@ GoTime.Time _past[Go]() {
 _close[Go](Net.Conn connection) {
   // One that is closed already says so.
   _ = try(() -> connection.Close())
-  ()
 }
 
 // `None` for a caller that is gone already.

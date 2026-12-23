@@ -161,7 +161,7 @@ Route<r> _route(String path, Schema<q> asked, Schema<a> given, _Answer<r> answer
 
 /// The route with its own answer to a message that cannot be read. Without it the caller gets
 /// `InvalidArgument` and the name of the field, which says too much where every refusal has to be
-/// the same: `Rpc.unary(joining, join) |> Rpc.refusing((_) -> refused)`.
+/// the same: `Server.unary(joining, join) |> Server.refusing((_) -> refused)`.
 Route<r> refusing(Route<r> route, RpcError fn(ProtobufError) refusal) {
   Route(...route, refusal)
 }
@@ -386,7 +386,6 @@ Http.Handler _piped[Go, r](Go.Ptr<Connect.Handler> fn[Go, r](fn[Go]()) handler) 
 // Runs what cannot be helped when it fails.
 _closed[Go](fn[Go, Fail<Go.Error>]() action) {
   _ = try(action)
-  ()
 }
 
 // Runs the answer beside a task that reads the messages, so that the answer can
@@ -419,14 +418,11 @@ _read[Go, Async](Connect.StreamingHandlerConn stream, Chan<Result<RpcError, Byte
   buffer = Shared.buffer(Empty.empty())
   match try(() -> stream.Receive(buffer)) {
     Ok(_) -> {
-      _ = Chan.send(messages, Ok(Go.toBytes(buffer.Bytes())))
+      Chan.send(messages, Ok(Go.toBytes(buffer.Bytes())))
       _read(stream, messages)
     },
     Err(error) -> {
-      if !Errors.Is(error, Io.EOF) {
-        _ = Chan.send(messages, Err(_callerErrorOf(error)))
-        ()
-      }
+      if !Errors.Is(error, Io.EOF) { Chan.send(messages, Err(_callerErrorOf(error))) }
       Chan.close(messages)
     }
   }

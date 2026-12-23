@@ -4,7 +4,6 @@ effect Silent {
   Int number()
 }
 
-library[Go](fn[Silent, Go]() serve) {
-  _ = serve
+library[Go](fn[Silent, Go]() _) {
   ()
 }

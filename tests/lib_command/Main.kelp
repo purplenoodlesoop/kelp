@@ -82,10 +82,7 @@ aCancelledProgramIsAskedToEnd[Test, Go, Async]() {
   written = try(() -> File.temporary((folder) -> {
     script = "trap 'echo asked > asked; exit 0' TERM; echo > started; while :; do sleep 0.05; done"
     _ = Task.race(
-      () -> {
-        _ = run(Command(...shell(script), folder = Some(folder)))
-        ()
-      },
+      () -> { _ = run(Command(...shell(script), folder = Some(folder))) },
       () -> untilThere(folder ++ "/started")
     )
     File.read(folder ++ "/asked")

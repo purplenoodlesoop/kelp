@@ -105,10 +105,7 @@ receive[Calling, Message<q>, Message<a>, r](
       () -> Shared.failing(() ->
         _client(connection, method.path, options).CallServerStream(_outgoing(request, options))
       ),
-      (stream) -> {
-        _ = try(() -> stream.Close())
-        ()
-      },
+      (stream) -> { _ = try(() -> stream.Close()) },
       (stream) -> _forEach(stream, listen, action)
     )
   }))
@@ -206,7 +203,7 @@ _exchange[Calling, r](
     // of the scope here, which ends in any case.
     _ = Context.AfterFunc(() -> _close(stream))
     ended = Chan.make(0)
-    _ = Task.spawn(() -> Task.race(
+    Task.start(() -> Task.race(
       () -> {
         sending((bytes) -> _sendTo(stream, bytes))
         Shared.failing(() -> stream.CloseRequest())
@@ -246,7 +243,6 @@ Result<Go.Error, a> _closing[Go, Async, r](
 
 _close[Go](Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream) {
   _ = try(() -> stream.CloseResponse())
-  ()
 }
 
 _answersOf[Calling, r](
@@ -321,11 +317,8 @@ a _hearing[Async, Fail<RpcError>, r](
     None -> action((_) -> ()),
     Some(longest) -> Task.scope(() -> {
       signs = Chan.make(0)
-      _ = Task.spawn(() -> _keepTime(signs, longest, False))
-      result = action((isWaiting) -> {
-        _ = Chan.send(signs, isWaiting)
-        ()
-      })
+      Task.start(() -> _keepTime(signs, longest, False))
+      result = action((isWaiting) -> Chan.send(signs, isWaiting))
       Chan.close(signs)
       result
     })

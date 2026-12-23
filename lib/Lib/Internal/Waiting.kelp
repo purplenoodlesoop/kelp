@@ -17,14 +17,8 @@ a endedBy[Go, Async, Fail<Go.Error>, r](
   // Not a second task that waits for the cancellation: one that is cancelled before its first step
   // does nothing.
   using(
-    () -> Context.AfterFunc(() -> {
-      _ = try(end)
-      ()
-    }),
-    (stop) -> {
-      _ = stop()
-      ()
-    },
+    () -> Context.AfterFunc(() -> { _ = try(end) }),
+    (stop) -> { _ = stop() },
     (stop) -> match try(call) {
       Ok(result) -> result,
       Err(error) -> if stop() { fail(error) } else { Task.forever() }

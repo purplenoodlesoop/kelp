@@ -32,10 +32,7 @@ Connect.Codec codec[Go](
       else -> unreachable("every message here is a buffer")
     },
     Unmarshal = (data, message) -> match message {
-      Go.Ptr<GoBytes.Buffer> buffer -> {
-        _ = buffer.Write(read(data))
-        ()
-      },
+      Go.Ptr<GoBytes.Buffer> buffer -> { _ = buffer.Write(read(data)) },
       else -> unreachable("every message here is a buffer")
     }
   )

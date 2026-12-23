@@ -8,13 +8,9 @@ sums[Async, Test]() {
 }
 
 assertionInATask[Async, Test]() {
-  Task.scope(() -> {
-    _ = Task.spawn(() -> Test.assertEqual(1, 2))
-    ()
-  })
+  Task.scope(() -> Task.start(() -> Test.assertEqual(1, 2)))
 }
 
 crashInATask[Async, Go, Test]() {
   _ = Task.await(Task.spawn(() -> unreachable("no")))
-  ()
 }

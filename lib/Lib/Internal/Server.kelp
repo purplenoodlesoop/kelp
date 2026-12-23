@@ -73,10 +73,7 @@ Result<BodyProblem, Go.Bytes> readWhole[Go](
   Duration arrival
 ) {
   controller = Http.NewResponseController(writer)
-  deadline = (GoTime.Time time) -> {
-    _ = try(() -> controller.SetReadDeadline(time))
-    ()
-  }
+  deadline = (GoTime.Time time) -> { _ = try(() -> controller.SetReadDeadline(time)) }
   deadline(GoTime.Now().Add(goDuration(arrival)))
   match try(() -> Io.ReadAll(Http.MaxBytesReader(writer, request.Body, most))) {
     Ok(bytes) -> {
@@ -94,7 +91,6 @@ Result<BodyProblem, Go.Bytes> readWhole[Go](
 endReading[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
   if request.ProtoMajor == 1 { writer.Header().Set("Connection", "close") }
   _ = try(() -> Http.NewResponseController(writer).SetReadDeadline(GoTime.Unix(1, 0)))
-  ()
 }
 
 /// Where a request comes from, `None` over a Unix socket.
@@ -220,10 +216,7 @@ Listen _bound[Go](Listen listen, Net.Listener listener) {
 _close[Go](Listen listen, Net.Listener listener) {
   _ = try(() -> listener.Close())
   match listen {
-    UnixSocket(path, ...) -> {
-      _ = try(() -> Os.Remove(path))
-      ()
-    },
+    UnixSocket(path, ...) -> { _ = try(() -> Os.Remove(path)) },
     Plain(_) | Tls(...) -> ()
   }
 }

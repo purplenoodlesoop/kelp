@@ -567,14 +567,25 @@ type LambdaParam struct {
 }
 
 // Block is "{ step \n step \n result }". Stmts are the steps before the
-// final expression; Result is the final expression. A block whose last
-// step is a binding is a syntax error, as is an empty block.
+// final expression; Result is the final expression. It is nil when the last
+// step is "_ = e", which gives nothing: the value is then "()". A block that
+// ends with any other binding is a syntax error, as is an empty block.
 //
 // Braces in expression position are always a block.
 type Block struct {
 	Loc
 	Stmts  []Stmt
 	Result Expr
+}
+
+// Discards reports whether a step is "_ = e", without a type.
+func Discards(s Stmt) bool {
+	b, ok := s.(*BindStmt)
+	if !ok || b.Type != nil {
+		return false
+	}
+	_, ok = b.Pattern.(*WildcardPat)
+	return ok
 }
 
 // If is "if c { a } else { b }". Else is nil when no else branch was

@@ -15,29 +15,24 @@ type User(String name)
 
 positional[Go]() {
   _ = Url.URL("https")
-  ()
 }
 
 wrongField[Go]() {
   _ = Url.URL(Hots = "x")
   _ = Url.URL(Host = 1)
-  ()
 }
 
 missingMethod[Go]() {
   _ = Io.ReadWriter(Read = (_) -> 0)
-  ()
 }
 
 privateMethod[Go]() {
   _ = Ast.Expr(Pos = () -> unreachable(""), End = () -> unreachable(""))
-  ()
 }
 
 copied[Go](Go.Ptr<Http.Server> server) {
   _ = Go.deref(server)
   _ = Http.Server(...server, Addr = "x")
-  ()
 }
 
 updateValue[Go](Url.URL url) {
@@ -54,7 +49,6 @@ nils[Go]() {
   nothing = Go.nil
   _ = Go.optional(Strings.ToUpper("x"))
   _ = Go.optional(1)
-  ()
 }
 
 writes[Go](Array<String> names) {
@@ -65,12 +59,10 @@ typeArguments[Go](Go.Slice<User> users) {
   Slices.Sort(users)
   _ = Slices.Max(Go.arrayToSlice([(1, 2)]))
   _ = Go.arrayToMap([([1], 2)])
-  ()
 }
 
 undetermined[Go]() {
   _ = Sync.OnceValue
-  ()
 }
 
 constraint(Cmp.Ordered value) {
@@ -87,7 +79,6 @@ typeArgumentsWritten[Go]() {
   _ = User<Int>(name = "x")
   _ = Go.underlying("x")
   _ = Go.underlying(Url.URL())
-  ()
 }
 
 badInterface(Go.Interface<Int> value, Go.Interface<(Int fn() Size)> sized) {

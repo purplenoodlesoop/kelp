@@ -198,7 +198,6 @@ Bool isUp[Web, Fail<WebError>](String url) {
 
 main[Go]() {
   _ = try(() -> Web.run(() -> isUp("https://example.org")))
-  ()
 }
 
 upWhenAnswering200[Test]() {

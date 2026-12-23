@@ -24,5 +24,4 @@ main[Go]() {
 
 say[Go](String line) {
   _ = try(() -> Fmt.Println(line))
-  ()
 }

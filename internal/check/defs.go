@@ -142,14 +142,14 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 // types. Nothing may take an unknown type for an answer before settleRows ends.
 func (c *checker) settle(b *body, gs []given) {
 	c.settleKnown(b)
-	for c.force(b, true) {
+	for n := 0; c.again(b, n) && c.force(b, true); n++ {
 		c.settleKnown(b)
 	}
 	c.settleRows(b)
 	for _, f := range b.last {
 		f()
 	}
-	c.solveWanted(b.wanted, gs)
+	c.solveWanted(b, gs)
 	for _, f := range b.late {
 		f()
 	}

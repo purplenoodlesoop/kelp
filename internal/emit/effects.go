@@ -512,20 +512,23 @@ func usesAsync(x core.Expr) bool {
 	return found
 }
 
+var failName = types.QName{Module: types.PreludeModule, Name: "fail"}
+
 // frame is the abort target of a handling match being compiled.
 type frame struct {
 	name string // the *rt.Frame variable
 	typ  string // the Go type of the match
 	// tail is set when the match is in tail position and may jump: a value
-	// of abort with a tail call of its own is then evaluated after unwinding,
-	// so that it is one too.
+	// of abort with a tail call of its own is then one too.
 	tail  *tfn
 	later []laterValue
 	decl  *lazy        // the declaration of the frame
 	body  *core.Clause // the clause being compiled
 }
 
-// laterValue is the value of an abort evaluated after unwinding.
+// laterValue is the value of an abort evaluated after unwinding: one that
+// jumps, or that performs something or may crash, which comes after the cleanup
+// of what is abandoned: that can neither cancel nor catch it.
 type laterValue struct {
 	value core.Expr
 	env   *tenv
@@ -631,9 +634,16 @@ func (f *tfn) handle(b *block, h *core.Handle, k cont) {
 			g.tail(cb, l.value, k)
 			cases = append(cases, "case "+itoa(i+1)+":\n"+cb.String())
 		}
+		if k.kind != kRet {
+			db := &block{}
+			if k.kind != kDiscard {
+				f.apply(db, impure(fr.name+".Value"), k)
+			}
+			cases = append(cases, "default:\n"+db.String())
+		}
 		ab.add("switch " + fr.name + ".Sel() {\n" + strings.Join(cases, "\n") + "\n}")
 	}
-	if k.kind != kDiscard {
+	if k.kind == kRet || k.kind != kDiscard && len(fr.later) == 0 {
 		f.apply(ab, impure(fr.name+".Value"), k)
 	}
 	if k.kind == kRet {
@@ -795,7 +805,7 @@ func (f *tfn) abort(b *block, x *core.Abort) gexpr {
 	if fr == nil {
 		f.e.fail("abort of handle #%d outside its clauses", x.Handle)
 	}
-	if fr.tail != nil && fr.tail.hasJump(x.Value) {
+	if fr.tail != nil && fr.tail.hasJump(x.Value) || !settled(x.Value) {
 		l := laterValue{value: x.Value, env: f.env}
 		var fields []string
 		for i, v := range capturedFrom(fr.body, x.Value) {
@@ -812,6 +822,34 @@ func (f *tfn) abort(b *block, x *core.Abort) gexpr {
 	}
 	value := f.expr(b, x.Value).code
 	return impure(f.e.rt("Abort") + "[" + f.e.gv(f.view(x)) + "](" + fr.name + ", " + value + ")")
+}
+
+// settled reports whether evaluating x does nothing that anybody could notice:
+// it performs nothing and cannot crash. What it fails with goes past the match
+// in either case.
+func settled(x core.Expr) bool {
+	switch y := x.(type) {
+	case *core.Lit, *core.Local, *core.Lambda:
+		return true
+	case *core.Global:
+		return y.Arity > 0
+	case *core.Construct, *core.Tuple, *core.Record, *core.Array, *core.Select, *core.Update, *core.Prim,
+		*core.Convert, *core.If, *core.BoolOp, *core.Block, *core.Match, *core.Abort:
+	case *core.Perform:
+		if y.Effect != types.FailEffect {
+			return false
+		}
+	case *core.Call:
+		g, ok := y.Fn.(*core.Global)
+		if !ok || g.Name != failName {
+			return false
+		}
+	default:
+		return false
+	}
+	ok := true
+	core.Children(x, func(y core.Expr) { ok = ok && settled(y) })
+	return ok
 }
 
 // handleAborts reports whether some clause of h aborts to it.

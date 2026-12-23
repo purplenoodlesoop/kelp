@@ -36,7 +36,6 @@ _handle[Go, Async](Bot config, Go.Ptr<Bot.Bot> bot, Go.Ptr<Models.Update> update
         _ = try(() ->
           bot.SendMessage(Go.ptr(Bot.SendMessageParams(ChatID = message.Chat.ID, Text = text)))
         )
-        ()
       }
     }
   }

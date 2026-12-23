@@ -3,6 +3,7 @@ package check
 import (
 	"fmt"
 	"math/rand"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -163,4 +164,48 @@ func TestRandomEffectsOfOneName(t *testing.T) {
 			t.Fatalf("seed %d: %v\n%s", seed, ds[0], src[from+2:at+to])
 		}
 	}
+}
+
+// inOption puts every state and failure of a program into an Option and takes
+// back what the program says about their types, so that much is ambiguous.
+var inOption = []struct {
+	of *regexp.Regexp
+	is string
+}{
+	{regexp.MustCompile(`(State|Fail)<(\w+)>`), "$1<Option<$2>>"},
+	{regexp.MustCompile(`runState\([^,]+,`), "runState(None,"},
+	{regexp.MustCompile(`\w+ (v\d+) = State\.get`), "$1 = State.get"},
+	{regexp.MustCompile(`State\.update\(\((?:\w+ )?(v\d+)\) -> (same\w+)\(v\d+\)`), "State.update(($1) -> Functor.map($1, $2)"},
+	{regexp.MustCompile(`fail\((same\w+\([^()]*\))\)`), "fail(Some($1))"},
+	{regexp.MustCompile(`\b(is(?:Int|Float|String|Bool))\((v\d+|e)\)`), "getOr(Functor.map($2, $1), 1)"},
+}
+
+// TestRandomEffectsEnd: a program that does not say which effect it means is
+// checked to its end too, whatever is reported about it.
+func TestRandomEffectsEnd(t *testing.T) {
+	loadStd()
+	right, ambiguous := 0, 0
+	for seed := range int64(60) {
+		g := &effectGen{r: rand.New(rand.NewSource(seed))}
+		src := g.program()
+		for _, r := range inOption {
+			src = r.of.ReplaceAllString(src, r.is)
+		}
+		ds := checkProgram(stdIface, "random", src)
+		if len(ds) == 0 {
+			right++
+		}
+		for _, d := range ds {
+			switch d.Code {
+			case codeBug:
+				t.Fatalf("seed %d: %v\n%s", seed, d, src)
+			case CodeAmbiguousEffect:
+				ambiguous++
+			}
+		}
+	}
+	if ambiguous == 0 {
+		t.Error("nothing was ambiguous")
+	}
+	t.Logf("%d programs right, %d effects ambiguous", right, ambiguous)
 }

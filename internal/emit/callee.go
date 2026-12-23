@@ -64,6 +64,8 @@ type callee struct {
 	// field marks a method taken from a dictionary, which takes a context for
 	// all its effects.
 	field bool
+	// native is the Go name of a native, without its package.
+	native string
 	// first are arguments before all others.
 	first []string
 	// captured are the arguments for what a lifted function captures, before
@@ -104,7 +106,8 @@ func (f *tfn) resolve(x core.Expr) *callee {
 		f.instantiate(c, x.TypeArgs, f.e.qual(x.Name.Module), f.e.globalIdent(x.Name))
 		if f.e.natives[x.Name] {
 			// One function less for Go to inline in every operator.
-			c.name = f.e.rt(types.NativeName(x.Name)) + typeArgList(c.targs)
+			c.native = types.NativeName(x.Name)
+			c.name = f.e.rt(c.native) + typeArgList(c.targs)
 		}
 		if x.Name == unreachableName {
 			// The native takes the location of the call; no function stands

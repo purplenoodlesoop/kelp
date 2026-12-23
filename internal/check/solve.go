@@ -417,12 +417,13 @@ func closeRows(t types.Type) {
 // solveWanted solves a body's constraints and writes the dictionaries into the
 // wanted slots. A type that nothing decided takes the default of its literals or
 // is an error: none is left when it returns.
-func (c *checker) solveWanted(ws []*wanted, gs []given) {
+func (c *checker) solveWanted(b *body, gs []given) {
+	ws := b.wanted
 	gs = c.closeGivens(gs)
 	for _, w := range ws {
 		closeRows(w.c.Type)
 	}
-	for c.settleStuck(ws, gs) {
+	for n := 0; c.again(b, n) && c.settleStuck(ws, gs); n++ {
 	}
 	s := &solver{c: c, gs: gs}
 	for _, w := range ws {
