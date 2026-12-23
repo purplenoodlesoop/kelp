@@ -315,6 +315,8 @@ let
       "test-goimport"
       "test-highlight"
       "test-rt"
+      # Here since this part is the shortest.
+      "skills"
     ];
     # As long by itself as each of the others.
     emitter = [ "test-emit" ];

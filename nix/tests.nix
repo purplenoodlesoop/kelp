@@ -236,7 +236,7 @@ lib.mapAttrs goTest (
         examples
         # The library's approved API, which a test compares std/ with.
         ../doc/std-api
-        # The skills, whose samples a test compiles.
+        # The skills, which must name what the library has.
         ../skills
         # What holds the wrappers to their promises (promises_test.go).
         ../tests/corpus/programs/crypto
@@ -245,8 +245,22 @@ lib.mapAttrs goTest (
       env.KELP_E2E_CC = "required";
       script = ''
         go vet ./tests
-        go test ./tests -skip '^TestLibrary$'
+        go test ./tests -skip '^(TestLibrary|TestSkills)$'
       '';
+    };
+    # The samples of the skills, each compiled.
+    skills = {
+      packages = [
+        "tests"
+        "cmd/kelp"
+      ];
+      reads = [
+        cases
+        examples
+        ../skills
+      ];
+      env.KELP_E2E_CC = "required";
+      script = "go test ./tests -run '^TestSkills$'";
     };
     # Go and C programs that call Kelp, one build after another.
     library = {
