@@ -204,10 +204,7 @@ effect Http {
 /// The answer to a request, whatever its status. Put `Task.timeout` around it: without one it waits
 /// as long as the server takes.
 Response fetch[Http, Fail<HttpError>](Request request) {
-  match Http.send(request) {
-    Ok(response) -> response,
-    Err(error) -> fail(error)
-  }
+  orRaise(Http.send(request))
 }
 
 /// What a client accepts at most. `clientDefaults` has the values named here.
@@ -625,11 +622,8 @@ a _opened[HttpStreams, Go, Async, Fail<HttpError>, r](
   Option<Chan<Bytes>> upload,
   a fn[Go, Async, Fail<HttpError>, r](Incoming) action
 ) {
-  match HttpStreams.open(request, upload) {
-    Ok(incoming) ->
-      _beside(incoming.next, incoming.close, (next) -> action(Incoming(...incoming, next))),
-    Err(error) -> fail(error)
-  }
+  incoming = orRaise(HttpStreams.open(request, upload))
+  _beside(incoming.next, incoming.close, (next) -> action(Incoming(...incoming, next)))
 }
 
 Go.Ptr<GoBytes.Reader> _whole[Go](Request request) {
