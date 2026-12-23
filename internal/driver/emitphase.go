@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"kelp/internal/core"
 	"kelp/internal/derive"
@@ -17,10 +18,10 @@ import (
 	"kelp/internal/types"
 )
 
-// decideTestMain forces the test modules to be checked when the cached
-// test runner cannot be reused: emit.TestMain needs their core, which the
-// cache does not keep.
-func (s *session) decideTestMain() {
+// decideRunner forces the modules with tests or benchmarks to be checked when
+// the cached runner cannot be reused: emit.TestMain and emit.BenchMain need
+// their core, which the cache does not keep.
+func (s *session) decideRunner() {
 	known := !s.noCache
 	for _, r := range s.roots {
 		u := s.units[r]
@@ -29,12 +30,11 @@ func (s *session) decideTestMain() {
 		}
 		known = known && u.hit
 	}
-	if t := *s.runnerRecord(); known && t != nil && t.Key == s.testMainKey() &&
-		fileHasHash(filepath.Join(s.genDir(), filepath.FromSlash(t.File.Path)), t.File.Hash) {
-		s.testRec = t
+	if r := s.cache.Runners[s.slot()]; known && r != nil && r.Key == s.runnerKey() && fileHasHash(s.genPath(r.File), r.File.Hash) {
+		s.runnerRec = r
 		return
 	}
-	s.testRec = &testMainRecord{}
+	s.newRunner = true
 	for _, r := range s.roots {
 		s.units[r].hit = false
 	}
@@ -60,6 +60,9 @@ func (s *session) emitPhase() {
 	out := make([][]emit.File, len(todo))
 	parallel(len(todo), s.par, func(i int) {
 		u := todo[i]
+		if s.ctx.Err() != nil {
+			return
+		}
 		var files []emit.File
 		var err error
 		m := s.expanded(u)
@@ -131,7 +134,7 @@ func (s *session) emitPhase() {
 		}
 		f.Path = relocate(f.Path, "main/", entryDir)
 		s.genFiles = append(s.genFiles, f)
-	case s.runner() && s.testRec != nil && s.testRec.File.Path == "":
+	case s.newRunner:
 		var mods []*core.Module
 		for _, r := range s.roots {
 			if u := s.units[r]; len(s.runnable(u)) > 0 {
@@ -156,7 +159,7 @@ func (s *session) emitPhase() {
 			return
 		}
 		f.Path = relocate(f.Path, from, to)
-		s.testRec.File = genFile{Path: f.Path, Hash: hashBytes(f.Content)}
+		s.runnerRec = &runnerRecord{Roots: s.roots, File: genFile{Path: f.Path, Hash: hashBytes(f.Content)}, Made: time.Now().Unix()}
 		s.genFiles = append(s.genFiles, f)
 	}
 }
@@ -288,14 +291,6 @@ const (
 	benchDir = "_bench"
 )
 
-// runnerRecord is where the cache keeps the record of this command's runner.
-func (s *session) runnerRecord() **testMainRecord {
-	if s.mode == modeBench {
-		return &s.cache.BenchMain
-	}
-	return &s.cache.TestMain
-}
-
 func relocate(p, from, to string) string {
 	if rest, ok := strings.CutPrefix(p, from); ok {
 		return to + "/" + rest
@@ -303,48 +298,92 @@ func relocate(p, from, to string) string {
 	return p
 }
 
-// writePhase writes the generated files that changed and deletes the
-// files of modules that no longer exist.
+// writePhase writes the generated files that are new, and lists those of the
+// whole program.
 func (s *session) writePhase() error {
-	if s.library != nil && !s.ok() {
-		return nil // the directory is the user's: nothing or a whole library
-	}
 	s.tm.start("write")
 	defer s.tm.stop()
-	gen := s.genDir()
-	keep := map[string]bool{}
+	if s.library != nil {
+		if !s.ok() {
+			return nil // the directory is the user's: nothing or a whole library
+		}
+		files := map[string][]byte{}
+		for _, f := range s.genFiles {
+			files[f.Path] = f.Content
+		}
+		return s.writeTree(s.library.genDir(), files, func(string) bool { return false }) // a library holds its own modules only
+	}
+	s.files = map[string]string{}
 	for _, f := range s.genFiles {
-		keep[f.Path] = true
-		if _, err := writeIfChanged(filepath.Join(gen, filepath.FromSlash(f.Path)), f.Content); err != nil {
+		g := genFile{Path: f.Path, Hash: hashBytes(f.Content)}
+		s.files[g.Path] = g.Hash
+		wrote, err := writeIfChanged(s.genPath(g), f.Content)
+		if err != nil {
+			return fmt.Errorf("writing generated code: %w", err)
+		}
+		s.wrote = s.wrote || wrote
+	}
+	for _, f := range s.cachedFiles() {
+		s.files[f.Path] = f.Hash
+	}
+	return nil
+}
+
+// cachedFiles lists the generated files that come from the cache.
+func (s *session) cachedFiles() []genFile {
+	var out []genFile
+	for _, name := range s.g.order {
+		if u := s.units[name]; u.hit && u.rec.EmitKey == s.emitKey {
+			out = append(out, u.rec.Files...)
+		}
+	}
+	if s.runnerRec != nil {
+		out = append(out, s.runnerRec.File)
+	}
+	return out
+}
+
+// writeGen writes the program's generated files to gen/, for kelp emit. A build
+// elsewhere must not find files appear there, so it waits for those under way.
+func (s *session) writeGen() error {
+	s.tm.start("write")
+	defer s.tm.stop()
+	files := map[string][]byte{}
+	for p, hash := range s.files {
+		data, err := os.ReadFile(s.genPath(genFile{Path: p, Hash: hash}))
+		if err != nil {
+			return err
+		}
+		files[p] = data
+	}
+	if err := s.ctx.Err(); err != nil {
+		return err // some modules were not emitted
+	}
+	s.leave()
+	l, err := s.lockOut(true)
+	if err == nil {
+		defer l.Close()
+	} else if s.ctx.Err() != nil {
+		return err
+	}
+	return s.writeTree(filepath.Join(s.proj.out, "gen"), files, s.moduleExists)
+}
+
+// writeTree makes the directory gen hold the program's generated files, given
+// those that are not surely there, and deletes the files of modules for which
+// exists is false.
+func (s *session) writeTree(gen string, files map[string][]byte, exists func(module string) bool) error {
+	keep := map[string]bool{}
+	for p, data := range files {
+		keep[p] = true
+		if _, err := writeIfChanged(filepath.Join(gen, filepath.FromSlash(p)), data); err != nil {
 			return fmt.Errorf("writing generated code: %w", err)
 		}
 	}
-	inRun := map[string]bool{}
-	for _, name := range s.g.order {
-		u := s.units[name]
-		switch {
-		case u.hit && u.rec.EmitKey == s.emitKey:
-			inRun[name] = true
-			for _, f := range u.rec.Files {
-				keep[f.Path] = true
-			}
-		case u.emitted:
-			inRun[name] = true
-		}
+	for _, f := range s.cachedFiles() {
+		keep[f.Path] = true
 	}
-	if s.testRec != nil && s.testRec.File.Path != "" {
-		keep[s.testRec.File.Path] = true
-	}
-	if !s.runtimeOK {
-		// Without a complete program the runtime and entry packages were not
-		// regenerated; leave them as they are.
-		_ = filepathWalkKeep(gen, keep)
-	}
-	exists := s.moduleExists
-	if s.library != nil {
-		exists = func(string) bool { return false } // a library holds its own modules only
-	}
-	stale := staleFiles(gen, keep, func(m string) bool { return inRun[m] }, exists)
+	stale := staleFiles(gen, keep, func(m string) bool { return s.units[m] != nil }, exists)
 	if s.library != nil && s.library.c == "" {
 		// An earlier build may have made C functions.
 		for _, f := range []string{"../" + s.library.name() + "_c.go", "../" + s.library.name() + ".h"} {
@@ -354,19 +393,6 @@ func (s *session) writePhase() error {
 		}
 	}
 	return removeFiles(gen, stale)
-}
-
-// filepathWalkKeep adds the existing rt/, main/ and test/ files to keep.
-func filepathWalkKeep(gen string, keep map[string]bool) error {
-	for _, dir := range []string{"rt", entryDir, testDir, benchDir} {
-		ents, _ := filepath.Glob(filepath.Join(gen, dir, "*"))
-		for _, e := range ents {
-			if rel, err := filepath.Rel(gen, e); err == nil {
-				keep[filepath.ToSlash(rel)] = true
-			}
-		}
-	}
-	return nil
 }
 
 func (s *session) moduleExists(module string) bool {
@@ -386,24 +412,22 @@ func (s *session) saveCache() error {
 		return nil
 	}
 	c := s.cache
-	dirty := c.Exe != s.stamp && s.stamp.Hash != "" || s.goLearned || s.goHeld.Load()
-	if s.stamp.Hash != "" {
-		c.Exe = s.stamp
-	}
+	ch := cacheChanges{modules: map[string]bool{}, confirmed: map[string]bool{}, goSide: s.goLearned}
 	for _, name := range s.g.order {
 		u := s.units[name]
 		switch {
 		case u.hit:
 			if u.rec.Below != u.beneath {
-				u.rec.Below, dirty = u.beneath, true
+				u.rec.Below, ch.confirmed[name] = u.beneath, true
+			}
+			if u.goHeld {
+				ch.confirmed[name] = true
 			}
 			continue
 		case u.failed || !u.checked:
-			if u.ifaceRan || u.checked {
-				if _, ok := c.Modules[name]; ok {
-					delete(c.Modules, name)
-					dirty = true
-				}
+			if (u.ifaceRan || u.checked) && c.Modules[name] != nil {
+				delete(c.Modules, name)
+				ch.modules[name] = true
 			}
 			continue
 		}
@@ -430,19 +454,21 @@ func (s *session) saveCache() error {
 			slices.SortFunc(r.Files, func(a, b genFile) int { return strings.Compare(a.Path, b.Path) })
 		}
 		c.Modules[name] = r
-		dirty = true
+		ch.modules[name] = true
 	}
-	if rec := s.runnerRecord(); s.testRec != nil && s.testRec.File.Path != "" && *rec != s.testRec {
-		s.testRec.Key = s.testMainKey()
-		*rec = s.testRec
-		dirty = true
+	if s.newRunner && s.runnerRec != nil {
+		s.runnerRec.Key, ch.runner = s.runnerKey(), s.slot()
+		c.setRunner(ch.runner, s.runnerRec)
 	}
-	if !dirty {
+	if len(ch.modules)+len(ch.confirmed) == 0 && ch.runner == "" && !ch.goSide {
 		return nil
 	}
-	if err := c.save(s.proj.out); err != nil {
+	s.wrote = true
+	c, err := c.add(s.ctx, s.state, ch)
+	if err != nil {
 		return fmt.Errorf("writing the build cache: %w", err)
 	}
+	s.cache = c
 	return nil
 }
 

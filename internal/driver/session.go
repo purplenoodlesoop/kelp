@@ -52,7 +52,7 @@ type session struct {
 	tm       timings
 
 	compiler string
-	stamp    exeStamp
+	state    string // the directory of this compiler (shared.go)
 	noCache  bool
 	cache    *cacheIndex
 	goEnv    []string
@@ -60,7 +60,6 @@ type session struct {
 	goPaths  []string // the Go packages of the whole program
 	// goLearned: the cache index has something new about the Go side.
 	goLearned bool
-	goHeld    atomic.Bool // the same, of records whose answers were asked for again
 
 	// goImportCache is the importer's cache directory that a build system
 	// states; importCache has the one of the edit loop.
@@ -73,8 +72,16 @@ type session struct {
 	mainModule string
 	library    *libraryOut // kelp build --library
 	genFiles   []emit.File
-	testRec    *testMainRecord
+	runnerRec  *runnerRecord
+	newRunner  bool // it is not in the cache
 	runtimeOK  bool
+	files      map[string]string // the program's generated files with their hashes
+
+	// What the run shares with others, and what it does not (shared.go).
+	lock    *os.File
+	wrote   bool   // something that a later run may have to delete
+	own     string // see ownDir
+	ownLock *os.File
 }
 
 // unit is the per-command state of one module.
@@ -89,6 +96,7 @@ type unit struct {
 	reachOnce sync.Once
 	reach     []uint64
 	hit       bool
+	goHeld    bool // rec's answers about Go were asked for again, and are the same
 	done      chan struct{}
 
 	base string // baseKey
@@ -229,6 +237,9 @@ func (s *session) compile(paths []string) error {
 		proj.library = s.library.dir
 	}
 	s.proj = proj
+	if err := s.enter(); err != nil {
+		return err
+	}
 	srcs, ds := proj.rootFiles(s.dir, paths)
 	s.diags.Add(ds...)
 	if len(srcs) == 0 {
@@ -247,12 +258,13 @@ func (s *session) compile(paths []string) error {
 	slices.Sort(s.roots)
 	s.roots = slices.Compact(s.roots)
 
-	s.compiler, s.stamp = s.opt.exeFP, exeStamp{}
+	s.compiler = s.opt.exeFP
 	if s.compiler == "" {
-		s.compiler, s.stamp = compilerFingerprint(proj.out)
+		s.compiler = compilerFingerprint(proj.out)
 	}
+	s.openState()
 	s.noCache = s.opt.NoCache || s.compiler == ""
-	s.cache = loadCache(proj.out, s.compiler)
+	s.cache = loadCache(s.state, s.compiler)
 	s.goProgram()
 	s.emitOpt = emit.Options{GenImportPath: proj.genImportPath(), ProjectFromGen: proj.projectFromGen()}
 	if s.opt.Release {
@@ -297,7 +309,7 @@ func (s *session) compile(paths []string) error {
 		s.checkMainExported()
 	}
 	if s.runner() && !s.opt.Release {
-		s.decideTestMain()
+		s.decideRunner()
 	}
 	s.checkPhase()
 	if err := s.ctx.Err(); err != nil {
@@ -405,9 +417,11 @@ func (s *session) goImportPhase() {
 // make a new project for every case, share one.
 const importCacheEnv = "KELP_IMPORT_CACHE"
 
+const importsDir = "_imports"
+
 // importCache is where the importer keeps what it found out about Go packages.
-// The directory belongs to one build of the compiler, and those of others go,
-// so nothing has to look for old entries.
+// The directory belongs to one build of the compiler, and goes with it, so
+// nothing has to look for old entries.
 func (s *session) importCache() string {
 	if s.goImportCache != "" || s.compiler == "" || s.proj.out == "" {
 		return s.goImportCache // a module step has no output directory of a project
@@ -415,12 +429,7 @@ func (s *session) importCache() string {
 	if dir := os.Getenv(importCacheEnv); dir != "" {
 		return dir
 	}
-	all := filepath.Join(s.proj.out, "imports")
-	dir := filepath.Join(all, hashBytes([]byte(s.compiler))[:16])
-	if _, err := os.Stat(dir); err != nil {
-		os.RemoveAll(all)
-	}
-	return dir
+	return filepath.Join(s.state, importsDir)
 }
 
 func (s *session) goImporter() goimport.Importer {
@@ -559,7 +568,9 @@ func (s *session) interfacePhase() {
 			}
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			s.interfaceOf(u)
+			if s.ctx.Err() == nil {
+				s.interfaceOf(u)
+			}
 		}()
 	}
 	wg.Wait()
@@ -632,11 +643,12 @@ func (s *session) answers(u *unit) bool {
 	r := u.rec
 	return !u.definiteMiss && r != nil && r.Base == u.base &&
 		(r.Below == u.beneath || iface.Unchanged(below{s, u}, r.Reads)) &&
-		(!s.emitting() || s.emitValid(r)) && s.goAnswers(r)
+		(!s.emitting() || s.emitValid(r)) && s.goAnswers(u)
 }
 
-// goAnswers reports whether what a record takes from Go still holds.
-func (s *session) goAnswers(r *cacheRecord) bool {
+// goAnswers reports whether what a module's record takes from Go still holds.
+func (s *session) goAnswers(u *unit) bool {
+	r := u.rec
 	if r.Go.None() || r.GoKey != "" && r.GoKey == s.goKey {
 		return true
 	}
@@ -650,7 +662,7 @@ func (s *session) goAnswers(r *cacheRecord) bool {
 	}
 	if holds {
 		r.GoKey = s.goKey
-		s.goHeld.Store(true)
+		u.goHeld = true
 	}
 	return holds
 }
@@ -666,23 +678,13 @@ func (s *session) emitValid(r *cacheRecord) bool {
 			return false
 		}
 	}
-	gen := s.genDir()
 	for _, f := range r.Files {
-		if !fileHasHash(filepath.Join(gen, filepath.FromSlash(f.Path)), f.Hash) {
+		if !fileHasHash(s.genPath(f), f.Hash) {
 			return false
 		}
 	}
 	return true
 }
-
-func (s *session) genDir() string {
-	if s.library != nil {
-		return s.library.genDir()
-	}
-	return filepath.Join(s.proj.out, "gen")
-}
-
-func (s *session) binPath(name string) string { return filepath.Join(s.proj.out, "bin", name) }
 
 func (s *session) checkMainExported() {
 	u := s.units[s.mainModule]
@@ -715,6 +717,9 @@ func (s *session) checkPhase() {
 }
 
 func (s *session) checkOne(u *unit) {
+	if s.ctx.Err() != nil {
+		return
+	}
 	name := u.module.module
 	s.parse(u)
 	if u.ast == nil || diag.HasErrors(u.parseDiags) {
@@ -824,8 +829,11 @@ func (u *unit) testsInfo() []testInfo {
 	return u.tests
 }
 
-// finish collects, sorts and records the outcome of the command.
+// finish collects, sorts and records the outcome of the command, and ends its
+// use of the output directory.
 func (s *session) finish() []diag.Diagnostic {
+	s.leave()
+	s.dropOwn()
 	if s.g != nil {
 		for _, name := range s.g.order {
 			s.diags.Add(s.moduleDiags(s.units[name])...)

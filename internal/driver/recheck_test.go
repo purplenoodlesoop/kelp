@@ -400,13 +400,14 @@ func generated(t *testing.T, dir string) map[string]string {
 // forget removes what the cache holds of a project but the standard library.
 func forget(t *testing.T, dir string) {
 	t.Helper()
-	c := loadCache(filepath.Join(dir, "_kelp"), "test")
+	state := stateDir(filepath.Join(dir, "_kelp"), "test")
+	c := loadCache(state, "test")
 	for name := range c.Modules {
 		if !isStdModule(name) {
 			delete(c.Modules, name)
 		}
 	}
-	if err := c.save(filepath.Join(dir, "_kelp")); err != nil {
+	if err := c.save(state); err != nil {
 		t.Fatal(err)
 	}
 }

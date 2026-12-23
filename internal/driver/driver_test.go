@@ -154,7 +154,7 @@ func TestCacheNeverStoresErrors(t *testing.T) {
 func TestCacheReplaysWarningsAndSurvivesCorruption(t *testing.T) {
 	fx := newFixture(t, map[string]string{"Main.kelp": "sig main\n"})
 	fx.check(".")
-	idx := filepath.Join(fx.dir, "_kelp", "cache", "index.json")
+	idx := cachePath(stateDir(filepath.Join(fx.dir, "_kelp"), fx.fp))
 	if err := os.WriteFile(idx, []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -255,9 +255,16 @@ func TestEmitWritesChangedFilesAndRemovesStale(t *testing.T) {
 		t.Errorf("a module that still exists must keep its files: %v", err)
 	}
 
-	// Deleting generated code of a cached module forces it to be emitted
-	// again.
+	// Deleting what kelp emit wrote loses nothing, and deleting the code that
+	// the cache speaks of forces it to be emitted again.
 	os.Remove(mainGo)
+	if _, st = fx.emit("Main.kelp"); len(st.Checked) != 0 {
+		t.Errorf("checked %v", st.Checked)
+	}
+	if _, err := os.Stat(mainGo); err != nil {
+		t.Error("Main not written again")
+	}
+	os.RemoveAll(filepath.Join(stateDir(filepath.Join(fx.dir, "_kelp"), fx.fp), "Main"))
 	_, st = fx.emit("Main.kelp")
 	if !slices.Equal(st.Checked, []string{"Main"}) {
 		t.Errorf("checked %v", st.Checked)
@@ -326,7 +333,7 @@ func TestTestRunnerNeedsCoreOfTestModules(t *testing.T) {
 	if got := first.testModules(); !slices.Equal(got, []string{"T"}) {
 		t.Fatalf("test modules %v", got)
 	}
-	data, err := os.ReadFile(filepath.Join(fx.dir, "_kelp", "gen", "_test", "main.go"))
+	data, err := os.ReadFile(first.genPath(first.runnerRec.File))
 	if err != nil || !strings.Contains(string(data), "// T") {
 		t.Fatalf("test main: %q %v", data, err)
 	}

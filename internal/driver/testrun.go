@@ -47,8 +47,9 @@ func (s *session) test() ([]TestResult, error) {
 	}
 	var err error
 	if len(todo) > 0 {
-		bin := s.binPath("test")
-		if err = s.goBuild(testDir, bin); err == nil && s.ok() {
+		var bin string
+		if bin, err = s.goBuild(testDir, "test", s.keptBinary("test")); err == nil && s.ok() {
+			s.leave()
 			err = s.runTests(bin, todo, done)
 		}
 	}
@@ -72,6 +73,7 @@ type testPlan struct {
 	Timeout int64       `json:"timeout"`
 	Seed    *int64      `json:"seed,omitempty"`
 	Run     [][2]string `json:"run"`
+	Parent  int         `json:"parent"`
 }
 
 // runTests runs the tests named by todo and adds their results to done.
@@ -93,7 +95,7 @@ func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]Test
 	}
 	for round := 0; len(todo) > 0; round++ {
 		results := filepath.Join(dir, fmt.Sprintf("results-%d", round))
-		plan, err := json.Marshal(testPlan{Results: results, Timeout: max(int64(timeout), 0), Seed: s.opt.Seed, Run: todo})
+		plan, err := json.Marshal(testPlan{Results: results, Timeout: max(int64(timeout), 0), Seed: s.opt.Seed, Run: todo, Parent: parentFD})
 		if err != nil {
 			return err
 		}
@@ -101,12 +103,12 @@ func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]Test
 		if err := os.WriteFile(planFile, plan, 0o644); err != nil {
 			return err
 		}
-		cmd := exec.CommandContext(s.ctx, bin)
+		cmd := s.stoppable(bin)
 		cmd.Dir = s.dir
 		cmd.Env = append(os.Environ(), planEnv+"="+planFile)
 		var out, stderr bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &stderr
-		err = cmd.Run()
+		err = runWithParent(cmd)
 		var ee *exec.ExitError
 		if err != nil && !errors.As(err, &ee) {
 			return fmt.Errorf("running the tests: %w", err)
@@ -162,6 +164,26 @@ func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]Test
 		break
 	}
 	return nil
+}
+
+// parentFD is the first of exec.Cmd.ExtraFiles.
+const parentFD = 3
+
+// runWithParent runs a binary that ends when this process does (endWithParent
+// in rt/parent_unix.go), also when this one is killed and can stop nothing.
+func runWithParent(cmd *exec.Cmd) error {
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer w.Close()
+	cmd.ExtraFiles = []*os.File{r}
+	err = cmd.Start()
+	r.Close()
+	if err != nil {
+		return err
+	}
+	return cmd.Wait()
 }
 
 func testNames(ts [][2]string) string {

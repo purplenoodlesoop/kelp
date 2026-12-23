@@ -6,7 +6,6 @@ import (
 	"errors"
 	"go/token"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -82,7 +81,25 @@ func BuildLibrary(ctx context.Context, opt *Options, mainFile, dir, c string) ([
 	if err != nil {
 		return nil, err
 	}
-	lib, d := openLibrary(absIn(s.dir, dir), c)
+	// The directory is not in the output directory, and the package in it is one
+	// whole, so runs that make it take turns.
+	dir = absIn(s.dir, dir)
+	if _, err := os.Stat(dir); err != nil {
+		if _, d := openLibrary(dir, c); d != nil {
+			return []diag.Diagnostic{*d}, nil
+		}
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+		defer os.Remove(dir) // when nothing was written
+	}
+	l, err := lockFile(ctx, dir, true, true)
+	if err == nil {
+		defer l.Close()
+	} else if ctx.Err() != nil {
+		return nil, err
+	}
+	lib, d := openLibrary(dir, c)
 	if d != nil {
 		return []diag.Diagnostic{*d}, nil
 	}
@@ -145,10 +162,10 @@ func (s *session) checkLibrary() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(s.ctx, "go", "build", "-buildvcs=false", "./"+filepath.ToSlash(rel))
+	cmd := s.stoppable("go", "build", "-buildvcs=false", "./"+filepath.ToSlash(rel))
 	cmd.Dir, cmd.Env = s.library.root, s.buildEnv()
 	if s.library.c != "" {
 		cmd.Env = withCgo(cmd.Env, os.Environ())
 	}
-	return s.goOutput(cmd)
+	return s.goOutput(cmd, strings.NewReplacer())
 }
