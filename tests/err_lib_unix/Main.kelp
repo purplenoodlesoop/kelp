@@ -1,0 +1,22 @@
+import Lib.InterfaceName (InterfaceName)
+import Lib.Unix (Access, Callers, Mode)
+import Std.File (FileError)
+
+// A mode as a number.
+keep[Go, Fail<FileError>](String path) {
+  Unix.setMode(path, 0o600)
+}
+
+// Nobody is left out by accident.
+Mode shared = Mode(owner = ReadWrite, group = Read)
+
+// A group by its name, which may be that of none.
+Callers callers = Members("wheel")
+
+// A user is not a number.
+Bool isRoot[Go]() {
+  Unix.effectiveUser() == 0
+}
+
+// The name of an interface is read first, and may be none.
+InterfaceName own = "wg0"

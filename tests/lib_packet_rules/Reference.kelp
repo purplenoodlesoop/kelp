@@ -1,0 +1,92 @@
+/// `Lib.PacketRules` as it was when a rule was an offset, a mask and values, and about IPv4 alone.
+/// `ReferenceTest` holds the module of today to what this one drops.
+
+import Std.Array
+import Std.Bits (Bits)
+import Std.Int
+
+/// Drops an IPv4 packet that every one of the tests holds for. A rule without tests drops
+/// everything.
+type Rule(Array<PacketTest> tests)
+
+/// A test of a number in the packet, the highest byte first, after `mask`.
+///
+/// It also holds when the packet does not have the number, so a rule cannot be escaped by leaving
+/// it out: when the packet is too short, and for the transport header in every fragment but the
+/// first.
+type PacketTest(
+  Layer layer,
+  UInt8 offset,
+  Size size,
+  UInt32 mask,
+  Relation relation,
+  Array<UInt32> values
+)
+
+/// Where the offset counts from: the IPv4 header, or the header after it.
+type Layer = NetworkHeader | TransportHeader
+
+/// How many bytes the number has.
+type Size = OneByte | TwoBytes | FourBytes
+
+/// Whether the number is one of the values, or none of them.
+type Relation = Is | IsNot
+
+/// Whether one of the rules drops the IPv4 packet, as the kernel would decide. `byteAt` gives the
+/// byte at a position and `None` after the last one, so a packet is read where it lies:
+/// `PacketRules.drops(rules, (index) -> Bytes.get(packet, index))`.
+Bool drops[r](Array<Rule> rules, Option<Byte> fn[r](Int) byteAt) {
+  packet = _packet(byteAt)
+  Foldable.any(rules, (rule) -> Foldable.all(rule.tests, (test) ->
+    match _numberIn(packet, test, byteAt) {
+      Some(number) -> _isOneOf(test, number) == (test.relation == Is),
+      None -> True
+    }
+  ))
+}
+
+/// The number of bytes.
+Int bytesOf(Size size) {
+  match size {
+    OneByte -> 1,
+    TwoBytes -> 2,
+    FourBytes -> 4
+  }
+}
+
+// Where the packet ends by its own account, and where its transport header starts, if it has one.
+type _Packet(Int end, Option<Int> transport)
+
+_Packet _packet[r](Option<Byte> fn[r](Int) byteAt) {
+  headerLength = Bits.and(getOr(_number(byteAt, 0, 1), 0), 0x0F) * 4
+  fragmentOffset = Bits.and(getOr(_number(byteAt, 6, 2), 0), 0x1FFF)
+  _Packet(
+    end = getOr(_number(byteAt, 2, 2), 0),
+    transport = if fragmentOffset == 0 { Some(headerLength) } else { None }
+  )
+}
+
+Option<Int> _numberIn[r](_Packet packet, PacketTest test, Option<Byte> fn[r](Int) byteAt) {
+  header = match test.layer {
+    NetworkHeader -> Some(0),
+    TransportHeader -> packet.transport
+  }
+  Monad.flatMap(header, (start) -> {
+    first = start + Int.fromUInt8(test.offset)
+    size = bytesOf(test.size)
+    if first + size <= packet.end { _number(byteAt, first, size) } else { None }
+  })
+}
+
+Option<Int> _number[r](Option<Byte> fn[r](Int) byteAt, Int first, Int size) {
+  Foldable.fold(Array.range(first, first + size), Some(0), (read, index) ->
+    Monad.flatMap(read, (high) ->
+      Functor.map(byteAt(index), (low) -> high * 256 + Int.fromUInt8(low))
+    )
+  )
+}
+
+Bool _isOneOf(PacketTest test, Int number) {
+  masked = Bits.and(number, Int.fromUInt32(test.mask))
+  Foldable.any(test.values, (value) -> Int.fromUInt32(value) == masked)
+}

@@ -1,0 +1,36 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 6,
+        "col": 18,
+        "message": "type mismatch: expected Ip.Prefix, found Ip"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 10,
+        "col": 24,
+        "message": "type mismatch: expected UInt16, found String"
+      },
+      {
+        "code": "E0200",
+        "file": "Main.kelp",
+        "line": 13,
+        "col": 26,
+        "message": "unknown variant Sin"
+      },
+      {
+        "code": "E0314",
+        "file": "Main.kelp",
+        "line": 16,
+        "col": 17,
+        "message": "the field only of Rule is not given"
+      }
+    ]
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 7,
+        "col": 22,
+        "message": "type mismatch: expected Mode, found an integer literal"
+      },
+      {
+        "code": "E0314",
+        "file": "Main.kelp",
+        "line": 11,
+        "col": 15,
+        "message": "the field others of Mode is not given"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 14,
+        "col": 27,
+        "message": "type mismatch: expected Unix.GroupId, found String"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 18,
+        "col": 27,
+        "message": "type mismatch: expected Unix.UserId, found an integer literal"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 22,
+        "col": 21,
+        "message": "type mismatch: expected InterfaceName, found String"
+      }
+    ]
+  }
+}

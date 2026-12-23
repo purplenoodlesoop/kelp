@@ -1,0 +1,10 @@
+// Names of interfaces for the tests.
+
+import Lib.InterfaceName (InterfaceName)
+
+InterfaceName of(String text) {
+  match InterfaceName.parse(text) {
+    Some(name) -> name,
+    None -> unreachable("no interface can be named ${text}")
+  }
+}

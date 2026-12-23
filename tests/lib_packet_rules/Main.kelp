@@ -1,154 +1,275 @@
-// The rules of a packet filter that lets a machine speak to one TCP port of another, 10.20.0.3,
-// and nothing else, and what `PacketRules.drops` makes of them.
+// What `PacketRules.drops` makes of a filter that lets a machine speak to one TCP port of another
+// and nothing else, whichever kind of address the two have, and of each kind of packet by itself.
 
-import Lib.PacketRules (Layer, PacketTest, Relation, Rule, Size)
+import Lib.Ip (Ip, Prefix)
+import Lib.PacketRules (IcmpMessage, Packets, Protocol, Rule, TcpFlag)
+import Samples
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Int
 import Std.Test (Arbitrary, Generator)
 
-UInt32 machine = 0x0A140003
-
-PacketTest fromMachine = number(NetworkHeader, 12, FourBytes, Is, [machine])
-
-Array<Rule> inbound = [
-  // Not TCP.
-  Rule(tests = [fromMachine, number(NetworkHeader, 9, OneByte, IsNot, [6])]),
-  // A fragment after the first.
-  Rule(tests = [
-    fromMachine,
-    PacketTest(...number(NetworkHeader, 6, TwoBytes, IsNot, [0]), mask = 0x1FFF)
-  ]),
-  // Not from its port 7400 or 22.
-  Rule(tests = [fromMachine, number(TransportHeader, 0, TwoBytes, IsNot, [7400, 22])]),
-  // A connection that it opens: SYN without ACK.
-  Rule(tests = [
-    fromMachine,
-    PacketTest(...number(TransportHeader, 13, OneByte, Is, [2]), mask = 0x12)
-  ])
-]
-
-PacketTest number(Layer layer, UInt8 offset, Size size, Relation relation, Array<UInt32> values) {
-  PacketTest(layer, offset, size, mask = 0xFFFFFFFF, relation, values)
-}
-
-/// An IPv4 packet by its parts.
+/// What is between the header of IP and that of TCP, and what is lost.
 type Packet(
-  Bool isFromMachine,
-  /// In words of 4 bytes, 5 to 15.
-  Int headerLength,
+  Ip from,
+  Ip to,
   Byte protocol,
-  UInt16 fragmentOffset,
-  UInt16 port,
+  /// Options of IPv4, or extension headers of IPv6 before that of the protocol: for each hop.
+  Int extensions,
+  /// Where the fragment belongs, in units of 8 bytes, `None` for a packet that is whole.
+  Option<Int> fragment,
+  Int fromPort,
+  Int toPort,
   Byte flags,
-  /// How many bytes there are after the header.
+  /// How many bytes there are after the headers of IP.
   Int length
 )
 
-instance Arbitrary<Packet> {
-  generator() {
-    Monad.flatMap(Test.between(0, 4), (sender) -> Monad.flatMap(
-      Test.between(5, 16),
-      (headerLength) -> Monad.flatMap(Test.oneOf(6, [6, 6, 17]), (protocol) -> Monad.flatMap(
-        Test.oneOf(0, [0, 0, 185]),
-        (fragmentOffset) -> Monad.flatMap(Test.oneOf(7400, [22, 80]), (port) -> Monad.flatMap(
-          Test.oneOf(0x02, [0x10, 0x12, 0x18, 0x42]),
-          (flags) -> Functor.map(Test.between(0, 30), (length) -> Packet(
-            isFromMachine = sender > 0,
-            headerLength,
-            protocol,
-            fragmentOffset,
-            port,
-            flags,
-            length
-          ))
-        ))
-      ))
-    ))
-  }
+(Ip, Ip) inIPv4 = (Samples.ip([10, 20, 0, 3]), Samples.ip([10, 20, 0, 7]))
+
+(Ip, Ip) inIPv6 = (six(3), six(7))
+
+Ip six(Byte last) {
+  Samples.ip([0x20, 0x01, 0x0D, 0xB8] ++ Array.repeat(0, 11) ++ [last])
+}
+
+Rule answersOf(Ip server) {
+  Rule(of = From(Ip.alone(server)), only = Every([FromPort(7400), Tcp, Not(PacketRules.opening)]))
+}
+
+Packet answerFrom((Ip, Ip) ends) {
+  (from, to) = ends
+  Packet(
+    from,
+    to,
+    protocol = 6,
+    extensions = 0,
+    fragment = None,
+    fromPort = 7400,
+    toPort = 51000,
+    flags = 0x12,
+    length = 20
+  )
 }
 
 Bytes written(Packet packet) {
-  sender = if packet.isFromMachine { [10, 20, 0, 3] } else { [10, 20, 0, 1] }
-  fixed = [Num.fromInt(0x40 + packet.headerLength), 0] ++
-    twoBytes(packet.headerLength * 4 + packet.length) ++
-    [0, 0] ++
-    twoBytes(Int.fromUInt16(packet.fragmentOffset)) ++
-    [64, packet.protocol, 0, 0] ++
-    sender ++
-    [10, 20, 0, 10]
-  options = Array.repeat(1, packet.headerLength * 4 - 20)
-  transport = twoBytes(Int.fromUInt16(packet.port)) ++ Array.repeat(0, 11) ++ [packet.flags]
-  body = Array.slice(transport ++ Array.repeat(0, 16), 0, packet.length)
-  Bytes.fromArray(fixed ++ options ++ body)
+  body = Array.slice(
+    Samples.twoBytes(packet.fromPort) ++
+      Samples.twoBytes(packet.toPort) ++
+      Array.repeat(0, 9) ++
+      [packet.flags] ++
+      Array.repeat(0, 40),
+    0,
+    packet.length
+  )
+  addresses = Bytes.toArray(Ip.toBytes(packet.from) ++ Ip.toBytes(packet.to))
+  Bytes.fromArray(if Ip.isV4(packet.from) {
+    words = 5 + packet.extensions
+    [Num.fromInt(0x40 + words), 0] ++
+      Samples.twoBytes(words * 4 + packet.length) ++
+      [0, 0] ++
+      Samples.twoBytes(getOr(packet.fragment, 0)) ++
+      [64, packet.protocol, 0, 0] ++
+      addresses ++
+      Array.repeat(1, packet.extensions * 4) ++
+      body
+  } else {
+    (first, headers) = _extended(packet)
+    [0x60, 0, 0, 0] ++
+      Samples.twoBytes(Array.length(headers) + packet.length) ++
+      [first, 64] ++
+      addresses ++
+      headers ++
+      body
+  })
 }
 
-Array<Byte> twoBytes(Int value) {
-  [Num.fromInt(value / 256), Num.fromInt(value % 256)]
+// The number of the first header after that of IPv6, and all of them.
+(Byte, Array<Byte>) _extended(Packet packet) {
+  last = match packet.fragment {
+    Some(place) -> (44, [packet.protocol, 0] ++ Samples.twoBytes(place * 8) ++ [0, 0, 0, 1]),
+    None -> (packet.protocol, [])
+  }
+  Foldable.fold(Array.range(0, packet.extensions), last, ((next, headers), index) ->
+    (60, [next, Num.fromInt(index % 2)] ++ Array.repeat(1, 6 + index % 2 * 8) ++ headers)
+  )
 }
 
-Bool drops(Array<Rule> rules, Bytes packet) {
-  PacketRules.drops(rules, (index) -> Bytes.get(packet, index))
+Bool drops(Rule rule, Bytes packet) {
+  PacketRules.drops([rule], (index) -> Bytes.get(packet, index))
+}
+
+(Ip, Ip) reversed((Ip, Ip) ends) {
+  (from, to) = ends
+  (to, from)
+}
+
+/// Whether the packet is one of these, for sure.
+Bool isOne(Packets packets, Packet packet) {
+  !drops(Rule(of = Every([]), only = packets), written(packet))
+}
+
+/// Whether it is none of them, for sure.
+Bool isNone(Packets packets, Packet packet) {
+  isOne(Not(packets), packet)
+}
+
+instance Arbitrary<Packet> {
+  generator() {
+    Monad.flatMap(Test.oneOf(inIPv4, [inIPv6]), (ends) ->
+      Monad.flatMap(Test.oneOf(ends, [ends, reversed(ends)]), (chosen) ->
+        Monad.flatMap(Test.between(0, 4), (extensions) ->
+          Monad.flatMap(Test.oneOf(6, [6, 6, 17]), (protocol) ->
+            Monad.flatMap(Test.oneOf(None, [None, None, Some(0), Some(185)]), (fragment) ->
+              Monad.flatMap(Test.oneOf(7400, [7400, 80]), (port) ->
+                Monad.flatMap(Test.oneOf(0x02, [0x10, 0x12, 0x18, 0x42]), (flags) ->
+                  Functor.map(Test.between(0, 40), (length) -> Packet(
+                    ...answerFrom(chosen),
+                    extensions,
+                    protocol,
+                    fragment,
+                    fromPort = port,
+                    flags,
+                    length
+                  ))
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  }
 }
 
 // The same filter written out.
 Bool isRefused(Packet packet) {
-  isOther = packet.protocol != 6 || packet.fragmentOffset != 0
-  isOtherPort = packet.length < 2 || packet.port != 7400 && packet.port != 22
+  isOther = packet.protocol != 6 || getOr(packet.fragment, 0) != 0
+  isOtherPort = packet.length < 2 || packet.fromPort != 7400
   isOpening = packet.length < 14 || packet.flags == 0x02 || packet.flags == 0x42
-  packet.isFromMachine && (isOther || isOtherPort || isOpening)
+  isFromServer = Foldable.any([inIPv4, inIPv6], ((server, _)) -> packet.from == server)
+  isFromServer && (isOther || isOtherPort || isOpening)
 }
 
 theRulesDecideAsTheFilterWrittenOut[Test]() {
-  Test.forAllWith(2000, (Packet packet) ->
-    Test.assertEqual(isRefused(packet), drops(inbound, written(packet)))
-  )
+  Test.forAllWith(5000, (Packet packet) -> Test.assertEqual(
+    isRefused(packet),
+    Foldable.any([inIPv4, inIPv6], ((server, _)) -> drops(answersOf(server), written(packet)))
+  ))
 }
 
-Packet reply = Packet(
-  isFromMachine = True,
-  headerLength = 5,
-  protocol = 6,
-  fragmentOffset = 0,
-  port = 7400,
-  flags = 0x12,
-  length = 20
-)
+aRuleOfOneKindOfAddressLeavesTheOtherAlone[Test]() {
+  Test.forAll((Packet packet) -> {
+    (server, _) = if Ip.isV4(packet.from) { inIPv6 } else { inIPv4 }
+    Test.assert(!drops(answersOf(server), written(packet)))
+  })
+}
 
-aRuleWithoutTestsDropsEverythingAndNoRulesNothing[Test]() {
-  Test.assert(drops([Rule(tests = [])], written(reply)))
-  Test.assert(!drops([], written(reply)))
+noRulesDropNothingAndWhatIsReadableIsOneOfAll[Test]() {
+  Test.forAll((Packet packet) -> {
+    Test.assert(!PacketRules.drops([], (index) -> Bytes.get(written(packet), index)))
+    Test.assert(isOne(Every([]), packet) && isNone(Either([]), packet))
+  })
 }
 
 moreRulesNeverLetMoreThrough[Test]() {
-  Test.forAll((Packet packet) -> Foldable.forEach(Array.range(0, 5), (count) -> {
-    fewer = Array.slice(inbound, 0, count)
-    Test.assert(!drops(fewer, written(packet)) || drops(inbound, written(packet)))
+  Test.forAll((Array<Packet> packets) -> Foldable.forEach(packets, (packet) -> {
+    rules = Functor.map([inIPv4, inIPv6], ((server, _)) -> answersOf(server))
+    count = (Array<Rule> some) ->
+      PacketRules.drops(some, (index) -> Bytes.get(written(packet), index))
+    Test.assert(!count(Array.slice(rules, 0, 1)) || count(rules))
   }))
 }
 
-aNumberThePacketDoesNotHaveHolds[Test]() {
-  rules = [Rule(tests = [number(TransportHeader, 18, FourBytes, Is, [1])])]
-  Test.assert(!drops(rules, written(Packet(...reply, length = 22))))
-  Test.assert(drops(rules, written(Packet(...reply, length = 21))))
-  Test.assert(drops(rules, written(Packet(...reply, length = 22, fragmentOffset = 1))))
-  Test.assert(drops(rules, Empty.empty()))
+aPacketIsWhatItIsAndNothingElse[Test]() {
+  Foldable.forEach([inIPv4, inIPv6], (ends) -> {
+    packet = answerFrom(ends)
+    (from, to) = ends
+    ofIt =
+      [Tcp, From(Ip.alone(from)), To(Ip.alone(to)), FromPort(7400), ToPort(51000), HopsLeft(64)]
+    ofOthers =
+      [Udp, Icmp, From(Ip.alone(to)), To(Ip.alone(from)), FromPort(51000), HopsLeft(63)] ++
+      [
+        PacketRules.opening,
+        Messages(PacketRules.echoReply),
+        Carrying(PacketRules.sctp),
+        LaterFragment
+      ]
+    Foldable.forEach(ofIt, (kind) -> Test.assert(isOne(kind, packet) && !isNone(kind, packet)))
+    Foldable.forEach(ofOthers, (kind) -> Test.assert(isNone(kind, packet) && !isOne(kind, packet)))
+  })
+}
+
+eachFlagIsReadByItself[Test]() {
+  flags =
+    [(0x01, Fin), (0x02, Syn), (0x04, Rst), (0x08, Psh)] ++
+    [(0x10, Ack), (0x20, Urg), (0x40, Ece), (0x80, Cwr)]
+  Foldable.forEach(flags, ((bit, _)) -> {
+    packet = Packet(...answerFrom(inIPv4), flags = bit)
+    Test.assertEqual(
+      Functor.map(flags, ((other, _)) -> other == bit),
+      Functor.map(flags, ((_, flag)) -> isOne(Flagged(flag), packet))
+    )
+  })
+}
+
+aMessageHasTheNumberOfItsKindOfAddress[Test]() {
+  // The type of a message is where the first byte of a port would be.
+  message = (ends, protocol, number) ->
+    Packet(...answerFrom(ends), protocol, fromPort = number * 256)
+  Test.assert(isOne(Messages(PacketRules.echoRequest), message(inIPv4, 1, 8)))
+  Test.assert(isOne(Messages(PacketRules.echoRequest), message(inIPv6, 58, 128)))
+  Test.assert(isNone(Messages(PacketRules.echoRequest), message(inIPv6, 58, 8)))
+  Test.assert(isNone(Messages(PacketRules.tooBig), message(inIPv4, 1, 2)))
+  Test.assert(isNone(Messages(PacketRules.echoRequest), message(inIPv4, 6, 8)))
+}
+
+aNetworkHoldsTheAddressesThatShareItsBits[Test]() {
+  Test.forAllOf(Test.between(0, 129), (bits) -> {
+    (from, _) = inIPv6
+    packet = answerFrom(inIPv6)
+    Foldable.forEach(
+      Ip.prefix(six(4), bits),
+      (
+        network
+        // The addresses that end in 3 and 4 share all but the last 3 bits.
+      ) -> Test.assertEqual(Ip.contains(network, from), isOne(From(network), packet))
+    )
+  })
+}
+
+whatCannotBeReadIsNeitherOneNorTheOther[Test]() {
+  Foldable.forEach([inIPv4, inIPv6], (ends) -> {
+    whole = answerFrom(ends)
+    later = Packet(...whole, fragment = Some(4))
+    Test.assert(isOne(LaterFragment, later) && isOne(Tcp, later))
+    unread = [
+      (Packet(...whole, length = 1), FromPort(7400)),
+      (Packet(...whole, length = 13), Flagged(Syn)),
+      (later, FromPort(7400)),
+      (later, Flagged(Syn)),
+      (later, Not(PacketRules.opening))
+    ]
+    Foldable.forEach(unread, ((packet, kind)) ->
+      Test.assert(!isOne(kind, packet) && !isNone(kind, packet))
+    )
+  })
+  Test.assert(drops(Rule(of = Tcp, only = Tcp), Empty.empty()))
 }
 
 whatFollowsThePacketIsNoPartOfIt[Test]() {
-  rules = [Rule(tests = [number(TransportHeader, 0, TwoBytes, IsNot, [7400])])]
-  packet = written(Packet(...reply, length = 0)) ++ Bytes.fromArray(twoBytes(7400))
-  Test.assert(drops(rules, packet))
+  Foldable.forEach([inIPv4, inIPv6], (ends) -> {
+    packet =
+      written(Packet(...answerFrom(ends), length = 0)) ++ Bytes.fromArray(Samples.twoBytes(7400))
+    Test.assert(drops(Rule(of = Every([]), only = FromPort(7400)), packet))
+  })
 }
 
-aValueIsComparedAfterTheMask[Test]() {
-  masked = (value) -> [
-    Rule(
-      tests = [PacketTest(...number(TransportHeader, 13, OneByte, Is, [value]), mask = 0xFFFFFF0F)]
-    )
-  ]
-  Test.assert(drops(masked(0x02), written(reply)))
-  Test.assert(!drops(masked(0x12), written(reply)))
-  // More than a byte holds.
-  Test.assert(!drops(masked(0x102), written(reply)))
+// The header that authenticates counts as the protocol, and so does what is no header at all.
+anExtensionHeaderThatIsCutShortHidesTheProtocol[Test]() {
+  packet = written(Packet(...answerFrom(inIPv6), extensions = 1, length = 0))
+  cut = Bytes.slice(packet, 0, 41)
+  Test.assert(drops(Rule(of = Every([]), only = Tcp), cut))
+  Test.assert(drops(Rule(of = Every([]), only = Not(Tcp)), cut))
+  Test.assert(isOne(Carrying(Protocol(51)), Packet(...answerFrom(inIPv6), protocol = 51)))
 }

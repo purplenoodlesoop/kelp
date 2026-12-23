@@ -1,60 +1,93 @@
 /// The system bus of a Linux machine, by which its services are asked and tell what happens, over
 /// `github.com/godbus/dbus`.
+///
+/// What a program uses of a service is a type, whose name is that of the interface and whose fields
+/// are methods and signals. From it come the names on the bus, and what each takes and gives:
+///
+/// `type Manager(Method<(Link, Bool), ()> setLinkDefaultRoute, Method<Link, ()> revertLink)`
+///
+/// `Manager resolved = DBus.interface(DBus.main("org.freedesktop.resolve1"))`
+///
+/// `DBus.call(resolved.revertLink, Link(2))`
 
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
 import Std.Int
+import Std.Map (Map)
 import Std.String
 import Std.UInt64
 import go "github.com/godbus/dbus/v5" as Dbus
 import go "reflect" as Reflect
 
-/// The services on the bus. `run` handles it for real.
+/// The services on the bus. `run` handles it for real, and `answer` in a test.
 effect DBus {
-  /// Calls a method and waits for what it returns, for as long as that takes.
-  Result<BusError, Array<Value>> call(Member method, Array<Value> arguments)
+  /// Asks and waits for the answer, for as long as that takes. Programs use `call`.
+  Result<BusError, Reply> ask(Question question)
 }
 
-/// A method or a signal: `PrepareForSleep` of the interface `org.freedesktop.login1.Manager`, which
-/// the object `/org/freedesktop/login1` of the service `org.freedesktop.login1` has.
-type Member(String service, String object, String interface, String name)
+/// A method that takes and answers a record of values: a tuple, `(Link, Bool)`, one with names, or a
+/// type with one variant. `()` is none.
+opaque type Method<arguments, answer>(Member member)
 
-type BusError =
-  /// The machine has no system bus, or the connection to it broke.
-  | NoBus(String message)
-  /// Nobody on the bus has this name, and nobody could be started for it.
-  | NoService(String service)
-  /// The service refused, with the name of its error, such as
-  /// `org.freedesktop.DBus.Error.AccessDenied`.
-  | ServiceRefused(String error, String message)
+/// What a service tells whoever listens, with a record of values as methods have them.
+opaque type Signal<values>(Member member)
 
-/// A value of one of the bus's types.
-type Value =
-  | OfBool(Bool)
-  | OfByte(Byte)
-  | OfInt16(Int16)
-  | OfUInt16(UInt16)
-  | OfInt32(Int32)
-  | OfUInt32(UInt32)
-  | OfInt64(Int)
-  | OfUInt64(UInt64)
-  | OfFloat(Float)
-  | OfText(String)
-  /// The path of an object.
-  | OfObject(String)
-  | OfSignature(String)
-  /// Values that all have the type of the items.
-  | OfArray(Type items, Array<Value> values)
-  | OfStruct(Array<Value>)
-  | OfDictionary(Type keys, Type values, Array<(Value, Value)> entries)
-  /// A value that brings its type along.
-  | OfVariant(Value)
+/// An object of a service, which has interfaces.
+type Object(
+  String service,
+  ObjectPath path,
+  /// What the names of its interfaces begin with, nearly always the name of the service.
+  String family
+)
 
-/// The type of a value. An empty array of structs that comes from the bus has lost what is in them:
-/// its items are `Struct([])`.
+/// The path of an object, `/org/freedesktop/login1`.
+opaque type ObjectPath(String text)
+
+/// Values of different types by their names, as a record: `(UInt32 pid, Int32 uid)`. Reading it
+/// leaves out names that the record does not have, and fails when one of its own is missing. Where
+/// one may be missing, use a `Map<String, Variant>`.
+type Properties<record>(record)
+
+/// A value that brings its type along.
+opaque type Variant(Value value)
+
+/// In the place of a record, values whose types nobody states: `Method<(), AnyValues>`.
+type AnyValues(Array<Variant>)
+
+/// What is in a variant.
+type Content =
+  | IsBool(Bool)
+  | IsByte(Byte)
+  | IsInt16(Int16)
+  | IsUInt16(UInt16)
+  | IsInt32(Int32)
+  | IsUInt32(UInt32)
+  | IsInt64(Int)
+  | IsUInt64(UInt64)
+  | IsFloat(Float)
+  | IsText(String)
+  | IsObject(ObjectPath)
+  | IsSignature(Signature)
+  | IsArray(Array<Variant>)
+  | IsStruct(Array<Variant>)
+  | IsDictionary(Array<(Variant, Variant)>)
+  | IsVariant(Variant)
+
+/// The types of some values, one after another.
+type Signature(Array<Type>)
+
 type Type =
+  | Basic(BasicType)
+  /// The type of the items. From the bus, that of an empty array of structs has lost what is in
+  /// them: `ArrayOf(Struct([]))`.
+  | ArrayOf(Type)
+  | Struct(Array<Type>)
+  | Dictionary(BasicType keys, Type values)
+  | AnyType
+
+type BasicType =
   | Boolean
   | Unsigned8
   | Signed16
@@ -65,72 +98,120 @@ type Type =
   | Unsigned64
   | Double
   | Text
-  | Object
-  | Signature
-  | ArrayOf(Type)
-  | Struct(Array<Type>)
-  | Dictionary(Type keys, Type values)
-  | Variant
+  | Path
+  | TypeSignature
+
+type BusError =
+  /// The machine has no system bus, or the connection to it broke.
+  | NoBus(String message)
+  /// Nobody on the bus has this name, and nobody could be started for it.
+  | NoService(String service)
+  /// The service refused, with the name of its error, such as
+  /// `org.freedesktop.DBus.Error.AccessDenied`.
+  | ServiceRefused(String error, String message)
+  /// The method or signal brought values of other types than the program states.
+  | UnexpectedTypes(String member, Signature found)
+
+/// The main object of a service, whose path is its name with `/` for the dots.
+Object main(String service) {
+  text = "/${String.replace(service, ".", "/")}"
+  Object(service, path = ObjectPath(text), family = service)
+}
+
+/// The object of this name below another.
+Object below(Object object, String name) {
+  Object(...object, path = ObjectPath(text = "${object.path.text}/${name}"))
+}
+
+/// What a program uses of an object. A method or signal has the name of its field with a capital
+/// letter, or the one that the field states with `as`. The name of the interface is that of the type
+/// after the object's `family` and a dot.
+a interface[Interface<a>](Object object) {
+  Interface.on(object)
+}
+
+/// Calls a method and waits for what it returns, for as long as that takes.
+answer call[DBus, Fail<BusError>, Values<arguments>, Values<answer>](
+  Method<arguments, answer> method,
+  arguments arguments
+) {
+  given = _listOf(arguments)
+  Reply(values) = orRaise(DBus.ask(Question(member = method.member, arguments = given)))
+  _read(method.member, values)
+}
 
 /// Handles `DBus` on the system's bus. Each call has a connection of its own, so a service that acts
 /// for as long as its caller is there, as polkit does while it asks a person, stops when the call is
 /// cancelled.
 a run[Go, Async, r](a fn[DBus, r]() action) {
   match action() {
-    DBus.call(method, arguments) ->
-      try(() -> _connected((connection) -> _call(connection, method, arguments)))
+    DBus.ask(Question(member, arguments)) ->
+      try(() -> Reply(values = _connected((connection) -> _call(connection, member, arguments))))
   }
 }
 
 /// Runs the action with the values of each signal that the service itself sends. Never returns, and
-/// fails when the bus goes away.
-a watch[Go, Async, Fail<BusError>, r](Member signal, fn[r](Array<Value>) action) {
+/// fails when the bus goes away or a signal brings other types.
+a watch[Go, Async, Fail<BusError>, Values<values>, r](Signal<values> signal, fn[r](values) action) {
+  Member(object, interface, name) = signal.member
+  path = object.path.text
   _connected((connection) -> {
     signals = Chan.make(64)
     connection.Signal(signals)
-    _asked(signal.service, () -> connection.AddMatchSignalContext(
-      Dbus.WithMatchSender(signal.service),
-      Dbus.WithMatchObjectPath(Dbus.ObjectPath(signal.object)),
-      Dbus.WithMatchInterface(signal.interface),
-      Dbus.WithMatchMember(signal.name)
+    _asked(object.service, () -> connection.AddMatchSignalContext(
+      Dbus.WithMatchSender(object.service),
+      Dbus.WithMatchObjectPath(Dbus.ObjectPath(path)),
+      Dbus.WithMatchInterface(interface),
+      Dbus.WithMatchMember(name)
     ))
     Chan.forEach(signals, (Go.Ptr<Dbus.Signal> sent) -> {
       // Any program can send a signal straight to this connection, whatever was asked for.
-      isTheOne =
-        sent.Name == "${signal.interface}.${signal.name}" &&
-        Go.underlying(sent.Path) == signal.object
-      if isTheOne && _isFrom(connection, signal.service, sent.Sender) {
-        action(Functor.map(Go.sliceToArray(sent.Body), _fromGo))
+      isTheOne = sent.Name == "${interface}.${name}" && Go.underlying(sent.Path) == path
+      if isTheOne && _isFrom(connection, object.service, sent.Sender) {
+        action(_read(signal.member, Functor.map(Go.sliceToArray(sent.Body), _fromGo)))
       }
     })
     fail(NoBus(message = "it closed the connection"))
   })
 }
 
-Type typeOf(Value value) {
-  match value {
-    OfBool(_) -> Boolean,
-    OfByte(_) -> Unsigned8,
-    OfInt16(_) -> Signed16,
-    OfUInt16(_) -> Unsigned16,
-    OfInt32(_) -> Signed32,
-    OfUInt32(_) -> Unsigned32,
-    OfInt64(_) -> Signed64,
-    OfUInt64(_) -> Unsigned64,
-    OfFloat(_) -> Double,
-    OfText(_) -> Text,
-    OfObject(_) -> Object,
-    OfSignature(_) -> Signature,
-    OfArray(items, ...) -> ArrayOf(items),
-    OfStruct(values) -> Struct(Functor.map(values, typeOf)),
-    OfDictionary(keys, values, ...) -> Dictionary(keys, values),
-    OfVariant(_) -> Variant
+Variant variant[OnBus<a>](a value) {
+  Form(write, ...) = OnBus.form()
+  Variant(value = write(value))
+}
+
+/// The value, `None` when it has another type.
+Option<a> valueOf[OnBus<a>](Variant variant) {
+  Form(read, ...) = OnBus.form()
+  read(variant.value)
+}
+
+Content contentOf(Variant variant) {
+  inside = (Array<Value> values) -> Functor.map(values, (value) -> Variant(value))
+  match variant.value {
+    OfBool(flag) -> IsBool(flag),
+    OfByte(number) -> IsByte(number),
+    OfInt16(number) -> IsInt16(number),
+    OfUInt16(number) -> IsUInt16(number),
+    OfInt32(number) -> IsInt32(number),
+    OfUInt32(number) -> IsUInt32(number),
+    OfInt64(number) -> IsInt64(number),
+    OfUInt64(number) -> IsUInt64(number),
+    OfFloat(number) -> IsFloat(number),
+    OfText(text) -> IsText(text),
+    OfObject(text) -> IsObject(ObjectPath(text)),
+    OfSignature(signature) -> IsSignature(signature),
+    OfArray(values, ...) -> IsArray(inside(values)),
+    OfStruct(values) -> IsStruct(inside(values)),
+    OfDictionary(entries, ...) ->
+      IsDictionary(Functor.map(entries, ((key, value)) -> (Variant(value = key), Variant(value)))),
+    OfVariant(value) -> IsVariant(Variant(value))
   }
 }
 
-/// The bytes as an array of them.
-Value ofBytes(Bytes bytes) {
-  OfArray(items = Unsigned8, values = Functor.map(Bytes.toArray(bytes), OfByte))
+/// The type of what is in a variant.
+Type typeOf(Variant variant) {
+  _typeOf(variant.value)
 }
 
 String errorMessage(BusError error) {
@@ -138,7 +219,694 @@ String errorMessage(BusError error) {
     NoBus(message) -> "the system bus: ${message}",
     NoService(service) -> "${service} is not on the system bus",
     ServiceRefused(error = name, message) ->
-      if String.isEmpty(message) { name } else { "${message} (${name})" }
+      if String.isEmpty(message) { name } else { "${message} (${name})" },
+    UnexpectedTypes(member, found = Signature(types)) ->
+      "${member} gave values of other types than this program knows: ${_written(types)}"
+  }
+}
+
+// Tests
+
+/// A call on its way to a service.
+opaque type Question(Member member, Array<Value> arguments)
+
+/// What came back.
+opaque type Reply(Array<Value> values)
+
+/// A method that a test answers.
+opaque type Answering<r>(Option<Result<BusError, Reply>> fn[r](Question) answer)
+
+/// Answers in the place of the services, each question with what stands there for its method. The
+/// service of any other is not on the bus.
+///
+/// `DBus.ask(question) -> DBus.answer(question, [DBus.on(resolved.revertLink, (link) -> Ok(()))])`
+Result<BusError, Reply> answer[r](Question question, Array<Answering<r>> methods) {
+  match methods {
+    [first, ...rest] -> match first.answer(question) {
+      Some(reply) -> reply,
+      None -> answer(question, rest)
+    },
+    [] -> Err(NoService(service = question.member.object.service))
+  }
+}
+
+Answering<r> on[Values<arguments>, Values<answer>](
+  Method<arguments, answer> method,
+  Result<BusError, answer> fn[r](arguments) answer
+) {
+  Answering(answer = (Question question) ->
+    if question.member == method.member {
+      match try(() -> _read(question.member, question.arguments)) {
+        Ok(arguments) ->
+          Some(Functor.map(answer(arguments), (given) -> Reply(values = _listOf(given)))),
+        Err(error) -> Some(Err(error))
+      }
+    } else {
+      None
+    }
+  )
+}
+
+// What has a form on the bus
+
+/// Types whose values the bus has: `Bool`, `Byte`, the numbers but `Int8` and `Float32`, `String`,
+/// `Bytes`, `Array`, `Map`, `ObjectPath`, `Signature`, `Properties` and `Variant`. A record or a type
+/// with one variant is a struct, but one with a single field without a name is what the field is. A
+/// type that is written as a text is that text. A type that contains itself has no form: there is
+/// none on the bus.
+///
+/// One with several variants says by what it goes:
+/// `instance OnBus<Family> { form() { DBus.through(numberOf, familyOf) } }`
+class OnBus<a> {
+  Form<a> form()
+}
+
+/// How a value goes over the bus.
+opaque type Form<a>(Type kind, Value fn(a) write, Option<a> fn(Value) read)
+
+/// The form of the type that the functions change it to and from.
+Form<a> through[OnBus<b>](b fn(a) to, Option<a> fn(b) from) {
+  Form(kind = goesBy, write, read) = OnBus.form()
+  Form(
+    kind = goesBy,
+    write = (value) -> write(to(value)),
+    read = (value) -> Monad.flatMap(read(value), from)
+  )
+}
+
+/// Types that the keys of a dictionary have.
+class KeyOnBus<a>[OnBus<a>] {
+  KeyType<a> key()
+}
+
+opaque type KeyType<a>(BasicType)
+
+/// Records of what a method takes or answers, or a signal brings.
+class Values<a> {
+  Parts<a> parts()
+}
+
+/// How some values go over the bus, one after another.
+opaque type Parts<a>(Array<Type> types, Array<Value> fn(a) write, Option<a> fn(Array<Value>) read)
+
+/// Records of methods and signals.
+class Interface<a> {
+  a on(Object object)
+}
+
+/// What an interface consists of: `Method` and `Signal`.
+class MethodOrSignal<a> {
+  a of(Member member)
+}
+
+/// A method or a signal of an object.
+opaque type Member(Object object, String interface, String name)
+
+/// A value on the bus.
+opaque type Value =
+  | OfBool(Bool)
+  | OfByte(Byte)
+  | OfInt16(Int16)
+  | OfUInt16(UInt16)
+  | OfInt32(Int32)
+  | OfUInt32(UInt32)
+  | OfInt64(Int)
+  | OfUInt64(UInt64)
+  | OfFloat(Float)
+  | OfText(String)
+  | OfObject(String)
+  | OfSignature(Signature)
+  | OfArray(Type items, Array<Value> values)
+  | OfStruct(Array<Value>)
+  | OfDictionary(BasicType keys, Type values, Array<(Value, Value)> entries)
+  | OfVariant(Value)
+
+Array<Value> _listOf[Values<a>](a values) {
+  Parts(write, ...) = Values.parts()
+  write(values)
+}
+
+a _read[Fail<BusError>, Values<a>](Member member, Array<Value> values) {
+  Parts(read, ...) = Values.parts()
+  found = Signature(Functor.map(values, _typeOf))
+  orFail(read(values), UnexpectedTypes(member = "${member.interface}.${member.name}", found))
+}
+
+Type _typeOf(Value value) {
+  match value {
+    OfBool(_) -> Basic(Boolean),
+    OfByte(_) -> Basic(Unsigned8),
+    OfInt16(_) -> Basic(Signed16),
+    OfUInt16(_) -> Basic(Unsigned16),
+    OfInt32(_) -> Basic(Signed32),
+    OfUInt32(_) -> Basic(Unsigned32),
+    OfInt64(_) -> Basic(Signed64),
+    OfUInt64(_) -> Basic(Unsigned64),
+    OfFloat(_) -> Basic(Double),
+    OfText(_) -> Basic(Text),
+    OfObject(_) -> Basic(Path),
+    OfSignature(_) -> Basic(TypeSignature),
+    OfArray(items, ...) -> ArrayOf(items),
+    OfStruct(values) -> Struct(Functor.map(values, _typeOf)),
+    OfDictionary(keys, values, ...) -> Dictionary(keys, values),
+    OfVariant(_) -> AnyType
+  }
+}
+
+Form<a> _simple(BasicType basic, Value fn(a) write, Option<a> fn(Value) read) {
+  Form(kind = Basic(basic), write, read)
+}
+
+instance OnBus<Bool> {
+  form() {
+    _simple(Boolean, OfBool, (value) -> match value {
+      OfBool(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<Byte> {
+  form() {
+    _simple(Unsigned8, OfByte, (value) -> match value {
+      OfByte(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<Int16> {
+  form() {
+    _simple(Signed16, OfInt16, (value) -> match value {
+      OfInt16(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<UInt16> {
+  form() {
+    _simple(Unsigned16, OfUInt16, (value) -> match value {
+      OfUInt16(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<Int32> {
+  form() {
+    _simple(Signed32, OfInt32, (value) -> match value {
+      OfInt32(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<UInt32> {
+  form() {
+    _simple(Unsigned32, OfUInt32, (value) -> match value {
+      OfUInt32(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<Int> {
+  form() {
+    _simple(Signed64, OfInt64, (value) -> match value {
+      OfInt64(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<UInt64> {
+  form() {
+    _simple(Unsigned64, OfUInt64, (value) -> match value {
+      OfUInt64(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<Float> {
+  form() {
+    _simple(Double, OfFloat, (value) -> match value {
+      OfFloat(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<String> {
+  form() {
+    _simple(Text, OfText, (value) -> match value {
+      OfText(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<Signature> {
+  form() {
+    _simple(TypeSignature, OfSignature, (value) -> match value {
+      OfSignature(read) -> Some(read),
+      else -> None
+    })
+  }
+}
+
+instance OnBus<ObjectPath> {
+  form() {
+    Form(
+      kind = Basic(Path),
+      write = (path) -> OfObject(path.text),
+      read = (value) -> match value {
+        OfObject(text) -> Some(ObjectPath(text)),
+        else -> None
+      }
+    )
+  }
+}
+
+instance OnBus<Variant> {
+  form() {
+    Form(
+      kind = AnyType,
+      write = (one) -> OfVariant(one.value),
+      read = (value) -> match value {
+        OfVariant(inner) -> Some(Variant(value = inner)),
+        else -> None
+      }
+    )
+  }
+}
+
+instance OnBus<Array<a>>[OnBus<a>] {
+  form() {
+    Form(kind = items, write, read) = OnBus.form()
+    Form(
+      kind = ArrayOf(items),
+      write = (values) -> OfArray(items, values = Functor.map(values, write)),
+      read = (value) -> match value {
+        OfArray(values, ...) -> Traversable.traverse(values, read),
+        else -> None
+      }
+    )
+  }
+}
+
+instance OnBus<Bytes> {
+  form() { through(Bytes.toArray, (array) -> Some(Bytes.fromArray(array))) }
+}
+
+instance OnBus<Map<k, v>>[KeyOnBus<k>, OnBus<v>, Hash<k>] {
+  form() {
+    KeyType<k> kind = KeyOnBus.key()
+    KeyType(keys) = kind
+    Form(write = writeKey, read = readKey, ...) = OnBus.form()
+    Form(kind = values, write, read) = OnBus.form()
+    Form(
+      kind = Dictionary(keys, values),
+      write = (map) -> OfDictionary(
+        keys,
+        values,
+        entries = Functor.map(Map.toArray(map), ((key, one)) -> (writeKey(key), write(one)))
+      ),
+      read = (value) -> match value {
+        OfDictionary(entries, ...) -> Functor.map(
+          Traversable.traverse(entries, ((key, one)) -> _both(readKey(key), read(one))),
+          Map.fromArray
+        ),
+        else -> None
+      }
+    )
+  }
+}
+
+instance OnBus<Record<label, fields>>[Known<label>, _Fields<fields>] {
+  form() {
+    Label<label> label = Known.label()
+    Parts(types, write, read) = _Fields.parts()
+    record = (fields) -> Record(fields)
+    match types {
+      [only] if label.form == Single -> Form(
+        kind = only,
+        write = (value) -> match write(value.fields) {
+          [one, ...] -> one,
+          [] -> unreachable("a field has a value")
+        },
+        read = (value) -> Functor.map(read([value]), record)
+      ),
+      else -> Form(
+        kind = Struct(types),
+        write = (value) -> OfStruct(write(value.fields)),
+        read = (value) -> match value {
+          OfStruct(values) -> Functor.map(read(values), record),
+          else -> None
+        }
+      )
+    }
+  }
+}
+
+instance OnBus<AsText<label, a>>[Textual<a>] {
+  form() {
+    through(
+      (AsText<label, a> one) -> Textual.format(one.value),
+      (text) -> Functor.map(Textual.parse(text), (value) -> AsText(value))
+    )
+  }
+}
+
+instance OnBus<Properties<record>>[_Entries<record>] {
+  form() {
+    _Named(write, read) = _Entries.named()
+    through(
+      (Properties<record> properties) -> {
+        Properties(record) = properties
+        Map.fromArray(write(record))
+      },
+      (Map<String, Variant> entries) -> Functor.map(read(entries), Properties)
+    )
+  }
+}
+
+instance KeyOnBus<Bool> {
+  key() { KeyType(Boolean) }
+}
+
+instance KeyOnBus<Byte> {
+  key() { KeyType(Unsigned8) }
+}
+
+instance KeyOnBus<Int16> {
+  key() { KeyType(Signed16) }
+}
+
+instance KeyOnBus<UInt16> {
+  key() { KeyType(Unsigned16) }
+}
+
+instance KeyOnBus<Int32> {
+  key() { KeyType(Signed32) }
+}
+
+instance KeyOnBus<UInt32> {
+  key() { KeyType(Unsigned32) }
+}
+
+instance KeyOnBus<Int> {
+  key() { KeyType(Signed64) }
+}
+
+instance KeyOnBus<UInt64> {
+  key() { KeyType(Unsigned64) }
+}
+
+instance KeyOnBus<Float> {
+  key() { KeyType(Double) }
+}
+
+instance KeyOnBus<String> {
+  key() { KeyType(Text) }
+}
+
+instance KeyOnBus<Signature> {
+  key() { KeyType(TypeSignature) }
+}
+
+instance KeyOnBus<ObjectPath> {
+  key() { KeyType(Path) }
+}
+
+instance KeyOnBus<AsText<label, a>>[Textual<a>] {
+  key() { KeyType(Text) }
+}
+
+instance Values<()> {
+  parts() {
+    Parts(
+      types = [],
+      write = (_) -> [],
+      read = (values) -> if Array.isEmpty(values) { Some(()) } else { None }
+    )
+  }
+}
+
+instance Values<AnyValues> {
+  parts() {
+    Parts(
+      types = [],
+      write = (AnyValues(variants)) -> Functor.map(variants, (one) -> one.value),
+      read = (values) -> Some(AnyValues(Functor.map(values, (value) -> Variant(value))))
+    )
+  }
+}
+
+instance Values<Record<label, fields>>[_Fields<fields>] {
+  parts() {
+    Parts(types, write, read) = _Fields.parts()
+    Parts(
+      types,
+      write = (record) -> write(record.fields),
+      read = (values) -> Functor.map(read(values), (fields) -> Record(fields))
+    )
+  }
+}
+
+class _Fields<a> {
+  Parts<a> parts()
+}
+
+instance _Fields<NoFields> {
+  parts() {
+    Parts(
+      types = [],
+      write = (_) -> [],
+      read = (values) -> if Array.isEmpty(values) { Some(NoFields) } else { None }
+    )
+  }
+}
+
+instance _Fields<Field<label, t, rest>>[OnBus<t>, _Fields<rest>] {
+  parts() {
+    Form(kind = first, write, read) = OnBus.form()
+    Parts(types, write = writeRest, read = readRest) = _Fields.parts()
+    Parts(
+      types = [first] ++ types,
+      write = (fields) -> [write(fields.value)] ++ writeRest(fields.rest),
+      read = (values) -> match values {
+        [one, ...others] ->
+          Functor.map(_both(read(one), readRest(others)), ((value, rest)) -> Field(value, rest)),
+        [] -> None
+      }
+    )
+  }
+}
+
+Option<(a, b)> _both(Option<a> first, Option<b> second) {
+  match (first, second) {
+    (Some(one), Some(other)) -> Some((one, other)),
+    else -> None
+  }
+}
+
+// The fields of a record by their names.
+type _Named<a>(Array<(String, Variant)> fn(a) write, Option<a> fn(Map<String, Variant>) read)
+
+class _Entries<a> {
+  _Named<a> named()
+}
+
+instance _Entries<Record<label, fields>>[_Entries<fields>] {
+  named() {
+    _Named(write, read) = _Entries.named()
+    _Named(
+      write = (record) -> write(record.fields),
+      read = (entries) -> Functor.map(read(entries), (fields) -> Record(fields))
+    )
+  }
+}
+
+instance _Entries<NoFields> {
+  named() { _Named(write = (_) -> [], read = (_) -> Some(NoFields)) }
+}
+
+instance _Entries<Field<label, t, rest>>[Known<label>, OnBus<t>, _Entries<rest>] {
+  named() {
+    Label<label> label = Known.label()
+    name = getOr(label.external, label.name)
+    _Named(write, read) = _Entries.named()
+    _Named(
+      write = (fields) -> [(name, variant(fields.value))] ++ write(fields.rest),
+      read = (entries) -> {
+        found = Monad.flatMap(Map.get(entries, name), valueOf)
+        Functor.map(_both(found, read(entries)), ((value, rest)) -> Field(value, rest))
+      }
+    )
+  }
+}
+
+instance Interface<Record<label, members>>[Known<label>, _Members<members>] {
+  on(object) {
+    Label<label> label = Known.label()
+    Record(fields = _Members.on(object, "${object.family}.${label.name}"))
+  }
+}
+
+class _Members<a> {
+  a on(Object object, String interface)
+}
+
+instance _Members<NoFields> {
+  on(_, _) { NoFields }
+}
+
+instance _Members<Field<label, member, rest>>[
+  Known<label>,
+  MethodOrSignal<member>,
+  _Members<rest>
+] {
+  on(object, interface) {
+    Label<label> label = Known.label()
+    capital =
+      String.toUpper(String.slice(label.name, 0, 1)) ++
+      String.slice(label.name, 1, String.length(label.name))
+    member = Member(object, interface, name = getOr(label.external, capital))
+    Field(value = MethodOrSignal.of(member), rest = _Members.on(object, interface))
+  }
+}
+
+instance MethodOrSignal<Method<arguments, answer>> {
+  of(member) { Method(member) }
+}
+
+instance MethodOrSignal<Signal<values>> {
+  of(member) { Signal(member) }
+}
+
+instance Eq<ObjectPath>
+
+instance Ord<ObjectPath>
+
+instance Hash<ObjectPath>
+
+instance Show<ObjectPath> {
+  show(path) { path.text }
+}
+
+instance Textual<ObjectPath> {
+  parse(text) {
+    isNamed = (String part) ->
+      !String.isEmpty(part) && Foldable.all(String.toArray(part), _isInPath)
+    match String.split(text, "/") {
+      ["", ""] -> Some(ObjectPath(text)),
+      ["", ...parts] if Foldable.all(parts, isNamed) -> Some(ObjectPath(text)),
+      else -> None
+    }
+  },
+  format(path) { path.text }
+}
+
+Bool _isInPath(Char char) {
+  char >= 'a' && char <= 'z' ||
+    char >= 'A' && char <= 'Z' ||
+    char >= '0' && char <= '9' ||
+    char == '_'
+}
+
+instance Eq<Variant>
+
+instance Show<Variant>
+
+instance Eq<Value>
+
+instance Show<Value>
+
+instance Eq<Member>
+
+// Signatures as text
+
+// As the bus writes a signature.
+String _written(Array<Type> types) {
+  String.join(Functor.map(types, _writtenType), "")
+}
+
+String _writtenType(Type one) {
+  match one {
+    Basic(basic) -> _letterOf(basic),
+    ArrayOf(items) -> "a${_writtenType(items)}",
+    Struct(fields) -> "(${_written(fields)})",
+    Dictionary(keys, values) -> "a{${_letterOf(keys)}${_writtenType(values)}}",
+    AnyType -> "v"
+  }
+}
+
+String _letterOf(BasicType basic) {
+  match Foldable.find(_letters, ((_, one)) -> one == basic) {
+    Some((letter, _)) -> String.fromArray([letter]),
+    None -> unreachable("${basic} has no letter")
+  }
+}
+
+Array<(Char, BasicType)> _letters = [
+  ('b', Boolean),
+  ('y', Unsigned8),
+  ('n', Signed16),
+  ('q', Unsigned16),
+  ('i', Signed32),
+  ('u', Unsigned32),
+  ('x', Signed64),
+  ('t', Unsigned64),
+  ('d', Double),
+  ('s', Text),
+  ('o', Path),
+  ('g', TypeSignature)
+]
+
+Array<Type> _typesIn(String signature) {
+  (types, _) = _typesAt(String.toArray(signature))
+  types
+}
+
+// The types up to the end of a struct or of the text, and what follows.
+(Array<Type>, Array<Char>) _typesAt(Array<Char> letters) {
+  match letters {
+    [] -> ([], []),
+    [')', ...rest] -> ([], rest),
+    else -> {
+      (first, rest) = _typeAt(letters)
+      (others, after) = _typesAt(rest)
+      ([first] ++ others, after)
+    }
+  }
+}
+
+(Type, Array<Char>) _typeAt(Array<Char> letters) {
+  match letters {
+    ['v', ...rest] -> (AnyType, rest),
+    ['(', ...rest] -> {
+      (fields, after) = _typesAt(rest)
+      (Struct(fields), after)
+    },
+    ['a', '{', key, ...rest] -> {
+      (values, after) = _typeAt(rest)
+      (Dictionary(keys = _basicFor(key), values), Array.slice(after, 1, Array.length(after)))
+    },
+    ['a', ...rest] -> {
+      (items, after) = _typeAt(rest)
+      (ArrayOf(items), after)
+    },
+    [letter, ...rest] -> (Basic(_basicFor(letter)), rest),
+    [] -> unreachable("a signature ends with a type")
+  }
+}
+
+BasicType _basicFor(Char letter) {
+  match Foldable.find(_letters, ((one, _)) -> one == letter) {
+    Some((_, basic)) -> basic,
+    None -> unreachable("the bus has no type ${letter}")
   }
 }
 
@@ -165,14 +933,15 @@ a _connected[Go, Async, Fail<BusError>, r](
 
 Array<Value> _call[Go, Async, Fail<BusError>](
   Go.Ptr<Dbus.Conn> connection,
-  Member method,
+  Member member,
   Array<Value> arguments
 ) {
-  object = connection.Object(method.service, Dbus.ObjectPath(method.object))
+  Member(object = Object(service, path, ...), interface, name) = member
+  object = connection.Object(service, Dbus.ObjectPath(path.text))
   call = object.CallWithContext
-  _asked(method.service, () -> {
+  _asked(service, () -> {
     given = Go.arrayToSlice(Functor.map(arguments, (value) -> _toGo(value).Interface()))
-    answer = call("${method.interface}.${method.name}", Dbus.Flags(0), given)
+    answer = call("${interface}.${name}", Dbus.Flags(0), given)
     match Go.optional(answer.Err) {
       Some(error) -> fail(error),
       None -> Functor.map(Go.sliceToArray(answer.Body), _fromGo)
@@ -183,8 +952,7 @@ Array<Value> _call[Go, Async, Fail<BusError>](
 // Whether the sender is the service of that name now.
 Bool _isFrom[Go, Async](Go.Ptr<Dbus.Conn> connection, String service, String sender) {
   bus = "org.freedesktop.DBus"
-  owner =
-    Member(service = bus, object = "/org/freedesktop/DBus", interface = bus, name = "GetNameOwner")
+  owner = Member(object = main(bus), interface = bus, name = "GetNameOwner")
   try(() -> _call(connection, owner, [OfText(service)])) == Ok([OfText(sender)])
 }
 
@@ -209,7 +977,7 @@ BusError _errorOf[Go](String service, Go.Error error) {
 // Values for the bus. Its library takes the types from Go's, so they are made to measure.
 
 Reflect.Value _toGo[Go, Fail<Go.Error>](Value value) {
-  made = Reflect.New(_goType(typeOf(value))).Elem()
+  made = Reflect.New(_goType(_typeOf(value))).Elem()
   match value {
     OfBool(flag) -> made.SetBool(flag),
     OfByte(number) -> made.SetUint(UInt64.fromUInt8(number)),
@@ -221,32 +989,38 @@ Reflect.Value _toGo[Go, Fail<Go.Error>](Value value) {
     OfUInt64(number) -> made.SetUint(number),
     OfFloat(number) -> made.SetFloat(number),
     OfText(text) | OfObject(text) -> made.SetString(text),
-    OfSignature(text) -> made.Set(Reflect.ValueOf(Dbus.ParseSignature(text))),
+    OfSignature(Signature(types)) ->
+      made.Set(Reflect.ValueOf(Dbus.ParseSignature(_written(types)))),
     OfVariant(inner) -> made.Set(Reflect.ValueOf(Dbus.MakeVariant(_toGo(inner).Interface()))),
     OfStruct(values) -> Foldable.forEach(Array.indexed(values), ((index, field)) ->
       made.Field(index).Set(_toGo(field))
     ),
-    OfArray(items, values) -> {
+    OfArray(values, ...) -> {
       made.Set(Reflect.MakeSlice(made.Type(), Array.length(values), Array.length(values)))
-      Foldable.forEach(Array.indexed(values), ((index, item)) ->
-        made.Index(index).Set(_toGo(_checked(items, item)))
-      )
+      Foldable.forEach(Array.indexed(values), ((index, item)) -> made.Index(index).Set(_toGo(item)))
     },
-    OfDictionary(keys, values, entries) -> {
+    OfDictionary(entries, ...) -> {
       made.Set(Reflect.MakeMap(made.Type()))
-      Foldable.forEach(entries, ((key, one)) ->
-        made.SetMapIndex(_toGo(_checked(keys, key)), _toGo(_checked(values, one)))
-      )
+      Foldable.forEach(entries, ((key, one)) -> made.SetMapIndex(_toGo(key), _toGo(one)))
     }
   }
   made
 }
 
-Value _checked(Type wanted, Value value) {
-  if typeOf(value) == wanted { value } else { unreachable("${value} is among values of ${wanted}") }
+Reflect.Type _goType[Go](Type wanted) {
+  match wanted {
+    Basic(basic) -> _goBasic(basic),
+    AnyType -> Reflect.TypeOf(Dbus.Variant()),
+    ArrayOf(items) -> Reflect.SliceOf(_goType(items)),
+    Dictionary(keys, values) -> Reflect.MapOf(_goBasic(keys), _goType(values)),
+    Struct(fields) -> Reflect.StructOf(Go.arrayToSlice(Functor.map(
+      Array.indexed(fields),
+      ((index, field)) -> Reflect.StructField(Name = "Field${index}", Type = _goType(field))
+    )))
+  }
 }
 
-Reflect.Type _goType[Go](Type wanted) {
+Reflect.Type _goBasic[Go](BasicType wanted) {
   match wanted {
     Boolean -> Reflect.TypeOf(Go.any(False)),
     Unsigned8 -> Reflect.TypeOf(Go.any(_zero8)),
@@ -258,15 +1032,8 @@ Reflect.Type _goType[Go](Type wanted) {
     Unsigned64 -> Reflect.TypeOf(Go.any(_zero64)),
     Double -> Reflect.TypeOf(Go.any(0.0)),
     Text -> Reflect.TypeOf(Go.any("")),
-    Object -> Reflect.TypeOf(Dbus.ObjectPath("")),
-    Signature -> Reflect.TypeOf(Dbus.Signature()),
-    Variant -> Reflect.TypeOf(Dbus.Variant()),
-    ArrayOf(items) -> Reflect.SliceOf(_goType(items)),
-    Dictionary(keys, values) -> Reflect.MapOf(_goType(keys), _goType(values)),
-    Struct(fields) -> Reflect.StructOf(Go.arrayToSlice(Functor.map(
-      Array.indexed(fields),
-      ((index, field)) -> Reflect.StructField(Name = "Field${index}", Type = _goType(field))
-    )))
+    Path -> Reflect.TypeOf(Dbus.ObjectPath("")),
+    TypeSignature -> Reflect.TypeOf(Dbus.Signature())
   }
 }
 
@@ -297,7 +1064,7 @@ Value _fromGo[Go](Go.Any value) {
     Float number -> OfFloat(number),
     String text -> OfText(text),
     Dbus.ObjectPath path -> OfObject(Go.underlying(path)),
-    Dbus.Signature signature -> OfSignature(signature.String()),
+    Dbus.Signature signature -> OfSignature(Signature(_typesIn(signature.String()))),
     Dbus.Variant variant -> OfVariant(_fromGo(variant.Value())),
     Go.Slice<Go.Any> fields -> OfStruct(Functor.map(Go.sliceToArray(fields), _fromGo)),
     else -> _fromGoCollection(Reflect.ValueOf(value))
@@ -305,27 +1072,29 @@ Value _fromGo[Go](Go.Any value) {
 }
 
 Value _fromGoCollection[Go](Reflect.Value found) {
+  held = found.Type()
   if found.Kind() == Reflect.Map {
     entries = Functor.map(Go.sliceToArray(found.MapKeys()), (key) ->
       (_fromGo(key.Interface()), _fromGo(found.MapIndex(key).Interface()))
     )
-    (keys, values) = match entries {
-      [(key, value), ...] -> (typeOf(key), typeOf(value)),
-      [] -> (_typeIn(found.Type().Key()), _typeIn(found.Type().Elem()))
-    }
-    OfDictionary(keys, values, entries)
+    (key, value) = getOr(Array.get(entries, 0), (_zeroOf(held.Key()), _zeroOf(held.Elem())))
+    OfDictionary(keys = _basicOf(_typeOf(key)), values = _typeOf(value), entries)
   } else {
     values =
       Functor.map(Array.range(0, found.Len()), (index) -> _fromGo(found.Index(index).Interface()))
-    items = match values {
-      [first, ...] -> typeOf(first),
-      [] -> _typeIn(found.Type().Elem())
-    }
+    items = _typeOf(getOr(Array.get(values, 0), _zeroOf(held.Elem())))
     OfArray(items, values)
   }
 }
 
-// The type of what an empty collection could hold.
-Type _typeIn[Go](Reflect.Type items) {
-  typeOf(_fromGo(Reflect.Zero(items).Interface()))
+// It has the type of what an empty collection could hold.
+Value _zeroOf[Go](Reflect.Type items) {
+  _fromGo(Reflect.Zero(items).Interface())
+}
+
+BasicType _basicOf(Type one) {
+  match one {
+    Basic(basic) -> basic,
+    else -> unreachable("the bus has no dictionary with keys of ${_writtenType(one)}")
+  }
 }

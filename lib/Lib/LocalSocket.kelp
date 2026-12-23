@@ -2,28 +2,28 @@
 /// says so, over `github.com/tailscale/peercred`.
 
 import Lib.Internal.Waiting
+export import Lib.Unix (Callers)
 import Std.Array
 import Std.Bytes (Bytes)
+import Std.File
 import Std.Go
 import Std.Int
 import Std.Task
 import Std.UInt32
+import go "errors" as Errors
 import go "github.com/tailscale/peercred" as Peercred
 import go "io" as Io
 import go "net" as Net
 import go "os" as Os
-import go "os/user" as User
 import go "path/filepath" as Filepath
-import go "strconv" as Strconv
 import go "time" as GoTime
 
-/// Where a server listens. Whoever may write to the socket can connect, as `mode` says, 0o600 for
-/// instance. With a `group`, the socket belongs to that group of the system.
-type Listen(String path, UInt32 mode, Option<String> group)
+/// Where a server listens, and for whom.
+type Listen(String path, Callers callers)
 
-/// Who is at the other end, as it was when it connected: the number of its user, and that of its
-/// process where the system tells it.
-type Caller(UInt32 user, Option<Int> process)
+/// Who is at the other end, as it was when it connected, with the number of its process where the
+/// system tells it.
+type Caller(Unix.UserId user, Option<Int> process)
 
 /// The two ends of a connection are alike.
 opaque type Connection(Net.Conn connection)
@@ -31,7 +31,6 @@ opaque type Connection(Net.Conn connection)
 type SocketError =
   /// Another program listens there, or something else than a socket has the path.
   | SocketTaken(String path)
-  | NoSuchGroup(String group)
   /// Nobody listens there, or this user may not connect.
   | NotReachable(String path, String message)
   | SocketFailed(String message)
@@ -109,7 +108,6 @@ Bool offer[Go, Async](Connection connection, Bytes bytes) {
 String errorMessage(SocketError error) {
   match error {
     SocketTaken(path) -> "something else is at ${path}",
-    NoSuchGroup(group) -> "there is no group ${group}",
     NotReachable(message, ...) -> message,
     SocketFailed(message) -> message
   }
@@ -150,36 +148,31 @@ Option<Caller> _callerOf[Go](Net.Conn connection) {
       (user, isUserKnown) = credentials.UserID()
       (process, isProcessKnown) = credentials.PID()
       number = if isUserKnown { Monad.flatMap(Int.parse(user), UInt32.fromInt) } else { None }
-      Functor.map(number, (known) ->
-        Caller(user = known, process = if isProcessKnown { Some(process) } else { None })
-      )
+      Functor.map(number, (known) -> Caller(
+        user = Unix.UserId(known),
+        process = if isProcessKnown { Some(process) } else { None }
+      ))
     },
     Err(_) -> None
   }
 }
 
-// The socket is made in a folder that nobody else can enter and moved to its place when it has its
-// group and its mode, so that nobody connects before.
+// The socket is made in a folder that nobody else can enter and moved to its place when the right
+// ones may connect, so that nobody else does before.
 Net.Listener _listener[Go, Fail<SocketError>](Listen listen) {
-  Listen(path, mode, group) = listen
+  Listen(path, callers) = listen
   if _isTaken(path) { fail(SocketTaken(path)) }
-  owner = Functor.map(group, _groupNumber)
   _failing(() -> using(
     () -> Os.MkdirTemp(Filepath.Dir(path), ".s"),
     (folder) -> Os.RemoveAll(folder),
     (folder) -> {
       made = "${folder}/s"
       listener = Net.Listen("unix", made)
-      Foldable.forEach(owner, (number) -> Os.Chown(made, -1, number))
-      Os.Chmod(made, Os.FileMode(mode))
+      mapError((error) -> Errors.New(File.errorMessage(error)), () -> Unix.admit(made, callers))
       Os.Rename(made, path)
       listener
     }
   ))
-}
-
-Int _groupNumber[Go, Fail<SocketError>](String name) {
-  mapError((_) -> NoSuchGroup(group = name), () -> Strconv.Atoi(User.LookupGroup(name).Gid))
 }
 
 // Whether there is anything but a socket nobody listens on.

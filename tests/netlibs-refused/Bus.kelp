@@ -1,0 +1,44 @@
+// What a program cannot say of the system bus.
+
+import Lib.DBus (BusError, DBus, Method, Object, Signal)
+import Std.Map (Map)
+
+type Manager(
+  Method<(Link, Bool), ()> setLinkDefaultRoute,
+  Method<Link, ()> revertLink,
+  Method<(Family, String), ()> setServer,
+  Method<(Map<Place, String>, Bool), ()> setPlaces,
+  Signal<(Bool isStart)> prepareForSleep
+)
+
+type Link(Int32)
+
+type Family = V4 | V6
+
+type Place(Int32 x, Int32 y)
+
+Manager manager = DBus.interface(DBus.main("org.example.Names"))
+
+anArgumentOfAnotherType[DBus, Fail<BusError>](Link link) {
+  DBus.call(manager.setLinkDefaultRoute, (link, "yes"))
+}
+
+aMethodThatIsNotThere[DBus, Fail<BusError>](Link link) {
+  DBus.call(manager.revertLnk, link)
+}
+
+aTypeThatDoesNotSayHowItGoes[DBus, Fail<BusError>]() {
+  DBus.call(manager.setServer, (V4, "a"))
+}
+
+aStructAsAKey[DBus, Fail<BusError>](Map<Place, String> places) {
+  DBus.call(manager.setPlaces, (places, True))
+}
+
+aSignalThatIsCalled[DBus, Fail<BusError>]() {
+  DBus.call(manager.prepareForSleep, (isStart = True))
+}
+
+type Unit(Method<(), ()> restart, Int timeout)
+
+Unit unit = DBus.interface(DBus.main("org.example.Units"))

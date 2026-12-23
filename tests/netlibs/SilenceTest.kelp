@@ -1,7 +1,8 @@
 // Services that do not answer. What names them is the whole program's, so this has a program of its
 // own.
 
-import Lib.DBus (DBus, Member)
+import Bus
+import Lib.DBus (DBus)
 import Lib.Network (Network)
 import Std.Go
 import Std.Task
@@ -13,8 +14,6 @@ import go "os" as Os
 aSilentBusIsNotWaitedFor[Test, Go, Async]() {
   path = "${_sure(() -> Os.MkdirTemp("", "bus"))}/s"
   name = "DBUS_SYSTEM_BUS_ADDRESS"
-  member =
-    Member(service = "org.example.Bell", object = "/", interface = "org.example", name = "Ring")
   briefly = (action) -> Task.timeout(Time.milliseconds(300), action)
   ended = using(
     () -> {
@@ -25,9 +24,9 @@ aSilentBusIsNotWaitedFor[Test, Go, Async]() {
       _sure(() -> Os.Unsetenv(name))
       _sure(() -> listener.Close())
     },
-    (_) -> briefly(() -> DBus.run(() -> DBus.call(member, [])))
+    (_) -> briefly(() -> try(() -> DBus.run(() -> DBus.call(Bus.itself.listNames, ()))))
   )
-  Test.assertEqual(None, ended)
+  Test.assert(ended == None)
 }
 
 // The name server takes the question and says nothing.

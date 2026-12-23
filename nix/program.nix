@@ -644,6 +644,8 @@ else
     release = programs release;
     # The tests of every module of the project, as checks for a flake.
     inherit checks;
+    # The project's Go modules, as a vendor directory.
+    inherit goModules;
     # The binary that runs a module's tests.
     testBinaries = lib.genAttrs testModules testBinary;
     # Every module of the project, also those no program uses.

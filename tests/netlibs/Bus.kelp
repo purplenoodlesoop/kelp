@@ -1,0 +1,27 @@
+// What the bus and logind answer about themselves.
+
+import Lib.DBus (AnyValues, Method, Object, Variant)
+
+type DBus(
+  Method<(String service), IsOwned> nameHasOwner,
+  Method<(), Names> listNames,
+  /// It answers with names.
+  Method<(), (UInt32 count)> listActivatableNames,
+  Method<(), ()> noSuchMethod
+)
+
+type IsOwned(Bool)
+
+type Names(Array<String>)
+
+DBus itself =
+  DBus.interface(Object(...DBus.main("org.freedesktop.DBus"), family = "org.freedesktop"))
+
+// What logind tells of itself.
+type Properties(
+  Method<(String interface), AnyValues> getAll,
+  Method<(String interface, String name), (Variant value)> get
+)
+
+Properties ofLogind =
+  DBus.interface(Object(...DBus.main("org.freedesktop.login1"), family = "org.freedesktop.DBus"))

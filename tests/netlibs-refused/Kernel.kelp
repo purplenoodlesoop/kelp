@@ -1,0 +1,15 @@
+// What a program cannot say of a network.
+
+import Lib.Firewall (Firewall, FirewallError, Table)
+import Lib.InterfaceName (InterfaceName)
+import Lib.WireGuard (Change, PeerSetting, WireGuard, WireGuardError)
+
+Table named = Table(name = "rules", interface = "wg0", inbound = [], outbound = [])
+
+listenOnText[WireGuard, Fail<WireGuardError>](InterfaceName interface) {
+  orRaise(WireGuard.change(interface, [ListenOn(port = "51820")]))
+}
+
+aPeersSettingOnTheInterface[WireGuard, Fail<WireGuardError>](InterfaceName interface) {
+  orRaise(WireGuard.change(interface, [Allowed([])]))
+}

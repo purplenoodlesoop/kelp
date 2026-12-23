@@ -1,13 +1,19 @@
 // `Lib.Network` on interfaces of a real kernel. It needs root.
 
+import Lib.InterfaceName (InterfaceName)
 import Lib.Ip (Prefix)
-import Lib.Network (Interface, Network, NetworkError)
+import Lib.Network (Interface, InterfaceIndex, Network, NetworkError)
+import Names
 import Std.Array
 import Std.Chan (Chan)
 import Std.Go
 import Std.Task
 import Std.Time
 import go "github.com/vishvananda/netlink" as Netlink
+
+InterfaceName net0 = Names.of("net0")
+
+InterfaceName net9 = Names.of("net9")
 
 a sure(Result<NetworkError, a> result) {
   match result {
@@ -20,10 +26,10 @@ a sure(Result<NetworkError, a> result) {
 a withInterface[Go, Async, r](a fn[Network, r]() action) {
   Network.run(() -> using(
     () -> {
-      sure(Network.addWireGuard("net0"))
-      sure(Network.bringUp("net0"))
+      sure(Network.addWireGuard(net0))
+      sure(Network.bringUp(net0))
     },
-    (_) -> sure(Network.remove("net0")),
+    (_) -> sure(Network.remove(net0)),
     (_) -> action()
   ))
 }
@@ -33,12 +39,12 @@ Array<Prefix> prefixes(Array<String> texts) {
   if Array.length(read) == Array.length(texts) { read } else { unreachable("not all are prefixes") }
 }
 
-Option<Interface> named(Array<Interface> interfaces, String name) {
+Option<Interface> named(Array<Interface> interfaces, InterfaceName name) {
   Foldable.find(interfaces, (interface) -> interface.name == name)
 }
 
 // As text and in order, without the link-local ones, which are the kernel's.
-Array<String> addressesOf[Network](String name) {
+Array<String> addressesOf[Network](InterfaceName name) {
   match named(sure(Network.interfaces()), name) {
     Some(interface) -> Array.sort(
       Array.filterMap(interface.addresses, (given) -> {
@@ -62,17 +68,17 @@ Bool isLinkLocal(Prefix address) {
 anInterfaceComesAndGoes[Test, Go, Async]() {
   (before, twice, during, after) = Network.run(() -> {
     before = sure(Network.interfaces())
-    sure(Network.addWireGuard("net0"))
-    twice = Network.addWireGuard("net0")
-    down = named(sure(Network.interfaces()), "net0")
-    sure(Network.bringUp("net0"))
-    during = [down, named(sure(Network.interfaces()), "net0")]
-    sure(Network.remove("net0"))
-    sure(Network.remove("net0"))
+    sure(Network.addWireGuard(net0))
+    twice = Network.addWireGuard(net0)
+    down = named(sure(Network.interfaces()), net0)
+    sure(Network.bringUp(net0))
+    during = [down, named(sure(Network.interfaces()), net0)]
+    sure(Network.remove(net0))
+    sure(Network.remove(net0))
     (before, twice, during, sure(Network.interfaces()))
   })
-  Test.assert(named(before, "lo") != None)
-  Test.assertEqual(None, named(before, "net0"))
+  Test.assert(named(before, Names.of("lo")) != None)
+  Test.assertEqual(None, named(before, net0))
   Test.assert(match twice {
     Err(NetworkFailed(...)) -> True,
     else -> False
@@ -81,7 +87,15 @@ anInterfaceComesAndGoes[Test, Go, Async]() {
     [Some(False), Some(True)],
     Functor.map(during, (there) -> Functor.map(there, (interface) -> interface.isUp))
   )
-  Test.assertEqual(None, named(after, "net0"))
+  Test.assertEqual(None, named(after, net0))
+}
+
+theIndexIsTheKernels[Test, Go, Async]() {
+  (read, known) = withInterface(() -> (
+    Functor.map(named(sure(Network.interfaces()), net0), (interface) -> interface.index),
+    toOption(try(() -> Netlink.LinkByName("${net0}").Attrs().Index))
+  ))
+  Test.assertEqual(Functor.map(known, (number) -> InterfaceIndex(Num.fromInt(number))), read)
 }
 
 anInterfaceHasExactlyTheAddressesSet[Test, Go, Async]() {
@@ -93,17 +107,17 @@ anInterfaceHasExactlyTheAddressesSet[Test, Go, Async]() {
     []
   ]
   given = withInterface(() -> Functor.map(sets, (set) -> {
-    sure(Network.setAddresses("net0", prefixes(set)))
-    addressesOf("net0")
+    sure(Network.setAddresses(net0, prefixes(set)))
+    addressesOf(net0)
   }))
   Test.assertEqual(sets, given)
 }
 
 aLinkLocalAddressMayBeSetTwice[Test, Go, Async]() {
   isUsable = withInterface(() -> {
-    sure(Network.setAddresses("net0", prefixes(["fe80::7/64"])))
-    sure(Network.setAddresses("net0", prefixes(["fe80::7/64"])))
-    interface = named(sure(Network.interfaces()), "net0")
+    sure(Network.setAddresses(net0, prefixes(["fe80::7/64"])))
+    sure(Network.setAddresses(net0, prefixes(["fe80::7/64"])))
+    interface = named(sure(Network.interfaces()), net0)
     Functor.map(interface, (there) ->
       Foldable.any(there.addresses, (given) -> Ip.formatPrefix(given.address) == "fe80::7/64")
     )
@@ -113,14 +127,14 @@ aLinkLocalAddressMayBeSetTwice[Test, Go, Async]() {
 
 routesAreTheOnesSet[Test, Go, Async]() {
   (set, added, less) = withInterface(() -> {
-    sure(Network.setAddresses("net0", prefixes(["10.9.0.1/24"])))
+    sure(Network.setAddresses(net0, prefixes(["10.9.0.1/24"])))
     // The network of an address counts, not the address.
-    sure(Network.setRoutes("net0", prefixes(["10.10.0.7/16", "10.11.0.1/32", "fd0a::/64"])))
+    sure(Network.setRoutes(net0, prefixes(["10.10.0.7/16", "10.11.0.1/32", "fd0a::/64"])))
     set = routes()
-    sure(Network.addRoute("net0", Ip.alone(Ip.address(first(prefixes(["10.12.0.1/8"]))))))
-    sure(Network.addRoute("net0", first(prefixes(["10.10.0.0/16"]))))
+    sure(Network.addRoute(net0, Ip.alone(Ip.address(first(prefixes(["10.12.0.1/8"]))))))
+    sure(Network.addRoute(net0, first(prefixes(["10.10.0.0/16"]))))
     added = routes()
-    sure(Network.setRoutes("net0", prefixes(["10.11.0.1/32"])))
+    sure(Network.setRoutes(net0, prefixes(["10.11.0.1/32"])))
     (set, added, routes())
   })
   // The kernel made the first one for the address.
@@ -142,7 +156,7 @@ a first(Array<a> items) {
 // Where the routes through `net0` lead, asked of the kernel past the library.
 Array<String> routes[Go]() {
   asked = try(() -> {
-    link = Netlink.LinkByName("net0")
+    link = Netlink.LinkByName("${net0}")
     Functor.map(Go.sliceToArray(Netlink.RouteList(link, Netlink.FAMILY_ALL)), (route) ->
       route.Dst.String()
     )
@@ -155,12 +169,12 @@ Array<String> routes[Go]() {
 
 anInterfaceThatIsNotThereIsAnError[Test, Go, Async]() {
   answers = Network.run(() -> [
-    Network.bringUp("net9"),
-    Network.setAddresses("net9", []),
-    Network.setRoutes("net9", []),
-    Network.addRoute("net9", first(prefixes(["10.10.0.0/16"])))
+    Network.bringUp(net9),
+    Network.setAddresses(net9, []),
+    Network.setRoutes(net9, []),
+    Network.addRoute(net9, first(prefixes(["10.10.0.0/16"])))
   ])
-  missing = Err(InterfaceMissing(name = "net9"))
+  missing = Err(InterfaceMissing(name = net9))
   Test.assertEqual([missing, missing, missing, missing], answers)
 }
 
@@ -181,7 +195,7 @@ theInterfacesAreWatched[Test, Go, Async]() {
         // Waits for the version in which `net0` has these addresses, whatever comes before.
         await = (Array<String> wanted) -> {
           version = Chan.receive(versions)
-          own = Monad.flatMap(version, (interfaces) -> named(interfaces, "net0"))
+          own = Monad.flatMap(version, (interfaces) -> named(interfaces, net0))
           given = Functor.map(own, (interface) -> Functor.map(
             Array.filter(interface.addresses, (given) -> !isLinkLocal(given.address)),
             (given) -> Ip.formatPrefix(given.address)
@@ -189,9 +203,9 @@ theInterfacesAreWatched[Test, Go, Async]() {
           if given != Some(wanted) { await(wanted) }
         }
         await([])
-        sure(Network.setAddresses("net0", prefixes(["10.9.0.1/24"])))
+        sure(Network.setAddresses(net0, prefixes(["10.9.0.1/24"])))
         await(["10.9.0.1/24"])
-        sure(Network.setAddresses("net0", []))
+        sure(Network.setAddresses(net0, []))
         await([])
       }
     )
@@ -207,7 +221,7 @@ theRoutesAreWatched[Test, Go, Async]() {
       () -> {
         await = (Array<String> wanted) -> if Chan.receive(changes) != Some(wanted) { await(wanted) }
         await([])
-        sure(Network.setRoutes("net0", prefixes(["10.10.0.0/16"])))
+        sure(Network.setRoutes(net0, prefixes(["10.10.0.0/16"])))
         await(["10.10.0.0/16"])
       }
     )

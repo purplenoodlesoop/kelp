@@ -1,0 +1,42 @@
+/// The packets that a rule of `Lib.PacketRules` is about.
+
+import Lib.Ip (Prefix)
+
+/// Of these packets, only those pass. A packet is dropped unless it is certainly none of `of`, or
+/// certainly one of `only`.
+type Rule(Packets of, Packets only)
+
+/// Some of all packets, IPv4 and IPv6 alike.
+type Packets =
+  /// From an address of the network, `Ip.alone(ip)` for a single one.
+  | From(Prefix)
+  | To(Prefix)
+  | Tcp
+  | Udp
+  /// The ICMP of either kind of address.
+  | Icmp
+  /// Of any protocol, by its number. For IPv6 it is the one after the extension headers.
+  | Carrying(Protocol)
+  /// TCP and UDP from this port.
+  | FromPort(UInt16)
+  | ToPort(UInt16)
+  /// TCP with this flag set, whatever the others are.
+  | Flagged(TcpFlag)
+  | Messages(IcmpMessage)
+  /// With so many hops left, the TTL of IPv4.
+  | HopsLeft(UInt8)
+  /// A fragment of a packet, other than the first. Its ports, flags and message cannot be read.
+  | LaterFragment
+  | Not(Packets)
+  /// Those that are in every one of these. `Every([])` is all packets.
+  | Every(Array<Packets>)
+  /// Those that are in one of these. `Either([])` is none.
+  | Either(Array<Packets>)
+
+/// The number of a protocol over IP, as IANA gives them out.
+type Protocol(UInt8)
+
+type TcpFlag = Fin | Syn | Rst | Psh | Ack | Urg | Ece | Cwr
+
+/// A type of ICMP message, by its number for each kind of address, `None` where there is none.
+type IcmpMessage(Option<UInt8> inIPv4, Option<UInt8> inIPv6)

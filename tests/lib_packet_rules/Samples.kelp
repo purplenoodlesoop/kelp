@@ -1,0 +1,135 @@
+/// IPv4 packets that lie on both sides of every edge, whole and broken ones.
+
+import Lib.Ip (Ip)
+import Std.Array
+import Std.Bits (Bits)
+import Std.Bytes (Bytes)
+import Std.Int
+import Std.Test (Arbitrary, Generator)
+
+/// A packet by what its header says of it, true or not.
+type Sample(
+  /// 4, if it is not damaged. 6 is another kind of packet.
+  Int version,
+  /// The length of the header in words of 4 bytes, 0 to 15. Below 5 the ports are over the header.
+  Int words,
+  /// The length that the packet gives itself. It has 88 bytes.
+  Int length,
+  /// The flags of a fragment and its place.
+  Int fragment,
+  Byte hops,
+  Byte protocol,
+  Ip from,
+  Ip to,
+  Int fromPort,
+  Int toPort,
+  Byte flags
+)
+
+Ip server = ip([10, 20, 0, 3])
+
+Ip device = ip([10, 20, 0, 7])
+
+Ip stranger = ip([10, 20, 1, 3])
+
+Ip ip(Array<Byte> bytes) {
+  match Ip.fromBytes(Bytes.fromArray(bytes)) {
+    Some(ip) -> ip,
+    None -> unreachable("an address has 4 or 16 bytes")
+  }
+}
+
+Bytes written(Sample sample) {
+  addresses = Bytes.toArray(Ip.toBytes(sample.from) ++ Ip.toBytes(sample.to))
+  start =
+    [Num.fromInt(sample.version * 16 + sample.words), 0] ++
+    twoBytes(sample.length) ++
+    [0, 0] ++
+    twoBytes(sample.fragment) ++
+    [sample.hops, sample.protocol, 0, 0] ++
+    addresses
+  behind = Array.repeat(1, 68)
+  at = sample.words * 4
+  start ++ behind
+    |> over(at, twoBytes(sample.fromPort) ++ twoBytes(sample.toPort))
+    |> over(at + 13, [sample.flags])
+    |> Bytes.fromArray
+}
+
+Array<Byte> over(Array<Byte> packet, Int at, Array<Byte> bytes) {
+  Array.slice(packet, 0, at) ++
+    bytes ++
+    Array.slice(packet, at + Array.length(bytes), Array.length(packet))
+}
+
+Array<Byte> twoBytes(Int number) {
+  [Num.fromInt(number / 256), Num.fromInt(Bits.and(number, 0xFF))]
+}
+
+/// Every combination of what matters to a filter by protocol, address, port and flags, with lengths
+/// that end the packet before, in and after each field it reads.
+Array<Sample> edgeCases(Array<Byte> flags) {
+  parts = [(server, device), (device, server), (stranger, device)]
+  ports = [(7400, 7401), (22, 22), (7401, 7400)]
+  Monad.flatMap(Array.range(0, 16), (words) -> {
+    header = words * 4
+    ends =
+      [0, 7, 8, 9, 10, 15, 16, 19, 20] ++
+      Functor.map([0, 1, 2, 3, 4, 13, 14, 20], (more) -> header + more)
+    Monad.flatMap(ends, (length) -> Monad.flatMap([0, 1, 0x1FFF, 0x2000, 0x4000], (fragment) ->
+      Monad.flatMap([6, 17, 1], (protocol) -> Monad.flatMap(parts, ((from, to)) ->
+        Monad.flatMap(ports, ((fromPort, toPort)) -> Functor.map(flags, (flag) -> Sample(
+          version = 4,
+          words,
+          length,
+          fragment,
+          hops = 64,
+          protocol,
+          from,
+          to,
+          fromPort,
+          toPort,
+          flags = flag
+        )))
+      ))
+    ))
+  })
+}
+
+instance Arbitrary<Sample> {
+  generator() {
+    // The first more often than the others.
+    mostly = (first, others) -> Test.oneOf(first, [first, first, first, first] ++ others)
+    port = Test.oneOf(7400, [22, 22, 7400, 80, 0, 65_535])
+    address = Test.oneOf(server, [server, device, stranger, ip([10, 21, 0, 3])])
+    Monad.flatMap(mostly(5, Array.range(0, 16)), (words) ->
+      Monad.flatMap(mostly(words * 4 + 20, Array.range(0, 89) ++ [65_535]), (length) ->
+        Monad.flatMap(mostly(0, [1, 0x1FFF, 0x2000, 0x2001, 0x4000]), (fragment) ->
+          Monad.flatMap(mostly(6, [17, 17, 1, 1, 0, 47, 255]), (protocol) ->
+            Monad.flatMap(address, (from) -> Monad.flatMap(address, (to) ->
+              Monad.flatMap(port, (fromPort) -> Monad.flatMap(port, (toPort) ->
+                Monad.flatMap(Test.between(0, 256), (flags) ->
+                  Monad.flatMap(mostly(4, [0, 5, 15]), (version) ->
+                    Functor.map(Test.oneOf(64, [1, 255]), (hops) -> Sample(
+                      version,
+                      words,
+                      length,
+                      fragment,
+                      hops,
+                      protocol = Num.fromInt(protocol),
+                      from,
+                      to,
+                      fromPort,
+                      toPort,
+                      flags = Num.fromInt(flags)
+                    ))
+                  )
+                )
+              ))
+            ))
+          )
+        )
+      )
+    )
+  }
+}
