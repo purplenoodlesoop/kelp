@@ -369,6 +369,8 @@ upWhenAnswering200[Test]() {
   with the interface's type: `Array<Expr.Any> load = [Go.ptr(payload), Go.ptr(mask)]`.
 - An `error` that Go gives a callback is an `Option<Go.Error>`. An `error` in a field of a
   struct is not: read it with `Go.optional` where Go leaves it nil.
+- A function that runs an action takes it last, with one parameter or none, a tuple or a type
+  for several values: callers then write `with connection = Pool.lent(pool)`.
 - Release with `using`, never with a last line that a failure skips.
 - A Go call that waits for somebody else and takes no context does not end when its task is
   cancelled, and then neither does the scope. End it from beside: `Task.race` with

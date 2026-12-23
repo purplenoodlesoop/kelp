@@ -183,6 +183,12 @@ A comma-separated list accepts a trailing comma, which the formatter removes.
   with a top-level or imported name; the local wins inside its scope.
 - A non-final step that is not a binding must have type `()`.
 
+- A step `with x = f(y)` is written out by the parser as the call `f(y, (x) -> { rest })`,
+  the result of its block (`Lambda.With`, `syntax.WithStep`). The call, the argument and
+  the lambda have the span of the step's own line, so that messages are about that
+  line; the body, a `Block` of the steps below, lies outside it. The checker knows of it
+  for its messages only (`check/with.go`).
+
 ### Match arms
 
 - An arm that begins `Effect.op(` or `Module.Effect.op(` is an operation arm
