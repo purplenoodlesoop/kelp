@@ -1,10 +1,13 @@
-/// What a network interface of Linux is called.
+/// How Linux tells its network interfaces apart.
 
 import Std.Array
 import Std.Bytes
 
 /// A name that Linux gives an interface, such as `eth0`.
 opaque type InterfaceName(String text)
+
+/// The number by which the kernel knows an interface for as long as it is there.
+type InterfaceIndex(Int32)
 
 /// `None` for what no interface can be called: it has 1 to 15 bytes, without spaces, `/`,
 /// `:` and `%`.

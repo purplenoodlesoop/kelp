@@ -26,6 +26,7 @@ pkgs.testers.runNixOSTest {
         <busconfig>
           <policy user="root">
             <allow own="org.example.Bell"/>
+            <allow send_destination="org.example.Bell"/>
           </policy>
         </busconfig>
       '')

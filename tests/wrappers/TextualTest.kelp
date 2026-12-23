@@ -9,6 +9,7 @@ import Lib.Key
 import Lib.MlDsa
 import Lib.MlKem
 import Lib.Ssh
+import Lib.Url
 import Lib.X25519
 import Std.Array
 import Std.Bytes (Binary, Bytes)
@@ -74,6 +75,8 @@ typesThatAreBytes[Test, Go]() {
   isBinary("MlDsa.PublicKey", [long], MlDsa.parse, MlDsa.toBytes)
   (_, sealing) = MlKem.oneTime()
   isBinary("MlKem.PublicKey", [sealing], MlKem.parse, MlKem.toBytes)
+  made = Certificate.selfSigned("x", Time.fromUnix(1_700_000_000), Time.hours(1)).certificate
+  isBinary("Certificate.Certificate", [made], Certificate.fromDer, Certificate.toDer)
 }
 
 // The values that some texts stand for. All must be read.
@@ -152,6 +155,10 @@ addresses[Test]() {
   holds("Ip.Endpoint", Functor.map(endpoints, (text) -> orFirst(Ip.parseEndpoint(text))))
   readsAlike("Ip.Endpoint", endpoints ++ ["192.0.2.1", "192.0.2.1:65536"], Ip.parseEndpoint)
   writesAlike("Ip.Endpoint", valuesOf(endpoints), Ip.formatEndpoint)
+  urls = ["https://example.org/a//b?c=d#e", "http://ann:b%3A@[2001:db8::1]:8080"]
+  holds("Url.Url", Functor.map(urls, (text) -> orFirst(Url.parse(text))))
+  readsAlike("Url.Url", urls ++ ["https://example.org/", "ftp://example.org"], Url.parse)
+  writesAlike("Url.Url", valuesOf(urls), Url.format)
 }
 
 keys[Test, Go]() {

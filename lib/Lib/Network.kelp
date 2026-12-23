@@ -1,7 +1,7 @@
 /// The network interfaces, addresses and routes of a Linux machine, over
 /// `github.com/vishvananda/netlink`.
 
-import Lib.InterfaceName (InterfaceName)
+import Lib.InterfaceName (InterfaceIndex, InterfaceName)
 import Lib.Ip (Ip, Prefix)
 import Std.Array
 import Std.Bits (Bits)
@@ -51,9 +51,6 @@ type Interface(
   Bool hasLink,
   Array<InterfaceAddress> addresses
 )
-
-/// The number by which the kernel knows an interface for as long as it is there.
-type InterfaceIndex(Int32)
 
 /// `isUsable` is false while the kernel still checks the address, or no longer prefers it.
 type InterfaceAddress(Prefix address, Bool isUsable)

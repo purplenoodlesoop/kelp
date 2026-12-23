@@ -165,7 +165,7 @@ instance OnBus<Family> {
   }
 }
 
-Object belfry = DBus.main("org.example.Bell")
+Object belfry = Object(...DBus.main("org.example.Bell"), family = "org.example")
 
 Bell bell = DBus.interface(belfry)
 

@@ -1,10 +1,10 @@
 Kernel.kelp:7:49: error[E0300]: type mismatch: expected InterfaceName, found String
 7 | Table named = Table(name = "rules", interface = "wg0", inbound = [], outbound = [])
   |                                                 ^~~~~
-Kernel.kelp:10:56: error[E0300]: type mismatch: expected UInt16, found String
-10 |   orRaise(WireGuard.change(interface, [ListenOn(port = "51820")]))
-   |                                                        ^~~~~~~
-Kernel.kelp:14:39: error[E0300]: type mismatch: expected Array<Change>, found Array<PeerSetting>
-14 |   orRaise(WireGuard.change(interface, [Allowed([])]))
-   |                                       ^~~~~~~~~~~~~
-    note: Change does not match PeerSetting
+Kernel.kelp:10:49: error[E0300]: type mismatch: expected UInt16, found String
+10 |   orRaise(WireGuard.change(interface, [ListenOn("51820")]))
+   |                                                 ^~~~~~~
+Kernel.kelp:14:46: error[E0300]: type mismatch: expected Array<PeerChange>, found Array<PeerSetting>
+14 |   orRaise(WireGuard.change(interface, [Peers([Allowed([])])]))
+   |                                              ^~~~~~~~~~~~~
+    note: PeerChange does not match PeerSetting

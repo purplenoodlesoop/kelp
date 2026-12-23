@@ -1,8 +1,8 @@
 // `Lib.Network` on interfaces of a real kernel. It needs root.
 
-import Lib.InterfaceName (InterfaceName)
+import Lib.InterfaceName (InterfaceIndex, InterfaceName)
 import Lib.Ip (Prefix)
-import Lib.Network (Interface, InterfaceIndex, Network, NetworkError)
+import Lib.Network (Interface, Network, NetworkError)
 import Names
 import Std.Array
 import Std.Chan (Chan)

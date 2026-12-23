@@ -108,6 +108,9 @@ let
       )
       ''
         export HOME=$TMPDIR GOPROXY=off CGO_ENABLED=0
+        # Go takes no go.mod from the temporary directory itself.
+        mkdir project
+        cd project
         cp ${project}/go.{mod,sum} ${wrong}/*.kelp .
         ln -s ${goModules} vendor
         for program in *.kelp; do
