@@ -32,18 +32,16 @@ type Member(
   Instant rejoined
 )
 
-Table<String, Member, Each<Column, Member>> members =
+Table<String, Member> members =
   Sqlite.table("members", (member) -> member.publicKey) |> Sqlite.unique((member) -> member.address)
 
 type Roster(Int version, Bytes signed)
 
-Table<Int, Roster, Each<Column, Roster>> rosters =
-  Sqlite.table("rosters", (roster) -> roster.version)
+Table<Int, Roster> rosters = Sqlite.table("rosters", (roster) -> roster.version)
 
 type Network(Bytes digest, Bytes network, Bool first)
 
-Table<Bytes, Network, Each<Column, Network>> networks =
-  Sqlite.table("networks", (network) -> network.digest)
+Table<Bytes, Network> networks = Sqlite.table("networks", (network) -> network.digest)
 
 aFileFromSqliteInCIsTakenOver[Test, Go, Async]() {
   SqliteTest.inFolder((path) -> {
@@ -80,7 +78,7 @@ aFileFromSqliteInCIsTakenOver[Test, Go, Async]() {
 
 type Note(Int number, String text, Option<Int> at, Bool isOpen)
 
-Numbered<Int, Note, Each<Column, Note>> notes = Sqlite.numbered("notes", (note) -> note.number)
+Numbered<Int, Note> notes = Sqlite.numbered("notes", (note) -> note.number)
   |> Sqlite.unique((note) -> note.text)
   |> Sqlite.index((note) -> Sqlite.both(note.isOpen, note.at))
   |> Sqlite.indexWhere((note) -> note.at.isNot(None), (note) -> note.at)
@@ -132,7 +130,7 @@ aTableThatFitsStaysAsItIs[Test, Go, Async]() {
 
 type Mark(String name)
 
-Table<String, Mark, Each<Column, Mark>> marks = Sqlite.table("marks", (mark) -> mark.name)
+Table<String, Mark> marks = Sqlite.table("marks", (mark) -> mark.name)
 
 theFileThatDoesNotFitIsRefused[Test, Go, Async]() {
   refused = (Schema schema, String statements) -> {
@@ -186,7 +184,6 @@ theFileThatDoesNotFitIsRefused[Test, Go, Async]() {
       Sqlite.schema((SqliteTest.owners, SqliteTest.items(True))),
       "CREATE TABLE items (name TEXT NOT NULL, owner TEXT NOT NULL REFERENCES owners)"
     )
-    refused(Sqlite.schema(wrong), "SELECT 1")
     refused(Sqlite.schema(maybe), "SELECT 1")
   })
   Test.assertEqual(
@@ -204,7 +201,6 @@ theFileThatDoesNotFitIsRefused[Test, Go, Async]() {
         ("members", NoColumn(column = "name")),
         ("marks", NoPlainTable),
         ("items", NoReference(columns = ["owner"])),
-        ("wrong", OtherRows),
         ("maybe", KeyOptional)
       ],
       Some
@@ -213,11 +209,9 @@ theFileThatDoesNotFitIsRefused[Test, Go, Async]() {
   )
 }
 
-Table<String, Mark, Each<Column, Note>> wrong = Sqlite.table("wrong", (note) -> note.text)
-
 type Maybe(Option<Int> a)
 
-Table<Option<Int>, Maybe, Each<Column, Maybe>> maybe = Sqlite.table("maybe", (row) -> row.a)
+Table<Option<Int>, Maybe> maybe = Sqlite.table("maybe", (row) -> row.a)
 
 aCellThatDoesNotReadIsNamed[Test, Go, Async]() {
   SqliteTest.inFolder((path) -> {
@@ -243,18 +237,18 @@ type Person1(String name, Int age)
 
 type Person(Int number, String name, Int age, Option<String> city)
 
-Table<String, Person0, Each<Column, Person0>> people0 = Sqlite.table("people", (one) -> one.name)
+Table<String, Person0> people0 = Sqlite.table("people", (one) -> one.name)
 
-Table<String, Person1, Each<Column, Person1>> people1 = Sqlite.table("people", (one) -> one.name)
+Table<String, Person1> people1 = Sqlite.table("people", (one) -> one.name)
   |> Sqlite.replacing(people0, (old) -> Person1(...old, age = 1))
 
-Numbered<Int, Person, Each<Column, Person>> people2 = Sqlite.numbered("people", (one) -> one.number)
+Numbered<Int, Person> people2 = Sqlite.numbered("people", (one) -> one.number)
   |> Sqlite.unique((one) -> one.name)
   |> Sqlite.index((one) -> one.city)
 
 type Pet(String name, String owner)
 
-Table<String, Pet, Each<Column, Pet>> pets = Sqlite.table("pets", (pet) -> pet.name)
+Table<String, Pet> pets = Sqlite.table("pets", (pet) -> pet.name)
   |> Sqlite.references((pet) -> pet.owner, people1, Followed)
 
 Schema first = Sqlite.schema((people0, pets))
@@ -279,9 +273,9 @@ type Life(Int person, Int age)
 
 type Named(Int number, String name)
 
-Numbered<Int, Named, Each<Column, Named>> people = Sqlite.numbered("people", (one) -> one.number)
+Numbered<Int, Named> people = Sqlite.numbered("people", (one) -> one.number)
 
-Table<Int, Life, Each<Column, Life>> lives = Sqlite.table("lives", (life) -> life.person)
+Table<Int, Life> lives = Sqlite.table("lives", (life) -> life.person)
   |> Sqlite.references((life) -> life.person, people, Refused)
 
 // One table becomes two.
