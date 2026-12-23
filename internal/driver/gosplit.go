@@ -51,6 +51,7 @@ type goFile struct {
 	decls   []*goDecl
 	byName  map[string]*goDecl
 	imports map[string]string // name -> import spec
+	effects []string          // the imports that nothing names, a database driver for instance
 }
 
 type goDecl struct {
@@ -70,6 +71,10 @@ func parseGo(src []byte) (*goFile, error) {
 	}
 	g := &goFile{src: src, file: f, fset: fset, byName: map[string]*goDecl{}, imports: map[string]string{}}
 	for _, im := range f.Imports {
+		if im.Name.Name == "_" {
+			g.effects = append(g.effects, "_ "+im.Path.Value)
+			continue
+		}
 		g.imports[im.Name.Name] = im.Name.Name + " " + im.Path.Value
 	}
 	for _, d := range f.Decls {
@@ -324,6 +329,8 @@ func splitImpl(src, api []byte, pkg, module string, reduced []string) ([]byte, e
 		out.Write(src[at:g.offset(d.node.End())])
 		out.WriteString("\n\n")
 	}
-	head := g.header(used, ". "+strconv.Quote(pkg), `_ "unsafe"`)
+	extra := append([]string{". " + strconv.Quote(pkg), `_ "unsafe"`}, g.effects...)
+	slices.Sort(extra)
+	head := g.header(used, slices.Compact(extra)...)
 	return []byte(head + "const _ = " + apiMark + "\n\n" + links.String() + "\n" + out.String()), nil
 }

@@ -268,6 +268,23 @@ func TestStepsKeepModulesApart(t *testing.T) {
 	}
 }
 
+// A Go package imported for what its init functions do, as a database driver is:
+// the program names nothing of it.
+func TestStepsKeepImportsThatNothingNames(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	hashes := func(imported string) string {
+		return "import go \"crypto\" as Crypto\n" + imported + "\nBool hasMd5[Go]() {\n  Crypto.MD5.Available()\n}\n"
+	}
+	const main = "import Hashes\nimport Std.Process\n\nmain[Go]() {\n  Process.print(\"${Hashes.hasMd5()}\")\n}\n"
+	for want, imported := range map[string]string{"False": "", "True": "import go \"crypto/md5\" as Md5\n"} {
+		if got := sameInSteps(t, map[string]string{"Hashes.kelp": hashes(imported), "Main.kelp": main}); strings.TrimSpace(got) != want {
+			t.Errorf("with the import %q the program prints %q", imported, got)
+		}
+	}
+}
+
 // Random modules that give the same names other values: no value may come from
 // another module.
 func TestStepsOfRandomPrograms(t *testing.T) {
