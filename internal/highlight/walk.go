@@ -289,10 +289,11 @@ func (w *walker) row(items []syntax.Type, only Kind) {
 	}
 }
 
-// isVar reports whether t is a type variable, or the record Each<f, a> of one.
+// isVar reports whether t is a type variable, or a record Each<f, a>, which only
+// a class is asked for.
 func isVar(t syntax.Type) bool {
 	if n, ok := t.(*syntax.TypeName); ok {
-		return n.Name.String() == "Each" && len(n.Args) == 2 && isVar(n.Args[1])
+		return n.Name.String() == "Each"
 	}
 	_, ok := t.(*syntax.TypeVar)
 	return ok

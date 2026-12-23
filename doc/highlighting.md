@@ -93,7 +93,7 @@ These are all the exceptions, and `website/test/highlight.test.ts` allows no oth
 2. An effect or a class that the libraries do not have is a module before a point, where
    nothing in the piece says what it is, and a type where it stands alone, as `Orders` or
    `Orders<Int>`. A module or a type with the name of a library's effect or class is taken
-   for that one.
+   for that one. `Repo.Users.find()` is an effect's, also when `Users` is a class.
 3. `Site.Missing` is taken for a name of Go, a function or a constant, when the import of
    `Site` is not there, though it is a variant.
 4. `noise()` and `save(User)`, declarations without a result, a body or a name for a

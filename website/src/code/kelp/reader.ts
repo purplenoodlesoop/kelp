@@ -794,23 +794,14 @@ export class Reader {
     });
   }
 
-  /** Whether `<a>`, `<f<a>>` or `<Each<f, a>>`, the record of a variable, stands at `index`. */
+  /** Whether `<a>`, `<f<a>>` or `<Each<f, a>>` stands at `index`. */
   #appliedToVariable(index: number): boolean {
     const inner = index + 1;
     if (this.#kindAt(index) !== "<") {
       return false;
     }
-    if (this.#text(inner) === "Each" && this.#kindAt(inner + 1) === "<") {
-      const end = this.#argumentsEnd(inner + 1);
-      const comma = this.#typeEnd(inner + 2);
-      return (
-        this.#kindAt(comma) === "," &&
-        this.#kindAt(comma + 1) === "lower" &&
-        this.#typeEnd(comma + 1) === end - 1 &&
-        this.#kindAt(end) === ">"
-      );
-    }
-    return this.#kindAt(inner) === "lower" && this.#kindAt(this.#argumentsEnd(inner + 1)) === ">";
+    const known = this.#kindAt(inner) === "lower" || this.#text(inner) === "Each";
+    return known && this.#kindAt(this.#argumentsEnd(inner + 1)) === ">";
   }
 
   // Types

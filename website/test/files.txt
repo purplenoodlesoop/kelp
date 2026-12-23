@@ -241,7 +241,7 @@ cc05216841f2a5e2 tests/corpus/programs/notes/Main.kelp
 62847e9959b76148 tests/doc_pure/lib/Lib/Digest.kelp
 62847e9959b76148 tests/doc_trusted/lib/Lib/Digest.kelp
 e08bae21b82631a8 tests/each_variable/Asked.kelp
-501fb6cbebfb16f1 tests/each_variable/Main.kelp
+9ce2c1ae55215a8a tests/each_variable/Main.kelp
 9b1002dd71ac3784 tests/each_variable/Secrets.kelp
 314bcd173a25e533 tests/each_variable/Table.kelp
 9ad625f782df38d3 tests/err_audit_rules/Main.kelp

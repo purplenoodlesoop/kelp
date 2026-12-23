@@ -66,7 +66,7 @@ const untold: { readonly [kind: string]: readonly string[] } = {
   constant: ["local"],
   function: ["local"],
   effect: ["module"],
-  class: ["module"],
+  class: ["module", "effect"],
   module: ["effect", "class"],
   variant: ["constant", "function"],
 };
