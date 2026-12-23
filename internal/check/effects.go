@@ -329,7 +329,11 @@ func (c *checker) settleRows(b *body) {
 		retry()
 	}
 	for at := c.otherPlace(b); at != nil; at = c.otherPlace(b) {
+		unknown, reach := types.FreeMetas(at.label), len(c.reachPlace(b, at))
 		c.fitPlace(b, at)
+		if slices.Equal(unknown, types.FreeMetas(at.label)) && reach == len(c.reachPlace(b, at)) {
+			break // nothing decides it; the steps below report what is left
+		}
 		retry()
 	}
 	for _, p := range b.pending {

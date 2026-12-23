@@ -65,10 +65,7 @@ replace[Go, Fail<FileError>](String path, Bytes bytes, UInt32 mode) {
     written = try(() -> {
       using(
         () -> (),
-        (_) -> {
-          _ = try(() -> file.Close())
-          ()
-        },
+        (_) -> { _ = try(() -> file.Close()) },
         (_) -> {
           _ = file.Write(Go.fromBytes(bytes))
           file.Chmod(Os.FileMode(mode))

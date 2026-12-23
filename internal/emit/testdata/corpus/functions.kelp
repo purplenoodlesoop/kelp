@@ -139,3 +139,48 @@ unusedParameters[Test]() {
   })
   Test.assertEqual("1", generic("x", 1))
 }
+
+// What a function does whose requirements are a row variable is not known, so its
+// result may be discarded. The block then gives nothing.
+ignoring[r](Int fn[r]() action) {
+  _ = action()
+}
+
+discarding[Test]() {
+  (_, count) = runState(0, () -> {
+    ignoring(() -> State.modify((n) -> (n, n + 1)))
+    if fact(1) == 1 { _ = State.modify((n) -> (n, n + 10)) }
+    Foldable.forEach([1, 2], (step) -> { _ = State.modify((n) -> (n, n + step)) })
+  })
+  Test.assertEqual(14, count)
+}
+
+// Functions that need less stand beside functions that need more, in any order.
+effect Note {
+  note(Int n)
+}
+
+type Holding(fn[Note]() run)
+
+joined[Note](fn() quiet, Holding holding, Bool flag) {
+  Foldable.forEach([quiet, () -> Note.note(1), holding.run], (run) -> run())
+  Foldable.forEach([holding.run, quiet, () -> Note.note(2)], (run) -> run())
+  picked = if flag { quiet } else { () -> Note.note(3) }
+  picked()
+  other = match flag {
+    True -> quiet,
+    False -> holding.run
+  }
+  other()
+}
+
+lessBesideMore[Test]() {
+  (_, notes) = runState(0, () -> Foldable.forEach([True, False], (flag) -> match joined(
+    () -> (),
+    Holding(run = () -> Note.note(10)),
+    flag
+  ) {
+    Note.note(n) -> State.update((sum) -> sum + n)
+  }))
+  Test.assertEqual(23 * 2 + 3 + 10, notes)
+}

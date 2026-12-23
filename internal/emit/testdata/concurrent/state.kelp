@@ -17,7 +17,6 @@ type Two<a>(a first, a second)
 
 times[Async, r](Int n, fn[Async, r]() action) {
   _ = Task.all(numbers(n), n, (_) -> action())
-  ()
 }
 
 Array<Int> numbers(Int n) {
@@ -71,7 +70,6 @@ stateBehindArms[Async, Test]() {
 stateBehindTwoHandlers[Async, Test]() {
   (_, count) = runState(0, () -> match (match times(8, () -> repeat(100, () -> {
     _ = Counter.next()
-    ()
   })) {
     Counter.next() -> {
       Users.add(2)
@@ -119,7 +117,7 @@ sharedWithTheParent[Async, Test]() {
   (_, total) = runState(1, () -> {
     State.update((n) -> n + 1)
     Task.scope(() -> {
-      _ = Task.spawn(() -> repeat(300, () -> State.update((n) -> n + 1)))
+      Task.start(() -> repeat(300, () -> State.update((n) -> n + 1)))
       repeat(300, () -> State.update((n) -> n + 1))
     })
     State.update((n) -> n * 2)

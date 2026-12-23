@@ -76,10 +76,7 @@ markOthers[Go](
 ) {
   if at < count {
     match Go.sliceGet(buffers, at) {
-      Some(packet) -> if !isFrom(network, packet) {
-        _ = Go.sliceSet(sizes, at, Go.fromInt(0))
-        ()
-      },
+      Some(packet) -> if !isFrom(network, packet) { _ = Go.sliceSet(sizes, at, Go.fromInt(0)) },
       None -> ()
     }
     markOthers(network, buffers, sizes, count, at + 1)

@@ -849,8 +849,7 @@ instance Value<Variants<label, cases>>[_Cases<cases>] {
     // Each is read, so that a broken one is an error also when it does not count.
     Foldable.forEach(_choicesIn(fields, known.examples), (choice) -> {
       (number, _) = choice
-      cases read = _Cases.ofChoice(number, [choice], depth)
-      _ = read
+      cases _ = _Cases.ofChoice(number, [choice], depth)
       ()
     })
     match _lastChoice(fields, known.examples) {

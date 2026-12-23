@@ -61,7 +61,6 @@ atALoop[Async, Test]() {
   stops(() -> spin())
   stops(() -> {
     _ = deep(20)
-    ()
   })
   stops(() -> even(0))
   stops(() -> generic("x"))
@@ -152,24 +151,19 @@ whileWaiting[Async, Test]() {
   stops(() -> pause())
   stops(() -> {
     _ = Task.await(Task.spawn(() -> pause()))
-    ()
   })
   stops(() -> Task.scope(() -> {
-    _ = Task.spawn(() -> pause())
-    ()
+    Task.start(() -> pause())
   }))
   stops(() -> {
     _ = Task.all([1, 2, 3], 2, (_) -> pause())
-    ()
   })
   stops(() -> Task.race(() -> pause(), () -> pause()))
   stops(() -> {
     _ = Task.attempt(() -> pause())
-    ()
   })
   stops(() -> {
     _ = Task.timeout(Time.minutes(1), () -> pause())
-    ()
   })
 }
 
@@ -177,13 +171,11 @@ atAChannel[Async, Test]() {
   stops(() -> {
     Chan<Int> c = Chan.make(0)
     _ = Chan.receive(c)
-    ()
   })
   stops(() -> {
     c = Chan.make(1)
-    _ = Chan.send(c, 1)
-    _ = Chan.send(c, 2)
-    ()
+    Chan.send(c, 1)
+    Chan.send(c, 2)
   })
   stops(() -> {
     c = Chan.make(0)
@@ -256,7 +248,7 @@ cleanupIsNotCancelled[Async, Go, Test]() {
     count(1000)
     if Help.Cancelled() { Log.log("cancelled in Go") }
     c = Chan.make(0)
-    _ = Task.spawn(() -> {
+    Task.start(() -> {
       moment()
       Chan.send(c, "sent")
     })
@@ -265,11 +257,10 @@ cleanupIsNotCancelled[Async, Go, Test]() {
       None -> ()
     }
     Task.scope(() -> {
-      _ = Task.spawn(() -> {
+      Task.start(() -> {
         moment()
         Log.log("task")
       })
-      ()
     })
   }, (_) -> pause())) {
     // An arm runs under the cancellation of the release as well.
@@ -287,10 +278,8 @@ cleanupIsNotCancelled[Async, Go, Test]() {
 usingUsers[Users]() {
   using(() -> (), (_) -> {
     _ = Users.find(2)
-    ()
   }, (_) -> {
     _ = Users.find(1)
-    ()
   })
 }
 
@@ -325,7 +314,7 @@ releaseThatFails[Async, Test]() {
 // The tasks of a scope have ended when what surrounds them is released.
 releaseAfterTheTasks[Async, Test]() {
   (_, lines) = runState([], () -> Task.timeout(Time.milliseconds(5), () -> using(() -> (), (_) -> note("outer"), (_) -> Task.scope(() -> {
-    _ = Task.spawn(() -> using(() -> (), (_) -> {
+    Task.start(() -> using(() -> (), (_) -> {
       moment()
       note("task")
     }, (_) -> pause()))
@@ -338,11 +327,10 @@ nothingIsLeft[Async, Go, Test]() {
   before = Help.Goroutines()
   stops(() -> Task.scope(() -> {
     c = Chan.make(0)
-    _ = Task.spawn(() -> Chan.send(c, 1))
-    _ = Task.spawn(() -> Help.BlockValue())
-    _ = Task.spawn(() -> Chan.select([Chan.onSend(c, 2, (_) -> ())]))
+    Task.start(() -> Chan.send(c, 1))
+    Task.start(() -> { _ = Help.BlockValue() })
+    Task.start(() -> Chan.select([Chan.onSend(c, 2, (_) -> ())]))
     _ = Task.withContext(Help.WithName("x"), () -> pause())
-    ()
   }))
   Test.assert(Help.Settled(before))
 }
@@ -375,11 +363,10 @@ uncancelledGoesOn[Go, Async, Test]() {
     Task.uncancelled(() -> {
       Test.assertEqual(None, Task.timeout(Time.milliseconds(5), () -> pause()))
       Task.scope(() -> {
-        _ = Task.spawn(() -> {
+        Task.start(() -> {
           moment()
           note("a task")
         })
-        ()
       })
       Test.assertEqual(False, Help.Cancelled())
       note("the end")

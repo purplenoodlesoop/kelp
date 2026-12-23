@@ -1467,7 +1467,7 @@ func V_typeTests(TH_0 *rt.H_Test) struct{} {
 		_ = T_78
 		_ = T_78
 		return struct{}{}
-	})), rt.Sp("Main.kelp", 11849, 408, 3, 11969, 411, 6))
+	})), rt.Sp("Main.kelp", 11849, 408, 3, 11962, 410, 6))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: "path /nonexistent/kelp"}), any(V_onlyRemove(V_attempt(func(ctx *rt.Ctx) struct{} {
 		T_80 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
 		T_81, T_82 := G_Os.ReadDir("/nonexistent/kelp")
@@ -1481,7 +1481,7 @@ func V_typeTests(TH_0 *rt.H_Test) struct{} {
 			T_80.O_raise(T_83)
 		}
 		return struct{}{}
-	}))), rt.Sp("Main.kelp", 11972, 412, 3, 12130, 415, 20))
+	}))), rt.Sp("Main.kelp", 11965, 411, 3, 12123, 414, 20))
 	_ = TH_0.O_assertEqual(any(LStd_Prelude.A_Result[string, struct{}]{Tag: 0, Err_0: "not a number"}), any(V_attempt(func(ctx *rt.Ctx) struct{} {
 		T_84 := rt.Get[*LStd_Prelude.H_Fail[error]](ctx, "Std.Prelude.Fail", "Std.Go.Error")
 		T_85, T_86 := G_Strconv.Atoi("x")
@@ -1490,8 +1490,8 @@ func V_typeTests(TH_0 *rt.H_Test) struct{} {
 		}
 		_ = int64(T_85)
 		return struct{}{}
-	})), rt.Sp("Main.kelp", 12133, 416, 3, 12225, 419, 6))
-	_ = TH_0.O_assertEqual(any("plain"), any(V_what(G_Errors.New("plain"))), rt.Sp("Main.kelp", 12228, 420, 3, 12280, 420, 55))
+	})), rt.Sp("Main.kelp", 12126, 415, 3, 12211, 417, 6))
+	_ = TH_0.O_assertEqual(any("plain"), any(V_what(G_Errors.New("plain"))), rt.Sp("Main.kelp", 12214, 418, 3, 12266, 418, 55))
 	T_87 := G_Strings.NewReader("x")
 	if T_87 == nil {
 		rt.NilResult("strings.NewReader")
@@ -1500,7 +1500,7 @@ func V_typeTests(TH_0 *rt.H_Test) struct{} {
 	if T_88 == nil {
 		rt.NilResult("io.NopCloser")
 	}
-	_ = TH_0.O_assertEqual(any("writes itself"), any(V_readerKind(T_88)), rt.Sp("Main.kelp", 12283, 421, 3, 12366, 421, 86))
+	_ = TH_0.O_assertEqual(any("writes itself"), any(V_readerKind(T_88)), rt.Sp("Main.kelp", 12269, 419, 3, 12352, 419, 86))
 	T_89 := G_Os.Stdin
 	if T_89 == nil {
 		rt.NilResult("os.Stdin")
@@ -1513,7 +1513,7 @@ func V_typeTests(TH_0 *rt.H_Test) struct{} {
 	if T_91 == nil {
 		rt.NilResult("io.NopCloser")
 	}
-	return TH_0.O_assertEqual(any("reader"), any(V_readerKind(T_91)), rt.Sp("Main.kelp", 12369, 422, 3, 12450, 422, 84))
+	return TH_0.O_assertEqual(any("reader"), any(V_readerKind(T_91)), rt.Sp("Main.kelp", 12355, 420, 3, 12436, 420, 84))
 }
 
 func V_attempt(action_126 func(*rt.Ctx) struct{}) LStd_Prelude.A_Result[string, struct{}] {
@@ -1556,7 +1556,7 @@ func V_patternParameters(TH_0 *rt.H_Test) struct{} {
 		a_131 := p_130.F0
 		b_132 := p_130.F1
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(a_131, b_132)
-	})), rt.Sp("Main.kelp", 12925, 445, 3, 12999, 445, 77))
+	})), rt.Sp("Main.kelp", 12911, 443, 3, 12985, 443, 77))
 	_ = TH_0.O_assertEqual(any([]int64{int64(6)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[struct {
 		F0 int64
 		F1 struct {
@@ -1589,7 +1589,7 @@ func V_patternParameters(TH_0 *rt.H_Test) struct{} {
 		b_135 := p_133.F1.F0
 		c_136 := p_133.F1.F1
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(a_134, b_135), c_136)
-	})), rt.Sp("Main.kelp", 13002, 446, 3, 13079, 446, 80))
+	})), rt.Sp("Main.kelp", 12988, 444, 3, 13065, 444, 80))
 	_ = TH_0.O_assertEqual(any(int64(10)), any(LStd_Prelude.I_Std_Prelude_0Foldable_0Std_Prelude_0Array_0fold[struct {
 		F0 int64
 		F1 int64
@@ -1609,11 +1609,11 @@ func V_patternParameters(TH_0 *rt.H_Test) struct{} {
 		a_139 := p_138.F0
 		b_140 := p_138.F1
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(sum_137, a_139), b_140)
-	})), rt.Sp("Main.kelp", 13082, 447, 3, 13168, 447, 89))
+	})), rt.Sp("Main.kelp", 13068, 445, 3, 13154, 445, 89))
 	_ = TH_0.O_assertEqual(any([]int64{int64(1)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[A_Wrapped, int64](nil, []A_Wrapped{A_Wrapped{F_0: int64(1)}}, func(ctx *rt.Ctx, p_141 A_Wrapped) int64 {
 		n_142 := p_141.F_0
 		return n_142
-	})), rt.Sp("Main.kelp", 13171, 448, 3, 13238, 448, 70))
+	})), rt.Sp("Main.kelp", 13157, 446, 3, 13224, 446, 70))
 	_ = TH_0.O_assertEqual(any([]int64{int64(2)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[struct {
 		F_x int64
 		F_y int64
@@ -1630,7 +1630,7 @@ func V_patternParameters(TH_0 *rt.H_Test) struct{} {
 		a_144 := p_143.F_x
 		b_145 := p_143.F_y
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0mul(a_144, b_145)
-	})), rt.Sp("Main.kelp", 13241, 449, 3, 13320, 449, 82))
+	})), rt.Sp("Main.kelp", 13227, 447, 3, 13306, 447, 82))
 	_ = TH_0.O_assertEqual(any([]int64{int64(4)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[struct {
 		F0 int64
 		F1 int64
@@ -1648,7 +1648,7 @@ func V_patternParameters(TH_0 *rt.H_Test) struct{} {
 		b_147 := p_146.F1
 		a_149 := both_148.F0
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(a_149, b_147)
-	})), rt.Sp("Main.kelp", 13323, 450, 3, 13440, 456, 4))
+	})), rt.Sp("Main.kelp", 13309, 448, 3, 13426, 454, 4))
 	_ = TH_0.O_assertEqual(any([]int64{int64(3)}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[struct {
 		F0 int64
 		F1 int64
@@ -1665,11 +1665,11 @@ func V_patternParameters(TH_0 *rt.H_Test) struct{} {
 		a_151 := pair_150.F0
 		b_152 := pair_150.F1
 		return LStd_Prelude.I_Std_Prelude_0Num_0Std_Prelude_0Int_0add(a_151, b_152)
-	})), rt.Sp("Main.kelp", 13443, 457, 3, 13561, 463, 4))
+	})), rt.Sp("Main.kelp", 13429, 455, 3, 13547, 461, 4))
 	_ = TH_0.O_assertEqual(any([]struct{}{struct{}{}}), any(LStd_Prelude.I_Std_Prelude_0Functor_0Std_Prelude_0Array_0map[struct{}, struct{}](nil, []struct{}{struct{}{}}, func(ctx *rt.Ctx, p_153 struct{}) struct{} {
 		_ = p_153
 		return struct{}{}
-	})), rt.Sp("Main.kelp", 13564, 464, 3, 13617, 464, 56))
+	})), rt.Sp("Main.kelp", 13550, 462, 3, 13603, 462, 56))
 	label_154 := func(p_155 A_Tagged, p_157 struct {
 		F0 int64
 		F1 bool
@@ -1681,7 +1681,7 @@ func V_patternParameters(TH_0 *rt.H_Test) struct{} {
 	_ = TH_0.O_assertEqual(any("t1"), any(label_154(A_Tagged{F_tag: "t", F_number: int64(5)}, struct {
 		F0 int64
 		F1 bool
-	}{int64(1), true})), rt.Sp("Main.kelp", 13681, 466, 3, 13752, 466, 74))
+	}{int64(1), true})), rt.Sp("Main.kelp", 13667, 464, 3, 13738, 464, 74))
 	var slide_159 func(struct {
 		F0 int64
 		F1 int64
@@ -1709,7 +1709,7 @@ func V_patternParameters(TH_0 *rt.H_Test) struct{} {
 	return TH_0.O_assertEqual(any(int64(1000002)), any(slide_159(struct {
 		F0 int64
 		F1 int64
-	}{int64(1000000), int64(2)})), rt.Sp("Main.kelp", 13852, 469, 3, 13898, 469, 49))
+	}{int64(1000000), int64(2)})), rt.Sp("Main.kelp", 13838, 467, 3, 13884, 467, 49))
 }
 
 var T_tests = []rt.Test{
@@ -1726,6 +1726,6 @@ var T_tests = []rt.Test{
 	{Module: "Main", Name: "tailCalls", Pure: true, Span: rt.Sp("Main.kelp", 9350, 328, 1, 9423, 330, 2), Fn: V_tailCalls},
 	{Module: "Main", Name: "largeMatch", Pure: true, Span: rt.Sp("Main.kelp", 9941, 349, 1, 10537, 364, 2), Fn: V_largeMatch},
 	{Module: "Main", Name: "anyTests", Pure: false, Span: rt.Sp("Main.kelp", 11242, 396, 1, 11821, 405, 2), Fn: V_anyTests},
-	{Module: "Main", Name: "typeTests", Pure: false, Span: rt.Sp("Main.kelp", 11823, 407, 1, 12452, 423, 2), Fn: V_typeTests},
-	{Module: "Main", Name: "patternParameters", Pure: true, Span: rt.Sp("Main.kelp", 12895, 444, 1, 13900, 470, 2), Fn: V_patternParameters},
+	{Module: "Main", Name: "typeTests", Pure: false, Span: rt.Sp("Main.kelp", 11823, 407, 1, 12438, 421, 2), Fn: V_typeTests},
+	{Module: "Main", Name: "patternParameters", Pure: true, Span: rt.Sp("Main.kelp", 12881, 442, 1, 13886, 468, 2), Fn: V_patternParameters},
 }

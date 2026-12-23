@@ -150,7 +150,6 @@ checksKeepToTheirLimit[Test]() {
       Foldable.forEach(Monitor.deadline(after.monitor), (moment) -> Test.assert(moment > after.now))
       after
     })
-    ()
   })
 }
 
@@ -231,10 +230,8 @@ aSiteThatAnswersTooLateIsDown[Test, Go, Async]() {
       Ok(Http.empty(200))
     },
     Clock.now() -> noon,
-    Log.write(_, _, values) -> {
-      _ = Chan.send(announced, getOr(Map.get(Map.fromArray(values), "reason"), "up"))
-      ()
-    }
+    Log.write(_, _, values) ->
+      Chan.send(announced, getOr(Map.get(Map.fromArray(values), "reason"), "up"))
   })
   Test.assertEqual([first], saved.sites)
 }

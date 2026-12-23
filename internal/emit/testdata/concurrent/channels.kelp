@@ -33,25 +33,26 @@ Int sum(Array<Int> items) {
 handsOver[Async, Test]() {
   c = Chan.make(0)
   Task.scope(() -> {
-    _ = Task.spawn(() -> Test.assertEqual([True, True], [Chan.send(c, "a"), Chan.send(c, "b")]))
+    Task.start(() -> Test.assertEqual([True, True], [Chan.offer(c, "a"), Chan.offer(c, "b")]))
     Test.assertEqual([Some("a"), Some("b")], [Chan.receive(c), Chan.receive(c)])
   })
 }
 
 closing[Async, Test]() {
   c = Chan.make(2)
-  Test.assertEqual(True, Chan.send(c, 1))
-  Test.assertEqual(True, Chan.send(c, 2))
+  Test.assertEqual(True, Chan.offer(c, 1))
+  Test.assertEqual(True, Chan.offer(c, 2))
   Chan.close(c)
   Chan.close(c)
-  Test.assertEqual(False, Chan.send(c, 3))
+  Test.assertEqual(False, Chan.offer(c, 3))
+  Chan.send(c, 4) // nothing happens
   Test.assertEqual([Some(1), Some(2), None, None], [Chan.receive(c), Chan.receive(c), Chan.receive(c), Chan.receive(c)])
 }
 
 negativeCapacity[Async, Test]() {
   c = Chan.make(-3)
   Task.scope(() -> {
-    _ = Task.spawn(() -> Chan.send(c, ()))
+    Task.start(() -> Chan.send(c, ()))
     Test.assertEqual(Some(()), Chan.receive(c))
   })
 }
@@ -62,7 +63,7 @@ closeWhileSending[Async, Test]() {
   _ = Task.all(numbers(200), 4, (_) -> {
     c = Chan.make(0)
     sent = Task.scope(() -> {
-      senders = Task.spawn(() -> Task.all(numbers(4), 4, (i) -> if Chan.send(c, i) { 1 } else { 0 }))
+      senders = Task.spawn(() -> Task.all(numbers(4), 4, (i) -> if Chan.offer(c, i) { 1 } else { 0 }))
       got = Chan.receive(c)
       Chan.close(c)
       rest = count(c)
@@ -70,7 +71,6 @@ closeWhileSending[Async, Test]() {
     })
     sent
   })
-  ()
 }
 
 Int count[Async](Chan<a> c) {
@@ -82,12 +82,11 @@ Int count[Async](Chan<a> c) {
 producersAndConsumers[Async, Test]() {
   c = Chan.make(3)
   (_, total) = runState(0, () -> Task.scope(() -> {
-    _ = Task.spawn(() -> {
+    Task.start(() -> {
       _ = Task.all(numbers(8), 8, (p) -> Task.all(numbers(100), 1, (i) -> Chan.send(c, p * 100 + i)))
       Chan.close(c)
     })
     _ = Task.all(numbers(5), 5, (_) -> Chan.forEach(c, (v) -> State.update((n) -> n + v)))
-    ()
   }))
   Test.assertEqual(sum(numbers(800)), total)
 }
@@ -96,9 +95,9 @@ selecting[Async, Test]() {
   a = Chan.make(1)
   b = Chan.make(1)
   pick = () -> Chan.select([Chan.onReceive(a, (v) -> ("a", v)), Chan.onReceive(b, (v) -> ("b", v))])
-  _ = Chan.send(b, 5)
+  Chan.send(b, 5)
   Test.assertEqual(("b", Some(5)), pick())
-  _ = Chan.send(a, 6)
+  Chan.send(a, 6)
   Test.assertEqual(("a", Some(6)), pick())
   Chan.close(a)
   Test.assertEqual(("a", None), pick())
@@ -112,7 +111,7 @@ selectWaits[Async, Test]() {
   a = Chan.make(0)
   b = Chan.make(0)
   Task.scope(() -> {
-    _ = Task.spawn(() -> {
+    Task.start(() -> {
       Task.sleep(Time.milliseconds(3))
       Chan.send(a, "late")
     })
@@ -130,7 +129,7 @@ selectWithATimeout[Async, Test]() {
   ]))
   Test.assertEqual("over", Chan.select([Chan.onTimeout(Time.seconds(-1), () -> "over")]))
   Task.scope(() -> {
-    _ = Task.spawn(() -> Chan.send(quiet, 1))
+    Task.start(() -> Chan.send(quiet, 1))
     Test.assertEqual(Some(1), Chan.select([
       Chan.onTimeout(Time.hours(1), none),
       Chan.onReceive(quiet, (v) -> v)
@@ -144,7 +143,7 @@ selectAndClose[Async, Test]() {
     a = Chan.make(0)
     b = Chan.make(0)
     Task.scope(() -> {
-      _ = Task.spawn(() -> Chan.close(a))
+      Task.start(() -> Chan.close(a))
       Chan.select([Chan.onSend(a, 1, (ok) -> ok), Chan.onSend(b, 1, (ok) -> ok)])
     })
   })
@@ -164,7 +163,7 @@ selectIsFair[Async, Test]() {
 
 oneSide[Async, Test]() {
   c = Chan.make(1)
-  _ = Chan.send(Sink.sending(c), "x")
+  Chan.send(Sink.sending(c), "x")
   Test.assertEqual(Some("x"), Chan.receive(Source.receiving(c)))
   Chan.close(Sink.sending(c))
   Test.assertEqual(None, Chan.receive(Source.receiving(Source.receiving(c))))
@@ -173,7 +172,7 @@ oneSide[Async, Test]() {
 // Through instances of a type of the program, where elements are boxed.
 Bool relay[Async, Source<c>, Sink<d>](c<a> from, d<a> to) {
   match Chan.receive(from) {
-    Some(value) -> Chan.send(to, value),
+    Some(value) -> Chan.offer(to, value),
     None -> False
   }
 }
@@ -181,13 +180,13 @@ Bool relay[Async, Source<c>, Sink<d>](c<a> from, d<a> to) {
 mailboxes[Async, Test]() {
   a = Mailbox(inside = Chan.make(2), size = 2)
   b = Chan.make(2)
-  _ = Chan.send(a, 41)
+  Chan.send(a, 41)
   Test.assertEqual(True, relay(a, b))
   Test.assertEqual(True, relay(b, a))
   Test.assertEqual(Some(41), Chan.receive(a))
   Test.assertEqual(41, Chan.select([Chan.onSend(a, 1, (_) -> 41)]))
   Test.assertEqual(Some(1), Chan.select([Chan.onReceive(a, (v) -> v)]))
-  _ = Chan.send(b, 7)
+  Chan.send(b, 7)
   Chan.close(a)
   Test.assertEqual(False, relay(b, a))
   Test.assertEqual(None, Chan.receive(a.inside))
@@ -205,11 +204,11 @@ boxedOperations[Async, Test]() {
     pairs = Chan.make(1)
     Test.assertEqual(Some(3), Post.swap(ints, 3))
     Test.assertEqual(Some((1, "x")), Post.swap(pairs, (1, "x")))
-    _ = Chan.send(ints, 9)
+    Chan.send(ints, 9)
     Test.assertEqual(Some(9), Chan.receive(ints))
   })() {
     Post.swap(c, value) -> {
-      _ = Chan.send(c, value)
+      Chan.send(c, value)
       got = Chan.select([Chan.onReceive(c, (v) -> v)])
       match got {
         Some(v) -> {
@@ -225,8 +224,8 @@ boxedOperations[Async, Test]() {
 channelsOfChannels[Async, Test]() {
   outer = Chan.make(1)
   inner = Chan.make(1)
-  _ = Chan.send(outer, inner)
-  _ = Chan.send(inner, "deep")
+  Chan.send(outer, inner)
+  Chan.send(inner, "deep")
   Test.assertEqual(Some("deep"), match Chan.receive(outer) { Some(c) -> Chan.receive(c), None -> None })
 }
 
@@ -236,13 +235,13 @@ fromGo[Async, Go, Test]() {
   Test.assertEqual(6, total)
   Test.assertEqual(None, Chan.receive(c))
   // Closed by Go.
-  Test.assertEqual(False, Chan.send(Help.Closed(), 1))
+  Test.assertEqual(False, Chan.offer(Help.Closed(), 1))
 }
 
 toGo[Async, Go, Test]() {
   c = Chan.make(0)
   total = Task.scope(() -> {
-    _ = Task.spawn(() -> {
+    Task.start(() -> {
       _ = Task.all(numbers(10), 3, (i) -> Chan.send(c, i))
       Chan.close(c)
     })
@@ -255,13 +254,13 @@ toGo[Async, Go, Test]() {
 }
 
 channelsInsideGoValues[Async, Go, Test]() {
-  Test.assertEqual([True, True], Functor.map(Go.sliceToArray(Help.Channels()), (c) -> Chan.send(c, "x")))
+  Test.assertEqual([True, True], Functor.map(Go.sliceToArray(Help.Channels()), (c) -> Chan.offer(c, "x")))
   Test.assertEqual(Some(0), match Chan.receive(Help.Nested()) {
     Some(c) -> match Chan.receive(c) { Some(v) -> Some(Go.toInt(v)), None -> None },
     None -> None
   })
   c = Help.Buffered(1)
-  Test.assertEqual(True, Chan.send(c, "x"))
+  Test.assertEqual(True, Chan.offer(c, "x"))
   Test.assertEqual(Some("x"), Chan.receive(c))
   ticker = Help.Ticks()
   Test.assertEqual(True, match Chan.receive(ticker.C) { Some(_) -> True, None -> False })
@@ -288,7 +287,7 @@ characters[Async, Go, Test]() {
   Help.FeedRunes(c)
   Test.assertEqual(Some('é'), Chan.receive(c))
   Test.assertEqual(Some('é'), {
-    _ = Chan.send(c, 'é')
+    Chan.send(c, 'é')
     Chan.select([Chan.onReceive(c, (v) -> v)])
   })
 }

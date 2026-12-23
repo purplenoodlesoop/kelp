@@ -26,7 +26,11 @@ type Crash(String message, String location)
 /// and the failure continues from here.
 a scope[Async, r](a fn[r]() action)
 
-/// Starts a task in the innermost scope.
+/// Starts a task in the innermost scope, which waits for it. When the task fails or crashes, the
+/// others in the scope are cancelled. `spawn` is for a task whose result is awaited.
+start[Async, r](fn[r]() action)
+
+/// Starts a task as `start` does, for its result: `Task.await(task)`.
 Task<a> spawn[Async, r](a fn[r]() action)
 
 /// Waits for the task's result. If the task failed, that failure is raised here.

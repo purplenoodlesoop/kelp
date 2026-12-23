@@ -67,10 +67,7 @@ aSignalArrivesFromItsServiceAlone[Test, Go, Async]() {
   )
   first = Task.race(
     () -> {
-      _ = try(() -> DBus.watch(signal, (values) -> {
-        _ = Chan.send(heard, values)
-        ()
-      }))
+      _ = try(() -> DBus.watch(signal, (values) -> Chan.send(heard, values)))
       None
     },
     () -> {
@@ -104,7 +101,6 @@ Option<Array<Value>> ring[Go, Async](
       Body = Go.arrayToSlice([Go.any("an impostor")])
     )
     _ = impostor.Send(Go.ptr(message), Go.nil)
-    ()
   })
   sure(() -> bell.Emit(Dbus.ObjectPath("/bell"), "org.example.Bell.Rang", "the bell"))
   heardNow = Chan.select(

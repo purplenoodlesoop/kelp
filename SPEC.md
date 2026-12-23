@@ -427,7 +427,9 @@ Req    ::= Name | Name<Arg, ...> | var
   places, `f<b> map[r](f<a> value, b fn[r](a) change)`. A function may be
   given where one with more requirements is expected, so a pure one fits
   everywhere and `fn[Go]` fits `fn[Go, Async]`; this holds for function types
-  nested in parameters and results too. A function type's brackets
+  nested in parameters and results too. In an array, and as the branches of an
+  `if` or a `match`, functions that need different effects stand together in any
+  order, and the type has the effects of all. A function type's brackets
   list effects and a row variable, not class constraints. What a row variable
   stands for belongs to the caller, whatever the effects are called (section 7,
   "Handlers and row variables").
@@ -481,7 +483,13 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   imported name.
 - A block's value is its last expression. A step that is not last and is not
   a binding must have type `()`; anything else is the error "result
-  discarded" (bind it to `_` to discard on purpose).
+  discarded". `_ = e` discards a value on purpose. A block may end with it and
+  then gives nothing: `(stream) -> { _ = try(() -> stream.Close()) }`. It may not
+  end with any other binding, since nothing could use the name.
+- A function that acts and also returns something that most callers do not need
+  has a form that returns nothing: `Chan.send` beside `Chan.offer`, `Task.start`
+  beside `Task.spawn`. What a call without effects returns is all that it does, so
+  dropping that is an error, with `_ =` too. `Debug.log` is the one exception.
 - Local bindings are not generalized.
 - Lambda parameters are all typed or all untyped, and a lambda has no result
   annotation. Typed lambda parameters, `(Int x) -> x + 1`, and typed
@@ -1828,7 +1836,9 @@ Helpers: `Task.all`, which always states how many tasks run at once,
 `Task.all(urls, 8, (url) -> fetch(url))`, `Task.race`, `Task.timeout`. A task inherits the
 handlers in scope where it was spawned; section 7 ("Handlers and tasks") says
 what that means for a handler, and describes an `abort` reached from inside a
-task. `Task.await` re-raises a task's failure. `Task.spawn` gives a `Task<a>`.
+task. `Task.start(() -> ...)` starts a task whose result nobody needs, and returns
+nothing. `Task.spawn` gives a `Task<a>` for `Task.await`, which re-raises the task's
+failure. In both cases a failure or crash cancels the others in the scope.
 
 ### Cancellation
 
@@ -1897,8 +1907,9 @@ it is cancelled.
 ### Channels
 
 Channels: `Chan.make`, `Chan.send`, `Chan.receive` (returns `None` when
-closed), `Chan.close`, `Chan.select`. `Chan.send` returns whether the value was
-sent, `False` on a closed channel. `Chan.select` is a function taking a list of cases:
+closed), `Chan.close`, `Chan.select`. `Chan.send` does nothing on a closed
+channel. `Chan.offer` sends in the same way, waiting too, and returns whether the
+value was sent. `Chan.select` is a function taking a list of cases:
 `Chan.onReceive`, `Chan.onSend`, and `Chan.onTimeout(duration, result)` for a
 task that waits for a message or for the next thing it has to do. A timeout
 around `Chan.receive` could lose a value it had just taken. Go
