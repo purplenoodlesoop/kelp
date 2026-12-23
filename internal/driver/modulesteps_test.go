@@ -144,7 +144,7 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 		for _, d := range u.deps {
 			args = append(args, "--dep", apis[d])
 		}
-		if len(u.goPaths) > 0 && !u.std {
+		if u.seesGo && !u.std {
 			args = append(args, "--go-packages", goPkgs, "--project", dir)
 		}
 		apis[name] = at

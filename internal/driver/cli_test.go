@@ -241,7 +241,7 @@ func TestStaleFiles(t *testing.T) {
 
 func TestModuleKeyDependsOnEveryInput(t *testing.T) {
 	m := &module{source: &source{module: "M", file: "M.kelp"}}
-	g := &module{source: &source{module: "M", file: "M.kelp"}, goPaths: []string{"fmt"}}
+	g := &module{source: &source{module: "M", file: "M.kelp"}, goPaths: []string{"fmt"}, seesGo: true}
 	base := moduleKey("c", m, "s", [][2]string{{"A", "1"}}, "go")
 	variants := []string{
 		moduleKey("c2", m, "s", [][2]string{{"A", "1"}}, "go"),

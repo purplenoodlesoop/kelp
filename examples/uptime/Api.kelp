@@ -53,10 +53,7 @@ Int statusOf(Refusal refusal) {
 }
 
 Report ask[Sites, Fail<Refusal>](Request request) {
-  match Sites.ask(request) {
-    Ok(report) -> report,
-    Err(refusal) -> fail(refusal)
-  }
+  orRaise(Sites.ask(request))
 }
 
 Report find[Sites, Fail<Refusal>](Int id) {
