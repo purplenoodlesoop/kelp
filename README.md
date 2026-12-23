@@ -13,59 +13,38 @@ This is a real program, [`examples/readme/Plans.kelp`](examples/readme/Plans.kel
 and its test runs on every change. The language is specified in
 [`SPEC.md`](SPEC.md).
 
-## Status
-
-As of 2026-12-23. The language, its library and its tools work, and the language
-is frozen. A first real program is finished in it, a hunt through the whole
-specification has ended, and no Kelp server has run for days yet
-([issue 12](https://github.com/purplenoodlesoop/kelp/issues/12)). Use it for
-something you can afford to restart.
-
-| | | |
-|---|---|---|
-| **Language** | Types, matching, effects and handlers, `with`, type classes, tail calls | Works |
-| | Strings with `${...}`, characters, all number types | Works |
-| | Guards, array patterns, alternatives | Works |
-| | Derived equality, ordering, hashing, printing; `Each` | Works |
-| | Typed, unboxed Go output; incremental builds | Works |
-| **Go** | Any package without bindings: calls, structs, interfaces, callbacks, generics, channels, contexts, cgo | Works |
-| | Kelp libraries that Go and C programs call | Works |
-| **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
-| **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
-| | Wrappers of Go packages, whose interfaces are typed data, without SQL, paths or addresses as text: HTTP and web addresses, SQLite, command lines, RPC and Protocol Buffers, cryptography, certificates, SSH, WireGuard, network and firewall, the system bus of Linux, sockets, other programs | Works |
-| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
-| | Property tests with shrinking and replay; a Nix check per pure test | Works |
-| | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
-| **Release builds** | `build --release`: the whole program optimized, and compared with development builds on random programs | Works |
-| **Skills** | The language's documentation, for agents | Works |
-| **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network, and has 406 tests and its machine tests | Works |
-
-After that: a JavaScript backend, and a compiler written
-in Kelp. Everything planned or under discussion is in the
-[issues](https://github.com/purplenoodlesoop/kelp/issues). Every change is checked on Linux (x86-64 and ARM) and macOS.
-[`doc/status.md`](doc/status.md) has the details.
-
 ## What it is
 
-- **Haskell's semantics in a brace syntax.** Expressions only, no mutation,
-  algebraic data types, pattern matching, type classes with higher-kinded
-  parameters.
-- **Effects in the signature.** Everything a function needs, its effects and
-  its class constraints, is listed in brackets before its parameters. No
-  brackets means the function is pure. Effects are handled with `match`, so a
-  test swaps the database for three lines of code.
-- **Go underneath.** Kelp compiles to Go source, so it gets Go's build speed,
-  runtime, static binaries and green threads. Any Go package is imported straight
-  from its type information, with no hand-written bindings.
-- **Fast feedback.** Modules compile separately against interfaces. On the
-  example above, a rebuild after a one-line edit takes about 210 ms.
-- **Instances from structure.** Equality, ordering, printing, JSON and
-  database rows are derived automatically from a type's shape.
-- **Simple concurrency.** Tasks in scopes, immutable data, one atomic state
-  cell and channels. No locks, no data races, cancellation without writing it.
+- **Every signature tells the truth.** Everything a function can touch, its
+  effects and its class constraints, stands in brackets before its parameters,
+  and the compiler checks the list. No brackets means the function is pure.
+- **Haskell's semantics in a brace syntax.** Expressions only, no mutation, no
+  null, algebraic data types, pattern matching that covers every case, type
+  classes with higher-kinded parameters, algebraic effects.
+- **Effects you can answer.** A handler is a `match`: a file in production,
+  three lines in a test, and the function between them does not know.
+- **The speed of Go.** Release builds optimize the whole program. Over 25
+  [benchmarks](doc/measurements.md) the median is 1.05 times the time of
+  idiomatic Go, and about half that of Haskell in the 19 written in both. Ten
+  million calls of an effect take as long as the same loop in plain Go.
+- **All of Go's libraries, without bindings.** A package is imported straight
+  from its type information. Of 246 packages with about 47,000 functions, types
+  and fields, all but nine work.
+- **Instances from structure.** Equality, ordering, printing, JSON, command
+  lines, web requests and database tables come from a type's shape.
+- **No SQL, paths or addresses as text.** The wrapper libraries are typed data:
+  a query on a column that is not there does not compile.
+- **Concurrency without the traps.** Tasks in scopes, immutable data, one atomic
+  state cell and channels. No locks, no data races, no task that outlives its
+  scope, cancellation without writing it.
+- **Milliseconds to an answer.** Modules compile separately against interfaces.
+  After a one-line edit the compiler needs 4 ms, and with Go's part the program
+  is rebuilt in about 220 ms.
 - **One way to write it.** Thirteen keywords, one canonical format (`kelp fmt`),
-  machine-readable diagnostics, and tests that are ordinary functions.
-- **Nix-native.** Everything builds and is checked through Nix.
+  machine-readable diagnostics that often carry the fix, and tests that are
+  ordinary functions.
+- **Nix-native.** Everything builds and is checked through Nix, every pure test
+  as a check of its own.
 
 ## Why
 
@@ -87,8 +66,39 @@ An agent starts every task by reading code it does not remember. What helps it:
   write a thing, and code is short.
 
 People gain from the same: whoever says yes to a change can look at the
-signatures first. How much agents gain in mistakes, time and tokens
-[is not measured yet](https://github.com/purplenoodlesoop/kelp/issues/5).
+signatures first. Measuring what agents gain in mistakes, time and tokens is
+[issue 5](https://github.com/purplenoodlesoop/kelp/issues/5).
+
+## Where it stands
+
+The first commit is from 2026-12-19. Four days later the language is frozen, and
+[`island`](https://github.com/purplenoodlesoop/island) is live: a private mesh
+network whose servers, agents and command line are in Kelp, with 409 tests and
+machine tests that put it on virtual machines which sleep, wake and lose their
+network.
+
+| | | |
+|---|---|---|
+| **Language** | Types, matching, effects and handlers, `with`, type classes, tail calls | Works |
+| | Strings with `${...}`, characters, all number types | Works |
+| | Guards, array patterns, alternatives | Works |
+| | Derived equality, ordering, hashing, printing; `Each` | Works |
+| | Typed, unboxed Go output; incremental builds | Works |
+| **Go** | Any package without bindings: calls, structs, interfaces, callbacks, generics, channels, contexts, cgo | Works |
+| | Kelp libraries that Go and C programs call | Works |
+| **Concurrency** | Tasks in scopes, one atomic `State`, channels, cancellation, clean shutdown | Works |
+| **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
+| | Wrappers of Go packages, whose interfaces are typed data, without SQL, paths or addresses as text: HTTP and web addresses, SQLite, command lines, RPC and Protocol Buffers, cryptography, certificates, SSH, WireGuard, network and firewall, the system bus of Linux, sockets, other programs | Works |
+| **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
+| | Property tests with shrinking and replay; a Nix check per pure test | Works |
+| | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
+| **Release builds** | `build --release`: the whole program optimized, and compared with development builds on random programs | Works |
+| **Skills** | The language's documentation, for agents | Works |
+| **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network | Works |
+
+Next: a JavaScript backend, and a compiler written in Kelp. Everything planned or under discussion is in the
+[issues](https://github.com/purplenoodlesoop/kelp/issues). Every change is checked on Linux (x86-64 and ARM) and macOS.
+[`doc/status.md`](doc/status.md) has the details.
 
 ## Try it
 

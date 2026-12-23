@@ -83,17 +83,14 @@ export const Primer = () => (
       <p>
         One person decides what the language is. A group of AI agents write it, test it and hunt for
         each other’s mistakes. So Kelp is also its own experiment: a language for code that machines
-        write and read and people judge, written by machines and judged by a person.
+        write and read and people judge, written by machines and judged by a person. The first
+        commit is from 19 December 2026. Four days later, a real private network was running on it.
       </p>
       <h2>What it won’t do for you</h2>
       <p>
         The first line says what a function can touch, not whether it’s right. A price function can
         still charge you double. Kelp makes the dangerous parts visible and the rest easy to test,
         and then you still have to look.
-      </p>
-      <p>
-        It’s also very young. Things work, bugs still turn up, and you shouldn’t build your company
-        on it yet.
       </p>
       <p class={s.next}>
         <a href="/docs">Want to read some? Start with one function →</a>

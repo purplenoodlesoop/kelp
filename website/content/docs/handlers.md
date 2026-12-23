@@ -37,3 +37,18 @@ aCupIsAdded[Test]() {
 ```
 
 `assertEqual` puts the expected result first. Tests are the best place to start when you want to know what a piece of a program is supposed to do.
+
+## Setting up a program
+
+A real program needs several answers at once: a database, a clock, a log. `with` sets one up for everything below it:
+
+```kelp
+Array<Option<Int>> quotes[Roasters, Async](Array<String> roasters) {
+  Task.all(roasters, 100, (roaster) -> {
+    with Task.timeout(Time.seconds(2))
+    Roasters.quote(roaster)
+  })
+}
+```
+
+Read `with` as “from here to the closing brace”. This one gives each roaster two seconds to answer.

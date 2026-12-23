@@ -26,6 +26,7 @@ Keep this open next to the code.
 | `Some(x)` `None`         | there it is, there is none                    |
 | `Ok(x)` `Err(e)`         | it worked, it didn’t                          |
 | `...order`               | everything else as it was                     |
+| `with ...`               | from here to the closing brace                |
 | `_`                      | I don’t need this                             |
 | `_ = ...`                | do it, and ignore on purpose what comes back  |
 | `()`                     | nothing                                       |

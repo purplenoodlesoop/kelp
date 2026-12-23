@@ -1,0 +1,64 @@
+/// The rest of the coffee shop, which the landing page shows.
+
+import Lib.Sqlite (Sqlite, SqliteError, Stored, Table)
+import Reading (Order, Orders, Size)
+import Std.Json
+import Std.Process
+import Std.Task
+import Std.Time
+
+Table<String, Order> orders = Sqlite.table("orders", (row) -> row.id)
+
+a inDatabase[Stored, r](a fn[Orders, Stored, r]() action) {
+  match action() {
+    Orders.find(id) -> Sqlite.get(orders, id),
+    Orders.save(order) -> Sqlite.put(orders, order)
+  }
+}
+
+Array<Order> biggest[Stored]() {
+  Sqlite.all(
+    orders
+      |> Sqlite.where((row) -> row.size.is(Large))
+      |> Sqlite.sortedBy((row) -> [Sqlite.descending(row.cups)])
+      |> Sqlite.take(10)
+  )
+}
+
+effect Roasters {
+  Int quote(String roaster)
+}
+
+Array<Option<Int>> quotes[Roasters, Async](Array<String> roasters) {
+  Task.all(roasters, 100, (roaster) -> {
+    with Task.timeout(Time.seconds(2))
+    Roasters.quote(roaster)
+  })
+}
+
+String menu(Array<Order> made) {
+  Json.encode(made)
+}
+
+theDatabaseKeepsOrders[Test, Go, Async]() {
+  Result<SqliteError, String> kept = try(() -> {
+    with Sqlite.inMemory(Sqlite.schema(orders))
+    with inDatabase()
+    Orders.save(Order(id = "7", size = Large, cups = 2))
+    Orders.save(Order(id = "8", size = Small, cups = 1))
+    menu(biggest())
+  })
+  Test.assertEqual(Ok("[{\"id\":\"7\",\"size\":\"Large\",\"cups\":2}]"), kept)
+}
+
+nobodyWaitsForASlowRoaster[Test, Go, Async]() {
+  seen = match quotes(["fast", "slow"]) {
+    Roasters.quote(roaster) -> if roaster == "slow" {
+      Task.sleep(Time.minutes(5))
+      1
+    } else {
+      12
+    }
+  }
+  Test.assertEqual([Some(12), None], seen)
+}

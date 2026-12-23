@@ -455,3 +455,4 @@ c899c8c0570b781d tools/protoc-gen-kelp/Naming.kelp
 b14bf1260cb4dd4d tools/protoc-gen-kelp/Types.kelp
 791855ea66ea7b30 tools/protoc-gen-kelp/TypesTest.kelp
 ace79017167eafa7 website/samples/Reading.kelp
+3efeb60e7fe83b5e website/samples/Shop.kelp

@@ -31,11 +31,13 @@ const slug = (html: string): string =>
     .replaceAll(/[^a-z0-9]+/gu, "-")
     .replaceAll(/^-|-$/gu, "");
 
-const compiled = readFileSync(new URL("../samples/Reading.kelp", import.meta.url), "utf8");
+const compiled = ["Reading", "Shop"]
+  .map((name) => readFileSync(new URL(`../samples/${name}.kelp`, import.meta.url), "utf8"))
+  .join("\n");
 
 const checked = (text: string, page: Names): string => {
   if (!compiled.includes(text)) {
-    throw new Error(`This Kelp is not in samples/Reading.kelp, so nobody compiles it:\n${text}`);
+    throw new Error(`This Kelp is not in samples/, so nobody compiles it:\n${text}`);
   }
   return highlight(text, page);
 };

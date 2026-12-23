@@ -77,7 +77,7 @@ export const panel = style([
   {
     display: "grid",
     gap: "1.15rem",
-    maxWidth: "43rem",
+    maxWidth: "45rem",
     marginBottom: "clamp(7rem, 34vh, 20rem)",
     padding: "clamp(1.25rem, 3.5vw, 2.25rem)",
     background: vars.colour.page,
@@ -103,13 +103,17 @@ export const partTitle = style({
 });
 export const partText = style({ margin: 0 });
 
-export const columns = style({
-  display: "grid",
-  gap: "1.25rem 2rem",
-  "@media": { "(min-width: 38rem)": { gridTemplateColumns: "1fr 1fr" } },
-});
+export const refused = style({ whiteSpace: "pre", fontSize: "0.75rem" });
 
-export const small = style({ marginBottom: "0.4rem", fontSize: "1.4rem" });
+export const speeds = style({ width: "100%", borderCollapse: "collapse", textAlign: "right" });
+
+globalStyle(`${speeds} th, ${speeds} td`, { padding: "0.45rem 0 0.45rem 0.75rem" });
+globalStyle(`${speeds} td`, { whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" });
+globalStyle(`${speeds} th:first-child`, { paddingLeft: 0, textAlign: "left" });
+globalStyle(`${speeds} tbody th`, { fontWeight: 400 });
+globalStyle(`${speeds} td:nth-child(2)`, { fontWeight: 700 });
+globalStyle(`${speeds} tbody tr`, { borderTop: "1px solid currentColor" });
+
 export const list = style({ display: "grid", gap: "0.45rem", margin: 0, paddingLeft: "1.1rem" });
 
 export const rock = style([
