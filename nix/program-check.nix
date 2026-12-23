@@ -16,7 +16,8 @@ let
       };
     in
     project.development.main // { inherit (project) checks; };
-  reduce = import ./reduce.nix { inherit lib; };
+  # What the importers of a module depend on.
+  interface = text: (import ./reduce.nix { inherit lib; } text).interface (_: [ ]);
 
   tests = ../tests;
   examples = ../examples;
@@ -97,15 +98,14 @@ let
           edited = builtins.replaceStrings [ from ] [ to ] text;
         in
         assert edited != text;
-        assert (reduce text).reduced == (reduce edited).reduced;
+        assert interface text == interface edited;
         true;
       differs =
         path: from: to:
         !(same' path from to);
       same' =
         path: from: to:
-        (reduce (file path)).reduced == (reduce (builtins.replaceStrings [ from ] [ to ] (file path)))
-        .reduced;
+        interface (file path) == interface (builtins.replaceStrings [ from ] [ to ] (file path));
     in
     assert same "Shapes/Area.kelp" "width * height" "height * width";
     assert same "Shapes/Area.kelp" "Int unit = 1" "Int unit = 2 - 1";
