@@ -18,13 +18,12 @@ const Mark = () => (
 
 export const Shell = ({ children }: { readonly children: ComponentChildren }) => {
   const { path } = useLocation();
-  const afloat = path === "/";
   return (
     <>
       <a class={s.skip} href="#main">
         Skip to the text
       </a>
-      <header class={afloat ? s.floating : s.header}>
+      <header class={s.header}>
         <a class={s.home} href="/">
           <Mark />
           Kelp

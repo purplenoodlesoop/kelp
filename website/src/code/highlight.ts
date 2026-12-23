@@ -11,7 +11,7 @@ export const escape = (text: string): string =>
 const span = (kind: string, text: string): string => `<span class="${kind}">${escape(text)}</span>`;
 
 const tokens =
-  /(?<comment>\/\/[^\n]*)|(?<text>"(?:\\.|\$\{[^}]*\}|[^"\\])*")|(?<keyword>\b(?:import|as|go|opaque|type|effect|class|instance|fn|match|if|else|abort)\b)|(?<number>\b\d[\d_.]*\b)|(?<name>\b_*[A-Z][A-Za-z0-9_]*\b)|(?<call>\b[a-z][A-Za-z0-9]*(?=[([]))|(?<sign>\|>|->|\.\.\.)/gu;
+  /(?<comment>\/\/[^\n]*)|(?<text>"(?:\\.|\$\{[^}]*\}|[^"\\])*")|(?<keyword>\b(?:import|as|go|opaque|type|effect|class|instance|fn|match|if|else|abort)\b)|(?<number>\b\d[\d_.]*\b)|(?<name>\b_*[A-Z][A-Za-z0-9_]*\b)|(?<call>(?<=\b[A-Z][A-Za-z0-9]*\.)[a-z][A-Za-z0-9]*|\b[a-z][A-Za-z0-9]*(?=[([]))|(?<sign>\|>|->|\.\.\.)/gu;
 
 const text = (source: string): string =>
   source

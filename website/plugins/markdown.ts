@@ -44,7 +44,8 @@ const marked = new Marked({
   async: false,
   renderer: {
     code: ({ text, lang }) =>
-      `<pre tabindex="0"><code>${lang === "kelp" ? checked(text) : escape(text)}</code></pre>\n`,
+      `<pre class="code-box" tabindex="0"><code>${lang === "kelp" ? checked(text) : escape(text)}</code></pre>\n`,
+    codespan: ({ text }) => `<code class="code-chip">${highlight(text)}</code>`,
   },
 });
 

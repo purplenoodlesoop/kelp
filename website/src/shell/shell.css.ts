@@ -1,30 +1,26 @@
 import { style } from "@vanilla-extract/css";
-import { sea, vars } from "../app/theme.css.ts";
+import { sea } from "../app/theme.css.ts";
 
-const bar = style({
+export const header = style({
+  position: "sticky",
+  top: 0,
+  zIndex: 2,
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
   gap: "1rem",
-  padding: "0.9rem clamp(1rem, 4vw, 3rem)",
+  minHeight: "3.75rem",
+  paddingInline: "clamp(1rem, 6vw, 6rem)",
+  background: sea.deep,
+  color: sea.foam,
 });
-
-export const header = style([
-  bar,
-  { background: vars.colour.page, borderBottom: `1px solid ${vars.colour.line}` },
-]);
-
-export const floating = style([
-  bar,
-  { position: "absolute", insetInline: 0, top: 0, zIndex: 2, color: sea.ink },
-]);
 
 export const home = style({
   display: "inline-flex",
   alignItems: "center",
   gap: "0.5rem",
   color: "inherit",
-  fontFamily: vars.font.pixel,
+  fontWeight: 750,
   fontSize: "1.5rem",
   lineHeight: 1,
   textDecoration: "none",
@@ -36,7 +32,7 @@ export const nav = style({ display: "flex", gap: "clamp(0.9rem, 3vw, 1.75rem)" }
 
 export const link = style({
   color: "inherit",
-  fontWeight: 550,
+  fontWeight: 600,
   textDecoration: "none",
   whiteSpace: "nowrap",
   selectors: {

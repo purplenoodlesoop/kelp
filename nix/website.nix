@@ -30,7 +30,7 @@ let
     npmDeps = pkgs.fetchNpmDeps {
       inherit src;
       name = "kelp-website-npm-deps";
-      hash = "sha256-vTYLu8ipD8l294+ZivqpR0ffYIl81Z7WXq2gt46CNWg=";
+      hash = "sha256-ICFDYudYsWp87vMfVnetvS9mMVdFunD3D8wNTvkjV+o=";
     };
     npmBuildScript = "build";
     dontNpmInstall = true;

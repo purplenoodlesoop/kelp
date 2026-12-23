@@ -35,9 +35,9 @@ globalStyle("body", {
 
 globalStyle("h1, h2, h3", {
   margin: 0,
-  fontFamily: vars.font.pixel,
-  fontWeight: 500,
-  lineHeight: 1.08,
+  fontWeight: 750,
+  letterSpacing: "-0.022em",
+  lineHeight: 1.1,
   textWrap: "balance",
 });
 
@@ -54,3 +54,29 @@ globalStyle(".hole", { color: "#ffffff" });
 globalStyle(".num", { color: "#ffc7a8" });
 globalStyle(".op", { color: "#8fb3ad" });
 globalStyle(".com", { color: "#8fb3ad" });
+
+globalStyle("code", {
+  fontFamily: vars.font.code,
+  fontWeight: 450,
+  fontFeatureSettings: '"calt" 0',
+});
+
+globalStyle(".code-box", {
+  margin: 0,
+  padding: "1.1rem 1.25rem",
+  overflowX: "auto",
+  background: vars.colour.code,
+  color: vars.colour.codeText,
+  fontSize: "0.8125rem",
+  lineHeight: 1.75,
+  tabSize: 2,
+});
+
+globalStyle(".code-chip", {
+  padding: "0.16em 0.45em",
+  background: vars.colour.code,
+  color: vars.colour.codeText,
+  fontSize: "0.84em",
+  boxDecorationBreak: "clone",
+  WebkitBoxDecorationBreak: "clone",
+});

@@ -16,8 +16,7 @@
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
-    "@fontsource-variable/martian-mono": "^5.3.1",
-    "@fontsource-variable/pixelify-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "preact": "^10.28.0",
     "preact-iso": "^2.12.2"
   },

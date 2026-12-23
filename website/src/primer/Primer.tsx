@@ -1,4 +1,4 @@
-import { Code } from "../code/Code.tsx";
+import { Chip, Code } from "../code/Code.tsx";
 import { sample } from "../code/sample.ts";
 import { Water } from "../water/Water.tsx";
 import { Anatomy } from "./Anatomy.tsx";
@@ -33,21 +33,25 @@ export const Primer = () => (
         has to read what the machine wrote and say yes. And nobody reads ten thousand lines
         carefully on a Tuesday afternoon.
       </p>
-      <h2>Think of parcels</h2>
+      <h2>Your phone already does this</h2>
       <p>
-        A program is made of small pieces called functions, a bit like parcels passed from hand to
-        hand. In most languages every parcel looks the same from outside. One adds two numbers, the
-        next one empties your database, and the only way to find out is to open them all.
+        When you install an app, your phone tells you what it wants: the camera, your contacts, your
+        location. A torch that asks for your contacts looks wrong, and you didn’t have to read a
+        line of its code to see that.
       </p>
       <p>
-        In Kelp, the contents are printed on the outside. “This one reads files.” “This one can
-        fail.” “This one only calculates.” And it isn’t a promise by whoever packed it: a program
-        called the compiler opens every parcel and compares. If the label leaves something out,
-        there is no program to run. It’s not a warning you can click away.
+        A program is built from thousands of small functions. One adds up a price, one saves an
+        order, one sends an email. In most languages they all look alike from outside, and any of
+        them may do anything. In Kelp, every single one lists what it wants, right in its first
+        line. If the one that adds up a price suddenly wants the network, you’ll see it.
       </p>
       <p>
-        You can’t check ten thousand lines on a Tuesday. You can check the labels, and open only the
-        parcels that touch something you care about.
+        And the list can’t lie. A program called the compiler reads every function and compares it
+        with its list. If something is missing from the list, there’s no program to run.
+      </p>
+      <p>
+        You still can’t read ten thousand lines on a Tuesday. But you can skim the first lines, and
+        read the rest only where something you care about is touched.
       </p>
       <h2>Why a seaweed?</h2>
       <Anatomy />
@@ -57,14 +61,16 @@ export const Primer = () => (
       <dl class={s.words}>
         {inWords.map((row) => (
           <div key={row.code}>
-            <dt class={s.phrase}>{row.code}</dt>
+            <dt>
+              <Chip source={row.code} />
+            </dt>
             <dd class={s.says}>{row.words}</dd>
           </div>
         ))}
       </dl>
       <p>
-        The label is the first line, and it’s short because there’s nothing to declare. If this
-        piece also saved the order somewhere, square brackets would appear in that line and say so.
+        The first line lists no wishes, because this function has none: it only calculates. If it
+        also saved the order somewhere, square brackets would appear in that line and say so.
       </p>
       <h2>Who is making this?</h2>
       <p>
@@ -74,9 +80,9 @@ export const Primer = () => (
       </p>
       <h2>What it won’t do for you</h2>
       <p>
-        The label says what a piece can touch, not whether it’s right. A price function can still
-        charge you double. Kelp makes the dangerous parts visible and the rest easy to test, and
-        then you still have to look.
+        The first line says what a function can touch, not whether it’s right. A price function can
+        still charge you double. Kelp makes the dangerous parts visible and the rest easy to test,
+        and then you still have to look.
       </p>
       <p>
         It’s also very young. Things work, bugs still turn up, and you shouldn’t build your company

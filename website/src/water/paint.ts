@@ -1,4 +1,5 @@
-import type { Blade, Forest, Layer, Strand } from "./forest.ts";
+import type { Blade, Forest, Strand } from "./forest.ts";
+import { type Hand, type Motion, flow, offsetAt, speedAt } from "./physics.ts";
 import { bayer, foam, ground, kelp, scales, water } from "./palette.ts";
 
 export type View = {
@@ -7,9 +8,12 @@ export type View = {
   readonly pixels: Uint32Array;
 };
 
-export type Hand = { readonly x: number; readonly y: number; readonly strength: number };
-
-type Current = { readonly time: number; readonly hand: Hand };
+export type Current = {
+  readonly time: number;
+  readonly passed: number;
+  readonly hand: Hand;
+  readonly motions: ReadonlyMap<Strand, Motion>;
+};
 
 const clamp = (value: number, low: number, high: number): number =>
   Math.max(low, Math.min(high, value));
@@ -27,16 +31,6 @@ const leaf = (view: View, x: number, y: number, tone: number): void => {
   dot(view, x, y, kelp[level] ?? 0);
 };
 
-const pushed = (hand: Hand, x: number, y: number): number => {
-  if (hand.strength < 0.02) {
-    return 0;
-  }
-  const dx = x - hand.x;
-  const dy = y - hand.y;
-  const near = Math.exp(-(dx * dx + dy * dy) / 1500);
-  return near * hand.strength * (dx < 0 ? -15 : 15);
-};
-
 const sway = (strand: Strand, up: number, time: number): number => {
   const free = (up / strand.height) ** 1.2;
   const slow = Math.sin(time * 0.45 + strand.phase + up * 0.006);
@@ -46,7 +40,8 @@ const sway = (strand: Strand, up: number, time: number): number => {
   return bend + slow * 15 * free + quick * 3 * Math.min(1, up / 60) + crown ** 2 * 26;
 };
 
-const sea = (view: View, camera: number, world: number, time: number): void => {
+export const sea = (view: View, world: number, dive: number, time: number): void => {
+  const camera = (world - view.height) * dive;
   const rays = Float32Array.from({ length: view.width + view.height }, (_, along) => {
     const wide = Math.sin(along * 0.021 + time * 0.11) * Math.sin(along * 0.043 - time * 0.07);
     return Math.max(0, wide) * 2.4;
@@ -69,18 +64,17 @@ const blade = (
   x: number,
   y: number,
   tone: number,
-  current: Current,
+  time: number,
+  trail: number,
 ): void => {
   const steps = Math.ceil(one.length * 1.6);
   for (let step = 1; step <= steps; step += 1) {
     const along = step / steps;
     const out = along * one.length;
-    const flutter = Math.sin(out * 0.26 - current.time * 1.5 + one.phase) * 2.6 * along;
+    const flutter = Math.sin(out * 0.26 - time * 1.5 + one.phase) * 2.6 * along;
     const rise = out * 0.62 - along * along * one.length * 0.42;
-    const drift = along * along * 6;
-    const px = Math.round(
-      x + one.side * out * 0.92 + drift + pushed(current.hand, x, y) * along * 0.4,
-    );
+    const drift = along * along * (6 + trail);
+    const px = Math.round(x + one.side * out * 0.92 + drift);
     const middle = y - rise + flutter;
     const half = one.girth * Math.sin(Math.PI * Math.min(1, along * 0.93 + 0.06)) ** 0.7;
     const top = Math.round(middle - half);
@@ -100,20 +94,22 @@ const blade = (
 const strandOf = (
   view: View,
   strand: Strand,
-  layer: Layer,
+  shade: number,
   base: number,
   depthAt: (y: number) => number,
-  current: Current,
+  motion: Motion,
+  time: number,
 ): void => {
   const xAt = (y: number): number => {
-    const x = strand.x + sway(strand, base - y, current.time);
-    return x + pushed(current.hand, x, y) * layer.nearness;
+    const up = base - y;
+    return strand.x + sway(strand, up, time) + offsetAt(motion, up);
   };
-  const toneAt = (y: number): number => 0.9 + layer.shade + depthAt(y) * 4.4;
+  const toneAt = (y: number): number => 0.9 + shade + depthAt(y) * 4.4;
   for (const one of strand.blades) {
     const y = base - one.at;
     if (y > -34 && y < view.height + 34) {
-      blade(view, one, xAt(y), y, toneAt(y), current);
+      const trail = clamp(-speedAt(motion, one.at) * 0.11, -13, 13);
+      blade(view, one, xAt(y), y, toneAt(y), time, trail);
     }
   }
   const top = Math.max(0, Math.ceil(base - strand.height));
@@ -238,7 +234,6 @@ const fish = (view: View, camera: number, world: number, time: number): void => 
 export const paint = (view: View, forest: Forest, depth: number, current: Current): void => {
   const travel = forest.world - view.height;
   const camera = travel * depth;
-  sea(view, camera, forest.world, current.time);
   const floor = forest.world - camera;
   const front = forest.layers.at(-1);
   for (const layer of forest.layers) {
@@ -249,7 +244,13 @@ export const paint = (view: View, forest: Forest, depth: number, current: Curren
       seabed(view, floor);
     }
     for (const strand of layer.strands) {
-      strandOf(view, strand, layer, base, depthAt, current);
+      const motion = current.motions.get(strand);
+      if (motion !== undefined) {
+        const xAt = (one: Strand, up: number): number => one.x + sway(one, up, current.time);
+        const shape = { base, bottom: view.height, xAt };
+        flow(strand, motion, layer, shape, current.hand, current.passed);
+        strandOf(view, strand, layer.shade, base, depthAt, motion, current.time);
+      }
       if (layer === front) {
         roots(view, strand, floor);
       }

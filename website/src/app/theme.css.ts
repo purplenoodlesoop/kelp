@@ -27,8 +27,7 @@ export const vars = createGlobalTheme(":root", {
     codeText: "#d6e8df",
   },
   font: {
-    pixel: '"Pixelify Sans Variable", monospace',
     text: '"Atkinson Hyperlegible Next Variable", system-ui, sans-serif',
-    code: '"Martian Mono Variable", ui-monospace, monospace',
+    code: '"JetBrains Mono Variable", ui-monospace, monospace',
   },
 });

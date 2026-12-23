@@ -1,4 +1,4 @@
-import { Code } from "../code/Code.tsx";
+import { Chip, Code } from "../code/Code.tsx";
 import { sample } from "../code/sample.ts";
 import { repository } from "../shell/Shell.tsx";
 import { Water } from "../water/Water.tsx";
@@ -6,26 +6,22 @@ import * as s from "./landing.css.ts";
 
 const line = [
   {
-    text: "Order",
-    role: s.gives,
+    code: "Order",
     title: "What you get back",
-    says: "An order. Never a surprise, never “maybe nothing” unless it says so.",
+    says: "An order. If there might be none, this would say so.",
   },
   {
-    text: " another",
-    role: s.name,
+    code: "another",
     title: "Its name",
-    says: "“Another cup, please.”",
+    says: "As in “another cup, please”.",
   },
   {
-    text: "[Orders, Fail<String>]",
-    role: s.needs,
+    code: "[Orders, Fail<String>]",
     title: "What it can touch",
-    says: "The order book, and it can fail with a message. Not your files, not the network, not the clock. Those aren’t in the brackets, so the compiler refuses them.",
+    says: "The order book, and it can fail with a message. Not your files, not the network, not the clock: they aren’t in the brackets, so the compiler refuses them.",
   },
   {
-    text: "(String id)",
-    role: s.takes,
+    code: "(String id)",
     title: "What you hand it",
     says: "The number of the order, as text.",
   },
@@ -67,17 +63,17 @@ const Hero = () => (
 const Signature = () => (
   <section class={s.panel}>
     <h2 class={s.heading}>Read one line, know the risk</h2>
-    <p class={s.signature}>
-      {line.map((part) => (
-        <span key={part.text} class={part.role}>
-          {part.text}
-        </span>
-      ))}
-    </p>
+    <Code
+      source="Order another[Orders, Fail<String>](String id)"
+      label="The first line of a function"
+    />
     <dl class={s.parts}>
       {line.map((part) => (
-        <div key={part.text} class={part.role}>
-          <dt class={s.partTitle}>{part.title}</dt>
+        <div key={part.code}>
+          <dt class={s.partTitle}>
+            {part.title}
+            <Chip source={part.code} />
+          </dt>
           <dd class={s.partText}>{part.says}</dd>
         </div>
       ))}
@@ -100,8 +96,9 @@ const Pretend = () => (
   <section class={s.panel}>
     <h2 class={s.heading}>Try it without the real thing</h2>
     <p>
-      “Orders” is only a promise until somebody keeps it. The shop keeps it with a database. A test
-      keeps it with one coffee and four lines, and the function can’t tell the difference.
+      <Chip source="Orders" /> is only a promise until somebody keeps it. The shop keeps it with a
+      database. A test keeps it with one coffee and four lines, and the function can’t tell the
+      difference.
     </p>
     <Code source={sample("withOneOrder")} label="A pretend order book for tests" />
   </section>

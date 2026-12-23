@@ -11,9 +11,9 @@ export const dive = style({
 
 export const canvas = style({
   position: "fixed",
-  inset: 0,
+  inset: "3.75rem 0 0",
   width: "100%",
-  height: "100%",
+  height: "calc(100% - 3.75rem)",
   imageRendering: "pixelated",
 });
 
@@ -26,17 +26,17 @@ export const hero = style([
     flexDirection: "column",
     justifyContent: "center",
     gap: "1.5rem",
-    minHeight: "100svh",
+    minHeight: "calc(100svh - 3.75rem)",
     maxWidth: "36rem",
-    paddingBlock: "6rem 4rem",
+    paddingBlock: "3rem 4rem",
     color: sea.ink,
     "@media": {
-      "(max-width: 40rem)": { justifyContent: "flex-start", paddingTop: "7rem" },
+      "(max-width: 40rem)": { justifyContent: "flex-start", paddingTop: "3rem" },
     },
   },
 ]);
 
-export const title = style({ fontSize: "clamp(2.9rem, 7.4vw, 5.25rem)", lineHeight: 0.98 });
+export const title = style({ fontSize: "clamp(2.7rem, 6.4vw, 4.75rem)", lineHeight: 1 });
 
 export const lead = style({ maxWidth: "31rem", fontSize: "1.25rem", lineHeight: 1.5 });
 
@@ -77,7 +77,7 @@ export const panel = style([
   {
     display: "grid",
     gap: "1.15rem",
-    maxWidth: "45rem",
+    maxWidth: "43rem",
     marginBottom: "clamp(7rem, 34vh, 20rem)",
     padding: "clamp(1.25rem, 3.5vw, 2.25rem)",
     background: vars.colour.page,
@@ -90,35 +90,17 @@ globalStyle(`${panel} > *, footer > *`, { minWidth: 0 });
 
 export const heading = style({ fontSize: "clamp(1.8rem, 4vw, 2.5rem)" });
 
-export const signature = style({
-  fontFamily: vars.font.code,
-  fontSize: "clamp(0.85rem, 2.3vw, 1.0625rem)",
-  lineHeight: 2.1,
-  overflowWrap: "anywhere",
-});
-
-export const gives = style({ vars: { "--role": vars.colour.gives } });
-export const name = style({ vars: { "--role": vars.colour.ink } });
-export const needs = style({ vars: { "--role": vars.colour.needs } });
-export const takes = style({ vars: { "--role": vars.colour.takes } });
-
-globalStyle(`${signature} > span`, {
-  color: "var(--role)",
-  fontWeight: 600,
-  whiteSpace: "pre-wrap",
-  borderBottom: "4px solid var(--role)",
-});
-globalStyle(`${signature} > ${name}`, { borderBottomColor: "transparent" });
-
 export const parts = style({ display: "grid", gap: "0.9rem", margin: 0 });
 
-globalStyle(`${parts} > div`, {
-  display: "grid",
-  gap: "0 1.25rem",
-  "@media": { "(min-width: 34rem)": { gridTemplateColumns: "9.5rem 1fr" } },
-});
+globalStyle(`${parts} > div`, { display: "grid", gap: "0.3rem" });
 
-export const partTitle = style({ color: "var(--role)", fontWeight: 700 });
+export const partTitle = style({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "0.35rem 0.75rem",
+  fontWeight: 700,
+});
 export const partText = style({ margin: 0 });
 
 export const columns = style({

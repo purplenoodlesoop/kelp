@@ -1,5 +1,5 @@
 import { globalStyle, style } from "@vanilla-extract/css";
-import { sea, vars } from "../app/theme.css.ts";
+import { sea } from "../app/theme.css.ts";
 
 const measure = "38rem";
 
@@ -32,7 +32,7 @@ export const headline = style({
 
 export const title = style({
   fontSize: "clamp(2.6rem, 8vw, 4.75rem)",
-  textShadow: `4px 4px 0 ${sea.deep}`,
+  textShadow: `0 2px 0 ${sea.deep}, 0 0 1.5rem ${sea.deep}`,
 });
 
 export const lead = style({
@@ -71,7 +71,7 @@ export const labels = style({
   margin: 0,
 });
 
-export const label = style({ fontFamily: vars.font.pixel, fontSize: "1.45rem", lineHeight: 1.2 });
+export const label = style({ fontWeight: 750, fontSize: "1.45rem", lineHeight: 1.2 });
 export const says = style({ margin: 0 });
 
 export const words = style({ display: "grid", gap: "0.85rem", margin: 0 });
@@ -80,13 +80,6 @@ globalStyle(`${words} > div`, {
   display: "grid",
   gap: "0 1.25rem",
   "@media": { "(min-width: 34rem)": { gridTemplateColumns: "15rem 1fr" } },
-});
-
-export const phrase = style({
-  paddingTop: "0.25rem",
-  color: vars.colour.gives,
-  fontFamily: vars.font.code,
-  fontSize: "0.8125rem",
 });
 
 export const next = style({ marginTop: "1rem", fontSize: "1.25rem", fontWeight: 650 });

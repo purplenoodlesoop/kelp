@@ -18,7 +18,7 @@ export const docsNav = style({
 
 export const docsSection = style({
   marginBottom: "0.35rem",
-  fontFamily: vars.font.pixel,
+  fontWeight: 750,
   fontSize: "1.3rem",
 });
 
@@ -59,23 +59,6 @@ globalStyle(`${prose} ul, ${prose} ol`, {
   gap: "0.4rem",
   margin: 0,
   paddingLeft: "1.25rem",
-});
-globalStyle(`${prose} pre`, {
-  margin: 0,
-  padding: "1.1rem 1.25rem",
-  overflowX: "auto",
-  background: vars.colour.code,
-  color: vars.colour.codeText,
-  fontSize: "0.8125rem",
-  fontVariationSettings: '"wdth" 75',
-  lineHeight: 1.75,
-});
-globalStyle(`${prose} code`, { fontFamily: vars.font.code });
-globalStyle(`${prose} :not(pre) > code`, {
-  padding: "0.1em 0.35em",
-  background: vars.colour.raised,
-  fontSize: "0.82em",
-  boxShadow: `inset 0 0 0 1px ${vars.colour.line}`,
 });
 globalStyle(`${prose} .table`, { overflowX: "auto" });
 globalStyle(`${prose} table`, { width: "100%", borderCollapse: "collapse" });

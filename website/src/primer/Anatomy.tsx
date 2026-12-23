@@ -69,11 +69,11 @@ const plant: readonly Cell[] = [
 const parts = [
   {
     name: "Blades",
-    says: "Where the work happens. In Kelp: small pieces that only calculate and touch nothing.",
+    says: "Where the work happens. In Kelp: functions that only calculate.",
   },
   {
     name: "Stipe",
-    says: "The stem that connects them. In Kelp: the first lines, which carry what each piece needs all the way down.",
+    says: "The stem that connects them. In Kelp: the first lines, which carry what each function needs.",
   },
   {
     name: "Holdfast",
