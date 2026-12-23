@@ -205,7 +205,7 @@ func (s *session) clean(runs []fs.DirEntry) {
 		top, _, inside := strings.Cut(rel, "/")
 		switch {
 		case strings.HasPrefix(d.Name(), tmpPrefix):
-		case !inside || top == importsDir || top == "rt" || top == entryDir || keep[rel]:
+		case !inside || top == importsDir || top == "rt" || top == entryDir || keep[wholeOf(rel)]:
 			// The runtime is the same in every run, and an entry is tiny.
 			return nil
 		}
@@ -268,8 +268,13 @@ func (s *session) overlay() (string, error) {
 		}
 		return nil
 	})
-	for p, hash := range s.files {
-		replace[filepath.Join(gen, filepath.FromSlash(p))] = s.genPath(genFile{Path: p, Hash: hash})
+	files, err := s.filesToBuild()
+	if err != nil {
+		return "", err
+	}
+	s.built = files
+	for p, file := range files {
+		replace[filepath.Join(gen, filepath.FromSlash(p))] = file
 	}
 	data, err := json.Marshal(map[string]any{"Replace": replace})
 	if err != nil {

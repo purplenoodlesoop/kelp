@@ -629,7 +629,7 @@ func (b *moduleBuild) apiStep() error {
 	if !b.foreign && slices.ContainsFunc(c.u.ifc.Instances, iface.IsForeign) {
 		return lacks(src.file, "%s has an instance for a Go type, and the modules above it are not given it", b.module)
 	}
-	goSrc, err := splitAPI(c.goSrc, core.PackagePath(moduleGen, b.module), reducedNames(c.u.ast))
+	goSrc, err := splitAPI(c.goSrc, core.PackagePath(moduleGen, b.module), reducedNames(c.u.ast), nil)
 	if err != nil {
 		return fmt.Errorf("internal error: the api package of %s: %w", b.module, err)
 	}
@@ -702,7 +702,7 @@ func (b *moduleBuild) implStep() error {
 	if err != nil {
 		return err
 	}
-	goSrc, err := splitImpl(c.goSrc, apiGo, a.Module, names)
+	goSrc, err := splitImpl(c.goSrc, apiGo, core.PackagePath(moduleGen, a.Module), a.Module, names)
 	if err != nil {
 		return fmt.Errorf("internal error: the implementation of %s: %w", a.Module, err)
 	}

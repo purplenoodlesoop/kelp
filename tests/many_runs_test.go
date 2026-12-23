@@ -170,7 +170,8 @@ func TestManyRuns(t *testing.T) {
 	nothingLeft(t, dir)
 	states, _ := filepath.Glob(filepath.Join(dir, "_kelp", "c*"))
 	for _, state := range states {
-		if files, _ := filepath.Glob(filepath.Join(state, "Shared", "*")); filepath.Base(state) != "compilers.json" && len(files) != 1 {
+		// One version, and the two parts that Go was given of it.
+		if files, _ := filepath.Glob(filepath.Join(state, "Shared", "*")); filepath.Base(state) != "compilers.json" && len(files) != 3 {
 			t.Errorf("old versions of the generated code are kept: %q", files)
 		}
 	}

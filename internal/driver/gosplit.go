@@ -182,6 +182,23 @@ func (g *goFile) plain(names []string) map[string]bool {
 	return out
 }
 
+// uses calls f for each declaration that d mentions; of a function in bodies only
+// the type counts.
+func (g *goFile) uses(d *goDecl, bodies map[string]bool, f func(*goDecl)) {
+	var n ast.Node = d.node
+	if d.fn != nil && d.name != "" && bodies[d.name] {
+		n = d.fn.Type
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			if to := g.global(id); to != nil {
+				f(to)
+			}
+		}
+		return true
+	})
+}
+
 func (g *goFile) header(used map[string]bool, extra ...string) string {
 	var specs []string
 	for n := range used {
@@ -201,26 +218,29 @@ func linkname(local, pkg, name string) string {
 const apiMark = "KelpModule"
 
 // splitAPI returns the api package of a module emitted from its reduced
-// source. reduced are the Go names of the functions whose bodies were left out.
-func splitAPI(src []byte, pkg string, reduced []string) ([]byte, error) {
+// source. reduced are the Go names of the functions whose bodies were left out,
+// and hidden, when it is not nil, names what no importer mentions: it is in the
+// package only when something else there needs it.
+func splitAPI(src []byte, pkg string, reduced []string, hidden func(name string) bool) ([]byte, error) {
 	g, err := parseGo(src)
 	if err != nil {
 		return nil, err
 	}
 	bodies := g.plain(reduced)
+	needed := g.needed(bodies, hidden)
 	used := map[string]bool{}
 	var out bytes.Buffer
 	out.WriteString("const " + apiMark + " = 0\n\n")
 	for _, d := range g.decls {
+		if !needed[d] {
+			continue // a body's, or the tests, which are the implementation's
+		}
 		if d.fn != nil && d.name != "" && bodies[d.name] {
 			g.noteImports(d.fn.Type, used)
 			out.WriteString(linkname(d.name, pkg, d.name))
 			out.Write(src[g.offset(d.fn.Pos()):g.offset(d.fn.Body.Pos())])
 			out.WriteString("\n\n")
 			continue
-		}
-		if d.name == testsVar || d.name == benchesVar {
-			continue // the implementation's, or no importer's business
 		}
 		g.noteImports(d.node, used)
 		out.Write(src[d.from:g.offset(d.node.End())])
@@ -237,8 +257,8 @@ const (
 
 // splitImpl returns the implementation package of a module emitted from its
 // whole source, given the source of its api package.
-func splitImpl(src, api []byte, module string, reduced []string) ([]byte, error) {
-	pkg, prefix := core.PackagePath(moduleGen, module), implPrefix(module)
+func splitImpl(src, api []byte, pkg, module string, reduced []string) ([]byte, error) {
+	prefix := implPrefix(module)
 	g, err := parseGo(src)
 	if err != nil {
 		return nil, err

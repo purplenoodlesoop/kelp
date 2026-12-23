@@ -78,6 +78,7 @@ type session struct {
 	testPath   string            // the PATH of tests, "" for the usual one
 	scratch    string            // the temporary directory of tests, "" for the usual one
 	files      map[string]string // the program's generated files with their hashes
+	built      map[string]string // where the go command was told to find them
 
 	// What the run shares with others, and what it does not (shared.go).
 	lock    *os.File

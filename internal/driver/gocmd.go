@@ -119,6 +119,11 @@ func (s *session) goBuild(pkg, name, keep string) (string, error) {
 	if s.opt.Release {
 		args = append(args, "-trimpath")
 	}
+	if s.splits() {
+		// Go takes a function without a body for a mistake in a package that is
+		// all Go.
+		args = append(args, "-gcflags=./"+s.proj.outRel+"/gen/...=-complete=false")
+	}
 	if s.opt.Release || s.runner() {
 		args = append(args, "-ldflags="+strings.Join(withoutSymbols, " "))
 	}
@@ -205,8 +210,10 @@ func (s *session) generated() generatedCode {
 		return g
 	}
 	g := generatedCode{rel: s.proj.outRel + "/gen/", dir: s.proj.root, files: map[string]string{}}
-	for p, hash := range s.files {
-		g.files[p] = s.proj.outRel + "/" + filepath.Base(s.state) + "/" + storedAs(p, hash)
+	for p, file := range s.built {
+		if rel, err := filepath.Rel(s.proj.root, file); err == nil {
+			g.files[p] = filepath.ToSlash(rel)
+		}
 	}
 	return g
 }
