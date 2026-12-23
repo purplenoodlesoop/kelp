@@ -93,7 +93,12 @@ func AtATerminal(module, test, scenario string, steps []string) (string, error) 
 	}
 }
 
-// IsRunning tells whether there is a process with this number.
+// IsRunning tells whether a process with this number is at work. One that has
+// ended is not, also where nobody asks how it ended, as in the checks of Nix.
 func IsRunning(process int) bool {
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", process))
+	if err == nil && strings.Contains(string(stat), ") Z ") {
+		return false
+	}
 	return syscall.Kill(process, 0) == nil
 }

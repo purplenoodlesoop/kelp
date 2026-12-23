@@ -1,6 +1,6 @@
 // A program that a person watches: at a terminal of its own, and without one.
 
-import Lib.Command (Command, CommandError)
+import Lib.Command (Command, Unfinished)
 import Lib.Terminal
 import Std.Array
 import Std.File (FileError)
@@ -9,7 +9,7 @@ import Std.Int
 import Std.Process
 import Std.String
 import Std.Task
-import Std.Time
+import Std.Time (Clock)
 import go "example.org/wrappers/peer" as Peer
 
 // The checks of Nix have no search path, and bring `sleep`.
@@ -17,7 +17,7 @@ String _withSleep(String script) {
   "PATH=$KELP_TEST_FILES:$PATH; ${script}"
 }
 
-Result<CommandError, Int> _watched[Go, Async](String script) {
+Result<Unfinished, Int> _watched[Go, Async](String script) {
   try(() -> Terminal.watched("/bin/sh", ["-c", _withSleep(script)], None))
 }
 
@@ -36,7 +36,7 @@ aProgramAtATerminal[Test, Go, Async]() {
   Foldable.forEach(script, (words) -> {
     Process.print(match _watched(words) {
       Ok(status) -> "ended with ${status}",
-      Err(error) -> Command.errorMessage(error)
+      Err(error) -> Command.unfinishedMessage(error)
     })
     // The terminal is this program's again.
     Process.print("then ${getOr(Process.readLine(), "nothing")}")
@@ -135,4 +135,12 @@ aCancelledProgramEndsWithAllThatItStarted[Test, Go, Async]() {
 whatDoesNotEndWhenAskedIsKilled[Test, Go, Async]() {
   script = "(trap '' TERM; echo $(exec /bin/sh -c 'echo $PPID') > child; while :; do sleep 0.1; done) & wait"
   Test.assertEqual(Ok(Some(False)), _afterCancelling(script, (all) -> { _ = _watched(all) }))
+}
+
+// Also where nobody collects the dead, as in the checks of Nix.
+whatEndsWhenAskedIsNotWaitedFor[Test, Go, Async]() {
+  with Time.runClock()
+  start = Clock.now()
+  _ = _afterCancelling("sleep 300 & echo $! > child; wait", (all) -> { _ = _watched(all) })
+  Test.assert(Time.elapsed(start, Clock.now()) < Time.seconds(4))
 }

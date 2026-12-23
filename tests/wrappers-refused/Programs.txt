@@ -1,0 +1,6 @@
+Programs.kelp:9:9: error[E0300]: type mismatch: expected Lib.Internal.Processes.Unfinished, found NoOutput
+9 |     Err(CommandTooLong(...)) -> "too long",
+  |         ^~~~~~~~~~~~~~~~~~~
+Programs.kelp:17:9: error[E0300]: type mismatch: expected NoOutput, found CommandError
+17 |     Err(CommandFailed(...)) -> "failed",
+   |         ^~~~~~~~~~~~~~~~~~

@@ -1,0 +1,20 @@
+// Answers that a program cannot give to the question that was asked.
+
+import Lib.Command (Command, CommandError, Commands, NoOutput, Unfinished)
+import Lib.Terminal
+
+// Nobody counts what a watched program writes.
+String watched[Go, Async]() {
+  match try(() -> Terminal.watched("make", [], None)) {
+    Err(CommandTooLong(...)) -> "too long",
+    else -> "done"
+  }
+}
+
+// Another status than 0 is an answer here.
+String ran[Commands]() {
+  match Commands.run(Command.of("make", [])) {
+    Err(CommandFailed(...)) -> "failed",
+    else -> "done"
+  }
+}
