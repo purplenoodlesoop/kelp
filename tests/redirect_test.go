@@ -43,20 +43,7 @@ func TestRedirectOutOfTls(t *testing.T) {
 	copyTree(t, filepath.Join("..", "examples", "uptime"), proj, func(rel string) bool {
 		return !strings.HasSuffix(rel, ".kelp") && rel != "flake.nix"
 	})
-	write(t, filepath.Join(proj, "Main.kelp"), `import Lib.Http (Http, Request)
-import Std.Process
-import Std.String
-
-main[Go, Async]() {
-  Foldable.forEach(Process.arguments(), (url) -> {
-    request = Request(method = Http.Get, url, headers = Empty.empty(), body = Empty.empty())
-    match try(() -> Http.run(Http.clientDefaults, () -> Http.fetch(request))) {
-      Ok(response) -> Process.print(getOr(String.fromBytes(response.body), "not text")),
-      Err(error) -> Process.print(Http.errorMessage(error))
-    }
-  })
-}
-`)
+	write(t, filepath.Join(proj, "Main.kelp"), client)
 	bin := filepath.Join(proj, "client")
 	var out, errs strings.Builder
 	if code := driver.Main([]string{"-C", proj, "build", "-o", bin, "Main.kelp"}, &out, &errs); code != 0 {

@@ -1,0 +1,27 @@
+// What the types of Lib.Flags refuse.
+
+import Lib.Flags (Command, Detail, FromFlag)
+import Lib.Ip (Ip)
+
+type Serve(UInt16 port, Option<Ip> address)
+
+Serve fn(Serve) same = (serve) -> serve
+
+Command<Serve> misspelled = Flags.command("serve", "Serve.", same)
+  |> Flags.describing((Each<Detail, Serve> serve) ->
+    (...serve, adress = Flags.about("On this address alone"))
+  )
+
+Command<Serve> text = Flags.command("serve", "Serve.", same)
+  |> Flags.describing((Each<Detail, Serve> serve) ->
+    (...serve, port = Flags.about("Where to listen") |> Flags.or("eighty"))
+  )
+
+Command<Serve> optional = Flags.command("serve", "Serve.", same)
+  |> Flags.describing((Each<Detail, Serve> serve) ->
+    (...serve, address = Flags.about("On this address alone") |> Flags.or(None))
+  )
+
+type Odd(Int fn(Int) change)
+
+Command<Odd> odd = Flags.command("odd", "Odd.", (Odd odd) -> odd)

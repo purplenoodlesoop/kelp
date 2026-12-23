@@ -1,7 +1,7 @@
 /// TLS certificates that sign themselves, over Go's `crypto/x509`: for a server whose clients know
-/// the certificate itself, as `Pinned` of `Lib.Rpc.Client` does, and not who signed it.
+/// the certificate itself, as `Pinned` of `Lib.Http` and `Lib.Rpc.Client` does, and not who signed it.
 
-import Std.Bytes (Bytes)
+import Std.Bytes (Binary, Bytes)
 import Std.Go
 import Std.String
 import Std.Time (Duration, Instant)
@@ -55,9 +55,23 @@ String format(Certificate certificate) {
   Textual.format(certificate)
 }
 
-/// The certificate in DER, which is what clients pin and what a fingerprint is of.
+/// The certificate in DER, `None` when the bytes are none.
+Option<Certificate> fromDer(Bytes der) {
+  toOption(try(() -> Go.pure("reads a copy of immutable bytes", () -> {
+    _ = X509.ParseCertificate(Go.fromBytes(der))
+    Certificate(der)
+  })))
+}
+
+/// The certificate in DER, which is what a fingerprint is of.
 Bytes toDer(Certificate certificate) {
   certificate.der
+}
+
+/// The certificate in DER.
+instance Binary<Certificate> {
+  fromBytes(der) { fromDer(der) },
+  toBytes(certificate) { toDer(certificate) }
 }
 
 instance Eq<Certificate>

@@ -5,13 +5,14 @@
 // the tests of `lib_udp` and `lib_command`.
 
 import Everything (Everything)
-import Lib.Http (Http, HttpError, Request)
+import Lib.Http (NoAnswer, Patience)
 import Lib.Ip (Endpoint)
 import Lib.LocalSocket (Connection, SocketError)
 import Lib.Protobuf (ProtobufError)
 import Lib.Rpc (Address, Calling, RpcError, Streaming)
 import Lib.Rpc.Client (Options, Security, SourcePort, Target)
 import Lib.Rpc.Server (Listen)
+import Lib.Url
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan
@@ -44,18 +45,23 @@ sendingToALocalSocketEnds[Test, Go, Async]() {
 }
 
 askingAWebServerEnds[Test, Go, Async]() {
-  besideTcpSilence((address) -> {
-    request = Request(
-      method = Http.Get,
-      url = "http://${address}/",
-      headers = Empty.empty(),
-      body = Empty.empty()
-    )
-    Test.assertEqual(
-      None,
-      briefly(() -> try(() -> Http.run(Http.clientDefaults, () -> Http.fetch(request))))
-    )
-  })
+  besideTcpSilence((address) -> Foldable.forEach(Url.parse("http://${address}"), (url) -> {
+    request = Http.get(url)
+    Http.run(Http.usual, () -> {
+      Test.assertEqual(None, briefly(() -> try(() -> Http.fetch(request, AsLongAsItTakes))))
+      Test.assertEqual(
+        None,
+        briefly(() ->
+          try(() -> Http.download(request, AsLongAsItTakes, (incoming) -> incoming.status))
+        )
+      )
+      short = Time.milliseconds(50)
+      Test.assertEqual(
+        Err(TooSlow(patience = short)),
+        try(() -> Http.fetch(request, Within(short)))
+      )
+    })
+  }))
 }
 
 aCallWithoutADeadlineEnds[Test, Go, Async]() {

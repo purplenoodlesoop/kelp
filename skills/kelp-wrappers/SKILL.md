@@ -22,13 +22,15 @@ application code never sees Go: it uses a wrapper with Kelp types and effects.
 These exist and ship with the compiler, imported as `Lib.Name` and documented by
 `kelp doc Lib.Name`:
 
-- Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
+- Text and bytes: `Lib.Hex`, `Lib.Base64`.
 - Other programs: `Lib.Command`. The program's own command line: `Lib.Flags`,
   and whoever types at it: `Lib.Terminal`.
 - Users, and the modes and owners of files: `Lib.Unix`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
-- An HTTP server and client: `Lib.Http` (TLS, Unix sockets, bodies in parts).
+- The web: `Lib.Http` (messages and a client), `Lib.Http.Server` (routes and a server), both with
+  TLS, Unix sockets and bodies in parts; `Lib.Url` (addresses), `Lib.Query` (a type as the query
+  of an address or the body of a form).
 - Remote calls: `Lib.Rpc.Server` (gRPC, gRPC-Web and Connect), `Lib.Rpc.Client` and
   `Lib.Rpc`, the methods and errors of both, with the
   messages of `Lib.Protobuf`. `protoc-gen-kelp` writes the types from a `.proto`; a

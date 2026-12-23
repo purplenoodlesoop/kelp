@@ -2,7 +2,8 @@
 /// to do and does it, so what a reply promises is on disk before the reply goes out. As many
 /// workers as the limit allows check the sites, and only send what they found.
 
-import Lib.Http (Http, HttpError, Request)
+import Lib.Http (Http, Kind, Patience)
+import Lib.Url (Url)
 import Std.Array
 import Std.Chan (Chan)
 import Std.Log (Log)
@@ -91,9 +92,9 @@ perform[Async, SiteStore, Log](Chan<Site> checks, Action<Ticket> action) {
     Monitor.StartCheck(site) -> Chan.send(checks, site),
     Monitor.Announce(Report(site, checks = found)) -> match Array.get(found, 0) {
       Some(Check(outcome = Site.Up(status), ...)) ->
-        Log.info("up", [("url", site.url), ("status", "${status}")]),
+        Log.info("up", [("url", "${site.url}"), ("status", "${status}")]),
       Some(Check(outcome = Site.Down(reason), ...)) ->
-        Log.warning("down", [("url", site.url), ("reason", reason)]),
+        Log.warning("down", [("url", "${site.url}"), ("reason", reason)]),
       None -> ()
     }
   }
@@ -111,14 +112,14 @@ work[Async, Http, Clock](Duration timeout, Chan<Site> checks, Chan<Event<Ticket>
   )
 }
 
-Check check[Async, Http, Clock](Duration timeout, String url) {
+Check check[Http, Clock](Duration timeout, Url url) {
   at = Clock.now()
-  request = Request(method = Http.Get, url, headers = Empty.empty(), body = Empty.empty())
-  outcome = match Task.timeout(timeout, () -> try(() -> Http.fetch(request))) {
-    Some(Ok(response)) if response.status < 400 -> Site.Up(status = response.status),
-    Some(Ok(response)) -> Site.Down(reason = "status ${response.status}"),
-    Some(Err(error)) -> Site.Down(reason = Http.errorMessage(error)),
-    None -> Site.Down(reason = "no answer within ${timeout}")
+  outcome = match try(() -> Http.fetch(Http.get(url), Within(timeout))) {
+    Ok(response) -> match Http.kindOf(response.status) {
+      Success | Redirection -> Site.Up(status = Http.numberOf(response.status)),
+      ClientError | ServerError -> Site.Down(reason = "status ${Http.numberOf(response.status)}")
+    },
+    Err(why) -> Site.Down(reason = Http.noAnswerMessage(why))
   }
   Check(at, milliseconds = Time.toMilliseconds(Time.elapsed(at, Clock.now())), outcome)
 }

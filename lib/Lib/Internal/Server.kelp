@@ -2,6 +2,8 @@
 /// stopping in good order. What a request means is the wrapper's own.
 
 import Lib.Ip (Endpoint)
+import Lib.Unix (Callers)
+import Std.File
 import Std.Go
 import Std.Log
 import Std.String
@@ -26,8 +28,8 @@ type Listen =
   | Plain(Endpoint)
   /// TLS 1.3 only, with a certificate and its key in PEM files, over HTTP/1.1 and HTTP/2.
   | Tls(Endpoint endpoint, String certificateFile, String keyFile)
-  /// A Unix socket with this mode, `0o600`. A socket left by an earlier run is replaced.
-  | UnixSocket(String path, UInt32 mode)
+  /// A Unix socket. One left by an earlier run is replaced.
+  | UnixSocket(String path, Callers callers)
 
 /// What a server limits, whatever it serves: bytes in the headers of a request, open connections,
 /// of which more wait until one closes, how long a connection may be idle, and how long requests
@@ -160,24 +162,28 @@ Net.Listener _listener[Go, Fail<Go.Error>](Listen listen) {
       Net.Listen("tcp", Ip.formatEndpoint(endpoint))
     },
     Plain(endpoint) -> Net.Listen("tcp", Ip.formatEndpoint(endpoint)),
-    UnixSocket(path, mode) -> _socket(path, Os.FileMode(mode))
+    UnixSocket(path, callers) -> _socket(path, callers)
   }
 }
 
-// The socket is made in a folder that nobody else can enter and moved to its place when it has its
-// mode, so that nobody connects before.
-Net.Listener _socket[Go, Fail<Go.Error>](String path, Os.FileMode mode) {
+// The socket is made in a folder that nobody else can enter and moved to its place when it is known
+// who may connect, so that nobody does before.
+Net.Listener _socket[Go, Fail<Go.Error>](String path, Callers callers) {
   if _isTaken(path) { fail(Errors.New("something else is at ${path}")) }
   using(
     () -> Os.MkdirTemp(Filepath.Dir(path), ".s"),
     (folder) -> Os.RemoveAll(folder),
     (folder) -> {
       listener = Net.Listen("unix", "${folder}/s")
-      Os.Chmod("${folder}/s", mode)
+      _admitted("${folder}/s", callers)
       Os.Rename("${folder}/s", path)
       listener
     }
   )
+}
+
+_admitted[Go, Fail<Go.Error>](String socket, Callers callers) {
+  mapError((error) -> Errors.New(File.errorMessage(error)), () -> Unix.admit(socket, callers))
 }
 
 // Whether there is anything but a socket nobody listens on.

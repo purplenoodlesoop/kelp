@@ -1,0 +1,416 @@
+/// A server of HTTP/1.1 and HTTP/2, with TLS or without, over TCP or a Unix socket, over Go's
+/// `net/http`.
+///
+/// What it answers is a tree of routes:
+///
+/// ```
+/// Server.at("orders", [
+///   Server.on(Get, (_) -> Http.answer(Okay, Http.json(Orders.all()))),
+///   Server.part((Int id) -> [
+///     Server.on(Get, (_) -> shown(id)),
+///     Server.at("lines", [Server.on(Post, (request) -> added(id, Http.decode(request.content)))])
+///   ])
+/// ])
+/// ```
+
+import Lib.Http (Content, Header, Headers, MediaType, Method, NoAnswer, Parts, Request, Response, Status)
+import Lib.Internal.Messages
+import Lib.Url (Url)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan (Chan)
+import Std.Go
+import Std.Json (JsonError)
+import Std.Log
+import Std.String
+import Std.Task
+import Std.Time (Duration)
+import go "bytes" as GoBytes
+import go "net/http" as GoHttp
+import go "net/http/httptest" as Httptest
+import go "sync/atomic" as Atomic
+import go "time" as GoTime
+
+export import Lib.Internal.Server (Listen)
+
+// Routes
+
+/// What is answered under some path. The parameter is what the answers need, `r` in `serve`.
+///
+/// Of several routes that fit a request the first one answers. A path nobody answers is a 404, and a
+/// method nobody answers there a 405; what answers `Get` answers `Head`.
+opaque type Route<r> =
+  | _On(Method method, _Answer<r> answer)
+  | _At(String part, Array<Route<r>> routes)
+  | _Part(Option<Array<Route<r>>> fn(String) routes)
+  | _Rest(Array<Route<r>> fn(Array<String>) routes)
+
+type _Answer<r> =
+  | _Whole(Response fn[Async, Fail<JsonError>, r](Request))
+  | _InParts(Streamed<r> fn[Async, r](Request, Parts))
+
+/// Answers a method where the path ends. A `JsonError` is a 400 with the reason, so that reading the
+/// request is `NewOrder order = Http.decode(request.content)`.
+Route<r> on(Method method, Response fn[Async, Fail<JsonError>, r](Request) answer) {
+  _On(method, answer = _Whole(answer))
+}
+
+/// The routes whose path goes on with this part.
+Route<r> at(String part, Array<Route<r>> routes) {
+  _At(part, routes)
+}
+
+/// The routes whose path goes on with any part that reads as an `a`, which they are given.
+Route<r> part[Textual<a>](Array<Route<r>> fn(a) routes) {
+  _Part(routes = (text) -> Functor.map(Textual.parse(text), routes))
+}
+
+/// The routes of every path from here on. They are given all the parts that are left, and stand at
+/// the end of the path.
+Route<r> rest(Array<Route<r>> fn(Array<String>) routes) {
+  _Rest(routes)
+}
+
+/// Answers in parts, for what is large, has no end, or goes both ways at once. The function is given
+/// the parts of the request's body as they arrive, and its `content` is empty. The limits on bodies
+/// and on the time of an answer do not hold.
+///
+/// `Server.streaming(Post, (_, parts) -> Server.inParts(Okay, (send) -> Http.forEach(parts, send)))`
+Route<r> streaming(Method method, Streamed<r> fn[Async, r](Request, Parts) answer) {
+  _On(method, answer = _InParts(answer))
+}
+
+/// An answer whose body a function sends.
+opaque type Streamed<r>(
+  Status status,
+  Headers headers,
+  fn[Async, Fail<NoAnswer>, r](fn[Async, Fail<NoAnswer>](Bytes)) write
+)
+
+/// The status and the headers go out first. `send` sends a part at once, and waits while the client
+/// is slow. The answer ends when the function returns, and the function is cancelled when the client
+/// leaves. A failure breaks the answer off, so that the client does not take what it has for the
+/// whole.
+Streamed<r> inParts(
+  Status status,
+  fn[Async, Fail<NoAnswer>, r](fn[Async, Fail<NoAnswer>](Bytes)) write
+) {
+  Streamed(status, headers = Messages.none, write)
+}
+
+/// The answer with this header.
+Streamed<r> with(Streamed<r> streamed, Header<a> header, a value) {
+  head = Response(...Http.answer(streamed.status, Http.nothing), headers = streamed.headers)
+  Streamed(...streamed, headers = Http.with(head, header, value).headers)
+}
+
+// Serving
+
+/// What a server accepts at most. `usual` has the values named here.
+type Limits(
+  /// Bytes in the content of a request: 1 MiB. More is a 413.
+  Int content,
+  /// Bytes in the headers of a request: 16 KiB.
+  Int headers,
+  /// Open connections: 1024. More wait until one closes.
+  Int connections,
+  /// How long the content of a request may take to arrive, and then the answer to it: 30 s each. A
+  /// late content is a 408. An answer that takes longer is cancelled and becomes a 503.
+  Duration answer,
+  /// How long a connection may be idle: 2 minutes.
+  Duration idle,
+  /// How long requests may go on once the server is stopping: 10 s.
+  Duration grace
+)
+
+Limits usual = Limits(
+  content = 1024 * 1024,
+  headers = 16 * 1024,
+  connections = 1024,
+  answer = Time.seconds(30),
+  idle = Time.minutes(2),
+  grace = Time.seconds(10)
+)
+
+/// Nobody can listen there: the address is taken or not this machine's, or the certificate cannot be
+/// read.
+type CannotListen(Listen listen, String message)
+
+/// Serves while the action runs, which gets where the server listens: with port 0 the system chooses
+/// one. When the action ends or is cancelled, no new requests are taken, and those in progress
+/// finish. The routes use the handlers around this call. A crash in one is a 500, and goes to
+/// standard error as an entry of `Std.Log`.
+a serve[Go, Async, Fail<CannotListen>, r](
+  Listen listen,
+  Limits limits,
+  Array<Route<r>> routes,
+  a fn[Go, Async, Fail<CannotListen>, r](Listen) action
+) {
+  settings = Server.Settings(
+    listen,
+    headers = limits.headers,
+    connections = limits.connections,
+    idle = limits.idle,
+    grace = limits.grace
+  )
+  mapError(
+    (error) -> CannotListen(listen, message = Go.errorMessage(error)),
+    () ->
+      Server.serve(settings, (writer, request) -> _handle(limits, routes, writer, request), action)
+  )
+}
+
+/// The server's address for a client on this machine, with an empty path. The client of a Unix socket
+/// is given its path besides, in `ClientOptions`.
+Url url(Listen listen) {
+  match listen {
+    Server.Plain(endpoint) -> Url.http("${endpoint.ip}", []) |> Url.onPort(endpoint.port),
+    Server.Tls(endpoint, ...) -> Url.https("${endpoint.ip}", []) |> Url.onPort(endpoint.port),
+    Server.UnixSocket(...) -> Url.http("localhost", [])
+  }
+}
+
+/// One line for people.
+String errorMessage(CannotListen error) {
+  where = match error.listen {
+    Server.Plain(endpoint) | Server.Tls(endpoint, ...) -> "${endpoint}",
+    Server.UnixSocket(path, ...) -> path
+  }
+  "cannot listen on ${where}: ${error.message}"
+}
+
+/// What the routes answer to a request, without a network. For tests.
+Response respond[Go, Async, r](Array<Route<r>> routes, Request request) {
+  recorder = Httptest.NewRecorder()
+  incoming = Go.sure("its address has a host", () -> GoHttp.NewRequestWithContext(
+    _nameOf(request.method),
+    Url.format(request.url),
+    GoBytes.NewReader(Go.fromBytes(Http.toBytes(request.content)))
+  ))
+  Messages.send(incoming.Header, request.headers, Http.mediaTypeOf(request.content))
+  _handle(usual, routes, recorder, incoming)
+  headers = Messages.received(recorder.Header())
+  kind = Monad.flatMap(Messages.read(headers, "content-type"), Textual.parse)
+  Response(
+    status = _statusOf(recorder.Code),
+    headers,
+    content = Messages.contentOf(kind, Go.toBytes(recorder.Body.Bytes()))
+  )
+}
+
+Status _statusOf(Int code) {
+  match Http.status(code) {
+    Some(status) -> status,
+    None -> unreachable("a route answers with a status")
+  }
+}
+
+// Which route answers
+
+// What answers a method at the path of a request. The name is that of the path, without what stands
+// in it.
+type _Way<r>(String name, Method method, _Answer<r> answer)
+
+Array<_Way<r>> _ways(Array<Route<r>> routes, String name, Array<String> path) {
+  Monad.flatMap(routes, (route) -> match (route, path) {
+    (_On(method, answer), []) -> [_Way(name = if name == "" { "/" } else { name }, method, answer)],
+    (_At(part, routes = under), [first, ...left]) ->
+      if part == first { _ways(under, "${name}/${part}", left) } else { [] },
+    (_Part(routes = under), [first, ...left]) -> match under(first) {
+      Some(found) -> _ways(found, "${name}/*", left),
+      None -> []
+    },
+    (_Rest(routes = under), left) -> _ways(under(left), "${name}/**", []),
+    else -> []
+  })
+}
+
+_handle[Go, Async, r](
+  Limits limits,
+  Array<Route<r>> routes,
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.Request> request
+) {
+  match _asked(request) {
+    None -> _write(limits, writer, _refusal(BadRequest, "the request's address does not read")),
+    Some(asked) -> match Task.attempt(() -> _ways(routes, "", Url.path(asked.url))) {
+      Err(crash) -> _write(limits, writer, _crashed("finding a route", crash)),
+      Ok([]) -> _write(limits, writer, _refusal(NotFound, "nothing is here")),
+      Ok(ways) -> match Foldable.find(ways, (way) -> _nameOf(way.method) == request.Method) {
+        Some(way) -> _answerBy(limits, way, asked, writer, request),
+        None -> match Foldable.find(ways, (way) -> request.Method == "HEAD" && way.method == Get) {
+          Some(way) -> _answerBy(limits, way, asked, writer, request),
+          None -> {
+            methods = Functor.map(ways, (way) -> _nameOf(way.method))
+            writer.Header().Set("Allow", String.join(methods, ", "))
+            _write(limits, writer, _refusal(MethodNotAllowed, "the method is not for this address"))
+          }
+        }
+      }
+    }
+  }
+}
+
+_answerBy[Go, Async, r](
+  Limits limits,
+  _Way<r> way,
+  Request asked,
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.Request> request
+) {
+  // The one of a request for `Head` too, which gets no body from Go.
+  own = Request(...asked, method = if request.Method == "HEAD" { Head } else { way.method })
+  name = "${_nameOf(own.method)} ${way.name}"
+  match way.answer {
+    _Whole(answer) ->
+      _write(limits, writer, _responseTo(limits, name, answer, own, writer, request)),
+    _InParts(answer) -> _stream(name, answer, own, writer, request)
+  }
+}
+
+// The request without its content, `None` when its address is malformed.
+Option<Request> _asked[Go](Go.Ptr<GoHttp.Request> request) {
+  scheme = getOr(Functor.map(request.TLS, (_) -> "https"), "http")
+  // A client may ask for a whole address, as it does of a proxy.
+  path = request.URL.RequestURI()
+  host = if request.Host == "" { "localhost" } else { request.Host }
+  isHost = !Foldable.any(["/", "?", "#", "@"], (mark) -> String.contains(host, mark))
+  if isHost && String.startsWith(path, "/") {
+    Functor.map(Url.parse("${scheme}://${host}${path}"), (url) ->
+      Request(...Http.get(url), headers = Messages.received(request.Header))
+    )
+  } else {
+    None
+  }
+}
+
+Response _responseTo[Go, Async, r](
+  Limits limits,
+  String name,
+  Response fn[Async, Fail<JsonError>, r](Request) answer,
+  Request asked,
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.Request> request
+) {
+  match Server.readWhole(writer, request, limits.content, limits.answer) {
+    Ok(body) -> {
+      kind = Monad.flatMap(Messages.read(asked.headers, "content-type"), Textual.parse)
+      whole = Request(...asked, content = Messages.contentOf(kind, Go.toBytes(body)))
+      match Task.timeout(limits.answer, () -> Task.attempt(() -> try(() -> answer(whole)))) {
+        Some(Ok(Ok(response))) -> response,
+        Some(Ok(Err(error))) -> _refusal(BadRequest, Json.errorMessage(error)),
+        Some(Err(crash)) -> _crashed(name, crash),
+        None -> _refusal(ServiceUnavailable, "no answer within ${limits.answer}")
+      }
+    },
+    Err(Server.BodyTooLarge(_)) ->
+      _refusal(ContentTooLarge, "the content is larger than ${limits.content} bytes"),
+    Err(Server.BodyTooLate(_)) ->
+      _refusal(RequestTimeout, "the content did not arrive within ${limits.answer}"),
+    Err(Server.BodyBroken(_)) -> _refusal(BadRequest, "the content could not be read")
+  }
+}
+
+Response _refusal(Status status, String why) {
+  Http.answer(status, Http.text(why ++ "\n"))
+}
+
+Response _crashed[Go](String name, Task.Crash crash) {
+  Log.run(Log.LogError, () -> Log.error(
+    "a request crashed",
+    [("route", name), ("message", crash.message), ("location", crash.location)]
+  ))
+  _refusal(InternalServerError, "internal error")
+}
+
+_write[Go](Limits limits, GoHttp.ResponseWriter writer, Response response) {
+  controller = GoHttp.NewResponseController(writer)
+  // A client that reads nothing does not hold the request for ever.
+  _ = try(() -> controller.SetWriteDeadline(GoTime.Now().Add(Server.goDuration(limits.answer))))
+  _writeWhole(writer, response)
+  _ = try(() -> controller.SetWriteDeadline(GoTime.Time()))
+}
+
+_writeWhole[Go](GoHttp.ResponseWriter writer, Response response) {
+  _head(writer, response.status, response.headers, Http.mediaTypeOf(response.content))
+  // Nothing to do when the client has gone away.
+  _ = try(() -> writer.Write(Go.fromBytes(Http.toBytes(response.content))))
+}
+
+_head[Go](GoHttp.ResponseWriter writer, Status status, Headers headers, Option<MediaType> kind) {
+  Messages.send(writer.Header(), headers, kind)
+  writer.WriteHeader(Http.numberOf(status))
+}
+
+_stream[Go, Async, r](
+  String name,
+  Streamed<r> fn[Async, r](Request, Parts) answer,
+  Request asked,
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.Request> request
+) {
+  controller = GoHttp.NewResponseController(writer)
+  // An answer over HTTP/1.1 may begin before the request has ended only when it says so.
+  _ = try(() -> controller.EnableFullDuplex())
+  isStarted = Atomic.Bool()
+  outgoing = Chan.make(0)
+  // To Go, ending the read looks as if the client had left, and cancels the request. So the last
+  // thing is written before.
+  Messages.arriving(
+    request.Body,
+    () -> Server.endReading(writer, request),
+    (parts) -> {
+      done = Task.attempt(() -> try(() -> {
+        Streamed(status, headers, write) = answer(asked, parts)
+        isStarted.Store(True)
+        _head(writer, status, headers, None)
+        _ = try(() -> controller.Flush())
+        Task.scope(() -> {
+          Task.start(() -> Chan.forEach(outgoing, (one) -> _sendPart(writer, controller, one)))
+          finally(() -> Chan.close(outgoing), () -> write((part) -> _handOver(outgoing, part)))
+        })
+      }))
+      match done {
+        Ok(Ok(_)) -> (),
+        Ok(Err(_)) -> _breakOff(writer),
+        Err(crash) -> {
+          response = _crashed(name, crash)
+          if isStarted.Load() { _breakOff(writer) } else { _writeWhole(writer, response) }
+        }
+      }
+    }
+  )
+}
+
+// A part, and where to say how sending it went.
+type _Outgoing(Bytes part, Chan<Result<NoAnswer, ()>> sent)
+
+_handOver[Async, Fail<NoAnswer>](Chan<_Outgoing> outgoing, Bytes part) {
+  sent = Chan.make(1)
+  answer = if Chan.offer(outgoing, _Outgoing(part, sent)) { Chan.receive(sent) } else { None }
+  orRaise(getOr(answer, Err(BrokenOff(message = "the answer has ended"))))
+}
+
+_sendPart[Go, Async](
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.ResponseController> controller,
+  _Outgoing outgoing
+) {
+  written = try(() -> {
+    _ = writer.Write(Go.fromBytes(outgoing.part))
+    controller.Flush()
+  })
+  Chan.send(outgoing.sent, match written {
+    Ok(_) -> Ok(()),
+    Err(error) -> Err(BrokenOff(message = Go.errorMessage(error)))
+  })
+}
+
+// Nothing more can be written after the deadline, not the end of the body either.
+_breakOff[Go](GoHttp.ResponseWriter writer) {
+  _ = try(() -> GoHttp.NewResponseController(writer).SetWriteDeadline(GoTime.Unix(1, 0)))
+}
+
+String _nameOf(Method method) {
+  String.toUpper(Show.show(method))
+}

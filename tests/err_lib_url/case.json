@@ -1,0 +1,36 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 13,
+        "col": 22,
+        "message": "type mismatch: expected Url, found String"
+      },
+      {
+        "code": "E0300",
+        "file": "Main.kelp",
+        "line": 15,
+        "col": 38,
+        "message": "type mismatch: expected Array\u003cString\u003e, found String"
+      },
+      {
+        "code": "E0304",
+        "file": "Main.kelp",
+        "line": 18,
+        "col": 3,
+        "message": "no instance Query.QueryValue\u003cDuration\u003e, which the field within of Search needs"
+      },
+      {
+        "code": "E0308",
+        "file": "Main.kelp",
+        "line": 23,
+        "col": 34,
+        "message": "the type Page has no field numer"
+      }
+    ]
+  }
+}

@@ -81,3 +81,9 @@ String openSsl = """
   SZFhPtIXAiB7twX+ezPSN+UCBwFD/OiCyVhPpXbjJ8Dfjp4iJo6czA==
   -----END CERTIFICATE-----
   """
+
+onlyACertificateIsRead[Test, Go]() {
+  made = Certificate.selfSigned("a", Time.fromUnix(1_800_000_000), Time.hours(1)).certificate
+  Test.assert(Certificate.fromDer(Certificate.toDer(made)) == Some(made))
+  Test.assert(Certificate.fromDer(Bytes.fromArray([1, 2, 3])) == None)
+}

@@ -2,7 +2,9 @@
 // no body that looks whole to the server.
 
 import HttpTest
-import Lib.Http (ClientOptions, Http, HttpError, Listen, Method, Request, Security)
+import Lib.Http (ClientOptions, Method, Patience, Security, Status)
+import Lib.Http.Server as Server (CannotListen, Listen)
+import Lib.Url (Url)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
@@ -13,10 +15,6 @@ import go "net" as Net
 import go "runtime" as Runtime
 
 type Way = WhileSending | WhileStuck | AroundTheClient | Crashing
-
-Request sending(String address) {
-  Request(method = Post, url = "${address}/", headers = Empty.empty(), body = Empty.empty())
-}
 
 Bytes part = Bytes.fromArray(Array.repeat(7, 100_000))
 
@@ -30,9 +28,10 @@ soon[Async]() {
 }
 
 // Ends the upload when `enough` returns, if nothing did before.
-upload[Go, Async](ClientOptions options, String address, Way way, fn[Go, Async]() enough) {
-  open = (fn[Go, Async](Bool fn[Async](Bytes)) body) -> Http.runStreams(options, () -> {
-    ask = () -> Http.exchange(sending(address), body, (_) -> Task.forever())
+upload[Go, Async](ClientOptions options, Url url, Way way, fn[Go, Async]() enough) {
+  open = (fn[Go, Async](Bool fn[Async](Bytes)) body) -> Http.run(options, () -> {
+    ask = () ->
+      Http.exchange(Http.post(url, Http.nothing), AsLongAsItTakes, body, (_) -> Task.forever())
     match way {
       AroundTheClient | Crashing -> try(ask),
       else -> try(() -> Task.race(ask, enough))
@@ -62,60 +61,53 @@ Int goroutines[Go, Async](Int most, Int tries) {
   }
 }
 
-noneStays[Test, Go, Async](ClientOptions options, String address, Way way) {
-  upload(options, address, way, soon)
+noneStays[Test, Go, Async](ClientOptions options, Url url, Way way) {
+  upload(options, url, way, soon)
   before = goroutines(0, 10)
-  _ = Task.all(Array.range(0, 40), 10, (_) -> upload(options, address, way, soon))
+  _ = Task.all(Array.range(0, 40), 10, (_) -> upload(options, url, way, soon))
   Test.assert(goroutines(before + 5, 250) <= before + 5)
 }
 
-besideSilence[Test, Go, Async](fn[Test, Go, Async](String) action) {
+besideSilence[Test, Go, Async](fn[Test, Go, Async](Url) action) {
   listener = Go.sure("a port is free", () -> Net.Listen("tcp", "127.0.0.1:0"))
   finally(
     () -> { _ = try(() -> listener.Close()) },
-    () -> action("http://${listener.Addr().String()}")
+    () -> Foldable.forEach(Url.parse("http://${listener.Addr().String()}"), action)
   )
 }
 
 whileSending[Test, Go, Async]() {
-  besideSilence((address) -> noneStays(Http.clientDefaults, address, WhileSending))
+  besideSilence((url) -> noneStays(Http.usual, url, WhileSending))
 }
 
 whileStuck[Test, Go, Async]() {
-  besideSilence((address) -> noneStays(Http.clientDefaults, address, WhileStuck))
+  besideSilence((url) -> noneStays(Http.usual, url, WhileStuck))
 }
 
 aroundTheClient[Test, Go, Async]() {
-  besideSilence((address) -> noneStays(Http.clientDefaults, address, AroundTheClient))
+  besideSilence((url) -> noneStays(Http.usual, url, AroundTheClient))
 }
 
 crashing[Test, Go, Async]() {
-  besideSilence((address) -> noneStays(Http.clientDefaults, address, Crashing))
+  besideSilence((url) -> noneStays(Http.usual, url, Crashing))
 }
 
 // How many bodies look whole to a server that reads everything. It tells `begun` of each that has
 // begun.
-Int wholeBodies[Go, Async, Fail<HttpError>, r](
+Int wholeBodies[Go, Async, Fail<CannotListen>, r](
   Listen listen,
   Chan<()> begun,
-  fn[Go, Async, Fail<HttpError>, r](String) action
+  fn[Go, Async, Fail<CannotListen>, r](Url) action
 ) {
-  route = Http.streaming(Post, "/", (_, stream) -> {
+  route = Server.streaming(Post, (_, parts) -> Server.inParts(Okay, (_) -> {
     Chan.send(begun, ())
-    rest(stream.next)
+    Http.forEach(parts, (_) -> ())
     State.update((whole) -> whole + 1)
-  })
+  }))
   (_, whole) = runState(0, () ->
-    Http.serve(listen, Http.defaults, [route], (bound) -> action(Http.address(bound)))
+    Server.serve(listen, Server.usual, [route], (bound) -> action(Server.url(bound)))
   )
   whole
-}
-
-rest[Go, Async, Fail<HttpError>](Option<Bytes> fn[Go, Async, Fail<HttpError>]() next) {
-  match next() {
-    Some(_) -> rest(next),
-    None -> ()
-  }
 }
 
 noneLooksWhole[Test, Go, Async]() {
@@ -123,19 +115,19 @@ noneLooksWhole[Test, Go, Async]() {
   whole = (Listen listen, ClientOptions options) -> {
     // Room for all of them, since nobody listens in the end.
     begun = Chan.make(1000)
-    wholeBodies(listen, begun, (address) -> {
+    wholeBodies(listen, begun, (url) -> {
       // One after another, each until the server has some of it.
       Foldable.forEach(ways, (way) -> Foldable.forEach(Array.range(0, 10), (_) ->
-        upload(options, address, way, () -> { _ = Chan.receive(begun) })
+        upload(options, url, way, () -> { _ = Chan.receive(begun) })
       ))
       // Then many at once, wherever they are when their time is up.
-      Foldable.forEach(ways, (way) -> noneStays(options, address, way))
+      Foldable.forEach(ways, (way) -> noneStays(options, url, way))
     })
   }
   seen = HttpTest.inFolder((folder) -> {
     (listen, certificate) = HttpTest.secure(folder)
-    pinned = ClientOptions(...Http.clientDefaults, security = Pinned(certificate))
-    [whole(HttpTest.anyPort(), Http.clientDefaults), whole(listen, pinned)]
+    pinned = ClientOptions(...Http.usual, security = Pinned(certificate))
+    [whole(HttpTest.anyPort, Http.usual), whole(listen, pinned)]
   })
   Test.assertEqual(Ok([0, 0]), seen)
 }

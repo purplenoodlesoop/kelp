@@ -1,27 +1,133 @@
-/// The query of a URL, `name=value&other=value`, over Go's `net/url`.
+/// The query of a URL and the body of a form, `client_id=x&scope=a+b`, over Go's `net/url`: written
+/// from a type and read into one, a field for each field.
+///
+/// `type Search(String words, Option<Int> page, Array<String> tag)` is
+/// `words=a+b&page=2&tag=x&tag=y`. A field has any type with the class `Textual`; an `Option` that is
+/// `None` is left out, and an `Array` is there once for each item. `Map<String, String>` stands for
+/// names that only the running program knows.
 
-import Std.String
 import Std.Array
+import Std.Map (Map)
+import Std.String
 import go "net/url" as Url
 
-/// The fields in their order, with every character that means something in a URL escaped.
-String encode(Array<(String, String)> fields) {
-  written =
-    Functor.map(fields, ((name, value)) -> "${Url.QueryEscape(name)}=${Url.QueryEscape(value)}")
+/// Written with the names of the type's fields.
+String encode[Queried<a>](a value) {
+  encodeWith(value, (name) -> name)
+}
+
+/// Written with other names, such as `Json.snakeCase` makes. A name after `as` stays as it is.
+String encodeWith[Queried<a>](a value, String fn(String) naming) {
+  written = Functor.map(Queried.write(value, naming), ((name, text)) ->
+    "${Url.QueryEscape(name)}=${Url.QueryEscape(text)}"
+  )
   String.join(written, "&")
 }
 
-/// The fields in their order, `None` when an escape is malformed or a field has no value.
-Option<Array<(String, String)>> decode(String query) {
-  Traversable.traverse(String.split(query, "&"), (field) -> match String.splitOnce(field, "=") {
-    Some((name, value)) -> match (_unescaped(name), _unescaped(value)) {
+/// `None` when an escape is malformed, or a field is missing, there twice or not of its type. Fields
+/// that the type does not have are ignored, and one without `=` has an empty value.
+Option<a> decode[Queried<a>](String text) {
+  decodeWith(text, (name) -> name)
+}
+
+/// `decode` with other names.
+Option<a> decodeWith[Queried<a>](String text, String fn(String) naming) {
+  given = Array.filter(String.split(text, "&"), (field) -> field != "")
+  fields = Traversable.traverse(given, (field) -> {
+    (name, value) = getOr(String.splitOnce(field, "="), (field, ""))
+    match (_unescaped(name), _unescaped(value)) {
       (Some(read), Some(meant)) -> Some((read, meant)),
       else -> None
-    },
-    None -> None
+    }
   })
+  Monad.flatMap(fields, (all) -> Queried.read(all, naming))
 }
 
 Option<String> _unescaped(String text) {
   toOption(try(() -> Url.QueryUnescape(text)))
+}
+
+/// Every type with one variant has it whose fields are texts.
+class Queried<a> {
+  Array<(String, String)> write(a value, String fn(String) naming),
+  Option<a> read(Array<(String, String)> given, String fn(String) naming)
+}
+
+instance Queried<Map<name, a>>[Textual<name>, Hash<name>, Textual<a>] {
+  write(value, _) {
+    Functor.map(Map.toArray(value), ((name, one)) -> (Textual.format(name), Textual.format(one)))
+  },
+  read(given, _) {
+    fields = Traversable.traverse(given, ((name, text)) ->
+      match (Textual.parse(name), Textual.parse(text)) {
+        (Some(read), Some(one)) -> Some((read, one)),
+        else -> None
+      }
+    )
+    Functor.map(fields, Map.fromArray)
+  }
+}
+
+instance Queried<Record<label, fields>>[Queried<fields>] {
+  write(value, naming) { Queried.write(value.fields, naming) },
+  read(given, naming) { Functor.map(Queried.read(given, naming), (fields) -> Record(fields)) }
+}
+
+instance Queried<NoFields> {
+  write(_, _) { [] },
+  read(_, _) { Some(NoFields) }
+}
+
+instance Queried<Field<label, t, rest>>[Known<label>, QueryValue<t>, Queried<rest>] {
+  write(value, naming) {
+    Label<label> label = Known.label()
+    name = _nameOf(label, naming)
+    own = Functor.map(QueryValue.texts(value.value), (text) -> (name, text))
+    own ++ Queried.write(value.rest, naming)
+  },
+  read(given, naming) {
+    Label<label> label = Known.label()
+    name = _nameOf(label, naming)
+    texts = Array.filterMap(given, ((other, text)) -> if other == name { Some(text) } else { None })
+    match (QueryValue.value(texts), Queried.read(given, naming)) {
+      (Some(value), Some(rest)) -> Some(Field(value, rest)),
+      else -> None
+    }
+  }
+}
+
+String _nameOf(Label<label> label, String fn(String) naming) {
+  getOr(label.external, naming(label.name))
+}
+
+/// What a field of a query may be.
+class QueryValue<a> {
+  Array<String> texts(a value),
+  Option<a> value(Array<String> texts)
+}
+
+instance QueryValue<Option<a>>[Textual<a>] {
+  texts(value) { Foldable.fold(value, [], (_, one) -> [Textual.format(one)]) },
+  value(texts) {
+    match texts {
+      [] -> Some(None),
+      [only] -> Functor.map(Textual.parse(only), Some),
+      else -> None
+    }
+  }
+}
+
+instance QueryValue<Array<a>>[Textual<a>] {
+  texts(value) { Functor.map(value, Textual.format) },
+  value(texts) { Traversable.traverse(texts, Textual.parse) }
+}
+
+instance QueryValue<AsText<label, a>>[Textual<a>] {
+  texts(value) { [Textual.format(value.value)] },
+  value(texts) {
+    match texts {
+      [only] -> Functor.map(Textual.parse(only), (value) -> AsText(value)),
+      else -> None
+    }
+  }
 }

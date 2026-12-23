@@ -2,7 +2,8 @@
 /// `Settings` the environment variables. SIGTERM stops it once the requests in progress are
 /// answered.
 
-import Lib.Http (Http, HttpError, Listen)
+import Lib.Http (Http)
+import Lib.Http.Server as Server (CannotListen, Listen)
 import Std.Log (Log)
 import Std.Process
 import Std.Task
@@ -16,7 +17,7 @@ main[Go, Async]() {
   match serve(Settings.read(Process.variable), untilStopped) {
     Fail.raise(error) -> abort stop(Settings.errorMessage(error)),
     Fail.raise(error) -> abort stop(Store.errorMessage(error)),
-    Fail.raise(error) -> abort stop(Http.errorMessage(error))
+    Fail.raise(error) -> abort stop(Server.errorMessage(error))
   }
 }
 
@@ -26,18 +27,18 @@ stop[Go](String message) {
 }
 
 untilStopped[Async, Log](Listen listen) {
-  Log.info("listening", [("address", Http.address(listen))])
+  Log.info("listening", [("address", "${Server.url(listen)}")])
   Task.forever()
 }
 
 /// Runs the service with the handlers that touch the world, for as long as the action takes.
-a serve[Go, Async, Fail<StoreError>, Fail<HttpError>, r](
+a serve[Go, Async, Fail<StoreError>, Fail<CannotListen>, r](
   Settings settings,
-  a fn[Go, Async, Http, Log, Fail<HttpError>, r](Listen) action
+  a fn[Go, Async, Http, Log, Fail<CannotListen>, r](Listen) action
 ) {
-  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.run(Http.clientDefaults, () ->
+  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.run(Http.usual, () ->
     Store.runFile(settings.file, () -> Service.run(settings, () ->
-      Http.serve(Plain(settings.listen), Http.defaults, Api.routes(), action)
+      Server.serve(Plain(settings.listen), Server.usual, Api.routes(), action)
     ))
   )))
 }

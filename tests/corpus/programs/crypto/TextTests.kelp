@@ -86,13 +86,14 @@ thePhraseWordsAreTheStandards[Test]() {
   )
 }
 
+type Search(String name, Option<String> edge, Array<Int> pages)
+
 queriesReadBack[Test]() {
-  Test.forAll((Array<(String, String)> fields) -> {
-    // No fields and one empty field without a value are written alike, as nothing.
-    if !Array.isEmpty(fields) { Test.assertEqual(Some(fields), Query.decode(Query.encode(fields))) }
-  })
-  Test.assertEqual("edge=a%3A1&name=x+%26+y", Query.encode([("edge", "a:1"), ("name", "x & y")]))
-  Test.assertEqual([], Array.filterMap(["", "a", "a=%3", "a=1&&b=2"], Query.decode))
+  Test.forAll((Search search) -> Test.assertEqual(Some(search), Query.decode(Query.encode(search))))
+  edge = Search(name = "x & y", edge = Some("a:1"), pages = [1, 2])
+  Test.assertEqual("name=x+%26+y&edge=a%3A1&pages=1&pages=2", Query.encode(edge))
+  Array<Option<Search>> none = Functor.map(["", "edge=a", "name=%3", "name=a&name=b"], Query.decode)
+  Test.assertEqual([None, None, None, None], none)
 }
 
 anSshKeyIsReadWithoutItsComment[Test]() {

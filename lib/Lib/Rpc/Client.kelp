@@ -1,8 +1,10 @@
 /// Calls to a server of Protocol Buffers' services, in gRPC over HTTP/2.
 
+import Lib.Certificate (Certificate)
 import Lib.Internal.Connections
 import Lib.Internal.Rpc as Shared
 import Lib.Internal.Server
+import Lib.Internal.Trust
 import Lib.Internal.Waiting
 import Lib.Protobuf (Message)
 import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming, RpcError, Status, Streaming, Unary)
@@ -33,8 +35,8 @@ type Security =
   | Plaintext
   /// TLS 1.3 to a server whose certificate the system trusts for this host.
   | SystemCertificates
-  /// TLS 1.3 to the one server whose certificate is these DER bytes.
-  | Pinned(Bytes)
+  /// TLS 1.3 to the one server that has this certificate.
+  | Pinned(Certificate)
   /// TLS 1.3 to whoever answers. For a call whose answer proves itself.
   | AnyCertificate
 
@@ -407,17 +409,6 @@ Go.Ptr<GoTls.Config> _tls[Go](Security security) {
   match security {
     Plaintext | SystemCertificates -> GoTls.Config(MinVersion = GoTls.VersionTLS13),
     AnyCertificate -> GoTls.Config(MinVersion = GoTls.VersionTLS13, InsecureSkipVerify = True),
-    // The check below takes the place of Go's: the certificate itself is what
-    // the caller knows, not who signed it.
-    Pinned(certificate) -> GoTls.Config(
-      MinVersion = GoTls.VersionTLS13,
-      InsecureSkipVerify = True,
-      VerifyConnection = (state) -> {
-        first = Go.sliceGet(state.PeerCertificates, 0)
-        if Functor.map(first, (own) -> Go.toBytes(own.Raw)) != Some(certificate) {
-          fail(Errors.New("the server has another certificate than the pinned one"))
-        }
-      }
-    )
+    Pinned(certificate) -> Trust.pinned(certificate)
   }
 }

@@ -7,8 +7,8 @@
 /// `UInt16 port as "listen"` is `--listen`. Options come in any order, before and after arguments,
 /// as `--listen 80` or `--listen=80`, and after `--` everything is an argument.
 
+import Lib.Internal.Names
 import Std.Array
-import Std.Char
 import Std.Go
 import Std.Map (Map)
 import Std.Process
@@ -20,8 +20,9 @@ import go "github.com/spf13/pflag" as Pflag
 opaque type Command<a>(
   String name,
   String about,
-  // From the names that lead here and the arguments after them.
-  a fn[Fail<Stopped>](String, Array<String>) read
+  _Fields fields,
+  // From its options, the names that lead here and the arguments after them.
+  a fn[Fail<Stopped>](Array<_Option>, String, Array<String>) read
 )
 
 /// Why nothing was read.
@@ -34,36 +35,48 @@ type Stopped =
 /// Why the options, each right by itself, are wrong together.
 type Misuse(String reason)
 
-/// What help says about an option, and its value when it is left out.
-opaque type Detail(String option, String text, Option<String> otherwise)
+/// What help says about an option of the type `a`, and its value when it is left out.
+opaque type Detail<a>(
+  Option<String> placeholder,
+  Option<String> text,
+  Option<Array<String>> otherwise
+)
+
+instance Eq<Detail<a>>
 
 /// An argument without a name.
 type Argument<a>(a)
 
-/// Describes the option with this name, `"listen-port"`. A word between backquotes stands for the
-/// value: with ``"The port to listen on, a `PORT`"``, help shows `--listen-port PORT`.
-Detail about(String option, String text) {
-  Detail(option, text, otherwise = None)
+/// What help says about an option.
+Detail<a> about(String text) {
+  Detail(...blank(), text = Some(text))
 }
 
-/// An option that has this value when it is left out. Help shows it.
-Detail withDefault(String option, String otherwise, String text) {
-  Detail(option, text, otherwise = Some(otherwise))
+/// `about` with a word for the value: with `Flags.of("FILE", "The network file")` help shows
+/// `--network FILE`.
+Detail<a> of(String placeholder, String text) {
+  Detail(...about(text), placeholder = Some(placeholder))
+}
+
+/// The option has this value when it is left out, and help shows it:
+/// `Flags.about("Where to listen") |> Flags.or(80)`.
+Detail<a> or[UsualValue<a>](Detail<a> detail, a usual) {
+  Detail(...detail, otherwise = Some(UsualValue.texts(usual)))
+}
+
+/// Nothing to say, which every option has until it is told more.
+Detail<a> blank() {
+  Detail(placeholder = None, text = None, otherwise = None)
 }
 
 /// A command with options. `meaning` makes its value of them, and may refuse them.
-Command<a> command[Options<o>](
-  String name,
-  String about,
-  Array<Detail> details,
-  a fn[Fail<Misuse>](o) meaning
-) {
-  Form<o> form = Options.options()
-  options = _detailed(form.options, details)
+Command<a> command[FromFlag<o>](String name, String about, a fn[Fail<Misuse>](o) meaning) {
+  Form<o> form = FromFlag.form("value")
   Command(
     name,
     about,
-    read = (path, arguments) -> {
+    fields = form.fields,
+    read = (options, path, arguments) -> {
       page = _Page(path, about, options, commands = [])
       (given, rest) = _scan(page, arguments)
       _understood(page, form, _withArguments(page, given, rest), meaning)
@@ -76,8 +89,9 @@ Command<a> group(String name, String about, Array<Command<a>> commands) {
   Command(
     name,
     about,
-    read = (path, arguments) -> {
-      page = _Page(path, about, options = [], commands = _named(commands))
+    fields = _Fields(options = [], names = []),
+    read = (options, path, arguments) -> {
+      page = _Page(path, about, options, commands = _named(commands))
       (_, rest) = _scan(page, arguments)
       _chosen(page, commands, rest)
     }
@@ -86,19 +100,18 @@ Command<a> group(String name, String about, Array<Command<a>> commands) {
 
 /// A choice of commands with options that they share, which come before the command:
 /// `remote --dry-run add`.
-Command<b> sharing[Options<o>](
+Command<b> sharing[FromFlag<o>](
   String name,
   String about,
-  Array<Detail> details,
   Array<Command<a>> commands,
   b fn[Fail<Misuse>](o, a) meaning
 ) {
-  Form<o> form = Options.options()
-  options = _detailed(form.options, details)
+  Form<o> form = FromFlag.form("value")
   Command(
     name,
     about,
-    read = (path, arguments) -> {
+    fields = form.fields,
+    read = (options, path, arguments) -> {
       page = _Page(path, about, options, commands = _named(commands))
       (given, rest) = _scan(page, arguments)
       // First the command, whose help needs no options of this one.
@@ -108,9 +121,27 @@ Command<b> sharing[Options<o>](
   )
 }
 
+/// The command, with help of its own for some options. It comes before what the type of the options
+/// says of them, for a type that several commands have:
+///
+/// ```
+/// Flags.command("copy", "Copy files.", Copy)
+///   |> Flags.describing((Each<Detail, Copying> copying) -> (
+///     ...copying,
+///     force = Flags.about("Replace what is there")
+///   ))
+/// ```
+Command<a> describing[Details<d>](Command<a> command, d fn(d) change) {
+  Command(...command, fields = _detailed("the command ${command.name}", command.fields, change))
+}
+
 /// What the arguments say.
 a parse[Fail<Stopped>](Command<a> program, Array<String> arguments) {
-  program.read(program.name, arguments)
+  _reading(program, program.name, arguments)
+}
+
+a _reading[Fail<Stopped>](Command<a> command, String path, Array<String> arguments) {
+  command.read(command.fields.options, path, arguments)
 }
 
 /// What the program's own arguments say. Prints the help that was asked for and ends the program,
@@ -141,7 +172,10 @@ class FromFlag<a> {
 }
 
 /// Options, and how a value is read from them.
-opaque type Form<a>(Array<_Option> options, a fn[Fail<_Problem>](_Given) read)
+opaque type Form<a>(_Fields fields, a fn[Fail<_Problem>](_Given) read)
+
+// Options, and the names of all the fields that they come from.
+type _Fields(Array<_Option> options, Array<String> names)
 
 type _Option(
   String name,
@@ -150,7 +184,7 @@ type _Option(
   _Count count,
   Bool isArgument,
   String text,
-  Option<String> otherwise
+  Option<Array<String>> otherwise
 )
 
 type _Count = _Switch | _Once | _AtMostOnce | _AnyNumber
@@ -184,11 +218,11 @@ instance FromFlag<Bool> {
 instance FromFlag<Option<a>>[FromFlag<a>] {
   form(name) {
     Form<a> inner = FromFlag.form(name)
-    options = Functor.map(inner.options, (option) ->
+    options = Functor.map(inner.fields.options, (option) ->
       if option.count == _Once { _Option(...option, count = _AtMostOnce) } else { option }
     )
     Form(
-      options,
+      fields = _Fields(...inner.fields, options),
       read = (given) -> if Foldable.any(options, (option) -> Map.contains(given, option.name)) {
         Some(inner.read(given))
       } else {
@@ -204,7 +238,7 @@ instance FromFlag<Array<a>>[FromFlag<a>] {
     Form<a> inner = FromFlag.form(name)
     option = _onlyOption(inner, "an Array")
     Form(
-      options = [_Option(...option, count = _AnyNumber)],
+      fields = _alone(_Option(...option, count = _AnyNumber)),
       read = (given) -> Functor.map(getOr(Map.get(given, name), []), (value) ->
         inner.read(Map.insert(given, name, [value]))
       )
@@ -217,7 +251,7 @@ instance FromFlag<Argument<a>>[FromFlag<a>] {
     Form<a> inner = FromFlag.form(name)
     option = _onlyOption(inner, "an Argument")
     Form(
-      options = [_Option(...option, isArgument = True)],
+      fields = _alone(_Option(...option, isArgument = True)),
       read = (given) -> Argument(inner.read(given))
     )
   }
@@ -230,7 +264,7 @@ instance FromFlag<Secret<a>>[FromFlag<a>] {
     Form<a> inner = FromFlag.form(name)
     option = _onlyOption(inner, "a Secret")
     Form(
-      options = inner.options,
+      fields = inner.fields,
       read = (given) -> match try(() -> inner.read(given)) {
         Ok(value) -> secret(value),
         Err(problem) -> if Map.contains(given, name) {
@@ -255,8 +289,8 @@ instance FromFlag<AsText<label, a>>[Known<label>, Textual<a>] {
 
 /// A type with fields of its own has its options beside those of the others, for what several
 /// commands share. The name of the field does not show.
-instance FromFlag<Record<label, fields>>[Options<fields>] {
-  form(name) { _ofFields() }
+instance FromFlag<Record<label, fields>>[__OptionFields<fields>] {
+  form(_) { _ofRecord() }
 }
 
 Form<a> _single(
@@ -266,13 +300,18 @@ Form<a> _single(
   a fn[Fail<_Problem>](Array<String>) read
 ) {
   Form(
-    options = [_Option(name, placeholder, count, isArgument = False, text = "", otherwise = None)],
+    fields =
+      _alone(_Option(name, placeholder, count, isArgument = False, text = "", otherwise = None)),
     read = (given) -> read(getOr(Map.get(given, name), []))
   )
 }
 
+_Fields _alone(_Option option) {
+  _Fields(options = [option], names = [option.name])
+}
+
 _Option _onlyOption(Form<a> form, String around) {
-  match form.options {
+  match form.fields.options {
     [only] -> only,
     else -> unreachable("${around} holds one value, not a type with options of its own")
   }
@@ -285,64 +324,153 @@ String _placeholderFor(String type_) {
   } else if Foldable.any(["Int", "UInt", "Float"], (kind) -> String.startsWith(type_, kind)) {
     "NUMBER"
   } else {
-    name = _kebab(type_)
-    String.toUpper(getOr(String.stripPrefix(name, "-"), name))
+    String.toUpper(Names.kebabOf(type_))
   }
 }
 
 // The options of a type
 
-/// Every type with one variant has it whose fields may be options.
-class Options<a> {
-  Form<a> options()
+/// The options of a type, with what help says about them. It is for the type's own instance, which
+/// every command with the type then uses:
+///
+///     instance FromFlag<Serve> {
+///       form(_) {
+///         Flags.described((Each<Detail, Serve> serve) -> (
+///           ...serve,
+///           port = Flags.about("Where to listen") |> Flags.or(80)
+///         ))
+///       }
+///     }
+///
+/// The type is written twice, and a `Detail` for an option that it does not have crashes here.
+Form<a> described[Described<a>, Details<d>](d fn(d) change) {
+  Form<a> plain = Described.plain()
+  Form(...plain, fields = _detailed("the type", plain.fields, change))
 }
 
-instance Options<Record<label, fields>>[Options<fields>] {
-  options() { _ofFields() }
+_Fields _detailed[Details<d>](String whose, _Fields fields, d fn(d) change) {
+  details = Details.all(change(Details.blank()))
+  Foldable.forEach(details, ((name, detail)) -> {
+    if !Array.contains(fields.names, name) {
+      unreachable("a detail is for ${name}, which ${whose} does not have")
+    }
+    isOption = Foldable.any(fields.options, (option) -> option.name == name)
+    if !isOption && detail != Detail(...blank()) {
+      unreachable("${name} has options of its own, and its type describes them")
+    }
+  })
+  _Fields(
+    ...fields,
+    options = Functor.map(fields.options, (option) ->
+      match Foldable.find(details, ((name, _)) -> name == option.name) {
+        Some((_, Detail(placeholder, text, otherwise))) -> _Option(
+          ...option,
+          placeholder = getOr(placeholder, option.placeholder),
+          text = getOr(text, option.text),
+          otherwise = match otherwise {
+            Some(_) -> otherwise,
+            None -> option.otherwise
+          }
+        ),
+        None -> option
+      }
+    )
+  )
 }
 
-instance Options<NoFields> {
-  options() { Form(options = [], read = (_) -> NoFields) }
+/// Every type with one variant whose fields may be options.
+class Described<a> {
+  Form<a> plain()
 }
 
-instance Options<Field<label, t, rest>>[Known<label>, FromFlag<t>, Options<rest>] {
-  options() {
+instance Described<Record<label, fields>>[__OptionFields<fields>] {
+  plain() { _ofRecord() }
+}
+
+Form<Record<label, fields>> _ofRecord[__OptionFields<fields>]() {
+  Form<fields> inner = __OptionFields.form()
+  Form(fields = inner.fields, read = (given) -> Record(fields = inner.read(given)))
+}
+
+class __OptionFields<a> {
+  Form<a> form()
+}
+
+instance __OptionFields<NoFields> {
+  form() { Form(fields = _Fields(options = [], names = []), read = (_) -> NoFields) }
+}
+
+instance __OptionFields<Field<label, t, rest>>[Known<label>, FromFlag<t>, __OptionFields<rest>] {
+  form() {
     Label<label> label = Known.label()
-    Form<t> own = FromFlag.form(getOr(label.external, _kebab(label.name)))
-    Form<rest> others = Options.options()
+    name = Names.kebab(label)
+    Form<t> own = FromFlag.form(name)
+    Form<rest> others = __OptionFields.form()
     Form(
-      options = own.options ++ others.options,
+      fields = _Fields(
+        options = own.fields.options ++ others.fields.options,
+        names = [name] ++ own.fields.names ++ others.fields.names
+      ),
       read = (given) -> Field(value = own.read(given), rest = others.read(given))
     )
   }
 }
 
-Form<Record<label, fields>> _ofFields[Options<fields>]() {
-  Form<fields> inner = Options.options()
-  Form(options = inner.options, read = (given) -> Record(fields = inner.read(given)))
+/// The record of a type's details, `Each<Detail, Serve>`.
+class Details<a> {
+  a blank(),
+  Array<(String, Detail<()>)> all(a details)
 }
 
-// `listenPort` is `listen-port`.
-String _kebab(String name) {
-  letters = Monad.flatMap(String.toArray(name), (letter) ->
-    if Char.isUpper(letter) { ['-', Char.toLower(letter)] } else { [letter] }
-  )
-  String.fromArray(letters)
+instance Details<Record<label, fields>>[Details<fields>] {
+  blank() { Record(fields = Details.blank()) },
+  all(details) { Details.all(details.fields) }
 }
 
-Array<_Option> _detailed(Array<_Option> options, Array<Detail> details) {
-  Foldable.fold(details, options, (all, detail) -> {
-    if !Foldable.any(all, (option) -> option.name == detail.option) {
-      unreachable("a detail is about ${detail.option}, which the command does not take")
-    }
-    Functor.map(all, (option) ->
-      if option.name == detail.option {
-        _Option(...option, text = detail.text, otherwise = detail.otherwise)
-      } else {
-        option
-      }
-    )
-  })
+instance Details<NoFields> {
+  blank() { NoFields },
+  all(_) { [] }
+}
+
+instance Details<Field<label, detail, rest>>[Known<label>, __OneDetail<detail>, Details<rest>] {
+  blank() { Field(value = __OneDetail.blank(), rest = Details.blank()) },
+  all(details) {
+    Label<label> label = Known.label()
+    [(Names.kebab(label), __OneDetail.plain(details.value))] ++ Details.all(details.rest)
+  }
+}
+
+class __OneDetail<a> {
+  a blank(),
+  Detail<()> plain(a detail)
+}
+
+instance __OneDetail<Detail<a>> {
+  blank() { blank() },
+  plain(detail) {
+    Detail(placeholder, text, otherwise) = detail
+    Detail(placeholder, text, otherwise)
+  }
+}
+
+/// A value that an option can have when it is left out.
+class UsualValue<a> {
+  Array<String> texts(a value)
+}
+
+instance UsualValue<Argument<a>>[UsualValue<a>] {
+  texts(value) {
+    Argument(inner) = value
+    UsualValue.texts(inner)
+  }
+}
+
+instance UsualValue<Array<a>>[UsualValue<a>] {
+  texts(value) { Monad.flatMap(value, UsualValue.texts) }
+}
+
+instance UsualValue<AsText<label, a>>[Textual<a>] {
+  texts(value) { [Textual.format(value.value)] }
 }
 
 a _understood[Fail<Stopped>](
@@ -352,7 +480,7 @@ a _understood[Fail<Stopped>](
   a fn[Fail<Misuse>](o) meaning
 ) {
   defaults = Array.filterMap(page.options, (option) ->
-    Functor.map(option.otherwise, (value) -> (option.name, [value]))
+    Functor.map(option.otherwise, (values) -> (option.name, values))
   )
   match try(() -> form.read(Map.fromArray(defaults) ++ given)) {
     Ok(options) -> match try(() -> meaning(options)) {
@@ -391,7 +519,7 @@ a _chosen[Fail<Stopped>](_Page page, Array<Command<a>> commands, Array<String> a
   match arguments {
     [] -> _misused(page, "a command is needed"),
     [name, ...rest] -> match Foldable.find(commands, (command) -> command.name == name) {
-      Some(command) -> command.read("${page.path} ${name}", rest),
+      Some(command) -> _reading(command, "${page.path} ${name}", rest),
       None -> _misused(page, "unknown command: ${name}")
     }
   }
@@ -418,10 +546,10 @@ String _usage(_Page page) {
   arguments = Array.filter(page.options, (option) -> option.isArgument)
   parts =
     [page.path] ++
-    Functor.map(needed, (option) -> "--${option.name} ${_placeholderOf(option)}") ++
+    Functor.map(needed, (option) -> "--${option.name} ${option.placeholder}") ++
     (if Array.length(named) > Array.length(needed) { ["[options]"] } else { [] }) ++
     Functor.map(arguments, (option) -> {
-      called = _placeholderOf(option)
+      called = option.placeholder
       if isNeeded(option) {
         called
       } else if option.count == _AnyNumber {
@@ -448,13 +576,6 @@ String _help(_Page page, String options) {
   String.trim(whole)
 }
 
-String _placeholderOf(_Option option) {
-  match String.split(option.text, "`") {
-    [_, name, _, ...] -> name,
-    else -> option.placeholder
-  }
-}
-
 // pflag
 
 // The values of each option, and the arguments. Those of a choice of commands begin with the
@@ -466,7 +587,7 @@ String _placeholderOf(_Option option) {
       match try(() -> flags.Parse(Go.arrayToSlice(arguments))) {
         Ok(_) -> Ok(Go.sliceToArray(flags.Args())),
         Err(error) -> if Errors.Is(error, Pflag.ErrHelp) {
-          Err(HelpAsked(_help(page, flags.FlagUsagesWrapped(100))))
+          Err(HelpAsked(_help(page, String.replace(flags.FlagUsagesWrapped(100), _quote, "`"))))
         } else {
           Err(Misused(Go.errorMessage(error)))
         }
@@ -480,12 +601,19 @@ String _placeholderOf(_Option option) {
   }
 }
 
+// pflag takes a word between backquotes for the value's, so it is not shown any.
+String _unquoted(String text) {
+  String.replace(text, "`", _quote)
+}
+
+String _quote = "\u{e000}"
+
 Go.Ptr<Pflag.FlagSet> _flags[Go, State<_Given>](_Page page) {
   flags = Pflag.NewFlagSet(page.path, Pflag.ContinueOnError)
   Go.update(flags, (SortFlags = False, Usage = () -> ()))
   flags.SetInterspersed(Array.isEmpty(page.commands))
   Foldable.forEach(Array.filter(page.options, (option) -> !option.isArgument), (option) -> {
-    flag = flags.VarPF(_recorded(option), option.name, "", option.text)
+    flag = flags.VarPF(_recorded(option), option.name, "", _unquoted(option.text))
     if option.count == _Switch { Go.update(flag, (NoOptDefVal = "true")) }
   })
   flags
@@ -494,7 +622,7 @@ Go.Ptr<Pflag.FlagSet> _flags[Go, State<_Given>](_Page page) {
 // Keeps each value that is given. pflag takes the text of a flag before parsing as its default.
 Pflag.Value _recorded[Go, State<_Given>](_Option option) {
   Pflag.Value(
-    String = () -> getOr(option.otherwise, ""),
+    String = () -> String.join(getOr(option.otherwise, []), ", "),
     Set = (text) -> State.update((given) ->
       Map.update(given, option.name, (before) -> Some(getOr(before, []) ++ [text]))
     ),

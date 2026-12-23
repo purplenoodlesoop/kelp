@@ -1,13 +1,13 @@
 /// Tests of the rules, of the requests and of the running service, each with as little of the rest
 /// as it needs. Only the last one touches the network and a file.
 
-import Lib.Http (Http, HttpError, Method, Response)
+import Lib.Http (Http, HttpError, Method, NoAnswer, Patience, Status)
+import Lib.Http.Server as Server (CannotListen, Listen)
 import Lib.Ip (Endpoint)
+import Lib.Url (Url)
 import Std.Array
-import Std.Bytes
 import Std.Chan
 import Std.File (FileError)
-import Std.Json (JsonError)
 import Std.Log (Log)
 import Std.Map
 import Std.Set
@@ -29,9 +29,11 @@ Instant later(Int seconds) {
   Time.add(noon, Time.seconds(seconds))
 }
 
-NewSite example = NewSite(url = "http://a.example", everySeconds = 60)
+Url somewhere = Url.http("a.example", [])
 
-Site first = Site(id = 1, url = "http://a.example", everySeconds = 60)
+NewSite example = NewSite(url = somewhere, everySeconds = 60)
+
+Site first = Site(id = 1, url = somewhere, everySeconds = 60)
 
 Monitor none = Monitor.start(2, Store.nothing, noon)
 
@@ -63,10 +65,6 @@ aNewSiteIsSavedThenAnsweredThenChecked[Test]() {
 aRefusalChangesNothing[Test]() {
   asked = (Request request) -> after(none, [(noon, Asked(ticket = 7, request))])
   Test.assertEqual(([Reply(ticket = 7, answer = Err(NoSuchSite(3)))], none), asked(Forget(3)))
-  Test.assertEqual(
-    ([Reply(ticket = 7, answer = Err(NotAnAddress("ftp://a")))], none),
-    asked(Watch(NewSite(...example, url = "ftp://a")))
-  )
   Test.assertEqual(
     ([Reply(ticket = 7, answer = Err(TooOften(everySeconds = 1)))], none),
     asked(Watch(NewSite(...example, everySeconds = 1)))
@@ -184,36 +182,28 @@ a answering[r](a fn[Sites, r]() run) {
   result
 }
 
-Response sent[Http, Fail<HttpError>](Method method, String url, String body) {
-  Http.fetch(Http.Request(method, url, headers = Empty.empty(), body = Bytes.fromString(body)))
-}
-
-String textOf(Response response) {
-  getOr(String.fromBytes(response.body), "not text")
-}
-
-(Int, String) requested[Go, Async, Sites, Fail<HttpError>](Method method, String url, String body) {
-  request = Http.Request(method, url, headers = Empty.empty(), body = Bytes.fromString(body))
-  response = Http.respond(Api.routes(), request)
-  (response.status, textOf(response))
+(Status, String) requested[Go, Async, Sites](Method method, Array<String> path, String body) {
+  request = Http.request(method, Url.http("localhost", path), Http.text(body))
+  response = Server.respond(Api.routes(), request)
+  (response.status, getOr(Http.toText(response.content), "not text"))
 }
 
 requestsAndTheirAnswers[Test, Go, Async]() {
-  result = try(() -> answering(() -> {
+  answering(() -> {
     body = "{\"url\":\"http://a.example\",\"everySeconds\":60}"
     report = "{\"site\":{\"id\":1,\"url\":\"http://a.example\",\"everySeconds\":60},\"checks\":[]}"
-    Test.assertEqual((201, report), requested(Post, "/sites", body))
-    Test.assertEqual((200, report), requested(Get, "/sites/1", ""))
-    Test.assertEqual((200, "[${report}]"), requested(Get, "/sites", ""))
-    Test.assertEqual((202, report), requested(Post, "/sites/1/checks", ""))
-    Test.assertEqual((204, ""), requested(Delete, "/sites/1", ""))
-    Test.assertEqual((404, "{\"error\":\"there is no site 1\"}"), requested(Get, "/sites/1", ""))
+    Test.assertEqual((Created, report), requested(Post, ["sites"], body))
+    Test.assertEqual((Okay, report), requested(Get, ["sites", "1"], ""))
+    Test.assertEqual((Okay, "[${report}]"), requested(Get, ["sites"], ""))
+    Test.assertEqual((Accepted, report), requested(Post, ["sites", "1", "checks"], ""))
+    Test.assertEqual((Okay, report), requested(Delete, ["sites", "1"], ""))
     Test.assertEqual(
-      (400, "{\"error\":\"line 1, column 1: expected a value, found the end of the text\"}"),
-      requested(Post, "/sites", "")
+      (NotFound, "{\"error\":\"there is no site 1\"}"),
+      requested(Get, ["sites", "1"], "")
     )
-  }))
-  Test.assertEqual(Ok(()), result)
+    (status, why) = requested(Post, ["sites"], "{\"url\":\"ftp://a\",\"everySeconds\":60}")
+    Test.assertEqual((BadRequest, True), (status, String.startsWith(why, "url: ")))
+  })
 }
 
 // The running service, on a store in memory and sites that answer as the test says.
@@ -225,9 +215,9 @@ aSiteThatAnswersTooLateIsDown[Test, Go, Async]() {
     _ = Sites.ask(Watch(example))
     Test.assertEqual(Some("no answer within 20ms"), Chan.receive(announced))
   }) {
-    Http.send(_) -> {
-      Task.sleep(Time.hours(1))
-      Ok(Http.empty(200))
+    Http.send(_, patience) -> match patience {
+      Within(duration) -> Err(TooSlow(patience = duration)),
+      AsLongAsItTakes -> unreachable("a check has a time limit")
     },
     Clock.now() -> noon,
     Log.write(_, _, values) ->
@@ -253,41 +243,40 @@ theWholeService[Test, Go, Async]() {
       checks = 2,
       timeout = Time.seconds(5)
     )
+    sites = (Listen listen) -> Url.to(Server.url(listen), ["sites"])
     id = Main.serve(settings, (listen) -> {
-      sites = Http.address(listen) ++ "/sites"
-      wanted = NewSite(url = Http.address(listen) ++ "/health", everySeconds = 60)
-      report = reportIn(sent(Post, sites, Json.encode(wanted)))
-      Test.assertEqual(Some(True), Site.isUp(checked("${sites}/${report.site.id}")))
+      wanted = NewSite(url = Url.to(Server.url(listen), ["health"]), everySeconds = 60)
+      Report report = Http.ask(Http.post(sites(listen), Http.json(wanted)), soon)
+      Test.assertEqual(Some(True), Site.isUp(checked(Url.to(sites(listen), ["${report.site.id}"]))))
       report.site.id
     })
     // It is still watched by the next run.
-    Main.serve(settings, (listen) ->
-      reportIn(sent(Get, "${Http.address(listen)}/sites/${id}", "")).site.id == id
-    )
+    Main.serve(settings, (listen) -> {
+      Report report = Http.ask(Http.get(Url.to(sites(listen), ["${id}"])), soon)
+      report.site.id == id
+    })
   }))
   Test.assertEqual(Ok(True), result)
 }
 
 /// The result, or what the service would say before it ends.
-Result<String, a> failing[r](a fn[Fail<FileError>, Fail<StoreError>, Fail<HttpError>, r]() action) {
+Result<String, a> failing[r](
+  a fn[Fail<FileError>, Fail<StoreError>, Fail<CannotListen>, Fail<HttpError>, r]() action
+) {
   match action() {
     Fail.raise(error) -> abort Err(File.errorMessage(error)),
     Fail.raise(error) -> abort Err(Store.errorMessage(error)),
+    Fail.raise(error) -> abort Err(Server.errorMessage(error)),
     Fail.raise(error) -> abort Err(Http.errorMessage(error)),
     else result -> Ok(result)
   }
 }
 
-Report reportIn(Response response) {
-  match try(() -> Http.readJson(response.body)) {
-    Ok(report) -> report,
-    Err(error) -> unreachable("${Json.errorMessage(error)} in ${textOf(response)}")
-  }
-}
+Patience soon = Within(Time.seconds(10))
 
 /// The site once it has been checked.
-Report checked[Async, Http, Fail<HttpError>](String url) {
-  report = reportIn(sent(Get, url, ""))
+Report checked[Async, Http, Fail<HttpError>](Url url) {
+  Report report = Http.ask(Http.get(url), soon)
   if Array.isEmpty(report.checks) {
     Task.sleep(Time.milliseconds(5))
     checked(url)

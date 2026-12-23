@@ -1,9 +1,10 @@
 // Lib.Flags: what a command line says, what it is refused for, and what help shows.
 
-import Lib.Flags (Argument, Command, Misuse, Stopped)
+import Lib.Flags (Argument, Command, Detail, FromFlag, Misuse, Stopped)
 import Lib.Ip (Ip)
 import Std.Array
 import Std.String
+import Std.Task
 import Std.Time (Date)
 
 type Serve(
@@ -14,11 +15,30 @@ type Serve(
   Option<String> kind as "type"
 )
 
+instance FromFlag<Serve> {
+  form(_) {
+    Flags.described((Each<Detail, Serve> serve) -> (
+      ...serve,
+      listenPort = Flags.about("Where to listen") |> Flags.or(80),
+      address = Flags.of("PLACE", "Listen on this `address` alone"),
+      kind = Flags.about("Which kind")
+    ))
+  }
+}
+
 type Copy(Argument<String> from, Array<Argument<String>> to, Bool force)
 
 type Login(Secret<UInt16> code, Option<Argument<Secret<Int>>> pin)
 
 type Shared(String trust, Bool dry)
+
+instance FromFlag<Shared> {
+  form(_) {
+    Flags.described((Each<Detail, Shared> shared) ->
+      (...shared, trust = Flags.of("FILE", "Whom to trust"))
+    )
+  }
+}
 
 type Asked =
   | Serving(Serve)
@@ -30,28 +50,18 @@ type Named(String name)
 
 Command<Asked> program() {
   Flags.group("tool", "Does things.", [
-    Flags.command(
-      "serve",
-      "Serve on a port.",
-      [
-        Flags.withDefault("listen-port", "80", "Where to listen"),
-        Flags.about("address", "Listen on this `PLACE` alone"),
-        Flags.about("type", "Which kind")
-      ],
-      (Serve serve) -> {
-        if serve.verbose && serve.listenPort == 0 { fail(Misuse(reason = "not both")) }
-        Serving(serve)
-      }
-    ),
-    Flags.command("copy", "Copy files.", [], (Copy copy) -> Copying(copy)),
-    Flags.command("login", "Log in.", [], (Login login) -> LoggingIn(login)),
+    Flags.command("serve", "Serve on a port.", (Serve serve) -> {
+      if serve.verbose && serve.listenPort == 0 { fail(Misuse(reason = "not both")) }
+      Serving(serve)
+    }),
+    Flags.command("copy", "Copy files.", (Copy copy) -> Copying(copy)),
+    Flags.command("login", "Log in.", (Login login) -> LoggingIn(login)),
     Flags.sharing(
       "change",
       "Change the list.",
-      [Flags.about("trust", "The `FILE` of trust")],
       [
-        Flags.command("add", "Add one.", [], (Named one) -> "add ${one.name}"),
-        Flags.command("show", "Show it.", [], (_Nothing _) -> "show")
+        Flags.command("add", "Add one.", (Named one) -> "add ${one.name}"),
+        Flags.command("show", "Show it.", (_Nothing _) -> "show")
       ],
       (Shared shared, String change) -> Changing(shared, change)
     )
@@ -101,7 +111,7 @@ instance Textual<DayKind> {
 type Days(Date since, Option<DayKind> only, Float share, Int weekDay)
 
 everyTypeThatIsATextIsAnOption[Test]() {
-  days = Flags.command("days", "Counts.", [], (Days days) -> days)
+  days = Flags.command("days", "Counts.", (Days days) -> days)
   read = (String line) -> try(() -> Flags.parse(days, String.words(line)))
   match read("--since 2026-12-22 --only free --share 0.5 --week-day -3") {
     Ok(Days(since, only = Some(FreeDay), share, weekDay)) ->
@@ -126,12 +136,10 @@ type Limits(Int most, Bool strict)
 type Fetch(Option<Place> from, Limits limits, String name)
 
 optionsThatSeveralCommandsShareAreOneType[Test]() {
-  fetch = Flags.command(
-    "fetch",
-    "Fetch.",
-    [Flags.withDefault("most", "3", "At most so many"), Flags.about("port", "Of the `HOST`")],
-    (Fetch fetch) -> fetch
-  )
+  fetch = Flags.command("fetch", "Fetch.", (Fetch fetch) -> fetch)
+    |> Flags.describing((Each<Detail, Limits> limits) ->
+      (...limits, most = Flags.about("At most so many") |> Flags.or(3))
+    )
   read = (String line) -> try(() -> Flags.parse(fetch, String.words(line)))
   usual = Fetch(from = None, limits = Limits(most = 3, strict = False), name = "x")
   Test.assertEqual(Ok(usual), read("--name x"))
@@ -244,7 +252,7 @@ helpShowsTheOptions[Test]() {
       Options:
             --verbose              
             --listen-port NUMBER   Where to listen (default 80)
-            --address PLACE        Listen on this PLACE alone
+            --address PLACE        Listen on this `address` alone
             --peer TEXT            
             --type TEXT            Which kind
       """,
@@ -261,4 +269,69 @@ helpShowsTheOptions[Test]() {
 
 String usageIn(String help) {
   getOr(Array.get(String.lines(help), 2), "")
+}
+
+type Merge(Argument<String> into, Array<String> parts as "part", Bool isQuiet)
+
+instance FromFlag<Merge> {
+  form(_) {
+    Flags.described((Each<Detail, Merge> merge) -> (
+      ...merge,
+      into = Flags.of("FILE", "Where to") |> Flags.or(Argument("all")),
+      parts = Flags.of("PART", "What to") |> Flags.or(["a", "b"]),
+      isQuiet = Flags.about("Say nothing") |> Flags.or(True)
+    ))
+  }
+}
+
+everyKindOfOptionHasAUsualValue[Test]() {
+  merge = Flags.command("merge", "Merge.", (Merge merge) -> merge)
+  read = (String line) -> try(() -> Flags.parse(merge, String.words(line)))
+  Test.assertEqual(Ok(Merge(into = Argument("all"), parts = ["a", "b"], isQuiet = True)), read(""))
+  Test.assertEqual(
+    Ok(Merge(into = Argument("x"), parts = ["c"], isQuiet = False)),
+    read("x --part c --is-quiet=false")
+  )
+  match read("--help") {
+    Err(HelpAsked(text)) ->
+      Test.assert(String.contains(text, "--part PART   What to (default a, b)")),
+    else -> Test.assert(False)
+  }
+}
+
+// What a command says comes before what the type says, and the rest stays.
+aCommandHasHelpOfItsOwn[Test]() {
+  again = Flags.command("again", "Serve again.", (Serve serve) -> serve)
+    |> Flags.describing((Each<Detail, Serve> serve) ->
+      (...serve, address = Flags.about("Once more"), listenPort = Flags.blank() |> Flags.or(81))
+    )
+  Test.assertEqual(Ok(Serve(...usual, listenPort = 81)), try(() -> Flags.parse(again, [])))
+  match try(() -> Flags.parse(again, ["--help"])) {
+    Err(HelpAsked(text)) -> {
+      Test.assert(String.contains(text, "--address PLACE        Once more"))
+      Test.assert(String.contains(text, "Where to listen (default 81)"))
+      Test.assert(String.contains(text, "Which kind"))
+    },
+    else -> Test.assert(False)
+  }
+}
+
+// The compiler does not see these two mistakes, and the first who asks for the command does.
+aDetailForAnotherTypeCrashes[Test, Async]() {
+  said = (Command<()> fn() made) -> match Task.attempt(() -> try(() -> Flags.parse(made(), []))) {
+    Err(crash) -> crash.message,
+    Ok(_) -> "none"
+  }
+  named = () -> Flags.command("name", "Name.", (Named _) -> ())
+  Test.assertEqual(
+    "a detail is for address, which the command name does not have",
+    said(() -> Flags.describing(named(), (Each<Detail, Serve> serve) -> serve))
+  )
+  fetch = () -> Flags.command("fetch", "Fetch.", (Fetch _) -> ())
+  Test.assertEqual(
+    "limits has options of its own, and its type describes them",
+    said(() -> Flags.describing(fetch(), (Each<Detail, Fetch> fetch_) ->
+      (...fetch_, limits = Flags.about("How much"))
+    ))
+  )
 }

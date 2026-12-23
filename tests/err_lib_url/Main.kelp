@@ -1,0 +1,24 @@
+// What the types of Lib.Url and Lib.Query refuse.
+
+import Lib.Query
+import Lib.Url (Url)
+import Std.Time (Duration)
+
+type Search(String words, Duration within)
+
+type Page(Int number)
+
+Url home = Url.https("example.org", ["search"])
+
+Url joined = home ++ "?page=1"
+
+Url whole = Url.https("example.org", "search")
+
+String unwritten(Search search) {
+  Query.encode(search)
+}
+
+Option<Int> number(String text) {
+  Option<Page> page = Query.decode(text)
+  Functor.map(page, (one) -> one.numer)
+}

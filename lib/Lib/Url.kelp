@@ -1,0 +1,254 @@
+/// Addresses of the web, `https://example.org/news/today?page=2`, over Go's `net/url`.
+///
+/// One is made of its parts, and every character in them that means something is escaped. One that
+/// comes from outside is read with `parse`.
+
+import Lib.Query (Queried)
+import Std.Array
+import Std.Char
+import Std.Go
+import Std.String
+import Std.UInt16
+import go "net/url" as GoUrl
+
+/// Where something is: a server, the parts of a path, a query and a place on the page.
+opaque type Url(
+  _Scheme scheme,
+  String host,
+  // `None` for the usual one, also when it was written out.
+  Option<UInt16> port,
+  Option<_Account> account,
+  Array<String> path,
+  // As it is sent.
+  String query,
+  Option<String> fragment
+)
+
+type _Scheme = _Https | _Http
+
+type _Account(String user, Secret<String> password)
+
+instance Eq<_Account> {
+  eq(left, right) { (left.user, expose(left.password)) == (right.user, expose(right.password)) }
+}
+
+/// A path on a host: `Url.https("example.org", ["news", "today"])`. The host is a name or an IP
+/// address.
+Url https(String host, Array<String> path) {
+  _on(_Https, host, path)
+}
+
+/// The same without TLS, for this machine and for networks that need none.
+Url http(String host, Array<String> path) {
+  _on(_Http, host, path)
+}
+
+/// The address at another port than the usual one, 443 or, without TLS, 80.
+Url onPort(Url url, UInt16 port) {
+  Url(...url, port = if port == _usualPort(url.scheme) { None } else { Some(port) })
+}
+
+/// The address with a name and a password for its server. `Show` hides the password, and `format`
+/// writes it.
+Url signedIn(Url url, String user, Secret<String> password) {
+  Url(...url, account = Some(_Account(user, password)))
+}
+
+/// The address with further parts at the end of its path.
+Url to(Url url, Array<String> path) {
+  // `https://example.org/news/` ends with an empty part.
+  before = match Array.last(url.path) {
+    Some("") -> Array.slice(url.path, 0, Array.length(url.path) - 1),
+    else -> url.path
+  }
+  Url(...url, path = _tidy(before ++ path))
+}
+
+/// The address with these fields in its query, after those it has:
+/// `Url.asking(search, (words = "kelp"))`.
+Url asking[Queried<a>](Url url, a query) {
+  askingWith(url, query, (name) -> name)
+}
+
+/// `asking` with other names, such as `Json.snakeCase` makes.
+Url askingWith[Queried<a>](Url url, a query, String fn(String) naming) {
+  written = Array.filter([url.query, Query.encodeWith(query, naming)], (part) -> part != "")
+  Url(...url, query = String.join(written, "&"))
+}
+
+/// The address of a place on the page, `#sources`.
+Url atFragment(Url url, String fragment) {
+  Url(...url, fragment = if fragment == "" { None } else { Some(fragment) })
+}
+
+/// What a link on the page means: a whole address, `/news`, `../today` or `?page=2`. `None` when it is
+/// none that `parse` reads.
+Option<Url> follow(Url page, String link) {
+  Monad.flatMap(
+    toOption(try(() ->
+      Go.pure("reads immutable texts", () -> GoUrl.Parse(format(page)).Parse(link).String())
+    )),
+    parse
+  )
+}
+
+/// Whether it is over TLS.
+Bool isSecure(Url url) {
+  url.scheme == _Https
+}
+
+String host(Url url) {
+  url.host
+}
+
+UInt16 port(Url url) {
+  getOr(url.port, _usualPort(url.scheme))
+}
+
+/// The parts of the path, without escapes. After a `/` at the end comes an empty one.
+Array<String> path(Url url) {
+  url.path
+}
+
+/// The query as this type, `None` when it does not fit.
+Option<a> query[Queried<a>](Url url) {
+  queryWith(url, (name) -> name)
+}
+
+/// `query` with other names.
+Option<a> queryWith[Queried<a>](Url url, String fn(String) naming) {
+  Query.decodeWith(url.query, naming)
+}
+
+/// Whether both have the same server: scheme, host and port.
+Bool isBeside(Url url, Url other) {
+  (url.scheme, url.host, url.port) == (other.scheme, other.host, other.port)
+}
+
+Option<Url> parse(String text) {
+  Textual.parse(text)
+}
+
+String format(Url url) {
+  Textual.format(url)
+}
+
+instance Eq<Url>
+
+/// The address without its password.
+instance Show<Url> {
+  show(url) { _written(url, (_) -> "***") }
+}
+
+/// An address of `http` or `https`, with its password. Steps such as `..` are taken in reading.
+instance Textual<Url> {
+  parse(text) {
+    getOr(toOption(try(() -> Go.pure("reads an immutable text", () -> _read(text)))), None)
+  },
+  format(url) { _written(url, (password) -> _escaped(expose(password))) }
+}
+
+Url _on(_Scheme scheme, String host, Array<String> path) {
+  Url(
+    scheme,
+    host = String.toLower(host),
+    port = None,
+    account = None,
+    path = _tidy(path),
+    query = "",
+    fragment = None
+  )
+}
+
+UInt16 _usualPort(_Scheme scheme) {
+  match scheme {
+    _Https -> 443,
+    _Http -> 80
+  }
+}
+
+// `https://example.org/` is `https://example.org`.
+Array<String> _tidy(Array<String> path) {
+  if path == [""] { [] } else { path }
+}
+
+Option<Url> _read[Go, Fail<Go.Error>](String text) {
+  given = GoUrl.Parse(text)
+  known = match given.Scheme {
+    "https" -> Some(_Https),
+    "http" -> Some(_Http),
+    else -> None
+  }
+  numbered = match given.Port() {
+    "" -> Some(None),
+    else written -> Functor.map(Textual.parse(written), (port) -> Some(port))
+  }
+  match (known, numbered, given.Hostname()) {
+    (_, _, "") -> None,
+    (Some(scheme), Some(port), host) -> {
+      path = String.split(given.ResolveReference(given).EscapedPath(), "/")
+      parts = Array.slice(path, 1, Array.length(path))
+      plain = _on(scheme, host, Functor.map(parts, (part) -> GoUrl.PathUnescape(part)))
+      account = Functor.map(Go.optional(given.User), (user) -> {
+        (password, _) = user.Password()
+        _Account(user = user.Username(), password = secret(password))
+      })
+      Some(Url(
+        ...onPort(plain, getOr(port, _usualPort(scheme))),
+        account,
+        query = _sendable(given.RawQuery),
+        fragment = if given.Fragment == "" { None } else { Some(given.Fragment) }
+      ))
+    },
+    else -> None
+  }
+}
+
+// A query is kept as it was written, but for what cannot stand in a request.
+String _sendable(String query) {
+  String.join(
+    Functor.map(String.toArray(query), (letter) -> {
+      text = String.fromArray([letter])
+      if letter == ' ' {
+        "%20"
+      } else if letter > ' ' && letter < '\u{7f}' && !Array.contains(['"', '<', '>'], letter) {
+        text
+      } else {
+        GoUrl.QueryEscape(text)
+      }
+    }),
+    ""
+  )
+}
+
+String _written(Url url, String fn(Secret<String>) password) {
+  scheme = if isSecure(url) { "https" } else { "http" }
+  account = Functor.map(url.account, (one) -> "${_escaped(one.user)}:${password(one.password)}@")
+  port = Functor.map(url.port, (port) -> ":${port}")
+  path = Functor.map(url.path, (part) -> "/${_part(part)}")
+  "${scheme}://${getOr(account, "")}${_hostIn(url.host)}${getOr(port, "")}${String.join(path, "")}" ++
+    (if url.query == "" { "" } else { "?${url.query}" }) ++
+    getOr(Functor.map(url.fragment, (fragment) -> "#${GoUrl.PathEscape(fragment)}"), "")
+}
+
+String _hostIn(String host) {
+  if String.contains(host, ":") {
+    "[${GoUrl.PathEscape(host)}]"
+  } else {
+    // Nothing in a host can end it and begin another part.
+    GoUrl.QueryEscape(host)
+  }
+}
+
+// A name of dots would be a step through the path.
+String _part(String part) {
+  match part {
+    "." -> "%2E",
+    ".." -> "%2E%2E",
+    else -> GoUrl.PathEscape(part)
+  }
+}
+
+String _escaped(String text) {
+  String.replace(String.replace(GoUrl.PathEscape(text), "@", "%40"), ":", "%3A")
+}

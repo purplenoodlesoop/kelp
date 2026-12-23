@@ -125,11 +125,11 @@ A call in a call in a call is neither: name the inner one.
 `Task.forever()`.
 
 ```text
-using(() -> (), (_) -> Chan.close(parts), (_) -> _opened(request, Some(parts), action))
+using(() -> (), (_) -> Connections.close(transport), (_) -> action(client))
 ```
 
 ```kelp from=lib/Lib/Http.kelp
-    finally(() -> Chan.close(parts), () -> _opened(request, Some(parts), action))
+  finally(() -> Connections.close(transport), () -> action(client))
 ```
 
 ### `_ =` says that ignoring this is on purpose

@@ -7,9 +7,8 @@
 ///     POST   /sites/{id}/checks  check a site now, and not when its turn comes
 ///     DELETE /sites/{id}         stop watching a site
 
-import Lib.Http (Call, Method, Response, Route)
-import Std.Int
-import Std.Json (JsonError)
+import Lib.Http (Method, Response, Status)
+import Lib.Http.Server (Route)
 import Monitor (Request)
 import Service (Sites)
 import Site (NewSite, Refusal, Report)
@@ -18,37 +17,36 @@ type Problem(String error)
 
 Array<Route<[Sites, r]>> routes() {
   [
-    Http.route(Get, "/health", (_) -> Http.json(200, (status = "ok"))),
-    Http.route(Get, "/sites", (_) -> Http.json(200, Sites.all())),
-    Http.route(Get, "/sites/{id}", (call) -> answer(() -> Http.json(200, find(siteId(call))))),
-    Http.route(Post, "/sites", (call) -> answer(() -> {
-      NewSite wanted = Http.readJson(call.request.body)
-      Http.json(201, ask(Watch(wanted)))
-    })),
-    Http.route(Post, "/sites/{id}/checks", (call) ->
-      answer(() -> Http.json(202, ask(CheckNow(siteId(call)))))
-    ),
-    Http.route(Delete, "/sites/{id}", (call) -> answer(() -> {
-      _ = ask(Forget(siteId(call)))
-      Http.empty(204)
-    }))
+    Server.at("health", [Server.on(Get, (_) -> Http.answer(Okay, Http.json((status = "ok"))))]),
+    Server.at("sites", [
+      Server.on(Get, (_) -> Http.answer(Okay, Http.json(Sites.all()))),
+      Server.on(Post, (request) -> {
+        NewSite wanted = Http.decode(request.content)
+        answer(Created, () -> ask(Watch(wanted)))
+      }),
+      Server.part((Int id) -> [
+        Server.on(Get, (_) -> answer(Okay, () -> find(id))),
+        Server.on(Delete, (_) -> answer(Okay, () -> ask(Forget(id)))),
+        Server.at("checks", [Server.on(Post, (_) -> answer(Accepted, () -> ask(CheckNow(id))))])
+      ])
+    ])
   ]
 }
 
-// Every way a request can fail, as a response.
-Response answer[r](Response fn[Fail<JsonError>, Fail<Refusal>, r]() action) {
+// The site it was about, or why nothing was done.
+Response answer[r](Status status, Report fn[Fail<Refusal>, r]() action) {
   match action() {
-    Fail.raise(error) -> abort Http.json(400, Problem(error = Json.errorMessage(error))),
     Fail.raise(refusal) ->
-      abort Http.json(statusOf(refusal), Problem(error = Site.errorMessage(refusal)))
+      abort Http.answer(statusOf(refusal), Http.json(Problem(error = Site.errorMessage(refusal)))),
+    else report -> Http.answer(status, Http.json(report))
   }
 }
 
-Int statusOf(Refusal refusal) {
+Status statusOf(Refusal refusal) {
   match refusal {
-    Site.NoSuchSite(_) -> 404,
-    Site.NotAnAddress(_) | Site.TooOften(...) -> 422,
-    Site.Stopping -> 503
+    Site.NoSuchSite(_) -> NotFound,
+    Site.TooOften(...) -> UnprocessableContent,
+    Site.Stopping -> ServiceUnavailable
   }
 }
 
@@ -58,9 +56,4 @@ Report ask[Sites, Fail<Refusal>](Request request) {
 
 Report find[Sites, Fail<Refusal>](Int id) {
   Foldable.find(Sites.all(), (report) -> report.site.id == id) |> orFail(Site.NoSuchSite(id))
-}
-
-// What is not a number is no site either.
-Int siteId[Fail<Refusal>](Call call) {
-  getOr(Int.parse(Http.parameter(call, "id")), 0)
 }

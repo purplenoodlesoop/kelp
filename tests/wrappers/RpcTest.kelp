@@ -1,13 +1,14 @@
 // Lib.Rpc against grpc-go and connect-go, and against itself.
 
-import Lib.Certificate
+import Lib.Certificate (Certificate)
 import Lib.Ip (Endpoint)
 import Lib.Protobuf (ProtobufError)
 import Lib.Rpc (Address, RpcError, Status)
 import Lib.Rpc.Client (Connection, Options, Security)
 import Lib.Rpc.Server (Limits, Listen)
+import Lib.Unix (Callers)
 import Std.Array
-import Std.Bytes
+import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
 import Std.Map (Map)
@@ -469,19 +470,15 @@ aTakenPortFailsAtOnce[Test, Go, Async]() {
 aUnixSocketHasItsMode[Test, Go, Async]() {
   inFolder((folder) -> {
     path = "${folder}/s"
-    again = () -> beside(
-      UnixSocket(path, mode = 0o600),
-      Server.defaults,
-      Chan.make(1),
-      (address) -> {
+    again = () ->
+      beside(UnixSocket(path, callers = OwnUser), Server.defaults, Chan.make(1), (address) -> {
         Test.assertEqual("me, again from local", Peer.Echo(address, False, "", "me"))
         mode = match try(() -> Os.Stat(path).Mode().String()) {
           Ok(text) -> text,
           Err(error) -> Go.errorMessage(error)
         }
         Test.assertEqual("Srw-------", mode)
-      }
-    )
+      })
     again()
     again()
   })
@@ -491,7 +488,7 @@ aFileAtTheSocketsPathStays[Test, Go, Async]() {
   inFolder((folder) -> {
     path = "${folder}/s"
     _ = try(() -> Os.WriteFile(path, Go.stringToBytes("mine"), 0o600))
-    listen = UnixSocket(path, mode = 0o600)
+    listen = UnixSocket(path, callers = OwnUser)
     Test.assertEqual(
       Err(Unavailable),
       statusOf(() -> Server.serve(listen, Server.defaults, [], (_) -> ()))
@@ -901,12 +898,20 @@ String say[Go, Async, Fail<RpcError>](Address address, Security security) {
   )
 }
 
+Certificate made(Bytes der) {
+  match Certificate.fromDer(der) {
+    Some(certificate) -> certificate,
+    None -> unreachable("Go makes certificates")
+  }
+}
+
 theCertificateDecides[Test, Go, Async]() {
   inFolder((folder) -> match Peer.Certificate(folder) {
     Fail.raise(error) -> abort Test.assertEqual("", Go.errorMessage(error)),
     else own -> {
-      certificate = Go.toBytes(own)
-      other = Bytes.fromArray([1, 2, 3])
+      certificate = made(Go.toBytes(own))
+      other =
+        Certificate.selfSigned("other", Time.runClock(() -> Clock.now()), Time.hours(1)).certificate
       listen =
         Tls(endpoint = here, certificateFile = "${folder}/cert.pem", keyFile = "${folder}/key.pem")
       beside(listen, Server.defaults, Chan.make(1), (address) -> {
@@ -936,18 +941,19 @@ aCertificateOfOurOwnIsPinned[Test, Go, Async]() {
     listen =
       Tls(endpoint = here, certificateFile = "${folder}/cert.pem", keyFile = "${folder}/key.pem")
     beside(listen, Server.defaults, Chan.make(1), (address) -> {
-      security = Pinned(Certificate.toDer(made.certificate))
+      security = Pinned(made.certificate)
       Test.assertEqual(Ok("hi"), statusOf(() -> say(local(portOf(address)), security)))
     })
   })
 }
 
 kelpReachesKelpOverASocket[Test, Go, Async]() {
-  inFolder((folder) ->
-    beside(UnixSocket(path = "${folder}/s", mode = 0o600), Server.defaults, Chan.make(1), (path) ->
-      Test.assertEqual(Ok("hi"), statusOf(() -> say(Socket(path), Plaintext)))
-    )
-  )
+  inFolder((folder) -> beside(
+    UnixSocket(path = "${folder}/s", callers = OwnUser),
+    Server.defaults,
+    Chan.make(1),
+    (path) -> Test.assertEqual(Ok("hi"), statusOf(() -> say(Socket(path), Plaintext)))
+  ))
 }
 
 // Only root may take such a port on most systems.

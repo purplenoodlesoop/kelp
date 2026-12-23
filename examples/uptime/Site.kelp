@@ -1,14 +1,14 @@
 /// The sites that are watched, and what checking them found.
 
+import Lib.Url (Url)
 import Std.Array
-import Std.String
 import Std.Time (Instant)
 
 /// An address that is checked again and again, this many seconds after the last time.
-type Site(Int id, String url, Int everySeconds)
+type Site(Int id, Url url, Int everySeconds)
 
 /// What somebody asks to be watched.
-type NewSite(String url, Int everySeconds)
+type NewSite(Url url, Int everySeconds)
 
 type Check(Instant at, Int milliseconds, Outcome outcome)
 
@@ -20,7 +20,6 @@ type Report(Site site, Array<Check> checks)
 /// Why something asked about sites is not done.
 type Refusal =
   | NoSuchSite(Int)
-  | NotAnAddress(String)
   | TooOften(Int everySeconds)
   /// The service is about to end. The change may or may not have been made.
   | Stopping
@@ -31,9 +30,6 @@ Int checksKept = 20
 
 Site accept[Fail<Refusal>](NewSite wanted, Int id) {
   NewSite(url, everySeconds) = wanted
-  if !(String.startsWith(url, "http://") || String.startsWith(url, "https://")) {
-    fail(NotAnAddress(url))
-  }
   if everySeconds < leastSeconds { fail(TooOften(everySeconds)) }
   Site(id, url, everySeconds)
 }
@@ -54,7 +50,6 @@ Option<Bool> isUp(Report report) {
 String errorMessage(Refusal refusal) {
   match refusal {
     NoSuchSite(id) -> "there is no site ${id}",
-    NotAnAddress(url) -> "${url} is not an http or https address",
     TooOften(everySeconds) ->
       "a check every ${everySeconds} s is too often, ${leastSeconds} is the least",
     Stopping -> "the service is stopping"
