@@ -52,14 +52,24 @@ func ContextOf(args ...any) context.Context {
 
 // FromGo runs body for one call from Go. The scope of the call is tied to the
 // Go context tie, if there is one. A nil c is a function without handlers.
-func FromGo[R any](c *Crossed, tie context.Context, body func(*Ctx) R) (result R, failed *Failed) {
+func FromGo[R any](c *Crossed, tie context.Context, body func(*Ctx) R) (R, *Failed) {
+	result, failed := called(c, tie, body)
+	if failed != nil {
+		failed = c.ended(failed.x)
+	}
+	return result, failed
+}
+
+// called is attempt for a call from Go, without a function of its own, as every
+// packet of a library may be such a call.
+func called[R any](c *Crossed, tie context.Context, body func(*Ctx) R) (result R, failed *Failed) {
 	returned := false
 	defer func() {
 		if returned {
 			return
 		}
 		if x := recover(); x != nil {
-			failed = c.ended(kept(x))
+			failed = &Failed{kept(x)}
 		}
 		// Otherwise Go code is ending the goroutine (runtime.Goexit), and
 		// nothing below here runs again.
