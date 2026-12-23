@@ -1,0 +1,66 @@
+== Main.kelp
+Main.kelp:29:3: error[E0303]: quietly takes 1 argument besides the rest of the block, but 0 are given
+29 |   with quietly()
+   |   ^~~~~~~~~~~~~~
+    note: its type is ?a fn(String, ?a fn())
+Main.kelp:34:3: error[E0303]: quietly takes 1 argument besides the rest of the block, but 3 are given
+34 |   with quietly("a", "b", "c")
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:39:3: error[E0300]: the rest of the block gets a value here, of type Folder, which needs a name
+39 |   with temporary()
+   |   ^~~~~~~~~~~~~~~~
+    note: with name = f(x); with _ = f(x) when it is not needed
+Main.kelp:44:8: error[E0300]: the rest of the block gets no value here: write "with" and the call alone
+44 |   with x = quietly("a")
+   |        ^
+Main.kelp:49:3: error[E0300]: the rest of the block gets 2 values here, and "with" binds one
+49 |   with (x, y) = two()
+   |   ^~~~~~~~~~~~~~~~~~~
+    note: write the action as a lambda with 2 parameters
+Main.kelp:54:3: error[E0300]: type mismatch: expected Int, found String
+54 |   with folder = temporary()
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~
+    note: the value of the block is what temporary returns
+Main.kelp:60:3: error[E0400]: the effect Go is not handled: the rest of the block is expected to perform nothing: it is pure
+60 |   print("a")
+   |   ^~~~~~~~~~
+Main.kelp:59:3: note: it is the action of this "with"
+Main.kelp:65:3: error[E0303]: good takes no arguments, so "with" cannot give it the rest of the block
+65 |   with good()
+   |   ^~~~~~~~~~~
+Main.kelp:70:3: error[E0400]: the effect Go is not handled: noEffect does not require it
+70 |   with folder = temporary()
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:69:1: note: noEffect may perform nothing: it is pure
+    note: nothing handles Go but the program's start: add it to the requirements of noEffect and of its callers up to main, or make the call where Go is there already
+    fix: add Go to the requirements of noEffect
+Main.kelp:75:8: error[E0300]: type mismatch: expected Folder, found String
+75 |   with String folder = temporary()
+   |        ^~~~~~
+Main.kelp:76:9: error[E0300]: type mismatch: expected String, found Folder
+76 |   print(folder)
+   |         ^~~~~~
+Main.kelp:81:8: error[E0214]: the name folder is already bound
+81 |   with folder = temporary()
+   |        ^~~~~~
+Main.kelp:80:3: note: the earlier binding
+    note: there is no mutation: choose a new name for the new value
+Main.kelp:86:8: error[E0300]: type mismatch: expected Folder, found Option<?a>
+86 |   with Some(x) = temporary()
+   |        ^~~~~~~
+Main.kelp:94:7: error[E0402]: abort may not follow a "with"
+94 |       abort 3
+   |       ^~~~~~~
+    note: the function that gets the rest of the block could run it after the match has finished, when there is nothing left to abort; bind what the arm needs from it, x = f((y) -> ...), and abort below
+Main.kelp:100:11: error[E0307]: if without else must have type (), but this branch has type String
+100 |   if True {
+    |           ^
+    note: add an `else { ... }` branch: every if that has a value has one, and there is no early return
+Main.kelp:108:16: error[E0300]: type mismatch: expected String, found an integer literal
+108 |   with quietly(1)
+    |                ^
+    note: a number is put into a text: "n is ${n}"
+    fix: write a string
+Main.kelp:113:8: error[E0200]: unknown name nothing
+113 |   with nothing("a")
+    |        ^~~~~~~

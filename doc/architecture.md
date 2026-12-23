@@ -184,6 +184,12 @@ A comma-separated list accepts a trailing comma, which the formatter removes.
   with a top-level or imported name; the local wins inside its scope.
 - A non-final step that is not a binding must have type `()`.
 
+- A step `with x = f(y)` is written out by the parser as the call `f(y, (x) -> { rest })`,
+  the result of its block (`Lambda.With`, `syntax.WithStep`). The call, the argument and
+  the lambda have the span of the step's own line, so that messages are about that
+  line; the body, a `Block` of the steps below, lies outside it. The checker knows of it
+  for its messages only (`check/with.go`).
+
 ### Match arms
 
 - An arm that begins `Effect.op(` or `Module.Effect.op(` is an operation arm
@@ -251,6 +257,26 @@ for a function type wherever it stands.
 - What needs a type that is not known yet (a selection, `...value`, `...` in a
   tuple or record pattern) waits until the body is checked
   (`body.whenKnown`). A type that stays unknown is an error, E0305.
+
+### `Each` of a type that is not known
+
+`Each<f, a>` is a `types.Each` while `a` is a type variable or not solved yet, and
+otherwise the record. Nobody has to turn the one into the other: `types.Resolve`
+gives the record as soon as `a` is known, so code that looks at types through
+it sees an `Each` only where the fields cannot be told, and treats it like a type
+variable. What tells the fields is `Each.In`, one `types.Fields` per check; each
+declaration read from an interface gets that of the module being checked
+(`checker.here`), and `core.Module.KnowFields` sets it for the phases after the check.
+A phase that substitutes across modules uses `types.SubstIn`.
+
+Two `Each` that wait for an unknown type, or one and a record, cannot be unified yet:
+the pair is kept in the `types.Supply` and unified when the type is solved.
+`Record.Hidden` marks the record of a type that is opaque in the module being checked.
+
+In Go, a value whose type is an unreduced `Each` is an `any` that holds the record's
+struct, converted where the type is known, like `f<a>` for a variable `f`. An effect's
+runtime identity has the record's text there too, so the key of such an `a` carries
+the texts of its fields (`rt.FieldsKey`).
 
 ### Functions with fewer requirements
 

@@ -1,0 +1,39 @@
+/// Effects for the fields of a row that only the caller knows. A handler is found
+/// by the type its effect is for, so that of `Each<Option, row>` must be the one of the record that
+/// the caller wrote.
+
+type Asked(String digest, String since)
+
+type Held<row>(fn[State<Each<Option, row>>]() change)
+
+Each<Option, row> _after[State<Each<Option, row>>, r](row _, fn[r]() first) {
+  first()
+  State.get()
+}
+
+String _held[State<Each<Option, row>>](Held<row> held, String fn(Each<Option, row>) show) {
+  held.change()
+  show(State.get())
+}
+
+/// Handles the effect itself, for a row that it does not know.
+String _inside(row row, Each<Option, row> given, String fn(Each<Option, row>) show) {
+  (text, _) = runState(given, () -> show(_after(row, () -> ())))
+  text
+}
+
+String run() {
+  row = Asked(digest = "a", since = "1")
+  show = (Each<Option, Asked> all) -> "${all.digest} ${all.since}"
+  (text, last) = runState((digest = Some("x"), since = Some("2")), () -> {
+    (inner, other) = runState((digest = Some("other")), () -> {
+      State.update((_) -> (digest = Some("y"), since = None))
+      after = _after(row, () -> State.update((_) -> (digest = Some("changed"))))
+      show(after)
+    })
+    Held<Asked> change =
+      Held(change = () -> State.update((_) -> (digest = Some("z"), since = Some("9"))))
+    "${inner}, ${other}, ${_held(change, show)}, ${_inside(row, (digest = None, since = Some("5")), show)}"
+  })
+  "${text}, ${last}"
+}

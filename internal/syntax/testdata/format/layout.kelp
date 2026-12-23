@@ -173,3 +173,13 @@ Result<Invitation, NotOpened> pipeline[
     })
     |> Foldable.sum
 }
+
+keep[Go, Async](Path path) {
+  with Log.run(LogInfo)
+  with folder = File.temporary()
+  with (telegram, sent) = Telegram.recording(folder, Update(id = 1, text = "hello", from = "me"))
+
+  // The rest of the block is what the last one is given.
+  with file = using(() -> Os.Create("${folder}/notes.md"), (file) -> file.Close())
+  Telegram.send(telegram, "written to ${file.Name()}")
+}

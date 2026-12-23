@@ -1,0 +1,34 @@
+/// Functions that run an action, as handlers and scopes do.
+
+import Std.Array
+
+/// What happened, in order.
+effect Trail {
+  leave(String mark)
+}
+
+(a, Array<String>) trailed[r](a fn[Trail, r]() action) {
+  runState([], () -> match action() {
+    Trail.leave(mark) -> State.update((marks) -> marks ++ [mark])
+  })
+}
+
+a entered[Trail, r](String name, a fn[Trail, r]() action) {
+  Trail.leave("in ${name}")
+  result = action()
+  Trail.leave("out ${name}")
+  result
+}
+
+a lent[Trail, r](String name, a fn[Trail, r](String) action) {
+  entered(name, () -> action("${name}!"))
+}
+
+a pair[Trail, r](String name, a fn[Trail, r]((String, String)) action) {
+  action((name, name))
+}
+
+a lentNumber[Trail, r](a fn[Trail, r](Int) action) {
+  Trail.leave("seven")
+  action(7)
+}

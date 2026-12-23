@@ -506,6 +506,10 @@ func (c *checker) unknownTypeVar(name string, at diag.Span) {
 		next.Col++
 		d.Message = "Kelp has no " + name + ": a binding is written name = value"
 		d = d.WithFix("remove "+name, c.replace(at.Start, next, ""))
+	case "use", "using":
+		d.Message = "Kelp has no " + name + ": the rest of a block is given to a function by \"with\": with file = f(x)"
+		d = d.WithNote("with file = using(() -> open(), (file) -> close(file)) closes at the end of the block").
+			WithFix("write with", diag.TextEdit{Span: at, NewText: "with"})
 	default:
 		if note := typeVarNote(name); note != "" {
 			to, _ := syntax.ForeignType(name)
@@ -669,6 +673,9 @@ func (c *checker) foreignMismatch(d diag.Diagnostic, e syntax.Expr, expected, fo
 			return d.WithNote("%s returns nothing; %s sends in the same way and tells whether it was sent", text, offer).
 				WithFix("write "+offer, c.replace(call.Fn.Span().Start, call.Fn.Span().End, offer))
 		}
+	}
+	if w, _ := syntax.WithStep(stripParens(e)); w != nil {
+		return d // withValue
 	}
 	if _, ok := stripParens(e).(*syntax.Call); ok && types.Equal(exp, types.Unit) {
 		return d.WithNote("nothing is expected here; a block may discard what a call returns: `{ _ = %s(...) }`", c.mod.Text(stripParens(e).(*syntax.Call).Fn.Span()))

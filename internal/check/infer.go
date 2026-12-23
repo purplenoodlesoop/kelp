@@ -24,6 +24,7 @@ type body struct {
 	handlers []*handledEffect
 	dups     []*dupHandlers
 	places   []*place
+	eachUses []eachUse
 	declared *types.EffectRow // the requirements of the definition
 	last     []func()         // run when no type will be learned any more, before constraints are solved
 	late     []func()         // run when every type of the body is known
@@ -104,6 +105,8 @@ type ctx struct {
 	// lambdaInClause is set inside a lambda written in an operation arm,
 	// where abort is not allowed (SPEC.md section 7).
 	lambdaInClause bool
+	// afterWith is set in the rest of a block after a step "with".
+	afterWith bool
 	// goResult is the result type of the function given to Go whose body
 	// this is, where Go.nil may be returned.
 	goResult types.Type
@@ -130,6 +133,7 @@ type ambOrigin struct {
 	name string
 	span diag.Span
 	fn   *syntax.FuncDecl // the declaration, for fixes
+	with bool             // the rest of a block after "with"
 	// performed collects the effects in the body of a lambda passed to Go,
 	// and callback is that lambda where they become requirements of the
 	// function that passes it.
@@ -247,6 +251,12 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			}
 		}
 	case *syntax.Lambda:
+		if e.With {
+			if f := c.withFits(e, want); f != nil {
+				ce, _ := c.inferLambda(x, e, f, &ambOrigin{kind: originInferred})
+				return ce
+			}
+		}
 		if g, ok := c.goFormed(want); ok && g.Kind != types.GoArrayType {
 			if t, p, ok := c.kelpForm(g, false); ok {
 				if f, ok := t.(*types.Func); ok && (len(f.Params) == len(e.Params) || leavesContext(f, len(e.Params))) {
@@ -256,7 +266,7 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			}
 		}
 		if f, ok := types.Resolve(want).(*types.Func); ok && len(f.Params) == len(e.Params) {
-			origin := &ambOrigin{kind: originExpected, span: e.Span()}
+			origin := &ambOrigin{kind: originExpected, span: e.Span(), with: e.With}
 			if x.origin != nil && x.origin.kind == originCallback {
 				origin = x.origin
 			}
@@ -490,6 +500,7 @@ func schemeArity(s *types.Scheme) int {
 func (c *checker) instantiateGlobal(x *ctx, span diag.Span, q types.QName, sc *types.Scheme) (core.Expr, types.Type) {
 	t, cs, metas := types.Instantiate(&c.supply, sc, level)
 	t = c.openRow(t)
+	c.usesEach(x.b, span, q.Name, t)
 	c.checkGoArgs(x, q, metaTypes(metas), span)
 	c.checkCopies(x, q, sc, metaTypes(metas), span)
 	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs), TypeArgs: metaTypes(metas), Scheme: sc}
@@ -513,6 +524,7 @@ func (c *checker) methodValue(x *ctx, span diag.Span, cl *types.ClassInfo, m *ty
 		targs = append(targs, mv)
 	}
 	t := c.openRow(types.Subst(m.Scheme.Type, sub))
+	c.usesEach(x.b, span, m.Name, t)
 	me := &core.Method{Info: core.Info{Span: span, Type: t}, Class: cl.Name, Name: m.Name, Index: m.Index, TypeArgs: targs}
 	x.b.want(types.Constraint{Class: cl.Name, Type: p}, &me.Dict, span)
 	if len(m.Scheme.Constraints) == 0 {
@@ -575,6 +587,7 @@ func metaTypes(ms []*types.Meta) []types.Type {
 // pure lambda. A constructor with named fields is not a value.
 func (c *checker) ctorValue(x *ctx, d *types.DataInfo, ct *types.CtorInfo, span diag.Span) (core.Expr, types.Type) {
 	fields, res, targs := c.instCtor(d, ct)
+	c.usesEach(x.b, span, ct.Name, fields...)
 	if c.opaqueUse(d, span, "built") {
 		return errExpr(span), types.ErrorType
 	}
@@ -624,6 +637,7 @@ func (c *checker) instOp(e *types.EffectInfo, op *types.OpInfo) ([]types.Type, t
 
 func (c *checker) opValue(x *ctx, e *types.EffectInfo, op *types.OpInfo, span diag.Span) (core.Expr, types.Type) {
 	ps, res, label, targs := c.instOp(e, op)
+	c.usesEach(x.b, span, op.Name, append(ps[:len(ps):len(ps)], res, label)...)
 	params := make([]*core.Var, len(ps))
 	args := make([]core.Expr, len(ps))
 	for i, p := range ps {
@@ -836,7 +850,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 			x.b.wanted = slices.DeleteFunc(x.b.wanted, func(w *wanted) bool { return w.slot == &m.Dict })
 		}
 		c.inferArgs(x, e.Args)
-		if len(e.Args) < len(f.Params) {
+		if w, _ := syntax.WithStep(e); w != nil || len(e.Args) < len(f.Params) {
 			return errExpr(e.Span()), types.ErrorType // it may have been meant as a function
 		}
 		return errExpr(e.Span()), f.Result
@@ -882,6 +896,10 @@ func (c *checker) arityError(e *syntax.Call, name string, want int) {
 	if name == "" {
 		name = "the function"
 	}
+	if w, _ := syntax.WithStep(e); w != nil {
+		c.withArity(e, name, want)
+		return
+	}
 	span := e.Span()
 	if len(e.Args) > want {
 		span = e.Args[want].Span().Join(e.Args[len(e.Args)-1].Span())
@@ -904,6 +922,7 @@ func isAre(n int) string {
 
 func (c *checker) perform(x *ctx, e *syntax.Call, ef *types.EffectInfo, op *types.OpInfo) (core.Expr, types.Type) {
 	ps, res, label, targs := c.instOp(ef, op)
+	c.usesEach(x.b, e.Fn.Span(), op.Name, append(ps[:len(ps):len(ps)], res, label)...)
 	if len(ps) != len(e.Args) {
 		c.arityError(e, "the operation "+ef.Name.Name+"."+op.Name, len(ps))
 		c.inferArgs(x, e.Args)
@@ -1053,7 +1072,7 @@ func (c *checker) inferLambda(x *ctx, e *syntax.Lambda, want *types.Func, origin
 		}
 	}
 	params, en, lets := c.bindParams(x, pats, ps)
-	inner := &ctx{b: x.b, tvs: x.tvs, env: en, amb: row, origin: origin, lambdaInClause: x.clause != nil || x.lambdaInClause}
+	inner := &ctx{b: x.b, tvs: x.tvs, env: en, amb: row, origin: origin, lambdaInClause: x.clause != nil || x.lambdaInClause, afterWith: e.With}
 	if origin != nil && origin.kind == originCallback {
 		inner.goResult = res
 	}
@@ -1350,6 +1369,11 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 	shown := "the type " + c.show(rt)[0]
 	if !ok {
 		d := diag.Errorf(CodeUnknownField, e.NameSpan, "%s has no field %s", shown, e.Name)
+		if note := c.noFieldsNote(rt); note != "" {
+			d.Message = strings.TrimPrefix(shown, "the type ") + " has no field that can be read here"
+			c.add(d.WithNote("%s", note))
+			return bad()
+		}
 		if h, ok := c.methodOnValue(d, e, call, rt); ok {
 			c.add(h)
 			return bad()
@@ -1458,6 +1482,12 @@ func (c *checker) inferUnary(x *ctx, e *syntax.Unary) (core.Expr, types.Type) {
 // Abort
 
 func (c *checker) inferAbort(x *ctx, e *syntax.Abort) (core.Expr, types.Type) {
+	if x.clause == nil && x.lambdaInClause && x.afterWith {
+		c.add(diag.Errorf(CodeAbortOutsideHandler, e.Span(), "abort may not follow a \"with\"").
+			WithNote("the function that gets the rest of the block could run it after the match has finished, when there is nothing left to abort; bind what the arm needs from it, x = f((y) -> ...), and abort below"))
+		c.infer(x, e.Value)
+		return errExpr(e.Span()), types.ErrorType
+	}
 	if x.clause == nil && x.lambdaInClause {
 		c.add(diag.Errorf(CodeAbortOutsideHandler, e.Span(), "abort may not appear inside a lambda").
 			WithNote("the lambda could run after the match has finished, when there is nothing left to abort; abort in the operation arm itself"))

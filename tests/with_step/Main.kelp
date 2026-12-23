@@ -1,0 +1,84 @@
+import Scope (Trail)
+import Std.Array
+import Std.Process
+import Std.String
+import Std.Task
+
+/// Every form, beside what it stands for.
+String _written[Trail]() {
+  with Scope.entered("a")
+  with name = Scope.lent("b")
+  with (first, second) = Scope.pair("c")
+  with Int number = Scope.lentNumber()
+  with _ = Scope.lent("d")
+  Trail.leave("${name} ${first} ${second} ${number}")
+  "value"
+}
+
+String _nested[Trail]() {
+  Scope.entered("a", () -> Scope.lent("b", (name) -> Scope.pair("c", ((first, second)) ->
+    Scope.lentNumber((Int number) -> Scope.lent("d", (_) -> {
+      Trail.leave("${name} ${first} ${second} ${number}")
+      "value"
+    }))
+  )))
+}
+
+/// In a lambda, an arm and a branch, which need their braces for it.
+String _places[Trail](Option<String> given) {
+  texts = Functor.map(["x", "y"], (text) -> {
+    with name = Scope.lent(text)
+    "<${name}>"
+  })
+  match given {
+    Some(text) -> {
+      with Scope.entered(text)
+      "${texts}"
+    },
+    None -> if Array.length(texts) > 1 {
+      with name = Scope.lent("else")
+      name
+    } else {
+      "none"
+    }
+  }
+}
+
+/// `with` is a name as well.
+Int _with(Int fn(Int, Int fn(Int)) with) {
+  with(1, (n) -> n)
+}
+
+Int with(Int n, Int fn(Int) change) {
+  change(n + 1)
+}
+
+Result<String, Int> _fails[Trail]() {
+  with try()
+  with name = Scope.lent("e")
+  if String.length(name) > 0 { Fail.raise("no ${name}") } else { 1 }
+}
+
+main[Go, Async]() {
+  (written, one) = Scope.trailed(_written)
+  (nested, other) = Scope.trailed(_nested)
+  Process.print("${written} ${one}")
+  Process.print("${(written, one) == (nested, other)}")
+  Process.print("${Scope.trailed(() -> _places(Some("s")))}")
+  Process.print("${Scope.trailed(() -> _places(None))}")
+  Process.print("${with(1, (n) -> n)} ${_with((n, _) -> n + 5)}")
+  Process.print("${Scope.trailed(_fails)}")
+  with word = using(() -> "held", (word) -> Process.print("${word}: released"))
+  with Task.scope()
+  Task.start(() -> Process.print("${word}: task"))
+}
+
+theBlockHasTheValueOfTheCall[Test]() {
+  with (value, trail) = _held()
+  Test.assertEqual("value", value)
+  Test.assertEqual(8, Array.length(trail))
+}
+
+a _held[r](a fn[r]((String, Array<String>)) use) {
+  use(Scope.trailed(_written))
+}

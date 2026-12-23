@@ -1,0 +1,46 @@
+Each of a type variable is the record once the variable is known.
+-- Lib.kelp --
+type Column<a>(String name)
+
+type Table<key, row> = Rows<key, row, Each<Column, row>>
+
+opaque type Rows<key, row, columns>(columns columns, Column<key> key)
+
+type Marks<row>(Each<Option, row> marks)
+
+Table<key, row> table[Columns<Each<Column, row>>](Column<key> fn(Each<Column, row>) key) {
+  columns = Columns.columns()
+  Rows(columns, key = key(columns))
+}
+
+class Columns<a> {
+  a columns()
+}
+
+instance Columns<Record<label, fields>>[Columns<fields>] {
+  columns() { Record(fields = Columns.columns()) }
+}
+
+instance Columns<NoFields> {
+  columns() { NoFields }
+}
+
+instance Columns<Field<label, column, rest>>[_IsColumn<column>, Columns<rest>] {
+  columns() { Field(value = _IsColumn.column(), rest = Columns.columns()) }
+}
+
+class _IsColumn<a> {
+  a column()
+}
+
+instance _IsColumn<Column<a>> {
+  column() { Column("name") }
+}
+-- Main.kelp --
+import Lib (Column, Marks, Table)
+
+type Device(String digest)
+
+Table<String, Device> devices = Lib.table((device) -> device.digest)
+
+String shown(Marks<Device> marks) { "${marks}" }

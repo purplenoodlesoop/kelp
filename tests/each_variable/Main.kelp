@@ -1,0 +1,58 @@
+import Asked
+import Secrets (Token)
+import Std.Array
+import Std.Process
+import Table (Column, Marked, Shelf, Table)
+
+type Device(String digest as "device_digest", Int since)
+
+type Pair<a>(a first, a second)
+
+Table<String, Device> devices = Table.table("devices", (device) -> device.digest)
+
+Table<Int, (Int id, String name)> people = Table.table("people", (person) -> person.id)
+
+/// The row is known only where this is called.
+Table<key, Pair<a>> pairs[Show<a>](Column<key> fn(Each<Column, Pair<a>>) key) {
+  Table.table("pairs", key)
+}
+
+/// A table of another module's opaque rows can be held and passed on.
+Array<Table<String, Token>> tokens = [Secrets.tokens, Secrets.tokens]
+
+String names[Table.Columns<Each<Column, row>>](
+  Shelf<row> shelf,
+  String fn(Each<Column, row>) name
+) {
+  "${name(Table.columnsOf(shelf))} ${name(Table.Columns.columns())}"
+}
+
+main[Go, Async]() {
+  Process.print(Table.keyOf(devices))
+  Process.print(Table.nameOf(devices, (device) -> device.since))
+  Process.print(Table.written(devices, Device(digest = "ab", since = 3), (columns, row) ->
+    (columns.since, row.since)
+  ))
+  Process.print(Table.keyOf(people))
+  Table<Int, Pair<Int>> numbers = pairs((pair) -> pair.second)
+  Process.print(Table.keyOf(numbers))
+  Process.print(Table.nameOf(numbers, (pair) -> pair.first))
+  Shelf<Device> shelf = Table.shelf("left")
+  Process.print(names(shelf, (columns) -> "${columns.digest.name}+${columns.since.name}"))
+  Process.print("${Array.length(Table.twice(shelf))}")
+  Process.print("${Array.length(tokens)}")
+  Foldable.forEach(tokens, (table) -> Process.print(Secrets.shown(table)))
+  Marked<Device> marked = Table.marked((digest = Some("x"), since = None))
+  Process.print("${marked}")
+  Process.print("${marked == Marked(...marked, count = 2)} ${marked.marks.digest}")
+  chosen = Table.chosen(False, marked, (digest = None, since = Some(4)))
+  Process.print("${chosen.since}")
+  Process.print(Asked.run())
+}
+
+chosenKnowsItsRow[Test]() {
+  Marked<Device> one = Table.marked((digest = Some("a"), since = Some(1)))
+  Marked<Device> other = Table.marked((digest = None, since = Some(2)))
+  Test.assertEqual((digest = None, since = Some(2)), Table.chosen(False, one, other.marks))
+  Test.assertEqual([Some("a")], Functor.map([one], (marked) -> marked.marks.digest))
+}

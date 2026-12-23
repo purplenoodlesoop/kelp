@@ -176,7 +176,8 @@ findsVersions[Test, Go]() {
 `Each<Column, Device>` is the record `Device` with every field in a `Column`:
 `(Column<String> name, Column<Int> since)`. With an instance that derives the names, a
 caller writes `device.since`, and the compiler knows that it exists and that it is a
-number.
+number. The library writes `Each<Column, row>` with its own type variable, so that the caller
+names the row and nothing else.
 
 ```kelp names/Table.kelp
 /// The columns of a type, by its fields.
@@ -187,10 +188,10 @@ import Std.Json
 opaque type Column<a>(String name)
 
 /// A table with a row for each `row`.
-opaque type Table<row, columns>(String name, columns columns)
+opaque type Table<row>(String name, Each<Column, row> columns)
 
-/// `Table<Device, Each<Column, Device>> devices = Table.of("devices")`
-Table<row, columns> of[Columns<columns>](String name) {
+/// `Table<Device> devices = Table.of("devices")`
+Table<row> of[Columns<Each<Column, row>>](String name) {
   Table(name, columns = Columns.columns())
 }
 
@@ -203,7 +204,7 @@ Condition is[Show<a>](Column<a> column, a value) {
 }
 
 /// What finds these rows, for a person to read.
-String explain(Table<row, columns> table, Condition fn(columns) condition) {
+String explain(Table<row> table, Condition fn(Each<Column, row>) condition) {
   "${table.name} where ${condition(table.columns).text}"
 }
 
@@ -248,7 +249,7 @@ import Table (Column, Table)
 
 type Device(String name, Int since, Bool isLost)
 
-Table<Device, Each<Column, Device>> devices = Table.of("devices")
+Table<Device> devices = Table.of("devices")
 
 namesTheColumnByItsField[Test]() {
   lost = Table.explain(devices, (device) -> Table.is(device.isLost, True))
@@ -368,6 +369,8 @@ upWhenAnswering200[Test]() {
   with the interface's type: `Array<Expr.Any> load = [Go.ptr(payload), Go.ptr(mask)]`.
 - An `error` that Go gives a callback is an `Option<Go.Error>`. An `error` in a field of a
   struct is not: read it with `Go.optional` where Go leaves it nil.
+- A function that runs an action takes it last, with one parameter or none, a tuple or a type
+  for several values: callers then write `with connection = Pool.lent(pool)`.
 - Release with `using`, never with a last line that a failure skips.
 - A Go call that waits for somebody else and takes no context does not end when its task is
   cancelled, and then neither does the scope. End it from beside: `Task.race` with

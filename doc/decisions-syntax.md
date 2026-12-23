@@ -105,6 +105,8 @@ standard library.
 - `else` on the line after the `}` of an `if` is E0114, with a fix joining the lines; the `else` is then accepted.
 - `T fn(A) fn(B)` is read left to right: a function of `B` returning `T fn(A)`.
 - `|` binds weaker than anything in a pattern; `as` beside `|` needs parentheses, because `A | B as x` could mean either. Parentheses do not hide a bare variable: `(x) -> e` is still E0120.
+- `with` takes a call and nothing else: with one form, `with f()`, a reader sees that something is called, and `with f` is an error with the fix `()`. A pipe there would hide which call gets the block.
+- Each step `with` counts as a level of nesting, since that is what it stands for.
 - A guard ends at the first `->` at bracket depth 0, so in `Some(x) if (a) -> b` the guard is `(a)`. A lambda in a guard is written in parentheses.
 - `()`, `None()` and `type Stop()`: empty parentheses after a declared variant or in a variant's pattern are an error (E0140). In an expression they are left to the checker, because `Os.Getpid()` has the same shape.
 - A pattern that skips everything is written `_`, so `(...)` and `[...]` are errors with that fix.
@@ -131,6 +133,7 @@ standard library.
 - What follows `->` and `=` (see "Bodies" below) and argument lists ("Calls") have rules of their own.
 - A `()` after a last `_ = e` is removed, since the block gives nothing anyway, unless a comment stands on its line or between the two (`blockItems`).
 - Braces around a single expression after `->` or `=` are removed: `(x) -> { f(x) }` is `(x) -> f(x)`. They stay when they hold a comment, and in `f = { (x) -> f(x) }`, where removing them would make the lambda call itself. Around an argument, `C({ x })`, they stay too, since `C(x)` may be short for `C(x = x)`. This is the only change the formatter makes to the parse tree.
+- A step `with` is printed as the call without its last argument, and the steps below it in the same block. Nested actions are not turned into `with`: which reads better depends on what the action is, and the formatter does not change the tree.
 - Broken variants: `type T =`, then each variant on its own indented line after `| `. The leading `|` is written only then.
 - A guard that does not fit beside its pattern has a line of its own, two levels in, so that it does not look like the arm's body.
 - A signature that does not fit breaks its parameters first, then its requirements, and its result type last. Function types follow the same order.

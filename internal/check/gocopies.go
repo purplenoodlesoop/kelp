@@ -84,6 +84,9 @@ func (c *checker) sharesOver(t types.Type, v *types.Var, seen map[types.QName]bo
 				}
 			}
 		}
+	case *types.Each:
+		// Its fields hold values that mention v, in f or in themselves.
+		return c.sharesOver(t.Fun, v, seen) || c.sharesOver(t.Of, v, seen)
 	case *types.Tuple:
 		return any1(t.Elems)
 	case *types.Record:

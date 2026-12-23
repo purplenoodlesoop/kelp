@@ -23,6 +23,8 @@ type binding struct {
 	// key is the Go expression for the text that identifies what the variable
 	// stands for (keys.go).
 	key string
+	// keyFields is set when the key has the texts of the fields too.
+	keyFields bool
 	// fwd and back name the functions that convert values of the variable
 	// inside a converter (boxConvDecl); empty elsewhere.
 	fwd, back string
@@ -81,6 +83,7 @@ const (
 	shFunc                    // fn
 	shTuple                   // args are the elements
 	shRecord                  // args are the fields, labels their names
+	shEach                    // an Each whose fields are not known here
 )
 
 // shape is the outermost structure of a view.
@@ -127,6 +130,8 @@ func (e *emitter) norm(v view) shape {
 		return shape{kind: shVar, b: b}
 	case *types.Func:
 		return shape{kind: shFunc, fn: t, env: v.env}
+	case *types.Each:
+		return shape{kind: shEach}
 	case *types.Tuple:
 		return shape{kind: shTuple, args: within(t.Elems)}
 	case *types.Record:
@@ -158,7 +163,7 @@ func (e *emitter) gv(v view) string {
 		return e.conType(s.con, s.args)
 	case shVar:
 		return s.b.goType
-	case shBoxed:
+	case shBoxed, shEach:
 		return "any"
 	case shFunc:
 		return "func(" + strings.Join(e.funcParams(s, ""), ", ") + ") " + e.gt(s.env, s.fn.Result)

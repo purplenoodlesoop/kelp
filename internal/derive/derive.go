@@ -64,6 +64,13 @@ func Expand(m *core.Module, views func(module string) *core.Module) (*core.Modul
 	x := &expander{m: m, views: views, used: map[string]*core.Module{}, insts: map[types.InstanceID]*core.Instance{},
 		defs: map[types.QName]*core.Def{}, classes: map[types.QName]*types.ClassInfo{}, data: map[types.QName]*types.DataInfo{},
 		effects: map[types.QName]*types.EffectInfo{}, loops: map[*core.Def]bool{}, vars: 100000, handles: 100000} // apart from those of m
+	if m.Fields != nil {
+		// What comes from other modules mentions types that m itself does not.
+		m.Fields.Set(func(q types.QName) (*types.DataInfo, bool) {
+			x.module(m.Name)
+			return x.data[q], false
+		})
+	}
 	out := *m
 	out.Instances = nil
 	for _, in := range m.Instances {
@@ -73,9 +80,11 @@ func Expand(m *core.Module, views func(module string) *core.Module) (*core.Modul
 		out.Instances = append(out.Instances, in)
 	}
 	if len(x.used) == 0 {
+		m.KnowFields(m)
 		return m, nil
 	}
 	x.foreign(&out)
+	out.KnowFields(&out)
 	return &out, slices.Sorted(maps.Keys(x.used))
 }
 
@@ -230,7 +239,7 @@ func (x *expander) instance(d *core.DictInst) *core.Instance {
 
 // within is the context of the code of an instance at a dictionary.
 func (x *expander) within(d *core.DictInst, in *core.Instance) *ctx {
-	c := &ctx{types: map[*types.Var]types.Type{}, dicts: map[*core.DictVar]core.Dict{}, module: d.Module}
+	c := &ctx{types: map[*types.Var]types.Type{}, fields: x.m.Fields, dicts: map[*core.DictVar]core.Dict{}, module: d.Module}
 	for i, v := range in.Info.Vars {
 		c.types[v] = d.TypeArgs[i]
 	}
@@ -387,7 +396,7 @@ func (x *expander) methodFrom(in *core.Instance, class *types.ClassInfo, mi *typ
 		impl.Default = true
 		return impl, ""
 	}
-	ft := types.Subst(mi.Scheme.Type, map[*types.Var]types.Type{class.Param: in.Info.Type}).(*types.Func)
+	ft := types.SubstIn(mi.Scheme.Type, map[*types.Var]types.Type{class.Param: in.Info.Type}, x.m.Fields).(*types.Func)
 	declared := mi.Scheme.Type.(*types.Func)
 	isParam := func(t types.Type) bool { return types.Resolve(t) == types.Type(class.Param) }
 	mentions := func(t types.Type) bool { return slices.Contains(types.FreeVars(t), class.Param) }
@@ -504,7 +513,7 @@ func (k *backK) leaf(e *evaluator, v *val, b *builder) {
 
 // own replaces the class parameter by the type.
 func (k *backK) own(t types.Type) types.Type {
-	return types.Subst(t, map[*types.Var]types.Type{k.param: types.Resolve(k.from.Type).(*types.Func).Result})
+	return types.SubstIn(t, map[*types.Var]types.Type{k.param: types.Resolve(k.from.Type).(*types.Func).Result}, k.e.x.m.Fields)
 }
 
 // back converts v, whose type is t with the view for the class parameter.
@@ -549,7 +558,7 @@ func (k *backK) back(t types.Type, v *val, b *builder) *val {
 		_, y.TypeArgs = types.Spine(info.Type)
 		out := &conVal{node: &y}
 		for i, f := range v.con.fields {
-			out.fields = append(out.fields, k.back(types.Subst(d.Ctors[n.Tag].Fields[i], sub), f, b))
+			out.fields = append(out.fields, k.back(types.SubstIn(d.Ctors[n.Tag].Fields[i], sub, e.x.m.Fields), f, b))
 		}
 		return e.later(b, y.Info, &val{con: out})
 	case *core.Array:

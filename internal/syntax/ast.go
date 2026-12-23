@@ -179,6 +179,8 @@ type Param struct {
 	Doc  string
 	Type Type
 	Name *Name
+
+	apart diag.Span // a pattern where the name stands, not reported yet
 }
 
 // Requirements is a bracketed list of requirements "[Users, Show<a>, r]":
@@ -556,6 +558,25 @@ type Lambda struct {
 	Loc
 	Params []*LambdaParam
 	Body   Expr
+	// With is set for the rest of a block after a step "with x = f(y)": the
+	// step is the call f(y, (x) -> { rest }), the result of its block, and this
+	// lambda is its last argument. The call, the argument and the lambda have the
+	// range of the step alone, the line that messages speak of; Body is the
+	// *Block of the steps below it.
+	With bool
+}
+
+// WithStep returns the call and the lambda of a step "with x = f(y)", or nils when
+// x is something else.
+func WithStep(x Expr) (*Call, *Lambda) {
+	c, ok := x.(*Call)
+	if !ok || len(c.Args) == 0 {
+		return nil, nil
+	}
+	if l, ok := c.Args[len(c.Args)-1].Value.(*Lambda); ok && l.With {
+		return c, l
+	}
+	return nil, nil
 }
 
 // LambdaParam is "x", an irrefutable pattern "(a, b)" (Type nil), or "Int x"
@@ -571,7 +592,8 @@ type LambdaParam struct {
 // step is "_ = e", which gives nothing: the value is then "()". A block that
 // ends with any other binding is a syntax error, as is an empty block.
 //
-// Braces in expression position are always a block.
+// Braces in expression position are always a block. A step "with f(x)" makes the
+// steps after it a block of their own, without braces: see Lambda.With.
 type Block struct {
 	Loc
 	Stmts  []Stmt

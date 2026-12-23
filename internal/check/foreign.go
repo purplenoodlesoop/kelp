@@ -163,6 +163,9 @@ func (f *foreign) typ(t types.Type) {
 	case *types.App:
 		f.typ(t.Fun)
 		f.typ(t.Arg)
+	case *types.Each:
+		f.typ(t.Fun)
+		f.typ(t.Of)
 	case *types.Func:
 		f.types(t.Params)
 		f.typ(t.Result)
@@ -172,6 +175,9 @@ func (f *foreign) typ(t types.Type) {
 	case *types.Tuple:
 		f.types(t.Elems)
 	case *types.Record:
+		if t.Hidden != nil {
+			f.typ(t.Hidden.Of)
+		}
 		for _, fd := range t.Fields {
 			f.typ(fd.Type)
 		}

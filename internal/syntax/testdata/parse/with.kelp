@@ -1,0 +1,22 @@
+run(String text) {
+  with Log.run(LogInfo)
+  with folder = File.temporary()
+  File.write("${folder}/notes.md", text)
+}
+
+several(Path path) {
+  before = 1
+  with (_, world) = Tests.world(before)
+  with Map<String, Int> counts = counted()
+  with _ = world.held(path, (x) -> x)
+  after = 2
+
+  // About the last line.
+  use(after)
+}
+
+named(Int with) {
+  with(with)
+  with = 1
+  _ = with + with.name
+}

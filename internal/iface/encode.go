@@ -61,6 +61,7 @@ type wType struct {
 	Func   *wFunc   `json:"func,omitempty"`
 	Tuple  []wType  `json:"tuple,omitempty"`
 	Record *wRecord `json:"record,omitempty"`
+	Each   []wType  `json:"each,omitempty"`
 	Row    *wRow    `json:"row,omitempty"`
 }
 
@@ -377,7 +378,13 @@ func (e *encoder) typ(sc *scope, t types.Type) wType {
 		return wType{Func: &wFunc{Params: e.types(sc, t.Params), Result: e.typ(sc, t.Result), Effects: e.row(sc, t.Effects)}}
 	case *types.Tuple:
 		return wType{Tuple: e.types(sc, t.Elems)}
+	case *types.Each:
+		return wType{Each: []wType{e.typ(sc, t.Fun), e.typ(sc, t.Of)}}
 	case *types.Record:
+		if h := t.Hidden; h != nil {
+			// Who reads it may be the module that sees the fields.
+			return wType{Each: []wType{e.typ(sc, h.Fun), e.typ(sc, h.Of)}}
+		}
 		r := &wRecord{}
 		for _, f := range t.Fields {
 			w := wField{Label: f.Label, Type: e.typ(sc, f.Type)}

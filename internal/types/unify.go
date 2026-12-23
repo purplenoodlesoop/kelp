@@ -32,6 +32,10 @@ type Supply struct {
 	// Elsewhere, when set, reports that a label with unknown type arguments
 	// could be another one than m, which it met first in an open row.
 	Elsewhere func(l, m Type) bool
+	// Later, when set, is asked for what reports that two types do not unify,
+	// when that shows only once more is solved (each.go).
+	Later func(expected, actual Type) (fail func(error))
+	waits []waiting
 }
 
 // Binds counts the metas solved so far; it tells whether trying a deferred
@@ -231,6 +235,9 @@ func (u *unifier) unify(a, b Type) error {
 	if m, ok := b.(*Meta); ok {
 		return u.bind(m, a, true)
 	}
+	if isEach(a) || isEach(b) {
+		return u.unifyEach(a, b)
+	}
 	switch a := a.(type) {
 	case *Con:
 		if b, ok := b.(*Con); ok && a.Name == b.Name {
@@ -309,6 +316,9 @@ func (u *unifier) bind(m *Meta, t Type, flipped bool) error {
 	adjustLevels(t, m.Level)
 	m.Ref = t
 	u.s.binds++
+	if len(u.s.waits) > 0 {
+		u.s.Retry()
+	}
 	return nil
 }
 
@@ -367,6 +377,9 @@ func walk(t Type, f func(Type)) {
 	case *App:
 		walk(t.Fun, f)
 		walk(t.Arg, f)
+	case *Each:
+		walk(t.Fun, f)
+		walk(t.Of, f)
 	case *Func:
 		for _, p := range t.Params {
 			walk(p, f)
@@ -395,6 +408,11 @@ func walk(t Type, f func(Type)) {
 
 func isMeta(t Type) bool {
 	_, ok := t.(*Meta)
+	return ok
+}
+
+func isEach(t Type) bool {
+	_, ok := t.(*Each)
 	return ok
 }
 
@@ -576,10 +594,19 @@ func Compatible(a, b Type) bool {
 	if a == b || isMeta(a) || isMeta(b) || IsError(a) || IsError(b) {
 		return true
 	}
+	if y, ok := b.(*Each); ok && !isEach(a) {
+		a, b = y, a
+	}
 	switch a := a.(type) {
 	case *Con:
 		b, ok := b.(*Con)
 		return ok && a.Name == b.Name
+	case *Each:
+		if b, ok := b.(*Each); ok {
+			return a.Unsolved() || b.Unsolved() || Compatible(a.Fun, b.Fun) && Compatible(a.Of, b.Of)
+		}
+		_, ok := b.(*Record)
+		return ok && a.Unsolved()
 	case *App:
 		b, ok := b.(*App)
 		return ok && Compatible(a.Fun, b.Fun) && Compatible(a.Arg, b.Arg)
@@ -1015,6 +1042,8 @@ func Zonk(t Type) Type {
 	switch t := Resolve(t).(type) {
 	case *App:
 		return &App{Fun: Zonk(t.Fun), Arg: Zonk(t.Arg)}
+	case *Each:
+		return t.with(Zonk(t.Fun), Zonk(t.Of))
 	case *Func:
 		return &Func{Params: zonkList(t.Params), Result: Zonk(t.Result), Effects: ZonkRow(t.Effects)}
 	case *Tuple:
@@ -1025,7 +1054,7 @@ func Zonk(t Type) Type {
 			out[i] = f.WithType(Zonk(f.Type))
 		}
 		slices.SortStableFunc(out, func(a, b Field) int { return strings.Compare(a.Label, b.Label) })
-		return &Record{Fields: out}
+		return &Record{Fields: out, Hidden: t.Hidden}
 	case *EffectRow:
 		return ZonkRow(t)
 	default:
@@ -1213,19 +1242,26 @@ func Subst(t Type, m map[*Var]Type) Type {
 	if len(m) == 0 {
 		return t
 	}
-	return mapType(t, func(t Type) (Type, bool) {
+	return mapType(t, substVars(m))
+}
+
+func substVars(m map[*Var]Type) func(Type) (Type, bool) {
+	return func(t Type) (Type, bool) {
 		if v, ok := t.(*Var); ok {
 			if r, ok := m[v]; ok {
 				return r, true
 			}
 		}
 		return nil, false
-	})
+	}
 }
 
 // mapType rebuilds t bottom-up, replacing every node for which f reports
 // true. Rows whose tail is replaced by a row are flattened.
-func mapType(t Type, f func(Type) (Type, bool)) Type {
+func mapType(t Type, f func(Type) (Type, bool)) Type { return mapTypeIn(t, f, nil) }
+
+// mapTypeIn is mapType that has every Each told by in, unless that is nil.
+func mapTypeIn(t Type, f func(Type) (Type, bool), in *Fields) Type {
 	t = Resolve(t)
 	if t == nil {
 		return nil
@@ -1233,47 +1269,57 @@ func mapType(t Type, f func(Type) (Type, bool)) Type {
 	if r, ok := f(t); ok {
 		return r
 	}
+	if r, ok := t.(*Record); ok && r.Hidden != nil {
+		// Where t goes its fields may be seen.
+		t = r.Hidden
+	}
 	switch t := t.(type) {
+	case *Each:
+		out := t.with(mapTypeIn(t.Fun, f, in), mapTypeIn(t.Of, f, in))
+		if in != nil {
+			out.In = in
+		}
+		return out
 	case *App:
-		return &App{Fun: mapType(t.Fun, f), Arg: mapType(t.Arg, f)}
+		return &App{Fun: mapTypeIn(t.Fun, f, in), Arg: mapTypeIn(t.Arg, f, in)}
 	case *Func:
 		var eff *EffectRow
 		if t.Effects != nil {
-			eff = mapRow(t.Effects, f)
+			eff = mapRow(t.Effects, f, in)
 		} else {
 			eff = PureRow()
 		}
 		ps := make([]Type, len(t.Params))
 		for i, p := range t.Params {
-			ps[i] = mapType(p, f)
+			ps[i] = mapTypeIn(p, f, in)
 		}
-		return &Func{Params: ps, Result: mapType(t.Result, f), Effects: eff}
+		return &Func{Params: ps, Result: mapTypeIn(t.Result, f, in), Effects: eff}
 	case *Tuple:
 		es := make([]Type, len(t.Elems))
 		for i, e := range t.Elems {
-			es[i] = mapType(e, f)
+			es[i] = mapTypeIn(e, f, in)
 		}
 		return &Tuple{Elems: es}
 	case *Record:
 		fs := make([]Field, len(t.Fields))
 		for i, fd := range t.Fields {
-			fs[i] = fd.WithType(mapType(fd.Type, f))
+			fs[i] = fd.WithType(mapTypeIn(fd.Type, f, in))
 		}
 		return &Record{Fields: fs}
 	case *EffectRow:
-		return mapRow(t, f)
+		return mapRow(t, f, in)
 	}
 	return t
 }
 
-func mapRow(r *EffectRow, f func(Type) (Type, bool)) *EffectRow {
+func mapRow(r *EffectRow, f func(Type) (Type, bool), in *Fields) *EffectRow {
 	ls := make([]Type, 0, len(r.Labels))
 	for _, l := range r.Labels {
-		ls = append(ls, mapType(l, f))
+		ls = append(ls, mapTypeIn(l, f, in))
 	}
 	var tail Type
 	if r.Tail != nil {
-		tail = mapType(r.Tail, f)
+		tail = mapTypeIn(r.Tail, f, in)
 		if sub, ok := Resolve(tail).(*EffectRow); ok {
 			ls = append(ls, sub.Labels...)
 			tail = sub.Tail
@@ -1351,6 +1397,9 @@ func equal(a, b Type) bool {
 	case *App:
 		b, ok := b.(*App)
 		return ok && equal(a.Fun, b.Fun) && equal(a.Arg, b.Arg)
+	case *Each:
+		b, ok := b.(*Each)
+		return ok && equal(a.Fun, b.Fun) && equal(a.Of, b.Of)
 	case *Func:
 		b, ok := b.(*Func)
 		return ok && equalList(a.Params, b.Params) && equal(a.Result, b.Result) && equal(a.Effects, b.Effects)

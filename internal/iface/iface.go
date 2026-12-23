@@ -19,7 +19,7 @@ import (
 
 // Version is the serialization format version. Decode rejects other
 // versions; bump it on any incompatible change.
-const Version = 2
+const Version = 3
 
 // Interface is the visible surface of one module.
 //

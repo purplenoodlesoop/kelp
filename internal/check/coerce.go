@@ -167,6 +167,7 @@ func (c *checker) mismatchOf(e syntax.Expr, span diag.Span, want, got types.Type
 	if e == nil || len(c.diags) == n {
 		return
 	}
+	c.withValue(e, want)
 	wf, wd, wok := c.namedFields(want)
 	gf, gd, gok := c.namedFields(got)
 	if !wok || !gok || (wd == nil && gd == nil) || !sameFields(wf, gf) ||

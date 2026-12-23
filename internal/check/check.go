@@ -14,6 +14,7 @@
 //
 //	check.go     entry points and checker state
 //	scope.go     imports, namespaces, name lookup, printing qualifiers
+//	each.go      Each, also of a type that is not known
 //	typeconv.go  syntax types to types.Type, with kind inference
 //	decls.go     declarations: aliases, data, effects, classes, instances,
 //	             signatures; the module interface
@@ -93,6 +94,7 @@ type Config struct {
 func Interface(cfg *Config, m *syntax.Module) (*iface.Interface, []diag.Diagnostic) {
 	c := newChecker(cfg, m)
 	c.declare()
+	c.fields.Set(nil) // an importer knows the fields itself
 	return c.iface, c.sortedDiags()
 }
 
@@ -112,6 +114,7 @@ func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
 	c := newChecker(cfg, m)
 	c.declare()
 	mod := c.checkBodies()
+	mod.KnowFields(mod)
 	if b := c.unreported; b != nil && !diag.HasErrors(c.diags) {
 		span := diag.Span{File: c.file}
 		if b.owner != nil {

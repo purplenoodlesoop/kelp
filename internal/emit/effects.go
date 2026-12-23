@@ -153,7 +153,7 @@ func (e *emitter) handlerDecl(info *types.EffectInfo) string {
 		oenv := e.opEnv(env, info, varTypes(info.Params), op)
 		var ps []string
 		for _, k := range e.opKeys(op) {
-			if k {
+			if k != keyNone {
 				ps = append(ps, "string")
 			}
 		}
@@ -702,7 +702,7 @@ func (f *tfn) makeHandler(name, typ, live string, clauses []string, outer []*out
 	e := f.e
 	lit := func(more ...string) string {
 		fs := append(append([]string(nil), clauses...), more...)
-		return "&" + typ[1:] + "{\n" + strings.Join(fs, ",\n") + ",\n}"
+		return "&" + typ[1:] + fieldLines(fs)
 	}
 	var ps []param
 	var args, again []string
@@ -769,7 +769,7 @@ func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInf
 	b := &block{}
 	var ps []string
 	for i, k := range e.opKeys(op) {
-		if !k {
+		if k == keyNone {
 			continue
 		}
 		name := "TK_" + itoa(i) + "_" + itoa(c.Index)
@@ -777,7 +777,7 @@ func (f *tfn) clause(info *types.EffectInfo, targs []types.Type, op *types.OpInf
 		for j, p := range op.Params {
 			if j < len(c.Params) {
 				if v := counterpart(op.Vars[i], p, c.Params[j].Type); v != nil {
-					g.env.vars[v] = binding{goType: "any", boxed: true, key: name}
+					g.env.vars[v] = binding{goType: "any", boxed: true, key: name, keyFields: k == keyFields}
 				}
 			}
 		}
@@ -892,6 +892,11 @@ func counterpart(v *types.Var, declared, t types.Type) *types.Var {
 			if b, ok := b.(*types.App); ok {
 				walk(a.Fun, b.Fun)
 				walk(a.Arg, b.Arg)
+			}
+		case *types.Each:
+			if b, ok := b.(*types.Each); ok {
+				walk(a.Fun, b.Fun)
+				walk(a.Of, b.Of)
 			}
 		case *types.Func:
 			if b, ok := b.(*types.Func); ok {

@@ -138,6 +138,9 @@ func (c *checker) declaredType(t types.Type) (*types.DataInfo, []types.Type) {
 // or of a type with one variant whose fields are named (data is then set).
 func (c *checker) namedFields(t types.Type) (fields []types.Field, data *types.DataInfo, ok bool) {
 	if r, isRec := types.Zonk(t).(*types.Record); isRec {
+		if r.Hidden != nil {
+			return nil, nil, false
+		}
 		return r.Fields, nil, true
 	}
 	d, args := c.declaredType(t)
@@ -163,6 +166,7 @@ func (c *checker) construct(x *ctx, e *syntax.Call, d *types.DataInfo, ct *types
 	hint := c.takeHint()
 	c.noTypeArgs(e)
 	fields, res, targs := c.instCtor(d, ct)
+	c.usesEach(x.b, e.Fn.Span(), ct.Name, fields...)
 	if hint != nil && holdsGoForm(hint) {
 		c.useHint(hint, res)
 	}
@@ -399,6 +403,10 @@ func (c *checker) resolveSpread(x *ctx, sp *spreadExpr, missing []string, report
 		case isGoOpaque(sp.baseType):
 			c.add(notBuilt(sp.at, "`...` with a Go struct"))
 		default:
+			if note := c.noFieldsNote(sp.baseType); note != "" {
+				c.add(diag.Errorf(CodeTypeMismatch, sp.at, "a value of type %s cannot follow `...`", c.show(sp.baseType)[0]).WithNote("%s", note))
+				break
+			}
 			c.add(diag.Errorf(CodeTypeMismatch, sp.at, "a value of type %s cannot follow `...`", c.show(sp.baseType)[0]).
 				WithNote("`...` takes the fields of an anonymous record or of a type with one variant whose fields are named"))
 		}

@@ -213,3 +213,12 @@ func cond(code string) string {
 	}
 	return code
 }
+
+// fieldLines writes the fields of a struct value, each on a line of its own, in
+// braces. There may be none: a class without methods marks types.
+func fieldLines(fs []string) string {
+	if len(fs) == 0 {
+		return "{}"
+	}
+	return "{\n" + strings.Join(fs, ",\n") + ",\n}"
+}

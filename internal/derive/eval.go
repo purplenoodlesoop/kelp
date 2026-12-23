@@ -728,7 +728,7 @@ func (e *evaluator) callGlobal(x *core.Call, whole core.Expr, g *core.Global, ta
 			d = nil
 		}
 		if d != nil && d.Body != nil && len(d.Params) == len(args) {
-			in := &ctx{types: map[*types.Var]types.Type{}, dicts: map[*core.DictVar]core.Dict{}, module: c.module}
+			in := &ctx{types: map[*types.Var]types.Type{}, fields: e.x.m.Fields, dicts: map[*core.DictVar]core.Dict{}, module: c.module}
 			for i, v := range d.Scheme.Vars {
 				in.types[v] = targs[i]
 			}
@@ -904,7 +904,7 @@ func (e *evaluator) inInstance(d *core.DictInst, in *core.Instance, index int, t
 			giveUp("no default for %s", mi.Name)
 		}
 		self := core.Dict(d)
-		c = &ctx{types: map[*types.Var]types.Type{def.Scheme.Vars[0]: c.typ(in.Info.Type)}, dicts: map[*core.DictVar]core.Dict{def.Dicts[0]: self}, module: d.ID.Class.Module}
+		c = &ctx{types: map[*types.Var]types.Type{def.Scheme.Vars[0]: c.typ(in.Info.Type)}, fields: e.x.m.Fields, dicts: map[*core.DictVar]core.Dict{def.Dicts[0]: self}, module: d.ID.Class.Module}
 		for i, v := range def.Scheme.Vars[1:] {
 			c.types[v] = targs[i]
 		}

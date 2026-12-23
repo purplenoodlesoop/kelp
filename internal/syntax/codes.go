@@ -122,4 +122,7 @@ const (
 	// CodeInterpolation: an unclosed "${" in a string, or interpolation where
 	// a plain string is required.
 	CodeInterpolation diag.Code = "E0142"
+	// CodeWith: a step "with" without anything after it, without a call, or in a
+	// place that is no step.
+	CodeWith diag.Code = "E0143"
 )

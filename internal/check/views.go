@@ -14,7 +14,7 @@ import (
 func Views(cfg *Config, m *syntax.Module) *core.Module {
 	c := newChecker(cfg, m)
 	c.declare()
-	mod := &core.Module{Name: c.name, File: c.file}
+	mod := &core.Module{Name: c.name, File: c.file, Fields: c.fields}
 	for _, ld := range c.datas {
 		mod.Data = append(mod.Data, ld.info)
 	}
