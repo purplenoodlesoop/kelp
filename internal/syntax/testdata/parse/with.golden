@@ -1,4 +1,4 @@
-(Module 1:1-23:1 File="with.kelp"
+(Module 1:1-29:1 File="with.kelp"
   Imports: []
   Decls: [
     (FuncDecl 1:1-5:2
@@ -128,32 +128,64 @@
                                             Value: (Ident 15:7-15:12
                                               Name: (QualName 15:7-15:12 Name="after" NameSpan=15:7-15:12)))]))))]))))]))))])))
     (FuncDecl 18:1-22:2
-      Name: (Name 18:1-18:6 Text="named")
+      Name: (Name 18:1-18:10 Text="operators")
       Params: [
-        (Param 18:7-18:15
-          Type: (TypeName 18:7-18:10
-            Name: (QualName 18:7-18:10 Name="Int" NameSpan=18:7-18:10))
-          Name: (Name 18:11-18:15 Text="with"))]
-      Body: (Block 18:17-22:2
+        (Param 18:11-18:17
+          Type: (TypeName 18:11-18:14
+            Name: (QualName 18:11-18:14 Name="Int" NameSpan=18:11-18:14))
+          Name: (Name 18:15-18:17 Text="in"))]
+      Body: (Block 18:19-22:2
+        Stmts: []
+        Result: (Call 19:3-19:12
+          Fn: (Ident 19:8-19:10
+            Name: (QualName 19:8-19:10 Name="of" NameSpan=19:8-19:10))
+          Args: [
+            (Arg 19:3-19:12
+              Value: (Lambda 19:3-19:12 With=true
+                Params: []
+                Body: (Block 20:3-21:5
+                  Stmts: []
+                  Result: (Call 20:3-20:14
+                    Fn: (Ident 20:8-20:10
+                      Name: (QualName 20:8-20:10 Name="in" NameSpan=20:8-20:10))
+                    Args: [
+                      (Arg 20:11-20:13
+                        Value: (Ident 20:11-20:13
+                          Name: (QualName 20:11-20:13 Name="in" NameSpan=20:11-20:13)))
+                      (Arg 20:3-20:14
+                        Value: (Lambda 20:3-20:14 With=true
+                          Params: []
+                          Body: (Block 21:3-21:5
+                            Stmts: []
+                            Result: (Ident 21:3-21:5
+                              Name: (QualName 21:3-21:5 Name="in" NameSpan=21:3-21:5)))))]))))])))
+    (FuncDecl 24:1-28:2
+      Name: (Name 24:1-24:6 Text="named")
+      Params: [
+        (Param 24:7-24:15
+          Type: (TypeName 24:7-24:10
+            Name: (QualName 24:7-24:10 Name="Int" NameSpan=24:7-24:10))
+          Name: (Name 24:11-24:15 Text="with"))]
+      Body: (Block 24:17-28:2
         Stmts: [
-          (ExprStmt 19:3-19:13
-            X: (Call 19:3-19:13
-              Fn: (Ident 19:3-19:7
-                Name: (QualName 19:3-19:7 Name="with" NameSpan=19:3-19:7))
+          (ExprStmt 25:3-25:13
+            X: (Call 25:3-25:13
+              Fn: (Ident 25:3-25:7
+                Name: (QualName 25:3-25:7 Name="with" NameSpan=25:3-25:7))
               Args: [
-                (Arg 19:8-19:12
-                  Value: (Ident 19:8-19:12
-                    Name: (QualName 19:8-19:12 Name="with" NameSpan=19:8-19:12)))]))
-          (BindStmt 20:3-20:11
-            Pattern: (VarPat 20:3-20:7 Name="with")
-            Value: (IntLit 20:10-20:11 Text="1" Value=1))
-          (BindStmt 21:3-21:23
-            Pattern: (WildcardPat 21:3-21:4)
-            Value: (Binary 21:7-21:23 Op="+" OpPos=21:12-21:13
-              Left: (Ident 21:7-21:11
-                Name: (QualName 21:7-21:11 Name="with" NameSpan=21:7-21:11))
-              Right: (Select 21:14-21:23 Name="name" NameSpan=21:19-21:23
-                X: (Ident 21:14-21:18
-                  Name: (QualName 21:14-21:18 Name="with" NameSpan=21:14-21:18)))))]))]
+                (Arg 25:8-25:12
+                  Value: (Ident 25:8-25:12
+                    Name: (QualName 25:8-25:12 Name="with" NameSpan=25:8-25:12)))]))
+          (BindStmt 26:3-26:11
+            Pattern: (VarPat 26:3-26:7 Name="with")
+            Value: (IntLit 26:10-26:11 Text="1" Value=1))
+          (BindStmt 27:3-27:23
+            Pattern: (WildcardPat 27:3-27:4)
+            Value: (Binary 27:7-27:23 Op="+" OpPos=27:12-27:13
+              Left: (Ident 27:7-27:11
+                Name: (QualName 27:7-27:11 Name="with" NameSpan=27:7-27:11))
+              Right: (Select 27:14-27:23 Name="name" NameSpan=27:19-27:23
+                X: (Ident 27:14-27:18
+                  Name: (QualName 27:14-27:18 Name="with" NameSpan=27:14-27:18)))))]))]
   Comments: [
     (Comment 14:3-14:26 Text="// About the last line.")])

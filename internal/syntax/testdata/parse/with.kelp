@@ -15,6 +15,12 @@ several(Path path) {
   use(after)
 }
 
+operators(Int in) {
+  with of()
+  with in(in)
+  in
+}
+
 named(Int with) {
   with(with)
   with = 1

@@ -133,7 +133,7 @@ decb560a477e18b3 internal/syntax/testdata/parse/match.kelp
 e9aa9a5128734b8c internal/syntax/testdata/parse/newlines.kelp
 11eff75697a5f8e9 internal/syntax/testdata/parse/typedecls.kelp
 53918a9fe8327917 internal/syntax/testdata/parse/types.kelp
-836ae195cdaf6063 internal/syntax/testdata/parse/with.kelp
+0cb7ac502bc1786a internal/syntax/testdata/parse/with.kelp
 e3e4860d7e4fbe75 lib/Lib/Base64.kelp
 fa5ad0eadf68ed24 lib/Lib/Bip39.kelp
 ccfc63c6880a246e lib/Lib/Certificate.kelp

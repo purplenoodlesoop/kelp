@@ -25,7 +25,13 @@ func (p *parser) atWith(eq int) bool {
 	if t.Kind != LowerIdent || t.Text != "with" {
 		return false
 	}
-	return eq > p.pos+1 || eq < 0 && p.heads(t)
+	if eq >= 0 {
+		return eq > p.pos+1
+	}
+	// "with of(x)" calls a function that has the name of another language's operator.
+	name, open := p.peek(1), p.peek(2)
+	calls := name.Kind == LowerIdent && open.Kind == LParen && open.Span.Start == name.Span.End && name.Span.Start.Line == t.Span.End.Line
+	return calls || p.heads(t)
 }
 
 // parseWith parses a step "with".
