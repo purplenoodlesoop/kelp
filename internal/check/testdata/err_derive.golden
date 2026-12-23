@@ -123,3 +123,12 @@ Main.kelp:80:5: error[E0304]: no instance Eq<Int fn()>, which item 3 of the tupl
    |     ^~
     note: Eq<(Int, String, Int fn())> is derived from the parts of the type, and each needs an instance
     note: give that part a type of your own, `type Name(Int fn())`, and write `instance Eq<Name>`
+Main.kelp:89:3: error[E0304]: no instance Show<Growing<Option, Int>>
+89 |   Show.show(g)
+   |   ^~~~~~~~~
+    note: it would be derived from the parts of the type, but they lead to ever further types, without an end
+Main.kelp:120:3: error[E0304]: no instance Weigh<Crate<Array<a>>>, which Crate needs
+120 |   Weigh.weigh(c)
+    |   ^~~~~~~~~~~
+    note: Weigh<Crate<Int>> is derived from the parts of the type, and each needs an instance
+    note: write one: `instance Weigh<Crate<Array<a>>> { ... }`

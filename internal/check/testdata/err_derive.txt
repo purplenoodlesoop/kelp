@@ -117,3 +117,43 @@ Page checked[Fail<Page>](Page page) {
 Bool triple((Int, String, Int fn()) p) {
   p == p
 }
+
+// The parts lead to T<Of<Of<f>>, a> and on: an instance for each constructor.
+type Of<f, a>(f<a> held)
+
+type Growing<f, a> = Last | Next(f<a> held, Growing<Of<f>, a> further)
+
+String growing(Growing<Option, Int> g) {
+  Show.show(g)
+}
+
+// The instance for Array asks for that of a type with an Array in it.
+class Weigh<a> {
+  Int weigh(a value)
+}
+
+instance Weigh<Record<label, fields>>[Weigh<fields>] {
+  weigh(value) { Weigh.weigh(value.fields) }
+}
+
+instance Weigh<Field<label, t, rest>>[Weigh<t>, Weigh<rest>] {
+  weigh(value) { Weigh.weigh(value.value) }
+}
+
+instance Weigh<NoFields> {
+  weigh(_) { 0 }
+}
+
+instance Weigh<Array<a>>[Weigh<Crate<Array<a>>>] {
+  weigh(_) { 1 }
+}
+
+instance Weigh<Int> {
+  weigh(value) { value }
+}
+
+type Crate<a>(a item, Array<a> more)
+
+Int crate(Crate<Int> c) {
+  Weigh.weigh(c)
+}

@@ -942,7 +942,8 @@ uses the instance for its view, so every fitting type has the instance
 automatically; a written instance, for a declared type, takes precedence, also
 where the type is a part of another. A derived instance requires of the type's
 parameters what its parts require. Recursive types work, also through each
-other. A class with an instance for `Record` alone is derived for products
+other, unless the parts lead to ever further types, as `T<G<f>, a>` inside `T<f, a>`
+does. A class with an instance for `Record` alone is derived for products
 only, and one for `Variants` alone for types with several variants only. A
 part with no instance is a compile error naming the field or variant:
 "no instance Show<fn()>, which the field onClick of Button needs". `Eq`, `Ord`,

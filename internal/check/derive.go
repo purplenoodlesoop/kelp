@@ -62,7 +62,19 @@ type openArgs struct {
 	sub  map[*types.Var]types.Type
 	by   *solver
 	top  types.Constraint
+	// depth is how far it is from the type whose instance is asked for.
+	depth int
 }
+
+// endless is why nothing is derived for a type that leads to ever further
+// ones. Most do not: the instance for T<Array<a>> is that for T<a>. But there is
+// one for each constructor or row that a type is given, T<G<f>, a> next to
+// T<f, a>, and a written instance can ask for that of a larger type.
+const endless = "they lead to ever further types, without an end"
+
+// largest is the size of a constructor or row, in names, for which instances
+// are still derived.
+const largest = 1000
 
 // viewShape is a type seen as its view: with variables for its parts, how to
 // view it and how to go back.
@@ -156,6 +168,9 @@ func (c *checker) shapeOf(t types.Type, inside bool) (s *viewShape, why string) 
 		} else {
 			// A requirement such as Show<f<a>> cannot be stated for an unknown
 			// f, so the instance is for this constructor or row only.
+			if types.Size(args[i]) > largest {
+				return nil, endless
+			}
 			own[i] = args[i]
 			special += "," + types.TypeString(args[i])
 		}
@@ -348,6 +363,9 @@ func (s *solver) derive(class types.QName, t types.Type) (*derivedInst, string) 
 	if first {
 		c.deriving = &derivation{c: c}
 	}
+	if len(c.deriving.members) >= maxRounds {
+		return nil, endless
+	}
 	d := &derivedInst{busy: true, info: &types.InstanceInfo{
 		ID: types.InstanceID{Class: class, Head: shape.head}, Module: c.name, Vars: shape.vars, Type: shape.typ}}
 	d.core = &core.Instance{Info: d.info, Span: s.span}
@@ -527,7 +545,9 @@ func (c *checker) deriveStated(li *localInstance, out *core.Instance, gs []given
 
 // settle completes a group: every use of an instance gets a dictionary for
 // each of its requirements, which can add requirements to the instance the
-// use is in, until nothing changes. The group has an instance only as a
+// use is in, until nothing changes. That comes, since a requirement is a class
+// of one of the variables of an instance, and further uses are at most so deep
+// and so many (endless). The group has an instance only as a
 // whole; after a failure its other members are forgotten and derived again
 // when they are needed.
 func (g *derivation) settle(root *derivedInst) {
@@ -540,7 +560,11 @@ func (g *derivation) settle(root *derivedInst) {
 				changed = true
 				k := o.to.info.Context[len(o.inst.Args)]
 				ck := types.Constraint{Class: k.Class, Type: types.Subst(k.Type, o.sub)}
-				d := o.by.entail(ck, o.top, 0)
+				d := o.by.entail(ck, o.top, o.depth+1)
+				if len(g.open) >= maxRounds {
+					root.fail = &deriveFail{why: endless}
+					break
+				}
 				if d == nil {
 					root.fail = o.by.why
 					break

@@ -1262,3 +1262,10 @@ Section 10 ("Separate compilation") says that `kelp build` checks exactly the
 modules that use what changed. Before, a change of any interface checked everything
 above the module. The one thing that is still coarse: modules that derive a class are
 checked again after any edit of the class's module, since its bodies are in them.
+
+## A type whose instances never end, 2026-12-23
+
+A derived instance is one for each constructor or row that a type is given, so a type
+`T<f, a>` that holds a `T<G<f>, a>` would need instances without an end. The compiler
+looked for them for ever; it now says that there is no instance. `T<Array<a>>` inside
+`T<a>` is no such case: one instance serves both.
