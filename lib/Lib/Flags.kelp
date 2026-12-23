@@ -190,12 +190,11 @@ instance FromFlag<Option<a>>[FromFlag<a>] {
     )
     Form(
       options,
-      read = (given) ->
-        if Foldable.any(options, (option) -> Map.contains(given, option.name)) {
-          Some(inner.read(given))
-        } else {
-          None
-        }
+      read = (given) -> if Foldable.any(options, (option) -> Map.contains(given, option.name)) {
+        Some(inner.read(given))
+      } else {
+        None
+      }
     )
   }
 }
@@ -268,9 +267,7 @@ Form<a> _single(
   a fn[Fail<_Problem>](Array<String>) read
 ) {
   Form(
-    options = [
-      _Option(name, placeholder, count, isArgument = False, text = "", otherwise = None)
-    ],
+    options = [_Option(name, placeholder, count, isArgument = False, text = "", otherwise = None)],
     read = (given) -> read(getOr(Map.get(given, name), []))
   )
 }

@@ -1130,7 +1130,9 @@ codes over `rsc.io/qr`. Settled while building them:
 
 `Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
 `FileError`, and finds users by name. `Lib.Terminal` says whether there is a
-terminal and reads a line that it does not show.
+terminal and reads a line that it does not show. It turns the echo off itself, with
+`github.com/pkg/term/termios`, since the one call of `golang.org/x/term` for it cannot be
+cancelled.
 ## Routes of bytes, 2026-12-22
 
 `Rpc.unaryBytes` and `Rpc.streamingBytes` answer a method with the bytes of its
