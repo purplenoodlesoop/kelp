@@ -39,21 +39,26 @@ func Highlight(ctx context.Context, opt *Options, path string) ([]diag.Diagnosti
 		return s.finish(), nil
 	}
 	s.tm.start("highlight")
-	defer s.tm.stop()
-	var pieces []highlight.Piece
-	if d := guard("highlight", "", name, func() { pieces = highlight.File(name, src) }); d != nil {
+	var b bytes.Buffer
+	d := guard("highlight", "", name, func() {
+		pieces := highlight.File(name, src)
+		if opt.JSON {
+			err = writePieces(&b, src, pieces)
+		} else {
+			err = highlight.HTML(&b, src, pieces)
+		}
+	})
+	s.tm.stop()
+	if d != nil {
 		s.bug(*d)
-		return s.finish(), nil
+	} else if err == nil {
+		_, err = opt.Stdout.Write(b.Bytes())
 	}
-	if opt.JSON {
-		return s.finish(), writePieces(opt.Stdout, src, pieces)
-	}
-	return s.finish(), highlight.HTML(opt.Stdout, src, pieces)
+	return s.finish(), err
 }
 
 func writePieces(out io.Writer, src []byte, pieces []highlight.Piece) error {
-	var b bytes.Buffer
-	enc := json.NewEncoder(&b)
+	enc := json.NewEncoder(out)
 	enc.SetEscapeHTML(false)
 	line, start := 1, 0
 	for _, p := range pieces {
@@ -68,6 +73,5 @@ func writePieces(out io.Writer, src []byte, pieces []highlight.Piece) error {
 			start = p.Start + n + 1
 		}
 	}
-	_, err := out.Write(b.Bytes())
-	return err
+	return nil
 }

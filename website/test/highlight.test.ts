@@ -74,8 +74,8 @@ const untold: { readonly [kind: string]: readonly string[] } = {
 /** A whole signature or member that looks like a call: `noise()`, `save(User)`. */
 const looksLikeCall = /^_*[a-z]\w*\((?:[A-Z]\w*)?\)$/u;
 
-/** An arm with nothing but names in parentheses, `(a, b) -> a`, looks like a lambda. */
-const looksLikeLambda = /^\([a-z]\w*(?:, [a-z]\w*)*\) ->/u;
+/** An arm with nothing but names, or one variant, in parentheses, `(a, b) -> a`, looks like a lambda. */
+const looksLikeLambda = /^\((?:[a-z]\w*(?:, [a-z]\w*)*|[A-Z]\w*\([a-z]\w*\))\) ->/u;
 
 type Difference = { readonly name: string; readonly told: string; readonly taken: string };
 

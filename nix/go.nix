@@ -269,6 +269,7 @@ let
       "test-base"
       "test-check"
       "test-goimport"
+      "test-highlight"
       "test-rt"
     ];
     # As long by itself as each of the others.

@@ -134,3 +134,36 @@ func TestEveryCommandAcceptsTheCommonFlags(t *testing.T) {
 		}
 	}
 }
+
+// kelp highlight needs no project and no file that parses.
+func TestHighlight(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "Half.kelp"), "Int one = 1\nString é(\n  \"a${one}\"")
+	run := func(args ...string) (int, string, string) {
+		var out, errs bytes.Buffer
+		code := Main(append([]string{"-C", dir, "highlight"}, args...), &out, &errs)
+		return code, out.String(), errs.String()
+	}
+	code, out, errs := run("--json", "Half.kelp")
+	if code != 0 || errs != "" {
+		t.Fatalf("exit %d\n%s", code, errs)
+	}
+	for _, want := range []string{
+		`{"kind":"type","text":"Int","start":0,"end":3,"line":1,"col":1}`,
+		`{"kind":"constant","text":"one","start":4,"end":7,"line":1,"col":5}`,
+		`{"kind":"interpolation","text":"${","start":27,"end":29,"line":3,"col":5}`,
+	} {
+		if !strings.Contains(out, want+"\n") {
+			t.Errorf("no %s in\n%s", want, out)
+		}
+	}
+	if code, out, errs := run("Half.kelp"); code != 0 || errs != "" || !strings.Contains(out, `<span class="constant">one</span>`) {
+		t.Errorf("exit %d\n%s%s", code, out, errs)
+	}
+	if code, _, errs := run("None.kelp"); code != 1 || !strings.Contains(errs, "E0001") {
+		t.Errorf("a missing file: exit %d, %s", code, errs)
+	}
+	if code, _, _ := run(); code != 2 {
+		t.Errorf("no file: exit %d", code)
+	}
+}

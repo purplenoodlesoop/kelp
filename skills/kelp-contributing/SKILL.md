@@ -31,6 +31,7 @@ Repository: `github.com/purplenoodlesoop/kelp`.
 | `cmd/kelp`, `internal/driver` | the CLI, module graph, cache |
 | `internal/syntax`, `internal/check`, `internal/types` | parser, formatter, checker |
 | `internal/goimport` | Go packages to Kelp types |
+| `internal/highlight` | what every part of a file is, for colours |
 | `internal/emit`, `rt/` | code generation, runtime and natives |
 | `std/Std/` | the standard library, in Kelp |
 | `doc/std-api/` | its approved API |
@@ -49,6 +50,9 @@ nix develop -c go test ./tests -update    # rewrite case.json expectations; read
 nix develop -c go run ./cmd/kelp fmt std lib examples
 nix flake check                           # the gate: build, tests, formatting
 ```
+
+After a change to any `.kelp` file, `go test ./internal/highlight -update` writes what
+the website's highlighter is tested with (`doc/highlighting.md`).
 
 One end-to-end case is `go test ./tests -run 'TestEndToEnd/<name>$'`. The library is
 embedded in the compiler: after a change in `std/` or `lib/`, build `kelp` again

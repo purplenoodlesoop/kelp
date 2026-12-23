@@ -97,8 +97,8 @@ These are all the exceptions, and `website/test/highlight.test.ts` allows no oth
    `Site` is not there, though it is a variant.
 4. `noise()` and `save(User)`, declarations without a result, a body or a name for a
    parameter, look like a call.
-5. A single arm with nothing but names in parentheses, `(a, b) -> a + b`, looks like a lambda, so
-   its names are parameters.
+5. A single arm with nothing but names, or one variant, in parentheses, `(a, b) -> a + b` or
+   `(Some(a)) -> a`, looks like a lambda, so its names are parameters.
 
 After a change to a Kelp file or to the reference, `go test ./internal/highlight -update`
 writes both files again, and `npm test` in `website/` reads them. With `-cuts <file>` the
