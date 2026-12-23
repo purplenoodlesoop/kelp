@@ -66,6 +66,7 @@ builds change is in "Release builds" and "Release builds and other goroutines".
 - What a `State` in a cell holds is followed too, so `State.update((s) -> S(...s, map = Map.insert(s.map, k, v)))` allocates neither a map nor a record, also when the new part is worked out before the update.
 - What the pass does not follow, and so copies as before: arrays inside arrays and maps, a `State` that several tasks share, and what is taken out of a function value. `getOr(Array.set(xs, i, x), xs)` copies too, because `xs` is named again after the change.
 - Locations in the library (`$std`, `$lib`, `$pkg`) become that of the call in the program when the function is inlined, since a crash is reported at the innermost line of the program.
+- A call of a native that is one operator of Go, such as `_intAdd` or `_byteAt`, is printed as that operator, in both builds (`internal/emit/natives.go`). Go inlines such a call, but not in a closure that it copied when it inlined the function around it, and most arms of handlers are such copies. What a native is, is read from the runtime's own source, so no second list can differ from it. It stays a call where Go would compute with constants alone, which it refuses when they overflow. A division or an index gets a statement of its own, with the place it had as a call, since Go does not say when it runs those between the calls of an expression.
 
 ## Release builds and other goroutines
 

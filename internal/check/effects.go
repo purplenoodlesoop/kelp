@@ -280,7 +280,8 @@ func (p *pendingRow) allowsWithout(he *handledEffect, taken types.Type) bool {
 // eachPending tries the undecided inclusions with try until that solves
 // nothing more. try reports whether the inclusion is settled for good.
 func (c *checker) eachPending(b *body, try func(*pendingRow) (bool, error)) {
-	for progress := true; progress; {
+	progress := true
+	for n := 0; progress && c.again(b, n); n++ {
 		binds, n := c.supply.Binds(), len(b.pending)
 		for i := 0; i < len(b.pending); i++ {
 			p := b.pending[i]
@@ -328,7 +329,11 @@ func (c *checker) settleRows(b *body) {
 		c.fitPlace(b, b.places[i])
 		retry()
 	}
-	for at := c.otherPlace(b); at != nil; at = c.otherPlace(b) {
+	for n := 0; c.again(b, n); n++ {
+		at := c.otherPlace(b)
+		if at == nil {
+			break
+		}
 		unknown, reach := types.FreeMetas(at.label), len(c.reachPlace(b, at))
 		c.fitPlace(b, at)
 		if slices.Equal(unknown, types.FreeMetas(at.label)) && reach == len(c.reachPlace(b, at)) {
@@ -342,7 +347,7 @@ func (c *checker) settleRows(b *body) {
 		}
 	}
 	retry()
-	for c.force(b, false) {
+	for n := 0; c.again(b, n) && c.force(b, false); n++ {
 		retry()
 	}
 	defaulted := false

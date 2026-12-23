@@ -39,7 +39,7 @@ func (b *body) whenKnown(t types.Type, f func()) {
 // settleKnown resolves the deferred decisions of a body whose types are known
 // and passes effects on, until neither reveals more.
 func (c *checker) settleKnown(b *body) {
-	for {
+	for n := 0; c.again(b, n); n++ {
 		binds, resolved := c.supply.Binds(), false
 		for i := 0; i < len(b.deferred); i++ {
 			if d := b.deferred[i]; d != nil && !d.noType && !d.unknown() {
