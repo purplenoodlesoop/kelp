@@ -44,6 +44,9 @@ a same(a value) {
 	if !reductionOf(parse(good), parse(full)) {
 		t.Errorf("rejected:\n%s", good)
 	}
+	if without := strings.Replace(good, "import Std.Array\n", "", 1); !reductionOf(parse(without), parse(full)) {
+		t.Errorf("rejected without an import:\n%s", without)
+	}
 	if got := reducedNames(parse(good)); !slices.Equal(got, []string{"V_limit", "V_twice"}) {
 		t.Errorf("reduced names: %v", got)
 	}

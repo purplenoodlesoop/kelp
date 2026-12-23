@@ -1,5 +1,6 @@
 # Reads a Kelp module at evaluation time: its imports, its tests, and its
-# source without the bodies that no importer sees.
+# source without the bodies that no importer sees, nor the imports that only
+# those bodies use.
 #
 # The reduced source is what importers depend on, so an edit of a body that was
 # left out rebuilds none of them. It is found by the canonical layout, where
@@ -206,6 +207,79 @@ let
 
   lines = count "\n";
 
+  importsOf =
+    items: filter (i: i != null) (map (i: importOf i.line) (filter (i: i.kind == "import") items));
+
+  keepsBody =
+    cyclic: item:
+    item.kind == "kept" || item.kind == "bodies" || item.kind == "function" && elem item.name cyclic;
+
+  # The variants that a module's types may have, which an importer that lists
+  # the type can name without it. A name too many costs rebuilds only.
+  variantsOf =
+    items:
+    lib.unique (
+      lib.concatMap (
+        i:
+        if i.kind == "declaration" && match "(opaque +)?type .*" (head (split "\n" i.text)) != null then
+          map head (filter isList (split "[=|][[:space:]]*(_*[A-Z][A-Za-z0-9_]*)" i.text))
+        else
+          [ ]
+      ) items
+    );
+
+  # The words of a text, those in strings among them, which may be code.
+  wordsOf =
+    text:
+    builtins.listToAttrs (
+      map (name: {
+        inherit name;
+        value = null;
+      }) (filter (w: !isList w) (split "[^A-Za-z0-9_]+" text))
+    );
+
+  # Whether an import may be used where these words are. variants gives the names
+  # that listed types bring along.
+  uses =
+    words: variants: item:
+    let
+      line = head (split " //" (replaceStrings [ "\n" ] [ " " ] (trim item.text)));
+      import = importOf item.line;
+      as = match "import .* as +([A-Za-z0-9_]+).*" line;
+      listed = match "[^(]*[(](.*)[)].*" line;
+      names =
+        if listed == null then [ ] else filter (n: !isList n && n != "") (split "[ ,]+" (head listed));
+      qualifier = if as != null then head as else lib.last (lib.splitString "." import.path);
+    in
+    import == null
+    || startsWith "export" line
+    || has "//" item.text && has "\n" (trim item.text)
+    || words ? ${qualifier}
+    || any (n: words ? ${n}) names
+    || names != [ ] && any (n: words ? ${n}) (variants import.path);
+
+  # Whether a module may have an instance that lies neither with its class nor
+  # with its type, which only instances for Go types do. Every module above it
+  # sees those, whatever it mentions. An alias is no type of the module.
+  foreignIn =
+    items:
+    let
+      names =
+        regex: texts: filter (n: n != null) (map (t: lib.mapNullable lib.last (match regex t)) texts);
+      flat = item: replaceStrings [ "\n" ] [ " " ] item.text;
+      classes = names "class +([A-Za-z0-9_]+).*" (map flat (filter (i: i.kind == "bodies") items));
+      types = names "(opaque +)?type +([A-Za-z0-9_]+).*" (
+        filter (t: !has "=" t || has "|" t) (map flat (filter (i: i.kind == "declaration") items))
+      );
+      foreign =
+        item:
+        let
+          of = match "instance +([A-Za-z0-9_.]+) *(< *([A-Za-z0-9_.]+))?.*" (flat item);
+        in
+        of == null || !elem (head of) classes && !elem (elemAt of 2) types;
+    in
+    any foreign (filter (i: i.kind == "bodies" && startsWith "instance" i.text) items);
+
   # Kept bodies stay on their lines, which a crash in them reports.
   render =
     items: cyclic:
@@ -213,11 +287,12 @@ let
       step =
         state: item:
         let
-          keep =
-            item.kind == "kept" || item.kind == "bodies" || item.kind == "function" && elem item.name cyclic;
+          keep = keepsBody cyclic item;
           text =
             if item.kind == "comment" then
               ""
+            else if item.dropped or false then
+              item.text + "\n"
             else if keep || item.kind == "declaration" || item.kind == "import" then
               trim item.text + "\n"
             else
@@ -236,7 +311,7 @@ let
       positioned = any (i: i.kind == "kept" || i.kind == "bodies") items;
       plain =
         item:
-        if item.kind == "comment" then
+        if item.kind == "comment" || item.dropped or false then
           ""
         else if item.kind == "declaration" || item.kind == "import" then
           trim item.text + "\n"
@@ -291,8 +366,54 @@ let
   ) functions;
 in
 {
-  imports = filter (i: i != null) (map (i: importOf i.line) (filter (i: i.kind == "import") items));
-  reduced = if strays then text else render items (keptFor items);
+  imports = importsOf items;
+  variants = variantsOf items;
+  foreign = foreignIn items;
+  exports = map (i: i.path) (
+    importsOf (filter (i: i.kind == "import" && startsWith "export" i.line) items)
+  );
+  # What importers depend on: the reduced source, and the imports it has left.
+  # variants gives the variants of the types of a module.
+  interface =
+    variants:
+    let
+      cyclic = keptFor items;
+      words = wordsOf (
+        concatStringsSep "\n" (
+          map (
+            i:
+            if i.kind == "import" || i.kind == "comment" then
+              ""
+            else if keepsBody cyclic i || i.kind == "declaration" then
+              i.text
+            else
+              i.reduced
+          ) items
+        )
+      );
+      left = map (
+        i:
+        if i.kind == "import" && !uses words variants i then
+          i
+          // {
+            # The lines stay, so that what follows is where it was.
+            text = lib.concatStrings (builtins.genList (_: "\n") (lines i.text));
+            dropped = true;
+          }
+        else
+          i
+      ) items;
+    in
+    if strays then
+      {
+        reduced = text;
+        imports = importsOf items;
+      }
+    else
+      {
+        reduced = render left cyclic;
+        imports = importsOf (filter (i: !(i.dropped or false)) left);
+      };
   pureTests = map (t: t.name) (filter (t: t.requires == "Test") tests);
   # A requirement may be an alias that holds Test.
   mayTest = any (

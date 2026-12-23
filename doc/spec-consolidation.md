@@ -1272,3 +1272,10 @@ Section 10 ("Separate compilation") says that `kelp build` checks exactly the
 modules that use what changed. Before, a change of any interface checked everything
 above the module. The one thing that is still coarse: modules that derive a class are
 checked again after any edit of the class's module, since its bodies are in them.
+
+## What Nix builds again after an edit, 2026-12-23
+
+Section 17 ("Per-module Nix") says what a module's two derivations are made from: what
+the interface mentions, and the imports. Before, both had everything below the module.
+The unit is the module and not the declaration, so an importer that does not use what
+changed has its implementation built again, unlike in `kelp build`.
