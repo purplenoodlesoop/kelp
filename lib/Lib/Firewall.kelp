@@ -61,7 +61,10 @@ String errorMessage(FirewallError error) {
 // Every change the action asks for reaches the kernel at the end, as one.
 Result<FirewallError, ()> _changed[Go](fn[Go](Go.Ptr<Nftables.Conn>) action) {
   changed = try(() -> {
-    connection = Nftables.New()
+    connection = Nftables.New(Nftables.WithSockOptions((socket) -> {
+      socket.SetReadBuffer(_roomForChange)
+      socket.SetWriteBuffer(_roomForChange)
+    }))
     action(connection)
     connection.Flush()
   })
@@ -74,6 +77,10 @@ Result<FirewallError, ()> _changed[Go](fn[Go](Go.Ptr<Nftables.Conn>) action) {
     })
   }
 }
+
+// The kernel takes a change as one message and answers each part of it before anybody reads. This is
+// only a limit, and memory for what is there.
+Int _roomForChange = 0x400_0000
 
 // The table without anything in it, deleted in this change whether it was there or not.
 Go.Ptr<Nftables.Table> _emptied[Go](Go.Ptr<Nftables.Conn> connection, Family family, String name) {

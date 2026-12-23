@@ -96,7 +96,7 @@ Bytes written(Packet packet) {
 }
 
 Bool drops(Rule rule, Bytes packet) {
-  PacketRules.drops([rule], (index) -> Bytes.get(packet, index))
+  PacketRules.drops(PacketRules.filter([rule]), (index) -> Bytes.get(packet, index))
 }
 
 (Ip, Ip) reversed((Ip, Ip) ends) {
@@ -167,7 +167,9 @@ aRuleOfOneKindOfAddressLeavesTheOtherAlone[Test]() {
 
 noRulesDropNothingAndWhatIsReadableIsOneOfAll[Test]() {
   Test.forAll((Packet packet) -> {
-    Test.assert(!PacketRules.drops([], (index) -> Bytes.get(written(packet), index)))
+    Test.assert(
+      !PacketRules.drops(PacketRules.filter([]), (index) -> Bytes.get(written(packet), index))
+    )
     Test.assert(isOne(Every([]), packet) && isNone(Either([]), packet))
   })
 }
@@ -176,7 +178,7 @@ moreRulesNeverLetMoreThrough[Test]() {
   Test.forAll((Array<Packet> packets) -> Foldable.forEach(packets, (packet) -> {
     rules = Functor.map([inIPv4, inIPv6], ((server, _)) -> answersOf(server))
     count = (Array<Rule> some) ->
-      PacketRules.drops(some, (index) -> Bytes.get(written(packet), index))
+      PacketRules.drops(PacketRules.filter(some), (index) -> Bytes.get(written(packet), index))
     Test.assert(!count(Array.slice(rules, 0, 1)) || count(rules))
   }))
 }
