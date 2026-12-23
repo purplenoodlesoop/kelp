@@ -45,9 +45,9 @@ const Hero = () => (
   <section class={s.hero}>
     <h1 class={s.title}>A language for code you didn’t write</h1>
     <p class={s.lead}>
-      AI writes more and more of our code, and somebody still has to say “yes, ship it”. In Kelp,
-      the first line of every function tells you what it can touch: the network, a file, a database,
-      or nothing at all.
+      AI writes more and more of our code. The next AI has to read it, and somebody still has to say
+      “yes, ship it”. In Kelp, the first line of every function tells them both what it can touch:
+      the network, a file, a database, or nothing at all.
     </p>
     <p class={s.actions}>
       <a class={s.primary} href="/primer">
@@ -101,6 +101,18 @@ const Pretend = () => (
       difference.
     </p>
     <Code source={sample("withOneOrder")} label="A pretend order book for tests" />
+  </section>
+);
+
+const Agents = () => (
+  <section class={s.panel}>
+    <h2 class={s.heading}>The AI has to read it too</h2>
+    <p>
+      An AI starts each job without remembering the last one, so it reads. In most languages it has
+      to open a function, and everything that function calls, to learn what might happen. In Kelp
+      the first line says it, and the compiler has checked that line. That’s less to read, less to
+      guess, and many wrong guesses don’t even compile.
+    </p>
   </section>
 );
 
@@ -163,6 +175,7 @@ export const Landing = () => (
     <Signature />
     <Pure />
     <Pretend />
+    <Agents />
     <State />
     <Rock />
   </div>

@@ -53,6 +53,13 @@ export const Primer = () => (
         You still can’t read ten thousand lines on a Tuesday. But you can skim the first lines, and
         read the rest only where something you care about is touched.
       </p>
+      <h2>The machine reads it too</h2>
+      <p>
+        An AI forgets everything between two jobs. Ask it to change a program and it starts like a
+        new colleague on a Monday: by reading, a lot. If every function says on its first line what
+        it can touch, it can skip most of the rest and guess less. So the list is there for you, and
+        even more for the machine, which reads far more code than you ever will.
+      </p>
       <h2>Why a seaweed?</h2>
       <Anatomy />
       <h2>What does it look like?</h2>
@@ -76,7 +83,7 @@ export const Primer = () => (
       <p>
         One person decides what the language is. A group of AI agents write it, test it and hunt for
         each other’s mistakes. So Kelp is also its own experiment: a language for code that machines
-        write and people judge, written by machines and judged by a person.
+        write and read and people judge, written by machines and judged by a person.
       </p>
       <h2>What it won’t do for you</h2>
       <p>

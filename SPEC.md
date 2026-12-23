@@ -1705,41 +1705,15 @@ Requirements of stages 1 to 7, and where each is specified:
 
 ## 13. Planned after stage 8
 
-These are part of the plan, not ideas. They come after the stages of section
-12, and each gets its own stages and design, approved by the owner, before it
-is built. Nothing built earlier may close the way to them.
+What is planned, and what is under discussion, is in the
+[issues](https://github.com/purplenoodlesoop/kelp/issues), and only there:
+[`planned`](https://github.com/purplenoodlesoop/kelp/issues?q=is%3Aissue+label%3Aplanned) is decided and will be built,
+[`proposal`](https://github.com/purplenoodlesoop/kelp/issues?q=is%3Aissue+label%3Aproposal) is not decided. This document
+says what Kelp is; a feature moves here when it is built.
 
-- **JavaScript backend.** Kelp compiles to JavaScript as well as to Go, and
-  imports JavaScript packages the way it imports Go ones. `import js` is
-  reserved for it (section 3), and packages come from `package.json`
-  (section 10, "Dependencies").
-- **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp:
-  every part of it that can sanely be Kelp, not only the parser and formatter.
-  - In Kelp: parser and formatter, checker, derivation, optimizer, emitter, the
-    driver with its commands and caches, and the importer of Go packages as far
-    as it is not Go's own `go/types`, which Kelp calls like any Go package.
-  - In Go stays the runtime `rt`, since it is the Go side of every program.
-  - Part by part, the parser and formatter first. Each part has to give the same
-    output as the Go one, byte for byte, on every test, example, random program
-    and on kelp-island before it takes its place, and `kelp build` must not get
-    noticeably slower. Whether a pure checker can be as fast as today's, which
-    changes its data in place, is the open question, to be measured early.
-  - Kelp then needs an earlier Kelp to be built. The generated Go of the last
-    release is what a fresh build starts from.
-  - It begins when the present Kelp is done and the syntax is frozen.
-- **Types and signatures in Nix steps of their own.** After an edited signature Nix
-  builds again what mentions it or a type of its module. With a module's types apart
-  from its signatures only the first would remain: about 7 steps instead of 20 for
-  an edit in kelp-island, by estimate. It splits each module's Go package in two, so
-  it waits until the need shows.
-- **Kelp on GitHub.** GitHub colours only languages in its
-  [Linguist](https://github.com/github-linguist/linguist) project. A pull request
-  there adds Kelp, with a TextMate grammar and samples, once Linguist's condition
-  is met: at least 2,000 `.kelp` files in public repositories within a year,
-  without forks, spread over many users, the language's own authors not counted
-  (read on 2026-12-23; read it again then). Until then `.gitattributes` has
-  GitHub colour `.kelp` files as Rust: `*.kelp linguist-language=Rust
-  linguist-detectable=false`.
+Each planned item gets its own stages and design, approved by the owner, before
+it is built. Nothing built earlier may close the way to them: among them are a
+[JavaScript backend](https://github.com/purplenoodlesoop/kelp/issues/1) and [the compiler in Kelp](https://github.com/purplenoodlesoop/kelp/issues/2).
 
 ## 14. Limitations
 
@@ -1750,8 +1724,7 @@ take. Every known limitation is listed here.
 
 Approved for now:
 
-- Stage order: stages 1 to 8 of section 12 and the items of section 13 are not
-  built yet.
+- What section 13 points to is not built yet.
 - Type classes take one parameter. Associated types or more parameters
   remain possible if a need shows up.
 - Local bindings are not generalized.
