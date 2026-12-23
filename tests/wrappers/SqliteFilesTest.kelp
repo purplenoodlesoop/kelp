@@ -1,7 +1,7 @@
 // Lib.Sqlite on files that are there already: made by other programs, or by this one when its tables
 // were others.
 
-import Lib.Sqlite (Column, Condition, Deletion, Misfit, Numbered, Schema, Sqlite, SqliteError, Table, Unkeyed)
+import Lib.Sqlite (Deletion, Misfit, Numbered, Schema, Sqlite, SqliteError, Table, Unkeyed)
 import SqliteTest
 import Std.Array
 import Std.Bytes (Bytes)

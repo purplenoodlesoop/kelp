@@ -2,8 +2,7 @@
 ///
 ///     type Device(String digest, String name, Instant since)
 ///
-///     Table<String, Device> devices =
-///       Sqlite.table("devices", (device) -> device.digest)
+///     Table<String, Device> devices = Sqlite.table("devices", (device) -> device.digest)
 ///
 ///     Sqlite.insert(devices, device)
 ///     Sqlite.get(devices, digest)
@@ -57,6 +56,12 @@ type Unkeyed<row> = Rows<Never, row, Each<Column, row>, NoKey>
 
 /// Some rows of a table of `row`, or all of them, read as an `a`.
 type View<key, a, row> = Rows<key, a, Each<Column, row>, SomeRows>
+
+/// The rows of two tables that belong together, as `join` gives them.
+type Pairs<key, row, otherKey, other> = Rows<(key, otherKey), (row, other), (
+  Each<Column, row>,
+  Each<Column, other>
+), SomeRows>
 
 /// Rows of a table: all of them, or what `where`, `sortedBy`, `take` and the like leave. They come by
 /// their key when that is a number or several columns, and else in the order in which they were

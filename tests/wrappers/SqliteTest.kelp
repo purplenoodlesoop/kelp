@@ -2,7 +2,7 @@
 // SqliteFilesTest.
 
 import Lib.Ip (Ip)
-import Lib.Sqlite (Column, Condition, Deletion, Document, Numbered, Schema, Sqlite, SqliteError, Stored, Table, Unkeyed, View)
+import Lib.Sqlite (Column, Condition, Deletion, Document, Numbered, Sqlite, SqliteError, Stored, Table, Unkeyed, View)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
