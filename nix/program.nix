@@ -483,7 +483,7 @@ let
     {
       inherit names apis impls;
       link =
-        kind: name: more:
+        kind: name: more: env:
         (if foreign && usesGo then withC else stepWith) name
           (
             [
@@ -501,14 +501,17 @@ let
             ]
             ++ more
           )
-          {
-            # Too long for a command line in a large program.
-            modules = concatStringsSep "\n" (
-              map (m: "api ${m} ${apis.${m}.archive}") linked
-              ++ lib.mapAttrsToList (m: impl: "impl ${m} ${impl}") impls
-            );
-            passAsFile = [ "modules" ];
-          };
+          (
+            {
+              # Too long for a command line in a large program.
+              modules = concatStringsSep "\n" (
+                map (m: "api ${m} ${apis.${m}.archive}") linked
+                ++ lib.mapAttrsToList (m: impl: "impl ${m} ${impl}") impls
+              );
+              passAsFile = [ "modules" ];
+            }
+            // env
+          );
     };
 
   testModules = filter (m: modules.${m}.mayTest || modules.${m}.pureTests != [ ]) (attrNames modules);
@@ -526,7 +529,7 @@ let
         module
       ]
       ++ flags "--expect" modules.${module}.pureTests
-    );
+    ) { };
 
   testFilesDir = pkgs.linkFarm "kelp-test-files" testFiles;
 
@@ -549,44 +552,46 @@ let
         && !hasAttr (lib.removePrefix "${toString src}/" path) own;
     };
 
-  # A check for each pure test, and one for the other tests of a module, which
-  # run in a copy of the project, as kelp test runs them in the project.
+  # A module's tests are one step, which links them in memory, runs them and
+  # writes their results. They share the binary, so a change that reaches one
+  # reaches all, and a binary in the store would be most of what a build writes.
+  # Tests with effects run in a copy of the project's files, as kelp test runs
+  # them in the project.
+  testRun =
+    module:
+    let
+      inherit (modules.${module}) pureTests mayTest;
+    in
+    (programOf [ module ]).link "test" "kelp-test-${module}" (
+      [
+        "--main"
+        module
+        # Of the build's tools a test sees Go alone, whatever the link needs.
+        "--path"
+        "${pkgs.go}/bin"
+      ]
+      ++ flags "--expect" pureTests
+      ++ lib.optionals mayTest [
+        "--project"
+        "${testProject}"
+      ]
+      ++ timeout
+    ) (lib.optionalAttrs (mayTest && testFiles != { }) { KELP_TEST_FILES = "${testFilesDir}"; });
+
+  # A check for each pure test, and one for the other tests of a module, all of
+  # them the module's step.
   testsOf =
     module:
     let
-      pure = modules.${module}.pureTests;
-      binary = testBinary module;
+      value = testRun module;
     in
     map (test: {
       name = "${module}.${test}";
-      value = step "kelp-test-${module}.${test}" (
-        [
-          "run-tests"
-          "--tests"
-          "${binary}"
-        ]
-        ++ timeout
-        ++ [
-          "--"
-          test
-        ]
-      );
-    }) pure
+      inherit value;
+    }) modules.${module}.pureTests
     ++ lib.optional modules.${module}.mayTest {
       name = "${module}-other";
-      value = stepWith "kelp-test-${module}-other" (
-        [
-          "run-tests"
-          "--tests"
-          "${binary}"
-          "--project"
-          "${testProject}"
-          "--except"
-        ]
-        ++ timeout
-        ++ [ "--" ]
-        ++ pure
-      ) (lib.optionalAttrs (testFiles != { }) { KELP_TEST_FILES = "${testFilesDir}"; });
+      inherit value;
     };
 
   checks = listToAttrs (lib.concatMap testsOf testModules);
@@ -599,7 +604,7 @@ let
     program.link "link" name [
       "--main"
       main
-    ]
+    ] { }
     // {
       # Each module's derivations.
       modules = lib.mapAttrs (m: impl: {
@@ -665,7 +670,7 @@ else
     inherit goModules;
     # The files that tests with effects find.
     inherit testProject;
-    # The binary that runs a module's tests.
+    # The binary that runs a module's tests, for those that run them elsewhere.
     testBinaries = lib.genAttrs testModules testBinary;
     # Every module of the project, also those no program uses.
     types = pkgs.writeText "${name}-types" (

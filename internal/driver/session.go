@@ -75,6 +75,7 @@ type session struct {
 	runnerRec  *runnerRecord
 	newRunner  bool // it is not in the cache
 	runtimeOK  bool
+	testPath   string            // the PATH of tests, "" for the usual one
 	scratch    string            // the temporary directory of tests, "" for the usual one
 	files      map[string]string // the program's generated files with their hashes
 

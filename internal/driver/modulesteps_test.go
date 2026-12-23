@@ -238,6 +238,7 @@ func sameInSteps(t *testing.T, files map[string]string) string {
 			continue
 		}
 		tests := filepath.Join(filepath.Dir(modules), "tests", module)
+		step(t, "", modules, "test", "--out", tests+".at-once", "--name", "tests", "--main", module, "--runtime", filepath.Join(shipped.dir, "runtime"), "--go-mod", filepath.Join(dir, "go.mod"))
 		step(t, "", modules, "link-tests", "--out", tests, "--name", "tests", "--main", module, "--runtime", filepath.Join(shipped.dir, "runtime"), "--go-mod", filepath.Join(dir, "go.mod"))
 		step(t, "", "", "run-tests", "--out", tests+".ran", "--tests", tests, "--except")
 	}

@@ -34,7 +34,7 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
 | One way | A thing is written in one way. Operations are called through their effect, methods through their class, functions through their module |
 | Compiler | Written in Go first, self-hosted later |
 | Build | Nix-native, one derivation per module; no import-from-derivation |
-| Tooling | Machine-readable diagnostics, property testing, one Nix check per pure test |
+| Tooling | Machine-readable diagnostics, property testing, a Nix check for each pure test |
 
 ## 2. Lexical structure
 
@@ -1613,8 +1613,8 @@ effect one at a time. `kelp test --filter` selects by name.
 A test may require `Test`, `Go` and `Async`. A test with no requirement other
 than `Test` is pure, and the results say so. `kelp test` runs what it is asked
 to and keeps no results. That is Nix's work: a project's flake has a check for
-each pure test, which runs again only when something it depends on changed
-(section 17).
+each pure test, and the tests of a module run again only when something the module
+depends on changed (section 17).
 
 A failed `Test.assert` fails the test and reports the location of the call;
 `Test.assertEqual` also shows both values. `Test.assertNotEqual` exists, and each test
@@ -1734,7 +1734,7 @@ bugs; nothing is left to a final hardening pass.
 | 4 | Complete Go interop: the coverage list of section 9, purity, cgo | A corpus of widely used Go modules imports with no member unavailable |
 | 5 | Concurrency: structured concurrency, channels, goroutines; cancellation and `abort` from inside a task; crashes failing the task and `Task.attempt`; atomic `State`; `using` completed for cancellation | Concurrent examples pass under Go's race detector |
 | 6 | Release builds: specialization, inlining, fusion, direct handler calls, in-place update including maps | The benchmark targets of section 10 hold or are explained, and `nix flake check` holds the allocations; this repository's own conformance programs are built in both modes and give identical results |
-| 7 | Tooling: a Nix check per pure test, property testing, the `lib/` mechanism, per-module Nix derivations, `kelp doc`, `nix run .#deps`, `kelp bench` | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
+| 7 | Tooling: a Nix check for each pure test, property testing, the `lib/` mechanism, per-module Nix derivations, `kelp doc`, `nix run .#deps`, `kelp bench` | Green on Linux and macOS; incremental build time measured on a large synthetic codebase |
 | 8 | Skills | The skills describe the finished language and are its reference |
 
 Kelp is written by agents, so the skills are the language's documentation;
@@ -1750,7 +1750,7 @@ Requirements of stages 1 to 7, and where each is specified:
   0 with the typed one, and is measured.
 - Complete Go coverage, purity and cgo (section 9).
 - Structured concurrency (section 15).
-- Property-based testing (section 10, "Tests") and a check per pure test
+- Property-based testing (section 10, "Tests") and a check for each pure test
   (section 17).
 - Opt-in laziness, `Lazy<a>` (section 6, "Laziness").
 - Derivation from type structure, names in derived instances, opting out,
@@ -2176,8 +2176,12 @@ modules above them only through interfaces that mention the changed module. This
 follows modules and not declarations, unlike `kelp build` (section 10): an importer
 that does not use what changed is rebuilt too. A step that lacks something it asks
 about fails and says what.
-The result's `checks` has one check for each pure test, and one for the other
-tests of each module. Go dependencies are vendored and compiled once,
+The result's `checks` has a name for each pure test, `Module.test`, and one for the
+other tests of each module, `Module-other`. Those of a module are one derivation, which
+links its tests, runs them all and keeps the results: they share the program they are
+in, so whatever reaches one of them reaches all. A test that fails fails every check of
+its module, and the log names it. When a file of the project changes that is no module,
+the modules that have tests with effects run all of theirs again. Go dependencies are vendored and compiled once,
 `cgoInputs` gives the C libraries, and a release build is one derivation. There is no import-from-derivation and no generated
 file to commit. The inner edit loop stays `kelp build`.
 

@@ -470,6 +470,21 @@ func (b *moduleBuild) linkTestsStep() error {
 	return b.linkProgram(l, emit.File{Path: testDir + "/main.go", Content: []byte(src)}, filepath.Join(b.out, testsBinary))
 }
 
+// testStep is link-tests and run-tests with the binary in the step's temporary
+// directory, which is in memory where it can be.
+func (b *moduleBuild) testStep() error {
+	results := b.out
+	b.out = filepath.Join(b.tmp, "linked")
+	if err := os.Mkdir(b.out, 0o755); err != nil {
+		return err
+	}
+	if err := b.linkTestsStep(); err != nil {
+		return err
+	}
+	b.tests, b.out, b.args, b.except = b.out, results, nil, true
+	return b.runTestsStep()
+}
+
 // runTestsStep runs the tests named by the arguments, or with --except all
 // others, as "kelp test" does, and writes their results to the output.
 func (b *moduleBuild) runTestsStep() error {
@@ -494,6 +509,7 @@ func (b *moduleBuild) runTestsStep() error {
 	s.opt.Timeout, s.opt.Seed = b.timeout, b.seed
 	// Tests with effects may use the project's files, and write next to them.
 	s.dir = filepath.Join(b.tmp, "project")
+	s.testPath = b.path
 	s.scratch = filepath.Join(b.tmp, "tmp")
 	if err := os.Mkdir(s.scratch, 0o700); err != nil {
 		return err
@@ -590,7 +606,7 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 		return err
 	}
 	args := []string{"-importcfg", filepath.Join(b.tmp, importcfgName), "-buildid", hex.EncodeToString(id.Sum(nil)), "-o", to}
-	if b.step == "link-tests" {
+	if b.step != "link" {
 		args = append(args, withoutSymbols...)
 	}
 	if pie {

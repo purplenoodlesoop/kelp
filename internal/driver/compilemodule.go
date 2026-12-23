@@ -37,7 +37,8 @@ import (
 //	api          a module's interface and api package, from its reduced source
 //	impl         the bodies of a module, from its whole source
 //	link         a program
-//	link-tests   the test binary of one module
+//	test         links the tests of one module in memory and runs them all
+//	link-tests   the test binary of one module, to run somewhere else
 //	run-tests    some of its tests
 //
 // Go's standard library, which every step needs, is made by nix/go-std.nix.
@@ -49,6 +50,7 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   api         --archive dir --runtime dir --module name [--package name] [--foreign] [--dep dir]... [--go-packages dir --project dir | --no-go-packages]
   impl        --api dir [--dep dir]... [--go-packages dir --project dir | --no-go-packages] [--entry]
   link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
+  test        --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]... [--project dir] [--path dirs] [--timeout d]
   link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
 
@@ -77,6 +79,7 @@ type moduleStep struct {
 	pkg                        string
 	packageMods                []string
 	tests                      string
+	path                       string
 	except                     bool
 	timeout                    time.Duration
 	seed                       *int64
@@ -115,6 +118,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.Var((*listFlag)(&st.expect), "expect", "")
 	fs.StringVar(&st.tests, "tests", "", "")
 	fs.BoolVar(&st.except, "except", false, "")
+	fs.StringVar(&st.path, "path", "", "")
 	fs.DurationVar(&st.timeout, "timeout", 0, "")
 	fs.Func("seed", "", func(v string) error {
 		n, err := strconv.ParseInt(v, 10, 64)
@@ -131,7 +135,7 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 		"go-packages": {"out", "std", "project"}, "runtime": {"out", "std"},
 		"api": {"out", "archive", "runtime", "module"}, "impl": {"out", "api"},
 		"link": {"out", "name", "main", "runtime", "go-mod"}, "link-tests": {"out", "name", "main", "runtime", "go-mod"},
-		"run-tests": {"out", "tests"},
+		"run-tests": {"out", "tests"}, "test": {"out", "name", "main", "runtime", "go-mod"},
 	}[st.step]
 	if required == nil {
 		return nil, &usageError{fmt.Sprintf("compile-module has no step %q", st.step)}
@@ -185,6 +189,8 @@ func (st *moduleStep) run(ctx context.Context, opt *Options) int {
 			err = b.linkTestsStep()
 		case "run-tests":
 			err = b.runTestsStep()
+		case "test":
+			err = b.testStep()
 		}
 	}
 	var failed *moduleFailed

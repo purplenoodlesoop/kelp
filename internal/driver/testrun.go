@@ -109,6 +109,9 @@ func (s *session) runTests(bin string, todo [][2]string, done map[[2]string]Test
 		cmd := s.stoppable(bin)
 		cmd.Dir = s.dir
 		cmd.Env = append(os.Environ(), planEnv+"="+planFile)
+		if s.testPath != "" {
+			cmd.Env = append(cmd.Env, "PATH="+s.testPath)
+		}
 		if s.scratch != "" {
 			cmd.Env = append(cmd.Env, "TMPDIR="+s.scratch)
 		}

@@ -138,9 +138,32 @@ let
     assert without "" == without "Area.kelp";
     assert without "" != without "stdout";
     true;
+
+  # How many steps a project takes. Each costs a sandbox and entries in Nix's
+  # database, and what it writes, whatever it does: with a step for each test and
+  # one for each test binary, a large program had more of those than of modules.
+  steps =
+    let
+      count =
+        derivations:
+        builtins.length (lib.unique (map (d: builtins.unsafeDiscardStringContext d.drvPath) derivations));
+      modules = builtins.attrValues synthetic.modules;
+    in
+    # Four names, of the tests of two modules.
+    assert builtins.length (builtins.attrNames synthetic.checks) == 4;
+    assert count (builtins.attrValues synthetic.checks) == 2;
+    assert
+      count (
+        lib.concatMap (m: [
+          m.api
+          m.impl
+        ]) modules
+      ) == 2 * builtins.length modules;
+    true;
 in
 assert edits;
 assert unmoved;
+assert steps;
 pkgs.runCommand "per-module"
   {
     nativeBuildInputs = [

@@ -45,7 +45,7 @@ and its test runs on every change. The language is specified in
   machine-readable diagnostics that often carry the fix, and tests that are
   ordinary functions.
 - **Nix-native.** Everything builds and is checked through Nix, every pure test
-  as a check of its own.
+  as a check by name.
 
 ## Why
 
@@ -91,7 +91,7 @@ network.
 | **Library** | Text, numbers, arrays, maps, sets, JSON, time, dates, files, random, logging, tests | Works |
 | | Wrappers of Go packages, whose interfaces are typed data, without SQL, paths or addresses as text: HTTP and web addresses, SQLite, command lines, RPC and Protocol Buffers, cryptography, certificates, SSH, WireGuard, network and firewall, the system bus of Linux, sockets, other programs | Works |
 | **Tools** | `check`, `build`, `run`, `test`, `fmt`, `doc`, `bench`, `emit` | Works |
-| | Property tests with shrinking and replay; a Nix check per pure test | Works |
+| | Property tests with shrinking and replay; a Nix check for each pure test | Works |
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
 | **Release builds** | `build --release`: the whole program optimized, and compared with development builds on random programs | Works |
 | **Skills** | The language's documentation, for agents | Works |

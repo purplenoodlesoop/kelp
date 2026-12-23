@@ -2,6 +2,7 @@
 #
 # Modules lie in layers of 50, and each imports four of the layer before it,
 # as programs do that grew over time: a few hubs, most modules used by few.
+# Every second module has tests, as in the programs that Kelp has.
 # With SHAPE=flat each imports four of the lowest layer instead, and Main all: as
 # many modules, with next to nothing below each.
 set -euo pipefail
@@ -69,6 +70,14 @@ State$i next(State$i state) {
   }
 }
 EOF
+    # Tests in every second module, and one with effects in one of eight.
+    if ((i % 2 == 0)); then
+      printf '\nfreshIsEmpty%d[Test]() {\n  Test.assertEqual("nothing yet", describe(Empty%d))\n}\n' "$i" "$i"
+      printf '\nmakesThree%d[Test]() {\n  Test.assertEqual(3, Foldable.fold(make(1).parts, 0, (n, _) -> n + 1))\n}\n' "$i"
+    fi
+    if ((i % 8 == 0)); then
+      printf '\nweighs%d[Test, Go]() {\n  Test.assert(weight(make(1)) >= 0)\n}\n' "$i"
+    fi
     # A generic function in one module of five.
     if ((i % 5 == 0)); then
       cat <<EOF

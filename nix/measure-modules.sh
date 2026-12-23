@@ -38,6 +38,7 @@ project() { echo "(import $repo/nix/measure-modules.nix { repo = \"$repo\"; revi
 expr=$(project "$work/src" "$main").program
 evaluate() { nix eval --impure --raw --expr "($expr).drvPath"; }
 build() { nix build -L --impure --no-link --max-jobs "$jobs" --expr "$expr"; }
+checks() { nix build -L --impure --no-link --max-jobs "$jobs" --expr "$(project "$work/src" "$main").checks"; }
 built() { grep -c "^building '" "$work/log" || true; }
 
 # The library and the Go standard library are built once for all programs.
@@ -95,9 +96,11 @@ steps=$(sed -n 's/.*> step //p' "$work/log" | awk -v jobs="$jobs" '
   END { for (s in n) printf "%s: %d steps, %.0f ms each; ", s, n[s], t[s] / n[s] / 1000
         printf "all of them %.1f s on %d jobs", all / 1000000 / jobs, jobs }')
 row "Build, nothing changed" "$(seconds build)" "$(built)"
+row "All checks after it" "$(seconds checks)" "$(built)"
 sed -i.bak 's/sum + part % limit/sum + part % limit + 1/' "$work/src/L0/M0.kelp"
 rm "$work/src/L0/M0.kelp.bak"
 row "One-line edit of a body in a module of the lowest layer" "$(seconds build)" "$(built)"
+row "All checks after it" "$(seconds checks)" "$(built)"
 printf '\nInt more = 1\n' >>"$work/src/L$(((count - 1) / 50))/M$((count - 1)).kelp"
 row "A new constant in a module of the highest layer" "$(seconds build)" "$(built)"
 mid=$((count / 2))
