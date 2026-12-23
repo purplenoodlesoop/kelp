@@ -1285,3 +1285,29 @@ Section 17 ("Per-module Nix") says what a module's two derivations are made from
 the interface mentions, and the imports. Before, both had everything below the module.
 The unit is the module and not the declaration, so an importer that does not use what
 changed has its implementation built again, unlike in `kelp build`.
+
+## Network libraries in Kelp's own terms, 2026-12-23
+
+Section 17 ("Wrapper libraries"): the libraries of a Linux machine say what is meant
+(issue 20). Where this differs from "Network libraries" above, this holds.
+
+1. A rule of `Lib.PacketRules` is about some packets and says which of them pass. What a
+   packet is may be certain or not, `Not` included, and what is not certain drops it. IPv4
+   packets are dropped as before: `tests/lib_packet_rules/Reference.kelp` is the old
+   evaluator, and the tests compare the two.
+2. Rules are about IPv6 too, with the extension headers read as the kernel reads them. A rule
+   without an address is about both kinds. `Lib.Firewall` keeps a table for each kind, and the
+   one for IPv4 has the name and family that it had.
+3. A test of any bits of a packet went, on purpose: it is Go's form and not a meaning. What is
+   missing becomes a variant of `Packets`.
+4. A chain first looks at the header of IP, then drops a later fragment, and only then looks
+   at what follows. So the kernel's own reading of later fragments does not matter.
+5. A service on the bus is a type (`Lib.DBus`). `Variant` holds a value whose type nobody
+   stated, and `contentOf` takes it apart. A type that contains itself would have no end as a
+   signature; the compiler does not refuse it.
+6. `WireGuard.change` takes a list of changes, and a peer a list of settings. The later of two
+   counts, so what a peer has and what is new are joined with `++`.
+7. `Lib.InterfaceName` is a module of its own, so that `Lib.WireGuard` and `Lib.Firewall` do
+   not bring the Go modules of `Lib.Network`.
+8. `Lib.Unix` says who may connect to a socket, `Callers`, for every library that listens on
+   one, and `admit` does it.
