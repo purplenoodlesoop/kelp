@@ -1,0 +1,155 @@
+/// What `Lib.PacketRules` says of packets, as comparisons of numbers in them: `Lib.Firewall` has the
+/// kernel make the same ones that `Lib.PacketRules.drops` makes itself.
+
+import Lib.Internal.Packets (IcmpMessage, Packets, Protocol, Rule, TcpFlag)
+import Lib.Ip (Ip, Prefix)
+import Std.Array
+import Std.Bits (Bits)
+import Std.Bytes (Bytes)
+import Std.Int
+
+type Family = IPv4 | IPv6
+
+/// A number in a packet, the highest byte first.
+type Field =
+  /// So many bytes from there on in the header of IP.
+  | InHeader(Int offset, Int size)
+  /// The same after the headers of IP. A later fragment has none.
+  | AfterHeader(Int offset, Int size)
+  /// What follows the extension headers of IPv6.
+  | LastHeader
+  /// The fragment header of IPv6 says that something comes before. 1 or 0.
+  | IsLater
+
+/// Holds when the field has the value under the mask, or has not, as `isEqual` says. Also when the
+/// packet does not have the field, so that leaving it out helps nobody.
+type Comparison(Field field, Bytes mask, Bytes value, Bool isEqual)
+
+/// What has to hold of a packet.
+type Condition = Holds(Comparison) | All(Array<Condition>) | Any(Array<Condition>)
+
+/// What holds of a packet that is one of these, or that is none of them, as `isOne` says. Of a packet
+/// that cannot be read both hold.
+Condition condition(Family family, Packets packets, Bool isOne) {
+  every = (Array<Condition> parts) -> if isOne { All(parts) } else { Any(parts) }
+  either = (Array<Condition> parts) -> if isOne { Any(parts) } else { All(parts) }
+  also = (Packets others) -> condition(family, others, isOne)
+  is = (Field field, Bytes mask, Bytes value) ->
+    Holds(Comparison(field, mask, value, isEqual = isOne))
+  has = (Field field, Array<Byte> value) ->
+    is(field, Bytes.fromArray(Array.repeat(255, Array.length(value))), Bytes.fromArray(value))
+  match packets {
+    From(network) -> _address(family, network, _source(family), is, either),
+    To(network) -> _address(family, network, _destination(family), is, either),
+    Tcp -> also(Carrying(Protocol(6))),
+    Udp -> also(Carrying(Protocol(17))),
+    Icmp -> also(Carrying(Protocol(if family == IPv4 { 1 } else { 58 }))),
+    Carrying(Protocol(number)) ->
+      has(if family == IPv4 { InHeader(offset = 9, size = 1) } else { LastHeader }, [number]),
+    FromPort(port) ->
+      every([also(Either([Tcp, Udp])), has(AfterHeader(offset = 0, size = 2), _twoBytes(port))]),
+    ToPort(port) ->
+      every([also(Either([Tcp, Udp])), has(AfterHeader(offset = 2, size = 2), _twoBytes(port))]),
+    Flagged(flag) -> {
+      bit = Bytes.fromArray([_bitOf(flag)])
+      every([also(Tcp), is(AfterHeader(offset = 13, size = 1), bit, bit)])
+    },
+    Messages(message) -> match if family == IPv4 { message.inIPv4 } else { message.inIPv6 } {
+      Some(number) -> every([also(Icmp), has(AfterHeader(offset = 0, size = 1), [number])]),
+      None -> either([])
+    },
+    HopsLeft(hops) -> has(InHeader(offset = if family == IPv4 { 8 } else { 7 }, size = 1), [hops]),
+    LaterFragment -> match family {
+      IPv4 -> Holds(Comparison(
+        field = InHeader(offset = 6, size = 2),
+        mask = Bytes.fromArray([0x1F, 0xFF]),
+        value = Bytes.fromArray([0, 0]),
+        isEqual = !isOne
+      )),
+      IPv6 -> has(IsLater, [1])
+    },
+    Not(others) -> condition(family, others, !isOne),
+    Every(parts) -> every(Functor.map(parts, also)),
+    Either(parts) -> either(Functor.map(parts, also))
+  }
+}
+
+/// What holds of the packets that the rule drops.
+Condition dropped(Family family, Rule rule) {
+  condition(family, Every([rule.of, Not(rule.only)]), True)
+}
+
+/// The ways in which the condition holds: one of them does, all that is in it.
+Array<Array<Comparison>> ways(Condition condition) {
+  match condition {
+    Holds(comparison) -> [[comparison]],
+    Any(parts) -> Monad.flatMap(parts, ways),
+    All(parts) -> Foldable.fold(parts, [[]], (all, part) -> {
+      more = ways(part)
+      Monad.flatMap(all, (before) -> Functor.map(more, (after) -> before ++ after))
+    })
+  }
+}
+
+/// How many bytes a field has.
+Int sizeOf(Field field) {
+  match field {
+    InHeader(size, ...) | AfterHeader(size, ...) -> size,
+    LastHeader | IsLater -> 1
+  }
+}
+
+// An address of the other family is in no network of this one.
+Condition _address(
+  Family family,
+  Prefix network,
+  Field field,
+  Condition fn(Field, Bytes, Bytes) is,
+  Condition fn(Array<Condition>) either
+) {
+  address = Ip.toBytes(Ip.address(Ip.network(network)))
+  if Bytes.length(address) == sizeOf(field) {
+    is(field, _maskOf(Ip.bits(network), sizeOf(field)), address)
+  } else {
+    either([])
+  }
+}
+
+Field _source(Family family) {
+  match family {
+    IPv4 -> InHeader(offset = 12, size = 4),
+    IPv6 -> InHeader(offset = 8, size = 16)
+  }
+}
+
+Field _destination(Family family) {
+  match family {
+    IPv4 -> InHeader(offset = 16, size = 4),
+    IPv6 -> InHeader(offset = 24, size = 16)
+  }
+}
+
+// So many bytes, of which the first bits are set.
+Bytes _maskOf(Int bits, Int size) {
+  Bytes.fromArray(Functor.map(Array.range(0, size), (index) -> {
+    here = Ord.max(0, Ord.min(8, bits - index * 8))
+    Num.fromInt(0x100 - Bits.shiftLeft(1, 8 - here))
+  }))
+}
+
+Array<Byte> _twoBytes(UInt16 number) {
+  [Num.fromInt(Int.fromUInt16(number) / 256), Num.fromInt(Int.fromUInt16(number) % 256)]
+}
+
+Byte _bitOf(TcpFlag flag) {
+  match flag {
+    Fin -> 0x01,
+    Syn -> 0x02,
+    Rst -> 0x04,
+    Psh -> 0x08,
+    Ack -> 0x10,
+    Urg -> 0x20,
+    Ece -> 0x40,
+    Cwr -> 0x80
+  }
+}

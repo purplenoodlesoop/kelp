@@ -1,96 +1,162 @@
-/// Rules about which IPv4 packets to drop, as values. A rule can only drop: there is none that
-/// accepts, so whatever a rule cannot read counts against the packet, and more rules never let more
-/// through.
+/// Rules about which IPv4 and IPv6 packets pass, as values. A rule can only drop: there is none that
+/// accepts, so more rules never let more through, and what cannot be read of a packet counts against
+/// it.
 ///
 /// `Lib.Firewall` gives them to a Linux kernel. Where there is none, such as inside an app, `drops`
 /// asks them about each packet, and decides what the kernel would.
+///
+/// A rule for what a web server at `server` may send: the answers of its service, and nothing else.
+///
+/// `Rule(of = From(Ip.alone(server)), only = Every([FromPort(443), Not(PacketRules.opening)]))`
 
+export import Lib.Internal.Packets (IcmpMessage, Packets, Protocol, Rule, TcpFlag)
+import Lib.Internal.PacketConditions (Comparison, Condition, Family, Field)
 import Std.Array
 import Std.Bits (Bits)
+import Std.Bytes (Bytes)
 import Std.Int
 
-/// Drops an IPv4 packet that every one of the tests holds for. A rule without tests drops
-/// everything.
-type Rule(Array<PacketTest> tests)
+/// The first packet of a TCP connection, by which one end asks the other for it.
+Packets opening = Every([Flagged(Syn), Not(Flagged(Ack))])
 
-/// A test of a number in the packet, the highest byte first, after `mask`.
-///
-/// It also holds when the packet does not have the number, so a rule cannot be escaped by leaving
-/// it out: when the packet is too short, and for the transport header in every fragment but the
-/// first.
-type PacketTest(
-  Layer layer,
-  UInt8 offset,
-  Size size,
-  UInt32 mask,
-  Relation relation,
-  Array<UInt32> values
-)
+Protocol gre = Protocol(47)
 
-/// Where the offset counts from: the IPv4 header, or the header after it.
-type Layer = NetworkHeader | TransportHeader
+/// The encrypted packets of IPsec.
+Protocol esp = Protocol(50)
 
-/// How many bytes the number has.
-type Size = OneByte | TwoBytes | FourBytes
+Protocol sctp = Protocol(132)
 
-/// Whether the number is one of the values, or none of them.
-type Relation = Is | IsNot
+/// What `ping` sends.
+IcmpMessage echoRequest = IcmpMessage(inIPv4 = Some(8), inIPv6 = Some(128))
 
-/// Whether one of the rules drops the IPv4 packet, as the kernel would decide. `byteAt` gives the
-/// byte at a position and `None` after the last one, so a packet is read where it lies:
+IcmpMessage echoReply = IcmpMessage(inIPv4 = Some(0), inIPv6 = Some(129))
+
+IcmpMessage unreachable = IcmpMessage(inIPv4 = Some(3), inIPv6 = Some(1))
+
+/// A packet does not fit. IPv4 says so with `unreachable`.
+IcmpMessage tooBig = IcmpMessage(inIPv4 = None, inIPv6 = Some(2))
+
+IcmpMessage timeExceeded = IcmpMessage(inIPv4 = Some(11), inIPv6 = Some(3))
+
+IcmpMessage redirect = IcmpMessage(inIPv4 = Some(5), inIPv6 = Some(137))
+
+/// Whether one of the rules drops the packet, as the kernel would decide. `byteAt` gives the byte at
+/// a position and `None` after the last one, so a packet is read where it lies:
 /// `PacketRules.drops(rules, (index) -> Bytes.get(packet, index))`.
 Bool drops[r](Array<Rule> rules, Option<Byte> fn[r](Int) byteAt) {
   packet = _packet(byteAt)
-  Foldable.any(rules, (rule) -> Foldable.all(rule.tests, (test) ->
-    match _numberIn(packet, test, byteAt) {
-      Some(number) -> _isOneOf(test, number) == (test.relation == Is),
+  Foldable.any(rules, (rule) ->
+    _mayHold(packet, PacketConditions.dropped(packet.family, rule), byteAt)
+  )
+}
+
+Bool _mayHold[r](_Packet packet, Condition condition, Option<Byte> fn[r](Int) byteAt) {
+  match condition {
+    All(parts) -> Foldable.all(parts, (part) -> _mayHold(packet, part, byteAt)),
+    Any(parts) -> Foldable.any(parts, (part) -> _mayHold(packet, part, byteAt)),
+    Holds(Comparison(field, mask, value, isEqual)) -> match _read(packet, field, byteAt) {
+      Some(bytes) -> _isUnder(mask, value, bytes) == isEqual,
       None -> True
     }
-  ))
-}
-
-/// The number of bytes.
-Int bytesOf(Size size) {
-  match size {
-    OneByte -> 1,
-    TwoBytes -> 2,
-    FourBytes -> 4
   }
 }
 
-// Where the packet ends by its own account, and where its transport header starts, if it has one.
-type _Packet(Int end, Option<Int> transport)
+Bool _isUnder(Bytes mask, Bytes value, Array<Byte> bytes) {
+  wanted = Array.zip(Bytes.toArray(mask), Bytes.toArray(value))
+  Foldable.all(Array.zip(bytes, wanted), ((byte, (bits, one))) -> Bits.and(byte, bits) == one)
+}
 
+// `end` is where the packet ends by its own account, and `protocol` that of what follows the headers
+// of IP. It begins at `start`, which a later fragment does not have. What cannot be told is `None`.
+type _Packet(Family family, Int end, Option<Byte> protocol, Option<Int> start, Option<Bool> isLater)
+
+Option<Array<Byte>> _read[r](_Packet packet, Field field, Option<Byte> fn[r](Int) byteAt) {
+  from = (Int first, Int size) ->
+    if first + size <= packet.end { _bytes(byteAt, first, size) } else { None }
+  match field {
+    InHeader(offset, size) -> from(offset, size),
+    AfterHeader(offset, size) -> match packet.start {
+      Some(start) -> from(start + offset, size),
+      None -> None
+    },
+    LastHeader -> Functor.map(packet.protocol, (protocol) -> [protocol]),
+    IsLater -> Functor.map(packet.isLater, (isLater) -> [if isLater { 1 } else { 0 }])
+  }
+}
+
+// What says that it is neither IPv4 nor IPv6 is read as IPv4. No kernel gets that far with it.
 _Packet _packet[r](Option<Byte> fn[r](Int) byteAt) {
-  headerLength = Bits.and(getOr(_number(byteAt, 0, 1), 0), 0x0F) * 4
-  fragmentOffset = Bits.and(getOr(_number(byteAt, 6, 2), 0), 0x1FFF)
+  first = _numberOr0(byteAt, 0, 1)
+  if first / 16 == 6 { _packetV6(byteAt) } else { _packetV4(byteAt, first % 16 * 4) }
+}
+
+_Packet _packetV4[r](Option<Byte> fn[r](Int) byteAt, Int headerLength) {
+  isLater = _numberOr0(byteAt, 6, 2) % 0x2000 != 0
   _Packet(
-    end = getOr(_number(byteAt, 2, 2), 0),
-    transport = if fragmentOffset == 0 { Some(headerLength) } else { None }
+    family = IPv4,
+    end = _numberOr0(byteAt, 2, 2),
+    protocol = byteAt(9),
+    start = if isLater { None } else { Some(headerLength) },
+    isLater = Some(isLater)
   )
 }
 
-Option<Int> _numberIn[r](_Packet packet, PacketTest test, Option<Byte> fn[r](Int) byteAt) {
-  header = match test.layer {
-    NetworkHeader -> Some(0),
-    TransportHeader -> packet.transport
+_Packet _packetV6[r](Option<Byte> fn[r](Int) byteAt) {
+  length = _numberOr0(byteAt, 4, 2)
+  next = _numberOr0(byteAt, 6, 1)
+  // A packet too long for the number says 0, and its length in the header that follows.
+  end = if length == 0 && next == 0 { Bounded.maximum() } else { 40 + length }
+  within = (Int index) -> if index < end { byteAt(index) } else { None }
+  (protocol, start) = _following(within, next, 40)
+  isLater = match _fragmentOffset(within, next, 40) {
+    Some(offset) if offset > 0 -> Some(True),
+    else -> Functor.map(protocol, (_) -> False)
   }
-  Monad.flatMap(header, (start) -> {
-    first = start + Int.fromUInt8(test.offset)
-    size = bytesOf(test.size)
-    if first + size <= packet.end { _number(byteAt, first, size) } else { None }
-  })
+  _Packet(family = IPv6, end, protocol, start, isLater)
 }
 
-Option<Int> _number[r](Option<Byte> fn[r](Int) byteAt, Int first, Int size) {
-  Foldable.fold(Array.range(first, first + size), Some(0), (read, index) ->
-    Monad.flatMap(read, (high) ->
-      Functor.map(byteAt(index), (low) -> high * 256 + Int.fromUInt8(low))
-    )
-  )
+// The extension headers of IPv6, by their numbers: options for each hop, a route, options for the
+// destination, a fragment, and one that authenticates. The kernel takes the last for a protocol, as
+// this does, except where it looks for a fragment.
+
+// The protocol after the headers from `at` on, and where it begins.
+(Option<Byte>, Option<Int>) _following[r](Option<Byte> fn[r](Int) byteAt, Int header, Int at) {
+  match header {
+    0 | 43 | 60 -> match _bytes(byteAt, at, 2) {
+      Some([next, length]) ->
+        _following(byteAt, Int.fromUInt8(next), at + (Int.fromUInt8(length) + 1) * 8),
+      else -> (None, None)
+    },
+    44 -> match (byteAt(at), _fragmentOffset(byteAt, header, at)) {
+      (Some(next), Some(0)) -> _following(byteAt, Int.fromUInt8(next), at + 8),
+      (Some(0 | 43 | 44 | 51 | 60), _) -> (None, None),
+      (Some(next), Some(_)) -> (Some(next), None),
+      else -> (None, None)
+    },
+    else -> (Some(Num.fromInt(header)), Some(at))
+  }
 }
 
-Bool _isOneOf(PacketTest test, Int number) {
-  masked = Bits.and(number, Int.fromUInt32(test.mask))
-  Foldable.any(test.values, (value) -> Int.fromUInt32(value) == masked)
+// Where the first fragment header from `at` on says that the fragment belongs.
+Option<Int> _fragmentOffset[r](Option<Byte> fn[r](Int) byteAt, Int header, Int at) {
+  match (header, _bytes(byteAt, at, 4)) {
+    (0 | 43 | 60, Some([next, length, ...])) ->
+      _fragmentOffset(byteAt, Int.fromUInt8(next), at + (Int.fromUInt8(length) + 1) * 8),
+    (51, Some([next, length, ...])) ->
+      _fragmentOffset(byteAt, Int.fromUInt8(next), at + (Int.fromUInt8(length) + 2) * 4),
+    (44, Some([_, _, ...offset])) -> Some(_number(offset) / 8),
+    else -> None
+  }
+}
+
+Option<Array<Byte>> _bytes[r](Option<Byte> fn[r](Int) byteAt, Int first, Int size) {
+  Traversable.traverse(Array.range(first, first + size), byteAt)
+}
+
+Int _numberOr0[r](Option<Byte> fn[r](Int) byteAt, Int first, Int size) {
+  _number(getOr(_bytes(byteAt, first, size), []))
+}
+
+Int _number(Array<Byte> bytes) {
+  Foldable.fold(bytes, 0, (high, low) -> high * 256 + Int.fromUInt8(low))
 }

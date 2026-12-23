@@ -11,7 +11,13 @@
       },
       {
         "module": "Main",
-        "test": "aRuleWithoutTestsDropsEverythingAndNoRulesNothing",
+        "test": "aRuleOfOneKindOfAddressLeavesTheOtherAlone",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "noRulesDropNothingAndWhatIsReadableIsOneOfAll",
         "pure": true,
         "status": "pass"
       },
@@ -23,7 +29,31 @@
       },
       {
         "module": "Main",
-        "test": "aNumberThePacketDoesNotHaveHolds",
+        "test": "aPacketIsWhatItIsAndNothingElse",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "eachFlagIsReadByItself",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aMessageHasTheNumberOfItsKindOfAddress",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "aNetworkHoldsTheAddressesThatShareItsBits",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
+        "test": "whatCannotBeReadIsNeitherOneNorTheOther",
         "pure": true,
         "status": "pass"
       },
@@ -35,7 +65,31 @@
       },
       {
         "module": "Main",
-        "test": "aValueIsComparedAfterTheMask",
+        "test": "anExtensionHeaderThatIsCutShortHidesTheProtocol",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "ReferenceTest",
+        "test": "theFilterDropsWhatItDropped",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "ReferenceTest",
+        "test": "theFilterDropsWhatItDroppedOfDamagedPackets",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "ReferenceTest",
+        "test": "everyPartOfTheFilterCounts",
+        "pure": true,
+        "status": "pass"
+      },
+      {
+        "module": "ReferenceTest",
+        "test": "anyRuleDropsWhatItsTranslationDropped",
         "pure": true,
         "status": "pass"
       }
