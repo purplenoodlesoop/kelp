@@ -189,6 +189,8 @@ func (c *checker) declare() {
 		c.declareClass(lc)
 	}
 	c.defaultDeclKinds()
+	c.datasDone = true
+	c.checkEachPlaces()
 
 	for _, d := range c.mod.Decls {
 		if d, ok := d.(*syntax.InstanceDecl); ok {
@@ -457,6 +459,9 @@ func cleanKinds(t types.Type) {
 	case *types.App:
 		cleanKinds(t.Fun)
 		cleanKinds(t.Arg)
+	case *types.Each:
+		cleanKinds(t.Fun)
+		cleanKinds(t.Of)
 	case *types.Func:
 		for _, p := range t.Params {
 			cleanKinds(p)
@@ -860,6 +865,9 @@ func eachCon(t types.Type, f func(*types.Con)) {
 	case *types.App:
 		eachCon(t.Fun, f)
 		eachCon(t.Arg, f)
+	case *types.Each:
+		eachCon(t.Fun, f)
+		eachCon(t.Of, f)
 	case *types.Func:
 		for _, p := range t.Params {
 			eachCon(p, f)
@@ -873,6 +881,9 @@ func eachCon(t types.Type, f func(*types.Con)) {
 			eachCon(e, f)
 		}
 	case *types.Record:
+		if t.Hidden != nil {
+			eachCon(t.Hidden.Of, f)
+		}
 		for _, fd := range t.Fields {
 			eachCon(fd.Type, f)
 		}

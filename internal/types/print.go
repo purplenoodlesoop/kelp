@@ -147,7 +147,13 @@ func (p *Printer) write(b *strings.Builder, t Type) {
 		b.WriteByte('(')
 		p.list(b, t.Elems)
 		b.WriteByte(')')
+	case *Each:
+		p.writeEach(b, t)
 	case *Record:
+		if t.Hidden != nil {
+			p.writeEach(b, t.Hidden)
+			return
+		}
 		b.WriteByte('(')
 		for i, f := range sortedFields(t.Fields) {
 			if i > 0 {
@@ -167,6 +173,12 @@ func (p *Printer) write(b *strings.Builder, t Type) {
 	default:
 		b.WriteString("<unknown type>")
 	}
+}
+
+func (p *Printer) writeEach(b *strings.Builder, e *Each) {
+	b.WriteString("Each<")
+	p.list(b, []Type{e.Fun, e.Of})
+	b.WriteByte('>')
 }
 
 func (p *Printer) writeVar(b *strings.Builder, v *Var) {

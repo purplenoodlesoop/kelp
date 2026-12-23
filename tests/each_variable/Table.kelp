@@ -1,0 +1,92 @@
+/// Tables of typed rows, as a wrapper of a database has them: the columns are
+/// those of the row, so a program says the row alone.
+
+import Std.Array
+import Std.String
+
+type Column<a>(String name, String fn(a) write)
+
+/// A table whose rows have this key.
+type Table<key, row> = Rows<key, row, Each<Column, row>>
+
+opaque type Rows<key, row, columns>(String name, columns columns, Column<key> key)
+
+/// The same, where the fields themselves hold the columns.
+opaque type Shelf<row>(String label, Each<Column, row> columns)
+
+/// Not opaque: other modules use the field.
+type Marked<row>(Each<Option, row> marks, Int count)
+
+class Columns<a> {
+  a columns()
+}
+
+instance Columns<Record<label, fields>>[Columns<fields>] {
+  columns() { Record(fields = Columns.columns()) }
+}
+
+instance Columns<NoFields> {
+  columns() { NoFields }
+}
+
+instance Columns<Field<label, column, rest>>[Known<label>, _IsColumn<column>, Columns<rest>] {
+  columns() {
+    Label<label> label = Known.label()
+    Field(value = _IsColumn.named(getOr(label.external, label.name)), rest = Columns.columns())
+  }
+}
+
+class _IsColumn<a> {
+  a named(String name)
+}
+
+instance _IsColumn<Column<a>>[Show<a>] {
+  named(name) { Column(name, write = Show.show) }
+}
+
+Table<key, row> table[Columns<Each<Column, row>>](
+  String name,
+  Column<key> fn(Each<Column, row>) key
+) {
+  columns = Columns.columns()
+  Rows(name, columns, key = key(columns))
+}
+
+String keyOf(Table<key, row> table) {
+  "${table.name}.${table.key.name}"
+}
+
+String nameOf(Table<key, row> table, Column<a> fn(Each<Column, row>) column) {
+  column(table.columns).name
+}
+
+/// A row beside its table, so that both are for the same type.
+String written(Table<key, row> table, row row, (Column<a>, a) fn(Each<Column, row>, row) choose) {
+  (column, value) = choose(table.columns, row)
+  "${column.name}=${column.write(value)}"
+}
+
+Shelf<row> shelf[Columns<Each<Column, row>>](String label) {
+  Shelf(label, columns = Columns.columns())
+}
+
+Each<Column, row> columnsOf(Shelf<row> shelf) {
+  shelf.columns
+}
+
+Array<Shelf<row>> twice(Shelf<row> shelf) {
+  [shelf, Shelf(...shelf, label = String.toUpper(shelf.label))]
+}
+
+/// Either one or the other, through a function that knows neither.
+Each<Option, row> chosen(Bool isFirst, Marked<row> first, Each<Option, row> second) {
+  if isFirst { first.marks } else { _same(second) }
+}
+
+Each<f, a> _same(Each<f, a> fields) {
+  fields
+}
+
+Marked<row> marked(Each<Option, row> marks) {
+  Marked(marks, count = 1)
+}

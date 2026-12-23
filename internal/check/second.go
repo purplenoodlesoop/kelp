@@ -313,6 +313,8 @@ func withEffect(t types.Type, r *types.Var, own, label types.Type) types.Type {
 			return &types.App{Fun: in(t.Fun), Arg: in(t.Arg)}
 		case *types.EffectRow:
 			return row(t)
+		case *types.Each:
+			return &types.Each{Fun: in(t.Fun), Of: in(t.Of), In: t.In}
 		case *types.Tuple:
 			u := &types.Tuple{}
 			for _, e := range t.Elems {

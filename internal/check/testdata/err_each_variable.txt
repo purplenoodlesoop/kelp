@@ -1,0 +1,107 @@
+Each of a type variable: what goes wrong says it in terms of what was written.
+-- Lib.kelp --
+type Column<a>(String name)
+
+type Table<key, row> = Rows<key, row, Each<Column, row>>
+
+opaque type Rows<key, row, columns>(columns columns, Column<key> key)
+
+opaque type Shelf<row>(Each<Column, row> columns)
+
+type Marks<row>(Each<Option, row> marks)
+
+opaque type Hidden(Int code)
+
+Table<Int, Hidden> hidden = _table((code = Column(name = "code")), (hidden) -> hidden.code)
+
+Table<key, row> _table(Each<Column, row> columns, Column<key> fn(Each<Column, row>) key) {
+  Rows(columns, key = key(columns))
+}
+
+Table<key, row> keyed(row _, Column<key> fn(Each<Column, row>) key) {
+  unreachable("not run")
+}
+
+Table<key, row> empty(String name) {
+  unreachable(name)
+}
+
+insert(Table<key, row> table, row row) { () }
+
+Column<a> pick(Table<key, row> table, Column<a> fn(Each<Column, row>) column) {
+  column(table.columns)
+}
+
+/// The fields of row are not known here.
+Column<Int> first(Table<key, row> table) {
+  table.columns.id
+}
+
+String each[Show<row>](Marks<row> marks) {
+  "${marks}"
+}
+
+Each<Column, a> mixed(Each<Column, a> one, Each<Column, b> other) {
+  other
+}
+
+Each<Column, a> other(Each<Option, a> one) {
+  one
+}
+-- Main.kelp --
+import Lib (Column, Hidden, Marks, Shelf, Table)
+
+type Device(String digest, Int since)
+
+type Other(String digest, String wrong)
+
+type Shape = Circle(Float radius) | Dot
+
+type Email(String)
+
+type Holder(Shelf<Int> shelf)
+
+type Nested<a>(Array<Shelf<a>> shelves)
+
+Table<Int, Shape> shapes = Lib.empty("shapes")
+
+Int two(Shelf<Email> x) { 1 }
+
+Int three(Nested<(Int, Int)> x) { 1 }
+
+Table<String, Device> devices = Lib.empty("devices")
+
+Table<String, Other> mixed = devices
+
+missing() {
+  _ = Lib.pick(devices, (device) -> device.wrong)
+}
+
+rows() {
+  Lib.insert(devices, Other(digest = "a", wrong = "b"))
+}
+
+noRecord() {
+  _ = Lib.keyed(5, (number) -> Column(name = "x"))
+}
+
+nothingSaysIt() {
+  _ = Lib.pick(Lib.empty("t"), (_) -> Column(name = "x"))
+}
+
+Int opaqueField() {
+  _ = Lib.pick(Lib.hidden, (hidden) -> hidden.code)
+  1
+}
+
+Table<Int, Hidden> kept = Lib.hidden
+
+Int written(Each<Column, Hidden> columns) { 1 }
+
+Int marks(Marks<Hidden> marked) {
+  (code = code, ...) = marked.marks
+  _ = (...marked.marks, more = 1)
+  marked.marks.code
+}
+
+String shown(Marks<Hidden> marked) { "${marked}" }

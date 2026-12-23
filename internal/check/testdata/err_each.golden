@@ -26,10 +26,6 @@ Main.kelp:11:21: error[E0300]: Each needs a record type, and the fields of Email
 11 | Int two(Each<Array, Email> x) { 1 }
    |                     ^~~~~
     note: a record type is an anonymous record, or a type with one variant whose fields are named
-Main.kelp:13:23: error[E0300]: Each needs a record type, and the fields of a are not known here
-13 | Int three(Each<Array, a> x) { 1 }
-   |                       ^
-    note: a record type is an anonymous record, or a type with one variant whose fields are named
 Main.kelp:15:22: error[E0300]: Each needs a record type, and (Int, Int) is none
 15 | Int four(Each<Array, (Int, Int)> x) { 1 }
    |                      ^~~~~~~~~~

@@ -1036,6 +1036,30 @@ columns and is not a general type-level language. It applies to closed
 records and to types with one variant whose fields are named, one level deep,
 and sees through aliases. The result carries each field's external name over.
 
+The record may be a type variable. `Each<f, a>` is then the record of whatever `a`
+is where the type or function is used, so a library says once what belongs
+together:
+
+```
+type Table<key, row> = Rows<key, row, Each<Column, row>>
+
+Table<key, row> table[Columns<Each<Column, row>>](String name, Column<key> fn(Each<Column, row>) key)
+
+Table<String, Device> devices = Table.table("devices", (device) -> device.digest)
+```
+
+- As long as `a` is a variable, `Each<f, a>` has no fields that could be read, built or
+  matched. It equals `Each<g, b>` when `f` equals `g` and `a` equals `b`, and nothing else.
+- As soon as `a` is known it is the record, with all that a record has: its fields, and
+  the instances derived for it. A requirement may name it, `Columns<Each<Column, row>>`, and is
+  met where `row` is known.
+- `a` has to be said by something else than the `Each`, since many types have the same
+  fields: another parameter, or the type written at a binding. Otherwise it is an error.
+- An `a` that turns out to be no record type is an error where that is said.
+- `Each<f, T>` cannot be written for an opaque type `T` of another module, whose fields it
+  would show. A type with an `Each` inside can be made for it, `Table<String, Token>`: it can be
+  held and passed on, and only `T`'s module sees the fields.
+
 ## 9. Go import
 
 `import go "path" as Name` makes the package's exported functions, variables,

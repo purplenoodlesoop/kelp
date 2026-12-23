@@ -23,7 +23,7 @@ type sig struct {
 	labels []types.Type
 	tail   types.Type
 	// keyed marks the variables whose identity is passed along (keys.go).
-	keyed []bool
+	keyed []keyMark
 }
 
 func (e *emitter) sigOf(sc *types.Scheme) *sig {
@@ -232,11 +232,13 @@ func (f *tfn) dictClasses(ds []core.Dict) []types.QName {
 // instTakesArgs reports whether an instance's dictionary is made by a
 // function rather than held in a variable: it has type variables of kind *,
 // a context, or keys.
-func instTakesArgs(stars, context int, keyed bool) bool { return stars > 0 || context > 0 || keyed }
+func instTakesArgs(stars, context int, keyed keyMark) bool {
+	return stars > 0 || context > 0 || keyed != keyNone
+}
 
-// allKeyed returns a list of n marks, all set or none.
-func allKeyed(n int, keyed bool) []bool {
-	out := make([]bool, n)
+// allKeyed returns a list of n marks, all the same.
+func allKeyed(n int, keyed keyMark) []keyMark {
+	out := make([]keyMark, n)
 	for i := range out {
 		out[i] = keyed
 	}
@@ -357,7 +359,9 @@ func (f *tfn) makeDict(d core.Dict) string {
 		erased := e.instErased[d.ID]
 		var as []string
 		keyed := e.instKeyed(e.classOf(d.ID.Class), f.instType(d, in), f.dictClasses(d.Args))
-		keyed = keyed && len(d.TypeArgs) > 0
+		if len(d.TypeArgs) == 0 {
+			keyed = keyNone
+		}
 		keys := f.keyArgs(allKeyed(len(d.TypeArgs), keyed), d.TypeArgs)
 		info, qual := d.Info, ""
 		if in != nil {

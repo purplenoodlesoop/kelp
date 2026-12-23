@@ -1,0 +1,8 @@
+type Row(Int id, Bool name)
+
+type Other(Int id)
+
+/// A function with a name that says nothing of the row to those who only pass it on.
+Row row() {
+  Row(id = 1, name = True)
+}

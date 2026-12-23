@@ -69,6 +69,10 @@ type Module struct {
 	// library. LibraryStart is then among the Defs.
 	Library []*LibraryFunc
 
+	// Fields tells the fields of declared types to the Each types in the core
+	// (types.Each); KnowFields sets what it knows.
+	Fields *types.Fields
+
 	// ForeignData holds the descriptor of every variant type declared in
 	// another module that this module's core mentions anywhere (a type,
 	// a constructor, a pattern, a type argument, a field of another
