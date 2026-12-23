@@ -1,7 +1,7 @@
 /// Lib.Http over real connections, and without a network.
 
 import Lib.Certificate
-import Lib.Http (Call, ClientLimits, Http, HttpError, HttpStreams, Incoming, Limits, Listen, Method, Request, Response, Route, Stream)
+import Lib.Http (Call, ClientOptions, Http, HttpError, HttpStreams, Incoming, Limits, Listen, Method, Request, Response, Route, Security, Stream)
 import Lib.Ip
 import Std.Array
 import Std.Bytes (Bytes)
@@ -18,6 +18,7 @@ import go "crypto/tls" as GoTls
 import go "io" as GoIo
 import go "net" as Net
 import go "net/http" as GoHttp
+import go "net/http/httptest" as Httptest
 
 Request asking(Method method, String url, String body) {
   Request(method, url, headers = Map.fromArray([("x-name", "Ann")]), body = Bytes.fromString(body))
@@ -64,7 +65,7 @@ a serving[Go, Async, Fail<HttpError>, r](
   a fn[Go, Async, Http, Fail<HttpError>, r](String) action
 ) {
   (result, _) = runState(0, () -> Http.serve(anyPort(), limits, routes(), (listen) ->
-    Http.run(ClientLimits(...Http.clientDefaults, body = 1000), () -> action(Http.address(listen)))
+    Http.run(ClientOptions(...Http.clientDefaults, body = 1000), () -> action(Http.address(listen)))
   ))
   result
 }
@@ -171,7 +172,7 @@ withoutANetwork[Test, Go, Async]() {
 
 redirectsAreFollowedOrNot[Test, Go, Async]() {
   asked = (Int redirects) -> try(() -> withCount(() -> served(Http.defaults, routes(), (origin) ->
-    Http.run(ClientLimits(...Http.clientDefaults, redirects), () ->
+    Http.run(ClientOptions(...Http.clientDefaults, redirects), () ->
       Http.fetch(asking(Get, origin ++ "/moved", "")).status
     )
   )))
@@ -236,18 +237,60 @@ Listen secured(String certificateFile, String keyFile) {
 
 overTls[Test, Go, Async]() {
   result = inFolder((folder) -> {
-    now = Time.runClock(() -> Clock.now())
-    made = Certificate.selfSigned("here", now, Time.hours(1))
-    File.write("${folder}/cert.pem", Certificate.format(made.certificate))
-    File.write("${folder}/key.pem", expose(made.privateKey))
-    listen = secured("${folder}/cert.pem", "${folder}/key.pem")
+    (listen, certificate) = secure(folder)
     withCount(() -> Http.serve(listen, Http.defaults, routes(), (bound) -> {
-      // The certificate is nobody's that the system knows.
-      Test.assertEqual(None, statusOver(Http.address(bound), False))
+      status = (Security security) -> try(() ->
+        Http.run(ClientOptions(...Http.clientDefaults, security), () ->
+          Http.fetch(asking(Get, Http.address(bound) ++ "/hello/a/b", "")).status
+        )
+      )
+      Test.assertEqual(Ok(200), status(Pinned(certificate)))
+      // The system knows nobody who signed it, and it is not another one.
+      Test.assert(isNoAnswer(status(SystemCertificates)))
+      Test.assert(isNoAnswer(status(Pinned(Bytes.fromArray([1, 2, 3])))))
       Test.assertEqual(Some((200, "HTTP/2.0")), statusOver(Http.address(bound), True))
     }))
   })
   Test.assertEqual(Ok(()), result)
+}
+
+// Go's server says which protocol a client of ours speaks.
+bothSpeakTwo[Test, Go, Async]() {
+  handler = GoHttp.HandlerFunc((writer, request) -> {
+    _ = try(() -> GoIo.WriteString(writer, request.Proto))
+  })
+  spoken = using(
+    () -> {
+      server = Httptest.NewUnstartedServer(handler)
+      Go.update(server, (EnableHTTP2 = True))
+      server.StartTLS()
+      server
+    },
+    (server) -> server.Close(),
+    (server) -> {
+      security = Pinned(Go.toBytes(server.Certificate().Raw))
+      try(() -> Http.run(ClientOptions(...Http.clientDefaults, security), () ->
+        textOf(Http.fetch(asking(Get, server.URL, "")))
+      ))
+    }
+  )
+  Test.assertEqual(Ok("HTTP/2.0"), spoken)
+}
+
+Bool isNoAnswer(Result<HttpError, a> result) {
+  match result {
+    Err(HttpNoAnswer(...)) -> True,
+    else -> False
+  }
+}
+
+/// A TLS server on any port with a certificate made here, and that certificate.
+(Listen, Bytes) secure[Go, Fail<FileError>](String folder) {
+  now = Time.runClock(() -> Clock.now())
+  made = Certificate.selfSigned("here", now, Time.hours(1))
+  File.write("${folder}/cert.pem", Certificate.format(made.certificate))
+  File.write("${folder}/key.pem", expose(made.privateKey))
+  (secured("${folder}/cert.pem", "${folder}/key.pem"), Certificate.toDer(made.certificate))
 }
 
 /// The status and the protocol of `/hello/a/b`, asked by Go's client.
@@ -279,12 +322,16 @@ aCertificateThatCannotBeRead[Test, Go, Async]() {
 overAUnixSocket[Test, Go, Async]() {
   result = inFolder((folder) -> {
     path = "${folder}/s"
-    listen = UnixSocket(path, mode = 0o600)
-    withCount(() -> Http.serve(listen, Http.defaults, routes(), (_) -> {
-      got = raw("unix", path, "GET /hello/a/b HTTP/1.0\r\n\r\n")
-      Test.assert(String.startsWith(got, "HTTP/1.0 200"))
+    here = ClientOptions(...Http.clientDefaults, socket = Some(path))
+    withCount(() -> Http.serve(UnixSocket(path, mode = 0o600), Http.defaults, routes(), (_) -> {
+      // The host is only a name here, that of nobody.
+      hello = Http.run(here, () -> Http.fetch(asking(Get, "http://nobody.invalid/hello/a/b", "")))
+      Test.assertEqual((200, "a b"), (hello.status, textOf(hello)))
     }))
     Test.assertEqual([], File.list(folder))
+    Test.assert(isNoAnswer(
+      try(() -> Http.run(here, () -> Http.fetch(asking(Get, "http://nobody.invalid/", ""))))
+    ))
   })
   Test.assertEqual(Ok(()), result)
 }
@@ -377,30 +424,43 @@ String rest[Go, Async, Fail<HttpError>](Incoming incoming, String before) {
   }
 }
 
-// Each part is answered before the next one is sent, so neither side waits for the end.
+// Each part is answered before the next one is sent, so neither side waits for the end. HTTP/1.1
+// without TLS, and HTTP/2 with it, as `overTls` and `bothSpeakTwo` see.
 bothWaysAtOnce[Test, Go, Async]() {
+  overOne = try(() -> Http.serve(anyPort(), Http.defaults, [shouting()], (listen) ->
+    conversation(Http.address(listen), Http.clientDefaults)
+  ))
+  Test.assertEqual(Ok("."), overOne)
+  overTwo = inFolder((folder) -> {
+    (listen, certificate) = secure(folder)
+    Http.serve(listen, Http.defaults, [shouting()], (bound) -> conversation(
+      Http.address(bound),
+      ClientOptions(...Http.clientDefaults, security = Pinned(certificate))
+    ))
+  })
+  Test.assertEqual(Ok("."), overTwo)
+}
+
+String conversation[Test, Go, Async, Fail<HttpError>](String origin, ClientOptions options) {
   heard = Chan.make(0)
   hears = (Incoming incoming, String expected) -> {
     Test.assertEqual(Some(expected), Functor.map(incoming.next(), read))
     Chan.send(heard, ())
   }
-  result = try(() -> served(Http.defaults, [shouting()], (origin) ->
-    Http.runStreams(Http.clientDefaults, () -> Http.exchange(
-      asking(Post, origin ++ "/shout/x", ""),
-      (send) -> Foldable.forEach(["a", "b", "c"], (word) -> {
-        _ = send(Bytes.fromString(word))
-        _ = Chan.receive(heard)
-      }),
-      (incoming) -> {
-        Test.assertEqual((201, Some("x")), (incoming.status, Map.get(incoming.headers, "x-end")))
-        hears(incoming, "A")
-        hears(incoming, "B")
-        hears(incoming, "C")
-        rest(incoming, "")
-      }
-    ))
+  Http.runStreams(options, () -> Http.exchange(
+    asking(Post, origin ++ "/shout/x", ""),
+    (send) -> Foldable.forEach(["a", "b", "c"], (word) -> {
+      _ = send(Bytes.fromString(word))
+      _ = Chan.receive(heard)
+    }),
+    (incoming) -> {
+      Test.assertEqual((201, Some("x")), (incoming.status, Map.get(incoming.headers, "x-end")))
+      hears(incoming, "A")
+      hears(incoming, "B")
+      hears(incoming, "C")
+      rest(incoming, "")
+    }
   ))
-  Test.assertEqual(Ok("."), result)
 }
 
 manyPartsArriveWhole[Test, Go, Async]() {

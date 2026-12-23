@@ -22,19 +22,14 @@ library[Go, Async](fn[Stopping, Go, Async]() serve) {
   })
   using(
     () -> (),
-    (_) -> {
-      _ = Device.Released.Add(1)
-    },
+    (_) -> { _ = Device.Released.Add(1) },
     (_) -> {
       _ = runState(0, () -> match serve() {
         Stopping.calls() -> State.modify((n) -> (n + 1, n + 1)),
         // Leaving the match would stop the library, and Go is in between.
-      Stopping.leave() -> abort (),
-      Stopping.stop() -> {
-          Chan.send(stop, ())
-        }
+        Stopping.leave() -> abort (),
+        Stopping.stop() -> Chan.send(stop, ())
       })
-      ()
     }
   )
 }

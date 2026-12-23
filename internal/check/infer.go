@@ -273,7 +273,7 @@ func (c *checker) check(x *ctx, e syntax.Expr, want types.Type) core.Expr {
 			}
 		}
 	}
-	if class, what, ok := literalClass(e); ok && c.classByQ[class] != nil && !c.numericType(want, class) {
+	if class, what, ok := literalClass(e); ok && c.classByName(class) != nil && !c.numericType(want, class) {
 		d := diag.Errorf(CodeTypeMismatch, e.Span(), "type mismatch: expected %s, found %s", c.show(want)[0], what)
 		if h, args := types.Spine(types.Zonk(want)); len(args) == 1 && c.numericType(args[0], class) {
 			if con, ok := h.(*types.Con); ok && con.Name == types.Array.Name {
@@ -524,7 +524,7 @@ func (c *checker) methodValue(x *ctx, span diag.Span, cl *types.ClassInfo, m *ty
 // methodByOp returns the method an operator resolves to.
 func (c *checker) methodByOp(op string, span diag.Span) (*types.ClassInfo, *types.MethodInfo) {
 	ref := types.Operators[op]
-	cl := c.classByQ[ref.Class]
+	cl := c.classByName(ref.Class)
 	if cl == nil {
 		c.errorf(CodeNoInstance, span, "the operator %s needs the class %s", op, ref.Class.Name)
 		return nil, nil

@@ -35,7 +35,7 @@ Keep behaviour, and name in your report everything that behaves differently.
 | `AppM`, `ExceptT` over `StateT` over `IO`, `lift` | to combine effects | each function's brackets list just what it needs |
 | `TVar`s changed together in `atomically` | to change several cells at once | one `State` of one record, changed by a pure rule through `State.modify` |
 | `retry`, `check`, `orElse`, a `changed` flag | to wait for a condition | receive from a channel; for a program that reacts, one owner task (`references/programs.md` of the `kelp` skill) |
-| `TChan` with `dupTChan` | to tell every listener | a channel per listener, which joins by sending it to the owner; the owner sends to each, and drops one whose `Chan.send` is `False` |
+| `TChan` with `dupTChan` | to tell every listener | a channel per listener, which joins by sending it to the owner; the owner sends to each, and drops one whose `Chan.offer` is `False` |
 | `MVar ()` as a lock around `IO` | to keep steps together | a channel with one permit, taken with `using`: the pool below with one thing in it. In a program with an owner task, that task |
 | lenses, `&`, `.~`, `%~` | nested records | `...` and a named step per level |
 | `Foo.Types`, `Foo.Internal`, re-exports, an export list | compile times, cycles, hiding | one module per idea; `opaque type` and `_names` hide |

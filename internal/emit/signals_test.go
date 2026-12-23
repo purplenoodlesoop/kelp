@@ -23,7 +23,6 @@ import go "fmt" as Fmt
 
 print[Go](String line) {
   _ = try(() -> Fmt.Println(line))
-  ()
 }
 
 main[Go, Async]() {

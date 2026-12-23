@@ -154,7 +154,6 @@ import Points
 
 main[Go]() {
   _ = try(() -> Fmt.Println(Points.size()))
-  ()
 }
 `)
 	for _, c := range []struct{ number, result, want string }{

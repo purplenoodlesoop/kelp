@@ -85,7 +85,6 @@ import go "fmt" as Fmt
 main[Go]() {
   attributes = Exec.Command("true").SysProcAttr
   _ = try(() -> Fmt.Println("not reached", attributes.Chroot))
-  ()
 }
 `})
 	r := runKelpMain(t, mods)

@@ -40,7 +40,7 @@ Array<Int> noInts() { [] }
 // Crashes at k.
 Int risky(Int x, Int k) { 100 / (x - k) }
 
-Int slow(Int x) { if x <= 0 { 0 } else { 1 + slow(x - 3) } }
+Int slow(Int x) { if x <= 0 || x > 1000 { 0 } else { 1 + slow(x - 3) } }
 
 Array<Int> put(Array<Int> xs, Int i, Int x) {
   match Array.set(xs, i, x) {

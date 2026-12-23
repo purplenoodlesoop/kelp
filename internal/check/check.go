@@ -44,9 +44,6 @@ import (
 
 // Config is the context of one module check.
 type Config struct {
-	// Broken says that a module among Deps has errors in what it declares, so
-	// that types without an explanation here have one there.
-	Broken bool
 	// Module is the module path of the file being checked ("Main",
 	// "Std.Prelude"), derived by the driver from the file's path.
 	Module string
@@ -55,13 +52,13 @@ type Config struct {
 	// may declare natives (value signatures without a definition).
 	Std bool
 
-	// Deps holds the interfaces of every module the file depends on,
-	// transitively, keyed by module path. It always contains the direct
-	// imports and, unless Module is Std.Prelude, Std.Prelude. Names are
-	// resolved only through direct imports (and the implicit Prelude);
-	// instances are visible from every module in Deps, because coherence
-	// makes them global.
-	Deps map[string]*iface.Interface
+	// Deps gives the interfaces of the modules the file depends on,
+	// transitively: the direct imports, unless Module is Std.Prelude
+	// Std.Prelude, and what they need. Names are resolved only through direct
+	// imports (and the implicit Prelude); instances are visible from every
+	// module, because coherence makes them global. Deps remembers what it was
+	// asked, and a check depends on nothing else of other modules.
+	Deps *iface.Reader
 
 	// Go answers questions about Go packages imported with "import go". It
 	// is shared between parallel checks. It may be nil when the module has
@@ -115,7 +112,7 @@ func Check(cfg *Config, m *syntax.Module) (*Result, []diag.Diagnostic) {
 	c := newChecker(cfg, m)
 	c.declare()
 	mod := c.checkBodies()
-	if b := c.unreported; b != nil && !cfg.Broken && !diag.HasErrors(c.diags) {
+	if b := c.unreported; b != nil && !diag.HasErrors(c.diags) {
 		span := diag.Span{File: c.file}
 		if b.owner != nil {
 			span = b.owner.span

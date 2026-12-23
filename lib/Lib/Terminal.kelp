@@ -46,7 +46,6 @@ a _withoutEcho[Go, Async, r](a fn[r]() action) {
 // A terminal that went away needs no settings.
 _set[Go](Unix.Termios settings) {
   _ = try(() -> Termios.Tcsetattr(Num.fromInt(_standardInput), Termios.TCSANOW, Go.ptr(settings)))
-  ()
 }
 
 Int _standardInput = 0

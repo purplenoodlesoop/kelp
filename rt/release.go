@@ -32,11 +32,11 @@ func N_Std_Prelude__arrayAppendOwned[A any](xs, ys []A) []A { return append(xs, 
 
 func N_Std_Prelude__arrayFit[A any](xs []A) []A { return fit(xs) }
 
-func N_Std_Prelude__cellNew[S any](x S) []S { return []S{x} }
-func N_Std_Prelude__cellGet[S any](c []S) S { return c[0] }
+func N_Std_Prelude__cellNew[S any](x S) *S { return &x }
+func N_Std_Prelude__cellGet[S any](c *S) S { return *c }
 
-func N_Std_Prelude__cellSet[S any](c []S, x S) struct{} {
-	c[0] = x
+func N_Std_Prelude__cellSet[S any](c *S, x S) struct{} {
+	*c = x
 	return struct{}{}
 }
 

@@ -118,9 +118,8 @@ main[Go, Async]() {
   moved = Point(...record(), y = Debug.log(118))
   update = using(() -> Debug.log((119, 119)), (held) -> {
     _ = Debug.log((120, held))
-    ()
   }, (held) ->
-    Debug.log((123, held)))
+    Debug.log((122, held)))
   tasks()
   channels()
   callbacks()
@@ -132,21 +131,21 @@ main[Go, Async]() {
 tasks[Async]() {
   first = Task.scope(() -> {
     task = Task.spawn(() -> Debug.log(
-      (134, 134)
+      (133, 133)
     ))
     Task.await(task)
   })
   each = Task.all([1], 1, (n) -> {
-    (n, Debug.log(140))
+    (n, Debug.log(139))
   })
-  raced = Task.race(() -> Debug.log((142, 142)),
+  raced = Task.race(() -> Debug.log((141, 141)),
     () -> {
       Task.sleep(Time.seconds(60))
       (0, 0)
     })
-  limited = Task.timeout(Time.seconds(60), () -> Debug.log((147, 147)))
+  limited = Task.timeout(Time.seconds(60), () -> Debug.log((146, 146)))
   attempted = Task.attempt(() -> Debug.log(
-    (148, 148)))
+    (147, 147)))
   ()
 }
 
@@ -155,11 +154,11 @@ channels[Async]() {
   Task.scope(() -> {
     Task.start(() -> {
       Chan.send(channel, Debug.log(
-        (157, 157)))
+        (156, 156)))
       Chan.close(channel)
     })
     selected = Chan.select([Chan.onReceive(channel, (received) -> Debug.log(
-      161
+      160
     ))])
     ()
   })
@@ -168,10 +167,10 @@ channels[Async]() {
 callbacks[Go]() {
   at = Strings.IndexFunc("ab",
     (c) -> Debug.log(
-      170
+      169
     ) > 0)
   mapped = Strings.Map((c) -> {
-    _ = Debug.log((174, 174))
+    _ = Debug.log((173, 173))
     c
   }, "a")
   ()
@@ -183,13 +182,12 @@ type Holder(Noisy first, (Int, Int) second)
 
 instance Show<Noisy> {
   show(value) {
-    number = Debug.log(186)
+    number = Debug.log(185)
     "Noisy(${Show.show(number)})"
   }
 }
 
 derived() {
   shown = Show.show(Holder(first = Noisy(n = 0), second = (1, 2)))
-  _ = Debug.log((193, shown))
-  ()
+  _ = Debug.log((192, shown))
 }

@@ -70,7 +70,7 @@ func (c *checker) floatLit(x *ctx, span diag.Span, text string, neg bool) (core.
 	li := litInfo{text: strings.ReplaceAll(text, "_", ""), neg: neg}
 	f, _ := li.float(64)
 	arg := &core.Lit{Info: core.Info{Span: span, Type: types.Float}, Kind: core.LitFloat, Float: f}
-	if c.classByQ[types.FractionalClass] == nil {
+	if c.classByName(types.FractionalClass) == nil {
 		return arg, types.Float
 	}
 	return c.numberLit(x, span, li, arg, types.FromFloat)
@@ -79,7 +79,7 @@ func (c *checker) floatLit(x *ctx, span diag.Span, text string, neg bool) (core.
 // numberLit elaborates a literal as a call of the class method that makes
 // one from arg, at a type that inference decides.
 func (c *checker) numberLit(x *ctx, span diag.Span, li litInfo, arg *core.Lit, from types.MethodRef) (core.Expr, types.Type) {
-	cl := c.classByQ[from.Class]
+	cl := c.classByName(from.Class)
 	if cl == nil {
 		c.errorf(CodeNoInstance, span, "integer literals need the class Num")
 		return errExpr(span), types.ErrorType
@@ -156,7 +156,7 @@ func (c *checker) servedBy(class types.QName, t types.Type) *instEnt {
 	} else if !goNumberClasses[class] {
 		return nil
 	}
-	return c.instances[types.InstanceID{Class: class, Head: n.Instances().Name}]
+	return c.instance(types.InstanceID{Class: class, Head: n.Instances().Name})
 }
 
 // literalDefault returns the type a literal takes when nothing else decides
@@ -204,7 +204,7 @@ func (c *checker) numericType(t types.Type, class types.QName) bool {
 		_, isFunc := z.(*types.Func)
 		return !isRecord && !isFunc
 	}
-	return c.instances[types.InstanceID{Class: class, Head: hq}] != nil || c.servedBy(class, z) != nil
+	return c.instance(types.InstanceID{Class: class, Head: hq}) != nil || c.servedBy(class, z) != nil
 }
 
 // literalClass returns the class a number literal needs and what to call the
@@ -316,7 +316,7 @@ func (c *checker) finishLitPattern(p *core.PLit, li litInfo) {
 // is and any other value through Show. The type of a part may be known only
 // later.
 func (c *checker) interpolate(x *ctx, e *syntax.InterpString) (core.Expr, types.Type) {
-	show := c.classByQ[types.ShowClass]
+	show := c.classByName(types.ShowClass)
 	span := e.Span()
 	var parts []core.Expr
 	text := func(s string) {

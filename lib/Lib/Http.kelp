@@ -2,6 +2,7 @@
 /// without, over TCP or a Unix socket: `Plain(endpoint)`, `Tls(endpoint, certificateFile, keyFile)`,
 /// `UnixSocket(path, mode)`. A client follows `http` and `https` addresses.
 
+import Lib.Internal.Trust
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
@@ -207,8 +208,8 @@ Response fetch[Http, Fail<HttpError>](Request request) {
   orRaise(Http.send(request))
 }
 
-/// What a client accepts at most. `clientDefaults` has the values named here.
-type ClientLimits(
+/// How a client asks. `clientDefaults` has the values named here.
+type ClientOptions(
   /// Bytes in the body of an answer: 10 MiB. Answers in parts have no such limit.
   Int body,
   /// How many redirects a request follows: 10. With 0 the redirect itself is the answer.
@@ -216,16 +217,31 @@ type ClientLimits(
   /// One from `https` to `http` is an error, since anybody on the way could answer. To another host
   /// go only the headers that say what is sent and what is accepted, so no credentials. The body of
   /// a 307 or 308 does go there; where that must not be, take 0.
-  Int redirects
+  Int redirects,
+  /// Which servers are believed over `https`: `SystemCertificates`.
+  Security security,
+  /// The path of a Unix socket that every request goes to, whatever host its address names: none.
+  Option<String> socket
 )
 
-ClientLimits clientDefaults = ClientLimits(body = 10 * 1024 * 1024, redirects = 10)
+type Security =
+  /// A server whose certificate the system trusts for its host.
+  | SystemCertificates
+  /// TLS 1.3 to the one server whose certificate is these DER bytes, `Certificate.toDer`.
+  | Pinned(Bytes)
+
+ClientOptions clientDefaults = ClientOptions(
+  body = 10 * 1024 * 1024,
+  redirects = 10,
+  security = SystemCertificates,
+  socket = None
+)
 
 /// Sends the requests of the action. Its connections are kept for the next request and closed at
 /// the end.
-a run[Go, Async, r](ClientLimits limits, a fn[Http, r]() action) {
-  _withClient(limits, (client) -> match action() {
-    Http.send(request) -> try(() -> _send(client, limits.body, request))
+a run[Go, Async, r](ClientOptions options, a fn[Http, r]() action) {
+  _withClient(options, (client) -> match action() {
+    Http.send(request) -> try(() -> _send(client, options.body, request))
   })
 }
 
@@ -270,8 +286,8 @@ a exchange[HttpStreams, Go, Async, Fail<HttpError>, r](
 }
 
 /// Handles `HttpStreams` with real requests.
-a runStreams[Go, Async, r](ClientLimits limits, a fn[HttpStreams, r]() action) {
-  _withClient(limits, (client) -> match action() {
+a runStreams[Go, Async, r](ClientOptions options, a fn[HttpStreams, r]() action) {
+  _withClient(options, (client) -> match action() {
     HttpStreams.open(request, upload) -> try(() -> _open(client, request, upload))
   })
 }
@@ -495,11 +511,11 @@ _readAll[Go, Async](
 
 // The settings of Go's own client: proxies from the environment, HTTP/2 where the server has it, and
 // limits on connecting. Each client has connections of its own.
-a _withClient[Go, r](ClientLimits limits, a fn[Go, r](Go.Ptr<GoHttp.Client>) action) {
-  using(() -> _client(limits.redirects), (client) -> client.CloseIdleConnections(), action)
+a _withClient[Go, r](ClientOptions options, a fn[Go, r](Go.Ptr<GoHttp.Client>) action) {
+  using(() -> _client(options), (client) -> client.CloseIdleConnections(), action)
 }
 
-Go.Ptr<GoHttp.Client> _client[Go](Int redirects) {
+Go.Ptr<GoHttp.Client> _client[Go](ClientOptions options) {
   dialer = Go.ptr(Net.Dialer(Timeout = 30 * GoTime.Second, KeepAlive = 30 * GoTime.Second))
   transport = GoHttp.Transport(
     Proxy = GoHttp.ProxyFromEnvironment,
@@ -510,9 +526,21 @@ Go.Ptr<GoHttp.Client> _client[Go](Int redirects) {
     TLSHandshakeTimeout = 10 * GoTime.Second,
     ExpectContinueTimeout = 1 * GoTime.Second
   )
+  match options.security {
+    SystemCertificates -> (),
+    Pinned(certificate) -> Go.update(transport, (TLSClientConfig = Trust.pinned(certificate)))
+  }
+  match options.socket {
+    None -> (),
+    // No proxy stands between this machine and itself.
+    Some(path) -> Go.update(
+      transport,
+      (Proxy = Go.nil, DialContext = (_, _) -> dialer.DialContext("unix", path))
+    )
+  }
   Go.ptr(GoHttp.Client(
     Transport = transport,
-    CheckRedirect = (request, before) -> _follow(redirects, request, before)
+    CheckRedirect = (request, before) -> _follow(options.redirects, request, before)
   ))
 }
 
