@@ -1959,6 +1959,53 @@ Int f[Fail<Wrong>](Int fn[Fail<String>]() read) {
   mapError(read, (text) -> Wrong(text ++ "!"))
 }
 
+== list of effects that is closed
+effect Sites {
+  Int count()
+}
+
+effect Log {
+  write(String line)
+}
+
+type Route<r>(Int fn[r]() answer)
+
+Array<Route<[Sites]>> routes() {
+  [Route(answer = () -> Sites.count())]
+}
+
+Int serve[r](Array<Route<r>> routes, Int fn[r]() action) {
+  action()
+}
+
+Int run[Sites, Log]() {
+  serve(routes(), () -> {
+    Log.write("x")
+    1
+  })
+}
+
+== list of effects that is closed, given where more are named
+effect Sites {
+  Int count()
+}
+
+effect Log {
+  write(String line)
+}
+
+type Route<r>(Int fn[r]() answer)
+
+Array<Route<[Sites]>> routes() {
+  [Route(answer = () -> Sites.count())]
+}
+
+Int length(Array<Route<[Sites, Log]>> routes) {
+  1
+}
+
+Int all = length(routes())
+
 == a state of unknown type
 (Int, Float) f() {
   ((value, _), outer) = runState(1.5, () -> runState(10, () -> State.get()))

@@ -23,7 +23,7 @@ func (c *checker) dropped(b *body, st *syntax.ExprStmt, ce core.Expr, t types.Ty
 			return
 		}
 		if !c.performs(ce) {
-			c.add(c.didNothing(st.X.Span(), ce))
+			c.add(c.didNothing(st.X.Span(), st.X, ce))
 			return
 		}
 		d := diag.Errorf(CodeResultDiscarded, st.X.Span(), "result discarded: this step has type %s, not ()", c.show(t)[0])
@@ -63,7 +63,7 @@ func (c *checker) discarded(b *body, st *syntax.BindStmt, val core.Expr, t types
 			return
 		}
 		if !c.performs(val) && !c.gaveNothing[st] {
-			c.add(c.didNothing(st.Span(), val))
+			c.add(c.didNothing(st.Span(), st.Value, val))
 		}
 	})
 }
@@ -77,8 +77,13 @@ func (c *checker) errorIn(s diag.Span) bool {
 
 // didNothing says that a step without effects is of no use, and what was
 // probably meant.
-func (c *checker) didNothing(span diag.Span, ce core.Expr) diag.Diagnostic {
+func (c *checker) didNothing(span diag.Span, e syntax.Expr, ce core.Expr) diag.Diagnostic {
 	name := c.calledName(ce)
+	switch stripParens(e).(type) {
+	case *syntax.Call, *syntax.Pipe:
+	default:
+		name = "" // an operator
+	}
 	if name == "" {
 		return diag.Errorf(CodeResultDiscarded, span, "this value is dropped, and nothing else happens here").
 			WithNote("give it a name and use it, or remove the line")
@@ -169,9 +174,6 @@ func (c *checker) calledName(x core.Expr) string {
 	case *core.Global:
 		return c.qualify(fn.Name)
 	case *core.Method:
-		if operatorOf(fn.Class) != "" && fn.Class != types.OrdClass {
-			return ""
-		}
 		return c.qualify(fn.Class) + "." + fn.Name
 	case *core.Local:
 		return fn.Var.Name

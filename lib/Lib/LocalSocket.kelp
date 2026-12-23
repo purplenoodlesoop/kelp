@@ -7,7 +7,6 @@ import Std.Chan (Chan)
 import Std.Go
 import Std.Int
 import Std.Task
-import Std.Time
 import Std.UInt32
 import go "github.com/tailscale/peercred" as Peercred
 import go "io" as Io
@@ -16,6 +15,7 @@ import go "os" as Os
 import go "os/user" as User
 import go "path/filepath" as Filepath
 import go "strconv" as Strconv
+import go "time" as GoTime
 
 /// Where a server listens. Whoever may write to the socket can connect, as `mode` says, 0o600 for
 /// instance. With a `group`, the socket belongs to that group of the system.
@@ -51,7 +51,7 @@ serve[Go, Async, Fail<SocketError>, r](
       _ = try(() -> Os.Remove(listen.path))
     },
     (listener) -> Task.scope(() -> {
-      Task.start(() -> _whenCancelled(() -> { _ = try(() -> listener.Close()) }))
+      Task.start(() -> finally(() -> { _ = try(() -> listener.Close()) }, () -> Task.forever()))
       _accept(listener, Chan.make(connections), action)
     })
   )
@@ -65,25 +65,29 @@ a connect[Go, Async, Fail<SocketError>, r](
   using(
     () -> mapError(
       (error) -> NotReachable(path, message = Go.errorMessage(error)),
-      () -> Net.Dial("unix", path)
+      () -> Go.ptr(Net.Dialer()).DialContext("unix", path)
     ),
     _close,
-    (connection) -> _closable(connection, action)
+    (connection) -> action(Connection(connection))
   )
 }
 
 /// The next bytes, exactly so many, waiting for them. `None` when the other end closed before it
-/// sent them all.
+/// sent them all. When the task is cancelled while it waits, nothing more is received on the
+/// connection, since some of the bytes may be gone.
 Option<Bytes> receive[Go, Async](Connection connection, Int count) {
   buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, count)))
-  match try(() -> Io.ReadFull(connection.connection, buffer)) {
+  Connection(connection = open) = connection
+  read = () -> try(() -> Io.ReadFull(open, buffer))
+  match _endingWith(read, () -> open.SetReadDeadline(_past())) {
     Ok(_) -> Some(Go.toBytes(buffer)),
     Err(_) -> None
   }
 }
 
 /// Sends the bytes, waiting while the other end takes none. It does nothing when the other end is
-/// gone; `offer` tells.
+/// gone; `offer` tells. When the task is cancelled while it waits, nothing more is sent on the
+/// connection, since the other end may have a part of them.
 send[Go, Async](Connection connection, Bytes bytes) {
   _ = offer(connection, bytes)
 }
@@ -91,7 +95,9 @@ send[Go, Async](Connection connection, Bytes bytes) {
 /// Sends the bytes as `send` does, waiting in the same way, and returns whether they were sent:
 /// False when the other end is gone.
 Bool offer[Go, Async](Connection connection, Bytes bytes) {
-  match try(() -> connection.connection.Write(Go.fromBytes(bytes))) {
+  Connection(connection = open) = connection
+  write = () -> try(() -> open.Write(Go.fromBytes(bytes)))
+  match _endingWith(write, () -> open.SetWriteDeadline(_past())) {
     Ok(_) -> True,
     Err(_) -> False
   }
@@ -121,26 +127,30 @@ _accept[Go, Async, Fail<SocketError>, r](
       _ = Chan.receive(open)
     },
     (connection) -> match _callerOf(connection) {
-      Some(caller) -> _closable(connection, (ready) -> action(ready, caller)),
+      Some(caller) -> action(Connection(connection), caller),
       None -> ()
     }
   ))
   _accept(listener, open, action)
 }
 
-// The connection, closed also when its task is cancelled while it waits for the other end.
-a _closable[Go, Async, r](Net.Conn connection, a fn[r](Connection) action) {
-  Task.race(() -> action(Connection(connection)), () -> _whenCancelled(() -> _close(connection)))
+// Runs the Go call, which waits and takes no context, beside a task that ends it when this one is
+// cancelled.
+a _endingWith[Go, Async](a fn[Go]() call, fn[Go, Fail<Go.Error>]() end) {
+  (result, _) = runState(False, () -> Task.race(
+    () -> {
+      answer = call()
+      State.update((_) -> True)
+      answer
+    },
+    () -> finally(() -> if !State.get() { _ = try(end) }, () -> Task.forever())
+  ))
+  result
 }
 
-a _whenCancelled[Go, Async](fn[Go]() action) {
-  using(() -> (), (_) -> action(), (_) -> _forever())
-}
-
-// Runs until its task is cancelled.
-a _forever[Async]() {
-  Task.sleep(Time.hours(24))
-  _forever()
+// A deadline that is over ends a call that waits, and every later one.
+GoTime.Time _past[Go]() {
+  GoTime.Unix(1, 0)
 }
 
 _close[Go](Net.Conn connection) {

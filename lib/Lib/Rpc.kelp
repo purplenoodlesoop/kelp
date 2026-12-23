@@ -947,13 +947,9 @@ _exchange[Calling, r](
     _setHeaders(stream.RequestHeader(), options)
     ended = Chan.make(0)
     // Go does not end a call whose request is still open when its context ends.
-    Task.start(() -> finally(
-      () -> {
-        _ = try(() -> stream.CloseResponse())
-        ()
-      },
-      () -> _untilClosed(ended)
-    ))
+    Task.start(() ->
+      finally(() -> { _ = try(() -> stream.CloseResponse()) }, () -> _untilClosed(ended))
+    )
     Task.start(() -> Task.race(
       () -> {
         sending((bytes) -> _sendTo(stream, bytes))

@@ -20,10 +20,10 @@ Int shown(a value) {
 fine[Go]() {
   numbers = Go.arrayToSlice([1, 2])
   setFirst(numbers, 3)
-  _ = held(Holder(items = numbers))
+  kept = held(Holder(items = numbers))
   gears = Side.Gears()
   _ = Go.sliceLength(gears)
-  _ = shown(gears)
+  text = shown(gears)
   counter = Side.Counter(N = 1)
   _ = counter.Get()
   Go.ptr(counter).Add(1)

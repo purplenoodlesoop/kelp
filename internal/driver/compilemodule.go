@@ -406,6 +406,11 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	m.deps = slices.Compact(m.deps)
 	slices.Sort(m.goPaths)
 	m.goPaths = slices.Compact(m.goPaths)
+	m.seesGo = len(m.goPaths) > 0
+	for _, d := range deps {
+		dep := s.g.mods[d.Module]
+		m.seesGo = m.seesGo || len(dep.goPaths) > 0 && !dep.std
+	}
 
 	u := &unit{module: m, srcHash: hashBytes(src.src), done: make(chan struct{}), definiteMiss: true}
 	s.units[src.module] = u
@@ -416,7 +421,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		return c, c.fail()
 	}
 	s.parse(u)
-	if len(m.goPaths) > 0 {
+	if m.seesGo {
 		s.goImportPhase()
 	}
 	s.interfaceOf(u)

@@ -1,24 +1,28 @@
-/// An HTTP server and client, over Go's `net/http`: HTTP/1.1 without TLS for the server, which a
-/// proxy in front of it adds, and `http` and `https` addresses for the client.
+/// An HTTP server and client, over Go's `net/http`. A server speaks HTTP/1.1 and HTTP/2, with TLS or
+/// without, over TCP or a Unix socket: `Plain(endpoint)`, `Tls(endpoint, certificateFile, keyFile)`,
+/// `UnixSocket(path, mode)`. A client follows `http` and `https` addresses.
 
-import Lib.Ip (Endpoint)
 import Std.Array
 import Std.Bytes (Bytes)
+import Std.Chan (Chan)
 import Std.Go
-import Std.Json (FromJson, JsonError, ToJson)
+import Std.Json (FromJson, JsonError, JsonOptions, ToJson)
 import Std.Log
 import Std.Map (Map)
 import Std.String
 import Std.Task
 import Std.Time (Duration)
+import go "bufio" as Bufio
 import go "bytes" as GoBytes
 import go "errors" as Errors
 import go "io" as Io
 import go "net" as Net
 import go "net/http" as GoHttp
 import go "net/http/httptest" as Httptest
-import go "sync" as Sync
+import go "sync/atomic" as Atomic
 import go "time" as GoTime
+
+export import Lib.Internal.Server (Listen)
 
 type Method = Get | Head | Post | Put | Patch | Delete | Options
 
@@ -29,9 +33,11 @@ type Request(Method method, String url, Map<String, String> headers, Bytes body)
 type Response(Int status, Map<String, String> headers, Bytes body)
 
 type HttpError =
-  /// The address cannot be listened on: it is taken, or not this machine's.
-  | HttpCannotListen(Endpoint endpoint, String message)
-  /// No answer came: the address is malformed, nobody listens there, the connection broke.
+  /// The address cannot be listened on: it is taken, not this machine's, or its certificate cannot
+  /// be read.
+  | HttpCannotListen(Listen listen, String message)
+  /// The other side did not answer, or went away: the address is malformed, nobody listens there,
+  /// the connection broke.
   | HttpNoAnswer(String message)
   /// The answer has more bytes than allowed.
   | HttpTooLarge(Int limit)
@@ -40,10 +46,13 @@ type HttpError =
 
 /// A response with JSON in it.
 Response json[ToJson<a>](Int status, a value) {
-  Response(status, headers = _jsonHeaders, body = Bytes.fromString(Json.encode(value)))
+  jsonWith(status, value, Json.defaults)
 }
 
-Map<String, String> _jsonHeaders = Map.fromArray([("content-type", "application/json")])
+/// `json` with options.
+Response jsonWith[ToJson<a>](Int status, a value, JsonOptions options) {
+  Response(status, headers = _jsonHeaders, body = Bytes.fromString(Json.encodeWith(value, options)))
+}
 
 /// A response with nothing in it, such as 204.
 Response empty(Int status) {
@@ -52,11 +61,18 @@ Response empty(Int status) {
 
 /// The value in a body of JSON.
 a readJson[FromJson<a>, Fail<JsonError>](Bytes body) {
+  readJsonWith(body, Json.defaults)
+}
+
+/// `readJson` with options.
+a readJsonWith[FromJson<a>, Fail<JsonError>](Bytes body, JsonOptions options) {
   match String.fromBytes(body) {
-    Some(text) -> Json.decode(text),
+    Some(text) -> Json.decodeWith(text, options),
     None -> fail(Json.JsonSyntax(line = 1, column = 1, message = "not UTF-8 text"))
   }
 }
+
+Map<String, String> _jsonHeaders = Map.fromArray([("content-type", "application/json")])
 
 // Serving
 
@@ -65,12 +81,38 @@ type Call(Request request, Map<String, String> parameters)
 
 /// One method and path, and what answers it. The parameter is what the answers need, `r` in
 /// `serve`.
-opaque type Route<r>(Method method, String path, Response fn[Async, r](Call) answer)
+opaque type Route<r>(Method method, String path, _Answer<r> answer)
+
+type _Answer<r> =
+  | _Whole(Response fn[Async, r](Call))
+  | _InParts(fn[Go, Async, Fail<HttpError>, r](Call, Stream))
 
 /// Answers a method on a path. `{id}` in the path stands for any one part of it, which `parameter`
 /// gives. A path nobody answers is a 404, and a method nobody answers there a 405.
 Route<r> route(Method method, String path, Response fn[Async, r](Call) answer) {
-  Route(method, path, answer)
+  Route(method, path, answer = _Whole(answer))
+}
+
+/// A request and its answer in parts, for what is large, has no end, or goes both ways at once.
+type Stream(
+  /// The next part of the request's body, as it arrives; `None` at the end.
+  Option<Bytes> fn[Go, Async, Fail<HttpError>]() next,
+  /// Sends the status and the headers. Without it the first part sends them, with status 200.
+  fn[Go, Async, Fail<HttpError>](Int, Map<String, String>) start,
+  /// Sends a part at once, and waits while the client is slow.
+  fn[Go, Async, Fail<HttpError>](Bytes) send
+)
+
+/// Answers in parts. The answer ends when the function returns, and the function is cancelled when
+/// the client leaves. The request's `body` is empty here, and the limits on bodies and on the time
+/// of an answer do not hold. A failure is a 500, or, once something was sent, breaks the answer
+/// off, so that the client does not take what it has for the whole.
+Route<r> streaming(
+  Method method,
+  String path,
+  fn[Go, Async, Fail<HttpError>, r](Call, Stream) answer
+) {
+  Route(method, path, answer = _InParts(answer))
 }
 
 /// The part of the path that stands where the route has the name in braces.
@@ -87,8 +129,10 @@ type Limits(
   Int body,
   /// Bytes in the headers of a request: 16 KiB.
   Int headers,
-  /// How long reading a request may take, and then answering it: 30 s each. An answer that takes
-  /// longer is cancelled and becomes a 503.
+  /// Open connections: 1024. More wait until one closes.
+  Int connections,
+  /// How long the body of a request may take to arrive, and then the answer to it: 30 s each. A
+  /// late body is a 408. An answer that takes longer is cancelled and becomes a 503.
   Duration answer,
   /// How long a connection may be idle: 2 minutes.
   Duration idle,
@@ -99,38 +143,50 @@ type Limits(
 Limits defaults = Limits(
   body = 1024 * 1024,
   headers = 16 * 1024,
+  connections = 1024,
   answer = Time.seconds(30),
   idle = Time.minutes(2),
   grace = Time.seconds(10)
 )
 
-/// Serves while the action runs, which gets the endpoint listened on: with port 0 the system
-/// chooses one. When the action ends or is cancelled, no new requests are taken, and those in
-/// progress finish. The routes use the handlers around this call. A crash in one is a 500, and goes
-/// to standard error as an entry of `Std.Log`.
+/// Serves while the action runs, which gets where the server listens: with port 0 the system chooses
+/// one. When the action ends or is cancelled, no new requests are taken, and those in progress
+/// finish. The routes use the handlers around this call. A crash in one is a 500, and goes to
+/// standard error as an entry of `Std.Log`.
 a serve[Go, Async, Fail<HttpError>, r](
-  Endpoint endpoint,
+  Listen listen,
   Limits limits,
   Array<Route<r>> routes,
-  a fn[Go, Async, Fail<HttpError>, r](Endpoint) action
+  a fn[Go, Async, Fail<HttpError>, r](Listen) action
 ) {
-  inProgress = Sync.WaitGroup()
-  server = _server(limits, _mux(limits, inProgress, routes))
-  using(
-    () -> _listen(endpoint),
-    _close,
-    (listener) -> Task.scope(() -> using(
-      () -> Task.spawn(() -> _accept(server, listener, endpoint)),
-      (_) -> _stop(server, limits.grace, inProgress),
-      (_) -> action(_endpointOf(listener))
-    ))
+  settings = Server.Settings(
+    listen,
+    headers = limits.headers,
+    connections = limits.connections,
+    idle = limits.idle,
+    grace = limits.grace
   )
+  mux = _mux(limits, routes)
+  mapError(
+    (error) -> HttpCannotListen(listen, message = Go.errorMessage(error)),
+    () -> Server.serve(settings, (writer, request) -> mux.ServeHTTP(writer, request), action)
+  )
+}
+
+/// The address of a server for a client on this machine: `https://127.0.0.1:8443`, or the path of a
+/// Unix socket.
+String address(Listen listen) {
+  match listen {
+    Server.Plain(endpoint) -> "http://${endpoint}",
+    Server.Tls(endpoint, ...) -> "https://${endpoint}",
+    Server.UnixSocket(path, ...) -> path
+  }
 }
 
 /// What the routes answer to a request, without a network. For tests.
 Response respond[Go, Async, Fail<HttpError>, r](Array<Route<r>> routes, Request request) {
   recorder = Httptest.NewRecorder()
-  _mux(defaults, Sync.WaitGroup(), routes).ServeHTTP(recorder, _failing(() -> _outgoing(request)))
+  _mux(defaults, routes).ServeHTTP(recorder, _failing(() -> _outgoing(request, _whole(request))))
   Response(
     status = recorder.Code,
     headers = _headers(recorder.Header()),
@@ -148,28 +204,82 @@ effect Http {
 /// The answer to a request, whatever its status. Put `Task.timeout` around it: without one it waits
 /// as long as the server takes.
 Response fetch[Http, Fail<HttpError>](Request request) {
-  match Http.send(request) {
-    Ok(response) -> response,
-    Err(error) -> fail(error)
-  }
+  orRaise(Http.send(request))
 }
 
-/// Sends the requests of the action, following redirects, and takes answers of at most so many
-/// bytes. Its connections are kept for the next request and closed at the end.
-a run[Go, Async, r](Int maxBody, a fn[Http, r]() action) {
-  using(
-    _client,
-    (client) -> client.CloseIdleConnections(),
-    (client) -> match action() {
-      Http.send(request) -> try(() -> _send(client, maxBody, request))
-    }
-  )
+/// What a client accepts at most. `clientDefaults` has the values named here.
+type ClientLimits(
+  /// Bytes in the body of an answer: 10 MiB. Answers in parts have no such limit.
+  Int body,
+  /// How many redirects a request follows: 10. With 0 the redirect itself is the answer.
+  ///
+  /// One from `https` to `http` is an error, since anybody on the way could answer. To another host
+  /// go only the headers that say what is sent and what is accepted, so no credentials. The body of
+  /// a 307 or 308 does go there; where that must not be, take 0.
+  Int redirects
+)
+
+ClientLimits clientDefaults = ClientLimits(body = 10 * 1024 * 1024, redirects = 10)
+
+/// Sends the requests of the action. Its connections are kept for the next request and closed at
+/// the end.
+a run[Go, Async, r](ClientLimits limits, a fn[Http, r]() action) {
+  _withClient(limits, (client) -> match action() {
+    Http.send(request) -> try(() -> _send(client, limits.body, request))
+  })
+}
+
+/// Requests whose bodies go in parts. `runStreams` sends them for real.
+effect HttpStreams {
+  /// Sends the request, with the parts of `upload` after its own body.
+  Result<HttpError, Incoming> open(Request request, Option<Chan<Bytes>> upload)
+}
+
+/// An answer whose body is still arriving.
+type Incoming(
+  Int status,
+  Map<String, String> headers,
+  /// The next part of the body, `None` at the end.
+  Option<Bytes> fn[Go, Async, Fail<HttpError>]() next,
+  /// Gives up the rest. `download` and `exchange` do it.
+  fn[Go]() close
+)
+
+/// Asks and runs the action on the answer while its body arrives. There is no limit on its size.
+a download[HttpStreams, Go, Async, Fail<HttpError>, r](
+  Request request,
+  a fn[Go, Async, Fail<HttpError>, r](Incoming) action
+) {
+  _opened(request, None, action)
+}
+
+/// `download` for a request that sends its body in parts too. `upload` runs beside the action. What
+/// it sends goes out at once, and `send` is `False` when the server takes no more.
+a exchange[HttpStreams, Go, Async, Fail<HttpError>, r](
+  Request request,
+  fn[Go, Async, r](Bool fn[Async](Bytes)) upload,
+  a fn[Go, Async, Fail<HttpError>, r](Incoming) action
+) {
+  parts = Chan.make(0)
+  Task.scope(() -> {
+    Task.start(() ->
+      finally(() -> Chan.close(parts), () -> upload((part) -> Chan.offer(parts, part)))
+    )
+    finally(() -> Chan.close(parts), () -> _opened(request, Some(parts), action))
+  })
+}
+
+/// Handles `HttpStreams` with real requests.
+a runStreams[Go, Async, r](ClientLimits limits, a fn[HttpStreams, r]() action) {
+  _withClient(limits, (client) -> match action() {
+    HttpStreams.open(request, upload) -> try(() -> _open(client, request, upload))
+  })
 }
 
 /// One line for people.
 String errorMessage(HttpError error) {
   match error {
-    HttpCannotListen(endpoint, message) -> "cannot listen on ${endpoint}: ${message}",
+    HttpCannotListen(listen, message) -> "cannot listen on ${address(listen)}: ${message}",
     HttpNoAnswer(message) -> message,
     HttpTooLarge(limit) -> "the answer is larger than ${limit} bytes"
   }
@@ -177,91 +287,20 @@ String errorMessage(HttpError error) {
 
 // The server
 
-Go.Ptr<GoHttp.Server> _server[Go](Limits limits, Go.Ptr<GoHttp.ServeMux> handler) {
-  answer = _goDuration(limits.answer)
-  GoHttp.Server(
-    Handler = handler,
-    MaxHeaderBytes = limits.headers,
-    ReadTimeout = answer,
-    // It counts from the end of the headers: reading the body, answering, and writing.
-    WriteTimeout = answer * 3,
-    IdleTimeout = _goDuration(limits.idle)
-  )
-}
-
-Net.Listener _listen[Go, Fail<HttpError>](Endpoint endpoint) {
-  mapError(
-    (error) -> HttpCannotListen(endpoint, message = Go.errorMessage(error)),
-    () -> Net.Listen("tcp", Ip.formatEndpoint(endpoint))
-  )
-}
-
-// The server may have closed it already.
-_close[Go](Net.Listener listener) {
-  _ = try(() -> listener.Close())
-}
-
-Endpoint _endpointOf[Go](Net.Listener listener) {
-  address = listener.Addr().String()
-  match Ip.parseEndpoint(address) {
-    Some(endpoint) -> endpoint,
-    None -> unreachable("a TCP listener has an address, not ${address}")
-  }
-}
-
-_accept[Go, Fail<HttpError>](
-  Go.Ptr<GoHttp.Server> server,
-  Net.Listener listener,
-  Endpoint endpoint
-) {
-  match try(() -> server.Serve(listener)) {
-    // A server that was told to stop says so with an error.
-    Err(error) -> if !Errors.Is(error, GoHttp.ErrServerClosed) {
-      fail(HttpCannotListen(endpoint, message = Go.errorMessage(error)))
-    },
-    Ok(_) -> ()
-  }
-}
-
-// Returns when every request has ended, so that none outlives the handlers it uses. Closing the
-// connections cancels those that took too long.
-_stop[Go, Async](Go.Ptr<GoHttp.Server> server, Duration grace, Go.Ptr<Sync.WaitGroup> inProgress) {
-  _ = Task.timeout(grace, () -> try(() -> server.Shutdown()))
-  _ = try(() -> server.Close())
-  inProgress.Wait()
-}
-
-Go.Ptr<GoHttp.ServeMux> _mux[Go, r](
-  Limits limits,
-  Go.Ptr<Sync.WaitGroup> inProgress,
-  Array<Route<r>> routes
-) {
+Go.Ptr<GoHttp.ServeMux> _mux[Go, r](Limits limits, Array<Route<r>> routes) {
   mux = GoHttp.NewServeMux()
   Foldable.forEach(routes, (route) -> {
     names = _namesIn(route.path)
-    mux.HandleFunc("${_nameOf(route.method)} ${route.path}", (writer, request) -> using(
-      () -> inProgress.Add(1),
-      (_) -> inProgress.Done(),
-      (_) -> _write(writer, _responseTo(limits, route, names, writer, request))
-    ))
+    name = "${_nameOf(route.method)} ${route.path}"
+    match route.answer {
+      _Whole(answer) -> mux.HandleFunc(name, (writer, request) ->
+        _write(limits, writer, _responseTo(limits, name, names, answer, writer, request))
+      ),
+      _InParts(answer) ->
+        mux.HandleFunc(name, (writer, request) -> _stream(name, names, answer, writer, request))
+    }
   })
   mux
-}
-
-Response _responseTo[Go, Async, r](
-  Limits limits,
-  Route<r> route,
-  Array<String> names,
-  GoHttp.ResponseWriter writer,
-  Go.Ptr<GoHttp.Request> request
-) {
-  match try(() -> _read(limits, writer, request)) {
-    Ok(incoming) -> {
-      parameters = Functor.map(names, (name) -> (name, request.PathValue(name)))
-      _answered(limits, route, Call(request = incoming, parameters = Map.fromArray(parameters)))
-    },
-    Err(refusal) -> refusal
-  }
 }
 
 // `/sites/{id}/checks` has the name `id`.
@@ -271,39 +310,49 @@ Array<String> _namesIn(String path) {
   )
 }
 
-Request _read[Go, Fail<Response>](
-  Limits limits,
-  GoHttp.ResponseWriter writer,
-  Go.Ptr<GoHttp.Request> request
-) {
-  body = mapError(
-    (Go.Error error) -> match error {
-      Go.Ptr<GoHttp.MaxBytesError> _ -> _text(413, "the body is larger than ${limits.body} bytes"),
-      else -> _text(400, "the body could not be read")
-    },
-    () -> Io.ReadAll(GoHttp.MaxBytesReader(writer, request.Body, limits.body))
-  )
-  Request(
-    method = _methodOf(request.Method),
-    url = request.URL.String(),
-    headers = _headers(request.Header),
-    body = Go.toBytes(body)
+Call _call[Go](Array<String> names, Go.Ptr<GoHttp.Request> request, Bytes body) {
+  Call(
+    request = Request(
+      method = _methodOf(request.Method),
+      url = request.URL.String(),
+      headers = _headers(request.Header),
+      body
+    ),
+    parameters = Map.fromArray(Functor.map(names, (name) -> (name, request.PathValue(name))))
   )
 }
 
-Response _answered[Async, Go, r](Limits limits, Route<r> route, Call call) {
-  match Task.timeout(limits.answer, () -> Task.attempt(() -> route.answer(call))) {
-    Some(Ok(response)) -> response,
-    Some(Err(crash)) -> {
-      Log.run(Log.LogError, () -> Log.error("a request crashed", [
-        ("route", "${_nameOf(route.method)} ${route.path}"),
-        ("message", crash.message),
-        ("location", crash.location)
-      ]))
-      _text(500, "internal error")
+Response _responseTo[Go, Async, r](
+  Limits limits,
+  String name,
+  Array<String> names,
+  Response fn[Async, r](Call) answer,
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.Request> request
+) {
+  match Server.readWhole(writer, request, limits.body, limits.answer) {
+    Ok(body) -> {
+      call = _call(names, request, Go.toBytes(body))
+      match Task.timeout(limits.answer, () -> Task.attempt(() -> answer(call))) {
+        Some(Ok(response)) -> response,
+        Some(Err(crash)) -> {
+          _logCrash(name, crash)
+          _text(500, "internal error")
+        },
+        None -> _text(503, "no answer within ${limits.answer}")
+      }
     },
-    None -> _text(503, "no answer within ${limits.answer}")
+    Err(Server.BodyTooLarge(_)) -> _text(413, "the body is larger than ${limits.body} bytes"),
+    Err(Server.BodyTooLate(_)) -> _text(408, "the body did not arrive within ${limits.answer}"),
+    Err(Server.BodyBroken(_)) -> _text(400, "the body could not be read")
   }
+}
+
+_logCrash[Go](String name, Task.Crash crash) {
+  Log.run(Log.LogError, () -> Log.error(
+    "a request crashed",
+    [("route", name), ("message", crash.message), ("location", crash.location)]
+  ))
 }
 
 Response _text(Int status, String text) {
@@ -314,22 +363,143 @@ Response _text(Int status, String text) {
   )
 }
 
-_write[Go](GoHttp.ResponseWriter writer, Response response) {
-  headers = writer.Header()
-  Foldable.forEach(Map.toArray(response.headers), (header) -> {
-    (name, value) = header
-    headers.Set(name, value)
-  })
-  writer.WriteHeader(response.status)
+_write[Go](Limits limits, GoHttp.ResponseWriter writer, Response response) {
+  controller = GoHttp.NewResponseController(writer)
+  // A client that reads nothing does not hold the request for ever.
+  _ = try(() -> controller.SetWriteDeadline(GoTime.Now().Add(Server.goDuration(limits.answer))))
+  _head(writer, response.status, response.headers)
   // Nothing to do when the client has gone away.
   _ = try(() -> writer.Write(Go.fromBytes(response.body)))
+  _ = try(() -> controller.SetWriteDeadline(GoTime.Time()))
+}
+
+_head[Go](GoHttp.ResponseWriter writer, Int status, Map<String, String> headers) {
+  written = writer.Header()
+  Foldable.forEach(Map.toArray(headers), ((name, value)) -> written.Set(name, value))
+  writer.WriteHeader(status)
+}
+
+_stream[Go, Async, r](
+  String name,
+  Array<String> names,
+  fn[Go, Async, Fail<HttpError>, r](Call, Stream) answer,
+  GoHttp.ResponseWriter writer,
+  Go.Ptr<GoHttp.Request> request
+) {
+  controller = GoHttp.NewResponseController(writer)
+  // An answer over HTTP/1.1 may begin before the request has ended only when it says so.
+  _ = try(() -> controller.EnableFullDuplex())
+  call = _call(names, request, Empty.empty())
+  body = Bufio.NewReaderSize(request.Body, _partSize)
+  isStarted = Atomic.Bool()
+  start = (Int status, Map<String, String> headers) -> {
+    isStarted.Store(True)
+    _head(writer, status, headers)
+    _failing(() -> controller.Flush())
+  }
+  send = (Bytes part) -> {
+    isStarted.Store(True)
+    _failing(() -> {
+      _ = writer.Write(Go.fromBytes(part))
+      controller.Flush()
+    })
+  }
+  // To Go, ending the read looks as if the client had left, and cancels the request. So the last
+  // thing is written before.
+  _beside(
+    () -> _nextOf(body),
+    () -> Server.endReading(writer, request),
+    (next) -> match Task.attempt(() -> try(() -> answer(call, Stream(next, start, send)))) {
+      Ok(Ok(_)) -> (),
+      Ok(Err(_)) -> _breakOff(writer, isStarted.Load()),
+      Err(crash) -> {
+        _logCrash(name, crash)
+        _breakOff(writer, isStarted.Load())
+      }
+    }
+  )
+}
+
+// Nothing more can be written after the deadline, not the end of the body either.
+_breakOff[Go](GoHttp.ResponseWriter writer, Bool isStarted) {
+  if isStarted {
+    _ = try(() -> GoHttp.NewResponseController(writer).SetWriteDeadline(GoTime.Unix(1, 0)))
+  } else {
+    response = _text(500, "internal error")
+    _head(writer, response.status, response.headers)
+    _ = try(() -> writer.Write(Go.fromBytes(response.body)))
+  }
+}
+
+// Bodies in parts
+
+Int _partSize = 32 * 1024
+
+// What has arrived, at most a part, waiting for the first byte.
+Option<Bytes> _nextOf[Go, Fail<HttpError>](Go.Ptr<Bufio.Reader> body) {
+  read = try(() -> {
+    _ = body.Peek(1)
+    part = Go.toBytes(body.Peek(body.Buffered()))
+    _ = body.Discard(Bytes.length(part))
+    part
+  })
+  match read {
+    Ok(part) -> Some(part),
+    Err(error) -> if Errors.Is(error, Io.EOF) {
+      None
+    } else {
+      fail(HttpNoAnswer(message = Go.errorMessage(error)))
+    }
+  }
+}
+
+// Runs the action beside a task that reads, so that the action can be cancelled, or end, while
+// nothing arrives. `stop` ends a read that waits.
+a _beside[Go, Async, r](
+  Option<Bytes> fn[Go, Async, Fail<HttpError>]() next,
+  fn[Go]() stop,
+  a fn[Go, Async, r](Option<Bytes> fn[Go, Async, Fail<HttpError>]()) action
+) {
+  parts = Chan.make(0)
+  Task.scope(() -> {
+    Task.start(() -> _readAll(next, parts))
+    finally(
+      () -> {
+        Chan.close(parts)
+        stop()
+      },
+      () -> action(() -> match Chan.receive(parts) {
+        Some(Ok(part)) -> Some(part),
+        Some(Err(error)) -> fail(error),
+        None -> None
+      })
+    )
+  })
+}
+
+_readAll[Go, Async](
+  Option<Bytes> fn[Go, Async, Fail<HttpError>]() next,
+  Chan<Result<HttpError, Bytes>> parts
+) {
+  match try(next) {
+    Ok(Some(part)) -> if Chan.offer(parts, Ok(part)) { _readAll(next, parts) },
+    Ok(None) -> Chan.close(parts),
+    Err(error) -> {
+      Chan.send(parts, Err(error))
+      Chan.close(parts)
+    }
+  }
 }
 
 // The client
 
 // The settings of Go's own client: proxies from the environment, HTTP/2 where the server has it, and
 // limits on connecting. Each client has connections of its own.
-Go.Ptr<GoHttp.Client> _client[Go]() {
+a _withClient[Go, r](ClientLimits limits, a fn[Go, r](Go.Ptr<GoHttp.Client>) action) {
+  using(() -> _client(limits.redirects), (client) -> client.CloseIdleConnections(), action)
+}
+
+Go.Ptr<GoHttp.Client> _client[Go](Int redirects) {
   dialer = Go.ptr(Net.Dialer(Timeout = 30 * GoTime.Second, KeepAlive = 30 * GoTime.Second))
   transport = GoHttp.Transport(
     Proxy = GoHttp.ProxyFromEnvironment,
@@ -340,8 +510,49 @@ Go.Ptr<GoHttp.Client> _client[Go]() {
     TLSHandshakeTimeout = 10 * GoTime.Second,
     ExpectContinueTimeout = 1 * GoTime.Second
   )
-  Go.ptr(GoHttp.Client(Transport = transport))
+  Go.ptr(GoHttp.Client(
+    Transport = transport,
+    CheckRedirect = (request, before) -> _follow(redirects, request, before)
+  ))
 }
+
+// Fails for a redirect that is not to be followed. `before` has the requests so far, the first of
+// them first.
+_follow[Go, Fail<Go.Error>](
+  Int redirects,
+  Go.Ptr<GoHttp.Request> request,
+  Go.Slice<Go.Ptr<GoHttp.Request>> before
+) {
+  count = Go.sliceLength(before)
+  if redirects <= 0 { fail(GoHttp.ErrUseLastResponse) }
+  if count > redirects { fail(Errors.New("more than ${redirects} redirects")) }
+  match (Go.sliceGet(before, 0), Go.sliceGet(before, count - 1)) {
+    (Some(first), Some(last)) -> {
+      if last.URL.Scheme == "https" && request.URL.Scheme != "https" {
+        fail(Errors.New("a redirect from https to ${request.URL.Scheme}"))
+      }
+      // Go keeps credentials for a subdomain, and never takes a header of the caller's own away.
+      if request.URL.Host != first.URL.Host {
+        names = Go.mapKeys(Go.underlying(request.Header))
+        Foldable.forEach(names, (name) ->
+          if !Array.contains(_harmless, String.toLower(name)) { request.Header.Del(name) }
+        )
+      }
+    },
+    else -> unreachable("a redirect follows a request")
+  }
+}
+
+Array<String> _harmless = [
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "content-encoding",
+  "content-language",
+  "content-type",
+  "range",
+  "user-agent"
+]
 
 Response _send[Go, Async, Fail<HttpError>](
   Go.Ptr<GoHttp.Client> client,
@@ -349,7 +560,7 @@ Response _send[Go, Async, Fail<HttpError>](
   Request request
 ) {
   using(
-    () -> _failing(() -> client.Do(_outgoing(request))),
+    () -> _failing(() -> client.Do(_outgoing(request, _whole(request)))),
     // Nothing is lost when closing a body that was read fails.
     (response) -> { _ = try(() -> response.Body.Close()) },
     (response) -> {
@@ -360,37 +571,71 @@ Response _send[Go, Async, Fail<HttpError>](
   )
 }
 
-Go.Ptr<GoHttp.Request> _outgoing[Go, Async, Fail<Go.Error>](Request request) {
-  outgoing = GoHttp.NewRequestWithContext(
-    _nameOf(request.method),
-    request.url,
-    GoBytes.NewReader(Go.fromBytes(request.body))
+Incoming _open[Go, Async, Fail<HttpError>](
+  Go.Ptr<GoHttp.Client> client,
+  Request request,
+  Option<Chan<Bytes>> upload
+) {
+  body = match upload {
+    None -> Io.MultiReader(_whole(request)),
+    Some(parts) -> {
+      (reader, writer) = Io.Pipe()
+      Task.start(() -> _upload(parts, writer))
+      Io.MultiReader(_whole(request), reader)
+    }
+  }
+  response = _failing(() -> client.Do(_outgoing(request, body)))
+  arriving = Bufio.NewReaderSize(response.Body, _partSize)
+  Incoming(
+    status = response.StatusCode,
+    headers = _headers(response.Header),
+    next = () -> _nextOf(arriving),
+    close = () -> { _ = try(() -> response.Body.Close()) }
   )
-  Foldable.forEach(Map.toArray(request.headers), (header) -> {
-    (name, value) = header
+}
+
+// Passes the parts on until there are no more, or the server takes no more.
+_upload[Go, Async](Chan<Bytes> parts, Go.Ptr<Io.PipeWriter> writer) {
+  match Chan.receive(parts) {
+    None -> { _ = try(() -> writer.Close()) },
+    Some(part) -> match try(() -> writer.Write(Go.fromBytes(part))) {
+      Ok(_) -> _upload(parts, writer),
+      Err(_) -> Chan.close(parts)
+    }
+  }
+}
+
+a _opened[HttpStreams, Go, Async, Fail<HttpError>, r](
+  Request request,
+  Option<Chan<Bytes>> upload,
+  a fn[Go, Async, Fail<HttpError>, r](Incoming) action
+) {
+  incoming = orRaise(HttpStreams.open(request, upload))
+  _beside(incoming.next, incoming.close, (next) -> action(Incoming(...incoming, next)))
+}
+
+Go.Ptr<GoBytes.Reader> _whole[Go](Request request) {
+  GoBytes.NewReader(Go.fromBytes(request.body))
+}
+
+Go.Ptr<GoHttp.Request> _outgoing[Go, Async, Fail<Go.Error>](Request request, Io.Reader body) {
+  outgoing = GoHttp.NewRequestWithContext(_nameOf(request.method), request.url, body)
+  Foldable.forEach(Map.toArray(request.headers), ((name, value)) ->
     outgoing.Header.Set(name, value)
-  })
+  )
   outgoing
 }
 
 a _failing[Go, Fail<HttpError>, r](a fn[Fail<Go.Error>, r]() action) {
-  match try(action) {
-    Ok(value) -> value,
-    Err(error) -> fail(HttpNoAnswer(message = Go.errorMessage(error)))
-  }
+  mapError((error) -> HttpNoAnswer(message = Go.errorMessage(error)), action)
 }
 
 // Both
 
 Map<String, String> _headers[Go](GoHttp.Header headers) {
-  Map.fromArray(Functor.map(Go.mapToArray(Go.underlying(headers)), (header) -> {
-    (name, values) = header
+  Map.fromArray(Functor.map(Go.mapToArray(Go.underlying(headers)), ((name, values)) ->
     (String.toLower(name), String.join(Go.sliceToArray(values), ", "))
-  }))
-}
-
-GoTime.Duration _goDuration(Duration duration) {
-  GoTime.Duration(Time.toMilliseconds(duration)) * GoTime.Millisecond
+  ))
 }
 
 String _nameOf(Method method) {

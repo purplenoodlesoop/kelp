@@ -1,0 +1,8 @@
+/// Shared by wrappers, so it may show Go types.
+
+import Std.Go (Ptr)
+import go "strings" as Strings
+
+Go.Ptr<Strings.Replacer> replacer[Go]() {
+  Strings.NewReplacer("a", "b")
+}

@@ -1,0 +1,39 @@
+# Proposals
+
+Ideas that are sound and not on the plan. Each says what it would give, what it
+would cost, and what to do without it.
+
+## Opening a closed list of effects where it is used
+
+**Decided later** (2026-12-23), by the coordinator: it adds something new to the
+type system, with a promise in every module's interface, while there is a way to
+write it.
+
+`Array<Route<[Sites]>>` is refused where more effects than `Sites` are in scope,
+although its functions would run there.
+
+```
+Array<Route<[Sites]>> routes() { ... }          // allows exactly Sites
+Array<Route<[Sites, r]>> routes() { ... }       // fits anywhere Sites is there
+```
+
+**The rule.** When a named function or constant is used, a closed list of effects
+in its type is opened if it stands where the value only produces something that
+runs: `routes()` then has the type `Array<Route<[Sites, t]>>` for a fresh `t`,
+which is empty when nothing asks for more.
+
+- It is sound, because a function that needs only `Sites` never performs another
+  effect, whatever else is there. Writing `() -> route.answer()` around each
+  function is accepted today and does the same, so nothing at run time changes.
+- It holds only where the effects belong to functions that are handed out. A type
+  that takes in a function with them, `Int fn(Int fn[r]() f)`, must stay as it is.
+  So the checker has to work out for every type parameter how it is used, and keep
+  that in the interface of the module.
+- `Chan`, `State` and Go's types stay as they are, since they are read and written.
+
+**What it costs.** For an opaque type, how a parameter is used becomes part of what
+the module promises, so a change of a private field could break a user. Rows are not
+in Go's types, so generated code should not change; that is untested.
+
+**Without it.** Leave the list open, `Route<[Sites, r]>`. The error says so. A
+constant cannot have such a type; make it a function.

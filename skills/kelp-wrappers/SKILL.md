@@ -28,7 +28,7 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 - Users, and the modes and owners of files: `Lib.Unix`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
-- An HTTP server and client: `Lib.Http`.
+- An HTTP server and client: `Lib.Http` (TLS, Unix sockets, bodies in parts).
 - Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
   messages of `Lib.Protobuf`. `protoc-gen-kelp` writes the types from a `.proto`; a
   file of types beside it gives fields types of Kelp's, `island.v1.Peer.address =
@@ -228,6 +228,11 @@ upWhenAnswering200[Test]() {
 - An `error` that Go gives a callback is an `Option<Go.Error>`. An `error` in a field of a
   struct is not: read it with `Go.optional` where Go leaves it nil.
 - Release with `using`, never with a last line that a failure skips.
+- A Go call that waits for somebody else and takes no context does not end when its task is
+  cancelled, and then neither does the scope. End it from beside: `Task.race` with
+  `finally(end, () -> Task.forever())`, where `end` closes what it waits on or sets a
+  deadline that is over (`Lib.LocalSocket`, `Lib.Udp`). Test it against a silent peer
+  under `Task.timeout`.
 - Secrets that pass through take and keep `Secret<String>`, and `expose` them
   only in the call that needs the text.
 - Configuration is a value of a Kelp type given to `run`, not environment

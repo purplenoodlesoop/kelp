@@ -1,0 +1,534 @@
+/// Lib.Http over real connections, and without a network.
+
+import Lib.Certificate
+import Lib.Http (Call, ClientLimits, Http, HttpError, HttpStreams, Incoming, Limits, Listen, Method, Request, Response, Route, Stream)
+import Lib.Ip
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan
+import Std.File (FileError)
+import Std.Go
+import Std.Int
+import Std.Json (JsonOptions)
+import Std.Map
+import Std.String
+import Std.Task
+import Std.Time (Clock)
+import go "crypto/tls" as GoTls
+import go "io" as GoIo
+import go "net" as Net
+import go "net/http" as GoHttp
+
+Request asking(Method method, String url, String body) {
+  Request(method, url, headers = Map.fromArray([("x-name", "Ann")]), body = Bytes.fromString(body))
+}
+
+Response text(String body) {
+  Response(...Http.empty(200), body = Bytes.fromString(body))
+}
+
+String textOf(Response response) {
+  getOr(String.fromBytes(response.body), "not text")
+}
+
+Array<Route<[State<Int>, r]>> routes() {
+  [
+    Http.route(Get, "/hello/{name}/{more}", (call) ->
+      text("${Http.parameter(call, "name")} ${Http.parameter(call, "more")}")
+    ),
+    Http.route(Post, "/echo", (call) ->
+      Response(status = 201, headers = call.request.headers, body = call.request.body)
+    ),
+    Http.route(Post, "/count", (_) -> text("${State.modify((n) -> (n + 1, n + 1))}")),
+    Http.route(Get, "/crash", (_) -> text("${1 / State.modify((_) -> (0, 0))}")),
+    Http.route(Get, "/moved", (_) ->
+      Response(...Http.empty(302), headers = Map.fromArray([("location", "/hello/a/b")]))
+    ),
+    Http.route(Get, "/slow", (_) -> {
+      Task.sleep(Time.hours(1))
+      text("late")
+    })
+  ]
+}
+
+Listen anyPort() {
+  match Ip.parseEndpoint("127.0.0.1:0") {
+    Some(endpoint) -> Plain(endpoint),
+    None -> unreachable("an endpoint")
+  }
+}
+
+/// Runs the action against the routes on a real port.
+a serving[Go, Async, Fail<HttpError>, r](
+  Limits limits,
+  a fn[Go, Async, Http, Fail<HttpError>, r](String) action
+) {
+  (result, _) = runState(0, () -> Http.serve(anyPort(), limits, routes(), (listen) ->
+    Http.run(ClientLimits(...Http.clientDefaults, body = 1000), () -> action(Http.address(listen)))
+  ))
+  result
+}
+
+answersOverTheNetwork[Test, Go, Async]() {
+  result = try(() -> serving(Http.defaults, (origin) -> {
+    hello = Http.fetch(asking(Get, origin ++ "/hello/a%20b/c", ""))
+    Test.assertEqual((200, "a b c"), (hello.status, textOf(hello)))
+    echo = Http.fetch(asking(Post, origin ++ "/echo", "body"))
+    Test.assertEqual((201, "body"), (echo.status, textOf(echo)))
+    Test.assertEqual(Some("Ann"), Map.get(echo.headers, "x-name"))
+    counts = Task.all(Array.range(0, 50), 8, (_) ->
+      Int.parse(textOf(Http.fetch(asking(Post, origin ++ "/count", "")))) |> getOr(0)
+    )
+    Test.assertEqual(Array.range(1, 51), Array.sort(counts, (n) -> n))
+    Test.assertEqual(404, Http.fetch(asking(Get, origin ++ "/none", "")).status)
+    Test.assertEqual(405, Http.fetch(asking(Delete, origin ++ "/echo", "")).status)
+    Test.assertEqual(500, Http.fetch(asking(Get, origin ++ "/crash", "")).status)
+  }))
+  Test.assertEqual(Ok(()), result)
+}
+
+limitsHold[Test, Go, Async]() {
+  limits = Limits(...Http.defaults, body = 10, answer = Time.milliseconds(200))
+  result = try(() -> serving(limits, (origin) -> {
+    Test.assertEqual(413, Http.fetch(asking(Post, origin ++ "/echo", "more than ten")).status)
+    Test.assertEqual(503, Http.fetch(asking(Get, origin ++ "/slow", "")).status)
+  }))
+  Test.assertEqual(Ok(()), result)
+}
+
+anAnswerThatIsTooLargeIsRefused[Test, Go, Async]() {
+  result = try(() -> serving(Http.defaults, (origin) ->
+    Http.fetch(asking(Post, origin ++ "/echo", String.repeat("x", 1001)))
+  ))
+  Test.assertEqual(Err(HttpTooLarge(limit = 1000)), result)
+}
+
+// The request is answered although the server is told to stop while it is in progress.
+stoppingLetsRequestsFinish[Test, Go, Async]() {
+  arrived = Chan.make(0)
+  answered = Chan.make(1)
+  slow = Http.route(Get, "/", (_) -> {
+    Chan.send(arrived, ())
+    Task.sleep(Time.milliseconds(50))
+    text("done")
+  })
+  result = try(() -> Http.run(Http.clientDefaults, () -> Task.scope(() -> {
+    Http.serve(anyPort(), Http.defaults, [slow], (listen) -> {
+      Task.start(() ->
+        Chan.send(answered, textOf(Http.fetch(asking(Get, Http.address(listen) ++ "/", ""))))
+      )
+      _ = Chan.receive(arrived)
+    })
+    Chan.receive(answered)
+  })))
+  Test.assertEqual(Ok(Some("done")), result)
+}
+
+// So does a signal, which cancels everything around the server.
+cancellingLetsRequestsFinish[Test, Go, Async]() {
+  arrived = Chan.make(1)
+  answered = Chan.make(1)
+  slow = Http.route(Get, "/", (_) -> {
+    Chan.send(arrived, ())
+    Task.sleep(Time.milliseconds(300))
+    text("done")
+  })
+  result = try(() -> Http.run(Http.clientDefaults, () -> Task.scope(() -> {
+    endpoints = Chan.make(1)
+    Task.start(() -> match Chan.receive(endpoints) {
+      Some(listen) ->
+        Chan.send(answered, textOf(Http.fetch(asking(Get, Http.address(listen) ++ "/", "")))),
+      None -> ()
+    })
+    Task.race(
+      () -> Http.serve(anyPort(), Http.defaults, [slow], (listen) -> {
+        Chan.send(endpoints, listen)
+        Chan.select([])
+      }),
+      () -> { _ = Chan.receive(arrived) }
+    )
+    Chan.receive(answered)
+  })))
+  Test.assertEqual(Ok(Some("done")), result)
+}
+
+nobodyListening[Test, Go, Async]() {
+  match try(() ->
+    Http.run(Http.clientDefaults, () -> Http.fetch(asking(Get, "http://127.0.0.1:1/", "")))
+  ) {
+    Err(HttpNoAnswer(...)) -> (),
+    else -> Test.assert(False)
+  }
+}
+
+withoutANetwork[Test, Go, Async]() {
+  (result, count) =
+    runState(5, () -> try(() -> textOf(Http.respond(routes(), asking(Post, "/count", "")))))
+  Test.assertEqual((Ok("6"), 6), (result, count))
+}
+
+// Settings
+
+redirectsAreFollowedOrNot[Test, Go, Async]() {
+  asked = (Int redirects) -> try(() -> withCount(() -> served(Http.defaults, routes(), (origin) ->
+    Http.run(ClientLimits(...Http.clientDefaults, redirects), () ->
+      Http.fetch(asking(Get, origin ++ "/moved", "")).status
+    )
+  )))
+  Test.assertEqual(Ok(200), asked(1))
+  Test.assertEqual(Ok(302), asked(0))
+}
+
+// The other host is the same machine under another port.
+credentialsStayWithTheirHost[Test, Go, Async]() {
+  heard = Http.route(Get, "/heard", (call) -> {
+    names = Array.filter(["authorization", "cookie", "x-key", "accept"], (name) ->
+      Map.contains(call.request.headers, name)
+    )
+    text(String.join(names, " "))
+  })
+  to = (String url) -> Http.route(Get, "/go", (_) ->
+    Response(...Http.empty(302), headers = Map.fromArray([("location", url)]))
+  )
+  secrets = Map.fromArray(
+    [("authorization", "Bearer s"), ("cookie", "s=1"), ("x-key", "s"), ("accept", "text/plain")]
+  )
+  asked = (String origin) -> {
+    request = Request(...asking(Get, origin ++ "/go", ""), headers = secrets)
+    Http.run(Http.clientDefaults, () -> textOf(Http.fetch(request)))
+  }
+  result = try(() -> served(Http.defaults, [heard], (other) -> {
+    away = served(Http.defaults, [to(other ++ "/heard")], asked)
+    home = served(Http.defaults, [to("/heard"), heard], asked)
+    (away, home)
+  }))
+  Test.assertEqual(Ok(("accept", "authorization cookie x-key accept")), result)
+}
+
+jsonWithOptions[Test]() {
+  snake = JsonOptions(...Json.defaults, naming = Json.snakeCase)
+  response = Http.jsonWith(200, (firstName = "Ann"), snake)
+  Test.assertEqual("{\"first_name\":\"Ann\"}", textOf(response))
+  Result<Json.JsonError, (String firstName)> back =
+    try(() -> Http.readJsonWith(response.body, snake))
+  Test.assertEqual(Ok((firstName = "Ann")), back)
+}
+
+// Listening
+
+aPortThatIsTaken[Test, Go, Async]() {
+  result = try(() -> Http.serve(anyPort(), Http.defaults, [], (listen) ->
+    Http.serve(listen, Http.defaults, [], (_) -> "both")
+  ))
+  match result {
+    Err(HttpCannotListen(...)) -> (),
+    else -> Test.assertEqual(Ok("an error"), result)
+  }
+}
+
+/// A TLS server on any port with these files.
+Listen secured(String certificateFile, String keyFile) {
+  match anyPort() {
+    Plain(endpoint) -> Tls(endpoint, certificateFile, keyFile),
+    else -> unreachable("a plain endpoint")
+  }
+}
+
+overTls[Test, Go, Async]() {
+  result = inFolder((folder) -> {
+    now = Time.runClock(() -> Clock.now())
+    made = Certificate.selfSigned("here", now, Time.hours(1))
+    File.write("${folder}/cert.pem", Certificate.format(made.certificate))
+    File.write("${folder}/key.pem", expose(made.privateKey))
+    listen = secured("${folder}/cert.pem", "${folder}/key.pem")
+    withCount(() -> Http.serve(listen, Http.defaults, routes(), (bound) -> {
+      // The certificate is nobody's that the system knows.
+      Test.assertEqual(None, statusOver(Http.address(bound), False))
+      Test.assertEqual(Some((200, "HTTP/2.0")), statusOver(Http.address(bound), True))
+    }))
+  })
+  Test.assertEqual(Ok(()), result)
+}
+
+/// The status and the protocol of `/hello/a/b`, asked by Go's client.
+Option<(Int, String)> statusOver[Go, Async](String origin, Bool trusting) {
+  transport = GoHttp.Transport(
+    TLSClientConfig = GoTls.Config(InsecureSkipVerify = trusting),
+    ForceAttemptHTTP2 = True
+  )
+  client = Go.ptr(GoHttp.Client(Transport = transport))
+  match try(() -> client.Get(origin ++ "/hello/a/b")) {
+    Ok(response) -> {
+      _ = try(() -> response.Body.Close())
+      transport.CloseIdleConnections()
+      Some((response.StatusCode, response.Proto))
+    },
+    Err(_) -> None
+  }
+}
+
+aCertificateThatCannotBeRead[Test, Go, Async]() {
+  result =
+    try(() -> Http.serve(secured("/nowhere", "/nowhere"), Http.defaults, [], (_) -> "started"))
+  match result {
+    Err(HttpCannotListen(...)) -> (),
+    else -> Test.assertEqual(Ok("an error"), result)
+  }
+}
+
+overAUnixSocket[Test, Go, Async]() {
+  result = inFolder((folder) -> {
+    path = "${folder}/s"
+    listen = UnixSocket(path, mode = 0o600)
+    withCount(() -> Http.serve(listen, Http.defaults, routes(), (_) -> {
+      got = raw("unix", path, "GET /hello/a/b HTTP/1.0\r\n\r\n")
+      Test.assert(String.startsWith(got, "HTTP/1.0 200"))
+    }))
+    Test.assertEqual([], File.list(folder))
+  })
+  Test.assertEqual(Ok(()), result)
+}
+
+/// What the server answers to the text, until it closes the connection.
+String raw[Go](String network, String address, String text) {
+  answer = try(() -> using(
+    () -> Net.Dial(network, address),
+    (connection) -> { _ = try(() -> connection.Close()) },
+    (connection) -> {
+      _ = connection.Write(Go.stringToBytes(text))
+      Go.bytesToString(GoIo.ReadAll(connection))
+    }
+  ))
+  match answer {
+    Ok(got) -> got,
+    Err(error) -> Go.errorMessage(error)
+  }
+}
+
+aBodyThatDoesNotArrive[Test, Go, Async]() {
+  limits = Limits(...Http.defaults, answer = Time.milliseconds(100))
+  asked = "POST /echo HTTP/1.1\r\nHost: a\r\nContent-Length: 10\r\n\r\nfour"
+  result = try(() -> withCount(() -> Http.serve(anyPort(), limits, routes(), (listen) ->
+    match listen {
+      Plain(endpoint) -> raw("tcp", "${endpoint}", asked),
+      else -> ""
+    }
+  )))
+  Test.assertEqual(Ok(True), Functor.map(result, (got) -> String.startsWith(got, "HTTP/1.1 408")))
+}
+
+// With one connection allowed, the second is answered once the first is closed.
+connectionsWaitForEachOther[Test, Go, Async]() {
+  arrived = Chan.make(2)
+  release = Chan.make(0)
+  hold = Http.route(Get, "/", (_) -> {
+    Chan.send(arrived, ())
+    _ = Chan.receive(release)
+    Response(...text("held"), headers = Map.fromArray([("connection", "close")]))
+  })
+  limits = Limits(...Http.defaults, connections = 1)
+  result = try(() -> served(limits, [hold], (origin) -> Task.scope(() -> {
+    ask = () -> Task.spawn(() ->
+      Http.run(Http.clientDefaults, () -> textOf(Http.fetch(asking(Get, origin ++ "/", ""))))
+    )
+    first = ask()
+    second = ask()
+    _ = Chan.receive(arrived)
+    early = Chan.select(
+      [Chan.onReceive(arrived, (_) -> True), Chan.onTimeout(Time.milliseconds(100), () -> False)]
+    )
+    Test.assertEqual(False, early)
+    Chan.send(release, ())
+    Chan.send(release, ())
+    (Task.await(first), Task.await(second))
+  })))
+  Test.assertEqual(Ok(("held", "held")), result)
+}
+
+// Bodies in parts
+
+/// Sends each part back as it comes, in capitals.
+Route<r> shouting() {
+  Http.streaming(Post, "/shout/{end}", (call, stream) -> {
+    stream.start(201, Map.fromArray([("x-end", Http.parameter(call, "end"))]))
+    shout(stream)
+  })
+}
+
+shout[Go, Async, Fail<HttpError>](Stream stream) {
+  match stream.next() {
+    Some(part) -> {
+      stream.send(Bytes.fromString(String.toUpper(read(part))))
+      shout(stream)
+    },
+    None -> stream.send(Bytes.fromString("."))
+  }
+}
+
+String read(Bytes part) {
+  getOr(String.fromBytes(part), "?")
+}
+
+/// Everything that is left.
+String rest[Go, Async, Fail<HttpError>](Incoming incoming, String before) {
+  match incoming.next() {
+    Some(part) -> rest(incoming, before ++ read(part)),
+    None -> before
+  }
+}
+
+// Each part is answered before the next one is sent, so neither side waits for the end.
+bothWaysAtOnce[Test, Go, Async]() {
+  heard = Chan.make(0)
+  hears = (Incoming incoming, String expected) -> {
+    Test.assertEqual(Some(expected), Functor.map(incoming.next(), read))
+    Chan.send(heard, ())
+  }
+  result = try(() -> served(Http.defaults, [shouting()], (origin) ->
+    Http.runStreams(Http.clientDefaults, () -> Http.exchange(
+      asking(Post, origin ++ "/shout/x", ""),
+      (send) -> Foldable.forEach(["a", "b", "c"], (word) -> {
+        _ = send(Bytes.fromString(word))
+        _ = Chan.receive(heard)
+      }),
+      (incoming) -> {
+        Test.assertEqual((201, Some("x")), (incoming.status, Map.get(incoming.headers, "x-end")))
+        hears(incoming, "A")
+        hears(incoming, "B")
+        hears(incoming, "C")
+        rest(incoming, "")
+      }
+    ))
+  ))
+  Test.assertEqual(Ok("."), result)
+}
+
+manyPartsArriveWhole[Test, Go, Async]() {
+  line = String.repeat("0123456789", 5000)
+  echo = Http.streaming(Post, "/", (_, stream) -> copy(stream))
+  result = try(() -> served(Http.defaults, [echo], (origin) ->
+    Http.runStreams(Http.clientDefaults, () -> Http.exchange(
+      asking(Post, origin ++ "/", "first"),
+      (send) -> Foldable.forEach(Array.range(0, 40), (_) -> { _ = send(Bytes.fromString(line)) }),
+      (incoming) -> String.length(rest(incoming, ""))
+    ))
+  ))
+  Test.assertEqual(Ok(5 + 40 * 50000), result)
+}
+
+copy[Go, Async, Fail<HttpError>](Stream stream) {
+  match stream.next() {
+    Some(part) -> {
+      stream.send(part)
+      copy(stream)
+    },
+    None -> ()
+  }
+}
+
+// The client must not take half an answer for the whole.
+aFailureBreaksTheAnswerOff[Test, Go, Async]() {
+  begun = Http.streaming(Get, "/begun", (_, stream) -> {
+    stream.send(Bytes.fromString("half"))
+    fail(HttpNoAnswer(message = "no more"))
+  })
+  crashed = Http.streaming(Get, "/crashed", (_, _) -> unreachable("before anything was sent"))
+  result = try(() -> served(Http.defaults, [begun, crashed], (origin) ->
+    Http.runStreams(Http.clientDefaults, () -> {
+      half = try(() ->
+        Http.download(asking(Get, origin ++ "/begun", ""), (incoming) -> rest(incoming, ""))
+      )
+      match half {
+        Err(HttpNoAnswer(...)) -> (),
+        else -> Test.assertEqual(Ok("an error"), half)
+      }
+      Http.download(asking(Get, origin ++ "/crashed", ""), (incoming) -> incoming.status)
+    })
+  ))
+  Test.assertEqual(Ok(500), result)
+}
+
+// The server notices that the client has left, and what the answer held is released.
+leavingEndsTheAnswer[Test, Go, Async]() {
+  released = Chan.make(1)
+  endless = Http.streaming(Get, "/", (_, stream) -> finally(
+    () -> Chan.send(released, "released"),
+    () -> {
+      stream.send(Bytes.fromString("first"))
+      Task.forever()
+    }
+  ))
+  result = try(() -> served(Http.defaults, [endless], (origin) -> {
+    first = Http.runStreams(Http.clientDefaults, () ->
+      Http.download(asking(Get, origin ++ "/", ""), (incoming) ->
+        Functor.map(incoming.next(), read)
+      )
+    )
+    (first, Chan.receive(released))
+  }))
+  Test.assertEqual(Ok((Some("first"), Some("released"))), result)
+}
+
+// An answer may end while the client is still to send.
+anAnswerNeedNotReadTheBody[Test, Go, Async]() {
+  hasty = Http.streaming(Post, "/", (_, stream) ->
+    match Task.timeout(Time.milliseconds(20), () -> stream.next()) {
+      None -> stream.send(Bytes.fromString("enough")),
+      Some(_) -> stream.send(Bytes.fromString("a part"))
+    }
+  )
+  result = try(() -> served(Http.defaults, [hasty], (origin) ->
+    Http.runStreams(Http.clientDefaults, () -> {
+      done = Chan.make(0)
+      Http.exchange(
+        asking(Post, origin ++ "/", ""),
+        (_) -> { _ = Chan.receive(done) },
+        (incoming) -> {
+          all = rest(incoming, "")
+          Chan.close(done)
+          all
+        }
+      )
+    })
+  ))
+  Test.assertEqual(Ok("enough"), result)
+}
+
+// Logic that downloads is tested without a network.
+aDownloadFromATest[Test, Go, Async]() {
+  parts = Chan.make(2)
+  Chan.send(parts, Bytes.fromString("a"))
+  Chan.send(parts, Bytes.fromString("b"))
+  Chan.close(parts)
+  result = try(() -> match Http.download(asking(Get, "x", ""), (incoming) -> rest(incoming, "")) {
+    HttpStreams.open(_, _) -> Ok(Incoming(
+      status = 200,
+      headers = Empty.empty(),
+      next = () -> Chan.receive(parts),
+      close = () -> ()
+    ))
+  })
+  Test.assertEqual(Ok("ab"), result)
+}
+
+/// Runs the action against the routes on a real port.
+a served[Go, Async, Fail<HttpError>, r](
+  Limits limits,
+  Array<Route<r>> routes,
+  a fn[Go, Async, Fail<HttpError>, r](String) action
+) {
+  Http.serve(anyPort(), limits, routes, (listen) -> action(Http.address(listen)))
+}
+
+a withCount[r](a fn[State<Int>, r]() action) {
+  (result, _) = runState(0, action)
+  result
+}
+
+Result<String, a> inFolder[Go, r](a fn[Fail<HttpError>, Fail<FileError>, r](String) action) {
+  match File.temporary(action) {
+    Fail.raise(error) -> abort Err(File.errorMessage(error)),
+    Fail.raise(error) -> abort Err(Http.errorMessage(error)),
+    else result -> Ok(result)
+  }
+}

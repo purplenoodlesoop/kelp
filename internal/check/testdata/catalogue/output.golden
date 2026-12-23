@@ -1792,6 +1792,17 @@ Main.kelp:4:12: error[E0300]: mapError takes its action last, like every functio
   |            ^~~~
     note: first how the error changes, then what may fail: mapError(Storage, () -> ...)
     fix: put the action last
+== list of effects that is closed
+Main.kelp:21:5: error[E0400]: the effect Log is not handled: this function is expected to perform only [Sites]
+21 |     Log.write("x")
+   |     ^~~~~~~~~~~~~~
+Main.kelp:20:19: note: the function
+    note: Route<[Sites]> allows exactly the effects it names; write Route<[Sites, r]> in the type of routes, and it fits where there are more
+== list of effects that is closed, given where more are named
+Main.kelp:19:18: error[E0300]: type mismatch: expected Array<Route<[Log, Sites]>>, found Array<Route<[Sites]>>
+19 | Int all = length(routes())
+   |                  ^~~~~~~~
+    note: Route<[Sites]> allows exactly the effects it names; write Route<[Sites, r]> in the type of routes, and it fits where there are more
 == a state of unknown type
 Main.kelp:2:64: error[E0409]: it is not known which State this reaches: State<Int> or State<Float>
 2 |   ((value, _), outer) = runState(1.5, () -> runState(10, () -> State.get()))
