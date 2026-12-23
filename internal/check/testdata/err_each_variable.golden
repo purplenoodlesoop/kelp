@@ -84,3 +84,10 @@ Main.kelp:56:41: error[E0304]: no instance Show<Each<Option, Hidden>>, which the
    |                                         ^~~~~~
     note: Show<Marks<Hidden>> is derived from the parts of the type, and each needs an instance
     note: Hidden is opaque: only its module knows its fields
+Main.kelp:58:1: error[E0303]: the type Table takes 2 type arguments, but 3 are given
+58 | Table<String, Device, Int> tooMany = Lib.keyed(Device(digest = "a", since = 1), (device) -> device.digest)
+   | ^~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:62:32: error[E0305]: the type of this value is not known, so its field digest cannot be read
+62 |   _ = Lib.pick(table, (row) -> row.digest)
+   |                                ^~~
+    note: state the type, with a typed parameter or a typed binding

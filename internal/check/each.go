@@ -208,6 +208,10 @@ func (c *checker) checkEach(u eachUse) {
 		}
 		if e.Unsolved() {
 			reported = true
+			if c.wronglyTyped() {
+				setErrors([]types.Type{e.Of}) // its type would have said it
+				return
+			}
 			c.add(diag.Errorf(CodeAmbiguousType, u.span, "the type %s cannot be worked out: nothing says which fields %s has", c.show(e)[0], c.showIn(e, e.Of)).
 				WithNote("state the type in a binding, with the type before the name"))
 			setErrors([]types.Type{e.Of})
@@ -233,6 +237,13 @@ func (c *checker) checkEach(u eachUse) {
 			WithNote(eachNote).
 			WithNote("%s has the type %s here", u.name, c.show(u.t)[0]))
 	})
+}
+
+// wronglyTyped reports whether the declared type of what is being checked has an
+// error in it, from which it follows that types in the body stay unknown.
+func (c *checker) wronglyTyped() bool {
+	o := c.body.owner
+	return o != nil && o.scheme != nil && types.ContainsError(o.scheme.Type)
 }
 
 // showIn renders a part of a type with the names that its unknowns have in the

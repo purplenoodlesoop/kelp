@@ -1357,7 +1357,13 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 	if types.ContainsError(rt) {
 		return bad()
 	}
-	if isMetaType(rt) {
+	if each, ok := types.Resolve(rt).(*types.Each); ok && each.Unsolved() {
+		if c.wronglyTyped() {
+			return bad()
+		}
+		defer setErrors([]types.Type{each.Of}) // once, not for the call that it is from too
+	}
+	if unknownYet(rt) {
 		c.unknownType(e.X.Span(), "the type of this value is not known, so its field %s cannot be read", e.Name)
 		setErrors([]types.Type{rt}) // once for the value, not for each field
 		return bad()
