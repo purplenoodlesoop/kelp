@@ -111,6 +111,19 @@ func (s *session) libraryFiles(m *core.Module) error {
 	return nil
 }
 
+// asLibrary prepares generated files for the Go module of a library, and
+// leaves those of a program as they are.
+func (s *session) asLibrary(files []emit.File) []emit.File {
+	if s.library == nil {
+		return files
+	}
+	out := make([]emit.File, len(files))
+	for i, f := range files {
+		out[i] = emit.ForAnyModule(f)
+	}
+	return out
+}
+
 // releaseLibrary is releasePhase for a library.
 func (s *session) releaseLibrary(mods []*core.Module, cfg opt.Config) ([]emit.File, error) {
 	m, err := opt.Program(mods, cfg)

@@ -27,6 +27,11 @@ func RandomNetwork(seed int64) ([]byte, error) {
 		m.Peers = append(m.Peers, peer(r))
 		m.ByName[fmt.Sprint(i)] = peer(r)
 	}
+	m.Ports, m.Keys = map[string]uint32{}, map[uint32][]byte{}
+	for range r.IntN(3) {
+		m.Ports[address(r).String()] = r.Uint32N(65536)
+		m.Keys[r.Uint32()] = key(r)
+	}
 	switch r.IntN(3) {
 	case 0:
 		m.Edge = peer(r)
@@ -112,6 +117,11 @@ func PeerWith(field, content string) ([]byte, error) {
 		m.ProtoReflect().Set(f, v)
 	}
 	return proto.Marshal(m)
+}
+
+// PortsWith is a network with one entry in ports.
+func PortsWith(address string, port uint32) ([]byte, error) {
+	return proto.Marshal(&typed.Network{Ports: map[string]uint32{address: port}})
 }
 
 // SameTyped says how two messages of typed.proto differ.

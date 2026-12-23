@@ -13,7 +13,8 @@ and effects.
   pure (`strings.ToUpper`, `strconv.Atoi`). Leave it
   out and see: no list says which are pure.
 - A last result of type `error` disappears and becomes `Fail<Go.Error>`.
-  `Go.errorMessage` reads it.
+  `Go.errorMessage` reads it. For one that never comes, `Go.sure(reason, action)`
+  gives the result.
 - A leading `context.Context` parameter is not written: the call gets the context
   of the task it runs in, and needs `Async`. So `Exec.CommandContext("ls")` inside
   `Task.timeout` is killed when the time is up.

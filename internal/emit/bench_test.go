@@ -3,6 +3,7 @@ package emit
 import (
 	"cmp"
 	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,18 +40,88 @@ func benchGoMod(t testing.TB) string {
 //
 // The emitted form is a release build, or with KELP_BENCH_DEV=1 a development
 // build. KELP_BENCH selects some of the benchmarks, as -bench does, and
-// KELP_BENCH_ROUNDS is how often each runs.
+// KELP_BENCH_ROUNDS is how often each runs. KELP_BENCH_HASKELL is the program of
+// bench/haskell, which then takes its turn too; `nix run .#bench` builds it.
 func TestEmittedBenchmarks(t *testing.T) {
 	if !*emitBench {
 		t.Skip("pass -emitbench to run the benchmarks")
 	}
+	bin, run := buildBench(t, os.Getenv("KELP_BENCH_DEV") == "")
+	run(bin, "-test.run", ".")
+	pattern, rounds := cmp.Or(os.Getenv("KELP_BENCH"), "."), 10
+	if n, err := strconv.Atoi(os.Getenv("KELP_BENCH_ROUNDS")); err == nil {
+		rounds = n
+	}
+	// The forms take turns, so that other work on the machine hits all of them.
+	for range rounds {
+		out := run(bin, "-test.run", "^$", "-test.bench", pattern, "-test.benchmem", "-test.benchtime", "100ms")
+		if haskell := os.Getenv("KELP_BENCH_HASKELL"); haskell != "" {
+			var names []string
+			if pattern != "." {
+				names = strings.Split(pattern, "|")
+			}
+			out += run(haskell, names...)
+		}
+		for _, l := range strings.Split(out, "\n") {
+			if strings.HasPrefix(l, "Benchmark") {
+				t.Log(l)
+			}
+		}
+	}
+}
+
+// TestBenchmarkAllocations runs the benchmark programs as release builds,
+// compares their results with those of the Go forms, and their allocations with
+// testdata/bench/allocations.txt. More than there is a failure, and so are far
+// fewer: then the file is out of date, which -update cures. Unlike times,
+// allocations do not depend on what else the machine does.
+func TestBenchmarkAllocations(t *testing.T) {
+	if _, err := os.Stat(filepath.Join("..", "..", "bench", "go.mod")); err != nil {
+		t.Skip("the Go forms in bench/ are not here")
+	}
+	bin, run := buildBench(t, true)
+	run(bin, "-test.run", ".")
+	out := run(bin, "-test.run", "^$", "-test.bench", ".", "-test.benchmem", "-test.benchtime", "10x")
+	line := regexp.MustCompile(`(?m)^Benchmark(\S+?)/emitted(\S*?)(?:-\d+)?\s.*?(\d+) allocs/op$`)
+	file := filepath.Join("testdata", "bench", "allocations.txt")
+	want := map[string]int{}
+	if data, err := os.ReadFile(file); err == nil {
+		for _, l := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+			name, n, _ := strings.Cut(l, " ")
+			want[name], _ = strconv.Atoi(strings.TrimSpace(n))
+		}
+	}
+	var now strings.Builder
+	seen := 0
+	for _, m := range line.FindAllStringSubmatch(out, -1) {
+		name := m[1] + m[2]
+		n, _ := strconv.Atoi(m[3])
+		fmt.Fprintf(&now, "%s %d\n", name, n)
+		seen++
+		w, ok := want[name]
+		if slack := 1 + w/100; !*update && (!ok || n > w+slack || n < w-slack) {
+			t.Errorf("%s: %d allocations, want %d", name, n, w)
+		}
+	}
+	if *update {
+		if err := os.WriteFile(file, []byte(now.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	} else if seen != len(want) {
+		t.Errorf("%d benchmarks, want %d\n%s", seen, len(want), out)
+	}
+}
+
+// buildBench compiles the benchmark programs with their harness and returns the
+// test binary and a function that runs programs next to it.
+func buildBench(t *testing.T, release bool) (bin string, run func(name string, args ...string) string) {
 	goTool(t)
 	mods, dir := compileBench(t)
 	src, err := os.ReadFile(filepath.Join("testdata", "bench", "harness.go.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if os.Getenv("KELP_BENCH_DEV") == "" {
+	if release {
 		src, mods = releaseBench(t, src, mods)
 	}
 	write := func(rel string, data []byte) {
@@ -76,7 +147,7 @@ func TestEmittedBenchmarks(t *testing.T) {
 		}
 	}
 	write("harness/harness_test.go", src)
-	run := func(name string, args ...string) string {
+	run = func(name string, args ...string) string {
 		cmd := exec.Command(name, args...)
 		cmd.Dir = filepath.Join(dir, "harness")
 		cmd.Env = goEnv()
@@ -86,26 +157,9 @@ func TestEmittedBenchmarks(t *testing.T) {
 		}
 		return string(out)
 	}
-	bin := filepath.Join(dir, "harness.test")
+	bin = filepath.Join(dir, "harness.test")
 	run(goTool(t), "test", "-c", "-o", bin, ".")
-	run(bin, "-test.run", ".")
-	if os.Getenv("KELP_BENCH_QUICK") != "" {
-		run(bin, "-test.run", "^$", "-test.bench", ".", "-test.benchtime", "1x")
-		return
-	}
-	pattern, rounds := cmp.Or(os.Getenv("KELP_BENCH"), "."), 10
-	if n, err := strconv.Atoi(os.Getenv("KELP_BENCH_ROUNDS")); err == nil {
-		rounds = n
-	}
-	// The forms take turns, so that other work on the machine hits all of them.
-	for range rounds {
-		out := run(bin, "-test.run", "^$", "-test.bench", pattern, "-test.benchmem", "-test.benchtime", "100ms")
-		for _, l := range strings.Split(out, "\n") {
-			if strings.HasPrefix(l, "Benchmark") {
-				t.Log(l)
-			}
-		}
-	}
+	return bin, run
 }
 
 var (

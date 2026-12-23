@@ -1,8 +1,8 @@
 // Records: map/filter/fold with record update, and repeated update
-// (bench/records). Quantities are Float because the Prelude's Int to Float
-// conversion is not visible to other modules.
+// (bench/records).
 
 import Std.Array
+import Std.Float
 
 type Item(Bool active, Int id, Float price, Float qty)
 
@@ -19,4 +19,17 @@ Array<Item> step(Array<Item> items) {
 
 Array<Item> simulate(Array<Item> items, Int k) {
   if k == 0 { items } else { simulate(step(items), k - 1) }
+}
+
+Array<Item> made(Int n) {
+  Functor.map(Array.range(0, n), (i) -> Item(
+    active = i % 3 != 0,
+    id = i,
+    price = Float.fromInt(i % 17) + 0.5,
+    qty = Float.fromInt(i % 5)
+  ))
+}
+
+Array<Item> madeAndSimulated(Int n, Int k) {
+  simulate(made(n), k)
 }

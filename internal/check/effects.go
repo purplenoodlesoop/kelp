@@ -27,12 +27,12 @@ func (c *checker) effectsOf(x *ctx, span diag.Span, row *types.EffectRow, fn cor
 	}
 	c.defaultLiteralLabels(row, x.amb)
 	at := *x
-	c.include(x.b, row, x.amb, func(err error) { c.effectError(&at, span, row, fn, err) })
+	c.include(x.b, span, row, x.amb, func(err error) { c.effectError(&at, span, row, fn, err) })
 }
 
 // include makes sub included in sup, now or at the end of the body.
-func (c *checker) include(b *body, sub, sup *types.EffectRow, fail func(error)) {
-	p := &pendingRow{row: sub, sup: sup, fail: fail}
+func (c *checker) include(b *body, at diag.Span, sub, sup *types.EffectRow, fail func(error)) {
+	p := &pendingRow{row: sub, sup: sup, at: at, fail: fail}
 	if !b.held(p) {
 		pending, err := c.supply.SubRowDeferred(sub, sup)
 		if err != nil {
@@ -124,6 +124,7 @@ func (c *checker) defaultLiteralLabels(row, amb *types.EffectRow) {
 // It is tried again until nothing changes. fail reports an error.
 type pendingRow struct {
 	row, sup *types.EffectRow
+	at       diag.Span // the call, or the value that is passed
 	fail     func(error)
 	done     bool
 }
@@ -310,17 +311,34 @@ func (c *checker) retryRows(b *body) {
 // solved, and each gets no more than an inclusion asks for, so the result is
 // the smallest solution and does not depend on the order (doc/decisions-
 // check.md, "Effect rows"). First come the labels that inference makes
-// clear, then handlers and labels known only as the types of integer
+// clear, then handlers and places, what waits for a type that nothing told
+// (an error, mostly), labels known only as the types of integer
 // literals, then labels that stayed ambiguous (E0409), and row variables
 // last, because one closes the row it is put into.
 func (c *checker) settleRows(b *body) {
-	retry := func() { c.retryRows(b) }
-	retry()
+	retry := func() { c.settleKnown(b) }
 	for _, d := range b.dups {
 		c.placeArms(d)
 	}
 	for i := len(b.handlers) - 1; i >= 0; i-- { // inner matches first
 		c.fitHandler(b, b.handlers[i], true)
+		retry()
+	}
+	for i := len(b.places) - 1; i >= 0; i-- {
+		c.fitPlace(b, b.places[i])
+		retry()
+	}
+	for at := c.otherPlace(b); at != nil; at = c.otherPlace(b) {
+		c.fitPlace(b, at)
+		retry()
+	}
+	for _, p := range b.pending {
+		if !p.done {
+			c.fitLabels(b, p)
+		}
+	}
+	retry()
+	for c.force(b, false) {
 		retry()
 	}
 	defaulted := false
@@ -835,9 +853,13 @@ func (c *checker) inferHandlingMatch(x *ctx, e *syntax.Match, want types.Type) (
 	x.b.handlers = append(x.b.handlers, effs...)
 	// Once the computation is checked, its row usually tells which effect an
 	// arm handles, which helps to check the arm.
+	open := c.openInside(x.b)
 	scrutinized := func() {
+		c.retryRows(x.b)
 		for _, he := range effs {
-			c.fitHandler(x.b, he, false)
+			if !open(he.label) {
+				c.fitHandler(x.b, he, false)
+			}
 		}
 		c.retryRows(x.b)
 	}
@@ -1140,11 +1162,20 @@ func (c *checker) ambiguousEffect(x *ctx, span diag.Span, ue *types.UnifyError) 
 		return
 	}
 	q, _ := labelQName(ue.LabelType)
-	var cands []string
+	var cands []types.Type
 	for _, l := range types.ZonkRow(x.amb).Labels {
 		if lq, _ := labelQName(l); lq == q {
-			cands = append(cands, c.show(l)[0])
+			cands = append(cands, l)
 		}
+	}
+	c.unknownEffect(span, q, cands)
+}
+
+// unknownEffect reports an operation of the effect q that could reach several.
+func (c *checker) unknownEffect(span diag.Span, q types.QName, labels []types.Type) {
+	var cands []string
+	for _, l := range labels {
+		cands = append(cands, c.show(l)[0])
 	}
 	d := diag.Errorf(CodeAmbiguousEffect, span, "it is not known which %s this reaches: %s", c.qualify(q), strings.Join(cands, " or "))
 	d = d.WithNote("an operation reaches the effect whose type arguments match the call; here they are never determined")

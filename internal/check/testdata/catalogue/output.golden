@@ -1765,6 +1765,16 @@ Main.kelp:2:14: error[E0223]: Go cannot call sizes: its result has the type Arra
 2 |   Array<Int> sizes()
   |              ^~~~~
     note: what crosses is text, numbers, Bool, the types of Go packages, and Go.Slice, Go.Map and Go.Ptr of those
+== two failures and one try
+Main.kelp:8:9: error[E0409]: it is not known which Fail try takes: Fail<String> or Fail<Int>
+8 |   match try(() -> both(n)) {
+  |         ^~~~~~~~~~~~~~~~~~
+    note: state the type of the result: `Result<String, Int> result = ...`
+    note: the other one is passed on
+== a field without a name
+Main.kelp:1:25: error[E0124]: "_" is not a name
+1 | type Pair(Int left, Int _)
+  |                         ^
 == mapError with its action first
 Main.kelp:4:12: error[E0300]: mapError takes its action last, like every function that runs one
 4 |   mapError(() -> {
@@ -1777,3 +1787,15 @@ Main.kelp:2:9: error[E0305]: ambiguous type: the constraint Textual<?a> cannot b
   |         ^~~~~~~~~~~~~
     note: Textual is for code that works with any type written as a text; the function of a type says what it reads: Int.parse(text), Time.parseDate(text)
     note: nothing says which type ?a is; state it in a binding, with the type before the name: Array<Int> items = []
+== mapError with its action first, by name
+Main.kelp:4:12: error[E0300]: mapError takes its action last, like every function that runs one
+4 |   mapError(read, (text) -> Wrong(text ++ "!"))
+  |            ^~~~
+    note: first how the error changes, then what may fail: mapError(Storage, () -> ...)
+    fix: put the action last
+== a state of unknown type
+Main.kelp:2:64: error[E0409]: it is not known which State this reaches: State<Int> or State<Float>
+2 |   ((value, _), outer) = runState(1.5, () -> runState(10, () -> State.get()))
+  |                                                                ^~~~~~~~~~~
+    note: an operation reaches the effect whose type arguments match the call; here they are never determined
+    note: state the type with a binding before the call, for example `Int value = ...`, and pass that value

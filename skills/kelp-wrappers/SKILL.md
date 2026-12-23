@@ -30,13 +30,17 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 - A database in a file: `Lib.Sqlite`.
 - An HTTP server and client: `Lib.Http`.
 - Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
-  messages of `Lib.Protobuf`.
+  messages of `Lib.Protobuf`. `protoc-gen-kelp` writes the types from a `.proto`; a
+  file of types beside it gives fields types of Kelp's, `island.v1.Peer.address =
+  Lib.Ip.Ip`, or `Option<...>` for one that may be missing. A number that is 0 counts as
+  missing unless the field is `optional` in the `.proto`.
 - Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
 - A Linux machine's network: `Lib.Network` (interfaces, addresses, routes and their
   changes), `Lib.WireGuard`, `Lib.Firewall`. The rules of the last are
   `Lib.PacketRules`, which decides about a packet on any system.
 - Other programs of the machine: `Lib.DBus` (the system bus of Linux),
-  `Lib.LocalSocket` (bytes over a Unix socket, with who calls).
+  `Lib.LocalSocket` (bytes over a Unix socket, with who calls),
+  `Lib.Udp` (a question and its answer in datagrams).
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
   `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`

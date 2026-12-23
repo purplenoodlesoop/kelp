@@ -14,6 +14,9 @@ func (c *checker) finalType(t types.Type) types.Type {
 		return nil
 	}
 	z := types.Zonk(t)
+	if types.ContainsError(z) && c.unreported == nil {
+		c.unreported = c.body
+	}
 	ms := types.FreeMetas(z)
 	if len(ms) == 0 {
 		return z

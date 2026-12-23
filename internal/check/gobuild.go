@@ -39,8 +39,7 @@ func (c *checker) instantiateGo(x *ctx, obj *types.GoObject, span diag.Span, nam
 	x.b.late = append(x.b.late, func() { c.checkTypeArgs(in, span, name) })
 	// Before anything is defaulted: a slice type argument that no argument
 	// named is the slice of its elements.
-	x.b.deferred = append(x.b.deferred, &deferral{t: types.Unit,
-		unknown: func() bool { return true }, resolve: func() { c.settleCoreTypes(in) }})
+	x.b.deferred = append(x.b.deferred, &deferral{t: types.Unit, noType: true, resolve: func() { c.settleCoreTypes(in) }})
 	return in
 }
 

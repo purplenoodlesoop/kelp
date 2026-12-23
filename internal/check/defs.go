@@ -121,6 +121,7 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 		row = types.PureRow()
 	}
 	x := &ctx{b: b, tvs: tvs, amb: row, origin: origin}
+	b.declared = row
 	c.body = b
 	params, en := c.bindNames(nil, names, f.Params)
 	x.env = en
@@ -136,11 +137,18 @@ func (c *checker) checkFuncBody(b *body, tvs *tvScope, names []*syntax.Name, f *
 }
 
 // settle decides everything a body left open: the types that selections and
-// "..." wait for, rows, class constraints, and then the checks that need
-// final types.
+// "..." wait for and rows, which reveal each other; then what only asks what a
+// type turned out to be; class constraints; and the checks that need final
+// types. Nothing may take an unknown type for an answer before settleRows ends.
 func (c *checker) settle(b *body, gs []given) {
-	c.settleDeferred(b)
+	c.settleKnown(b)
+	for c.force(b, true) {
+		c.settleKnown(b)
+	}
 	c.settleRows(b)
+	for _, f := range b.last {
+		f()
+	}
 	never := func(*types.Meta) bool { return false }
 	c.solveWanted(b.wanted, gs, never, never)
 	for _, f := range b.late {

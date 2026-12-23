@@ -14,6 +14,15 @@ import Std.Bytes as KelpBytes
 /// What Go's `Error()` returns.
 String errorMessage(Error error)
 
+/// The result of Go code whose error never comes, for the reason given:
+/// `Go.sure("a hash takes every byte", () -> hash.Write(bytes))`. Crashes with both when it comes.
+a sure[r](String reason, a fn[Fail<Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable("${reason}: ${errorMessage(error)}")
+  }
+}
+
 /// A new pointer to a copy of the value.
 Ptr<a> ptr[Go](a value)
 

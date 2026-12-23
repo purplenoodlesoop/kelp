@@ -21,6 +21,9 @@ func (r *reducer) libraryCopy(d *core.Def, targs []types.Type, call *core.Call) 
 	if make == nil {
 		return nil
 	}
+	if d.Name == preludeName("runState") && collide(rowsIn(d.Scheme.Type, nil), subst(d.Scheme.Vars, targs)) {
+		return nil
+	}
 	key := d.Name.String() + "<" + typeKeys(targs) + ">"
 	if d.Name == preludeName("runState") {
 		key += "@" + r.number(call)
@@ -92,9 +95,8 @@ var nativeTypes = func() map[string]func(a types.Type) *types.Func {
 		"_arrayNone":   func(a types.Type) *types.Func { return fn(arrayOf(a)) },
 		"_arraySet":    func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), types.Int, a) },
 		"_arrayAdd":    func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), a, types.Int) },
-		"_arrayAddAll": func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), arrayOf(a)) },
+		"_arrayAddAll": func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), arrayOf(a), types.Int) },
 		"_arrayFit":    func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a)) },
-		"_arrayPush":   func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), a) },
 		"_cellNew":     func(a types.Type) *types.Func { return fn(arrayOf(a), a) },
 		"_cellGet":     func(a types.Type) *types.Func { return fn(a, arrayOf(a)) },
 		"_cellSet":     func(a types.Type) *types.Func { return fn(types.Unit, arrayOf(a), a) },
@@ -235,11 +237,12 @@ func init() {
 			ps := w.params("items", "change")
 			out, el := w.fn.Result, elemOf(w.fn.Result)
 			return w.overItems(d, out,
-				func(_, _ core.Expr) core.Expr { return w.native("_arrayMake", el, w.int(0)) }, same,
-				func(_ core.Expr, f *core.Var, out, item, _ core.Expr) core.Expr {
+				func(_, _ core.Expr) core.Expr { return w.native("_arrayNone", el) },
+				func(_, out core.Expr) core.Expr { return w.native("_arrayFit", el, out) },
+				func(xs core.Expr, f *core.Var, out, item, i core.Expr) core.Expr {
 					// Each branch of the function adds by itself: it may give a short array.
 					ys := w.v("more", w.fn.Result)
-					add := w.native("_arrayAddAll", el, out, w.use(ys))
+					add := w.native("_arrayAddAll", el, out, w.use(ys), w.prim("-", types.Int, w.length(xs), i))
 					w.r.repeat[add], w.r.varUses[ys] = true, 1
 					return &core.Match{Info: w.info(w.fn.Result), Scrutinee: w.call(w.use(f), item), Arms: []*core.Arm{{
 						Span: w.at, Pat: &core.PVar{Info: w.info(ys.Type), Var: ys}, Body: add,

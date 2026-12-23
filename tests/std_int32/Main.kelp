@@ -31,3 +31,22 @@ divideAndRemainder[Test]() {
   Test.assertEqual(Some(low), Int32.divide(low, -1))
   Test.assertEqual(some(0), Int32.remainder(low, -1))
 }
+
+whatAlwaysFitsStaysTheSame[Test]() {
+  Test.assertEqual(
+    (-128, 127),
+    (Int32.fromInt8(Bounded.minimum()), Int32.fromInt8(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (-32768, 32767),
+    (Int32.fromInt16(Bounded.minimum()), Int32.fromInt16(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (0, 255),
+    (Int32.fromUInt8(Bounded.minimum()), Int32.fromUInt8(Bounded.maximum()))
+  )
+  Test.assertEqual(
+    (0, 65535),
+    (Int32.fromUInt16(Bounded.minimum()), Int32.fromUInt16(Bounded.maximum()))
+  )
+}

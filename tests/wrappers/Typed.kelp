@@ -150,11 +150,67 @@ type Kind = KindPeer(Peer peer as "4") | Text(String text as "5")
 
 /// Holds messages with types and has none itself.
 type Network(
+  Option<Peer> edge,
+  Array<Peer> peers,
+  Map<String, Peer> byName,
+  Option<Kind> kind,
+  Map<Ip.Ip, UInt16> ports,
+  Map<UInt32, X25519.PublicKey> keys
+)
+
+// `Network` as it is on the wire.
+
+type _WireNetwork(
   Option<Peer> edge as "1",
   Array<Peer> peers as "2",
   Map<String, Peer> byName as "3",
-  Option<Kind> kind
+  Option<Kind> kind,
+  Map<String, UInt32> ports as "6",
+  Map<UInt32, Bytes> keys as "7"
 )
+
+_WireNetwork _toWireNetwork(Network message) {
+  _WireNetwork(
+    edge = message.edge,
+    peers = message.peers,
+    byName = message.byName,
+    kind = message.kind,
+    ports = Map.fromArray(Functor.map(Map.toArray(message.ports), ((key, value)) ->
+      (Textual.format(key), Protobuf.ofUInt16(value))
+    )),
+    keys = Map.fromArray(
+      Functor.map(Map.toArray(message.keys), ((key, value)) -> (key, Binary.toBytes(value)))
+    )
+  )
+}
+
+Network _ofWireNetwork[Fail<ProtobufError>](_WireNetwork wire) {
+  Network(
+    edge = wire.edge,
+    peers = wire.peers,
+    byName = wire.byName,
+    kind = wire.kind,
+    ports = Map.fromArray(Functor.map(Map.toArray(wire.ports), ((key, value)) ->
+      (Protobuf.textOf("Network.ports.key", key), Protobuf.uint16Of("Network.ports.value", value))
+    )),
+    keys = Map.fromArray(Functor.map(Map.toArray(wire.keys), ((key, value)) ->
+      (key, Protobuf.binaryOf("Network.keys.value", value))
+    ))
+  )
+}
+
+instance Protobuf.Message<Network> {
+  toBytes(message) { Protobuf.encode(_toWireNetwork(message)) },
+  fromBytes(bytes) { _ofWireNetwork(Protobuf.decode(bytes)) }
+}
+
+instance Value<Network> {
+  toWire(message, encoding) { Value.toWire(_toWireNetwork(message), encoding) },
+  fromWire(wire, encoding, depth) { _ofWireNetwork(Value.fromWire(wire, encoding, depth)) },
+  kind(encoding) { Protobuf.messageKind() },
+  toFields(message, format) { Value.toFields(_toWireNetwork(message), format) },
+  fromFields(fields, format, depth) { _ofWireNetwork(Value.fromFields(fields, format, depth)) }
+}
 
 instance Described<Network> {
   schema() { Schema(name = "typed.Network", file = protoFile) }
@@ -170,11 +226,14 @@ ProtoFile protoFile = ProtoFile(
     ASgJSANSBGJvcm6IAQESGQoFbGV2ZWwYDCABKA1IBFIFbGV2ZWyIAQESEgoEbm90ZRgNIAEoCVIEbm90ZRIWCgVyZWFj
     aBgOIAEoCUgAUgVyZWFjaBIYCgZudW1iZXIYDyABKAVIAFIGbnVtYmVyEh0KCXNpZ25lZF9ieRgQIAEoDEgAUghzaWdu
     ZWRCeRIUCgR3b3JkGBEgASgJSAFSBHdvcmQSFgoFY291bnQYEiABKAVIAVIFY291bnQSGAoGcHJlZml4GBMgASgJSAJS
-    BnByZWZpeEIJCgdjb250YWN0QgcKBXBsYWluQgYKBG9ubHlCBwoFX2Jvcm5CCAoGX2xldmVsIosCCgdOZXR3b3JrEh8K
+    BnByZWZpeEIJCgdjb250YWN0QgcKBXBsYWluQgYKBG9ubHlCBwoFX2Jvcm5CCAoGX2xldmVsIt0DCgdOZXR3b3JrEh8K
     BGVkZ2UYASABKAsyCy50eXBlZC5QZWVyUgRlZGdlEiEKBXBlZXJzGAIgAygLMgsudHlwZWQuUGVlclIFcGVlcnMSMwoH
-    YnlfbmFtZRgDIAMoCzIaLnR5cGVkLk5ldHdvcmsuQnlOYW1lRW50cnlSBmJ5TmFtZRIhCgRwZWVyGAQgASgLMgsudHlw
-    ZWQuUGVlckgAUgRwZWVyEhQKBHRleHQYBSABKAlIAFIEdGV4dBpGCgtCeU5hbWVFbnRyeRIQCgNrZXkYASABKAlSA2tl
-    eRIhCgV2YWx1ZRgCIAEoCzILLnR5cGVkLlBlZXJSBXZhbHVlOgI4AUIGCgRraW5kYgZwcm90bzM=
+    YnlfbmFtZRgDIAMoCzIaLnR5cGVkLk5ldHdvcmsuQnlOYW1lRW50cnlSBmJ5TmFtZRIvCgVwb3J0cxgGIAMoCzIZLnR5
+    cGVkLk5ldHdvcmsuUG9ydHNFbnRyeVIFcG9ydHMSLAoEa2V5cxgHIAMoCzIYLnR5cGVkLk5ldHdvcmsuS2V5c0VudHJ5
+    UgRrZXlzEiEKBHBlZXIYBCABKAsyCy50eXBlZC5QZWVySABSBHBlZXISFAoEdGV4dBgFIAEoCUgAUgR0ZXh0GkYKC0J5
+    TmFtZUVudHJ5EhAKA2tleRgBIAEoCVIDa2V5EiEKBXZhbHVlGAIgASgLMgsudHlwZWQuUGVlclIFdmFsdWU6AjgBGjgK
+    ClBvcnRzRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSFAoFdmFsdWUYAiABKA1SBXZhbHVlOgI4ARo3CglLZXlzRW50cnkS
+    EAoDa2V5GAEgASgNUgNrZXkSFAoFdmFsdWUYAiABKAxSBXZhbHVlOgI4AUIGCgRraW5kYgZwcm90bzM=
     """,
   imports = []
 )

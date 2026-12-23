@@ -7,7 +7,11 @@
 ///     island.v1.Peer.joined = Std.Time.Instant
 ///
 /// A field with a bare type must be there, and one in `Option` may be missing. The type of a
-/// repeated field is that of its items.
+/// repeated field is that of its items, and a map has two, `Network.peers.key` and
+/// `Network.peers.value`.
+///
+/// Protocol Buffers do not tell a number that is 0 from a missing one, so 0 counts as missing. Mark
+/// the field `optional` in the `.proto` where a 0 has a meaning.
 
 import Std.Array
 import Std.Map (Map)

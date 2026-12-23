@@ -12,14 +12,18 @@ import (
 // typed by a later call), the choice is deferred: the selection gets a fresh
 // result type and is resolved once the body is checked. "...value" in a
 // product and "..." in a pattern wait for a type in the same way. Deferrals
-// are resolved in source order and repeatedly, while resolving one reveals
-// the type another waits for; one whose type stays unknown is an error.
+// are resolved in source order and repeatedly, while resolving one or solving
+// a row reveals the type another waits for; one whose type stays unknown is an
+// error.
 
 // deferral is a decision that waits for a type.
 type deferral struct {
 	t       types.Type
 	unknown func() bool
 	resolve func()
+	// noType is set for one that waits for no type, only for the end of the
+	// body. It is resolved before anything is defaulted.
+	noType bool
 }
 
 // whenKnown runs f once t is not a bare unknown: at once, or at the end of
@@ -32,34 +36,43 @@ func (b *body) whenKnown(t types.Type, f func()) {
 	b.deferred = append(b.deferred, &deferral{t: t, unknown: func() bool { return isMetaType(t) }, resolve: f})
 }
 
-// settleDeferred resolves the deferred decisions of a body.
-func (c *checker) settleDeferred(b *body) {
-	next := func(force bool) bool {
-		for i, d := range b.deferred {
-			if d == nil {
-				continue
+// settleKnown resolves the deferred decisions of a body whose types are known
+// and passes effects on, until neither reveals more.
+func (c *checker) settleKnown(b *body) {
+	for {
+		binds, resolved := c.supply.Binds(), false
+		for i := 0; i < len(b.deferred); i++ {
+			if d := b.deferred[i]; d != nil && !d.noType && !d.unknown() {
+				b.deferred[i], resolved = nil, true
+				d.resolve()
 			}
-			if d.unknown() {
-				if !force {
-					continue
-				}
-				// A type known only as the type of literals takes their default,
-				// so the message can name it.
-				if m, ok := types.Resolve(d.t).(*types.Meta); ok {
-					if t := c.literalDefault(m); t != nil {
-						m.Ref = t
-					}
-				}
-			}
-			b.deferred[i] = nil
-			d.resolve()
-			return true
 		}
-		return false
+		c.retryRows(b)
+		if !resolved && c.supply.Binds() == binds {
+			return
+		}
 	}
-	for next(false) || next(true) {
+}
+
+// force resolves the first deferred decision that is left, of those that wait
+// for no type or of the others, and reports whether there was one.
+func (c *checker) force(b *body, noType bool) bool {
+	for i, d := range b.deferred {
+		if d == nil || d.noType != noType {
+			continue
+		}
+		// A type known only as the type of literals takes their default, so the
+		// message can name it.
+		if m, ok := types.Resolve(d.t).(*types.Meta); ok && !noType {
+			if t := c.literalDefault(m); t != nil {
+				m.Ref = t
+			}
+		}
+		b.deferred[i] = nil
+		d.resolve()
+		return true
 	}
-	b.deferred = nil
+	return false
 }
 
 // deferredSel is a selection, possibly called, whose receiver type was not
@@ -187,6 +200,7 @@ func (c *checker) applyTyped(x *ctx, d *deferredSel, fnCore core.Expr, ft types.
 		c.arityError(e, d.sel.Name, len(f.Params))
 		return errExpr(e.Span()), f.Result
 	}
+	defer c.openPlaces(x.b, e.Span(), f.Params, f.Result, d.sel.Name)()
 	for i, a := range e.Args {
 		if d.argTypes[i] == nil {
 			c.infer(x, a.Value)

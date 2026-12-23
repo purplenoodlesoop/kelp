@@ -80,10 +80,80 @@ Kelp's own time for a cold build is mostly the go command loading the type
 information of `fmt`; it has varied from 0.3 to 1.5 seconds between runs, for
 both compilers.
 
-## Benchmarks of emitted code
+## Release builds against Go and Haskell
+
+Produced by `nix run .#bench`: the programs of `internal/emit/testdata/bench`
+as release builds, next to idiomatic Go (`bench/`) and Haskell
+(`bench/haskell/Main.hs`, GHC 9.12 with `-O2`). Medians of nine rounds in which
+the three take turns, Apple M1 Pro, 10 logical CPUs, Go 1.27, while other work
+ran on the machine, so a ratio can be off by a tenth. Allocations are exact.
+Kelp / Go is to be at most 1.5; Kelp / Haskell at most 1 for the service-shaped
+ones: pipeline, service, maps and JSON.
+
+| Benchmark | Kelp | Go | Kelp / Go | Haskell | Kelp / Haskell |
+|---|---|---|---|---|---|
+| List: build and fold 1e6 (Go: linked list) | 22.6 ms, 1000000 allocs | 21.6 ms, 1000000 allocs | 1.05 | 41.6 ms | 0.54 |
+| Option/Result pipeline, 1e4 strings | 126 µs, 2000 allocs | 115 µs, 2000 allocs | 1.09 | 116 µs | 1.08 |
+| Records: map/filter/fold, 1e4 | 6.56 µs, 0 allocs | 6.57 µs, 0 allocs | 1.00 | 95.8 µs | 0.07 |
+| Records: 10 updates of 1e4 | 111 µs, 2 allocs | 80 µs, 2 allocs | 1.38 | 1.74 ms | 0.06 |
+| Binary tree: 1e5 inserts + 1e5 lookups | 54.2 ms, 2057056 allocs | 59.3 ms, 2057059 allocs | 0.91 | 52.1 ms | 1.04 |
+| `sum` over `Num`, 1e4 Int | 3.28 µs, 0 allocs | 3.31 µs, 0 allocs | 0.99 | 6.95 µs | 0.47 |
+| `map` over `Functor`, Array of 1e4 | 10.1 µs, 2 allocs | 8.9 µs, 2 allocs | 1.13 | 6.97 µs | 1.45 |
+| Effect op x 1e7, handler depth 1 | 3.28 ms, 0 allocs | 3.28 ms, 0 allocs | 1.00 | 6.6 ms | 0.50 |
+| The same, depth 20 | 3.28 ms, 0 allocs | 3.29 ms, 0 allocs | 1.00 |  |  |
+| Abort: 1e5 `try`, 1 in 8 failing | 70.1 µs, 0 allocs | 82.2 µs, 0 allocs | 0.85 | 132 µs | 0.53 |
+| Service: decode 1000 lines, look up, respond | 124 µs, 926 allocs | 74.6 µs, 577 allocs | 1.67, a miss | 205 µs | 0.61 |
+| `Array.sort`, 1e4 | 897 µs, 4 allocs | 1.2 ms, 2 allocs | 0.75 | 448 µs | 2.00 |
+| `Array.filterMap`, half kept | 17.1 µs, 2 allocs | 24 µs, 14 allocs | 0.71 |  |  |
+| `Monad.flatMap`, two for each | 48 µs, 5 allocs | 59.1 µs, 19 allocs | 0.81 |  |  |
+| `Foldable.find` | 3.81 µs, 0 allocs | 2.54 µs, 0 allocs | 1.50 |  |  |
+| Map: 10 insertions | 415 ns, 9 allocs | 338 ns, 5 allocs | 1.23 |  |  |
+| Map: 1,000 insertions | 40.5 µs, 37 allocs | 45.9 µs, 22 allocs | 0.88 | 55.8 µs | 0.73 |
+| Map: 100,000 insertions | 5.27 ms, 65 allocs | 3.58 ms, 532 allocs | 1.47 | 22.5 ms | 0.23 |
+| Map: 1,000,000 insertions | 65 ms, 77 allocs | 59.8 ms, 8212 allocs | 1.09 |  |  |
+| Map: look up 1,000 of 1,000 | 9.61 µs, 0 allocs | 6.24 µs, 0 allocs | 1.54, a miss | 13 µs | 0.74 |
+| Map: look up 100,000 of 100,000 | 1.48 ms, 0 allocs | 1.13 ms, 0 allocs | 1.31 | 5.48 ms | 0.27 |
+| Map: count 100,000 words with `Map.update` | 2.75 ms, 45 allocs | 1.66 ms, 48 allocs | 1.66, a miss | 14.8 ms | 0.19 |
+| SortedMap: 100,000 insertions and lookups | 56.1 ms, 1643310 allocs |  |  | 55.4 ms | 1.01 |
+| `Json.decode`, 1,000 records (150 KB) | 1.04 ms, 3009 allocs | 1.14 ms, 5017 allocs | 0.92 | 3.03 ms | 0.34 |
+| `Json.encode`, the same | 507 µs, 2025 allocs | 500 µs, 4 allocs | 1.01 | 3.75 ms | 0.14 |
+
+Three of 24 miss the target against Go:
+
+- **Service, 1.7.** The Go form walks over the bytes of the body and copies
+  nothing. The Kelp form makes a string of the body, splits it into lines, and
+  makes a string for each line of the answer before joining them: 102 KB against
+  27. Closing the gap needs `split` and `join` as parts of fused loops, or a
+  program that works on `Bytes`.
+- **Looking up in a small map, 1.55,** and **counting words, 1.65.** `Std.Map`
+  keeps the order of insertion, so a lookup reads the slot and then the entry,
+  where Go finds the key next to the slot and compares eight slots at once. In a
+  large map, where memory decides, the ratio is 1.3.
+
+`Foldable.find` and building a map of 100,000 stand at the limit, 1.50 and 1.47,
+and fall on either side of it from run to run.
+
+Against Haskell the service-shaped ones hold, except that the pipeline is even
+(1.08, within what the runs differ by). `Array.sort` takes twice as long as a
+merge sort on an unboxed vector: it sorts any items by a key, through a
+comparison function, as Go's does.
+
+Not in the table: `traverse` over an array with `Option` (555 µs, 30,000
+allocations), which has no Go form here; it copies n log n items. A
+`SortedMap` made at once takes 14 ms, against 5 ms for sorting a Go slice.
+
+What the layouts of release builds could still give was looked at and not
+built: `Option` of a pointer as a pointer that may be nil saves 8 bytes for each
+in an array, and no benchmark has such an array or loses time there.
+
+`nix flake check` holds the results and the allocations of these programs
+(`internal/emit/testdata/bench/allocations.txt`), but not their times, which depend on
+what else the machine does.
+
+## Benchmarks of development builds
 
 Produced by
-`nix develop -c go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v`:
+`KELP_BENCH_DEV=1 nix develop -c go test ./internal/emit -run TestEmittedBenchmarks -emitbench -v`:
 the programs of `internal/emit/testdata/bench` compiled as a development build,
 next to the prototype's hand-written development form and idiomatic Go.
 Medians of five runs, Apple M1 Pro, 10 logical CPUs, Go 1.27, while other work
@@ -183,7 +253,7 @@ A `SortedMap` of 100,000 entries grown one by one and looked up takes 71 ms,
 against 177 ms for the hand-written unbalanced tree of `bench/tree`; made at
 once it takes 20 ms, against 5 ms for sorting a Go slice.
 
-Development builds have no speed target; the release build of stage 6 does.
+Development builds have no speed target.
 
 ### What concurrency costs code without `Async`
 
@@ -324,24 +394,30 @@ with plain `go build` does not, and is as slow as before the first time.
 
 ## Per-module Nix builds
 
-Produced by `nix run .#measure-modules -- 500` (nix/measure-modules.sh): a
-synthetic program of modules of about 60 lines in layers of 50, each importing
-four modules of the layer below. Apple M1 Pro, `--max-jobs 3 --cores 3`, while
-other work ran on the machine. Times include evaluation.
+Produced by `gh workflow run measure.yml -f modules=500` (nix/measure-modules.sh):
+a synthetic program of modules of about 60 lines in layers of 50, each importing
+four modules of the layer below. GitHub's x86-64 machines with 4 cores, one run
+each, on machines of different speed. Times include evaluation.
 
-| Step on 500 modules | Time | Derivations built |
-|---|---|---|
-| First evaluation, which writes the derivations | 23.3 s | |
-| Evaluation again | 2.4 s | |
-| Cold build | 83.9 s | 1003 |
-| Build, nothing changed | 1.7 s | 0 |
-| One-line edit of a body in a module of the lowest layer | 3.3 s | 2 |
-| A new constant in a module of the highest layer | 4.6 s | 5 |
-| `kelp build`, cold | 6.9 s | |
-| `kelp build`, the same one-line edit | 0.9 s | |
+| Step | 500 modules | derivations | 2,000 modules | derivations |
+|---|---|---|---|---|
+| First evaluation, which writes the derivations | 1.1 s | | 2.6 s | |
+| Cold build | 26.6 s | 1,003 | 411.7 s | 4,003 |
+| Build, nothing changed | 0.9 s | 0 | 1.4 s | 0 |
+| One-line edit of a body in a module of the lowest layer | 1.6 s | 2 | 3.0 s | 2 |
+| A new constant in a module of the highest layer | 2.0 s | 5 | 4.5 s | 5 |
+| A changed signature in a module of the middle layer | 4.3 s | 85 | 228.2 s | 1,329 |
+| `kelp build`, cold | 7.3 s | | 25.2 s | |
+| `kelp build`, the same one-line edit | 0.5 s | | 1.5 s | |
+
+What the compiler does in the steps of the cold build adds up to 11.2 s and
+118.1 s on the 4 cores. The rest is mostly Nix starting the steps: about 60 ms
+for each of them with 500 modules and 290 ms with 2,000. It grows because a step
+has the interfaces of everything below its module as inputs, and Nix goes through
+all of them.
 
 What all programs share, Go's standard library above all, is built once per
-version of the compiler: 11 seconds of work on a free machine.
+version of the compiler: 60 to 90 s there.
 
 ## A library that Go calls
 

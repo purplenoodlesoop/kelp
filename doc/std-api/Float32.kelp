@@ -2,3 +2,12 @@
 
 /// The nearest `Float32`, `None` when a finite value is too large for it.
 Option<Float32> fromFloat(Float value)
+
+/// The same number. Integers of at most 16 bits always fit exactly.
+Float32 fromInt8(Int8 value)
+
+Float32 fromInt16(Int16 value)
+
+Float32 fromUInt8(UInt8 value)
+
+Float32 fromUInt16(UInt16 value)
