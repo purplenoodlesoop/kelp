@@ -86,11 +86,14 @@ let
   # kernel wrongly. They need Go modules, which the cases in tests/ cannot have.
   netlibs-refused =
     let
-      inherit (import ./program.nix { inherit pkgs kelp; } {
-        src = ../tests/netlibs;
-        name = "netlibs";
-        mains = { };
-      }) goModules;
+      inherit
+        (import ./program.nix { inherit pkgs kelp; } {
+          src = ../tests/netlibs;
+          name = "netlibs";
+          mains = { };
+        })
+        goModules
+        ;
     in
     pkgs.runCommandLocal "netlibs-refused"
       {
@@ -101,6 +104,9 @@ let
       }
       ''
         export HOME=$TMPDIR GOPROXY=off GOOS=linux CGO_ENABLED=0
+        # Go takes no go.mod from the temporary directory itself.
+        mkdir project
+        cd project
         cp ${../tests/netlibs}/go.{mod,sum} ${../tests/netlibs-refused}/*.kelp .
         ln -s ${goModules} vendor
         for program in *.kelp; do
