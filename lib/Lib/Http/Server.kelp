@@ -12,6 +12,9 @@
 ///   ])
 /// ])
 /// ```
+///
+/// Their order counts: the first route that fits a request answers it, also where a later one names
+/// the path more exactly. So `at("new", ...)` stands before `part((String name) -> ...)`.
 
 import Lib.Http (Content, Header, Headers, MediaType, Method, NoAnswer, Parts, Request, Response, Status)
 import Lib.Internal.Messages
@@ -37,8 +40,8 @@ export import Lib.Internal.Server (Listen)
 
 /// What is answered under some path. The parameter is what the answers need, `r` in `serve`.
 ///
-/// Of several routes that fit a request the first one answers. A path nobody answers is a 404, and a
-/// method nobody answers there a 405; what answers `Get` answers `Head`.
+/// A path nobody answers is a 404, and a method nobody answers there a 405; what answers `Get`
+/// answers `Head`.
 opaque type Route<r> =
   | _On(Method method, _Answer<r> answer)
   | _At(String part, Array<Route<r>> routes)
