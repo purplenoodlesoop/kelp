@@ -11,7 +11,7 @@ import (
 
 // purityProject has a Go function that is pure as long as no other package
 // assigns the variable it reads. First is judged before Second loads the
-// package that may.
+// package that may, and Third has a value of Go without importing a package.
 func purityProject(t *testing.T) (dir string, assign func(bool)) {
 	dir = t.TempDir()
 	for _, name := range []string{"a", "b"} {
@@ -21,8 +21,9 @@ func purityProject(t *testing.T) (dir string, assign func(bool)) {
 	}
 	for name, text := range map[string]string{
 		"go.mod":      "module example.org/m\n\ngo 1.23\n",
-		"a/a.go":      "package a\n\nvar Limit = 3\n\ntype Unit struct{ Name string }\n\nfunc Read() int { return Limit }\n",
-		"First.kelp":  "import go \"example.org/m/a\" as A\n\nInt limit() {\n  A.Read()\n}\n\nString nameOf(A.Unit unit) {\n  unit.Name\n}\n",
+		"a/a.go":      "package a\n\nvar Limit = 3\n\ntype Unit struct{ Name string }\n\nfunc (u Unit) Size() int { return Limit }\n\nfunc Read() int { return Limit }\n",
+		"First.kelp":  "import go \"example.org/m/a\" as A\n\nInt limit() {\n  A.Read()\n}\n\ntype Holder(A.Unit unit)\n",
+		"Third.kelp":  "import First\n\nInt sizeOf(First.Holder holder) {\n  holder.unit.Size()\n}\n",
 		"Second.kelp": "import go \"example.org/m/b\" as B\nimport First\nimport Lib.Ip\nimport Std.Go\n\nString name[Go]() {\n  \"${First.limit()} ${B.Name()} ${Ip.parse(\"192.0.2.1\") == None}\"\n}\n",
 	} {
 		write(t, filepath.Join(dir, name), text)
@@ -46,8 +47,11 @@ func TestPurityAfterChange(t *testing.T) {
 	assign(false)
 	kelp(t, dir, 0, "check", ".")
 	assign(true)
-	if got := kelp(t, dir, 1, "check", "."); !strings.Contains(got, "First.kelp:4:3: error[E0400]") {
-		t.Errorf("a function that reads a variable which changes:\n%s", got)
+	got := kelp(t, dir, 1, "check", ".")
+	for _, at := range []string{"First.kelp:4:3", "Third.kelp:4:3"} {
+		if !strings.Contains(got, at+": error[E0400]") {
+			t.Errorf("no error at %s for what reads a variable that changes:\n%s", at, got)
+		}
 	}
 	assign(false)
 	kelp(t, dir, 0, "check", ".")
