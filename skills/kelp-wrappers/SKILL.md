@@ -25,7 +25,7 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 - Text and bytes: `Lib.Hex`, `Lib.Base64`, `Lib.Query` (the query of a URL).
 - Other programs: `Lib.Command`. The program's own command line: `Lib.Flags`,
   and whoever types at it: `Lib.Terminal`.
-- Users, and the modes and owners of files: `Lib.Unix`.
+- Users, the modes and owners of files, and who may connect to a socket: `Lib.Unix`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
 - An HTTP server and client: `Lib.Http` (TLS, Unix sockets, bodies in parts).
@@ -37,9 +37,10 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
   missing unless the field is `optional` in the `.proto`.
 - Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
 - A Linux machine's network: `Lib.Network` (interfaces, addresses, routes and their
-  changes), `Lib.WireGuard`, `Lib.Firewall`. The rules of the last are
-  `Lib.PacketRules`, which decides about a packet on any system.
-- Other programs of the machine: `Lib.DBus` (the system bus of Linux),
+  changes), `Lib.WireGuard`, `Lib.Firewall`, all by `Lib.InterfaceName`. The rules of the
+  last are `Lib.PacketRules`, which decides about a packet on any system.
+- Other programs of the machine: `Lib.DBus` (the system bus of Linux: a service is a type
+  whose fields are its methods and signals),
   `Lib.LocalSocket` (bytes over a Unix socket, with who calls),
   `Lib.Udp` (a question and its answer in datagrams).
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),

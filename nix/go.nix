@@ -82,6 +82,34 @@ let
   # Lib.WireGuard, Lib.Network and Lib.Firewall on a kernel.
   netlibs-vm = import ./netlibs-vm-test.nix { inherit pkgs kelp; };
 
+  # What the compiler says of programs that use Lib.DBus and the libraries for a
+  # kernel wrongly. They need Go modules, which the cases in tests/ cannot have.
+  netlibs-refused =
+    let
+      inherit (import ./program.nix { inherit pkgs kelp; } {
+        src = ../tests/netlibs;
+        name = "netlibs";
+        mains = { };
+      }) goModules;
+    in
+    pkgs.runCommandLocal "netlibs-refused"
+      {
+        nativeBuildInputs = [
+          kelp
+          pkgs.go
+        ];
+      }
+      ''
+        export HOME=$TMPDIR GOPROXY=off GOOS=linux CGO_ENABLED=0
+        cp ${../tests/netlibs}/go.{mod,sum} ${../tests/netlibs-refused}/*.kelp .
+        ln -s ${goModules} vendor
+        for program in *.kelp; do
+          ! kelp check "$program" >said 2>&1
+          diff -u "${../tests/netlibs-refused}/''${program%.kelp}.txt" said
+        done
+        touch "$out"
+      '';
+
   # The modules committed there are what the generator writes now.
   wrappers-generated =
     pkgs.runCommandLocal "wrappers-generated"
@@ -192,6 +220,7 @@ let
             (fileset.fileFilter (file: file.hasExt "kelp") ../examples)
             (fileset.fileFilter (file: file.hasExt "kelp") ../template)
             (fileset.fileFilter (file: file.hasExt "kelp") ../tests/netlibs)
+            ../tests/netlibs-refused
             (fileset.fileFilter (file: file.hasExt "kelp") ../tests/wrappers)
             (fileset.fileFilter (file: file.hasExt "kelp") ../tools)
           ];
@@ -199,7 +228,7 @@ let
       }
       ''
         cd "$src"
-        ${lib.getExe kelp} fmt --check std lib examples template tests/netlibs tests/wrappers tools
+        ${lib.getExe kelp} fmt --check std lib examples template tests/netlibs tests/netlibs-refused tests/wrappers tools
         touch "$out"
       '';
 
@@ -251,6 +280,7 @@ let
         installed-programs
         website-samples
         wrappers
+        netlibs-refused
         wrappers-generated
         generator-tests
         kelp-fmt-check

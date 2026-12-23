@@ -34,7 +34,7 @@ in
         ${pkgs.nixfmt}/bin/nixfmt flake.nix nix/*.nix template/flake.nix examples/*/flake.nix
         ${pkgs.findutils}/bin/find . -name '*.go' -not -path '*/vendor/*' -print0 \
           | ${pkgs.findutils}/bin/xargs -0 ${pkgs.go}/bin/gofmt -w
-        ${go} run ./cmd/kelp fmt std lib examples template tests/netlibs tests/wrappers tools
+        ${go} run ./cmd/kelp fmt std lib examples template tests/netlibs tests/netlibs-refused tests/wrappers tools
       '';
     };
 

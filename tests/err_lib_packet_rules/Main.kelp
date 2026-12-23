@@ -1,0 +1,16 @@
+import Lib.Ip (Ip)
+import Lib.PacketRules (Packets, Rule, TcpFlag)
+
+// An address where a network belongs.
+Rule fromOne(Ip server) {
+  Rule(of = From(server), only = Tcp)
+}
+
+// A port as text.
+Packets web = FromPort("443")
+
+// A flag that TCP does not have.
+Packets asking = Flagged(Sin)
+
+// A rule that says nothing about what passes.
+Rule dropsTcp = Rule(of = Tcp)

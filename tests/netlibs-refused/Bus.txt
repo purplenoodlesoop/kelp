@@ -1,0 +1,30 @@
+Bus.kelp:23:42: error[E0300]: type mismatch: expected (Link, Bool), found (Link, String)
+23 |   DBus.call(manager.setLinkDefaultRoute, (link, "yes"))
+   |                                          ^~~~~~~~~~~~~
+    note: Bool does not match String
+Bus.kelp:27:21: error[E0308]: the type Manager has no field revertLnk
+27 |   DBus.call(manager.revertLnk, link)
+   |                     ^~~~~~~~~
+    note: did you mean revertLink?
+    fix: replace with revertLink
+Bus.kelp:31:3: error[E0304]: no instance DBus.OnBus<Family>, which item 1 of the tuple needs
+31 |   DBus.call(manager.setServer, (V4, "a"))
+   |   ^~~~~~~~~
+    note: DBus.Values<(Family, String)> is derived from the parts of the type, and each needs an instance
+    note: DBus.OnBus is derived for types with one variant only
+    note: write one: `instance DBus.OnBus<Family> { ... }`
+Bus.kelp:35:3: error[E0304]: no instance DBus.KeyOnBus<Place>, which item 1 of the tuple needs
+35 |   DBus.call(manager.setPlaces, (places, True))
+   |   ^~~~~~~~~
+    note: DBus.Values<(Map<Place, String>, Bool)> is derived from the parts of the type, and each needs an instance
+    note: DBus.KeyOnBus is for types that are a text: an instance of Textual gives it to one
+    note: write one: `instance DBus.KeyOnBus<Place> { ... }`
+Bus.kelp:39:13: error[E0300]: type mismatch: expected Method<?a, ?b>, found Signal<(Bool isStart)>
+39 |   DBus.call(manager.prepareForSleep, (isStart = True))
+   |             ^~~~~~~~~~~~~~~~~~~~~~~
+    note: Method<?a> does not match Signal
+Bus.kelp:44:13: error[E0304]: no instance DBus.MethodOrSignal<Int>, which the field timeout of Unit needs
+44 | Unit unit = DBus.interface(DBus.main("org.example.Units"))
+   |             ^~~~~~~~~~~~~~
+    note: DBus.Interface<Unit> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int)`, and write `instance DBus.MethodOrSignal<Name>`
