@@ -107,3 +107,20 @@ Int bare(String id) {
 Int noSuchOperation[Users]() {
   Users.fnd("1")
 }
+
+// Which value is whose cannot be told, though the types are inside others.
+a holding[r](s initial, a fn[State<s>, r]() action) {
+  (result, _) = runState(initial, action)
+  result
+}
+
+keeps[State<Option<a>>](Option<a> read) {
+  State.update((_) -> read)
+}
+
+bool() {
+  holding(None, () -> holding(None, () -> {
+    keeps(Some(True))
+    keeps(Some("one"))
+  }))
+}
