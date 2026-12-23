@@ -33,6 +33,14 @@ func Each(rs []rune, f func(r rune) bool) {
 		}
 	}
 }
+func Channel() <-chan string {
+	c := make(chan string, 3)
+	c <- Bad
+	c <- Bad
+	c <- Bad
+	close(c)
+	return c
+}
 func Address() uintptr             { return 1 << 40 }
 func Addresses() []uintptr         { return []uintptr{7, 8} }
 func Double(p uintptr) uintptr     { return 2 * p }

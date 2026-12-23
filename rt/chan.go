@@ -114,7 +114,7 @@ func N_Std_Chan__receive[A, B any](a *H_Async, c <-chan A, some func(A) B, none 
 		}
 	}
 	if ok {
-		return some(v)
+		return some(checked(v))
 	}
 	return none()
 }
@@ -158,9 +158,9 @@ func N_Std_Chan__onReceive[A, B any](c <-chan A, some func(A) B, none func() B) 
 				return none()
 			}
 			if a, ok := v.Interface().(A); ok {
-				return some(a)
+				return some(checked(a))
 			}
-			return some(Unbox[A](v.Interface()))
+			return some(checked(Unbox[A](v.Interface())))
 		},
 	}}
 }

@@ -23,6 +23,12 @@
       },
       {
         "module": "Main",
+        "test": "channels",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "elsewhere",
         "pure": false,
         "status": "pass"

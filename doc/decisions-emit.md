@@ -165,7 +165,7 @@ Measured with `examples/uptime` (`tests/load`), requests over HTTP on an M-serie
 - A Go interface made in Kelp is a pointer to a struct of one function per method, whose type is declared once per place that makes one.
 - An array goes to a pure Go function without a copy.
 - Every Go package a module imports is imported by its Go code, with `_` when nothing names it: some do their work by being imported, as database drivers do.
-- A string from Go goes through `rt.Text`, which replaces invalid bytes by U+FFFD and copies nothing when there are none: results, callback parameters, fields, variables, and strings taken out of a slice, map, array or pointer by the functions of `Std.Go`. Only constants are known to be valid. A string inside a Go container stays as Go wrote it until it is taken out.
+- A string from Go goes through `rt.Text`, which replaces invalid bytes by U+FFFD and copies nothing when there are none: results, callback parameters, fields, variables, and strings taken out of a slice, map, array, channel or pointer by the functions of `Std.Go` and `Std.Chan`. Only constants are known to be valid. A string inside a Go container stays as Go wrote it until it is taken out.
 - The results of a few functions of `strings` and `strconv` are not checked, in either build: they cut valid text between characters, join it, or write ASCII (`validTexts` in `gocall.go`).
 
 ## Runtime behaviour
