@@ -113,6 +113,17 @@ anotherInterfaceIsLeftAlone[Test, Go]() {
   Test.assertEqual([True, True], passes)
 }
 
+// The kernel answers each of some thousand parts of the change.
+aLongFilterReachesTheKernelWhole[Test, Go]() {
+  others = Functor.map(Array.range(0, 200), (number) -> From(prefix("10.98.7.${number}/32")))
+  packet = Probe.packet(5, 17, 0, Bytes.fromArray([1, 1, 1, 1]))
+  passes = Probe.use((probe) -> Functor.map([[], [From(prefix("10.98.0.2/32"))]], (last) -> {
+    install([Rule(of = Either(others ++ last), only = Every([Tcp, FromPort(1), ToPort(1)]))])
+    Probe.passes(probe, Probe.Inbound, packet)
+  }))
+  Test.assertEqual([True, False], passes)
+}
+
 tablesOfTwoNamesStandOnOneInterface[Test, Go]() {
   udp = Probe.packet(5, 17, 0, Bytes.fromArray([1, 1, 1, 1]))
   icmp = Probe.packet(5, 1, 0, Bytes.fromArray([1, 1, 1, 1]))
@@ -166,7 +177,7 @@ sure(Result<FirewallError, ()> result) {
 }
 
 Bool evaluated(Array<Rule> rules, Bytes packet) {
-  PacketRules.drops(rules, (index) -> Bytes.get(packet, index))
+  PacketRules.drops(PacketRules.filter(rules), (index) -> Bytes.get(packet, index))
 }
 
 // ---------------------------------------------------------------------------

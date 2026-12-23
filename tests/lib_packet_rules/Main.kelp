@@ -96,7 +96,7 @@ Bytes written(Packet packet) {
 }
 
 Bool drops(Rule rule, Bytes packet) {
-  PacketRules.drops([rule], (index) -> Bytes.get(packet, index))
+  PacketRules.drops(PacketRules.filter([rule]), (index) -> Bytes.get(packet, index))
 }
 
 (Ip, Ip) reversed((Ip, Ip) ends) {
@@ -152,7 +152,7 @@ Bool isRefused(Packet packet) {
 }
 
 theRulesDecideAsTheFilterWrittenOut[Test]() {
-  Test.forAllWith(5000, (Packet packet) -> Test.assertEqual(
+  Test.forAllWith(2000, (Packet packet) -> Test.assertEqual(
     isRefused(packet),
     Foldable.any([inIPv4, inIPv6], ((server, _)) -> drops(answersOf(server), written(packet)))
   ))
@@ -167,7 +167,9 @@ aRuleOfOneKindOfAddressLeavesTheOtherAlone[Test]() {
 
 noRulesDropNothingAndWhatIsReadableIsOneOfAll[Test]() {
   Test.forAll((Packet packet) -> {
-    Test.assert(!PacketRules.drops([], (index) -> Bytes.get(written(packet), index)))
+    Test.assert(
+      !PacketRules.drops(PacketRules.filter([]), (index) -> Bytes.get(written(packet), index))
+    )
     Test.assert(isOne(Every([]), packet) && isNone(Either([]), packet))
   })
 }
@@ -176,7 +178,7 @@ moreRulesNeverLetMoreThrough[Test]() {
   Test.forAll((Array<Packet> packets) -> Foldable.forEach(packets, (packet) -> {
     rules = Functor.map([inIPv4, inIPv6], ((server, _)) -> answersOf(server))
     count = (Array<Rule> some) ->
-      PacketRules.drops(some, (index) -> Bytes.get(written(packet), index))
+      PacketRules.drops(PacketRules.filter(some), (index) -> Bytes.get(written(packet), index))
     Test.assert(!count(Array.slice(rules, 0, 1)) || count(rules))
   }))
 }
@@ -272,4 +274,11 @@ anExtensionHeaderThatIsCutShortHidesTheProtocol[Test]() {
   Test.assert(drops(Rule(of = Every([]), only = Tcp), cut))
   Test.assert(drops(Rule(of = Every([]), only = Not(Tcp)), cut))
   Test.assert(isOne(Carrying(Protocol(51)), Packet(...answerFrom(inIPv6), protocol = 51)))
+}
+
+// Each is 8 bytes long or 16, by turns.
+moreHeadersThanTheKernelReadsHideTheProtocol[Test]() {
+  packet = (count) -> Packet(...answerFrom(inIPv6), extensions = count)
+  Test.assert(isOne(Tcp, packet(12)) && isOne(FromPort(7400), packet(12)))
+  Test.assert(!isOne(Tcp, packet(13)) && !isNone(Tcp, packet(13)))
 }

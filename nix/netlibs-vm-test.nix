@@ -33,15 +33,18 @@ pkgs.testers.runNixOSTest {
     ];
   };
   testScript = ''
-    # All the module's tests, since it excepts none.
+    failed = []
+
+    # All the module's tests, since it excepts none. The other modules run whatever became of them.
     def tests(module, directory, user):
         with subtest(module):
-            output = machine.succeed(
+            status, output = machine.execute(
                 f"runuser -u {user} -- kelp compile-module run-tests --except --timeout 100s"
                 f" --tests {directory} --out $(runuser -u {user} -- mktemp -d) 2>&1"
             )
             print(output)
-            assert "PASS " in output, "no test ran"
+            if status != 0 or "PASS " not in output:
+                failed.append(module)
 
     machine.wait_for_unit("multi-user.target")
     ${pkgs.lib.concatStrings (
@@ -49,5 +52,6 @@ pkgs.testers.runNixOSTest {
         tests("${module}", "${directory}", "${if module == "UnprivilegedTest" then "nobody" else "root"}")
       '') tests.testBinaries
     )}
+    assert not failed, f"tests failed in {failed}"
   '';
 }

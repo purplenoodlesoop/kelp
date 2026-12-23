@@ -70,6 +70,12 @@
         "status": "pass"
       },
       {
+        "module": "Main",
+        "test": "moreHeadersThanTheKernelReadsHideTheProtocol",
+        "pure": true,
+        "status": "pass"
+      },
+      {
         "module": "ReferenceTest",
         "test": "theFilterDropsWhatItDropped",
         "pure": true,

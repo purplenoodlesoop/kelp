@@ -195,6 +195,19 @@ Everything everything = Everything(
   family = V4
 )
 
+aPathIsReadAsItIsWritten[Test]() {
+  texts = ["/", "/org/example/Bell", "/a_1"]
+  holds("DBus.ObjectPath", Array.filterMap(texts, Textual.parse), texts)
+  Foldable.forEach(["", "a", "/a/", "//", "/a//b", "/a.b", "/é", "/a "], (text) -> {
+    Option<ObjectPath> read = Textual.parse(text)
+    Test.assertEqual((text, None), (text, read))
+  })
+}
+
+holds[Test](String name, Array<ObjectPath> paths, Array<String> texts) {
+  Test.assertEqual((name, texts), (name, Functor.map(paths, Textual.format)))
+}
+
 whatIsWrittenIsReadAgain[Test]() {
   Test.assertEqual(Some(everything), DBus.valueOf(DBus.variant(everything)))
   Option<Everything> other = DBus.valueOf(DBus.variant(numbers))
@@ -202,40 +215,38 @@ whatIsWrittenIsReadAgain[Test]() {
 }
 
 everyTypeGoesOverTheBus[Test, Go, Async]() {
-  seen = Task.race(
-    () -> {
-      service = connected()
-      messages = Chan.make(8)
-      service.Eavesdrop(messages)
-      _ = sure(() -> service.RequestName(belfry.service, Dbus.NameFlagDoNotQueue))
-      Chan.forEach(messages, (Go.Ptr<Dbus.Message> message) ->
-        if message.Type == Dbus.TypeMethodCall { reply(service, message) }
-      )
-      Err(NoBus(message = "the service went away"))
-    },
-    () -> whenThere(() -> asked(bell.echo, everything))
-  )
+  seen = withService((service) -> {
+    messages = Chan.make(8)
+    // From here on it gets every message, answers to its own questions too.
+    service.Eavesdrop(messages)
+    Task.race(
+      () -> {
+        Chan.forEach(messages, (Go.Ptr<Dbus.Message> message) ->
+          if message.Type == Dbus.TypeMethodCall { reply(service, message) }
+        )
+        Err(NoBus(message = "the service went away"))
+      },
+      () -> asked(bell.echo, everything)
+    )
+  })
   Test.assertEqual(
     Ok(Seen(
       signature = "(bynqiuxtd)sayogaaiasa{qs}a{sv}vi",
       values =
         "[[true 200 -300 60000 -70000 4000000000 -5000000000 18000000000000000000 0.5] " ++
         "a [1 255] /org/example/Bell a(sv)d [[1 2] []] [] map[7:ding] " ++
-        "map[isLoud:true parts:[1.5]] (10, \"b\") 2]"
+        "map[isLoud:true parts:[<@d 1.5>]] [10, \"b\"] 2]"
     )),
     seen
   )
 }
 
-// Asks until the service has its name.
-Result<BusError, a> whenThere[Go, Async](Result<BusError, a> fn[Go, Async]() ask) {
-  match ask() {
-    Err(NoService(...)) -> {
-      Task.sleep(Time.milliseconds(20))
-      whenThere(ask)
-    },
-    else answer -> answer
-  }
+// Runs the action with a connection that has the name of the service.
+a withService[Go, Async, r](a fn[Go, Async, r](Go.Ptr<Dbus.Conn>) action) {
+  using(connected, disconnect, (service) -> {
+    _ = sure(() -> service.RequestName(belfry.service, Dbus.NameFlagDoNotQueue))
+    action(service)
+  })
 }
 
 reply[Go](Go.Ptr<Dbus.Conn> service, Go.Ptr<Dbus.Message> message) {
@@ -290,7 +301,6 @@ aSignalBringsNumbersOfEveryKind[Test, Go, Async]() {
 
 Dbus.ObjectPath place = Dbus.ObjectPath("/org/example/Bell")
 
-// The service has its name while the signals go out.
 Option<a> heardFrom[Go, Async, Values<a>](
   Signal<a> signal,
   fn[Go, Async](Go.Ptr<Dbus.Conn>, Go.Ptr<Dbus.Conn>) ring
@@ -301,11 +311,9 @@ Option<a> heardFrom[Go, Async, Values<a>](
       _ = try(() -> DBus.watch(signal, (values) -> Chan.send(heard, values)))
       None
     },
-    () -> {
-      (service, impostor) = (connected(), connected())
-      _ = sure(() -> service.RequestName(belfry.service, Dbus.NameFlagDoNotQueue))
-      untilHeard(heard, () -> ring(service, impostor))
-    }
+    () -> withService((service) ->
+      using(connected, disconnect, (impostor) -> untilHeard(heard, () -> ring(service, impostor)))
+    )
   )
 }
 
@@ -353,6 +361,10 @@ Result<BusError, answer> asked[Go, Async, Values<arguments>, Values<answer>](
   arguments arguments
 ) {
   try(() -> DBus.run(() -> DBus.call(method, arguments)))
+}
+
+disconnect[Go](Go.Ptr<Dbus.Conn> connection) {
+  sure(() -> connection.Close())
 }
 
 Go.Ptr<Dbus.Conn> connected[Go]() {

@@ -802,7 +802,7 @@ instance Textual<ObjectPath> {
       !String.isEmpty(part) && Foldable.all(String.toArray(part), _isInPath)
     match String.split(text, "/") {
       ["", ""] -> Some(ObjectPath(text)),
-      ["", ...parts] if Foldable.all(parts, isNamed) -> Some(ObjectPath(text)),
+      ["", first, ...rest] if Foldable.all([first] ++ rest, isNamed) -> Some(ObjectPath(text)),
       else -> None
     }
   },
@@ -1065,7 +1065,9 @@ Value _fromGo[Go](Go.Any value) {
     String text -> OfText(text),
     Dbus.ObjectPath path -> OfObject(Go.underlying(path)),
     Dbus.Signature signature -> OfSignature(Signature(_typesIn(signature.String()))),
-    Dbus.Variant variant -> OfVariant(_fromGo(variant.Value())),
+    // One without a value stands in an empty dictionary for the type of its values.
+    Dbus.Variant variant ->
+      OfVariant(getOr(Functor.map(Go.optional(variant.Value()), _fromGo), OfBool(False))),
     Go.Slice<Go.Any> fields -> OfStruct(Functor.map(Go.sliceToArray(fields), _fromGo)),
     else -> _fromGoCollection(Reflect.ValueOf(value))
   }

@@ -4,6 +4,7 @@
 
 import Lib.Certificate
 import Lib.Ed25519
+import Lib.InterfaceName
 import Lib.Ip
 import Lib.Key
 import Lib.MlDsa
@@ -175,4 +176,15 @@ keys[Test, Go]() {
   holds("Certificate.Certificate", [made])
   readsAlike("Certificate.Certificate", [Certificate.format(made)], Certificate.parse)
   writesAlike("Certificate.Certificate", [made], Certificate.format)
+}
+
+namesOfInterfaces[Test]() {
+  texts = ["eth0", "island", "wg-home.1", "fifteen-letters", "é", "..."]
+  names = Array.filterMap(texts, InterfaceName.parse)
+  Test.assertEqual(texts, Functor.map(names, InterfaceName.format))
+  holds("InterfaceName.InterfaceName", names)
+  others = ["sixteen-letters-", ".", "..", "a b", "a/b", "a:b", "wg%d", "a\tb", "à"]
+  readsAlike("InterfaceName.InterfaceName", texts ++ others, InterfaceName.parse)
+  writesAlike("InterfaceName.InterfaceName", names, InterfaceName.format)
+  Test.assertEqual([], Array.filterMap(others, InterfaceName.parse))
 }
