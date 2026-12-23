@@ -1,0 +1,14 @@
+// Tasks are multiplied, and not what they give. Of three errors, only the one at the
+// operator is told, and its fix waits for the task.
+import Std.Task
+
+Int product[Async](Array<Int> numbers) {
+  Task.scope(() -> {
+    doubled = Functor.map(numbers, (n) -> Task.spawn(() -> n * 2))
+    Foldable.fold(doubled, 1, (all, one) -> all * Task.await(one))
+  })
+}
+
+products[Test, Async]() {
+  Test.assertEqual(24, product([1, 2, 3]) / 2)
+}

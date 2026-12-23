@@ -1,0 +1,22 @@
+// A failure that passes two modules and ends at main, which has an arm for another one. The
+// message names main at once; and the test, whose type speaks of the failure, is not told
+// to be wrong as well.
+import Recipe (NoOven)
+import Kitchen
+import Std.Process
+
+main[Go]() {
+  match Kitchen.bake("bread") {
+    Fail.raise(error) -> abort Process.print(cold(error)),
+    else minutes -> Process.print("${minutes}")
+  }
+}
+
+String cold(NoOven error) {
+  "${error.room} has no oven"
+}
+
+unknownRecipe[Test]() {
+  Result<NoOven, Result<Recipe.Unknown, Int>> baked = try(() -> try(() -> Kitchen.bake("ice")))
+  Test.assertEqual(Ok(Err(Recipe.Unknown(name = "ice"))), baked)
+}

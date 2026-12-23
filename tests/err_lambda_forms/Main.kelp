@@ -1,0 +1,18 @@
+// A step where a lambda has its expression, type variables in brackets, and a lambda with
+// one type.
+
+b through[Go, a, b, r](a value, b fn[r](a) change) {
+  change(value)
+}
+
+Int count[Test](Int n) {
+  Test.assert(n > 0)
+  n + 1
+}
+
+forms[Test]() {
+  run = () -> _ = count(1)
+  run()
+  add = (Int a, b) -> a + b
+  Test.assertEqual(3, add(1, 2))
+}

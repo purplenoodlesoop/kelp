@@ -1,0 +1,41 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0203",
+        "file": "Main.kelp",
+        "line": 11,
+        "col": 11,
+        "message": "module Std.Time has no function or constant named now"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 1,
+        "diagnostics": [
+          {
+            "code": "E0400",
+            "file": "Main.kelp",
+            "line": 11,
+            "col": 6,
+            "message": "the effect Time.Clock is not handled: stamp does not require it"
+          }
+        ]
+      }
+    },
+    {
+      "files": "steps/2",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "diagnostics": null
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+// A pause in Mill, which nothing above allows: one message, whose fix lists Async in all
+// of them, in three modules.
+import Bakery
+import Std.Process
+
+main[Go]() {
+  Process.print("${Bakery.day(2)}")
+}
+
+twoDays[Test]() {
+  Test.assertEqual(4, Bakery.day(1) * 2)
+}

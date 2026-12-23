@@ -1,0 +1,17 @@
+import Std.Time (Date)
+
+Date day(String text) {
+  getOr(Time.parseDate(text), Time.dateIn(Time.fromUnix(0), Time.utc))
+}
+
+Int owed(Date since, Date until, Int rate) {
+  if until <= since { 0 } else { price(since, rate) }
+}
+
+Int price(Date since, Int rate) {
+  nights(since) * rate
+}
+
+Int nights(Date since) {
+  Time.daysBetween(since, Time.today(Time.utc))
+}

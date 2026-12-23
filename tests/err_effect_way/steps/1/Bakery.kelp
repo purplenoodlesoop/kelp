@@ -1,0 +1,9 @@
+import Mill
+
+Int day[Async](Int sacks) {
+  bread(sacks) + bread(0)
+}
+
+Int bread[Async](Int sacks) {
+  Mill.grind(sacks) * 2
+}

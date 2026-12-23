@@ -1,0 +1,33 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0400",
+        "file": "Mill.kelp",
+        "line": 5,
+        "col": 3,
+        "message": "the effect Async is not handled: grind does not require it"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "tests": [
+          {
+            "module": "Main",
+            "test": "twoDays",
+            "pure": false,
+            "status": "pass"
+          }
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

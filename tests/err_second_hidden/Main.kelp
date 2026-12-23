@@ -1,0 +1,27 @@
+// The handler shelf needs Db itself, and does not say that the action may use it, too. A
+// test with no handler of Db yet hears of both at once.
+
+effect Db {
+  Int get(String key)
+}
+
+effect Books {
+  Int copies(String title)
+}
+
+a memory[r](a fn[Db, r]() action) {
+  match action() {
+    Db.get(_) -> 2
+  }
+}
+
+a shelf[Db, r](a fn[Books, r]() action) {
+  match action() {
+    Books.copies(title) -> Db.get(title)
+  }
+}
+
+both[Test]() {
+  with shelf()
+  Test.assertEqual(4, Db.get("x") + Books.copies("y"))
+}

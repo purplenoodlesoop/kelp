@@ -1,0 +1,8 @@
+// A module and its types imported on two lines are one import.
+import Rooms (Room)
+
+Room blue = Room(beds = 2)
+
+beds[Test]() {
+  Test.assertEqual(3, Rooms.withCot(blue).beds)
+}

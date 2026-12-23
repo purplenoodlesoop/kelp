@@ -1,0 +1,10 @@
+// Keywords as the names of a function and of a parameter: one message each, not one more
+// for each use.
+
+String export(String type) {
+  "${type}.${type}"
+}
+
+exports[Test]() {
+  Test.assertEqual("a.a", exportAll("a"))
+}

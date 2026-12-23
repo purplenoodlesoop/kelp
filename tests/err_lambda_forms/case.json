@@ -1,0 +1,63 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0123",
+        "file": "Main.kelp",
+        "line": 4,
+        "col": 10,
+        "message": "type variables are not declared: every lower-case name in a type is one"
+      },
+      {
+        "code": "E0100",
+        "file": "Main.kelp",
+        "line": 14,
+        "col": 15,
+        "message": "`_ =` is a step of a block, and a lambda has an expression after its -\u003e"
+      },
+      {
+        "code": "E0126",
+        "file": "Main.kelp",
+        "line": 16,
+        "col": 17,
+        "message": "the parameters of a lambda are all typed or all untyped"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "checked": null,
+      "want": {
+        "exit": 1,
+        "diagnostics": [
+          {
+            "code": "E0126",
+            "file": "Main.kelp",
+            "line": 16,
+            "col": 17,
+            "message": "the parameters of a lambda are all typed or all untyped"
+          }
+        ]
+      }
+    },
+    {
+      "files": "steps/2",
+      "checked": null,
+      "want": {
+        "exit": 0,
+        "tests": [
+          {
+            "module": "Main",
+            "test": "forms",
+            "pure": true,
+            "status": "pass"
+          }
+        ],
+        "diagnostics": []
+      }
+    }
+  ]
+}

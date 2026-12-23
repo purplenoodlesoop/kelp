@@ -1,0 +1,17 @@
+// The field of a value that may be missing: the message says how both cases are told apart.
+import Std.Map (Map)
+
+type Room(Int beds)
+
+Int beds(Map<String, Room> rooms, String name) {
+  room = Map.get(rooms, name)
+  match room {
+    Some(found) -> found.beds,
+    None -> 0
+  }
+}
+
+noRoomHasNoBeds[Test]() {
+  rooms = Map.fromArray([("blue", Room(beds = 2))])
+  Test.assertEqual((2, 0), (beds(rooms, "blue"), beds(rooms, "red")))
+}

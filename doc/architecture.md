@@ -430,6 +430,20 @@ prelude for arrays in `rt/array.go`.
 - Phases never stop at the first error. The checker continues after a
   failed unification with the offending type replaced by a fresh meta, and
   suppresses diagnostics that mention a type already reported as erroneous.
+- An effect that a function lacks is told once, for its whole way: the driver gives all
+  checked modules to `check.Way`, which lists the effect where it is missing, checks what
+  depends on that again, in memory, and goes on with the errors that this brings, up to
+  a function that has the effect or has to handle it. It runs only when a check has
+  failed. An error that is gone with the first one mended was a consequence, and
+  is not reported.
+- A fix has been tried: `check.Way` applies it, and does not offer it when the error stays
+  or when what it wrote is wrong. The fix for a missing effect has to leave nothing
+  behind in any module; where a place has to handle the effect, there is no fix, and the
+  message names the place. No fix edits a module of a library or a package.
+- The edits of one fix can be in several files, each named by its `span.file`, in any
+  number for each. They belong together: a tool applies all or none. The spans are
+  those of the files as they were checked, and no two overlap, so within a file the last
+  edit goes first.
 - The parser reports constructs of the earlier syntax and of other languages
   (`let`, `=>`, `return`, `for`, `where`, `:` annotations) with
   `syntax.CodeOldSyntax` or `syntax.CodeColon`, naming Kelp's form

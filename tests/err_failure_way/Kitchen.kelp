@@ -1,0 +1,5 @@
+import Recipe (NoOven)
+
+Int bake[Fail<NoOven>](String name) {
+  if name == "" { fail(NoOven(room = "kitchen")) } else { Recipe.minutes(name) + 5 }
+}
