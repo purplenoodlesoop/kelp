@@ -119,15 +119,37 @@ let
       let
         text = readFile file;
         found = reduce text;
-        of = kind: lib.unique (map (i: i.path) (filter (i: i.kind == kind) found.imports));
+        sides =
+          imports:
+          let
+            of = kind: lib.unique (map (i: i.path) (filter (i: i.kind == kind) imports));
+          in
+          {
+            deps = lib.unique (lib.optional (name != prelude) prelude ++ of "kelp");
+            go = of "go";
+          };
       in
       found
+      // sides found.imports
       // {
         inherit text package;
-        deps = lib.unique (lib.optional (name != prelude) prelude ++ of "kelp");
-        go = of "go";
+        # The same for what importers depend on. known has all modules.
+        interfaceIn =
+          known:
+          let
+            i = found.interface (variantsIn known);
+          in
+          { inherit (i) reduced; } // sides i.imports;
       }
     ) files;
+
+  # The variants of the types that a module declares or re-exports.
+  variantsIn =
+    known: module:
+    if hasAttr module known then
+      known.${module}.variants ++ lib.concatMap (variantsIn known) known.${module}.exports
+    else
+      [ ];
 
   # A module's archive is an output of its own, which refers to nothing else.
   # The link step has every archive as an input, and Nix goes through all that
@@ -490,32 +512,40 @@ let
       linked = checked sources roots;
       names = own linked;
       usesGo = lib.any (m: sources.${m}.go != [ ]) names;
-      # As seesGo of internal/driver/graph.go: the module may meet a Go value.
-      seesGo = lib.genAttrs names (
-        m: sources.${m}.go != [ ] || lib.any (d: seesGo.${d} or false) sources.${m}.deps
+      known = std.modules // sources;
+      # What the interface of a module is made from: less than its imports, so
+      # that a change below it stops at the modules that show it to others. The
+      # wrapper libraries are compiled as they are.
+      interfaces = lib.genAttrs names (
+        m: if hasAttr m wrappers then sources.${m} else sources.${m}.interfaceIn known
       );
+      # As seesGo of internal/driver/graph.go: the step may meet a Go value.
+      sees = side: side.go != [ ] || lib.any (d: interfaceSees.${d} or false) side.deps;
+      interfaceSees = lib.mapAttrs (_: sees) interfaces;
+      goSide = [
+        "--go-packages"
+        "${goPackages}"
+        "--project"
+        "${goProject}"
+      ];
       apis =
         std.apis
         // lib.genAttrs names (
           module:
           let
             m = sources.${module};
+            i = interfaces.${module};
           in
           api {
             inherit module;
-            deps = map (d: apis.${d}) m.deps;
-            env = lib.optionalAttrs (!hasAttr module wrappers) (withSource m.reduced);
+            deps = map (d: apis.${d}) i.deps;
+            env = lib.optionalAttrs (!hasAttr module wrappers) (withSource i.reduced);
             more =
               lib.optionals (m.package != null) [
                 "--package"
                 m.package
               ]
-              ++ lib.optionals seesGo.${module} [
-                "--go-packages"
-                "${goPackages}"
-                "--project"
-                "${goProject}"
-              ];
+              ++ lib.optionals interfaceSees.${module} goSide;
           }
         );
       impls = lib.genAttrs (filter (m: !hasAttr m wrappers) names) (
@@ -526,6 +556,8 @@ let
             "--api"
             "${apis.${module}}"
           ]
+          ++ flags "--dep" (map (d: apis.${d}) sources.${module}.deps)
+          ++ lib.optionals (sees sources.${module}) goSide
           ++ lib.optional (elem module (lib.attrValues mains)) "--entry"
         ) (withSource sources.${module}.text)
       );

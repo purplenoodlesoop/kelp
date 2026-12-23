@@ -45,7 +45,7 @@ const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
   runtime     --std dir
   api         --archive dir --runtime dir --module name [--package name] [--dep dir]... [--go-packages dir] [--project dir]
-  impl        --api dir [--entry]
+  impl        --api dir [--dep dir]... [--go-packages dir] [--project dir] [--entry]
   link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
   link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
@@ -566,11 +566,13 @@ func (b *moduleBuild) implStep() error {
 	if src.src, err = os.ReadFile(b.source); err != nil {
 		return err
 	}
-	deps, err := closure(a.Deps)
+	// Bodies use more modules than the interface, whose step was given only
+	// those that it mentions.
+	deps, err := closure(append(slices.Clone(b.deps), a.Deps...))
 	if err != nil {
 		return err
 	}
-	c, err := b.front(src, deps, a.Project, a.GoPackages, b.entry)
+	c, err := b.front(src, deps, b.project, b.goPackages, b.entry)
 	if err != nil {
 		return err
 	}
@@ -659,10 +661,22 @@ func reducedNames(m *syntax.Module) []string {
 }
 
 // reductionOf reports whether red is full without some of its bodies, all of
-// functions that are not generic: those are compiled into importers.
+// functions that are not generic, since those are compiled into importers, and
+// without some of its imports. One that red needs all the same is an unknown
+// name there.
 func reductionOf(red, full *syntax.Module) bool {
-	if len(red.Decls) != len(full.Decls) || !sameTree(reflect.ValueOf(red.Imports), reflect.ValueOf(full.Imports)) {
+	if len(red.Decls) != len(full.Decls) {
 		return false
+	}
+	rest := full.Imports
+	for i := range red.Imports {
+		at := slices.IndexFunc(rest, func(im syntax.Import) bool {
+			return sameTree(reflect.ValueOf(red.Imports[i]), reflect.ValueOf(im))
+		})
+		if at < 0 {
+			return false
+		}
+		rest = rest[at+1:]
 	}
 	for i, r := range red.Decls {
 		f := full.Decls[i]
