@@ -48,7 +48,7 @@ type Holder struct {
 
 type num interface{ ~int64 }
 
-func HiddenAlias() int64      { p := &counter; *p += 1; return *p }
+func HiddenAlias() int64 { p := &counter; *p += 1; return *p }
 func HiddenMapOrder() string {
 	s := ""
 	for k := range hidden {

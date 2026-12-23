@@ -65,7 +65,7 @@ let
   # Lib.Protobuf, Lib.Rpc and Lib.Sqlite against Go's own implementations. Their
   # tests also hold every Go.pure in the wrappers to its promise (rt/promise.go).
   wrappers = pkgs.linkFarm "wrappers" (
-    lib.mapAttrs (_: check: check.overrideAttrs { KELP_CHECK_PROMISES = "1"; })
+    lib.mapAttrs (_: check: derivation (check.drvAttrs // { KELP_CHECK_PROMISES = "1"; }))
       (project {
         src = ../tests/wrappers;
         testTimeout = "3m";
