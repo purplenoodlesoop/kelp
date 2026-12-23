@@ -9,16 +9,21 @@ import go "os/exec" as Exec
 import go "syscall" as Syscall
 import go "time" as GoTime
 
-type CommandError =
+/// Why a program did not come to an end of its own.
+type Unfinished =
   | CommandNotFound(String program)
   | CommandNotStarted(String program, String message)
   /// A signal ended it: `killed`.
   | CommandKilled(String program, String signal)
-  /// It wrote more than its limit, and was ended.
-  | CommandTooLong(String program, Int limit)
-  /// Only from `outputOf`: it ended with another status than 0, with the last lines of its standard
-  /// error.
-  | CommandFailed(String program, Int status, String errors)
+
+/// One line for people.
+String describe(Unfinished why) {
+  match why {
+    CommandNotFound(program) -> "${program} is not on this machine",
+    CommandNotStarted(program, message) -> "${program} did not start: ${message}",
+    CommandKilled(program, signal) -> "${program} was ended by a signal: ${signal}"
+  }
+}
 
 /// How long a program that was asked to end may take.
 GoTime.Duration _patience = 5 * GoTime.Second
@@ -27,7 +32,7 @@ GoTime.Duration _patience = 5 * GoTime.Second
 /// everything in the group is asked to end, and killed when it still runs after `_patience`. What the
 /// program started ends in the same way when a signal ended the program, and goes on when the program
 /// ended by itself.
-Int run[Go, Async, Fail<CommandError>](String program, Go.Ptr<Exec.Cmd> process) {
+Int run[Go, Async, Fail<Unfinished>](String program, Go.Ptr<Exec.Cmd> process) {
   _requireFolder(program, process.Dir)
   (ended, _) = runState(None, () -> {
     Go.update(process, (
@@ -53,7 +58,7 @@ Int run[Go, Async, Fail<CommandError>](String program, Go.Ptr<Exec.Cmd> process)
 }
 
 // The system's own error for a folder that is missing is the one for a program that is.
-_requireFolder[Go, Fail<CommandError>](String program, String folder) {
+_requireFolder[Go, Fail<Unfinished>](String program, String folder) {
   if folder != "" {
     mapError(
       (error) -> CommandNotStarted(program, message = "its folder: ${Go.errorMessage(error)}"),
@@ -98,7 +103,7 @@ _awaitEnd[Go](Go.Ptr<Exec.Cmd> process, GoTime.Time deadline) {
 }
 
 // The status of a program that ran, and why there is none otherwise.
-Int _statusOf[Go, Fail<CommandError>](String program, Go.Error error) {
+Int _statusOf[Go, Fail<Unfinished>](String program, Go.Error error) {
   match error {
     Go.Ptr<Exec.ExitError> ended -> if _wasKilled(error) {
       signal = getOr(String.stripPrefix(ended.Error(), "signal: "), ended.Error())

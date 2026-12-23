@@ -1,6 +1,6 @@
 // A program that a person watches: at a terminal of its own, and without one.
 
-import Lib.Command (Command, CommandError)
+import Lib.Command (Command, Unfinished)
 import Lib.Terminal
 import Std.Array
 import Std.File (FileError)
@@ -17,7 +17,7 @@ String _withSleep(String script) {
   "PATH=$KELP_TEST_FILES:$PATH; ${script}"
 }
 
-Result<CommandError, Int> _watched[Go, Async](String script) {
+Result<Unfinished, Int> _watched[Go, Async](String script) {
   try(() -> Terminal.watched("/bin/sh", ["-c", _withSleep(script)], None))
 }
 
@@ -36,7 +36,7 @@ aProgramAtATerminal[Test, Go, Async]() {
   Foldable.forEach(script, (words) -> {
     Process.print(match _watched(words) {
       Ok(status) -> "ended with ${status}",
-      Err(error) -> Command.errorMessage(error)
+      Err(error) -> Command.unfinishedMessage(error)
     })
     // The terminal is this program's again.
     Process.print("then ${getOr(Process.readLine(), "nothing")}")

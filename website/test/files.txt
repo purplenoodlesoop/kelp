@@ -137,7 +137,7 @@ e9aa9a5128734b8c internal/syntax/testdata/parse/newlines.kelp
 e3e4860d7e4fbe75 lib/Lib/Base64.kelp
 fa5ad0eadf68ed24 lib/Lib/Bip39.kelp
 ccfc63c6880a246e lib/Lib/Certificate.kelp
-ccf05a68516f5bfe lib/Lib/Command.kelp
+6b9a7991e4764568 lib/Lib/Command.kelp
 7f4234e66d2a6457 lib/Lib/DBus.kelp
 27cb59470424d3af lib/Lib/Ed25519.kelp
 47e5b79ba80d77d3 lib/Lib/Firewall.kelp
@@ -153,7 +153,7 @@ ad0e1e4478c3e175 lib/Lib/Internal/Messages.kelp
 d162101186a11363 lib/Lib/Internal/Names.kelp
 8918852b59a3c430 lib/Lib/Internal/PacketConditions.kelp
 aad78581c5cf0179 lib/Lib/Internal/Packets.kelp
-7237726de774a083 lib/Lib/Internal/Processes.kelp
+0d9e818b682b3709 lib/Lib/Internal/Processes.kelp
 15f9dbb9f241ae4e lib/Lib/Internal/Rpc.kelp
 c82ef4cda63d3e34 lib/Lib/Internal/Server.kelp
 7eeef8e5ccc45e56 lib/Lib/Internal/Sql.kelp
@@ -176,7 +176,7 @@ f5a0eb3ee06f3492 lib/Lib/Rpc/Server.kelp
 6a900f09c7d90ae8 lib/Lib/Sealing.kelp
 ff41d87642ddd33b lib/Lib/Sqlite.kelp
 c06d419d5f16e65a lib/Lib/Ssh.kelp
-4b20d59d8e4d2c2d lib/Lib/Terminal.kelp
+c4d6f28ab63726c5 lib/Lib/Terminal.kelp
 32c03914d36eb9b8 lib/Lib/Udp.kelp
 4791960048e49bc3 lib/Lib/Unix.kelp
 356e4f2cd9b1043d lib/Lib/Url.kelp
@@ -305,7 +305,7 @@ b8ac67ff5d64722f tests/go_pure/Main.kelp
 262d2109f37fd96e tests/go_slices/Main.kelp
 002f23c5aa4fe16c tests/go_text/Main.kelp
 6f6bfcb838e232ac tests/go_values/Main.kelp
-ab752eeeb6a03b30 tests/lib_command/Main.kelp
+2c010b10eb680b35 tests/lib_command/Main.kelp
 9e9db3fd766861b9 tests/lib_go_type/Main.kelp
 d8d859642c239150 tests/lib_go_type/lib/Lib/Raw.kelp
 5605819861a7d887 tests/lib_hash/Main.kelp
@@ -421,6 +421,7 @@ fb6c124ebdacbffc tests/with_step/Main.kelp
 fd5fa32083660472 tests/wrappers-refused/Calls.kelp
 7b3772d0c3345d54 tests/wrappers-refused/CommandLine.kelp
 8e59a61224b2fc6a tests/wrappers-refused/Database.kelp
+622d6b8cb9fcac41 tests/wrappers-refused/Programs.kelp
 01160a7e8d5db97b tests/wrappers-refused/Web.kelp
 5d931a06c4b9b761 tests/wrappers/CertificateTest.kelp
 19f2313be8ea021e tests/wrappers/CommandTest.kelp
@@ -450,7 +451,7 @@ f3357775edcdc735 tests/wrappers/TextualTest.kelp
 98bbc6c0ba29a007 tests/wrappers/UploadTest.kelp
 ee054f8c0347f7c2 tests/wrappers/UrlTest.kelp
 088f56e538c562ba tests/wrappers/WaitingTest.kelp
-457919878b44bca5 tests/wrappers/WatchedTest.kelp
+43883489ab0594f4 tests/wrappers/WatchedTest.kelp
 40fcbbf8fa1b3e48 tools/protoc-gen-kelp/Descriptor.kelp
 6d2bc59c6b136f27 tools/protoc-gen-kelp/Main.kelp
 306e3614a93f2768 tools/protoc-gen-kelp/Module.kelp

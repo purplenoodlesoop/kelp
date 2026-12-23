@@ -15,7 +15,7 @@ import go "os" as Os
 import go "os/exec" as Exec
 import go "syscall" as Syscall
 
-export import Lib.Internal.Processes (CommandError)
+export import Lib.Internal.Processes (Unfinished)
 
 /// What to run. `of` is the usual way to make one, and `Command(...Command.of("cat", []), input)`
 /// says more about it.
@@ -46,10 +46,22 @@ type Output(
   Bytes errors
 )
 
+/// Why there is no output of a program.
+type NoOutput =
+  | CommandUnfinished(Unfinished)
+  /// It wrote more than its limit, and was ended.
+  | CommandTooLong(String program, Int limit)
+
+/// Why a program that has to succeed did not.
+type CommandError =
+  | CommandWithoutOutput(NoOutput)
+  /// It ended with another status than 0. These are the last lines of its standard error.
+  | CommandFailed(String program, Int status, String errors)
+
 /// Other programs. `run` of this module runs them for real, and a test answers for them.
 effect Commands {
   /// Waits for the program to end.
-  Result<CommandError, Output> run(Command command)
+  Result<NoOutput, Output> run(Command command)
 }
 
 /// The program with these arguments and no input, which may write 1 MiB.
@@ -70,7 +82,7 @@ Bytes outputOf[Commands, Fail<CommandError>](Command command) {
     Ok(Output(status = 0, output, ...)) -> output,
     Ok(Output(status, errors, ...)) ->
       fail(CommandFailed(program = command.program, status, errors = _lastLines(errors))),
-    Err(error) -> fail(error)
+    Err(why) -> fail(CommandWithoutOutput(why))
   }
 }
 
@@ -87,13 +99,23 @@ a run[Go, Async, r](a fn[Commands, r]() action) {
 /// One line for people: `ssh-keygen failed with status 255: no such file`.
 String errorMessage(CommandError error) {
   match error {
-    CommandNotFound(program) -> "${program} is not on this machine",
-    CommandNotStarted(program, message) -> "${program} did not start: ${message}",
-    CommandKilled(program, signal) -> "${program} was ended by a signal: ${signal}",
-    CommandTooLong(program, limit) -> "${program} wrote more than ${limit} bytes",
+    CommandWithoutOutput(why) -> noOutputMessage(why),
     CommandFailed(program, status, errors = "") -> "${program} failed with status ${status}",
     CommandFailed(program, status, errors) -> "${program} failed with status ${status}: ${errors}"
   }
+}
+
+/// `errorMessage` of a program without output.
+String noOutputMessage(NoOutput why) {
+  match why {
+    CommandUnfinished(reason) -> unfinishedMessage(reason),
+    CommandTooLong(program, limit) -> "${program} wrote more than ${limit} bytes"
+  }
+}
+
+/// `errorMessage` of a program that did not come to an end of its own.
+String unfinishedMessage(Unfinished why) {
+  Processes.describe(why)
 }
 
 Int _mostErrors = 64 * 1024
@@ -101,12 +123,13 @@ Int _mostErrors = 64 * 1024
 // What is kept of the two streams, and whether the first was too long.
 type _Written(Bytes output, Bytes errors, Bool isTooLong)
 
-Output _run[Go, Async, Fail<CommandError>](Command command) {
+Output _run[Go, Async, Fail<NoOutput>](Command command) {
   Command(program, limit, ...) = command
   start = _Written(output = Empty.empty(), errors = Empty.empty(), isTooLong = False)
   (ended, written) = runState(start, () -> try(() -> Processes.run(program, _process(command))))
   if written.isTooLong { fail(CommandTooLong(program, limit)) }
-  Output(status = orRaise(ended), output = written.output, errors = written.errors)
+  status = mapError(CommandUnfinished, () -> orRaise(ended))
+  Output(status, output = written.output, errors = written.errors)
 }
 
 Go.Ptr<Exec.Cmd> _process[Go, Async, State<_Written>](Command command) {

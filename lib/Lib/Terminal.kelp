@@ -1,7 +1,7 @@
 /// The person at the terminal, over `golang.org/x/term` and `github.com/pkg/term/termios`. Reading
 /// lines and printing them is `Std.Process`.
 
-import Lib.Command (CommandError)
+import Lib.Command (Unfinished)
 import Lib.Internal.Processes
 import Std.Bits (Bits)
 import Std.Go
@@ -33,7 +33,7 @@ Option<Secret<String>> readSecret[Go, Async]() {
 ///
 /// At a terminal, Ctrl-C ends the program and not this one, which gets a `CommandKilled`, and Ctrl-Z
 /// does nothing until the program has ended.
-Int watched[Go, Async, Fail<CommandError>](
+Int watched[Go, Async, Fail<Unfinished>](
   String program,
   Array<String> arguments,
   Option<String> folder

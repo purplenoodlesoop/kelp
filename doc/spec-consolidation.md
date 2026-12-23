@@ -1360,3 +1360,7 @@ Section 17 ("Wrapper libraries"): the libraries of a Linux machine say what is m
    Ctrl-Z does nothing meanwhile, since nobody would let the program go on. What the program started
    ends with it, however it ended: a shell that Ctrl-C interrupts may return a number and leave its
    children behind.
+4. **An error for each question.** `Terminal.watched` fails with `Unfinished`: the program was not
+   there, did not start, or a signal ended it. `Commands.run` answers with `NoOutput`, which is that or
+   too much output, and `outputOf` fails with `CommandError`, which is that or a bad status. Before,
+   one type had all five, and whoever matched on it had arms for what could not come.

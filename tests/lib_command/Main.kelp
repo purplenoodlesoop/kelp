@@ -1,6 +1,6 @@
 // Lib.Command with the programs that every system has.
 
-import Lib.Command (Command, CommandError, Commands, Output)
+import Lib.Command (Command, CommandError, Commands, NoOutput, Output, Unfinished)
 import Std.Bytes (Bytes)
 import Std.File (FileError)
 import Std.Map
@@ -27,17 +27,31 @@ theEnvironmentAndTheFolderAreSet[Test, Go, Async]() {
 }
 
 whatCannotRunSaysWhy[Test, Go, Async]() {
-  Test.assertEqual(Err(CommandNotFound(program = "no-such")), run(Command.of("no-such", [])))
-  Test.assertEqual(Err(CommandNotFound(program = "/no/such")), run(Command.of("/no/such", [])))
   Test.assertEqual(
-    Err(CommandNotStarted(program = "/", message = "exec: \"/\": is a directory")),
+    Err(CommandUnfinished(CommandNotFound(program = "no-such"))),
+    run(Command.of("no-such", []))
+  )
+  Test.assertEqual(
+    Err(CommandUnfinished(CommandNotFound(program = "/no/such"))),
+    run(Command.of("/no/such", []))
+  )
+  Test.assertEqual(
+    Err(
+      CommandUnfinished(CommandNotStarted(program = "/", message = "exec: \"/\": is a directory"))
+    ),
     run(Command.of("/", []))
   )
   Test.assertEqual(
-    Err(CommandNotStarted(program = "cat", message = "its folder: stat /no/such: no such file or directory")),
+    Err(CommandUnfinished(CommandNotStarted(
+      program = "cat",
+      message = "its folder: stat /no/such: no such file or directory"
+    ))),
     run(Command(...Command.of("cat", []), folder = Some("/no/such")))
   )
-  Test.assertEqual(Err(CommandKilled(program = "sh", signal = "killed")), run(shell("kill -9 $$")))
+  Test.assertEqual(
+    Err(CommandUnfinished(CommandKilled(program = "sh", signal = "killed"))),
+    run(shell("kill -9 $$"))
+  )
 }
 
 outputHasALimit[Test, Go, Async]() {
@@ -54,7 +68,7 @@ theEndOfTheErrorsIsKept[Test, Go, Async]() {
       Test.assertEqual(64 * 1024, Bytes.length(errors))
       Test.assertEqual(Bytes.fromString("last\n"), Bytes.slice(errors, 64 * 1024 - 5, 64 * 1024))
     },
-    Err(error) -> Test.assertEqual("", Command.errorMessage(error))
+    Err(error) -> Test.assertEqual("", Command.noOutputMessage(error))
   }
 }
 
@@ -102,7 +116,7 @@ aTestAnswersForPrograms[Test]() {
     Commands.run(command) -> if command == Command.of("date", []) {
       Ok(output(0, "today", ""))
     } else {
-      Err(CommandNotFound(program = command.program))
+      Err(CommandUnfinished(CommandNotFound(program = command.program)))
     }
   }
   Test.assertEqual(Ok(Bytes.fromString("today")), answered)
@@ -117,7 +131,7 @@ Command shell(String script) {
   Command.of("sh", ["-c", script])
 }
 
-Result<CommandError, Output> run[Go, Async](Command command) {
+Result<NoOutput, Output> run[Go, Async](Command command) {
   Command.run(() -> Commands.run(command))
 }
 
