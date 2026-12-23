@@ -204,7 +204,7 @@ theOwnerPerformsTheActions[Test, Async]() {
   together, the event is received and lost.
 - Programs of several modules in this shape: `examples/uptime` in the Kelp
   repository, a service over HTTP, and
-  [kelp-island](https://github.com/island-protocol/kelp-island).
+  [island](https://github.com/purplenoodlesoop/island/tree/main/backend).
 - A caller that waits for an answer puts a channel for it into the event,
   `Ask(question, Chan<Answer> reply)`, and the owner sends the answer as an action.
 - Events wait in the channel when the owner is busy, 16 of them here; then the
