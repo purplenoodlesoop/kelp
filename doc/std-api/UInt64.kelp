@@ -6,6 +6,13 @@ Option<UInt64> parse(String text)
 /// `None` when the value is negative.
 Option<UInt64> fromInt(Int value)
 
+/// The same number, which always fits.
+UInt64 fromUInt8(UInt8 value)
+
+UInt64 fromUInt16(UInt16 value)
+
+UInt64 fromUInt32(UInt32 value)
+
 /// Division toward zero, `None` when the divisor is zero.
 Option<UInt64> divide(UInt64 left, UInt64 right)
 

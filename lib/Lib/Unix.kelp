@@ -33,10 +33,7 @@ Option<User> userNamed[Go](String name) {
 
 /// The number of the group.
 Option<Int> groupNamed[Go](String name) {
-  match try(() -> GoUser.LookupGroup(name)) {
-    Ok(found) -> Int.parse(found.Gid),
-    Err(_) -> None
-  }
+  Monad.flatMap(toOption(try(() -> GoUser.LookupGroup(name))), (found) -> Int.parse(found.Gid))
 }
 
 /// The path of the program that runs.
