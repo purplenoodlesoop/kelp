@@ -415,7 +415,11 @@ export class Reader {
   }
 
   #loneItem(): void {
-    if (this.#declaration()) {
+    if (this.#at === 0 && this.#text(0) === "with" && this.#isWhole(1)) {
+      this.#take("keyword");
+      return;
+    }
+    if (!this.#loneWith() && this.#declaration()) {
       return;
     }
     if (this.#armAhead()) {
@@ -429,6 +433,18 @@ export class Reader {
       this.#steps = true;
       this.#step();
     }
+  }
+
+  /** Whether a step `with` stands here, and no signature that begins with a type variable. */
+  #loneWith(): boolean {
+    const open = this.#at + 2;
+    const signature =
+      this.#kindAt(open) === "[" ||
+      (this.#kindAt(open) === "(" &&
+        (this.#typed(open) || this.#kindAt(this.#after(open)) === "{"));
+    return (
+      this.#withAhead(this.#assign()) && (this.#kindAt(this.#at + 1) !== "lower" || !signature)
+    );
   }
 
   #declaration(): boolean {
@@ -778,13 +794,14 @@ export class Reader {
     });
   }
 
-  /** Whether `<a>` or `<f<a>>` stands at `index`. */
+  /** Whether `<a>`, `<f<a>>` or `<Each<f, a>>` stands at `index`. */
   #appliedToVariable(index: number): boolean {
-    return (
-      this.#kindAt(index) === "<" &&
-      this.#kindAt(index + 1) === "lower" &&
-      this.#kindAt(this.#argumentsEnd(index + 2)) === ">"
-    );
+    const inner = index + 1;
+    if (this.#kindAt(index) !== "<") {
+      return false;
+    }
+    const known = this.#kindAt(inner) === "lower" || this.#text(inner) === "Each";
+    return known && this.#kindAt(this.#argumentsEnd(inner + 1)) === ">";
   }
 
   // Types
@@ -855,7 +872,10 @@ export class Reader {
 
   /** The index of the "=" that makes a step a binding, or -1. */
   #assign(): number {
-    let at = Math.max(this.#typeEnd(this.#at), this.#at);
+    // `with Map<String, Int> counts = ...`
+    const typed = this.#text(this.#at) === "with" && this.#kindAt(this.#at + 1) === "upper";
+    const from = typed ? this.#at + 1 : this.#at;
+    let at = Math.max(this.#typeEnd(from), from);
     while (at < this.#tokens.length) {
       const kind = this.#tokens[at]?.kind ?? "eof";
       if (kind === "=") {
@@ -873,8 +893,24 @@ export class Reader {
     return -1;
   }
 
+  /**
+   * Whether a step `with f(x)` or `with name = f(x)` begins here. `with` is no reserved word: it is
+   * read so only where something follows that cannot follow a name.
+   */
+  #withAhead(assign: number): boolean {
+    if (this.#text(this.#at) !== "with") {
+      return false;
+    }
+    return assign === -1
+      ? ["upper", "lower", "head", "if", "match", "fn", ...literals].includes(this.#kind(1))
+      : assign > this.#at + 1;
+  }
+
   #step(): void {
     const assign = this.#assign();
+    if (this.#withAhead(assign)) {
+      this.#take("keyword");
+    }
     if (assign <= this.#at) {
       this.#expression();
       return;

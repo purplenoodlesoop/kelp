@@ -66,7 +66,7 @@ const untold: { readonly [kind: string]: readonly string[] } = {
   constant: ["local"],
   function: ["local"],
   effect: ["module"],
-  class: ["module"],
+  class: ["module", "effect"],
   module: ["effect", "class"],
   variant: ["constant", "function"],
 };
@@ -99,7 +99,12 @@ const alone: ReadonlySet<string> = new Set(["type", "effect", "class"]);
 /** `(k, v)` is a type where a function gives it and two values anywhere else. */
 const tupleOfNames = /^\(\w+(?:, \w+)+\)$/u;
 
+/** A line that is left out may have bound the name anew. */
+const leftOut = (sample: Sample, { told, taken }: Difference): boolean =>
+  sample.what.startsWith("elided") && told === "local" && taken === "parameter";
+
 const allowed = (sample: Sample, difference: Difference): boolean =>
+  leftOut(sample, difference) ||
   (["requirement", "type"].includes(sample.what) &&
     alone.has(difference.told) &&
     alone.has(difference.taken)) ||
@@ -159,6 +164,21 @@ await test("pieces that only a text has", () => {
     ["Fail<String>", "Fail:effect <:punctuation String:type >:punctuation"],
     ["Show<a>", "Show:class <:punctuation a:typevar >:punctuation"],
     ["Random", "Random:effect"],
+    ["with", "with:keyword"],
+    ["with(x)", "with:function (:punctuation x:local ):punctuation"],
+    ["with open(x)", "with:keyword open:function (:punctuation x:local ):punctuation"],
+    [
+      "with (a, _) = open()",
+      "with:keyword (:punctuation a:local ,:punctuation _):punctuation =:operator open:function ():punctuation",
+    ],
+    [
+      "with folder = File.temporary()",
+      "with:keyword folder:local =:operator File:module .:punctuation temporary:function ():punctuation",
+    ],
+    [
+      "with Map<String, Int> m = open()",
+      "with:keyword Map:type <:punctuation String:type ,:punctuation Int:type >:punctuation m:local =:operator open:function ():punctuation",
+    ],
     ["(Bytes, Error)", "(:punctuation Bytes:type ,:punctuation Error:type ):punctuation"],
     ["fn[Go]()", "fn:keyword [:punctuation Go:effect ]():punctuation"],
     ["[Orders, Go]", "[:punctuation Orders:effect ,:punctuation Go:effect ]:punctuation"],

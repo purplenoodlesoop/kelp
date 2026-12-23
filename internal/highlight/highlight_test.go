@@ -79,6 +79,13 @@ func TestKinds(t *testing.T) {
 			`U:type String:type id:field "key":external U:type f:declaration U:type u:parameter U:variant u:parameter id:field u:parameter id:field h:declaration U:type u:parameter U:variant id:local u:parameter u:parameter save:function True:literal`},
 		{"handlers", "f() { match g() { Repo.Users.find(id) -> id, Ask.ask() if a -> 1, else x -> x } }",
 			"f:declaration g:function Repo:module Users:effect find:function id:parameter id:parameter Ask:effect ask:function a:local 1:number x:local x:local"},
+		{"a requirement of a record", "f[Columns<Each<Column, a>>, Rows<Int>](a x)",
+			"f:declaration Columns:class Each:type Column:type a:typevar Rows:effect Int:type a:typevar x:parameter"},
+		{"with", "f(Int with) {\n  with Log.run(with)\n  with a = A.b(with)\n  with (c, _) = d()\n  with Map<Int, Int> m = d()\n  g(a, c, m)\n}",
+			"f:declaration Int:type with:parameter Log:module run:function with:parameter a:local A:module b:function with:parameter c:local d:function " +
+				"Map:type Int:type Int:type m:local d:function g:function a:local c:local m:local"},
+		{"with as a name", "f(Int with) {\n  a = with + with.name + Jobs.with(1)\n  with(a)\n}\nwith(Int x) { x }",
+			"f:declaration Int:type with:parameter a:local with:parameter with:parameter name:field Jobs:module with:function 1:number with:parameter a:local with:declaration Int:type x:parameter x:parameter"},
 		{"a name alone", "Fail<String>", "Fail:effect String:type"},
 		{"a class alone", "Show<Option<a>>", "Show:class Option:type a:typevar"},
 		{"a type alone", "Option<Fail>", "Option:type Fail:type"},

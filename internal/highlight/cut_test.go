@@ -124,10 +124,14 @@ func (c *cutter) exprs(xs ...syntax.Expr) {
 }
 
 func (c *cutter) expr(x syntax.Expr) {
-	switch x.(type) {
+	switch x := x.(type) {
 	case nil, *syntax.Ident, *syntax.IntLit, *syntax.FloatLit, *syntax.CharLit, *syntax.StringLit, *syntax.BoolLit, *syntax.UnitLit:
 		return // one word, which tells nothing
 	case *syntax.Block:
+	case *syntax.Lambda:
+		if !x.With { // the step stands for it
+			c.node("expression", x)
+		}
 	default:
 		c.node("expression", x)
 	}

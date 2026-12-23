@@ -74,7 +74,7 @@ type sight struct {
 }
 
 const (
-	oneVariable = iota + 1 // Name<a> among a function's requirements: a class, by its look
+	oneVariable = iota + 1 // Name<a>, or Name<Each<f, a>>, among a function's requirements: a class, by its look
 	otherwise              // any other name there: an effect
 	certain                // a place where only the one can stand
 )

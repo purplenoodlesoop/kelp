@@ -45,7 +45,7 @@ func runs(src []byte, pieces []Piece, from, to int) []string {
 func TestFixtures(t *testing.T) {
 	whole := []string{
 		"internal/syntax/testdata/parse/match.kelp",
-		"internal/syntax/testdata/parse/types.kelp", "website/samples/Reading.kelp",
+		"internal/syntax/testdata/parse/types.kelp", "internal/syntax/testdata/parse/with.kelp", "website/samples/Reading.kelp",
 	}
 	var hashes, chosen, all bytes.Buffer
 	write := func(b *bytes.Buffer, s sample) {
