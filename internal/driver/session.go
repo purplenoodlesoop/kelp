@@ -20,6 +20,7 @@ import (
 	"kelp/internal/goimport"
 	"kelp/internal/iface"
 	"kelp/internal/syntax"
+	"kelp/internal/types"
 )
 
 type mode int
@@ -82,9 +83,22 @@ type unit struct {
 	srcHash      string
 	rec          *cacheRecord // the record from the previous run, if any
 	definiteMiss bool         // the cache cannot answer, whatever the dependencies
-	key          string
+	order        int          // its place in graph.order: what it depends on comes before
 	hit          bool
 	done         chan struct{}
+
+	base string // baseKey
+	// key identifies all that the check depends on (moduleKey). A module that
+	// is not a hit has it once it is checked.
+	key string
+	// below is a hash of the interfaces of the module and all it depends on,
+	// beneath of the latter only.
+	below, beneath string
+	reads          *iface.Reader // see reader
+	// wrongBelow: a declaration is wrong in a module that this one depends on.
+	// Its interface has types nobody knows, so this module cannot be compiled,
+	// and what is odd in it is not its fault.
+	wrongBelow bool
 
 	parsed     bool
 	ast        *syntax.Module
@@ -93,8 +107,13 @@ type unit struct {
 	ifaceRan    bool
 	ifaceOK     bool
 	ifc         *iface.Interface
+	indexOnce   sync.Once
+	indexed     *iface.Index
 	fingerprint string
-	ifaceDiags  []diag.Diagnostic
+	// foreign lists the modules, among this one and all it depends on, that
+	// have foreign instances (iface.IsForeign), sorted.
+	foreign    []string
+	ifaceDiags []diag.Diagnostic
 
 	checked    bool
 	result     *check.Result
@@ -245,9 +264,9 @@ func (s *session) compile(paths []string) error {
 		s.emitKey = sum()
 	}
 	s.units = map[string]*unit{}
-	for _, name := range s.g.order {
+	for i, name := range s.g.order {
 		m := s.g.mods[name]
-		u := &unit{module: m, srcHash: hashBytes(m.src), done: make(chan struct{})}
+		u := &unit{module: m, order: i, srcHash: hashBytes(m.src), done: make(chan struct{})}
 		// A release build needs the core of every module, which the cache does
 		// not keep.
 		if !s.noCache && !s.opt.Release {
@@ -383,8 +402,8 @@ const importCacheEnv = "KELP_IMPORT_CACHE"
 // The directory belongs to one build of the compiler, and those of others go,
 // so nothing has to look for old entries.
 func (s *session) importCache() string {
-	if s.goImportCache != "" || s.compiler == "" {
-		return s.goImportCache
+	if s.goImportCache != "" || s.compiler == "" || s.proj.out == "" {
+		return s.goImportCache // a module step has no output directory of a project
 	}
 	if dir := os.Getenv(importCacheEnv); dir != "" {
 		return dir
@@ -409,19 +428,12 @@ func (s *session) goImporter() goimport.Importer {
 	return s.importer
 }
 
-// config builds the check configuration of u from its dependencies'
-// interfaces; ok is false when one of them is unavailable.
-func (s *session) config(u *unit) (*check.Config, bool) {
-	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: map[string]*iface.Interface{}}
+// config builds the check configuration of u, which reads other modules
+// through deps.
+func (s *session) config(u *unit, deps *iface.Reader) *check.Config {
+	cfg := &check.Config{Module: u.module.module, Std: u.std, Deps: deps}
 	if s.mainModule != "" && u.module.module == s.mainModule {
 		cfg.Entry, cfg.Library = s.library == nil, s.library != nil
-	}
-	for _, d := range s.g.closureOf(u.module.module) {
-		du := s.units[d]
-		if !du.ifaceOK || du.ifc == nil {
-			return nil, false
-		}
-		cfg.Deps[d] = du.ifc
 	}
 	u.askedOnce.Do(func() {
 		u.asked = goimport.NewAsked(func() goimport.Importer {
@@ -432,7 +444,74 @@ func (s *session) config(u *unit) (*check.Config, bool) {
 		})
 	})
 	cfg.Go = u.asked
-	return cfg, true
+	return cfg
+}
+
+// below gives a module the interfaces of the modules that it depends on.
+type below struct {
+	s *session
+	u *unit
+}
+
+func (b below) Index(module string) *iface.Index {
+	d := b.s.units[module]
+	if d == nil || d.order >= b.u.order {
+		return nil
+	}
+	select {
+	case <-d.done:
+		return d.index()
+	default:
+		return nil // not one that u depends on: those are done
+	}
+}
+
+func (b below) Foreign() []*types.InstanceInfo {
+	var out []*types.InstanceInfo
+	for _, m := range b.s.foreignBelow(b.u) {
+		out = append(out, b.s.units[m].index().Foreign()...)
+	}
+	return out
+}
+
+// reader is what the module reads other modules through, the same for its
+// interface and its bodies.
+func (s *session) reader(u *unit) *iface.Reader {
+	if u.reads == nil {
+		u.reads = iface.NewReader(below{s, u})
+	}
+	return u.reads
+}
+
+func (u *unit) index() *iface.Index {
+	if !u.ifaceOK || u.ifc == nil {
+		return nil
+	}
+	u.indexOnce.Do(func() { u.indexed = iface.NewIndex(u.ifc) })
+	return u.indexed
+}
+
+// foreignBelow lists the modules with foreign instances that u depends on.
+func (s *session) foreignBelow(u *unit) []string {
+	var out []string
+	for _, d := range u.module.deps {
+		out = append(out, s.units[d].foreign...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// setInterface records a module's interface.
+func (s *session) setInterface(u *unit, ifc *iface.Interface, fingerprint string) {
+	u.ifc, u.fingerprint, u.ifaceOK = ifc, fingerprint, true
+	h, sum := newHasher()
+	h.add(u.beneath, fingerprint)
+	u.below = sum()
+	u.foreign = s.foreignBelow(u)
+	if slices.ContainsFunc(ifc.Instances, iface.IsForeign) {
+		u.foreign = append(u.foreign, u.module.module)
+		slices.Sort(u.foreign)
+	}
 }
 
 // interfacePhase computes or loads every interface in dependency order,
@@ -455,6 +534,14 @@ func (s *session) interfacePhase() {
 			for _, d := range u.deps {
 				<-s.units[d].done
 			}
+			if u.rec != nil {
+				// Its record may ask about modules it does not depend on now.
+				for m := range iface.Asked(u.rec.Reads) {
+					if d := s.units[m]; d != nil && d.order < u.order {
+						<-d.done
+					}
+				}
+			}
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			s.interfaceOf(u)
@@ -465,14 +552,16 @@ func (s *session) interfacePhase() {
 
 func (s *session) interfaceOf(u *unit) {
 	name := u.module.module
-	var deps [][2]string
-	for _, d := range s.g.closureOf(name) {
+	h, sum := newHasher()
+	for _, d := range u.deps {
 		du := s.units[d]
 		if !du.ifaceOK {
 			return // the dependency's problem is reported already
 		}
-		deps = append(deps, [2]string{d, du.fingerprint})
+		h.add(d, du.below)
+		u.wrongBelow = u.wrongBelow || du.wrongBelow || diag.HasErrors(du.ifaceDiags)
 	}
+	u.beneath = sum()
 	src := u.srcHash
 	if s.mainModule != "" && name == s.mainModule {
 		// The entry module is checked with check.Config.Entry, which can
@@ -482,10 +571,11 @@ func (s *session) interfaceOf(u *unit) {
 			src += "|library"
 		}
 	}
-	u.key = moduleKey(s.compiler, u.module, src, deps)
-	if !u.definiteMiss && u.rec != nil && u.rec.Key == u.key && (!s.emitting() || s.emitValid(u.rec)) && s.goAnswers(u.rec) {
+	u.base = baseKey(s.compiler, u.module, src)
+	if s.answers(u) {
 		if ifc, err := iface.Decode(bytes.NewReader(u.rec.Iface)); err == nil {
-			u.hit, u.ifaceOK, u.ifc, u.fingerprint = true, true, ifc, u.rec.Fingerprint
+			u.hit, u.key = true, u.rec.Key
+			s.setInterface(u, ifc, u.rec.Fingerprint)
 			return
 		}
 		// A record that does not decode is treated as absent.
@@ -494,24 +584,22 @@ func (s *session) interfaceOf(u *unit) {
 	if u.ast == nil {
 		return
 	}
-	cfg, ok := s.config(u)
-	if !ok {
-		return
-	}
+	cfg := s.config(u, s.reader(u))
 	u.ifaceRan = true
-	if d := guard("interface", name, u.file, func() { u.ifc, u.ifaceDiags = s.fe.Interface(cfg, u.ast) }); d != nil {
+	var ifc *iface.Interface
+	if d := guard("interface", name, u.file, func() { ifc, u.ifaceDiags = s.fe.Interface(cfg, u.ast) }); d != nil {
 		s.bug(*d)
 		u.failed = true
 		return
 	}
-	if u.ifc == nil {
+	if ifc == nil {
 		s.bug(internalError("interface", name, u.file, "check.Interface returned no interface"))
 		u.failed = true
 		return
 	}
 	var fp string
 	var err error
-	if d := guard("interface fingerprint", name, u.file, func() { fp, err = iface.Fingerprint(u.ifc) }); d != nil {
+	if d := guard("interface fingerprint", name, u.file, func() { fp, err = iface.Fingerprint(ifc) }); d != nil {
 		s.bug(*d)
 		u.failed = true
 		return
@@ -521,7 +609,15 @@ func (s *session) interfaceOf(u *unit) {
 		u.failed = true
 		return
 	}
-	u.ifaceOK, u.fingerprint = true, fp
+	s.setInterface(u, ifc, fp)
+}
+
+// answers reports whether the module's record from an earlier run holds now.
+func (s *session) answers(u *unit) bool {
+	r := u.rec
+	return !u.definiteMiss && r != nil && r.Base == u.base &&
+		(r.Below == u.beneath || iface.Unchanged(below{s, u}, r.Reads)) &&
+		(!s.emitting() || s.emitValid(r)) && s.goAnswers(r)
 }
 
 // goAnswers reports whether what a record takes from Go still holds.
@@ -551,7 +647,7 @@ func (s *session) emitValid(r *cacheRecord) bool {
 		return false
 	}
 	for m, h := range r.Views {
-		if u := s.units[m]; u == nil || u.srcHash != h {
+		if u := s.units[m]; u == nil || !u.hit || u.key != h {
 			return false
 		}
 	}
@@ -613,19 +709,20 @@ func (s *session) checkOne(u *unit) {
 		u.failed = true
 		return
 	}
-	cfg, ok := s.config(u)
-	if !ok {
-		u.failed = true
-		return
-	}
+	cfg := s.config(u, s.reader(u))
+	defer func() { u.key = moduleKey(u.base, cfg.Deps.Reads(), u.asked.Answers().Digest()) }()
 	if d := guard("check", name, u.file, func() { u.result, u.checkDiags = s.fe.Check(cfg, u.ast) }); d != nil {
 		s.bug(*d)
 		u.failed = true
 		return
 	}
 	u.checked = true
+	if n := len(u.checkDiags); u.wrongBelow {
+		u.checkDiags = slices.DeleteFunc(u.checkDiags, func(d diag.Diagnostic) bool { return d.Code == CodeInternal })
+		u.failed = u.failed || len(u.checkDiags) < n
+	}
 	if u.lib && !diag.HasErrors(u.checkDiags) {
-		u.checkDiags = append(u.checkDiags, wrapperDiags(u, cfg.Deps)...)
+		u.checkDiags = append(u.checkDiags, wrapperDiags(u, cfg.Deps.Module)...)
 	}
 	if diag.HasErrors(u.checkDiags) {
 		u.failed = true

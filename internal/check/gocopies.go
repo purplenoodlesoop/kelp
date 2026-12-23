@@ -67,7 +67,7 @@ func (c *checker) sharesOver(t types.Type, v *types.Var, seen map[types.QName]bo
 		if any1(args) {
 			return true
 		}
-		d := c.dataByQ[con.Name]
+		d := c.dataOf(con.Name)
 		if d == nil || d.Builtin || seen[con.Name] || !mentions(t) {
 			return false
 		}

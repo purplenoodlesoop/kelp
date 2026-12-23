@@ -183,51 +183,22 @@ func Marshal(i *Interface) ([]byte, error) {
 	e := &encoder{}
 	out := wInterface{Version: Version, Module: c.Module}
 	for _, a := range c.Aliases {
-		sc := e.scope(nil, a.Params)
-		out.Aliases = append(out.Aliases, wAlias{Name: a.Name.Name, Params: e.vars(a.Params), Type: e.typ(sc, a.Type)})
+		out.Aliases = append(out.Aliases, e.alias(a))
 	}
 	for _, d := range c.Data {
-		sc := e.scope(nil, d.Params)
-		wd := wData{Name: d.Name.Name, Params: e.vars(d.Params), Builtin: d.Builtin, Opaque: d.Opaque}
-		for _, ct := range d.Ctors {
-			if ct.FieldNames != nil && len(ct.FieldNames) != len(ct.Fields) {
-				e.fail("variant %s has %d field names for %d fields", ct.Name, len(ct.FieldNames), len(ct.Fields))
-			}
-			if ct.Externals != nil && len(ct.Externals) != len(ct.Fields) {
-				e.fail("variant %s has %d external names for %d fields", ct.Name, len(ct.Externals), len(ct.Fields))
-			}
-			wd.Ctors = append(wd.Ctors, wCtor{Name: ct.Name, Fields: e.types(sc, ct.Fields), FieldNames: ct.FieldNames, Externals: ct.Externals})
-		}
-		out.Data = append(out.Data, wd)
+		out.Data = append(out.Data, e.data(d))
 	}
 	for _, ef := range c.Effects {
-		sc := e.scope(nil, ef.Params)
-		we := wEffect{Name: ef.Name.Name, Params: e.vars(ef.Params)}
-		for _, op := range ef.Ops {
-			osc := e.scope(sc, op.Vars)
-			we.Ops = append(we.Ops, wOp{Name: op.Name, Vars: e.vars(op.Vars), Params: e.types(osc, op.Params), Result: e.typ(osc, op.Result)})
-		}
-		out.Effects = append(out.Effects, we)
+		out.Effects = append(out.Effects, e.effect(ef))
 	}
 	for _, cl := range c.Classes {
-		sc := e.scope(nil, []*types.Var{cl.Param})
-		wc := wClass{Name: cl.Name.Name, Param: e.v(cl.Param), Supers: e.constraints(sc, cl.Supers)}
-		for _, m := range cl.Methods {
-			wc.Methods = append(wc.Methods, wMethod{Name: m.Name, Scheme: e.scheme(sc, m.Scheme), HasDefault: m.HasDefault})
-		}
-		out.Classes = append(out.Classes, wc)
+		out.Classes = append(out.Classes, e.class(cl))
 	}
 	for _, in := range c.Instances {
-		sc := e.scope(nil, in.Vars)
-		out.Instances = append(out.Instances, wInstance{
-			Class: in.ID.Class.Name, ClassMod: in.ID.Class.Module,
-			Head: in.ID.Head.Name, HeadModule: in.ID.Head.Module,
-			Module: in.Module, Vars: e.vars(in.Vars),
-			Type: e.typ(sc, in.Type), Context: e.constraints(sc, in.Context),
-		})
+		out.Instances = append(out.Instances, e.instance(in))
 	}
 	for _, v := range c.Values {
-		out.Values = append(out.Values, wValue{Name: v.Name, Scheme: e.scheme(nil, v.Scheme)})
+		out.Values = append(out.Values, e.value(v))
 	}
 	for _, r := range c.Reexports {
 		out.Reexports = append(out.Reexports, wReexport(r))
@@ -259,6 +230,58 @@ func Fingerprint(i *Interface) (string, error) {
 
 type encoder struct {
 	err error
+}
+
+func (e *encoder) alias(a *types.AliasInfo) wAlias {
+	return wAlias{Name: a.Name.Name, Params: e.vars(a.Params), Type: e.typ(e.scope(nil, a.Params), a.Type)}
+}
+
+func (e *encoder) data(d *types.DataInfo) wData {
+	sc := e.scope(nil, d.Params)
+	wd := wData{Name: d.Name.Name, Params: e.vars(d.Params), Builtin: d.Builtin, Opaque: d.Opaque}
+	for _, ct := range d.Ctors {
+		if ct.FieldNames != nil && len(ct.FieldNames) != len(ct.Fields) {
+			e.fail("variant %s has %d field names for %d fields", ct.Name, len(ct.FieldNames), len(ct.Fields))
+		}
+		if ct.Externals != nil && len(ct.Externals) != len(ct.Fields) {
+			e.fail("variant %s has %d external names for %d fields", ct.Name, len(ct.Externals), len(ct.Fields))
+		}
+		wd.Ctors = append(wd.Ctors, wCtor{Name: ct.Name, Fields: e.types(sc, ct.Fields), FieldNames: ct.FieldNames, Externals: ct.Externals})
+	}
+	return wd
+}
+
+func (e *encoder) effect(ef *types.EffectInfo) wEffect {
+	sc := e.scope(nil, ef.Params)
+	we := wEffect{Name: ef.Name.Name, Params: e.vars(ef.Params)}
+	for _, op := range ef.Ops {
+		osc := e.scope(sc, op.Vars)
+		we.Ops = append(we.Ops, wOp{Name: op.Name, Vars: e.vars(op.Vars), Params: e.types(osc, op.Params), Result: e.typ(osc, op.Result)})
+	}
+	return we
+}
+
+func (e *encoder) class(cl *types.ClassInfo) wClass {
+	sc := e.scope(nil, []*types.Var{cl.Param})
+	wc := wClass{Name: cl.Name.Name, Param: e.v(cl.Param), Supers: e.constraints(sc, cl.Supers)}
+	for _, m := range cl.Methods {
+		wc.Methods = append(wc.Methods, wMethod{Name: m.Name, Scheme: e.scheme(sc, m.Scheme), HasDefault: m.HasDefault})
+	}
+	return wc
+}
+
+func (e *encoder) instance(in *types.InstanceInfo) wInstance {
+	sc := e.scope(nil, in.Vars)
+	return wInstance{
+		Class: in.ID.Class.Name, ClassMod: in.ID.Class.Module,
+		Head: in.ID.Head.Name, HeadModule: in.ID.Head.Module,
+		Module: in.Module, Vars: e.vars(in.Vars),
+		Type: e.typ(sc, in.Type), Context: e.constraints(sc, in.Context),
+	}
+}
+
+func (e *encoder) value(v *Value) wValue {
+	return wValue{Name: v.Name, Scheme: e.scheme(nil, v.Scheme)}
 }
 
 // scope maps variable names to variables; inner scopes see outer ones.

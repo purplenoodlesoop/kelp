@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"kelp/internal/check"
+	"kelp/internal/iface"
 	"kelp/internal/syntax"
 )
 
@@ -680,7 +681,7 @@ func (m *rmatch) settle(t *testing.T, values []mval) bool {
 			m.arms = append(m.arms[:line:line], m.arms[line+1:]...)
 			continue
 		}
-		_, ds = check.Check(&check.Config{Module: "Main", Deps: stdIface}, mod)
+		_, ds = check.Check(&check.Config{Module: "Main", Deps: iface.Of(stdIface)}, mod)
 		if len(ds) == 0 {
 			for _, v := range values {
 				if i, _ := m.eval(v); i < 0 && !m.els {

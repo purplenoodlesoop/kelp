@@ -1224,3 +1224,10 @@ that a class asks about is an error with a place.
 
 The owner widened the later goal of self-hosting: everything in the compiler that
 can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting").
+
+## What is checked again after an edit, 2026-12-23
+
+Section 10 ("Separate compilation") says that `kelp build` checks exactly the
+modules that use what changed. Before, a change of any interface checked everything
+above the module. The one thing that is still coarse: modules that derive a class are
+checked again after any edit of the class's module, since its bodies are in them.

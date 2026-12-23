@@ -97,7 +97,7 @@ func (c *checker) addLibrary(mod *core.Module) {
 		return
 	}
 	head, eargs := types.Spine(effect)
-	info := c.effectByQ[head.(*types.Con).Name]
+	info := c.effectOf(head.(*types.Con).Name)
 	sub := map[*types.Var]types.Type{}
 	for i, v := range info.Params {
 		sub[v] = eargs[i]
@@ -193,10 +193,10 @@ func (c *checker) operationCall(info *types.EffectInfo, op *types.OpInfo, effect
 	}
 	head, args := types.Spine(result)
 	if con, ok := head.(*types.Con); ok && con.Name == types.ResultName && types.Equal(args[0], types.GoError) {
-		fail := types.Apply(effectCon(c.effectByQ[types.FailEffect]), types.GoError)
+		fail := types.Apply(effectCon(c.effectOf(types.FailEffect)), types.GoError)
 		failed, value := c.freshVar("error", types.GoError), c.freshVar("value", args[1])
 		arm := func(ctor string, v *core.Var, body core.Expr) *core.Arm {
-			for _, ct := range c.dataByQ[types.ResultName].Ctors {
+			for _, ct := range c.dataOf(types.ResultName).Ctors {
 				if ct.Name == ctor {
 					return &core.Arm{Span: at, Body: body, Pat: &core.PCtor{Info: of(result), Data: types.ResultName, Ctor: ctor, Tag: ct.Tag, TypeArgs: args,
 						Args: []core.Pattern{&core.PVar{Info: of(v.Type), Var: v}}}}

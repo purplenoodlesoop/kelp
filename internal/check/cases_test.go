@@ -11,6 +11,7 @@ import (
 
 	"kelp/internal/diag"
 	"kelp/internal/goimport"
+	"kelp/internal/iface"
 	"kelp/internal/stdlist"
 	"kelp/internal/syntax"
 	"kelp/internal/types"
@@ -171,7 +172,7 @@ func checkDir(t *testing.T, dir string, importer goimport.Importer, entry bool) 
 		if broken[name] {
 			return
 		}
-		res, ds := Check(&Config{Module: name, Deps: copyDeps(deps), Go: importer, Entry: entry && name == "Main"}, mods[name])
+		res, ds := Check(&Config{Module: name, Deps: iface.Of(copyDeps(deps)), Go: importer, Entry: entry && name == "Main"}, mods[name])
 		deps[name] = res.Interface
 		out = append(out, ds...)
 	}
@@ -229,7 +230,7 @@ func TestFixes(t *testing.T) {
 				if len(ds) > 0 {
 					return ds
 				}
-				_, ds = Check(&Config{Module: "Main", Deps: copyDeps(stdIface)}, m)
+				_, ds = Check(&Config{Module: "Main", Deps: iface.Of(copyDeps(stdIface))}, m)
 				return ds
 			}
 			src := []byte(c.src)
@@ -259,14 +260,14 @@ func TestInstancesOfSiblings(t *testing.T) {
 		deps := copyDeps(stdIface)
 		for _, m := range more {
 			p, _ := syntax.Parse(m+".kelp", []byte("import go \"net/http\" as Http\n\ninstance Show<Http.Request> {\n  show(value) { \"\" }\n}\n"))
-			res, ds := Check(&Config{Module: m, Deps: copyDeps(stdIface), Go: fakeGo()}, p)
+			res, ds := Check(&Config{Module: m, Deps: iface.Of(copyDeps(stdIface)), Go: fakeGo()}, p)
 			if len(ds) > 0 {
 				t.Fatal(ds)
 			}
 			deps[m] = res.Interface
 		}
 		p, _ := syntax.Parse(name+".kelp", []byte(src))
-		_, ds := Check(&Config{Module: name, Deps: deps, Go: fakeGo()}, p)
+		_, ds := Check(&Config{Module: name, Deps: iface.Of(deps), Go: fakeGo()}, p)
 		return ds
 	}
 	if ds := run("Main", "import A\n", "A"); len(ds) > 0 {
@@ -294,7 +295,7 @@ func TestManyFields(t *testing.T) {
 	if len(ds) > 0 {
 		t.Fatal(ds)
 	}
-	_, ds = Check(&Config{Module: "Main", Deps: copyDeps(stdIface)}, m)
+	_, ds = Check(&Config{Module: "Main", Deps: iface.Of(copyDeps(stdIface))}, m)
 	if len(ds) != 1 || ds[0].Code != CodeNonExhaustive {
 		t.Errorf("want one %s, got %v", CodeNonExhaustive, ds)
 	}
