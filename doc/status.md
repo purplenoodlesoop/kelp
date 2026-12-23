@@ -17,7 +17,8 @@ They are worked on in three steps:
 | 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Done |
 | 3. Optimizer and skills | 6 and 8 | Done |
 
-What is planned after that, and what is under discussion, is in the
+What is planned after that is the [roadmap](https://github.com/purplenoodlesoop/kelp/milestones),
+and what is under discussion is in the other
 [issues](https://github.com/purplenoodlesoop/kelp/issues).
 
 ## Parsed but not built yet
@@ -39,6 +40,10 @@ is, with before and after for each change.
 
 ## Working conventions
 
+- The roadmap is the milestones Now, Next and Later, and nothing else repeats
+  it. An issue gets one when the owner has decided it (`planned`); a `proposal`
+  has none; a bug goes to Now. Whoever merges a piece closes its issue in the same
+  go, and moves up from Next when Now runs empty.
 - The README is the project's public status. Whoever merges a piece updates its
   status table and date in the same merge, and its sample and picture when the
   syntax or a feature the sample could show changes: edit

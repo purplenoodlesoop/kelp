@@ -1772,7 +1772,8 @@ Requirements of stages 1 to 7, and where each is specified:
 What is planned, and what is under discussion, is in the
 [issues](https://github.com/purplenoodlesoop/kelp/issues), and only there:
 [`planned`](https://github.com/purplenoodlesoop/kelp/issues?q=is%3Aissue+label%3Aplanned) is decided and will be built,
-[`proposal`](https://github.com/purplenoodlesoop/kelp/issues?q=is%3Aissue+label%3Aproposal) is not decided. This document
+[`proposal`](https://github.com/purplenoodlesoop/kelp/issues?q=is%3Aissue+label%3Aproposal) is not decided.
+The order is the [roadmap](https://github.com/purplenoodlesoop/kelp/milestones): Now, Next and Later. This document
 says what Kelp is; a feature moves here when it is built.
 
 Each planned item gets its own stages and design, approved by the owner, before

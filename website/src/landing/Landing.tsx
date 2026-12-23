@@ -256,7 +256,7 @@ const Built = () => (
       <a href="https://github.com/purplenoodlesoop/island">That network</a> isn’t a demo. It was
       rewritten from another language, it connects real machines right now, and its tests put it on
       virtual ones that sleep, wake up and lose their connection. You can read all of it, starting
-      with the first lines.
+      with the first lines. And here is <a href={`${repository}/milestones`}>what comes next</a>.
     </p>
   </section>
 );

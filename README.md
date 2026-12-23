@@ -96,8 +96,10 @@ network.
 | **Skills** | The language's documentation, for agents | Works |
 | **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network | Works |
 
-Next: a JavaScript backend, and a compiler written in Kelp. Everything planned or under discussion is in the
-[issues](https://github.com/purplenoodlesoop/kelp/issues). Every change is checked on Linux (x86-64 and ARM) and macOS.
+The [roadmap](https://github.com/purplenoodlesoop/kelp/milestones) says what is
+being worked on now, what comes next and what later. What is under discussion is
+in the [other issues](https://github.com/purplenoodlesoop/kelp/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone).
+Every change is checked on Linux (x86-64 and ARM) and macOS.
 [`doc/status.md`](doc/status.md) has the details.
 
 ## Try it
