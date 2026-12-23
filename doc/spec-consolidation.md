@@ -1208,6 +1208,30 @@ Found by counting what std, lib and island wrote by hand, and approved by the ow
 the error. `Never` has the derived instances, so the result can be compared and
 shown, and an arm for `Err` is unreachable. Every type that nothing decides and
 that a class asks about is an error with a place.
+
+## Dropping a result, 2026-12-23
+
+The owner keeps the rule that a step has no value nobody takes, and `_ =` for
+dropping one on purpose. What made it a ritual is gone:
+
+1. **A block may end with `_ = e`** and then gives nothing. It may not end with a
+   binding of a name, nor with `Type _ = e`. `kelp fmt` removes a `()` after it,
+   unless a comment stands there.
+2. **`Chan.send` returns nothing** and does nothing on a closed channel.
+   `Chan.offer` waits in the same way and returns whether the value was sent.
+   `Lib.LocalSocket` has the same pair. `Chan.onSend` keeps the answer, which its
+   function takes or ignores.
+3. **`Task.start` returns nothing**, for a task that only acts; `Task.spawn` is for
+   a result that is awaited.
+4. **The error knows what was dropped.** A step without effects did nothing, so
+   `_ =` is not offered: "Map.insert changes nothing: it returns a new Map". For
+   `try` it says that a failure would go unnoticed. `_ =` before a call that
+   returns nothing is an error, and so is `_ =` before anything without effects,
+   except `Debug.log`, the one function with an effect that its type does not show.
+5. **Functions that need different effects stand together** in an array, and as the
+   branches of an `if` or a `match`, whatever comes first: the type has the effects
+   of all. Before, the first one fixed them.
+
 ## Speed of release builds, 2026-12-23
 
 1. `nix flake check` compares the results of the benchmark programs and counts their
@@ -1225,6 +1249,13 @@ that a class asks about is an error with a place.
 The owner widened the later goal of self-hosting: everything in the compiler that
 can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting").
 
+## When the value of an abort is evaluated, 2026-12-23
+
+`abort e` abandons the computation first, its cleanup and its tasks included, and then
+evaluates `e` where the match is written. It was so for a tail call and the other way
+round for the rest: the recovery `abort { waited(); value }` fell under the time limit of
+what it recovers from, and a crash of it was caught by a `Task.attempt` that was already
+abandoned.
 ## What is checked again after an edit, 2026-12-23
 
 Section 10 ("Separate compilation") says that `kelp build` checks exactly the

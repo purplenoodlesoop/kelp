@@ -13,203 +13,203 @@
       {
         "code": "E0308",
         "file": "Main.kelp",
-        "line": 22,
+        "line": 21,
         "col": 15,
         "message": "Url.URL has no field Hots"
       },
       {
         "code": "E0300",
         "file": "Main.kelp",
-        "line": 23,
+        "line": 22,
         "col": 22,
         "message": "type mismatch: expected String, found an integer literal"
       },
       {
         "code": "E0314",
         "file": "Main.kelp",
-        "line": 28,
+        "line": 26,
         "col": 7,
         "message": "the method Write of Io.ReadWriter is not given"
       },
       {
         "code": "E0511",
         "file": "Main.kelp",
-        "line": 33,
+        "line": 30,
         "col": 7,
         "message": "Ast.Expr cannot be implemented here: its method exprNode is private to the Go package go/ast"
       },
       {
         "code": "E0511",
         "file": "Main.kelp",
-        "line": 38,
+        "line": 34,
         "col": 7,
         "message": "Go.deref would copy a Http.Server, which holds a lock and must not be copied"
       },
       {
         "code": "E0511",
         "file": "Main.kelp",
-        "line": 39,
+        "line": 35,
         "col": 22,
         "message": "a Http.Server must not be copied"
       },
       {
         "code": "E0300",
         "file": "Main.kelp",
-        "line": 44,
+        "line": 39,
         "col": 13,
         "message": "Go.update takes a pointer to a Go struct, not a value of type Url.URL"
       },
       {
         "code": "E0308",
         "file": "Main.kelp",
-        "line": 48,
+        "line": 43,
         "col": 19,
         "message": "net/url.URL has no field Hots"
       },
       {
         "code": "E0300",
         "file": "Main.kelp",
-        "line": 49,
+        "line": 44,
         "col": 18,
         "message": "Go.update takes the changes as a record, not a value of type String"
       },
       {
         "code": "E0512",
         "file": "Main.kelp",
-        "line": 53,
+        "line": 48,
         "col": 23,
         "message": "Go.nil cannot be passed here: string has no nil"
       },
       {
         "code": "E0512",
         "file": "Main.kelp",
-        "line": 54,
+        "line": 49,
         "col": 13,
         "message": "Go.nil can only be passed to a Go parameter or field that accepts it"
       },
       {
         "code": "E0512",
         "file": "Main.kelp",
-        "line": 55,
+        "line": 50,
         "col": 19,
         "message": "this Go value is never nil, so Go.optional has nothing to do"
       },
       {
         "code": "E0512",
         "file": "Main.kelp",
-        "line": 56,
+        "line": 51,
         "col": 19,
         "message": "Go.optional takes the call of a Go function, or a Go field or variable"
       },
       {
         "code": "E0514",
         "file": "Main.kelp",
-        "line": 61,
+        "line": 55,
         "col": 16,
         "message": "a Kelp array cannot be passed here: the Go function may write to the slice or keep it, and would have a copy that nobody else sees"
       },
       {
         "code": "E0513",
         "file": "Main.kelp",
-        "line": 65,
+        "line": 59,
         "col": 3,
         "message": "User cannot be the type argument E of Slices.Sort: it must be one of ~int, ~int8, ~int16, ~int32, ~int64, ~uint, ~uint8, ~uint16, ~uint32, ~uint64, ~uintptr, ~float32, ~float64, ~string"
       },
       {
         "code": "E0513",
         "file": "Main.kelp",
-        "line": 66,
+        "line": 60,
         "col": 7,
         "message": "(Int, Int) cannot be the type argument E of Slices.Max: it must be one of ~int, ~int8, ~int16, ~int32, ~int64, ~uint, ~uint8, ~uint16, ~uint32, ~uint64, ~uintptr, ~float32, ~float64, ~string"
       },
       {
         "code": "E0513",
         "file": "Main.kelp",
-        "line": 67,
+        "line": 61,
         "col": 7,
         "message": "Array\u003cInt\u003e cannot be the key of a Go map: values of type Array\u003cInt\u003e have no equality in Go"
       },
       {
         "code": "E0305",
         "file": "Main.kelp",
-        "line": 72,
+        "line": 65,
         "col": 7,
         "message": "the type argument T of Sync.OnceValue is not determined by its use"
       },
       {
         "code": "E0502",
         "file": "Main.kelp",
-        "line": 76,
+        "line": 68,
         "col": 12,
         "message": "the Go type Cmp.Ordered cannot be used: it is a constraint, which limits the type arguments of generic functions and types; Go has no values of such a type"
       },
       {
         "code": "E0300",
         "file": "Main.kelp",
-        "line": 80,
+        "line": 72,
         "col": 37,
         "message": "a number is not a type; only the size of a fixed-size Go array is written so, Go.Array\u003cByte, 32\u003e"
       },
       {
         "code": "E0303",
         "file": "Main.kelp",
-        "line": 85,
+        "line": 77,
         "col": 23,
         "message": "Strings.ToUpper takes no type arguments"
       },
       {
         "code": "E0513",
         "file": "Main.kelp",
-        "line": 86,
+        "line": 78,
         "col": 7,
         "message": "Int cannot be the type argument S of Slices.Clone: it must be one of ~[]int64"
       },
       {
         "code": "E0303",
         "file": "Main.kelp",
-        "line": 86,
+        "line": 78,
         "col": 30,
         "message": "Slices.Clone takes 2 type arguments, but 3 are given"
       },
       {
         "code": "E0512",
         "file": "Main.kelp",
-        "line": 86,
+        "line": 78,
         "col": 35,
         "message": "Go.nil cannot be passed here: int64 has no nil"
       },
       {
         "code": "E0303",
         "file": "Main.kelp",
-        "line": 87,
+        "line": 79,
         "col": 12,
         "message": "only Go functions and types take written type arguments"
       },
       {
         "code": "E0300",
         "file": "Main.kelp",
-        "line": 88,
+        "line": 80,
         "col": 21,
         "message": "Go.underlying takes a value of a Go named type made from another type, such as a string or a number, not a String"
       },
       {
         "code": "E0300",
         "file": "Main.kelp",
-        "line": 89,
+        "line": 81,
         "col": 21,
         "message": "Go.underlying takes a value of a Go named type made from another type, such as a string or a number, not a Url.URL"
       },
       {
         "code": "E0300",
         "file": "Main.kelp",
-        "line": 93,
+        "line": 84,
         "col": 27,
         "message": "Go.Interface takes a record of function types that require Go, one for each method"
       },
       {
         "code": "E0300",
         "file": "Main.kelp",
-        "line": 93,
+        "line": 84,
         "col": 52,
         "message": "Go.Interface takes a record of function types that require Go, one for each method"
       }

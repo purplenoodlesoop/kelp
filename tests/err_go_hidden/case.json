@@ -6,15 +6,15 @@
       {
         "code": "E0513",
         "file": "Main.kelp",
-        "line": 14,
+        "line": 13,
         "col": 7,
         "message": "Slices.Clone cannot be used with Go.Slice\u003cGo.Ptr\u003cSide.gear\u003e\u003e: Go does not let another package name that type"
       },
       {
         "code": "E0513",
         "file": "Main.kelp",
-        "line": 17,
-        "col": 11,
+        "line": 15,
+        "col": 25,
         "message": "Go.sliceSet cannot be used with Go.Ptr\u003cSide.gear\u003e: Go does not let another package name that type"
       }
     ]

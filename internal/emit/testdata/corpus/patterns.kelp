@@ -407,7 +407,6 @@ anyTests[Go, Test]() {
 typeTests[Go, Test]() {
   Test.assertEqual(Err("cannot open /nonexistent/kelp"), attempt(() -> {
     _ = Os.Open("/nonexistent/kelp")
-    ()
   }))
   Test.assertEqual(Err("path /nonexistent/kelp"), attempt(() -> {
     _ = Os.ReadDir("/nonexistent/kelp")
@@ -415,7 +414,6 @@ typeTests[Go, Test]() {
   }) |> onlyRemove)
   Test.assertEqual(Err("not a number"), attempt(() -> {
     _ = Strconv.Atoi("x")
-    ()
   }))
   Test.assertEqual("plain", what(Errors.New("plain")))
   Test.assertEqual("writes itself", readerKind(Io.NopCloser(Strings.NewReader("x"))))

@@ -22,9 +22,15 @@ class Sink<c> {
 /// send waits for a receiver.
 Chan<a> make[Async](Int capacity)
 
-/// Sends a value, waiting while the channel is full. False when the channel is closed, and then
-/// nothing was sent.
-Bool send[Async, Sink<c>](c<a> channel, a value) {
+/// Sends a value, waiting while the channel is full. It does nothing when the channel is closed;
+/// `offer` tells.
+send[Async, Sink<c>](c<a> channel, a value) {
+  _ = offer(channel, value)
+}
+
+/// Sends a value as `send` does, waiting in the same way, and returns whether it was sent: False
+/// when the channel is closed.
+Bool offer[Async, Sink<c>](c<a> channel, a value) {
   _send(_sink(channel), value)
 }
 

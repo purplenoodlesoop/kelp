@@ -43,10 +43,9 @@ types[Test, Go]() {
   stack = Go.ptr(Side.Stack(Items = Go.arrayToSlice(["a", "b"]), Limit = 3))
   Test.assertEqual(True, stack.Push("c"))
   texts = Strings.Builder() |> Go.ptr
-  Test.assertEqual("fine", match try(() -> stack.Each((i, x) -> {
-    _ = texts.WriteString(Show.show(i) ++ x)
-    ()
-  })) {
+  Test.assertEqual("fine", match try(() ->
+    stack.Each((i, x) -> { _ = texts.WriteString(Show.show(i) ++ x) })
+  ) {
     Ok(()) -> "fine",
     Err(e) -> Go.errorMessage(e)
   })
@@ -109,6 +108,13 @@ writtenTypeArguments[Test, Go]() {
   Test.assertEqual(True, stack.Push("a"))
 }
 
+// A literal takes its default before a field of the value it is in is chosen.
+ofLiterals[Test, Go]() {
+  pair = Side.MakePair("k", 5)
+  Test.assertEqual(("k", 5), (pair.First, pair.Second))
+  Test.assertEqual("k 1.5", Side.MakePair("k", 1.5).Text())
+}
+
 underlying[Test, Go]() {
   Test.assertEqual(1000000000, Go.underlying(Time.Second))
   Test.assertEqual("1000000000", Show.show(Go.underlying(Time.Second)))
@@ -132,13 +138,7 @@ unexported[Test, Go]() {
     Ok(text) -> text,
     Err(e) -> Go.errorMessage(e)
   })
-  Test.assertEqual(
-    8,
-    Side.Twice(machine, (m) -> {
-      _ = m.Faster(3)
-      ()
-    })
-  )
+  Test.assertEqual(8, Side.Twice(machine, (m) -> { _ = m.Faster(3) }))
   Test.assertEqual([1, 2], Functor.map(Go.sliceToArray(machine.Parts()), (part) -> part.Size))
   kept = [machine, Side.NewMachine("o")]
   Test.assertEqual(["n", "o"], Functor.map(kept, (m) -> m.Name))

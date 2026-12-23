@@ -25,7 +25,7 @@ receivingFromALocalSocketEnds[Test, Go, Async]() {
     ended = try(() -> LocalSocket.connect(path, (connection) -> {
       nothing = briefly(() -> LocalSocket.receive(connection, 1))
       // The other direction still works.
-      (nothing, LocalSocket.send(connection, Bytes.fromArray([1])))
+      (nothing, LocalSocket.offer(connection, Bytes.fromArray([1])))
     }))
     Test.assertEqual(Ok((None, True)), ended)
   })
@@ -35,7 +35,7 @@ sendingToALocalSocketEnds[Test, Go, Async]() {
   much = Bytes.fromArray(Array.repeat(7, 4_000_000))
   besideSilence((path) -> {
     ended = try(() ->
-      LocalSocket.connect(path, (connection) -> briefly(() -> LocalSocket.send(connection, much)))
+      LocalSocket.connect(path, (connection) -> briefly(() -> LocalSocket.offer(connection, much)))
     )
     Test.assertEqual(Ok(None), ended)
   })
@@ -70,10 +70,8 @@ aCallWithoutADeadlineEnds[Test, Go, Async]() {
 sendingToACallerEnds[Test, Go, Async]() {
   told = Chan.make(1)
   Streaming<Everything, Everything> flood = Streaming(path = "/test.Flood/All")
-  route = Rpc.streaming(flood, (_, _, send) -> {
-    _ = Chan.send(told, briefly(() -> sendForEver(send)) == None)
-    ()
-  })
+  route =
+    Rpc.streaming(flood, (_, _, send) -> Chan.send(told, briefly(() -> sendForEver(send)) == None))
   served = try(() -> Rpc.serve(Plain(here), Rpc.defaults, [route], (address) -> {
     target = Target(address, security = Plaintext, source = AnyPort)
     Task.race(

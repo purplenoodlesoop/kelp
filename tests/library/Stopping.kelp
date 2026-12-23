@@ -16,27 +16,20 @@ library[Go, Async](fn[Stopping, Go, Async]() serve) {
   _ = Device.Started.Add(1)
   Task.sleep(Time.milliseconds(50))
   stop = Chan.make(1)
-  _ = Task.spawn(() -> {
+  Task.start(() -> {
     _ = Chan.receive(stop)
     unreachable("a task of the library")
   })
   using(
     () -> (),
-    (_) -> {
-      _ = Device.Released.Add(1)
-      ()
-    },
+    (_) -> { _ = Device.Released.Add(1) },
     (_) -> {
       _ = runState(0, () -> match serve() {
         Stopping.calls() -> State.modify((n) -> (n + 1, n + 1)),
         // Leaving the match would stop the library, and Go is in between.
-      Stopping.leave() -> abort (),
-      Stopping.stop() -> {
-          _ = Chan.send(stop, ())
-          ()
-        }
+        Stopping.leave() -> abort (),
+        Stopping.stop() -> Chan.send(stop, ())
       })
-      ()
     }
   )
 }

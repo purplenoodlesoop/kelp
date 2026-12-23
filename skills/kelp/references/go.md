@@ -183,7 +183,6 @@ main[Go]() {
     Fail.raise(_) -> abort (),
     else -> ()
   })
-  ()
 }
 
 // `httptest` runs a server's routes without a network.

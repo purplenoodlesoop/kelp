@@ -14,7 +14,7 @@
         "test": "assertionInATask",
         "pure": false,
         "status": "fail",
-        "line": 12,
+        "line": 11,
         "message": "assertEqual failed\n  expected: 1\n  actual:   2"
       },
       {
@@ -22,8 +22,8 @@
         "test": "crashInATask",
         "pure": false,
         "status": "fail",
-        "line": 17,
-        "message": "Checks.kelp:18:35: no"
+        "line": 14,
+        "message": "Checks.kelp:15:35: no"
       }
     ],
     "diagnostics": []

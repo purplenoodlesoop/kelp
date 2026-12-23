@@ -286,6 +286,8 @@ linksAreFollowed[Test, Go]() {
     Test.assertEqual(None, File.info(folder ++ "/broken"))
     File.remove(folder ++ "/link")
     Test.assertEqual("x", File.read(folder ++ "/target"))
+    File.replace(folder ++ "/broken", "y")
+    Test.assertEqual("y", File.read(folder ++ "/nowhere"))
   })
 }
 

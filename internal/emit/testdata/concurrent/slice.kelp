@@ -9,10 +9,7 @@ effect Counter {
 }
 
 functionsInASlice[Go, Test]() {
-  often = () -> Foldable.forEach(Array.range(0, 5000), (_) -> {
-    _ = Counter.next()
-    ()
-  })
+  often = () -> Foldable.forEach(Array.range(0, 5000), (_) -> { _ = Counter.next() })
   (_, n) = runState(0, () -> match Help.RunAllAtOnce(Go.arrayToSlice(Array.repeat(often, 16))) {
     Counter.next() -> State.modify((n) -> (n, n + 1))
   })

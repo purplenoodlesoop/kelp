@@ -203,7 +203,12 @@ func (g *generator) block(d int) string {
 		}
 		b.WriteString(g.expr(d) + g.pick("\n", "\n\n", " // step\n", "\n// line\n"))
 	}
-	b.WriteString(g.expr(d) + g.gap())
+	switch g.r.Intn(5) {
+	case 0: // gives nothing
+		b.WriteString("_ = " + g.expr(d) + g.pick("", "", "\n()", "\n()", " // step\n()", "\n// line\n()", "\n() // step\n") + g.gap())
+	default:
+		b.WriteString(g.expr(d) + g.gap())
+	}
 	return b.String() + "}"
 }
 

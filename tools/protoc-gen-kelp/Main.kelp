@@ -140,5 +140,4 @@ Bytes _readAll[Go, Fail<String>]() {
 
 _write[Go, Fail<String>](Bytes bytes) {
   _ = mapError(Go.errorMessage, () -> Os.Stdout.Write(Go.fromBytes(bytes)))
-  ()
 }

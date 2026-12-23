@@ -53,6 +53,12 @@
       },
       {
         "module": "Main",
+        "test": "ofLiterals",
+        "pure": false,
+        "status": "pass"
+      },
+      {
+        "module": "Main",
         "test": "underlying",
         "pure": false,
         "status": "pass"

@@ -1,6 +1,7 @@
 // Text from Go is made valid UTF-8 wherever it becomes a String, and runes and
 // Go's own number types cross the boundary.
 
+import Std.Chan
 import Std.Go
 import go "example.org/e2e/go_text/goside" as Side
 import go "strconv" as Strconv
@@ -34,6 +35,13 @@ collections[Test, Go]() {
   Test.assertEqual(fixed, Go.deref(Side.Point()))
   Test.assertEqual([fixed, "ok"], Go.fixedToArray(Side.Fixed()))
   Go.sliceForEach(Side.Texts(), (text) -> Test.assert(text == "ok" || text == fixed))
+}
+
+channels[Test, Go, Async]() {
+  texts = Side.Channel()
+  Test.assertEqual(Some(fixed), Chan.receive(texts))
+  Test.assertEqual(Some(fixed), Chan.select([Chan.onReceive(texts, (text) -> text)]))
+  Chan.forEach(texts, (text) -> Test.assertEqual(fixed, text))
 }
 
 elsewhere[Test, Go]() {

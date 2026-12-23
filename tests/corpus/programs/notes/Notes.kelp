@@ -9,7 +9,6 @@ setup[Database]() {
     "create table notes (id integer primary key, text text not null, rating real)",
     []
   )
-  ()
 }
 
 Int add[Database](String text, Option<Float> rating) {

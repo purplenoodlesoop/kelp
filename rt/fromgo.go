@@ -53,29 +53,50 @@ func ContextOf(args ...any) context.Context {
 // FromGo runs body for one call from Go. The scope of the call is tied to the
 // Go context tie, if there is one. A nil c is a function without handlers.
 func FromGo[R any](c *Crossed, tie context.Context, body func(*Ctx) R) (R, *Failed) {
-	result, x := attempt(func() R {
-		switch {
-		case c == nil:
-			return body(nil)
-		case !c.scope:
-			return body(c.ctx)
-		case tie == nil:
-			return run(open(context.Background()), c.ctx, body)
+	result, failed := called(c, tie, body)
+	if failed != nil {
+		failed = c.ended(failed.x)
+	}
+	return result, failed
+}
+
+// called is attempt for a call from Go, without a function of its own, as every
+// packet of a library may be such a call.
+func called[R any](c *Crossed, tie context.Context, body func(*Ctx) R) (result R, failed *Failed) {
+	returned := false
+	defer func() {
+		if returned {
+			return
 		}
-		return run(open(tie), c.ctx, body)
-	})
-	switch s := x.(type) {
-	case nil:
-		return result, nil
-	case *raised:
-		if s.to == c {
-			return result, &Failed{failure{s.err}}
+		if x := recover(); x != nil {
+			failed = &Failed{kept(x)}
 		}
+		// Otherwise Go code is ending the goroutine (runtime.Goexit), and
+		// nothing below here runs again.
+	}()
+	switch {
+	case c == nil:
+		result = body(nil)
+	case !c.scope:
+		result = body(c.ctx)
+	case tie == nil:
+		result = run(open(context.Background()), c.ctx, body)
+	default:
+		result = run(open(tie), c.ctx, body)
+	}
+	returned = true
+	return result, nil
+}
+
+// ended is how a call that panicked with x ended.
+func (c *Crossed) ended(x any) *Failed {
+	if s, ok := x.(*raised); ok && s.to == c {
+		return &Failed{failure{s.err}}
 	}
 	if s, ok := x.(abortSignal); ok {
 		x = &Crashed{Msg: "an abort cannot leave a function that Go called: handle the effect inside the function", Loc: kelpLocation(), Value: s}
 	}
-	return result, &Failed{x}
+	return &Failed{x}
 }
 
 // Failed is how a call from Go ended instead of returning.

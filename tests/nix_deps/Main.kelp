@@ -7,5 +7,4 @@ import go "fmt" as Fmt
 
 main[Go]() {
   _ = try(() -> Fmt.Println(Loud.Shout(Greeting.greeting("Ann"))))
-  ()
 }

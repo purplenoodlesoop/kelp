@@ -16,13 +16,10 @@ deeper[Go, r](a value, Int depth, fn[Go, r](Int) action) {
 }
 
 throughDeeper[Go, Test]() {
-  (_, n) = runState(0, () ->
-    match deeper(1, 2, (_) -> Foldable.forEach(Array.range(0, 5000), (_) -> {
-      _ = Counter.next()
-      ()
-    })) {
-      Counter.next() -> State.modify((n) -> (n, n + 1))
-    }
-  )
+  (_, n) = runState(0, () -> match deeper(1, 2, (_) ->
+    Foldable.forEach(Array.range(0, 5000), (_) -> { _ = Counter.next() })
+  ) {
+    Counter.next() -> State.modify((n) -> (n, n + 1))
+  })
   Test.assertEqual(80000, n)
 }
