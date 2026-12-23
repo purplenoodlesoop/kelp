@@ -1442,10 +1442,15 @@ declaration states its types. It serializes to a deterministic file so that a la
 per-module build (`kelp compile-module`) can pass interfaces between
 processes. Modules with no dependency between them are checked in parallel.
 
+After an edit `kelp build` checks the edited modules and those that use a
+declaration that changed, and no others: a module that imports another one is not
+checked again for what it does not use. The result is that of a build from
+nothing.
+
 Generated code depends on the bodies of another module in one case: a derived
 instance is written out from the instances that the class's module has for the
-view types and the functions these call. A change in the class's module rebuilds
-the modules that derive the class, as a change of its interface does.
+view types and the functions these call. Any change in the class's module rebuilds
+the modules that derive the class.
 
 ### Core IR
 
@@ -1714,6 +1719,11 @@ is built. Nothing built earlier may close the way to them.
   - Kelp then needs an earlier Kelp to be built. The generated Go of the last
     release is what a fresh build starts from.
   - It begins when the present Kelp is done and the syntax is frozen.
+- **Types and signatures in Nix steps of their own.** After an edited signature Nix
+  builds again what mentions it or a type of its module. With a module's types apart
+  from its signatures only the first would remain: about 7 steps instead of 20 for
+  an edit in kelp-island, by estimate. It splits each module's Go package in two, so
+  it waits until the need shows.
 - **Kelp on GitHub.** GitHub colours only languages in its
   [Linguist](https://github.com/github-linguist/linguist) project. A pull request
   there adds Kelp, with a TextMate grammar and samples, once Linguist's condition

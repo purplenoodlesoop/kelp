@@ -53,7 +53,7 @@ func (c *checker) goRow(fn *types.GoFunc) *types.EffectRow {
 		row.Labels = append(row.Labels, c.goEffect())
 	}
 	if fn != nil && fn.Error {
-		if fail := c.effectByQ[types.FailEffect]; fail != nil {
+		if fail := c.effectOf(types.FailEffect); fail != nil {
 			row.Labels = append(row.Labels, types.Apply(effectCon(fail), types.GoError))
 		}
 	}
@@ -325,7 +325,7 @@ func (c *checker) changeable(t types.Type, allowed func(types.Type) bool) types.
 				return nil
 			}
 			seen[con.Name] = true
-			d := c.dataByQ[con.Name]
+			d := c.dataOf(con.Name)
 			if d == nil {
 				return t
 			}

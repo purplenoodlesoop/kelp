@@ -239,19 +239,15 @@ func TestStaleFiles(t *testing.T) {
 	}
 }
 
-func TestModuleKeyDependsOnEveryInput(t *testing.T) {
+func TestBaseKeyDependsOnEveryInput(t *testing.T) {
 	m := &module{source: &source{module: "M", file: "M.kelp"}}
-	base := moduleKey("c", m, "s", [][2]string{{"A", "1"}})
-	variants := []string{
-		moduleKey("c2", m, "s", [][2]string{{"A", "1"}}),
-		moduleKey("c", m, "s2", [][2]string{{"A", "1"}}),
-		moduleKey("c", m, "s", [][2]string{{"A", "2"}}),
-		moduleKey("c", m, "s", [][2]string{{"A", "1"}, {"B", "1"}}),
-		moduleKey("c", m, "s", nil),
-		moduleKey("c", &module{source: &source{module: "M", file: "M.kelp", std: true}}, "s", [][2]string{{"A", "1"}}),
-	}
+	base := baseKey("c", m, "s")
 	seen := map[string]bool{base: true}
-	for i, v := range variants {
+	for i, v := range []string{
+		baseKey("c2", m, "s"),
+		baseKey("c", m, "s2"),
+		baseKey("c", &module{source: &source{module: "M", file: "M.kelp", std: true}}, "s"),
+	} {
 		if seen[v] {
 			t.Errorf("variant %d collides", i)
 		}

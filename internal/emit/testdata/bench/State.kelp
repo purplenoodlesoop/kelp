@@ -1,0 +1,61 @@
+// A server that keeps its maps in one State, as a record that every request
+// changes a part of (bench/state).
+
+import Std.Array
+import Std.Map (Map)
+
+type Edge(
+  Map<Int, Int> enrolled,
+  Map<Int, Int> attempts,
+  Array<Int> rosters,
+  Int events,
+  String name
+)
+
+enroll[State<Edge>](Int device, Int at) {
+  State.update((edge) -> Edge(...edge, enrolled = Map.insert(edge.enrolled, device, at)))
+}
+
+forget[State<Edge>](Int device) {
+  State.update((edge) -> Edge(...edge, enrolled = Map.remove(edge.enrolled, device)))
+}
+
+Int attempt[State<Edge>](Int source) {
+  Edge(attempts, ...) = State.get()
+  count = getOr(Map.get(attempts, source), 0) + 1
+  State.update((edge) ->
+    Edge(...edge, attempts = Map.insert(attempts, source, count), events = edge.events + 1)
+  )
+  count
+}
+
+publish[State<Edge>](Int slot, Int version) {
+  State.update((edge) ->
+    Edge(...edge, rosters = getOr(Array.set(edge.rosters, slot, version), edge.rosters))
+  )
+}
+
+Int handle[State<Edge>](Int request) {
+  enroll(request % 1000, request)
+  count = attempt(request % 50)
+  publish(request % 16, request)
+  if request % 8 == 0 { forget((request + 500) % 1000) }
+  Edge now = State.get()
+  count + Map.length(now.enrolled)
+}
+
+Int serveFrom[State<Edge>](Int request, Int answers) {
+  if request == 0 { answers } else { serveFrom(request - 1, answers + handle(request)) }
+}
+
+Int serve(Int requests) {
+  start = Edge(
+    enrolled = Empty.empty(),
+    attempts = Empty.empty(),
+    rosters = Array.repeat(0, 16),
+    events = 0,
+    name = "edge"
+  )
+  (answers, edge) = runState(start, () -> serveFrom(requests, 0))
+  answers + edge.events
+}

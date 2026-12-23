@@ -22,6 +22,7 @@ type checker struct {
 	mod    *syntax.Module
 	name   string
 	file   string
+	deps   *iface.Reader // cfg.Deps, never nil
 	supply types.Supply
 	diags  []diag.Diagnostic
 
@@ -33,8 +34,8 @@ type checker struct {
 	goImports []*goImportInfo
 	goQuals   map[string]*goImportInfo
 
-	// Global tables by canonical name: local declarations and every
-	// dependency, for exhaustiveness, instance resolution and supers.
+	// Global tables by canonical name: local declarations and what was looked
+	// up in other modules (dataOf, classByName, effectOf, instance), for exhaustiveness, instance resolution and supers.
 	dataByQ   map[types.QName]*types.DataInfo
 	classByQ  map[types.QName]*types.ClassInfo
 	effectByQ map[types.QName]*types.EffectInfo
@@ -117,10 +118,38 @@ type checker struct {
 type scope struct {
 	types  map[string]*typeEnt
 	values map[string]*valueEnt
+
+	// For what an imported module makes visible: names are looked up in it when
+	// they are first asked for, so that deps knows which this module depends on.
+	deps   *iface.Reader
+	module string
+	loaded map[string]bool
 }
 
 func newScope() *scope {
 	return &scope{types: map[string]*typeEnt{}, values: map[string]*valueEnt{}}
+}
+
+// typ returns the type, effect or class of a name, or nil.
+func (s *scope) typ(name string) *typeEnt {
+	s.load(name)
+	return s.types[name]
+}
+
+// value returns the function, constant or variant of a name, or nil.
+func (s *scope) value(name string) *valueEnt {
+	s.load(name)
+	return s.values[name]
+}
+
+func (s *scope) typeNames() []string {
+	s.loadAll()
+	return keysOf(s.types)
+}
+
+func (s *scope) valueNames() []string {
+	s.loadAll()
+	return keysOf(s.values)
 }
 
 type typeEnt struct {
@@ -243,6 +272,7 @@ type instEnt struct {
 func newChecker(cfg *Config, m *syntax.Module) *checker {
 	c := &checker{
 		cfg:       cfg,
+		deps:      cfg.Deps,
 		mod:       m,
 		name:      cfg.Module,
 		file:      m.File,
@@ -264,6 +294,9 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		finished:  map[*core.Lambda]*core.Derived{},
 		neverIn:   map[types.QName]bool{},
 	}
+	if c.deps == nil {
+		c.deps = iface.Of(nil)
+	}
 	c.supply.Bound = func(sub, sup *types.EffectRow, expected, actual types.Type) {
 		if c.body == nil {
 			return
@@ -277,37 +310,14 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 	if c.file == "" {
 		c.file = m.Span().File
 	}
-	// Every dependency's descriptors are reachable by canonical name, in
-	// a deterministic order.
-	paths := make([]string, 0, len(cfg.Deps))
-	for p := range cfg.Deps {
-		paths = append(paths, p)
-	}
-	sort.Strings(paths)
-	for _, p := range paths {
-		i := cfg.Deps[p]
-		if i == nil {
-			continue
-		}
-		for _, d := range i.Data {
-			c.dataByQ[d.Name] = d
-		}
-		for _, cl := range i.Classes {
-			c.classByQ[cl.Name] = cl
-		}
-		for _, e := range i.Effects {
-			c.effectByQ[e.Name] = e
-		}
-		for _, in := range i.Instances {
-			prev, dup := c.instances[in.ID]
-			if !dup {
-				c.instances[in.ID] = &instEnt{info: in}
-			} else if prev.info.Module != in.Module {
-				// Only possible for Go types, whose instances any module
-				// may declare.
-				c.errorf(CodeDuplicateInstance, firstImport(m), "the modules %s and %s both declare an instance %s<%s>; a program may have only one",
-					prev.info.Module, in.Module, in.ID.Class.Name, types.DefaultQualify(in.ID.Head))
-			}
+	// Any module may declare an instance for a Go type, so two may.
+	for _, in := range c.deps.Foreign() {
+		prev := c.instances[in.ID]
+		if prev == nil {
+			c.instances[in.ID] = &instEnt{info: in}
+		} else {
+			c.errorf(CodeDuplicateInstance, firstImport(m), "the modules %s and %s both declare an instance %s<%s>; a program may have only one",
+				prev.info.Module, in.Module, in.ID.Class.Name, types.DefaultQualify(in.ID.Head))
 		}
 	}
 	return c
@@ -342,57 +352,145 @@ func effectCon(e *types.EffectInfo) *types.Con {
 	return &types.Con{Name: e.Name, Kind: types.Arrow(types.KEffect, ks...)}
 }
 
-// scopeOf builds the namespaces of what a module makes visible. The
+// scopeOf returns the namespaces of what a module makes visible. The
 // constructors of opaque types are included, so that using one gives a
 // message that says so.
-func (c *checker) scopeOf(i *iface.Interface) *scope {
-	s := ownScope(i)
-	for _, r := range i.Reexports {
-		if origin := c.cfg.Deps[r.Module]; origin != nil {
-			s.add(ownScope(origin), r.Name)
-		}
-	}
+func (c *checker) scopeOf(module string) *scope {
+	s := newScope()
+	s.deps, s.module, s.loaded = c.deps, module, map[string]bool{}
 	return s
 }
 
-// ownScope is scopeOf without re-exports.
-func ownScope(i *iface.Interface) *scope {
-	s := newScope()
-	for _, a := range i.Aliases {
-		s.types[a.Name.Name] = &typeEnt{q: a.Name, alias: a}
+func (s *scope) load(name string) {
+	if s.deps == nil || s.loaded[name] {
+		return
 	}
-	for _, d := range i.Data {
-		if iface.Hidden(d.Name.Name) {
-			continue
+	s.loaded[name] = true
+	t, v := s.deps.Visible(s.module, name)
+	switch {
+	case t == nil:
+	case t.Alias != nil:
+		s.types[name] = &typeEnt{q: t.Alias.Name, alias: t.Alias}
+	case t.Data != nil:
+		s.types[name] = &typeEnt{q: t.Data.Name, con: t.Data.Con(), data: t.Data}
+	case t.Effect != nil:
+		s.types[name] = &typeEnt{q: t.Effect.Name, con: effectCon(t.Effect), effect: t.Effect}
+	case t.Class != nil:
+		s.types[name] = &typeEnt{q: t.Class.Name, class: t.Class}
+	}
+	switch {
+	case v == nil:
+	case v.Ctor != nil:
+		s.values[name] = &valueEnt{kind: valCtor, q: v.Data.Name, data: v.Data, ctor: v.Ctor}
+	default:
+		s.values[name] = &valueEnt{kind: valGlobal, q: types.QName{Module: v.Module, Name: v.Value.Name}, scheme: v.Value.Scheme}
+	}
+}
+
+// loadAll loads every name, for what is said about a name that is unknown.
+func (s *scope) loadAll() {
+	if s.deps == nil {
+		return
+	}
+	all := func(i *iface.Interface, only func(string) bool) {
+		if i == nil {
+			return
 		}
-		s.types[d.Name.Name] = &typeEnt{q: d.Name, con: d.Con(), data: d}
-		for _, ct := range d.Ctors {
-			s.values[ct.Name] = &valueEnt{kind: valCtor, q: d.Name, data: d, ctor: ct}
+		load := func(name string) {
+			if only(name) {
+				s.load(name)
+			}
+		}
+		for _, a := range i.Aliases {
+			load(a.Name.Name)
+		}
+		for _, d := range i.Data {
+			for _, ct := range d.Ctors {
+				if only(d.Name.Name) {
+					s.load(ct.Name)
+				}
+			}
+			load(d.Name.Name)
+		}
+		for _, e := range i.Effects {
+			load(e.Name.Name)
+		}
+		for _, cl := range i.Classes {
+			load(cl.Name.Name)
+		}
+		for _, v := range i.Values {
+			load(v.Name)
 		}
 	}
-	for _, e := range i.Effects {
-		if !iface.Hidden(e.Name.Name) {
-			s.types[e.Name.Name] = &typeEnt{q: e.Name, con: effectCon(e), effect: e}
+	i := s.deps.Module(s.module)
+	all(i, func(name string) bool { return !iface.Hidden(name) })
+	if i != nil {
+		for _, r := range i.Reexports {
+			all(s.deps.Module(r.Module), func(name string) bool { return name == r.Name })
 		}
 	}
-	for _, cl := range i.Classes {
-		if iface.Hidden(cl.Name.Name) {
-			continue
+}
+
+// dataOf returns the descriptor of a data type of this or any other module, or
+// nil.
+func (c *checker) dataOf(q types.QName) *types.DataInfo {
+	d, ok := c.dataByQ[q]
+	if !ok {
+		if o := c.elsewhereDecl(q); o != nil {
+			d = o.Data
 		}
-		s.types[cl.Name.Name] = &typeEnt{q: cl.Name, class: cl}
+		c.dataByQ[q] = d
 	}
-	for _, v := range i.Values {
-		s.values[v.Name] = &valueEnt{kind: valGlobal, q: types.QName{Module: i.Module, Name: v.Name}, scheme: v.Scheme}
+	return d
+}
+
+func (c *checker) classByName(q types.QName) *types.ClassInfo {
+	cl, ok := c.classByQ[q]
+	if !ok {
+		if o := c.elsewhereDecl(q); o != nil {
+			cl = o.Class
+		}
+		c.classByQ[q] = cl
 	}
-	return s
+	return cl
+}
+
+func (c *checker) effectOf(q types.QName) *types.EffectInfo {
+	e, ok := c.effectByQ[q]
+	if !ok {
+		if o := c.elsewhereDecl(q); o != nil {
+			e = o.Effect
+		}
+		c.effectByQ[q] = e
+	}
+	return e
+}
+
+func (c *checker) elsewhereDecl(q types.QName) *iface.Decl {
+	if q.Module == "" || q.Module == c.name || strings.HasPrefix(q.Module, types.GoModulePrefix) {
+		return nil
+	}
+	return c.deps.Type(q)
+}
+
+// instance returns an instance of this or any other module, or nil.
+func (c *checker) instance(id types.InstanceID) *instEnt {
+	in, ok := c.instances[id]
+	if !ok {
+		if info := c.deps.Instance(id); info != nil {
+			in = &instEnt{info: info}
+		}
+		c.instances[id] = in
+	}
+	return in
 }
 
 // add copies a name from another scope: a type with its variants, an
 // effect, a class, or a function or constant.
 func (s *scope) add(from *scope, name string) {
-	t := from.types[name]
+	t := from.typ(name)
 	if t == nil {
-		if v := from.values[name]; v != nil && v.kind == valGlobal {
+		if v := from.value(name); v != nil && v.kind == valGlobal {
 			s.values[name] = v
 		}
 		return
@@ -400,7 +498,7 @@ func (s *scope) add(from *scope, name string) {
 	s.types[name] = t
 	if t.data != nil {
 		for _, ct := range t.data.Ctors {
-			if v := from.values[ct.Name]; v != nil && v.data == t.data {
+			if v := from.value(ct.Name); v != nil && v.data == t.data {
 				s.values[ct.Name] = v
 			}
 		}
@@ -411,8 +509,9 @@ func (s *scope) add(from *scope, name string) {
 // clashing qualifiers and unknown listed names.
 func (c *checker) resolveImports() {
 	if c.name != types.PreludeModule {
-		if p := c.cfg.Deps[types.PreludeModule]; p != nil {
-			c.prelude = c.scopeOf(p)
+		if c.deps.Has(types.PreludeModule) {
+			c.prelude = c.scopeOf(types.PreludeModule)
+			c.prelude.loaded["Each"] = true
 			c.prelude.types["Each"] = &typeEnt{q: types.QName{Module: types.PreludeModule, Name: "Each"}, each: true}
 		} else {
 			c.errorf(CodeUnknownImport, c.mod.Span(), "the standard prelude %s is not available", types.PreludeModule)
@@ -447,8 +546,7 @@ func (c *checker) resolveImports() {
 			info.ok = true
 			continue
 		}
-		dep := c.cfg.Deps[im.Path]
-		if dep == nil || im.Path == c.name {
+		if im.Path == c.name || !c.deps.Has(im.Path) {
 			d := diag.Errorf(CodeUnknownImport, im.PathSpan, "module %s is not available", im.Path)
 			if hint := ModuleHint(im.Path); hint != "" {
 				d = d.WithNote("%s", hint)
@@ -456,7 +554,7 @@ func (c *checker) resolveImports() {
 			c.add(d)
 			continue
 		}
-		info := &importInfo{imp: im, path: im.Path, qual: im.Qualifier(), scope: c.scopeOf(dep), open: newScope()}
+		info := &importInfo{imp: im, path: im.Path, qual: im.Qualifier(), scope: c.scopeOf(im.Path), open: newScope()}
 		c.imports = append(c.imports, info)
 		qs := im.AliasSpan
 		if !qs.IsValid() {
@@ -479,7 +577,7 @@ func (c *checker) resolveImports() {
 // listName brings one name of an import list into scope, and records it
 // when the import is a re-export.
 func (c *checker) listName(info *importInfo, n *syntax.Name) {
-	t, v := info.scope.types[n.Text], info.scope.values[n.Text]
+	t, v := info.scope.typ(n.Text), info.scope.value(n.Text)
 	switch {
 	case t != nil:
 		info.open.add(info.scope, n.Text)
@@ -494,7 +592,7 @@ func (c *checker) listName(info *importInfo, n *syntax.Name) {
 			WithFix("list the type", diag.TextEdit{Span: n.Span(), NewText: v.data.Name.Name}))
 	default:
 		d := c.notVisible(n.Span(), info.path, "name", n.Text)
-		c.add(c.suggest(d, n.Span(), n.Text, keysOf(info.scope.types)))
+		c.add(c.suggest(d, n.Span(), n.Text, info.scope.typeNames()))
 	}
 }
 
@@ -601,12 +699,12 @@ func lookupIn[T any](c *checker, q *syntax.QualName, what string, get func(*scop
 // findType resolves an unqualified type, effect or class name without
 // reporting anything; nil when it is unknown or ambiguous.
 func (c *checker) findType(name string) *typeEnt {
-	if t := c.local.types[name]; t != nil {
+	if t := c.local.typ(name); t != nil {
 		return t
 	}
 	var found *typeEnt
 	for _, info := range c.imports {
-		if t := info.open.types[name]; t != nil {
+		if t := info.open.typ(name); t != nil {
 			if found != nil && found.q != t.q {
 				return nil
 			}
@@ -614,7 +712,7 @@ func (c *checker) findType(name string) *typeEnt {
 		}
 	}
 	if found == nil && c.prelude != nil {
-		found = c.prelude.types[name]
+		found = c.prelude.typ(name)
 	}
 	return found
 }
@@ -763,7 +861,7 @@ func (c *checker) unlisted(d diag.Diagnostic, name string) (diag.Diagnostic, boo
 	var found []*importInfo
 	seen := map[types.QName]bool{}
 	for _, info := range c.imports {
-		if t := info.scope.types[name]; t != nil && !seen[t.q] {
+		if t := info.scope.typ(name); t != nil && !seen[t.q] {
 			seen[t.q] = true
 			found = append(found, info)
 		}
@@ -823,8 +921,8 @@ func keysOf[V any](m map[string]V) []string {
 // module is "" for a name that is written bare.
 func (c *checker) eachType(f func(name string, t *typeEnt, qual string)) {
 	visit := func(s *scope, qual string) {
-		for _, n := range keysOf(s.types) {
-			f(n, s.types[n], qual)
+		for _, n := range s.typeNames() {
+			f(n, s.typ(n), qual)
 		}
 	}
 	visit(c.local, "")
@@ -853,9 +951,9 @@ func (c *checker) lookupValue(q *syntax.QualName) (*valueEnt, bool) {
 	if q.Qualifier == "" && what != "variant" {
 		what = "name"
 	}
-	return lookupIn(c, q, what, func(s *scope) *valueEnt { return s.values[q.Name] },
+	return lookupIn(c, q, what, func(s *scope) *valueEnt { return s.value(q.Name) },
 		func(v *valueEnt) bool { return v == nil }, (*valueEnt).key,
-		func(s *scope) []string { return namesLike(keysOf(s.values), q.IsUpper()) },
+		func(s *scope) []string { return namesLike(s.valueNames(), q.IsUpper()) },
 		func(d diag.Diagnostic) (diag.Diagnostic, bool) { return c.bareNameHint(d, q) })
 }
 
@@ -892,7 +990,7 @@ func (c *checker) bareNameHint(d diag.Diagnostic, q *syntax.QualName) (diag.Diag
 			return d, true
 		}
 		for _, info := range c.imports {
-			if v := info.scope.values[q.Name]; v != nil && v.kind == valCtor {
+			if v := info.scope.value(q.Name); v != nil && v.kind == valCtor {
 				full := info.qual + "." + q.Name
 				return d.WithNote("%s is a variant of %s.%s; write %s, or list %s in the import", q.Name, info.qual, v.data.Name.Name, full, v.data.Name.Name).
 					WithFix("write "+full, diag.TextEdit{Span: q.Span(), NewText: full}), true
@@ -912,7 +1010,7 @@ func (c *checker) bareNameHint(d diag.Diagnostic, q *syntax.QualName) (diag.Diag
 		}
 	})
 	for _, info := range c.imports {
-		if v := info.scope.values[q.Name]; full == "" && v != nil && v.kind == valGlobal {
+		if v := info.scope.value(q.Name); full == "" && v != nil && v.kind == valGlobal {
 			full = info.qual + "." + q.Name
 			what = "a name of the module " + info.path
 		}
@@ -948,7 +1046,7 @@ func (c *checker) lookupMember(q *syntax.QualName) (*valueEnt, bool) {
 		a = t.member(q.Name)
 	}
 	if scope != nil {
-		b = scope.values[q.Name]
+		b = scope.value(q.Name)
 	}
 	switch {
 	case a != nil && b != nil:
@@ -968,7 +1066,7 @@ func (c *checker) lookupMember(q *syntax.QualName) (*valueEnt, bool) {
 		cands := t.memberNames()
 		if mod != nil {
 			d.Message += fmt.Sprintf(", and the module %s has no function of that name", mod.path)
-			cands = append(cands, namesLike(keysOf(scope.values), false)...)
+			cands = append(cands, namesLike(scope.valueNames(), false)...)
 		}
 		if mod == nil && stdIndex()[q.Qualifier].values[q.Name] {
 			d = c.renamed(d, q.Name, q.String(), q.Span()) // Test.forAll, of Std.Test
@@ -990,18 +1088,18 @@ func (c *checker) lookupMember(q *syntax.QualName) (*valueEnt, bool) {
 	d := c.notVisible(q.NameSpan, path, "function or constant", q.Name)
 	// The operation of an effect that shares the module's name, or of any
 	// other effect or class of the module.
-	for _, n := range keysOf(scope.types) {
-		if scope.types[n].member(q.Name) == nil {
+	for _, n := range scope.typeNames() {
+		if scope.typ(n).member(q.Name) == nil {
 			continue
 		}
 		c.add(d.WithNote("%s is a member of the %s %s: write %s.%s.%s, or list %s in the import and write %s.%s",
-			q.Name, scope.types[n].what(), n, q.Qualifier, n, q.Name, n, n, q.Name))
+			q.Name, scope.typ(n).what(), n, q.Qualifier, n, q.Name, n, n, q.Name))
 		return nil, false
 	}
 	if h, ok := c.foreignMember(d, q); ok {
 		d = h
 	} else {
-		d = c.suggest(d, q.NameSpan, q.Name, namesLike(keysOf(scope.values), false))
+		d = c.suggest(d, q.NameSpan, q.Name, namesLike(scope.valueNames(), false))
 	}
 	c.add(d)
 	return nil, false
@@ -1024,7 +1122,7 @@ func (c *checker) lookupSelected(sel *syntax.Select) (ent *valueEnt, ok bool) {
 	if s == nil {
 		return nil, true
 	}
-	t := s.types[id.Name.Name]
+	t := s.typ(id.Name.Name)
 	if t == nil || (t.effect == nil && t.class == nil) {
 		return nil, true
 	}
@@ -1043,9 +1141,9 @@ func (c *checker) lookupType(q *syntax.QualName) (*typeEnt, bool) {
 // lookupTypeAs is lookupType for a place where only some kinds of name can
 // stand, which what says.
 func (c *checker) lookupTypeAs(q *syntax.QualName, what string) (*typeEnt, bool) {
-	return lookupIn(c, q, what, func(s *scope) *typeEnt { return s.types[q.Name] },
+	return lookupIn(c, q, what, func(s *scope) *typeEnt { return s.typ(q.Name) },
 		func(v *typeEnt) bool { return v == nil }, func(t *typeEnt) string { return t.q.String() },
-		func(s *scope) []string { return keysOf(s.types) },
+		func(s *scope) []string { return s.typeNames() },
 		func(d diag.Diagnostic) (diag.Diagnostic, bool) {
 			return c.foreignTypeName(d, q.Name, q.Span())
 		})
@@ -1074,7 +1172,7 @@ func (c *checker) lookupClass(q *syntax.QualName) (*types.ClassInfo, bool) {
 // module.
 func (c *checker) qualify(q types.QName) string {
 	if q.Module == types.PreludeModule && c.name != types.PreludeModule {
-		if t := c.local.types[q.Name]; t != nil && t.q != q {
+		if t := c.local.typ(q.Name); t != nil && t.q != q {
 			return preludeQualifier + "." + q.Name
 		}
 	}
@@ -1091,7 +1189,7 @@ func (c *checker) qualify(q types.QName) string {
 	}
 	for _, info := range c.imports {
 		if info.path == q.Module {
-			if info.open.types[q.Name] != nil {
+			if info.open.typ(q.Name) != nil {
 				return q.Name
 			}
 			return info.qual + "." + q.Name

@@ -21,6 +21,7 @@
         tasks
         ./nix/go.nix
         ./nix/tasks.nix
+        ./nix/website.nix
       ];
       topLevel = {
         lib.project = import ./nix/project.nix { inherit self nixpkgs; };

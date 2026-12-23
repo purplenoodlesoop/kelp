@@ -66,7 +66,7 @@ func TestCatalogue(t *testing.T) {
 	deps := copyDeps(stdIface)
 	for _, m := range catalogueLibrary {
 		ast, ds := syntax.Parse(m.name+".kelp", []byte(m.src))
-		res, more := Check(&Config{Module: m.name, Std: strings.HasPrefix(m.name, "Std."), Deps: copyDeps(deps)}, ast)
+		res, more := Check(&Config{Module: m.name, Std: strings.HasPrefix(m.name, "Std."), Deps: iface.Of(copyDeps(deps))}, ast)
 		if ds = append(ds, more...); len(ds) > 0 {
 			t.Fatal(ds)
 		}
@@ -119,7 +119,7 @@ func checkProgram(deps map[string]*iface.Interface, name, src string) []diag.Dia
 	if len(ds) > 0 {
 		return ds
 	}
-	_, ds = Check(&Config{Module: "Main", Deps: copyDeps(deps), Go: fakeGo(), Entry: strings.Contains(name, "main"),
+	_, ds = Check(&Config{Module: "Main", Deps: iface.Of(copyDeps(deps)), Go: fakeGo(), Entry: strings.Contains(name, "main"),
 		Library: strings.HasPrefix(name, "library for Go")}, m)
 	return ds
 }

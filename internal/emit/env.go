@@ -275,7 +275,7 @@ func (e *emitter) conType(q types.QName, args []view) string {
 		return "any"
 	case types.GoBytes.Name:
 		return "[]byte"
-	case types.GoPtr.Name:
+	case types.GoPtr.Name, types.Cell.Name:
 		return "*" + arg(0)
 	case types.JSONReader.Name:
 		return e.rt("JSONReader")

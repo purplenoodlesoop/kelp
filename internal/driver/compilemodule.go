@@ -360,8 +360,9 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	}
 	m := &module{source: src, root: true}
 	m.imports, m.importDiags = s.parseImports(src)
-	s.g = &graph{mods: map[string]*module{src.module: m}, closure: map[string][]string{}, imports: map[string][]string{}}
+	s.g = &graph{mods: map[string]*module{src.module: m}}
 	s.units = map[string]*unit{}
+	var foreign []string // of all of deps, which need not be in order
 	for _, d := range deps {
 		done := make(chan struct{})
 		close(done)
@@ -375,11 +376,12 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 			}
 		}
 		s.g.mods[d.Module] = dep
-		s.g.imports[d.Module] = d.imports
 		s.g.order = append(s.g.order, d.Module)
-		s.g.closure[src.module] = append(s.g.closure[src.module], d.Module)
 		s.units[d.Module] = &unit{module: s.g.mods[d.Module], done: done, hit: true, rec: &cacheRecord{},
 			ifaceOK: true, ifc: d.ifc, fingerprint: d.fp}
+		if slices.ContainsFunc(d.ifc.Instances, iface.IsForeign) {
+			foreign = append(foreign, d.Module)
+		}
 	}
 	s.g.order = append(s.g.order, src.module)
 	known := func(name string) bool { return s.units[name] != nil }
@@ -412,7 +414,10 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		m.seesGo = m.seesGo || len(dep.goPaths) > 0 && !dep.std
 	}
 
-	u := &unit{module: m, srcHash: hashBytes(src.src), done: make(chan struct{}), definiteMiss: true}
+	u := &unit{module: m, order: len(deps), srcHash: hashBytes(src.src), done: make(chan struct{}), definiteMiss: true}
+	for i, name := range inOrder(deps) {
+		s.units[name].order, s.units[name].foreign = i, foreign
+	}
 	s.units[src.module] = u
 	c := &compiled{s: s, u: u}
 	s.checkWrapperDeps()
@@ -449,10 +454,10 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 // lostViews returns a function among those reduced to nothing that other
 // modules take the body of (viewsOf), or "".
 func (c *compiled) lostViews(reduced []string) string {
-	cfg, ok := c.s.config(c.u)
-	if !ok || len(reduced) == 0 {
+	if len(reduced) == 0 {
 		return ""
 	}
+	cfg := c.s.config(c.u, c.s.reader(c.u))
 	if views := c.s.fe.Views(cfg, c.u.ast); views != nil {
 		for _, d := range views.Defs {
 			if slices.Contains(reduced, core.ValueIdent(d.Name.Name)) {
@@ -461,6 +466,29 @@ func (c *compiled) lostViews(reduced []string) string {
 		}
 	}
 	return ""
+}
+
+// inOrder lists the modules of arts, each after those it imports.
+func inOrder(arts []*artifact) []string {
+	imports, seen := map[string][]string{}, map[string]bool{}
+	for _, a := range arts {
+		imports[a.Module] = a.imports
+	}
+	var out []string
+	var visit func(m string)
+	visit = func(m string) {
+		if !seen[m] {
+			seen[m] = true
+			for _, d := range imports[m] {
+				visit(d)
+			}
+			out = append(out, m)
+		}
+	}
+	for _, a := range arts {
+		visit(a.Module)
+	}
+	return out
 }
 
 func (b *moduleBuild) apiStep() error {

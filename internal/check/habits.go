@@ -387,8 +387,8 @@ func (c *checker) classWith(name string) string {
 	if c.prelude == nil {
 		return ""
 	}
-	for _, n := range keysOf(c.prelude.types) {
-		if t := c.prelude.types[n]; t.class != nil && t.member(name) != nil {
+	for _, n := range c.prelude.typeNames() {
+		if t := c.prelude.typ(n); t.class != nil && t.member(name) != nil {
 			return n
 		}
 	}
@@ -418,7 +418,7 @@ func (c *checker) foreignTypeName(d diag.Diagnostic, name string, at diag.Span) 
 		name = "Set"
 		d = d.WithNote("a set is Set<a>")
 	}
-	if to, ok := syntax.ForeignType(name); ok && c.prelude != nil && c.prelude.types[to] != nil {
+	if to, ok := syntax.ForeignType(name); ok && c.prelude != nil && c.prelude.typ(to) != nil {
 		note := map[string]string{"Int": "Int is the 64-bit integer type", "Array": "the type of a sequence is Array<a>",
 			"Option": "a value that may be missing has the type Option<a>: Some(value) or None",
 			"Result": "a success or a failure has the type Result<error, value>: Ok(value) or Err(error)"}[to]
@@ -468,16 +468,16 @@ func (c *checker) textName(d diag.Diagnostic) string {
 }
 
 func (c *checker) valueNamed(name string) *valueEnt {
-	if v := c.local.values[name]; v != nil {
+	if v := c.local.value(name); v != nil {
 		return v
 	}
 	for _, info := range c.imports {
-		if v := info.open.values[name]; v != nil {
+		if v := info.open.value(name); v != nil {
 			return v
 		}
 	}
 	if c.prelude != nil {
-		return c.prelude.values[name]
+		return c.prelude.value(name)
 	}
 	return nil
 }
@@ -532,7 +532,7 @@ func (c *checker) methodOnValue(d diag.Diagnostic, e *syntax.Select, call *synta
 	q := &syntax.QualName{Loc: syntax.Loc{Range: e.NameSpan}, Qualifier: module, Name: e.Name, NameSpan: e.NameSpan}
 	full := ""
 	var edits []diag.TextEdit
-	if v := c.local.values[e.Name]; v != nil && v.kind == valGlobal {
+	if v := c.local.value(e.Name); v != nil && v.kind == valGlobal {
 		full = e.Name
 	} else if strings.HasPrefix(con.Name.Module, "Std.") {
 		h, ok := c.foreignMember(diag.Diagnostic{Span: e.NameSpan}, q)
