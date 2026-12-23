@@ -15,7 +15,8 @@ functions.
 
 - `Option<a> = None | Some(a)`, `Result<e, a> = Err(e) | Ok(a)`,
   `Ordering = Less | Equal | Greater`, `Byte = UInt8`.
-- `fail`, `try`, `mapError`, `orFail`, `getOr`, `unreachable`, `runState`,
+- `fail`, `try`, `mapError`, `orFail`, `orRaise` (a `Result` back into a failure),
+  `toOption` (a `Result` without its error), `getOr`, `unreachable`, `runState`,
   `using`, `finally`, `lazy`, `force`, `secret`, `expose` (a `Secret<a>` shows as `***`).
 - Effects `Go`, `Async`, `Fail<e>`, `State<s>`, `Test`, `Bench`.
 - Classes, always used as `Class.method`: `Functor.map`, `Monad.flatMap`,
@@ -74,7 +75,8 @@ There are no `Option` or `Result` modules: use `match`, `getOr`, `orFail`,
   `Float.truncate`, `Float.nan`, `Float.infinity`, `Float.fromFloat32`.
 - `Std.Int8`, `Std.Int16`, `Std.Int32`, `Std.UInt8`, `Std.UInt16`,
   `Std.UInt32`, `Std.UInt64`: `fromInt` (an `Option`), `divide`, `remainder`;
-  `Std.UInt64` also `parse`.
+  `Std.UInt64` also `parse`. A smaller type that always fits converts directly:
+  `UInt32.fromUInt16`, `Int32.fromInt8`, `Float.fromInt32`.
 - `Std.Float32`: `Float32.fromFloat`.
 - `Std.Bits`, after `import Std.Bits (Bits)`: `Bits.and`, `Bits.or`,
   `Bits.xor`, `Bits.not`, `Bits.shiftLeft`, `Bits.shiftRight`,

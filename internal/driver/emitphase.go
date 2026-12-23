@@ -103,7 +103,7 @@ func (s *session) emitPhase() {
 				return
 			}
 		}
-		out[i] = files
+		out[i] = s.asLibrary(files)
 	})
 	s.genFiles = nil
 	for i, u := range todo {
@@ -120,7 +120,7 @@ func (s *session) emitPhase() {
 	if !s.ok() {
 		return
 	}
-	if d := guard("emit", "", "", func() { s.genFiles = append(s.genFiles, s.fe.Runtime()...) }); d != nil {
+	if d := guard("emit", "", "", func() { s.genFiles = append(s.genFiles, s.asLibrary(s.fe.Runtime())...) }); d != nil {
 		s.bug(*d)
 		return
 	}
@@ -233,7 +233,7 @@ func (s *session) releasePhase() {
 			WithNote("this is a bug in the compiler, not in your program; a build without --release does not use this part of it"))
 		return
 	}
-	for _, f := range files {
+	for _, f := range s.asLibrary(files) {
 		f.Path = relocate(relocate(relocate(f.Path, "main/", entryDir), "test/", testDir), "bench/", benchDir)
 		s.genFiles = append(s.genFiles, f)
 	}
@@ -258,7 +258,7 @@ func (s *session) viewsOf(name string) *core.Module {
 			return
 		}
 		if d := guard("deriving", name, u.file, func() {
-			if len(u.goPaths) > 0 {
+			if u.seesGo {
 				cfg.Go.Load(s.goPaths)
 			}
 			u.views = s.fe.Views(cfg, u.ast)

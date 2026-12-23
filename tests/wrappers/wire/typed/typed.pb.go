@@ -309,6 +309,8 @@ type Network struct {
 	Edge   *Peer                  `protobuf:"bytes,1,opt,name=edge,proto3" json:"edge,omitempty"`
 	Peers  []*Peer                `protobuf:"bytes,2,rep,name=peers,proto3" json:"peers,omitempty"`
 	ByName map[string]*Peer       `protobuf:"bytes,3,rep,name=by_name,json=byName,proto3" json:"by_name,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Ports  map[string]uint32      `protobuf:"bytes,6,rep,name=ports,proto3" json:"ports,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	Keys   map[uint32][]byte      `protobuf:"bytes,7,rep,name=keys,proto3" json:"keys,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Types that are valid to be assigned to Kind:
 	//
 	//	*Network_Peer
@@ -365,6 +367,20 @@ func (x *Network) GetPeers() []*Peer {
 func (x *Network) GetByName() map[string]*Peer {
 	if x != nil {
 		return x.ByName
+	}
+	return nil
+}
+
+func (x *Network) GetPorts() map[string]uint32 {
+	if x != nil {
+		return x.Ports
+	}
+	return nil
+}
+
+func (x *Network) GetKeys() map[uint32][]byte {
+	if x != nil {
+		return x.Keys
 	}
 	return nil
 }
@@ -441,16 +457,25 @@ const file_typed_proto_rawDesc = "" +
 	"\x05plainB\x06\n" +
 	"\x04onlyB\a\n" +
 	"\x05_bornB\b\n" +
-	"\x06_level\"\x8b\x02\n" +
+	"\x06_level\"\xdd\x03\n" +
 	"\aNetwork\x12\x1f\n" +
 	"\x04edge\x18\x01 \x01(\v2\v.typed.PeerR\x04edge\x12!\n" +
 	"\x05peers\x18\x02 \x03(\v2\v.typed.PeerR\x05peers\x123\n" +
-	"\aby_name\x18\x03 \x03(\v2\x1a.typed.Network.ByNameEntryR\x06byName\x12!\n" +
+	"\aby_name\x18\x03 \x03(\v2\x1a.typed.Network.ByNameEntryR\x06byName\x12/\n" +
+	"\x05ports\x18\x06 \x03(\v2\x19.typed.Network.PortsEntryR\x05ports\x12,\n" +
+	"\x04keys\x18\a \x03(\v2\x18.typed.Network.KeysEntryR\x04keys\x12!\n" +
 	"\x04peer\x18\x04 \x01(\v2\v.typed.PeerH\x00R\x04peer\x12\x14\n" +
 	"\x04text\x18\x05 \x01(\tH\x00R\x04text\x1aF\n" +
 	"\vByNameEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12!\n" +
-	"\x05value\x18\x02 \x01(\v2\v.typed.PeerR\x05value:\x028\x01B\x06\n" +
+	"\x05value\x18\x02 \x01(\v2\v.typed.PeerR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"PortsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\x1a7\n" +
+	"\tKeysEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\rR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01B\x06\n" +
 	"\x04kindB!Z\x1fexample.org/wrappers/wire/typedb\x06proto3"
 
 var (
@@ -465,23 +490,27 @@ func file_typed_proto_rawDescGZIP() []byte {
 	return file_typed_proto_rawDescData
 }
 
-var file_typed_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_typed_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_typed_proto_goTypes = []any{
 	(*Peer)(nil),    // 0: typed.Peer
 	(*Network)(nil), // 1: typed.Network
 	nil,             // 2: typed.Network.ByNameEntry
+	nil,             // 3: typed.Network.PortsEntry
+	nil,             // 4: typed.Network.KeysEntry
 }
 var file_typed_proto_depIdxs = []int32{
 	0, // 0: typed.Network.edge:type_name -> typed.Peer
 	0, // 1: typed.Network.peers:type_name -> typed.Peer
 	2, // 2: typed.Network.by_name:type_name -> typed.Network.ByNameEntry
-	0, // 3: typed.Network.peer:type_name -> typed.Peer
-	0, // 4: typed.Network.ByNameEntry.value:type_name -> typed.Peer
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	3, // 3: typed.Network.ports:type_name -> typed.Network.PortsEntry
+	4, // 4: typed.Network.keys:type_name -> typed.Network.KeysEntry
+	0, // 5: typed.Network.peer:type_name -> typed.Peer
+	0, // 6: typed.Network.ByNameEntry.value:type_name -> typed.Peer
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_typed_proto_init() }
@@ -507,7 +536,7 @@ func file_typed_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_typed_proto_rawDesc), len(file_typed_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

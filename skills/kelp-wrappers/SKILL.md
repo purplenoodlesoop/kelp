@@ -28,15 +28,19 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 - Users, and the modes and owners of files: `Lib.Unix`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
-- An HTTP server and client: `Lib.Http`.
+- An HTTP server and client: `Lib.Http` (TLS, Unix sockets, bodies in parts).
 - Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
-  messages of `Lib.Protobuf`.
+  messages of `Lib.Protobuf`. `protoc-gen-kelp` writes the types from a `.proto`; a
+  file of types beside it gives fields types of Kelp's, `island.v1.Peer.address =
+  Lib.Ip.Ip`, or `Option<...>` for one that may be missing. A number that is 0 counts as
+  missing unless the field is `optional` in the `.proto`.
 - Addresses: `Lib.Ip` (IP addresses, networks, endpoints).
 - A Linux machine's network: `Lib.Network` (interfaces, addresses, routes and their
   changes), `Lib.WireGuard`, `Lib.Firewall`. The rules of the last are
   `Lib.PacketRules`, which decides about a packet on any system.
 - Other programs of the machine: `Lib.DBus` (the system bus of Linux),
-  `Lib.LocalSocket` (bytes over a Unix socket, with who calls).
+  `Lib.LocalSocket` (bytes over a Unix socket, with who calls),
+  `Lib.Udp` (a question and its answer in datagrams).
 - Cryptography: `Lib.Hash` (SHA-256), `Lib.Key` (shared keys, HMAC, HKDF),
   `Lib.Sealing` (encrypting under a key), `Lib.X25519`, `Lib.Ed25519`,
   `Lib.MlKem`, `Lib.MlDsa`, `Lib.Ssh` (keys and certificates), `Lib.Certificate`
@@ -225,6 +229,11 @@ upWhenAnswering200[Test]() {
 - An `error` that Go gives a callback is an `Option<Go.Error>`. An `error` in a field of a
   struct is not: read it with `Go.optional` where Go leaves it nil.
 - Release with `using`, never with a last line that a failure skips.
+- A Go call that waits for somebody else and takes no context does not end when its task is
+  cancelled, and then neither does the scope. End it from beside: `Task.race` with
+  `finally(end, () -> Task.forever())`, where `end` closes what it waits on or sets a
+  deadline that is over (`Lib.LocalSocket`, `Lib.Udp`). Test it against a silent peer
+  under `Task.timeout`.
 - Secrets that pass through take and keep `Secret<String>`, and `expose` them
   only in the call that needs the text.
 - Configuration is a value of a Kelp type given to `run`, not environment

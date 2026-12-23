@@ -942,6 +942,24 @@ Section 15 ("Channels") has `Chan.onTimeout`, a case of `Chan.select`. A task
 that owns some state waits for a message or until a moment, and `Task.timeout`
 around `Chan.receive` can drop a message that arrives as the time runs out.
 
+## Serving HTTP, 2026-12-23
+
+`Lib.Http` and `Lib.Rpc` stand on one server, `Lib.Internal.Server`. Section 17
+("Wrapper libraries") has the rule for it: only wrappers import from
+`Lib.Internal`, whose modules may show Go types. Settled for `Lib.Http`:
+
+1. A server listens without TLS, with it (1.3 only), or on a Unix socket, over
+   HTTP/1.1 and HTTP/2. `Listen` is one type for both libraries.
+2. The limit on open connections comes from `golang.org/x/net`, so a project that
+   uses `Lib.Http` requires that module.
+3. Bodies in parts are routes and requests of their own, `Http.streaming`,
+   `Http.download` and `Http.exchange`, without a limit on size or time. A
+   failure in the middle breaks the answer off.
+4. A client follows as many redirects as its limits say; with 0 the redirect is
+   the answer.
+5. Section 9: a function given to Go ends with the context that an argument of the
+   call has, such as a request.
+
 ## Stopping in good order, 2026-12-23
 
 Section 15 ("Cleanup") has `finally(cleanup, action)`, `Task.uncancelled(action)`
@@ -1130,7 +1148,7 @@ while building it:
    a text in one message and bytes in the next.
 3. A number that is 0 counts as missing too, a port or a time for instance.
 4. A time before 1970 is written as 0 in a `uint64`; an `Instant` loses its part of a second.
-5. **Planned:** types for the keys and values of a `map`. The generator refuses them for now.
+5. The entries of a map have types too, each part on a line of its own.
 6. `Rpc.refusing(route, refusal)` decides what a caller gets whose message cannot be read,
    in binary or JSON. A message that is too large, or in a form that is neither, is refused
    before any route sees it.
@@ -1141,6 +1159,34 @@ another package keeps unnamed as a type argument, and writing the type of an
 unnamed struct with tags. The errors are E0513 and E0516; what it would take is
 in doc/decisions-goimport.md.
 
+## Small additions to the library, 2026-12-23
+
+Found by counting what std, lib and island wrote by hand, and approved by the owner's coordinator:
+
+1. `orRaise(result)` and `toOption(result)` in the prelude. An operation of an effect
+   returns a `Result`, and its callers want a failure or an `Option`.
+2. `Go.sure(reason, action)` for Go code whose error never comes. It crashes with the
+   reason and Go's message.
+3. Each number type converts from every smaller one that always fits, `Float` and
+   `Float32` included where the number stays exact. `Int` had them already.
+## What island's authors asked of `Lib.Rpc`, 2026-12-23
+
+1. `serve` takes an action, as `Http.serve` does, and serves while it runs. The action
+   gets the address to call, with the port that the system chose for port 0, and it runs
+   once the server listens. A server that runs until it is stopped has
+   `(_) -> Task.forever()`.
+2. `Options.silence` ends a stream on which nothing came for so long. Only the time spent
+   waiting for a message counts. `Rpc.usual` has the options of a common call, so that a
+   program names only what differs.
+3. A server that goes away in the middle of a stream is `Unavailable`, "the connection was
+   lost", and no longer `Internal`: it is a reason to try again.
+
+## An error that nothing raises, 2026-12-23
+
+`try(() -> 1)` is a `Result<Never, Int>` when nothing else decides the type of
+the error. `Never` has the derived instances, so the result can be compared and
+shown, and an arm for `Err` is unreachable. Every type that nothing decides and
+that a class asks about is an error with a place.
 ## Speed of release builds, 2026-12-23
 
 1. `nix flake check` compares the results of the benchmark programs and counts their
@@ -1148,3 +1194,12 @@ in doc/decisions-goimport.md.
    `nix run .#bench` measures it, next to Go and Haskell, for `doc/measurements.md`.
 2. `Option` of a pointer is laid out like every other `Option` in release builds too. The
    nil-able pointer that section 10 had for them is gone: no benchmark asks for it.
+4. An answer turns its failures into an `RpcError`. One of another kind, for a handler
+   around `serve`, cannot get there through Go and is a crash (section 7, "Handlers and row
+   variables"): the caller gets `Internal`, "internal error", and the log the rest.
+5. What the JSON form of a method needs is made at its first call in JSON.
+
+## The whole compiler in Kelp, 2026-12-23
+
+The owner widened the later goal of self-hosting: everything in the compiler that
+can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting").

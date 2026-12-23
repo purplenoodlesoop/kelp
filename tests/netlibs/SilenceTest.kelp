@@ -1,0 +1,48 @@
+// Services that do not answer. What names them is the whole program's, so this has a program of its
+// own.
+
+import Lib.DBus (DBus, Member)
+import Lib.Network (Network)
+import Std.Go
+import Std.Task
+import Std.Time
+import go "net" as Net
+import go "os" as Os
+
+// It takes the connection and says nothing, not even who it is.
+aSilentBusIsNotWaitedFor[Test, Go, Async]() {
+  path = "${_sure(() -> Os.MkdirTemp("", "bus"))}/s"
+  name = "DBUS_SYSTEM_BUS_ADDRESS"
+  member =
+    Member(service = "org.example.Bell", object = "/", interface = "org.example", name = "Ring")
+  briefly = (action) -> Task.timeout(Time.milliseconds(300), action)
+  ended = using(
+    () -> {
+      _sure(() -> Os.Setenv(name, "unix:path=${path}"))
+      _sure(() -> Net.Listen("unix", path))
+    },
+    (listener) -> {
+      _sure(() -> Os.Unsetenv(name))
+      _sure(() -> listener.Close())
+    },
+    (_) -> briefly(() -> DBus.run(() -> DBus.call(member, [])))
+  )
+  Test.assertEqual(None, ended)
+}
+
+// The name server takes the question and says nothing.
+aSilentNameServerIsNotWaitedFor[Test, Go, Async]() {
+  server = _sure(() -> Net.ListenPacket("udp", "127.0.0.1:0"))
+  address = server.LocalAddr().String()
+  Go.update(Net.DefaultResolver, (PreferGo = True, Dial = (_, _, _) -> Net.Dial("udp", address)))
+  ended =
+    Task.timeout(Time.milliseconds(300), () -> Network.run(() -> Network.resolve("home.example.")))
+  Test.assertEqual(None, ended)
+}
+
+a _sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable(Go.errorMessage(error))
+  }
+}

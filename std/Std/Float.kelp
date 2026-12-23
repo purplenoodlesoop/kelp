@@ -1,6 +1,8 @@
 /// 64-bit floating-point numbers. Rounding, `squareRoot`, `power` and `isNaN` are methods of the
 /// class `Fractional`.
 
+import Std.Int
+
 /// Not a number: the result of `0.0 / 0.0`. It equals nothing, itself included.
 Float nan = 0.0 / 0.0
 
@@ -16,7 +18,31 @@ Option<Float> parse(String text) {
 /// The nearest float. Whole numbers beyond 2^53 may be rounded.
 Float fromInt(Int value)
 
-/// The same number.
+/// The same number. The smaller integers and `Float32` always fit exactly.
+Float fromInt8(Int8 value) {
+  Num.fromInt(Int.fromInt8(value))
+}
+
+Float fromInt16(Int16 value) {
+  Num.fromInt(Int.fromInt16(value))
+}
+
+Float fromInt32(Int32 value) {
+  Num.fromInt(Int.fromInt32(value))
+}
+
+Float fromUInt8(UInt8 value) {
+  Num.fromInt(Int.fromUInt8(value))
+}
+
+Float fromUInt16(UInt16 value) {
+  Num.fromInt(Int.fromUInt16(value))
+}
+
+Float fromUInt32(UInt32 value) {
+  Num.fromInt(Int.fromUInt32(value))
+}
+
 Float fromFloat32(Float32 value)
 
 /// The whole part, `None` for NaN and for numbers that do not fit in `Int`. To round instead,

@@ -1,8 +1,6 @@
-// Tests of the Users operations against the in-memory handler. All of
-// them are pure: State, UsersRepository and Fail are handled inside each
-// test.
+/// What can be done with users, on the ones kept in memory. All of it is pure: each test handles the
+/// effects itself.
 
-import Std.Array
 import Users (User)
 import InMemory
 
@@ -22,8 +20,6 @@ renameChangesTheStoredName[Test]() {
   Test.assertEqual([User(...ann, name = "Anna"), bob], users)
 }
 
-// The failing path: rename fails through Fail, try turns it into Err, and
-// the store is unchanged.
 renameFailsForAMissingUser[Test]() {
   (result, users) = InMemory.runInMemory([ann], () -> try(() -> Users.rename("2", "Bob")))
   Test.assertEqual(Err("no user with id 2"), result)
@@ -33,7 +29,7 @@ renameFailsForAMissingUser[Test]() {
 createFailsForATakenId[Test]() {
   (result, users) = InMemory.runInMemory([ann], () -> try(() -> Users.create("1", "Bea")))
   Test.assertEqual(Err("a user with id 1 already exists"), result)
-  Test.assert(Array.length(users) == 1)
+  Test.assertEqual([ann], users)
 }
 
 // Functor, a class with a higher-kinded parameter, at Option and at Array.

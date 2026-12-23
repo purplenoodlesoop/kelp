@@ -251,7 +251,7 @@ func (s *session) compile(paths []string) error {
 			u.rec = s.cache.Modules[name]
 		}
 		u.definiteMiss = u.rec == nil || u.rec.SrcHash != u.srcHash ||
-			diag.HasErrors(m.importDiags) || len(m.goPaths) > 0 && s.goKey == ""
+			diag.HasErrors(m.importDiags) || m.seesGo && s.goKey == ""
 		s.units[name] = u
 	}
 	s.tm.stop()
@@ -357,7 +357,7 @@ func (s *session) goImportPhase() {
 	needed := false
 	for n := range s.mayMiss() {
 		if u := s.units[n]; !u.broken {
-			needed = needed || len(u.goPaths) > 0
+			needed = needed || u.seesGo
 		}
 	}
 	if !needed {
@@ -414,19 +414,21 @@ func (s *session) config(u *unit) (*check.Config, bool) {
 	if s.mainModule != "" && u.module.module == s.mainModule {
 		cfg.Entry, cfg.Library = s.library == nil, s.library != nil
 	}
+	// A module that imports no Go package itself still meets unnamed Go types
+	// through Std.Go, and types of packages through other modules.
+	usesGo := u.seesGo
 	for _, d := range s.g.closureOf(u.module.module) {
 		du := s.units[d]
+		usesGo = usesGo || d == "Std.Go"
 		if !du.ifaceOK || du.ifc == nil {
 			return nil, false
 		}
 		cfg.Deps[d] = du.ifc
 	}
-	if len(u.goPaths) > 0 {
-		imp := s.goImporter()
-		if imp == nil {
+	if usesGo {
+		if cfg.Go = s.goImporter(); cfg.Go == nil {
 			return nil, false
 		}
-		cfg.Go = imp
 	}
 	return cfg, true
 }

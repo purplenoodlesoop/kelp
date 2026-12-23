@@ -132,7 +132,7 @@ func moduleKey(compiler string, m *module, srcHash string, deps [][2]string, goE
 	for _, d := range deps {
 		h.add(d[0], d[1])
 	}
-	if len(m.goPaths) > 0 {
+	if m.seesGo {
 		h.add("go", goEnv)
 	}
 	return sum()

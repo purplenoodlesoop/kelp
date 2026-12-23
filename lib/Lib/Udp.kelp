@@ -1,0 +1,75 @@
+/// A question and its answer over UDP, over Go's `net`.
+
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Task
+import Std.Time
+import Std.UInt16
+import go "net" as Net
+import go "net/netip" as Netip
+
+/// Where a server listens. It shows as `192.0.2.1:53` or `[fe80::1%wlan0]:53`.
+opaque type Address(String text)
+
+/// Why there is no answer: the network does not reach the server, or nobody listens there.
+type UdpError(String message)
+
+/// The address, `None` when the host is not one. Any spelling of an IPv4 or IPv6 address is read, and
+/// one that is good only on one interface names it, `fe80::1%wlan0`. Names are not looked up.
+Option<Address> address(String host, UInt16 port) {
+  match Netip.ParseAddr(host) {
+    Fail.raise(_) -> abort None,
+    else read -> Some(Address(text = Net.JoinHostPort(read.String(), "${port}")))
+  }
+}
+
+/// Sends the question, and gives the first thing the server sends back. Nobody else can answer.
+///
+/// UDP loses packets without a word, and this waits for as long as nothing comes:
+/// `Task.timeout(Time.seconds(3), () -> Udp.ask(server, question))`.
+Bytes ask[Go, Async, Fail<UdpError>](Address server, Bytes question) {
+  Address(text) = server
+  mapError(
+    (error) -> UdpError(message = Go.errorMessage(error)),
+    () -> using(
+      () -> Net.Dial("udp", text),
+      _close,
+      (connection) ->
+        Task.race(() -> _asked(connection, question), () -> _closeWhenCancelled(connection))
+    )
+  )
+}
+
+Bytes _asked[Go, Fail<Go.Error>](Net.Conn connection, Bytes question) {
+  _ = connection.Write(Go.fromBytes(question))
+  buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, _longest)))
+  size = connection.Read(buffer)
+  Bytes.slice(Go.toBytes(buffer), 0, size)
+}
+
+// No datagram is longer.
+Int _longest = 65535
+
+// Go's `Read` cannot be interrupted, and ends when the connection is closed.
+a _closeWhenCancelled[Go, Async](Net.Conn connection) {
+  using(() -> (), (_) -> _close(connection), (_) -> _forever())
+}
+
+// Runs until its task is cancelled.
+a _forever[Async]() {
+  Task.sleep(Time.hours(24))
+  _forever()
+}
+
+_close[Go](Net.Conn connection) {
+  // One that is closed already says so.
+  _ = try(() -> connection.Close())
+  ()
+}
+
+instance Eq<Address>
+
+instance Show<Address> {
+  show(address) { address.text }
+}

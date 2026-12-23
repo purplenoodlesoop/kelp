@@ -147,10 +147,7 @@ checksKeepToTheirLimit[Test]() {
       after = make(run, move)
       Test.assert(Array.length(after.started) <= 2)
       Test.assertEqual(Array.length(after.started), Set.length(Set.fromArray(after.started)))
-      match Monitor.deadline(after.monitor) {
-        Some(moment) -> Test.assert(moment > after.now),
-        None -> ()
-      }
+      Foldable.forEach(Monitor.deadline(after.monitor), (moment) -> Test.assert(moment > after.now))
       after
     })
     ()
@@ -259,16 +256,16 @@ theWholeService[Test, Go, Async]() {
       checks = 2,
       timeout = Time.seconds(5)
     )
-    id = Main.serve(settings, (endpoint) -> {
-      sites = "http://${endpoint}/sites"
-      wanted = NewSite(url = "http://${endpoint}/health", everySeconds = 60)
+    id = Main.serve(settings, (listen) -> {
+      sites = Http.address(listen) ++ "/sites"
+      wanted = NewSite(url = Http.address(listen) ++ "/health", everySeconds = 60)
       report = reportIn(sent(Post, sites, Json.encode(wanted)))
       Test.assertEqual(Some(True), Site.isUp(checked("${sites}/${report.site.id}")))
       report.site.id
     })
     // It is still watched by the next run.
-    Main.serve(settings, (endpoint) ->
-      reportIn(sent(Get, "http://${endpoint}/sites/${id}", "")).site.id == id
+    Main.serve(settings, (listen) ->
+      reportIn(sent(Get, "${Http.address(listen)}/sites/${id}", "")).site.id == id
     )
   }))
   Test.assertEqual(Ok(True), result)
