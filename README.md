@@ -11,8 +11,11 @@ and its test runs on every change. The language is specified in
 
 ## Status
 
-As of 2026-12-23. The language, its library and its tools work. What is left is
-hunting bugs and speed, and Kelp is not ready for real projects yet.
+As of 2026-12-23. The language, its library and its tools work, and the language
+is frozen. A first real program is finished in it, a hunt through the whole
+specification has ended, and no Kelp server has run for days yet
+([issue 12](https://github.com/purplenoodlesoop/kelp/issues/12)). Use it for
+something you can afford to restart.
 
 | | | |
 |---|---|---|
@@ -31,7 +34,7 @@ hunting bugs and speed, and Kelp is not ready for real projects yet.
 | | A project as one Nix call: per-module builds, checks, shell; packages are flake inputs | Works |
 | **Release builds** | `build --release`: the whole program optimized, and compared with development builds on random programs | Works |
 | **Skills** | The language's documentation, for agents | Works |
-| **In use** | [`examples/todo`](examples/todo), a small tool; [`kelp-island`](https://github.com/island-protocol/kelp-island), the backend of a mesh network being rewritten | In progress |
+| **In use** | [`examples/todo`](examples/todo), a small tool; [`kelp-island`](https://github.com/island-protocol/kelp-island), the backend of a mesh network, rewritten: it passes all 28 machine tests of the original and its own 406 | Works |
 
 After that: a JavaScript backend, and a compiler written
 in Kelp. Everything planned or under discussion is in the
