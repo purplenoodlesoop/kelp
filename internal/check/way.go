@@ -735,7 +735,7 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 		what := e.end
 		switch {
 		case e.add != nil: // in a module that is not the project's
-			what = e.fn + " is in " + e.mod.Name + ", which is not part of this project: " + e.here
+			what = strings.TrimSuffix(e.fn+" is in "+e.mod.Name+", which is not part of this project: "+e.here, ": ")
 		case what == "":
 			what = e.here
 		}
