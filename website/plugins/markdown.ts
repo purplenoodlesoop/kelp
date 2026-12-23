@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Marked } from "marked";
 import type { Plugin } from "vite";
+import { libraries, libraryFiles } from "./libraries.ts";
 import { escape, highlight, namesOf } from "../src/code/highlight.ts";
 import type { Names } from "../src/code/kelp/names.ts";
 
@@ -71,12 +72,15 @@ const framed = (html: string): string =>
 export const markdown = (): Plugin => ({
   name: "kelp-markdown",
   enforce: "pre",
-  transform: (code, id) => {
+  transform(code, id) {
     if (!id.endsWith(".md")) {
       return null;
     }
+    for (const file of libraryFiles()) {
+      this.addWatchFile(file);
+    }
     const { meta, body } = parseFrontMatter(code);
-    const html = framed(anchored(rendered(body)));
+    const html = framed(anchored(rendered(body.replace("<!-- libraries -->", libraries))));
     return {
       code: `export const meta = ${JSON.stringify(meta)};\nexport const html = ${JSON.stringify(html)};`,
       map: null,

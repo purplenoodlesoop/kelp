@@ -33,7 +33,8 @@ and its test runs on every change. The language is specified in
 - **Instances from structure.** Equality, ordering, printing, JSON, command
   lines, web requests and database tables come from a type's shape.
 - **No SQL, paths or addresses as text.** The wrapper libraries are typed data:
-  a query on a column that is not there does not compile.
+  a query on a column that is not there does not compile. The
+  [list of them](https://kelp.love/docs/libraries) is made from their sources.
 - **Concurrency without the traps.** Tasks in scopes, immutable data, one atomic
   state cell and channels. No locks, no data races, no task that outlives its
   scope, cancellation without writing it.

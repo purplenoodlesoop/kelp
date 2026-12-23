@@ -29,6 +29,8 @@ let
     fileset = lib.fileset.unions [
       own
       (root + "/test")
+      # The page of the libraries is made from them.
+      ../lib
       (lib.fileset.fileFilter (file: file.hasExt "kelp") ../.)
     ];
   };

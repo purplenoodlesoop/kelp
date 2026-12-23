@@ -54,7 +54,6 @@ const speeds = [
 
 const built = [
   "A compiler that optimizes the whole program, and is tested against itself on random programs",
-  "A standard library and 32 more modules: databases, web servers, SSH, cryptography, firewalls",
   "Tests, property tests, benchmarks, a formatter, and errors that bring their own fix",
   "A private network that runs on it: server, agents and command line, 409 tests",
 ] as const;
@@ -248,6 +247,10 @@ const Built = () => (
       agents built it. Four days later there was:
     </p>
     <ul class={s.list}>
+      <li>
+        A standard library, and <a href="/docs/libraries">more</a> for databases, web servers, SSH,
+        cryptography and firewalls
+      </li>
       {built.map((item) => (
         <li key={item}>{item}</li>
       ))}
