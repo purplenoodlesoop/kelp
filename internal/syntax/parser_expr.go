@@ -1187,7 +1187,7 @@ func (p *parser) parseBlock() *Block {
 func (p *parser) finishBlock(open Token) *Block {
 	b := &Block{}
 	var steps []Stmt
-	defer func(old bool) { p.inHead = old }(p.inHead)
+	defer func(old bool, depth int) { p.inHead, p.depth = old, depth }(p.inHead, p.depth)
 	p.inHead = false
 	p.withSkip(false, func() {
 		for {
@@ -1220,6 +1220,39 @@ func (p *parser) finishBlock(open Token) *Block {
 		b.Result = &BadExpr{Loc{diag.Span{File: p.file, Start: b.Range.End, End: b.Range.End}}}
 		return b
 	}
+	p.endBlock(b, p.nestWith(steps))
+	return b
+}
+
+// nestWith gives every step "with" the steps below it: they become the body of
+// its lambda, and its call the result of the steps up to there.
+func (p *parser) nestWith(steps []Stmt) []Stmt {
+	end := steps[len(steps)-1].Span().End
+	for i := len(steps) - 1; i >= 0; i-- {
+		w, ok := steps[i].(*withStmt)
+		if !ok {
+			continue
+		}
+		rest := &Block{Stmts: []Stmt{}}
+		if below := steps[i+1:]; len(below) > 0 {
+			rest.Range = diag.Span{File: p.file, Start: below[0].Span().Start, End: end}
+			p.endBlock(rest, below)
+		} else {
+			if !w.bad {
+				p.report(diag.Errorf(CodeWith, w.Range, "nothing follows this \"with\", which gives the rest of the block to the function").
+					WithNote("write the steps below it, or call the function with the action in parentheses"))
+			}
+			rest.Range = diag.Span{File: p.file, Start: end, End: end}
+			rest.Result = &BadExpr{Loc{rest.Range}}
+		}
+		w.lambda.Body = rest
+		steps = append(steps[:i:i], &ExprStmt{Loc: w.Loc, X: w.call})
+	}
+	return steps
+}
+
+// endBlock splits the steps of a block into those before its result and that.
+func (p *parser) endBlock(b *Block, steps []Stmt) {
 	last := steps[len(steps)-1]
 	if es, ok := last.(*ExprStmt); ok {
 		b.Stmts = steps[:len(steps)-1]
@@ -1235,7 +1268,6 @@ func (p *parser) finishBlock(open Token) *Block {
 	if b.Stmts == nil {
 		b.Stmts = []Stmt{}
 	}
-	return b
 }
 
 // afterStep checks that the step st ends at a newline or the closing brace.
@@ -1246,6 +1278,10 @@ func (p *parser) afterStep(nd int, st Stmt) {
 		last = st.X
 	case *BindStmt:
 		last = st.Value
+	case *withStmt:
+		if p.afterWith(st) {
+			return
+		}
 	}
 	switch t := p.cur(); t.Kind {
 	case Newline, RBrace, EOF:
@@ -1265,6 +1301,9 @@ func (p *parser) afterStep(nd int, st Stmt) {
 // or closing bracket at depth 0.
 func (p *parser) stepAssign() int {
 	i := p.pos
+	if t := p.cur(); t.Kind == LowerIdent && t.Text == "with" && p.peek(1).Kind == UpperIdent {
+		i++ // "with Map<String, Int> x = ..."
+	}
 	if j := p.typeEnd(i); j > 0 {
 		i = j // the commas of "Map<String, Int> x = ..." end nothing
 	}
@@ -1294,6 +1333,9 @@ func (p *parser) parseStep() Stmt {
 		return &ExprStmt{Loc: Loc{p.spanFrom(start)}, X: &BadExpr{Loc{p.spanFrom(start)}}}
 	}
 	eq := p.stepAssign()
+	if p.atWith(eq) {
+		return p.parseWith(eq)
+	}
 	if eq < 0 {
 		if t.Kind == LowerIdent && t.Text == "assert" {
 			if n := p.peek(1); n.Kind != LParen && canStartExpr(n.Kind) && n.Span.Start.Line == t.Span.End.Line {
@@ -1334,18 +1376,8 @@ func (p *parser) parseStep() Stmt {
 	if eq == p.pos {
 		p.errorf(CodeUnexpectedToken, t.Span, "expected a name or a pattern before \"=\"")
 		b.Pattern = &BadPattern{Loc{p.emptyAt()}}
-	} else if last := p.toks[eq-1].Kind; eq-1 > p.pos && (last == LowerIdent || last == Underscore) && p.toks[eq-2].Kind != KwAs {
-		if p.toks[eq-2].Kind == Dot {
-			p.errorf(CodeUnexpectedToken, p.textRange(start, p.toks[eq-1].Span.End), "there is no assignment; build a changed copy: User(...user, name = \"Anna\")")
-			p.pos, p.prevEnd = eq, p.toks[eq-1].Span.End
-			b.Pattern = &BadPattern{Loc{p.emptyPrev()}}
-		} else {
-			b.Type = p.parseType()
-			b.Pattern = p.boundName()
-		}
 	} else {
-		b.Pattern = p.parsePattern()
-		p.onlyInArms(b.Pattern)
+		b.Type, b.Pattern = p.leftSide(eq)
 	}
 	if _, ok := p.expect(Assign); ok {
 		b.Value = p.parseExpr()
@@ -1354,6 +1386,24 @@ func (p *parser) parseStep() Stmt {
 	}
 	b.Range = p.spanFrom(start)
 	return b
+}
+
+// leftSide parses what stands before the "=" at index eq: a type and a name, or
+// a pattern.
+func (p *parser) leftSide(eq int) (Type, Pattern) {
+	last := p.toks[eq-1].Kind
+	if eq-1 == p.pos || last != LowerIdent && last != Underscore || p.toks[eq-2].Kind == KwAs {
+		x := p.parsePattern()
+		p.onlyInArms(x)
+		return nil, x
+	}
+	if p.toks[eq-2].Kind == Dot {
+		p.errorf(CodeUnexpectedToken, p.textRange(p.cur().Span.Start, p.toks[eq-1].Span.End), "there is no assignment; build a changed copy: User(...user, name = \"Anna\")")
+		p.pos, p.prevEnd = eq, p.toks[eq-1].Span.End
+		return nil, &BadPattern{Loc{p.emptyPrev()}}
+	}
+	t := p.parseType()
+	return t, p.boundName()
 }
 
 // oldAssert recovers "assert e" as the call "Test.assert(e)".

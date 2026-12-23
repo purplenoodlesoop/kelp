@@ -60,7 +60,13 @@ func checkSpans(t testing.TB, name string, src []byte, m *Module, ds []diag.Diag
 			bad++
 			t.Errorf("%T span %s is outside its parent %s", n, fmtSpan(s), fmtSpan(parent))
 		}
-		walkChildren(n, func(c Node) { check(c, s) })
+		walkChildren(n, func(c Node) {
+			if l, ok := n.(*Lambda); ok && l.With && c == Node(l.Body) {
+				check(c, diag.Span{}) // the steps below the line that is l's range
+				return
+			}
+			check(c, s)
+		})
 	}
 	check(m, diag.Span{})
 	for _, d := range ds {

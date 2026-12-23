@@ -312,6 +312,33 @@ func TestFormatDiscard(t *testing.T) {
 	}
 }
 
+// TestFormatWith: a step "with" stays one, the steps below it stay beside it, and a
+// block that has one keeps its braces.
+func TestFormatWith(t *testing.T) {
+	for in, want := range map[string]string{
+		"with  f( x )\n\n\ny":                                         "with f(x)\n\n  y",
+		"with a=f()\nwith (b,c) =g(a)\nh(b)":                          "with a = f()\n  with (b, c) = g(a)\n  h(b)",
+		"with Int a = f()\n_ = a\n()":                                 "with Int a = f()\n  _ = a",
+		"// one\nwith f() // two\n// three\nx// four":                 "// one\n  with f() // two\n  // three\n  x // four",
+		"g((x) -> { with f(x)\ny })":                                  "g((x) -> {\n    with f(x)\n    y\n  })",
+		"y = (x) -> { with f(x)\ny }\ny":                              "y = (x) -> {\n    with f(x)\n    y\n  }\n  y",
+		"match x { A -> { with f(x)\ny } }":                           "match x {\n    A -> {\n      with f(x)\n      y\n    }\n  }",
+		"if x { with f(x)\ny } else { y }":                            "if x {\n    with f(x)\n    y\n  } else {\n    y\n  }",
+		"with f((x) -> { x })\ny":                                     "with f((x) -> x)\n  y",
+		"with a = f(" + strings.Repeat("argument, ", 10) + "last)\ny": "with a = f(\n" + strings.Repeat("    argument,\n", 10) + "    last\n  )\n  y",
+		"with(x)\nwith (x)\nwith + 1":                                 "with(x)\n  with(x)\n  with + 1", // a function of that name
+	} {
+		m, ds := Parse("w.kelp", []byte("g() {\n"+in+"\n}\n"))
+		if len(ds) > 0 {
+			t.Errorf("%q: %s", in, formatDiags(ds))
+			continue
+		}
+		if out, want := checkFormat(t, "w.kelp", m), "g() {\n  "+want+"\n}\n"; out != want {
+			t.Errorf("%q:\ngot:\n%s\nwant:\n%s", in, out, want)
+		}
+	}
+}
+
 // TestFormatWidth: every construct that may be printed on one line is
 // printed so only when the line fits in formatWidth (100) columns, and is
 // broken otherwise. Each case has an input whose one-line form is exactly

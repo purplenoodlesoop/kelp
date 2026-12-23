@@ -90,7 +90,7 @@ var fragments = []string{
 	"True", "go ", "js ", "{ Go } ", "Int x", "é", "\xff",
 	"'", "'a'", "\"\"\"", "\"\"\"\n", "${", "$", "fn", "fn(", "opaque ", "as ", " if ",
 	"///", "\n/// d\n", "[Go]", "()", "...x", "x = ", "1e9", "0x", "_x", "E.op(", "T fn(a) ",
-	"export import A (b)\n", "Unit", "Go.Ptr<X> p",
+	"export import A (b)\n", "with ", "with x = f(y)\n", "with f(x)\n", "with f(x) as y:\n", "Unit", "Go.Ptr<X> p",
 }
 
 // TestFuzzDeterministic runs a short, reproducible mutation fuzz over the

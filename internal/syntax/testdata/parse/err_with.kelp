@@ -1,0 +1,46 @@
+last(Int x) {
+  x
+  with File.temporary()
+}
+
+noCall(Int x) {
+  with Log.quiet
+  with User(x)
+  with a |> f(x)
+  with folder = 5
+  x
+}
+
+python(Int x) {
+  with open(x) as file:
+  x
+}
+
+arrow(Int x) {
+  with file <- open(x)
+  x
+}
+
+gleam(Int x) {
+  use file <- open(x)
+  x
+}
+
+braces(Int x) {
+  with open(x) {
+    x
+  }
+}
+
+elsewhere(Int x) {
+  f((y) -> with open(y))
+}
+
+endsWithBinding(Int x) {
+  with open(x)
+  y = 1
+}
+
+go(Int x) {
+  defer close(x)
+}

@@ -516,6 +516,7 @@ func TestTooDeep(t *testing.T) {
 		"f() {\n" + strings.Repeat("Some(", 5000) + "x" + strings.Repeat(")", 5000) + " = y\n()\n}\n",
 		"String x = " + strings.Repeat("\"${", 5000) + "1" + strings.Repeat("}\"", 5000) + "\n",
 		"Int x = " + strings.Repeat("{ ", 5000) + "\n",
+		"f() {\n" + strings.Repeat("with g()\n", 5000) + "()\n}\n",
 	} {
 		m, ds := Parse("e.kelp", []byte(src))
 		if !diag.HasErrors(ds) {

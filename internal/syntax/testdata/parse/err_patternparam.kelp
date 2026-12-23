@@ -1,0 +1,6 @@
+f(Int (y)
+)
+
+effect E {
+  Int g((Int, Int) (a, b))
+}
