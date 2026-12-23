@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && cp dist/404/index.html dist/404.html",
     "preview": "vite preview",
     "check": "tsc --noEmit -p tsconfig.json",
     "lint": "oxlint -D all --deny-warnings --type-aware -A one-var -A no-magic-numbers -A prefer-readonly-parameter-types -A no-undefined -A sort-imports -A sort-keys -A no-optional-chaining -A no-ternary -A no-nested-ternary -A no-rest-spread-properties -A no-async-await -A no-await-in-loop -A prefer-destructuring -A prefer-named-capture-group -A max-statements -A max-lines -A max-params -A max-nested-calls -A id-length -A no-array-reduce -A no-array-callback-reference -A default-case -A no-null -A new-cap -A import-style -A no-await-expression-member -A no-useless-undefined -A explicit-function-return-type -A explicit-member-accessibility -A promise-function-async -A consistent-indexed-object-style -A filename-case -A explicit-module-boundary-types -A max-lines-per-function src plugins vite.config.ts",
