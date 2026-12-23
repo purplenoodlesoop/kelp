@@ -49,7 +49,10 @@ askingAWebServerEnds[Test, Go, Async]() {
       headers = Empty.empty(),
       body = Empty.empty()
     )
-    Test.assertEqual(None, briefly(() -> try(() -> Http.run(1024, () -> Http.fetch(request)))))
+    Test.assertEqual(
+      None,
+      briefly(() -> try(() -> Http.run(Http.clientDefaults, () -> Http.fetch(request))))
+    )
   })
 }
 
