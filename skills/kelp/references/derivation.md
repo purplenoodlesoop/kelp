@@ -96,7 +96,7 @@ aDayIsItsText[Test]() {
 `(Column<String> id, Column<Int> age)`. It takes a closed record or a type with one variant
 whose fields are named. With an instance for `Record` that makes a `Column` out of each
 label, a library gets the names of the fields from the type, and its caller writes
-`user.age`. The `kelp-wrappers` skill has the whole of it, "Names come from types".
+`user.age`. The `kelp-wrappers` skill has the whole of it, `references/names-from-types.md`.
 
 The record may be a type variable: then it is that of the type the caller has. So a type or a
 function says that things belong to the same record, and the caller names the record once:

@@ -1,0 +1,207 @@
+# Types, functions and modules
+
+For the exact form of a declaration, a pattern, a lambda, a literal or an import. Effects are in
+`effects.md`, classes in `classes.md`.
+
+## Declaring and building types
+
+```kelp
+import Std.String
+
+// One variant: the type and its constructor share a name.
+type User(String id, Int age)
+
+type Email(String)
+
+// Several variants. A variant without fields has no parentheses.
+type Shape = Circle(Float radius) | Rect(Float width, Float height) | Dot
+
+type Tree<a> = Leaf | Node(Tree<a> left, a value, Tree<a> right)
+
+// An alias is the same type under another name.
+type Point = (Int x, Int y)
+
+Int limit = 10
+
+// Lower-case type names are type variables; they are not declared.
+Int depth(Tree<a> tree) {
+  match tree {
+    Leaf -> 0,
+    Node(left, right, ...) -> 1 + Ord.max(depth(left), depth(right))
+  }
+}
+
+building[Test]() {
+  user = User(id = "1", age = 30)
+  // `...user` supplies the fields not given; a bare name means `age = age`.
+  age = user.age + 1
+  older = User(...user, age)
+  User(id, ...) = older
+  Test.assertEqual("1", id)
+
+  // Unnamed fields go by position, named ones by name, never by position.
+  Email(text) = Email("a@b.c")
+  Test.assertEqual("a@b.c", text)
+
+  // Tuples and anonymous records need no declaration.
+  (number, word) = (1, "one")
+  Point origin = (x = 0, y = 0)
+  moved = (...origin, x = number)
+  Test.assertEqual((1, 3), (moved.x, String.length(word)))
+  Test.assertEqual(1, depth(Node(left = Leaf, value = 1, right = Leaf)))
+}
+```
+
+Rules that bite:
+
+- A product has named fields or one unnamed field. `type Pair(Int, Int)` is an
+  error; name them.
+- `User("1", 30)` is an error: `User(id = "1", age = 30)`. This holds for one
+  named field too: `type Money(Int cents)` is built `Money(cents = 5)`, while
+  `type Email(String)` is built `Email("a@b.c")`.
+- A field's bare name is the binding: `User(id, ...)` binds `id`. If `id` is
+  already bound, rename: `User(id = other, ...)`.
+- A constructor with one unnamed field is a function (`Functor.map(xs, Some)`);
+  one with named fields is not: `(id) -> User(id, age = 0)`.
+- Leaving a field out of a pattern needs `...`; `Circle(...)` ignores them all,
+  also when there is one: `Circle(_)` is an error for a named field.
+
+## Functions, blocks, `match`
+
+```kelp
+import Std.Array
+import Std.Int
+
+// Parameter and result types are always written on top-level functions.
+Int total(Array<Int> numbers) {
+  Foldable.fold(numbers, 0, (sum, n) -> sum + n)
+}
+
+// A function type is the declaration with `fn` for the name.
+Array<Int> twice(Array<Int> numbers, Int fn(Int) change) {
+  numbers |> Functor.map((n) -> change(change(n)))
+}
+
+String size(Array<String> items) {
+  match items {
+    [] -> "none",
+    [only] if only != "" -> "just ${only}",
+    [first, ...rest] -> "${first} and ${Array.length(rest)} more"
+  }
+}
+
+String weekend(Int day) {
+  match day {
+    6 | 7 -> "yes",
+    else -> "no"
+  }
+}
+
+// Recursion replaces loops. A tail call to a known function never grows the stack.
+Int digits(Int n, Int count) {
+  if n < 10 && n > -10 { count + 1 } else { digits(n / 10, count + 1) }
+}
+
+tour[Test]() {
+  add = (Int a, Int b) -> a + b
+  // A block of steps: each binding, then the value.
+  result = {
+    base = add(1, 2)
+    base * 10
+  }
+  Test.assertEqual(30, result)
+  Test.assertEqual([3, 4], twice([1, 2], (n) -> n + 1))
+  Test.assertEqual(6, total(Array.range(1, 4)))
+  Test.assertEqual("just a", size(["a"]))
+  Test.assertEqual(3, digits(512, 0))
+  // Chains of `Option` or `Result` go through `Monad.flatMap`.
+  Test.assertEqual(Some(3), Int.parse("6") |> Monad.flatMap((n) -> Int.divide(n, 2)))
+  Test.assertEqual(Some([1, 2]), Traversable.traverse(["1", "2"], Int.parse))
+}
+```
+
+- A step that is not last and is not a binding must return nothing. Discard a
+  value with `_ = f()`, also as the last step: the block then gives nothing.
+- Literals: `'a'` is a `Char`; strings escape `\n \t \r \" \\ \$ \0 \u{1F600}`.
+  The text between `"""` and `"""` starts on the line after the first and ends on
+  the line before the second, whose indentation is taken off every line.
+- `"${value}"` uses `Show`, except that a `String` goes in as it is. A `Char`
+  therefore appears in quotes; `String.fromArray([c])` is its text.
+- `if` without `else` only when it returns nothing.
+- The last arm is `else -> ...`, or `else name -> ...` to use the value. `_` and
+  `else _` are errors, in a handler too.
+- `match` must cover every case. Guards (`if`) work on pattern arms; they are
+  pure, and do not count towards coverage.
+- No partial application or composition: write a lambda. After its `->`, and after that of an
+  arm, stands one expression; steps need braces, `(x) -> { ... }`.
+- The parameters of a lambda have types all or none: `(Int a, Int b) -> a + b` where it gets
+  a name, `(a, b) -> a + b` where a function takes it.
+- What you pass to `Functor.map`, `Array.filter`, `Foldable.fold` and the like may
+  have effects and fail; it runs on the items in order, and the first failure ends
+  it: `Functor.map(rows, parseRow)` where `parseRow` requires `Fail<BadRow>`.
+  `Traversable.traverse` is only for a function that returns an `Option` or
+  `Result`.
+- A lambda may take its parameter apart as a binding does: a tuple,
+  `((name, count)) -> "${name}: ${count}"`, in a fold `(sum, (index, line)) -> ...`,
+  or a type with one variant, `(User(id, ...)) -> id`. `(a, b) -> ...` is a
+  function of two arguments. A parameter with a type is one name, `((Int, Int) pair) ->`,
+  taken apart in the body.
+- A top-level function takes names only: `String format(Money money)`, never
+  `String format(Money(cents))`.
+- A parameter that is not used is `_`, as often as needed: `Int first(Int n, Int _)`,
+  `toJson(value, _)` in an instance.
+- A lambda whose parameter's fields are read before anything says its type states
+  it: `(BadRow bad) -> "line ${bad.line}"`.
+- `Int` is 64-bit and wraps. `/` and `%` by zero crash; `Int.divide` returns an
+  `Option`. Numbers never convert by themselves: `Float.fromInt(n)`.
+- A literal takes the type expected of it: `Int32 small = 5`, `Float x = 2`.
+  `1_000_000` is easier to read.
+
+## Modules
+
+A file is a module; `Shop/Cart.kelp` is `Shop.Cart`. Imports come first.
+Functions and constants are always written with their module
+(`Cart.total`); a list in parentheses brings only types, classes and effects
+into scope, and each one you name bare must be in it: `Instant` in a signature
+needs `import Std.Time (Clock, Instant)`, and `instance ToJson<Id>` needs
+`import Std.Json (ToJson)`. A listed type brings its variants, so matching on
+`Paid` needs its type in the list; otherwise write `Shop.Cart`,
+`Lending.UnknownBook(...)`. `Std.Prelude` alone is
+imported for you.
+
+```kelp shop/Shop/Cart.kelp
+/// A shopping cart.
+
+/// Only this module can build or open an opaque type.
+opaque type Cart(Array<Int> prices)
+
+Cart empty = Cart(prices = [])
+
+Cart add(Cart cart, Int price) {
+  Cart(prices = cart.prices ++ [price])
+}
+
+Int total(Cart cart) {
+  Foldable.sum(cart.prices)
+}
+```
+
+```kelp shop/Main.kelp
+import Shop.Cart (Cart)
+import Std.Process as P
+
+Cart filled() {
+  Cart.add(Cart.add(Cart.empty, 2), 3)
+}
+
+main[Go]() {
+  P.print("${Cart.total(filled())}")
+}
+
+adds[Test]() {
+  Test.assertEqual(5, Cart.total(filled()))
+}
+```
+
+`main` is in the module you run and is `main[Go]()`: no parameters, no result.
+`Process.arguments()` and `Process.exit(code)` give arguments and status.

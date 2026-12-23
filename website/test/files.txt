@@ -65,6 +65,8 @@ b7e3b4c71a584994 internal/check/testdata/way/clock_in_main/Main.kelp
 81bac3456c3969ce internal/check/testdata/way/clock_passed/Main.kelp
 51a4318e89492884 internal/check/testdata/way/clock_passed/Rent.kelp
 485558e26ff11a92 internal/check/testdata/way/failure_test/Main.kelp
+65432153d56f42ac internal/check/testdata/way/given_as_field/Main.kelp
+1937abd518b9561d internal/check/testdata/way/given_as_field/Tools.kelp
 c04a921f5637aaf8 internal/check/testdata/way/method_end/Main.kelp
 792d3279bcbb7d0c internal/check/testdata/way/several/Main.kelp
 00235ff9e7b4c178 internal/check/testdata/way/sleep_chain/Main.kelp

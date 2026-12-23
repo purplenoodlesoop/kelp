@@ -1,12 +1,30 @@
 # Testing
 
-`kelp test` runs every test of the project; `--filter part` picks by
-`Module.name`, `--seed n` replays a failing property.
+A test is a top-level function with no parameters that requires `Test`, in the
+module or in `CartTests.kelp` beside it. It may also require `Go` and `Async`; every
+other effect is handled inside it. `kelp test --filter part` picks by
+`Module.name`, and `--seed n` replays a failing property. A test that needs neither `Go`
+nor `Async` is pure, and `nix flake check` repeats it only when something it uses changed.
+
+```kelp
+import Std.Array
+import Std.Test
+
+reversingTwice[Test]() {
+  Test.assertEqual([1, 2], Array.reverse([2, 1]))
+  // A property: tried on 100 generated values, a failing one is shrunk.
+  Test.forAll((Array<Int> items) -> Test.assertEqual(items, Array.reverse(Array.reverse(items))))
+}
+```
+
+`Test.assert`, `Test.assertEqual` and `Test.assertNotEqual` are operations of the
+effect and need no import. `Test.forAll` and the generators are functions of the
+module: they need `import Std.Test` in the module that calls them.
 
 ## Fakes
 
 Time and randomness are effects, so a test decides them. Your own effects work
-the same way (SKILL.md, "Effects and handlers").
+the same way (`effects.md`).
 
 ```kelp
 import Std.Random (Random)
@@ -28,38 +46,9 @@ controlled[Test]() {
 }
 ```
 
-What waits says `Clock.sleep(duration)`. Under `Time.runClockFrom(start, action)` nobody
-waits: each sleep moves the clock on and returns at once.
-
-```kelp
-import Std.Time (Clock, Duration)
-
-/// Asks until there is an answer, after 1 s, 2 s, 4 s and so on.
-a answer[Clock, r](Duration pause, Option<a> fn[r]() ask) {
-  match ask() {
-    Some(found) -> found,
-    None -> {
-      Clock.sleep(pause)
-      answer(Time.milliseconds(Time.toMilliseconds(pause) * 2), ask)
-    }
-  }
-}
-
-theThirdAnswerComesAfterThreeSeconds[Test]() {
-  after = Time.runClockFrom(Time.fromUnix(0), () -> {
-    ask = () ->
-      State.modify((Int asked) -> (if asked == 2 { Some("yes") } else { None }, asked + 1))
-    _ = runState(0, () -> answer(Time.seconds(1), ask))
-    Clock.now()
-  })
-  Test.assertEqual(Time.fromUnix(3), after)
-}
-```
-
-Tasks share that clock, so each sleep moves it on for all of them, and a loop that sleeps
-for ever must be raced against what the test waits for. `Task.sleep`, `Task.timeout` and
-`Chan.onTimeout` go by the real time in a test too. Rules about deadlines are best kept
-in pure functions that take the time as an argument (`programs.md`).
+A function that waits with `Clock.sleep` takes no time in a test: `concurrency.md`, "Waiting and
+trying again". Rules about deadlines are best kept in pure functions that take the time as
+an argument (`programs.md`).
 
 ## Properties
 

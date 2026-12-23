@@ -1,16 +1,19 @@
 # Compile errors and their fixes
 
-`kelp check` prints `file:line:column: error[CODE]: message`, often with a note
-and a fix; `--json` gives one object per error. Fix the first one first: later
-errors may follow from it. There are no warnings.
+`kelp check` prints `file:line:column: error[CODE]: message`, with notes and often a
+`fix:`. A fix for names, types and effects was tried before it is offered: after it the error
+is gone. It can have edits in several files, which belong together. `--json` gives one object
+per error, with the edits in `fix.edits`. Fix the first one first: later errors may follow
+from it. There are no warnings. This page is for what a message leaves open.
 
 Contents: syntax (E01xx), names (E02xx), types (E03xx), effects (E04xx), Go
 (E05xx).
 
 ## Syntax
 
-`let`, `=>`, `export`, `->` before a result type: E0123. Colons: E0115.
-Semicolons: E0110.
+`let`, `=>`, `export`, `->` before a result type, type variables in the brackets of a
+function: E0123. Colons: E0115. Semicolons: E0110. E0100 also answers a step where an
+expression has to stand: `() -> _ = f()` is `() -> { _ = f() }`.
 
 ```kelp error=E0123
 Int f(Int x) {
@@ -125,17 +128,8 @@ Instant start() {
 ```
 
 E0202, two imports under one name. `import Std.Time (Clock)` already gives
-`Time.format`, so one line is enough:
-
-```kelp error=E0202
-import Std.Time (Clock)
-import Std.Time
-
-Int one = 1
-```
-
-When the import is what is missing, the note says so, and `--json` carries the
-edit:
+`Time.format`, so one line is enough; of two modules, one gets another name with `as`. When the import is what is missing, the note
+says so:
 
 - `Array.length(xs)` without the module: add `import Std.Array`. The same holds
   for `String`, `Char` and the number types.
@@ -170,8 +164,9 @@ Int f(String text) {
 }
 ```
 
-E0304, no instance. `"n = " + n` is a `+` on strings: interpolate. An opaque
-type derives nothing:
+E0304, no instance. `"n = " + n` is a `+` on strings: interpolate. An `Option` or a task
+in a sum is not its value: `getOr(x, 0)`, `Task.await(task)`. An opaque type derives
+nothing:
 
 ```kelp error=E0304
 opaque type Token(String text)
@@ -233,7 +228,7 @@ of its type, so write `instance Arbitrary<Expr>` next to `type Expr`.
 
 E0313 / E0309: an instance defines a method its class lacks, or misses one.
 
-E0315, a named field given by position:
+E0315, a named field given by position. In a pattern that needs no field, `User(...)`:
 
 ```kelp error=E0315
 type User(String id, String name)
@@ -261,8 +256,9 @@ E0314: a field left out of a pattern or a value; in a pattern add `...`.
 
 ## Effects
 
-E0400, an effect is used and not listed. Add it to the brackets of the
-function and of its callers, or handle it with a `match`. A call into Go needs
+E0400, an effect is used and not listed. The message names every function between this
+one and the place that has the effect or has to handle it, `main` or a test: add it to
+all of them, as the fix does, or handle it further in (`effects.md`, `failures.md`). A call into Go needs
 `Go` unless the compiler proves the function pure. In the function given to
 `mapError`, which is pure, nothing can be added: use `match try(...)`. In a
 handler's arm, let the function it calls handle the failure instead of adding
@@ -288,77 +284,9 @@ greet[Log]() {
 }
 ```
 
-"The Log of the function given to `run` is a second one": `run` requires `Log` itself
-and gives its action a row variable that hides the action's `Log`, so there are two,
-and each wants a handler. A handler that needs what its action needs names it on both
-sides, in its own brackets and in those of the parameter:
-
-```kelp
-effect Log {
-  write(String line)
-}
-
-effect Store {
-  String read(String path)
-}
-
-// Without the Log in fn[Store, Log, r], an action that writes would bring its own.
-a run[Log, r](a fn[Store, Log, r]() action) {
-  match action() {
-    Store.read(path) -> {
-      Log.write("reads ${path}")
-      "text"
-    }
-  }
-}
-
-String opened[Log]() {
-  run(() -> {
-    Log.write("opens")
-    Store.read("a")
-  })
-}
-```
-
-`Go` and `Async` are there once however often they are named. A function in a field is
-the same, `fn[Log, r](a fn[Store, Log, r]()) handle`, and the type it is in then leaves
-`Log` out of `r`: `Handler<[]>`.
-
-E0409: two effects of one name could be meant, as when `try` gets a function that
-fails in two ways. State the type of the result; the other failure goes on.
-
-```kelp error=E0409
-import Std.Int
-
-Int parsed[Fail<String>, Fail<Int>](String text) {
-  if text == "" { fail(0) }
-  orFail(Int.parse(text), "not a number")
-}
-
-Bool isGood[Fail<String>, Fail<Int>](String text) {
-  match try(() -> parsed(text)) {
-    Ok(_) -> True,
-    Err(_) -> False
-  }
-}
-```
-
-```kelp
-import Std.Int
-
-Int parsed[Fail<String>, Fail<Int>](String text) {
-  if text == "" { fail(0) }
-  orFail(Int.parse(text), "not a number")
-}
-
-Bool isGood[Fail<Int>](String text) {
-  Result<String, Int> result = try(() -> parsed(text))
-  match result {
-    Ok(_) -> True,
-    Err(_) -> False
-  }
-}
-```
+"A second one" of an effect: `effects.md`, "A handler that needs what its action needs".
+E0409, two effects of one name could be meant: `failures.md`, "Two failures where one is
+meant".
 
 E0401: the handling `match` lacks an arm for an operation of the effect.
 E0402: `abort` outside an operation arm. E0404: a test requires more than
@@ -370,8 +298,8 @@ reaches.
 
 ## Go
 
-E0500: the package cannot be loaded (is `go` on `PATH`, is it in `go.mod`? Run
-`nix run .#deps`). E0501 and after: no such member, or a member whose Go type Kelp
+E0500: the package cannot be loaded (is `go` on `PATH`, is it in `go.mod`?
+`project.md`). E0501 and after: no such member, or a member whose Go type Kelp
 cannot hold (channels, for one); the message says why. `Go.update takes a
 pointer`: a struct held by value is rebuilt, `P.T(...value, Field = x)`.
 E0221: the construct is not supported; write it another way.

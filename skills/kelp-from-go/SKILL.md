@@ -19,9 +19,10 @@ and keep the program working.
 2. Port the business logic, pure parts first, with its table tests.
 3. Put what stays in Go (drivers, third-party clients) behind wrapper modules
    with effects (`kelp-wrappers`).
-4. `kelp check`, `kelp test`, `kelp fmt` after every package.
-5. The build is a flake with `kelp.lib.project` (the `kelp` skill, "Working"); it
-   replaces the Makefile, the Dockerfile's build steps and the CI script.
+4. `kelp check` and `kelp test` after every package.
+5. Where the project is built with Nix, a flake with `kelp.lib.project` replaces the
+   Makefile, the Dockerfile's build steps and the CI script (`references/project.md` of the
+   `kelp` skill).
 
 Code that must call back into your logic from Go gets a Kelp function as an
 argument: a `func` parameter accepts one. When `main` has to stay in Go, make the

@@ -100,7 +100,27 @@ documentation and every edge (empty, out of range, negative, non-ASCII,
 extremes, NaN). A promised crash is a `run` case in
 `tests/std_<module>_crash/`.
 
+## Messages
+
+What a message says is the first thing a newcomer reads of the language, and mostly an agent
+does. `internal/check/testdata/catalogue` shows each as it is printed (`doc/architecture.md`,
+"Diagnostics").
+
+- One mistake, one error: the cause, not what follows from it.
+- A note says what to write, in the words of the program, not what is forbidden.
+- A fix is offered only when it works. `check.Way` tries those of the checker; a parser's
+  fix has a program in the catalogue. Where it is not known what is meant, there is a note
+  and no fix.
+- What several functions or modules need is told at once, with one fix for all of it.
+- A changed message gets a case of its own, `tests/err_<name>/`, whose steps apply the fix
+  and end green.
+
 ## These skills
+
+Their reader is an agent that has never seen Kelp. A `SKILL.md` has what every task needs, in
+at most 8 KB; a reference has the answer to one question, is named by that question in the
+table of its `SKILL.md`, can be read alone, and has at most 10.5 KB. `TestSkillsAreShort`
+holds both. What is said in one page is not said again in another.
 
 Every ```` ```kelp ```` block is compiled and tested by `tests/skills_test.go`;
 its comment explains the forms (`g/Name.kelp` for several modules,
