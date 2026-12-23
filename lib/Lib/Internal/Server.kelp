@@ -3,6 +3,7 @@
 
 import Lib.Ip (Endpoint)
 import Lib.Unix (Callers)
+import Std.Chan (Chan)
 import Std.File
 import Std.Go
 import Std.Log
@@ -47,9 +48,12 @@ a serve[Go, Async, Fail<Go.Error>, r](
   a fn[Go, Async, Fail<Go.Error>, r](Listen) action
 ) {
   inProgress = Sync.WaitGroup()
-  server = _server(settings, (writer, request) ->
-    using(() -> inProgress.Add(1), (_) -> inProgress.Done(), (_) -> handler(writer, request))
-  )
+  Chan<()> stopped = Chan.make(0)
+  server = _server(settings, (writer, request) -> using(
+    () -> inProgress.Add(1),
+    (_) -> inProgress.Done(),
+    (_) -> _untilStopped(stopped, request, () -> handler(writer, request))
+  ))
   using(
     () -> _listener(settings.listen),
     (listener) -> _close(settings.listen, listener),
@@ -57,7 +61,7 @@ a serve[Go, Async, Fail<Go.Error>, r](
       () -> Task.spawn(() ->
         _accept(settings.listen, server, Netutil.LimitListener(listener, settings.connections))
       ),
-      (_) -> _stop(server, settings.grace, inProgress),
+      (_) -> _stop(server, settings.grace, stopped, inProgress),
       (_) -> action(_bound(settings.listen, listener))
     ))
   )
@@ -239,9 +243,29 @@ _accept[Go, Fail<Go.Error>](Listen listen, Go.Ptr<Http.Server> server, Net.Liste
   }
 }
 
-// Closing the connections cancels the requests that took too long.
-_stop[Go, Async](Go.Ptr<Http.Server> server, Duration grace, Go.Ptr<Sync.WaitGroup> inProgress) {
+// Closing its connection cancels a request, but over HTTP/1.1 Go looks at the connection only once
+// the body has been read to its end. A handler that leaves it unread is cancelled here.
+_untilStopped[Go, Async, r](
+  Chan<()> stopped,
+  Go.Ptr<Http.Request> request,
+  fn[Go, Async, r]() handle
+) {
+  if request.ProtoMajor == 1 && request.ContentLength != 0 {
+    Task.race(handle, () -> { _ = Chan.receive(stopped) })
+  } else {
+    handle()
+  }
+}
+
+// The requests that took too long are cancelled.
+_stop[Go, Async](
+  Go.Ptr<Http.Server> server,
+  Duration grace,
+  Chan<()> stopped,
+  Go.Ptr<Sync.WaitGroup> inProgress
+) {
   _ = Task.timeout(grace, () -> try(() -> server.Shutdown()))
   _ = try(() -> server.Close())
+  Chan.close(stopped)
   inProgress.Wait()
 }

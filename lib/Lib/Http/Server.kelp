@@ -92,8 +92,9 @@ opaque type Streamed<r>(
 
 /// The status and the headers go out first. `send` sends a part at once, and waits while the client
 /// is slow. The answer ends when the function returns, and the function is cancelled when the client
-/// leaves. A failure breaks the answer off, so that the client does not take what it has for the
-/// whole.
+/// leaves. Over HTTP/1.1 nobody sees that while more than a part of the request's body waits to be
+/// read, until `send` fails. A failure breaks the answer off, so that the client does not take what
+/// it has for the whole.
 Streamed<r> inParts(
   Status status,
   fn[Async, Fail<NoAnswer>, r](fn[Async, Fail<NoAnswer>](Bytes)) write

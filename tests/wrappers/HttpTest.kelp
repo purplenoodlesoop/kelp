@@ -886,6 +886,59 @@ leavingEndsTheAnswer[Test, Go, Async]() {
   Test.assertEqual(Ok((Some("first"), Some("released"))), result)
 }
 
+// So does it when the answer reads nothing of a request whose end came after its beginning.
+leavingEndsAnAnswerThatReadsNothing[Test, Go, Async]() {
+  released = Chan.make(1)
+  silent = Server.streaming(Post, (_, _) -> Server.inParts(Okay, (send) -> finally(
+    () -> Chan.send(released, "released"),
+    () -> {
+      send(Bytes.fromString("first"))
+      Task.forever()
+    }
+  )))
+  result = tried(() -> served(Server.usual, [silent], (origin) -> Http.run(Http.usual, () -> {
+    Http.exchange(
+      Http.post(origin, Http.nothing),
+      soon,
+      (send) -> {
+        _ = send(Bytes.fromString("a word"))
+        Task.sleep(Time.milliseconds(50))
+      },
+      (incoming) -> {
+        _ = Http.next(incoming.parts)
+        // The whole request is there.
+        Task.sleep(Time.milliseconds(100))
+      }
+    )
+    Task.timeout(Time.seconds(10), () -> Chan.receive(released))
+  })))
+  Test.assertEqual(Ok(Some(Some("released"))), result)
+}
+
+// Nobody hears of a client that leaves while much of its request waits to be read, and the server
+// stops all the same.
+stoppingEndsAnAnswerThatReadsNothing[Test, Go, Async]() {
+  released = Chan.make(1)
+  arrived = Chan.make(1)
+  silent = Server.streaming(Post, (_, _) -> Server.inParts(Okay, (_) -> finally(
+    () -> Chan.send(released, "released"),
+    () -> {
+      Chan.send(arrived, ())
+      Task.forever()
+    }
+  )))
+  limits = Limits(...Server.usual, grace = Time.milliseconds(1))
+  long = Http.text(String.repeat("long ", 100_000))
+  result = tried(() -> served(limits, [silent], (origin) -> Http.run(Http.usual, () -> {
+    asked = Http.post(origin, long)
+    Task.race(
+      () -> Http.download(asked, AsLongAsItTakes, (_) -> Task.forever()),
+      () -> { _ = Chan.receive(arrived) }
+    )
+  })))
+  Test.assertEqual((Ok(()), Some("released")), (result, Chan.receive(released)))
+}
+
 // An answer may end while the client is still to send.
 anAnswerNeedNotReadTheBody[Test, Go, Async]() {
   hasty = Server.streaming(Post, (_, parts) -> Server.inParts(Okay, (send) ->
