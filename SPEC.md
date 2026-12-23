@@ -1691,7 +1691,20 @@ is built. Nothing built earlier may close the way to them.
   imports JavaScript packages the way it imports Go ones. `import js` is
   reserved for it (section 3), and packages come from `package.json`
   (section 10, "Dependencies").
-- **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp.
+- **Self-hosting.** The compiler, written in Go first, is rewritten in Kelp:
+  every part of it that can sanely be Kelp, not only the parser and formatter.
+  - In Kelp: parser and formatter, checker, derivation, optimizer, emitter, the
+    driver with its commands and caches, and the importer of Go packages as far
+    as it is not Go's own `go/types`, which Kelp calls like any Go package.
+  - In Go stays the runtime `rt`, since it is the Go side of every program.
+  - Part by part, the parser and formatter first. Each part has to give the same
+    output as the Go one, byte for byte, on every test, example, random program
+    and on kelp-island before it takes its place, and `kelp build` must not get
+    noticeably slower. Whether a pure checker can be as fast as today's, which
+    changes its data in place, is the open question, to be measured early.
+  - Kelp then needs an earlier Kelp to be built. The generated Go of the last
+    release is what a fresh build starts from.
+  - It begins when the present Kelp is done and the syntax is frozen.
 - **Kelp on GitHub.** GitHub colours only languages in its
   [Linguist](https://github.com/github-linguist/linguist) project. A pull request
   there adds Kelp, with a TextMate grammar and samples, once Linguist's condition
