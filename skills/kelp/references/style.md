@@ -45,12 +45,12 @@ error type has an `errorMessage`, one line for people. A type that is only a tex
 ```text
 match try(action) {
   Ok(value) -> value,
-  Err(error) -> fail(ProtobufMalformed(message = Go.errorMessage(error)))
+  Err(error) -> fail(SocketFailed(message = Go.errorMessage(error)))
 }
 ```
 
-```kelp from=lib/Lib/Protobuf.kelp
-  mapError((error) -> ProtobufMalformed(message = Go.errorMessage(error)), action)
+```kelp from=lib/Lib/LocalSocket.kelp
+  mapError((error) -> SocketFailed(message = Go.errorMessage(error)), action)
 ```
 
 Check first and go on flat: `if !isOpen(task) { fail(AlreadyDone(id)) }` is a step, and
