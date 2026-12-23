@@ -115,7 +115,7 @@ Measured with `examples/uptime` (`tests/load`), requests over HTTP on an M-serie
 ## Tail calls
 
 - Functions that call each other in tail position form a group: top-level functions, class defaults and methods called at a known instance. A function that calls only itself at its own type variables is a loop; a group without Go type parameters is one Go function with a `switch` in a loop; a group with Go type parameters returns the next call to a loop outside (`rt.Next`), which allocates a closure per call.
-- Tail position includes the right operand of `&&` and `||`, the result arms of a handling match, and the value of `abort`, which is then evaluated after unwinding.
+- Tail position includes the right operand of `&&` and `||`, the result arms of a handling match, and the value of `abort`, which is evaluated after unwinding (`AbortLater`) unless nobody could notice the difference (`settled`).
 - A local function that calls itself is a loop. One in a cycle with the function around it is compiled as a top-level function that takes what it captures as parameters, when every use of it is a call.
 - A call through a function value or a dictionary reaches a function not known at compile time and is an ordinary Go call.
 - Parameters of a loop are bound to new variables in every round, so closures made in different rounds keep their own.

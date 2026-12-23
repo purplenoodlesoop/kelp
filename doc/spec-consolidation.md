@@ -1221,3 +1221,11 @@ that a class asks about is an error with a place.
 
 The owner widened the later goal of self-hosting: everything in the compiler that
 can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting").
+
+## When the value of an abort is evaluated, 2026-12-23
+
+`abort e` abandons the computation first, its cleanup and its tasks included, and then
+evaluates `e` where the match is written. It was so for a tail call and the other way
+round for the rest: the recovery `abort { waited(); value }` fell under the time limit of
+what it recovers from, and a crash of it was caught by a `Task.attempt` that was already
+abandoned.
