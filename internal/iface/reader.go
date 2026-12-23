@@ -239,6 +239,20 @@ func Unchanged(src Source, reads map[string]string) bool {
 	return true
 }
 
+// Asked returns the modules that questions are about.
+func Asked(reads map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for q := range reads {
+		switch f := strings.Split(q, "\t"); {
+		case f[0] == askInstance && len(f) == 5:
+			out[f[1]], out[f[3]] = true, true
+		case len(f) > 1:
+			out[f[1]] = true
+		}
+	}
+	return out
+}
+
 func answer(src Source, question string) string {
 	f := strings.Split(question, "\t")
 	switch {
