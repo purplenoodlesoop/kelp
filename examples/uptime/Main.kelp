@@ -2,8 +2,7 @@
 /// `Settings` the environment variables. SIGTERM stops it once the requests in progress are
 /// answered.
 
-import Lib.Http (Http, HttpError)
-import Lib.Ip (Endpoint)
+import Lib.Http (Http, HttpError, Listen)
 import Std.Log (Log)
 import Std.Process
 import Std.Task
@@ -26,20 +25,19 @@ stop[Go](String message) {
   Process.exit(1)
 }
 
-untilStopped[Async, Log](Endpoint endpoint) {
-  Log.info("listening", [("address", "${endpoint}")])
+untilStopped[Async, Log](Listen listen) {
+  Log.info("listening", [("address", Http.address(listen))])
   Task.forever()
 }
 
 /// Runs the service with the handlers that touch the world, for as long as the action takes.
 a serve[Go, Async, Fail<StoreError>, Fail<HttpError>, r](
   Settings settings,
-  a fn[Go, Async, Http, Log, Fail<HttpError>, r](Endpoint) action
+  a fn[Go, Async, Http, Log, Fail<HttpError>, r](Listen) action
 ) {
-  largestPage = 10 * 1024 * 1024
-  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.run(largestPage, () ->
-    Store.runFile(settings.file, () ->
-      Service.run(settings, () -> Http.serve(settings.listen, Http.defaults, Api.routes(), action))
-    )
+  Log.run(Log.LogInfo, () -> Time.runClock(() -> Http.run(Http.clientDefaults, () ->
+    Store.runFile(settings.file, () -> Service.run(settings, () ->
+      Http.serve(Plain(settings.listen), Http.defaults, Api.routes(), action)
+    ))
   )))
 }

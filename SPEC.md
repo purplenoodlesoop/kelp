@@ -1989,6 +1989,10 @@ against them, and `nix run .#deps` adds missing ones to the project's
 wrapper exposes only Kelp types and effects; no Go type appears in its public
 API.
 
+What several wrappers share and no program should use is in `Lib.Internal`, such as
+the HTTP server under `Lib.Http` and `Lib.Rpc`. Only modules of `Lib` import from
+there, and Go types may be visible in it.
+
 `Lib.Protobuf` and `Lib.Rpc` start from a `.proto` file, which stays the one
 definition. `protoc-gen-kelp`, a package of this flake, writes a Kelp module from
 it: each message is a declared type whose fields have their numbers as external
