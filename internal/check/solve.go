@@ -51,16 +51,6 @@ func givensOf(dvs []*core.DictVar) []given {
 	return gs
 }
 
-// residual is a constraint on a meta that could not be decided while
-// solving: it becomes a dictionary parameter (after generalization) or is
-// reported as ambiguous.
-type residual struct {
-	c    types.Constraint
-	key  string
-	refs []*core.DictRef
-	span diag.Span
-}
-
 // solver builds dictionaries. In dry mode it only collects the stuck
 // constraints (to decide defaulting) and reports nothing.
 type solver struct {
@@ -69,7 +59,6 @@ type solver struct {
 	dry       bool
 	stuck     []types.Constraint
 	stuckSpan []diag.Span
-	residuals []*residual
 	span      diag.Span
 	literal   bool
 	failed    bool
@@ -84,10 +73,6 @@ type solver struct {
 	path  []string
 	outer types.Constraint
 	why   *deriveFail
-}
-
-func constraintKey(k types.Constraint) string {
-	return k.Class.String() + "<" + types.TypeString(types.Zonk(k.Type)) + ">"
 }
 
 // entail returns a dictionary for k, or nil after an error (reported
@@ -112,16 +97,9 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 			s.stuckSpan = append(s.stuckSpan, s.span)
 			return nil
 		}
-		key := constraintKey(types.Constraint{Class: k.Class, Type: t})
-		ref := &core.DictRef{}
-		for _, r := range s.residuals {
-			if r.key == key {
-				r.refs = append(r.refs, ref)
-				return ref
-			}
-		}
-		s.residuals = append(s.residuals, &residual{c: types.Constraint{Class: k.Class, Type: t}, key: key, refs: []*core.DictRef{ref}, span: s.span})
-		return ref
+		s.failed = true
+		s.undecided(types.Constraint{Class: k.Class, Type: t}, hh, s.span)
+		return nil
 	case *types.Var:
 		if s.into != nil && !s.into.stated && len(args) == 0 && slices.Contains(s.into.info.Vars, hh) {
 			return s.into.need(c, types.Constraint{Class: k.Class, Type: t}, joinPath(s.path))
@@ -436,17 +414,38 @@ func closeRows(t types.Type) {
 	}
 }
 
-// solveWanted solves a body's constraints. generalizable says which metas
-// may become quantified variables (the others are defaulted or
-// ambiguous); mrMetas are generalizable metas that should be defaulted if
-// possible (the type of a value definition). It writes dictionaries into
-// the wanted slots and returns the residual constraints.
-func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*types.Meta) bool, mr func(*types.Meta) bool) []*residual {
+// solveWanted solves a body's constraints and writes the dictionaries into the
+// wanted slots. A type that nothing decided takes the default of its literals or
+// is an error: none is left when it returns.
+func (c *checker) solveWanted(ws []*wanted, gs []given) {
 	gs = c.closeGivens(gs)
 	for _, w := range ws {
 		closeRows(w.c.Type)
 	}
-	// Dry run: find stuck constraints and default their metas.
+	for c.settleStuck(ws, gs) {
+	}
+	s := &solver{c: c, gs: gs}
+	for _, w := range ws {
+		s.span = w.span
+		s.literal = w.literal
+		if w.optional {
+			try := &solver{c: c, gs: gs, dry: true}
+			try.entail(w.c, w.c, 0)
+			if try.failed || len(try.stuck) > 0 {
+				continue
+			}
+		}
+		d := s.entail(w.c, w.c, 0)
+		if d != nil {
+			*w.slot = d
+		}
+	}
+}
+
+// settleStuck gives the unknown types that the constraints meet first their
+// default, or reports them, and says whether there were any. What stands behind
+// them shows in the next round: Eq<Result<?e, ?n>> meets ?n, then ?e.
+func (c *checker) settleStuck(ws []*wanted, gs []given) bool {
 	dry := &solver{c: c, gs: gs, dry: true}
 	for _, w := range ws {
 		dry.span = w.span
@@ -466,12 +465,7 @@ func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*type
 		if types.Resolve(m) != types.Type(m) {
 			continue
 		}
-		if generalizable(m) && !mr(m) {
-			continue
-		}
 		hasNum, hasFloat, ok := false, false, true
-		var firstSpan diag.Span
-		var firstClass types.Constraint
 		for _, i := range byMeta[m] {
 			k := dry.stuck[i]
 			if _, isMeta := types.Resolve(k.Type).(*types.Meta); !isMeta {
@@ -486,46 +480,28 @@ func (c *checker) solveWanted(ws []*wanted, gs []given, generalizable func(*type
 			if !defaultable[k.Class] {
 				ok = false
 			}
-			if !firstSpan.IsValid() {
-				firstSpan, firstClass = dry.stuckSpan[i], k
-			}
 		}
-		if hasFloat && types.ResolveKind(m.Kind) == types.KStar {
+		switch star := types.ResolveKind(m.Kind) == types.KStar; {
+		case hasFloat && star:
 			m.Ref = types.Float
-			continue
-		}
-		if hasNum && ok && types.ResolveKind(m.Kind) == types.KStar {
+		case hasNum && ok && star:
 			m.Ref = types.Int
-			continue
-		}
-		if generalizable(m) {
-			continue // a value definition keeps its constraint
-		}
-		shown := c.show(firstClass.Type)[0]
-		d := diag.Errorf(CodeAmbiguousType, firstSpan, "ambiguous type: the constraint %s<%s> cannot be decided",
-			c.qualify(firstClass.Class), shown)
-		if firstClass.Class == types.TextualClass {
-			d = d.WithNote("Textual is for code that works with any type written as a text; the function of a type says what it reads: Int.parse(text), Time.parseDate(text)")
-		}
-		c.add(d.WithNote("nothing says which type %s is; state it in a binding, with the type before the name: Array<Int> items = []", shown))
-		m.Ref = types.ErrorType
-	}
-	// Real run.
-	s := &solver{c: c, gs: gs}
-	for _, w := range ws {
-		s.span = w.span
-		s.literal = w.literal
-		if w.optional {
-			try := &solver{c: c, gs: gs, dry: true}
-			try.entail(w.c, w.c, 0)
-			if try.failed || len(try.stuck) > 0 {
-				continue
-			}
-		}
-		d := s.entail(w.c, w.c, 0)
-		if d != nil {
-			*w.slot = d
+		default:
+			first := byMeta[m][0]
+			dry.undecided(dry.stuck[first], m, dry.stuckSpan[first])
 		}
 	}
-	return s.residuals
+	return len(order) > 0
+}
+
+// undecided reports a constraint on a type that nothing decides.
+func (s *solver) undecided(k types.Constraint, m *types.Meta, span diag.Span) {
+	c := s.c
+	shown := c.show(k.Type)[0]
+	d := diag.Errorf(CodeAmbiguousType, span, "ambiguous type: the constraint %s<%s> cannot be decided", c.qualify(k.Class), shown)
+	if k.Class == types.TextualClass {
+		d = d.WithNote("Textual is for code that works with any type written as a text; the function of a type says what it reads: Int.parse(text), Time.parseDate(text)")
+	}
+	c.add(d.WithNote("nothing says which type %s is; state it in a binding, with the type before the name: Array<Int> items = []", shown))
+	m.Ref = types.ErrorType
 }
