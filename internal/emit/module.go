@@ -375,10 +375,11 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 		t := e.dictType(newEnv(nil), self)
 		if in.Derived != nil {
 			cell, fill := e.fillDerived(in, ident, newEnv(nil))
-			return []string{
-				doc + "\nvar " + ident + " = &" + t[1:] + "{}", cell,
-				"func init() {\n" + strings.Join(fill, "\n") + "\n}",
+			out := []string{doc + "\nvar " + ident + " = &" + t[1:] + "{}"}
+			if cell != "" {
+				out = append(out, cell)
 			}
+			return append(out, "func init() {\n"+strings.Join(fill, "\n")+"\n}")
 		}
 		return []string{
 			doc + "\nvar " + ident + " = &" + t[1:] + "{}",

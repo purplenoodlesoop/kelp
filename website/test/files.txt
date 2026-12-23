@@ -105,6 +105,7 @@ e2c57dc4859415b4 internal/emit/testdata/corpus/gointerop.kelp
 3467aae761bb0836 internal/emit/testdata/corpus/handlers.kelp
 f0907d976bdcb7ad internal/emit/testdata/corpus/hktdata.kelp
 254d1cfbc7026352 internal/emit/testdata/corpus/interpolation.kelp
+edf36ea7db03b61a internal/emit/testdata/corpus/marker.kelp
 1f2cf5eed539323d internal/emit/testdata/corpus/modules/Main.kelp
 947dbdf6d0279294 internal/emit/testdata/corpus/modules/Shapes.kelp
 ab2ab4fef31a2910 internal/emit/testdata/corpus/never.kelp

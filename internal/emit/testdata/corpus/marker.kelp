@@ -1,0 +1,34 @@
+// A class without methods is derived like any other: its dictionary is empty.
+
+import Std.Array
+
+class Plain<a> {}
+
+instance Plain<Record<label, fields>>[Plain<fields>] {}
+
+instance Plain<Field<label, a, rest>>[Whole<a>, Plain<rest>] {}
+
+instance Plain<NoFields> {}
+
+class Whole<a> {
+  a whole(a value)
+}
+
+instance Whole<Int> {
+  whole(value) { value + 1 }
+}
+
+type Point(Int x, Int y)
+
+Int count[Plain<a>](Array<a> values) { Array.length(values) }
+
+testAnonymous[Test]() {
+  Array<(Int x, Int y)> points = [(x = 1, y = 2), (x = 3, y = 4)]
+  Test.assertEqual(2, count(points))
+}
+
+testNamed[Test]() {
+  Test.assertEqual(1, count([Point(x = 1, y = 2)]))
+  Int three = Whole.whole(2)
+  Test.assertEqual(3, three)
+}

@@ -25,7 +25,7 @@ func (e *emitter) viaDict(d *core.DictInst, method int) bool {
 }
 
 // fillDerived returns the statements that fill the dictionary d of a derived
-// instance, and the declaration of a variable they use.
+// instance, and the declaration of a variable they use, if any.
 func (e *emitter) fillDerived(in *core.Instance, d string, env *tenv) (cell string, fill []string) {
 	v := in.Derived
 	class := e.classOf(in.Info.ID.Class)
@@ -35,11 +35,21 @@ func (e *emitter) fillDerived(in *core.Instance, d string, env *tenv) (cell stri
 	}
 	t := e.dictType(env, types.Constraint{Class: class.Name, Type: in.Info.Type})
 	own, seen := e.gt(env, in.Info.Type), e.gt(env, v.View)
-	c, get := e.temp(), e.temp()
-	cell = "var " + c + " " + e.rt("Lazy") + "[" + t + "]"
-	fill = append(fill, get+" := func() "+t+" {\nreturn "+c+".Get(func() "+t+" {\nreturn "+
-		e.qual(class.Name.Module)+core.DictConvIdent(e.name(class.Name))+typeArgList([]string{seen, own})+
-		"("+f.dict(v.Dict)+", "+e.viewFunc(in, v.From)+", "+e.viewFunc(in, v.To)+")\n})\n}")
+	// A class whose methods are all written out, or which has none, needs no
+	// conversion, and Go refuses a variable that nothing reads.
+	converts := false
+	for i := range class.Methods {
+		converts = converts || in.Method(i) == nil
+	}
+	var get string
+	if converts {
+		var c string
+		c, get = e.temp(), e.temp()
+		cell = "var " + c + " " + e.rt("Lazy") + "[" + t + "]"
+		fill = append(fill, get+" := func() "+t+" {\nreturn "+c+".Get(func() "+t+" {\nreturn "+
+			e.qual(class.Name.Module)+core.DictConvIdent(e.name(class.Name))+typeArgList([]string{seen, own})+
+			"("+f.dict(v.Dict)+", "+e.viewFunc(in, v.From)+", "+e.viewFunc(in, v.To)+")\n})\n}")
+	}
 	outer := newEnv(nil)
 	outer.vars[class.Param] = binding{goType: own}
 	for i, mi := range class.Methods {
