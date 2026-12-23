@@ -1,6 +1,6 @@
 # Status
 
-Last updated 2026-12-22.
+Last updated 2026-12-23.
 
 `main` is updated from `step-2` when its checks pass on Linux (x86-64 and ARM)
 and macOS (ARM). It has the whole language in development builds, the standard
@@ -14,8 +14,8 @@ They are worked on in three steps:
 | Step | Stages | State |
 |---|---|---|
 | 1. Foundation, in order | 0 and 1 | Done |
-| 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Built, except what is listed below |
-| 3. Optimizer and skills | 6 and 8 | Release builds work and the skills are written; more optimization is in progress |
+| 2. Everything else, side by side | 2 language completeness, 3 standard library, 4 Go interop, 5 concurrency, 7 tooling | Done |
+| 3. Optimizer and skills | 6 and 8 | Done |
 
 What is planned after that, and what is under discussion, is in the
 [issues](https://github.com/purplenoodlesoop/kelp/issues).
@@ -25,10 +25,9 @@ What is planned after that, and what is under discussion, is in the
 Nothing: everything the parser accepts is built, except what the last section of
 `doc/decisions-goimport.md` lists for Go interop.
 
-## Being built
+## What is built
 
-- The optimizer: the last cases that are slower than Go written by hand, and measurements of all.
-- A hunt for bugs through the whole specification.
+Everything in the plan but what the issues list.
 
 Concurrency (stage 5) is built: tasks and scopes, cancellation, atomic `State`,
 channels, `using`, and functions passed to Go that perform effects. Its
