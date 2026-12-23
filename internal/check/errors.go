@@ -166,6 +166,8 @@ func replaceMetas(t types.Type, m map[*types.Meta]*types.Var) types.Type {
 		return t
 	case *types.App:
 		return &types.App{Fun: replaceMetas(t.Fun, m), Arg: replaceMetas(t.Arg, m)}
+	case *types.Each:
+		return &types.Each{Fun: replaceMetas(t.Fun, m), Of: replaceMetas(t.Of, m)}
 	case *types.Func:
 		ps := make([]types.Type, len(t.Params))
 		for i, p := range t.Params {
@@ -185,6 +187,9 @@ func replaceMetas(t types.Type, m map[*types.Meta]*types.Var) types.Type {
 		}
 		return &types.Tuple{Elems: es}
 	case *types.Record:
+		if t.Hidden != nil {
+			return &types.Each{Fun: replaceMetas(t.Hidden.Fun, m), Of: replaceMetas(t.Hidden.Of, m)}
+		}
 		fs := make([]types.Field, len(t.Fields))
 		for i, f := range t.Fields {
 			fs[i] = f.WithType(replaceMetas(f.Type, m))

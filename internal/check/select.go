@@ -29,11 +29,11 @@ type deferral struct {
 // whenKnown runs f once t is not a bare unknown: at once, or at the end of
 // the body.
 func (b *body) whenKnown(t types.Type, f func()) {
-	if !isMetaType(t) {
+	if !unknownYet(t) {
 		f()
 		return
 	}
-	b.deferred = append(b.deferred, &deferral{t: t, unknown: func() bool { return isMetaType(t) }, resolve: f})
+	b.deferred = append(b.deferred, &deferral{t: t, unknown: func() bool { return unknownYet(t) }, resolve: f})
 }
 
 // settleKnown resolves the deferred decisions of a body whose types are known
@@ -47,6 +47,7 @@ func (c *checker) settleKnown(b *body) {
 				d.resolve()
 			}
 		}
+		c.supply.Retry()
 		c.retryRows(b)
 		if !resolved && c.supply.Binds() == binds {
 			return
@@ -99,8 +100,7 @@ func (c *checker) selectorUnknown(rt types.Type) bool {
 		return len(types.FreeMetas(z)) > 0
 	}
 	h, _ := types.Spine(z)
-	_, isMeta := h.(*types.Meta)
-	return isMeta
+	return unknownYet(h)
 }
 
 func (c *checker) deferSelect(x *ctx, sel *syntax.Select, call *syntax.Call, recv core.Expr, rt types.Type) (core.Expr, types.Type) {

@@ -535,9 +535,16 @@ func (c *checker) convTypeName(t *syntax.TypeName, sc *tvScope, want types.Kind)
 		for i, at := range t.Args {
 			args[i] = c.convType(at, sc, a.Params[i].Kind)
 		}
-		return c.expectKind(t.Span(), types.ExpandAlias(a, args), k, want)
+		body := types.ExpandAlias(a, args)
+		if c.hasEach && types.HasEach(body) {
+			c.writtenEach(t, body)
+		}
+		return c.expectKind(t.Span(), body, k, want)
 	}
 	res, k := c.applyArgs(ent.con, ent.con.Kind, q.String(), t.Args, sc)
+	if len(t.Args) > 0 && ent.data != nil && (c.hasEach || !c.datasDone) {
+		c.writtenEach(t, res)
+	}
 	return c.expectKind(t.Span(), res, k, want)
 }
 

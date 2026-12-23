@@ -53,6 +53,7 @@ func Program(mods []*core.Module, cfg Config) (m *core.Module, err error) {
 			m, err = nil, fmt.Errorf("optimizer: %s", f.msg)
 		}
 	}()
+	core.KnowAllFields(mods)
 	m = specialize(mods, cfg)
 	if cfg.Verify {
 		if err := Verify(m); err != nil {

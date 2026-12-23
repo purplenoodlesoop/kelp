@@ -42,7 +42,9 @@ type closure struct {
 type ctx struct {
 	env   *venv
 	types map[*types.Var]types.Type
-	dicts map[*core.DictVar]core.Dict
+	// fields tells the Each types that the code gets the fields of types.
+	fields *types.Fields
+	dicts  map[*core.DictVar]core.Dict
 	// module is where the code is from.
 	module string
 	aborts map[int]int // the handles of the code and of its copy
@@ -77,7 +79,7 @@ func (c *ctx) typ(t types.Type) types.Type {
 	if t == nil || len(c.types) == 0 {
 		return t
 	}
-	return types.Subst(t, c.types)
+	return types.SubstIn(t, c.types, c.fields)
 }
 
 func (c *ctx) typList(ts []types.Type) []types.Type {
@@ -189,6 +191,9 @@ func eachCon(t types.Type, f func(types.QName)) {
 	case *types.App:
 		eachCon(t.Fun, f)
 		eachCon(t.Arg, f)
+	case *types.Each:
+		eachCon(t.Fun, f)
+		eachCon(t.Of, f)
 	case *types.Func:
 		for _, p := range t.Params {
 			eachCon(p, f)

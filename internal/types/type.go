@@ -109,7 +109,7 @@ func Arrow(result Kind, params ...Kind) Kind {
 // Types
 
 // Type is a Kelp type. The concrete types are *Con, *App, *Var, *Meta,
-// *Func, *Tuple, *Record and *EffectRow.
+// *Func, *Tuple, *Record, *Each and *EffectRow.
 //
 // Type aliases never appear: the checker expands them when it converts
 // syntax to types. The unit type () is the constructor Unit, not an empty
@@ -185,6 +185,10 @@ type Field struct {
 // not a Record but a data type with one variant (DataInfo).
 type Record struct {
 	Fields []Field
+	// Hidden is set for Each<f, T> of a type T that is opaque here: the record is
+	// known, so that it equals what T's module made, but its fields may not be
+	// used or named to the user.
+	Hidden *Each
 }
 
 // EffectRow is an effect row. Each label is a type of kind KEffect whose
@@ -240,14 +244,32 @@ func Spine(t Type) (Type, []Type) {
 }
 
 // Resolve follows solved metas until it reaches a type that is not a
-// solved *Meta. It does not descend into the type.
+// solved *Meta, and gives the record in place of an *Each whose fields are
+// known. It does not descend into the type.
 func Resolve(t Type) Type {
+	switch t.(type) { // most are neither, and this much is inlined
+	case *Meta, *Each:
+		return resolve(t)
+	}
+	return t
+}
+
+func resolve(t Type) Type {
 	for {
-		m, ok := t.(*Meta)
-		if !ok || m.Ref == nil {
+		switch x := t.(type) {
+		case *Meta:
+			if x.Ref == nil {
+				return t
+			}
+			t = x.Ref
+		case *Each:
+			if r := x.record(); r != nil {
+				return r
+			}
+			return t
+		default:
 			return t
 		}
-		t = m.Ref
 	}
 }
 

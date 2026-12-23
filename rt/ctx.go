@@ -3,6 +3,7 @@ package rt
 import (
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"unsafe"
@@ -110,6 +111,50 @@ func RowKey(parts ...string) string {
 		return a == b && (a == "Std.Prelude.Go" || a == "Std.Prelude.Async")
 	})
 	return strings.Join(labels, ",")
+}
+
+// A key with fields is the text of a record type, and after it, where Each<f, a>
+// has to find them, its fields: the mark, then for each the label, the length
+// of the text of its type, and that text.
+const fieldsMark = "\x01"
+
+// FieldsKey is the key with fields of a type, given its text and then the label
+// and the text of the type of each field, in order of label.
+func FieldsKey(key string, fields ...string) string {
+	var b strings.Builder
+	b.WriteString(key + fieldsMark)
+	for i := 0; i+1 < len(fields); i += 2 {
+		b.WriteString(fields[i] + ":" + strconv.Itoa(len(fields[i+1])) + ":" + fields[i+1])
+	}
+	return b.String()
+}
+
+// TypeKey is the text of the type that a key with fields is for.
+func TypeKey(key string) string {
+	key, _, _ = strings.Cut(key, fieldsMark)
+	return key
+}
+
+// EachKey is the key with fields of Each<f, a>, given the text of f and the key
+// with fields of a: that of the record it is. Where the fields of a are not
+// known, nothing outside can tell what a stands for, and the text says so.
+func EachKey(f, of string) string {
+	_, rest, known := strings.Cut(of, fieldsMark)
+	if !known {
+		return "Each(" + f + "," + of + ")"
+	}
+	record := "{"
+	var fields []string
+	for rest != "" {
+		label, after, _ := strings.Cut(rest, ":")
+		size, after, _ := strings.Cut(after, ":")
+		n, _ := strconv.Atoi(size)
+		t := f + "(" + after[:n] + ")"
+		fields = append(fields, label, t)
+		record += label + ":" + t + ","
+		rest = after[n:]
+	}
+	return FieldsKey(record+"}", fields...)
 }
 
 // Frame identifies one execution of a handling match whose arms can abort,

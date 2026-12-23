@@ -24,6 +24,7 @@ type body struct {
 	handlers []*handledEffect
 	dups     []*dupHandlers
 	places   []*place
+	eachUses []eachUse
 	declared *types.EffectRow // the requirements of the definition
 	last     []func()         // run when no type will be learned any more, before constraints are solved
 	late     []func()         // run when every type of the body is known
@@ -490,6 +491,7 @@ func schemeArity(s *types.Scheme) int {
 func (c *checker) instantiateGlobal(x *ctx, span diag.Span, q types.QName, sc *types.Scheme) (core.Expr, types.Type) {
 	t, cs, metas := types.Instantiate(&c.supply, sc, level)
 	t = c.openRow(t)
+	c.usesEach(x.b, span, q.Name, t)
 	c.checkGoArgs(x, q, metaTypes(metas), span)
 	c.checkCopies(x, q, sc, metaTypes(metas), span)
 	g := &core.Global{Info: core.Info{Span: span, Type: t}, Name: q, Arity: schemeArity(sc), Dicts: len(cs), TypeArgs: metaTypes(metas), Scheme: sc}
@@ -513,6 +515,7 @@ func (c *checker) methodValue(x *ctx, span diag.Span, cl *types.ClassInfo, m *ty
 		targs = append(targs, mv)
 	}
 	t := c.openRow(types.Subst(m.Scheme.Type, sub))
+	c.usesEach(x.b, span, m.Name, t)
 	me := &core.Method{Info: core.Info{Span: span, Type: t}, Class: cl.Name, Name: m.Name, Index: m.Index, TypeArgs: targs}
 	x.b.want(types.Constraint{Class: cl.Name, Type: p}, &me.Dict, span)
 	if len(m.Scheme.Constraints) == 0 {
@@ -575,6 +578,7 @@ func metaTypes(ms []*types.Meta) []types.Type {
 // pure lambda. A constructor with named fields is not a value.
 func (c *checker) ctorValue(x *ctx, d *types.DataInfo, ct *types.CtorInfo, span diag.Span) (core.Expr, types.Type) {
 	fields, res, targs := c.instCtor(d, ct)
+	c.usesEach(x.b, span, ct.Name, fields...)
 	if c.opaqueUse(d, span, "built") {
 		return errExpr(span), types.ErrorType
 	}
@@ -624,6 +628,7 @@ func (c *checker) instOp(e *types.EffectInfo, op *types.OpInfo) ([]types.Type, t
 
 func (c *checker) opValue(x *ctx, e *types.EffectInfo, op *types.OpInfo, span diag.Span) (core.Expr, types.Type) {
 	ps, res, label, targs := c.instOp(e, op)
+	c.usesEach(x.b, span, op.Name, append(ps[:len(ps):len(ps)], res, label)...)
 	params := make([]*core.Var, len(ps))
 	args := make([]core.Expr, len(ps))
 	for i, p := range ps {
@@ -904,6 +909,7 @@ func isAre(n int) string {
 
 func (c *checker) perform(x *ctx, e *syntax.Call, ef *types.EffectInfo, op *types.OpInfo) (core.Expr, types.Type) {
 	ps, res, label, targs := c.instOp(ef, op)
+	c.usesEach(x.b, e.Fn.Span(), op.Name, append(ps[:len(ps):len(ps)], res, label)...)
 	if len(ps) != len(e.Args) {
 		c.arityError(e, "the operation "+ef.Name.Name+"."+op.Name, len(ps))
 		c.inferArgs(x, e.Args)
@@ -1350,6 +1356,11 @@ func (c *checker) fieldSelect(x *ctx, e *syntax.Select, recv core.Expr, rt types
 	shown := "the type " + c.show(rt)[0]
 	if !ok {
 		d := diag.Errorf(CodeUnknownField, e.NameSpan, "%s has no field %s", shown, e.Name)
+		if note := c.noFieldsNote(rt); note != "" {
+			d.Message = strings.TrimPrefix(shown, "the type ") + " has no field that can be read here"
+			c.add(d.WithNote("%s", note))
+			return bad()
+		}
 		if h, ok := c.methodOnValue(d, e, call, rt); ok {
 			c.add(h)
 			return bad()
