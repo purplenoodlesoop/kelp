@@ -367,6 +367,7 @@ type TestResult struct {
 // any test failed. projectFromGen is as in Main.
 func RunTests(projectFromGen string, groups ...[]Test) {
 	setProject(projectFromGen)
+	checkPromises = os.Getenv(promisesEnv) != ""
 	for _, g := range groups {
 		for _, t := range g {
 			Tasks = Tasks || t.Async != nil

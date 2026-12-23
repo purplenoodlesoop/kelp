@@ -173,6 +173,8 @@ func TestFormatCases(t *testing.T) {
 		{"record literal spacing", "Int r = ( a=1,b = 2 )\n", "Int r = (a = 1, b = 2)\n"},
 		{"continuation lines joined", "Int x = a +\n  b\n", "Int x = a + b\n"},
 		{"strings re-escaped", "String s = \"\\u{41}\\u{9}\\'\\$x\\${\"\n", "String s = \"A\\t'$x\\${\"\n"},
+		{"unseen characters stay escapes", "String s = \"\\u{a0}\\u{202e}é\\u{200b}👩\\u{200d}🚀\\u{200d}\"\nChar c = '\\u{2028}'\n",
+			"String s = \"\\u{a0}\\u{202e}é\\u{200b}👩\u200d🚀\\u{200d}\"\nChar c = '\\u{2028}'\n"},
 		{"characters re-escaped", "Char c = '\\\"'\nChar d = '\\u{27}'\n", "Char c = '\"'\nChar d = '\\''\n"},
 		{"multi-line string re-indented", "f() {\n      x = \"\"\"\n            a\n              b\n\n            \"\"\"\n      x\n}\n",
 			"f() {\n  x = \"\"\"\n    a\n      b\n\n    \"\"\"\n  x\n}\n"},

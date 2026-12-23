@@ -36,10 +36,11 @@ import (
 //	panic PHASE                the phase panics for this module
 //	anything else              a body line, not part of the interface
 type fakeFrontend struct {
-	mu     sync.Mutex
-	calls  map[string][]string // phase -> modules, in call order
-	srcs   map[string][]byte   // file -> source, seen by Parse
-	seenGo []string
+	mu       sync.Mutex
+	calls    map[string][]string // phase -> modules, in call order
+	srcs     map[string][]byte   // file -> source, seen by Parse
+	goChange string              // changes what the importer answers
+	seenGo   []string
 }
 
 func newFake() *fakeFrontend {
@@ -172,6 +173,7 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 			if cfg.Go == nil {
 				panic("no importer")
 			}
+			cfg.Go.Package(im.Path)
 			f.mu.Lock()
 			f.seenGo = append(f.seenGo, im.Path)
 			f.mu.Unlock()
@@ -199,7 +201,7 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 
 func (f *fakeFrontend) NewImporter(cfg goimport.Config) goimport.Importer {
 	f.record("importer", cfg.Dir)
-	return &goimport.Fake{Packages: map[string]string{"fmt": "fmt"}}
+	return &goimport.Fake{Packages: map[string]string{"fmt": "fmt" + f.goChange}}
 }
 
 func (f *fakeFrontend) Views(cfg *check.Config, m *syntax.Module) *core.Module {

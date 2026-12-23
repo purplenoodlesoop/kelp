@@ -123,6 +123,11 @@ func TestPurityFixture(t *testing.T) {
 		"Clock":             "not pure: calls time.Now",
 		"CallbackEffectful": "not pure: passes example.com/fixture/purity.IncBy to example.com/fixture/purity.apply, which calls it",
 		"FieldCall":         "not pure: calls a function value h.F",
+		"ReadTag":           "not pure: reads package variable example.com/fixture/purity.tag, whose value is found out when the program starts",
+		"ReadHost":          "not pure: package variable example.com/fixture/purity.host",
+		"ReadTwice":         "not pure: whose value is found out when the program starts",
+		"ReadStarted":       "not pure: whose value is found out when the program starts",
+		"CountWords":        "pure",
 		"CallHook":          "not pure: calls a function value Hook",
 	}
 	names := make([]string, 0, len(cases))
@@ -140,6 +145,31 @@ func TestPurityFixture(t *testing.T) {
 	checkVerdict(t, "Shape.Area", methodVerdict(t, imp, Named(purityPkg, "Shape"), "Area"), "not pure: is an interface method")
 	checkVerdict(t, "error.Error", methodVerdict(t, imp, ErrorType(), "Error"), "not pure: is an interface method")
 	checkVerdict(t, "Generic", funcVerdict(t, imp, purityPkg, "Generic"), "not pure: is generic")
+}
+
+// TestPurityHostile: no function of the fixture that hides an effect passes for
+// pure, whatever changes in the analysis.
+func TestPurityHostile(t *testing.T) {
+	const pkg = "example.com/fixture/hostile"
+	imp := newReal(t, fixtureDir(t), "")
+	members, err := imp.ListMembers(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	functions := 0
+	for _, m := range members {
+		o, err := imp.Member(pkg, m.Name)
+		if err != nil || o.Func == nil {
+			continue
+		}
+		functions++
+		if o.Func.Pure != strings.HasPrefix(m.Name, "Plain") {
+			t.Errorf("%s: %s", m.Name, funcVerdict(t, imp, pkg, m.Name))
+		}
+	}
+	if functions < 60 {
+		t.Errorf("only %d functions were looked at", functions)
+	}
 }
 
 // TestPurityWholeProgram: an exported variable counts as constant only while

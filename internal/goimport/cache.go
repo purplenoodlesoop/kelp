@@ -126,7 +126,7 @@ func (r *Real) fingerprint() string {
 	if lookPath(r.env) == "" {
 		return ""
 	}
-	h.add("goroot", goroot(r.env))
+	h.add(append([]string{"goroot"}, Toolchain(r.env)...)...)
 
 	var vars []string
 	for _, kv := range r.env {

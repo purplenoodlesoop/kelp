@@ -113,6 +113,9 @@ type analyzer struct {
 	// mutable records, for every package-level variable seen, whether it
 	// may change after initialization.
 	mutable map[*gotypes.Var]bool
+	// foundOut are the mutable ones that only their first value makes so (see
+	// findOut).
+	foundOut map[*gotypes.Var]bool
 	// assigned holds the package variables that some package other than
 	// their own writes, or takes the address of, in the whole program.
 	assigned map[*gotypes.Var]bool
@@ -134,7 +137,7 @@ type initial struct {
 }
 
 func newAnalyzer(list *factList) *analyzer {
-	return &analyzer{assigned: map[*gotypes.Var]bool{}, inits: map[*gotypes.Var]initial{}, sums: map[*gotypes.Func]*summary{}, mutable: map[*gotypes.Var]bool{}, list: list, broken: map[*gotypes.Package]string{}, done: map[*packages.Package]bool{}}
+	return &analyzer{assigned: map[*gotypes.Var]bool{}, inits: map[*gotypes.Var]initial{}, sums: map[*gotypes.Func]*summary{}, mutable: map[*gotypes.Var]bool{}, foundOut: map[*gotypes.Var]bool{}, list: list, broken: map[*gotypes.Package]string{}, done: map[*packages.Package]bool{}}
 }
 
 // analyze summarizes every package reachable from roots, dependencies
@@ -239,6 +242,11 @@ func (a *analyzer) pkg(p *packages.Package) {
 		}
 		if ic.propagateInitMutability() {
 			changed = true
+		}
+		for _, n := range inits {
+			if a.findOut(p, n) {
+				changed = true
+			}
 		}
 		for _, fd := range funcs {
 			obj, _ := p.TypesInfo.Defs[fd.Name].(*gotypes.Func)
@@ -1652,6 +1660,71 @@ func (c *fctx) initNode(n ast.Node) {
 	}
 }
 
+// findOut marks the package variables as mutable whose first value is found out
+// when the program starts: from the environment, the clock or a file. Nothing
+// changes them after that, but they differ from run to run, so a function that
+// reads one does not give the same result for the same arguments.
+func (a *analyzer) findOut(p *packages.Package, n ast.Node) bool {
+	changed := false
+	mark := func(v *gotypes.Var) {
+		if v != nil && isPkgLevel(v) && !a.list.readOnly(v) && !a.mutable[v] {
+			a.mutable[v], a.foundOut[v] = true, true
+			changed = true
+		}
+	}
+	switch n := n.(type) {
+	case *ast.GenDecl:
+		for _, s := range n.Specs {
+			s, ok := s.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, e := range s.Values {
+				c := newFctx(a, p, nil, true)
+				c.expr(e)
+				if !c.effectful() {
+					continue
+				}
+				for j, id := range s.Names {
+					if len(s.Values) < len(s.Names) || i == j {
+						v, _ := p.TypesInfo.Defs[id].(*gotypes.Var)
+						mark(v)
+					}
+				}
+			}
+		}
+	case *ast.FuncDecl:
+		if n.Body == nil {
+			break
+		}
+		c := newFctx(a, p, nil, true)
+		c.stmt(n.Body)
+		if !c.effectful() {
+			break
+		}
+		for v := range c.direct {
+			mark(v)
+		}
+		for i := range c.nodes {
+			if nd := &c.nodes[i]; c.find(i) == i && nd.written {
+				for _, v := range nd.globals {
+					mark(v)
+				}
+			}
+		}
+	}
+	return changed
+}
+
+// effectful reports whether an initializer does more than compute from its own
+// package's constants and write its variables.
+func (c *fctx) effectful() bool {
+	return c.effect != "" || slices.ContainsFunc(c.globalUse, func(v *gotypes.Var) bool {
+		mut, known := c.a.mutable[v]
+		return (mut || !known) && !c.direct[v]
+	})
+}
+
 // propagateInitMutability marks every package variable that shares a
 // class with a mutable variable or unknown memory as mutable.
 func (c *fctx) propagateInitMutability() bool {
@@ -1707,6 +1780,9 @@ func (c *fctx) finish() (*summary, []*gotypes.Var) {
 	// Uses of mutable package variables, in source order.
 	for _, v := range c.globalUse {
 		if mut, known := c.a.mutable[v]; mut || !known {
+			if c.a.foundOut[v] {
+				c.fail("reads package variable %s, whose value is found out when the program starts", qualified(v))
+			}
 			c.fail("reads mutable package variable %s", qualified(v))
 			break
 		}
