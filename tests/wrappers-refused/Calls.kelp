@@ -1,0 +1,23 @@
+// What a connection over HTTP/1.1 cannot carry, and what a socket does not have.
+
+import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming)
+import Lib.Rpc.Client (Destination, Security, Target)
+
+type Number(Int value as "1")
+
+ClientStreaming<Number, Number> sum = ClientStreaming(path = "/example.v1.Numbers/Sum")
+
+BidiStreaming<Number, Number> double = BidiStreaming(path = "/example.v1.Numbers/Double")
+
+Number uploaded[Calling](Target old) {
+  with connection = Client.connectOverHttp1(old)
+  Client.upload(connection, sum, Client.usual, (send) -> send(Number(value = 1)))
+}
+
+exchanged[Calling](Target old) {
+  with connection = Client.connectOverHttp1(old)
+  Client.exchange(connection, double, Client.usual, (send) -> send(Number(value = 1)), (_) -> ())
+}
+
+Target fromAPort =
+  Target(to = FromPrivilegedPort(Socket("/run/numbers.sock")), security = Plaintext)

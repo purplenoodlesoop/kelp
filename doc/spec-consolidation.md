@@ -1278,6 +1278,21 @@ can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting")
    while its caller still sends closes the pipe and goes out; the body itself is ended after
    that. Ending it first cancelled the call over HTTP/1.1, and the caller sometimes got
    "canceled" instead of the answer.
+## `Lib.Rpc` over HTTP/1.1, 2026-12-23
+
+1. `Client.connectOverHttp1` calls a server that has no HTTP/2, in Connect's own protocol.
+   `connect` stays gRPC over HTTP/2, and which of the two a server takes is for the caller to know.
+2. What a connection can carry is in its type: `Connection` is `ConnectionOver<Http2>`. `call`
+   and `receive` take a connection over any version, `upload` and `exchange` only one over HTTP/2,
+   so that the wrong pair does not compile (`tests/wrappers-refused/Calls.kelp`).
+3. The headers of a call are those of `Lib.Http`: `Http.with(Client.usual, own.xAttempt, 3)`, and
+   `Http.valueOf(call, own.xAttempt)` at the server. Before, they were a map of texts, and the
+   name of a header stood in two places.
+4. `Server.defaults` is `Server.usual`, as in `Lib.Rpc.Client` and `Lib.Http`.
+5. A target says where a call goes: `At(address)`, or `FromPrivilegedPort(host, port)`. Before, the
+   source port stood beside the address, also when that was a socket, which has none.
+6. What turns a message into JSON is `Lib.Internal.JsonForm`. No program had a use for it.
+
 ## When the value of an abort is evaluated, 2026-12-23
 
 `abort e` abandons the computation first, its cleanup and its tasks included, and then

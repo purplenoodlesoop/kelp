@@ -1,7 +1,10 @@
-/// Calls to a server of Protocol Buffers' services, in gRPC over HTTP/2.
+/// Calls to a server of Protocol Buffers' services: in gRPC over HTTP/2, or in Connect's own protocol
+/// to a server that has only HTTP/1.1. The methods and the messages are the same.
 
 import Lib.Certificate (Certificate)
+import Lib.Http as Web
 import Lib.Internal.Connections
+import Lib.Internal.Messages (Headers)
 import Lib.Internal.Rpc as Shared
 import Lib.Internal.Server
 import Lib.Internal.Trust
@@ -12,7 +15,6 @@ import Std.Array
 import Std.Bytes (Bytes)
 import Std.Chan (Chan)
 import Std.Go
-import Std.Map (Map)
 import Std.String
 import Std.Task
 import Std.Time (Duration)
@@ -28,7 +30,13 @@ import go "syscall" as Syscall
 import go "time" as GoTime
 
 /// How to reach a server, and how to know it.
-type Target(Address address, Security security, SourcePort source)
+type Target(Destination to, Security security)
+
+type Destination =
+  | At(Address)
+  /// To a host, from a free port from 1023 down to 512, which only root can take. Fails when none is
+  /// free.
+  | FromPrivilegedPort(String host, UInt16 port)
 
 /// A call to a server that does not fit, one without TLS for instance, fails with `Unavailable`.
 type Security =
@@ -40,20 +48,41 @@ type Security =
   /// TLS 1.3 to whoever answers. For a call whose answer proves itself.
   | AnyCertificate
 
-type SourcePort =
-  | AnyPort
-  /// A free port from 1023 down to 512, which only root can take. Fails when none is free.
-  | PrivilegedPort
-
 /// A way to one server, shared by all calls that are given it.
-opaque type Connection(String origin, Go.Ptr<Http.Client> client)
+type Connection = ConnectionOver<Http2>
+
+/// The same over a version of HTTP, which says what can be called: every method over HTTP/2, and
+/// over HTTP/1.1 those to which one message is sent, since only HTTP/2 sends and receives at once.
+opaque type ConnectionOver<version>(String origin, Go.Ptr<Http.Client> client, _Protocol protocol)
+
+opaque type Http2
+
+opaque type Http1
+
+type _Protocol = _Grpc | _Connect
 
 /// Runs the action with a connection and closes it afterwards. The first call connects, and one
 /// after the connection was lost connects again; a call that cannot fails with `Unavailable`.
 b connect[Calling, r](Target target, b fn[Fail<RpcError>, r](Connection) action) {
-  transport = _transport(target)
+  _connected(target, _Grpc, action)
+}
+
+/// `connect` to a server that has only HTTP/1.1, which must speak Connect's protocol.
+b connectOverHttp1[Calling, r](
+  Target target,
+  b fn[Fail<RpcError>, r](ConnectionOver<Http1>) action
+) {
+  _connected(target, _Connect, action)
+}
+
+b _connected[Calling, r](
+  Target target,
+  _Protocol protocol,
+  b fn[Fail<RpcError>, r](ConnectionOver<version>) action
+) {
+  transport = _transport(target, protocol)
   using(
-    () -> Connection(origin = _origin(target), client = _httpClient(transport)),
+    () -> ConnectionOver(origin = _origin(target), client = _httpClient(transport), protocol),
     (_) -> Connections.close(transport),
     action
   )
@@ -66,8 +95,8 @@ type Options(
   /// How long a stream may be silent: `receive` and `exchange` then fail with `DeadlineExceeded`.
   /// The time while the action works on a message does not count. `None`.
   Option<Duration> silence,
-  /// None.
-  Map<String, String> headers,
+  /// None. `Http.with(Client.usual, header, value)` adds one.
+  Headers headers,
   /// Bytes in one message that comes: 4 MiB. A larger one is refused.
   Int message
 )
@@ -75,19 +104,25 @@ type Options(
 Options usual = Options(
   deadline = Some(Time.seconds(30)),
   silence = None,
-  headers = Empty.empty(),
+  headers = Messages.none,
   message = 4 * 1024 * 1024
 )
 
+instance Web.Message<Options> {
+  headers(options) { options.headers },
+  changed(options, headers) { Options(...options, headers) }
+}
+
 /// Calls a method and waits for its answer.
 a call[Calling, Message<q>, Message<a>](
-  Connection connection,
+  ConnectionOver<version> connection,
   Unary<q, a> method,
   q request,
   Options options
 ) {
   answer = _within(options.deadline, () -> Shared.failing(() -> {
-    response = _client(connection, method.path, options).CallUnary(_outgoing(request, options))
+    response =
+      _client(connection, method.path, options).CallUnary(_outgoing(connection, request, options))
     Go.toBytes(response.Msg.Bytes())
   }))
   _response(answer)
@@ -96,7 +131,7 @@ a call[Calling, Message<q>, Message<a>](
 /// Calls a method and runs the action on each message until the stream ends. The deadline covers
 /// the actions too.
 receive[Calling, Message<q>, Message<a>, r](
-  Connection connection,
+  ConnectionOver<version> connection,
   Streaming<q, a> method,
   q request,
   Options options,
@@ -105,9 +140,9 @@ receive[Calling, Message<q>, Message<a>, r](
   _within(options.deadline, () -> _hearing(options.silence, (listen) -> {
     listen(True)
     using(
-      () -> Shared.failing(() ->
-        _client(connection, method.path, options).CallServerStream(_outgoing(request, options))
-      ),
+      () -> Shared.failing(() -> _client(connection, method.path, options).CallServerStream(
+        _outgoing(connection, request, options)
+      )),
       (stream) -> { _ = try(() -> stream.Close()) },
       (stream) -> _forEach(stream, listen, action)
     )
@@ -158,22 +193,31 @@ exchange[Calling, Message<q>, Message<a>, r](
 }
 
 Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>> _client[Go](
-  Connection connection,
+  ConnectionOver<version> connection,
   String path,
   Options options
 ) {
+  protocol = match connection.protocol {
+    _Grpc -> Connect.WithGRPC(),
+    // Without a word connect speaks its own.
+    _Connect -> Connect.WithClientOptions()
+  }
   Connect.NewClient(
     connection.client,
     connection.origin ++ path,
-    Connect.WithGRPC(),
+    protocol,
     Connect.WithCodec(Shared.codec("proto", (bytes) -> bytes, (bytes) -> bytes)),
     Connect.WithReadMaxBytes(options.message)
   )
 }
 
-Go.Ptr<Connect.Request<GoBytes.Buffer>> _outgoing[Go, Message<q>](q message, Options options) {
+Go.Ptr<Connect.Request<GoBytes.Buffer>> _outgoing[Go, Message<q>](
+  ConnectionOver<version> connection,
+  q message,
+  Options options
+) {
   request = Connect.NewRequest(Shared.buffer(Protobuf.encode(message)))
-  _setHeaders(request.Header(), options)
+  _setHeaders(request.Header(), connection.protocol, options)
   request
 }
 
@@ -184,9 +228,12 @@ a _response[Fail<RpcError>, Message<a>](Bytes bytes) {
   )
 }
 
-_setHeaders[Go](Http.Header headers, Options options) {
-  Foldable.forEach(Map.toArray(options.headers), ((name, value)) -> headers.Set(name, value))
-  Foldable.forEach(options.deadline, (deadline) -> headers.Set("Grpc-Timeout", _timeout(deadline)))
+_setHeaders[Go](Http.Header headers, _Protocol protocol, Options options) {
+  Messages.send(headers, options.headers, None)
+  Foldable.forEach(options.deadline, (deadline) -> match protocol {
+    _Grpc -> headers.Set("Grpc-Timeout", _timeout(deadline)),
+    _Connect -> headers.Set("Connect-Timeout-Ms", "${_milliseconds(deadline, 9_999_999_999)}")
+  })
 }
 
 // Sends and receives at the same time. The call belongs to the scope here, so
@@ -201,7 +248,7 @@ _exchange[Calling, r](
   _within(options.deadline, () -> _hearing(options.silence, (listen) -> Task.scope(() -> {
     listen(True)
     stream = _client(connection, path, options).CallBidiStream()
-    _setHeaders(stream.RequestHeader(), options)
+    _setHeaders(stream.RequestHeader(), connection.protocol, options)
     // Go does not end a call whose request is still open when its context ends. This is the context
     // of the scope here, which ends in any case.
     _ = Context.AfterFunc(() -> _close(stream))
@@ -264,10 +311,14 @@ _answersOf[Calling, r](
   }
 }
 
-// At most eight digits and a unit, rounded up: the caller's own clock ends the
-// call in time.
+// Rounded up: the caller's own clock ends the call in time.
+Int _milliseconds(Duration deadline, Int most) {
+  Ord.min(Time.toMilliseconds(deadline) + 1, most)
+}
+
+// At most eight digits and a unit.
 String _timeout(Duration deadline) {
-  milliseconds = Time.toMilliseconds(deadline) + 1
+  milliseconds = _milliseconds(deadline, Bounded.maximum())
   if milliseconds < 100_000_000 {
     "${milliseconds}m"
   } else {
@@ -345,12 +396,12 @@ _keepTime[Async, Fail<RpcError>](Chan<Bool> signs, Duration longest, Bool isWait
 
 String _origin(Target target) {
   scheme = if target.security == Plaintext { "http" } else { "https" }
-  authority = match target.address {
-    Host(host, port) -> {
+  authority = match target.to {
+    At(Host(host, port)) | FromPrivilegedPort(host, port) -> {
       name = if String.contains(host, ":") { "[${host}]" } else { host }
       "${name}:${port}"
     },
-    Socket(_) -> "localhost"
+    At(Socket(_)) -> "localhost"
   }
   "${scheme}://${authority}"
 }
@@ -364,21 +415,22 @@ Go.Ptr<Http.Client> _httpClient[Go](Go.Ptr<Http.Transport> transport) {
   ))
 }
 
-Go.Ptr<Http.Transport> _transport[Go](Target target) {
+Go.Ptr<Http.Transport> _transport[Go](Target target, _Protocol protocol) {
   protocols = Go.ptr(Http.Protocols())
-  match target.security {
-    Plaintext -> protocols.SetUnencryptedHTTP2(True),
-    else -> protocols.SetHTTP2(True)
+  match (protocol, target.security) {
+    (_Connect, _) -> protocols.SetHTTP1(True),
+    (_Grpc, Plaintext) -> protocols.SetUnencryptedHTTP2(True),
+    (_Grpc, _) -> protocols.SetHTTP2(True)
   }
   Http.Transport(
     Protocols = protocols,
     TLSClientConfig = _tls(target.security),
     TLSHandshakeTimeout = 10 * GoTime.Second,
     IdleConnTimeout = 5 * GoTime.Minute,
-    DialContext = (network, address) -> match (target.address, target.source) {
-      (Socket(path), _) -> _dial(Net.Dialer(), "unix", path),
-      (Host(...), AnyPort) -> _dial(Net.Dialer(), network, address),
-      (Host(...), PrivilegedPort) -> _dialFrom(1023, network, address)
+    DialContext = (network, address) -> match target.to {
+      At(Socket(path)) -> _dial(Net.Dialer(), "unix", path),
+      At(Host(...)) -> _dial(Net.Dialer(), network, address),
+      FromPrivilegedPort(...) -> _dialFrom(1023, network, address)
     }
   )
 }

@@ -1,0 +1,96 @@
+/// Messages of `Lib.Protobuf` in JSON, over Go's own implementation of it, with the compiled `.proto`
+/// that it needs.
+
+import Lib.Base64
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.Set
+import Std.String
+import go "bytes" as GoBytes
+import go "encoding/json" as GoJson
+import go "google.golang.org/protobuf/encoding/protojson" as ProtoJson
+import go "google.golang.org/protobuf/proto" as Proto
+import go "google.golang.org/protobuf/reflect/protodesc" as ProtoDesc
+import go "google.golang.org/protobuf/reflect/protoreflect" as Reflect
+import go "google.golang.org/protobuf/types/descriptorpb" as DescriptorPb
+import go "google.golang.org/protobuf/types/dynamicpb" as DynamicPb
+
+type ProtobufError =
+  /// The bytes are not a message, or a text in them is not UTF-8.
+  | ProtobufMalformed(String message)
+  /// A field that must be there is missing, or its content is not of the field's type. `Peer.address`.
+  | ProtobufField(String field, String message)
+  /// Messages are nested deeper than 100 levels.
+  | ProtobufTooDeep
+
+/// Which message of a `.proto` a type is, by its full name, `everything.v1.Everything`.
+type Schema<a>(String name, ProtoFile file)
+
+/// A compiled `.proto` in base64, with those it uses.
+type ProtoFile(String content, Array<ProtoFile> imports)
+
+/// What turns one type of message into JSON and back, made ready once for many.
+opaque type JsonForm(Go.Ptr<DynamicPb.Types> types, Reflect.MessageDescriptor message)
+
+JsonForm of[Go](Schema<a> schema) {
+  // A file is there once, however many use it.
+  files = Set.toArray(Set.fromArray(_contents(schema.file)))
+  Go.sure("protoc made the file", () -> {
+    set = DescriptorPb.FileDescriptorSet(File = Go.arrayToSlice(Functor.map(files, _described)))
+    registry = ProtoDesc.NewFiles(set)
+    match registry.FindDescriptorByName(Reflect.FullName(schema.name)) {
+      Reflect.MessageDescriptor message -> JsonForm(types = DynamicPb.NewTypes(registry), message),
+      else -> unreachable("${schema.name} is a message")
+    }
+  })
+}
+
+/// The bytes of a message as JSON.
+String write[Go, Fail<ProtobufError>](JsonForm form, Bytes bytes) {
+  _orMalformed(() -> {
+    message = DynamicPb.NewMessage(form.message)
+    Proto.Unmarshal(Go.fromBytes(bytes), message)
+    text = ProtoJson.MarshalOptions(Resolver = form.types).Marshal(message)
+    // protojson puts spaces at places that differ between builds of a program.
+    out = Go.ptr(GoBytes.Buffer())
+    GoJson.Compact(out, text)
+    out.String()
+  })
+}
+
+/// The bytes of the message that is written in JSON.
+Bytes read[Go, Fail<ProtobufError>](JsonForm form, String text) {
+  _orMalformed(() -> {
+    message = DynamicPb.NewMessage(form.message)
+    options = ProtoJson.UnmarshalOptions(DiscardUnknown = True, Resolver = form.types)
+    options.Unmarshal(Go.stringToBytes(text), message)
+    // Otherwise the order of fields and of the keys of a map is a matter of chance.
+    Go.toBytes(Proto.MarshalOptions(Deterministic = True).Marshal(message))
+  })
+}
+
+Go.Ptr<DescriptorPb.FileDescriptorProto> _described[Go, Fail<Go.Error>](String content) {
+  file = DescriptorPb.FileDescriptorProto()
+  Proto.Unmarshal(Go.fromBytes(_fromBase64(content)), file)
+  file
+}
+
+Array<String> _contents(ProtoFile file) {
+  [file.content] ++ Monad.flatMap(file.imports, _contents)
+}
+
+Bytes _fromBase64(String text) {
+  match Base64.decode(String.join(String.words(text), "")) {
+    Some(bytes) -> bytes,
+    None -> unreachable("the text of a compiled file is base64")
+  }
+}
+
+a _orMalformed[Go, Fail<ProtobufError>, r](a fn[Fail<Go.Error>, r]() action) {
+  // The space after "proto:" is another character in some builds of a program.
+  mapError(
+    (error) -> ProtobufMalformed(message = String.replace(Go.errorMessage(error), "\u{a0}", " ")),
+    action
+  )
+}
