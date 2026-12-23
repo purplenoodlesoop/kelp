@@ -47,9 +47,8 @@ Main.kelp:63:3: error[E0400]: the effect Fail<String> is not handled: noneTwice 
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Main.kelp:62:5: note: noneTwice may perform nothing: it is pure
 Main.kelp:63:33: note: this performs Fail<String>
-Main.kelp:63:3: note: then this does not fit: the Fail<String> of the function given to checked is a second one, beside the Fail<String> that checked requires itself
-    note: to let the callers decide, add Fail<String> to the requirements of noneTwice
-    note: or handle it here: try(() -> checked(...)) gives Ok(value) or Err(error); or match checked(...) { Fail.raise(error) -> abort ..., else value -> ... }
+Main.kelp:63:3: note: with it among the requirements, this does not fit: the Fail<String> of the function given to checked is a second one, beside the Fail<String> that checked requires itself
+    note: so noneTwice cannot require it: try(() -> checked(...)) gives Ok(value) or Err(error); or match checked(...) { Fail.raise(error) -> abort ..., else value -> ... }
 Main.kelp:71:12: error[E0300]: type mismatch: expected Int fn[Fail<String>](), found Int fn[Fail<String>, Fail<Int>]()
 71 |   applyTwo(action)
    |            ^~~~~~

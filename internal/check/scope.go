@@ -58,10 +58,9 @@ type checker struct {
 	nextHandle int
 
 	// Literals whose final form depends on their solved type.
-	litCalls map[*core.Call]litInfo
-	litPats  map[*core.Lit]litInfo
-	// operators are the uses of an operator, by its place, for messages.
-	operators map[diag.Span]*syntax.Binary
+	litCalls  map[*core.Call]litInfo
+	litPats   map[*core.Lit]litInfo
+	operators []*syntax.Binary // for messages
 
 	// replaced maps placeholders of deferred selections to their
 	// resolution.

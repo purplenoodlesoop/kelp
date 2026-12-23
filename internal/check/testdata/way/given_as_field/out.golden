@@ -1,0 +1,6 @@
+Main.kelp:6:29: error[E0400]: the effect Fail<TooLong> is not handled: short does not require it
+6 |   if text == "a long one" { fail(TooLong(length = 10)) } else { text }
+  |                             ^~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:5:8: note: short may perform nothing: it is pure
+Main.kelp:9:41: note: with it among the requirements, this does not fit: type mismatch: expected String fn(String), found String fn[Fail<TooLong>](String)
+    note: so short cannot require it: a failure can also be a value, a Result with Ok(value) and Err(error)

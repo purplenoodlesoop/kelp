@@ -698,7 +698,8 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 		}
 		return d.WithNote("add it to the requirements of %s and of what calls it", root.fn)
 	}
-	if list != "" {
+	stuck := len(t.ends) == 0 && len(t.other) > 0
+	if list != "" && !stuck {
 		d = d.WithNote("to let the callers decide, add %s", list)
 	}
 	for i, e := range t.ends {
@@ -726,7 +727,14 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 		if i == 2 {
 			break
 		}
-		d = d.WithRelated(o.Span, "then this does not fit: %s", o.Message)
+		d = d.WithRelated(o.Span, "with it among the requirements, this does not fit: %s", o.Message)
+	}
+	if stuck {
+		how := root.here
+		if how == "" && strings.HasPrefix(root.key, "Fail<") {
+			how = "a failure can also be a value, a Result with Ok(value) and Err(error)"
+		}
+		return d.WithNote("%s", strings.TrimSuffix("so "+nameOr(root.fn, "this")+" cannot require it: "+how, ": "))
 	}
 	if root.here != "" && list != "" {
 		d = d.WithNote("or handle it here: %s", root.here)

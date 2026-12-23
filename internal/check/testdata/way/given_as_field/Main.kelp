@@ -1,0 +1,13 @@
+import Tools (Tool)
+
+type TooLong(Int length)
+
+String short(String text) {
+  if text == "a long one" { fail(TooLong(length = 10)) } else { text }
+}
+
+Tool tool = Tool(name = "short", work = short)
+
+main[Go]() {
+  ()
+}

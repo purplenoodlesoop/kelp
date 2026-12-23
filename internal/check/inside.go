@@ -124,14 +124,15 @@ func (c *checker) operandInside(d diag.Diagnostic, at diag.Span, t types.Type) (
 	default:
 		return d, false
 	}
-	op := c.operators[at]
-	if op == nil {
+	i := slices.IndexFunc(c.operators, func(b *syntax.Binary) bool { return b.OpPos == at })
+	if i < 0 {
 		if outer == "Task" {
 			d = d.WithNote("for all of a collection: Functor.map(tasks, %s)", c.await())
 		}
 		d.Detail = &guess{of: c.show(t)[0]}
 		return d, true
 	}
+	op := c.operators[i]
 	left, right := c.wrap(op.Left.Span(), before, after), c.wrap(op.Right.Span(), before, after)
 	l, r, o := c.mod.Text(op.Left.Span()), c.mod.Text(op.Right.Span()), " "+op.Op.String()+" "
 	d.Detail = &guess{of: c.show(t)[0], quiet: outer != "Task", tries: []diag.Fix{

@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"kelp/internal/diag"
+	"kelp/internal/iface"
+	"kelp/internal/syntax"
 )
 
 // TestWay follows the programs of testdata/way: each is a folder of modules
@@ -55,5 +57,21 @@ func TestWay(t *testing.T) {
 			}
 			compareGolden(t, filepath.Join(dir, "out.golden"), strings.TrimLeft(out, "\n"))
 		})
+	}
+}
+
+// TestWayKeepsToTheProject: no fix edits a module of a library or a package.
+func TestWayKeepsToTheProject(t *testing.T) {
+	loadStd()
+	src := "Int f(Int n) {\n  fail(\"x\")\n}\n"
+	for _, fixed := range []bool{false, true} {
+		m, _ := syntax.Parse("Main.kelp", []byte(src))
+		config := func(r *iface.Reader) *Config { return &Config{Module: "Main", Deps: r} }
+		_, ds := Check(config(iface.NewReader(interfaces(stdIface))), m)
+		mod := wayModule("Main", "Main.kelp", []byte(src), stdIface, config)
+		mod.Fixed = fixed
+		if ds = Way(ds, []*Module{mod}); len(ds) != 1 || (ds[0].Fix == nil) != fixed {
+			t.Errorf("fixed %v: %s", fixed, renderDiags(ds, nil))
+		}
 	}
 }

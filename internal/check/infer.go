@@ -1446,10 +1446,7 @@ func (c *checker) inferBinary(x *ctx, e *syntax.Binary) (core.Expr, types.Type) 
 		c.infer(x, e.Right)
 		return errExpr(e.Span()), types.ErrorType
 	}
-	if c.operators == nil {
-		c.operators = map[diag.Span]*syntax.Binary{}
-	}
-	c.operators[e.OpPos] = e
+	c.operators = append(c.operators, e)
 	at := len(x.b.wanted)
 	fn, ft := c.methodValue(x, e.OpPos, cl, m)
 	f := types.Resolve(ft).(*types.Func)
