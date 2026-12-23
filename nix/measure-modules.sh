@@ -1,7 +1,9 @@
 # Measures per-module builds on a synthetic codebase (SPEC.md section 12,
 # stage 7) and prints a section for doc/measurements.md. Run through
 # "nix run .#measure-modules -- [modules]"; JOBS sets --max-jobs, which is one
-# for each processor otherwise.
+# for each processor otherwise. With SHAPE=island it builds the programs of
+# kelp-island and edits declarations there. REVISION names a commit whose
+# library and compiler are measured instead of the checkout's.
 set -euo pipefail
 count=${1:-2000}
 jobs=${JOBS:-$(nproc)}
@@ -10,13 +12,6 @@ trap 'rm -rf "$work"' EXIT
 # Nix resolves the path; so must the script, to edit the same files.
 work=$(cd "$work" && pwd -P)
 repo=$PWD
-
-bash nix/synthetic.sh "$work/src" "$count"
-kelp -C "$work/src" fmt . >/dev/null
-
-# Another run's modules in the store would make this one's cold build warm.
-stamp=$(date +%s)
-for f in "$work"/src/L*/*.kelp; do printf '\nInt stamp = %s\n' "$stamp" >>"$f"; done
 
 # The processor time that the whole machine has spent, in seconds, where the
 # kernel tells: Nix builds in processes that are not ours.
@@ -37,18 +32,52 @@ seconds() {
   after=$(spent)
   awk -v a="$start" -v b="$end" -v c="$before" -v d="$after" 'BEGIN { printf "%.1f s | %.1f s", b - a, d - c }'
 }
-expr="import $repo/nix/measure-modules.nix { repo = \"$repo\"; src = $work/src; }"
+main='"Main"'
+if [ "${SHAPE:-}" = island ]; then main='{ island-coordinator = "Coordinator"; island-agent = "HomeAgent"; }'; fi
+project() { echo "import $repo/nix/measure-modules.nix { repo = \"$repo\"; revision = \"${REVISION:-}\"; src = $1; main = $2; }"; }
+expr=$(project "$work/src" "$main")
 evaluate() { nix eval --impure --raw --expr "($expr).drvPath"; }
 build() { nix build -L --impure --no-link --max-jobs "$jobs" --expr "$expr"; }
 built() { grep -c "^building '" "$work/log" || true; }
 
 # The library and the Go standard library are built once for all programs.
 mkdir -p "$work/small"
-cp "$work/src/go.mod" "$work/small/"
+printf 'module example.org/synthetic\n\ngo 1.23\n' >"$work/small/go.mod"
 printf 'import go "fmt" as Fmt\n\nmain[Go]() {\n  _ = try(() -> Fmt.Println(1))\n  ()\n}\n' >"$work/small/Main.kelp"
-shared=$(seconds nix build --impure --no-link --max-jobs "$jobs" --expr "${expr/$work\/src/$work/small}")
+shared=$(seconds nix build --impure --no-link --max-jobs "$jobs" --expr "$(project "$work/small" '"Main"')")
 
 row() { echo "| $1 | $2 | $3 |"; }
+
+if [ "${SHAPE:-}" = island ]; then
+  git clone --quiet https://github.com/island-protocol/kelp-island "$work/src"
+  git -C "$work/src" checkout --quiet 59b404e
+  cd "$work/src"
+  # renamed <name>: a declaration of all modules gets another name, with its uses.
+  renamed() { grep -rlw --include='*.kelp' "$1" . | xargs sed -i "s/\b$1\b/$1Again/g"; }
+  echo "| kelp-island | Time | Processor time | Derivations built |"
+  echo "|---|---|---|---|"
+  row "What all programs share, with a program of one module" "$shared" ""
+  row "Evaluation" "$(seconds evaluate)" ""
+  row "Cold build" "$(seconds build)" "$(built)"
+  row "Build, nothing changed" "$(seconds build)" "$(built)"
+  sed -i 's/^Duration perRung = Time.seconds(10)/Duration perRung = Time.seconds(11)/' Island/Ladder.kelp
+  row "A constant's value (Ladder.perRung)" "$(seconds build)" "$(built)"
+  sed -i '/^Bool _isNext(/!s/\b_isNext(/_isNext(0, /g; s/^Bool _isNext(/&Int _unused, /' Island/Roster.kelp
+  row "A private function's signature in a module that 39 import (Roster._isNext)" "$(seconds build)" "$(built)"
+  renamed usableSighting
+  row "The name of a function that 2 modules use (Candidates.usableSighting)" "$(seconds build)" "$(built)"
+  printf '\nInt another = 1\n' >>Island/Roster.kelp
+  row "A new constant in a module that 39 import (Roster)" "$(seconds build)" "$(built)"
+  exit
+fi
+
+bash nix/synthetic.sh "$work/src" "$count"
+kelp -C "$work/src" fmt . >/dev/null
+
+# Another run's modules in the store would make this one's cold build warm.
+stamp=$(date +%s)
+for f in "$work"/src/L*/*.kelp; do printf '\nInt stamp = %s\n' "$stamp" >>"$f"; done
+
 echo "| Step on $count modules | Time | Processor time | Derivations built, or modules checked |"
 echo "|---|---|---|---|"
 row "What all programs share, with a program of one module" "$shared" "$(built)"
