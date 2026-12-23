@@ -161,6 +161,10 @@ func isStdModule(m string) bool { return m == "Std" || strings.HasPrefix(m, "Std
 // libraries. A project module may be called "Lib"; only Lib.* is reserved.
 func isLibModule(m string) bool { return strings.HasPrefix(m, "Lib.") }
 
+// isInternalModule reports whether m is shared by the wrapper libraries and not
+// theirs to offer: only they import it, and it may show Go types.
+func isInternalModule(m string) bool { return strings.HasPrefix(m, "Lib.Internal.") }
+
 // isShipped reports whether a module ships with the compiler.
 func isShipped(m string) bool { return isStdModule(m) || isLibModule(m) }
 

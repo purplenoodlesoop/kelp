@@ -28,7 +28,7 @@ These exist and ship with the compiler, imported as `Lib.Name` and documented by
 - Users, and the modes and owners of files: `Lib.Unix`.
 - QR codes: `Lib.Qr`.
 - A database in a file: `Lib.Sqlite`.
-- An HTTP server and client: `Lib.Http`.
+- An HTTP server and client: `Lib.Http` (TLS, Unix sockets, bodies in parts).
 - Remote calls: `Lib.Rpc` (gRPC, gRPC-Web and Connect, server and client) with the
   messages of `Lib.Protobuf`. `protoc-gen-kelp` writes the types from a `.proto`; a
   file of types beside it gives fields types of Kelp's, `island.v1.Peer.address =

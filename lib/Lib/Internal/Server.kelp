@@ -1,0 +1,243 @@
+/// Go's HTTP server as every wrapper that serves uses it: listening, limits on connections, and
+/// stopping in good order. What a request means is the wrapper's own.
+
+import Lib.Ip (Endpoint)
+import Std.Go
+import Std.Log
+import Std.String
+import Std.Task
+import Std.Time (Duration)
+import go "crypto/tls" as GoTls
+import go "errors" as Errors
+import go "golang.org/x/net/netutil" as Netutil
+import go "io" as Io
+import go "log" as GoLog
+import go "net" as Net
+import go "net/http" as Http
+import go "net/netip" as Netip
+import go "os" as Os
+import go "path/filepath" as Filepath
+import go "sync" as Sync
+import go "time" as GoTime
+
+/// Where a server listens. A TCP port of 0 lets the system choose one.
+type Listen =
+  /// Without TLS, over HTTP/1.1 and HTTP/2.
+  | Plain(Endpoint)
+  /// TLS 1.3 only, with a certificate and its key in PEM files, over HTTP/1.1 and HTTP/2.
+  | Tls(Endpoint endpoint, String certificateFile, String keyFile)
+  /// A Unix socket with this mode, `0o600`. A socket left by an earlier run is replaced.
+  | UnixSocket(String path, UInt32 mode)
+
+/// What a server limits, whatever it serves: bytes in the headers of a request, open connections,
+/// of which more wait until one closes, how long a connection may be idle, and how long requests
+/// may go on once the server is stopping.
+type Settings(Listen listen, Int headers, Int connections, Duration idle, Duration grace)
+
+/// Runs the action while the handler answers requests, each in a scope that ends with the request.
+/// The action gets where the server listens, with the port the system chose. When it ends or is
+/// cancelled nothing more is accepted, requests in progress may finish within `grace` and are
+/// cancelled then, and this returns once every handler has returned, so that none outlives the
+/// effects it uses.
+a serve[Go, Async, Fail<Go.Error>, r](
+  Settings settings,
+  fn[Go, Async, r](Http.ResponseWriter, Go.Ptr<Http.Request>) handler,
+  a fn[Go, Async, Fail<Go.Error>, r](Listen) action
+) {
+  inProgress = Sync.WaitGroup()
+  server = _server(settings, (writer, request) ->
+    using(() -> inProgress.Add(1), (_) -> inProgress.Done(), (_) -> handler(writer, request))
+  )
+  using(
+    () -> _listener(settings.listen),
+    (listener) -> _close(settings.listen, listener),
+    (listener) -> Task.scope(() -> using(
+      () -> Task.spawn(() ->
+        _accept(settings.listen, server, Netutil.LimitListener(listener, settings.connections))
+      ),
+      (_) -> _stop(server, settings.grace, inProgress),
+      (_) -> action(_bound(settings.listen, listener))
+    ))
+  )
+}
+
+/// Why the body of a request could not be read as a whole.
+type BodyProblem = BodyTooLarge(Go.Error) | BodyTooLate(Go.Error) | BodyBroken(Go.Error)
+
+/// The whole body, when it has at most so many bytes and arrives in time. After one that does not,
+/// the connection is closed once the answer is out.
+Result<BodyProblem, Go.Bytes> readWhole[Go](
+  Http.ResponseWriter writer,
+  Go.Ptr<Http.Request> request,
+  Int most,
+  Duration arrival
+) {
+  controller = Http.NewResponseController(writer)
+  deadline = (GoTime.Time time) -> {
+    _ = try(() -> controller.SetReadDeadline(time))
+    ()
+  }
+  deadline(GoTime.Now().Add(goDuration(arrival)))
+  match try(() -> Io.ReadAll(Http.MaxBytesReader(writer, request.Body, most))) {
+    Ok(bytes) -> {
+      deadline(GoTime.Time())
+      Ok(bytes)
+    },
+    // The deadline stays: without it Go would wait for the rest of the body before the answer
+    // goes out.
+    Err(error) -> Err(_problemOf(error))
+  }
+}
+
+/// Ends a read of the body that waits, for an answer that is done before the body is. A connection
+/// of HTTP/1.1 cannot be used after it.
+endReading[Go](Http.ResponseWriter writer, Go.Ptr<Http.Request> request) {
+  if request.ProtoMajor == 1 { writer.Header().Set("Connection", "close") }
+  _ = try(() -> Http.NewResponseController(writer).SetReadDeadline(GoTime.Unix(1, 0)))
+  ()
+}
+
+/// Where a request comes from, `None` over a Unix socket.
+Option<Endpoint> caller[Go](Go.Ptr<Http.Request> request) {
+  match try(() -> Netip.ParseAddrPort(request.RemoteAddr)) {
+    // Go adds the zone of a link-local address, and writes IPv4 as IPv6 when the server listens
+    // on both.
+    Ok(found) -> Ip.parseEndpoint(
+      Netip.AddrPortFrom(found.Addr().WithZone("").Unmap(), found.Port()).String()
+    ),
+    Err(_) -> None
+  }
+}
+
+GoTime.Duration goDuration(Duration duration) {
+  GoTime.Duration(Time.toMilliseconds(duration)) * GoTime.Millisecond
+}
+
+BodyProblem _problemOf[Go](Go.Error error) {
+  match error {
+    Go.Ptr<Http.MaxBytesError> _ -> BodyTooLarge(error),
+    else ->
+      if Errors.Is(error, Os.ErrDeadlineExceeded) { BodyTooLate(error) } else { BodyBroken(error) }
+  }
+}
+
+Go.Ptr<Http.Server> _server[Go, r](
+  Settings settings,
+  fn[Go, Async, r](Http.ResponseWriter, Go.Ptr<Http.Request>) handler
+) {
+  protocols = Go.ptr(Http.Protocols())
+  protocols.SetHTTP1(True)
+  match settings.listen {
+    Tls(...) -> protocols.SetHTTP2(True),
+    Plain(_) | UnixSocket(...) -> protocols.SetUnencryptedHTTP2(True)
+  }
+  Http.Server(
+    Handler = Http.HandlerFunc(handler),
+    Protocols = protocols,
+    TLSConfig = GoTls.Config(MinVersion = GoTls.VersionTLS13),
+    MaxHeaderBytes = settings.headers,
+    ErrorLog = GoLog.New(_problems(), "", 0),
+    ReadHeaderTimeout = 10 * GoTime.Second,
+    IdleTimeout = goDuration(settings.idle)
+  )
+}
+
+// What Go says about connections that failed, as entries of the log.
+Io.Writer _problems[Go]() {
+  Io.Writer(Write = (bytes) -> {
+    message = String.trim(Go.bytesToString(bytes))
+    Log.run(Log.LogWarning, () -> Log.warning("a connection failed", [("message", message)]))
+    Go.bytesLength(bytes)
+  })
+}
+
+Net.Listener _listener[Go, Fail<Go.Error>](Listen listen) {
+  match listen {
+    // An unreadable certificate is an error before anything listens.
+    Tls(endpoint, certificateFile, keyFile) -> {
+      _ = GoTls.LoadX509KeyPair(certificateFile, keyFile)
+      Net.Listen("tcp", Ip.formatEndpoint(endpoint))
+    },
+    Plain(endpoint) -> Net.Listen("tcp", Ip.formatEndpoint(endpoint)),
+    UnixSocket(path, mode) -> _socket(path, Os.FileMode(mode))
+  }
+}
+
+// The socket is made in a folder that nobody else can enter and moved to its place when it has its
+// mode, so that nobody connects before.
+Net.Listener _socket[Go, Fail<Go.Error>](String path, Os.FileMode mode) {
+  if _isTaken(path) { fail(Errors.New("something else is at ${path}")) }
+  using(
+    () -> Os.MkdirTemp(Filepath.Dir(path), ".s"),
+    (folder) -> Os.RemoveAll(folder),
+    (folder) -> {
+      listener = Net.Listen("unix", "${folder}/s")
+      Os.Chmod("${folder}/s", mode)
+      Os.Rename("${folder}/s", path)
+      listener
+    }
+  )
+}
+
+// Whether there is anything but a socket nobody listens on.
+Bool _isTaken[Go](String path) {
+  match try(() -> Os.Lstat(path)) {
+    Err(_) -> False,
+    Ok(found) -> found.Mode().Type() != Os.ModeSocket || _isAnswering(path)
+  }
+}
+
+Bool _isAnswering[Go](String path) {
+  match try(() -> Net.Dial("unix", path)) {
+    Err(_) -> False,
+    Ok(connection) -> {
+      _ = try(() -> connection.Close())
+      True
+    }
+  }
+}
+
+// Where it listens, with the port the system chose.
+Listen _bound[Go](Listen listen, Net.Listener listener) {
+  address = listener.Addr().String()
+  endpoint = () -> match Ip.parseEndpoint(address) {
+    Some(found) -> found,
+    None -> unreachable("a TCP listener has an address, not ${address}")
+  }
+  match listen {
+    Plain(_) -> Plain(endpoint()),
+    Tls(certificateFile, keyFile, ...) -> Tls(endpoint = endpoint(), certificateFile, keyFile),
+    UnixSocket(...) -> listen
+  }
+}
+
+// The server may have closed the listener already.
+_close[Go](Listen listen, Net.Listener listener) {
+  _ = try(() -> listener.Close())
+  match listen {
+    UnixSocket(path, ...) -> {
+      _ = try(() -> Os.Remove(path))
+      ()
+    },
+    Plain(_) | Tls(...) -> ()
+  }
+}
+
+_accept[Go, Fail<Go.Error>](Listen listen, Go.Ptr<Http.Server> server, Net.Listener listener) {
+  served = try(() -> match listen {
+    Tls(certificateFile, keyFile, ...) -> server.ServeTLS(listener, certificateFile, keyFile),
+    Plain(_) | UnixSocket(...) -> server.Serve(listener)
+  })
+  match served {
+    // A server that was told to stop says so with an error.
+    Err(error) -> if !Errors.Is(error, Http.ErrServerClosed) { fail(error) },
+    Ok(_) -> ()
+  }
+}
+
+// Closing the connections cancels the requests that took too long.
+_stop[Go, Async](Go.Ptr<Http.Server> server, Duration grace, Go.Ptr<Sync.WaitGroup> inProgress) {
+  _ = Task.timeout(grace, () -> try(() -> server.Shutdown()))
+  _ = try(() -> server.Close())
+  inProgress.Wait()
+}
