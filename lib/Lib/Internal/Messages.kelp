@@ -130,7 +130,9 @@ Option<Bytes> _nextOf[Go, Fail<Go.Error>](Go.Ptr<Bufio.Reader> body) {
 /// Runs the action beside a task that reads the body, so that the action can be cancelled, or end,
 /// while nothing arrives. `stop` ends a read that waits.
 a arriving[Go, Async, r](Io.Reader body, fn[Go]() stop, a fn[Go, Async, r](Parts) action) {
-  parts = Chan.make(0)
+  // With room for one part a small body is read to its end though nobody takes it. Only then does Go
+  // look whether the client has left.
+  parts = Chan.make(1)
   Task.scope(() -> {
     Task.start(() -> {
       match try(() -> handOver(body, parts)) {
