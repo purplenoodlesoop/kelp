@@ -2055,8 +2055,9 @@ without `main`, and is used by naming it in `packages`, which makes its modules
 a source root. `nix flake init -t github:purplenoodlesoop/kelp` starts a
 project. Inside the shell, `kelp build` and `kelp test` are the edit loop, with
 a small cache of their own because a rebuild takes a fraction of a second; they
-find the packages through the shell. `go.mod` stays, since Go's own tools need
-it, and Nix fetches what it names.
+find the packages through the shell. The compiler and Go's standard library come
+from a binary cache, which the template's flake names. `go.mod` stays, since Go's
+own tools need it, and Nix fetches what it names.
 
 - `main` may name several programs, `main = { server = "Server"; ctl = "Ctl";
   }`. Each is a package, with `<name>-release` beside it; `default` and

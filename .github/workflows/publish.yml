@@ -1,0 +1,44 @@
+name: publish
+
+# Puts what every Kelp project needs, the compiler and Go's standard library
+# foremost (prebuilt in nix/go.nix), into the binary cache that projects read:
+# https://purplenoodlesoop.cachix.org. Without the secret it only builds.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A run that has begun finishes: projects may use its revision already.
+concurrency:
+  group: publish-${{ github.sha }}
+
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866
+        with:
+          name: purplenoodlesoop
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          # Only what is named below, not all that was built on the way.
+          skipPush: true
+      - run: nix build --print-build-logs --out-link prebuilt .#prebuilt
+      - if: env.CACHIX_AUTH_TOKEN != ''
+        run: cachix push purplenoodlesoop "$(readlink prebuilt)"
+      - if: env.CACHIX_AUTH_TOKEN == ''
+        run: echo "::warning::Nothing was published, the secret CACHIX_AUTH_TOKEN is missing"
