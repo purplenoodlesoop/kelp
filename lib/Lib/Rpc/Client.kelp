@@ -2,6 +2,7 @@
 
 import Lib.Internal.Rpc as Shared
 import Lib.Internal.Server
+import Lib.Internal.Waiting
 import Lib.Protobuf (Message)
 import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming, RpcError, Status, Streaming, Unary)
 import Std.Array
@@ -14,6 +15,7 @@ import Std.Task
 import Std.Time (Duration)
 import go "bytes" as GoBytes
 import go "connectrpc.com/connect" as Connect
+import go "context" as Context
 import go "crypto/tls" as GoTls
 import go "errors" as Errors
 import go "io" as Io
@@ -200,15 +202,10 @@ _exchange[Calling, r](
     listen(True)
     stream = _client(connection, path, options).CallBidiStream()
     _setHeaders(stream.RequestHeader(), options)
+    // Go does not end a call whose request is still open when its context ends. This is the context
+    // of the scope here, which ends in any case.
+    _ = Context.AfterFunc(() -> _close(stream))
     ended = Chan.make(0)
-    // Go does not end a call whose request is still open when its context ends.
-    _ = Task.spawn(() -> finally(
-      () -> {
-        _ = try(() -> stream.CloseResponse())
-        ()
-      },
-      () -> _untilClosed(ended)
-    ))
     _ = Task.spawn(() -> Task.race(
       () -> {
         sending((bytes) -> _sendTo(stream, bytes))
@@ -231,11 +228,25 @@ _sendTo[Calling](
   Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream,
   Bytes bytes
 ) {
-  match try(() -> stream.Send(Shared.buffer(bytes))) {
+  match _closing(stream, () -> stream.Send(Shared.buffer(bytes))) {
     Ok(_) -> (),
     Err(error) ->
       if Errors.Is(error, Io.EOF) { Task.forever() } else { fail(Shared.errorOf(error)) }
   }
+}
+
+// Runs what waits for the server. The stream belongs to this one call, which is over when a task of
+// it is cancelled, so closing it late, or twice, does no harm.
+Result<Go.Error, a> _closing[Go, Async, r](
+  Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream,
+  a fn[Fail<Go.Error>, r]() waiting
+) {
+  try(() -> Waiting.endedBy(() -> stream.CloseResponse(), waiting))
+}
+
+_close[Go](Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream) {
+  _ = try(() -> stream.CloseResponse())
+  ()
 }
 
 _answersOf[Calling, r](
@@ -243,7 +254,7 @@ _answersOf[Calling, r](
   fn[Async](Bool) listen,
   fn[Calling, r](Bytes) action
 ) {
-  match try(() -> stream.Receive()) {
+  match _closing(stream, () -> stream.Receive()) {
     Ok(message) -> {
       listen(False)
       action(Go.toBytes(message.Bytes()))

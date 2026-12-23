@@ -397,13 +397,14 @@ a _reading[Calling, r](
   a fn[Calling, r](Option<Bytes> fn[Calling]()) answer
 ) {
   messages = Chan.make(0)
-  Task.race(
-    () -> finally(endBody, () -> answer(() -> _nextOf(messages))),
-    () -> {
-      _read(stream, messages)
-      Task.forever()
-    }
-  )
+  Task.scope(() -> using(
+    () -> Task.spawn(() -> _read(stream, messages)),
+    (_) -> {
+      Chan.close(messages)
+      endBody()
+    },
+    (_) -> answer(() -> _nextOf(messages))
+  ))
 }
 
 Option<Bytes> _nextOf[Async, Fail<RpcError>](Chan<Result<RpcError, Bytes>> messages) {

@@ -246,6 +246,32 @@ func SilentSum(address string, value int32) (string, error) {
 	return string(answer[5:]), err
 }
 
+// Hasty begins a stream over HTTP/1.1 in gRPC-Web that states a deadline, sends
+// nothing, and stays there. It returns how the answer ended, which must come all
+// the same.
+func Hasty(address string, microseconds int) (string, error) {
+	body, send := io.Pipe()
+	defer send.Close()
+	request, err := http.NewRequest("POST", "http://"+address+"/everything.v1.Talk/Sum", body)
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/grpc-web+proto")
+	request.Header.Set("Grpc-Timeout", fmt.Sprintf("%du", microseconds))
+	transport := &http.Transport{DisableKeepAlives: true}
+	response, err := (&http.Client{Transport: transport, Timeout: 20 * time.Second}).Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	answer, err := io.ReadAll(response.Body)
+	// 4 is DEADLINE_EXCEEDED.
+	if response.Header.Get("Grpc-Status") == "4" || strings.Contains(strings.ToLower(string(answer)), "grpc-status: 4") {
+		return "late", err
+	}
+	return fmt.Sprintf("%v %q", response.Header, answer), err
+}
+
 // Leave sends one number and goes away.
 func Leave(address string) string {
 	return with(address, false, func(ctx context.Context, c wire.TalkClient) (string, error) {

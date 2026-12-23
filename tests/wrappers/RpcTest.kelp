@@ -306,6 +306,14 @@ anAnswerDoesNotWaitForASilentCaller[Test, Go, Async]() {
   })
 }
 
+// From one that is over before the answer begins, to one that ends it at work.
+aSilentCallersDeadlineEndsItsStream[Test, Go, Async]() {
+  beside(Plain(here), Limits(...Server.defaults, connections = 1000), Chan.make(1), (address) -> {
+    ends = Task.all(Array.range(0, 500), 50, (n) -> sure(() -> Peer.Hasty(address, 1 + n * 10)))
+    Test.assertEqual([], Array.filter(ends, (end) -> end != "late"))
+  })
+}
+
 aStreamEndsWithItsCaller[Test, Go, Async]() {
   left = Chan.make(1)
   beside(Plain(here), Server.defaults, left, (address) -> {
@@ -841,6 +849,36 @@ aFailureWhileSendingCancelsTheCall[Test, Go, Async]() {
         (_) -> ()
       ))
       Test.assertEqual(None, tired)
+    }))
+    Test.assertEqual(Ok(()), result)
+  })
+}
+
+// However soon, and also while the server takes nothing: grpc-go reads a message of `Double` only
+// after it has answered the last one.
+aStreamIsCancelledAtAnyMoment[Test, Go, Async]() {
+  besideGo("", (server) -> {
+    result = try(() -> connected(local(server.Port), Plaintext, (connection) -> {
+      ends = Task.all(Array.range(0, 500), 50, (n) -> Task.race(
+        () -> {
+          _ = try(() -> Client.exchange(
+            connection,
+            Everything.talkDouble,
+            options,
+            (send) -> {
+              if n % 2 == 0 { sendUpTo(1_000_000_000, send) }
+              Task.sleep(Time.minutes(5))
+            },
+            (_) -> Task.sleep(Time.minutes(5))
+          ))
+          "ended"
+        },
+        () -> {
+          Task.sleep(Time.milliseconds(n / 25))
+          "cancelled"
+        }
+      ))
+      Test.assertEqual([], Array.filter(ends, (end) -> end != "cancelled"))
     }))
     Test.assertEqual(Ok(()), result)
   })
