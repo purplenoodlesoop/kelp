@@ -94,6 +94,12 @@ type Module struct {
 // Text is the source at a span of the module, for a fix that moves it.
 func (m *Module) Text(s diag.Span) string { return string(m.src[s.Start.Offset:s.End.Offset]) }
 
+// Part is a module with one declaration of m, or with a shorter form of it, to
+// be printed alone. Its comments are to be some of m's.
+func (m *Module) Part(d Decl, comments []*Comment) *Module {
+	return &Module{Loc: Loc{Range: d.Span()}, File: m.File, src: m.src, Decls: []Decl{d}, Comments: comments}
+}
+
 // ImportKind distinguishes the import forms of SPEC.md section 3.
 type ImportKind uint8
 
