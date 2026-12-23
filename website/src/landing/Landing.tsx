@@ -35,7 +35,7 @@ const works = [
 ] as const;
 
 const missing = [
-  "It is days old, and we still find bugs by hunting for them",
+  "It is young: nothing written in it has run for days on end yet",
   "No editor support beyond the command line",
   "It runs through Go only; the browser comes later",
   "Whether it really saves AI bugs, time and tokens: not measured yet",
@@ -122,7 +122,8 @@ const State = () => (
     <p>
       Far enough to run something real, too young for you to depend on. Our first real program is{" "}
       <a href="https://github.com/island-protocol/kelp-island">the backend of a private network</a>,
-      rewritten in Kelp in public. It has passed all 27 of the original’s machine tests.
+      rewritten in Kelp in public. It passes all 28 of its machine tests, on virtual machines that
+      sleep, wake and lose their network.
     </p>
     <div class={s.columns}>
       <div>
