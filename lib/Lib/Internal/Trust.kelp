@@ -1,0 +1,21 @@
+/// How the clients of wrappers know a server.
+
+import Std.Bytes (Bytes)
+import Std.Go
+import go "crypto/tls" as GoTls
+import go "errors" as Errors
+
+/// TLS 1.3 to the one server whose certificate is these DER bytes. The certificate itself is what
+/// the caller knows, not who signed it, so this takes the place of Go's own check.
+Go.Ptr<GoTls.Config> pinned[Go](Bytes certificate) {
+  GoTls.Config(
+    MinVersion = GoTls.VersionTLS13,
+    InsecureSkipVerify = True,
+    VerifyConnection = (state) -> {
+      first = Go.sliceGet(state.PeerCertificates, 0)
+      if Functor.map(first, (own) -> Go.toBytes(own.Raw)) != Some(certificate) {
+        fail(Errors.New("the server has another certificate than the pinned one"))
+      }
+    }
+  )
+}

@@ -433,3 +433,23 @@ allocated 4 times (136 bytes).
 |---|---|---|---|---|
 | 1 | 4.8 | 18.5 | 30.2 | 58.1 |
 | 32 | 3.0 | 4.3 | 7.3 | 35.0 |
+
+## A service over HTTP
+
+`tests/load/each.sh`: what one request costs the server of `examples/uptime`, and
+the same service written in plain Go (`tests/load/plain`), over 16 connections on
+an M-series Mac with three processors for each program, on 2026-12-23. Bytes and
+number of allocations, and processor time.
+
+| | Development | Release | Go |
+|---|---|---|---|
+| `/health` | 8.6 kB, 98, 35 us | 6.9 kB, 66, 30 us | 3.6 kB, 34, 23 us |
+| `DELETE`, through the owner task | 11.8 kB, 156, 41 us | 9.1 kB, 103, 37 us | 3.8 kB, 37, 26 us |
+| `/sites`, 25 kB of JSON | 70 kB, 216, 136 us | 68 kB, 184, 137 us | 44 kB, 633, 168 us |
+
+Before handlers were rebound at their lookup (`doc/decisions-emit.md`, "Handlers
+that cross") a request for `/health` allocated 953 times in development and 452 in
+release. Before JSON wrote into a buffer that is used again, and a text shared its
+bytes, `/sites` took 182 kB. Processor times vary by about a fifth between runs;
+the allocations do not. The Go service uses `encoding/json` as it comes, which is
+why Kelp needs less time where the answer is large.

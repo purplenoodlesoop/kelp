@@ -4,6 +4,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -578,15 +579,27 @@ type jsonOutput struct {
 
 type openValue struct{ at, count int }
 
-func N_Std_Json__writer(indent int64) JSONWriter {
-	return JSONWriter{to: &jsonOutput{indent: max(0, int(min(indent, 1000)))}}
+// N_Std_Json__encoded returns the text that write writes. The buffer grows
+// while it does, so it is taken from an earlier text and the result copied out of it
+// at its size. Nothing holds a writer after its text is done: write is pure and
+// returns only the last one.
+func N_Std_Json__encoded(indent int64, write func(JSONWriter) JSONWriter) string {
+	buffer := jsonBuffers.Get().(*[]byte)
+	w := write(JSONWriter{to: &jsonOutput{indent: max(0, int(min(indent, 1000))), b: (*buffer)[:0]}})
+	text := string(w.to.b[:w.n])
+	if cap(w.to.b) <= maxJSONBuffer {
+		*buffer = w.to.b[:0]
+		jsonBuffers.Put(buffer)
+	}
+	return text
 }
 
-func N_Std_Json__tapeWriter() JSONWriter { return JSONWriter{to: &jsonOutput{tape: &jsonTape{}}} }
+// A buffer that one large text needed is not kept for the small ones.
+const maxJSONBuffer = 64 << 10
 
-// N_Std_Json__written shares the bytes: what is written after them never
-// changes them.
-func N_Std_Json__written(w JSONWriter) string { return unsafe.String(unsafe.SliceData(w.to.b), w.n) }
+var jsonBuffers = sync.Pool{New: func() any { return new([]byte) }}
+
+func N_Std_Json__tapeWriter() JSONWriter { return JSONWriter{to: &jsonOutput{tape: &jsonTape{}}} }
 
 // N_Std_Json__reader reads what was written to a tape.
 func N_Std_Json__reader(w JSONWriter) JSONReader { return JSONReader{tape: w.to.tape} }
