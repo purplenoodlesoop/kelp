@@ -235,7 +235,7 @@ everyTypeGoesOverTheBus[Test, Go, Async]() {
       values =
         "[[true 200 -300 60000 -70000 4000000000 -5000000000 18000000000000000000 0.5] " ++
         "a [1 255] /org/example/Bell a(sv)d [[1 2] []] [] map[7:ding] " ++
-        "map[isLoud:true parts:[1.5]] (10, \"b\") 2]"
+        "map[isLoud:true parts:[<@d 1.5>]] [10, \"b\"] 2]"
     )),
     seen
   )
