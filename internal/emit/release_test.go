@@ -17,7 +17,7 @@ import (
 // optimize makes the whole program of the tests in mods.
 func optimize(t testing.TB, mods []*core.Module, entry string) []*core.Module {
 	t.Helper()
-	cfg := opt.Config{Entry: entry, Verify: true}
+	cfg := opt.Config{Entry: entry, Large: LargeTypes(mods), Verify: true}
 	if entry == "" {
 		for _, m := range mods {
 			if len(m.Tests) > 0 {
