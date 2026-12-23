@@ -412,6 +412,7 @@ func (s *session) saveCache() error {
 					r.Views = map[string]string{}
 				}
 				r.Views[m] = s.units[m].key
+				// No body that asks Go is copied today; if one is, this holds it.
 				r.Go.Add(s.units[m].asked.Answers())
 			}
 			slices.SortFunc(r.Files, func(a, b genFile) int { return strings.Compare(a.Path, b.Path) })
