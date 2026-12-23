@@ -89,6 +89,10 @@ func mayUseC(environ []string) bool {
 }
 
 // goBuild runs "go build" for gen/<pkg> in the project root.
+//
+// A release and what only runs tests are linked without the symbol table and the
+// data for debuggers, about 30 MB of a large one. A crash names its place all
+// the same: the runtime has a table of its own for that.
 func (s *session) goBuild(pkg, output string) error {
 	s.tm.start("go build")
 	defer s.tm.stop()
@@ -96,11 +100,17 @@ func (s *session) goBuild(pkg, output string) error {
 		return err
 	}
 	target := "./" + s.proj.outRel + "/gen/" + pkg
-	cmd := exec.CommandContext(s.ctx, "go", "build", "-buildvcs=false", "-o", output, target)
+	args := []string{"build", "-buildvcs=false", "-o", output}
+	if s.opt.Release || s.runner() {
+		args = append(args, "-ldflags="+strings.Join(withoutSymbols, " "))
+	}
+	cmd := exec.CommandContext(s.ctx, "go", append(args, target)...)
 	cmd.Dir = s.proj.root
 	cmd.Env = s.buildEnv()
 	return s.goOutput(cmd)
 }
+
+var withoutSymbols = []string{"-s", "-w"}
 
 // goOutput runs a go command that compiles generated code and reports what it
 // says as diagnostics.
