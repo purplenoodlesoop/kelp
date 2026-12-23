@@ -92,9 +92,7 @@ func N_Std_File__writePrivate(path string, data []uint8) fileStatus {
 // the permissions of the one it replaces. The data reaches the disk before the rename, so that a crash leaves the old
 // content or the new one.
 func replaceFile(path string, data []byte, private bool) (err error) {
-	if target, err := filepath.EvalSymlinks(path); err == nil {
-		path = target
-	}
+	path = linked(path)
 	old, err := os.Stat(path)
 	// 0o666 less the umask, as for any new file.
 	create, mode, set := fs.FileMode(0o666), fs.FileMode(0), err == nil
@@ -136,6 +134,24 @@ func replaceFile(path string, data []byte, private bool) (err error) {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// linked is where a path leads, also when nothing is there yet.
+func linked(path string) string {
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		return target
+	}
+	for range 40 { // as many as the system follows
+		target, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Dir(path) + "/" + target
+		}
+		path = target
+	}
+	return path
 }
 
 func N_Std_File__append(path, text string) fileStatus {
