@@ -32,6 +32,7 @@ Main.kelp:70:3: error[E0400]: the effect Go is not handled: noEffect does not re
 70 |   with folder = temporary()
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~
 Main.kelp:69:1: note: noEffect may perform nothing: it is pure
+Main.kelp:71:3: note: this performs Go
     note: nothing handles Go but the program's start: add it to the requirements of noEffect and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of noEffect
 Main.kelp:75:8: error[E0300]: type mismatch: expected Folder, found String

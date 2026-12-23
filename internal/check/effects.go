@@ -14,7 +14,7 @@ import (
 // effects records that the expression at span performs row: the row must
 // be included in the ambient row.
 func (c *checker) effects(x *ctx, span diag.Span, row *types.EffectRow) {
-	c.effectsOf(x, &effectCall{span: span}, row)
+	c.effectsOf(x, &effectCall{span: span, whole: span}, row)
 }
 
 // effectsOf is effects for a call, which messages may explain (second.go).
@@ -396,7 +396,7 @@ func (c *checker) effectError(x *ctx, call *effectCall, err error) {
 		return
 	}
 	if !c.reportSecond(x, call, ue.LabelType) {
-		c.reportUnhandled(x, span, ue)
+		c.reportUnhandled(x, call, ue)
 	}
 }
 
@@ -433,13 +433,16 @@ func (c *checker) calleeDecl(fn core.Expr) (string, *syntax.FuncDecl) {
 	return "the function", nil
 }
 
-func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) {
+func (c *checker) reportUnhandled(x *ctx, call *effectCall, ue *types.UnifyError) {
+	span, whole := call.span, call.whole
 	lt := ue.LabelType
 	if lt == nil || types.ContainsError(lt) || types.ContainsError(x.amb) {
 		return
 	}
 	if o := x.origin; o != nil && o.callback != nil {
-		span = o.callback.where(lt, span)
+		if at := o.callback.where(lt, span); at != span {
+			span, whole = at, at
+		}
 	}
 	shown := c.show(lt, x.amb)
 	label, amb := shown[0], shown[1]
@@ -505,7 +508,7 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 	default:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s here: this may perform %s", what, onlyUnlessNothing(amb))
 	}
-	if at, ok := c.performerIn(x.b, span, lt); ok && at != span && !isRowVar {
+	if at, ok := c.performerIn(x.b, whole, lt); ok && at != span && !isRowVar {
 		d = d.WithRelated(at, "this performs %s", label)
 	}
 	if len(others) > 0 {
@@ -783,7 +786,7 @@ func (c *checker) inferHandlingMatch(x *ctx, e *syntax.Match, want types.Type) (
 	inner := *x
 	inner.amb = &types.EffectRow{Labels: labels, Tail: x.amb}
 	x.b.handlers = append(x.b.handlers, effs...)
-	x.b.calls = append(x.b.calls, &effectCall{span: e.Scrutinee.Span(), handles: effs})
+	x.b.calls = append(x.b.calls, &effectCall{span: e.Scrutinee.Span(), whole: e.Scrutinee.Span(), handles: effs})
 	// Once the computation is checked, its row usually tells which effect an
 	// arm handles, which helps to check the arm.
 	open := c.openInside(x.b)

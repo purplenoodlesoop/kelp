@@ -77,3 +77,129 @@ a applyTwo[Fail<String>](a fn[Fail<String>]() action) {
 Int notFitting[Fail<String>](Int fn[Fail<String>, Fail<Int>]() action) {
   applyTwo(action)
 }
+-- Steps.kelp --
+effect Db {
+  Int get(String key)
+}
+
+effect Orders {
+  Int find(String id)
+}
+
+type Stored = [Db, Fail<String>]
+
+a real[r](a fn[Db, r]() action) {
+  match action() {
+    Db.get(_) -> 1
+  }
+}
+
+a kept[Db, r](a fn[Orders, r]() action) {
+  match action() {
+    Orders.find(id) -> Db.get(id)
+  }
+}
+
+a stored[Stored, r](a fn[Orders, r]() action) {
+  match action() {
+    Orders.find(id) -> if id == "" { fail("empty") } else { Db.get(id) }
+  }
+}
+
+a given[Db, r](a fn[r](Int) action) {
+  action(Db.get("a"))
+}
+
+a orders[r](a fn[Orders, r]() action) {
+  match action() {
+    Orders.find(_) -> 1
+  }
+}
+
+Int called() {
+  real(() -> kept(() -> Db.get("x") + Orders.find("y")))
+}
+
+Int chain() {
+  with real()
+  with kept()
+  Db.get("x") + Orders.find("y")
+}
+
+Result<String, Int> chainInTry() {
+  try(() -> {
+    with real()
+    with kept()
+    n = Db.get("x")
+    n + Orders.find("y")
+  })
+}
+
+Result<String, Int> alias() {
+  try(() -> {
+    with real()
+    with stored()
+    Db.get("x") + Orders.find("y")
+  })
+}
+
+Int longer() {
+  with real()
+  with orders()
+  with kept()
+  with x = given()
+  x + Orders.find("y")
+}
+
+Int bound() {
+  with real()
+  with x = given()
+  x + Db.get("x")
+}
+
+Int served[Db]() {
+  with kept()
+  Db.get("x") + Orders.find("y")
+}
+
+Int inValue() {
+  action = () -> {
+    with kept()
+    Db.get("x") + Orders.find("y")
+  }
+  real(action)
+}
+
+Int inMatch() {
+  match {
+    with kept()
+    Db.get("x") + Orders.find("y")
+  } {
+    Db.get(_) -> 1
+  }
+}
+
+Int half() {
+  with real()
+  match {
+    with kept()
+    Db.get("x") + Orders.find("y")
+  } {
+    Orders.find(_) -> 1
+  }
+}
+
+Int fits() {
+  real(() -> {
+    n = kept(() -> Orders.find("y"))
+    with orders()
+    n + Orders.find("y")
+  })
+}
+
+// Without any handler it is the ordinary message.
+Int unhandled() {
+  with orders()
+  with kept()
+  Orders.find("y")
+}

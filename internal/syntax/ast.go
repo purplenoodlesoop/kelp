@@ -572,6 +572,19 @@ type Lambda struct {
 	With bool
 }
 
+// Whole is the range of an expression, for a step "with" together with the steps
+// below it, which are inside its call.
+func Whole(x Expr) diag.Span {
+	l, _ := x.(*Lambda)
+	if c, step := WithStep(x); c != nil {
+		l = step
+	}
+	if l == nil || !l.With {
+		return x.Span()
+	}
+	return x.Span().Join(l.Body.Span())
+}
+
 // WithStep returns the call and the lambda of a step "with x = f(y)", or nils when
 // x is something else.
 func WithStep(x Expr) (*Call, *Lambda) {
