@@ -156,8 +156,7 @@ Int daysLate[Clock](Loan loan, Zone zone) {
 
 aLoanIsLateFromTheNextDay[Test]() {
   loan = Loan(title = "Dune", due = day("2026-12-20"))
-  lateOn = (String date) ->
-    Time.runClockFrom(noonOn(day(date)), () -> daysLate(loan, Time.utc))
+  lateOn = (String date) -> Time.runClockFrom(noonOn(day(date)), () -> daysLate(loan, Time.utc))
   Test.assertEqual([0, 0, 2], Functor.map(["2026-12-19", "2026-12-20", "2026-12-22"], lateOn))
 }
 

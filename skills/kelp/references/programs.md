@@ -132,10 +132,9 @@ main[Go, Async]() {
   Task.scope(() -> {
     Task.start(() -> readBeats(events))
     // The clock never ends by itself: the race stops it when the owner is done.
-    Time.runClock(() -> Task.race(
-      () -> printing(() -> own(events, Empty.empty())),
-      () -> tick(events)
-    ))
+    Time.runClock(() ->
+      Task.race(() -> printing(() -> own(events, Empty.empty())), () -> tick(events))
+    )
   })
 }
 

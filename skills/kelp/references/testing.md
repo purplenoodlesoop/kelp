@@ -47,7 +47,8 @@ a answer[Clock, r](Duration pause, Option<a> fn[r]() ask) {
 
 theThirdAnswerComesAfterThreeSeconds[Test]() {
   after = Time.runClockFrom(Time.fromUnix(0), () -> {
-    ask = () -> State.modify((Int asked) -> (if asked == 2 { Some("yes") } else { None }, asked + 1))
+    ask = () ->
+      State.modify((Int asked) -> (if asked == 2 { Some("yes") } else { None }, asked + 1))
     _ = runState(0, () -> answer(Time.seconds(1), ask))
     Clock.now()
   })
