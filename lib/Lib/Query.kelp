@@ -4,7 +4,7 @@
 /// `type Search(String words, Option<Int> page, Array<String> tag)` is
 /// `words=a+b&page=2&tag=x&tag=y`. A field has any type with the class `Textual`; an `Option` that is
 /// `None` is left out, and an `Array` is there once for each item. `Map<String, String>` stands for
-/// names that only the running program knows.
+/// names that only the running program knows, `Map<String, Array<String>>` for such that may repeat.
 
 import Std.Array
 import Std.Map (Map)
@@ -53,14 +53,17 @@ class Queried<a> {
   Option<a> read(Array<(String, String)> given, String fn(String) naming)
 }
 
-instance Queried<Map<name, a>>[Textual<name>, Hash<name>, Textual<a>] {
+instance Queried<Map<name, a>>[Textual<name>, Hash<name>, QueryValue<a>] {
   write(value, _) {
-    Functor.map(Map.toArray(value), ((name, one)) -> (Textual.format(name), Textual.format(one)))
+    Monad.flatMap(Map.toArray(value), ((name, one)) ->
+      Functor.map(QueryValue.texts(one), (text) -> (Textual.format(name), text))
+    )
   },
   read(given, _) {
-    fields = Traversable.traverse(given, ((name, text)) ->
-      match (Textual.parse(name), Textual.parse(text)) {
-        (Some(read), Some(one)) -> Some((read, one)),
+    names = Map.groupBy(given, ((name, _)) -> name)
+    fields = Traversable.traverse(Map.toArray(names), ((name, all)) ->
+      match (Textual.parse(name), QueryValue.value(Functor.map(all, ((_, text)) -> text))) {
+        (Some(read), Some(value)) -> Some((read, value)),
         else -> None
       }
     )

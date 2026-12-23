@@ -126,6 +126,9 @@ namesOfTheRunningProgram[Test]() {
   Map<String, Int> ages = Map.fromArray([("ann", 30), ("bo b", 4)])
   Test.assertEqual("ann=30&bo+b=4", Query.encode(ages))
   Test.assertEqual(Some(ages), Query.decode("ann=30&bo+b=4"))
+  Map<String, Array<Int>> many = Map.fromArray([("a", [1, 2]), ("b", [3])])
+  Test.assertEqual("a=1&a=2&b=3", Query.encode(many))
+  Test.assertEqual(Some(many), Query.decode("a=1&b=3&a=2"))
 }
 
 Url known(String text) {

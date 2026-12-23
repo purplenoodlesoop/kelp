@@ -1113,6 +1113,25 @@ program cannot write one for a type and a class that are both a library's.
 5. The owner: the functions of a type, `Ip.parse`, stay beside the class and are what
    ordinary code writes. Each is made of the instance, or the other way round.
 6. A column of `Instant` in `Lib.Sqlite` stays seconds since 1970, by its written instance.
+
+### The interface made anew, 2026-12-23
+
+Issue #20. `Lib.Http` has the messages and the client, `Lib.Http.Server` the
+routes, `Lib.Url` addresses and `Lib.Query` a type as a query or a form.
+
+1. A path is a tree of routes, and a part of it that varies is the parameter of a
+   function, `Server.part((Int id) -> [...])`. The first route that fits answers.
+2. Whether a request may be sent again shows in the failure: `NotReached` says that
+   nothing left, `BrokenOff` that something did. No message holds the address.
+3. How long to wait is said at every call, `Within(duration)` or `AsLongAsItTakes`.
+4. Headers of a program's own are the fields of a type, so their names are always
+   names; one after `as` that cannot be a header crashes where the record is made.
+5. Bodies in parts are read from a channel, so what reads or sends them needs no
+   `Go`. An upload says when it has ended, and one that does not is cut off.
+6. The help and the usual values of options stand in `FromFlag` of their type, and a
+   command can say more with `Flags.describing`. That a detail is for another type
+   shows when the command is built, until issue #21 is decided.
+
 ## Command lines and QR codes, 2026-12-22
 
 `Lib.Flags` reads command lines over `github.com/spf13/pflag`, `Lib.Qr` draws QR
@@ -1121,7 +1140,7 @@ codes over `rsc.io/qr`. Settled while building them:
 1. The fields of a type are the options of a command: `UInt16 listenPort` is
    `--listen-port`, and `Option`, `Array`, `Bool` and `Argument` say how often it may
    come. So there is no option that the program forgets to read. Help texts and
-   defaults are written beside it, since a type has no place for them.
+   usual values are given by field with `Each`.
 2. The last of two equal options counts, as usual, except for an `Array`.
 3. The options that a group of commands shares come before the command.
 4. A misused command line ends with status 1, help with 0.
