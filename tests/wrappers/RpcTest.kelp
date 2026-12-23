@@ -367,7 +367,9 @@ aRouteDecidesWhatAWrongMessageGets[Test, Go, Async]() {
       "permission_denied: refused"
     ]),
     // protojson puts a space of another kind after its name in some builds.
-    Functor.map(answers, (all) -> Functor.map(all, (answer) -> String.replace(answer, " ", " ")))
+    Functor.map(answers, (all) ->
+      Functor.map(all, (answer) -> String.replace(answer, "\u{a0}", " "))
+    )
   )
 }
 
