@@ -33,6 +33,7 @@ import (
 //	test NAME                  a test block
 //	error                      a type error on this line
 //	syntax                     a syntax error on this line
+//	ask MODULE                 the check asks whether it knows this module
 //	panic PHASE                the phase panics for this module
 //	anything else              a body line, not part of the interface
 type fakeFrontend struct {
@@ -187,6 +188,9 @@ func (f *fakeFrontend) Check(cfg *check.Config, m *syntax.Module) (*check.Result
 	for i, l := range lines(src) {
 		if l == "error" {
 			ds = append(ds, diag.Errorf(check.CodeTypeMismatch, lineSpan(m.File, i+1, l), "fake type error"))
+		}
+		if other, ok := strings.CutPrefix(l, "ask "); ok && cfg.Deps.Has(other) {
+			f.record("known", cfg.Module+" "+other)
 		}
 		if name, ok := strings.CutPrefix(l, "test "); ok {
 			c.Tests = append(c.Tests, &core.Test{Name: name, Pure: true, Span: lineSpan(m.File, i+1, l)})

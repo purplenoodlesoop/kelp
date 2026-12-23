@@ -384,3 +384,19 @@ func TestJSImportsAreNotModules(t *testing.T) {
 		t.Fatalf("got %v, checked %v", ds, st.Checked)
 	}
 }
+
+// TestOnlyModulesBelowAreKnown: a module is told about the modules it depends
+// on, directly or not, and never about another that happens to be finished.
+func TestOnlyModulesBelowAreKnown(t *testing.T) {
+	fx := newFixture(t, map[string]string{
+		"A.kelp":    "sig a\n",
+		"B.kelp":    "ask A\nsig b\n",
+		"C.kelp":    "import A\nask A\nask B\nsig c\n",
+		"Main.kelp": "import C\nask A\nask B\nask C\nsig main\n",
+	})
+	fx.check(".")
+	got := slices.Sorted(slices.Values(fx.fe.calls["known"]))
+	if want := []string{"C A", "Main A", "Main C"}; !slices.Equal(got, want) {
+		t.Errorf("known: %q, want %q", got, want)
+	}
+}

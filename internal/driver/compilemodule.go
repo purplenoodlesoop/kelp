@@ -419,6 +419,11 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 		s.units[name].order, s.units[name].foreign = i, foreign
 	}
 	s.units[src.module] = u
+	// The build system gives the modules that this one depends on and no others,
+	// and does not say how they depend on each other.
+	for _, u := range s.units {
+		u.reachOnce.Do(func() { u.reach = slices.Repeat([]uint64{^uint64(0)}, len(deps)/64+1) })
+	}
 	c := &compiled{s: s, u: u}
 	s.checkWrapperDeps()
 	if s.diags.HasErrors() {
