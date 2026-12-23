@@ -604,6 +604,9 @@ func (f *formatter) unbraced(x Expr) Expr {
 		if !ok || len(b.Stmts) > 0 || b.Result == nil || f.hasCommentsIn(b.Range) {
 			return x
 		}
+		if w, _ := WithStep(b.Result); w != nil {
+			return x // a step, which only a block can have
+		}
 		x = b.Result
 	}
 }
@@ -1033,6 +1036,11 @@ func (f *formatter) blockItems(b *Block) []slot {
 	for _, st := range b.Stmts {
 		items = append(items, slot{st.Span(), func() doc { return f.stmt(st) }})
 	}
+	if c, l := WithStep(b.Result); c != nil {
+		// The steps below it are printed as they are written, in the same block.
+		rest, _ := l.Body.(*Block)
+		return append(append(items, slot{c.Range, func() doc { return f.with(c, l) }}), f.blockItems(rest)...)
+	}
 	switch b.Result.(type) {
 	case nil, *BadExpr:
 		return items
@@ -1124,6 +1132,20 @@ func (f *formatter) ifExpr(e *If) doc {
 		return group(parts...)
 	}
 	return cat(parts...)
+}
+
+// with prints a step "with x = f(y)", without the rest of the block.
+func (f *formatter) with(c *Call, l *Lambda) doc {
+	call := *c
+	call.Args = c.Args[:len(c.Args)-1]
+	if len(l.Params) == 0 {
+		return cat(text("with "), f.expr(&call))
+	}
+	p, head := l.Params[0], doc(nil)
+	if p.Type != nil {
+		head = cat(f.typ(p.Type), text(" "))
+	}
+	return cat(text("with "), head, f.pat(p.Pattern), text(" ="), f.body(&call))
 }
 
 func (f *formatter) stmt(s Stmt) doc {

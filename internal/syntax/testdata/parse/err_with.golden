@@ -1,0 +1,249 @@
+(Module 1:1-47:1 File="err_with.kelp"
+  Imports: []
+  Decls: [
+    (FuncDecl 1:1-4:2
+      Name: (Name 1:1-1:5 Text="last")
+      Params: [
+        (Param 1:6-1:11
+          Type: (TypeName 1:6-1:9
+            Name: (QualName 1:6-1:9 Name="Int" NameSpan=1:6-1:9))
+          Name: (Name 1:10-1:11 Text="x"))]
+      Body: (Block 1:13-4:2
+        Stmts: [
+          (ExprStmt 2:3-2:4
+            X: (Ident 2:3-2:4
+              Name: (QualName 2:3-2:4 Name="x" NameSpan=2:3-2:4)))]
+        Result: (Call 3:3-3:24
+          Fn: (Ident 3:8-3:22
+            Name: (QualName 3:8-3:22 Qualifier="File" QualSpan=3:8-3:12 Name="temporary" NameSpan=3:13-3:22))
+          Args: [
+            (Arg 3:3-3:24
+              Value: (Lambda 3:3-3:24 With=true
+                Params: []
+                Body: (Block 3:24-3:24
+                  Stmts: []
+                  Result: (BadExpr 3:24-3:24))))])))
+    (FuncDecl 6:1-12:2
+      Name: (Name 6:1-6:7 Text="noCall")
+      Params: [
+        (Param 6:8-6:13
+          Type: (TypeName 6:8-6:11
+            Name: (QualName 6:8-6:11 Name="Int" NameSpan=6:8-6:11))
+          Name: (Name 6:12-6:13 Text="x"))]
+      Body: (Block 6:15-12:2
+        Stmts: []
+        Result: (Call 7:3-7:17
+          Fn: (Ident 7:8-7:17
+            Name: (QualName 7:8-7:17 Qualifier="Log" QualSpan=7:8-7:11 Name="quiet" NameSpan=7:12-7:17))
+          Args: [
+            (Arg 7:3-7:17
+              Value: (Lambda 7:3-7:17 With=true
+                Params: []
+                Body: (Block 8:3-11:4
+                  Stmts: []
+                  Result: (Call 8:3-8:15
+                    Fn: (Call 8:8-8:15
+                      Fn: (Ident 8:8-8:12
+                        Name: (QualName 8:8-8:12 Name="User" NameSpan=8:8-8:12))
+                      Args: [
+                        (Arg 8:13-8:14
+                          Value: (Ident 8:13-8:14
+                            Name: (QualName 8:13-8:14 Name="x" NameSpan=8:13-8:14)))])
+                    Args: [
+                      (Arg 8:3-8:15
+                        Value: (Lambda 8:3-8:15 With=true
+                          Params: []
+                          Body: (Block 9:3-11:4
+                            Stmts: []
+                            Result: (Call 9:3-9:17
+                              Fn: (Pipe 9:8-9:17
+                                Left: (Ident 9:8-9:9
+                                  Name: (QualName 9:8-9:9 Name="a" NameSpan=9:8-9:9))
+                                Right: (Call 9:13-9:17
+                                  Fn: (Ident 9:13-9:14
+                                    Name: (QualName 9:13-9:14 Name="f" NameSpan=9:13-9:14))
+                                  Args: [
+                                    (Arg 9:15-9:16
+                                      Value: (Ident 9:15-9:16
+                                        Name: (QualName 9:15-9:16 Name="x" NameSpan=9:15-9:16)))]))
+                              Args: [
+                                (Arg 9:3-9:17
+                                  Value: (Lambda 9:3-9:17 With=true
+                                    Params: []
+                                    Body: (Block 10:3-11:4
+                                      Stmts: []
+                                      Result: (Call 10:3-10:18
+                                        Fn: (IntLit 10:17-10:18 Text="5" Value=5)
+                                        Args: [
+                                          (Arg 10:3-10:18
+                                            Value: (Lambda 10:3-10:18 With=true
+                                              Params: [
+                                                (LambdaParam 10:8-10:14
+                                                  Pattern: (VarPat 10:8-10:14 Name="folder"))]
+                                              Body: (Block 11:3-11:4
+                                                Stmts: []
+                                                Result: (Ident 11:3-11:4
+                                                  Name: (QualName 11:3-11:4 Name="x" NameSpan=11:3-11:4)))))]))))]))))]))))])))
+    (FuncDecl 14:1-17:2
+      Name: (Name 14:1-14:7 Text="python")
+      Params: [
+        (Param 14:8-14:13
+          Type: (TypeName 14:8-14:11
+            Name: (QualName 14:8-14:11 Name="Int" NameSpan=14:8-14:11))
+          Name: (Name 14:12-14:13 Text="x"))]
+      Body: (Block 14:15-17:2
+        Stmts: []
+        Result: (Call 15:3-15:23
+          Fn: (Ident 15:8-15:12
+            Name: (QualName 15:8-15:12 Name="open" NameSpan=15:8-15:12))
+          Args: [
+            (Arg 15:13-15:14
+              Value: (Ident 15:13-15:14
+                Name: (QualName 15:13-15:14 Name="x" NameSpan=15:13-15:14)))
+            (Arg 15:3-15:23
+              Value: (Lambda 15:3-15:23 With=true
+                Params: [
+                  (LambdaParam 15:19-15:23
+                    Pattern: (VarPat 15:19-15:23 Name="file"))]
+                Body: (Block 16:3-16:4
+                  Stmts: []
+                  Result: (Ident 16:3-16:4
+                    Name: (QualName 16:3-16:4 Name="x" NameSpan=16:3-16:4)))))])))
+    (FuncDecl 19:1-22:2
+      Name: (Name 19:1-19:6 Text="arrow")
+      Params: [
+        (Param 19:7-19:12
+          Type: (TypeName 19:7-19:10
+            Name: (QualName 19:7-19:10 Name="Int" NameSpan=19:7-19:10))
+          Name: (Name 19:11-19:12 Text="x"))]
+      Body: (Block 19:14-22:2
+        Stmts: []
+        Result: (Call 20:3-20:23
+          Fn: (Ident 20:16-20:20
+            Name: (QualName 20:16-20:20 Name="open" NameSpan=20:16-20:20))
+          Args: [
+            (Arg 20:21-20:22
+              Value: (Ident 20:21-20:22
+                Name: (QualName 20:21-20:22 Name="x" NameSpan=20:21-20:22)))
+            (Arg 20:3-20:23
+              Value: (Lambda 20:3-20:23 With=true
+                Params: [
+                  (LambdaParam 20:8-20:12
+                    Pattern: (VarPat 20:8-20:12 Name="file"))]
+                Body: (Block 21:3-21:4
+                  Stmts: []
+                  Result: (Ident 21:3-21:4
+                    Name: (QualName 21:3-21:4 Name="x" NameSpan=21:3-21:4)))))])))
+    (FuncDecl 24:1-27:2
+      Name: (Name 24:1-24:6 Text="gleam")
+      Params: [
+        (Param 24:7-24:12
+          Type: (TypeName 24:7-24:10
+            Name: (QualName 24:7-24:10 Name="Int" NameSpan=24:7-24:10))
+          Name: (Name 24:11-24:12 Text="x"))]
+      Body: (Block 24:14-27:2
+        Stmts: [
+          (ExprStmt 25:3-25:22
+            X: (BadExpr 25:3-25:22))]
+        Result: (Ident 26:3-26:4
+          Name: (QualName 26:3-26:4 Name="x" NameSpan=26:3-26:4))))
+    (FuncDecl 29:1-33:2
+      Name: (Name 29:1-29:7 Text="braces")
+      Params: [
+        (Param 29:8-29:13
+          Type: (TypeName 29:8-29:11
+            Name: (QualName 29:8-29:11 Name="Int" NameSpan=29:8-29:11))
+          Name: (Name 29:12-29:13 Text="x"))]
+      Body: (Block 29:15-33:2
+        Stmts: []
+        Result: (Call 30:3-30:15
+          Fn: (Ident 30:8-30:12
+            Name: (QualName 30:8-30:12 Name="open" NameSpan=30:8-30:12))
+          Args: [
+            (Arg 30:13-30:14
+              Value: (Ident 30:13-30:14
+                Name: (QualName 30:13-30:14 Name="x" NameSpan=30:13-30:14)))
+            (Arg 30:3-30:15
+              Value: (Lambda 30:3-30:15 With=true
+                Params: []
+                Body: (Block 30:15-30:15
+                  Stmts: []
+                  Result: (BadExpr 30:15-30:15))))])))
+    (FuncDecl 35:1-37:2
+      Name: (Name 35:1-35:10 Text="elsewhere")
+      Params: [
+        (Param 35:11-35:16
+          Type: (TypeName 35:11-35:14
+            Name: (QualName 35:11-35:14 Name="Int" NameSpan=35:11-35:14))
+          Name: (Name 35:15-35:16 Text="x"))]
+      Body: (Block 35:18-37:2
+        Stmts: []
+        Result: (Call 36:3-36:25
+          Fn: (Ident 36:3-36:4
+            Name: (QualName 36:3-36:4 Name="f" NameSpan=36:3-36:4))
+          Args: [
+            (Arg 36:5-36:24
+              Value: (Lambda 36:5-36:24
+                Params: [
+                  (LambdaParam 36:6-36:7
+                    Pattern: (VarPat 36:6-36:7 Name="y"))]
+                Body: (BadExpr 36:12-36:24)))])))
+    (FuncDecl 39:1-42:2
+      Name: (Name 39:1-39:16 Text="endsWithBinding")
+      Params: [
+        (Param 39:17-39:22
+          Type: (TypeName 39:17-39:20
+            Name: (QualName 39:17-39:20 Name="Int" NameSpan=39:17-39:20))
+          Name: (Name 39:21-39:22 Text="x"))]
+      Body: (Block 39:24-42:2
+        Stmts: []
+        Result: (Call 40:3-40:15
+          Fn: (Ident 40:8-40:12
+            Name: (QualName 40:8-40:12 Name="open" NameSpan=40:8-40:12))
+          Args: [
+            (Arg 40:13-40:14
+              Value: (Ident 40:13-40:14
+                Name: (QualName 40:13-40:14 Name="x" NameSpan=40:13-40:14)))
+            (Arg 40:3-40:15
+              Value: (Lambda 40:3-40:15 With=true
+                Params: []
+                Body: (Block 41:3-41:8
+                  Stmts: [
+                    (BindStmt 41:3-41:8
+                      Pattern: (VarPat 41:3-41:4 Name="y")
+                      Value: (IntLit 41:7-41:8 Text="1" Value=1))]
+                  Result: (BadExpr 41:8-41:8))))])))
+    (FuncDecl 44:1-46:2
+      Name: (Name 44:1-44:3 Text="go")
+      Params: [
+        (Param 44:4-44:9
+          Type: (TypeName 44:4-44:7
+            Name: (QualName 44:4-44:7 Name="Int" NameSpan=44:4-44:7))
+          Name: (Name 44:8-44:9 Text="x"))]
+      Body: (Block 44:11-46:2
+        Stmts: []
+        Result: (BadExpr 45:3-45:17)))]
+  Comments: [])
+-- diagnostics --
+E0143 3:3-3:24 nothing follows this "with", which gives the rest of the block to the function
+E0143 7:8-7:17 "with" needs a call, which gets the rest of the block as its last argument: with f(x)
+  fix: write the call
+    7:17-7:17 "()"
+E0143 8:8-8:15 "with" needs a call, which gets the rest of the block as its last argument: with f(x)
+E0143 9:8-9:17 "with" needs a call, which gets the rest of the block as its last argument: with f(x)
+E0143 10:17-10:18 "with" needs a call, which gets the rest of the block as its last argument: with f(x)
+E0123 15:19-15:23 "with" has the name before the call: with file = open(x)
+  fix: move the name
+    15:8-15:8 "file = "
+    15:15-15:24 ""
+E0123 20:13-20:15 what "with" binds is written with =: with file = ...
+  fix: write =
+    20:13-20:15 "="
+E0123 25:3-25:6 the rest of a block is given to a function by "with": with file = f(x)
+  fix: write with
+    25:3-25:6 "with"
+    25:12-25:14 "="
+E0143 30:16-30:17 "with" has no braces: it gets what follows, up to the end of the block that it stands in
+E0143 36:12-36:16 "with" is a step of a block, on a line of its own, and gives what follows to a function
+E0107 41:3-41:8 a block must end with an expression, its value
+E0123 45:3-45:8 Kelp has no defer: with file = using(() -> open(), (file) -> close(file)) closes at the end of the block, whatever happens

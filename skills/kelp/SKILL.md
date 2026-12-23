@@ -119,6 +119,7 @@ overdraftIsRefused[Test]() {
 | `"a" + "b"`, `str(n)` | `"a" ++ "b"`, `"n is ${n}"` |
 | `n -> ...` as last arm, `_ -> ...` | `else n -> ...`, `else -> ...` |
 | `export`, `pub` | everything is visible; a leading `_` makes a top-level name private |
+| `defer`, `with f() as x:`, `use x <- f()` | `with x = f()`: a step that gives `f` the rest of the block |
 | `deriving` | no clause: `Eq`, `Ord`, `Show`, `Hash` are there by themselves |
 
 ## Types and products
@@ -345,6 +346,36 @@ renaming[Test]() {
 - `type Storage = [Users, Fail<Missing>]` names a set of effects for brackets.
   A type can take such a set as an argument: `Route<[Users, Go]>`, `Route<[]>`.
 
+### `with`: the rest of the block is the action
+
+Handlers and scopes nest: each is given the rest of the work. A step `with f(x)` gives `f`
+the rest of the block as its last argument, `with name = f(x)` binds what it gives.
+
+```kelp
+import Std.Log (Log, LogLevel)
+import Std.Time (Clock)
+
+a prepared[Go, Async, r](a fn[Log, Clock, r](String) action) {
+  with Log.run(LogInfo)
+  with Time.runClock()
+  with path = using(() -> "notes.md", (path) -> Log.info("done", [("path", path)]))
+  action(path)
+}
+
+namesWhatItIsGiven[Test, Go, Async]() {
+  with path = prepared()
+  Test.assertEqual("notes.md", path)
+}
+```
+
+- Use it for what lasts to the end of the block: handlers, `using`, `Task.scope`, the world
+  that a test runs in. A test then begins with `with` and has no indentation for it.
+- Keep the lambda where the action ends before the block does, where it is run for each item or
+  repeatedly (`Foldable.forEach`), where it is short, and where it has two parameters.
+- After `with` stands a call, with its parentheses, and something has to follow. In a lambda or
+  an arm it needs braces: `(request) -> {`, then the `with`.
+- The block's value is what the function returns. `abort` cannot follow it.
+
 ## Failure
 
 Expected failures are `Fail<YourError>`. A missing value is `Option`. A crash
@@ -411,7 +442,7 @@ main[Go]() {
 `mapError` goes around one call, never around another `mapError`.
 
 To release something whatever happens, also on failure:
-`using(() -> open(), (handle) -> close(handle), (handle) -> work(handle))`, and
+`with handle = using(() -> open(), (handle) -> close(handle))`, and
 without a resource `finally(() -> cleanup(), () -> work())`.
 
 ## Classes

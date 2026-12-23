@@ -19,7 +19,7 @@ func (g *generator) one(n int) bool { return g.r.Intn(n) == 0 }
 func (g *generator) pick(xs ...string) string { return xs[g.r.Intn(len(xs))] }
 
 func (g *generator) lower() string {
-	n := g.pick("a", "b", "x", "user", "_tmp", "go", "js", "value", "let", "data")
+	n := g.pick("a", "b", "x", "user", "_tmp", "go", "js", "value", "let", "data", "with")
 	if g.one(6) {
 		n += strings.Repeat("Long", g.r.Intn(12))
 	}
@@ -193,13 +193,18 @@ func (g *generator) block(d int) string {
 	var b strings.Builder
 	b.WriteString("{" + g.gap())
 	for n := g.r.Intn(3); n > 0; n-- {
-		switch g.r.Intn(4) {
+		switch g.r.Intn(6) {
 		case 0:
 			b.WriteString(g.typ(1) + " " + g.pick(g.lower(), "_") + " = ")
 		case 1:
 			b.WriteString(g.pick(g.lower(), "_") + " =" + g.pick(" ", "\n"))
 		case 2:
 			b.WriteString(g.pattern(1, false) + " = ")
+		case 3:
+			b.WriteString("with " + g.pick("", g.lower()+" = ", "_ = ", g.typ(1)+" "+g.lower()+" =\n", g.pattern(1, false)+" = ") +
+				g.pick(g.lower()+"a", "M.find", "M.Users.find", "a.b") + g.list("(", ")", g.r.Intn(3), func(int) string { return g.expr(d - 1) }) +
+				g.pick("\n", "\n\n", " // step\n", "\n// line\n"))
+			continue
 		}
 		b.WriteString(g.expr(d) + g.pick("\n", "\n\n", " // step\n", "\n// line\n"))
 	}

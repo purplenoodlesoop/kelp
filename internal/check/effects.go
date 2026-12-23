@@ -495,6 +495,11 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 		d = diag.Errorf(CodeUnhandledEffect, span, "a guard must be pure, but this performs %s", label).
 			WithNote("bind the value before the match, or test it in the body of the arm")
 	case originExpected:
+		if o.with {
+			d = diag.Errorf(CodeUnhandledEffect, span, "%s: the rest of the block is expected to perform %s", what, onlyUnlessNothing(amb)).
+				WithRelated(o.span, "it is the action of this \"with\"")
+			break
+		}
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s: this function is expected to perform %s", what, onlyUnlessNothing(amb)).
 			WithRelated(o.span, "the function")
 	default:

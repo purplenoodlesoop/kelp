@@ -60,6 +60,8 @@ derivation, 9 Go import, 10 compiler, 11 stage 0 acceptance, 12 plan, 13 planned
   fn match if else abort`. `export` appears only in the re-export form
   `export import M (names)` (section 3). `go` and `js` are keywords only
   directly after `import`.
+- `with` is no keyword: it has a meaning only at the beginning of a step (section 6,
+  "`with`").
 - There is no `let`, `where`, `handle`, `return`, `test`, `assert`, `data` or
   `deriving` keyword, no semicolon and no colon.
 - Operators, lowest to highest precedence: `|>` (left), `||`, `&&`,
@@ -512,6 +514,42 @@ x |> f(y)                                // same as f(x, y); x |> f is f(x)
   Other recursion, tail calls through a function value or a class constraint
   included, is bounded by Go's stack.
 - `unreachable(message)` crashes (section 15) and has any type.
+
+### `with`
+
+A function that sets something up, runs an action and cleans up or handles its
+effects takes the action last. A step `with f(x)` gives it the rest of the block:
+
+```
+with Log.run(LogInfo)
+with folder = File.temporary()
+File.write("${folder}/notes.md", text)
+```
+
+is
+
+```
+Log.run(LogInfo, () -> File.temporary((folder) -> { File.write("${folder}/notes.md", text) }))
+```
+
+- The parser writes it out. Types, effects, cancellation and speed are those of the
+  nested form, and the value of the block is what `f` returns.
+- `with name = f(x)` binds what `f` gives its action. A type may stand before the name,
+  a pattern that always matches in its place, and `_` for a value that is not
+  needed. An action with two parameters or more is written as a lambda.
+- After `with` or its `=` stands a call. `with File.temporary()` keeps its parentheses,
+  also without other arguments.
+- `with` is a step, so a lambda, an arm or a branch that begins with it has braces:
+  `(request) -> {`, and the `with` on the next line.
+- Something has to follow it in the block.
+- What follows is inside the function, so `abort` cannot stand there, as in any lambda.
+- `with` is no keyword. It is read so only where a step begins and a name, a pattern or a
+  type follows it on the line; a function `with(x)` and a value `with` stay possible. Only a
+  typed binding cannot begin with a type variable called `with`.
+
+It is for what lasts to the end of the block. An action that ends before, one that is run
+for each item or again and again, and a short one on the same line stay lambdas. `kelp
+fmt` keeps either form as it is written.
 
 ### Building, updating and matching
 
@@ -1893,7 +1931,7 @@ status 1.
 
 ### Cleanup
 
-`using(acquire, release, use)` runs the release
+`using(acquire, release, use)`, or `with x = using(acquire, release)`, runs the release
 whether the use finishes, aborts, fails, crashes or is cancelled. When both the
 use and the release fail, the first failure goes on, unless it was only a
 cancellation. Cleanup

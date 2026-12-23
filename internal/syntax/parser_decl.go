@@ -846,10 +846,11 @@ func (p *parser) parseParam() *Param {
 	pr.Type, pr.Name = p.typedName(false)
 	if n := p.cur(); pr.Name == nil && (n.Kind == LParen || n.Kind == LBracket) && n.Span.Start.Line == p.prevEnd.Line && p.closeOf[p.pos] > 0 {
 		// "(Int, Int) (a, b)", a pattern where the name stands
+		from := n.Span.Start
 		for end := p.closeOf[p.pos]; p.pos <= end; {
 			p.advance()
 		}
-		pr.Type = &BadType{Loc{p.spanFrom(start)}}
+		pr.Type, pr.apart = &BadType{Loc{p.spanFrom(start)}}, p.spanFrom(from)
 	}
 	if ar := p.cur(); ar.Kind == Arrow && pr.Name != nil {
 		// "f(Show a => a x)"
@@ -932,6 +933,12 @@ func (p *parser) parseFunc(start diag.Pos, doc string, result Type, old *Require
 					pr.Type = &BadType{Loc{pr.Range}} // those who call it are not wrong
 				}
 				p.report(d)
+			}
+		}
+	} else {
+		for _, pr := range d.Params {
+			if pr.apart.IsValid() {
+				p.report(diag.Errorf(CodeMissingParamName, pr.apart, "a name stands after the type of a parameter, not a pattern"))
 			}
 		}
 	}

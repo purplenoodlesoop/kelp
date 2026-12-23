@@ -473,9 +473,19 @@ func (p *parser) foreignExpr(t Token) Expr {
 			return p.skipped(foreign(t.Span, "a task is started inside a scope: Task.scope(() -> { Task.start(() -> work()) ... })").
 				WithNote("the functions are in Std.Task and require Async; Task.all(items, 8, (item) -> ...) runs one task for each item"))
 		}
-	case "defer", "with", "using":
+	case "defer", "using":
 		if heads {
-			return p.skipped(foreign(t.Span, "Kelp has no %s: using(() -> open(), (file) -> close(file), (file) -> work(file)) closes whatever happens", t.Text))
+			return p.skipped(foreign(t.Span, "Kelp has no %s: with file = using(() -> open(), (file) -> close(file)) closes at the end of the block, whatever happens", t.Text))
+		}
+	case "with":
+		if heads {
+			return p.skipped(diag.Errorf(CodeWith, t.Span, "\"with\" is a step of a block, on a line of its own, and gives what follows to a function").
+				WithNote("a body that begins with it has braces: (x) -> { with f(x) ... }"))
+		}
+	case "use":
+		if a := p.peek(2); n.Kind == LowerIdent && a.Kind == Lt && p.peek(3).Kind == Minus {
+			return p.skipped(foreign(t.Span, "the rest of a block is given to a function by \"with\": with %s = f(x)", n.Text).
+				WithFix("write with", diag.TextEdit{Span: t.Span, NewText: "with"}, diag.TextEdit{Span: a.Span.Join(p.peek(3).Span), NewText: "="}))
 		}
 	}
 	return nil

@@ -105,3 +105,10 @@ Int marks(Marks<Hidden> marked) {
 }
 
 String shown(Marks<Hidden> marked) { "${marked}" }
+
+Table<String, Device, Int> tooMany = Lib.keyed(Device(digest = "a", since = 1), (device) -> device.digest)
+
+unknownRow() {
+  table = Lib.empty("t")
+  _ = Lib.pick(table, (row) -> row.digest)
+}

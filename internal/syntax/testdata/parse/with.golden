@@ -1,0 +1,159 @@
+(Module 1:1-23:1 File="with.kelp"
+  Imports: []
+  Decls: [
+    (FuncDecl 1:1-5:2
+      Name: (Name 1:1-1:4 Text="run")
+      Params: [
+        (Param 1:5-1:16
+          Type: (TypeName 1:5-1:11
+            Name: (QualName 1:5-1:11 Name="String" NameSpan=1:5-1:11))
+          Name: (Name 1:12-1:16 Text="text"))]
+      Body: (Block 1:18-5:2
+        Stmts: []
+        Result: (Call 2:3-2:24
+          Fn: (Ident 2:8-2:15
+            Name: (QualName 2:8-2:15 Qualifier="Log" QualSpan=2:8-2:11 Name="run" NameSpan=2:12-2:15))
+          Args: [
+            (Arg 2:16-2:23
+              Value: (Ident 2:16-2:23
+                Name: (QualName 2:16-2:23 Name="LogInfo" NameSpan=2:16-2:23)))
+            (Arg 2:3-2:24
+              Value: (Lambda 2:3-2:24 With=true
+                Params: []
+                Body: (Block 3:3-4:41
+                  Stmts: []
+                  Result: (Call 3:3-3:33
+                    Fn: (Ident 3:17-3:31
+                      Name: (QualName 3:17-3:31 Qualifier="File" QualSpan=3:17-3:21 Name="temporary" NameSpan=3:22-3:31))
+                    Args: [
+                      (Arg 3:3-3:33
+                        Value: (Lambda 3:3-3:33 With=true
+                          Params: [
+                            (LambdaParam 3:8-3:14
+                              Pattern: (VarPat 3:8-3:14 Name="folder"))]
+                          Body: (Block 4:3-4:41
+                            Stmts: []
+                            Result: (Call 4:3-4:41
+                              Fn: (Ident 4:3-4:13
+                                Name: (QualName 4:3-4:13 Qualifier="File" QualSpan=4:3-4:7 Name="write" NameSpan=4:8-4:13))
+                              Args: [
+                                (Arg 4:14-4:34
+                                  Value: (InterpString 4:14-4:34
+                                    Texts: [
+                                      ""
+                                      "/notes.md"]
+                                    Exprs: [
+                                      (Ident 4:17-4:23
+                                        Name: (QualName 4:17-4:23 Name="folder" NameSpan=4:17-4:23))]))
+                                (Arg 4:36-4:40
+                                  Value: (Ident 4:36-4:40
+                                    Name: (QualName 4:36-4:40 Name="text" NameSpan=4:36-4:40)))]))))]))))])))
+    (FuncDecl 7:1-16:2
+      Name: (Name 7:1-7:8 Text="several")
+      Params: [
+        (Param 7:9-7:18
+          Type: (TypeName 7:9-7:13
+            Name: (QualName 7:9-7:13 Name="Path" NameSpan=7:9-7:13))
+          Name: (Name 7:14-7:18 Text="path"))]
+      Body: (Block 7:20-16:2
+        Stmts: [
+          (BindStmt 8:3-8:13
+            Pattern: (VarPat 8:3-8:9 Name="before")
+            Value: (IntLit 8:12-8:13 Text="1" Value=1))]
+        Result: (Call 9:3-9:40
+          Fn: (Ident 9:21-9:32
+            Name: (QualName 9:21-9:32 Qualifier="Tests" QualSpan=9:21-9:26 Name="world" NameSpan=9:27-9:32))
+          Args: [
+            (Arg 9:33-9:39
+              Value: (Ident 9:33-9:39
+                Name: (QualName 9:33-9:39 Name="before" NameSpan=9:33-9:39)))
+            (Arg 9:3-9:40
+              Value: (Lambda 9:3-9:40 With=true
+                Params: [
+                  (LambdaParam 9:8-9:18
+                    Pattern: (TuplePat 9:8-9:18
+                      Elems: [
+                        (WildcardPat 9:9-9:10)
+                        (VarPat 9:12-9:17 Name="world")]))]
+                Body: (Block 10:3-15:13
+                  Stmts: []
+                  Result: (Call 10:3-10:43
+                    Fn: (Ident 10:34-10:41
+                      Name: (QualName 10:34-10:41 Name="counted" NameSpan=10:34-10:41))
+                    Args: [
+                      (Arg 10:3-10:43
+                        Value: (Lambda 10:3-10:43 With=true
+                          Params: [
+                            (LambdaParam 10:8-10:31
+                              Type: (TypeName 10:8-10:24
+                                Name: (QualName 10:8-10:11 Name="Map" NameSpan=10:8-10:11)
+                                Args: [
+                                  (TypeName 10:12-10:18
+                                    Name: (QualName 10:12-10:18 Name="String" NameSpan=10:12-10:18))
+                                  (TypeName 10:20-10:23
+                                    Name: (QualName 10:20-10:23 Name="Int" NameSpan=10:20-10:23))])
+                              Pattern: (VarPat 10:25-10:31 Name="counts"))]
+                          Body: (Block 11:3-15:13
+                            Stmts: []
+                            Result: (Call 11:3-11:38
+                              Fn: (Select 11:12-11:22 Name="held" NameSpan=11:18-11:22
+                                X: (Ident 11:12-11:17
+                                  Name: (QualName 11:12-11:17 Name="world" NameSpan=11:12-11:17)))
+                              Args: [
+                                (Arg 11:23-11:27
+                                  Value: (Ident 11:23-11:27
+                                    Name: (QualName 11:23-11:27 Name="path" NameSpan=11:23-11:27)))
+                                (Arg 11:29-11:37
+                                  Value: (Lambda 11:29-11:37
+                                    Params: [
+                                      (LambdaParam 11:30-11:31
+                                        Pattern: (VarPat 11:30-11:31 Name="x"))]
+                                    Body: (Ident 11:36-11:37
+                                      Name: (QualName 11:36-11:37 Name="x" NameSpan=11:36-11:37))))
+                                (Arg 11:3-11:38
+                                  Value: (Lambda 11:3-11:38 With=true
+                                    Params: [
+                                      (LambdaParam 11:8-11:9
+                                        Pattern: (WildcardPat 11:8-11:9))]
+                                    Body: (Block 12:3-15:13
+                                      Stmts: [
+                                        (BindStmt 12:3-12:12
+                                          Pattern: (VarPat 12:3-12:8 Name="after")
+                                          Value: (IntLit 12:11-12:12 Text="2" Value=2))]
+                                      Result: (Call 15:3-15:13
+                                        Fn: (Ident 15:3-15:6
+                                          Name: (QualName 15:3-15:6 Name="use" NameSpan=15:3-15:6))
+                                        Args: [
+                                          (Arg 15:7-15:12
+                                            Value: (Ident 15:7-15:12
+                                              Name: (QualName 15:7-15:12 Name="after" NameSpan=15:7-15:12)))]))))]))))]))))])))
+    (FuncDecl 18:1-22:2
+      Name: (Name 18:1-18:6 Text="named")
+      Params: [
+        (Param 18:7-18:15
+          Type: (TypeName 18:7-18:10
+            Name: (QualName 18:7-18:10 Name="Int" NameSpan=18:7-18:10))
+          Name: (Name 18:11-18:15 Text="with"))]
+      Body: (Block 18:17-22:2
+        Stmts: [
+          (ExprStmt 19:3-19:13
+            X: (Call 19:3-19:13
+              Fn: (Ident 19:3-19:7
+                Name: (QualName 19:3-19:7 Name="with" NameSpan=19:3-19:7))
+              Args: [
+                (Arg 19:8-19:12
+                  Value: (Ident 19:8-19:12
+                    Name: (QualName 19:8-19:12 Name="with" NameSpan=19:8-19:12)))]))
+          (BindStmt 20:3-20:11
+            Pattern: (VarPat 20:3-20:7 Name="with")
+            Value: (IntLit 20:10-20:11 Text="1" Value=1))
+          (BindStmt 21:3-21:23
+            Pattern: (WildcardPat 21:3-21:4)
+            Value: (Binary 21:7-21:23 Op="+" OpPos=21:12-21:13
+              Left: (Ident 21:7-21:11
+                Name: (QualName 21:7-21:11 Name="with" NameSpan=21:7-21:11))
+              Right: (Select 21:14-21:23 Name="name" NameSpan=21:19-21:23
+                X: (Ident 21:14-21:18
+                  Name: (QualName 21:14-21:18 Name="with" NameSpan=21:14-21:18)))))]))]
+  Comments: [
+    (Comment 14:3-14:26 Text="// About the last line.")])

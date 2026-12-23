@@ -23,7 +23,7 @@ something you can afford to restart.
 
 | | | |
 |---|---|---|
-| **Language** | Types, matching, effects and handlers, type classes, tail calls | Works |
+| **Language** | Types, matching, effects and handlers, `with`, type classes, tail calls | Works |
 | | Strings with `${...}`, characters, all number types | Works |
 | | Guards, array patterns, alternatives | Works |
 | | Derived equality, ordering, hashing, printing; `Each` | Works |

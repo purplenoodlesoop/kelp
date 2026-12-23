@@ -2639,3 +2639,89 @@ Int f() {
   xs = Functor.map([1, 2])
   1
 }
+
+== with python
+Int f(Int x) {
+  with lent(x) as y:
+  y
+}
+
+Int lent(Int x, Int fn(Int) action) {
+  action(x)
+}
+
+== with arrow
+Int f(Int x) {
+  with y <- lent(x)
+  y
+}
+
+Int lent(Int x, Int fn(Int) action) {
+  action(x)
+}
+
+== use gleam
+Int f(Int x) {
+  use y <- lent(x)
+  y
+}
+
+Int lent(Int x, Int fn(Int) action) {
+  action(x)
+}
+
+== using csharp
+Int f(Int x) {
+  using y = lent(x)
+  y
+}
+
+Int lent(Int x, Int fn(Int) action) {
+  action(x)
+}
+
+== with a block
+Int f(Int x) {
+  with lent(x) {
+    x
+  }
+}
+
+Int lent(Int x, Int fn() action) {
+  action()
+}
+
+== with a name only
+Int f(Int x) {
+  with counted
+  x
+}
+
+Int counted(Int fn() action) {
+  action()
+}
+
+== with at the end
+Int f(Int x) {
+  with lent(x)
+}
+
+Int lent(Int x, Int fn() action) {
+  action()
+}
+
+== with in a lambda without braces
+Array<Int> f() {
+  Functor.map([1], (x) -> with lent(x))
+}
+
+Int lent(Int x, Int fn() action) {
+  action()
+}
+
+== defer
+f() {
+  defer print("done")
+}
+
+print(String _) { () }

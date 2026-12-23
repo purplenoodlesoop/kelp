@@ -1,0 +1,117 @@
+What goes wrong at a step "with" is said of the line as it is written.
+-- Main.kelp --
+type Folder(String path)
+
+print[Go](String _) { () }
+
+a temporary[Go, r](a fn[Go, r](Folder) action) {
+  action(Folder(path = "/tmp"))
+}
+
+a quietly[r](String name, a fn[r]() action) {
+  action()
+}
+
+a two[r](a fn[r](Int, String) action) {
+  action(1, "a")
+}
+
+Int pure(Int fn() action) {
+  action()
+}
+
+String good[Go, Async]() {
+  with quietly("a")
+  with folder = temporary()
+  print(folder.path)
+  "done"
+}
+
+missingArgument[Go]() {
+  with quietly()
+  print("a")
+}
+
+tooMany[Go]() {
+  with quietly("a", "b", "c")
+  print("a")
+}
+
+unboundValue[Go]() {
+  with temporary()
+  print("a")
+}
+
+boundNothing[Go]() {
+  with x = quietly("a")
+  print("a")
+}
+
+boundOneOfTwo[Go]() {
+  with (x, y) = two()
+  print("${x} ${y}")
+}
+
+Int wrongValue[Go]() {
+  with folder = temporary()
+  folder.path
+}
+
+Int wrongEffect[Go]() {
+  with pure()
+  print("a")
+  1
+}
+
+notAFunction[Go]() {
+  with good()
+  print("a")
+}
+
+noEffect() {
+  with folder = temporary()
+  print(folder.path)
+}
+
+wrongType[Go]() {
+  with String folder = temporary()
+  print(folder)
+}
+
+shadow[Go]() {
+  folder = 1
+  with folder = temporary()
+  print("a")
+}
+
+refutable[Go]() {
+  with Some(x) = temporary()
+  print("a")
+}
+
+Int aborts[Go](String text) {
+  match Fail.raise(text) {
+    Fail.raise(e) -> {
+      with folder = temporary()
+      abort 3
+    }
+  }
+}
+
+dropped[Go]() {
+  if True {
+    with folder = temporary()
+    folder.path
+  }
+  print("a")
+}
+
+unused[Go]() {
+  with quietly(1)
+  print("a")
+}
+
+unknown[Go]() {
+  with nothing("a")
+  print("a")
+}
