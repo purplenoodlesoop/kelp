@@ -109,7 +109,12 @@ func TestPurityManyProcesses(t *testing.T) {
 		t.Skip("the go command is not on PATH")
 	}
 	bin := filepath.Join(t.TempDir(), "kelp")
-	command(t, "..", "go", "build", "-o", bin, "./cmd/kelp")
+	// As this test was built: its modules may be under vendor.
+	build := exec.Command("go", "build", "-o", bin, "./cmd/kelp")
+	build.Dir = ".."
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("building kelp: %v\n%s", err, out)
+	}
 	dir, assign := purityProject(t)
 	assign(false)
 	for round := range 3 {
