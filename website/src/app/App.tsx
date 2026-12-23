@@ -1,5 +1,5 @@
 import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
-import "@fontsource-variable/martian-mono/index.css";
+import "@fontsource-variable/martian-mono/standard.css";
 import "@fontsource-variable/pixelify-sans/index.css";
 import { LocationProvider, Route, Router, useLocation } from "preact-iso";
 import { Landing } from "../landing/Landing.tsx";

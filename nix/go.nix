@@ -52,6 +52,13 @@ let
 
   projects = import ./project-check.nix { inherit pkgs kelp project; };
 
+  # Every sample that the website shows, compiled and tested.
+  website-samples =
+    let
+      checks = (project { src = ../website/samples; }).checks.${system};
+    in
+    pkgs.linkFarm "website-samples" checks;
+
   per-module = import ./program-check.nix { inherit pkgs kelp; };
 
   # The protoc plugin that writes modules for Lib.Protobuf and Lib.Rpc.
@@ -211,6 +218,7 @@ let
         kelp
         per-module
         projects
+        website-samples
         wrappers
         wrappers-generated
         generator-tests

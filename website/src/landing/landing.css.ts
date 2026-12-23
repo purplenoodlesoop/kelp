@@ -77,12 +77,12 @@ export const panel = style([
   {
     display: "grid",
     gap: "1.15rem",
-    maxWidth: "39rem",
+    maxWidth: "45rem",
     marginBottom: "clamp(7rem, 34vh, 20rem)",
     padding: "clamp(1.25rem, 3.5vw, 2.25rem)",
     background: vars.colour.page,
     color: vars.colour.ink,
-    "@media": { [wide]: { width: "47vw" } },
+    "@media": { [wide]: { width: "50vw" } },
   },
 ]);
 

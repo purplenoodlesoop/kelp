@@ -191,13 +191,16 @@ const roots = (view: View, strand: Strand, floor: number): void => {
 };
 
 const motes = (view: View, camera: number, time: number): void => {
-  for (let index = 0; index < 46; index += 1) {
+  const open = view.width < 200;
+  const from = open ? 0 : view.width * 0.47;
+  const room = view.width - from;
+  for (let index = 0; index < (open ? 12 : 34); index += 1) {
     const speed = 3 + (index % 7);
     const reach = view.height + 12;
     const fall = index * 97.3 - time * speed - camera * (0.5 + (index % 5) * 0.13);
     const y = Math.round(((fall % reach) + reach) % reach) - 6;
     const drift = Math.sin(time * 0.6 + index) * 5;
-    const x = Math.round((((index * 61.7 + drift) % view.width) + view.width) % view.width);
+    const x = Math.round(from + ((((index * 61.7 + drift) % room) + room) % room));
     dot(view, x, y, foam);
     if (index % 9 === 0) {
       dot(view, x + 1, y, foam);

@@ -73,7 +73,7 @@ export const plant = (width: number, height: number, depths: number): Forest => 
         grow(
           random,
           clear(width, narrow, (index + 0.2 + random() * 0.6) / count),
-          own - height * (0.06 + random() * 0.34),
+          own - height * ((narrow ? 0.7 : 0.06) + random() * (narrow ? 0.14 : 0.34)),
           size,
         ),
       ),

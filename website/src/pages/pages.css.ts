@@ -67,6 +67,7 @@ globalStyle(`${prose} pre`, {
   background: vars.colour.code,
   color: vars.colour.codeText,
   fontSize: "0.8125rem",
+  fontVariationSettings: '"wdth" 75',
   lineHeight: 1.75,
 });
 globalStyle(`${prose} code`, { fontFamily: vars.font.code });

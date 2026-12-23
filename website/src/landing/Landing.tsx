@@ -113,7 +113,7 @@ const State = () => (
     <p>
       Far enough to run something real, too young for you to depend on. Our first real program is{" "}
       <a href="https://github.com/island-protocol/kelp-island">the backend of a private network</a>,
-      rewritten in Kelp in public. It passes all 27 of the original’s machine tests.
+      rewritten in Kelp in public. It has passed all 27 of the original’s machine tests.
     </p>
     <div class={s.columns}>
       <div>
