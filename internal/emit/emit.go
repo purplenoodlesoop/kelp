@@ -40,6 +40,13 @@ type Options struct {
 	// ("$std/...") are written unchanged.
 	ProjectFromGen string
 
+	// LineRoot, when set, is the absolute directory that //line directives
+	// put the project's files in, whatever directory it really is in. "go
+	// build -trimpath" shortens only paths below a package's own directory,
+	// so a release would otherwise say where it was built. rt.kelpLocation
+	// knows the name.
+	LineRoot string
+
 	// NoLineDirectives disables //line directives (for readable golden
 	// files).
 	NoLineDirectives bool
@@ -252,6 +259,9 @@ func lineFile(opt Options, module, spanFile string) string {
 	// $std/, $lib/ and $pkg/ are not in the project.
 	if strings.HasPrefix(spanFile, "$") {
 		return spanFile
+	}
+	if opt.LineRoot != "" {
+		return path.Join(opt.LineRoot, spanFile)
 	}
 	ups := strings.Repeat("../", strings.Count(core.PackageDir(module), "/")+1)
 	return path.Join(ups, opt.ProjectFromGen, spanFile)

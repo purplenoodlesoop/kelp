@@ -74,16 +74,23 @@ func (b *moduleBuild) importerEnv(cgo bool) []string {
 }
 
 func (b *moduleBuild) goCommand(dir string, env []string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(b.ctx, "go", args...)
+	return b.command(dir, env, "go", args...)
+}
+
+func (b *moduleBuild) command(dir string, env []string, name string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(b.ctx, name, args...)
 	cmd.Dir, cmd.Env = dir, append(env, "PWD="+dir)
 	var out, errs bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errs
 	if err := cmd.Run(); err != nil {
-		what := args[0]
-		if len(args) > 1 && args[0] == "tool" {
-			what += " " + args[1]
+		what := filepath.Base(name)
+		if name == "go" {
+			what += " " + args[0]
+			if len(args) > 1 && args[0] == "tool" {
+				what += " " + args[1]
+			}
 		}
-		return nil, fmt.Errorf("go %s: %v\n%s%s", what, err, errs.String(), out.String())
+		return nil, fmt.Errorf("%s: %v\n%s%s", what, err, errs.String(), out.String())
 	}
 	return out.Bytes(), nil
 }
@@ -565,7 +572,11 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 	for _, d := range l.dirs {
 		id.Write([]byte(d))
 	}
-	args := []string{"tool", "link", "-importcfg", filepath.Join(b.tmp, importcfgName), "-buildid", hex.EncodeToString(id.Sum(nil)), "-o", to}
+	linker, err := b.linker()
+	if err != nil {
+		return err
+	}
+	args := []string{"-importcfg", filepath.Join(b.tmp, importcfgName), "-buildid", hex.EncodeToString(id.Sum(nil)), "-o", to}
 	if b.step == "link-tests" {
 		args = append(args, withoutSymbols...)
 	}
@@ -583,8 +594,18 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
-	_, err = b.goCommand(b.tmp, b.stepEnv(cgo), append(args, mainArchive)...)
+	env := slices.DeleteFunc(b.stepEnv(cgo), func(kv string) bool { return strings.HasPrefix(kv, "GOROOT=") })
+	_, err = b.command(b.tmp, append(env, "GOROOT="), linker, append(args, mainArchive)...)
 	return err
+}
+
+// linker is the path of Go's linker. It writes the toolchain's directory, as
+// GOROOT names it, into every program, which then drags the toolchain along
+// wherever Nix installs it. "go build -trimpath" therefore runs it with an
+// empty GOROOT; "go tool link" would set the variable again.
+func (b *moduleBuild) linker() (string, error) {
+	out, err := b.goCommand(b.tmp, b.stepEnv(false), "env", "GOTOOLDIR")
+	return filepath.Join(strings.TrimSpace(string(out)), "link"), err
 }
 
 // defaultGodebug is the GODEBUG setting "go build" gives the project's

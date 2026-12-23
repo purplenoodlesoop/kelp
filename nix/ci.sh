@@ -52,6 +52,12 @@ keep() {
     if [ -e "$dir/$1/${hash%%-*}.narinfo" ]; then echo "$path"; fi
   done <"$dir/named" | xargs -r nix path-info -r --store "$store" |
     sed 's|^/nix/store/\([^-]*\)-.*|\1.narinfo|' >"$dir/wanted"
+  # Nothing was built when every check was in the other part already. Then
+  # nothing is kept either, rather than an empty part under this key.
+  if ! ls "$dir/$1"/*.narinfo >/dev/null 2>&1; then
+    rm -rf "${dir:?}/$1" "$dir/named" "$dir/wanted"
+    return
+  fi
   for info in "$dir/$1"/*.narinfo; do
     grep -qxF "$(basename "$info")" "$dir/wanted" || rm -f "$info"
   done
@@ -65,5 +71,5 @@ keep checks checks
 if [ ! -e "$dir/tools/nix-cache-info" ]; then
   keep tools ciKeeps
 fi
-du -sh "$dir"/*
+du -sh "$dir"
 exit "$status"

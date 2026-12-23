@@ -255,6 +255,9 @@ func (s *session) compile(paths []string) error {
 	s.cache = loadCache(proj.out, s.compiler)
 	s.goProgram()
 	s.emitOpt = emit.Options{GenImportPath: proj.genImportPath(), ProjectFromGen: proj.projectFromGen()}
+	if s.opt.Release {
+		s.emitOpt.LineRoot = buildRoot
+	}
 	if s.library != nil {
 		fromGen, err := filepath.Rel(s.library.genDir(), proj.root)
 		if err != nil {

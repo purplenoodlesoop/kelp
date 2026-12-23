@@ -106,6 +106,36 @@ let
         touch "$out"
       '';
 
+  # What every project needs and none changes, for the binary cache that CI
+  # publishes to (.github/workflows/publish.yml). The rest of what they need,
+  # Go and the C toolchain, is in the cache of nixpkgs.
+  prebuilt =
+    let
+      inherit
+        (import ./program.nix { inherit pkgs kelp; } {
+          src = ../template;
+          name = "template";
+          mains = { };
+        })
+        shared
+        ;
+    in
+    pkgs.writeTextDir "paths" (
+      lib.concatLines (
+        map toString (
+          [
+            kelp
+            protoc-gen-kelp
+          ]
+          ++ shared
+        )
+      )
+    );
+
+  # An installed program must not bring along what it was made with, Go's 220 MB
+  # above all.
+  installed-programs = import ./installed-check.nix { inherit pkgs kelp project; };
+
   # What the compiler carries about Go's standard library, made with the Go
   # that Kelp is pinned to.
   shipped =
@@ -218,6 +248,7 @@ let
         kelp
         per-module
         projects
+        installed-programs
         website-samples
         wrappers
         wrappers-generated
@@ -260,7 +291,7 @@ in
 {
   flake = {
     packages = {
-      inherit kelp protoc-gen-kelp;
+      inherit kelp prebuilt protoc-gen-kelp;
       default = kelp;
     };
     shell = [
@@ -278,6 +309,7 @@ in
       inherit corpusModules corpusCache;
       inherit (kelp) goModules;
       goStd = import ./go-std.nix { inherit pkgs; };
+      goStdCache = import ./go-std-cache.nix { inherit pkgs; };
     };
   };
 }

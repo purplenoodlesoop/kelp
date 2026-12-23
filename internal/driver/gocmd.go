@@ -92,7 +92,9 @@ func mayUseC(environ []string) bool {
 //
 // A release and what only runs tests are linked without the symbol table and the
 // data for debuggers, about 30 MB of a large one. A crash names its place all
-// the same: the runtime has a table of its own for that.
+// the same: the runtime has a table of its own for that. A release also does not
+// name the directories it was built in and that of the Go toolchain, which Nix
+// would otherwise install along with it.
 func (s *session) goBuild(pkg, output string) error {
 	s.tm.start("go build")
 	defer s.tm.stop()
@@ -101,6 +103,9 @@ func (s *session) goBuild(pkg, output string) error {
 	}
 	target := "./" + s.proj.outRel + "/gen/" + pkg
 	args := []string{"build", "-buildvcs=false", "-o", output}
+	if s.opt.Release {
+		args = append(args, "-trimpath")
+	}
 	if s.opt.Release || s.runner() {
 		args = append(args, "-ldflags="+strings.Join(withoutSymbols, " "))
 	}

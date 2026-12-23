@@ -2,14 +2,16 @@ package driver
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// A release has no symbol table, and a crash still names its place, below calls
-// in another module too.
+// A release has no symbol table and does not name the directories it was built
+// in or that of Go. A crash still names its place, below calls in another module
+// too.
 func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
@@ -47,5 +49,26 @@ func TestReleaseWithoutSymbolsNamesPlaces(t *testing.T) {
 	}
 	if want := "Halves.kelp:5: "; !strings.Contains(release, want) || release != whole {
 		t.Errorf("the release says %q and the development build %q, want both to say %q", release, whole, want)
+	}
+
+	// A panic in Go code prints Go's stack.
+	writeFile(t, filepath.Join(dir, "Main.kelp"), "import go \"strings\" as Strings\nimport Std.Array\nimport Std.Process\n\nmain[Go]() {\n  Process.print(Strings.Repeat(\"ab\", 0 - 1 - Array.length(Process.arguments())))\n}\n")
+	_, release = build("--release")
+	if !strings.HasPrefix(release, "error: Main.kelp:6: panic: strings: negative Repeat count") ||
+		!strings.Contains(release, "\tstrings/strings.go:") || !strings.Contains(release, "\t/kelp/Main.kelp:6 ") {
+		t.Errorf("the release says %q, want the stack with Main.kelp:6", release)
+	}
+	binary, err := os.ReadFile(filepath.Join(dir, "main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{dir, strings.TrimSpace(string(root))} {
+		if bytes.Contains(binary, []byte(path)) {
+			t.Errorf("the release holds the path %s", path)
+		}
 	}
 }
