@@ -137,6 +137,19 @@ Point moved(Point point, Int by) {
   Point(x = point.x + by, y = point.y)
 }
 `,
+	// Fields of several types, in no order of their names.
+	"Places.kelp": `type Place(String town, Int floor, Bool above, Int door)
+`,
+	"UsesPlace.kelp": `import Places (Place)
+
+Place home(Int floor) {
+  Place(town = "here", floor, above = floor > 0, door = 7)
+}
+
+String shown(Place place) {
+  "${place.town} ${place.floor} ${place.above} ${place.door}"
+}
+`,
 	"UsesMoved.kelp": `import Shapes
 import UsesPoint
 
@@ -225,12 +238,14 @@ import UsesClock
 import UsesDerived
 import UsesGeneric
 import UsesMoved
+import UsesPlace
 import UsesStore
 import UsesUnit
 
 main[Go]() {
   Process.print("${UsesArea.total()} ${UsesBox.opened()} ${UsesClass.named()} ${UsesDerived.size()}")
   Process.print("${UsesGeneric.picked()} ${UsesMoved.far()} ${UsesStore.stored()} ${UsesUnit.size()}")
+  Process.print(UsesPlace.shown(UsesPlace.home(2)))
 }
 `,
 }
@@ -415,7 +430,7 @@ func mutate(r *rand.Rand, files map[string]string) (map[string]string, string) {
 		return s[loc[0]:loc[1]], loc
 	}
 	what := ""
-	switch r.Intn(9) {
+	switch r.Intn(12) {
 	case 0: // a declaration goes
 		what = "remove " + decls[i]
 		decls = slices.Delete(slices.Clone(decls), i, i+1)
@@ -462,9 +477,82 @@ func mutate(r *rand.Rand, files map[string]string) (map[string]string, string) {
 	case 8: // a function more or less, which nobody uses
 		what = "a new function"
 		decls = append(slices.Clone(decls), fmt.Sprintf("Int extra%d(Int n) {\n  n + %d\n}", r.Intn(4), r.Intn(9)))
+	case 9, 10, 11: // the fields of a type change
+		return mutateFields(r, out)
 	}
 	out[name] = strings.Join(decls, "\n\n") + "\n"
 	return out, name + ": " + what
+}
+
+var fieldLists = regexp.MustCompile(`\(([A-Z][\w<>]* [a-z]\w*(?:, [A-Z][\w<>]* [a-z]\w*)+)\)`)
+
+// mutateFields reorders the fields of a type or variant, renames one of them
+// wherever its name is, or gives one another type.
+func mutateFields(r *rand.Rand, files map[string]string) (map[string]string, string) {
+	type place struct {
+		file string
+		at   []int
+	}
+	var places []place
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		start := 0
+		for _, decl := range strings.SplitAfter(files[name], "\n\n") {
+			if strings.HasPrefix(decl, "type ") {
+				for _, m := range fieldLists.FindAllStringSubmatchIndex(decl, -1) {
+					places = append(places, place{name, []int{start + m[2], start + m[3]}})
+				}
+			}
+			start += len(decl)
+		}
+	}
+	if len(places) == 0 {
+		return files, "nothing"
+	}
+	p := places[r.Intn(len(places))]
+	src := files[p.file]
+	list := src[p.at[0]:p.at[1]]
+	fields := strings.Split(list, ", ")
+	i := r.Intn(len(fields))
+	typ, field, _ := strings.Cut(fields[i], " ")
+	what := ""
+	switch r.Intn(3) {
+	case 0:
+		r.Shuffle(len(fields), func(i, j int) { fields[i], fields[j] = fields[j], fields[i] })
+		what = "order"
+	case 1:
+		// Another first letter gives the names another order.
+		with := string(rune('a'+r.Intn(26))) + "x" + strings.TrimLeft(field, "x")
+		for n, s := range files {
+			files[n] = regexp.MustCompile(`\b`+field+`\b`).ReplaceAllString(s, with)
+		}
+		return files, p.file + ": the field " + field + " becomes " + with
+	case 2:
+		fields[i] = map[string]string{"Int": "String", "String": "Int"}[typ] + " " + field
+		if fields[i][0] == ' ' {
+			fields[i] = "Bool " + field
+		}
+		what = "a type"
+	}
+	files[p.file] = src[:p.at[0]] + strings.Join(fields, ", ") + src[p.at[1]:]
+	return files, p.file + ": the fields " + list + " become " + strings.Join(fields, ", ") + " (" + what + ")"
+}
+
+// inParts returns files with only one of the edits that next makes in several
+// files, as when somebody checks before all of them are done, or nil.
+func inParts(r *rand.Rand, files, next map[string]string) map[string]string {
+	var changed []string
+	for _, name := range slices.Sorted(maps.Keys(next)) {
+		if files[name] != next[name] {
+			changed = append(changed, name)
+		}
+	}
+	if len(changed) < 2 || r.Intn(3) == 0 {
+		return nil
+	}
+	part := maps.Clone(files)
+	name := changed[r.Intn(len(changed))]
+	part[name] = next[name]
+	return part
 }
 
 // After any sequence of edits, what the cache leaves unchecked is as a build
@@ -487,9 +575,14 @@ func TestRandomEditsAgreeWithACleanBuild(t *testing.T) {
 			var log []string
 			fine, spared := 0, 0
 			verdict := 0
+			var rest map[string]string // the whole of an edit made in part
 			for range edits {
 				next, what := mutate(r, now)
-				if r.Intn(8) == 0 {
+				if rest != nil {
+					next, what, rest = rest, "the rest of that", nil
+				} else if part := inParts(r, now, next); part != nil {
+					next, what, rest = part, what+", in one file", next
+				} else if r.Intn(8) == 0 {
 					verdict = 1 - verdict
 					next, what = now, fmt.Sprintf("the Go file becomes version %d", verdict)
 				}
@@ -511,7 +604,7 @@ func TestRandomEditsAgreeWithACleanBuild(t *testing.T) {
 					if verdict == 1 && r.Intn(3) > 0 {
 						verdict = 0
 					}
-					if r.Intn(4) > 0 { // go on from what was right, mostly
+					if rest == nil && r.Intn(4) > 0 { // go on from what was right, mostly
 						now = good
 						log = append(log, "back to the last program without errors")
 					}

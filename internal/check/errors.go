@@ -3,7 +3,7 @@ package check
 import (
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"kelp/internal/diag"
@@ -48,8 +48,9 @@ func (c *checker) goError(err error, span diag.Span) {
 // name.
 func (c *checker) suggest(d diag.Diagnostic, span diag.Span, name string, cands []string) diag.Diagnostic {
 	best, bestDist := "", 0
-	sort.Strings(cands)
-	for _, k := range cands {
+	// Sorted in a copy: cands may be the field names of an interface, which other
+	// modules read and the cache writes down.
+	for _, k := range slices.Sorted(slices.Values(cands)) {
 		if k == name || k == "" {
 			continue
 		}

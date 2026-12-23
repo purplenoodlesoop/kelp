@@ -51,6 +51,7 @@ design only.
 - Derived instances are written out from bodies in the class's module (`internal/derive`). A record lists the modules its files took bodies from, with their keys, and is not valid when one changed; what those modules asked about Go is in the record as well. The key of the whole module is used, not a hash of those bodies: they change with the functions they call. So any edit of a class's module checks the modules again that derive the class. When such a module comes from the cache, `check.Views` checks just the bodies that are needed.
 - `emit.TestMain` needs the core of the test modules, which is not cached: the generated runner is recorded under a key of the test modules' keys, and only when that key changes are the test modules re-checked.
 - Modules whose source hash differs from their record are parsed up front in parallel; the others are parsed only if an answer turns out to have changed.
+- A record is made from the interface in memory after all modules were checked, so nobody may change one: a message that listed similar names once sorted the field names of a type in place, and the cache then had the fields in the wrong order.
 - `--no-cache` ignores the records (it still writes new ones).
 - `recheck_test.go` holds this to two things. For an edit of each kind of declaration, the modules checked are those that use it. And after sequences of random edits, right and wrong, in Kelp and in Go, the diagnostics and the generated code are those of a build from nothing. `KELP_FUZZ_EDITS="40 300"` runs 40 sequences of 300.
 
@@ -63,6 +64,7 @@ design only.
 - A go build error located in generated code, directly or through a `//line` directive, is a compiler bug: E0006 at the Kelp location with the generated location as a related span and a note saying so. Other go build failures (a missing dependency, a broken go.mod) are E0011 with go's output.
 - Programs started by `kelp run` and test binaries get the user's full environment, not the go command's.
 - Go packages that only generated code imports are invisible to `go mod tidy` and `go mod vendor`, which skip `_kelp/`. Nix tells them, see "Projects and packages".
+- Release builds and the programs that run tests and benchmarks are linked with `-s -w`, without the symbol table and the data for debuggers; `link-tests` does the same. A crash finds its place in the runtime's own table, which stays. Development builds keep both, for a debugger.
 
 ## Command line
 

@@ -566,6 +566,9 @@ func (b *moduleBuild) linkProgram(l *linked, mainFile emit.File, to string) erro
 		id.Write([]byte(d))
 	}
 	args := []string{"tool", "link", "-importcfg", filepath.Join(b.tmp, importcfgName), "-buildid", hex.EncodeToString(id.Sum(nil)), "-o", to}
+	if b.step == "link-tests" {
+		args = append(args, withoutSymbols...)
+	}
 	if pie {
 		args = append(args, "-buildmode=pie")
 	}
