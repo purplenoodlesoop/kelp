@@ -648,6 +648,36 @@ type matchWriter struct {
 	label string
 }
 
+// variantNumber compiles a match that gives the place of the variant in the
+// declaration, as derived comparisons do: the value has that number in it.
+func (f *tfn) variantNumber(b *block, m *core.Match) (gexpr, bool) {
+	first, ok := m.Arms[0].Pat.(*core.PCtor)
+	if !ok {
+		return gexpr{}, false
+	}
+	d, l := f.e.dataOf(first.Data), f.e.layoutOf(first.Data)
+	if len(m.Arms) != len(d.Ctors) || l.kind != layoutEnum && (!l.tagged || l.nilCtor >= 0) {
+		return gexpr{}, false
+	}
+	for i, a := range m.Arms {
+		p, ok := a.Pat.(*core.PCtor)
+		n, lit := a.Body.(*core.Lit)
+		if !ok || !lit || a.Guard != nil || p.Tag != i || n.Kind != core.LitInt || n.Int != int64(i) {
+			return gexpr{}, false
+		}
+		for _, q := range p.Args {
+			if _, wild := q.(*core.PWild); !wild {
+				return gexpr{}, false
+			}
+		}
+	}
+	x := f.expr(b, m.Scrutinee)
+	if l.kind == layoutEnum {
+		return gexpr{code: "int64(" + x.code + ")"}, true
+	}
+	return gexpr{code: "int64(" + paren(x.code) + ".Tag)"}, true
+}
+
 // match compiles a match whose value goes to k. The checker has proved the
 // arms exhaustive.
 func (f *tfn) match(b *block, m *core.Match, k cont) {
@@ -656,6 +686,10 @@ func (f *tfn) match(b *block, m *core.Match, k cont) {
 		// A match on a type without values.
 		f.add(b, "_ = "+f.expr(b, m.Scrutinee).code)
 		f.add(b, f.unreachable(m.Span))
+		return
+	}
+	if n, ok := f.variantNumber(b, m); ok {
+		f.apply(b, n, k)
 		return
 	}
 	rows, occs := f.scrutinee(b, m)

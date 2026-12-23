@@ -408,6 +408,12 @@ func (x *expander) methodFrom(in *core.Instance, class *types.ClassInfo, mi *typ
 	if whole {
 		e.self = &self{in: in, class: class, view: view}
 	}
+	toView := in.Derived.To.Body
+	left, right, two := twoOfType(declared.Params, isParam)
+	if two = two && !whole && !mentions(declared.Result); two {
+		m, ok := toView.(*core.Match)
+		two = ok && len(m.Arms) > fewVariants
+	}
 	pairs := 1
 	for i, t := range ft.Params {
 		if mentions(declared.Params[i]) {
@@ -420,11 +426,34 @@ func (x *expander) methodFrom(in *core.Instance, class *types.ClassInfo, mi *typ
 		}
 		impl.Params = append(impl.Params, e.fresh("p", t))
 	}
+	base := &ctx{}
+	viewed := types.Resolve(in.Derived.To.Type).(*types.Func).Result
+	info := core.Info{Span: in.Span, Type: ft.Result}
+	if two {
+		arms := toView.(*core.Match).Arms
+		call := func(l, r *val, b *builder, k kont) {
+			args := make([]*val, len(impl.Params))
+			for i, p := range impl.Params {
+				args[i] = localVal(p)
+			}
+			args[left], args[right] = l, r
+			e.inInstance(view, of, mi.Index, own, dicts, args, b, k)
+		}
+		if res := e.variantsApart(info, viewed, arms, call); res != nil {
+			impl.Body = clean(e.region(info, func(b *builder, k kont) {
+				l, r := impl.Params[left], impl.Params[right]
+				other := res[0]
+				if constant(res[0]) != constant(res[1]) {
+					other, b = nil, e.compareVariants(info, l, r, arms, res, b)
+				}
+				e.sameVariant(info, l, r, arms, other, b, func(l, r *val, b *builder) { call(l, r, b, k) })
+			}))
+			return impl, ""
+		}
+	}
 	if pairs > maxPairs {
 		giveUp("too many variants")
 	}
-	base := &ctx{}
-	viewed := types.Resolve(in.Derived.To.Type).(*types.Func).Result
 	// The parameters of the type itself are taken apart one inside the other.
 	var open func(i int, args []*val, b *builder, k kont)
 	open = func(i int, args []*val, b *builder, k kont) {
@@ -450,7 +479,7 @@ func (x *expander) methodFrom(in *core.Instance, class *types.ClassInfo, mi *typ
 			open(i+1, append(slices.Clone(args), e.eval(a.Body, c, ab)), ab, k)
 		}
 	}
-	impl.Body = clean(e.region(core.Info{Span: in.Span, Type: ft.Result}, func(b *builder, k kont) {
+	impl.Body = clean(e.region(info, func(b *builder, k kont) {
 		if mentions(declared.Result) {
 			k = &backK{e: e, from: in.Derived.From, declared: declared.Result, param: class.Param, k: k}
 		}
