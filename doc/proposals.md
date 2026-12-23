@@ -37,3 +37,11 @@ in Go's types, so generated code should not change; that is untested.
 
 **Without it.** Leave the list open, `Route<[Sites, r]>`. The error says so. A
 constant cannot have such a type; make it a function.
+
+## From the review of all Kelp code, 2026-12-23
+
+- E0200 for a module that is not imported offers the fix "write Time.fromUnix", which is what is written: the fix is the import line.
+- A pattern as a parameter of a top-level function (E0119) makes other files report false errors about the number of arguments.
+- E0134 for `((Int cents, Int count)) -> ...` could say to write `((Int, Int) pair) -> ...`.
+- `Lib.LocalSocket.send` could return nothing, as `Chan.send` does: 3 of its 4 callers drop the result.
+- `Lib.Rpc` as three modules: what both sides speak of, the server, the client. What both halves share holds Go types, which no visible name of `Lib` may.
