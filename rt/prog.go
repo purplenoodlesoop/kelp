@@ -234,6 +234,8 @@ func kelpLocation() string {
 				if rel, err := filepath.Rel(project, file); err == nil && project != "" {
 					file = filepath.ToSlash(rel)
 				}
+				// In a release (LineRoot in internal/emit).
+				file = strings.TrimPrefix(file, "/kelp/")
 				return file + ":" + strconv.Itoa(fr.Line)
 			}
 		}

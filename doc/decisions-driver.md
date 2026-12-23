@@ -65,6 +65,8 @@ design only.
 - Programs started by `kelp run` and test binaries get the user's full environment, not the go command's.
 - Go packages that only generated code imports are invisible to `go mod tidy` and `go mod vendor`, which skip `_kelp/`. Nix tells them, see "Projects and packages".
 - Release builds and the programs that run tests and benchmarks are linked with `-s -w`, without the symbol table and the data for debuggers; `link-tests` does the same. A crash finds its place in the runtime's own table, which stays. Development builds keep both, for a debugger.
+- **No build paths in a release.** Go writes the paths of source files and of its own directory into a program, and Nix installs whatever a program names: a hello of 2 MB came with 220 MB of Go. A release is built with `-trimpath`. That shortens only paths below a package's own directory, and `//line` directives lead out of it, so in a release they name the project's files as `/kelp/...` (`LineRoot` in internal/emit), as per-module builds do. A crash says `Main.kelp:6` either way; the Go stack of a panic says `/kelp/Main.kelp:6`, and `strings/strings.go:609` for Go's files. The link step of per-module builds runs Go's linker with an empty `GOROOT`, as `go build -trimpath` does. `checks.installed-programs` looks at what is installed with a program, and a release derivation that refers to Go or to Kelp fails.
+- What a program still brings: the zone database and the tables of ports and media types that nixpkgs' Go reads at run time, 3 MB together, and its C libraries.
 
 ## Command line
 
@@ -161,6 +163,13 @@ design only.
 - An `init` function goes where the variable it fills goes: a body can make the compiler derive an instance, whose dictionary then belongs to the implementation.
 - The Go packages are those of the whole project, not of each program, so that its programs and tests share the modules that import Go packages. One consequence: if any module of the project uses cgo, all its programs that import Go packages are linked with C.
 - `checks.per-module` builds every end-to-end case that runs a program or tests, `examples/http` and `tests/nix_modules` this way, and compares them with the output expected of `kelp run` and `kelp test`.
+
+## The binary cache
+
+- CI builds `packages.prebuilt` on every push to main, for each system, and pushes it to purplenoodlesoop.cachix.org (`.github/workflows/publish.yml`): the compiler, the protoc plugin, Go's standard library as archives and in the go command's own cache, the runtime, and the modules of `Std`. No project changes these, and a project's CI otherwise makes them again in every job. Go itself and the C toolchain are in the cache of nixpkgs.
+- What is in the go command's cache spares every release derivation compiling the standard library. The rest of a release belongs to the project, and so do the wrapper libraries.
+- The paths are those of Kelp's own nixpkgs. A project whose `kelp` input follows another nixpkgs builds them itself.
+- A project names the cache in `nixConfig` of its flake, as the template does, and its CI passes `--accept-flake-config`.
 
 ## What stays beside Nix, for the edit loop
 

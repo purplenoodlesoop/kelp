@@ -66,6 +66,7 @@ let
 
   # Made with Go alone, so that it outlives a change of the compiler.
   goStd = import ./go-std.nix { inherit pkgs; };
+  goStdCache = import ./go-std-cache.nix { inherit pkgs erasing; };
   runtime = step "kelp-runtime" [
     "runtime"
     "--std"
@@ -587,7 +588,9 @@ let
       }) program.impls;
     };
 
-  # A release build is one derivation: it compiles the program as a whole.
+  # A release build is one derivation: it compiles the program as a whole, and
+  # Go's standard library comes compiled. The go command writes to its cache,
+  # and removes what looks old from it.
   release =
     name: main:
     pkgs.stdenv.mkDerivation {
@@ -600,9 +603,17 @@ let
       ];
       buildInputs = cgoInputs;
       KELP_PACKAGES = packagePath;
+      # An installed program does not bring what it was made with.
+      disallowedReferences = [
+        kelp
+        pkgs.go
+      ];
       buildPhase = ''
         runHook preBuild
         export HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache GOPROXY=off
+        cp -R ${goStdCache} "$GOCACHE"
+        chmod -R u+w "$GOCACHE"
+        date +%s >"$GOCACHE/trim.txt"
         ${lib.optionalString (hash != null) "ln -s ${goModules} vendor"}
         kelp build --release -o "$out/bin/${name}" ${fileOf main}
         runHook postBuild
@@ -641,6 +652,17 @@ else
         lib.mapAttrsToList (_: impl: "${impl}") (programOf (attrNames modules)).impls
       )
     );
+    # What every project builds the same way, however little of it a project
+    # uses: Kelp's CI builds it once and publishes it.
+    shared = [
+      goStd
+      goStdCache
+      runtime
+    ]
+    ++ lib.concatMap (m: [
+      m.out
+      m.archive
+    ]) (lib.attrValues std.apis);
     # What nix/deps.nix completes go.mod with: the imports, and the files whose
     # requirements the wrapper libraries and packages state.
     deps = {
