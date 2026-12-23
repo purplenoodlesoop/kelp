@@ -292,8 +292,8 @@ func (g *graph) importSpan(from, to string) diag.Span {
 	return diag.Span{File: m.file}
 }
 
-// topoSort orders modules dependencies first and propagates broken to
-// dependents.
+// topoSort orders modules dependencies first and propagates broken and
+// seesGo to dependents.
 func (g *graph) topoSort() {
 	state := map[string]int{} // 0 new, 1 visiting, 2 done
 	var visit func(n string)
@@ -303,6 +303,7 @@ func (g *graph) topoSort() {
 		}
 		state[n] = 1
 		m := g.mods[n]
+		m.seesGo = len(m.goPaths) > 0
 		for _, d := range m.deps {
 			if state[d] == 1 { // a cycle, already reported
 				continue
@@ -311,6 +312,7 @@ func (g *graph) topoSort() {
 			if g.mods[d].broken {
 				m.broken = true
 			}
+			m.seesGo = m.seesGo || g.mods[d].seesGo && !g.mods[d].std
 		}
 		state[n] = 2
 		g.order = append(g.order, n)
