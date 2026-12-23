@@ -251,6 +251,26 @@ for a function type wherever it stands.
   tuple or record pattern) waits until the body is checked
   (`body.whenKnown`). A type that stays unknown is an error, E0305.
 
+### `Each` of a type that is not known
+
+`Each<f, a>` is a `types.Each` while `a` is a type variable or not solved yet, and
+otherwise the record. Nobody has to turn the one into the other: `types.Resolve`
+gives the record as soon as `a` is known, so code that looks at types through
+it sees an `Each` only where the fields cannot be told, and treats it like a type
+variable. What tells the fields is `Each.In`, one `types.Fields` per check; each
+declaration read from an interface gets that of the module being checked
+(`checker.here`), and `core.Module.KnowFields` sets it for the phases after the check.
+A phase that substitutes across modules uses `types.SubstIn`.
+
+Two `Each` that wait for an unknown type, or one and a record, cannot be unified yet:
+the pair is kept in the `types.Supply` and unified when the type is solved.
+`Record.Hidden` marks the record of a type that is opaque in the module being checked.
+
+In Go, a value whose type is an unreduced `Each` is an `any` that holds the record's
+struct, converted where the type is known, like `f<a>` for a variable `f`. An effect's
+runtime identity has the record's text there too, so the key of such an `a` carries
+the texts of its fields (`rt.FieldsKey`).
+
 ### Functions with fewer requirements
 
 A function type is accepted where one with more requirements is expected,

@@ -1,0 +1,9 @@
+type Marks<row>(Each<Option, row> marks)
+
+Marks<row> given(Each<Option, row> marks) {
+  Marks(marks)
+}
+
+Bool isSame[Eq<Each<Option, row>>](Marks<row> one, Marks<row> other) {
+  one.marks == other.marks
+}

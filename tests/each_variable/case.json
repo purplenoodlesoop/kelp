@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "devices.device_digest\nsince\nsince=3\npeople.id\npairs.second\nfirst\ndevice_digest+since device_digest+since\n2\n2\ntokens.token_text uses\ntokens.token_text uses\nMarked(marks = (digest = Some(\"x\"), since = None), count = 1)\nFalse Some(\"x\")\nSome(4)\nSome(\"y\") None, (digest = Some(\"changed\")), Some(\"z\") Some(\"9\"), None Some(\"5\"), (digest = Some(\"z\"), since = Some(\"9\"))\n",
+    "diagnostics": []
+  }
+}

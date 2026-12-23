@@ -1,0 +1,13 @@
+import Marks (Marks)
+import Row
+import Std.Process
+
+/// The row is told by a value: its type is never written here.
+Marks<row> _of(row _, Each<Option, row> marks) {
+  Marks.given(marks)
+}
+
+main[Go, Async]() {
+  marks = _of(Row.row(), (id = Some(2), name = None))
+  Process.print("${marks} ${Marks.isSame(marks, marks)}")
+}

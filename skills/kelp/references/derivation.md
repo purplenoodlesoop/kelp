@@ -97,3 +97,26 @@ aDayIsItsText[Test]() {
 whose fields are named. With an instance for `Record` that makes a `Column` out of each
 label, a library gets the names of the fields from the type, and its caller writes
 `user.age`. The `kelp-wrappers` skill has the whole of it, "Names come from types".
+
+The record may be a type variable: then it is that of the type the caller has. So a type or a
+function says that things belong to the same record, and the caller names the record once:
+
+```kelp
+/// A value, and which of its fields were given.
+type Form<a>(a value, Each<Option, a> given)
+
+Form<a> form(a value, Each<Option, a> given) {
+  Form(value, given)
+}
+
+type Pet(String name, Int age)
+
+readsTheFieldsOfTheVariable[Test]() {
+  pet = form(Pet(name = "Rex", age = 3), (name = Some("Rex"), age = None))
+  Test.assertEqual(Some("Rex"), pet.given.name)
+}
+```
+
+Inside `form`, where `a` is a variable, `given` has no fields to read; a class with an
+instance for `Record` works on it, as the requirement `[Columns<Each<Column, a>>]`. The `Each`
+alone does not say what `a` is: another parameter does, or the type written at a binding.
