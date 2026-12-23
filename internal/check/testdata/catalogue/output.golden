@@ -2085,3 +2085,52 @@ Main.kelp:2:8: error[E0303]: Functor.map takes 2 arguments, but 1 is given
   |        ^~~~~~~~~~~~~~~~~~~
     note: a call gives all arguments at once; to leave some open, write a lambda: (x) -> Functor.map(a, x)
     note: its type is ?a<?c> fn(?a<?b>, ?c fn(?b))
+== with python
+Main.kelp:2:19: error[E0123]: "with" has the name before the call: with y = lent(x)
+2 |   with lent(x) as y:
+  |                   ^
+    fix: move the name
+== with arrow
+Main.kelp:2:10: error[E0123]: what "with" binds is written with =: with y = ...
+2 |   with y <- lent(x)
+  |          ^~
+    fix: write =
+== use gleam
+Main.kelp:2:3: error[E0123]: the rest of a block is given to a function by "with": with y = f(x)
+2 |   use y <- lent(x)
+  |   ^~~
+    fix: write with
+== using csharp
+Main.kelp:2:3: error[E0200]: Kelp has no using: the rest of a block is given to a function by "with": with file = f(x)
+2 |   using y = lent(x)
+  |   ^~~~~
+    note: with file = using(() -> open(), (file) -> close(file)) closes at the end of the block
+    fix: write with
+Main.kelp:2:13: error[E0303]: lent takes 2 arguments, but 1 is given
+2 |   using y = lent(x)
+  |             ^~~~~~~
+    note: a call gives all arguments at once; to leave some open, write a lambda: (x) -> lent(a, x)
+    note: its type is Int fn(Int, Int fn(Int))
+== with a block
+Main.kelp:2:16: error[E0143]: "with" has no braces: it gets what follows, up to the end of the block that it stands in
+2 |   with lent(x) {
+  |                ^
+== with a name only
+Main.kelp:2:8: error[E0143]: "with" needs a call, which gets the rest of the block as its last argument: with f(x)
+2 |   with counted
+  |        ^~~~~~~
+    fix: write the call
+== with at the end
+Main.kelp:2:3: error[E0143]: nothing follows this "with", which gives the rest of the block to the function
+2 |   with lent(x)
+  |   ^~~~~~~~~~~~
+    note: write the steps below it, or call the function with the action in parentheses
+== with in a lambda without braces
+Main.kelp:2:27: error[E0143]: "with" is a step of a block, on a line of its own, and gives what follows to a function
+2 |   Functor.map([1], (x) -> with lent(x))
+  |                           ^~~~
+    note: a body that begins with it has braces: (x) -> { with f(x) ... }
+== defer
+Main.kelp:2:3: error[E0123]: Kelp has no defer: with file = using(() -> open(), (file) -> close(file)) closes at the end of the block, whatever happens
+2 |   defer print("done")
+  |   ^~~~~

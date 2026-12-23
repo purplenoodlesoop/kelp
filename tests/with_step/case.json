@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "value [\"in a\", \"in b\", \"seven\", \"in d\", \"b! c c 7\", \"out d\", \"out b\", \"out a\"]\nTrue\n(\"[\\\"\u003cx!\u003e\\\", \\\"\u003cy!\u003e\\\"]\", [\"in x\", \"out x\", \"in y\", \"out y\", \"in s\", \"out s\"])\n(\"else!\", [\"in x\", \"out x\", \"in y\", \"out y\", \"in else\", \"out else\"])\n2 6\n(Err(\"no e!\"), [\"in e\"])\nheld: task\nheld: released\n",
+    "diagnostics": []
+  }
+}
