@@ -215,19 +215,20 @@ whatIsWrittenIsReadAgain[Test]() {
 }
 
 everyTypeGoesOverTheBus[Test, Go, Async]() {
-  seen = Task.race(
-    () -> {
-      service = connected()
-      messages = Chan.make(8)
-      service.Eavesdrop(messages)
-      _ = sure(() -> service.RequestName(belfry.service, Dbus.NameFlagDoNotQueue))
-      Chan.forEach(messages, (Go.Ptr<Dbus.Message> message) ->
-        if message.Type == Dbus.TypeMethodCall { reply(service, message) }
-      )
-      Err(NoBus(message = "the service went away"))
-    },
-    () -> whenThere(() -> asked(bell.echo, everything))
-  )
+  seen = withService((service) -> {
+    messages = Chan.make(8)
+    // From here on it gets every message, answers to its own questions too.
+    service.Eavesdrop(messages)
+    Task.race(
+      () -> {
+        Chan.forEach(messages, (Go.Ptr<Dbus.Message> message) ->
+          if message.Type == Dbus.TypeMethodCall { reply(service, message) }
+        )
+        Err(NoBus(message = "the service went away"))
+      },
+      () -> asked(bell.echo, everything)
+    )
+  })
   Test.assertEqual(
     Ok(Seen(
       signature = "(bynqiuxtd)sayogaaiasa{qs}a{sv}vi",
@@ -240,15 +241,12 @@ everyTypeGoesOverTheBus[Test, Go, Async]() {
   )
 }
 
-// Asks until the service has its name.
-Result<BusError, a> whenThere[Go, Async](Result<BusError, a> fn[Go, Async]() ask) {
-  match ask() {
-    Err(NoService(...)) -> {
-      Task.sleep(Time.milliseconds(20))
-      whenThere(ask)
-    },
-    else answer -> answer
-  }
+// Runs the action with a connection that has the name of the service.
+a withService[Go, Async, r](a fn[Go, Async, r](Go.Ptr<Dbus.Conn>) action) {
+  using(connected, disconnect, (service) -> {
+    _ = sure(() -> service.RequestName(belfry.service, Dbus.NameFlagDoNotQueue))
+    action(service)
+  })
 }
 
 reply[Go](Go.Ptr<Dbus.Conn> service, Go.Ptr<Dbus.Message> message) {
@@ -303,7 +301,6 @@ aSignalBringsNumbersOfEveryKind[Test, Go, Async]() {
 
 Dbus.ObjectPath place = Dbus.ObjectPath("/org/example/Bell")
 
-// The service has its name while the signals go out.
 Option<a> heardFrom[Go, Async, Values<a>](
   Signal<a> signal,
   fn[Go, Async](Go.Ptr<Dbus.Conn>, Go.Ptr<Dbus.Conn>) ring
@@ -314,11 +311,9 @@ Option<a> heardFrom[Go, Async, Values<a>](
       _ = try(() -> DBus.watch(signal, (values) -> Chan.send(heard, values)))
       None
     },
-    () -> {
-      (service, impostor) = (connected(), connected())
-      _ = sure(() -> service.RequestName(belfry.service, Dbus.NameFlagDoNotQueue))
-      untilHeard(heard, () -> ring(service, impostor))
-    }
+    () -> withService((service) ->
+      using(connected, disconnect, (impostor) -> untilHeard(heard, () -> ring(service, impostor)))
+    )
   )
 }
 
@@ -366,6 +361,10 @@ Result<BusError, answer> asked[Go, Async, Values<arguments>, Values<answer>](
   arguments arguments
 ) {
   try(() -> DBus.run(() -> DBus.call(method, arguments)))
+}
+
+disconnect[Go](Go.Ptr<Dbus.Conn> connection) {
+  sure(() -> connection.Close())
 }
 
 Go.Ptr<Dbus.Conn> connected[Go]() {
