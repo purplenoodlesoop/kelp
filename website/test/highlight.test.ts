@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { env } from "node:process";
 import { test } from "node:test";
-import { highlight, pieces } from "../src/code/highlight.ts";
+import { highlight, namesOf, pieces } from "../src/code/highlight.ts";
 
 /*
  * `go test ./internal/highlight -update` writes the fixtures with what the compiler says;
@@ -93,7 +93,17 @@ const differences = (sample: Sample): readonly Difference[] => {
   });
 };
 
+/** The kinds of a name that stands alone, or with its arguments, without what declares it. */
+const alone: ReadonlySet<string> = new Set(["type", "effect", "class"]);
+
+/** `(k, v)` is a type where a function gives it and two values anywhere else. */
+const tupleOfNames = /^\(\w+(?:, \w+)+\)$/u;
+
 const allowed = (sample: Sample, difference: Difference): boolean =>
+  (["requirement", "type"].includes(sample.what) &&
+    alone.has(difference.told) &&
+    alone.has(difference.taken)) ||
+  (sample.what === "type" && tupleOfNames.test(textOf(sample))) ||
   (untold[difference.told]?.includes(difference.taken) ?? false) ||
   (["signature", "member", "declaration"].includes(sample.what) &&
     looksLikeCall.test(textOf(sample))) ||
@@ -146,6 +156,10 @@ await test("pieces that only a text has", () => {
     ["True", "True:literal"],
     ["Option<Order>", "Option:type <:punctuation Order:type >:punctuation"],
     ["Http.Request", "Http:module .:punctuation Request:type"],
+    ["Fail<String>", "Fail:effect <:punctuation String:type >:punctuation"],
+    ["Show<a>", "Show:class <:punctuation a:typevar >:punctuation"],
+    ["Random", "Random:effect"],
+    ["(Bytes, Error)", "(:punctuation Bytes:type ,:punctuation Error:type ):punctuation"],
     ["fn[Go]()", "fn:keyword [:punctuation Go:effect ]():punctuation"],
     ["[Orders, Go]", "[:punctuation Orders:effect ,:punctuation Go:effect ]:punctuation"],
     ["[Small, Large]", "[:punctuation Small:variant ,:punctuation Large:variant ]:punctuation"],
@@ -173,6 +187,31 @@ await test("pieces that only a text has", () => {
       .join(" ");
     equal(got.replaceAll("):punctuation {:punctuation", ") {:punctuation"), want, source);
   }
+});
+
+await test("a piece among others knows what they declare", () => {
+  const around = namesOf([
+    "effect Orders {\n  save(Order order)\n}",
+    'import go "strings" as Strings\n\ntype Size = Small | Large',
+    "Int price(Order order) { rounded(order) }\n\nclass Priced<a> { Int cost(a item) }",
+  ]);
+  const cases: readonly (readonly [string, string])[] = [
+    ["Orders", "effect"],
+    ["Orders.save", "effect punctuation function"],
+    ["Small", "variant"],
+    ["Priced", "class"],
+    ["price", "function"],
+    ["rounded", "function"],
+    ["Order", "type"],
+    ["Strings.Builder", "module punctuation type"],
+    ["type Orders(Int count)", "keyword type punctuation type field punctuation"],
+    ["(price) -> price", "punctuation parameter punctuation operator parameter"],
+  ];
+  for (const [source, want] of cases) {
+    const got = pieces(source, around).map((piece) => piece.kind);
+    equal(got.join(" "), want, source);
+  }
+  equal(pieces("Orders")[0]?.kind, "type");
 });
 
 await test("any text is read to its end, and keeps every character", () => {

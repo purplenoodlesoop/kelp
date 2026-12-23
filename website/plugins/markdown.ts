@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { Marked } from "marked";
 import type { Plugin } from "vite";
-import { escape, highlight } from "../src/code/highlight.ts";
+import { escape, highlight, namesOf } from "../src/code/highlight.ts";
+import type { Names } from "../src/code/kelp/names.ts";
 
 type FrontMatter = { readonly [key: string]: string };
 
@@ -32,22 +33,29 @@ const slug = (html: string): string =>
 
 const compiled = readFileSync(new URL("../samples/Reading.kelp", import.meta.url), "utf8");
 
-const checked = (text: string): string => {
+const checked = (text: string, page: Names): string => {
   if (!compiled.includes(text)) {
     throw new Error(`This Kelp is not in samples/Reading.kelp, so nobody compiles it:\n${text}`);
   }
-  return highlight(text);
+  return highlight(text, page);
 };
 
-const marked = new Marked({
-  gfm: true,
-  async: false,
-  renderer: {
-    code: ({ text, lang }) =>
-      `<pre class="code-box" tabindex="0"><code>${lang === "kelp" ? checked(text) : escape(text)}</code></pre>\n`,
-    codespan: ({ text }) => `<code class="code-chip">${highlight(text)}</code>`,
-  },
-});
+/** The code of a page is read with the names that the page's own blocks declare. */
+const rendered = (body: string): string => {
+  const blocks = new Marked({ gfm: true })
+    .lexer(body)
+    .flatMap((token) => (token.type === "code" && token.lang === "kelp" ? [token] : []));
+  const page = namesOf(blocks.map((block): string => String(block.text)));
+  return new Marked({
+    gfm: true,
+    async: false,
+    renderer: {
+      code: ({ text, lang }) =>
+        `<pre class="code-box" tabindex="0"><code>${lang === "kelp" ? checked(text, page) : escape(text)}</code></pre>\n`,
+      codespan: ({ text }) => `<code class="code-chip">${highlight(text, page)}</code>`,
+    },
+  }).parse(body, { async: false });
+};
 
 const anchored = (html: string): string =>
   html.replaceAll(
@@ -66,7 +74,7 @@ export const markdown = (): Plugin => ({
       return null;
     }
     const { meta, body } = parseFrontMatter(code);
-    const html = framed(anchored(marked.parse(body, { async: false })));
+    const html = framed(anchored(rendered(body)));
     return {
       code: `export const meta = ${JSON.stringify(meta)};\nexport const html = ${JSON.stringify(html)};`,
       map: null,

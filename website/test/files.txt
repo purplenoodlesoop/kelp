@@ -120,7 +120,7 @@ ee8f9790eed7f6e3 internal/emit/testdata/corpus/records.kelp
 80e0e84af1c8b27a internal/emit/testdata/corpus/textual/Main.kelp
 f2296e6eb2d602c6 internal/emit/testdata/corpus/textual/Names.kelp
 d3c35d230d7cba7f internal/emit/testdata/corpus/variants.kelp
-42268962257eefbc internal/syntax/testdata/format/layout.kelp
+c9641b10373c0abb internal/syntax/testdata/format/layout.kelp
 f48e1cdb00afc656 internal/syntax/testdata/parse/bindings.kelp
 e223c849099751cc internal/syntax/testdata/parse/comments.kelp
 c803e8c18318556d internal/syntax/testdata/parse/decls.kelp
@@ -132,6 +132,7 @@ decb560a477e18b3 internal/syntax/testdata/parse/match.kelp
 e9aa9a5128734b8c internal/syntax/testdata/parse/newlines.kelp
 11eff75697a5f8e9 internal/syntax/testdata/parse/typedecls.kelp
 53918a9fe8327917 internal/syntax/testdata/parse/types.kelp
+811cc17404fbc5b9 internal/syntax/testdata/parse/with.kelp
 e3e4860d7e4fbe75 lib/Lib/Base64.kelp
 fa5ad0eadf68ed24 lib/Lib/Bip39.kelp
 ccfc63c6880a246e lib/Lib/Certificate.kelp
@@ -139,7 +140,7 @@ ccfc63c6880a246e lib/Lib/Certificate.kelp
 7f4234e66d2a6457 lib/Lib/DBus.kelp
 27cb59470424d3af lib/Lib/Ed25519.kelp
 47e5b79ba80d77d3 lib/Lib/Firewall.kelp
-1ca3ef2093f39a93 lib/Lib/Flags.kelp
+860333659eaa6bfc lib/Lib/Flags.kelp
 417d9cea01ed4084 lib/Lib/Hash.kelp
 9c49f93c01c73bfa lib/Lib/Hex.kelp
 3ddd23c89b30277c lib/Lib/Http.kelp
@@ -412,13 +413,15 @@ ff19e8a6f9f9ed51 tests/test_filter/Sums.kelp
 2f04b4da391db37e tests/test_fusion/Main.kelp
 972b49c9c5c4cfe3 tests/test_timeout/Slow.kelp
 c5c1b131a59f7874 tests/test_timeout/Waits.kelp
+3a5641ead730625f tests/with_step/Main.kelp
+751c461986d89537 tests/with_step/Scope.kelp
 7b3772d0c3345d54 tests/wrappers-refused/CommandLine.kelp
 8e59a61224b2fc6a tests/wrappers-refused/Database.kelp
 01160a7e8d5db97b tests/wrappers-refused/Web.kelp
 5d931a06c4b9b761 tests/wrappers/CertificateTest.kelp
 19f2313be8ea021e tests/wrappers/CommandTest.kelp
 df95a0af17ed77a8 tests/wrappers/Everything.kelp
-92da94ea8a795c52 tests/wrappers/FlagsTest.kelp
+a062de4259c1da42 tests/wrappers/FlagsTest.kelp
 d997409ae82ed244 tests/wrappers/Google/Protobuf/Any.kelp
 c2114bb430659b9a tests/wrappers/Google/Protobuf/Duration.kelp
 25d0d5e40c9c9f39 tests/wrappers/Google/Protobuf/FieldMask.kelp

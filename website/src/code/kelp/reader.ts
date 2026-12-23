@@ -1,6 +1,6 @@
 import type { Kind } from "./kind.ts";
 import { keywords, type Token } from "./lexer.ts";
-import { Names, sure } from "./names.ts";
+import { type Names, sure } from "./names.ts";
 
 type Scope = Map<string, Kind>;
 
@@ -41,15 +41,6 @@ const inArmHeads: ReadonlySet<string> = new Set([
 /** Types that no value is written like, so `log(String)` is a signature and no call. */
 const builtIn =
   /^(?:U?Int(?:8|16|32|64)?|Float(?:32)?|Byte|Bool|Char|String|Never|Array|Option|Result)$/u;
-const commonVariants: ReadonlySet<string> = new Set([
-  "None",
-  "Some",
-  "Ok",
-  "Err",
-  "Less",
-  "Equal",
-  "Greater",
-]);
 
 /** The index of the token that closes each bracket and each text with interpolations, or -1. */
 const matchBrackets = (tokens: readonly Token[]): readonly number[] => {
@@ -83,7 +74,7 @@ export class Reader {
   readonly #source: string;
   readonly #tokens: readonly Token[];
   readonly #close: readonly number[];
-  readonly #names = new Names();
+  readonly #names: Names;
   #scopes: Scope[] = [];
   #at = 0;
   /** Inside a list in braces, where line breaks mean nothing. */
@@ -95,7 +86,9 @@ export class Reader {
   /** The piece has arms outside a match, so `(a, b) -> value` is one too. */
   #arms = false;
 
-  constructor(source: string, tokens: readonly Token[]) {
+  /** What the reader learns of names goes into `names`. */
+  constructor(source: string, tokens: readonly Token[], names: Names) {
+    this.#names = names;
     this.#source = source;
     this.#tokens = tokens;
     this.#close = matchBrackets(tokens);
@@ -243,10 +236,11 @@ export class Reader {
     if (known !== undefined) {
       return known;
     }
-    if (use !== "bare") {
-      this.#names.called.add(name);
+    if (use === "bare") {
+      return "local";
     }
-    return this.#names.called.has(name) ? "function" : "local";
+    this.#names.call(name);
+    return "function";
   }
 
   // Looking ahead: the index after something, or -1
@@ -318,7 +312,7 @@ export class Reader {
     const fits =
       inTypeArguments.has(kind) ||
       // The size of `Go.Array<Byte, 32>`, and not a comparison with 32.
-      (kind === "number" && this.#tokens[at - 1]?.kind === "," && next === ">") ||
+      (kind === "number" && next === ">" && [",", "<"].includes(this.#kindAt(at - 1))) ||
       (kind === "line" && (this.#loose || next === ">" || next === ","));
     return fits ? at + 1 : -1;
   }
@@ -354,12 +348,13 @@ export class Reader {
     return starts;
   }
 
-  /** Whether the parentheses at `open` have a `Type name` or a well-known type in them. */
+  /** Whether the parentheses at `open` have a `Type name`, or what can only be a type, in them. */
   #typed(open: number): boolean {
     return this.#items(open).some(
       (item) =>
         this.#nameAfterType(item) > 0 ||
-        (builtIn.test(this.#text(item)) && [",", ")"].includes(this.#kindAt(this.#typeEnd(item)))),
+        ((builtIn.test(this.#text(item)) || this.#kindAt(item + 1) === "<") &&
+          [",", ")"].includes(this.#kindAt(this.#typeEnd(item)))),
     );
   }
 
@@ -456,7 +451,7 @@ export class Reader {
       });
     }
     if (known === "constant") {
-      this.#names.declared.set(text, known);
+      this.#names.declare(text, known);
     } else {
       this.#scopes[0]?.set(text, known);
     }
@@ -480,7 +475,7 @@ export class Reader {
     }
     const text = this.#text(name);
     this.#function();
-    this.#names.declared.set(text, "function");
+    this.#names.declare(text, "function");
     return true;
   }
 
@@ -543,7 +538,14 @@ export class Reader {
     }
     const kind = this.#kind();
     if (kind === "(" && this.#closeOf(this.#at) + 1 === end) {
-      return this.#typed(this.#at);
+      const types = this.#items(this.#at).every(
+        (item) =>
+          this.#kindAt(item) === "upper" &&
+          [",", ")"].includes(this.#kindAt(this.#typeEnd(item))) &&
+          !["True", "False"].includes(this.#text(item)) &&
+          this.#names.alone(this.#text(item)) !== "variant",
+      );
+      return this.#typed(this.#at) || (types && end > this.#at + 2);
     }
     return kind !== "lower" || end > this.#at + 1;
   }
@@ -555,12 +557,14 @@ export class Reader {
 
   #typeOnItsOwn(): void {
     const name = this.#text(this.#at);
-    if (this.#kind() !== "upper" || this.#typeEnd(this.#at) !== this.#at + 1) {
+    if (this.#kind() !== "upper" || this.#typeEnd(this.#at) !== this.#argumentsEnd(this.#at + 1)) {
       this.#typeExpression();
     } else if (name === "True" || name === "False") {
       this.#take("literal");
     } else {
-      this.#take(commonVariants.has(name) ? "variant" : this.#names.alone(name));
+      // `Fail<String>` is an effect here as it is in brackets.
+      this.#take(this.#names.alone(name));
+      this.#typeArguments();
     }
   }
 
@@ -572,7 +576,7 @@ export class Reader {
       this.#take("external");
       this.#got("as");
       if (this.#kind() === "upper") {
-        this.#names.goes.add(this.#take("module"));
+        this.#names.qualify(this.#take("module"), "go");
       }
       return;
     }
@@ -584,12 +588,12 @@ export class Reader {
       }
     }
     const alias = this.#got("as") && this.#kind() === "upper" ? this.#take("module") : path.at(-1);
-    this.#names.modules.add(alias ?? "");
+    this.#names.qualify(alias ?? "", "module");
     if (this.#kind() === "(") {
       this.#list(() => {
         const name = this.#text(this.#at);
-        this.#names.imported.set(name, path.join("."));
-        this.#take(this.#kind() === "upper" ? this.#names.alone(name) : "function");
+        this.#names.import(name, path.join("."));
+        this.#take(this.#kind() === "upper" ? (this.#names.of(name) ?? "type") : "function");
       });
     }
   }
@@ -615,7 +619,7 @@ export class Reader {
     this.#take();
     const at = this.#at;
     const name = this.#take("type");
-    this.#names.declared.set(name, "type");
+    this.#names.declare(name, "type");
     this.#variables();
     if (this.#kind() === "(") {
       this.#fields();
@@ -625,7 +629,7 @@ export class Reader {
     }
     if (this.#kind() === "[") {
       this.kinds[at] = "effect";
-      this.#names.declared.set(name, "effect");
+      this.#names.declare(name, "effect");
       this.#row("effect");
     } else if (
       this.#kind() === "|" ||
@@ -644,6 +648,7 @@ export class Reader {
   }
 
   #variant(): void {
+    this.#names.declare(this.#text(this.#at), "variant");
     this.#take("variant");
     if (this.#kind() === "(") {
       this.#fields();
@@ -667,7 +672,7 @@ export class Reader {
   #members(): void {
     const kind = this.#take() === "effect" ? "effect" : "class";
     if (this.#kind() === "upper") {
-      this.#names.declared.set(this.#text(this.#at), kind);
+      this.#names.declare(this.#text(this.#at), kind);
       this.#take(kind);
     }
     this.#variables();
@@ -1084,7 +1089,7 @@ export class Reader {
     }
     this.#take("module");
     this.#take();
-    const go = this.#names.goes.has(text);
+    const go = this.#names.isGo(text);
     if (!go && this.#kind(1) === "." && this.#kind(2) === "lower") {
       // Repo.Users.find: an effect or a class of a module, and its member.
       this.#take(this.#names.of(member) === "class" ? "class" : "effect");
@@ -1094,7 +1099,7 @@ export class Reader {
     }
     const use = how(this.#at + 1, true);
     // A piece may lack the import, and then such a name is Go's more often than not.
-    const foreign = go || (!this.#names.modules.has(text) && text !== "Prelude");
+    const foreign = go || (!this.#names.isModule(text) && text !== "Prelude");
     this.#take(
       !foreign || use === "built" ? "variant" : use === "called" ? "function" : "constant",
     );

@@ -176,6 +176,13 @@ func (w *walker) decl(d syntax.Decl) {
 		}
 		w.requirements(d.Reqs, Effect)
 	case *syntax.ConstDecl:
+		if t, ok := d.Type.(*syntax.TypeName); ok && d.Name.Text == "" && t.Name.Qualifier == "" {
+			// A name on its own, as text about Kelp quotes it, and no type of
+			// something: "Fail<String>" is an effect as it is in brackets.
+			w.mark(t.Name.NameSpan, w.names.alone(t.Name.Name))
+			w.typs(t.Args)
+			return
+		}
 		w.typ(d.Type)
 		w.name(d.Name, Constant)
 		w.scoped(func() { w.expr(d.Value) })

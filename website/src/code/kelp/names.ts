@@ -135,18 +135,71 @@ const preludeFunctions: ReadonlySet<string> = new Set([
   "using",
 ]);
 
+const commonVariants: ReadonlySet<string> = new Set([
+  "None",
+  "Some",
+  "Ok",
+  "Err",
+  "Less",
+  "Equal",
+  "Greater",
+]);
+
+/** An effect or a class of the libraries, unless the name is imported from another module. */
+const library = (name: string, from: string | undefined): Kind | undefined => {
+  const known = (homes: ReadonlyMap<string, readonly string[]>): boolean => {
+    const modules = homes.get(name);
+    return modules !== undefined && (from === undefined || modules.includes(from));
+  };
+  if (known(effects)) {
+    return "effect";
+  }
+  return known(classes) ? "class" : undefined;
+};
+
 /** How surely one use of a name says what the name is. */
 export const sure = { oneVariable: 1, otherwise: 2, certain: 3 } as const;
 
-/** What a file, or a piece of one, tells about its top-level and imported names. */
+/**
+ * What a file, or a piece of one, tells about its top-level and imported names. A piece may stand
+ * among others, on a page or in an answer: `around` is what those tell, and goes behind what the
+ * piece says itself.
+ */
 export class Names {
-  readonly declared = new Map<string, Kind>();
-  readonly imported = new Map<string, string>();
-  readonly modules = new Set<string>();
-  readonly goes = new Set<string>();
-  /** Names that nothing binds and that are called somewhere, so they are functions. */
-  readonly called = new Set<string>();
+  readonly #around: Names | undefined;
+  readonly #declared = new Map<string, Kind>();
+  readonly #imported = new Map<string, string>();
+  readonly #modules = new Set<string>();
+  readonly #goes = new Set<string>();
+  readonly #variants = new Set<string>();
+  readonly #called = new Set<string>();
   readonly #seen = new Map<string, { readonly kind: Kind; readonly sure: number }>();
+
+  constructor(around?: Names) {
+    this.#around = around;
+  }
+
+  declare(name: string, kind: Kind): void {
+    if (kind === "variant") {
+      this.#variants.add(name);
+    } else {
+      this.#declared.set(name, kind);
+    }
+  }
+
+  import(name: string, module: string): void {
+    this.#imported.set(name, module);
+  }
+
+  /** A module, or a package of Go, by the name that stands before the point. */
+  qualify(name: string, from: "module" | "go"): void {
+    (from === "go" ? this.#goes : this.#modules).add(name);
+  }
+
+  /** A name that nothing binds is called, so it is a function. */
+  call(name: string): void {
+    this.#called.add(name);
+  }
 
   see(name: string, kind: Kind, certainty: number): void {
     if ((this.#seen.get(name)?.sure ?? 0) < certainty) {
@@ -156,43 +209,71 @@ export class Names {
 
   /** Whether a capitalized name is a type, an effect or a class, if that can be known. */
   of(name: string): Kind | undefined {
-    const declared = this.declared.get(name);
-    if (declared !== undefined) {
-      return declared;
-    }
-    const from = this.imported.get(name);
-    const known = (homes: ReadonlyMap<string, readonly string[]>): boolean => {
-      const modules = homes.get(name);
-      return modules !== undefined && (from === undefined || modules.includes(from));
-    };
-    if (known(effects)) {
-      return "effect";
-    }
-    return known(classes) ? "class" : this.#seen.get(name)?.kind;
+    return this.told(name) ?? library(name, this.from(name)) ?? this.used(name);
   }
 
+  /** The kind of a capitalized name that stands alone. */
   alone(name: string): Kind {
-    return this.of(name) ?? "type";
+    const kind = this.of(name);
+    return kind ?? (this.hasVariant(name) || commonVariants.has(name) ? "variant" : "type");
+  }
+
+  isModule(name: string): boolean {
+    return this.#modules.has(name) || (this.#around?.isModule(name) ?? false);
+  }
+
+  isGo(name: string): boolean {
+    return (
+      this.#goes.has(name) ||
+      (!this.#modules.has(name) && !this.#declared.has(name) && (this.#around?.isGo(name) ?? false))
+    );
   }
 
   /** The name before a point, where `member` with a small letter follows. */
   qualifier(name: string, member: string): Kind {
     const kind = this.of(name);
-    if (this.goes.has(name) || (kind !== "effect" && kind !== "class")) {
+    if (this.isGo(name) || (kind !== "effect" && kind !== "class")) {
       return "module";
     }
-    if (this.declared.has(name)) {
+    if (this.declares(name) !== undefined) {
       return kind;
     }
     const own = members.get(name);
     if (own !== undefined) {
       return own.includes(member) ? kind : "module";
     }
-    return this.modules.has(name) && !this.imported.has(name) ? "module" : kind;
+    return this.isModule(name) && this.from(name) === undefined ? "module" : kind;
   }
 
-  /** A name with a small letter that is bound nowhere around it. */
+  /** A name with a small letter that is bound nowhere around it, if the names tell. */
   bare(name: string): Kind | undefined {
-    return this.declared.get(name) ?? (preludeFunctions.has(name) ? "function" : undefined);
+    const known = this.declares(name);
+    return known ?? (preludeFunctions.has(name) || this.calls(name) ? "function" : undefined);
+  }
+
+  /** What is declared here or, unless this imports it from elsewhere, around it. */
+  told(name: string): Kind | undefined {
+    const own = this.#declared.get(name) ?? library(name, this.#imported.get(name) ?? "");
+    return own ?? this.#around?.told(name);
+  }
+
+  declares(name: string): Kind | undefined {
+    return this.#declared.get(name) ?? this.#around?.declares(name);
+  }
+
+  from(name: string): string | undefined {
+    return this.#imported.get(name) ?? this.#around?.from(name);
+  }
+
+  used(name: string): Kind | undefined {
+    return this.#seen.get(name)?.kind ?? this.#around?.used(name);
+  }
+
+  calls(name: string): boolean {
+    return this.#called.has(name) || (this.#around?.calls(name) ?? false);
+  }
+
+  hasVariant(name: string): boolean {
+    return this.#variants.has(name) || (this.#around?.hasVariant(name) ?? false);
   }
 }
