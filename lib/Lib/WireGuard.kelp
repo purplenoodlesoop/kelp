@@ -50,13 +50,13 @@ type Peer(
 )
 
 /// A change of an interface. Of two about the same, the later one counts.
-type Change =
-  | SetPrivateKey(PrivateKey)
-  | ListenOn(UInt16 port)
+type Change = SetPrivateKey(PrivateKey) | ListenOn(UInt16) | Peers(Array<PeerChange>)
+
+type PeerChange =
   /// Adds the peer, or changes the one that is there, only in what the settings say.
   | SetPeer(PublicKey publicKey, Array<PeerSetting> settings)
   /// Nothing happens when it is not there.
-  | RemovePeer(PublicKey publicKey)
+  | RemovePeer(PublicKey)
 
 type PeerSetting =
   /// To take one away, remove the peer and add it again without.
@@ -67,17 +67,22 @@ type PeerSetting =
   | Allowed(Array<Prefix>)
   | Keepalive(Duration)
 
+/// The settings that make a peer what this one is.
+Array<PeerSetting> settingsOf(Peer peer) {
+  settings = [
+    Functor.map(peer.presharedKey, PresharedKey),
+    Functor.map(peer.endpoint, ReachedAt),
+    Some(Allowed(peer.allowed)),
+    Functor.map(peer.keepalive, Keepalive)
+  ]
+  Array.filterMap(settings, (one) -> one)
+}
+
 /// The changes that remove a peer and add it again as it was, with this pre-shared key, so its next
 /// packet starts a handshake.
-Array<Change> restarted(Peer peer, Key presharedKey) {
-  Peer(publicKey, endpoint, allowed, keepalive, ...) = peer
-  settings = [
-    Some(PresharedKey(presharedKey)),
-    Some(Allowed(allowed)),
-    Functor.map(endpoint, ReachedAt),
-    Functor.map(keepalive, Keepalive)
-  ]
-  [RemovePeer(publicKey), SetPeer(publicKey, settings = Array.filterMap(settings, (one) -> one))]
+Array<PeerChange> restarted(Peer peer, Key presharedKey) {
+  settings = settingsOf(peer) ++ [PresharedKey(presharedKey)]
+  [RemovePeer(peer.publicKey), SetPeer(publicKey = peer.publicKey, settings)]
 }
 
 /// Handles `WireGuard` in the kernel.
@@ -175,27 +180,29 @@ Option<Endpoint> _endpoint[Go](Go.Ptr<Net.UDPAddr> address) {
 // To the kernel
 
 Wgtypes.Config _config[Go, Fail<Go.Error>](Array<Change> changes) {
-  peers = Array.filterMap(changes, _peerConfig)
+  peers = Monad.flatMap(changes, (change) -> match change {
+    Peers(peers) -> peers,
+    else -> []
+  })
   Foldable.fold(
     changes,
-    Wgtypes.Config(Peers = Go.arrayToSlice(peers)),
+    Wgtypes.Config(Peers = Go.arrayToSlice(Functor.map(peers, _peerConfig))),
     (Wgtypes.Config config, Change change) -> match change {
       SetPrivateKey(key) ->
         Wgtypes.Config(...config, PrivateKey = _key(expose(X25519.formatPrivate(key)))),
       ListenOn(port) ->
         Wgtypes.Config(...config, ListenPort = Go.ptr(Go.fromInt(Int.fromUInt16(port)))),
-      SetPeer(...) | RemovePeer(...) -> config
+      Peers(_) -> config
     }
   )
 }
 
-Option<Wgtypes.PeerConfig> _peerConfig[Go, Fail<Go.Error>](Change change) {
+Wgtypes.PeerConfig _peerConfig[Go, Fail<Go.Error>](PeerChange change) {
   of = (PublicKey publicKey) ->
     Wgtypes.PeerConfig(PublicKey = Wgtypes.ParseKey(X25519.format(publicKey)))
   match change {
-    SetPrivateKey(_) | ListenOn(...) -> None,
-    RemovePeer(publicKey) -> Some(Wgtypes.PeerConfig(...of(publicKey), Remove = True)),
-    SetPeer(publicKey, settings) -> Some(Foldable.fold(settings, of(publicKey), _with))
+    RemovePeer(publicKey) -> Wgtypes.PeerConfig(...of(publicKey), Remove = True),
+    SetPeer(publicKey, settings) -> Foldable.fold(settings, of(publicKey), _with)
   }
 }
 

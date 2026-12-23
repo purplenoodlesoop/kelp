@@ -4,7 +4,7 @@ import Lib.InterfaceName (InterfaceName)
 import Lib.Ip
 import Lib.Key (Key)
 import Lib.Network (Network)
-import Lib.WireGuard (Change, Device, Peer, PeerSetting, WireGuard, WireGuardError)
+import Lib.WireGuard (Change, Device, Peer, PeerChange, PeerSetting, WireGuard, WireGuardError)
 import Lib.X25519 (PrivateKey, PublicKey)
 import Names
 import Std.Array
@@ -66,14 +66,20 @@ whatIsSetIsRead[Test, Go, Async]() {
     change(wgt0, [
       SetPrivateKey(own),
       // The later one counts.
-      ListenOn(port = 51998),
-      ListenOn(port = 51999),
-      SetPeer(
-        publicKey = first,
-        settings =
-          [PresharedKey(presharedKey), ReachedAt(at), Allowed(allowed), Keepalive(Time.seconds(25))]
-      ),
-      SetPeer(publicKey = second, settings = [ReachedAt(other)])
+      ListenOn(51998),
+      ListenOn(51999),
+      Peers([
+        SetPeer(
+          publicKey = first,
+          settings = [
+            PresharedKey(presharedKey),
+            ReachedAt(at),
+            Allowed(allowed),
+            Keepalive(Time.seconds(25))
+          ]
+        ),
+        SetPeer(publicKey = second, settings = [ReachedAt(other)])
+      ])
     ])
     read(wgt0)
   })
@@ -106,15 +112,15 @@ aChangeLeavesWhatItDoesNotName[Test, Go, Async]() {
   allowed = [found(Ip.parsePrefix("10.20.0.3/32"))]
   endpoint = found(Ip.parseEndpoint("192.0.2.1:51820"))
   (moved, emptied, removed) = withInterfaces([wgt0], () -> {
-    change(wgt0, [SetPrivateKey(own), ListenOn(port = 51999)])
-    change(wgt0, [SetPeer(publicKey, settings = [Allowed(allowed)])])
-    change(wgt0, [SetPeer(publicKey, settings = [ReachedAt(endpoint)])])
+    change(wgt0, [SetPrivateKey(own), ListenOn(51999)])
+    change(wgt0, [Peers([SetPeer(publicKey, settings = [Allowed(allowed)])])])
+    change(wgt0, [Peers([SetPeer(publicKey, settings = [ReachedAt(endpoint)])])])
     moved = read(wgt0)
-    change(wgt0, [SetPeer(publicKey, settings = [Allowed([])])])
+    change(wgt0, [Peers([SetPeer(publicKey, settings = [Allowed([])])])])
     emptied = read(wgt0)
     // The second time it is not there.
-    change(wgt0, [RemovePeer(publicKey)])
-    change(wgt0, [RemovePeer(publicKey)])
+    change(wgt0, [Peers([RemovePeer(publicKey)])])
+    change(wgt0, [Peers([RemovePeer(publicKey)])])
     (moved, emptied, read(wgt0))
   })
   Test.assertEqual(51999, moved.listenPort)
@@ -144,14 +150,14 @@ aHandshakeIsSeenAndCounted[Test, Go, Async]() {
   )
   (first, again) = withInterfaces([wgt0, wgt1], () -> {
     sure(Network.bringUp(Names.of("lo")))
-    change(wgt0, [SetPrivateKey(one), ListenOn(port = 51998), peer(other, "127.0.0.1:51999")])
-    change(wgt1, [SetPrivateKey(other), ListenOn(port = 51999), peer(one, "127.0.0.1:51998")])
+    change(wgt0, [SetPrivateKey(one), ListenOn(51998), Peers([peer(other, "127.0.0.1:51999")])])
+    change(wgt1, [SetPrivateKey(other), ListenOn(51999), Peers([peer(one, "127.0.0.1:51998")])])
     first = connected(wgt0)
     // Both sides start anew, with another key.
     fresh = Key.random()
-    change(wgt0, WireGuard.restarted(first, fresh))
+    change(wgt0, [Peers(WireGuard.restarted(first, fresh))])
     back = connected(wgt1)
-    change(wgt1, WireGuard.restarted(back, fresh))
+    change(wgt1, [Peers(WireGuard.restarted(back, fresh))])
     (first, connected(wgt0))
   })
   Test.assert(first.received > 0 && first.sent > 0)
