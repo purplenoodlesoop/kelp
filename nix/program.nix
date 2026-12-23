@@ -490,6 +490,10 @@ let
       linked = checked sources roots;
       names = own linked;
       usesGo = lib.any (m: sources.${m}.go != [ ]) names;
+      # As seesGo of internal/driver/graph.go: the module may meet a Go value.
+      seesGo = lib.genAttrs names (
+        m: sources.${m}.go != [ ] || lib.any (d: seesGo.${d} or false) sources.${m}.deps
+      );
       apis =
         std.apis
         // lib.genAttrs names (
@@ -506,7 +510,7 @@ let
                 "--package"
                 m.package
               ]
-              ++ lib.optionals (m.go != [ ]) [
+              ++ lib.optionals seesGo.${module} [
                 "--go-packages"
                 "${goPackages}"
                 "--project"

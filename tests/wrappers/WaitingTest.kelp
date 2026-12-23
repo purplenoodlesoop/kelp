@@ -1,0 +1,150 @@
+// What waits for another program ends when its task is cancelled. Go's own calls do that only when
+// they are given a context, so each wait of a wrapper has a test here: the other side never answers,
+// and the time limit has to end the wait all the same. Beside these there are
+// `SqliteTest.aLongStatementIsCancelled`, `SilenceTest` in tests/netlibs, and
+// the tests of `lib_udp` and `lib_command`.
+
+import Everything (Everything)
+import Lib.Http (Http, HttpError, Request)
+import Lib.Ip (Endpoint)
+import Lib.LocalSocket (Connection, SocketError)
+import Lib.Protobuf (ProtobufError)
+import Lib.Rpc (Address, Calling, Listen, Options, RpcError, Security, SourcePort, Streaming, Target)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan
+import Std.File (FileError)
+import Std.Go
+import Std.String
+import Std.Task
+import Std.Time
+import go "net" as Net
+
+receivingFromALocalSocketEnds[Test, Go, Async]() {
+  besideSilence((path) -> {
+    ended = try(() -> LocalSocket.connect(path, (connection) -> {
+      nothing = briefly(() -> LocalSocket.receive(connection, 1))
+      // The other direction still works.
+      (nothing, LocalSocket.send(connection, Bytes.fromArray([1])))
+    }))
+    Test.assertEqual(Ok((None, True)), ended)
+  })
+}
+
+sendingToALocalSocketEnds[Test, Go, Async]() {
+  much = Bytes.fromArray(Array.repeat(7, 4_000_000))
+  besideSilence((path) -> {
+    ended = try(() ->
+      LocalSocket.connect(path, (connection) -> briefly(() -> LocalSocket.send(connection, much)))
+    )
+    Test.assertEqual(Ok(None), ended)
+  })
+}
+
+askingAWebServerEnds[Test, Go, Async]() {
+  besideTcpSilence((address) -> {
+    request = Request(
+      method = Http.Get,
+      url = "http://${address}/",
+      headers = Empty.empty(),
+      body = Empty.empty()
+    )
+    Test.assertEqual(None, briefly(() -> try(() -> Http.run(1024, () -> Http.fetch(request)))))
+  })
+}
+
+aCallWithoutADeadlineEnds[Test, Go, Async]() {
+  besideTcpSilence((address) -> {
+    message = saying("a")
+    asked = briefly(() -> try(() -> Rpc.connect(plaintext(address), (connection) ->
+      Rpc.call(connection, Everything.talkEcho, message, Rpc.usual)
+    )))
+    Test.assertEqual(None, asked)
+  })
+}
+
+// The caller has a message and reads no further.
+sendingToACallerEnds[Test, Go, Async]() {
+  told = Chan.make(1)
+  Streaming<Everything, Everything> flood = Streaming(path = "/test.Flood/All")
+  route = Rpc.streaming(flood, (_, _, send) -> {
+    _ = Chan.send(told, briefly(() -> sendForEver(send)) == None)
+    ()
+  })
+  served = try(() -> Rpc.serve(Plain(here), Rpc.defaults, [route], (address) -> {
+    target = Target(address, security = Plaintext, source = AnyPort)
+    Task.race(
+      () -> Rpc.connect(target, (connection) ->
+        Rpc.receive(connection, flood, saying(""), Rpc.usual, (_) -> Task.forever())
+      ),
+      () -> Test.assertEqual(Some(True), Chan.receive(told))
+    )
+  }))
+  Test.assertEqual(Ok(()), served)
+}
+
+// ---------------------------------------------------------------------------
+
+sendForEver[Calling](fn[Calling](Everything) send) {
+  send(saying(String.repeat("x", 100_000)))
+  sendForEver(send)
+}
+
+Everything saying(String text) {
+  Result<ProtobufError, Everything> none = try(() -> Protobuf.decode(Empty.empty()))
+  match none {
+    Ok(empty) -> Everything(...empty, string = text),
+    Err(_) -> unreachable("no bytes are an empty message")
+  }
+}
+
+Option<a> briefly[Async, r](a fn[r]() action) {
+  Task.timeout(Time.milliseconds(300), action)
+}
+
+// Runs the action with the path of a socket whose server takes connections and does nothing more.
+a besideSilence[Go, Async, r](a fn[Go, Async, r](String) action) {
+  besideListener("unix", (folder) -> "${folder}/s", action)
+}
+
+// The same with a TCP address.
+a besideTcpSilence[Go, Async, r](a fn[Go, Async, r](String) action) {
+  besideListener("tcp", (_) -> "127.0.0.1:0", action)
+}
+
+// The system takes the connections that the listener does not.
+a besideListener[Go, Async, r](
+  String network,
+  String fn(String) place,
+  a fn[Go, Async, r](String) action
+) {
+  done = try(() -> File.temporary((folder) -> using(
+    () -> sure(() -> Net.Listen(network, place(folder))),
+    (listener) -> sure(() -> listener.Close()),
+    (listener) -> action(listener.Addr().String())
+  )))
+  match done {
+    Ok(result) -> result,
+    Err(error) -> unreachable(File.errorMessage(error))
+  }
+}
+
+Target plaintext(String address) {
+  match Ip.parseEndpoint(address) {
+    Some(Endpoint(ip, port)) ->
+      Target(address = Host(host = "${ip}", port), security = Plaintext, source = AnyPort),
+    None -> unreachable("${address} is an address")
+  }
+}
+
+Endpoint here = match Ip.parse("127.0.0.1") {
+  Some(ip) -> Endpoint(ip, port = 0),
+  None -> unreachable("the address is right")
+}
+
+a sure[Go, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> unreachable(Go.errorMessage(error))
+  }
+}
