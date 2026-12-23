@@ -402,8 +402,8 @@ const importCacheEnv = "KELP_IMPORT_CACHE"
 // The directory belongs to one build of the compiler, and those of others go,
 // so nothing has to look for old entries.
 func (s *session) importCache() string {
-	if s.goImportCache != "" || s.compiler == "" {
-		return s.goImportCache
+	if s.goImportCache != "" || s.compiler == "" || s.proj.out == "" {
+		return s.goImportCache // a module step has no output directory of a project
 	}
 	if dir := os.Getenv(importCacheEnv); dir != "" {
 		return dir
