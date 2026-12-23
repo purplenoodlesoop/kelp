@@ -53,8 +53,11 @@ row() {
 
 if [ "${SHAPE:-}" = island ]; then
   git clone --quiet https://github.com/island-protocol/kelp-island "$work/src"
-  git -C "$work/src" checkout --quiet 59b404e
+  git -C "$work/src" checkout --quiet cb92331
   cd "$work/src"
+  # This commit was written against a name of Lib.Http that changed before both
+  # revisions in doc/measurements.md, bfd7aa5 and 34b0cec.
+  sed -i 's/ClientLimits(body/ClientOptions(...Http.clientDefaults, body/; s/ClientLimits/ClientOptions/g' HomeAgent.kelp
   # Which Go modules there are depends on the wrapper libraries that are measured.
   nix run --impure --expr "$(project "$work/src" "$main").deps" >&2
   # renamed <name>: a declaration of all modules gets another name, with its uses.
@@ -68,11 +71,11 @@ if [ "${SHAPE:-}" = island ]; then
   sed -i 's/^Duration perRung = Time.seconds(10)/Duration perRung = Time.seconds(11)/' Island/Ladder.kelp
   row "A constant's value (Ladder.perRung)" "$(seconds build)" "$(built)"
   sed -i '/^Bool _isNext(/!s/\b_isNext(/_isNext(0, /g; s/^Bool _isNext(/&Int _unused, /' Island/Roster.kelp
-  row "A private function's signature in a module that 39 import (Roster._isNext)" "$(seconds build)" "$(built)"
+  row "A private function's signature in a module that 30 import (Roster._isNext)" "$(seconds build)" "$(built)"
   renamed usableSighting
-  row "The name of a function that 2 modules use (Candidates.usableSighting)" "$(seconds build)" "$(built)"
+  row "The name of a function that one module uses (Candidates.usableSighting)" "$(seconds build)" "$(built)"
   printf '\nInt another = 1\n' >>Island/Roster.kelp
-  row "A new constant in a module that 39 import (Roster)" "$(seconds build)" "$(built)"
+  row "A new constant in a module that 30 import (Roster)" "$(seconds build)" "$(built)"
   exit
 fi
 
