@@ -2,7 +2,7 @@
 // SqliteFilesTest.
 
 import Lib.Ip (Ip)
-import Lib.Sqlite (Column, Condition, Deletion, Document, Numbered, Schema, Sqlite, SqliteError, Stored, Table, Unkeyed, View)
+import Lib.Sqlite (Column, Condition, Deletion, Document, Numbered, Sqlite, SqliteError, Stored, Table, Unkeyed, View)
 import Std.Array
 import Std.Bytes (Bytes)
 import Std.File (FileError)
@@ -39,8 +39,7 @@ Member ann = Member(
 
 Member bo = Member(...ann, publicKey = "b", name = "Bo")
 
-Table<String, Member, Each<Column, Member>> members =
-  Sqlite.table("members", (member) -> member.publicKey)
+Table<String, Member> members = Sqlite.table("members", (member) -> member.publicKey)
 
 add[Stored](Member member) {
   Sqlite.insert(members, member)
@@ -89,7 +88,7 @@ type Thing(
   Int32 small
 )
 
-Table<Mail, Thing, Each<Column, Thing>> things = Sqlite.table("things", (thing) -> thing.mail)
+Table<Mail, Thing> things = Sqlite.table("things", (thing) -> thing.mail)
 
 Thing thing = Thing(
   mail = Mail("a@example.org"),
@@ -142,7 +141,7 @@ everyKindOfValueIsKept[Test, Go, Async]() {
 
 type Point(Int id, Option<Int> x, Int y, String word)
 
-Numbered<Int, Point, Each<Column, Point>> points = Sqlite.numbered("points", (point) -> point.id)
+Numbered<Int, Point> points = Sqlite.numbered("points", (point) -> point.id)
 
 comparisonsAreThoseOfKelp[Test, Go, Async]() {
   options = [None, Some(-1), Some(0), Some(2)]
@@ -236,7 +235,7 @@ Array<Point> picked(Array<Point> rows, Pick pick) {
   }
 }
 
-View<Int, Point, Each<Column, Point>> asked(View<Int, Point, Each<Column, Point>> rows, Pick pick) {
+View<Int, Point, Point> asked(View<Int, Point, Point> rows, Pick pick) {
   match pick {
     Where(y) -> rows |> Sqlite.where((point) -> point.y.isNot(y)),
     Sorted -> rows |> Sqlite.sortedBy((point) -> [Sqlite.ascending(point.x)]),
@@ -331,12 +330,12 @@ errorsAreOfTheirKind[Test, Go, Async]() {
 
 type Line(Int number, String text, Bool isKept)
 
-Numbered<Int, Line, Each<Column, Line>> lines =
+Numbered<Int, Line> lines =
   Sqlite.numbered("lines", (line) -> line.number) |> Sqlite.unique((line) -> line.text)
 
 type StepOf(Int job, Int number, String what)
 
-Numbered<(Int, Int), StepOf, Each<Column, StepOf>> steps =
+Numbered<(Int, Int), StepOf> steps =
   Sqlite.numbered("steps", (step) -> Sqlite.both(step.job, step.number))
 
 numbersAreGivenOnce[Test, Go, Async]() {
@@ -386,11 +385,9 @@ type Chat(String address, String name, Bool isGroup)
 
 type Said(Int number, String chat, Option<String> sender, String text, Int at)
 
-Table<String, Chat, Each<Column, Chat>> chats = Sqlite.table("chats", (chat) -> chat.address)
+Table<String, Chat> chats = Sqlite.table("chats", (chat) -> chat.address)
 
-Numbered<Int, Said, Each<Column, Said>> messages = Sqlite.numbered("messages", (message) ->
-  message.number
-)
+Numbered<Int, Said> messages = Sqlite.numbered("messages", (message) -> message.number)
   |> Sqlite.index((message) -> Sqlite.both(message.chat, message.at))
 
 talking[Stored]() {
@@ -526,7 +523,7 @@ rowsAreGrouped[Test, Go, Async]() {
     Test.assertEqual([("Ann", 7), ("Bo", 9)], Sqlite.all(named))
     few = messages |> Sqlite.take(2)
     old = messages |> Sqlite.where((message) -> Sqlite.isBelow(message.at, 0))
-    whole = (View<Int, Said, Each<Column, Said>> rows) ->
+    whole = (View<Int, Said, Said> rows) ->
       Sqlite.summary(rows, (message) -> Sqlite.together(Sqlite.size, Sqlite.largest(message.at)))
     (whole(few), whole(old))
   })
@@ -575,8 +572,7 @@ theFileKeepsWhatWasCommitted[Test, Go, Async]() {
 
 type Tally(Int number, Int seen)
 
-Numbered<Int, Tally, Each<Column, Tally>> tallies =
-  Sqlite.numbered("tallies", (tally) -> tally.number)
+Numbered<Int, Tally> tallies = Sqlite.numbered("tallies", (tally) -> tally.number)
 
 tasksWaitForATransaction[Test, Go, Async]() {
   result = try(() -> Sqlite.inMemory(Sqlite.schema(tallies), () -> Task.scope(() -> {
@@ -814,9 +810,9 @@ type Owner(String name, Int age)
 
 type Item(String name, String owner)
 
-Table<String, Owner, Each<Column, Owner>> owners = Sqlite.table("owners", (owner) -> owner.name)
+Table<String, Owner> owners = Sqlite.table("owners", (owner) -> owner.name)
 
-Unkeyed<Item, Each<Column, Item>> items(Bool isFollowed) {
+Unkeyed<Item> items(Bool isFollowed) {
   Sqlite.unkeyed("items")
     |> Sqlite.references((item) -> item.owner, owners, if isFollowed { Followed } else { Refused })
 }

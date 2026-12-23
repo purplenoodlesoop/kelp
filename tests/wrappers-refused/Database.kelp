@@ -13,12 +13,11 @@ type Job(Int number, String device, Phase phase)
 
 type Visit(String path)
 
-Table<String, Device, Each<Column, Device>> devices =
-  Sqlite.table("devices", (device) -> device.digest)
+Table<String, Device> devices = Sqlite.table("devices", (device) -> device.digest)
 
-Numbered<Int, Job, Each<Column, Job>> jobs = Sqlite.numbered("jobs", (job) -> job.number)
+Numbered<Int, Job> jobs = Sqlite.numbered("jobs", (job) -> job.number)
 
-Unkeyed<Visit, Each<Column, Visit>> visits = Sqlite.unkeyed("visits")
+Unkeyed<Visit> visits = Sqlite.unkeyed("visits")
 
 aValueOfAnotherType[Stored]() {
   _ = Sqlite.all(jobs |> Sqlite.where((job) -> job.phase.is("Waiting")))
@@ -81,17 +80,23 @@ aRowThatMayBeMissing[Stored]() {
 
 type Planned(Int number, Plan plan)
 
-Numbered<Int, Planned, Each<Column, Planned>> plans =
-  Sqlite.numbered("plans", (planned) -> planned.number)
+Numbered<Int, Planned> plans = Sqlite.numbered("plans", (planned) -> planned.number)
 
 type Placed(Int number, (Int x, Int y) place)
 
-Numbered<Int, Placed, Each<Column, Placed>> places =
-  Sqlite.numbered("places", (placed) -> placed.number)
+Numbered<Int, Placed> places = Sqlite.numbered("places", (placed) -> placed.number)
 
-Table<Int, Device, Each<Column, Device>> byName = Sqlite.table("devices", (device) -> device.name)
+Table<Int, Device> byName = Sqlite.table("devices", (device) -> device.name)
 
-Table<String, Job, Each<Column, Job>> jobsOfDevices = Sqlite.table("jobs", (job) -> job.device)
+Table<String, Job> jobsOfDevices = Sqlite.table("jobs", (job) -> job.device)
   |> Sqlite.references((job) -> job.phase, devices, Sqlite.Followed)
 
 Schema some = Sqlite.schema(devices |> Sqlite.take(3))
+
+// The columns are those of the rows, and there is no way to say others.
+Table<String, Device> ofAnother = Sqlite.table("devices", (device) -> device.phase)
+
+Table<String, Job> anotherTable = devices
+
+Table<String, Visit> withOtherColumns =
+  Sqlite.table("visits", (Each<Column, Device> device) -> device.digest)

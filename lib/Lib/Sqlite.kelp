@@ -2,8 +2,7 @@
 ///
 ///     type Device(String digest, String name, Instant since)
 ///
-///     Table<String, Device, Each<Column, Device>> devices =
-///       Sqlite.table("devices", (device) -> device.digest)
+///     Table<String, Device> devices = Sqlite.table("devices", (device) -> device.digest)
 ///
 ///     Sqlite.insert(devices, device)
 ///     Sqlite.get(devices, digest)
@@ -17,10 +16,10 @@
 ///
 ///     type Row(Int number, Phase phase, Document<Job> job)
 ///
-///     Numbered<Int, Row, Each<Column, Row>> rows = Sqlite.numbered("jobs", (row) -> row.number)
+///     Numbered<Int, Row> rows = Sqlite.numbered("jobs", (row) -> row.number)
 ///       |> Sqlite.index((row) -> row.phase)
 ///
-///     View<Int, Job, Each<Column, Row>> jobs = rows |> Sqlite.pick((row) -> Sqlite.content(row.job))
+///     View<Int, Job, Row> jobs = rows |> Sqlite.pick((row) -> Sqlite.content(row.job))
 ///
 ///     Sqlite.add(rows, (number) -> Row(number, phase = Waiting, job = Document(job)))
 ///     Sqlite.all(jobs |> Sqlite.where((row) -> row.phase.is(Waiting)) |> Sqlite.take(20))
@@ -47,16 +46,22 @@ import Std.UInt8
 // Tables
 
 /// Rows by their key, as `Map<key, row>`, in a file.
-type Table<key, row, columns> = Rows<key, row, columns, KeyFromRow>
+type Table<key, row> = Rows<key, row, Each<Column, row>, KeyFromRow>
 
 /// A table that numbers its rows itself, from 1. A number is not given twice.
-type Numbered<key, row, columns> = Rows<key, row, columns, KeyFromTable>
+type Numbered<key, row> = Rows<key, row, Each<Column, row>, KeyFromTable>
 
 /// A table without a key, to which rows are only added.
-type Unkeyed<row, columns> = Rows<Never, row, columns, NoKey>
+type Unkeyed<row> = Rows<Never, row, Each<Column, row>, NoKey>
 
-/// Some rows of a table, or all of them, read as an `a`.
-type View<key, a, columns> = Rows<key, a, columns, SomeRows>
+/// Some rows of a table of `row`, or all of them, read as an `a`.
+type View<key, a, row> = Rows<key, a, Each<Column, row>, SomeRows>
+
+/// The rows of two tables that belong together, as `join` gives them.
+type Pairs<key, row, otherKey, other> = Rows<(key, otherKey), (row, other), (
+  Each<Column, row>,
+  Each<Column, other>
+), SomeRows>
 
 /// Rows of a table: all of them, or what `where`, `sortedBy`, `take` and the like leave. They come by
 /// their key when that is a number or several columns, and else in the order in which they were
@@ -81,15 +86,8 @@ type NoKey
 /// Only some of the rows, or some of their columns.
 type SomeRows
 
-/// What a class says of a type when it asks for nothing: that it belongs to it.
-type Belongs<a>
-
 /// Whole tables, and not only some of their rows.
-class Whole<extent> {
-  Belongs<extent> belongs() {
-    Belongs
-  }
-}
+class Whole<extent> {}
 
 instance Whole<KeyFromRow> {}
 
@@ -98,46 +96,38 @@ instance Whole<KeyFromTable> {}
 instance Whole<NoKey> {}
 
 /// Whole tables with a key.
-class Keyed<extent> {
-  Belongs<extent> belongs() {
-    Belongs
-  }
-}
+class Keyed<extent> {}
 
 instance Keyed<KeyFromRow> {}
 
 instance Keyed<KeyFromTable> {}
 
 /// Whole tables that take a row as it is. One that numbers its rows takes them with `add`.
-class Insertable<extent> {
-  Belongs<extent> belongs() {
-    Belongs
-  }
-}
+class Insertable<extent> {}
 
 instance Insertable<KeyFromRow> {}
 
 instance Insertable<NoKey> {}
 
 /// The table with this name and key.
-Table<key, row, columns> table[Row<row>, Columns<columns>](
+Table<key, row> table[Row<row>, Columns<Each<Column, row>>](
   String name,
-  Column<key> fn(columns) key
+  Column<key> fn(Each<Column, row>) key
 ) {
   _table(name, _ByRow, (columns) -> _placeOf(key(columns)))
 }
 
 /// The table with this name, whose rows have their number in this column. Of `both` columns the
 /// second is the number, counted for each value of the first.
-Numbered<key, row, columns> numbered[Row<row>, Columns<columns>](
+Numbered<key, row> numbered[Row<row>, Columns<Each<Column, row>>](
   String name,
-  Column<key> fn(columns) number
+  Column<key> fn(Each<Column, row>) number
 ) {
   _table(name, _ByTable, (columns) -> _placeOf(number(columns)))
 }
 
 /// The table with this name, whose rows have no key.
-Unkeyed<row, columns> unkeyed[Row<row>, Columns<columns>](String name) {
+Unkeyed<row> unkeyed[Row<row>, Columns<Each<Column, row>>](String name) {
   _table(name, _Keyless, (_) ->
     _Place(slots = [], write = (_) -> [], read = (_) -> fail(_Unread(slot = None)))
   )
@@ -287,17 +277,20 @@ Order descending[Ordered<a>](Column<a> column) {
 // Choosing rows
 
 /// Those of the rows that fit.
-View<key, a, columns> where(Rows<key, a, columns, extent> rows, Condition fn(columns) condition) {
+Rows<key, a, columns, SomeRows> where(
+  Rows<key, a, columns, extent> rows,
+  Condition fn(columns) condition
+) {
   _narrowed(rows, Sql.where(rows.query, _sql(condition(_columns(rows)))))
 }
 
 /// The one with this key, or none.
-View<key, a, columns> at(Rows<key, a, columns, extent> rows, key key) {
+Rows<key, a, columns, SomeRows> at(Rows<key, a, columns, extent> rows, key key) {
   _narrowed(rows, Sql.where(rows.query, Sql.same(rows.key.slots, rows.key.write(key))))
 }
 
 /// By the first of these, then by the next, and what is the same there in the order of before.
-View<key, a, columns> sortedBy(
+Rows<key, a, columns, SomeRows> sortedBy(
   Rows<key, a, columns, extent> rows,
   Array<Order> fn(columns) orders
 ) {
@@ -306,22 +299,22 @@ View<key, a, columns> sortedBy(
 }
 
 /// The last first.
-View<key, a, columns> reversed(Rows<key, a, columns, extent> rows) {
+Rows<key, a, columns, SomeRows> reversed(Rows<key, a, columns, extent> rows) {
   _narrowed(rows, Sql.reversed(rows.query))
 }
 
 /// The first so many of the rows.
-View<key, a, columns> take(Rows<key, a, columns, extent> rows, Int count) {
+Rows<key, a, columns, SomeRows> take(Rows<key, a, columns, extent> rows, Int count) {
   _narrowed(rows, Sql.take(rows.query, count))
 }
 
 /// The rows without the first so many.
-View<key, a, columns> skip(Rows<key, a, columns, extent> rows, Int count) {
+Rows<key, a, columns, SomeRows> skip(Rows<key, a, columns, extent> rows, Int count) {
   _narrowed(rows, Sql.skip(rows.query, count))
 }
 
 /// Of the rows with the same value in this column only the first.
-View<key, a, columns> firstOfEach(
+Rows<key, a, columns, SomeRows> firstOfEach(
   Rows<key, a, columns, extent> rows,
   Column<b> fn(columns) column
 ) {
@@ -329,7 +322,10 @@ View<key, a, columns> firstOfEach(
 }
 
 /// The same rows, of which only this is read.
-View<key, b, columns> pick(Rows<key, a, columns, extent> rows, Column<b> fn(columns) column) {
+Rows<key, b, columns, SomeRows> pick(
+  Rows<key, a, columns, extent> rows,
+  Column<b> fn(columns) column
+) {
   Rows(
     table = rows.table,
     query = rows.query,
@@ -344,7 +340,7 @@ View<key, b, columns> pick(Rows<key, a, columns, extent> rows, Column<b> fn(colu
 /// Each row with each of the others for which the condition holds:
 /// `Sqlite.join(messages, chats, (message, chat) -> Sqlite.equal(message.chat, chat.address))`. What
 /// follows takes both, `Sqlite.where(((message, chat)) -> chat.isAllowed.is(True))`.
-View<(key, otherKey), (a, b), (columns, otherColumns)> join(
+Rows<(key, otherKey), (a, b), (columns, otherColumns), SomeRows> join(
   Rows<key, a, columns, extent> rows,
   Rows<otherKey, b, otherColumns, otherExtent> others,
   Condition fn(columns, otherColumns) on
@@ -359,7 +355,10 @@ View<(key, otherKey), (a, b), (columns, otherColumns)> join(
 }
 
 /// The same, where a row for which there is no other stays, with `None`.
-View<(key, Option<otherKey>), (a, Option<b>), (columns, Perhaps<otherColumns>)> joinOptional(
+Rows<(key, Option<otherKey>), (a, Option<b>), (
+  columns,
+  Perhaps<otherColumns>
+), SomeRows> joinOptional(
   Rows<key, a, columns, extent> rows,
   Rows<otherKey, b, otherColumns, otherExtent> others,
   Condition fn(columns, otherColumns) on
@@ -387,7 +386,7 @@ Column<Option<a>> perhaps(Perhaps<columns> row, Column<a> fn(columns) column) {
 /// One row for each value of the column, with what the rows that have it come to, in the order of the
 /// values:
 /// `Sqlite.groupBy(messages, (message) -> message.chat, (message) -> Sqlite.largest(message.at))`.
-View<by, (by, a), Group<by, a>> groupBy(
+Rows<by, (by, a), Group<by, a>, SomeRows> groupBy(
   Rows<key, row, columns, extent> rows,
   Column<by> fn(columns) by,
   Summary<a> fn(columns) summary
@@ -496,7 +495,7 @@ Int insertMissing[Stored, Insertable<extent>](
 }
 
 /// Writes the row, in place of the one with its key.
-put[Stored](Table<key, row, columns> table, row row) {
+put[Stored](Table<key, row> table, row row) {
   quoted = (Array<String> names) -> Functor.map(names, Sql.name)
   changes =
     Functor.map(quoted(_names(table.read)), (name) -> name ++ Sql.words(" = excluded.") ++ name)
@@ -510,13 +509,13 @@ put[Stored](Table<key, row, columns> table, row row) {
 
 /// Writes a new row under the next number, and gives it. No two get the same:
 /// `Sqlite.add(jobs, (number) -> Job(number, work))`.
-row add[Stored, Number<number>](Numbered<number, row, columns> table, row fn(number) make) {
+row add[Stored, Number<number>](Numbered<number, row> table, row fn(number) make) {
   transaction(() -> _added(table, [], _nextNumber(table.table), make))
 }
 
 /// The same where numbers are counted for each value of the first column of the key.
 row addWithin[Stored, Number<number>](
-  Numbered<(scope, number), row, columns> table,
+  Numbered<(scope, number), row> table,
   scope scope,
   row fn(number) make
 ) {
@@ -540,7 +539,7 @@ row addWithin[Stored, Number<number>](
 /// Adds a row for each item whose unique values are not there yet, and gives those rows:
 /// `Sqlite.addMissing(lines, texts, (number, text) -> Line(number, text))`.
 Array<row> addMissing[Stored, Number<number>](
-  Numbered<number, row, columns> table,
+  Numbered<number, row> table,
   Array<a> items,
   row fn(number, a) make
 ) {
@@ -573,12 +572,12 @@ Array<row> addMissing[Stored, Number<number>](
 }
 
 /// Writes rows that have their numbers from elsewhere. Fails with `SqliteTaken`, as `insert`.
-restore[Stored](Numbered<key, row, columns> table, Array<row> rows) {
+restore[Stored](Numbered<key, row> table, Array<row> rows) {
   _ = _insert(table.table, Functor.map(rows, table.read.write), "")
 }
 
 /// The next numbers are above this one.
-countFrom[Stored, Number<number>](Numbered<number, row, columns> table, number number) {
+countFrom[Stored, Number<number>](Numbered<number, row> table, number number) {
   transaction(() -> _numberedTo(table.table, Number.toInt(number)))
 }
 
@@ -763,8 +762,6 @@ type Misfit =
   | NoPlainTable
   /// A newer program has changed the table.
   | Newer
-  /// The columns of the table's type are those of another type than its rows.
-  | OtherRows
   /// The key is an `Option`, so that rows could be without one.
   | KeyOptional
 
@@ -795,7 +792,6 @@ String _reason(Misfit why) {
     NoReference(columns) -> "${String.join(columns, " and ")} refers to nothing",
     NoPlainTable -> "it keeps no order of its rows",
     Newer -> "a newer program has changed it",
-    OtherRows -> "it is declared with the columns of another type",
     KeyOptional -> "its key may be missing"
   }
 }
@@ -853,28 +849,16 @@ type Document<a>(a)
 
 /// Types whose order the database knows: numbers, `Bool`, `String`, `Bytes`, `Instant`, `Date`,
 /// `Option` of these, types with one field that is one of these, and `both` of two.
-class Ordered<a> {
-  Belongs<a> belongs() {
-    Belongs
-  }
-}
+class Ordered<a> {}
 
 /// Types that are kept as a text and can be searched: `String`, types with one field that is one, and
 /// `Option` of these.
-class Worded<a> {
-  Belongs<a> belongs() {
-    Belongs
-  }
-}
+class Worded<a> {}
 
 /// Types with an instance of `Textual` whose order is that of their texts and which can be searched
 /// as a text. That has to be said, `instance LikeItsText<Version> {}`, since of most it is not true:
 /// the address 10.0.0.9 is before 10.0.0.10.
-class LikeItsText<a> {
-  Belongs<a> belongs() {
-    Belongs
-  }
-}
+class LikeItsText<a> {}
 
 /// Types of a number that a table can give: `Int`, and types with one field that is one.
 class Number<a> {
@@ -1281,21 +1265,15 @@ instance Row<Field<label, t, rest>>[Known<label>, Storable<t>, Row<rest>] {
 
 /// `Each<Column, row>`.
 class Columns<a> {
-  a columns(Scope scope),
-  Shape<a> shape(a columns)
+  a columns(Scope scope)
 }
 
 instance Columns<Record<label, fields>>[Columns<fields>] {
-  columns(scope) { Record(fields = Columns.columns(scope)) },
-  shape(columns) {
-    fields = Columns.shape(columns.fields)
-    Shape(slots = fields.slots)
-  }
+  columns(scope) { Record(fields = Columns.columns(scope)) }
 }
 
 instance Columns<NoFields> {
-  columns(_) { NoFields },
-  shape(_) { Shape(slots = []) }
+  columns(_) { NoFields }
 }
 
 instance Columns<Field<label, t, rest>>[Known<label>, IsColumn<t>, Columns<rest>] {
@@ -1305,32 +1283,22 @@ instance Columns<Field<label, t, rest>>[Known<label>, IsColumn<t>, Columns<rest>
       value = IsColumn.column(scope, (external = label.external, field = label.name)),
       rest = Columns.columns(scope)
     )
-  },
-  shape(field) {
-    first = IsColumn.shape(field.value)
-    Shape(slots = first.slots ++ Columns.shape(field.rest).slots)
   }
 }
 
 /// `Column` of a type that is `Storable`.
 class IsColumn<a> {
   /// `external` is the name that the field states for it.
-  a column(Scope scope, (Option<String> external, String field) name),
-  Shape<a> shape(a column)
+  a column(Scope scope, (Option<String> external, String field) name)
 }
 
 instance IsColumn<Column<a>>[Storable<a>] {
-  column(scope, name) { _column(_kept(scope, name)) },
-  shape(column) { Shape(slots = _placeOf(column).slots) }
+  column(scope, name) { _column(_kept(scope, name)) }
 }
 
 /// The columns of one table, whose rows can be changed and deleted. Those of a group or of several
 /// tables cannot.
-class OneTable<columns> {
-  Belongs<columns> belongs() {
-    Belongs
-  }
-}
+class OneTable<columns> {}
 
 instance OneTable<Record<label, fields>>[OneTable<fields>] {}
 
@@ -1341,11 +1309,7 @@ instance OneTable<NoFields> {}
 instance OneTable<Group<by, a>>[OneRowEach<by>] {}
 
 /// A group that would be one row. There is none.
-class OneRowEach<by> {
-  Belongs<by> belongs() {
-    Belongs
-  }
-}
+class OneRowEach<by> {}
 
 /// Tables that belong into one file: one, or a tuple or record of them.
 class Tables<a> {
@@ -1413,25 +1377,17 @@ type _Place<a>(Array<Slot> slots, Array<Cell> fn(a) write, a fn[Fail<_Unread>](A
 /// A cell that is no value of its column's type.
 type _Unread(Option<Slot> slot)
 
-Rows<key, row, columns, extent> _table[Row<row>, Columns<columns>](
+Rows<key, row, Each<Column, row>, extent> _table[Row<row>, Columns<Each<Column, row>>](
   String name,
   _Keying keying,
-  _Place<key> fn(columns) key
+  _Place<key> fn(Each<Column, row>) key
 ) {
   scope = Scope(table = name, prefix = "")
   columns = Columns.columns(scope)
   row = _rowPlace(name)
   its = key(columns)
   names = _names(row)
-  // A record has its fields in the order of their names, and a type as they are declared.
-  isOther = Set.fromArray(Columns.shape(columns).slots) != Set.fromArray(row.slots)
-  flaw = if isOther {
-    Some(OtherRows)
-  } else if Foldable.any(its.slots, (slot) -> slot.isOptional) {
-    Some(KeyOptional)
-  } else {
-    None
-  }
+  flaw = if Foldable.any(its.slots, (slot) -> slot.isOptional) { Some(KeyOptional) } else { None }
   Rows(
     table =
       _Table(name, slots = row.slots, key = _names(its), keying, rules = [], steps = [], flaw),
@@ -1447,7 +1403,7 @@ Rows<key, row, columns, extent> _ruled(Rows<key, row, columns, extent> table, _R
   Rows(...table, table = _Table(...table.table, rules = table.table.rules ++ [rule]))
 }
 
-View<key, a, columns> _narrowed(Rows<key, a, columns, extent> rows, Query query) {
+Rows<key, a, columns, SomeRows> _narrowed(Rows<key, a, columns, extent> rows, Query query) {
   Rows(table = rows.table, query, columns = rows.columns, key = rows.key, read = rows.read)
 }
 
@@ -1746,7 +1702,7 @@ Int _insert[Stored](_Table table, Array<Array<Cell>> rows, String ending) {
 }
 
 row _added[Stored, Number<number>](
-  Numbered<key, row, columns> table,
+  Numbered<key, row> table,
   Array<Cell> scope,
   Int next,
   row fn(number) make
