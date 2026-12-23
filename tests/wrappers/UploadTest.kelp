@@ -131,3 +131,25 @@ noneLooksWhole[Test, Go, Async]() {
   })
   Test.assertEqual(Ok([0, 0]), seen)
 }
+
+// A client that lives on keeps nothing of answers that nobody read to their end.
+answersLeftBehindEnd[Test, Go, Async]() {
+  endless = Server.streaming(Get, (_, _) -> Server.inParts(Okay, (send) -> {
+    send(part)
+    Task.forever()
+  }))
+  left = try(() -> Server.serve(HttpTest.anyPort, Server.usual, [endless], (bound) ->
+    Http.run(Http.usual, () -> {
+      peek = () -> try(() ->
+        Http.download(Http.get(Server.url(bound)), AsLongAsItTakes, (incoming) ->
+          Http.next(incoming.parts) != None
+        )
+      )
+      Test.assertEqual(Ok(True), peek())
+      before = goroutines(0, 10)
+      _ = Task.all(Array.range(0, 40), 10, (_) -> peek())
+      goroutines(before + 5, 250) <= before + 5
+    })
+  ))
+  Test.assertEqual(Ok(True), left)
+}

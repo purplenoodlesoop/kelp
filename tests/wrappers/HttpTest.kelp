@@ -501,6 +501,20 @@ redirectsAreFollowedOrNot[Test, Go, Async]() {
   Test.assertEqual(Err("the connection broke off: more than 2 redirects"), asked(2, 3))
 }
 
+// Anybody on the way could answer in the clear.
+noRedirectLeavesTls[Test, Go, Async]() {
+  out = Server.on(Get, (_) -> Http.redirect(Found, Url.http("127.0.0.1", [])))
+  result = inFolder((folder) -> {
+    (listen, certificate) = secure(folder)
+    Server.serve(listen, Server.usual, [out], (bound) ->
+      Http.run(ClientOptions(...Http.usual, security = Pinned(certificate)), () ->
+        Http.fetch(Http.get(Server.url(bound)), soon).status
+      )
+    )
+  })
+  Test.assertEqual(Err("the connection broke off: a redirect from https to http"), result)
+}
+
 // A server may name only the path, and the answer has the whole address.
 aPlaceToGoOnIsWhole[Test, Go, Async]() {
   handler = GoHttp.HandlerFunc((writer, _) -> {
