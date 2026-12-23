@@ -106,6 +106,7 @@ Bad.kelp:26:3: error[E0200]: Hex is not a module, an effect or a class in scope
 26 |   Hex.encode("1")
    |   ^~~
     note: import the module first: import Lib.Hex
+    fix: import Lib.Hex
 == Shared.kelp
   effect Shared []
     #0 Int go [] ()

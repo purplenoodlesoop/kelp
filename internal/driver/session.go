@@ -571,7 +571,7 @@ func (s *session) interfaceOf(u *unit) {
 			return // the dependency's problem is reported already
 		}
 		h.add(d, du.below)
-		u.wrongBelow = u.wrongBelow || du.wrongBelow || diag.HasErrors(du.ifaceDiags)
+		u.wrongBelow = u.wrongBelow || du.wrongBelow || diag.HasErrors(du.ifaceDiags) || diag.HasErrors(du.parseDiags)
 	}
 	u.beneath = sum()
 	src := u.srcHash

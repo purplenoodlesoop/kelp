@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -169,11 +170,17 @@ func checkDir(t *testing.T, dir string, importer goimport.Importer, entry bool) 
 		for _, im := range mods[name].Imports {
 			visit(im.Path)
 		}
+		cfg := &Config{Module: name, Deps: iface.Of(copyDeps(deps)), Go: importer, Entry: entry && name == "Main"}
 		if broken[name] {
+			deps[name], _ = Interface(cfg, mods[name])
 			return
 		}
-		res, ds := Check(&Config{Module: name, Deps: iface.Of(copyDeps(deps)), Go: importer, Entry: entry && name == "Main"}, mods[name])
+		res, ds := Check(cfg, mods[name])
 		deps[name] = res.Interface
+		if slices.ContainsFunc(mods[name].Imports, func(im syntax.Import) bool { return broken[im.Path] }) {
+			// As in the driver: what is odd here is not the fault of this module.
+			ds = slices.DeleteFunc(ds, func(d diag.Diagnostic) bool { return d.Code == codeBug })
+		}
 		out = append(out, ds...)
 	}
 	for _, n := range names {

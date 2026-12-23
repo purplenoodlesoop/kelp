@@ -1002,6 +1002,38 @@ func (p *parser) parseLambda() Expr {
 
 func canStartParam(k Kind) bool { return canStartPattern(k) || k == KwFn }
 
+// typedPart is a name with a type inside a parameter that is taken apart.
+type typedPart struct {
+	t    Type
+	name *Name
+}
+
+// typedParts reports the types inside the parameter x, as in
+// ((Int cents, Int count)) -> ....
+func (p *parser) typedParts(x Pattern, parts []typedPart) {
+	if len(parts) == 0 {
+		return
+	}
+	var edits []diag.TextEdit
+	var ts, names []string
+	for _, a := range parts {
+		edits = append(edits, diag.TextEdit{Span: p.textRange(a.t.Span().Start, a.name.Range.Start)})
+		ts, names = append(ts, p.textOf(a.t.Span())), append(names, a.name.Text)
+	}
+	d := diag.Errorf(CodePatternForm, x.Span(), "the parts of a parameter that is taken apart have no types of their own")
+	for {
+		in, ok := x.(*ParenPat)
+		if !ok {
+			break
+		}
+		x = in.Inner
+	}
+	if tp, ok := x.(*TuplePat); ok && len(tp.Elems) == len(parts) {
+		d = d.WithNote("where the types have to be stated, name the whole and take it apart inside: ((%s) both) -> { (%s) = both ... }", strings.Join(ts, ", "), strings.Join(names, ", "))
+	}
+	p.report(d.WithFix("leave the types out", edits...))
+}
+
 func (p *parser) lambdaParam() *LambdaParam {
 	start := p.cur().Span.Start
 	q := &LambdaParam{}
@@ -1013,7 +1045,12 @@ func (p *parser) lambdaParam() *LambdaParam {
 	if q.Type != nil {
 		q.Pattern = p.boundName()
 	} else {
+		var typed []typedPart
+		old := p.typed
+		p.typed = &typed
 		q.Pattern = p.parsePattern()
+		p.typed = old
+		p.typedParts(q.Pattern, typed)
 		p.onlyInArms(q.Pattern)
 	}
 	q.Range = p.spanFrom(start)
@@ -1727,6 +1764,10 @@ func (p *parser) onlyInArms(x Pattern) {
 func (p *parser) primaryPattern() Pattern {
 	t := p.cur()
 	if tt := p.typeTest(); tt != nil {
+		if p.typed != nil && tt.Name != nil {
+			*p.typed = append(*p.typed, typedPart{tt.Type, tt.Name})
+			return &VarPat{Loc: tt.Name.Loc, Name: tt.Name.Text}
+		}
 		p.errorf(CodePatternForm, tt.Range, "a type test (Type name) is a whole match arm, not part of another pattern")
 		return &BadPattern{Loc{tt.Range}}
 	}

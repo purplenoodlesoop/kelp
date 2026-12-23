@@ -1617,7 +1617,7 @@ Main.kelp:2:7: error[E0409]: it is not known which State this reaches: State<Int
 2 |   _ = State.get()
   |       ^~~~~~~~~~~
     note: an operation reaches the effect whose type arguments match the call; here they are never determined
-    note: state the type with a binding before the call, for example `Int value = ...`, and pass that value
+    note: say which one with the type of a binding: `Int value = State.get()`
 == misspelled function
 Main.kelp:4:3: error[E0200]: unknown name duoble
 4 |   duoble(1)
@@ -1672,8 +1672,8 @@ Main.kelp:1:15: error[E0129]: a type with one variant has no "=": type Circle(Fl
 Main.kelp:2:8: error[E0200]: the effect Test has no operation forAll
 2 |   Test.forAll((Int n) -> Test.assertEqual(n, n))
   |        ^~~~~~
-    note: a function is written with its module: Test.forAll, with import Std.Test
-    fix: write Test.forAll
+    note: import the module first: import Std.Test
+    fix: import Std.Test
 == missing go package
 Main.kelp:1:11: error[E0500]: cannot find Go package "github.com/nobody/nothing"
 1 | import go "github.com/nobody/nothing" as Nothing
@@ -1808,7 +1808,7 @@ Main.kelp:2:64: error[E0409]: it is not known which State this reaches: State<In
 2 |   ((value, _), outer) = runState(1.5, () -> runState(10, () -> State.get()))
   |                                                                ^~~~~~~~~~~
     note: an operation reaches the effect whose type arguments match the call; here they are never determined
-    note: state the type with a binding before the call, for example `Int value = ...`, and pass that value
+    note: say which one with the type of a binding: `Int value = State.get()`
 == a failure that nothing raises
 Main.kelp:4:5: error[E0453]: this arm is unreachable: a value it matches would need a value of Never
 4 |     Err(_) -> 0
@@ -1874,3 +1874,214 @@ Main.kelp:4:3: error[E0306]: Array.length only returns a value, which is dropped
 4 |   _ = Array.length(xs)
   |   ^~~~~~~~~~~~~~~~~~~~
     note: it has no effects; give the result a name, `result = Array.length(...)`, and use it, or remove the line
+== a second Log, straight
+Main.kelp:24:3: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+24 |   run(() -> note())
+   |   ^~~~~~~~~~~~~~~~~
+Main.kelp:24:13: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+    note: each needs a handler: the Log that f requires serves run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log, handled by a match
+Main.kelp:24:9: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+24 |   match run(note) {
+   |         ^~~~~~~~~
+Main.kelp:24:13: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+Main.kelp:25:5: note: this handles the Log of run itself
+    note: each needs a handler, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log, handled by a function around
+Main.kelp:30:17: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+30 |   quietly(() -> run(note))
+   |                 ^~~~~~~~~
+Main.kelp:30:21: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+    note: each needs a handler: quietly handles the Log of run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log in a function with a name
+Main.kelp:24:16: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+24 |   work = () -> run(note)
+   |                ^~~~~~~~~
+Main.kelp:24:20: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+    note: each needs a handler: the Log that f requires serves run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log in a function given on by its name
+Main.kelp:28:16: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+28 |   work = () -> run(note)
+   |                ^~~~~~~~~
+Main.kelp:28:20: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+    note: each needs a handler: the Log that f requires serves run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log in a task
+Main.kelp:27:28: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+27 |     Task.start(() -> { _ = run(note) })
+   |                            ^~~~~~~~~
+Main.kelp:27:32: note: the second one: this performs Log
+Main.kelp:16:3: note: run requires Log itself
+    note: each needs a handler: the Log that f requires serves run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log in a fold
+Main.kelp:24:48: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+24 |   Foldable.fold([1, 2], "", (all, _) -> all ++ run(note))
+   |                                                ^~~~~~~~~
+Main.kelp:24:52: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+    note: each needs a handler: the Log that f requires serves run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log in a record's function
+Main.kelp:26:3: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+26 |   run(tool.work)
+   |   ^~~~~~~~~~~~~~
+Main.kelp:26:7: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+    note: each needs a handler: the Log that f requires serves run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log in a record built here
+Main.kelp:26:21: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+26 |   Tool(work = () -> run(note))
+   |                     ^~~~~~~~~
+Main.kelp:26:25: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+    note: each needs a handler: the Log that f requires serves run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log by a record that is given
+Main.kelp:13:3: error[E0400]: the Log of the function given to answer is a second one, beside the Log that answer requires itself
+13 |   answer(tool)
+   |   ^~~~~~~~~~~~
+Main.kelp:13:10: note: the second one: this performs Log
+Main.kelp:7:8: note: answer requires Log itself
+    note: each needs a handler: the Log that f requires serves answer itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of answer, too: Tool<[Log, r]>
+    fix: name Log in the parameter of answer
+== a second Log by an array of functions
+Main.kelp:11:3: error[E0400]: the Log of the function given to all is a second one, beside the Log that all requires itself
+11 |   all([() -> Log.log("a"), () -> ()])
+   |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:11:14: note: the second one: this performs Log
+Main.kelp:5:1: note: all requires Log itself
+    note: each needs a handler: the Log that f requires serves all itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of all, too: Array<fn[Log, r]()>
+    fix: name Log in the parameter of all
+== a second Log where all is named together
+Main.kelp:22:3: error[E0400]: the Log of the function given to hold is a second one, beside the Log that hold requires itself
+22 |   hold(note)
+   |   ^~~~~~~~~~
+Main.kelp:22:8: note: the second one: this performs Log
+Main.kelp:16:8: note: hold requires Log itself
+    note: each needs a handler: the Log that f requires serves hold itself, and nothing handles the other
+    note: to make them one, name Needs in the type of the parameter of hold, too: String fn[Log, Memory, r]()
+    fix: name Needs in the parameter of hold
+== a second Log in a parameter that names it
+Main.kelp:25:3: error[E0400]: the Log of the function given to run is a second one, beside the Log that run requires itself
+25 |   run(action)
+   |   ^~~~~~~~~~~
+Main.kelp:25:7: note: the second one: this performs Log
+Main.kelp:14:3: note: run requires Log itself
+    note: each needs a handler: the Log that twice requires serves run itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of run, too: a fn[Log, Memory, r]()
+    fix: name Log in the parameter of run
+== a second Log between handlers
+Main.kelp:34:3: error[E0400]: the Log of the function given to git is a second one, beside the Log that git requires itself
+34 |   git(() -> run(() -> {
+   |   ^~~~~~~~~~~~~~~~~~~~~
+Main.kelp:34:13: note: the second one: this performs Log
+Main.kelp:27:3: note: git requires Log itself
+    note: each needs a handler: the Log that f requires serves git itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of git, too: a fn[Log, Git, r]()
+    fix: name Log in the parameter of git
+== a handler in a parameter
+Main.kelp:15:10: error[E0300]: type mismatch: expected String fn[Memory, r](), found String fn[Log, Memory]()
+15 |   handle(note)
+   |          ^~~~
+    note: the function requires Log, which the expected type does not allow
+    note: handle requires Log itself, and its parameter does not name it: String fn[Log, Memory, r]() would do
+    fix: name Log in the parameter of handle
+== a handler in a parameter, given a lambda
+Main.kelp:15:16: error[E0400]: the effect Log is not handled: this function is expected to perform only [Memory, r]
+15 |   handle(() -> note())
+   |                ^~~~~~
+Main.kelp:15:10: note: the function
+    note: handle requires Log itself, and its parameter does not name it: String fn[Log, Memory, r]() would do
+    fix: name Log in the parameter of handle
+== a handler in a record whose type has the effect, too
+Main.kelp:17:3: error[E0400]: handler.handle requires Log twice: the field names it, and so does the type Handler<[Log]>
+17 |   handler.handle(note)
+   |   ^~~~~~~~~~~~~~~~~~~~
+    note: what the type names comes on top of what the field names: write Handler<[]>
+== a second Log by a handler of another module
+Main.kelp:4:9: error[E0400]: the Log of the function given to Keeps.run is a second one, beside the Log that Keeps.run requires itself
+4 |   match Keeps.run(() -> {
+  |         ^~~~~~~~~~~~~~~~~
+Main.kelp:5:5: note: the second one: this performs Log
+Main.kelp:8:5: note: this handles the Log of Keeps.run itself
+    note: each needs a handler, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of Keeps.run, too, in Keeps: a fn[Log, Store, r]()
+== a second state of one type
+Main.kelp:7:30: error[E0400]: the State<Int> of the function given to counted is a second one, beside the State<Int> that counted requires itself
+7 |   (n, _) = runState(1, () -> counted(() -> State.get()))
+  |                              ^~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:7:44: note: the second one: this performs State<Int>
+Main.kelp:1:5: note: counted requires State<Int> itself
+    note: each needs a handler: runState handles the State<Int> of counted itself, and nothing handles the other
+    note: to make them one, name State<Int> in the type of the parameter of counted, too: Int fn[State<Int>, r]()
+    fix: name State<Int> in the parameter of counted
+== handled twice, and another one not
+Main.kelp:32:3: error[E0400]: the effect Log is not handled: f does not require it
+32 |   Task.scope(() -> {
+   |   ^~~~~~~~~~~~~~~~~~
+Main.kelp:31:9: note: f may perform only [Async]
+Main.kelp:34:5: note: this performs Log
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of f
+    fix: add Log to the requirements of f
+== which of two states is read
+Main.kelp:6:14: error[E0409]: it is not known which State this reaches: State<Int> or State<String>
+6 |   Log.log("${State.get()}")
+  |              ^~~~~~~~~~~
+    note: an operation reaches the effect whose type arguments match the call; here they are never determined
+    note: say which one with the type of a binding: `Int value = State.get()`
+== which of two states is changed
+Main.kelp:2:3: error[E0409]: it is not known which State this reaches: State<Int> or State<String>
+2 |   State.update((x) -> x)
+  |   ^~~~~~~~~~~~~~~~~~~~~~
+    note: an operation reaches the effect whose type arguments match the call; here they are never determined
+    note: say which one with the type of the parameter: `(Int value) -> ...`
+== a module of Lib that is not imported
+Main.kelp:2:3: error[E0200]: Ip is not a module, an effect or a class in scope
+2 |   Ip.parse("1")
+  |   ^~
+    note: import the module first: import Lib.Ip
+    fix: import Lib.Ip
+== types in a parameter that is taken apart
+Main.kelp:2:33: error[E0134]: the parts of a parameter that is taken apart have no types of their own
+2 |   Foldable.fold(pairs, 0, (sum, (Int cents, Int count)) -> sum + cents * count)
+  |                                 ^~~~~~~~~~~~~~~~~~~~~~
+    note: where the types have to be stated, name the whole and take it apart inside: ((Int, Int) both) -> { (cents, count) = both ... }
+    fix: leave the types out
+== a parameter that is taken apart
+Main.kelp:1:7: error[E0119]: this parameter needs a name, since the function has a body: Type name
+1 | Int f((Int, Int) (a, b)) {
+  |       ^~~~~~~~~~~~~~~~~
+    note: a function takes nothing apart in its parameters: name the whole, and write (a, b) = name in the body
+== discarding what never returns
+Main.kelp:2:3: error[E0306]: unreachable never returns, so there is nothing to discard
+2 |   _ = unreachable("why")
+  |   ^~~~~~~~~~~~~~~~~~~~~~
+    fix: remove `_ =`
+== too few arguments of a method
+Main.kelp:2:8: error[E0303]: Functor.map takes 2 arguments, but 1 is given
+2 |   xs = Functor.map([1, 2])
+  |        ^~~~~~~~~~~~~~~~~~~
+    note: a call gives all arguments at once; to leave some open, write a lambda: (x) -> Functor.map(a, x)
+    note: its type is ?a<?c> fn(?a<?b>, ?c fn(?b))

@@ -1,0 +1,22 @@
+{
+  "command": "check",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0119",
+        "file": "Sums.kelp",
+        "line": 1,
+        "col": 9,
+        "message": "this parameter needs a name"
+      },
+      {
+        "code": "E0119",
+        "file": "Sums.kelp",
+        "line": 5,
+        "col": 13,
+        "message": "this parameter needs a name"
+      }
+    ]
+  }
+}

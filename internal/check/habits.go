@@ -262,6 +262,9 @@ func (c *checker) renamed(d diag.Diagnostic, name, to string, at diag.Span) diag
 	}
 	qual, edits, ok := c.importStd(module)
 	full := qual + "." + member
+	if ok && len(edits) > 0 && c.mod.Text(at) == full {
+		return d.WithNote("import the module first: import Std.%s", module).WithFix("import Std."+module, edits...)
+	}
 	if name == member {
 		d = d.WithNote("a function is written with its module: %s%s", full, c.importNote(module))
 	} else {

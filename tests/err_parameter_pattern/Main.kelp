@@ -1,0 +1,6 @@
+// The mistakes are in Sums. Its callers are right, and nothing is said about them.
+import Sums
+
+Int all() {
+  Sums.sum((1, 2)) + Sums.product((a = 1, b = 2))
+}

@@ -1,0 +1,7 @@
+Int sum((Int, Int) (a, b)) {
+  a + b
+}
+
+Int product((Int a, Int b)) {
+  a * b
+}

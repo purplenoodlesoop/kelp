@@ -9,28 +9,33 @@
 Main.kelp:39:3: error[E0400]: the Fail<String> of the function given to checked is a second one, beside the Fail<String> that checked requires itself
 39 |   checked(True, "closed", () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Main.kelp:8:3: note: checked is declared here
-    note: the row variable r stands for the effects of that function, so checked would perform Fail<String> twice, with two handlers
-    note: to make them the same effect, name it in the type of the parameter too: a fn[Fail<e>, r]()
+Main.kelp:39:33: note: the second one: this performs Fail<String>
+Main.kelp:8:3: note: checked requires Fail<String> itself
+    note: each needs a handler: the Fail<String> that second requires serves checked itself, and nothing handles the other
+    note: to make them one, name Fail<e> in the type of the parameter of checked, too: a fn[Fail<e>, r]()
     fix: name Fail<e> in the parameter of checked
 Main.kelp:43:3: error[E0400]: the Fail<String> of the function given to Lib.guarded is a second one, beside the Fail<String> that Lib.guarded requires itself
 43 |   Lib.guarded(True, () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    note: the row variable r stands for the effects of that function, so Lib.guarded would perform Fail<String> twice, with two handlers
-    note: to make them the same effect, name it in the type of the parameter too: a fn[Fail<String>, r]()
+Main.kelp:43:27: note: the second one: this performs Fail<String>
+    note: each needs a handler: the Fail<String> that fromLib requires serves Lib.guarded itself, and nothing handles the other
+    note: to make them one, name Fail<String> in the type of the parameter of Lib.guarded, too, in Lib: a fn[Fail<String>, r]()
 Main.kelp:47:3: error[E0400]: the Fail<String> of the function given to Guard.guard is a second one, beside the Fail<String> that Guard.guard requires itself
 47 |   Guard.guard(value, "closed", () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Main.kelp:5:5: note: Guard.guard is declared here
-    note: the row variable r stands for the effects of that function, so Guard.guard would perform Fail<String> twice, with two handlers
-    note: to make them the same effect, name it in the type of the parameter too: a fn[Fail<e>, r]()
+Main.kelp:47:38: note: the second one: this performs Fail<String>
+Main.kelp:5:5: note: Guard.guard requires Fail<String> itself
+    note: each needs a handler: the Fail<String> that byMethod requires serves Guard.guard itself, and nothing handles the other
+    note: to make them one, name Fail<e> in the type of the parameter of Guard.guard, too: a fn[Fail<e>, r]()
     fix: name Fail<e> in the parameter of Guard.guard
-Main.kelp:51:9: error[E0400]: the effect Fail<String> is not handled: inLambda does not require it
+Main.kelp:51:19: error[E0400]: the Fail<String> of the function given to checked is a second one, beside the Fail<String> that checked requires itself
 51 |   match try(() -> checked(True, "closed", () -> parse("x"))) {
-   |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Main.kelp:50:5: note: inLambda may perform nothing: it is pure
-    note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of inLambda decide and add it to its requirements
-    fix: add Fail<String> to the requirements of inLambda
+   |                   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:51:49: note: the second one: this performs Fail<String>
+Main.kelp:8:3: note: checked requires Fail<String> itself
+    note: each needs a handler: try handles the Fail<String> of checked itself, and nothing handles the other
+    note: to make them one, name Fail<e> in the type of the parameter of checked, too: a fn[Fail<e>, r]()
+    fix: name Fail<e> in the parameter of checked
 Main.kelp:59:3: error[E0400]: the effect Fail<String> is not handled: none does not require it
 59 |   checked(True, "closed", () -> 1)
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -41,6 +46,7 @@ Main.kelp:63:3: error[E0400]: the effect Fail<String> is not handled: noneTwice 
 63 |   checked(True, "closed", () -> parse("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Main.kelp:62:5: note: noneTwice may perform nothing: it is pure
+Main.kelp:63:33: note: this performs Fail<String>
     note: try(() -> action()) turns the failure into a value, Ok(value) or Err(error); or let the callers of noneTwice decide and add it to its requirements
     fix: add Fail<String> to the requirements of noneTwice
 Main.kelp:71:12: error[E0300]: type mismatch: expected Int fn[Fail<String>](), found Int fn[Fail<String>, Fail<Int>]()

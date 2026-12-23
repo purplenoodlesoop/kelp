@@ -14,20 +14,23 @@ import (
 // effects records that the expression at span performs row: the row must
 // be included in the ambient row.
 func (c *checker) effects(x *ctx, span diag.Span, row *types.EffectRow) {
-	c.effectsOf(x, span, row, nil)
+	c.effectsOf(x, &effectCall{span: span}, row)
 }
 
-// effectsOf is effects for a call of fn, which messages may explain.
-func (c *checker) effectsOf(x *ctx, span diag.Span, row *types.EffectRow, fn core.Expr) {
-	if row = ownRow(c.schemeOf(fn), row); row == nil || types.IsPure(row) {
+// effectsOf is effects for a call, which messages may explain (second.go).
+func (c *checker) effectsOf(x *ctx, call *effectCall, row *types.EffectRow) {
+	if row = ownRow(c.schemeOf(call.fn), row); row == nil || types.IsPure(row) {
 		return
 	}
+	span := call.span
+	call.row = row
+	x.b.calls = append(x.b.calls, call)
 	if o := x.origin; o != nil && o.kind == originCallback {
 		o.performed = append(o.performed, performed{span, row})
 	}
 	c.defaultLiteralLabels(row, x.amb)
 	at := *x
-	c.include(x.b, span, row, x.amb, func(err error) { c.effectError(&at, span, row, fn, err) })
+	c.include(x.b, span, row, x.amb, func(err error) { c.effectError(&at, call, err) })
 }
 
 // include makes sub included in sup, now or at the end of the body.
@@ -378,7 +381,8 @@ func (c *checker) settleRows(b *body) {
 	b.pending = nil
 }
 
-func (c *checker) effectError(x *ctx, span diag.Span, row *types.EffectRow, fn core.Expr, err error) {
+func (c *checker) effectError(x *ctx, call *effectCall, err error) {
+	span, row := call.span, call.row
 	ue, ok := err.(*types.UnifyError)
 	if ok && ue.Kind == types.AmbiguousEffect {
 		c.ambiguousEffect(x, span, ue)
@@ -388,104 +392,9 @@ func (c *checker) effectError(x *ctx, span diag.Span, row *types.EffectRow, fn c
 		c.mismatch(span, x.amb, row, err)
 		return
 	}
-	if !c.reportSecond(x, span, row, fn, ue.LabelType) {
+	if !c.reportSecond(x, call, ue.LabelType) {
 		c.reportUnhandled(x, span, ue)
 	}
-}
-
-// reportSecond reports an effect that the context allows but the call needs
-// more often: a function that requires Fail<e> itself and is given an action
-// with its own Fail<e>. It returns false when that is not the problem.
-func (c *checker) reportSecond(x *ctx, span diag.Span, row *types.EffectRow, fn core.Expr, label types.Type) bool {
-	if label == nil || types.ContainsError(label) || types.ContainsError(x.amb) {
-		return false
-	}
-	count := func(r *types.EffectRow) int {
-		n := 0
-		for _, l := range types.ZonkRow(r).Labels {
-			if types.Equal(l, label) {
-				n++
-			}
-		}
-		return n
-	}
-	allowed, needed := count(x.amb), count(row)
-	if allowed == 0 || needed <= allowed {
-		return false
-	}
-	shown := c.show(label)[0]
-	d := diag.Errorf(CodeUnhandledEffect, span, "this call needs %s %d times, but only %d is allowed here", shown, needed, allowed)
-	name, decl := c.calleeDecl(fn)
-	own, params := effectBesideRow(c.schemeOf(fn), label)
-	if own == nil {
-		c.add(d.WithNote("each is an effect of its own, with its own handler"))
-		return true
-	}
-	d.Message = fmt.Sprintf("the %s of the function given to %s is a second one, beside the %s that %s requires itself", shown, name, shown, name)
-	f := c.schemeOf(fn).Type.(*types.Func)
-	named := *f.Params[params[0]].(*types.Func)
-	named.Effects = &types.EffectRow{Labels: append([]types.Type{own}, named.Effects.Labels...), Tail: named.Effects.Tail}
-	p := c.printer()
-	d = d.WithNote("the row variable %s stands for the effects of that function, so %s would perform %s twice, with two handlers", p.Type(named.Effects.Tail), name, shown).
-		WithNote("to make them the same effect, name it in the type of the parameter too: %s", p.Type(&named))
-	if decl != nil {
-		var edits []diag.TextEdit
-		for _, i := range params {
-			t := decl.Params[i].Type
-			for {
-				q, ok := t.(*syntax.ParenType)
-				if !ok {
-					break
-				}
-				t = q.Inner
-			}
-			if ft, ok := t.(*syntax.FuncType); ok && ft.Reqs != nil && len(ft.Reqs.Items) > 0 {
-				at := ft.Reqs.Items[0].Span()
-				edits = append(edits, diag.TextEdit{Span: diag.Span{File: at.File, Start: at.Start, End: at.Start}, NewText: p.Type(own) + ", "})
-			}
-		}
-		if len(edits) == len(params) {
-			d = d.WithRelated(decl.Name.Span(), "%s is declared here", name).
-				WithFix("name "+p.Type(own)+" in the parameter of "+name, edits...)
-		}
-	}
-	c.add(d)
-	return true
-}
-
-// effectBesideRow looks for the cause of a repeated effect in a function's
-// declaration: it lists the effect of label next to a row variable, and has
-// function parameters with that variable which do not list the effect. It
-// returns the effect as declared and the positions of those parameters.
-func effectBesideRow(sc *types.Scheme, label types.Type) (own types.Type, params []int) {
-	if sc == nil {
-		return nil, nil
-	}
-	f, ok := sc.Type.(*types.Func)
-	if !ok || f.Effects == nil || f.Effects.Tail == nil {
-		return nil, nil
-	}
-	q, _ := labelQName(label)
-	find := func(r *types.EffectRow) types.Type {
-		for _, l := range r.Labels {
-			if lq, _ := labelQName(l); lq == q && types.Compatible(generic(l), label) {
-				return l
-			}
-		}
-		return nil
-	}
-	if own = find(f.Effects); own == nil {
-		return nil, nil
-	}
-	for i, p := range f.Params {
-		if pf, ok := p.(*types.Func); ok && pf.Effects != nil && pf.Effects.Tail == f.Effects.Tail && find(pf.Effects) == nil {
-			params = append(params, i)
-		}
-	}
-	if len(params) == 0 {
-		return nil, nil
-	}
-	return own, params
 }
 
 // generic replaces the variables of a declared type by unknowns.
@@ -587,6 +496,9 @@ func (c *checker) reportUnhandled(x *ctx, span diag.Span, ue *types.UnifyError) 
 			WithRelated(o.span, "the function")
 	default:
 		d = diag.Errorf(CodeUnhandledEffect, span, "%s here: this may perform %s", what, onlyUnlessNothing(amb))
+	}
+	if at, ok := c.performerIn(x.b, span, lt); ok && at != span && !isRowVar {
+		d = d.WithRelated(at, "this performs %s", label)
 	}
 	if len(others) > 0 {
 		d.Message += "; " + strings.Join(others, " and ") + " is a different effect"
@@ -863,6 +775,7 @@ func (c *checker) inferHandlingMatch(x *ctx, e *syntax.Match, want types.Type) (
 	inner := *x
 	inner.amb = &types.EffectRow{Labels: labels, Tail: x.amb}
 	x.b.handlers = append(x.b.handlers, effs...)
+	x.b.calls = append(x.b.calls, &effectCall{span: e.Scrutinee.Span(), handles: effs})
 	// Once the computation is checked, its row usually tells which effect an
 	// arm handles, which helps to check the arm.
 	open := c.openInside(x.b)
@@ -1191,8 +1104,29 @@ func (c *checker) unknownEffect(span diag.Span, q types.QName, labels []types.Ty
 	}
 	d := diag.Errorf(CodeAmbiguousEffect, span, "it is not known which %s this reaches: %s", c.qualify(q), strings.Join(cands, " or "))
 	d = d.WithNote("an operation reaches the effect whose type arguments match the call; here they are never determined")
-	d = d.WithNote("state the type with a binding before the call, for example `%s value = ...`, and pass that value", firstArgName(cands))
-	c.add(d)
+	c.add(d.WithNote("%s", c.sayWhich(span, q, firstArgName(cands))))
+}
+
+// sayWhich tells how the operation called at span reaches the effect whose type
+// argument is first.
+func (c *checker) sayWhich(span diag.Span, q types.QName, first string) string {
+	text := c.mod.Text(span)
+	if d := c.effectOf(q); d != nil && len(d.Params) == 1 {
+		for _, op := range d.Ops {
+			if !strings.HasPrefix(text, c.qualify(q)+"."+op.Name+"(") {
+				continue
+			}
+			if types.Equal(op.Result, d.Params[0]) && len(op.Params) == 0 {
+				return fmt.Sprintf("say which one with the type of a binding: `%s value = %s.%s()`", first, c.qualify(q), op.Name)
+			}
+			for _, p := range op.Params {
+				if f, ok := p.(*types.Func); ok && len(f.Params) == 1 && types.Equal(f.Params[0], d.Params[0]) {
+					return fmt.Sprintf("say which one with the type of the parameter: `(%s value) -> ...`", first)
+				}
+			}
+		}
+	}
+	return fmt.Sprintf("state the type with a binding before the call, for example `%s value = ...`, and pass that value", first)
 }
 
 // firstArgName suggests the type of a typed binding from the first

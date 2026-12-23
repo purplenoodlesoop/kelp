@@ -764,7 +764,8 @@ func (c *checker) unknownQualifier(q *syntax.QualName) diag.Diagnostic {
 		return d
 	}
 	if _, err := fs.Stat(kelp.LibFS, "lib/Lib/"+q.Qualifier+".kelp"); err == nil {
-		return d.WithNote("import the module first: import Lib.%s", q.Qualifier)
+		return d.WithNote("import the module first: import Lib.%s", q.Qualifier).
+			WithFix("import Lib."+q.Qualifier, c.addImport("import Lib."+q.Qualifier))
 	}
 	return d.WithNote("a module is imported before it is used: import Shop.%s, for the file Shop/%s.kelp, gives %s.name", q.Qualifier, q.Qualifier, q.Qualifier)
 }

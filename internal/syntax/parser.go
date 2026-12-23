@@ -35,9 +35,10 @@ type parser struct {
 	arrow   int   // index of the "->" that ends the guard being parsed, or 0
 	hasUnit bool  // the module itself declares or imports a name "Unit"
 	docs    []*docBlock
-	claims  []claim // see habits.go
-	inHead  bool    // in the condition of an "if" or what a "match" looks at, outside brackets
-	bodyEnd int     // index of the "}" that ends the function being parsed, or 0
+	claims  []claim      // see habits.go
+	inHead  bool         // in the condition of an "if" or what a "match" looks at, outside brackets
+	typed   *[]typedPart // the typed names in the parameter of a lambda being parsed
+	bodyEnd int          // index of the "}" that ends the function being parsed, or 0
 }
 
 func newParser(file, src string, toks []Token) *parser {
