@@ -90,6 +90,18 @@ func (s *solver) entail(k types.Constraint, top types.Constraint, depth int) cor
 		}
 	}
 	h, args := types.Spine(t)
+	if e, ok := h.(*types.Each); ok {
+		if ms := types.FreeMetas(e.Of); e.Unsolved() && s.dry {
+			s.stuck = append(s.stuck, types.Constraint{Class: k.Class, Type: t})
+			s.stuckSpan = append(s.stuckSpan, s.span)
+		} else if e.Unsolved() {
+			s.failed = true
+			s.undecided(types.Constraint{Class: k.Class, Type: t}, ms[0], s.span)
+		} else {
+			s.noInstanceBecause(k, t, top, &deriveFail{why: c.noFieldsNote(e)})
+		}
+		return nil
+	}
 	switch hh := h.(type) {
 	case *types.Meta:
 		if s.dry {
@@ -325,6 +337,9 @@ func (s *solver) noInstanceBecause(k types.Constraint, t types.Type, top types.C
 		} else {
 			d = d.WithNote("add %s to the requirements of the declaration, as in [%s]", what, what)
 		}
+	} else if e, ok := types.Resolve(missing.Type).(*types.Each); ok && !e.Unsolved() {
+		what := of(outer, 2)
+		d = d.WithNote("add %s to the requirements of the declaration, as in [%s]", what, what)
 	} else if s.literal && (missing.Class == types.NumClass || missing.Class == types.FractionalClass) {
 		what := "an integer"
 		if missing.Class == types.FractionalClass {

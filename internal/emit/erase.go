@@ -117,6 +117,9 @@ func walkApps(t types.Type, fn func(types.QName, []types.Type)) {
 		for _, a := range args {
 			walkApps(a, fn)
 		}
+	case *types.Each:
+		walkApps(t.Fun, fn)
+		walkApps(t.Of, fn)
 	case *types.Func:
 		for _, p := range t.Params {
 			walkApps(p, fn)

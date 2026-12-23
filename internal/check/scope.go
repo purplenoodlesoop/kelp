@@ -114,6 +114,17 @@ type checker struct {
 
 	// neverIn caches mentionsNever by type constructor.
 	neverIn map[types.QName]bool
+
+	// For Each (each.go): whether the module has any, what tells them the fields
+	// of types, the declarations of other modules that have one, by the original,
+	// takesFields by type, and written types to check once all types are declared.
+	hasEach    bool
+	datasDone  bool
+	fields     *types.Fields
+	told       map[any]*iface.Decl
+	recordArgs map[types.QName][]bool
+	eachPlaces []eachUse
+	badEach    map[string]bool // reported where they are written
 }
 
 // scope is one set of namespaces: types (declared types, aliases, effects,
@@ -128,6 +139,7 @@ type scope struct {
 	// For what an imported module makes visible: names are looked up in it when
 	// they are first asked for, so that deps knows which this module depends on.
 	deps   *iface.Reader
+	here   func(*iface.Decl) *iface.Decl // checker.here
 	module string
 	loaded map[string]bool
 }
@@ -300,6 +312,10 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		shapes:      map[string]*viewShape{},
 		finished:    map[*core.Lambda]*core.Derived{},
 		neverIn:     map[types.QName]bool{},
+		fields:      &types.Fields{},
+		told:        map[any]*iface.Decl{},
+		recordArgs:  map[types.QName][]bool{},
+		badEach:     map[string]bool{},
 		gaveNothing: map[*syntax.BindStmt]bool{},
 	}
 	if c.deps == nil {
@@ -313,6 +329,10 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 		c.body.pending = append(c.body.pending, &pendingRow{row: sub, sup: sup, at: span,
 			fail: func(err error) { c.mismatch(span, expected, actual, err) }})
 	}
+	c.supply.Later = func(expected, actual types.Type) func(error) {
+		span := c.at
+		return func(err error) { c.mismatch(span, expected, actual, err) }
+	}
 	c.supply.Excludes = c.notLiteral
 	c.supply.Elsewhere = c.elsewhere
 	if c.file == "" {
@@ -322,7 +342,7 @@ func newChecker(cfg *Config, m *syntax.Module) *checker {
 	for _, in := range c.deps.Foreign() {
 		prev := c.instances[in.ID]
 		if prev == nil {
-			c.instances[in.ID] = &instEnt{info: in}
+			c.instances[in.ID] = &instEnt{info: c.instanceHere(in)}
 		} else {
 			c.errorf(CodeDuplicateInstance, firstImport(m), "the modules %s and %s both declare an instance %s<%s>; a program may have only one",
 				prev.info.Module, in.Module, in.ID.Class.Name, types.DefaultQualify(in.ID.Head))
@@ -365,7 +385,7 @@ func effectCon(e *types.EffectInfo) *types.Con {
 // message that says so.
 func (c *checker) scopeOf(module string) *scope {
 	s := newScope()
-	s.deps, s.module, s.loaded = c.deps, module, map[string]bool{}
+	s.deps, s.here, s.module, s.loaded = c.deps, c.here, module, map[string]bool{}
 	return s
 }
 
@@ -375,6 +395,7 @@ func (s *scope) load(name string) {
 	}
 	s.loaded[name] = true
 	t, v := s.deps.Visible(s.module, name)
+	t, v = s.here(t), s.here(v)
 	switch {
 	case t == nil:
 	case t.Alias != nil:
@@ -478,7 +499,7 @@ func (c *checker) elsewhereDecl(q types.QName) *iface.Decl {
 	if q.Module == "" || q.Module == c.name || strings.HasPrefix(q.Module, types.GoModulePrefix) {
 		return nil
 	}
-	return c.deps.Type(q)
+	return c.here(c.deps.Type(q))
 }
 
 // instance returns an instance of this or any other module, or nil.
@@ -486,7 +507,7 @@ func (c *checker) instance(id types.InstanceID) *instEnt {
 	in, ok := c.instances[id]
 	if !ok {
 		if info := c.deps.Instance(id); info != nil {
-			in = &instEnt{info: info}
+			in = &instEnt{info: c.instanceHere(info)}
 		}
 		c.instances[id] = in
 	}

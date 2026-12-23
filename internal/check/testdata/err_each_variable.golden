@@ -1,0 +1,86 @@
+== Lib.kelp
+Lib.kelp:35:17: error[E0308]: Each<Column, row> has no field that can be read here
+35 |   table.columns.id
+   |                 ^~
+    note: it has the fields of row, which are known only where row is
+Lib.kelp:39:6: error[E0304]: no instance Show<Each<Option, row>>, which the field marks of Marks needs
+39 |   "${marks}"
+   |      ^~~~~
+    note: Show<Marks<row>> is derived from the parts of the type, and each needs an instance
+    note: add Show<Marks<row>> to the requirements of the declaration, as in [Show<Marks<row>>]
+    note: it has the fields of row, which are known only where row is
+Lib.kelp:43:3: error[E0310]: type mismatch: expected Each<Column, a>, found Each<Column, b>
+43 |   other
+   |   ^~~~~
+    note: a does not match b
+    note: a is a type variable of the declaration: the body must work for every a
+Lib.kelp:47:3: error[E0300]: type mismatch: expected Each<Column, a>, found Each<Option, a>
+47 |   one
+   |   ^~~
+    note: Column does not match Option
+== Main.kelp
+Main.kelp:11:13: error[E0300]: Shelf needs a record type, and Int is none
+11 | type Holder(Shelf<Int> shelf)
+   |             ^~~~~~~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+    note: its declaration has an Each of row
+Main.kelp:15:1: error[E0300]: Table needs a record type, and Shape has several variants
+15 | Table<Int, Shape> shapes = Lib.empty("shapes")
+   | ^~~~~~~~~~~~~~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+    note: it is made with Each<Column, Shape>
+Main.kelp:17:9: error[E0300]: Shelf needs a record type, and the fields of Email have no names
+17 | Int two(Shelf<Email> x) { 1 }
+   |         ^~~~~~~~~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+    note: its declaration has an Each of row
+Main.kelp:19:11: error[E0300]: Nested needs a record type, and (Int, Int) is none
+19 | Int three(Nested<(Int, Int)> x) { 1 }
+   |           ^~~~~~~~~~~~~~~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+    note: its declaration has an Each of a
+Main.kelp:23:30: error[E0300]: type mismatch: expected Lib.Rows<String, Other, (Column<String> digest, Column<String> wrong)>, found Lib.Rows<String, Device, (Column<String> digest, Column<Int> since)>
+23 | Table<String, Other> mixed = devices
+   |                              ^~~~~~~
+    note: Other does not match Device
+Main.kelp:26:44: error[E0308]: the type (Column<String> digest, Column<Int> since) has no field wrong
+26 |   _ = Lib.pick(devices, (device) -> device.wrong)
+   |                                            ^~~~~
+    note: its fields: digest, since
+Main.kelp:30:23: error[E0300]: type mismatch: expected Device, found Other
+30 |   Lib.insert(devices, Other(digest = "a", wrong = "b"))
+   |                       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Main.kelp:34:7: error[E0300]: Each needs a record type, and Int is none
+34 |   _ = Lib.keyed(5, (number) -> Column(name = "x"))
+   |       ^~~~~~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+    note: keyed has the type Lib.Rows<?a, Int, Each<Column, Int>> fn(Int, Column<?a> fn(Each<Column, Int>)) here
+Main.kelp:38:7: error[E0305]: the type Each<Column, ?a> cannot be worked out: nothing says which fields ?a has
+38 |   _ = Lib.pick(Lib.empty("t"), (_) -> Column(name = "x"))
+   |       ^~~~~~~~
+    note: state the type in a binding, with the type before the name
+Main.kelp:42:47: error[E0308]: Each<Column, Hidden> has no field that can be read here
+42 |   _ = Lib.pick(Lib.hidden, (hidden) -> hidden.code)
+   |                                               ^~~~
+    note: Hidden is opaque: only its module knows its fields
+Main.kelp:48:26: error[E0300]: Each needs a record type, and Hidden is opaque: only its module knows its fields
+48 | Int written(Each<Column, Hidden> columns) { 1 }
+   |                          ^~~~~~
+    note: a record type is an anonymous record, or a type with one variant whose fields are named
+Main.kelp:51:3: error[E0300]: a value of type Each<Option, Hidden> cannot be taken apart here
+51 |   (code = code, ...) = marked.marks
+   |   ^~~~~~~~~~~~~~~~~~
+    note: Hidden is opaque: only its module knows its fields
+Main.kelp:52:11: error[E0300]: a value of type Each<Option, Hidden> cannot follow `...`
+52 |   _ = (...marked.marks, more = 1)
+   |           ^~~~~~~~~~~~
+    note: Hidden is opaque: only its module knows its fields
+Main.kelp:53:16: error[E0308]: Each<Option, Hidden> has no field that can be read here
+53 |   marked.marks.code
+   |                ^~~~
+    note: Hidden is opaque: only its module knows its fields
+Main.kelp:56:41: error[E0304]: no instance Show<Each<Option, Hidden>>, which the field marks of Marks needs
+56 | String shown(Marks<Hidden> marked) { "${marked}" }
+   |                                         ^~~~~~
+    note: Show<Marks<Hidden>> is derived from the parts of the type, and each needs an instance
+    note: Hidden is opaque: only its module knows its fields

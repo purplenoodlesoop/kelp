@@ -34,8 +34,8 @@ type emitter struct {
 	instErased map[types.InstanceID][]bool
 
 	// dataKeyed and classLabelled belong to keys.go.
-	dataKeyed     map[types.QName][]bool
-	classLabelled map[types.QName]bool
+	dataKeyed     map[types.QName][]keyMark
+	classLabelled map[types.QName]keyMark
 
 	natives map[types.QName]bool // the natives this module declares
 
@@ -65,7 +65,7 @@ func newEmitter(m *core.Module, opt Options) *emitter {
 		data: map[types.QName]*types.DataInfo{}, effects: map[types.QName]*types.EffectInfo{},
 		classes: map[types.QName]*types.ClassInfo{}, layouts: map[types.QName]*layout{},
 		byKey: map[string]*fundef{}, insts: map[types.InstanceID]*core.Instance{}, instErased: map[types.InstanceID][]bool{},
-		dataKeyed: map[types.QName][]bool{}, classLabelled: map[types.QName]bool{},
+		dataKeyed: map[types.QName][]keyMark{}, classLabelled: map[types.QName]keyMark{},
 		natives: map[types.QName]bool{},
 		used:    map[*core.Var]bool{}, frames: map[int]*frame{}, catches: map[int]*catchTarget{}, lifted: map[*core.Var]*lifted{}, hoisted: map[string]string{}, viewFuncs: map[viewKey]string{},
 		confined: map[*core.Var]bool{},
@@ -309,8 +309,8 @@ func (e *emitter) methodEnv(outer *tenv, mi *types.MethodInfo) *tenv {
 	keyed := e.methodKeys(mi)
 	for i, v := range mi.Scheme.Vars {
 		b := binding{goType: "any", boxed: true, key: quote("?" + core.LocalIdent(v.Name, v.ID))}
-		if keyed[i] {
-			b.key = "key_" + itoa(i)
+		if keyed[i] != keyNone {
+			b.key, b.keyFields = "key_"+itoa(i), keyed[i] == keyFields
 		}
 		env.vars[v] = b
 	}
@@ -338,7 +338,7 @@ func (e *emitter) methodParams(env *tenv, mi *types.MethodInfo, prefix string) [
 		ps = append(ps, "dict_"+itoa(i)+" "+e.dictType(env, c))
 	}
 	for i, k := range e.methodKeys(mi) {
-		if k {
+		if k != keyNone {
 			ps = append(ps, "key_"+itoa(i)+" string")
 		}
 	}
@@ -366,8 +366,12 @@ func (e *emitter) instanceDecl(in *core.Instance) []string {
 	doc := "// " + ident + " is the dictionary of " + info.ID.String() + "."
 	self := types.Constraint{Class: info.ID.Class, Type: info.Type}
 	where := instKey(info.ID)
-	keyed := allKeyed(len(info.Vars), e.instKeyed(e.classOf(info.ID.Class), info.Type, constraintClasses(info.Context)))
-	if !instTakesArgs(stars(info.Vars), len(info.Context), anyOf(keyed)) {
+	mark := keyNone
+	if len(info.Vars) > 0 {
+		mark = e.instKeyed(e.classOf(info.ID.Class), info.Type, constraintClasses(info.Context))
+	}
+	keyed := allKeyed(len(info.Vars), mark)
+	if !instTakesArgs(stars(info.Vars), len(info.Context), mark) {
 		t := e.dictType(newEnv(nil), self)
 		if in.Derived != nil {
 			cell, fill := e.fillDerived(in, ident, newEnv(nil))

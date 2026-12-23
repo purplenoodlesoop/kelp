@@ -13,7 +13,7 @@ import (
 // Every top-level function and constant states its type, so bodies are
 // checked one at a time against their declared schemes.
 func (c *checker) checkBodies() *core.Module {
-	mod := &core.Module{Name: c.name, File: c.file}
+	mod := &core.Module{Name: c.name, File: c.file, Fields: c.fields}
 	for _, im := range c.imports {
 		mod.Imports = append(mod.Imports, im.path)
 	}
@@ -146,6 +146,7 @@ func (c *checker) settle(b *body, gs []given) {
 		c.settleKnown(b)
 	}
 	c.settleRows(b)
+	c.checkEachUses(b)
 	for _, f := range b.last {
 		f()
 	}

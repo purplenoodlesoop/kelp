@@ -22,48 +22,77 @@ import (
 	"kelp/internal/types"
 )
 
+// keyMark says how much of the identity of a variable matters.
+type keyMark uint8
+
+const (
+	keyNone keyMark = iota
+	keyType         // the text of its type
+	// keyFields: an Each takes its fields, Fail<Each<Option, row>>. The key has
+	// the texts of the fields too, since the label outside is that of a record.
+	keyFields
+)
+
 // keyWalk finds the variables whose identity matters.
 type keyWalk struct {
 	e     *emitter
-	found map[*types.Var]bool
+	found map[*types.Var]keyMark
 }
 
-func (w *keyWalk) walk(t types.Type, label bool) {
+func (w *keyWalk) walk(t types.Type, label keyMark) {
 	if t == nil {
 		return
 	}
+	in := min(label, keyType)
 	switch t := types.Resolve(t).(type) {
 	case *types.Var:
-		if label {
-			w.found[t] = true
-		}
+		w.found[t] = max(w.found[t], label)
 	case *types.App:
 		head, args := types.Spine(t)
 		switch h := head.(type) {
 		case *types.Con:
 			keyed := w.e.dataKeyed[h.Name]
 			for i, a := range args {
-				w.walk(a, label || i < len(keyed) && keyed[i])
+				k := in
+				if i < len(keyed) {
+					k = max(k, keyed[i])
+				}
+				w.walk(a, k)
 			}
 		case *types.Var:
-			w.walk(h, label)
+			w.walk(h, in)
 			for _, a := range args {
-				w.walk(a, true)
+				w.walk(a, keyType)
 			}
 		}
+	case *types.Each:
+		w.walk(t.Fun, in)
+		k := in
+		switch h, args := types.Spine(t.Fun); h := h.(type) {
+		case *types.Con:
+			if keyed := w.e.dataKeyed[h.Name]; len(args) < len(keyed) {
+				k = max(k, keyed[len(args)])
+			}
+		default:
+			k = keyType
+		}
+		if k != keyNone {
+			k = keyFields
+		}
+		w.walk(t.Of, k)
 	case *types.Func:
 		for _, p := range t.Params {
-			w.walk(p, label)
+			w.walk(p, in)
 		}
-		w.walk(t.Result, label)
-		w.walk(t.Effects, label)
+		w.walk(t.Result, in)
+		w.walk(t.Effects, in)
 	case *types.Tuple:
 		for _, x := range t.Elems {
-			w.walk(x, label)
+			w.walk(x, in)
 		}
 	case *types.Record:
 		for _, f := range t.Fields {
-			w.walk(f.Type, label)
+			w.walk(f.Type, in)
 		}
 	case *types.EffectRow:
 		if t == nil {
@@ -72,40 +101,40 @@ func (w *keyWalk) walk(t types.Type, label bool) {
 		for _, l := range t.Labels {
 			_, args := types.Spine(l)
 			for _, a := range args {
-				w.walk(a, true)
+				w.walk(a, keyType)
 			}
 		}
-		w.walk(t.Tail, label)
+		w.walk(t.Tail, in)
 	}
 }
 
 // keyVars returns the variables of a declaration whose identity matters,
 // given its types and requirements.
-func (e *emitter) keyVars(cons []types.Constraint, ts ...types.Type) map[*types.Var]bool {
-	w := &keyWalk{e: e, found: map[*types.Var]bool{}}
+func (e *emitter) keyVars(cons []types.Constraint, ts ...types.Type) map[*types.Var]keyMark {
+	w := &keyWalk{e: e, found: map[*types.Var]keyMark{}}
 	for _, c := range cons {
 		w.walk(c.Type, e.labelled(c.Class))
 	}
 	for _, t := range ts {
-		w.walk(t, false)
+		w.walk(t, keyNone)
 	}
 	return w.found
 }
 
-// labelled reports whether a method of the class, or of a superclass, has
+// labelled says whether a method of the class, or of a superclass, has
 // an effect label that mentions the class parameter.
-func (e *emitter) labelled(q types.QName) bool {
+func (e *emitter) labelled(q types.QName) keyMark {
 	if l, ok := e.classLabelled[q]; ok {
 		return l
 	}
-	e.classLabelled[q] = false // while a method requires the class itself
+	e.classLabelled[q] = keyNone // while a method requires the class itself
 	info := e.classOf(q)
-	out := false
+	out := keyNone
 	for _, s := range info.Supers {
-		out = out || e.labelled(s.Class)
+		out = max(out, e.labelled(s.Class))
 	}
 	for _, m := range info.Methods {
-		out = out || e.keyVars(m.Scheme.Constraints, m.Scheme.Type)[info.Param]
+		out = max(out, e.keyVars(m.Scheme.Constraints, m.Scheme.Type)[info.Param])
 	}
 	e.classLabelled[q] = out
 	return out
@@ -122,22 +151,16 @@ func (e *emitter) computeDataKeys() {
 				fields = append(fields, c.Fields...)
 			}
 			found := e.keyVars(nil, fields...)
-			keyed := make([]bool, len(d.Params))
-			n := 0
+			keyed := make([]keyMark, len(d.Params))
+			before := e.dataKeyed[q]
 			for i, p := range d.Params {
 				keyed[i] = found[p]
-				if found[p] {
-					n++
+				if i < len(before) {
+					keyed[i] = max(keyed[i], before[i])
 				}
-			}
-			before := 0
-			for _, k := range e.dataKeyed[q] {
-				if k {
-					before++
+				if keyed[i] != keyNone && (i >= len(before) || keyed[i] > before[i]) {
+					changed = true
 				}
-			}
-			if n > before {
-				changed = true
 			}
 			e.dataKeyed[q] = keyed
 		}
@@ -145,46 +168,41 @@ func (e *emitter) computeDataKeys() {
 }
 
 // methodKeys marks the variables of a method's own that have a key.
-func (e *emitter) methodKeys(mi *types.MethodInfo) []bool {
+func (e *emitter) methodKeys(mi *types.MethodInfo) []keyMark {
 	return markVars(mi.Scheme.Vars, e.keyVars(mi.Scheme.Constraints, mi.Scheme.Type))
 }
 
-func (e *emitter) opKeys(op *types.OpInfo) []bool {
+func (e *emitter) opKeys(op *types.OpInfo) []keyMark {
 	return markVars(op.Vars, e.keyVars(nil, &types.Func{Params: op.Params, Result: op.Result}))
 }
 
-// instKeyed reports whether the type variables of an instance have keys:
-// all or none, decided from what every module knows of the instance.
-func (e *emitter) instKeyed(class *types.ClassInfo, t types.Type, context []types.QName) bool {
+// instKeyed says which keys the type variables of an instance have: all the same,
+// decided from what every module knows of the instance.
+func (e *emitter) instKeyed(class *types.ClassInfo, t types.Type, context []types.QName) keyMark {
+	out := keyNone
 	for _, q := range context {
-		if e.labelled(q) {
-			return true
-		}
+		out = max(out, e.labelled(q))
 	}
 	own := types.FreeVars(t)
-	var check func(c *types.ClassInfo) bool
-	check = func(c *types.ClassInfo) bool {
+	var check func(c *types.ClassInfo)
+	check = func(c *types.ClassInfo) {
 		sub := map[*types.Var]types.Type{c.Param: t}
 		for _, m := range c.Methods {
 			found := e.keyVars(types.SubstConstraints(m.Scheme.Constraints, sub), types.Subst(m.Scheme.Type, sub))
 			for _, v := range own {
-				if found[v] {
-					return true
-				}
+				out = max(out, found[v])
 			}
 		}
 		for _, s := range c.Supers {
-			if check(e.classOf(s.Class)) {
-				return true
-			}
+			check(e.classOf(s.Class))
 		}
-		return false
 	}
-	return check(class)
+	check(class)
+	return out
 }
 
-func markVars(vs []*types.Var, found map[*types.Var]bool) []bool {
-	out := make([]bool, len(vs))
+func markVars(vs []*types.Var, found map[*types.Var]keyMark) []keyMark {
+	out := make([]keyMark, len(vs))
 	for i, v := range vs {
 		out[i] = found[v]
 	}
@@ -195,12 +213,12 @@ func keyParam(v *types.Var) string { return "TK_" + core.LocalIdent(v.Name, v.ID
 
 // bindKeys gives the variables of a declaration their keys in env and
 // returns the parameters that carry them. where names the declaration.
-func (env *tenv) bindKeys(vs []*types.Var, keyed []bool, where string) []param {
+func (env *tenv) bindKeys(vs []*types.Var, keyed []keyMark, where string) []param {
 	var ps []param
 	for i, v := range vs {
 		b := env.vars[v]
-		if i < len(keyed) && keyed[i] {
-			b.key = keyParam(v)
+		if i < len(keyed) && keyed[i] != keyNone {
+			b.key, b.keyFields = keyParam(v), keyed[i] == keyFields
 			ps = append(ps, param{b.key, "string"})
 		} else {
 			b.key = quote("?" + where + "." + core.LocalIdent(v.Name, v.ID))
@@ -212,12 +230,16 @@ func (env *tenv) bindKeys(vs []*types.Var, keyed []bool, where string) []param {
 
 // keyArgs are the keys to pass for the marked variables, which stand for the
 // given types.
-func (f *tfn) keyArgs(keyed []bool, args []types.Type) []string {
+func (f *tfn) keyArgs(keyed []keyMark, args []types.Type) []string {
 	var out []string
 	for i, k := range keyed {
-		if k {
+		if k != keyNone {
 			if i >= len(args) {
 				f.e.fail("missing type argument for a key")
+			}
+			if k == keyFields {
+				out = append(out, f.e.fieldsText(f.env, args[i]).code())
+				continue
 			}
 			out = append(out, f.e.typeKey(f.env, args[i]))
 		}
@@ -304,9 +326,13 @@ func (e *emitter) typeText(env *tenv, t types.Type) *keyText {
 		}
 		if s, ok := unquoted(b.key); ok {
 			k.add(s)
+		} else if b.keyFields {
+			k.parts = append(k.parts, keyPart{expr: e.rt("TypeKey") + "(" + b.key + ")"})
 		} else {
 			k.parts = append(k.parts, keyPart{expr: b.key})
 		}
+	case *types.Each:
+		k.parts = append(k.parts, keyPart{expr: e.rt("TypeKey") + "(" + e.fieldsText(env, t).code() + ")"})
 	case *types.Tuple:
 		list("#(", t.Elems, ")")
 	case *types.Record:
@@ -327,6 +353,32 @@ func (e *emitter) typeText(env *tenv, t types.Type) *keyText {
 	default:
 		e.fail("type %s has no identity", types.TypeString(t))
 	}
+	return k
+}
+
+// fieldsText is the text of a type together with those of its fields, when it is
+// a record type (rt.FieldsKey).
+func (e *emitter) fieldsText(env *tenv, t types.Type) *keyText {
+	k := &keyText{}
+	switch r := types.Resolve(t).(type) {
+	case *types.Var:
+		if b, ok := env.lookup(r); ok && b.keyFields {
+			k.parts = append(k.parts, keyPart{expr: b.key})
+			return k
+		}
+	case *types.Each:
+		k.parts = append(k.parts, keyPart{expr: e.rt("EachKey") + "(" + e.typeKey(env, r.Fun) + ", " + e.fieldsText(env, r.Of).code() + ")"})
+		return k
+	}
+	fields, _, why := types.RecordFields(t, func(q types.QName) *types.DataInfo { return e.data[q] })
+	if why != types.HasFields {
+		return e.typeText(env, t)
+	}
+	args := []string{e.typeKey(env, t)}
+	for _, f := range sortedFields(&types.Record{Fields: fields}) {
+		args = append(args, quote(f.Label), e.typeKey(env, f.Type))
+	}
+	k.parts = append(k.parts, keyPart{expr: e.rt("FieldsKey") + "(" + strings.Join(args, ", ") + ")"})
 	return k
 }
 

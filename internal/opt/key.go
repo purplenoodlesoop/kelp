@@ -45,6 +45,9 @@ func writeKey(b *strings.Builder, t types.Type, external bool) {
 	case *types.App:
 		writeKey(b, t.Fun, external)
 		list("(", []types.Type{t.Arg}, ")")
+	case *types.Each:
+		b.WriteString("Each")
+		list("(", []types.Type{t.Fun, t.Of}, ")")
 	case *types.Var:
 		b.WriteString("'" + t.Name + "/" + itoa(t.ID))
 	case *types.Tuple:
@@ -106,6 +109,8 @@ func canonical(t types.Type) types.Type {
 		return nil
 	case *types.App:
 		return &types.App{Fun: canonical(t.Fun), Arg: canonical(t.Arg)}
+	case *types.Each:
+		return &types.Each{Fun: canonical(t.Fun), Of: canonical(t.Of), In: t.In}
 	case *types.Tuple:
 		return &types.Tuple{Elems: all(t.Elems)}
 	case *types.Record:

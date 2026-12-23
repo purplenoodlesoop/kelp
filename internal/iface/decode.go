@@ -147,6 +147,8 @@ func (d *decoder) typ(sc *scope, w wType) types.Type {
 		return &types.Func{Params: d.types(sc, w.Func.Params), Result: d.typ(sc, w.Func.Result), Effects: d.row(sc, w.Func.Effects)}
 	case w.Tuple != nil:
 		return &types.Tuple{Elems: d.types(sc, w.Tuple)}
+	case len(w.Each) == 2:
+		return &types.Each{Fun: d.typ(sc, w.Each[0]), Of: d.typ(sc, w.Each[1])}
 	case w.Record != nil:
 		r := &types.Record{}
 		for _, f := range w.Record.Fields {

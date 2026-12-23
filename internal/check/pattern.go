@@ -374,6 +374,11 @@ func (c *checker) recordPattern(x *ctx, p *syntax.RecordPat, t types.Type, binds
 	}
 	resolve := func() {
 		rec, ok := types.Resolve(t).(*types.Record)
+		if note := c.noFieldsNote(t); note != "" {
+			c.add(diag.Errorf(CodeTypeMismatch, p.Span(), "a value of type %s cannot be taken apart here", c.show(t)[0]).WithNote("%s", note))
+			fail()
+			return
+		}
 		if !ok {
 			switch {
 			case types.ContainsError(t):
@@ -413,7 +418,7 @@ func (c *checker) recordPattern(x *ctx, p *syntax.RecordPat, t types.Type, binds
 			out.Type = types.ErrorType
 		}
 	}
-	if p.Rest != nil {
+	if _, isEach := types.Resolve(t).(*types.Each); p.Rest != nil || isEach {
 		x.b.whenKnown(t, resolve)
 	} else {
 		if m, ok := types.Resolve(t).(*types.Meta); ok {

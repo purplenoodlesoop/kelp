@@ -1,0 +1,105 @@
+== Lib.kelp
+Lib.kelp:35:21: error[E0315]: the fields of Column are named, so each is given by name when building
+35 |   column() { Column("name") }
+   |                     ^~~~~~
+    note: write `name = ...`; the fields are name
+    fix: name the fields
+== Main.kelp
+(module Main
+  (import Lib)
+  (import Std.Prelude)
+  (data Main.Device () (Device #0 String digest))
+  (instance Lib.Columns@Std.Prelude.record$379b7c81d26c7272 (a digest)
+    (context ($d_iscolumn#2 Lib._IsColumn<a>))
+    (supers)
+    (derived Record<"", Field<"digest", a, NoFields>>
+      (inst Lib.Columns@Std.Prelude.Record <"", Field<"digest", a, NoFields>>
+        (inst Lib.Columns@Std.Prelude.Field <"digest", a, NoFields>
+          (inst Lib.Columns@Std.Prelude.NoFields)
+          $d_iscolumn#2))
+      (lambda
+        (x#3)
+        (match x#3
+          (arm
+            (record (digest f#4))
+            (con Std.Prelude.Record Record #0 <"", Field<"digest", a, NoFields>>
+              (con Std.Prelude.Field Field #0 <"digest", a, NoFields> f#4
+                (con Std.Prelude.NoFields NoFields #0))))))
+      (lambda
+        (x#5)
+        (match x#5
+          (arm
+            (Record #0 <"", Field<"digest", a, NoFields>>
+              (Field #0 <"digest", a, NoFields> f#6 (NoFields #0)))
+            (record (digest f#6)))))))
+  (instance Std.Prelude.Show@Lib.Marks$35946cb89c612209 Lib.Marks<Main.Device>
+    (context)
+    (supers)
+    (derived Record<"Marks", Field<"marks", (Option<String> digest), NoFields>>
+      (inst Std.Prelude.Show@Std.Prelude.Record <"Marks", Field<"marks", (Option<String> digest), NoFields>>
+        (known "Marks")
+        (inst Std.Prelude._ShowFields@Std.Prelude.Field <"marks", (Option<String> digest), NoFields>
+          (known "marks")
+          (inst Std.Prelude.Show@Std.Prelude.record$379b7c81d26c7272 <Option<String>>
+            (inst Std.Prelude.Show@Std.Prelude.Option <String>
+              (inst Std.Prelude.Show@Std.Prelude.String)))
+          (inst Std.Prelude._ShowFields@Std.Prelude.NoFields)))
+      (lambda
+        (x#9)
+        (match x#9
+          (arm
+            (Marks #0 <Main.Device> f#10)
+            (con Std.Prelude.Record Record #0 <"Marks", Field<"marks", (Option<String> digest), NoFields>>
+              (con Std.Prelude.Field Field #0 <"marks", (Option<String> digest), NoFields> f#10
+                (con Std.Prelude.NoFields NoFields #0))))))
+      (lambda
+        (x#11)
+        (match x#11
+          (arm
+            (Record #0 <"Marks", Field<"marks", (Option<String> digest), NoFields>>
+              (Field #0 <"marks", (Option<String> digest), NoFields> f#12 (NoFields #0)))
+            (con Lib.Marks Marks #0 <Main.Device> f#12))))))
+  (instance Std.Prelude.Show@Std.Prelude.record$379b7c81d26c7272 (a digest)
+    (context ($dshow#8 Show<a>))
+    (supers)
+    (derived Record<"", Field<"digest", a, NoFields>>
+      (inst Std.Prelude.Show@Std.Prelude.Record <"", Field<"digest", a, NoFields>>
+        (known "")
+        (inst Std.Prelude._ShowFields@Std.Prelude.Field <"digest", a, NoFields>
+          (known "digest")
+          $dshow#8
+          (inst Std.Prelude._ShowFields@Std.Prelude.NoFields)))
+      (lambda
+        (x#3)
+        (match x#3
+          (arm
+            (record (digest f#4))
+            (con Std.Prelude.Record Record #0 <"", Field<"digest", a, NoFields>>
+              (con Std.Prelude.Field Field #0 <"digest", a, NoFields> f#4
+                (con Std.Prelude.NoFields NoFields #0))))))
+      (lambda
+        (x#5)
+        (match x#5
+          (arm
+            (Record #0 <"", Field<"digest", a, NoFields>>
+              (Field #0 <"digest", a, NoFields> f#6 (NoFields #0)))
+            (record (digest f#6)))))))
+  (def Main.devices : Lib.Rows<String, Main.Device, (Lib.Column<String> digest)> exported
+    (call
+      (dictapp
+        (global Lib.table <Main.Device, String>)
+        (inst Lib.Columns@Std.Prelude.record$379b7c81d26c7272 <Lib.Column<String>>
+          (inst Lib._IsColumn@Lib.Column <String>)))
+      (lambda (device#1) (select device#1 digest))))
+  (def Main.shown : String fn(Lib.Marks<Main.Device>) exported
+    (marks#7)
+    (call
+      (global Std.Prelude._joinStrings)
+      (array
+        (call
+          (method Std.Prelude.Show show #0 (inst Std.Prelude.Show@Lib.Marks$35946cb89c612209))
+          marks#7))))
+  (foreign-data Lib.Column Lib.Marks Lib.Rows Std.Prelude.Field Std.Prelude.Form Std.Prelude.Label Std.Prelude.NoFields Std.Prelude.Option
+    Std.Prelude.Record)
+  (foreign-classes Lib.Columns Lib._IsColumn Std.Prelude.Known Std.Prelude.Show
+    Std.Prelude._ShowFields))

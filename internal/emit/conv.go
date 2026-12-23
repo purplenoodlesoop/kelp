@@ -434,7 +434,7 @@ func (e *emitter) dictConvCode(info *types.ClassInfo) string {
 			as = append(as, e.convDict("dict_"+itoa(j), c.Class, view{c.Type, b}, view{c.Type, a}))
 		}
 		for j, k := range e.methodKeys(m) {
-			if k {
+			if k != keyNone {
 				as = append(as, "key_"+itoa(j))
 			}
 		}

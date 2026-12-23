@@ -110,6 +110,9 @@ func (c *checker) shapeOf(t types.Type, inside bool) (s *viewShape, why string) 
 		s.vars = append(s.vars, v)
 		return v
 	}
+	if r, ok := t.(*types.Record); ok && r.Hidden != nil {
+		return nil, c.noFieldsNote(r)
+	}
 	switch t := t.(type) {
 	case *types.Tuple:
 		s = &viewShape{head: types.TupleHead(len(t.Elems)), label: types.Label{Form: types.FormTuple}}
@@ -162,12 +165,17 @@ func (c *checker) shapeOf(t types.Type, inside bool) (s *viewShape, why string) 
 	sub := map[*types.Var]types.Type{}
 	own := make([]types.Type, len(args))
 	special := ""
+	var takes []bool
+	if !inside {
+		takes = c.takesFields(d.Name)
+	}
 	for i, p := range d.Params {
-		if types.ResolveKind(p.Kind) == types.Kind(types.KStar) {
+		if star := types.ResolveKind(p.Kind) == types.Kind(types.KStar); star && !(i < len(takes) && takes[i]) {
 			own[i] = fresh(i)
 		} else {
 			// A requirement such as Show<f<a>> cannot be stated for an unknown
-			// f, so the instance is for this constructor or row only.
+			// f, so the instance is for this constructor or row only. So is one
+			// that Each takes the fields of: the parts are those fields.
 			if types.Size(args[i]) > largest {
 				return nil, endless
 			}

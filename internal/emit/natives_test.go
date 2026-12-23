@@ -63,7 +63,7 @@ func TestEveryNativeIsImplemented(t *testing.T) {
 			e := newEmitter(stdCore[mod.Name], opts())
 			e.computeDataKeys()
 			for _, keyed := range e.sigOf(d.Scheme).keyed {
-				if keyed {
+				if keyed != keyNone {
 					want++
 				}
 			}

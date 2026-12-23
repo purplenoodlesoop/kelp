@@ -643,6 +643,10 @@ func match(general, t types.Type, own map[*types.Var]types.Type) {
 		if t, ok := t.(*types.App); ok {
 			all([]types.Type{g.Fun, g.Arg}, []types.Type{t.Fun, t.Arg})
 		}
+	case *types.Each:
+		if t, ok := t.(*types.Each); ok {
+			all([]types.Type{g.Fun, g.Of}, []types.Type{t.Fun, t.Of})
+		}
 	case *types.Tuple:
 		if t, ok := t.(*types.Tuple); ok {
 			all(g.Elems, t.Elems)

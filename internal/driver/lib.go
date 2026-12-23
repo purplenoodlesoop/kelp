@@ -286,6 +286,8 @@ func goTypeIn(t types.Type) string {
 			return types.TypeString(t)
 		}
 		return any([]types.Type{t.Fun, t.Arg})
+	case *types.Each:
+		return any([]types.Type{t.Fun, t.Of})
 	case *types.Func:
 		if g := any(t.Params); g != "" {
 			return g

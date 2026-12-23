@@ -42,6 +42,9 @@ func rowsIn(t types.Type, body core.Expr) []*types.EffectRow {
 		case *types.App:
 			visit(t.Fun)
 			visit(t.Arg)
+		case *types.Each:
+			visit(t.Fun)
+			visit(t.Of)
 		case *types.Tuple:
 			for _, e := range t.Elems {
 				visit(e)

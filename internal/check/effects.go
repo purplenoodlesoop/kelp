@@ -350,6 +350,9 @@ func (c *checker) settleRows(b *body) {
 		}
 	}
 	retry()
+	for n := 0; c.again(b, n) && c.supply.Decide(); n++ {
+		retry()
+	}
 	for n := 0; c.again(b, n) && c.force(b, false); n++ {
 		retry()
 	}

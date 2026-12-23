@@ -45,6 +45,7 @@ type Decl struct {
 	Effect *types.EffectInfo
 	Class  *types.ClassInfo
 	Value  *Value
+	each onceBool // HasEach
 }
 
 // NewIndex indexes an interface, which must not change afterwards.
