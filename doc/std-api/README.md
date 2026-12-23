@@ -28,7 +28,7 @@ a small runtime function where neither Kelp nor a wrapper can do it.
 | `Float32` | 1 | Conversion from `Float` | Native |
 | `Bits` | 0 | The class `Bits`, 7 methods | Native |
 | `Json` | 7 | `decode`, `encode`, options, the `Json` tree, 3 classes | Kelp. Native: reading tokens. Go: `strconv` for numbers |
-| `Task` | 11 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`. Go: `context` |
+| `Task` | 12 | Scopes, tasks, timeouts, isolation | Native: `scope`, `spawn`, `await`, `attempt`, `sleep`, `withContext`. Kelp: `all`, `race`, `timeout`, `start`. Go: `context` |
 | `Chan` | 9 | Channels and `select` | Native; Kelp: `forEach` |
 | `Test` | 5 | Property testing | Kelp. Native: the seed |
 | `Process` | 7 | Arguments, environment variables, console, exit | Go: `os`, `bufio` |
@@ -139,7 +139,7 @@ The owner's rulings of 2026-12-22, all as recommended:
 5. There is one `Array.sort`, and it takes a key.
 6. Ranges leave out their end.
 7. `Json.encode` is pure; NaN and the infinities are `null`.
-8. `Chan.send` returns whether the value was sent.
+8. `Chan.send` returns nothing, and `Chan.offer` whether the value was sent (changed 2026-12-23).
 9. `Task.all` takes the items, a stated limit and the work.
 10. Loops go through the class, `Foldable.fold(items, ...)`.
 11. The first SIGINT or SIGTERM cancels `main`'s scope when it requires `Async`; the second ends the

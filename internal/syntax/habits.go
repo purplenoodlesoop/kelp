@@ -470,7 +470,7 @@ func (p *parser) foreignExpr(t Token) Expr {
 		}
 	case "go", "async", "spawn":
 		if heads || block {
-			return p.skipped(foreign(t.Span, "a task is started inside a scope: Task.scope(() -> { t = Task.spawn(() -> work()) ... Task.await(t) })").
+			return p.skipped(foreign(t.Span, "a task is started inside a scope: Task.scope(() -> { Task.start(() -> work()) ... })").
 				WithNote("the functions are in Std.Task and require Async; Task.all(items, 8, (item) -> ...) runs one task for each item"))
 		}
 	case "defer", "with", "using":

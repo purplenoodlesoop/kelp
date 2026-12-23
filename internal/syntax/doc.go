@@ -40,7 +40,7 @@ type (
 	// all of it on this line; all of it on the next line, indented; begun on
 	// this line and broken inside; begun on the next line, if it can be
 	// begun there. With stay it never moves to the next line whole (a lambda,
-	// whose own body moves instead); with fresh it is only ever broken there
+	// whose own body moves instead, and a block, which is broken here); with fresh it is only ever broken there
 	// (an operator chain, whose operands then line up).
 	docBody struct {
 		d           doc
@@ -269,7 +269,7 @@ func (r *renderer) args(it renderItem, x docArgs) {
 	switch {
 	case !fits(r.width(), start, nil):
 		r.push(it.ind, false, broken)
-	case fits(below(it), x.body, nil):
+	case !x.block && fits(below(it), x.body, nil):
 		r.push(it.ind, false, start, nextLine(x.body, true), hardline, text(")"))
 	case x.opens && r.beginsHere(it, 1, start, x.body, nil):
 		r.push(it.ind, false, start, text(" "), x.body, text(")"))

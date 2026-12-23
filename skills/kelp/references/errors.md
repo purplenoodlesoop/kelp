@@ -59,26 +59,18 @@ Int f(Bool b) {
 }
 ```
 
-E0107, a block ends with a binding: its value is its last expression.
+E0107, a block ends with a binding: its value is its last expression, so nothing
+could use the name. Only `_ = step` may be last, and the block then gives nothing.
 
 ```kelp error=E0107
 Int double(Int x) {
-  x * 2
-}
-
-check() {
-  _ = double(1)
+  result = x * 2
 }
 ```
 
 ```kelp
 Int double(Int x) {
   x * 2
-}
-
-check() {
-  _ = double(1)
-  ()
 }
 ```
 
@@ -220,8 +212,10 @@ Bool f() {
 }
 ```
 
-E0306, result discarded: a step that is not last has a value. Use it, or
-`_ = step`.
+E0306, result discarded: a step that is not last has a value. When the step acts,
+use the value or write `_ = step`. When it has no effects it did nothing at all:
+`Map.insert(ages, "Ann", 3)` changes nothing and returns a new map, so give that a
+name, `ages2 = ...`. `Chan.send` and `Task.start` return nothing.
 
 ```kelp error=E0306
 Int f(Int x) {

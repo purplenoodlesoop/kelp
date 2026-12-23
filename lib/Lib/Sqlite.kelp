@@ -91,10 +91,7 @@ a inMemory[Go, Async, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]()
 migrate[Sqlite, Fail<SqliteError>, r](Array<a fn[Sqlite, Fail<SqliteError>, r]()> steps) {
   using(
     () -> execute("PRAGMA foreign_keys = OFF", ()),
-    (_) -> {
-      _ = execute("PRAGMA foreign_keys = ON", ())
-      ()
-    },
+    (_) -> { _ = execute("PRAGMA foreign_keys = ON", ()) },
     (_) -> transaction(() -> _runSteps(steps))
   )
 }
@@ -124,10 +121,7 @@ a transaction[Sqlite, Fail<SqliteError>, r](a fn[Sqlite, Fail<SqliteError>, r]()
     _begun,
     // The one way here without a commit is a failure of some kind, which
     // goes on after this; one of the rollback would only hide it.
-    (own) -> if !State.get() {
-      _ = Sqlite.ask(Some(own), Rollback)
-      ()
-    },
+    (own) -> if !State.get() { _ = Sqlite.ask(Some(own), Rollback) },
     (own) -> {
       result = _within(own, action)
       _ = orRaise(Sqlite.ask(Some(own), Commit))
@@ -205,15 +199,11 @@ _runSteps[Sqlite, Fail<SqliteError>, r](Array<a fn[Sqlite, Fail<SqliteError>, r]
   }
   if done < known {
     before = _danglingKeys()
-    Foldable.forEach(Array.slice(steps, done, known), (step) -> {
-      _ = step()
-      ()
-    })
+    Foldable.forEach(Array.slice(steps, done, known), (step) -> { _ = step() })
     if _danglingKeys() > before {
       fail(SqliteConstraint(message = "a foreign key refers to nothing after the steps"))
     }
     _ = execute("PRAGMA user_version = ${known}", ())
-    ()
   }
 }
 

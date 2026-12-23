@@ -130,7 +130,7 @@ effect Announcer {
 main[Go, Async]() {
   events = Chan.make(16)
   Task.scope(() -> {
-    _ = Task.spawn(() -> readBeats(events))
+    Task.start(() -> readBeats(events))
     // The clock never ends by itself: the race stops it when the owner is done.
     Task.race(
       () -> Time.runClock(() -> printing(() -> own(events, Empty.empty()))),
@@ -162,7 +162,7 @@ perform[Announcer](Action action) {
 readBeats[Go, Async](Chan<Event> events) {
   match Process.readLine() {
     Some(name) -> {
-      _ = Chan.send(events, Beat(Device(name)))
+      Chan.send(events, Beat(Device(name)))
       readBeats(events)
     },
     None -> Chan.close(events)
@@ -171,7 +171,7 @@ readBeats[Go, Async](Chan<Event> events) {
 
 tick[Async](Chan<Event> events) {
   Task.sleep(Time.seconds(1))
-  _ = Chan.send(events, Tick)
+  Chan.send(events, Tick)
   tick(events)
 }
 
@@ -183,7 +183,7 @@ a printing[Go, r](a fn[Announcer, r]() action) {
 
 theOwnerPerformsTheActions[Test, Async]() {
   events = Chan.make(2)
-  _ = Chan.send(events, Beat(Device("phone")))
+  Chan.send(events, Beat(Device("phone")))
   Chan.close(events)
   (_, lines) = runState([], () -> match own(events, Empty.empty()) {
     Clock.now() -> Time.fromUnix(0),

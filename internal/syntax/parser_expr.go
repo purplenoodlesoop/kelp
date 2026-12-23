@@ -1187,9 +1187,11 @@ func (p *parser) finishBlock(open Token) *Block {
 	if es, ok := last.(*ExprStmt); ok {
 		b.Stmts = steps[:len(steps)-1]
 		b.Result = es.X
+	} else if Discards(last) {
+		b.Stmts = steps
 	} else {
 		p.report(diag.Errorf(CodeBlockEndsWithLet, last.Span(), "a block must end with an expression, its value").
-			WithNote("add the block's result on a new line after this binding"))
+			WithNote("add the block's result on a new line after this binding, or write `_ = ...` to discard the value"))
 		b.Stmts = steps
 		b.Result = &BadExpr{Loc{diag.Span{File: p.file, Start: last.Span().End, End: last.Span().End}}}
 	}

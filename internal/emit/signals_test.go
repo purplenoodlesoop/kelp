@@ -23,7 +23,6 @@ import go "fmt" as Fmt
 
 print[Go](String line) {
   _ = try(() -> Fmt.Println(line))
-  ()
 }
 
 main[Go, Async]() {
@@ -32,7 +31,7 @@ main[Go, Async]() {
     CLEANUP
     print("released")
   }, (_) -> Task.scope(() -> {
-    _ = Task.spawn(() -> Help.BlockValue())
+    Task.start(() -> { _ = Help.BlockValue() })
     print("ready")
     Task.sleep(Time.minutes(10))
   }))
@@ -168,7 +167,7 @@ main[Go, Async]() {
 		stack        bool
 	}{
 		"body":      {`unreachable("here")`, "error: Main.kelp:7:3: here\n", false},
-		"task":      {"_ = Task.spawn(() -> unreachable(\"in a task\"))\nTask.sleep(Time.minutes(10))", "error: Main.kelp:7:24: in a task\n", false},
+		"task":      {"Task.start(() -> unreachable(\"in a task\"))\nTask.sleep(Time.minutes(10))", "error: Main.kelp:7:20: in a task\n", false},
 		"go":        {`Help.Each(1, (_) -> ())` + "\n" + `Task.scope(() -> Help.Panic("from Go"))`, "error: Main.kelp:8: panic: from Go\n", true},
 		"cancelled": {`Task.withContext(Help.Deadline(3), () -> Task.sleep(Time.minutes(10)))`, "error: cancelled: context deadline exceeded\n", false},
 	} {

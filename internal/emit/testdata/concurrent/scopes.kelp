@@ -38,9 +38,9 @@ String crashOf[Async, r](fn[Async, r]() action) {
 
 scopeWaitsForItsTasks[Async, Test]() {
   (_, done) = runState(0, () -> Task.scope(() -> {
-    _ = Task.spawn(() -> {
+    Task.start(() -> {
       moment()
-      _ = Task.spawn(() -> {
+      Task.start(() -> {
         moment()
         State.update((n) -> n + 1)
       })
@@ -74,8 +74,8 @@ spawnInTheScopeOfTheTest[Async, Test]() {
 
 failureCancelsTheSiblings[Async, Test]() {
   r = try(() -> Task.scope(() -> {
-    _ = Task.spawn(() -> pause())
-    _ = Task.spawn(() -> {
+    Task.start(() -> pause())
+    Task.start(() -> {
       moment()
       fail("broken")
     })
@@ -87,7 +87,7 @@ failureCancelsTheSiblings[Async, Test]() {
 
 bodyFailureCancelsTheTasks[Async, Test]() {
   r = try(() -> Task.scope(() -> {
-    _ = Task.spawn(() -> pause())
+    Task.start(() -> pause())
     if True { fail("body") } else { "" }
   }))
   Test.assertEqual(Err("body"), r)
@@ -108,8 +108,8 @@ awaitRaisesTheFailure[Async, Test]() {
 // are cancelled.
 firstFailureWins[Async, Test]() {
   r = try(() -> Task.scope(() -> {
-    _ = Task.spawn(() -> using(() -> (), (_) -> fail("late"), (_) -> pause()))
-    _ = Task.spawn(() -> using(() -> (), (_) -> unreachable("later"), (_) -> pause()))
+    Task.start(() -> using(() -> (), (_) -> fail("late"), (_) -> pause()))
+    Task.start(() -> using(() -> (), (_) -> unreachable("later"), (_) -> pause()))
     moment()
     fail("first")
   }))
@@ -119,7 +119,7 @@ firstFailureWins[Async, Test]() {
 abortReachesItsMatchThroughScopes[Async, Test]() {
   code = match Task.scope(() -> Task.scope(() -> {
     t = Task.spawn(() -> {
-      _ = Task.spawn(() -> {
+      Task.start(() -> {
         moment()
         Exit.leave(7)
       })
@@ -181,7 +181,6 @@ handlerThatHasFinished[Async, Test]() {
       Users.find(id) -> id
     }
     _ = Task.await(t)
-    ()
   }))
   Test.assertEqual("an operation of Users was performed after its handler had finished", message)
 }
@@ -199,8 +198,8 @@ stateThatHasFinished[Async, Test]() {
 
 crashFailsTheTask[Async, Test]() {
   crash = match Task.attempt(() -> Task.scope(() -> {
-    _ = Task.spawn(() -> pause())
-    _ = Task.spawn(() -> {
+    Task.start(() -> pause())
+    Task.start(() -> {
       moment()
       unreachable("here")
     })
@@ -210,20 +209,20 @@ crashFailsTheTask[Async, Test]() {
     Err(crash) -> crash
   }
   Test.assertEqual("here", crash.message)
-  Test.assertEqual("Main.kelp:205:7", crash.location)
+  Test.assertEqual("Main.kelp:204:7", crash.location)
 }
 
 everyKindOfCrash[Async, Go, Test]() {
   zero = Array.length(numbers(0))
   Test.assertEqual("integer divide by zero", crashOf(() -> {
-    _ = 1 / zero
+    quotient = 1 / zero
     ()
   }))
   Test.assertEqual("panic: from Go", crashOf(() -> Help.Panic("from Go")))
   Test.assertEqual("panic: an error", crashOf(() -> Help.PanicError("an error")))
   Test.assertEqual("a Go function ended the goroutine of the task (runtime.Goexit)", crashOf(() -> Help.Exit()))
   Test.assertEqual("a Go function ended the goroutine of the task (runtime.Goexit)", crashOf(() -> Task.scope(() -> {
-    _ = Task.spawn(() -> Help.Exit())
+    Task.start(() -> Help.Exit())
     pause()
   })))
 }
@@ -245,11 +244,10 @@ attemptPassesFailuresOn[Async, Test]() {
 // attempt waits for what its action spawned, and catches its crashes.
 attemptIsAScope[Async, Test]() {
   message = crashOf(() -> {
-    _ = Task.spawn(() -> {
+    Task.start(() -> {
       moment()
       unreachable("in the task of an attempt")
     })
-    ()
   })
   Test.assertEqual("in the task of an attempt", message)
 }
@@ -319,7 +317,6 @@ raceEndsWithTheFirstFailure[Async, Test]() {
       pause()
       2
     })
-    ()
   }))
 }
 
@@ -367,11 +364,10 @@ timeoutReachesTheTasksInside[Async, Test]() {
       State.update((n) -> n + 1)
     })
     r = Task.timeout(Time.milliseconds(5), () -> Task.scope(() -> {
-      _ = Task.spawn(() -> {
+      Task.start(() -> {
         pause()
         State.update((n) -> n + 100)
       })
-      ()
     }))
     Task.await(other)
     r
@@ -423,7 +419,7 @@ timeoutReachesArmsBehindArms[Async, Test]() {
 armsSpawnWhereTheyAreWritten[Async, Test]() {
   (_, count) = runState(0, () -> Task.scope(() -> match Task.scope(() -> Users.find(1)) {
     Users.find(id) -> {
-      _ = Task.spawn(() -> {
+      Task.start(() -> {
         moment()
         State.update((n) -> n + 1)
       })
@@ -441,7 +437,7 @@ deepScopes[Async, Test]() {
 manyTasks[Async, Test]() {
   (_, total) = runState(0, () -> Task.scope(() -> {
     go = (n) -> if n > 0 {
-      _ = Task.spawn(() -> State.update((k) -> k + 1))
+      Task.start(() -> State.update((k) -> k + 1))
       go(n - 1)
     }
     go(5000)
@@ -457,7 +453,7 @@ nothingIsLeft[Async, Go, Test]() {
   before = Help.Goroutines()
   _ = Task.all(numbers(20), 20, (n) -> Task.timeout(Time.milliseconds(1), () -> Task.race(() -> pause(), () -> {
     _ = Task.attempt(() -> {
-      _ = Task.spawn(() -> pause())
+      Task.start(() -> pause())
       Task.sleep(Time.milliseconds(n))
       unreachable("x")
     })

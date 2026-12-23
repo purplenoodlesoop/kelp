@@ -205,7 +205,17 @@ func (c *checker) fitPlace(b *body, at *place) {
 		_ = c.supply.Unify(at.label, fit[0])
 	default:
 		c.ambiguousPlace(at, fit)
-		setErrors(typeArgs(at.label))
+		undecided(at.label)
+	}
+}
+
+// undecided is setErrors for the types in an effect, however deep they are: an
+// effect whose type stayed unknown would be looked at again for ever.
+func undecided(label types.Type) {
+	for _, m := range types.FreeMetas(label) {
+		if m.Kind == types.KStar {
+			m.Ref = types.ErrorType
+		}
 	}
 }
 
@@ -296,7 +306,7 @@ func (c *checker) fitLabels(b *body, p *pendingRow) {
 		case len(cands) > 1:
 			if c.defaultLiterals(l); len(types.FreeMetas(l)) > 0 {
 				c.unknownEffect(p.at, q, cands)
-				setErrors(typeArgs(l))
+				undecided(l)
 			}
 		}
 	}

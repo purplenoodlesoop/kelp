@@ -72,3 +72,8 @@ Main.kelp:105:9: error[E0200]: the effect Users has no operation fnd
     |         ^~~
     note: did you mean find?
     fix: replace with find
+Main.kelp:119:23: error[E0409]: it is not known which State holding takes: State<Option<Bool>> or State<Option<String>>
+119 |   holding(None, () -> holding(None, () -> {
+    |                       ^~~~~~~~~~~~~~~~~~~~~
+    note: state the type where the program uses it, as in a parameter: `(Option<Bool> value) -> ...`
+    note: the other one is passed on

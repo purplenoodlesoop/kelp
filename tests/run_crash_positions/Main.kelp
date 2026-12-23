@@ -230,7 +230,7 @@ underATimeout[Async, Test]() {
 
 onTheWayToAChannel[Async, Test]() {
   channel = Chan.make(1)
-  _ = Chan.send(channel, first((1, 2),
+  Chan.send(channel, first((1, 2),
     1 / zero())) // here
   Test.assertEqual(None, Chan.receive(channel))
 }

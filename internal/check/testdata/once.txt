@@ -106,7 +106,7 @@ asValue[Go]() {
 firstPure[Go, Log]() {
   quiet = (n) -> n + 1
   Log.log(Show.show(quiet(1)))
-  _ = pureOnly(quiet)
+  one = pureOnly(quiet)
   ()
 }
 

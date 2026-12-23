@@ -6,17 +6,13 @@ import go "slices" as Slices
 
 fine[Go]() {
   _ = Functor.map(Go.sliceToArray(Side.Gears()), (gear) -> gear.Teeth)
-  ()
 }
 
 wrong[Go]() {
   gears = Side.Gears()
   _ = Slices.Clone(gears)
   match Go.sliceGet(gears, 0) {
-    Some(gear) -> {
-      _ = Go.sliceSet(gears, 1, gear)
-      ()
-    },
+    Some(gear) -> { _ = Go.sliceSet(gears, 1, gear) },
     None -> ()
   }
 }

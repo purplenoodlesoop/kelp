@@ -60,7 +60,7 @@ The tree for the syntax of 2026-12-22. Old nodes were replaced, not kept.
 | `CharLit`, `InterpString` | New. `InterpString` alternates `Texts` (one more than `Exprs`) and `Exprs` | `Show` of each expression, with a `String` inserted as it is |
 | `StringLit.Multi` | New, for the formatter only; `Value` is final | |
 | `IntLit.Text` | May be `0xFF` or `1_000`; use `Value` | Range at the literal's type |
-| `Block` | The only meaning of braces in an expression | |
+| `Block` | The only meaning of braces in an expression; `Result` is nil when the last step is `_ = e` | |
 
 ### Match and patterns
 
@@ -126,9 +126,10 @@ standard library.
 - Width 100 columns, indentation two spaces. A construct that may be printed on one line is printed so exactly when it fits; otherwise it breaks as described below. Lines may still exceed the width when something unbreakable does: a long string, a trailing comment, or an operand of `>`.
 - Of two things on one line that could break, the later one does. A result type, a lambda's parameters, a pattern and a guard stay whole while what follows them moves. Within one construct the outer layout is decided first: a list breaks before what is inside its items.
 - Always broken: effect, class and instance bodies, function and class-method bodies, `match` arms, and blocks with more than one step. Empty bodies print as `{}`.
-- One line when they fit: type declarations (fields and variants), instance-method bodies, `if`/`else` chains whose branches hold only a result (one branch with steps breaks them all), blocks holding only a result, products, requirements, parameter and argument lists, arrays, pipes, operator chains and pattern alternatives.
+- One line when they fit: type declarations (fields and variants), instance-method bodies, `if`/`else` chains whose branches hold only a result (one branch with steps breaks them all), blocks holding only a result or only `_ = e`, products, requirements, parameter and argument lists, arrays, pipes, operator chains and pattern alternatives.
 - Broken lists: one member per line, indented, closing bracket on its own line, no trailing comma. An array of numbers and characters is a table instead: as many per line as fit.
 - What follows `->` and `=` (see "Bodies" below) and argument lists ("Calls") have rules of their own.
+- A `()` after a last `_ = e` is removed, since the block gives nothing anyway, unless a comment stands on its line or between the two (`blockItems`).
 - Braces around a single expression after `->` or `=` are removed: `(x) -> { f(x) }` is `(x) -> f(x)`. They stay when they hold a comment, and in `f = { (x) -> f(x) }`, where removing them would make the lambda call itself. Around an argument, `C({ x })`, they stay too, since `C(x)` may be short for `C(x = x)`. This is the only change the formatter makes to the parse tree.
 - Broken variants: `type T =`, then each variant on its own indented line after `| `. The leading `|` is written only then.
 - A guard that does not fit beside its pattern has a line of its own, two levels in, so that it does not look like the arm's body.

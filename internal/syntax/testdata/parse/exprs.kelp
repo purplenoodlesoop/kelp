@@ -26,7 +26,6 @@ expressions() {
   _ = M.x.y
   _ = 3.0 > 2.5 && a >= b && a <= b && a != b
   _ = f({ 42 })
-  ()
 }
 
 products() {

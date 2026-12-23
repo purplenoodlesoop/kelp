@@ -43,10 +43,7 @@ type FirewallError =
 a run[Go, r](a fn[Firewall, r]() action) {
   match action() {
     Firewall.replace(table) -> _replace(table),
-    Firewall.remove(name) -> _changed((connection) -> {
-      _ = _emptied(connection, name)
-      ()
-    })
+    Firewall.remove(name) -> _changed((connection) -> { _ = _emptied(connection, name) })
   }
 }
 
@@ -125,7 +122,6 @@ _addRules[Go](
     _ = connection.AddRule(Go.ptr(
       Nftables.Rule(Table = chain.Table, Chain = chain, Exprs = Go.arrayToSlice(expressions))
     ))
-    ()
   }
   Foldable.forEach(Array.indexed(rules), ((index, rule)) -> {
     name = "${hooked.Name}-${index + 1}"

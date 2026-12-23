@@ -17,11 +17,10 @@ Main.kelp:24:5: error[E0308]: the type Point has no field z
 24 |   p.z
    |     ^
     note: its fields: x, y
-Main.kelp:28:3: error[E0306]: result discarded: this step has type Int, not ()
+Main.kelp:28:3: error[E0306]: add only returns a value, which is dropped here: nothing happens
 28 |   add(1, 2)
    |   ^~~~~~~~~
-    note: only the last expression of a block is its value; bind it to _ to discard a value on purpose
-    fix: discard the value explicitly
+    note: it has no effects; give the result a name, `result = add(...)`, and use it, or remove the line
 Main.kelp:33:8: error[E0307]: if without else must have type (), but this branch has type Int
 33 |   if b { 1 }
    |        ^~~~~

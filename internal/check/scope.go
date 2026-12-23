@@ -96,7 +96,9 @@ type checker struct {
 	// unreported is a body that has a type nobody could work out. That comes
 	// with an error, or the checker has a bug (Check).
 	unreported *body
-	at         diag.Span
+	// gaveNothing holds the "_ = e" that end a block where a value is expected.
+	gaveNothing map[*syntax.BindStmt]bool
+	at          diag.Span
 
 	// Derived instances by class and type, the finished ones in order, and the
 	// group being derived (derive.go).
@@ -271,28 +273,29 @@ type instEnt struct {
 
 func newChecker(cfg *Config, m *syntax.Module) *checker {
 	c := &checker{
-		cfg:       cfg,
-		deps:      cfg.Deps,
-		mod:       m,
-		name:      cfg.Module,
-		file:      m.File,
-		local:     newScope(),
-		quals:     map[string]*importInfo{},
-		goQuals:   map[string]*goImportInfo{},
-		dataByQ:   map[types.QName]*types.DataInfo{},
-		classByQ:  map[types.QName]*types.ClassInfo{},
-		effectByQ: map[types.QName]*types.EffectInfo{},
-		instances: map[types.InstanceID]*instEnt{},
-		defByName: map[string]*topDef{},
-		litCalls:  map[*core.Call]litInfo{},
-		litPats:   map[*core.Lit]litInfo{},
-		updates:   map[*core.GoBuild]*core.Let{},
-		replaced:  map[core.Expr]core.Expr{},
-		recVars:   map[*core.Var]bool{},
-		derived:   map[string]*derivedInst{},
-		shapes:    map[string]*viewShape{},
-		finished:  map[*core.Lambda]*core.Derived{},
-		neverIn:   map[types.QName]bool{},
+		cfg:         cfg,
+		deps:        cfg.Deps,
+		mod:         m,
+		name:        cfg.Module,
+		file:        m.File,
+		local:       newScope(),
+		quals:       map[string]*importInfo{},
+		goQuals:     map[string]*goImportInfo{},
+		dataByQ:     map[types.QName]*types.DataInfo{},
+		classByQ:    map[types.QName]*types.ClassInfo{},
+		effectByQ:   map[types.QName]*types.EffectInfo{},
+		instances:   map[types.InstanceID]*instEnt{},
+		defByName:   map[string]*topDef{},
+		litCalls:    map[*core.Call]litInfo{},
+		litPats:     map[*core.Lit]litInfo{},
+		updates:     map[*core.GoBuild]*core.Let{},
+		replaced:    map[core.Expr]core.Expr{},
+		recVars:     map[*core.Var]bool{},
+		derived:     map[string]*derivedInst{},
+		shapes:      map[string]*viewShape{},
+		finished:    map[*core.Lambda]*core.Derived{},
+		neverIn:     map[types.QName]bool{},
+		gaveNothing: map[*syntax.BindStmt]bool{},
 	}
 	if c.deps == nil {
 		c.deps = iface.Of(nil)

@@ -61,10 +61,7 @@ Bool passes[Go](Probe probe, Direction direction, Bytes packet) {
   sure(() -> {
     (arrivedBefore, passedBefore) = counted()
     match direction {
-      Inbound -> {
-        _ = probe.wire.Write(Go.fromBytes(packet))
-        ()
-      },
+      Inbound -> { _ = probe.wire.Write(Go.fromBytes(packet)) },
       Outbound -> _send(probe, packet)
     }
     (arrived, passed) = counted()
@@ -91,7 +88,6 @@ _send[Go](Probe probe, Bytes packet) {
   target = Unix.SockaddrInet4(Addr = Go.arrayToFixed([10, 99, 0, 2]))
   // A packet that a table drops is an error here, and the counters say so too.
   _ = try(() -> Unix.Sendto(probe.socket, Go.fromBytes(packet), 0, Go.ptr(target)))
-  ()
 }
 
 Probe _open[Go, Fail<Go.Error>]() {
@@ -139,7 +135,6 @@ Go.Ptr<Nftables.Table> _addCounters[Go, Fail<Go.Error>]() {
       Priority = Nftables.ChainPriorityRef(priority)
     )))
     _ = connection.AddRule(Go.ptr(Nftables.Rule(Table = table, Chain = chain, Exprs = _counting())))
-    ()
   }
   add("in-before", Nftables.ChainHookPrerouting, -451)
   add("in-after", Nftables.ChainHookPrerouting, -449)

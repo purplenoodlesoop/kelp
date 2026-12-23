@@ -158,7 +158,6 @@ a _connected[Go, Async, Fail<BusError>, r](
     (connection) -> {
       // One that broke says so.
       _ = try(() -> connection.Close())
-      ()
     },
     action
   )
