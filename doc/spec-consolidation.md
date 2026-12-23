@@ -1289,7 +1289,9 @@ can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting")
    `Http.valueOf(call, own.xAttempt)` at the server. Before, they were a map of texts, and the
    name of a header stood in two places.
 4. `Server.defaults` is `Server.usual`, as in `Lib.Rpc.Client` and `Lib.Http`.
-5. What turns a message into JSON is `Lib.Internal.JsonForm`. No program had a use for it.
+5. A target says where a call goes: `At(address)`, or `FromPrivilegedPort(host, port)`. Before, the
+   source port stood beside the address, also when that was a socket, which has none.
+6. What turns a message into JSON is `Lib.Internal.JsonForm`. No program had a use for it.
 
 ## When the value of an abort is evaluated, 2026-12-23
 

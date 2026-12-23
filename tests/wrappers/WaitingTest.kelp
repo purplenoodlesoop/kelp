@@ -10,7 +10,7 @@ import Lib.Ip (Endpoint)
 import Lib.LocalSocket (Connection, SocketError)
 import Lib.Protobuf (ProtobufError)
 import Lib.Rpc (Address, Calling, RpcError, Streaming)
-import Lib.Rpc.Client (Options, Security, SourcePort, Target)
+import Lib.Rpc.Client (Destination, Options, Security, Target)
 import Lib.Rpc.Server (Listen)
 import Lib.Url
 import Std.Array
@@ -82,7 +82,7 @@ sendingToACallerEnds[Test, Go, Async]() {
     Chan.send(told, briefly(() -> sendForEver(send)) == None)
   )
   served = try(() -> Server.serve(Plain(here), Server.usual, [route], (address) -> {
-    target = Target(address, security = Plaintext, source = AnyPort)
+    target = Target(to = At(address), security = Plaintext)
     Task.race(
       () -> Client.connect(target, (connection) ->
         Client.receive(connection, flood, saying(""), Client.usual, (_) -> Task.forever())
@@ -141,8 +141,7 @@ a besideListener[Go, Async, r](
 
 Target plaintext(String address) {
   match Ip.parseEndpoint(address) {
-    Some(Endpoint(ip, port)) ->
-      Target(address = Host(host = "${ip}", port), security = Plaintext, source = AnyPort),
+    Some(Endpoint(ip, port)) -> Target(to = At(Host(host = "${ip}", port)), security = Plaintext),
     None -> unreachable("${address} is an address")
   }
 }

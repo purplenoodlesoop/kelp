@@ -8,3 +8,7 @@ Calls.kelp:19:19: error[E0300]: type mismatch: expected Client.ConnectionOver<Cl
    |                   ^~~~~~~~~~
     note: Client.Http2 does not match Client.Http1
     note: Client.connectOverHttp1 requires Go itself, and its parameter does not name it: b fn[Go, Fail<Rpc.RpcError>, r](Client.ConnectionOver<Client.Http1>) would do
+Calls.kelp:23:34: error[E0315]: the fields of FromPrivilegedPort are named, so each is given by name when building
+23 |   Target(to = FromPrivilegedPort(Socket("/run/numbers.sock")), security = Plaintext)
+   |                                  ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: write `host = ...`; the fields are host, port

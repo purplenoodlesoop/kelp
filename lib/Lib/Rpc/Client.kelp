@@ -30,7 +30,13 @@ import go "syscall" as Syscall
 import go "time" as GoTime
 
 /// How to reach a server, and how to know it.
-type Target(Address address, Security security, SourcePort source)
+type Target(Destination to, Security security)
+
+type Destination =
+  | At(Address)
+  /// To a host, from a free port from 1023 down to 512, which only root can take. Fails when none is
+  /// free.
+  | FromPrivilegedPort(String host, UInt16 port)
 
 /// A call to a server that does not fit, one without TLS for instance, fails with `Unavailable`.
 type Security =
@@ -41,11 +47,6 @@ type Security =
   | Pinned(Certificate)
   /// TLS 1.3 to whoever answers. For a call whose answer proves itself.
   | AnyCertificate
-
-type SourcePort =
-  | AnyPort
-  /// A free port from 1023 down to 512, which only root can take. Fails when none is free.
-  | PrivilegedPort
 
 /// A way to one server, shared by all calls that are given it.
 type Connection = ConnectionOver<Http2>
@@ -395,12 +396,12 @@ _keepTime[Async, Fail<RpcError>](Chan<Bool> signs, Duration longest, Bool isWait
 
 String _origin(Target target) {
   scheme = if target.security == Plaintext { "http" } else { "https" }
-  authority = match target.address {
-    Host(host, port) -> {
+  authority = match target.to {
+    At(Host(host, port)) | FromPrivilegedPort(host, port) -> {
       name = if String.contains(host, ":") { "[${host}]" } else { host }
       "${name}:${port}"
     },
-    Socket(_) -> "localhost"
+    At(Socket(_)) -> "localhost"
   }
   "${scheme}://${authority}"
 }
@@ -426,10 +427,10 @@ Go.Ptr<Http.Transport> _transport[Go](Target target, _Protocol protocol) {
     TLSClientConfig = _tls(target.security),
     TLSHandshakeTimeout = 10 * GoTime.Second,
     IdleConnTimeout = 5 * GoTime.Minute,
-    DialContext = (network, address) -> match (target.address, target.source) {
-      (Socket(path), _) -> _dial(Net.Dialer(), "unix", path),
-      (Host(...), AnyPort) -> _dial(Net.Dialer(), network, address),
-      (Host(...), PrivilegedPort) -> _dialFrom(1023, network, address)
+    DialContext = (network, address) -> match target.to {
+      At(Socket(path)) -> _dial(Net.Dialer(), "unix", path),
+      At(Host(...)) -> _dial(Net.Dialer(), network, address),
+      FromPrivilegedPort(...) -> _dialFrom(1023, network, address)
     }
   )
 }

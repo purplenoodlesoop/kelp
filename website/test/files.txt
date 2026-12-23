@@ -170,7 +170,7 @@ bad22f04f3219bed lib/Lib/PacketRules.kelp
 d2d0038b947faee8 lib/Lib/Qr.kelp
 a4da4c34d585fe53 lib/Lib/Query.kelp
 c0fc81e03ea34236 lib/Lib/Rpc.kelp
-ff38dc8e300a9e26 lib/Lib/Rpc/Client.kelp
+32d0d1d695196c52 lib/Lib/Rpc/Client.kelp
 f5a0eb3ee06f3492 lib/Lib/Rpc/Server.kelp
 6a900f09c7d90ae8 lib/Lib/Sealing.kelp
 ff41d87642ddd33b lib/Lib/Sqlite.kelp
@@ -417,7 +417,7 @@ ff19e8a6f9f9ed51 tests/test_filter/Sums.kelp
 c5c1b131a59f7874 tests/test_timeout/Waits.kelp
 fb6c124ebdacbffc tests/with_step/Main.kelp
 751c461986d89537 tests/with_step/Scope.kelp
-ea1db4d8409af081 tests/wrappers-refused/Calls.kelp
+fd5fa32083660472 tests/wrappers-refused/Calls.kelp
 7b3772d0c3345d54 tests/wrappers-refused/CommandLine.kelp
 8e59a61224b2fc6a tests/wrappers-refused/Database.kelp
 01160a7e8d5db97b tests/wrappers-refused/Web.kelp
@@ -437,7 +437,7 @@ eda20194a12c4bfb tests/wrappers/Known.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
 27d83bebb1f864ea tests/wrappers/ProtobufTest.kelp
 72975d3e03ac96c2 tests/wrappers/QrTest.kelp
-36a19ee84528230c tests/wrappers/RpcTest.kelp
+28a8bb2df6241bfe tests/wrappers/RpcTest.kelp
 5a6113223387ec3a tests/wrappers/Shared.kelp
 b8a7be4c30fa6893 tests/wrappers/SqliteFilesTest.kelp
 19440afdb61e4c90 tests/wrappers/SqliteTest.kelp
@@ -448,7 +448,7 @@ f3357775edcdc735 tests/wrappers/TextualTest.kelp
 8260ebf627d75705 tests/wrappers/UnixTest.kelp
 98bbc6c0ba29a007 tests/wrappers/UploadTest.kelp
 ee054f8c0347f7c2 tests/wrappers/UrlTest.kelp
-677ce66103ba305b tests/wrappers/WaitingTest.kelp
+088f56e538c562ba tests/wrappers/WaitingTest.kelp
 40fcbbf8fa1b3e48 tools/protoc-gen-kelp/Descriptor.kelp
 6d2bc59c6b136f27 tools/protoc-gen-kelp/Main.kelp
 306e3614a93f2768 tools/protoc-gen-kelp/Module.kelp

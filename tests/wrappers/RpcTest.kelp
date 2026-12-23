@@ -532,7 +532,7 @@ a connected[Go, Async, Fail<RpcError>, r](
   Security security,
   a fn[Fail<RpcError>, r](Connection) action
 ) {
-  Client.connect(Client.Target(address, security, source = Client.AnyPort), action)
+  Client.connect(Client.Target(to = Client.At(address), security), action)
 }
 
 grpcGoAnswers[Test, Go, Async]() {
@@ -961,9 +961,8 @@ aPrivilegedPortIsUsedOrRefused[Test, Go, Async]() {
   besideGo("", (server) -> {
     asking = Http.with(options, own.xAsk, "port")
     target = Client.Target(
-      address = local(server.Port),
-      security = Plaintext,
-      source = Client.PrivilegedPort
+      to = Client.FromPrivilegedPort(host = "localhost", port = server.Port),
+      security = Plaintext
     )
     result = statusOf(() -> Client.connect(target, (connection) ->
       Client.call(connection, Everything.talkEcho, saying(""), asking).string
@@ -985,7 +984,7 @@ overHttp1[Test, Go, Async, r](
       (server) -> server.Stop(),
       (server) -> {
         address = if socket == "" { local(server.Port) } else { Socket(socket) }
-        target = Client.Target(address, security = Plaintext, source = Client.AnyPort)
+        target = Client.Target(to = Client.At(address), security = Plaintext)
         try(() -> Client.connectOverHttp1(target, (connection) -> action(server, connection)))
       }
     )
@@ -1074,11 +1073,7 @@ aBrokenStreamOverHttp1IsUnavailable[Test, Go, Async]() {
 }
 
 aServerOverHttp1ThatIsNotThereIsUnavailable[Test, Go, Async]() {
-  target = Client.Target(
-    address = Socket("/nowhere/deskd.sock"),
-    security = Plaintext,
-    source = Client.AnyPort
-  )
+  target = Client.Target(to = Client.At(Socket("/nowhere/server.sock")), security = Plaintext)
   Test.assertEqual(
     Err(Unavailable),
     statusOf(() -> Client.connectOverHttp1(target, (connection) ->
