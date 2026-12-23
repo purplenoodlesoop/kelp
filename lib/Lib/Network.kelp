@@ -91,7 +91,7 @@ String errorMessage(NetworkError error) {
 /// or changed, or an address did. What the kernel repeats without a difference is left out, and
 /// changes within `settle` of each other give one run. Never returns.
 watch[Go, Async, Fail<NetworkError>, r](Duration settle, fn[r](Array<Interface>) action) {
-  read = () -> _orFail("", _interfaces)
+  read = () -> orRaise(_asked("", _interfaces))
   _onChange([_linkChanges, _addressChanges], (changed) -> {
     follow = (last) -> {
       _settled(changed, settle)
@@ -118,20 +118,12 @@ watchRoutes[Go, Async, Fail<NetworkError>, r](Duration settle, fn[r]() action) {
   })
 }
 
-// ---------------------------------------------------------------------------
 // What the kernel says
 
 Result<NetworkError, a> _asked[Go, r](String name, a fn[Go, Fail<Go.Error>, r]() question) {
   match try(question) {
     Ok(answer) -> Ok(answer),
     Err(error) -> Err(_errorOf(name, error))
-  }
-}
-
-a _orFail[Go, Fail<NetworkError>, r](String name, a fn[Go, Fail<Go.Error>, r]() question) {
-  match _asked(name, question) {
-    Ok(answer) -> answer,
-    Err(error) -> fail(error)
   }
 }
 
@@ -183,7 +175,6 @@ a _complete[Go, Fail<Go.Error>](a fn[Go, Fail<Go.Error>]() list) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Addresses and routes of one interface
 
 _setAddresses[Go, Fail<Go.Error>](Netlink.Link link, Array<Prefix> wanted) {
@@ -223,10 +214,7 @@ _setRoutes[Go, Fail<Go.Error>](Netlink.Link link, Array<Prefix> networks) {
   Foldable.forEach(wanted, (network) -> Netlink.RouteReplace(_route(link, network)))
   present = _complete(() -> Go.sliceToArray(Netlink.RouteList(link, Netlink.FAMILY_ALL)))
   Foldable.forEach(present, (route) -> {
-    isWanted = match _destination(route) {
-      Some(network) -> Array.contains(wanted, network),
-      None -> False
-    }
+    isWanted = Foldable.any(_destination(route), (network) -> Array.contains(wanted, network))
     if route.Protocol != Unix.RTPROT_KERNEL && !isWanted { Netlink.RouteDel(Go.ptr(route)) }
   })
 }
@@ -244,7 +232,6 @@ Option<Prefix> _destination[Go](Netlink.Route route) {
   Monad.flatMap(Go.optional(route.Dst), (network) -> Ip.parsePrefix(network.String()))
 }
 
-// ---------------------------------------------------------------------------
 // Changes
 
 // Runs the body with a channel that has something whenever one of the sources saw a change.
@@ -255,7 +242,7 @@ _onChange[Go, Async, Fail<NetworkError>, r](
   changed = Chan.make(1)
   Task.scope(() -> {
     Foldable.forEach(sources, (source) -> {
-      _ = Task.spawn(() -> _orFail("", () -> _forever(source, changed)))
+      _ = Task.spawn(() -> orRaise(_asked("", () -> _again(source, changed))))
       ()
     })
     body(changed)
@@ -264,12 +251,12 @@ _onChange[Go, Async, Fail<NetworkError>, r](
 
 // A source ends when the kernel had more to say than fits, so it starts again. It may have missed a
 // change then, and at the beginning.
-_forever[Go, Async, Fail<Go.Error>](
+_again[Go, Async, Fail<Go.Error>](
   fn[Go, Async, Fail<Go.Error>](Chan<()>) source,
   Chan<()> changed
 ) {
   source(changed)
-  _forever(source, changed)
+  _again(source, changed)
 }
 
 // Waits for a change, and until there was none for a while, though not for ever.

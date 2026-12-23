@@ -129,7 +129,6 @@ a run[Go](Command<a> program) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Values
 
 /// A type that an option may have: every type with the class `Textual`, and those above that say how
@@ -246,7 +245,6 @@ String _placeholderFor(String type_) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // The options of a type
 
 type _Option(
@@ -356,7 +354,6 @@ _Given _withArguments[Fail<Stopped>](_Page page, _Given given, Array<String> arg
   }
 }
 
-// ---------------------------------------------------------------------------
 // Commands in commands
 
 Array<(String, String)> _named(Array<Command<a>> commands) {
@@ -373,7 +370,6 @@ a _chosen[Fail<Stopped>](_Page page, Array<Command<a>> commands, Array<String> a
   }
 }
 
-// ---------------------------------------------------------------------------
 // Help
 
 type _Page(
@@ -432,7 +428,6 @@ String _placeholderOf(_Option option) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // pflag
 
 // The values of each option, and the arguments. Those of a choice of commands begin with the

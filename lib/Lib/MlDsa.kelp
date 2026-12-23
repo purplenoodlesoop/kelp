@@ -23,14 +23,13 @@ opaque type PublicKey(Bytes bytes)
 
 /// The key that a seed stands for, and its public half.
 (PrivateKey, PublicKey) fromSeed(Key seed) {
-  made = try(() -> Go.pure("computed from a copy of the seed", () -> {
-    (public, private) = Mldsa65.Scheme().DeriveKey(Go.fromBytes(expose(Key.toBytes(seed))))
-    (Go.toBytes(private.MarshalBinary()), Go.toBytes(public.MarshalBinary()))
-  }))
-  match made {
-    Ok((private, public)) -> (PrivateKey(bytes = secret(private)), PublicKey(bytes = public)),
-    Err(error) -> unreachable("a key can always be written: ${Go.errorMessage(error)}")
-  }
+  (ownBytes, publicBytes) = Go.sure("a key can always be written", () ->
+    Go.pure("computed from a copy of the seed", () -> {
+      (public, private) = Mldsa65.Scheme().DeriveKey(Go.fromBytes(expose(Key.toBytes(seed))))
+      (Go.toBytes(private.MarshalBinary()), Go.toBytes(public.MarshalBinary()))
+    })
+  )
+  (PrivateKey(bytes = secret(ownBytes)), PublicKey(bytes = publicBytes))
 }
 
 /// The key in a file, `None` unless it is one.
@@ -40,10 +39,7 @@ Option<PrivateKey> parsePrivate(Secret<Bytes> bytes) {
     _ = _private(key)
     ()
   }))
-  match valid {
-    Ok(_) -> Some(key),
-    Err(_) -> None
-  }
+  Functor.map(toOption(valid), (_) -> key)
 }
 
 /// The key as its file holds it.
@@ -63,11 +59,10 @@ Bytes toBytes(PublicKey key) {
 /// A signature of the message, 3,309 bytes, different every time.
 Bytes sign[Go](PrivateKey key, Bytes message) {
   signature = Go.fromBytes(Bytes.fromArray(Array.repeat(0, Mldsa.MLDSA65SignatureSize)))
-  signed = try(() -> Mldsa65.SignTo(_private(key), Go.fromBytes(message), Go.nil, True, signature))
-  match signed {
-    Ok(_) -> Go.toBytes(signature),
-    Err(error) -> unreachable("the key was checked when parsed: ${Go.errorMessage(error)}")
-  }
+  Go.sure("the key was checked when parsed", () ->
+    Mldsa65.SignTo(_private(key), Go.fromBytes(message), Go.nil, True, signature)
+  )
+  Go.toBytes(signature)
 }
 
 /// Whether the signature is the key's for this message.

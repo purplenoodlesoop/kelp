@@ -15,10 +15,8 @@ opaque type Nonce(Bytes bytes)
 /// A new random nonce.
 Nonce random[Go]() {
   buffer = Go.fromBytes(Bytes.fromArray(Array.repeat(0, Chacha.NonceSize)))
-  match try(() -> Rand.Read(buffer)) {
-    Ok(_) -> Nonce(bytes = Go.toBytes(buffer)),
-    Err(error) -> unreachable("the system always has random bytes: ${Go.errorMessage(error)}")
-  }
+  _ = Go.sure("the system always has random bytes", () -> Rand.Read(buffer))
+  Nonce(bytes = Go.toBytes(buffer))
 }
 
 /// `None` unless there are twelve bytes.
@@ -28,13 +26,12 @@ Option<Nonce> parse(Bytes bytes) {
 
 /// The nonce, the encrypted message and a tag of 16 bytes, one after the other.
 Bytes seal(Key key, Nonce nonce, Bytes message) {
-  sealed = try(() -> Go.pure("computed from copies of its arguments", () ->
-    Go.toBytes(_cipher(key).Seal(Go.nil, Go.fromBytes(nonce.bytes), Go.fromBytes(message), Go.nil))
-  ))
-  match sealed {
-    Ok(bytes) -> nonce.bytes ++ bytes,
-    Err(error) -> unreachable("a key has the right length: ${Go.errorMessage(error)}")
-  }
+  sealed = Go.sure("a key has the right length", () ->
+    Go.pure("computed from copies of its arguments", () -> Go.toBytes(
+      _cipher(key).Seal(Go.nil, Go.fromBytes(nonce.bytes), Go.fromBytes(message), Go.nil)
+    ))
+  )
+  nonce.bytes ++ sealed
 }
 
 /// The message in what `seal` made, `None` when the key is another or a byte was changed.
@@ -44,13 +41,9 @@ Option<Bytes> open(Key key, Bytes sealed) {
   if Bytes.length(sealed) < Chacha.NonceSize + Chacha.Overhead {
     None
   } else {
-    opened = try(() -> Go.pure("computed from copies of its arguments", () ->
+    toOption(try(() -> Go.pure("computed from copies of its arguments", () ->
       Go.toBytes(_cipher(key).Open(Go.nil, Go.fromBytes(nonce), Go.fromBytes(rest), Go.nil))
-    ))
-    match opened {
-      Ok(message) -> Some(message),
-      Err(_) -> None
-    }
+    )))
   }
 }
 

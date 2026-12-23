@@ -3,6 +3,11 @@
 /// `None` when the value does not fit.
 Option<UInt32> fromInt(Int value)
 
+/// The same number, which always fits.
+UInt32 fromUInt8(UInt8 value)
+
+UInt32 fromUInt16(UInt16 value)
+
 /// Division toward zero, `None` when the divisor is zero.
 Option<UInt32> divide(UInt32 left, UInt32 right)
 
