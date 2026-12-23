@@ -117,6 +117,7 @@ design only.
 ## Wrapper libraries
 
 - `lib/` is embedded in the compiler. `Lib.*` is reserved; a project module named `Lib` is allowed, as only `Lib.*` is. A wrapper imports only `Std.*` and `Lib.*` modules.
+- `Lib.Internal.*` is what wrappers share. Only a wrapper may import it (E0002), and E0013 does not hold there: one wrapper could not pass a Go value to another otherwise. A Go module that it needs is reported at the project's import of the wrapper that uses it.
 - The `go.mod` fragment of `lib/Lib/X.kelp` is `lib/Lib/X.go.mod` (`require` lines): a file called `go.mod` would make the directory a separate Go module that `go:embed` leaves out.
 - The project's go.mod satisfies a requirement with that version or a newer one (E0012 otherwise, at the project's import of the wrapper). It is checked by `check` and every command that compiles.
 - A Go type, in the sense of E0013, is a type of a Go package or one of `Std.Go`, anywhere in the visible declarations, instances and re-exports of a wrapper. The fields of opaque and private types are not visible. The `Go` effect is not a type.

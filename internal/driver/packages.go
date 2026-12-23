@@ -136,10 +136,13 @@ func (p *project) packageSource(file string) []byte {
 }
 
 // sees reports whether a module may import another: what ships with the
-// compiler sees only that, and a package does not see the project.
+// compiler sees only that, a package does not see the project, and what the
+// wrapper libraries share among themselves is seen by them alone.
 func (s *source) sees(other *source) bool {
 	shipped := other.std || other.lib
 	switch {
+	case isInternalModule(other.module):
+		return s.lib
 	case s.std || s.lib:
 		return shipped
 	case s.pkg != nil:

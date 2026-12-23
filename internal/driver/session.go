@@ -378,7 +378,7 @@ func (s *session) goImportPhase() {
 	needed := false
 	for n := range s.mayMiss() {
 		if u := s.units[n]; !u.broken {
-			needed = needed || len(u.goPaths) > 0
+			needed = needed || u.seesGo
 		}
 	}
 	if !needed {

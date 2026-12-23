@@ -19,6 +19,10 @@ type module struct {
 	importDiags []diag.Diagnostic // diagnostics of syntax.ParseImports
 	deps        []string          // direct Kelp dependencies, sorted, including the implicit Prelude
 	goPaths     []string          // "import go" paths, sorted, unique
+	// seesGo is set when checking the module may need what Go packages declare:
+	// it imports one, or a module that it depends on may give it a Go value.
+	// The standard library gives none.
+	seesGo bool
 	// broken is set when the module cannot be checked: it imports a
 	// missing module, is on an import cycle, or depends on such a module.
 	broken bool
@@ -146,6 +150,10 @@ func buildGraph(gs graphSource, roots []*source, par int) (*graph, []diag.Diagno
 
 // notSeen is the diagnostic for an import of a module that m may not see.
 func notSeen(m *module, im *syntax.Import) diag.Diagnostic {
+	if isInternalModule(im.Path) {
+		return diag.Errorf(CodeModuleNotFound, im.PathSpan, "%s is only for the wrapper libraries themselves", im.Path).
+			WithNote("a wrapper library shows what a program may use of it, with Kelp types")
+	}
 	if m.pkg != nil {
 		return diag.Errorf(CodeModuleNotFound, im.PathSpan, "module %s not found: the package %s sees its own modules and those of other packages, not the project's", im.Path, m.pkg.name)
 	}

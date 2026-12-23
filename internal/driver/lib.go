@@ -103,6 +103,9 @@ func (s *session) checkWrapperDeps() {
 				continue
 			}
 			reported[by+" "+need.Path] = true
+			if isInternalModule(name) {
+				by, _ = s.broughtBy(name) // the one that the project knows
+			}
 			s.diags.Add(diag.Errorf(CodeWrapperDeps, s.importerSpan(name), "%s needs the Go module %s %s, but go.mod %s", by, need.Path, need.Version, what).
 				WithNote("run \"nix run .#deps\", which completes go.mod"))
 		}
@@ -125,23 +128,35 @@ func (p *project) goNeeds(m *module) (string, []gomodule.Version, error) {
 }
 
 // importerSpan is where a wrapper library was brought in: the first import
-// of it in a module of the project, or failing that in any module.
+// of it in a module of the project, or else that of a library that needs it,
+// or failing that the import in any module.
 func (s *session) importerSpan(lib string) diag.Span {
-	var other diag.Span
-	for _, name := range s.g.order {
-		m := s.g.mods[name]
-		if !slices.Contains(m.deps, lib) {
-			continue
+	_, span := s.broughtBy(lib)
+	return span
+}
+
+// broughtBy returns the library that a module of the project imports and that
+// needs lib, which may be lib itself, and the place of that import.
+func (s *session) broughtBy(lib string) (string, diag.Span) {
+	other := diag.Span{File: s.g.mods[lib].file}
+	seen := map[string]bool{lib: true}
+	for todo := []string{lib}; len(todo) > 0; todo = todo[1:] {
+		for _, name := range s.g.order {
+			m := s.g.mods[name]
+			if seen[name] || !slices.Contains(m.deps, todo[0]) {
+				continue
+			}
+			seen[name] = true
+			if !m.lib && !m.std && m.pkg == nil {
+				return todo[0], s.g.importSpan(name, todo[0])
+			}
+			if todo[0] == lib {
+				other = s.g.importSpan(name, lib)
+			}
+			todo = append(todo, name)
 		}
-		if !m.lib && !m.std && m.pkg == nil {
-			return s.g.importSpan(name, lib)
-		}
-		other = s.g.importSpan(name, lib)
 	}
-	if other.File == "" {
-		return diag.Span{File: s.g.mods[lib].file}
-	}
-	return other
+	return lib, other
 }
 
 // goTypeLeak is a name a wrapper library makes visible whose declaration
@@ -294,6 +309,9 @@ func goTypeIn(t types.Type) string {
 
 // wrapperDiags reports the Go types a checked wrapper library exposes.
 func wrapperDiags(u *unit, deps func(module string) *iface.Interface) []diag.Diagnostic {
+	if isInternalModule(u.module.module) {
+		return nil
+	}
 	var ds []diag.Diagnostic
 	for _, l := range goTypeLeaks(u.ifc, deps) {
 		ds = append(ds, diag.Errorf(CodeGoTypeExposed, declSpan(u, l.name), "%s is a wrapper library, and its visible %s exposes the Go type %s", u.module.module, l.name, l.goTy).

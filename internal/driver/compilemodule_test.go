@@ -140,7 +140,7 @@ func TestModulesCompileAsInABuild(t *testing.T) {
 				}
 				add(name)
 				arts[name] = &artifact{Module: name, File: u.file, imports: u.deps, source: u.src, ifc: u.ifc, fp: u.fingerprint}
-				if len(u.goPaths) > 0 {
+				if u.seesGo {
 					continue // needs the output of the go-packages step
 				}
 				c, err := b.front(u.source, deps, "", "", name == "Main")
