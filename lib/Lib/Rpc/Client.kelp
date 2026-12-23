@@ -1,0 +1,418 @@
+/// Calls to a server of Protocol Buffers' services, in gRPC over HTTP/2.
+
+import Lib.Internal.Rpc as Shared
+import Lib.Internal.Server
+import Lib.Protobuf (Message)
+import Lib.Rpc (Address, BidiStreaming, Calling, ClientStreaming, RpcError, Status, Streaming, Unary)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Chan (Chan)
+import Std.Go
+import Std.Map (Map)
+import Std.String
+import Std.Task
+import Std.Time (Duration)
+import go "bytes" as GoBytes
+import go "connectrpc.com/connect" as Connect
+import go "crypto/tls" as GoTls
+import go "errors" as Errors
+import go "io" as Io
+import go "net" as Net
+import go "net/http" as Http
+import go "syscall" as Syscall
+import go "time" as GoTime
+
+/// How to reach a server, and how to know it.
+type Target(Address address, Security security, SourcePort source)
+
+/// A call to a server that does not fit, one without TLS for instance, fails with `Unavailable`.
+type Security =
+  | Plaintext
+  /// TLS 1.3 to a server whose certificate the system trusts for this host.
+  | SystemCertificates
+  /// TLS 1.3 to the one server whose certificate is these DER bytes.
+  | Pinned(Bytes)
+  /// TLS 1.3 to whoever answers. For a call whose answer proves itself.
+  | AnyCertificate
+
+type SourcePort =
+  | AnyPort
+  /// A free port from 1023 down to 512, which only root can take. Fails when none is free.
+  | PrivilegedPort
+
+/// A way to one server, shared by all calls that are given it.
+opaque type Connection(String origin, Go.Ptr<Http.Client> client)
+
+/// Runs the action with a connection and closes it afterwards. The first call connects, and one
+/// after the connection was lost connects again; a call that cannot fails with `Unavailable`.
+b connect[Calling, r](Target target, b fn[Fail<RpcError>, r](Connection) action) {
+  transport = _transport(target)
+  using(
+    () -> Connection(origin = _origin(target), client = _httpClient(transport)),
+    (_) -> transport.CloseIdleConnections(),
+    action
+  )
+}
+
+/// How calls are made. `usual` has the values named here.
+type Options(
+  /// How long the whole call may take, 30 s. A stream that goes on for longer has `None`.
+  Option<Duration> deadline,
+  /// How long a stream may be silent: `receive` and `exchange` then fail with `DeadlineExceeded`.
+  /// The time while the action works on a message does not count. `None`.
+  Option<Duration> silence,
+  /// None.
+  Map<String, String> headers,
+  /// Bytes in one message that comes: 4 MiB. A larger one is refused.
+  Int message
+)
+
+Options usual = Options(
+  deadline = Some(Time.seconds(30)),
+  silence = None,
+  headers = Empty.empty(),
+  message = 4 * 1024 * 1024
+)
+
+/// Calls a method and waits for its answer.
+a call[Calling, Message<q>, Message<a>](
+  Connection connection,
+  Unary<q, a> method,
+  q request,
+  Options options
+) {
+  answer = _within(options.deadline, () -> Shared.failing(() -> {
+    response = _client(connection, method.path, options).CallUnary(_outgoing(request, options))
+    Go.toBytes(response.Msg.Bytes())
+  }))
+  _response(answer)
+}
+
+/// Calls a method and runs the action on each message until the stream ends. The deadline covers
+/// the actions too.
+receive[Calling, Message<q>, Message<a>, r](
+  Connection connection,
+  Streaming<q, a> method,
+  q request,
+  Options options,
+  fn[Fail<RpcError>, r](a) action
+) {
+  _within(options.deadline, () -> _hearing(options.silence, (listen) -> {
+    listen(True)
+    using(
+      () -> Shared.failing(() ->
+        _client(connection, method.path, options).CallServerStream(_outgoing(request, options))
+      ),
+      (stream) -> {
+        _ = try(() -> stream.Close())
+        ()
+      },
+      (stream) -> _forEach(stream, listen, action)
+    )
+  }))
+}
+
+/// Calls a method with the messages that the function sends and waits for its answer. When the
+/// server answers before it has all of them, the function is cancelled.
+a upload[Calling, Message<q>, Message<a>, r](
+  Connection connection,
+  ClientStreaming<q, a> method,
+  Options options,
+  fn[Calling, r](fn[Calling](q)) sending
+) {
+  (_, answers) = runState([], () -> _exchange(
+    connection,
+    method.path,
+    options,
+    (send) -> sending((message) -> send(Protobuf.encode(message))),
+    (bytes) -> State.update((before) -> before ++ [bytes])
+  ))
+  match answers {
+    [only] -> _response(only),
+    else -> fail(RpcError(
+      status = Internal,
+      message = "the server gave ${Array.length(answers)} answers instead of one"
+    ))
+  }
+}
+
+/// Calls a method with the messages that one function sends, and runs the other on each answer at
+/// the same time. The call is over when the server has sent its last answer, and the first function
+/// is cancelled if it still runs.
+exchange[Calling, Message<q>, Message<a>, r](
+  Connection connection,
+  BidiStreaming<q, a> method,
+  Options options,
+  fn[Calling, r](fn[Calling](q)) sending,
+  fn[Calling, r](a) action
+) {
+  _exchange(
+    connection,
+    method.path,
+    options,
+    (send) -> sending((message) -> send(Protobuf.encode(message))),
+    (bytes) -> action(_response(bytes))
+  )
+}
+
+Go.Ptr<Connect.Client<GoBytes.Buffer, GoBytes.Buffer>> _client[Go](
+  Connection connection,
+  String path,
+  Options options
+) {
+  Connect.NewClient(
+    connection.client,
+    connection.origin ++ path,
+    Connect.WithGRPC(),
+    Connect.WithCodec(Shared.codec("proto", (bytes) -> bytes, (bytes) -> bytes)),
+    Connect.WithReadMaxBytes(options.message)
+  )
+}
+
+Go.Ptr<Connect.Request<GoBytes.Buffer>> _outgoing[Go, Message<q>](q message, Options options) {
+  request = Connect.NewRequest(Shared.buffer(Protobuf.encode(message)))
+  _setHeaders(request.Header(), options)
+  request
+}
+
+a _response[Fail<RpcError>, Message<a>](Bytes bytes) {
+  mapError(
+    (error) -> RpcError(status = Internal, message = Protobuf.errorMessage(error)),
+    () -> Protobuf.decode(bytes)
+  )
+}
+
+_setHeaders[Go](Http.Header headers, Options options) {
+  Foldable.forEach(Map.toArray(options.headers), ((name, value)) -> headers.Set(name, value))
+  Foldable.forEach(options.deadline, (deadline) -> headers.Set("Grpc-Timeout", _timeout(deadline)))
+}
+
+// Sends and receives at the same time. The call belongs to the scope here, so
+// what goes wrong on one side ends the other.
+_exchange[Calling, r](
+  Connection connection,
+  String path,
+  Options options,
+  fn[Calling, r](fn[Calling](Bytes)) sending,
+  fn[Calling, r](Bytes) action
+) {
+  _within(options.deadline, () -> _hearing(options.silence, (listen) -> Task.scope(() -> {
+    listen(True)
+    stream = _client(connection, path, options).CallBidiStream()
+    _setHeaders(stream.RequestHeader(), options)
+    ended = Chan.make(0)
+    // Go does not end a call whose request is still open when its context ends.
+    _ = Task.spawn(() -> finally(
+      () -> {
+        _ = try(() -> stream.CloseResponse())
+        ()
+      },
+      () -> _untilClosed(ended)
+    ))
+    _ = Task.spawn(() -> Task.race(
+      () -> {
+        sending((bytes) -> _sendTo(stream, bytes))
+        Shared.failing(() -> stream.CloseRequest())
+      },
+      () -> _untilClosed(ended)
+    ))
+    _answersOf(stream, listen, action)
+    Chan.close(ended)
+  })))
+}
+
+_untilClosed[Async](Chan<()> channel) {
+  Chan.forEach(channel, (_) -> ())
+}
+
+// Sending to a server that has ended the call waits: why it ended is among the
+// answers.
+_sendTo[Calling](
+  Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream,
+  Bytes bytes
+) {
+  match try(() -> stream.Send(Shared.buffer(bytes))) {
+    Ok(_) -> (),
+    Err(error) ->
+      if Errors.Is(error, Io.EOF) { Task.forever() } else { fail(Shared.errorOf(error)) }
+  }
+}
+
+_answersOf[Calling, r](
+  Go.Ptr<Connect.BidiStreamForClient<GoBytes.Buffer, GoBytes.Buffer>> stream,
+  fn[Async](Bool) listen,
+  fn[Calling, r](Bytes) action
+) {
+  match try(() -> stream.Receive()) {
+    Ok(message) -> {
+      listen(False)
+      action(Go.toBytes(message.Bytes()))
+      listen(True)
+      _answersOf(stream, listen, action)
+    },
+    Err(error) -> if !Errors.Is(error, Io.EOF) { fail(Shared.errorOf(error)) }
+  }
+}
+
+// At most eight digits and a unit, rounded up: the caller's own clock ends the
+// call in time.
+String _timeout(Duration deadline) {
+  milliseconds = Time.toMilliseconds(deadline) + 1
+  if milliseconds < 100_000_000 {
+    "${milliseconds}m"
+  } else {
+    "${Ord.min(milliseconds / 1000 + 1, 99_999_999)}S"
+  }
+}
+
+// When the time is up, that is how the call ended, whatever came of it: the
+// server has the deadline too, and may end the call before the clock here is seen
+// to have reached it.
+a _within[Calling, r](Option<Duration> deadline, a fn[Fail<RpcError>, r]() action) {
+  match deadline {
+    None -> action(),
+    Some(duration) -> {
+      start = GoTime.Now()
+      result = Task.timeout(duration, () -> try(action))
+      isLate = GoTime.Since(start) >= Server.goDuration(duration)
+      match result {
+        Some(Ok(value)) if !isLate -> value,
+        Some(Err(error)) if !isLate -> fail(error),
+        else -> fail(RpcError(status = DeadlineExceeded, message = "no answer within ${duration}"))
+      }
+    }
+  }
+}
+
+_forEach[Calling, Message<a>, r](
+  Go.Ptr<Connect.ServerStreamForClient<GoBytes.Buffer>> stream,
+  fn[Async](Bool) listen,
+  fn[Fail<RpcError>, r](a) action
+) {
+  if stream.Receive() {
+    listen(False)
+    action(_response(Go.toBytes(stream.Msg().Bytes())))
+    listen(True)
+    _forEach(stream, listen, action)
+  } else {
+    Shared.failing(() -> stream.Err())
+  }
+}
+
+// Runs the action beside a clock, which ends it when nothing came for so long.
+// The action says when it begins to wait for a message, and when it has one. What
+// it opens belongs to the scope here and ends with it.
+a _hearing[Async, Fail<RpcError>, r](
+  Option<Duration> silence,
+  a fn[Fail<RpcError>, r](fn[Async](Bool)) action
+) {
+  match silence {
+    None -> action((_) -> ()),
+    Some(longest) -> Task.scope(() -> {
+      signs = Chan.make(0)
+      _ = Task.spawn(() -> _keepTime(signs, longest, False))
+      result = action((isWaiting) -> {
+        _ = Chan.send(signs, isWaiting)
+        ()
+      })
+      Chan.close(signs)
+      result
+    })
+  }
+}
+
+_keepTime[Async, Fail<RpcError>](Chan<Bool> signs, Duration longest, Bool isWaiting) {
+  sign = if isWaiting {
+    match Task.timeout(longest, () -> Chan.receive(signs)) {
+      Some(sign) -> sign,
+      None -> fail(RpcError(status = DeadlineExceeded, message = "nothing came for ${longest}"))
+    }
+  } else {
+    Chan.receive(signs)
+  }
+  match sign {
+    Some(next) -> _keepTime(signs, longest, next),
+    None -> ()
+  }
+}
+
+String _origin(Target target) {
+  scheme = if target.security == Plaintext { "http" } else { "https" }
+  authority = match target.address {
+    Host(host, port) -> {
+      name = if String.contains(host, ":") { "[${host}]" } else { host }
+      "${name}:${port}"
+    },
+    Socket(_) -> "localhost"
+  }
+  "${scheme}://${authority}"
+}
+
+// A server that sends the call elsewhere is not followed: the target says whom
+// to trust.
+Go.Ptr<Http.Client> _httpClient[Go](Go.Ptr<Http.Transport> transport) {
+  Go.ptr(Http.Client(
+    Transport = transport,
+    CheckRedirect = (_, _) -> fail(Errors.New("the server sent the call to another address"))
+  ))
+}
+
+Go.Ptr<Http.Transport> _transport[Go](Target target) {
+  protocols = Go.ptr(Http.Protocols())
+  match target.security {
+    Plaintext -> protocols.SetUnencryptedHTTP2(True),
+    else -> protocols.SetHTTP2(True)
+  }
+  Http.Transport(
+    Protocols = protocols,
+    TLSClientConfig = _tls(target.security),
+    TLSHandshakeTimeout = 10 * GoTime.Second,
+    IdleConnTimeout = 5 * GoTime.Minute,
+    DialContext = (network, address) -> match (target.address, target.source) {
+      (Socket(path), _) -> _dial(Net.Dialer(), "unix", path),
+      (Host(...), AnyPort) -> _dial(Net.Dialer(), network, address),
+      (Host(...), PrivilegedPort) -> _dialFrom(1023, network, address)
+    }
+  )
+}
+
+Net.Conn _dial[Go, Async, Fail<Go.Error>](Net.Dialer dialer, String network, String address) {
+  Go.ptr(dialer).DialContext(network, address)
+}
+
+// The first free port at or below this one.
+Net.Conn _dialFrom[Go, Async, Fail<Go.Error>](Int port, String network, String address) {
+  local = Go.ptr(Net.TCPAddr(Port = port))
+  match try(() -> _dial(Net.Dialer(LocalAddr = local), network, address)) {
+    Ok(connection) -> connection,
+    Err(error) -> if port > 512 && _isPortTaken(error) {
+      _dialFrom(port - 1, network, address)
+    } else {
+      fail(error)
+    }
+  }
+}
+
+// The second is a port whose last connection to this server is still closing.
+Bool _isPortTaken[Go](Go.Error error) {
+  Errors.Is(error, Syscall.EADDRINUSE) || Errors.Is(error, Syscall.EADDRNOTAVAIL)
+}
+
+Go.Ptr<GoTls.Config> _tls[Go](Security security) {
+  match security {
+    Plaintext | SystemCertificates -> GoTls.Config(MinVersion = GoTls.VersionTLS13),
+    AnyCertificate -> GoTls.Config(MinVersion = GoTls.VersionTLS13, InsecureSkipVerify = True),
+    // The check below takes the place of Go's: the certificate itself is what
+    // the caller knows, not who signed it.
+    Pinned(certificate) -> GoTls.Config(
+      MinVersion = GoTls.VersionTLS13,
+      InsecureSkipVerify = True,
+      VerifyConnection = (state) -> {
+        first = Go.sliceGet(state.PeerCertificates, 0)
+        if Functor.map(first, (own) -> Go.toBytes(own.Raw)) != Some(certificate) {
+          fail(Errors.New("the server has another certificate than the pinned one"))
+        }
+      }
+    )
+  }
+}

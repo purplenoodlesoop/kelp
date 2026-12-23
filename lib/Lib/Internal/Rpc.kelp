@@ -1,0 +1,123 @@
+/// What the server and the client of `Lib.Rpc` share: messages as bytes on both sides of connect, and
+/// connect's errors as `RpcError`.
+
+import Lib.Rpc (Calling, RpcError, Status)
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.String
+import Std.Task
+import Std.Time
+import go "bytes" as GoBytes
+import go "connectrpc.com/connect" as Connect
+import go "context" as Context
+import go "errors" as Errors
+import go "io" as Io
+
+/// A message in bytes, which is all that connect sees of it.
+Go.Ptr<GoBytes.Buffer> buffer[Go](Bytes bytes) {
+  GoBytes.NewBuffer(Go.fromBytes(bytes))
+}
+
+/// A form of messages: what makes the bytes that are sent from a buffer, and what a buffer gets of
+/// those that come.
+Connect.Codec codec[Go](
+  String name,
+  Go.Bytes fn[Go, Fail<Go.Error>](Go.Bytes) write,
+  Go.Bytes fn[Go, Fail<Go.Error>](Go.Bytes) read
+) {
+  Connect.Codec(
+    Name = () -> name,
+    Marshal = (message) -> match message {
+      Go.Ptr<GoBytes.Buffer> buffer -> write(buffer.Bytes()),
+      else -> unreachable("every message here is a buffer")
+    },
+    Unmarshal = (data, message) -> match message {
+      Go.Ptr<GoBytes.Buffer> buffer -> {
+        _ = buffer.Write(read(data))
+        ()
+      },
+      else -> unreachable("every message here is a buffer")
+    }
+  )
+}
+
+/// Runs the action, whose failures in Go become an `RpcError`.
+a failing[Calling, r](a fn[Fail<RpcError>, Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> fail(errorOf(error))
+  }
+}
+
+/// The error of a call. One that is not connect's is of a server that cannot listen.
+RpcError errorOf[Go, Async](Go.Error error) {
+  _endIfCancelled()
+  match error {
+    Go.Ptr<Connect.Error> own -> if _isLost(own.Code(), error) {
+      RpcError(status = Unavailable, message = "the connection was lost")
+    } else {
+      RpcError(status = _statusOf(own.Code()), message = own.Message())
+    },
+    else -> RpcError(status = Unavailable, message = Go.errorMessage(error))
+  }
+}
+
+// The cancellation of a task, by its caller or a deadline, breaks its calls, and
+// is the reason to give rather than the error that this looks like.
+_endIfCancelled[Async]() {
+  Task.sleep(Time.seconds(0))
+}
+
+// Connect says that a call was cancelled when its connection broke while it
+// sent, and that the protocol was broken when a stream stopped in the middle.
+Bool _isLost[Go](Connect.Code code, Go.Error error) {
+  isCutOff =
+    Errors.Is(error, Io.ErrUnexpectedEOF) ||
+    String.contains(Go.errorMessage(error), "incomplete envelope")
+  !Connect.IsWireError(error) &&
+    (code == Connect.CodeCanceled && !Errors.Is(error, Context.Canceled) ||
+      code == Connect.CodeInternal && isCutOff)
+}
+
+/// The code of connect that stands for the status.
+Connect.Code codeOf(Status status) {
+  match status {
+    Cancelled -> Connect.CodeCanceled,
+    Unknown -> Connect.CodeUnknown,
+    InvalidArgument -> Connect.CodeInvalidArgument,
+    DeadlineExceeded -> Connect.CodeDeadlineExceeded,
+    NotFound -> Connect.CodeNotFound,
+    AlreadyExists -> Connect.CodeAlreadyExists,
+    PermissionDenied -> Connect.CodePermissionDenied,
+    ResourceExhausted -> Connect.CodeResourceExhausted,
+    FailedPrecondition -> Connect.CodeFailedPrecondition,
+    Aborted -> Connect.CodeAborted,
+    OutOfRange -> Connect.CodeOutOfRange,
+    Unimplemented -> Connect.CodeUnimplemented,
+    Internal -> Connect.CodeInternal,
+    Unavailable -> Connect.CodeUnavailable,
+    DataLoss -> Connect.CodeDataLoss,
+    Unauthenticated -> Connect.CodeUnauthenticated
+  }
+}
+
+Status _statusOf(Connect.Code code) {
+  match code {
+    1 -> Cancelled,
+    3 -> InvalidArgument,
+    4 -> DeadlineExceeded,
+    5 -> NotFound,
+    6 -> AlreadyExists,
+    7 -> PermissionDenied,
+    8 -> ResourceExhausted,
+    9 -> FailedPrecondition,
+    10 -> Aborted,
+    11 -> OutOfRange,
+    12 -> Unimplemented,
+    13 -> Internal,
+    14 -> Unavailable,
+    15 -> DataLoss,
+    16 -> Unauthenticated,
+    else -> Unknown
+  }
+}

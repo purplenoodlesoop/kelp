@@ -2015,8 +2015,8 @@ island.v1.Peer.joined = Std.Time.Instant
   `None` for the default. So 0 counts as a missing number, unless the field is marked
   `optional` in the `.proto`.
 - Decoding fails for a required field that is missing and for content that is not of
-  the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc`
-  answers `InvalidArgument` with that text; `Rpc.refusing` gives a route its own answer
+  the type, and names the field: `Peer.address is not valid`. A server of `Lib.Rpc.Server`
+  answers `InvalidArgument` with that text; `Server.refusing` gives a route its own answer
   where every refusal has to be the same.
 - What is on the wire stays the same, so the other side need not know.
 
