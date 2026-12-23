@@ -6,6 +6,7 @@ package purity
 import (
 	"errors"
 	"math/rand"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -308,3 +309,24 @@ func Builder(n int) string {
 	}
 	return b.String()
 }
+
+// Values found out when the program starts differ from run to run.
+var (
+	tag     = os.Getenv("TAG")
+	host, _ = os.Hostname()
+	twice   = 2 * pid()
+	started int64
+	words   = strings.Fields("a b c")
+)
+
+func init() { started = time.Now().Unix() }
+
+func pid() int { return os.Getpid() }
+
+func ReadTag() string    { return tag }
+func ReadHost() string   { return host }
+func ReadTwice() int     { return twice }
+func ReadStarted() int64 { return started }
+
+// CountWords reads a value that is computed.
+func CountWords() int { return len(words) }

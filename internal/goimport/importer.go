@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -204,7 +205,7 @@ func (r *Real) Load(paths []string) map[string]error {
 	defer r.loadMu.Unlock()
 
 	set := map[string]bool{}
-	for _, p := range paths {
+	for _, p := range append(slices.Clone(paths), r.cfg.Program...) {
 		set[p] = true
 	}
 	var todo []string
@@ -254,7 +255,7 @@ func (r *Real) Load(paths []string) map[string]error {
 
 	errs := map[string]error{}
 	r.mu.Lock()
-	for p := range set {
+	for _, p := range paths {
 		if st := r.pkgs[p]; st != nil && st.err != nil {
 			errs[p] = st.err
 		}
@@ -422,13 +423,12 @@ func (r *Real) objects(path string, st *pkgState) {
 	if built {
 		return
 	}
-	r.ensurePurity(path)
+	t := r.ensurePurity(path)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if st.members != nil {
 		return
 	}
-	t := r.pure[path]
 	members := map[string]*types.GoObject{}
 	var list []*types.GoObject
 	for _, m := range st.desc.Members {
@@ -594,14 +594,15 @@ func (r *Real) Selector(recv types.GoType, name string) (*types.GoObject, error)
 			r.mu.Lock()
 			root := r.root[d.key()]
 			r.mu.Unlock()
+			var t *purityTable
 			if !s.Field && root != "" {
-				r.ensurePurity(root)
+				t = r.ensurePurity(root)
 			}
 			r.mu.Lock()
 			o = r.selected(recv, s, typeArgs(recv))
 			if !s.Field {
 				v := verdict{Why: "was not analysed"}
-				if t := r.pure[root]; t != nil {
+				if t != nil {
 					v = t.method(d.key(), name)
 				}
 				if recv.Kind == types.GoPointerType && !r.planner.Facts.is(factKey(recv.Elem.Pkg, "", recv.Elem.Name), factReadOnly, -1) {

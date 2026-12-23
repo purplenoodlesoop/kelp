@@ -174,6 +174,18 @@ agreesOnJson[Test, Go](Int seed, String text) {
   }
 }
 
+// Go takes the keys of a map in any order, and in some builds writes "proto:" with a space of
+// another kind.
+readsJsonTheSameWayEveryTime[Test]() {
+  Result<ProtobufError, Everything> read =
+    try(() -> Protobuf.fromJson("{\"byName\":{\"e\":1,\"c\":2,\"a\":3,\"d\":4,\"b\":5,\"f\":6}}"))
+  match read {
+    Ok(message) -> Test.assertEqual(["a", "b", "c", "d", "e", "f"], Map.keys(message.byName)),
+    Err(error) -> Test.assertEqual("", Protobuf.errorMessage(error))
+  }
+  Test.assertEqual(Err(ProtobufMalformed(message = "proto: unexpected EOF")), known("{"))
+}
+
 Result<ProtobufError, Known> known(String text) {
   try(() -> Protobuf.fromJson(text))
 }

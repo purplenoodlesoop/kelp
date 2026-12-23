@@ -1,8 +1,11 @@
-/// The person at the terminal, over `golang.org/x/term`. Reading lines and printing them is
-/// `Std.Process`.
+/// The person at the terminal, over `golang.org/x/term` and `github.com/pkg/term/termios`. Reading
+/// lines and printing them is `Std.Process`.
 
+import Std.Bits (Bits)
 import Std.Go
 import Std.Process
+import go "github.com/pkg/term/termios" as Termios
+import go "golang.org/x/sys/unix" as Unix
 import go "golang.org/x/term" as Term
 
 /// Whether standard input is a terminal, so that a question may be asked. Otherwise it is a file, a
@@ -12,20 +15,38 @@ Bool isThere[Go]() {
 }
 
 /// The next line of standard input, which a terminal does not show while it is typed. `None` at the
-/// end. A task that is cancelled while somebody types goes on until the line is complete.
+/// end. The terminal shows what is typed again afterwards, also when the task is cancelled.
 Option<Secret<String>> readSecret[Go, Async]() {
-  if isThere() {
-    match try(() -> Go.bytesToString(Term.ReadPassword(_standardInput))) {
-      Ok(line) -> {
-        // The end of the line was not shown either.
-        Process.printError("")
-        Some(secret(line))
-      },
-      Err(_) -> None
+  line = if isThere() { _withoutEcho(() -> Process.readLine()) } else { Process.readLine() }
+  Functor.map(line, Prelude.secret)
+}
+
+a _withoutEcho[Go, Async, r](a fn[r]() action) {
+  settings = Go.ptr(Unix.Termios())
+  match try(() -> Termios.Tcgetattr(Num.fromInt(_standardInput), settings)) {
+    // It went away: reading says so.
+    Err(_) -> action(),
+    Ok(_) -> {
+      before = Go.deref(settings)
+      using(
+        () -> _set(
+          Unix.Termios(...before, Lflag = Bits.and(before.Lflag, Bits.not(Num.fromInt(Unix.ECHO))))
+        ),
+        (_) -> {
+          _set(before)
+          // The end of the line was not shown either.
+          Process.printError("")
+        },
+        (_) -> action()
+      )
     }
-  } else {
-    Functor.map(Process.readLine(), Prelude.secret)
   }
+}
+
+// A terminal that went away needs no settings.
+_set[Go](Unix.Termios settings) {
+  _ = try(() -> Termios.Tcsetattr(Num.fromInt(_standardInput), Termios.TCSANOW, Go.ptr(settings)))
+  ()
 }
 
 Int _standardInput = 0

@@ -1,0 +1,19 @@
+/// What Lib.Command says about a program that failed. tests/lib_command has the rest.
+
+import Lib.Command
+import Std.Bytes
+
+aFailureHasTheLastLines[Test]() {
+  failed = Command.Output(
+    status = 3,
+    output = Empty.empty(),
+    errors = Bytes.fromString("1\n2\n\n3\n4\n5\n6 �\n")
+  )
+  result = try(() -> match Command.outputOf(Command.of("job", [])) {
+    Command.Commands.run(_) -> Ok(failed)
+  })
+  Test.assertEqual(
+    Err(Command.CommandFailed(program = "job", status = 3, errors = "2\n3\n4\n5\n6 �")),
+    result
+  )
+}

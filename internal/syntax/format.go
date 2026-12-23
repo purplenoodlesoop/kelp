@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"kelp/internal/diag"
@@ -525,7 +526,7 @@ func escapeText(s string, quote byte) string {
 			b.WriteString(`\0`)
 		case r == utf8.RuneError && size == 1:
 			b.WriteByte(s[i])
-		case r < 0x20 || r == 0x7f:
+		case unseen(s, i, r, size):
 			fmt.Fprintf(&b, `\u{%x}`, r)
 		default:
 			b.WriteString(s[i : i+size])
@@ -533,6 +534,23 @@ func escapeText(s string, quote byte) string {
 		i += size
 	}
 	return b.String()
+}
+
+// unseen reports whether the character r at s[i:] would not show in the source,
+// such as a space that does not break or a change of the direction of text. It is
+// then written as an escape, as Show does. A joiner between two characters that
+// are not ASCII belongs to them, in an emoji of several or in Persian.
+func unseen(s string, i int, r rune, size int) bool {
+	if r == ' ' || !unicode.In(r, unicode.Cc, unicode.Cf, unicode.Z, unicode.Co) {
+		return false
+	}
+	if r == '\u200c' || r == '\u200d' {
+		before, _ := utf8.DecodeLastRuneInString(s[:i])
+		after, _ := utf8.DecodeRuneInString(s[i+size:])
+		joins := func(r rune) bool { return r > 0x7f && r != utf8.RuneError && unicode.IsPrint(r) }
+		return !joins(before) || !joins(after)
+	}
+	return true
 }
 
 // quoteString renders s as a one-line Kelp string literal.

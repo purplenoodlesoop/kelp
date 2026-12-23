@@ -27,6 +27,10 @@ type Config struct {
 	Env []string
 	// BuildFlags are passed to the go command.
 	BuildFlags []string
+	// Program lists the Go packages of the whole program. The first load, of
+	// whichever package, loads them all: whether a function is pure can depend
+	// on every package, so no verdict may be given before they are known.
+	Program []string
 	// CacheDir is the directory of the on-disk cache of translated
 	// packages; without one nothing is kept.
 	CacheDir string

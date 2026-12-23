@@ -19,10 +19,7 @@ func TestRunLeavesSignalsToTheProgram(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go command is not on PATH")
 	}
-	kelp := filepath.Join(t.TempDir(), "kelp")
-	if out, err := exec.Command("go", "build", "-o", kelp, "../cmd/kelp").CombinedOutput(); err != nil {
-		t.Fatalf("building kelp: %v\n%s", err, out)
-	}
+	kelp := buildKelp(t)
 	proj := t.TempDir()
 	write(t, filepath.Join(proj, "go.mod"), "module example.org/signal\n\ngo 1.23\n")
 	write(t, filepath.Join(proj, "Main.kelp"), `import Std.Task
