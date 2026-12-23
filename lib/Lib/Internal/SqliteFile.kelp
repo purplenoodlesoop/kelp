@@ -1,0 +1,182 @@
+/// One open database, over `modernc.org/sqlite`.
+
+import Lib.Internal.Sql (Cell, Sql)
+import Std.Array
+import Std.Bytes (Bytes)
+import Std.Go
+import Std.String
+import go "database/sql" as Database
+import go "net/url" as Url
+import go "os" as Os
+import go "time" as GoTime
+import go "modernc.org/sqlite" as Driver
+
+opaque type File(Go.Ptr<Database.DB>)
+
+/// A transaction that has begun.
+opaque type Transaction(Go.Ptr<Database.Tx>)
+
+type FileError =
+  /// Another process held the file for longer than 5 s.
+  | Busy
+  /// The value is there already in these columns, which are written `table.column`.
+  | Taken(Array<String> columns)
+  | Referred
+  | Failed(String message)
+
+/// Opens the file, creating it with mode 0600 when it is missing.
+File open[Go, Async, Fail<FileError>](String path) {
+  _failing(() -> {
+    file = Os.OpenFile(path, Os.O_RDWR + Os.O_CREATE, 0o600)
+    file.Close()
+  })
+  _opened("file:" ++ _escaped(path))
+}
+
+/// The same with a database in memory.
+File inMemory[Go, Async, Fail<FileError>]() {
+  _opened("file::memory:")
+}
+
+close[Go, Fail<FileError>](File file) {
+  File(database) = file
+  _failing(() -> database.Close())
+}
+
+Transaction begin[Go, Async, Fail<FileError>](File file) {
+  File(database) = file
+  Transaction(_failing(() -> database.BeginTx(Go.nil)))
+}
+
+commit[Go, Async, Fail<FileError>](Transaction transaction) {
+  Transaction(own) = transaction
+  _failing(() -> own.Commit())
+}
+
+rollback[Go, Async, Fail<FileError>](Transaction transaction) {
+  Transaction(own) = transaction
+  _failing(() -> own.Rollback())
+}
+
+/// Runs a statement, and says how many rows it wrote or deleted.
+Int change[Go, Async, Fail<FileError>](File file, Option<Transaction> within, Sql statement) {
+  File(database) = file
+  run = match within {
+    Some(Transaction(own)) -> own.ExecContext,
+    None -> database.ExecContext
+  }
+  (text, values) = Sql.prepared(statement)
+  _failing(() -> {
+    result = run(text, _values(values))
+    result.RowsAffected()
+  })
+}
+
+Array<Array<Cell>> read[Go, Async, Fail<FileError>](
+  File file,
+  Option<Transaction> within,
+  Sql statement
+) {
+  File(database) = file
+  run = match within {
+    Some(Transaction(own)) -> own.QueryContext,
+    None -> database.QueryContext
+  }
+  (text, values) = Sql.prepared(statement)
+  _failing(() -> using(() -> run(text, _values(values)), (rows) -> rows.Close(), _rows))
+}
+
+// The path as part of a URI.
+String _escaped(String path) {
+  String.join(Functor.map(String.split(path, "/"), Url.PathEscape), "/")
+}
+
+File _opened[Go, Async, Fail<FileError>](String address) {
+  options = [
+    "_pragma=busy_timeout(5000)",
+    "_pragma=foreign_keys(1)",
+    "_pragma=secure_delete(1)",
+    "_txlock=immediate"
+  ]
+  _failing(() -> {
+    database = Database.OpenDB(Driver.NewConnector("${address}?${String.join(options, "&")}"))
+    // One connection: a database in memory is its connection's, and a
+    // transaction keeps the others waiting.
+    database.SetMaxOpenConns(1)
+    database.PingContext()
+    File(database)
+  })
+}
+
+Go.Slice<Go.Any> _values[Go](Array<Cell> cells) {
+  Go.arrayToSlice(Functor.map(cells, (cell) -> match cell {
+    NullCell -> Go.any(Go.nil),
+    IntCell(number) -> Go.any(number),
+    FloatCell(number) -> Go.any(number),
+    TextCell(text) -> Go.any(text),
+    BytesCell(bytes) -> Go.any(Go.fromBytes(bytes))
+  }))
+}
+
+Array<Array<Cell>> _rows[Go, Fail<Go.Error>](Go.Ptr<Database.Rows> rows) {
+  width = Array.length(Go.sliceToArray(rows.Columns()))
+  found = Go.sliceToArray(_scanned(rows, width, Go.arrayToSlice([])))
+  rows.Err()
+  found
+}
+
+Go.Slice<Array<Cell>> _scanned[Go, Fail<Go.Error>](
+  Go.Ptr<Database.Rows> rows,
+  Int width,
+  Go.Slice<Array<Cell>> found
+) {
+  if rows.Next() {
+    cells = Functor.map(Array.range(0, width), (_) -> Go.ptr(Go.any(Go.nil)))
+    scan = rows.Scan
+    scan(Go.arrayToSlice(Functor.map(cells, (cell) -> Go.any(cell))))
+    row = Functor.map(cells, (cell) -> _cell(Go.deref(cell)))
+    _scanned(rows, width, Go.sliceAppend(found, row))
+  } else {
+    found
+  }
+}
+
+// The driver gives a column that is declared as a date as a time.
+Cell _cell[Go](Go.Any value) {
+  match value {
+    Int number -> IntCell(number),
+    Float number -> FloatCell(number),
+    String text -> TextCell(text),
+    Go.Bytes bytes -> BytesCell(Go.toBytes(bytes)),
+    Bool bool -> IntCell(if bool { 1 } else { 0 }),
+    GoTime.Time time -> TextCell(time.Format(GoTime.RFC3339Nano)),
+    else -> NullCell
+  }
+}
+
+a _failing[Go, Fail<FileError>, r](a fn[Fail<Go.Error>, r]() action) {
+  match try(action) {
+    Ok(value) -> value,
+    Err(error) -> fail(_errorOf(error))
+  }
+}
+
+FileError _errorOf[Go](Go.Error error) {
+  message = Go.errorMessage(error)
+  match error {
+    Go.Ptr<Driver.Error> own -> match own.Code() {
+      // A foreign key, a primary key, a unique column and a row's number.
+      787 -> Referred,
+      1555 | 2067 | 2579 -> Taken(columns = _columnsIn(message)),
+      else code -> if code % 256 == 5 { Busy } else { Failed(message) }
+    },
+    else -> Failed(message)
+  }
+}
+
+// `constraint failed: UNIQUE constraint failed: members.name, members.at (2067)`
+Array<String> _columnsIn(String message) {
+  last = Foldable.fold(String.split(message, "failed: "), "", (_, part) -> part)
+  (columns, _) = getOr(String.splitOnce(last, " ("), (last, ""))
+  String.split(columns, ", ")
+}

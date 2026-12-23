@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -72,4 +73,53 @@ func Killed(path, folder string) (bool, error) {
 func Contains(path, text string) (bool, error) {
 	file, err := os.ReadFile(path)
 	return bytes.Contains(file, []byte(text)), err
+}
+
+// Run runs statements on the file, as another program does.
+func Run(path, statements string) error {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	_, err = db.Exec(statements)
+	return err
+}
+
+// Ask gives the rows of a query as lines, their values with a bar between.
+func Ask(path, query string) (string, error) {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return "", err
+	}
+	defer db.Close()
+	rows, err := db.Query(query)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	names, err := rows.Columns()
+	if err != nil {
+		return "", err
+	}
+	var lines []string
+	for rows.Next() {
+		values := make([]sql.NullString, len(names))
+		into := make([]any, len(names))
+		for i := range values {
+			into[i] = &values[i]
+		}
+		if err := rows.Scan(into...); err != nil {
+			return "", err
+		}
+		line := make([]string, len(names))
+		for i, value := range values {
+			line[i] = "-"
+			if value.Valid {
+				line[i] = value.String
+			}
+		}
+		lines = append(lines, strings.Join(line, "|"))
+	}
+	return strings.Join(lines, "\n"), rows.Err()
 }
