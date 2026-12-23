@@ -34,7 +34,7 @@ whatCannotRunSaysWhy[Test, Go, Async]() {
     run(Command.of("/", []))
   )
   Test.assertEqual(
-    Err(CommandNotStarted(program = "cat", message = "chdir /no/such: no such file or directory")),
+    Err(CommandNotStarted(program = "cat", message = "its folder: stat /no/such: no such file or directory")),
     run(Command(...Command.of("cat", []), folder = Some("/no/such")))
   )
   Test.assertEqual(Err(CommandKilled(program = "sh", signal = "killed")), run(shell("kill -9 $$")))

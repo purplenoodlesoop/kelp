@@ -1,0 +1,138 @@
+// A program that a person watches: at a terminal of its own, and without one.
+
+import Lib.Command (Command, CommandError)
+import Lib.Terminal
+import Std.Array
+import Std.File (FileError)
+import Std.Go
+import Std.Int
+import Std.Process
+import Std.String
+import Std.Task
+import Std.Time
+import go "example.org/wrappers/peer" as Peer
+
+// The checks of Nix have no search path, and bring `sleep`.
+String _withSleep(String script) {
+  "PATH=$KELP_TEST_FILES:$PATH; ${script}"
+}
+
+Result<CommandError, Int> _watched[Go, Async](String script) {
+  try(() -> Terminal.watched("/bin/sh", ["-c", _withSleep(script)], None))
+}
+
+// The program of the tests below. It runs in front of a terminal, and is nothing where there is none.
+aProgramAtATerminal[Test, Go, Async]() {
+  script = match Process.variable("SCENARIO") {
+    Some("interrupted") -> Some("sleep 300 & echo child $! .; echo ready; wait"),
+    Some("waiting") -> Some("echo ready; exec sleep 300"),
+    Some("trapped") -> Some(
+      "trap 'echo got INT; exit 7' INT; trap 'echo got TERM; exit 8' TERM; echo ready; " ++
+        "while :; do sleep 0.05; done"
+    ),
+    Some("asking") -> Some("echo name?; read name; echo hello $name; exit 3"),
+    else -> None
+  }
+  Foldable.forEach(script, (words) -> {
+    Process.print(match _watched(words) {
+      Ok(status) -> "ended with ${status}",
+      Err(error) -> Command.errorMessage(error)
+    })
+    // The terminal is this program's again.
+    Process.print("then ${getOr(Process.readLine(), "nothing")}")
+  })
+}
+
+Array<String> _shown[Go](String scenario, Array<String> steps) {
+  match try(() ->
+    Peer.AtATerminal("WatchedTest", "aProgramAtATerminal", scenario, Go.arrayToSlice(steps))
+  ) {
+    Ok(text) -> String.lines(text),
+    Err(error) -> unreachable(Go.errorMessage(error))
+  }
+}
+
+String _interrupt = "\u{3}"
+
+String _suspend = "\u{1a}"
+
+ctrlCEndsTheProgramAndAllThatItStarted[Test, Go, Async]() {
+  shown = _shown("interrupted", ["ready", _interrupt, "ended", "on\n"])
+  // Some shells die of the signal here, and others end with a number.
+  child = Array.filterMap(shown, (line) -> match String.words(line) {
+    ["child", number, "."] -> Int.parse(number),
+    else -> None
+  })
+  Test.assertEqual([False], Functor.map(child, (process) -> Peer.IsRunning(process)))
+  Test.assert(Array.contains(shown, "then on"))
+}
+
+ctrlCReachesTheProgramOnce[Test, Go, Async]() {
+  shown = _shown("trapped", ["ready", _interrupt, "ended", "on\n"])
+  heard = Array.filter(shown, (line) -> String.contains(line, "got "))
+  Test.assertEqual(["^Cgot INT"], heard)
+  Test.assert(Array.contains(shown, "ended with 7"))
+}
+
+theProgramHasTheKeyboard[Test, Go, Async]() {
+  shown = _shown("asking", ["name?", _suspend ++ "ann\n", "ended", "on\n"])
+  Test.assert(Array.contains(shown, "hello ann"))
+  Test.assert(Array.contains(shown, "ended with 3"))
+  Test.assert(Array.contains(shown, "then on"))
+}
+
+aProgramThatCtrlCKillsWasKilled[Test, Go, Async]() {
+  shown = _shown("waiting", ["ready", _interrupt, "ended", "on\n"])
+  Test.assert(Array.contains(shown, "^C/bin/sh was ended by a signal: interrupt"))
+}
+
+withoutATerminalTheStatusTells[Test, Go, Async]() {
+  Test.assertEqual((Ok(0), Ok(7)), (_watched("true"), _watched("exit 7")))
+  Test.assertEqual(
+    Err(Command.CommandKilled(program = "/bin/sh", signal = "killed")),
+    _watched("kill -9 $$")
+  )
+  Test.assertEqual(
+    Err(Command.CommandNotFound(program = "no-such")),
+    try(() -> Terminal.watched("no-such", [], None))
+  )
+}
+
+// Asks for the number of a process that the script writes to `child`, cancels the script, and says
+// whether the process is still there.
+Result<FileError, Option<Bool>> _afterCancelling[Go, Async](
+  String script,
+  fn[Go, Async](String) run
+) {
+  try(() -> {
+    with folder = File.temporary()
+    Task.race(() -> run("cd ${folder}; ${script}"), () -> _untilThere("${folder}/child"))
+    child = Int.parse(String.trim(File.read("${folder}/child")))
+    Functor.map(child, (process) -> Peer.IsRunning(process))
+  })
+}
+
+_untilThere[Go, Async, Fail<FileError>](String path) {
+  written = Functor.map(File.info(path), (found) -> found.size > 0)
+  if written != Some(True) {
+    Task.sleep(Time.milliseconds(5))
+    _untilThere(path)
+  }
+}
+
+aCancelledProgramEndsWithAllThatItStarted[Test, Go, Async]() {
+  script = "sleep 300 & echo $! > child; wait"
+  Test.assertEqual(Ok(Some(False)), _afterCancelling(script, (all) -> { _ = _watched(all) }))
+  Test.assertEqual(
+    Ok(Some(False)),
+    _afterCancelling(script, (all) -> {
+      with Command.run()
+      _ = Command.Commands.run(Command.of("/bin/sh", ["-c", _withSleep(all)]))
+    })
+  )
+}
+
+whatDoesNotEndWhenAskedIsKilled[Test, Go, Async]() {
+  script = "(trap '' TERM; echo $(exec /bin/sh -c 'echo $PPID') > child; while :; do sleep 0.1; done) & wait"
+  Test.assertEqual(Ok(Some(False)), _afterCancelling(script, (all) -> { _ = _watched(all) }))
+}

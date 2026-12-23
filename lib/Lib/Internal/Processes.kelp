@@ -1,0 +1,123 @@
+/// Programs that end together with all that they started, for `Lib.Command` and `Lib.Terminal`.
+
+import Std.Go
+import Std.String
+import go "errors" as Errors
+import go "io/fs" as Fs
+import go "os" as Os
+import go "os/exec" as Exec
+import go "syscall" as Syscall
+import go "time" as GoTime
+
+type CommandError =
+  | CommandNotFound(String program)
+  | CommandNotStarted(String program, String message)
+  /// A signal ended it: `killed`.
+  | CommandKilled(String program, String signal)
+  /// It wrote more than its limit, and was ended.
+  | CommandTooLong(String program, Int limit)
+  /// Only from `outputOf`: it ended with another status than 0, with the last lines of its standard
+  /// error.
+  | CommandFailed(String program, Int status, String errors)
+
+/// How long a program that was asked to end may take.
+GoTime.Duration _patience = 5 * GoTime.Second
+
+/// Runs a program that leads a group of its own, and gives its status. When the task is cancelled,
+/// everything in the group is asked to end, and killed when it still runs after `_patience`. What the
+/// program started ends in the same way when a signal ended the program, and goes on when the program
+/// ended by itself.
+Int run[Go, Async, Fail<CommandError>](String program, Go.Ptr<Exec.Cmd> process) {
+  _requireFolder(program, process.Dir)
+  (ended, _) = runState(None, () -> {
+    Go.update(process, (
+      Cancel = () -> {
+        deadline = GoTime.Now().Add(_patience)
+        State.update((_) -> Some(deadline))
+        signal(process, Syscall.SIGTERM)
+      },
+      WaitDelay = _patience
+    ))
+    finally(
+      () -> Foldable.forEach(State.get(), (deadline) -> _awaitEnd(process, deadline)),
+      () -> try(() -> process.Run())
+    )
+  })
+  match ended {
+    Ok(_) -> 0,
+    Err(error) -> {
+      if _wasKilled(error) { endRest(process) }
+      _statusOf(program, error)
+    }
+  }
+}
+
+// The system's own error for a folder that is missing is the one for a program that is.
+_requireFolder[Go, Fail<CommandError>](String program, String folder) {
+  if folder != "" {
+    mapError(
+      (error) -> CommandNotStarted(program, message = "its folder: ${Go.errorMessage(error)}"),
+      () -> { _ = Os.Stat(folder) }
+    )
+  }
+}
+
+Bool _wasKilled[Go](Go.Error error) {
+  match error {
+    Go.Ptr<Exec.ExitError> ended -> ended.ExitCode() < 0,
+    else -> False
+  }
+}
+
+/// Ends what is left of the program's group, once the program itself is gone.
+endRest[Go](Go.Ptr<Exec.Cmd> process) {
+  signal(process, Syscall.SIGTERM)
+  _awaitEnd(process, GoTime.Now().Add(_patience))
+}
+
+/// To all that is left of the program's group.
+signal[Go](Go.Ptr<Exec.Cmd> process, Syscall.Signal signal) {
+  _ = try(() -> _send(process, signal))
+}
+
+_send[Go, Fail<Go.Error>](Go.Ptr<Exec.Cmd> process, Syscall.Signal signal) {
+  Foldable.forEach(process.Process, (running) -> Syscall.Kill(-running.Pid, signal))
+}
+
+// The program itself is gone, and those that it started may still be ending. After the deadline they
+// are killed. One that the system cannot kill, since it waits for a disk, is not waited for.
+_awaitEnd[Go](Go.Ptr<Exec.Cmd> process, GoTime.Time deadline) {
+  // Nothing is sent: the signal 0 asks whether anybody is there.
+  isThere = toOption(try(() -> _send(process, 0))) != None
+  late = GoTime.Since(deadline)
+  if isThere && late < GoTime.Second {
+    if late > 0 { signal(process, Syscall.SIGKILL) }
+    GoTime.Sleep(10 * GoTime.Millisecond)
+    _awaitEnd(process, deadline)
+  }
+}
+
+// The status of a program that ran, and why there is none otherwise.
+Int _statusOf[Go, Fail<CommandError>](String program, Go.Error error) {
+  match error {
+    Go.Ptr<Exec.ExitError> ended -> if _wasKilled(error) {
+      signal = getOr(String.stripPrefix(ended.Error(), "signal: "), ended.Error())
+      fail(CommandKilled(program, signal))
+    } else {
+      ended.ExitCode()
+    },
+    // It ended well, and one that it started still has its output open.
+    else -> if Errors.Is(error, Exec.ErrWaitDelay) {
+      0
+    } else if _isMissing(error) {
+      fail(CommandNotFound(program))
+    } else {
+      fail(CommandNotStarted(program, message = Go.errorMessage(error)))
+    }
+  }
+}
+
+// A name is looked for on the search path, and a path is not.
+Bool _isMissing[Go](Go.Error error) {
+  Errors.Is(error, Exec.ErrNotFound) || Errors.Is(error, Fs.ErrNotExist)
+}

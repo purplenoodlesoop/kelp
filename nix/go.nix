@@ -76,6 +76,7 @@ let
       (project {
         src = ../tests/wrappers;
         testTimeout = "3m";
+        testFiles.sleep = lib.getExe' pkgs.coreutils "sleep";
       }).checks.${system}
   );
 
