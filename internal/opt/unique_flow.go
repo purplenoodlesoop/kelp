@@ -23,10 +23,10 @@ type flow struct {
 	shapes  map[*core.Var]*shape
 	holders map[int][]place
 	kept    map[int]bool // regions of parameters that are not owned
-	lost    map[int]bool // changes along the code; never written to, but replaced
+	lost    bits         // changes along the code
 	exits   map[int]*exit
-	// cells has what every cell that is followed holds now, by its region. Like
-	// lost it is replaced and never written to.
+	// cells has what every cell that is followed holds now, by its region. It is
+	// replaced and never written to.
 	cells map[int]*shape
 	made  map[*core.Var]*core.Call // new arrays: calls of _arrayMake
 	some  map[*core.Var]bool       // arrays written with at least one item
@@ -34,7 +34,7 @@ type flow struct {
 
 type exit struct {
 	shape *shape
-	lost  map[int]bool
+	lost  bits
 	cells []map[int]*shape
 }
 
@@ -46,9 +46,8 @@ func (u *uniquer) analyze(v *version) {
 	v.calls, v.does = nil, false
 	d := v.def
 	f := &flow{
-		u: u, v: v, shapes: map[*core.Var]*shape{}, holders: map[int][]place{}, kept: map[int]bool{}, lost: map[int]bool{lostRegion: true},
+		u: u, v: v, shapes: map[*core.Var]*shape{}, holders: map[int][]place{}, kept: map[int]bool{}, lost: bits(nil).with(lostRegion),
 		exits: map[int]*exit{}, cells: map[int]*shape{}, made: map[*core.Var]*core.Call{}, some: map[*core.Var]bool{},
-		live: &liveness{u: u, after: map[core.Expr]places{}, exits: map[int]places{}},
 	}
 	owned := map[string]bool{}
 	for _, p := range strings.Fields(v.owned) {
@@ -70,9 +69,10 @@ func (u *uniquer) analyze(v *version) {
 			own[inside(i)] = sh.regions[0]
 		}
 	}
-	f.live.findCells(d)
-	// The caller reads its cells again.
-	f.live.back(d.Body, places{}.with(f.live.cells...))
+	if v.live == nil {
+		v.live = u.newLiveness(d)
+	}
+	f.live = v.live
 	body, s := f.eval(d.Body)
 	d.Body = body
 	result := d.Scheme.Type
@@ -91,7 +91,7 @@ func (u *uniquer) analyze(v *version) {
 	}
 	sum := &summary{shape: f.name(ends, names), lost: map[string]bool{}}
 	for r, p := range names {
-		if f.lost[r] {
+		if f.lost.has(r) {
 			sum.lost[p] = true
 		}
 	}
@@ -141,7 +141,7 @@ func (f *flow) name(values []named, params map[int]string) map[string][]string {
 			if p, ok := params[r]; ok {
 				names = append(names, p)
 			}
-			if f.lost[r] {
+			if f.lost.has(r) {
 				names = append(names, "lost")
 			} else if _, ok := params[r]; !ok {
 				names = append(names, "new "+strings.Join(at[r], " "))
@@ -178,7 +178,7 @@ func (f *flow) lose(ss ...*shape) {
 	var rs []int
 	for _, s := range ss {
 		for _, r := range s.all() {
-			if !f.lost[r] {
+			if !f.lost.has(r) {
 				rs = append(rs, r)
 			}
 		}
@@ -194,22 +194,11 @@ func (f *flow) lose(ss ...*shape) {
 		}
 	}
 	defer func() { f.lose(held...) }()
-	lost := make(map[int]bool, len(f.lost)+len(rs))
-	for r := range f.lost {
-		lost[r] = true
-	}
-	for _, r := range rs {
-		lost[r] = true
-	}
-	f.lost = lost
+	f.lost = f.lost.with(rs...)
 }
 
-func (f *flow) alsoLost(m map[int]bool) {
-	for r := range m {
-		if !f.lost[r] {
-			f.lose(one(r))
-		}
-	}
+func (f *flow) alsoLost(rs bits) {
+	rs.each(func(r int) { f.lose(one(r)) })
 }
 
 // setCell notes what a cell holds now, or that it is not followed any more.
@@ -225,7 +214,7 @@ func (f *flow) setCell(r int, in *shape, followed bool) {
 
 // cell returns the region of the one cell that a value is, when it is followed.
 func (f *flow) cell(s *shape) (int, bool) {
-	if s == nil || s.parts != nil || len(s.regions) != 1 || f.lost[s.regions[0]] {
+	if s == nil || s.parts != nil || len(s.regions) != 1 || f.lost.has(s.regions[0]) {
 		return 0, false
 	}
 	_, ok := f.cells[s.regions[0]]
@@ -256,11 +245,11 @@ func joinCells(ways []map[int]*shape) map[int]*shape {
 // passed the cells among them, which the step sees to itself.
 func (f *flow) owned(rs []int, after places, others []int, passed ...int) bool {
 	for _, r := range rs {
-		if f.lost[r] || f.kept[r] || slices.Contains(others, r) {
+		if f.lost.has(r) || f.kept[r] || slices.Contains(others, r) {
 			return false
 		}
 		for _, h := range f.holders[r] {
-			if after[place{h.v, ""}] || after[h] || (h.field == "" || h.field == itself) && after[place{h.v, anyField}] {
+			if after.has(place{h.v, ""}) || after.has(h) || (h.field == "" || h.field == itself) && after.has(place{h.v, anyField}) {
 				return false
 			}
 		}
@@ -276,7 +265,7 @@ func (f *flow) owned(rs []int, after places, others []int, passed ...int) bool {
 						if field == itself {
 							field = anyField
 						}
-						used = used || after[place{h.v, content}] || after[place{h.v, content + field}]
+						used = used || after.has(place{h.v, content}) || after.has(place{h.v, content + field})
 					}
 				}
 			})
@@ -298,15 +287,13 @@ func (f *flow) fresh(t types.Type) *shape {
 // afterwards, but not in the other ways.
 func (f *flow) branches(fns ...func()) {
 	before, cells := f.lost, f.cells
-	after := map[int]bool{}
+	var after bits
 	var ways []map[int]*shape
 	for _, fn := range fns {
 		f.lost, f.cells = before, cells
 		fn()
 		ways = append(ways, f.cells)
-		for r := range f.lost {
-			after[r] = true
-		}
+		after = after.or(f.lost)
 	}
 	f.lost = after
 	if len(ways) > 0 {
@@ -434,7 +421,7 @@ func (f *flow) eval(x core.Expr) (core.Expr, *shape) {
 		f.branches(fns...)
 		return x, out
 	case *core.Catch:
-		e := &exit{lost: map[int]bool{}}
+		e := &exit{}
 		f.exits[x.ID] = e
 		y, s := f.eval(x.Body)
 		x.Body = y
@@ -446,9 +433,7 @@ func (f *flow) eval(x core.Expr) (core.Expr, *shape) {
 		x.Value = y
 		e := f.exits[x.ID]
 		e.shape = join(e.shape, s)
-		for r := range f.lost {
-			e.lost[r] = true
-		}
+		e.lost = e.lost.or(f.lost)
 		e.cells = append(e.cells, f.cells)
 		return x, nil
 	case *core.Lambda:
@@ -745,7 +730,7 @@ func (f *flow) call(x *core.Call) (core.Expr, *shape) {
 		c, ok := cells[i]
 		switch {
 		case !ok:
-		case slices.Contains(strings.Fields(v.owned), onlyCell(i)) && !f.lost[c]:
+		case slices.Contains(strings.Fields(v.owned), onlyCell(i)) && !f.lost.has(c):
 			f.setCell(c, left(inCell(d.Params[i].Type), inside(i)), true)
 		default:
 			f.lose(one(c))

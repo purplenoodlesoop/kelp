@@ -5,6 +5,7 @@ package opt
 // builds. These tests are about Verify and tidy themselves.
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -70,5 +71,35 @@ func TestTidyKeepsWhatRuns(t *testing.T) {
 	body, ok := m.Defs[0].Body.(*core.Block)
 	if !ok || len(body.Stmts) != 1 || body.Stmts[0].(*core.Let).Value != core.Expr(crash) {
 		t.Errorf("the division that may crash should be all that is left, got %#v", m.Defs[0].Body)
+	}
+}
+
+// TestInPlaceLongFunction: the analysis for in-place updates notes for each step
+// which variables are used later. In a long function with many arrays that was
+// most of the time of a release build, and gigabytes.
+func TestInPlaceLongFunction(t *testing.T) {
+	const n = 4000
+	ints := &types.App{Fun: types.Array, Arg: types.Int}
+	i := core.Info{Type: ints}
+	keep := &core.Global{Name: types.QName{Module: "Main", Name: "keep"}, Arity: 1, Info: core.Info{
+		Type: &types.Func{Params: []types.Type{ints}, Result: types.Unit, Effects: types.PureRow()}}}
+	block := &core.Block{Info: core.Info{Type: types.Int}, Result: intLit(0)}
+	vars := make([]*core.Var, n)
+	for k := range vars {
+		vars[k] = &core.Var{Name: "a", ID: k + 1, Type: ints}
+		block.Stmts = append(block.Stmts, bind(vars[k], &core.Array{Info: i, Elems: []core.Expr{intLit(int64(k))}}))
+	}
+	for _, v := range vars {
+		block.Stmts = append(block.Stmts, &core.Do{X: &core.Call{Info: core.Info{Type: types.Unit}, Fn: keep, Args: []core.Expr{local(v)}}})
+	}
+	m := program(nil, block)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	updateInPlace(m, &supply{}, nil)
+	runtime.ReadMemStats(&after)
+	if mb := (after.TotalAlloc - before.TotalAlloc) >> 20; mb > 100 {
+		t.Errorf("%d MB for %d arrays", mb, n)
+	} else {
+		t.Logf("%d MB", mb)
 	}
 }
