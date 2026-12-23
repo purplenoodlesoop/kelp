@@ -1,8 +1,8 @@
 /// Files and folders. A path is written with `/` and starts from the working directory unless it
 /// begins with `/`. Whole files are read into memory; for larger ones use Go's `os`.
 ///
-/// These functions do not end when their task is cancelled. That shows only where the system makes them
-/// wait for another program, as a named pipe does until somebody writes to it.
+/// These functions do not end when their task is cancelled. That shows only where the system makes
+/// them wait for another program, as a named pipe does until somebody writes to it.
 
 import Std.Bytes (Bytes)
 import Std.Time (Instant)

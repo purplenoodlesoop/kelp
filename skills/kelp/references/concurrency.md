@@ -23,6 +23,8 @@ one fails the others are cancelled. There are no locks and no data races.
 - Cancelling reaches a task where it waits or runs code that requires `Async`. Pure
   work runs to its end, under `Task.timeout` and `Task.race` too. To make long work
   stop, let the function that loops require `Async`, as `countTo` below does.
+- A task that is cancelled before its first step does nothing at all, so cleanup
+  that must happen (`using`, `finally`) belongs around the scope, not inside the task.
 - Do not wait by polling: receive from a channel. Do not put `Chan.receive` under
   `Task.timeout` or `Task.race` either: a value received just as the time runs out
   is lost. `Chan.onTimeout(duration, () -> ...)` is a case of `Chan.select`.
