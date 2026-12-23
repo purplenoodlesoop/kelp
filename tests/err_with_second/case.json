@@ -1,0 +1,58 @@
+{
+  "command": "test",
+  "want": {
+    "exit": 1,
+    "diagnostics": [
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 29,
+        "col": 5,
+        "message": "the Db of the function given to inDatabase is a second one"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 36,
+        "col": 34,
+        "message": "the Db of the function given to inDatabase is a second one"
+      },
+      {
+        "code": "E0400",
+        "file": "Main.kelp",
+        "line": 46,
+        "col": 5,
+        "message": "the Db of the function given to inDatabase is a second one"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "files": "steps/1",
+      "want": {
+        "exit": 0,
+        "diagnostics": [],
+        "tests": [
+          {
+            "module": "Main",
+            "test": "theDatabaseKeepsOrders",
+            "pure": true,
+            "status": "pass"
+          },
+          {
+            "module": "Main",
+            "test": "theSameInCalls",
+            "pure": true,
+            "status": "pass"
+          },
+          {
+            "module": "Main",
+            "test": "bothInSteps",
+            "pure": true,
+            "status": "pass"
+          }
+        ]
+      }
+    }
+  ]
+}

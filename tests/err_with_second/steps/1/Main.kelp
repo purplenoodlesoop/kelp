@@ -1,0 +1,51 @@
+// A handler that needs the database itself, around steps that use it, too. The
+// message is that of the nested calls, and names the handler.
+
+effect Db {
+  Int get(String key)
+}
+
+effect Orders {
+  Int find(String id)
+}
+
+type Stored = [Db, Fail<String>]
+
+a memory[r](a fn[Db, r]() action) {
+  match action() {
+    Db.get(key) -> if key == "x" { 1 } else { 2 }
+  }
+}
+
+a inDatabase[Stored, r](a fn[Orders, Stored, r]() action) {
+  match action() {
+    Orders.find(id) -> if id == "" { fail("no id") } else { Db.get(id) }
+  }
+}
+
+theDatabaseKeepsOrders[Test]() {
+  total = try(() -> {
+    with memory()
+    with inDatabase()
+    Db.get("x") + Orders.find("y")
+  })
+  Test.assertEqual(Ok(3), total)
+}
+
+theSameInCalls[Test]() {
+  total = try(() -> memory(() -> inDatabase(() -> {
+    if Db.get("x") > 1 { fail("many") }
+    Orders.find("y")
+  })))
+  Test.assertEqual(Ok(2), total)
+}
+
+bothInSteps[Test]() {
+  total = try(() -> {
+    with memory()
+    with inDatabase()
+    if Db.get("x") > 1 { fail("many") }
+    Orders.find("y")
+  })
+  Test.assertEqual(Ok(2), total)
+}

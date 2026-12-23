@@ -21,8 +21,10 @@ import (
 // effectCall is an expression with effects, or the matched expression of a match
 // that handles some.
 type effectCall struct {
-	span diag.Span
-	row  *types.EffectRow
+	// span is what messages speak of, for a step "with" its own line; what is
+	// inside the call lies in whole.
+	span, whole diag.Span
+	row         *types.EffectRow
 	// fn is the called function and args what it is given, nil for an
 	// operation; given are the arguments as written.
 	fn    core.Expr
@@ -51,12 +53,12 @@ func size(s diag.Span) int { return s.End.Offset - s.Start.Offset }
 func (b *body) around(at diag.Span) []*effectCall {
 	var out []*effectCall
 	for _, k := range b.calls {
-		if within(at, k.span) && (k.handles != nil || size(k.span) > size(at)) {
+		if within(at, k.whole) && (k.handles != nil || size(k.whole) > size(at)) {
 			out = append(out, k)
 		}
 	}
 	slices.SortStableFunc(out, func(a, b *effectCall) int {
-		if n := cmp.Compare(size(a.span), size(b.span)); n != 0 {
+		if n := cmp.Compare(size(a.whole), size(b.whole)); n != 0 {
 			return n
 		}
 		return len(a.handles) - len(b.handles) // a match is around what it looks at
@@ -96,7 +98,7 @@ func (c *checker) takes(k *effectCall, at diag.Span, label types.Type) (taken, n
 		return taken, 0
 	}
 	for i, a := range k.given {
-		if i < len(f.Params) && within(at, a.Value.Span()) {
+		if i < len(f.Params) && within(at, syntax.Whole(a.Value)) {
 			if p, ok := types.Resolve(f.Params[i]).(*types.Func); ok {
 				taken += named(p.Effects, label)
 			}
@@ -108,7 +110,7 @@ func (c *checker) takes(k *effectCall, at diag.Span, label types.Type) (taken, n
 // outOf follows the effects label of l from the span at out of the region around it.
 func (c *checker) outOf(b *body, at, region diag.Span, l leak, label types.Type) leak {
 	for _, k := range b.around(at) {
-		if !within(k.span, region) || k.handles != nil && k.span == region {
+		if !within(k.whole, region) || k.handles != nil && k.whole == region {
 			break
 		}
 		taken, needs := c.takes(k, at, label)
@@ -158,18 +160,18 @@ func (c *checker) leaks(b *body, region diag.Span, label types.Type, seen []*cor
 		}
 	}
 	for _, k := range b.calls {
-		if k.row == nil || !within(k.span, region) {
+		if k.row == nil || !within(k.whole, region) {
 			continue
 		}
 		if n := countType(types.ZonkRow(k.row).Labels, label); n > 1 {
 			if s := c.beside(k.fn, label); s != nil {
-				out = append(out, c.outOf(b, k.span, region, leak{call: k, n: n}, label))
+				out = append(out, c.outOf(b, k.whole, region, leak{call: k, n: n}, label))
 			}
 		}
-		use(k.span, k.fn)
+		use(k.whole, k.fn)
 		for i, a := range k.given {
 			if i < len(k.args) {
-				use(a.Value.Span(), k.args[i])
+				use(syntax.Whole(a.Value), k.args[i])
 			}
 		}
 	}
@@ -400,14 +402,14 @@ func (c *checker) reportSecond(x *ctx, call *effectCall, label types.Type) bool 
 	if needed <= allowed {
 		return false
 	}
-	if c.blame(x, call, c.leaks(x.b, call.span, label, nil), label, allowed) {
+	if c.blame(x, call, c.leaks(x.b, call.whole, label, nil), label, allowed) {
 		return true
 	}
 	if allowed == 0 {
 		return false
 	}
 	shown := c.show(label)[0]
-	if c.inTypeArgument(x.b, call.span, label, shown) {
+	if c.inTypeArgument(x.b, call.whole, label, shown) {
 		return true
 	}
 	c.add(diag.Errorf(CodeUnhandledEffect, call.span, "two different %s arrive here, and there is a handler for one", shown).
@@ -421,7 +423,7 @@ func (c *checker) reportSecond(x *ctx, call *effectCall, label types.Type) bool 
 func (c *checker) inTypeArgument(b *body, region diag.Span, label types.Type, shown string) bool {
 	for _, k := range b.calls {
 		sel, ok := bare(k.fn).(*core.Select)
-		if !ok || !within(k.span, region) || countType(types.ZonkRow(k.row).Labels, label) < 2 {
+		if !ok || !within(k.whole, region) || countType(types.ZonkRow(k.row).Labels, label) < 2 {
 			continue
 		}
 		if f, _ := c.declaredFunc(sel); f == nil || f.Effects == nil || f.Effects.Tail == nil || named(f.Effects, label) == 0 {
@@ -454,8 +456,12 @@ func (c *checker) secondIn(x *ctx, span diag.Span, ce core.Expr, label types.Typ
 		return false
 	}
 	allowed := countType(types.ZonkRow(sup).Labels, label)
-	ls := append(c.leaks(x.b, span, label, nil), c.leaksOf(x.b, ce, label, nil)...)
-	return allowed > 0 && c.blame(x, &effectCall{span: span}, ls, label, allowed)
+	whole := span
+	if l, ok := ce.(*core.Lambda); ok {
+		whole = span.Join(core.SpanOf(l.Body)) // that of a step "with" is below it
+	}
+	ls := append(c.leaks(x.b, whole, label, nil), c.leaksOf(x.b, ce, label, nil)...)
+	return allowed > 0 && c.blame(x, &effectCall{span: span, whole: whole}, ls, label, allowed)
 }
 
 // blame reports the call among ls that makes two of one effect, of which more
@@ -465,7 +471,7 @@ func (c *checker) blame(x *ctx, at *effectCall, ls []leak, label types.Type, all
 	if len(ls) == 0 {
 		return false
 	}
-	l := slices.MinFunc(ls, func(a, b leak) int { return cmp.Compare(size(a.call.span), size(b.call.span)) })
+	l := slices.MinFunc(ls, func(a, b leak) int { return cmp.Compare(size(a.call.whole), size(b.call.whole)) })
 	if i := slices.IndexFunc(ls, func(l leak) bool { return l.call == at }); i >= 0 {
 		l = ls[i]
 	}
@@ -495,7 +501,7 @@ func (c *checker) blame(x *ctx, at *effectCall, ls []leak, label types.Type, all
 	}
 	server := l.server
 	if server == nil {
-		server = c.serverOf(x.b, call.span, label)
+		server = c.serverOf(x.b, call.whole, label)
 	}
 	other := "nothing handles the other"
 	switch {
@@ -658,7 +664,7 @@ func (c *checker) performer(b *body, call *effectCall, s *besideRow, label types
 			continue
 		}
 		arg := call.given[i].Value.Span()
-		if best, ok := c.performerIn(b, arg, label); ok {
+		if best, ok := c.performerIn(b, syntax.Whole(call.given[i].Value), label); ok {
 			return best, true
 		}
 		if t := types.Zonk(core.TypeOf(call.args[i])); performs(t, label) {
@@ -670,16 +676,20 @@ func (c *checker) performer(b *body, call *effectCall, s *besideRow, label types
 
 // performerIn finds the smallest expression in a region that performs label
 // without handling it there.
-func (c *checker) performerIn(b *body, region diag.Span, label types.Type) (best diag.Span, ok bool) {
+func (c *checker) performerIn(b *body, region diag.Span, label types.Type) (diag.Span, bool) {
+	var best *effectCall
 	for _, k := range b.calls {
-		if k.row == nil || !within(k.span, region) || !containsType(types.ZonkRow(k.row).Labels, label) || ok && size(k.span) >= size(best) {
+		if k.row == nil || !within(k.whole, region) || !containsType(types.ZonkRow(k.row).Labels, label) || best != nil && size(k.whole) >= size(best.whole) {
 			continue
 		}
-		if c.outOf(b, k.span, region, leak{n: 1}, label).n > 0 {
-			best, ok = k.span, true
+		if c.outOf(b, k.whole, region, leak{n: 1}, label).n > 0 {
+			best = k
 		}
 	}
-	return best, ok
+	if best == nil {
+		return diag.Span{}, false
+	}
+	return best.span, true
 }
 
 // performs reports whether label is in a row of the type of a value.

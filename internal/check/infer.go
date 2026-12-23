@@ -886,7 +886,7 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 		}
 	}
 	if !reads() && !c.makesSlice(fnCore, e) {
-		c.effectsOf(x, &effectCall{span: e.Span(), fn: fnCore, args: args, given: e.Args}, f.Effects)
+		c.effectsOf(x, &effectCall{span: e.Span(), whole: syntax.Whole(e), fn: fnCore, args: args, given: e.Args}, f.Effects)
 	}
 	fit()
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: args}, f.Result
@@ -1462,7 +1462,7 @@ func (c *checker) inferBinary(x *ctx, e *syntax.Binary) (core.Expr, types.Type) 
 		x.b.wanted = append(x.b.wanted[:at], x.b.wanted[at+1:]...)
 		return errExpr(e.Span()), types.ErrorType
 	}
-	c.effectsOf(x, &effectCall{span: e.Span(), fn: fn}, f.Effects)
+	c.effectsOf(x, &effectCall{span: e.Span(), whole: e.Span(), fn: fn}, f.Effects)
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fn, Args: []core.Expr{l, r}}, f.Result
 }
 

@@ -53,3 +53,92 @@ Main.kelp:71:12: error[E0300]: type mismatch: expected Int fn[Fail<String>](), f
 71 |   applyTwo(action)
    |            ^~~~~~
     note: the function requires Fail<Int>, which the expected type does not allow
+== Steps.kelp
+Steps.kelp:40:14: error[E0400]: the Db of the function given to kept is a second one, beside the Db that kept requires itself
+40 |   real(() -> kept(() -> Db.get("x") + Orders.find("y")))
+   |              ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Steps.kelp:40:25: note: the second one: this performs Db
+Steps.kelp:17:3: note: kept requires Db itself
+    note: each needs a handler: real handles the Db of kept itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of kept, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of kept
+Steps.kelp:45:3: error[E0400]: the Db of the function given to kept is a second one, beside the Db that kept requires itself
+45 |   with kept()
+   |   ^~~~~~~~~~~
+Steps.kelp:46:3: note: the second one: this performs Db
+Steps.kelp:17:3: note: kept requires Db itself
+    note: each needs a handler: real handles the Db of kept itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of kept, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of kept
+Steps.kelp:52:5: error[E0400]: the Db of the function given to kept is a second one, beside the Db that kept requires itself
+52 |     with kept()
+   |     ^~~~~~~~~~~
+Steps.kelp:53:9: note: the second one: this performs Db
+Steps.kelp:17:3: note: kept requires Db itself
+    note: each needs a handler: real handles the Db of kept itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of kept, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of kept
+Steps.kelp:61:5: error[E0400]: the Db of the function given to stored is a second one, beside the Db that stored requires itself
+61 |     with stored()
+   |     ^~~~~~~~~~~~~
+Steps.kelp:62:5: note: the second one: this performs Db
+Steps.kelp:23:3: note: stored requires Db itself
+    note: each needs a handler: real handles the Db of stored itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of stored, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of stored
+Steps.kelp:69:3: error[E0400]: the Db of the function given to kept is a second one, beside the Db that kept requires itself
+69 |   with kept()
+   |   ^~~~~~~~~~~
+Steps.kelp:70:3: note: the second one: this performs Db
+Steps.kelp:17:3: note: kept requires Db itself
+    note: each needs a handler: real handles the Db of kept itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of kept, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of kept
+Steps.kelp:76:3: error[E0400]: the Db of the function given to given is a second one, beside the Db that given requires itself
+76 |   with x = given()
+   |   ^~~~~~~~~~~~~~~~
+Steps.kelp:77:7: note: the second one: this performs Db
+Steps.kelp:29:3: note: given requires Db itself
+    note: each needs a handler: real handles the Db of given itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of given, too: a fn[Db, r](Int)
+    fix: name Db in the parameter of given
+Steps.kelp:81:3: error[E0400]: the Db of the function given to kept is a second one, beside the Db that kept requires itself
+81 |   with kept()
+   |   ^~~~~~~~~~~
+Steps.kelp:82:3: note: the second one: this performs Db
+Steps.kelp:17:3: note: kept requires Db itself
+    note: each needs a handler: the Db that served requires serves kept itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of kept, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of kept
+Steps.kelp:87:5: error[E0400]: the Db of the function given to kept is a second one, beside the Db that kept requires itself
+87 |     with kept()
+   |     ^~~~~~~~~~~
+Steps.kelp:88:5: note: the second one: this performs Db
+Steps.kelp:17:3: note: kept requires Db itself
+    note: each needs a handler: real handles the Db of kept itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of kept, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of kept
+Steps.kelp:95:5: error[E0400]: the Db of the function given to kept is a second one, beside the Db that kept requires itself
+95 |     with kept()
+   |     ^~~~~~~~~~~
+Steps.kelp:96:5: note: the second one: this performs Db
+Steps.kelp:17:3: note: kept requires Db itself
+Steps.kelp:98:5: note: this handles the Db of kept itself
+    note: each needs a handler, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of kept, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of kept
+Steps.kelp:105:5: error[E0400]: the Db of the function given to kept is a second one, beside the Db that kept requires itself
+105 |     with kept()
+    |     ^~~~~~~~~~~
+Steps.kelp:106:5: note: the second one: this performs Db
+Steps.kelp:17:3: note: kept requires Db itself
+    note: each needs a handler: real handles the Db of kept itself, and nothing handles the other
+    note: to make them one, name Db in the type of the parameter of kept, too: a fn[Db, Orders, r]()
+    fix: name Db in the parameter of kept
+Steps.kelp:122:3: error[E0400]: the effect Db is not handled: unhandled does not require it
+122 |   with orders()
+    |   ^~~~~~~~~~~~~
+Steps.kelp:121:5: note: unhandled may perform nothing: it is pure
+Steps.kelp:123:3: note: this performs Db
+    note: handle it with a match that has an arm for each of its operations, or add it to the requirements of unhandled
+    fix: add Db to the requirements of unhandled
