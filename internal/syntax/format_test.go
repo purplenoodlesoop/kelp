@@ -2,9 +2,11 @@ package syntax
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -78,20 +80,97 @@ func holdsLambda(x any) bool {
 	return ok || holdsLambda(b.Result)
 }
 
-// commentTexts lists the comments of m in order.
-func commentTexts(m *Module) []string {
+// commentPlaces lists the comments of m with the brackets that each stands in.
+// Brackets are counted as they come in the tree, and
+// only those with a comment inside, since the braces of others may go. A step
+// "with" has no brackets of its own.
+func commentPlaces(m *Module) []string {
+	type place struct{ start, end, id int }
+	var places []place
+	withs := map[*Block]bool{}
+	add := func(kind string, start, end int) {
+		for _, c := range m.Comments {
+			if at := c.Range.Start.Offset; start <= at && at < end {
+				places = append(places, place{start, end, len(places) + 1})
+				return
+			}
+		}
+	}
+	var walk func(v reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Pointer, reflect.Interface:
+			if !v.IsNil() {
+				walk(v.Elem())
+			}
+		case reflect.Slice:
+			for i := 0; i < v.Len(); i++ {
+				walk(v.Index(i))
+			}
+		case reflect.Struct:
+			switch x := v.Addr().Interface().(type) {
+			case *Block:
+				if c, l := WithStep(x.Result); c != nil {
+					if rest, ok := l.Body.(*Block); ok {
+						withs[rest] = true
+					}
+				}
+				if !withs[x] {
+					add("block", x.Range.Start.Offset, x.Range.End.Offset)
+				}
+			case *Match:
+				add("arms", x.Scrutinee.Span().End.Offset, x.Range.End.Offset)
+			case *Call:
+				if !withCall(x) {
+					add("arguments", x.Fn.Span().End.Offset, x.Range.End.Offset)
+				}
+			case *Array:
+				add("array", x.Range.Start.Offset, x.Range.End.Offset)
+			case *Tuple:
+				add("tuple", x.Range.Start.Offset, x.Range.End.Offset)
+			case *RecordLit:
+				add("record", x.Range.Start.Offset, x.Range.End.Offset)
+			case *EffectDecl:
+				add("operations", x.Name.Range.End.Offset, x.Range.End.Offset)
+			case *ClassDecl:
+				add("methods", x.Name.Range.End.Offset, x.Range.End.Offset)
+			case *InstanceDecl:
+				add("instance", x.Range.Start.Offset, x.Range.End.Offset)
+			}
+			for i := 0; i < v.NumField(); i++ {
+				if v.Type().Field(i).IsExported() && v.Type().Field(i).Type != spanType && v.Type().Field(i).Name != "Comments" {
+					walk(v.Field(i))
+				}
+			}
+		}
+	}
+	walk(reflect.ValueOf(m))
 	var out []string
 	for _, c := range m.Comments {
-		out = append(out, c.Text)
+		in, size := 0, 1<<62
+		for _, p := range places {
+			if at := c.Range.Start.Offset; p.start <= at && at < p.end && p.end-p.start < size {
+				in, size = p.id, p.end-p.start
+			}
+		}
+		out = append(out, fmt.Sprintf("%5d %s", in, c.Text))
 	}
+	slices.Sort(out)
 	return out
+}
+
+// withCall reports whether c is the call of a step "with", whose range has the
+// rest of the block in it.
+func withCall(c *Call) bool {
+	got, _ := WithStep(c)
+	return got != nil
 }
 
 // checkFormat asserts the formatter's contract on a diagnostic-free
 // module: the output parses without diagnostics, to the same tree up to
 // redundant braces (Dump without spans, comments included). It changes m by
-// removing those braces. The comments are the same, in the same order, and
-// formatting the output again changes nothing. It returns the output.
+// removing those braces. The comments are the same, each in the brackets where it
+// was. Formatting the output again changes nothing. It returns the output.
 func checkFormat(t *testing.T, name string, m *Module) string {
 	t.Helper()
 	out := formatString(t, m)
@@ -100,14 +179,16 @@ func checkFormat(t *testing.T, name string, m *Module) string {
 		t.Errorf("%s: formatted output does not parse:\n%s\n%s", name, formatDiags(ds), out)
 		return out
 	}
+	places, after := commentPlaces(m), commentPlaces(m2)
 	withoutBraces(reflect.ValueOf(m))
 	again := formatString(t, m2)
 	withoutBraces(reflect.ValueOf(m2))
+	m.Comments, m2.Comments = nil, nil // compared by their places
 	if a, b := dumpString(t, m, false), dumpString(t, m2, false); a != b {
 		t.Errorf("%s: formatting changed the tree\n%s\nformatted:\n%s", name, firstDiff(a, b), out)
 	}
-	if a, b := strings.Join(commentTexts(m), "\n"), strings.Join(commentTexts(m2), "\n"); a != b {
-		t.Errorf("%s: formatting changed the comments\nbefore:\n%s\nafter:\n%s", name, a, b)
+	if a, b := strings.Join(places, "\n"), strings.Join(after, "\n"); a != b {
+		t.Errorf("%s: formatting changed the comments, or the brackets that they stand in\n%s", name, firstDiff(a, b))
 	}
 	if again != out {
 		t.Errorf("%s: formatting is not idempotent\n%s", name, firstDiff(out, again))
@@ -334,6 +415,36 @@ func TestFormatWith(t *testing.T) {
 			continue
 		}
 		if out, want := checkFormat(t, "w.kelp", m), "g() {\n  "+want+"\n}\n"; out != want {
+			t.Errorf("%q:\ngot:\n%s\nwant:\n%s", in, out, want)
+		}
+	}
+}
+
+// TestFormatCommentStays: a comment stays in the block, the arm or the list where
+// it stands, whatever comes before and after that.
+func TestFormatCommentStays(t *testing.T) {
+	for in, want := range map[string]string{
+		"f((n) -> {\n// why\nm = n\nm\n})\n|> g()":               "f((n) -> {\n    // why\n    m = n\n    m\n  })\n    |> g()",
+		"f((n) -> {\nm = n\nm\n// why\n}) |> g((k) -> k)":        "f((n) -> {\n    m = n\n    m\n    // why\n  })\n    |> g((k) -> k)",
+		"a\n|> f((n) -> {\n// one\nn\n})\n|> g({\n// two\nb\n})": "a\n    |> f((n) -> {\n      // one\n      n\n    })\n    |> g({\n      // two\n      b\n    })",
+		"a // why\n|> f((n) -> {\n// in\nn\n})":                  "// why\n  a\n    |> f((n) -> {\n      // in\n      n\n    })",
+		"a\n// why\n|> f()":                                      "a |> f()\n  // why",
+		"{\n// one\na\n} + {\n// two\nb\n}":                      "{\n    // one\n    a\n  } +\n    {\n      // two\n      b\n    }",
+		"{\n// one\na\n} ++ b":                                   "{\n    // one\n    a\n  } ++\n    b",
+		"f((n) -> // why\nn)":                                    "f(\n    (n) -> n\n    // why\n  )",
+		"f((n) -> // why\n{\n// in\nn\n})":                       "f(\n    // why\n    (n) -> {\n      // in\n      n\n    }\n  )",
+		"f(\n// one\na, b // two\n) |> g()":                      "f(\n    // one\n    a,\n    b // two\n  )\n    |> g()",
+		"f({\na\n// one\n}, b)\n// two":                          "f(\n    {\n      a\n      // one\n    },\n    b\n  )\n  // two",
+		"match f({\n// one\na\n}) {\n// two\nB -> {\n// three\nc\n// four\n}\n// five\n}": "match f({\n    // one\n    a\n  }) {\n    // two\n    B -> {\n      // three\n      c\n      // four\n    }\n    // five\n  }",
+		"with x = f((n) -> {\n// one\nn\n})\n// two\ng(x) |> h()":                         "with x = f((n) -> {\n    // one\n    n\n  })\n  // two\n  g(x) |> h()",
+		"with f() // one\n// two\na |> g({\nb\n// three\n})":                              "with f() // one\n  // two\n  a\n    |> g({\n      b\n      // three\n    })",
+	} {
+		m, ds := Parse("s.kelp", []byte("g() {\n"+in+"\n}\n"))
+		if len(ds) > 0 {
+			t.Errorf("%q: %s", in, formatDiags(ds))
+			continue
+		}
+		if out, want := checkFormat(t, "s.kelp", m), "g() {\n  "+want+"\n}\n"; out != want {
 			t.Errorf("%q:\ngot:\n%s\nwant:\n%s", in, out, want)
 		}
 	}

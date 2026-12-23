@@ -284,14 +284,15 @@ func (d *docReader) item(m *docModule, decl syntax.Decl) (DocItem, bool) {
 	}
 	it.Trusted = m.restsOn(decl)
 	span := decl.Span()
-	one := &syntax.Module{Loc: syntax.Loc{Range: span}, File: m.src.file, Decls: []syntax.Decl{shown}}
+	var docs []*syntax.Comment
 	for _, c := range m.ast.Comments {
 		at := c.Range.Start.Offset
 		inBody := slices.ContainsFunc(bodies, func(b diag.Span) bool { return at >= b.Start.Offset && at < b.End.Offset })
 		if comments && !inBody && at >= span.Start.Offset && at < span.End.Offset && strings.HasPrefix(c.Text, "///") {
-			one.Comments = append(one.Comments, c)
+			docs = append(docs, c)
 		}
 	}
+	one := m.ast.Part(shown, docs)
 	var b bytes.Buffer
 	var err error
 	if bug := guard("format", m.src.module, m.src.file, func() { err = d.s.fe.Format(&b, one) }); bug != nil {

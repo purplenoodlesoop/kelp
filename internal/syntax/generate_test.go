@@ -3,6 +3,7 @@ package syntax
 import (
 	"fmt"
 	"math/rand"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -370,11 +371,23 @@ func (g *generator) module() string {
 	return b.String()
 }
 
+// numbered gives each comment that the generator writes a text of its own, so that
+// one that changes its place shows.
+func numbered(src string) string {
+	n := 0
+	return generatedComment.ReplaceAllStringFunc(src, func(c string) string {
+		n++
+		return fmt.Sprintf("%s %d", c, n)
+	})
+}
+
+var generatedComment = regexp.MustCompile(`(?m)(^|[^/])// [a-z]+`)
+
 // checkGenerated: a generated program has no diagnostics, and formatting it
 // keeps its tree and comments and is idempotent.
 func checkGenerated(t *testing.T, seed int64) {
 	t.Helper()
-	src := (&generator{rand.New(rand.NewSource(seed))}).module()
+	src := numbered((&generator{rand.New(rand.NewSource(seed))}).module())
 	m, ds := Parse("g.kelp", []byte(src))
 	if len(ds) > 0 {
 		t.Fatalf("seed %d: a valid program has diagnostics:\n%s\n%s", seed, formatDiags(ds), src)

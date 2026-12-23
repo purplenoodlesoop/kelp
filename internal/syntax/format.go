@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -19,16 +20,149 @@ import (
 // line goes before the next member, step, arm or declaration; a comment
 // after code on the same line stays at the end of that line; comments at
 // the end of a body stay before its closing brace. A comment inside an
-// expression that has no such slot moves to the next slot.
+// expression that has no such slot moves to the next slot of the same box, or
+// before what it stands in when a comment of an inner box follows it there.
+//
+// A comment never leaves its box, the innermost brackets or list of variants
+// around it. The parts of an expression are not always printed in the order of
+// the source, so each box is given its comments beforehand.
 func format(w io.Writer, m *Module) error {
-	f := &formatter{comments: m.Comments}
+	f := &formatter{outer: &box{open: -1}}
+	if len(m.Comments) > 0 {
+		if m.src == nil {
+			return errors.New("a module with comments and without its source")
+		}
+		f.brackets(m)
+		f.boxes = map[int]*box{}
+		f.module(m)
+		f.share(m.Comments)
+	}
 	_, err := io.WriteString(w, f.module(m))
 	return err
 }
 
 type formatter struct {
 	comments []*Comment
-	next     int // index of the first comment not yet printed
+	outer    *box         // what is in no brackets
+	boxes    map[int]*box // by where they open
+	opens    []bracket    // the brackets of the source, in its order
+	closes   map[int]int  // from where one closes to where it opens
+	shared   bool         // the boxes are known and have their comments
+}
+
+// box is what may have comments on lines of its own.
+type box struct {
+	open, close int
+	own         []*Comment
+	next        int // index of the first one in own not yet printed
+}
+
+type bracket struct {
+	kind        Kind
+	open, close int
+}
+
+// brackets finds the pairs of brackets of m.
+func (f *formatter) brackets(m *Module) {
+	f.closes = map[int]int{}
+	toks, _ := Lex(m.File, m.src)
+	var inside []int
+	for _, t := range toks {
+		switch t.Kind {
+		case LParen, LBracket, LBrace:
+			inside = append(inside, len(f.opens))
+			f.opens = append(f.opens, bracket{kind: t.Kind, open: t.Span.Start.Offset, close: len(m.src)})
+		case RParen, RBracket, RBrace:
+			if n := len(inside); n > 0 {
+				b := &f.opens[inside[n-1]]
+				b.close = t.Span.Start.Offset
+				f.closes[b.close] = b.open
+				inside = inside[:n-1]
+			}
+		}
+	}
+}
+
+// at is the box that opens at an offset. The first time the module is walked,
+// it is made.
+func (f *formatter) at(open, end int) *box {
+	if f.boxes == nil {
+		return f.outer
+	}
+	b := f.boxes[open]
+	if b == nil {
+		b = &box{open: open, close: end}
+		f.boxes[open] = b
+	}
+	return b
+}
+
+// within is the box of the first brackets of a kind after an offset.
+func (f *formatter) within(kind Kind, from int) *box {
+	i := sort.Search(len(f.opens), func(i int) bool { return f.opens[i].open >= from })
+	for ; i < len(f.opens); i++ {
+		if b := f.opens[i]; b.kind == kind {
+			return f.at(b.open, b.close)
+		}
+	}
+	return f.at(from, from)
+}
+
+// closing is the box of the braces that close at an offset.
+func (f *formatter) closing(end int) *box {
+	open, ok := f.closes[end]
+	if !ok {
+		open = end
+	}
+	return f.at(open, end)
+}
+
+// share gives each comment to the innermost box around it.
+func (f *formatter) share(comments []*Comment) {
+	f.comments, f.shared = comments, true
+	boxes := make([]*box, 0, len(f.boxes))
+	for _, b := range f.boxes {
+		boxes = append(boxes, b)
+	}
+	slices.SortFunc(boxes, func(a, b *box) int { return a.open - b.open })
+	around := []*box{f.outer}
+	for _, c := range comments {
+		at := c.Range.Start.Offset
+		for len(boxes) > 0 && boxes[0].open <= at {
+			around = append(around, boxes[0])
+			boxes = boxes[1:]
+		}
+		for len(around) > 1 && around[len(around)-1].close <= at {
+			around = around[:len(around)-1]
+		}
+		b := around[len(around)-1]
+		b.own = append(b.own, c)
+	}
+}
+
+// before takes the comments of b that start before an offset.
+func (b *box) before(offset int) []*Comment {
+	start := b.next
+	for b.next < len(b.own) && b.own[b.next].Range.Start.Offset < offset {
+		b.next++
+	}
+	return b.own[start:b.next]
+}
+
+// ahead takes the comments of b inside s that a comment of an inner box
+// follows there, when none stands before them.
+func (f *formatter) ahead(b *box, s diag.Span) []*Comment {
+	i := sort.Search(len(f.comments), func(i int) bool { return f.comments[i].Range.Start.Offset >= s.Start.Offset })
+	start := b.next
+	for ; i < len(f.comments) && f.comments[i].Range.Start.Offset < s.End.Offset; i++ {
+		c := f.comments[i]
+		if b.next == len(b.own) || b.own[b.next] != c {
+			return b.own[start:b.next]
+		}
+		b.next++
+	}
+	b.next = start
+	return nil
 }
 
 func (f *formatter) module(m *Module) string {
@@ -45,7 +179,7 @@ func (f *formatter) module(m *Module) string {
 		if len(m.Decls) > 0 {
 			end = m.Decls[0].Span().Start.Offset
 		}
-		parts = append(parts, f.lines(items, "", 1, end, false))
+		parts = append(parts, f.lines(f.outer, items, "", 1, end, false))
 	}
 	items = items[:0]
 	for _, d := range m.Decls {
@@ -60,10 +194,10 @@ func (f *formatter) module(m *Module) string {
 		if len(m.Imports) > 0 {
 			first = m.Imports[len(m.Imports)-1].Range.End.Line
 		}
-		parts = append(parts, f.lines(items, "", first, m.Range.End.Offset, true))
+		parts = append(parts, f.lines(f.outer, items, "", first, m.Range.End.Offset, true))
 	}
 	// Comments after the last declaration (or in an empty file).
-	if rest := f.commentsBefore(m.Range.End.Offset + 1); len(rest) > 0 {
+	if rest := f.outer.before(m.Range.End.Offset + 1); len(rest) > 0 {
 		last := 0
 		if len(parts) > 0 {
 			parts = append(parts, hardline)
@@ -100,21 +234,6 @@ type slot struct {
 	d    func() doc
 }
 
-// commentsBefore takes the comments starting before offset.
-func (f *formatter) commentsBefore(offset int) []*Comment {
-	start := f.next
-	for f.next < len(f.comments) && f.comments[f.next].Range.Start.Offset < offset {
-		f.next++
-	}
-	return f.comments[start:f.next]
-}
-
-// hasCommentsBefore reports whether an unprinted comment starts before
-// offset.
-func (f *formatter) hasCommentsBefore(offset int) bool {
-	return f.next < len(f.comments) && f.comments[f.next].Range.Start.Offset < offset
-}
-
 // lines prints items one per line, each followed by sep except the last,
 // with leading, trailing and dangling comments placed by span and at most
 // one blank line kept where the source had one or more. firstLine is the
@@ -122,7 +241,7 @@ func (f *formatter) hasCommentsBefore(offset int) bool {
 // of the closing brace. With dangling, comments after the last item and
 // before end are printed at the end; without, they are left for the next
 // list (the import list leaves them to the first declaration).
-func (f *formatter) lines(items []slot, sep string, firstLine, end int, dangling bool) doc {
+func (f *formatter) lines(b *box, items []slot, sep string, firstLine, end int, dangling bool) doc {
 	var parts []doc
 	last := firstLine
 	started := false
@@ -143,9 +262,30 @@ func (f *formatter) lines(items []slot, sep string, firstLine, end int, dangling
 		}
 	}
 	for i, it := range items {
-		for _, c := range f.commentsBefore(it.span.Start.Offset) {
-			newline(c.Range.Start.Line)
+		above := b.before(it.span.Start.Offset)
+		// What moves up stands above the documentation, which belongs to the item.
+		doc := len(above)
+		for doc > 0 && strings.HasPrefix(above[doc-1].Text, "///") {
+			doc--
+		}
+		print := func(c *Comment, line int) {
+			newline(line)
 			parts = append(parts, text(c.Text))
+		}
+		for _, c := range above[:doc] {
+			print(c, c.Range.Start.Line)
+			advance(c.Range.End.Line)
+		}
+		first := it.span.Start.Line
+		if doc < len(above) {
+			first = above[doc].Range.Start.Line
+		}
+		for _, c := range f.ahead(b, it.span) {
+			print(c, first)
+			advance(first)
+		}
+		for _, c := range above[doc:] {
+			print(c, c.Range.Start.Line)
 			advance(c.Range.End.Line)
 		}
 		newline(it.span.Start.Line)
@@ -158,17 +298,17 @@ func (f *formatter) lines(items []slot, sep string, firstLine, end int, dangling
 		if i < len(items)-1 {
 			limit = items[i+1].span.Start.Offset
 		}
-		for f.next < len(f.comments) {
-			c := f.comments[f.next]
+		for b.next < len(b.own) {
+			c := b.own[b.next]
 			if c.Range.Start.Offset >= limit || c.Range.Start.Line != it.span.End.Line {
 				break
 			}
-			f.next++
+			b.next++
 			parts = append(parts, docBreakParent{}, text(" "+c.Text))
 		}
 	}
 	if dangling {
-		for _, c := range f.commentsBefore(end) {
+		for _, c := range b.before(end) {
 			newline(c.Range.Start.Line)
 			parts = append(parts, text(c.Text))
 			advance(c.Range.End.Line)
@@ -180,21 +320,19 @@ func (f *formatter) lines(items []slot, sep string, firstLine, end int, dangling
 // members prints "{", items one per line, "}"; "{}" when empty and without
 // comments.
 func (f *formatter) members(items []slot, sep string, open, end diag.Span) doc {
-	if len(items) == 0 && !f.hasCommentsBefore(end.Start.Offset) {
+	b := f.closing(end.Start.Offset)
+	if len(items) == 0 && !f.hasComments(b) {
 		return text("{}")
 	}
-	return cat(text("{"), nest(hardline, f.lines(items, sep, open.Start.Line, end.Start.Offset, true)), hardline, text("}"))
+	return cat(text("{"), nest(hardline, f.lines(b, items, sep, open.Start.Line, end.Start.Offset, true)), hardline, text("}"))
 }
 
 // list prints a delimited, comma-separated list that is flat when it fits
 // and one item per line otherwise. With comments inside, it is always
 // broken and the comments are placed by span.
 func (f *formatter) list(open, close string, items []slot, span diag.Span) doc {
-	if len(items) == 0 && !f.hasCommentsBefore(span.End.Offset) {
-		return text(open + close)
-	}
-	if f.hasCommentsBefore(span.End.Offset) {
-		return cat(text(open), nest(hardline, f.lines(items, ",", span.Start.Line, span.End.Offset-1, true)), hardline, text(close))
+	if b := f.listBox(open, span); f.hasComments(b) {
+		return cat(text(open), nest(hardline, f.lines(b, items, ",", span.Start.Line, b.close, true)), hardline, text(close))
 	}
 	ds := make([]doc, len(items))
 	for i, it := range items {
@@ -202,6 +340,19 @@ func (f *formatter) list(open, close string, items []slot, span diag.Span) doc {
 	}
 	return listDoc(open, close, ds)
 }
+
+// listBox is the box of a list that begins with these brackets after the start
+// of span.
+func (f *formatter) listBox(open string, span diag.Span) *box {
+	kind := LParen
+	if open == "[" {
+		kind = LBracket
+	}
+	return f.within(kind, span.Start.Offset)
+}
+
+// hasComments reports whether a comment stands in b or in a box inside it.
+func (f *formatter) hasComments(b *box) bool { return f.hasCommentsFrom(b.open, b.close) }
 
 // listDoc is a list without comments: flat when it fits, otherwise one item
 // per line.
@@ -341,12 +492,12 @@ func (f *formatter) typeDecl(d *TypeDecl) doc {
 		}
 		items[i] = slot{span, func() doc { return cat(text(nameText(v.Name)), f.variantFields(v)) }}
 	}
-	if f.hasCommentsBefore(d.Range.End.Offset) {
+	if b := f.at(d.Name.Range.End.Offset, d.Range.End.Offset); f.hasComments(b) {
 		for i := range items {
 			inner := items[i].d
 			items[i].d = func() doc { return cat(text("| "), inner()) }
 		}
-		return cat(head, text(" ="), nest(hardline, f.lines(items, "", d.Name.Range.Start.Line, d.Range.End.Offset, true)))
+		return cat(head, text(" ="), nest(hardline, f.lines(b, items, "", d.Name.Range.Start.Line, d.Range.End.Offset, true)))
 	}
 	ds := make([]doc, len(items))
 	for i, it := range items {
@@ -601,7 +752,7 @@ func (f *formatter) exprSlots(xs []Expr) []slot {
 func (f *formatter) unbraced(x Expr) Expr {
 	for {
 		b, ok := x.(*Block)
-		if !ok || len(b.Stmts) > 0 || b.Result == nil || f.hasCommentsIn(b.Range) {
+		if !ok || len(b.Stmts) > 0 || b.Result == nil || f.planning() || f.hasCommentsIn(b.Range) {
 			return x
 		}
 		if w, _ := WithStep(b.Result); w != nil {
@@ -611,11 +762,17 @@ func (f *formatter) unbraced(x Expr) Expr {
 	}
 }
 
-// hasCommentsIn reports whether an unprinted comment starts inside s.
+// planning reports whether this is the walk that finds the boxes.
+func (f *formatter) planning() bool { return f.boxes != nil && !f.shared }
+
+// hasCommentsIn reports whether a comment starts inside s.
 func (f *formatter) hasCommentsIn(s diag.Span) bool {
-	i := sort.Search(len(f.comments), func(i int) bool { return f.comments[i].Range.Start.Offset >= s.Start.Offset })
-	i = max(i, f.next)
-	return i < len(f.comments) && f.comments[i].Range.Start.Offset < s.End.Offset
+	return f.hasCommentsFrom(s.Start.Offset, s.End.Offset)
+}
+
+func (f *formatter) hasCommentsFrom(start, end int) bool {
+	i := sort.Search(len(f.comments), func(i int) bool { return f.comments[i].Range.Start.Offset >= start })
+	return i < len(f.comments) && f.comments[i].Range.Start.Offset < end
 }
 
 // body prints the expression after "->" or "=".
@@ -711,7 +868,8 @@ func (f *formatter) args(c *Call, span diag.Span) doc {
 			x = y
 		}
 	}
-	if f.hasCommentsBefore(last.Range.Start.Offset) || f.hasCommentsIn(between(inner, span.End)) {
+	b := f.listBox("(", span)
+	if len(b.own) > 0 && b != f.outer || f.hasCommentsFrom(b.open, last.Range.Start.Offset) || f.hasCommentsIn(between(inner, span.End)) {
 		return f.list("(", ")", items, span)
 	}
 	out := docArgs{items: make([]doc, n)}
@@ -972,7 +1130,7 @@ func (f *formatter) chain(e *Binary) (first, others doc) {
 // array prints an array: on one line, or one element per line, or, when all
 // elements are numbers or characters, as many per line as fit.
 func (f *formatter) array(e *Array) doc {
-	table := len(e.Elems) > 0 && !f.hasCommentsBefore(e.Range.End.Offset)
+	table := len(e.Elems) > 0 && !f.hasComments(f.listBox("[", e.Range))
 	for _, x := range e.Elems {
 		switch x.(type) {
 		case *IntLit, *FloatLit, *CharLit:
@@ -1025,7 +1183,7 @@ func (f *formatter) arm(a Arm) doc {
 // blockFlat reports whether b may be printed on one line: it holds one thing,
 // a result or "_ = e", and no comments.
 func (f *formatter) blockFlat(b *Block) bool {
-	return len(f.blockItems(b)) == 1 && !f.hasCommentsBefore(b.Range.End.Offset)
+	return len(f.blockItems(b)) == 1 && !f.hasCommentsIn(b.Range)
 }
 
 // blockItems lists the steps of b and its result. A "()" after "_ = e" is left
@@ -1052,11 +1210,11 @@ func (f *formatter) blockItems(b *Block) []slot {
 	return append(items, slot{b.Result.Span(), func() doc { return f.expr(b.Result) }})
 }
 
-// commentsBelow reports whether an unprinted comment starts on a later line than
+// commentsBelow reports whether a comment starts on a later line than
 // from and before the offset end.
 func (f *formatter) commentsBelow(from diag.Pos, end int) bool {
 	i := sort.Search(len(f.comments), func(i int) bool { return f.comments[i].Range.Start.Offset >= from.Offset })
-	for i = max(i, f.next); i < len(f.comments) && f.comments[i].Range.Start.Offset < end; i++ {
+	for ; i < len(f.comments) && f.comments[i].Range.Start.Offset < end; i++ {
 		if f.comments[i].Range.Start.Line > from.Line {
 			return true
 		}
@@ -1079,11 +1237,13 @@ func (f *formatter) block(b *Block, forceBreak bool) doc {
 
 // blockInline prints a block that holds one thing.
 func (f *formatter) blockInline(b *Block) doc {
+	f.at(b.Range.Start.Offset, b.Range.End.Offset-1)
 	return cat(text("{"), nest(line, f.blockItems(b)[0].d()), line, text("}"))
 }
 
 func (f *formatter) blockBroken(b *Block) doc {
-	return cat(text("{"), nest(hardline, f.lines(f.blockItems(b), "", b.Range.Start.Line, b.Range.End.Offset-1, true)), hardline, text("}"))
+	in := f.at(b.Range.Start.Offset, b.Range.End.Offset-1)
+	return cat(text("{"), nest(hardline, f.lines(in, f.blockItems(b), "", b.Range.Start.Line, b.Range.End.Offset-1, true)), hardline, text("}"))
 }
 
 // ifExpr prints an if/else chain as one group: either every branch on one
