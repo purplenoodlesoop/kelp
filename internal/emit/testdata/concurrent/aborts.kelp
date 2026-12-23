@@ -53,7 +53,7 @@ Int inTask[Lines, Async]() {
   match Task.scope(() -> {
     other = Task.spawn(() -> finally(() -> say("sibling released"), () -> Task.forever()))
     Task.sleep(Time.milliseconds(20))
-    _ = Task.spawn(() -> finally(() -> say("released"), () -> leave(3)))
+    Task.start(() -> finally(() -> say("released"), () -> { _ = leave(3) }))
     Task.await(other)
   }) {
     Quit.quit(code) -> abort {
