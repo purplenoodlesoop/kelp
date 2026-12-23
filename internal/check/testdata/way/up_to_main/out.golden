@@ -5,4 +5,4 @@ Lines.kelp:11:5: note: parsed may perform nothing: it is pure
 Lines.kelp:7:5: note: number calls parsed
 Sums.kelp:3:5: note: Sums.twice calls Lines.number
 Main.kelp:6:9: note: main calls Sums.twice, and is where it has to be handled: the match around it needs a second arm `Fail.raise(error) -> abort f(error)`, beside that of Fail<Empty>, where f is a function that takes a Lines.BadNumber; by that the arms are told apart
-    note: to let the callers decide, add Fail<BadNumber> to the requirements of parsed, number and Sums.twice
+    note: to let the callers decide, add Fail<BadNumber> to the requirements of parsed and number, in Sums of twice

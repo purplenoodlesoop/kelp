@@ -527,7 +527,8 @@ func (o *ambOrigin) where(label types.Type, span diag.Span) diag.Span {
 	return span
 }
 
-// addEffectFix adds an effect to a function's requirement brackets.
+// addEffectFix adds an effect to a function's requirement brackets, before the row
+// variable that ends them.
 func (c *checker) addEffectFix(fn *syntax.FuncDecl, label string) *diag.TextEdit {
 	if fn == nil || (fn.Reqs != nil && len(fn.Reqs.Items) == 0) {
 		return nil
@@ -537,8 +538,13 @@ func (c *checker) addEffectFix(fn *syntax.FuncDecl, label string) *diag.TextEdit
 		at.Start = at.End
 		return &diag.TextEdit{Span: at, NewText: "[" + label + "]"}
 	}
-	last := fn.Reqs.Items[len(fn.Reqs.Items)-1].Span().End
-	return &diag.TextEdit{Span: diag.Span{File: fn.Reqs.Span().File, Start: last, End: last}, NewText: ", " + label}
+	last := fn.Reqs.Items[len(fn.Reqs.Items)-1]
+	if v, ok := last.(*syntax.TypeVar); ok && len(v.Args) == 0 {
+		at := c.insert(v.Span().Start, label+", ")
+		return &at
+	}
+	at := c.insert(last.Span().End, ", "+label)
+	return &at
 }
 
 func onlyUnlessNothing(amb string) string {

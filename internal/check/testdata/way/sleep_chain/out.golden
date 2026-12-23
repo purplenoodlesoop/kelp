@@ -6,7 +6,7 @@ Send.kelp:9:5: note: sendAll calls send
 Main.kelp:11:1: note: Main.sending calls Send.sendAll
 Main.kelp:7:5: note: Main.run calls Send.sendAll
 Main.kelp:3:1: note: main calls run
-    fix: add Async to the requirements of send, sendAll, Main.sending, Main.run and main
+    fix: add Async to the requirements of send, sendAll and main, in Main of sending and run
 
 == Main.kelp mended
 line 3:

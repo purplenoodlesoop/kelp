@@ -306,7 +306,7 @@ func (w *way) try(d diag.Diagnostic, g *guess, out *diag.Diagnostic) *trial {
 			continue
 		}
 		if !g.quiet {
-			if list := listing(t.steps, func(s *missing) string { return s.name(m) }); list != "" {
+			if list := listing(t.steps, m); list != "" {
 				f.Message += ", and add " + list
 			}
 			*out = d.WithFix(f.Message, t.edits()...)
@@ -674,7 +674,7 @@ func (w *way) tell(t *trial) diag.Diagnostic {
 		d = d.WithNote("%d more functions call these", len(seen)-8)
 	}
 
-	list := listing(t.steps, name)
+	list := listing(t.steps, root.mod)
 	var mains []string
 	for m, call := range t.with {
 		mains = append(mains, fmt.Sprintf("begin main%s with `with %s`", inModule(m, root.mod), call))
@@ -775,7 +775,7 @@ func (w *way) source(m *Module, s diag.Span) string {
 }
 
 // listing says which effects go to the requirements of which functions.
-func listing(steps []*missing, name func(*missing) string) string {
+func listing(steps []*missing, from *Module) string {
 	type entry struct {
 		m       *missing
 		effects []string
@@ -792,20 +792,43 @@ func listing(steps []*missing, name func(*missing) string) string {
 	var words []string
 	for len(es) > 0 {
 		first := es[0]
-		var names []string
+		var here, places []string
+		others := map[*Module][]string{}
 		es = slices.DeleteFunc(es, func(e *entry) bool {
 			// The same effect may be written differently in another module.
 			if e != first && !slices.Equal(lackingOf(steps, e.m), lackingOf(steps, first.m)) {
 				return false
 			}
-			names = append(names, name(e.m))
+			switch {
+			case e.m.mod == from || e.m.fn == "main":
+				here = append(here, e.m.fn)
+			case others[e.m.mod] == nil:
+				places = append(places, e.m.mod.Name)
+				fallthrough
+			default:
+				others[e.m.mod] = append(others[e.m.mod], e.m.fn)
+			}
 			return true
 		})
+		if len(here) > 0 {
+			places = append([]string{""}, places...)
+		}
+		for i, p := range places {
+			if p == "" {
+				places[i] = andJoin(here)
+				continue
+			}
+			for m, names := range others {
+				if m.Name == p {
+					places[i] = "in " + p + " of " + andJoin(names)
+				}
+			}
+		}
 		to := "the requirements of "
 		if len(words) > 0 {
 			to = "those of "
 		}
-		words = append(words, andJoin(first.effects)+" to "+to+andJoin(names))
+		words = append(words, andJoin(first.effects)+" to "+to+strings.Join(places, ", "))
 	}
 	return strings.Join(words, ", and ")
 }
