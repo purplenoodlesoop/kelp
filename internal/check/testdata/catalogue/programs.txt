@@ -2011,3 +2011,16 @@ Int all = length(routes())
   ((value, _), outer) = runState(1.5, () -> runState(10, () -> State.get()))
   (1, outer)
 }
+
+== a failure that nothing raises
+Int f() {
+  match try(() -> 1) {
+    Ok(n) -> n,
+    Err(_) -> 0
+  }
+}
+
+== a second type that nothing decides
+Bool f() {
+  (None, 1) == (None, 1)
+}

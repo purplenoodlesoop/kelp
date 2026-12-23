@@ -149,8 +149,7 @@ func (c *checker) settle(b *body, gs []given) {
 	for _, f := range b.last {
 		f()
 	}
-	never := func(*types.Meta) bool { return false }
-	c.solveWanted(b.wanted, gs, never, never)
+	c.solveWanted(b.wanted, gs)
 	for _, f := range b.late {
 		f()
 	}

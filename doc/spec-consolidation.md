@@ -1183,6 +1183,13 @@ Found by counting what std, lib and island wrote by hand, and approved by the ow
    program names only what differs.
 3. A server that goes away in the middle of a stream is `Unavailable`, "the connection was
    lost", and no longer `Internal`: it is a reason to try again.
+
+## An error that nothing raises, 2026-12-23
+
+`try(() -> 1)` is a `Result<Never, Int>` when nothing else decides the type of
+the error. `Never` has the derived instances, so the result can be compared and
+shown, and an arm for `Err` is unreachable. Every type that nothing decides and
+that a class asks about is an error with a place.
 ## Speed of release builds, 2026-12-23
 
 1. `nix flake check` compares the results of the benchmark programs and counts their

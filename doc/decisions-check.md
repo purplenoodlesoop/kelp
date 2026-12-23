@@ -58,6 +58,7 @@ specification. `internal/emit` does not compile until it does.
 - Unification failures replace nothing silently: a failed expression gets `types.ErrorType`, which unifies with everything and absorbs every row label, and any diagnostic whose types mention it is suppressed.
 - Metas that nothing constrains (an unused lambda parameter) are solved when core is built: `()` for types, the empty row for rows, so no meta reaches core or an interface (asserted by the tests).
 - Number literals elaborate to `Num.fromInt` on an `Int` literal or `Fractional.fromFloat` on a `Float` literal, and become `core.Lit` once their type is a known number type; the range check (E0312) runs then. A float literal is rounded once, from its digits, to the width of its type (`internal/check/literals.go`).
+- Constraints that meet an unknown type are looked at in rounds, since one hides the next, `Eq<Result<?e, ?n>>` first `?n` and then `?e`. Each unknown gets a default or an error, so none reaches the emitter (`solveWanted`). A type argument of an effect that nothing performs is `Never` (`neverPerformed`).
 - Ambiguous constraints default to `Int` when `Num` or `Integral` is among them and all are among `Num`, `Integral`, `Eq`, `Ord`, `Show`; otherwise E0305.
 - A lambda bound to a name is checked with that name in scope at one unknown type; only then may a local function call itself.
 - Exhaustiveness and irrefutability run at the end of a body, when every type is known.
