@@ -165,6 +165,12 @@ func buildInSteps(t *testing.T, dir string) (binary, modules string) {
 		step(t, file, "", args...)
 		impl := filepath.Join(out, "impl", name)
 		args = []string{"impl", "--out", impl, "--api", at}
+		for _, d := range u.deps {
+			args = append(args, "--dep", apis[d])
+		}
+		if u.seesGo {
+			args = append(args, "--go-packages", goPkgs, "--project", dir)
+		}
 		if name == "Main" {
 			args = append(args, "--entry")
 		}

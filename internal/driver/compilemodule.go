@@ -8,9 +8,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,8 +46,8 @@ import (
 const compileModuleUsage = `usage: kelp compile-module <step> --out dir [flags]
   go-packages --std dir --project dir [--package-mod go.mod]... <Go package>...
   runtime     --std dir
-  api         --archive dir --runtime dir --module name [--package name] [--dep dir]... [--go-packages dir] [--project dir]
-  impl        --api dir [--entry]
+  api         --archive dir --runtime dir --module name [--package name] [--foreign] [--dep dir]... [--go-packages dir --project dir | --no-go-packages]
+  impl        --api dir [--dep dir]... [--go-packages dir --project dir | --no-go-packages] [--entry]
   link        --name name --main module --runtime dir --go-mod file [--go-packages dir]
   link-tests  --name name --main module --runtime dir --go-mod file [--go-packages dir] [--expect name]...
   run-tests   --tests dir [--project dir] [--except] [--timeout d] [--seed n] <test>...
@@ -68,7 +70,8 @@ type moduleStep struct {
 	goPackages, archive        string
 	module, source, api        string
 	deps                       []string
-	entry                      bool
+	entry, foreign             bool
+	noGoPackages               bool // the program has none
 	name, main, goMod, modules string
 	expect                     []string
 	pkg                        string
@@ -104,6 +107,8 @@ func parseModuleStep(args []string) (*moduleStep, error) {
 	fs.StringVar(&st.api, "api", "", "")
 	fs.Var((*listFlag)(&st.deps), "dep", "")
 	fs.BoolVar(&st.entry, "entry", false, "")
+	fs.BoolVar(&st.noGoPackages, "no-go-packages", false, "")
+	fs.BoolVar(&st.foreign, "foreign", false, "")
 	fs.StringVar(&st.name, "name", "", "")
 	fs.StringVar(&st.main, "main", "", "")
 	fs.StringVar(&st.goMod, "go-mod", "", "")
@@ -440,6 +445,10 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	}
 	s.checkPhase()
 	s.emitPhase()
+	// What was missing decides, also over errors, which it may have caused.
+	if err := c.lacking(goPkgs != "" || b.noGoPackages); err != nil {
+		return c, err
+	}
 	c.ds = s.finish()
 	if diag.HasErrors(c.ds) || !u.emitted {
 		return c, c.fail()
@@ -455,6 +464,73 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	}
 	return c, nil
 }
+
+// lacking reports what the module was checked without though it asked for it.
+// The Nix library works out from the sources what a step needs; were it wrong,
+// the module would be checked against less than kelp build has.
+func (c *compiled) lacking(hasGo bool) error {
+	name := c.u.module.module
+	// A type that Go declares may be of a standard module that no module below
+	// imports, and then kelp build does not have it either. Names such as
+	// "go:net/http" are of no module.
+	for _, m := range slices.Sorted(maps.Keys(iface.Asked(c.s.reader(c.u).Reads()))) {
+		imported := slices.ContainsFunc(c.u.module.imports, func(im syntax.Import) bool { return im.Path == m })
+		if modulePath.MatchString(m) && m != name && !(hasGo && isStdModule(m)) && c.s.units[m] == nil && !imported {
+			return lacks(c.u.file, "%s is compiled without the module %s, which its types lead to", name, m)
+		}
+	}
+	if !hasGo && !c.u.std && !c.u.asked.Answers().None() {
+		return lacks(c.u.file, "%s is compiled without the program's Go packages, which its types lead to", name)
+	}
+	return nil
+}
+
+var modulePath = regexp.MustCompile(`^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*$`)
+
+func lacks(file, format string, args ...any) error {
+	return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
+		diag.Errorf(CodeReduced, diag.Span{File: file}, format, args...).
+			WithNote("this is a bug in Kelp's Nix library, not in your program")}}
+}
+
+// lostImport returns an import that red, with the source reduced, has no more
+// though it mentions a name that the import gives it, or "". Another import or
+// the prelude may have the same name, and red would then mean something else.
+func (c *compiled) lostImport(red *syntax.Module, reduced []byte) string {
+	if len(red.Decls) == 0 {
+		return ""
+	}
+	used := map[string]bool{}
+	for _, w := range nameWords.FindAll(reduced[red.Decls[0].Span().Start.Offset:], -1) {
+		used[string(w)] = true
+	}
+	for i := range c.u.ast.Imports {
+		im := &c.u.ast.Imports[i]
+		if slices.ContainsFunc(red.Imports, func(r syntax.Import) bool {
+			return sameTree(reflect.ValueOf(r), reflect.ValueOf(*im))
+		}) {
+			continue
+		}
+		gives := []string{im.Alias}
+		if im.Kind != syntax.ImportGo {
+			gives[0] = im.Qualifier()
+		}
+		for _, n := range im.Names {
+			gives = append(gives, n.Text)
+			if t, _ := c.s.reader(c.u).Visible(im.Path, n.Text); t != nil && t.Data != nil {
+				for _, v := range t.Data.Ctors {
+					gives = append(gives, v.Name)
+				}
+			}
+		}
+		if im.Export || slices.ContainsFunc(gives, func(n string) bool { return used[n] }) {
+			return im.Path
+		}
+	}
+	return ""
+}
+
+var nameWords = regexp.MustCompile(`[A-Za-z0-9_]+`)
 
 // lostViews returns a function among those reduced to nothing that other
 // modules take the body of (viewsOf), or "".
@@ -531,6 +607,9 @@ func (b *moduleBuild) apiStep() error {
 		}
 		return err
 	}
+	if !b.foreign && slices.ContainsFunc(c.u.ifc.Instances, iface.IsForeign) {
+		return lacks(src.file, "%s has an instance for a Go type, and the modules above it are not given it", b.module)
+	}
 	goSrc, err := splitAPI(c.goSrc, core.PackagePath(moduleGen, b.module), reducedNames(c.u.ast))
 	if err != nil {
 		return fmt.Errorf("internal error: the api package of %s: %w", b.module, err)
@@ -571,11 +650,13 @@ func (b *moduleBuild) implStep() error {
 	if src.src, err = os.ReadFile(b.source); err != nil {
 		return err
 	}
-	deps, err := closure(a.Deps)
+	// Bodies use more modules than the interface, whose step was given only
+	// those that it mentions.
+	deps, err := closure(append(slices.Clone(b.deps), a.Deps...))
 	if err != nil {
 		return err
 	}
-	c, err := b.front(src, deps, a.Project, a.GoPackages, b.entry)
+	c, err := b.front(src, deps, b.project, b.goPackages, b.entry)
 	if err != nil {
 		return err
 	}
@@ -588,6 +669,9 @@ func (b *moduleBuild) implStep() error {
 		return &moduleFailed{source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
 			diag.Errorf(CodeReduced, diag.Span{File: src.file}, "the declarations read from %s at evaluation time are not those of the file", src.file).
 				WithNote("the Nix library finds declarations by the canonical layout; run \"kelp fmt\" on the file")}}
+	}
+	if lost := c.lostImport(red, reduced); lost != "" {
+		return lacks(src.file, "the interface of %s was compiled without its import of %s, which it mentions", a.Module, lost)
 	}
 	names := reducedNames(red)
 	if lost := c.lostViews(names); lost != "" {
@@ -664,10 +748,22 @@ func reducedNames(m *syntax.Module) []string {
 }
 
 // reductionOf reports whether red is full without some of its bodies, all of
-// functions that are not generic: those are compiled into importers.
+// functions that are not generic, since those are compiled into importers, and
+// without some of its imports. One that red needs all the same is an unknown
+// name there.
 func reductionOf(red, full *syntax.Module) bool {
-	if len(red.Decls) != len(full.Decls) || !sameTree(reflect.ValueOf(red.Imports), reflect.ValueOf(full.Imports)) {
+	if len(red.Decls) != len(full.Decls) {
 		return false
+	}
+	rest := full.Imports
+	for i := range red.Imports {
+		at := slices.IndexFunc(rest, func(im syntax.Import) bool {
+			return sameTree(reflect.ValueOf(red.Imports[i]), reflect.ValueOf(im))
+		})
+		if at < 0 {
+			return false
+		}
+		rest = rest[at+1:]
 	}
 	for i, r := range red.Decls {
 		f := full.Decls[i]

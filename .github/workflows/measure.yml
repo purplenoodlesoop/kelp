@@ -10,9 +10,12 @@ on:
         type: number
         default: 2000
       shape:
-        description: Whether the modules lie in layers or are flat (nix/synthetic.sh)
+        description: Whether the modules lie in layers or are flat (nix/synthetic.sh), or kelp-island instead
         type: choice
-        options: [layers, flat]
+        options: [layers, flat, island]
+      revision:
+        description: A commit whose library and compiler are measured instead of the branch's
+        type: string
 
 permissions:
   contents: read
@@ -32,3 +35,4 @@ jobs:
       - run: nix run .#measure-modules -- ${{ inputs.modules }}
         env:
           SHAPE: ${{ inputs.shape }}
+          REVISION: ${{ inputs.revision }}

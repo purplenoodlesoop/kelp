@@ -1279,3 +1279,9 @@ A derived instance is one for each constructor or row that a type is given, so a
 `T<f, a>` that holds a `T<G<f>, a>` would need instances without an end. The compiler
 looked for them for ever; it now says that there is no instance. `T<Array<a>>` inside
 `T<a>` is no such case: one instance serves both.
+## What Nix builds again after an edit, 2026-12-23
+
+Section 17 ("Per-module Nix") says what a module's two derivations are made from: what
+the interface mentions, and the imports. Before, both had everything below the module.
+The unit is the module and not the declaration, so an importer that does not use what
+changed has its implementation built again, unlike in `kelp build`.

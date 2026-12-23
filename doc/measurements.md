@@ -401,31 +401,69 @@ with plain `go build` does not, and is as slow as before the first time.
 
 ## Per-module Nix builds
 
-Produced by `gh workflow run measure.yml -f modules=500` (nix/measure-modules.sh):
+Produced by `gh workflow run measure.yml -f modules=2000` (nix/measure-modules.sh):
 a synthetic program of modules of about 60 lines in layers of 50, each importing
-four modules of the layer below. GitHub's x86-64 machines with 4 cores, one run
-each, on machines of different speed. Times include evaluation.
+four modules of the layer below; with `-f shape=flat` each imports four modules of the
+lowest layer instead. GitHub's x86-64 machines with 4 cores, one run each, on machines
+of different speed: `kelp build`, which did not change for a cold build, is there to
+compare them by. Times include evaluation.
 
-| Step | 500 modules | derivations | 2,000 modules | derivations |
+"Before" is when a step was given the interfaces of everything below its module, "now"
+when it is given what `nix/steps.nix` says. The edited signature is of a function in a
+module of the middle layer that only the module itself uses. The seven derivations now
+are the module's two, the implementations of its four importers, and the program.
+
+| Modules | Cold build, before | now | The steps themselves on 4 cores, before | now | `kelp build` cold on that machine, before | now |
+|---|---|---|---|---|---|---|
+| 250 | 9.7 s | 11.2 s | 5.3 s | 6.3 s | 4.4 s | 5.0 s |
+| 500 | 39.0 s | 27.9 s | 16.8 s | 14.9 s | 10.8 s | 9.4 s |
+| 1,000 | 142.3 s | 57.2 s | 32.1 s | 28.5 s | 12.4 s | 17.1 s |
+| 2,000 | 948.9 s | 159.9 s | 195.4 s | 66.9 s | 45.1 s | 46.1 s |
+| 2,000, flat | 126.2 s | 150.4 s | 37.2 s | 72.6 s | 24.8 s | 42.7 s |
+
+| Modules | Edited signature, before | derivations | now | derivations |
 |---|---|---|---|---|
-| First evaluation, which writes the derivations | 1.1 s | | 2.6 s | |
-| Cold build | 26.6 s | 1,003 | 411.7 s | 4,003 |
-| Build, nothing changed | 0.9 s | 0 | 1.4 s | 0 |
-| One-line edit of a body in a module of the lowest layer | 1.6 s | 2 | 3.0 s | 2 |
-| A new constant in a module of the highest layer | 2.0 s | 5 | 4.5 s | 5 |
-| A changed signature in a module of the middle layer | 4.3 s | 85 | 228.2 s | 1,329 |
-| `kelp build`, cold | 7.3 s | | 25.2 s | |
-| `kelp build`, the same one-line edit | 0.5 s | | 1.5 s | |
+| 250 | 1.8 s | 29 | 1.6 s | 7 |
+| 500 | 6.2 s | 85 | 2.1 s | 7 |
+| 1,000 | 46.0 s | 365 | 2.8 s | 7 |
+| 2,000 | 544.4 s | 1,329 | 5.7 s | 7 |
+| 2,000, flat | 5.6 s | 5 | 7.6 s | 4 |
 
-What the compiler does in the steps of the cold build adds up to 11.2 s and
-118.1 s on the 4 cores. The rest is mostly Nix starting the steps: about 60 ms
-for each of them with 500 modules and 290 ms with 2,000. It grows because a step
-has the interfaces of everything below its module as inputs, and Nix goes through
-all of them.
+The rest with 2,000 modules in layers:
+
+| Step | Before | derivations | Now | derivations |
+|---|---|---|---|---|
+| First evaluation, which writes the derivations | 4.7 s | | 5.1 s | |
+| Evaluation again | 2.3 s | | 2.8 s | |
+| Build, nothing changed | 2.4 s | 0 | 2.8 s | 0 |
+| One-line edit of a body in a module of the lowest layer | 5.4 s | 2 | 5.6 s | 2 |
+| A new constant in a module of the highest layer | 8.0 s | 5 | 6.1 s | 4 |
+| `kelp build`, a body in a module of the lowest layer | 2.2 s | | 1.5 s | |
+
+Reading the sources more closely costs 0.3 s of processor time on an Apple laptop: 2.4
+to 2.8 s instead of 2.2 to 2.3 s for an evaluation of 2,000 modules.
 
 What all programs share, Go's standard library above all, is built once per
-version of the compiler: 60 to 90 s there.
+version of the compiler: 70 to 110 s there.
 
+No signature of the synthetic codebase mentions a type of another module, which is the
+best case for steps that follow mentions. Real code is less kind. The two backend
+programs of kelp-island (`-f shape=island`, its commit cb92331; before is Kelp's
+bfd7aa5, now is 34b0cec), on two machines that were equally fast:
+
+| Edit in kelp-island | Before | derivations | Now | derivations |
+|---|---|---|---|---|
+| Cold build | 144.1 s | 249 | 139.7 s | 249 |
+| The name of a function that one module uses, `Candidates.usableSighting` | 32.5 s | 52 | 6.4 s | 8 |
+| A private function's signature in a module that 30 import, `Roster._isNext` | 57.8 s | 95 | 56.4 s | 95 |
+| A new constant in the same module | 58.1 s | 95 | 56.4 s | 95 |
+
+`Roster` has types that the signatures of most modules above it mention, themselves or
+through others, so all that was rebuilt before still is. `kelp build` checks one module
+again after the last two edits. Counted by evaluation over all 226 modules of
+kelp-island, an interface step has 10.4 of them below it on average where it had 17.0, an
+implementation step 14.3. Its cold build is not held up by Nix: a step takes 2 s of
+processor time, and the project is not deep.
 ## A library that Go calls
 
 `go test ./tests -run 'TestLibrary$' -librarybench -v` on linux/amd64, i5-13400F, Go

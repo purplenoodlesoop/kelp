@@ -272,6 +272,9 @@ func (b *moduleBuild) importcfg(arts []*artifact) (map[string]string, error) {
 		cfg[core.RuntimePath(moduleGen)] = filepath.Join(a.Runtime, archiveName)
 	}
 	// After the standard library, some of which cgo replaces.
+	if err := add(b.goPackages); err != nil {
+		return nil, err
+	}
 	for _, a := range arts {
 		if err := add(a.GoPackages); err != nil {
 			return nil, err
@@ -380,7 +383,7 @@ func (b *moduleBuild) readModules() (*linked, error) {
 	// Later archives replace earlier ones: with cgo, the program's packages
 	// include some of the standard library.
 	l := &linked{}
-	if l.cfg, err = b.importcfg([]*artifact{{Runtime: b.runtime, GoPackages: b.goPackages}}); err != nil {
+	if l.cfg, err = b.importcfg([]*artifact{{Runtime: b.runtime}}); err != nil {
 		return nil, err
 	}
 	for _, line := range strings.Split(strings.TrimSpace(string(list)), "\n") {

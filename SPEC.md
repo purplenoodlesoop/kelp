@@ -2117,6 +2117,16 @@ its implementation. Both keep the Go source and the compiled Go archive, and a
 final derivation links. An edit of a function's body rebuilds that module's
 implementation and links again; an edit of a generic function's body, or of an
 instance's, also rebuilds the importers, into which such bodies are compiled.
+A module's interface is built from the modules that its declarations mention: its
+types, signatures, classes and instances, and the bodies of its generic functions.
+Its implementation is built from the interfaces of the modules it imports. What
+their interfaces mention comes with them, and so do instances for Go types from
+anywhere below, which are visible without being mentioned. So a change of a
+module's interface rebuilds the implementations of its importers, and reaches the
+modules above them only through interfaces that mention the changed module. This
+follows modules and not declarations, unlike `kelp build` (section 10): an importer
+that does not use what changed is rebuilt too. A step that lacks something it asks
+about fails and says what.
 The result's `checks` has one check for each pure test, and one for the other
 tests of each module. Go dependencies are vendored and compiled once,
 `cgoInputs` gives the C libraries, and a release build is one derivation. There is no import-from-derivation and no generated
