@@ -37,3 +37,9 @@ in Go's types, so generated code should not change; that is untested.
 
 **Without it.** Leave the list open, `Route<[Sites, r]>`. The error says so. A
 constant cannot have such a type; make it a function.
+
+## From the HTTP service, 2026-12-23
+
+- A `Bytes` is copied once on its way to a Go writer; a writer may not change what it gets, so the copy could go where the runtime can rely on that.
+- A request that goes through an owner task allocates 2.8 times as often as in plain Go, in many small places; `Chan.select` through reflection is one of them.
+- `Lib.Http` makes a map of the headers of every request, also when the route looks at none.
