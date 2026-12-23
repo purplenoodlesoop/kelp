@@ -294,6 +294,7 @@ Bad.kelp:18:3: error[E0400]: the effect Go is not handled: pure does not require
 18 |   withLogging(() -> say("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:17:1: note: pure may perform nothing: it is pure
+Bad.kelp:18:21: note: this performs Go
     note: nothing handles Go but the program's start: add it to the requirements of pure and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of pure
 Bad.kelp:22:3: error[E0400]: the effect Go is not handled: pureAction does not require it
@@ -312,6 +313,7 @@ Bad.kelp:35:3: error[E0400]: the effect Go is not handled: notInRow does not req
 35 |   takesRow(action, () -> say("x"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Bad.kelp:34:9: note: notInRow may perform only r
+Bad.kelp:35:26: note: this performs Go
     note: nothing handles Go but the program's start: add it to the requirements of notInRow and of its callers up to main, or make the call where Go is there already
     fix: add Go to the requirements of notInRow
 Bad.kelp:43:19: error[E0400]: the effect Go is not handled: this function is expected to perform nothing: it is pure
@@ -325,9 +327,10 @@ Bad.kelp:44:13: note: the function
 Bad.kelp:54:3: error[E0400]: the Log of the function given to twice is a second one, beside the Log that twice requires itself
 54 |   twice(() -> Log.log("inside"))
    |   ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-Bad.kelp:48:3: note: twice is declared here
-    note: the row variable r stands for the effects of that function, so twice would perform Log twice, with two handlers
-    note: to make them the same effect, name it in the type of the parameter too: a fn[Log, r]()
+Bad.kelp:54:15: note: the second one: this performs Log
+Bad.kelp:48:3: note: twice requires Log itself
+    note: each needs a handler: the Log that second requires serves twice itself, and nothing handles the other
+    note: to make them one, name Log in the type of the parameter of twice, too: a fn[Log, r]()
     fix: name Log in the parameter of twice
 Bad.kelp:63:3: error[E0400]: the effect Log is not handled: notEqual does not require it
 63 |   all(actions)

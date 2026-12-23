@@ -36,7 +36,9 @@ var severalMistakes = map[string]int{
 }
 
 // unfinished are the programs whose fixes lead to the next error, and why.
-var unfinished = map[string]string{}
+var unfinished = map[string]string{
+	"a module of Lib that is not imported": "the catalogue has no Lib",
+}
 
 // catalogueLibrary are modules that the programs may import. Std.Process
 // stands for the real one, which needs Go packages.
@@ -59,6 +61,23 @@ Int _secret() {
 }
 `},
 	{"Other", "type Item(Int number)\n"},
+	{"Keeps", `effect Log {
+  log(String text)
+}
+
+effect Store {
+  String read(String path)
+}
+
+a run[Log, r](a fn[Store, r]() action) {
+  match action() {
+    Store.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+`},
 }
 
 func TestCatalogue(t *testing.T) {

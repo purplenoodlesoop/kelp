@@ -30,6 +30,11 @@ type body struct {
 	// unknownRows are the effects of functions whose type was not known where
 	// they were called.
 	unknownRows []types.Type
+	// calls and lambdas are for messages about effects (second.go): what the
+	// body performs and handles, and the values that have a name.
+	calls   []*effectCall
+	values  map[*core.Var]diag.Span
+	seconds []diag.Span // reported already
 }
 
 // wanted is a class constraint to be solved; the dictionary goes to slot.
@@ -823,8 +828,12 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 		if len(e.Args) < len(f.Params) {
 			c.addNote("its type is %s", c.show(f)[0])
 		}
+		// The arguments would have decided its constraints.
 		if app, ok := fnCore.(*core.DictApp); ok {
-			x.b.dropWanted(app.Dicts) // the arguments would have decided them
+			x.b.dropWanted(app.Dicts)
+		}
+		if m, ok := bare(fnCore).(*core.Method); ok {
+			x.b.wanted = slices.DeleteFunc(x.b.wanted, func(w *wanted) bool { return w.slot == &m.Dict })
 		}
 		c.inferArgs(x, e.Args)
 		if len(e.Args) < len(f.Params) {
@@ -858,9 +867,12 @@ func (c *checker) applyFn(x *ctx, e *syntax.Call, fnCore core.Expr, ft types.Typ
 				}
 			}
 		}
+		if len(c.diags) > errors {
+			c.wantedBeside(fnCore, i, args[i])
+		}
 	}
 	if !reads() && !c.makesSlice(fnCore, e) {
-		c.effectsOf(x, e.Span(), f.Effects, fnCore)
+		c.effectsOf(x, &effectCall{span: e.Span(), fn: fnCore, args: args, given: e.Args}, f.Effects)
 	}
 	fit()
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fnCore, Args: args}, f.Result
@@ -1097,6 +1109,9 @@ func (c *checker) inferBlock(x *ctx, e *syntax.Block, want types.Type) core.Expr
 			c.irrefutable(&inner, pat, st.Pattern.Span(), "binding")
 			inner.env = c.bindAll(inner.env, binds, []syntax.Pattern{st.Pattern})
 			c.nameGoFunction(pat, val)
+			if v, ok := pat.(*core.PVar); ok {
+				x.b.valueOf(v.Var, st.Value.Span())
+			}
 			if syntax.Discards(st) {
 				c.discarded(x.b, st, val, vt)
 			}
@@ -1163,6 +1178,7 @@ func (c *checker) bindLambda(x *ctx, st *syntax.BindStmt, name *syntax.VarPat, t
 	inner := *x
 	inner.env = x.env.bind(name.Name, v, name.Span())
 	c.recVars[v] = false
+	x.b.valueOf(v, st.Value.Span())
 	var val core.Expr
 	if stated {
 		val = c.check(&inner, st.Value, t)
@@ -1416,7 +1432,7 @@ func (c *checker) inferBinary(x *ctx, e *syntax.Binary) (core.Expr, types.Type) 
 		x.b.wanted = append(x.b.wanted[:at], x.b.wanted[at+1:]...)
 		return errExpr(e.Span()), types.ErrorType
 	}
-	c.effectsOf(x, e.Span(), f.Effects, fn)
+	c.effectsOf(x, &effectCall{span: e.Span(), fn: fn}, f.Effects)
 	return &core.Call{Info: core.Info{Span: e.Span(), Type: f.Result}, Fn: fn, Args: []core.Expr{l, r}}, f.Result
 }
 

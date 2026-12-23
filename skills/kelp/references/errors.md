@@ -288,6 +288,42 @@ greet[Log]() {
 }
 ```
 
+"The Log of the function given to `run` is a second one": `run` requires `Log` itself
+and gives its action a row variable that hides the action's `Log`, so there are two,
+and each wants a handler. A handler that needs what its action needs names it on both
+sides, in its own brackets and in those of the parameter:
+
+```kelp
+effect Log {
+  write(String line)
+}
+
+effect Store {
+  String read(String path)
+}
+
+// Without the Log in fn[Store, Log, r], an action that writes would bring its own.
+a run[Log, r](a fn[Store, Log, r]() action) {
+  match action() {
+    Store.read(path) -> {
+      Log.write("reads ${path}")
+      "text"
+    }
+  }
+}
+
+String opened[Log]() {
+  run(() -> {
+    Log.write("opens")
+    Store.read("a")
+  })
+}
+```
+
+`Go` and `Async` are there once however often they are named. A function in a field is
+the same, `fn[Log, r](a fn[Store, Log, r]()) handle`, and the type it is in then leaves
+`Log` out of `r`: `Handler<[]>`.
+
 E0409: two effects of one name could be meant, as when `try` gets a function that
 fails in two ways. State the type of the result; the other failure goes on.
 

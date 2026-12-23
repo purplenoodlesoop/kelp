@@ -844,6 +844,13 @@ func (p *parser) parseParam() *Param {
 	pr := &Param{Doc: p.takeDoc()}
 	start := p.cur().Span.Start
 	pr.Type, pr.Name = p.typedName(false)
+	if n := p.cur(); pr.Name == nil && (n.Kind == LParen || n.Kind == LBracket) && n.Span.Start.Line == p.prevEnd.Line && p.closeOf[p.pos] > 0 {
+		// "(Int, Int) (a, b)", a pattern where the name stands
+		for end := p.closeOf[p.pos]; p.pos <= end; {
+			p.advance()
+		}
+		pr.Type = &BadType{Loc{p.spanFrom(start)}}
+	}
 	if ar := p.cur(); ar.Kind == Arrow && pr.Name != nil {
 		// "f(Show a => a x)"
 		class := p.textOf(pr.Type.Span())
@@ -918,7 +925,13 @@ func (p *parser) parseFunc(start diag.Pos, doc string, result Type, old *Require
 	if d.Body != nil {
 		for _, pr := range d.Params {
 			if pr.Name == nil {
-				p.report(diag.Errorf(CodeMissingParamName, pr.Range, "this parameter needs a name, since the function has a body: Type name"))
+				d := diag.Errorf(CodeMissingParamName, pr.Range, "this parameter needs a name, since the function has a body: Type name")
+				switch pr.Type.(type) {
+				case *TupleType, *RecordType, *BadType:
+					d = d.WithNote("a function takes nothing apart in its parameters: name the whole, and write (a, b) = name in the body")
+					pr.Type = &BadType{Loc{pr.Range}} // those who call it are not wrong
+				}
+				p.report(d)
 			}
 		}
 	}

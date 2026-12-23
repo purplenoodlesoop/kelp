@@ -63,7 +63,14 @@ func (c *checker) fits(x *ctx, e syntax.Expr, ce core.Expr, want, got types.Type
 	if conv, ok := c.asInterface(ce, want, got); ok {
 		return conv
 	}
-	report := func(err error) { c.mismatchOf(e, span, want, got, err) }
+	report := func(err error) {
+		if ue, ok := err.(*types.UnifyError); ok && ue.Kind == types.MissingEffect {
+			if sup, ok := ue.Left.(*types.EffectRow); ok && c.secondIn(x, span, ce, ue.LabelType, sup) {
+				return
+			}
+		}
+		c.mismatchOf(e, span, want, got, err)
+	}
 	if err := c.subtype(x, want, got, report); err != nil {
 		report(err)
 		return ce

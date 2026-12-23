@@ -2092,3 +2092,550 @@ import Std.Array
 f(Array<Int> xs) {
   _ = Array.length(xs)
 }
+
+== a second Log, straight
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+String f[Log]() {
+  run(() -> note())
+}
+
+== a second Log, handled by a match
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+String f() {
+  match run(note) {
+    Log.log(_) -> ()
+  }
+}
+
+== a second Log, handled by a function around
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+a quietly[r](a fn[Log, r]() action) {
+  match action() {
+    Log.log(_) -> ()
+  }
+}
+
+String f() {
+  quietly(() -> run(note))
+}
+
+== a second Log in a function with a name
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+String f[Log]() {
+  work = () -> run(note)
+  work()
+}
+
+== a second Log in a function given on by its name
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+String once[Log](String fn[Log]() work) {
+  work()
+}
+
+String f[Log]() {
+  work = () -> run(note)
+  once(work)
+}
+
+== a second Log in a task
+import Std.Task
+
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+f[Log, Async]() {
+  Task.scope(() -> {
+    Task.start(() -> { _ = run(note) })
+  })
+}
+
+== a second Log in a fold
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+String f[Log]() {
+  Foldable.fold([1, 2], "", (all, _) -> all ++ run(note))
+}
+
+== a second Log in a record's function
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+type Tool<r>(String name, String fn[r]() work)
+
+String f[Log](Tool<[Log, Memory]> tool) {
+  run(tool.work)
+}
+
+== a second Log in a record built here
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+type Tool<r>(String fn[r]() work)
+
+Tool<[Log]> f() {
+  Tool(work = () -> run(note))
+}
+
+== a second Log by a record that is given
+effect Log {
+  log(String text)
+}
+
+type Tool<r>(String name, String fn[r]() work)
+
+String answer[Log, r](Tool<r> tool) {
+  Log.log(tool.name)
+  tool.work()
+}
+
+String f[Log](Tool<[Log]> tool) {
+  answer(tool)
+}
+
+== a second Log by an array of functions
+effect Log {
+  log(String text)
+}
+
+all[Log, r](Array<fn[r]()> steps) {
+  Log.log("all")
+  Foldable.forEach(steps, (step) -> step())
+}
+
+f[Log]() {
+  all([() -> Log.log("a"), () -> ()])
+}
+
+== a second Log where all is named together
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+type Needs = [Log, Memory]
+
+String hold[Needs, r](String fn[r]() action) {
+  Log.log(Memory.read("x"))
+  action()
+}
+
+String f[Needs]() {
+  hold(note)
+}
+
+== a second Log in a parameter that names it
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+a twice[Log, r](a fn[Memory, Log, r]() action) {
+  Log.log("x")
+  run(action)
+}
+
+== a second Log between handlers
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+effect Git {
+  commit()
+}
+
+a git[Log, r](a fn[Git, r]() action) {
+  match action() {
+    Git.commit() -> Log.log("commit")
+  }
+}
+
+String f[Log]() {
+  git(() -> run(() -> {
+    Git.commit()
+    "x"
+  }))
+}
+
+== a handler in a parameter
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+String f[Log, r](String fn[Log, r](String fn[Memory, r]()) handle) {
+  handle(note)
+}
+
+== a handler in a parameter, given a lambda
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+String f[Log, r](String fn[Log, r](String fn[Memory, r]()) handle) {
+  handle(() -> note())
+}
+
+== a handler in a record whose type has the effect, too
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+type Handler<r>(String fn[Log, r](String fn[Log, Memory, r]()) handle)
+
+String f[Log](Handler<[Log]> handler) {
+  handler.handle(note)
+}
+
+== a second Log by a handler of another module
+import Keeps (Log, Store)
+
+String f() {
+  match Keeps.run(() -> {
+    Log.log("x")
+    Store.read("a")
+  }) {
+    Log.log(_) -> ()
+  }
+}
+
+== a second state of one type
+Int counted[State<Int>, r](Int fn[r]() action) {
+  State.update((n) -> n + 1)
+  action()
+}
+
+Int f() {
+  (n, _) = runState(1, () -> counted(() -> State.get()))
+  n
+}
+
+== handled twice, and another one not
+import Std.Task
+
+effect Log {
+  log(String text)
+}
+
+effect Memory {
+  String read(String path)
+}
+
+String note[Memory, Log]() {
+  Log.log("reads")
+  Memory.read("a")
+}
+
+a run[Log, r](a fn[Memory, r]() action) {
+  match action() {
+    Memory.read(path) -> {
+      Log.log(path)
+      path
+    }
+  }
+}
+
+a quietly[r](a fn[Log, r]() action) {
+  match action() {
+    Log.log(_) -> ()
+  }
+}
+
+String f[Async]() {
+  Task.scope(() -> {
+    text = quietly(() -> quietly(() -> run(note)))
+    Log.log("a")
+    text
+  })
+}
+
+== which of two states is read
+effect Log {
+  log(String text)
+}
+
+f[State<Int>, State<String>, Log]() {
+  Log.log("${State.get()}")
+}
+
+== which of two states is changed
+f[State<Int>, State<String>]() {
+  State.update((x) -> x)
+}
+
+== a module of Lib that is not imported
+f() {
+  Ip.parse("1")
+  ()
+}
+
+== types in a parameter that is taken apart
+Int f(Array<(Int, Int)> pairs) {
+  Foldable.fold(pairs, 0, (sum, (Int cents, Int count)) -> sum + cents * count)
+}
+
+== a parameter that is taken apart
+Int f((Int, Int) (a, b)) {
+  a + b
+}
+
+== discarding what never returns
+f() {
+  _ = unreachable("why")
+}
+
+== too few arguments of a method
+Int f() {
+  xs = Functor.map([1, 2])
+  1
+}

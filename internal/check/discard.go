@@ -62,9 +62,33 @@ func (c *checker) discarded(b *body, st *syntax.BindStmt, val core.Expr, t types
 				WithFix("remove `_ =`", diag.TextEdit{Span: span}))
 			return
 		}
+		if f := calledType(val); f != nil && !c.performs(val) && isVar(f) && c.neverReturns(val) {
+			c.add(diag.Errorf(CodeResultDiscarded, st.Span(), "%s never returns, so there is nothing to discard", c.calledName(val)).
+				WithFix("remove `_ =`", diag.TextEdit{Span: span}))
+			return
+		}
 		if !c.performs(val) && !c.gaveNothing[st] {
 			c.add(c.didNothing(st.Span(), st.Value, val))
 		}
+	})
+}
+
+func isVar(t types.Type) bool { _, ok := t.(*types.Var); return ok }
+
+// neverReturns reports whether x calls a function whose result is any type its
+// caller likes, as unreachable does.
+func (c *checker) neverReturns(x core.Expr) bool {
+	call, ok := x.(*core.Call)
+	if !ok {
+		return false
+	}
+	sc := c.schemeOf(call.Fn)
+	if sc == nil {
+		return false
+	}
+	f, ok := sc.Type.(*types.Func)
+	return ok && !slices.ContainsFunc(f.Params, func(p types.Type) bool {
+		return slices.ContainsFunc(types.FreeVars(p), func(v *types.Var) bool { return types.Type(v) == f.Result })
 	})
 }
 
