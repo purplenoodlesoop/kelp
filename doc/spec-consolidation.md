@@ -1189,3 +1189,19 @@ dropping one on purpose. What made it a ritual is gone:
    `try` it says that a failure would go unnoticed. `_ =` before a call that
    returns nothing is an error, and so is `_ =` before anything without effects,
    except `Debug.log`, the one function with an effect that its type does not show.
+## Speed of release builds, 2026-12-23
+
+1. `nix flake check` compares the results of the benchmark programs and counts their
+   allocations; it does not measure time, which depends on what else the machine does.
+   `nix run .#bench` measures it, next to Go and Haskell, for `doc/measurements.md`.
+2. `Option` of a pointer is laid out like every other `Option` in release builds too. The
+   nil-able pointer that section 10 had for them is gone: no benchmark asks for it.
+4. An answer turns its failures into an `RpcError`. One of another kind, for a handler
+   around `serve`, cannot get there through Go and is a crash (section 7, "Handlers and row
+   variables"): the caller gets `Internal`, "internal error", and the log the rest.
+5. What the JSON form of a method needs is made at its first call in JSON.
+
+## The whole compiler in Kelp, 2026-12-23
+
+The owner widened the later goal of self-hosting: everything in the compiler that
+can sanely be Kelp is ported, not only a first part (section 13, "Self-hosting").

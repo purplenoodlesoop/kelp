@@ -209,7 +209,7 @@ crashFailsTheTask[Async, Test]() {
     Err(crash) -> crash
   }
   Test.assertEqual("here", crash.message)
-  Test.assertEqual("Main.kelp:205:7", crash.location)
+  Test.assertEqual("Main.kelp:204:7", crash.location)
 }
 
 everyKindOfCrash[Async, Go, Test]() {
