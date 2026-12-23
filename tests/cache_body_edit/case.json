@@ -8,6 +8,7 @@
   "steps": [
     {"checked": [], "want": {"exit": 0, "diagnostics": []}},
     {"files": "steps/2", "checked": ["Lib"], "want": {"exit": 0, "diagnostics": []}},
-    {"files": "steps/3", "checked": ["Far", "Lib", "Main"], "want": {"exit": 0, "diagnostics": []}}
+    {"files": "steps/3", "checked": ["Lib"], "want": {"exit": 0, "diagnostics": []}},
+    {"files": "steps/4", "checked": ["Lib", "Main"], "want": {"exit": 0, "diagnostics": []}}
   ]
 }

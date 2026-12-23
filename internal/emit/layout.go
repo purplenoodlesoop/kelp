@@ -242,7 +242,7 @@ func (e *emitter) typeSize(t types.Type) int {
 			return n.Bits / 8
 		}
 		switch c.Name {
-		case types.GoPtr.Name, types.GoMap.Name, types.Cells.Name,
+		case types.GoPtr.Name, types.GoMap.Name, types.Cells.Name, types.Cell.Name,
 			types.Task.Name, types.Chan.Name, types.ChanReceive.Name, types.ChanSend.Name, types.ChanCase.Name:
 			return 8
 		case types.Char.Name:
@@ -303,4 +303,23 @@ func tagType(d *types.DataInfo) string {
 		return "uint16"
 	}
 	return "uint8"
+}
+
+// LargeTypes returns the types of a program with one variant whose values are
+// pointers, for the optimizer: updating one of them allocates.
+func LargeTypes(mods []*core.Module) map[types.QName]bool {
+	e := &emitter{data: map[types.QName]*types.DataInfo{}, layouts: map[types.QName]*layout{}}
+	for _, m := range mods {
+		for _, d := range m.Data {
+			e.data[d.Name] = d
+		}
+	}
+	e.computeLayouts()
+	large := map[types.QName]bool{}
+	for q, l := range e.layouts {
+		if l.kind == layoutPtr && len(e.data[q].Ctors) == 1 {
+			large[q] = true
+		}
+	}
+	return large
 }

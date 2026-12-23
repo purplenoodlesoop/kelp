@@ -1440,10 +1440,15 @@ declaration states its types. It serializes to a deterministic file so that a la
 per-module build (`kelp compile-module`) can pass interfaces between
 processes. Modules with no dependency between them are checked in parallel.
 
+After an edit `kelp build` checks the edited modules and those that use a
+declaration that changed, and no others: a module that imports another one is not
+checked again for what it does not use. The result is that of a build from
+nothing.
+
 Generated code depends on the bodies of another module in one case: a derived
 instance is written out from the instances that the class's module has for the
-view types and the functions these call. A change in the class's module rebuilds
-the modules that derive the class, as a change of its interface does.
+view types and the functions these call. Any change in the class's module rebuilds
+the modules that derive the class.
 
 ### Core IR
 

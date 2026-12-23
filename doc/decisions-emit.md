@@ -62,7 +62,9 @@ builds change is in "Release builds" and "Release builds and other goroutines".
 - Totality is judged from the source: a function that calls itself does not count, nor does a division by a number that is not a literal.
 - In-place update (`unique.go`) follows the storage of arrays through variables, fields, variants and calls. A function that is given arrays it may change has a second version for that, at most eight. `map` with items of one type writes into its own array when nobody else uses it.
 - `a ++ b ++ c` is one operation of Go, which allocates once, and the digits of an `Int` in it are written on the stack (`strings.go`).
-- What the pass does not follow, and so copies as before: arrays inside arrays, inside a `State`, or taken out of a function value.
+- A record that is large enough to be behind a pointer is followed like an array: an update changes it when nobody uses the old one afterwards, instead of allocating another.
+- What a `State` in a cell holds is followed too, so `State.update((s) -> S(...s, map = Map.insert(s.map, k, v)))` allocates neither a map nor a record, also when the new part is worked out before the update.
+- What the pass does not follow, and so copies as before: arrays inside arrays and maps, a `State` that several tasks share, and what is taken out of a function value. `getOr(Array.set(xs, i, x), xs)` copies too, because `xs` is named again after the change.
 - Locations in the library (`$std`, `$lib`, `$pkg`) become that of the call in the program when the function is inlined, since a crash is reported at the innermost line of the program.
 
 ## Release builds and other goroutines
@@ -75,12 +77,15 @@ these is safe only while no other goroutine can reach it, for this reason:
 - **An abort replaced by a jump or a returned value** stays inside one Go function and those it calls; from a function value or an arm kept as one it is not done (`exit`).
 - **An array that a loop fills** (`_arraySet`, `_arrayAdd`, `_arrayAddAll`) is a parameter of the loop. The program's functions that the loop calls get items, never the array, so nobody can pass it on before the loop returns it.
 - **Fusion** only moves pure code within one function, over arrays that do not change; no `State` is read in it.
-- **An array, map or set changed in place** (`internal/opt/unique.go`) must be owned. To reach another goroutine a value has to be captured by a function or an arm, given to a native, to Go or to an operation, put into another array, or stored in a `State`, and each of these gives up ownership for good; what comes from another goroutine, out of a `Task`, a channel or a `State`, is never owned. So every change happens before the value is handed over, and Go's memory model orders the two. A version of a map that shares parts with an owned one is not touched either: `SetOwned` copies as soon as the array has ever given a part away.
+- **An array, map or set changed in place** (`internal/opt/unique.go`) must be owned. To reach another goroutine a value has to be captured by a function or an arm, given to a native, to Go or to an operation, put into another array, or stored in a `State` that is shared, and each of these gives up ownership for good; what comes from another goroutine, out of a `Task`, a channel or a shared `State`, is never owned. So every change happens before the value is handed over, and Go's memory model orders the two. A version of a map that shares parts with an owned one is not touched either: `SetOwned` copies as soon as the array has ever given a part away.
+- **What a `State` holds, changed in place.** A cell is a variable that several functions share, but only the one that made it and those it is handed to in a call, by the first point; where there are no tasks a function value may hold it, and then it is not followed. So no task, callback or arm can look at a value while it changes. Between the change and the update that stores the result nothing may end the code, because the match that ends it would read the `State` as it was: a step that may abort counts as a use of all cells. A crash may lie in between, since whoever catches one ran the code in a function value and holds no cell of it. When one cell is passed as two parameters, the call is not followed.
 - **`_remember` left out** for an owned map only.
 - **Constants** keep `rt.Lazy`, which is synchronised.
 
 `TestRandomConcurrency` compares both builds on random programs with tasks,
 channels, callbacks from Go and handlers around them, under the race detector.
+`TestRandomStates` does so for arrays, maps and records in States, with old
+versions in use, aborts between a change and its update, and tasks that read them.
 
 ## Handlers that cross
 
@@ -104,13 +109,7 @@ Why it is right:
 
 A handler that is looked up in many short scopes is still copied in each. A copy is made for the operations of one effect, so its cost depends on what the code uses and not on what is installed around it.
 
-Measured with `examples/uptime` (`tests/load`), requests over HTTP on an M-series Mac, allocations and processor time of the server for each, against the same service in plain Go:
-
-| | Development, before | now | Release, before | now | Go |
-|---|---|---|---|---|---|
-| `/health` | 953, 126 us | 86, 43 us | 452, 81 us | 63, 40 us | 34, 32 us |
-| `DELETE`, through the owner task | 1005, 156 us | 145, 60 us | 477, 98 us | 101, 53 us | 37, 35 us |
-| `/sites`, 25 kB | 1104, 578 us | 226, 350 us | 988, 608 us | 202, 365 us | 636, 272 us |
+What a request of an HTTP service costs with this, against plain Go, is in `doc/measurements.md`, "A service over HTTP".
 
 ## Tail calls
 

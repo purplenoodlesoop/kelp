@@ -13,6 +13,8 @@ Also read, when you need them:
 
 - `references/library.md`: every standard module and what is in it. Read it
   before you write any code.
+- `references/style.md`: how good Kelp reads, and what it reads like before. Read this
+  one too before you write any code.
 - `references/programs.md`: the shape of a program that keeps state and reacts to
   events (a server, a daemon, a bot). Read it before designing one.
 - `references/testing.md`: properties, generators, fakes, benchmarks.
@@ -258,7 +260,10 @@ tour[Test]() {
 - A lambda may take its parameter apart as a binding does: a tuple,
   `((name, count)) -> "${name}: ${count}"`, in a fold `(sum, (index, line)) -> ...`,
   or a type with one variant, `(User(id, ...)) -> id`. `(a, b) -> ...` is a
-  function of two arguments. A top-level function takes names only.
+  function of two arguments. A parameter with a type is one name, `((Int, Int) pair) ->`,
+  taken apart in the body.
+- A top-level function takes names only: `String format(Money money)`, never
+  `String format(Money(cents))`.
 - A parameter that is not used is `_`, as often as needed: `Int first(Int n, Int _)`,
   `toJson(value, _)` in an instance.
 - A lambda whose parameter's fields are read before anything says its type states
@@ -286,10 +291,7 @@ type Missing(String id)
 
 // Everything needed is in the brackets: effects and class constraints.
 User rename[Users, Fail<Missing>](String id, String name) {
-  user = match Users.find(id) {
-    Some(found) -> found,
-    None -> fail(Missing(id))
-  }
+  user = Users.find(id) |> orFail(Missing(id))
   renamed = User(...user, name)
   Users.save(renamed)
   renamed
@@ -384,7 +386,29 @@ failing[Test]() {
 ```
 
 Errors pass through layers as they are: a function names those of the layers below
-in its brackets, and `main`, or whoever can act on them, has an arm for each.
+in its brackets, and `main`, or whoever can act on them, has an arm for each. The
+function that an arm gives its error to tells the arms apart:
+
+```kelp
+import Std.File (FileError)
+import Std.Json (JsonError)
+import Std.Process
+
+type Order(String id, Int cents)
+
+Order load[Go, Fail<FileError>, Fail<JsonError>](String path) {
+  Json.decode(File.read(path))
+}
+
+main[Go]() {
+  match load("order.json") {
+    Fail.raise(error) -> abort Process.printError(File.errorMessage(error)),
+    Fail.raise(error) -> abort Process.printError(Json.errorMessage(error)),
+    else order -> Process.print("${order.id}: ${order.cents}")
+  }
+}
+```
+
 `mapError` goes around one call, never around another `mapError`.
 
 To release something whatever happens, also on failure:
@@ -523,32 +547,12 @@ module: they need `import Std.Test` in the module that calls them.
 
 ## How to write it well
 
-1. **A module is one idea**, and its first lines say it in the words of the
-   domain. Then come its types, what can be done with them, and its private
-   `_helpers`. A type with rules of its own has its own module.
-2. **Meaning has a type.** A key, an address or an amount is never a bare
-   `String` or `Int`. A value that breaks a rule cannot be made: `opaque type`
-   with a `parse` that may refuse, and variants instead of flags.
-3. **Names follow the library.** What reads text and may refuse is `parse`; a
-   plain conversion says what it gives, `tokenOf(code)`. The module's name is part
-   of the name: `Cart.add`, not `Cart.addToCart`. The subject is the first
-   parameter, so that `cart |> Cart.add(5)` reads well.
-4. **A secret has no `Show`**, so printing it does not compile.
-5. **A failure says what the caller can act on**, and no more. When there is only
-   one thing to say, return an `Option`; never a sentinel like `-1`.
-6. **A rule is a pure function** from the old state to the new, `(result, next)`,
-   the shape `State.modify` takes. Time and randomness come in as arguments.
-7. **An effect is small and named for the domain** (`Orders`, `Mailer`), with one
-   handler for the real thing and one in tests. The handler is the only place that
-   touches the world. Do not add `Go` to logic to silence an error.
-8. **Say it plainly.** A `match` on an `Option` rather than an idiom to decode.
-   Values that belong together are a record.
-9. **No layer that only passes on**, and no option nobody uses.
-10. **Tests are the rules, one each**, named as sentences,
-    `aCodeAdmitsOneDevice`, through the public functions. A property
-    (`Test.forAll`) where a rule covers many values.
+`references/style.md` answers the questions that come up while writing: when to match on
+an `Option`, how a failure passes through layers, what a module holds, how things are
+named. Read it before you write more than a few lines, and go through it once more with
+what you wrote.
 
-And do not invent: only what this skill and its references list exists. There is
+Do not invent: only what this skill and its references list exists. There is
 no `Array.map`, `Array.fold`, `take`, `drop`, `flatten`, `Option.map`,
 `toString`, or `print` in the prelude. Go libraries are called from a wrapper module,
 never from application code (the `kelp-wrappers` skill). You are done when

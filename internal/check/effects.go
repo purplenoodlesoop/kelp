@@ -55,7 +55,7 @@ func (c *checker) schemeOf(fn core.Expr) *types.Scheme {
 	case *core.Global:
 		return fn.Scheme
 	case *core.Method:
-		if cl := c.classByQ[fn.Class]; cl != nil && fn.Index < len(cl.Methods) {
+		if cl := c.classByName(fn.Class); cl != nil && fn.Index < len(cl.Methods) {
 			return cl.Methods[fn.Index].Scheme
 		}
 	}

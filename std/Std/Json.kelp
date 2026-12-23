@@ -113,7 +113,7 @@ String encode[ToJson<a>](a value) {
 
 /// `encode` with options.
 String encodeWith[ToJson<a>](a value, JsonOptions options) {
-  _written(ToJson.write(value, _writer(options.indent), options))
+  _encoded(options.indent, (to) -> ToJson.write(value, to, options))
 }
 
 /// One line for people, with the place: `users[2].name: expected a string, found 3`.
@@ -335,12 +335,12 @@ j _tree(
   j fn(Array<(String, j)>) ofObject
 )
 
-JsonWriter _writer(Int indent)
+// The text of what the function writes. It is one native, since its buffer is used again: the
+// writer must not be left over from another text.
+String _encoded(Int indent, JsonWriter fn(JsonWriter) write)
 
 // A writer whose result is for `_reader`.
 JsonWriter _tapeWriter()
-
-String _written(JsonWriter)
 
 JsonReader _reader(JsonWriter)
 
