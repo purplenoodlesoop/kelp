@@ -1123,12 +1123,16 @@ codes over `rsc.io/qr`. Settled while building them:
 3. The options that a group of commands shares come before the command.
 4. A misused command line ends with status 1, help with 0.
 5. What cannot be read is repeated in the message, except in a `Secret`.
-6. A type with the class `Textual` is a value of an option, and its name in capitals is
+6. A field may have a type with options of its own, for what several commands share. An
+   `Option` of such a type is a group: all that it needs is given, or nothing.
+7. A type with the class `Textual` is a value of an option, and its name in capitals is
    what help calls the value. Texts and numbers are `TEXT` and `NUMBER`.
 
 `Lib.Unix` adds what `Std.File` leaves out, modes and owners of files, with the same
 `FileError`, and finds users by name. `Lib.Terminal` says whether there is a
-terminal and reads a line that it does not show.
+terminal and reads a line that it does not show. It turns the echo off itself, with
+`github.com/pkg/term/termios`, since the one call of `golang.org/x/term` for it cannot be
+cancelled.
 ## Routes of bytes, 2026-12-22
 
 `Rpc.unaryBytes` and `Rpc.streamingBytes` answer a method with the bytes of its

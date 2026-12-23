@@ -7,6 +7,7 @@ import Std.Chan (Chan)
 import Std.Go
 import Std.Int
 import Std.String
+import Std.UInt64
 import go "github.com/godbus/dbus/v5" as Dbus
 import go "reflect" as Reflect
 
@@ -141,7 +142,6 @@ String errorMessage(BusError error) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Connections and calls
 
 a _connected[Go, Async, Fail<BusError>, r](
@@ -207,18 +207,17 @@ BusError _errorOf[Go](String service, Go.Error error) {
   }
 }
 
-// ---------------------------------------------------------------------------
 // Values for the bus. Its library takes the types from Go's, so they are made to measure.
 
 Reflect.Value _toGo[Go, Fail<Go.Error>](Value value) {
   made = Reflect.New(_goType(typeOf(value))).Elem()
   match value {
     OfBool(flag) -> made.SetBool(flag),
-    OfByte(number) -> made.SetUint(Num.fromInt(Int.fromUInt8(number))),
+    OfByte(number) -> made.SetUint(UInt64.fromUInt8(number)),
     OfInt16(number) -> made.SetInt(Int.fromInt16(number)),
-    OfUInt16(number) -> made.SetUint(Num.fromInt(Int.fromUInt16(number))),
+    OfUInt16(number) -> made.SetUint(UInt64.fromUInt16(number)),
     OfInt32(number) -> made.SetInt(Int.fromInt32(number)),
-    OfUInt32(number) -> made.SetUint(Num.fromInt(Int.fromUInt32(number))),
+    OfUInt32(number) -> made.SetUint(UInt64.fromUInt32(number)),
     OfInt64(number) -> made.SetInt(number),
     OfUInt64(number) -> made.SetUint(number),
     OfFloat(number) -> made.SetFloat(number),
@@ -284,7 +283,6 @@ UInt32 _zero32 = 0
 
 UInt64 _zero64 = 0
 
-// ---------------------------------------------------------------------------
 // Values from the bus
 
 Value _fromGo[Go](Go.Any value) {
