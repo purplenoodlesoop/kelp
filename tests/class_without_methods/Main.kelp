@@ -1,0 +1,11 @@
+import Mark
+import Std.Process
+
+type Point(Int x, Int y)
+
+main[Go, Async]() {
+  Int number = 1
+  Process.print(Mark.send(number))
+  Process.print(Mark.sendAll(number))
+  Process.print(Mark.plain(Point(x = 1, y = 2)))
+}

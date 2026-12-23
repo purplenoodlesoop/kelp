@@ -1,0 +1,8 @@
+{
+  "command": "run",
+  "want": {
+    "exit": 0,
+    "stdout": "sent 1\nsent [1, 1]\nplain Point(x = 1, y = 2)\n",
+    "diagnostics": []
+  }
+}

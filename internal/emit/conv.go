@@ -446,5 +446,5 @@ func (e *emitter) dictConvCode(info *types.ClassInfo) string {
 	}
 	id := core.DictConvIdent(e.name(info.Name))
 	return "// " + id + " converts the type a dictionary of " + info.Name.Name + " is for.\nfunc " + id + typeParamDecl(tps) +
-		"(d " + ft + ", " + strings.Join(params, ", ") + ") " + tt + " {\nreturn &" + tt[1:] + "{\n" + strings.Join(fs, ",\n") + ",\n}\n}"
+		"(d " + ft + ", " + strings.Join(params, ", ") + ") " + tt + " {\nreturn &" + tt[1:] + fieldLines(fs) + "\n}"
 }
