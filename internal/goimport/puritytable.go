@@ -307,17 +307,27 @@ func buildTable(a *analyzer, lp *packages.Package, d *pkgDesc) *purityTable {
 // ---------------------------------------------------------------------------
 // Importer side: lazy computation, cache, application to objects.
 
-// ensurePurity makes the purity table of path (and of every other loaded
-// package still lacking one, in the same go command run) available.
-func (r *Real) ensurePurity(path string) {
-	r.mu.Lock()
-	_, ok := r.pure[path]
-	r.mu.Unlock()
-	if ok {
-		return
+// ensurePurity returns the purity table of path, or nil when the package did
+// not load. It makes those of all loaded packages in the same go command run.
+// Loading another package drops the tables (install), so a caller uses the one
+// returned here.
+func (r *Real) ensurePurity(path string) *purityTable {
+	table := func() *purityTable {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.pure[path]
+	}
+	if t := table(); t != nil {
+		return t
 	}
 	r.loadMu.Lock()
 	defer r.loadMu.Unlock()
+	r.makePurity()
+	return table()
+}
+
+// makePurity makes the missing tables. Callers hold loadMu.
+func (r *Real) makePurity() {
 	// Every package of the program is analysed at once: whether a variable is
 	// ever written depends on all of them.
 	r.mu.Lock()

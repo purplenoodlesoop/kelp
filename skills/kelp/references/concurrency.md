@@ -20,6 +20,9 @@ one fails the others are cancelled. There are no locks and no data races.
 - `Chan.make(capacity)`, `Chan.send` (`False` when closed), `Chan.receive`
   (`None` when closed and empty), `Chan.close`, `Chan.forEach`; wait for
   several with `Chan.select([Chan.onReceive(...), Chan.onSend(...)])`.
+- Cancelling reaches a task where it waits or runs code that requires `Async`. Pure
+  work runs to its end, under `Task.timeout` and `Task.race` too. To make long work
+  stop, let the function that loops require `Async`, as `countTo` below does.
 - Do not wait by polling: receive from a channel. Do not put `Chan.receive` under
   `Task.timeout` or `Task.race` either: a value received just as the time runs out
   is lost. `Chan.onTimeout(duration, () -> ...)` is a case of `Chan.select`.
@@ -63,6 +66,11 @@ Int slowly[Async](Int n) {
   n
 }
 
+// A long computation that ends with its task: every round is a place to stop.
+Int countTo[Async](Int end, Int n) {
+  if n == end { n } else { countTo(end, n + 1) }
+}
+
 (Int, Int) both[Async]() {
   Task.scope(() -> {
     first = Task.spawn(() -> slowly(2))
@@ -92,6 +100,7 @@ tasks[Test, Async]() {
   Test.assertEqual((2, 1), both())
   Test.assertEqual(6, produced())
   Test.assertEqual(None, Task.timeout(Time.milliseconds(1), () -> slowly(1000)))
+  Test.assertEqual(None, Task.timeout(Time.milliseconds(1), () -> countTo(-1, 0)))
   (_, hits) =
     runState(0, () -> Task.all(Array.range(0, 100), 10, (_) -> State.update((n) -> n + 1)))
   Test.assertEqual(100, hits)
