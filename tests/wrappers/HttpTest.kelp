@@ -634,7 +634,7 @@ bothSpeakTwo[Test, Go, Async]() {
 }
 
 /// A TLS server on any port with a certificate made here, and that certificate.
-(Listen, Certificate) secure[Go, Fail<FileError>](String folder) {
+(Listen, Certificate) secure[Go, Async, Fail<FileError>](String folder) {
   now = Time.runClock(() -> Clock.now())
   made = Certificate.selfSigned("here", now, Time.hours(1))
   File.write("${folder}/cert.pem", Certificate.format(made.certificate))

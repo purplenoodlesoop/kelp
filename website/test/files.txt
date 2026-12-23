@@ -24,7 +24,7 @@ f91c65658b0d4501 doc/std-api/SortedSet.kelp
 b11285956ce3aad3 doc/std-api/String.kelp
 7d48529c7d7ba8f9 doc/std-api/Task.kelp
 2eeaf5409475f0e0 doc/std-api/Test.kelp
-56d5fe9031471c2a doc/std-api/Time.kelp
+a680bd9c0610d67d doc/std-api/Time.kelp
 4a899a177b40a203 doc/std-api/UInt16.kelp
 1367b88771b82e4a doc/std-api/UInt32.kelp
 ab17dd219e793674 doc/std-api/UInt64.kelp
@@ -208,7 +208,7 @@ d972dc341b996d2c std/Std/SortedSet.kelp
 2518cb9e00f0468b std/Std/String.kelp
 0d086fef11cd4edc std/Std/Task.kelp
 c3a5bf8b0b94d455 std/Std/Test.kelp
-494630e34a1ffda2 std/Std/Time.kelp
+fb6fc94190801dc6 std/Std/Time.kelp
 3d73d2caab7650eb std/Std/UInt16.kelp
 27252f635e6bd1d7 std/Std/UInt32.kelp
 efd6074900b752a0 std/Std/UInt64.kelp
@@ -435,7 +435,7 @@ c2114bb430659b9a tests/wrappers/Google/Protobuf/Duration.kelp
 1cde6e081c7a7325 tests/wrappers/Google/Protobuf/Struct.kelp
 802b1f19a2c4f6c4 tests/wrappers/Google/Protobuf/Timestamp.kelp
 aff703b8d0313f1e tests/wrappers/Google/Protobuf/Wrappers.kelp
-5c750f66527a9e15 tests/wrappers/HttpTest.kelp
+dc80aedc7a1e2cb3 tests/wrappers/HttpTest.kelp
 eda20194a12c4bfb tests/wrappers/Known.kelp
 6c8b20c6a526e7d1 tests/wrappers/LocalSocketTest.kelp
 aab15dddad7088e1 tests/wrappers/Other/Shared.kelp
