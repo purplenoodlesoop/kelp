@@ -1,0 +1,17 @@
+CommandLine.kelp:12:5: error[E0300]: type mismatch: expected (Detail<Option<Ip>> address, Detail<UInt16> port), found (Detail<Option<Ip>> address, Detail<?a> adress, Detail<UInt16> port)
+12 |     (...serve, adress = Flags.about("On this address alone"))
+   |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: field adress is not expected
+CommandLine.kelp:17:5: error[E0300]: type mismatch: expected (Detail<Option<Ip>> address, Detail<UInt16> port), found (Detail<Option<Ip>> address, Detail<String> port)
+17 |     (...serve, port = Flags.about("Where to listen") |> Flags.or("eighty"))
+   |     ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    note: UInt16 does not match String
+CommandLine.kelp:22:66: error[E0304]: no instance Flags.UsualValue<Option<Ip>>
+22 |     (...serve, address = Flags.about("On this address alone") |> Flags.or(None))
+   |                                                                  ^~~~~~~~
+    note: Flags.UsualValue is for types that are a text: an instance of Textual gives it to one
+CommandLine.kelp:27:20: error[E0304]: no instance FromFlag<Int fn(Int)>, which the field change of Odd needs
+27 | Command<Odd> odd = Flags.command("odd", "Odd.", (Odd odd) -> odd)
+   |                    ^~~~~~~~~~~~~
+    note: FromFlag<Odd> is derived from the parts of the type, and each needs an instance
+    note: give that part a type of your own, `type Name(Int fn(Int))`, and write `instance FromFlag<Name>`

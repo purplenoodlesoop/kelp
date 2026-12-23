@@ -82,33 +82,42 @@ let
   # Lib.WireGuard, Lib.Network and Lib.Firewall on a kernel.
   netlibs-vm = import ./netlibs-vm-test.nix { inherit pkgs kelp; };
 
-  # What the compiler says of programs that use Lib.DBus and the libraries for a
-  # kernel wrongly. They need Go modules, which the cases in tests/ cannot have.
-  netlibs-refused =
+  # What the compiler says of programs that use the libraries wrongly. They need
+  # the Go modules of the project, which the cases in tests/ cannot have.
+  refused =
+    name: project: wrong: env:
     let
-      inherit (import ./program.nix { inherit pkgs kelp; } {
-        src = ../tests/netlibs;
-        name = "netlibs";
-        mains = { };
-      }) goModules;
+      inherit
+        (import ./program.nix { inherit pkgs kelp; } {
+          src = project;
+          inherit name;
+          mains = { };
+        })
+        goModules
+        ;
     in
-    pkgs.runCommandLocal "netlibs-refused"
-      {
-        nativeBuildInputs = [
-          kelp
-          pkgs.go
-        ];
-      }
+    pkgs.runCommandLocal "${name}-refused"
+      (
+        env
+        // {
+          nativeBuildInputs = [
+            kelp
+            pkgs.go
+          ];
+        }
+      )
       ''
-        export HOME=$TMPDIR GOPROXY=off GOOS=linux CGO_ENABLED=0
-        cp ${../tests/netlibs}/go.{mod,sum} ${../tests/netlibs-refused}/*.kelp .
+        export HOME=$TMPDIR GOPROXY=off CGO_ENABLED=0
+        cp ${project}/go.{mod,sum} ${wrong}/*.kelp .
         ln -s ${goModules} vendor
         for program in *.kelp; do
           ! kelp check "$program" >said 2>&1
-          diff -u "${../tests/netlibs-refused}/''${program%.kelp}.txt" said
+          diff -u "${wrong}/''${program%.kelp}.txt" said
         done
         touch "$out"
       '';
+  netlibs-refused = refused "netlibs" ../tests/netlibs ../tests/netlibs-refused { GOOS = "linux"; };
+  wrappers-refused = refused "wrappers" ../tests/wrappers ../tests/wrappers-refused { };
 
   # The modules committed there are what the generator writes now.
   wrappers-generated =
@@ -221,6 +230,7 @@ let
             (fileset.fileFilter (file: file.hasExt "kelp") ../template)
             (fileset.fileFilter (file: file.hasExt "kelp") ../tests/netlibs)
             ../tests/netlibs-refused
+            ../tests/wrappers-refused
             (fileset.fileFilter (file: file.hasExt "kelp") ../tests/wrappers)
             (fileset.fileFilter (file: file.hasExt "kelp") ../tools)
           ];
@@ -228,7 +238,7 @@ let
       }
       ''
         cd "$src"
-        ${lib.getExe kelp} fmt --check std lib examples template tests/netlibs tests/netlibs-refused tests/wrappers tools
+        ${lib.getExe kelp} fmt --check std lib examples template tests/netlibs tests/netlibs-refused tests/wrappers tests/wrappers-refused tools
         touch "$out"
       '';
 
@@ -281,6 +291,7 @@ let
         website-samples
         wrappers
         netlibs-refused
+        wrappers-refused
         wrappers-generated
         generator-tests
         kelp-fmt-check
