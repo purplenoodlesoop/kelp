@@ -3,6 +3,8 @@
 A pure, strict, statically typed functional language that compiles to Go,
 designed for AI agents to write and to read.
 
+**[kelp.love](https://kelp.love)** explains it from the start.
+
 ![A Kelp program: two types, an effect, a function that lists what it needs, a handler written with match, and a test](doc/kelp-example.png)
 
 This is a real program, [`examples/readme/Plans.kelp`](examples/readme/Plans.kelp),
