@@ -234,7 +234,7 @@ listingIsSorted[Test, Go]() {
   })
 }
 
-infoTellsWhatIsThere[Test, Go]() {
+infoTellsWhatIsThere[Test, Go, Async]() {
   Time.runClock(() -> inFolder((folder) -> {
     before = Time.add(Clock.now(), Time.minutes(-1))
     path = folder ++ "/file"
