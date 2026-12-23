@@ -445,11 +445,16 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 	}
 	s.checkPhase()
 	s.emitPhase()
-	// What was missing decides, also over errors, which it may have caused.
-	if err := c.lacking(goPkgs != "" || b.noGoPackages); err != nil {
+	c.ds = s.finish()
+	if d := c.lacking(goPkgs != "" || b.noGoPackages); d != nil {
+		// A wrong program may ask what no right one would, and is told its own
+		// errors first. What was missing may also have caused them.
+		wrong := diag.HasErrors(c.ds)
+		c.ds = append(c.ds, *d)
+		err := c.fail().(*moduleFailed)
+		err.internal = err.internal || !wrong
 		return c, err
 	}
-	c.ds = s.finish()
 	if diag.HasErrors(c.ds) || !u.emitted {
 		return c, c.fail()
 	}
@@ -468,7 +473,7 @@ func (b *moduleBuild) front(src *source, deps []*artifact, projectDir, goPkgs st
 // lacking reports what the module was checked without though it asked for it.
 // The Nix library works out from the sources what a step needs; were it wrong,
 // the module would be checked against less than kelp build has.
-func (c *compiled) lacking(hasGo bool) error {
+func (c *compiled) lacking(hasGo bool) *diag.Diagnostic {
 	name := c.u.module.module
 	// A type that Go declares may be of a standard module that no module below
 	// imports, and then kelp build does not have it either. Names such as
@@ -476,11 +481,11 @@ func (c *compiled) lacking(hasGo bool) error {
 	for _, m := range slices.Sorted(maps.Keys(iface.Asked(c.s.reader(c.u).Reads()))) {
 		imported := slices.ContainsFunc(c.u.module.imports, func(im syntax.Import) bool { return im.Path == m })
 		if modulePath.MatchString(m) && m != name && !(hasGo && isStdModule(m)) && c.s.units[m] == nil && !imported {
-			return lacks(c.u.file, "%s is compiled without the module %s, which its types lead to", name, m)
+			return lacked(c.u.file, "%s is compiled without the module %s, which its types lead to", name, m)
 		}
 	}
 	if !hasGo && !c.u.std && !c.u.asked.Answers().None() {
-		return lacks(c.u.file, "%s is compiled without the program's Go packages, which its types lead to", name)
+		return lacked(c.u.file, "%s is compiled without the program's Go packages, which its types lead to", name)
 	}
 	return nil
 }
@@ -488,9 +493,13 @@ func (c *compiled) lacking(hasGo bool) error {
 var modulePath = regexp.MustCompile(`^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*$`)
 
 func lacks(file, format string, args ...any) error {
-	return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{
-		diag.Errorf(CodeReduced, diag.Span{File: file}, format, args...).
-			WithNote("this is a bug in Kelp's Nix library, not in your program")}}
+	return &moduleFailed{internal: true, source: func(string) []byte { return nil }, diags: []diag.Diagnostic{*lacked(file, format, args...)}}
+}
+
+func lacked(file, format string, args ...any) *diag.Diagnostic {
+	d := diag.Errorf(CodeReduced, diag.Span{File: file}, format, args...).
+		WithNote("this is a bug in Kelp's Nix library, not in your program")
+	return &d
 }
 
 // lostImport returns an import that red, with the source reduced, has no more

@@ -195,6 +195,10 @@ func runOnce(t *testing.T, inputs []string, source, modules string, args func(ou
 	return r
 }
 
+// goPackagesStep stands in built.failed for the step of all Go packages. The go
+// command says there what is wrong with a package, and not the compiler.
+const goPackagesStep = "the Go packages"
+
 // built is what the steps of a program came to: a binary, or the modules whose
 // steps failed, with what they said.
 type built struct {
@@ -228,7 +232,7 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 		})
 	}
 	// flags adds what both steps of a module are given.
-	flags := func(inputs, args []string, deps []*stepResult, seesGo bool) ([]string, []string) {
+	flags := func(inputs, args []string, deps []*stepResult, seesGo bool) ([]string, []string, bool) {
 		for _, d := range deps {
 			inputs, args = append(inputs, d.key), append(args, "--dep", d.dir)
 		}
@@ -237,11 +241,12 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 		} else if seesGo {
 			g := goSide()
 			if g.code != 0 {
-				t.Fatalf("go-packages: %s", g.text)
+				out.failed[goPackagesStep] = g
+				return nil, nil, false
 			}
 			inputs, args = append(inputs, "go", g.key), append(args, "--go-packages", g.dir, "--project", goDir)
 		}
-		return inputs, args
+		return inputs, args, true
 	}
 	apis := map[string]*stepResult{} // nil for one that is not made
 	var api func(name string) *stepResult
@@ -271,7 +276,10 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 		if given.Foreign {
 			args = append(args, "--foreign")
 		}
-		inputs, args := flags([]string{"api", name, fmt.Sprint(given.Foreign)}, args, deps, given.SeesGo)
+		inputs, args, ok := flags([]string{"api", name, fmt.Sprint(given.Foreign)}, args, deps, given.SeesGo)
+		if !ok {
+			return nil
+		}
 		r := runOnce(t, inputs, source, "", func(out string) []string {
 			return append([]string{"api", "--out", out, "--archive", out + ".archive"}, args...)
 		})
@@ -302,7 +310,11 @@ func buildPlanned(t *testing.T, p *planned, files map[string]string, goDir strin
 			complete = false
 			continue
 		}
-		in, args := flags([]string{"impl", a.key}, []string{"--api", a.dir}, deps, given.SeesGo)
+		in, args, ok := flags([]string{"impl", a.key}, []string{"--api", a.dir}, deps, given.SeesGo)
+		if !ok {
+			complete = false
+			continue
+		}
 		if name == "Main" {
 			args = append(args, "--entry")
 		}
@@ -371,6 +383,36 @@ Int read[Go]() {
   }
 }
 `
+	// Channels are Go types, which nobody imports from Go.
+	files["Lanes.kelp"] = `import Std.Array
+import Std.Chan (Chan)
+import Std.Set (Set)
+import Std.Task
+
+type Lane(Chan<Int> held, String name)
+
+Set<String> _round[Async](Chan<String> free, Array<Lane> lanes, Set<String> busy) {
+  Foldable.forEach(lanes, (lane) -> Task.start(() -> {
+    Chan.send(lane.held, 1)
+    Chan.send(free, lane.name)
+  }))
+  Chan.select([
+    Chan.onReceive(free, (name) -> match name {
+      Some(lane) -> Set.insert(busy, lane),
+      None -> busy
+    })
+  ])
+}
+
+Int _held(Array<Chan<Int>> channels) {
+  Array.length(channels)
+}
+
+Int lanes[Async]() {
+  lane = Lane(held = Chan.make(1), name = "one")
+  _held([lane.held]) + Array.length(Set.toArray(Task.scope(() -> _round(Chan.make(2), [lane], Empty.empty()))))
+}
+`
 	files["UsesForeign.kelp"] = `import Relay
 import Traits (Named)
 import Units
@@ -395,9 +437,9 @@ a picked(a one, a two, Int n) {
 }
 `
 	files["Main.kelp"] = strings.NewReplacer(
-		"import UsesArea\n", "import One\nimport Picks\nimport Reads\nimport Touches\nimport Two\nimport UsesArea\n",
+		"import UsesArea\n", "import Lanes\nimport One\nimport Picks\nimport Reads\nimport Touches\nimport Two\nimport UsesArea\n",
 		"import UsesGeneric\n", "import UsesForeign\nimport UsesGeneric\n",
-		"main[Go]() {\n", "main[Go]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)} ${Touches.touched()} ${Reads.read()}\")\n",
+		"main[Go]() {\n", "main[Go, Async]() {\n  Process.print(\"${One.report()} ${Two.report()} ${Two.below()} ${UsesForeign.unit()} ${Picks.picked(1, 2, 3)} ${Touches.touched()} ${Reads.read()} ${Lanes.lanes()}\")\n",
 	).Replace(files["Main.kelp"])
 	return files
 }
@@ -453,6 +495,10 @@ func TestNixStepsAgreeWithABuild(t *testing.T) {
 				v := version{files: now, what: "nothing"}
 				switch {
 				case i == 0:
+				case i == 1:
+					// Only a mistake asks about a type of Go's here.
+					v.files, v.what = maps.Clone(now), "a number for a context"
+					v.files["Lanes.kelp"] += "\nInt _wrong[Go, Async]() {\n  Task.withContext(1, () -> 1)\n}\n"
 				case r.Intn(8) == 0:
 					verdict = 1 - verdict
 					v.what = fmt.Sprintf("the Go file becomes version %d", verdict)
@@ -512,7 +558,7 @@ func TestNixStepsAgreeWithABuild(t *testing.T) {
 				}
 				got := buildPlanned(t, p, v.files, goDirs[v.verdict])
 				for name, f := range got.failed {
-					if v.wrong == nil || f.code != 1 {
+					if v.wrong == nil || f.code != 1 && name != goPackagesStep {
 						t.Errorf("edit %d, %s: a step of %s fails, and kelp build says %v:\n%s", i, v.what, name, v.ds, f.text)
 					}
 				}
