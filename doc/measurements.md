@@ -410,7 +410,8 @@ compare them by. Times include evaluation.
 
 "Before" is when a step was given the interfaces of everything below its module, "now"
 when it is given what `nix/steps.nix` says. The edited signature is of a function in a
-module of the middle layer that only the module itself uses.
+module of the middle layer that only the module itself uses. The seven derivations now
+are the module's two, the implementations of its four importers, and the program.
 
 | Modules | Cold build, before | now | The steps themselves on 4 cores, before | now | `kelp build` cold on that machine, before | now |
 |---|---|---|---|---|---|---|
@@ -445,7 +446,24 @@ to 2.8 s instead of 2.2 to 2.3 s for an evaluation of 2,000 modules.
 What all programs share, Go's standard library above all, is built once per
 version of the compiler: 70 to 110 s there.
 
-ISLAND
+No signature of the synthetic codebase mentions a type of another module, which is the
+best case for steps that follow mentions. Real code is less kind. The two backend
+programs of kelp-island (`-f shape=island`, its commit cb92331; before is Kelp's
+bfd7aa5, now is 34b0cec), on two machines that were equally fast:
+
+| Edit in kelp-island | Before | derivations | Now | derivations |
+|---|---|---|---|---|
+| Cold build | 144.1 s | 249 | 139.7 s | 249 |
+| The name of a function that one module uses, `Candidates.usableSighting` | 32.5 s | 52 | 6.4 s | 8 |
+| A private function's signature in a module that 30 import, `Roster._isNext` | 57.8 s | 95 | 56.4 s | 95 |
+| A new constant in the same module | 58.1 s | 95 | 56.4 s | 95 |
+
+`Roster` has types that the signatures of most modules above it mention, themselves or
+through others, so all that was rebuilt before still is. `kelp build` checks one module
+again after the last two edits. Counted by evaluation over all 226 modules of
+kelp-island, an interface step has 10.4 of them below it on average where it had 17.0, an
+implementation step 14.3. Its cold build is not held up by Nix: a step takes 2 s of
+processor time, and the project is not deep.
 ## A library that Go calls
 
 `go test ./tests -run 'TestLibrary$' -librarybench -v` on linux/amd64, i5-13400F, Go

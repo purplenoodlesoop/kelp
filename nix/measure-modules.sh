@@ -68,8 +68,6 @@ if [ "${SHAPE:-}" = island ]; then
   row "Evaluation" "$(seconds evaluate)" ""
   row "Cold build" "$(seconds build)" "$(built)"
   row "Build, nothing changed" "$(seconds build)" "$(built)"
-  sed -i 's/^Duration perRung = Time.seconds(10)/Duration perRung = Time.seconds(11)/' Island/Ladder.kelp
-  row "A constant's value (Ladder.perRung)" "$(seconds build)" "$(built)"
   sed -i '/^Bool _isNext(/!s/\b_isNext(/_isNext(0, /g; s/^Bool _isNext(/&Int _unused, /' Island/Roster.kelp
   row "A private function's signature in a module that 30 import (Roster._isNext)" "$(seconds build)" "$(built)"
   renamed usableSighting
