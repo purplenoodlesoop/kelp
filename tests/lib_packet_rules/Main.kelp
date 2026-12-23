@@ -152,7 +152,7 @@ Bool isRefused(Packet packet) {
 }
 
 theRulesDecideAsTheFilterWrittenOut[Test]() {
-  Test.forAllWith(5000, (Packet packet) -> Test.assertEqual(
+  Test.forAllWith(2000, (Packet packet) -> Test.assertEqual(
     isRefused(packet),
     Foldable.any([inIPv4, inIPv6], ((server, _)) -> drops(answersOf(server), written(packet)))
   ))

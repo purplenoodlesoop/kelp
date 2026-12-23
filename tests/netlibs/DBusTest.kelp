@@ -195,6 +195,19 @@ Everything everything = Everything(
   family = V4
 )
 
+aPathIsReadAsItIsWritten[Test]() {
+  texts = ["/", "/org/example/Bell", "/a_1"]
+  holds("DBus.ObjectPath", Array.filterMap(texts, Textual.parse), texts)
+  Foldable.forEach(["", "a", "/a/", "//", "/a//b", "/a.b", "/é", "/a "], (text) -> {
+    Option<ObjectPath> read = Textual.parse(text)
+    Test.assertEqual((text, None), (text, read))
+  })
+}
+
+holds[Test](String name, Array<ObjectPath> paths, Array<String> texts) {
+  Test.assertEqual((name, texts), (name, Functor.map(paths, Textual.format)))
+}
+
 whatIsWrittenIsReadAgain[Test]() {
   Test.assertEqual(Some(everything), DBus.valueOf(DBus.variant(everything)))
   Option<Everything> other = DBus.valueOf(DBus.variant(numbers))

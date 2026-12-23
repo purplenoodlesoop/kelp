@@ -802,7 +802,7 @@ instance Textual<ObjectPath> {
       !String.isEmpty(part) && Foldable.all(String.toArray(part), _isInPath)
     match String.split(text, "/") {
       ["", ""] -> Some(ObjectPath(text)),
-      ["", ...parts] if Foldable.all(parts, isNamed) -> Some(ObjectPath(text)),
+      ["", first, ...rest] if Foldable.all([first] ++ rest, isNamed) -> Some(ObjectPath(text)),
       else -> None
     }
   },

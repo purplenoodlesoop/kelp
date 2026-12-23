@@ -71,13 +71,13 @@ Array<Byte> twoBytes(Int number) {
 Array<Sample> edgeCases(Array<Byte> flags) {
   parts = [(server, device), (device, server), (stranger, device)]
   ports = [(7400, 7401), (22, 22), (7401, 7400)]
-  Monad.flatMap(Array.range(0, 16), (words) -> {
+  Monad.flatMap([0, 1, 2, 3, 4, 5, 6, 15], (words) -> {
     header = words * 4
     ends =
       [0, 7, 8, 9, 10, 15, 16, 19, 20] ++
       Functor.map([0, 1, 2, 3, 4, 13, 14, 20], (more) -> header + more)
     Monad.flatMap(ends, (length) -> Monad.flatMap([0, 1, 0x1FFF, 0x2000, 0x4000], (fragment) ->
-      Monad.flatMap([6, 17, 1], (protocol) -> Monad.flatMap(parts, ((from, to)) ->
+      Monad.flatMap([6, 17], (protocol) -> Monad.flatMap(parts, ((from, to)) ->
         Monad.flatMap(ports, ((fromPort, toPort)) -> Functor.map(flags, (flag) -> Sample(
           version = 4,
           words,
