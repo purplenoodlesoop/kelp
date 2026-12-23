@@ -119,6 +119,37 @@ everyTypeThatIsATextIsAnOption[Test]() {
   }
 }
 
+type Place(String host, UInt16 port)
+
+type Limits(Int most, Bool strict)
+
+type Fetch(Option<Place> from, Limits limits, String name)
+
+optionsThatSeveralCommandsShareAreOneType[Test]() {
+  fetch = Flags.command(
+    "fetch",
+    "Fetch.",
+    [Flags.withDefault("most", "3", "At most so many"), Flags.about("port", "Of the `HOST`")],
+    (Fetch fetch) -> fetch
+  )
+  read = (String line) -> try(() -> Flags.parse(fetch, String.words(line)))
+  usual = Fetch(from = None, limits = Limits(most = 3, strict = False), name = "x")
+  Test.assertEqual(Ok(usual), read("--name x"))
+  Test.assertEqual(
+    Ok(Fetch(
+      from = Some(Place(host = "a", port = 1)),
+      limits = Limits(most = 5, strict = True),
+      name = "x"
+    )),
+    read("--port 1 --strict --name x --host a --most 5")
+  )
+  // Options that go together are given together or not at all.
+  match read("--name x --host a") {
+    Err(Misused(text)) -> Test.assert(String.startsWith(text, "fetch: --port is needed")),
+    else -> Test.assert(False)
+  }
+}
+
 theLastOfTwoCounts[Test]() {
   Test.assertEqual(
     Ok(Serving(Serve(...usual, listenPort = 2))),
