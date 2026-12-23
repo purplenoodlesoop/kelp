@@ -1,0 +1,41 @@
+/// Marks the types that may be sent.
+class Mark<a> {}
+
+instance Mark<Int> {}
+
+instance Mark<Array<a>>[Mark<a>] {}
+
+/// A marker of its own that needs another.
+class Small<a>[Mark<a>] {}
+
+instance Small<Int> {}
+
+/// Derived: marked when every part is.
+class Plain<a> {}
+
+instance Plain<Int> {}
+
+instance Plain<Record<label, fields>>[Plain<fields>] {}
+
+instance Plain<NoFields> {}
+
+instance Plain<Field<label, t, rest>>[Plain<t>, Plain<rest>] {}
+
+/// An effect that nothing performs marks as well.
+effect Marked {}
+
+String send[Mark<a>, Show<a>](a value) {
+  "sent ${value}"
+}
+
+String sendAll[Small<a>, Show<a>](a value) {
+  send([value, value])
+}
+
+String plain[Plain<a>, Show<a>](a value) {
+  "plain ${value}"
+}
+
+String marked[Marked]() {
+  "marked"
+}

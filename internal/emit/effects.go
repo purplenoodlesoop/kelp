@@ -702,7 +702,7 @@ func (f *tfn) makeHandler(name, typ, live string, clauses []string, outer []*out
 	e := f.e
 	lit := func(more ...string) string {
 		fs := append(append([]string(nil), clauses...), more...)
-		return "&" + typ[1:] + "{\n" + strings.Join(fs, ",\n") + ",\n}"
+		return "&" + typ[1:] + fieldLines(fs)
 	}
 	var ps []param
 	var args, again []string
