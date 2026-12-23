@@ -97,8 +97,8 @@ network.
 | **In use** | [`examples/todo`](examples/todo), a small tool; [`island`](https://github.com/purplenoodlesoop/island), a mesh network whose servers and command line are in Kelp: it runs a real network | Works |
 
 The [roadmap](https://github.com/purplenoodlesoop/kelp/milestones) says what is
-being worked on now, what comes next and what later. What is under discussion is
-in the [other issues](https://github.com/purplenoodlesoop/kelp/issues?q=is%3Aissue+is%3Aopen+no%3Amilestone).
+being worked on now, what comes next and what later. What is labelled
+[`proposal`](https://github.com/purplenoodlesoop/kelp/issues?q=is%3Aissue+is%3Aopen+label%3Aproposal) there is still under discussion.
 Every change is checked on Linux (x86-64 and ARM) and macOS.
 [`doc/status.md`](doc/status.md) has the details.
 

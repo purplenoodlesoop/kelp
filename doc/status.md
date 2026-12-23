@@ -18,8 +18,7 @@ They are worked on in three steps:
 | 3. Optimizer and skills | 6 and 8 | Done |
 
 What is planned after that is the [roadmap](https://github.com/purplenoodlesoop/kelp/milestones),
-and what is under discussion is in the other
-[issues](https://github.com/purplenoodlesoop/kelp/issues).
+where the label `proposal` marks what is still under discussion.
 
 ## Parsed but not built yet
 
@@ -41,8 +40,8 @@ is, with before and after for each change.
 ## Working conventions
 
 - The roadmap is the milestones Now, Next and Later, and nothing else repeats
-  it. An issue gets one when the owner has decided it (`planned`); a `proposal`
-  has none; a bug goes to Now. Whoever merges a piece closes its issue in the same
+  it. Every issue has one, and it says when, not whether: `planned` is decided, a
+  `proposal` waits for the owner before it is built. A bug goes to Now. Whoever merges a piece closes its issue in the same
   go, and moves up from Next when Now runs empty.
 - The README is the project's public status. Whoever merges a piece updates its
   status table and date in the same merge, and its sample and picture when the
