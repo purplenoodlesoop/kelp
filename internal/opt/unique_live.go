@@ -11,9 +11,14 @@ import (
 
 type liveness struct {
 	u     *uniquer
-	after map[*core.Call]places
-	exits map[int]places // what is used after each catch
+	after map[core.Expr]places // of calls and updates
+	exits map[int]places       // what is used after each catch
+	cells []place              // the contents of all cells of the function
 }
+
+// content is the place that stands for what a cell holds, and with the name of a
+// field behind it for that field; anyField stands for some field here too.
+const content = "@"
 
 // anyField is the place that stands for "some field of the variable".
 const anyField = "*"
@@ -23,6 +28,9 @@ func (l *liveness) use(out places, v *core.Var, fields ...string) places {
 		return out
 	}
 	if len(fields) == 0 {
+		if inCell(v.Type) != nil {
+			out = out.with(place{v, content}, place{v, content + anyField})
+		}
 		return out.with(place{v, ""}, place{v, anyField})
 	}
 	for _, f := range fields {
@@ -51,13 +59,26 @@ func (l *liveness) args(xs []core.Expr, out places) places {
 // after it.
 func (l *liveness) back(x core.Expr, out places) places {
 	switch x := x.(type) {
-	case nil, *core.Lit, *core.Checkpoint:
+	case nil, *core.Lit:
 		return out
+	case *core.Checkpoint:
+		return out.with(l.cells...)
 	case *core.Local:
 		return l.use(out, x.Var)
 	case *core.Global:
 		return out
 	case *core.Call:
+		if cellNative(x) == "_cellSet" {
+			if c, ok := x.Args[0].(*core.Local); ok && l.u.arrays(c.Var.Type) {
+				// What the cell held is gone, whatever is read from it later.
+				out = out.withoutContent(c.Var).with(place{c.Var, ""}, place{c.Var, anyField})
+				l.after[x] = out
+				return l.args(x.Args[1:], out)
+			}
+		}
+		if len(labelsOf(core.TypeOf(x.Fn))) > 0 {
+			out = out.with(l.cells...) // see leaves
+		}
 		l.after[x] = out
 		if body := rememberBody(x); body != nil {
 			// The function may be put in the place of the call.
@@ -70,6 +91,7 @@ func (l *liveness) back(x core.Expr, out places) places {
 		}
 		return l.back(x.Record, out)
 	case *core.Update:
+		l.after[x] = out
 		var vs []core.Expr
 		set := map[string]bool{}
 		for _, f := range x.Fields {
@@ -95,6 +117,10 @@ func (l *liveness) back(x core.Expr, out places) places {
 		for i := len(x.Stmts) - 1; i >= 0; i-- {
 			switch s := x.Stmts[i].(type) {
 			case *core.Let:
+				if in, ok := l.read(s, out); ok {
+					out = in
+					continue
+				}
 				out = l.back(s.Value, out)
 			case *core.Do:
 				out = l.back(s.X, out)
@@ -145,9 +171,52 @@ func (l *liveness) back(x core.Expr, out places) places {
 		}
 		return l.back(x.Body, in)
 	}
+	switch x.(type) {
+	case *core.Perform, *core.GoCall, *core.GoBuild, *core.Abort:
+		out = out.with(l.cells...)
+	}
 	var xs []core.Expr
 	core.Children(x, func(x core.Expr) { xs = append(xs, x) })
 	return l.args(xs, out)
+}
+
+// read handles "s = _cellGet(cell)", which uses only those fields of what the
+// cell holds that are used of s.
+func (l *liveness) read(s *core.Let, out places) (places, bool) {
+	p, isVar := s.Pat.(*core.PVar)
+	if !isVar || cellNative(s.Value) != "_cellGet" || out[place{p.Var, ""}] || !l.u.arrays(p.Var.Type) {
+		return nil, false
+	}
+	x := s.Value.(*core.Call)
+	c, ok := x.Args[0].(*core.Local)
+	if !ok {
+		return nil, false
+	}
+	l.after[x] = out
+	in := out.with(place{c.Var, ""}, place{c.Var, anyField})
+	for q := range out {
+		if q.v == p.Var && q.field != anyField {
+			in = in.with(place{c.Var, content + q.field}, place{c.Var, content + anyField})
+		}
+	}
+	return in, true
+}
+
+// findCells lists the cells of a function. An operation that may abort can end
+// the function in the middle, or a match around it, and then a cell is read that
+// the code itself is about to set. So what a cell holds counts as used after
+// every step that may abort: operations, Go calls, and calls of functions that
+// require effects.
+func (l *liveness) findCells(d *core.Def) {
+	add := func(v *core.Var) {
+		if inCell(v.Type) != nil && l.u.arrays(v.Type) {
+			l.cells = append(l.cells, place{v, content}, place{v, content + anyField})
+		}
+	}
+	for _, p := range d.Params {
+		add(p)
+	}
+	eachBound(d.Body, add)
 }
 
 // free lists the variables that x uses, those bound in it included, which does

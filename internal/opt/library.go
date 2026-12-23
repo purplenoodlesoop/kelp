@@ -97,9 +97,9 @@ var nativeTypes = func() map[string]func(a types.Type) *types.Func {
 		"_arrayAdd":    func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), a, types.Int) },
 		"_arrayAddAll": func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a), arrayOf(a), types.Int) },
 		"_arrayFit":    func(a types.Type) *types.Func { return fn(arrayOf(a), arrayOf(a)) },
-		"_cellNew":     func(a types.Type) *types.Func { return fn(arrayOf(a), a) },
-		"_cellGet":     func(a types.Type) *types.Func { return fn(a, arrayOf(a)) },
-		"_cellSet":     func(a types.Type) *types.Func { return fn(types.Unit, arrayOf(a), a) },
+		"_cellNew":     func(a types.Type) *types.Func { return fn(cellOf(a), a) },
+		"_cellGet":     func(a types.Type) *types.Func { return fn(a, cellOf(a)) },
+		"_cellSet":     func(a types.Type) *types.Func { return fn(types.Unit, cellOf(a), a) },
 	}
 }()
 
@@ -157,6 +157,16 @@ func loopScheme(name string) *types.Scheme {
 }
 
 func arrayOf(t types.Type) types.Type { return types.Apply(types.Array, t) }
+
+func cellOf(t types.Type) types.Type { return types.Apply(types.Cell, t) }
+
+// inCell returns the type of what a cell holds, nil when t is not one.
+func inCell(t types.Type) types.Type {
+	if name, args := dataOf(t); name == types.Cell.Name {
+		return args[0]
+	}
+	return nil
+}
 
 func elemOf(t types.Type) types.Type { _, args := types.Spine(t); return args[0] }
 
@@ -332,7 +342,7 @@ func runState(w *writer, d *core.Def) *core.Def {
 	st := ps[0].Type
 	info := w.r.effects[types.StateEffect]
 	at := ps[1].Type.(*types.Func).Result
-	cellT := arrayOf(st)
+	cellT := cellOf(st)
 	cell := w.v("cell", cellT)
 	get := func() core.Expr { return w.native("_cellGet", st, w.use(cell)) }
 	set := func(x core.Expr) core.Expr { return w.native("_cellSet", st, w.use(cell), x) }
