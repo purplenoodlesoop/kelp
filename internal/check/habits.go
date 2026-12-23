@@ -667,6 +667,9 @@ func (c *checker) foreignMismatch(d diag.Diagnostic, e syntax.Expr, expected, fo
 				WithFix("write "+offer, c.replace(call.Fn.Span().Start, call.Fn.Span().End, offer))
 		}
 	}
+	if _, ok := stripParens(e).(*syntax.Call); ok && types.Equal(exp, types.Unit) {
+		return d.WithNote("nothing is expected here; a block may discard what a call returns: `{ _ = %s(...) }`", c.mod.Text(stripParens(e).(*syntax.Call).Fn.Span()))
+	}
 	switch {
 	case en == types.Array.Name && len(eargs) == 1 && fn.Name != "" && same(eargs[0], fnd):
 		d = d.WithNote("one element is an array, too: [x]")

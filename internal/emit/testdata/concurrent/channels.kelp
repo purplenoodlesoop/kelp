@@ -33,7 +33,7 @@ Int sum(Array<Int> items) {
 handsOver[Async, Test]() {
   c = Chan.make(0)
   Task.scope(() -> {
-    Task.start(() -> Test.assertEqual([True, True], [Chan.send(c, "a"), Chan.send(c, "b")]))
+    Task.start(() -> Test.assertEqual([True, True], [Chan.offer(c, "a"), Chan.offer(c, "b")]))
     Test.assertEqual([Some("a"), Some("b")], [Chan.receive(c), Chan.receive(c)])
   })
 }

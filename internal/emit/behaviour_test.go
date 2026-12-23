@@ -112,7 +112,7 @@ main[Go]() {
   n = match (match Strings.Repeat("x", -1) { Ask.ask() -> 0 }) {
     Exc.raise(e) -> abort ""
   }
-  _ = n
+  unused = n
   ()
 }
 `})
@@ -224,7 +224,7 @@ Int divide(Int a, Int b) {
 }
 
 main[Go]() {
-  _ = divide(1, 0)
+  unused = divide(1, 0)
   ()
 }
 `, "error: Main.kelp:3: integer divide by zero\n"},
@@ -232,7 +232,7 @@ main[Go]() {
 main[Go]() {
   Int32 zero = 0
   Int32 n = 5 % zero
-  _ = n
+  unused = n
   ()
 }
 `, "error: Main.kelp:4: integer divide by zero\n"},
@@ -243,7 +243,7 @@ Int add(Int a, Int b) {
 
 main[Go]() {
   zero = Foldable.sum([1, -1])
-  _ = add(
+  unused = add(
     Foldable.fold([1, 2], 0, (a, b) -> a + b),
     add(
       1 / 1,
@@ -260,7 +260,7 @@ Int apply(Int fn(Int) f, Int x) {
 
 main[Go]() {
   zero = Foldable.sum([1, -1])
-  _ = apply((x) -> if x > 0 { x } else { 0 }, 1 / zero)
+  unused = apply((x) -> if x > 0 { x } else { 0 }, 1 / zero)
   ()
 }
 `, "error: Main.kelp:8: integer divide by zero\n"},
@@ -272,24 +272,24 @@ Int small(Int n) {
 }
 
 main[Go]() {
-  _ = small(3)
-  _ = small(30)
+  unused = small(3)
+  second = small(30)
   ()
 }
 `, "error: Main.kelp:4:5: n is always small\n"},
 		{"unreachable as a value", `
 main[Go]() {
-  _ = Functor.map(["one"], unreachable) ++ [1]
+  unused = Functor.map(["one"], unreachable) ++ [1]
   ()
 }
-`, "error: Main.kelp:3:28: one\n"},
+`, "error: Main.kelp:3:33: one\n"},
 		{"under a handler that aborts", `
 main[Go]() {
   r = try(() -> {
     n = 1 / Foldable.sum([1, -1])
     if n == 0 { fail("no") } else { n }
   })
-  _ = r
+  unused = r
   ()
 }
 `, "error: Main.kelp:4: integer divide by zero\n"},
@@ -300,7 +300,7 @@ a big[Num<a>]() {
 
 main[Go]() {
   UInt8 n = big()
-  _ = n
+  unused = n
   ()
 }
 `, "error: Main.kelp:3:3: the literal 300 does not fit in UInt8\n"},
@@ -311,7 +311,7 @@ a down[Num<a>](a x) {
 
 main[Go]() {
   UInt64 n = down(5)
-  _ = n
+  unused = n
   ()
 }
 `, "error: Main.kelp:3:7: the literal -1 does not fit in UInt64\n"},
@@ -323,8 +323,8 @@ a huge[Fractional<a>]() {
 main[Go]() {
   Float fits = huge()
   Float32 n = huge()
-  _ = n
-  _ = fits
+  unused = n
+  second = fits
   ()
 }
 `, "error: Main.kelp:3:3: the literal 1e300 does not fit in Float32\n"},
@@ -332,7 +332,7 @@ main[Go]() {
 main[Go]() {
   UInt8 zero = 0
   UInt8 n = 5 / zero
-  _ = n
+  unused = n
   ()
 }
 `, "error: Main.kelp:4: integer divide by zero\n"},
@@ -341,7 +341,7 @@ import go "time" as Time
 
 main[Go]() {
   zero = Time.Second - Time.Second
-  _ = Time.Second / zero
+  unused = Time.Second / zero
   ()
 }
 `, "error: Main.kelp:6: integer divide by zero\n"},
@@ -358,9 +358,9 @@ Int pick(Option<Int> o, Int d) {
 
 main[Go]() {
   // The guard is not looked at for these.
-  _ = pick(None, 0)
-  _ = pick(Some(0), 0)
-  _ = pick(Some(1), 0)
+  unused = pick(None, 0)
+  second = pick(Some(0), 0)
+  third = pick(Some(1), 0)
   ()
 }
 `, "error: Main.kelp:6: integer divide by zero\n"},
@@ -374,7 +374,7 @@ Int pick((Option<Int>, Option<Int>) pair, Int d) {
 }
 
 main[Go]() {
-  _ = pick((None, Some(1)), 0)
+  unused = pick((None, Some(1)), 0)
   ()
 }
 `, "error: Main.kelp:5: integer divide by zero\n"},
@@ -384,7 +384,7 @@ Int32 narrow(Int n) {
 }
 
 main[Go]() {
-  _ = narrow(3000000000)
+  unused = narrow(3000000000)
   ()
 }
 `, "error: Main.kelp:3: the value 3000000000 does not fit in Int32\n"},

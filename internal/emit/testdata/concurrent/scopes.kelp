@@ -215,7 +215,8 @@ crashFailsTheTask[Async, Test]() {
 everyKindOfCrash[Async, Go, Test]() {
   zero = Array.length(numbers(0))
   Test.assertEqual("integer divide by zero", crashOf(() -> {
-    _ = 1 / zero
+    quotient = 1 / zero
+    ()
   }))
   Test.assertEqual("panic: from Go", crashOf(() -> Help.Panic("from Go")))
   Test.assertEqual("panic: an error", crashOf(() -> Help.PanicError("an error")))

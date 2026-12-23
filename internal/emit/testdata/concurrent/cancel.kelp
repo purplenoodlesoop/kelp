@@ -328,7 +328,7 @@ nothingIsLeft[Async, Go, Test]() {
   stops(() -> Task.scope(() -> {
     c = Chan.make(0)
     Task.start(() -> Chan.send(c, 1))
-    Task.start(() -> Help.BlockValue())
+    Task.start(() -> { _ = Help.BlockValue() })
     Task.start(() -> Chan.select([Chan.onSend(c, 2, (_) -> ())]))
     _ = Task.withContext(Help.WithName("x"), () -> pause())
   }))

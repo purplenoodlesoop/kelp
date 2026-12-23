@@ -188,9 +188,8 @@ serve[Go, Async, Fail<Go.Error>, r](Net.Listener listener, fn[Go, Async, r](Http
   using(() -> response.Body, (body) -> body.Close(), (body) -> (response.StatusCode, Go.bytesToString(Io.ReadAll(body))))
 }
 
-(Int, String) post[Go, Async, Fail<Go.Error>](String url, String text) {
+(Int, String) post[Go, Async, Fail<Go.Error>](String url, String _) {
   response = Http.Post(url, "text/plain", Go.nil)
-  _ = text
   using(() -> response.Body, (body) -> body.Close(), (body) -> (response.StatusCode, Go.bytesToString(Io.ReadAll(body))))
 }
 

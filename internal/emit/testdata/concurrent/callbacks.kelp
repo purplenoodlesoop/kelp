@@ -66,6 +66,7 @@ opensAScope[Go, Test]() {
       moment()
       State.update((n) -> n + 1)
     })
+    ()
   }))
   Test.assertEqual(1, count)
 }
@@ -73,6 +74,7 @@ opensAScope[Go, Test]() {
 scopesFromGoroutines[Go, Test]() {
   (_, count) = runState(0, () -> Help.Each(8, (i) -> {
     _ = Task.all([1, 2, 3], 3, (k) -> State.update((n) -> n + k * i))
+    ()
   }))
   Test.assertEqual(168, count)
 }
@@ -116,8 +118,9 @@ errorsAreReturned[Go, Test]() {
 
 crashIsReturnedAsAnError[Go, Test]() {
   Test.assertEqual("error: Main.kelp:120:70: no way", Help.Try(() -> unreachable("no way")))
-  Test.assertEqual("error: Main.kelp:122:26: in a task", Help.Try(() -> {
+  Test.assertEqual("error: Main.kelp:122:22: in a task", Help.Try(() -> {
     Task.start(() -> unreachable("in a task"))
+    ()
   }))
 }
 
@@ -146,6 +149,7 @@ crashThroughGo[Async, Go, Test]() {
 abortCannotLeave[Async, Go, Test]() {
   message = crashOf(() -> {
     _ = match Help.Number((_) -> Ask.ask()) { Ask.ask() -> abort 0 }
+    ()
   })
   Test.assertEqual("an abort cannot leave a function that Go called: handle the effect inside the function", message)
   // Inside the function it is an abort like any other.
@@ -194,6 +198,7 @@ nothingIsLeft[Async, Go, Test]() {
   before = Help.Goroutines()
   Help.Each(10, (_) -> {
     _ = Task.timeout(Time.milliseconds(1), () -> Task.all([1, 2], 2, (_) -> pause()))
+    ()
   })
   Test.assert(Help.Settled(before))
 }
